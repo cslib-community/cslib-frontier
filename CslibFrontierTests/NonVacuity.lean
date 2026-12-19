@@ -15,6 +15,8 @@ import CslibFrontier.Computability.Circuit.Boolean.TC0
 import CslibFrontier.Computability.Circuit.Boolean.TopDown
 import CslibFrontier.Computability.Circuit.Monotone.Clique.Asymptotic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Basic
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TidyZeroSpace
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TidyNormalForm
 import CslibFrontier.Foundations.BooleanAnalysis.HadamardTester
 import CslibFrontier.Probability.ApproximateCounting.Relative
@@ -24,6 +26,8 @@ import CslibFrontier.Foundations.Combinatorics.Expander.AffineTower
 import CslibFrontier.Computability.Kolmogorov.ChainRule
 import CslibFrontier.Computability.Kolmogorov.MultiTape
 import CslibFrontier.Foundations.Data.Code.ListDecoding
+import CslibFrontier.Foundations.Data.Code.BinaryCyclicSyndrome
+import Mathlib.Data.FinEnum
 import CslibFrontier.Computability.RAM.Squaring
 import CslibFrontier.Computability.Circuit.Frontier.Reduction
 import CslibFrontier.Computability.Circuit.Frontier.Unconditional
@@ -60,6 +64,20 @@ against definitions that are accidentally unsatisfiable.
 namespace CslibFrontierTests.NonVacuity
 
 open Turing Turing.MultiTapeTM Cslib.Complexity Cslib.Circuits.Boolean Finset Cslib
+
+/-- A copy transducer uses no work space, but its output cannot fit a constant bound. -/
+example :
+    ComputableInO id encBits encBits List.length (fun _ => 0) ∧
+    ¬ ComputableInOWithOutput id encBits encBits List.length (fun _ => 0) := by
+  constructor
+  · have h := (computableTidilyInTimeAndSpace_id (enc := encBits)).computableInTimeAndSpace
+    refine ⟨4, h.mono (fun w => ?_) (fun _ => Nat.zero_le _)⟩
+    change 2 * w.length + 4 ≤ 4 * (w.length + 1)
+    omega
+  · rintro ⟨k, _, h⟩
+    have bad : (List.replicate (k + 1) false).length ≤ k * (0 + 1) :=
+      h (List.replicate (k + 1) false)
+    simp at bad
 
 /-- The machine that writes `b` and halts. -/
 def constTM (b : Bool) : MultiTapeTM 0 Bool Unit :=
@@ -350,7 +368,8 @@ example : ∃ (D : Type) (_ : Fintype D) (H : Cslib.RotationMap (Fin 2 → D × 
 open Cslib.RAM in
 /-- Repeated squaring on a RAM: on input `2` the program halts after `4 * 2 + 5 = 13` steps with
 `2 ^ 2 ^ 2 = 16` in the output register, and the run costs `31` units of logarithmic time. -/
-example : (run repeatedSquaring 13 (State.init [2])).isHalted repeatedSquaring ∧
+example : ¬ (run repeatedSquaring 12 (State.init [2])).isHalted repeatedSquaring ∧
+    (run repeatedSquaring 13 (State.init [2])).isHalted repeatedSquaring ∧
     (run repeatedSquaring 13 (State.init [2])).regs.output = 16 ∧
     time logCost repeatedSquaring 13 (State.init [2]) = 31 := by
   decide
@@ -463,6 +482,20 @@ example {α ι : Type} [Fintype α] [Fintype ι] (encode : α → ι → Bool) (
   ListCode.listDecodes_of_surjective (fun _ => (Fintype.equivFin α).symm.surjective) ρ
 
 end ListCode
+
+section SyndromeDecoding
+
+open Cslib.Code.BinaryCyclic Cslib.BitString
+
+/-- The syndrome criterion for perfect codes is satisfiable: the systematic binary cyclic
+`[7, 4]` Hamming code with generator `X ^ 3 + X + 1` (code `0b1011`) is `1`-perfect, because each
+`3`-bit syndrome labels exactly one error of weight at most `1`. -/
+example : Cslib.Code.TietavainenGolay.IsPerfectCode 1 (codewords (p := 0b1011) (by decide) 4) := by
+  refine (isPerfectCode_iff_unique_syndrome _).mpr ?_
+  unfold ExistsUnique
+  decide +kernel
+
+end SyndromeDecoding
 
 section Composition
 

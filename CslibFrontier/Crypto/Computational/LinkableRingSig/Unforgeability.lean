@@ -22,6 +22,7 @@ import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Crypto.Computational.DiscreteLog.Extract -- shake: keep
 import CslibFrontier.Crypto.Game.CloseTo.UntilBad
 import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Foundations.Data.List.LookupUpdate
 import CslibFrontier.Languages.Probabilistic.Forking -- shake: keep
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Probability.IID.Event
@@ -569,13 +570,7 @@ private theorem lookup_lsagInsertFreshTable (entries table : List (List Bool × 
     cases hlu : table.lookup k with
     | some _ => exact ih table
     | none =>
-      have heq : (fun y => (((k, v) :: table).lookup y)) =
-          Function.update (fun y => table.lookup y) k (some v) := by
-        funext y
-        by_cases hy : y = k
-        · subst hy; simp
-        · simp [List.lookup_cons, beq_false_of_ne hy, Function.update_of_ne hy]
-      simpa only [heq] using ih ((k, v) :: table)
+      simpa only [Cslib.ForMathlib.List.lookup_cons_eq_functionUpdate] using ih ((k, v) :: table)
 
 /-! #### Ideal signing statistical closeness (`lsagSignWord` vs `lsagSignIdeal`) -/
 
@@ -603,10 +598,7 @@ private theorem lsagHashStep_toFunc (m : ℕ) (x : List Bool)
     refine congrArg (PMF.map · (PMF.uniformOfFintype (BitString m))) (funext fun c => ?_)
     simp only [Function.comp_apply, Prod.map, id_eq]
     congr 1
-    funext y
-    by_cases hy : y = x
-    · subst hy; simp
-    · simp [List.lookup_cons, beq_false_of_ne hy, Function.update_of_ne hy]
+    exact Cslib.ForMathlib.List.lookup_cons_eq_functionUpdate x (List.ofFn c) table
 
 /-- Replacing `lsagSignSampleCoins n d k` by exact uniform `(u, sVec)` modulo `F.order d` incurs
 statistical distance at most `(k + 1) / 2 ^ n`. -/
@@ -2155,13 +2147,7 @@ private theorem isBoundedCache_lsagHashStep {m b : ℕ} {x : List Bool}
     rw [hlu, PMF.mem_support_map_iff] at hmem
     rcases hmem with ⟨c, _, hcEq⟩
     cases hcEq
-    have heq : (fun y => (((x, List.ofFn c) :: table).lookup y)) =
-        Function.update (fun y => table.lookup y) x (some (List.ofFn c)) := by
-      funext y
-      by_cases hy : y = x
-      · subst hy; simp
-      · simp [List.lookup_cons, beq_false_of_ne hy, Function.update_of_ne hy]
-    rw [heq]
+    rw [Cslib.ForMathlib.List.lookup_cons_eq_functionUpdate]
     exact isBoundedCache_update hc x (List.ofFn c)
 
 private theorem isQueryBounded_iterate {α Query : Type} {spec : Query → Type} {k : ℕ}
@@ -3372,29 +3358,39 @@ private abbrev encLSAGForkStepInput (F : DecodablePrimeOrderGroupFamily) :
 
 private def lsagForkFresh {F : DecodablePrimeOrderGroupFamily}
     (p : LSAGForkStepInput F × List Bool) : List Bool × WordLSAGForkState :=
-  (p.2, ⟨⟨p.1.2.2.1.2, p.2, p.1.2.2.2.hashCount + 1⟩ :: p.1.2.2.2.table,
-    p.1.2.2.2.signedPairs, p.1.2.2.2.signedHonestKeys, p.1.2.2.2.simIdx,
-    p.1.2.2.2.hashCount + 1, p.1.2.2.2.used + 1⟩)
+  let payload := p.1.2.2.1.2
+  let state := p.1.2.2.2
+  let index := state.hashCount + 1
+  (p.2, { state with
+    table := ⟨payload, p.2, index⟩ :: state.table
+    hashCount := index
+    used := state.used + 1 })
 
 private def lsagForkSkip {F : DecodablePrimeOrderGroupFamily}
     (p : LSAGForkStepInput F × List Bool) : List Bool × WordLSAGForkState :=
-  (p.2, { p.1.2.2.2 with used := p.1.2.2.2.used + 1 })
+  let state := p.1.2.2.2
+  (p.2, { state with used := state.used + 1 })
 
 private def lsagForkSignDo (F : DecodablePrimeOrderGroupFamily)
     (p : LSAGForkStepInput F × WordLSAGSignBank) :
     List Bool × WordLSAGForkState :=
-  let req := decoderWordLSAGSignReq.decode p.1.2.2.1.2
+  let ctx := p.1.1
+  let payload := p.1.2.2.1.2
+  let state := p.1.2.2.2
+  let bank := p.2
+  let req := decoderWordLSAGSignReq.decode payload
   let pk := req.ring.getD req.signerIdx []
-  let keyImage := F.smul (p.1.1.desc, p.1.1.beta, pk)
-  let entries := F.lsagIdealEntries p.1.1.desc p.1.1.tagBase keyImage
-    req.ring req.msg p.2.sWords p.2.cWords
+  let keyImage := F.smul (ctx.desc, ctx.beta, pk)
+  let entries := F.lsagIdealEntries ctx.desc ctx.tagBase keyImage
+    req.ring req.msg bank.sWords bank.cWords
   let outSig : WordLSAGSig :=
-    ⟨keyImage, p.2.cWords.getD 0 [], p.2.sWords.take req.ring.length⟩
-  (encWordLSAGSig outSig,
-    ⟨lsagInsertForkTable entries p.1.2.2.2.table,
-      (req.ring, req.msg) :: p.1.2.2.2.signedPairs,
-      pk :: p.1.2.2.2.signedHonestKeys,
-      p.1.2.2.2.simIdx + 1, p.1.2.2.2.hashCount, p.1.2.2.2.used + 1⟩)
+    ⟨keyImage, bank.cWords.getD 0 [], bank.sWords.take req.ring.length⟩
+  (encWordLSAGSig outSig, { state with
+    table := lsagInsertForkTable entries state.table
+    signedPairs := (req.ring, req.msg) :: state.signedPairs
+    signedHonestKeys := pk :: state.signedHonestKeys
+    simIdx := state.simIdx + 1
+    used := state.used + 1 })
 
 private def lsagForkStepProj (F : DecodablePrimeOrderGroupFamily) (x : LSAGForkStepInput F) :
     List Bool × WordLSAGForkState :=
@@ -3479,10 +3475,10 @@ private theorem computableInPolyTime_lsagForkStep (F : DecodablePrimeOrderGroupF
       (encLSAGForkStepInput F) (encLSAGForkStepInput F) := by fun_prop
   have hfresh : ComputableInPolyTime (lsagForkFresh (F := F))
       (encProd (encLSAGForkStepInput F) encBits) (encProd encBits encWordLSAGForkState) := by
-    unfold lsagForkFresh; fun_prop
+    unfold lsagForkFresh; dsimp only; fun_prop
   have hskip : ComputableInPolyTime (lsagForkSkip (F := F))
       (encProd (encLSAGForkStepInput F) encBits) (encProd encBits encWordLSAGForkState) := by
-    unfold lsagForkSkip; fun_prop
+    unfold lsagForkSkip; dsimp only; fun_prop
   have hfind := ComputableInPolyTime.findWithInput
     (test := fun (x : LSAGForkStepInput F) (e : WordLSAGForkEntry) => e.point == x.2.2.1.2)
     (show ComputableInPolyTime (fun x : LSAGForkStepInput F => x.2.2.2.table)

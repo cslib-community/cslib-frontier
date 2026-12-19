@@ -8,10 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulKernel
-import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFnGetD
-import CslibFrontier.Languages.Probabilistic.Oracle.Lens.Uniform
-import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Corrupt-Party-`1` Kernel, Invariant, and Budget for `hComMulProtocol`
@@ -21,8 +18,9 @@ corruption case `0 ∉ C ∧ 1 ∈ C`.
 
 ## Main definitions
 
-* `C1SubCoins`, `C1CoinSpace`, `c1LensR`, `c1LensSub`, `c1LensU0`, `c1LensR1`, `c1LensR2`,
-  `c1LensU1`, `c1LensU2`, `packSubCoins`: hidden coin space and single-hop lenses for party `0`.
+* `C1CoinSpace`, `c1LensR`, `c1LensSub`, `c1LensU0`, `c1LensR1`, `c1LensR2`,
+  `c1LensU1`, `c1LensU2`: hidden coin space and single-hop lenses for party `0` (reusing
+  `C1SubCoins` and `packSubCoins` from `HComMulLemmas`).
 * `c1BitC`, `c1BitV`, `c1ExtractV`, `c1OTDeliv`, `c1ChalConsist`, `c1Chal2Good`: bank-`1`
   accessors, OT delivery view, linear-check consistency, and Sub-check 2 soundness predicate.
 * `c1EffR`, `c1EffMR`, `c1EffU0`, `c1EffMU`, `c1Eff`, `c1Kernel`: effective coins and kernel.
@@ -31,8 +29,8 @@ corruption case `0 ∉ C ∧ 1 ∈ C`.
 
 ## Main results
 
-* `resample_subCoins`: 5-coordinate `startOT0` resampling lemma.
-* `c1Eff_set_u0`, `c1Eff_set_u1`, `c1Eff_set_u2`: delivered `u`-lens coin-frame lemmas.
+* `c1LensSub_set_snd_ne`, `c1EffR_set_c1LensSub`, `c1EffU0_set_sub`, `c1Eff_set_sub`,
+  `c1Eff_set_u0`, `c1Eff_set_u1`, `c1Eff_set_u2`: sub-session coin-frame and congruence lemmas.
 * `c1_select_eq_vs`: agreement of selected real OT message with delivered corrupt-`1` output.
 * `C1SessInv.deliv_false_of_beaverU_none`, `C1SessInv.deliv_false_of_sessOk_none`,
   `C1SessInv.frame`, `C1Inv.init`, `C1Inv.toMulOutAgree`, `C1Inv.eff_eq_of_same`, `C1Inv.abort0`:
@@ -49,85 +47,6 @@ open Cslib.BitString Cslib.Probability
 open scoped ENNReal
 
 /-! ### Honest party-`0` hidden coin space `C1CoinSpace` -/
-
-/-- Per-sub-session virtual coins `(u0, r1, r2, u1, u2)` of honest party `0`. -/
-structure C1SubCoins (K : ℕ) : Type where
-  /-- Base output mask `u₀`. -/
-  u0 : Bool
-  /-- Sub-check 1 `r`-mask row. -/
-  r1 : Fin K → Bool
-  /-- Sub-check 2 `r`-mask row. -/
-  r2 : Fin K → Bool
-  /-- Sub-check 1 `u`-mask row. -/
-  u1 : Fin K → Bool
-  /-- Sub-check 2 `u`-mask row. -/
-  u2 : Fin K → Bool
-
-namespace C1SubCoins
-
-/-- Coordinatewise equivalence with a 5-tuple of Boolean vectors, yielding `Fintype`. -/
-@[expose] def equivProd (K : ℕ) :
-    C1SubCoins K ≃ Bool × (Fin K → Bool) × (Fin K → Bool) × (Fin K → Bool) × (Fin K → Bool) where
-  toFun s := (s.u0, s.r1, s.r2, s.u1, s.u2)
-  invFun
-    | (u0, r1, r2, u1, u2) => ⟨u0, r1, r2, u1, u2⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
-
-instance (K : ℕ) : Fintype (C1SubCoins K) := Fintype.ofEquiv _ (equivProd K).symm
-
-instance (K : ℕ) : Nonempty (C1SubCoins K) :=
-  ⟨⟨false, fun _ => false, fun _ => false, fun _ => false, fun _ => false⟩⟩
-
-@[ext] theorem ext {K : ℕ} {a b : C1SubCoins K}
-    (hu0 : a.u0 = b.u0) (hr1 : a.r1 = b.r1) (hr2 : a.r2 = b.r2)
-    (hu1 : a.u1 = b.u1) (hu2 : a.u2 = b.u2) : a = b := by
-  cases a
-  cases b
-  subst hu0 hr1 hr2 hu1 hu2
-  rfl
-
-/-- Single-hop field lens focusing on `C1SubCoins.u0`. -/
-@[expose] def u0Lens (K : ℕ) : StateLens (C1SubCoins K) Bool where
-  get s := s.u0
-  set s x := { s with u0 := x }
-  get_set _ _ := rfl
-  set_get _ := rfl
-  set_set _ _ _ := rfl
-
-/-- Single-hop field lens focusing on `C1SubCoins.r1`. -/
-@[expose] def r1Lens (K : ℕ) : StateLens (C1SubCoins K) (Fin K → Bool) where
-  get s := s.r1
-  set s x := { s with r1 := x }
-  get_set _ _ := rfl
-  set_get _ := rfl
-  set_set _ _ _ := rfl
-
-/-- Single-hop field lens focusing on `C1SubCoins.r2`. -/
-@[expose] def r2Lens (K : ℕ) : StateLens (C1SubCoins K) (Fin K → Bool) where
-  get s := s.r2
-  set s x := { s with r2 := x }
-  get_set _ _ := rfl
-  set_get _ := rfl
-  set_set _ _ _ := rfl
-
-/-- Single-hop field lens focusing on `C1SubCoins.u1`. -/
-@[expose] def u1Lens (K : ℕ) : StateLens (C1SubCoins K) (Fin K → Bool) where
-  get s := s.u1
-  set s x := { s with u1 := x }
-  get_set _ _ := rfl
-  set_get _ := rfl
-  set_set _ _ _ := rfl
-
-/-- Single-hop field lens focusing on `C1SubCoins.u2`. -/
-@[expose] def u2Lens (K : ℕ) : StateLens (C1SubCoins K) (Fin K → Bool) where
-  get s := s.u2
-  set s x := { s with u2 := x }
-  get_set _ _ := rfl
-  set_get _ := rfl
-  set_set _ _ _ := rfl
-
-end C1SubCoins
 
 /-- Hidden coin space for honest party `0` when `0 ∉ C ∧ 1 ∈ C`. -/
 abbrev C1CoinSpace (c κ : ℕ) : Type :=
@@ -166,76 +85,6 @@ abbrev C1CoinSpace (c κ : ℕ) : Type :=
 @[expose] def c1LensU2 (c κ : ℕ) (m : Fin c) (j : Fin (mulCheckReps κ)) :
     StateLens (C1CoinSpace c κ) (Fin (mulCheckReps κ) → Bool) :=
   (c1LensSub c κ m j).comp (C1SubCoins.u2Lens (mulCheckReps κ))
-
-/-- Pack raw `(rMasks, uMasks)` lists of lengths `2K` and `2K + 1` into `C1SubCoins K`. -/
-@[expose] def packSubCoins (K : ℕ) (rMasks uMasks : List Bool) : C1SubCoins K where
-  u0 := uMasks.getD 0 false
-  r1 t := rMasks.getD t.val false
-  r2 t := rMasks.getD (K + t.val) false
-  u1 t := uMasks.getD (t.val + 1) false
-  u2 t := uMasks.getD (K + t.val + 1) false
-
-/-- Resampling a `C1SubCoins K` coordinate from `uniformList (2 * K)` and `uniformList (2 * K + 1)`
-preserves the uniform distribution on any finite coin space `Ω`. -/
-theorem resample_subCoins {Ω β : Type} [Fintype Ω] [Nonempty Ω] {K : ℕ}
-    (L : StateLens Ω (C1SubCoins K)) (k : Ω → PMF β) :
-    (PMF.uniformOfFintype Ω).bind (fun ω =>
-      (uniformList (2 * K)).bind fun rM =>
-        (uniformList (2 * K + 1)).bind fun uM => k (L.set ω (packSubCoins K rM uM))) =
-      (PMF.uniformOfFintype Ω).bind k := by
-  let eqv : (Fin (2 * K) → Bool) × (Fin (2 * K + 1) → Bool) ≃ C1SubCoins K :=
-    { toFun p :=
-        { u0 := p.2 ⟨0, by omega⟩
-          r1 t := p.1 ⟨t.val, by omega⟩
-          r2 t := p.1 ⟨K + t.val, by omega⟩
-          u1 t := p.2 ⟨t.val + 1, by omega⟩
-          u2 t := p.2 ⟨K + t.val + 1, by omega⟩ }
-      invFun s :=
-        (fun i => if hi : i.val < K then s.r1 ⟨i.val, hi⟩ else s.r2 ⟨i.val - K, by omega⟩,
-         fun i => if h0 : i.val = 0 then s.u0
-           else if hi : i.val - 1 < K then s.u1 ⟨i.val - 1, hi⟩
-           else s.u2 ⟨i.val - 1 - K, by omega⟩)
-      left_inv p := by
-        rcases p with ⟨fr, fu⟩
-        refine Prod.ext (funext fun ⟨i, hi⟩ => ?_) (funext fun ⟨i, hi⟩ => ?_)
-        · dsimp only
-          split_ifs with h
-          · rfl
-          · exact congrArg fr (Fin.ext (by
-              dsimp only
-              omega))
-        · dsimp only
-          split_ifs with h0 h1
-          · subst h0
-            rfl
-          · exact congrArg fu (Fin.ext (by
-              dsimp only
-              omega))
-          · exact congrArg fu (Fin.ext (by
-              dsimp only
-              omega))
-      right_inv s := by
-        rcases s with ⟨u0, r1, r2, u1, u2⟩
-        refine C1SubCoins.ext (by simp) (funext fun ⟨t, ht⟩ => by simp [ht])
-          (funext fun ⟨t, ht⟩ => by simp [show ¬ K + t < K by omega])
-          (funext fun ⟨t, ht⟩ => by simp [ht])
-          (funext fun ⟨t, ht⟩ => by simp [show ¬ K + t < K by omega]) }
-  have hpack : ∀ (fr : Fin (2 * K) → Bool) (fu : Fin (2 * K + 1) → Bool),
-      packSubCoins K (List.ofFn fr) (List.ofFn fu) = eqv (fr, fu) := fun fr fu => by
-    simp only [packSubCoins, eqv, Equiv.coe_fn_mk]
-    exact C1SubCoins.ext (List.getD_ofFn_of_lt fu (by omega) false)
-      (funext fun t => List.getD_ofFn_of_lt fr (by omega) false)
-      (funext fun t => List.getD_ofFn_of_lt fr (by omega) false)
-      (funext fun t => List.getD_ofFn_of_lt fu (by omega) false)
-      (funext fun t => List.getD_ofFn_of_lt fu (by omega) false)
-  simp only [uniformList, PMF.bind_map, Function.comp_def, hpack]
-  have hinner : ∀ ω,
-      (PMF.uniformOfFintype (Fin (2 * K) → Bool)).bind (fun fr =>
-        (PMF.uniformOfFintype (Fin (2 * K + 1) → Bool)).bind fun fu => k (L.set ω (eqv (fr, fu)))) =
-      (PMF.uniformOfFintype (C1SubCoins K)).bind (fun s => k (L.set ω s)) := fun ω => by
-    relabel_uniform eqv
-  simp_rw [hinner]
-  exact L.uniform_bind_set k
 
 /-! ### Bank-`1` accessors, OT delivery view, and effective coins -/
 
@@ -360,18 +209,94 @@ already delivered with `(c', vs[0]) = (c_com, v_com[0])`. -/
     HComMulSimState × HComMulState → PMF HComMulRealState :=
   mkKernel c κ C (c1Eff c κ)
 
-/-- When `c1OTDeliv sS mId j = some _`, changing only `u0`/`u1`/`u2` at `(mId, j)` leaves
-`c1Eff` unchanged. -/
-private theorem c1Eff_eq_of_deliv_u {c κ mId j : ℕ} (hm : mId < c) (hj : j < mulCheckReps κ)
-    {sS : HComMulSimState} (sF : HComMulState)
-    (hdel : (c1OTDeliv sS mId j).isSome = true) {ω' ω : C1CoinSpace c κ}
+private theorem c1EffR_eq_of_fst {c κ : ℕ} (sS : HComMulSimState) (sF : HComMulState)
+    {ω' ω : C1CoinSpace c κ} (hR : ∀ m', (ω' m').1 = (ω m').1) (m : ℕ) :
+    c1EffR c κ sS sF ω' m = c1EffR c κ sS sF ω m := by
+  dsimp only [c1EffR, c1LensR, StateLens.comp, StateLens.funUpdate, StateLens.fst]
+  split_ifs with hm
+  · simp only [hR ⟨m, hm⟩]
+  · rfl
+
+private theorem c1LensSub_set_fst {c κ : ℕ} (m : Fin c) (j : Fin (mulCheckReps κ))
+    (ω : C1CoinSpace c κ) (s : C1SubCoins (mulCheckReps κ)) (m' : Fin c) :
+    ((c1LensSub c κ m j).set ω s m').1 = (ω m').1 := by
+  dsimp only [c1LensSub, StateLens.comp, StateLens.funUpdate, StateLens.snd]
+  by_cases h : m' = m <;> simp [h]
+
+/-- Writing through `c1LensSub` at `(m, j)` leaves every other sub-session `(m', k')` unchanged.
+-/
+theorem c1LensSub_set_snd_ne {c κ : ℕ} (m : Fin c) (j : Fin (mulCheckReps κ))
+    (ω : C1CoinSpace c κ) (s : C1SubCoins (mulCheckReps κ))
+    {m' : Fin c} {k' : Fin (mulCheckReps κ)} (hne : (m', k') ≠ (m, j)) :
+    ((c1LensSub c κ m j).set ω s m').2 k' = (ω m').2 k' := by
+  dsimp only [c1LensSub, StateLens.comp, StateLens.funUpdate, StateLens.snd]
+  by_cases hm' : m' = m
+  · subst hm'
+    have hk' : k' ≠ j := fun he => hne (by rw [he])
+    simp [hk']
+  · simp [hm']
+
+private theorem c1LensSub_get_set_self {c κ : ℕ} (m : Fin c) (j : Fin (mulCheckReps κ))
+    (ω : C1CoinSpace c κ) (s : C1SubCoins (mulCheckReps κ)) :
+    ((c1LensSub c κ m j).set ω s m).2 j = s :=
+  (c1LensSub c κ m j).get_set ω s
+
+/-- Writing through `c1LensSub` preserves `c1EffR` everywhere. -/
+theorem c1EffR_set_c1LensSub {c κ : ℕ} (m : Fin c) (j : Fin (mulCheckReps κ))
+    (sS : HComMulSimState) (sF : HComMulState)
+    (ω : C1CoinSpace c κ) (s : C1SubCoins (mulCheckReps κ)) (m' : ℕ) :
+    c1EffR c κ sS sF ((c1LensSub c κ m j).set ω s) m' = c1EffR c κ sS sF ω m' :=
+  c1EffR_eq_of_fst sS sF (c1LensSub_set_fst m j ω s) m'
+
+private theorem c1EffU0_eq_of_sub {c κ mId j : ℕ} (hm : mId < c) (hj : j < mulCheckReps κ)
+    {sS : HComMulSimState} (sF : HComMulState) {ω' ω : C1CoinSpace c κ}
     (hR : ∀ m', (ω' m').1 = (ω m').1)
     (hoth : ∀ m' k', (m', k') ≠ (⟨mId, hm⟩, ⟨j, hj⟩) → (ω' m').2 k' = (ω m').2 k')
-    (hr1 : ((ω' ⟨mId, hm⟩).2 ⟨j, hj⟩).r1 = ((ω ⟨mId, hm⟩).2 ⟨j, hj⟩).r1)
-    (hr2 : ((ω' ⟨mId, hm⟩).2 ⟨j, hj⟩).r2 = ((ω ⟨mId, hm⟩).2 ⟨j, hj⟩).r2) :
+    (hu0 : (c1OTDeliv sS mId j).isSome = true ∨
+      ((ω' ⟨mId, hm⟩).2 ⟨j, hj⟩).u0 = ((ω ⟨mId, hm⟩).2 ⟨j, hj⟩).u0)
+    (m k : ℕ) :
+    c1EffU0 c κ sS sF ω' m k = c1EffU0 c κ sS sF ω m k := by
+  dsimp only [c1EffU0, c1LensU0, c1LensSub, C1SubCoins.u0Lens, StateLens.comp,
+    StateLens.funUpdate, StateLens.snd]
+  by_cases hm' : m < c <;> by_cases hk' : k < mulCheckReps κ <;>
+    simp only [hm', hk', ↓reduceDIte, c1EffR_eq_of_fst sS sF hR]
+  by_cases hmk : (⟨m, hm'⟩, ⟨k, hk'⟩) = ((⟨mId, hm⟩ : Fin c), (⟨j, hj⟩ : Fin _))
+  · cases hmk
+    rcases hu0 with hdel | hEq
+    · rcases Option.isSome_iff_exists.mp hdel with ⟨p, hp⟩
+      simp only [hp]
+    · simp only [hEq]
+  · simp only [hoth _ _ hmk]
+
+/-- Overwriting a `C1SubCoins` coordinate other than `u0` preserves `c1EffU0`. -/
+theorem c1EffU0_set_sub {c κ mId j : ℕ} {α : Type*} (hm : mId < c) (hj : j < mulCheckReps κ)
+    (L : StateLens (C1SubCoins (mulCheckReps κ)) α) (hu0 : ∀ s x, (L.set s x).u0 = s.u0)
+    (sS : HComMulSimState) (sF : HComMulState) (ω : C1CoinSpace c κ) (x : α) (m k : ℕ) :
+    c1EffU0 c κ sS sF (((c1LensSub c κ ⟨mId, hm⟩ ⟨j, hj⟩).comp L).set ω x) m k =
+      c1EffU0 c κ sS sF ω m k :=
+  c1EffU0_eq_of_sub hm hj sF
+    (c1LensSub_set_fst ⟨mId, hm⟩ ⟨j, hj⟩ ω _)
+    (fun _ _ hne => c1LensSub_set_snd_ne ⟨mId, hm⟩ ⟨j, hj⟩ ω _ hne)
+    (Or.inr ((congrArg C1SubCoins.u0
+      (c1LensSub_get_set_self ⟨mId, hm⟩ ⟨j, hj⟩ ω _)).trans (hu0 _ x))) m k
+
+private theorem c1Eff_eq_of_sub {c κ mId j : ℕ} (hm : mId < c) (hj : j < mulCheckReps κ)
+    {sS : HComMulSimState} (sF : HComMulState) {ω' ω : C1CoinSpace c κ}
+    (hR : ∀ m', (ω' m').1 = (ω m').1)
+    (hoth : ∀ m' k', (m', k') ≠ (⟨mId, hm⟩, ⟨j, hj⟩) → (ω' m').2 k' = (ω m').2 k')
+    (hu0 : (c1OTDeliv sS mId j).isSome = true ∨
+      ((ω' ⟨mId, hm⟩).2 ⟨j, hj⟩).u0 = ((ω ⟨mId, hm⟩).2 ⟨j, hj⟩).u0)
+    (hr1 : (sS.chal1Data mId j).isSome = true ∨
+      ((ω' ⟨mId, hm⟩).2 ⟨j, hj⟩).r1 = ((ω ⟨mId, hm⟩).2 ⟨j, hj⟩).r1)
+    (hr2 : (sS.chal2Data mId j).isSome = true ∨
+      ((ω' ⟨mId, hm⟩).2 ⟨j, hj⟩).r2 = ((ω ⟨mId, hm⟩).2 ⟨j, hj⟩).r2)
+    (hu1 : (sS.chal1Data mId j).isSome = true ∨ (c1OTDeliv sS mId j).isSome = true ∨
+      ((ω' ⟨mId, hm⟩).2 ⟨j, hj⟩).u1 = ((ω ⟨mId, hm⟩).2 ⟨j, hj⟩).u1)
+    (hu2 : (sS.chal2Data mId j).isSome = true ∨ (c1OTDeliv sS mId j).isSome = true ∨
+      ((ω' ⟨mId, hm⟩).2 ⟨j, hj⟩).u2 = ((ω ⟨mId, hm⟩).2 ⟨j, hj⟩).u2) :
     c1Eff c κ sS sF ω' = c1Eff c κ sS sF ω := by
-  have hRe : ∀ m, c1EffR c κ sS sF ω' m = c1EffR c κ sS sF ω m := fun m => by
-    simp only [c1EffR, c1LensR, StateLens.comp, StateLens.funUpdate, StateLens.fst, hR]
+  have hRe := c1EffR_eq_of_fst sS sF hR
+  have hU0e := c1EffU0_eq_of_sub hm hj sF hR hoth hu0
   have hMRe : ∀ m k t, c1EffMR c κ sS sF ω' m k t = c1EffMR c κ sS sF ω m k t := fun m k t => by
     dsimp only [c1EffMR, c1LensR1, c1LensR2, c1LensSub, C1SubCoins.r1Lens, C1SubCoins.r2Lens,
       StateLens.comp, StateLens.funUpdate, StateLens.snd]
@@ -379,17 +304,15 @@ private theorem c1Eff_eq_of_deliv_u {c κ mId j : ℕ} (hm : mId < c) (hj : j < 
       simp only [hm', hk', ↓reduceDIte, hRe]
     by_cases hmk : (⟨m, hm'⟩, ⟨k, hk'⟩) = ((⟨mId, hm⟩ : Fin c), (⟨j, hj⟩ : Fin _))
     · cases hmk
-      simp only [hr1, hr2]
-    · simp only [hoth _ _ hmk]
-  have hU0e : ∀ m k, c1EffU0 c κ sS sF ω' m k = c1EffU0 c κ sS sF ω m k := fun m k => by
-    dsimp only [c1EffU0, c1LensU0, c1LensSub, C1SubCoins.u0Lens, StateLens.comp,
-      StateLens.funUpdate, StateLens.snd]
-    by_cases hm' : m < c <;> by_cases hk' : k < mulCheckReps κ <;>
-      simp only [hm', hk', ↓reduceDIte, hRe]
-    by_cases hmk : (⟨m, hm'⟩, ⟨k, hk'⟩) = ((⟨mId, hm⟩ : Fin c), (⟨j, hj⟩ : Fin _))
-    · cases hmk
-      rcases Option.isSome_iff_exists.mp hdel with ⟨p, hp⟩
-      simp only [hp]
+      by_cases ht1 : t < mulCheckReps κ
+      · rcases hr1 with hc | hEq
+        · rcases Option.isSome_iff_exists.mp hc with ⟨⟨_, _, _⟩, hd⟩
+          simp only [ht1, ↓reduceDIte, hd]
+        · simp only [ht1, ↓reduceDIte, hEq]
+      · rcases hr2 with hc | hEq
+        · rcases Option.isSome_iff_exists.mp hc with ⟨⟨_, _, _⟩, hd⟩
+          simp only [ht1, ↓reduceDIte, hd]
+        · simp only [ht1, ↓reduceDIte, hEq]
     · simp only [hoth _ _ hmk]
   ext m k t
   · exact hRe m
@@ -403,56 +326,74 @@ private theorem c1Eff_eq_of_deliv_u {c κ mId j : ℕ} (hm : mId < c) (hj : j < 
         simp only [hm', hk', ↓reduceDIte, hU0e, hMRe]
       by_cases hmk : (⟨m, hm'⟩, ⟨k, hk'⟩) = ((⟨mId, hm⟩ : Fin c), (⟨j, hj⟩ : Fin _))
       · cases hmk
-        rcases Option.isSome_iff_exists.mp hdel with ⟨p, hp⟩
-        simp only [hp]
+        by_cases ht1 : t < mulCheckReps κ
+        · rcases hu1 with hc | hdel | hEq
+          · rcases Option.isSome_iff_exists.mp hc with ⟨⟨_, _, _⟩, hd⟩
+            simp only [ht1, ↓reduceDIte, hd]
+          · rcases Option.isSome_iff_exists.mp hdel with ⟨p, hp⟩
+            simp only [ht1, ↓reduceDIte, hp]
+          · simp only [ht1, ↓reduceDIte, hEq]
+        · rcases hu2 with hc | hdel | hEq
+          · rcases Option.isSome_iff_exists.mp hc with ⟨⟨_, _, _⟩, hd⟩
+            simp only [ht1, ↓reduceDIte, hd]
+          · rcases Option.isSome_iff_exists.mp hdel with ⟨p, hp⟩
+            simp only [ht1, ↓reduceDIte, hp]
+          · simp only [ht1, ↓reduceDIte, hEq]
       · simp only [hoth _ _ hmk]
   · rfl
   · rfl
 
-private theorem c1Eff_set_sub_u {c κ mId j : ℕ} {α : Type} (hm : mId < c) (hj : j < mulCheckReps κ)
-    {sS : HComMulSimState} (sF : HComMulState) (hdel : (c1OTDeliv sS mId j).isSome = true)
+/-- Overwriting a `C1SubCoins` coordinate via `c1LensSub.comp L` preserves `c1Eff` when each
+coordinate is either left unchanged by `L` or masked by its corresponding
+`chal1Data`/`chal2Data`/`c1OTDeliv` entry. -/
+theorem c1Eff_set_sub {c κ mId j : ℕ} {α : Type*} (hm : mId < c) (hj : j < mulCheckReps κ)
+    {sS : HComMulSimState} (sF : HComMulState)
     (L : StateLens (C1SubCoins (mulCheckReps κ)) α)
-    (hr1 : ∀ s x, (L.set s x).r1 = s.r1) (hr2 : ∀ s x, (L.set s x).r2 = s.r2)
+    (hu0 : (c1OTDeliv sS mId j).isSome = true ∨ ∀ s x, (L.set s x).u0 = s.u0)
+    (hr1 : (sS.chal1Data mId j).isSome = true ∨ ∀ s x, (L.set s x).r1 = s.r1)
+    (hr2 : (sS.chal2Data mId j).isSome = true ∨ ∀ s x, (L.set s x).r2 = s.r2)
+    (hu1 : (sS.chal1Data mId j).isSome = true ∨ (c1OTDeliv sS mId j).isSome = true ∨
+      ∀ s x, (L.set s x).u1 = s.u1)
+    (hu2 : (sS.chal2Data mId j).isSome = true ∨ (c1OTDeliv sS mId j).isSome = true ∨
+      ∀ s x, (L.set s x).u2 = s.u2)
     (ω : C1CoinSpace c κ) (x : α) :
-    c1Eff c κ sS sF (((c1LensSub c κ ⟨mId, hm⟩ ⟨j, hj⟩).comp L).set ω x) = c1Eff c κ sS sF ω := by
-  refine c1Eff_eq_of_deliv_u hm hj sF hdel
-    (fun m' => by
-      dsimp only [c1LensSub, StateLens.comp, StateLens.funUpdate, StateLens.snd]
-      by_cases h : m' = ⟨mId, hm⟩ <;> simp [h])
-    (fun m' k' hne => by
-      dsimp only [c1LensSub, StateLens.comp, StateLens.funUpdate, StateLens.snd]
-      by_cases h1 : m' = ⟨mId, hm⟩
-      · subst h1
-        have h2 : k' ≠ ⟨j, hj⟩ := fun he => hne (by rw [he])
-        simp [h2]
-      · simp [h1])
-    (by
-      dsimp only [c1LensSub, StateLens.comp, StateLens.funUpdate, StateLens.snd]
-      simp [hr1])
-    (by
-      dsimp only [c1LensSub, StateLens.comp, StateLens.funUpdate, StateLens.snd]
-      simp [hr2])
+    c1Eff c κ sS sF (((c1LensSub c κ ⟨mId, hm⟩ ⟨j, hj⟩).comp L).set ω x) =
+      c1Eff c κ sS sF ω := by
+  have hself : (((c1LensSub c κ ⟨mId, hm⟩ ⟨j, hj⟩).comp L).set ω x ⟨mId, hm⟩).2 ⟨j, hj⟩ =
+      L.set ((c1LensSub c κ ⟨mId, hm⟩ ⟨j, hj⟩).get ω) x :=
+    c1LensSub_get_set_self ⟨mId, hm⟩ ⟨j, hj⟩ ω _
+  exact c1Eff_eq_of_sub hm hj sF
+    (c1LensSub_set_fst ⟨mId, hm⟩ ⟨j, hj⟩ ω _)
+    (fun _ _ hne => c1LensSub_set_snd_ne ⟨mId, hm⟩ ⟨j, hj⟩ ω _ hne)
+    (hu0.imp_right fun h => (congrArg C1SubCoins.u0 hself).trans (h _ x))
+    (hr1.imp_right fun h => (congrArg C1SubCoins.r1 hself).trans (h _ x))
+    (hr2.imp_right fun h => (congrArg C1SubCoins.r2 hself).trans (h _ x))
+    (hu1.imp_right fun h => h.imp_right fun h' => (congrArg C1SubCoins.u1 hself).trans (h' _ x))
+    (hu2.imp_right fun h => h.imp_right fun h' => (congrArg C1SubCoins.u2 hself).trans (h' _ x))
 
 /-- Overwriting `c1LensU0` at a delivered session preserves `c1Eff`. -/
 theorem c1Eff_set_u0 {c κ mId j : ℕ} (hm : mId < c) (hj : j < mulCheckReps κ)
     {sS : HComMulSimState} (sF : HComMulState) (hdel : (c1OTDeliv sS mId j).isSome = true)
     (ω : C1CoinSpace c κ) (x : Bool) :
     c1Eff c κ sS sF ((c1LensU0 c κ ⟨mId, hm⟩ ⟨j, hj⟩).set ω x) = c1Eff c κ sS sF ω :=
-  c1Eff_set_sub_u hm hj sF hdel (C1SubCoins.u0Lens _) (fun _ _ => rfl) (fun _ _ => rfl) ω x
+  c1Eff_set_sub hm hj sF (C1SubCoins.u0Lens _) (Or.inl hdel) (Or.inr fun _ _ => rfl)
+    (Or.inr fun _ _ => rfl) (Or.inr (Or.inl hdel)) (Or.inr (Or.inl hdel)) ω x
 
 /-- Overwriting `c1LensU1` at a delivered session preserves `c1Eff`. -/
 theorem c1Eff_set_u1 {c κ mId j : ℕ} (hm : mId < c) (hj : j < mulCheckReps κ)
     {sS : HComMulSimState} (sF : HComMulState) (hdel : (c1OTDeliv sS mId j).isSome = true)
     (ω : C1CoinSpace c κ) (x : Fin (mulCheckReps κ) → Bool) :
     c1Eff c κ sS sF ((c1LensU1 c κ ⟨mId, hm⟩ ⟨j, hj⟩).set ω x) = c1Eff c κ sS sF ω :=
-  c1Eff_set_sub_u hm hj sF hdel (C1SubCoins.u1Lens _) (fun _ _ => rfl) (fun _ _ => rfl) ω x
+  c1Eff_set_sub hm hj sF (C1SubCoins.u1Lens _) (Or.inr fun _ _ => rfl) (Or.inr fun _ _ => rfl)
+    (Or.inr fun _ _ => rfl) (Or.inr (Or.inl hdel)) (Or.inr (Or.inl hdel)) ω x
 
 /-- Overwriting `c1LensU2` at a delivered session preserves `c1Eff`. -/
 theorem c1Eff_set_u2 {c κ mId j : ℕ} (hm : mId < c) (hj : j < mulCheckReps κ)
     {sS : HComMulSimState} (sF : HComMulState) (hdel : (c1OTDeliv sS mId j).isSome = true)
     (ω : C1CoinSpace c κ) (x : Fin (mulCheckReps κ) → Bool) :
     c1Eff c κ sS sF ((c1LensU2 c κ ⟨mId, hm⟩ ⟨j, hj⟩).set ω x) = c1Eff c κ sS sF ω :=
-  c1Eff_set_sub_u hm hj sF hdel (C1SubCoins.u2Lens _) (fun _ _ => rfl) (fun _ _ => rfl) ω x
+  c1Eff_set_sub hm hj sF (C1SubCoins.u2Lens _) (Or.inr fun _ _ => rfl) (Or.inr fun _ _ => rfl)
+    (Or.inr fun _ _ => rfl) (Or.inr (Or.inl hdel)) (Or.inr (Or.inl hdel)) ω x
 
 /-- When OT `⟨sp, m, j⟩` is delivered with `(c', vs)` consistent with `chal1Data`/`chal2Data`,
 selecting branch `c'` of the reconstructed real OT messages equals `vs`. -/
