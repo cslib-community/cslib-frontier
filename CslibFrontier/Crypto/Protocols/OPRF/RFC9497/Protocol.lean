@@ -45,7 +45,7 @@ Sullivan, and Wood, 2023).
   `wordDleqGenerateProof`, wiring `Wire.seedInput`, `Wire.compositeInput`, and
   `Wire.challengeInput` to `WordPPT.wordComputeComposites`, `wordDleqCommit`, `wordDleqRespond`,
   and `wordDleqReconstruct`.
-* **Three-mode RFC 9497 protocol (`Blind`, `BlindEvaluate`, `Finalize`, `Evaluate`):**
+* **Three-mode RFC 9497 protocol (Blind, BlindEvaluate, Finalize, Evaluate):**
   `wordProtocolBlind`, `wordProtocolBlindEvaluate`, `wordProtocolBlindEvaluateBatch`,
   `wordProtocolFinalize`, `wordProtocolFinalizeBatch`, and `wordProtocolEvaluate` across `OPRF`,
   `VOPRF`, and `POPRF`, reusing `Wire.framedInfo`, `Wire.finalizeInput`, and
@@ -55,7 +55,7 @@ Sullivan, and Wood, 2023).
 
 ## Main results
 
-* **DLEQ completeness and `BatchedDLEQ` bridge:** `wordDleqVerifyProof_generateProof`,
+* **DLEQ completeness and BatchedDLEQ bridge:** `wordDleqVerifyProof_generateProof`,
   `wordDleqVerifyCompositeProof_eq_reconstructCommitment`, and
   `wordDleqVerifyProof_eq_batchedVerifyProof`.
 * **Three-mode protocol correctness, bridges, and blindness:**
