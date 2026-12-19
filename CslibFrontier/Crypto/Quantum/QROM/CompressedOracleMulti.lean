@@ -35,15 +35,12 @@ defines the joint operators `liftAdv`, `stdJointOracle`, `compJointOracle`, `lif
 
 ## Main results
 
-* `Cslib.Crypto.QROM.card_dbSupport_eq_dbSize`, `Cslib.Crypto.QROM.card_dbSupport_update_le`,
-  `Cslib.Crypto.QROM.card_dbSupport_update_gt`: `|dbSupport D|` equals `CompressedOracle.dbSize D`
-  and updating one slot changes it by at most `1`.
+* `Cslib.Crypto.QROM.card_dbSupport_update_le`, `Cslib.Crypto.QROM.card_dbSupport_update_gt`:
+  updating one database slot changes `|dbSupport D|` by at most `1`.
 * `Cslib.Crypto.QROM.projOutcomes_snd_liftLeftIso_comm`, `Cslib.Crypto.QROM.norm_fixedSndKet`:
   second-register projection commutation with `liftLeftIso` and fixed-register product ket norms.
-* `Cslib.Crypto.QROM.decompSlot_eq_onRegister`, `Cslib.Crypto.QROM.decompAll_eq_FAllD`,
-  `Cslib.Crypto.QROM.liftAdv_eq_onDevice`: canonical bridges identifying `decompSlot`, `decompAll`,
-  and `liftAdv` with `TableRegister.onRegister`, `CompressedOracle.FAllD`, and
-  `TableRegister.onDevice`.
+* `Cslib.Crypto.QROM.decompAll_eq_FAllD`: canonical bridge identifying `decompAll` with
+  `Cslib.Quantum.CompressedOracle.FAllD`.
 * `Cslib.Crypto.QROM.decompAll_involutive`,
   `Cslib.Crypto.QROM.decompAll_eq_decompRest_comp_decompSlot`,
   `Cslib.Crypto.QROM.decompAll_comm_projAdv`: involutivity, single-slot factorization, and
@@ -89,11 +86,6 @@ abbrev OracleDB (ι Y : Type*) := ι → Option Y
 /-- Active support of a compressed database `D`: inputs `x : ι` with `D x ≠ none`. -/
 @[expose] def dbSupport (D : OracleDB ι Y) : Finset ι :=
   univ.filter fun x => D x ≠ none
-
-/-- The active support cardinality of `D` equals `CompressedOracle.dbSize D`. -/
-theorem card_dbSupport_eq_dbSize (D : OracleDB ι Y) :
-    (dbSupport D).card = Cslib.Quantum.CompressedOracle.dbSize D :=
-  rfl
 
 /-- The empty database has empty active support. -/
 theorem dbSupport_empty : dbSupport (fun _ : ι => (none : Option Y)) = ∅ := by
@@ -303,9 +295,7 @@ noncomputable def decompSlot (x : ι) : JointState ι Y W ≃ₗᵢ[ℂ] JointSt
         (D x) :=
   liftSlot_apply x (localDecomp Y) ψ a D
 
-/-- `decompSlot x` agrees with the matrix operator `TableRegister.onRegister x (F Y)` from
-`Cslib.Quantum.CompressedOracle`. -/
-theorem decompSlot_eq_onRegister [DecidableEq W] (x : ι) (ψ : JointState ι Y W) :
+private theorem decompSlot_eq_onRegister [DecidableEq W] (x : ι) (ψ : JointState ι Y W) :
     decompSlot x ψ =
       (Cslib.Quantum.TableRegister.onRegister (D := ι × Y × W) (W := fun _ : ι => Option Y)
         x (Cslib.Quantum.CompressedOracle.F Y)).toEuclideanLin ψ := by
@@ -835,9 +825,7 @@ section MultiSlotOperators
 
 variable {ι Y W : Type*} [Fintype ι] [DecidableEq ι] [Fintype Y] [Fintype W]
 
-/-- `liftAdv U` agrees with the matrix operator `TableRegister.onDevice` applied to the matrix of
-`U`. -/
-theorem liftAdv_eq_onDevice [DecidableEq Y] [DecidableEq W]
+private theorem liftAdv_eq_onDevice [DecidableEq Y] [DecidableEq W]
     (U : ValueState ι Y W →ₗᵢ[ℂ] ValueState ι Y W) (ψ : JointState ι Y W) :
     liftAdv U ψ =
       (Cslib.Quantum.TableRegister.onDevice (W := fun _ : ι => Option Y)

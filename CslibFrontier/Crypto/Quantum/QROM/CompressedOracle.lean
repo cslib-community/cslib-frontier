@@ -43,9 +43,6 @@ The underlying layers are transitively re-exported via `public import`:
 
 * `Cslib.Crypto.QROM.liftResp_fourier_compJointOracle`: locality and Fourier diagonalization of
   `compJointOracle` into `compJointPhaseOracle`.
-* `Cslib.Crypto.QROM.emptyOracleKet_eq_prodState`,
-  `Cslib.Crypto.QROM.uniformOracleKet_eq_prodState`: product-state bridges to
-  `CompressedOracle.initDB` and `CompressedOracle.uniformTable`.
 * `Cslib.Crypto.QROM.decompAll_emptyOracleKet`: `decompAll` maps the empty database to the uniform
   superposition over all oracles `H : ι → Y`.
 * `Cslib.Crypto.QROM.measureProb_eq_expect_of_embedding`,
@@ -235,9 +232,7 @@ private theorem norm_emptyOracleKet [Fintype ι] [DecidableEq ι] [Fintype Y] [D
     ‖emptyOracleKet init‖ = ‖init‖ :=
   norm_fixedSndKet init (fun _ => none)
 
-/-- `emptyOracleKet init` equals the bipartite product state
-`prodState init (CompressedOracle.initDB (fun _ : ι => Y))`. -/
-theorem emptyOracleKet_eq_prodState [Fintype ι] [DecidableEq Y]
+private theorem emptyOracleKet_eq_prodState [Fintype ι] [DecidableEq Y]
     (init : ValueState ι Y W) :
     emptyOracleKet init =
       Cslib.Quantum.prodState init (Cslib.Quantum.CompressedOracle.initDB fun _ : ι => Y) := by
@@ -246,9 +241,7 @@ theorem emptyOracleKet_eq_prodState [Fintype ι] [DecidableEq Y]
   simp only [emptyOracleKet_apply, Cslib.Quantum.prodState_apply,
     Cslib.Quantum.CompressedOracle.initDB, PiLp.single_apply, mul_ite, mul_one, mul_zero]
 
-/-- `uniformOracleKet init` equals the bipartite product state
-`prodState init (CompressedOracle.uniformTable (fun _ : ι => Y))`. -/
-theorem uniformOracleKet_eq_prodState [Fintype ι] [Fintype Y]
+private theorem uniformOracleKet_eq_prodState [Fintype ι] [Fintype Y]
     (init : ValueState ι Y W) :
     uniformOracleKet init =
       Cslib.Quantum.prodState init
