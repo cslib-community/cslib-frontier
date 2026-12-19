@@ -115,6 +115,7 @@ import CslibFrontierResults.Entries.InterpolationClients
 import CslibFrontierResults.Entries.EDCSMatching
 import CslibFrontierResults.Entries.BenSassonSudanReedSolomon
 import CslibFrontierResults.Entries.SingleMultiTapeSimulation
+import CslibFrontierResults.Entries.CryptoAtlasQROMUC
 import CslibFrontierResults.Entries.BinaryXorComplexity
 import CslibFrontierResults.Entries.LosslessTwoPort
 import CslibFrontierResults.Entries.FDivergence
