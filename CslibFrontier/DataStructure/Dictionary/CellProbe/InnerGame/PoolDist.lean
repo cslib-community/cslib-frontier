@@ -9,19 +9,25 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.CellProbe.Consistency
+public import Mathlib.Algebra.Group.Fin.Basic
 import CslibFrontier.Probability.PMF.UniformEval
 
 /-!
-# Generic Inner Candidate-Pool Distributions and Consistency Predicate
+# Generic Inner Candidate-Pool Distributions, Symmetry Action, and Consistency Predicate
 
 Generic `(seed, B)` candidate-pool distribution `innerPoolDist`, probe-capped consistency
-`IsSeedConsistent`, density and event-probability laws, and `< m / 2` intersection aggregation
-([LiLiangYuZhou2023], Sections 4.2, 4.3, 5, and 8.1).
+`IsSeedConsistent`, key-permutation/value-shift symmetry `actSeed8Equiv`, equivariant pool
+contexts `PoolCtx` (`sdiffPoolCtx`, `segRestPoolCtx`), density and event-probability laws, and
+`< m / 2` intersection aggregation ([LiLiangYuZhou2023], Sections 4.2, 4.3, 5, and 8.1).
 
 ## Main definitions
 
 * `Cslib.DataStructure.Dictionary.CellProbe.IsSeedConsistent`
 * `Cslib.DataStructure.Dictionary.CellProbe.innerPoolDist`
+* `Cslib.DataStructure.Dictionary.CellProbe.actSeed8Equiv`
+* `Cslib.DataStructure.Dictionary.CellProbe.PoolCtx`
+* `Cslib.DataStructure.Dictionary.CellProbe.sdiffPoolCtx`
+* `Cslib.DataStructure.Dictionary.CellProbe.segRestPoolCtx`
 
 ## Main results
 
@@ -29,6 +35,7 @@ Generic `(seed, B)` candidate-pool distribution `innerPoolDist`, probe-capped co
 * `Cslib.DataStructure.Dictionary.CellProbe.prob_innerPoolDist_eq`
 * `Cslib.DataStructure.Dictionary.CellProbe.toReal_innerPoolDist_apply`
 * `Cslib.DataStructure.Dictionary.CellProbe.prob_and_expect_innerPoolDist_lt_half_le`
+* `Cslib.DataStructure.Dictionary.CellProbe.toReal_innerPoolDist_actSeed8Equiv`
 
 ## References
 
@@ -154,9 +161,7 @@ theorem prob_and_expect_innerPoolDist_lt_half_le {U V n t₀ m P_size : ℕ} {Bn
     ((pool s).powersetCard m).filter fun B => (s.insertedSet t₀ m ht₀ ∩ B).card = g
   let cg (g : ℕ) := m.choose g * (P_size - m).choose (m - g)
   have hFg_card (g : ℕ) (s : HardKeyValSeed U V n) : (Fg g s).card = cg g := by
-    rw [card_inter_filter_powersetCard (hA_pool s)
-      (by simp [HardKeyValSeed.insertedSet,
-        Finset.card_image_of_injective _ (segInsertedKeys ..).injective]), hcard_pool]
+    rw [card_inter_filter_powersetCard (hA_pool s) (card_insertedSet s ht₀), hcard_pool]
   have hcard_filter (P : Finset (Fin U) → Prop) (s : HardKeyValSeed U V n) :
       ((F_lt s).filter P).card = ∑ g ∈ Finset.range (m / 2), ((Fg g s).filter P).card := by
     rw [Finset.card_eq_sum_card_fiberwise (f := fun B => (s.insertedSet t₀ m ht₀ ∩ B).card)
@@ -192,5 +197,154 @@ theorem prob_and_expect_innerPoolDist_lt_half_le {U V n t₀ m P_size : ℕ} {Bn
   rw [prob_innerPoolDist_eq hU hV F_lt hcard_Flt hne]
   exact (inv_mul_le_iff₀
     (hcard_Flt s₀ ▸ Nat.cast_pos.mpr (Finset.card_pos.mpr (hne s₀)))).mpr hexp_lt
+
+/-! ### Seed symmetry action, equivariant pool contexts, and value-shift fiber bound -/
+
+/-- Seed equivalence permuting keys by `τ` and shifting values by `δ`. -/
+@[expose] def actSeed8Equiv {U V n : ℕ} [NeZero V] (τ : Equiv.Perm (Fin U)) (δ : Fin U → Fin V) :
+    HardKeyValSeed U V n ≃ HardKeyValSeed U V n where
+  toFun s :=
+    { keys := s.keys.trans τ.toEmbedding
+      kv := fun u => s.kv (τ.symm u) + δ u
+      delPerm := s.delPerm }
+  invFun s :=
+    { keys := s.keys.trans τ.symm.toEmbedding
+      kv := fun u => s.kv (τ u) - δ (τ u)
+      delPerm := s.delPerm }
+  left_inv s := by
+    cases s
+    exact HardKeyValSeed.ext (Function.Embedding.ext fun _ => Equiv.symm_apply_apply τ _)
+      (funext fun _ => by simp) rfl
+  right_inv s := by
+    cases s
+    exact HardKeyValSeed.ext (Function.Embedding.ext fun _ => Equiv.apply_symm_apply τ _)
+      (funext fun _ => by simp) rfl
+
+/-- `actSeed8Equiv τ δ` post-composes `segInsertedKeys` with `τ`. -/
+theorem actSeed8Equiv_segInserted {U V n t₀ r : ℕ} [NeZero V] (τ : Equiv.Perm (Fin U))
+    (δ : Fin U → Fin V) (s : HardKeyValSeed U V n) (hr : t₀ + r ≤ n) :
+    segInsertedKeys (actSeed8Equiv τ δ s).keys t₀ r hr =
+      (segInsertedKeys s.keys t₀ r hr).trans τ.toEmbedding :=
+  Function.Embedding.ext fun _ => by simp [actSeed8Equiv]
+
+/-- `actSeed8Equiv τ δ` post-composes `segDeletedKeys` with `τ`. -/
+theorem actSeed8Equiv_segDeleted {U V n t₀ m : ℕ} [NeZero V] (τ : Equiv.Perm (Fin U))
+    (δ : Fin U → Fin V) (s : HardKeyValSeed U V n) (ht₀ : t₀ + m ≤ n) :
+    segDeletedKeys (actSeed8Equiv τ δ s).keys (actSeed8Equiv τ δ s).delPerm t₀ m ht₀ =
+      (segDeletedKeys s.keys s.delPerm t₀ m ht₀).trans τ.toEmbedding :=
+  Function.Embedding.ext fun _ => by simp [actSeed8Equiv]
+
+/-- `actSeed8Equiv τ δ` maps `activeKeys` by `τ`. -/
+theorem actSeed8Equiv_activeKeys {U V n : ℕ} [NeZero V] (τ : Equiv.Perm (Fin U))
+    (δ : Fin U → Fin V) (s : HardKeyValSeed U V n) (t₀ : ℕ) (ht : t₀ ≤ n) :
+    (actSeed8Equiv τ δ s).activeKeys t₀ ht = (s.activeKeys t₀ ht).map τ.toEmbedding := by
+  rw [HardKeyValSeed.activeKeys, HardKeyValSeed.activeKeys, Finset.map_map]
+  congr 1
+  ext k
+  simp [HardKeyValSeed.permKeyEmb, actSeed8Equiv]
+
+/-- `actSeed8Equiv τ δ` maps `insertedSet` by `τ`. -/
+theorem actSeed8Equiv_insertedSet {U V n : ℕ} [NeZero V] (τ : Equiv.Perm (Fin U))
+    (δ : Fin U → Fin V) (s : HardKeyValSeed U V n) (t₀ r : ℕ) (hr : t₀ + r ≤ n) :
+    (actSeed8Equiv τ δ s).insertedSet t₀ r hr = (s.insertedSet t₀ r hr).map τ.toEmbedding := by
+  rw [HardKeyValSeed.insertedSet, actSeed8Equiv_segInserted, Finset.map_eq_image,
+    HardKeyValSeed.insertedSet, Finset.image_image]
+  rfl
+
+/-- `actSeed8Equiv τ δ` maps the deleted key set by `τ`. -/
+theorem actSeed8Equiv_deletedSet {U V n : ℕ} [NeZero V] (τ : Equiv.Perm (Fin U))
+    (δ : Fin U → Fin V) (s : HardKeyValSeed U V n) (t₀ m : ℕ) (ht₀ : t₀ + m ≤ n) :
+    Finset.univ.image (segDeletedKeys (actSeed8Equiv τ δ s).keys (actSeed8Equiv τ δ s).delPerm
+        t₀ m ht₀) =
+      (Finset.univ.image (segDeletedKeys s.keys s.delPerm t₀ m ht₀)).map τ.toEmbedding := by
+  rw [actSeed8Equiv_segDeleted, Finset.map_eq_image, Finset.image_image]
+  rfl
+
+/-- Symmetry-closed candidate pool context shared by the Section 5 and Section 8.1 inner games. -/
+structure PoolCtx (U V n t₀ m g P_size : ℕ) (ht₀ : t₀ + m ≤ n) where
+  /-- Seed-indexed candidate pool of unused keys of cardinality `P_size`. -/
+  pool : HardKeyValSeed U V n → Finset (Fin U)
+  /-- Every seed's pool has constant cardinality `P_size`. -/
+  hcard : ∀ s, (pool s).card = P_size
+  /-- The segment's inserted key set lies inside the pool. -/
+  hA : ∀ s, s.insertedSet t₀ m ht₀ ⊆ pool s
+  /-- The pool is disjoint from the active key set at round `t₀`. -/
+  hdisj : ∀ s, Disjoint (pool s) (s.activeKeys t₀ (Nat.le_of_add_right_le ht₀))
+  /-- Equivariance of the pool under `actSeed8Equiv`. -/
+  hact : ∀ [NeZero V] (τ : Equiv.Perm (Fin U)) (δ : Fin U → Fin V) s,
+    pool (actSeed8Equiv τ δ s) = (pool s).map τ.toEmbedding
+  /-- Family of `m`-element subsets of `pool s` meeting `insertedSet` in `g` keys. -/
+  Fg : HardKeyValSeed U V n → Finset (Finset (Fin U))
+  /-- Slice characterization of `Fg`. -/
+  hFg : ∀ s, Fg s = ((pool s).powersetCard m).filter fun B =>
+    (s.insertedSet t₀ m ht₀ ∩ B).card = g
+  /-- Nonemptiness of every seed's slice `Fg s`. -/
+  hne : ∀ s, (Fg s).Nonempty
+
+open Classical in
+/-- Invariance of `innerPoolDist` pointwise mass under `actSeed8Equiv` for any `PoolCtx`. -/
+theorem toReal_innerPoolDist_actSeed8Equiv {U V n t₀ m g P_size : ℕ} [NeZero V]
+    (hU : 2 * n ≤ U) (hV : 1 ≤ V) {ht₀ : t₀ + m ≤ n} (ctx : PoolCtx U V n t₀ m g P_size ht₀)
+    (τ : Equiv.Perm (Fin U)) (δ : Fin U → Fin V)
+    (s : HardKeyValSeed U V n) (B : Finset (Fin U)) :
+    (innerPoolDist hU hV ctx.Fg ctx.hne (actSeed8Equiv τ δ s, B.map τ.toEmbedding)).toReal =
+      (innerPoolDist hU hV ctx.Fg ctx.hne (s, B)).toReal := by
+  have hFg_card (s' : HardKeyValSeed U V n) :
+      (ctx.Fg s').card = m.choose g * (P_size - m).choose (m - g) := by
+    rw [ctx.hFg s', card_inter_filter_powersetCard (ctx.hA s') (card_insertedSet s' ht₀),
+      ctx.hcard s']
+  have hmem_iff : B.map τ.toEmbedding ∈ ctx.Fg (actSeed8Equiv τ δ s) ↔ B ∈ ctx.Fg s := by
+    rw [ctx.hFg, ctx.hFg, ctx.hact τ δ s, actSeed8Equiv_insertedSet]
+    simp only [Finset.mem_filter, Finset.mem_powersetCard, Finset.card_map,
+      ← Finset.map_inter, Finset.map_subset_map]
+  let _ : Nonempty (HardKeyValSeed U V n) := ⟨s⟩
+  simp only [toReal_innerPoolDist_apply, PMF.uniformOfFintype_apply_toReal, hFg_card, hmem_iff]
+
+open Classical in
+/-- Equivariant `PoolCtx` for the complement pool `Finset.univ \ s.activeKeys t₀`
+of size `U - n`. -/
+@[expose] noncomputable def sdiffPoolCtx {U V n : ℕ} (t₀ m g : ℕ) (ht₀ : t₀ + m ≤ n)
+    (hg : g ≤ m) (hU : n + (2 * m - g) ≤ U) : PoolCtx U V n t₀ m g (U - n) ht₀ where
+  pool s := Finset.univ \ s.activeKeys t₀ (Nat.le_of_add_right_le ht₀)
+  hcard s := by
+    rw [Finset.card_sdiff_of_subset (Finset.subset_univ _), Finset.card_univ, Fintype.card_fin,
+      card_activeKeys s _]
+  hA s := Finset.subset_sdiff.mpr ⟨Finset.subset_univ _, disjoint_insertedSet_activeKeys s ht₀⟩
+  hdisj _ := Finset.sdiff_disjoint
+  hact τ _ s := by simp [actSeed8Equiv_activeKeys, Finset.map_sdiff]
+  Fg s := ((Finset.univ \ s.activeKeys t₀ (Nat.le_of_add_right_le ht₀)).powersetCard m).filter
+    fun B => (s.insertedSet t₀ m ht₀ ∩ B).card = g
+  hFg _ := rfl
+  hne s := by
+    rw [← Finset.card_pos, card_inter_filter_powersetCard
+      (Finset.subset_sdiff.mpr ⟨Finset.subset_univ _, disjoint_insertedSet_activeKeys s ht₀⟩)
+      (card_insertedSet s ht₀), Finset.card_sdiff_of_subset (Finset.subset_univ _),
+      Finset.card_univ, Fintype.card_fin, card_activeKeys s _]
+    exact mul_pos (Nat.choose_pos hg) (Nat.choose_pos (by omega))
+
+open Classical in
+/-- Equivariant `PoolCtx` for the remaining segment-inserted pool `s.insertedSet t₀ r_rest`
+of size `r_rest`. -/
+@[expose] noncomputable def segRestPoolCtx {U V n : ℕ} (t₀ m r_rest g : ℕ)
+    (hm_rest : m ≤ r_rest) (hrest : t₀ + r_rest ≤ n) (hg : g ≤ m) (hrest_ge : 2 * m - g ≤ r_rest) :
+    PoolCtx U V n t₀ m g r_rest (by omega) where
+  pool s := s.insertedSet t₀ r_rest hrest
+  hcard s := card_insertedSet s hrest
+  hA s _ hu := by
+    obtain ⟨j, _, rfl⟩ := Finset.mem_image.mp hu
+    exact Finset.mem_image.mpr
+      ⟨⟨j.val, by omega⟩, Finset.mem_univ _, by simp [segInsertedKeys_apply]⟩
+  hdisj s := disjoint_insertedSet_activeKeys s hrest
+  hact τ δ s := actSeed8Equiv_insertedSet τ δ s t₀ r_rest hrest
+  Fg s := ((s.insertedSet t₀ r_rest hrest).powersetCard m).filter fun B =>
+    (s.insertedSet t₀ m (by omega) ∩ B).card = g
+  hFg _ := rfl
+  hne s := by
+    rw [← Finset.card_pos, card_inter_filter_powersetCard (fun _ hu => by
+        obtain ⟨j, _, rfl⟩ := Finset.mem_image.mp hu
+        exact Finset.mem_image.mpr
+          ⟨⟨j.val, by omega⟩, Finset.mem_univ _, by simp [segInsertedKeys_apply]⟩)
+      (card_insertedSet s _), card_insertedSet s hrest]
+    exact mul_pos (Nat.choose_pos hg) (Nat.choose_pos (by omega))
 
 end Cslib.DataStructure.Dictionary.CellProbe

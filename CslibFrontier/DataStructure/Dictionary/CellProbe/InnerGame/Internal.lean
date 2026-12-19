@@ -13,13 +13,29 @@ public import CslibFrontier.Probability.Entropy
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Probability.Coding.PrefixFreeEntropy
 import CslibFrontier.Probability.PMF.Symmetry
-import CslibFrontier.Probability.PMF.UniformEval
+import CslibFrontier.Tactic.FinsetCard
 
 /-!
 # Internal Engine for Section 5 Inner Game
 
-Candidate-prefix deletion test, seed geometry, and orbit-averaging conditional-entropy lower bound
-shared privately by `InnerGame.Section5`. Not re-exported by `InnerGame`.
+Candidate-prefix deletion test, structured Section 5 observation/target records (`InnerObs`,
+`InnerTgt`), and the orbit-averaging conditional-entropy lower bound shared privately by
+`InnerGame.Section5`. Not re-exported by `InnerGame`.
+
+## Main definitions
+
+* `InnerGame.Internal.queryOutAt`
+* `InnerGame.Internal.passesDeletionTest`
+* `InnerGame.Internal.InnerObs`
+* `InnerGame.Internal.InnerTgt`
+* `InnerGame.Internal.innerObs`
+* `InnerGame.Internal.innerTgt`
+
+## Main results
+
+* `InnerGame.Internal.subset_union_of_passesDeletionTest`
+* `InnerGame.Internal.passesDeletionTest_and_queryOutAt_eq`
+* `InnerGame.Internal.logb_prob_add_logb_innerPool_le_conditionalEntropy`
 -/
 
 public section
@@ -33,8 +49,7 @@ open scoped BigOperators ENNReal
 
 /-! ### Candidate-prefix replay and deletion test -/
 
-/-- Resulting dynamic dictionary state after replaying `ops` from the empty dictionary. -/
-abbrev specState (U V n : ℕ) (ops : List (Dynamic.Op U)) : Dictionary.State U :=
+private abbrev specState (U V n : ℕ) (ops : List (Dynamic.Op U)) : Dictionary.State U :=
   ((Dynamic.spec U V n).run (Dictionary.empty U) ops).1
 
 private theorem orderSubset_mem {α : Type*} [LinearOrder α] (S : Finset α) {m : ℕ}
@@ -147,7 +162,7 @@ private theorem queryOutAt_candPrefix_eq {d b : Fin m → Fin U} {kv : Fin U →
     using hdec
 
 variable (hvh_bef : (Dynamic.spec U V n).ValidHistory (Dictionary.empty U) pref_bef)
-  (hK_le : (Dictionary.dom (specState U V n pref_bef)).card ≤ n)
+  (hK_le : (Dictionary.dom ((Dynamic.spec U V n).run (Dictionary.empty U) pref_bef).1).card ≤ n)
 
 include hvh_bef hK_le
 
@@ -157,7 +172,7 @@ theorem subset_union_of_passesDeletionTest
     (hB : B.card = m) (hD : D_cand.card = m) {π σ : Equiv.Perm (Fin m)} {kv : Fin U → Fin V}
     (hpass : passesDeletionTest D_det (n + 3 * t₀)
       (mixMem (D_det.runSeq pref_bef).2 C_after mask) mask B hB π σ kv D_cand hD) :
-    D_cand ⊆ Dictionary.dom (specState U V n pref_bef) ∪ B := by
+    D_cand ⊆ Dictionary.dom ((Dynamic.spec U V n).run (Dictionary.empty U) pref_bef).1 ∪ B := by
   set d_c := orderSubset D_cand hD σ
   have hrun_eq := (D_det.runInterval_eq_of_eq_on_probedCellsInterval (n + 3 * t₀)
     (candidateQueryDeleteInsertOps d_c (orderSubset B hB π) kv)
@@ -184,11 +199,11 @@ theorem subset_union_of_passesDeletionTest
 /-- The true deleted set passes `passesDeletionTest` and its queries recover `kv` on `D`. -/
 theorem passesDeletionTest_and_queryOutAt_eq
     {B D : Finset (Fin U)} (hB : B.card = m) (hD : D.card = m)
-    (hDK : D ⊆ Dictionary.dom (specState U V n pref_bef))
-    (hBK : Disjoint B (Dictionary.dom (specState U V n pref_bef)))
+    (hDK : D ⊆ Dictionary.dom ((Dynamic.spec U V n).run (Dictionary.empty U) pref_bef).1)
+    (hBK : Disjoint B (Dictionary.dom ((Dynamic.spec U V n).run (Dictionary.empty U) pref_bef).1))
     {kv : Fin U → Fin V}
-    (hs₀_val : ∀ u ∈ Dictionary.dom (specState U V n pref_bef),
-      specState U V n pref_bef u = some (kv u).val)
+    (hs₀_val : ∀ u ∈ Dictionary.dom ((Dynamic.spec U V n).run (Dictionary.empty U) pref_bef).1,
+      ((Dynamic.spec U V n).run (Dictionary.empty U) pref_bef).1 u = some (kv u).val)
     {C_after : Mem cells w} {mask : Finset (Fin cells)} {π σ : Equiv.Perm (Fin m)}
     (hmask : D_det.probedCellsInterval (n + 3 * t₀) (D_det.runSeq pref_bef).2
       (candidateQueryDeleteInsertOps (orderSubset D hD σ) (orderSubset B hB π) kv) ⊆ mask) :
@@ -225,139 +240,63 @@ theorem passesDeletionTest_and_queryOutAt_eq
 
 end DeletionTest
 
-/-! ### Seed geometry and orbit-averaging entropy lower bound -/
+/-! ### Structured observation/target records and orbit-averaging entropy lower bound -/
 
-/-- The active key set at round `t₀` has cardinality `n`. -/
-theorem card_activeKeys_eq {U V n t₀ : ℕ} (s : HardKeyValSeed U V n) (ht : t₀ ≤ n) :
-    (s.activeKeys t₀ ht).card = n := by simp [HardKeyValSeed.activeKeys]
+/-- Publicly shared insertion and deletion order permutations in the Section 5 encoding game. -/
+@[ext] structure InnerObs (m : ℕ) where
+  /-- Order permutation of the `m` segment-inserted keys. -/
+  insPerm : Equiv.Perm (Fin m)
+  /-- Order permutation of the `m` segment-deleted keys. -/
+  delPerm : Equiv.Perm (Fin m)
+  deriving DecidableEq
 
-/-- The inserted key set over a window of length `r` has cardinality `r`. -/
-theorem card_insertedSet_eq {U V n t₀ r : ℕ} (s : HardKeyValSeed U V n) (hr : t₀ + r ≤ n) :
-    (s.insertedSet t₀ r hr).card = r := by
-  simp [HardKeyValSeed.insertedSet, Finset.card_image_of_injective _ (segInsertedKeys ..).injective]
+instance (m : ℕ) : Fintype (InnerObs m) :=
+  Fintype.ofEquiv (Equiv.Perm (Fin m) × Equiv.Perm (Fin m))
+    ⟨fun p => ⟨p.1, p.2⟩, fun o => (o.insPerm, o.delPerm), fun _ => rfl, fun _ => rfl⟩
 
-/-- The segment deleted key set has cardinality `m`. -/
-theorem card_deletedSet_eq {U V n t₀ m : ℕ} (s : HardKeyValSeed U V n) (ht : t₀ + m ≤ n) :
-    (Finset.univ.image (segDeletedKeys s.keys s.delPerm t₀ m ht)).card = m := by
-  simp [Finset.card_image_of_injective _ (segDeletedKeys ..).injective]
+private theorem card_innerObs (m : ℕ) : Fintype.card (InnerObs m) = m.factorial * m.factorial := by
+  simpa only [Fintype.card_prod, Fintype.card_perm, Fintype.card_fin] using
+    Fintype.card_congr (⟨fun o => (o.insPerm, o.delPerm), fun p => ⟨p.1, p.2⟩,
+      fun _ => rfl, fun _ => rfl⟩ : InnerObs m ≃ Equiv.Perm (Fin m) × Equiv.Perm (Fin m))
 
-/-- All keys deleted during `[t₀, t₀ + m)` are active at round `t₀`. -/
-theorem deletedSet_subset_activeKeys {U V n t₀ m : ℕ} (s : HardKeyValSeed U V n)
-    (ht : t₀ + m ≤ n) :
-    Finset.univ.image (segDeletedKeys s.keys s.delPerm t₀ m ht) ⊆
-      s.activeKeys t₀ (Nat.le_of_add_right_le ht) := fun _ hu => by
-  obtain ⟨r, _, rfl⟩ := Finset.mem_image.mp hu
-  refine Finset.mem_map.mpr ⟨⟨r.val, by omega⟩, Finset.mem_univ _, ?_⟩
-  simp only [windowEmb_apply, HardKeyValSeed.permKeyEmb, segDeletedKeys_apply,
-    Function.Embedding.trans_apply, Equiv.coe_toEmbedding]
-  rw [liftDelPerm_apply_lt s.delPerm (by omega)]
+/-- Target record `(K, D, A, B, kv|_{K ∪ B})` reconstructed by the Section 5 decoder. -/
+@[ext] structure InnerTgt (U V : ℕ) where
+  /-- Active key set immediately before the segment. -/
+  K : Finset (Fin U)
+  /-- Keys deleted during the segment. -/
+  D : Finset (Fin U)
+  /-- Keys inserted during the segment. -/
+  A : Finset (Fin U)
+  /-- Candidate replacement key set `B`. -/
+  B : Finset (Fin U)
+  /-- Key-value restriction `kv|_{K ∪ B}`. -/
+  kv : Fin U → Option (Fin V)
 
-/-- Keys inserted during `[t₀, t₀ + r)` are disjoint from the keys active at round `t₀`. -/
-theorem disjoint_insertedSet_activeKeys {U V n t₀ r : ℕ} (s : HardKeyValSeed U V n)
-    (hr : t₀ + r ≤ n) :
-    Disjoint (s.insertedSet t₀ r hr) (s.activeKeys t₀ (Nat.le_of_add_right_le hr)) :=
-  Finset.disjoint_left.mpr fun _ hI hK => by
-    obtain ⟨j, _, rfl⟩ := Finset.mem_image.mp hI
-    obtain ⟨k, _, hk⟩ := Finset.mem_map.mp hK
-    simp only [windowEmb_apply, HardKeyValSeed.permKeyEmb, segInsertedKeys_apply,
-      Function.Embedding.trans_apply, Equiv.coe_toEmbedding] at hk
-    have hv := congrArg Fin.val (s.keys.injective hk)
-    by_cases hlt : t₀ + k.val < n
-    · rw [liftDelPerm_apply_lt s.delPerm hlt] at hv
-      dsimp at hv
-      omega
-    · rw [liftDelPerm_apply_ge s.delPerm (by omega) (by omega)] at hv
-      dsimp at hv
-      omega
+instance (U V : ℕ) : Finite (InnerTgt U V) :=
+  Finite.of_injective (fun t : InnerTgt U V => (t.K, t.D, t.A, t.B, t.kv))
+    fun t₁ t₂ h => by
+      cases t₁
+      cases t₂
+      simp_all
 
-/-- Publicly shared insertion/deletion order permutations in the Section 5 encoding game. -/
-abbrev InnerObs (m : ℕ) := Equiv.Perm (Fin m) × Equiv.Perm (Fin m)
-
-/-- Target tuple `(K, D, A, B, kv|_{K ∪ B})` reconstructed by the Section 5 decoder. -/
-abbrev InnerTgt (U V : ℕ) :=
-  Finset (Fin U) × Finset (Fin U) × Finset (Fin U) × Finset (Fin U) × (Fin U → Option (Fin V))
-
-/-- Shared order observation `(π, σ)` extracted from `(s, B)`. -/
+/-- Shared order observation `(insPerm, delPerm)` extracted from `(s, B)`. -/
 @[expose] noncomputable def innerObs {U V n : ℕ} (t₀ m : ℕ) (ht₀ : t₀ + m ≤ n) :
     HardKeyValSeed U V n × Finset (Fin U) → InnerObs m
   | (s, _) =>
-    ((embSetPermEquiv (Fin U) m (segInsertedKeys s.keys t₀ m ht₀)).2,
-      (embSetPermEquiv (Fin U) m (segDeletedKeys s.keys s.delPerm t₀ m ht₀)).2)
+    { insPerm := (embSetPermEquiv (Fin U) m (segInsertedKeys s.keys t₀ m ht₀)).2
+      delPerm := (embSetPermEquiv (Fin U) m (segDeletedKeys s.keys s.delPerm t₀ m ht₀)).2 }
 
 open Classical in
-/-- Reconstructed target `(K, D, A, B, kv|_{K ∪ B})` extracted from `(s, B)`. -/
+/-- Reconstructed target record `(K, D, A, B, kv|_{K ∪ B})` extracted from `(s, B)`. -/
 @[expose] def innerTgt {U V n : ℕ} (t₀ m : ℕ) (ht₀ : t₀ + m ≤ n) :
     HardKeyValSeed U V n × Finset (Fin U) → InnerTgt U V
   | (s, B) =>
     let K := s.activeKeys t₀ (Nat.le_of_add_right_le ht₀)
-    (K, Finset.univ.image (segDeletedKeys s.keys s.delPerm t₀ m ht₀),
-      s.insertedSet t₀ m ht₀, B,
-      fun u => if u ∈ K ∪ B then some (s.kv u) else none)
-
-/-- Symmetry action of `Equiv.Perm (Fin U) × (Fin U → Fin V)` on `HardKeyValSeed U V n`. -/
-def actSeed {U V n : ℕ} [NeZero V] (τ : Equiv.Perm (Fin U)) (δ : Fin U → Fin V) :
-    HardKeyValSeed U V n ≃ HardKeyValSeed U V n where
-  toFun s := ⟨s.keys.trans τ.toEmbedding, fun u => s.kv (τ.symm u) + δ u, s.delPerm⟩
-  invFun s := ⟨s.keys.trans τ.symm.toEmbedding, fun u => s.kv (τ u) - δ (τ u), s.delPerm⟩
-  left_inv s := by
-    cases s
-    exact HardKeyValSeed.ext (Function.Embedding.ext fun _ => Equiv.symm_apply_apply τ _)
-      (funext fun _ => by simp) rfl
-  right_inv s := by
-    cases s
-    exact HardKeyValSeed.ext (Function.Embedding.ext fun _ => Equiv.apply_symm_apply τ _)
-      (funext fun _ => by simp) rfl
-
-private theorem actSeed_segInserted {U V n t₀ r : ℕ} [NeZero V] (τ : Equiv.Perm (Fin U))
-    (δ : Fin U → Fin V) (s : HardKeyValSeed U V n) (hr : t₀ + r ≤ n) :
-    segInsertedKeys (actSeed τ δ s).keys t₀ r hr =
-      (segInsertedKeys s.keys t₀ r hr).trans τ.toEmbedding :=
-  Function.Embedding.ext fun _ => by simp [actSeed]
-
-private theorem actSeed_segDeleted {U V n t₀ m : ℕ} [NeZero V] (τ : Equiv.Perm (Fin U))
-    (δ : Fin U → Fin V) (s : HardKeyValSeed U V n) (ht : t₀ + m ≤ n) :
-    segDeletedKeys (actSeed τ δ s).keys (actSeed τ δ s).delPerm t₀ m ht =
-      (segDeletedKeys s.keys s.delPerm t₀ m ht).trans τ.toEmbedding :=
-  Function.Embedding.ext fun _ => by simp [actSeed]
-
-/-- `actSeed τ δ` maps `activeKeys` by `τ`. -/
-theorem actSeed_activeKeys {U V n t₀ : ℕ} [NeZero V] (τ : Equiv.Perm (Fin U))
-    (δ : Fin U → Fin V) (s : HardKeyValSeed U V n) (ht : t₀ ≤ n) :
-    (actSeed τ δ s).activeKeys t₀ ht = (s.activeKeys t₀ ht).map τ.toEmbedding := by
-  rw [HardKeyValSeed.activeKeys, HardKeyValSeed.activeKeys, Finset.map_map]
-  congr 1
-  ext k
-  simp [HardKeyValSeed.permKeyEmb, actSeed]
-
-/-- `actSeed τ δ` maps `insertedSet` by `τ`. -/
-theorem actSeed_insertedSet {U V n t₀ r : ℕ} [NeZero V] (τ : Equiv.Perm (Fin U))
-    (δ : Fin U → Fin V) (s : HardKeyValSeed U V n) (hr : t₀ + r ≤ n) :
-    (actSeed τ δ s).insertedSet t₀ r hr = (s.insertedSet t₀ r hr).map τ.toEmbedding := by
-  rw [HardKeyValSeed.insertedSet, actSeed_segInserted, Finset.map_eq_image,
-    HardKeyValSeed.insertedSet, Finset.image_image]
-  rfl
-
-private theorem actSeed_deletedSet {U V n t₀ m : ℕ} [NeZero V] (τ : Equiv.Perm (Fin U))
-    (δ : Fin U → Fin V) (s : HardKeyValSeed U V n) (ht : t₀ + m ≤ n) :
-    Finset.univ.image (segDeletedKeys (actSeed τ δ s).keys (actSeed τ δ s).delPerm t₀ m ht) =
-      (Finset.univ.image (segDeletedKeys s.keys s.delPerm t₀ m ht)).map τ.toEmbedding := by
-  rw [actSeed_segDeleted, Finset.map_eq_image, Finset.image_image]
-  rfl
-
-/-- Equivariant candidate-pool specification unifying the `Finset.univ \ K` and `insertedSet`
-pools in Section 5. -/
-structure PoolSpec (U V n t₀ m P : ℕ) (ht₀ : t₀ + m ≤ n) where
-  /-- Candidate pool of universe keys for a given seed. -/
-  pool : HardKeyValSeed U V n → Finset (Fin U)
-  /-- Every seed's pool has constant cardinality `P`. -/
-  card : ∀ s, (pool s).card = P
-  /-- The segment's inserted key set lies inside the pool. -/
-  ins_sub : ∀ s, s.insertedSet t₀ m ht₀ ⊆ pool s
-  /-- The pool is disjoint from the active key set at round `t₀`. -/
-  disj : ∀ s, Disjoint (pool s) (s.activeKeys t₀ (Nat.le_of_add_right_le ht₀))
-  /-- Equivariance of the pool under `actSeed`. -/
-  map_act : ∀ [NeZero V] (τ : Equiv.Perm (Fin U)) (δ : Fin U → Fin V) (s : HardKeyValSeed U V n),
-    pool (actSeed τ δ s) = (pool s).map τ.toEmbedding
+    { K := K
+      D := Finset.univ.image (segDeletedKeys s.keys s.delPerm t₀ m ht₀)
+      A := s.insertedSet t₀ m ht₀
+      B := B
+      kv := fun u => if u ∈ K ∪ B then some (s.kv u) else none }
 
 private theorem inner_orbit_card_mul_eq {U V n m g : ℕ}
     (hU : 4 * n ≤ U) (hm_n : 2 * m ≤ n) (hg : g < m / 2) :
@@ -381,196 +320,134 @@ private theorem inner_orbit_card_mul_eq {U V n m g : ℕ}
     _ = U.factorial * V ^ U := by rw [h4, h3, h2, h1, hV]
 
 private theorem eq_on_emb_of_map_eq {U m : ℕ} {e : Fin m ↪ Fin U} {τ₁ τ₂ : Equiv.Perm (Fin U)}
-    (himg : (Finset.univ.image e).map τ₁.toEmbedding = (Finset.univ.image e).map τ₂.toEmbedding)
+    (himg : Finset.univ.image (e.trans τ₁.toEmbedding) =
+      Finset.univ.image (e.trans τ₂.toEmbedding))
     (hp : (embSetPermEquiv (Fin U) m (e.trans τ₁.toEmbedding)).2 =
-      (embSetPermEquiv (Fin U) m (e.trans τ₂.toEmbedding)).2) (r : Fin m) :
-    τ₁ (e r) = τ₂ (e r) :=
-  DFunLike.congr_fun ((embSetPermEquiv (Fin U) m).injective (Prod.ext (Subtype.ext (by
-    rw [embSetPermEquiv_fst, embSetPermEquiv_fst]
-    simpa only [Finset.map_eq_image, Finset.image_image, Function.Embedding.coe_trans,
-      Equiv.coe_toEmbedding] using himg)) hp)) r
+      (embSetPermEquiv (Fin U) m (e.trans τ₂.toEmbedding)).2)
+    {x : Fin U} (hx : x ∈ Finset.univ.image e) : τ₁ x = τ₂ x := by
+  obtain ⟨r, _, rfl⟩ := Finset.mem_image.mp hx
+  exact DFunLike.congr_fun ((embSetPermEquiv (Fin U) m).injective
+    (Prod.ext (Subtype.ext (by rwa [embSetPermEquiv_fst, embSetPermEquiv_fst])) hp)) r
 
 open Classical in
 private theorem card_innerOrbit_filter_le {U V n t₀ m g : ℕ} [NeZero V] (ht₀ : t₀ + m ≤ n)
     (s : HardKeyValSeed U V n) {B₀ : Finset (Fin U)} (hB₀_c : B₀.card = m)
     (hB₀K₀ : Disjoint B₀ (s.activeKeys t₀ (Nat.le_of_add_right_le ht₀)))
-    (hAB₀ : (s.insertedSet t₀ m ht₀ ∩ B₀).card = g) (ot : InnerObs m × InnerTgt U V)
-    (γ₀ : Equiv.Perm (Fin U) × (Fin U → Fin V))
-    (hγ₀ : (innerObs t₀ m ht₀ (actSeed γ₀.1 γ₀.2 s, B₀.map γ₀.1.toEmbedding),
-        innerTgt t₀ m ht₀ (actSeed γ₀.1 γ₀.2 s, B₀.map γ₀.1.toEmbedding)) = ot) :
-    (Finset.univ.filter fun γ : Equiv.Perm (Fin U) × (Fin U → Fin V) =>
-      (innerObs t₀ m ht₀ (actSeed γ.1 γ.2 s, B₀.map γ.1.toEmbedding),
-        innerTgt t₀ m ht₀ (actSeed γ.1 γ.2 s, B₀.map γ.1.toEmbedding)) = ot).card ≤
-      (n - m).factorial * (m - g).factorial * (U - (n + 2 * m - g)).factorial *
-        V ^ (U - (n + m)) := by
+    (hAB₀ : (s.insertedSet t₀ m ht₀ ∩ B₀).card = g) (obs : InnerObs m) (tgt : InnerTgt U V)
+    (γ₀ : Equiv.Perm (Fin U) × (Fin U → Fin V)) :
+    let f (γ : Equiv.Perm (Fin U) × (Fin U → Fin V)) :=
+      (innerObs t₀ m ht₀ (actSeed8Equiv γ.1 γ.2 s, B₀.map γ.1.toEmbedding),
+        innerTgt t₀ m ht₀ (actSeed8Equiv γ.1 γ.2 s, B₀.map γ.1.toEmbedding))
+    f γ₀ = (obs, tgt) →
+      (Finset.univ.filter fun γ => f γ = (obs, tgt)).card ≤
+        (n - m).factorial * (m - g).factorial * (U - (n + 2 * m - g)).factorial *
+          V ^ (U - (n + m)) := by
+  intro f hγ₀
   set K₀ := s.activeKeys t₀ (Nat.le_of_add_right_le ht₀)
   set D₀ := Finset.univ.image (segDeletedKeys s.keys s.delPerm t₀ m ht₀)
   set A₀ := s.insertedSet t₀ m ht₀
+  set F := Finset.univ.filter fun γ => f γ = (obs, tgt)
   have hKD₀ : (K₀ \ D₀).card = n - m := by
-    rw [Finset.card_sdiff_of_subset (deletedSet_subset_activeKeys s ht₀),
-      card_activeKeys_eq s _, card_deletedSet_eq s ht₀]
-  have hBA₀ : (B₀ \ A₀).card = m - g := by
-    rw [← Finset.sdiff_inter_self_left, Finset.inter_comm,
-      Finset.card_sdiff_of_subset Finset.inter_subset_right, hB₀_c, hAB₀]
-  have hABu : (A₀ ∪ B₀).card = 2 * m - g := by
-    have h := Finset.card_union_add_card_inter A₀ B₀
-    rw [card_insertedSet_eq s ht₀, hB₀_c, hAB₀] at h
-    omega
+    finset_card [segDeletedKeys_subset_activeKeys s ht₀, card_activeKeys s _, card_deletedSet s ht₀]
+  have hBA₀ : (B₀ \ A₀).card = m - g := by finset_card [hB₀_c, hAB₀]
   have hU₀ : (Finset.univ \ (K₀ ∪ (A₀ ∪ B₀))).card = U - (n + 2 * m - g) := by
-    have hg_le : g ≤ 2 * m :=
-      (hAB₀ ▸ Finset.card_le_card Finset.inter_subset_right).trans (by omega)
-    rw [Finset.card_sdiff_of_subset (Finset.subset_univ _), Finset.card_univ, Fintype.card_fin,
-      Finset.card_union_of_disjoint (Finset.disjoint_union_right.mpr
-        ⟨(disjoint_insertedSet_activeKeys s ht₀).symm, hB₀K₀.symm⟩),
-      card_activeKeys_eq s _, hABu, ← Nat.add_sub_assoc hg_le]
-  have hKB₀ : (Finset.univ \ (K₀ ∪ B₀)).card = U - (n + m) := by
-    rw [Finset.card_sdiff_of_subset (Finset.subset_univ _), Finset.card_univ, Fintype.card_fin,
-      Finset.card_union_of_disjoint hB₀K₀.symm, card_activeKeys_eq s _, hB₀_c]
-  set F := Finset.univ.filter fun γ : Equiv.Perm (Fin U) × (Fin U → Fin V) =>
-    (innerObs t₀ m ht₀ (actSeed γ.1 γ.2 s, B₀.map γ.1.toEmbedding),
-      innerTgt t₀ m ht₀ (actSeed γ.1 γ.2 s, B₀.map γ.1.toEmbedding)) = ot
-  have hmap {γ₁ γ₂ : Equiv.Perm (Fin U) × (Fin U → Fin V)} (h₁ : γ₁ ∈ F) (h₂ : γ₂ ∈ F) := by
-    have htgt :=
-      (Prod.mk.inj ((Finset.mem_filter.mp h₁).2.trans (Finset.mem_filter.mp h₂).2.symm)).2
-    simp only [innerTgt, actSeed_activeKeys, actSeed_deletedSet, actSeed_insertedSet,
-      Prod.mk.injEq] at htgt
-    exact htgt
-  have hγ₀F : γ₀ ∈ F := Finset.mem_filter.mpr ⟨Finset.mem_univ _, hγ₀⟩
-  have hstab {S : Finset (Fin U)} {τ : Equiv.Perm (Fin U)}
-      (h : S.map τ.toEmbedding = S.map γ₀.1.toEmbedding) (x : Fin U) :
-      (τ.trans γ₀.1.symm) x ∈ S ↔ x ∈ S := by
-    simp only [Equiv.trans_apply, ← Finset.mem_map_equiv, ← h]
-    exact Finset.mem_map' τ.toEmbedding
-  let mkEnc : ↥F →
-      Equiv.Perm ↥(K₀ \ D₀) × Equiv.Perm ↥(B₀ \ A₀) ×
-        Equiv.Perm ↥(Finset.univ \ (K₀ ∪ (A₀ ∪ B₀))) × (↥(Finset.univ \ (K₀ ∪ B₀)) → Fin V)
-    | ⟨γ, hγ⟩ =>
-      let hm := hmap hγ hγ₀F
-      let ρ : Equiv.Perm (Fin U) := γ.1.trans γ₀.1.symm
-      (Equiv.Perm.subtypePerm ρ fun _ => by
-          simp only [ρ, K₀, D₀, Finset.mem_sdiff, hstab hm.1, hstab hm.2.1],
-        Equiv.Perm.subtypePerm ρ fun _ => by
-          simp only [ρ, A₀, Finset.mem_sdiff, hstab hm.2.2.2.1, hstab hm.2.2.1],
-        Equiv.Perm.subtypePerm ρ fun _ => by
-          simp only [ρ, K₀, A₀, Finset.mem_sdiff, Finset.mem_univ, true_and, Finset.mem_union,
-            hstab hm.1, hstab hm.2.2.1, hstab hm.2.2.2.1],
-        fun u => γ.2 (γ₀.1 u.val))
-  have hinj : Function.Injective mkEnc := fun ⟨γ₁, hf₁⟩ ⟨γ₂, hf₂⟩ heq => by
-    simp only [mkEnc, Prod.mk.injEq] at heq
-    obtain ⟨hkd, hba, hout, hδout⟩ := heq
-    have h12 := hmap hf₁ hf₂
-    have hobs_eq := (Prod.mk.inj ((Finset.mem_filter.mp hf₁).2.trans
-      (Finset.mem_filter.mp hf₂).2.symm)).1
-    have hτ : γ₁.1 = γ₂.1 := Equiv.ext fun x => by
+    finset_card [Finset.disjoint_union_right.mpr
+      ⟨(disjoint_insertedSet_activeKeys s ht₀).symm, hB₀K₀.symm⟩, card_activeKeys s _,
+      card_insertedSet s ht₀, hB₀_c, hAB₀]
+  have hKV₀ : (Finset.univ \ (K₀ ∪ B₀)).card = U - (n + m) := by
+    finset_card [hB₀K₀.symm, card_activeKeys s _, hB₀_c]
+  let mkEnc : ↥F → Equiv.Perm ↥(K₀ \ D₀) × Equiv.Perm ↥(B₀ \ A₀) ×
+      Equiv.Perm ↥(Finset.univ \ (K₀ ∪ (A₀ ∪ B₀))) × (↥(Finset.univ \ (K₀ ∪ B₀)) → Fin V)
+    | ⟨⟨τ, δ⟩, hγ⟩ =>
+      let ⟨hK, hD, hA, hB, _⟩ :=
+        InnerTgt.ext_iff.mp (congrArg Prod.snd ((Finset.mem_filter.mp hγ).2.trans hγ₀.symm))
+      let aux {S : Finset (Fin U)} (hS : S.map τ.toEmbedding = S.map γ₀.1.toEmbedding) (x) :
+          γ₀.1.symm (τ x) ∈ S ↔ x ∈ S := by
+        rw [← Finset.mem_map_equiv, ← hS, Finset.mem_map_equiv, Equiv.symm_apply_apply]
+      let hK' := aux (S := K₀) (by simpa only [f, innerTgt, actSeed8Equiv_activeKeys] using hK)
+      let hD' := aux (S := D₀) (by simpa only [f, innerTgt, actSeed8Equiv_deletedSet] using hD)
+      let hA' := aux (S := A₀) (by simpa only [f, innerTgt, actSeed8Equiv_insertedSet] using hA)
+      (Equiv.Perm.subtypePerm (τ.trans γ₀.1.symm) (by simp [hK', hD']),
+       Equiv.Perm.subtypePerm (τ.trans γ₀.1.symm) (by simp [aux hB, hA']),
+       Equiv.Perm.subtypePerm (τ.trans γ₀.1.symm) (by simp [hK', hA', aux hB]),
+       fun u => δ (τ u.val))
+  have hinj : Function.Injective mkEnc := fun ⟨⟨τ₁, δ₁⟩, h₁⟩ ⟨⟨τ₂, δ₂⟩, h₂⟩ heq => by
+    obtain ⟨hkd, hba, hout, hδ⟩ := by simpa only [mkEnc, Prod.mk.injEq] using heq
+    have h₁₂ := (Finset.mem_filter.mp h₁).2.trans (Finset.mem_filter.mp h₂).2.symm
+    simp only [f, Prod.mk.injEq, InnerObs.ext_iff, InnerTgt.ext_iff, innerObs, innerTgt,
+      HardKeyValSeed.insertedSet, actSeed8Equiv_segInserted, actSeed8Equiv_segDeleted,
+      actSeed8Equiv_activeKeys] at h₁₂
+    obtain ⟨⟨hi, hd⟩, _, hD, hA, _, hkv⟩ := h₁₂
+    have hτ : τ₁ = τ₂ := Equiv.ext fun x => by
       by_cases hxD : x ∈ D₀
-      · obtain ⟨r, _, rfl⟩ := Finset.mem_image.mp hxD
-        exact eq_on_emb_of_map_eq h12.2.1
-          (by simpa only [innerObs, actSeed_segDeleted] using congrArg Prod.snd hobs_eq) r
-      · by_cases hxA : x ∈ A₀
-        · obtain ⟨r, _, rfl⟩ := Finset.mem_image.mp hxA
-          exact eq_on_emb_of_map_eq h12.2.2.1
-            (by simpa only [innerObs, actSeed_segInserted] using congrArg Prod.fst hobs_eq) r
-        · refine γ₀.1.symm.injective ?_
-          by_cases hxK : x ∈ K₀
-          · exact congrArg Subtype.val
-              (DFunLike.congr_fun hkd ⟨x, Finset.mem_sdiff.mpr ⟨hxK, hxD⟩⟩)
-          · by_cases hxB : x ∈ B₀
-            · exact congrArg Subtype.val
-                (DFunLike.congr_fun hba ⟨x, Finset.mem_sdiff.mpr ⟨hxB, hxA⟩⟩)
-            · exact congrArg Subtype.val (DFunLike.congr_fun hout ⟨x,
-                Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, by simp [hxK, hxA, hxB]⟩⟩)
-    refine Subtype.ext (Prod.ext hτ (funext fun u => ?_))
-    by_cases hu : u ∈ K₀.map γ₁.1.toEmbedding ∪ B₀.map γ₁.1.toEmbedding
-    · have hkv := congrFun h12.2.2.2.2 u
-      dsimp only [actSeed] at hkv
-      rw [← h12.1, ← h12.2.2.2.1, ite_eq_left hu, ite_eq_left hu, hτ] at hkv
-      exact add_left_cancel (Option.some.inj hkv)
-    · have hu₀ : γ₀.1.symm u ∉ K₀ ∪ B₀ := by
-        rw [(hmap hf₁ hγ₀F).1, (hmap hf₁ hγ₀F).2.2.2.1, ← Finset.map_union] at hu
-        simpa [Finset.mem_map_equiv] using hu
-      simpa only [Equiv.apply_symm_apply] using
-        congrFun hδout ⟨γ₀.1.symm u, Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, hu₀⟩⟩
+      · exact eq_on_emb_of_map_eq hD hd hxD
+      by_cases hxA : x ∈ A₀
+      · exact eq_on_emb_of_map_eq hA hi hxA
+      refine γ₀.1.symm.injective ?_
+      by_cases hxK : x ∈ K₀
+      · exact congrArg Subtype.val (DFunLike.congr_fun hkd ⟨x, by simp [hxK, hxD]⟩)
+      by_cases hxB : x ∈ B₀
+      · exact congrArg Subtype.val (DFunLike.congr_fun hba ⟨x, by simp [hxB, hxA]⟩)
+      exact congrArg Subtype.val (DFunLike.congr_fun hout ⟨x, by simp [hxK, hxA, hxB]⟩)
+    subst hτ
+    refine Subtype.ext (Prod.ext rfl (funext fun u => ?_))
+    by_cases hx : τ₁.symm u ∈ K₀ ∪ B₀
+    · exact add_left_cancel (by
+        simpa only [← Finset.map_union, Finset.mem_map_equiv,
+          show τ₁.symm u ∈ s.activeKeys t₀ _ ∪ B₀ from hx, ↓reduceIte, actSeed8Equiv,
+          Equiv.coe_fn_mk, Option.some.injEq] using congrFun hkv u)
+    · simpa using congrFun hδ ⟨τ₁.symm u, by simp [hx]⟩
   refine (Fintype.card_coe F ▸ Fintype.card_le_of_injective mkEnc hinj).trans_eq ?_
-  simp only [Fintype.card_prod, Fintype.card_perm, Fintype.card_fun, Fintype.card_coe,
-    Fintype.card_fin, hKD₀, hBA₀, hU₀, hKB₀, mul_assoc]
+  simp only [Fintype.card_prod, Fintype.card_perm, Fintype.card_fun, Fintype.card_fin,
+    Fintype.card_coe, hKD₀, hBA₀, hU₀, hKV₀, mul_assoc]
 
 open Classical in
 /-- Orbit-averaging conditional-entropy lower bound for `innerTgt` given `innerObs` after
 conditioning an equivariant fixed-intersection pool slice on any positive-probability event `W`. -/
 theorem logb_prob_add_logb_innerPool_le_conditionalEntropy {U V n t₀ m g P : ℕ}
     (hU : 4 * n ≤ U) (hV : 1 ≤ V) (hm_n : 2 * m ≤ n) (hg : g < m / 2) {ht₀ : t₀ + m ≤ n}
-    (ps : PoolSpec U V n t₀ m P ht₀)
-    (hne : ∀ s, (((ps.pool s).powersetCard m).filter
-      fun B => (s.insertedSet t₀ m ht₀ ∩ B).card = g).Nonempty)
-    (W : HardKeyValSeed U V n × Finset (Fin U) → Bool)
-    (hW0 : ((innerPoolDist (by omega) hV
-      (fun s => ((ps.pool s).powersetCard m).filter
-        fun B => (s.insertedSet t₀ m ht₀ ∩ B).card = g) hne).map W) true ≠ 0) :
-    let μ := innerPoolDist (by omega) hV
-      (fun s => ((ps.pool s).powersetCard m).filter
-        fun B => (s.insertedSet t₀ m ht₀ ∩ B).card = g) hne
+    (ctx : PoolCtx U V n t₀ m g P ht₀) (W : HardKeyValSeed U V n × Finset (Fin U) → Bool)
+    (hW0 : ((innerPoolDist (by omega) hV ctx.Fg ctx.hne).map W) true ≠ 0) :
+    let μ := innerPoolDist (by omega) hV ctx.Fg ctx.hne
     let p := PMF.conditionalSnd (μ.map fun sb => (W sb, sb)) true
     Real.logb 2 (((μ.map W) true).toReal) + Real.logb 2
         ((U.choose n * n.choose m * (U - n).choose m *
           (U - n - m).choose (m - g) * V ^ (n + m) : ℕ) : ℝ) ≤
       PMF.conditionalEntropy (p.map fun sb => (innerObs t₀ m ht₀ sb, innerTgt t₀ m ht₀ sb)) := by
-  dsimp only
+  intro μ p
   let _ : NeZero V := ⟨by omega⟩
-  let _ : Nonempty (HardKeyValSeed U V n) := ⟨⟨Fin.castLEEmb (by omega), fun _ => ⟨0, hV⟩, 1⟩⟩
-  set F_g : HardKeyValSeed U V n → Finset (Finset (Fin U)) := fun s =>
-    ((ps.pool s).powersetCard m).filter fun B => (s.insertedSet t₀ m ht₀ ∩ B).card = g
-  set μ := innerPoolDist (by omega) hV F_g hne
+  set f := fun sb => (innerObs t₀ m ht₀ sb, innerTgt t₀ m ht₀ sb)
   set M_nat :=
     U.choose n * n.choose m * (U - n).choose m * (U - n - m).choose (m - g) * V ^ (n + m)
   set M_all := m.factorial * m.factorial * M_nat
-  have hM_nat : 0 < M_nat :=
-    mul_pos (mul_pos (mul_pos (mul_pos (Nat.choose_pos (by omega)) (Nat.choose_pos (by omega)))
-      (Nat.choose_pos (by omega))) (Nat.choose_pos (by omega))) (Nat.pow_pos hV)
-  have hM_all : 0 < M_all :=
-    mul_pos (mul_pos (Nat.factorial_pos m) (Nat.factorial_pos m)) hM_nat
-  let act (γ : Equiv.Perm (Fin U) × (Fin U → Fin V)) :
-      (HardKeyValSeed U V n × Finset (Fin U)) ≃ (HardKeyValSeed U V n × Finset (Fin U)) :=
-    (actSeed γ.1 γ.2).prodCongr γ.1.finsetCongr
-  have hFg_card (s : HardKeyValSeed U V n) :
-      (F_g s).card = m.choose g * (P - m).choose (m - g) := by
-    rw [card_inter_filter_powersetCard (ps.ins_sub s) (card_insertedSet_eq s ht₀), ps.card]
-  have hμ_inv (γ : Equiv.Perm (Fin U) × (Fin U → Fin V))
-      (sb : HardKeyValSeed U V n × Finset (Fin U)) (_ : () = ()) :
-      (μ (act γ sb)).toReal = (μ sb).toReal := by
-    rcases sb with ⟨s, B⟩
-    have hmem : B.map γ.1.toEmbedding ∈ F_g (actSeed γ.1 γ.2 s) ↔ B ∈ F_g s := by
-      simp only [F_g, ps.map_act, actSeed_insertedSet, Finset.mem_filter, Finset.mem_powersetCard,
-        Finset.card_map, ← Finset.map_inter, Finset.map_subset_map]
-    simp only [μ, act, Equiv.prodCongr_apply, Prod.map_apply, Equiv.finsetCongr_apply,
-      toReal_innerPoolDist_apply, PMF.uniformOfFintype_apply_toReal, hFg_card, hmem]
-  have h1 := logb_prob_add_logb_le_conditionalEntropy_of_fiber_le μ W (fun _ => ())
-    (fun sb => (innerObs t₀ m ht₀ sb, innerTgt t₀ m ht₀ sb)) (Nat.cast_pos.mpr hM_all) hW0
-    fun () ot => PMF.toReal_map_pair_le_div_nat_of_orbit_bound μ (fun _ => ())
-      (fun sb => (innerObs t₀ m ht₀ sb, innerTgt t₀ m ht₀ sb)) () ot act hM_all hμ_inv
-      fun ⟨s, B₀⟩ hsupp ⟨γ₀, _, hγ₀⟩ => by
-        simp only [true_and, Finset.filter_true, Finset.card_univ]
-        obtain ⟨hB₀_pow, hAB₀⟩ := Finset.mem_filter.mp (mem_support_innerPoolDist_iff.mp hsupp)
-        obtain ⟨hB₀_pool, hB₀_c⟩ := Finset.mem_powersetCard.mp hB₀_pow
-        refine (Nat.mul_le_mul_right M_all (card_innerOrbit_filter_le ht₀ s hB₀_c
-          ((ps.disj s).mono_left hB₀_pool) hAB₀ ot γ₀ hγ₀)).trans_eq ?_
-        rw [inner_orbit_card_mul_eq hU hm_n hg, Fintype.card_prod, Fintype.card_perm,
-          Fintype.card_fun, Fintype.card_fin, Fintype.card_fin]
-  dsimp only at h1
-  set p := PMF.conditionalSnd (μ.map fun sb => (W sb, sb)) true
-  have hce : PMF.conditionalEntropy
-        (p.map fun sb => ((), (innerObs t₀ m ht₀ sb, innerTgt t₀ m ht₀ sb))) =
-      PMF.entropy (p.map fun sb => (innerObs t₀ m ht₀ sb, innerTgt t₀ m ht₀ sb)) := by
+  have hM_nat : 0 < M_nat := by
+    refine mul_pos (mul_pos (mul_pos (mul_pos ?_ ?_) ?_) ?_) (Nat.pow_pos hV) <;>
+      exact Nat.choose_pos (by omega)
+  have hM_all : 0 < M_all := by positivity
+  have h1 := logb_prob_add_logb_le_conditionalEntropy_of_fiber_le μ W (fun _ => ()) f
+    (Nat.cast_pos.mpr hM_all) hW0 fun () ⟨obs, tgt⟩ =>
+      PMF.toReal_map_pair_le_div_nat_of_orbit_bound μ (fun _ => ()) f () (obs, tgt)
+        (fun γ : Equiv.Perm (Fin U) × (Fin U → Fin V) =>
+          (actSeed8Equiv γ.1 γ.2).prodCongr γ.1.finsetCongr)
+        hM_all
+        (fun γ ⟨s, B⟩ _ => toReal_innerPoolDist_actSeed8Equiv (by omega) hV ctx γ.1 γ.2 s B)
+        fun ⟨s, B₀⟩ hsupp ⟨γ₀, _, hγ₀⟩ => by
+          simp only [true_and, Finset.filter_true, Finset.card_univ]
+          obtain ⟨hB₀_pow, hAB₀⟩ :=
+            Finset.mem_filter.mp (ctx.hFg s ▸ mem_support_innerPoolDist_iff.mp hsupp)
+          obtain ⟨hB₀_pool, hB₀_c⟩ := Finset.mem_powersetCard.mp hB₀_pow
+          refine (Nat.mul_le_mul_right M_all (card_innerOrbit_filter_le ht₀ s hB₀_c
+            ((ctx.hdisj s).mono_left hB₀_pool) hAB₀ obs tgt γ₀ hγ₀)).trans_eq ?_
+          rw [inner_orbit_card_mul_eq hU hm_n hg, Fintype.card_prod, Fintype.card_perm,
+            Fintype.card_fun, Fintype.card_fin, Fintype.card_fin]
+  have hce : PMF.conditionalEntropy (p.map fun sb => ((), f sb)) = PMF.entropy (p.map f) := by
     simpa only [_root_.PMF.map_comp, Function.comp_def] using
-      PMF.conditionalEntropy_map_const
-        (p.map fun sb => (innerObs t₀ m ht₀ sb, innerTgt t₀ m ht₀ sb)) ()
-  have hlog : Real.logb 2 (M_all : ℝ) =
-      Real.logb 2 (Fintype.card (InnerObs m) : ℝ) + Real.logb 2 (M_nat : ℝ) := by
-    rw [show (M_all : ℝ) = (Fintype.card (InnerObs m) : ℝ) * (M_nat : ℝ) by
-        simp [M_all, Fintype.card_perm],
-      Real.logb_mul (by positivity) (Nat.cast_pos.mpr hM_nat).ne']
-  rw [hce, hlog] at h1
+      PMF.conditionalEntropy_map_const (p.map f) ()
+  dsimp only at h1
+  rw [hce, show (M_all : ℝ) = ((m.factorial * m.factorial : ℕ) : ℝ) * (M_nat : ℝ) by
+      simp [M_all],
+    Real.logb_mul (by positivity) (Nat.cast_pos.mpr hM_nat).ne', ← card_innerObs] at h1
   rw [PMF.conditionalEntropy]
-  linarith [PMF.entropy_le_log_card
-    ((p.map fun sb => (innerObs t₀ m ht₀ sb, innerTgt t₀ m ht₀ sb)).map Prod.fst)]
+  linarith [PMF.entropy_le_log_card ((p.map f).map Prod.fst)]
 
 end Cslib.DataStructure.Dictionary.CellProbe.InnerGame.Internal

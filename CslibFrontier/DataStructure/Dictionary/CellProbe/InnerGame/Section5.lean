@@ -98,7 +98,7 @@ private noncomputable def innerDeletionPassSet (t₀ m : ℕ) (ht₀ : t₀ + m 
     let C_mix := mixMem (memAt D_det sb.1.ops (n + 3 * t₀)) (innerPostMem D_det sb.1 t₀ m) mask
     ((Finset.univ : Finset (Fin U)).powersetCard m).filter fun D_c =>
       ∃ hD : D_c.card = m, passesDeletionTest D_det (n + 3 * t₀) C_mix mask sb.2 hB
-        (innerObs t₀ m ht₀ sb).1 (innerObs t₀ m ht₀ sb).2 sb.1.kv D_c hD
+        (innerObs t₀ m ht₀ sb).insPerm (innerObs t₀ m ht₀ sb).delPerm sb.1.kv D_c hD
   else ∅
 
 open Classical in
@@ -125,8 +125,8 @@ open Classical in
 private theorem innerOpsB_eq_candidate (ht₀ : t₀ + m ≤ n)
     (sb : HardKeyValSeed U V n × Finset (Fin U)) (hB : sb.2.card = m) :
     innerOpsB t₀ m ht₀ sb = candidateQueryDeleteInsertOps
-      (orderSubset _ (card_deletedSet_eq sb.1 ht₀) (innerObs t₀ m ht₀ sb).2)
-      (orderSubset sb.2 hB (innerObs t₀ m ht₀ sb).1) sb.1.kv := by
+      (orderSubset _ (card_deletedSet sb.1 ht₀) (innerObs t₀ m ht₀ sb).delPerm)
+      (orderSubset sb.2 hB (innerObs t₀ m ht₀ sb).insPerm) sb.1.kv := by
   dsimp only [innerObs]
   rw [innerOpsB, dite_eq_left hB, HardKeyValSeed.candidateOps_eq]
   congr 1
@@ -224,8 +224,8 @@ private theorem innerDeletionPassSet_spec (sb : HardKeyValSeed U V n × Finset (
       (innerDeletionPassSet D_det t₀ m ht₀ mask sb).card ≤ (n + m).choose m ∧
       ∀ r : Fin m,
         queryOutAt (D_det.runInterval (n + 3 * t₀) C_mix (innerOpsB t₀ m ht₀ sb)).1 r.val =
-          some (sb.1.kv (orderSubset D (card_deletedSet_eq sb.1 ht₀)
-            (innerObs t₀ m ht₀ sb).2 r)).val := by
+          some (sb.1.kv (orderSubset D (card_deletedSet sb.1 ht₀)
+            (innerObs t₀ m ht₀ sb).delPerm r)).val := by
   dsimp only
   set K := sb.1.activeKeys t₀ (Nat.le_of_add_right_le ht₀)
   have hst₀ := (sb.1.run_take_ops_fst (Nat.le_of_add_right_le ht₀)).trans
@@ -236,15 +236,14 @@ private theorem innerDeletionPassSet_spec (sb : HardKeyValSeed U V n × Finset (
   have hdom_b : Dictionary.dom ((Dynamic.spec U V n).run (Dictionary.empty U)
       (sb.1.ops.take (n + 3 * t₀))).1 = K := hst₀ ▸ dom_ite_eq _ _
   have hK_le : (Dictionary.dom ((Dynamic.spec U V n).run (Dictionary.empty U)
-      (sb.1.ops.take (n + 3 * t₀))).1).card ≤ n := by rw [hdom_b, card_activeKeys_eq]
+      (sb.1.ops.take (n + 3 * t₀))).1).card ≤ n := by rw [hdom_b, card_activeKeys]
   rw [innerProbedPair, innerOpsB_eq_candidate ht₀ sb hB] at hmask
   rw [innerOpsB_eq_candidate ht₀ sb hB]
   obtain ⟨hpass_D, hq_D⟩ := passesDeletionTest_and_queryOutAt_eq hcorr hlen_b ht₀ hvh_b hK_le
-    hB (card_deletedSet_eq sb.1 ht₀) (hdom_b.symm ▸ deletedSet_subset_activeKeys sb.1 ht₀)
+    hB (card_deletedSet sb.1 ht₀) (hdom_b.symm ▸ segDeletedKeys_subset_activeKeys sb.1 ht₀)
     (hdom_b.symm ▸ hBK)
     (fun u hu => by
       have huK : u ∈ K := hdom_b ▸ hu
-      dsimp only [specState]
       rw [congrFun hst₀ u, ite_eq_left huK]) hmask
   have hsub_KB : innerDeletionPassSet D_det t₀ m ht₀ mask sb ⊆ (K ∪ sb.2).powersetCard m :=
     fun D_c hDc => by
@@ -255,9 +254,9 @@ private theorem innerDeletionPassSet_spec (sb : HardKeyValSeed U V n × Finset (
         hDc_m⟩
   refine ⟨?_, (Finset.card_le_card hsub_KB).trans_eq (by
     rw [Finset.card_powersetCard, Finset.card_union_of_disjoint hBK.symm,
-      card_activeKeys_eq sb.1 _, hB]), hq_D⟩
+      card_activeKeys sb.1 _, hB]), hq_D⟩
   simp only [innerDeletionPassSet, dite_eq_left hB, Finset.mem_filter, Finset.mem_powersetCard]
-  exact ⟨⟨Finset.subset_univ _, card_deletedSet_eq sb.1 ht₀⟩, card_deletedSet_eq sb.1 ht₀, hpass_D⟩
+  exact ⟨⟨Finset.subset_univ _, card_deletedSet sb.1 ht₀⟩, card_deletedSet sb.1 ht₀, hpass_D⟩
 
 open Classical in
 private theorem kAfter_spec (s : HardKeyValSeed U V n) :
@@ -273,14 +272,13 @@ private theorem kAfter_spec (s : HardKeyValSeed U V n) :
   set A := s.insertedSet t₀ m ht₀
   have hKa : Dictionary.dom (decodeDict D_det (n + 3 * (t₀ + m)) (innerPostMem D_det s t₀ m)) =
       (K \ D) ∪ A := by rw [decodeDict_segPostMem_eq ht₀ hcorr s, dom_ite_eq]
-  have hDK := deletedSet_subset_activeKeys s ht₀
+  have hDK := segDeletedKeys_subset_activeKeys s ht₀
   have hdisj : Disjoint (K \ D) A :=
     Finset.disjoint_of_subset_left Finset.sdiff_subset (disjoint_insertedSet_activeKeys s ht₀).symm
   have hKa_card : ((K \ D) ∪ A).card = n := by
-    finset_card [hdisj, hDK, card_activeKeys_eq s _, card_deletedSet_eq s ht₀,
-      card_insertedSet_eq s ht₀]
+    finset_card [hdisj, hDK, card_activeKeys s _, card_deletedSet s ht₀, card_insertedSet s ht₀]
   rw [hKa]
-  exact ⟨Finset.mem_powersetCard.mpr ⟨Finset.subset_union_right, card_insertedSet_eq s ht₀⟩,
+  exact ⟨Finset.mem_powersetCard.mpr ⟨Finset.subset_union_right, card_insertedSet s ht₀⟩,
     by rw [Finset.card_powersetCard, hKa_card],
     by rw [Finset.union_sdiff_cancel_right hdisj, Finset.sdiff_union_of_subset hDK]⟩
 
@@ -308,8 +306,8 @@ private theorem innerPoolMsg_prefix_imp_target
         Disjoint (innerProbedPair D_det t₀ m ht₀ sb).2 (mask sb) :=
     let hs := hsep_corr _ _ Finset.disjoint_sdiff
     subset_sepSet_and_disjoint hs.1 hs.2
-  have hπ := congrArg Prod.fst hobs
-  have hσ := congrArg Prod.snd hobs
+  have hπ := congrArg InnerObs.insPerm hobs
+  have hσ := congrArg InnerObs.delPerm hobs
   obtain ⟨hm₁, hp2⟩ := prefix_append_of_length_eq (by simp [length_encodeMemFinset]) hp_all
   obtain ⟨hm₂, hp3⟩ := prefix_append_of_length_eq (by simp [length_encodeRestr, hB₁, hB₂]) hp2
   obtain ⟨hm₃, hp4⟩ := prefix_append_of_length_eq (by simp [length_encodeFintype]) hp3
@@ -322,10 +320,10 @@ private theorem innerPoolMsg_prefix_imp_target
   have hcm := encodeFintype_injective hm₃
   have hmask_eq : mask sb₁ = mask sb₂ := congrArg (sepSet sep) hm₄
   have hcand {D₁ D₂ : Finset (Fin U)} (hD₁ : D₁.card = m) (hD₂ : D₂.card = m) (hDeq : D₁ = D₂) :
-      candidateQueryDeleteInsertOps (orderSubset D₁ hD₁ (innerObs t₀ m ht₀ sb₁).2)
-        (orderSubset sb₁.2 hB₁ (innerObs t₀ m ht₀ sb₁).1) sb₁.1.kv =
-      candidateQueryDeleteInsertOps (orderSubset D₂ hD₂ (innerObs t₀ m ht₀ sb₂).2)
-        (orderSubset sb₂.2 hB₂ (innerObs t₀ m ht₀ sb₂).1) sb₂.1.kv := by
+      candidateQueryDeleteInsertOps (orderSubset D₁ hD₁ (innerObs t₀ m ht₀ sb₁).delPerm)
+        (orderSubset sb₁.2 hB₁ (innerObs t₀ m ht₀ sb₁).insPerm) sb₁.1.kv =
+      candidateQueryDeleteInsertOps (orderSubset D₂ hD₂ (innerObs t₀ m ht₀ sb₂).delPerm)
+        (orderSubset sb₂.2 hB₂ (innerObs t₀ m ht₀ sb₂).insPerm) sb₂.1.kv := by
     rw [candidateQueryDeleteInsertOps_congr _ hB₁ _ hkvB,
       orderSubset_congr hDeq hσ, orderSubset_congr hB hπ]
   have hF_eq : innerDeletionPassSet D_det t₀ m ht₀ (mask sb₁) sb₁ =
@@ -344,7 +342,7 @@ private theorem innerPoolMsg_prefix_imp_target
     encodeMemFinset_inj hD₁ (hF_eq ▸ hD₂) hFcard₁ (by simpa only [mask, hF_eq] using hm₅)
   have hopsB : innerOpsB t₀ m ht₀ sb₁ = innerOpsB t₀ m ht₀ sb₂ := by
     rw [innerOpsB_eq_candidate ht₀ sb₁ hB₁, innerOpsB_eq_candidate ht₀ sb₂ hB₂]
-    exact hcand (card_deletedSet_eq sb₁.1 ht₀) (card_deletedSet_eq sb₂.1 ht₀) hD
+    exact hcand (card_deletedSet sb₁.1 ht₀) (card_deletedSet sb₂.1 ht₀) hD
   obtain ⟨_, hp9, _, hCA⟩ := postMemDiffCode_prefix_imp D_det (n + 3 * t₀) hcm hopsB
     (hmask_prop sb₁).1 (hmask_prop sb₂).1 (hmask_prop sb₁).2 (hmask_prop sb₂).2 hp6
   have hKa_eq := congrArg (fun C => Dictionary.dom (decodeDict D_det (n + 3 * (t₀ + m)) C)) hCA
@@ -356,9 +354,8 @@ private theorem innerPoolMsg_prefix_imp_target
   have hK : sb₁.1.activeKeys t₀ (Nat.le_of_add_right_le ht₀) =
       sb₂.1.activeKeys t₀ (Nat.le_of_add_right_le ht₀) := by
     rw [hKeq₁, hKeq₂, hKa_eq, hA, hD]
-  simp only [innerTgt]
-  refine Prod.ext hK (Prod.ext hD (Prod.ext hA (Prod.ext hB (funext fun u => ?_))))
-  dsimp only
+  refine InnerTgt.ext hK hD hA hB (funext fun u => ?_)
+  dsimp only [innerTgt]
   rw [← hK, ← hB]
   split_ifs with hu
   · refine congrArg some ?_
@@ -367,9 +364,9 @@ private theorem innerPoolMsg_prefix_imp_target
     · have huK := (Finset.mem_union.mp hu).resolve_right huB
       by_cases huD : u ∈ Finset.univ.image (segDeletedKeys sb₁.1.keys sb₁.1.delPerm t₀ m ht₀)
       · obtain ⟨r₁, -, rfl⟩ := Finset.mem_image.mp (image_orderSubset _
-          (card_deletedSet_eq sb₁.1 ht₀) (innerObs t₀ m ht₀ sb₁).2 ▸ huD)
+          (card_deletedSet sb₁.1 ht₀) (innerObs t₀ m ht₀ sb₁).delPerm ▸ huD)
         have hq₂ := hq₂_all r₁
-        rw [← orderSubset_congr (h₁ := card_deletedSet_eq sb₁.1 ht₀) hD hσ, ← hcm, ← hopsB] at hq₂
+        rw [← orderSubset_congr (h₁ := card_deletedSet sb₁.1 ht₀) hD hσ, ← hcm, ← hopsB] at hq₂
         exact Fin.ext (Option.some.inj ((hq₁_all r₁).symm.trans hq₂))
       · have hdec := congrFun (congrArg (decodeDict D_det (n + 3 * (t₀ + m))) hCA) u
         rw [decodeDict_segPostMem_eq ht₀ hcorr sb₁.1, decodeDict_segPostMem_eq ht₀ hcorr sb₂.1,
@@ -448,41 +445,14 @@ private theorem log_innerPool_budget_le {U V n m g w : ℕ} {γ R t pW : ℝ}
 
 /-! ### Specialized pools, distributions, and public Section 5 bounds -/
 
-private def sdiffPoolSpec {U V n t₀ m : ℕ} (ht₀ : t₀ + m ≤ n) :
-    PoolSpec U V n t₀ m (U - n) ht₀ where
-  pool s := Finset.univ \ s.activeKeys t₀ (Nat.le_of_add_right_le ht₀)
-  card s := by finset_card [card_activeKeys_eq s (Nat.le_of_add_right_le ht₀)]
-  ins_sub s := Finset.subset_sdiff.mpr ⟨Finset.subset_univ _, disjoint_insertedSet_activeKeys s ht₀⟩
-  disj _ := Finset.sdiff_disjoint
-  map_act τ δ s := by simp [actSeed_activeKeys, Finset.map_sdiff]
-
-private def segRestPoolSpec {U V n t₀ m r_rest : ℕ} (hm_rest : m ≤ r_rest)
-    (hrest : t₀ + r_rest ≤ n) : PoolSpec U V n t₀ m r_rest (by omega) where
-  pool s := s.insertedSet t₀ r_rest hrest
-  card s := card_insertedSet_eq s hrest
-  ins_sub s _ hu := by
-    obtain ⟨j, _, rfl⟩ := Finset.mem_image.mp hu
-    exact Finset.mem_image.mpr
-      ⟨⟨j.val, by omega⟩, Finset.mem_univ _, by simp [segInsertedKeys_apply]⟩
-  disj s := disjoint_insertedSet_activeKeys s hrest
-  map_act τ δ s := actSeed_insertedSet τ δ s hrest
-
-private theorem nonempty_slice_eq {U V n t₀ m g P : ℕ} {ht₀ : t₀ + m ≤ n}
-    (ps : PoolSpec U V n t₀ m P ht₀) (hg : g ≤ m) (hP : 2 * m - g ≤ P) (s : HardKeyValSeed U V n) :
-    (((ps.pool s).powersetCard m).filter
-      fun B => (s.insertedSet t₀ m ht₀ ∩ B).card = g).Nonempty := by
-  rw [← Finset.card_pos, card_inter_filter_powersetCard (ps.ins_sub s) (card_insertedSet_eq s ht₀),
-    ps.card]
-  exact mul_pos (Nat.choose_pos hg) (Nat.choose_pos (by omega))
-
 private theorem nonempty_slice_lt {U V n t₀ m P : ℕ} {ht₀ : t₀ + m ≤ n}
-    (ps : PoolSpec U V n t₀ m P ht₀) (hm : 2 ≤ m) (hP : 2 * m ≤ P) (s : HardKeyValSeed U V n) :
-    (((ps.pool s).powersetCard m).filter
+    (ctx0 : PoolCtx U V n t₀ m 0 P ht₀) (hm : 2 ≤ m) (s : HardKeyValSeed U V n) :
+    (((ctx0.pool s).powersetCard m).filter
       fun B => (s.insertedSet t₀ m ht₀ ∩ B).card < m / 2).Nonempty := by
-  obtain ⟨B, hB⟩ := nonempty_slice_eq ps (Nat.zero_le m) (by omega) s
-  refine ⟨B, Finset.mem_filter.mpr ⟨(Finset.mem_filter.mp hB).1, ?_⟩⟩
-  rw [(Finset.mem_filter.mp hB).2]
-  omega
+  obtain ⟨B, hB⟩ := ctx0.hne s
+  rw [ctx0.hFg] at hB
+  obtain ⟨hBm, hB0⟩ := Finset.mem_filter.mp hB
+  exact ⟨B, Finset.mem_filter.mpr ⟨hBm, by omega⟩⟩
 
 open Classical in
 /-- Conditional joint distribution of `(seed, B)` in the Section 5 Inner Game ([LiLiangYuZhou2023],
@@ -494,7 +464,7 @@ noncomputable def section5Dist {U V n : ℕ} (t₀ m g : ℕ)
   innerPoolDist (by omega) hV
     (fun s => (((Finset.univ \ s.activeKeys t₀ (by omega)).powersetCard m).filter fun B =>
       (s.insertedSet t₀ m ht₀ ∩ B).card = g))
-    (nonempty_slice_eq (sdiffPoolSpec ht₀) (by omega) (by omega))
+    (sdiffPoolCtx t₀ m g ht₀ (by omega) (by omega)).hne
 
 open Classical in
 /-- Conditional joint distribution of `(seed, B)` in the Section 5 Inner Game conditioned on
@@ -506,7 +476,7 @@ noncomputable def section5LtHalfDist {U V n : ℕ} (t₀ m : ℕ)
   innerPoolDist (by omega) hV
     (fun s => (((Finset.univ \ s.activeKeys t₀ (by omega)).powersetCard m).filter fun B =>
       (s.insertedSet t₀ m ht₀ ∩ B).card < m / 2))
-    (nonempty_slice_lt (sdiffPoolSpec ht₀) hm (by omega))
+    (nonempty_slice_lt (sdiffPoolCtx t₀ m 0 ht₀ (Nat.zero_le m) (by omega)) hm)
 
 open Classical in
 /-- Conditional joint distribution of `(seed, B)` when `B` is drawn uniformly from size-`m` subsets
@@ -520,7 +490,7 @@ noncomputable def segmentRestDist {U V n : ℕ} (t₀ m r_rest g : ℕ)
   innerPoolDist (by omega) hV
     (fun s => (((s.insertedSet t₀ r_rest hrest).powersetCard m).filter fun B =>
       (s.insertedSet t₀ m (by omega) ∩ B).card = g))
-    (nonempty_slice_eq (segRestPoolSpec (by omega) hrest) (by omega) (by omega))
+    (segRestPoolCtx t₀ m r_rest g (by omega) hrest (by omega) (by omega)).hne
 
 open Classical in
 /-- Conditional joint distribution of `(seed, B)` when `B` is drawn uniformly from size-`m` subsets
@@ -533,7 +503,8 @@ noncomputable def segmentRestLtHalfDist {U V n : ℕ} (t₀ m r_rest : ℕ)
   innerPoolDist (by omega) hV
     (fun s => (((s.insertedSet t₀ r_rest hrest).powersetCard m).filter fun B =>
       (s.insertedSet t₀ m (by omega) ∩ B).card < m / 2))
-    (nonempty_slice_lt (segRestPoolSpec (by omega) hrest) hm hrest_ge)
+    (nonempty_slice_lt
+      (segRestPoolCtx t₀ m r_rest 0 (by omega) hrest (Nat.zero_le m) (by omega)) hm)
 
 open Classical in
 /-- Pointwise probability density of `section5Dist` on seed-candidate pair `(s, B)`. -/
@@ -607,18 +578,11 @@ include hU hV hγ hm_lo hspace hbudget hcorr
 
 open Classical in
 private theorem prob_innerPool_eq_le (hm_n : 2 * m ≤ n) {g P : ℕ} (hg : g < m / 2)
-    {ht₀ : t₀ + m ≤ n} (ps : PoolSpec U V n t₀ m P ht₀) :
-    let F_s : HardKeyValSeed U V n → Finset (Finset (Fin U)) := fun s =>
-      ((ps.pool s).powersetCard m).filter fun B => (s.insertedSet t₀ m ht₀ ∩ B).card = g
-    ∀ hne : ∀ s, (F_s s).Nonempty,
-      (((innerPoolDist (by omega) hV F_s hne).map fun sb =>
-        decide (IsSeedConsistent D_det t₀ m ht₀ γ t sb.1 sb.2)) true).toReal ≤
-        (U : ℝ) ^ (-γ * (m : ℝ)) := by
-  dsimp only
-  intro hne
-  let μ := innerPoolDist (by omega) hV
-    (fun s => ((ps.pool s).powersetCard m).filter
-      fun B => (s.insertedSet t₀ m ht₀ ∩ B).card = g) hne
+    {ht₀ : t₀ + m ≤ n} (ctx : PoolCtx U V n t₀ m g P ht₀) :
+    (((innerPoolDist (by omega) hV ctx.Fg ctx.hne).map fun sb =>
+      decide (IsSeedConsistent D_det t₀ m ht₀ γ t sb.1 sb.2)) true).toReal ≤
+      (U : ℝ) ^ (-γ * (m : ℝ)) := by
+  let μ := innerPoolDist (by omega) hV ctx.Fg ctx.hne
   let W (sb : HardKeyValSeed U V n × Finset (Fin U)) : Bool :=
     decide (IsSeedConsistent D_det t₀ m ht₀ γ t sb.1 sb.2)
   by_cases hW0 : (μ.map W) true = 0
@@ -630,9 +594,9 @@ private theorem prob_innerPool_eq_le (hm_n : 2 * m ≤ n) {g P : ℕ} (hg : g < 
         IsCappedConsistent D_det (n + 3 * t₀) (memAt D_det sb.1.ops (n + 3 * t₀)) γ m t
           (innerOpsA sb.1 t₀ m) (innerOpsB t₀ m ht₀ sb) := by
     obtain ⟨hμ, hW⟩ := (PMF.mem_support_conditionalSnd_map_iff μ W hW0 sb).mp hsb
-    obtain ⟨hB_pow, _⟩ := Finset.mem_filter.mp (mem_support_innerPoolDist_iff.mp hμ)
+    obtain ⟨hB_pow, _⟩ := Finset.mem_filter.mp (ctx.hFg sb.1 ▸ mem_support_innerPoolDist_iff.mp hμ)
     obtain ⟨hB_c, hcap⟩ := of_decide_eq_true hW
-    exact ⟨hB_c, (ps.disj sb.1).mono_left (Finset.mem_powersetCard.mp hB_pow).1,
+    exact ⟨hB_c, (ctx.hdisj sb.1).mono_left (Finset.mem_powersetCard.mp hB_pow).1,
       by simpa only [innerOpsB, innerOpsA, memAt, dite_eq_left hB_c] using hcap⟩
   obtain ⟨enc_sep, sep, hpf_sep, hsep_corr, hsep_len⟩ :=
     exists_prefixFree_separator_code cells (p.map (innerProbedPair D_det t₀ m ht₀)) (by
@@ -641,7 +605,7 @@ private theorem prob_innerPool_eq_le (hm_n : 2 * m ≤ n) {g P : ℕ} (hg : g < 
       exact Finset.disjoint_sdiff)
   rw [PMF.sum_map_mul, PMF.sum_map_mul] at hsep_len
   have hent_lo :=
-    logb_prob_add_logb_innerPool_le_conditionalEntropy hU hV hm_n hg ps hne W hW0
+    logb_prob_add_logb_innerPool_le_conditionalEntropy hU hV hm_n hg ctx W hW0
   have hcomp := conditionalEntropy_map_le_expected_length_of_prefix_imp p (innerObs t₀ m ht₀)
     (innerTgt t₀ m ht₀) (innerPoolMsg D_det t₀ m ht₀ enc_sep sep)
     fun sb₁ h₁ sb₂ h₂ => innerPoolMsg_prefix_imp_target ht₀ hcorr hpf_sep hsep_corr
@@ -654,9 +618,9 @@ private theorem prob_innerPool_eq_le (hm_n : 2 * m ≤ n) {g P : ℕ} (hg : g < 
 
 open Classical in
 private theorem prob_and_expect_innerPool_lt_half_le (hm_n : 2 * m ≤ n) {P : ℕ} {ht₀ : t₀ + m ≤ n}
-    (hP_ge : 2 * m ≤ P) (ps : PoolSpec U V n t₀ m P ht₀) :
+    (hP_ge : 2 * m ≤ P) (ctx0 : PoolCtx U V n t₀ m 0 P ht₀) :
     let F_lt : HardKeyValSeed U V n → Finset (Finset (Fin U)) := fun s =>
-      ((ps.pool s).powersetCard m).filter fun B => (s.insertedSet t₀ m ht₀ ∩ B).card < m / 2
+      ((ctx0.pool s).powersetCard m).filter fun B => (s.insertedSet t₀ m ht₀ ∩ B).card < m / 2
     letI : Nonempty (HardKeyValSeed U V n) := ⟨⟨Fin.castLEEmb (by omega), fun _ => ⟨0, hV⟩, 1⟩⟩
     ∀ hne : ∀ s, (F_lt s).Nonempty,
       (((innerPoolDist (by omega) hV F_lt hne).map fun sb =>
@@ -666,9 +630,17 @@ private theorem prob_and_expect_innerPool_lt_half_le (hm_n : 2 * m ≤ n) {P : �
           (((F_lt s).filter (IsSeedConsistent D_det t₀ m ht₀ γ t s)).card : ℝ)) ≤
           (P.choose m : ℝ) * (U : ℝ) ^ (-γ * (m : ℝ)) :=
   prob_and_expect_innerPoolDist_lt_half_le (by omega) hV ht₀ hP_ge
-    (Real.rpow_nonneg (Nat.cast_nonneg U) _) ps.pool ps.card ps.ins_sub
+    (Real.rpow_nonneg (Nat.cast_nonneg U) _) ctx0.pool ctx0.hcard ctx0.hA
     (IsSeedConsistent D_det t₀ m ht₀ γ t)
-    (fun _ hg hne_g => prob_innerPool_eq_le hU hV hγ hm_lo hspace hbudget hcorr hm_n hg ps hne_g)
+    (fun g hg hne_g => prob_innerPool_eq_le hU hV hγ hm_lo hspace hbudget hcorr hm_n hg
+      { pool := ctx0.pool
+        hcard := ctx0.hcard
+        hA := ctx0.hA
+        hdisj := ctx0.hdisj
+        hact := ctx0.hact
+        Fg := _
+        hFg := fun _ => rfl
+        hne := hne_g })
 
 open Classical in
 /-- Inner Lemma ([LiLiangYuZhou2023], Section 5, Lemma 5.1, p. 21 / PDF p. 22, adapted with the
@@ -684,7 +656,8 @@ theorem prob_isCappedConsistent_section5_le (hm_n : 2 * m ≤ n) {g : ℕ} (hg :
     (((section5Dist t₀ m g hU hV hg ht₀).map fun sb =>
       decide (IsSeedConsistent D_det t₀ m ht₀ γ t sb.1 sb.2)) true).toReal ≤
       (U : ℝ) ^ (-γ * (m : ℝ)) :=
-  prob_innerPool_eq_le hU hV hγ hm_lo hspace hbudget hcorr hm_n hg (sdiffPoolSpec ht₀) _
+  prob_innerPool_eq_le hU hV hγ hm_lo hspace hbudget hcorr hm_n hg
+    (sdiffPoolCtx t₀ m g ht₀ (by omega) (by omega))
 
 open Classical in
 /-- Inner Lemma for `|A ∩ B| < m / 2` ([LiLiangYuZhou2023], Section 4.3, Lemma 4.4, p. 18 /
@@ -700,7 +673,7 @@ theorem prob_isCappedConsistent_section5_lt_half_le (hm_n : 2 * m ≤ n) (hm : 2
       decide (IsSeedConsistent D_det t₀ m ht₀ γ t sb.1 sb.2)) true).toReal ≤
       (U : ℝ) ^ (-γ * (m : ℝ)) :=
   (prob_and_expect_innerPool_lt_half_le hU hV hγ hm_lo hspace hbudget hcorr hm_n (by omega)
-    (sdiffPoolSpec ht₀) _).1
+    (sdiffPoolCtx t₀ m 0 ht₀ (Nat.zero_le m) (by omega)) _).1
 
 open Classical in
 /-- Inner Lemma on the multi-round remaining pool ([LiLiangYuZhou2023], Section 4.2, p. 15 /
@@ -713,7 +686,7 @@ theorem prob_isCappedConsistent_segmentRest_le {r_rest g : ℕ} (hg : g < m / 2)
       decide (IsSeedConsistent D_det t₀ m (by omega) γ t sb.1 sb.2)) true).toReal ≤
       (U : ℝ) ^ (-γ * (m : ℝ)) :=
   prob_innerPool_eq_le hU hV hγ hm_lo hspace hbudget hcorr (by omega) hg
-    (segRestPoolSpec (by omega) hrest) _
+    (segRestPoolCtx t₀ m r_rest g (by omega) hrest (by omega) (by omega))
 
 open Classical in
 /-- Inner Lemma on the multi-round remaining pool for `|A ∩ B| < m / 2` ([LiLiangYuZhou2023],
@@ -725,7 +698,7 @@ theorem prob_isCappedConsistent_segmentRest_lt_half_le {r_rest : ℕ} (hm : 2 �
       decide (IsSeedConsistent D_det t₀ m (by omega) γ t sb.1 sb.2)) true).toReal ≤
       (U : ℝ) ^ (-γ * (m : ℝ)) :=
   (prob_and_expect_innerPool_lt_half_le hU hV hγ hm_lo hspace hbudget hcorr (by omega) hrest_ge
-    (segRestPoolSpec (by omega) hrest) _).1
+    (segRestPoolCtx t₀ m r_rest 0 (by omega) hrest (Nat.zero_le m) (by omega)) _).1
 
 open Classical in
 /-- Expected far-consistent candidate count ([LiLiangYuZhou2023], Section 4.3, Claim 4.2 and
@@ -741,8 +714,9 @@ theorem expected_card_cappedConsistent_segmentRest_lt_half_le {r_rest : ℕ} (hm
           (IsSeedConsistent D_det t₀ m (by omega) γ t s)).card : ℝ)) ≤
       (r_rest.choose m : ℝ) * (U : ℝ) ^ (-γ * (m : ℝ)) :=
   (prob_and_expect_innerPool_lt_half_le hU hV hγ hm_lo hspace hbudget hcorr (by omega) hrest_ge
-    (segRestPoolSpec (by omega) hrest)
-    (nonempty_slice_lt (segRestPoolSpec (by omega) hrest) hm hrest_ge)).2
+    (segRestPoolCtx t₀ m r_rest 0 (by omega) hrest (Nat.zero_le m) (by omega))
+    (nonempty_slice_lt
+      (segRestPoolCtx t₀ m r_rest 0 (by omega) hrest (Nat.zero_le m) (by omega)) hm)).2
 
 end PublicBounds
 

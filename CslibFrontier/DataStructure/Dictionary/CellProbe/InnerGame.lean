@@ -25,7 +25,10 @@ Barrel re-exporting Section 5's inner communication game and consistency probabi
   `Cslib.DataStructure.Dictionary.CellProbe.mem_support_innerPoolDist_iff`,
   `Cslib.DataStructure.Dictionary.CellProbe.prob_innerPoolDist_eq`,
   `Cslib.DataStructure.Dictionary.CellProbe.toReal_innerPoolDist_apply`,
-  `Cslib.DataStructure.Dictionary.CellProbe.prob_and_expect_innerPoolDist_lt_half_le`.
+  `Cslib.DataStructure.Dictionary.CellProbe.prob_and_expect_innerPoolDist_lt_half_le`,
+  `Cslib.DataStructure.Dictionary.CellProbe.actSeed8Equiv`,
+  `Cslib.DataStructure.Dictionary.CellProbe.PoolCtx`,
+  and `Cslib.DataStructure.Dictionary.CellProbe.toReal_innerPoolDist_actSeed8Equiv`.
 * `InnerGame.Section5`: `Cslib.DataStructure.Dictionary.CellProbe.section5Dist`,
   `Cslib.DataStructure.Dictionary.CellProbe.section5LtHalfDist`,
   `Cslib.DataStructure.Dictionary.CellProbe.segmentRestDist`,
