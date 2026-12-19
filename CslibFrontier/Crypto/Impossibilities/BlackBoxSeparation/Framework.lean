@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.Notation
+public import CslibFrontier.Languages.Probabilistic.RandomOracle
 public import Mathlib.Data.Fintype.BigOperators
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Negligible.Basic
@@ -31,11 +32,14 @@ This module provides the reusable core of the black-box separation engine:
   `FBB → SBB → REL`, and the master oracle-separation refutation theorems for both fixed oracles
   and oracle distributions (`OraclePrimitive.avg`).
 * **Part B — Generic Adaptive Heavy-Query Learner Template (`HeavyQuerySpec`)**:
-  an abstract multi-round adaptive oracle-query learner (`adaptiveQueryLearner`) over an arbitrary
-  finite joint law `law : PMF Ω` with a bounded honest query set
+  an abstract multi-round adaptive oracle-query learner (`HeavyQuerySpec.adaptiveQueryLearner`)
+  over an arbitrary finite joint law `law : PMF Ω` with a bounded honest query set
   (`|targetQueries ω| ≤ totalBudget`), together with the potential-function expected-query bound
   `E[|queries|] ≤ totalBudget / δ`, Markov tail and truncation-loss bounds, and the round-halting
-  no-heavy-query invariant.
+  no-heavy-query invariant. `HeavyQuerySpec` is deliberately decoupled from
+  `CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/` so that it remains reusable across
+  black-box separations without modifying the existing key-exchange development, while reusing
+  `Cslib.RandomOracle.Cache` via `QueryCache`.
 
 ## Main definitions
 
@@ -53,16 +57,19 @@ This module provides the reusable core of the black-box separation engine:
   reduction hierarchy.
 * `Cslib.Crypto.BlackBoxSeparation.HeavyQuerySpec`,
   `Cslib.Crypto.BlackBoxSeparation.QueryCache`,
-  `Cslib.Crypto.BlackBoxSeparation.adaptiveQueryLearner`: reusable adaptive heavy-query learner
-  template.
+  `Cslib.Crypto.BlackBoxSeparation.HeavyQuerySpec.adaptiveQueryLearner`: reusable adaptive
+  heavy-query learner template.
 
 ## Main results
 
-* `Cslib.Crypto.BlackBoxSeparation.FullyBlackBoxReduction.toSemiBlackBox`,
+* `Cslib.Crypto.BlackBoxSeparation.FullyBlackBoxReduction.id`,
+  `Cslib.Crypto.BlackBoxSeparation.FullyBlackBoxReduction.toSemiBlackBox`,
   `Cslib.Crypto.BlackBoxSeparation.SemiBlackBoxReduction.toRelativizing`,
   `Cslib.Crypto.BlackBoxSeparation.nonempty_semiBlackBox_of_fullyBlackBox`,
-  `Cslib.Crypto.BlackBoxSeparation.nonempty_relativizing_of_semiBlackBox`: RTV hierarchy
-  inclusions (and their asymptotic counterparts).
+  `Cslib.Crypto.BlackBoxSeparation.nonempty_relativizing_of_semiBlackBox`,
+  `Cslib.Crypto.BlackBoxSeparation.AsymptoticFullyBlackBoxReduction.toSemiBlackBox`,
+  `Cslib.Crypto.BlackBoxSeparation.AsymptoticSemiBlackBoxReduction.toRelativizing`: concrete and
+  asymptotic RTV hierarchy inclusions.
 * `Cslib.Crypto.BlackBoxSeparation.not_relativizingReduction_of_separating_oracle`,
   `Cslib.Crypto.BlackBoxSeparation.not_fullyBlackBoxReduction_of_separating_distribution`,
   `Cslib.Crypto.BlackBoxSeparation.not_asymptoticRelativizingReduction_of_separating_oracle`,
@@ -238,8 +245,18 @@ structure RelativizingReduction {World : Type*} (P Q : OraclePrimitive World)
     (∃ f, P.Valid w f ∧ P.SecureAt w f (mapBudget b) ε) →
       ∃ g, Q.Valid w g ∧ Q.SecureAt w g b (loss b ε)
 
+/-- The identity fully black-box reduction from any primitive `P` to itself. -/
+@[expose] def FullyBlackBoxReduction.id {World : Type*} (P : OraclePrimitive World) :
+    FullyBlackBoxReduction P P _root_.id (fun _ x => x) where
+  construct := _root_.id
+  reduce _ := _root_.id
+  valid _ _ hf := hf
+  admissible _ _ _ hA := hA
+  loss_mono _ _ _ hle := hle
+  advantage_le _ _ _ _ _ _ := le_rfl
+
 /-- Every fully black-box reduction induces a semi-black-box reduction. -/
-def FullyBlackBoxReduction.toSemiBlackBox {World : Type*} {P Q : OraclePrimitive World}
+@[expose] def FullyBlackBoxReduction.toSemiBlackBox {World : Type*} {P Q : OraclePrimitive World}
     {mapBudget : Q.Budget → P.Budget} {loss : Q.Budget → ℝ≥0 → ℝ≥0}
     (R : FullyBlackBoxReduction P Q mapBudget loss) :
     SemiBlackBoxReduction P Q mapBudget loss where
@@ -358,7 +375,7 @@ private theorem succProbability_bind_le_mul_add {Oracle : Type*} (μ : PMF Oracl
 
 /-- Lifting a single-oracle affine fully black-box reduction between one-sided primitives to their
 oracle-distribution averages `P.avg` and `Q.avg`. -/
-def FullyBlackBoxReduction.toAvgOfOneSided {Oracle : Type*} {P Q : OraclePrimitive Oracle}
+@[expose] def FullyBlackBoxReduction.toAvgOfOneSided {Oracle : Type*} {P Q : OraclePrimitive Oracle}
     {mapBudget : Q.Budget → P.Budget} {c err : Q.Budget → ℝ≥0}
     (hP2 : ∀ O f B, P.game2 O f B = PMF.pure false)
     (hQ2 : ∀ O g A, Q.game2 O g A = PMF.pure false)
@@ -535,7 +552,7 @@ structure AsymptoticRelativizingReduction {World : ℕ → Type*}
   exists_secure : ∀ w, (∃ f, P.Valid w f ∧ P.Secure w f) → ∃ g, Q.Valid w g ∧ Q.Secure w g
 
 /-- Every asymptotic fully black-box reduction induces an asymptotic semi-black-box reduction. -/
-def AsymptoticFullyBlackBoxReduction.toSemiBlackBox {World : ℕ → Type*}
+@[expose] def AsymptoticFullyBlackBoxReduction.toSemiBlackBox {World : ℕ → Type*}
     {P Q : AsymptoticOraclePrimitive World}
     (R : AsymptoticFullyBlackBoxReduction P Q) : AsymptoticSemiBlackBoxReduction P Q where
   construct := R.construct
@@ -587,7 +604,7 @@ theorem not_asymptoticFullyBlackBoxReduction_of_separating_oracle {World : ℕ �
 
 /-- Lifting a single-oracle asymptotic fully black-box reduction between one-sided primitives to
 their oracle-distribution averages `P.avg` and `Q.avg`. -/
-def AsymptoticFullyBlackBoxReduction.toAvgOfOneSided {Oracle : ℕ → Type*}
+@[expose] def AsymptoticFullyBlackBoxReduction.toAvgOfOneSided {Oracle : ℕ → Type*}
     {P Q : AsymptoticOraclePrimitive Oracle}
     (hP2 : ∀ w f B n, P.game2 w f B n = PMF.pure false)
     (hQ2 : ∀ w g A n, Q.game2 w g A n = PMF.pure false)
@@ -645,8 +662,10 @@ theorem not_asymptoticFullyBlackBoxReduction_of_separating_distribution {Oracle 
 
 /-! ### Part B: Reusable Adaptive Oracle-Query Learner and Heavy-Query Finder Template -/
 
-/-- Partial table recording oracle query-answer pairs learned so far. -/
-abbrev QueryCache (Query Digest : Type) : Type := Query → Option Digest
+/-- Partial table recording oracle query-answer pairs learned so far, reusing
+`Cslib.RandomOracle.Cache`. -/
+abbrev QueryCache (Query Digest : Type) : Type :=
+  Cslib.RandomOracle.Cache (fun _ : Query => Digest)
 
 /-- Finite set of queries whose answers are recorded in cache `E`. -/
 @[expose] def cacheDom {Query Digest : Type} [Fintype Query] (E : QueryCache Query Digest) :
@@ -658,12 +677,15 @@ abbrev QueryCache (Query Digest : Type) : Type := Query → Option Digest
     (E : QueryCache Query Digest) : Prop :=
   ∀ q d, E q = some d → H q = d
 
+/-- The empty query cache has empty domain. -/
 @[simp, scoped grind =]
 theorem cacheDom_empty {Query Digest : Type} [Fintype Query] :
     cacheDom (fun _ : Query => (none : Option Digest)) = ∅ := by
   ext q
   simp [cacheDom]
 
+/-- Recording an answer at query `q` inserts `q` into `cacheDom`. -/
+@[simp, scoped grind =]
 theorem cacheDom_update_some {Query Digest : Type} [Fintype Query] [DecidableEq Query]
     (E : QueryCache Query Digest) (q : Query) (d : Digest) :
     cacheDom (Function.update E q (some d)) = insert q (cacheDom E) := by

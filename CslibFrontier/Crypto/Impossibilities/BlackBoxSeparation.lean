@@ -10,7 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Impossibilities.BlackBoxSeparation.Framework
 public import CslibFrontier.Crypto.Impossibilities.BlackBoxSeparation.Simon
-public import CslibFrontier.Crypto.Computational.KeyExchange.RandomOracle.BarakMahmoody
+public import CslibFrontier.Crypto.Computational.KeyExchange.RandomOracle.BMFailBound
+import CslibFrontier.Crypto.Computational.KeyExchange.RandomOracle.BarakMahmoody
 import CslibFrontier.Crypto.Computational.KeyExchange.RandomOracle.HeavyQuery
 import CslibFrontier.Crypto.Negligible.Dyadic
 import Mathlib.Tactic.Linarith
@@ -39,9 +40,13 @@ separation framework (`BlackBoxSeparation.Framework`) on two landmark cryptograp
    random-oracle OWF to seminormal key agreement
    (`not_exists_relativizing_owf_to_seminormal_ke_rom`).
 3. **Checked Negative Attack & Non-Vacuity Witnesses**: concrete witnesses verify that constant
-   functions are inverted with `Game.succProbability = 1`, a concrete `2:1`-shrinking hash
-   `Fin 4 → Fin 2` is broken in 1 `Coll` query with `Game.succProbability = 1 / 2`, and concrete
-   parameter regimes satisfy every separation theorem non-vacuously.
+   functions are inverted with `Game.succProbability = 1` (`constOWF_broken_succProbability_one`),
+   concrete `0`-query and `1`-query `2:1`-shrinking hashes `Fin 4 → Fin 2` are broken in 1 `Coll`
+   query (`modTwoCircuit_broken_half`, `oracleModTwoCircuit_broken_half`), a concrete 2-turn
+   seminormal ROM key-agreement inhabitant (`publicTranscriptFiniteSeminormalROMKA`) is broken in
+   `0` queries in `romKeyRecoveryGame` with `Game.succProbability = 1`
+   (`publicTranscriptROMKA_broken_zero_queries`), and concrete parameter regimes satisfy every
+   separation theorem non-vacuously.
 
 ## Main definitions
 
@@ -64,17 +69,16 @@ separation framework (`BlackBoxSeparation.Framework`) on two landmark cryptograp
 
 * `Cslib.Crypto.BlackBoxSeparation.not_exists_relativizing_owf_to_crhf`,
   `Cslib.Crypto.BlackBoxSeparation.not_exists_fullyBlackBox_owf_to_crhf`: concrete Simon (1998)
-  `OWF ↛ CRHF` separation theorems.
+  `OWF ↛ CRHF` separation theorems (for unkeyed deterministic `f`-oracle circuits).
 * `Cslib.Crypto.BlackBoxSeparation.not_exists_relativizing_owf_to_crhf_asymptotic`,
   `Cslib.Crypto.BlackBoxSeparation.not_exists_semiBlackBox_owf_to_crhf_asymptotic`,
   `Cslib.Crypto.BlackBoxSeparation.not_exists_fullyBlackBox_owf_to_crhf_asymptotic`: asymptotic
   (`Negligible` / `PolynomiallyBounded`) Simon (1998) `OWF ↛ CRHF` separation theorems.
 * `Cslib.Crypto.BlackBoxSeparation.romKeyAgreement_adaptiveQueryLearner_expected_queries_le`,
+  `Cslib.Crypto.BlackBoxSeparation.coe_succProbability_romKeyRecoveryGame`,
   `Cslib.Crypto.BlackBoxSeparation.not_exists_relativizing_owf_to_seminormal_ke_rom`,
   `Cslib.Crypto.BlackBoxSeparation.not_exists_fullyBlackBox_owf_to_seminormal_ke_rom`: ROM
   key-exchange heavy-query bridge and RTV separation theorems.
-* `Cslib.Crypto.BlackBoxSeparation.constOWF_broken_succProbability_one`,
-  `Cslib.Crypto.BlackBoxSeparation.modTwoCircuit_broken_half`: checked negative attack witnesses.
 
 ## References
 
@@ -126,10 +130,10 @@ and circuit depth cap `d_max`: valid implementations are deterministic `f`-oracl
       OracleComp.IsCostBounded (Sum.elim (fun _ => 0) simonWeight) (A C) W)
     (fun f C A => simonCollisionGame f C (A C))
 
-/-- **Simon (1998) Concrete Relativizing Separation (`OWF ↛ CRHF`)**: relative to the uniform
-Simon oracle distribution `(f, Coll)` on `f : Fin N → Fin (N * N)`, no relativizing reduction
-constructs a `d_max`-depth `2:1`-shrinking CRHF from an OWF whenever
-`loss (3 * d_max) ((mapBudget (3 * d_max) + 2) / N) < 1 / 2`. -/
+/-- **Simon (1998) Concrete Relativizing Separation (`OWF ↛ CRHF`)**: in the oracle-distribution
+world `PMF (Fin N → Fin (N * N))` relative to `(f, Coll)`, no relativizing reduction constructs a
+`d_max`-depth unkeyed deterministic `f`-oracle `2:1`-shrinking CRHF circuit (querying `f` only, not
+`Coll`) from an OWF whenever `loss (3 * d_max) ((mapBudget (3 * d_max) + 2) / N) < 1 / 2`. -/
 theorem not_exists_relativizing_owf_to_crhf (N d_max : ℕ) [NeZero N]
     (mapBudget : ℕ → ℕ) (loss : ℕ → ℝ≥0 → ℝ≥0)
     (hlt : loss (3 * d_max) (((mapBudget (3 * d_max) + 2 : ℕ) : ℝ≥0) / (N : ℝ≥0)) < 1 / 2) :
@@ -154,7 +158,8 @@ theorem not_exists_relativizing_owf_to_crhf (N d_max : ℕ) [NeZero N]
     exact simon_coll_breaks_crhf_avg N (N * N) C hshrink
 
 /-- **Simon (1998) Concrete Fully Black-Box Separation (`OWF ↛ CRHF`)**: no single-oracle affine
-fully black-box reduction constructs a `d_max`-depth `2:1`-shrinking CRHF from an OWF whenever
+fully black-box reduction constructs a `d_max`-depth unkeyed deterministic `f`-oracle
+`2:1`-shrinking CRHF circuit (querying `f` only, not `Coll`) from an OWF whenever
 `c (3 * d_max) * ((mapBudget (3 * d_max) + 2) / N) + err (3 * d_max) < 1 / 2`. -/
 theorem not_exists_fullyBlackBox_owf_to_crhf (N d_max : ℕ) [NeZero N]
     (mapBudget : ℕ → ℕ) (c err : ℕ → ℝ≥0)
@@ -256,26 +261,30 @@ theorem simonAsymptoticCRHF_broken
     rw [hgame, hgame2, Game.advantage_pure_false]
     exact simon_coll_breaks_crhf_avg (2 ^ n) (2 ^ n * 2 ^ n) (C n) (hshrink n)
 
-/-- **Simon (1998) Asymptotic Relativizing Separation (`OWF ↛ CRHF`)**: relative to Simon's
-`(f, Coll)` oracle distribution, there exists no asymptotic relativizing reduction constructing a
-`2:1`-shrinking CRHF from a one-way function. -/
+/-- **Simon (1998) Asymptotic Relativizing Separation (`OWF ↛ CRHF`)**: in the oracle-distribution
+world `PMF (SimonOracle n)` relative to `(f, Coll)`, there exists no asymptotic relativizing
+reduction constructing an unkeyed deterministic `f`-oracle `2:1`-shrinking CRHF circuit family
+(querying `f` only, not `Coll`) from a one-way function. -/
 theorem not_exists_relativizing_owf_to_crhf_asymptotic :
     ¬ AsymptoticRelativizingReduction simonAsymptoticOWFPrimitive.avg
         simonAsymptoticCRHFPrimitive.avg :=
   not_asymptoticRelativizingReduction_of_separating_oracle simonOracleDist ()
     (fun _ _ => trivial) simonAsymptoticOWF_secure simonAsymptoticCRHF_broken
 
-/-- **Simon (1998) Asymptotic Semi-Black-Box Separation (`OWF ↛ CRHF`)**: no asymptotic
-semi-black-box reduction constructs a `2:1`-shrinking CRHF from a one-way function relative to
-Simon's `(f, Coll)` oracle distribution. -/
+/-- **Simon (1998) Asymptotic Semi-Black-Box Separation (`OWF ↛ CRHF`)**: in the
+oracle-distribution world `PMF (SimonOracle n)` relative to `(f, Coll)`, no asymptotic
+semi-black-box reduction constructs an unkeyed deterministic `f`-oracle `2:1`-shrinking CRHF
+circuit family (querying `f` only, not `Coll`) from a one-way function. -/
 theorem not_exists_semiBlackBox_owf_to_crhf_asymptotic :
     ¬ Nonempty (AsymptoticSemiBlackBoxReduction simonAsymptoticOWFPrimitive.avg
         simonAsymptoticCRHFPrimitive.avg) :=
   fun ⟨R⟩ => not_exists_relativizing_owf_to_crhf_asymptotic R.toRelativizing
 
 /-- **Simon (1998) Asymptotic Fully Black-Box Separation (`OWF ↛ CRHF`)**: no single-oracle
-asymptotic fully black-box reduction (with polynomially bounded loss and negligible error)
-constructs a `2:1`-shrinking CRHF from a one-way function. -/
+asymptotic fully black-box reduction with affine/polynomial advantage loss (`loss n * adv_P + err n`
+for polynomially bounded `loss` and negligible `err`) constructs an unkeyed deterministic
+`f`-oracle `2:1`-shrinking CRHF circuit family (querying `f` only, not `Coll`) from a one-way
+function. -/
 theorem not_exists_fullyBlackBox_owf_to_crhf_asymptotic :
     ¬ Nonempty (AsymptoticFullyBlackBoxReduction simonAsymptoticOWFPrimitive
         simonAsymptoticCRHFPrimitive) :=
@@ -349,7 +358,7 @@ structure FiniteSeminormalROMKA (N : ℕ) [NeZero N] (Msg Key : Type) [Decidable
 transcript-observing cache-producing eavesdropper `eve`: draws an execution from `fullPrefixLaw`,
 runs `eve T` against the oracle to produce a cache `E'`, and accepts with probability
 `alicePosteriorKeyProb K.protocol E' T k_B`. -/
-noncomputable def romKeyRecoveryGame {N q_honest : ℕ} {Msg Key : Type}
+@[expose] noncomputable def romKeyRecoveryGame {N q_honest : ℕ} {Msg Key : Type}
     [NeZero N] [DecidableEq Msg] [DecidableEq Key] {α : ℝ≥0}
     (K : FiniteSeminormalROMKA N Msg Key q_honest α)
     (eve : (Fin K.protocol.rounds → Msg) →
@@ -369,7 +378,9 @@ noncomputable def romKeyRecoveryGame {N q_honest : ℕ} {Msg Key : Type}
           exact add_tsub_cancel_of_le (ENNReal.ofReal_le_one.mpr
             (K.protocol.alicePosteriorKeyProb_bounds E' T kB).2))
 
-private theorem coe_succProbability_romKeyRecoveryGame {N q_honest : ℕ} {Msg Key : Type}
+/-- Exact real-valued expansion of `Game.succProbability (romKeyRecoveryGame K eve)` as an
+expectation over `fullPrefixLaw` and the eavesdropper's output cache distribution. -/
+theorem coe_succProbability_romKeyRecoveryGame {N q_honest : ℕ} {Msg Key : Type}
     [NeZero N] [Fintype Msg] [DecidableEq Msg] [DecidableEq Key] {α : ℝ≥0}
     (K : FiniteSeminormalROMKA N Msg Key q_honest α)
     (eve : (Fin K.protocol.rounds → Msg) →
@@ -538,6 +549,159 @@ theorem modTwoCircuit_broken_half (f : Fin 4 → Fin 16) :
   rw [him]
   norm_num [modTwoCircuit]
 
+/-- Concrete `1`-query `2:1`-shrinking hash circuit `Fin 4 → Fin 2` mapping `x ↦ f(x) mod 2`. -/
+@[expose] def oracleModTwoCircuit : OracleCircuit 4 16 where
+  domSize := 4
+  domPos := by decide
+  codSize := 2
+  depth := 1
+  eval x := do
+    let y ← OracleComp.query x
+    pure ⟨y.val % 2, Nat.mod_lt _ (by decide)⟩
+  queryBounded _ := OracleComp.IsCostBounded.liftBind _ _ 0 fun _ =>
+    OracleComp.IsCostBounded.pure _ 0
+
+/-- **Negative `1`-Query CRHF Attack Witness**: the oracle-dependent `2:1`-shrinking circuit
+`oracleModTwoCircuit` (depth `1`) is broken in 1 `Coll` query with `Game.succProbability ≥ 1 / 2`.
+-/
+theorem oracleModTwoCircuit_broken_half (f : Fin 4 → Fin 16) :
+    1 / 2 ≤ Game.succProbability
+      (simonCollisionGame f oracleModTwoCircuit (simonCollBreaker oracleModTwoCircuit)) :=
+  simon_coll_breaks_crhf_half f oracleModTwoCircuit (by decide)
+
+/-- Concrete 2-turn seminormal ROM key-agreement protocol over `Fin N → Fin (N * N)`: Alice
+queries `0` and broadcasts `H(0) mod 2 == 0`, Bob queries `1 mod N` and broadcasts
+`H(1 mod N) mod 2 == 0`, and both parties output the XOR of the two transcript bits. -/
+@[expose] def publicTranscriptROMKA (N : ℕ) [NeZero N] :
+    ROMKeyAgreement (Fin N) (Fin (N * N)) Bool Bool where
+  rounds := 2
+  speaker r := r.val == 1
+  StateA := Unit
+  StateB := Unit
+  initA := ()
+  initB := ()
+  aliceStep _ _ _ := do
+    let y ← ProbOracleComp.query (⟨0, NeZero.pos N⟩ : Fin N)
+    pure (y.val % 2 == 0, ())
+  bobStep _ _ _ := do
+    let y ← ProbOracleComp.query (⟨1 % N, Nat.mod_lt _ (NeZero.pos N)⟩ : Fin N)
+    pure (y.val % 2 == 0, ())
+  aliceKey _ T := T.foldl xor false
+  bobKey _ T := T.foldl xor false
+  stepBound _ := 1
+  aliceStep_bounded _ _ _ _ :=
+    OracleComp.IsCostBounded.liftBind (Sum.inr _) _ 0 fun _ => OracleComp.IsCostBounded.pure _ 0
+  bobStep_bounded _ _ _ _ :=
+    OracleComp.IsCostBounded.liftBind (Sum.inr _) _ 0 fun _ => OracleComp.IsCostBounded.pure _ 0
+
+/-- `publicTranscriptROMKA N` has exact honest agreement probability `1`. -/
+theorem publicTranscriptROMKA_agreementProb (N : ℕ) [NeZero N] :
+    (publicTranscriptROMKA N).agreementProb = 1 := by
+  let _ : Fintype (publicTranscriptROMKA N).StateA := inferInstanceAs (Fintype Unit)
+  let _ : Fintype (publicTranscriptROMKA N).StateB := inferInstanceAs (Fintype Unit)
+  rw [ROMKeyAgreement.agreementProb_eq_fullPrefixLaw_sum]
+  trans ∑ x, ((publicTranscriptROMKA N).fullPrefixLaw (publicTranscriptROMKA N).rounds le_rfl
+      x).toReal
+  · refine Finset.sum_congr rfl fun ⟨_, T, vA, vB⟩ _ => ?_
+    dsimp only
+    have heq : (publicTranscriptROMKA N).aliceKey vA.lastState (List.ofFn T) =
+        (publicTranscriptROMKA N).bobKey vB.lastState (List.ofFn T) := rfl
+    rw [ite_eq_left heq, mul_one]
+  · rw [← ENNReal.toReal_sum fun _ _ => PMF.apply_ne_top _ _, ← ENNReal.toReal_one,
+      ← ((publicTranscriptROMKA N).fullPrefixLaw (publicTranscriptROMKA N).rounds le_rfl).tsum_coe,
+      tsum_fintype]
+
+/-- **Checked Non-Degenerate Inhabitant of `FiniteSeminormalROMKA`**: 2-turn seminormal ROM
+key-agreement protocol with `totalBudget = 2` and `agreementProb = 1` for every `N > 0`. -/
+@[expose] def publicTranscriptFiniteSeminormalROMKA (N : ℕ) [NeZero N] :
+    FiniteSeminormalROMKA N Bool Bool 2 1 where
+  protocol := publicTranscriptROMKA N
+  fintypeA := inferInstanceAs (Fintype Unit)
+  decEqA := inferInstanceAs (DecidableEq Unit)
+  fintypeB := inferInstanceAs (Fintype Unit)
+  isSeminormal _ := le_rfl
+  budget_pos := by
+    change 0 < ∑ _ : Fin 2, 1
+    simp
+  budget_le := by
+    change (∑ _ : Fin 2, 1) ≤ 2
+    simp
+  agree_ge := by
+    rw [publicTranscriptROMKA_agreementProb]
+    norm_num
+
+/-- **Negative Key-Recovery Attack Witness (`romKeyRecoveryGame`)**: the `0`-query eavesdropper
+returning the empty cache breaks `publicTranscriptFiniteSeminormalROMKA N` with
+`Game.succProbability = 1` (since the agreed key depends solely on the public transcript). -/
+theorem publicTranscriptROMKA_broken_zero_queries (N : ℕ) [NeZero N] :
+    (∀ T, ((fun _ : Fin (publicTranscriptROMKA N).rounds → Bool =>
+      (pure (fun _ : Fin N => (none : Option (Fin (N * N)))) :
+        ProbOracleComp (ROSpec (Fin N) (Fin (N * N)))
+          (ROCache (Fin N) (Fin (N * N))))) T).IsQueryBounded 0) ∧
+    Game.succProbability
+      (romKeyRecoveryGame (publicTranscriptFiniteSeminormalROMKA N)
+        (fun _ => pure (fun _ => none))) = 1 := by
+  classical
+  refine ⟨fun _ => OracleComp.IsCostBounded.pure _ 0, ?_⟩
+  let _ := (publicTranscriptFiniteSeminormalROMKA N).fintypeA
+  let _ := (publicTranscriptFiniteSeminormalROMKA N).decEqA
+  let _ := (publicTranscriptFiniteSeminormalROMKA N).fintypeB
+  let P := (publicTranscriptFiniteSeminormalROMKA N).protocol
+  let emptyCache : ROCache (Fin N) (Fin (N * N)) := fun _ => none
+  rw [← NNReal.coe_inj, NNReal.coe_one, coe_succProbability_romKeyRecoveryGame]
+  trans ∑ x, (P.fullPrefixLaw P.rounds le_rfl x).toReal
+  · refine Finset.sum_congr rfl fun ⟨H, T, vA, vB⟩ _ => ?_
+    dsimp only
+    rw [show (ProbComp.eval ((pure emptyCache : ProbOracleComp _ _).runLog
+        fun q => pure (H q))).map Prod.fst = PMF.pure emptyCache by simp [ProbOracleComp.runLog],
+      Finset.sum_eq_single emptyCache (fun _ _ hne => by simp [PMF.pure_apply, hne])
+        (fun h => absurd (Finset.mem_univ _) h)]
+    simp only [PMF.pure_apply_self, ENNReal.toReal_one, one_mul]
+    by_cases h0 : P.fullPrefixLaw P.rounds le_rfl (H, T, vA, vB) = 0
+    · simp [P, h0]
+    · have hexec : P.execPrefix P.rounds le_rfl H (T, vA, vB) ≠ 0 := fun hz => h0 (by
+        simp only [ROMKeyAgreement.fullPrefixLaw, PMF.bind_apply, PMF.map_apply, tsum_fintype,
+          Prod.mk.injEq]
+        exact Finset.sum_eq_zero fun H' _ => by
+          by_cases hH : H' = H
+          · subst hH
+            simp [hz]
+          · simp [Ne.symm hH])
+      have hnt : P.execPrefix P.rounds le_rfl H (T, vA, vB) ≠ ⊤ := PMF.apply_ne_top _ _
+      rw [P.execPrefix_apply] at hexec hnt
+      have hag : roAgreesLog H vA.allLog ∧ roAgreesLog H vB.allLog :=
+        by_contra fun hnot => hexec (by simp [hnot])
+      simp only [hag, and_self, ↓reduceIte, one_mul] at hexec hnt
+      have hwA_pos : 0 < (P.partyRunWeight false P.rounds le_rfl T vA).toReal :=
+        ENNReal.toReal_pos (left_ne_zero_of_mul hexec)
+          (fun htop => hnt (by rw [htop, ENNReal.top_mul (right_ne_zero_of_mul hexec)]))
+      have hmeas_pos : 0 < ((Cslib.RandomOracle.complete
+          (Function.const (Fin N) (PMF.uniformOfFintype (Fin (N * N)))) emptyCache).toOuterMeasure
+          {H' | roAgreesLog H' vA.allLog}).toReal := by
+        let μH := PMF.pi (Function.const (Fin N) (PMF.uniformOfFintype (Fin (N * N))))
+        rw [Cslib.RandomOracle.complete_empty]
+        refine ENNReal.toReal_pos (fun hz => ?_) (ne_top_of_le_ne_top ENNReal.one_ne_top (by
+          rw [PMF.toOuterMeasure_apply, ← μH.tsum_coe]
+          exact tsum_le_tsum fun _ => Set.indicator_le_self' (fun _ _ => zero_le) _))
+        refine (show μH H ≠ 0 by
+          rw [PMF.pi_apply, Finset.prod_ne_zero_iff]
+          exact fun _ _ => by simp [PMF.uniformOfFintype_apply, ENNReal.mul_eq_top])
+          (le_antisymm (by
+            rw [← hz, PMF.toOuterMeasure_apply]
+            exact (Set.indicator_of_mem hag.1 _).symm.trans_le
+              (le_tsum ({H' | roAgreesLog H' vA.allLog}.indicator μH) H)) zero_le)
+      have hatot_pos : 0 < P.aliceIndepTotal emptyCache T :=
+        lt_of_lt_of_le (mul_pos hwA_pos hmeas_pos) (Finset.single_le_sum
+          (f := fun v' => P.partyIndepWeight false P.rounds le_rfl emptyCache T v')
+          (fun _ _ => mul_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg) (Finset.mem_univ vA))
+      rw [show P.alicePosteriorKeyProb emptyCache T (P.bobKey vB.lastState (List.ofFn T)) = 1 by
+        simp only [ROMKeyAgreement.alicePosteriorKeyProb, hatot_pos.ne', ↓reduceIte]
+        rw [Finset.sum_congr rfl (fun v' _ => ite_eq_left
+            (rfl : P.aliceKey v'.lastState (List.ofFn T) = P.bobKey vB.lastState (List.ofFn T)))]
+        exact div_self hatot_pos.ne', mul_one]
+  · rw [← ENNReal.toReal_sum fun _ _ => PMF.apply_ne_top _ _, ← ENNReal.toReal_one,
+      ← (P.fullPrefixLaw P.rounds le_rfl).tsum_coe, tsum_fintype]
+
 /-- **Concrete Non-Vacuity Witness (Simon 1998 OWF Bound & RTV Separation)**: at `N = 64`,
 `d_max = 2`, `mapBudget = id`, `c = 1`, `err = 0`, the Simon OWF bound is `8 / 64 = 1 / 8 < 1 / 2`,
 so `not_exists_fullyBlackBox_owf_to_crhf` fires with strictly non-vacuous hypotheses. -/
@@ -550,9 +714,11 @@ private example :
   refine ⟨by norm_num, not_exists_fullyBlackBox_owf_to_crhf 64 2 id (fun _ => 1) (fun _ => 0) hlt⟩
 
 /-- **Concrete Non-Vacuity Witness (ROM Key-Exchange RTV Bridge)**: at `N = 8192`, `q_honest = 2`,
-`α = 1`, `ε = 1 / 4`, `Q_max = 3072`, the OWF bound `3074 / 8192 < 3 / 4 = α - ε` is strictly
-non-vacuous, so `not_exists_relativizing_owf_to_seminormal_ke_rom` fires cleanly. -/
+`α = 1`, `ε = 1 / 4`, `Q_max = 3072`, `FiniteSeminormalROMKA 8192 Bool Bool 2 1` is inhabited
+(by `publicTranscriptFiniteSeminormalROMKA 8192`) and the OWF bound `3074 / 8192 < 3 / 4 = α - ε`
+is strictly non-vacuous, so `not_exists_relativizing_owf_to_seminormal_ke_rom` fires cleanly. -/
 private example :
+    Nonempty (FiniteSeminormalROMKA 8192 Bool Bool 2 1) ∧
     Nat.ceil (48 * ((2 : ℕ) : ℝ) ^ 2 / ((1 / 4 : ℝ≥0) : ℝ) ^ 2) = 3072 ∧
     ¬ RelativizingReduction (romOWFPrimitive 8192)
         (romSeminormalKEPrimitive 8192 Bool Bool 2 1) id (fun _ x => x) := by
@@ -561,8 +727,9 @@ private example :
   have hle1 : (1 / 4 : ℝ≥0) ≤ 1 := by
     rw [← NNReal.coe_le_coe]
     norm_num
-  refine ⟨hQ, not_exists_relativizing_owf_to_seminormal_ke_rom 8192 2 Bool Bool 1 (1 / 4)
-    (by positivity) hle1 id (fun _ x => x) ?_⟩
+  refine ⟨⟨publicTranscriptFiniteSeminormalROMKA 8192⟩, hQ,
+    not_exists_relativizing_owf_to_seminormal_ke_rom 8192 2 Bool Bool 1 (1 / 4)
+      (by positivity) hle1 id (fun _ x => x) ?_⟩
   rw [hQ, ← NNReal.coe_lt_coe, NNReal.coe_sub hle1]
   norm_num
 

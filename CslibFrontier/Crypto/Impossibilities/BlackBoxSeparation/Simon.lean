@@ -113,19 +113,23 @@ open scoped NNReal ENNReal
   | .pure _ => ∅
   | .liftBind q cont => insert q (queriesDet f (cont (f q)))
 
+/-- Deterministic evaluation of a pure value returns that value. -/
 @[simp, scoped grind =]
 theorem evalDet_pure {N M_out : ℕ} {α : Type} (f : Fin N → Fin M_out) (a : α) :
     evalDet f (pure a) = a := rfl
 
+/-- Deterministic evaluation of an oracle query feeds `f q` into the continuation. -/
 @[scoped grind =]
 theorem evalDet_liftBind {N M_out : ℕ} {α : Type} (f : Fin N → Fin M_out) (q : Fin N)
     (cont : Fin M_out → OracleComp (fun _ : Fin N => Fin M_out) α) :
     evalDet f (.liftBind q cont) = evalDet f (cont (f q)) := rfl
 
+/-- A pure computation makes no oracle queries. -/
 @[simp, scoped grind =]
 theorem queriesDet_pure {N M_out : ℕ} {α : Type} (f : Fin N → Fin M_out) (a : α) :
     queriesDet f (pure a) = ∅ := rfl
 
+/-- Querying `q` records `q` together with the queries made by the continuation on `f q`. -/
 @[scoped grind =]
 theorem queriesDet_liftBind {N M_out : ℕ} {α : Type} (f : Fin N → Fin M_out) (q : Fin N)
     (cont : Fin M_out → OracleComp (fun _ : Fin N => Fin M_out) α) :
@@ -354,17 +358,27 @@ theorem IsSimonQueryBounded.weight_bounded {N M_out q_f q_C d : ℕ} {α : Type}
 
 /-- Simon's randomized collision oracle `Coll^f(C)`: sample a uniform input `x ← $ᵗ Fin C.domSize`,
 then sample `x'` uniformly from the fiber `(C^f)⁻¹(C^f(x))`, and return `(x, x')`. -/
-noncomputable def simonCollComp {N M_out : ℕ} (f : Fin N → Fin M_out)
+@[expose] noncomputable def simonCollComp {N M_out : ℕ} (f : Fin N → Fin M_out)
     (C : OracleCircuit N M_out) : ProbComp (Fin C.domSize × Fin C.domSize) :=
   @ProbComp.uniform (Fin C.domSize) _ ⟨⟨0, C.domPos⟩⟩ >>= fun x =>
     @ProbComp.uniform {z : Fin C.domSize // C.evalAt f z = C.evalAt f x} _ ⟨⟨x, rfl⟩⟩ >>=
       fun x' => pure (x, x'.val)
 
 /-- Combined handler for Simon's oracle `(f, Coll)`. -/
-noncomputable def simonOracle {N M_out : ℕ} (f : Fin N → Fin M_out) :
+@[expose] noncomputable def simonOracle {N M_out : ℕ} (f : Fin N → Fin M_out) :
     (op : SimonOp N M_out) → ProbComp (SimonSpec N M_out op)
   | .evalF x => pure (f x)
   | .coll C => simonCollComp f C
+
+/-- Evaluating Simon's oracle on `.evalF x` returns `pure (f x)`. -/
+@[simp, scoped grind =]
+theorem simonOracle_evalF {N M_out : ℕ} (f : Fin N → Fin M_out) (x : Fin N) :
+    simonOracle f (.evalF x) = pure (f x) := rfl
+
+/-- Evaluating Simon's oracle on `.coll C` invokes `simonCollComp f C`. -/
+@[simp, scoped grind =]
+theorem simonOracle_coll {N M_out : ℕ} (f : Fin N → Fin M_out) (C : OracleCircuit N M_out) :
+    simonOracle f (.coll C) = simonCollComp f C := rfl
 
 private theorem eval_simonCollComp_apply {N M_out : ℕ} (f : Fin N → Fin M_out)
     (C : OracleCircuit N M_out) (x x' : Fin C.domSize) :

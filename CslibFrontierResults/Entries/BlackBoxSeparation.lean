@@ -42,8 +42,9 @@ register_result "rtv-black-box-reduction-hierarchy" where
     via OraclePrimitive.Admissible and AsymptoticOraclePrimitive.Admissible. Randomness sampling: \
     games are Mathlib PMF Bool distributions, and oracle-distribution averaging (avg) samples an \
     oracle realization from μ : PMF Oracle before running the underlying game. Object proved: \
-    strict inclusion hierarchy FullyBlackBoxReduction → SemiBlackBoxReduction → \
-    RelativizingReduction (both concrete and asymptotic), master oracle-separation refutation \
+    inclusion hierarchy FullyBlackBoxReduction → SemiBlackBoxReduction → \
+    RelativizingReduction (both concrete and asymptotic; forward inclusions only, without \
+    strictness separations), master oracle-separation refutation \
     theorems for fixed oracles and oracle distributions (via linearity of expectation for \
     one-sided affine / polynomial-loss FBB reductions), and a reusable deterministic adaptive \
     heavy-query learner template (HeavyQuerySpec) achieving expected query complexity at most \
@@ -81,7 +82,9 @@ register_result "simon-owf-not-to-crhf" where
     Cslib.Crypto.BlackBoxSeparation.not_exists_relativizing_owf_to_seminormal_ke_rom,
     Cslib.Crypto.BlackBoxSeparation.not_exists_fullyBlackBox_owf_to_seminormal_ke_rom,
     Cslib.Crypto.BlackBoxSeparation.constOWF_broken_succProbability_one,
-    Cslib.Crypto.BlackBoxSeparation.modTwoCircuit_broken_half
+    Cslib.Crypto.BlackBoxSeparation.modTwoCircuit_broken_half,
+    Cslib.Crypto.BlackBoxSeparation.oracleModTwoCircuit_broken_half,
+    Cslib.Crypto.BlackBoxSeparation.publicTranscriptROMKA_broken_zero_queries
   ]
   review := .recorded
   scope := "Unconditional oracle separation of 2:1-shrinking collision-resistant hash functions \
@@ -100,15 +103,21 @@ register_result "simon-owf-not-to-crhf" where
     (q_f, q_C, d)-bounded inverter succeeds with probability at most (q_f + 3·q_C·d + 1) / N for \
     exact-preimage inversion and (q_f + 3·q_C·d + 2) / N for length-doubling any-preimage \
     inversion; (3) no concrete or asymptotic relativizing, semi-black-box, or single-oracle \
-    fully black-box reduction builds a 2:1-shrinking CRHF from an OWF; (4) no relativizing or \
-    fully black-box reduction builds α-agreeing seminormal ROM key agreement from a ROM OWF when \
-    loss(⌈48 q_honest² / ε²⌉, (mapBudget(...) + 2) / N) < α - ε. Quantifiers and parameters: \
-    universally quantified over all N > 0, query budgets, deterministic f-oracle circuits C, and \
-    polynomial-time/query reductions. Assumptions: unconditional (standard Lean axioms only). \
-    Accepted deviations relative to Simon (EUROCRYPT 1998): candidate CRHFs are modeled as \
-    deterministic f-oracle circuits (queries to f only, not nested Coll calls); any-preimage OWF \
-    security uses a length-doubling random function f : Fin N → Fin (N * N) (avoiding O(1) \
-    random-function collision multiplicity) while exact-preimage security holds for arbitrary \
-    codomain size M_out; and the asymptotic separation averages over the uniform oracle family \
-    f_n : Fin (2^n) → Fin (2^n · 2^n) (ruling out single-oracle FBB reductions via linearity of \
-    expectation and distribution-world relativizing/SBB reductions)."
+    fully black-box reduction builds an unkeyed deterministic f-oracle 2:1-shrinking CRHF from \
+    an OWF; (4) no relativizing or fully black-box reduction builds α-agreeing seminormal ROM \
+    key agreement from a ROM OWF when loss(⌈48 q_honest² / ε²⌉, (mapBudget(...) + 2) / N) < \
+    α - ε. Quantifiers and parameters: universally quantified over all N > 0, query budgets, \
+    unkeyed deterministic f-oracle circuits C, and polynomial-query/affine-loss reductions. \
+    Assumptions: unconditional (standard Lean axioms only). Accepted deviations relative to \
+    Simon (EUROCRYPT 1998) and Barak–Mahmoody (CRYPTO 2009): (i) candidate CRHFs are modeled as \
+    unkeyed deterministic f-oracle circuits (not keyed CRHF families {H_k^f} and not (f, Coll)-\
+    oracle constructions); (ii) AsymptoticFullyBlackBoxReduction models linear/affine polynomial \
+    advantage loss loss n * adv_P + err n (with polynomially bounded loss and negligible err), \
+    and the asymptotic separation averages over the uniform oracle family f_n : Fin (2^n) → \
+    Fin (2^n · 2^n) (ruling out single-oracle FBB reductions via linearity of expectation and \
+    distribution-world relativizing/SBB reductions); (iii) any-preimage OWF security uses a \
+    length-doubling random function f : Fin N → Fin (N * N) (avoiding O(1) random-function \
+    collision multiplicity) while exact-preimage security holds for arbitrary codomain size \
+    M_out; (iv) the ROM key-exchange bridge lives in the averaged uniform-ROM world Unit, uses \
+    unbounded offline posterior sampling (alicePosteriorKeyProb), and inherits \
+    BarakMahmoody.lean's seminormal intermediate-step restriction (tracked in #13735)."
