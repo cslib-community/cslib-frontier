@@ -651,14 +651,12 @@ theorem equivFin_signExt_zmod (x : ℕ → Bool) {b W : ℕ} (hbW : b + 1 ≤ W)
     · simp
       ring
 
-/-- The `BitString W` with only bit `0` set evaluates to `1` in `ZMod (2 ^ W)`. -/
-theorem equivFin_one_zmod {W : ℕ} :
+/-- The `BitString W` with only bit `0` set evaluates to `1` in `ZMod (2 ^ W)` for `1 ≤ W`. -/
+theorem equivFin_one_zmod {W : ℕ} (hW : 1 ≤ W) :
     ((BitString.equivFin W (fun l : Fin W => decide (l.val = 0)) : ℕ) : ZMod (2 ^ W)) = 1 := by
-  rcases Nat.eq_zero_or_pos W with rfl | hW
-  · exact Subsingleton.elim (α := ZMod 1) _ _
-  · rw [← wordSum_eq_equivFin,
-      wordSum_congr (g := fun l => decide (l = 0)) (fun l hl => by simp [hl]),
-      wordSum_one_at_zero hW, Nat.cast_one]
+  rw [← wordSum_eq_equivFin,
+    wordSum_congr (g := fun l => decide (l = 0)) (fun l hl => by simp [hl]),
+    wordSum_one_at_zero hW, Nat.cast_one]
 
 /-- Signed `W`-bit zero test: `signedVal f W = 0 ↔ ∀ l < W, f l = false` when `1 ≤ W`. -/
 theorem signedVal_eq_zero_iff (f : ℕ → Bool) {W : ℕ} (hW : 1 ≤ W) :

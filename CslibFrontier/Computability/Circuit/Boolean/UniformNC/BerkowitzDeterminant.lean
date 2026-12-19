@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Circuit.Boolean.Simps
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSqrt
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.StoredCount
+import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
@@ -33,8 +34,8 @@ all six canonical Boolean and signed integer determinant decision languages, and
 
 * `BerkowitzDeterminant.Algebra`: Samuelson–Berkowitz recurrences, Leibniz determinant bounds,
   two's-complement `ZMod (2 ^ W)` arithmetic, matrix decoders, and determinant languages.
-* `BerkowitzDeterminant.CoreCircuit`: typed De Morgan circuit compiler, `berkowitzDetCircuit`,
-  shared `O((log n)²)` depth ceiling, and `Circuit.LinearSpaceCodeOn` certificates.
+* `BerkowitzDeterminant.CoreCircuit`: typed De Morgan circuit compiler (`berkCore`),
+  shared `O((log n)²)` depth ceiling, and `Circuit.LinearSpaceCodeOn` certificate.
 * `BerkowitzDeterminant.NLHardness`: layered DAG adjugate cofactor reduction
   `STCONᶜ ≤_L intMatDetZero` and `NL`-hardness of integer matrix singularity.
 
@@ -80,6 +81,92 @@ theorem berkowitz_prod_eq_charpoly {K : Type*} [CommRing K] {n : ℕ} (A : Matri
     ← mul_assoc, ← mul_pow]
   simp
 
+/-! ### Input extenders and exact multi-output `berkowitzDetCircuit` -/
+
+private def signedExtendSel (L n b W : ℕ) (hL : n * n * (b + 1) ≤ L) :
+    Fin (n * n * W) → Fin L := fun idx =>
+  let uvl := finProdFinEquiv.symm idx
+  let uv := finProdFinEquiv.symm uvl.1
+  ⟨(uv.1.val * n + uv.2.val) * (b + 1) + min uvl.2.val b,
+    (Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt (List.mul_add_lt_sq uv.1.isLt uv.2.isLt)
+      ((Nat.min_le_right uvl.2.val b).trans_lt (Nat.lt_succ_self b))).trans_le hL⟩
+
+private def signedExtendCircuit (L n b W : ℕ) (hL : n * n * (b + 1) ≤ L) :
+    Circuit signature L (n * n * W) :=
+  Circuit.wiring signature (signedExtendSel L n b W hL)
+
+private theorem eval_signedExtendCircuit_block {L n b W : ℕ} (hL : n * n * (b + 1) ≤ L)
+    (x : BitString L) (u v : Fin n) :
+    BitString.block ((signedExtendCircuit L n b W hL).eval interpretation x)
+        (finProdFinEquiv (u, v)) =
+      fun l : Fin W => (List.ofFn x).getD ((u.val * n + v.val) * (b + 1) + min l.val b) false :=
+  funext fun l => by
+    have hlt : (u.val * n + v.val) * (b + 1) + min l.val b < L :=
+      (Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt (List.mul_add_lt_sq u.isLt v.isLt)
+        ((Nat.min_le_right l.val b).trans_lt (Nat.lt_succ_self b))).trans_le hL
+    simp only [BitString.block_apply, signedExtendCircuit, eval_wiring, Function.comp_apply,
+      signedExtendSel, Equiv.symm_apply_apply, List.getD_eq_getElem?_getD,
+      List.getElem?_ofFn, hlt, ↓reduceDIte, Option.getD_some]
+
+@[local simp] private theorem size_signedExtendCircuit (L n b W : ℕ) (hL : n * n * (b + 1) ≤ L) :
+    (signedExtendCircuit L n b W hL).size = 0 := by
+  simp [signedExtendCircuit]
+
+@[circuit_bound] private theorem depth_signedExtendCircuit_le (L n b W : ℕ)
+    (hL : n * n * (b + 1) ≤ L) :
+    (signedExtendCircuit L n b W hL).depth ≤ 0 := by
+  simp [signedExtendCircuit]
+
+private def boolExtendSel (L n W : ℕ) (hL : n * n ≤ L) : Fin (n * n * W) → Fin (L + 1) :=
+  fun idx =>
+    let uvl := finProdFinEquiv.symm idx
+    let uv := finProdFinEquiv.symm uvl.1
+    if uvl.2.val = 0 then
+      Fin.castAdd 1 ⟨uv.1.val * n + uv.2.val, (List.mul_add_lt_sq uv.1.isLt uv.2.isLt).trans_le hL⟩
+    else Fin.last L
+
+private def boolExtendCircuit (L n W : ℕ) (hL : n * n ≤ L) : Circuit signature L (n * n * W) :=
+  (Circuit.wiring signature (boolExtendSel L n W hL)).comp
+    ((Circuit.id signature L).append (Circuit.oneGate (Op.const false) Fin.elim0))
+
+private theorem eval_boolExtendCircuit_block {L n W : ℕ} (hL : n * n ≤ L)
+    (x : BitString L) (u v : Fin n) :
+    BitString.block ((boolExtendCircuit L n W hL).eval interpretation x)
+        (finProdFinEquiv (u, v)) =
+      if (List.ofFn x).getD (u.val * n + v.val) false then
+        fun l : Fin W => decide (l.val = 0)
+      else fun _ => false :=
+  funext fun l => by
+    have hlt : u.val * n + v.val < L := (List.mul_add_lt_sq u.isLt v.isLt).trans_le hL
+    simp only [BitString.block_apply, boolExtendCircuit, boolExtendSel, Circuit.eval_comp,
+      eval_wiring, Function.comp_apply, eval_append, Circuit.id, Equiv.symm_apply_apply,
+      List.getD_eq_getElem?_getD, List.getElem?_ofFn, hlt, ↓reduceDIte, Option.getD_some]
+    by_cases hl : l.val = 0
+    · simp only [hl, ↓reduceIte, Fin.append_left, Function.comp_apply, id_eq]
+      cases x ⟨u.val * n + v.val, hlt⟩ <;> simp [hl]
+    · simp only [hl, ↓reduceIte, show Fin.last L = Fin.natAdd L (0 : Fin 1) from rfl,
+        Fin.append_right, eval_oneGate, interpretation]
+      cases x ⟨u.val * n + v.val, hlt⟩ <;> simp [hl]
+
+@[local simp] private theorem size_boolExtendCircuit (L n W : ℕ) (hL : n * n ≤ L) :
+    (boolExtendCircuit L n W hL).size = 1 := by
+  simp [boolExtendCircuit, Circuit.id]
+
+@[circuit_bound] private theorem depth_boolExtendCircuit_le (L n W : ℕ) (hL : n * n ≤ L) :
+    (boolExtendCircuit L n W hL).depth ≤ 1 := by
+  circuit_bound [boolExtendCircuit, Circuit.id]
+
+/-- **Multi-output division-free Berkowitz determinant circuit** [Berkowitz1984]: given `n × n`
+`(b + 1)`-bit signed two's-complement inputs (`inLen = n * n * (b + 1)`), computes the exact
+`detWordWidth n b`-bit two's-complement value of `A.det` in depth `O((log (n + b + 2))²)`.
+(Exact evaluation and depth are proved below; no polynomial-size or `L`-uniformity theorem is
+proved for `berkowitzDetCircuit` itself — `LogspaceUniformNC 2` uniformity is proved only for the
+single-output decision languages `det = 0`, `det ≥ 0`, and `0/1` parity.) -/
+def berkowitzDetCircuit (n b : ℕ) :
+    Circuit signature (n * n * (b + 1)) (detWordWidth n b) :=
+  (berkCore n (detWordWidth n b)).comp
+    (signedExtendCircuit (n * n * (b + 1)) n b (detWordWidth n b) le_rfl)
+
 /-- **Quadratic-logarithmic depth bound for `berkowitzDetCircuit`** [Berkowitz1984]:
 there is an absolute constant `C` such that for all `n, b : ℕ`,
 `(berkowitzDetCircuit n b).depth ≤ C * (Nat.log 2 (n + b + 2) + 1) ^ 2`. -/
@@ -105,7 +192,7 @@ private theorem twoComplementVal_eval_berkCore {n b : ℕ} {A_int : Matrix (Fin 
         ZMod (2 ^ detWordWidth n b)) = (A_int u v' : ZMod (2 ^ detWordWidth n b))) :
     twoComplementVal ((berkCore n (detWordWidth n b)).eval interpretation v) = A_int.det := by
   have hW : 1 ≤ detWordWidth n b := by grind
-  have hdet := eval_berkCore_eq_toeplitz (n := n) v
+  have hdet := eval_berkCore_eq_toeplitz (n := n) hW v
     (A_int.map (Int.castRingHom (ZMod (2 ^ detWordWidth n b))))
     (fun u v' => by simpa only [Matrix.map_apply, Int.coe_castRingHom] using hv u v')
   rw [berkowitz_prod_eq_charpoly, ← mul_assoc, ← mul_pow,
@@ -145,7 +232,7 @@ private theorem eval_berkCore_boolMat {L n b : ℕ} (hL : n * n ≤ L) (x : BitS
   rw [eval_boolExtendCircuit_block hL x u v, decodeBoolMat_apply]
   cases (List.ofFn x).getD (u.val * n + v.val) false
   · simp [BitString.val_equivFin_false]
-  · simpa using equivFin_one_zmod (W := detWordWidth n b)
+  · simpa using equivFin_one_zmod (W := detWordWidth n b) (by grind)
 
 /-- **Exact evaluation of `berkowitzDetCircuit`** [Berkowitz1984]: on every input bitstring
 `x : BitString (n * n * (b + 1))`, the signed two's-complement value of the circuit output equals
@@ -282,6 +369,47 @@ private theorem intMatDim_inSpace :
 
 /-! ### Unified `L`-uniform `NC²` slice circuit builder -/
 
+private theorem pos_of_sq_mul_eq {d s L : ℕ} (hL : 0 < L) (heq : d * d * s = L) : 1 ≤ d :=
+  Nat.pos_of_ne_zero fun h => hL.ne' (by simpa [h] using heq.symm)
+
+private theorem linearSpaceCodeOn_signedExtendCircuit {P : ℕ → Prop} {dim bitW width : ℕ → ℕ}
+    (hL : ∀ L, P L → dim L * dim L * (bitW L + 1) ≤ L)
+    (hdim : ComputableInSpaceWithOutput dim encNat encNat fun L => (encNat L).length)
+    (hbitW : ComputableInSpaceWithOutput bitW encNat encNat fun L => (encNat L).length)
+    (hW : ComputableInSpaceWithOutput width encNat encNat fun L => (encNat L).length) :
+    LinearSpaceCodeOn P
+      (fun L h => signedExtendCircuit L (dim L) (bitW L) (width L) (hL L h)) encNat encOp :=
+  LinearSpaceCodeOn.wiring (σ := signature) (enc := encNat) (encOp := encOp)
+    (fun L h => signedExtendSel L (dim L) (bitW L) (width L) (hL L h))
+    (of_inO ComputableInDegree.id'.inO_one) (by space)
+    (fun q =>
+      let uv := q.2 / width q.1
+      (uv / dim q.1 * dim q.1 + uv % dim q.1) * (bitW q.1 + 1) + min (q.2 % width q.1) (bitW q.1))
+    (by space)
+    fun _ _ _ => by
+      simp only [signedExtendSel, finProdFinEquiv_symm_apply, Fin.coe_divNat, Fin.coe_modNat]
+
+private theorem linearSpaceCodeOn_boolExtendCircuit {P : ℕ → Prop} {dim width : ℕ → ℕ}
+    (hL : ∀ L, P L → dim L * dim L ≤ L)
+    (hdim : ComputableInSpaceWithOutput dim encNat encNat fun L => (encNat L).length)
+    (hW : ComputableInSpaceWithOutput width encNat encNat fun L => (encNat L).length) :
+    LinearSpaceCodeOn P
+      (fun L h => boolExtendCircuit L (dim L) (width L) (hL L h)) encNat encOp :=
+  LinearSpaceCodeOn.comp arity_le_two
+    (LinearSpaceCodeOn.wiring (σ := signature) (enc := encNat) (encOp := encOp) (P := P)
+      (fun L h => boolExtendSel L (dim L) (width L) (hL L h)) (by space) (by space)
+      (fun q =>
+        let uv := q.2 / width q.1
+        if q.2 % width q.1 = 0 then uv / dim q.1 * dim q.1 + uv % dim q.1 else q.1)
+      (by space)
+      fun _ _ _ => by
+        simp only [boolExtendSel, finProdFinEquiv_symm_apply, Fin.coe_divNat, Fin.coe_modNat]
+        split_ifs
+        · simp only [Fin.val_castAdd]
+        · simp only [Fin.val_last])
+    (LinearSpaceCodeOn.append arity_le_two
+      (LinearSpaceCodeOn.id (of_inO ComputableInDegree.id'.inO_one)) (lscConstGate false))
+
 private def berkSliceInput (isBool : Bool) (L n b W : ℕ)
     (hL : n * n * (if isBool then 1 else b + 1) = L) : Circuit signature L (n * n * W) :=
   match isBool, hL with
@@ -361,7 +489,7 @@ private theorem polySize_berkSliceCircuit (dim bitW : ℕ → ℕ) (isBool : Boo
   · rw [dite_eq_left hv]
     set W := detWordWidth (dim L) (bitW L)
     have hW1 : 1 ≤ W := by grind
-    have hcore := size_berkCore_le (n := dim L) hW1
+    have hcore := size_berkCore_le (pos_of_sq_mul_eq hv.1 hv.2) hW1
     have hpred := size_predCircuit_le mode W hW1
     have hinp := size_berkSliceInput_le isBool L (dim L) (bitW L) W hv.2
     have hW_le : W ≤ (2 * Kw + 2) * (L + 1) ^ 2 := by
