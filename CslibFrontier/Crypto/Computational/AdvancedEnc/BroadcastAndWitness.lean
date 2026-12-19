@@ -17,7 +17,7 @@ import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Broadcast Encryption and Witness Encryption (`GGSW13`)
+# Broadcast Encryption and Witness Encryption
 
 This module formalizes:
 1. **Canonical Broadcast Encryption** (`BroadcastEnc`), its zero-error recipient correctness
@@ -405,8 +405,8 @@ the plaintext in the clear alongside the recipient set. -/
   encrypt _ S m := pure (S, m)
   decrypt _ _ u _ ct := if u ∈ ct.1 then some ct.2 else none
 
-/-- `cleartextBroadcastEnc` satisfies recipient correctness. -/
-theorem cleartextBroadcastEnc_correct : cleartextBroadcastEnc.Correct := by
+-- `cleartextBroadcastEnc` satisfies recipient correctness.
+private example : cleartextBroadcastEnc.Correct := by
   intro _ _ S u m hu _ hsk c hc
   supp_cases hsk [cleartextBroadcastEnc] with rfl
   supp_cases hc [cleartextBroadcastEnc] with rfl
@@ -494,23 +494,11 @@ theorem broadcast_admissible_separation_witness :
 /-- Uniform strict oracle-PPT certificate for `wordBroadcastCleartextAdversary`. -/
 theorem isPPT_wordBroadcastCleartextAdversary :
     wordBroadcastCleartextAdversary.IsPPT encBool where
-  choose := by
-    have hq : IsOraclePPTOn (Operation := Unit) (encProd encUnary encBits) encBits
-        (fun _ => List.take 0 <$> ProbOracleComp.query ((), [false])) :=
-      IsOraclePPTOn.query_take () (.const [false]) (.const 0)
-    have hret : IsOraclePPTOn (Operation := Unit) (encProd encUnary encBits)
-        (encProd (encWordBroadcastChallenge Bool encBool) encUnit)
-        (fun _ => (fun _ => ((⟨[true], ⟨false, true⟩⟩ : WordBroadcastChallenge Bool), ())) <$>
-          (List.take 0 <$> ProbOracleComp.query ((), [false]))) :=
-      hq.map (.const ((⟨[true], ⟨false, true⟩⟩ : WordBroadcastChallenge Bool), ()))
-    exact hret.congr fun _ _ _ _ => by
-      simp [wordBroadcastCleartextAdversary, ProbOracleComp.runWith_map]
+  choose := isOraclePPTOn_constQuery_ignore [false]
+    (.const ((⟨[true], ⟨false, true⟩⟩ : WordBroadcastChallenge Bool), ()))
   guess := by realize_ppt [wordBroadcastCleartextAdversary]
 
-/-- **Negative attack witness for `wordBroadcastIndCpaExperiment`**:
-`wordBroadcastCleartextAdversary` achieves exact advantage `1` against
-`cleartextWordBroadcastEnc`. -/
-theorem cleartextWordBroadcastEnc_advantage_eq_one (n : ℕ) :
+private theorem cleartextWordBroadcastEnc_advantage_eq_one (n : ℕ) :
     Experiment.advantage
       (wordBroadcastIndCpaExperiment (fun _ t u => t == u) (fun _ _ _ _ => true)
         cleartextWordBroadcastEnc wordBroadcastCleartextAdversary false n)
@@ -537,25 +525,15 @@ theorem not_broadcastINDCPA_cleartext :
     ((h wordBroadcastCleartextAdversary isPPT_wordBroadcastCleartextAdversary).congr
       cleartextWordBroadcastEnc_advantage_eq_one)
 
-/-- **Non-vacuity witness for `wordBroadcastIndCpaExperiment`**: `constWordBroadcastEnc` achieves
-exact advantage `0` against every word-level adversary. -/
-theorem constWordBroadcastEnc_advantage_eq_zero {Msg : Type}
-    (inTarget : ℕ → List Bool → List Bool → Bool) (valid : ℕ → List Bool → Msg → Msg → Bool)
-    (A : WordBroadcastAdversaryOf Msg) (n : ℕ) :
-    Experiment.advantage
-      (wordBroadcastIndCpaExperiment inTarget valid constWordBroadcastEnc A false n)
-      (wordBroadcastIndCpaExperiment inTarget valid constWordBroadcastEnc A true n) = 0 := by
-  simp [Experiment.advantage, wordBroadcastIndCpaExperiment, constWordBroadcastEnc]
-
 /-- **Positive non-vacuity witness for `BroadcastINDCPA`**: `constWordBroadcastEnc` satisfies
 `BroadcastINDCPA` with exact advantage `0 < 1`. -/
 theorem broadcastINDCPA_const {Msg : Type}
     (inTarget : ℕ → List Bool → List Bool → Bool) (valid : ℕ → List Bool → Msg → Msg → Bool)
     (encMsg : Msg ↪ List Bool) :
     BroadcastINDCPA inTarget valid encMsg (constWordBroadcastEnc (Msg := Msg)) := fun A _ =>
-  negligible_zero.congr fun n => (constWordBroadcastEnc_advantage_eq_zero inTarget valid A n).symm
+  negligible_zero.congr fun n => by simp [wordBroadcastIndCpaExperiment, constWordBroadcastEnc]
 
-/-! ### Canonical Witness Encryption (`GGSW13`) -/
+/-! ### Canonical Witness Encryption -/
 
 /-- The language decided by a binary witness relation `R : X → W → Prop`: the set of YES instances
 `x` admitting at least one witness `w` with `R x w`. -/
@@ -675,8 +653,8 @@ theorem evenWitness_yes_no_witness :
   encrypt _ m := pure m
   decrypt _ c := some c
 
-/-- `cleartextWE` is trivially correct for every relation `R`. -/
-theorem cleartextWE_correct {X W M : Type} (R : X → W → Prop) :
+-- `cleartextWE` is trivially correct for every relation `R`.
+private example {X W M : Type} (R : X → W → Prop) :
     (cleartextWE (X := X) (W := W) (M := M)).Correct R := by
   intro x w m _ c hc
   supp_cases hc [cleartextWE] with rfl

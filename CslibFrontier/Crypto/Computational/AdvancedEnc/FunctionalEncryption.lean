@@ -552,19 +552,19 @@ private theorem isOraclePPTOn_simulate_feAdmissibleFilter {Msg Out α β : Type}
       (fun a =>
         ProbOracleComp.simulate (feAdmissibleFilterHandler F (sec a) (pair a)) (prog a)) := by
   let encReq := encProd encIn (encProd encUnit encBits)
-  have hfnW : ComputableInPolyTime (fun p : α × (Unit × List Bool) => p.2.2) encReq encBits :=
-    (ComputableInPolyTime.snd encUnit encBits).comp (ComputableInPolyTime.snd encIn _)
+  have hmk : ComputableInPolyTime
+      (fun p : α × (Unit × List Bool) =>
+        let req := p.2
+        (⟨sec p.1, req.2, pair p.1⟩ : FEAgreementInput Msg))
+      encReq (encFEAgreementInput Msg encMsg) := by realize_ppt
   have hvalid : ComputableInPolyTime
       (fun p : α × (Unit × List Bool) =>
-        decide ((F (sec p.1)).eval p.2.2 (pair p.1).msg₀ =
-          (F (sec p.1)).eval p.2.2 (pair p.1).msg₁)) encReq encBool :=
-    hevalEq.comp (encFEAgreementInput_mk_polyTime Msg encMsg
-      (hsec.comp (ComputableInPolyTime.fst encIn _)) hfnW
-      (hpair.comp (ComputableInPolyTime.fst encIn _)))
-  have hencode : ComputableInPolyTime (fun p : α × (Unit × List Bool) => p.2)
-      encReq (encProd encUnit encBits) := ComputableInPolyTime.snd encIn _
-  exact (hprog.simulate_guardedQueries (operationEncoding := encUnit) hvalid hencode).congr
-    fun _ _ _ _ => rfl
+        let req := p.2
+        decide ((F (sec p.1)).eval req.2 (pair p.1).msg₀ =
+          (F (sec p.1)).eval req.2 (pair p.1).msg₁)) encReq encBool :=
+    hevalEq.comp hmk
+  exact (hprog.simulate_guardedQueries (operationEncoding := encUnit) (encode := Prod.snd)
+    hvalid (by fun_prop)).congr fun _ _ _ _ => rfl
 
 /-- Uniform strict (oracle) PPT certificate for `SelectiveFEAdversaryOf.toSimAdversary`. -/
 theorem isPPT_selectiveToSimAdversary {Msg Out : Type} [DecidableEq Out]
@@ -582,55 +582,44 @@ theorem isPPT_selectiveToSimAdversary {Msg Out : Type} [DecidableEq Out]
     {A : SelectiveFEAdversaryOf Msg} (hA : A.IsPPT encMsg) (bit : Bool) :
     (A.toSimAdversary valid encMsg F bit).IsPPT encMsg where
   commit := hA.commit.map <| by
-    have hst : ComputableInPolyTime (fun p : MessagePair Msg × A.State₀ =>
-        (⟨p.1, p.2⟩ : SelectiveToSimState₀ Msg A.State₀))
-        (encProd (encMessagePair encMsg) A.encState₀)
-        (encSelectiveToSimState₀ Msg A.State₀ encMsg A.encState₀) := by fun_prop
-    cases bit
-    · exact (encMessagePair_msg₀_polyTime (ComputableInPolyTime.fst _ _)).prod hst
-    · exact (encMessagePair_msg₁_polyTime (ComputableInPolyTime.fst _ _)).prod hst
+    cases bit <;> simp only [MessagePair.select_false, MessagePair.select_true] <;> realize_ppt
   preQuery := by
-    have hsec := encFESelectivePreInput_secParam_polyTime
-      (SelectiveToSimState₀ Msg A.State₀) (encSelectiveToSimState₀ Msg A.State₀ encMsg A.encState₀)
-      .id'
-    have hpair := encSelectiveToSimState₀_pair_polyTime Msg A.State₀ encMsg A.encState₀
-      (encFESelectivePreInput_state₀_polyTime _ _ .id')
-    have hpreRaw := hA.preQuery.preprocess
-      (prepare := fun x : FESelectivePreInput (SelectiveToSimState₀ Msg A.State₀) =>
-        ⟨x.secParam, x.state₀.inner, x.mpk, x.skNull⟩) (by fun_prop)
-    have hsim := isOraclePPTOn_simulate_feAdmissibleFilter hevalEq hpreRaw hsec hpair
-    have hok := (hvalid.comp (encFEValidInput_mk_polyTime Msg encMsg hsec
-      (encFESelectivePreInput_mpk_polyTime _ _ .id') hpair)).bool_and'
-      (hevalEq.comp (encFEAgreementInput_mk_polyTime Msg encMsg hsec (hnull.comp hsec) hpair))
+    let Pre := FESelectivePreInput (SelectiveToSimState₀ Msg A.State₀)
+    let encPre := encFESelectivePreInput (SelectiveToSimState₀ Msg A.State₀)
+      (encSelectiveToSimState₀ Msg A.State₀ encMsg A.encState₀)
+    have hpreRaw := hA.preQuery.preprocess (input := encPre)
+      (prepare := fun x : Pre => ⟨x.secParam, x.state₀.inner, x.mpk, x.skNull⟩) (by fun_prop)
+    have hsim := isOraclePPTOn_simulate_feAdmissibleFilter hevalEq hpreRaw
+      (sec := fun x => x.secParam) (pair := fun x => x.state₀.pair) (by fun_prop) (by fun_prop)
+    have hok1 : ComputableInPolyTime
+        (fun x : Pre => (⟨x.secParam, x.mpk, x.state₀.pair⟩ : FEValidInput Msg))
+        encPre (encFEValidInput Msg encMsg) := by fun_prop
+    have hok2 : ComputableInPolyTime
+        (fun x : Pre => (⟨x.secParam, (F x.secParam).null, x.state₀.pair⟩ : FEAgreementInput Msg))
+        encPre (encFEAgreementInput Msg encMsg) := by realize_ppt
+    have hok := (hvalid.comp hok1).bool_and' (hevalEq.comp hok2)
     have hbranch := hsim.map_with (f := fun x st₁ =>
       (⟨x.state₀.pair, some st₁⟩ : SelectiveToSimState₁ Msg A.State₁)) (by fun_prop)
-    have hnone : IsOraclePPTOn (Operation := Unit)
-        (encFESelectivePreInput _ (encSelectiveToSimState₀ Msg A.State₀ encMsg A.encState₀))
+    have hnone : IsOraclePPTOn (Operation := Unit) encPre
         (encSelectiveToSimState₁ Msg A.State₁ encMsg A.encState₁)
         (fun x => pure ⟨x.state₀.pair, none⟩) := by realize_ppt
     exact (IsOraclePPTOn.cond hok hbranch hnone).congr fun _ _ _ _ => rfl
   guess := by
     let encG := encFEGuessInput (SelectiveToSimState₁ Msg A.State₁)
       (encSelectiveToSimState₁ Msg A.State₁ encMsg A.encState₁)
-    have hprep : ComputableInPolyTime
-        (fun p : FEGuessInput (SelectiveToSimState₁ Msg A.State₁) × A.State₁ =>
-          (⟨p.1.secParam, p.2, p.1.ct⟩ : FEGuessInput A.State₁))
-        (encProd encG A.encState₁) (encFEGuessInput A.State₁ A.encState₁) := by fun_prop
-    have hguessRaw := hA.guess.preprocess hprep
+    have hguessRaw := hA.guess.preprocess (input := encProd encG A.encState₁)
+      (prepare := fun p : FEGuessInput (SelectiveToSimState₁ Msg A.State₁) × A.State₁ =>
+        (⟨p.1.secParam, p.2, p.1.ct⟩ : FEGuessInput A.State₁)) (by fun_prop)
     have hsim := isOraclePPTOn_simulate_feAdmissibleFilter hevalEq hguessRaw
-      (encFEGuessInput_secParam_polyTime _ _ (ComputableInPolyTime.fst encG A.encState₁))
-      (encSelectiveToSimState₁_pair_polyTime Msg A.State₁ encMsg A.encState₁
-        (encFEGuessInput_state_polyTime _ _ (ComputableInPolyTime.fst encG A.encState₁)))
-    have hoptF : ComputableInPolyTime
-        (fun x : FEGuessInput (SelectiveToSimState₁ Msg A.State₁) => x.state.inner?)
-        encG (encOption A.encState₁) := by fun_prop
+      (sec := fun p => p.1.secParam) (pair := fun p => p.1.state.pair) (by fun_prop) (by fun_prop)
     have hnone : IsOraclePPTOn (Operation := Unit) encG encBool (fun _ => pure false) := by
       realize_ppt
     have hopt := IsOraclePPTOn.optionElim
+      (opt := fun x : FEGuessInput (SelectiveToSimState₁ Msg A.State₁) => x.state.inner?)
       (onSome := fun (x : FEGuessInput (SelectiveToSimState₁ Msg A.State₁)) (st₁ : A.State₁) =>
         ProbOracleComp.simulate (feAdmissibleFilterHandler F x.secParam x.state.pair)
           (A.guess x.secParam st₁ x.ct))
-      hoptF hnone hsim
+      (by fun_prop) hnone hsim
     exact hopt.congr fun x _ _ _ => by
       cases h : x.state.inner? <;> simp [SelectiveFEAdversaryOf.toSimAdversary, h]
 
@@ -657,6 +646,22 @@ theorem FESelectiveSimSecure.feSelectiveINDCPA {Msg Out : Type} [DecidableEq Out
   have h₁ := hSim _ (isPPT_selectiveToSimAdversary hvalid hnull hevalEq hA true)
   negligible using fun n => advantage_feSelectiveExperiment_le_sim valid encMsg E F Sim A n
 
+/-- Uniform strict oracle-PPT certificate for an oracle computation that makes a single constant
+word query `((), q)` (ignoring its reply) and then returns a deterministic polynomial-time output
+`out x`. Shared across the negative-attack adversary witnesses in FE, IPFE, ABE, and Broadcast
+Encryption. -/
+theorem isOraclePPTOn_constQuery_ignore {α β : Type} {encIn : α ↪ List Bool}
+    {encOut : β ↪ List Bool} (q : List Bool) {out : α → β}
+    (hout : ComputableInPolyTime out encIn encOut) :
+    IsOraclePPTOn (Operation := Unit) encIn encOut fun x => do
+      let _ ← ProbOracleComp.query ((), q)
+      return out x := by
+  have hq : IsOraclePPTOn (Operation := Unit) encIn encBits
+      (fun _ => List.take 0 <$> ProbOracleComp.query ((), q)) :=
+    IsOraclePPTOn.query_take () (.const q) (.const 0)
+  exact (hq.map_with (f := fun x _ => out x) (by fun_prop)).congr fun _ _ _ _ => by
+    simp [ProbOracleComp.runWith_map]
+
 /-! ### Negative attack, admissibility boundary, and non-vacuity witnesses -/
 
 /-- Constant-zero null functionality over Boolean messages: `F.eval [] m = some false` (so `false`
@@ -676,8 +681,7 @@ and `true` are admissible) and `some m` on any non-empty identifier. -/
   choose _ _ _ := pure (⟨false, true⟩, ())
   guess _ _ ct := pure (ct == [true])
 
-/-- `cleartextBoolAdversary` is uniform strict oracle PPT. -/
-theorem isPPT_cleartextBoolAdversary : cleartextBoolAdversary.IsPPT encBool where
+private theorem isPPT_cleartextBoolAdversary : cleartextBoolAdversary.IsPPT encBool where
   choose := by realize_ppt [cleartextBoolAdversary]
   guess := by realize_ppt [cleartextBoolAdversary]
 
@@ -715,17 +719,7 @@ theorem not_feAdaptiveINDCPA_cleartext :
 /-- `inadmissibleQueryBoolAdversary` is uniform strict oracle PPT. -/
 theorem isPPT_inadmissibleQueryBoolAdversary :
     inadmissibleQueryBoolAdversary.IsPPT encBool where
-  choose := by
-    have hq : IsOraclePPTOn (Operation := Unit) encFEChooseInput encBits
-        (fun _ => List.take 0 <$> ProbOracleComp.query ((), [true])) :=
-      IsOraclePPTOn.query_take () (.const [true]) (.const 0)
-    have hret : IsOraclePPTOn (Operation := Unit) encFEChooseInput
-        (encProd (encMessagePair encBool) encUnit)
-        (fun _ => (fun _ => ((⟨false, true⟩ : MessagePair Bool), ())) <$>
-          (List.take 0 <$> ProbOracleComp.query ((), [true]))) :=
-      hq.map (.const ((⟨false, true⟩ : MessagePair Bool), ()))
-    exact hret.congr fun _ _ _ _ => by
-      simp [inadmissibleQueryBoolAdversary, ProbOracleComp.runWith_map]
+  choose := isOraclePPTOn_constQuery_ignore [true] (.const ((⟨false, true⟩ : MessagePair Bool), ()))
   guess := by realize_ppt [inadmissibleQueryBoolAdversary]
 
 /-- **Admissibility boundary witness for `feAdaptiveExperiment`**: querying the distinguishing
@@ -741,8 +735,7 @@ theorem eval_feAdaptiveExperiment_inadmissibleQuery_eq_pure_false (bit : Bool) (
   simp only [pure_bind, FE.Functionality.admissible]
   rfl
 
-/-- Selective attack adversary breaking `cleartextBoolWordFE` with exact advantage `1`. -/
-@[expose] def cleartextBoolSelectiveAdversary : SelectiveFEAdversaryOf Bool where
+private def cleartextBoolSelectiveAdversary : SelectiveFEAdversaryOf Bool where
   State₀ := Unit
   encState₀ := encUnit
   State₁ := Unit
@@ -751,8 +744,8 @@ theorem eval_feAdaptiveExperiment_inadmissibleQuery_eq_pure_false (bit : Bool) (
   preQuery _ _ _ _ := pure ()
   guess _ _ ct := pure (ct == [true])
 
-/-- `cleartextBoolSelectiveAdversary` is uniform strict (oracle) PPT. -/
-theorem isPPT_cleartextBoolSelectiveAdversary : cleartextBoolSelectiveAdversary.IsPPT encBool where
+private theorem isPPT_cleartextBoolSelectiveAdversary :
+    cleartextBoolSelectiveAdversary.IsPPT encBool where
   commit := by realize_ppt [cleartextBoolSelectiveAdversary]
   preQuery := by realize_ppt [cleartextBoolSelectiveAdversary]
   guess := by realize_ppt [cleartextBoolSelectiveAdversary]
@@ -812,9 +805,7 @@ theorem constFE_selective_advantage_eq_zero {Msg Out : Type} [DecidableEq Out]
       (feSelectiveExperiment valid constWordFE F A true n) = 0 := by
   simp [Experiment.advantage, feSelectiveExperiment, constWordFE]
 
-/-- Trivial stateless simulator matching `constWordFE` identically (returns `[]` for `mpk`,
-`skNull`, all key queries, and the challenge ciphertext). -/
-@[expose] def constFESimulator {Out : Type} : FESimulator Out where
+private def constFESimulator {Out : Type} : FESimulator Out where
   SimState := Unit
   simSetup _ := pure ([], [], ())
   simKey _ _ _ _ := pure ([], ())
