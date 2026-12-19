@@ -265,6 +265,11 @@ input residues as a framed list of unary numbers (`encList encUnary`). -/
 enc_structure encBMRChallenge : BMRChallenge where
   circuit : encWordBMRCircuit, input : (encList encUnary)
 
+/-- Framed encoding of a list of residue/label words as framed lists (`encList`) of unary
+numbers (`encUnary`). -/
+abbrev encLabelWordList : List (List ℕ) ↪ List Bool :=
+  encList (encList encUnary)
+
 /-- Garbled view `(tables, inputLabels, decoding)` produced by word garbling. -/
 structure BMRView where
   /-- For each projection gate, `μ i - 1` label words for non-zero colours `1, ..., μ i - 1`. -/
@@ -275,11 +280,11 @@ structure BMRView where
   decoding : List ℕ
   deriving DecidableEq
 
-/-- Framed encoding of a BMR16 garbled view: tables, input labels, and decoding residues as framed
-lists (`encList`) of unary residues (`encUnary`), in field order. -/
+/-- Framed encoding of a BMR16 garbled view: tables (`encList encLabelWordList`), input labels
+(`encLabelWordList`), and decoding residues (`encList encUnary`), in field order. -/
 enc_structure encBMRView : BMRView where
-  tables : (encList (encList (encList encUnary))),
-  inputLabels : (encList (encList encUnary)),
+  tables : (encList encLabelWordList),
+  inputLabels : encLabelWordList,
   decoding : (encList encUnary)
 
 /-- Output sort index produced by gate `g` in context `sorts`. -/
@@ -420,11 +425,12 @@ structure EvalShapeState where
   /-- Active label words, newest wire first. -/
   labels : List (List ℕ)
 
-/-- Framed encoding of an evaluation state: the gate index in unary (`encUnary`), then the sorts,
-tables, and labels as framed lists (`encList`) of unary numbers, in field order. -/
+/-- Framed encoding of an evaluation state: the gate index in unary (`encUnary`), then the sorts
+(`encList encUnary`), tables (`encList encLabelWordList`), and labels (`encLabelWordList`), in
+field order. -/
 enc_structure encEvalShapeState : EvalShapeState where
   gateIdx : encUnary, sorts : (encList encUnary),
-  tables : (encList (encList (encList encUnary))), labels : (encList (encList encUnary))
+  tables : (encList encLabelWordList), labels : encLabelWordList
 
 /-- Active output label of shape gate `g` in evaluation state `st`: the sum of the argument labels
 (`add`), the scaled argument label (`mul`), or, for a projection, the table row selected by the
@@ -685,11 +691,12 @@ private theorem sortKeyLenAt_le_length_encList (ks : List ℕ) (idx : ℕ) :
   simpa only [encUnary_apply, List.length_replicate] using
     SizedListEncoding.length_elem_le (encA := encUnary) (encL := encList encUnary) ks a ha
 
+/-- Componentwise modular sum `sumModVec` is computable in polynomial time. -/
 @[local fun_prop]
-private theorem sumModVec_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+theorem sumModVec_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {m len : γ → ℕ} {xs : γ → List (List ℕ)}
     (hm : ComputableInPolyTime m encIn encUnary) (hlen : ComputableInPolyTime len encIn encUnary)
-    (hxs : ComputableInPolyTime xs encIn (encList (encList encUnary)))
+    (hxs : ComputableInPolyTime xs encIn encLabelWordList)
     (hm_pos : ∀ x, 0 < m x) :
     ComputableInPolyTime (fun x => sumModVec (m x) (len x) (xs x)) encIn (encList encUnary) := by
   have hstep : ComputableInPolyTime
@@ -744,8 +751,9 @@ private theorem digestToWord_polyTime {γ : Type} {encIn : γ ↪ List Bool}
   exact ComputableInPolyTime.mapWithInput
     (ComputableInPolyTime.range.comp (ComputableInPolyTime.unary_add' hlen (by polytime))) hval
 
+/-- Word-level mixed-modulus hash `hashWordAt` is computable in polynomial time. -/
 @[local fun_prop]
-private theorem hashWordAt_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+theorem hashWordAt_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {hash : List Bool → List Bool → List Bool}
     (hhash : ComputableInPolyTime (fun p : List Bool × List Bool => hash p.1 p.2)
       (encProd encBits encBits) encBits)
