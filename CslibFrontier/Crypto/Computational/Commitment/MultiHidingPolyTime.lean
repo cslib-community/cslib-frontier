@@ -22,13 +22,13 @@ import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.Uniform.DyadicSum
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -57,7 +57,7 @@ every `IsOraclePPT encBool P` by `IsOraclePPTOn.exists_savedCoins`):
   query `slot`, and fresh `msg₀` commitments on queries `> slot`.
 
 Each oracle request word `w` on the single `Unit` port is decoded totally as
-`(undelimit w, dropDelimited w)`, matching `encMessagePair encBits`.
+`(undelimit w, dropDelimited w)`, matching `encProd encBits encBits`.
 
 ## Main definitions
 
@@ -70,9 +70,7 @@ Each oracle request word `w` on the single `Unit` port is decoded totally as
   `(S, keyGen, commit)` at security parameter `n`.
 * `Cslib.Crypto.Commitment.multiCommitWordGame`: word-level adaptive left-or-right
   multi-commitment experiment.
-* `Cslib.Crypto.Commitment.SlotChooseState`, `Cslib.Crypto.Commitment.SlotSavedState`,
-  `Cslib.Crypto.Commitment.slotChooseHandler`, `Cslib.Crypto.Commitment.slotGuessHandler`,
-  `Cslib.Crypto.Commitment.slotHidingReductionWord`: saved-coin two-stage `Encryption.WordAdversary`
+* `Cslib.Crypto.Commitment.slotHidingReductionWord`: saved-coin two-stage `Encryption.WordAdversary`
   realizing `slotHidingReduction`.
 
 ## Main results
@@ -143,7 +141,7 @@ security parameter `n` by decoding each query word `w` as `⟨undelimit w, dropD
 
 /-- Stage-1 replay state for `slotHidingReductionWord`: query counter, reversed prefix of `msg₁`
 commitments returned before `slot`, and the captured `slot`-th message pair (if reached). -/
-structure SlotChooseState where
+private structure SlotChooseState where
   /-- Number of commitment queries observed so far. -/
   idx : ℕ
   /-- Prefix commitments returned on queries `< slot`, newest first. -/
@@ -158,7 +156,7 @@ private enc_structure encSlotChooseState : SlotChooseState where
   target : (encSilentOption (encProd encBits encBits))
 
 /-- Saved state passed from `choose` to `guess` in `slotHidingReductionWord`. -/
-structure SlotSavedState where
+private structure SlotSavedState where
   /-- Whether the sampled dyadic index satisfied `slot < Q n`. -/
   active : Bool
   /-- Whether stage 1 reached query index `slot`. -/
@@ -184,7 +182,7 @@ private dec_structure encSlotSavedState slotSavedStateDecoder : SlotSavedState w
 /-- Stage-1 stateful oracle handler for `slotHidingReductionWord`: commits `msg₁` and records each
 reply on queries `< slot`, captures `(msg₀, msg₁)` at query `slot`, and returns `[]` on queries
 `≥ slot`. -/
-@[expose] def slotChooseHandler
+private def slotChooseHandler
     (commit : ℕ → List Bool → List Bool → ProbComp (List Bool × List Bool))
     (n : ℕ) (ckWord : List Bool) (slot : ℕ)
     (req : Unit × List Bool) (st : SlotChooseState) :
@@ -200,7 +198,7 @@ reply on queries `< slot`, captures `(msg₀, msg₁)` at query `slot`, and retu
 /-- Stage-2 stateful oracle handler for `slotHidingReductionWord`: replays saved `prefixComs` on
 queries `< slot`, injects the challenge commitment `cStar` at query `slot`, and freshly commits
 `msg₀` on queries `> slot`. -/
-@[expose] def slotGuessHandler
+private def slotGuessHandler
     (commit : ℕ → List Bool → List Bool → ProbComp (List Bool × List Bool))
     (n : ℕ) (ckWord : List Bool) (slot : ℕ) (prefixComs : List (List Bool)) (cStar : List Bool)
     (req : Unit × List Bool) (idx : ℕ) : ProbComp (List Bool × ℕ) :=
@@ -454,7 +452,7 @@ private theorem choose_then_guess_eq_hybrid {α : Type} (cDist : List Bool → P
     · have hcut : revPref.length < (if b then slot + 1 else slot) := by
         cases b <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> omega
       simp only [run_interpret_liftBind, chooseWordStep, hybridWordStep, hlt, hcut, ↓reduceIte,
-        PMF.bind_map, PMF.bind_bind, PMF.map_bind, Function.comp_def]
+        pmf_norm]
       refine congrArg _ (funext fun c => ?_)
       have hih := ih c (c :: revPref) (by simp; omega)
       simp only [List.length_cons] at hih
@@ -616,9 +614,8 @@ private theorem eval_typed_slotHiding_eq_uniform {Key : Type} (S : CommitmentSch
         multiCommitSlotGame S keyGen commit P n b i.val := by
   simp only [Scheme.hidingExperiment, lrExperiment, slotHidingReduction_choose_succ,
     ↓reduceIte, pmf_norm, ProbComp.eval_unifFin, multiCommitSlotGame]
-  change (ProbComp.eval (keyGen n)).bind _ = _
-  rw [PMF.bind_comm]
-  refine congrArg _ (funext fun i => congrArg _ (funext fun key => ?_))
+  pmf_swap with i
+  refine congrArg _ (funext fun key => ?_)
   have hp := eval_pauseAtSlot_eq_runWith_hybrid (typedCommitmentScheme S keyGen commit n)
     key defaultMsg (P.toTyped S n key) b 0 i.val (Nat.zero_le _)
   simp only [Nat.sub_zero, pmf_norm] at hp
@@ -658,8 +655,7 @@ private theorem eval_word_slotHiding_eq_uniform {Key : Type} (S : CommitmentSche
         else PMF.pure false := by
   simp only [CommitmentScheme.hidingGame, CommitmentScheme.hidingForKey, slotHidingReductionWord,
     hvalid, and_true, ProbComp.eval_sampleDyadicIndex, pmf_norm]
-  rw [PMF.bind_comm]
-  refine congrArg _ (funext fun i => ?_)
+  pmf_swap with i
   by_cases hi : i.val < Q n
   · simp only [hi, ↓reduceIte, multiCommitSlotGame, pmf_norm, BitString.eval_sampleList,
       Decoder.decode_enc, ProbOracleComp.eval_run_interpret_eq_runWith]

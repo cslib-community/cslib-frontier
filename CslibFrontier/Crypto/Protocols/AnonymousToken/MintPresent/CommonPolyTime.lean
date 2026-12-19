@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.MintPresent.Common
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.UnlinkabilityPolyTime.Encoding
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.Negligible
@@ -50,7 +49,6 @@ an opening `r'` with `Com.eval n ck (m₀ n) r' = c`.
 
 * `Cslib.Crypto.AnonymousToken.MintPresent.computableInPolyTime_filterMapWithInput`: polynomial-time
   framed `List.filterMap` combinator.
-
 * `Cslib.Crypto.AnonymousToken.MintPresent.isPPT_blindComInvHidingAdvWord`,
   `Cslib.Crypto.AnonymousToken.MintPresent.isPPTOn_blindComInvBindingAdvWord`: uniform strict-PPT
   efficiency certificates.
@@ -230,20 +228,24 @@ theorem blindComInversionWordGame_succProbability_le (Com : WordOpeningCommitmen
 
 /-- Asymptotic blind-commitment opening-inversion hardness step: if `Com.toCommitmentScheme` is
 computationally hiding and computationally binding under `Com.keyDist` ([BonehShoup2023],
-Section 8.12, Definition 8.8, p. 344), and `m₀, m₁` are distinct polynomial-time message
-schedules, then every uniform strict-PPT opening inverter `I` has negligible success probability in
+Section 8.12, Definition 8.8, p. 344), and `m₀` is a polynomial-time message schedule, then every
+uniform strict-PPT opening inverter `I` has negligible success probability in
 `blindComInversionWordGame Com m₀ I`. -/
 theorem negligible_blindComInversionWordGame_of_hiding_binding
     (Com : WordOpeningCommitment)
     (hhide : Com.toCommitmentScheme.ComputationalHiding Com.keyDist)
     (hbind : Com.toCommitmentScheme.Binding Com.keyDist)
-    {m₀ m₁ : ℕ → List Bool}
+    {m₀ : ℕ → List Bool}
     (hm₀ : ComputableInPolyTime m₀ encUnary encBits)
-    (hm₁ : ComputableInPolyTime m₁ encUnary encBits)
-    (hne : ∀ n, m₀ n ≠ m₁ n)
     (I : ℕ → List Bool → ProbComp (List Bool)) (hI : IsPPT encBits I) :
     Negligible fun n =>
       Game.succProbability (ProbComp.eval (blindComInversionWordGame Com m₀ I n)) := by
+  let m₁ : ℕ → List Bool := fun n => true :: m₀ n
+  have hm₁ : ComputableInPolyTime m₁ encUnary encBits :=
+    ComputableInPolyTime.bitsAppend (ComputableInPolyTime.const [true]) hm₀
+  have hne : ∀ n, m₀ n ≠ m₁ n := fun n h =>
+    Nat.ne_of_lt (Nat.lt_succ_self (m₀ n).length)
+      (by simpa only [m₁, List.length_cons] using congrArg List.length h)
   have hHide := hhide (blindComInvHidingAdvWord Com m₀ m₁ I)
     (isPPT_blindComInvHidingAdvWord Com hm₀ hm₁ hI)
   have hBind := hbind (blindComInvBindingAdvWord Com m₀ m₁ I)

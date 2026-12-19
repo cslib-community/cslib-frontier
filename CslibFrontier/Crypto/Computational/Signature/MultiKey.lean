@@ -26,8 +26,8 @@ import CslibFrontier.Tactic.PMFSwap
 `N`-user existential unforgeability under chosen-message attack (`multiKeyEufCmaExperiment`) for a
 public-key `Cslib.Crypto.Signature.Scheme`, together with the explicit single-key slot-guessing
 reduction `singleKeyOfMultiKeyForger`. The reduction is an explicit finite-query `ProbOracleComp`
-program (no running-time claims), preserves external signing-query budgets, and incurs an exact
-factor `n + 1` loss to `Scheme.eufCmaExperiment`.
+program (no running-time claims), preserves external signing-query budgets, and incurs a
+factor `(n + 1)` loss to `Scheme.eufCmaExperiment`.
 
 ## Main definitions
 
@@ -35,12 +35,14 @@ factor `n + 1` loss to `Scheme.eufCmaExperiment`.
 * `Cslib.Crypto.Signature.MultiKeyForgery`: forgery candidate `(slot, msg, sig)`.
 * `Cslib.Crypto.Signature.MultiKeyForger`: adaptive `N`-key EUF-CMA forger.
 * `Cslib.Crypto.Signature.multiKeyEufCmaExperiment`: `N`-key public-key EUF-CMA experiment.
+* `Cslib.Crypto.Signature.slotSignHandler`: stateless signing-oracle handler forwarding slot
+  `guess` and simulating all other slots locally.
 * `Cslib.Crypto.Signature.singleKeyOfMultiKeyForger`: explicit single-key guessing reduction.
 
 ## Main results
 
 * `Cslib.Crypto.Signature.singleKeyOfMultiKeyForger_queryBound`: query-budget preservation.
-* `Cslib.Crypto.Signature.multiKeyEufCma_succProbability_le`: exact `(n + 1)`-loss reduction to
+* `Cslib.Crypto.Signature.multiKeyEufCma_succProbability_le`: `(n + 1)`-loss upper bound to
   `Scheme.eufCmaExperiment`.
 -/
 
@@ -142,7 +144,7 @@ private def singleKeySlotExp [DecidableEq M] {n : ℕ} (A : MultiKeyForger (n + 
     (A (guess.insertNth pk fun j => (otherKeys j).1))).runLog (S.sign sk)
   return S.verify pk out.msg out.sig && freshMessage out.msg out.sig log
 
-/-- Exact `(n + 1)`-loss reduction from `(n + 1)`-key public-key EUF-CMA to single-key EUF-CMA. -/
+/-- `(n + 1)`-loss upper bound from `(n + 1)`-key public-key EUF-CMA to single-key EUF-CMA. -/
 theorem multiKeyEufCma_succProbability_le [DecidableEq M] [Inhabited Sig]
     (n : ℕ) (A : MultiKeyForger (n + 1) PK M Sig) :
     Experiment.succProbability (multiKeyEufCmaExperiment S (n + 1) A) ≤

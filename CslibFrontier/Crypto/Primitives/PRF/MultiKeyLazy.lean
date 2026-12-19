@@ -205,7 +205,8 @@ theorem multiKeyPrfReduction_queriesSatisfy {Key In Out : Type}
 
 /-! ### Hybrid analysis -/
 
-private lemma lookup_filter_bne_eq {β : Type*} (l : List (ℕ × β)) {i slot : ℕ} (hne : i ≠ slot) :
+/-- Filtering out entries for key `slot` leaves `List.lookup` unchanged at any key `i ≠ slot`. -/
+theorem lookup_filter_bne_eq {β : Type*} (l : List (ℕ × β)) {i slot : ℕ} (hne : i ≠ slot) :
     (l.filter fun p => p.1 != slot).lookup i = l.lookup i := by
   have hpred : (fun p : ℕ × β => p.1 != slot) = fun p => !([slot].contains p.1) := by
     funext ⟨k, _⟩
