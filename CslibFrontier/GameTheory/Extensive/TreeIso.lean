@@ -64,8 +64,9 @@ variable {ι : Type u} {H : ι → Type v} {Act : ∀ i, H i → Type}
 
 namespace ExtensiveTree
 
-/-- An **isomorphism of game trees**; it does not preserve information sets, and equilibria move
-along it only when every information set of both trees is at a single decision node
+/-- An **isomorphism of game trees**; it does not preserve information sets, and equilibria are
+carried along it by `isBehaviorNash_transport`, which assumes that every information set of both
+trees is at a single decision node
 (`ExtensiveTree.HasSingletonInfoSets`). It matches leaves with equal payoffs, chance nodes with the
 same distribution and matched children, and decision nodes of the same player, whose information
 sets may differ, with the choices matched by an equivalence and the children of matched choices
