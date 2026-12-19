@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.LatticeReduction.SampleD
 public import CslibFrontier.Crypto.Computational.LWE.DualRegev
 public import CslibFrontier.Crypto.Computational.LWE.Trapdoor.Basic
 
+import CslibFrontier.Foundations.Analysis.Lattice.Sublattice
 import CslibFrontier.Foundations.Probability.Gaussian.DiscreteTail
 import CslibFrontier.Probability.RejectionSampling
 import CslibFrontier.Probability.StatisticalDistance.Filter
@@ -542,6 +543,16 @@ def gpvCosetGaussian (A : Matrix (Fin m) (Fin n) (ZMod (2 ^ w)))
   (ZLattice.discreteGaussian (gpvKernelLattice A) s hs (-gpvIntToEuclid t)).map
     fun (v : gpvKernelLattice A) => t + gpvEuclidToInt v.val
 
+/-- Pushforward characterization of `gpvCosetGaussian`: the coset discrete Gaussian on
+`t + Λ_q^⊥(A)` is the image of `ZLattice.discreteGaussian (gpvKernelLattice A) s hs (-t)` under the
+integer-coordinate translation `v ↦ (i ↦ t i + ⌊v i⌋)`. -/
+theorem gpvCosetGaussian_eq_map_discreteGaussian (A : Matrix (Fin m) (Fin n) (ZMod (2 ^ w)))
+    (s : ℝ) (hs : 0 < s) (t : Fin m → ℤ) :
+    gpvCosetGaussian A s hs t =
+      (ZLattice.discreteGaussian (gpvKernelLattice A) s hs (-gpvIntToEuclid t)).map
+        (fun v : gpvKernelLattice A => fun i => t i + ⌊v.val i⌋) := by
+  rfl
+
 /-- Pointwise probability mass of `gpvCosetGaussian` on any coset element `e`. -/
 theorem gpvCosetGaussian_apply {A : Matrix (Fin m) (Fin n) (ZMod (2 ^ w))}
     (s : ℝ) (hs : 0 < s) (t e : Fin m → ℤ) (he : castVector w e ᵥ* A = castVector w t ᵥ* A) :
@@ -617,7 +628,7 @@ theorem gpvSamplePreIdeal_closeTo_cosetGaussian {A : Matrix (Fin m) (Fin n) (ZMo
     CloseTo (gpvSamplePreIdeal T s hs t) (gpvCosetGaussian A s hs t)
       (ENNReal.ofReal (1 - ((1 - ε) / (1 + ε)) ^ m)) := by
   let : DiscreteTopology (Submodule.span ℤ (Set.range T.vecs)) :=
-    spanInt_discreteTopology T.linearIndependent
+    ZLattice.discreteTopology_span_int T.linearIndependent
   have hD := sampleD_closeTo_discreteGaussian T.vecs T.linearIndependent s hs ε hε0 hε1 hη
     (-gpvIntToEuclid t)
   have hcast :

@@ -342,9 +342,10 @@ theorem support_empty (hexp : C.IsBoundaryExpander s c) (hc : 0 < c) : C.support
     linarith
   exact card_eq_zero.1 (by exact_mod_cast le_antisymm this (by positivity))
 
-/-- If `A` lies in `B` together with the neighbours of the support of `B`, the support of `A` lies
-in that of `B`: the union of the two supports has its boundary in `B` (equation (3.5) of
-[MiksaNordstrom2024]). -/
+/-- On an `(s, c)`-boundary expander with `c > 0`, for `|A|, |B| ≤ c s / 2`: if `A` lies in `B`
+together with the neighbours of the support of `B`, the support of `A` lies in that of `B`. The size
+bounds give the union of the two supports at most `s` vertices, and its boundary lies in `B`
+(equation (3.5) of [MiksaNordstrom2024]). -/
 theorem support_subset_support (hexp : C.IsBoundaryExpander s c) (hc : 0 < c) {A B : Finset R}
     (hA : (#A : ℝ) ≤ c * s / 2) (hB : (#B : ℝ) ≤ c * s / 2)
     (hAB : A ⊆ B ∪ neighbors C.Adj (C.support s B)) : C.support s A ⊆ C.support s B := by
@@ -405,11 +406,13 @@ private theorem restrictOn_mem_ideal (hcomp : C.IsCompatible) {J J' : Finset L} 
     rcases hg with hg | hg
     · rcases hbg g hg with h | h
       · simp [h]
-      · rw [SetLike.mem_coe, Ideal.mem_comap, h]
+      · change restrictOn 𝕜 (C.vars v) b g ∈ C.ideal J'
+        rw [h]
         exact Ideal.subset_span (Or.inl hg)
     · obtain ⟨u, hu, hg⟩ := Set.mem_iUnion₂.1 hg
       rcases hJ u hu with ⟨hu', hv⟩ | h
-      · rw [SetLike.mem_coe, Ideal.mem_comap, restrictOn_axiom hcomp hg hv]
+      · change restrictOn 𝕜 (C.vars v) b g ∈ C.ideal J'
+        rw [restrictOn_axiom hcomp hg hv]
         exact axiom_mem_ideal hu' hg
       · simp [h g hg]
   exact this hf
@@ -555,7 +558,7 @@ private theorem eq_of_repr_monomial_ne_zero {S T : Finset V}
   classical
   rw [← monomialBasis_apply, Module.Basis.repr_self, Finsupp.single_apply] at h
   by_contra hTS
-  exact h (ite_eq_right (Ne.symm hTS))
+  exact h (ite_eq_right hTS)
 
 omit [DecidableEq V] [DecidableEq L] in
 private theorem touched_subset_of_repr_monomial {S T : Finset V}
@@ -671,9 +674,11 @@ private theorem reduction_axiom (hexp : C.IsBoundaryExpander s c) (hs : 1 ≤ s)
     (span_background_le _ (sub_normalForm_mem (o := o) f))
   rwa [sub_sub_cancel] at this
 
-/-- **Multiplication by a variable** (Lemma 3.27 of [MiksaNordstrom2024]): for a monomial `t` of
-degree at most `K`, `R(x R(t)) = R(x t)`. The monomials of `R(t)` touch only clusters of `t` and
-neighbours of its support, so the supports of the monomials of `x R(t)` lie in that of `x t`. -/
+/-- **Multiplication by a variable** (Lemma 3.27 of [MiksaNordstrom2024]): on an `(s, c)`-boundary
+expander with `c > 0` and `K + 1 ≤ c s / 2`, for a compatible and respectful representation and a
+monomial `t` of degree at most `K`, `R(x R(t)) = R(x t)`. The monomials of `R(t)` touch only
+clusters of `t` and neighbours of its support, so the supports of the monomials of `x R(t)` lie in
+that of `x t`. -/
 theorem reduction_mul_reduction_monomial (hexp : C.IsBoundaryExpander s c) (hc : 0 < c)
     (hcomp : C.IsCompatible) (hresp : C.IsRespectful) (hK : (K : ℝ) + 1 ≤ c * s / 2) (i : V)
     {T : Finset V} (hT : #T ≤ K) :

@@ -90,7 +90,7 @@ and toolchain available, and use an absolute scratch directory outside the sourc
 
 ```bash
 publication_dir=$(mktemp -d)
-lake build CslibFrontier CslibFrontierTests -o "$publication_dir/mapping.jsonl"
+lake build CslibFrontier CslibFrontierResults CslibFrontierTests -o "$publication_dir/mapping.jsonl"
 lake cache stage "$publication_dir/mapping.jsonl" "$publication_dir/archives"
 cache_revision=$(git rev-parse HEAD)
 cache_toolchain=$(tr -d '[:space:]' < lean-toolchain | sed 's#/#--#; s#:#---#')
@@ -227,7 +227,8 @@ nginx's own request-body temporary files remain nginx/operator-managed.
 
 The lock spans each complete upload/validation/installation and each GC pass, so no scan races
 a new mapping referencing an old artifact. This intentionally serializes the small write workload;
-public nginx reads continue. The timer retries on its next run if the store is busy.
+public nginx reads continue. GC retries lock contention for up to two minutes by default before
+reporting a failure. Use `--lock-wait` to set the wait or `--lock-wait=0` to fail immediately.
 GC deletion is restartable, not an all-or-nothing filesystem transaction. Dry runs are local
 inspection; the lock file and empty store control directories may be created on first use.
 

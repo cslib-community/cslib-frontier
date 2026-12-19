@@ -7,18 +7,23 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (test)
 
-import CslibFrontier.Crypto.Computational.LogUp.Security
+import CslibFrontier.Crypto.Computational.LogUp.Concrete
 import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Crypto.Protocols.LogUp.BatchedAndSubtable
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import Mathlib.NumberTheory.Bertrand
+import Mathlib.Tactic.FinCases
 
 /-!
 # Computational security and concrete boundary tests for grand products and LogUp
 
 Exercises the word-level algorithms, interactive reductions, word verifiers, `IP` membership,
-asymptotic `Negligible` soundness bounds, Fiat–Shamir ROM bounds, and boundary counterexamples
-defined in `CslibFrontier.Crypto.Computational.LogUp.Scheme` and
-`CslibFrontier.Crypto.Computational.LogUp.Security`.
+asymptotic `Negligible` soundness bounds, Fiat–Shamir ROM bounds, concrete `Game.SuccWithin` and
+`< 1` regime bounds, adaptive multi-query ROM grinding witnesses, and boundary counterexamples
+defined in `CslibFrontier.Crypto.Computational.LogUp.Scheme`,
+`CslibFrontier.Crypto.Computational.LogUp.Security`,
+`CslibFrontier.Crypto.Computational.LogUp.Concrete`, and
+`CslibFrontier.Crypto.Protocols.LogUp.BatchedAndSubtable`.
 -/
 
 set_option linter.privateModule false
@@ -328,5 +333,259 @@ theorem logUp_pole_collision_boundary :
   · refine Bool.eq_false_iff.mpr fun h => ?_
     have hbad := (logUpFracCheckWord_iff hp rfl).mp h |>.1 2 (by simp)
     exact absurd (rfl : ((1 : ZMod 3) + (2 : ℕ) = 0)) hbad
+
+/-! ### Concrete `< 1` regimes, adaptive ROM sharpness, and necessity witnesses -/
+
+example : (4 : ℝ≥0) / 101 + (101 : ℝ≥0) / 2 ^ defaultCoinWidth 101 < 1 :=
+  wordError_defaultCoinWidth_lt_one (by decide)
+
+example :
+    Game.IndistinguishableWithin (grandProdWordGame (fun _ => defaultCoinWidth 11)
+        (fun _ => ⟨11, [1, 2], [2, 1]⟩)) (fun _ _ => _root_.PMF.pure true)
+      (fun _ (_ : Unit) _ => True) (fun _ _ => 0) :=
+  indistinguishableWithin_grandProdWordGame_valid _ _ _ fun _ => ⟨by decide, by decide⟩
+
+example :
+    Game.IndistinguishableWithin (logUpWordGame (fun _ => 8) (fun _ => ⟨11, [1, 2, 1], [3, 2, 1]⟩))
+      (fun _ _ => _root_.PMF.pure true)
+      (fun n (_ : Unit) P => P n = logUpHonestWordProver ⟨11, [1, 2, 1], [3, 2, 1]⟩)
+      (fun _ _ =>
+        ((([3, 2, 1].map (Nat.cast : ℕ → ZMod 11)).toFinset.card : ℝ≥0) / 11) + 11 / 2 ^ 8) ∧
+    (4 : ℝ≥0) / 11 + 11 / 2 ^ 8 < 1 := by
+  refine ⟨indistinguishableWithin_logUpWordGame_honest _ _ _ (fun _ => by decide)
+      (fun _ => ⟨⟨by decide, by decide, by decide⟩, fun x hx => ?_⟩) (fun _ _ _ h => h),
+    wordError_lt_one (by decide) (by decide)⟩
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
+  rcases hx with rfl | rfl | rfl <;> decide
+
+example :
+    Game.SuccWithin (grandProdWordGame (fun _ => defaultCoinWidth 11)
+        (fun _ => ⟨11, [1, 2], [1, 3]⟩)) (fun _ (_ : Unit) _ => True)
+      (fun _ _ => (max 2 2 : ℝ≥0) / 11 + 11 / 2 ^ defaultCoinWidth 11) := by
+  refine succWithin_grandProdWordGame _ _ _ (fun _ => by decide) (fun _ h => ?_)
+  have hne : (2 : ZMod 11) ∈ Multiset.ofList ([1, 2].map (Nat.cast : ℕ → ZMod 11)) := by decide
+  rw [h.2] at hne
+  revert hne
+  decide
+
+example :
+    Game.SuccWithin (logUpWordGame (fun _ => defaultCoinWidth 11)
+        (fun _ => ⟨11, [1, 2, 9], [1, 2, 3]⟩)) (fun _ (_ : Unit) _ => True)
+      (fun _ _ =>
+        (((([1, 2, 9].map (Nat.cast : ℕ → ZMod 11)).toFinset ∪
+          ([1, 2, 3].map (Nat.cast : ℕ → ZMod 11)).toFinset).card - 1 : ℕ) : ℝ≥0) / 11 +
+          11 / 2 ^ defaultCoinWidth 11) := by
+  refine succWithin_logUpWordGame _ _ _ (fun _ => by decide) (fun _ h => ?_)
+  have h9 := h.2 9 (by simp)
+  revert h9
+  decide
+
+section BPrimeROM
+
+local instance (n : ℕ) : Fact (Nat.Prime (bPrime n)) := ⟨bPrime_prime n⟩
+
+example :
+    Game.Indistinguishable (fsGrandProdROMGame bPrime (fun _ => 2)) (fun _ _ => PMF.pure false)
+      (fun P => ∃ Q : ℕ → ℕ, PolynomiallyBounded Q ∧ ∀ n, (P n).IsQueryBounded (Q n)) := by
+  refine indistinguishable_fsGrandProdROMGame bPrime (fun _ => 2) ?_
+  have hneg : Negligible fun n => (2 : ℝ≥0) * (1 / (bPrime n : ℝ≥0)) :=
+    inv_bPrime_negligible.polynomiallyBounded_mul (PolynomiallyBounded.const 2)
+  simpa only [mul_one_div, Nat.cast_ofNat] using hneg
+
+example :
+    Game.Indistinguishable (fsLogUpROMGame bPrime (fun _ => 3)) (fun _ _ => PMF.pure false)
+      (fun P => ∃ Q : ℕ → ℕ, PolynomiallyBounded Q ∧ ∀ n, (P n).IsQueryBounded (Q n)) := by
+  refine indistinguishable_fsLogUpROMGame bPrime (fun _ => 3) ?_
+  have hneg : Negligible fun n => (2 : ℝ≥0) * (1 / (bPrime n : ℝ≥0)) :=
+    inv_bPrime_negligible.polynomiallyBounded_mul (PolynomiallyBounded.const 2)
+  simpa only [mul_one_div, show (3 - 1 : ℕ) = 2 by decide, Nat.cast_ofNat] using hneg
+
+end BPrimeROM
+
+section Prime101Concrete
+
+local instance : Fact (Nat.Prime 101) := ⟨nat_prime_101⟩
+
+example :
+    Game.SuccWithin (fsGrandProdROMGame (fun _ => 101) (fun _ => 2))
+      (fun n K P => (P n).IsQueryBounded K)
+      (fun _ Q => ((Q + 1 : ℕ) : ℝ≥0) * ((2 : ℝ≥0) / 101)) ∧
+    ((1 + 1 : ℕ) : ℝ≥0) * ((2 : ℝ≥0) / 101) < 1 :=
+  ⟨succWithin_fsGrandProdROMGame (fun _ => 101) (fun _ => 2), by norm_num⟩
+
+example :
+    Game.SuccWithin (fsLogUpROMGame (fun _ => 101) (fun _ => 3))
+      (fun n K P => (P n).IsQueryBounded K)
+      (fun _ Q => ((Q + 1 : ℕ) : ℝ≥0) * (((3 - 1 : ℕ) : ℝ≥0) / 101)) ∧
+    ((1 + 1 : ℕ) : ℝ≥0) * (((3 - 1 : ℕ) : ℝ≥0) / 101) < 1 :=
+  ⟨succWithin_fsLogUpROMGame (fun _ => 101) (fun _ => 3), by norm_num⟩
+
+example :
+    Game.succProbability (fsGrandProdROMGame (fun _ => 101) (fun _ => 1)
+        (fun _ => fsGrandProdGrindAdv 101 0) 0) = 1 / (101 : ℝ≥0) := by
+  have h := succProbability_fsGrandProdROMGame_grind 101 1 0 (by decide) (by decide)
+  rw [h, pow_one]
+  exact tsub_tsub_cancel_of_le (div_le_self zero_le (by norm_num))
+
+example :
+    ¬ Game.SuccWithin (fsGrandProdROMGame (fun _ => 101) (fun _ => 2))
+        (fun n K P => (P n).IsQueryBounded K) (fun _ _ => 1 / (101 : ℝ≥0)) := by
+  refine not_succWithin_fsGrandProdROMGame_of_lt (q := fun _ => 101) (D := fun _ => 2) (n₀ := 0)
+    (Q := 3) _ (by decide) (by decide) ?_
+  have hlt : (1 : ℝ) / 101 < 1 - (1 - 1 / 101) ^ 4 := by norm_num
+  have h1 : (1 : ℝ≥0) / (101 : ℕ) ≤ 1 := div_le_self zero_le (by norm_num)
+  have h4 : (1 - (1 : ℝ≥0) / (101 : ℕ)) ^ (3 + 1) ≤ 1 := pow_le_one₀ (by positivity) tsub_le_self
+  rw [← NNReal.coe_lt_coe, NNReal.coe_sub h4, NNReal.coe_pow, NNReal.coe_sub h1]
+  simpa using hlt
+
+example :
+    Game.succProbability (fsLogUpROMGame (fun _ => 101) (fun _ => 2)
+        (fun _ => fsLogUpGrindAdv 101 0) 0) = 1 / (101 : ℝ≥0) := by
+  have h := succProbability_fsLogUpROMGame_grind 101 2 0 (by decide) (by decide) (by decide)
+  rw [h, pow_one]
+  exact tsub_tsub_cancel_of_le (div_le_self zero_le (by norm_num))
+
+example :
+    ¬ Game.SuccWithin (fsLogUpROMGame (fun _ => 101) (fun _ => 2))
+        (fun n K P => (P n).IsQueryBounded K) (fun _ _ => 1 / (101 : ℝ≥0)) := by
+  refine not_succWithin_fsLogUpROMGame_of_lt (q := fun _ => 101) (S := fun _ => 2) (n₀ := 0)
+    (Q := 3) _ (by decide) (by decide) (by decide) ?_
+  have hlt : (1 : ℝ) / 101 < 1 - (1 - 1 / 101) ^ 4 := by norm_num
+  have h1 : (1 : ℝ≥0) / (101 : ℕ) ≤ 1 := div_le_self zero_le (by norm_num)
+  have h4 : (1 - (1 : ℝ≥0) / (101 : ℕ)) ^ (3 + 1) ≤ 1 := pow_le_one₀ (by positivity) tsub_le_self
+  rw [← NNReal.coe_lt_coe, NNReal.coe_sub h4, NNReal.coe_pow, NNReal.coe_sub h1]
+  simpa using hlt
+
+end Prime101Concrete
+
+example :
+    ¬ Game.SuccWithin (grandProdWordGame (fun _ => 6) (fun _ => ⟨8, [0, 4], [0, 0]⟩))
+        (fun _ (_ : Unit) _ => True) (fun _ _ => (2 : ℝ≥0) / 8 + 8 / 2 ^ 6) := by
+  refine Game.SuccWithin.not_of_lt 0 () (fun _ => Complexity.Prover.const []) trivial ?_
+  simpa [succProbability_grandProdWordGame] using
+    (grandProdWordVerifier_composite_exceeds_prime_bound (coinWidth := 6) (by decide)).2
+
+example :
+    ¬ Game.SuccWithin (logUpWordGame (fun _ => 5) (fun _ => ⟨8, [0, 0, 4, 4], [0]⟩))
+        (fun _ (_ : Unit) _ => True)
+        (fun _ _ => (((2 - 1 : ℕ) : ℝ≥0) / 8 + (8 : ℝ≥0) / 2 ^ 5)) := by
+  refine Game.SuccWithin.not_of_lt 0 () (fun _ => Complexity.Prover.const (encNatList [4]))
+      trivial ?_
+  simpa [succProbability_logUpWordGame] using
+    (logUpWordVerifier_composite_exceeds_prime_bound (coinWidth := 5) (by decide)).2
+
+/-! ### Multi-column batched LogUp, subtable-decomposed LogUp, and forged multiplicities -/
+
+section BatchedAndSubtableWitnesses
+
+local instance : Fact (Nat.Prime 17) := ⟨by decide⟩
+
+/-- Concrete `M = 3`-column Batched LogUp valid (`Game.advantage = 0`) and invalid (`≤ 4/17 < 1`
+and `≤ 9/17 < 1`) witnesses plus characteristic-wraparound and guard-safe duplicate-table
+forged-multiplicity witnesses (`Game.advantage = 1`) over `ZMod 17`. -/
+example :
+    let t : List (ZMod 17) := [1, 2, 5, 9]
+    let fGood : Fin 3 → List (ZMod 17) := ![[1, 5], [2, 1], [9, 5]]
+    let mGood : Fin t.length → ℕ := ![2, 1, 2, 1]
+    let fBad : Fin 3 → List (ZMod 17) := ![[1, 7], [2, 1], [9, 5]]
+    Game.advantage (batchLogUpEvalGame 17 fGood t mGood) (PMF.pure true) = 0 ∧
+      Game.advantage (batchLogUpGame 17 fBad t mGood) (PMF.pure false) ≤ (4 : ℝ≥0) / 17 ∧
+      Game.advantage (batchLogUpEvalGame 17 fBad t mGood) (PMF.pure false) ≤ (9 : ℝ≥0) / 17 ∧
+      ((9 : ℝ≥0) / 17 < 1) ∧
+      (∃ mWrap : Fin t.length → ℕ,
+        mWrap ⟨0, by decide⟩ ≠ (∑ i : Fin 3, (fGood i).count (t[0]'(by decide))) ∧
+        Game.advantage (batchLogUpEvalGame 17 fGood t mWrap) (PMF.pure false) = 1) ∧
+      (∃ fOut : Fin 3 → List (ZMod 17),
+        (∃ i, ∃ y ∈ fOut i, y ∉ ([] : List (ZMod 17))) ∧
+        Game.advantage (batchLogUpEvalGame 17 fOut [] Fin.elim0) (PMF.pure false) = 1) ∧
+      (let fDup : Fin 1 → List (ZMod 17) := fun _ => [1]
+       let tDup : List (ZMod 17) := [1, 1]
+       let mDup : Fin tDup.length → ℕ := fun j => if j.val = 0 then 0 else 1
+       Game.advantage (batchLogUpEvalGame 17 fDup tDup mDup) (PMF.pure false) = 1) := by
+  intro t fGood mGood fBad
+  have ht : t.Nodup := by decide
+  have hmemGood : ∀ i : Fin 3, ∀ x ∈ fGood i, x ∈ t := by decide
+  have hmGood : ∀ j : Fin t.length, mGood j = ∑ i : Fin 3, (fGood i).count t[j] := by
+    intro j
+    fin_cases j <;> decide
+  have hcomp := batchLogUpEvalGame_complete_advantage_eq_zero (q := 17) ht hmemGood hmGood
+  have hlenBad : (∑ i : Fin 3, (fBad i).length) < 17 := by decide
+  have hmLt : ∀ j : Fin t.length, mGood j < 17 := by
+    intro j
+    fin_cases j <;> decide
+  have hinvBad : (∃ i : Fin 3, ∃ x ∈ fBad i, x ∉ t) ∨
+      (∃ j : Fin t.length, mGood j ≠ ∑ i : Fin 3, (fBad i).count t[j]) :=
+    Or.inl ⟨0, 7, by decide, by decide⟩
+  have hs1 := batchLogUpGame_sound_advantage_le (q := 17) ht hlenBad hmLt hinvBad
+  have hs2 := batchLogUpEvalGame_sound_advantage_le (q := 17) ht hlenBad hmLt hinvBad
+  have hcard :
+      (Finset.univ.biUnion (fun i : Fin 3 => (fBad i).toFinset) ∪ t.toFinset).card = 5 := by
+    decide
+  rw [hcard] at hs1 hs2
+  have hwrap := batchLogUp_forgedMult_wraparound_advantage_eq_one (q := 17) ht hmemGood hmGood
+    ⟨0, by decide⟩
+  have hout := batchLogUp_forgedOutOfTable_wraparound_advantage_eq_one (q := 17) (M := 3)
+    (7 : ZMod 17)
+  have hdup := batchLogUp_dupTable_forgedMult_guardSafe_advantage_eq_one (q := 17) (1 : ZMod 17)
+  refine ⟨hcomp, by simpa using hs1, by simpa using hs2, by norm_num,
+    ⟨_, hwrap.1, hwrap.2.2⟩, ⟨_, hout.1, hout.2.2⟩, hdup.2.2.2.2⟩
+
+/-- Concrete base-4 subtable-decomposed LogUp table (`N = 16`, `c = 2`, subtables `[0, 1, 2, 3]`)
+over `ZMod 17`: valid witness completeness (`≤ 4 / 17 < 1`) and invalid witness (`16 ∉ {0..15}`)
+soundness (`≤ 4 / 17 < 1`). -/
+example :
+    let spec : SubtableDecompSpec 17 2 16 := {
+      virtualTable := fun x => (x.val : ZMod 17)
+      subtables := fun _ => [0, 1, 2, 3]
+      combine := fun u => u 0 + 4 * u 1
+      subtables_nodup := fun k => by fin_cases k <;> decide
+      soundDecomp := by
+        intro u hu
+        have h0 : u 0 ∈ ([0, 1, 2, 3] : List (ZMod 17)) := hu 0
+        have h1 : u 1 ∈ ([0, 1, 2, 3] : List (ZMod 17)) := hu 1
+        have hdec : ∀ a b : ZMod 17, a ∈ ([0, 1, 2, 3] : List (ZMod 17)) →
+            b ∈ ([0, 1, 2, 3] : List (ZMod 17)) →
+            ∃ x : Fin 16, (x.val : ZMod 17) = a + 4 * b := by decide
+        exact hdec (u 0) (u 1) h0 h1
+    }
+    let wGood : Fin 4 → ZMod 17 := ![0, 5, 11, 15]
+    let subGood : Fin 2 → Fin 4 → ZMod 17 := ![![0, 1, 3, 3], ![0, 1, 2, 3]]
+    let wBad : Fin 4 → ZMod 17 := ![0, 5, 16, 15]
+    let subBad : Fin 2 → Fin 4 → ZMod 17 := ![![0, 1, 0, 3], ![0, 1, 4, 3]]
+    let multsBad : ∀ k : Fin 2, Fin (spec.subtables k).length → ℕ := fun _ _ => 1
+    Game.advantage (subtableLogUpGame spec wGood subGood
+        (fun k j => (List.ofFn (subGood k)).count (spec.subtables k)[j])) (PMF.pure true) ≤
+        (4 : ℝ≥0) / 17 ∧
+      Game.advantage (subtableLogUpGame spec wBad subBad multsBad) (PMF.pure false) ≤
+        (4 : ℝ≥0) / 17 ∧
+      ((4 : ℝ≥0) / 17 < 1) := by
+  intro spec wGood subGood wBad subBad multsBad
+  have hcombGood : ∀ r : Fin 4, wGood r = spec.combine (fun k => subGood k r) := by
+    intro r
+    fin_cases r <;> decide
+  have hmemGood : ∀ k : Fin 2, ∀ r : Fin 4, subGood k r ∈ spec.subtables k := by
+    intro k r
+    fin_cases k <;> fin_cases r <;> decide
+  have hcomp := subtableLogUpGame_complete_advantage_le spec wGood subGood hcombGood hmemGood
+  have hcardGood : (Finset.univ.biUnion fun k : Fin 2 => (spec.subtables k).toFinset).card = 4 := by
+    decide
+  rw [hcardGood] at hcomp
+  have hinvBad : ∃ r : Fin 4, wBad r ∉ Set.range spec.virtualTable := by
+    refine ⟨2, ?_⟩
+    rintro ⟨x, hx⟩
+    revert x hx
+    decide
+  have hmBad : ∀ k : Fin 2, ∀ j : Fin (spec.subtables k).length, multsBad k j < 17 := by
+    intro k j
+    simp [multsBad]
+  have hsound := subtableLogUpGame_sound_advantage_le spec wBad subBad multsBad (by decide) hmBad
+    hinvBad
+  have hsupBad : (Finset.univ.sup fun k : Fin 2 =>
+      ((List.ofFn (subBad k)).toFinset ∪ (spec.subtables k).toFinset).card) = 5 := by
+    decide
+  rw [hsupBad] at hsound
+  refine ⟨by simpa using hcomp, by simpa using hsound, by norm_num⟩
+
+end BatchedAndSubtableWitnesses
 
 end CslibFrontierTests.Crypto.LogUpSecurity
