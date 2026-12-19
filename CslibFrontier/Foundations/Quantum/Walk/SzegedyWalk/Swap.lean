@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Quantum.Walk.SzegedyWalk.Init
 public import Mathlib.Analysis.Matrix.Hermitian
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.UnitaryGroup
 
 /-!
 # Szegedy Quantum Walk: Register Swap and Inert Swap Splitting
@@ -66,8 +67,8 @@ private theorem sum_szegedySwap_mul (p : V × V) (f : V × V → ℂ) :
   grind
 
 /-- `szegedySwap V` belongs to the unitary group. -/
-theorem szegedySwap_mem_unitaryGroup : szegedySwap V ∈ Matrix.unitaryGroup (V × V) ℂ := by
-  simp [Matrix.mem_unitaryGroup_iff, Matrix.star_eq_conjTranspose]
+theorem szegedySwap_mem_unitaryGroup : szegedySwap V ∈ Matrix.unitaryGroup (V × V) ℂ :=
+  szegedySwap_isHermitian.mem_unitaryGroup_of_mul_self szegedySwap_mul_self
 
 /-- Action of `szegedySwap V` on a vector swaps its coordinates. -/
 @[simp] theorem szegedySwap_mulVec (ψ : V × V → ℂ) (p : V × V) :

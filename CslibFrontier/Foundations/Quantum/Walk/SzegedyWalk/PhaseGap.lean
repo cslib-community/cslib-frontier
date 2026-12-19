@@ -43,12 +43,6 @@ private theorem norm_exp_I_mul_add_sign_sq (θ s : ℝ) (hs : s ^ 2 = 1) :
     Complex.exp_ofReal_mul_I_im, Complex.ofReal_re, Complex.ofReal_im]
   linear_combination Real.sin_sq_add_cos_sq θ + hs
 
-private theorem norm_exp_neg_I_mul_add_real (θ s : ℝ) :
-    ‖Complex.exp (-(Complex.I * (θ : ℂ))) + (s : ℂ)‖ =
-      ‖Complex.exp (Complex.I * (θ : ℂ)) + (s : ℂ)‖ := by
-  rw [← star_exp_I_ofReal, Complex.star_def, ← Complex.norm_conj, map_add, Complex.conj_conj,
-    Complex.conj_ofReal]
-
 /-- Sharp lower bound `√(2δ) ≤ arccos (1 - δ)` for `δ ∈ [0, 2]`, from `1 - x^2 / 2 ≤ cos x`. -/
 theorem sqrt_two_mul_le_arccos {δ : ℝ} (hδ0 : 0 ≤ δ) (hδ2 : δ ≤ 2) :
     Real.sqrt (2 * δ) ≤ Real.arccos (1 - δ) := by
@@ -60,13 +54,11 @@ theorem sqrt_two_mul_le_arccos {δ : ℝ} (hδ0 : 0 ≤ δ) (hδ2 : δ ≤ 2) :
     linarith
   exact (Real.arccos_cos (Real.sqrt_nonneg _) hxpi).symm.trans_le (Real.arccos_le_arccos hcos)
 
-scoped grind_pattern sqrt_two_mul_le_arccos => Real.arccos (1 - δ)
-
 /-- Sharp upper bound `arccos (-1 + δ) ≤ π - √(2δ)` for `δ ∈ [0, 2]`. -/
 theorem arccos_neg_one_add_le {δ : ℝ} (hδ0 : 0 ≤ δ) (hδ2 : δ ≤ 2) :
     Real.arccos (-1 + δ) ≤ Real.pi - Real.sqrt (2 * δ) := by
   rw [show (-1 : ℝ) + δ = -(1 - δ) by ring, Real.arccos_neg]
-  grind
+  linarith [sqrt_two_mul_le_arccos hδ0 hδ2]
 
 /-- One-sided lower bound `√(2δ) ≤ arccos μ` for `-1 ≤ μ ≤ 1 - δ` (`0 ≤ δ`). -/
 theorem sqrt_two_mul_le_arccos_of_le {μ δ : ℝ} (hδ : 0 ≤ δ) (hμ_lo : -1 ≤ μ)
@@ -185,8 +177,8 @@ theorem norm_exp_I_mul_sub_one (θ : ℝ) :
 /-- Negating a real phase preserves `‖exp (I * θ) - 1‖`. -/
 theorem norm_exp_neg_I_mul_sub_one (θ : ℝ) :
     ‖Complex.exp (-(Complex.I * (θ : ℂ))) - 1‖ = ‖Complex.exp (Complex.I * (θ : ℂ)) - 1‖ := by
-  simpa only [sub_eq_add_neg, Complex.ofReal_neg, Complex.ofReal_one] using
-    norm_exp_neg_I_mul_add_real θ (-1)
+  rw [← star_exp_I_ofReal, Complex.star_def, ← Complex.norm_conj, map_sub, map_one,
+    Complex.conj_conj]
 
 /-- Exact squared chordal distance `‖exp (I * θ) + 1‖^2 = 2 * (1 + cos θ)`. -/
 theorem norm_exp_I_mul_add_one_sq (θ : ℝ) :
@@ -212,7 +204,8 @@ theorem norm_exp_I_mul_add_one (θ : ℝ) :
 /-- Negating a real phase preserves `‖exp (I * θ) + 1‖`. -/
 theorem norm_exp_neg_I_mul_add_one (θ : ℝ) :
     ‖Complex.exp (-(Complex.I * (θ : ℂ))) + 1‖ = ‖Complex.exp (Complex.I * (θ : ℂ)) + 1‖ := by
-  simpa only [Complex.ofReal_one] using norm_exp_neg_I_mul_add_real θ 1
+  rw [← star_exp_I_ofReal, Complex.star_def, ← Complex.norm_conj, map_add, map_one,
+    Complex.conj_conj]
 
 /-- Exact doubled-angle chordal distance `‖exp (2 * I * θ) - 1‖ = 2 * |sin θ|`. -/
 theorem norm_exp_two_I_mul_sub_one (θ : ℝ) :
