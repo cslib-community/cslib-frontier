@@ -5313,6 +5313,7 @@ public import CslibFrontier.Foundations.Analysis.Lattice.Dual
 public import CslibFrontier.Probability.StatisticalDistance.CommitmentAmplification
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.BitString
 public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.ActiveSplit
+public import CslibFrontier.Foundations.Combinatorics.Matroid.NashWilliamsAndRadoTransversal.NashWilliamsGraphs
 public import CslibFrontier.Computability.Circuit.Formula.Composition
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Tracer
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.Trees
@@ -6362,6 +6363,7 @@ public import CslibFrontier.MachineLearning.StatisticalQuery.DistributionalLower
 public import CslibFrontier.DataStructure.Dictionary.UniformProbing
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ParityWires
 public import CslibFrontier.Crypto.Protocols.SecretSharing.RampScheme.NestedCode
+public import CslibFrontier.Foundations.Combinatorics.Matroid.NashWilliamsAndRadoTransversal.RadoTransversal
 public import CslibFrontier.Computability.QueryComplexity.DirectSum.Deterministic
 public import CslibFrontier.Crypto.Computational.Homomorphic.BitEncryption.Time
 public import CslibFrontier.Computability.LogSpaceDerandomization.ConditionalProductMean
@@ -10905,6 +10907,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Ker
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.Executable
 public import CslibFrontier.Computability.PCP.Encoded.ParallelEdges
 public import CslibFrontier.Crypto.Computational.Encryption.Hybrid.CompositionCCA.Concrete
+public import CslibFrontier.Foundations.Combinatorics.Matroid.NashWilliamsAndRadoTransversal.FrankIntersection
 public import CslibFrontier.Computability.WordRAM.Signed.Fits
 public import CslibFrontier.Computability.PCP.Approximation.MaxCSP
 public import CslibFrontier.Algorithms.Online.BipartiteMatching.Basic
