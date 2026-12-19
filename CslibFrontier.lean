@@ -1809,6 +1809,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Foundations.Geometry.FiniteLineAvoidance
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Admissible
 public import CslibFrontier.Foundations.Data.BitString.Primrec
+public import CslibFrontier.DataStructure.Paging.Partition.Tracker
 public import CslibFrontier.Probability.PairwiseIndependentHash.Universal
 public import CslibFrontier.MachineLearning.PACLearning.SampleComplexityLower.InvolutionPairing
 public import CslibFrontier.Crypto.Computational.RSALeastSignificantBit.Concrete
@@ -8411,6 +8412,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Functionality.VSS
 public import CslibFrontier.Crypto.Computational.GoldwasserMicali.TextbookKeyGen
 public import CslibFrontier.Computability.Complexity.FineGrained.GraphProblems
 public import CslibFrontier.Computability.Circuit.Frontier.Linear.LowerBound
+public import CslibFrontier.DataStructure.Paging.Partition.Bounds
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.PropositionQ.Paddable
 public import CslibFrontier.Computability.Communication.Nondeterministic.UniqueDisjointness
 public import CslibFrontier.Algorithms.WordRAM.StochasticGame.LPFreeOrder.Phase1Init
@@ -8616,6 +8618,7 @@ public import CslibFrontier.Computability.Probabilistic.Repeat
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Core
 public import CslibFrontier.Crypto.Protocols.SSH.ChaCha20Poly1305
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.ForgerCertificate
+public import CslibFrontier.DataStructure.Paging.Partition.Law
 public import CslibFrontier.Computability.Complexity.DisjointPairs
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.SupportBoundAsymptotics
 public import CslibFrontier.GameTheory.Cooperative.ShapleyValue
