@@ -745,9 +745,9 @@ private theorem mulStage3_6_budget (m w outW : ℕ) :
       omega
     refine (HasBudget.packWords fun _ _ => HasBudget.maskOrGate _ _).mono le_rfl ?_ ?_
     · exact ((Nat.mul_le_mul h1 h2).trans_eq (by ring)).trans
-        (mul_pow_le_mul_pow (c := 42) (a := 6) hSpos (by decide) (by decide))
+        (Nat.mul_le_mul (by decide : 42 ≤ 100) (Nat.pow_le_pow_right hSpos (by decide : 6 ≤ 10)))
     · exact ((Nat.mul_le_mul h1 hPmax).trans_eq (by ring)).trans
-        (mul_pow_le_mul_pow (c := 36) (a := 6) hSpos (by decide) (by decide))
+        (Nat.mul_le_mul (by decide : 36 ≤ 100) (Nat.pow_le_pow_right hSpos (by decide : 6 ≤ 10)))
   have hst4 : HasBudget (iteratedAddCircuit s (Nat.size (crtMod s)) (crtSumBits s)) 14
       (20000 * S ^ 10 + 20) (20000 * S ^ 10 + 20) := by
     have hadd := iteratedAddCircuit_budget_uniform (m := s) (w := Nat.size (crtMod s))
@@ -769,10 +769,10 @@ private theorem mulStage3_6_budget (m w outW : ℕ) :
           (by omega) (by nlinarith) (by nlinarith)
     have hs1 : s * (168 * S ^ 6) ≤ 200 * S ^ 10 :=
       ((Nat.mul_le_mul_right _ (Nat.le_add_right s 1)).trans_eq (by ring)).trans
-        (mul_pow_le_mul_pow (c := 168) (a := 7) hSpos (by decide) (by decide))
+        (Nat.mul_le_mul (by decide : 168 ≤ 200) h7_10)
     have hs2 : s * (320 * S ^ 6) ≤ 400 * S ^ 10 :=
       ((Nat.mul_le_mul_right _ (Nat.le_add_right s 1)).trans_eq (by ring)).trans
-        (mul_pow_le_mul_pow (c := 320) (a := 7) hSpos (by decide) (by decide))
+        (Nat.mul_le_mul (by decide : 320 ≤ 400) h7_10)
     exact ((HasBudget.id _).append hpi).mono (by omega) (by omega) (by omega)
   have hst5b : HasBudget (mulStage5b m w) 2 (20 * S ^ 10) (20 * S ^ 10) := by
     have hpack : HasBudget (mulStage5b m w) 2 (2 * crtSumBits s * S) (2 * crtSumBits s * S) :=
@@ -782,7 +782,7 @@ private theorem mulStage3_6_budget (m w outW : ℕ) :
         · exact (HasBudget.maskOrGate _ _).mono le_rfl le_rfl (Nat.le_add_right s 1)
     have hle : 2 * crtSumBits s * S ≤ 20 * S ^ 10 :=
       ((Nat.mul_le_mul_right S (Nat.mul_le_mul_left 2 hWS)).trans_eq (by ring)).trans
-        (mul_pow_le_mul_pow (c := 16) (a := 4) hSpos (by decide) (by decide))
+        (Nat.mul_le_mul (by decide : 16 ≤ 20) (Nat.pow_le_pow_right hSpos (by decide : 4 ≤ 10)))
     exact hpack.mono le_rfl hle hle
   have hst6a : HasBudget (iteratedAddCircuit 2 (crtSumBits s) (crtSumBits s)) 14
       (100000 * S ^ 10 + 20) (100000 * S ^ 10 + 20) := by

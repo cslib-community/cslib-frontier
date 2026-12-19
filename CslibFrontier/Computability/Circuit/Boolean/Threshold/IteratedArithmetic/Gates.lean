@@ -112,11 +112,6 @@ theorem two_pow_mul_pow_le {U a b : ℕ} (hU : 2 ≤ U) (hab : a ≤ b) :
         Nat.mul_le_mul_right _ (Nat.pow_le_pow_left hU _)
     _ = U ^ b := by rw [← pow_add, Nat.sub_add_cancel hab]
 
-/-- Uniform power monotonicity: for `1 ≤ U`, `c ≤ d`, and `a ≤ b`, `c * U ^ a ≤ d * U ^ b`. -/
-theorem mul_pow_le_mul_pow {U c d a b : ℕ} (hU : 1 ≤ U) (hcd : c ≤ d) (hab : a ≤ b) :
-    c * U ^ a ≤ d * U ^ b :=
-  Nat.mul_le_mul hcd (Nat.pow_le_pow_right hU hab)
-
 /-- Recover `(BitString.equivFin w x : ℕ) = N` from `N < 2 ^ w` and bit-wise equality. -/
 theorem val_equivFin_eq_of_testBit {w N : ℕ} {x : BitString w} (hN : N < 2 ^ w)
     (h : ∀ k : Fin w, x k = N.testBit k.val) : (BitString.equivFin w x : ℕ) = N := by
