@@ -14,9 +14,11 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Pedersen.Asymp
 public import CslibFrontier.Crypto.Protocols.Threshold.DKG.GJKR
 public import CslibFrontier.Languages.Probabilistic.Notation
 
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -47,20 +49,27 @@ This module provides an **original** unified game-based interface for Verifiable
   secret-recovery (one-wayness) game.
 * `Cslib.Crypto.Protocols.Threshold.VSS.feldmanVSS`,
   `Cslib.Crypto.Protocols.Threshold.VSS.feldmanSecretDistinguisher`,
-  `Cslib.Crypto.Protocols.Threshold.VSS.encodeFeldmanCoalitionView`: Feldman VSS instantiation,
-  non-semantic-hiding distinguisher, and typed-to-word view encoder.
+  `Cslib.Crypto.Protocols.Threshold.VSS.encodeFeldmanCoalitionView`,
+  `Cslib.Crypto.Protocols.Threshold.VSS.feldmanVSSWordSecretRecoveryGame`: Feldman VSS
+  instantiation, non-semantic-hiding distinguisher, typed-to-word view encoder, and word-level
+  secret-recovery game defined directly via `feldmanVSS`.
 * `Cslib.Crypto.Protocols.Threshold.VSS.pedersenVSS`,
   `Cslib.Crypto.Protocols.Threshold.VSS.toPedersenEquivocation`,
+  `Cslib.Crypto.Protocols.Threshold.VSS.pedersenVSSFamilyEquivocationGame`,
   `Cslib.Crypto.Protocols.Threshold.VSS.pedersenTrapdoorEquivocator`,
   `Cslib.Crypto.Protocols.Threshold.VSS.pedersenHonestEquivocationAttempt`: Pedersen VSS
-  instantiation, equivocation bridge, trapdoor malicious-dealer equivocator, and honest baseline.
+  instantiation, equivocation bridge, family equivocation game defined directly via `pedersenVSS`,
+  trapdoor malicious-dealer equivocator, and honest baseline.
 * `Cslib.Crypto.Protocols.Threshold.VSS.naiveUnverifiedVSS`,
   `Cslib.Crypto.Protocols.Threshold.VSS.naiveEquivocator`: naive unverified Shamir VSS and its
   malicious-dealer equivocator.
 * `Cslib.Crypto.Protocols.Threshold.VSS.dkgPhase1BiasGame`,
   `Cslib.Crypto.Protocols.Threshold.VSS.dkgUniformKeyGame`,
-  `Cslib.Crypto.Protocols.Threshold.VSS.dkgPhase1BiasAdvantage`: DKG Phase-1 public-key bias games
-  connecting `pedersenVSS` and `feldmanVSS` directly to `Threshold.DKG` and `Threshold.DKG.GJKR`.
+  `Cslib.Crypto.Protocols.Threshold.VSS.dkgPhase1BiasAdvantage`,
+  `Cslib.Crypto.Protocols.Threshold.VSS.dkgPhase1DegenerateAdversary`: DKG Phase-1 public-key bias
+  games connecting `pedersenVSS` and `feldmanVSS` directly to `Threshold.DKG` and
+  `Threshold.DKG.GJKR`, plus a rushing `KeepsHonest` adversary breaking `dkgPhase1BiasGame` at
+  `h = 0`.
 
 ## Main results
 
@@ -74,21 +83,26 @@ This module provides an **original** unified game-based interface for Verifiable
   `Cslib.Crypto.Protocols.Threshold.VSS.feldmanVSS_equivocation_eq_zero`,
   `Cslib.Crypto.Protocols.Threshold.VSS.feldmanVSS_hidingAdvantage_eq_one`,
   `Cslib.Crypto.Protocols.Threshold.VSS.feldmanVSS_not_unconditionalHiding`,
+  `Cslib.Crypto.Protocols.Threshold.VSS.feldmanVSS_secretRecovery_eq_one_of_dlogOracle`,
   `Cslib.Crypto.Protocols.Threshold.VSS.feldmanVSS_coalitionView_map_encode_eq_realWordViewDist`,
+  `Cslib.Crypto.Protocols.Threshold.VSS.feldmanVSSWordSecretRecoveryGame_eq_secretRecoveryGame`,
   `Cslib.Crypto.Protocols.Threshold.VSS.feldmanVSS_secretRecovery_of_discreteLog`: Feldman VSS
   correctness, unconditional verifiability, zero equivocation, advantage-`1` non-semantic-hiding
-  witness, typed-to-word view bridge, and asymptotic one-wayness under
+  witness, trivial-group secret-recovery attack (`= 1`), typed-to-word view and game bridges, and
+  asymptotic one-wayness of `feldmanVSSWordSecretRecoveryGame` under
   `PrimeOrderGroupFamily.DiscreteLog`.
 * `Cslib.Crypto.Protocols.Threshold.VSS.pedersenVSS_correct`,
   `Cslib.Crypto.Protocols.Threshold.VSS.pedersenVSS_unconditionalHiding`,
   `Cslib.Crypto.Protocols.Threshold.VSS.pedersenVSS_equivocation_extractDLog`,
+  `succProbability_pedersenVSSFamilyEquivocationGame_le_bindingGame`,
   `Cslib.Crypto.Protocols.Threshold.VSS.pedersenVSS_binding_of_discreteLog`,
   `Cslib.Crypto.Protocols.Threshold.VSS.pedersenTrapdoorEquivocator_succProbability_eq_one`,
   `Cslib.Crypto.Protocols.Threshold.VSS.pedersenVSS_not_verifiable`,
   `Cslib.Crypto.Protocols.Threshold.VSS.pedersenHonestEquivocationAttempt_succProbability_eq_zero`:
   Pedersen VSS correctness, unconditional hiding, DL witness extraction, asymptotic computational
-  binding under `PrimeOrderGroupFamily.DiscreteLog`, trapdoor malicious-dealer equivocation
-  (`Game.succProbability = 1`), and honest non-vacuity (`= 0 < 1`).
+  binding of `pedersenVSSFamilyEquivocationGame` under `PrimeOrderGroupFamily.DiscreteLog`,
+  trapdoor malicious-dealer equivocation (`Game.succProbability = 1`), and honest non-vacuity
+  (`= 0 < 1`).
 * `Cslib.Crypto.Protocols.Threshold.VSS.naiveUnverifiedVSS_correct`,
   `Cslib.Crypto.Protocols.Threshold.VSS.naiveUnverifiedVSS_equivocation_succProbability_eq_one`,
   `Cslib.Crypto.Protocols.Threshold.VSS.naiveUnverifiedVSS_not_verifiable`: naive unverified Shamir
@@ -96,9 +110,12 @@ This module provides an **original** unified game-based interface for Verifiable
 * `Cslib.Crypto.Protocols.Threshold.VSS.dkg_dealerMessages_accepted_iff_vss`,
   `Cslib.Crypto.Protocols.Threshold.VSS.dkg_dealerCoins_phase1_eq_pedersenVSS`,
   `Cslib.Crypto.Protocols.Threshold.VSS.pedersenVSS_eliminates_dkgPhase1_bias`,
+  `Cslib.Crypto.Protocols.Threshold.VSS.dkgPhase1BiasGame_h_zero_attack`,
   `Cslib.Crypto.Protocols.Threshold.VSS.dkg_jointFeldman_rushingBias_advantage_balanced`: DKG
   bridge showing Pedersen VSS unconditional hiding eliminates the Phase-1 public-key bias channel
-  (`bias advantage = 0`) that Joint-Feldman suffers (`3 / 4` vs `1 / 2`, advantage `1 / 4`).
+  (`bias advantage = 0`), whereas at `h = 0` a `KeepsHonest` adversary steers `dkgPhase1BiasGame`
+  to any target (`Pr = 1`, `bias advantage = 1 - 1 / |G|`), and Joint-Feldman suffers rushing
+  abort bias (`3 / 4` vs `1 / 2`, advantage `1 / 4`).
 
 ## Scope
 
@@ -522,22 +539,76 @@ theorem feldmanVSS_coalitionView_map_encode_eq_realWordViewDist (F : PrimeOrderG
   rw [hpts, Shamir.Feldman.realWordView_eq_commit_share F d params (l.map Subtype.val) s r]
   simp [encodeFeldmanCoalitionView, Function.comp_def, Dealing.restrict]
 
-/-- **Asymptotic computational secrecy (one-wayness) of Feldman VSS under `DiscreteLog`**:
-directly bridges `feldmanVSS` to `Shamir.Feldman.negligible_secretRecoveryGame_of_discreteLog`
-under `PrimeOrderGroupFamily.DiscreteLog` (no new hardness assumptions). -/
+/-- **Word-level asymptotic Feldman VSS secret-recovery game** defined directly via `feldmanVSS`:
+draws `d ← setup n` and a uniform secret `s ← ZMod (F.order d)`, encodes the coalition view of
+`(feldmanVSS (params d) (F.generator d)).coalitionView (I d) s` via `encodeFeldmanCoalitionView`,
+and accepts iff `A` recovers `s`. -/
+@[expose] noncomputable def feldmanVSSWordSecretRecoveryGame (F : PrimeOrderGroupFamily)
+    (setup : ℕ → PMF F.Desc) {Party : F.Desc → Type*} [∀ d, Fintype (Party d)]
+    (params : ∀ d, letI : Fact (F.order d).Prime := ⟨F.prime_order d⟩
+      Shamir.Params (ZMod (F.order d)) (Party d))
+    (I : ∀ d, Finset (Party d)) (l : ∀ d, List (I d))
+    (A : ℕ → F.Desc × Shamir.Feldman.WordView → ProbComp (List Bool)) (n : ℕ) : Game :=
+  (setup n).bind fun d =>
+    letI : Fact (F.order d).Prime := ⟨F.prime_order d⟩
+    (PMF.uniformOfFintype (ZMod (F.order d))).bind fun s =>
+      (((feldmanVSS (params d) (F.generator d)).coalitionView (I d) s).map
+          (encodeFeldmanCoalitionView F d (params d) (l d))).bind fun view =>
+        (ProbComp.eval (A n (d, view))).bind fun out =>
+          PMF.pure (decide ((ofBits out : ZMod (F.order d)) = s))
+
+/-- Exact game equality between `feldmanVSSWordSecretRecoveryGame` and
+`Shamir.Feldman.secretRecoveryGame`, grounded in
+`feldmanVSS_coalitionView_map_encode_eq_realWordViewDist`. -/
+theorem feldmanVSSWordSecretRecoveryGame_eq_secretRecoveryGame (F : PrimeOrderGroupFamily)
+    (setup : ℕ → PMF F.Desc) {Party : F.Desc → Type*} [∀ d, Fintype (Party d)]
+    (params : ∀ d, letI : Fact (F.order d).Prime := ⟨F.prime_order d⟩
+      Shamir.Params (ZMod (F.order d)) (Party d))
+    (I : ∀ d, Finset (Party d)) (l : ∀ d, List (I d))
+    (A : ℕ → F.Desc × Shamir.Feldman.WordView → ProbComp (List Bool)) (n : ℕ) :
+    feldmanVSSWordSecretRecoveryGame F setup params I l A n =
+      Shamir.Feldman.secretRecoveryGame F setup
+        (fun d => (params d).threshold)
+        (fun d => (l d).map fun i => ((params d).point i.val).val) A n := by
+  unfold feldmanVSSWordSecretRecoveryGame Shamir.Feldman.secretRecoveryGame
+  refine congrArg (setup n).bind (funext fun d => ?_)
+  let _ : Fact (F.order d).Prime := ⟨F.prime_order d⟩
+  refine congrArg (PMF.uniformOfFintype (ZMod (F.order d))).bind (funext fun s => ?_)
+  rw [feldmanVSS_coalitionView_map_encode_eq_realWordViewDist F d (params d) (l d) s]
+  rfl
+
+/-- **Asymptotic computational secrecy (one-wayness) of `feldmanVSS` under `DiscreteLog`**:
+for any polynomial-time family of Shamir parameters and coalition listings `l d` of length at most
+`(params d).threshold`, every uniform strict-PPT adversary wins `feldmanVSSWordSecretRecoveryGame`
+with negligible probability under `PrimeOrderGroupFamily.DiscreteLog` (no new hardness
+assumptions). -/
 theorem feldmanVSS_secretRecovery_of_discreteLog (F : PrimeOrderGroupFamily)
     (setup : ℕ → PMF F.Desc) (hDL : F.DiscreteLog setup)
-    {threshold : F.Desc → ℕ} {coalition : F.Desc → List ℕ}
-    (hthreshold : ComputableInPolyTime threshold F.encDesc encUnary)
-    (hcoalition : ComputableInPolyTime coalition F.encDesc (encList encNat))
-    (hvalid : ∀ n, ∀ d ∈ (setup n).support, (coalition d).length ≤ threshold d ∧
-      ∀ x ∈ coalition d, (x : ZMod (F.order d)) ≠ 0)
+    {Party : F.Desc → Type*} [∀ d, Fintype (Party d)]
+    (params : ∀ d, letI : Fact (F.order d).Prime := ⟨F.prime_order d⟩
+      Shamir.Params (ZMod (F.order d)) (Party d))
+    (I : ∀ d, Finset (Party d)) (l : ∀ d, List (I d))
+    (hthreshold : ComputableInPolyTime (fun d => (params d).threshold) F.encDesc encUnary)
+    (hcoalition : ComputableInPolyTime
+      (fun d => (l d).map fun i => ((params d).point i.val).val) F.encDesc (encList encNat))
+    (hlen : ∀ n, ∀ d ∈ (setup n).support, (l d).length ≤ (params d).threshold)
     {A : ℕ → F.Desc × Shamir.Feldman.WordView → ProbComp (List Bool)}
     (hA : IsPPTOn (Shamir.Feldman.encAdvInput F) encBits (fun inp => A inp.1 inp.2)) :
     Negligible fun n =>
-      Game.succProbability (Shamir.Feldman.secretRecoveryGame F setup threshold coalition A n) :=
-  Shamir.Feldman.negligible_secretRecoveryGame_of_discreteLog F setup hDL hthreshold hcoalition
-    hvalid hA
+      Game.succProbability (feldmanVSSWordSecretRecoveryGame F setup params I l A n) := by
+  have hvalid : ∀ n, ∀ d ∈ (setup n).support,
+      ((l d).map fun i => ((params d).point i.val).val).length ≤ (params d).threshold ∧
+        ∀ x ∈ (l d).map fun i => ((params d).point i.val).val, (x : ZMod (F.order d)) ≠ 0 := by
+    intro n d hd
+    let _ : Fact (F.order d).Prime := ⟨F.prime_order d⟩
+    have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
+    refine ⟨by simpa using hlen n d hd, fun x hx => ?_⟩
+    rcases List.mem_map.mp hx with ⟨i, -, rfl⟩
+    simpa [ZMod.natCast_zmod_val] using (params d).point_nonzero i.val
+  have hneg := Shamir.Feldman.negligible_secretRecoveryGame_of_discreteLog F setup hDL
+    hthreshold hcoalition hvalid hA
+  exact hneg.congr fun n => by
+    rw [feldmanVSSWordSecretRecoveryGame_eq_secretRecoveryGame]
 
 end FeldmanAsymptoticBridge
 
@@ -673,17 +744,85 @@ theorem encodePedersenEquivocation_valid (F : PrimeOrderGroupFamily) (d : F.Desc
   exact Shamir.Pedersen.encodeEquivocation_valid F d params
     ((pedersenVSS_equivocationValid_iff params (F.generator d) h e).mp he)
 
-/-- **Asymptotic computational binding of Pedersen VSS under `DiscreteLog`**: directly bridges
-`pedersenVSS` to `Shamir.Pedersen.negligible_bindingGame_of_discreteLog` under
+/-- **Asymptotic family equivocation game for `pedersenVSS`**: draws `d ← setup n` and a uniform
+blinding base `h = α • F.generator d`, and runs
+`(pedersenVSS (params d) (F.generator d) h).equivocationGame` on the malicious dealer `A n d h`. -/
+@[expose] noncomputable def pedersenVSSFamilyEquivocationGame (F : PrimeOrderGroupFamily)
+    (setup : ℕ → PMF F.Desc) {Party : F.Desc → Type*} [∀ d, Fintype (Party d)]
+    (params : ∀ d, letI : Fact (F.order d).Prime := ⟨F.prime_order d⟩
+      Shamir.Params (ZMod (F.order d)) (Party d))
+    (A : ℕ → ∀ (d : F.Desc), F.Carrier d →
+      PMF (Equivocation (Party d) (Fin ((params d).threshold + 1) → F.Carrier d)
+        (Shamir.Pedersen.Share (ZMod (F.order d))))) (n : ℕ) : Game :=
+  (setup n).bind fun d =>
+    letI : Fact (F.order d).Prime := ⟨F.prime_order d⟩
+    (PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
+      (pedersenVSS (params d) (F.generator d) (α • F.generator d)).equivocationGame
+        (A n d (α • F.generator d))
+
+/-- **Per-parameter binding bridge for `pedersenVSS`**: whenever a typed `pedersenVSS` equivocator
+family `A` is realized at the word level by `Aword` via
+`encodeEquivocation ∘ toPedersenEquivocation`, its success probability in
+`pedersenVSSFamilyEquivocationGame` is bounded above by `Shamir.Pedersen.bindingGame`. -/
+theorem succProbability_pedersenVSSFamilyEquivocationGame_le_bindingGame
+    (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc)
+    {Party : F.Desc → Type*} [∀ d, Fintype (Party d)]
+    (params : ∀ d, letI : Fact (F.order d).Prime := ⟨F.prime_order d⟩
+      Shamir.Params (ZMod (F.order d)) (Party d))
+    (A : ℕ → ∀ (d : F.Desc), F.Carrier d →
+      PMF (Equivocation (Party d) (Fin ((params d).threshold + 1) → F.Carrier d)
+        (Shamir.Pedersen.Share (ZMod (F.order d)))))
+    (Aword : ℕ → F.Desc × List Bool → ProbComp Shamir.Pedersen.WordEquivocation)
+    (hrealize : ∀ n d, letI : Fact (F.order d).Prime := ⟨F.prime_order d⟩
+      ∀ α : ZMod (F.order d),
+        (A n d (α • F.generator d)).map
+            (fun e => Shamir.Pedersen.encodeEquivocation F d (params d)
+              (toPedersenEquivocation e)) =
+          ProbComp.eval (Aword n (d, F.encode d (α • F.generator d)))) (n : ℕ) :
+    Game.succProbability (pedersenVSSFamilyEquivocationGame F setup params A n) ≤
+      Game.succProbability
+        (Shamir.Pedersen.bindingGame F setup (fun d => (params d).threshold) Aword n) := by
+  unfold pedersenVSSFamilyEquivocationGame Shamir.Pedersen.bindingGame VSSScheme.equivocationGame
+  refine Game.succProbability_bind_mono_on_support (setup n) fun d _ => ?_
+  let _ : Fact (F.order d).Prime := ⟨F.prime_order d⟩
+  refine Game.succProbability_bind_mono_on_support _ fun α _ => ?_
+  dsimp only
+  rw [← hrealize n d α]
+  simp only [Bind.bind, Pure.pure, PMF.map, PMF.bind_bind]
+  refine Game.succProbability_bind_mono_on_support _ fun e _ => ?_
+  classical
+  by_cases he : (pedersenVSS (params d) (F.generator d) (α • F.generator d)).EquivocationValid e
+  · have hw := encodePedersenEquivocation_valid F d (params d) he
+    simp [Game.succProbability, he, hw]
+  · simp [Game.succProbability, he]
+
+/-- **Asymptotic computational binding of `pedersenVSS` under `DiscreteLog`**: every typed
+`pedersenVSS` equivocator family realized by a uniform strict-PPT word-level adversary wins
+`pedersenVSSFamilyEquivocationGame` with negligible probability under
 `PrimeOrderGroupFamily.DiscreteLog` (no new hardness assumptions). -/
 theorem pedersenVSS_binding_of_discreteLog (F : PrimeOrderGroupFamily)
-    (setup : ℕ → PMF F.Desc) (hDL : F.DiscreteLog setup) (threshold : F.Desc → ℕ)
-    (A : ℕ → F.Desc × List Bool → ProbComp Shamir.Pedersen.WordEquivocation)
-    (hA : IsPPTOn F.encDiscreteLogInput Shamir.Pedersen.encWordEquivocation
-      (fun input => A input.1 input.2)) :
+    (setup : ℕ → PMF F.Desc) (hDL : F.DiscreteLog setup)
+    {Party : F.Desc → Type*} [∀ d, Fintype (Party d)]
+    (params : ∀ d, letI : Fact (F.order d).Prime := ⟨F.prime_order d⟩
+      Shamir.Params (ZMod (F.order d)) (Party d))
+    {A : ℕ → ∀ (d : F.Desc), F.Carrier d →
+      PMF (Equivocation (Party d) (Fin ((params d).threshold + 1) → F.Carrier d)
+        (Shamir.Pedersen.Share (ZMod (F.order d))))}
+    {Aword : ℕ → F.Desc × List Bool → ProbComp Shamir.Pedersen.WordEquivocation}
+    (hrealize : ∀ n d, letI : Fact (F.order d).Prime := ⟨F.prime_order d⟩
+      ∀ α : ZMod (F.order d),
+        (A n d (α • F.generator d)).map
+            (fun e => Shamir.Pedersen.encodeEquivocation F d (params d)
+              (toPedersenEquivocation e)) =
+          ProbComp.eval (Aword n (d, F.encode d (α • F.generator d))))
+    (hAword : IsPPTOn F.encDiscreteLogInput Shamir.Pedersen.encWordEquivocation
+      (fun input => Aword input.1 input.2)) :
     Negligible fun n =>
-      Game.succProbability (Shamir.Pedersen.bindingGame F setup threshold A n) :=
-  Shamir.Pedersen.negligible_bindingGame_of_discreteLog F setup hDL threshold A hA
+      Game.succProbability (pedersenVSSFamilyEquivocationGame F setup params A n) := by
+  have hneg := Shamir.Pedersen.negligible_bindingGame_of_discreteLog F setup hDL
+    (fun d => (params d).threshold) Aword hAword
+  negligible using
+    succProbability_pedersenVSSFamilyEquivocationGame_le_bindingGame F setup params A Aword hrealize
 
 end PedersenAsymptoticBridge
 
@@ -874,6 +1013,24 @@ theorem pedersenHonestEquivocationAttempt_succProbability_eq_zero (params : Sham
   rw [hgame]
   exact ⟨by simp [Game.succProbability], by simp [Game.succProbability]⟩
 
+/-- **Checked secret-recovery attack witness (`VSSScheme.secretRecoveryGame`, `= 1`)**: when the
+discrete logarithm in `G` with respect to `g` is inverted by `inv : G → F` (`inv (s • g) = s`),
+an adversary observing ONLY `view.commit 0 = s • g` (even for `I = ∅`) recovers the secret in
+`feldmanVSS` with exact `Game.succProbability = 1` and `Pr[...] = 1`. -/
+theorem feldmanVSS_secretRecovery_eq_one_of_dlogOracle (params : Shamir.Params F Party)
+    (g : G) (inv : G → F) (hinv : ∀ s : F, inv (s • g) = s) (I : Finset Party) :
+    Game.succProbability ((feldmanVSS params g).secretRecoveryGame I
+        (fun view => PMF.pure (inv (view.commit 0)))) = 1 ∧
+      Pr[(feldmanVSS params g).secretRecoveryGame I
+        (fun view => PMF.pure (inv (view.commit 0)))] = 1 := by
+  have hgame : (feldmanVSS params g).secretRecoveryGame I
+        (fun view => PMF.pure (inv (view.commit 0))) = PMF.pure true := by
+    classical
+    simp [VSSScheme.secretRecoveryGame, VSSScheme.coalitionView, feldmanVSS, PMF.map_comp,
+      PMF.bind_map, Function.comp_def, hinv, PMF.bind_const]
+  rw [hgame]
+  exact ⟨by simp [Game.succProbability], by simp⟩
+
 end AttackWitnesses
 
 /-! ### 5. Bridge to Distributed Key Generation (`Threshold.DKG` and `Threshold.DKG.GJKR`) -/
@@ -989,6 +1146,112 @@ theorem dkg_jointFeldman_rushingBias_advantage_balanced [Fintype G] (g : G)
   apply NNReal.coe_injective
   rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability, hr, hu]
   norm_num
+
+/-- **Degenerate-base (`h = 0`) rushing Phase-1 DKG adversary**: when `h = 0`, Pedersen Phase-1
+commitments collapse to Feldman commitments `z_i • g`. Given an inversion map `inv : G → F` with
+`inv (a • g) = a`, this `KeepsHonest` adversary reads the honest sum `Y` from `Phase1View` and sets
+corrupt dealer `i₀ ∈ I`'s secret to `target - Y` so the joint public key equals `target • g`. -/
+@[expose] noncomputable def dkgPhase1DegenerateAdversary [DecidableEq Party]
+    (params : Shamir.Params F Party) (inv : G → F) (I : Finset Party) (i₀ : Party) (target : F) :
+    DKG.GJKR.Adversary params G I :=
+  fun v =>
+    let Y : F := ∑ i : ↥(Finset.univ \ I : Finset Party), inv ((v i).commitments 0)
+    PMF.pure
+      { qual := Finset.univ
+        secret := fun j => if j = i₀ then target - Y else 0
+        tail := fun _ => 0 }
+
+omit [Fintype F] [AddCommGroup G] [Module F G] in
+/-- `dkgPhase1DegenerateAdversary` satisfies `DKG.GJKR.KeepsHonest`. -/
+theorem dkgPhase1DegenerateAdversary_keepsHonest [DecidableEq Party]
+    (params : Shamir.Params F Party) (inv : G → F) (I : Finset Party) (i₀ : Party) (target : F) :
+    DKG.GJKR.KeepsHonest (dkgPhase1DegenerateAdversary params inv I i₀ target) := by
+  intro v out hout j _
+  simp only [dkgPhase1DegenerateAdversary, PMF.mem_support_pure_iff] at hout
+  subst hout
+  exact Finset.mem_univ j
+
+omit [Fintype F] in
+private theorem dkgPhase1DegenerateAdversary_pk_eq [DecidableEq Party]
+    (params : Shamir.Params F Party) (g : G) (inv : G → F) (hinv : ∀ a : F, inv (a • g) = a)
+    {I : Finset Party} {i₀ : Party} (hi₀ : i₀ ∈ I) (target : F)
+    (ω : Party → DKG.DealerCoins params) :
+    DKG.GJKR.newDKGPublicKey Finset.univ
+      (DKG.GJKR.phase2Commit params g I ω
+        { qual := Finset.univ
+          secret := fun j =>
+            if j = i₀ then
+              target - ∑ i : ↥(Finset.univ \ I : Finset Party),
+                inv ((DKG.GJKR.phase1View params g 0 I ω i).commitments 0)
+            else 0
+          tail := fun _ => 0 }) = target • g := by
+  let Y := ∑ k ∈ Finset.univ \ I, (ω k).secret
+  let out : DKG.GJKR.Phase1Outcome F Party params.threshold :=
+    { qual := Finset.univ, secret := fun j => if j = i₀ then target - Y else 0, tail := fun _ => 0 }
+  have hY : (∑ i : ↥(Finset.univ \ I : Finset Party),
+      inv ((DKG.GJKR.phase1View params g 0 I ω i).commitments 0)) = Y := by
+    simp only [DKG.GJKR.phase1View, Shamir.Pedersen.commit_zero, smul_zero, add_zero, hinv]
+    exact Finset.sum_coe_sort (Finset.univ \ I) fun i => (ω i).secret
+  change DKG.GJKR.newDKGPublicKey Finset.univ
+      (DKG.GJKR.phase2Commit params g I ω
+        { qual := Finset.univ
+          secret := fun j => if j = i₀ then target - _ else 0
+          tail := fun _ => 0 }) = target • g
+  simp_rw [hY]
+  rw [DKG.GJKR.newDKGPublicKey, ← Finset.sum_add_sum_compl I]
+  have hI_sum : (∑ i ∈ I, (DKG.GJKR.phase2Commit params g I ω out i) 0) = (target - Y) • g := by
+    have her : (∑ i ∈ I.erase i₀, (DKG.GJKR.phase2Commit params g I ω out i) 0) = 0 :=
+      Finset.sum_eq_zero fun i hi => by
+        simp [out, DKG.GJKR.phase2Commit, DKG.GJKR.dealerSecret, Finset.mem_of_mem_erase hi,
+          Finset.ne_of_mem_erase hi]
+    rw [← Finset.add_sum_erase _ _ hi₀, her, add_zero]
+    simp [out, DKG.GJKR.phase2Commit, DKG.GJKR.dealerSecret, hi₀]
+  have hH_sum : (∑ i ∈ Finset.univ \ I, (DKG.GJKR.phase2Commit params g I ω out i) 0) = Y • g := by
+    rw [Finset.sum_smul]
+    exact Finset.sum_congr rfl fun i hi => by
+      simp [DKG.GJKR.phase2Commit, DKG.GJKR.dealerSecret, (Finset.mem_sdiff.mp hi).2]
+  change (∑ i ∈ I, (DKG.GJKR.phase2Commit params g I ω out i) 0) +
+      (∑ i ∈ Finset.univ \ I, (DKG.GJKR.phase2Commit params g I ω out i) 0) = target • g
+  rw [hI_sum, hH_sum, ← add_smul, sub_add_cancel]
+
+/-- **Checked attack witness directly on `dkgPhase1BiasGame` at `h = 0`**: without the Pedersen
+hiding hypothesis `hh`, `dkgPhase1DegenerateAdversary` (which still satisfies `KeepsHonest`)
+deterministically forces the joint public key to `target • g`, achieving `Pr = 1` on the point
+predicate `P y = decide (y = target • g)` and exact `dkgPhase1BiasAdvantage = 1 - 1 / |G|`. -/
+theorem dkgPhase1BiasGame_h_zero_attack [DecidableEq Party] [DecidableEq G] [Fintype G]
+    (params : Shamir.Params F Party) (g : G) (inv : G → F) (hinv : ∀ a : F, inv (a • g) = a)
+    {I : Finset Party} {i₀ : Party} (hi₀ : i₀ ∈ I) (target : F) :
+    let P : G → Bool := fun y => decide (y = target • g)
+    Pr[dkgPhase1BiasGame params g 0 I
+        (dkgPhase1DegenerateAdversary params inv I i₀ target) P] = 1 ∧
+      Pr[dkgUniformKeyGame P] = (Fintype.card G : ℝ)⁻¹ ∧
+      dkgPhase1BiasAdvantage params g 0 I
+        (dkgPhase1DegenerateAdversary params inv I i₀ target) P =
+        1 - (Fintype.card G : ℝ≥0)⁻¹ := by
+  intro P
+  have hbias : dkgPhase1BiasGame params g 0 I
+      (dkgPhase1DegenerateAdversary params inv I i₀ target) P = PMF.pure true := by
+    simp only [dkgPhase1BiasGame, DKG.GJKR.publicKeyDist, dkgPhase1DegenerateAdversary,
+      PMF.map_bind, PMF.pure_map, dkgPhase1DegenerateAdversary_pk_eq params g inv hinv hi₀ target,
+      P, decide_true]
+    exact PMF.bind_const _ _
+  have hr : Pr[dkgPhase1BiasGame params g 0 I
+      (dkgPhase1DegenerateAdversary params inv I i₀ target) P] = 1 := by
+    rw [hbias]; simp
+  have hu : Pr[dkgUniformKeyGame P] = (Fintype.card G : ℝ)⁻¹ := by
+    have hunif : dkgUniformKeyGame P =
+        (PMF.uniformOfFintype G).bind fun y => PMF.pure (decide (target • g = y)) := by
+      simp only [dkgUniformKeyGame, PMF.map, Function.comp_def, P]
+      congr 1; funext y; congr 1; exact decide_eq_decide.mpr eq_comm
+    rw [hunif, Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true]
+    simp
+  have hle : (Fintype.card G : ℝ≥0)⁻¹ ≤ (1 : ℝ≥0) :=
+    inv_le_one_of_one_le₀ (by exact_mod_cast Fintype.card_pos (α := G))
+  refine ⟨hr, hu, ?_⟩
+  apply NNReal.coe_injective
+  rw [dkgPhase1BiasAdvantage, Game.coe_advantage, Game.coe_succProbability,
+    Game.coe_succProbability, hr, hu, NNReal.coe_sub hle, NNReal.coe_one, NNReal.coe_inv,
+    NNReal.coe_natCast, abs_of_nonneg (sub_nonneg.mpr (by exact_mod_cast hle))]
 
 end DKGBridge
 

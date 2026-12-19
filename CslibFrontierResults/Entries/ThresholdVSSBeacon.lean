@@ -35,10 +35,16 @@ register_result "threshold-vss-unified-feldman-pedersen-dkg" where
     VSSScheme.unconditionalHiding_iff_coalitionView_eq,
     VSSScheme.Verifiable.equivocationGame_succProbability_eq_zero,
     feldmanVSS_hidingAdvantage_eq_one,
+    feldmanVSS_secretRecovery_eq_one_of_dlogOracle,
+    feldmanVSS_coalitionView_map_encode_eq_realWordViewDist,
+    feldmanVSSWordSecretRecoveryGame_eq_secretRecoveryGame,
     pedersenVSS_secretRecovery_eq_inv_card,
     pedersenVSS_equivocation_extractDLog,
+    encodePedersenEquivocation_valid,
+    succProbability_pedersenVSSFamilyEquivocationGame_le_bindingGame,
     naiveUnverifiedVSS_equivocation_succProbability_eq_one,
     pedersenTrapdoorEquivocator_succProbability_eq_one,
+    dkgPhase1BiasGame_h_zero_attack,
     dkg_jointFeldman_rushingBias_advantage_balanced
   ]
   scope := "Library-original unified game-based Verifiable Secret Sharing interface (VSSScheme \
@@ -46,14 +52,21 @@ register_result "threshold-vss-unified-feldman-pedersen-dkg" where
     Pr[e] : ℝ and ℝ≥0 advantages) instantiated directly on Shamir.Feldman(.Asymptotic), \
     Shamir.Pedersen(.Asymptotic), and Threshold.DKG / Threshold.DKG.GJKR with zero new hardness \
     assumptions (reusing PrimeOrderGroupFamily.DiscreteLog). Proves Feldman correctness, \
-    unconditional verifiability, zero equivocation, asymptotic DL secret-recovery security, and \
-    a checked non-semantic-hiding attack (hidingAdvantage = 1); Pedersen correctness, perfect \
-    unconditional hiding (hidingAdvantage = 0 for every unbounded distinguisher), exact 1/|F| \
-    secret recovery, asymptotic DL computational binding, discrete-log witness extraction, and a \
-    checked trapdoor malicious-dealer equivocation witness (succProbability = 1, adv = 1); a \
-    checked naive unverified Shamir equivocation witness (succProbability = 1, adv = 1); and the \
-    DKG Phase-1 bridge showing Pedersen hiding eliminates rushing Phase-1 public-key bias \
-    (adv = 0 under KeepsHonest, contrasting with Joint-Feldman balanced rushing bias adv = 1/4)."
+    unconditional verifiability, zero equivocation, asymptotic DL secret-recovery security \
+    grounded directly on feldmanVSSWordSecretRecoveryGame (bridged via \
+    feldmanVSS_coalitionView_map_encode_eq_realWordViewDist and \
+    feldmanVSSWordSecretRecoveryGame_eq_secretRecoveryGame), a checked non-semantic-hiding \
+    attack (hidingAdvantage = 1), and a checked trivial-group secret-recovery attack (= 1); \
+    Pedersen correctness, perfect unconditional hiding (hidingAdvantage = 0 for every unbounded \
+    distinguisher), exact 1/|F| secret recovery, asymptotic DL computational binding grounded \
+    directly on pedersenVSSFamilyEquivocationGame (bridged via encodePedersenEquivocation_valid \
+    and succProbability_pedersenVSSFamilyEquivocationGame_le_bindingGame), discrete-log witness \
+    extraction, and a checked trapdoor malicious-dealer equivocation witness \
+    (succProbability = 1, adv = 1); a checked naive unverified Shamir equivocation witness \
+    (succProbability = 1, adv = 1); and the DKG Phase-1 bridge showing Pedersen hiding \
+    eliminates rushing Phase-1 public-key bias (adv = 0 under KeepsHonest, contrasting with \
+    the h = 0 attack dkgPhase1BiasGame_h_zero_attack achieving Pr = 1 and adv = 1 - 1/|G| on \
+    dkgPhase1BiasGame itself, and Joint-Feldman balanced rushing abort bias adv = 1/4)."
 
 open Cslib.Crypto.Protocols.Threshold.Beacon in
 register_result "threshold-bls-randomness-beacon" where
@@ -80,9 +93,14 @@ register_result "threshold-bls-randomness-beacon" where
     blsBeacon_combine_eq_vrf_eval,
     pairingBLSBeacon_complete_unique_unbiasable,
     blsBeacon_blindZeroPredictor_succProbability_eq,
+    blsBeacon_dlogPredictor_succProbability_eq_one,
+    blsBeacon_queriedRoundPredictor_succProbability_eq_zero,
+    blsBeaconUnpredictabilityGame_queriedRound_eq_zero,
     xorBeacon_grinding_succProbability_eq_one,
     xorBeacon_grinding_steeringAdvantage_eq_one,
     xorBeacon_grinding_biasAdvantage_balanced,
+    abortableXorBeacon_complete,
+    abortableXorBeacon_not_unique,
     abortableXorBeacon_rushingAbort_balanced,
     nonUniqueBeacon_biasAdvantage_eq_one
   ]
@@ -94,10 +112,12 @@ register_result "threshold-bls-randomness-beacon" where
     assumptions (reusing PrimeOrderGroupFamily.CoCDH). Proves the general theorem Unique -> \
     beaconBiasAdvantage = 0 and beaconSteeringAdvantage = 0; drand-style threshold BLS beacon \
     completeness, strong uniqueness, cross-coalition aggregation invariance, zero bias, VRF \
-    bridge (CompleteOn and StronglyUniqueOn), uniform strict oracle-PPT reduction \
-    beaconPredictorToThreshBLSForger, and asymptotic unpredictability under CoCDH (inheriting \
-    BLSSecurity's trusted-dealer deterministic ThreshBLSSchedule, static corruptions, and \
-    per-round freshness in the ROM); plus checked last-revealer bias attacks on xorBeacon \
-    (grinding succProbability = 1, steeringAdvantage = 1, balanced biasAdvantage = 1/2), \
-    abortableXorBeacon (rushing abort 3/4 vs 1/2, biasAdvantage = 1/4), and nonUniqueBeacon \
-    (succProbability = 1, biasAdvantage = 1)."
+    bridge (CompleteOn and StronglyUniqueOn), typed unpredictability witnesses (blind guessing \
+    1/|F| < 1, broken-group DL attack = 1, and freshness-boundary rejection = 0 < 1), uniform \
+    strict oracle-PPT reduction beaconPredictorToThreshBLSForger, freshness-boundary rejection \
+    (= 0 < 1) on blsBeaconUnpredictabilityGame, and asymptotic unpredictability under CoCDH \
+    (inheriting BLSSecurity's trusted-dealer deterministic ThreshBLSSchedule, static \
+    corruptions, and per-round freshness in the ROM); plus checked last-revealer bias attacks on \
+    xorBeacon (public-prefix grinding succProbability = 1, steeringAdvantage = 1, balanced \
+    biasAdvantage = 1/2), abortableXorBeacon (complete, non-unique, rushing abort 3/4 vs 1/2, \
+    biasAdvantage = 1/4), and nonUniqueBeacon (succProbability = 1, biasAdvantage = 1)."

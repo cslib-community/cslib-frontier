@@ -67,9 +67,11 @@ witnesses.
   `Cslib.Crypto.Protocols.Threshold.Beacon.blsBeaconUnpredictabilityGame`,
   `Cslib.Crypto.Protocols.Threshold.Beacon.BLSBeaconUnpredictable`,
   `Cslib.Crypto.Protocols.Threshold.Beacon.beaconPredictorToThreshBLSForger`,
-  `Cslib.Crypto.Protocols.Threshold.Beacon.constZeroBeaconPredictor`: word-level `drand`-style
+  `Cslib.Crypto.Protocols.Threshold.Beacon.constZeroBeaconPredictor`,
+  `Cslib.Crypto.Protocols.Threshold.Beacon.queriedRoundBeaconPredictor`: word-level `drand`-style
   threshold BLS beacon unpredictability game, explicit uniform strict oracle-PPT reduction to
-  `Threshold.BLS.wordThreshBLSEufCmaGame`, and a checked `IsOraclePPT` non-vacuity witness.
+  `Threshold.BLS.wordThreshBLSEufCmaGame`, and checked `IsOraclePPT` non-vacuity and
+  freshness-boundary witnesses.
 * `Cslib.Crypto.Protocols.Threshold.Beacon.xorBeacon`,
   `Cslib.Crypto.Protocols.Threshold.Beacon.lastRevealerGrindingAttacker`,
   `Cslib.Crypto.Protocols.Threshold.Beacon.abortableXorBeacon`,
@@ -94,15 +96,19 @@ witnesses.
   `Cslib.Crypto.Protocols.Threshold.Beacon.blsBeaconToVRF_completeOn`,
   `Cslib.Crypto.Protocols.Threshold.Beacon.blsBeaconToVRF_stronglyUniqueOn`,
   `Cslib.Crypto.Protocols.Threshold.Beacon.blsBeacon_combine_eq_vrf_eval`,
-  `Cslib.Crypto.Protocols.Threshold.Beacon.blsBeacon_blindZeroPredictor_succProbability_eq`:
-  completeness, unconditional uniqueness, zero bias, VRF bridge, and `< 1` blind-guessing
-  non-vacuity for `blsBeacon`.
+  `Cslib.Crypto.Protocols.Threshold.Beacon.blsBeacon_blindZeroPredictor_succProbability_eq`,
+  `Cslib.Crypto.Protocols.Threshold.Beacon.blsBeacon_dlogPredictor_succProbability_eq_one`,
+  `Cslib.Crypto.Protocols.Threshold.Beacon.blsBeacon_queriedRoundPredictor_succProbability_eq_zero`:
+  completeness, unconditional uniqueness, zero bias, VRF bridge, `< 1` blind-guessing non-vacuity,
+  `= 1` broken-group DL attack, and `= 0 < 1` freshness-boundary witness for `blsBeacon`.
 * `Cslib.Crypto.Protocols.Threshold.Beacon.isOraclePPT_beaconPredictorToThreshBLSForger`,
   `Cslib.Crypto.Protocols.Threshold.Beacon.blsBeaconUnpredictabilityGame_eq_threshBLSEufCmaGame`,
-  `Cslib.Crypto.Protocols.Threshold.Beacon.CoCDH.blsBeaconUnpredictable`: uniform strict
-  oracle-PPT certificate, zero-loss game identity, and asymptotic threshold BLS beacon
+  `Cslib.Crypto.Protocols.Threshold.Beacon.CoCDH.blsBeaconUnpredictable`,
+  `Cslib.Crypto.Protocols.Threshold.Beacon.blsBeaconUnpredictabilityGame_queriedRound_eq_zero`:
+  uniform strict oracle-PPT certificate, zero-loss game identity, asymptotic threshold BLS beacon
   unpredictability under `PrimeOrderGroupFamily.CoCDH` (reusing
-  `Threshold.BLS.CoCDH.staticThreshBLSEUFCMA` with zero new hardness assumptions).
+  `Threshold.BLS.CoCDH.staticThreshBLSEUFCMA` with zero new hardness assumptions), and
+  freshness-boundary rejection witness (`= 0 < 1`).
 * `Cslib.Crypto.Protocols.Threshold.Beacon.xorBeacon_grinding_succProbability_eq_one`,
   `Cslib.Crypto.Protocols.Threshold.Beacon.xorBeacon_grinding_steeringAdvantage_eq_one`,
   `Cslib.Crypto.Protocols.Threshold.Beacon.xorBeacon_grinding_biasAdvantage_balanced`,
@@ -631,6 +637,70 @@ theorem blsBeacon_blindZeroPredictor_succProbability_eq [DecidableEq Party] [Dec
   rw [hnn]
   exact inv_lt_one_of_one_lt₀ hcard
 
+/-- Broken-group discrete-log predictor for `ThresholdBeacon.unpredictabilityGame`: recovers
+`α = inv pk` from the public key and outputs `(rStar, inv pk • hash rStar)` without queries. -/
+@[expose] def blsDLogPredictor {Party G₁ F Round G₀ : Type} [SMul F G₀]
+    (inv : G₁ → F) (hash : Round → G₀) (I : Finset Party) (rStar : Round) :
+    TypedPredictor Party G₁ G₁ F Round G₀ G₀ I :=
+  fun pk _ _ => pure (rStar, inv pk • hash rStar)
+
+/-- **Checked attack witness (`= 1`) on `ThresholdBeacon.unpredictabilityGame`**: when `inv`
+inverts `α ↦ α • g₁`, `blsDLogPredictor` predicts round `rStar` with `Game.succProbability = 1`
+and `Pr[...] = 1`. -/
+theorem blsBeacon_dlogPredictor_succProbability_eq_one [DecidableEq Party] [DecidableEq Round]
+    (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₁ : G₁) (params : Shamir.Params F Party)
+    (hash : Round → G₀) (extract : G₀ → Output) (inv : G₁ → F) (hinv : ∀ α : F, inv (α • g₁) = α)
+    (I : Finset Party) (rStar : Round) :
+    Game.succProbability
+        ((blsBeacon pair g₁ params hash extract).unpredictabilityGame I
+          (blsDLogPredictor inv hash I rStar)) = 1 ∧
+      Pr[(blsBeacon pair g₁ params hash extract).unpredictabilityGame I
+          (blsDLogPredictor inv hash I rStar)] = 1 := by
+  have hgame : (blsBeacon pair g₁ params hash extract).unpredictabilityGame I
+        (blsDLogPredictor inv hash I rStar) = PMF.pure true := by
+    classical
+    unfold ThresholdBeacon.unpredictabilityGame blsBeacon blsDLogPredictor
+    simp only [ProbOracleComp.runState_pure, StateT.run_pure, ProbComp.eval_pure,
+      PMF.bind_map, PMF.pure_map, Function.comp_def, hinv, BLS.verifySig, map_smul,
+      LinearMap.smul_apply, List.not_mem_nil, not_false_eq_true, and_self, decide_true]
+    exact PMF.bind_const _ _
+  rw [hgame]
+  exact ⟨by simp [Game.succProbability], by simp⟩
+
+/-- Freshness-boundary typed predictor: queries honest party `iHonest` on round `rStar` via
+`unpredictabilityOracle` and then submits `(rStar, inv pk • hash rStar)`, exercising both oracle
+query logging and `rStar ∉ queried` freshness rejection. -/
+@[expose] def blsQueriedRoundPredictor {Party G₁ F Round G₀ : Type} [SMul F G₀]
+    (inv : G₁ → F) (hash : Round → G₀) (I : Finset Party) (iHonest : Party) (rStar : Round) :
+    TypedPredictor Party G₁ G₁ F Round G₀ G₀ I :=
+  fun pk _ _ => do
+    let _ ← ProbOracleComp.query (iHonest, rStar)
+    return (rStar, inv pk • hash rStar)
+
+/-- **Checked freshness-boundary witness (`= 0 < 1`) on `ThresholdBeacon.unpredictabilityGame`**:
+even with a valid proof `inv pk • hash rStar`, querying an honest party `iHonest ∉ I` on `rStar`
+causes `unpredictabilityGame` to reject with exact `Game.succProbability = 0 < 1`. -/
+theorem blsBeacon_queriedRoundPredictor_succProbability_eq_zero [DecidableEq Party]
+    [DecidableEq Round] (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₁ : G₁) (params : Shamir.Params F Party)
+    (hash : Round → G₀) (extract : G₀ → Output) (inv : G₁ → F) {I : Finset Party}
+    {iHonest : Party} (hHonest : iHonest ∉ I) (rStar : Round) :
+    Game.succProbability
+        ((blsBeacon pair g₁ params hash extract).unpredictabilityGame I
+          (blsQueriedRoundPredictor inv hash I iHonest rStar)) = 0 ∧
+      Game.succProbability
+        ((blsBeacon pair g₁ params hash extract).unpredictabilityGame I
+          (blsQueriedRoundPredictor inv hash I iHonest rStar)) < 1 := by
+  have hgame : (blsBeacon pair g₁ params hash extract).unpredictabilityGame I
+        (blsQueriedRoundPredictor inv hash I iHonest rStar) = PMF.pure false := by
+    classical
+    unfold ThresholdBeacon.unpredictabilityGame blsBeacon blsQueriedRoundPredictor
+    simp only [ProbOracleComp.runState, runWith_norm, pmf_norm,
+      ThresholdBeacon.unpredictabilityOracle, hHonest, ↓reduceIte, List.mem_cons, true_or,
+      not_true_eq_false, and_false, decide_false]
+    exact PMF.bind_const _ _
+  rw [hgame]
+  exact ⟨by simp [Game.succProbability], by simp [Game.succProbability]⟩
+
 /-- Specialization of `blsBeacon` to a `PairingGroupFamily` at parameters `d`, automatically
 inheriting `P.pair_right_generator_injective d` for unconditional uniqueness and zero bias. -/
 @[expose] noncomputable def pairingBLSBeacon (P : PairingGroupFamily) (d : P.G₀.Desc)
@@ -906,6 +976,55 @@ theorem isOraclePPT_constZeroBeaconPredictor (P : PairingGroupFamily) :
   unfold WordBeaconPredictor.IsOraclePPT constZeroBeaconPredictor
   realize_ppt
 
+/-- **Freshness-boundary oracle-PPT predictor**: queries `BeaconOracleOp.partialEval` on honest
+party `honestParty` for round `roundStar` and then outputs `(roundStar, [])`, exercising both
+`.partialEval` query logging and `!queried.contains roundStar` rejection. -/
+@[expose] def queriedRoundBeaconPredictor (P : PairingGroupFamily)
+    (honestParty roundStar : ℕ) : WordBeaconPredictor P :=
+  fun _ _ _ _ => do
+    let _ ← List.take 0 <$>
+      ProbOracleComp.query
+        (BeaconOracleOp.partialEval, encProd encNat encNat (honestParty, roundStar))
+    return (roundStar, [])
+
+/-- `queriedRoundBeaconPredictor` is uniformly strict oracle-PPT. -/
+theorem isOraclePPT_queriedRoundBeaconPredictor (P : PairingGroupFamily)
+    (honestParty roundStar : ℕ) :
+    (queriedRoundBeaconPredictor P honestParty roundStar).IsOraclePPT := by
+  unfold WordBeaconPredictor.IsOraclePPT queriedRoundBeaconPredictor
+  realize_ppt
+
+/-- **Checked freshness-boundary witness (`= 0 < 1`) on `blsBeaconUnpredictabilityGame`**: when
+`honestParty < cfg.numParties n` and `honestParty ∉ cfg.corrupt n`, querying `.partialEval` on
+`(honestParty, roundStar)` logs `roundStar` and forces `blsBeaconUnpredictabilityGame` to reject
+with exact `Game.succProbability = 0 < 1`. -/
+theorem blsBeaconUnpredictabilityGame_queriedRound_eq_zero (P : DecodablePairingGroupFamily)
+    (cfg : BLS.ThreshBLSSchedule P.toPairingGroupFamily)
+    [∀ n, Fintype (P.G₀.Carrier (cfg.description n))]
+    (honestParty roundStar n : ℕ)
+    (hlt : honestParty < cfg.numParties n) (hnot : honestParty ∉ cfg.corrupt n) :
+    Game.succProbability
+        (blsBeaconUnpredictabilityGame P cfg
+          (queriedRoundBeaconPredictor P.toPairingGroupFamily honestParty roundStar) n) = 0 ∧
+      Game.succProbability
+        (blsBeaconUnpredictabilityGame P cfg
+          (queriedRoundBeaconPredictor P.toPairingGroupFamily honestParty roundStar) n) < 1 := by
+  have hcontains : (cfg.corrupt n).contains honestParty = false := by
+    simp [List.contains_eq_mem, hnot]
+  have hdec : (Decoder.nat.pair Decoder.nat).decode
+      (encProd encNat encNat (honestParty, roundStar)) = (honestParty, roundStar) :=
+    (Decoder.nat.pair Decoder.nat).decode_enc (honestParty, roundStar)
+  have hgame : blsBeaconUnpredictabilityGame P cfg
+        (queriedRoundBeaconPredictor P.toPairingGroupFamily honestParty roundStar) n =
+      PMF.pure false := by
+    unfold blsBeaconUnpredictabilityGame queriedRoundBeaconPredictor
+    simp only [runWith_norm, wordBLSBeaconOracle, hdec, hlt, ↓reduceDIte, hcontains,
+      Bool.false_eq_true, ↓reduceIte, pmf_norm, List.contains_cons, beq_self_eq_true,
+      Bool.true_or, Bool.not_true, Bool.and_false]
+    simp only [PMF.map, Function.comp_def, PMF.bind_const]
+  rw [hgame]
+  exact ⟨by simp [Game.succProbability], by simp [Game.succProbability]⟩
+
 end AsymptoticBLSBeacon
 
 /-! ### 4. Checked Last-Revealer Bias Attack Witnesses (`adv = 1` and Rushing Abort `3 / 4`) -/
@@ -949,15 +1068,15 @@ theorem xorBeacon_complete [Nonempty Party] (iStar : Party) :
   subst hS_univ
   simp [ThresholdBeacon.honestProof, xorBeacon]
 
-/-- **Last-revealer grinding attacker**: after observing the honest prefix
-`Y = ∑ j ∈ univ.erase iStar, setup.sk j`, sets its own contribution to `target - Y` so the
-combined sum equals `target` deterministically while passing `verifyOutput`. -/
+/-- **Last-revealer grinding attacker**: reads ONLY the public honest prefix `setup.pk` (never
+`setup.sk`), computes `Y = ∑ j : {j // j ≠ iStar}, setup.pk j`, and sets its own contribution to
+`target - Y` so the combined sum equals `target` deterministically while passing `verifyOutput`. -/
 @[expose] noncomputable def lastRevealerGrindingAttacker (iStar : Party) (target : G) :
     KeySetup Party ({j : Party // j ≠ iStar} → G) Unit G → PMF (Party → G) :=
   fun setup =>
     PMF.pure fun i =>
-      if i = iStar then target - ∑ j ∈ Finset.univ.erase iStar, setup.sk j
-      else setup.sk i
+      if hi : i = iStar then target - ∑ j : {j : Party // j ≠ iStar}, setup.pk j
+      else setup.pk ⟨i, hi⟩
 
 private theorem xorBeacon_honest_sum_uniform (iStar : Party) :
     (PMF.uniformOfFintype (Party → G)).map (fun z : Party → G => ∑ i : Party, z i) =
@@ -998,22 +1117,32 @@ theorem xorBeacon_grinding_succProbability_eq_one (iStar : Party) (r : Round) (P
     simp only [PMF.bind_map, PMF.pure_map, Function.comp_def]
     have hfun : ∀ z : Party → G,
         P (if ∀ i : {j : Party // j ≠ iStar},
-              (if i.val = iStar then target - ∑ j ∈ Finset.univ.erase iStar, z j else z i.val) =
-                z i.val then
-            ∑ i : Party, (if i = iStar then target - ∑ j ∈ Finset.univ.erase iStar, z j else z i)
+              (if hi : i.val = iStar then target - ∑ j : {j : Party // j ≠ iStar}, z j.val
+                else z i.val) = z i.val then
+            ∑ i : Party, (if hi : i = iStar then target - ∑ j : {j : Party // j ≠ iStar}, z j.val
+              else z i)
           else ∑ i : Party, if hi : i ∈ Finset.univ then z i else 0) = true := by
       intro z
       have hver : ∀ i : {j : Party // j ≠ iStar},
-          (if i.val = iStar then target - ∑ j ∈ Finset.univ.erase iStar, z j else z i.val) =
-            z i.val := fun i => by simp [i.property]
+          (if hi : i.val = iStar then target - ∑ j : {j : Party // j ≠ iStar}, z j.val
+            else z i.val) = z i.val := fun i => by simp [i.property]
       have hsum : ∑ i : Party,
-          (if i = iStar then target - ∑ j ∈ Finset.univ.erase iStar, z j else z i) = target := by
+          (if hi : i = iStar then target - ∑ j : {j : Party // j ≠ iStar}, z j.val
+            else z i) = target := by
         rw [← Finset.add_sum_erase _ _ (Finset.mem_univ iStar)]
-        simp only [↓reduceIte]
-        have her : ∑ j ∈ Finset.univ.erase iStar,
-            (if j = iStar then target - ∑ k ∈ Finset.univ.erase iStar, z k else z j) =
-            ∑ j ∈ Finset.univ.erase iStar, z j :=
-          Finset.sum_congr rfl fun j hj => by simp [Finset.ne_of_mem_erase hj]
+        simp only [↓reduceDIte]
+        have her : (∑ j ∈ Finset.univ.erase iStar,
+            if hj : j = iStar then target - ∑ k : {k : Party // k ≠ iStar}, z k.val else z j) =
+            ∑ j : {j : Party // j ≠ iStar}, z j.val := by
+          have hsub : (∑ j ∈ Finset.univ.erase iStar,
+              if hj : j = iStar then target - ∑ k : {k : Party // k ≠ iStar}, z k.val else z j) =
+              ∑ j ∈ Finset.univ.erase iStar, z j :=
+            Finset.sum_congr rfl fun j hj => by simp [Finset.ne_of_mem_erase hj]
+          rw [hsub]
+          refine (Finset.sum_bij (fun j _ => j.val) (fun j _ => Finset.mem_erase.mpr ⟨j.property,
+              Finset.mem_univ _⟩) (fun _ _ _ _ h => Subtype.ext h)
+            (fun b hb => ⟨⟨b, (Finset.mem_erase.mp hb).1⟩, Finset.mem_univ _, rfl⟩)
+            (fun _ _ => rfl)).symm
         rw [her, sub_add_cancel]
       rw [ite_eq_left_of_eq_true _ _ (eq_true hver), hsum, htarget]
     simp_rw [hfun]
@@ -1204,6 +1333,44 @@ theorem abortableXorBeacon_rushingAbort_balanced (g : G)
   apply NNReal.coe_injective
   rw [ThresholdBeacon.coe_beaconBiasAdvantage, hr, hu]
   norm_num
+
+omit [Fintype G] in
+/-- `abortableXorBeacon` is complete when `Party` is nonempty: honest full-coalition reveals pass
+`verifyOutput` via the full-sum branch `DKG.GJKR.jointPublicKey setup.pk Finset.univ`. -/
+theorem abortableXorBeacon_complete [Nonempty Party] (g : G) (iStar : Party) :
+    (abortableXorBeacon (F := F) (Round := Round) g iStar).Complete := by
+  intro setup hsetup r
+  rw [abortableXorBeacon, PMF.mem_support_map_iff] at hsetup
+  rcases hsetup with ⟨z, -, rfl⟩
+  refine ⟨fun _ => trivial, fun S hS => ?_⟩
+  have hcard : S.card = Fintype.card Party := by
+    have hpos : 0 < Fintype.card Party := Fintype.card_pos
+    have hle : S.card ≤ Fintype.card Party := Finset.card_le_univ S
+    have hge : Fintype.card Party - 1 + 1 ≤ S.card := hS
+    omega
+  have hS_univ : S = Finset.univ := Finset.eq_univ_of_card S hcard
+  subst hS_univ
+  left
+  simp [ThresholdBeacon.honestProof, abortableXorBeacon, DKG.GJKR.jointPublicKey]
+
+omit [Fintype G] in
+/-- `abortableXorBeacon` is NOT unique whenever `g ≠ 0` (the full sum and the aborted prefix
+differ by `g` for `pk := Pi.single iStar g`). -/
+theorem abortableXorBeacon_not_unique (g : G) (iStar : Party) (r : Round) (hg : g ≠ 0) :
+    ¬ (abortableXorBeacon (F := F) (Round := Round) g iStar).Unique := by
+  intro huniq
+  let pk : Party → G := Pi.single iStar g
+  have hfull : (abortableXorBeacon (F := F) (Round := Round) g iStar).verifyOutput pk r
+      (DKG.GJKR.jointPublicKey pk Finset.univ) := Or.inl rfl
+  have habort : (abortableXorBeacon (F := F) (Round := Round) g iStar).verifyOutput pk r
+      (DKG.GJKR.jointPublicKey pk (Finset.univ.erase iStar)) := Or.inr rfl
+  have heq := huniq pk r _ _ hfull habort
+  simp only [abortableXorBeacon, id_eq, DKG.GJKR.jointPublicKey, pk] at heq
+  rw [← Finset.add_sum_erase _ _ (Finset.mem_univ iStar)] at heq
+  have hzero : ∑ i ∈ Finset.univ.erase iStar, (Pi.single iStar g : Party → G) i = 0 :=
+    Finset.sum_eq_zero fun i hi => by simp [Finset.ne_of_mem_erase hi]
+  rw [Pi.single_eq_same, hzero, add_zero] at heq
+  exact hg heq
 
 end RushingAbortXOR
 
