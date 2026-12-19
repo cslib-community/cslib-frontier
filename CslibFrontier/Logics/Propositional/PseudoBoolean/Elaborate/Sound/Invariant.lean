@@ -879,7 +879,7 @@ private theorem sum_lit {vars lits coeffs : Array ℕ} {r : CRec} {pc : PBConstr
       (stored lits coeffs r).filter (·.2 == ℓ) := List.filter_congr fun p hp => by
     by_cases he : p.2 = ℓ
     · simp [he]
-    · simp [he, show dec vars p.2 ≠ dec vars ℓ from
+    · simp only [Function.comp_apply, beq_eq_beq, he, show dec vars p.2 ≠ dec vars ℓ from
         fun h => he (dec_inj hv (hrep.lt _ (mem_scodes hp)) hℓ h)]
   rw [hf]
   simp [Function.comp_def]
