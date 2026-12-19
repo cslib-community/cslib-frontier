@@ -112,68 +112,6 @@ private theorem mth_take_split_of_gt {D : Type*} (H : List UInt8 → D) (toBytes
   rw [mth_of_two_le H toBytes (by omega), htake_len, largestPowerOfTwoLt_of_gt hmn hkm,
     List.take_take, Nat.min_eq_left hkm.le, List.drop_take]
 
-private theorem length_take_largestPowerOfTwoLt {α : Type*} {l : List α} (h : 2 ≤ l.length) :
-    (l.take (largestPowerOfTwoLt l.length)).length = largestPowerOfTwoLt l.length := by
-  rw [List.length_take, Nat.min_eq_left (largestPowerOfTwoLt_lt (by omega)).le]
-
-private theorem length_take_largestPowerOfTwoLt_lt {α : Type*} {l : List α} (h : 2 ≤ l.length) :
-    (l.take (largestPowerOfTwoLt l.length)).length < l.length := by
-  rw [length_take_largestPowerOfTwoLt h]
-  exact largestPowerOfTwoLt_lt (by omega)
-
-private theorem length_drop_largestPowerOfTwoLt_lt {α : Type*} {l : List α} (h : 2 ≤ l.length) :
-    (l.drop (largestPowerOfTwoLt l.length)).length < l.length := by
-  rw [List.length_drop]
-  have := largestPowerOfTwoLt_pos h
-  omega
-
-private def fuelRec {α β : Type*} (base : α → β) (step : (α → β) → α → β) : ℕ → α → β
-  | 0, x => base x
-  | fuel + 1, x => step (fuelRec base step fuel) x
-
-private theorem fuelRec_eq_of_le {α β : Type*} {m : α → ℕ} {base : α → β}
-    {step : (α → β) → α → β}
-    (h0 : ∀ f x, m x = 0 → step f x = base x)
-    (hcongr : ∀ f g x, (∀ y, m y < m x → f y = g y) → step f x = step g x) :
-    ∀ (f₁ f₂ : ℕ) (x : α), m x ≤ f₁ → m x ≤ f₂ →
-      fuelRec base step f₁ x = fuelRec base step f₂ x
-  | 0, 0, _, _, _ => rfl
-  | 0, _ + 1, x, h₁, _ => (h0 _ x (by omega)).symm
-  | _ + 1, 0, x, _, h₂ => h0 _ x (by omega)
-  | f₁ + 1, f₂ + 1, x, h₁, h₂ =>
-    hcongr _ _ x fun y hy => fuelRec_eq_of_le h0 hcongr f₁ f₂ y (by omega) (by omega)
-
-private theorem fuelRec_unfold {α β : Type*} {m : α → ℕ} {base : α → β}
-    {step : (α → β) → α → β}
-    (h0 : ∀ f x, m x = 0 → step f x = base x)
-    (hcongr : ∀ f g x, (∀ y, m y < m x → f y = g y) → step f x = step g x) (x : α) :
-    fuelRec base step (m x) x = step (fun y => fuelRec base step (m y) y) x := by
-  cases hm : m x with
-  | zero => exact (h0 _ x hm).symm
-  | succ f =>
-    exact hcongr _ _ x fun y hy => fuelRec_eq_of_le h0 hcongr f (m y) y (by omega) le_rfl
-
-private theorem natRec_eval_unfold {γ α β : Type*} (eval : γ → α → β) {m : α → ℕ}
-    {z : γ} {s : γ → γ} {base : α → β} {step : (α → β) → α → β} (x : α)
-    (hz : ∀ y, eval z y = base y) (hs : ∀ f y, eval (s f) y = step (eval f) y)
-    (h0 : ∀ f y, m y = 0 → step f y = base y)
-    (hcongr : ∀ f g y, (∀ w, m w < m y → f w = g w) → step f y = step g y) :
-    eval (Nat.rec (motive := fun _ => γ) z (fun _ ih => s ih) (m x)) x =
-      step (fun y => eval (Nat.rec (motive := fun _ => γ) z (fun _ ih => s ih) (m y)) y) x := by
-  have h : ∀ n y, eval (Nat.rec (motive := fun _ => γ) z (fun _ ih => s ih) n) y =
-      fuelRec base step n y := fun n => by
-    induction n with
-    | zero => exact hz
-    | succ n ih =>
-      intro y
-      change eval (s _) y = _
-      rw [hs, fuelRec]
-      congr 1
-      funext w
-      exact ih w
-  rw [h, fuelRec_unfold h0 hcongr]
-  simp only [h]
-
 /-! ### Bit-stepping helpers shared by inclusion and consistency verification -/
 
 private def halveStep (P : ℕ → Prop) [DecidablePred P] (x : ℕ × ℕ) : ℕ × ℕ :=
@@ -726,7 +664,7 @@ private theorem foldInclusion_inclusionProof {D : Type*} (H : List UInt8 → D)
       · rw [ite_eq_left hik, pathDirs_of_lt_largestPowerOfTwoLt h2 hik,
           foldWithDirs_append_singleton, ← foldInclusion_eq_foldWithDirs]
         have hlen_l : ((x :: y :: rest).take k).length = k := by
-          simpa only [hn] using length_take_largestPowerOfTwoLt (l := x :: y :: rest) (by omega)
+          simpa only [hn] using length_take_largestPowerOfTwoLt (x :: y :: rest)
         have hget : (x :: y :: rest)[index] = ((x :: y :: rest).take k)[index]'(by omega) := by
           simp [List.getElem_take]
         rw [hget, ih k hlt ((x :: y :: rest).take k) (by omega) hlen_l]
@@ -952,7 +890,7 @@ private theorem evalConsistency_split_le_eq {D : Type*} (H : List UInt8 → D)
   cases complete <;> rcases ps with _ | ⟨c, _ | ⟨_, _⟩⟩ <;> simp [foldConsistencyWithDirs]
 
 private theorem match_cons_foldConsistencyWithDirs_append_singleton {D : Type*}
-    (H : List UInt8 → D) (toBytes : D → List UInt8) {ds : List Bool} (hds : ds ≠ [])
+    (H : List UInt8 → D) (toBytes : D → List UInt8) (ds : List Bool)
     (b : Bool) (ps : List D) (sib : D) :
     (match ps ++ [sib] with
       | [] => none
@@ -963,7 +901,7 @@ private theorem match_cons_foldConsistencyWithDirs_append_singleton {D : Type*}
         (fun p : D × D => if b then (nodeHash H toBytes sib p.1, nodeHash H toBytes sib p.2)
           else (p.1, nodeHash H toBytes p.2 sib)) := by
   cases ps with
-  | nil => exact foldConsistencyWithDirs_nil_of_ne_nil H toBytes sib sib (by simp [hds])
+  | nil => exact foldConsistencyWithDirs_nil_of_ne_nil H toBytes sib sib (by simp)
   | cons c cs => exact foldConsistencyWithDirs_append_singleton H toBytes c c ds b cs sib
 
 private theorem evalConsistency_split_le {D : Type*} (H : List UInt8 → D)
@@ -1000,9 +938,7 @@ private theorem evalConsistency_split_le {D : Type*} (H : List UInt8 → D)
         Bool.false_eq_true]
     · simp only [hcb, Bool.false_eq_true, ↓reduceIte, hdirs]
       simpa only [Bool.false_eq_true, ↓reduceIte] using
-        match_cons_foldConsistencyWithDirs_append_singleton H toBytes
-          (pathDirs_ne_nil_of_pos (Nat.zero_lt_of_lt (shiftTrailingOnes_lt (by omega))))
-          false ps sib
+        match_cons_foldConsistencyWithDirs_append_singleton H toBytes _ false ps sib
 
 private theorem evalConsistency_split_gt {D : Type*} (H : List UInt8 → D)
     (toBytes : D → List UInt8) {m n : ℕ} (hmn : m < n)
@@ -1040,8 +976,7 @@ private theorem evalConsistency_split_gt {D : Type*} (H : List UInt8 → D)
     exact pathDirs_add_two_pow (by omega) h2'
   rw [hdirs]
   simpa only [↓reduceIte] using
-    match_cons_foldConsistencyWithDirs_append_singleton H toBytes
-      (pathDirs_ne_nil_of_pos (Nat.zero_lt_of_lt hlt_p)) true ps sib
+    match_cons_foldConsistencyWithDirs_append_singleton H toBytes _ true ps sib
 
 private theorem evalConsistency_nil_of_lt {D : Type*} (H : List UInt8 → D)
     (toBytes : D → List UInt8) {m n : ℕ} (hm : 0 < m) (hmn : m < n)
@@ -1084,7 +1019,7 @@ private theorem evalConsistency_consistencySubproof {D : Type*} (H : List UInt8 
       by_cases hmk : first ≤ k
       · rw [ite_eq_left hmk, evalConsistency_split_le H toBytes hpos (by omega) hmk]
         have hlen_l : (leaves.take k).length = k := by
-          simpa only [hn] using length_take_largestPowerOfTwoLt (l := leaves) (by omega)
+          simpa only [hn] using length_take_largestPowerOfTwoLt leaves
         have htake_l : (leaves.take k).take first = leaves.take first := by
           rw [List.take_take, Nat.min_eq_left hmk]
         rw [ih k hk_lt (leaves.take k) complete hpos (by omega) firstRoot
@@ -1356,8 +1291,7 @@ theorem extractInclusionCollision_spec {D : Type*} [DecidableEq D] {H : List UIn
         refine collision_ite_step hpair
           (Or.inl ⟨foldInclusion_len_match hsub, mth_len_match H toBytes _⟩) hH fun hl'_eq _ => ?_
         have hlen_l : ((x :: y :: restLeaves).take k).length = k := by
-          simpa only [hn] using
-            length_take_largestPowerOfTwoLt (l := x :: y :: restLeaves) (by omega)
+          simpa only [hn] using length_take_largestPowerOfTwoLt (x :: y :: restLeaves)
         exact ih k hk_lt (by omega) (by rw [hlen_l, hsub, hl'_eq])
           (by simpa [List.getElem_take] using hne) hlen_l
       · rw [ite_eq_right hik]
@@ -1507,7 +1441,7 @@ private theorem extractConsistencySubproofCollision_spec {D : Type*} [DecidableE
         refine collision_ite_step hpair (Or.inr ⟨hsib, mth_len_match H toBytes _⟩) hs
           fun hs_eq _ => ?_
         have hlen_l : (leaves.take k).length = k := by
-          simpa only [hn] using length_take_largestPowerOfTwoLt (l := leaves) (by omega)
+          simpa only [hn] using length_take_largestPowerOfTwoLt leaves
         exact ih k hk_lt hps (by rw [hlen_l, hsub, hs_eq])
           (by simpa only [List.take_take, Nat.min_eq_left hmk, hf] using hne) hlen_l
       · rw [ite_eq_right hmk]
