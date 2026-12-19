@@ -141,22 +141,6 @@ private theorem uniformOfFintype_map_truncate_fn {D : Type} [Fintype D] [Decidab
   rw [← PMF.uniformOfFintype_prod_map_snd (α := D → BitVec (fullBits - τ)) (β := D → BitVec τ)]
   relabel_uniform splitFn with f
 
-private theorem hybridFamily_step_real {u : ℕ} {α β : Type} (j : Fin u) (v : α)
-    (arr : Fin u → α) (ideal : Fin u → β) (f : Fin u → α → β) :
-    (fun i : Fin u => if i.val < j.val then ideal i else if i = j then f j v else f i (arr i)) =
-      Game.hybridFamily (fun i => f i (Function.update arr j v i)) ideal j.val := by
-  rw [← Game.update_hybridFamily_real]
-  funext i
-  by_cases h : i = j <;> simp [Game.hybridFamily, h]
-
-private theorem hybridFamily_step_ideal {u : ℕ} {α : Type} (j : Fin u) (v : α)
-    (ideal real : Fin u → α) :
-    (fun i : Fin u => if i.val < j.val then ideal i else if i = j then v else real i) =
-      Game.hybridFamily real (Function.update ideal j v) (j.val + 1) := by
-  rw [← Game.update_hybridFamily_ideal]
-  funext i
-  by_cases h : i = j <;> simp [Game.hybridFamily, h]
-
 /-! ## 2. Multi-User SFrame Encrypt-then-MAC Truncated-Tag Game (`mu-INT-CTXT`) -/
 
 /-- Abstract finite-type RFC 9605 Encrypt-then-MAC SFrame scheme with `u` users, `fullBits`-bit
@@ -561,7 +545,7 @@ private theorem eval_real_muTruncTagToExtract
     PMF.pi_uniformOfFintype]
   conv_rhs => rw [PMF.bind_uniformOfFintype_update j]
   pmf_swap with k baseKeys prks
-  rw [hybridFamily_step_real j k baseKeys prks (fun _ b => S.extract b S.extractLabel)]
+  rw [Game.hybridFamily_step_real j k baseKeys prks (fun _ b => S.extract b S.extractLabel)]
 
 private theorem eval_ideal_muTruncTagToExtract
     [DecidableEq CTR] [DecidableEq AAD] [DecidableEq CT]
@@ -585,7 +569,7 @@ private theorem eval_ideal_muTruncTagToExtract
   conv_rhs =>
     rw [PMF.bind_comm, ← PMF.bind_uniformOfFintype_pi_eval S.extractLabel]
   pmf_swap with f baseKeys prks
-  rw [hybridFamily_step_ideal j (f S.extractLabel) prks
+  rw [Game.hybridFamily_step_ideal j (f S.extractLabel) prks
     (fun i => S.extract (baseKeys i) S.extractLabel)]
 
 private noncomputable def expandHybrid [DecidableEq CTR] [DecidableEq AAD] [DecidableEq CT]
@@ -641,11 +625,11 @@ private theorem eval_real_muTruncTagToExpand
     PMF.pi_uniformOfFintype]
   conv_rhs => rw [PMF.bind_uniformOfFintype_update j]
   pmf_swap with prkJ prks encKeys authKeys salts
-  have he1 := hybridFamily_step_real j prkJ prks encKeys
+  have he1 := Game.hybridFamily_step_real j prkJ prks encKeys
     (fun i p => (S.splitKey (S.expand p (S.keyLabel i))).1)
-  have he2 := fun i => congrFun (hybridFamily_step_real j prkJ prks authKeys
+  have he2 := fun i => congrFun (Game.hybridFamily_step_real j prkJ prks authKeys
     (fun i p => (S.splitKey (S.expand p (S.keyLabel i))).2)) i
-  have he3 := hybridFamily_step_real j prkJ prks salts
+  have he3 := Game.hybridFamily_step_real j prkJ prks salts
     (fun i p => S.toSalt (S.expand p (S.saltLabel i)))
   simp only [he1, he2, he3]
 
@@ -692,11 +676,11 @@ private theorem eval_ideal_muTruncTagToExpand
     rw [← PMF.bind_uniformOfFintype_comp_prod hSplitKey,
       ← PMF.bind_uniformOfFintype_pi_pair hLabelNe]
   pmf_swap with f prks encKeys authKeys salts
-  simp only [hybridFamily_step_ideal j (S.splitKey (f (S.keyLabel j))).1 encKeys (fun i =>
+  simp only [Game.hybridFamily_step_ideal j (S.splitKey (f (S.keyLabel j))).1 encKeys (fun i =>
       (S.splitKey (S.expand (prks i) (S.keyLabel i))).1),
-    fun i => congrFun (hybridFamily_step_ideal j (S.splitKey (f (S.keyLabel j))).2 authKeys
+    fun i => congrFun (Game.hybridFamily_step_ideal j (S.splitKey (f (S.keyLabel j))).2 authKeys
       (fun i => (S.splitKey (S.expand (prks i) (S.keyLabel i))).2)) i,
-    hybridFamily_step_ideal j (S.toSalt (f (S.saltLabel j))) salts
+    Game.hybridFamily_step_ideal j (S.toSalt (f (S.saltLabel j))) salts
       (fun i => S.toSalt (S.expand (prks i) (S.saltLabel i)))]
 
 private theorem interpret_muTruncTagToMultiMAC
@@ -850,7 +834,7 @@ private theorem eval_real_muTruncTagToMAC
   pmf_swap with encKeys salts ak authKeys tables
   refine congrArg (fun f => ProbComp.eval (muTruncTagRunWith S encKeys salts f A)) ?_
   funext i x
-  have hfn := congrFun (congrFun (hybridFamily_step_real j ak authKeys tables
+  have hfn := congrFun (congrFun (Game.hybridFamily_step_real j ak authKeys tables
     (fun _ a => S.fullMac a)) i) x
   simpa only [apply_ite (fun f : AuthIn → BitVec fullBits => f x)] using
     congrArg (BitVec.truncate τ) hfn
@@ -879,7 +863,7 @@ private theorem eval_ideal_muTruncTagToMAC
   pmf_swap with encKeys salts authKeys tbl tables
   refine congrArg (fun f => ProbComp.eval (muTruncTagRunWith S encKeys salts f A)) ?_
   funext i x
-  have hfn := congrFun (congrFun (hybridFamily_step_ideal j tbl tables
+  have hfn := congrFun (congrFun (Game.hybridFamily_step_ideal j tbl tables
     (fun i => S.fullMac (authKeys i))) i) x
   simpa only [apply_ite (fun f : AuthIn → BitVec fullBits => f x)] using
     congrArg (BitVec.truncate τ) hfn

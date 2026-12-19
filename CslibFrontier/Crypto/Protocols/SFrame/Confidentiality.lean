@@ -479,22 +479,6 @@ theorem isQueryBounded_sframeMuCpaToBaseAead [DecidableEq CTR]
 
 /-! ## 4. Hybrid Proof Steps and Main `mu-IND$-CPA` Bound -/
 
-private theorem cpaHybrid_step_real {u : ℕ} {α β : Type} (j : Fin u) (v : α)
-    (arr : Fin u → α) (ideal : Fin u → β) (f : Fin u → α → β) :
-    (fun i : Fin u => if i.val < j.val then ideal i else if i = j then f j v else f i (arr i)) =
-      Game.hybridFamily (fun i => f i (Function.update arr j v i)) ideal j.val := by
-  rw [← Game.update_hybridFamily_real]
-  funext i
-  by_cases h : i = j <;> simp [Game.hybridFamily, h]
-
-private theorem cpaHybrid_step_ideal {u : ℕ} {α : Type} (j : Fin u) (v : α)
-    (ideal real : Fin u → α) :
-    (fun i : Fin u => if i.val < j.val then ideal i else if i = j then v else real i) =
-      Game.hybridFamily real (Function.update ideal j v) (j.val + 1) := by
-  rw [← Game.update_hybridFamily_ideal]
-  funext i
-  by_cases h : i = j <;> simp [Game.hybridFamily, h]
-
 private noncomputable def cpaExtractHybrid [DecidableEq CTR]
     [Fintype BaseKey] [Nonempty BaseKey] [Fintype PRK] [Nonempty PRK]
     (S : SFrameAeadScheme u BaseKey ExtractLabel PRK ExpandLabel KeyOut AEADKey Salt CTR Nonce
@@ -535,7 +519,7 @@ private theorem eval_real_sframeMuCpaToExtract [DecidableEq CTR]
     PMF.pi_uniformOfFintype]
   conv_rhs => rw [PMF.bind_uniformOfFintype_update j]
   pmf_swap with k baseKeys prks
-  have heff := cpaHybrid_step_real j k baseKeys prks (fun _ b => S.extract b S.extractLabel)
+  have heff := Game.hybridFamily_step_real j k baseKeys prks (fun _ b => S.extract b S.extractLabel)
   simp only [congrFun heff]
 
 private theorem eval_ideal_sframeMuCpaToExtract [DecidableEq CTR]
@@ -559,7 +543,7 @@ private theorem eval_ideal_sframeMuCpaToExtract [DecidableEq CTR]
   conv_rhs =>
     rw [PMF.bind_comm, ← PMF.bind_uniformOfFintype_pi_eval S.extractLabel]
   pmf_swap with f baseKeys prks
-  have heff := cpaHybrid_step_ideal j (f S.extractLabel) prks
+  have heff := Game.hybridFamily_step_ideal j (f S.extractLabel) prks
     (fun i => S.extract (baseKeys i) S.extractLabel)
   simp only [congrFun heff]
 
@@ -607,9 +591,9 @@ private theorem eval_real_sframeMuCpaToExpand [DecidableEq CTR]
     PMF.pi_uniformOfFintype]
   conv_rhs => rw [PMF.bind_uniformOfFintype_update j]
   pmf_swap with prkJ prks aeadKeys salts
-  have he1 := cpaHybrid_step_real j prkJ prks aeadKeys
+  have he1 := Game.hybridFamily_step_real j prkJ prks aeadKeys
     (fun i p => S.toAeadKey (S.expand p (S.keyLabel i)))
-  have he2 := cpaHybrid_step_real j prkJ prks salts
+  have he2 := Game.hybridFamily_step_real j prkJ prks salts
     (fun i p => S.toSalt (S.expand p (S.saltLabel i)))
   simp only [he1, he2]
 
@@ -647,9 +631,9 @@ private theorem eval_ideal_sframeMuCpaToExpand [DecidableEq CTR]
   conv_rhs =>
     rw [← PMF.bind_uniformOfFintype_comp hToKey, ← PMF.bind_uniformOfFintype_pi_pair hLabelNe]
   pmf_swap with f prks aeadKeys salts
-  have he1 := cpaHybrid_step_ideal j (S.toAeadKey (f (S.keyLabel j))) aeadKeys
+  have he1 := Game.hybridFamily_step_ideal j (S.toAeadKey (f (S.keyLabel j))) aeadKeys
     (fun i => S.toAeadKey (S.expand (prks i) (S.keyLabel i)))
-  have he2 := cpaHybrid_step_ideal j (S.toSalt (f (S.saltLabel j))) salts
+  have he2 := Game.hybridFamily_step_ideal j (S.toSalt (f (S.saltLabel j))) salts
     (fun i => S.toSalt (S.expand (prks i) (S.saltLabel i)))
   simp only [he1, he2]
 

@@ -435,14 +435,6 @@ private theorem eval_real_sframeRatchetToExpand [DecidableEq CTR]
   pmf_swap with aeadKeys salts prkJ
   rfl
 
-private theorem ratchetHybrid_step_ideal {E : ℕ} {α : Type} (j : Fin E) (v : α)
-    (ideal real : Fin E → α) :
-    (fun i : Fin E => if i.val < j.val then ideal i else if i = j then v else real i) =
-      Game.hybridFamily real (Function.update ideal j v) (j.val + 1) := by
-  rw [← Game.update_hybridFamily_ideal]
-  funext i
-  by_cases h : i = j <;> simp [Game.hybridFamily, h]
-
 private theorem eval_ideal_sframeRatchetToExpand [DecidableEq CTR]
     [Fintype BaseKey] [Nonempty BaseKey] [Fintype ExpandLabel] [DecidableEq ExpandLabel]
     [Fintype KeyOut] [Nonempty KeyOut] [Fintype AEADKey] [Nonempty AEADKey]
@@ -482,10 +474,10 @@ private theorem eval_ideal_sframeRatchetToExpand [DecidableEq CTR]
     rw [← PMF.bind_uniformOfFintype_comp hToKey,
       ← PMF.bind_uniformOfFintype_pi_triple hKeySalt hKeyRatchet hSaltRatchet]
   pmf_swap with f aeadKeys salts
-  rw [ratchetHybrid_step_ideal j (S.aead.toAeadKey (f (S.aead.keyLabel j))) aeadKeys
+  rw [Game.hybridFamily_step_ideal j (S.aead.toAeadKey (f (S.aead.keyLabel j))) aeadKeys
       (fun i => epochAeadKey S i (ratchetFrom S (j.val + 1) (S.toNextBaseKey (f S.ratchetLabel))
         i.val)),
-    ratchetHybrid_step_ideal j (S.aead.toSalt (f (S.aead.saltLabel j))) salts
+    Game.hybridFamily_step_ideal j (S.aead.toSalt (f (S.aead.saltLabel j))) salts
       (fun i => epochSalt S i (ratchetFrom S (j.val + 1) (S.toNextBaseKey (f S.ratchetLabel))
         i.val))]
 
