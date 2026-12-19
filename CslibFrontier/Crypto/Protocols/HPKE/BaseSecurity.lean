@@ -10,14 +10,16 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 public import CslibFrontier.Computability.Probabilistic.Oracle.CachedSampler
 public import CslibFrontier.Crypto.Computational.Encryption.KEM
-public import CslibFrontier.Crypto.Computational.Encryption.NonceBased
+public import CslibFrontier.Crypto.Computational.Encryption.NonceBased.Basic
 public import CslibFrontier.Crypto.Game.Experiment
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
+import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
@@ -26,15 +28,27 @@ import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# RFC 9180 HPKE Base-Mode `IND-CCA2` Security Reduction and PPT Certificates
+# Intermediate Concrete Single-Shot Base-Mode HPKE `IND-CCA2` Reduction and PPT Certificates
 
-This module formalizes the concrete game-hop `IND-CCA2` security reduction and strict-PPT /
-strict oracle-PPT reduction efficiency certificates for single-shot Base-mode Hybrid Public Key
-Encryption (RFC 9180, Section 6.1; Alwen, Blanchet, Hauck, Kiltz, Lipp, and Riepel, EUROCRYPT
-2021, Sections 5–6). Auth-mode Insider-`IND-CCA2`, Auth-mode sender authentication, and direct
-RFC 9180 `DHKEM`/`HPKESuiteParams` instantiations are built on top of this module in
+This module provides an **intermediate concrete single-shot reduction layer** for Base-mode Hybrid
+Public Key Encryption (RFC 9180, Section 6.1, and Alwen, Blanchet, Hauck, Kiltz, Lipp, and Riepel,
+EUROCRYPT 2021, Sections 5–6; locators not verified): a fixed-instance `NNReal` game-hop advantage
+inequality (`hpkeBase_indCca2_adv_le`) paired with direct strict-PPT / strict oracle-PPT efficiency
+certificates for its three explicit reductions (`hpkeBaseKemRed`, `hpkeBaseKdfRed`,
+`hpkeBaseAeadRed`). Auth-mode concrete single-shot reductions and direct RFC 9180
+`DHKEM`/`HPKESuiteParams` instantiations build on this module in
 `CslibFrontier.Crypto.Protocols.HPKE.AuthSecurity` and
 `CslibFrontier.Crypto.Protocols.HPKE.Security`.
+
+## Scope and open follow-ups
+
+The theorems in this file are fixed-instance concrete reduction bounds (`Adv(A) ≤ ...`), not
+asymptotic `Negligible` security theorems instantiated from named hardness assumptions in
+`manual/programs-crypto-and-probability/assumptions.md`, and do not cover multi-message contexts,
+adaptive multi-user keys, or PSK modes. Multi-message/adaptive extensions, PSK/AuthPSK modes,
+asymptotic `Negligible` theorems, byte-level bridging to `Spec.lean`, and independent
+primary-source verification against RFC 9180 / Alwen et al. (EUROCRYPT 2021) with
+`CslibFrontierResults/` registration are tracked in `#18314`.
 
 ## Main definitions
 
@@ -51,8 +65,10 @@ RFC 9180 `DHKEM`/`HPKESuiteParams` instantiations are built on top of this modul
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.HPKE.hpkeBase_indCca2_adv_le`: concrete Base-mode HPKE `IND-CCA2`
-  game-hop bound.
+* `Cslib.Crypto.Protocols.HPKE.take_encSilentOption_of_le`: reply-capping helper shared with
+  `AuthSecurity`.
+* `Cslib.Crypto.Protocols.HPKE.hpkeBase_indCca2_adv_le`: intermediate concrete single-shot
+  Base-mode HPKE `IND-CCA2` game-hop reduction bound.
 * `Cslib.Crypto.Protocols.HPKE.isOraclePPTOn_hpkeBaseKemRed`,
   `Cslib.Crypto.Protocols.HPKE.isOraclePPTOn_hpkeBaseKdfRed`,
   `Cslib.Crypto.Protocols.HPKE.isPPTOn_hpkeBaseAeadRed_choose`,
@@ -62,9 +78,9 @@ RFC 9180 `DHKEM`/`HPKESuiteParams` instantiations are built on top of this modul
 ## References
 
 * R. Barnes, K. Bhargavan, B. Lipp, and C. Wood, *Hybrid Public Key Encryption*, IETF RFC 9180,
-  February 2022, Section 6.1.
+  February 2022, Section 6.1 (locator not verified).
 * J. Alwen, B. Blanchet, E. Hauck, E. Kiltz, B. Lipp, and D. Riepel, *Analysing the HPKE
-  Standard*, EUROCRYPT 2021, Sections 5–6.
+  Standard*, EUROCRYPT 2021, Sections 5–6 (locator not verified).
 * [D. Boneh and V. Shoup, *A Graduate Course in Applied Cryptography*,
   Version 0.6][BonehShoup2023], Sections 9.5 and 12.7.
 -/
@@ -184,10 +200,10 @@ challenge tuple `(enc*, info*, aad*, ct*)`. -/
   if q == ⟨encStar, infoStar, aadStar, ctStar⟩ then []
   else encSilentOption encBits (hpkeBaseOpenFn E ks aead sk q)
 
-/-- **Base-mode single-shot HPKE `IND-CCA2` experiment** (Alwen et al., EUROCRYPT 2021, §5–6):
-samples `(pk, sk) ← E.keyGen`, runs Phase 1 against `hpkeBasePhase1Oracle`, checks `valid`, seals
-`if bit then msg₁ else msg₀` using `E.encaps pk`, `ks`, and `aead.encrypt`, and runs Phase 2
-against `hpkeBasePhase2Oracle`. -/
+/-- **Base-mode single-shot HPKE `IND-CCA2` experiment** (Alwen et al., EUROCRYPT 2021, §§5–6,
+locator not verified): samples `(pk, sk) ← E.keyGen`, runs Phase 1 against `hpkeBasePhase1Oracle`,
+checks `valid`, seals `if bit then msg₁ else msg₀` using `E.encaps pk`, `ks`, and `aead.encrypt`,
+and runs Phase 2 against `hpkeBasePhase2Oracle`. -/
 @[expose] noncomputable def hpkeBaseIndCca2Experiment
     (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
     (ks : List Bool → List Bool → List Bool × List Bool)
@@ -247,9 +263,9 @@ against a Phase-2 decryption oracle rejecting `(aad*, ct*)`. -/
   if valid choice.msg₀ choice.msg₁ then
     let ctStar := aead.encrypt kn.1 (if bit then choice.msg₁ else choice.msg₀) choice.aad kn.2
     (A.guess choice.state ctStar).run fun req =>
-      let p := (Decoder.pair Decoder.bits Decoder.bits).decode req.2
-      if p == (choice.aad, ctStar) then pure []
-      else pure (encSilentOption encBits (aead.decrypt kn.1 p.2 p.1 kn.2))
+      pure (let p := (Decoder.pair Decoder.bits Decoder.bits).decode req.2
+        if p == (choice.aad, ctStar) then []
+        else encSilentOption encBits (aead.decrypt kn.1 p.2 p.1 kn.2))
   else
     return false
 
@@ -263,7 +279,7 @@ private def kemRedHandler
     (ssLen : ℕ) (encStar ssChal : List Bool) (forbid : Option HPKEBaseQuery)
     (req : Unit × List Bool) : FunctionOracleComp Unit (List Bool) :=
   let q := decHPKEBaseQuery.decode req.2
-  if forbid == some q then pure []
+  if some q == forbid then pure []
   else if q.enc == encStar then
     let kn := ks ssChal q.info
     pure (encSilentOption encBits (aead.decrypt kn.1 q.ct q.aad kn.2))
@@ -416,6 +432,48 @@ noncomputable def hpkeBaseAeadRed
 
 /-! #### Hybrid games and exact distribution equivalences for Base-mode `IND-CCA2` -/
 
+/-- If an optional bit word `o` has length at most `n` whenever it is `some`, then capping its
+`encSilentOption encBits` encoding at `n + 1` bits is the identity. -/
+theorem take_encSilentOption_of_le {o : Option (List Bool)} {n : ℕ}
+    (h : ∀ m, o = some m → m.length ≤ n) :
+    List.take (n + 1) (encSilentOption encBits o) = encSilentOption encBits o := by
+  apply List.take_of_length_le
+  cases o with
+  | none => simp
+  | some m =>
+    have hm := h m rfl
+    simp [encSilentOption, encBits_apply]
+    omega
+
+/-- Shared Phase-1 oracle for `baseHybrid1All` substituting `ssRand` on queries matching `enc*`. -/
+private def baseHybrid1Phase1Oracle
+    (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
+    (ks : List Bool → List Bool → List Bool × List Bool)
+    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (sk encStar ssRand : List Bool) (req : Unit × List Bool) : List Bool :=
+  let q := decHPKEBaseQuery.decode req.2
+  if q.enc == encStar then
+    let kn := ks ssRand q.info
+    encSilentOption encBits (aead.decrypt kn.1 q.ct q.aad kn.2)
+  else
+    hpkeBasePhase1Oracle E ks aead sk req
+
+/-- Shared Phase-2 continuation for `baseHybrid1All` and `baseHybrid1` using `ssRand` on `enc*`. -/
+private noncomputable def baseHybrid1Phase2
+    (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
+    (ks : List Bool → List Bool → List Bool × List Bool)
+    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (valid : List Bool → List Bool → Bool) (A : HPKEBaseCCAAdv) (b : Bool)
+    (sk encStar ssRand : List Bool) (choice : HPKEBaseChoice) : Experiment :=
+  if valid choice.msg₀ choice.msg₁ then
+    let kn := ks ssRand choice.info
+    let ctStar := aead.encrypt kn.1 (if b then choice.msg₁ else choice.msg₀) choice.aad kn.2
+    (A.guess choice.state encStar ctStar).run fun req =>
+      pure (if decHPKEBaseQuery.decode req.2 == ⟨encStar, choice.info, choice.aad, ctStar⟩ then []
+        else baseHybrid1Phase1Oracle E ks aead sk encStar ssRand req)
+  else
+    return false
+
 /-- Hybrid 1 (all queries with `enc*` use `ssRand`, both Phase 1 and Phase 2). -/
 private noncomputable def baseHybrid1All
     (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
@@ -424,29 +482,11 @@ private noncomputable def baseHybrid1All
     (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (valid : List Bool → List Bool → Bool) (A : HPKEBaseCCAAdv) (b : Bool) : Experiment := do
   let keys ← E.keyGen
-  let encOut ← E.encaps keys.1
   let ssRand ← sampleSS
-  let o1 (req : Unit × List Bool) : List Bool :=
-    let q := decHPKEBaseQuery.decode req.2
-    if q.enc == encOut.1 then
-      let kn := ks ssRand q.info
-      encSilentOption encBits (aead.decrypt kn.1 q.ct q.aad kn.2)
-    else
-      hpkeBasePhase1Oracle E ks aead keys.2 req
-  let choice ← (A.choose keys.1).run fun req => pure (o1 req)
-  if valid choice.msg₀ choice.msg₁ then
-    let kn := ks ssRand choice.info
-    let ctStar := aead.encrypt kn.1 (if b then choice.msg₁ else choice.msg₀) choice.aad kn.2
-    (A.guess choice.state encOut.1 ctStar).run fun req =>
-      pure (let q := decHPKEBaseQuery.decode req.2
-        if q == ⟨encOut.1, choice.info, choice.aad, ctStar⟩ then []
-        else if q.enc == encOut.1 then
-          let kn' := ks ssRand q.info
-          encSilentOption encBits (aead.decrypt kn'.1 q.ct q.aad kn'.2)
-        else
-          hpkeBasePhase1Oracle E ks aead keys.2 req)
-  else
-    return false
+  let encOut ← E.encaps keys.1
+  let choice ← (A.choose keys.1).run fun req =>
+    pure (baseHybrid1Phase1Oracle E ks aead keys.2 encOut.1 ssRand req)
+  baseHybrid1Phase2 E ks aead valid A b keys.2 encOut.1 ssRand choice
 
 /-- Hybrid 1 (Phase 1 uses real `OpenBase`; challenge and Phase 2 on `enc*` use `ssRand`). -/
 private noncomputable def baseHybrid1
@@ -456,23 +496,15 @@ private noncomputable def baseHybrid1
     (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (valid : List Bool → List Bool → Bool) (A : HPKEBaseCCAAdv) (b : Bool) : Experiment := do
   let keys ← E.keyGen
+  let ssRand ← sampleSS
+  let encOut ← E.encaps keys.1
   let choice ← (A.choose keys.1).run fun req =>
     pure (hpkeBasePhase1Oracle E ks aead keys.2 req)
-  if valid choice.msg₀ choice.msg₁ then
-    let encOut ← E.encaps keys.1
-    let ssRand ← sampleSS
-    let kn := ks ssRand choice.info
-    let ctStar := aead.encrypt kn.1 (if b then choice.msg₁ else choice.msg₀) choice.aad kn.2
-    (A.guess choice.state encOut.1 ctStar).run fun req =>
-      pure (let q := decHPKEBaseQuery.decode req.2
-        if q == ⟨encOut.1, choice.info, choice.aad, ctStar⟩ then []
-        else if q.enc == encOut.1 then
-          let kn' := ks ssRand q.info
-          encSilentOption encBits (aead.decrypt kn'.1 q.ct q.aad kn'.2)
-        else
-          hpkeBasePhase1Oracle E ks aead keys.2 req)
-  else
-    return false
+  baseHybrid1Phase2 E ks aead valid A b keys.2 encOut.1 ssRand choice
+
+private theorem bind_ite_pull {α β : Type} (p : PMF α) (c : Bool) (f : α → PMF β) (d : PMF β) :
+    (if c then p.bind f else d) = p.bind fun a => if c then f a else d := by
+  cases c <;> simp [PMF.bind_const]
 
 private theorem kemRedHandler_eval_eq
     (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
@@ -487,187 +519,75 @@ private theorem kemRedHandler_eval_eq
           else PMF.pure (encSilentOption encBits (E.decaps sk r.2))))
       (kemRedHandler ks aead ssLen encStar ssChal forbid req) =
     PMF.pure
-      (let q := decHPKEBaseQuery.decode req.2
-       if forbid == some q then []
-       else if q.enc == encStar then
-         let kn := ks ssChal q.info
-         encSilentOption encBits (aead.decrypt kn.1 q.ct q.aad kn.2)
-       else
-         hpkeBasePhase1Oracle E ks aead sk req) := by
-  dsimp only [kemRedHandler]
+      (if some (decHPKEBaseQuery.decode req.2) == forbid then []
+       else baseHybrid1Phase1Oracle E ks aead sk encStar ssChal req) := by
+  dsimp only [kemRedHandler, baseHybrid1Phase1Oracle]
   set q := decHPKEBaseQuery.decode req.2
   split_ifs with hforb henc
   · simp [OracleComp.evalWith_pure]
   · simp [OracleComp.evalWith_pure]
-  · have htake : List.take (ssLen + 1) (encSilentOption encBits (E.decaps sk q.enc)) =
-        encSilentOption encBits (E.decaps sk q.enc) := by
-      apply List.take_of_length_le
-      cases hdec : E.decaps sk q.enc with
-      | none => simp
-      | some ss =>
-        have hlen := hSSLen sk q.enc ss hdec
-        simp [encSilentOption, encBits_apply]
-        omega
-    simp only [OracleComp.evalWith_bind, OracleComp.evalWith_map, ProbOracleComp.query,
-      OracleComp.evalWith_query, OracleComp.sumHandler, henc, Bool.false_eq_true, ↓reduceIte,
-      PMF.pure_map, PMF.pure_bind, htake, (Decoder.option Decoder.bits).decode_enc]
-    cases hdec : E.decaps sk q.enc with
-    | none => simp [hpkeBasePhase1Oracle, hpkeBaseOpenFn, q, hdec, OracleComp.evalWith_pure]
-    | some ss => simp [hpkeBasePhase1Oracle, hpkeBaseOpenFn, q, hdec, OracleComp.evalWith_pure]
+  · simp only [runWith_norm, pmf_norm, henc, Bool.false_eq_true, ↓reduceIte,
+      take_encSilentOption_of_le (hSSLen sk q.enc), (Decoder.option Decoder.bits).decode_enc]
+    cases hdec : E.decaps sk q.enc <;>
+      simp [hpkeBasePhase1Oracle, hpkeBaseOpenFn, q, hdec, OracleComp.evalWith_pure]
 
-private theorem kemRedHandler_phase2_eq
-    (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
-    (ks : List Bool → List Bool → List Bool × List Bool)
-    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    {ssLen : ℕ} (hSSLen : ∀ sk c ss, E.decaps sk c = some ss → ss.length ≤ ssLen)
-    (sk encStar ssChal infoStar aadStar ctStar : List Bool) (req : Unit × List Bool) :
-    OracleComp.evalWith
-      (OracleComp.sumHandler ProbComp.unifOracle
-        (fun r : Unit × List Bool =>
-          if r.2 == encStar then PMF.pure []
-          else PMF.pure (encSilentOption encBits (E.decaps sk r.2))))
-      (kemRedHandler ks aead ssLen encStar ssChal
-        (some ⟨encStar, infoStar, aadStar, ctStar⟩) req) =
-    PMF.pure
-      (let q := decHPKEBaseQuery.decode req.2
-       if q == ⟨encStar, infoStar, aadStar, ctStar⟩ then []
-       else if q.enc == encStar then
-         let kn := ks ssChal q.info
-         encSilentOption encBits (aead.decrypt kn.1 q.ct q.aad kn.2)
-       else hpkeBasePhase1Oracle E ks aead sk req) := by
-  rw [kemRedHandler_eval_eq E ks aead hSSLen]
-  congr 1
-  dsimp only
-  set q := decHPKEBaseQuery.decode req.2
-  set qStar : HPKEBaseQuery := ⟨encStar, infoStar, aadStar, ctStar⟩
-  by_cases hf : q = qStar
-  · simp [hf]
-  · have h1' : (q == qStar) = false := beq_eq_false_iff_ne.mpr hf
-    have h2' : (some qStar == some q) = false :=
-      beq_eq_false_iff_ne.mpr fun h => hf (Option.some.inj h).symm
-    simp only [h1', h2', Bool.false_eq_true, ↓reduceIte]
-
-private theorem eval_kemIndCcaExp_false
+private theorem eval_kemIndCcaExp
     (E : KEM (List Bool) (List Bool) (List Bool) (List Bool)) (hCorr : E.Correct)
     (sampleSS : ProbComp (List Bool))
     (ks : List Bool → List Bool → List Bool × List Bool)
     (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (valid : List Bool → List Bool → Bool) {ssLen : ℕ}
     (hSSLen : ∀ sk c ss, E.decaps sk c = some ss → ss.length ≤ ssLen)
-    (A : HPKEBaseCCAAdv) :
-    ProbComp.eval (kemIndCcaExperiment E sampleSS (hpkeBaseKemRed ks aead valid ssLen A) false) =
+    (A : HPKEBaseCCAAdv) (bit : Bool) :
+    ProbComp.eval (kemIndCcaExperiment E sampleSS (hpkeBaseKemRed ks aead valid ssLen A) bit) =
       (PMF.uniformOfFintype Bool).bind fun b =>
-        (ProbComp.eval (hpkeBaseIndCca2Experiment E ks aead valid A b)).map fun g => g ^^ b := by
-  simp only [kemIndCcaExperiment, hpkeBaseKemRed, hpkeBaseIndCca2Experiment,
-    Bool.false_eq_true, ↓reduceIte,
-    ProbOracleComp.eval_run_eq_evalWith, OracleComp.evalWith_bind, OracleComp.evalWith_pure,
-    ProbOracleComp.evalWith_sumHandler_unifOracle_sample,
-    ProbOracleComp.evalWith_interpret_sumHandler, ProbComp.eval_bind, ProbComp.eval_pure,
-    ProbComp.eval_uniform, PMF.map_bind, PMF.pure_bind,
-    apply_ite (OracleComp.evalWith _), apply_ite ProbComp.eval]
-  pmf_swap with b
-  refine PMF.bind_congr_on_support _ _ _ fun keys hkeys => ?_
-  have h1 : ∀ encOut ∈ (ProbComp.eval (E.encaps keys.1)).support,
-      OracleComp.evalWith
-        (OracleComp.sumHandler ProbComp.unifOracle
-          (fun req => OracleComp.evalWith
-            (OracleComp.sumHandler ProbComp.unifOracle
-              (fun r => if r.2 == encOut.1 then PMF.pure []
-                else PMF.pure (encSilentOption encBits (E.decaps keys.2 r.2))))
-            (kemRedHandler ks aead ssLen encOut.1 encOut.2 none req)))
-        (A.choose keys.1) =
-      OracleComp.evalWith
-        (OracleComp.sumHandler ProbComp.unifOracle
-          (fun req => PMF.pure (hpkeBasePhase1Oracle E ks aead keys.2 req)))
-        (A.choose keys.1) := by
-    intro encOut henc
-    congr 2; funext req
-    rw [kemRedHandler_eval_eq E ks aead hSSLen]
-    congr 1; dsimp only
-    by_cases hq : (decHPKEBaseQuery.decode req.2).enc = encOut.1
-    · simp [hq, hpkeBasePhase1Oracle, hpkeBaseOpenFn, hCorr keys hkeys encOut henc]
-    · simp [beq_eq_false_iff_ne.mpr hq]
-  have h2 : ∀ encOut ∈ (ProbComp.eval (E.encaps keys.1)).support, ∀ choice : HPKEBaseChoice,
-      let kn := ks encOut.2 choice.info
-      let ctStar := aead.encrypt kn.1 (if b then choice.msg₁ else choice.msg₀) choice.aad kn.2
-      OracleComp.evalWith
-        (OracleComp.sumHandler ProbComp.unifOracle
-          (fun req => OracleComp.evalWith
-            (OracleComp.sumHandler ProbComp.unifOracle
-              (fun r => if r.2 == encOut.1 then PMF.pure []
-                else PMF.pure (encSilentOption encBits (E.decaps keys.2 r.2))))
-            (kemRedHandler ks aead ssLen encOut.1 encOut.2
-              (some ⟨encOut.1, choice.info, choice.aad, ctStar⟩) req)))
-        (A.guess choice.state encOut.1 ctStar) =
-      OracleComp.evalWith
-        (OracleComp.sumHandler ProbComp.unifOracle
-          (fun req => PMF.pure (hpkeBasePhase2Oracle E ks aead keys.2 encOut.1
-            choice.info choice.aad ctStar req)))
-        (A.guess choice.state encOut.1 ctStar) := by
-    intro encOut henc choice
-    dsimp only; congr 2; funext req
-    rw [kemRedHandler_phase2_eq E ks aead hSSLen]
-    congr 1; dsimp only [hpkeBasePhase2Oracle]
-    set ctStar := aead.encrypt (ks encOut.2 choice.info).1
-      (if b then choice.msg₁ else choice.msg₀) choice.aad (ks encOut.2 choice.info).2
-    split_ifs with hforb hencQ
-    · rfl
-    · simp [eq_of_beq hencQ, hpkeBaseOpenFn, hCorr keys hkeys encOut henc]
-    · rfl
-  trans ((ProbComp.eval (E.encaps keys.1)).bind fun encOut =>
-    (OracleComp.evalWith
-      (OracleComp.sumHandler ProbComp.unifOracle
-        (fun req => PMF.pure (hpkeBasePhase1Oracle E ks aead keys.2 req)))
-      (A.choose keys.1)).bind fun choice =>
-    (if valid choice.msg₀ choice.msg₁ = true then
-      let kn := ks encOut.2 choice.info
-      let ctStar := aead.encrypt kn.1 (if b then choice.msg₁ else choice.msg₀) choice.aad kn.2
-      OracleComp.evalWith
-        (OracleComp.sumHandler ProbComp.unifOracle
-          (fun req => PMF.pure (hpkeBasePhase2Oracle E ks aead keys.2 encOut.1
-            choice.info choice.aad ctStar req)))
-        (A.guess choice.state encOut.1 ctStar)
-    else PMF.pure false).bind fun g => PMF.pure (g ^^ b))
-  · refine PMF.bind_congr_on_support _ _ _ fun encOut henc => ?_
-    rw [h1 encOut henc]
-    refine congrArg (PMF.bind _) (funext fun choice => ?_)
-    cases valid choice.msg₀ choice.msg₁
-    · simp only [Bool.false_eq_true, ↓reduceIte, PMF.pure_bind]
-    · simp only [↓reduceIte, h2 encOut henc choice]
-  · rw [PMF.bind_comm]
-    refine congrArg (PMF.bind _) (funext fun choice => ?_)
-    cases valid choice.msg₀ choice.msg₁
-    · simp [PMF.bind_const, PMF.map]
-    · simp only [↓reduceIte, PMF.map_bind]; rfl
-
-private theorem eval_kemIndCcaExp_true
-    (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
-    (sampleSS : ProbComp (List Bool))
-    (ks : List Bool → List Bool → List Bool × List Bool)
-    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (valid : List Bool → List Bool → Bool) {ssLen : ℕ}
-    (hSSLen : ∀ sk c ss, E.decaps sk c = some ss → ss.length ≤ ssLen)
-    (A : HPKEBaseCCAAdv) :
-    ProbComp.eval (kemIndCcaExperiment E sampleSS (hpkeBaseKemRed ks aead valid ssLen A) true) =
-      (PMF.uniformOfFintype Bool).bind fun b =>
-        (ProbComp.eval (baseHybrid1All E sampleSS ks aead valid A b)).map fun g => g ^^ b := by
-  simp only [kemIndCcaExperiment, hpkeBaseKemRed, baseHybrid1All, ↓reduceIte,
-    ProbOracleComp.eval_run_eq_evalWith, OracleComp.evalWith_bind, OracleComp.evalWith_pure,
-    ProbOracleComp.evalWith_sumHandler_unifOracle_sample,
-    ProbOracleComp.evalWith_interpret_sumHandler, ProbComp.eval_bind, ProbComp.eval_pure,
-    ProbComp.eval_uniform, PMF.map_bind, PMF.pure_bind,
-    apply_ite (OracleComp.evalWith _), apply_ite ProbComp.eval]
-  pmf_swap with b keys encOut ssRand
-  congr 1
-  · congr 2; funext req
-    rw [kemRedHandler_eval_eq E ks aead hSSLen]
-    simp
-  · funext choice
-    cases valid choice.msg₀ choice.msg₁
-    · simp [PMF.map]
-    · simp only [↓reduceIte, PMF.map]
-      congr 1; congr 2; funext req
-      exact kemRedHandler_phase2_eq E ks aead hSSLen ..
+        (ProbComp.eval (if bit then baseHybrid1All E sampleSS ks aead valid A b
+          else hpkeBaseIndCca2Experiment E ks aead valid A b)).map fun g => g ^^ b := by
+  cases bit <;>
+    simp only [kemIndCcaExperiment, hpkeBaseKemRed, baseHybrid1All, hpkeBaseIndCca2Experiment,
+      baseHybrid1Phase2, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_uniform,
+      apply_ite (OracleComp.evalWith _), apply_ite ProbComp.eval, runWith_norm, pmf_norm]
+  · pmf_swap with b
+    refine PMF.bind_congr_on_support _ _ _ fun keys hkeys => ?_
+    conv_rhs => simp only [bind_ite_pull, PMF.map_bind]
+    rw [PMF.bind_comm (OracleComp.evalWith _ (A.choose keys.1))]
+    refine PMF.bind_congr_on_support _ _ _ fun encOut henc => ?_
+    have hEq (req : Unit × List Bool) :
+        baseHybrid1Phase1Oracle E ks aead keys.2 encOut.1 encOut.2 req =
+          hpkeBasePhase1Oracle E ks aead keys.2 req := by
+      dsimp only [baseHybrid1Phase1Oracle]
+      split_ifs with hq
+      · simp [eq_of_beq hq, hpkeBasePhase1Oracle, hpkeBaseOpenFn, hCorr keys hkeys encOut henc]
+      · rfl
+    congr 1
+    · congr 2
+      funext req
+      rw [kemRedHandler_eval_eq E ks aead hSSLen, ← hEq req]
+      rfl
+    · funext choice
+      cases valid choice.msg₀ choice.msg₁
+      · simp [PMF.map]
+      · simp only [↓reduceIte, PMF.map]
+        congr 1
+        congr 2
+        funext req
+        rw [kemRedHandler_eval_eq E ks aead hSSLen]
+        simp [hpkeBasePhase2Oracle, hpkeBasePhase1Oracle, hEq]
+  · pmf_swap with b keys ssRand encOut
+    congr 1
+    · congr 2
+      funext req
+      rw [kemRedHandler_eval_eq E ks aead hSSLen]
+      rfl
+    · funext choice
+      cases valid choice.msg₀ choice.msg₁
+      · simp [PMF.map]
+      · simp only [↓reduceIte, PMF.map]
+        congr 1
+        congr 2
+        funext req
+        rw [kemRedHandler_eval_eq E ks aead hSSLen]
+        rfl
 
 private theorem advantage_baseHybrid1All_baseHybrid1_le
     (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
@@ -682,94 +602,25 @@ private theorem advantage_baseHybrid1All_baseHybrid1_le
     Experiment.advantage (baseHybrid1All E sampleSS ks aead valid A b)
       (baseHybrid1 E sampleSS ks aead valid A b) ≤ (q₁ : ℝ≥0) * γ := by
   simp only [Experiment.advantage, baseHybrid1All, baseHybrid1, ProbComp.eval_bind]
-  refine Game.advantage_bind_le_of_support _ _ _ fun keys hkeys => ?_
-  have hRhs :
-      (ProbComp.eval ((A.choose keys.1).run fun req =>
-        pure (hpkeBasePhase1Oracle E ks aead keys.2 req))).bind (fun choice =>
-          ProbComp.eval (if valid choice.msg₀ choice.msg₁ then do
-            let encOut ← E.encaps keys.1
-            let ssRand ← sampleSS
-            let kn := ks ssRand choice.info
-            let ctStar := aead.encrypt kn.1 (if b then choice.msg₁ else choice.msg₀) choice.aad kn.2
-            (A.guess choice.state encOut.1 ctStar).run fun req =>
-              pure (let q := decHPKEBaseQuery.decode req.2
-                if q == ⟨encOut.1, choice.info, choice.aad, ctStar⟩ then []
-                else if q.enc == encOut.1 then
-                  let kn' := ks ssRand q.info
-                  encSilentOption encBits (aead.decrypt kn'.1 q.ct q.aad kn'.2)
-                else hpkeBasePhase1Oracle E ks aead keys.2 req)
-          else return false)) =
-      (ProbComp.eval sampleSS).bind fun ssRand =>
-        (ProbComp.eval (E.encaps keys.1)).bind fun encOut =>
-          (ProbComp.eval ((A.choose keys.1).run fun req =>
-            pure (hpkeBasePhase1Oracle E ks aead keys.2 req))).bind fun choice =>
-            if valid choice.msg₀ choice.msg₁ then
-              let kn := ks ssRand choice.info
-              let ctStar := aead.encrypt kn.1 (if b then choice.msg₁ else choice.msg₀)
-                choice.aad kn.2
-              ProbComp.eval ((A.guess choice.state encOut.1 ctStar).run fun req =>
-                pure (let q := decHPKEBaseQuery.decode req.2
-                  if q == ⟨encOut.1, choice.info, choice.aad, ctStar⟩ then []
-                  else if q.enc == encOut.1 then
-                    let kn' := ks ssRand q.info
-                    encSilentOption encBits (aead.decrypt kn'.1 q.ct q.aad kn'.2)
-                  else hpkeBasePhase1Oracle E ks aead keys.2 req))
-            else PMF.pure false := by
-    symm
-    simp_rw [PMF.bind_comm (ProbComp.eval (E.encaps keys.1))]
-    rw [PMF.bind_comm (ProbComp.eval sampleSS)]
-    refine congrArg (PMF.bind _) (funext fun choice => ?_)
-    cases valid choice.msg₀ choice.msg₁
-    · simp [PMF.bind_const]
-    · simp only [↓reduceIte, ProbComp.eval_bind]; pmf_swap
-  rw [hRhs, PMF.bind_comm (ProbComp.eval (E.encaps keys.1)) (ProbComp.eval sampleSS)]
-  simp only [apply_ite ProbComp.eval, ProbComp.eval_pure]
-  refine Game.advantage_bind_le_of_support _ _ _ fun ssRand _ => ?_
-  have hbad : ∀ req : Unit × List Bool,
+  peel_binds keys ssRand
+  have hbad (req : Unit × List Bool) :
       (∑' encOut : List Bool × List Bool,
         (ProbComp.eval (E.encaps keys.1)) encOut *
           if decide ((decHPKEBaseQuery.decode req.2).enc = encOut.1) then (1 : ENNReal) else 0) ≤
         (γ : ENNReal) := by
-    intro req
-    have hsum :
-        (∑' encOut : List Bool × List Bool,
-          (ProbComp.eval (E.encaps keys.1)) encOut *
-            if decide ((decHPKEBaseQuery.decode req.2).enc = encOut.1) then (1 : ENNReal) else 0) =
-        ((ProbComp.eval (E.encaps keys.1)).map
-          (fun p => decide (p.1 = (decHPKEBaseQuery.decode req.2).enc))) true := by
-      rw [PMF.map_apply]
-      refine tsum_congr fun p => ?_
-      by_cases hp : p.1 = (decHPKEBaseQuery.decode req.2).enc
-      · simp [hp]
-      · simp [hp, Ne.symm hp]
-    rw [hsum]
+    rw [← Probability.PMF.map_apply_true]
     ennreal_to_real
-    simpa only [ProbComp.eval_map] using hEncGuess keys hkeys (decHPKEBaseQuery.decode req.2).enc
+    simpa only [ProbComp.eval_map, eq_comm] using
+      hEncGuess keys keys_mem (decHPKEBaseQuery.decode req.2).enc
   have hrun := Game.run_bind_le_of_stateless (ProbComp.eval (E.encaps keys.1))
-    (fun encOut (req : Unit × List Bool) =>
-      let q := decHPKEBaseQuery.decode req.2
-      if q.enc == encOut.1 then
-        let kn := ks ssRand q.info
-        encSilentOption encBits (aead.decrypt kn.1 q.ct q.aad kn.2)
-      else hpkeBasePhase1Oracle E ks aead keys.2 req)
-    (fun req => hpkeBasePhase1Oracle E ks aead keys.2 req)
+    (fun encOut => baseHybrid1Phase1Oracle E ks aead keys.2 encOut.1 ssRand)
+    (hpkeBasePhase1Oracle E ks aead keys.2)
     (fun encOut req => decide ((decHPKEBaseQuery.decode req.2).enc = encOut.1))
     (fun encOut choice =>
-      if valid choice.msg₀ choice.msg₁ then
-        let kn := ks ssRand choice.info
-        let ctStar := aead.encrypt kn.1 (if b then choice.msg₁ else choice.msg₀) choice.aad kn.2
-        ProbComp.eval ((A.guess choice.state encOut.1 ctStar).run fun req =>
-          pure (let q := decHPKEBaseQuery.decode req.2
-            if q == ⟨encOut.1, choice.info, choice.aad, ctStar⟩ then []
-            else if q.enc == encOut.1 then
-              let kn' := ks ssRand q.info
-              encSilentOption encBits (aead.decrypt kn'.1 q.ct q.aad kn'.2)
-            else hpkeBasePhase1Oracle E ks aead keys.2 req))
-      else PMF.pure false)
+      ProbComp.eval (baseHybrid1Phase2 E ks aead valid A b keys.2 encOut.1 ssRand choice))
     (hQ₁ keys.1)
     (fun encOut req hfalse => by
-      have hne : (decHPKEBaseQuery.decode req.2).enc ≠ encOut.1 := by simpa using hfalse
-      simp [beq_eq_false_iff_ne.mpr hne])
+      simp [baseHybrid1Phase1Oracle, beq_eq_false_iff_ne.mpr (by simpa using hfalse)])
     hbad true
   have hadv := Game.advantage_le_of_apply_le (by finiteness) hrun.1 hrun.2
   ennreal_to_real at hadv
@@ -787,179 +638,108 @@ private theorem eval_kdfPrfExp_false
         (hpkeBaseKdfRed E ks aead valid knCap A) false) =
       (PMF.uniformOfFintype Bool).bind fun b =>
         (ProbComp.eval (baseHybrid1 E sampleSS ks aead valid A b)).map fun g => g ^^ b := by
-  simp only [kdfPrfExperiment, hpkeBaseKdfRed, baseHybrid1, Bool.false_eq_true, ↓reduceIte,
-    ProbOracleComp.eval_run_eq_evalWith, OracleComp.evalWith_bind, OracleComp.evalWith_pure,
-    ProbOracleComp.evalWith_sumHandler_unifOracle_sample,
-    ProbOracleComp.evalWith_interpret_sumHandler, ProbComp.eval_bind, ProbComp.eval_pure,
-    ProbComp.eval_uniform, PMF.map_bind, PMF.pure_bind,
-    apply_ite (OracleComp.evalWith _), apply_ite ProbComp.eval]
-  pmf_swap with b keys choice
+  simp only [kdfPrfExperiment, hpkeBaseKdfRed, baseHybrid1, baseHybrid1Phase2,
+    baseHybrid1Phase1Oracle, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_uniform,
+    apply_ite (OracleComp.evalWith _), apply_ite ProbComp.eval, runWith_norm, pmf_norm]
+  pmf_swap with b keys ss choice
   cases valid choice.msg₀ choice.msg₁
   · simp [PMF.bind_const, PMF.map]
-  · simp only [↓reduceIte, OracleComp.evalWith_map, ProbOracleComp.query,
-      OracleComp.evalWith_query, OracleComp.sumHandler, PMF.pure_map, PMF.pure_bind]
-    pmf_swap with encOut ss
-    have htake (info : List Bool) :
-        List.take knCap (encProd encBits encBits (ks ss info)) =
-          encProd encBits encBits (ks ss info) :=
-      List.take_of_length_le (hKnCap ss info)
+  · simp only [↓reduceIte, runWith_norm, pmf_norm]
+    have htake (info : List Bool) := List.take_of_length_le (hKnCap ss info)
     simp only [htake, (Decoder.pair Decoder.bits Decoder.bits).decode_enc]
-    congr 1; congr 2; funext req
+    refine congrArg (PMF.bind _) (funext fun encOut => ?_)
+    congr 1
+    congr 2
+    funext req
     dsimp only [kdfRedPhase2Handler]
-    by_cases h1 : (decHPKEBaseQuery.decode req.2 ==
-        ⟨encOut.1, choice.info, choice.aad,
-          aead.encrypt (ks ss choice.info).1 (if b then choice.msg₁ else choice.msg₀)
-            choice.aad (ks ss choice.info).2⟩) = true
-    · simp only [h1, ↓reduceIte, OracleComp.evalWith_pure]
-    · simp only [h1]
-      by_cases h2 : ((decHPKEBaseQuery.decode req.2).enc == encOut.1) = true
-      · simp only [h2, ↓reduceIte, Bool.false_eq_true, OracleComp.evalWith_bind,
-          OracleComp.evalWith_map, ProbOracleComp.query, OracleComp.evalWith_query,
-          OracleComp.sumHandler, PMF.pure_map, PMF.pure_bind, htake,
-          (Decoder.pair Decoder.bits Decoder.bits).decode_enc, OracleComp.evalWith_pure]
-      · simp only [h2, ↓reduceIte, Bool.false_eq_true, OracleComp.evalWith_pure,
-          hpkeBasePhase1Oracle]
-
-/-- Helper for `eval_kdfPrfExp_true`: looking up `info` in `cache ++ [(infoStar, knStar)]` when
-`infoStar` is absent from `cache`. -/
-private theorem lookup_append_singleton_of_not_mem {infoStar knStar info : List Bool}
-    {cache : List (List Bool × List Bool)} (habs : ∀ e ∈ cache, e.1 ≠ infoStar) :
-    (cache ++ [(infoStar, knStar)]).lookup info =
-      if info = infoStar then some knStar else cache.lookup info := by
-  induction cache with
-  | nil =>
-    by_cases h : info = infoStar
-    · subst h; simp
-    · simp [List.lookup, beq_eq_false_iff_ne.mpr h, h]
-  | cons hd tl ih =>
-    rcases hd with ⟨k, v⟩
-    have hhd : k ≠ infoStar := habs (k, v) List.mem_cons_self
-    have htl : ∀ e ∈ tl, e.1 ≠ infoStar := fun e he => habs e (List.mem_cons_of_mem _ he)
-    simp only [List.cons_append, List.lookup]
-    by_cases hinfo : info = infoStar
-    · subst hinfo
-      simp only [beq_eq_false_iff_ne.mpr (Ne.symm hhd), ↓reduceIte, ih htl]
-    · simp only [hinfo, ↓reduceIte]
-      cases (info == k)
-      · simpa only [hinfo, ↓reduceIte] using ih htl
-      · rfl
+    generalize aead.encrypt (ks ss choice.info).1 _ choice.aad (ks ss choice.info).2 = ctStar
+    split_ifs <;> simp only [runWith_norm, pmf_norm, htake,
+      (Decoder.pair Decoder.bits Decoder.bits).decode_enc, hpkeBasePhase1Oracle]
 
 private theorem aeadRedPhase2_cache_inv
-    (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
-    (sampleKN : ProbComp (List Bool × List Bool))
-    (ks : List Bool → List Bool → List Bool × List Bool)
-    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    {E : KEM (List Bool) (List Bool) (List Bool) (List Bool)}
+    {sampleKN : ProbComp (List Bool × List Bool)}
+    {ks : List Bool → List Bool → List Bool × List Bool}
+    {aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
     {knCap pad : ℕ}
     (hKnSupp : ∀ kn ∈ (ProbComp.eval sampleKN).support,
       (encProd encBits encBits kn).length ≤ knCap)
-    (sk encStar infoStar aadStar advState ctStar : List Bool) (knStar : List Bool × List Bool)
+    {sk encStar infoStar aadStar advState ctStar : List Bool} {knStar : List Bool × List Bool}
     (req : Unit × List Bool) (cache : List (List Bool × List Bool))
     (hinv : ∀ e ∈ cache, e.1 ≠ infoStar ∧ e.2.length ≤ knCap)
     (a : List Bool) (cache' : List (List Bool × List Bool))
     (hmem : (a, cache') ∈ ((ProbOracleComp.runWith
-      (fun r (s : Unit) =>
-        let p := (Decoder.pair Decoder.bits Decoder.bits).decode r.2
-        if p == (aadStar, ctStar) then PMF.pure ([], s)
-        else PMF.pure (encSilentOption encBits (aead.decrypt knStar.1 p.2 p.1 knStar.2), s))
+      (fun r (s : Unit) => PMF.pure
+        ((let p := (Decoder.pair Decoder.bits Decoder.bits).decode r.2
+          if p == (aadStar, ctStar) then []
+          else encSilentOption encBits (aead.decrypt knStar.1 p.2 p.1 knStar.2)), s))
       (aeadRedPhase2Handler E ks sampleKN aead pad ⟨sk, encStar, infoStar, aadStar, advState⟩
         ctStar req cache) ()).map fun z => (z.1.1, z.1.2)).support) :
     ∀ e ∈ cache', e.1 ≠ infoStar ∧ e.2.length ≤ knCap := by
   dsimp only [aeadRedPhase2Handler] at hmem
   split_ifs at hmem with h1 h2 h3
-  · simp only [runWith_norm] at hmem
-    supp_cases hmem
-    exact hinv
-  · simp only [runWith_norm] at hmem
-    split_ifs at hmem <;> (supp_cases hmem; exact hinv)
-  · simp only [runWith_norm, eval_cachedSamplerOracle, PMF.map_bind, PMF.pure_map] at hmem
-    supp_cases hmem with ⟨res, hres, _, rfl⟩
-    have hmemC : res ∈ (ProbComp.eval (cachedSamplerOracle (fun _ => true)
-        (encProd encBits encBits <$> sampleKN)
-        (decHPKEBaseQuery.decode req.2).info cache)).support := by
-      simpa [eval_cachedSamplerOracle, ProbComp.eval_map] using hres
-    rcases cachedSamplerOracle_cache_of_mem_support hmemC with heq | ⟨_, hfresh, _⟩
-    · exact heq ▸ hinv
-    · simp only [eval_cachedSamplerOracle, cachedDistOracle, ↓reduceIte, Cslib.memoize,
-        hfresh, ProbComp.eval_map, pmf_norm] at hmemC
-      supp_cases hmemC with ⟨kn', hkn', rfl⟩
-      intro e he
-      rcases List.mem_cons.mp he with rfl | htl
-      · exact ⟨fun h => h3 (beq_iff_eq.mpr h), hKnSupp kn' hkn'⟩
-      · exact hinv e htl
-  · simp only [runWith_norm] at hmem
+  on_goal 3 =>
+    simp only [runWith_norm, eval_cachedSamplerOracle, cachedDistOracle, ↓reduceIte,
+      Cslib.memoize, ProbComp.eval_map, pmf_norm] at hmem
+    cases hlook : cache.lookup (decHPKEBaseQuery.decode req.2).info <;>
+      simp only [hlook, pmf_norm] at hmem
+    on_goal 1 =>
+      supp_cases hmem with ⟨kn', hkn', _, rfl⟩
+      exact List.forall_mem_cons.mpr ⟨⟨fun h => h3 (beq_iff_eq.mpr h), hKnSupp kn' hkn'⟩, hinv⟩
+  all_goals
+    try simp only [runWith_norm, pmf_norm] at hmem
     supp_cases hmem
     exact hinv
 
 private theorem aeadRedPhase2_handler_bisim
-    (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
-    (sampleKN : ProbComp (List Bool × List Bool))
-    (ks : List Bool → List Bool → List Bool × List Bool)
-    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    {E : KEM (List Bool) (List Bool) (List Bool) (List Bool)}
+    {sampleKN : ProbComp (List Bool × List Bool)}
+    {ks : List Bool → List Bool → List Bool × List Bool}
+    {aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
     {knCap pad : ℕ}
     (hKnSupp : ∀ kn ∈ (ProbComp.eval sampleKN).support,
       (encProd encBits encBits kn).length ≤ knCap)
     (hPtLen : ∀ k ct aad n m, aead.decrypt k ct aad n = some m → m.length ≤ ct.length + pad)
-    (sk encStar infoStar aadStar advState ctStar : List Bool) (knStar : List Bool × List Bool)
+    {sk encStar infoStar aadStar advState ctStar : List Bool} {knStar : List Bool × List Bool}
     (htakeStar : List.take knCap (encProd encBits encBits knStar) = encProd encBits encBits knStar)
     (req : Unit × List Bool) (cache : List (List Bool × List Bool))
     (hinv : ∀ e ∈ cache, e.1 ≠ infoStar ∧ e.2.length ≤ knCap) :
     (((ProbOracleComp.runWith
-        (fun r (s : Unit) =>
-          let p := (Decoder.pair Decoder.bits Decoder.bits).decode r.2
-          if p == (aadStar, ctStar) then PMF.pure ([], s)
-          else PMF.pure (encSilentOption encBits (aead.decrypt knStar.1 p.2 p.1 knStar.2), s))
+        (fun r (s : Unit) => PMF.pure
+          ((let p := (Decoder.pair Decoder.bits Decoder.bits).decode r.2
+            if p == (aadStar, ctStar) then []
+            else encSilentOption encBits (aead.decrypt knStar.1 p.2 p.1 knStar.2)), s))
         (aeadRedPhase2Handler E ks sampleKN aead pad ⟨sk, encStar, infoStar, aadStar, advState⟩
           ctStar req cache) ()).map fun z => (z.1.1, z.1.2)).map
       fun res => (res.1, res.2 ++ [(infoStar, encProd encBits encBits knStar)])) =
     ProbOracleComp.runWith
       (fun r c => cachedDistOracle (fun _ => true)
-        ((ProbComp.eval sampleKN).map (encProd encBits encBits)) r.2 c)
+        (ProbComp.eval (encProd encBits encBits <$> sampleKN)) r.2 c)
       (kdfRedPhase2Handler E ks aead knCap sk encStar infoStar aadStar ctStar req)
       (cache ++ [(infoStar, encProd encBits encBits knStar)]) := by
   dsimp only [aeadRedPhase2Handler, kdfRedPhase2Handler]
-  set q := decHPKEBaseQuery.decode req.2
+  rcases hq : decHPKEBaseQuery.decode req.2 with ⟨qe, qi, qa, qc⟩
+  dsimp only
   split_ifs with h1 h2 h3
-  · simp [runWith_norm]
-  · have hne : (q.aad, q.ct) ≠ (aadStar, ctStar) := by
-      intro hpair
-      obtain ⟨haad, hct⟩ := Prod.mk.inj hpair
-      have hqeq : q = ⟨encStar, infoStar, aadStar, ctStar⟩ := by
-        change HPKEBaseQuery.mk q.enc q.info q.aad q.ct = _
-        rw [eq_of_beq h2, eq_of_beq h3, haad, hct]
-      exact h1 (beq_iff_eq.mpr hqeq)
-    have htakePt : List.take (q.ct.length + pad + 1)
-        (encSilentOption encBits (aead.decrypt knStar.1 q.ct q.aad knStar.2)) =
-        encSilentOption encBits (aead.decrypt knStar.1 q.ct q.aad knStar.2) := by
-      apply List.take_of_length_le
-      cases hd : aead.decrypt knStar.1 q.ct q.aad knStar.2 with
-      | none => simp
-      | some m =>
-        have hml := hPtLen knStar.1 q.ct q.aad knStar.2 m hd
-        simp [encSilentOption, encBits_apply]; omega
-    have hinfoEq : q.info = infoStar := eq_of_beq h3
-    have hlook := lookup_append_singleton_of_not_mem (knStar := encProd encBits encBits knStar)
-      (info := q.info) (fun e he => (hinv e he).1)
-    simp only [hinfoEq, ↓reduceIte] at hlook
-    simp only [runWith_norm, (Decoder.pair Decoder.bits Decoder.bits).decode_enc,
-      beq_eq_false_iff_ne.mpr hne, Bool.false_eq_true, ↓reduceIte, htakePt, cachedDistOracle,
-      Cslib.memoize, hinfoEq, hlook, pmf_norm, htakeStar]
-  · have hinfoNe : q.info ≠ infoStar := fun h => h3 (beq_iff_eq.mpr h)
-    have hlook := lookup_append_singleton_of_not_mem (knStar := encProd encBits encBits knStar)
-      (info := q.info) (fun e he => (hinv e he).1)
-    simp only [hinfoNe, ↓reduceIte] at hlook
-    simp only [runWith_norm, eval_cachedSamplerOracle, cachedDistOracle, ↓reduceIte,
-      Cslib.memoize, hlook, ProbComp.eval_map, pmf_norm]
-    cases hcl : cache.lookup q.info with
-    | some w =>
-      obtain ⟨_, _, hsplit, _⟩ := List.lookup_eq_some_iff.mp hcl
-      have hmemW : (q.info, w) ∈ cache := hsplit ▸ by simp
-      have htakeW : List.take knCap w = w := List.take_of_length_le (hinv _ hmemW).2
-      simp [htakeW]
+  on_goal 2 =>
+    have hne : ((qa, qc) == (aadStar, ctStar)) = false :=
+      beq_eq_false_iff_ne.mpr fun hp => h1 (by cases hp; simp [eq_of_beq h2, eq_of_beq h3])
+    simp only [runWith_norm, (Decoder.pair Decoder.bits Decoder.bits).decode_enc, hne,
+      Bool.false_eq_true, ↓reduceIte, take_encSilentOption_of_le (hPtLen knStar.1 qc qa knStar.2),
+      cachedDistOracle, Cslib.memoize, eq_of_beq h3, List.lookup_append,
+      List.lookup_eq_none_of_forall_ne fun e he => (hinv e he).1, List.lookup, beq_self_eq_true,
+      Option.none_or, pmf_norm, htakeStar]
+  on_goal 2 =>
+    simp only [runWith_norm, eval_cachedSamplerOracle, cachedDistOracle, ↓reduceIte, Cslib.memoize,
+      List.lookup_append, List.lookup, Bool.eq_false_iff.mpr h3, Option.or_none,
+      ProbComp.eval_map, pmf_norm]
+    cases hcl : cache.lookup qi with
+    | some w => simp [List.take_of_length_le (hinv _ (List.mem_of_lookup_eq_some hcl)).2]
     | none =>
       simp only [pmf_norm, List.cons_append]
-      refine PMF.bind_congr_on_support _ _ _ fun kn' hkn' => ?_
-      rw [List.take_of_length_le (hKnSupp kn' hkn')]
-  · simp [runWith_norm]
+      exact PMF.bind_congr_on_support _ _ _ fun kn' hkn' => by
+        rw [List.take_of_length_le (hKnSupp kn' hkn')]
+  all_goals simp [runWith_norm]
 
 private theorem eval_kdfPrfExp_true
     (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
@@ -977,68 +757,39 @@ private theorem eval_kdfPrfExp_true
         (ProbComp.eval (aeadIndCcaExperiment aead sampleKN valid
           (hpkeBaseAeadRed E ks sampleKN aead pad A) b)).map fun g => g ^^ b := by
   simp only [kdfPrfExperiment, hpkeBaseKdfRed, aeadIndCcaExperiment, hpkeBaseAeadRed, ↓reduceIte,
-    ProbComp.eval_map, ProbOracleComp.eval_runState, runWith_norm, eval_cachedSamplerOracle,
-    ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform, PMF.map_bind, PMF.bind_bind,
-    PMF.pure_bind, decAeadRedState.decode_enc]
+    ProbOracleComp.eval_runState, eval_cachedSamplerOracle, ProbComp.eval_uniform,
+    decAeadRedState.decode_enc, runWith_norm, pmf_norm]
   pmf_swap with b keys choice
   cases valid choice.msg₀ choice.msg₁
-  · simp [PMF.bind_const, PMF.pure_map, runWith_norm]
+  · simp [PMF.bind_const, runWith_norm]
   · simp only [↓reduceIte, runWith_norm, cachedDistOracle, Cslib.memoize, List.lookup_nil, pmf_norm]
     rw [PMF.bind_comm (ProbComp.eval sampleKN)]
-    refine congrArg (PMF.bind _) (funext fun encOut => ?_)
-    refine PMF.bind_congr_on_support _ _ _ fun knStar hknStar => ?_
-    have htakeStar : List.take knCap (encProd encBits encBits knStar) =
-        encProd encBits encBits knStar :=
-      List.take_of_length_le (hKnSupp knStar hknStar)
+    refine congrArg (PMF.bind _) (funext fun encOut =>
+      PMF.bind_congr_on_support _ _ _ fun knStar hknStar => ?_)
+    have htakeStar := List.take_of_length_le (hKnSupp knStar hknStar)
     simp only [htakeStar, (Decoder.pair Decoder.bits Decoder.bits).decode_enc]
-    set ctStar := aead.encrypt knStar.1 (if b then choice.msg₁ else choice.msg₀)
-      choice.aad knStar.2
+    set ctStar := aead.encrypt knStar.1 (if b then choice.msg₁ else choice.msg₀) choice.aad knStar.2
     have hbisim := (ProbOracleComp.runWith_map_fst_of_invariant _ _
-      (fun cache => cache ++ [(choice.info, encProd encBits encBits knStar)])
-      (fun cache => ∀ e ∈ cache, e.1 ≠ choice.info ∧ e.2.length ≤ knCap)
-      (aeadRedPhase2_cache_inv E sampleKN ks aead hKnSupp keys.2 encOut.1 choice.info choice.aad
-        choice.state ctStar knStar)
-      (aeadRedPhase2_handler_bisim E sampleKN ks aead hKnSupp hPtLen keys.2 encOut.1 choice.info
-        choice.aad choice.state ctStar knStar htakeStar)
+      (fun c => c ++ [(choice.info, encProd encBits encBits knStar)])
+      (fun c => ∀ e ∈ c, e.1 ≠ choice.info ∧ e.2.length ≤ knCap)
+      (aeadRedPhase2_cache_inv (E := E) (ks := ks) (aead := aead) (pad := pad)
+        (sk := keys.2) (encStar := encOut.1) (aadStar := choice.aad) (advState := choice.state)
+        (ctStar := ctStar) (knStar := knStar) hKnSupp)
+      (aeadRedPhase2_handler_bisim hKnSupp hPtLen htakeStar)
       (A.guess choice.state encOut.1 ctStar) [] (by simp)).symm
-    have hfin := congrArg (PMF.map fun g => g ^^ b) hbisim
-    simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def] at hfin
-    refine Eq.trans ?_ (hfin.trans ?_)
-    · congr 2
-      funext q state
-      congr 1
-      funext r s
-      simp only [cachedDistOracle, ↓reduceIte, Cslib.memoize]
-      cases List.lookup r.2 s with
-      | some v => rfl
-      | none => simp [pmf_norm]
-    · congr 2
-      funext req cache
-      have hf :
-          (fun (r : Unit × List Bool) (s : Unit) =>
-            let p := (Decoder.pair Decoder.bits Decoder.bits).decode r.2
-            if p == (choice.aad, ctStar) then PMF.pure ([], s)
-            else PMF.pure (encSilentOption encBits (aead.decrypt knStar.1 p.2 p.1 knStar.2), s)) =
-          (fun (r : Unit × List Bool) (s : Unit) =>
-            PMF.pure ((let p := (Decoder.pair Decoder.bits Decoder.bits).decode r.2
-              if p == (choice.aad, ctStar) then []
-              else encSilentOption encBits (aead.decrypt knStar.1 p.2 p.1 knStar.2)), s)) := by
-        funext r s
-        dsimp only
-        split_ifs <;> rfl
-      rw [hf, ProbOracleComp.runWith_pure_state]
-      simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Prod.mk.eta, PMF.bind_pure,
-        Function.comp_def, StateT.run]
-      congr 2
-      funext r
-      split_ifs <;> rfl
+    simpa only [ProbOracleComp.runWith_pure_state, cachedDistOracle, Cslib.memoize,
+      ProbComp.eval_map, ↓reduceIte, List.nil_append, Prod.mk.eta, StateT.run, PMF.map,
+      Function.comp_def, pmf_norm] using congrArg (PMF.map fun g => g ^^ b) hbisim
 
-/-- **Base-mode HPKE `IND-CCA2` concrete security bound** (RFC 9180, Section 6.1; Alwen et al.,
-EUROCRYPT 2021, §5–6): for any correct KEM `E`, KDF key schedule `ks`, nonce-based AEAD `aead`,
-and two-stage adaptive adversary `A` making at most `q₁` Phase-1 queries, the Base-mode HPKE
-`IND-CCA2` distinguishing advantage is bounded by twice the KEM-CCA advantage of
-`hpkeBaseKemRed`, plus the Phase-1 ciphertext-guessing loss `2 * q₁ * γ`, plus twice the KDF-PRF
-advantage of `hpkeBaseKdfRed`, plus the one-time AEAD-CCA advantage of `hpkeBaseAeadRed`. -/
+/-- **Intermediate concrete single-shot Base-mode HPKE `IND-CCA2` reduction bound** (fixed-instance
+advantage inequality, not an asymptotic `Negligible` security theorem; see `#18314` for
+multi-message/asymptotic extensions and primary-source verification against RFC 9180, Section 6.1,
+and Alwen et al., EUROCRYPT 2021, Sections 5–6, locators not verified): for any correct KEM `E`,
+KDF key schedule `ks`, nonce-based AEAD `aead`, and two-stage adaptive adversary `A` making at most
+`q₁` Phase-1 queries, the Base-mode HPKE `IND-CCA2` distinguishing advantage is bounded by twice the
+KEM-CCA advantage of `hpkeBaseKemRed`, plus the Phase-1 ciphertext-guessing loss `2 * q₁ * γ`, plus
+twice the KDF-PRF advantage of `hpkeBaseKdfRed`, plus the one-time AEAD-CCA advantage of
+`hpkeBaseAeadRed`. -/
 theorem hpkeBase_indCca2_adv_le
     (E : KEM (List Bool) (List Bool) (List Bool) (List Bool)) (hCorr : E.Correct)
     (sampleSS : ProbComp (List Bool)) (sampleKN : ProbComp (List Bool × List Bool))
@@ -1068,75 +819,28 @@ theorem hpkeBase_indCca2_adv_le
             (hpkeBaseAeadRed E ks sampleKN aead pad A) false)
           (aeadIndCcaExperiment aead sampleKN valid
             (hpkeBaseAeadRed E ks sampleKN aead pad A) true) := by
-  have hHop1 :
-      Experiment.advantage (hpkeBaseIndCca2Experiment E ks aead valid A false)
-          (hpkeBaseIndCca2Experiment E ks aead valid A true) ≤
-        2 * Experiment.advantage
-            (kemIndCcaExperiment E sampleSS (hpkeBaseKemRed ks aead valid ssLen A) false)
-            (kemIndCcaExperiment E sampleSS (hpkeBaseKemRed ks aead valid ssLen A) true) +
-          Experiment.advantage (baseHybrid1All E sampleSS ks aead valid A false)
-            (baseHybrid1All E sampleSS ks aead valid A true) := by
-    simp only [Experiment.advantage,
-      eval_kemIndCcaExp_false E hCorr sampleSS ks aead valid hSSLen A,
-      eval_kemIndCcaExp_true E sampleSS ks aead valid hSSLen A]
-    exact Game.advantage_le_two_mul_uniform_bool_xor
-      (fun b => ProbComp.eval (hpkeBaseIndCca2Experiment E ks aead valid A b))
-      (fun b => ProbComp.eval (baseHybrid1All E sampleSS ks aead valid A b))
-  have hHop15 :
-      Experiment.advantage (baseHybrid1All E sampleSS ks aead valid A false)
-          (baseHybrid1All E sampleSS ks aead valid A true) ≤
-        2 * (q₁ : ℝ≥0) * γ +
-          Experiment.advantage (baseHybrid1 E sampleSS ks aead valid A false)
-            (baseHybrid1 E sampleSS ks aead valid A true) := by
-    have hF := advantage_baseHybrid1All_baseHybrid1_le E sampleSS ks aead valid A hQ₁ hEncGuess
-      false
-    have hT := advantage_baseHybrid1All_baseHybrid1_le E sampleSS ks aead valid A hQ₁ hEncGuess
-      true
-    calc Experiment.advantage (baseHybrid1All E sampleSS ks aead valid A false)
-            (baseHybrid1All E sampleSS ks aead valid A true)
-        ≤ (q₁ : ℝ≥0) * γ +
-            Experiment.advantage (baseHybrid1 E sampleSS ks aead valid A false)
-              (baseHybrid1 E sampleSS ks aead valid A true) + (q₁ : ℝ≥0) * γ := by
-          game_trans [ProbComp.eval (baseHybrid1 E sampleSS ks aead valid A false),
-            ProbComp.eval (baseHybrid1 E sampleSS ks aead valid A true)] using [hF, le_rfl, hT]
-      _ = 2 * (q₁ : ℝ≥0) * γ +
-            Experiment.advantage (baseHybrid1 E sampleSS ks aead valid A false)
-              (baseHybrid1 E sampleSS ks aead valid A true) := by ring
-  have hHop2 :
-      Experiment.advantage (baseHybrid1 E sampleSS ks aead valid A false)
-          (baseHybrid1 E sampleSS ks aead valid A true) ≤
-        2 * Experiment.advantage
-            (kdfPrfExperiment ks sampleSS sampleKN (hpkeBaseKdfRed E ks aead valid knCap A) false)
-            (kdfPrfExperiment ks sampleSS sampleKN (hpkeBaseKdfRed E ks aead valid knCap A) true) +
-          Experiment.advantage
-            (aeadIndCcaExperiment aead sampleKN valid
-              (hpkeBaseAeadRed E ks sampleKN aead pad A) false)
-            (aeadIndCcaExperiment aead sampleKN valid
-              (hpkeBaseAeadRed E ks sampleKN aead pad A) true) := by
-    simp only [Experiment.advantage,
-      eval_kdfPrfExp_false E sampleSS sampleKN ks aead valid hKnCap A,
-      eval_kdfPrfExp_true E sampleSS sampleKN ks aead valid hKnSupp hPtLen A]
-    exact Game.advantage_le_two_mul_uniform_bool_xor
-      (fun b => ProbComp.eval (baseHybrid1 E sampleSS ks aead valid A b))
-      (fun b => ProbComp.eval (aeadIndCcaExperiment aead sampleKN valid
-        (hpkeBaseAeadRed E ks sampleKN aead pad A) b))
-  calc _ ≤ _ := hHop1
-    _ ≤ 2 * Experiment.advantage
-            (kemIndCcaExperiment E sampleSS (hpkeBaseKemRed ks aead valid ssLen A) false)
-            (kemIndCcaExperiment E sampleSS (hpkeBaseKemRed ks aead valid ssLen A) true) +
-          (2 * (q₁ : ℝ≥0) * γ +
-            (2 * Experiment.advantage
-              (kdfPrfExperiment ks sampleSS sampleKN
-                (hpkeBaseKdfRed E ks aead valid knCap A) false)
-              (kdfPrfExperiment ks sampleSS sampleKN
-                (hpkeBaseKdfRed E ks aead valid knCap A) true) +
-            Experiment.advantage
-              (aeadIndCcaExperiment aead sampleKN valid
-                (hpkeBaseAeadRed E ks sampleKN aead pad A) false)
-              (aeadIndCcaExperiment aead sampleKN valid
-                (hpkeBaseAeadRed E ks sampleKN aead pad A) true))) :=
-        add_le_add le_rfl (hHop15.trans (add_le_add le_rfl hHop2))
-    _ = _ := by ring
+  let gReal b := ProbComp.eval (hpkeBaseIndCca2Experiment E ks aead valid A b)
+  let gH1All b := ProbComp.eval (baseHybrid1All E sampleSS ks aead valid A b)
+  let gH1 b := ProbComp.eval (baseHybrid1 E sampleSS ks aead valid A b)
+  let gAead b := ProbComp.eval (aeadIndCcaExperiment aead sampleKN valid
+    (hpkeBaseAeadRed E ks sampleKN aead pad A) b)
+  have hHop15 : Game.advantage (gH1All false) (gH1All true) ≤
+      2 * (q₁ : ℝ≥0) * γ + Game.advantage (gH1 false) (gH1 true) := by
+    refine le_trans ?_ (le_of_eq (by ring :
+      (q₁ : ℝ≥0) * γ + Game.advantage (gH1 false) (gH1 true) + (q₁ : ℝ≥0) * γ = _))
+    game_trans [gH1 false, gH1 true] using
+      [advantage_baseHybrid1All_baseHybrid1_le E sampleSS ks aead valid A hQ₁ hEncGuess false,
+        le_rfl,
+        advantage_baseHybrid1All_baseHybrid1_le E sampleSS ks aead valid A hQ₁ hEncGuess true]
+  simp only [Experiment.advantage,
+    eval_kemIndCcaExp E hCorr sampleSS ks aead valid hSSLen A false,
+    eval_kemIndCcaExp E hCorr sampleSS ks aead valid hSSLen A true,
+    eval_kdfPrfExp_false E sampleSS sampleKN ks aead valid hKnCap A,
+    eval_kdfPrfExp_true E sampleSS sampleKN ks aead valid hKnSupp hPtLen A,
+    Bool.false_eq_true, ↓reduceIte]
+  simpa only [add_assoc] using (Game.advantage_le_two_mul_uniform_bool_xor gReal gH1All).trans
+    (add_le_add le_rfl (hHop15.trans
+      (add_le_add le_rfl (Game.advantage_le_two_mul_uniform_bool_xor gH1 gAead))))
 
 /-! ### 3. Strict-PPT and strict oracle-PPT efficiency certificates for Base-mode reductions -/
 

@@ -4767,6 +4767,7 @@ public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.AnonymousCreditToken.Invariant
 public import CslibFrontier.Crypto.Computational.NybergRueppelSig.Concrete
 public import CslibFrontier.Crypto.Protocols.VOLE.KOSLinearHash
+public import CslibFrontier.Crypto.Computational.Encryption.NonceBased.Basic
 public import CslibFrontier.GameTheory.Mechanism.FacilityLocation.Basic
 public import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 public import CslibFrontier.Foundations.Probability.Gaussian.ShiftBounds
@@ -15705,6 +15706,7 @@ public import CslibFrontier.Crypto.Protocols.BCS.ROM.KnowledgeSoundness
 public import CslibFrontier.Computability.Machines.Memory.SingleTape
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Jacobi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
+public import CslibFrontier.Crypto.Primitives.ByteString.Ascii
 public import CslibFrontier.Computability.Probabilistic.DistributionalSearch
 public import CslibFrontier.Algorithms.Lean.Query.Matroid.Greedy
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WindowedParts
@@ -16310,6 +16312,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.Certif
 public import CslibFrontier.Computability.Circuit.SourceComplexity
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.PermutationCycles
 public import CslibFrontier.Computability.MCSP.AntiChecker.Threshold
+public import CslibFrontier.Crypto.Primitives.ByteString.Bits
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.LookupRun
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.RawControllerPoint
 public import CslibFrontier.Computability.QueryComplexity.Quantum.UnknownSearch

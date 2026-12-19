@@ -7,40 +7,53 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Primitives.ByteString.Bits
 public import CslibFrontier.Crypto.Protocols.HPKE.AuthSecurity
 public import CslibFrontier.Crypto.Protocols.HPKE.Spec
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunLog
+import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# RFC 9180 HPKE Security Suite: DHKEM Word-Level Instantiation and Non-Vacuity Witnesses
+# RFC 9180 HPKE Word-Level Instantiation and Concrete Single-Shot Non-Vacuity Witnesses
 
 This module re-exports `Spec`, `BaseSecurity` (`hpkeBase_indCca2_adv_le`), and `AuthSecurity`
-(`hpkeAuth_indCca2_adv_le`, `hpkeAuth_senderAuth_adv_le`), and connects the RFC 9180 byte-level
-protocol specification to the word-level security reductions:
+(`hpkeAuth_indCca2_adv_le`, `hpkeAuth_senderAuth_adv_le`), connecting the byte-level RFC 9180
+(`Spec.lean`, locator not verified) primitives to the **intermediate concrete single-shot reduction
+layer** over bit words:
 
-1. **Strict byte/bit boundary (no trailing-bit malleability):** reuses `Cslib.Crypto.bytesToBitsBE`,
-   `Cslib.Crypto.byteBitsBE`, `Cslib.Crypto.byteOfBitsBE`, and `Cslib.BitString.binaryWord` /
-   `binaryValue`, adding a strict exact-byte decoder `bitsToBytesBE?` (rejecting non-byte-aligned
-   bit strings) and an injective ISO/IEC 7816-4 (`10*`) encoder `bitsToBytesISO` for arbitrary
-   bit-string `info` contexts.
+1. **Prime-order scalar codec and shared byte/bit codecs:** reuses `Cslib.Crypto.bytesToBitsBE`,
+   `Cslib.Crypto.bytesToBitsBE_injective`, `Cslib.Crypto.bitsToBytesBE?`, and
+   `Cslib.Crypto.bitsToBytesISO` (`CslibFrontier.Crypto.Primitives.ByteString.Bits`), adding the
+   fixed-width `(ZMod q)ˣ` scalar codec `encScalarZMod`/`decScalarZMod`.
 2. **RFC 9180 `DHKEMParams` and `HPKESuiteParams` word-level instantiation:** bridges byte-level
    `DHKEMParams` and `HPKESuiteParams` from `Spec.lean` to word-level `KEM`, `AuthKEM`,
    key-schedule, and AEAD components, proving exact Base and Auth correctness
-   (`dhkemToWordKEM_correct`, `dhkemToWordAuthKEM_correct`), decapsulation and key-schedule length
-   bounds, and the prime-order encapsulation-guessing bound `γ = (q - 1)⁻¹`
+   (`dhkemToWordKEM_correct`, `dhkemToWordAuthKEM_correct`), exact decapsulation and key-schedule
+   length bounds (`dhkemToWordKEM_decaps_length`, `dhkemToWordAuthKEM_decaps_length`,
+   `toWordKeySchedule_length_le`), and the prime-order encapsulation-guessing bound `γ = (q - 1)⁻¹`
    (`dhkemToWordKEM_encGuess_le`, `dhkemToWordAuthKEM_encGuess_le`).
 3. **Concrete finite non-vacuity witnesses (`private example`s):** `ZMod 7` instantiations with
    distinct byte-aligned plaintexts discharging every hypothesis of `hpkeBase_indCca2_adv_le` and
    `hpkeAuth_indCca2_adv_le` in the non-trivial regime `2 * q₁ * γ = 1/3 < 1`,
    `hpkeAuth_senderAuth_adv_le`, and `isOraclePPTOn_hpkeBaseKemRed` on a concrete 1-query adversary.
 
+## Scope and open follow-ups
+
+The `HPKESuiteParams.toWordKeySchedule` bridge encodes arbitrary bit-string `infoBits` injectively
+into bytes via ISO/IEC 7816-4 (`10*`) padding (`Cslib.Crypto.bitsToBytesISO`), which appends a
+`10*` sentinel byte even to byte-aligned inputs; thus `Spec.lean`'s raw-byte `openBase`/`openAuth`
+and the word-level games over `toWordKeySchedule` differ on `info` encoding and do not yet have an
+end-to-end byte-level equivalence theorem. That byte-level bridge, multi-message/adaptive security,
+PSK/AuthPSK modes, asymptotic `Negligible` security theorems from `assumptions.md`, and independent
+primary-source verification against RFC 9180 / Alwen et al. (EUROCRYPT 2021) with
+`CslibFrontierResults/` registration are tracked in `#18314`.
+
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.HPKE.bitsToBytesBE?`, `Cslib.Crypto.Protocols.HPKE.bitsToBytesISO`:
-  strict exact-byte decoder and injective ISO/IEC 7816-4 bit-to-byte encoder.
 * `Cslib.Crypto.Protocols.HPKE.encScalarZMod`, `Cslib.Crypto.Protocols.HPKE.decScalarZMod`:
   fixed-width prime-order scalar codec over `(ZMod q)ˣ`.
 * `Cslib.Crypto.Protocols.HPKE.DHKEMParams.toWordKEM`,
@@ -50,14 +63,11 @@ protocol specification to the word-level security reductions:
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.HPKE.bitsToBytesBE?_bytesToBitsBE`,
-  `Cslib.Crypto.Protocols.HPKE.bytesToBitsBE_of_bitsToBytesBE?_eq_some`,
-  `Cslib.Crypto.Protocols.HPKE.bitsToBytesBE?_eq_none_of_not_dvd`,
-  `Cslib.Crypto.Protocols.HPKE.bitsToBytesISO_injective`: exact strict byte/bit boundary lemmas.
+* `Cslib.Crypto.Protocols.HPKE.decScalarZMod_encScalarZMod`: scalar codec round trip.
 * `Cslib.Crypto.Protocols.HPKE.dhkemToWordKEM_correct`,
   `Cslib.Crypto.Protocols.HPKE.dhkemToWordAuthKEM_correct`,
-  `Cslib.Crypto.Protocols.HPKE.dhkemToWordKEM_decaps_length_le`,
-  `Cslib.Crypto.Protocols.HPKE.dhkemToWordAuthKEM_decaps_length_le`,
+  `Cslib.Crypto.Protocols.HPKE.dhkemToWordKEM_decaps_length`,
+  `Cslib.Crypto.Protocols.HPKE.dhkemToWordAuthKEM_decaps_length`,
   `Cslib.Crypto.Protocols.HPKE.dhkemToWordKEM_encGuess_le`,
   `Cslib.Crypto.Protocols.HPKE.dhkemToWordAuthKEM_encGuess_le`,
   `Cslib.Crypto.Protocols.HPKE.toWordKeySchedule_length_le`: RFC 9180 instantiation lemmas.
@@ -65,9 +75,9 @@ protocol specification to the word-level security reductions:
 ## References
 
 * R. Barnes, K. Bhargavan, B. Lipp, and C. Wood, *Hybrid Public Key Encryption*, IETF RFC 9180,
-  February 2022, Sections 4–6.
+  February 2022, Sections 4–6 (locator not verified).
 * J. Alwen, B. Blanchet, E. Hauck, E. Kiltz, B. Lipp, and D. Riepel, *Analysing the HPKE
-  Standard*, EUROCRYPT 2021, Sections 3–6.
+  Standard*, EUROCRYPT 2021, Sections 3–6 (locator not verified).
 -/
 
 public section
@@ -75,112 +85,9 @@ public section
 namespace Cslib.Crypto.Protocols.HPKE
 
 open Cslib Cslib.BitString Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
-open Cslib.Crypto.Protocols.PAKE.PQPAKE
 open scoped NNReal
 
-/-! ### 1. Strict byte/bit conversions and prime-order scalar codec -/
-
-/-- Strict big-endian bit-to-byte decoder: splits a bit string into 8-bit big-endian bytes and
-returns `none` whenever its length is not a multiple of 8 (preventing trailing-bit malleability). -/
-@[expose] def bitsToBytesBE? : List Bool → Option (List Byte)
-  | [] => some []
-  | b₀ :: b₁ :: b₂ :: b₃ :: b₄ :: b₅ :: b₆ :: b₇ :: rest =>
-      (bitsToBytesBE? rest).map (byteOfBitsBE [b₀, b₁, b₂, b₃, b₄, b₅, b₆, b₇] :: ·)
-  | _ => none
-
-/-- `bitsToBytesBE?` left-inverts `Cslib.Crypto.bytesToBitsBE`. -/
-@[simp] theorem bitsToBytesBE?_bytesToBitsBE (bs : List Byte) :
-    bitsToBytesBE? (bytesToBitsBE bs) = some bs := by
-  induction bs with
-  | nil => rfl
-  | cons b tl ih =>
-    have hlen : (byteBitsBE b).length = 8 := length_binaryWord b.isLt
-    have ⟨b₀, b₁, b₂, b₃, b₄, b₅, b₆, b₇, hbits⟩ :
-        ∃ b₀ b₁ b₂ b₃ b₄ b₅ b₆ b₇, byteBitsBE b = [b₀, b₁, b₂, b₃, b₄, b₅, b₆, b₇] := by
-      rcases h : byteBitsBE b with
-        _ | ⟨b₀, _ | ⟨b₁, _ | ⟨b₂, _ | ⟨b₃, _ | ⟨b₄, _ | ⟨b₅, _ | ⟨b₆, _ | ⟨b₇, _ | _⟩⟩⟩⟩⟩⟩⟩⟩ <;>
-        simp [h] at hlen ⊢
-    have hbyte : byteOfBitsBE [b₀, b₁, b₂, b₃, b₄, b₅, b₆, b₇] = b := by
-      rw [← hbits, byteOfBitsBE_byteBitsBE]
-    simp only [bytesToBitsBE, hbits, List.cons_append, List.nil_append, bitsToBytesBE?, ih,
-      Option.map_some, hbyte]
-
-/-- Every accepted input to `bitsToBytesBE?` round-trips back to the exact original bit string,
-ruling out any trailing-bit aliasing. -/
-theorem bytesToBitsBE_of_bitsToBytesBE?_eq_some :
-    ∀ {bits : List Bool} {bs : List Byte}, bitsToBytesBE? bits = some bs →
-      bytesToBitsBE bs = bits
-  | [], _, h => by
-    simp only [bitsToBytesBE?, Option.some.injEq] at h
-    subst h; rfl
-  | b₀ :: b₁ :: b₂ :: b₃ :: b₄ :: b₅ :: b₆ :: b₇ :: rest, _, h => by
-    simp only [bitsToBytesBE?, Option.map_eq_some_iff] at h
-    obtain ⟨tl, htl, rfl⟩ := h
-    have ih := bytesToBitsBE_of_bitsToBytesBE?_eq_some htl
-    simp only [bytesToBitsBE, byteBitsBE_byteOfBitsBE [b₀, b₁, b₂, b₃, b₄, b₅, b₆, b₇] rfl, ih,
-      List.cons_append, List.nil_append]
-  | [_], _, h | [_, _], _, h | [_, _, _], _, h | [_, _, _, _], _, h
-  | [_, _, _, _, _], _, h | [_, _, _, _, _, _], _, h | [_, _, _, _, _, _, _], _, h => by
-    simp [bitsToBytesBE?] at h
-
-/-- `bitsToBytesBE?` rejects every bit string whose length is not divisible by 8. -/
-theorem bitsToBytesBE?_eq_none_of_not_dvd {bits : List Bool} (h : bits.length % 8 ≠ 0) :
-    bitsToBytesBE? bits = none := by
-  cases hdec : bitsToBytesBE? bits with
-  | none => rfl
-  | some bs =>
-    exfalso
-    have hbits := bytesToBitsBE_of_bitsToBytesBE?_eq_some hdec
-    have hlen : bits.length = 8 * bs.length := by rw [← hbits, length_bytesToBitsBE]
-    omega
-
-/-- `Cslib.Crypto.bytesToBitsBE` is injective. -/
-theorem bytesToBitsBE_injective : Function.Injective bytesToBitsBE := fun _ _ h =>
-  Option.some.inj (by rw [← bitsToBytesBE?_bytesToBitsBE, ← bitsToBytesBE?_bytesToBitsBE, h])
-
-/-- Injective ISO/IEC 7816-4 (`10*`) encoding of an arbitrary bit string into a byte list: appends
-a single `true` sentinel bit followed by `0..7` `false` bits to reach an exact 8-bit boundary, then
-packs each 8-bit chunk via `Cslib.Crypto.bitsToFixedBytesBE`. -/
-@[expose] def bitsToBytesISO (bits : List Bool) : List Byte :=
-  let padded := bits ++ [true] ++ List.replicate (7 - bits.length % 8) false
-  (bitsToFixedBytesBE (padded.length / 8) padded).toList
-
-private theorem replicate_false_cons_true_inj {k₁ k₂ : ℕ} {u₁ u₂ : List Bool}
-    (h : List.replicate k₁ false ++ true :: u₁ = List.replicate k₂ false ++ true :: u₂) :
-    k₁ = k₂ ∧ u₁ = u₂ := by
-  induction k₁ generalizing k₂ with
-  | zero =>
-    cases k₂ with
-    | zero => simpa using h
-    | succ k₂ => simp [List.replicate_succ] at h
-  | succ k₁ ih =>
-    cases k₂ with
-    | zero => simp [List.replicate_succ] at h
-    | succ k₂ =>
-      simp only [List.replicate_succ, List.cons_append, List.cons.injEq, true_and] at h
-      obtain ⟨rfl, rfl⟩ := ih h
-      exact ⟨rfl, rfl⟩
-
-/-- `bitsToBytesISO` is injective across all bit strings, preventing trailing-bit collisions on
-arbitrary bit-string contexts (such as HPKE `info`). -/
-theorem bitsToBytesISO_injective : Function.Injective bitsToBytesISO := by
-  intro u v h
-  have hpadLen (w : List Bool) :
-      (w ++ [true] ++ List.replicate (7 - w.length % 8) false).length =
-        8 * ((w ++ [true] ++ List.replicate (7 - w.length % 8) false).length / 8) := by
-    simp only [List.length_append, List.length_singleton, List.length_replicate]
-    omega
-  have hu := bytesToBitsBE_bitsToFixedBytesBE _ _ (hpadLen u)
-  have hv := bytesToBitsBE_bitsToFixedBytesBE _ _ (hpadLen v)
-  have hbits : u ++ [true] ++ List.replicate (7 - u.length % 8) false =
-      v ++ [true] ++ List.replicate (7 - v.length % 8) false := by
-    rw [← hu, ← hv]
-    exact congrArg bytesToBitsBE h
-  have hrev := congrArg List.reverse hbits
-  simp only [List.reverse_append, List.reverse_replicate, List.reverse_cons,
-    List.nil_append, List.append_assoc, List.cons_append] at hrev
-  have ⟨_, hrevEq⟩ := replicate_false_cons_true_inj hrev
-  exact List.reverse_injective hrevEq
+/-! ### 1. Prime-order scalar codec -/
 
 /-- Fixed-width big-endian binary encoding of a prime-order scalar `sk : (ZMod q)ˣ` using
 `Cslib.BitString.binaryWord`. -/
@@ -286,23 +193,23 @@ theorem dhkemToWordAuthKEM_correct {q : ℕ} [Fact q.Prime]
   simp only [decScalarZMod_encScalarZMod, Option.bind_some, bitsToBytesBE?_bytesToBitsBE, hdec,
     Option.map_some]
 
-/-- Decapsulation shared-secret bit-length bound for `DHKEMParams.toWordKEM`. -/
-theorem dhkemToWordKEM_decaps_length_le {q : ℕ} [Fact q.Prime]
+/-- Exact decapsulation shared-secret bit length for `DHKEMParams.toWordKEM`. -/
+theorem dhkemToWordKEM_decaps_length {q : ℕ} [Fact q.Prime]
     {G : Type*} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
     (p : DHKEMParams q G) (sk c ss : List Bool) (h : p.toWordKEM.decaps sk c = some ss) :
-    ss.length ≤ 8 * p.nSecret := by
+    ss.length = 8 * p.nSecret := by
   simp only [DHKEMParams.toWordKEM, Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
   obtain ⟨skR, _, encBytes, _, bs, hdec, rfl⟩ := h
   simp only [DHKEMParams.decap, Option.map_eq_some_iff] at hdec
   obtain ⟨_, _, hres⟩ := hdec
   rw [← hres, length_bytesToBitsBE, DHKEMParams.extractAndExpand_length]
 
-/-- Decapsulation shared-secret bit-length bound for `DHKEMParams.toWordAuthKEM`. -/
-theorem dhkemToWordAuthKEM_decaps_length_le {q : ℕ} [Fact q.Prime]
+/-- Exact decapsulation shared-secret bit length for `DHKEMParams.toWordAuthKEM`. -/
+theorem dhkemToWordAuthKEM_decaps_length {q : ℕ} [Fact q.Prime]
     {G : Type*} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
     (p : DHKEMParams q G) (enc skR pkS ss : List Bool)
     (h : p.toWordAuthKEM.authDecap enc skR pkS = some ss) :
-    ss.length ≤ 8 * p.nSecret := by
+    ss.length = 8 * p.nSecret := by
   simp only [DHKEMParams.toWordAuthKEM, Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
   obtain ⟨sk, _, encBytes, _, pkSBytes, _, bs, hdec, rfl⟩ := h
   simp only [DHKEMParams.authDecap, Option.bind_eq_bind, Option.pure_def,
@@ -319,38 +226,24 @@ private theorem pkOfSk_injective {q : ℕ} [Fact q.Prime]
   simp only [DHKEMParams.pkOfSk, p.decode_encode, Option.some.injEq] at hser
   exact Units.ext (smul_left_injective (ZMod q) hg hser)
 
-private theorem uniform_injective_eq_le {α β : Type} [Fintype α] [Nonempty α] [DecidableEq β]
-    {f : α → β} (hf : Function.Injective f) (target : β) :
-    Pr[(fun a => decide (f a = target)) <$> ProbComp.uniform α] ≤
-      ((Fintype.card α : ℝ))⁻¹ := by
-  simp only [ProbComp.eval_map, ProbComp.eval_uniform, PMF.map_apply, PMF.uniformOfFintype_apply]
-  by_cases hex : ∃ a₀ : α, f a₀ = target
-  · obtain ⟨a₀, ha₀⟩ := hex
-    have htsum :
-        (∑' a : α, if true = decide (f a = target) then (Fintype.card α : ENNReal)⁻¹ else 0) =
-          (Fintype.card α : ENNReal)⁻¹ := by
-      rw [tsum_eq_single a₀]
-      · simp [ha₀]
-      · intro a hne
-        have : f a ≠ target := fun h => hne (hf (h.trans ha₀.symm))
-        simp [this]
-    rw [htsum, ENNReal.toReal_inv, ENNReal.toReal_natCast]
-  · have hzero :
-        (∑' a : α, if true = decide (f a = target) then (Fintype.card α : ENNReal)⁻¹ else 0) =
-          0 := by
-      rw [tsum_eq_zero_iff]
-      intro a
-      have : f a ≠ target := fun h => hex ⟨a, h⟩
-      simp [this]
-    rw [hzero, ENNReal.toReal_zero]
-    positivity
-
-private theorem card_units_zmod_prime (q : ℕ) [Fact q.Prime] :
-    (Fintype.card (ZMod q)ˣ : ℝ) = (q - 1 : ℝ) := by
-  have hprime : q.Prime := Fact.out
-  have h1 : Fintype.card (ZMod q)ˣ = q - 1 := by
-    rw [ZMod.card_units_eq_totient, Nat.totient_prime hprime]
-  rw [h1, Nat.cast_sub hprime.one_le, Nat.cast_one]
+private theorem uniform_pkOfSk_eq_le {q : ℕ} [Fact q.Prime]
+    {G : Type*} [AddCommGroup G] [Module (ZMod q) G]
+    (p : DHKEMParams q G) (hg : p.g ≠ 0) (c : List Bool) :
+    Pr[(fun skE : (ZMod q)ˣ => decide (bytesToBitsBE (p.pkOfSk skE) = c)) <$>
+      ProbComp.uniform (ZMod q)ˣ] ≤ ((q - 1 : ℝ))⁻¹ := by
+  have hinj : Function.Injective (fun skE : (ZMod q)ˣ => bytesToBitsBE (p.pkOfSk skE)) :=
+    bytesToBitsBE_injective.comp (pkOfSk_injective p hg)
+  have hle : ((PMF.uniformOfFintype (ZMod q)ˣ).bind fun skE =>
+      PMF.pure (decide (bytesToBitsBE (p.pkOfSk skE) = c))) true ≤
+      (Fintype.card (ZMod q)ˣ : ENNReal)⁻¹ :=
+    Probability.PMF.uniformOfFintype_bind_pure_apply_true_le fun _ hx _ hy =>
+      hinj ((of_decide_eq_true hx).trans (of_decide_eq_true hy).symm)
+  ennreal_to_real at hle
+  have hcard : (Fintype.card (ZMod q)ˣ : ℝ) = (q - 1 : ℝ) := by
+    have hprime : q.Prime := Fact.out
+    rw [ZMod.card_units_eq_totient, Nat.totient_prime hprime, Nat.cast_sub hprime.one_le,
+      Nat.cast_one]
+  simpa only [ProbComp.eval_map, ProbComp.eval_uniform, PMF.map, Function.comp_def, hcard] using hle
 
 /-- **Prime-order encapsulation-guessing bound for Base-mode `DHKEMParams.toWordKEM`**: when
 `p.g ≠ 0` in a `ZMod q`-module with prime `q`, any fixed candidate encapsulation `c` matches a
@@ -378,12 +271,9 @@ theorem dhkemToWordKEM_encGuess_le {q : ℕ} [Fact q.Prime]
       exact congrArg DHKEMEncapOutput.enc hmk.symm
     simp only [henc, hencOut, ProbComp.eval_pure, PMF.pure_map]
     rfl
-  have hinj : Function.Injective (fun skE : (ZMod q)ˣ => bytesToBitsBE (p.pkOfSk skE)) :=
-    bytesToBitsBE_injective.comp (pkOfSk_injective p hg)
   change ((ProbComp.eval _) true).toReal ≤ _
   rw [heq]
-  have hle := uniform_injective_eq_le hinj c
-  rwa [card_units_zmod_prime q] at hle
+  exact uniform_pkOfSk_eq_le p hg c
 
 /-- **Prime-order encapsulation-guessing bound for Auth-mode `DHKEMParams.toWordAuthKEM`**: any
 fixed candidate encapsulation `c` matches a fresh authenticated encapsulation with probability at
@@ -415,17 +305,18 @@ theorem dhkemToWordAuthKEM_encGuess_le {q : ℕ} [Fact q.Prime]
       exact congrArg DHKEMEncapOutput.enc hmk.symm
     simp only [henc, hencOut, ProbComp.eval_pure, PMF.pure_map]
     rfl
-  have hinj : Function.Injective (fun skE : (ZMod q)ˣ => bytesToBitsBE (p.pkOfSk skE)) :=
-    bytesToBitsBE_injective.comp (pkOfSk_injective p hg)
   change ((ProbComp.eval _) true).toReal ≤ _
   rw [heq]
-  have hle := uniform_injective_eq_le hinj c
-  rwa [card_units_zmod_prime q] at hle
+  exact uniform_pkOfSk_eq_le p hg c
 
 /-- Word-level key-schedule function induced by `HPKESuiteParams.keySchedule` (with empty PSK for
 Base or Auth mode): decodes byte-aligned shared secrets via `bitsToBytesBE?` and encodes arbitrary
-bit-string `infoBits` injectively via `bitsToBytesISO`, returning
-`(bytesToBitsBE key, bytesToBitsBE baseNonce)`. -/
+bit-string `infoBits` injectively via `Cslib.Crypto.bitsToBytesISO`, returning
+`(bytesToBitsBE key, bytesToBitsBE baseNonce)`.
+
+Note that `bitsToBytesISO` appends a `10*` sentinel byte even when `infoBits` is byte-aligned, so
+this word-level schedule does not agree verbatim with `Spec.lean`'s raw-byte `openBase`/`openAuth`
+on raw `info` bytes; bridging the two encodings is tracked in `#18314`. -/
 @[expose] def HPKESuiteParams.toWordKeySchedule (suite : HPKESuiteParams) (mode : HPKEMode)
     (ssBits infoBits : List Bool) : List Bool × List Bool :=
   match bitsToBytesBE? ssBits with
@@ -588,7 +479,7 @@ private example :
       (fun pk => ProbOracleComp.IsQueryBounded.query_bind_pure _ _)
       hEnc
       (fun sk c ss h => by
-        simpa [toyDHKEM] using dhkemToWordKEM_decaps_length_le toyDHKEM sk c ss h)
+        simpa [toyDHKEM] using (dhkemToWordKEM_decaps_length toyDHKEM sk c ss h).le)
       (fun ss info => by
         simpa [toySuite] using toWordKeySchedule_length_le toySuite .modeBase ss info)
       (fun kn hkn => by supp_cases hkn; decide)
@@ -654,7 +545,7 @@ private example :
       (fun pub => ProbOracleComp.IsQueryBounded.query_bind_pure _ _)
       hEnc
       (fun enc skR pkS ss h => by
-        simpa [toyDHKEM] using dhkemToWordAuthKEM_decaps_length_le toyDHKEM enc skR pkS ss h)
+        simpa [toyDHKEM] using (dhkemToWordAuthKEM_decaps_length toyDHKEM enc skR pkS ss h).le)
       (fun ss info => by
         simpa [toySuite] using toWordKeySchedule_length_le toySuite .modeAuth ss info)
       (fun kn hkn => by supp_cases hkn; decide)
@@ -696,7 +587,7 @@ private example :
     (pure (List.replicate 16 false)) (pure (List.replicate 16 false, List.replicate 16 false))
     (toySuite.toWordKeySchedule .modeAuth) toySuite.toWordAEAD _ (ssLen := 16) (knCap := 49)
     (fun enc sk pk ss h => by
-      simpa [toyDHKEM] using dhkemToWordAuthKEM_decaps_length_le toyDHKEM enc sk pk ss h)
+      simpa [toyDHKEM] using (dhkemToWordAuthKEM_decaps_length toyDHKEM enc sk pk ss h).le)
     (fun ss hss => by supp_cases hss; decide)
     (fun ss info => by
       simpa [toySuite] using toWordKeySchedule_length_le toySuite .modeAuth ss info)

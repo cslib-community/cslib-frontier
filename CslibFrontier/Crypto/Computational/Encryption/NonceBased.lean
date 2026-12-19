@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
 public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
+public import CslibFrontier.Crypto.Computational.Encryption.NonceBased.Basic
 public import CslibFrontier.Crypto.Computational.TwoStage
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.Oracle.Codec
@@ -92,30 +93,11 @@ namespace Cslib.Crypto
 
 open Probability Turing.MultiTapeTM
 
-/-- A deterministic nonce-based symmetric cipher with key space `K`, message space `M`,
-associated-data space `D`, ciphertext space `C`, and nonce space `N` ([BonehShoup2023],
-Section 5.5, printed pp. 201–202, for `D = Unit`; Section 9.5, printed p. 378, with associated
-data). -/
-structure NonceCipher (K M D C N : Type) where
-  /-- Deterministically encrypt message `m` with associated data `d` and nonce `nonce` under key
-  `k`. -/
-  encrypt : K → M → D → N → C
-  /-- Deterministically decrypt ciphertext `c` with associated data `d` and nonce `nonce` under
-  key `k`, returning `none` on rejection. -/
-  decrypt : K → C → D → N → Option M
-
 namespace NonceCipher
 
 section Typed
 
 variable {K M D C N : Type}
-
-/-- Perfect decryption correctness ([BonehShoup2023], Section 5.5, printed p. 202; Section 9.5,
-printed p. 378): decrypting a ciphertext under the same key, associated data, and nonce recovers
-the plaintext. -/
-@[expose]
-def Correct (E : NonceCipher K M D C N) : Prop :=
-  ∀ k m d nonce, E.decrypt k (E.encrypt k m d nonce) d nonce = some m
 
 /-- Stateful left-or-right challenge oracle for `NonceCipher.cpaExperiment`, totalizing the
 equal-length and unique-nonce query rules of [BonehShoup2023], Section 5.5, Attack Game 5.3
