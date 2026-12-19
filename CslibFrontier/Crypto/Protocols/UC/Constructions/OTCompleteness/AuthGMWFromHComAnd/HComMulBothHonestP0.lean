@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.Aut
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulBothHonestDrivers
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulSimProps
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Foundations.Logic.Function.UpdateKernel
 import CslibFrontier.Languages.Probabilistic.Oracle.Lens.Uniform
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PMFSwap
@@ -24,8 +25,9 @@ party-`0` outer network `MulNetQ` action in the library's call-bounded, static-c
 pull-only UC execution model (not full `eval_exec`, `Realizes`, or running-time bounds). All nine
 theorems handle corrupt party `0` (`0 ∈ C`) unconditionally via matching pure no-op branches;
 `initR`, `startOT0`, `verifyChal2`, `openD`, `finish0`, and `abort0` require no honesty hypothesis
-on party `1`, whereas `respondChal1`, `sendChal2`, and `commitU` require `1 ∉ C`. The ten
-party-`1` outer steps and full both-honest `eval_exec` / `Realizes` assembly remain open under
+on party `1`, whereas `respondChal1`, `sendChal2`, and `commitU` require `1 ∉ C`. The sibling
+modules `HComMulBothHonestP1` and `HComMulBothHonest` assemble the party-`1` outer steps and
+both-honest `eval_exec`; corrupted-party-`0` (`C = {0}`) and full `Realizes` remain open under
 `#1212`.
 
 ## Main results
@@ -96,13 +98,6 @@ private theorem bhChalLens_set (isU p2 : Bool) {c κ : ℕ} (m : Fin c) (j : Fin
   cases isU <;> cases p2 <;> rfl
 
 /-! ### Party-`0` slot-lookup and outer-step helpers -/
-
-private theorem bh_update2_ne {α : Type*} {f : ℕ → ℕ → α} {mId j m j' : ℕ} {v : α}
-    (h : m = mId → j' ≠ j) :
-    Function.update f mId (Function.update (f mId) j v) m j' = f m j' := by
-  rcases eq_or_ne m mId with rfl | hme
-  · rw [Function.update_self, Function.update_of_ne (h rfl)]
-  · rw [Function.update_of_ne hme]
 
 private theorem bh_bits_slotR {c κ m : ℕ} {C : Finset (Fin 2)} {hS hF : HComAndState} (e : MulEff)
     (h0 : (0 : Fin 2) ∉ C) (hs : ((hS.hcom.bank 0).bits (slotR c κ m)).isSome = true) :
@@ -391,13 +386,14 @@ theorem bh_step_initR {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} (mId :
       Bool.and_self, realOuterEval_sample_bind]
     refine congrArg (PMF.bind unifBool.eval) (funext fun R => ?_)
     set ω' := (bhLensRBit ⟨mId, hm⟩).set ω R
-    have ⟨hhc, hot, hp1, hrbEq, hodEq⟩ := bh_mkReal_congr_parts h0
-      (bh_mkReal_congr_coins (ω₁ := ω) (ω₂ := ω') hInv
+    have hmk : mkRealState (cap κ) κ C sS sF (bhEff sS sF ω) =
+        mkRealState (cap κ) κ C sS sF (bhEff sS sF ω') := by
+      refine bh_mkReal_congr_coins (ω₁ := ω) (ω₂ := ω') hInv
         (fun m hm' hs => by by_cases h : (⟨m, hm'⟩ : Fin (cap κ)) = ⟨mId, hm⟩ <;> simp_all [ω'])
-        (fun m hm' _ _ _ => by by_cases h : (⟨m, hm'⟩ : Fin (cap κ)) = ⟨mId, hm⟩ <;> simp [ω', h])
-        (fun m hm' _ _ _ => by by_cases h : (⟨m, hm'⟩ : Fin (cap κ)) = ⟨mId, hm⟩ <;> simp [ω', h])
-        (fun m hm' _ _ _ => by by_cases h : (⟨m, hm'⟩ : Fin (cap κ)) = ⟨mId, hm⟩ <;> simp [ω', h])
-        (fun m hm' _ _ _ => by by_cases h : (⟨m, hm'⟩ : Fin (cap κ)) = ⟨mId, hm⟩ <;> simp [ω', h]))
+        ?_ ?_ ?_ ?_ <;>
+        exact fun m hm' _ _ _ => by
+          by_cases h : (⟨m, hm'⟩ : Fin (cap κ)) = ⟨mId, hm⟩ <;> simp [ω', h]
+    have ⟨hhc, hot, hp1, hrbEq, hodEq⟩ := bh_mkReal_congr_parts h0 hmk
     rw [realOuterEval_bind_of_pure (runFrom_eager_qHComAnd h0 _ _), realOuterEval_pure]
     have hRval' : (bhEff sS sF ω').r mId = R := by simp [bhEff, bhEffR, hm, hbd, ω']
     have hRval : (bhEff sS sF ω').aux (cap κ) κ 0 (slotR (cap κ) κ mId) = R :=
@@ -452,7 +448,7 @@ private theorem bh_startOT0_inv {c κ mId j : ℕ} {C : Finset (Fin 2)}
         hf1.2.2.2.1 _ fun _ ht => slotR_ne_slotMaskR hj ht]
       exact hs.rBitSlot hm'
     otDataImp := fun j' h => if hp : m = mId ∧ j' = j then ⟨hp.2 ▸ hj, hp.1 ▸ hrb⟩
-      else hs.otDataImp j' (by simpa only [bh_update2_ne fun hme hje => hp ⟨hme, hje⟩] using h)
+      else hs.otDataImp j' (by simpa only [Function.update_update_apply_of_ne hp] using h)
     otDataSlotR := fun hm' j' hj' t ht => by
       rw [hf2.2.2.2.1 _ fun _ ht' => slotMaskR_ne_slotMaskU hj' ht hj ht']
       by_cases hp : m = mId ∧ j' = j
@@ -460,7 +456,7 @@ private theorem bh_startOT0_inv {c κ mId j : ℕ} {C : Finset (Fin 2)}
         simpa using hf1.2.2.2.2 t ht ((hInv.hcom.capS 0).symm ▸ slotMaskR_lt hm hj ht)
       · rw [hf1.2.2.2.1 _ fun _ ht' he =>
           hp ⟨(slotMaskR_inj hj' ht hj ht' he).1, (slotMaskR_inj hj' ht hj ht' he).2.1⟩]
-        simpa only [bh_update2_ne fun hme hje => hp ⟨hme, hje⟩] using hs.otDataSlotR hm' j' hj' t ht
+        simpa only [Function.update_update_apply_of_ne hp] using hs.otDataSlotR hm' j' hj' t ht
     otDataSlotU := fun hm' j' hj' t ht => by
       by_cases hp : m = mId ∧ j' = j
       · rcases hp with ⟨rfl, rfl⟩
@@ -469,7 +465,7 @@ private theorem bh_startOT0_inv {c κ mId j : ℕ} {C : Finset (Fin 2)}
       · rw [hf2.2.2.2.1 _ fun _ ht' he =>
             hp ⟨(slotMaskU_inj hj' ht hj ht' he).1, (slotMaskU_inj hj' ht hj ht' he).2.1⟩,
           hf1.2.2.2.1 _ fun _ ht' => (slotMaskR_ne_slotMaskU hj ht' hj' ht).symm]
-        simpa only [bh_update2_ne fun hme hje => hp ⟨hme, hje⟩] using hs.otDataSlotU hm' j' hj' t ht
+        simpa only [Function.update_update_apply_of_ne hp] using hs.otDataSlotU hm' j' hj' t ht
     recvVImp := fun j' h => let r := hs.recvVImp j' h; ⟨r.1, hodExt m j' r.2.1, r.2.2⟩
     recvVSlotC := fun hm' j' hj' => hb1 ▸ hs.recvVSlotC hm' j' hj'
     recvVSlotV := fun hm' j' hj' t ht => hb1 ▸ hs.recvVSlotV hm' j' hj' t ht
@@ -661,7 +657,7 @@ private theorem bh_eff_chal_eq (p2 : Bool) {c κ mId j : ℕ} (hm : mId < c) (hj
     · have hd : (if is2 then sS'.chal2Data else sS'.chal1Data) m' j' =
           (if is2 then sS.chal2Data else sS.chal1Data) m' j' := by
         rcases eq_or_ne is2 p2 with rfl | hne
-        · cases is2 <;> exact bh_update2_ne fun hm2 hj2 => hp ⟨rfl, hm2, hj2⟩
+        · cases is2 <;> exact Function.update_update_apply_of_ne fun h => hp ⟨rfl, h⟩
         · cases is2 <;> cases p2 <;> first | rfl | exact absurd rfl hne
       have hg' : (bhChalLens isU is2 ⟨m', hm'⟩ ⟨j', hj'⟩).get ω' =
           (bhChalLens isU is2 ⟨m', hm'⟩ ⟨j', hj'⟩).get ω := by
@@ -732,18 +728,18 @@ private theorem bh_chal_inv (p2 : Bool) {c κ mId j : ℕ} {C : Finset (Fin 2)}
         chal1Iff := fun j' => if hp : m = mId ∧ j' = j then
             by simp only [bhChalState, hp.1, hp.2, Function.update_self, Option.isSome_some]
           else by
-            simp only [bhChalState, bh_update2_ne fun hme hje => hp ⟨hme, hje⟩, hs.chal1Iff j']
+            simp only [bhChalState, Function.update_update_apply_of_ne hp, hs.chal1Iff j']
         chal1Imp := fun j' e' y' a' h => if hp : m = mId ∧ j' = j then by
             rcases hp with ⟨rfl, rfl⟩
             rcases Prod.mk.inj (Option.some.inj
               (by simpa only [bhChalState, Function.update_self] using h)) with ⟨rfl, rfl, rfl⟩
             exact ⟨hod, hle, hly, hla⟩
           else (hInv.sess m).chal1Imp j' e' y' a'
-            (by simpa only [bhChalState, bh_update2_ne fun hme hje => hp ⟨hme, hje⟩] using h) }
+            (by simpa only [bhChalState, Function.update_update_apply_of_ne hp] using h) }
     · exact { hs with
         chal2Eq := fun j' => if hp : m = mId ∧ j' = j then
             by simp only [bhChalState, hp.1, hp.2, Function.update_self, Option.map_some]
-          else by simp only [bhChalState, bh_update2_ne fun hme hje => hp ⟨hme, hje⟩,
+          else by simp only [bhChalState, Function.update_update_apply_of_ne hp,
             (hInv.sess m).chal2Eq j']
         chal2Imp := fun j' e' y' a' h => if hp : m = mId ∧ j' = j then by
             rcases hp with ⟨rfl, rfl⟩
@@ -751,7 +747,7 @@ private theorem bh_chal_inv (p2 : Bool) {c κ mId j : ℕ} {C : Finset (Fin 2)}
               (by simpa only [bhChalState, Function.update_self] using h)) with ⟨rfl, rfl, rfl⟩
             exact ⟨hod, hrv rfl, hle, hly, hla⟩
           else (hInv.sess m).chal2Imp j' e' y' a'
-            (by simpa only [bhChalState, bh_update2_ne fun hme hje => hp ⟨hme, hje⟩] using h) }
+            (by simpa only [bhChalState, Function.update_update_apply_of_ne hp] using h) }
   · cases p2 <;> refine hmono.of_setOpenedPairLoop h0 (mulCheckReps κ) fun t ht ω => ?_
     · have hsp := bh_linYA1_spec h0 (hInv.sess mId) ht hod
         (bhEff (bhChalState false c κ mId j sS es ys as) sF ω) (es.getD t false)
@@ -1065,12 +1061,12 @@ theorem bh_step_verifyChal2 {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} 
           { hInv.sess m with
             sessOkImp := fun j' h => if hp : m = mId ∧ j' = j then hp.1 ▸ hp.2 ▸ hrv
               else (hInv.sess m).sessOkImp j'
-                (by simpa only [ok', bh_update2_ne fun hme hje => hp ⟨hme, hje⟩] using h) },
+                (by simpa only [ok', Function.update_update_apply_of_ne hp] using h) },
           hInv.openSound, hInv.openTag.of_same rfl rfl rfl rfl rfl rfl⟩
     · exact bh_outer_abort 0 hInv (ok' false) sS.hyb.p1.check1Ok sS.hyb.p1.check2Ok
         (fun m j' h => if hp : m = mId ∧ j' = j then
             absurd (by simpa only [ok', hp.1, hp.2, Function.update_self] using h) (by decide)
-          else by simpa only [ok', bh_update2_ne fun hme hje => hp ⟨hme, hje⟩] using h)
+          else by simpa only [ok', Function.update_update_apply_of_ne hp] using h)
         (fun _ _ h => h) rfl (by
           simp only [hComMulSimNetP0, h0, ↓reduceIte, hg, hc2, hv]
           exact simEval_abortMul (hInv.capF_eq.symm ▸ hm) 0 _)
@@ -1221,8 +1217,6 @@ theorem bh_step_openD {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} (mId :
 private theorem bh_linCheckU_spec {c κ mId : ℕ} {C : Finset (Fin 2)} {sS : HComMulSimState}
     {sF : HComMulState} (h0 : (0 : Fin 2) ∉ C) (hs : BHSessInv c κ sS sF mId)
     (hm : mId < c) {sp : MulSpec} (hidU : sp.idU < c) {d e uI vI : Bool}
-    (hrb : (sS.hyb.p0.rBit mId).isSome = true)
-    (hodAll : ∀ j < mulCheckReps κ, (sS.hyb.p0.otData mId j).isSome = true)
     (hsh : (sF.mulSlots mId).shares = some (uI, vI))
     (hd : sS.hyb.p0.beaverD mId = some d) (he : sS.hyb.p1.beaverE mId = some e)
     (ω : BHCoinSpace c κ) :
@@ -1232,11 +1226,13 @@ private theorem bh_linCheckU_spec {c κ mId : ℕ} {C : Finset (Fin 2)} {sS : HC
       xorBits b.bits (linCheckU c κ mId sp.idU e) = (d && e) := by
   intro b
   have hR : b.bits (slotR c κ mId) = some ((bhEff sS sF ω).r mId) :=
-    bh_bits_slotR (hF := sF.hcomAnd.setBit 0 sp.idU uI) _ h0 ((hs.rBitSlot hm).trans hrb)
+    bh_bits_slotR (hF := sF.hcomAnd.setBit 0 sp.idU uI) _ h0
+      ((hs.rBitSlot hm).trans (hs.beaverDImp d hd).1)
   have hU0 (j : ℕ) (hj : j < mulCheckReps κ) :
       b.bits (slotMaskU c κ mId j 0) = some ((bhEff sS sF ω).mU mId j 0) := by
     rw [splitHCom_bits_aux_some h0 (c_le_slotMaskU c κ mId j 0)
-      ((hs.otDataSlotU hm j hj 0 (Nat.succ_pos _)).trans (hodAll j hj))]
+      ((hs.otDataSlotU hm j hj 0 (Nat.succ_pos _)).trans
+        (hs.recvVImp j ((hs.beaverDImp d hd).2.1 j hj)).2.1)]
     exact congrArg some (decodeAuxBit0_slotMaskU c κ mId hj (Nat.succ_pos _) _ _ _)
   have hIdU : b.bits sp.idU = some uI := by
     simp [b, splitHCom_bits_user_honest h0 hidU, HComAndState.setBit]
@@ -1310,7 +1306,7 @@ theorem bh_step_commitU {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} (h1 
           simp only [hpx, bhCommitOutReal, mkP0, h1, ↓reduceIte]
           rfl)
         (fun _ _ _ hInv1 _ hsh1 _ ω =>
-          bh_linCheckU_spec h0 (hInv1.sess mId) hm hidU hrbS hodAll hsh1 hbd hbe ω)
+          bh_linCheckU_spec h0 (hInv1.sess mId) hm hidU hsh1 hbd hbe ω)
     · refine bh_outer_noop hInv .ack rfl
         (by simp only [hComMulSimNetP0, h0, ↓reduceIte, hg, hq0, hrb, hbd, simEval_queryCommit,
               bne, backdoor_queryCommit_beq_isSome, hu, Option.isSome_some, Bool.not_true,
