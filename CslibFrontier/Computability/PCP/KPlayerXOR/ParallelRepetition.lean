@@ -8,10 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.PCP.KPlayerXOR.CommutingEmbedding
-public import CslibFrontier.Computability.PCP.KPlayerXOR.Gluing
+public import CslibFrontier.Computability.PCP.KPlayerXOR.CommutingEmbedding.OrderedContradiction
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Computability.PCP.KPlayerXOR.CommutingEmbedding
+import CslibFrontier.Computability.PCP.KPlayerXOR.Gluing
+import CslibFrontier.Probability.Product.Event
 
 /-!
 # Parallel Repetition for `k`-Player XOR Games over `𝔽_p`
@@ -46,8 +47,8 @@ games over prime fields `𝔽_p` ([Braverman and Minzer, §1.2 Theorem 1.3][Brav
 4. **Main parallel repetition theorem
    ([Braverman and Minzer, §1.2 Theorem 1.3 and Abstract][BravermanMinzer2026]):**
    combining the BLR-trick monotonicity `powValue_le_powValue_blr` (Claim 4.2),
-   `no_commutingEmbedding_blr_of_value_lt_one` (Lemma 1.7), and the `0`-player exact identity
-   `powValue_eq_value_pow_of_isEmpty` proves unconditional exponential decay
+   `no_commutingEmbedding_blr_of_value_lt_one` (Lemma 1.7), and the `0`-player exact repetition
+   identity proves unconditional exponential decay
    `val(Ψ^{⊗n}) ≤ (1 - ε)^n`, the `2^{-c n}` bound, and
    `Tendsto (fun n => Ψ.powValue n) atTop (nhds 0)` for every `GeneralizedXORGame` and
    `KPlayerXORGame` over `𝔽_p` with `val(Ψ) < 1`, together with a compatibility corollary for
@@ -85,7 +86,6 @@ public section
 namespace Cslib.PCP
 
 open Finset Filter Real
-open Cslib.Probability.PMF (pi pi_apply)
 
 namespace GeneralizedXORGame
 
@@ -93,7 +93,7 @@ namespace GeneralizedXORGame
 
 section OrderedContradictionObstructs
 
-variable {p : ℕ} [Fact p.Prime] {N : ℕ} {P : Type*} [Fintype P] {Q : P → Type*}
+variable {p : ℕ} [NeZero p] {N : ℕ} {P : Type*} [Fintype P] {Q : P → Type*}
   {V : Type*} [AddCommGroup V] [Module ℂ V]
 
 private theorem commutingEmbedding_eigen_inv {Φ : GeneralizedXORGame p P Q}
@@ -263,7 +263,6 @@ theorem powValue_le_of_tensorBias_decay {p : ℕ} [NeZero p]
         ‖∑ a : Fin n → ZMod p,
           Φ.tensorBias a (fun i x => ∏ r : Fin n, ZMod.stdAddChar (a r * f i x r))‖ := by
     have h := congrArg norm (Φ.powWinProb_eq_sum_tensorBias n f)
-    have hpn : (0 : ℝ) ≤ (p : ℝ) ^ n := by positivity
     rw [Complex.norm_real, Real.norm_of_nonneg (Φ.powWinProb_nonneg n f), norm_mul, norm_inv,
       norm_pow, Complex.norm_natCast] at h
     exact h
@@ -284,74 +283,60 @@ theorem powValue_le_of_tensorBias_decay {p : ℕ} [NeZero p]
     _ = ((p : ℝ) ^ n)⁻¹ * (1 + ((p : ℝ) - 1) * ρ) ^ n := by rw [sum_pow_card_ne_zero n ρ]
     _ = ((1 + ((p : ℝ) - 1) * ρ) / (p : ℝ)) ^ n := by rw [div_pow, div_eq_inv_mul]
 
-/-- Any nonempty-player generalized XOR game over `𝔽_p` admitting an ordered contradiction has
-exponentially decaying parallel repetition value
-([Braverman and Minzer, §4 Claim 4.1][BravermanMinzer2026]). -/
-theorem exists_powValue_le_pow_of_orderedContradiction {p : ℕ} [Fact p.Prime] {N : ℕ}
-    {P : Type*} [Fintype P] [Nonempty P] {Q : P → Type*} [∀ i, Finite (Q i)]
-    (Φ : GeneralizedXORGame p P Q) (R : OrderedContradiction Φ N) :
-    ∃ ε : ℝ, 0 < ε ∧ ε ≤ 1 ∧ ∀ n : ℕ, Φ.powValue n ≤ (1 - ε) ^ n := by
-  classical
-  have (i : P) : Fintype (Q i) := Fintype.ofFinite (Q i)
-  obtain ⟨ε₀, hε₀_pos, hε₀_le, hdecay⟩ := exists_tensorBias_le_pow_of_orderedContradiction Φ R
-  have hp2 : (2 : ℝ) ≤ (p : ℝ) := by exact_mod_cast (Fact.out : p.Prime).two_le
-  have hp_pos : (0 : ℝ) < (p : ℝ) := by linarith
-  let ρ : ℝ := 1 - ε₀
-  let ρ' : ℝ := (1 + ((p : ℝ) - 1) * ρ) / (p : ℝ)
-  have hρ'_nn : 0 ≤ ρ' := by
-    have : 0 ≤ 1 + ((p : ℝ) - 1) * ρ := by nlinarith
-    exact div_nonneg this hp_pos.le
-  have hρ'_lt : ρ' < 1 := by
-    rw [div_lt_one hp_pos]
-    nlinarith
-  refine ⟨1 - ρ', sub_pos.mpr hρ'_lt, sub_le_self 1 hρ'_nn, fun n => ?_⟩
-  rw [sub_sub_cancel]
-  exact Φ.powValue_le_of_tensorBias_decay n fun a F hF => hdecay n _ a le_rfl F hF
-
-/-! ### `0`-player exact repetition identity and full parallel repetition theorem -/
-
-/-- For a `0`-player generalized XOR game (`IsEmpty P`), strategies have no effect and the `n`-fold
-parallel repetition value equals `Φ.value ^ n` exactly. -/
-theorem powValue_eq_value_pow_of_isEmpty {p : ℕ} [NeZero p]
+private theorem powValue_eq_value_pow_of_isEmpty {p : ℕ} [NeZero p]
     {P : Type*} [Fintype P] [IsEmpty P] {Q : P → Type*} [∀ i, Finite (Q i)]
     (Φ : GeneralizedXORGame p P Q) (n : ℕ) :
     Φ.powValue n = Φ.value ^ n := by
-  classical
-  have (i : P) : Fintype (Q i) := Fintype.ofFinite (Q i)
-  have hwin (f : ∀ i : P, Q i → ZMod p) :
-      Φ.winProb f = ∑ q : (∀ i : P, Q i) × ZMod p,
-        if (0 : ZMod p) = q.snd then (Φ.dist q).toReal else 0 := by
-    rw [winProb_eq, Cslib.Probability.PMF.toOuterMeasure_apply_toReal]
-    refine Finset.sum_congr rfl fun q _ => ?_
-    simp only [Set.mem_ofPred_eq, Fintype.sum_empty]
-  have hval : Φ.value = ∑ q : (∀ i : P, Q i) × ZMod p,
-      if (0 : ZMod p) = q.snd then (Φ.dist q).toReal else 0 := by
+  let E : Set ((∀ i : P, Q i) × ZMod p) := {q | (0 : ZMod p) = q.snd}
+  have hval : Φ.value = (Φ.dist.toOuterMeasure E).toReal := by
     have : Nonempty (∀ i : P, Q i → ZMod p) := ⟨fun i => isEmptyElim i⟩
-    rw [value_eq]
-    simp_rw [hwin]
-    exact ciSup_const
+    have hwin (f : ∀ i : P, Q i → ZMod p) : Φ.winProb f = (Φ.dist.toOuterMeasure E).toReal := by
+      simp only [winProb_eq, Fintype.sum_empty, E]
+    simp only [value_eq, hwin, ciSup_const]
   have hpow (f : ∀ i : P, (Fin n → Q i) → (Fin n → ZMod p)) :
       Φ.powWinProb n f = Φ.value ^ n := by
-    have hrhs : (∑ q : Fin n → (∀ i : P, Q i) × ZMod p,
-        ∏ r : Fin n, if (0 : ZMod p) = (q r).snd then (Φ.dist (q r)).toReal else 0) =
-        Φ.value ^ n := by
-      rw [hval, ← Fintype.prod_sum (fun (_ : Fin n) (q : (∀ i : P, Q i) × ZMod p) =>
-          if (0 : ZMod p) = q.snd then (Φ.dist q).toReal else 0),
-        Finset.prod_const, Finset.card_univ, Fintype.card_fin]
-    rw [powWinProb_eq, Cslib.Probability.PMF.toOuterMeasure_apply_toReal, ← hrhs]
-    refine Finset.sum_congr rfl fun q _ => ?_
-    simp only [Set.mem_ofPred_eq, Fintype.sum_empty, pi_apply, ENNReal.toReal_prod]
-    by_cases hall : ∀ r : Fin n, (0 : ZMod p) = (q r).snd
-    · rw [ite_eq_left hall]
-      exact Finset.prod_congr rfl fun r _ => (ite_eq_left (hall r)).symm
-    · rw [ite_eq_right hall]
-      push Not at hall
-      obtain ⟨r, hr⟩ := hall
-      exact (Finset.prod_eq_zero (Finset.mem_univ r) (ite_eq_right hr)).symm
+    rw [powWinProb_eq]
+    have hset : {q : Fin n → (∀ i : P, Q i) × ZMod p |
+        ∀ r : Fin n, ∑ i : P, f i (fun s => (q s).fst i) r = (q r).snd} =
+        {q | ∀ r : Fin n, q r ∈ E} := by
+      ext q
+      simp only [Set.mem_ofPred_eq, Fintype.sum_empty, E]
+    rw [hset, Cslib.Probability.PMF.toOuterMeasure_pi_forall, Finset.prod_const, Finset.card_univ,
+      Fintype.card_fin, ENNReal.toReal_pow, hval]
   have : Nonempty (∀ i : P, (Fin n → Q i) → (Fin n → ZMod p)) := ⟨fun i => isEmptyElim i⟩
-  rw [powValue_eq]
-  simp_rw [hpow]
-  exact ciSup_const
+  simp only [powValue_eq, hpow, ciSup_const]
+
+/-- Any finite generalized XOR game over `𝔽_p` admitting an ordered contradiction has
+exponentially decaying parallel repetition value
+([Braverman and Minzer, §4 Claim 4.1][BravermanMinzer2026]). -/
+theorem exists_powValue_le_pow_of_orderedContradiction {p : ℕ} [Fact p.Prime] {N : ℕ}
+    {P : Type*} [Fintype P] {Q : P → Type*} [∀ i, Finite (Q i)]
+    (Φ : GeneralizedXORGame p P Q) (R : OrderedContradiction Φ N) :
+    ∃ ε : ℝ, 0 < ε ∧ ε ≤ 1 ∧ ∀ n : ℕ, Φ.powValue n ≤ (1 - ε) ^ n := by
+  classical
+  rcases isEmpty_or_nonempty P with hEmp | hNe
+  · have hne_snd : ∃ r : Fin N, (R.challenge r).snd ≠ 0 := by
+      by_contra hall
+      push Not at hall
+      exact R.target_ne_zero (Finset.sum_eq_zero fun r _ => by simp [hall r])
+    obtain ⟨r, hr⟩ := hne_snd
+    have hval : Φ.value < 1 := Φ.value_lt_one_iff.mpr fun _ =>
+      ⟨R.challenge r, R.mem_support r, by simpa [Fintype.sum_empty] using hr.symm⟩
+    refine ⟨1 - Φ.value, sub_pos.mpr hval, sub_le_self 1 Φ.value_nonneg, fun n => ?_⟩
+    rw [sub_sub_cancel, Φ.powValue_eq_value_pow_of_isEmpty n]
+  · have (i : P) : Fintype (Q i) := Fintype.ofFinite (Q i)
+    obtain ⟨ε₀, hε₀_pos, hε₀_le, hdecay⟩ := exists_tensorBias_le_pow_of_orderedContradiction Φ R
+    have hp2 : (2 : ℝ) ≤ (p : ℝ) := by exact_mod_cast (Fact.out : p.Prime).two_le
+    have hp_pos : (0 : ℝ) < (p : ℝ) := by linarith
+    let ρ : ℝ := 1 - ε₀
+    let ρ' : ℝ := (1 + ((p : ℝ) - 1) * ρ) / (p : ℝ)
+    have hρ'_nn : 0 ≤ ρ' := div_nonneg (by nlinarith) hp_pos.le
+    have hρ'_lt : ρ' < 1 := (div_lt_one hp_pos).mpr (by nlinarith)
+    refine ⟨1 - ρ', sub_pos.mpr hρ'_lt, sub_le_self 1 hρ'_nn, fun n => ?_⟩
+    rw [sub_sub_cancel]
+    exact Φ.powValue_le_of_tensorBias_decay n fun a F hF => hdecay n _ a le_rfl F hF
+
+/-! ### Full parallel repetition theorem for generalized XOR games -/
 
 /-- **Exponential parallel repetition for generalized XOR games over `𝔽_p`**
 ([Braverman and Minzer, §1.2 Theorem 1.3 and §4][BravermanMinzer2026]): for any finite player set
@@ -363,15 +348,10 @@ theorem exists_powValue_le_pow_of_value_lt_one.{u, v} {p : ℕ} [Fact p.Prime]
     (Φ : GeneralizedXORGame p P Q) (hval : Φ.value < 1) :
     ∃ ε : ℝ, 0 < ε ∧ ε ≤ 1 ∧ ∀ n : ℕ, Φ.powValue n ≤ (1 - ε) ^ n := by
   classical
-  have (i : P) : Fintype (Q i) := Fintype.ofFinite (Q i)
-  rcases isEmpty_or_nonempty P with hEmp | hNe
-  · refine ⟨1 - Φ.value, sub_pos.mpr hval, sub_le_self 1 Φ.value_nonneg, fun n => ?_⟩
-    rw [sub_sub_cancel, Φ.powValue_eq_value_pow_of_isEmpty n]
-  · have : Nonempty (P ⊕ P) := ⟨Sum.inl (Classical.arbitrary P)⟩
-    obtain ⟨N, ⟨R⟩⟩ := Φ.blr.exists_orderedContradiction_of_no_commutingEmbedding fun _ _ _ =>
-      Φ.no_commutingEmbedding_blr_of_value_lt_one hval
-    obtain ⟨ε, hε_pos, hε_le, hdecay⟩ := Φ.blr.exists_powValue_le_pow_of_orderedContradiction R
-    exact ⟨ε, hε_pos, hε_le, fun n => (Φ.powValue_le_powValue_blr n).trans (hdecay n)⟩
+  obtain ⟨N, ⟨R⟩⟩ := Φ.blr.exists_orderedContradiction_of_no_commutingEmbedding fun _ _ _ =>
+    Φ.no_commutingEmbedding_blr_of_value_lt_one hval
+  obtain ⟨ε, hε_pos, hε_le, hdecay⟩ := Φ.blr.exists_powValue_le_pow_of_orderedContradiction R
+  exact ⟨ε, hε_pos, hε_le, fun n => (Φ.powValue_le_powValue_blr n).trans (hdecay n)⟩
 
 /-- Base-`2` exponential decay form of parallel repetition for generalized XOR games over `𝔽_p`
 ([Braverman and Minzer, Abstract and §1.2 Theorem 1.3][BravermanMinzer2026]): if `Φ.value < 1`,

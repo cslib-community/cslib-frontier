@@ -41,10 +41,12 @@ register_result "kplayer-xor-parallel-repetition" where
     Cslib.PCP.KPlayerXORGame.exists_pow_value_le_pow_of_xorGame_value_lt_one
   ]
   review := .agentReviewed
-  reviewNote := "Independent non-author audit by agy-results-1219 on 2026-12-19 (PR #18384). \
-    Checked opened definitions (KPlayerXORGame, GeneralizedXORGame, CommutingEmbedding, \
-    OrderedContradiction, blr, glue, tensorBias, TwoProverGame.xorGame) and all theorems in \
-    KPlayerXOR/ParallelRepetition.lean against open-access BravermanMinzer2026 arXiv:2610.30455v1 \
+  reviewNote := "Independent non-author audit by agy-results-1219 on 2026-12-19 (PR #18384), \
+    followed by delta review by rev-delta-18384-r2 requesting removal of [Nonempty P] from \
+    exists_powValue_le_pow_of_orderedContradiction. Checked opened definitions (KPlayerXORGame, \
+    GeneralizedXORGame, CommutingEmbedding, OrderedContradiction, blr, glue, tensorBias, \
+    TwoProverGame.xorGame) and all theorems in KPlayerXOR/ParallelRepetition.lean against \
+    open-access BravermanMinzer2026 arXiv:2610.30455v1 \
     (https://arxiv.org/pdf/2610.30455v1.pdf, SHA-256 \
     a4654cf7f839690670ce7675fa3fe730b5d220697df14cde227412b3287817f4, pp. 1–18; ECCC TR26-285 \
     verified); agent review is not human review."
@@ -53,14 +55,15 @@ register_result "kplayer-xor-parallel-repetition" where
     (BravermanMinzer2026, Theorem 1.3 and Abstract): val(Ψ^{⊗n}) ≤ (1 - ε)^n for some ε ∈ (0, 1] \
     depending only on Ψ, base-2 decay ≤ 2^{-c n}, and Tendsto → 0 as n → ∞, covering both k ≥ 1 \
     (via the BLR-trick, Lemma 2.3, Lemma 3.5, and Claim 4.1) and the k = 0 boundary (via exact \
-    powValue_eq_value_pow_of_isEmpty). Classical value and powValue maximize over deterministic \
-    strategies (standard equivalence with randomized strategies by convexity). CommutingEmbedding \
-    quantifies over invertible linear operators V ≃ₗ[ℂ] V on arbitrary complex vector spaces V \
-    rather than Hilbert-space unitaries (Def. 1.6 of arXiv:2610.30455v1), strengthening the \
-    converse of Lemma 2.3 and no_commutingEmbedding_blr_of_value_lt_one (leaving Theorem 1.3 \
-    unaffected) while strengthening the non-existence hypothesis in the forward direction of \
-    Lemma 2.3. Remark 1.4 (arbitrary finite Abelian groups) is not formalized, and ε(Ψ) > 0 is \
-    existential as in Theorem 1.3."
+    repetition multiplication for empty player sets, including in \
+    exists_powValue_le_pow_of_orderedContradiction). Classical value and powValue maximize over \
+    deterministic strategies (standard equivalence with randomized strategies by convexity). \
+    CommutingEmbedding quantifies over invertible linear operators V ≃ₗ[ℂ] V on arbitrary complex \
+    vector spaces V rather than Hilbert-space unitaries (Def. 1.6 of arXiv:2610.30455v1), \
+    strengthening the converse of Lemma 2.3 and no_commutingEmbedding_blr_of_value_lt_one \
+    (leaving Theorem 1.3 unaffected) while strengthening the non-existence hypothesis in the \
+    forward direction of Lemma 2.3. Remark 1.4 (arbitrary finite Abelian groups) is not \
+    formalized, and ε(Ψ) > 0 is existential as in Theorem 1.3."
 
 register_result "kplayer-xor-commuting-embedding-step" where
   title := "Braverman–Minzer intermediate step: BLR-trick, absence of commuting embeddings, and \
