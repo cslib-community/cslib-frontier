@@ -7,15 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
-import CslibFrontier.Crypto.Computational.BBGHIBE.Security
 import CslibFrontier.Crypto.Computational.BonehBoyenIBE.Security
-import CslibFrontier.Crypto.Computational.BonehBoyenSig.FullSecurity
 import CslibFrontier.Crypto.Computational.BonehFranklinIBE.Security
-import CslibFrontier.Crypto.Computational.ChaumBlindRSA.Security
 import CslibFrontier.Crypto.Computational.CocksIBE.Security
 import CslibFrontier.Crypto.Computational.CramerShoup.Interleaved
 import CslibFrontier.Crypto.Computational.DesignatedVerifierSig.Security
-import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.TwoStageSecurity
 import CslibFrontier.Crypto.Computational.ElGamal.MultiUser
 import CslibFrontier.Crypto.Computational.Encryption.CCA.Interleaved
 import CslibFrontier.Crypto.Computational.GoldwasserMicali.TextbookKeyGen
@@ -36,9 +32,9 @@ import CslibFrontier.Crypto.Protocols.HessIBS.Security
 /-!
 # Collected results: Public-key cryptography atlas
 
-Result registry entries covering public-key encryption, identity-based and hierarchical
-identity-based encryption, digital signatures, blind/designated-verifier/proxy/threshold/tree
-signatures, verifiable random functions, and RSA/Rabin reductions.
+Result registry entries covering public-key encryption, identity-based encryption, digital
+signatures (standard-model, Schnorr, identity-based, designated-verifier, proxy, threshold,
+tree, and Merkle), and RSA/Rabin reductions.
 -/
 
 register_result "waters-standard-model-sig-euf-cma" where
@@ -84,26 +80,6 @@ register_result "boneh-boyen-bb1-ibe-selective-security" where
     Concrete bound advantage_bb1WordIBE_le_of_queryBounds tracks sampleExp statistical slack \
     5 / 2^n plus 2 / 2^n per key query; full adaptive-ID security is not formalized here."
 
-register_result "full-boneh-boyen-sig-qsdh-security" where
-  title := "Full Boneh–Boyen signatures achieve adaptive sEUF-CMA and EUF-CMA security under q-SDH"
-  topic := "cryptography"
-  sources := [
-    { paper := BonehShoup2023,
-      theorem := "Attack Game 13.1 (Full Boneh–Boyen adaptive security)",
-      locator := "v0.6, Section 13.1.1" }
-  ]
-  theorems := [
-    Cslib.Crypto.BonehBoyenSig.succProbability_fullSufCmaWordGame_le,
-    Cslib.Crypto.BonehBoyenSig.QSDHHard.fullSufCma,
-    Cslib.Crypto.BonehBoyenSig.QSDHHard.fullEufCma
-  ]
-  review := .recorded
-  scope := "Proves adaptive strong (FullSUFCMA) and existential (FullEUFCMA) unforgeability for \
-    word-level Full Boneh–Boyen signatures (after Boneh–Boyen EUROCRYPT 2004 / J. Cryptology \
-    2008) via certified uniform strict-PPT Type-1 and Type-2 q-SDH reductions under the \
-    library-novel word-level assumption QSDHHard over polynomially sized descriptor setups; \
-    internal 1/q statistical losses are absorbed using a 0-SDH guesser."
-
 register_result "boneh-franklin-basicident-selective-rom-security" where
   title := "Selective-ID ROM security of target-group Boneh–Franklin BasicIdent from Decision BDH"
   topic := "cryptography"
@@ -125,25 +101,6 @@ register_result "boneh-franklin-basicident-selective-rom-security" where
     membership predicate and group-parameter generator setupGen. Proves selective semantic \
     security (BFSelectiveROMSecure) in the single lazy identity random-oracle model directly \
     under PairingGroupFamily.DecisionBDH via a certified uniform strict-PPT reduction."
-
-register_result "bbg05-hibe-selective-bdhe-security" where
-  title := "Selective-ID IND-sID-CPA step for word-level BBG '05 HIBE under asymmetric BDHE"
-  topic := "cryptography"
-  sources := [
-    { paper := BonehBoyenGoh2005,
-      theorem := unverified,
-      locator := unverified }
-  ]
-  theorems := [
-    Cslib.Crypto.BBGHIBE.exists_advantage_bbgWordHIBE_le,
-    Cslib.Crypto.BBGHIBE.bbgWordHIBE_selective_of_decisionBDHEHard
-  ]
-  review := .recorded
-  scope := "Intermediate selective-ID IND-sID-CPA reduction step (BBGWordSelectiveSecure) for \
-    word-level constant-size-ciphertext BBG '05 HIBE over a Type-3 PairingGroupFamily using a \
-    certified uniform strict-PPT reduction to the library-novel asymmetric assumption \
-    BGWBroadcastEnc.DecisionBDHEHard (distinct from BonehBoyenGoh2005's symmetric ℓ-BDHE and \
-    adaptive-ID theorems)."
 
 register_result "cocks-single-identity-pke-ind-cpa" where
   title := "Probabilistic single-identity Cocks PKE decryption-error bound and IND-CPA from QR"
@@ -168,27 +125,6 @@ register_result "cocks-single-identity-pke-ind-cpa" where
     polytime Blum-root extraction, negligible CRT-boundary decryption error, concrete QR \
     reduction advantage_game_le_qr, and uniform strict-PPT single-bit (INDCPA) and multi-bit \
     (WordINDCPA) security under QuadraticResiduosityHard."
-
-register_result "chaum-blind-rsa-one-more-unforgeability" where
-  title := "One-more unforgeability of full-domain-hash Chaum blind RSA from chosen-target OMRSA"
-  topic := "cryptography"
-  sources := [
-    { paper := PointchevalStern2000,
-      theorem := unverified,
-      locator := unverified },
-    { paper := BonehShoup2023,
-      theorem := unverified,
-      locator := unverified }
-  ]
-  theorems := [
-    Cslib.Crypto.ChaumBlindRSA.succProbability_omufGame_le,
-    Cslib.Crypto.ChaumBlindRSA.OMRSAHard.omufSecure
-  ]
-  review := .recorded
-  scope := "Proves asymptotic one-more unforgeability (OMUFSecure) of full-domain-hash Chaum \
-    blind RSA over (ZMod N)ˣ in the random-oracle model against uniform strict oracle-PPT \
-    adversaries, via a zero-loss certified oracle-PPT reduction omufToOMRSA to chosen-target \
-    one-more RSA inversion (OMRSAHard, following Bellare–Namprempre–Pointcheval–Semanko 2001/2003)."
 
 section
 open Cslib.Crypto.PrimeOrderGroupFamily
@@ -220,27 +156,6 @@ register_result "designated-verifier-sig-rom-euf-cma" where
     forking reduction."
 
 end
-
-register_result "dodis-yampolskiy-vrf-two-stage-security" where
-  title := "Two-stage selective and adaptive security for randomized-base Dodis–Yampolskiy VRF"
-  topic := "cryptography"
-  sources := [
-    { paper := DodisYampolskiy2005,
-      theorem := "Definition 1 and Theorem 2 (randomized-base variant)",
-      locator := "Section 4.2, pp. 416–431" }
-  ]
-  theorems := [
-    Cslib.Crypto.DodisYampolskiyVRF.dyWordSelective_advantage_le,
-    Cslib.Crypto.DodisYampolskiyVRF.dyWordAdaptive_advantage_le,
-    Cslib.Crypto.PairingGroupFamily.QDBDHI.dyWordSelectiveSecure,
-    Cslib.Crypto.PairingGroupFamily.QDBDHI.dyWordAdaptiveSecure
-  ]
-  review := .recorded
-  scope := "Original word-level two-stage selective and adaptive pseudorandomness theorems \
-    inspired by Dodis–Yampolskiy (2005), allowing evaluation-oracle queries both before and after \
-    the challenge output on {0, ..., B n - 1}. Uses certified uniform strict-PPT reductions to \
-    the library-novel zero-inclusive asymmetric q-DBDHI assumption (QDBDHI); differs from \
-    DodisYampolskiy2005 by sampling a fresh random nonzero base δ • g₀ in pk."
 
 register_result "shamir-rsa-ibs-adaptive-euf-id-cma" where
   title := "Adaptive EUF-ID-CMA ROM security of RSA Shamir identity-based signatures"
@@ -592,13 +507,12 @@ register_result "rsa-plain-attacks-and-factoring-hierarchy" where
     Cslib.Crypto.eq_of_pow_eq_chineseRemainderOfList_rsaEval,
     Cslib.Crypto.totientHard_iff_modulusFactoringHard,
     Cslib.Crypto.RSAOneWay.rsaKeyRecoveryHard,
-    Cslib.Crypto.RSAKeyRecoveryHard.modulusFactoringHard,
     Cslib.Crypto.RSAOneWay.modulusFactoringHard
   ]
   review := .recorded
   scope := "Proves the nontrivial-square-root factoring step, plain-RSA algebraic malleability, \
     common-modulus, and Håstad broadcast attacks, the polytime equivalence TotientHard gen ↔ \
-    ModulusFactoringHard from (N, φ(N)), and the strict-PPT hierarchy RSAOneWay ⇒ \
-    RSAKeyRecoveryHard ⇒ ModulusFactoringHard. RSAKeyRecoveryHard is novel to this library, and \
-    the converse direction (ModulusFactoringHard ⇒ RSAKeyRecoveryHard, Katz–Lindell Theorem 9.50 \
-    / Corollary 9.51) is not formalized here. Textbook page locators are unverified."
+    ModulusFactoringHard from (N, φ(N)), and the strict-PPT implications RSAOneWay ⇒ \
+    RSAKeyRecoveryHard and RSAOneWay ⇒ ModulusFactoringHard. The converse direction \
+    (ModulusFactoringHard ⇒ RSAKeyRecoveryHard, Katz–Lindell Theorem 9.50 / Corollary 9.51) is \
+    not formalized here. Textbook page locators are unverified."
