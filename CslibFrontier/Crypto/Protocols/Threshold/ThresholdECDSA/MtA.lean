@@ -11,11 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.Paillier.Algebra
 public import CslibFrontier.Crypto.Computational.Paillier.Finite
 public import CslibFrontier.Crypto.Game
-public import CslibFrontier.Crypto.Protocols.FROST
-public import CslibFrontier.Probability.StatisticalDistance
+public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Linear
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.UniformImage
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 import CslibFrontier.Probability.Uniform
@@ -29,32 +27,36 @@ import Mathlib.Tactic.Ring
 This module formalizes fixed-instance algebraic and exact-`PMF` building blocks for the additive
 secret-sharing committee layer and pairwise Multiplicative-to-Additive (`MtA`) share conversion
 underlying GG20 ([GennaroGoldfeder2020]) and CGGMP21
-([CanettiGennaroGoldfederMakriyannisPeled2021]) threshold ECDSA signing over `ZMod q`:
+([CanettiGennaroGoldfederMakriyannisPeled2021]) threshold ECDSA signing over `ZMod q` (remaining
+computational and interactive milestones tracked in `#18284`):
 
 1. **Shamir-to-Additive Committee Conversion (`shamirToAdditive`, `sum_shamirToAdditive`):**
-   Reusing `FROST.shamirWeight` and `Shamir.share` ([Shamir1979]), any authorized signing committee
-   `S` over prime `q` converts Shamir polynomial shares into additive committee shares summing to
-   the exact secret `x : ZMod q`.
+   Reusing `Shamir.Polynomial.lagrangeWeightAtZero` and `Shamir.share` ([Shamir1979]), any
+   authorized signing committee `S` over prime `q` converts Shamir polynomial shares into additive
+   committee shares summing to the exact secret `x : ZMod q`.
 2. **Ideal and Paillier-Instantiated Pairwise `MtA` (`MtAShares`, `mtaIdeal`, `mtaPaillierEval`,
    `mtaPaillierShares`):**
    - Ideal `ZMod q` additive masking sets `α = a * b + mask` and `β = -mask` (`mtaIdeal_correct`).
-   - Paillier-instantiated `MtA` reuses `Paillier.oneAddPowHom`, `Paillier.powSelfHom`,
-     `paillierEncrypt`, and `paillierDecrypt` ([Paillier1999]; [KatzLindell2020]): given
-     `c_a = Enc_N(a)`, the responder (Bob) computes `c_b = Enc_N(mask) * c_a ^ b * r_b ^ N`, and
-     under `N.Coprime N.totient` and the no-wraparound condition `a.val * b.val + maskNat < N`
-     (ensured by `q ^ 2 + B_β ≤ N` for `mask : Fin B_β`), decryption recovers `α + β = a * b` in
-     `ZMod q` (`mtaPaillier_correct`, holding for every `[NeZero q]`).
+   - Paillier-instantiated `MtA` reuses `Paillier.oneAddPowHom`, `Paillier.oneAddPowHom_pow`,
+     `Paillier.powSelfHom`, `paillierEncrypt`, and `paillierDecrypt` ([Paillier1999];
+     [KatzLindell2020]): given `c_a = Enc_N(a)`, the responder (Bob) computes
+     `c_b = Enc_N(mask) * c_a ^ b * r_b ^ N`, and under `N.Coprime N.totient` and the
+     no-wraparound condition `a.val * b.val + maskNat < N` (ensured by `q ^ 2 + B_β ≤ N` for
+     `mask : Fin B_β`), decryption recovers `α + β = a * b` in `ZMod q` (`mtaPaillier_correct`,
+     holding for every `[NeZero q]`).
 3. **Committee Multiplication (`MtAMatrix`, `committeeMulShare`, `sum_committeeMulShare`):**
    Given additive sharings `∑ i ∈ S, a i = A` and `∑ i ∈ S, b i = B` together with valid pairwise
    `MtA` outputs `(α_{i,j}, β_{i,j})` for distinct `i ≠ j ∈ S`, assembling
    `c_i = a_i * b_i + ∑ j ∈ S.erase i, (α_{i,j} + β_{j,i})` produces additive shares satisfying
    `∑ i ∈ S, c_i = A * B`.
-4. **Fixed-Instance Exact-`PMF` Responder Privacy Steps & Unmasked-`MtA` Leakage Witnesses:**
+4. **Fixed-Instance Exact-`PMF` Responder Privacy Steps & Unmasked-`MtA` Leakage Witnesses
+   (tracked in `#18284`):**
    - Ideal `ZMod q` masking protects the responder's share `b` perfectly against the initiator
      (Alice): `Game.advantage (mtaIdealRealGame a b D) (mtaIdealSimGame D) = 0`
      (`advantage_mtaIdealPrivacy_eq_zero`).
    - Bounded integer Paillier masking (`mask ← U(Fin B_β)`) protects the responder's share `b`
-     against an honest-`c_a` initiator (Alice) up to statistical smudging error:
+     against an honest-`c_a` initiator (Alice) up to statistical smudging error (reusing
+     `dist_uniformOfFintype_fin_map_add_le`):
      `Game.advantage (mtaPaillierRealGame N B_β c_a b D) (mtaPaillierSimGame N B_β D) ≤
      (a.val * b.val : ℝ≥0) / B_β ≤ (q ^ 2 : ℝ≥0) / B_β` (`advantage_mtaPaillierPrivacy_le_exact`,
      `advantage_mtaPaillierPrivacy_le`), yielding the modulus sizing bound
@@ -68,9 +70,10 @@ underlying GG20 ([GennaroGoldfeder2020]) and CGGMP21
 
 Fixed-instance algebraic and exact-`PMF` steps over concrete `(q, N, B_β)` with exact uniform
 sampling (`PMF.uniformOfFintype`). The privacy games model responder (`b`) privacy against an
-honest-`c_a` initiator (Alice); initiator (`a`) privacy against Bob relies on Paillier IND-CPA /
-DCR, and Paillier range/well-formedness ZK proofs (`Π^aff-g`, `Π^enc`), interactive UC composition,
-and word-level PPT realizations are outside the scope of this algebraic/statistical layer.
+honest-`c_a` initiator (Alice). Remaining gaps toward full GG20 / CGGMP21 `MtA` security—initiator
+(`a`) privacy against Bob from Paillier IND-CPA / DCR, Paillier range and well-formedness ZK proofs
+(`Π^enc`, `Π^aff-g`, `Π^log*`), interactive UC composition, and word-level strict-PPT
+realizations—remain open and are tracked in `#18284`.
 
 ## Main definitions
 
@@ -105,7 +108,7 @@ and word-level PPT realizations are outside the scope of this algebraic/statisti
   `Cslib.Crypto.Protocols.Threshold.ThresholdECDSA.advantage_mtaPaillierPrivacy_le_exact`,
   `Cslib.Crypto.Protocols.Threshold.ThresholdECDSA.advantage_mtaPaillierPrivacy_le`,
   `Cslib.Crypto.Protocols.Threshold.ThresholdECDSA.mtaPaillier_modulus_sizing_bound`: fixed-instance
-  responder privacy steps in `Game.advantage` (`ℝ≥0`).
+  responder privacy steps in `Game.advantage` (`ℝ≥0`; tracked in `#18284`).
 * `Cslib.Crypto.Protocols.Threshold.ThresholdECDSA.advantage_mtaUnmaskedRecovery_eq_one`,
   `Cslib.Crypto.Protocols.Threshold.ThresholdECDSA.advantage_mtaPaillierUnmaskedRecovery_eq_one`:
   checked unmasked-`MtA` responder-share recovery witnesses achieving `Game.advantage = 1`.
@@ -138,12 +141,15 @@ section ShamirToAdditive
 variable {q : ℕ} [Fact q.Prime] {Party : Type*}
 
 /-- Convert Shamir secret shares `shares : Party → ZMod q` to additive shares for a signing
-committee `S` by scaling each party's share by its Lagrange weight `FROST.shamirWeight params S i`.
--/
+committee `S` by scaling each party `i ∈ S`'s share by its Lagrange interpolation weight at `0`
+(`Shamir.Polynomial.lagrangeWeightAtZero`), and assigning `0` outside `S`. -/
 @[expose] noncomputable def shamirToAdditive [Fintype Party] [DecidableEq Party]
     (params : Shamir.Params (ZMod q) Party) (S : Finset Party) (shares : Party → ZMod q)
     (i : Party) : ZMod q :=
-  FROST.shamirWeight params S i * shares i
+  if hi : i ∈ S then
+    Shamir.Polynomial.lagrangeWeightAtZero (fun j : S => params.point j) ⟨i, hi⟩ * shares i
+  else
+    0
 
 /-- Parties outside the signing committee `S` receive additive share `0`. -/
 @[simp, scoped grind =]
@@ -151,7 +157,7 @@ theorem shamirToAdditive_of_notMem [Fintype Party] [DecidableEq Party]
     (params : Shamir.Params (ZMod q) Party) {S : Finset Party} {shares : Party → ZMod q}
     {i : Party} (hi : i ∉ S) :
     shamirToAdditive params S shares i = 0 := by
-  simp [shamirToAdditive, FROST.shamirWeight, hi]
+  simp [shamirToAdditive, hi]
 
 /-- **Shamir-to-additive conversion correctness**: for any authorized committee `S`
 (`params.threshold + 1 ≤ S.card`), the Lagrange-weighted Shamir shares sum over `S` to the exact
@@ -167,7 +173,7 @@ theorem sum_shamirToAdditive [Fintype Party] [DecidableEq Party]
           Shamir.share params r x p.val *
             Shamir.Polynomial.lagrangeWeightAtZero (fun j : S => params.point j) p :=
     Finset.sum_congr rfl fun p _ => by
-      simp only [shamirToAdditive, FROST.shamirWeight, p.property, ↓reduceDIte, mul_comm]
+      simp only [shamirToAdditive, p.property, ↓reduceDIte, mul_comm]
   rw [hcongr]
   have hrec := Shamir.reconstruct_share_eq_secret params r x hS
   rwa [Shamir.reconstruct, Shamir.Polynomial.reconstruct_eq_sum_lagrangeWeightAtZero] at hrec
@@ -268,19 +274,13 @@ theorem idealMtAMatrix_validOn (S : Finset Party) (a b : Party → ZMod q)
 private theorem sum_erase_swap [DecidableEq Party] {M : Type*} [AddCommMonoid M]
     (S : Finset Party) (f : Party → Party → M) :
     ∑ i ∈ S, ∑ j ∈ S.erase i, f j i = ∑ i ∈ S, ∑ j ∈ S.erase i, f i j := by
-  have hfilter (i : Party) :
-      ∑ j ∈ S.erase i, f j i = ∑ j ∈ S, if j ≠ i then f j i else 0 := by
+  have hfilter (g : Party → M) (i : Party) :
+      ∑ j ∈ S.erase i, g j = ∑ j ∈ S, if j ≠ i then g j else 0 := by
     rw [Finset.erase_eq, ← Finset.sum_filter]
     refine Finset.sum_congr ?_ fun _ _ => rfl
     ext j
     simp [Finset.mem_sdiff, Finset.mem_singleton]
-  have hfilter' (i : Party) :
-      ∑ j ∈ S.erase i, f i j = ∑ j ∈ S, if j ≠ i then f i j else 0 := by
-    rw [Finset.erase_eq, ← Finset.sum_filter]
-    refine Finset.sum_congr ?_ fun _ _ => rfl
-    ext j
-    simp [Finset.mem_sdiff, Finset.mem_singleton]
-  simp_rw [hfilter, hfilter']
+  simp_rw [hfilter (fun j => f j _), hfilter (fun j => f _ j)]
   rw [Finset.sum_comm]
   refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
   by_cases h : i = j <;> simp [h, ne_comm]
@@ -314,13 +314,6 @@ end IdealMtA
 /-! ### 3. Paillier-Instantiated `MtA` (GG20 / CGGMP21) -/
 
 section PaillierMtA
-
-private theorem oneAddPowHom_pow (N : ℕ) [NeZero N] (a : ZMod N) (v : ℕ) :
-    oneAddPowHom N (.ofAdd a) ^ v = oneAddPowHom N (.ofAdd ((v : ZMod N) * a)) := by
-  rw [← map_pow]
-  congr 1
-  change Multiplicative.ofAdd (v • a) = Multiplicative.ofAdd ((v : ZMod N) * a)
-  rw [nsmul_eq_mul]
 
 /-- Paillier `MtA` responder ciphertext `c_b = (1 + N)^maskNat * c_a^bNat * r_b^N` in
 `(ZMod (N ^ 2))ˣ` (after [GennaroGoldfeder2020]; [Paillier1999]). -/
@@ -455,50 +448,33 @@ variable {q : ℕ}
 @[expose] noncomputable def mtaIdealRealView [NeZero q] (a b : ZMod q) : PMF (ZMod q) :=
   (PMF.uniformOfFintype (ZMod q)).map fun mask => (mtaIdeal a b mask).alpha
 
-/-- Simulated distribution of Alice's additive share in ideal `ZMod q` `MtA`: uniform on `ZMod q`,
-independent of responder Bob's secret `b`. -/
-@[expose] noncomputable def mtaIdealSimView [NeZero q] : PMF (ZMod q) :=
-  PMF.uniformOfFintype (ZMod q)
-
 /-- Real distinguishing game for responder (`b`) privacy in ideal `ZMod q` `MtA` against an
 initiator distinguisher `D`. -/
 @[expose] noncomputable def mtaIdealRealGame [NeZero q] (a b : ZMod q) (D : ZMod q → Game) : Game :=
   (mtaIdealRealView a b).bind D
 
 /-- Ideal simulated distinguishing game for responder (`b`) privacy in ideal `ZMod q` `MtA` against
-an initiator distinguisher `D`. -/
+an initiator distinguisher `D` (uniform share on `ZMod q`, independent of `b`). -/
 @[expose] noncomputable def mtaIdealSimGame [NeZero q] (D : ZMod q → Game) : Game :=
-  (mtaIdealSimView (q := q)).bind D
+  (PMF.uniformOfFintype (ZMod q)).bind D
 
-/-- Fixed-instance exact-`PMF` step toward responder privacy in ideal `ZMod q` `MtA`: with uniform
-blinding `mask ← U(ZMod q)`, initiator Alice's received share `α = a * b + mask` is exact uniform
-over `ZMod q`, independent of responder Bob's secret `b`. -/
-theorem mtaIdealRealView_eq_simView [NeZero q] (a b : ZMod q) :
-    mtaIdealRealView a b = mtaIdealSimView := by
-  simpa only [mtaIdealRealView, mtaIdealSimView, mtaIdeal_alpha] using
+/-- Fixed-instance exact-`PMF` step toward responder privacy in ideal `ZMod q` `MtA` (tracked in
+`#18284`): with uniform blinding `mask ← U(ZMod q)`, initiator Alice's received share
+`α = a * b + mask` is exact uniform over `ZMod q`, independent of responder Bob's secret `b`. -/
+theorem mtaIdealRealView_eq_uniform [NeZero q] (a b : ZMod q) :
+    mtaIdealRealView a b = PMF.uniformOfFintype (ZMod q) := by
+  simpa only [mtaIdealRealView, mtaIdeal_alpha] using
     PMF.uniformOfFintype_map_add_left (a * b)
 
 /-- Fixed-instance exact-`PMF` step toward ideal `ZMod q` `MtA` responder privacy (after
-[GennaroGoldfeder2020]): for any fixed initiator share `a` and responder share `b`, every initiator
-distinguisher `D` has exact `Game.advantage = 0` between `mtaIdealRealGame` and `mtaIdealSimGame`.
-Initiator (`a`) privacy against Bob relies on the encryption layer (e.g. Paillier IND-CPA/DCR) and
-is outside this module's scope. -/
+[GennaroGoldfeder2020]; tracked in `#18284`): for any fixed initiator share `a` and responder share
+`b`, every initiator distinguisher `D` has exact `Game.advantage = 0` between `mtaIdealRealGame`
+and `mtaIdealSimGame`. Initiator (`a`) privacy against Bob relies on Paillier IND-CPA/DCR and
+remains open in `#18284`. -/
 theorem advantage_mtaIdealPrivacy_eq_zero [NeZero q] (a b : ZMod q) (D : ZMod q → Game) :
     Game.advantage (mtaIdealRealGame a b D) (mtaIdealSimGame D) = 0 := by
-  rw [mtaIdealRealGame, mtaIdealSimGame, mtaIdealRealView_eq_simView]
+  rw [mtaIdealRealGame, mtaIdealSimGame, mtaIdealRealView_eq_uniform]
   exact Game.advantage_self _
-
-/-- Real plaintext distribution `a.val * b.val + mask (mod N)` in bounded-integer Paillier `MtA`
-for responder blinding `mask ← U(Fin B_β)`. -/
-@[expose] noncomputable def mtaPaillierRealPlaintext (N B_β : ℕ) [NeZero B_β]
-    (a b : ZMod q) : PMF (ZMod N) :=
-  (PMF.uniformOfFintype (Fin B_β)).map fun mask => ((a.val * b.val + mask.val : ℕ) : ZMod N)
-
-/-- Simulated plaintext distribution `mask (mod N)` for `mask ← U(Fin B_β)`, independent of
-`(a, b)`. -/
-@[expose] noncomputable def mtaPaillierSimPlaintext (N B_β : ℕ) [NeZero B_β] :
-    PMF (ZMod N) :=
-  (PMF.uniformOfFintype (Fin B_β)).map fun mask => (mask.val : ZMod N)
 
 /-- Real responder ciphertext distribution `c_b` in Paillier `MtA` with `mask ← U(Fin B_β)` and
 rerandomization unit `r_b ← U((ZMod N)ˣ)`. -/
@@ -507,11 +483,12 @@ rerandomization unit `r_b ← U((ZMod N)ˣ)`. -/
   (PMF.uniformOfFintype (Fin B_β)).bind fun mask =>
     (PMF.uniformOfFintype (ZMod N)ˣ).map (mtaPaillierEval N c_a b.val mask.val)
 
-/-- Simulated responder ciphertext distribution: fresh Paillier encryption of
-`mtaPaillierSimPlaintext N B_β`, independent of responder Bob's secret `b`. -/
+/-- Simulated responder ciphertext distribution: fresh Paillier encryption of uniform
+`mask ← U(Fin B_β)` modulo `N`, independent of responder Bob's secret `b`. -/
 @[expose] noncomputable def mtaPaillierSimCiphertext (N B_β : ℕ) [NeZero N] [NeZero B_β] :
     PMF (ZMod (N ^ 2))ˣ :=
-  (mtaPaillierSimPlaintext N B_β).bind fun m => ProbComp.eval (paillierEncrypt N m)
+  (PMF.uniformOfFintype (Fin B_β)).bind fun mask =>
+    ProbComp.eval (paillierEncrypt N (mask.val : ZMod N))
 
 /-- Real distinguishing game for responder (`b`) privacy in Paillier `MtA` against an honest-`c_a`
 initiator distinguisher `D`. -/
@@ -525,72 +502,35 @@ initiator distinguisher `D`. -/
     (D : (ZMod (N ^ 2))ˣ → Game) : Game :=
   (mtaPaillierSimCiphertext N B_β).bind D
 
-/-- Fixed-instance exact-`PMF` plaintext smudging step for Paillier `MtA`: shifting `U(Fin B_β)` by
-`d = a.val * b.val` incurs statistical distance at most `(a.val * b.val : ℝ) / B_β`. -/
-theorem dist_mtaPaillierRealPlaintext_simPlaintext_le (N B_β : ℕ) [NeZero N] [NeZero B_β]
-    (a b : ZMod q) :
-    dist (mtaPaillierRealPlaintext N B_β a b) (mtaPaillierSimPlaintext N B_β) ≤
-      (a.val * b.val : ℝ) / B_β := by
-  set d : ℕ := a.val * b.val
-  let e₀ : Fin B_β ↪ Fin (B_β + d) := Fin.castAddEmb d
-  let e₁ : Fin B_β ↪ Fin (B_β + d) :=
-    ⟨fun m => ⟨m.val + d, by omega⟩,
-      fun _ _ h => Fin.ext (Nat.add_right_cancel (congrArg Fin.val h))⟩
-  let f : Fin (B_β + d) → ZMod N := fun j => (j.val : ZMod N)
-  have hmap (e : Fin B_β ↪ Fin (B_β + d)) :
-      (PMF.uniformOfFintype (Fin B_β)).map e =
-        PMF.uniformOfFinset (Finset.univ.image e) (Finset.univ_nonempty.image e) :=
-    map_uniformOfFinset_of_injOn _ _ e.injective.injOn
-  have hreal : mtaPaillierRealPlaintext N B_β a b =
-      ((PMF.uniformOfFintype (Fin B_β)).map e₁).map f := by
-    rw [mtaPaillierRealPlaintext, PMF.map_comp]
-    refine congrArg (PMF.map · _) (funext fun m => congrArg (Nat.cast : ℕ → ZMod N) ?_)
-    exact Nat.add_comm d m.val
-  have hsim : mtaPaillierSimPlaintext N B_β =
-      ((PMF.uniformOfFintype (Fin B_β)).map e₀).map f := by
-    rw [mtaPaillierSimPlaintext, PMF.map_comp]
-    rfl
-  have hsdiff : (Finset.univ.image e₀ \ Finset.univ.image e₁).card ≤ d := by
-    refine (Finset.card_le_card
-        (t := Finset.univ.image (Fin.castLEEmb (by omega : d ≤ B_β + d))) ?_).trans
-      (Finset.card_image_le.trans_eq (Fintype.card_fin d))
-    intro j hj
-    obtain ⟨⟨i, -, hij⟩, h1⟩ := And.imp_left Finset.mem_image.1 (Finset.mem_sdiff.1 hj)
-    have hlt : j.val < d := by_contra fun hge => h1 (Finset.mem_image.2
-      ⟨⟨j.val - d, (Nat.sub_le _ _).trans_lt (hij ▸ i.isLt)⟩, Finset.mem_univ _,
-        Fin.ext (Nat.sub_add_cancel (Nat.le_of_not_gt hge))⟩)
-    exact Finset.mem_image.2 ⟨⟨j.val, hlt⟩, Finset.mem_univ _, rfl⟩
-  rw [hreal, hsim]
-  refine (dist_map_le _ _ f).trans ?_
-  rw [hmap e₁, hmap e₀, dist_uniformOfFinset_of_card_le _ _
-      ((Finset.card_image_of_injective _ e₁.injective).trans
-        (Finset.card_image_of_injective _ e₀.injective).symm).le,
-    Finset.card_image_of_injective _ e₀.injective, Finset.card_univ, Fintype.card_fin]
-  have hcast : ((Finset.univ.image e₀ \ Finset.univ.image e₁).card : ℝ) ≤ (a.val * b.val : ℝ) := by
-    exact_mod_cast hsdiff
-  exact div_le_div_of_nonneg_right hcast (Nat.cast_nonneg _)
-
-/-- Fixed-instance exact-`PMF` ciphertext smudging step for Paillier `MtA`: rerandomization
-transfers the plaintext smudging bound to the responder ciphertext `c_b`. -/
-theorem dist_mtaPaillierRealCiphertext_simCiphertext_le (N B_β : ℕ) [NeZero N] [NeZero B_β]
+private theorem dist_mtaPaillierRealCiphertext_simCiphertext_le (N B_β : ℕ) [NeZero N] [NeZero B_β]
     {a : ZMod q} {c_a : (ZMod (N ^ 2))ˣ}
     (hc_a : c_a ∈ (ProbComp.eval (paillierEncrypt N (a.val : ZMod N))).support)
     (b : ZMod q) :
     dist (mtaPaillierRealCiphertext N B_β c_a b) (mtaPaillierSimCiphertext N B_β) ≤
       (a.val * b.val : ℝ) / B_β := by
   have hreal : mtaPaillierRealCiphertext N B_β c_a b =
-      (mtaPaillierRealPlaintext N B_β a b).bind fun m => ProbComp.eval (paillierEncrypt N m) := by
-    rw [mtaPaillierRealCiphertext, mtaPaillierRealPlaintext, PMF.bind_map]
+      ((PMF.uniformOfFintype (Fin B_β)).map fun mask =>
+        ((mask.val + a.val * b.val : ℕ) : ZMod N)).bind
+        fun m => ProbComp.eval (paillierEncrypt N m) := by
+    rw [mtaPaillierRealCiphertext, PMF.bind_map]
     refine congrArg (PMF.bind (PMF.uniformOfFintype (Fin B_β))) (funext fun mask => ?_)
-    exact eval_mtaPaillierEval_uniform_eq_paillierEncrypt a.val b.val mask.val hc_a
-  rw [hreal, mtaPaillierSimCiphertext]
-  exact (dist_bind_le _ _ _).trans (dist_mtaPaillierRealPlaintext_simPlaintext_le N B_β a b)
+    simpa only [Function.comp_apply, Nat.add_comm] using
+      eval_mtaPaillierEval_uniform_eq_paillierEncrypt a.val b.val mask.val hc_a
+  have hsim : mtaPaillierSimCiphertext N B_β =
+      ((PMF.uniformOfFintype (Fin B_β)).map fun mask => (mask.val : ZMod N)).bind
+        fun m => ProbComp.eval (paillierEncrypt N m) := by
+    rw [mtaPaillierSimCiphertext, PMF.bind_map]
+    rfl
+  rw [hreal, hsim]
+  simpa only [Nat.cast_mul] using (dist_bind_le _ _ _).trans
+    (dist_uniformOfFintype_fin_map_add_le B_β (a.val * b.val) (fun n => (n : ZMod N)))
 
 /-- Fixed-instance exact-`PMF` step toward Paillier `MtA` responder (`b`) privacy against an
 honest-`c_a` initiator (Alice), after [GennaroGoldfeder2020] and
-[CanettiGennaroGoldfederMakriyannisPeled2021]: every initiator distinguisher `D` has canonical
-`Game.advantage` at most `(a.val * b.val : ℝ≥0) / B_β`. Initiator (`a`) privacy against Bob
-relies on Paillier IND-CPA/DCR, and full ZK/UC/PPT realization is outside scope. -/
+[CanettiGennaroGoldfederMakriyannisPeled2021] (tracked in `#18284`): every initiator distinguisher
+`D` has canonical `Game.advantage` at most `(a.val * b.val : ℝ≥0) / B_β`. Initiator (`a`) privacy
+against Bob from Paillier IND-CPA/DCR, range/well-formedness ZK proofs, and PPT realizations remain
+open in `#18284`. -/
 theorem advantage_mtaPaillierPrivacy_le_exact (N B_β : ℕ) [NeZero N] [NeZero B_β]
     {a : ZMod q} {c_a : (ZMod (N ^ 2))ˣ}
     (hc_a : c_a ∈ (ProbComp.eval (paillierEncrypt N (a.val : ZMod N))).support)
@@ -605,10 +545,10 @@ theorem advantage_mtaPaillierPrivacy_le_exact (N B_β : ℕ) [NeZero N] [NeZero 
   exact Game.advantage_bind_le_of_closeTo (closeTo_of_dist_le hdist) D
 
 /-- Fixed-instance exact-`PMF` step toward Paillier `MtA` responder (`b`) privacy against an
-honest-`c_a` initiator (Alice), uniform in `(a, b)`: for any `[NeZero q]`, every initiator
-distinguisher `D` has canonical `Game.advantage` at most `(q ^ 2 : ℝ≥0) / B_β`. Initiator (`a`)
-privacy against Bob relies on Paillier IND-CPA/DCR, and full ZK/UC/PPT realization is outside scope.
--/
+honest-`c_a` initiator (Alice), uniform in `(a, b)` (tracked in `#18284`): for any `[NeZero q]`,
+every initiator distinguisher `D` has canonical `Game.advantage` at most `(q ^ 2 : ℝ≥0) / B_β`.
+Initiator (`a`) privacy against Bob from Paillier IND-CPA/DCR and full ZK/UC/PPT realization remain
+open in `#18284`. -/
 theorem advantage_mtaPaillierPrivacy_le [NeZero q] (N B_β : ℕ) [NeZero N] [NeZero B_β]
     {a : ZMod q} {c_a : (ZMod (N ^ 2))ˣ}
     (hc_a : c_a ∈ (ProbComp.eval (paillierEncrypt N (a.val : ZMod N))).support)
@@ -653,7 +593,7 @@ theorem mtaUnmaskedRecover_eq [Fact q.Prime] {a : ZMod q} (ha : a ≠ 0) (b : ZM
 /-- Responder-share recovery game for unmasked ideal `MtA` (`mask = 0`): for fixed initiator share
 `a`, samples uniform responder share `b ← U(ZMod q)`, gives `(a, (mtaIdeal a b 0).alpha)` to
 initiator adversary `A`, and outputs `true` iff `A` recovers `b`. -/
-@[expose] noncomputable def mtaUnmaskedRecoveryGame [Fact q.Prime] (a : ZMod q)
+@[expose] noncomputable def mtaUnmaskedRecoveryGame [NeZero q] (a : ZMod q)
     (A : ZMod q → ZMod q → PMF (ZMod q)) : Game :=
   (PMF.uniformOfFintype (ZMod q)).bind fun b =>
     (A a (mtaIdeal a b 0).alpha).map fun b' => decide (b' = b)
@@ -679,7 +619,7 @@ share `a` and supported encryption `c_a` of `a.val`, samples uniform responder s
 `b ← U(ZMod q)` and rerandomizer `r_b ← U((ZMod N)ˣ)`, computes unmasked responder ciphertext
 `c_b = mtaPaillierEval N c_a b.val 0 r_b`, and outputs `true` iff initiator adversary `A` (who holds
 `a` and Paillier decryption key `N.totient`) recovers `b`. -/
-@[expose] noncomputable def mtaPaillierUnmaskedRecoveryGame [Fact q.Prime] (N : ℕ) [NeZero N]
+@[expose] noncomputable def mtaPaillierUnmaskedRecoveryGame [NeZero q] (N : ℕ) [NeZero N]
     (a : ZMod q) (c_a : (ZMod (N ^ 2))ˣ) (A : ZMod q → (ZMod (N ^ 2))ˣ → PMF (ZMod q)) : Game :=
   (PMF.uniformOfFintype (ZMod q)).bind fun b =>
     (PMF.uniformOfFintype (ZMod N)ˣ).bind fun r_b =>
@@ -720,5 +660,36 @@ theorem advantage_mtaPaillierUnmaskedRecovery_eq_one [Fact q.Prime] {N : ℕ} [N
     ENNReal.toNNReal_one]
 
 end MtAPrivacy
+
+/-! ### 5. Concrete Paillier Wraparound Boundary Check -/
+
+/-- Boundary check (`q = 11`, `N = 59 * 61 = 3599`, `B_β = 3000`): violating the no-wraparound
+guard (`9 * 10 + 3550 = 3640 ≥ 3599`) breaks `α + β = a * b`, whereas staying below `N`
+(`maskNat = 2500`) preserves correctness with non-trivial smudging bound `11 ^ 2 / 3000 < 1`. -/
+private example :
+    let a : ZMod 11 := 9
+    let b : ZMod 11 := 10
+    let c_a : (ZMod (3599 ^ 2))ˣ :=
+      oneAddPowHom 3599 (.ofAdd (a.val : ZMod 3599)) * powSelfHom 3599 1
+    ((mtaPaillierShares 3599 11 c_a b 3550 1).alpha +
+      (mtaPaillierShares 3599 11 c_a b 3550 1).beta ≠ a * b) ∧
+    ((mtaPaillierShares 3599 11 c_a b 2500 1).alpha +
+      (mtaPaillierShares 3599 11 c_a b 2500 1).beta = a * b) ∧
+    (((11 ^ 2 : ℝ≥0) / (3000 : ℝ≥0)) < 1) := by
+  intro a b c_a
+  have hcop : (3599 : ℕ).Coprime (3599 : ℕ).totient := by
+    have h : (3599 : ℕ) = 59 * 61 := by decide
+    rw [h]
+    exact Paillier.coprime_totient (by decide) (by decide) (by decide) (by decide) (by decide)
+      (by decide)
+  have hc_a : c_a ∈ (ProbComp.eval (paillierEncrypt 3599 (a.val : ZMod 3599))).support :=
+    mem_support_paillierEncrypt.2 ⟨1, rfl⟩
+  refine ⟨?_, mtaPaillier_correct hcop hc_a b 2500 (by decide) 1, ?_⟩
+  · simp only [mtaPaillierShares_alpha, mtaPaillierShares_beta, mtaPaillierDecrypt]
+    rw [paillierDecrypt_mtaPaillierEval hcop a.val b.val 3550 hc_a 1]
+    decide
+  · rw [← NNReal.coe_lt_coe]
+    push_cast
+    linarith
 
 end Cslib.Crypto.Protocols.Threshold.ThresholdECDSA
