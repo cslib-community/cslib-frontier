@@ -8394,6 +8394,7 @@ public import CslibFrontier.Crypto.Impossibilities.GoldreichOren
 public import CslibFrontier.Computability.Complexity.Classes.Space.GeneralizedGeography
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.Recovery
 public import CslibFrontier.Foundations.Data.Finset.CoordinateSelection
+public import CslibFrontier.Computability.Complexity.Classes.BPP.Countable
 public import CslibFrontier.Computability.Languages.DeterministicContextFree
 public import CslibFrontier.Computability.Circuit.Quantum.Synthesis.EulerSU2
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.CoinTape
@@ -15680,6 +15681,7 @@ public import CslibFrontier.Crypto.Protocols.UC.FROFunctionTable
 public import CslibFrontier.Computability.BSS.Machine
 public import CslibFrontier.Logics.Propositional.CNF.ExactOne.Positive
 public import CslibFrontier.Crypto.Protocols.Ligero.ColBound
+public import CslibFrontier.Computability.Complexity.Classes.BPP.PPTGap
 public import CslibFrontier.GameTheory.Network.IMM.Execution
 public import CslibFrontier.Logics.SecondOrder.WordMSO.Composition
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Construction

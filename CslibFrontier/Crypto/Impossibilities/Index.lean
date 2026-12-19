@@ -20,16 +20,18 @@ index without pulling in transitive cryptographic dependencies.
 ## Indexed Results
 
 * `CslibFrontier.Crypto.Impossibilities.GoldreichOren` —
-  **Goldreich–Oren (1994)** (uniform strict-PPT simulators): every language admitting a 2-round
-  auxiliary-input zero-knowledge interactive proof (with nontrivial constant gap between
-  completeness and unbounded-prover soundness) lies in `Cslib.Complexity.BPP`
-  (`goldreichOren_mem_BPP`, `not_exists_twoRoundAuxInputZK_of_not_mem_BPP`).
+  **Goldreich–Oren (1994)** (uniform strict-PPT step; expected-polynomial-time simulation open
+  under `#5293`): every language admitting a 2-round auxiliary-input zero-knowledge interactive
+  proof (with nontrivial constant gap between completeness and unbounded-prover soundness) lies in
+  `Cslib.Complexity.BPP` (`mem_BPP_of_twoRound_auxInputZeroKnowledge`,
+  `not_exists_twoRound_auxInputZeroKnowledge_of_not_mem_BPP`).
 * `CslibFrontier.Crypto.Impossibilities.GoldreichKrawczyk` and
   `CslibFrontier.Crypto.Impossibilities.GoldreichKrawczyk.HashVerifier` —
-  **Goldreich–Krawczyk (1996)** (uniform strict-PPT black-box zero-knowledge step): every
-  language admitting a 3-round public-coin interactive proof with negligible soundness (or
-  sufficiently small `q · s + 1 / |Challenge|`) and uniform strict-PPT black-box zero knowledge
-  against polynomial-time keyed challenge verifiers lies in `Cslib.Complexity.BPP`, proved via
+  **Goldreich–Krawczyk (1996)** (uniform strict-PPT black-box zero-knowledge step;
+  expected-polynomial-time simulation open under `#5293`): every language admitting a 3-round
+  public-coin interactive proof with negligible soundness (or sufficiently small
+  `q · s + 1 / |Challenge|`) and uniform strict-PPT black-box zero knowledge against
+  polynomial-time keyed challenge verifiers lies in `Cslib.Complexity.BPP`, proved via
   `(q + 1)`-wise independent polynomial hashing (`mem_BPP_of_blackBoxZeroKnowledge`,
   `mem_BPP_of_blackBoxZeroKnowledge_of_eventually_gap`,
   `not_exists_threeRound_blackBoxZeroKnowledge_of_not_mem_BPP`,
