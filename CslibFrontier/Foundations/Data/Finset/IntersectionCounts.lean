@@ -11,7 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Powerset
+import Mathlib.Data.Finset.Powerset
 import Mathlib.Data.Fintype.Pi
 
 /-!
@@ -40,19 +40,15 @@ theorem exists_ne_of_prod_card_inter_lt {α ι : Type*} [DecidableEq α] [Fintyp
     (h : ∏ j, ((A j ∩ U).card + 1) < 2 ^ U.card) :
     ∃ s ⊆ U, ∃ t ⊆ U, s ≠ t ∧ ∀ j, (A j ∩ s).card = (A j ∩ t).card := by
   classical
-  let counts (s : ↥U.powerset) (j : ι) : Fin ((A j ∩ U).card + 1) :=
-    ⟨(A j ∩ s.val).card, Nat.lt_succ_of_le (card_le_card
-      (inter_subset_inter Subset.rfl (mem_powerset.mp s.property)))⟩
-  have hn : ¬ Function.Injective counts := by
-    intro hi
-    have hc := Fintype.card_le_of_injective counts hi
-    rw [Fintype.card_coe, card_powerset, Fintype.card_pi] at hc
-    simp only [Fintype.card_fin] at hc
-    exact h.not_ge hc
-  unfold Function.Injective at hn
-  push Not at hn
-  obtain ⟨s, t, eq, ne⟩ := hn
-  exact ⟨s, mem_powerset.mp s.property, t, mem_powerset.mp t.property,
-    fun e => ne (Subtype.ext e), fun j => congrArg Fin.val (congrFun eq j)⟩
+  let counts (s : Finset α) (j : ι) := (A j ∩ s).card
+  let profiles := Fintype.piFinset fun j => range ((A j ∩ U).card + 1)
+  have small : profiles.card < U.powerset.card := by
+    simpa only [profiles, Fintype.card_piFinset, card_range, card_powerset] using h
+  have maps : Set.MapsTo counts U.powerset profiles := by
+    intro s hs
+    exact Fintype.mem_piFinset.mpr fun j => mem_range.mpr <| Nat.lt_succ_of_le <|
+      card_le_card (inter_subset_inter Subset.rfl (mem_powerset.mp hs))
+  obtain ⟨s, hs, t, ht, ne, eq⟩ := exists_ne_map_eq_of_card_lt_of_maps_to small maps
+  exact ⟨s, mem_powerset.mp hs, t, mem_powerset.mp ht, ne, congrFun eq⟩
 
 end Cslib
