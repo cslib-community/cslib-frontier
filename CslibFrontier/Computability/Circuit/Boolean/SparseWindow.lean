@@ -11,8 +11,6 @@ import CslibFrontier.Computability.Circuit.Boolean.WindowColoring
 import CslibFrontier.Foundations.Combinatorics.FiniteCover.Basic
 import CslibFrontier.Foundations.Data.Nat.Log
 import Mathlib.Tactic.Linarith
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Pi
 
 /-!
 # Monotone circuits on sparse Hamming windows
