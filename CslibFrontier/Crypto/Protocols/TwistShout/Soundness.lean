@@ -51,8 +51,7 @@ not inspected locally, not a primary-source checked `register_result` claim — 
 2. **Committed-witness `PolyCommitScheme` compilation (`shoutCommittedIOP`, `twistCommittedIOP`)**:
    * Replaces the final multilinear oracle queries of `shoutBody` and the Twist body with a single
      round of `PolyCommitScheme` evaluation openings against pre-fixed honest commitments under
-     `EvalComplete`, `OpenValueCorrect`, and `EvaluationBinding` (matching the pattern of
-     `CslibFrontier.Crypto.Protocols.SpartanSumcheck`).
+     `EvalComplete` and `EvaluationBinding`.
    * Proves witness independence, perfect completeness, round-by-round soundness, and real-valued
      soundness bounds with zero additional soundness error from the PCS opening round.
 
@@ -93,12 +92,12 @@ not inspected locally, not a primary-source checked `register_result` claim — 
   and real-valued soundness bound
   `((d + 2) * (d * c) + 5 * c + (2 * d + 10) * t + 3 : ℝ) / Fintype.card F` whenever
   `2 ^ c ≤ ringChar F`.
-* `shoutCommittedIOP_verifier_eq`, `shoutCommittedIOP_complete`, `shoutCommittedIOP_rbrSound`,
-  `shoutCommittedIOP_sound_le`: witness independence, completeness, and soundness of
-  `shoutCommittedIOP`.
-* `twistCommittedIOP_verifier_eq`, `twistCommittedIOP_complete`, `twistCommittedIOP_rbrSound`,
-  `twistCommittedIOP_sound_le`: witness independence, completeness, and soundness of
-  `twistCommittedIOP`.
+* `shoutCommittedIOP_verifier_eq`, `sum_shoutCommittedRbrError`, `shoutCommittedIOP_complete`,
+  `shoutCommittedIOP_rbrSound`, `shoutCommittedIOP_sound_le`: witness independence, error-sum
+  bound, completeness, and soundness of `shoutCommittedIOP`.
+* `twistCommittedIOP_verifier_eq`, `sum_twistCommittedRbrError`, `twistCommittedIOP_complete`,
+  `twistCommittedIOP_rbrSound`, `twistCommittedIOP_sound_le`: witness independence, error-sum
+  bound, completeness, and soundness of `twistCommittedIOP`.
 
 ## References
 
@@ -173,47 +172,17 @@ private noncomputable def twistBodyTarget (tbl : TwistOracleTable F d c t)
     (out : TwistBodyEnd F d c t) : Prop :=
   oneHotCheckTarget tbl.addrChunks out.1 ∧ twistRWValTarget tbl out.2
 
-private def twistPairUnitStep (F : Type) (d c t : ℕ) :
-    Reduction OracleSpec.empty OracleSpec.empty []
-      (TwistInstance F d c t) Unit ((Unit × Unit) × TwistInstance F d c t)
-      ((Unit × Unit) × Unit) where
-  prover inst _ := pure ((((), ()), inst), (((), ()), ()))
-  verifier :=
-    { samplers := ()
-      decide := fun inst _ => pure (some (((), ()), inst)) }
-
-omit [Field F] [Fintype F] [DecidableEq F] in
-private theorem twistPairUnitStep_complete (P : Prop) (Q : TwistInstance F d c t → Prop) :
-    (twistPairUnitStep F d c t).Complete World.plain
-      (fun inst _ => P ∧ Q inst)
-      (relProd (fun (_ : Unit × Unit) (_ : Unit × Unit) => P)
-        (fun (inst : TwistInstance F d c t) (_ : Unit) => Q inst)) 0 := by
-  intro inst _ ⟨hP, hQ⟩
-  rw [Reduction.run, World.plain_eval_execute, PMF.toOuterMeasure_map_apply]
-  simp only [twistPairUnitStep, runStrategy, plainLaw_bind, plainLaw_pure, PMF.pure_bind]
-  exact le_of_eq <| (PMF.toOuterMeasure_pure_apply _ _).trans <|
-    ite_eq_right fun h => h ⟨rfl, ⟨hP, hQ⟩⟩
-
-omit [Field F] [Fintype F] [DecidableEq F] in
-private theorem twistPairUnitStep_rbrSound (P : Prop) (Q : TwistInstance F d c t → Prop) :
-    (twistPairUnitStep F d c t).verifier.RbrSound
-      {inst | P ∧ Q inst}
-      ({_u : Unit × Unit | P} ×ˢ {inst | Q inst}) () := by
-  refine ⟨fun inst _ => P ∧ Q inst, fun _ hx h => hx h, fun inst hS ⟨y, hy, hout⟩ => ?_⟩
-  obtain rfl := Option.some.inj hout
-  exact hS hy
-
 private noncomputable def twistBodyVerifier (F : Type) [Field F] [Fintype F] [DecidableEq F]
     (d c t : ℕ) :
     Verifier OracleSpec.empty (twistBodySpec F d c t)
       (TwistInstance F d c t) (TwistBodyEnd F d c t) :=
-  (twistPairUnitStep F d c t).verifier.append
+  (pairOneHotUnitStep (TwistInstance F d c t)).verifier.append
     ((oneHotCheckCoreVerifier F (d + d) c t).seqProd (twistRWValCoreVerifier F d c t))
 
 private noncomputable def twistBody (tbl : TwistOracleTable F d c t) :
     Reduction OracleSpec.empty OracleSpec.empty (twistBodySpec F d c t)
       (TwistInstance F d c t) Unit (TwistBodyEnd F d c t) ((Unit × Unit) × Unit) :=
-  (twistPairUnitStep F d c t).append
+  (pairOneHotUnitStep (TwistInstance F d c t)).append
     ((oneHotCheckCore tbl.addrChunks).seqProd (twistRWValCore tbl))
 
 private theorem twistBody_verifier_eq (tbl : TwistOracleTable F d c t) :
@@ -362,7 +331,7 @@ private theorem twistBody_complete (tbl : TwistOracleTable F d c t) :
     (twistBody tbl).Complete World.plain
       (fun inst _ => TwistBodyRel tbl inst)
       (fun out _ => twistBodyTarget tbl out) 0 := by
-  have h1 := twistPairUnitStep_complete (F := F) (d := d) (c := c) (t := t)
+  have h1 := pairOneHotUnitStep_complete (Stmt := TwistInstance F d c t)
     (AllChunksOneHot tbl.addrChunks)
     (fun inst => TwistReadConsistent inst tbl ∧ TwistWriteConsistent inst tbl)
   have h2 := (oneHotCheckCore_complete tbl.addrChunks).seqProd (twistRWValCore_complete tbl)
@@ -375,7 +344,7 @@ private theorem twistBody_rbrSound (hchar : 2 ^ c ≤ ringChar F)
     (twistBodyVerifier F d c t).RbrSound
       {inst | TwistBodyRel tbl inst} {out | twistBodyTarget tbl out}
       (twistRbrError F d c t) := by
-  have h1 := twistPairUnitStep_rbrSound (F := F) (d := d) (c := c) (t := t)
+  have h1 := pairOneHotUnitStep_rbrSound (Stmt := TwistInstance F d c t)
     (AllChunksOneHot tbl.addrChunks)
     (fun inst => TwistReadConsistent inst tbl ∧ TwistWriteConsistent inst tbl)
   have h2 := (oneHotCheckCore_rbrSound hchar tbl.addrChunks).seqProd (twistRWValCore_rbrSound tbl)
@@ -579,7 +548,7 @@ omit [Fintype F] in
 private theorem shoutPcsOpenStep_complete
     (PCS : PolyCommitScheme (MvPolynomial (Fin (c + t)) F) RandC (Fin (c + t) → F) F CommitC ProofC)
     (hEval : ∀ p z, PCS.eval p z = MvPolynomial.eval z p)
-    (hComp : PCS.EvalComplete) (hVal : PCS.OpenValueCorrect)
+    (hComp : PCS.EvalComplete)
     (chunks : ChunkTable F d c t) (rands : Fin d → RandC)
     (hValid : ∀ i, PCS.ValidPoly
       (multilinearExtension fun z : BitString (c + t) => chunks i (fstBits z) (sndBits z))) :
@@ -591,7 +560,7 @@ private theorem shoutPcsOpenStep_complete
     multilinearExtension fun z : BitString (c + t) => chunks i (fstBits z) (sndBits z)
   have hval (i : Fin d) (pt : Fin (c + t) → F) :
       (PCS.openEval (pC i) (rands i) pt).value = eval pt (pC i) :=
-    (hVal _ (rands i) pt (hValid i)).trans (hEval _ pt)
+    (hComp.openValueCorrect _ (rands i) pt (hValid i)).trans (hEval _ pt)
   let out : ShoutBodyEnd F d c t :=
     ⟨⟨⟨boolParam, boolClaim⟩, ⟨hamParam, hamClaim⟩⟩, ⟨virtParam, readClaim⟩⟩
   have hacc : shoutPcsOpenAccepts PCS (fun i => PCS.commit (pC i) (rands i))
@@ -671,11 +640,21 @@ noncomputable def shoutCommittedRbrError (F ProofC : Type) [Field F] [Fintype F]
   PerChallenge.append (shoutBodySpec F d c t) (shoutPcsOpenSpec F ProofC d)
     (shoutRbrError F d c t) ()
 
+omit [DecidableEq F] in
+/-- Total per-challenge soundness error of `shoutCommittedIOP`:
+`(2 * (d * c) + 5 * c + (d + 7) * t + 2) / |F|`. -/
+theorem sum_shoutCommittedRbrError :
+    PerChallenge.sum (shoutCommittedSpec F ProofC d c t)
+        (shoutCommittedRbrError F ProofC d c t) =
+      ((2 * (d * c) + 5 * c + (d + 7) * t + 2 : ℕ) : ℝ≥0∞) / Fintype.card F := by
+  simp only [shoutCommittedRbrError, PerChallenge.sum_append, PerChallenge.sum, add_zero]
+  exact sum_shoutRbrError (F := F) (d := d) (c := c) (t := t)
+
 /-- Perfect completeness of `shoutCommittedIOP` whenever `ShoutBodyRel chunks inst`. -/
 theorem shoutCommittedIOP_complete
     (PCS : PolyCommitScheme (MvPolynomial (Fin (c + t)) F) RandC (Fin (c + t) → F) F CommitC ProofC)
     (hEval : ∀ p z, PCS.eval p z = MvPolynomial.eval z p)
-    (hComp : PCS.EvalComplete) (hVal : PCS.OpenValueCorrect)
+    (hComp : PCS.EvalComplete)
     (chunks : ChunkTable F d c t) (rands : Fin d → RandC)
     (hValid : ∀ i, PCS.ValidPoly
       (multilinearExtension fun z : BitString (c + t) => chunks i (fstBits z) (sndBits z))) :
@@ -684,7 +663,7 @@ theorem shoutCommittedIOP_complete
   unfold shoutCommittedIOP
   simpa only [add_zero] using
     (shoutBody_complete chunks).append
-      (shoutPcsOpenStep_complete PCS hEval hComp hVal chunks rands hValid)
+      (shoutPcsOpenStep_complete PCS hEval hComp chunks rands hValid)
 
 /-- Round-by-round soundness of `shoutCommittedVerifier` under `PCS.EvaluationBinding`. -/
 theorem shoutCommittedIOP_rbrSound (hchar : 2 ^ c ≤ ringChar F)
@@ -721,13 +700,9 @@ theorem shoutCommittedIOP_sound_le (hchar : 2 ^ c ≤ ringChar F)
           chunks i (fstBits z) (sndBits z)) (rands i)).execute
         inst P)).toOuterMeasure {r | r.output = some ()}).toReal ≤
       (2 * (d * c) + 5 * c + (d + 7) * t + 2 : ℝ) / Fintype.card F := by
-  have hsum : PerChallenge.sum (shoutCommittedSpec F ProofC d c t)
-      (shoutCommittedRbrError F ProofC d c t) =
-      ((2 * (d * c) + 5 * c + (d + 7) * t + 2 : ℕ) : ℝ≥0∞) / Fintype.card F := by
-    simp only [shoutCommittedRbrError, PerChallenge.sum_append, PerChallenge.sum, add_zero]
-    exact sum_shoutRbrError (F := F) (d := d) (c := c) (t := t)
   have h := rbrSound_unit_sound_le (F := F)
-    (shoutCommittedIOP_rbrSound hchar PCS hEval hComp hBind chunks rands hValid) hsum hBad P
+    (shoutCommittedIOP_rbrSound hchar PCS hEval hComp hBind chunks rands hValid)
+    (sum_shoutCommittedRbrError (F := F) (ProofC := ProofC) (d := d) (c := c) (t := t)) hBad P
   exact h.trans_eq (by push_cast; rfl)
 
 /-! #### Committed-witness Twist IOP -/
@@ -857,8 +832,7 @@ private theorem twistPcsOpenStep_complete
     (PCSI : PolyCommitScheme (MvPolynomial (Fin t) F) RandI (Fin t → F) F CommitI ProofI)
     (hEvalC : ∀ p z, PCSC.eval p z = MvPolynomial.eval z p)
     (hEvalI : ∀ p z, PCSI.eval p z = MvPolynomial.eval z p)
-    (hCompC : PCSC.EvalComplete) (hValC : PCSC.OpenValueCorrect)
-    (hCompI : PCSI.EvalComplete) (hValI : PCSI.OpenValueCorrect)
+    (hCompC : PCSC.EvalComplete) (hCompI : PCSI.EvalComplete)
     (tbl : TwistOracleTable F d c t) (randsC : Fin (d + d) → RandC) (randI : RandI)
     (hValidC : ∀ i, PCSC.ValidPoly (multilinearExtension fun z : BitString (c + t) =>
       tbl.addrChunks i (fstBits z) (sndBits z)))
@@ -872,9 +846,9 @@ private theorem twistPcsOpenStep_complete
   let pI := multilinearExtension tbl.inc
   have hvc (i : Fin (d + d)) (pt : Fin (c + t) → F) :
       (PCSC.openEval (pC i) (randsC i) pt).value = eval pt (pC i) :=
-    (hValC _ (randsC i) pt (hValidC i)).trans (hEvalC _ pt)
+    (hCompC.openValueCorrect _ (randsC i) pt (hValidC i)).trans (hEvalC _ pt)
   have hvi (pt : Fin t → F) : (PCSI.openEval pI randI pt).value = eval pt pI :=
-    (hValI _ randI pt hValidI).trans (hEvalI _ pt)
+    (hCompI.openValueCorrect _ randI pt hValidI).trans (hEvalI _ pt)
   let out : TwistBodyEnd F d c t :=
     ⟨⟨⟨boolParam, boolClaim⟩, ⟨hamParam, hamClaim⟩⟩, ⟨valParam, valClaim⟩⟩
   have hacc : twistPcsOpenAccepts PCSC PCSI
@@ -1000,6 +974,16 @@ noncomputable def twistCommittedRbrError (F ProofC ProofI : Type) [Field F] [Fin
   PerChallenge.append (twistBodySpec F d c t) (twistPcsOpenSpec F ProofC ProofI d)
     (twistRbrError F d c t) ()
 
+omit [DecidableEq F] in
+/-- Total per-challenge soundness error of `twistCommittedIOP`:
+`((d + 2) * (d * c) + 5 * c + (2 * d + 10) * t + 3) / |F|`. -/
+theorem sum_twistCommittedRbrError :
+    PerChallenge.sum (twistCommittedSpec F ProofC ProofI d c t)
+        (twistCommittedRbrError F ProofC ProofI d c t) =
+      (((d + 2) * (d * c) + 5 * c + (2 * d + 10) * t + 3 : ℕ) : ℝ≥0∞) / Fintype.card F := by
+  simp only [twistCommittedRbrError, PerChallenge.sum_append, PerChallenge.sum, add_zero]
+  exact sum_twistRbrError (F := F) (d := d) (c := c) (t := t)
+
 /-- Perfect completeness of `twistCommittedIOP` whenever `TwistBodyRel tbl inst`. -/
 theorem twistCommittedIOP_complete
     (PCSC : PolyCommitScheme
@@ -1007,8 +991,7 @@ theorem twistCommittedIOP_complete
     (PCSI : PolyCommitScheme (MvPolynomial (Fin t) F) RandI (Fin t → F) F CommitI ProofI)
     (hEvalC : ∀ p z, PCSC.eval p z = MvPolynomial.eval z p)
     (hEvalI : ∀ p z, PCSI.eval p z = MvPolynomial.eval z p)
-    (hCompC : PCSC.EvalComplete) (hValC : PCSC.OpenValueCorrect)
-    (hCompI : PCSI.EvalComplete) (hValI : PCSI.OpenValueCorrect)
+    (hCompC : PCSC.EvalComplete) (hCompI : PCSI.EvalComplete)
     (tbl : TwistOracleTable F d c t) (randsC : Fin (d + d) → RandC) (randI : RandI)
     (hValidC : ∀ i, PCSC.ValidPoly (multilinearExtension fun z : BitString (c + t) =>
       tbl.addrChunks i (fstBits z) (sndBits z)))
@@ -1018,7 +1001,7 @@ theorem twistCommittedIOP_complete
   unfold twistCommittedIOP
   simpa only [add_zero] using
     (twistBody_complete tbl).append
-      (twistPcsOpenStep_complete PCSC PCSI hEvalC hEvalI hCompC hValC hCompI hValI
+      (twistPcsOpenStep_complete PCSC PCSI hEvalC hEvalI hCompC hCompI
         tbl randsC randI hValidC hValidI)
 
 /-- Round-by-round soundness of `twistCommittedVerifier` under `EvaluationBinding`. -/
@@ -1068,14 +1051,11 @@ theorem twistCommittedIOP_sound_le (hchar : 2 ^ c ≤ ringChar F)
         (PCSI.commit (multilinearExtension tbl.inc) randI)).execute
         inst P)).toOuterMeasure {r | r.output = some ()}).toReal ≤
       ((d + 2) * (d * c) + 5 * c + (2 * d + 10) * t + 3 : ℝ) / Fintype.card F := by
-  have hsum : PerChallenge.sum (twistCommittedSpec F ProofC ProofI d c t)
-      (twistCommittedRbrError F ProofC ProofI d c t) =
-      (((d + 2) * (d * c) + 5 * c + (2 * d + 10) * t + 3 : ℕ) : ℝ≥0∞) / Fintype.card F := by
-    simp only [twistCommittedRbrError, PerChallenge.sum_append, PerChallenge.sum, add_zero]
-    exact sum_twistRbrError (F := F) (d := d) (c := c) (t := t)
   have h := rbrSound_unit_sound_le (F := F)
     (twistCommittedIOP_rbrSound hchar PCSC PCSI hEvalC hEvalI hCompC hBindC hCompI hBindI
-      tbl randsC randI hValidC hValidI) hsum hBad P
+      tbl randsC randI hValidC hValidI)
+    (sum_twistCommittedRbrError (F := F) (ProofC := ProofC) (ProofI := ProofI)
+      (d := d) (c := c) (t := t)) hBad P
   exact h.trans_eq (by push_cast; rfl)
 
 end CommittedPCS
@@ -1217,10 +1197,9 @@ private example :
     have hzero : cycleToNat (![false, false] : CycleIdx 2) = 0 := by decide
     rw [memStateBefore, hzero, memStateAtStep] at h0
     exact (by decide : (55 : ZMod 67) ≠ 10) h0
-  refine ⟨shoutCommittedIOP_complete _ (fun _ _ => rfl) (hComp _ _) (fun _ _ _ _ => rfl) _ _
+  refine ⟨shoutCommittedIOP_complete _ (fun _ _ => rfl) (hComp _ _) _ _
       (fun _ => degreeOf_multilinearExtension_le_one _),
-    twistCommittedIOP_complete _ _ (fun _ _ => rfl) (fun _ _ => rfl) (hComp _ _)
-      (fun _ _ _ _ => rfl) (hComp _ _) (fun _ _ _ _ => rfl) _ _ _
+    twistCommittedIOP_complete _ _ (fun _ _ => rfl) (fun _ _ => rfl) (hComp _ _) (hComp _ _) _ _ _
       (fun _ => degreeOf_multilinearExtension_le_one _) (degreeOf_multilinearExtension_le_one _),
     fun P => ?_⟩
   have h := twistCommittedIOP_sound_le (F := ZMod 67) (d := 2) (c := 1) (t := 2) hchar67

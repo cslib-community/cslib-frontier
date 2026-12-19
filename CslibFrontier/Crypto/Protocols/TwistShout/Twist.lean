@@ -38,10 +38,11 @@ in `CslibFrontier.Crypto.Protocols.TwistShout.OneHot`.
      write) and then writes `wv j` to `writeAddr j`.
    * Representing writes via one-hot chunk indicators `wa` and cycle increments `inc(j)` defines
      the virtual value table `Val(k, j) = initVal k + ∑_{j' < j} wa(k, j') * inc(j')`.
-   * Over every nontrivial commutative ring `F` (with zero timestamp wrap-around restriction),
+   * Over every commutative semiring `F` (with zero timestamp wrap-around restriction),
      one-hotness of `(ra, wa)` plus the read and write identities forces
      `Val(k, j) = memStateBefore k j` and full read-after-write memory consistency
-     (`twistVal_eq_memStateBefore`, `twist_valid_of_invariants`, `twist_exists_valid_iff`).
+     (`twistVal_eq_memStateBefore`, `twist_valid_of_invariants`, and over any commutative ring
+     `twist_exists_valid_iff`).
    * `eval_mle_twistVal_eq_sum_cycle` establishes the Twist `Val̃`-evaluation identity:
      `Val̃(rK, rJ) = initVal̃(rK) + ∑_{j'} LT̃(j', rJ) * inc(j') * ∏ i, wã_i(rK_i, j')`.
 3. **4-stage Read-Write Checking and `Val`-Evaluation core reduction (`twistRWValCore`)**:
@@ -497,53 +498,59 @@ private lemma twistVal_step [CommSemiring F] (initVal : AddrIdx d c → F)
     (fun h => absurd (Finset.mem_univ _) h)]
   simp
 
-/-- **Twist increment-telescoping theorem**: over any nontrivial commutative ring `F`, whenever
+/-- **Twist increment-telescoping theorem**: over any commutative semiring `F`, whenever
 `tbl.wa` is one-hot and satisfies `TwistWriteConsistent`, the virtual value table `twistVal`
 agrees identically with the operational RAM state `memStateBefore`. -/
-theorem twistVal_eq_memStateBefore [CommRing F] [Nontrivial F]
+theorem twistVal_eq_memStateBefore [CommSemiring F]
     {inst : TwistInstance F d c t} {tbl : TwistOracleTable F d c t}
     (hwa : AllChunksOneHot tbl.wa) (hwrite : TwistWriteConsistent inst tbl)
     (k : AddrIdx d c) (j : CycleIdx t) :
     twistVal inst.initVal tbl.wa tbl.inc k j =
       memStateBefore inst (extractTensorAddr tbl.wa) k j := by
-  suffices h : ∀ n (hn : n < 2 ^ t) (k : AddrIdx d c),
-      twistVal inst.initVal tbl.wa tbl.inc k (natToCycle t n) =
-        memStateAtStep inst.initVal (extractTensorAddr tbl.wa) inst.wv n k by
-    simpa only [memStateBefore, natToCycle_cycleToNat] using h (cycleToNat j) (cycleToNat_lt j) k
-  intro n
-  induction n with
-  | zero =>
-    intro hn k
-    simp only [twistVal, memStateAtStep, ltIndicator, cycleToNat_natToCycle hn, Nat.not_lt_zero,
-      ite_false, zero_mul, Finset.sum_const_zero, add_zero]
-  | succ n ih =>
-    intro hn k
-    have hn' : n < 2 ^ t := by omega
-    rw [twistVal_step inst.initVal tbl.wa tbl.inc hn k, ih hn' k]
-    simp only [memStateAtStep, hn', ite_true, twistInc2D]
-    let j0 := natToCycle t n
-    have hw0 := hwrite j0
-    rw [sum_tensorAddr_mul hwa j0] at hw0
-    have hspec := tensorAddr_extractTensorAddr hwa j0
-    by_cases hk : k = extractTensorAddr tbl.wa j0
-    · subst hk
-      rw [ite_eq_left rfl, hspec.1, one_mul, ← ih hn' (extractTensorAddr tbl.wa j0)]
-      exact hw0.symm
-    · rw [ite_eq_right hk, hspec.2 k hk, zero_mul, add_zero]
+  rcases subsingleton_or_nontrivial F with _ | _
+  · exact Subsingleton.elim _ _
+  · suffices h : ∀ n (hn : n < 2 ^ t) (k : AddrIdx d c),
+        twistVal inst.initVal tbl.wa tbl.inc k (natToCycle t n) =
+          memStateAtStep inst.initVal (extractTensorAddr tbl.wa) inst.wv n k by
+      simpa only [memStateBefore, natToCycle_cycleToNat] using
+        h (cycleToNat j) (cycleToNat_lt j) k
+    intro n
+    induction n with
+    | zero =>
+      intro hn k
+      simp only [twistVal, memStateAtStep, ltIndicator, cycleToNat_natToCycle hn, Nat.not_lt_zero,
+        ite_false, zero_mul, Finset.sum_const_zero, add_zero]
+    | succ n ih =>
+      intro hn k
+      have hn' : n < 2 ^ t := by omega
+      rw [twistVal_step inst.initVal tbl.wa tbl.inc hn k, ih hn' k]
+      simp only [memStateAtStep, hn', ite_true, twistInc2D]
+      let j0 := natToCycle t n
+      have hw0 := hwrite j0
+      rw [sum_tensorAddr_mul hwa j0] at hw0
+      have hspec := tensorAddr_extractTensorAddr hwa j0
+      by_cases hk : k = extractTensorAddr tbl.wa j0
+      · subst hk
+        rw [ite_eq_left rfl, hspec.1, one_mul, ← ih hn' (extractTensorAddr tbl.wa j0)]
+        exact hw0.symm
+      · rw [ite_eq_right hk, hspec.2 k hk, zero_mul, add_zero]
 
-/-- **Twist algebraic soundness**: over any nontrivial commutative ring `F`, any oracle table
+/-- **Twist algebraic soundness**: over any commutative semiring `F`, any oracle table
 satisfying one-hotness of `(ra, wa)` and the Twist read/write invariants extracts to a valid
 read/write memory trace. -/
-theorem twist_valid_of_invariants [CommRing F] [Nontrivial F]
+theorem twist_valid_of_invariants [CommSemiring F]
     {inst : TwistInstance F d c t} {tbl : TwistOracleTable F d c t}
     (hone : AllChunksOneHot tbl.addrChunks)
     (hread : TwistReadConsistent inst tbl)
     (hwrite : TwistWriteConsistent inst tbl) :
     inst.Valid (extractTwistWitness tbl) := by
-  obtain ⟨hra, hwa⟩ := (allChunksOneHot_addrChunks_iff tbl).mp hone
-  intro j
-  rw [hread j, sum_tensorAddr_mul hra j]
-  exact twistVal_eq_memStateBefore hwa hwrite (extractTensorAddr tbl.ra j) j
+  rcases subsingleton_or_nontrivial F with _ | _
+  · intro j
+    exact Subsingleton.elim _ _
+  · obtain ⟨hra, hwa⟩ := (allChunksOneHot_addrChunks_iff tbl).mp hone
+    intro j
+    rw [hread j, sum_tensorAddr_mul hra j]
+    exact twistVal_eq_memStateBefore hwa hwrite (extractTensorAddr tbl.ra j) j
 
 /-- Honest Twist tables reconstruct `memStateBefore` identically at every cell and cycle. -/
 theorem twistVal_honestTwistTable [CommRing F] (inst : TwistInstance F d c t)
@@ -612,7 +619,7 @@ theorem honestTwistTable_invariants [CommRing F] {inst : TwistInstance F d c t}
 
 /-- Existence of a valid read/write RAM witness is equivalent to existence of a Twist oracle table
 satisfying one-hotness and the read/write algebraic invariants. -/
-theorem twist_exists_valid_iff [CommRing F] [Nontrivial F] (inst : TwistInstance F d c t) :
+theorem twist_exists_valid_iff [CommRing F] (inst : TwistInstance F d c t) :
     (∃ w, inst.Valid w) ↔
       ∃ tbl : TwistOracleTable F d c t,
         AllChunksOneHot tbl.addrChunks ∧
@@ -706,13 +713,6 @@ private lemma append_addrPart_cyclePart {α : Type*} {m n : ℕ} (z : Fin (m + n
     Fin.append (addrPart z) (cyclePart z) = z :=
   funext fun idx => Fin.addCases (fun i => Fin.append_left _ _ i)
     (fun j => Fin.append_right _ _ j) idx
-
-private lemma bitPoint_blocksEquiv_symm {R : Type*} [CommRing R] {m k : ℕ}
-    (x : Fin m → Fin k → Bool) :
-    bitPoint (R := R) (blocksEquiv.symm x) =
-      blocksEquiv.symm (fun i => bitPoint (R := R) (x i)) := by
-  ext idx
-  simp [bitPoint, blocksEquiv]
 
 private structure TwistRWParam (F : Type) (d c t : ℕ) where
   inst : TwistInstance F d c t

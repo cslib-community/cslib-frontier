@@ -577,50 +577,21 @@ committed-witness PCS openings. -/
     (out : ShoutBodyEnd F d c t) : Prop :=
   oneHotCheckTarget chunks out.1 ∧ shoutReadTarget chunks out.2
 
-private def shoutPairUnitStep (F : Type) (d c t : ℕ) :
-    Reduction OracleSpec.empty OracleSpec.empty []
-      (ShoutInstance F d c t) Unit ((Unit × Unit) × ShoutInstance F d c t)
-      ((Unit × Unit) × Unit) where
-  prover inst _ := pure ((((), ()), inst), (((), ()), ()))
-  verifier :=
-    { samplers := ()
-      decide := fun inst _ => pure (some (((), ()), inst)) }
-
-omit [Field F] [Fintype F] [DecidableEq F] in
-private theorem shoutPairUnitStep_complete (P : Prop) (Q : ShoutInstance F d c t → Prop) :
-    (shoutPairUnitStep F d c t).Complete World.plain
-      (fun inst _ => P ∧ Q inst)
-      (relProd (fun (_ : Unit × Unit) (_ : Unit × Unit) => P)
-        (fun (inst : ShoutInstance F d c t) (_ : Unit) => Q inst)) 0 := by
-  intro inst _ ⟨hP, hQ⟩
-  rw [Reduction.run, World.plain_eval_execute, PMF.toOuterMeasure_map_apply]
-  simp only [shoutPairUnitStep, runStrategy, plainLaw_bind, plainLaw_pure, PMF.pure_bind]
-  exact le_of_eq <| (PMF.toOuterMeasure_pure_apply _ _).trans <|
-    ite_eq_right fun h => h ⟨rfl, ⟨hP, hQ⟩⟩
-
-omit [Field F] [Fintype F] [DecidableEq F] in
-private theorem shoutPairUnitStep_rbrSound (P : Prop) (Q : ShoutInstance F d c t → Prop) :
-    (shoutPairUnitStep F d c t).verifier.RbrSound
-      {inst | P ∧ Q inst}
-      ({_u : Unit × Unit | P} ×ˢ {inst | Q inst}) () := by
-  refine ⟨fun inst _ => P ∧ Q inst, fun _ hx h => hx h, fun inst hS ⟨y, hy, hout⟩ => ?_⟩
-  obtain rfl := Option.some.inj hout
-  exact hS hy
-
 /-- Witness-independent verifier for the Shout body (shared with committed-witness PCS
 compilation). -/
 noncomputable def shoutBodyVerifier (F : Type) [Field F] [Fintype F] [DecidableEq F]
     (d c t : ℕ) :
     Verifier OracleSpec.empty (shoutBodySpec F d c t)
       (ShoutInstance F d c t) (ShoutBodyEnd F d c t) :=
-  (shoutPairUnitStep F d c t).verifier.append
+  (pairOneHotUnitStep (ShoutInstance F d c t)).verifier.append
     ((oneHotCheckCoreVerifier F d c t).seqProd (shoutReadCoreVerifier F d c t))
 
 /-- Shout body reduction parameterized by `chunks : ChunkTable F d c t`. -/
 noncomputable def shoutBody (chunks : ChunkTable F d c t) :
     Reduction OracleSpec.empty OracleSpec.empty (shoutBodySpec F d c t)
       (ShoutInstance F d c t) Unit (ShoutBodyEnd F d c t) ((Unit × Unit) × Unit) :=
-  (shoutPairUnitStep F d c t).append ((oneHotCheckCore chunks).seqProd (shoutReadCore chunks))
+  (pairOneHotUnitStep (ShoutInstance F d c t)).append
+    ((oneHotCheckCore chunks).seqProd (shoutReadCore chunks))
 
 /-- The verifier of `shoutBody chunks` is identically `shoutBodyVerifier F d c t`. -/
 theorem shoutBody_verifier_eq (chunks : ChunkTable F d c t) :
@@ -743,7 +714,7 @@ theorem shoutBody_complete (chunks : ChunkTable F d c t) :
     (shoutBody chunks).Complete World.plain
       (fun inst _ => ShoutBodyRel chunks inst)
       (fun out _ => shoutBodyTarget chunks out) 0 := by
-  have h1 := shoutPairUnitStep_complete (F := F) (d := d) (c := c) (t := t)
+  have h1 := pairOneHotUnitStep_complete (Stmt := ShoutInstance F d c t)
     (AllChunksOneHot chunks) (fun inst => ShoutReadConsistent inst chunks)
   have h2 := (oneHotCheckCore_complete chunks).seqProd (shoutReadCore_complete chunks)
   have h12 := h1.append h2
@@ -755,7 +726,7 @@ theorem shoutBody_rbrSound (hchar : 2 ^ c ≤ ringChar F) (chunks : ChunkTable F
     (shoutBodyVerifier F d c t).RbrSound
       {inst | ShoutBodyRel chunks inst} {out | shoutBodyTarget chunks out}
       (shoutRbrError F d c t) := by
-  have h1 := shoutPairUnitStep_rbrSound (F := F) (d := d) (c := c) (t := t)
+  have h1 := pairOneHotUnitStep_rbrSound (Stmt := ShoutInstance F d c t)
     (AllChunksOneHot chunks) (fun inst => ShoutReadConsistent inst chunks)
   have h2 := (oneHotCheckCore_rbrSound hchar chunks).seqProd (shoutReadCore_rbrSound chunks)
   have hout : ({out : OneHotCheckEnd F d c t | oneHotCheckTarget chunks out} ×ˢ
