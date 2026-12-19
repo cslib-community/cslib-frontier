@@ -20,7 +20,6 @@ import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Probability.PMF.RealExpect
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
