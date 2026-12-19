@@ -44,18 +44,16 @@ modular algorithms and a deterministic `Prover.ofHistoryFun` prover
 3. **Line-restriction polynomial** (`linePolyCoeffs`, re-exported from
    `CslibFrontier.Computability.Interactive.GKR.LinePoly`): computes the `width i + 1` coefficients
    of `restrictLine y w W_i` modulo `max p 1` without division.
-4. **Core GKR prover, completeness, and total runtime bounds** (`coreHistoryReply`,
-   `coreHistoryProver`, `length_coreHistoryReply_le`,
-   `support_run_verifierWithLineCheck_coreHistoryProver_bounds`,
-   `acceptProb_verifierWithLineCheck_coreHistoryProver`,
-   `exists_polyTimeCoreProver_of_paddedWiring`,
-   `exists_polyTimeCoreProver_of_isLogSpaceUniform`): achieves exact `acceptProb = 1` against
+4. **Core completeness.** The deterministic prover achieves exact `acceptProb = 1` against
    `verifierWithLineCheck C (fun q => pure (check q)) inst` whenever `inst.modulus.Prime`,
-   `minModulus (C inst.index) ≤ inst.modulus`, `inst.CorrectOutputFor C`, and `check` accepts all
-   correct line equations, with native multi-tape `ComputableInOWithOutput` time and space
-   polynomial in
-   `S + |encReplyInput|` per message and total prover time polynomial in `S + |encInstance|` across
-   all rounds of the core interaction. The delegated line-equation subprotocol prover remains open
+   `minModulus (C inst.index) ≤ inst.modulus`, `inst.CorrectOutputFor C`, `wiring` recognizes
+   the circuit's wiring on valid layer queries, and `check` accepts all correct line equations.
+5. **Prover cost.** Both runtime theorems require polynomial-time wiring. The padded version
+   also requires polynomial-time depth and width functions, with `S` bounding both the natural
+   index and the circuit's `sizeBound`. The `IsLogSpaceUniform` version takes `S` equal to
+   `sizeBound`. Both certify native multi-tape time and space polynomial in
+   `S + |encReplyInput|` per message and total prover time polynomial in `S + |encInstance|`
+   over the core interaction. The delegated line-equation subprotocol prover remains open
    under #892.
 
 ## Main definitions
@@ -79,16 +77,15 @@ modular algorithms and a deterministic `Prover.ofHistoryFun` prover
 * `Cslib.Interactive.GKR.support_run_verifierWithLineCheck_coreHistoryProver_bounds`: transcript
   length and message/reply length bounds on every core GKR execution.
 * `Cslib.Interactive.GKR.acceptProb_verifierWithLineCheck_coreHistoryProver`: exact completeness
-  `acceptProb = 1` against `verifierWithLineCheck` whenever `check` accepts correct line equations.
+  under the modulus, output, wiring and line-check conditions above.
 * `Cslib.Interactive.GKR.exists_computableInO_coreHistoryReply_of_paddedWiring`,
   `Cslib.Interactive.GKR.exists_polyTimeCoreProver_of_paddedWiring`: native multi-tape
   `ComputableInOWithOutput` per-message and total-interaction `poly(S, log p, |encInstance|)`
-  runtime
-  certificates with completeness `acceptProb = 1` under polynomial-time padded wiring.
+  runtime certificates under the padded wiring, depth and width hypotheses above.
 * `Cslib.Interactive.GKR.exists_computableInO_coreHistoryReply_of_isLogSpaceUniform`,
   `Cslib.Interactive.GKR.exists_polyTimeCoreProver_of_isLogSpaceUniform`: matching per-message and
-  total-interaction `poly(sizeBound, log p, |encInstance|)` certificates for any
-  `LayeredCircuit.IsLogSpaceUniform` circuit family.
+  total-interaction `poly(sizeBound, log p, |encInstance|)` certificates for a
+  `LayeredCircuit.IsLogSpaceUniform` family with polynomial-time wiring.
 
 ## References
 
@@ -1122,53 +1119,59 @@ private theorem acceptProb_verifierWithLineCheck_coreProver_withCheck {I : Type}
   refine acceptProb_verifierWithLineCheck_of_honestProver_withCheck C check inst hmin hcorr
     P (fun q hidx hmod hq s => hcheck q hidx hmod hq CoreState P.respond
       (fun w s' hw0 => by simp [P, hw0]) s)
-    (fun rem pt ch wait => ⟨true, rem, pt, ch, wait⟩) ?_ ?_ ?_ ?_ ?_
+    (fun rem pt ch wait => ⟨true, rem, pt, ch, wait⟩) ?_ ?_
   · intro r _ _
     have hc : isCore (encNatList r) = true := hcore _ (Or.inr (Or.inl ⟨r, rfl⟩))
     exact ⟨[], by simp [P, hc, coreInit, coreReply, coreStep,
       (Decoder.list Decoder.nat).decode_enc]⟩
-  · intro i hi z _ ch hch
-    have hc : isCore [] = true := hcore _ (Or.inr (Or.inr rfl))
-    let W := evalLayerTable C wiring inst.index inst.modulus inst.input i
-    refine ⟨sumcheckRoundCoeffs C wiring inst.index i inst.modulus W z ch,
-      by simp [length_sumcheckRoundCoeffs],
-      fun c hc => hm ▸ mem_sumcheckRoundCoeffs_lt C wiring inst.index i inst.modulus W z ch hc,
-      ?_, ?_⟩
-    · rw [ofNatCoeffList_sumcheckRoundCoeffs C wiring inst.index i inst.modulus W z ch
-        (by omega) (fun g => hw g i hi),
-        tableFn_evalLayerTable C wiring inst.index inst.modulus inst.input hw i (by omega)]
-    · simp [P, hc, coreReply, coreStep, hch, W]
-  · intro i hi z _ ch hch r _
-    have hc : isCore (encNat r) = true := hcore _ (Or.inl ⟨r, rfl⟩)
-    refine ⟨[], ?_⟩
-    simp only [P, hc, ↓reduceIte, coreReply, coreStep, Bool.not_true, Bool.false_or,
-      Bool.false_eq_true, Nat.add_eq_zero_iff, one_ne_zero, and_false, Bool.or_true,
-      Nat.add_sub_cancel, hch, Decoder.nat.decode_enc]
-  · intro i hi z _ ch hch
-    have hc : isCore [] = true := hcore _ (Or.inr (Or.inr rfl))
-    let W := evalLayerTable C wiring inst.index inst.modulus inst.input i
-    set kIn := (C inst.index).width i
-    let y := ch.take kIn
-    let w := (ch.drop kIn).take kIn
-    refine ⟨linePolyCoeffs inst.modulus kIn W y w,
-      by simp [length_linePolyCoeffs, kIn],
-      fun c hc => hm ▸ mem_linePolyCoeffs_lt inst.modulus kIn W y w hc,
-      ?_, ?_⟩
-    · rw [ofNatCoeffList_linePolyCoeffs,
-        tableFn_evalLayerTable C wiring inst.index inst.modulus inst.input hw i (by omega)]
-    · simp [P, hc, coreReply, coreStep, hch, W, kIn, y, w]
-  · intro i hi z _ ch hch t _
-    have hc : isCore (encNat t) = true := hcore _ (Or.inl ⟨t, rfl⟩)
-    refine ⟨[], ?_⟩
-    simp only [P, hc, ↓reduceIte, coreReply, coreStep, Bool.not_true, Bool.false_or,
-      Bool.false_eq_true, Nat.add_eq_zero_iff, one_ne_zero, and_false, Bool.or_true,
-      Nat.add_sub_cancel, hch, lt_self_iff_false, Decoder.nat.decode_enc]
+  intro i hi z _
+  have hreq : isCore [] = true := hcore _ (Or.inr (Or.inr rfl))
+  let W := evalLayerTable C wiring inst.index inst.modulus inst.input i
+  exact
+    { sumcheckRequest := by
+        intro ch hch
+        refine ⟨sumcheckRoundCoeffs C wiring inst.index i inst.modulus W z ch,
+          by simp [length_sumcheckRoundCoeffs],
+          fun c hc => hm ▸ mem_sumcheckRoundCoeffs_lt C wiring inst.index i inst.modulus W z ch hc,
+          ?_, ?_⟩
+        · rw [ofNatCoeffList_sumcheckRoundCoeffs C wiring inst.index i inst.modulus W z ch
+            (by omega) (fun g => hw g i hi),
+            tableFn_evalLayerTable C wiring inst.index inst.modulus inst.input hw i (by omega)]
+        · simp [P, hreq, coreReply, coreStep, hch, W]
+      sumcheckChallenge := by
+        intro ch hch r _
+        have hc : isCore (encNat r) = true := hcore _ (Or.inl ⟨r, rfl⟩)
+        refine ⟨[], ?_⟩
+        simp only [P, hc, ↓reduceIte, coreReply, coreStep, Bool.not_true, Bool.false_or,
+          Bool.false_eq_true, Nat.add_eq_zero_iff, one_ne_zero, and_false, Bool.or_true,
+          Nat.add_sub_cancel, hch, Decoder.nat.decode_enc]
+      lineRequest := by
+        intro ch hch
+        set kIn := (C inst.index).width i
+        let y := ch.take kIn
+        let w := (ch.drop kIn).take kIn
+        refine ⟨linePolyCoeffs inst.modulus kIn W y w,
+          by simp [length_linePolyCoeffs, kIn],
+          fun c hc => hm ▸ mem_linePolyCoeffs_lt inst.modulus kIn W y w hc,
+          ?_, ?_⟩
+        · rw [ofNatCoeffList_linePolyCoeffs,
+            tableFn_evalLayerTable C wiring inst.index inst.modulus inst.input hw i (by omega)]
+        · simp [P, hreq, coreReply, coreStep, hch, W, kIn, y, w]
+      lineChallenge := by
+        intro ch hch t _
+        have hc : isCore (encNat t) = true := hcore _ (Or.inl ⟨t, rfl⟩)
+        refine ⟨[], ?_⟩
+        simp only [P, hc, ↓reduceIte, coreReply, coreStep, Bool.not_true, Bool.false_or,
+          Bool.false_eq_true, Nat.add_eq_zero_iff, one_ne_zero, and_false, Bool.or_true,
+          Nat.add_sub_cancel, hch, lt_self_iff_false, Decoder.nat.decode_enc] }
 
-/-- **Perfect completeness of a multiplexed `coreHistoryReply` prover**: any history-based prover
-that answers core messages (`isCore msg = true`) with `coreHistoryReply` on the filtered core
-history and delegated messages (`isCore msg = false`) with a stateless responder `delReply`
-achieves acceptance probability `1` against `verifierWithLineCheck C check inst` whenever `check`
-accepts every correct same-index, same-modulus line equation using `delReply`. -/
+/-- **Perfect completeness of a multiplexed `coreHistoryReply` prover.** Assume a correct output,
+a prime modulus meeting `minModulus` and correct wiring on valid layer queries. The prover
+answers core messages with `coreHistoryReply` on the filtered core history and other messages
+with `delReply`. It is accepted with certainty if `isCore` recognizes the empty word and all
+encoded naturals and lists of naturals, and `check` accepts every correct same-index,
+same-modulus line equation with certainty and preserves state whenever non-core messages
+are answered by `delReply` without changing state. -/
 theorem acceptProb_verifierWithLineCheck_coreHistoryProver_withCheck {I : Type}
     (C : I → LayeredCircuit) (wiring : WiringQuery I → Bool)
     (check : LineEquation I → FunctionOracleComp Unit Bool)
@@ -1201,7 +1204,7 @@ theorem acceptProb_verifierWithLineCheck_coreHistoryProver_withCheck {I : Type}
 /-- **Perfect completeness of `coreHistoryProver`**: against `verifierWithLineCheck` with any
 line-equation checker accepting all correct equations, `coreHistoryProver C wiring inst` is
 accepted with probability `1` whenever `inst.modulus` is prime, meets `minModulus`, and `inst`
-carries the true circuit output. -/
+carries the true circuit output, provided `wiring` is correct on valid layer queries. -/
 theorem acceptProb_verifierWithLineCheck_coreHistoryProver {I : Type} (C : I → LayeredCircuit)
     (wiring : WiringQuery I → Bool) (check : LineEquation I → Bool)
     (hcheck : ∀ q : LineEquation I, q.Correct C → check q = true)
