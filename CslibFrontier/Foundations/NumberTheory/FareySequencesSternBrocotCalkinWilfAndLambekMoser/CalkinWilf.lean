@@ -63,17 +63,14 @@ def sternFusc (n : ℕ) : ℕ :=
 termination_by n
 decreasing_by all_goals omega
 
-@[local simp, local grind =]
 private lemma sternFusc_zero : sternFusc 0 = 0 := by
   rw [sternFusc]
   decide
 
-@[local simp, local grind =]
 private lemma sternFusc_one : sternFusc 1 = 1 := by
   rw [sternFusc]
   decide
 
-@[local simp, local grind =]
 private lemma sternFusc_two_mul (n : ℕ) : sternFusc (2 * n) = sternFusc n := by
   cases n with
   | zero => simp only [mul_zero]
@@ -84,7 +81,6 @@ private lemma sternFusc_two_mul (n : ℕ) : sternFusc (2 * n) = sternFusc n := b
     have h3 : (2 * (k + 1)) / 2 = k + 1 := by omega
     simp only [h1, h2, h3, ↓reduceIte]
 
-@[local simp, local grind =]
 private lemma sternFusc_two_mul_add_one (n : ℕ) :
     sternFusc (2 * n + 1) = sternFusc n + sternFusc (n + 1) := by
   cases n with
@@ -96,7 +92,6 @@ private lemma sternFusc_two_mul_add_one (n : ℕ) :
     have h3 : (2 * (k + 1) + 1) / 2 = k + 1 := by omega
     simp only [h1, h2, h3, ↓reduceIte]
 
-@[local simp, local grind =]
 private lemma sternFusc_two : sternFusc 2 = 1 := by
   change sternFusc (2 * 1) = 1
   simp only [sternFusc_two_mul, sternFusc_one]
@@ -111,7 +106,6 @@ private lemma sternFusc_pos_and_coprime :
         Nat.coprime_zero_left, and_self]
     | succ j =>
       have hprev := ih (j + 1) (by omega)
-      have hprev0 := ih j (by omega)
       rw [sternFusc_two_mul, sternFusc_two_mul_add_one]
       exact ⟨by omega, Nat.coprime_self_add_right.mpr hprev.2⟩
   · have hprev := ih k (by omega)
@@ -121,8 +115,6 @@ private lemma sternFusc_pos_and_coprime :
 
 private lemma sternFusc_succ_pos (n : ℕ) : 1 ≤ sternFusc (n + 1) :=
   (sternFusc_pos_and_coprime n).1
-
-local grind_pattern sternFusc_succ_pos => sternFusc (n + 1)
 
 private lemma sternFusc_succ_cast_ne_zero (n : ℕ) : (sternFusc (n + 1) : ℚ) ≠ 0 := by
   have := sternFusc_succ_pos n
@@ -370,7 +362,6 @@ private lemma cwDecode_left_inv (n : ℕ) :
         have hb : sternFusc (r + 1 + 2) = sternFusc (j + 2) := by
           rw [show r + 1 + 2 = 2 * (j + 2) by omega, sternFusc_two_mul]
         have h1 : 1 ≤ sternFusc (j + 1) := sternFusc_succ_pos j
-        have h2 : 1 ≤ sternFusc (j + 2) := sternFusc_succ_pos (j + 1)
         rw [cwDecode]
         simp only [ha, hb,
           show ¬ sternFusc (j + 1) + sternFusc (j + 2) = sternFusc (j + 2) by omega,
@@ -381,7 +372,6 @@ private lemma cwDecode_left_inv (n : ℕ) :
         rw [show r + 1 + 1 = 2 * (k + 1) by omega, sternFusc_two_mul]
       have hb : sternFusc (r + 1 + 2) = sternFusc (k + 1) + sternFusc (k + 2) := by
         rw [show r + 1 + 2 = 2 * (k + 1) + 1 by omega, sternFusc_two_mul_add_one]
-      have h1 : 1 ≤ sternFusc (k + 1) := sternFusc_succ_pos k
       have h2 : 1 ≤ sternFusc (k + 2) := sternFusc_succ_pos (k + 1)
       rw [cwDecode]
       simp only [ha, hb,
@@ -471,7 +461,7 @@ private lemma calkinWilf_newman_step (n : ℕ) :
     have hf3 : sternFusc 3 = 2 := by
       change sternFusc (2 * 1 + 1) = 2
       rw [sternFusc_two_mul_add_one, sternFusc_one, show (1 + 1 : ℕ) = 2 from rfl, sternFusc_two]
-    simp only [Nat.zero_add, sternFusc_one, sternFusc_two, hf3]
+    simp only [Nat.zero_add, Nat.reduceAdd, sternFusc_one, sternFusc_two, hf3]
     norm_num
   | succ r =>
     rcases Nat.even_or_odd' (r + 1) with ⟨k, hk | hk⟩

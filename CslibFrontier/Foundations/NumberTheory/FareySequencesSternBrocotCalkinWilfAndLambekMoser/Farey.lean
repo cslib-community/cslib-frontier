@@ -79,7 +79,6 @@ private lemma rat_num_le_den_of_le_one {q : ℚ} (hq1 : q ≤ 1) : q.num ≤ (q.
   have hd : (0 : ℚ) < (q.den : ℚ) := by positivity
   exact_mod_cast (div_le_one hd).mp h1
 
-@[local simp]
 private lemma mem_fareyFinset_iff {n : ℕ} {q : ℚ} :
     q ∈ fareyFinset n ↔ 0 ≤ q ∧ q ≤ 1 ∧ q.den ≤ n := by
   simp only [fareyFinset, Finset.mem_biUnion, Finset.mem_Icc, Finset.mem_image,
@@ -98,7 +97,6 @@ private lemma mem_fareyFinset_iff {n : ℕ} {q : ℚ} :
     refine ⟨q.den, ⟨q.den_pos, hqden⟩, q.num.natAbs, ⟨by omega, q.reduced⟩, ?_⟩
     rw [← Int.cast_natCast, hnat, Rat.num_div_den]
 
-@[local simp]
 private lemma mem_fareyList_iff {n : ℕ} {q : ℚ} :
     q ∈ fareyList n ↔ 0 ≤ q ∧ q ≤ 1 ∧ q.den ≤ n := by
   rw [fareyList, Finset.mem_sort, mem_fareyFinset_iff]

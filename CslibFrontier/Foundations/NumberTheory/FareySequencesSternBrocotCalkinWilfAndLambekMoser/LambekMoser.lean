@@ -77,11 +77,6 @@ monotone unbounded sequence `f : ℕ → ℕ` (including sublinear sequences wit
 def lambekUnboundedDual (f : ℕ → ℕ) (hunb : ∀ m : ℕ, ∃ B : ℕ, m ≤ f (B + 1)) (m : ℕ) : ℕ :=
   ((Finset.range (Nat.find (hunb m))).filter fun k => f (k + 1) < m).card
 
-private lemma eq_of_lt_iff_lt {a b : ℕ} (h : ∀ k : ℕ, k < a ↔ k < b) : a = b := by
-  have ha := h a
-  have hb := h b
-  omega
-
 private lemma finset_eq_range_card_of_downward {S : Finset ℕ}
     (hdown : ∀ a b : ℕ, a < b → b ∈ S → a ∈ S) :
     S = Finset.range S.card := by
@@ -126,7 +121,7 @@ private lemma filter_add_self_eq_Icc {g : ℕ → ℕ} (hg : Monotone g) (N : �
   have hgx : g x ≤ g y := hg (le_of_lt hxy)
   exact ⟨⟨hx1, by omega⟩, by omega⟩
 
-private lemma existsUnique_of_count_lt {g : ℕ → ℕ} (hg : Monotone g) {N : ℕ} (hN : 1 ≤ N)
+private lemma existsUnique_of_count_lt {g : ℕ → ℕ} (hg : Monotone g) {N : ℕ}
     (hlt : ((Finset.Icc 1 (N - 1)).filter fun x => g x + x ≤ N - 1).card <
       ((Finset.Icc 1 N).filter fun x => g x + x ≤ N).card) :
     ∃! x : ℕ, 1 ≤ x ∧ g x + x = N := by
@@ -272,7 +267,7 @@ theorem lambek_moser_unbounded_involution_and_partition {f : ℕ → ℕ} (hmono
     | succ k => exact ⟨f (k + 1), (hgal (k + 1) (f (k + 1) + 1) (by omega)).mp (Nat.lt_succ_self _)⟩
   have hinv : ∀ (hunb' : ∀ n : ℕ, ∃ B : ℕ, n ≤ fStar (B + 1)) (n : ℕ),
       1 ≤ n → lambekUnboundedDual fStar hunb' n = f n := fun hunb' n hn =>
-    eq_of_lt_iff_lt fun k => by
+    eq_of_forall_lt_iff fun k => by
       rw [← lambekUnboundedDual_lt_iff hfStar_mono hunb' k n]
       have := hgal n (k + 1) hn
       omega
@@ -302,8 +297,8 @@ theorem lambek_moser_unbounded_involution_and_partition {f : ℕ → ℕ} (hmono
   have hcN : cnt f N + cnt fStar N = N := hcount N
   have hcN' : cnt f (N - 1) + cnt fStar (N - 1) = N - 1 := hcount (N - 1)
   rcases (by omega : cnt f (N - 1) < cnt f N ∨ cnt fStar (N - 1) < cnt fStar N) with hAj | hBj
-  · exact Or.inl (existsUnique_of_count_lt hmono hN hAj)
-  · exact Or.inr (existsUnique_of_count_lt hfStar_mono hN hBj)
+  · exact Or.inl (existsUnique_of_count_lt hmono hAj)
+  · exact Or.inr (existsUnique_of_count_lt hfStar_mono hBj)
 
 /-- **J. Lambek & L. Moser's Complementary Sequence Theorem (1954, Range-`m` Form):** for every
 monotone `f : ℕ → ℕ` satisfying `∀ k, k ≤ f (k + 1)`, the sequences `n ↦ f n + n` and
@@ -351,30 +346,18 @@ private lemma sqrt_mul_sq_bounds {D n : ℕ} (hnsq : ¬ IsSquare D) (hn : 1 ≤ 
 
 private lemma le_sqrt_mul_sq_int_iff {D n t : ℕ} (hnsq : ¬ IsSquare D) (hn : 1 ≤ n) :
     t ≤ Nat.sqrt (D * n ^ 2) ↔ (t : ℤ) ^ 2 < (D : ℤ) * (n : ℤ) ^ 2 := by
-  rcases sqrt_mul_sq_bounds hnsq hn with ⟨hlo, hhi⟩
-  have hnat : t ≤ Nat.sqrt (D * n ^ 2) ↔ t ^ 2 < D * n ^ 2 := by
-    constructor
-    · intro hle
-      exact lt_of_le_of_lt (Nat.pow_le_pow_left hle 2) hlo
-    · intro hlt
-      by_contra hgt
-      have := Nat.pow_le_pow_left (show Nat.sqrt (D * n ^ 2) + 1 ≤ t by omega) 2
-      omega
+  rw [Nat.le_sqrt']
+  have hne : t ^ 2 ≠ D * n ^ 2 := fun h => not_isSquare_mul_sq hnsq hn ⟨t, by rw [← sq, h]⟩
+  have hnat : t ^ 2 ≤ D * n ^ 2 ↔ t ^ 2 < D * n ^ 2 := ⟨fun h => lt_of_le_of_ne h hne, le_of_lt⟩
   rw [hnat]
   exact ⟨fun h => by exact_mod_cast h, fun h => by exact_mod_cast h⟩
 
-/-- Unified integer-quadratic characterization of `(a * k + ⌊k √D⌋) / b < n` for non-square `D`. -/
-private lemma div_add_sqrt_lt_iff {D a b k n : ℕ} (hnsq : ¬ IsSquare D) (hb : 0 < b) (hk : 1 ≤ k) :
+/-- Unified integer-quadratic characterization of `(a * k + ⌊k √D⌋) / b < n`. -/
+private lemma div_add_sqrt_lt_iff {D a b k n : ℕ} (hb : 0 < b) :
     (a * k + Nat.sqrt (D * k ^ 2)) / b < n ↔
       (a : ℤ) * (k : ℤ) < (b : ℤ) * (n : ℤ) ∧
         (D : ℤ) * (k : ℤ) ^ 2 < ((b : ℤ) * (n : ℤ) - (a : ℤ) * (k : ℤ)) ^ 2 := by
   rw [Nat.div_lt_iff_lt_mul hb]
-  rcases sqrt_mul_sq_bounds hnsq hk with ⟨hlo, hhi⟩
-  have hsqrt_lt : ∀ t : ℕ, Nat.sqrt (D * k ^ 2) < t ↔ D * k ^ 2 < t ^ 2 := fun t =>
-    ⟨fun h => lt_of_lt_of_le hhi (Nat.pow_le_pow_left h 2), fun h => by
-      by_contra hge
-      have := Nat.pow_le_pow_left (Nat.le_of_not_lt hge) 2
-      omega⟩
   have hsub : ∀ hak : a * k < n * b,
       ((n * b - a * k : ℕ) : ℤ) = (b : ℤ) * (n : ℤ) - (a : ℤ) * (k : ℤ) := fun hak => by
     rw [Nat.cast_sub (le_of_lt hak)]
@@ -384,7 +367,7 @@ private lemma div_add_sqrt_lt_iff {D a b k n : ℕ} (hnsq : ¬ IsSquare D) (hb :
   · intro hlt
     have hak : a * k < n * b := by omega
     have hsq : ((D * k ^ 2 : ℕ) : ℤ) < (((n * b - a * k) ^ 2 : ℕ) : ℤ) := by
-      exact_mod_cast (hsqrt_lt _).mp (by omega)
+      exact_mod_cast Nat.sqrt_lt'.mp (by omega : Nat.sqrt (D * k ^ 2) < n * b - a * k)
     rw [Nat.cast_pow, hsub hak] at hsq
     exact ⟨by exact_mod_cast (by linarith : a * k < b * n),
       by simpa only [Nat.cast_mul, Nat.cast_pow] using hsq⟩
@@ -396,7 +379,7 @@ private lemma div_add_sqrt_lt_iff {D a b k n : ℕ} (hnsq : ¬ IsSquare D) (hb :
         rw [Nat.cast_pow, hsub hak]
         simpa only [Nat.cast_mul, Nat.cast_pow] using hsq_z
       exact_mod_cast hz
-    have := (hsqrt_lt _).mpr hsq
+    have := Nat.sqrt_lt'.mpr hsq
     omega
 
 private lemma monotone_div_add_sqrt (D b : ℕ) :
@@ -429,9 +412,9 @@ private lemma beatty_dual_formula {D : ℕ} (hD : 2 ≤ D) (hnsq : ¬ IsSquare D
         _ = m * D := by rw [this]
         _ = D * m := mul_comm m D
     omega
-  have hgal_char : ∀ k n : ℕ, 1 ≤ k → 1 ≤ n → (g k < n ↔ k + n ≤ Nat.sqrt (D * n ^ 2)) := by
-    intro k n hk hn
-    have hdiv := div_add_sqrt_lt_iff (a := 1) (b := D - 1) (k := k) (n := n) hnsq (by omega) hk
+  have hgal_char : ∀ k n : ℕ, 1 ≤ n → (g k < n ↔ k + n ≤ Nat.sqrt (D * n ^ 2)) := by
+    intro k n hn
+    have hdiv := div_add_sqrt_lt_iff (D := D) (a := 1) (b := D - 1) (k := k) (n := n) (by omega)
     simp only [one_mul, Nat.cast_one, Nat.cast_sub (by omega : 1 ≤ D)] at hdiv
     rw [show g k = (k + Nat.sqrt (D * k ^ 2)) / (D - 1) from rfl, hdiv,
       le_sqrt_mul_sq_int_iff hnsq hn]
@@ -448,8 +431,8 @@ private lemma beatty_dual_formula {D : ℕ} (hD : 2 ≤ D) (hnsq : ¬ IsSquare D
   refine ⟨hmono, ⟨hunb, fun n hn => ?_⟩, hB_eq⟩
   have hn_le_rt : n ≤ Nat.sqrt (D * n ^ 2) := Nat.le_sqrt.mpr (by nlinarith)
   have hstar_eq : lambekUnboundedDual g hunb n = Nat.sqrt (D * n ^ 2) - n :=
-    eq_of_lt_iff_lt fun k => by
-      rw [← lambekUnboundedDual_lt_iff hmono hunb k n, hgal_char (k + 1) n (by omega) hn]
+    eq_of_forall_lt_iff fun k => by
+      rw [← lambekUnboundedDual_lt_iff hmono hunb k n, hgal_char (k + 1) n hn]
       omega
   rw [hstar_eq, beattySqrtA]
   omega
@@ -533,10 +516,10 @@ private lemma wythoff_self_dual_and_partition :
       have := hrt_ge m
       dsimp only [wythoffGoldA]
       omega
-    have hdual_eq : lambekDual wythoffGoldA m = wythoffGoldA m - m := eq_of_lt_iff_lt fun k => by
+    have hdual_eq : lambekDual wythoffGoldA m = wythoffGoldA m - m :=
+      eq_of_forall_lt_iff fun k => by
       have h1 := hlm.1 (k + 1) m (by omega)
-      have hdiv := div_add_sqrt_lt_iff (D := 5) (a := 1) (b := 2) (k := k + 1) (n := m)
-        hnsq5 (by decide) (by omega)
+      have hdiv := div_add_sqrt_lt_iff (D := 5) (a := 1) (b := 2) (k := k + 1) (n := m) (by decide)
       simp only [one_mul, Nat.cast_one] at hdiv
       have h2km : k + 1 ≤ wythoffGoldA m - m ↔ 2 * (k + 1) + m ≤ Nat.sqrt (5 * m ^ 2) := by
         dsimp only [wythoffGoldA]

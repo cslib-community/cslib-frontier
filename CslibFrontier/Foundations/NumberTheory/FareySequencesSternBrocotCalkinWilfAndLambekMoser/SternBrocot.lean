@@ -86,19 +86,19 @@ private lemma sternBrocotMat_mul_true (M : Matrix (Fin 2) (Fin 2) ℕ) :
       Matrix.of_apply, Matrix.cons_val', Matrix.cons_val_zero, Matrix.cons_val_one,
       Matrix.cons_val_fin_one, one_mul, zero_mul, add_zero]
 
-@[local simp, local grind =]
+@[local grind =]
 private lemma sternBrocotMat_row0_nil :
     sternBrocotMat [] 0 0 + sternBrocotMat [] 0 1 = 1 := by
   simp only [sternBrocotMat_nil, Matrix.one_apply_eq,
     Matrix.one_apply_ne (by decide : (0 : Fin 2) ≠ 1), add_zero]
 
-@[local simp, local grind =]
+@[local grind =]
 private lemma sternBrocotMat_row1_nil :
     sternBrocotMat [] 1 0 + sternBrocotMat [] 1 1 = 1 := by
   simp only [sternBrocotMat_nil, Matrix.one_apply_eq,
     Matrix.one_apply_ne (by decide : (1 : Fin 2) ≠ 0), zero_add]
 
-@[local simp, local grind =]
+@[local grind =]
 private lemma sternBrocotMat_row0_false (u : List Bool) :
     sternBrocotMat (false :: u) 0 0 + sternBrocotMat (false :: u) 0 1 =
       (sternBrocotMat u 0 0 + sternBrocotMat u 0 1) +
@@ -107,21 +107,21 @@ private lemma sternBrocotMat_row0_false (u : List Bool) :
   rw [sternBrocotMat_cons, h00, h01]
   omega
 
-@[local simp, local grind =]
+@[local grind =]
 private lemma sternBrocotMat_row1_false (u : List Bool) :
     sternBrocotMat (false :: u) 1 0 + sternBrocotMat (false :: u) 1 1 =
       sternBrocotMat u 1 0 + sternBrocotMat u 1 1 := by
   rcases sternBrocotMat_mul_false (sternBrocotMat u) with ⟨_, _, h10, h11⟩
   rw [sternBrocotMat_cons, h10, h11]
 
-@[local simp, local grind =]
+@[local grind =]
 private lemma sternBrocotMat_row0_true (u : List Bool) :
     sternBrocotMat (true :: u) 0 0 + sternBrocotMat (true :: u) 0 1 =
       sternBrocotMat u 0 0 + sternBrocotMat u 0 1 := by
   rcases sternBrocotMat_mul_true (sternBrocotMat u) with ⟨h00, h01, _, _⟩
   rw [sternBrocotMat_cons, h00, h01]
 
-@[local simp, local grind =]
+@[local grind =]
 private lemma sternBrocotMat_row1_true (u : List Bool) :
     sternBrocotMat (true :: u) 1 0 + sternBrocotMat (true :: u) 1 1 =
       (sternBrocotMat u 0 0 + sternBrocotMat u 0 1) +
@@ -135,7 +135,7 @@ private lemma sternBrocotMat_det_and_pos (u : List Bool) :
     (M.map (Nat.cast : ℕ → ℤ)).det = 1 ∧ 1 ≤ M 0 0 + M 0 1 ∧ 1 ≤ M 1 0 + M 1 1 := by
   induction u with
   | nil =>
-    refine ⟨?_, by simp, by simp⟩
+    refine ⟨?_, by grind, by grind⟩
     simp only [sternBrocotMat_nil, Matrix.det_fin_two, Matrix.map_apply, Matrix.one_apply_eq,
       Matrix.one_apply_ne (by decide : (0 : Fin 2) ≠ 1),
       Matrix.one_apply_ne (by decide : (1 : Fin 2) ≠ 0), Nat.cast_one, Nat.cast_zero,
