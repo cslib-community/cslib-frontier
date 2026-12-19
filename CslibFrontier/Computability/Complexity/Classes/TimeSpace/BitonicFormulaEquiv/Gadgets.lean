@@ -17,8 +17,8 @@ import CslibFrontier.Foundations.Data.Nat.Div
 # Encodings, lookup context, and bidirectional 3-CNF gadget specifications
 
 Internal Layer-A foundation for `BitonicFormulaEquiv`:
-1. `SignType` / `Option Bool` encodings, row-major index bounds, bit-vector arithmetic, and the
-   bundled `EquivCtx` lookup context for `LinTable.ofNTM`.
+1. `SignType` / `Option Bool` encodings, bit-vector arithmetic, and the bundled `EquivCtx` lookup
+   context for `LinTable.ofNTM`.
 2. Interval-splitting combinators (`forall_Ico_*`) and bidirectional `*_eval_iff` specs for every
    3-CNF sub-block gadget (`headStepCl`, `blk0OutVCl`, `blk1CtrlCl`, `blk1BitCl`, `blk2CtrlCl`,
    `blk2BitCl`, `blk4BitCl`, `blk4SymCl`, `sortCmpCl`, `sortSwapCl`, `adjStepCl`).
@@ -32,7 +32,7 @@ open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeNTM
 open Cslib.Circuits.Boolean.Tableau Cslib.BitonicSort Cslib.Logic.PL Cslib.Complexity
 open Cslib.Complexity.TimeSpace Cslib.Complexity.TimeSpace.LinTable
 
-/-! ### Part 1: Encodings, mixed-radix bounds, and bit-vector arithmetic -/
+/-! ### Part 1: Encodings and bit-vector arithmetic -/
 
 /-- Encode a head movement `SignType` into `{0, 1, 2}` (`-1 ↦ 0`, `0 ↦ 1`, `+1 ↦ 2`). -/
 @[expose] def signCode : SignType → ℕ
@@ -230,9 +230,9 @@ theorem eval_binCl_tr_lookup {α : Type*} {N : ℕ} (e : α ≃ Fin N)
   · exact .inl (decide_eq_false h)
 
 /-- Soundness helper extracting `σ v₂ = b` from a triggered 1-hot transition lookup clause. -/
-theorem eq_of_binCl_tr_eval {σ : ℕ → Bool} {v₁ v₂ : ℕ} {b : Bool} {N : ℕ} {a : Fin N}
+theorem eq_of_binCl_tr_eval {σ : ℕ → Bool} {v₁ v₂ a : ℕ} {b : Bool}
     (hcl : (binCl (v₁, false) (v₂, b)).eval σ = true)
-    (htr : σ v₁ = decide (a.val = a.val)) : σ v₂ = b := by
+    (htr : σ v₁ = decide (a = a)) : σ v₂ = b := by
   simpa only [binCl_eval_iff, htr, decide_true, Bool.true_eq_false, false_or] using hcl
 
 /-! ### Part 2: Bundled `EquivCtx` and `LinTable.ofNTM` lookup equations -/
@@ -420,8 +420,8 @@ private theorem forall_Ico_ite_eq_and {a b : ℕ} (hab : a < b) {P : Prop} [Deci
   (forall_congr' fun c => imp_congr_right fun _ => imp_congr_right fun _ => by
     by_cases hca : c = a <;> simp [hca]).trans (forall_Ico_ite_eq hab)
 
-/-- Reindex `[a, b)` with `a ≤ b` as `∀ o < b - a, P (a + o)`. -/
-theorem forall_Ico_shift {a b : ℕ} (hab : a ≤ b) {P : ℕ → Prop} :
+/-- Reindex `[a, b)` as `∀ o < b - a, P (a + o)`. -/
+theorem forall_Ico_shift {a b : ℕ} {P : ℕ → Prop} :
     (∀ c, a ≤ c → c < b → P c) ↔ ∀ o < b - a, P (a + o) :=
   ⟨fun h o ho => h (a + o) (by omega) (by omega),
    fun h c h1 h2 => by simpa only [Nat.add_sub_cancel' h1] using h (c - a) (by omega)⟩
@@ -434,7 +434,7 @@ private theorem forall_Ico_empty {a : ℕ} {P : ℕ → Prop} :
     (∀ c, a ≤ c → c < a → P c) ↔ True :=
   ⟨fun _ => trivial, fun _ _ h1 h2 => absurd (Nat.lt_of_le_of_lt h1 h2) (lt_irrefl _)⟩
 
-private theorem forall_Ico_imp_and_lt {a b m : ℕ} (ham : a ≤ m) (hmb : m ≤ b) {P : ℕ → Prop} :
+private theorem forall_Ico_imp_and_lt {a b m : ℕ} (hmb : m ≤ b) {P : ℕ → Prop} :
     (∀ c, a ≤ c → c < b → (a ≤ c ∧ c < m → P c)) ↔ ∀ o < m - a, P (a + o) :=
   ⟨fun h o ho => h (a + o) (by omega) (by omega) ⟨by omega, by omega⟩,
    fun h c h1 _ ⟨_, hcm⟩ => by simpa only [Nat.add_sub_cancel' h1] using h (c - a) (by omega)⟩
@@ -493,26 +493,28 @@ private theorem headStepCl_eval_iff (σ : ℕ → Bool)
     Nat.reduceLeDiff, le_rfl, Nat.reduceSub, Nat.add_sub_cancel_left, and_true, Bool.not_false,
     tbl.xorCl_eval_iff, tbl.andCl_eval_iff, tbl.guardEqCl_eval_iff]
 
-/-- Completeness of `headStepCl` for bit `b < k` at any clause index `c`. -/
-theorem headStep_clauses_complete (k b c : ℕ) (σ : ℕ → Bool)
-    (v0 v1 p0 p1 incC0 incC1 incS decC0 decC1 decS stF incF decF : ℕ) (hb : b < k)
+/-- Completeness of `headStepCl` for bit `b` at any clause index `c`. -/
+theorem headStep_clauses_complete (b c : ℕ) (σ : ℕ → Bool)
+    (v0 v1 p0 p1 incC0 incC1 incS decC0 decC1 decS stF incF decF : ℕ)
     (hp0 : σ p0 = v0.testBit b) (hp1 : σ p1 = v1.testBit b)
     (hic0 : σ incC0 = incCarry v0 b) (hic1 : σ incC1 = incCarry v0 (b + 1))
     (his : σ incS = (v0.testBit b ^^ incCarry v0 b))
     (hdc0 : σ decC0 = incCarry v1 b) (hdc1 : σ decC1 = incCarry v1 (b + 1))
     (hds : σ decS = (v1.testBit b ^^ incCarry v1 b))
     (hst : σ stF = true → v1 = v0)
-    (hinc : σ incF = true → v1 = v0 + 1 ∧ v0 + 1 < 2 ^ k)
-    (hdec : σ decF = true → v1 + 1 = v0 ∧ v1 + 1 < 2 ^ k) :
+    (hinc : σ incF = true → v1 = v0 + 1)
+    (hdec : σ decF = true → v1 + 1 = v0) :
     (tbl.headStepCl n p0 p1 incC0 incC1 incS decC0 decC1 decS stF incF decF c).eval σ = true :=
   if hc : c < 20 then
     (headStepCl_eval_iff tbl n σ _ _ _ _ _ _ _ _ _ _ _).2
       ⟨by rw [hp0, hic0, his], by rw [hp0, hic0, hic1, incCarry], by rw [hp1, hdc0, hds],
        by rw [hp1, hdc0, hdc1, incCarry], fun hg => by rw [hp0, hp1, hst hg],
-       fun hg => his.trans (((incCarry_lt (hinc hg).2).2 b hb).trans
-         ((congrArg (·.testBit b) (hinc hg).1).symm.trans hp1.symm)),
-       fun hg => hds.trans (((incCarry_lt (hdec hg).2).2 b hb).trans
-         ((congrArg (·.testBit b) (hdec hg).1).trans hp0.symm))⟩ c hc
+       fun hg => his.trans
+         (((incCarry_lt (k := b + v0 + 2) (lt_trans (by omega) Nat.lt_two_pow_self)).2 b
+           (by omega)).trans ((congrArg (·.testBit b) (hinc hg)).symm.trans hp1.symm)),
+       fun hg => hds.trans
+         (((incCarry_lt (k := b + v1 + 2) (lt_trans (by omega) Nat.lt_two_pow_self)).2 b
+           (by omega)).trans ((congrArg (·.testBit b) (hdec hg)).trans hp0.symm))⟩ c hc
   else headStepCl_taut tbl n σ _ _ _ _ _ _ _ _ _ _ _ c hc
 
 /-- Soundness of the `k`-bit `headStepCl` chain across all bits `b < k`. -/
@@ -603,8 +605,7 @@ theorem blk1CtrlCl_eval_iff (t : ℕ) (σ : ℕ → Bool) :
     Nat.reduceLeDiff, Nat.reduceEqDiff, Nat.reduceSub, Nat.add_sub_cancel_left, false_and,
     ↓reduceIte, unitCl_eval_iff, binCl_imp_iff, Bool.not_false, tbl.andCl_eval_iff,
     tbl.orCl_eval_iff, andNotCl_eval_iff]
-  simp only [forall_Ico_shift, Nat.reduceLeDiff, Nat.reduceSub, Nat.add_sub_cancel_left,
-    andNotCl_eval_iff]
+  simp only [forall_Ico_shift, Nat.reduceSub, Nat.add_sub_cancel_left, andNotCl_eval_iff]
   constructor
   · rintro ⟨h0, h1, h2, h3, h4, h5, htail⟩
     exact ⟨h0, h1, h2, h3, fun ht => by simpa [ht] using h4, fun ht => by simpa [ht] using h5,
@@ -633,7 +634,7 @@ theorem blk1BitCl_eval_iff (t b : ℕ) (hb : b < tbl.m n + 1) (σ : ℕ → Bool
     unitCl_eval_iff, andNotCl_eval_iff, andEqBoolCl_eval_iff, forall_Ico_imp]
   refine and_congr_right fun _ => and_congr_right fun _ => and_congr_right fun _ =>
     imp_congr_right fun _ => ?_
-  simp only [forall_Ico_shift, Nat.reduceLeDiff, Nat.reduceSub, Nat.add_sub_cancel_left,
+  simp only [forall_Ico_shift, Nat.reduceSub, Nat.add_sub_cancel_left,
     forall_lt_21_headStepCl_iff]
 
 /-- Bidirectional specification of the 4 work-tape carry/overflow clauses `blk2CtrlCl`. -/
@@ -663,7 +664,7 @@ theorem blk2BitCl_eval_iff (j t b : ℕ) (hb : b < tbl.m n + 1) (σ : ℕ → Bo
   simp only [blk2BitCl, hb, ↓reduceIte, beq_iff_eq, eval_ite_iff, forall_Ico_ite_eq,
     Nat.reduceLT, Nat.reduceAdd, tbl.tautCl_eval, ite_true_right, unitCl_eval_iff, forall_Ico_imp]
   refine and_congr_right fun _ => imp_congr_right fun _ => ?_
-  simp only [forall_Ico_shift, Nat.reduceLeDiff, Nat.reduceSub, Nat.add_sub_cancel_left,
+  simp only [forall_Ico_shift, Nat.reduceSub, Nat.add_sub_cancel_left,
     forall_lt_21_headStepCl_iff]
 
 /-- Bidirectional specification of the 5 per-bit input-tape layer-0 clauses `blk4BitCl`. -/
@@ -682,8 +683,7 @@ theorem blk4BitCl_eval_iff (p b : ℕ) (σ : ℕ → Bool) :
   simp only [ite_prop_iff_and, and_assoc]
   refine and_congr_right fun _ => and_congr_right fun _ =>
     and_congr_right fun _ => and_congr_right fun _ => imp_congr_right fun _ => ?_
-  simp only [forall_Ico_shift, Nat.reduceLeDiff, Nat.reduceSub, Nat.add_sub_cancel_left,
-    tbl.eqCl_eval_iff]
+  simp only [forall_Ico_shift, Nat.reduceSub, Nat.add_sub_cancel_left, tbl.eqCl_eval_iff]
 
 /-- Bidirectional specification of the 14 input-tape layer-0 symbol clauses `blk4SymCl`. -/
 theorem blk4SymCl_eval_iff (p : ℕ) (σ : ℕ → Bool) :
@@ -719,8 +719,7 @@ theorem sortCmpCl_eval_iff (tape L ℓ i p sub : ℕ) (σ : ℕ → Bool) :
   simp only [sortCmpCl, eval_ite_iff, forall_lt_ite_lt, forall_Ico_ite_lt,
     Nat.reduceLeDiff, Nat.reduceSub, Nat.add_sub_cancel_left,
     tbl.xnorCl_eval_iff, andNotCl_eval_iff, tbl.andCl_eval_iff]
-  simp only [forall_Ico_shift, Nat.reduceLeDiff, Nat.reduceSub, Nat.add_sub_cancel_left,
-    tbl.orCl_eval_iff]
+  simp only [forall_Ico_shift, Nat.reduceSub, Nat.add_sub_cancel_left, tbl.orCl_eval_iff]
 
 /-- Bidirectional specification of the 8 conditional-swap clauses `sortSwapCl`. -/
 theorem sortSwapCl_eval_iff (tape ℓ i p sw sub : ℕ) (σ : ℕ → Bool) :

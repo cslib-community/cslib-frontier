@@ -70,7 +70,7 @@ private theorem eval_indep_blocks (tbl : LinTable) (x : List Bool) (σ : ℕ →
     forall_Ico_ite_lt (by omega : s4 ≤ s5a) (by omega),
     forall_Ico_ite_lt (by omega : s5a ≤ s5b) (by omega),
     forall_Ico_ite_lt (by omega : s5b ≤ s6a) (by omega),
-    forall_Ico_shift (by omega : s6a ≤ s6a + tbl.blk6bSize x.length)] at hmem
+    forall_Ico_shift] at hmem
   simpa only [s0, s1, s2, s3, s4, s5a, s5b, s6a, Nat.add_sub_cancel_left] using hmem
 
 section Extract

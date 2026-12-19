@@ -260,9 +260,7 @@ private theorem WitnessCtx.blk1_bit_complete (hv : W.w.Valid (W.ctx.tbl.one_le_m
     {t : ℕ} (ht : t < 2 ^ mW) (b c : ℕ) (hc : c < 28) :
     (W.ctx.tbl.blk1BitCl (nW) t b c).eval W.assign = true := by
   by_cases hb : b < mW + 1
-  · have hnx : nW + 2 ≤ 2 ^ mW := W.ctx.tbl.n_add_two_le_two_pow_m (nW)
-    have hpow : 2 ^ (mW + 1) = 2 ^ mW * 2 := pow_succ 2 (mW)
-    set v := (W.w.inPos ⟨t, ht⟩).val
+  · set v := (W.w.inPos ⟨t, ht⟩).val
     set vN := if ht1 : t + 1 < 2 ^ mW then (W.w.inPos ⟨t + 1, ht1⟩).val else 0
     set d := signCode (W.w.trans ⟨t, ht⟩).action.inputTape
     have h5 (l s : ℕ) (hl : l < 7 := by omega) (hs : s < mW + 7 := by omega) := W.wa_blk5 ht hl hs
@@ -279,9 +277,8 @@ private theorem WitnessCtx.blk1_bit_complete (hv : W.w.Valid (W.ctx.tbl.one_le_m
       have hmv : vN = if d = 0 then (if v = 0 then 0 else v - 1)
           else if d = 1 then v else (if v = nW + 1 then nW + 1 else v + 1) :=
         (hvN_eq.trans (congrArg Fin.val (hv.step_inPos t ht1))).trans (moveInputPos_val_cases _ _)
-      have hv_bd : v < nW + 2 := (W.w.inPos ⟨t, ht⟩).isLt
-      exact headStep_clauses_complete W.ctx.tbl nW (mW + 1) b c' W.assign v vN
-        _ _ _ _ _ _ _ _ _ _ _ hb (W.wa_blk3 ht hb) ((W.wa_blk3 ht1 hb).trans (by rw [hvN_eq]))
+      exact headStep_clauses_complete W.ctx.tbl nW b c' W.assign v vN
+        _ _ _ _ _ _ _ _ _ _ _ (W.wa_blk3 ht hb) ((W.wa_blk3 ht1 hb).trans (by rw [hvN_eq]))
         (h5 2 b) (h5 2 (b + 1)) (h5 3 b) (h5 4 b) (h5 4 (b + 1)) (h5 5 b)
         (fun hg => by
           simp only [h5 6 0, blk5Val, Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq,
@@ -291,7 +288,7 @@ private theorem WitnessCtx.blk1_bit_complete (hv : W.w.Valid (W.ctx.tbl.one_le_m
         (fun hg => by
           simp only [h5 6 1, blk5Val, Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true',
             decide_eq_false_iff_not] at hg
-          exact ⟨by simp [hmv, v, d, hg.1, hg.2], by omega⟩)
+          simp [hmv, v, d, hg.1, hg.2])
         (fun hg => by
           simp only [h5 6 2, blk5Val, Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true',
             decide_eq_false_iff_not] at hg
@@ -395,13 +392,13 @@ private theorem WitnessCtx.blk2Cl_complete (hv : W.w.Valid (W.ctx.tbl.one_le_m (
         rw [W.wa_blk6 hj ht, ite_eq_left rfl, hv0, Nat.testBit_two_pow]
         exact Bool.eq_iff_iff.2
           ((Iff.of_eq decide_eq_true_eq).trans (eq_comm.trans beq_iff_eq.symm))
-      · exact headStep_clauses_complete W.ctx.tbl nW (mW + 1) b c W.assign v vN
-          _ _ _ _ _ _ _ _ _ _ _ hb ((W.wa_blk6 hj ht).trans (ite_eq_left rfl))
+      · exact headStep_clauses_complete W.ctx.tbl nW b c W.assign v vN
+          _ _ _ _ _ _ _ _ _ _ _ ((W.wa_blk6 hj ht).trans (ite_eq_left rfl))
           ((W.wa_blk6 hj ht1).trans (by simp only [vN, ↓reduceIte, dite_eq_left ht1]))
           (h7 0 b) (h7 0 (b + 1)) (h7 1 b) (h7 2 b) (h7 2 (b + 1)) (h7 3 b)
           (fun hg => (hstep_rel ht1).1 (hd_of 1 hg))
-          (fun hg => (hstep_rel ht1).2.1 (hd_of 2 hg))
-          (fun hg => (hstep_rel ht1).2.2 (hd_of 0 hg))
+          (fun hg => ((hstep_rel ht1).2.1 (hd_of 2 hg)).1)
+          (fun hg => ((hstep_rel ht1).2.2 (hd_of 0 hg)).1)
     · simpa only [blk2BitCl, ite_eq_right hb] using W.ctx.tbl.tautCl_eval nW W.assign
 
 private theorem WitnessCtx.blk3Cl_complete (hv : W.w.Valid (W.ctx.tbl.one_le_m (nW))) (idx : ℕ) :
