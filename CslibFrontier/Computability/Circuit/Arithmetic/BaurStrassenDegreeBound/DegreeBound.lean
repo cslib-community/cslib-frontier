@@ -818,7 +818,7 @@ private theorem le_two_pow_of_choose_ineq {D s C n : ℕ}
         rw [Nat.descFactorial_eq_factorial_mul_choose]
         ring
       _ ≤ 2 ^ s * (M + K) ^ n := by
-        rw [show M + C + n = M + K by dsimp [K]; omega]
+        rw [show M + C + n = M + K from Nat.add_assoc M C n]
         exact Nat.mul_le_mul_left _ (Nat.descFactorial_le_pow _ _)
   have hMK : (M + K) ^ n ≤ M ^ n + n * K * (M + K) ^ (n - 1) := by
     have h := pow_add_le_pow_add_mul M K (n - 1)
@@ -999,9 +999,9 @@ theorem Circuit.smoothFiber_card_le_two_pow_nonscalarMulCost {K : Type*} [Field 
     (pts : Fin D → Fin n → K) (hpts : Function.Injective pts) (val : Fin n → K)
     (hp_val : ∀ a i, MvPolynomial.eval (pts a) (p i) = val i)
     (hjac : ∀ a, Matrix.det (fun i j => MvPolynomial.eval (pts a) (pderiv j (p i))) ≠ 0) :
-    D ≤ 2 ^ c.nonscalarMulCost :=
-  c.two_pow_nonscalarMulCost_ge_of_linearIndependent (lagrangeSeparator pts hpts) p hp
-    (smoothFiber_linearIndependent p pts hpts val hp_val hjac)
+    D ≤ 2 ^ c.nonscalarMulCost := by
+  obtain ⟨h, hli⟩ := smoothFiber_linearIndependent p pts hpts val hp_val hjac
+  exact c.two_pow_nonscalarMulCost_ge_of_linearIndependent h p hp hli
 
 /-- Smooth-fibre geometric degree bound specialized to `n` circuit outputs `c.polynomial ∘ f`. -/
 theorem Circuit.smoothFiber_card_le_two_pow_nonscalarMulCost_outputs {K : Type*} [Field K]

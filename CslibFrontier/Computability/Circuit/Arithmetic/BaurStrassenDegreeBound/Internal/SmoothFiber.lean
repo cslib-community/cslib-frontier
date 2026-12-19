@@ -13,9 +13,8 @@ public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 public import Mathlib.RingTheory.MvPolynomial.Basic
 
 import CslibFrontier.Computability.Circuit.Arithmetic.BaurStrassenDegreeBound.Internal
+import CslibFrontier.Foundations.Data.MvPolynomial.LinearSubstitution
 import CslibFrontier.Foundations.Data.MvPolynomial.LowestComponent
-import CslibFrontier.Tactic.SumRing
-import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 import Mathlib.Tactic.Ring
 
 /-!
@@ -88,7 +87,8 @@ private theorem homogeneousComponent_aeval_lower {K : Type*} [CommRing K] {n : �
   constructor
   · intro t ht
     rw [hcoeff t]
-    exact Finset.sum_eq_zero fun d hd => ite_eq_right (by have := hk d hd; omega)
+    exact Finset.sum_eq_zero fun d hd =>
+      ite_eq_right (Nat.not_le.mpr (lt_of_lt_of_le ht (hk d hd)))
   · rw [hcoeff k, homogeneousComponent_apply, map_sum, Finset.sum_filter]
     refine Finset.sum_congr rfl fun d hd => ?_
     by_cases hdk : d.degree = k
@@ -103,29 +103,10 @@ private theorem homogeneousComponent_aeval_lower {K : Type*} [CommRing K] {n : �
         (monomial d (Q.coeff d))
       simpa only [AlgHom.comp_apply, AlgHom.coe_restrictScalars', Function.comp_def, hev0,
         ← Polynomial.constantCoeff_apply, hr0] using hcomp
-    · have hlt : ¬ d.degree ≤ k := by have := hk d hd; omega
+    · have hlt : ¬ d.degree ≤ k := Nat.not_le.mpr (lt_of_le_of_ne (hk d hd) (Ne.symm hdk))
       simp [hdk, hlt]
 
-private theorem aeval_linear_eq_zero_imp {K : Type*} [Field K] {n : ℕ}
-    (J : Matrix (Fin n) (Fin n) K) (hJ : J.det ≠ 0) {g : MvPolynomial (Fin n) K}
-    (hg : aeval (fun i => ∑ j : Fin n, C (J i j) * X j) g = 0) : g = 0 := by
-  let L : Fin n → MvPolynomial (Fin n) K := fun j => ∑ r : Fin n, C (J⁻¹ j r) * X r
-  have hinv := Matrix.mul_nonsing_inv J (IsUnit.mk0 _ hJ)
-  have hcomp_L (i : Fin n) : aeval L (∑ j : Fin n, C (J i j) * X j) = X i := by
-    have hswap : aeval L (∑ j : Fin n, C (J i j) * X j) =
-        ∑ r : Fin n, C (∑ j : Fin n, J i j * J⁻¹ j r) * X r := by
-      sum_ring [map_sum, map_mul, aeval_C, MvPolynomial.algebraMap_eq, aeval_X, L]
-    have hid (r : Fin n) : ∑ j : Fin n, J i j * J⁻¹ j r = if i = r then 1 else 0 := by
-      simpa [Matrix.mul_apply, Matrix.one_apply] using congrFun (congrFun hinv i) r
-    rw [hswap]
-    simp [hid]
-  have h0 := congrArg (aeval L) hg
-  rw [map_zero, ← AlgHom.comp_apply, MvPolynomial.comp_aeval] at h0
-  simpa [Function.comp_def, hcomp_L, MvPolynomial.aeval_X_left_apply] using h0
-
-/-- Multivariate Lagrange indicator polynomial equal to `1` at `pts b` and `0` at `pts a` for
-all `a ≠ b`. -/
-noncomputable def lagrangeSeparator {K : Type*} [Field K] {n D : ℕ}
+private noncomputable def lagrangeSeparator {K : Type*} [Field K] {n D : ℕ}
     (pts : Fin D → Fin n → K) (hpts : Function.Injective pts) (b : Fin D) :
     MvPolynomial (Fin n) K :=
   ∏ a ∈ (Finset.univ.erase b).attach,
@@ -196,16 +177,19 @@ private theorem smoothFiber_rel_eq {K : Type*} [CommRing K] {n D : ℕ}
   simp_rw [ha_eq]
   simpa [← Finset.sum_fiberwise s Prod.fst] using hg
 
-/-- Explicit smooth-fibre linear independence: if `pts a` (`a < D`) are distinct points in a
-common fibre `p(pts a) = val` where each Jacobian `J_p(pts a)` is invertible, then Lagrange
-separators multiplied by products `∏ p_i ^ β_i` are `K`-linearly independent. -/
+/-- Smooth-fibre linear independence: if `pts a` (`a < D`) are distinct points in a common fibre
+`p(pts a) = val` where each Jacobian `J_p(pts a)` is invertible, then there exist separator
+polynomials `h : Fin D → MvPolynomial (Fin n) K` such that the products `h a * ∏ p_i ^ β_i`
+are `K`-linearly independent. -/
 theorem smoothFiber_linearIndependent {K : Type*} [Field K] {n D : ℕ}
     (p : Fin n → MvPolynomial (Fin n) K) (pts : Fin D → Fin n → K)
     (hpts : Function.Injective pts) (val : Fin n → K)
     (hp_val : ∀ a i, MvPolynomial.eval (pts a) (p i) = val i)
     (hjac : ∀ a, Matrix.det (fun i j => MvPolynomial.eval (pts a) (pderiv j (p i))) ≠ 0) :
-    LinearIndependent K fun x : Fin D × (Fin n → ℕ) =>
-      lagrangeSeparator pts hpts x.1 * ∏ i : Fin n, p i ^ x.2 i := by
+    ∃ h : Fin D → MvPolynomial (Fin n) K,
+      LinearIndependent K fun x : Fin D × (Fin n → ℕ) =>
+        h x.1 * ∏ i : Fin n, p i ^ x.2 i := by
+  refine ⟨lagrangeSeparator pts hpts, ?_⟩
   set h := lagrangeSeparator pts hpts
   rw [linearIndependent_iff']
   intro s coeff hg
@@ -248,8 +232,10 @@ theorem smoothFiber_linearIndependent {K : Type*} [Field K] {n D : ℕ}
   rw [Finset.sum_eq_single a₀] at hhom_k
   · simp only [↓reduceIte, one_smul] at hhom_k
     have hQ0 : homogeneousComponent k_min (Q a₀) = 0 :=
-      aeval_linear_eq_zero_imp (Matrix.of fun i j => MvPolynomial.eval (pts a₀) (pderiv j (p i)))
-        (hjac a₀) (by simpa [hq_one] using hhom_k)
+      Cslib.ForMathlib.MvPolynomial.linearSubst_injective
+        (A := Matrix.of fun i j => MvPolynomial.eval (pts a₀) (pderiv j (p i)))
+        (IsUnit.mk0 _ (hjac a₀))
+        (by simpa [Cslib.ForMathlib.MvPolynomial.linearSubst, hq_one] using hhom_k)
     have hc_d0 := congrArg (fun f : MvPolynomial (Fin n) K => f.coeff d₀) hQ0
     simp only [AddMonoidAlgebra.coeff_zero, coeff_homogeneousComponent, hd₀_deg,
       ↓reduceIte] at hc_d0
