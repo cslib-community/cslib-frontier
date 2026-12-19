@@ -24,23 +24,18 @@ inequalities, 4-fold `PMF.iid` product-moment inequalities, and Boolean conjunct
 
 ## Main results
 
-* `Cslib.Probability.PMF.summable_toReal_mul_unit`,
-  `Cslib.Probability.PMF.tsum_toReal_mul_unit_bounds`,
-  `Cslib.Probability.PMF.tsum_tsum_toReal_mul_unit_bounds`: summability and `[0, 1]` bounds for
-  real expectations of `[0, 1]`-valued scores.
+* `Cslib.Probability.PMF.summable_toReal_mul_unit`: summability for real expectations of
+  `[0, 1]`-valued scores.
 * `Cslib.Probability.PMF.tsum_toReal_mul_le_affine_of_unit`: affine pointwise-on-support upper
   bound for unit-interval scores.
 * `Cslib.Probability.PMF.pow_two_pow_tsum_le`, `Cslib.Probability.PMF.pow_four_pow_tsum_le`,
-  `Cslib.Probability.PMF.pow_four_pow_bind_le`,
   `Cslib.Probability.PMF.pow_four_pow_bind_bool_le`,
   `Cslib.Probability.PMF.pow_four_pow_bind_bool_min_le`,
   `Cslib.Probability.PMF.pow_four_pow_bind_bool_le_expect`,
-  `Cslib.Probability.PMF.sum_pow_four_pow_succ_le_iid`,
   `Cslib.Probability.PMF.sum_pow_four_pow_succ_le_iid_bool`: iterated `2 ^ k` and `4 ^ r` Jensen and
   4-ary i.i.d. product-splitting inequalities.
-* `Cslib.Probability.PMF.toReal_bind_bool_and`, `Cslib.Probability.PMF.toReal_bind_and4`,
-  `Cslib.Probability.PMF.prod4_sub_le`, `Cslib.Probability.PMF.sum_pmf_prod4`: Boolean-conjunction
-  and 4-factor product expectation helpers.
+* `Cslib.Probability.PMF.toReal_bind_bool_and`, `Cslib.Probability.PMF.toReal_bind_and4`:
+  Boolean-conjunction expectation helpers.
 -/
 
 public section
@@ -55,23 +50,6 @@ theorem summable_toReal_mul_unit {α : Type*} (μ : PMF α) {f : α → ℝ}
     Summable fun x => (μ x).toReal * f x :=
   summable_toReal_mul_of_abs_le _ _ (C := 1) fun x hx =>
     (abs_of_nonneg (hf0 x hx)).trans_le (hf1 x hx)
-
-/-- Expectation of a `[0, 1]`-valued score lies in `[0, 1]`. -/
-theorem tsum_toReal_mul_unit_bounds {α : Type*} (μ : PMF α) (f : α → ℝ)
-    (hf0 : ∀ a, 0 ≤ f a) (hf1 : ∀ a, f a ≤ 1) :
-    (0 ≤ ∑' a, (μ a).toReal * f a) ∧ (∑' a, (μ a).toReal * f a) ≤ 1 :=
-  ⟨tsum_nonneg fun a => mul_nonneg ENNReal.toReal_nonneg (hf0 a),
-    tsum_toReal_mul_le_of_support μ
-      (summable_toReal_mul_unit μ (fun a _ => hf0 a) fun a _ => hf1 a) fun a _ => hf1 a⟩
-
-/-- Two-stage nested expectation of a `[0, 1]`-valued score lies in `[0, 1]`. -/
-theorem tsum_tsum_toReal_mul_unit_bounds {α β : Type*} (μ : PMF α) (K : α → PMF β)
-    (f : α → β → ℝ) (hf : ∀ a b, 0 ≤ f a b ∧ f a b ≤ 1) :
-    (0 ≤ ∑' a, (μ a).toReal * ∑' b, (K a b).toReal * f a b) ∧
-      (∑' a, (μ a).toReal * ∑' b, (K a b).toReal * f a b) ≤ 1 :=
-  let hi := fun a => tsum_toReal_mul_unit_bounds (K a) (f a)
-    (fun b => (hf a b).1) (fun b => (hf a b).2)
-  tsum_toReal_mul_unit_bounds μ _ (fun a => (hi a).1) (fun a => (hi a).2)
 
 /-- Affine pointwise-on-support expectation bound for `[0, 1]`-valued scores. -/
 theorem tsum_toReal_mul_le_affine_of_unit {α : Type*} (μ : PMF α) {a b : ℝ} {f g : α → ℝ}
@@ -104,8 +82,7 @@ theorem pow_four_pow_tsum_le {α : Type*} (μ : PMF α) (r : ℕ) {g : α → �
   rw [show (4 : ℕ) ^ r = 2 ^ (2 * r) by rw [show (4 : ℕ) = 2 ^ 2 by norm_num, ← pow_mul]]
   exact pow_two_pow_tsum_le μ (2 * r) hg0 hg1
 
-/-- Combining `4 ^ k` Jensen with a pointwise-on-support bound `f x ^ (4 ^ k) ≤ g x + c`. -/
-theorem pow_four_pow_bind_le {α : Type*} (μ : PMF α) (k : ℕ) {f g : α → ℝ} {c : ℝ}
+private theorem pow_four_pow_tsum_le_add {α : Type*} (μ : PMF α) (k : ℕ) {f g : α → ℝ} {c : ℝ}
     (hf0 : ∀ x, 0 ≤ f x) (hf1 : ∀ x, f x ≤ 1) (hg0 : ∀ x, 0 ≤ g x) (hg1 : ∀ x, g x ≤ 1)
     (h : ∀ x ∈ μ.support, f x ^ (4 ^ k) ≤ g x + c) :
     (∑' x, (μ x).toReal * f x) ^ (4 ^ k) ≤ (∑' x, (μ x).toReal * g x) + c := by
@@ -116,13 +93,13 @@ theorem pow_four_pow_bind_le {α : Type*} (μ : PMF α) (k : ℕ) {f g : α → 
   rw [one_mul, add_comm c] at hS
   exact (pow_four_pow_tsum_le μ k hf0 hf1).trans hS
 
-/-- Specialization of `pow_four_pow_bind_le` to `PMF Bool` branches. -/
+/-- Iterated `4 ^ k` Jensen bound for `PMF.bind` expectations over `PMF Bool` branches. -/
 theorem pow_four_pow_bind_bool_le {α : Type*} (μ : PMF α) (k : ℕ)
     (f g : α → PMF Bool) {c : ℝ}
     (h : ∀ x ∈ μ.support, ((f x) true).toReal ^ (4 ^ k) ≤ ((g x) true).toReal + c) :
     (((μ.bind f) true).toReal) ^ (4 ^ k) ≤ ((μ.bind g) true).toReal + c := by
   rw [bind_apply_toReal_tsum, bind_apply_toReal_tsum]
-  exact pow_four_pow_bind_le μ k (fun _ => ENNReal.toReal_nonneg)
+  exact pow_four_pow_tsum_le_add μ k (fun _ => ENNReal.toReal_nonneg)
     (fun _ => toReal_apply_le_one _ true) (fun _ => ENNReal.toReal_nonneg)
     (fun _ => toReal_apply_le_one _ true) h
 
@@ -181,9 +158,7 @@ theorem toReal_bind_and4 (b0 b1 b2 b3 : PMF Bool) :
     h _ b2 (fun a => b3.bind fun x3 => PMF.pure (a && x3))]
   simp only [toReal_bind_bool_and]
 
-/-- Additive-slack transfer across a 4-factor product of `[0, 1]`-valued terms:
-`(∏ i, a i) ≤ (∏ i, b i) + 4 * e` whenever `a i ≤ b i + e` with `0 ≤ e`. -/
-theorem prod4_sub_le {a b : Fin 4 → ℝ} {e : ℝ} (he : 0 ≤ e)
+private theorem prod4_sub_le {a b : Fin 4 → ℝ} {e : ℝ} (he : 0 ≤ e)
     (ha0 : ∀ i, 0 ≤ a i) (ha1 : ∀ i, a i ≤ 1)
     (hb0 : ∀ i, 0 ≤ b i) (hb1 : ∀ i, b i ≤ 1) (h : ∀ i, a i ≤ b i + e) :
     (∏ i : Fin 4, a i) ≤ (∏ i : Fin 4, b i) + 4 * e := by
@@ -201,18 +176,14 @@ theorem prod4_sub_le {a b : Fin 4 → ℝ} {e : ℝ} (he : 0 ≤ e)
   rw [Fin.prod_univ_four, Fin.prod_univ_four]
   exact h0123.trans_eq (by ring)
 
-/-- Fourth power of a finite real expectation as the 4-fold `iid` product expectation. -/
-theorem sum_pmf_prod4 {α : Type*} [Fintype α] (μ : PMF α) (g : α → ℝ) :
+private theorem sum_pmf_prod4 {α : Type*} [Fintype α] (μ : PMF α) (g : α → ℝ) :
     (∑ a : α, (μ a).toReal * g a) ^ 4 =
       ∑ f : Fin 4 → α, ((iid μ 4) f).toReal * ∏ i : Fin 4, g (f i) := by
   rw [Finset.sum_pow', Fintype.piFinset_univ]
   refine Finset.sum_congr rfl fun f _ => ?_
   simp only [iid_apply, ENNReal.toReal_prod, Finset.prod_mul_distrib]
 
-/-- For a finite-type distribution `μ`, lift a pointwise `4 ^ r` bound `brRun x ^ 4 ^ r ≤ brTree x +
-errR` on `[0, 1]`-valued scores to a `4 ^ (r + 1)` bound against the 4-fold `iid` product of
-`brTree`, incurring slack `4 * errR`. -/
-theorem sum_pow_four_pow_succ_le_iid {α : Type*} [Fintype α] (μ : PMF α) (r : ℕ) {errR : ℝ}
+private theorem sum_pow_four_pow_succ_le_iid {α : Type*} [Fintype α] (μ : PMF α) (r : ℕ) {errR : ℝ}
     (herrR : 0 ≤ errR) {brRun brTree : α → ℝ}
     (hbr0 : ∀ x, 0 ≤ brRun x) (hbr1 : ∀ x, brRun x ≤ 1)
     (hbt0 : ∀ x, 0 ≤ brTree x) (hbt1 : ∀ x, brTree x ≤ 1)
@@ -235,7 +206,10 @@ theorem sum_pow_four_pow_succ_le_iid {α : Type*} [Fintype α] (μ : PMF α) (r 
       (fun i => hbt1 (f i)) fun i => hbranch (f i)) ENNReal.toReal_nonneg).trans_eq ?_)
   simp only [mul_add, Finset.sum_add_distrib, ← Finset.sum_mul, sum_toReal, one_mul]
 
-/-- Specialization of `sum_pow_four_pow_succ_le_iid` to `PMF Bool` branch families. -/
+/-- For a finite-type distribution `μ`, lift a pointwise `4 ^ r` bound
+`((brRun x) true).toReal ^ 4 ^ r ≤ ((brTree x) true).toReal + errR` on `PMF Bool` branch
+families to a `4 ^ (r + 1)` bound against the 4-fold `iid` product of `brTree`, incurring
+slack `4 * errR`. -/
 theorem sum_pow_four_pow_succ_le_iid_bool {α : Type*} [Fintype α] (μ : PMF α) (r : ℕ)
     {errR : ℝ} (herrR : 0 ≤ errR) (brRun brTree : α → PMF Bool)
     (hbranch : ∀ x, ((brRun x) true).toReal ^ (4 ^ r) ≤ ((brTree x) true).toReal + errR) :

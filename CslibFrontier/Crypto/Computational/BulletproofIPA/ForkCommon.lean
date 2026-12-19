@@ -13,7 +13,6 @@ import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToReal
-import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.IntervalCases
@@ -30,8 +29,9 @@ Low-level shared definitions and lemmas used across `BulletproofIPA.Security`,
   `exists_units_of_allFourSquaresDistinct`, `four_distinct_sq_false_of_prime_le_seven`, and
   `allFourSquaresDistinct_false_of_le_seven`: decidable 4-challenge nonzero distinct-squares check
   and its `q ≤ 7` pigeonhole impossibility.
-* `badFourPairs_units_le` and `badFourPairs_units_toReal_le`: uniform-unit `12 / (q - 1)` union
-  bound for 4-fold colliding-squares challenges.
+* `badFourPairs_units_le`, `badFourPairs_units_toReal_le`, and
+  `sum_uniformUnits_four_prod_le`: uniform-unit `12 / (q - 1)` union and product bounds for
+  4-fold colliding-squares challenges.
 -/
 
 public section
@@ -47,12 +47,6 @@ open scoped BigOperators ENNReal
 the flattened generator vector `g ++ h ++ [u]` (`gCoeff = 0`, `coeffs = a ++ b ++ [z]`). -/
 @[expose] def ipaDecompWordToVectorRel (r : IPABasisDecompWord) : VectorRelWord :=
   ⟨0, r.a ++ r.b ++ [r.z]⟩
-
-/-- Uniform polynomial-time computability of `ipaDecompWordToVectorRel`. -/
-theorem computableInPolyTime_ipaDecompWordToVectorRel {α : Type} {enc : α ↪ List Bool}
-    {rel : α → IPABasisDecompWord} (hrel : ComputableInPolyTime rel enc encIPABasisDecompWord) :
-    ComputableInPolyTime (fun a => ipaDecompWordToVectorRel (rel a)) enc encVectorRelWord := by
-  realize_ppt [ipaDecompWordToVectorRel]
 
 private theorem ipaDecompWord_spec (F : PrimeOrderGroupFamily) {d : F.Desc} {m : ℕ}
     {vec : Fin (2 * m + 1) → F.Carrier d} {rel : DLRelation (F.ipaGensOfVec d m vec)}
@@ -151,14 +145,6 @@ their squares modulo `q` are pairwise distinct. -/
   decide (xs.length = 4 ∧ s0 ≠ s1 ∧ s0 ≠ s2 ∧ s0 ≠ s3 ∧ s1 ≠ s2 ∧ s1 ≠ s3 ∧ s2 ≠ s3 ∧
     xs.getD 0 0 % q ≠ 0 ∧ xs.getD 1 0 % q ≠ 0 ∧ xs.getD 2 0 % q ≠ 0 ∧ xs.getD 3 0 % q ≠ 0)
 
-/-- Uniform polynomial-time computability of `allFourSquaresDistinct`. -/
-theorem computableInPolyTime_allFourSquaresDistinct {α : Type} {enc : α ↪ List Bool}
-    {q : α → ℕ} {xs : α → List ℕ}
-    (hq : ComputableInPolyTime q enc encNat)
-    (hxs : ComputableInPolyTime xs enc (encList encNat)) :
-    ComputableInPolyTime (fun a => allFourSquaresDistinct (q a) (xs a)) enc encBool := by
-  realize_ppt [allFourSquaresDistinct]
-
 /-- Any 4-tuple of units in `ZMod q` with pairwise distinct squares passes
 `allFourSquaresDistinct`. -/
 theorem allFourSquaresDistinct_of_units {q : ℕ} [NeZero q] (x : Fin 4 → (ZMod q)ˣ)
@@ -186,12 +172,6 @@ theorem allFourSquaresDistinct_of_units {q : ℕ} [NeZero q] (x : Fin 4 → (ZMo
     ⟨hlen, hsq 0 1 (by decide), hsq 0 2 (by decide), hsq 0 3 (by decide),
       hsq 1 2 (by decide), hsq 1 3 (by decide), hsq 2 3 (by decide),
       hnz 0, hnz 1, hnz 2, hnz 3⟩
-
-/-- Specialization of `allFourSquaresDistinct_of_units` to `List.ofFn` of `(x i).val.val`. -/
-theorem allFourSquaresDistinct_ofFn_units {q : ℕ} [Fact q.Prime] {x : Fin 4 → (ZMod q)ˣ}
-    (hx : Pairwise fun i j => (x i).val ^ 2 ≠ (x j).val ^ 2) :
-    allFourSquaresDistinct q (List.ofFn fun i => (x i : ZMod q).val) = true :=
-  allFourSquaresDistinct_of_units x hx (by simp) fun j => by fin_cases j <;> simp
 
 /-- Recover four units in `(ZMod q)ˣ` with pairwise distinct squares whenever
 `allFourSquaresDistinct q xs = true`. -/
