@@ -17530,6 +17530,7 @@ public import CslibFrontier.Computability.Complexity.Classes.PP.Oracle
 public import CslibFrontier.Crypto.Computational.Lattice.MR07Shorten
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Concrete
 public import CslibFrontier.Computability.Communication.Newman
+public import CslibFrontier.Crypto.Primitives.MerkleIndex
 public import CslibFrontier.Computability.Complexity.Classes.MIP.AxisTest
 public import CslibFrontier.Languages.SQL.Row
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Pi

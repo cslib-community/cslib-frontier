@@ -169,8 +169,8 @@ theorem lmsLeafHashInput_ne_internal {ident₁ ident₂ otsPK left right : List 
 @[expose] def lmsAuthPath (spec : LMOTSHashSpec) (params : LMSParams) (ident : List Byte)
     (leaves : Fin (2 ^ params.h) → List Byte) (q : Fin (2 ^ params.h)) :
     Fin params.h → List Byte := fun l =>
-  lmsNode spec params ident leaves l.val (merkleSiblingPos (q.val / 2 ^ l.val))
-    (Nat.le_of_lt l.isLt) (merkleSiblingPos_lt l.isLt (div_two_pow_lt q.isLt))
+  lmsNode spec params ident leaves l.val (merkleSibling (q.val / 2 ^ l.val))
+    (Nat.le_of_lt l.isLt) (merkleSibling_lt l.isLt (div_two_pow_lt q.isLt))
 
 /-- Climb `k` levels up an LMS Merkle authentication path starting from leaf digest `leafHash`. -/
 @[expose] def lmsClimb (spec : LMOTSHashSpec) (params : LMSParams) (ident : List Byte)
@@ -648,95 +648,34 @@ structure LMSStatefulForger.IsPPT {params : LMSParams} {State : Type}
   /-- `finish` is strict PPT. -/
   finish : IsPPTOn encState (encProd encByteString (encLMSFixedSig params)) A.finish
 
+/-- One stateful LMS signing round at leaf `qIdx`: queries `A.queryMsg`, signs with fresh
+randomizer `C` and `leafSKs qIdx`, feeds the LMS signature to `A.receiveSig`, and returns
+`(nextState, msg)`. -/
+@[expose] noncomputable def lmsRoundBody (spec : LMOTSHashSpec) (params : LMSParams)
+    (hspec : spec.n = params.ots.n) (ident : List Byte)
+    (leafSKs : Fin (2 ^ params.h) → Fin params.ots.chains → FixedBytes params.ots.n)
+    (leaves : Fin (2 ^ params.h) → List Byte) {State : Type}
+    (A : LMSStatefulForger params State) (qIdx : Fin (2 ^ params.h)) (st : State) :
+    ProbComp (State × List Byte) := do
+  let (msg, st₁) ← A.queryMsg st
+  let C ← sampleFixedBytes params.ots.n
+  let q32 : Fin (2 ^ 32) := ⟨qIdx.val, lt_trans qIdx.isLt params.two_pow_h_lt⟩
+  let otsSig := lmotsSignFixed spec params.ots hspec ident q32 (leafSKs qIdx) C msg
+  let authPath := lmsAuthPathFixed spec params hspec ident leaves qIdx
+  let st₂ ← A.receiveSig st₁ ⟨qIdx, otsSig, authPath⟩
+  return (st₂, msg)
+
 /-- Run `steps` sequential stateful LMS signing rounds starting at leaf `start`, recording all
-queried messages in `queried`. -/
+queried messages in `log`. -/
 @[expose] noncomputable def runLMSRounds (spec : LMOTSHashSpec) (params : LMSParams)
     (hspec : spec.n = params.ots.n) (ident : List Byte)
     (leafSKs : Fin (2 ^ params.h) → Fin params.ots.chains → FixedBytes params.ots.n)
     (leaves : Fin (2 ^ params.h) → List Byte) {State : Type}
-    (A : LMSStatefulForger params State) :
-    (start steps : ℕ) → start + steps ≤ 2 ^ params.h →
-    State → List (Fin (2 ^ params.h) × List Byte) →
-    ProbComp (State × List (Fin (2 ^ params.h) × List Byte))
-  | _, 0, _, st, log => pure (st, log)
-  | start, s + 1, hbound, st, log => do
-      let (msg, st₁) ← A.queryMsg st
-      let C ← sampleFixedBytes params.ots.n
-      let qIdx : Fin (2 ^ params.h) := ⟨start, by omega⟩
-      let q32 : Fin (2 ^ 32) := ⟨start, lt_trans (by omega) params.two_pow_h_lt⟩
-      let otsSig := lmotsSignFixed spec params.ots hspec ident q32 (leafSKs qIdx) C msg
-      let authPath := lmsAuthPathFixed spec params hspec ident leaves qIdx
-      let st₂ ← A.receiveSig st₁ ⟨qIdx, otsSig, authPath⟩
-      runLMSRounds spec params hspec ident leafSKs leaves A (start + 1) s (by omega) st₂
-        ((qIdx, msg) :: log)
-
-private theorem eval_runLMSRounds_add (spec : LMOTSHashSpec) (params : LMSParams)
-    (hspec : spec.n = params.ots.n) (ident : List Byte)
-    (leafSKs : Fin (2 ^ params.h) → Fin params.ots.chains → FixedBytes params.ots.n)
-    (leaves : Fin (2 ^ params.h) → List Byte) {State : Type}
-    (A : LMSStatefulForger params State) (start s₁ s₂ : ℕ)
-    (hbound : start + (s₁ + s₂) ≤ 2 ^ params.h)
+    (A : LMSStatefulForger params State) (start steps : ℕ) (hbound : start + steps ≤ 2 ^ params.h)
     (st : State) (log : List (Fin (2 ^ params.h) × List Byte)) :
-    ProbComp.eval (runLMSRounds spec params hspec ident leafSKs leaves A start (s₁ + s₂) hbound
-        st log) =
-      ProbComp.eval (do
-        let (st₁, log₁) ←
-          runLMSRounds spec params hspec ident leafSKs leaves A start s₁ (by omega) st log
-        runLMSRounds spec params hspec ident leafSKs leaves A (start + s₁) s₂ (by omega)
-          st₁ log₁) := by
-  induction s₁ generalizing start st log with
-  | zero => simp [runLMSRounds]
-  | succ s₁ ih =>
-    have hadd : s₁ + 1 + s₂ = (s₁ + s₂) + 1 := by omega
-    conv_lhs => rw [show runLMSRounds spec params hspec ident leafSKs leaves A start (s₁ + 1 + s₂)
-        hbound st log = runLMSRounds spec params hspec ident leafSKs leaves A start
-        ((s₁ + s₂) + 1) (by omega) st log by congr 1]
-    simp only [runLMSRounds, ProbComp.eval_bind, PMF.bind_bind]
-    refine PMF.bind_congr_on_support _ _ _ fun ⟨msg, st₁⟩ _ =>
-      PMF.bind_congr_on_support _ _ _ fun C _ =>
-        PMF.bind_congr_on_support _ _ _ fun st₂ _ => ?_
-    simpa only [ProbComp.eval_bind, Nat.add_assoc, Nat.add_comm 1 s₁] using
-      ih (start + 1) (by omega) st₂ ((⟨start, by omega⟩, msg) :: log)
-
-private theorem runLMSRounds_update_of_not_mem (spec : LMOTSHashSpec) (params : LMSParams)
-    (hspec : spec.n = params.ots.n) (ident : List Byte)
-    (leafSKs : Fin (2 ^ params.h) → Fin params.ots.chains → FixedBytes params.ots.n)
-    (leaves : Fin (2 ^ params.h) → List Byte) {State : Type}
-    (A : LMSStatefulForger params State) (u : Fin (2 ^ params.h))
-    (skU : Fin params.ots.chains → FixedBytes params.ots.n)
-    (start steps : ℕ) (hbound : start + steps ≤ 2 ^ params.h)
-    (hnot : u.val < start ∨ start + steps ≤ u.val)
-    (st : State) (log : List (Fin (2 ^ params.h) × List Byte)) :
-    runLMSRounds spec params hspec ident (Function.update leafSKs u skU) leaves A start steps
-        hbound st log =
-      runLMSRounds spec params hspec ident leafSKs leaves A start steps hbound st log := by
-  induction steps generalizing start st log with
-  | zero => rfl
-  | succ s ih =>
-    have hne : (⟨start, by omega⟩ : Fin (2 ^ params.h)) ≠ u := fun h => by
-      have hv := congrArg Fin.val h; dsimp only at hv; omega
-    simp only [runLMSRounds, Function.update_of_ne hne]
-    congr 1; funext ⟨msg, st₁⟩; congr 1; funext C; congr 1; funext st₂
-    exact ih (start + 1) (by omega) (by omega) st₂ _
-
-private theorem mem_log_of_runLMSRounds_tail {spec : LMOTSHashSpec} {params : LMSParams}
-    {hspec : spec.n = params.ots.n} {ident : List Byte}
-    {leafSKs : Fin (2 ^ params.h) → Fin params.ots.chains → FixedBytes params.ots.n}
-    {leaves : Fin (2 ^ params.h) → List Byte} {State : Type}
-    {A : LMSStatefulForger params State} {start steps : ℕ} {hbound : start + steps ≤ 2 ^ params.h}
-    {st st' : State} {log log' : List (Fin (2 ^ params.h) × List Byte)}
-    (hsupp : (st', log') ∈ (ProbComp.eval (runLMSRounds spec params hspec ident leafSKs leaves A
-      start steps hbound st log)).support) :
-    ∀ x ∈ log, x ∈ log' := by
-  induction steps generalizing start st log with
-  | zero =>
-    simp only [runLMSRounds, ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hsupp
-    intro x hx; rwa [hsupp.2]
-  | succ s ih =>
-    simp only [runLMSRounds, ProbComp.eval_bind, PMF.mem_support_bind_iff] at hsupp
-    obtain ⟨⟨msg, st₁⟩, _, C, _, st₂, _, hrest⟩ := hsupp
-    intro x hx
-    exact ih hrest x (List.mem_cons_of_mem _ hx)
+    ProbComp (State × List (Fin (2 ^ params.h) × List Byte)) :=
+  runSeqRounds (lmsRoundBody spec params hspec ident leafSKs leaves A)
+    (fun qIdx msg log => (qIdx, msg) :: log) start steps hbound st log
 
 /-- Stateful `q`-query `EUF-CMA` game for LMS (`q ≤ 2 ^ h` sequential signing queries on leaves
 `0, …, q - 1`). `A` wins iff `m*` was never queried and `lmsVerify` accepts `(m*, sig*)`. -/
@@ -754,33 +693,23 @@ private theorem mem_log_of_runLMSRounds_tail {spec : LMOTSHashSpec} {params : LM
     return decide (∀ e ∈ log, e.2 ≠ mStar) &&
       lmsVerify spec params hspec pk mStar sigStar.toByteSig
 
-/-- LMS Merkle collision-resistance (`CR`) game: given sampled `leafSKs`, find any two distinct
-inputs `x₁ ≠ x₂` with `spec.h x₁ = spec.h x₂`. -/
-@[expose] noncomputable def lmsCollisionGame (spec : LMOTSHashSpec) (params : LMSParams)
-    (B : (Fin (2 ^ params.h) → Fin params.ots.chains → FixedBytes params.ots.n) →
-      ProbComp LMOTSHashCollision) : Game :=
-  ProbComp.eval do
-    let leafSKs ← sampleLMSLeafSKs params
-    let col ← B leafSKs
-    return decide (col.first ≠ col.second ∧ spec.h col.first = spec.h col.second)
-
-/-- Explicit LMS Merkle collision-resistance (`CR`) reduction `B_cr(A)`: runs `A` in the stateful
-game and applies `extractLMSMerkleCollision` to the forged signature's reconstructed LM-OTS public
-key. -/
+/-- Explicit LMS Merkle collision-resistance (`CR`) reduction `B_cr(A)`: samples all `2 ^ h` leaf
+keys, runs `A` in the stateful game, and applies `extractLMSMerkleCollision` to the forged
+signature's reconstructed LM-OTS public key. -/
 @[expose] noncomputable def lmsCollisionFinder (spec : LMOTSHashSpec) (params : LMSParams)
     (hspec : spec.n = params.ots.n) (ident : List Byte) (q : ℕ) (hq : q ≤ 2 ^ params.h)
-    {State : Type} (A : LMSStatefulForger params State) :
-    (Fin (2 ^ params.h) → Fin params.ots.chains → FixedBytes params.ots.n) →
-      ProbComp LMOTSHashCollision := fun leafSKs => do
-  let leaves := lmsHonestLeaves spec params ident leafSKs
-  let root := lmsTreeRootFixed spec params hspec ident leaves
-  let st₀ ← A.init root
-  let (st, _) ← runLMSRounds spec params hspec ident leafSKs leaves A 0 q (by omega) st₀ []
-  let (mStar, sigStar) ← A.finish st
-  let q32 : Fin (2 ^ 32) := ⟨sigStar.q.val, lt_trans sigStar.q.isLt params.two_pow_h_lt⟩
-  let otsPK := lmotsPKFromSig spec params.ots hspec ident q32 sigStar.otsSig.toByteSig mStar
-  return extractLMSMerkleCollision spec params ident leaves sigStar.q otsPK
-    (toByteListVec sigStar.authPath)
+    {State : Type} (A : LMSStatefulForger params State) : Unit → ProbComp LMOTSHashCollision :=
+  fun _ => do
+    let leafSKs ← sampleLMSLeafSKs params
+    let leaves := lmsHonestLeaves spec params ident leafSKs
+    let root := lmsTreeRootFixed spec params hspec ident leaves
+    let st₀ ← A.init root
+    let (st, _) ← runLMSRounds spec params hspec ident leafSKs leaves A 0 q (by omega) st₀ []
+    let (mStar, sigStar) ← A.finish st
+    let q32 : Fin (2 ^ 32) := ⟨sigStar.q.val, lt_trans sigStar.q.isLt params.two_pow_h_lt⟩
+    let otsPK := lmotsPKFromSig spec params.ots hspec ident q32 sigStar.otsSig.toByteSig mStar
+    return extractLMSMerkleCollision spec params ident leaves sigStar.q otsPK
+      (toByteListVec sigStar.authPath)
 
 /-- Internal state carried between Stage 1 and Stage 2 of `lmsOTSForgerAt`. -/
 structure LMSToOTSForgerState (params : LMSParams) (State : Type) where
@@ -806,68 +735,71 @@ enc_structure encLMSToOTSForgerState (params : LMSParams)
 
 end
 
+/-- Shared Stage-1 prefix of `lmsOTSForgerAt`: samples sibling leaf keys, plants `pkU` at leaf `u`,
+initializes `A` on the resulting root, and runs `steps` signing rounds. -/
+@[expose] noncomputable def lmsOTSForgerPrefix (spec : LMOTSHashSpec) (params : LMSParams)
+    (hspec : spec.n = params.ots.n) (ident : List Byte) (u : Fin (2 ^ params.h))
+    (steps : ℕ) (hsteps : steps ≤ 2 ^ params.h) {State : Type}
+    (A : LMSStatefulForger params State) (pkU : FixedBytes params.ots.n) :
+    ProbComp ((Fin (2 ^ params.h) → Fin params.ots.chains → FixedBytes params.ots.n) × State) := do
+  let otherSKs ← sampleLMSLeafSKs params
+  let lv := Function.update (fun v : Fin (2 ^ params.h) =>
+    lmotsGenPKFixed spec params.ots hspec ident
+      ⟨v.val, lt_trans v.isLt params.two_pow_h_lt⟩ (otherSKs v)) u pkU
+  let st₀ ← A.init (lmsTreeRootFixed spec params hspec ident (toByteListVec lv))
+  let (st, _) ← runLMSRounds spec params hspec ident otherSKs (toByteListVec lv) A 0 steps
+    (by omega) st₀ []
+  return (otherSKs, st)
+
 /-- Explicit per-leaf LM-OTS one-time forger `B_ots(u, A)` reducing an LMS forgery at leaf `u` to
 the one-time LM-OTS `EUF-CMA` game at `(ident, u)`. -/
 @[expose] noncomputable def lmsOTSForgerAt (spec : LMOTSHashSpec) (params : LMSParams)
     (hspec : spec.n = params.ots.n) (ident : List Byte) (q : ℕ) (hq : q ≤ 2 ^ params.h)
     (u : Fin (2 ^ params.h)) {State : Type} (A : LMSStatefulForger params State) :
     LMOTSOneTimeForger params.ots (LMSToOTSForgerState params State) where
-  chooseMsg pkU := do
-    let otherSKs ← sampleLMSLeafSKs params
-    let leaves := Function.update (lmsHonestLeaves spec params ident otherSKs) u pkU.toList
-    let root := lmsTreeRootFixed spec params hspec ident leaves
-    let st₀ ← A.init root
-    if hu : u.val < q then
-      let (stU, _) ←
-        runLMSRounds spec params hspec ident otherSKs leaves A 0 u.val (by omega) st₀ []
+  chooseMsg pkU :=
+    if hu : u.val < q then do
+      let (otherSKs, stU) ← lmsOTSForgerPrefix spec params hspec ident u u.val (by omega) A pkU
       let (mU, stAfterQ) ← A.queryMsg stU
       return (mU, ⟨otherSKs, stAfterQ, [], ⟨zeroFixedBytes _, fun _ => zeroFixedBytes _⟩⟩)
-    else
-      let (stEnd, _) ←
-        runLMSRounds spec params hspec ident otherSKs leaves A 0 q (by omega) st₀ []
+    else do
+      let (otherSKs, stEnd) ← lmsOTSForgerPrefix spec params hspec ident u q hq A pkU
       let (mStar, sigStar) ← A.finish stEnd
       return ((0 : Byte) :: mStar, ⟨otherSKs, stEnd, mStar, sigStar.otsSig⟩)
   forge pkU st σU :=
     if hu : u.val < q then do
-      let leaves := Function.update (lmsHonestLeaves spec params ident st.otherSKs) u pkU.toList
-      let authU := lmsAuthPathFixed spec params hspec ident leaves u
+      let lv := Function.update (fun v : Fin (2 ^ params.h) =>
+        lmotsGenPKFixed spec params.ots hspec ident
+          ⟨v.val, lt_trans v.isLt params.two_pow_h_lt⟩ (st.otherSKs v)) u pkU
+      let authU := lmsAuthPathFixed spec params hspec ident (toByteListVec lv) u
       let stNext ← A.receiveSig st.advState ⟨u, σU, authU⟩
-      let (stEnd, _) ← runLMSRounds spec params hspec ident st.otherSKs leaves A (u.val + 1)
-        (q - 1 - u.val) (by omega) stNext []
+      let (stEnd, _) ← runLMSRounds spec params hspec ident st.otherSKs (toByteListVec lv) A
+        (u.val + 1) (q - 1 - u.val) (by omega) stNext []
       let (mStar, sigStar) ← A.finish stEnd
       return (mStar, sigStar.otsSig)
     else
       pure (st.precomputedMsg, st.precomputedSig)
 
-private theorem lmsHonestLeaves_update (spec : LMOTSHashSpec) (params : LMSParams)
+private theorem toByteListVec_update_lmotsGenPKFixed (spec : LMOTSHashSpec) (params : LMSParams)
     (hspec : spec.n = params.ots.n) (ident : List Byte)
     (otherSKs : Fin (2 ^ params.h) → Fin params.ots.chains → FixedBytes params.ots.n)
     (u : Fin (2 ^ params.h)) (skU : Fin params.ots.chains → FixedBytes params.ots.n) :
-    Function.update (lmsHonestLeaves spec params ident otherSKs) u
+    toByteListVec (Function.update (fun v : Fin (2 ^ params.h) =>
+        lmotsGenPKFixed spec params.ots hspec ident
+          ⟨v.val, lt_trans v.isLt params.two_pow_h_lt⟩ (otherSKs v)) u
         (lmotsGenPKFixed spec params.ots hspec ident
-          ⟨u.val, lt_trans u.isLt params.two_pow_h_lt⟩ skU).toList =
-      lmsHonestLeaves spec params ident (Function.update otherSKs u skU) := by
-  funext v
+          ⟨u.val, lt_trans u.isLt params.two_pow_h_lt⟩ skU)) =
+      lmsHonestLeaves spec params ident (Function.update otherSKs u skU) := funext fun v => by
   by_cases hv : v = u
   · subst hv
-    simp only [Function.update_self, lmsHonestLeaves, lmotsGenPKFixed]
+    simp only [toByteListVec, Function.update_self, lmsHonestLeaves, lmotsGenPKFixed]
     exact FixedBytes.toList_ofListExact _ _
-  · simp only [Function.update_of_ne hv, lmsHonestLeaves]
+  · simp only [toByteListVec, Function.update_of_ne hv, lmsHonestLeaves, lmotsGenPKFixed]
+    exact FixedBytes.toList_ofListExact _ _
 
-private theorem lmsHonestLeaves_update_self (spec : LMOTSHashSpec) (params : LMSParams)
-    (hspec : spec.n = params.ots.n) (ident : List Byte)
-    (otherSKs : Fin (2 ^ params.h) → Fin params.ots.chains → FixedBytes params.ots.n)
-    (u : Fin (2 ^ params.h)) (skU : Fin params.ots.chains → FixedBytes params.ots.n) :
-    (lmotsGenPKFixed spec params.ots hspec ident
-        ⟨u.val, lt_trans u.isLt params.two_pow_h_lt⟩ skU).toList =
-      lmsHonestLeaves spec params ident (Function.update otherSKs u skU) u := by
-  simp only [lmsHonestLeaves, Function.update_self, lmotsGenPKFixed]
-  exact FixedBytes.toList_ofListExact _ _
-
-private theorem eval_lmotsGame_lmsOTSForgerAt_lt (spec : LMOTSHashSpec) (params : LMSParams)
+private theorem eval_lmotsGame_lmsOTSForgerAt (spec : LMOTSHashSpec) (params : LMSParams)
     (hspec : spec.n = params.ots.n) (ident : List Byte) (q : ℕ) (hq : q ≤ 2 ^ params.h)
-    (u : Fin (2 ^ params.h)) (hu : u.val < q) {State : Type}
-    (A : LMSStatefulForger params State) :
+    (u : Fin (2 ^ params.h)) {State : Type} (A : LMSStatefulForger params State) :
     lmotsOneTimeEufCmaGame spec params.ots hspec ident
         ⟨u.val, lt_trans u.isLt params.two_pow_h_lt⟩
         (lmsOTSForgerAt spec params hspec ident q hq u A) =
@@ -876,143 +808,69 @@ private theorem eval_lmotsGame_lmsOTSForgerAt_lt (spec : LMOTSHashSpec) (params 
         let leaves := lmsHonestLeaves spec params ident leafSKs
         let root := lmsTreeRootFixed spec params hspec ident leaves
         let st₀ ← A.init root
-        let (stU, _) ←
-          runLMSRounds spec params hspec ident leafSKs leaves A 0 u.val (by omega) st₀ []
-        let (mU, stAfterQ) ← A.queryMsg stU
-        let C ← sampleFixedBytes params.ots.n
-        let σU := lmotsSignFixed spec params.ots hspec ident
-          ⟨u.val, lt_trans u.isLt params.two_pow_h_lt⟩ (leafSKs u) C mU
-        let stNext ← A.receiveSig stAfterQ
-          ⟨u, σU, lmsAuthPathFixed spec params hspec ident leaves u⟩
-        let (stEnd, _) ← runLMSRounds spec params hspec ident leafSKs leaves A (u.val + 1)
-          (q - 1 - u.val) (by omega) stNext []
-        let (mStar, sigStar) ← A.finish stEnd
-        return decide (mStar ≠ mU) &&
-          lmotsVerify spec params.ots hspec ident ⟨u.val, lt_trans u.isLt params.two_pow_h_lt⟩
+        if hu : u.val < q then do
+          let (stU, _) ←
+            runLMSRounds spec params hspec ident leafSKs leaves A 0 u.val (by omega) st₀ []
+          let (stNext, mU) ← lmsRoundBody spec params hspec ident leafSKs leaves A u stU
+          let (stEnd, _) ← runLMSRounds spec params hspec ident leafSKs leaves A (u.val + 1)
+            (q - 1 - u.val) (by omega) stNext []
+          let (mStar, sigStar) ← A.finish stEnd
+          return decide (mStar ≠ mU) &&
+            lmotsVerify spec params.ots hspec ident ⟨u.val, lt_trans u.isLt params.two_pow_h_lt⟩
+              (leaves u) mStar sigStar.otsSig.toByteSig
+        else do
+          let (stEnd, _) ←
+            runLMSRounds spec params hspec ident leafSKs leaves A 0 q (by omega) st₀ []
+          let (mStar, sigStar) ← A.finish stEnd
+          return lmotsVerify spec params.ots hspec ident
+            ⟨u.val, lt_trans u.isLt params.two_pow_h_lt⟩
             (leaves u) mStar sigStar.otsSig.toByteSig) := by
   conv_rhs =>
     rw [ProbComp.eval_bind, sampleLMSLeafSKs,
       ← eval_sampleFixedBytesTable_update (2 ^ params.h) params.ots.chains params.ots.n u]
-  simp only [lmotsOneTimeEufCmaGame, lmsOTSForgerAt, hu, ↓reduceDIte, sampleLMSLeafSKs,
+  simp only [lmotsOneTimeEufCmaGame, lmsOTSForgerAt, lmsOTSForgerPrefix, sampleLMSLeafSKs,
     ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
   refine PMF.bind_congr_on_support _ _ _ fun skU _ => ?_
-  rw [PMF.bind_comm (ProbComp.eval (sampleFixedBytes params.ots.n))]
-  refine PMF.bind_congr_on_support _ _ _ fun otherSKs _ => ?_
-  have hlv := lmsHonestLeaves_update spec params hspec ident otherSKs u skU
-  have hpkU := lmsHonestLeaves_update_self spec params hspec ident otherSKs u skU
-  simp only [hlv, Function.update_self]
-  pmf_hoist (ProbComp.eval (sampleFixedBytes params.ots.n))
-  refine PMF.bind_congr_on_support _ _ _ fun C₁ _ =>
-    PMF.bind_congr_on_support _ _ _ fun st₀ _ => ?_
-  rw [runLMSRounds_update_of_not_mem spec params hspec ident otherSKs _ A u skU 0 u.val
-    (by omega) (by omega)]
-  refine PMF.bind_congr_on_support _ _ _ fun ⟨stU, _⟩ _ =>
-    PMF.bind_congr_on_support _ _ _ fun ⟨mU, stAfterQ⟩ _ =>
-      PMF.bind_congr_on_support _ _ _ fun stNext _ => ?_
-  rw [runLMSRounds_update_of_not_mem spec params hspec ident otherSKs _ A u skU (u.val + 1)
-    (q - 1 - u.val) (by omega) (by omega)]
-  refine PMF.bind_congr_on_support _ _ _ fun ⟨stEnd, _⟩ _ =>
-    PMF.bind_congr_on_support _ _ _ fun ⟨mStar, sigStar⟩ _ => by rw [hpkU]
-
-private theorem eval_lmotsGame_lmsOTSForgerAt_ge (spec : LMOTSHashSpec) (params : LMSParams)
-    (hspec : spec.n = params.ots.n) (ident : List Byte) (q : ℕ) (hq : q ≤ 2 ^ params.h)
-    (u : Fin (2 ^ params.h)) (hu : ¬ u.val < q) {State : Type}
-    (A : LMSStatefulForger params State) :
-    lmotsOneTimeEufCmaGame spec params.ots hspec ident
-        ⟨u.val, lt_trans u.isLt params.two_pow_h_lt⟩
-        (lmsOTSForgerAt spec params hspec ident q hq u A) =
-      ProbComp.eval (do
-        let leafSKs ← sampleLMSLeafSKs params
-        let leaves := lmsHonestLeaves spec params ident leafSKs
-        let root := lmsTreeRootFixed spec params hspec ident leaves
-        let st₀ ← A.init root
-        let (stEnd, _) ←
-          runLMSRounds spec params hspec ident leafSKs leaves A 0 q (by omega) st₀ []
-        let (mStar, sigStar) ← A.finish stEnd
-        return lmotsVerify spec params.ots hspec ident
-          ⟨u.val, lt_trans u.isLt params.two_pow_h_lt⟩
-          (leaves u) mStar sigStar.otsSig.toByteSig) := by
-  conv_rhs =>
-    rw [ProbComp.eval_bind, sampleLMSLeafSKs,
-      ← eval_sampleFixedBytesTable_update (2 ^ params.h) params.ots.chains params.ots.n u]
-  simp only [lmotsOneTimeEufCmaGame, lmsOTSForgerAt, hu, ↓reduceDIte, sampleLMSLeafSKs,
-    ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
-  refine PMF.bind_congr_on_support _ _ _ fun skU _ => ?_
-  rw [PMF.bind_const]
-  refine PMF.bind_congr_on_support _ _ _ fun otherSKs _ => ?_
-  have hlv := lmsHonestLeaves_update spec params hspec ident otherSKs u skU
-  have hpkU := lmsHonestLeaves_update_self spec params hspec ident otherSKs u skU
-  simp only [hlv]
-  refine PMF.bind_congr_on_support _ _ _ fun st₀ _ => ?_
-  rw [runLMSRounds_update_of_not_mem spec params hspec ident otherSKs _ A u skU 0 q
-    (by omega) (by omega)]
-  refine PMF.bind_congr_on_support _ _ _ fun ⟨stEnd, _⟩ _ =>
-    PMF.bind_congr_on_support _ _ _ fun ⟨mStar, sigStar⟩ _ => ?_
-  have hne : mStar ≠ (0 : Byte) :: mStar := fun h => by
-    have hl := congrArg List.length h
-    simp only [List.length_cons] at hl
-    omega
-  rw [hpkU]
-  simp only [hne, ne_eq, not_false_eq_true, decide_true, Bool.true_and]
-
-private theorem eval_runLMSRounds_fst_log_indep (spec : LMOTSHashSpec) (params : LMSParams)
-    (hspec : spec.n = params.ots.n) (ident : List Byte)
-    (leafSKs : Fin (2 ^ params.h) → Fin params.ots.chains → FixedBytes params.ots.n)
-    (leaves : Fin (2 ^ params.h) → List Byte) {State : Type}
-    (A : LMSStatefulForger params State) {start steps : ℕ}
-    (hb : start + steps ≤ 2 ^ params.h) (st : State)
-    (log₁ log₂ : List (Fin (2 ^ params.h) × List Byte)) :
-    (ProbComp.eval (runLMSRounds spec params hspec ident leafSKs leaves A start steps hb st
-        log₁)).map Prod.fst =
-      (ProbComp.eval (runLMSRounds spec params hspec ident leafSKs leaves A start steps hb st
-        log₂)).map Prod.fst := by
-  induction steps generalizing start st log₁ log₂ with
-  | zero => simp [runLMSRounds]
-  | succ s ih =>
-    simp only [runLMSRounds, ProbComp.eval_bind, PMF.map_bind]
+  have hpkU : ∀ otherSKs, (lmotsGenPKFixed spec params.ots hspec ident
+      ⟨u.val, lt_trans u.isLt params.two_pow_h_lt⟩ skU).toList =
+      lmsHonestLeaves spec params ident (Function.update otherSKs u skU) u := fun otherSKs => by
+    simp only [lmsHonestLeaves, Function.update_self, lmotsGenPKFixed]
+    exact FixedBytes.toList_ofListExact _ _
+  have hbody : ∀ otherSKs i, i ≠ u →
+      lmsRoundBody spec params hspec ident (Function.update otherSKs u skU)
+        (lmsHonestLeaves spec params ident (Function.update otherSKs u skU)) A i =
+      lmsRoundBody spec params hspec ident otherSKs
+        (lmsHonestLeaves spec params ident (Function.update otherSKs u skU)) A i :=
+    fun otherSKs i hne => funext fun st => by simp only [lmsRoundBody, Function.update_of_ne hne]
+  by_cases hu : u.val < q
+  · simp only [hu, ↓reduceDIte, lmsRoundBody, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind,
+      PMF.pure_bind]
+    rw [PMF.bind_comm (ProbComp.eval (sampleFixedBytes params.ots.n))]
+    refine PMF.bind_congr_on_support _ _ _ fun otherSKs _ => ?_
+    simp only [toByteListVec_update_lmotsGenPKFixed, Function.update_self]
+    pmf_hoist (ProbComp.eval (sampleFixedBytes params.ots.n))
+    refine PMF.bind_congr_on_support _ _ _ fun _ _ =>
+      PMF.bind_congr_on_support _ _ _ fun st₀ _ => ?_
+    simp only [runLMSRounds]
+    rw [runSeqRounds_congr_ne _ (by omega) (Or.inr (by omega)) (hbody otherSKs)]
+    refine PMF.bind_congr_on_support _ _ _ fun ⟨_, _⟩ _ =>
+      PMF.bind_congr_on_support _ _ _ fun ⟨_, _⟩ _ =>
+        PMF.bind_congr_on_support _ _ _ fun _ _ => ?_
+    rw [runSeqRounds_congr_ne _ (by omega) (Or.inl (by omega)) (hbody otherSKs)]
     exact PMF.bind_congr_on_support _ _ _ fun ⟨_, _⟩ _ =>
-      PMF.bind_congr_on_support _ _ _ fun _ _ =>
-        PMF.bind_congr_on_support _ _ _ fun _ _ => ih ..
-
-private theorem eval_runLMSRounds_split_at (spec : LMOTSHashSpec) (params : LMSParams)
-    (hspec : spec.n = params.ots.n) (ident : List Byte)
-    (leafSKs : Fin (2 ^ params.h) → Fin params.ots.chains → FixedBytes params.ots.n)
-    (leaves : Fin (2 ^ params.h) → List Byte) {State : Type}
-    (A : LMSStatefulForger params State) (q : ℕ) (hq : q ≤ 2 ^ params.h)
-    (u : Fin (2 ^ params.h)) (hu : u.val < q) (st₀ : State) :
-    ProbComp.eval (runLMSRounds spec params hspec ident leafSKs leaves A 0 q (by omega) st₀ []) =
-      ProbComp.eval (do
-        let (stU, logU) ←
-          runLMSRounds spec params hspec ident leafSKs leaves A 0 u.val (by omega) st₀ []
-        let (mU, stAfterQ) ← A.queryMsg stU
-        let C ← sampleFixedBytes params.ots.n
-        let σU := lmotsSignFixed spec params.ots hspec ident
-          ⟨u.val, lt_trans u.isLt params.two_pow_h_lt⟩ (leafSKs u) C mU
-        let stNext ← A.receiveSig stAfterQ
-          ⟨u, σU, lmsAuthPathFixed spec params hspec ident leaves u⟩
-        runLMSRounds spec params hspec ident leafSKs leaves A (u.val + 1) (q - 1 - u.val)
-          (by omega) stNext ((u, mU) :: logU)) := by
-  have heq : runLMSRounds spec params hspec ident leafSKs leaves A 0 q (by omega) st₀ [] =
-      runLMSRounds spec params hspec ident leafSKs leaves A 0 (u.val + (1 + (q - 1 - u.val)))
-        (by omega) st₀ [] := by congr 1; omega
-  rw [heq, eval_runLMSRounds_add]
-  simp only [ProbComp.eval_bind]
-  refine PMF.bind_congr_on_support _ _ _ fun ⟨stU, logU⟩ _ => ?_
-  simpa only [Nat.zero_add, runLMSRounds, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind,
-    PMF.pure_bind] using eval_runLMSRounds_add spec params hspec ident leafSKs leaves A u.val 1
-      (q - 1 - u.val) (by omega) stU logU
-
-private theorem lmotsVerify_of_pkFromSig_eq (spec : LMOTSHashSpec) (params : LMSParams)
-    (hspec : spec.n = params.ots.n) (ident : List Byte) (u : Fin (2 ^ params.h))
-    (pk mStar : List Byte) (sigStar : LMSFixedSig params) (hqEq : sigStar.q = u)
-    (hpkEq : lmotsPKFromSig spec params.ots hspec ident
-      ⟨sigStar.q.val, lt_trans sigStar.q.isLt params.two_pow_h_lt⟩
-      sigStar.otsSig.toByteSig mStar = pk) :
-    lmotsVerify spec params.ots hspec ident ⟨u.val, lt_trans u.isLt params.two_pow_h_lt⟩
-      pk mStar sigStar.otsSig.toByteSig = true := by
-  simp only [lmotsVerify, LMOTSFixedSig.toByteSig, toByteListVec, FixedBytes.length_toList,
-    implies_true, true_and, decide_eq_true_eq]
-  simpa only [hqEq, LMOTSFixedSig.toByteSig] using hpkEq
+      PMF.bind_congr_on_support _ _ _ fun ⟨_, _⟩ _ => by rw [hpkU otherSKs]
+  · simp only [hu, ↓reduceDIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind,
+      PMF.pure_bind, PMF.bind_const]
+    refine PMF.bind_congr_on_support _ _ _ fun otherSKs _ => ?_
+    simp only [toByteListVec_update_lmotsGenPKFixed]
+    refine PMF.bind_congr_on_support _ _ _ fun st₀ _ => ?_
+    simp only [runLMSRounds]
+    rw [runSeqRounds_congr_ne _ (by omega) (Or.inr (by omega)) (hbody otherSKs)]
+    refine PMF.bind_congr_on_support _ _ _ fun ⟨_, _⟩ _ =>
+      PMF.bind_congr_on_support _ _ _ fun ⟨mStar, _⟩ _ => by
+        rw [hpkU otherSKs]
+        have hne : mStar ≠ (0 : Byte) :: mStar := fun h => by simpa using congrArg List.length h
+        simp only [hne, ne_eq, not_false_eq_true, decide_true, Bool.true_and]
 
 private noncomputable def lmsLeafEvent (spec : LMOTSHashSpec) (params : LMSParams)
     (hspec : spec.n = params.ots.n) (ident : List Byte) (q : ℕ) (hq : q ≤ 2 ^ params.h)
@@ -1036,55 +894,32 @@ private theorem lms_leaf_prob_le_ots (spec : LMOTSHashSpec) (params : LMSParams)
       lmotsOneTimeEufCmaGame spec params.ots hspec ident
         ⟨u.val, lt_trans u.isLt params.two_pow_h_lt⟩
         (lmsOTSForgerAt spec params hspec ident q hq u A) true := by
-  by_cases hu : u.val < q
-  · rw [eval_lmotsGame_lmsOTSForgerAt_lt spec params hspec ident q hq u hu A]
-    simp only [lmsLeafEvent, ProbComp.eval_bind, ProbComp.eval_pure]
-    refine PMF.bind_apply_mono_on_support _ _ fun leafSKs _ =>
-      PMF.bind_apply_mono_on_support _ _ fun st₀ _ => ?_
-    set leaves := lmsHonestLeaves spec params ident leafSKs
-    rw [eval_runLMSRounds_split_at spec params hspec ident leafSKs leaves A q hq u hu st₀]
-    simp only [ProbComp.eval_bind, PMF.bind_bind]
-    refine PMF.bind_apply_mono_on_support _ _ fun ⟨stU, logU⟩ _ =>
-      PMF.bind_apply_mono_on_support _ _ fun ⟨mU, stAfterQ⟩ _ =>
-        PMF.bind_apply_mono_on_support _ _ fun C _ =>
-          PMF.bind_apply_mono_on_support _ _ fun stNext _ => ?_
-    have hlog := congrArg (fun d => d.bind fun stEnd => (ProbComp.eval (A.finish stEnd)).bind
-        fun q => PMF.pure (decide (q.1 ≠ mU) &&
-          lmotsVerify spec params.ots hspec ident ⟨u.val, lt_trans u.isLt params.two_pow_h_lt⟩
-            (leaves u) q.1 q.2.otsSig.toByteSig))
-      (eval_runLMSRounds_fst_log_indep spec params hspec ident leafSKs leaves A
-        (start := u.val + 1) (steps := q - 1 - u.val) (by omega) stNext [] ((u, mU) :: logU))
-    simp only [PMF.bind_map, Function.comp_def] at hlog
-    rw [hlog]
-    refine PMF.bind_apply_mono_on_support _ _ fun ⟨stEnd, logEnd⟩ hsupp => ?_
-    have hmem : (u, mU) ∈ logEnd := mem_log_of_runLMSRounds_tail hsupp _ (List.mem_cons_self ..)
-    refine PMF.bind_apply_mono_on_support _ _ fun ⟨mStar, sigStar⟩ _ => ?_
-    by_cases hw : sigStar.q = u ∧ (∀ e ∈ logEnd, e.2 ≠ mStar) ∧
-        lmotsPKFromSig spec params.ots hspec ident
-          ⟨sigStar.q.val, lt_trans sigStar.q.isLt params.two_pow_h_lt⟩
-          sigStar.otsSig.toByteSig mStar = leaves sigStar.q
-    · rcases hw with ⟨hqEq, hfresh, hpkEq⟩
-      have hne : mStar ≠ mU := (hfresh (u, mU) hmem).symm
-      have hver := lmotsVerify_of_pkFromSig_eq spec params hspec ident u (leaves u) mStar sigStar
-        hqEq (by simpa only [hqEq] using hpkEq)
-      simp only [decide_eq_true hne, hver, Bool.and_self, PMF.pure_apply_self, PMF.coe_le_one]
-    · simp only [hw, decide_false, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, zero_le]
-  · rw [eval_lmotsGame_lmsOTSForgerAt_ge spec params hspec ident q hq u hu A]
-    simp only [lmsLeafEvent, ProbComp.eval_bind, ProbComp.eval_pure]
-    refine PMF.bind_apply_mono_on_support _ _ fun leafSKs _ =>
-      PMF.bind_apply_mono_on_support _ _ fun st₀ _ =>
-        PMF.bind_apply_mono_on_support _ _ fun ⟨stEnd, logEnd⟩ _ =>
-          PMF.bind_apply_mono_on_support _ _ fun ⟨mStar, sigStar⟩ _ => ?_
-    by_cases hw : sigStar.q = u ∧ (∀ e ∈ logEnd, e.2 ≠ mStar) ∧
-        lmotsPKFromSig spec params.ots hspec ident
-          ⟨sigStar.q.val, lt_trans sigStar.q.isLt params.two_pow_h_lt⟩
-          sigStar.otsSig.toByteSig mStar = lmsHonestLeaves spec params ident leafSKs sigStar.q
-    · rcases hw with ⟨hqEq, _, hpkEq⟩
-      have hver := lmotsVerify_of_pkFromSig_eq spec params hspec ident u
-        (lmsHonestLeaves spec params ident leafSKs u) mStar sigStar hqEq
-        (by simpa only [hqEq] using hpkEq)
-      simp only [hver, PMF.pure_apply_self, PMF.coe_le_one]
-    · simp only [hw, decide_false, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, zero_le]
+  have hver : ∀ (leaves : Fin (2 ^ params.h) → List Byte) (mStar : List Byte)
+      (sigStar : LMSFixedSig params),
+      sigStar.q = u → lmotsPKFromSig spec params.ots hspec ident
+        ⟨sigStar.q.val, lt_trans sigStar.q.isLt params.two_pow_h_lt⟩
+        sigStar.otsSig.toByteSig mStar = leaves sigStar.q →
+      lmotsVerify spec params.ots hspec ident ⟨u.val, lt_trans u.isLt params.two_pow_h_lt⟩
+        (leaves u) mStar sigStar.otsSig.toByteSig = true := fun _ _ _ hqEq hpkEq => by
+    simp only [lmotsVerify, LMOTSFixedSig.toByteSig, toByteListVec, FixedBytes.length_toList,
+      implies_true, true_and, decide_eq_true_eq]
+    simpa only [hqEq, LMOTSFixedSig.toByteSig] using hpkEq
+  rw [eval_lmotsGame_lmsOTSForgerAt]
+  simp only [lmsLeafEvent, runLMSRounds, ProbComp.eval_bind, ProbComp.eval_pure,
+    apply_dite ProbComp.eval]
+  refine PMF.bind_apply_mono_on_support _ _ fun leafSKs _ =>
+    PMF.bind_apply_mono_on_support _ _ fun st₀ _ => ?_
+  refine eval_runSeqRounds_le_leaf (hq := hq)
+    (fun (mU : List Byte) (l : List (Fin (2 ^ params.h) × List Byte)) => (u, mU) ∈ l) ?_ ?_ ?_ ?_
+  · intro _ _; exact List.mem_cons_self ..
+  · intro _ _ _ _ _ _ h; exact List.mem_cons_of_mem _ h
+  · intro _ mU _ _ ⟨mStar, sigStar⟩ hmem h
+    obtain ⟨hqEq, hfresh, hpkEq⟩ := of_decide_eq_true h
+    simp only [decide_eq_true (hfresh (u, mU) hmem).symm,
+      hver _ mStar sigStar hqEq hpkEq, Bool.and_self]
+  · intro _ _ ⟨mStar, sigStar⟩ h
+    obtain ⟨hqEq, _, hpkEq⟩ := of_decide_eq_true h
+    exact hver _ mStar sigStar hqEq hpkEq
 
 /-- **Concrete stateful LMS `EUF-CMA` reduction bound (RFC 8554 Section 5)**: for fixed `params`
 and `q ≤ 2 ^ h`, the forgery probability of any `q`-query adaptive stateful LMS adversary is
@@ -1095,57 +930,32 @@ theorem lms_eufCma_bound (spec : LMOTSHashSpec) (params : LMSParams)
     {State : Type} (A : LMSStatefulForger params State) :
     Game.succProbability (lmsEufCmaGame spec params hspec ident q hq A) ≤
       Game.succProbability
-        (lmsCollisionGame spec params (lmsCollisionFinder spec params hspec ident q hq A)) +
+        (lmotsHashCollisionGame spec (lmsCollisionFinder spec params hspec ident q hq A)) +
       ∑ u : Fin (2 ^ params.h),
         Game.succProbability (lmotsOneTimeEufCmaGame spec params.ots hspec ident
           ⟨u.val, lt_trans u.isLt params.two_pow_h_lt⟩
           (lmsOTSForgerAt spec params hspec ident q hq u A)) := by
-  have hsum : (Game.succProbability (lmsEufCmaGame spec params hspec ident q hq A) : ℝ≥0∞) ≤
-      (Game.succProbability
-        (lmsCollisionGame spec params (lmsCollisionFinder spec params hspec ident q hq A)) :
-        ℝ≥0∞) +
-      ∑ u : Fin (2 ^ params.h),
-        (Game.succProbability (lmotsOneTimeEufCmaGame spec params.ots hspec ident
-          ⟨u.val, lt_trans u.isLt params.two_pow_h_lt⟩
-          (lmsOTSForgerAt spec params hspec ident q hq u A)) : ℝ≥0∞) := by
-    simp only [Game.succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)]
-    refine le_trans ?_ (add_le_add le_rfl (Finset.sum_le_sum fun u _ =>
-      lms_leaf_prob_le_ots spec params hspec ident q hq A u))
-    simp only [lmsEufCmaGame, lmsCollisionGame, lmsCollisionFinder, lmsLeafEvent,
-      ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
-    refine PMF.bind_apply_le_add_sum _ _ _ _ _ fun leafSKs =>
-      PMF.bind_apply_le_add_sum _ _ _ _ _ fun st₀ =>
-        PMF.bind_apply_le_add_sum _ _ _ _ _ fun ⟨st, log⟩ =>
-          PMF.bind_apply_le_add_sum _ _ _ _ _ fun ⟨mStar, sigStar⟩ => ?_
-    set leaves := lmsHonestLeaves spec params ident leafSKs
-    set root := lmsTreeRootFixed spec params hspec ident leaves
-    set q32 : Fin (2 ^ 32) := ⟨sigStar.q.val, lt_trans sigStar.q.isLt params.two_pow_h_lt⟩
-    set otsPK := lmotsPKFromSig spec params.ots hspec ident q32 sigStar.otsSig.toByteSig mStar
-    by_cases hwin : (∀ e ∈ log, e.2 ≠ mStar) ∧
-        lmsVerify spec params hspec ⟨ident, root.toList⟩ mStar sigStar.toByteSig = true
-    · simp only [decide_eq_true hwin.1, hwin.2, Bool.and_self, PMF.pure_apply_self]
-      by_cases hpk : otsPK = leaves sigStar.q
-      · have hd : decide (sigStar.q = sigStar.q ∧ (∀ e ∈ log, e.2 ≠ mStar) ∧
-            otsPK = leaves sigStar.q) = true := decide_eq_true ⟨rfl, hwin.1, hpk⟩
-        have h1 := Finset.single_le_sum (f := fun u : Fin (2 ^ params.h) =>
-          (PMF.pure (decide (sigStar.q = u ∧ (∀ e ∈ log, e.2 ≠ mStar) ∧
-            otsPK = leaves sigStar.q))) true) (fun _ _ => zero_le) (Finset.mem_univ sigStar.q)
-        rw [hd, PMF.pure_apply_self] at h1
-        exact h1.trans le_add_self
-      · have hv := of_decide_eq_true (by
-            simpa only [lmsVerify, LMSFixedSig.toByteSig, sigStar.q.isLt, ↓reduceDIte] using hwin.2)
-        have hcol := extractLMSMerkleCollision_spec spec params ident leaves sigStar.q otsPK
-          (toByteListVec sigStar.authPath)
-          (fun _ => by simp only [toByteListVec, FixedBytes.length_toList, hspec]) hpk
-          (hv.2.2.2.trans (FixedBytes.toList_ofListExact _ _))
-        simp only [decide_eq_true hcol, PMF.pure_apply_self, le_self_add]
-    · have hfalse : (decide (∀ e ∈ log, e.2 ≠ mStar) &&
-          lmsVerify spec params hspec ⟨ident, root.toList⟩ mStar sigStar.toByteSig) = false := by
-        cases hv : lmsVerify spec params hspec ⟨ident, root.toList⟩ mStar sigStar.toByteSig
-        · simp
-        · simp only [decide_eq_false (fun h => hwin ⟨h, hv⟩), Bool.false_and]
-      simp only [hfalse, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, zero_le]
-  exact_mod_cast hsum
+  refine succProbability_le_add_sum (le_trans ?_ (add_le_add le_rfl (Finset.sum_le_sum fun u _ =>
+    lms_leaf_prob_le_ots spec params hspec ident q hq A u)))
+  simp only [lmsEufCmaGame, lmotsHashCollisionGame, lmsCollisionFinder, lmsLeafEvent,
+    ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+  refine PMF.bind_apply_le_add_sum _ _ _ _ _ fun leafSKs =>
+    PMF.bind_apply_le_add_sum _ _ _ _ _ fun st₀ =>
+      PMF.bind_apply_le_add_sum _ _ _ _ _ fun ⟨st, log⟩ =>
+        PMF.bind_apply_le_add_sum _ _ _ _ _ fun ⟨mStar, sigStar⟩ =>
+          PMF.pure_le_pure_add_sum_decide fun hwin => ?_
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at hwin
+  set leaves := lmsHonestLeaves spec params ident leafSKs
+  set q32 : Fin (2 ^ 32) := ⟨sigStar.q.val, lt_trans sigStar.q.isLt params.two_pow_h_lt⟩
+  set otsPK := lmotsPKFromSig spec params.ots hspec ident q32 sigStar.otsSig.toByteSig mStar
+  by_cases hpk : otsPK = leaves sigStar.q
+  · exact Or.inr ⟨sigStar.q, rfl, hwin.1, hpk⟩
+  · have hv := of_decide_eq_true (by
+        simpa only [lmsVerify, LMSFixedSig.toByteSig, sigStar.q.isLt, ↓reduceDIte] using hwin.2)
+    exact Or.inl (decide_eq_true (extractLMSMerkleCollision_spec spec params ident leaves sigStar.q
+      otsPK (toByteListVec sigStar.authPath)
+      (fun _ => by simp only [toByteListVec, FixedBytes.length_toList, hspec]) hpk
+      (hv.2.2.2.trans (FixedBytes.toList_ofListExact _ _))))
 
 /-- **End-to-end concrete LMS `EUF-CMA` reduction bound**: chaining `lms_eufCma_bound` with
 `lmots_oneTime_eufCma_bound` bounds LMS forgery probability directly by Merkle hash collisions,
@@ -1156,7 +966,7 @@ theorem lms_eufCma_concrete_bound (spec : LMOTSHashSpec) (params : LMSParams)
     {State : Type} (A : LMSStatefulForger params State) :
     Game.succProbability (lmsEufCmaGame spec params hspec ident q hq A) ≤
       Game.succProbability
-        (lmsCollisionGame spec params (lmsCollisionFinder spec params hspec ident q hq A)) +
+        (lmotsHashCollisionGame spec (lmsCollisionFinder spec params hspec ident q hq A)) +
       ∑ u : Fin (2 ^ params.h),
         (((params.ots.chains * (params.ots.base - 1) : ℕ) : ℝ≥0) *
             Game.succProbability (lmotsChainInversionGame spec params.ots hspec ident
@@ -1164,7 +974,7 @@ theorem lms_eufCma_concrete_bound (spec : LMOTSHashSpec) (params : LMSParams)
               (lmotsChainInverter spec params.ots hspec ident
                 ⟨u.val, lt_trans u.isLt params.two_pow_h_lt⟩
                 (lmsOTSForgerAt spec params hspec ident q hq u A))) +
-          Game.succProbability (lmotsCollisionGame spec params.ots
+          Game.succProbability (lmotsHashCollisionGame spec
             (lmotsCollisionFinder spec params.ots hspec ident
               ⟨u.val, lt_trans u.isLt params.two_pow_h_lt⟩
               (lmsOTSForgerAt spec params hspec ident q hq u A)))) :=
@@ -1203,7 +1013,7 @@ private theorem isPPTOn_runLMSRounds (spec : LMOTSHashSpec) (params : LMSParams)
   have := hA.queryMsg
   have := hA.receiveSig
   induction steps generalizing start with
-  | zero => unfold runLMSRounds; realize_ppt
+  | zero => unfold runLMSRounds runSeqRounds; realize_ppt
   | succ s ih =>
     let qIdx : Fin (2 ^ params.h) := ⟨start, by omega⟩
     let q32 : Fin (2 ^ 32) := ⟨start, lt_trans (by omega) params.two_pow_h_lt⟩
@@ -1218,8 +1028,16 @@ private theorem isPPTOn_runLMSRounds (spec : LMOTSHashSpec) (params : LMSParams)
         (encLMSLeafSKs params) (encFixedBytesVec params.ots.chains params.ots.n) :=
       ComputableInPolyTime.of_finite _
     have := computableInPolyTime_lmsFixedSig_mk spec params hspec ident qIdx
-    unfold runLMSRounds
-    dsimp only
+    change IsPPTOn encIn _ fun p => do
+      let (st₂, msg) ← (do
+        let (msg, st₁) ← A.queryMsg p.2.2.1
+        let C ← sampleFixedBytes params.ots.n
+        let otsSig := lmotsSignFixed spec params.ots hspec ident q32 (p.1 qIdx) C msg
+        let authPath := lmsAuthPathFixed spec params hspec ident (toByteListVec p.2.1) qIdx
+        let st₂ ← A.receiveSig st₁ ⟨qIdx, otsSig, authPath⟩
+        return (st₂, msg))
+      runLMSRounds spec params hspec ident p.1 (toByteListVec p.2.1) A (start + 1) s (by omega)
+        st₂ ((qIdx, msg) :: p.2.2.2)
     realize_ppt
 
 private theorem computableInPolyTime_lmsExtractCollision (spec : LMOTSHashSpec) (params : LMSParams)
@@ -1256,11 +1074,8 @@ private theorem computableInPolyTime_lmsExtractCollision (spec : LMOTSHashSpec) 
       (fun t : (Fin (2 ^ params.h) → FixedBytes params.ots.n) ×
           LMSFixedSig params × FixedBytes params.ots.n =>
         let q32 : Fin (2 ^ 32) := ⟨t.2.1.q.val, lt_trans t.2.1.q.isLt params.two_pow_h_lt⟩
-        let d := lmotsMsgWithChecksum params.ots t.2.2.toList (FixedBytes.length_toList t.2.2)
-        let ends : Fin params.ots.chains → List Byte := fun i =>
-          lmotsChain spec ident q32 ⟨i.val, lt_trans i.isLt params.ots.p_lt⟩
-            (t.2.1.otsSig.y i).toList (d i).val (params.ots.base - 1 - (d i).val)
-            (params.ots.chain_bound (by have := (d i).isLt; omega))
+        let ends := lmotsReconstructEndsOfDigest spec params.ots ident q32
+          (toByteListVec t.2.1.otsSig.y) t.2.2.toList (FixedBytes.length_toList t.2.2)
         extractLMSMerkleCollision spec params ident (toByteListVec t.1) t.2.1.q
           (lmotsPublicKeyHash spec params.ots ident q32 ends) (toByteListVec t.2.1.authPath))
       (encProd (encFixedBytesVec (2 ^ params.h) params.ots.n)
@@ -1278,15 +1093,7 @@ private theorem computableInPolyTime_lmsExtractCollision (spec : LMOTSHashSpec) 
         (encProd (encLMSFixedSig params) (encFixedBytes params.ots.n))) := by realize_ppt
   exact (hFin.comp hComp).of_enc_eq fun r => congrArg encLMOTSHashCollision (by
     simp only [Function.comp_def, lmotsPKFromSig, lmotsReconstructEnds, LMOTSFixedSig.toByteSig,
-      toByteListVec]
-    congr 2; funext i
-    have hdig := congrArg (fun f => (f i).val) (lmotsMsgWithChecksum_congr params.ots
-      (FixedBytes.length_toList _) ((spec.h_length _).trans hspec)
-      (FixedBytes.toList_ofListExact
-        (lmotsMessageHash spec ident ⟨r.2.2.q.val, lt_trans r.2.2.q.isLt params.two_pow_h_lt⟩
-          r.2.2.otsSig.c.toList r.2.1) ((lmotsMessageHash_length ..).trans hspec)))
-    exact lmotsChain_congr_args spec ident _ _ rfl hdig.symm
-      (congrArg (params.ots.base - 1 - ·) hdig.symm) _ _)
+      lmotsReconstructEndsOfDigest_ofListExact])
 
 /-- **Fixed-parameter strict-PPT efficiency certificate for `lmsCollisionFinder`**: requires
 `spec.h` polytime on arbitrary `List Byte` inputs (`hH`) and `A.IsPPT`. For fixed `params`,
@@ -1296,10 +1103,11 @@ theorem isPPTOn_lmsCollisionFinder (spec : LMOTSHashSpec) (params : LMSParams)
     (hH : ComputableInPolyTime spec.h encByteString encByteString)
     {State : Type} {encState : State ↪ List Bool}
     {A : LMSStatefulForger params State} (hA : A.IsPPT encState) :
-    IsPPTOn (encLMSLeafSKs params) encLMOTSHashCollision
+    IsPPTOn encUnit encLMOTSHashCollision
       (lmsCollisionFinder spec params hspec ident q hq A) := by
   have := finite_lmsFixedSig params
   have := finite_lmotsFixedSig params.ots
+  have := isPPTOn_sampleFixedBytesTable encUnit (2 ^ params.h) params.ots.chains params.ots.n
   have := hA.init
   have := hA.finish
   have := isPPTOn_runLMSRounds spec params hspec ident hH hA 0 q (by omega)
@@ -1322,7 +1130,8 @@ theorem isPPTOn_lmsCollisionFinder (spec : LMOTSHashSpec) (params : LMSParams)
           lmotsGenPKFixed spec params.ots hspec ident
             ⟨u.val, lt_trans u.isLt params.two_pow_h_lt⟩ (l u)))
       (encLMSLeafSKs params) (encFixedBytes params.ots.n) := ComputableInPolyTime.of_finite _
-  have heq : lmsCollisionFinder spec params hspec ident q hq A = fun leafSKs => do
+  have heq : lmsCollisionFinder spec params hspec ident q hq A = fun _ => do
+      let leafSKs ← sampleFixedBytesTable (2 ^ params.h) params.ots.chains params.ots.n
       let lv : Fin (2 ^ params.h) → FixedBytes params.ots.n := fun u =>
         lmotsGenPKFixed spec params.ots hspec ident
           ⟨u.val, lt_trans u.isLt params.two_pow_h_lt⟩ (leafSKs u)
@@ -1334,8 +1143,8 @@ theorem isPPTOn_lmsCollisionFinder (spec : LMOTSHashSpec) (params : LMSParams)
       let otsPK := lmotsPKFromSig spec params.ots hspec ident q32 sigStar.otsSig.toByteSig mStar
       return extractLMSMerkleCollision spec params ident (toByteListVec lv) sigStar.q otsPK
         (toByteListVec sigStar.authPath) := by
-    funext leafSKs
-    simp only [lmsCollisionFinder, hlvEq]
+    funext _
+    simp only [lmsCollisionFinder, sampleLMSLeafSKs, hlvEq]
   rw [heq]; dsimp only; realize_ppt
 
 private theorem computableInPolyTime_lmsUpdatedLeaves (spec : LMOTSHashSpec) (params : LMSParams)
@@ -1349,20 +1158,6 @@ private theorem computableInPolyTime_lmsUpdatedLeaves (spec : LMOTSHashSpec) (pa
       (encProd (encFixedBytes params.ots.n) (encLMSLeafSKs params))
       (encFixedBytesVec (2 ^ params.h) params.ots.n) :=
   ComputableInPolyTime.of_finite _
-
-private noncomputable def lmsOTSForgerPrefix (spec : LMOTSHashSpec) (params : LMSParams)
-    (hspec : spec.n = params.ots.n) (ident : List Byte) (u : Fin (2 ^ params.h))
-    (steps : ℕ) (hsteps : steps ≤ 2 ^ params.h) {State : Type}
-    (A : LMSStatefulForger params State) (pkU : FixedBytes params.ots.n) :
-    ProbComp ((Fin (2 ^ params.h) → Fin params.ots.chains → FixedBytes params.ots.n) × State) := do
-  let otherSKs ← sampleFixedBytesTable (2 ^ params.h) params.ots.chains params.ots.n
-  let lv := Function.update (fun v : Fin (2 ^ params.h) =>
-    lmotsGenPKFixed spec params.ots hspec ident
-      ⟨v.val, lt_trans v.isLt params.two_pow_h_lt⟩ (otherSKs v)) u pkU
-  let st₀ ← A.init (lmsTreeRootFixed spec params hspec ident (toByteListVec lv))
-  let (st, _) ← runLMSRounds spec params hspec ident otherSKs (toByteListVec lv) A 0 steps
-    (by omega) st₀ []
-  return (otherSKs, st)
 
 private theorem isPPTOn_lmsOTSForgerPrefix (spec : LMOTSHashSpec) (params : LMSParams)
     (hspec : spec.n = params.ots.n) (ident : List Byte) (u : Fin (2 ^ params.h))
@@ -1386,7 +1181,7 @@ private theorem isPPTOn_lmsOTSForgerPrefix (spec : LMOTSHashSpec) (params : LMSP
               ⟨v.val, lt_trans v.isLt params.two_pow_h_lt⟩ (p.2 v)) u p.1)))
       (encProd (encFixedBytes params.ots.n) (encLMSLeafSKs params))
       (encFixedBytes params.ots.n) := ComputableInPolyTime.of_finite _
-  unfold lmsOTSForgerPrefix
+  unfold lmsOTSForgerPrefix sampleLMSLeafSKs
   dsimp only
   realize_ppt
 
@@ -1405,51 +1200,22 @@ theorem isPPT_lmsOTSForgerAt (spec : LMOTSHashSpec) (params : LMSParams)
   have := hA.queryMsg
   have := hA.receiveSig
   have := hA.finish
-  have hLvEq : ∀ (pkU : FixedBytes params.ots.n)
-      (otherSKs : Fin (2 ^ params.h) → Fin params.ots.chains → FixedBytes params.ots.n),
-      Function.update (lmsHonestLeaves spec params ident otherSKs) u pkU.toList =
-        toByteListVec (Function.update (fun v : Fin (2 ^ params.h) =>
-          lmotsGenPKFixed spec params.ots hspec ident
-            ⟨v.val, lt_trans v.isLt params.two_pow_h_lt⟩ (otherSKs v)) u pkU) := by
-    intro pkU otherSKs
-    funext v
-    by_cases hv : v = u
-    · subst hv
-      simp [toByteListVec]
-    · simp only [toByteListVec, Function.update_of_ne hv, lmotsGenPKFixed, lmsHonestLeaves]
-      exact (FixedBytes.toList_ofListExact _ _).symm
   have : ComputableInPolyTime (fun s : LMSFixedSig params => s.otsSig)
       (encLMSFixedSig params) (encLMOTSFixedSig params.ots) := ComputableInPolyTime.of_finite _
   refine ⟨?_, ?_⟩
   · by_cases hu : u.val < q
     · have := isPPTOn_lmsOTSForgerPrefix spec params hspec ident u u.val (by omega) hH hA
-      have heq : (lmsOTSForgerAt spec params hspec ident q hq u A).chooseMsg = fun pkU => do
-          let (otherSKs, stU) ← lmsOTSForgerPrefix spec params hspec ident u u.val (by omega) A pkU
-          let (mU, stAfterQ) ← A.queryMsg stU
-          return (mU, ⟨otherSKs, stAfterQ, [], ⟨zeroFixedBytes _, fun _ => zeroFixedBytes _⟩⟩) := by
-        funext pkU
-        simp only [lmsOTSForgerAt, lmsOTSForgerPrefix, sampleLMSLeafSKs, hu, ↓reduceDIte, hLvEq,
-          bind_assoc, pure_bind]
-      rw [heq]
-      dsimp only
+      simp only [lmsOTSForgerAt, hu, ↓reduceDIte]
       realize_ppt
     · have := isPPTOn_lmsOTSForgerPrefix spec params hspec ident u q hq hH hA
-      have heq : (lmsOTSForgerAt spec params hspec ident q hq u A).chooseMsg = fun pkU => do
-          let (otherSKs, stEnd) ← lmsOTSForgerPrefix spec params hspec ident u q hq A pkU
-          let (mStar, sigStar) ← A.finish stEnd
-          return ((0 : Byte) :: mStar, ⟨otherSKs, stEnd, mStar, sigStar.otsSig⟩) := by
-        funext pkU
-        simp only [lmsOTSForgerAt, lmsOTSForgerPrefix, sampleLMSLeafSKs, hu, ↓reduceDIte, hLvEq,
-          bind_assoc, pure_bind]
-      rw [heq]
-      dsimp only
+      simp only [lmsOTSForgerAt, hu, ↓reduceDIte]
       realize_ppt
   · by_cases hu : u.val < q
     · have := isPPTOn_runLMSRounds spec params hspec ident hH hA (u.val + 1) (q - 1 - u.val)
         (by omega)
       have := computableInPolyTime_lmsFixedSig_mk spec params hspec ident u
       have := computableInPolyTime_lmsUpdatedLeaves spec params hspec ident u
-      simp only [lmsOTSForgerAt, hu, ↓reduceDIte, hLvEq]
+      simp only [lmsOTSForgerAt, hu, ↓reduceDIte]
       realize_ppt
     · simp only [lmsOTSForgerAt, hu, ↓reduceDIte]
       realize_ppt

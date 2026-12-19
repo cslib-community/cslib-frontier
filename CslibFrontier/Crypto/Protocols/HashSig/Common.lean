@@ -10,22 +10,25 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.DPi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 public import CslibFrontier.Computability.Probabilistic.PPT
+public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Primitives.ByteString.BigEndian
+public import CslibFrontier.Crypto.Primitives.MerkleIndex
 public import CslibFrontier.Crypto.Primitives.SLHDSA.WOTS.Digits
 public import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Computability.Probabilistic.Vector
 import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.BindSum
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.List.GetD
 
 /-!
 # Shared Primitives for Stateful Hash-Based Signatures (RFC 8391 and RFC 8554)
 
-This module provides the shared encoding, address, digit-checksum, uniform sampling, and binary
-Merkle indexing primitives reused across `WOTSPlus`, `LMOTS`, `XMSS`, and `LMS`:
+This module provides the shared encoding, address, digit-checksum, uniform sampling, and generic
+finite-chain primitives reused across `WOTSPlus`, `LMOTS`, `XMSS`, and `LMS` (and re-exports binary
+Merkle indexing from `CslibFrontier.Crypto.Primitives.MerkleIndex`):
 
 1. **Fixed-width big-endian integer encoders** (`u16Bytes`, `u32Bytes`, `u64Bytes`) built on
    `Cslib.Crypto.natToFixedBytesBE` / `Cslib.Crypto.i2osp`, with exact length and injectivity
@@ -40,8 +43,15 @@ Merkle indexing primitives reused across `WOTSPlus`, `LMOTS`, `XMSS`, and `LMS`:
    (`sampleFixedBytes`, `sampleFixedBytesVec`, `sampleFixedBytesTable`,
    `eval_sampleFixedBytesVec_update`, `eval_sampleFixedBytesTable_update`,
    `isPPTOn_sampleFixedBytes`, `isPPTOn_sampleFixedBytesVec`, `isPPTOn_sampleFixedBytesTable`).
-5. **Shared binary Merkle tree indexing and parity/sibling step** (`merkleSiblingPos`,
-   `merkleSiblingPos_lt`, `div_two_pow_lt`, `two_mul_lt_pow_sub`, `merkle_parity_step`).
+5. **Generic finite hash-chain iteration, collision finding, and backwards-digit selection**
+   (`extendStep`, `iterChain`, `iterChain_add`, `iterChain_same_end`, `iterChain_step_of_eq`,
+   `findIterChainCollision`, `findIterChainCollision_spec`, `firstBackwardsDigit`,
+   `firstBackwardsDigit_isSome`).
+6. **Shared game-bound lifts, uniform-pair coordinate coupling, and sequential stateful signing
+   loops** (`succProbability_le_natMul_add`, `succProbability_le_add_sum`,
+   `eval_uniform_pair_sampleVec_update`, `runSeqRounds`, `eval_runSeqRounds_add`,
+   `eval_runSeqRounds_split_at`, `runSeqRounds_congr`, `eval_runSeqRounds_bind_fst`,
+   `runSeqRounds_inv`).
 
 ## References
 
@@ -247,30 +257,13 @@ private theorem binaryValue_take_drop_mul (bits : List Bool) (b k : ℕ)
     have hsplit : bits = bits.take b ++ bits.drop b := (List.take_append_drop b bits).symm
     conv_rhs => rw [hsplit, binaryValue_append, hdrop_len, Nat.mul_comm k b, Nat.pow_mul]
 
-private theorem bytesToBitsBE_injective_of_length_eq {xs ys : List Byte}
-    (hlen : xs.length = ys.length) (h : bytesToBitsBE xs = bytesToBitsBE ys) : xs = ys := by
-  induction xs generalizing ys with
-  | nil => exact (List.length_eq_zero_iff.mp hlen.symm).symm
-  | cons a as ih =>
-    cases ys with
-    | nil => simp at hlen
-    | cons b bs =>
-      simp only [List.length_cons, Nat.add_right_cancel_iff] at hlen
-      simp only [bytesToBitsBE] at h
-      have h8 : (byteBitsBE a).length = (byteBitsBE b).length := by
-        simp only [byteBitsBE, length_binaryWord a.isLt, length_binaryWord b.isLt]
-      obtain ⟨hhead, htail⟩ := List.append_inj h h8
-      have hab : a = b := by
-        simpa only [byteOfBitsBE_byteBitsBE] using congrArg byteOfBitsBE hhead
-      exact congrArg₂ List.cons hab (ih hlen htail)
-
 /-- `SLHDSA.base2b` is injective on equal-length byte lists whenever
 `outLen * b = 8 * xs.length`. -/
 theorem base2b_injective_of_mul_eq {b outLen : ℕ} {xs ys : List Byte}
     (hlen : xs.length = ys.length) (hmul : outLen * b = 8 * xs.length)
     (hx : SLHDSA.Base2bInput xs b outLen) (hy : SLHDSA.Base2bInput ys b outLen)
     (heq : SLHDSA.base2b xs b outLen hx = SLHDSA.base2b ys b outLen hy) : xs = ys := by
-  refine bytesToBitsBE_injective_of_length_eq hlen ?_
+  refine bytesToBitsBE_injective ?_
   refine binaryValue_injective_of_length_eq
     (by rw [length_bytesToBitsBE, length_bytesToBitsBE, hlen]) ?_
   rw [← binaryValue_take_drop_mul (bytesToBitsBE xs) b outLen
@@ -489,68 +482,341 @@ theorem computableInPolyTime_ofListExact {α : Type} {encIn : α ↪ List Bool} 
       simp [FixedBytes.toList]
     rw [← h2, FixedBytes.toList_ofListExact])
 
-/-! ### 4. Shared binary Merkle tree indexing helpers -/
+/-! ### 4. Generic finite hash-chain iteration, collision finding, and backwards digits -/
 
-/-- Sibling horizontal index (`pos ⊕ 1`) at any level of a complete binary Merkle tree. -/
-@[expose] def merkleSiblingPos (pos : ℕ) : ℕ :=
-  if pos % 2 = 0 then pos + 1 else pos - 1
+/-- Extend a bounded step function `Fin N → α → α` to `ℕ → α → α` (identity for `t ≥ N`). -/
+@[expose] def extendStep {α : Type*} {N : ℕ} (f : Fin N → α → α) (t : ℕ) (x : α) : α :=
+  if ht : t < N then f ⟨t, ht⟩ x else x
 
-/-- Sibling horizontal index remains strictly below `2 ^ (h - l)` whenever `l < h`. -/
-theorem merkleSiblingPos_lt {h l pos : ℕ} (hl : l < h) (hpos : pos < 2 ^ (h - l)) :
-    merkleSiblingPos pos < 2 ^ (h - l) := by
-  have hsub : h - l = (h - l - 1) + 1 := by omega
-  have heven : 2 ^ (h - l) = 2 * 2 ^ (h - l - 1) := by
-    conv_lhs => rw [hsub]
-    rw [Nat.pow_succ, Nat.mul_comm]
-  unfold merkleSiblingPos
-  split_ifs <;> omega
+/-- `extendStep` agrees with `f` on in-bounds indices. -/
+@[simp, scoped grind =] theorem extendStep_of_lt {α : Type*} {N : ℕ} (f : Fin N → α → α)
+    {t : ℕ} (ht : t < N) (x : α) : extendStep f t x = f ⟨t, ht⟩ x := by
+  simp only [extendStep, ht, ↓reduceDIte]
 
-/-- Dividing a leaf index `q < 2 ^ h` by `2 ^ l` yields an index `< 2 ^ (h - l)`. -/
-theorem div_two_pow_lt {h l q : ℕ} (hq : q < 2 ^ h) : q / 2 ^ l < 2 ^ (h - l) := by
-  by_cases hl : l ≤ h
-  · rw [Nat.div_lt_iff_lt_mul (Nat.two_pow_pos l)]
-    rw [← Nat.pow_add, Nat.sub_add_cancel hl]
-    exact hq
-  · have h0 : h - l = 0 := by omega
-    rw [h0, Nat.pow_zero, Nat.div_lt_iff_lt_mul (Nat.two_pow_pos l), Nat.one_mul]
-    exact lt_of_lt_of_le hq (Nat.pow_le_pow_right (by decide) (by omega))
+/-- `extendStep` preserves any predicate preserved by `f`. -/
+theorem extendStep_preserves {α : Type*} {N : ℕ} {f : Fin N → α → α} {P : α → Prop}
+    (hf : ∀ (t : Fin N) (a : α), P a → P (f t a)) (t : ℕ) (a : α) (ha : P a) :
+    P (extendStep f t a) := by
+  by_cases ht : t < N
+  · simpa only [extendStep, ht, ↓reduceDIte] using hf ⟨t, ht⟩ a ha
+  · simpa only [extendStep, ht, ↓reduceDIte] using ha
 
-/-- Right child index `2 * pos + 1` at level `l` stays below `2 ^ (h - l)`. -/
-theorem two_mul_lt_pow_sub {h l pos : ℕ} (hl : l + 1 ≤ h)
-    (hpos : pos < 2 ^ (h - (l + 1))) : 2 * pos + 1 < 2 ^ (h - l) := by
-  have hsub : h - l = (h - (l + 1)) + 1 := by omega
-  rw [hsub, Nat.pow_succ]
-  omega
+/-- Iterate a step function `step : ℕ → α → α` starting at position `start` for `steps` steps. -/
+@[expose] def iterChain {α : Type*} (step : ℕ → α → α) (x : α) (start : ℕ) : ℕ → α
+  | 0 => x
+  | s + 1 => step (start + s) (iterChain step x start s)
 
-/-- Binary-Merkle parity/sibling step: combining the node at `idx / 2 ^ l` and its sibling
-`merkleSiblingPos (idx / 2 ^ l)` in parity order passes `(2 * (idx / 2 ^ (l + 1)),
-2 * (idx / 2 ^ (l + 1)) + 1)` to `combine`. -/
-theorem merkle_parity_step {α : Type*} {h l : ℕ} (hl : l < h) {idx : ℕ} (hidx : idx < 2 ^ h)
-    (node : (pos : ℕ) → pos < 2 ^ (h - l) → α) (combine : α → α → α) :
-    (if (idx / 2 ^ l) % 2 = 0 then
-      combine (node (idx / 2 ^ l) (div_two_pow_lt hidx))
-        (node (merkleSiblingPos (idx / 2 ^ l)) (merkleSiblingPos_lt hl (div_two_pow_lt hidx)))
+/-- Zero steps of `iterChain` is the identity. -/
+@[simp, scoped grind =] theorem iterChain_zero {α : Type*} (step : ℕ → α → α) (x : α)
+    (start : ℕ) : iterChain step x start 0 = x := rfl
+
+/-- One-step unfolding of `iterChain`. -/
+theorem iterChain_succ {α : Type*} (step : ℕ → α → α) (x : α) (start s : ℕ) :
+    iterChain step x start (s + 1) = step (start + s) (iterChain step x start s) := rfl
+
+/-- `iterChain` preserves any step-invariant predicate. -/
+theorem iterChain_preserves {α : Type*} {step : ℕ → α → α} {P : α → Prop}
+    (hP : ∀ t a, P a → P (step t a)) {x : α} (hx : P x) (start steps : ℕ) :
+    P (iterChain step x start steps) := by
+  induction steps with
+  | zero => exact hx
+  | succ s ih => exact hP _ _ ih
+
+/-- Adjacent segments of `iterChain` compose identically. -/
+theorem iterChain_add {α : Type*} (step : ℕ → α → α) (x : α) (start s t : ℕ) :
+    iterChain step (iterChain step x start s) (start + s) t = iterChain step x start (s + t) := by
+  induction t with
+  | zero => rfl
+  | succ t ih =>
+    rw [iterChain_succ, ih, Nat.add_assoc]
+    rfl
+
+/-- Resuming a `0`-based chain at `s ≤ t` for `t - s` steps reaches position `t`. -/
+theorem iterChain_zero_sub {α : Type*} (step : ℕ → α → α) (x : α) {s t : ℕ} (h : s ≤ t) :
+    iterChain step (iterChain step x 0 s) s (t - s) = iterChain step x 0 t := by
+  simpa only [Nat.zero_add, Nat.add_sub_of_le h] using iterChain_add step x 0 s (t - s)
+
+private theorem iterChain_shift_one {α : Type*} (step : ℕ → α → α) (x : α) (start s : ℕ) :
+    iterChain step (step start x) (start + 1) s = iterChain step x start (s + 1) := by
+  simpa only [iterChain_succ, iterChain_zero, Nat.add_zero, Nat.add_comm 1 s] using
+    iterChain_add step x start 1 s
+
+/-- Shared chain-splitting identity: if a forged chain starting at `dStar` reaches the same
+endpoint at `bound` as an honest chain starting at `0`, then advancing both to `d₁`
+(`dStar ≤ d₁ ≤ bound`) leaves two values whose remaining `bound - d₁` steps agree. -/
+theorem iterChain_same_end {α : Type*} (step : ℕ → α → α) {x y : α} {dStar d₁ bound : ℕ}
+    (hlt : dStar ≤ d₁) (hd₁ : d₁ ≤ bound)
+    (hend : iterChain step y dStar (bound - dStar) = iterChain step x 0 bound) :
+    iterChain step (iterChain step y dStar (d₁ - dStar)) d₁ (bound - d₁) =
+      iterChain step (iterChain step x 0 d₁) d₁ (bound - d₁) := by
+  have h1 : dStar + (d₁ - dStar) = d₁ := by omega
+  have h2 : (d₁ - dStar) + (bound - d₁) = bound - dStar := by omega
+  have h3 : d₁ + (bound - d₁) = bound := by omega
+  have hl := iterChain_add step y dStar (d₁ - dStar) (bound - d₁)
+  rw [h1, h2] at hl
+  rw [hl, hend]
+  simpa only [Nat.zero_add, h3] using (iterChain_add step x 0 d₁ (bound - d₁)).symm
+
+/-- Shared one-step inversion identity: if `y` at height `dStar < d₁` chains forward to `x` at
+height `d₁`, then advancing `y` to height `d₁ - 1` yields a preimage under `step (d₁ - 1)`. -/
+theorem iterChain_step_of_eq {α : Type*} (step : ℕ → α → α) {x y : α} {dStar d₁ : ℕ}
+    (hlt : dStar < d₁)
+    (heq : iterChain step y dStar (d₁ - dStar) = iterChain step x 0 d₁) :
+    step (d₁ - 1) (iterChain step y dStar (d₁ - 1 - dStar)) =
+      iterChain step x 0 (d₁ - 1 + 1) := by
+  have h1 : d₁ - dStar = (d₁ - 1 - dStar) + 1 := by omega
+  have h2 : dStar + (d₁ - 1 - dStar) = d₁ - 1 := by omega
+  have h3 : d₁ - 1 + 1 = d₁ := by omega
+  rw [h1, iterChain_succ, h2] at heq
+  simpa only [h3] using heq
+
+/-- Find the first step `t ∈ [start, start + steps)` where two iterated chains differ yet map to
+the same next node under `step t`. -/
+@[expose] def findIterChainCollision {α : Type*} [DecidableEq α] (step : ℕ → α → α)
+    (x y : α) (start : ℕ) : ℕ → Option (ℕ × α × α)
+  | 0 => none
+  | s + 1 =>
+      let xNext := step start x
+      let yNext := step start y
+      if y ≠ x ∧ yNext = xNext then some (start, x, y)
+      else findIterChainCollision step xNext yNext (start + 1) s
+
+/-- Specification of `findIterChainCollision`: any two distinct starts reaching the same endpoint
+after `steps` steps contain a colliding step `(t, xt, yt)` where `xt` and `yt` are the intermediate
+nodes at step `t`, `yt ≠ xt`, and `step t yt = step t xt`. -/
+theorem findIterChainCollision_spec {α : Type*} [DecidableEq α] (step : ℕ → α → α)
+    {x y : α} (start steps : ℕ) (hne : y ≠ x)
+    (heq : iterChain step y start steps = iterChain step x start steps) :
+    ∃ t xt yt, start ≤ t ∧ t < start + steps ∧
+      findIterChainCollision step x y start steps = some (t, xt, yt) ∧
+      xt = iterChain step x start (t - start) ∧
+      yt = iterChain step y start (t - start) ∧
+      yt ≠ xt ∧ step t yt = step t xt := by
+  induction steps generalizing start x y with
+  | zero => exact absurd heq hne
+  | succ s ih =>
+    simp only [findIterChainCollision]
+    by_cases hnow : y ≠ x ∧ step start y = step start x
+    · exact ⟨start, x, y, le_refl _, by omega, by simp [hnow], by simp, by simp, hnow.1, hnow.2⟩
+    · have hneNext : step start y ≠ step start x := fun hs => hnow ⟨hne, hs⟩
+      have heqNext : iterChain step (step start y) (start + 1) s =
+          iterChain step (step start x) (start + 1) s := by
+        rwa [iterChain_shift_one, iterChain_shift_one]
+      obtain ⟨t, xt, yt, hlo, hhi, hfc, hxt, hyt, hdiff, hstep⟩ := ih (start + 1) hneNext heqNext
+      have hsub : t - start = (t - (start + 1)) + 1 := by omega
+      refine ⟨t, xt, yt, by omega, by omega, by simp [hnow, hfc], ?_, ?_, hdiff, hstep⟩
+      · simpa only [← hsub] using hxt.trans (iterChain_shift_one step x start (t - (start + 1)))
+      · simpa only [← hsub] using hyt.trans (iterChain_shift_one step y start (t - (start + 1)))
+
+/-- Select the first chain index where `dStar` is strictly smaller than `d₁`. -/
+@[expose] def firstBackwardsDigit {k base : ℕ} (d₁ dStar : Fin k → Fin base) : Option (Fin k) :=
+  (List.finRange k).find? fun i => decide ((dStar i).val < (d₁ i).val)
+
+/-- Whenever `d₁` strictly exceeds `dStar` at some coordinate, `firstBackwardsDigit d₁ dStar`
+returns some coordinate `i` with `(dStar i).val < (d₁ i).val`. -/
+theorem firstBackwardsDigit_isSome {k base : ℕ} {d₁ dStar : Fin k → Fin base}
+    (hex : ∃ i : Fin k, (d₁ i).val > (dStar i).val) :
+    ∃ i : Fin k, firstBackwardsDigit d₁ dStar = some i ∧ (dStar i).val < (d₁ i).val := by
+  obtain ⟨i₀, hi₀⟩ := hex
+  cases hf : firstBackwardsDigit d₁ dStar with
+  | none =>
+    have hnone := List.find?_eq_none.mp hf i₀ (List.mem_finRange i₀)
+    simp only [decide_eq_true_eq] at hnone
+    exact absurd hi₀ hnone
+  | some i =>
+    have hi := List.find?_some hf
+    simp only [decide_eq_true_eq] at hi
+    exact ⟨i, rfl, hi⟩
+
+/-! ### 5. Shared game-bound lifts, uniform-pair coupling, and sequential signing rounds -/
+
+/-- Lift a pointwise `ℝ≥0∞` scaled-additive bound `g₁ true ≤ (a * b) * g₂ true + g₃ true` to
+`Game.succProbability`. -/
+theorem succProbability_le_natMul_add {g₁ g₂ g₃ : Game} {a b : ℕ}
+    (h : g₁ true ≤ ((a : ℝ≥0∞) * (b : ℝ≥0∞)) * g₂ true + g₃ true) :
+    Game.succProbability g₁ ≤
+      ((a * b : ℕ) : ℝ≥0) * Game.succProbability g₂ + Game.succProbability g₃ := by
+  refine ENNReal.coe_le_coe.mp ?_
+  push_cast
+  simpa only [Game.succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)] using h
+
+/-- Lift a pointwise `ℝ≥0∞` additive-plus-finite-sum bound to `Game.succProbability`. -/
+theorem succProbability_le_add_sum {ι : Type*} [Fintype ι] {g₁ g₂ : Game} {hs : ι → Game}
+    (h : g₁ true ≤ g₂ true + ∑ u : ι, hs u true) :
+    Game.succProbability g₁ ≤
+      Game.succProbability g₂ + ∑ u : ι, Game.succProbability (hs u) := by
+  refine ENNReal.coe_le_coe.mp ?_
+  push_cast
+  simpa only [Game.succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)] using h
+
+/-- Shared coordinate-update coupling for one-time chain-inversion games over uniform `(i, k₀)` and
+`sampleFixedBytesVec k n`. -/
+theorem eval_uniform_pair_sampleVec_update {α : Type} {k m n : ℕ}
+    [Nonempty (Fin k)] [Nonempty (Fin m)]
+    (f : Fin k → Fin m → FixedBytes n → (Fin k → FixedBytes n) → PMF α)
+    (g : (Fin k → FixedBytes n) → Fin k → Fin m → PMF α)
+    (h : ∀ i k₀ sk₀ otherSK, f i k₀ sk₀ otherSK = g (Function.update otherSK i sk₀) i k₀) :
+    ((PMF.uniformOfFintype (Fin k)).bind fun i =>
+      (PMF.uniformOfFintype (Fin m)).bind fun k₀ =>
+        (ProbComp.eval (sampleFixedBytes n)).bind fun sk₀ =>
+          (ProbComp.eval (sampleFixedBytesVec k n)).bind fun otherSK => f i k₀ sk₀ otherSK) =
+      ((PMF.uniformOfFintype (Fin k)).bind fun i =>
+        (PMF.uniformOfFintype (Fin m)).bind fun k₀ =>
+          (ProbComp.eval (sampleFixedBytesVec k n)).bind fun sk => g sk i k₀) := by
+  refine PMF.bind_congr_on_support _ _ _ fun i _ =>
+    PMF.bind_congr_on_support _ _ _ fun k₀ _ => ?_
+  conv_rhs => rw [← eval_sampleFixedBytesVec_update k n i]
+  simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+  exact PMF.bind_congr_on_support _ _ _ fun sk₀ _ =>
+    PMF.bind_congr_on_support _ _ _ fun otherSK _ => h i k₀ sk₀ otherSK
+
+/-- Generic sequential stateful signing loop executing `steps` rounds indexed by
+`start, …, start + steps - 1` (below `N`), where each round computes `(st', msg)` independently of
+the query log and updates the log via `upd`. -/
+@[expose] noncomputable def runSeqRounds {N : ℕ} {State Msg Log : Type}
+    (body : Fin N → State → ProbComp (State × Msg)) (upd : Fin N → Msg → Log → Log) :
+    (start steps : ℕ) → start + steps ≤ N → State → Log → ProbComp (State × Log)
+  | _, 0, _, st, log => pure (st, log)
+  | start, s + 1, hb, st, log => do
+      let (st', msg) ← body ⟨start, by omega⟩ st
+      runSeqRounds body upd (start + 1) s (by omega) st' (upd ⟨start, by omega⟩ msg log)
+
+/-- Sequential signing rounds compose additively across `s₁ + s₂` steps. -/
+theorem eval_runSeqRounds_add {N : ℕ} {State Msg Log : Type}
+    (body : Fin N → State → ProbComp (State × Msg)) (upd : Fin N → Msg → Log → Log)
+    (start s₁ s₂ : ℕ) (hb : start + (s₁ + s₂) ≤ N) (st : State) (log : Log) :
+    ProbComp.eval (runSeqRounds body upd start (s₁ + s₂) hb st log) =
+      ProbComp.eval (do
+        let (st₁, log₁) ← runSeqRounds body upd start s₁ (by omega) st log
+        runSeqRounds body upd (start + s₁) s₂ (by omega) st₁ log₁) := by
+  induction s₁ generalizing start st log with
+  | zero => simp [runSeqRounds]
+  | succ s₁ ih =>
+    conv_lhs => rw [show runSeqRounds body upd start (s₁ + 1 + s₂) hb st log =
+        runSeqRounds body upd start ((s₁ + s₂) + 1) (by omega) st log by congr 1; omega]
+    simp only [runSeqRounds, ProbComp.eval_bind, PMF.bind_bind]
+    refine PMF.bind_congr_on_support _ _ _ fun ⟨st', msg⟩ _ => ?_
+    simpa only [ProbComp.eval_bind, Nat.add_assoc, Nat.add_comm 1 s₁] using
+      ih (start + 1) (by omega) st' (upd ⟨start, by omega⟩ msg log)
+
+/-- Split `q` sequential signing rounds starting at `0` around leaf `u < q`. -/
+theorem eval_runSeqRounds_split_at {N : ℕ} {State Msg Log : Type}
+    (body : Fin N → State → ProbComp (State × Msg)) (upd : Fin N → Msg → Log → Log)
+    (q : ℕ) (hq : q ≤ N) (u : Fin N) (hu : u.val < q) (st₀ : State) (log₀ : Log) :
+    ProbComp.eval (runSeqRounds body upd 0 q (by omega) st₀ log₀) =
+      ProbComp.eval (do
+        let (stU, logU) ← runSeqRounds body upd 0 u.val (by omega) st₀ log₀
+        let (stNext, msgU) ← body u stU
+        runSeqRounds body upd (u.val + 1) (q - 1 - u.val) (by omega) stNext (upd u msgU logU)) := by
+  have heq : runSeqRounds body upd 0 q (by omega) st₀ log₀ =
+      runSeqRounds body upd 0 (u.val + (1 + (q - 1 - u.val))) (by omega) st₀ log₀ := by
+    congr 1; omega
+  rw [heq, eval_runSeqRounds_add]
+  simp only [ProbComp.eval_bind]
+  refine PMF.bind_congr_on_support _ _ _ fun ⟨stU, logU⟩ _ => ?_
+  simpa only [Nat.zero_add, runSeqRounds, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind,
+    PMF.pure_bind] using eval_runSeqRounds_add body upd u.val 1 (q - 1 - u.val) (by omega) stU logU
+
+/-- Pointwise body congruence for `runSeqRounds` on indices in `[start, start + steps)`. -/
+theorem runSeqRounds_congr {N : ℕ} {State Msg Log : Type}
+    {body₁ body₂ : Fin N → State → ProbComp (State × Msg)} (upd : Fin N → Msg → Log → Log)
+    {start steps : ℕ} (hb : start + steps ≤ N)
+    (h : ∀ i : Fin N, start ≤ i.val → i.val < start + steps → body₁ i = body₂ i)
+    (st : State) (log : Log) :
+    runSeqRounds body₁ upd start steps hb st log =
+      runSeqRounds body₂ upd start steps hb st log := by
+  induction steps generalizing start st log with
+  | zero => rfl
+  | succ s ih =>
+    have hhead := h ⟨start, by omega⟩ (le_refl _) (Nat.lt_add_of_pos_right (Nat.succ_pos s))
+    simp only [runSeqRounds, hhead]
+    congr 1; funext ⟨st', msg⟩
+    exact ih (by omega) (fun i h1 h2 => h i (by omega) (by omega)) st' _
+
+/-- Any continuation reading only the final `State` of `runSeqRounds` is independent of the initial
+log `log₁` vs `log₂`. -/
+theorem eval_runSeqRounds_bind_fst {N : ℕ} {State Msg Log α : Type}
+    (body : Fin N → State → ProbComp (State × Msg)) (upd : Fin N → Msg → Log → Log)
+    {start steps : ℕ} (hb : start + steps ≤ N) (st : State) (log₁ log₂ : Log) (f : State → PMF α) :
+    (ProbComp.eval (runSeqRounds body upd start steps hb st log₁)).bind (fun p => f p.1) =
+      (ProbComp.eval (runSeqRounds body upd start steps hb st log₂)).bind (fun p => f p.1) := by
+  induction steps generalizing start st log₁ log₂ with
+  | zero => simp [runSeqRounds]
+  | succ s ih =>
+    simp only [runSeqRounds, ProbComp.eval_bind, PMF.bind_bind]
+    exact PMF.bind_congr_on_support _ _ _ fun ⟨st', _⟩ _ => ih ..
+
+/-- Log invariant preservation along the support of `runSeqRounds`. -/
+theorem runSeqRounds_inv {N : ℕ} {State Msg Log : Type}
+    {body : Fin N → State → ProbComp (State × Msg)} {upd : Fin N → Msg → Log → Log}
+    {start steps : ℕ} {hb : start + steps ≤ N} {st st' : State} {log log' : Log}
+    {P : Log → Prop}
+    (hstep : ∀ i : Fin N, start ≤ i.val → i.val < start + steps → ∀ msg l, P l → P (upd i msg l))
+    (hsupp : (st', log') ∈ (ProbComp.eval (runSeqRounds body upd start steps hb st log)).support)
+    (hP : P log) : P log' := by
+  induction steps generalizing start st log with
+  | zero =>
+    simp only [runSeqRounds, ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hsupp
+    exact hsupp.2 ▸ hP
+  | succ s ih =>
+    simp only [runSeqRounds, ProbComp.eval_bind, PMF.mem_support_bind_iff] at hsupp
+    obtain ⟨⟨st₁, msg⟩, _, hrest⟩ := hsupp
+    exact ih (fun i h1 h2 => hstep i (by omega) (by omega)) hrest
+      (hstep ⟨start, by omega⟩ (le_refl _) (Nat.lt_add_of_pos_right (Nat.succ_pos s)) msg log hP)
+
+/-- Pointwise congruence for `runSeqRounds` when `body₁` and `body₂` agree on all indices `i ≠ u`
+and `u` lies outside `[start, start + steps)`. -/
+theorem runSeqRounds_congr_ne {N : ℕ} {State Msg Log : Type}
+    {body₁ body₂ : Fin N → State → ProbComp (State × Msg)} (upd : Fin N → Msg → Log → Log)
+    {u : Fin N} {start steps : ℕ} (hb : start + steps ≤ N)
+    (hnot : u.val < start ∨ start + steps ≤ u.val)
+    (h : ∀ i : Fin N, i ≠ u → body₁ i = body₂ i) (st : State) (log : Log) :
+    runSeqRounds body₁ upd start steps hb st log =
+      runSeqRounds body₂ upd start steps hb st log :=
+  runSeqRounds_congr upd hb (fun i h1 h2 => h i fun heq => by subst heq; omega) st log
+
+/-- Generic per-leaf reduction inequality for sequential stateful signing loops: bounds the
+probability of a Boolean event `Event logEnd r` after `q` rounds of `runSeqRounds` by a
+`u < q` / `u ≥ q` split that isolates round `u` and forgets the log on the suffix using a log
+invariant `P` preserved on rounds `i > u`. -/
+theorem eval_runSeqRounds_le_leaf {N : ℕ} {State Msg Log Out : Type}
+    {body : Fin N → State → ProbComp (State × Msg)} {upd : Fin N → Msg → Log → Log}
+    {finish : State → ProbComp Out} {q : ℕ} {hq : q ≤ N} {u : Fin N}
+    {st₀ : State} {log₀ logDummy : Log}
+    {Event : State × Log → Out → Bool} {HitQ : State × Msg → Out → Bool} {HitUnq : Out → Bool}
+    (P : Msg → Log → Prop)
+    (hinit : ∀ msgU logU, P msgU (upd u msgU logU))
+    (hstep : ∀ msgU (i : Fin N), u.val + 1 ≤ i.val → i.val < q →
+      ∀ msg l, P msgU l → P msgU (upd i msg l))
+    (himpQ : ∀ stNext msgU stEnd logEnd r, P msgU logEnd →
+      Event (stEnd, logEnd) r = true → HitQ (stNext, msgU) r = true)
+    (himpUnq : ∀ stEnd logEnd r, Event (stEnd, logEnd) r = true → HitUnq r = true) :
+    ((ProbComp.eval (runSeqRounds body upd 0 q (by omega) st₀ log₀)).bind fun p =>
+      (ProbComp.eval (finish p.1)).bind fun r => PMF.pure (Event p r)) true ≤
+    (if hu : u.val < q then
+      (ProbComp.eval (runSeqRounds body upd 0 u.val (by omega) st₀ log₀)).bind fun p =>
+        (ProbComp.eval (body u p.1)).bind fun q' =>
+          (ProbComp.eval (runSeqRounds body upd (u.val + 1) (q - 1 - u.val) (by omega)
+            q'.1 logDummy)).bind fun p' =>
+            (ProbComp.eval (finish p'.1)).bind fun r => PMF.pure (HitQ q' r)
     else
-      combine (node (merkleSiblingPos (idx / 2 ^ l)) (merkleSiblingPos_lt hl (div_two_pow_lt hidx)))
-        (node (idx / 2 ^ l) (div_two_pow_lt hidx))) =
-    combine (node (2 * (idx / 2 ^ (l + 1))) (by
-        have := two_mul_lt_pow_sub (h := h) (l := l) (by omega) (div_two_pow_lt hidx); omega))
-      (node (2 * (idx / 2 ^ (l + 1)) + 1)
-        (two_mul_lt_pow_sub (h := h) (l := l) (by omega) (div_two_pow_lt hidx))) := by
-  have hdiv : idx / 2 ^ l / 2 = idx / 2 ^ (l + 1) := by
-    rw [Nat.div_div_eq_div_mul, Nat.pow_succ]
-  have hcongr : ∀ {p₁ p₂ : ℕ} (hp : p₁ = p₂) (h₁ : p₁ < 2 ^ (h - l)) (h₂ : p₂ < 2 ^ (h - l)),
-      node p₁ h₁ = node p₂ h₂ := fun hp _ _ => by subst hp; rfl
-  by_cases heven : (idx / 2 ^ l) % 2 = 0
-  · have hlEq : idx / 2 ^ l = 2 * (idx / 2 ^ (l + 1)) := by omega
-    have hrEq : merkleSiblingPos (idx / 2 ^ l) = 2 * (idx / 2 ^ (l + 1)) + 1 := by
-      simp only [merkleSiblingPos, heven, ↓reduceIte]; omega
-    simp only [heven, ↓reduceIte]
-    rw [hcongr hlEq, hcongr hrEq]
-  · have hlEq : merkleSiblingPos (idx / 2 ^ l) = 2 * (idx / 2 ^ (l + 1)) := by
-      simp only [merkleSiblingPos, heven, ↓reduceIte]; omega
-    have hrEq : idx / 2 ^ l = 2 * (idx / 2 ^ (l + 1)) + 1 := by omega
-    simp only [heven, ↓reduceIte]
-    rw [hcongr hlEq, hcongr hrEq]
+      (ProbComp.eval (runSeqRounds body upd 0 q (by omega) st₀ log₀)).bind fun p =>
+        (ProbComp.eval (finish p.1)).bind fun r => PMF.pure (HitUnq r)) true := by
+  by_cases hu : u.val < q
+  · simp only [hu, ↓reduceDIte]
+    rw [eval_runSeqRounds_split_at body upd q hq u hu st₀ log₀]
+    simp only [ProbComp.eval_bind, PMF.bind_bind]
+    refine PMF.bind_apply_mono_on_support _ _ fun ⟨stU, logU⟩ _ =>
+      PMF.bind_apply_mono_on_support _ _ fun ⟨stNext, msgU⟩ _ => ?_
+    conv_rhs => rw [eval_runSeqRounds_bind_fst (log₂ := upd u msgU logU)
+      (f := fun stEnd => (ProbComp.eval (finish stEnd)).bind _)]
+    refine PMF.bind_apply_mono_on_support _ _ fun ⟨stEnd, logEnd⟩ hsupp =>
+      PMF.bind_apply_mono_on_support _ _ fun r _ =>
+        PMF.pure_bool_le fun hev => himpQ stNext msgU stEnd logEnd r
+          (runSeqRounds_inv (fun i h1 h2 => hstep msgU i h1 (by omega)) hsupp (hinit msgU logU)) hev
+  · simp only [hu, ↓reduceDIte]
+    refine PMF.bind_apply_mono_on_support _ _ fun ⟨stEnd, logEnd⟩ _ =>
+      PMF.bind_apply_mono_on_support _ _ fun r _ =>
+        PMF.pure_bool_le (himpUnq stEnd logEnd r)
 
 end Cslib.Crypto.Protocols.HashSig

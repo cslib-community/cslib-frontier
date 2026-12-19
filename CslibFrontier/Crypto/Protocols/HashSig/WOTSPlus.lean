@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Primitives.ByteString.Xor
 public import CslibFrontier.Crypto.Protocols.HashSig.Common
-import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Primitives.ByteString.Uniform
 import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
 import CslibFrontier.Probability.PMF.Bind
@@ -395,6 +394,17 @@ theorem wotsPKFromSig_wotsSign (spec : WOTSHashSpec) (params : WOTSParams)
     (wotsChainADRS params adrs i) (params.chain_bound (by omega))
   simpa only [Nat.zero_add, hsum] using hadd
 
+/-- `wotsVerify` returns `true` whenever `msg` and every signature element have length `params.n`
+and `wotsPKFromSig` reproduces `pk`. -/
+theorem wotsVerify_of_pkFromSig_eq {spec : WOTSHashSpec} {params : WOTSParams}
+    {pk : Fin params.len → List Byte} {msg : List Byte} {hmsg : msg.length = params.n}
+    {sig : Fin params.len → List Byte} {seed : List Byte} {adrs : ADRS}
+    (hpk : wotsPKFromSig spec params sig msg hmsg seed adrs = pk)
+    (hsig : ∀ i, (sig i).length = params.n) :
+    wotsVerify spec params pk msg sig seed adrs = true := by
+  simp only [wotsVerify, hmsg, ↓reduceDIte, decide_eq_true_eq]
+  exact ⟨hsig, hpk⟩
+
 /-- **WOTS+ completeness**: every honest signature produced by `wotsSign` verifies under
 `wotsVerify`. -/
 theorem wotsVerify_wotsSign (spec : WOTSHashSpec) (params : WOTSParams) (hspec : spec.n = params.n)
@@ -402,10 +412,9 @@ theorem wotsVerify_wotsSign (spec : WOTSHashSpec) (params : WOTSParams) (hspec :
     {msg seed : List Byte} (hmsg : msg.length = params.n) (hseed : seed.length = params.n)
     (adrs : ADRS) :
     wotsVerify spec params (wotsGenPK spec params sk seed adrs) msg
-      (wotsSign spec params sk msg hmsg seed adrs) seed adrs = true := by
-  simp only [wotsVerify, hmsg, ↓reduceDIte, decide_eq_true_eq]
-  exact ⟨fun i => wotsSign_length spec params hspec hsk hmsg hseed adrs i,
-    wotsPKFromSig_wotsSign spec params sk msg hmsg seed adrs⟩
+      (wotsSign spec params sk msg hmsg seed adrs) seed adrs = true :=
+  wotsVerify_of_pkFromSig_eq (wotsPKFromSig_wotsSign spec params sk msg hmsg seed adrs)
+    (wotsSign_length spec params hspec hsk hmsg hseed adrs)
 
 /-! ### 3. One-time EUF-CMA reduction for WOTS+ (explicit reductions + PPT witnesses) -/
 
@@ -569,93 +578,19 @@ and uniform secret starts `sk` (fixing all `len * (w - 1)` honest chain inputs `
 /-- Find the first step `t ∈ [start, start + steps)` where `y` and `x` differ yet map to the same
 next node under `chainStep`. -/
 @[expose] def findChainCollision (spec : WOTSHashSpec) (seed : List Byte) (adrs : ADRS)
-    (x y : List Byte) (start steps : ℕ) (h : start + steps < 2 ^ 32) :
+    (x y : List Byte) (start steps : ℕ) (_ : start + steps < 2 ^ 32) :
     Option (ℕ × List Byte) :=
-  match steps with
-  | 0 => none
-  | s + 1 =>
-      let pos : Fin (2 ^ 32) := ⟨start, by omega⟩
-      let xNext := chainStep spec seed adrs pos x
-      let yNext := chainStep spec seed adrs pos y
-      if y ≠ x ∧ yNext = xNext then
-        some (start, y)
-      else
-        findChainCollision spec seed adrs xNext yNext (start + 1) s (by omega)
+  (findIterChainCollision (extendStep (chainStep spec seed adrs)) x y start steps).map
+    fun (t, _, yt) => (t, yt)
 
-private theorem chain_shift_one (spec : WOTSHashSpec) (x : List Byte) (start s : ℕ)
-    (seed : List Byte) (adrs : ADRS) (h : start + (s + 1) < 2 ^ 32) :
-    chain spec (chainStep spec seed adrs ⟨start, by omega⟩ x) (start + 1) s seed adrs (by omega) =
-      chain spec x start (s + 1) seed adrs h := by
-  have h1 := chain_add spec x start 1 s seed adrs (by omega)
-  simpa only [chain_succ, chain_zero, Nat.add_zero, Nat.add_comm 1 s] using h1
-
-private theorem findChainCollision_spec (spec : WOTSHashSpec) {seed x y : List Byte}
-    (hseed : seed.length = spec.n) (hx : x.length = spec.n) (hy : y.length = spec.n)
-    (adrs : ADRS) (start steps : ℕ) (h : start + steps < 2 ^ 32)
-    (hne : y ≠ x)
-    (heq : chain spec y start steps seed adrs h = chain spec x start steps seed adrs h) :
-    ∃ t yt, ∃ _ : start ≤ t, ∃ _ : t < start + steps,
-      findChainCollision spec seed adrs x y start steps h = some (t, yt) ∧
-      yt.length = spec.n ∧
-      yt ≠ chain spec x start (t - start) seed adrs (by omega) ∧
-      chainStep spec seed adrs ⟨t, by omega⟩ yt =
-        chainStep spec seed adrs ⟨t, by omega⟩
-          (chain spec x start (t - start) seed adrs (by omega)) := by
-  induction steps generalizing start x y with
-  | zero => exact absurd heq hne
+private theorem chain_eq_iterChain (spec : WOTSHashSpec) (x : List Byte) (start steps : ℕ)
+    (seed : List Byte) (adrs : ADRS) (h : start + steps < 2 ^ 32) :
+    chain spec x start steps seed adrs h =
+      iterChain (extendStep (chainStep spec seed adrs)) x start steps := by
+  induction steps with
+  | zero => rfl
   | succ s ih =>
-    simp only [findChainCollision]
-    by_cases hnow : y ≠ x ∧
-        chainStep spec seed adrs ⟨start, by omega⟩ y =
-          chainStep spec seed adrs ⟨start, by omega⟩ x
-    · refine ⟨start, y, le_refl _, by omega, by simp [hnow], hy, ?_, ?_⟩
-      · simpa only [Nat.sub_self, chain_zero] using hnow.1
-      · simpa only [Nat.sub_self, chain_zero] using hnow.2
-    · have hneNext : chainStep spec seed adrs ⟨start, by omega⟩ y ≠
-          chainStep spec seed adrs ⟨start, by omega⟩ x := fun hsame => hnow ⟨hne, hsame⟩
-      have heqNext :
-          chain spec (chainStep spec seed adrs ⟨start, by omega⟩ y) (start + 1) s seed adrs
-            (by omega) =
-          chain spec (chainStep spec seed adrs ⟨start, by omega⟩ x) (start + 1) s seed adrs
-            (by omega) := by
-        rw [chain_shift_one spec y start s seed adrs h,
-          chain_shift_one spec x start s seed adrs h]
-        exact heq
-      obtain ⟨t, yt, hlo, hhi, hfind, hlen, hdiff, hstep⟩ :=
-        ih (chainStep_length spec hseed hx adrs _) (chainStep_length spec hseed hy adrs _)
-          (start + 1) (by omega) hneNext heqNext
-      have hsub : t - start = (t - (start + 1)) + 1 := by omega
-      have hxt : chain spec (chainStep spec seed adrs ⟨start, by omega⟩ x) (start + 1)
-          (t - (start + 1)) seed adrs (by omega) =
-          chain spec x start (t - start) seed adrs (by omega) := by
-        have hs := chain_shift_one spec x start (t - (start + 1)) seed adrs (by omega)
-        simpa only [← hsub] using hs
-      refine ⟨t, yt, by omega, by omega, by simp [hnow, hfind], hlen, ?_, ?_⟩
-      · rwa [← hxt]
-      · rwa [← hxt]
-
-private def firstBackwardsIndex (params : WOTSParams)
-    (d₁ dStar : Fin params.len → Fin params.w) : Option (Fin params.len) :=
-  (List.finRange params.len).find? fun i => decide ((dStar i).val < (d₁ i).val)
-
-private theorem firstBackwardsIndex_isSome (params : WOTSParams) {m₁ mStar : List Byte}
-    (h₁ : m₁.length = params.n) (hStar : mStar.length = params.n) (hne : mStar ≠ m₁) :
-    ∃ i : Fin params.len,
-      firstBackwardsIndex params (msgBytesWithChecksum params m₁ h₁)
-        (msgBytesWithChecksum params mStar hStar) = some i ∧
-      (msgBytesWithChecksum params mStar hStar i).val <
-        (msgBytesWithChecksum params m₁ h₁ i).val := by
-  obtain ⟨i₀, hi₀⟩ := wots_msgBytesWithChecksum_exists_gt params h₁ hStar hne.symm
-  cases hf : firstBackwardsIndex params (msgBytesWithChecksum params m₁ h₁)
-      (msgBytesWithChecksum params mStar hStar) with
-  | none =>
-    have hnone := List.find?_eq_none.mp hf i₀ (List.mem_finRange i₀)
-    simp only [decide_eq_true_eq] at hnone
-    exact absurd hi₀ hnone
-  | some i =>
-    have hi := List.find?_some hf
-    simp only [decide_eq_true_eq] at hi
-    exact ⟨i, rfl, hi⟩
+    simp only [chain, iterChain, extendStep_of_lt _ (show start + s < 2 ^ 32 by omega), ih]
 
 /-- Explicit WOTS+ chain-step inversion reduction `B_inv(A)`: samples independent starts for all
 other chains, plants `ch.target` at `(ch.chainIdx, ch.stepIdx + 1)`, runs `A`, and whenever `A`
@@ -693,7 +628,7 @@ queries `m₁` at height `ch.stepIdx + 1` and forges backwards on `ch.chainIdx`,
     ⟨⟨0, params.len_pos⟩, ⟨0, params.w_sub_one_pos⟩, zeroFixedBytes params.n⟩
   let d₁ := msgBytesWithChecksum params m₁.toList (FixedBytes.length_toList m₁)
   let dStar := msgBytesWithChecksum params mStar.toList (FixedBytes.length_toList mStar)
-  match (List.finRange params.len).find? fun i => decide ((dStar i).val < (d₁ i).val) with
+  match firstBackwardsDigit d₁ dStar with
   | none => fallback
   | some i =>
     let a := wotsChainADRS params adrs i
@@ -724,13 +659,15 @@ queries `m₁` at height `ch.stepIdx + 1` and forges backwards on `ch.chainIdx`,
 
 private theorem wotsExtractTCR_wins_of_diverging (spec : WOTSHashSpec) (params : WOTSParams)
     (hspec : spec.n = params.n) (adrs : ADRS) (seed m₁ mStar : FixedBytes params.n)
-    (sk σStar : Fin params.len → FixedBytes params.n) (hne : mStar ≠ m₁)
+    (sk σStar : Fin params.len → FixedBytes params.n)
     (hver : wotsVerify spec params (toByteListVec (wotsGenPKFixed spec params hspec sk seed adrs))
       mStar.toList (toByteListVec σStar) seed.toList adrs = true)
     {i₀ : Fin params.len}
-    (hfind : firstBackwardsIndex params
+    (hfind : firstBackwardsDigit
       (msgBytesWithChecksum params m₁.toList (FixedBytes.length_toList m₁))
       (msgBytesWithChecksum params mStar.toList (FixedBytes.length_toList mStar)) = some i₀)
+    (hlt : (msgBytesWithChecksum params mStar.toList (FixedBytes.length_toList mStar) i₀).val <
+      (msgBytesWithChecksum params m₁.toList (FixedBytes.length_toList m₁) i₀).val)
     (hdiv : chain spec (σStar i₀).toList
         (msgBytesWithChecksum params mStar.toList (FixedBytes.length_toList mStar) i₀).val
         ((msgBytesWithChecksum params m₁.toList (FixedBytes.length_toList m₁) i₀).val -
@@ -750,66 +687,36 @@ private theorem wotsExtractTCR_wins_of_diverging (spec : WOTSHashSpec) (params :
     claim.altInput.toList ≠ xt ∧
       chainStep spec seed.toList a pos claim.altInput.toList =
         chainStep spec seed.toList a pos xt := by
-  have hneL : mStar.toList ≠ m₁.toList := fun h => hne (FixedBytes.toList_injective h)
-  obtain ⟨i₁, hfind₁, hlt₁⟩ := firstBackwardsIndex_isSome params
-    (FixedBytes.length_toList m₁) (FixedBytes.length_toList mStar) hneL
-  have hiEq : i₁ = i₀ := Option.some.inj (hfind₁.symm.trans hfind)
-  subst hiEq
   simp only [wotsVerify, FixedBytes.length_toList, ↓reduceDIte, decide_eq_true_eq] at hver
-  set d₁ := (msgBytesWithChecksum params m₁.toList (FixedBytes.length_toList m₁) i₁).val
-  set dStar := (msgBytesWithChecksum params mStar.toList (FixedBytes.length_toList mStar) i₁).val
-  set a := wotsChainADRS params adrs i₁
-  set xAt := (wotsSignFixed spec params hspec sk m₁ seed adrs i₁).toList
-  set yAt := chain spec (σStar i₁).toList dStar (d₁ - dStar) seed.toList a
-    (params.chain_bound (by
-      have := (msgBytesWithChecksum params m₁.toList (FixedBytes.length_toList m₁) i₁).isLt
-      have := (msgBytesWithChecksum params mStar.toList (FixedBytes.length_toList mStar) i₁).isLt
-      omega))
-  have hseed : seed.toList.length = spec.n := by rw [FixedBytes.length_toList, hspec]
-  have hxLen : xAt.length = spec.n := by rw [FixedBytes.length_toList, hspec]
-  have hyLen : yAt.length = spec.n :=
-    chain_length spec (by rw [FixedBytes.length_toList, hspec]) hseed _ _ _ _
-  have hd₁_lt := (msgBytesWithChecksum params m₁.toList (FixedBytes.length_toList m₁) i₁).isLt
-  have hsameEnd :
-      chain spec yAt d₁ (params.w - 1 - d₁) seed.toList a (params.chain_bound (by omega)) =
-      chain spec xAt d₁ (params.w - 1 - d₁) seed.toList a (params.chain_bound (by omega)) := by
-    have hleft := chain_add spec (σStar i₁).toList dStar (d₁ - dStar) (params.w - 1 - d₁)
-      seed.toList a (params.chain_bound (by omega))
-    have hright := chain_add spec (sk i₁).toList 0 d₁ (params.w - 1 - d₁) seed.toList a
-      (params.chain_bound (by omega))
-    have h1 : dStar + (d₁ - dStar) = d₁ := by omega
-    have h2 : (d₁ - dStar) + (params.w - 1 - d₁) = params.w - 1 - dStar := by omega
-    have h3 : d₁ + (params.w - 1 - d₁) = params.w - 1 := by omega
-    simp only [h1, h2] at hleft
-    simp only [Nat.zero_add, h3] at hright
-    have hpk := congrFun hver.2 i₁
-    simp only [wotsPKFromSig, toByteListVec, wotsGenPKFixed, toList_wotsChainFixed] at hpk
-    have hxEq : xAt = chain spec (sk i₁).toList 0 d₁ seed.toList a
-        (params.chain_bound (by omega)) := toList_wotsChainFixed spec params hspec ..
-    calc chain spec yAt d₁ (params.w - 1 - d₁) seed.toList a _
-        = chain spec (σStar i₁).toList dStar (params.w - 1 - dStar) seed.toList a _ := hleft
-      _ = chain spec (sk i₁).toList 0 (params.w - 1) seed.toList a _ := hpk
-      _ = chain spec xAt d₁ (params.w - 1 - d₁) seed.toList a _ := by rw [hxEq]; exact hright.symm
-  obtain ⟨t, yt, hlo, hhi, hfc, hytLen, hytNe, hytStep⟩ :=
-    findChainCollision_spec spec hseed hxLen hyLen a d₁ (params.w - 1 - d₁) _ hdiv hsameEnd
-  have ht_lt : t < params.w - 1 := by omega
-  have hxt_eq :
-      chain spec xAt d₁ (t - d₁) seed.toList a (params.chain_bound (by omega)) =
-      chain spec (sk i₁).toList 0 t seed.toList a (params.chain_bound (by omega)) := by
-    have hxEq : xAt = chain spec (sk i₁).toList 0 d₁ seed.toList a
-        (params.chain_bound (by omega)) := toList_wotsChainFixed spec params hspec ..
-    rw [hxEq]
-    have hc := chain_add spec (sk i₁).toList 0 d₁ (t - d₁) seed.toList a
-      (params.chain_bound (by omega))
-    have hs : d₁ + (t - d₁) = t := by omega
-    simpa only [Nat.zero_add, hs] using hc
-  rw [hxt_eq] at hytNe hytStep
-  have hlenP : yt.length = params.n := hytLen.trans hspec
+  set d₁ := (msgBytesWithChecksum params m₁.toList (FixedBytes.length_toList m₁) i₀).val
+  set dStar := (msgBytesWithChecksum params mStar.toList (FixedBytes.length_toList mStar) i₀).val
+  set a := wotsChainADRS params adrs i₀
+  set step := extendStep (chainStep spec seed.toList a)
+  have hd₁_lt := (msgBytesWithChecksum params m₁.toList (FixedBytes.length_toList m₁) i₀).isLt
+  have hlen : ∀ b : FixedBytes params.n, b.toList.length = spec.n :=
+    fun b => (FixedBytes.length_toList b).trans hspec.symm
+  have hP := extendStep_preserves (f := chainStep spec seed.toList a)
+    (P := fun b => b.length = spec.n) (fun p _ hb => chainStep_length spec (hlen seed) hb a p)
+  have hxEq : (wotsSignFixed spec params hspec sk m₁ seed adrs i₀).toList =
+      iterChain step (sk i₀).toList 0 d₁ := by
+    simp only [wotsSignFixed, toList_wotsChainFixed, chain_eq_iterChain, step, a, d₁]
+  obtain ⟨t, xt, yt, hlo, hhi, hfc, hxt, hyt, hytNe, hytStep⟩ :=
+    findIterChainCollision_spec step d₁ (params.w - 1 - d₁)
+      (by simpa only [chain_eq_iterChain, hxEq] using hdiv)
+      (iterChain_same_end step (Nat.le_of_lt hlt) (by omega) (by
+        simpa only [wotsPKFromSig, toByteListVec, wotsGenPKFixed, toList_wotsChainFixed,
+          chain_eq_iterChain] using congrFun hver.2 i₀))
+  have hytLen : yt.length = spec.n := hyt ▸
+    iterChain_preserves hP (iterChain_preserves hP (hlen _) dStar (d₁ - dStar)) d₁ (t - d₁)
   have hclaim : wotsExtractTCR spec params hspec adrs seed sk m₁ mStar σStar =
-      WOTSTCRClaim.mk i₁ ⟨t, ht_lt⟩ (FixedBytes.ofListExact yt hlenP) := by
-    dsimp only [wotsExtractTCR, firstBackwardsIndex] at hfind ⊢
-    dsimp only [a, xAt, yAt, d₁, dStar] at hfc
-    simp only [hfind, hfc, ht_lt, hlenP, ↓reduceDIte]
+      WOTSTCRClaim.mk i₀ ⟨t, by omega⟩ (FixedBytes.ofListExact yt (hytLen.trans hspec)) := by
+    simp only [wotsExtractTCR, findChainCollision, hfind, hxEq, chain_eq_iterChain]
+    dsimp only [step, a, d₁, dStar] at hfc ⊢
+    simp only [hfc, Option.map_some, show t < params.w - 1 by omega, hytLen.trans hspec,
+      ↓reduceDIte]
+  rw [hxt, iterChain_zero_sub step _ hlo, ← chain_eq_iterChain (h := params.chain_bound (by omega))]
+    at hytNe hytStep
+  simp only [step, extendStep_of_lt _ (params.chain_bound (x := t) (by omega))] at hytStep
   simpa only [hclaim, FixedBytes.toList_ofListExact] using ⟨hytNe, hytStep⟩
 
 private def wotsInvHit (spec : WOTSHashSpec) (params : WOTSParams) (adrs : ADRS)
@@ -829,62 +736,6 @@ private def wotsInvHit (spec : WOTSHashSpec) (params : WOTSParams) (adrs : ADRS)
         ⟨k.val, params.chain_bound (by omega)⟩ (zeroFixedBytes params.n).toList =
       chain spec (sk i).toList 0 (k.val + 1) seed.toList (wotsChainADRS params adrs i)
         (params.chain_bound (by omega)))
-
-private theorem wotsInvHit_true_of_nondiverging (spec : WOTSHashSpec) (params : WOTSParams)
-    (hspec : spec.n = params.n) (adrs : ADRS) (seed m₁ mStar : FixedBytes params.n)
-    (sk σStar : Fin params.len → FixedBytes params.n) {i₀ : Fin params.len}
-    (hlt : (msgBytesWithChecksum params mStar.toList (FixedBytes.length_toList mStar) i₀).val <
-      (msgBytesWithChecksum params m₁.toList (FixedBytes.length_toList m₁) i₀).val)
-    (heq : chain spec (σStar i₀).toList
-        (msgBytesWithChecksum params mStar.toList (FixedBytes.length_toList mStar) i₀).val
-        ((msgBytesWithChecksum params m₁.toList (FixedBytes.length_toList m₁) i₀).val -
-          (msgBytesWithChecksum params mStar.toList (FixedBytes.length_toList mStar) i₀).val)
-        seed.toList (wotsChainADRS params adrs i₀)
-        (params.chain_bound (by
-          have := (msgBytesWithChecksum params m₁.toList (FixedBytes.length_toList m₁) i₀).isLt
-          have :=
-            (msgBytesWithChecksum params mStar.toList (FixedBytes.length_toList mStar) i₀).isLt
-          omega)) =
-      (wotsSignFixed spec params hspec sk m₁ seed adrs i₀).toList) :
-    let k₀ : Fin (params.w - 1) :=
-      ⟨(msgBytesWithChecksum params m₁.toList (FixedBytes.length_toList m₁) i₀).val - 1,
-        by have := (msgBytesWithChecksum params m₁.toList (FixedBytes.length_toList m₁) i₀).isLt
-           omega⟩
-    wotsInvHit spec params adrs seed sk i₀ k₀ mStar σStar = true := by
-  intro k₀
-  have hle : (msgBytesWithChecksum params mStar.toList (FixedBytes.length_toList mStar) i₀).val ≤
-      k₀.val := by dsimp only [k₀]; omega
-  have hdiff :
-      (msgBytesWithChecksum params m₁.toList (FixedBytes.length_toList m₁) i₀).val -
-        (msgBytesWithChecksum params mStar.toList (FixedBytes.length_toList mStar) i₀).val =
-      (k₀.val - (msgBytesWithChecksum params mStar.toList
-        (FixedBytes.length_toList mStar) i₀).val) + 1 := by dsimp only [k₀]; omega
-  have hpos :
-      (msgBytesWithChecksum params mStar.toList (FixedBytes.length_toList mStar) i₀).val +
-        (k₀.val - (msgBytesWithChecksum params mStar.toList
-          (FixedBytes.length_toList mStar) i₀).val) = k₀.val := by dsimp only [k₀]; omega
-  have hk₁ : (msgBytesWithChecksum params m₁.toList (FixedBytes.length_toList m₁) i₀).val =
-      k₀.val + 1 := by dsimp only [k₀]; omega
-  have hcs := chain_succ spec (σStar i₀).toList
-    (msgBytesWithChecksum params mStar.toList (FixedBytes.length_toList mStar) i₀).val
-    (k₀.val - (msgBytesWithChecksum params mStar.toList (FixedBytes.length_toList mStar) i₀).val)
-    seed.toList (wotsChainADRS params adrs i₀) (params.chain_bound (by omega))
-  simp only [hpos] at hcs
-  have hstep :
-      chainStep spec seed.toList (wotsChainADRS params adrs i₀)
-        ⟨k₀.val, params.chain_bound (by omega)⟩
-        (chain spec (σStar i₀).toList
-          (msgBytesWithChecksum params mStar.toList (FixedBytes.length_toList mStar) i₀).val
-          (k₀.val - (msgBytesWithChecksum params mStar.toList
-            (FixedBytes.length_toList mStar) i₀).val) seed.toList
-          (wotsChainADRS params adrs i₀) (params.chain_bound (by omega))) =
-      chain spec (sk i₀).toList 0 (k₀.val + 1) seed.toList (wotsChainADRS params adrs i₀)
-        (params.chain_bound (by omega)) := by
-    rw [← hcs]
-    simp only [wotsSignFixed, toList_wotsChainFixed, hdiff] at heq
-    simp only [hk₁] at heq
-    exact heq
-  simp only [wotsInvHit, hle, ↓reduceDIte, hstep, decide_true]
 
 private theorem eval_wotsChainInversionGame_wotsChainInverter (spec : WOTSHashSpec)
     (params : WOTSParams) (hspec : spec.n = params.n) (adrs : ADRS) {State : Type}
@@ -916,52 +767,38 @@ private theorem eval_wotsChainInversionGame_wotsChainInverter (spec : WOTSHashSp
   refine PMF.bind_congr_on_support _ _ _ fun seed _ => ?_
   pmf_hoist (PMF.uniformOfFintype (Fin (params.w - 1)))
   pmf_hoist (PMF.uniformOfFintype (Fin params.len))
-  refine PMF.bind_congr_on_support _ _ _ fun i _ =>
-    PMF.bind_congr_on_support _ _ _ fun k _ => ?_
-  conv_rhs => rw [← eval_sampleFixedBytesVec_update params.len params.n i]
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
-  refine PMF.bind_congr_on_support _ _ _ fun sk₀ _ =>
-    PMF.bind_congr_on_support _ _ _ fun otherSK _ => ?_
+  simp only [PMF.bind_bind]
+  refine eval_uniform_pair_sampleVec_update _ _ fun i k sk₀ otherSK => ?_
   set sk := Function.update otherSK i sk₀
-  have hpk : Function.update (wotsGenPKFixed spec params hspec otherSK seed adrs) i
-      (wotsChainFixed spec params hspec
-        (wotsChainFixed spec params hspec sk₀ 0 (k.val + 1) seed (wotsChainADRS params adrs i)
-          (params.chain_bound (by omega)))
-        (k.val + 1) (params.w - 1 - (k.val + 1)) seed (wotsChainADRS params adrs i)
-        (params.chain_bound (by omega))) = wotsGenPKFixed spec params hspec sk seed adrs := by
-    funext j
-    by_cases hj : j = i
-    · subst hj
-      simp only [Function.update_self, wotsGenPKFixed, sk]
-      refine FixedBytes.toList_injective ?_
-      simp only [toList_wotsChainFixed]
-      have hsum : (k.val + 1) + (params.w - 1 - (k.val + 1)) = params.w - 1 := by omega
-      simpa only [Nat.zero_add, hsum] using
+  set target := wotsChainFixed spec params hspec sk₀ 0 (k.val + 1) seed
+    (wotsChainADRS params adrs i) (params.chain_bound (by omega))
+  have hupd : ∀ {f : Fin params.len → FixedBytes params.n} {v}
+      (g : Fin params.len → FixedBytes params.n),
+      v.toList = (g i).toList → (∀ j, j ≠ i → f j = g j) → Function.update f i v = g :=
+    fun g hv hne => funext fun j => by
+      rcases eq_or_ne j i with rfl | hj
+      · exact FixedBytes.toList_injective (by simpa only [Function.update_self] using hv)
+      · simp only [Function.update_of_ne hj, hne j hj]
+  rw [hupd (wotsGenPKFixed spec params hspec sk seed adrs) (by
+      simpa only [wotsGenPKFixed, sk, target, Function.update_self, toList_wotsChainFixed,
+        Nat.zero_add, show k.val + 1 + (params.w - 1 - (k.val + 1)) = params.w - 1 by omega] using
         chain_add spec sk₀.toList 0 (k.val + 1) (params.w - 1 - (k.val + 1)) seed.toList
-          (wotsChainADRS params adrs j) (params.chain_bound (by omega))
-    · simp only [Function.update_of_ne hj, wotsGenPKFixed, sk]
-  rw [hpk]
+          (wotsChainADRS params adrs i) (params.chain_bound (by omega)))
+    (fun j hj => by simp only [wotsGenPKFixed, sk, Function.update_of_ne hj])]
   refine PMF.bind_congr_on_support _ _ _ fun ⟨m₁, st⟩ _ => ?_
   by_cases hhit : (msgBytesWithChecksum params m₁.toList (FixedBytes.length_toList m₁) i).val =
       k.val + 1
   · simp only [hhit, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind]
-    have hsig : Function.update (wotsSignFixed spec params hspec otherSK m₁ seed adrs) i
-        (wotsChainFixed spec params hspec sk₀ 0 (k.val + 1) seed (wotsChainADRS params adrs i)
-          (params.chain_bound (by omega))) = wotsSignFixed spec params hspec sk m₁ seed adrs := by
-      funext j
-      by_cases hj : j = i
-      · subst hj
-        simp only [Function.update_self, wotsSignFixed, sk]
-        exact FixedBytes.toList_injective (by simp only [toList_wotsChainFixed, hhit])
-      · simp only [Function.update_of_ne hj, wotsSignFixed, sk]
-    rw [hsig]
+    rw [hupd (wotsSignFixed spec params hspec sk m₁ seed adrs) (by
+        simp only [wotsSignFixed, sk, target, Function.update_self, toList_wotsChainFixed, hhit])
+      (fun j hj => by simp only [wotsSignFixed, sk, Function.update_of_ne hj])]
     refine PMF.bind_congr_on_support _ _ _ fun ⟨mStar, σStar⟩ _ => ?_
     by_cases hlt : (msgBytesWithChecksum params mStar.toList
         (FixedBytes.length_toList mStar) i).val ≤ k.val <;>
-      simp only [hlt, ↓reduceDIte, wotsInvHit, PMF.pure_bind, toList_wotsChainFixed, sk,
+      simp only [hlt, ↓reduceDIte, wotsInvHit, PMF.pure_bind, target, toList_wotsChainFixed, sk,
         Function.update_self]
-  · simp only [hhit, ↓reduceIte, ProbComp.eval_pure, PMF.pure_bind, toList_wotsChainFixed, sk,
-      Function.update_self]
+  · simp only [hhit, ↓reduceIte, ProbComp.eval_pure, PMF.pure_bind, target, toList_wotsChainFixed,
+      sk, Function.update_self]
 
 /-- **Concrete WOTS+ one-time EUF-CMA reduction**: for every two-stage one-time forger `A`,
 the probability of forging a fresh WOTS+ signature is bounded by `len * (w - 1)` times the
@@ -978,68 +815,34 @@ theorem wotsPlus_oneTime_eufCma_bound (spec : WOTSHashSpec) (params : WOTSParams
         (wotsChainTCRFinder spec params hspec adrs A)) := by
   let : Nonempty (Fin params.len) := ⟨⟨0, params.len_pos⟩⟩
   let : Nonempty (Fin (params.w - 1)) := ⟨⟨0, params.w_sub_one_pos⟩⟩
-  rw [Game.succProbability_le_iff_apply_true_le, ENNReal.coe_add, ENNReal.coe_mul,
-    Game.succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
-    Game.succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
-    eval_wotsChainInversionGame_wotsChainInverter]
+  refine succProbability_le_natMul_add ?_
+  rw [eval_wotsChainInversionGame_wotsChainInverter]
   simp only [wotsOneTimeEufCmaGame, wotsChainTCRGame, wotsChainTCRFinder,
     ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform, PMF.bind_bind, PMF.pure_bind]
-  rw [ENNReal.coe_natCast, Nat.cast_mul]
   refine PMF.bind_apply_le_mul_add _ _ _ _ _ _ fun seed =>
     PMF.bind_apply_le_mul_add _ _ _ _ _ _ fun sk =>
       PMF.bind_apply_le_mul_add _ _ _ _ _ _ fun ⟨m₁, st⟩ => ?_
-  set pk := wotsGenPKFixed spec params hspec sk seed adrs
-  set σ₁ := wotsSignFixed spec params hspec sk m₁ seed adrs
-  have hinv_ge := PMF.tsum_double_fin_guard_le (k := params.len) (m := params.w - 1)
-    (ProbComp.eval (A.forge pk seed st σ₁))
-    (fun i k => (msgBytesWithChecksum params m₁.toList (FixedBytes.length_toList m₁) i).val =
-      k.val + 1)
-    (fun i k q => wotsInvHit spec params adrs seed sk i k q.1 q.2)
-    (fun i k => decide (chainStep spec seed.toList (wotsChainADRS params adrs i)
-      ⟨k.val, params.chain_bound (by omega)⟩ (zeroFixedBytes params.n).toList =
-      chain spec (sk i).toList 0 (k.val + 1) seed.toList (wotsChainADRS params adrs i)
-        (params.chain_bound (by omega))))
   simp_rw [apply_ite ProbComp.eval, ProbComp.eval_bind, ProbComp.eval_pure]
-  refine le_trans ?_ (add_le_add hinv_ge le_rfl)
-  rw [PMF.bind_apply, PMF.bind_apply, ← tsum_add]
-  refine tsum_le_tsum fun ⟨mStar, σStar⟩ => by
-    rw [← mul_add]
-    refine mul_le_mul_of_nonneg_left ?_ zero_le
-    by_cases hwin : mStar ≠ m₁ ∧
-        wotsVerify spec params (toByteListVec pk) mStar.toList (toByteListVec σStar) seed.toList
-          adrs = true
-    · obtain ⟨i₀, hfind, hlt₀⟩ := firstBackwardsIndex_isSome params
-        (FixedBytes.length_toList m₁) (FixedBytes.length_toList mStar)
-        (fun h => hwin.1 (FixedBytes.toList_injective h))
-      simp only [decide_eq_true hwin.1, hwin.2, Bool.and_self, PMF.pure_apply_self]
-      by_cases heq : chain spec (σStar i₀).toList
-          (msgBytesWithChecksum params mStar.toList (FixedBytes.length_toList mStar) i₀).val
-          ((msgBytesWithChecksum params m₁.toList (FixedBytes.length_toList m₁) i₀).val -
-            (msgBytesWithChecksum params mStar.toList (FixedBytes.length_toList mStar) i₀).val)
-          seed.toList (wotsChainADRS params adrs i₀)
-          (params.chain_bound (by
-            have := (msgBytesWithChecksum params m₁.toList (FixedBytes.length_toList m₁) i₀).isLt
-            have :=
-              (msgBytesWithChecksum params mStar.toList (FixedBytes.length_toList mStar) i₀).isLt
-            omega)) = (wotsSignFixed spec params hspec sk m₁ seed adrs i₀).toList
-      · let k₀ : Fin (params.w - 1) :=
-          ⟨(msgBytesWithChecksum params m₁.toList (FixedBytes.length_toList m₁) i₀).val - 1,
-            by have := (msgBytesWithChecksum params m₁.toList (FixedBytes.length_toList m₁) i₀).isLt
-               omega⟩
-        exact (PMF.one_le_sum_fin_pair_ite (i₀ := i₀) (j₀ := k₀) (by dsimp only [k₀]; omega)
-          (wotsInvHit_true_of_nondiverging spec params hspec adrs seed m₁ mStar sk σStar hlt₀
-            heq)).trans le_self_add
-      · have hd := decide_eq_true (wotsExtractTCR_wins_of_diverging spec params hspec adrs seed
-          m₁ mStar sk σStar hwin.1 hwin.2 hfind heq)
-        simp only [hd, PMF.pure_apply_self, le_add_self]
-    · have hfalse : (decide (mStar ≠ m₁) &&
-          wotsVerify spec params (toByteListVec pk) mStar.toList (toByteListVec σStar) seed.toList
-            adrs) = false := by
-        cases hv : wotsVerify spec params (toByteListVec pk) mStar.toList (toByteListVec σStar)
-            seed.toList adrs
-        · simp
-        · simp [show ¬ mStar ≠ m₁ from fun h => hwin ⟨h, hv⟩]
-      simp only [hfalse, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, zero_le]
+  refine PMF.bind_pure_le_double_fin_guard_add (k := params.len) (m := params.w - 1) _ _ _ _ _ _
+    fun ⟨mStar, σStar⟩ hwin => ?_
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at hwin
+  obtain ⟨i₀, hfind, hlt₀⟩ := firstBackwardsDigit_isSome
+    (wots_msgBytesWithChecksum_exists_gt params (FixedBytes.length_toList m₁)
+      (FixedBytes.length_toList mStar) fun h => hwin.1 (FixedBytes.toList_injective h.symm))
+  set d₁ := (msgBytesWithChecksum params m₁.toList (FixedBytes.length_toList m₁) i₀).val
+  set dStar := (msgBytesWithChecksum params mStar.toList (FixedBytes.length_toList mStar) i₀).val
+  have hd₁_lt := (msgBytesWithChecksum params m₁.toList (FixedBytes.length_toList m₁) i₀).isLt
+  by_cases heq : chain spec (σStar i₀).toList dStar (d₁ - dStar)
+      seed.toList (wotsChainADRS params adrs i₀) (params.chain_bound (by omega)) =
+      (wotsSignFixed spec params hspec sk m₁ seed adrs i₀).toList
+  · refine Or.inl ⟨i₀, ⟨d₁ - 1, by omega⟩, by change d₁ = d₁ - 1 + 1; omega, ?_⟩
+    simp only [wotsInvHit, dStar, show dStar ≤ d₁ - 1 by omega, ↓reduceDIte, decide_eq_true_eq,
+      chain_eq_iterChain]
+    simpa only [d₁, dStar, extendStep_of_lt _ (params.chain_bound (x := d₁ - 1) (by omega))] using
+      iterChain_step_of_eq (extendStep (chainStep spec seed.toList (wotsChainADRS params adrs i₀)))
+        hlt₀ (by simpa only [chain_eq_iterChain, wotsSignFixed, toList_wotsChainFixed] using heq)
+  · exact Or.inr (decide_eq_true (wotsExtractTCR_wins_of_diverging spec params hspec adrs seed
+      m₁ mStar sk σStar hwin.2 hfind hlt₀ heq))
 
 /-- **Fixed-parameter strict-PPT efficiency certificate for `wotsChainInverter`**.
 For fixed `params`, the finite-domain WOTS+ chaining, public-key, and signing maps are certified

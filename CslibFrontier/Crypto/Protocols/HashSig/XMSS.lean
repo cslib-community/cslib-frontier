@@ -303,35 +303,19 @@ private theorem findLTreeLoopCollision_spec (spec : XMSSHashSpec) {seed : List B
     (hne : xs ≠ ys)
     (hsame : ltreeLoop spec seed adrs height fuel xs = ltreeLoop spec seed adrs height fuel ys) :
     (findLTreeLoopCollision spec seed adrs height fuel xs ys).wins spec seed = true := by
+  have hsing : ∀ {height f} {xs ys : List (List Byte)},
+      0 < xs.length → xs.length = ys.length → xs.length ≤ 1 → xs ≠ ys →
+      ltreeLoop spec seed adrs height f xs = ltreeLoop spec seed adrs height f ys → False := by
+    intro height f xs ys hpos hlen hle1 hne hsame
+    obtain ⟨a, rfl⟩ := List.length_eq_one_iff.mp (by omega : xs.length = 1)
+    obtain ⟨b, rfl⟩ := List.length_eq_one_iff.mp (by omega : ys.length = 1)
+    cases f <;> simp only [ltreeLoop, List.length_singleton, le_refl, ↓reduceIte,
+      List.headD_cons] at hsame <;> exact hne (congrArg (fun z => [z]) hsame)
   induction fuel generalizing height xs ys with
-  | zero =>
-    cases xs with
-    | nil => simp at hpos
-    | cons a as =>
-      cases ys with
-      | nil => simp at hlen
-      | cons b bs =>
-        simp only [List.length_cons] at hfuel hlen
-        have has : as = [] := List.length_eq_zero_iff.mp (by omega)
-        have hbs : bs = [] := List.length_eq_zero_iff.mp (by omega)
-        subst has; subst hbs
-        simp only [ltreeLoop, List.headD_cons] at hsame
-        exact absurd (congrArg (fun z => [z]) hsame) hne
+  | zero => exact (hsing hpos hlen (by omega) hne hsame).elim
   | succ f ih =>
     by_cases hle1 : xs.length ≤ 1
-    · cases xs with
-      | nil => simp at hpos
-      | cons a as =>
-        cases ys with
-        | nil => simp at hlen
-        | cons b bs =>
-          simp only [List.length_cons] at hle1 hlen
-          have has : as = [] := List.length_eq_zero_iff.mp (by omega)
-          have hbs : bs = [] := List.length_eq_zero_iff.mp (by omega)
-          subst has; subst hbs
-          simp only [ltreeLoop, List.length_singleton, le_refl, ↓reduceIte,
-            List.headD_cons] at hsame
-          exact absurd (congrArg (fun z => [z]) hsame) hne
+    · exact (hsing hpos hlen hle1 hne hsame).elim
     · have hyle1 : ¬ ys.length ≤ 1 := by omega
       simp only [ltreeLoop, hle1, hyle1, ↓reduceIte] at hsame
       simp only [findLTreeLoopCollision]
@@ -400,8 +384,8 @@ theorem xmssNode_length (spec : XMSSHashSpec) (params : XMSSParams) {seed : List
 @[expose] def xmssAuthPath (spec : XMSSHashSpec) (params : XMSSParams) (seed : List Byte)
     (layer : Fin (2 ^ 32)) (tree : Fin (2 ^ 64)) (leaves : Fin (2 ^ params.h) → List Byte)
     (idx : Fin (2 ^ params.h)) : Fin params.h → List Byte := fun l =>
-  xmssNode spec params seed layer tree leaves l.val (merkleSiblingPos (idx.val / 2 ^ l.val))
-    (Nat.le_of_lt l.isLt) (merkleSiblingPos_lt l.isLt (div_two_pow_lt idx.isLt))
+  xmssNode spec params seed layer tree leaves l.val (merkleSibling (idx.val / 2 ^ l.val))
+    (Nat.le_of_lt l.isLt) (merkleSibling_lt l.isLt (div_two_pow_lt idx.isLt))
 
 /-- Climb `k` levels up an XMSS Merkle authentication path starting from leaf digest `leaf`. -/
 @[expose] def xmssClimb (spec : XMSSHashSpec) (params : XMSSParams) (seed : List Byte)
@@ -522,21 +506,18 @@ private theorem findXMSSClimbCollision_spec (spec : XMSSHashSpec) (params : XMSS
       have hhonStep := xmssClimb_authPath spec params seed layer tree leaves idx (l + 1) hk
       simp only [xmssClimb] at hhonStep hsame
       rw [xmssClimb_authPath spec params seed layer tree leaves idx l (by omega)] at hhonStep
-      have hcurLen : curL.length = spec.n :=
-        xmssClimb_length spec params hs layer tree idx hleaf hpath l _
-      have hhonLen : honL.length = spec.n := xmssNode_length spec params hs layer tree hlv ..
-      have hsibLen : (path ⟨l, by omega⟩).length = spec.n := hpath _
+      have hcurLen := xmssClimb_length spec params hs layer tree idx hleaf hpath l (by omega)
+      have hhonLen := xmssNode_length spec params hs layer tree hlv l (idx.val / 2 ^ l) (by omega)
+        (div_two_pow_lt idx.isLt)
       have hhonSibLen :
           (xmssAuthPath spec params seed layer tree leaves idx ⟨l, by omega⟩).length = spec.n :=
         xmssNode_length spec params hs layer tree hlv ..
-      by_cases heven : (idx.val / 2 ^ l) % 2 = 0
-      · simp only [heven, ↓reduceIte] at hsame hhonStep ⊢
-        simp only [XMSSCollision.wins, Bool.false_eq_true, ↓reduceIte, decide_eq_true_eq]
-        exact ⟨fun heq => hcur (Prod.mk.inj heq).1, hcurLen, hsibLen, hhonLen, hhonSibLen,
+      by_cases heven : (idx.val / 2 ^ l) % 2 = 0 <;>
+        simp only [heven, ↓reduceIte, XMSSCollision.wins, Bool.false_eq_true,
+          decide_eq_true_eq] at hsame hhonStep ⊢
+      · exact ⟨fun h => hcur (Prod.mk.inj h).1, hcurLen, hpath _, hhonLen, hhonSibLen,
           hsame.trans hhonStep.symm⟩
-      · simp only [heven, ↓reduceIte] at hsame hhonStep ⊢
-        simp only [XMSSCollision.wins, Bool.false_eq_true, ↓reduceIte, decide_eq_true_eq]
-        exact ⟨fun heq => hcur (Prod.mk.inj heq).2, hsibLen, hcurLen, hhonSibLen, hhonLen,
+      · exact ⟨fun h => hcur (Prod.mk.inj h).2, hpath _, hcurLen, hhonSibLen, hhonLen,
           hsame.trans hhonStep.symm⟩
 
 /-- Deterministic combined L-tree + Merkle collision extractor for XMSS: given a candidate WOTS+
