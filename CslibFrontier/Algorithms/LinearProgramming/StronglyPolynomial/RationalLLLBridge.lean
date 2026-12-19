@@ -24,9 +24,9 @@ This module unifies the rational lattice reduction backend of Appendix A of
 [OpenAI2026StronglyPolynomialLP] directly onto `Cslib.Algorithms.LatticeReduction.lll`
 (`CslibFrontier.Algorithms.LatticeReduction.LLL`), eliminating any duplicate LLL implementation:
 
-1. **Dirichlet graph lattice** (`graphVector`, `graph_short_witness`, `decode_short_graphVector`,
+1. **Dirichlet graph lattice** (`graphVector`, `graph_short_witness`,
    `graphGenerators`, `graphGenerators_independent`, `mem_graphLattice_iff`,
-   `graph_reduced_first_short`, `reducedGraph_approximates`): relates any `(3 / 4)`-LLL-reduced
+   `graph_reduced_first_short`): relates any `(3 / 4)`-LLL-reduced
    basis (`Cslib.Algorithms.LatticeReduction.IsReduced (3 / 4)`) of the Dirichlet graph lattice to
    simultaneous rational approximation within `1 / (8 p M)`.
 2. **Rational-to-integer scaling and `Cslib` LLL backend** (`gramSchmidt_scale`,
@@ -57,8 +57,8 @@ This module unifies the rational lattice reduction backend of Appendix A of
 
 ## Main results
 
-* `Cslib.Algorithms.LinearProgramming.StronglyPolynomial.graph_reduced_first_short`,
-  `Cslib.Algorithms.LinearProgramming.StronglyPolynomial.reducedGraph_approximates`: short-vector
+* `Cslib.Algorithms.LinearProgramming.StronglyPolynomial.graph_short_witness`,
+  `Cslib.Algorithms.LinearProgramming.StronglyPolynomial.graph_reduced_first_short`: short-vector
   approximation from any `Cslib.Algorithms.LatticeReduction.IsReduced (3 / 4)` graph basis.
 * `Cslib.Algorithms.LinearProgramming.StronglyPolynomial.reduceInteger_spec`,
   `Cslib.Algorithms.LinearProgramming.StronglyPolynomial.reduceRational_spec`: `(3 / 4)`-LLL

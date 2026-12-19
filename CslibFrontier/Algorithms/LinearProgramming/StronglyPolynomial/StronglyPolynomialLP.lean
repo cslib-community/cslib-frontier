@@ -41,16 +41,16 @@ polynomial query bounds:
   complementary full-row-rank rational matrices `(D, E)` using at most
   `subspaceMinorCallsPolynomial.eval n` minor requests.
 - `stronglyPolyPresentationDecision`, `stronglyPolyPresentationDecision_correct`,
-  `stronglyPolyPresentationRun_minorCalls`: presentation-level marked-coordinate subspace oracle.
+  `stronglyPolyPresentationMinorCalls_le`: presentation-level marked-coordinate subspace oracle.
 - `stronglyPolyFeasibility`, `stronglyPolyFeasibility_spec`: computable rational LP feasibility
   solver making exact `m + 1` subspace queries and at most
   `(m + 1) * subspaceMinorCallsPolynomial.eval (m + 1)` total minor requests, returning either a
   primal feasible point `A *ᵥ x ≤ b` or a normalized sparse Farkas certificate
   `SparseCertificate A b y ∧ b ⬝ᵥ y = -1`.
-- `stronglyPolyOptimization`, `stronglyPolyOptimization_spec`: two-feasibility-call rational LP
-  optimization solver returning a verified `OptimizationReply A b c` (sparse infeasibility
-  certificate, certified optimal primal–dual pair, or feasible base point with unit-gain
-  recession ray).
+- `stronglyPolyOptimization`, `stronglyPolyOptimization_calls_le_two`: two-feasibility-call
+  rational LP optimization solver returning a verified `OptimizationReply A b c` (sparse
+  infeasibility certificate, certified optimal primal–dual pair, or feasible base point with
+  unit-gain recession ray).
 
 ## Scope Note
 
