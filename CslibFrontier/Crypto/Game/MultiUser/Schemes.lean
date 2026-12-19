@@ -10,14 +10,12 @@ module
 public import CslibFrontier.Crypto.Computational.Encryption.Authenticated.IntegrityAndCCA
 public import CslibFrontier.Crypto.Computational.Encryption.Hybrid
 public import CslibFrontier.Crypto.Computational.MAC
-public import CslibFrontier.Crypto.Computational.PseudorandomFunction.MultiKey
 public import CslibFrontier.Crypto.Computational.WordSignature
 public import CslibFrontier.Crypto.Game.MultiUser
 public import CslibFrontier.Crypto.Game.MultiUser.Forgery
 public import CslibFrontier.Crypto.Game.MultiUser.Sample
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Tactic.RealizePPT
-import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Canonical Multi-User Security Instantiations
@@ -27,38 +25,33 @@ This module instantiates the generic multi-user hybrid and guessing reduction en
 `CslibFrontier.Crypto.Game.MultiUser.Forgery`) across canonical cryptographic primitives without
 duplicating hybrid or guessing proofs:
 
-1. **`PRF-MU`**: Connects the existing single-port poly-key PRF experiments
-   (`prfPolyMultiRealGame`, `prfPolyMultiIdealGame` from
-   `CslibFrontier.Crypto.Computational.PseudorandomFunction.MultiKey`) directly to `muOracleGame`
-   and exposes `PRFMUOver`, `PRFMU`, and asymptotic `PseudorandomFunctionOver.prfMU` /
-   `PseudorandomFunction.prfMU`.
-2. **`IND-CPA-MU` (`SymmetricCipher`)**: Lifts `SymmetricCipher.cpaGame` directly via
+1. **`IND-CPA-MU` (`SymmetricCipher`)**: Lifts `SymmetricCipher.cpaGame` directly via
    `muOracleGame`, providing `cpaMUGame`, `INDCPAMU`, certified hybrid reduction
    `cpaMUToSingleHybrid` (`isOraclePPT_cpaMUToSingleHybrid`), concrete `≤ users n * single` bounds
    in `ℝ≥0`, dyadic strict-PPT bounds, and `SymmetricCipher.INDCPA.indcpaMU`.
-3. **`INT-CTXT-MU` and `AEAD-MU` (`SymmetricCipher`)**: Lifts `SymmetricCipher.ciGame` via
+2. **`INT-CTXT-MU` and `AEAD-MU` (`SymmetricCipher`)**: Lifts `SymmetricCipher.ciGame` via
    `MUForgeSpec` (`ciForgeSpec`), proving exact single-user equivalence
    (`eval_singleForgeGame_ciForgeSpec`), `ciMUGame`, `CiphertextIntegrityMU`, certified guessing
    reduction `ciMUToSingle` (`isOraclePPT_ciMUToSingle`), concrete `ℝ≥0` guessing bounds,
    `CiphertextIntegrity.ciphertextIntegrityMU`, `AuthenticatedEncryptionMU`, and
    `AuthenticatedEncryption.authenticatedEncryptionMU`.
-4. **`EUF-CMA-MU` and `SUF-CMA-MU` (`WordSignatureScheme`, `SignatureScheme`, `MACScheme`)**:
+3. **`EUF-CMA-MU` and `SUF-CMA-MU` (`WordSignatureScheme`, `SignatureScheme`, `MACScheme`)**:
    Instantiates `MUForgeSpec` for unrestricted and fixed-length digital signatures and for strong
    and fresh-message MACs, providing concrete `≤ users n * single` bounds in `ℝ≥0`, explicit strict
    oracle-PPT guessing reduction certificates, and asymptotic single-implies-MU theorems.
-5. **`KEM-MU` (`Encryption.KEMINDCPA`)**: Lifts `Encryption.kemRealGame` and
+4. **`KEM-MU` (`Encryption.KEMINDCPA`)**: Lifts `Encryption.kemRealGame` and
    `Encryption.kemIdealGame` directly via `muSampleGame` (`MultiUser.Sample`), providing
    `kemMURealGame`, `kemMUIdealGame`, `KEMINDCPAMU`, certified PPT hybrid reduction
    `kemMUToSingleHybrid`, concrete `ℝ≥0` bounds, and `Encryption.KEMINDCPA.kemINDCPAMU`.
 
-For the tight multi-user Encrypt-then-MAC AEAD composition theorem (with no extra `users n` loss
-between `MU` components and `MU` Encrypt-then-MAC), see
-`CslibFrontier.Crypto.Game.MultiUser.EncryptThenMAC`.
+For multi-key PRF security and its connection to `muOracleGame`
+(`eval_prfPolyMultiRealGame_eq_muOracleGame`), see
+`CslibFrontier.Crypto.Computational.PseudorandomFunction.MultiKey`. For the tight multi-user
+Encrypt-then-MAC AEAD composition theorem (with no extra `users n` loss between `MU` components
+and `MU` Encrypt-then-MAC), see `CslibFrontier.Crypto.Game.MultiUser.EncryptThenMAC`.
 
 ## Main definitions
 
-* `Cslib.Crypto.PRFMUOver`, `Cslib.Crypto.PRFMU`: multi-user PRF security on the canonical
-  single-port `prfPolyMultiRealGame` / `prfPolyMultiIdealGame` experiments.
 * `Cslib.Crypto.SymmetricCipher.cpaMUGame`, `INDCPAMU`, `cpaMUToSingleHybrid`: multi-user
   symmetric IND-CPA experiment, predicate, and hybrid reduction.
 * `Cslib.Crypto.SymmetricCipher.ciForgeSpec`, `ciMUGame`, `CiphertextIntegrityMU`, `ciMUToSingle`,
@@ -76,8 +69,6 @@ between `MU` components and `MU` Encrypt-then-MAC), see
 
 ## Main results
 
-* `Cslib.Crypto.eval_prfPolyMultiRealGame_eq_muOracleGame`,
-  `Cslib.Crypto.PseudorandomFunctionOver.prfMU`, `Cslib.Crypto.PseudorandomFunction.prfMU`.
 * `Cslib.Crypto.SymmetricCipher.isOraclePPT_cpaMUToSingleHybrid`,
   `Cslib.Crypto.SymmetricCipher.advantage_cpaMUGame_le_mul_unif`,
   `Cslib.Crypto.SymmetricCipher.INDCPA.indcpaMU`.
@@ -109,121 +100,7 @@ namespace Cslib.Crypto
 open Probability Turing.MultiTapeTM
 open scoped BigOperators NNReal
 
-/-! ### 1. Multi-User PRF (`PRF-MU`) -/
-
-section PRFMU
-
-private theorem eval_replicate_uniform {α : Type} [Fintype α] [Nonempty α] (m : ℕ) :
-    ProbComp.eval (OracleComp.replicate m (ProbComp.uniform α)) =
-      (PMF.uniformOfFintype (Fin m → α)).map List.ofFn := by
-  classical
-  induction m with
-  | zero =>
-    rw [OracleComp.replicate_zero, ProbComp.eval_pure]
-    ext xs
-    simp only [PMF.map_apply, PMF.pure_apply, PMF.uniformOfFintype_apply,
-      Fintype.card_unique, Nat.cast_one, inv_one]
-    rw [tsum_fintype, Finset.univ_unique, Finset.sum_singleton]
-    by_cases h : xs = [] <;> simp [h]
-  | succ m ih =>
-    rw [OracleComp.replicate_succ, ProbComp.eval_bind, ProbComp.eval_uniform]
-    simp only [ProbComp.eval_map, ih, PMF.map_comp, Function.comp_def]
-    have hprod :
-        ((PMF.uniformOfFintype α).bind fun x =>
-          (PMF.uniformOfFintype (Fin m → α)).bind fun f => PMF.pure (x, f)) =
-        PMF.uniformOfFintype (α × (Fin m → α)) := by
-      ext ⟨x, f⟩
-      simp only [PMF.bind_apply, PMF.pure_apply, PMF.uniformOfFintype_apply,
-        Fintype.card_prod, Nat.cast_mul, ENNReal.mul_inv (Or.inl (Nat.cast_ne_zero.mpr
-          Fintype.card_ne_zero)) (Or.inl (ENNReal.natCast_ne_top _))]
-      rw [tsum_eq_single x]
-      · rw [tsum_eq_single f]
-        · simp
-        · intro g hg
-          simp [hg.symm]
-      · intro y hy
-        simp [hy.symm]
-    have hcons :
-        (PMF.uniformOfFintype (Fin (m + 1) → α)).map List.ofFn =
-        (PMF.uniformOfFintype (α × (Fin m → α))).map (fun p => p.1 :: List.ofFn p.2) := by
-      relabel_uniform ← (Fin.consEquiv (fun _ : Fin (m + 1) => α)) with p
-      simp only [Fin.consEquiv_apply, List.ofFn_succ, Fin.cons_zero, Fin.cons_succ]
-    rw [hcons, ← hprod]
-    simp [PMF.map, Function.comp_def]
-
-private theorem list_getD_ofFn {α : Type*} {m : ℕ} (f : Fin m → α) (d : α) (u : ℕ)
-    (hu : u < m) : (List.ofFn f).getD u d = f ⟨u, hu⟩ := by
-  simp [List.getD_eq_getElem?_getD, hu]
-
-/-- The canonical real poly-key PRF experiment `prfPolyMultiRealGame` has the exact law of the
-generic multi-user oracle game `muOracleGame` with independent uniform `n`-bit keys. -/
-theorem eval_prfPolyMultiRealGame_eq_muOracleGame (inLen users : ℕ → ℕ)
-    (family : List Bool → List Bool → List Bool) (adversary : OracleDistinguisher) (n : ℕ) :
-    ProbComp.eval (prfPolyMultiRealGame inLen users family adversary n) =
-      ProbComp.eval (muOracleGame users BitString.sampleList
-        (fun n k (req : Unit × List Bool) => pure (prfOracle family (inLen n) k req.2))
-        adversary n) := by
-  rw [eval_prfPolyMultiRealGame]
-  have hrep :
-      ProbComp.eval (OracleComp.replicate (users n) (BitString.sampleList n)) =
-        (PMF.uniformOfFintype (Fin (users n) → BitString n)).map
-          (fun f => List.ofFn fun i => List.ofFn (f i)) := by
-    rw [eval_replicate_map (ProbComp.uniform (BitString n)) (BitString.sampleList n) List.ofFn
-      (by rw [BitString.eval_sampleList, BitString.uniformList, ProbComp.eval_uniform]),
-      eval_replicate_uniform, PMF.map_comp]
-    congr 1 with f : 1
-    simp [Function.comp_def, List.map_ofFn]
-  simp only [muOracleGame, ProbComp.eval_bind, hrep, PMF.bind_map, ProbOracleComp.eval_run,
-    Function.comp_def]
-  congr 1 with keys : 1
-  congr 2 with req : 1
-  by_cases hu : (decodeMultiKeyRequest req.2).1 < users n
-  · simp only [hu, ↓reduceDIte, ↓reduceIte, ProbComp.eval_pure]
-    rw [list_getD_ofFn (fun i => List.ofFn (keys i)) [] _ hu]
-  · simp [hu, ProbComp.eval_pure]
-
-/-- Multi-user PRF security (`PRF-MU`) for a general-domain function family on `users n`
-independent keys, defined on the generic `muOracleGame` real experiment vs. the canonical
-independent-table ideal experiment `prfPolyMultiIdealGame`. -/
-@[expose] def PRFMUOver (inLen outLen users : ℕ → ℕ)
-    (family : List Bool → List Bool → List Bool) : Prop :=
-  Game.Indistinguishable
-    (fun adversary n => ProbComp.eval (muOracleGame users BitString.sampleList
-      (fun n k (req : Unit × List Bool) => pure (prfOracle family (inLen n) k req.2))
-      adversary n))
-    (fun adversary n => ProbComp.eval (prfPolyMultiIdealGame inLen outLen users adversary n))
-    (IsOraclePPT encBool)
-
-/-- Multi-user PRF security (`PRF-MU`) for a length-preserving (`n`-bit input, `n`-bit output)
-function family on `users n` independent keys. -/
-abbrev PRFMU (users : ℕ → ℕ) (family : List Bool → List Bool → List Bool) : Prop :=
-  PRFMUOver id id users family
-
-/-- **Asymptotic `PRF-MU` security**: any `PseudorandomFunctionOver` family satisfies `PRFMUOver`
-on `muOracleGame` for every unary polynomial-time input-length schedule `inLen` and user count
-`users`. -/
-theorem PseudorandomFunctionOver.prfMU {inLen outLen users : ℕ → ℕ}
-    {family : List Bool → List Bool → List Bool}
-    (hfamily : PseudorandomFunctionOver inLen outLen family)
-    (hIn : ComputableInPolyTime inLen encUnary encUnary)
-    (husers : ComputableInPolyTime users encUnary encUnary) :
-    PRFMUOver inLen outLen users family := by
-  intro adversary hadversary
-  have h := hfamily.multiKey hIn husers adversary hadversary
-  simpa only [eval_prfPolyMultiRealGame_eq_muOracleGame] using h
-
-/-- **Asymptotic length-preserving `PRF-MU` security**: any `PseudorandomFunction` satisfies
-`PRFMU users` for every unary polynomial-time user count `users : ℕ → ℕ`. -/
-theorem PseudorandomFunction.prfMU {users : ℕ → ℕ}
-    {family : List Bool → List Bool → List Bool}
-    (hfamily : PseudorandomFunction family)
-    (husers : ComputableInPolyTime users encUnary encUnary) :
-    PRFMU users family :=
-  PseudorandomFunctionOver.prfMU hfamily ComputableInPolyTime.id' husers
-
-end PRFMU
-
-/-! ### 2. Multi-User Symmetric `IND-CPA-MU`, `INT-CTXT-MU`, and `AEAD-MU` -/
+/-! ### 1. Multi-User Symmetric `IND-CPA-MU`, `INT-CTXT-MU`, and `AEAD-MU` -/
 
 namespace SymmetricCipher
 
@@ -475,7 +352,7 @@ theorem AuthenticatedEncryption.authenticatedEncryptionMU {E : SymmetricCipher}
 
 end SymmetricCipher
 
-/-! ### 3. Multi-User Digital Signatures (`EUF-CMA-MU`) -/
+/-! ### 2. Multi-User Digital Signatures (`EUF-CMA-MU`) -/
 
 /-- Encoding of a multi-user pair forgery `(target, (msg, sigOrTag))`: unary target user index,
 message bit word, and signature or MAC tag bit word. -/
@@ -694,7 +571,7 @@ theorem EUFCMA.eufCmaMU {S : SignatureScheme} (h : S.EUFCMA) {users : ℕ → �
 
 end SignatureScheme
 
-/-! ### 4. Multi-User MAC Unforgeability (`SUF-CMA-MU` and `EUF-CMA-MU`) -/
+/-! ### 3. Multi-User MAC Unforgeability (`SUF-CMA-MU` and `EUF-CMA-MU`) -/
 
 namespace MACScheme
 
@@ -920,7 +797,7 @@ theorem EUFCMA.eufCmaMU {M : MACScheme} (h : M.EUFCMA) {users : ℕ → ℕ}
 
 end MACScheme
 
-/-! ### 5. Multi-User Key Encapsulation (`KEM-MU`) -/
+/-! ### 4. Multi-User Key Encapsulation (`KEM-MU`) -/
 
 namespace Encryption
 

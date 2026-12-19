@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Game.MultiUser.Schemes
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Crypto.Game.Linear
+import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
@@ -94,11 +95,6 @@ private theorem list_getD_zipWith {α β γ : Type*} (f : α → β → γ) (xs 
     (List.zipWith f xs ys).getD u dc = f (xs.getD u da) (ys.getD u db) := by
   have hy : u < ys.length := hxy ▸ hu
   simp [List.getD_eq_getElem?_getD, hu, hy]
-
-private theorem getD_mem_of_length_eq {α : Type*} {xs : List α} {m u : ℕ} {d : α} {P : α → Prop}
-    (hlen : xs.length = m) (hmem : ∀ x ∈ xs, P x) (hu : u < m) : P (xs.getD u d) := by
-  have hlt : u < xs.length := hlen.symm ▸ hu
-  simpa [List.getD_eq_getElem?_getD, hlt] using hmem xs[u] (List.getElem_mem hlt)
 
 private structure EtMMUCaller where
   secParam : ℕ
@@ -279,7 +275,7 @@ theorem eval_cpaMUGame_encryptThenMAC (E : SymmetricCipher) (M : MACScheme)
         ProbOracleComp.interpret_query, ProbOracleComp.interpret_sample,
         decodeMultiKeyRequest_encode, PMF.monad_bind_eq_bind, PMF.monad_map_eq_map,
         PMF.monad_pure_eq_pure, PMF.bind_map, Function.comp_def]
-      have hkeMem := getD_mem_of_length_eq (d := []) hencLen hencMem hu
+      have hkeMem := hencMem _ (List.getD_mem [] (hencLen.symm ▸ hu))
       simp only [SymmetricCipher.cpaPairValid, Bool.and_eq_true, beq_iff_eq] at hv
       refine PMF.bind_congr_on_support _ _ _ fun c hc => ?_
       have hcEq : c.length = M.msgLen n := by
@@ -467,12 +463,10 @@ private theorem runWith_etmMUToMACMUHandler (E : SymmetricCipher) (M : MACScheme
           macKeys.getD (decodeMultiKeyRequest req.2).1 [])) :=
       list_getD_zipWith _ encKeys macKeys [] [] ([], []) (hencLen.trans hmacLen.symm)
         (hencLen.symm ▸ hu)
-    have hkeMem := getD_mem_of_length_eq (d := []) hencLen hencMem hu
-    have hkmMem := getD_mem_of_length_eq (d := []) hmacLen hmacMem hu
-    have hkmGet : (List.map (fun km => (([] : List Bool), km)) macKeys).getD
-        (decodeMultiKeyRequest req.2).1 ([], []) =
-        ([], macKeys.getD (decodeMultiKeyRequest req.2).1 []) := by
-      simp [List.getD_eq_getElem?_getD, hmacLen.symm ▸ hu]
+    have hkeMem := hencMem _ (List.getD_mem [] (hencLen.symm ▸ hu))
+    have hkmMem := hmacMem _ (List.getD_mem [] (hmacLen.symm ▸ hu))
+    have hkmGet := List.getD_map_of_lt (fun km => (([] : List Bool), km)) macKeys [] ([], [])
+      (hmacLen.symm ▸ hu)
     by_cases hlen : ((decodeMultiKeyRequest req.2).2.length == n) = true
     · simp only [hu, decide_true, hlen, Bool.and_self, ↓reduceIte, hzip, undelimit_encProd_encBits,
         dropDelimited_encProd_encBits, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
@@ -516,8 +510,9 @@ theorem succProbability_ciMUGame_encryptThenMAC_le (E : SymmetricCipher) (M : MA
     rw [hkey]
     exact eval_replicate_pair (E.keyGen n) (M.keyGen n)
       (fun ke km => (([] : List Bool), encProd encBits encBits (ke, km))) (users n)
-  have hrepMAC := eval_replicate_map (M.keyGen n) (M.sufForgeSpec.keyGen n)
-    (fun km => (([] : List Bool), km)) (by simp [MACScheme.sufForgeSpec]) (users n)
+  have hrepMAC := ProbComp.eval_replicate_map
+    (source := M.keyGen n) (encoded := M.sufForgeSpec.keyGen n)
+    (encode := fun km => (([] : List Bool), km)) (by simp [MACScheme.sufForgeSpec]) (users n)
   have hEx1 : (encryptThenMAC E M hctLen).ciForgeSpec.exposePK = false := rfl
   simp only [SymmetricCipher.ciMUGame, MACScheme.sufCmaMUGame, MUForgeSpec.muForgeGame,
     ProbOracleComp.eval_runState, hrepEtM, hrepMAC, hEx1, Bool.false_eq_true, ↓reduceIte,
@@ -538,22 +533,20 @@ theorem succProbability_ciMUGame_encryptThenMAC_le (E : SymmetricCipher) (M : MA
         ([], encProd encBits encBits (encKeys.getD target [], macKeys.getD target [])) :=
       list_getD_zipWith _ encKeys macKeys [] [] ([], []) (hencLen.trans hmacLen.symm)
         (hencLen.symm ▸ ht)
-    have hkmGet : (List.map (fun km => (([] : List Bool), km)) macKeys).getD target ([], []) =
-        ([], macKeys.getD target []) := by
-      simp [List.getD_eq_getElem?_getD, hmacLen.symm ▸ ht]
+    have hkmGet := List.getD_map_of_lt (fun km => (([] : List Bool), km)) macKeys [] ([], [])
+      (hmacLen.symm ▸ ht)
     simp only [ht, ↓reduceIte, hzip, hkmGet, encryptThenMAC, undelimit_encProd_encBits,
       dropDelimited_encProd_encBits, ProbComp.eval_pure]
     cases hframe : (encProd encBits encBits (undelimit ct, dropDelimited ct) == ct)
     · simp [Game.succProbability]
     · rw [contains_projectUserLog_macLogToEtMLog (beq_iff_eq.mp hframe)]
-      cases (undelimit ct).length == M.msgLen n
+      cases E.decrypt n (encKeys.getD target []) (undelimit ct)
       · simp [Game.succProbability]
-      · cases M.verify (macKeys.getD target []) (undelimit ct) (dropDelimited ct)
+      · simp only [Bool.true_and]
+        split_ifs with hcond
+        · simp only [Bool.and_eq_true] at hcond
+          simp only [hcond.1, hcond.2, Bool.true_and, Bool.and_true, Option.isSome_some, le_rfl]
         · simp [Game.succProbability]
-        · cases (projectUserLog target logs).contains (undelimit ct, dropDelimited ct)
-          · cases E.decrypt n (encKeys.getD target []) (undelimit ct) <;>
-              simp [Game.succProbability]
-          · simp [Game.succProbability]
   · simp [ht]
 
 /-! ### 3. Combined Tight Multi-User AEAD Composition Bounds and Asymptotic Theorems -/

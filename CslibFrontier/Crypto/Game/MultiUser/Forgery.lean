@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Game.Linear
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
@@ -21,6 +22,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
+import Mathlib.Data.List.GetD
 
 /-!
 # Generic Multi-User Forgery and Search Guessing Engine
@@ -410,7 +412,7 @@ theorem isOraclePPT_muForgeToSingle (spec : MUForgeSpec Out LogEntry)
 
 /-- Any strict-PPT forgery specification admits a polynomial-time uniform reply-length bound on
 all supported oracle replies under supported secret keys. -/
-theorem exists_muForge_reply_length_bound (spec : MUForgeSpec Out LogEntry)
+private theorem exists_muForge_reply_length_bound (spec : MUForgeSpec Out LogEntry)
     (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) spec.keyGen)
     (horacleReply : IsPPTOn encMUForgeOracleInput encBits
       (fun p => Prod.fst <$> spec.oracleStep p.1 p.2.1 p.2.2)) :
@@ -441,14 +443,12 @@ private theorem list_getD_splice {α : Type*} (pre post : List α) (x d : α) (u
       if u < pre.length then pre.getD u d
       else if u = pre.length then x
       else post.getD (u - pre.length - 1) d := by
-  simp only [List.getD_eq_getElem?_getD, List.getElem?_append]
   split_ifs with hlt heq
-  · rfl
-  · subst heq
-    simp
-  · have hpos : u - pre.length = (u - pre.length - 1) + 1 := by omega
-    rw [hpos]
-    simp
+  · exact List.getD_append pre (x :: post) d u hlt
+  · exact heq ▸ List.getD_append_cons_length pre post x d
+  · rw [List.getD_append_right pre (x :: post) d u (by omega)]
+    conv_lhs => rw [show u - pre.length = (u - pre.length - 1) + 1 by omega]
+    rfl
 
 private theorem runWith_muForgeHandlerAtSlot (spec : MUForgeSpec Out LogEntry) (users : ℕ → ℕ)
     (replyBound : ℕ → List Bool → ℕ) {n slot : ℕ}
@@ -582,12 +582,11 @@ theorem succProbability_muForgeGame_le_mul_single (spec : MUForgeSpec Out LogEnt
       ∀ step ∈ (ProbComp.eval (spec.oracleStep n kp.2 payload)).support,
         step.1.length ≤ replyBound n payload) :
     Game.succProbability (ProbComp.eval (spec.muForgeGame users A n)) ≤
-      (if 0 < users n then (capacity : ℝ≥0) else 0) *
+      (capacity : ℝ≥0) *
         Game.succProbability (ProbComp.eval (spec.singleForgeGame
           (spec.muForgeToSingle users sampleSlot replyBound defaultOut A) n)) := by
   by_cases hpos : 0 < users n
-  · simp only [hpos, ↓reduceIte]
-    let slotGame (slot : ℕ) : Game :=
+  · let slotGame (slot : ℕ) : Game :=
       if slot < users n then spec.muForgeSlotWin users replyBound A n slot
       else ProbComp.eval (do let kp ← spec.keyGen n; return spec.wins n kp.1 kp.2 [] defaultOut)
     have hsplit : Game.succProbability (ProbComp.eval (spec.muForgeGame users A n)) ≤
@@ -641,9 +640,8 @@ theorem succProbability_muForgeGame_le_mul_unif (spec : MUForgeSpec Out LogEntry
           (spec.muForgeToSingle users (muUniformSlot users) replyBound defaultOut A) n)) := by
   by_cases hpos : 0 < users n
   · have : NeZero (users n) := ⟨Nat.ne_of_gt hpos⟩
-    have h := spec.succProbability_muForgeGame_le_mul_single users (muUniformSlot users)
+    exact spec.succProbability_muForgeGame_le_mul_single users (muUniformSlot users)
       replyBound defaultOut A n (users n) le_rfl (fun _ => eval_muUniformSlot) hbound
-    simpa only [hpos, ↓reduceIte] using h
   · have hzero : users n = 0 := Nat.eq_zero_of_not_pos hpos
     simp [hzero, muForgeGame, Game.succProbability, pmf_norm]
 
@@ -661,10 +659,9 @@ theorem succProbability_muForgeGame_le_two_mul_dyadic (spec : MUForgeSpec Out Lo
           (spec.muForgeToSingle users (muDyadicSlot users) replyBound defaultOut A) n)) := by
   by_cases hpos : 0 < users n
   · refine le_two_mul_of_dyadic_bound hpos fun hcap => ?_
-    have h := spec.succProbability_muForgeGame_le_mul_single users (muDyadicSlot users)
+    exact spec.succProbability_muForgeGame_le_mul_single users (muDyadicSlot users)
       replyBound defaultOut A n (dyadicSize (users n - 1)) hcap
       (fun _ => eval_muDyadicSlot hpos) hbound
-    simpa only [hpos, ↓reduceIte] using h
   · have hzero : users n = 0 := Nat.eq_zero_of_not_pos hpos
     simp [hzero, muForgeGame, Game.succProbability, pmf_norm]
 

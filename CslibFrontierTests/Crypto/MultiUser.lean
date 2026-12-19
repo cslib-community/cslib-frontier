@@ -28,8 +28,6 @@ This test module provides checked witnesses for `CslibFrontier.Crypto.Game.Multi
    * `brokenConstCipher` (`SymmetricCipher`): an oracle-PPT attacker achieves exact `IND-CPA-MU`
      advantage `= 1` (refuting `INDCPAMU`) and exact `INT-CTXT-MU` success probability `= 1`
      (refuting `CiphertextIntegrityMU`).
-   * `brokenZeroPRF`: an oracle-PPT attacker achieves `PRF-MU` advantage `≥ 1 / 2` for every
-     `n ≥ 1` (refuting `PRFMU`).
    * `brokenAcceptSignature` (`WordSignatureScheme`): an oracle-PPT attacker achieves exact
      `EUF-CMA-MU` success probability `= 1` (refuting `EUFCMAMU`).
    * `brokenAcceptMAC` (`MACScheme`): an oracle-PPT attacker achieves exact `SUF-CMA-MU` success
@@ -239,212 +237,7 @@ theorem not_ciphertextIntegrityMU_brokenConstCipher :
       (by omega)]
   exact not_negligible_const one_ne_zero hconst
 
-/-! ### 3. Negative Attack Witness: Broken Constant-Output PRF (`PRF-MU`) -/
-
-/-- Trivially broken length-preserving PRF that always outputs the all-zero word of length
-`key.length`. -/
-@[expose] def brokenZeroPRF (key _ : List Bool) : List Bool :=
-  List.replicate key.length false
-
-/-- Checked `PRF-MU` attacker against `brokenZeroPRF`: queries user slot `0` on `0^n` and checks
-whether the reply equals `0^n`. -/
-@[expose] def brokenPRFMUAttack : OracleDistinguisher := fun n _ => do
-  let reply ← List.take n <$> ProbOracleComp.query
-    ((), encMultiKeyRequest (0, List.replicate n false))
-  return reply == List.replicate n false
-
-/-- `brokenPRFMUAttack` is a uniform strict oracle-PPT distinguisher. -/
-theorem isOraclePPT_brokenPRFMUAttack : IsOraclePPT encBool brokenPRFMUAttack := by
-  have hq : IsOraclePPTOn (Operation := Unit) (encProd encUnary encBits) encBits
-      (fun p : ℕ × List Bool =>
-        List.take p.1 <$> ProbOracleComp.query
-          ((), encMultiKeyRequest (0, List.replicate p.1 false))) :=
-    IsOraclePPTOn.query_take () (by realize_ppt [encMultiKeyRequest]) (by realize_ppt)
-  have hcmp : ComputableInPolyTime
-      (fun q : (ℕ × List Bool) × List Bool => q.2 == List.replicate q.1.1 false)
-      (encProd (encProd encUnary encBits) encBits) encBool := by
-    realize_ppt
-  exact IsOraclePPTOn.isOraclePPT (hq.bind_with hcmp.isOraclePPTOn)
-
-/-- `brokenPRFMUAttack` achieves `PRF-MU` advantage `≥ 1 / 2` against `brokenZeroPRF` for every
-`n ≥ 1` and `users n ≥ 1`. -/
-theorem advantage_brokenZeroPRF_prfMU_ge_half (users : ℕ → ℕ) {n : ℕ}
-    (hn : 0 < n) (hu : 0 < users n) :
-    (1 / 2 : ℝ≥0) ≤
-      Game.advantage
-        (ProbComp.eval (prfPolyMultiRealGame id users brokenZeroPRF brokenPRFMUAttack n))
-        (ProbComp.eval (prfPolyMultiIdealGame id id users brokenPRFMUAttack n)) := by
-  have hreal : ProbComp.eval (prfPolyMultiRealGame id users brokenZeroPRF brokenPRFMUAttack n) =
-      PMF.pure true := by
-    rw [eval_prfPolyMultiRealGame]
-    have hpt : ∀ keys : Fin (users n) → BitString n,
-        OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle fun request =>
-          let decoded := decodeMultiKeyRequest request.2
-          PMF.pure (if h : decoded.1 < users n then
-            prfOracle brokenZeroPRF n (List.ofFn (keys ⟨decoded.1, h⟩)) decoded.2 else []))
-          (brokenPRFMUAttack n []) = PMF.pure true := by
-      intro keys
-      have hdec : decodeMultiKeyRequest (encMultiKeyRequest (0, List.replicate n false)) =
-          (0, List.replicate n false) := decodeMultiKeyRequest_encode _
-      simp only [brokenPRFMUAttack, OracleComp.interpret_bind, OracleComp.interpret_map,
-        OracleComp.interpret_pure, ProbOracleComp.interpret_query, hdec, hu, ↓reduceDIte,
-        prfOracle, brokenZeroPRF, List.length_ofFn, List.length_replicate, ↓reduceIte,
-        PMF.monad_bind_eq_bind, PMF.monad_map_eq_map, PMF.monad_pure_eq_pure,
-        PMF.pure_bind, PMF.pure_map, List.take_replicate, min_self, beq_self_eq_true]
-    simp [hpt]
-  have hideal : Game.succProbability
-      (ProbComp.eval (prfPolyMultiIdealGame id id users brokenPRFMUAttack n)) ≤ 1 / 2 := by
-    have hdec : decodeMultiKeyRequest (encMultiKeyRequest (0, List.replicate n false)) =
-        (0, List.replicate n false) := decodeMultiKeyRequest_encode _
-    let zeroVec : BitString n := fun _ => false
-    have hzero : List.ofFn zeroVec = List.replicate n false := by
-      ext i
-      simp [zeroVec]
-    have hlaw : ProbComp.eval (prfPolyMultiIdealGame id id users brokenPRFMUAttack n) =
-        (PMF.uniformOfFintype (Fin (users n) → BitString n → BitString n)).map
-          (fun tables => tables ⟨0, hu⟩ zeroVec == zeroVec) := by
-      simp only [prfPolyMultiIdealGame, id_eq, ProbComp.eval_bind, ProbComp.eval_uniform,
-        ProbOracleComp.eval_run, ProbComp.eval_pure]
-      rw [PMF.map]
-      congr 1 with tables : 1
-      simp only [brokenPRFMUAttack, OracleComp.interpret_bind, OracleComp.interpret_map,
-        OracleComp.interpret_pure, ProbOracleComp.interpret_query, hdec, hu, ↓reduceDIte,
-        randomFunctionOracle, List.length_replicate, ↓reduceIte, PMF.monad_bind_eq_bind,
-        PMF.monad_map_eq_map, PMF.monad_pure_eq_pure, PMF.pure_bind, PMF.pure_map,
-        Function.comp_def, List.take_of_length_le List.length_ofFn.le]
-      have harg : BitString.ofList n (List.replicate n false) = zeroVec := by
-        ext i
-        simp [BitString.ofList, zeroVec]
-      congr 1
-      rw [harg]
-      simp only [← hzero]
-      by_cases heq : tables ⟨0, hu⟩ zeroVec = zeroVec
-      · simp [heq]
-      · have hne : List.ofFn (tables ⟨0, hu⟩ zeroVec) ≠ List.ofFn zeroVec :=
-          fun h => heq (List.ofFn_injective h)
-        simp [beq_eq_false_iff_ne.mpr heq, beq_eq_false_iff_ne.mpr hne]
-    rw [hlaw]
-    -- Under a uniform family of tables, the value at (⟨0, hu⟩, zeroVec) is uniform on BitString n,
-    -- which has cardinality 2^n ≥ 2.
-    have heval : ((PMF.uniformOfFintype (Fin (users n) → BitString n → BitString n)).map
-        (fun tables => tables ⟨0, hu⟩ zeroVec)) = PMF.uniformOfFintype (BitString n) := by
-      have hcard : ∀ y : BitString n,
-          (Finset.univ.filter fun f : Fin (users n) → BitString n → BitString n =>
-            f ⟨0, hu⟩ zeroVec = y).card * Fintype.card (BitString n) =
-            Fintype.card (Fin (users n) → BitString n → BitString n) := by
-        intro y
-        have hshift_card : ∀ y₁ y₂ : BitString n,
-            (Finset.univ.filter fun f : Fin (users n) → BitString n → BitString n =>
-              f ⟨0, hu⟩ zeroVec = y₁).card =
-            (Finset.univ.filter fun f : Fin (users n) → BitString n → BitString n =>
-              f ⟨0, hu⟩ zeroVec = y₂).card := by
-          intro y₁ y₂
-          refine Finset.card_bij (fun f _ u x =>
-              if u = ⟨0, hu⟩ ∧ x = zeroVec then y₂ else f u x) ?_ ?_ ?_
-          · intro f _
-            simp
-          · intro f₁ hf₁ f₂ hf₂ heq
-            simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hf₁ hf₂
-            funext u x
-            by_cases hux : u = ⟨0, hu⟩ ∧ x = zeroVec
-            · rcases hux with ⟨rfl, rfl⟩
-              exact hf₁.trans hf₂.symm
-            · have h := congrFun (congrFun heq u) x
-              simpa [hux] using h
-          · intro g hg
-            simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hg
-            refine ⟨fun u x => if u = ⟨0, hu⟩ ∧ x = zeroVec then y₁ else g u x, by simp, ?_⟩
-            funext u x
-            by_cases hux : u = ⟨0, hu⟩ ∧ x = zeroVec
-            · rcases hux with ⟨rfl, rfl⟩
-              simp [hg]
-            · simp [hux]
-        have hsum := Finset.card_eq_sum_card_fiberwise
-          (f := fun f : Fin (users n) → BitString n → BitString n => f ⟨0, hu⟩ zeroVec)
-          (s := Finset.univ) (t := Finset.univ) (fun _ _ => Finset.mem_univ _)
-        rw [Finset.card_univ] at hsum
-        rw [hsum]
-        have hconstSum : ∑ z : BitString n,
-            (Finset.univ.filter fun f : Fin (users n) → BitString n → BitString n =>
-              f ⟨0, hu⟩ zeroVec = z).card =
-            Fintype.card (BitString n) *
-              (Finset.univ.filter fun f : Fin (users n) → BitString n → BitString n =>
-                f ⟨0, hu⟩ zeroVec = y).card := by
-          rw [Finset.sum_congr rfl fun z _ => hshift_card z y, Finset.sum_const,
-            Finset.card_univ, smul_eq_mul]
-        rw [hconstSum, mul_comm]
-      ext y
-      simp only [PMF.map_apply, PMF.uniformOfFintype_apply, tsum_fintype]
-      rw [← Finset.sum_filter (s := Finset.univ)
-        (p := fun f : Fin (users n) → BitString n → BitString n => y = f ⟨0, hu⟩ zeroVec),
-        Finset.sum_const, nsmul_eq_mul]
-      have hfilt : (Finset.univ.filter fun f : Fin (users n) → BitString n → BitString n =>
-          y = f ⟨0, hu⟩ zeroVec) =
-          Finset.univ.filter fun f => f ⟨0, hu⟩ zeroVec = y := by
-        ext f
-        simp [eq_comm]
-      rw [hfilt]
-      have hne3 : (Fintype.card (Fin (users n) → BitString n → BitString n) : ENNReal) ≠ 0 :=
-        Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-      have hcast : ((Finset.univ.filter fun f : Fin (users n) → BitString n → BitString n =>
-          f ⟨0, hu⟩ zeroVec = y).card : ENNReal) * (Fintype.card (BitString n) : ENNReal) =
-          (Fintype.card (Fin (users n) → BitString n → BitString n) : ENNReal) := by
-        exact_mod_cast hcard y
-      rw [← hcast, ENNReal.mul_inv (Or.inl (by
-          intro h0
-          rw [h0, zero_mul] at hcast
-          exact hne3 hcast.symm)) (Or.inl (ENNReal.natCast_ne_top _)),
-        ← mul_assoc, ENNReal.mul_inv_cancel (by
-          intro h0
-          rw [h0, zero_mul] at hcast
-          exact hne3 hcast.symm) (ENNReal.natCast_ne_top _), one_mul]
-    have hcomp :
-        ((PMF.uniformOfFintype (Fin (users n) → BitString n → BitString n)).map
-          (fun tables => tables ⟨0, hu⟩ zeroVec == zeroVec)) =
-        (PMF.uniformOfFintype (BitString n)).map (fun v => v == zeroVec) := by
-      rw [← heval, PMF.map_comp]
-      rfl
-    rw [hcomp]
-    have hcard : 2 ≤ Fintype.card (BitString n) := by
-      rw [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
-      exact Nat.le_self_pow (Nat.ne_of_gt hn) 2
-    have htrueProb : ((PMF.uniformOfFintype (BitString n)).map (fun v => v == zeroVec)) true =
-        (Fintype.card (BitString n) : ENNReal)⁻¹ := by
-      simp only [PMF.map_apply, PMF.uniformOfFintype_apply]
-      rw [tsum_eq_single zeroVec]
-      · simp
-      · intro v hv
-        simp [beq_eq_false_iff_ne.mpr hv]
-    rw [Game.succProbability, htrueProb, ← ENNReal.coe_le_coe,
-      ENNReal.coe_toNNReal (ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr Fintype.card_ne_zero))]
-    have h2 : ((1 / 2 : ℝ≥0) : ENNReal) = (2 : ENNReal)⁻¹ := by
-      simp [one_div]
-    rw [h2]
-    exact ENNReal.inv_le_inv.mpr (by exact_mod_cast hcard)
-  rw [← NNReal.coe_le_coe, Game.coe_advantage, hreal]
-  have hrealSucc : (Game.succProbability (PMF.pure true) : ℝ) = 1 := by
-    simp [Game.succProbability]
-  have hidealR : (Game.succProbability
-      (ProbComp.eval (prfPolyMultiIdealGame id id users brokenPRFMUAttack n)) : ℝ) ≤ 1 / 2 := by
-    exact_mod_cast hideal
-  rw [hrealSucc, abs_of_nonneg (by linarith)]
-  have hhalf : ((1 / 2 : ℝ≥0) : ℝ) = 1 / 2 := by norm_num
-  rw [hhalf]
-  linarith
-
-/-- Negative witness: `brokenZeroPRF` is NOT `PRF-MU` secure for 2 users. -/
-theorem not_prfMU_brokenZeroPRF : ¬ PRFMU (fun _ => 2) brokenZeroPRF := by
-  intro hsec
-  have hneg := hsec brokenPRFMUAttack isOraclePPT_brokenPRFMUAttack
-  have hconst : Negligible (fun _ => (1 / 2 : ℝ≥0)) :=
-    negligible_of_eventually_le hneg (Filter.eventually_atTop.mpr
-      ⟨1, fun n hn => by
-        dsimp only
-        rw [← eval_prfPolyMultiRealGame_eq_muOracleGame]
-        exact advantage_brokenZeroPRF_prfMU_ge_half (fun _ => 2) hn (by omega)⟩)
-  exact not_negligible_const (by norm_num) hconst
-
-/-! ### 4. Negative Attack Witnesses: Broken Signature (`EUF-CMA-MU`) and MAC (`SUF-CMA-MU`) -/
+/-! ### 3. Negative Attack Witnesses: Broken Signature (`EUF-CMA-MU`) and MAC (`SUF-CMA-MU`) -/
 
 /-- Trivially broken digital signature scheme whose verifier accepts every signature. -/
 @[expose] def brokenAcceptSignature : WordSignatureScheme where
@@ -532,7 +325,7 @@ theorem not_sufCmaMU_brokenAcceptMAC :
       succProbability_brokenAcceptMAC_sufMU_eq_one (fun _ => 2) (by omega)]
   exact not_negligible_const one_ne_zero hconst
 
-/-! ### 5. Negative Attack Witness: Broken KEM (`KEM-MU`) -/
+/-! ### 4. Negative Attack Witness: Broken KEM (`KEM-MU`) -/
 
 /-- Trivially broken KEM key generator returning `([], [])`. -/
 @[expose] def brokenKEMKeyGen : ℕ → ProbComp (List Bool × List Bool) := fun _ => pure ([], [])
@@ -613,7 +406,7 @@ theorem not_kemINDCPAMU_brokenKEM :
     rw [advantage_brokenKEM_mu_eq_one (fun _ => 2) (by omega)]
   exact not_negligible_const one_ne_zero hconst
 
-/-! ### 6. Concrete Non-Trivial Parameter Regime Evaluation -/
+/-! ### 5. Concrete Non-Trivial Parameter Regime Evaluation -/
 
 /-- Concrete non-trivial sampler emitting `[true]` with probability `1 / 128` and `[false]` with
 probability `127 / 128`, independent of the security parameter. -/

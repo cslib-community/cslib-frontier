@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Proj
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Crypto.Game.Hybrid
+import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.PMF.Bind
@@ -459,7 +460,7 @@ theorem isOraclePPT_muToSingleUserHybrid {Op : Type} [DecidableEq Op] [Finite Op
 
 /-- Any strict-PPT single-user oracle pair admits a polynomial-time uniform reply-length bound
 covering all supported replies of both `realOracle` and `idealOracle` under supported keys. -/
-theorem exists_muOracle_reply_length_bound {Op : Type} [Finite Op] {encOp : Op ↪ List Bool}
+private theorem exists_muOracle_reply_length_bound {Op : Type} [Finite Op] {encOp : Op ↪ List Bool}
     {genReal genIdeal : ℕ → ProbComp (List Bool)}
     {realOracle idealOracle : ℕ → List Bool → Op × List Bool → ProbComp (List Bool)}
     (hgenReal : IsPPTOn encUnary encBits genReal)
@@ -550,20 +551,6 @@ private theorem eval_muOracleHybridGame_users {Op : Type} (users : ℕ → ℕ)
   · rfl
   · rfl
 
-private theorem list_getD_append_singleton {α : Type*} (xs : List α) (x d : α) (i : ℕ) :
-    (xs ++ [x]).getD i d =
-      if i < xs.length then xs.getD i d else if i = xs.length then x else d := by
-  simp only [List.getD_eq_getElem?_getD, List.getElem?_append]
-  split_ifs with h1 h2
-  · rfl
-  · subst h2
-    simp
-  · have hgt : 0 < i - xs.length := by omega
-    have hnone : ([x] : List α)[i - xs.length]? = none := by
-      simp only [List.getElem?_eq_none_iff, List.length_singleton]
-      omega
-    simp [hnone]
-
 private theorem eval_singleUserOracleGame_real_atSlot {Op : Type} (users : ℕ → ℕ)
     (genReal genIdeal : ℕ → ProbComp (List Bool))
     (realOracle idealOracle : ℕ → List Bool → Op × List Bool → ProbComp (List Bool))
@@ -592,10 +579,10 @@ private theorem eval_singleUserOracleGame_real_atSlot {Op : Type} (users : ℕ �
   · by_cases hlt : (decodeMultiKeyRequest req.2).1 < slot
     · have hlt1 : (decodeMultiKeyRequest req.2).1 < slot + 1 := by omega
       simp only [hu, hlt, hlt1, ↓reduceIte, ProbOracleComp.run_sample,
-        list_getD_append_singleton, hpreLen]
+        List.getD_append_singleton, hpreLen]
     · by_cases heq : (decodeMultiKeyRequest req.2).1 = slot
       · have hlt1 : (decodeMultiKeyRequest req.2).1 < slot + 1 := by omega
-        simp only [hu, hlt, hlt1, ↓reduceIte, list_getD_append_singleton, hpreLen]
+        simp only [hu, hlt, hlt1, ↓reduceIte, List.getD_append_singleton, hpreLen]
         simp only [heq, ↓reduceIte, ProbOracleComp.run_map, ProbOracleComp.run_query,
           ProbComp.eval_map]
         exact (PMF.map_congr_on_support _ _ id fun r hr =>
@@ -685,7 +672,8 @@ theorem advantage_muOracleGame_le_sum {Op : Type} (users : ℕ → ℕ)
 /-- Exact uniform-slot hybrid identity for interactive multi-user oracle games: whenever
 `sampleSlot n` is uniform on `Fin capacity` with `users n ≤ capacity` and `replyBound` bounds
 supported replies of both oracles, the `users n`-user advantage equals `capacity` times the
-single-user advantage of `muToSingleUserHybrid` (when `0 < users n`, and `0` when `users n = 0`). -/
+single-user advantage of `muToSingleUserHybrid` (including at `users n = 0`, where both sides
+vanish). -/
 theorem advantage_muOracleGame_eq_mul_hybrid {Op : Type} (users : ℕ → ℕ)
     (sampleSlot : ℕ → ProbComp ℕ) (genReal genIdeal : ℕ → ProbComp (List Bool))
     (realOracle idealOracle : ℕ → List Bool → Op × List Bool → ProbComp (List Bool))
@@ -701,7 +689,7 @@ theorem advantage_muOracleGame_eq_mul_hybrid {Op : Type} (users : ℕ → ℕ)
     Game.advantage
         (ProbComp.eval (muOracleGame users genReal realOracle A n))
         (ProbComp.eval (muOracleGame users genIdeal idealOracle A n)) =
-      (if 0 < users n then (capacity : ℝ≥0) else 0) *
+      (capacity : ℝ≥0) *
         Game.advantage
           (ProbComp.eval (singleUserOracleGame genReal realOracle
             (muToSingleUserHybrid users sampleSlot genReal genIdeal realOracle idealOracle
@@ -710,8 +698,7 @@ theorem advantage_muOracleGame_eq_mul_hybrid {Op : Type} (users : ℕ → ℕ)
             (muToSingleUserHybrid users sampleSlot genReal genIdeal realOracle idealOracle
               replyBound A) n)) := by
   by_cases hpos : 0 < users n
-  · simp only [hpos, ↓reduceIte]
-    have havg := Game.advantage_hybrid_average
+  · have havg := Game.advantage_hybrid_average
       (fun k => ProbComp.eval
         (muOracleHybridGame users genReal genIdeal realOracle idealOracle A n k))
       (users n) capacity hcap
@@ -739,7 +726,10 @@ theorem advantage_muOracleGame_eq_mul_hybrid {Op : Type} (users : ℕ → ℕ)
           replyBound A hi hboundI).symm
       · simp [hi]
   · have hzero : users n = 0 := Nat.eq_zero_of_not_pos hpos
-    simp [hzero, muOracleGame]
+    simp only [hzero, muOracleGame, singleUserOracleGame, muToSingleUserHybrid,
+      OracleComp.replicate_zero, lt_self_iff_false, Nat.not_lt_zero, ↓reduceIte,
+      ProbOracleComp.run_pure, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_const,
+      Game.advantage_self, mul_zero]
 
 /-- Concrete `ℝ≥0` multi-user hybrid bound with exact factor `users n` using the uniform slot
 sampler `muUniformSlot`. -/
@@ -765,11 +755,9 @@ theorem advantage_muOracleGame_le_mul_unif {Op : Type} (users : ℕ → ℕ)
               idealOracle replyBound A) n)) := by
   by_cases hpos : 0 < users n
   · have : NeZero (users n) := ⟨Nat.ne_of_gt hpos⟩
-    have heq := advantage_muOracleGame_eq_mul_hybrid users (muUniformSlot users)
+    exact (advantage_muOracleGame_eq_mul_hybrid users (muUniformSlot users)
       genReal genIdeal realOracle idealOracle replyBound A n (users n) le_rfl
-      (fun _ => eval_muUniformSlot) hboundR hboundI
-    simp only [hpos, ↓reduceIte] at heq
-    exact heq.le
+      (fun _ => eval_muUniformSlot) hboundR hboundI).le
   · have hzero : users n = 0 := Nat.eq_zero_of_not_pos hpos
     simp [hzero, muOracleGame]
 
@@ -797,11 +785,9 @@ theorem advantage_muOracleGame_le_two_mul_dyadic {Op : Type} (users : ℕ → �
               idealOracle replyBound A) n)) := by
   by_cases hpos : 0 < users n
   · refine le_two_mul_of_dyadic_bound hpos fun hcap => ?_
-    have heq := advantage_muOracleGame_eq_mul_hybrid users (muDyadicSlot users)
+    exact (advantage_muOracleGame_eq_mul_hybrid users (muDyadicSlot users)
       genReal genIdeal realOracle idealOracle replyBound A n (dyadicSize (users n - 1)) hcap
-      (fun _ => eval_muDyadicSlot hpos) hboundR hboundI
-    simp only [hpos, ↓reduceIte] at heq
-    exact heq.le
+      (fun _ => eval_muDyadicSlot hpos) hboundR hboundI).le
   · have hzero : users n = 0 := Nat.eq_zero_of_not_pos hpos
     simp [hzero, muOracleGame]
 

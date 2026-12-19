@@ -250,9 +250,9 @@ theorem advantage_muSampleGame_le_sum (users : ℕ → ℕ)
     eval_singleSampleGame_ideal_atSlot users realSample idealSample D hlt, Game.advantage_comm]
 
 /-- Exact uniform-slot hybrid identity for non-interactive multi-user games: whenever `sampleSlot n`
-is uniform on `Fin (capacity n)` with `users n ≤ capacity n`, the `users n`-user distinguishing
-advantage equals `capacity n` times the single-user advantage of `muSampleToSingleUserHybrid` (when
-`0 < users n`, and `0` when `users n = 0`). -/
+is uniform on `Fin capacity` with `users n ≤ capacity`, the `users n`-user distinguishing advantage
+equals `capacity` times the single-user advantage of `muSampleToSingleUserHybrid` (including at
+`users n = 0`, where both sides vanish). -/
 theorem advantage_muSampleGame_eq_mul_hybrid (users : ℕ → ℕ) (sampleSlot : ℕ → ProbComp ℕ)
     (realSample idealSample : ℕ → ProbComp (List Bool)) (D : Distinguisher)
     (n capacity : ℕ) [NeZero capacity] (hcap : users n ≤ capacity)
@@ -260,15 +260,14 @@ theorem advantage_muSampleGame_eq_mul_hybrid (users : ℕ → ℕ) (sampleSlot :
       ProbComp.eval (sampleSlot n) = (PMF.uniformOfFintype (Fin capacity)).map Fin.val) :
     Game.advantage (ProbComp.eval (muSampleGame users realSample D n))
         (ProbComp.eval (muSampleGame users idealSample D n)) =
-      (if 0 < users n then (capacity : ℝ≥0) else 0) *
+      (capacity : ℝ≥0) *
         Game.advantage
           (ProbComp.eval (singleSampleGame realSample
             (muSampleToSingleUserHybrid users sampleSlot realSample idealSample D) n))
           (ProbComp.eval (singleSampleGame idealSample
             (muSampleToSingleUserHybrid users sampleSlot realSample idealSample D) n)) := by
   by_cases hpos : 0 < users n
-  · simp only [hpos, ↓reduceIte]
-    have havg := Game.advantage_hybrid_average
+  · have havg := Game.advantage_hybrid_average
       (fun k => ProbComp.eval (muSampleHybridGame users realSample idealSample D n k))
       (users n) capacity hcap
     rw [eval_muSampleHybridGame_zero, eval_muSampleHybridGame_users, Game.advantage_comm] at havg
@@ -291,7 +290,9 @@ theorem advantage_muSampleGame_eq_mul_hybrid (users : ℕ → ℕ) (sampleSlot :
         exact (eval_singleSampleGame_ideal_atSlot users realSample idealSample D hi).symm
       · simp [hi]
   · have hzero : users n = 0 := Nat.eq_zero_of_not_pos hpos
-    simp [hzero, muSampleGame]
+    simp only [hzero, muSampleGame, singleSampleGame, muSampleToSingleUserHybrid,
+      OracleComp.replicate_zero, lt_self_iff_false, ↓reduceIte, ProbComp.eval_bind,
+      ProbComp.eval_pure, PMF.bind_const, Game.advantage_self, mul_zero]
 
 /-- Concrete `ℝ≥0` multi-user hybrid bound with exact factor `users n` using the uniform slot
 sampler `muUniformSlot`. -/
@@ -309,24 +310,10 @@ theorem advantage_muSampleGame_le_mul_unif (users : ℕ → ℕ)
             n)) := by
   by_cases hpos : 0 < users n
   · have : NeZero (users n) := ⟨Nat.ne_of_gt hpos⟩
-    have heq := advantage_muSampleGame_eq_mul_hybrid users (muUniformSlot users)
-      realSample idealSample D n (users n) le_rfl (fun _ => eval_muUniformSlot)
-    simp only [hpos, ↓reduceIte] at heq
-    exact heq.le
+    exact (advantage_muSampleGame_eq_mul_hybrid users (muUniformSlot users)
+      realSample idealSample D n (users n) le_rfl (fun _ => eval_muUniformSlot)).le
   · have hzero : users n = 0 := Nat.eq_zero_of_not_pos hpos
     simp [hzero, muSampleGame]
-
-/-- Evaluating `OracleComp.replicate m q` when `q` has the law of `f` applied to `p` equals
-mapping `List.map f` over `OracleComp.replicate m p`. -/
-theorem eval_replicate_map {α β : Type} (p : ProbComp α) (q : ProbComp β) (f : α → β)
-    (hpq : ProbComp.eval q = (ProbComp.eval p).map f) (m : ℕ) :
-    ProbComp.eval (OracleComp.replicate m q) =
-      (ProbComp.eval (OracleComp.replicate m p)).map (List.map f) := by
-  induction m with
-  | zero => simp [OracleComp.replicate_zero]
-  | succ m ih =>
-    simp only [OracleComp.replicate_succ, ProbComp.eval_bind, ProbComp.eval_map, hpq, ih,
-      pmf_norm, Function.comp_def, List.map_cons]
 
 /-- Shared dyadic-slot bound helper: if `0 < m` and `lhs ≤ dyadicSize (m - 1) * rhs` whenever
 `m ≤ dyadicSize (m - 1)`, then `lhs ≤ (2 * m) * rhs`. -/
@@ -358,11 +345,9 @@ theorem advantage_muSampleGame_le_two_mul_dyadic (users : ℕ → ℕ)
             n)) := by
   by_cases hpos : 0 < users n
   · refine le_two_mul_of_dyadic_bound hpos fun hcap => ?_
-    have heq := advantage_muSampleGame_eq_mul_hybrid users (muDyadicSlot users)
+    exact (advantage_muSampleGame_eq_mul_hybrid users (muDyadicSlot users)
       realSample idealSample D n (dyadicSize (users n - 1)) hcap
-      (fun _ => eval_muDyadicSlot hpos)
-    simp only [hpos, ↓reduceIte] at heq
-    exact heq.le
+      (fun _ => eval_muDyadicSlot hpos)).le
   · have hzero : users n = 0 := Nat.eq_zero_of_not_pos hpos
     simp [hzero, muSampleGame]
 

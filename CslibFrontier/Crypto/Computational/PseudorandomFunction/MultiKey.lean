@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Linear
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
@@ -79,6 +80,8 @@ exact factor `count n` of the exercise), while `advantage_prfPolyMulti_le_sum` a
   certificates with binary-encoded `selected`.
 * `Cslib.Crypto.isOraclePPT_prfMultiReduction`: the constant-count hybrid reduction is oracle PPT.
 * `Cslib.Crypto.eval_prfPolyMultiRealGame`: independent-key `PMF` law of `prfPolyMultiRealGame`.
+* `Cslib.Crypto.eval_prfPolyMultiRealGame_eq_muOracleGame`: characterizes `prfPolyMultiRealGame`
+  as an instance of `Cslib.Crypto.muOracleGame`.
 * `Cslib.Crypto.interpret_prfMultiReduction_eq_multiKeyReduction`: the constant-count word
   reduction has the law of `Cslib.Crypto.PRF.multiKeyReduction` against every table.
 
@@ -536,6 +539,24 @@ theorem eval_prfPolyMultiRealGame (inLen count : ℕ → ℕ)
   split_ifs with h
   · rw [keyBlock_eq_listRow hlen h, BitString.ofFn_ofList (BitString.length_listRow _ _ _)]
   · rfl
+
+/-- The canonical real poly-key PRF experiment `prfPolyMultiRealGame` has the exact law of the
+generic multi-user oracle game `muOracleGame` with independent uniform `n`-bit keys. -/
+theorem eval_prfPolyMultiRealGame_eq_muOracleGame (inLen users : ℕ → ℕ)
+    (family : List Bool → List Bool → List Bool) (adversary : OracleDistinguisher) (n : ℕ) :
+    ProbComp.eval (prfPolyMultiRealGame inLen users family adversary n) =
+      ProbComp.eval (muOracleGame users BitString.sampleList
+        (fun n k (req : Unit × List Bool) => pure (prfOracle family (inLen n) k req.2))
+        adversary n) := by
+  rw [eval_prfPolyMultiRealGame]
+  simp only [muOracleGame, ProbComp.eval_bind, ProbComp.eval_replicate_sampleList, PMF.bind_map,
+    ProbOracleComp.eval_run, Function.comp_def, List.map_ofFn]
+  congr 1 with keys : 1
+  congr 2 with req : 1
+  by_cases hu : (decodeMultiKeyRequest req.2).1 < users n
+  · simp only [hu, ↓reduceDIte, ↓reduceIte, ProbComp.eval_pure]
+    rw [List.getD_ofFn_of_lt (fun i => List.ofFn (keys i)) hu []]
+  · simp [hu, ProbComp.eval_pure]
 
 private theorem eval_prfPolyMulti_eq_finite
     {inLen outLen count : ℕ → ℕ} {family : List Bool → List Bool → List Bool} {n : ℕ}
