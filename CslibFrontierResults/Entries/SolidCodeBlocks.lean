@@ -18,21 +18,24 @@ register_result "solid-codes-in-a-plus-b-plus" where
   topic := "formal languages"
   sources := [
     { paper := JurgensenKonstantinidis1997,
-      theorem := "Remark after Lemma 11.1 (case k = 0); converse part of Lemma 11.1 for k = 0",
+      theorem := "Remark following Lemma 11.1 (case k = 0)",
       locator := "Section 11, p. 592" }
   ]
   theorems := [
-    Cslib.Language.IsSolid.subsingleton_inter_posPowAppend,
-    Cslib.Language.isSolid_iff_subsingleton_of_subset_posPowAppend
+    Cslib.Language.IsSolid.subsingleton_inter_posPowAppend
   ]
   corollaries := [
-    Cslib.Language.isSolid_singleton_replicate_append_replicate
+    Cslib.Language.isSolid_singleton_replicate_append_replicate,
+    Cslib.Language.isSolid_iff_subsingleton_of_subset_posPowAppend
   ]
   review := .recorded
   scope := "For letters `a`, `b` of an arbitrary alphabet, proves that a solid code \
     (`IsSolid`: no empty word, infix-free, overlap-free) contains at most one word \
-    `a^m b^n` with `m, n ≥ 1`, which is the bound `|C ∩ 0⁺1⁺| ≤ 1` the source derives from \
-    Lemma 11.1 with `k = 0` (stated there for the alphabet `{0, 1}`). For `a ≠ b` it also \
-    proves that `{a^m b^n}` is a solid code (the converse part of Lemma 11.1 with `k = 0`), \
-    so a language inside `a⁺b⁺` is a solid code iff it has at most one element. \
-    The general Lemma 11.1 for solid codes in `0⁺X*1⁺` and Theorems 11.8–11.11 are not formalized."
+    `a^m b^n` with `m, n ≥ 1`. This is the bound `|C ∩ 0⁺1⁺| ≤ 1` that the remark following \
+    Lemma 11.1 states for the case `k = 0` (over the alphabet `{0, 1}`); the remark states only \
+    this bound. The corollaries are not taken from the source: for `a ≠ b`, that `{a^m b^n}` \
+    is a solid code, and hence the reverse implication of the characterization (a language \
+    inside `a⁺b⁺` is a solid code iff it has at most one element), are elementary consequences \
+    of the definition, since `a^m b^n` has no nonempty proper border. The printed converse part \
+    of Lemma 11.1 is for positive `k` and is not used. The general Lemma 11.1 for solid codes \
+    in `0⁺X*1⁺` and Theorems 11.8–11.11 are not formalized."

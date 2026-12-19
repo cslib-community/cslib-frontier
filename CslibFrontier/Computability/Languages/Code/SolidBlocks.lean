@@ -13,12 +13,15 @@ public import CslibFrontier.Computability.Languages.Code.Solid
 # Solid codes inside `a⁺b⁺`
 
 For any letters `a` and `b`, a solid code contains at most one word of the form `a^m b^n` with
-`m, n ≥ 1`. Jürgensen and Konstantinidis note this for `a = 0`, `b = 1` right after their
-Lemma 11.1 on solid codes in `0⁺X*1⁺`: the case `k = 0` of that lemma gives `|C ∩ 0⁺1⁺| ≤ 1`
-[JurgensenKonstantinidis1997, §11, p. 592]. Conversely, for distinct letters `a` and `b` every
-such word forms a solid code on its own, since `a^m b^n` has no nonempty proper border; for
-`a = 0`, `b = 1` this is the converse part of the same lemma with `k = 0`. Together: for
-`a ≠ b`, a language contained in `a⁺b⁺` is a solid code iff it has at most one element.
+`m, n ≥ 1`. Jürgensen and Konstantinidis state this for `a = 0`, `b = 1` in the remark following
+their Lemma 11.1 on solid codes in `0⁺X*1⁺`: for the case `k = 0`, `|C ∩ 0⁺1⁺| ≤ 1`
+[JurgensenKonstantinidis1997, §11, p. 592]. That remark states only this bound.
+
+The converse is not taken from the source (the printed converse part of Lemma 11.1 is for positive
+`k`). It is an elementary consequence of the definition of a solid code: for distinct letters `a`
+and `b`, the word `a^m b^n` has no nonempty proper border, so the singleton `{a^m b^n}` is a solid
+code. Together: for `a ≠ b`, a language contained in `a⁺b⁺` is a solid code iff it has at most one
+element; the forward direction is the cited bound, the reverse direction the elementary converse.
 
 ## Main definitions
 
@@ -28,7 +31,7 @@ such word forms a solid code on its own, since `a^m b^n` has no nonempty proper 
 
 * `IsSolid.subsingleton_inter_posPowAppend`: a solid code contains at most one word of `a⁺b⁺`.
 * `isSolid_singleton_replicate_append_replicate`: `{a^m b^n}` is a solid code for `a ≠ b` and
-  `m, n ≥ 1`.
+  `m, n ≥ 1` (elementary, not from the source).
 * `isSolid_iff_subsingleton_of_subset_posPowAppend`: for `a ≠ b`, a language inside `a⁺b⁺` is a
   solid code iff it has at most one element.
 
@@ -58,7 +61,7 @@ private theorem replicate_append_replicate_infix {a b : α} {m n p q : ℕ} (hmp
   rw [Nat.add_comm m d, List.replicate_add, List.replicate_add]
   simp only [List.append_assoc]
 
-/-- **[JurgensenKonstantinidis1997, §11, remark after Lemma 11.1 (case `k = 0`), p. 592]** For
+/-- **[JurgensenKonstantinidis1997, §11, remark following Lemma 11.1 (case `k = 0`), p. 592]** For
 any letters `a` and `b`, a solid code contains at most one word of `a⁺b⁺`. The source states
 `|C ∩ 0⁺1⁺| ≤ 1` over the alphabet `{0, 1}`. -/
 theorem IsSolid.subsingleton_inter_posPowAppend {K : Set (List α)} (hK : IsSolid K) (a b : α) :
@@ -108,9 +111,9 @@ private theorem not_overlap_replicate_append_replicate {a b : α} (hab : a ≠ b
       Option.some.injEq] at h
     exact hab h.symm
 
-/-- **[JurgensenKonstantinidis1997, §11, Lemma 11.1 (converse part, case `k = 0`), p. 592]** For
-distinct letters `a` and `b` and `m, n ≥ 1`, the singleton `{a^m b^n}` is a solid code. The source
-states this over the alphabet `{0, 1}` with `a = 0`, `b = 1`. -/
+/-- For distinct letters `a` and `b` and `m, n ≥ 1`, the singleton `{a^m b^n}` is a solid code.
+This is an elementary consequence of the definition of `IsSolid`, not a result cited from the
+source: `a^m b^n` is nonempty and has no nonempty proper border. -/
 theorem isSolid_singleton_replicate_append_replicate {a b : α} (hab : a ≠ b) {m n : ℕ}
     (hm : 0 < m) (hn : 0 < n) : IsSolid {List.replicate m a ++ List.replicate n b} := by
   refine ⟨fun h => ?_, fun x hx y hy _ => hx.trans hy.symm, ?_⟩
@@ -120,9 +123,11 @@ theorem isSolid_singleton_replicate_append_replicate {a b : α} (hab : a ≠ b) 
   · intro u₁ u₂ u₃ h₁ h₂ _ h₁₂ h₂₃
     exact not_overlap_replicate_append_replicate hab hm hn h₁ h₂ h₁₂ h₂₃
 
-/-- **[JurgensenKonstantinidis1997, §11, Lemma 11.1 and the remark after it (case `k = 0`),
-p. 592]** For distinct letters `a` and `b`, a language contained in `a⁺b⁺` is a solid code iff
-it has at most one element. -/
+/-- For distinct letters `a` and `b`, a language contained in `a⁺b⁺` is a solid code iff it has at
+most one element. The forward direction is the bound `|C ∩ 0⁺1⁺| ≤ 1` from the remark following
+Lemma 11.1 (case `k = 0`) **[JurgensenKonstantinidis1997, §11, p. 592]**, via
+`IsSolid.subsingleton_inter_posPowAppend`. The reverse direction is not from the source: it is an
+elementary consequence of the definition, via `isSolid_singleton_replicate_append_replicate`. -/
 theorem isSolid_iff_subsingleton_of_subset_posPowAppend {a b : α} (hab : a ≠ b)
     {K : Set (List α)} (hK : K ⊆ posPowAppend a b) : IsSolid K ↔ K.Subsingleton := by
   refine ⟨fun h => fun x hx y hy =>
