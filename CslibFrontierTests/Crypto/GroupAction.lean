@@ -143,9 +143,9 @@ example (F : GroupActionFamily) (d : F.Desc) :
       KeyExchange.realView (F.csidhExecution d) :=
   ⟨F.map_aliceView_csidhMitmExecution d, F.map_bobView_csidhMitmExecution d⟩
 
-/-- Broken leaking-secret CSIDH fails `KeyExchange.EavSecure`, and CSIDH over
-`zmodTranslationFamily` at `q = 5` fails `KeyExchange.EavSecure` with exact advantage `1 - 1 / 5`.
--/
+/-- Broken leaking-secret CSIDH, ideal CSIDH, and fair-coin `csidhKeyExchangeProb` over
+`zmodTranslationFamily` at `q = 5` all fail `KeyExchange.EavSecure`, while the constant-false
+eavesdropper has advantage `0 < 1` on `csidhKeyExchangeProb`. -/
 example (n : ℕ) :
     ¬ (zmodTranslationFamily.leakingCSIDHKeyExchange (fun _ => PMF.pure q5)).EavSecure
         zmodTranslationFamily.encLeakingCSIDHTranscript
@@ -155,12 +155,22 @@ example (n : ℕ) :
         zmodTranslationFamily.encCSIDHTranscript
         zmodTranslationFamily.encCSIDHKey
         (fun _ => zmodTranslationFamily.csidhIdealKey) ∧
+    ¬ (zmodTranslationFamily.csidhKeyExchangeProb (fun _ => PMF.pure q5)).EavSecure
+        zmodTranslationFamily.encCSIDHTranscript
+        zmodTranslationFamily.encCSIDHKey
+        (fun _ => zmodTranslationFamily.csidhIdealKey) ∧
     Game.advantage
       ((zmodTranslationFamily.csidhKeyExchange (fun _ => PMF.pure q5)).realGame
         zmodCSIDHEavesdropper n)
       ((zmodTranslationFamily.csidhKeyExchange (fun _ => PMF.pure q5)).idealGame
         (fun _ => zmodTranslationFamily.csidhIdealKey) zmodCSIDHEavesdropper n) =
-      1 - (5 : ℝ≥0)⁻¹ := by
+      1 - (5 : ℝ≥0)⁻¹ ∧
+    Game.advantage
+      ((zmodTranslationFamily.csidhKeyExchangeProb (fun _ => PMF.pure q5)).realGame
+        zmodTranslationFamily.constFalseCSIDHEavesdropper n)
+      ((zmodTranslationFamily.csidhKeyExchangeProb (fun _ => PMF.pure q5)).idealGame
+        (fun _ => zmodTranslationFamily.csidhIdealKey)
+        zmodTranslationFamily.constFalseCSIDHEavesdropper n) < 1 := by
   have hcard : ∀ (_ : ℕ), ∀ d ∈ (PMF.pure q5).support,
       2 ≤ Fintype.card (zmodTranslationFamily.Group d) := by
     intro _ d hd
@@ -173,15 +183,19 @@ example (n : ℕ) :
     have hEq : q = q5 := by simpa using hq
     subst hEq
     decide
-  exact ⟨zmodTranslationFamily.not_eavSecure_leakingCSIDHKeyExchange hcard,
+  refine ⟨zmodTranslationFamily.not_eavSecure_leakingCSIDHKeyExchange hcard,
     not_eavSecure_zmodCSIDHKeyExchange h2,
-    advantage_zmodCSIDHEavesdropper_const q5 n⟩
+    not_eavSecure_zmodCSIDHKeyExchangeProb h2,
+    advantage_zmodCSIDHEavesdropper_const q5 n, ?_⟩
+  rw [zmodTranslationFamily.advantage_csidhProbEav_constFalse]
+  exact zero_lt_one
 
 /-! ### CSI-FiSh Sigma identification attack and non-vacuity witnesses -/
 
 /-- Single-round binary cheating prover achieves exact probability `1 / 2`, `3`-round parallel
 cheating prover achieves exact probability `1 / 8 < 1`, reused-commitment attack extracts the exact
-secret key with probability `1`, and `csifishRel` is non-vacuous at `q = 5`. -/
+secret key with probability `1`, and both binary and multi-key relations are non-vacuous at `q = 5`.
+-/
 example :
     let H := zmodTranslationFamily.space q5
     let g₁ : ZMod 5 := 1
@@ -192,7 +206,9 @@ example :
       Game.succProbability ((H.csifishParallelSigma 3).directAttack H.csifishKeyGen
         (H.csifishParallelCheatProver 3 g₁)) < 1 ∧
       Game.succProbability H.csifishReuseCommitGame = 1 ∧
-      (∃ s e, H.csifishRel s e) ∧ (∃ s e, ¬ H.csifishRel s e) := by
+      (∃ s e, H.csifishRel s e) ∧ (∃ s e, ¬ H.csifishRel s e) ∧
+      (∃ sk pk, H.csifishMultiRel 3 sk pk) ∧ (∃ sk pk, ¬ H.csifishMultiRel 3 sk pk) ∧
+      (∃ w pk, H.csifishMultiExtractRel 3 w pk) ∧ (∃ w pk, ¬ H.csifishMultiExtractRel 3 w pk) := by
   let H := zmodTranslationFamily.space q5
   have hg₁ : (1 : ZMod 5) ≠ 0 := by decide
   have hcard : 2 ≤ Fintype.card (ZMod 5) := by simp
@@ -201,6 +217,99 @@ example :
     H.succProbability_csifishParallelCheatProver_lt_one (by decide) hg₁,
     H.succProbability_csifishReuseCommitGame,
     (H.csifishRel_nonvacuous hcard).1,
-    (H.csifishRel_nonvacuous hcard).2⟩
+    (H.csifishRel_nonvacuous hcard).2,
+    (H.csifishMultiRel_nonvacuous (by decide) hcard).1,
+    (H.csifishMultiRel_nonvacuous (by decide) hcard).2,
+    (H.csifishMultiExtractRel_nonvacuous (by decide)).1,
+    (H.csifishMultiExtractRel_nonvacuous (by decide)).2⟩
+
+/-- Concrete PPT attack (`= 1`) and PPT non-vacuity (`= 0 < 1`) witnesses directly on the
+fair-coin asymptotic games `csifishDirectProbGame` and `csifishEavesdropProbGame`. -/
+example (n : ℕ) :
+    let k : ℕ → ℕ := fun m => m + 1
+    let Q : ℕ → ℕ := fun m => m + 1
+    let setup : ℕ → PMF zmodTranslationFamily.Desc := fun _ => PMF.pure q5
+    (zmodCSIFiShImpersonator k).IsPPT ∧
+      Game.succProbability
+        (zmodTranslationFamily.csifishDirectProbGame setup k (zmodCSIFiShImpersonator k) n) = 1 ∧
+      (¬ Negligible fun m => Game.succProbability
+        (zmodTranslationFamily.csifishDirectProbGame setup k (zmodCSIFiShImpersonator k) m)) ∧
+      (zmodCSIFiShEavesdropper k).IsPPT ∧
+      Game.succProbability
+        (zmodTranslationFamily.csifishEavesdropProbGame setup k Q
+          (zmodCSIFiShEavesdropper k) n) = 1 ∧
+      (¬ Negligible fun m => Game.succProbability
+        (zmodTranslationFamily.csifishEavesdropProbGame setup k Q
+          (zmodCSIFiShEavesdropper k) m)) ∧
+      zmodTranslationFamily.emptyCSIFiShImpersonator.IsPPT ∧
+      Game.succProbability
+        (zmodTranslationFamily.csifishDirectProbGame setup k
+          zmodTranslationFamily.emptyCSIFiShImpersonator n) < 1 ∧
+      zmodTranslationFamily.emptyCSIFiShEavesdropper.IsPPT ∧
+      Game.succProbability
+        (zmodTranslationFamily.csifishEavesdropProbGame setup k Q
+          zmodTranslationFamily.emptyCSIFiShEavesdropper n) < 1 := by
+  let k : ℕ → ℕ := fun m => m + 1
+  let Q : ℕ → ℕ := fun m => m + 1
+  let setup : ℕ → PMF zmodTranslationFamily.Desc := fun _ => PMF.pure q5
+  have hk : ComputableInPolyTime k encUnary encUnary :=
+    ComputableInPolyTime.unary_succ
+  refine ⟨isPPT_zmodCSIFiShImpersonator hk,
+    succProbability_csifishDirectProbGame_zmod setup k n,
+    not_csifishDirectProb_secure_zmod setup k,
+    isPPT_zmodCSIFiShEavesdropper hk,
+    succProbability_csifishEavesdropProbGame_zmod setup k Q n,
+    not_csifishEavesdropProb_secure_zmod setup k Q,
+    zmodTranslationFamily.isPPT_emptyCSIFiShImpersonator, ?_,
+    zmodTranslationFamily.isPPT_emptyCSIFiShEavesdropper, ?_⟩
+  · rw [zmodTranslationFamily.succProbability_csifishDirectProbGame_empty setup k (Nat.succ_pos n)]
+    exact zero_lt_one
+  · rw [zmodTranslationFamily.succProbability_csifishEavesdropProbGame_empty setup k Q
+      (Nat.succ_pos n)]
+    exact zero_lt_one
+
+/-! ### Checked axiom assertions on flagship theorems -/
+
+/--
+info: 'Cslib.Crypto.GroupActionFamily.GACDH.vectorization' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms Cslib.Crypto.GroupActionFamily.GACDH.vectorization
+
+/--
+info: 'Cslib.Crypto.GroupActionFamily.GADDH.gaCDH' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms Cslib.Crypto.GroupActionFamily.GADDH.gaCDH
+
+/--
+info: 'Cslib.Crypto.GroupActionFamily.GADDH.vectorization' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms Cslib.Crypto.GroupActionFamily.GADDH.vectorization
+
+/--
+info: 'Cslib.Crypto.GroupActionFamily.GADDH.csidhKeyExchangeProb_eavSecure' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms Cslib.Crypto.GroupActionFamily.GADDH.csidhKeyExchangeProb_eavSecure
+
+/--
+info: 'Cslib.Crypto.GroupActionFamily.Vectorization.csifishDirectProb_secure' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms Cslib.Crypto.GroupActionFamily.Vectorization.csifishDirectProb_secure
+
+/--
+info: 'Cslib.Crypto.GroupActionFamily.Vectorization.csifishEavesdropProb_secure' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms Cslib.Crypto.GroupActionFamily.Vectorization.csifishEavesdropProb_secure
 
 end CslibFrontierTests.Crypto.GroupAction

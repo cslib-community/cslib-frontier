@@ -37,8 +37,8 @@ We formalize both execution models and the corresponding attacks:
 * **Ideal-uniform execution (`csidhExecution`, `csidhKeyExchange`)**: Alice and Bob draw exact
   uniform elements from `PMF.uniformOfFintype (F.Group d)`. Exact game identities relate its
   eavesdropping games (`KeyExchange.realGame`, `KeyExchange.idealGame` with `csidhIdealKey`) to
-  `gaDDHRealGame` and `gaDDHRandomGame`, proving passive eavesdropper security (`EavSecure`)
-  directly under `GroupActionFamily.GADDH` (`GADDH.csidhKeyExchange_eavSecure`).
+  `gaDDHRealGame` and `gaDDHRandomGame`, providing the private ideal-sampling step
+  (`GADDH.csidhKeyExchange_eavSecure_ideal`) consumed by the fair-coin theorem below.
 * **Fair-coin strict-PPT execution (`csidhExecutionProb`, `csidhKeyExchangeProb`)**: Alice and Bob
   sample secrets with the family's fair-coin PPT sampler `F.sampleGroup n d`, giving an explicit
   uniform strict-PPT execution certificate (`isPPTOn_csidhExecutionProb`), exact correctness
@@ -53,12 +53,13 @@ We formalize both execution models and the corresponding attacks:
 * **Negative attack & non-vacuity witnesses**:
   * On the trivial additive translation family `zmodTranslationFamily`, an explicit PPT
     eavesdropper distinguishes the real shared key with exact advantage `1 - 1 / q`, refuting
-    `EavSecure` (`not_eavSecure_zmodCSIDHKeyExchange`).
+    `EavSecure` on both ideal and fair-coin CSIDH (`not_eavSecure_zmodCSIDHKeyExchange`,
+    `not_eavSecure_zmodCSIDHKeyExchangeProb`).
   * A broken variant (`leakingCSIDHKeyExchange`) that appends Alice's secret to the transcript
     remains correct (`leakingCSIDHKeyExchange_correct`) yet is broken with exact advantage
     `1 - 1 / |G|` on any family (`not_eavSecure_leakingCSIDHKeyExchange`).
-  * A dummy constant-`false` eavesdropper achieves advantage `0 < 1`
-    (`advantage_csidhEav_constFalse`).
+  * A dummy constant-`false` eavesdropper achieves advantage `0 < 1` on both ideal and fair-coin
+    CSIDH (`advantage_csidhEav_constFalse`, `advantage_csidhProbEav_constFalse`).
 
 ## Main definitions
 
@@ -80,14 +81,16 @@ We formalize both execution models and the corresponding attacks:
   `Cslib.Crypto.GroupActionFamily.isPPTOn_csidhExecutionProb`: correctness and PPT efficiency.
 * `Cslib.Crypto.GroupActionFamily.isPPT_csidhEavToGADDH`,
   `Cslib.Crypto.GroupActionFamily.advantage_eavGame_csidhKeyExchangeProb_le`,
-  `Cslib.Crypto.GroupActionFamily.GADDH.csidhKeyExchange_eavSecure`,
   `Cslib.Crypto.GroupActionFamily.GADDH.csidhKeyExchangeProb_eavSecure`: passive eavesdropper
-  security under `GADDH`.
+  security of fair-coin CSIDH under `GADDH`.
 * `Cslib.Crypto.GroupActionFamily.csidhMitmExecution_keys`,
   `Cslib.Crypto.GroupActionFamily.map_aliceView_csidhMitmExecution`,
   `Cslib.Crypto.GroupActionFamily.map_bobView_csidhMitmExecution`: active MITM attack witnesses.
 * `Cslib.Crypto.GroupActionFamily.not_eavSecure_leakingCSIDHKeyExchange`,
-  `Cslib.Crypto.not_eavSecure_zmodCSIDHKeyExchange`: negative eavesdropping witnesses.
+  `Cslib.Crypto.not_eavSecure_zmodCSIDHKeyExchange`,
+  `Cslib.Crypto.not_eavSecure_zmodCSIDHKeyExchangeProb`,
+  `Cslib.Crypto.GroupActionFamily.advantage_csidhProbEav_constFalse`: negative eavesdropping and
+  non-vacuity witnesses.
 
 ## References
 
@@ -254,11 +257,12 @@ theorem isPPT_csidhEavToGADDH {adversary : Eavesdropper F.CSIDHTranscript F.CSID
       View F.CSIDHTranscript F.CSIDHKey)))
     (by fun_prop)
 
-/-- **Passive eavesdropper security of ideal-uniform CSIDH under GA-DDH**: if `F.GADDH setup`
-holds, then `F.csidhKeyExchange setup` satisfies `KeyExchange.EavSecure` against uniform strict-PPT
-eavesdroppers with ideal key `csidhIdealKey`. -/
-theorem GADDH.csidhKeyExchange_eavSecure {F : GroupActionFamily} {setup : ℕ → PMF F.Desc}
-    (hDDH : F.GADDH setup) :
+/-- Ideal-sampling step toward `GADDH.csidhKeyExchangeProb_eavSecure`: if `F.GADDH setup` holds,
+then the ideal-uniform protocol `F.csidhKeyExchange setup` satisfies `KeyExchange.EavSecure`.
+Consumed by `GADDH.csidhKeyExchangeProb_eavSecure`, which replaces exact uniform group sampling
+with the fair-coin strict-PPT sampler `F.sampleGroup`. -/
+private theorem GADDH.csidhKeyExchange_eavSecure_ideal {F : GroupActionFamily}
+    {setup : ℕ → PMF F.Desc} (hDDH : F.GADDH setup) :
     (F.csidhKeyExchange setup).EavSecure F.encCSIDHTranscript F.encCSIDHKey
       fun _ => F.csidhIdealKey := by
   intro adversary hA
@@ -387,6 +391,37 @@ theorem advantage_eavGame_csidhKeyExchangeProb_le (setup : ℕ → PMF F.Desc)
         ((F.csidhKeyExchange setup).idealGame (fun _ => F.csidhIdealKey) adversary n) := le_rfl
   game_trans using [hreal, hmid, hideal]
 
+/-- Conversely, the ideal-uniform CSIDH eavesdropping advantage is at most the fair-coin CSIDH
+advantage plus `4 * F.sampleErr n`. -/
+theorem advantage_eavGame_csidhKeyExchange_le_prob (setup : ℕ → PMF F.Desc)
+    (adversary : Eavesdropper F.CSIDHTranscript F.CSIDHKey) (n : ℕ) :
+    Game.advantage ((F.csidhKeyExchange setup).realGame adversary n)
+      ((F.csidhKeyExchange setup).idealGame (fun _ => F.csidhIdealKey) adversary n) ≤
+      Game.advantage ((F.csidhKeyExchangeProb setup).realGame adversary n)
+        ((F.csidhKeyExchangeProb setup).idealGame (fun _ => F.csidhIdealKey) adversary n) +
+        4 * F.sampleErr n := by
+  have hreal : Game.advantage ((F.csidhKeyExchange setup).realGame adversary n)
+      ((F.csidhKeyExchangeProb setup).realGame adversary n) ≤ 2 * F.sampleErr n := by
+    rw [Game.advantage_comm]
+    simpa only [KeyExchange.realGame, Game.withSetup, KeyExchange.realView,
+      PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind] using
+      F.advantage_bind_csidhKeyExchangeProb_le setup n
+        (fun outcome => ProbComp.eval (adversary n ⟨outcome.transcript, outcome.aliceKey⟩))
+  have hideal : Game.advantage
+      ((F.csidhKeyExchangeProb setup).idealGame (fun _ => F.csidhIdealKey) adversary n)
+      ((F.csidhKeyExchange setup).idealGame (fun _ => F.csidhIdealKey) adversary n) ≤
+      2 * F.sampleErr n := by
+    simpa only [KeyExchange.idealGame, Game.withSetup, KeyExchange.idealView,
+      PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind] using
+      F.advantage_bind_csidhKeyExchangeProb_le setup n
+        (fun outcome => (F.csidhIdealKey outcome.transcript).bind
+          fun key => ProbComp.eval (adversary n ⟨outcome.transcript, key⟩))
+  have hmid : Game.advantage ((F.csidhKeyExchangeProb setup).realGame adversary n)
+      ((F.csidhKeyExchangeProb setup).idealGame (fun _ => F.csidhIdealKey) adversary n) ≤
+      Game.advantage ((F.csidhKeyExchangeProb setup).realGame adversary n)
+        ((F.csidhKeyExchangeProb setup).idealGame (fun _ => F.csidhIdealKey) adversary n) := le_rfl
+  game_trans using [hreal, hmid, hideal]
+
 /-- **Passive eavesdropper security of fair-coin CSIDH under GA-DDH**: if `F.GADDH setup` holds,
 then `F.csidhKeyExchangeProb setup` satisfies `KeyExchange.EavSecure` against uniform strict-PPT
 eavesdroppers with ideal key `csidhIdealKey`. -/
@@ -395,7 +430,8 @@ theorem GADDH.csidhKeyExchangeProb_eavSecure {F : GroupActionFamily} {setup : �
     (F.csidhKeyExchangeProb setup).EavSecure F.encCSIDHTranscript F.encCSIDHKey
       fun _ => F.csidhIdealKey := by
   intro adversary hA
-  have hddh := hDDH _ (F.isPPT_csidhEavToGADDH hA)
+  have hideal := hDDH.csidhKeyExchange_eavSecure_ideal adversary hA
+  simp only [F.realGame_csidhKeyExchange, F.idealGame_csidhKeyExchange] at hideal
   have herr := F.negligible_sampleErr
   negligible using F.advantage_eavGame_csidhKeyExchangeProb_le setup adversary
 
@@ -631,6 +667,16 @@ theorem advantage_csidhEav_constFalse (setup : ℕ → PMF F.Desc) (n : ℕ) :
   simp only [KeyExchange.realGame, KeyExchange.idealGame, Game.withSetup, realView, idealView,
     constFalseCSIDHEavesdropper, pmf_norm, PMF.bind_const, Game.advantage_self]
 
+/-- **Non-vacuity (`< 1`) on fair-coin CSIDH**: the constant-false eavesdropper has advantage `0`
+(strictly less than `1`) against `csidhKeyExchangeProb`. -/
+theorem advantage_csidhProbEav_constFalse (setup : ℕ → PMF F.Desc) (n : ℕ) :
+    Game.advantage
+      ((F.csidhKeyExchangeProb setup).realGame F.constFalseCSIDHEavesdropper n)
+      ((F.csidhKeyExchangeProb setup).idealGame (fun _ => F.csidhIdealKey)
+        F.constFalseCSIDHEavesdropper n) = 0 := by
+  simp only [KeyExchange.realGame, KeyExchange.idealGame, Game.withSetup, realView, idealView,
+    constFalseCSIDHEavesdropper, pmf_norm, PMF.bind_const, Game.advantage_self]
+
 end GroupActionFamily
 
 /-! ### Explicit passive eavesdropping attack on trivial `zmodTranslationFamily` CSIDH -/
@@ -710,5 +756,28 @@ theorem not_eavSecure_zmodCSIDHKeyExchange {setup : ℕ → PMF zmodTranslationF
     zmodTranslationFamily.idealGame_csidhKeyExchange] at hneg
   exact not_negligible_const (c := (1 / 2 : ℝ≥0)) (by norm_num)
     (negligible_of_le hneg fun n => half_le_advantage_gaDDH_zmodGADDHAttacker (hq n))
+
+/-- **Negative attack witness on fair-coin trivial group-action CSIDH**: the fair-coin protocol
+`csidhKeyExchangeProb` over `zmodTranslationFamily` is not `EavSecure` whenever every supported
+modulus satisfies `2 ≤ q`. -/
+theorem not_eavSecure_zmodCSIDHKeyExchangeProb {setup : ℕ → PMF zmodTranslationFamily.Desc}
+    (hq : ∀ n, ∀ q ∈ (setup n).support, 2 ≤ PNat.val q) :
+    ¬ (zmodTranslationFamily.csidhKeyExchangeProb setup).EavSecure
+        zmodTranslationFamily.encCSIDHTranscript zmodTranslationFamily.encCSIDHKey
+        fun _ => zmodTranslationFamily.csidhIdealKey := by
+  intro h
+  have hprob := h zmodCSIDHEavesdropper isPPT_zmodCSIDHEavesdropper
+  have herr := zmodTranslationFamily.negligible_sampleErr
+  have hideal : Negligible fun n =>
+      Game.advantage
+        ((zmodTranslationFamily.csidhKeyExchange setup).realGame zmodCSIDHEavesdropper n)
+        ((zmodTranslationFamily.csidhKeyExchange setup).idealGame
+          (fun _ => zmodTranslationFamily.csidhIdealKey) zmodCSIDHEavesdropper n) := by
+    negligible using
+      zmodTranslationFamily.advantage_eavGame_csidhKeyExchange_le_prob setup zmodCSIDHEavesdropper
+  simp only [zmodTranslationFamily.realGame_csidhKeyExchange,
+    zmodTranslationFamily.idealGame_csidhKeyExchange] at hideal
+  exact not_negligible_const (c := (1 / 2 : ℝ≥0)) (by norm_num)
+    (negligible_of_le hideal fun n => half_le_advantage_gaDDH_zmodGADDHAttacker (hq n))
 
 end Cslib.Crypto

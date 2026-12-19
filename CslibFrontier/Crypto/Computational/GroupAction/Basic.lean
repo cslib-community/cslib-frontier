@@ -1125,8 +1125,8 @@ def zmodAddWord : ℕ+ × List Bool × List Bool → List Bool
   | (q, g, h) => ((ofBits g + ofBits h) % q.val).bits
 
 /-- Modular negation on binary words modulo `q.val`. -/
-def zmodNegWord (p : ℕ+ × List Bool) : List Bool :=
-  ((p.1.val - ofBits p.2 % p.1.val) % p.1.val).bits
+def zmodNegWord : ℕ+ × List Bool → List Bool
+  | (q, g) => ((q.val - ofBits g % q.val) % q.val).bits
 
 /-- Near-uniform fair-coin sampler on `ZMod q.val` with statistical error at most `1 / 2 ^ n`. -/
 noncomputable def zmodSampleGroup (n : ℕ) (q : ℕ+) : ProbComp (ZMod q.val) :=
@@ -1148,7 +1148,7 @@ theorem zmodNegWord_encode (q : ℕ+) (g : ZMod q.val) :
 /-- `zmodSampleGroup n q` is within statistical distance `1 / 2 ^ n` of uniform on `ZMod q.val`. -/
 theorem closeTo_zmodSampleGroup (n : ℕ) (q : ℕ+) :
     CloseTo (ProbComp.eval (zmodSampleGroup n q)) (PMF.uniformOfFintype (ZMod q.val))
-      ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
+      (1 / 2 ^ n : ℝ≥0) := by
   have hord_le : (q.val : ℝ) ≤ 2 ^ (encNat q.val).length := by
     exact_mod_cast (by simpa only [encNat_apply, ← Nat.size_eq_bits_len] using
       (Nat.lt_size_self q.val).le)

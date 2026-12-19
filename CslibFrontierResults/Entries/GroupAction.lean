@@ -45,9 +45,10 @@ register_result "group-action-hardness-hierarchy" where
   scope := "Over any GroupActionFamily (effective regular commutative group action with \
     polynomial-time group arithmetic, action evaluation, and near-uniform fair-coin sampling) \
     and arbitrary parameter distribution setup : ℕ → PMF F.Desc against classical uniform \
-    strict-PPT adversaries (IsPPTOn). Proves unconditional uniform strict-PPT reduction \
-    GACDH ⇒ Vectorization, and proves GADDH ⇒ GACDH ⇒ Vectorization whenever every supported \
-    group at parameter n has order at least m n > 0 with 1 / m n negligible."
+    strict-PPT adversaries (IsPPTOn) outputting typed elements in F.Group d or F.Elem d \
+    (certified via F.encGroup d / F.encElem d). Proves unconditional uniform strict-PPT \
+    reduction GACDH ⇒ Vectorization, and proves GADDH ⇒ GACDH ⇒ Vectorization whenever every \
+    supported group at parameter n has order at least m n > 0 with 1 / m n negligible."
 
 register_result "csidh-key-exchange-eav-security" where
   title := "Passive eavesdropper security of commutative group-action (CSIDH) key exchange \
@@ -62,21 +63,21 @@ register_result "csidh-key-exchange-eav-security" where
       theorem := "Section 2.3 (Assumption 2.6: abelian group-action DDH)",
       locator := "arXiv:2307.12120v5 (62 pp., SHA-256 58fa0053), Section 2.3, p. 18" },
     { paper := BonehShoup2023,
-      theorem := "Section 10.4 (Attack Game 10.2 and Definition 10.4: passive key-exchange \
-        security)",
-      locator := "Version 0.6, Jan. 2023 (1130 PDF pp., SHA-256 67bc4507), Section 10.4, \
-        printed pp. 395–397" }
+      theorem := "Section 10.1 (session-key indistinguishability remark) and Section 10.4.1 \
+        (Figure 10.2: Diffie–Hellman key exchange)",
+      locator := "Version 0.6, Jan. 2023 (1130 PDF pp., SHA-256 67bc4507), Section 10.1, \
+        printed p. 400, and Section 10.4.1, printed pp. 407–408" }
   ]
   theorems := [
-    Cslib.Crypto.GroupActionFamily.GADDH.csidhKeyExchange_eavSecure,
     Cslib.Crypto.GroupActionFamily.GADDH.csidhKeyExchangeProb_eavSecure
   ]
   scope := "Instantiates Cslib.Crypto.KeyExchange for commutative group-action key exchange over \
     any GroupActionFamily and arbitrary setup : ℕ → PMF F.Desc. Proves exact correctness and \
-    KeyExchange.EavSecure under F.GADDH setup for both the exact-uniform protocol \
-    (csidhKeyExchange) and the uniform strict-PPT fair-coin protocol (csidhKeyExchangeProb, \
-    charging 4 * F.sampleErr n for near-uniform sampling via sampleGroup). Accompanied by an \
-    active MITM attack witness (csidhMitmExecution) and broken-scheme eavesdropping attacks."
+    KeyExchange.EavSecure under F.GADDH setup for the uniform strict-PPT fair-coin protocol \
+    (csidhKeyExchangeProb, charging 4 * F.sampleErr n for near-uniform sampling via \
+    sampleGroup). Accompanied by an active MITM attack witness (csidhMitmExecution), \
+    broken-scheme eavesdropping attacks (leaking-secret CSIDH and zmodTranslationFamily on \
+    csidhKeyExchangeProb), and a constant-false < 1 non-vacuity witness."
 
 register_result "group-action-sigma-identification-security" where
   title := "Direct and eavesdropping impersonation security of parallel group-action (CSI-FiSh) \
@@ -84,10 +85,11 @@ register_result "group-action-sigma-identification-security" where
   topic := "cryptography"
   sources := [
     { paper := BonehShoup2023,
-      theorem := "Sections 19.4 and 19.6 (Definitions 19.3–19.5, Theorems 19.14–19.15) and \
-        Exercise 19.6 (parallel repetition of Sigma protocols)",
-      locator := "Version 0.6, Jan. 2023 (1130 PDF pp., SHA-256 67bc4507), Sections 19.4 and \
-        19.6, Exercise 19.6, printed pp. 810–811" },
+      theorem := "Section 19.4 (Definitions 19.3–19.5), Section 19.6 (Theorems 19.14–19.15), \
+        and Exercise 19.6 (parallel repetition of Sigma protocols)",
+      locator := "Version 0.6, Jan. 2023 (1130 PDF pp., SHA-256 67bc4507), Section 19.4 \
+        (printed pp. 772–774), Section 19.6 (printed pp. 783–784), and Exercise 19.6 \
+        (printed p. 810)" },
     { paper := Zhandry2025,
       theorem := "Section 2.3 (Assumption 2.4: abelian group-action DLog / Vectorization)",
       locator := "arXiv:2307.12120v5 (62 pp., SHA-256 58fa0053), Section 2.3, p. 18" },
@@ -103,10 +105,12 @@ register_result "group-action-sigma-identification-security" where
   ]
   scope := "Instantiates Cslib.Crypto.Protocols.SigmaProtocol for binary, multi-key N-challenge, \
     and k-fold parallel group-action identification over HardHomogeneousSpace and \
-    GroupActionFamily. For any unary polynomial-time challenge length k with negligible \
-    1 / 2 ^ k n and any unary polynomial-time eavesdropping query count Q, proves negligible \
-    success probability for every uniform strict-PPT direct impersonator and eavesdropper in the \
-    fair-coin games (csifishDirectProbGame, csifishEavesdropProbGame) under \
-    F.Vectorization setup, with explicit strict-PPT rewinding and simulation reductions. \
-    Accompanied by single-round (1/2), k-round (1/2^k < 1), and reused-commitment (prob 1) \
-    attack witnesses."
+    GroupActionFamily. Adversaries output typed commitments in List (F.Elem d) and typed \
+    responses in List (F.Group d) certified via encCSIFiShCommitOutput / encList (F.encGroup d). \
+    For any unary polynomial-time challenge length k with negligible 1 / 2 ^ k n and any unary \
+    polynomial-time eavesdropping query count Q, proves negligible success probability for every \
+    uniform strict-PPT direct impersonator and eavesdropper in the fair-coin games \
+    (csifishDirectProbGame, csifishEavesdropProbGame) under F.Vectorization setup, with \
+    explicit strict-PPT rewinding and simulation reductions. Accompanied by single-round (1/2), \
+    k-round (1/2^k < 1), reused-commitment (prob 1), zmodTranslationFamily PPT prob-1, and \
+    empty-commitment PPT prob-0 (< 1) attack and non-vacuity witnesses."

@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Game.Linear
@@ -116,12 +117,22 @@ and negligible soundness error `1 / 2 ^ k n`:
   `Cslib.Crypto.GroupActionFamily.Vectorization.csifishDirectProb_secure`.
 * `Cslib.Crypto.GroupActionFamily.isPPT_csifishEavesdropToDirect`,
   `Cslib.Crypto.GroupActionFamily.Vectorization.csifishEavesdropProb_secure`.
+* `Cslib.Crypto.GroupActionFamily.isPPT_emptyCSIFiShImpersonator`,
+  `Cslib.Crypto.GroupActionFamily.succProbability_csifishDirectProbGame_empty`,
+  `Cslib.Crypto.GroupActionFamily.isPPT_emptyCSIFiShEavesdropper`,
+  `Cslib.Crypto.GroupActionFamily.succProbability_csifishEavesdropProbGame_empty`: PPT `< 1`
+  non-vacuity witnesses on `csifishDirectProbGame` and `csifishEavesdropProbGame`.
+* `Cslib.Crypto.isPPT_zmodCSIFiShImpersonator`,
+  `Cslib.Crypto.succProbability_csifishDirectProbGame_zmod`,
+  `Cslib.Crypto.isPPT_zmodCSIFiShEavesdropper`,
+  `Cslib.Crypto.succProbability_csifishEavesdropProbGame_zmod`: concrete PPT probability-`1`
+  attack witnesses on `zmodTranslationFamily`.
 
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
-  Version 0.6][BonehShoup2023], Sections 19.4 and 19.6 (Definitions 19.3–19.5, Theorems 19.14–19.15)
-  and Exercise 19.6 (pp. 810–811).
+  Version 0.6][BonehShoup2023], Section 19.4 (Definitions 19.3–19.5, printed pp. 772–774),
+  Section 19.6 (Theorems 19.14–19.15, printed pp. 783–784), and Exercise 19.6 (printed p. 810).
 * [M. Zhandry, *Quantum Money from Abelian Group Actions*][Zhandry2025], arXiv:2307.12120v5,
   Section 2.3 (Assumption 2.4, p. 18).
 * [G. D'Alconzo, *A Note on the Hardness of Problems from Cryptographic Group
@@ -303,10 +314,30 @@ theorem csifishMultiSigma_specialHVZK [DecidableEq X] (N : ℕ) :
     funext z
     simp only [Function.comp_apply, Equiv.coe_addRight, ← hrel c, H.add_act, add_sub_cancel_right]
 
+/-- **Non-vacuity of the multi-key prover relation**: whenever `1 ≤ N` and `2 ≤ |G|`,
+`csifishMultiRel N` has both a satisfying pair and a non-satisfying pair. -/
+theorem csifishMultiRel_nonvacuous {N : ℕ} (hN : 1 ≤ N) (hcard : 2 ≤ Fintype.card G) :
+    (∃ sk pk, H.csifishMultiRel N sk pk) ∧ (∃ sk pk, ¬ H.csifishMultiRel N sk pk) := by
+  have h1 : 1 < Fintype.card G := by omega
+  obtain ⟨g, h, hgh⟩ := Fintype.exists_pair_of_one_lt_card h1
+  refine ⟨⟨fun _ => 0, fun _ => H.base, fun _ => H.zero_act H.base⟩,
+    ⟨fun _ => g - h, fun _ => H.base, fun hrel =>
+      sub_ne_zero.mpr hgh (H.free (g - h) H.base (hrel ⟨0, hN⟩))⟩⟩
+
+/-- **Non-vacuity of the multi-key extracted relation**: whenever `2 ≤ N`,
+`csifishMultiExtractRel N` has both a satisfying pair and a non-satisfying pair. -/
+theorem csifishMultiExtractRel_nonvacuous {N : ℕ} (hN : 2 ≤ N) :
+    (∃ w pk, H.csifishMultiExtractRel N w pk) ∧ (∃ w pk, ¬ H.csifishMultiExtractRel N w pk) := by
+  let i₀ : Fin N := ⟨0, by omega⟩
+  let i₁ : Fin N := ⟨1, by omega⟩
+  have hne : i₀ ≠ i₁ := by simp [i₀, i₁]
+  refine ⟨⟨⟨i₀, i₁, 0⟩, fun _ => H.base, hne, H.zero_act H.base⟩,
+    ⟨⟨i₀, i₀, 0⟩, fun _ => H.base, fun h => h.1 rfl⟩⟩
+
 /-! ### `k`-fold parallel repetition and fixed-space identification bounds -/
 
 /-- `k`-fold parallel repetition of `csifishSigma`, directly instantiating
-`SigmaProtocol.parallelRepetition` ([BonehShoup2023], Exercise 19.6, pp. 810–811). -/
+`SigmaProtocol.parallelRepetition` ([BonehShoup2023], Exercise 19.6, printed p. 810). -/
 noncomputable def csifishParallelSigma [DecidableEq X] (k : ℕ) :
     SigmaProtocol G X (Fin k → X) (Fin k → Bool) (Fin k → G) :=
   H.csifishSigma.parallelRepetition k
@@ -501,7 +532,7 @@ theorem succProbability_csifishReuseCommitGame [DecidableEq G] [DecidableEq X] :
       Bool.false_eq_true, ↓reduceIte, sub_sub_cancel, decide_true, pmf_norm, PMF.bind_const]
   simp [Game.succProbability, hlaw]
 
-/-- Real-valued probability `Pr[csifishReuseCommitGame] = 1`. -/
+/-- Real-valued success probability `(Game.succProbability H.csifishReuseCommitGame : ℝ) = 1`. -/
 theorem probability_csifishReuseCommitGame [DecidableEq G] [DecidableEq X] :
     (Game.succProbability H.csifishReuseCommitGame : ℝ) = 1 := by
   simp [H.succProbability_csifishReuseCommitGame]
@@ -1474,6 +1505,296 @@ theorem Vectorization.csifishEavesdropProb_secure {F : GroupActionFamily} {setup
   have herr := F.negligible_sampleErr
   negligible using fun n => F.succProbability_csifishEavesdropProbGame_le setup k Q A n
 
+/-! #### Family-generic PPT `< 1` non-vacuity witnesses for `csifishDirectProbGame` and
+`csifishEavesdropProbGame` -/
+
+/-- Dummy direct impersonator that commits to the empty list and answers with the empty list. -/
+def emptyCSIFiShImpersonator : F.CSIFiShImpersonator where
+  commit _ := pure ⟨[], []⟩
+  respond _ := pure []
+
+/-- `emptyCSIFiShImpersonator` is uniform strict PPT. -/
+theorem isPPT_emptyCSIFiShImpersonator : F.emptyCSIFiShImpersonator.IsPPT := by
+  refine ⟨?_, ?_⟩
+  · have hc : ComputableInPolyTime
+        (fun _ : F.CSIFiShCommitInput => encProd encBits encBits ([], []))
+        F.encCSIFiShCommitInput encBits :=
+      ComputableInPolyTime.const _
+    refine hc.isPPTOn.congr fun input => ?_
+    simp [emptyCSIFiShImpersonator, encCSIFiShCommitOutput_apply]
+  · have hr : ComputableInPolyTime (fun _ : F.CSIFiShRespondInput => ([] : List Bool))
+        F.encCSIFiShRespondInput encBits :=
+      ComputableInPolyTime.const []
+    refine hr.isPPTOn.congr fun input => ?_
+    simp [emptyCSIFiShImpersonator]
+
+/-- **Non-vacuity (`< 1`) on `csifishDirectProbGame`**: whenever `1 ≤ k n`, the dummy PPT
+impersonator `emptyCSIFiShImpersonator` wins with probability `0` (strictly less than `1`). -/
+theorem succProbability_csifishDirectProbGame_empty (setup : ℕ → PMF F.Desc) (k : ℕ → ℕ)
+    {n : ℕ} (hk : 1 ≤ k n) :
+    Game.succProbability (F.csifishDirectProbGame setup k F.emptyCSIFiShImpersonator n) = 0 := by
+  have hne : (0 == k n) = false := beq_false_of_ne (by omega)
+  have hlaw : F.csifishDirectProbGame setup k F.emptyCSIFiShImpersonator n = PMF.pure false := by
+    simp only [csifishDirectProbGame, emptyCSIFiShImpersonator, csifishVerifyList,
+      List.length_nil, hne, Bool.false_and, pmf_norm, PMF.bind_const]
+  simp [Game.succProbability, hlaw]
+
+/-- Dummy eavesdropping adversary that commits to the empty list and answers with the empty list.
+-/
+def emptyCSIFiShEavesdropper : F.CSIFiShEavesdropper where
+  commit _ := pure ⟨[], []⟩
+  respond _ := pure []
+
+/-- `emptyCSIFiShEavesdropper` is uniform strict PPT. -/
+theorem isPPT_emptyCSIFiShEavesdropper : F.emptyCSIFiShEavesdropper.IsPPT := by
+  refine ⟨?_, ?_⟩
+  · have hc : ComputableInPolyTime
+        (fun _ : F.CSIFiShEavesdropInput => encProd encBits encBits ([], []))
+        F.encCSIFiShEavesdropInput encBits :=
+      ComputableInPolyTime.const _
+    refine hc.isPPTOn.congr fun input => ?_
+    simp [emptyCSIFiShEavesdropper, encCSIFiShCommitOutput_apply]
+  · have hr : ComputableInPolyTime (fun _ : F.CSIFiShRespondInput => ([] : List Bool))
+        F.encCSIFiShRespondInput encBits :=
+      ComputableInPolyTime.const []
+    refine hr.isPPTOn.congr fun input => ?_
+    simp [emptyCSIFiShEavesdropper]
+
+/-- **Non-vacuity (`< 1`) on `csifishEavesdropProbGame`**: whenever `1 ≤ k n`, the dummy PPT
+eavesdropper `emptyCSIFiShEavesdropper` wins with probability `0` (strictly less than `1`). -/
+theorem succProbability_csifishEavesdropProbGame_empty (setup : ℕ → PMF F.Desc) (k Q : ℕ → ℕ)
+    {n : ℕ} (hk : 1 ≤ k n) :
+    Game.succProbability (F.csifishEavesdropProbGame setup k Q F.emptyCSIFiShEavesdropper n) =
+      0 := by
+  have hne : (0 == k n) = false := beq_false_of_ne (by omega)
+  have hlaw : F.csifishEavesdropProbGame setup k Q F.emptyCSIFiShEavesdropper n =
+      PMF.pure false := by
+    simp only [csifishEavesdropProbGame, emptyCSIFiShEavesdropper, csifishVerifyList,
+      List.length_nil, hne, Bool.false_and, pmf_norm, PMF.bind_const]
+  simp [Game.succProbability, hlaw]
+
 end GroupActionFamily
+
+/-! ### Explicit PPT probability-`1` attacks on `zmodTranslationFamily` CSI-FiSh -/
+
+/-- Negation in `zmodTranslationFamily.Group q` obtained by reading a bit string `st` as a natural
+number modulo `q`. -/
+def zmodNegFromWord (q : zmodTranslationFamily.Desc) (st : List Bool) :
+    zmodTranslationFamily.Group q :=
+  -(ofBits st : ZMod (PNat.val q))
+
+/-- Explicit PPT direct impersonator against parallel CSI-FiSh over `zmodTranslationFamily`:
+commits to `k n` copies of `base`, saves the encoded public key in `state`, and answers each
+challenge bit `b` with `if b then zmodNegFromWord params state else 0`. -/
+noncomputable def zmodCSIFiShImpersonator (k : ℕ → ℕ) :
+    zmodTranslationFamily.CSIFiShImpersonator where
+  commit input :=
+    pure ⟨List.replicate (k input.secParam) (zmodTranslationFamily.base input.params),
+      zmodTranslationFamily.encElem input.params input.publicKey⟩
+  respond input :=
+    pure (input.challenge.map fun b =>
+      if b then zmodNegFromWord input.params input.state else 0)
+
+/-- `zmodNegWord` computes the encoding of `zmodNegFromWord q st` for every bit string `st`. -/
+private theorem zmodNegWord_eq_negFromWord (q : zmodTranslationFamily.Desc) (st : List Bool) :
+    zmodTranslationFamily.negWord (q, st) =
+      zmodTranslationFamily.encGroup q (zmodNegFromWord q st) := by
+  let q' : ℕ+ := q
+  have : NeZero q'.val := ⟨q'.ne_zero⟩
+  change ((q'.val - ofBits st % q'.val) % q'.val).bits = (-(ofBits st : ZMod q'.val)).val.bits
+  congr 1
+  have hlt : ofBits st % q'.val < q'.val := Nat.mod_lt _ q'.pos
+  have hmod : ((ofBits st % q'.val : ℕ) : ZMod q'.val) = (ofBits st : ZMod q'.val) := by
+    rw [← ZMod.val_natCast q'.val, ZMod.natCast_zmod_val]
+  rw [← ZMod.val_natCast q'.val, Nat.cast_sub hlt.le, ZMod.natCast_self, zero_sub, hmod]
+
+/-- On `zmodTranslationFamily`, the identity `0` (and base element `base q = 0`) encodes as `[]`. -/
+private theorem zmodEncZero_eq_nil (q : zmodTranslationFamily.Desc) :
+    zmodTranslationFamily.encGroup q 0 = [] ∧
+      zmodTranslationFamily.encElem q (zmodTranslationFamily.base q) = [] := by
+  let q' : ℕ+ := q
+  have : NeZero q'.val := ⟨q'.ne_zero⟩
+  constructor <;> (change (0 : ZMod q'.val).val.bits = []; simp)
+
+open scoped GroupActionFamily in
+/-- Commit phase of `zmodCSIFiShImpersonator k` is uniform strict PPT. -/
+private theorem isPPT_zmodCSIFiShImpersonator_commit {k : ℕ → ℕ}
+    (hk : ComputableInPolyTime k encUnary encUnary) :
+    IsPPTOn zmodTranslationFamily.encCSIFiShCommitInput encBits
+      (fun input => zmodTranslationFamily.encCSIFiShCommitOutput input.params <$>
+        (zmodCSIFiShImpersonator k).commit input) := by
+  have hzero : ComputableInPolyTime
+      (fun _ : zmodTranslationFamily.CSIFiShCommitInput => ([] : List Bool))
+      zmodTranslationFamily.encCSIFiShCommitInput encBits :=
+    ComputableInPolyTime.const []
+  have hk' : ComputableInPolyTime (fun input : zmodTranslationFamily.CSIFiShCommitInput =>
+      k input.secParam) zmodTranslationFamily.encCSIFiShCommitInput encUnary :=
+    hk.comp (by fun_prop)
+  have hrep := ComputableInPolyTime.replicate hk' hzero
+  have hpk : ComputableInPolyTime (fun input : zmodTranslationFamily.CSIFiShCommitInput =>
+      zmodTranslationFamily.encElem input.params input.publicKey)
+      zmodTranslationFamily.encCSIFiShCommitInput encBits := by fun_prop
+  have hword : ComputableInPolyTime (fun input : zmodTranslationFamily.CSIFiShCommitInput =>
+      encProd (encList encBits) encBits
+        (List.replicate (k input.secParam) [],
+          zmodTranslationFamily.encElem input.params input.publicKey))
+      zmodTranslationFamily.encCSIFiShCommitInput encBits :=
+    (ComputableInPolyTime.of_eq (f := encProd (encList encBits) encBits)
+      (encOut := encBits) fun _ => rfl).comp (hrep.prod hpk)
+  refine hword.isPPTOn.congr fun input => ?_
+  simp only [zmodCSIFiShImpersonator, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map,
+    GroupActionFamily.encCSIFiShCommitOutput_apply,
+    GroupActionFamily.encCSIFiShCommitOutputFields, encProd_apply]
+  rw [GroupActionFamily.encList_eq_encList_encBits_map (zmodTranslationFamily.encElem input.params),
+    List.map_replicate, (zmodEncZero_eq_nil input.params).2]
+
+open scoped GroupActionFamily in
+/-- Response phase of `zmodCSIFiShImpersonator k` is uniform strict PPT. -/
+private theorem isPPT_zmodCSIFiShImpersonator_respond (k : ℕ → ℕ) :
+    IsPPTOn zmodTranslationFamily.encCSIFiShRespondInput encBits
+      (fun input => encList (zmodTranslationFamily.encGroup input.params) <$>
+        (zmodCSIFiShImpersonator k).respond input) := by
+  have hch : ComputableInPolyTime (fun input : zmodTranslationFamily.CSIFiShRespondInput =>
+      input.challenge)
+      zmodTranslationFamily.encCSIFiShRespondInput (encList encBool) :=
+    (bits_encList_polyTime encBool).1.comp (by fun_prop)
+  have hneg : ComputableInPolyTime
+      (fun p : zmodTranslationFamily.CSIFiShRespondInput × Bool =>
+        zmodTranslationFamily.negWord (p.1.params, p.1.state))
+      (encProd zmodTranslationFamily.encCSIFiShRespondInput encBool) encBits :=
+    GroupActionFamily.computableInPolyTime_negWord_comp (by fun_prop) (by fun_prop)
+  have hbody := ComputableInPolyTime.ite
+    (ComputableInPolyTime.snd zmodTranslationFamily.encCSIFiShRespondInput encBool)
+    hneg (ComputableInPolyTime.const [])
+  have hmap := ComputableInPolyTime.mapWithInput (f := fun input b =>
+    if b then zmodTranslationFamily.negWord (input.params, input.state) else []) hch hbody
+  have hword : ComputableInPolyTime (fun input : zmodTranslationFamily.CSIFiShRespondInput =>
+      encList encBits (input.challenge.map fun b =>
+        if b then zmodTranslationFamily.negWord (input.params, input.state) else []))
+      zmodTranslationFamily.encCSIFiShRespondInput encBits :=
+    (ComputableInPolyTime.of_eq (f := encList encBits) (encOut := encBits) fun _ => rfl).comp hmap
+  refine hword.isPPTOn.congr fun input => ?_
+  simp only [zmodCSIFiShImpersonator, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map]
+  rw [GroupActionFamily.encList_eq_encList_encBits_map
+      (zmodTranslationFamily.encGroup input.params), List.map_map]
+  congr 2
+  refine List.map_congr_left fun b _ => ?_
+  cases b
+  · exact (zmodEncZero_eq_nil input.params).1.symm
+  · exact zmodNegWord_eq_negFromWord input.params input.state
+
+/-- `zmodCSIFiShImpersonator k` is uniform strict PPT whenever `k` is computable in unary
+polynomial time. -/
+theorem isPPT_zmodCSIFiShImpersonator {k : ℕ → ℕ}
+    (hk : ComputableInPolyTime k encUnary encUnary) :
+    (zmodCSIFiShImpersonator k).IsPPT :=
+  ⟨isPPT_zmodCSIFiShImpersonator_commit hk, isPPT_zmodCSIFiShImpersonator_respond k⟩
+
+/-- On `zmodTranslationFamily`, `zmodCSIFiShImpersonator k` passes verification on every `m`-bit
+challenge string. -/
+private theorem zmodCSIFiShVerify_eq_true (q : zmodTranslationFamily.Desc)
+    (s : zmodTranslationFamily.Group q) (m : ℕ) (c : BitString m) :
+    zmodTranslationFamily.csifishVerifyList q
+      (zmodTranslationFamily.act q s (zmodTranslationFamily.base q)) m
+      (List.replicate m (zmodTranslationFamily.base q)) (List.ofFn c)
+      ((List.ofFn c).map fun b =>
+        if b then zmodNegFromWord q (zmodTranslationFamily.encElem q
+          (zmodTranslationFamily.act q s (zmodTranslationFamily.base q))) else 0) =
+      true := by
+  have hneg : zmodNegFromWord q (zmodTranslationFamily.encElem q
+      (zmodTranslationFamily.act q s (zmodTranslationFamily.base q))) = -s := by
+    let q' : ℕ+ := q
+    let s' : ZMod q'.val := s
+    change -(ofBits (encZMod q' (s' + 0)) : ZMod q'.val) = -s'
+    simp only [encZMod_apply, encNat_apply, add_zero, ofBits_bits, ZMod.natCast_zmod_val]
+  rw [hneg]
+  simp only [GroupActionFamily.csifishVerifyList, Bool.and_eq_true, beq_iff_eq,
+    List.length_replicate, List.length_ofFn, List.length_map, and_self, true_and, List.all_eq_true,
+    List.mem_range, decide_eq_true_eq]
+  intro i hi
+  have hc : (List.ofFn c).getD i false = c ⟨i, hi⟩ := by
+    rw [List.getD_eq_getElem _ _ (by simp [hi]), List.getElem_ofFn]
+  have ht : (List.replicate m (zmodTranslationFamily.base q)).getD i
+      (zmodTranslationFamily.base q) = zmodTranslationFamily.base q := by
+    rw [List.getD_eq_getElem _ _ (by simp [hi]), List.getElem_replicate]
+  have hz : ((List.ofFn c).map fun b => if b then -s else (0 : zmodTranslationFamily.Group q)).getD
+      i 0 = if c ⟨i, hi⟩ then -s else 0 := by
+    rw [List.getD_eq_getElem _ _ (by simp [hi]), List.getElem_map, List.getElem_ofFn]
+  rw [hc, ht, hz]
+  cases c ⟨i, hi⟩ <;> simp [(zmodTranslationFamily.space q).zero_act,
+    (zmodTranslationFamily.space q).neg_act_act]
+
+/-- **PPT probability-`1` direct impersonation attack on `zmodTranslationFamily`**: for every
+setup law `setup`, round schedule `k`, and parameter `n`, `zmodCSIFiShImpersonator k` wins
+`csifishDirectProbGame` with exact probability `1`. -/
+theorem succProbability_csifishDirectProbGame_zmod (setup : ℕ → PMF zmodTranslationFamily.Desc)
+    (k : ℕ → ℕ) (n : ℕ) :
+    Game.succProbability
+      (zmodTranslationFamily.csifishDirectProbGame setup k (zmodCSIFiShImpersonator k) n) = 1 := by
+  have hlaw : zmodTranslationFamily.csifishDirectProbGame setup k (zmodCSIFiShImpersonator k) n =
+      PMF.pure true := by
+    simp only [GroupActionFamily.csifishDirectProbGame, zmodCSIFiShImpersonator,
+      BitString.uniformList, pmf_norm, zmodCSIFiShVerify_eq_true, PMF.bind_const]
+  simp [Game.succProbability, hlaw]
+
+/-- **Refutation of direct impersonation security on `zmodTranslationFamily`**: the PPT
+impersonator `zmodCSIFiShImpersonator k` succeeds with non-negligible probability `1`. -/
+theorem not_csifishDirectProb_secure_zmod (setup : ℕ → PMF zmodTranslationFamily.Desc)
+    (k : ℕ → ℕ) :
+    ¬ Negligible fun n =>
+      Game.succProbability
+        (zmodTranslationFamily.csifishDirectProbGame setup k (zmodCSIFiShImpersonator k) n) := by
+  simp only [succProbability_csifishDirectProbGame_zmod]
+  exact not_negligible_const one_ne_zero
+
+/-- Explicit PPT eavesdropping adversary against parallel CSI-FiSh over `zmodTranslationFamily`:
+extracts the secret directly from the public key via `zmodCSIFiShImpersonator k`. -/
+noncomputable def zmodCSIFiShEavesdropper (k : ℕ → ℕ) :
+    zmodTranslationFamily.CSIFiShEavesdropper where
+  commit input :=
+    (zmodCSIFiShImpersonator k).commit ⟨input.secParam, input.params, input.publicKey⟩
+  respond := (zmodCSIFiShImpersonator k).respond
+
+open scoped GroupActionFamily in
+/-- `zmodCSIFiShEavesdropper k` is uniform strict PPT whenever `k` is computable in unary
+polynomial time. -/
+theorem isPPT_zmodCSIFiShEavesdropper {k : ℕ → ℕ}
+    (hk : ComputableInPolyTime k encUnary encUnary) :
+    (zmodCSIFiShEavesdropper k).IsPPT := by
+  have hImp := isPPT_zmodCSIFiShImpersonator hk
+  refine ⟨?_, hImp.2⟩
+  have hpre : ComputableInPolyTime (fun input : zmodTranslationFamily.CSIFiShEavesdropInput =>
+      (⟨input.secParam, input.params, input.publicKey⟩ :
+        zmodTranslationFamily.CSIFiShCommitInput))
+      zmodTranslationFamily.encCSIFiShEavesdropInput
+      zmodTranslationFamily.encCSIFiShCommitInput := by fun_prop
+  exact hImp.1.preprocess hpre
+
+/-- **PPT probability-`1` eavesdropping impersonation attack on `zmodTranslationFamily`**: for
+every setup law `setup`, round schedule `k`, query count `Q`, and parameter `n`,
+`zmodCSIFiShEavesdropper k` wins `csifishEavesdropProbGame` with exact probability `1`. -/
+theorem succProbability_csifishEavesdropProbGame_zmod (setup : ℕ → PMF zmodTranslationFamily.Desc)
+    (k Q : ℕ → ℕ) (n : ℕ) :
+    Game.succProbability
+      (zmodTranslationFamily.csifishEavesdropProbGame setup k Q (zmodCSIFiShEavesdropper k) n) =
+      1 := by
+  have hlaw :
+      zmodTranslationFamily.csifishEavesdropProbGame setup k Q (zmodCSIFiShEavesdropper k) n =
+        PMF.pure true := by
+    simp only [GroupActionFamily.csifishEavesdropProbGame, zmodCSIFiShEavesdropper,
+      zmodCSIFiShImpersonator, BitString.uniformList, pmf_norm, zmodCSIFiShVerify_eq_true,
+      PMF.bind_const]
+  simp [Game.succProbability, hlaw]
+
+/-- **Refutation of eavesdropping impersonation security on `zmodTranslationFamily`**: the PPT
+eavesdropper `zmodCSIFiShEavesdropper k` succeeds with non-negligible probability `1`. -/
+theorem not_csifishEavesdropProb_secure_zmod (setup : ℕ → PMF zmodTranslationFamily.Desc)
+    (k Q : ℕ → ℕ) :
+    ¬ Negligible fun n =>
+      Game.succProbability
+        (zmodTranslationFamily.csifishEavesdropProbGame setup k Q
+          (zmodCSIFiShEavesdropper k) n) := by
+  simp only [succProbability_csifishEavesdropProbGame_zmod]
+  exact not_negligible_const one_ne_zero
 
 end Cslib.Crypto
