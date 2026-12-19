@@ -118,7 +118,8 @@ register_result "mac-then-encrypt-cca-counterexample" where
     polytime length schedule ptLen matching encoded (msg, tag) pairs, macThenEncrypt preserves \
     INDCPA (indcpa_macThenEncrypt). Extending any IND-CPA cipher via extendCipher (appending a \
     trailing ignored false bit) preserves INDCPA while allowing a 1-query uniform oracle-PPT \
-    adversary flipping the trailing bit to break CiphertextIntegrity and INDCCA with advantage 1; \
+    adversary flipping the trailing bit to break CiphertextIntegrity with probability 1 and a \
+    2-query uniform oracle-PPT adversary to break INDCCA with advantage 1 (for n ≥ 1); \
     prfMacThenEncryptExtend_counterexample witnesses joint non-vacuity from any PRF."
 
 register_result "ggm-prf-from-prg" where
@@ -480,8 +481,8 @@ register_result "carter-wegman-concrete-hash-instantiations" where
       theorem := unverified,
       locator := unverified },
     { paper := BonehShoup2023,
-      theorem := "Theorems 7.9 and 7.10 (linear-hash instantiation)",
-      locator := "v0.6, Sections 7.4–7.6, printed p. 269" }
+      theorem := "Theorems 7.9 and 7.10 (Boolean-matrix linear-hash step instances)",
+      locator := "v0.6, Sections 7.4 and 7.5.1, printed pp. 270 and 274" }
   ]
   theorems := [
     Cslib.Crypto.Protocols.CarterWegman.oneTimeGame_xpolyHash_le,
@@ -493,7 +494,8 @@ register_result "carter-wegman-concrete-hash-instantiations" where
   scope := "Instantiates unconditional one-time and issued-counter Carter–Wegman MACs with \
     finite-field polynomial hashing xpolyHash (bound (ℓ + 1) / |F| on messages of length ≤ ℓ), \
     and instantiates computational nonce-based (linearHashNonceMAC) and randomized-nonce \
-    (linearHashRandomMAC) Carter–Wegman SUF-CMA MACs from Boolean-matrix linear hashing and any \
+    (linearHashRandomMAC) Carter–Wegman SUF-CMA MACs as concrete Boolean-matrix linear-hash \
+    step instances (rather than the general arbitrary-DUF Theorems 7.9–7.10) from any \
     PseudorandomFunction against uniform strict oracle-PPT forgers."
 
 register_result "strong-prp-bidirectional-forgetful-switching" where
@@ -565,10 +567,10 @@ register_result "hard-core-predicate-one-bit-prg" where
   topic := "cryptography"
   sources := [
     { paper := Goldreich1998Fragments,
-      theorem := "Theorem 3.4.1",
+      theorem := "Theorem 3.4.1 (step)",
       locator := "Version 2.03 (1998 draft), p. 91" },
     { paper := Trevisan2009PRG,
-      theorem := "Theorem 2",
+      theorem := "Theorem 2 (step)",
       locator := "CS276 Lecture 13" },
     { paper := AroraBarak09,
       theorem := unverified,
@@ -580,11 +582,12 @@ register_result "hard-core-predicate-one-bit-prg" where
     Cslib.Crypto.OneWayPermutation.pseudorandomGenerator_of_hardCore
   ]
   review := .recorded
-  scope := "A HardCore predicate is polytime computable and computationally unpredictable against \
-    uniform strict-PPT predictors. Proves the concrete average-prediction-bias distinguishing \
-    bound hardCore_advantage_le via certified strict-PPT predictors, indistinguishability of \
-    (f x, predicate x) from (f x, U₁), and conditional 1-bit PRG expansion \
-    OneWayPermutation.pseudorandomGenerator_of_hardCore for any OneWayPermutation f."
+  scope := "HardCore is novel to this library (polytime computable and computationally \
+    unpredictable against uniform strict-PPT predictors receiving unary seed length), so this \
+    is a step rather than the cited textbook theorem. Proves the concrete average-prediction-\
+    bias distinguishing bound hardCore_advantage_le via certified strict-PPT predictors, \
+    indistinguishability of (f x, predicate x) from (f x, U₁), and conditional 1-bit PRG \
+    expansion OneWayPermutation.pseudorandomGenerator_of_hardCore for any OneWayPermutation f."
 
 register_result "owf-implies-p-ne-np" where
   title := "Existence of one-way functions separates P from NP"
