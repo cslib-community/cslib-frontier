@@ -33,9 +33,12 @@ register_result "fortnow-s2p-search-tfnp-np" where
     Cslib.Complexity.searchReducible_s2pSearchUntagged_s2pSearch,
     Cslib.Complexity.S2PSearch_subset_ZPPSearchNP_iff_TFNPNP_subset_ZPPSearchNP
   ]
-  review := .recorded
-  reviewNote := "Primary-source locators verified against arXiv:2512.02808v1 (2 Dec 2025); \
-    awaiting outside-authoring-fleet primary-source comparison before advancing review status."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet primary-source check by codex-source-18453 \
+    (https://github.com/cslib-community/cslib-frontier/pull/18453#issuecomment-7866617735) \
+    passed at 1f78309e1d against Fortnow arXiv:2512.02808v1 PDF (2 Dec 2025, Definitions 1–3, \
+    Theorem 4, §§3.1–3.2, pp. 1–3); reviewer did not read Cai's paper independently, rerun Lean, \
+    or conduct another whole code review."
   scope := "Unconditional polynomial-time equivalence between S₂P-Search (S2PSearch) and TFNP^NP \
     (TFNPNP, collapsing via Cook–Levin to TFNPWithOracle (encCNF '' SAT)) polymorphic in \
     (α : Type) and (enc : α ↪ List Bool) on the library's multi-tape deterministic and oracle \
@@ -68,9 +71,12 @@ register_result "fortnow-s2p-search-to-decision-collapse" where
     Cslib.Complexity.exists_searchSum_mem_TFNPNP_of_mem_SigmaP_two_inter_PiP_two,
     Cslib.Complexity.searchDomain_mem_ZPPWithOracle_of_searchSum_mem_ZPPSearchWithOracle
   ]
-  review := .recorded
-  reviewNote := "Primary-source locators verified against arXiv:2512.02808v1 (2 Dec 2025); \
-    awaiting outside-authoring-fleet primary-source comparison before advancing review status."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet primary-source check by codex-source-18453 \
+    (https://github.com/cslib-community/cslib-frontier/pull/18453#issuecomment-7866617735) \
+    passed at 1f78309e1d against Fortnow arXiv:2512.02808v1 PDF (2 Dec 2025, Definitions 1–3, \
+    Corollary 5, §4, p. 3); reviewer did not read Cai's paper independently, rerun Lean, or \
+    conduct another whole code review."
   scope := "Conditional collapse Σ₂P ∩ Π₂P ⊆ ZPP^NP polymorphic in (α : Type) and \
     (enc : α ↪ List Bool), proved at two explicit oracle-function interfaces: (a) deterministic \
     search-to-decision (SigmaP_two_inter_PiP_two_subset_ZPPNP_of_S2PSearch_reduces_to_S2P) \
