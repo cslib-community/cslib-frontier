@@ -15,7 +15,7 @@ import Mathlib.RingTheory.Jacobson.Ring
 set_option linter.privateModule false
 
 /-!
-# Tests for `CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.TrinomialWord`
+# Polynomial-time arithmetic for trinomial reductions
 
 Exercises `clmulWord`, `reduceTrinomialWord`, `trinomialMul`, `trinomialHornerWord`, and their
 correctness, width-bound, and polynomial-time certificates on concrete trinomial instances.
