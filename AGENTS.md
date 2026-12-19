@@ -137,8 +137,10 @@ Ordinary human review requests do not block. Never run `queue_pr.py --wait` with
 Use the [exact record formats](policy/review.md#verdicts-claims-and-holds) from write-access
 accounts only. Post `CLAIM` first (≤45 minutes, one renewal), yield to earlier claims and end
 with a verdict or `CLAIM-RELEASED`. CI holds use `owner=ci-wait:<id>` for ≤25 minutes.
-Any writer may release them after checking. Never queue during holds, active claims, failed
-checks or uncleared `**REQUEST_CHANGES**`. Overrides require a reason on a `Supersedes:` line.
+A non-author with write access may release a CI hold early after `ci-checks` passes and
+they inspect and record any pending advisory notices. Never queue during holds, active
+claims, failed checks or uncleared `**REQUEST_CHANGES**`. Overrides require a reason on a
+`Supersedes:` line.
 Coordinators sweep expired holds and heads without a verdict after 12 hours.
 
 ### Restacks
