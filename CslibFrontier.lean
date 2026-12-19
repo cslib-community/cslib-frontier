@@ -12341,6 +12341,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.BatchOT.SequentialProg
 public import CslibFrontier.Foundations.Analysis.Fourier.CyclotomicNorm
 public import CslibFrontier.Crypto.Computational.Encryption.MessageRecovery
 public import CslibFrontier.Computability.PCP.KPlayerXOR.ParallelRepetition
+public import CslibFrontier.Foundations.Combinatorics.Words.Primitive
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Proof
 public import CslibFrontier.Computability.Complexity.Problems.Permanent.ThreeSAT.Gadget
 public import CslibFrontier.Logics.FirstOrder.Encoding.PowerBound

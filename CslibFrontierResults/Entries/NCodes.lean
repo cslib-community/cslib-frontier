@@ -9,6 +9,7 @@ module
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Languages.Code.NCodes
 import CslibFrontier.Foundations.Combinatorics.Words.DefectTheorem
+import CslibFrontier.Foundations.Combinatorics.Words.Primitive
 
 /-!
 # Collected results: n-codes
@@ -34,7 +35,8 @@ register_result "n-codes-hierarchy" where
     Cslib.Language.IsNCode.of_le,
     Cslib.Language.IsNCode.anti,
     Cslib.Language.isNCode_one_iff,
-    Cslib.Language.exists_isPrimitiveWord_pow,
+    Cslib.Combinatorics.Words.isPrimitive_iff_forall_replicate,
+    Cslib.Combinatorics.Words.exists_isPrimitive_pow,
     Cslib.Combinatorics.Words.exists_common_root_of_not_isUniquelyDecodable_pair
   ]
   review := .recorded
@@ -45,5 +47,7 @@ register_result "n-codes-hierarchy" where
     defect theorem, so the 2-codes are the anti-commutative languages without the empty word, \
     equivalently those containing at most one power of each primitive word; \
     and if K is a code and w₁, …, wₙ are distinct words of K, then K ∪ {w₁ ⋯ wₙ} is an \
-    n-code and, for n ≠ 1, not an (n + 1)-code. Primitive words are IsPrimitiveWord (nonempty, \
-    not a proper power). The results on n-codes for n ≥ 3 are not formalized."
+    n-code and, for n ≠ 1, not an (n + 1)-code. Primitive words are \
+    Cslib.Combinatorics.Words.IsPrimitive (nonempty and equal to no nontrivial rotation), shown \
+    equivalent to being nonempty and not a proper power (isPrimitive_iff_forall_replicate). \
+    The results on n-codes for n ≥ 3 are not formalized."

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Languages.Code.Basic
+public import CslibFrontier.Foundations.Combinatorics.Words.Primitive
 import CslibFrontier.Foundations.Combinatorics.Words.DefectTheorem
 
 /-!
@@ -23,7 +24,8 @@ all languages. This module proves the facts about it stated in the chapter:
 * a two-element set `{u, v}` is a code iff `uv ≠ vu` (`isUniquelyDecodable_pair_iff`), so the
   `2`-codes are the anti-commutative languages (`isNCode_two_iff`);
 * a language without the empty word is a `2`-code iff it contains at most one power of each
-  primitive word (`isNCode_two_iff_primitive`);
+  primitive word (`isNCode_two_iff_primitive`, with primitive words
+  `Cslib.Combinatorics.Words.IsPrimitive`);
 * if `K` is a code and `w₁, …, wₙ` are distinct words of `K`, then `K ∪ {w₁ ⋯ wₙ}` is an
   `n`-code (`isNCode_insert_flatten`) and, for `n ≠ 1`, not an `(n + 1)`-code
   (`not_isNCode_insert_flatten`); the chapter states this for `n ≥ 2`.
@@ -31,7 +33,6 @@ all languages. This module proves the facts about it stated in the chapter:
 ## Main definitions
 
 * `Cslib.Language.IsNCode`: `n`-codes.
-* `Cslib.Language.IsPrimitiveWord`: nonempty words that are not proper powers.
 
 ## Main results
 
@@ -42,8 +43,8 @@ all languages. This module proves the facts about it stated in the chapter:
   anti-commutativity characterization of two-element codes and `2`-codes.
 * `Cslib.Language.isNCode_insert_flatten` and `Cslib.Language.not_isNCode_insert_flatten`:
   strictness of the `n`-code hierarchy via `K ∪ {w₁ ⋯ wₙ}`.
-* `Cslib.Language.exists_isPrimitiveWord_pow` and `Cslib.Language.isNCode_two_iff_primitive`:
-  primitive roots of nonempty words and characterization of `2`-codes via primitive powers.
+* `Cslib.Language.isNCode_two_iff_primitive`: characterization of `2`-codes via powers of
+  primitive words.
 
 ## References
 
@@ -278,50 +279,12 @@ end Insert
 
 section Primitive
 
-/-- A word is *primitive* if it is nonempty and not a proper power of another word. -/
-def IsPrimitiveWord (w : List α) : Prop :=
-  w ≠ [] ∧ ∀ (z : List α) (n : ℕ), (List.replicate n z).flatten = w → n = 1
-
-private theorem length_flatten_replicate (z : List α) (n : ℕ) :
-    (List.replicate n z).flatten.length = n * z.length := by
-  simp [List.length_flatten]
-
-private theorem flatten_replicate_flatten_replicate (z : List α) (m n : ℕ) :
-    (List.replicate n (List.replicate m z).flatten).flatten =
-      (List.replicate (m * n) z).flatten := by
-  induction n with
-  | zero => simp
-  | succ n ih =>
-    rw [List.replicate_succ, List.flatten_cons, ih, Nat.mul_succ, Nat.add_comm, List.replicate_add,
-      List.flatten_append]
-
-/-- Every nonempty word is a power of a primitive word. -/
-theorem exists_isPrimitiveWord_pow {w : List α} (hw : w ≠ []) :
-    ∃ z, IsPrimitiveWord z ∧ ∃ n, w = (List.replicate n z).flatten := by
-  induction hlen : w.length using Nat.strong_induction_on generalizing w with
-  | _ k ih =>
-    by_cases hprim : IsPrimitiveWord w
-    · exact ⟨w, hprim, 1, by simp⟩
-    simp only [IsPrimitiveWord, hw, ne_eq, not_false_eq_true, true_and, not_forall] at hprim
-    obtain ⟨z, n, hzn, hn1⟩ := hprim
-    have hz : z ≠ [] := by
-      rintro rfl
-      exact hw (by simpa using hzn.symm)
-    have hn0 : n ≠ 0 := by
-      rintro rfl
-      exact hw (by simpa using hzn.symm)
-    have hlt : z.length < k := by
-      rw [← hlen, ← hzn, length_flatten_replicate]
-      have := List.length_pos_of_ne_nil hz
-      calc z.length < 2 * z.length := by omega
-        _ ≤ n * z.length := Nat.mul_le_mul_right _ (by omega)
-    obtain ⟨y, hy, m, rfl⟩ := ih _ hlt hz rfl
-    exact ⟨y, hy, m * n, by rw [← hzn, flatten_replicate_flatten_replicate]⟩
+open Cslib.Combinatorics.Words
 
 /-- A language is a `2`-code iff it does not contain the empty word and, for every primitive
 word `w`, contains at most one power of `w`. -/
 theorem isNCode_two_iff_primitive :
-    IsNCode 2 K ↔ [] ∉ K ∧ ∀ w, IsPrimitiveWord w → ∀ m n : ℕ,
+    IsNCode 2 K ↔ [] ∉ K ∧ ∀ w, IsPrimitive w → ∀ m n : ℕ,
       (List.replicate m w).flatten ∈ K → (List.replicate n w).flatten ∈ K → m = n := by
   rw [isNCode_two_iff]
   refine and_congr_right fun hε => ⟨fun h w hw m n hm hn => ?_, fun h u hu v hv huv hcomm => ?_⟩
@@ -329,17 +292,15 @@ theorem isNCode_two_iff_primitive :
     have hne : (List.replicate m w).flatten ≠ (List.replicate n w).flatten := by
       intro heq
       have := congrArg List.length heq
-      simp only [length_flatten_replicate] at this
-      exact hmn (Nat.eq_of_mul_eq_mul_right (List.length_pos_of_ne_nil hw.1) this)
-    exact h _ hm _ hn hne
-      ((Cslib.Combinatorics.Words.append_eq_append_comm_iff_exists_common_root _ _).mpr
-        ⟨w, m, n, rfl, rfl⟩)
-  · obtain ⟨t, i, j, rfl, rfl⟩ :=
-      (Cslib.Combinatorics.Words.append_eq_append_comm_iff_exists_common_root u v).mp hcomm
+      simp only [List.length_flatten, List.map_replicate, List.sum_replicate, smul_eq_mul] at this
+      exact hmn (Nat.eq_of_mul_eq_mul_right hw.1 this)
+    exact h _ hm _ hn hne ((append_eq_append_comm_iff_exists_common_root _ _).mpr
+      ⟨w, m, n, rfl, rfl⟩)
+  · obtain ⟨t, i, j, rfl, rfl⟩ := (append_eq_append_comm_iff_exists_common_root u v).mp hcomm
     have ht : t ≠ [] := by
       rintro rfl
       exact hε (by simpa using hu)
-    obtain ⟨z, hz, k, rfl⟩ := exists_isPrimitiveWord_pow ht
+    obtain ⟨z, hz, k, rfl⟩ := exists_isPrimitive_pow ht
     simp only [flatten_replicate_flatten_replicate] at hu hv huv
     exact huv (by rw [h z hz _ _ hu hv])
 
