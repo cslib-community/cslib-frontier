@@ -4618,6 +4618,7 @@ public import CslibFrontier.Algorithms.WordRAM.HopcroftKarp.Layout
 public import CslibFrontier.Crypto.Computational.RLWE.BGV.Basic
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.AdviceTime
 public import CslibFrontier.Computability.WordRAM.Trace.ChunkParser
+public import CslibFrontier.Crypto.Primitives.MerkleSplit.PolyTime
 public import CslibFrontier.Foundations.Geometry.Polygonal.Route
 public import CslibFrontier.Probability.KWiseIndependent.Concentration
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.LowWeightChevalleyWarning
@@ -15159,6 +15160,7 @@ public import CslibFrontier.Crypto.Computational.RLWE.RGSW.Concrete
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Exact
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation.HankelCut
 public import CslibFrontier.Foundations.Combinatorics.CompositionMoment
+public import CslibFrontier.Crypto.Primitives.MerkleSplit
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.TalSubcubicSharpSAT.BatchEval
 public import CslibFrontier.Crypto.Protocols.MPC.Beaver.Concrete
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Assembly.Reorient

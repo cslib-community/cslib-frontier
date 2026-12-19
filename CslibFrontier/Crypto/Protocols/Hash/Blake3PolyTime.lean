@@ -382,63 +382,6 @@ private theorem foldl_replicate_fixed {α : Type*} (step : α → Unit → α) (
   | 0 => rfl
   | j + 1 => by simp only [List.replicate_succ, List.foldl_cons, h, foldl_replicate_fixed step st h]
 
-private theorem largestPowerOfTwoLt_fold_eq (n : ℕ) (hn : 2 ≤ n) :
-    (List.replicate n ()).foldl (fun acc _ => if 2 * acc < n then 2 * acc else acc) 1 =
-      largestPowerOfTwoLt n := by
-  have hpow : ∀ k a,
-      (List.replicate k ()).foldl (fun acc _ => if 2 * acc < n then 2 * acc else acc) (2 ^ a) =
-        2 ^ (a + min k (Nat.log2 (n - 1) - a)) := by
-    intro k
-    induction k with
-    | zero => intro a; simp
-    | succ k ih =>
-      intro a
-      simp only [List.replicate_succ, List.foldl_cons]
-      by_cases hlt : 2 * 2 ^ a < n
-      · simp only [hlt, ↓reduceIte]
-        rw [show 2 * 2 ^ a = 2 ^ (a + 1) by rw [Nat.pow_succ, Nat.mul_comm], ih]
-        have ha : a + 1 ≤ Nat.log2 (n - 1) := by
-          rw [Nat.log2_eq_log_two]; exact Nat.le_log_of_pow_le (by decide) (by omega)
-        congr 1; omega
-      · simp only [hlt, ↓reduceIte, ih]
-        have ha : Nat.log2 (n - 1) ≤ a := by
-          by_contra h
-          have h1 : 2 ^ (a + 1) ≤ 2 ^ Nat.log2 (n - 1) :=
-            Nat.pow_le_pow_right (by decide) (by omega)
-          have h2 : 2 ^ Nat.log2 (n - 1) ≤ n - 1 := Nat.log2_self_le (by omega)
-          rw [Nat.pow_succ, Nat.mul_comm] at h1; omega
-        congr 1; omega
-  have hlog_le : Nat.log2 (n - 1) ≤ n :=
-    (Nat.lt_two_pow_self (n := Nat.log2 (n - 1))).le.trans
-      ((Nat.log2_self_le (by omega)).trans (by omega))
-  have h0 := hpow n 0
-  simp only [Nat.pow_zero, Nat.zero_add, Nat.sub_zero, min_eq_right hlog_le] at h0
-  rw [h0, largestPowerOfTwoLt]
-  simp only [show ¬(n ≤ 1) by omega, ↓reduceIte]
-
-/-- `largestPowerOfTwoLt` is computable in polynomial time in unary. -/
-theorem computableInPolyTime_largestPowerOfTwoLt :
-    ComputableInPolyTime largestPowerOfTwoLt encUnary encUnary := by
-  let step : ℕ → ℕ → Unit → ℕ := fun n acc _ => if 2 * acc < n then 2 * acc else acc
-  have hstep : ComputableInPolyTime (fun p : (ℕ × ℕ) × Unit => step p.1.1 p.1.2 p.2)
-      (encProd (encProd encUnary encUnary) encUnit) encUnary := by
-    dsimp only [step]; polytime
-  have hfold : ComputableInPolyTime (fun n : ℕ => (List.replicate n ()).foldl (step n) 1)
-      encUnary encUnary :=
-    ComputableInPolyTime.foldlWith_inv (encA := encUnit) (encL := encList encUnit)
-      (encP := encUnary) (encB := encUnary) .id'
-      (ComputableInPolyTime.replicate .id' (.const ())) (.const 1) hstep
-      (inv := fun n acc => acc ≤ max n 1) (fun _ => Nat.le_max_right _ _)
-      (fun n acc _ _ hacc => by dsimp only [step]; split_ifs <;> omega)
-      (size := fun n => (encUnary n).length + 1) (by growth_poly) fun n acc hacc => by enc_len
-  exact (ComputableInPolyTime.ite_decide
-    (by polytime : ComputableInPolyTime (fun n : ℕ => decide (n ≤ 1)) encUnary encBool)
-    (.const 0) hfold).of_enc_eq fun n => by
-      by_cases h : n ≤ 1
-      · simp [largestPowerOfTwoLt, h]
-      · simp only [h, ↓reduceIte]
-        exact congrArg encUnary (largestPowerOfTwoLt_fold_eq n (by omega)).symm
-
 section WithCompress
 
 variable {Param CV Block : Type} {encParam : Param ↪ List Bool}

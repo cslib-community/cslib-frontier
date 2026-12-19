@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.Hash.Blake3PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Crypto.Primitives.MerkleSplit.PolyTime
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.OptionMatch
 import CslibFrontier.Tactic.PolyTime

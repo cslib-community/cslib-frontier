@@ -7,8 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Primitives.MerkleSplit
 public import CslibFrontier.Init
-import Mathlib.Data.Nat.Log
 
 /-!
 # BLAKE3 Binary Tree Hashing Mode
@@ -53,8 +53,6 @@ reductions are formalized in `Blake3Security.lean`.
   `Cslib.Crypto.Protocols.Hash.Blake3Tree.Chunk`,
   `Cslib.Crypto.Protocols.Hash.Blake3Tree.Output`: structured compression inputs, non-empty chunks,
   and pre-root `Output` nodes supporting both default chaining values and XOF output blocks.
-* `Cslib.Crypto.Protocols.Hash.Blake3Tree.largestPowerOfTwoLt`: the left-subtree split size
-  (largest power of two strictly below `n`).
 * `Cslib.Crypto.Protocols.Hash.Blake3Tree.treeRootOutput`,
   `Cslib.Crypto.Protocols.Hash.Blake3Tree.treeRoot`: recursive left-complete binary tree hashing
   mode ([C2SPBLAKE3], Sections 4.2–4.3).
@@ -342,63 +340,6 @@ theorem chunkOutput_flags {CV Block : Type*} (compress : CompressInput CV Block 
   cases hrest : chunk.rest with
   | nil => simp only [chunkOutput, hrest]
   | cons next more => simp only [chunkOutput, hrest, chunkTail_counter]
-
-/-! ### Left-complete binary tree split size ([C2SPBLAKE3], Section 4.3.2) -/
-
-/-- The largest power of two strictly less than `n` (or `0` when `n ≤ 1`), defining the number of
-chunks in the left subtree of a BLAKE3 tree of `n` chunks ([C2SPBLAKE3], Section 4.3.2). -/
-@[expose] def largestPowerOfTwoLt (n : ℕ) : ℕ :=
-  if n ≤ 1 then 0 else 2 ^ Nat.log2 (n - 1)
-
-/-- For `n ≥ 2`, `largestPowerOfTwoLt n` is positive. -/
-theorem largestPowerOfTwoLt_pos {n : ℕ} (hn : 2 ≤ n) : 0 < largestPowerOfTwoLt n := by
-  have hnot : ¬ n ≤ 1 := by omega
-  simp only [largestPowerOfTwoLt, hnot, ↓reduceIte]
-  exact Nat.two_pow_pos _
-
-scoped grind_pattern largestPowerOfTwoLt_pos => largestPowerOfTwoLt n
-
-/-- For `n ≥ 1`, `largestPowerOfTwoLt n < n`. -/
-theorem largestPowerOfTwoLt_lt {n : ℕ} (hn : 1 ≤ n) : largestPowerOfTwoLt n < n := by
-  by_cases h1 : n ≤ 1
-  · simp only [largestPowerOfTwoLt, h1, ↓reduceIte]
-    omega
-  · simp only [largestPowerOfTwoLt, h1, ↓reduceIte]
-    have hle : 2 ^ Nat.log2 (n - 1) ≤ n - 1 := Nat.log2_self_le (by omega)
-    omega
-
-scoped grind_pattern largestPowerOfTwoLt_lt => largestPowerOfTwoLt n
-
-/-- For `n ≥ 2`, `n ≤ 2 * largestPowerOfTwoLt n` (so the left subtree is at least as large as the
-right subtree, [C2SPBLAKE3], Section 4.3.2). -/
-theorem le_two_mul_largestPowerOfTwoLt {n : ℕ} (hn : 2 ≤ n) :
-    n ≤ 2 * largestPowerOfTwoLt n := by
-  have hnot : ¬ n ≤ 1 := by omega
-  simp only [largestPowerOfTwoLt, hnot, ↓reduceIte]
-  have hlt : n - 1 < 2 ^ (Nat.log2 (n - 1) + 1) := Nat.lt_log2_self
-  rw [Nat.pow_succ] at hlt
-  omega
-
-scoped grind_pattern le_two_mul_largestPowerOfTwoLt => largestPowerOfTwoLt n
-
-/-- For `n ≥ 2` written as `n + 2`, `largestPowerOfTwoLt (n + 2) = 2 ^ Nat.log2 (n + 1)`. -/
-@[simp, scoped grind =] theorem largestPowerOfTwoLt_add_two (n : ℕ) :
-    largestPowerOfTwoLt (n + 2) = 2 ^ Nat.log2 (n + 1) := rfl
-
-private theorem log2_two_pow_succ_sub_one (k : ℕ) : Nat.log2 (2 ^ (k + 1) - 1) = k := by
-  rw [Nat.log2_eq_log_two]
-  have h1 := Nat.two_pow_pos k
-  have h2 := Nat.two_pow_pos (k + 1)
-  have h3 := Nat.pow_succ 2 k
-  exact Nat.log_eq_of_pow_le_of_lt_pow (by omega) (by omega)
-
-/-- For `n = 2 ^ (k + 1)`, the left subtree holds exactly half the chunks (`2 ^ k`). -/
-theorem largestPowerOfTwoLt_two_pow_succ (k : ℕ) :
-    largestPowerOfTwoLt (2 ^ (k + 1)) = 2 ^ k := by
-  have h1 := Nat.two_pow_pos k
-  have h2 := Nat.pow_succ 2 k
-  have hnot : ¬ 2 ^ (k + 1) ≤ 1 := by omega
-  simp only [largestPowerOfTwoLt, hnot, ↓reduceIte, log2_two_pow_succ_sub_one]
 
 /-! ### Recursive left-complete binary tree mode ([C2SPBLAKE3], Section 4.3) -/
 
@@ -733,6 +674,13 @@ private theorem subtreeOutput_pow_two_succ {CV Block : Type*}
     (by simpa only [hsplit, hdrop_app] using
       List.append_ne_nil_of_right_ne_nil (xs.drop (2 ^ k)) (List.cons_ne_nil c []))]
   simp only [hsplit, htake_app, hdrop_app]
+
+private theorem log2_two_pow_succ_sub_one (k : ℕ) : Nat.log2 (2 ^ (k + 1) - 1) = k := by
+  rw [Nat.log2_eq_log_two]
+  have h1 := Nat.two_pow_pos k
+  have h2 := Nat.two_pow_pos (k + 1)
+  have h3 := Nat.pow_succ 2 k
+  exact Nat.log_eq_of_pow_le_of_lt_pow (by omega) (by omega)
 
 /-- When `xs.length + 1 = 2 ^ k`, merging a new chunk CV with counter `t * 2 ^ k` (`t > 0`)
 collapses the entire `expectedStack` of `xs` into the single complete subtree CV of `xs ++ [c]`. -/
