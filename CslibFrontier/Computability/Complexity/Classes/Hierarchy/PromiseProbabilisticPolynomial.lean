@@ -1,0 +1,107 @@
+/-
+Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Samuel Schlesinger
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Computability.Complexity.Classes.BPP
+public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.PromiseProbabilisticTime
+import CslibFrontier.Computability.Complexity.Classes.Padding.PromiseBPTIME
+import CslibFrontier.Computability.Complexity.Classes.Time.PolyTime
+import Mathlib.Tactic.Linarith
+
+/-!
+# The `PromiseBPTIME` hierarchy at every integer polynomial degree
+
+For integers `1 ≤ a < b`, bounded-error probabilistic promise time `PromiseBPTIME (n ^ a)` is
+strictly contained in `PromiseBPTIME (n ^ b)` on bit strings
+(`Cslib.Complexity.PromiseBPTIME_pow_ssubset_PromiseBPTIME_pow`), and therefore every fixed
+polynomial degree is strictly contained in `PromiseBPP`
+(`Cslib.Complexity.PromiseBPTIME_pow_ssubset_PromiseBPP`). The result uses the native fair-coin
+multitape probabilistic Turing machine semantics of `PromiseBPTIME`: every computation path halts
+within `c₁ * n ^ a + c₂` steps, and promised instances are answered with error probability at most
+`1 / 3`.
+
+The proof amplifies a hypothetical collapse
+`PromiseBPTIME ((n + 1) ^ b) ⊆ PromiseBPTIME ((n + 1) ^ a)` via degree-preserving polynomial
+padding (`Cslib.Complexity.PromiseBPTIME_pow_mul_subset_of_subset`), which propagates it without
+degree loss to `PromiseBPTIME ((n + 1) ^ (b * k)) ⊆ PromiseBPTIME ((n + 1) ^ (a * k))` for every
+`k ≥ 1`. Once `a ≤ k`, we have `a * (k + 1) ≤ (a + 1) * k ≤ b * k`, so each degree `a * (k + 1)`
+collapses to `a * k`, and by induction every degree `a * j` with `j ≥ a` collapses to `D = a * a`.
+At `j = 6 * a + 14`, we have `6 * D + 14 ≤ a * (6 * a + 14)`, contradicting the coarse delayed
+diagonalization hierarchy
+(`Cslib.Complexity.PromiseBPTIME_succ_pow_ssubset_PromiseBPTIME_succ_pow_of_le`).
+
+This formalizes [He, Corollary 5][He2025], combining delayed diagonalization [Žák][Zak1983] with
+standard translational padding [Fortnow and Santhanam, §3.3, Lemma 5][FortnowSanthanam2006]. The
+advice-free hierarchy for **languages**, `BPTIME (n ^ a) ⊊ BPTIME (n ^ b)`, remains open and is
+not claimed here.
+
+## Main results
+
+* `Cslib.Complexity.PromiseBPTIME_succ_pow_ssubset_PromiseBPTIME_succ_pow`: strictness for
+  `(n + 1)` powers.
+* `Cslib.Complexity.PromiseBPTIME_pow_ssubset_PromiseBPTIME_pow`: strictness for the conventional
+  `n` powers (`PromiseBPTIME (n ^ a) ⊊ PromiseBPTIME (n ^ b)` for `1 ≤ a < b`).
+* `Cslib.Complexity.PromiseBPTIME_pow_ssubset_PromiseBPP`: every fixed polynomial degree is
+  strictly contained in `PromiseBPP`.
+
+## References
+
+* [S. He, *A note on a hierarchy theorem for promise-BPTIME*][He2025]
+* [S. Žák, *A Turing machine time hierarchy*][Zak1983]
+* [L. Fortnow and R. Santhanam, §3.3, Lemma 5][FortnowSanthanam2006]
+-/
+
+public section
+
+namespace Cslib.Complexity
+
+open Turing.MultiTapeTM
+
+/-- **Every two distinct positive integer polynomial degrees give distinct `PromiseBPTIME`
+classes.** Degree-preserving padding propagates a hypothetical collapse to overlapping intervals of
+exponents, so all classes above degree `a * a` collapse to it, contradicting the coarse promise
+lazy-diagonal hierarchy (`PromiseBPTIME_succ_pow_ssubset_PromiseBPTIME_succ_pow_of_le`). -/
+theorem PromiseBPTIME_succ_pow_ssubset_PromiseBPTIME_succ_pow {a b : ℕ} (ha : 1 ≤ a)
+    (hab : a < b) :
+    PromiseBPTIME encBits (fun n => (n + 1) ^ a) ⊂
+      PromiseBPTIME encBits fun n => (n + 1) ^ b := by
+  have hsub {d e : ℕ} (h : d ≤ e) :
+      PromiseBPTIME encBits (fun n => (n + 1) ^ d) ⊆
+        PromiseBPTIME encBits fun n => (n + 1) ^ e :=
+    PromiseBPTIME_mono fun n => Nat.pow_le_pow_right (by omega) h
+  refine ⟨hsub hab.le, fun hcollapse => ?_⟩
+  have hstep (k : ℕ) (hk : a ≤ k) :
+      PromiseBPTIME encBits (fun n => (n + 1) ^ (a * (k + 1))) ⊆
+        PromiseBPTIME encBits fun n => (n + 1) ^ (a * k) :=
+    (hsub (by nlinarith)).trans
+      (PromiseBPTIME_pow_mul_subset_of_subset ha hab.le (by omega) hcollapse)
+  have htail (j : ℕ) (hj : a ≤ j) :
+      PromiseBPTIME encBits (fun n => (n + 1) ^ (a * j)) ⊆
+        PromiseBPTIME encBits fun n => (n + 1) ^ (a * a) := by
+    induction j, hj using Nat.le_induction with
+    | base => exact Set.Subset.refl _
+    | succ j hj ih => exact (hstep j hj).trans ih
+  exact (PromiseBPTIME_succ_pow_ssubset_PromiseBPTIME_succ_pow_of_le (d := a * a)
+    (e := a * (6 * a + 14)) (by nlinarith)).2 (htail (6 * a + 14) (by omega))
+
+/-- **Strict bounded-error probabilistic promise time hierarchy at every integer degree**
+[He, Corollary 5][He2025]. For integers `1 ≤ a < b`, some bit-string promise problem is solvable
+with bounded error in time `O(n ^ b)` but not `O(n ^ a)`. -/
+theorem PromiseBPTIME_pow_ssubset_PromiseBPTIME_pow {a b : ℕ} (ha : 1 ≤ a) (hab : a < b) :
+    PromiseBPTIME encBits (fun n => n ^ a) ⊂ PromiseBPTIME encBits fun n => n ^ b := by
+  simpa only [PromiseBPTIME_succ_pow_eq] using
+    PromiseBPTIME_succ_pow_ssubset_PromiseBPTIME_succ_pow ha hab
+
+/-- **Every fixed polynomial degree is strictly contained in `PromiseBPP`**: for every `a ≥ 1`,
+`PromiseBPTIME (n ^ a) ⊊ PromiseBPP` on bit strings. -/
+theorem PromiseBPTIME_pow_ssubset_PromiseBPP {a : ℕ} (ha : 1 ≤ a) :
+    PromiseBPTIME encBits (fun n => n ^ a) ⊂ PromiseBPP encBits :=
+  (PromiseBPTIME_pow_ssubset_PromiseBPTIME_pow ha (Nat.lt_succ_self a)).trans_subset
+    (PromiseBPTIME_pow_subset_PromiseBPP encBits (a + 1))
+
+end Cslib.Complexity

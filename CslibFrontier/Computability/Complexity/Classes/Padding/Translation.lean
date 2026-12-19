@@ -35,6 +35,10 @@ only hypotheses on the bounds are that `f₁` is monotone and `n ≤ f₁ n`, `n
 
 ## Main results
 
+* `Cslib.Complexity.Translation.guardedUnpad`, `Cslib.Complexity.Translation.guardedUnpad_pad`,
+  `Cslib.Complexity.Translation.computableInO_guardedUnpad`,
+  `Cslib.Complexity.Translation.length_add_comp_guardedUnpad_le`: guarded unpadding helper shared
+  between deterministic and probabilistic translation lemmas.
 * `Cslib.Complexity.DTIME_comp_subset_of_subset`: a deterministic time collapse transfers along
   a polynomial-time padding function.
 
@@ -146,6 +150,41 @@ theorem computableInO_guard (hG : ComputableInPolyTime G encNat encNat) :
     have := length_unpad_le y
     simp only [Function.comp_apply]
     omega
+
+/-- Guarded unpadding: recover `unpad y` when `G |unpad y| ≤ |y|`, and return `[]` otherwise. -/
+@[expose]
+def guardedUnpad (G : ℕ → ℕ) (y : List Bool) : List Bool :=
+  if decide (G (unpad y).length ≤ y.length) then unpad y else []
+
+/-- Guarded unpadding recovers `x` from `pad (G |x|) x` whenever `∀ n, n < G n`. -/
+@[simp, scoped grind =]
+theorem guardedUnpad_pad (hlt : ∀ n, n < G n) (x : List Bool) :
+    guardedUnpad G (pad (G x.length) x) = x := by
+  simp only [guardedUnpad, unpad_pad, length_pad (hlt x.length), le_refl, decide_true, ↓reduceIte]
+
+/-- Guarded unpadding runs in linear time and space. -/
+theorem computableInO_guardedUnpad (hG : ComputableInPolyTime G encNat encNat) :
+    ComputableInOWithOutput (guardedUnpad G) encBits encBits (fun y => y.length) fun y =>
+      y.length := by
+  have hite := (computableInO_guard hG).ite computableInO_unpad
+    (ComputableInOWithOutput.const (encMid := encBits) [])
+  refine hite.mono 4 (fun y => ?_) fun y => ?_
+  all_goals
+    simp only [encBits_apply]
+    split_ifs <;> omega
+
+/-- Time budget for pulling back a problem in time `f₁ ∘ G` along `guardedUnpad G`. -/
+theorem length_add_comp_guardedUnpad_le {f₁ : ℕ → ℕ} (hf₁ : Monotone f₁) (hf₁n : ∀ n, n ≤ f₁ n)
+    (y : List Bool) :
+    y.length + (f₁ ∘ G) (guardedUnpad G y).length ≤
+      (2 + f₁ (G 0)) * f₁ y.length + (2 + f₁ (G 0)) := by
+  simp only [Function.comp_apply, guardedUnpad]
+  have hy := hf₁n y.length
+  split_ifs with hg
+  · have hmono := hf₁ (of_decide_eq_true hg)
+    nlinarith
+  · simp only [List.length_nil]
+    nlinarith
 
 end Translation
 
