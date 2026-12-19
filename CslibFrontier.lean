@@ -1766,6 +1766,7 @@ public import CslibFrontier.Foundations.Combinatorics.AffineDisperser
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.ModularArithmetic
 public import CslibFrontier.Crypto.Computational.LinearSigmaProtocol
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedChooseCode
+public import CslibFrontier.Computability.Complexity.Classes.S2P.Histree.Encoding
 public import CslibFrontier.Foundations.NumberTheory.DyadicResidues
 public import CslibFrontier.Crypto.Computational.RainbowTable
 public import CslibFrontier.Foundations.Data.Finset.SubsetSum
@@ -5325,6 +5326,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.OT1N.Concrete
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.QuantumRaz
 public import CslibFrontier.Computability.Complexity.Problems.StatisticalDifference.Overlap
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.LocalRows
+public import CslibFrontier.Computability.Complexity.Classes.S2P.Histree.Eval
 public import CslibFrontier.Algorithms.Lean.Query.Arith.Karatsuba.Cost
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SixPartySelectors
 public import CslibFrontier.Computability.PCP.Encoded.Verifier.Repetition
@@ -13223,6 +13225,7 @@ public import CslibFrontier.Foundations.Data.Fin.Append
 public import CslibFrontier.Computability.Circuit.Boolean.FormalComplexityMeasure.SubmodularEssVarsCeiling
 public import CslibFrontier.Logics.Propositional.CuttingPlanes.CoefficientSize
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledRelativeCoefficient
+public import CslibFrontier.Computability.Complexity.Classes.S2P.Histree.Canonical
 public import CslibFrontier.Computability.Complexity.Problems.TwoSAT.Membership
 public import CslibFrontier.Computability.Complexity.Classes.NP.GuessVerify
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.RunCode
@@ -17067,6 +17070,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSyst
 public import CslibFrontier.Foundations.MeasureTheory.ProbabilityMeasure.RandomImage
 public import CslibFrontier.Probability.Uniform.AffineLine
 public import CslibFrontier.Computability.Complexity.Classes.RecursivelyPresentable.PolyTime
+public import CslibFrontier.Computability.Complexity.Classes.S2P.Histree.Select
 public import CslibFrontier.Computability.Complexity.Classes.ExistsReal
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.PowPerturbation
 public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.SupplierDilate
