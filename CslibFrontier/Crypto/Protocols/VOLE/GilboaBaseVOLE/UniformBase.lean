@@ -8,13 +8,16 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+public import CslibFrontier.Computability.Probabilistic.Parameter
 public import CslibFrontier.Crypto.Protocols.VOLE.GilboaBaseVOLE
 public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Foundations.Data.BitString.List.Operations
 public import CslibFrontier.Foundations.Data.BitString.ZModTwo
 public import CslibFrontier.Languages.Probabilistic.BitString
+public import CslibFrontier.Languages.Probabilistic.Sharing
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
+import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Crypto.Game.PiHybrid
 import CslibFrontier.Crypto.Protocols.OT.BaseOT.Uniform
 import CslibFrontier.Languages.Probabilistic.Norm
@@ -33,9 +36,11 @@ semi-honest Forward and Reverse Gilboa Base-VOLE security formalizations under #
    `Carrier n ≃ BitString (bitLen n)` with length-bounded polynomial-time word arithmetic
    (`wordZero`, `wordAdd`, `wordNeg`, `wordMul`), giving exact fair-coin uniform sampling
    (`BitString.sampleList (bitLen n)`), polynomial-time list sums (`wordSum`), basis-dot-bit
-   decoding (`wordToDelta`), and vector canonicalization (`wordCanonVec`).
-3. **Canonical growing product-ring inhabitant (`bitVecRingFamily`):**
-   `Fin (n + 1) → ZMod 2` with coordinate bitwise XOR/AND arithmetic, whose standard coordinate
+   decoding (`wordToDelta`), vector canonicalization (`wordCanonVec`), and uniform strict-PPT
+   additive secret sharing (`wordSampleAdditiveShares`, matching `ProbComp.sampleAdditiveShares`).
+3. **Canonical growing product-ring inhabitants (`bitVecRingFamilyOf`, `bitVecRingFamily`):**
+   `Fin (len n) → ZMod 2` with coordinate bitwise XOR/AND arithmetic for any `len : ℕ → ℕ`,
+   together with its `(· + 1)` specialization `bitVecRingFamily` whose standard coordinate
    𝔽₂-basis encodes directly to `BitString.listSingles (n + 1)`.
 
 ## Main definitions
@@ -52,10 +57,13 @@ semi-honest Forward and Reverse Gilboa Base-VOLE security formalizations under #
   `Cslib.Crypto.Protocols.VOLE.BitRingFamily.wordCanonVec`,
   `Cslib.Crypto.Protocols.VOLE.BitRingFamily.wordSub`,
   `Cslib.Crypto.Protocols.VOLE.BitRingFamily.wordSum`,
-  `Cslib.Crypto.Protocols.VOLE.BitRingFamily.wordToDelta`: growing dyadic commutative ring family
-  and word-level ring combinators.
-* `Cslib.Crypto.Protocols.VOLE.bitVecRingFamily`: canonical growing product ring family
-  `Fin (n + 1) → ZMod 2` inhabiting `BitRingFamily`.
+  `Cslib.Crypto.Protocols.VOLE.BitRingFamily.wordToDelta`,
+  `Cslib.Crypto.Protocols.VOLE.BitRingFamily.wordSampleAdditiveShares`: growing dyadic commutative
+  ring family and word-level ring/sharing combinators.
+* `Cslib.Crypto.Protocols.VOLE.bitVecRingFamilyOf`,
+  `Cslib.Crypto.Protocols.VOLE.bitVecRingFamily`: growing product ring family
+  `Fin (len n) → ZMod 2` parameterized by `len : ℕ → ℕ`, and its `(· + 1)` specialization
+  inhabiting `BitRingFamily`.
 
 ## Main results
 
@@ -65,11 +73,15 @@ semi-honest Forward and Reverse Gilboa Base-VOLE security formalizations under #
   `Cslib.Crypto.Protocols.VOLE.BitRingFamily.wordToDelta_eq`,
   `Cslib.Crypto.Protocols.VOLE.BitRingFamily.eval_sampleList_eq_uniform`,
   `Cslib.Crypto.Protocols.VOLE.BitRingFamily.eval_sampleVec_eq_uniform`,
+  `Cslib.Crypto.Protocols.VOLE.BitRingFamily.eval_wordSampleAdditiveShares_eq`,
   `Cslib.Crypto.Protocols.VOLE.BitRingFamily.poly_wordCanonVec`,
   `Cslib.Crypto.Protocols.VOLE.BitRingFamily.poly_wordSum`,
-  `Cslib.Crypto.Protocols.VOLE.BitRingFamily.poly_wordToDelta`: correctness, uniform sampling, and
-  polynomial-time certificates for word-level ring operations.
-* `Cslib.Crypto.Protocols.VOLE.bitVecRingFamily_isEfficient`,
+  `Cslib.Crypto.Protocols.VOLE.BitRingFamily.poly_wordToDelta`,
+  `Cslib.Crypto.Protocols.VOLE.BitRingFamily.isPPTOn_wordSampleAdditiveShares`: correctness,
+  uniform sampling, and polynomial-time / strict-PPT certificates for word-level ring operations
+  and additive sharing.
+* `Cslib.Crypto.Protocols.VOLE.bitVecRingFamilyOf_isEfficient`,
+  `Cslib.Crypto.Protocols.VOLE.bitVecRingFamily_isEfficient`,
   `Cslib.Crypto.Protocols.VOLE.bitVecRingFamily_charTwo`,
   `Cslib.Crypto.Protocols.VOLE.bitVecRingFamily_encodeVec_single`: efficiency, characteristic-2,
   and standard coordinate 𝔽₂-basis encoding lemmas for `bitVecRingFamily`.
@@ -194,6 +206,14 @@ theorem wordZero_length (R : BitRingFamily) (n : ℕ) : (R.wordZero n).length = 
   R.wordSum n ((List.range d).map fun i =>
     if δ.getD i false then pow2W.getD i (R.wordZero n) else R.wordZero n)
 
+/-- Word-level additive secret sharing of `target` into `d` shares, matching
+`ProbComp.sampleAdditiveShares d`. -/
+@[expose] noncomputable def wordSampleAdditiveShares (R : BitRingFamily) (n d : ℕ)
+    (target : List Bool) : ProbComp (List (List Bool)) := do
+  let init ← (List.range (d - 1)).mapM fun _ => BitString.sampleList (R.bitLen n)
+  let last := R.wordSub n target (R.wordSum n init)
+  return (List.range d).map fun i => if i < d - 1 then init.getD i [] else last
+
 /-- Polynomial-time computability bundle for a `BitRingFamily`. -/
 structure IsEfficient (R : BitRingFamily) : Prop where
   /-- `bitLen` is unary-polytime computable. -/
@@ -295,6 +315,26 @@ theorem eval_sampleVec_eq_uniform (R : BitRingFamily) (n k : ℕ) :
   simp only [ProbComp.eval_pi, ProbComp.eval_uniform, PMF.pi_uniformOfFintype]
   rfl
 
+/-- `R.wordSampleAdditiveShares` agrees distributionally with `ProbComp.sampleAdditiveShares`
+under `R.encodeVec n`. -/
+theorem eval_wordSampleAdditiveShares_eq (R : BitRingFamily) (n d : ℕ) (target : R.Carrier n) :
+    ProbComp.eval (R.wordSampleAdditiveShares n d (R.encodeElem n target)) =
+      (ProbComp.eval (ProbComp.sampleAdditiveShares d target)).map (R.encodeVec n) := by
+  unfold wordSampleAdditiveShares ProbComp.sampleAdditiveShares
+  simp only [ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_map,
+    R.eval_sampleVec_eq_uniform n (d - 1), PMF.bind_map, PMF.map_comp]
+  refine congrArg (PMF.map · _) (funext fun init => ?_)
+  dsimp only [Function.comp_def]
+  rw [R.wordSum_encodeVec, R.wordSub_eq]
+  apply List.ext_getElem (by simp [encodeVec])
+  intro i hi _
+  simp only [List.length_map, List.length_range] at hi
+  simp only [List.getElem_map, List.getElem_range, encodeVec, List.getElem_ofFn,
+    ProbComp.completeShares]
+  by_cases hlt : i < d - 1
+  · simp [hlt, List.getD_eq_getElem?_getD]
+  · simp [hlt]
+
 /-- `R.wordCanonVec` is polynomial-time computable when `R` is efficient. -/
 theorem poly_wordCanonVec {R : BitRingFamily} (hR : R.IsEfficient) {α : Type}
     {encIn : α ↪ List Bool} {param k : α → ℕ} {ws : α → List (List Bool)}
@@ -343,26 +383,54 @@ theorem poly_wordToDelta {R : BitRingFamily} (hR : R.IsEfficient) {α : Type}
     exact ComputableInPolyTime.mapWithInput (by polytime) hstep
   exact poly_wordSum hR hparam hterms
 
+/-- `R.wordSampleAdditiveShares` is uniform strict-PPT when `R` is efficient. -/
+theorem isPPTOn_wordSampleAdditiveShares {R : BitRingFamily} (hR : R.IsEfficient) {α : Type}
+    {encIn : α ↪ List Bool} {param d : α → ℕ} {target : α → List Bool}
+    (hparam : ComputableInPolyTime param encIn encUnary)
+    (hd : ComputableInPolyTime d encIn encUnary)
+    (htarget : ComputableInPolyTime target encIn encBits) :
+    IsPPTOn encIn (encList encBits) fun a =>
+      R.wordSampleAdditiveShares (param a) (d a) (target a) := by
+  have _ := hR.bitLen
+  have _ := hR.wordAdd
+  have _ := hR.wordNeg
+  have hinit : IsPPTOn encIn (encList encBits) fun a =>
+      (List.range (d a - 1)).mapM fun _ => BitString.sampleList (R.bitLen (param a)) := by
+    have hs : IsPPTOn (encProd encIn encUnary) encBits fun p =>
+        BitString.sampleList (R.bitLen (param p.1)) := by realize_ppt
+    exact hs.mapMWith (by polytime)
+  have hsum : ComputableInPolyTime (fun p : α × List (List Bool) =>
+      R.wordSum (param p.1) p.2) (encProd encIn (encList encBits)) encBits :=
+    poly_wordSum hR (by polytime) (by polytime)
+  have _ : ComputableInPolyTime (fun q : (α × List (List Bool)) × ℕ =>
+      R.wordSub (param q.1.1) (target q.1.1) (R.wordSum (param q.1.1) q.1.2))
+      (encProd (encProd encIn (encList encBits)) encUnary) encBits := by
+    unfold BitRingFamily.wordSub
+    have _ := hsum
+    polytime
+  realize_ppt [wordSampleAdditiveShares]
+
 end BitRingFamily
 
-/-! ## 3. Canonical Growing Product-Ring Family `(ZMod 2)^(n + 1)` -/
+/-! ## 3. Canonical Growing Product-Ring Families `(ZMod 2)^(len n)` -/
 
-/-- Growing characteristic-2 product ring family `Carrier n := Fin (n + 1) → ZMod 2` with coordinate
-bitwise XOR/AND arithmetic, providing a canonical inhabitant of `BitRingFamily`. -/
-@[expose] def bitVecRingFamily : BitRingFamily where
-  Carrier n := Fin (n + 1) → ZMod 2
-  bitLen n := n + 1
+/-- Growing product ring family `Carrier n := Fin (len n) → ZMod 2` with coordinate bitwise XOR/AND
+arithmetic, parameterized by the coordinate count `len : ℕ → ℕ` (characteristic `2` whenever
+`0 < len n`), providing a canonical inhabitant of `BitRingFamily`. -/
+@[expose] def bitVecRingFamilyOf (len : ℕ → ℕ) : BitRingFamily where
+  Carrier n := Fin (len n) → ZMod 2
+  bitLen n := len n
   equiv n := Equiv.piCongrRight fun _ => BitString.bitEquiv.toEquiv
-  wordZero n := List.replicate (n + 1) false
-  wordAdd n a b := BitString.listXor (n + 1) [a, b]
-  wordNeg n a := BitString.listRow (n + 1) 0 a
-  wordMul n a b := (List.range (n + 1)).map fun i => a.getD i false && b.getD i false
+  wordZero n := List.replicate (len n) false
+  wordAdd n a b := BitString.listXor (len n) [a, b]
+  wordNeg n a := BitString.listRow (len n) 0 a
+  wordMul n a b := (List.range (len n)).map fun i => a.getD i false && b.getD i false
   wordAdd_length n _ _ := by simp
   wordNeg_length n _ := by simp
   wordMul_length n _ _ := by simp
   wordZero_eq n := by
-    change List.replicate (n + 1) false = List.ofFn (fun _ : Fin (n + 1) => false)
-    exact (List.ofFn_const (n + 1) false).symm
+    change List.replicate (len n) false = List.ofFn (fun _ : Fin (len n) => false)
+    exact (List.ofFn_const (len n) false).symm
   wordAdd_eq n x y := by
     rw [BitString.listXor_pair, BitString.ofList_ofFn, BitString.ofList_ofFn]
     exact congrArg List.ofFn (funext fun i => by simp [Pi.add_apply, map_add])
@@ -378,19 +446,30 @@ bitwise XOR/AND arithmetic, providing a canonical inhabitant of `BitRingFamily`.
       Equiv.piCongrRight_apply, Pi.map_apply, Pi.mul_apply]
     exact (BitString.bitEquiv.map_mul _ _).symm
 
-/-- `bitVecRingFamily` has polynomial-time word arithmetic. -/
-theorem bitVecRingFamily_isEfficient : bitVecRingFamily.IsEfficient where
-  bitLen := by dsimp only [bitVecRingFamily]; polytime
-  wordZero := by dsimp only [bitVecRingFamily]; polytime
-  wordAdd := by dsimp only [bitVecRingFamily]; polytime
-  wordNeg := by dsimp only [bitVecRingFamily]; polytime
+/-- `bitVecRingFamilyOf len` has polynomial-time word arithmetic whenever `len` is
+unary-polynomial-time computable. -/
+theorem bitVecRingFamilyOf_isEfficient {len : ℕ → ℕ}
+    (hlen : ComputableInPolyTime len encUnary encUnary) :
+    (bitVecRingFamilyOf len).IsEfficient where
+  bitLen := hlen
+  wordZero := by dsimp only [bitVecRingFamilyOf]; polytime
+  wordAdd := by dsimp only [bitVecRingFamilyOf]; polytime
+  wordNeg := by dsimp only [bitVecRingFamilyOf]; polytime
   wordMul := by
-    dsimp only [bitVecRingFamily]
+    dsimp only [bitVecRingFamilyOf]
     have hs : ComputableInPolyTime
         (fun q : ((ℕ × List Bool) × List Bool) × ℕ =>
           q.1.1.2.getD q.2 false && q.1.2.getD q.2 false)
         (encProd (encProd (encProd encUnary encBits) encBits) encUnary) encBool := by polytime
     exact ComputableInPolyTime.mapToBitsWithInput (by polytime) hs
+
+/-- Growing characteristic-2 product ring family `Carrier n := Fin (n + 1) → ZMod 2` (the
+`(· + 1)` instance of `bitVecRingFamilyOf`, shifted so characteristic `2` holds at `n = 0`). -/
+@[expose] def bitVecRingFamily : BitRingFamily := bitVecRingFamilyOf (· + 1)
+
+/-- `bitVecRingFamily` has polynomial-time word arithmetic. -/
+theorem bitVecRingFamily_isEfficient : bitVecRingFamily.IsEfficient :=
+  bitVecRingFamilyOf_isEfficient (by polytime)
 
 /-- Each coordinate ring `bitVecRingFamily.Carrier n` has characteristic `2`. -/
 theorem bitVecRingFamily_charTwo (n : ℕ) : CharP (bitVecRingFamily.Carrier n) 2 := ⟨fun k => by
@@ -405,7 +484,8 @@ theorem bitVecRingFamily_encodeVec_single (n : ℕ) :
     bitVecRingFamily.encodeVec n (fun i : Fin (n + 1) => Pi.single i (1 : ZMod 2)) =
       BitString.listSingles (n + 1) := by
   rw [BitString.listSingles_eq_ofFn]
-  simp only [BitRingFamily.encodeVec, BitRingFamily.encodeElem, bitVecRingFamily]
+  simp only [BitRingFamily.encodeVec, BitRingFamily.encodeElem, bitVecRingFamily,
+    bitVecRingFamilyOf]
   refine congrArg List.ofFn (funext fun i => congrArg List.ofFn (funext fun j => ?_))
   change BitString.bitEquiv (Pi.single (M := fun _ => ZMod 2) i 1 j) =
     Pi.single (M := fun _ => Bool) i true j
