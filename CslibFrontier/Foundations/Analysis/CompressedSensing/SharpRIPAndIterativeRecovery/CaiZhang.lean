@@ -29,8 +29,10 @@ import Mathlib.Tactic.Ring
 Sparse polytope convex representation (`exists_sparse_polytope_convex_comb`; [CaiZhang2014],
 Lemma 1.1) and skew-polarization proof of `ℓ₂`-robust NSP under `δ_{2s} < 1 / √2`
 (`cai_zhang_rip_robustNSP`), yielding exact uniform Basis Pursuit recovery
-(`cai_zhang_exact_basisPursuit`; [CaiZhang2014], Theorem 2.1, noiseless `t = 2`) and stable/noisy
-`ℓ₂` and `ℓ₁` Basis Pursuit recovery (`cai_zhang_noisy_basisPursuit_l2`).
+(`cai_zhang_exact_basisPursuit`), the noiseless `t = 2` case of [CaiZhang2014], Theorem 2.1, and
+instance-optimal stable/noisy `ℓ₂` and `ℓ₁` recovery (`cai_zhang_noisy_basisPursuit_l2`). The
+noisy result is after that theorem and is not its `t = 2` case: it has the same threshold but
+different error constants, and only the `ℓ₂` constraint with radius equal to the noise bound.
 
 ## Main definitions
 
@@ -563,7 +565,8 @@ private lemma cai_zhang_tail_split {N s : ℕ} (hs : 1 ≤ s) (v : Fin N → ℝ
   have hh_idem : restrictSupport Sᶜ h = h := funext fun j => by
     by_cases hj : j ∈ Sᶜ <;> grind
   have hl1_eq : (s : ℝ) * α = l1Norm h := mul_div_cancel₀ (l1Norm h) hs_pos.ne'
-  have hD₁_const : ∑ _ ∈ D₁, α = (D₁.card : ℝ) * α := sum_eq_card_mul fun _ _ => rfl
+  have hD₁_const : ∑ _ ∈ D₁, α = (D₁.card : ℝ) * α := by
+    simp only [Finset.sum_const, nsmul_eq_mul]
   have hD₁_lt : D₁.card < s := by
     rcases D₁.eq_empty_or_nonempty with hD₁e | hD₁ne
     · rw [hD₁e, Finset.card_empty]

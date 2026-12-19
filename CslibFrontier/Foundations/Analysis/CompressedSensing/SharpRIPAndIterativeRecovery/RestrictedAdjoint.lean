@@ -41,7 +41,7 @@ public section
 namespace Cslib.CompressedSensing
 
 open Finset Cslib.CompressedSensing.SharpRIPInternal
-open scoped BigOperators Cslib.CompressedSensing.SharpRIPInternal
+open scoped BigOperators
 
 private lemma mulVec_adjoint {m N : ℕ} (A : Matrix (Fin m) (Fin N) ℝ)
     (w : Fin N → ℝ) (e : Fin m → ℝ) :

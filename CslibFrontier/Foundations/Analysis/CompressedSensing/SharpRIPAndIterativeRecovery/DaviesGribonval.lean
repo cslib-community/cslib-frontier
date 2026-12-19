@@ -59,7 +59,7 @@ public section
 namespace Cslib.CompressedSensing
 
 open Finset Cslib.CompressedSensing.SharpRIPInternal
-open scoped BigOperators Cslib.CompressedSensing.SharpRIPInternal
+open scoped BigOperators
 
 /-- Explicit `(4s - 1) × (4s)` Helmert-coupled sensing matrix with shift parameter `η ≥ 0`
 ([DaviesGribonval2009], [CaiZhang2014]). -/

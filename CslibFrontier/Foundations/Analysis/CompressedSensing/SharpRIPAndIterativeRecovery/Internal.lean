@@ -52,10 +52,6 @@ theorem restrictSupport_add_compl {N : ℕ} (S : Finset (Fin N)) (x : Fin N → 
     restrictSupport S x + restrictSupport Sᶜ x = x := funext fun j => by
   by_cases hj : j ∈ S <;> grind [Pi.add_apply, Finset.mem_compl]
 
-/-- The zero vector is `s`-sparse for every sparsity level `s`. -/
-theorem isSparse_zero {N s : ℕ} : IsSparse s (0 : Fin N → ℝ) :=
-  ⟨∅, Nat.zero_le s, fun _ _ => rfl⟩
-
 /-- Restricting a vector to a set of cardinality at most `s` yields an `s`-sparse vector. -/
 theorem isSparse_restrictSupport {N s : ℕ} {S : Finset (Fin N)} (hS : S.card ≤ s)
     (x : Fin N → ℝ) : IsSparse s (restrictSupport S x) :=

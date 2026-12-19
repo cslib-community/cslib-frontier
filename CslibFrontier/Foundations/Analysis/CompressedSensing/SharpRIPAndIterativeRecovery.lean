@@ -26,8 +26,11 @@ recovery on `Fin N → ℝ`:
 2. `CaiZhang`: sparse polytope convex decomposition (`exists_sparse_polytope_convex_comb`;
    [CaiZhang2014], Lemma 1.1) and sharp `δ_{2s} < 1 / √2` `ℓ₂`-robust NSP
    (`cai_zhang_rip_robustNSP`) via skew polarization at `c = √2 - 1`, yielding exact uniform Basis
-   Pursuit recovery (`cai_zhang_exact_basisPursuit`; [CaiZhang2014], Theorem 2.1, noiseless `t = 2`)
-   and instance-optimal stable/noisy `ℓ₂` and `ℓ₁` recovery (`cai_zhang_noisy_basisPursuit_l2`).
+   Pursuit recovery (`cai_zhang_exact_basisPursuit`), the noiseless `t = 2` case of
+   [CaiZhang2014], Theorem 2.1, and instance-optimal stable/noisy `ℓ₂` and `ℓ₁` recovery
+   (`cai_zhang_noisy_basisPursuit_l2`). The noisy result is after that theorem and is not its
+   `t = 2` case: it has the same threshold but different error constants, and only the `ℓ₂`
+   constraint with radius equal to the noise bound.
 3. `DaviesGribonval`: explicit `(4s - 1) × (4s)` Helmert-coupled matrices
    (`daviesGribonvalMatrix`, `daviesGribonvalShifted`) demonstrating non-unique Basis Pursuit
    recovery at exact `δ_{2s} = 1 / √2` (`daviesGribonvalMatrix_sharp_failure`) and strict `ℓ₁`-norm
