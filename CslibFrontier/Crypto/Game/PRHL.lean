@@ -42,27 +42,26 @@ set of probability at most `ε : ℝ≥0∞`. At `ε = 0`, `ApproxCoupled` coinc
   `Cslib.Crypto.Game.PRHL.rhl_rnd_eq`, `Cslib.Crypto.Game.PRHL.rhl_rnd`,
   `Cslib.Crypto.Game.PRHL.rhl_bind`, `Cslib.Crypto.Game.PRHL.rhl_bind_same`,
   `Cslib.Crypto.Game.PRHL.rhl_rnd_bind`, `Cslib.Crypto.Game.PRHL.rhl_bind_left`,
-  `Cslib.Crypto.Game.PRHL.rhl_bind_right`, `Cslib.Crypto.Game.PRHL.rhl_map`,
+  `Cslib.Crypto.Game.PRHL.rhl_bind_right`,
   `Cslib.Crypto.Game.PRHL.rhl_cond`, `Cslib.Crypto.Game.PRHL.rhl_cond_same`,
   `Cslib.Crypto.Game.PRHL.rhl_conseq`, `Cslib.Crypto.Game.PRHL.rhl_symm`,
   `Cslib.Crypto.Game.PRHL.rhl_trans`: compositional pRHL inference rules, including bijective
   coupling on `PMF.uniformOfFintype` and gluing transitivity.
 * `Cslib.Crypto.Game.PRHL.rhl_eq_of_coupled_eq`: `Coupled μ₁ μ₂ Eq ↔ μ₁ = μ₂`.
 * `Cslib.Crypto.Game.PRHL.rhl_prob_le`, `Cslib.Crypto.Game.PRHL.rhl_prob_eq`,
-  `Cslib.Crypto.Game.PRHL.rhl_prob_toReal_le`, `Cslib.Crypto.Game.PRHL.rhl_succProbability_le`,
+  `Cslib.Crypto.Game.PRHL.rhl_prob_toReal_le`, `Cslib.Crypto.Game.PRHL.rhl_prob_toReal_eq`,
+  `Cslib.Crypto.Game.PRHL.rhl_succProbability_le`,
   `Cslib.Crypto.Game.PRHL.rhl_pr_le`, `Cslib.Crypto.Game.PRHL.rhl_succProbability_eq`,
   `Cslib.Crypto.Game.PRHL.advantage_eq_zero_of_coupled`: probability and `Game.advantage`
   extraction from exact couplings.
 * `Cslib.Crypto.Game.PRHL.approxCoupled_zero_iff`,
   `Cslib.Crypto.Game.PRHL.approxCoupled_eq_iff_closeTo`,
   `Cslib.Crypto.Game.PRHL.approx_bind`, `Cslib.Crypto.Game.PRHL.approx_trans`,
-  `Cslib.Crypto.Game.PRHL.approx_prob_le`,
+  `Cslib.Crypto.Game.PRHL.approx_prob_le`, `Cslib.Crypto.Game.PRHL.approx_prob_toReal_le`,
   `Cslib.Crypto.Game.PRHL.approxCoupled_bind_up_to_bad`,
   `Cslib.Crypto.Game.PRHL.approxCoupled_map_of_up_to_bad`,
-  `Cslib.Crypto.Game.PRHL.closeTo_map_of_up_to_bad`,
   `Cslib.Crypto.Game.PRHL.advantage_le_of_approxCoupled`,
   `Cslib.Crypto.Game.PRHL.coe_advantage_le_of_approxCoupled`,
-  `Cslib.Crypto.Game.PRHL.advantage_le_of_up_to_bad_coupled`,
   `Cslib.Crypto.Game.PRHL.coe_advantage_le_of_up_to_bad_coupled`: approximate pRHL composition,
   bridge to `CloseTo`, and the fundamental up-to-bad game-hopping bounds on `Game.advantage`.
 -/
@@ -277,14 +276,6 @@ theorem rhl_bind_right {β₁ : Type v₁} {α₂ : Type u₂} {β₂ : Type v�
     Coupled μ₁ (μ₂.bind f₂) R :=
   rhl_symm (rhl_bind_left μ₂ f₂ μ₁ fun a₂ ha₂ => rhl_symm (h a₂ ha₂))
 
-/-- Deterministic postprocessing (`PMF.map`) preserves exact couplings. -/
-theorem rhl_map {α₁ : Type u₁} {α₂ : Type u₂} {β₁ : Type v₁} {β₂ : Type v₂}
-    {μ₁ : PMF α₁} {μ₂ : PMF α₂} {R : α₁ → α₂ → Prop}
-    {f₁ : α₁ → β₁} {f₂ : α₂ → β₂} {S : β₁ → β₂ → Prop}
-    (h : Coupled μ₁ μ₂ R) (hf : ∀ a₁ a₂, R a₁ a₂ → S (f₁ a₁) (f₂ a₂)) :
-    Coupled (μ₁.map f₁) (μ₂.map f₂) S :=
-  rhl_bind h fun a₁ a₂ hr => rhl_pure (hf a₁ a₂ hr)
-
 /-- Lockstep conditional rule (`if`/`else`) for exact pRHL with relationally equivalent guards. -/
 theorem rhl_cond {α : Type u} {β : Type v} {p₁ p₂ : Prop} [Decidable p₁] [Decidable p₂]
     {t₁ e₁ : PMF α} {t₂ e₂ : PMF β} {R : α → β → Prop}
@@ -334,6 +325,14 @@ theorem rhl_prob_toReal_le {α : Type u} {β : Type v} {μ₁ : PMF α} {μ₂ :
     (h : Coupled μ₁ μ₂ R) (hPQ : ∀ a b, R a b → P a → Q b) :
     (μ₁.toOuterMeasure {a | P a}).toReal ≤ (μ₂.toOuterMeasure {b | Q b}).toReal :=
   ENNReal.toReal_mono (Probability.PMF.toOuterMeasure_ne_top _ _) (rhl_prob_le h hPQ)
+
+/-- Real-valued event-probability equality (`Pr[μ₁, {a | P a}] = Pr[μ₂, {b | Q b}]`) from an exact
+coupling when the two events agree on `R`. -/
+theorem rhl_prob_toReal_eq {α : Type u} {β : Type v} {μ₁ : PMF α} {μ₂ : PMF β} {R : α → β → Prop}
+    {P : α → Prop} {Q : β → Prop}
+    (h : Coupled μ₁ μ₂ R) (hPQ : ∀ a b, R a b → (P a ↔ Q b)) :
+    (μ₁.toOuterMeasure {a | P a}).toReal = (μ₂.toOuterMeasure {b | Q b}).toReal :=
+  congrArg ENNReal.toReal (rhl_prob_eq h hPQ)
 
 /-- `Game.succProbability` monotonicity from an exact coupling of Boolean experiments. -/
 theorem rhl_succProbability_le {G₁ G₂ : Game} {R : Bool → Bool → Prop}
@@ -648,6 +647,15 @@ theorem approx_prob_le {α : Type u} {β : Type v} {μ₁ : PMF α} {μ₂ : PMF
   exact (MeasureTheory.measure_mono hsub).trans
     ((MeasureTheory.measure_union_le _ _).trans (add_le_add le_rfl hω))
 
+/-- Real-valued event-probability bound (`Pr[μ₁, {a | P a}] ≤ Pr[μ₂, {b | Q b}] + ε.toReal`) from
+an approximate coupling with finite tolerance `ε ≠ ⊤`. -/
+theorem approx_prob_toReal_le {α : Type u} {β : Type v} {μ₁ : PMF α} {μ₂ : PMF β}
+    {R : α → β → Prop} {ε : ℝ≥0∞} {P : α → Prop} {Q : β → Prop}
+    (hε : ε ≠ ⊤) (h : ApproxCoupled μ₁ μ₂ R ε) (hPQ : ∀ a b, R a b → P a → Q b) :
+    (μ₁.toOuterMeasure {a | P a}).toReal ≤ (μ₂.toOuterMeasure {b | Q b}).toReal + ε.toReal := by
+  have hle := approx_prob_le h hPQ
+  ennreal_to_real using hle
+
 /-! ### Up-to-bad reasoning and `Game.advantage` bounds -/
 
 /-- **Up-to-bad sequential composition**: if `μ₁` and `μ₂` are exactly coupled by `R` and the
@@ -692,13 +700,6 @@ theorem approxCoupled_map_of_up_to_bad {α : Type u} {β : Type v} {γ : Type w}
     ApproxCoupled (μ₁.map out₁) (μ₂.map out₂) Eq (μ₁.toOuterMeasure {a | bad a}) :=
   approxCoupled_bind_up_to_bad bad h fun _ _ hr hnb => rhl_pure (hr hnb)
 
-/-- `CloseTo` form of `approxCoupled_map_of_up_to_bad`. -/
-theorem closeTo_map_of_up_to_bad {α : Type u} {β : Type v} {γ : Type w}
-    {μ₁ : PMF α} {μ₂ : PMF β} (out₁ : α → γ) (out₂ : β → γ) (bad : α → Prop)
-    (h : Coupled μ₁ μ₂ (fun a b => ¬ bad a → out₁ a = out₂ b)) :
-    CloseTo (μ₁.map out₁) (μ₂.map out₂) (μ₁.toOuterMeasure {a | bad a}) :=
-  approxCoupled_eq_iff_closeTo.mp (approxCoupled_map_of_up_to_bad out₁ out₂ bad h)
-
 /-- Approximate equality coupling on Boolean games bounds `Game.advantage` in `ℝ≥0`. -/
 theorem advantage_le_of_approxCoupled {G₁ G₂ : Game} {ε : ℝ≥0}
     (h : ApproxCoupled G₁ G₂ Eq ε) :
@@ -713,20 +714,9 @@ theorem coe_advantage_le_of_approxCoupled {G₁ G₂ : Game} {ε : ℝ≥0∞} (
     Game.closeTo_iff_coe_advantage_le.mp (approxCoupled_eq_iff_closeTo.mp h)
   ennreal_to_real using hle
 
-/-- **Up-to-bad game-hopping bound (`ℝ≥0`)**: if `μ₁` and `μ₂` are coupled so that Boolean outputs
-`out₁ a` and `out₂ b` agree whenever `¬ bad a`, then the distinguishing advantage between
-`μ₁.map out₁` and `μ₂.map out₂` is at most `(μ₁.toOuterMeasure {a | bad a}).toNNReal`. -/
-theorem advantage_le_of_up_to_bad_coupled {α : Type u} {β : Type v}
-    {μ₁ : PMF α} {μ₂ : PMF β} (out₁ : α → Bool) (out₂ : β → Bool) (bad : α → Prop)
-    (h : Coupled μ₁ μ₂ (fun a b => ¬ bad a → out₁ a = out₂ b)) :
-    Game.advantage (μ₁.map out₁) (μ₂.map out₂) ≤
-      (μ₁.toOuterMeasure {a | bad a}).toNNReal := by
-  refine advantage_le_of_approxCoupled ?_
-  simpa only [ENNReal.coe_toNNReal (Probability.PMF.toOuterMeasure_ne_top μ₁ {a | bad a})] using
-    approxCoupled_map_of_up_to_bad out₁ out₂ bad h
-
-/-- **Up-to-bad game-hopping bound (`ℝ` / `Pr[bad]`)**: real-valued version of
-`advantage_le_of_up_to_bad_coupled`. -/
+/-- **Up-to-bad game-hopping bound (`ℝ` / `Pr[bad]`)**: if `μ₁` and `μ₂` are coupled so that
+Boolean outputs `out₁ a` and `out₂ b` agree whenever `¬ bad a`, then the distinguishing advantage
+between `μ₁.map out₁` and `μ₂.map out₂` is at most `(μ₁.toOuterMeasure {a | bad a}).toReal`. -/
 theorem coe_advantage_le_of_up_to_bad_coupled {α : Type u} {β : Type v}
     {μ₁ : PMF α} {μ₂ : PMF β} (out₁ : α → Bool) (out₂ : β → Bool) (bad : α → Prop)
     (h : Coupled μ₁ μ₂ (fun a b => ¬ bad a → out₁ a = out₂ b)) :

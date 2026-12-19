@@ -117,7 +117,8 @@ private def evalIteEq? (e : Expr) : MetaM (Option (Expr × Expr)) := do
       let evalFn := mkApp (mkConst ``Cslib.ProbComp.eval [u]) α
       let rhs := mkApp5 (mkConst ``ite [.succ u]) (mkApp (mkConst ``PMF [u]) α) p instD
         (mkApp evalFn tBranch) (mkApp evalFn eBranch)
-      let hStep ← mkAppM ``apply_ite #[evalFn, p, tBranch, eBranch]
+      let hStep ← mkAppOptM ``apply_ite
+        #[none, none, some evalFn, some p, some instD, some tBranch, some eBranch]
       return some (rhs, ← castEqProof e rhs hStep)
   return none
 
@@ -204,20 +205,16 @@ private def equivApplyNames : Array Name := #[
   `Equiv.coe_mulRight, `Equiv.coe_mulLeft, `Equiv.xor_apply
 ]
 
-private def simpEquivApps (g : MVarId) : MetaM MVarId :=
-  g.withContext do
-    let env ← getEnv
-    let mut thms : SimpTheorems := {}
-    for n in equivApplyNames do
-      if env.contains n then
-        thms ← thms.addConst n
-    let ctx ← Simp.mkContext { zeta := false, iota := false, proj := false } #[thms]
-      (← getSimpCongrTheorems)
-    let target ← instantiateMVars (← g.getType)
-    let (r, _) ← Meta.simp target ctx
-    match r.proof? with
-    | some h => g.replaceTargetEq r.expr h
-    | none => if r.expr != target then g.replaceTargetDefEq r.expr else return g
+private def simpEquivExpr (e : Expr) : MetaM (Expr × Option Expr) := do
+  let env ← getEnv
+  let mut thms : SimpTheorems := {}
+  for n in equivApplyNames do
+    if env.contains n then
+      thms ← thms.addConst n
+  let ctx ← Simp.mkContext { zeta := false, iota := false, proj := false } #[thms]
+    (← getSimpCongrTheorems)
+  let (r, _) ← Meta.simp e ctx
+  return (r.expr, r.proof?)
 
 private def wrapBindPure (μ : Expr) : MetaM (Expr × Expr) := do
   let α ← outcomeType μ
@@ -233,6 +230,13 @@ private def tryCloseRefl (g : MVarId) : MetaM (List MVarId) := do
     return []
   catch _ =>
     s.restore
+  g.withContext do
+    let ty := (← instantiateMVars (← g.getType)).cleanupAnnotations
+    if ty.isAppOfArity ``Iff 2 then
+      let p₁ := ty.getArg! 0; let p₂ := ty.getArg! 1
+      if ← withNewMCtxDepth <| withReducibleAndInstances (isDefEq p₁ p₂) then
+        g.assign (mkApp (mkConst ``Iff.rfl) p₁)
+        return []
     return [g]
 
 private def binderNameOf (cont : Expr) (fallback : Name) : Name :=
@@ -393,7 +397,12 @@ private def applyBindSplit (g : MVarId) (t : PRHLTarget) (μ₁ f₁ μ₂ f₂ 
         let εc := ε.cleanupAnnotations
         if εc.isAppOfArity ``HAdd.hAdd 6 then
           let a := εc.getAppArgs
-          pure (a[4]!, a[5]!, false)
+          if ← isDefEqRO a[0]! ennTy <&&> isDefEqRO a[1]! ennTy then
+            pure (a[4]!, a[5]!, false)
+          else
+            let mε₁ ← mkFreshExprMVar (some ennTy) .natural `ε₁
+            let mε₂ ← mkFreshExprMVar (some ennTy) .natural `ε₂
+            pure (mε₁, mε₂, true)
         else
           let mε₁ ← mkFreshExprMVar (some ennTy) .natural `ε₁
           let mε₂ ← mkFreshExprMVar (some ennTy) .natural `ε₂
@@ -438,7 +447,8 @@ private def tryCondCore? (goal : MVarId) : MetaM (Option (List MVarId)) := do
   let p₁ := la[1]!; let inst₁ := la[2]!; let t₁ := la[3]!; let e₁ := la[4]!
   let p₂ := ra[1]!; let inst₂ := ra[2]!; let t₂ := ra[3]!; let e₂ := ra[4]!
   g.withContext do
-    if ← isDefEqRO p₁ p₂ then
+    let sameP ← isDefEqRO p₁ p₂
+    if sameP && (← isDefEqRO inst₁ inst₂) then
       let lemmaApp ← match t with
         | .coupled u v α β _ _ R =>
           pure (mkAppN (mkConst ``rhl_cond_same [u, v]) #[α, β, p₁, inst₁, t₁, e₁, t₂, e₂, R])
@@ -464,6 +474,9 @@ private def tryCondCore? (goal : MVarId) : MetaM (Option (List MVarId)) := do
       let (_, gt2) ← gt1.intro `hp₂
       let (_, ge1) ← ge.intro `hp₁
       let (_, ge2) ← ge1.intro `hp₂
+      if sameP then
+        gIff.assign (mkApp (mkConst ``Iff.rfl) p₁)
+        return some [← headBetaPRHLGoal gt2, ← headBetaPRHLGoal ge2]
       return some [gIff, ← headBetaPRHLGoal gt2, ← headBetaPRHLGoal ge2]
 
 private def tryReflCore? (goal : MVarId) (closeOnly : Bool) : MetaM (Option (List MVarId)) := do
@@ -527,14 +540,23 @@ private def elabEquivOrBij (eStx : TSyntax `term) (α β : Expr) :
   let eRaw ← instantiateMVars eRaw
   let ty ← whnfR (← inferType eRaw)
   if ty.isAppOfArity ``Equiv 2 then
-    return (eRaw, none, none)
-  if let .forallE _ _ body _ := ty then
+    let dom := ty.getArg! 0
+    let cod := ty.getArg! 1
+    if ← isDefEqRO dom α <&&> isDefEqRO cod β then
+      return (eRaw, none, none)
+    throwError "rhl_rnd: equivalence has type{indentExpr ty}\n\
+      expected{indentExpr equivTy}"
+  if let .forallE _ dom body _ := ty then
     if !body.hasLooseBVars then
-      let bijTy ← mkAppM ``Function.Bijective #[eRaw]
-      let mBij ← mkFreshExprSyntheticOpaqueMVar bijTy
-      let e ← mkAppM ``Equiv.ofBijective #[eRaw, mBij]
-      return (e, some eRaw, some mBij.mvarId!)
-  throwError "rhl_rnd: expected an equivalence `α ≃ β` or bijection `α → β`, got{indentExpr ty}"
+      if ← isDefEqRO dom α <&&> isDefEqRO body β then
+        let bijTy ← mkAppM ``Function.Bijective #[eRaw]
+        let mBij ← mkFreshExprSyntheticOpaqueMVar bijTy
+        let e ← mkAppM ``Equiv.ofBijective #[eRaw, mBij]
+        return (e, some eRaw, some mBij.mvarId!)
+      throwError "rhl_rnd: function has type{indentExpr ty}\n\
+        expected{indentExpr fnTy}"
+  throwError "rhl_rnd: expected an equivalence{indentExpr equivTy}\n\
+    or bijection{indentExpr fnTy}\ngot{indentExpr ty}"
 
 /-! ### Public syntax and elaborators -/
 
@@ -689,13 +711,28 @@ elab_rules : tactic
           let m ← mkFreshExprSyntheticOpaqueMVar premiseTy (← gCur.getTag)
           gCur.assign (mkApp lemmaApp m)
           let (xFVar, g1) ← m.mvarId!.intro chosen
-          let g1 ← match fn? with
-            | some f => g1.withContext do
-              let some t1 := classifyPRHLGoal? (← instantiateMVars (← g1.getType)) | return g1
-              let xE := Expr.fvar xFVar
+          let g1 ← g1.withContext do
+            let some t1 := classifyPRHLGoal? (← instantiateMVars (← g1.getType)) | return g1
+            let xE := Expr.fvar xFVar
+            match fn? with
+            | some f =>
               g1.replaceTargetDefEq (t1.rebuild (f₁.beta #[xE]) (f₂.beta #[f.beta #[xE]]))
-            | none => pure g1
-          let g2 ← simpEquivApps (← headBetaPRHLGoal g1)
+            | none =>
+              let ea ← mkAppM ``DFunLike.coe #[e, xE]
+              let (ea', hEa?) ← simpEquivExpr ea
+              match hEa? with
+              | some hEq =>
+                let ctx ← withLocalDeclD `_y β fun y =>
+                  mkLambdaFVars #[y] (t1.rebuild (f₁.beta #[xE]) (mkApp f₂ y))
+                let hTarget ← mkCongrArg ctx hEq
+                let newProp := t1.rebuild (f₁.beta #[xE]) (f₂.beta #[ea'])
+                g1.replaceTargetEq newProp (← castEqProof (← instantiateMVars (← g1.getType))
+                  newProp hTarget)
+              | none =>
+                if ea' != ea then
+                  g1.replaceTargetDefEq (t1.rebuild (f₁.beta #[xE]) (f₂.beta #[ea']))
+                else return g1
+          let g2 ← headBetaPRHLGoal g1
           replaceMainGoal ([g2] ++ bijGoal?.toList)
         else if let (some (α, instFα, instNα), some (β, instFβ, instNβ)) :=
             (uniformDom? lCur, uniformDom? rCur) then
@@ -722,22 +759,26 @@ elab_rules : tactic
             let chosen := match reqName? with
               | some n => if n == `_ then `a else n
               | none => `a
-            let mkImage (a : Expr) : MetaM Expr := match fn? with
-              | some f => pure (f.beta #[a])
-              | none => mkAppM ``DFunLike.coe #[e, a]
+            let mkImageAndProof (a : Expr) : MetaM (Expr × Option Expr) := match fn?, bijGoal? with
+              | some f, some gBij => do
+                let hApp ← mkAppM ``Equiv.ofBijective_apply #[f, Expr.mvar gBij, a]
+                return (f.beta #[a], some hApp)
+              | _, _ => do
+                let ea ← mkAppM ``DFunLike.coe #[e, a]
+                simpEquivExpr ea
             let subTy ← withLocalDeclD chosen α fun a => do
-              mkForallFVars #[a] (mkApp2 tCur.rel a (← mkImage a)).headBeta
+              let (img, _) ← mkImageAndProof a
+              mkForallFVars #[a] (mkApp2 tCur.rel a img).headBeta
             let m ← mkFreshExprSyntheticOpaqueMVar subTy (← gCur.getTag)
             let hImpl ← withLocalDeclD `a α fun a =>
               withLocalDeclD `b β fun b => do
                 let ea ← mkAppM ``DFunLike.coe #[e, a]
                 withLocalDeclD `hb (← mkEq b ea) fun hb => do
                   let motive ← withLocalDeclD `y β fun y => mkLambdaFVars #[y] (mkApp2 tCur.rel a y)
-                  let hb' ← match fn?, bijGoal? with
-                    | some f, some gBij =>
-                      let hApp ← mkAppM ``Equiv.ofBijective_apply #[f, Expr.mvar gBij, a]
-                      mkEqTrans hb hApp
-                    | _, _ => pure hb
+                  let (img, hImg?) ← mkImageAndProof a
+                  let hb' ← match hImg? with
+                    | some hApp => mkEqTrans hb hApp
+                    | none => castEqProof b img hb
                   let body ← mkEqNDRec motive (mkApp m a) (← mkEqSymm hb')
                   mkLambdaFVars #[a, b, hb] body
             match tCur with
@@ -750,7 +791,7 @@ elab_rules : tactic
               let mPf ← mkAppM ``approx_mono #[zPf, zLe]
               gCur.assign (← mkAppM ``approx_conseq #[mPf, hImpl])
             let (_, g1) ← m.mvarId!.intro chosen
-            let rem ← tryCloseRefl (← simpEquivApps (← headBetaPRHLGoal g1))
+            let rem ← tryCloseRefl (← headBetaPRHLGoal g1)
             replaceMainGoal (rem ++ bijGoal?.toList)
         else
           throwError "rhl_rnd using: expected uniform draws (`PMF.uniformOfFintype` or `$ᵗ`) on \
@@ -804,6 +845,12 @@ elab_rules : tactic
             Left:{indentExpr t.lhs}\nRight:{indentExpr t.rhs}"
     replaceMainGoal gs
 
+private def checkCouplingMatch (tacticName : String) (α β μ₁ μ₂ α' β' μ₁' μ₂' hTy : Expr) :
+    MetaM Unit := do
+  unless ← isDefEqRO α α' <&&> isDefEqRO β β' <&&> isDefEqRO μ₁ μ₁' <&&> isDefEqRO μ₂ μ₂' do
+    throwError "{tacticName}: coupling hypothesis{indentExpr hTy}\n\
+      does not match target distributions\nLeft:{indentExpr μ₁}\nRight:{indentExpr μ₂}"
+
 /-- `rhl_conseq R` weakens the postcondition of a `Coupled` or `ApproxCoupled` goal by introducing
 a stronger relation `R`; `rhl_conseq using h` discharges the coupling from an existing coupling
 hypothesis `h`, leaving the postcondition implication (and tolerance monotonicity if needed). -/
@@ -822,7 +869,8 @@ elab_rules : tactic
       let hExpr ← instantiateMVars hExpr
       let hTy ← instantiateMVars (← inferType hExpr)
       match t, classifyPRHLGoal? hTy with
-      | .coupled u v α β μ₁ μ₂ S, some (.coupled _ _ _ _ _ _ R) =>
+      | .coupled u v α β μ₁ μ₂ S, some (.coupled _ _ α' β' μ₁' μ₂' R) =>
+        checkCouplingMatch "rhl_conseq using" α β μ₁ μ₂ α' β' μ₁' μ₂' hTy
         let implTy ← withLocalDeclD `a α fun a =>
           withLocalDeclD `b β fun b =>
             mkForallFVars #[a, b]
@@ -830,7 +878,8 @@ elab_rules : tactic
         let m ← mkFreshExprSyntheticOpaqueMVar implTy (← goal.getTag)
         goal.assign (mkAppN (mkConst ``rhl_conseq [u, v]) #[α, β, μ₁, μ₂, R, S, hExpr, m])
         replaceMainGoal [m.mvarId!]
-      | .approx u v α β μ₁ μ₂ S ε, some (.approx _ _ _ _ _ _ R ε') =>
+      | .approx u v α β μ₁ μ₂ S ε, some (.approx _ _ α' β' μ₁' μ₂' R ε') =>
+        checkCouplingMatch "rhl_conseq using" α β μ₁ μ₂ α' β' μ₁' μ₂' hTy
         let implTy ← withLocalDeclD `a α fun a =>
           withLocalDeclD `b β fun b =>
             mkForallFVars #[a, b]
@@ -845,7 +894,8 @@ elab_rules : tactic
           let mLe ← mkFreshExprSyntheticOpaqueMVar leTy (← goal.getTag)
           goal.assign (mkAppN (mkConst ``approx_mono [u, v]) #[α, β, μ₁, μ₂, S, ε', ε, cPf, mLe])
           replaceMainGoal [m.mvarId!, mLe.mvarId!]
-      | .approx u v α β μ₁ μ₂ S ε, some (.coupled _ _ _ _ _ _ R) =>
+      | .approx u v α β μ₁ μ₂ S ε, some (.coupled _ _ α' β' μ₁' μ₂' R) =>
+        checkCouplingMatch "rhl_conseq using" α β μ₁ μ₂ α' β' μ₁' μ₂' hTy
         let implTy ← withLocalDeclD `a α fun a =>
           withLocalDeclD `b β fun b =>
             mkForallFVars #[a, b]
@@ -916,12 +966,25 @@ private def parsePrTrue? (e : Expr) : MetaM (Option Expr) := do
           return some args[4]!
   return none
 
+private def parsePMFApply? (e : Expr) : MetaM (Option (Expr × Expr × Expr)) := do
+  let e := e.cleanupAnnotations
+  if e.isAppOfArity ``DFunLike.coe 6 then
+    let args := e.getAppArgs
+    let ty ← whnfR args[0]!
+    if ty.isAppOfArity ``PMF 1 then
+      return some (ty.getArg! 0, args[4]!, args[5]!)
+  return none
+
 private def predOfSet (α S : Expr) : MetaM Expr := do
   let s := S.cleanupAnnotations
   if s.isAppOfArity ``Set.ofPred 2 then return s.getArg! 1
   withLocalDeclD `x α fun x => do
     let mem ← mkAppM ``Membership.mem #[S, x]
     mkLambdaFVars #[x] mem
+
+private def mkEqPred (α a : Expr) : MetaM Expr :=
+  withLocalDeclD `x α fun x => do
+    mkLambdaFVars #[x] (← mkEq x a)
 
 private def mkPredTrue : MetaM Expr :=
   withLocalDeclD `b (mkConst ``Bool) fun b => do
@@ -972,19 +1035,66 @@ private def dispatchProbRel (goal : MVarId) (α β μ₁ μ₂ P Q : Expr) (isIf
     Term.synthesizeSyntheticMVarsNoPostponing
     let hExpr ← instantiateMVars hExpr
     let hTy ← instantiateMVars (← inferType hExpr)
-    let some (.coupled _ _ _ _ _ _ R) := classifyPRHLGoal? hTy
+    let some (.coupled _ _ α' β' μ₁' μ₂' R) := classifyPRHLGoal? hTy
       | throwError "rhl_prob_le using: expected a relation `α → β → Prop` or a `Coupled` proof, \
           got{indentExpr hTy}"
+    checkCouplingMatch "rhl_prob_le using" α β μ₁ μ₂ α' β' μ₁' μ₂' hTy
+    let mImpl ← mkFreshExprSyntheticOpaqueMVar (← mkImplTy R) (← goal.getTag)
+    goal.assign (← finish hExpr mImpl)
+    return [mImpl.mvarId!]
+
+private def dispatchApproxProbRel (goal : MVarId) (α β μ₁ μ₂ P Q ε : Expr)
+    (usingStx? : Option (TSyntax `term)) (finish : Expr → Expr → MetaM Expr) :
+    TacticM (List MVarId) := do
+  let u ← getDecLevel α
+  let v ← getDecLevel β
+  let defaultRel ← mkImpliesRel α β P Q
+  let mkImplTy (R : Expr) : MetaM Expr :=
+    withLocalDeclD `a α fun a =>
+      withLocalDeclD `b β fun b => do
+        let imp ← mkArrow (P.beta #[a]) (Q.beta #[b])
+        mkForallFVars #[a, b] (mkForall `hR .default (mkApp2 R a b).headBeta imp)
+  match usingStx? with
+  | none =>
+    let mC ← mkFreshExprSyntheticOpaqueMVar
+      (mkApp6 (mkConst ``ApproxCoupled [u, v]) α β μ₁ μ₂ defaultRel ε) (← goal.getTag)
+    let idImpl ← withLocalDeclD `a α fun a =>
+      withLocalDeclD `b β fun b =>
+        withLocalDeclD `h (mkApp2 defaultRel a b).headBeta fun h =>
+          mkLambdaFVars #[a, b, h] h
+    goal.assign (← finish mC idImpl)
+    return [mC.mvarId!]
+  | some stx =>
+    let relTy ← mkArrow α (← mkArrow β (mkSort .zero))
+    if let some R ← tryElabWithExpected? stx relTy then
+      let mC ← mkFreshExprSyntheticOpaqueMVar
+        (mkApp6 (mkConst ``ApproxCoupled [u, v]) α β μ₁ μ₂ R ε) (← goal.getTag)
+      let mImpl ← mkFreshExprSyntheticOpaqueMVar (← mkImplTy R) (← goal.getTag)
+      goal.assign (← finish mC mImpl)
+      return [mC.mvarId!, mImpl.mvarId!]
+    let hExpr ← elabTerm stx none
+    Term.synthesizeSyntheticMVarsNoPostponing
+    let hExpr ← instantiateMVars hExpr
+    let hTy ← instantiateMVars (← inferType hExpr)
+    let some (.approx _ _ α' β' μ₁' μ₂' R ε') := classifyPRHLGoal? hTy
+      | throwError "rhl_prob_le using: expected a relation `α → β → Prop` or an `ApproxCoupled` \
+          proof, got{indentExpr hTy}"
+    checkCouplingMatch "rhl_prob_le using" α β μ₁ μ₂ α' β' μ₁' μ₂' hTy
+    unless ← isDefEqRO ε' ε do
+      throwError "rhl_prob_le using: approximate coupling tolerance{indentExpr ε'}\n\
+        does not match target tolerance{indentExpr ε}"
     let mImpl ← mkFreshExprSyntheticOpaqueMVar (← mkImplTy R) (← goal.getTag)
     goal.assign (← finish hExpr mImpl)
     return [mImpl.mvarId!]
 
 /-- `rhl_prob_le [using R | using h]` reduces a probability inequality/equality, `Game.advantage`
 bound, `CloseTo` goal, or `PMF` equality to a `Coupled` or `ApproxCoupled` goal:
-* `μ₁.toOuterMeasure S ≤ μ₂.toOuterMeasure T` (or `Pr[μ₁, S] ≤ Pr[μ₂, T]`, `Game.succProbability`,
-  `Pr[G₁] ≤ Pr[G₂]`) reduces to `Coupled` (with `P a → Q b` by default, or an explicit relation `R`
-  or coupling proof `h` via `using`).
-* `μ₁.toOuterMeasure S ≤ μ₂.toOuterMeasure T + ε` reduces to `ApproxCoupled`.
+* `μ₁.toOuterMeasure S ≤/= μ₂.toOuterMeasure T`, `Pr[μ₁, S] ≤/= Pr[μ₂, T]`, point-mass
+  `μ₁ a ≤/= μ₂ b`, `Game.succProbability`, and `Pr[G₁] ≤/= Pr[G₂]` reduce to `Coupled` (with
+  `P a → Q b` or `P a ↔ Q b` by default, or an explicit relation `R` or coupling proof `h` via
+  `using`).
+* `μ₁.toOuterMeasure S ≤ μ₂.toOuterMeasure T + ε` and `Pr[μ₁, S] ≤ Pr[μ₂, T] + ε.toReal` reduce to
+  `ApproxCoupled`.
 * `Game.advantage G₁ G₂ = 0` (or `≤ 0`) and `μ₁ = μ₂` reduce to `Coupled · · Eq`.
 * `Game.advantage G₁ G₂ ≤ ε` and `CloseTo μ₁ μ₂ ε` reduce to `ApproxCoupled · · Eq ε`. -/
 syntax (name := rhlProbLe) "rhl_prob_le" (" using " term)? : tactic
@@ -1006,7 +1116,7 @@ elab_rules : tactic
       goal.assign (← mkAppM ``Iff.mp #[iffPf, m])
       replaceMainGoal [m.mvarId!]
       return
-    -- 2. Equalities: `advantage = 0`, `μ₁ = μ₂`, `succProbability`, `Pr`, `toOuterMeasure`
+    -- 2. Equalities: `advantage = 0`, `μ₁ = μ₂`, `succProbability`, `Pr`, `toOuterMeasure`, `μ a`
     if target.isAppOfArity ``Eq 3 then
       let a := target.getAppArgs
       let ty := a[0]!; let lhs := a[1]!.cleanupAnnotations; let rhs := a[2]!.cleanupAnnotations
@@ -1047,12 +1157,32 @@ elab_rules : tactic
           mkCongrArg (mkConst ``NNReal.toReal) hEq
         replaceMainGoal gs
         return
+      if lhs.isAppOfArity ``ENNReal.toReal 1 && rhs.isAppOfArity ``ENNReal.toReal 1 then
+        if let (some (α, μ₁, S), some (β, μ₂, T)) :=
+            (parseOuterMeasure? (lhs.getArg! 0), parseOuterMeasure? (rhs.getArg! 0)) then
+          let P ← predOfSet α S
+          let Q ← predOfSet β T
+          let gs ← dispatchProbRel goal α β μ₁ μ₂ P Q true uStx? fun hC hImpl =>
+            mkAppM ``rhl_prob_toReal_eq #[hC, hImpl]
+          replaceMainGoal gs
+          return
       if let (some (α, μ₁, S), some (β, μ₂, T)) :=
           (parseOuterMeasure? lhs, parseOuterMeasure? rhs) then
         let P ← predOfSet α S
         let Q ← predOfSet β T
         let gs ← dispatchProbRel goal α β μ₁ μ₂ P Q true uStx? fun hC hImpl =>
           mkAppM ``rhl_prob_eq #[hC, hImpl]
+        replaceMainGoal gs
+        return
+      if let (some (α, μ₁, x₁), some (β, μ₂, x₂)) :=
+          (← parsePMFApply? lhs, ← parsePMFApply? rhs) then
+        let P ← mkEqPred α x₁
+        let Q ← mkEqPred β x₂
+        let gs ← dispatchProbRel goal α β μ₁ μ₂ P Q true uStx? fun hC hImpl => do
+          let hEq ← mkAppM ``rhl_prob_eq #[hC, hImpl]
+          let h1 ← mkAppM ``PMF.toOuterMeasure_apply_singleton #[μ₁, x₁]
+          let h2 ← mkAppM ``PMF.toOuterMeasure_apply_singleton #[μ₂, x₂]
+          mkEqTrans (← mkEqSymm h1) (← mkEqTrans hEq h2)
         replaceMainGoal gs
         return
     -- 3. Inequalities (`LE.le`)
@@ -1093,7 +1223,7 @@ elab_rules : tactic
               (mkApp6 (mkConst ``ApproxCoupled [.zero, .zero]) bTy bTy g₁ g₂ eqB εENN)
               (← goal.getTag)
             let hNN := mkApp4 (mkConst ``advantage_le_of_approxCoupled) g₁ g₂ εNN m
-            let hIff ← mkAppOptM ``NNReal.coe_le_coe #[none, some εNN]
+            let hIff ← mkAppOptM ``NNReal.coe_le_coe #[some inner, some εNN]
             goal.assign (← mkAppM ``Iff.mpr #[hIff, hNN])
             replaceMainGoal [m.mvarId!]
             return
@@ -1149,43 +1279,57 @@ elab_rules : tactic
           mkAppM ``rhl_prob_le #[hC, hImpl]
         replaceMainGoal gs
         return
-      -- 3g. `μ₁.toOuterMeasure S ≤ μ₂.toOuterMeasure T + ε`
+      -- 3g. Point-mass `μ₁ x₁ ≤ μ₂ x₂`
+      if let (some (α, μ₁, x₁), some (β, μ₂, x₂)) :=
+          (← parsePMFApply? lhs, ← parsePMFApply? rhs) then
+        let P ← mkEqPred α x₁
+        let Q ← mkEqPred β x₂
+        let gs ← dispatchProbRel goal α β μ₁ μ₂ P Q false uStx? fun hC hImpl => do
+          let hLe ← mkAppM ``rhl_prob_le #[hC, hImpl]
+          let h1 ← mkAppM ``PMF.toOuterMeasure_apply_singleton #[μ₁, x₁]
+          let h2 ← mkAppM ``PMF.toOuterMeasure_apply_singleton #[μ₂, x₂]
+          mkAppM ``le_of_eq_of_le #[← mkEqSymm h1, ← mkAppM ``le_of_le_of_eq #[hLe, h2]]
+        replaceMainGoal gs
+        return
+      -- 3h. `μ₁.toOuterMeasure S ≤ μ₂.toOuterMeasure T + ε`
       if let some (α, μ₁, S) := parseOuterMeasure? lhs then
         if rhs.isAppOfArity ``HAdd.hAdd 6 then
           let hargs := rhs.getAppArgs
-          if let some (β, μ₂, T) := parseOuterMeasure? hargs[4]! then
-            let ε := hargs[5]!
-            let P ← predOfSet α S
-            let Q ← predOfSet β T
-            let u ← getDecLevel α
-            let v ← getDecLevel β
-            let defaultRel ← mkImpliesRel α β P Q
-            match uStx? with
-            | none =>
-              let mC ← mkFreshExprSyntheticOpaqueMVar
-                (mkApp6 (mkConst ``ApproxCoupled [u, v]) α β μ₁ μ₂ defaultRel ε) (← goal.getTag)
-              let idImpl ← withLocalDeclD `a α fun a =>
-                withLocalDeclD `b β fun b =>
-                  withLocalDeclD `h (mkApp2 defaultRel a b).headBeta fun h =>
-                    mkLambdaFVars #[a, b, h] h
-              goal.assign (← mkAppM ``approx_prob_le #[mC, idImpl])
-              replaceMainGoal [mC.mvarId!]
+          let ennTy := mkConst ``ENNReal
+          if ← isDefEqRO hargs[0]! ennTy <&&> isDefEqRO hargs[1]! ennTy then
+            if let some (β, μ₂, T) := parseOuterMeasure? hargs[4]! then
+              let ε := hargs[5]!
+              let P ← predOfSet α S
+              let Q ← predOfSet β T
+              let gs ← dispatchApproxProbRel goal α β μ₁ μ₂ P Q ε uStx? fun hC hImpl =>
+                mkAppM ``approx_prob_le #[hC, hImpl]
+              replaceMainGoal gs
               return
-            | some stx =>
-              let relTy ← mkArrow α (← mkArrow β (mkSort .zero))
-              let R ← elabTermEnsuringType stx (some relTy)
-              Term.synthesizeSyntheticMVarsNoPostponing
-              let R ← instantiateMVars R
-              let mC ← mkFreshExprSyntheticOpaqueMVar
-                (mkApp6 (mkConst ``ApproxCoupled [u, v]) α β μ₁ μ₂ R ε) (← goal.getTag)
-              let implTy ← withLocalDeclD `a α fun a =>
-                withLocalDeclD `b β fun b => do
-                  let imp ← mkArrow (P.beta #[a]) (Q.beta #[b])
-                  mkForallFVars #[a, b] (mkForall `hR .default (mkApp2 R a b).headBeta imp)
-              let mImpl ← mkFreshExprSyntheticOpaqueMVar implTy (← goal.getTag)
-              goal.assign (← mkAppM ``approx_prob_le #[mC, mImpl])
-              replaceMainGoal [mC.mvarId!, mImpl.mvarId!]
-              return
+      -- 3i. `Pr[μ₁, S] ≤ Pr[μ₂, T] + ε.toReal`
+      if lhs.isAppOfArity ``ENNReal.toReal 1 then
+        if let some (α, μ₁, S) := parseOuterMeasure? (lhs.getArg! 0) then
+          if rhs.isAppOfArity ``HAdd.hAdd 6 then
+            let hargs := rhs.getAppArgs
+            let r1 := hargs[4]!.cleanupAnnotations
+            let r2 := hargs[5]!.cleanupAnnotations
+            if r1.isAppOfArity ``ENNReal.toReal 1 && r2.isAppOfArity ``ENNReal.toReal 1 then
+              if let some (β, μ₂, T) := parseOuterMeasure? (r1.getArg! 0) then
+                let ε := r2.getArg! 0
+                let P ← predOfSet α S
+                let Q ← predOfSet β T
+                let topInst ← synthInstance (mkApp (mkConst ``Top [.zero]) (mkConst ``ENNReal))
+                let topE := mkApp2 (mkConst ``Top.top [.zero]) (mkConst ``ENNReal) topInst
+                let mNe ← mkFreshExprSyntheticOpaqueMVar (← mkAppM ``Ne #[ε, topE])
+                  (← goal.getTag)
+                let gs ← dispatchApproxProbRel goal α β μ₁ μ₂ P Q ε uStx? fun hC hImpl =>
+                  mkAppM ``approx_prob_toReal_le #[mNe, hC, hImpl]
+                if let some (_, μB, B) := parseOuterMeasure? ε then
+                  mNe.mvarId!.assign
+                    (← mkAppM ``Cslib.Probability.PMF.toOuterMeasure_ne_top #[μB, B])
+                  replaceMainGoal gs
+                else
+                  replaceMainGoal (mNe.mvarId! :: gs)
+                return
     throwError "rhl_prob_le: unsupported goal shape; expected a `PMF.toOuterMeasure`, \
       `Game.succProbability`, `Pr[·]`, `Game.advantage`, `CloseTo`, or `PMF` equality goal\
       {indentExpr target}"

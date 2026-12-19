@@ -134,15 +134,25 @@ example (q : ℕ) [NeZero q] (badVal : ZMod q) (m₁ m₂ : ZMod q)
       ENNReal.coe_div (Nat.cast_ne_zero.mpr (NeZero.ne q))]
     simp [ZMod.card, Finset.filter_eq', div_eq_mul_inv]
 
-/-- Fundamental lemma of game-playing via `coe_advantage_le_of_up_to_bad_coupled`: a coupled
-experiment whose outputs agree outside `bad` bounds `(Game.advantage : ℝ)` directly by
-`Pr[bad]`. -/
-example {σ : Type} (μ : PMF σ) (bad : σ → Prop)
-    (out₁ out₂ : σ → Bool) (hgood : ∀ s, ¬ bad s → out₁ s = out₂ s) :
-    (Game.advantage (μ.map out₁) (μ.map out₂) : ℝ) ≤ Pr[μ, {s | bad s}] := by
-  refine coe_advantage_le_of_up_to_bad_coupled out₁ out₂ bad ?_
+/-- Up-to-bad blinding hop via `coe_advantage_le_of_up_to_bad_coupled`: two distinct two-draw
+experiments coupled by an additive shift whose Boolean outputs agree outside `x = badVal` have
+real-valued distinguishing advantage at most `Pr[μ₁, x = badVal]`. -/
+example (q : ℕ) [NeZero q] (badVal m₁ m₂ : ZMod q) (out₁ out₂ : ZMod q × ZMod q → Bool)
+    (hgood : ∀ x y, x ≠ badVal → out₁ (x, y) = out₂ (x, y)) :
+    let μ₁ : PMF (ZMod q × ZMod q) :=
+      (PMF.uniformOfFintype (ZMod q)).bind fun x =>
+        (PMF.uniformOfFintype (ZMod q)).map fun k => (x, k + m₁)
+    let μ₂ : PMF (ZMod q × ZMod q) :=
+      (PMF.uniformOfFintype (ZMod q)).bind fun x =>
+        (PMF.uniformOfFintype (ZMod q)).map fun k => (x, k + m₂)
+    (Game.advantage (μ₁.map out₁) (μ₂.map out₂) : ℝ) ≤ Pr[μ₁, {p | p.1 = badVal}] := by
+  intro μ₁ μ₂
+  refine coe_advantage_le_of_up_to_bad_coupled out₁ out₂ (fun p => p.1 = badVal) ?_
   rhl_step
-  exact hgood a
+  rhl_rnd using (Equiv.addRight (m₁ - m₂))
+  rhl_pure
+  rw [show k + (m₁ - m₂) + m₂ = k + m₁ by ring]
+  exact hgood x (k + m₁)
 
 /-! ### Tactic coverage: `rhl_pure`, `rhl_bind`, `rhl_rnd`, `rhl_cond`, `rhl_conseq`,
 `rhl_prob_le`, `rhl_step` -/
@@ -179,8 +189,8 @@ example (μ : PMF ℕ) (a : ℕ) :
   rhl_bind right with _
   rhl_pure
 
-/-- `rhl_rnd` on bare uniform draws (with `Equiv` and with a plain bijection function) and on
-identical arbitrary distributions. -/
+/-- `rhl_rnd` on bare uniform draws, on `bind` with a plain bijection function, on `ApproxCoupled`,
+and on identical arbitrary distributions. -/
 example (q : ℕ) [NeZero q] (c : ZMod q) :
     Coupled (PMF.uniformOfFintype (ZMod q)) (PMF.uniformOfFintype (ZMod q))
       (fun a b => b = a + c) := by
@@ -193,16 +203,52 @@ example (q : ℕ) [NeZero q] (c : ZMod q) :
   · ring
   · exact (Equiv.addRight c).bijective
 
+example (q : ℕ) [NeZero q] (c : ZMod q) (A : ZMod q → Game) :
+    Game.advantage
+      ((PMF.uniformOfFintype (ZMod q)).bind fun k => A (k + c))
+      ((PMF.uniformOfFintype (ZMod q)).bind fun k => A k) = 0 := by
+  rhl_prob_le
+  rhl_rnd using (fun k : ZMod q => k + c)
+  · rhl_step
+  · exact (Equiv.addRight c).bijective
+
+example (q : ℕ) [NeZero q] (c : ZMod q) (ε : ℝ≥0∞) :
+    ApproxCoupled (PMF.uniformOfFintype (ZMod q)) (PMF.uniformOfFintype (ZMod q))
+      (fun a b => b = a + c) ε := by
+  rhl_rnd using (Equiv.addRight c)
+
+example (q : ℕ) [NeZero q] (c : ZMod q) (A : ZMod q → Game) (ε : ℝ≥0) :
+    (Game.advantage
+      ((PMF.uniformOfFintype (ZMod q)).bind fun k => A (k + c))
+      ((PMF.uniformOfFintype (ZMod q)).bind fun k => A k) : ℝ) ≤ (ε : ℝ≥0) := by
+  rhl_prob_le
+  rhl_rnd using (Equiv.addRight c)
+  rhl_step
+
 example (μ : PMF ℕ) : Coupled μ μ Eq := by
   rhl_rnd
 
-/-- `rhl_cond` with both identical guards and relationally equivalent guards (including under
-`ProbComp.eval`). -/
+/-- `rhl_cond` with identical guards, distinct `Decidable` instances on the same proposition,
+and relationally equivalent guards (including under `ProbComp.eval`). -/
 example (p₁ p₂ : Prop) [Decidable p₁] [Decidable p₂] (hiff : p₁ ↔ p₂) (a b : ℕ) :
     Coupled (if p₁ then PMF.pure a else PMF.pure b)
       (if p₂ then PMF.pure (a + 1) else PMF.pure (b + 1)) (fun x y => y = x + 1) := by
   rhl_cond
   · exact hiff
+  · rhl_pure
+  · rhl_pure
+
+example (p : Prop) (d₁ d₂ : Decidable p) (a b : ℕ) :
+    Coupled (@ite _ p d₁ (PMF.pure a) (PMF.pure b))
+      (@ite _ p d₂ (PMF.pure a) (PMF.pure b)) Eq := by
+  rhl_cond
+  · rhl_pure
+  · rhl_pure
+
+example (p : Prop) (d₁ d₂ : Decidable p) (a b : ℕ) :
+    Coupled (ProbComp.eval (@ite _ p d₁ (pure a) (pure b)))
+      (ProbComp.eval (@ite _ p d₂ (pure a) (pure b))) Eq := by
+  rhl_cond
   · rhl_pure
   · rhl_pure
 
@@ -242,10 +288,28 @@ example (μ : PMF ℕ) :
   intro h
   omega
 
+example (q : ℕ) [NeZero q] (c : ZMod q) :
+    Pr[PMF.uniformOfFintype (ZMod q), {x | x + c = 0}] =
+      Pr[PMF.uniformOfFintype (ZMod q), {y | y = 0}] := by
+  rhl_prob_le
+  rhl_rnd using (Equiv.addRight c)
+
+example (μ : PMF ℕ) (S : Set ℕ) :
+    Pr[μ, S] = Pr[μ, S] := by
+  rhl_prob_le
+  rhl_step
+
 example (G₁ G₂ : Game) (h : Coupled G₁ G₂ (fun a b => a = true → b = true)) :
     Pr[G₁] ≤ Pr[G₂] := by
   rhl_prob_le using h
   exact fun _ _ hr => hr
+
+example (q : ℕ) [NeZero q] (c : ZMod q) (A : ZMod q → Game) :
+    Pr[(PMF.uniformOfFintype (ZMod q)).bind fun k => A (k + c)] =
+      Pr[(PMF.uniformOfFintype (ZMod q)).bind fun k => A k] := by
+  rhl_prob_le
+  rhl_rnd using (Equiv.addRight c)
+  rhl_step
 
 example (G : Game) : Game.succProbability G ≤ Game.succProbability G := by
   rhl_prob_le
@@ -260,6 +324,13 @@ example (μ₁ μ₂ : PMF ℕ) (ε : ℝ≥0∞)
   · intro a b hab h5
     omega
 
+example (μ₁ μ₂ : PMF ℕ) (μB : PMF Bool)
+    (h : ApproxCoupled μ₁ μ₂ (fun a b => a ≤ b) (μB.toOuterMeasure {true})) :
+    Pr[μ₁, {n | 5 ≤ n}] ≤ Pr[μ₂, {n | 3 ≤ n}] + Pr[μB, {true}] := by
+  rhl_prob_le using h
+  intro a b hab h5
+  omega
+
 example (μ : PMF ℕ) (ε : ℝ≥0∞) : CloseTo μ μ ε := by
   rhl_prob_le
   rhl_step
@@ -270,7 +341,8 @@ example (q : ℕ) [NeZero q] (c : ZMod q) :
   rhl_rnd using (Equiv.addRight c)
   rhl_pure
 
-/-- Approximate sequential composition (`rhl_bind` on `ApproxCoupled` with additive errors). -/
+/-- Approximate sequential composition (`rhl_bind` on `ApproxCoupled` with both additive and
+non-sum tolerances). -/
 example (μ₁ μ₂ : PMF ℕ) (f₁ f₂ : ℕ → PMF ℕ) (ε₁ ε₂ : ℝ≥0∞)
     (h₁ : ApproxCoupled μ₁ μ₂ Eq ε₁)
     (h₂ : ∀ a, ApproxCoupled (f₁ a) (f₂ a) Eq ε₂) :
@@ -280,6 +352,17 @@ example (μ₁ μ₂ : PMF ℕ) (f₁ f₂ : ℕ → PMF ℕ) (ε₁ ε₂ : ℝ
   · exact h₁
   · subst hR
     exact h₂ a₁
+
+example (μ₁ μ₂ : PMF ℕ) (f₁ f₂ : ℕ → PMF ℕ) (ε ε₁ ε₂ : ℝ≥0∞)
+    (hsum : ε₁ + ε₂ ≤ ε)
+    (h₁ : ApproxCoupled μ₁ μ₂ Eq ε₁)
+    (h₂ : ∀ a, ApproxCoupled (f₁ a) (f₂ a) Eq ε₂) :
+    ApproxCoupled (μ₁.bind f₁) (μ₂.bind f₂) Eq ε := by
+  rhl_bind using Eq
+  · exact h₁
+  · subst hR
+    exact h₂ a₁
+  · exact hsum
 
 /- Universe-polymorphic coupling across distinct type universes. -/
 section UniversePoly
@@ -323,5 +406,54 @@ error: rhl_prob_le: unsupported goal shape; expected a `PMF.toOuterMeasure`, `Ga
 #guard_msgs in
 example : (1 : ℕ) ≤ 2 := by
   rhl_prob_le
+
+/--
+error: rhl_conseq using: coupling hypothesis
+  Coupled μ₁ μ₂ Eq
+does not match target distributions
+Left:
+  μ₃
+Right:
+  μ₂
+-/
+#guard_msgs in
+example (μ₁ μ₂ μ₃ : PMF ℕ) (h : Coupled μ₁ μ₂ Eq) : Coupled μ₃ μ₂ (· ≤ ·) := by
+  rhl_conseq using h
+
+/--
+error: rhl_prob_le using: coupling hypothesis
+  Coupled μ₁ μ₂ Eq
+does not match target distributions
+Left:
+  μ₃
+Right:
+  μ₂
+-/
+#guard_msgs in
+example (μ₁ μ₂ μ₃ : PMF ℕ) (h : Coupled μ₁ μ₂ Eq) :
+    μ₃.toOuterMeasure {n | n = 0} ≤ μ₂.toOuterMeasure {n | n ≤ 1} := by
+  rhl_prob_le using h
+
+/--
+error: rhl_rnd: equivalence has type
+  Bool ≃ Bool
+expected
+  ZMod q ≃ ZMod q
+-/
+#guard_msgs in
+example (q : ℕ) [NeZero q] :
+    Coupled (PMF.uniformOfFintype (ZMod q)) (PMF.uniformOfFintype (ZMod q)) Eq := by
+  rhl_rnd using (Equiv.refl Bool)
+
+/--
+error: rhl_rnd: function has type
+  Bool → Bool
+expected
+  ZMod q → ZMod q
+-/
+#guard_msgs in
+example (q : ℕ) [NeZero q] :
+    Coupled (PMF.uniformOfFintype (ZMod q)) (PMF.uniformOfFintype (ZMod q)) Eq := by
+  rhl_rnd using (fun b : Bool => !b)
 
 end CslibFrontierTests.Tactic.PRHL
