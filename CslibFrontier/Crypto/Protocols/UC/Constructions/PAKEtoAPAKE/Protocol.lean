@@ -35,7 +35,8 @@ three UC hybrid models:
 All three instantiations share identical party logic, satisfy strict inter-party state isolation
 across login and session handlers (while `storePwdFile` on honest client `1` reads and writes
 `s.files` and reads `s.serverCorrupt` to model the atomic registration handoff matching
-`fapakeOnInput`), and carry explicit constant polynomial call-budget certificates.
+`fapakeOnInput`), and carry explicit constant polynomial call-budget certificates for the positive
+`PAKE-to-aPAKE` realization theorems tracked in #18075.
 
 ## Main definitions
 

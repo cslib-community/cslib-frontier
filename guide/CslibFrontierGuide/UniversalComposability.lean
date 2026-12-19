@@ -268,33 +268,33 @@ The table below summarizes the exact assumptions, proved composition scope, and 
 boundaries across all four tiers:
 
 ```
-+-----------------------+------------------------+---------------------------+
-| Tier / Predicate      | Participant Bounds     | Setup, Corruption & Scope |
-+-----------------------+------------------------+---------------------------+
-| 1. Statistical UC     | PolyBounded call/draw  | Local setups (compose,    |
-| Realizes / Emulates   | counts only; local     | composeHetFamily, multi,  |
-| RealizesWithin        | compute unbounded for  | depth-1 composeDyn);      |
-|                       | A, S, Z; arbitrary z   | static C (+ snapshot      |
-|                       |                        | AdaptiveEmulates); dummy  |
-|                       |                        | equiv & joint-state comp. |
-+-----------------------+------------------------+---------------------------+
-| 2. Global-setup GUC   | PolyBounded call/draw  | Shared non-programmable   |
-| GlobalSetup/GlobalExec| counts; A, S, Z, and   | GlobalSetup (gRO,         |
-| GRealizes             | parties all query G    | ObservableRO.obsResource);|
-| AuthEmulatesWithin    | directly               | static C; GRealizes.comp  |
-|                       |                        | & non-prog. separations.  |
-+-----------------------+------------------------+---------------------------+
-| 3. Strict-PPT UC      | Uniform multi-tape TM  | Local setups over total   |
-| Computational.        | IsPPT for A, S, Z      | WordPort codecs; static C;|
-| EmulatesOn            | (Protocol.IsPPT sep.); | profile reply caps        |
-| (over WordInterface)  | PPT aux sampler        | (AdversaryCap/ProtocolCap)|
-|                       |                        | & single-child comp.      |
-+-----------------------+------------------------+---------------------------+
-| 4. Canetti ITM Model  | PPT push-activated     | Unbounded dynamic ITIs,   |
-| [Canetti2020]         | ITMs (A, S, Z, pi);    | push scheduling, adaptive |
-| (external reference)  | non-uniform advice z   | worktape corruptions,     |
-|                       |                        | general dummy-adv equiv.  |
-+-----------------------+------------------------+---------------------------+
++-----------------------+------------------------+----------------------------+
+| Tier / Predicate      | Participant Bounds     | Setup, Corruption & Scope  |
++-----------------------+------------------------+----------------------------+
+| 1. Statistical UC     | PolyBounded call/draw  | Local setups (compose,     |
+| Realizes / Emulates   | counts only; local     | composeHetFamily, multi,   |
+| RealizesWithin        | compute unbounded for  | depth-1 composeDyn);       |
+|                       | A, S, Z; arbitrary z   | static C (+ snapshot       |
+|                       |                        | AdaptiveEmulates); dummy   |
+|                       |                        | equiv & joint-state comp.  |
++-----------------------+------------------------+----------------------------+
+| 2. Global-setup GUC   | PolyBounded call/draw  | Shared non-programmable    |
+| GlobalSetup/GlobalExec| counts; A, S, Z, and   | GlobalSetup (gRO,          |
+| GRealizes             | parties all query G    | ObservableRO.obsResource); |
+| AuthEmulatesWithin    | directly               | static C; GRealizes.compose|
+|                       |                        | & non-prog. separations.   |
++-----------------------+------------------------+----------------------------+
+| 3. Strict-PPT UC      | Uniform multi-tape TM  | Local setups over total    |
+| Computational.        | IsPPT for A, S, Z      | WordPort codecs; static C; |
+| EmulatesOn            | (Protocol.IsPPT sep.); | profile reply caps         |
+| (over WordInterface)  | PPT aux sampler        | (AdversaryCap/ProtocolCap) |
+|                       |                        | & single-child comp.       |
++-----------------------+------------------------+----------------------------+
+| 4. Canetti ITM Model  | PPT push-activated     | Unbounded dynamic ITIs,    |
+| [Canetti2020]         | ITMs (A, S, Z, pi);    | push scheduling, adaptive  |
+| (external reference)  | non-uniform advice z   | worktape corruptions,      |
+|                       |                        | general dummy-adv equiv.   |
++-----------------------+------------------------+----------------------------+
 ```
 
 Keep four open equivalence gaps in view when reading theorems across tiers:

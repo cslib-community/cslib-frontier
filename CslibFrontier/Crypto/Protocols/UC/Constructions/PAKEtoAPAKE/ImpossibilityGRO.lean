@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.ImpossibilityBase
+import CslibFrontier.Probability.PMF.UniformPoint
 
 /-!
 # GUC Global-RO (`UC.gRO`) Impossibility for Salted-Hash `PAKE-to-aPAKE`
@@ -142,7 +143,10 @@ theorem eval_globalExec_fapake_gro_offlineCheck_le
     erw [PMF.map_bind]
     refine (congrArg (fun p : PMF Bool => p true)
       (congrArg ((BitString.uniformList (outLen κ)).bind ·)
-        (funext fun _ => PMF.pure_map _ _))).le.trans (uniformList_decide_eq_le (outLen κ) rw)
+        (funext fun _ => PMF.pure_map _ _))).le.trans ?_
+    change ((BitString.uniformList (outLen κ)).map fun v => decide (v = rw)) true ≤ _
+    rw [Probability.PMF.map_decide_eq_apply_true]
+    exact BitString.uniformList_apply_le (outLen κ) rw
 
 /-- Quantitative lower bound on the `UC.gRO` distinguishing advantage of `groOfflineCheckEnv`:
 `1 ≤ gAdvantage + pS.eval κ / 2 ^ κ + 1 / 2 ^ (outLen κ)`. -/
@@ -159,7 +163,8 @@ theorem gAdvantage_pakeToApakeGRO_offlineCheck_ge
         (fapakeUniform keyLen).toGlobalProtocol (gDummyAdversary 2 _ _ _) S {0}
         groOfflineCheckEnv κ z +
       ((pS.eval κ : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ κ + (1 : ℝ≥0) / (2 : ℝ≥0) ^ (outLen κ) :=
-  one_le_advantage_add_div_pow
+  gAdvantage_of_offlineCheck_le (gRO outLen) (pakeToApakeGROProtocol saltLen keyLen kcLen)
+    keyLen PAKEtoAPAKEHashQuery.encode (fun _ => id) S
     (eval_globalExec_pakeToApakeGRO_offlineCheck saltLen outLen keyLen kcLen κ z)
     (by
       have h := eval_globalExec_fapake_gro_offlineCheck_le outLen keyLen S hS κ z
