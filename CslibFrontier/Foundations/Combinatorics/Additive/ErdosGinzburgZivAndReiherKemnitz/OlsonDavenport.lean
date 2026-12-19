@@ -19,7 +19,6 @@ import CslibFrontier.Foundations.Data.Fin.CardFilter
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Group.ForwardDiff
 import Mathlib.Data.Nat.Choose.Dvd
-import Mathlib.Tactic.LinearCombination
 
 /-!
 # Olson's Exact `p`-Group and Rank-`2` Davenport Constants
