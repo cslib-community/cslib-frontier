@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Game.Notation
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalBridges
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalIdealGhost
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Emulation
+import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalBridges
 import CslibFrontier.Tactic.Negligible
 
 /-!

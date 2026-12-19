@@ -173,17 +173,9 @@ theorem perm_cons_filterMap_filter_update_none {α β : Type*} [DecidableEq α]
 returns `none` equals `l.length`. -/
 theorem length_filterMap_add_filter_isNone {α β : Type*} (l : List α) (f : α → Option β) :
     (l.filterMap f).length + (l.filter fun x => (f x).isNone).length = l.length := by
-  induction l with
-  | nil => rfl
-  | cons hd tl ih =>
-    cases h : f hd with
-    | none =>
-      simp only [List.filterMap_cons_none h, List.filter_cons, h, Option.isNone_none, ↓reduceIte,
-        List.length_cons]
-      omega
-    | some v =>
-      simp only [List.filterMap_cons_some h, List.filter_cons, h, Option.isNone_some,
-        Bool.false_eq_true, ↓reduceIte, List.length_cons]
-      omega
+  rw [List.length_filterMap_eq_countP, ← List.countP_eq_length_filter]
+  simpa only [show ∀ x : α, decide (¬(f x).isSome = true) = (f x).isNone from
+    fun x => by cases f x <;> rfl] using
+    (List.length_eq_countP_add_countP (l := l) (fun x => (f x).isSome)).symm
 
 end Cslib.ForMathlib.List

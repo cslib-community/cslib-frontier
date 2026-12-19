@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalIdealGhostBase
 import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalIdealGhostInv
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Hop 2 (Part B3c-i): `G₂`-to-`G₁` Helpers and `testPwd` Commutation
@@ -395,15 +394,9 @@ private theorem buildMidState_bad_cons_blindGuess (C : Finset (Fin 2)) (g g' : G
   | false => simp
   | true =>
     simp only [↓reduceIte, List.any_cons, hrl0, Bool.true_and]
-    have hbeq : (some v == some rwGuess) = decide (rwGuess = v) := by
-      by_cases h : rwGuess = v
-      · subst h
-        simp
-      · simp [h, Ne.symm h]
-    rw [hbeq]
-    cases g.saltBad <;> cases (!decide (buildMidState C g roFn extras).allROOutputs.Nodup) <;>
-      cases decide (rwGuess = v) <;> cases (List.any g.blindGuesses _) <;>
-      cases (List.any g.blindTagS _) <;> cases (List.any g.blindTagC _) <;> rfl
+    rw [show (some v == some rwGuess) = decide (rwGuess = v) from
+      Bool.eq_iff_iff.mpr (by simpa using eq_comm)]
+    ac_rfl
 
 private theorem isFreshMatch_of_update_svrStatus (C : Finset (Fin 2)) (g : GhostState)
     (sid : PAKESessionId) (sv : SimServerRec) (hss : g.e.simServers sid = some sv)
@@ -478,10 +471,8 @@ private theorem buildMidState_testPwdServer_eq (outLen : ℕ → ℕ) (κ : ℕ)
         bad := (buildMidState C g roFn extras).bad ||
           decide ((g.e.roCache.lookup hq₀).isNone ∧ rwGuess = msv.rw) } := by
   intro hq₀
+  subst hg'
   have h0 : (0 : Fin 2) ∉ C := (hinv.simSvr sid sv hss).1
-  have hfm' : ∀ sid', g'.isFreshMatch C sid' = g.isFreshMatch C sid' := fun sid' => by
-    rw [hg']
-    exact isFreshMatch_of_update_svrStatus C g sid sv hss hbn fSess' hf1 st _ sid'
   have hq₀_eq : hq₀ = { uid := sv.uid, salt := sf0.salt, pw := pw0 } := by
     simp [hq₀, GhostState.regPw, hgf0, hsalt0]
   obtain ⟨v0, hv0⟩ := roLookup_isSome_of_known outLen κ g roFn hro hq₀
@@ -493,6 +484,15 @@ private theorem buildMidState_testPwdServer_eq (outLen : ℕ → ℕ) (κ : ℕ)
     subst hmsv
     rw [← hq₀_eq, hv0]
     rfl
+  let g' : GhostState :=
+    { g with
+      e := { g.e with
+        fSessions := fSess'
+        simServers := Function.update g.e.simServers sid (some { sv with pakeStatus := st }) }
+      blindGuesses := if (g.e.roCache.lookup hq₀).isNone then (hq₀, rwGuess) :: g.blindGuesses
+        else g.blindGuesses }
+  have hfm' : ∀ sid', g'.isFreshMatch C sid' = g.isFreshMatch C sid' :=
+    isFreshMatch_of_update_svrStatus C g sid sv hss hbn fSess' hf1 st _
   have hsvr : ∀ sid', (buildMidState C g' roFn extras).servers sid' =
       Function.update (buildMidState C g roFn extras).servers sid
         (some { msv with pakeStatus := st }) sid' := fun sid' => by
@@ -502,34 +502,29 @@ private theorem buildMidState_testPwdServer_eq (outLen : ℕ → ℕ) (κ : ℕ)
       dsimp only [buildMidState] at hmsv
       simp only [hss, Option.map_some, Option.some.injEq] at hmsv
       subst hmsv
-      rw [hg']
-      simp only [Function.update_self, Option.map_some, hbn, Option.map_none, hfOut]
-    · rw [hfm' sid', hg']
-      simp only [Function.update_of_ne hsid, hfOut]
+      simp only [g', Function.update_self, Option.map_some, hbn, Option.map_none, hfOut]
+    · rw [hfm' sid']
+      simp only [g', Function.update_of_ne hsid, hfOut]
   have hcl : ∀ sid', (buildMidState C g' roFn extras).clients sid' =
       (buildMidState C g roFn extras).clients sid' := fun sid' => by
     dsimp only [buildMidState]
-    rw [hfm' sid', hg']
-    simp only [hf1, hfOut]
+    rw [hfm' sid']
+    simp only [g', hf1, hfOut]
     by_cases hsid : sid' = sid
     · subst hsid
       simp only [Function.update_self, hss, Option.bind_some, hbn]
     · simp only [Function.update_of_ne hsid]
   have hbad := buildMidState_bad_cons_blindGuess C g g' hinv hinv' roFn extras
-    (g.e.roCache.lookup hq₀).isNone hq₀ rwGuess v0 (by rw [hg']) (by rw [hg']) (by rw [hg'])
-    (by rw [hg']) (by rw [hg']) (by rw [hg']) (by rw [hg']) hv0
+    (g.e.roCache.lookup hq₀).isNone hq₀ rwGuess v0 rfl rfl rfl rfl rfl rfl rfl hv0
     (fun s => by rw [hcl s]) (fun s => by
       rw [hsvr s]
       by_cases hsid : s = sid
       · subst hsid
         simp only [Function.update_self, hmsv, Option.bind_some]
       · simp only [Function.update_of_ne hsid])
-  rw [← hmsv_rw] at hbad
-  have hcond_eq : ((g.e.roCache.lookup hq₀).isNone && decide (rwGuess = msv.rw)) =
-      decide ((g.e.roCache.lookup hq₀).isNone ∧ rwGuess = msv.rw) := by
-    cases (g.e.roCache.lookup hq₀).isNone <;> simp
-  rw [hcond_eq] at hbad
-  subst hg'
+  rw [← hmsv_rw, show ((g.e.roCache.lookup hq₀).isNone && decide (rwGuess = msv.rw)) =
+      decide ((g.e.roCache.lookup hq₀).isNone ∧ rwGuess = msv.rw) from by
+        cases (g.e.roCache.lookup hq₀).isNone <;> simp] at hbad
   exact MidState.ext rfl rfl rfl rfl (funext hsvr) (funext hcl) rfl hbad
 
 private theorem pakeStatus_fresh_and_none {st : PAKEStatus} {b : Option PAKEKeyBundle}
@@ -558,79 +553,79 @@ private theorem g2Relate_comm_testPwdServer (saltLen outLen keyLen kcLen : ℕ �
     · obtain ⟨hsv_fr, hbn⟩ := pakeStatus_fresh_and_none hfr
       let hq₀ : PAKEtoAPAKEHashQuery :=
         { uid := sv.uid, salt := sv.salt, pw := (g.regPw sv.uid).getD [] }
-      let res := match findHashPreimage sv.uid sv.salt rwGuess g.e.roCache with
-        | some pwGuess =>
-          (pwGuess == pw0, Function.update g.e.fSessions (PAKESessionKey.mk 0 sid)
-            (some { rec0 with status := if pwGuess == pw0 then .compromised else .interrupted }))
-        | none => (false, g.e.fSessions)
-      let st : PAKEStatus := if res.1 then .compromised else .interrupted
-      let g' : GhostState :=
-        { g with
-          e := { g.e with
-            fSessions := res.2
-            simServers := Function.update g.e.simServers sid (some { sv with pakeStatus := st }) }
-          blindGuesses := if (g.e.roCache.lookup hq₀).isNone then (hq₀, rwGuess) :: g.blindGuesses
-            else g.blindGuesses }
-      have hgs : ghostStep saltLen outLen keyLen kcLen κ C
-          (.inr (.inr (.sub 0 (.inr (.testPwd sid 0 rwGuess))))) g =
-          PMF.pure (.inr (.inr ⟨0, .inr (.testResult res.1)⟩), g') := by
-        cases hfp : findHashPreimage sv.uid sv.salt rwGuess g.e.roCache with
-        | none =>
-          dsimp only [ghostStep, g', st, res, hq₀]
-          simp only [↓reduceIte, h0, hss, hfr, hfp]
-          rfl
-        | some pwGuess =>
-          dsimp only [ghostStep, g', st, res, hq₀]
+      have hbranch : ∀ (ok : Bool)
+          (fSess' : PAKESessionKey → Option (APAKESessionRecord (List Bool))),
+          (∀ k, (fSess' k).bind APAKESessionRecord.outcome =
+            (g.e.fSessions k).bind APAKESessionRecord.outcome) →
+          (∀ s, fSess' (PAKESessionKey.mk 1 s) = g.e.fSessions (PAKESessionKey.mk 1 s)) →
+          let st : PAKEStatus := if ok then .compromised else .interrupted
+          let g' : GhostState :=
+            { g with
+              e := { g.e with
+                fSessions := fSess'
+                simServers := Function.update g.e.simServers sid
+                  (some { sv with pakeStatus := st }) }
+              blindGuesses := if (g.e.roCache.lookup hq₀).isNone
+                then (hq₀, rwGuess) :: g.blindGuesses else g.blindGuesses }
+          ghostStep saltLen outLen keyLen kcLen κ C
+              (.inr (.inr (.sub 0 (.inr (.testPwd sid 0 rwGuess))))) g =
+            PMF.pure (.inr (.inr ⟨0, .inr (.testResult ok)⟩), g') →
+          (match findHashPreimage sv.uid sv.salt rwGuess g.e.roCache with
+            | some pw => decide (g.regPw sv.uid = some pw)
+            | none => false) = ok →
+          (ghostStep saltLen outLen keyLen kcLen κ C
+              (.inr (.inr (.sub 0 (.inr (.testPwd sid 0 rwGuess))))) g).bind
+              (fun (a, g') => (g2Relate outLen keyLen kcLen κ C g').map (a, ·)) =
+            (g2Relate outLen keyLen kcLen κ C g).bind
+              (midStep false saltLen outLen keyLen kcLen κ C
+                (.inr (.inr (.sub 0 (.inr (.testPwd sid 0 rwGuess)))))) := by
+        intro ok fSess' hfOut hfCl st g' hgs hok
+        have hinv' := ghostStep_testPwd_server_inv saltLen outLen keyLen kcLen κ C sid rwGuess g
+          hinv (.inr (.inr ⟨0, .inr (.testResult ok)⟩)) g' (by rw [hgs]; simp)
+        rw [hgs]
+        refine g2Relate_comm_det outLen keyLen kcLen κ C g g' _ _ rfl rfl
+          fun roFn hro extras _ => ?_
+        set msv : MidServerRec := MidServerRec.mk sv.uid sv.salt
+          ((((buildMidState C g roFn extras).files sv.uid).map fun x => x.2.rw).getD [])
+          sv.pakeStatus none
+          ((g.e.fSessions (PAKESessionKey.mk 0 sid)).bind APAKESessionRecord.outcome)
+        have hmsv : (buildMidState C g roFn extras).servers sid = some msv := by
+          simp [buildMidState, msv, hss, hbn]
+        have hms := buildMidState_testPwdServer_eq outLen κ C g hinv sid sv rwGuess hss hbn pw0
+          sf0 hgf0 hsalt0 fSess' hfOut hfCl st g' hinv' rfl roFn hro extras msv hmsv
+        dsimp only [midStep, midStepSub]
+        simp only [↓reduceIte, hmsv]
+        dsimp only [msv] at hms ⊢
+        simp only [hsv_fr, beq_self_eq_true, Option.isNone_none, Bool.and_self, ↓reduceIte,
+          Bool.false_eq_true, show (buildMidState C g roFn extras).advRO = g.e.roCache from rfl,
+          buildMidState_regPw]
+        cases hfp : findHashPreimage sv.uid sv.salt rwGuess g.e.roCache <;>
+          simp only [hfp] at hok
+        all_goals
+          subst hok
+          exact congrArg (PMF.pure ·) (congrArg _ hms.symm)
+      cases hfp : findHashPreimage sv.uid sv.salt rwGuess g.e.roCache with
+      | none =>
+        refine hbranch false g.e.fSessions (fun _ => rfl) (fun _ => rfl) ?_ (by simp [hfp])
+        dsimp only [ghostStep, hq₀]
+        simp only [↓reduceIte, h0, hss, hfr, hfp, Bool.false_eq_true]
+      | some pwGuess =>
+        let ok : Bool := pwGuess == pw0
+        let st : PAKEStatus := if ok then .compromised else .interrupted
+        let fSess' := Function.update g.e.fSessions (PAKESessionKey.mk 0 sid)
+          (some { rec0 with status := st })
+        refine hbranch ok fSess' (fun k => ?_)
+          (fun _ => Function.update_of_ne (fun h => by cases h) _ _) ?_ ?_
+        · by_cases hk : k = PAKESessionKey.mk 0 sid
+          · subst hk
+            simp [fSess', hfs0, hbo0 hbn]
+          · simp [fSess', Function.update_of_ne hk]
+        · dsimp only [ghostStep, fSess', st, ok, hq₀]
           simp only [↓reduceIte, h0, hss, hfr, hfp, EagerIdealState.applyTestPwd,
             EagerIdealState.sessionPassword, hfs0, hfr0 hsv_fr, hbo0 hbn, beq_self_eq_true,
             Option.isNone_none, Bool.and_self, huid0, hgf0, Option.map_some]
-      have hinv' := ghostStep_testPwd_server_inv saltLen outLen keyLen kcLen κ C sid rwGuess g hinv
-        (.inr (.inr ⟨0, .inr (.testResult res.1)⟩)) g' (by rw [hgs]; simp)
-      rw [hgs]
-      refine g2Relate_comm_det outLen keyLen kcLen κ C g g' _ _ rfl rfl
-        fun roFn hro extras _ => ?_
-      set msv : MidServerRec := MidServerRec.mk sv.uid sv.salt
-        ((((buildMidState C g roFn extras).files sv.uid).map fun x => x.2.rw).getD [])
-        sv.pakeStatus none
-        ((g.e.fSessions (PAKESessionKey.mk 0 sid)).bind APAKESessionRecord.outcome)
-      have hmsv : (buildMidState C g roFn extras).servers sid = some msv := by
-        simp [buildMidState, msv, hss, hbn]
-      have hfOut : ∀ k, (res.2 k).bind APAKESessionRecord.outcome =
-          (g.e.fSessions k).bind APAKESessionRecord.outcome := fun k => by
-        dsimp only [res]
-        cases findHashPreimage sv.uid sv.salt rwGuess g.e.roCache with
-        | none => rfl
-        | some _ =>
-          by_cases hk : k = PAKESessionKey.mk 0 sid
-          · subst hk
-            simp [hfs0, hbo0 hbn]
-          · simp [Function.update_of_ne hk]
-      have hf1 : ∀ s', res.2 (PAKESessionKey.mk 1 s') = g.e.fSessions (PAKESessionKey.mk 1 s') :=
-        fun s' => by
-          dsimp only [res]
-          cases findHashPreimage sv.uid sv.salt rwGuess g.e.roCache with
-          | none => rfl
-          | some _ => exact Function.update_of_ne (fun h => by cases h) _ _
-      have hms := buildMidState_testPwdServer_eq outLen κ C g hinv sid sv rwGuess hss hbn pw0
-        sf0 hgf0 hsalt0 res.2 hfOut hf1 st g' hinv' rfl roFn hro extras msv hmsv
-      have hok : (match findHashPreimage sv.uid sv.salt rwGuess g.e.roCache with
-          | some pwG => decide (g.regPw sv.uid = some pwG) | none => false) = res.1 := by
-        dsimp only [res]
-        cases findHashPreimage sv.uid sv.salt rwGuess g.e.roCache with
-        | none => rfl
-        | some pwGuess =>
-          simp only [GhostState.regPw, hgf0, Option.map_some]
+        · simp only [hfp, GhostState.regPw, hgf0, Option.map_some, ok]
           exact Bool.eq_iff_iff.mpr (by simpa using eq_comm)
-      dsimp only [midStep, midStepSub]
-      simp only [↓reduceIte, hmsv]
-      dsimp only [msv] at hms ⊢
-      simp only [hsv_fr, beq_self_eq_true, Option.isNone_none, Bool.and_self, ↓reduceIte,
-        Bool.false_eq_true, show (buildMidState C g roFn extras).advRO = g.e.roCache from rfl,
-        buildMidState_regPw]
-      cases hfp : findHashPreimage sv.uid sv.salt rwGuess g.e.roCache <;>
-      · simp only [hfp] at hok ⊢
-        simp only [hok]
-        exact congrArg (PMF.pure ·) (congrArg _ hms.symm)
     · dsimp only [ghostStep]
       simp only [↓reduceIte, h0, hss, Bool.eq_false_iff.mpr hfr, Bool.false_eq_true]
       refine g2Relate_comm_det outLen keyLen kcLen κ C g g _ _ rfl rfl fun _ _ _ _ => ?_
@@ -673,9 +668,17 @@ private theorem buildMidState_testPwdClient_eq (C : Finset (Fin 2)) (g : GhostSt
         bad := (buildMidState C g roFn extras).bad ||
           decide ((g.e.roCache.lookup hq₁).isNone ∧ isExp = false ∧ rwGuess = rw₁) } := by
   intro hq₁ isExp
-  have hfm' : ∀ sid', g'.isFreshMatch C sid' = g.isFreshMatch C sid' := fun sid' => by
-    rw [hg']
-    exact isFreshMatch_of_update_clStatus C g sid cl hsc hbn rec1 hfs1 rst st _ sid'
+  subst hg'
+  let g' : GhostState :=
+    { g with
+      e := { g.e with
+        fSessions := Function.update g.e.fSessions (PAKESessionKey.mk 1 sid)
+          (some { rec1 with status := rst })
+        simClients := Function.update g.e.simClients sid (some { cl with pakeStatus := st }) }
+      blindGuesses := if (g.e.roCache.lookup hq₁).isNone && !isExp then
+        (hq₁, rwGuess) :: g.blindGuesses else g.blindGuesses }
+  have hfm' : ∀ sid', g'.isFreshMatch C sid' = g.isFreshMatch C sid' :=
+    isFreshMatch_of_update_clStatus C g sid cl hsc hbn rec1 hfs1 rst st _
   have hfOut : ∀ k, (Function.update g.e.fSessions (PAKESessionKey.mk 1 sid)
       (some { rec1 with status := rst }) k).bind APAKESessionRecord.outcome =
       (g.e.fSessions k).bind APAKESessionRecord.outcome := fun k => by
@@ -692,8 +695,8 @@ private theorem buildMidState_testPwdClient_eq (C : Finset (Fin 2)) (g : GhostSt
   have hsvr : ∀ sid', (buildMidState C g' roFn extras).servers sid' =
       (buildMidState C g roFn extras).servers sid' := fun sid' => by
     dsimp only [buildMidState]
-    rw [hfm' sid', hg']
-    simp only [hfOut]
+    rw [hfm' sid']
+    simp only [g', hfOut]
     by_cases hsid : sid' = sid
     · subst hsid
       simp only [Function.update_self, hsc, Option.bind_some, hbn]
@@ -707,15 +710,13 @@ private theorem buildMidState_testPwdClient_eq (C : Finset (Fin 2)) (g : GhostSt
       dsimp only [buildMidState] at hmcl
       simp only [hfs1, hsc, Option.map_some, Option.some.injEq] at hmcl
       subst hmcl
-      rw [hg']
-      simp only [Function.update_self, Option.map_some, hbn, Option.map_none]
+      simp only [g', Function.update_self, Option.map_some, hbn, Option.map_none]
     · have hne1 : PAKESessionKey.mk 1 sid' ≠ PAKESessionKey.mk 1 sid :=
         fun h => hsid (congrArg PAKESessionKey.sid h)
-      rw [hfm' sid', hg']
-      simp only [Function.update_of_ne hsid, Function.update_of_ne hne1, hfOut]
+      rw [hfm' sid']
+      simp only [g', Function.update_of_ne hsid, Function.update_of_ne hne1, hfOut]
   have hbad := buildMidState_bad_cons_blindGuess C g g' hinv hinv' roFn extras
-    ((g.e.roCache.lookup hq₁).isNone && !isExp) hq₁ rwGuess rw₁ (by rw [hg']) (by rw [hg'])
-    (by rw [hg']) (by rw [hg']) (by rw [hg']) (by rw [hg']) (by rw [hg']) hrl1
+    ((g.e.roCache.lookup hq₁).isNone && !isExp) hq₁ rwGuess rw₁ rfl rfl rfl rfl rfl rfl rfl hrl1
     (fun s => by
       rw [hcl s]
       by_cases hsid : s = sid
@@ -723,11 +724,9 @@ private theorem buildMidState_testPwdClient_eq (C : Finset (Fin 2)) (g : GhostSt
         simp only [Function.update_self, hmcl, Option.bind_some]
       · simp only [Function.update_of_ne hsid])
     (fun s => by rw [hsvr s])
-  have hcond_eq : ((g.e.roCache.lookup hq₁).isNone && !isExp && decide (rwGuess = rw₁)) =
-      decide ((g.e.roCache.lookup hq₁).isNone ∧ isExp = false ∧ rwGuess = rw₁) := by
-    cases (g.e.roCache.lookup hq₁).isNone <;> cases isExp <;> simp
-  rw [hcond_eq] at hbad
-  subst hg'
+  rw [show ((g.e.roCache.lookup hq₁).isNone && !isExp && decide (rwGuess = rw₁)) =
+      decide ((g.e.roCache.lookup hq₁).isNone ∧ isExp = false ∧ rwGuess = rw₁) from by
+        cases (g.e.roCache.lookup hq₁).isNone <;> cases isExp <;> simp] at hbad
   exact MidState.ext rfl rfl rfl rfl (funext hsvr) (funext hcl) rfl hbad
 
 private theorem g2Relate_comm_testPwdClient (saltLen outLen keyLen kcLen : ℕ → ℕ)
@@ -751,6 +750,9 @@ private theorem g2Relate_comm_testPwdClient (saltLen outLen keyLen kcLen : ℕ �
     by_cases hfr : (cl.pakeStatus == .fresh && cl.pakeBundle.isNone) = true
     · obtain ⟨hcl_fr, hbn⟩ := pakeStatus_fresh_and_none hfr
       have hcpw : (g.clientPw sid).getD [] = pw1 := by simp [GhostState.clientPw, hfs1, hpw1]
+      have hupd_id : Function.update g.e.fSessions (PAKESessionKey.mk 1 sid)
+          (some { rec1 with status := rec1.status }) = g.e.fSessions :=
+        Function.update_eq_self_iff.mpr hfs1.symm
       let hq₁ : PAKEtoAPAKEHashQuery :=
         { uid := cl.uid, salt := cl.salt, pw := (g.clientPw sid).getD [] }
       let isExp : Bool := if (0 : Fin 2) ∈ C then match g.e.files cl.uid with
@@ -776,61 +778,51 @@ private theorem g2Relate_comm_testPwdClient (saltLen outLen keyLen kcLen : ℕ �
               (some { cl with pakeStatus := if res.1 then .compromised else .interrupted }) }
           blindGuesses := if (g.e.roCache.lookup hq₁).isNone && !isExp then
             (hq₁, rwGuess) :: g.blindGuesses else g.blindGuesses }
-      have hgs : ghostStep saltLen outLen keyLen kcLen κ C
-          (.inr (.inr (.sub 0 (.inr (.testPwd sid p rwGuess))))) g =
-          PMF.pure (.inr (.inr ⟨0, .inr (.testResult res.1)⟩), g') := by
-        have hupd_id : Function.update g.e.fSessions (PAKESessionKey.mk 1 sid)
-            (some { rec1 with status := rec1.status }) = g.e.fSessions :=
-          Function.update_eq_self_iff.mpr hfs1.symm
-        by_cases h0 : (0 : Fin 2) ∈ C <;> rcases hgf : g.e.files cl.uid with _ | ⟨pwReg, sf⟩ <;>
-          cases hfp : findHashPreimage cl.uid cl.salt rwGuess g.e.roCache
-        all_goals
+      by_cases h0 : (0 : Fin 2) ∈ C <;> rcases hgf : g.e.files cl.uid with _ | ⟨pwReg, sf⟩ <;>
+        cases hfp : findHashPreimage cl.uid cl.salt rwGuess g.e.roCache
+      all_goals
+        have hgs : ghostStep saltLen outLen keyLen kcLen κ C
+            (.inr (.inr (.sub 0 (.inr (.testPwd sid p rwGuess))))) g =
+            PMF.pure (.inr (.inr ⟨0, .inr (.testResult res.1)⟩), g') := by
           dsimp only [ghostStep, g', res, useImp, isExp, hq₁]
           simp only [hp, ↓reduceIte, hsc, hfr, h0, hgf, hfp, Bool.false_eq_true]
           try (by_cases hu : (sf.salt == cl.salt && sf.rw == rwGuess) = true <;>
             simp only [hu, Bool.false_eq_true, ↓reduceIte])
-        all_goals
-          solve
-          | simp only [EagerIdealState.applyImpersonate, hgf, hfs1, h0, decide_true, huid1,
-              hfr1 hcl_fr, hbo1 hbn, beq_self_eq_true, Option.isNone_none, Bool.and_self,
-              ↓reduceIte, hpw1]
-          | simp only [hupd_id]
-          | simp only [EagerIdealState.applyTestPwd, EagerIdealState.sessionPassword, hfs1,
-              show (1 : Fin 2) ≠ 0 by decide, hfr1 hcl_fr, hbo1 hbn, beq_self_eq_true,
-              Option.isNone_none, Bool.and_self, ↓reduceIte, hpw1]
-      have hinv' := ghostStep_testPwd_client_inv saltLen outLen keyLen kcLen κ C sid p hp rwGuess g
-        hinv (.inr (.inr ⟨0, .inr (.testResult res.1)⟩)) g' (by rw [hgs]; simp)
-      rw [hgs]
-      refine g2Relate_comm_det outLen keyLen kcLen κ C g g' _ _ rfl rfl
-        fun roFn hro extras _ => ?_
-      obtain ⟨rw₁, hrw1⟩ := roLookup_isSome_of_known outLen κ g roFn hro
-        { uid := cl.uid, salt := cl.salt, pw := pw1 } hknown1
-      set mcl : MidClientRec :=
-        MidClientRec.mk cl.uid pw1 (some cl.salt) (some rw₁) cl.pakeStatus none rec1.outcome
-      have hmcl : (buildMidState C g roFn extras).clients sid = some mcl := by
-        dsimp only [buildMidState, mcl]
-        simp only [hfs1, hsc, huid1, hpw1, Option.getD_some, hbn, Option.map_some, Option.map_none,
-          hrw1]
-      have hms := buildMidState_testPwdClient_eq C g hinv sid cl rwGuess hsc hbn rec1 pw1 hfs1
-        huid1 hpw1 res.2 (if res.1 then .compromised else .interrupted) g' hinv' rfl roFn extras
-        mcl rw₁ hmcl rfl
-      have hbe : ∀ a b : List Bool, decide (a = b) = (a == b) := fun a b =>
-        Bool.eq_iff_iff.mpr (by simp)
-      have hopt : ∀ a b : List Bool, (some a == some b) = (b == a) := fun a b =>
-        Bool.eq_iff_iff.mpr (by simpa using eq_comm)
-      dsimp only [midStep, midStepSub]
-      simp only [hp, ↓reduceIte, hmcl]
-      dsimp only [mcl] at hms ⊢
-      simp only [hcl_fr, beq_self_eq_true, Option.isNone_none, Bool.and_self, ↓reduceIte,
-        Bool.false_eq_true, show (buildMidState C g roFn extras).advRO = g.e.roCache from rfl]
-      by_cases h0 : (0 : Fin 2) ∈ C <;>
-        cases hgf : g.e.files cl.uid <;>
-        cases hfp : findHashPreimage cl.uid cl.salt rwGuess g.e.roCache
-      all_goals
-        dsimp only [res, useImp, isExp] at hms ⊢
-        simp only [h0, hgf, hfp, buildMidState_files_of_mem, buildMidState_regPw, GhostState.regPw,
-          Option.map_some, hcpw, ↓reduceIte, Bool.false_eq_true] at hms ⊢
-        try simp only [Option.some.injEq, hbe, hopt, apply_ite Prod.fst] at hms ⊢
+          all_goals
+            first
+            | rw [hupd_id]
+            | simp only [EagerIdealState.applyImpersonate, EagerIdealState.applyTestPwd,
+                EagerIdealState.sessionPassword, hgf, hfs1, h0, decide_true, huid1, hfr1 hcl_fr,
+                hbo1 hbn, beq_self_eq_true, Option.isNone_none, Bool.and_self, ↓reduceIte, hpw1,
+                show (1 : Fin 2) ≠ 0 by decide]
+        have hinv' := ghostStep_testPwd_client_inv saltLen outLen keyLen kcLen κ C sid p hp rwGuess
+          g hinv (.inr (.inr ⟨0, .inr (.testResult res.1)⟩)) g' (by rw [hgs]; simp)
+        rw [hgs]
+        refine g2Relate_comm_det outLen keyLen kcLen κ C g g' _ _ rfl rfl
+          fun roFn hro extras _ => ?_
+        obtain ⟨rw₁, hrw1⟩ := roLookup_isSome_of_known outLen κ g roFn hro
+          { uid := cl.uid, salt := cl.salt, pw := pw1 } hknown1
+        set mcl : MidClientRec :=
+          MidClientRec.mk cl.uid pw1 (some cl.salt) (some rw₁) cl.pakeStatus none rec1.outcome
+        have hmcl : (buildMidState C g roFn extras).clients sid = some mcl := by
+          dsimp only [buildMidState, mcl]
+          simp only [hfs1, hsc, huid1, hpw1, Option.getD_some, hbn, Option.map_some,
+            Option.map_none, hrw1]
+        have hms := buildMidState_testPwdClient_eq C g hinv sid cl rwGuess hsc hbn rec1 pw1 hfs1
+          huid1 hpw1 res.2 (if res.1 then .compromised else .interrupted) g' hinv' rfl roFn extras
+          mcl rw₁ hmcl rfl
+        have hdec : ∀ a b : List Bool, decide (a = b) = (a == b) := fun a b =>
+          Bool.eq_iff_iff.mpr (decide_eq_true_iff.trans beq_iff_eq.symm)
+        dsimp only [midStep, midStepSub]
+        simp only [hp, ↓reduceIte, hmcl]
+        dsimp only [mcl, res, useImp, isExp] at hms ⊢
+        simp only [hcl_fr, beq_self_eq_true, Option.isNone_none, Bool.and_self, ↓reduceIte,
+          Bool.false_eq_true, h0, hgf, hfp, buildMidState_files_of_mem, buildMidState_regPw,
+          GhostState.regPw, Option.map_some, hcpw,
+          show (buildMidState C g roFn extras).advRO = g.e.roCache from rfl] at hms ⊢
+        try simp only [Option.some.injEq, Option.some_beq_some, apply_ite Prod.fst, hdec] at hms ⊢
+        try rw [show (pw1 == pwReg) = (pwReg == pw1) from
+          Bool.eq_iff_iff.mpr (by simpa [beq_iff_eq] using eq_comm)] at hms ⊢
         exact congrArg (PMF.pure ·) (congrArg _ hms.symm)
     · simp only [ghostStep, hp, ↓reduceIte, hsc, Bool.eq_false_iff.mpr hfr, Bool.false_eq_true]
       refine g2Relate_comm_det outLen keyLen kcLen κ C g g _ _ rfl rfl fun roFn hro extras _ => ?_

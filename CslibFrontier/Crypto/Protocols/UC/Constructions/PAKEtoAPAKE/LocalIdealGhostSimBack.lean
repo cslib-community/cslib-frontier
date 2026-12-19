@@ -28,6 +28,8 @@ corollaries.
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.ghostStep_inr_saltBad_eq`: every `.inr` network or
+  sub-functionality query leaves `GhostState.saltBad` unchanged.
 * `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.closeTo_g1_idealEager`: output closeness between `G₁` and
   `idealEagerStep` bounded by `Pr_{G₂}[saltBad = true]`.
 * `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.g1_bad_le_g2`: bad-event transfer bounding `Pr_{G₁}[bad]`
@@ -204,26 +206,12 @@ private theorem g2Relate_comm_newKey_indep
         (sampleKeyBundle keyLen kcLen κ).eval.bind H)
     (G : (PAKEtoAPAKEHashQuery → Option (List Bool)) →
       PAKEKeyBundle → PAKEKeyBundle → (PAKESessionId → PAKEKeyBundle × PAKEKeyBundle) → MidState)
-    (h_in : ∀ roFn ∈ (samplePendingRO outLen κ g.pendingRO).support, sid ∈ g.activeSids →
-      ∀ exK exD fRest,
-        midStep false saltLen outLen keyLen kcLen κ C
-          (.inr (.inr (.sub 0 (.inr (.newKey sid p chosen?)))))
-          (buildMidState C g roFn
-            (Function.update fRest sid (if keepSnd then (exD, exK) else (exK, exD)))) =
-        midStep false saltLen outLen keyLen kcLen κ C
-          (.inr (.inr (.sub 0 (.inr (.newKey sid p chosen?)))))
-          (buildMidState C g roFn
-            (Function.update fRest sid
-              (if keepSnd then (emptyKeyBundle, exK) else (exK, emptyKeyBundle)))))
-    (h_notIn : ∀ roFn ∈ (samplePendingRO outLen κ g.pendingRO).support, sid ∉ g.activeSids →
-      ∀ exK fRest,
-        midStep false saltLen outLen keyLen kcLen κ C
-          (.inr (.inr (.sub 0 (.inr (.newKey sid p chosen?))))) (buildMidState C g roFn fRest) =
-        midStep false saltLen outLen keyLen kcLen κ C
-          (.inr (.inr (.sub 0 (.inr (.newKey sid p chosen?)))))
-          (buildMidState C g roFn
-            (Function.update fRest sid
-              (if keepSnd then (emptyKeyBundle, exK) else (exK, emptyKeyBundle)))))
+    (h_indep : ∀ roFn exK exD fRest,
+      buildMidState C g roFn
+        (Function.update fRest sid (if keepSnd then (exD, exK) else (exK, exD))) =
+      buildMidState C g roFn
+        (Function.update fRest sid
+          (if keepSnd then (emptyKeyBundle, exK) else (exK, emptyKeyBundle))))
     (hmid_step : ∀ roFn ∈ (samplePendingRO outLen κ g.pendingRO).support, ∀ exK fRest,
       midStep false saltLen outLen keyLen kcLen κ C
         (.inr (.inr (.sub 0 (.inr (.newKey sid p chosen?)))))
@@ -266,7 +254,9 @@ private theorem g2Relate_comm_newKey_indep
       (fun exK fRest => midStep false saltLen outLen keyLen kcLen κ C q
         (buildMidState C g roFn (Function.update fRest sid
           (if keepSnd then (emptyKeyBundle, exK) else (exK, emptyKeyBundle)))))
-      (h_in roFn hro) (h_notIn roFn hro)]
+      (fun _ exK exD fRest => congrArg _ (h_indep roFn exK exD fRest))
+      (fun hn exK fRest => congrArg _ (buildMidState_update_unused_sid C g hinv sid hn roFn fRest
+        (if keepSnd then (emptyKeyBundle, exK) else (exK, emptyKeyBundle))).symm)]
   simp only [pmf_norm, q]
   simp_rw [hmid_step roFn hro]
   set μ := (sampleKeyBundle keyLen kcLen κ).eval
@@ -274,6 +264,19 @@ private theorem g2Relate_comm_newKey_indep
     (if sid ∈ g.activeSids then g.activeSids.filter (· != sid) else g.activeSids)
   let upd (exK exDrop : PAKEKeyBundle) (fRest : PAKESessionId → PAKEKeyBundle × PAKEKeyBundle) :=
     Function.update fRest sid (if keepSnd then (exDrop, exK) else (exK, exDrop))
+  have hsample (hlhs : ∀ exK,
+      (μ.bind fun b => μ.bind fun exDrop => ν.map fun fRest =>
+        (a, buildMidState C (mkG b) roFn (upd exK exDrop fRest))) =
+      μ.bind fun mb => ν.map fun fRest => (a, G roFn mb exK fRest)) :
+      (μ.bind fun b => μ.bind fun exK => μ.bind fun exDrop => ν.map fun fRest =>
+        (a, buildMidState C (mkG b) roFn (upd exK exDrop fRest))) =
+      μ.bind fun exK => ν.bind fun fRest => μ.map fun mb => (a, G roFn mb exK fRest) := by
+    rw [PMF.bind_comm]
+    refine PMF.bind_congr_on_support _ _ _ fun exK _ => ?_
+    rw [hlhs exK]
+    simp_rw [← PMF.bind_pure_comp]
+    rw [PMF.bind_comm]
+    rfl
   cases st with
   | compromised =>
     cases chosen? with
@@ -288,36 +291,19 @@ private theorem g2Relate_comm_newKey_indep
       simp_rw [hdrop, PMF.bind_const, ← PMF.bind_pure_comp]
       rfl
     | none =>
-      rw [PMF.bind_comm]
-      refine PMF.bind_congr_on_support _ _ _ fun exK _ => ?_
-      have hlhs : (μ.bind fun b => μ.bind fun exDrop => ν.map fun fRest =>
-            (a, buildMidState C (mkG b) roFn (upd exK exDrop fRest))) =
-          μ.bind fun b => ν.map fun fRest => (a, G roFn b exK fRest) := by
-        refine PMF.bind_congr_on_support _ _ _ fun b hb => ?_
+      exact hsample fun exK => PMF.bind_congr_on_support _ _ _ fun b hb => by
         have hdrop : ∀ exDrop, ν.map (fun fRest => (a, buildMidState C (mkG b) roFn
               (upd exK exDrop fRest))) = ν.map (fun fRest => (a, G roFn b exK fRest)) :=
           fun exDrop => PMF.map_congr_on_support _ _ _ fun fRest _ =>
             congrArg (a, ·) (hstep roFn hro b (hinv_b b hb) exK exDrop fRest)
         simp_rw [hdrop, PMF.bind_const]
-      rw [hlhs]
-      simp_rw [← PMF.bind_pure_comp]
-      rw [PMF.bind_comm]
-      rfl
   | interrupted | fresh =>
-    rw [PMF.bind_comm]
-    refine PMF.bind_congr_on_support _ _ _ fun exK _ => ?_
-    have hlhs : (μ.bind fun b => μ.bind fun exDrop => ν.map fun fRest =>
-          (a, buildMidState C (mkG b) roFn (upd exK exDrop fRest))) =
-        μ.bind fun mb => ν.map fun fRest => (a, G roFn mb exK fRest) := by
+    exact hsample fun exK => by
       conv_rhs => rw [← hmix]
-      refine PMF.bind_congr_on_support _ _ _ fun b hb => ?_
-      refine PMF.bind_congr_on_support _ _ _ fun exDrop _ => ?_
-      exact PMF.map_congr_on_support _ _ _ fun fRest _ =>
-        congrArg (a, ·) (hstep roFn hro b (hinv_b b hb) exK exDrop fRest)
-    rw [hlhs]
-    simp_rw [← PMF.bind_pure_comp]
-    rw [PMF.bind_comm]
-    rfl
+      exact PMF.bind_congr_on_support _ _ _ fun b hb =>
+        PMF.bind_congr_on_support _ _ _ fun exDrop _ =>
+          PMF.map_congr_on_support _ _ _ fun fRest _ =>
+            congrArg (a, ·) (hstep roFn hro b (hinv_b b hb) exK exDrop fRest)
 
 private theorem bind_newKey_freshMatch_comm {A : Type} (keyLen kcLen : ℕ → ℕ) (κ : ℕ)
     (sids : List PAKESessionId) (sid : PAKESessionId) (hact : sid ∈ sids) (useSnd : Bool)
@@ -363,6 +349,46 @@ private theorem bind_newKey_freshMatch_comm {A : Type} (keyLen kcLen : ℕ → �
     PMF.map_congr_on_support _ _ _ fun fRest _ => congrArg (a, ·) (hstepL b hb ex0 ex1 fRest)
   simp_rw [hdrop, PMF.bind_const]
 
+private theorem isFreshMatch_update_svr_ne (C : Finset (Fin 2)) (g : GhostState)
+    (sid : PAKESessionId) (sv' : Option SimServerRec) (sids' : List PAKESessionId) (eth' : Bool)
+    {sid' : PAKESessionId} (hne : sid' ≠ sid) :
+    GhostState.isFreshMatch C
+      { g with
+        e := { g.e with simServers := Function.update g.e.simServers sid sv' }
+        activeSids := sids'
+        eagerTagHit := eth' } sid' = g.isFreshMatch C sid' := by
+  unfold GhostState.isFreshMatch GhostState.clientPw GhostState.regPw
+  simp only [Function.update_of_ne hne]
+
+private theorem isFreshMatch_update_cl_ne (C : Finset (Fin 2)) (g : GhostState)
+    (sid : PAKESessionId) (cl' : Option SimClientRec) (sids' : List PAKESessionId) (eth' : Bool)
+    {sid' : PAKESessionId} (hne : sid' ≠ sid) :
+    GhostState.isFreshMatch C
+      { g with
+        e := { g.e with simClients := Function.update g.e.simClients sid cl' }
+        activeSids := sids'
+        eagerTagHit := eth' } sid' = g.isFreshMatch C sid' := by
+  unfold GhostState.isFreshMatch GhostState.clientPw GhostState.regPw
+  simp only [Function.update_of_ne hne]
+
+private theorem ne_of_mem_blindTagC_svrNone {C : Finset (Fin 2)} {g : GhostState}
+    (hinv : GhostInv C g) {sid s : PAKESessionId} {sv : SimServerRec} {tagC : List Bool}
+    (hss : g.e.simServers sid = some sv) (hbn : sv.pakeBundle = none)
+    (hmem : (s, tagC) ∈ g.blindTagC) : s ≠ sid := fun heq => by
+  subst heq
+  obtain ⟨_, ⟨sv', hsv', hsome, _⟩, _⟩ := hinv.blindTagCInv s tagC hmem
+  cases Option.some.inj (hss.symm.trans hsv')
+  simp [hbn] at hsome
+
+private theorem ne_of_mem_blindTagS_clNone {C : Finset (Fin 2)} {g : GhostState}
+    (hinv : GhostInv C g) {sid s : PAKESessionId} {cl : SimClientRec} {tagS : List Bool}
+    (hsc : g.e.simClients sid = some cl) (hbn : cl.pakeBundle = none)
+    (hmem : (s, tagS) ∈ g.blindTagS) : s ≠ sid := fun heq => by
+  subst heq
+  obtain ⟨_, ⟨cl', hcl', hsome, _⟩, _⟩ := hinv.blindTagSInv s tagS hmem
+  cases Option.some.inj (hsc.symm.trans hcl')
+  simp [hbn] at hsome
+
 /-! ### 2. `newKey` commutation (server `p = 0`) -/
 
 private theorem buildMidState_setServerBundle_notFresh (C : Finset (Fin 2)) (g : GhostState)
@@ -389,43 +415,32 @@ private theorem buildMidState_setServerBundle_notFresh (C : Finset (Fin 2)) (g :
           (buildMidState C g roFn (Function.update fRest sid (ex0', ex1))).servers sid
           (some { msv with pakeBundle := some mb })) } := by
   intro mb
+  subst hg'
   have hfm_old := isFreshMatch_false_of_svrNone C g sid sv hss hbn
-  have hfm_ne : ∀ sid', sid' ≠ sid → g'.isFreshMatch C sid' = g.isFreshMatch C sid' :=
-    fun sid' hne => by
-      subst hg'
-      unfold GhostState.isFreshMatch GhostState.clientPw GhostState.regPw
-      simp only [Function.update_of_ne hne]
-  refine buildMidState_eq_of_svr_cl C g g' hinv hinv' roFn
+  refine buildMidState_eq_of_svr_cl C g _ hinv hinv' roFn
     (Function.update fRest sid (ex0, ex1)) (Function.update fRest sid (ex0', ex1)) _ _
-    (by rw [hg']) (by rw [hg']) (by rw [hg']) (by rw [hg']) (by rw [hg']) (by rw [hg'])
-    (by rw [hg']) (by rw [hg']) (by rw [hg']) (fun sid' => ?_) (fun sid' => ?_)
-    (fun _ _ _ => rfl) (fun s tagC hmem => ?_)
+    rfl rfl rfl rfl rfl rfl rfl rfl rfl (fun sid' => ?_) (fun sid' => ?_)
+    (fun _ _ _ => rfl)
+    (fun s _ hmem => by rw [Function.update_of_ne (ne_of_mem_blindTagC_svrNone hinv hss hbn hmem)])
   · dsimp only [buildMidState]
     by_cases hsid : sid' = sid
     · subst hsid
       dsimp only [buildMidState] at hmsv
       simp only [hss, Option.map_some, Option.some.injEq] at hmsv
       subst hmsv
-      rw [hfm', hg']
+      rw [hfm']
       simp only [Function.update_self, Option.map_some, Bool.false_eq_true, ↓reduceIte]
       dsimp only [mb]
       cases sv.pakeStatus <;> simp
-    · rw [hfm_ne sid' hsid, hg']
+    · rw [isFreshMatch_update_svr_ne C g sid _ sids' eth' hsid]
       simp only [Function.update_of_ne hsid]
   · dsimp only [buildMidState]
     by_cases hsid : sid' = sid
     · subst hsid
-      rw [hfm', hfm_old, hg']
+      rw [hfm', hfm_old]
       simp only [Bool.false_eq_true, ↓reduceIte, Function.update_self]
-    · rw [hfm_ne sid' hsid, hg']
+    · rw [isFreshMatch_update_svr_ne C g sid _ sids' eth' hsid]
       simp only [Function.update_of_ne hsid]
-  · have hne : s ≠ sid := fun heq => by
-      subst heq
-      obtain ⟨_, ⟨sv', hsv', hsome, _⟩, _⟩ := hinv.blindTagCInv s tagC hmem
-      rw [hss] at hsv'
-      cases hsv'
-      simp [hbn] at hsome
-    rw [Function.update_of_ne hne]
 
 private theorem buildMidState_setServerBundle_freshMatch (C : Finset (Fin 2)) (g : GhostState)
     (hinv : GhostInv C g) (sid : PAKESessionId) (sv : SimServerRec)
@@ -452,50 +467,44 @@ private theorem buildMidState_setServerBundle_freshMatch (C : Finset (Fin 2)) (g
             (Function.update fRest sid (ex0', { ex0 with kcS := b.kcS }))).servers sid
           (some { msv with pakeBundle := some mb })) } := by
   intro mb
+  subst hg'
   have hfm_old := isFreshMatch_false_of_svrNone C g sid sv hss hbn
-  have hfm_ne : ∀ sid', sid' ≠ sid → g'.isFreshMatch C sid' = g.isFreshMatch C sid' :=
-    fun sid' hne => by
-      subst hg'
-      unfold GhostState.isFreshMatch GhostState.clientPw GhostState.regPw
-      simp only [Function.update_of_ne hne]
   obtain ⟨_, _, ⟨rec0, hfs0, _, _, _, _, _, hbo0⟩, _⟩ := hinv.simSvr sid sv hss
   obtain ⟨_, ⟨rec1, _, hfs1, _⟩, _⟩ := hinv.simCl sid cl hsc
-  have hrec1_nk : ∀ k, rec1.outcome ≠ some (.key k) := fun k h => by
-    have h' := hinv.freshClKey sid cl rec1 k hsc hcl_fr hfs1 h
-    rw [hfm_old] at h'
-    cases h'
-  refine buildMidState_eq_of_svr_cl C g g' hinv hinv' roFn
+  have ho1 : rec1.outcome = none ∨ rec1.outcome = some .abort := by
+    cases ho : rec1.outcome with
+    | none => exact Or.inl rfl
+    | some o => cases o with
+      | abort => exact Or.inr rfl
+      | key k =>
+        exact absurd (hinv.freshClKey sid cl rec1 k hsc hcl_fr hfs1 ho) (by simp [hfm_old])
+  refine buildMidState_eq_of_svr_cl C g _ hinv hinv' roFn
     (Function.update fRest sid (ex0, ex1))
     (Function.update fRest sid (ex0', { ex0 with kcS := b.kcS })) _ _
-    (by rw [hg']) (by rw [hg']) (by rw [hg']) (by rw [hg']) (by rw [hg']) (by rw [hg'])
-    (by rw [hg']) (by rw [hg']) (by rw [hg']) (fun sid' => ?_) (fun sid' => ?_)
-    (fun _ _ _ => rfl) (fun s tagC hmem => ?_)
+    rfl rfl rfl rfl rfl rfl rfl rfl rfl (fun sid' => ?_) (fun sid' => ?_)
+    (fun _ _ _ => rfl)
+    (fun s _ hmem => by rw [Function.update_of_ne (ne_of_mem_blindTagC_svrNone hinv hss hbn hmem)])
   · dsimp only [buildMidState]
     by_cases hsid : sid' = sid
     · subst hsid
       dsimp only [buildMidState] at hmsv
       simp only [hss, Option.map_some, Option.some.injEq] at hmsv
       subst hmsv
-      rw [hfm', hg']
-      simp only [Function.update_self, Option.map_some, hst, ↓reduceIte, hsc, Option.bind_some, hcb,
-        Option.elim_some, hfs0, hfs1, hbo0 hbn, mb]
-    · rw [hfm_ne sid' hsid, hg']
+      rw [hfm']
+      rcases ho1 with ho1 | ho1 <;>
+        simp only [Function.update_self, Option.map_some, hst, ↓reduceIte, hsc, Option.bind_some,
+          hcb, Option.elim_some, hfs0, hfs1, hbo0 hbn, ho1, mb]
+    · rw [isFreshMatch_update_svr_ne C g sid _ g.activeSids eth' hsid]
       simp only [Function.update_of_ne hsid]
   · dsimp only [buildMidState]
     by_cases hsid : sid' = sid
     · subst hsid
-      rw [hfm', hfm_old, hg']
-      simp only [Function.update_self, hfs1, hsc, hcb, hcl_fr, Option.map_some, Option.bind_some,
-        Option.elim_some, ↓reduceIte, Bool.false_eq_true, hfs0, hbo0 hbn]
-    · rw [hfm_ne sid' hsid, hg']
+      rw [hfm', hfm_old]
+      rcases ho1 with ho1 | ho1 <;>
+        simp only [Function.update_self, hfs1, hsc, hcb, hcl_fr, Option.map_some, Option.bind_some,
+          Option.elim_some, ↓reduceIte, Bool.false_eq_true, hfs0, hbo0 hbn, ho1]
+    · rw [isFreshMatch_update_svr_ne C g sid _ g.activeSids eth' hsid]
       simp only [Function.update_of_ne hsid]
-  · have hne : s ≠ sid := fun heq => by
-      subst heq
-      obtain ⟨_, ⟨sv', hsv', hsome, _⟩, _⟩ := hinv.blindTagCInv s tagC hmem
-      rw [hss] at hsv'
-      cases hsv'
-      simp [hbn] at hsome
-    rw [Function.update_of_ne hne]
 
 private theorem g2Relate_comm_newKeyServer_indep (saltLen outLen keyLen kcLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (sid : PAKESessionId) (chosen? : Option PAKEKeyBundle)
@@ -541,10 +550,8 @@ private theorem g2Relate_comm_newKeyServer_indep (saltLen outLen keyLen kcLen : 
       | some msv => { s with servers := (Function.update s.servers sid
           (some { msv with pakeBundle := some mb })) }
       | none => s)
-    (fun roFn _ _ ex1 ex0 fRest => congrArg _ (buildMidState_indep_ex0_of_svrNone C g sid sv
-      hss hbn roFn fRest ex0 emptyKeyBundle ex1))
-    (fun roFn _ hn ex1 fRest => congrArg _ (buildMidState_update_unused_sid C g hinv sid hn roFn
-      fRest (emptyKeyBundle, ex1)).symm)
+    (fun roFn ex1 ex0 fRest => buildMidState_indep_ex0_of_svrNone C g sid sv hss hbn roFn fRest
+      ex0 emptyKeyBundle ex1)
     (fun roFn _ ex1 fRest => ?_) (fun roFn _ b hinvB ex1 ex0 fRest => ?_)
   · cases hmsv : (buildMidState C g roFn
         (Function.update fRest sid (emptyKeyBundle, ex1))).servers sid with
@@ -767,24 +774,20 @@ private theorem buildMidState_setClientBundle_notFresh (C : Finset (Fin 2)) (g :
           (buildMidState C g roFn (Function.update fRest sid (ex0, ex1'))).clients sid
           (some { mcl with pakeBundle := some mb })) } := by
   intro mb
+  subst hg'
   have hfm_old := isFreshMatch_false_of_clNone C g sid cl hsc hbn
-  have hfm_ne : ∀ sid', sid' ≠ sid → g'.isFreshMatch C sid' = g.isFreshMatch C sid' :=
-    fun sid' hne => by
-      subst hg'
-      unfold GhostState.isFreshMatch GhostState.clientPw GhostState.regPw
-      simp only [Function.update_of_ne hne]
   obtain ⟨_, ⟨rec1, _, hfs1, _⟩, _⟩ := hinv.simCl sid cl hsc
-  refine buildMidState_eq_of_svr_cl C g g' hinv hinv' roFn
+  refine buildMidState_eq_of_svr_cl C g _ hinv hinv' roFn
     (Function.update fRest sid (ex0, ex1)) (Function.update fRest sid (ex0, ex1')) _ _
-    (by rw [hg']) (by rw [hg']) (by rw [hg']) (by rw [hg']) (by rw [hg']) (by rw [hg'])
-    (by rw [hg']) (by rw [hg']) (by rw [hg']) (fun sid' => ?_) (fun sid' => ?_)
-    (fun s tagS hmem => ?_) (fun _ _ _ => rfl)
+    rfl rfl rfl rfl rfl rfl rfl rfl rfl (fun sid' => ?_) (fun sid' => ?_)
+    (fun s _ hmem => by rw [Function.update_of_ne (ne_of_mem_blindTagS_clNone hinv hsc hbn hmem)])
+    (fun _ _ _ => rfl)
   · dsimp only [buildMidState]
     by_cases hsid : sid' = sid
     · subst hsid
-      rw [hfm', hfm_old, hg']
+      rw [hfm', hfm_old]
       simp only [Bool.false_eq_true, ↓reduceIte, Function.update_self]
-    · rw [hfm_ne sid' hsid, hg']
+    · rw [isFreshMatch_update_cl_ne C g sid _ sids' eth' hsid]
       simp only [Function.update_of_ne hsid]
   · dsimp only [buildMidState]
     by_cases hsid : sid' = sid
@@ -792,19 +795,12 @@ private theorem buildMidState_setClientBundle_notFresh (C : Finset (Fin 2)) (g :
       dsimp only [buildMidState] at hmcl
       simp only [hfs1, hsc, Option.map_some, Option.some.injEq] at hmcl
       subst hmcl
-      rw [hfm', hg']
+      rw [hfm']
       simp only [Function.update_self, hfs1, Option.map_some, Bool.false_eq_true, ↓reduceIte]
       dsimp only [mb]
       cases cl.pakeStatus <;> simp
-    · rw [hfm_ne sid' hsid, hg']
+    · rw [isFreshMatch_update_cl_ne C g sid _ sids' eth' hsid]
       simp only [Function.update_of_ne hsid]
-  · have hne : s ≠ sid := fun heq => by
-      subst heq
-      obtain ⟨_, ⟨cl', hcl', hsome, _⟩, _⟩ := hinv.blindTagSInv s tagS hmem
-      rw [hsc] at hcl'
-      cases hcl'
-      simp [hbn] at hsome
-    rw [Function.update_of_ne hne]
 
 private theorem buildMidState_setClientBundle_freshMatch (C : Finset (Fin 2)) (g : GhostState)
     (hinv : GhostInv C g) (sid : PAKESessionId) (cl : SimClientRec)
@@ -831,31 +827,31 @@ private theorem buildMidState_setClientBundle_freshMatch (C : Finset (Fin 2)) (g
             (Function.update fRest sid ({ ex0 with kcC := b.kcC }, ex1'))).clients sid
           (some { mcl with pakeBundle := some mb })) } := by
   intro mb
+  subst hg'
   have hfm_old := isFreshMatch_false_of_clNone C g sid cl hsc hbn
-  have hfm_ne : ∀ sid', sid' ≠ sid → g'.isFreshMatch C sid' = g.isFreshMatch C sid' :=
-    fun sid' hne => by
-      subst hg'
-      unfold GhostState.isFreshMatch GhostState.clientPw GhostState.regPw
-      simp only [Function.update_of_ne hne]
   obtain ⟨_, ⟨rec1, _, hfs1, _, _, _, _, _, _, hbo1⟩, _⟩ := hinv.simCl sid cl hsc
   obtain ⟨_, _, ⟨rec0, hfs0, _⟩, _⟩ := hinv.simSvr sid sv hss
-  have hrec0_nk : ∀ k, rec0.outcome ≠ some (.key k) := fun k h => by
-    have h' := hinv.freshSvrKey sid sv rec0 k hss hsv_fr hfs0 h
-    rw [hfm_old] at h'
-    cases h'
-  refine buildMidState_eq_of_svr_cl C g g' hinv hinv' roFn
+  have ho0 : rec0.outcome = none ∨ rec0.outcome = some .abort := by
+    cases ho : rec0.outcome with
+    | none => exact Or.inl rfl
+    | some o => cases o with
+      | abort => exact Or.inr rfl
+      | key k =>
+        exact absurd (hinv.freshSvrKey sid sv rec0 k hss hsv_fr hfs0 ho) (by simp [hfm_old])
+  refine buildMidState_eq_of_svr_cl C g _ hinv hinv' roFn
     (Function.update fRest sid (ex0, ex1))
     (Function.update fRest sid ({ ex0 with kcC := b.kcC }, ex1')) _ _
-    (by rw [hg']) (by rw [hg']) (by rw [hg']) (by rw [hg']) (by rw [hg']) (by rw [hg'])
-    (by rw [hg']) (by rw [hg']) (by rw [hg']) (fun sid' => ?_) (fun sid' => ?_)
-    (fun s tagS hmem => ?_) (fun _ _ _ => rfl)
+    rfl rfl rfl rfl rfl rfl rfl rfl rfl (fun sid' => ?_) (fun sid' => ?_)
+    (fun s _ hmem => by rw [Function.update_of_ne (ne_of_mem_blindTagS_clNone hinv hsc hbn hmem)])
+    (fun _ _ _ => rfl)
   · dsimp only [buildMidState]
     by_cases hsid : sid' = sid
     · subst hsid
-      rw [hfm', hfm_old, hg']
-      simp only [Function.update_self, hss, hsb, hsv_fr, Option.map_some, Option.bind_some,
-        Option.elim_some, ↓reduceIte, Bool.false_eq_true, hfs0, hfs1, hbo1 hbn]
-    · rw [hfm_ne sid' hsid, hg']
+      rw [hfm', hfm_old]
+      rcases ho0 with ho0 | ho0 <;>
+        simp only [Function.update_self, hss, hsb, hsv_fr, Option.map_some, Option.bind_some,
+          Option.elim_some, ↓reduceIte, Bool.false_eq_true, hfs0, hfs1, hbo1 hbn, ho0]
+    · rw [isFreshMatch_update_cl_ne C g sid _ g.activeSids eth' hsid]
       simp only [Function.update_of_ne hsid]
   · dsimp only [buildMidState]
     by_cases hsid : sid' = sid
@@ -863,18 +859,12 @@ private theorem buildMidState_setClientBundle_freshMatch (C : Finset (Fin 2)) (g
       dsimp only [buildMidState] at hmcl
       simp only [hfs1, hsc, Option.map_some, Option.some.injEq] at hmcl
       subst hmcl
-      rw [hfm', hg']
-      simp only [Function.update_self, hfs1, Option.map_some, hst, ↓reduceIte, hss,
-        Option.bind_some, hsb, Option.elim_some, hfs0, hbo1 hbn, mb]
-    · rw [hfm_ne sid' hsid, hg']
+      rw [hfm']
+      rcases ho0 with ho0 | ho0 <;>
+        simp only [Function.update_self, hfs1, Option.map_some, hst, ↓reduceIte, hss,
+          Option.bind_some, hsb, Option.elim_some, hfs0, hbo1 hbn, ho0, mb]
+    · rw [isFreshMatch_update_cl_ne C g sid _ g.activeSids eth' hsid]
       simp only [Function.update_of_ne hsid]
-  · have hne : s ≠ sid := fun heq => by
-      subst heq
-      obtain ⟨_, ⟨cl', hcl', hsome, _⟩, _⟩ := hinv.blindTagSInv s tagS hmem
-      rw [hsc] at hcl'
-      cases hcl'
-      simp [hbn] at hsome
-    rw [Function.update_of_ne hne]
 
 private theorem g2Relate_comm_newKeyClient_indep (saltLen outLen keyLen kcLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (sid : PAKESessionId) (p : Fin 2) (hp : p ≠ 0)
@@ -922,10 +912,8 @@ private theorem g2Relate_comm_newKeyClient_indep (saltLen outLen keyLen kcLen : 
       | some mcl => { s with clients := (Function.update s.clients sid
           (some { mcl with pakeBundle := some mb })) }
       | none => s)
-    (fun roFn _ _ ex0 ex1 fRest => congrArg _ (buildMidState_indep_ex1_of_clNone C g sid cl
-      hsc hbn roFn fRest ex0 ex1 emptyKeyBundle))
-    (fun roFn _ hn ex0 fRest => congrArg _ (buildMidState_update_unused_sid C g hinv sid hn roFn
-      fRest (ex0, emptyKeyBundle)).symm)
+    (fun roFn ex0 ex1 fRest => buildMidState_indep_ex1_of_clNone C g sid cl hsc hbn roFn fRest
+      ex0 ex1 emptyKeyBundle)
     (fun roFn hro ex0 fRest => ?_) (fun roFn _ b hinvB ex0 ex1 fRest => ?_)
   · obtain ⟨rw₁, hrw1⟩ := roLookup_isSome_of_known outLen κ g roFn hro
       { uid := cl.uid, salt := cl.salt, pw := pw1 } hknown1
@@ -1152,7 +1140,9 @@ private theorem ghostEvalRO_saltBad_eq (outLen : ℕ → ℕ) (κ : ℕ) (C : Fi
     supp_cases hm
     rfl
 
-private theorem ghostStep_inr_saltBad_eq (saltLen outLen keyLen kcLen : ℕ → ℕ)
+/-- Every `.inr` network or sub-functionality query in `ghostStep` leaves `GhostState.saltBad`
+unchanged. -/
+theorem ghostStep_inr_saltBad_eq (saltLen outLen keyLen kcLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (q : RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ)
     (g : GhostState) (a : PAKEtoAPAKELocalExecSpec (.inr q)) (g' : GhostState)
     (hm : (a, g') ∈ (ghostStep saltLen outLen keyLen kcLen κ C (.inr q) g).support) :
