@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Algebra.Group.Action.Pointwise.Finset
+public import Mathlib.Algebra.Group.Pointwise.Finset.Basic
 
 import Mathlib.Algebra.Pointwise.Stabilizer
 import Mathlib.Combinatorics.Additive.ETransform
@@ -69,14 +69,7 @@ private theorem scherk_zero_aux {G : Type u} [AddCommGroup G] [DecidableEq G] :
       have h0B' : 0 ∈ p.2 :=
         mem_inter.mpr ⟨h0B, mem_vadd_finset.mpr ⟨e, heA, neg_add_cancel e⟩⟩
       have hB'lt : #p.2 < m := hm ▸ card_lt_card ⟨inter_subset_left, fun hsub =>
-        hnot_sub fun x hx => by
-          obtain ⟨b, hbB, rfl⟩ := mem_vadd_finset.mp hx
-          obtain ⟨a, haA, hnea⟩ := mem_vadd_finset.mp (mem_inter.mp (hsub hbB)).2
-          rw [vadd_eq_add] at hnea ⊢
-          have heq : e + b = a := by
-            rw [← hnea]
-            abel
-          exact heq ▸ haA⟩
+        hnot_sub (vadd_finset_subset_iff.mpr (hsub.trans inter_subset_right))⟩
       have huniq' : ∀ u ∈ p.1, ∀ v ∈ p.2, u + v = 0 → u = 0 ∧ v = 0 := by
         intro u hu v hv huv
         obtain ⟨hvB, hvnegA⟩ := mem_inter.mp hv

@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Algebra.Group.Action.Pointwise.Finset
+public import Mathlib.Algebra.Group.Pointwise.Finset.Basic
 public import Mathlib.Algebra.Order.Ring.Nat
 public import Mathlib.Data.Nat.Prime.Defs
 public import Mathlib.Data.ZMod.Defs
@@ -446,19 +446,6 @@ private theorem eq_of_vadd_eq_of_lt_prime {p : ℕ} [Fact p.Prime] {S : Finset (
       abel)
     exact hnot (hdiff ▸ hb')
 
-private theorem vadd_subset_iff_subset_neg_vadd {G : Type u} [AddCommGroup G] [DecidableEq G]
-    {e : G} {A B : Finset G} : e +ᵥ B ⊆ A ↔ B ⊆ (-e) +ᵥ A := by
-  refine ⟨fun h b hb => mem_vadd_finset.mpr ⟨e + b, h (vadd_mem_vadd_finset hb), ?_⟩,
-    fun h x hx => ?_⟩
-  · rw [vadd_eq_add, neg_add_cancel_left]
-  · obtain ⟨b, hb, rfl⟩ := mem_vadd_finset.mp hx
-    obtain ⟨a, ha, hnea⟩ := mem_vadd_finset.mp (h hb)
-    rw [vadd_eq_add] at hnea ⊢
-    have heq : e + b = a := by
-      rw [← hnea]
-      abel
-    exact heq ▸ ha
-
 private theorem vosper_sumset_ap_aux {p : ℕ} [Fact p.Prime] :
     ∀ m : ℕ, ∀ {A B : Finset (ZMod p)}, 0 ∈ B → 2 ≤ #A → #B = m → 2 ≤ m →
       #(A + B) ≤ p - 2 → #(A + B) = #A + #B - 1 →
@@ -502,16 +489,14 @@ private theorem vosper_sumset_ap_aux {p : ℕ} [Fact p.Prime] :
           obtain ⟨heA, henotA₀⟩ := mem_sdiff.mp he
           have hlt : #(B' e) < m := hm ▸ card_lt_card ⟨inter_subset_left, fun hsub =>
             henotA₀ <| mem_filter.mpr
-              ⟨heA, vadd_subset_iff_subset_neg_vadd.mpr (hsub.trans inter_subset_right)⟩⟩
+              ⟨heA, vadd_finset_subset_iff.mpr (hsub.trans inter_subset_right)⟩⟩
           have hle1 : #(B' e) ≤ 1 := by_contra fun h => not_lt.mpr (hmid e heA (by omega)) hlt
           exact (eq_of_subset_of_card_le (singleton_subset_iff.mpr (h0Be heA))
             (card_singleton 0 ▸ hle1)).symm
         have hAsdiff_ne : (A \ A₀).Nonempty := by_contra fun hemp => by
-          have hsub : A + B ⊆ A := fun x hx => by
-            obtain ⟨a, ha, b, hb, rfl⟩ := mem_add.mp hx
-            exact (mem_filter.mp
+          have hsub : A + B ⊆ A := add_subset_iff_left.mpr fun a ha =>
+            (mem_filter.mp
               (sdiff_eq_empty_iff_subset.mp (not_nonempty_iff_eq_empty.mp hemp) ha)).2
-              (vadd_mem_vadd_finset hb)
           exact absurd (card_le_card hsub) (by omega)
         set Bpos := B.erase 0
         have hBpos_card : #Bpos = m - 1 := by rw [card_erase_of_mem h0B, hm]

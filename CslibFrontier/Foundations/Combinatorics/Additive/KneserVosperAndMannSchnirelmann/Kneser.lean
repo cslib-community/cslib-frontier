@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Algebra.Group.Action.Pointwise.Finset
-public import Mathlib.Algebra.Order.Ring.Nat
 public import Mathlib.GroupTheory.GroupAction.Defs
 
 import CslibFrontier.Tactic.FinsetCard
@@ -138,10 +137,7 @@ private theorem add_eq_left_of_subset {G : Type u} [AddCommGroup G] [DecidableEq
 
 private theorem mem_vadd_iff {G : Type u} [AddCommGroup G] [DecidableEq G]
     {x y : G} {K : Finset G} : y ∈ x +ᵥ K ↔ y - x ∈ K := by
-  rw [mem_vadd_finset]
-  refine ⟨fun ⟨k, hk, hxk⟩ => ?_, fun h => ⟨y - x, h, by rw [vadd_eq_add, add_sub_cancel]⟩⟩
-  rw [← hxk, vadd_eq_add, add_sub_cancel_left]
-  exact hk
+  rw [← neg_vadd_mem_iff, vadd_eq_add, neg_add_eq_sub]
 
 private theorem vadd_subset_of_add_eq {G : Type u} [AddCommGroup G] [DecidableEq G]
     {D K : Finset G} {x : G} (h0 : 0 ∈ K) (hD : D + K = D) (hx : x ∈ D) :
@@ -229,11 +225,7 @@ private theorem card_coset_inter_le {G : Type u} [AddCommGroup G] [DecidableEq G
   · rw [hemp, card_empty]
     exact Nat.zero_le _
   · obtain ⟨hw₂, hw₃⟩ := mem_inter.mp hw
-    rw [← vadd_eq_of_mem hK₂ hw₂, ← vadd_eq_of_mem hK₃ hw₃]
-    have hsub : (w +ᵥ K₂) ∩ (w +ᵥ K₃) ⊆ w +ᵥ (K₂ ∩ K₃) := fun u hu =>
-      mem_vadd_iff.mpr (mem_inter.mpr
-        ⟨mem_vadd_iff.mp (mem_inter.mp hu).1, mem_vadd_iff.mp (mem_inter.mp hu).2⟩)
-    exact (card_le_card hsub).trans_eq (card_vadd_finset w (K₂ ∩ K₃))
+    rw [← vadd_eq_of_mem hK₂ hw₂, ← vadd_eq_of_mem hK₃ hw₃, ← vadd_finset_inter, card_vadd_finset]
 
 private theorem exists_two_cosets_subset {G : Type u} [AddCommGroup G] [DecidableEq G]
     {K D : Finset G} (hK : IsFinAddSubgrp K) (hD : D + K = D) (hcard : 2 * #K ≤ #D) :
@@ -337,10 +329,7 @@ private theorem card_add_le_of_subset_add {G : Type u} [AddCommGroup G] [Decidab
 private theorem card_add_subgrp_single_coset_le {G : Type u} [AddCommGroup G] [DecidableEq G]
     {X K L : Finset G} {a : G} (hK : IsFinAddSubgrp K) (hLK : L ⊆ K) (ha : a ∈ X) :
     #(X + L) + #K ≤ #((X ∩ (a +ᵥ K)) + L) + #(X + K) := by
-  have hZ : a +ᵥ K ⊆ X + K := by
-    rw [← singleton_add]
-    exact add_subset_add_right (singleton_subset_iff.mpr ha)
-  have h := card_add_le_of_subset_add hLK hZ
+  have h := card_add_le_of_subset_add hLK (vadd_finset_subset_add ha)
   rwa [card_vadd_finset, inter_vadd_eq_add hK hLK X a] at h
 
 private theorem card_add_subgrp_two_coset_le {G : Type u} [AddCommGroup G] [DecidableEq G]
@@ -348,10 +337,8 @@ private theorem card_add_subgrp_two_coset_le {G : Type u} [AddCommGroup G] [Deci
     (ha : a ∈ X) (hb : b ∈ X) (hdisj : Disjoint (a +ᵥ K) (b +ᵥ K)) :
     #(X + L) + 2 * #K ≤
       #((X ∩ (a +ᵥ K)) + L) + #((X ∩ (b +ᵥ K)) + L) + #(X + K) := by
-  have hsub (x : G) (hx : x ∈ X) : x +ᵥ K ⊆ X + K := by
-    rw [← singleton_add]
-    exact add_subset_add_right (singleton_subset_iff.mpr hx)
-  have h := card_add_le_of_subset_add hLK (union_subset (hsub a ha) (hsub b hb))
+  have h := card_add_le_of_subset_add hLK
+    (union_subset (vadd_finset_subset_add ha) (vadd_finset_subset_add hb))
   rw [card_union_of_disjoint hdisj, card_vadd_finset, card_vadd_finset, ← two_mul,
     inter_union_distrib_left, inter_vadd_eq_add hK hLK X a, inter_vadd_eq_add hK hLK X b] at h
   exact h.trans (Nat.add_le_add_right (card_union_le _ _) _)
@@ -533,7 +520,7 @@ private theorem kneser_descent_aux {G : Type u} [AddCommGroup G] [DecidableEq G]
       by_cases hba : b ∈ a +ᵥ K
       · have hXZ_le : #(((A ∪ B') ∩ (a +ᵥ K)) + K₂) ≤
             #((A ∩ (a +ᵥ K)) + (B' ∩ (b +ᵥ K))) + #K₂ := by
-          rw [← vadd_eq_of_mem hK hba, union_inter_distrib_right, union_add]
+          rw [union_inter_distrib_right, union_add]
           rw [vadd_eq_of_mem hK hba] at hih₂ ⊢
           exact (card_union_le _ _).trans hih₂
         have hsc := card_add_subgrp_single_coset_le (X := A ∪ B') hK hK₂K (mem_union_left B' haA)
@@ -564,10 +551,9 @@ private theorem kneser_step_of_lt {G : Type u} [AddCommGroup G] [DecidableEq G] 
           refine mem_add.mpr ⟨a, ha, b + (a₂ - a₁), hconv a₁ ha₁ a₂ ha₂ b hb, ?_⟩
           rw [vadd_eq_add]
           abel
-      have hBsub : a₁ +ᵥ B ⊆ A + B :=
-        singleton_add (s := B) a₁ ▸ add_subset_add_right (singleton_subset_iff.mpr ha₁)
       exact (Nat.add_le_add (card_vadd_finset (-a₁) A ▸ card_le_card hAsub)
-        (card_vadd_finset a₁ B ▸ card_le_card hBsub)).trans_eq (Nat.add_comm _ _)
+        (card_vadd_finset a₁ B ▸ card_le_card (vadd_finset_subset_add ha₁))).trans_eq
+          (Nat.add_comm _ _)
     · push Not at hconv
       obtain ⟨a₁, ha₁, a₂, ha₂, b₀, hb₀, hb₀_not⟩ := hconv
       set B' := (a₁ - b₀) +ᵥ B

@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
-public import Mathlib.Algebra.Group.Action.Pointwise.Finset
-public import Mathlib.Algebra.Order.Ring.Nat
+public import Mathlib.Algebra.Group.Pointwise.Finset.Basic
 public import Mathlib.Order.Interval.Finset.Nat
 
 import Mathlib.Algebra.BigOperators.Fin
@@ -48,8 +47,6 @@ namespace Cslib.Combinatorics.Additive
 
 open Finset
 open scoped BigOperators Pointwise
-
-universe u
 
 private theorem card_inter_Icc_split (S : Finset ℕ) {g₁ g₂ : ℕ} (hle : g₁ ≤ g₂) :
     #(S ∩ Icc 1 g₂) = #(S ∩ Icc 1 g₁) + #(S ∩ Icc (g₁ + 1) g₂) := by
@@ -308,8 +305,7 @@ theorem mann_schnirelmann_density {n pA pB q : ℕ} {A B : Finset ℕ}
   rw [Nat.mul_add]
   omega
 
-private theorem zero_mem_sum_fin {G : Type u} [AddCommMonoid G] [DecidableEq G]
-    {A : Finset G} (h0 : 0 ∈ A) : ∀ k : ℕ, 0 ∈ (∑ _ : Fin k, A)
+private theorem zero_mem_sum_fin {A : Finset ℕ} (h0 : 0 ∈ A) : ∀ k : ℕ, 0 ∈ (∑ _ : Fin k, A)
   | 0 => by
     simp only [univ_eq_empty, sum_empty]
     exact Finset.zero_mem_zero
