@@ -34,7 +34,8 @@ merging (Vovk & Wang 2021; Ramdas, Grünwald, Vovk, & Shafer 2023):
    - `IsRealEVariable` provides the real-valued bridge (`0 ≤ᵐ[P] E` and
      `∫⁻ ω, ENNReal.ofReal (E ω) ∂P ≤ 1`, equivalent to `0 ≤ᵐ[P] E`, `Integrable E P`, and
      `∫ ω, E ω ∂P ≤ 1`).
-   - **Markov / e-to-p validity** (`IsEVariable.measure_ge_le`, `IsEVariable.eToP_isPVariable`):
+   - **Markov / e-to-p validity** (`IsEVariable.measure_ge_inv_le`,
+     `IsEVariable.eToP_isPVariable`):
      `P {ω | (ENNReal.ofReal α)⁻¹ ≤ E ω} ≤ ENNReal.ofReal α` for all `P ∈ H₀` and `α > 0`, and
      `eToP E ω = (min 1 (E ω)⁻¹).toReal` is a valid p-variable (`IsPVariable H₀ (eToP E)`).
 2. **P-to-e calibrators and Vovk–Wang admissibility (`IsCalibrator`, `IsAdmissibleCalibrator`,
@@ -75,7 +76,7 @@ merging (Vovk & Wang 2021; Ramdas, Grünwald, Vovk, & Shafer 2023):
 
 ## Main results
 
-* `Cslib.Probability.AnytimeValid.IsEVariable.measure_ge_le`,
+* `Cslib.Probability.AnytimeValid.IsEVariable.measure_ge_inv_le`,
   `Cslib.Probability.AnytimeValid.IsEVariable.eToP_isPVariable`: Markov validity and e-to-p
   calibration.
 * `Cslib.Probability.AnytimeValid.IsCalibrator.comp_isPVariable`,

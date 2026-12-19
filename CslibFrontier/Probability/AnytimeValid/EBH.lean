@@ -26,8 +26,8 @@ Discovery Rate (FDR) guarantee (Wang & Ramdas 2022, JRSS-B, Theorem 2):
      with `e i ≥ K / (α * k*)` (or `∅` when `k* = 0`).
    - Proves exact rejection cardinality `(ebhReject K α e).card = ebhCount K α e`
      (`ebhReject_card`), monotonicity in both `e` and `α` (`ebhReject_mono_e`,
-     `ebhReject_mono_alpha`), permutation equivariance (`ebhReject_comp_equiv`), and self-consistent
-     threshold characterization (`mem_ebhReject_iff`).
+     `ebhReject_mono_alpha`), permutation equivariance (`mem_ebhReject_comp_equiv`), and
+     self-consistent threshold characterization (`mem_ebhReject_iff`).
 2. **Deterministic FDP bound and arbitrary-dependence FDR control (`fdp`, `fdr`,
    `fdp_ebhReject_le`, `fdr_ebhReject_le`, `fdr_ebhReject_le_alpha`):**
    - For any `K ≥ 1`, `α > 0`, null index set `N₀ : Finset (Fin K)`, and e-value vector `e`,
@@ -57,7 +57,7 @@ Discovery Rate (FDR) guarantee (Wang & Ramdas 2022, JRSS-B, Theorem 2):
 * `Cslib.Probability.AnytimeValid.ebhReject_card`,
   `Cslib.Probability.AnytimeValid.ebhReject_mono_e`,
   `Cslib.Probability.AnytimeValid.ebhReject_mono_alpha`,
-  `Cslib.Probability.AnytimeValid.ebhReject_comp_equiv`: structural properties of e-BH.
+  `Cslib.Probability.AnytimeValid.mem_ebhReject_comp_equiv`: structural properties of e-BH.
 * `Cslib.Probability.AnytimeValid.fdp_ebhReject_le`,
   `Cslib.Probability.AnytimeValid.fdr_ebhReject_le`,
   `Cslib.Probability.AnytimeValid.fdr_ebhReject_le_alpha`: deterministic FDP inequality and
