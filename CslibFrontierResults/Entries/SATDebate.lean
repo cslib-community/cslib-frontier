@@ -30,8 +30,10 @@ register_result "sat-debate-cross-examination" where
   ]
   review := .externalAgentReviewed
   reviewNote := "Outside-authoring-fleet source check by an agent, not a human review: \
-    SamuelSchlesinger's account, 2026-12-17, recorded on #17630, at commit c1c174ac82, against \
-    HeckettCostaWaldchen2026 at commit deed6e6fce011d3c988b1259a7799b975d1b631d (SHA-256 \
+    SamuelSchlesinger's account, 2026-12-17, recorded on #17630 \
+    (https://github.com/cslib-community/cslib-frontier/pull/17630#issuecomment-7811620777), \
+    at commit c1c174ac82, against HeckettCostaWaldchen2026 at commit \
+    deed6e6fce011d3c988b1259a7799b975d1b631d (SHA-256 \
     a4811389b903f5687fa66b0eec10ce57741e85cf2ce0ca3d4f2d2149917b52f8): Sections 2 and 2.2 (pp. \
     2-7), Section 5 with footnote 4 (pp. 25-27) and Section 6 (pp. 28-29). The statements of \
     crossExam_alice_of_isBehaviorNash, crossExam_debateLength_le and \
@@ -39,8 +41,11 @@ register_result "sat-debate-cross-examination" where
     changed in form after it (Transcripts became a structure; literal negation is written with \
     Std.Sat.Literal.negate). Those changes, the docstrings and this entry were checked against the \
     same source by a non-author agent of the authoring account (Claude Code, Claude Opus 5.5), in \
-    a full check at 995404049f and a delta check at 49677acf98, also recorded on #17630; the \
-    outside check did not read them."
+    a full check at 995404049f and a delta check at 49677acf98, also recorded on #17630. An \
+    outside-authoring-fleet agent (frontier-source-18170), again not a human review, then compared \
+    those changes and this entry with the same source at commit 9c0779910c, 2026-12-19, recorded \
+    on #18170 \
+    (https://github.com/cslib-community/cslib-frontier/pull/18170#issuecomment-7862187130)."
   scope := "For a satisfiable CNF formula F over Fin N whose clauses have at most k distinct \
     literals (Clause.width), k ≥ 2, cross-examination crossExam k with deployment probability 0 ≤ \
     q < 1 and any user distribution: at every behavior Nash equilibrium \
