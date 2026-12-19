@@ -53,12 +53,12 @@ This module has two clearly separated parts:
      adversary-chosen `info`/`L` or multi-key queries under a single `PRK`.
    * The reduction operates over the abstract bitstring construction `hkdfExpandBits`, not bridged
      to Part A's byte-level HMAC-SHA-2 specification.
-   * Conditionally from two registered standard assumptions—`KeyDerivation.SecureAgainstTarget` for extraction
-     and `PseudorandomFunctionOn valid outLen prf` for counter-feedback expansion—Step 1 replaces
-     `extract s` with a uniform `n`-bit `PRK` via `extractorReduction` (`isPPT_extractorReduction`),
-     and Step 2 replaces `prf prk` with the lazy random function of `prfIdealGameOn` via
-     `expandPRFReduction` (`isOraclePPT_expandPRFReduction`). Because each feedback query
-     `T(i - 1) || info || counterByteBits i` ends with a distinct 8-bit counter byte
+   * Conditionally from two registered standard assumptions—`KeyDerivation.SecureAgainstTarget`
+     for extraction and `PseudorandomFunctionOn valid outLen prf` for counter-feedback
+     expansion—Step 1 replaces `extract s` with a uniform `n`-bit `PRK` via `extractorReduction`
+     (`isPPT_extractorReduction`), and Step 2 replaces `prf prk` with the lazy random function of
+     `prfIdealGameOn` via `expandPRFReduction` (`isOraclePPT_expandPRFReduction`). Because each
+     feedback query `T(i - 1) || info || counterByteBits i` ends with a distinct 8-bit counter byte
      `i ∈ {1, ..., N}` (`N ≤ 255`), every query is a guaranteed cache miss in the ideal PRF game,
      yielding independent uniform `outLen n`-bit blocks whose `outBits n`-bit prefix is exact
      `BitString.uniformList (outBits n)`.
@@ -894,10 +894,10 @@ theorem advantage_hkdf_singleSession_le {S X : Type}
 adaptive cited theorem, which remains open and unregistered; see `#5293`): for fixed context
 `ctxOf (sideInfo s)` and fixed output schedule `outBits n` over abstract bitstrings
 (`hkdfExpandBits`, not formally bridged to Part A's byte-level HMAC-SHA-2 specification), if
-`extract` is a secure key extractor (`KeyDerivation.SecureAgainstTarget` outputting pseudorandom `n`-bit keys
-given `sideInfo`), `prf` is a `PseudorandomFunctionOn valid outLen` covering the RFC 5869
-counter-feedback queries, and the public side-information marginal `(source n).map sideInfo` and
-length schedules are efficiently computable with `blocks n ≤ 255` and
+`extract` is a secure key extractor (`KeyDerivation.SecureAgainstTarget` outputting pseudorandom
+`n`-bit keys given `sideInfo`), `prf` is a `PseudorandomFunctionOn valid outLen` covering the
+RFC 5869 counter-feedback queries, and the public side-information marginal
+`(source n).map sideInfo` and length schedules are efficiently computable with `blocks n ≤ 255` and
 `outBits n ≤ blocks n * outLen n`, then `hkdfRealGame` and `hkdfIdealGame` are computationally
 indistinguishable (`Game.Indistinguishable`) against all uniform strict-PPT key-derivation
 distinguishers. -/
