@@ -11,7 +11,9 @@ public import CslibFrontier.Crypto.Protocols.OHTTP.Spec
 public import CslibFrontier.Crypto.Protocols.OHTTP.Chunked
 public import CslibFrontier.Crypto.Protocols.OHTTP.RelaySecurity
 public import CslibFrontier.Crypto.Protocols.OHTTP.RelayCoupled
+public import CslibFrontier.Crypto.Protocols.OHTTP.BindingCore
 public import CslibFrontier.Crypto.Protocols.OHTTP.Binding
+public import CslibFrontier.Crypto.Protocols.OHTTP.ChunkedCPA
 public import CslibFrontier.Crypto.Protocols.OHTTP.ChunkedSecurity
 
 /-!
@@ -38,12 +40,16 @@ RFC 9458, January 2024; locator not verified) and **Chunked Oblivious HTTP Messa
   Relay-Obliviousness reduction composing KEM IND-CCA, Phase-1 guessing, combined HPKE+Exporter
   KDF PRF, response HKDF PRF, request AEAD IND-CCA, and response AEAD CPA with direct PPT /
   oracle-PPT certificates.
-* `CslibFrontier.Crypto.Protocols.OHTTP.Binding`: tight five-hop full-stack Request-Response
-  Binding reduction, asymptotic response-layer binding from `PseudorandomFunctionOn` +
-  `NonceCipher.CiphertextIntegrity`, and defensive missing-`enc`-in-salt cross-request splicing
-  counterexample.
+* `CslibFrontier.Crypto.Protocols.OHTTP.BindingCore`: shared Request-Response Binding records and
+  tight five-hop concrete full-stack Request-Response Binding reduction with direct PPT /
+  oracle-PPT certificates.
+* `CslibFrontier.Crypto.Protocols.OHTTP.Binding`: asymptotic response-layer binding from
+  `PseudorandomFunctionOn` + `NonceCipher.CiphertextIntegrity` and defensive missing-`enc`-in-salt
+  cross-request splicing counterexample.
+* `CslibFrontier.Crypto.Protocols.OHTTP.ChunkedCPA`: word-level counter-XOR nonce & finality-AAD
+  framing bridged to byte-level `chunkNonceTotal`, plus asymptotic streaming OAE2 confidentiality
+  from `NonceCipher.INDCPAAD`.
 * `CslibFrontier.Crypto.Protocols.OHTTP.ChunkedSecurity`: word-level asymptotic streaming OAE2
-  confidentiality, ciphertext integrity, and prefix/final-chunk truncation immunity from
-  `NonceCipher.AEAD` (`INDCPAAD` + `CiphertextIntegrity`), exact bit-level bridge to byte-level
-  `chunkNonceTotal`, and word-level PPT truncation counterexample when `"final"` AAD is omitted.
+  ciphertext integrity and prefix/final-chunk truncation immunity from `NonceCipher.AEAD`, and
+  word-level PPT truncation counterexample when `"final"` AAD is omitted.
 -/
