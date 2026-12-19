@@ -1079,6 +1079,7 @@ public import CslibFrontier.DataStructure.Rope.Split
 public import CslibFrontier.Logics.Propositional.CSP.SignWire
 public import CslibFrontier.Computability.Communication.TopDown.Correlation.Parity
 public import CslibFrontier.Computability.Complexity.Classes.S2P.Time
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.PrefixSums
 public import CslibFrontier.Computability.LogSpaceDerandomization.HeavyCount
 public import CslibFrontier.DataStructure.SplayTree.Deque.SplayTheorem
 public import CslibFrontier.Computability.DecisionTree.SparseRestriction
