@@ -7,15 +7,14 @@ Authors: Edward Lockhart
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Data.Fin.ZeroPad
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Complex.Circle
 
 /-!
 # Shared Complex FFT Helpers
 
-Shared complex root of unity and zero-extension padding used by FFT-based arithmetic query
-clients (`BoolConvolution`, `Toeplitz`).
+Shared complex root of unity used by FFT-based arithmetic query clients
+(`BoolConvolution`, `Toeplitz`).
 -/
 
 public section
@@ -34,7 +33,5 @@ theorem complexRootPowTwo_pow_eq_neg_one (k : ℕ) :
     push_cast
     exact mul_div_cancel₀ _ hne
   rw [hmul, Complex.exp_pi_mul_I]
-
-export Cslib.ForMathlib.Fin (zeroPad)
 
 end Cslib.Query
