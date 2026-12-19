@@ -151,8 +151,8 @@ theorem abs_measureReal_pi_gaussianMixture_components_sub_le_of_advantageBoundOk
     {D r : ℕ} (hok : advantageBoundOk D r R ε σsq N t = true) (hv : (σsq : ℝ) ≤ v)
     (hA : ∀ s j i u, ∑ k, (ℓ j i u k - ∑ u', ν s i u' * ℓ j i u' k) ^ 2 ≤ A i ^ 2)
     {Z : ι → ℝ} {z : Fin N → ι → Fin d → ℝ} (hZ : ∀ j i u, ∑ k, (ℓ j i u k - z j i k) ^ 2 ≤ Z i ^ 2)
-    (hτ : ∀ s s' i, ∑ u, |ν s i u - ν s' i u| ≤ 2 * τ i) (hτ0 : ∀ i, 0 ≤ τ i)
-    (hR : ∑ i, |A i| ≤ R) (hε : ∑ i, 2 * |Z i| * τ i ≤ ε) (s s' : S)
+    (hτ : ∀ s s' i, ∑ u, |ν s i u - ν s' i u| ≤ 2 * τ i) (hR : ∑ i, |A i| ≤ R)
+    (hε : ∑ i, 2 * |Z i| * τ i ≤ ε) (s s' : S)
     {B : Set (Fin N → Fin d → ℝ)} (hB : MeasurableSet B) :
     |(Measure.pi fun j => gaussianMixture (μ s) (fun x => ∑ i, ℓ j i (x i)) v).real B -
         (Measure.pi fun j => gaussianMixture (μ s') (fun x => ∑ i, ℓ j i (x i)) v).real B| ≤
@@ -160,7 +160,7 @@ theorem abs_measureReal_pi_gaussianMixture_components_sub_le_of_advantageBoundOk
   have hσ : (0 : ℝ) < σsq := by
     simp only [advantageBoundOk, Bool.and_eq_true, decide_eq_true_eq] at hok
     exact_mod_cast hok.1.1.1.1.1.1.2
-  exact (abs_measureReal_pi_gaussianMixture_components_sub_le μ ν hμ hσ hv hA hZ hτ hτ0 hR hε s s'
+  exact (abs_measureReal_pi_gaussianMixture_components_sub_le μ ν hμ hσ hv hA hZ hτ hR hε s s'
     hB).trans (sqrt_exp_mul_residualCost_le_of_advantageBoundOk hok)
 
 /-! ### Synthetic checks -/

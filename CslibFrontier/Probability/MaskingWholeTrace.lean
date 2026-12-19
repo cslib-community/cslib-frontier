@@ -612,7 +612,7 @@ theorem abs_measureReal_pi_gaussianMixture_residual_sub_le (μ : S → Measure W
   have hpos (s : S) (j : Fin N) (y : Fin d → ℝ) :
       0 < mixDensity (fun x => (μ s).real {x}) (L s j) v y :=
     mixDensity_pos (fun _ => measureReal_nonneg) (h1 s) (hR s j) hv0 y
-  obtain ⟨f, hf, hEq, hD⟩ := Cslib.Privacy.exists_withDensity_pi_eq_withDensity_lintegral_sq_le
+  obtain ⟨f, -, hEq, hD⟩ := Cslib.Privacy.exists_withDensity_pi_eq_withDensity_lintegral_sq_le
     (ρ := volume) (fun j y => (hpos s j y).le) (hpos s') (fun j => measurable_mixDensity _ _ _)
     (fun j => measurable_mixDensity _ _ _)
     (fun j => lintegral_sq_div_mixDensity_le (fun _ => measureReal_nonneg)
@@ -621,8 +621,8 @@ theorem abs_measureReal_pi_gaussianMixture_residual_sub_le (μ : S → Measure W
   have e (s : S) := pi_gaussianMixture_eq_withDensity (μ s) (L s) hv0
   rw [volume_pi] at e
   rw [Fintype.card_fin] at hD
-  exact Cslib.Privacy.abs_measureReal_sub_le_of_lintegral_sq_le hf (by rw [e, e]; exact hEq)
-    (by rw [e]; exact hD) hB
+  exact Cslib.Privacy.abs_measureReal_sub_le_of_lintegral_sq_le (by rw [e, e]; exact hEq)
+    (by rw [e]; exact hD) B
 
 end Advantage
 
@@ -648,13 +648,14 @@ theorem abs_measureReal_pi_gaussianMixture_components_sub_le {S ι : Type*} [Fin
     (hσ : 0 < σsq) (hv : σsq ≤ v)
     (hA : ∀ s j i u, ∑ k, (ℓ j i u k - ∑ u', ν s i u' * ℓ j i u' k) ^ 2 ≤ A i ^ 2)
     {Z : ι → ℝ} {z : Fin N → ι → Fin d → ℝ} (hZ : ∀ j i u, ∑ k, (ℓ j i u k - z j i k) ^ 2 ≤ Z i ^ 2)
-    (hτ : ∀ s s' i, ∑ u, |ν s i u - ν s' i u| ≤ 2 * τ i) (hτ0 : ∀ i, 0 ≤ τ i)
-    (hR : ∑ i, |A i| ≤ R) (hε : ∑ i, 2 * |Z i| * τ i ≤ ε) (s s' : S)
+    (hτ : ∀ s s' i, ∑ u, |ν s i u - ν s' i u| ≤ 2 * τ i) (hR : ∑ i, |A i| ≤ R)
+    (hε : ∑ i, 2 * |Z i| * τ i ≤ ε) (s s' : S)
     {B : Set (Fin N → Fin d → ℝ)} (hB : MeasurableSet B) :
     |(Measure.pi fun j => gaussianMixture (μ s) (fun x => ∑ i, ℓ j i (x i)) v).real B -
         (Measure.pi fun j => gaussianMixture (μ s') (fun x => ∑ i, ℓ j i (x i)) v).real B| ≤
       √(exp (N * residualCost R ε σsq) - 1) / 2 := by
   have hA0 : 0 ≤ ∑ i, |A i| := sum_nonneg fun i _ => abs_nonneg _
+  have hτ0 (i : ι) : 0 ≤ τ i := by simpa using hτ s s i
   have hε0' : 0 ≤ ∑ i, 2 * |Z i| * τ i :=
     sum_nonneg fun i _ => mul_nonneg (mul_nonneg (by norm_num) (abs_nonneg _)) (hτ0 i)
   have hν1 (s : S) (i : ι) : ∑ u, ν s i u = 1 := by

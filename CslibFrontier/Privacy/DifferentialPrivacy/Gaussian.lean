@@ -11,6 +11,7 @@ public import CslibFrontier.Privacy.DifferentialPrivacy.PairwiseClose
 public import Mathlib.MeasureTheory.Constructions.Pi
 public import Mathlib.Probability.Distributions.Gaussian.Real
 import CslibFrontier.Foundations.MeasureTheory.Constructions.PiWithDensity
+import CslibFrontier.Foundations.MeasureTheory.Integral.CauchySchwarz
 import CslibFrontier.Foundations.MeasureTheory.Integral.Pi
 import CslibFrontier.Probability.Divergence.Gaussian
 
@@ -124,73 +125,55 @@ theorem measure_le_of_lintegral_sq_le {μ ν : Measure Ω} {f : Ω → ℝ≥0�
         · rw [one_div_div, mul_one_div]
         · exact div_mul_cancel₀ δ (exp_pos D).ne'
 
-/-- If `a ≤ λ Y / 2 + 1 / (8 λ)` for every `λ > 0`, then `a ≤ √Y / 2`. -/
-private theorem le_sqrt_div_two_of_forall {a Y : ℝ}
-    (h : ∀ l : ℝ, 0 < l → a ≤ l * Y / 2 + 1 / (8 * l)) : a ≤ √Y / 2 := by
-  rcases lt_or_ge 0 Y with hY | hY
-  · have hs := sqrt_pos.2 hY
-    have h' := h (1 / (2 * √Y)) (by positivity)
-    have e : 1 / (2 * √Y) * Y / 2 + 1 / (8 * (1 / (2 * √Y))) = √Y / 2 := by
-      have hsq := sq_sqrt hY.le
-      field_simp
-      nlinarith
-    linarith
-  · rw [sqrt_eq_zero'.2 hY, zero_div]
-    refine le_of_not_gt fun ha => ?_
-    have h' := h (1 / (4 * a)) (by positivity)
-    have e : 1 / (8 * (1 / (4 * a))) = a / 2 := by field_simp; ring
-    have : 1 / (4 * a) * Y / 2 ≤ 0 :=
-      div_nonpos_of_nonpos_of_nonneg (mul_nonpos_of_nonneg_of_nonpos (by positivity) hY)
-        (by norm_num)
-    linarith
-
 /-- The Cauchy–Schwarz step of `abs_measureReal_sub_le_of_lintegral_sq_le`: for a probability
 density `g` with `∫ g² ≤ E`, `|∫ (1_A - 1/2) (g - 1)| ≤ √(E - 1) / 2`. -/
 private theorem abs_integral_indicator_sub_half_mul_le {ν : Measure Ω} [IsProbabilityMeasure ν]
     {g : Ω → ℝ} (hgi : Integrable g ν) (hg2i : Integrable (fun x => g x ^ 2) ν)
-    (hg1 : ∫ x, g x ∂ν = 1) {E : ℝ} (hg2 : ∫ x, g x ^ 2 ∂ν ≤ E) (A : Set Ω) :
+    (hg1 : ∫ x, g x ∂ν = 1) {E : ℝ} (hg2 : ∫ x, g x ^ 2 ∂ν ≤ E) {A : Set Ω} (hA : MeasurableSet A) :
     |∫ x, (A.indicator (fun _ => (1 : ℝ)) x - 1 / 2) * (g x - 1) ∂ν| ≤ √(E - 1) / 2 := by
-  refine le_sqrt_div_two_of_forall fun l hl => ?_
+  have ha2 (x : Ω) : (A.indicator (fun _ => (1 : ℝ)) x - 1 / 2) ^ 2 = 1 / 4 := by
+    by_cases hx : x ∈ A <;> simp [hx] <;> norm_num
   have i3 : Integrable (fun x => g x ^ 2 - 2 * g x) ν := hg2i.sub (hgi.const_mul 2)
-  have i4 : Integrable (fun x => g x ^ 2 - 2 * g x + 1) ν := i3.add (integrable_const 1)
-  have hb : Integrable (fun x => l / 2 * (g x ^ 2 - 2 * g x + 1) + 1 / (8 * l)) ν :=
-    (i4.const_mul _).add (integrable_const _)
-  have hbI : ∫ x, (l / 2 * (g x ^ 2 - 2 * g x + 1) + 1 / (8 * l)) ∂ν ≤
-      l * (E - 1) / 2 + 1 / (8 * l) := by
-    rw [integral_add (i4.const_mul _) (integrable_const _), integral_const_mul,
-      integral_add i3 (integrable_const 1), integral_sub hg2i (hgi.const_mul 2),
-      integral_const_mul, hg1, integral_const, integral_const, probReal_univ]
-    simp only [smul_eq_mul, one_mul]
-    nlinarith
-  have hpt (x : Ω) : |(A.indicator (fun _ => (1 : ℝ)) x - 1 / 2) * (g x - 1)| ≤
-      l / 2 * (g x ^ 2 - 2 * g x + 1) + 1 / (8 * l) := by
-    set a := A.indicator (fun _ => (1 : ℝ)) x - 1 / 2
-    set b := |g x - 1|
-    have ha2 : |a| ^ 2 = 1 / 4 := by
-      rw [sq_abs]
-      by_cases hx : x ∈ A <;> simp [a, hx] <;> norm_num
-    have hb2 : g x ^ 2 - 2 * g x + 1 = b ^ 2 := by rw [sq_abs]; ring
-    rw [abs_mul, hb2]
-    have h3 : (l * b - |a|) ^ 2 / (2 * l) = l / 2 * b ^ 2 - |a| * b + 1 / (8 * l) := by
-      rw [show (l * b - |a|) ^ 2 = l ^ 2 * b ^ 2 - 2 * l * |a| * b + |a| ^ 2 by ring, ha2]
-      field_simp
-      ring
-    have h4 : 0 ≤ (l * b - |a|) ^ 2 / (2 * l) := by positivity
-    linarith
-  have hn := norm_integral_le_of_norm_le hb (ae_of_all _ fun x => (Real.norm_eq_abs _).le.trans
-    (hpt x))
-  rw [Real.norm_eq_abs] at hn
-  exact hn.trans hbI
+  have e3 : (fun x => (g x - 1) ^ 2) = fun x => (g x ^ 2 - 2 * g x) + 1 := funext fun x => by ring
+  have hb2 : Integrable (fun x => (g x - 1) ^ 2) ν := by rw [e3]; exact i3.add (integrable_const 1)
+  have hab : Integrable (fun x => (A.indicator (fun _ => (1 : ℝ)) x - 1 / 2) * (g x - 1)) ν :=
+    (((hgi.sub (integrable_const 1)).indicator hA).sub
+      ((hgi.sub (integrable_const 1)).div_const 2)).congr
+      (ae_of_all _ fun x => by by_cases hx : x ∈ A <;> simp [hx] <;> ring)
+  have hcs := sq_integral_mul_le (f := fun x => A.indicator (fun _ => (1 : ℝ)) x - 1 / 2)
+    (g := fun x => g x - 1) (by simp only [ha2]; exact integrable_const _) hb2 hab
+  have hI : ∫ x, (g x - 1) ^ 2 ∂ν = ∫ x, g x ^ 2 ∂ν - 1 := by
+    rw [e3, integral_add i3 (integrable_const 1), integral_sub hg2i (hgi.const_mul 2),
+      integral_const_mul, hg1, integral_const, probReal_univ, smul_eq_mul, one_mul]
+    ring
+  simp only [ha2, integral_const, probReal_univ, smul_eq_mul, one_mul, hI] at hcs
+  rw [← Real.sqrt_sq_eq_abs, show √(E - 1) / 2 = √((E - 1) / 4) by
+    rw [Real.sqrt_div' _ (by norm_num), show (4 : ℝ) = 2 ^ 2 by norm_num,
+      Real.sqrt_sq (by norm_num)]]
+  exact Real.sqrt_le_sqrt (by linarith)
 
 /-- **Rényi order 2 to total variation, for measures.** If the probability measure `μ` has
-density `f` with respect to the probability measure `ν` and `∫ f² dν ≤ exp D`, every measurable
-set has `|μ A - ν A| ≤ √(exp D - 1) / 2`: total variation is at most half the square root of the
-χ² divergence `∫ f² dν - 1` (Cauchy–Schwarz, in the form
-`(1_A - 1/2) (f - 1) ≤ λ (f - 1)² / 2 + 1 / (8 λ)`). -/
+density `f` with respect to the probability measure `ν` and `∫ f² dν ≤ exp D`, every set has
+`|μ A - ν A| ≤ √(exp D - 1) / 2`: total variation is at most half the square root of the
+χ² divergence `∫ f² dν - 1` (Cauchy–Schwarz for `(1_A - 1/2) (f - 1)`,
+`MeasureTheory.sq_integral_mul_le`). -/
 theorem abs_measureReal_sub_le_of_lintegral_sq_le {μ ν : Measure Ω} [IsProbabilityMeasure μ]
-    [IsProbabilityMeasure ν] {f : Ω → ℝ≥0∞} (hf : Measurable f) (hμ : μ = ν.withDensity f)
-    {D : ℝ} (hD : ∫⁻ x, f x ^ 2 ∂ν ≤ ENNReal.ofReal (exp D)) {A : Set Ω} (hA : MeasurableSet A) :
+    [IsProbabilityMeasure ν] {f : Ω → ℝ≥0∞} (hμ : μ = ν.withDensity f)
+    {D : ℝ} (hD : ∫⁻ x, f x ^ 2 ∂ν ≤ ENNReal.ofReal (exp D)) (A : Set Ω) :
     |μ.real A - ν.real A| ≤ √(exp D - 1) / 2 := by
+  -- a measurable density below `f`, and a measurable set with the measures of `A`
+  obtain ⟨f, hf, hff, hμf⟩ := exists_measurable_le_withDensity_eq ν f
+  replace hD := (lintegral_mono fun x => pow_le_pow_left' (hff x) 2).trans hD
+  rw [← hμf] at hμ
+  obtain ⟨A, hA, hμA, hνA⟩ : ∃ B, MeasurableSet B ∧ μ.real B = μ.real A ∧ ν.real B = ν.real A :=
+    ⟨_, (measurableSet_toMeasurable μ A).inter (measurableSet_toMeasurable ν A),
+      congrArg ENNReal.toReal <| le_antisymm ((measure_mono Set.inter_subset_left).trans
+        (measure_toMeasurable A).le) (measure_mono (Set.subset_inter (subset_toMeasurable μ A)
+          (subset_toMeasurable ν A))),
+      congrArg ENNReal.toReal <| le_antisymm ((measure_mono Set.inter_subset_right).trans
+        (measure_toMeasurable A).le) (measure_mono (Set.subset_inter (subset_toMeasurable μ A)
+          (subset_toMeasurable ν A)))⟩
+  rw [← hμA, ← hνA]
   have h1 : ∫⁻ x, f x ∂ν = 1 := by
     rw [← setLIntegral_univ, ← withDensity_apply _ MeasurableSet.univ, ← hμ, measure_univ]
   have hfin : ∀ᵐ x ∂ν, f x < ∞ := ae_lt_top hf (by rw [h1]; exact ENNReal.one_ne_top)
@@ -232,7 +215,7 @@ theorem abs_measureReal_sub_le_of_lintegral_sq_le {μ ν : Measure Ω} [IsProbab
       integral_sub hIi h1i, integral_div, hg1, integral_const, probReal_univ, ← hμA, ← hνA]
     simp
   rw [← hint]
-  exact abs_integral_indicator_sub_half_mul_le hgi hg2i hg1 hg2 A
+  exact abs_integral_indicator_sub_half_mul_le hgi hg2i hg1 hg2 hA
 
 /-- `∏ q' · (∏ p / ∏ q')² = ∏ (p² / q')` in `ℝ≥0∞`, for `q' > 0`. -/
 private theorem ofReal_prod_mul_ofReal_div_sq {ι : Type*} [Fintype ι] {p q : ι → ℝ}
