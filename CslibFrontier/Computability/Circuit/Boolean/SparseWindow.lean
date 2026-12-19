@@ -461,7 +461,7 @@ theorem mask_size (n b : ℕ) :
   ring_nf
   omega
 
-private theorem log_factor_power (hd : 2 ≤ d) (edge : (d + 1) ^ d ≤ n)
+private theorem log_factor_power {d : ℕ} (hd : 2 ≤ d) (edge : (d + 1) ^ d ≤ n)
     (hsmall : d = 2 → 10 ≤ n) : (2 * (Nat.clog 2 n + 1)) ^ d ≤ n ^ 2 := by
   let L := Nat.clog 2 n
   let q := L / d
@@ -521,7 +521,7 @@ private theorem log_factor_power (hd : 2 ≤ d) (edge : (d + 1) ^ d ≤ n)
       exact (Nat.pow_le_pow_left (show 2 * (L + 1) ≤ 18 by omega) 3).trans
         ((by decide : 18 ^ 3 ≤ 128 ^ 2).trans (Nat.pow_le_pow_left hn'.le 2))
 
-private theorem mask_power (hd : d ≤ b) (edge : (b + 1) ^ d ≤ n) :
+private theorem mask_power {d : ℕ} (hd : d ≤ b) (edge : (b + 1) ^ d ≤ n) :
     (countMasks n b + 1) ^ d ≤ n ^ 4 := by
   have hn : 0 < n := (Nat.pow_pos (by omega : 0 < b + 1)).trans_le edge
   rcases (show d = 0 ∨ d = 1 ∨ 2 ≤ d by omega) with rfl | rfl | hd2
