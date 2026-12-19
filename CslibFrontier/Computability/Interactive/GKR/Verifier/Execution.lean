@@ -14,6 +14,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
+import CslibFrontier.Languages.Probabilistic.UniformNat.Support
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -106,7 +107,7 @@ private theorem support_runWith_roundStep_honest {α State : Type} {p cw lim : �
   rw [runWith_take_query_bind_of_pure _ _ _ _ _ _ hreq, ProbOracleComp.runWith_bind,
     ProbOracleComp.runWith_sample, PMF.bind_map] at hout
   supp_cases hout with ⟨r, hr, hout⟩
-  have hrLt := support_sampleModNat_lt (Nat.Prime.pos Fact.out) hr
+  have hrLt := lt_of_mem_support_sampleModNat (Nat.Prime.pos Fact.out) hr
   obtain ⟨w, hw⟩ := hchal r hrLt
   rw [Function.comp_apply, runWith_take_query_bind_of_pure _ _ _ _ _ _ hw] at hout
   exact ⟨r, hrLt, hout⟩
@@ -311,7 +312,8 @@ theorem acceptProb_verifierWithLineCheck_of_honestProver_withCheck {I : Type}
       outputPrefix, bind_assoc, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
       PMF.bind_map] at hmem
     supp_cases hmem with ⟨r, hr, hmem⟩
-    obtain ⟨hr_len, hr_lt⟩ := support_replicate_sampleModNat (Nat.Prime.pos Fact.out) _ r hr
+    obtain ⟨hr_len, hr_mem⟩ := (mem_support_replicate_iff _ _ _).mp hr
+    have hr_lt := fun v hv => lt_of_mem_support_sampleModNat (Nat.Prime.pos Fact.out) (hr_mem v hv)
     obtain ⟨w, hw⟩ := hOut r hr_len hr_lt
     rw [Function.comp_apply, bind_assoc, runWith_take_query_bind_of_pure _ _ _ _ _ _ hw,
       pure_bind, ProbOracleComp.runWith_map] at hmem
@@ -335,6 +337,12 @@ theorem acceptProb_verifierWithLineCheck_of_honestProver_withCheck {I : Type}
 
 /-! ### Query-count and message-length budgets -/
 
+private theorem one_le_layerCost (C : LayeredCircuit) : 1 ≤ layerCost C := by
+  unfold layerCost
+  omega
+
+local grind_pattern one_le_layerCost => layerCost C
+
 private theorem evalCoeffListMod_lt_of_pos {p : ℕ} (hp : 0 < p) (x : ℕ) (cs : List ℕ) :
     evalCoeffListMod p x cs < p := by
   simpa only [max_eq_left (Nat.succ_le_of_lt hp)] using Polynomial.evalCoeffListMod_lt p x cs
@@ -344,14 +352,15 @@ local grind_pattern evalCoeffListMod_lt_of_pos => evalCoeffListMod p x cs
 private theorem mem_support_sampleModNat_lt {p cw r : ℕ} (hp : 0 < p)
     (hr : r ∈ OracleComp.support (ProbOracleComp.sample (sampleModNat cw p) :
       FunctionOracleComp Unit ℕ)) : r < p :=
-  support_sampleModNat_lt hp (by rwa [ProbOracleComp.support_sample] at hr)
+  lt_of_mem_support_sampleModNat hp (by rwa [ProbOracleComp.support_sample] at hr)
 
 private theorem mem_support_replicate_sampleModNat {p cw k : ℕ} (hp : 0 < p) {r : List ℕ}
     (hr : r ∈ OracleComp.support
       (ProbOracleComp.sample (OracleComp.replicate k (sampleModNat cw p)) :
         FunctionOracleComp Unit (List ℕ))) :
-    r.length = k ∧ ∀ v ∈ r, v < p :=
-  support_replicate_sampleModNat hp k r (by rwa [ProbOracleComp.support_sample] at hr)
+    r.length = k ∧ ∀ v ∈ r, v < p := by
+  rw [ProbOracleComp.support_sample, mem_support_replicate_iff] at hr
+  exact ⟨hr.1, fun v hv => lt_of_mem_support_sampleModNat hp (hr.2 v hv)⟩
 
 section QueryBudgets
 

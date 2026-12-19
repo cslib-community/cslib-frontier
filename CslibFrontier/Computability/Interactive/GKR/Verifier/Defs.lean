@@ -12,8 +12,6 @@ public import CslibFrontier.Computability.Interactive.GKR.DelegatedLine
 public import CslibFrontier.Computability.Interactive.GKR.TableEvaluation
 public import CslibFrontier.Computability.Interactive.GKR.WordRounds
 public import CslibFrontier.Languages.Probabilistic.Repeat
-import CslibFrontier.Foundations.Data.Nat.BinarySize
-import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -83,32 +81,13 @@ Delegated line checks contribute up to a further `1 / 100` in
 def minModulus (C : LayeredCircuit) : ℕ :=
   3 * layerCost C
 
-/-! ### Internal layer state, verifier helpers, and `simp`/`grind` API -/
+/-! ### Internal layer state and shared cross-module verifier helpers -/
 
 namespace Verifier
-
-/-- Stripping `input` leaves `controlLength` bits. -/
-@[scoped grind =]
-theorem length_encInstance_strip_eq {I : Type} (encI : I ↪ List Bool) (a : Instance I) :
-    (encInstance I encI { a with input := [] }).length = a.controlLength encI := by
-  enc_len [encInstance_apply, encInstanceFields, Instance.controlLength]
-
-/-- Full encoded length of `Instance I` decomposes into `controlLength + 2 * |encNatList input|`. -/
-@[scoped grind =]
-theorem length_encInstance_eq_controlLength {I : Type} (encI : I ↪ List Bool) (a : Instance I) :
-    (encInstance I encI a).length = a.controlLength encI + 2 * (encNatList a.input).length := by
-  enc_len [encInstance_apply, encInstanceFields, Instance.controlLength]
 
 /-- Unfolding equation for `minModulus` available to `grind`. -/
 @[scoped grind =]
 theorem minModulus_def (C : LayeredCircuit) : minModulus C = 3 * layerCost C := rfl
-
-/-- `layerCost C` is at least `1`. -/
-theorem one_le_layerCost (C : LayeredCircuit) : 1 ≤ layerCost C := by
-  unfold layerCost
-  omega
-
-scoped grind_pattern one_le_layerCost => layerCost C
 
 /-- Total scalar challenges drawn across the GKR protocol on `C`. -/
 @[expose]
@@ -124,31 +103,6 @@ theorem evalTableMLEMod_eq_mod_iff (p k : ℕ) [NeZero p] (xs r : List ℕ) (v :
   have hlt := evalTableMLEMod_lt (Nat.pos_of_ne_zero (NeZero.ne p)) k xs r
   exact (Nat.mod_eq_of_lt hlt).symm.trans ((ZMod.natCast_eq_natCast_iff' _ _ _).mp h)
 
-/-- Binary length of `evalTableMLEMod` is at most `(encNat p).length + 1`. -/
-theorem evalTableMLEMod_size_le {p k : ℕ} {vals r : List ℕ} :
-    (encNat (evalTableMLEMod p k vals r)).length ≤ (encNat p).length + 1 := by
-  simp only [encNat_apply, Nat.size_eq_bits_len]
-  rcases Nat.eq_zero_or_pos p with rfl | hp
-  · simp [evalTableMLEMod]
-  · exact (Nat.size_le_size (evalTableMLEMod_lt hp k vals r).le).trans (Nat.le_succ _)
-
-scoped grind_pattern evalTableMLEMod_size_le => (encNat (evalTableMLEMod p k vals r)).length
-
-/-- Base-2 logarithm of `n` is bounded by `(encNat n).length`. -/
-theorem log2_le_length_encNat (n : ℕ) : n.log2 ≤ (encNat n).length := by
-  simpa only [encNat_apply, Nat.size_eq_bits_len] using Nat.log2_le_size n
-
-scoped grind_pattern log2_le_length_encNat => n.log2
-
-/-- Encoding a Boolean word as a `List ℕ` uses at most `3 * w.length` bits. -/
-theorem length_encNatList_map_boolToNat (w : List Bool) :
-    (encNatList (w.map Bool.toNat)).length ≤ 3 * w.length := by
-  simpa [Nat.mul_comm] using length_encList_le encNat (w.map Bool.toNat) (b := 1) fun v hv => by
-    obtain ⟨b, _, rfl⟩ := List.mem_map.mp hv
-    cases b <;> decide
-
-scoped grind_pattern length_encNatList_map_boolToNat => (encNatList (w.map Bool.toNat)).length
-
 /-- State tracked across the layer-by-layer GKR descent (`depth` down to `0`). -/
 structure LayerState where
   /-- Number of layers still to descend. -/
@@ -159,10 +113,6 @@ structure LayerState where
   value : ℕ
   /-- Accumulated check bit across completed rounds. -/
   ok : Bool
-
-/-- Encode `LayerState` with `digits` for `remaining` and binary for `point`/`value`. -/
-enc_structure encLayerState (digits : ℕ ↪ List Bool) : LayerState where
-  remaining : digits, point : encNatList, value : encNat, ok : encBool
 
 /-- Read the line polynomial, draw the line challenge, and invoke the delegated checker `check`. -/
 @[expose]
@@ -201,63 +151,6 @@ noncomputable def outputPrefix (C : LayeredCircuit) (p cw : ℕ)
   let _ ← List.take 0 <$> ProbOracleComp.query ((), encNatList r)
   pure ⟨C.depth, r, evalTableMLEMod p (C.width C.depth) claimedOutput r, true⟩
 
-/-- Guard the modulus, sample the output challenge, iterate all layers, and apply `finish`. -/
-@[expose]
-noncomputable def runLayers {I α : Type} (circuit : I → LayeredCircuit)
-    (check : LineEquation I → FunctionOracleComp Unit Bool) (inst : Instance I)
-    (rejected : α) (finish : LayerState → α) : FunctionOracleComp Unit α :=
-  let C := circuit inst.index
-  let cw := coinBits inst.modulus (challengeCount C)
-  if decide (minModulus C ≤ inst.modulus) then do
-    let init ← outputPrefix C inst.modulus cw inst.claimedOutput
-    finish <$> OracleComp.iterate C.depth (layerExecWith circuit check inst cw) init
-  else
-    pure rejected
-
-/-- Terminal input-layer evaluation claim produced before scanning the input table. -/
-structure InputTableClaim where
-  /-- Input-layer evaluation point, modulus, and address width. -/
-  evaluation : TablePoint
-  /-- Accumulated acceptance bit from the interactive rounds. -/
-  ok : Bool
-  /-- Claimed reduced value modulo `evaluation.modulus`. -/
-  value : ℕ
-
-/-- Tuple encoding of `InputTableClaim`. -/
-enc_structure encInputTableClaim : InputTableClaim where
-  evaluation : encTablePoint, ok : encBool, value : encNat
-
-/-- Check an `InputTableClaim` against an input table `xs`. -/
-@[expose]
-def InputTableClaim.accepts (q : InputTableClaim) (xs : List ℕ) : Bool :=
-  q.ok && decide (evalTableMLEMod q.evaluation.modulus q.evaluation.width xs q.evaluation.point =
-    q.value)
-
-/-- An `InputTableClaim` with `ok = false` always rejects. -/
-@[simp, scoped grind =]
-theorem InputTableClaim.accepts_false (e : TablePoint) (v : ℕ) (xs : List ℕ) :
-    (⟨e, false, v⟩ : InputTableClaim).accepts xs = false := rfl
-
-/-- Run the interactive GKR layers and emit the terminal `InputTableClaim`. -/
-@[expose]
-noncomputable def finalInputClaim {I : Type}
-    (circuit : I → LayeredCircuit) (check : LineEquation I → FunctionOracleComp Unit Bool)
-    (inst : Instance I) : FunctionOracleComp Unit InputTableClaim :=
-  runLayers circuit check inst ⟨⟨0, 0, []⟩, false, 0⟩ fun final =>
-    ⟨⟨inst.modulus, (circuit inst.index).width 0, final.point⟩, final.ok,
-      final.value % inst.modulus⟩
-
-/-- Replacing `inst.input` leaves `finalInputClaim` unchanged. -/
-@[simp, scoped grind =]
-theorem finalInputClaim_with_input {I : Type}
-    (C : I → LayeredCircuit) (check : LineEquation I → FunctionOracleComp Unit Bool)
-    (inst : Instance I) (xs : List ℕ) :
-    finalInputClaim C check { inst with input := xs } = finalInputClaim C check inst := by
-  have hstep : layerExecWith C check { inst with input := xs } = layerExecWith C check inst := by
-    funext cw st
-    simp only [layerExecWith, lineStepExecWith]
-  simp only [finalInputClaim, runLayers, hstep]
-
 end Verifier
 
 open Cslib.Interactive.GKR.Verifier
@@ -268,9 +161,15 @@ equation. For log-space-uniform wiring and an oracle-PPT `check`,
 noncomputable def verifierWithLineCheck {I : Type}
     (circuit : I → LayeredCircuit) (check : LineEquation I → FunctionOracleComp Unit Bool)
     (inst : Instance I) : FunctionOracleComp Unit Bool :=
-  runLayers circuit check inst false fun final =>
-    final.ok && decide (evalTableMLEMod inst.modulus ((circuit inst.index).width 0) inst.input
-      final.point = final.value % inst.modulus)
+  let C := circuit inst.index
+  let cw := coinBits inst.modulus (challengeCount C)
+  if decide (minModulus C ≤ inst.modulus) then do
+    let init ← outputPrefix C inst.modulus cw inst.claimedOutput
+    (fun final => final.ok && decide (evalTableMLEMod inst.modulus (C.width 0) inst.input
+      final.point = final.value % inst.modulus)) <$>
+      OracleComp.iterate C.depth (layerExecWith circuit check inst cw) init
+  else
+    pure false
 
 /-- `verifierWithLineCheck` rejects immediately whenever `inst.modulus` is below
 `minModulus (circuit inst.index)`. -/
@@ -278,7 +177,7 @@ theorem verifierWithLineCheck_of_lt_minModulus {I : Type}
     (circuit : I → LayeredCircuit) (check : LineEquation I → FunctionOracleComp Unit Bool)
     {inst : Instance I} (hlt : inst.modulus < minModulus (circuit inst.index)) :
     verifierWithLineCheck circuit check inst = pure false := by
-  simp [verifierWithLineCheck, runLayers, not_le.mpr hlt]
+  simp [verifierWithLineCheck, not_le.mpr hlt]
 
 namespace Verifier
 
@@ -293,35 +192,7 @@ theorem verifierWithLineCheck_of_le_minModulus {I : Type}
       (fun final => final.ok && decide (evalTableMLEMod inst.modulus (C.width 0) inst.input
         final.point = final.value % inst.modulus)) <$>
         OracleComp.iterate C.depth (layerExecWith circuit check inst cw) init) := by
-  simp only [verifierWithLineCheck, runLayers, decide_eq_true hmin, ↓reduceIte]
-
-/-- `verifierWithLineCheck` factors through `finalInputClaim` on the stripped instance. -/
-theorem verifierWithLineCheck_eq_finalInputClaim {I : Type}
-    (C : I → LayeredCircuit) (check : LineEquation I → FunctionOracleComp Unit Bool)
-    (inst : Instance I) :
-    verifierWithLineCheck C check inst =
-      (fun q => InputTableClaim.accepts q inst.input) <$>
-        finalInputClaim C check { inst with input := [] } := by
-  simp only [verifierWithLineCheck, runLayers, finalInputClaim]
-  split
-  · simp only [map_eq_pure_bind, bind_assoc, pure_bind, InputTableClaim.accepts]
-    rfl
-  · rfl
-
-/-- Prefixed-input specialization factoring `verifierWithLineCheck` through `finalInputClaim`. -/
-theorem verifierWithLineCheck_prefixed_eq_map_finalInputClaim (C : ℕ → LayeredCircuit)
-    (check : LineEquation ℕ → FunctionOracleComp Unit Bool) (prefixInput : ℕ → List ℕ)
-    (inst : Instance ℕ) (w : List Bool) :
-    verifierWithLineCheck C check
-        { inst with input := prefixInput inst.modulus ++ w.map Bool.toNat } =
-      (fun q => q.accepts (prefixInput q.evaluation.modulus ++ w.map Bool.toNat)) <$>
-        finalInputClaim C check inst := by
-  rw [verifierWithLineCheck_eq_finalInputClaim]
-  simp only [finalInputClaim_with_input]
-  simp only [finalInputClaim, runLayers]
-  split
-  · simp only [map_bind, Functor.map_map]
-  · simp
+  simp only [verifierWithLineCheck, decide_eq_true hmin, ↓reduceIte]
 
 /-- Support invariants for a single `layerExecWith` step: decremented `remaining`, point length,
 and bit-length bounds on point entries and value. -/
@@ -347,39 +218,6 @@ theorem remaining_of_mem_outputPrefix (C : LayeredCircuit) (p cw : ℕ) (vals : 
   dsimp only [outputPrefix] at hinit
   supp_cases hinit with ⟨_, -, _, -, rfl⟩
   rfl
-
-/-- Width and modulus bounds on any `InputTableClaim` emitted by `finalInputClaim`. -/
-theorem finalInputClaim_parameters {I : Type} (C : I → LayeredCircuit)
-    (check : LineEquation I → FunctionOracleComp Unit Bool) (inst : Instance I)
-    (q : InputTableClaim) (hq : q ∈ OracleComp.support (finalInputClaim C check inst)) :
-    q.evaluation.width ≤ (C inst.index).width 0 ∧ q.evaluation.modulus ≤ inst.modulus := by
-  dsimp only [finalInputClaim, runLayers] at hq
-  split at hq
-  · supp_cases hq with ⟨_, -, _, -, rfl⟩
-    exact ⟨le_rfl, le_rfl⟩
-  · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hq
-    exact ⟨Nat.zero_le _, Nat.zero_le _⟩
-
-/-- Every sample drawn from `sampleModNat cw p` is strictly less than `p` when `0 < p`. -/
-theorem support_sampleModNat_lt {p cw t : ℕ} (hp : 0 < p)
-    (ht : t ∈ (ProbComp.eval (sampleModNat cw p)).support) : t < p := by
-  rw [sampleModNat, ProbComp.eval_map, PMF.mem_support_map_iff] at ht
-  obtain ⟨x, _, rfl⟩ := ht
-  exact Nat.mod_lt _ hp
-
-/-- Every vector drawn from `replicate k (sampleModNat cw p)` has length `k` and entries `< p`. -/
-theorem support_replicate_sampleModNat {p cw : ℕ} (hp : 0 < p) :
-    ∀ k r, r ∈ (ProbComp.eval (OracleComp.replicate k (sampleModNat cw p))).support →
-      r.length = k ∧ ∀ v ∈ r, v < p
-  | 0, r, hr => by
-    simp only [OracleComp.replicate_zero, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hr
-    subst hr
-    simp
-  | k + 1, r, hr => by
-    rw [OracleComp.replicate_succ] at hr
-    supp_cases hr with ⟨v, hv, rs, hrs, rfl⟩
-    obtain ⟨hlen, hmem⟩ := support_replicate_sampleModNat hp k rs hrs
-    exact ⟨by simp [hlen], List.forall_mem_cons.mpr ⟨support_sampleModNat_lt hp hv, hmem⟩⟩
 
 end Verifier
 

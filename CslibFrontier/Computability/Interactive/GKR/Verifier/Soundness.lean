@@ -11,8 +11,10 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Interactive.GKR.Verifier.Defs
 import CslibFrontier.Computability.Interactive.GKR.DelegatedMessages
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
+import CslibFrontier.Languages.Probabilistic.UniformNat.Support
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.Event
@@ -34,15 +36,9 @@ open MvPolynomial Cslib.BitString Cslib.ProbComp Cslib.Probability Cslib.Complex
   Turing.MultiTapeTM Spec Cslib.Interactive.GKR.Verifier
 open Sumcheck (WordState)
 open Polynomial (evalCoeffListMod)
-open scoped ENNReal Cslib.Interactive.GKR.Verifier
+open scoped ENNReal
 
 /-! ### Error accumulated by delegated line checks -/
-
-private theorem list_range_map_sum (n : ℕ) (f : ℕ → ℕ) :
-    ((List.range n).map f).sum = ∑ i ∈ Finset.range n, f i := by
-  induction n with
-  | zero => simp
-  | succ n ih => simp [List.range_succ, Finset.sum_range_succ, ih]
 
 private theorem runWith_iterate_congr {State A : Type}
     (r₁ r₂ : Unit × List Bool → StateT State PMF (List Bool))
@@ -315,7 +311,7 @@ private theorem runWith_outputPrefix {State : Type} (cw : ℕ) (claimedOutput : 
   have henc : (vecChallengeCodec p (C.width C.depth)).encode (fun j => (u j : ZMod p)) =
       encNatList (List.ofFn u) :=
     congrArg encNatList (List.ext_getElem (by simp) fun j hj _ => by
-      simp only [List.getElem_ofFn, ZMod.val_natCast_of_lt (support_sampleModNat_lt
+      simp only [List.getElem_ofFn, ZMod.val_natCast_of_lt (lt_of_mem_support_sampleModNat
         (Nat.Prime.pos Fact.out) ((ProbComp.mem_support_replicateFin_iff _ _ _).mp hu
           ⟨j, by simpa using hj⟩))])
   rw [henc]
@@ -666,13 +662,14 @@ private theorem guarded_verifier_sound
         PerChallenge.sum _ (descendCloseErrors C p ε C.depth) ≤ 1 / (p : ℝ≥0∞) := by
       rw [sum_descendCloseErrors, ← add_mul, ← Nat.cast_add,
         ← show challengeCount C = C.width C.depth + ∑ i ∈ Finset.range C.depth, (2 * C.width i + 1)
-          by rw [challengeCount, list_range_map_sum]]
+          by rw [challengeCount, List.sum_map_range_eq_sum_range]]
       exact mul_div_coinBits_le (Nat.Prime.pos Fact.out)
     rw [add_add_add_comm, C.outputError_add_sum_descendError (F := ZMod p), ZMod.card]
     refine (add_le_add_right hsum _).trans_eq ?_
     rw [← ENNReal.add_div, add_comm, ← Nat.cast_one (R := ℝ≥0∞), ← Nat.cast_add,
       ← Nat.add_assoc, ← show layerCost C = 1 + C.width C.depth +
-        ∑ i ∈ Finset.range C.depth, 5 * C.width i by rw [layerCost, list_range_map_sum]]
+        ∑ i ∈ Finset.range C.depth, 5 * C.width i by
+          rw [layerCost, List.sum_map_range_eq_sum_range]]
 
 end InstanceBridge
 

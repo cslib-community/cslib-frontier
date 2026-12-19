@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Interactive.GKR.Verifier.Defs
 public import CslibFrontier.Computability.Probabilistic.Oracle.Time
 import CslibFrontier.Computability.Complexity.Problems.Primes
+import CslibFrontier.Computability.Interactive.GKR.LinePoly
 import CslibFrontier.Computability.Interactive.GKR.Verifier.Soundness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
@@ -48,6 +49,100 @@ open Sumcheck (WordState encWordState encWordState_mk_polyTime)
 open Polynomial (evalCoeffListMod)
 open ComputableInPolyTime
 open scoped ENNReal Cslib.Interactive.GKR.Verifier
+
+/-! ### Private encodings, local `grind` bounds, and input-table claim factoring -/
+
+@[local grind =]
+private theorem length_encInstance_strip_eq {I : Type} (encI : I ↪ List Bool) (a : Instance I) :
+    (encInstance I encI { a with input := [] }).length = a.controlLength encI := by
+  enc_len [encInstance_apply, encInstanceFields, Instance.controlLength]
+
+@[local grind =]
+private theorem length_encInstance_eq_controlLength {I : Type} (encI : I ↪ List Bool)
+    (a : Instance I) :
+    (encInstance I encI a).length = a.controlLength encI + 2 * (encNatList a.input).length := by
+  enc_len [encInstance_apply, encInstanceFields, Instance.controlLength]
+
+private theorem evalTableMLEMod_size_le {p k : ℕ} {vals r : List ℕ} :
+    (encNat (evalTableMLEMod p k vals r)).length ≤ (encNat p).length + 1 := by
+  simp only [encNat_apply, Nat.size_eq_bits_len]
+  rcases Nat.eq_zero_or_pos p with rfl | hp
+  · simp [evalTableMLEMod]
+  · exact (Nat.size_le_size (evalTableMLEMod_lt hp k vals r).le).trans (Nat.le_succ _)
+
+local grind_pattern evalTableMLEMod_size_le => (encNat (evalTableMLEMod p k vals r)).length
+
+private theorem log2_le_length_encNat (n : ℕ) : n.log2 ≤ (encNat n).length := by
+  simpa only [encNat_apply, Nat.size_eq_bits_len] using Nat.log2_le_size n
+
+local grind_pattern log2_le_length_encNat => n.log2
+
+private theorem length_encNatList_map_boolToNat (w : List Bool) :
+    (encNatList (w.map Bool.toNat)).length ≤ 3 * w.length := by
+  simpa [Nat.mul_comm] using length_encList_le encNat (w.map Bool.toNat) (b := 1) fun v hv => by
+    obtain ⟨b, _, rfl⟩ := List.mem_map.mp hv
+    cases b <;> decide
+
+local grind_pattern length_encNatList_map_boolToNat => (encNatList (w.map Bool.toNat)).length
+
+private enc_structure encLayerState (digits : ℕ ↪ List Bool) : LayerState where
+  remaining : digits, point : encNatList, value : encNat, ok : encBool
+
+private structure InputTableClaim where
+  evaluation : TablePoint
+  ok : Bool
+  value : ℕ
+
+private enc_structure encInputTableClaim : InputTableClaim where
+  evaluation : encTablePoint, ok : encBool, value : encNat
+
+private def InputTableClaim.accepts (q : InputTableClaim) (xs : List ℕ) : Bool :=
+  q.ok && decide (evalTableMLEMod q.evaluation.modulus q.evaluation.width xs q.evaluation.point =
+    q.value)
+
+private noncomputable def finalInputClaim {I : Type}
+    (circuit : I → LayeredCircuit) (check : LineEquation I → FunctionOracleComp Unit Bool)
+    (inst : Instance I) : FunctionOracleComp Unit InputTableClaim :=
+  let C := circuit inst.index
+  let cw := coinBits inst.modulus (challengeCount C)
+  if decide (minModulus C ≤ inst.modulus) then do
+    let init ← outputPrefix C inst.modulus cw inst.claimedOutput
+    (fun final => ⟨⟨inst.modulus, C.width 0, final.point⟩, final.ok,
+      final.value % inst.modulus⟩) <$>
+      OracleComp.iterate C.depth (layerExecWith circuit check inst cw) init
+  else
+    pure ⟨⟨0, 0, []⟩, false, 0⟩
+
+private theorem layerExecWith_with_input {I : Type} (C : I → LayeredCircuit)
+    (check : LineEquation I → FunctionOracleComp Unit Bool) (inst : Instance I) (xs : List ℕ) :
+    layerExecWith C check { inst with input := xs } = layerExecWith C check inst := by
+  funext cw st
+  simp only [layerExecWith, lineStepExecWith]
+
+private theorem verifierWithLineCheck_eq_map_finalInputClaim {I : Type}
+    (C : I → LayeredCircuit) (check : LineEquation I → FunctionOracleComp Unit Bool)
+    (f : ℕ → List ℕ) (inst : Instance I) :
+    verifierWithLineCheck C check { inst with input := f inst.modulus } =
+      (fun q => q.accepts (f q.evaluation.modulus)) <$> finalInputClaim C check inst := by
+  by_cases hmin : minModulus (C inst.index) ≤ inst.modulus
+  · rw [verifierWithLineCheck_of_le_minModulus C check
+      (inst := { inst with input := f inst.modulus }) hmin]
+    simp only [finalInputClaim, decide_eq_true hmin, ↓reduceIte, layerExecWith_with_input,
+      map_bind, Functor.map_map, InputTableClaim.accepts]
+  · rw [verifierWithLineCheck_of_lt_minModulus C check
+      (inst := { inst with input := f inst.modulus }) (not_le.mp hmin)]
+    simp [finalInputClaim, hmin, InputTableClaim.accepts]
+
+private theorem finalInputClaim_parameters {I : Type} (C : I → LayeredCircuit)
+    (check : LineEquation I → FunctionOracleComp Unit Bool) (inst : Instance I)
+    (q : InputTableClaim) (hq : q ∈ OracleComp.support (finalInputClaim C check inst)) :
+    q.evaluation.width ≤ (C inst.index).width 0 ∧ q.evaluation.modulus ≤ inst.modulus := by
+  dsimp only [finalInputClaim] at hq
+  split at hq
+  · supp_cases hq with ⟨_, -, _, -, rfl⟩
+    exact ⟨le_rfl, le_rfl⟩
+  · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hq
+    exact ⟨Nat.zero_le _, Nat.zero_le _⟩
 
 /-! ### Polynomial-time budgets and oracle-PPT layer certificates -/
 
@@ -103,25 +198,6 @@ theorem layerCost_pt_of_padded {I : Type} {encI : I ↪ List Bool} {C : I → La
         ((List.range (C i).depth).map fun j => 5 * (C i).width j + 0).sum) encI encNat := by
     polytime
   simpa only [layerCost, Nat.add_zero] using hcost
-
-private lemma evalTableMLEMod_pt {γ : Type} {encIn : γ ↪ List Bool}
-    {p k : γ → ℕ} {vals r : γ → List ℕ}
-    (hp : ComputableInPolyTime p encIn encNat)
-    (hk : ComputableInPolyTime k encIn encUnary)
-    (hvals : ComputableInPolyTime vals encIn encNatList)
-    (hr : ComputableInPolyTime r encIn encNatList) :
-    ComputableInPolyTime (fun x => evalTableMLEMod (p x) (k x) (vals x) (r x)) encIn encNat := by
-  obtain ⟨e, d, hm⟩ := exists_computableInO_evalTableMLEMod
-  have hQ : PolyBounded (fun x : TablePoint × List ℕ => (encProd encTablePoint encNatList x).length)
-      (fun x => (encTablePoint x.1).length) := PolyBounded.self.mono fun _ => by enc_len
-  have hV : PolyBounded (fun x : TablePoint × List ℕ => (encProd encTablePoint encNatList x).length)
-      (fun x => (encNatList x.2).length) := PolyBounded.self.mono fun _ => by enc_len
-  have hB : PolyBounded _ (fun x : TablePoint × List ℕ => x.1.width + x.1.modulus.log2) :=
-    hQ.mono fun x => by
-      have := log2_le_length_encNat x.1.modulus
-      enc_len [encTablePoint_apply]
-  exact (hm.computableInPolyTime (by growth_poly [hQ, hV, hB]) (by growth_poly [hQ, hV, hB])).comp
-    ((encTablePoint_mk_polyTime hp hk hr).prod hvals)
 
 private lemma evalTableMLEMod_uncurry_pt :
     ComputableInPolyTime
@@ -274,7 +350,7 @@ private lemma finalInputClaim_ppt {I : Type} {encI : I ↪ List Bool}
       have hrLen := (length_le_length_encList encNat a.1.2).trans (hList a)
       exact length_encLayerState_le encUnary st (by simpa [encUnary_apply] using hst.1)
         (by grind [hst.2.1]) hst.2.2.1 hst.2.2.2)).1
-  unfold finalInputClaim runLayers
+  unfold finalInputClaim
   simp only [outputPrefix, bind_assoc, pure_bind]
   realize_ppt
 
@@ -285,8 +361,9 @@ private theorem verifierWithLineCheck_ppt {I : Type} {encI : I ↪ List Bool}
     IsOraclePPTOn (encInstance I encI) encBool (verifierWithLineCheck C check) := by
   have hfin := finalInputClaim_ppt uniform hcheck
   have heval := evalTableMLEMod_uncurry_pt
-  rw [show verifierWithLineCheck C check = _ from
-    funext (verifierWithLineCheck_eq_finalInputClaim C check)]
+  rw [show verifierWithLineCheck C check = _ from funext fun inst =>
+    verifierWithLineCheck_eq_map_finalInputClaim C check (fun _ => inst.input)
+      { inst with input := [] }]
   realize_ppt [InputTableClaim.accepts]
 
 /-- A uniform Boolean wiring family admits a per-line checker for which the entire GKR
@@ -577,7 +654,7 @@ private theorem exists_time_binary_finalInputClaim {I : Type} {encI : I ↪ List
       (binaryPrefix C a >>= fun b => (fun st => (b.1, st)) <$>
         OracleComp.iterate b.2.remaining (layerExecWith C check b.1.1 b.1.2) b.2) >>=
       fun z => pure (binaryFinish C z) := funext fun a => by
-    dsimp only [finalInputClaim, runLayers, binaryPrefix, binaryFinish]
+    dsimp only [finalInputClaim, binaryPrefix, binaryFinish]
     split_ifs with h
     · simp only [h, ↓reduceIte, map_eq_pure_bind, bind_assoc, pure_bind]
       refine OracleComp.bind_congr_on_support fun init hinit => ?_
@@ -626,7 +703,9 @@ private theorem exists_time_with_inputTable {I : Type} {encI : I ↪ List Bool}
       exact Nat.add_le_add (Nat.pow_le_pow_left (Nat.add_le_add_right hlen' 1) e)
         (Nat.mul_le_mul_left (N a + 1) (Nat.pow_le_pow_left (by omega) d))
   refine ⟨fun m => c * (m + per m + upper m + 1), 3 * c, d, by fun_prop,
-    (hm.mono fun a => ?_).congr fun a _ _ _ => by rw [verifierWithLineCheck_eq_finalInputClaim]⟩
+    (hm.mono fun a => ?_).congr fun a _ _ _ => by
+      rw [verifierWithLineCheck_eq_map_finalInputClaim C check (fun _ => a.input)
+        { a with input := [] }]⟩
   have hn := Nat.le_mul_of_pos_right (N a + 1) (Nat.one_le_pow d (F a) (by dsimp [F]; omega))
   have hS : (input (strip a)).length = K a := by grind
   have hFull : (input a).length = K a + 2 * N a := by grind
@@ -770,10 +849,9 @@ theorem exists_time_prefixedVerifier_of_padded (C : ℕ → LayeredCircuit)
       have ⟨hw', _⟩ := finalInputClaim_parameters C check mid.1 z.1
         (ProbOracleComp.mem_support_of_mem oracle hz)
       rw [hopen_idx w.length State oracle s mid hmid] at hw'
-      have hm1 := claim_mod_len_le z.1
       dsimp only [id, finish]
       exact Nat.add_le_add (Nat.pow_le_pow_left (Nat.add_le_add_right hbl 1) e)
-        (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by grind) d))
+        (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by grind [claim_mod_len_le z.1]) d))
   have hidxBits : PolyBounded (fun n => (S n).log2) (fun n => (encNat n).length) :=
     (PolyBounded.self.add (.const 1)).mono fun n => length_encNat_le_log2 (hn n)
   have hw0 : PolyBounded (fun n => (S n).log2) (fun n => (C n).width 0) :=
@@ -787,7 +865,8 @@ theorem exists_time_prefixedVerifier_of_padded (C : ℕ → LayeredCircuit)
   refine ⟨_, Q, hm.congr fun w _ oracle s => by
       simp only [map_bind, ProbOracleComp.runWith_bind]
       refine PMF.bind_congr_on_support _ _ _ fun ⟨inst, _⟩ _ => ?_
-      simp only [verifierWithLineCheck_prefixed_eq_map_finalInputClaim C check prefixInput inst w,
+      simp only [verifierWithLineCheck_eq_map_finalInputClaim C check
+          (fun p => prefixInput p ++ w.map Bool.toNat) inst,
         ProbOracleComp.runWith_map, id_eq],
     hQ, fun w => ?_⟩
   dsimp only [finish]
