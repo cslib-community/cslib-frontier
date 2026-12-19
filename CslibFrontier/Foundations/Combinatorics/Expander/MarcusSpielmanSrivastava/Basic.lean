@@ -38,6 +38,8 @@ construction of infinite families of `d`-regular bipartite Ramanujan graphs.
 * `Cslib.Ramanujan.mem_matchingsFinset`: membership characterization of `matchingsFinset G`.
 * `Cslib.Ramanujan.image_map_mem_matchingsFinset`: pushforward of matchings along injective
   adjacency-preserving vertex maps.
+* `Cslib.Ramanujan.two_mul_card_le_of_mem_matchingsFinset`: vertex-count bound
+  `2 * M.card ≤ Fintype.card V` for every matching `M ∈ matchingsFinset G`.
 * `Cslib.Ramanujan.signedAdjMatrix_isSymm`: symmetry of `signedAdjMatrix G s`.
 
 ## References
@@ -130,6 +132,22 @@ public theorem image_map_mem_matchingsFinset {V₁ V₂ : Type*} [Fintype V₁] 
     have hw12 : w₁ = w₂ := hf_inj hw2eq.symm
     subst hw12
     exact hdisj _ he₁' _ he₂' (fun h => hne (congrArg (Sym2.map f) h)) w₁ ⟨hw₁, hw₂⟩
+
+/-- Every matching of a finite simple graph `G` covers `2 * M.card` distinct vertices, so
+`2 * M.card ≤ Fintype.card V`. -/
+public theorem two_mul_card_le_of_mem_matchingsFinset {V : Type*} [Fintype V] [DecidableEq V]
+    {G : SimpleGraph V} [DecidableRel G.Adj] {M : Finset (Sym2 V)} (hM : M ∈ matchingsFinset G) :
+    2 * M.card ≤ Fintype.card V := by
+  obtain ⟨hsub, hdisj⟩ := (mem_matchingsFinset G).mp hM
+  have h2 : ∀ e ∈ M, e.toFinset.card = 2 := fun e he =>
+    Sym2.card_toFinset_of_not_isDiag e
+      (G.not_isDiag_of_mem_edgeSet (SimpleGraph.mem_edgeFinset.mp (hsub he)))
+  have hsum_v : ∑ e ∈ M, e.toFinset.card = 2 * M.card := by
+    rw [Finset.sum_congr rfl h2, Finset.sum_const, smul_eq_mul, mul_comm]
+  rw [← hsum_v, ← Finset.card_biUnion fun e₁ he₁ e₂ he₂ hne =>
+    Finset.disjoint_left.mpr fun w hw1 hw2 =>
+      hdisj e₁ he₁ e₂ he₂ hne w ⟨Sym2.mem_toFinset.mp hw1, Sym2.mem_toFinset.mp hw2⟩]
+  exact Finset.card_le_univ _
 
 /-- The signed adjacency matrix of any simple graph is symmetric (`IsSymm`). -/
 public theorem signedAdjMatrix_isSymm {V : Type*}

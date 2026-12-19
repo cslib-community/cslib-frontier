@@ -16,7 +16,6 @@ import Mathlib.LinearAlgebra.Matrix.Charpoly.Coeff
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
-import Mathlib.Tactic.TypeStar
 
 /-!
 # Godsil Path Trees, Heilmann–Lieb Real-Rootedness, and Strict Bipartite Ramanujan `2`-Lifts
@@ -393,22 +392,6 @@ end PathTreeStructure
 
 section MatchingPolyAndForests
 
-private theorem two_mul_card_le_of_isMatching {V : Type*} [Fintype V] [DecidableEq V]
-    {G : SimpleGraph V} [DecidableRel G.Adj] {M : Finset (Sym2 V)}
-    (hM : M ∈ Cslib.Ramanujan.matchingsFinset G) :
-    2 * M.card ≤ Fintype.card V := by
-  classical
-  obtain ⟨hsub, hdisj⟩ := (Cslib.Ramanujan.mem_matchingsFinset G).mp hM
-  have hsum : ∑ e ∈ M, e.toFinset.card = 2 * M.card := by
-    have h2 : ∀ e ∈ M, e.toFinset.card = 2 := fun e he => by
-      have hadj := SimpleGraph.mem_edgeFinset.mp (hsub he)
-      exact Sym2.card_toFinset_of_not_isDiag e (G.not_isDiag_of_mem_edgeSet hadj)
-    rw [Finset.sum_congr rfl h2, Finset.sum_const, smul_eq_mul, mul_comm]
-  rw [← hsum, ← Finset.card_biUnion (fun e₁ he₁ e₂ he₂ hne =>
-    Finset.disjoint_left.mpr fun w hw1 hw2 =>
-      hdisj e₁ he₁ e₂ he₂ hne w ⟨Sym2.mem_toFinset.mp hw1, Sym2.mem_toFinset.mp hw2⟩)]
-  exact Finset.card_le_univ _
-
 private theorem matchingPoly_monic_and_natDegree {V : Type*} [Fintype V] [DecidableEq V]
     (G : SimpleGraph V) [DecidableRel G.Adj] :
     (Cslib.Ramanujan.matchingPoly G).Monic ∧
@@ -430,7 +413,7 @@ private theorem matchingPoly_monic_and_natDegree {V : Type*} [Fintype V] [Decida
       ext M
       simp only [mem_erase, notMem_empty, iff_false, not_and]
       intro hne hM
-      have h2 := two_mul_card_le_of_isMatching hM
+      have h2 := Cslib.Ramanujan.two_mul_card_le_of_mem_matchingsFinset hM
       have hpos : 1 ≤ M.card := Finset.card_pos.mpr (Finset.ne_empty_iff_nonempty.mp hne)
       omega
     have hrest0 : rest = 0 := by simp [rest, her]
@@ -465,7 +448,7 @@ private theorem matchingPoly_eval_neg {V : Type*} [Fintype V] [DecidableEq V]
       (Polynomial.evalRingHom x) (∑ M ∈ Cslib.Ramanujan.matchingsFinset G, _)
   rw [map_sum, map_sum, Finset.mul_sum]
   refine Finset.sum_congr rfl fun M hM => ?_
-  have h2le := two_mul_card_le_of_isMatching hM
+  have h2le := Cslib.Ramanujan.two_mul_card_le_of_mem_matchingsFinset hM
   simp only [Polynomial.smul_eq_C_mul, Polynomial.coe_evalRingHom, Polynomial.eval_mul,
     Polynomial.eval_C, Polynomial.eval_pow, Polynomial.eval_X]
   have hneg_pow : (-x) ^ (Fintype.card V - 2 * M.card) =
@@ -977,9 +960,9 @@ private theorem matchingPoly_eq_prod_fibers {V ι : Type*} [Fintype V] [Decidabl
             Finset.card_image_of_injective M₁ (Sym2.map.injective emb_a.injective),
             Finset.card_image_of_injective M₂ (Sym2.map.injective emb_s.injective)]
         have h2_1 : 2 * M₁.card ≤ Fintype.card V_a :=
-          two_mul_card_le_of_isMatching (mem_product.mp hP).left
+          Cslib.Ramanujan.two_mul_card_le_of_mem_matchingsFinset (mem_product.mp hP).left
         have h2_2 : 2 * M₂.card ≤ Fintype.card V_s :=
-          two_mul_card_le_of_isMatching (mem_product.mp hP).right
+          Cslib.Ramanujan.two_mul_card_le_of_mem_matchingsFinset (mem_product.mp hP).right
         dsimp only
         change (-1 : ℝ) ^ M₁.card • Polynomial.X ^ (Fintype.card V_a - 2 * M₁.card) *
           (-1 : ℝ) ^ M₂.card • Polynomial.X ^ (Fintype.card V_s - 2 * M₂.card) =

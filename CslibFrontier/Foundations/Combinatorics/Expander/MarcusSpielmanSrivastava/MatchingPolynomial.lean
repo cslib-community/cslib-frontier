@@ -368,23 +368,6 @@ private lemma card_subtype_ne {V : Type*} [Fintype V] [DecidableEq V] (v : V) :
   rw [Fintype.card_subtype, Finset.filter_ne', Finset.card_erase_of_mem (Finset.mem_univ v),
     Finset.card_univ]
 
-/-- Every matching of a finite simple graph `G` covers `2 * M.card` distinct vertices, so
-`2 * M.card ≤ Fintype.card V`. -/
-private theorem two_mul_card_le_of_mem_matchingsFinset {V : Type*} [Fintype V] [DecidableEq V]
-    {G : SimpleGraph V} [DecidableRel G.Adj] {M : Finset (Sym2 V)} (hM : M ∈ matchingsFinset G) :
-    2 * M.card ≤ Fintype.card V := by
-  obtain ⟨hsub, hdisj⟩ := (mem_matchingsFinset G).mp hM
-  have h2 : ∀ e ∈ M, e.toFinset.card = 2 := fun e he => by
-    induction e using Sym2.ind with | _ a b =>
-    exact Sym2.card_toFinset_of_not_isDiag _
-      (G.not_isDiag_of_mem_edgeSet (SimpleGraph.mem_edgeFinset.mp (hsub he)))
-  have hsum_v : ∑ e ∈ M, e.toFinset.card = 2 * M.card := by
-    rw [Finset.sum_congr rfl h2, Finset.sum_const, smul_eq_mul, mul_comm]
-  rw [← hsum_v, ← Finset.card_biUnion fun e₁ he₁ e₂ he₂ hne =>
-    Finset.disjoint_left.mpr fun w hw1 hw2 =>
-      hdisj e₁ he₁ e₂ he₂ hne w ⟨Sym2.mem_toFinset.mp hw1, Sym2.mem_toFinset.mp hw2⟩]
-  exact Finset.card_le_univ _
-
 /-- Bijection between matchings of an induced subgraph `G.induce S` and matchings of `G` whose
 edges all have both endpoints in `S`. -/
 private theorem sum_matchingsFinset_induce {V : Type*} [Fintype V] [DecidableEq V]
