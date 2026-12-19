@@ -129,6 +129,7 @@ import CslibFrontierResults.Entries.SubspaceRankEntropy
 import CslibFrontierResults.Entries.LinearMinimumSpanningForest
 import CslibFrontierResults.Entries.BoundedSimultaneousMessages
 import CslibFrontierResults.Entries.EzraGarbuzFourAgents
+import CslibFrontierResults.Entries.CryptoAtlasZKPairings
 import CslibFrontierResults.Entries.SpernerSimplex
 import CslibFrontierResults.Entries.IMM
 import CslibFrontierResults.Entries.Crown
