@@ -7,6 +7,7 @@ Authors: Karn Seth, Davide Paglieri
 module
 -- upstream: candidate
 
+public import Cslib.Init
 public import Mathlib.Analysis.SpecialFunctions.Complex.Arg
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
