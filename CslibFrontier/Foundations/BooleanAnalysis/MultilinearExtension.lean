@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
-public import CslibFrontier.Foundations.Data.BitString.Basic
 public import Mathlib.Algebra.MvPolynomial.CommRing
 public import Mathlib.Algebra.MvPolynomial.Degrees
 import CslibFrontier.Tactic.TotalDegree
@@ -285,34 +284,30 @@ theorem multilinearExtension_eq_zero_iff {s : ℕ} {R : Type*} [CommRing R]
 
 /-- Currying a two-block multilinear extension by fixing the second block `ry` first. -/
 theorem eval_multilinearExtension_curry_right {a b : ℕ} {R : Type*} [CommRing R]
-    (M : BitString a → BitString b → R) (rx : Fin a → R) (ry : Fin b → R) :
-    MvPolynomial.eval (Fin.append rx ry)
-        (multilinearExtension fun z : BitString (a + b) => M (fstBits z) (sndBits z)) =
+    (f : (Fin (a + b) → Bool) → R) (rx : Fin a → R) (ry : Fin b → R) :
+    MvPolynomial.eval (Fin.append rx ry) (multilinearExtension f) =
       MvPolynomial.eval rx (multilinearExtension fun x =>
-        MvPolynomial.eval ry (multilinearExtension fun y => M x y)) := by
+        MvPolynomial.eval ry (multilinearExtension fun y => f (Fin.append x y))) := by
   rw [eval_multilinearExtension_eq_sum_eqPoly, ← (Fin.appendEquiv a b).sum_comp,
     Fintype.sum_prod_type, eval_multilinearExtension_eq_sum_eqPoly]
   refine Finset.sum_congr rfl fun x _ => ?_
   rw [eval_multilinearExtension_eq_sum_eqPoly, Finset.sum_mul]
   refine Finset.sum_congr rfl fun y _ => ?_
-  simp only [Fin.appendEquiv, Equiv.coe_fn_mk, fstBits_append, sndBits_append, bitPoint_append,
-    eval_eqPoly_append]
+  simp only [Fin.appendEquiv, Equiv.coe_fn_mk, bitPoint_append, eval_eqPoly_append]
   ac_rfl
 
 /-- Currying a two-block multilinear extension by fixing the first block `rx` first. -/
 theorem eval_multilinearExtension_curry_left {a b : ℕ} {R : Type*} [CommRing R]
-    (M : BitString a → BitString b → R) (rx : Fin a → R) (ry : Fin b → R) :
-    MvPolynomial.eval (Fin.append rx ry)
-        (multilinearExtension fun z : BitString (a + b) => M (fstBits z) (sndBits z)) =
+    (f : (Fin (a + b) → Bool) → R) (rx : Fin a → R) (ry : Fin b → R) :
+    MvPolynomial.eval (Fin.append rx ry) (multilinearExtension f) =
       MvPolynomial.eval ry (multilinearExtension fun y =>
-        MvPolynomial.eval rx (multilinearExtension fun x => M x y)) := by
+        MvPolynomial.eval rx (multilinearExtension fun x => f (Fin.append x y))) := by
   rw [eval_multilinearExtension_eq_sum_eqPoly, ← (Fin.appendEquiv a b).sum_comp,
     Fintype.sum_prod_type, Finset.sum_comm, eval_multilinearExtension_eq_sum_eqPoly]
   refine Finset.sum_congr rfl fun y _ => ?_
   rw [eval_multilinearExtension_eq_sum_eqPoly, Finset.sum_mul]
   refine Finset.sum_congr rfl fun x _ => ?_
-  simp only [Fin.appendEquiv, Equiv.coe_fn_mk, fstBits_append, sndBits_append, bitPoint_append,
-    eval_eqPoly_append]
+  simp only [Fin.appendEquiv, Equiv.coe_fn_mk, bitPoint_append, eval_eqPoly_append]
   rw [mul_assoc]
 
 end Cslib.BitString

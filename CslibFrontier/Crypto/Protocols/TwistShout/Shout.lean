@@ -293,6 +293,7 @@ private lemma partialSum_shoutVirtPoly_zero (chunks : ChunkTable F d c t)
   congr 1
   refine Finset.prod_congr rfl fun i _ => ?_
   rw [eval_multilinearExtension_curry_left, eval_multilinearExtension]
+  simp only [fstBits_append, sndBits_append]
 
 omit [Fintype F] [DecidableEq F] in
 private lemma eval_shoutVirtPoly_eq (chunks : ChunkTable F d c t)
@@ -305,6 +306,7 @@ private lemma eval_shoutVirtPoly_eq (chunks : ChunkTable F d c t)
   congr 1
   refine Finset.prod_congr rfl fun i _ => ?_
   rw [eval_multilinearExtension_curry_left]
+  simp only [fstBits_append, sndBits_append]
 
 private noncomputable def shoutCycleStep (F : Type) [Field F] [Fintype F] (d c t : ℕ) :
     Reduction OracleSpec.empty OracleSpec.empty (shoutCycleSpec F t)
@@ -412,8 +414,8 @@ private lemma eval_shoutReadPoly_eq (chunks : ChunkTable F d c t)
             tensorAddr chunks (block (fstBits z)) (sndBits z)) := by
   simp only [shoutReadPoly, map_mul]
   congr 1
-  exact (eval_multilinearExtension_curry_right
-    (fun k j => tensorAddr chunks (block k) j) rK param.cyclePoint).symm
+  rw [eval_multilinearExtension_curry_right]
+  simp only [fstBits_append, sndBits_append]
 
 omit [Fintype F] in
 private theorem shoutVirtSplitStep_complete (chunks : ChunkTable F d c t) :

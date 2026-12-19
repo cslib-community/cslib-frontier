@@ -319,8 +319,8 @@ theorem eval_ltPoly_eq_mle {F : Type*} [CommRing F] {t : ℕ}
   | succ t ih =>
     rw [eval_ltPoly_succ, ih (Fin.tail r') (Fin.tail rJ)]
     conv_rhs =>
-      rw [eval_multilinearExtension_curry_right (fun x y => ltIndicator (F := F) x y),
-        eval_multilinearExtension_fin_succ]
+      rw [eval_multilinearExtension_curry_right, eval_multilinearExtension_fin_succ]
+    simp only [fstBits_append, sndBits_append]
     have hsplit (b0 : Bool) :
         (fun z : Fin t → Bool =>
             eval rJ (multilinearExtension fun y : Fin (t + 1) → Bool =>
@@ -344,7 +344,8 @@ theorem eval_ltPoly_eq_mle {F : Type*} [CommRing F] {t : ℕ}
         eval (Fin.tail r') (multilinearExtension fun z => c * f z) =
           c * eval (Fin.tail r') (multilinearExtension f) := by
       simp only [eval_multilinearExtension_eq_sum_eqPoly, mul_assoc, ← Finset.mul_sum]
-    rw [hlin, hmulc, ← eval_multilinearExtension_curry_right (fun x y => ltIndicator (F := F) x y)]
+    rw [hlin, hmulc, eval_multilinearExtension_curry_right]
+    simp only [fstBits_append, sndBits_append]
     ring
 
 end CycleOrder
@@ -664,17 +665,18 @@ theorem eval_mle_twistVal_eq_sum_cycle [CommRing F] (initVal : AddrIdx d c → F
     refine Finset.sum_congr rfl fun j' _ => ?_
     have hlt : ∑ j : CycleIdx t, ltIndicator j' j * eval (bitPoint (R := F) j) (eqPoly rJ) =
         eval (bitPoint (R := F) j') (ltPoly rJ) := by
-      rw [eval_ltPoly_eq_mle,
-        eval_multilinearExtension_curry_left (fun x y => ltIndicator (F := F) x y),
+      rw [eval_ltPoly_eq_mle, eval_multilinearExtension_curry_left,
         eval_multilinearExtension_eq_sum_eqPoly]
-      exact Finset.sum_congr rfl fun j _ => by rw [eval_multilinearExtension]
+      exact Finset.sum_congr rfl fun j _ => by
+        simp only [fstBits_append, sndBits_append, eval_multilinearExtension]
     have hwa : ∑ k : Fin (d * c) → Bool,
         tensorAddr wa (block k) j' * eval (bitPoint (R := F) k) (eqPoly (blocksEquiv.symm rK)) =
         ∏ i : Fin d, eval (Fin.append (rK i) (bitPoint (R := F) j'))
           (multilinearExtension fun z : BitString (c + t) => wa i (fstBits z) (sndBits z)) := by
       rw [← eval_multilinearExtension_eq_sum_eqPoly, eval_mle_tensorAddr_at_cycle]
       exact Finset.prod_congr rfl fun i _ => by
-        rw [eval_multilinearExtension_curry_left (wa i), eval_multilinearExtension]
+        rw [eval_multilinearExtension_curry_left, eval_multilinearExtension]
+        simp only [fstBits_append, sndBits_append]
     rw [← hlt, ← hwa, Finset.mul_sum]
     exact Finset.sum_congr rfl fun k _ => by rw [Finset.sum_mul, Finset.sum_mul]
 
@@ -1012,7 +1014,8 @@ private lemma partialSum_twistValPoly_zero (tbl : TwistOracleTable F d c t)
   simp only [twistValPoly, map_mul, map_prod, eval_multilinearExtension]
   congr 1
   refine Finset.prod_congr rfl fun i _ => ?_
-  rw [eval_multilinearExtension_curry_left (tbl.wa i), eval_multilinearExtension]
+  rw [eval_multilinearExtension_curry_left, eval_multilinearExtension]
+  simp only [fstBits_append, sndBits_append]
 
 omit [Fintype F] [DecidableEq F] in
 private lemma eval_twistValPoly_eq (tbl : TwistOracleTable F d c t)
@@ -1024,7 +1027,8 @@ private lemma eval_twistValPoly_eq (tbl : TwistOracleTable F d c t)
   simp only [twistValPoly, map_mul, map_prod]
   congr 1
   refine Finset.prod_congr rfl fun i _ => ?_
-  rw [eval_multilinearExtension_curry_left (tbl.wa i)]
+  rw [eval_multilinearExtension_curry_left]
+  simp only [fstBits_append, sndBits_append]
 
 private noncomputable def twistBatchStep (F : Type) [Field F] [Fintype F] (d c t : ℕ) :
     Reduction OracleSpec.empty OracleSpec.empty (twistBatchSpec F t)
