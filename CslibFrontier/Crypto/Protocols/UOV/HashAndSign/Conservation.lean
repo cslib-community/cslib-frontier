@@ -389,18 +389,6 @@ private theorem spends_append
     spends (xs ++ ys) = spends xs ++ spends ys := by
   simp [spends, List.filterMap_append]
 
-private theorem spend_mem_of_mem_spends
-    {accepted : List (Request Nullifier Context Opening Commitment Sig)}
-    {s : SpendRequest Nullifier Context Opening Commitment Sig} (hs : s ∈ spends accepted) :
-    Request.spend s ∈ accepted := by
-  simp only [spends, List.mem_filterMap] at hs
-  obtain ⟨r, hr, hsome⟩ := hs
-  cases r with
-  | issue _ => simp at hsome
-  | spend sr =>
-    cases hsome
-    exact hr
-
 private theorem romExtractedIssuerHandler_invariant
     [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
     [DecidableEq Query] [Fintype Digest] [Nonempty Digest]
@@ -447,7 +435,7 @@ private theorem romExtractedIssuerHandler_invariant
           obtain ⟨s, hs, hsp⟩ := List.mem_map.mp hp₁
           have hhas : hasSpentNullifier acc sr.ctx sr.nullifier = true :=
             List.any_eq_true.mpr
-              ⟨.spend s, spend_mem_of_mem_spends hs, decide_eq_true (Prod.mk.inj hsp)⟩
+              ⟨.spend s, mem_reqs_of_mem_spends hs, decide_eq_true (Prod.mk.inj hsp)⟩
           simp [hhas] at hfresh
       · exact romAcceptedInv_replay hinv hext₁
     · exact hinv
@@ -550,7 +538,7 @@ theorem romExtractedConservationExperiment_succProbability_le
     simp only [hwin]
     have hinv := romExtractedIssuerHandler_invariant com scheme (pk, sk) A hsupp
     have hbal : ∀ s ∈ spends accepted, s.oldCredit + s.oldRefund = s.newCredit + s.debit :=
-      fun s hs => (hinv.1 (.spend s) (spend_mem_of_mem_spends hs)).2.1
+      fun s hs => (hinv.1 (.spend s) (mem_reqs_of_mem_spends hs)).2.1
     cases hfn : findNoteForgery accepted with
     | none =>
       exfalso
@@ -588,7 +576,7 @@ theorem romExtractedConservationExperiment_succProbability_le
           exact ⟨⟨hne, trivial⟩, hcom_eq.symm⟩
         rw [hcoll]
         exact le_add_self
-      · obtain ⟨_, _, hrep⟩ := hinv.1 (.spend s) (spend_mem_of_mem_spends hs)
+      · obtain ⟨_, _, hrep⟩ := hinv.1 (.spend s) (mem_reqs_of_mem_spends hs)
         dsimp only [SpendRequest.inputPayload] at hrep ⊢
         rw [hrep, PMF.pure_map, Bool.eq_false_iff.mpr hmem_tgt, Bool.not_false, Bool.and_self]
         exact le_self_add

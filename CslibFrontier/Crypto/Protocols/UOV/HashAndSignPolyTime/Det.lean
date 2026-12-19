@@ -445,7 +445,8 @@ private theorem eval_detPSOneDistinguisher_of_oracle (psBound : ℕ → ℕ)
   simp only [ProbOracleComp.run_bind, ProbOracleComp.run_map, ProbOracleComp.run_query,
     pmf_norm, hO_eq, Function.comp_def]
   refine PMF.bind_congr_on_support _ _ _ fun yxStar hyxStar => ?_
-  have hyxW_len := hO_bound _ (by rw [hO_eq, PMF.mem_support_map_iff]; exact ⟨yxStar, hyxStar, rfl⟩)
+  have hyxW_len :=
+    hO_bound _ (hO_eq ▸ (PMF.mem_support_map_iff _ _ _).mpr ⟨yxStar, hyxStar, rfl⟩)
   rw [List.take_of_length_le hyxW_len,
     decodeWordPSReplyList_encProd _ (by simp [encBitString_apply])]
   simp only [ProbOracleComp.run_sample, ProbComp.eval_uniform, pmf_norm]
@@ -496,45 +497,47 @@ private theorem eval_detPSOneDistinguisher_of_oracle (psBound : ℕ → ℕ)
     have hluW : (repR (cacheT, signedT, hCount)).cache.lookup w = (cacheT.lookup w).map repEntry :=
       by simpa [repR] using List.lookup_map_snd cacheT repEntry w
     have hsmp := wordSampleSimPair_eq_map sys n bound (fun s hs => hboundSample (pk, sk) hkeys s hs)
+    have hpreserve : ∀ a st',
+        (a, st') ∈ (detAdaptStep sys n bound midR (b, w) (cacheT, signedT, hCount)).support →
+          InvR (rem - (if b then 1 else 0)) st' := by
+      rintro a ⟨_, _, _⟩ ha
+      dsimp only [InvR] at hinv ⊢
+      rcases b with _ | _ <;> simp only [Bool.false_eq_true, ↓reduceIte] at hle ⊢ <;>
+        cases hl : cacheT.lookup w with
+        | some entry =>
+          rcases entry with ⟨_, _ | _, _⟩ <;>
+          · supp_cases ha [detAdaptStep_false, detAdaptStep_true, midR, detPSOneSimHandler,
+              hbeqL, hl]
+            omega
+        | none =>
+          by_cases hj : hCount = jStar.val <;>
+          · supp_cases ha [detAdaptStep_false, detAdaptStep_true, midR, detPSOneSimHandler,
+              hbeqL, hl, hj]
+            omega
+    refine ⟨?_, hpreserve⟩
     dsimp only [stepL, midR, InvR] at hinv ⊢
     cases hlook : cacheT.lookup w with
     | some entry =>
       rcases entry with ⟨y, optX, idxOpt⟩
       rw [hlook, Option.map_some] at hluW
       cases b <;> cases optX <;>
-        exact ⟨by
-          simp only [detAdaptStep_false, detAdaptStep_true, detPSOneSimHandler,
-            wordDetPSOneSimHandler, hbeqL, hlook, hluW]
-          simp [repR, repEntry, pmf_norm],
-          fun a ⟨_, _, _⟩ ha => by
-            supp_cases ha [detAdaptStep_false, detAdaptStep_true, detPSOneSimHandler,
-              hbeqL, hlook]
-            omega⟩
+      · simp only [detAdaptStep_false, detAdaptStep_true, detPSOneSimHandler,
+          wordDetPSOneSimHandler, hbeqL, hlook, hluW]
+        simp [repR, repEntry, pmf_norm]
     | none =>
       rw [hlook, Option.map_none] at hluW
       cases b
-      · exact ⟨by
-          simp only [detAdaptStep_false, detPSOneSimHandler, wordDetPSOneSimHandler, hbeqL, hlook,
-            hluW]
-          simp [repR, repEntry, pmf_norm, hsmp],
-          fun a ⟨_, _, _⟩ ha => by
-            supp_cases ha [detAdaptStep_false, detPSOneSimHandler, hbeqL, hlook]
-            omega⟩
+      · simp only [detAdaptStep_false, detPSOneSimHandler, wordDetPSOneSimHandler, hbeqL, hlook,
+          hluW]
+        simp [repR, repEntry, pmf_norm, hsmp]
       · simp only [↓reduceIte] at hle ⊢
         have hCount_lt : hCount < q_H + 1 :=
           Nat.lt_of_le_of_lt ((Nat.le_add_right hCount rem).trans hinv) hbudget_lt
         by_cases hj : hCount = jStar.val
-        · exact ⟨by
-            simp only [detAdaptStep_true, detPSOneSimHandler, wordDetPSOneSimHandler, hbeqL, hlook,
-              hluW]
-            simp [hj, repR, repEntry, pmf_norm],
-            fun a ⟨_, _, _⟩ ha => by
-              supp_cases ha [detAdaptStep_true, detPSOneSimHandler, hbeqL, hlook, hj]
-              omega⟩
-        · refine ⟨?_, fun a ⟨_, _, _⟩ ha => by
-            supp_cases ha [detAdaptStep_true, detPSOneSimHandler, hbeqL, hlook, hj]
-            omega⟩
-          simp only [detAdaptStep_true, detPSOneSimHandler, wordDetPSOneSimHandler, hbeqL, hlook,
+        · simp only [detAdaptStep_true, detPSOneSimHandler, wordDetPSOneSimHandler, hbeqL, hlook,
+            hluW]
+          simp [hj, repR, repEntry, pmf_norm]
+        · simp only [detAdaptStep_true, detPSOneSimHandler, wordDetPSOneSimHandler, hbeqL, hlook,
             hluW, hj, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, repR, pmf_norm, hsmp]
           refine PMF.bind_congr_on_support _ _ _ fun yx _ => ?_
           simp [repEntry, Fin.ext_iff, Nat.mod_eq_of_lt hCount_lt, hj]

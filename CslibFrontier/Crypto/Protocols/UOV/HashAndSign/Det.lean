@@ -368,8 +368,8 @@ private theorem detWorld_advantage_detPSReal_le [DecidableEq M] [DecidableEq Tar
       OracleComp.interpret
         (OracleComp.sumHandler ProbComp.unifOracle fun y => PMF.pure (invTable y))
         (detEagerProg sys pk forger) := by
-    rw [eval_world_eufCmaAccept, ← OracleComp.evalWith_eq_interpret]
-    simp only [detEagerProg, runWith_norm, pmf_norm]
+    simp only [eval_world_eufCmaAccept, ← OracleComp.evalWith_eq_interpret, detEagerProg,
+      runWith_norm, pmf_norm]
     let eagerH q st := OracleComp.evalWith
       (OracleComp.sumHandler ProbComp.unifOracle fun y => PMF.pure (invTable y))
       ((detEagerHandler (M := M) (Target := Target) (Preimage := Preimage) q).run st)
@@ -387,9 +387,8 @@ private theorem detWorld_advantage_detPSReal_le [DecidableEq M] [DecidableEq Tar
           simp only [ROMSignature.oracle, StateT.run, detEagerHandler, detReply, memoize,
             List.lookup_map_snd (f := Prod.fst)] <;>
           cases hlu : cache.lookup m with
-          | some yx =>
-            simp [hlu, hinv m yx.1 yx.2 (List.mem_of_lookup_eq_some hlu), runWith_norm,
-              pmf_norm, PMF.map]
+          | some yx => simp [hlu, hinv m yx.1 yx.2 (List.mem_of_lookup_eq_some hlu),
+              runWith_norm, pmf_norm, PMF.map]
           | none => simp [hlu, runWith_norm, pmf_norm, ProbComp.eval_uniform, PMF.map])
       (forger pk) ([], []) (by simp)
     rw [List.map_nil] at hproj
@@ -427,7 +426,7 @@ private theorem detWorld_advantage_detPSReal_le [DecidableEq M] [DecidableEq Tar
       (ProbOracleComp.runWith (OracleComp.withBadFlag (detInvStep sys sk false)) (forger pk)
         (([], [], []), false)).bind (detPostCheck sys pk) := by
     simp only [detPSDistinguisher, runWith_norm, pmf_norm]
-    have hdrop := ProbOracleComp.runWith_map_state
+    rw [← ProbOracleComp.runWith_map_state
       (OracleComp.withBadFlag (detInvStep (M := M) sys sk false))
       (fun q state => OracleComp.evalWith
         (OracleComp.sumHandler ProbComp.unifOracle fun _ => ProbComp.eval (sys.sampleRealPair sk))
@@ -439,11 +438,10 @@ private theorem detWorld_advantage_detPSReal_le [DecidableEq M] [DecidableEq Tar
             TrapdoorPreimageSystem.sampleRealPair, hlu, Sum.elim, id, runWith_norm, pmf_norm,
             ProbComp.eval_uniform]
         all_goals exact PMF.bind_congr_on_support _ _ _ fun _ _ => (PMF.bind_pure_comp _ _).symm)
-      (forger pk) (([], [], []), false)
-    rw [← hdrop, PMF.bind_map]
+      (forger pk) (([], [], []), false), PMF.bind_map]
     refine PMF.bind_congr_on_support _ _ _ fun ⟨⟨mStar, sigStar⟩, ⟨⟨cache, signed, _⟩, _⟩⟩ _ => ?_
-    dsimp only [detPostCheck, Function.comp_def]
-    cases cache.lookup mStar <;> simp [runWith_norm, pmf_norm, ProbComp.eval_uniform, PMF.map]
+    cases hlu : cache.lookup mStar <;>
+      simp [detPostCheck, hlu, runWith_norm, pmf_norm, ProbComp.eval_uniform, PMF.map]
   rw [hlazy_eq, hfresh_eq]
   have hbad := ProbOracleComp.toOuterMeasure_bad_choose_two_le
     (handler := OracleComp.withBadFlag (detInvStep sys sk false))

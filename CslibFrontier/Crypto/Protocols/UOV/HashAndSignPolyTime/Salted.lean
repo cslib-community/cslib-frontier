@@ -224,7 +224,6 @@ private theorem splitSaltedCacheWith_cons_some (sLen : ℕ) {V V' : Type} (g : V
       ((mr, g y) :: (splitSaltedCacheWith sLen g cW).1, (splitSaltedCacheWith sLen g cW).2) := by
   simp [splitSaltedCacheWith, filterGoodCache, filterBadCache, hmr]
 
-@[local simp]
 private theorem splitSaltedCacheWith_cons_none (sLen : ℕ) {V V' : Type} (g : V → V')
     {w : List Bool} (hw : parseSaltedQuery? sLen w = none)
     (y : V) (cW : List (List Bool × V)) :
