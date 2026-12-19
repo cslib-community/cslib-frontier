@@ -14,7 +14,6 @@ public import Mathlib.Data.Fin.Basic
 public import Mathlib.Data.List.Basic
 public import Mathlib.Order.Defs.LinearOrder
 
-import Mathlib.Data.List.FinRange
 import Mathlib.Data.List.Perm.Basic
 
 /-!
@@ -22,7 +21,7 @@ import Mathlib.Data.List.Perm.Basic
 
 Private engine imported by `CslibFrontier.Foundations.Combinatorics.YoungTableaux.RSK` and its
 internal submodules. Implements `Q`-tableau recording, `biwordRel`, forward/reverse RSK folds, and
-equivalences between sorted biwords, `ValidTabPair`, and `FinSSYT` pairs.
+equivalences between sorted biwords and `FinSSYT` pairs.
 -/
 
 assert_not_exists Real
@@ -682,19 +681,6 @@ private theorem unfoldRsk_spec {α β : Type*} [LinearOrder α] [LinearOrder β]
         rskInsertStep_eq strict P₀ Q₀ hlen_Q₀P₀ q p, hinsP, hposP, hpop.append_eq]⟩
 
 /-! ### 3. Sorted biword ↔ `FinSSYT` pair equivalences -/
-
-/-- Extensionality for sigma pairs `(λ, (P, Q))` of `FinSSYT` tableaux. -/
-theorem sigma_finSSYTPair_ext {N m n : ℕ} {f : YoungDiagram → YoungDiagram}
-    {lam₁ lam₂ : { lam : YoungDiagram // lam.card = N }} (hlam : lam₁ = lam₂)
-    {P₁ : FinSSYT (f lam₁.val) n} {Q₁ : FinSSYT lam₁.val m}
-    {P₂ : FinSSYT (f lam₂.val) n} {Q₂ : FinSSYT lam₂.val m}
-    (hP : ∀ c : YoungBox (f lam₁.val), P₁.val c = P₂.val ⟨c.val, hlam ▸ c.prop⟩)
-    (hQ : ∀ c : YoungBox lam₁.val, Q₁.val c = Q₂.val ⟨c.val, hlam ▸ c.prop⟩) :
-    (⟨lam₁, (P₁, Q₁)⟩ : Σ lam : { lam : YoungDiagram // lam.card = N },
-        FinSSYT (f lam.val) n × FinSSYT lam.val m) =
-      ⟨lam₂, (P₂, Q₂)⟩ := by
-  subst hlam
-  exact Sigma.ext rfl (heq_of_eq (Prod.ext (Subtype.ext (funext hP)) (Subtype.ext (funext hQ))))
 
 /-- Two valid row lists whose row-length profile matches `lam.rowLens` build `lam`. -/
 theorem rowsToYoungDiagram_eq {α : Type*} [LinearOrder α] {strict : Bool}

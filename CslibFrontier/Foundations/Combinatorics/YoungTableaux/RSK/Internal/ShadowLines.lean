@@ -273,6 +273,27 @@ private structure RowPassInv {m n : ℕ} (bw : List (Fin m × Fin n)) (k : ℕ)
   bumpedCount : ∀ p : Fin m × Fin n,
     st.bumped.count p = ((Finset.range k).filter (IsShadowBump bw p)).card
 
+private theorem bumpIdx_true_eq {α : Type*} [LinearOrder α] (x : α) (row : List α) {c : ℕ}
+    (hc : c ≤ row.length) (hle : ∀ i (hi : i < row.length), i < c → row[i]'hi ≤ x)
+    (hgt : ∀ hc' : c < row.length, x < row[c]'hc') :
+    bumpIdx true x row = c := by
+  induction row generalizing c with
+  | nil =>
+    cases Nat.eq_zero_of_le_zero hc
+    rfl
+  | cons y ys ih =>
+    cases c with
+    | zero =>
+      have : x < y := hgt (by simp)
+      simp [bumpIdx, colRel, this]
+    | succ c' =>
+      have hy : ¬ x < y := not_lt_of_ge (hle 0 (by simp) (Nat.zero_lt_succ c'))
+      simp only [bumpIdx, colRel, ↓reduceIte, hy]
+      rw [ih (Nat.le_of_succ_le_succ hc)
+        (fun i hi hic => hle (i + 1) (Nat.succ_lt_succ hi) (Nat.succ_lt_succ hic))
+        fun hc' => hgt (Nat.succ_lt_succ hc')]
+      omega
+
 private theorem bumpIdx_eq_shadowClass_pred {m n : ℕ} {bw : List (Fin m × Fin n)}
     (hbw : bw.Pairwise (biwordRel true)) {k c₀ : ℕ} (hk : k < bw.length)
     {st : RowPassState (Fin n) (Fin m)} (hinv : RowPassInv bw k (le_of_lt hk) st)
@@ -302,30 +323,20 @@ private theorem bumpIdx_eq_shadowClass_pred {m n : ℕ} {bw : List (Fin m × Fin
       (eq_or_lt_of_le (by omega : c ≤ c₀ - 1)).elim (fun h => h ▸ le_rfl) fun hlt_c =>
         List.pairwise_iff_getElem.mp hinv.rowSorted c (c₀ - 1) hc hc0_lt hlt_c
     exact hc_le_c0.trans (hmax0 ▸ hmax_le_l.trans hle_lp)
-  have hnot_lt : bumpIdx true p.snd st.pRow < c₀ →
-      bumpIdx true p.snd st.pRow < st.pRow.length → False := fun hlt1 hlt_len => by
-    have hspec_bm := bumpRow_spec true p.snd st.pRow hinv.rowSorted
-    rcases hbm : bumpRow true p.snd st.pRow with ⟨r', _ | y⟩
-    · rw [hbm] at hspec_bm
-      have := hspec_bm.right.right.right.left
-      omega
-    · rw [hbm] at hspec_bm
-      obtain ⟨pre, _, heq, _, hplen, hpy, _, _⟩ := hspec_bm.right.right
-      have hy : st.pRow[bumpIdx true p.snd st.pRow]'hlt_len = y := by
-        simpa [hplen] using (by simp [heq] : st.pRow[pre.length]'(hplen.symm ▸ hlt_len) = y)
-      exact not_lt_of_ge (hcol_ge _ hlt_len hlt1) (hy ▸ hpy)
-  by_cases hlt : c₀ < st.pRow.length
-  · have hcol_gt : p.snd < st.pRow[c₀]'hlt := by
-      obtain ⟨hne, hmax, _⟩ := hinv.cells c₀ hlt (hinv.lenEq ▸ hlt)
-      by_contra hle
-      have := hck_iff.left _ (shadowSet_max'_lt hne) (hmax ▸ not_lt.mp hle)
-      have := shadowSet_mem_class (Finset.max'_mem _ hne)
-      omega
-    have hle1 : bumpIdx true p.snd st.pRow ≤ c₀ := bumpIdx_le_of_colRel hlt hcol_gt
-    exact le_antisymm hle1 (by_contra fun hlt1 => hnot_lt (not_le.mp hlt1) (by omega))
-  · have := bumpIdx_le_length true p.snd st.pRow
-    by_contra hne
-    exact hnot_lt (by omega) (by omega)
+  refine bumpIdx_true_eq p.snd st.pRow hle_c0 hcol_ge fun hlt => ?_
+  obtain ⟨hne, hmax, _⟩ := hinv.cells c₀ hlt (hinv.lenEq ▸ hlt)
+  by_contra hle
+  have := hck_iff.left _ (shadowSet_max'_lt hne) (hmax ▸ not_lt.mp hle)
+  have := shadowSet_mem_class (Finset.max'_mem _ hne)
+  omega
+
+private theorem getElem_append_singleton_ne {α : Type*} (l : List α) (x : α) {c : ℕ}
+    (hc : c < (l ++ [x]).length) (hne : c ≠ l.length) :
+    ∃ hc' : c < l.length, (l ++ [x])[c]'hc = l[c]'hc' := by
+  have hc' : c < l.length := by
+    rw [List.length_append, List.length_singleton] at hc
+    omega
+  exact ⟨hc', List.getElem_append_left hc'⟩
 
 private theorem rowPass_cells_step {m n : ℕ} {bw : List (Fin m × Fin n)} {k c₀ : ℕ}
     (hk : k < bw.length) {st : RowPassState (Fin n) (Fin m)}
@@ -368,6 +379,7 @@ private theorem rowPass_shadow_step_none {m n : ℕ} {bw : List (Fin m × Fin n)
   rw [hbm] at hspec_bm
   dsimp only at hspec_bm
   obtain ⟨hr0'_eq, hidx_eq, _⟩ := hspec_bm.right.right
+  subst hr0'_eq
   have hc0_eq : c₀ = st.pRow.length := hbm_idx.symm.trans hidx_eq
   have hsh_emp : shadowSet bw k c₀ = ∅ := Finset.eq_empty_iff_forall_notMem.mpr fun l hl => by
     have := Finset.le_sup (f := shadowClass bw) (Finset.mem_filter.mp hl).left
@@ -375,28 +387,18 @@ private theorem rowPass_shadow_step_none {m n : ℕ} {bw : List (Fin m × Fin n)
     have := hinv.lenSup
     omega
   have hpred_none : shadowPred bw k = none := by simp [shadowPred, hc₀, hsh_emp]
-  refine ⟨hspec_bm.left, by simp [hr0'_eq, hinv.lenEq], ?_, ?_, hinv.bumpedSorted, ?_⟩
-  · rw [Finset.range_add_one, Finset.sup_insert, ← hinv.lenSup, hc₀, hr0'_eq,
+  refine ⟨hspec_bm.left, by simp [hinv.lenEq], ?_, ?_, hinv.bumpedSorted, ?_⟩
+  · rw [Finset.range_add_one, Finset.sup_insert, ← hinv.lenSup, hc₀,
       List.length_append, List.length_singleton, hc0_eq]
     omega
   · refine rowPass_cells_step hk hinv hc₀
-      (fun c hc hne => by
-        have hc' : c < st.pRow.length := by
-          rw [hr0'_eq, List.length_append, List.length_singleton] at hc
-          omega
-        exact ⟨hc', by simp [hr0'_eq, List.getElem_append_left hc']⟩)
-      (fun c hc hne => by
-        have hc' : c < st.qRow.length := by
-          rw [List.length_append, List.length_singleton, ← hinv.lenEq] at hc
-          have := hinv.lenEq
-          omega
-        exact ⟨hc', List.getElem_append_left hc'⟩)
-      (fun _ => by simp [hr0'_eq, hc0_eq])
+      (fun _ hc hne => getElem_append_singleton_ne st.pRow _ hc (hc0_eq ▸ hne))
+      (fun _ hc hne => getElem_append_singleton_ne st.qRow _ hc (hinv.lenEq ▸ hc0_eq ▸ hne))
+      (fun _ => by simp [hc0_eq])
       (fun _ => by
-        have hs_sing : shadowSet bw (k + 1) c₀ = {k} := by simp [shadowSet_succ_eq bw hc₀, hsh_emp]
-        have hne_s : (shadowSet bw (k + 1) c₀).Nonempty := hs_sing ▸ Finset.singleton_nonempty k
-        have hmin_s : (shadowSet bw (k + 1) c₀).min' hne_s = k := by simp [hs_sing]
-        refine ⟨hne_s, ?_⟩
+        have hmin_s : (shadowSet bw (k + 1) c₀).min' (shadowSet_succ_nonempty hc₀) = k := by
+          simp [shadowSet_succ_eq bw hc₀, hsh_emp]
+        refine ⟨shadowSet_succ_nonempty hc₀, ?_⟩
         simp only [hmin_s]
         simp [hinv.lenEq.symm ▸ hc0_eq])
   · intro q
@@ -803,13 +805,12 @@ private theorem TransposeMap.bumped_count_swap {m n : ℕ} {bw : List (Fin m × 
 /-- **Viennot shadow-line transpose symmetry** on arbitrary paired `biwordRel true`-sorted biwords:
 if `bwT` has the coordinate-swapped multiplicities of `bw`, then `foldRsk true bwT` equals
 `(foldRsk true bw).swap`. -/
-theorem foldRsk_transpose {m n N : ℕ}
+theorem foldRsk_transpose {m n : ℕ}
     (bw : List (Fin m × Fin n)) (bwT : List (Fin n × Fin m))
     (hbw : bw.Pairwise (biwordRel true)) (hbwT : bwT.Pairwise (biwordRel true))
-    (hswap : ∀ i j, bwT.count (j, i) = bw.count (i, j))
-    (hN : bw.length = N) :
+    (hswap : ∀ i j, bwT.count (j, i) = bw.count (i, j)) :
     foldRsk true bwT = (foldRsk true bw).swap := by
-  induction N using Nat.strong_induction_on generalizing bw bwT with
+  induction hN : bw.length using Nat.strong_induction_on generalizing bw bwT with
   | ind N ih =>
     let T := TransposeMap.ofCountEq hbw hbwT hswap
     have hlen_eq : bwT.length = bw.length := by simpa using Fintype.card_congr T.equiv.symm

@@ -478,6 +478,17 @@ def rskPermEquiv (n : ℕ) :
 
 /-! ### 2. Knuth–Viennot transpose symmetry, involutions, Frobenius–Young, and Cauchy identities -/
 
+private theorem sigma_finSSYTPair_ext {N m n : ℕ}
+    {lam₁ lam₂ : { lam : YoungDiagram // lam.card = N }} (hlam : lam₁ = lam₂)
+    {P₁ : FinSSYT lam₁.val n} {Q₁ : FinSSYT lam₁.val m}
+    {P₂ : FinSSYT lam₂.val n} {Q₂ : FinSSYT lam₂.val m}
+    (hP : ∀ c : YoungBox lam₁.val, P₁.val c = P₂.val ⟨c.val, hlam ▸ c.prop⟩)
+    (hQ : ∀ c : YoungBox lam₁.val, Q₁.val c = Q₂.val ⟨c.val, hlam ▸ c.prop⟩) :
+    (⟨lam₁, (P₁, Q₁)⟩ : Σ lam : { lam : YoungDiagram // lam.card = N },
+        FinSSYT lam.val n × FinSSYT lam.val m) = ⟨lam₂, (P₂, Q₂)⟩ := by
+  subst hlam
+  exact Sigma.ext rfl (heq_of_eq (Prod.ext (Subtype.ext (funext hP)) (Subtype.ext (funext hQ))))
+
 /-- **Knuth–Viennot transpose symmetry:** transposing `A` swaps `P` and `Q`. -/
 theorem rskMatrixEquiv_transpose {m n N : ℕ} (A : Matrix (Fin m) (Fin n) ℕ)
     (hA : ∑ i : Fin m, ∑ j : Fin n, A i j = N) :
@@ -487,7 +498,6 @@ theorem rskMatrixEquiv_transpose {m n N : ℕ} (A : Matrix (Fin m) (Fin n) ℕ)
   have hfold := foldRsk_transpose (matrixBiword A) (matrixBiword A.transpose)
     (matrixBiword_pairwise A) (matrixBiword_pairwise A.transpose)
     (fun i j => by rw [matrixBiword_count, Matrix.transpose_apply, matrixBiword_count])
-    ((matrixBiword_length A).trans hA)
   change biwordToSSYTEquiv n m N (matrixBiwordEquiv n m N ⟨A.transpose, _⟩) =
     ⟨(biwordToSSYTEquiv m n N (matrixBiwordEquiv m n N ⟨A, hA⟩)).fst,
       (biwordToSSYTEquiv m n N (matrixBiwordEquiv m n N ⟨A, hA⟩)).snd.swap⟩
@@ -499,7 +509,7 @@ theorem rskMatrixEquiv_transpose {m n N : ℕ} (A : Matrix (Fin m) (Fin n) ℕ)
       (foldRsk true (matrixBiword A)).fst := congrArg Prod.snd hfold
   have hspecA := foldRsk_spec true (matrixBiword A) (matrixBiword_pairwise A)
   have hspecAT := foldRsk_spec true (matrixBiword A.transpose) (matrixBiword_pairwise A.transpose)
-  refine sigma_finSSYTPair_ext (f := id)
+  refine sigma_finSSYTPair_ext
     (Subtype.ext (rowsToYoungDiagram_eq hspecAT.validP
       ((congrArg (List.map List.length) hP_eq).trans
         (hspecA.shape.trans (rowsToYoungDiagram_rowLens _ hspecA.validP).symm))))
