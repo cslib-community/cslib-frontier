@@ -322,7 +322,7 @@ private theorem eval_berkMatCircuit {n W : ℕ} (hW : 1 ≤ W) (k : Fin n) (x : 
             simp only [BitString.block_apply, Function.comp_apply, berkToeplitzSel,
               Equiv.symm_apply_apply, dite_eq_left hcond, ite_eq_left hij, Fin.append_left, prep]
             by_cases hl : l.val = 0 <;> simp [hl],
-        show i.val - j.val = 0 by omega, berkowitzCoeff_zero, equivFin_one_zmod hW]
+        show i.val - j.val = 0 by omega, berkowitzCoeff_zero, equivFin_one_zmod]
     · by_cases h1 : i.val - j.val = 1
       · rw [show BitString.block (Fin.append prep coeffs ∘ berkToeplitzSel n W k)
             (finProdFinEquiv (i, j)) = BitString.block negCol k from funext fun _ => by
@@ -368,7 +368,7 @@ def berkCore (n W : ℕ) : Circuit signature (n * n * W) W :=
 /-- Unconditional `ZMod (2 ^ W)` evaluation of `berkCore n W`: if each `(u, v)` block of `x`
 encodes `A u v` modulo `2 ^ W`, then `berkCore n W` outputs `(-1) ^ n` times the `(n, 0)` entry
 of `∏_{k = 0}^{n - 1} berkowitzMatrix A k`. -/
-theorem eval_berkCore_eq_toeplitz {n W : ℕ} (hW : 1 ≤ W) (x : BitString (n * n * W))
+theorem eval_berkCore_eq_toeplitz {n W : ℕ} (x : BitString (n * n * W))
     (A : Matrix (Fin n) (Fin n) (ZMod (2 ^ W)))
     (hx : ∀ u v : Fin n,
       ((BitString.equivFin W
@@ -376,6 +376,8 @@ theorem eval_berkCore_eq_toeplitz {n W : ℕ} (hW : 1 ≤ W) (x : BitString (n *
     ((BitString.equivFin W ((berkCore n W).eval interpretation x) : ℕ) : ZMod (2 ^ W)) =
       (-1 : ZMod (2 ^ W)) ^ n *
         ((List.ofFn (berkowitzMatrix A)).prod) ⟨n, Nat.lt_succ_self n⟩ 0 := by
+  rcases Nat.eq_zero_or_pos W with rfl | hW
+  · exact Subsingleton.elim (α := ZMod 1) _ _
   have hA : decodeZModMat n W x = A := Matrix.ext hx
   have hprod : decodeZModMat (n + 1) W ((berkProdCircuit n W).eval interpretation x) =
       (List.ofFn (berkowitzMatrix A)).prod := by
@@ -432,11 +434,14 @@ theorem eval_berkCore_eq_toeplitz {n W : ℕ} (hW : 1 ≤ W) (x : BitString (n *
   circuit_bound [berkCore]
 
 /-- Polynomial gate-count upper bound for `berkCore n W`. -/
-theorem size_berkCore_le {n W : ℕ} (hn : 1 ≤ n) (hW : 1 ≤ W) :
+theorem size_berkCore_le {n W : ℕ} (hW : 1 ≤ W) :
     (berkCore n W).size ≤ 500 * (n + 1) ^ 6 * W ^ 2 := by
+  have h1W : 1 ≤ W ^ 2 := Nat.one_le_pow 2 W hW
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · simp [berkCore, berkProdCircuit, idMatCircuit, Circuit.balanced]
+    nlinarith
   have hdp := Modular.size_dotProduct_le hn hW
   have hdp1 := Modular.size_dotProduct_le (Nat.succ_pos n) hW
-  have h1W : 1 ≤ W ^ 2 := Nat.one_le_pow 2 W hW
   have hnw : (Modular.negWord W).size ≤ 90 * W ^ 2 := by
     have := Modular.size_subtract_le W
     rw [Modular.size_negWord]
@@ -476,17 +481,34 @@ theorem size_berkCore_le {n W : ℕ} (hn : 1 ≤ n) (hW : 1 ≤ W) :
 
 /-! ### Input extenders, exact multi-output `berkowitzDetCircuit`, and `O((log L)²)` depth -/
 
+private def signedExtendSel (L n b W : ℕ) (hL : n * n * (b + 1) ≤ L) :
+    Fin (n * n * W) → Fin L := fun idx =>
+  let uvl := finProdFinEquiv.symm idx
+  let uv := finProdFinEquiv.symm uvl.1
+  ⟨(uv.1.val * n + uv.2.val) * (b + 1) + min uvl.2.val b,
+    (Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt (List.mul_add_lt_sq uv.1.isLt uv.2.isLt)
+      ((Nat.min_le_right uvl.2.val b).trans_lt (Nat.lt_succ_self b))).trans_le hL⟩
+
 /-- Pure-wiring circuit sign-extending an `n × n` matrix of `(b + 1)`-bit signed words to `W`-bit
 words. -/
-@[expose] def signedExtendCircuit (L n b W : ℕ) (hL : n * n * (b + 1) ≤ L) :
+def signedExtendCircuit (L n b W : ℕ) (hL : n * n * (b + 1) ≤ L) :
     Circuit signature L (n * n * W) :=
-  Circuit.wiring signature fun idx =>
-    let uvl := finProdFinEquiv.symm idx
-    let uv := finProdFinEquiv.symm uvl.1
-    ⟨(uv.1.val * n + uv.2.val) * (b + 1) + min uvl.2.val b, by
-      exact (Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt
-        (List.mul_add_lt_sq uv.1.isLt uv.2.isLt)
-        ((Nat.min_le_right uvl.2.val b).trans_lt (Nat.lt_succ_self b))).trans_le hL⟩
+  Circuit.wiring signature (signedExtendSel L n b W hL)
+
+/-- Blockwise evaluation of `signedExtendCircuit`: the `(u, v)` output block sign-extends the
+corresponding `(b + 1)`-bit row-major input word of `x` to `W` bits. -/
+theorem eval_signedExtendCircuit_block {L n b W : ℕ} (hL : n * n * (b + 1) ≤ L)
+    (x : BitString L) (u v : Fin n) :
+    BitString.block ((signedExtendCircuit L n b W hL).eval interpretation x)
+        (finProdFinEquiv (u, v)) =
+      fun l : Fin W => (List.ofFn x).getD ((u.val * n + v.val) * (b + 1) + min l.val b) false :=
+  funext fun l => by
+    have hlt : (u.val * n + v.val) * (b + 1) + min l.val b < L :=
+      (Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt (List.mul_add_lt_sq u.isLt v.isLt)
+        ((Nat.min_le_right l.val b).trans_lt (Nat.lt_succ_self b))).trans_le hL
+    simp only [BitString.block_apply, signedExtendCircuit, eval_wiring, Function.comp_apply,
+      signedExtendSel, Equiv.symm_apply_apply, List.getD_eq_getElem?_getD,
+      List.getElem?_ofFn, hlt, ↓reduceDIte, Option.getD_some]
 
 /-- Gate count of `signedExtendCircuit` is `0`. -/
 @[simp] theorem size_signedExtendCircuit (L n b W : ℕ) (hL : n * n * (b + 1) ≤ L) :
@@ -498,16 +520,39 @@ words. -/
     (signedExtendCircuit L n b W hL).depth ≤ 0 := by
   simp [signedExtendCircuit]
 
+private def boolExtendSel (L n W : ℕ) (hL : n * n ≤ L) : Fin (n * n * W) → Fin (L + 1) :=
+  fun idx =>
+    let uvl := finProdFinEquiv.symm idx
+    let uv := finProdFinEquiv.symm uvl.1
+    if uvl.2.val = 0 then
+      Fin.castAdd 1 ⟨uv.1.val * n + uv.2.val, (List.mul_add_lt_sq uv.1.isLt uv.2.isLt).trans_le hL⟩
+    else Fin.last L
+
 /-- Depth-1 circuit zero-extending an `n × n` `{0, 1}` matrix into `W`-bit words. -/
-@[expose] def boolExtendCircuit (L n W : ℕ) (hL : n * n ≤ L) : Circuit signature L (n * n * W) :=
-  (Circuit.wiring signature fun idx =>
-      let uvl := finProdFinEquiv.symm idx
-      let uv := finProdFinEquiv.symm uvl.1
-      if uvl.2.val = 0 then
-        Fin.castAdd 1 ⟨uv.1.val * n + uv.2.val, by
-          exact (List.mul_add_lt_sq uv.1.isLt uv.2.isLt).trans_le hL⟩
-      else Fin.last L).comp
+def boolExtendCircuit (L n W : ℕ) (hL : n * n ≤ L) : Circuit signature L (n * n * W) :=
+  (Circuit.wiring signature (boolExtendSel L n W hL)).comp
     ((Circuit.id signature L).append (Circuit.oneGate (Op.const false) Fin.elim0))
+
+/-- Blockwise evaluation of `boolExtendCircuit`: the `(u, v)` output block holds `1` in bit `0`
+when entry `(u, v)` of `x` is `true`, and all-`false` otherwise. -/
+theorem eval_boolExtendCircuit_block {L n W : ℕ} (hL : n * n ≤ L)
+    (x : BitString L) (u v : Fin n) :
+    BitString.block ((boolExtendCircuit L n W hL).eval interpretation x)
+        (finProdFinEquiv (u, v)) =
+      if (List.ofFn x).getD (u.val * n + v.val) false then
+        fun l : Fin W => decide (l.val = 0)
+      else fun _ => false :=
+  funext fun l => by
+    have hlt : u.val * n + v.val < L := (List.mul_add_lt_sq u.isLt v.isLt).trans_le hL
+    simp only [BitString.block_apply, boolExtendCircuit, boolExtendSel, Circuit.eval_comp,
+      eval_wiring, Function.comp_apply, eval_append, Circuit.id, Equiv.symm_apply_apply,
+      List.getD_eq_getElem?_getD, List.getElem?_ofFn, hlt, ↓reduceDIte, Option.getD_some]
+    by_cases hl : l.val = 0
+    · simp only [hl, ↓reduceIte, Fin.append_left, Function.comp_apply, id_eq]
+      cases x ⟨u.val * n + v.val, hlt⟩ <;> simp [hl]
+    · simp only [hl, ↓reduceIte, show Fin.last L = Fin.natAdd L (0 : Fin 1) from rfl,
+        Fin.append_right, eval_oneGate, interpretation]
+      cases x ⟨u.val * n + v.val, hlt⟩ <;> simp [hl]
 
 /-- Gate count of `boolExtendCircuit` is `1`. -/
 @[simp] theorem size_boolExtendCircuit (L n W : ℕ) (hL : n * n ≤ L) :
@@ -559,12 +604,9 @@ theorem berkDepth_le_log_sq {L d W Kw : ℕ}
         ((Nat.pow_le_pow_left hL_lt 3).trans_eq (by rw [← pow_mul, mul_comm]))
         (Nat.pow_pos (Nat.succ_pos L))).trans_eq (pow_add ..).symm
   have hsz_W := (Nat.size_le_size (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))).trans hsz_nW
-  have : Nat.clog 2 d ≤ Nat.size d :=
-    Nat.clog_two_eq_size_pred d ▸ Nat.size_le_size (Nat.sub_le d 1)
-  have : Nat.clog 2 ((d + 1) * W) ≤ Nat.size ((d + 1) * W) :=
-    Nat.clog_two_eq_size_pred _ ▸ Nat.size_le_size (Nat.sub_le _ 1)
-  have : Nat.clog 2 W ≤ Nat.size W :=
-    Nat.clog_two_eq_size_pred W ▸ Nat.size_le_size (Nat.sub_le W 1)
+  have := Nat.clog_two_le_size d
+  have := Nat.clog_two_le_size ((d + 1) * W)
+  have := Nat.clog_two_le_size W
   have : 4 ≤ K := Nat.le_add_left 4 _
   have : K ≤ K * lg := Nat.le_mul_of_pos_right K (Nat.succ_pos _)
   have : K * lg ≤ K * lg ^ 2 := Nat.mul_le_mul_left K (Nat.le_self_pow (by decide) lg)
@@ -744,19 +786,12 @@ theorem linearSpaceCodeOn_signedExtendCircuit {P : ℕ → Prop} {dim bitW width
     (hW : ComputableInSpaceWithOutput width encNat encNat fun L => (encNat L).length) :
     LinearSpaceCodeOn P
       (fun L h => signedExtendCircuit L (dim L) (bitW L) (width L) (hL L h)) encNat encOp :=
-  lscWiring (fun L h idx =>
-      let uvl := finProdFinEquiv.symm idx
-      let uv := finProdFinEquiv.symm uvl.1
-      ⟨(uv.1.val * dim L + uv.2.val) * (bitW L + 1) + min uvl.2.val (bitW L), by
-        exact (Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt
-          (List.mul_add_lt_sq uv.1.isLt uv.2.isLt)
-          ((Nat.min_le_right uvl.2.val (bitW L)).trans_lt (Nat.lt_succ_self _))).trans_le
-          (hL L h)⟩)
+  lscWiring (fun L h => signedExtendSel L (dim L) (bitW L) (width L) (hL L h))
     (fun q =>
       let uv := q.2 / width q.1
       (uv / dim q.1 * dim q.1 + uv % dim q.1) * (bitW q.1 + 1) + min (q.2 % width q.1) (bitW q.1))
     (fun _ _ _ => by
-      simp only [finProdFinEquiv_symm_apply, Fin.coe_divNat, Fin.coe_modNat])
+      simp only [signedExtendSel, finProdFinEquiv_symm_apply, Fin.coe_divNat, Fin.coe_modNat])
     (hn := of_inO ComputableInDegree.id'.inO_one)
 
 /-- Linear-space code certificate for `boolExtendCircuit`. -/
@@ -767,18 +802,12 @@ theorem linearSpaceCodeOn_boolExtendCircuit {P : ℕ → Prop} {dim width : ℕ 
     LinearSpaceCodeOn P
       (fun L h => boolExtendCircuit L (dim L) (width L) (hL L h)) encNat encOp :=
   LinearSpaceCodeOn.comp arity_le_two
-    (lscWiring (P := P) (fun L h idx =>
-        let uvl := finProdFinEquiv.symm idx
-        let uv := finProdFinEquiv.symm uvl.1
-        if uvl.2.val = 0 then
-          Fin.castAdd 1 ⟨uv.1.val * dim L + uv.2.val, by
-            exact (List.mul_add_lt_sq uv.1.isLt uv.2.isLt).trans_le (hL L h)⟩
-        else Fin.last L)
+    (lscWiring (P := P) (fun L h => boolExtendSel L (dim L) (width L) (hL L h))
       (fun q =>
         let uv := q.2 / width q.1
         if q.2 % width q.1 = 0 then uv / dim q.1 * dim q.1 + uv % dim q.1 else q.1)
       fun _ _ _ => by
-        simp only [finProdFinEquiv_symm_apply, Fin.coe_divNat, Fin.coe_modNat]
+        simp only [boolExtendSel, finProdFinEquiv_symm_apply, Fin.coe_divNat, Fin.coe_modNat]
         split_ifs
         · simp only [Fin.val_castAdd]
         · simp only [Fin.val_last])

@@ -16,7 +16,6 @@ import CslibFrontier.Computability.Circuit.Boolean.Simps
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSqrt
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.StoredCount
-import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
@@ -106,7 +105,7 @@ private theorem twoComplementVal_eval_berkCore {n b : ℕ} {A_int : Matrix (Fin 
         ZMod (2 ^ detWordWidth n b)) = (A_int u v' : ZMod (2 ^ detWordWidth n b))) :
     twoComplementVal ((berkCore n (detWordWidth n b)).eval interpretation v) = A_int.det := by
   have hW : 1 ≤ detWordWidth n b := by grind
-  have hdet := eval_berkCore_eq_toeplitz (n := n) hW v
+  have hdet := eval_berkCore_eq_toeplitz (n := n) v
     (A_int.map (Int.castRingHom (ZMod (2 ^ detWordWidth n b))))
     (fun u v' => by simpa only [Matrix.map_apply, Int.coe_castRingHom] using hv u v')
   rw [berkowitz_prod_eq_charpoly, ← mul_assoc, ← mul_pow,
@@ -116,40 +115,24 @@ private theorem twoComplementVal_eval_berkCore {n b : ℕ} {A_int : Matrix (Fin 
     (by simpa only [Int.coe_castRingHom] using hdet)
 
 private theorem eval_berkCore_signedMat {L n b : ℕ} (hL : n * n * (b + 1) ≤ L) (x : BitString L) :
-    let W := detWordWidth n b
-    twoComplementVal (((berkCore n W).comp
-        (signedExtendCircuit L n b W hL)).eval interpretation x) =
+    twoComplementVal (((berkCore n (detWordWidth n b)).comp
+        (signedExtendCircuit L n b (detWordWidth n b) hL)).eval interpretation x) =
       (decodeSignedMat n b (List.ofFn x)).det := by
-  intro W
   rw [Circuit.eval_comp]
   refine twoComplementVal_eval_berkCore (fun u v => ?_) (fun u v => ?_)
   · have ⟨hlo, hhi⟩ := signedVal_bounds
       (fun l => (List.ofFn x).getD ((u.val * n + v.val) * (b + 1) + l) false) (Nat.succ_pos b)
     simp only [decodeSignedMat_apply, abs_le, Nat.cast_pow, Nat.cast_ofNat] at hlo hhi ⊢
     exact ⟨hlo, hhi.le⟩
-  · have hbW : b + 1 ≤ W := succ_le_detWordWidth (Nat.pos_of_ne_zero (Fin.pos u).ne') b
-    have hblk : BitString.block ((signedExtendCircuit L n b W hL).eval interpretation x)
-        (finProdFinEquiv (u, v)) =
-        fun l : Fin W => (List.ofFn x).getD ((u.val * n + v.val) * (b + 1) + min l.val b) false :=
-      funext fun l => by
-        have hlt : (u.val * n + v.val) * (b + 1) + min l.val b < L :=
-          (Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt (List.mul_add_lt_sq u.isLt v.isLt)
-            ((Nat.min_le_right l.val b).trans_lt (Nat.lt_succ_self b))).trans_le hL
-        simp only [BitString.block_apply, signedExtendCircuit, eval_wiring, Function.comp_apply,
-          Equiv.symm_apply_apply, List.getD_eq_getElem?_getD, List.getElem?_ofFn, hlt,
-          ↓reduceDIte, Option.getD_some]
-    dsimp only [W] at hblk hbW ⊢
-    rw [hblk, decodeSignedMat_apply]
+  · rw [eval_signedExtendCircuit_block hL x u v, decodeSignedMat_apply]
     exact equivFin_signExt_zmod
-      (fun l => (List.ofFn x).getD ((u.val * n + v.val) * (b + 1) + l) false) hbW
+      (fun l => (List.ofFn x).getD ((u.val * n + v.val) * (b + 1) + l) false)
+      (succ_le_detWordWidth (Nat.pos_of_ne_zero (Fin.pos u).ne') b)
 
 private theorem eval_berkCore_boolMat {L n b : ℕ} (hL : n * n ≤ L) (x : BitString L) :
-    let W := detWordWidth n b
-    twoComplementVal (((berkCore n W).comp
-        (boolExtendCircuit L n W hL)).eval interpretation x) =
+    twoComplementVal (((berkCore n (detWordWidth n b)).comp
+        (boolExtendCircuit L n (detWordWidth n b) hL)).eval interpretation x) =
       (decodeBoolMat n (List.ofFn x)).det := by
-  intro W
-  have hW : 1 ≤ W := by grind
   rw [Circuit.eval_comp]
   refine twoComplementVal_eval_berkCore
     (fun _ _ => by
@@ -159,25 +142,10 @@ private theorem eval_berkCore_boolMat {L n b : ℕ} (hL : n * n ≤ L) (x : BitS
         exact_mod_cast Nat.one_le_two_pow (n := b)
       · simp)
     (fun u v => ?_)
-  have hlt : u.val * n + v.val < L := (List.mul_add_lt_sq u.isLt v.isLt).trans_le hL
-  have hblk : BitString.block ((boolExtendCircuit L n W hL).eval interpretation x)
-      (finProdFinEquiv (u, v)) =
-      if x ⟨u.val * n + v.val, hlt⟩ = true then fun l : Fin W => decide (l.val = 0)
-      else fun _ => false := funext fun l => by
-    simp only [BitString.block_apply, boolExtendCircuit, Circuit.eval_comp, eval_wiring,
-      Function.comp_apply, eval_append, Circuit.id, Equiv.symm_apply_apply]
-    by_cases hl : l.val = 0
-    · simp only [hl, ↓reduceIte, Fin.append_left, Function.comp_apply, id_eq]
-      cases x ⟨u.val * n + v.val, hlt⟩ <;> simp [hl]
-    · simp only [hl, ↓reduceIte, show Fin.last L = Fin.natAdd L (0 : Fin 1) from rfl,
-        Fin.append_right, eval_oneGate, interpretation]
-      cases x ⟨u.val * n + v.val, hlt⟩ <;> simp [hl]
-  dsimp only [W] at hW hblk ⊢
-  simp only [decodeBoolMat_apply, List.getD_eq_getElem?_getD, List.getElem?_ofFn, hlt,
-    ↓reduceDIte, Option.getD_some, hblk]
-  cases x ⟨u.val * n + v.val, hlt⟩
+  rw [eval_boolExtendCircuit_block hL x u v, decodeBoolMat_apply]
+  cases (List.ofFn x).getD (u.val * n + v.val) false
   · simp [BitString.val_equivFin_false]
-  · simpa using equivFin_one_zmod hW
+  · simpa using equivFin_one_zmod (W := detWordWidth n b)
 
 /-- **Exact evaluation of `berkowitzDetCircuit`** [Berkowitz1984]: on every input bitstring
 `x : BitString (n * n * (b + 1))`, the signed two's-complement value of the circuit output equals
@@ -314,9 +282,6 @@ private theorem intMatDim_inSpace :
 
 /-! ### Unified `L`-uniform `NC²` slice circuit builder -/
 
-private theorem pos_of_sq_mul_eq {d s L : ℕ} (hL : 0 < L) (heq : d * d * s = L) : 1 ≤ d :=
-  Nat.pos_of_ne_zero fun h => hL.ne' (by simpa [h] using heq.symm)
-
 private def berkSliceInput (isBool : Bool) (L n b W : ℕ)
     (hL : n * n * (if isBool then 1 else b + 1) = L) : Circuit signature L (n * n * W) :=
   match isBool, hL with
@@ -396,7 +361,7 @@ private theorem polySize_berkSliceCircuit (dim bitW : ℕ → ℕ) (isBool : Boo
   · rw [dite_eq_left hv]
     set W := detWordWidth (dim L) (bitW L)
     have hW1 : 1 ≤ W := by grind
-    have hcore := size_berkCore_le (pos_of_sq_mul_eq hv.1 hv.2) hW1
+    have hcore := size_berkCore_le (n := dim L) hW1
     have hpred := size_predCircuit_le mode W hW1
     have hinp := size_berkSliceInput_le isBool L (dim L) (bitW L) W hv.2
     have hW_le : W ≤ (2 * Kw + 2) * (L + 1) ^ 2 := by
