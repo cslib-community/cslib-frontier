@@ -15,7 +15,8 @@ public import CslibFrontier.Init
 This lightweight leaf module defines the core syntax of a deterministic nonce-based symmetric
 cipher with associated data (`NonceCipher`, [BonehShoup2023], Section 5.5, printed pp. 201–202,
 and Section 9.5, printed p. 378), together with its structural correctness (`Correct`), tidiness
-(`Tidy`), and structured encryption/decryption query records (`EncQuery`, `DecQuery`).
+(`Tidy`), and structured encryption/decryption/forgery query records (`EncQuery`, `Forgery`,
+`DecQuery`).
 
 It publicly imports only `CslibFrontier.Init` (zero Turing-machine, word-encoding, or
 polynomial-time imports), so typed AEAD constructions (such as chunked streaming, nonce-extension,
@@ -29,8 +30,9 @@ definitions live in the companion modules `NonceBased.CPA`, `NonceBased.IntCtxt`
 * `Cslib.Crypto.NonceCipher`: deterministic nonce-based cipher with associated data.
 * `Cslib.Crypto.NonceCipher.Correct`: decryption recovers every honestly encrypted message.
 * `Cslib.Crypto.NonceCipher.Tidy`: re-encryption reproduces every accepted ciphertext.
-* `Cslib.Crypto.NonceCipher.EncQuery`, `Cslib.Crypto.NonceCipher.DecQuery`: structured encryption
-  and decryption/forgery query records for nonce-based AEAD games.
+* `Cslib.Crypto.NonceCipher.EncQuery`, `Cslib.Crypto.NonceCipher.Forgery`,
+  `Cslib.Crypto.NonceCipher.DecQuery`: structured encryption, forgery, and decryption query records
+  for nonce-based AEAD games.
 
 ## References
 
@@ -82,16 +84,20 @@ structure EncQuery (M D N : Type) where
   nonce : N
 deriving DecidableEq
 
-/-- Structured decryption, verification, or forgery triple `(ct, ad, nonce)` for nonce-based AEAD
-games. -/
-structure DecQuery (C D N : Type) where
-  /-- Ciphertext submitted for decryption or forgery. -/
+/-- A ciphertext-associated-data-nonce triple `(ct, ad, nonce)` logged by encryption, queried on a
+decryption or verification channel, or submitted as a candidate forgery in nonce-based AEAD games
+([BonehShoup2023], Section 9.5, Attack Game 9.3, printed p. 379). -/
+structure Forgery (C D N : Type) where
+  /-- Ciphertext submitted for decryption, verification, or forgery. -/
   ct : C
   /-- Associated data bound to the ciphertext. -/
   ad : D
   /-- Nonce bound to the ciphertext. -/
   nonce : N
 deriving DecidableEq
+
+/-- Reducible alias for `Forgery` used on decryption and verification channels. -/
+abbrev DecQuery (C D N : Type) : Type := Forgery C D N
 
 end NonceCipher
 

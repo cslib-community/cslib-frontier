@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Crypto.Computational.Encryption.NonceBased
 import CslibFrontier.Crypto.Negligible.InversePolynomial
+import CslibFrontier.Languages.Probabilistic.Oracle.CodecState
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
@@ -69,8 +70,11 @@ example :
 example :
     let col : CMTCollision (List Bool) (List Bool) (List Bool) (List Bool) :=
       ⟨[true], ⟨[false], [true], [false]⟩, ⟨[true], [false], [true]⟩⟩
-    (encCMTCollision col).length > 0 := by
-  decide
+    encCMTCollision col =
+      delimit [true] ++
+        delimit (delimit [false] ++ delimit [true] ++ [false]) ++
+        (delimit [true] ++ delimit [false] ++ [true]) :=
+  rfl
 
 /-! ### 2. Toy echo cipher and non-vacuity refutations -/
 
@@ -114,18 +118,20 @@ theorem not_indcpaAD_echo :
     simp only [eval_cpaExperiment, adCPACodec.runWith_adapt, echoCPADistinguisher,
       ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
       ProbOracleComp.runWith_pure]
-    simp_rw [functionOracle_stateT_of_some _ _ hq]
+    simp_rw [OracleCodec.functionOracle_stateT_of_some _ _ hq]
     simp [cpaOracle, adCPACodec, echoCipher, ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind,
       PMF.bind_const, Game.advantage, Game.succProbability]
   exact not_negligible_const one_ne_zero (hneg.congr hadv)
 
 /-- Zero-query uniform strict oracle-PPT forger outputting the concrete legitimate word forgery
-`⟨[true], [false], []⟩`. -/
+`some ⟨[true], [false], []⟩`. -/
 noncomputable def echoForger :
-    ℕ → List Bool → FunctionOracleComp Unit (DecQuery (List Bool) (List Bool) (List Bool)) :=
-  fun _ _ => pure ⟨[true], [false], []⟩
+    ℕ → List Bool →
+      FunctionOracleComp Unit (Option (Forgery (List Bool) (List Bool) (List Bool))) :=
+  fun _ _ => pure (some ⟨[true], [false], []⟩)
 
-theorem isOraclePPT_echoForger : IsOraclePPT encDecQuery echoForger := by
+theorem isOraclePPT_echoForger :
+    IsOraclePPT (encSilentOption (encForgery encBits encBits encBits)) echoForger := by
   realize_ppt [echoForger]
 
 /-- Non-vacuity and legitimate-word forgery regression for `NonceCipher.CiphertextIntegrity`:
@@ -139,7 +145,7 @@ theorem not_ciphertextIntegrity_echo :
       (ProbComp.eval (echoCipher.ciGame (BitString.sampleList n)
         (fun _ => true) (fun _ => true) (echoForger n []))) = 1 := by
     intro n
-    simp [ciGame, eval_ciExperiment, echoForger, echoCipher,
+    simp [ciGame, eval_intCtxtExperiment, echoForger, echoCipher,
       runWith_norm, pmf_norm, Game.succProbability]
   exact not_negligible_const one_ne_zero (hneg.congr hsucc)
 
@@ -281,8 +287,10 @@ theorem not_cmt4_keyTagOnlyCipher :
 /-- Two-query word-level adversary repeating nonce `[]` on distinct messages `[false]` and `[true]`,
 returning `true` iff both encryption queries returned `some [false]` and `some [true]`. -/
 noncomputable def nonceReuseAdversary : FunctionOracleComp Bool Bool := do
-  let r₁ ← List.take 2 <$> ProbOracleComp.query (false, encEncQuery ⟨[false], [], []⟩)
-  let r₂ ← List.take 2 <$> ProbOracleComp.query (false, encEncQuery ⟨[true], [], []⟩)
+  let r₁ ← List.take 2 <$>
+    ProbOracleComp.query (false, encEncQuery encBits encBits encBits ⟨[false], [], []⟩)
+  let r₂ ← List.take 2 <$>
+    ProbOracleComp.query (false, encEncQuery encBits encBits encBits ⟨[true], [], []⟩)
   return (r₁ == [true, false]) && (r₂ == [true, true])
 
 /-- Repeating a nonce in nonce-respecting `aeRealGame` sets `ok := false` and forces output
@@ -290,14 +298,17 @@ noncomputable def nonceReuseAdversary : FunctionOracleComp Bool Bool := do
 example :
     ProbComp.eval (echoCipher.aeRealGame (pure []) (fun _ => true) (fun _ => true)
       nonceReuseAdversary) = PMF.pure false := by
-  have hq₁ : aeadTwoChannelCodec.decodeQuery (false, encEncQuery ⟨[false], [], []⟩) =
+  have hq₁ : aeadTwoChannelCodec.decodeQuery
+      (false, encEncQuery encBits encBits encBits ⟨[false], [], []⟩) =
       some (Sum.inl ⟨[false], [], []⟩) := by simp [aeadTwoChannelCodec]
-  have hq₂ : aeadTwoChannelCodec.decodeQuery (false, encEncQuery ⟨[true], [], []⟩) =
+  have hq₂ : aeadTwoChannelCodec.decodeQuery
+      (false, encEncQuery encBits encBits encBits ⟨[true], [], []⟩) =
       some (Sum.inl ⟨[true], [], []⟩) := by simp [aeadTwoChannelCodec]
   simp only [aeRealGame, eval_aeRealExperiment, aeadTwoChannelCodec.runWith_adapt,
     nonceReuseAdversary, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
     ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure]
-  simp_rw [functionOracle_stateT_of_some _ _ hq₁, functionOracle_stateT_of_some _ _ hq₂]
+  simp_rw [OracleCodec.functionOracle_stateT_of_some _ _ hq₁,
+    OracleCodec.functionOracle_stateT_of_some _ _ hq₂]
   simp [aeRealOracle, echoCipher, ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind]
 
 /-- The same nonce-reusing adversary stays admissible (`ok = true`) in `mraeRealGame` on
@@ -306,9 +317,11 @@ distinct, outputting `true` with probability `1`. -/
 example :
     ProbComp.eval (echoCipher.mraeRealGame (pure []) (fun _ => true) (fun _ => true)
       nonceReuseAdversary) = PMF.pure true := by
-  have hq₁ : aeadTwoChannelCodec.decodeQuery (false, encEncQuery ⟨[false], [], []⟩) =
+  have hq₁ : aeadTwoChannelCodec.decodeQuery
+      (false, encEncQuery encBits encBits encBits ⟨[false], [], []⟩) =
       some (Sum.inl ⟨[false], [], []⟩) := by simp [aeadTwoChannelCodec]
-  have hq₂ : aeadTwoChannelCodec.decodeQuery (false, encEncQuery ⟨[true], [], []⟩) =
+  have hq₂ : aeadTwoChannelCodec.decodeQuery
+      (false, encEncQuery encBits encBits encBits ⟨[true], [], []⟩) =
       some (Sum.inl ⟨[true], [], []⟩) := by simp [aeadTwoChannelCodec]
   simp only [mraeRealGame, eval_mraeRealExperiment, aeadTwoChannelCodec.runWith_adapt,
     nonceReuseAdversary, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
@@ -318,7 +331,8 @@ example :
   have h2 : decide (({ msg := [true], ad := [], nonce := [] } :
       EncQuery (List Bool) (List Bool) (List Bool)) ∉
         [{ msg := [false], ad := [], nonce := [] }]) = true := decide_eq_true (by simp)
-  simp_rw [functionOracle_stateT_of_some _ _ hq₁, functionOracle_stateT_of_some _ _ hq₂]
+  simp_rw [OracleCodec.functionOracle_stateT_of_some _ _ hq₁,
+    OracleCodec.functionOracle_stateT_of_some _ _ hq₂]
   simp only [mraeRealOracle, echoCipher, Bool.true_and, h1, h2, ↓reduceIte,
     ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind, Prod.map, id_eq]
   rfl

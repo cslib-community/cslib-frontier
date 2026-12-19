@@ -294,8 +294,8 @@ abbrev CMTAdversary : Type :=
 /-- Key-committing security (`CMT-1`) for a family of word-level nonce-based ciphers with associated
 data. This uniform strict-PPT family formulation with fixed canonical encoding `encCMTCollision`
 and domain predicates `validKey`, `validNonce` is novel to this library (modeled on `CMT-1` of
-Bellare and Hoang, EUROCRYPT 2022, whose primary PDF was not inspected directly for section/page
-locators in this pass). It is implied by `CMT4` (`CMT4.cmt1`). -/
+Bellare and Hoang, EUROCRYPT 2022; primary-source section/page locators have not been verified
+against the published PDF). It is implied by `CMT4` (`CMT4.cmt1`). -/
 @[expose]
 def CMT1 (E : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (validKey validNonce : ℕ → List Bool → Bool) : Prop :=
@@ -307,8 +307,8 @@ def CMT1 (E : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool
 /-- Context-and-message-committing security (`CMT-4`) for a family of word-level nonce-based
 ciphers with associated data. This uniform strict-PPT family formulation with fixed canonical
 encoding `encCMTCollision` and domain predicates `validKey`, `validNonce` is novel to this library
-(modeled on `CMT-4` of Bellare and Hoang, EUROCRYPT 2022, whose primary PDF was not inspected
-directly for section/page locators in this pass). It implies `CMT1` (`CMT4.cmt1`). -/
+(modeled on `CMT-4` of Bellare and Hoang, EUROCRYPT 2022; primary-source section/page locators have
+not been verified against the published PDF). It implies `CMT1` (`CMT4.cmt1`). -/
 @[expose]
 def CMT4 (E : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (validKey validNonce : ℕ → List Bool → Bool) : Prop :=
