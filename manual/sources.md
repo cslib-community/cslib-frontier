@@ -2839,7 +2839,7 @@ Wouter Castryck, Marc Houben, Frederik Vercauteren and Benjamin Wesolowski.
 "On the Decisional Diffie–Hellman Problem for Class Group Actions on Oriented Elliptic Curves."
 Preprint arXiv:2210.01160v1, 3 October 2022, https://arxiv.org/pdf/2210.01160.pdf (18 pp., SHA-256 `9b3a72665918925c1bba98f0db0d02a859ce8e50a02485a660c47ec7e25bea72`, bibliography key `CastryckHoubenVercauterenWesolowski2022`).
 Checked firsthand against arXiv:2210.01160v1 on 2026-12-18 UTC: Section 1 (pp. 1–2, classical group-action DDH problem distinguishing `([a]E, [b]E, [a][b]E)` from `([a]E, [b]E, [c]E)` and assigned-character attack on even-order class group actions).
-Cited in [GroupAction/Basic.lean](../CslibFrontier/Crypto/Computational/GroupAction/Basic.lean), [assumptions.md](programs-crypto-and-probability/assumptions.md), and [GroupAction.lean](../CslibFrontierResults/Entries/GroupAction.lean).
+Cited in [GroupAction/Basic.lean](../CslibFrontier/Crypto/Computational/GroupAction/Basic.lean) and [assumptions.md](programs-crypto-and-probability/assumptions.md).
 
 <a id="cavalarkumarrossman2022"></a>
 ## cavalarkumarrossman2022
@@ -3607,7 +3607,7 @@ Giuseppe D'Alconzo.
 "A Note on the Hardness of Problems from Cryptographic Group Actions."
 Preprint arXiv:2202.13810v1, 28 February 2022, https://arxiv.org/pdf/2202.13810.pdf (14 pp., SHA-256 `8f2835f9f39d93d03ed415116370c05786869e9fc0cd26368119d22c56ac330b`, bibliography key `DAlconzo2022`).
 Checked firsthand against arXiv:2202.13810v1 on 2026-12-18 UTC: Section 1.1.1 Definitions 1–2 (pp. 2–3, regular group action, canonical difference `δ(x, y)`, and effective group action), Section 1.1.2 Definition 3 (p. 4, `(D_G, D_X)`-one-way group action), and Section 2.1 Definition 12 (p. 7, GAIP).
-Cited in [GroupAction/Basic.lean](../CslibFrontier/Crypto/Computational/GroupAction/Basic.lean), [GroupAction/Identification.lean](../CslibFrontier/Crypto/Computational/GroupAction/Identification.lean), [assumptions.md](programs-crypto-and-probability/assumptions.md), and [GroupAction.lean](../CslibFrontierResults/Entries/GroupAction.lean).
+Cited in [GroupAction/Basic.lean](../CslibFrontier/Crypto/Computational/GroupAction/Basic.lean), [GroupAction/Identification.lean](../CslibFrontier/Crypto/Computational/GroupAction/Identification.lean), and [assumptions.md](programs-crypto-and-probability/assumptions.md).
 
 <a id="damgardjurik2001"></a>
 ## damgardjurik2001
@@ -11655,7 +11655,7 @@ Benjamin Smith.
 *Arithmetic of Finite Fields (WAIFI 2018)*, LNCS 11321, 3–40, Springer, 2018, https://doi.org/10.1007/978-3-030-05153-2_1 ; preprint arXiv:1809.04803v3, 16 December 2019, https://arxiv.org/pdf/1809.04803.pdf (40 pp., SHA-256 `45be027b62cedf9e2967a73df4a751739736f61f133898808a3d158e6e9e33f7`, bibliography key `Smith2018`).
 Checked firsthand against arXiv:1809.04803v3 on 2026-12-18 UTC: Section 1 (p. 3, MITM on unauthenticated Diffie–Hellman), Section 8 Definition 3 (p. 14, principal homogeneous space), Section 9 Definitions 4–6 (p. 15, Vectorization, Parallelization, and hard homogeneous space), Section 10 Algorithms 7–8 (p. 16, HHS KeyPair and Diffie–Hellman key exchange), Section 11 (pp. 17–18, parallelization-to-vectorization reduction), and Section 14 (pp. 26–28, CSIDH).
 The published LNCS volume was not inspected locally.
-Cited in [GroupAction/Basic.lean](../CslibFrontier/Crypto/Computational/GroupAction/Basic.lean), [GroupAction/CSIDH.lean](../CslibFrontier/Crypto/Computational/GroupAction/CSIDH.lean), [GroupAction/Identification.lean](../CslibFrontier/Crypto/Computational/GroupAction/Identification.lean), [assumptions.md](programs-crypto-and-probability/assumptions.md), and [GroupAction.lean](../CslibFrontierResults/Entries/GroupAction.lean).
+Cited in [GroupAction/Basic.lean](../CslibFrontier/Crypto/Computational/GroupAction/Basic.lean), [GroupAction/CSIDH.lean](../CslibFrontier/Crypto/Computational/GroupAction/CSIDH.lean), [GroupAction/Identification.lean](../CslibFrontier/Crypto/Computational/GroupAction/Identification.lean), and [assumptions.md](programs-crypto-and-probability/assumptions.md).
 
 <a id="smithtutte41"></a>
 ## smithtutte41
@@ -13060,7 +13060,7 @@ Mark Zhandry.
 "Quantum Money from Abelian Group Actions."
 *TheoretiCS* 4, Art. 18, 2025, https://doi.org/10.46298/theoretics.25.18 ; preprint arXiv:2307.12120v5, 18 August 2025, https://arxiv.org/pdf/2307.12120.pdf (62 pp., SHA-256 `58fa00537d505dcfeae7b854e122fbf875a7f0dc5b7360306597996de6f5a936`, bibliography key `Zhandry2025`).
 Checked firsthand against arXiv:2307.12120v5 on 2026-12-18 UTC: Section 2.3 (pp. 16–18, regular abelian group actions written additively), Assumption 2.4 (p. 18, DLog / Vectorization), Assumption 2.5 (p. 18, CDH / Parallelization), Assumption 2.6 (p. 18, DDH), and Remark 2.7 (p. 18, probabilistic family descriptions).
-Cited in [GroupAction/Basic.lean](../CslibFrontier/Crypto/Computational/GroupAction/Basic.lean), [GroupAction/CSIDH.lean](../CslibFrontier/Crypto/Computational/GroupAction/CSIDH.lean), [GroupAction/Identification.lean](../CslibFrontier/Crypto/Computational/GroupAction/Identification.lean), [assumptions.md](programs-crypto-and-probability/assumptions.md), and [GroupAction.lean](../CslibFrontierResults/Entries/GroupAction.lean).
+Cited in [GroupAction/Basic.lean](../CslibFrontier/Crypto/Computational/GroupAction/Basic.lean), [GroupAction/CSIDH.lean](../CslibFrontier/Crypto/Computational/GroupAction/CSIDH.lean), [GroupAction/Identification.lean](../CslibFrontier/Crypto/Computational/GroupAction/Identification.lean), and [assumptions.md](programs-crypto-and-probability/assumptions.md).
 
 <a id="zhang05"></a>
 ## zhang05
