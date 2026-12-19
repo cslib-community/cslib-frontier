@@ -79,7 +79,7 @@ private theorem roLookup_inj_of_midInv {C : Finset (Fin 2)} {s : MidState}
       exact absurd rfl (hdisj v₂ hvA v₂ hvH)
     | none =>
       simp only [ha₂, Option.none_or] at h₂
-      exact List.eq_of_filterMap_nodup hndHon
+      exact Cslib.ForMathlib.List.eq_of_filterMap_nodup hndHon
         (hHmem q₁ (by simp [h₁])) (hHmem q₂ (by simp [h₂])) h₁ h₂
 
 /-- When RO outputs in `l` are duplicate-free, `findHashPreimage` recovers `hq.pw` for `(hq, v)`. -/
@@ -450,7 +450,7 @@ private theorem midEvalAdvRO_preserves_midInv (outLen : ℕ → ℕ) (κ : ℕ) 
       · simp only [List.map_cons, List.nodup_cons]
         exact ⟨hnmA, hndA⟩
       · dsimp only [MidState.allROOutputs]
-        have hperm := List.perm_cons_filterMap_filter_update_none s.honestROKeys hndK
+        have hperm := Cslib.ForMathlib.List.perm_cons_filterMap_filter_update_none s.honestROKeys hndK
           s.honestRO hq v hqK hh
         have hperm2 : List.Perm
             (v :: s.advRO.map Prod.snd ++
