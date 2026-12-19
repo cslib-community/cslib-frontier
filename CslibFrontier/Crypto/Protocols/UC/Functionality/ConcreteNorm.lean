@@ -20,7 +20,7 @@ import CslibFrontier.Tactic.SuppCases
 
 This module provides a 4-tier `simp` / `scoped grind` / `uc_func_simps` automation spine for
 concrete UC ideal functionalities (`CslibFrontier/Crypto/Protocols/UC/Functionality/*`), composing
-with `uc_norm` and `pmf_norm` without modifying shared `UC/Norm.lean`:
+with `uc_norm` and `pmf_norm` without modifying `CslibFrontier/Crypto/Protocols/UC/Norm.lean`:
 
 * **Tier 1 (`@[simp, uc_func_simps]` / `@[uc_func_simps, scoped grind =]`):** confluent normal-form
   equations for `IdealFunctionality.toProtocol` handlers, `corruptRouter` pure-program support, and
