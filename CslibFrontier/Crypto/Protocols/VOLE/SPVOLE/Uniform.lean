@@ -881,7 +881,7 @@ private example :
         (fun _ => le_rfl)).typedElem (fun n => List.replicate n true) 1 ≠ 0 := by
     intro h
     have h0' : BitString.bitEquiv.symm (BitString.ofList 1 [true] 0) *
-        BitString.bitEquiv.symm (BitString.ofList 1 [true] 0) = 0 := congrFun h 0
+        BitString.bitEquiv.symm (BitString.ofList 1 [true] 0) = 0 := congrFun h ⟨0, Nat.zero_lt_one⟩
     simp [BitString.ofList] at h0'
   exact ⟨hF, hne, fun n _ hout => spvoleExec_correct _ _ _ rfl rfl _ hout, hS, hR,
     SPVOLEFamily.isPPTOn_wordSimSPVOLEReceiver hF,
