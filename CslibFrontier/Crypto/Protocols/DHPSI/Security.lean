@@ -7,20 +7,20 @@ Authors: Phillipp Schoppmann, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.DHPSI.Security.Defs
-import CslibFrontier.Crypto.Protocols.DHPSI.Security.PeerBridge
+public import CslibFrontier.Crypto.Protocols.DHPSI.Security.PeerBridge
 
 /-!
 # Adaptive random-oracle security of word-level Diffie–Hellman PSI
 
-This module formalizes semi-honest static-corruption security in the adaptive random-oracle model
-(ROM) for two-message and three-message word-level Diffie–Hellman Private Set Intersection
-(`DH-PSI`, classically attributed to Meadows (1986) and Huberman–Franklin–Hogg (1999), primary
-papers not consulted at source) over any `DecodablePrimeOrderGroupFamily` `F`, under `F.DDH setup`.
+This umbrella module re-exports the semi-honest static-corruption security analysis in the adaptive
+random-oracle model (ROM) for two-message and three-message word-level Diffie–Hellman Private Set
+Intersection (`DH-PSI`, classically attributed to Meadows (1986) and Huberman–Franklin–Hogg (1999),
+primary papers not consulted at source) over any `DecodablePrimeOrderGroupFamily` `F`, under
+`F.DDH setup`.
 
 ## Architecture
 
-The development is decomposed into five internal layers re-exported through this facade:
+The development is decomposed into five internal layers re-exported through this umbrella module:
 
 * `CslibFrontier.Crypto.Protocols.DHPSI.Security.Defs`: adaptive ROM environments, party views,
   simulator input types, `dhpsiROOracle`, real/ideal games, security predicates, and the core
@@ -35,7 +35,7 @@ The development is decomposed into five internal layers re-exported through this
   endpoint characterizations, and the main DDH hybrid theorem
   (`negligible_advantage_dhpsiHybrid_of_DDH`).
 * `CslibFrontier.Crypto.Protocols.DHPSI.Security.PeerBridge`: unified peer-role and two- and
-  three-message protocol bridges instantiating the hybrid engine.
+  three-message protocol bridges exporting the four `DDH` security theorems.
 
 ## Main results
 
@@ -53,43 +53,3 @@ The development is decomposed into five internal layers re-exported through this
 Unregistered formalization; Meadows (1986) and Huberman–Franklin–Hogg (1999) were not consulted at
 source.
 -/
-
-public section
-
-namespace Cslib.Crypto.PrimeOrderGroupFamily.DDH
-
-open Cslib.Crypto.Protocols.DHPSI
-
-/-- Under `DDH` with polynomially bounded sampled group descriptions, 2-message word-level
-`DH-PSI` achieves adaptive ROM semi-honest client security. -/
-theorem dhpsiClient2Secure {F : DecodablePrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc}
-    (hDDH : F.toPrimeOrderGroupFamily.DDH setup)
-    (hdesc : ∃ c k : ℕ, ∀ n, ∀ d ∈ (setup n).support, (F.encDesc d).length ≤ c * (n + 1) ^ k) :
-    DHPSIClient2Secure F setup :=
-  dhpsiClient2Secure_of_hdesc F setup hDDH hdesc
-
-/-- Under `DDH` with polynomially bounded sampled group descriptions, 3-message word-level
-`DH-PSI` achieves adaptive ROM semi-honest client security. -/
-theorem dhpsiClient3Secure {F : DecodablePrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc}
-    (hDDH : F.toPrimeOrderGroupFamily.DDH setup)
-    (hdesc : ∃ c k : ℕ, ∀ n, ∀ d ∈ (setup n).support, (F.encDesc d).length ≤ c * (n + 1) ^ k) :
-    DHPSIClient3Secure F setup :=
-  dhpsiClient3Secure_of_hdesc F setup hDDH hdesc
-
-/-- Under `DDH` with polynomially bounded sampled group descriptions, 2-message word-level
-`DH-PSI` achieves adaptive ROM semi-honest server security. -/
-theorem dhpsiServer2Secure {F : DecodablePrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc}
-    (hDDH : F.toPrimeOrderGroupFamily.DDH setup)
-    (hdesc : ∃ c k : ℕ, ∀ n, ∀ d ∈ (setup n).support, (F.encDesc d).length ≤ c * (n + 1) ^ k) :
-    DHPSIServer2Secure F setup :=
-  dhpsiServer2Secure_of_hdesc F setup hDDH hdesc
-
-/-- Under `DDH` with polynomially bounded sampled group descriptions, 3-message word-level
-`DH-PSI` achieves adaptive ROM semi-honest server security. -/
-theorem dhpsiServer3Secure {F : DecodablePrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc}
-    (hDDH : F.toPrimeOrderGroupFamily.DDH setup)
-    (hdesc : ∃ c k : ℕ, ∀ n, ∀ d ∈ (setup n).support, (F.encDesc d).length ≤ c * (n + 1) ^ k) :
-    DHPSIServer3Secure F setup :=
-  dhpsiServer3Secure_of_hdesc F setup hDDH hdesc
-
-end Cslib.Crypto.PrimeOrderGroupFamily.DDH

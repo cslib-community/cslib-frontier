@@ -10,16 +10,12 @@ module
 public import CslibFrontier.Crypto.Protocols.DHPSI.Security.Defs
 public import CslibFrontier.Computability.Probabilistic.Oracle.RunState
 public import CslibFrontier.Computability.Probabilistic.UniformNat.ModIndex
-public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Protocols.DHPSI.Security.Oracle
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Foundations.Data.List.Lookup
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.SuppCases
@@ -669,7 +665,7 @@ theorem runWith_dhpsiUnifiedOracle_inv (F : DecodablePrimeOrderGroupFamily)
         exact ⟨hi'', hs', hsub⟩
       · simp only [hf, Bool.false_eq_true, ↓reduceIte] at hres
         supp_cases hres with ⟨t, rfl, rfl⟩
-        exact ⟨hi'', fun e he => (List.mem_cons.mp he).elim (fun h => by subst h; simp) (hs' e),
+        exact ⟨hi'', fun e he => (List.mem_cons.mp he).elim (fun h => h ▸ by simp) (hs' e),
           fun e he => List.mem_cons_of_mem _ (hsub e he)⟩)
     p st ⟨hi, hs, fun _ h => h⟩ r st' hm
 

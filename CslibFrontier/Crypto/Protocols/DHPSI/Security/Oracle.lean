@@ -12,17 +12,13 @@ public import CslibFrontier.Languages.Probabilistic.RandomOracle.Birthday
 import CslibFrontier.Computability.Probabilistic.Oracle.RunState
 import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
-import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.CloseTo.UntilBad
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.SortedAssoc
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
-import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.PPT
@@ -76,35 +72,12 @@ namespace Cslib.Crypto.Protocols.DHPSI
 open Cslib.Probability Cslib.RandomOracle Cslib.Interactive Turing.MultiTapeTM OracleComp
 open scoped NNReal ENNReal Cslib.Probability.PMF
 
-/-! ### General PMF and `dhpsiQueryHashes` execution helpers -/
+/-! ### `dhpsiQueryHashes` execution helpers -/
 
 private noncomputable abbrev dhpsiHashListComp (limit : ℕ) (ls : List (List Bool)) :
     FunctionOracleComp Unit (List (List Bool × List Bool)) :=
   ls.mapM fun x => (x, ·) <$> (List.take limit <$>
     ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), x))
-
-/-- Congruence for `List.mapM` over `PMF` on list elements. -/
-theorem mapM_pmf_congr {α β : Type} {xs : List α} {f g : α → PMF β}
-    (h : ∀ x ∈ xs, f x = g x) : xs.mapM f = xs.mapM g := by
-  induction xs with
-  | nil => rfl
-  | cons x xs ih =>
-    simp only [List.mapM_cons, Bind.bind, Pure.pure]
-    rw [h x List.mem_cons_self, ih fun y hy => h y (List.mem_cons_of_mem _ hy)]
-
-/-- Mapping a constant `PMF` over a list yields `PMF.iid` converted via `List.ofFn`. -/
-theorem list_mapM_const_eq_iid {α β : Type} (xs : List α) (μ : PMF β) :
-    xs.mapM (fun _ => μ) = (PMF.iid μ xs.length).map List.ofFn := by
-  induction xs with
-  | nil => simp [PMF.iid, Pure.pure]
-  | cons x xs ih =>
-    simp only [List.mapM_cons, List.length_cons, PMF.iid, Bind.bind, Pure.pure, ih,
-      PMF.bind_map, PMF.map_bind]
-    refine congrArg (PMF.bind μ) (funext fun b => ?_)
-    rw [PMF.map_comp, ← PMF.bind_pure_comp]
-    congr 1
-    funext f
-    simp [Function.comp_def, List.ofFn_succ]
 
 /-- Querying the empty list with `dhpsiQueryHashes` does not modify the oracle state. -/
 @[simp]

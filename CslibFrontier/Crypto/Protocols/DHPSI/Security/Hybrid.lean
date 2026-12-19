@@ -11,14 +11,11 @@ public import CslibFrontier.Crypto.Protocols.DHPSI.Security.Hybrid.Oracle
 import CslibFrontier.Crypto.Protocols.DHPSI.Security.Oracle
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Game.Statistical
-import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Foundations.Control.Monad.MapM
 import CslibFrontier.Foundations.Data.List.SortedAssoc
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
@@ -197,7 +194,7 @@ private theorem dhpsiSpecStage2_unified_eq_relate (F : DecodablePrimeOrderGroupF
         dhpsiSpecStage3_unified_eq_relate F spec d idx (gOf rw) hi₂)
     · rw [PMF.bind_comm]
       exact Probability.PMF.bind_congr_on_support _ _ _ fun ⟨b, st'⟩ hrel =>
-        congrArg (PMF.bind · _) (mapM_pmf_congr fun y _ =>
+        congrArg (PMF.bind · _) (List.mapM_congr_left fun y _ =>
           dhpsiUnifiedRandWord_eq_exactRandWord F d isReal a cRand hi₂ hrel y)
   · have hsim := congrArg (PMF.bind · fun z => K z.2)
       (runWith_dhpsiUnifiedOracle_to_exact_from F d idx
@@ -288,7 +285,7 @@ private theorem bind_mapM_single_special {α β γ : Type} (μ : PMF α) (sp : �
       change (μ.bind fun c => (ys.mapM (f c)).map (b :: ·)) = (ys.mapM g).map (b :: ·)
       rw [← PMF.map_bind, ih hc]
     · simp only [hy, ↓reduceIte] at hc
-      have hrest : ∀ c, ys.mapM (f c) = ys.mapM g := fun c => mapM_pmf_congr fun x hx =>
+      have hrest : ∀ c, ys.mapM (f c) = ys.mapM g := fun c => List.mapM_congr_left fun x hx =>
         hnormal x (Bool.eq_false_iff.mpr fun hxt => by
           have := List.countP_pos_iff.mpr ⟨x, hx, hxt⟩; omega) c
       obtain ⟨hfc, hgy⟩ := hspecial y hy
@@ -461,7 +458,7 @@ private theorem dhpsiUnifiedRandWord_false_eq_hybridRandWord (F : DecodablePrime
   refine (bind_mapM_single_special (PMF.uniformOfFintype (ZMod (F.order d))) sp
       (fun cRand y => dhpsiUnifiedRandWord F d false a cRand st y) target
       (fun s => F.encode d (s • F.generator d)) (fun y hy_sp _ => ?_) (fun y hy_sp => ?_)
-      ys hcount).trans (mapM_pmf_congr fun y hy => by dsimp only [target]; simp [hmem y hy])
+      ys hcount).trans (List.mapM_congr_left fun y hy => by dsimp only [target]; simp [hmem y hy])
   · by_cases hy : y ∈ st.map DHPSIROEntry.query
     · simp only [target, hy, ↓reduceIte]
       exact dhpsiUnifiedRandWord_eq_hybrid_of_not_isAt F d false a _ hi hs hy hy_sp
@@ -596,7 +593,7 @@ private theorem dhpsiSpecUnifiedGame_diff_eq_hybrid (F : DecodablePrimeOrderGrou
       Probability.PMF.bind_congr_on_support _ _ _ fun ⟨_, st₂⟩ hm₂ => by
         obtain ⟨hi₂, _, hsub, hmem_r⟩ :=
           dhpsiStage2_unified_support_spec F spec idx d choice hi₁ hs₁ hm₂
-        exact congrArg (PMF.bind · _) (mapM_pmf_congr fun y hy =>
+        exact congrArg (PMF.bind · _) (List.mapM_congr_left fun y hy =>
           dhpsiHybridRandWord_idx_eq_succ_of_hasAtInKeep F spec d a choice hi₂ hsub hkeep
             hmem_k hmem_r hy)
     change (0 : ℝ) = (stgH (idx + 1) true).toReal - (stgH idx true).toReal
@@ -621,7 +618,7 @@ private theorem dhpsiSpecUnifiedGame_diff_eq_hybrid (F : DecodablePrimeOrderGrou
         exact congrArg (PMF.bind · _) (dhpsiUnifiedRandWord_false_eq_hybridRandWord F d a hi₂ hs₂
           (spec.hrand_nodup choice) hmem_r)
       · exact (congrArg (PMF.bind _) (funext fun cRand => congrArg (PMF.bind · _)
-          (mapM_pmf_congr fun y hy =>
+          (List.mapM_congr_left fun y hy =>
             dhpsiUnifiedRandWord_true_eq_hybridRandWord F d a cRand hi₂ hs₂
               (hmem_r y hy)))).trans (PMF.bind_const _ _)
     rw [hSide true, hSide false]
@@ -695,7 +692,7 @@ theorem dhpsiHybridGame_top_eq (F : DecodablePrimeOrderGroupFamily) {V : Type}
   have hmap : (spec.randQueries choice).mapM (dhpsiHybridRandWord F d a st₂ L) =
       PMF.pure ((spec.randQueries choice).map fun y =>
         dhpsiBlindWord F d a.val ((st₂.lookup ((), y)).getD [])) := by
-    refine (mapM_pmf_congr fun y hy => ?_).trans List.mapM_pure
+    refine (List.mapM_congr_left fun y hy => ?_).trans List.mapM_pure
     rcases List.mem_map.mp (hfst ▸ hy) with ⟨p, hp, rfl⟩
     have hlt : dhpsiQueryRank st₂ p.1 < L := by
       unfold dhpsiQueryRank
@@ -703,6 +700,19 @@ theorem dhpsiHybridGame_top_eq (F : DecodablePrimeOrderGroupFamily) {V : Type}
         by simp⟩).trans_le (by simpa using hlen)
     simp [dhpsiHybridRandWord, hlt]
   rw [hmap, PMF.pure_bind]
+
+private theorem list_mapM_const_eq_iid {α β : Type} (xs : List α) (μ : PMF β) :
+    xs.mapM (fun _ => μ) = (PMF.iid μ xs.length).map List.ofFn := by
+  induction xs with
+  | nil => simp [PMF.iid, Pure.pure]
+  | cons x xs ih =>
+    simp only [List.mapM_cons, List.length_cons, PMF.iid, Bind.bind, Pure.pure, ih,
+      PMF.bind_map, PMF.map_bind]
+    refine congrArg (PMF.bind μ) (funext fun b => ?_)
+    rw [PMF.map_comp, ← PMF.bind_pure_comp]
+    congr 1
+    funext f
+    simp [Function.comp_def, List.ofFn_succ]
 
 /-- At threshold `0`, `dhpsiHybridGame` discards the Stage-2 `randQueries` calls and samples
 `|randQueries|` independent uniform encoded group elements. -/
