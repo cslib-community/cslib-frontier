@@ -3370,7 +3370,6 @@ public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.One9992
 public import CslibFrontier.Foundations.Data.Code.MacWilliams
 public import CslibFrontier.Crypto.Protocols.ProxySignature.Concrete
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.CertifiedSources
-public import CslibFrontier.Computability.WordRAM.Randomized.GuessFrame.Pipeline
 public import CslibFrontier.GameTheory.ResourceAllocation.NetworkUtilityMax.PropFair
 public import CslibFrontier.Computability.PCP.AffineWordComparison
 public import CslibFrontier.Logics.Propositional.CSP.Edge.Walk.Boundary
