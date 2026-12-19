@@ -12227,6 +12227,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Comparison.OrderPolyTi
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctMicroChain.Ops
 public import CslibFrontier.GameTheory.Cooperative.FacilityLocationLowerBound
 public import CslibFrontier.Algorithms.Lean.StableMatching.Lattice
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.LabelCopying
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.RotForm
 public import CslibFrontier.Computability.Complexity.Classes.AWPP.OracleWeights
 public import CslibFrontier.Computability.WordRAM.ArraySum

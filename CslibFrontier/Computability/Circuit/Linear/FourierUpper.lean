@@ -14,6 +14,7 @@ public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.FieldTheory.IsAlgClosed.Basic
 import CslibFrontier.Foundations.Data.ZMod.Basic
+import Mathlib.RingTheory.RootsOfUnity.AlgebraicallyClosed
 
 /-!
 # Upper bounds and unconditional linear lower bounds for batched finite abelian Fourier transforms
@@ -27,8 +28,6 @@ the unconditional linear rank lower bound `J * n ≤ linearComplexity (batchMatr
 * `Cslib.Circuits.linearComplexity_inverseFourierMatrix`,
   `Cslib.Circuits.FourierBlock.linearComplexity_matrix`: forward and normalized inverse transforms
   have identical `linearComplexity`.
-* `Cslib.Circuits.linearComplexity_le_card_mul_pred`: any `m × n` matrix has
-  `linearComplexity M ≤ m * (n - 1)`.
 * `Cslib.Circuits.linearComplexity_dftMatrix_mul_le`,
   `Cslib.Circuits.linearComplexity_dftMatrix_two_pow_le`,
   `Cslib.Circuits.linearComplexity_dftMatrix_three_pow_le`: Cooley–Tukey recursion and exact
@@ -38,7 +37,7 @@ the unconditional linear rank lower bound `J * n ≤ linearComplexity (batchMatr
 * `Cslib.Circuits.linearComplexity_batchMatrix_le_of_isAlgClosed`: via Rader's reduction to a
   circulant matrix and smooth-power padded convolution (radix-2 if `char ≠ 2`, radix-3 if
   `char = 2`), every batch over an algebraically closed field satisfies
-  `linearComplexity (batchMatrix B) ≤ 75 * (J * n) * (1 + log₂ n)`.
+  `linearComplexity (batchMatrix B) ≤ 75 * (J * n) * log₂ n`.
 * `Cslib.Circuits.batchFourier_card_le`: unconditionally over every splitting field,
   `J * n ≤ linearComplexity (batchMatrix B)`.
 
@@ -108,125 +107,19 @@ theorem FourierBlock.linearComplexity_matrix {K : Type*} [Field K] {n : ℕ}
   · rw [linearComplexity_reindex, linearComplexity_inverseFourierMatrix B.admissible]
   · rw [linearComplexity_reindex]
 
-private theorem linearComplexity_fin_one_col {K O : Type*} [CommSemiring K] [Fintype O]
-    (M : Matrix O (Fin 1) K) : linearComplexity M = 0 := by
-  apply Nat.eq_zero_of_le_zero
-  let U : Matrix O (Fin 1) K :=
-    (1 : Matrix (Fin 1) (Fin 1) K).submatrix (fun _ => 0) (Function.Embedding.refl _)
-  have hM : M = Matrix.of fun o i => M o 0 * (1 * U o i) := by
-    ext o i
-    fin_cases i
-    simp [U, Matrix.one_apply]
-  rw [hM]
-  exact (linearComplexity_diagonal_le U _ _).trans
-    ((linearComplexity_submatrix_le _ _ _).trans (by simp))
-
-/-- Any matrix whose nonzero entries all lie in a single column has `linearComplexity = 0`. -/
-theorem linearComplexity_eq_zero_of_single_col {K O I : Type*} [CommSemiring K] [Fintype O]
-    [Fintype I] (M : Matrix O I K) (i₀ : I) (h : ∀ o i, i ≠ i₀ → M o i = 0) :
-    linearComplexity M = 0 := by
-  classical
-  apply Nat.eq_zero_of_le_zero
-  let col : Matrix O (Fin 1) K := Matrix.of fun o _ => M o i₀
-  let row : Matrix (Fin 1) I K :=
-    (1 : Matrix I I K).submatrix (fun _ => i₀) (Function.Embedding.refl I)
-  have hfac : M = col * row := by
-    ext o i
-    by_cases hi : i = i₀
-    · subst hi; simp [col, row, Matrix.mul_apply, Matrix.one_apply]
-    · simp [col, row, Matrix.mul_apply, h o i hi, Ne.symm hi]
-  rw [hfac]
-  refine (linearComplexity_mul_le col row).trans ?_
-  rw [linearComplexity_fin_one_col col, zero_add]
-  exact (linearComplexity_submatrix_le _ _ _).trans (by simp)
-
-private theorem linearComplexity_fin_le_card_mul_pred {K O : Type*} [CommSemiring K] [Fintype O] :
-    ∀ {n : ℕ} (M : Matrix O (Fin n) K), linearComplexity M ≤ Fintype.card O * (n - 1)
-  | 0, M => by
-    have hM : M = 0 := by ext o i; exact i.elim0
-    rw [hM, linearComplexity_zero]
-    exact Nat.zero_le _
-  | 1, M => by
-    rw [linearComplexity_fin_one_col M]
-    exact Nat.zero_le _
-  | n + 2, M => by
-    let M₀ : Matrix O (Fin (n + 1)) K := Matrix.of fun o i => M o i.castSucc
-    let P₀ : Matrix (Fin (n + 1)) (Fin (n + 2)) K :=
-      (1 : Matrix (Fin (n + 2)) (Fin (n + 2)) K).submatrix Fin.castSucc (Function.Embedding.refl _)
-    let M₁ : Matrix O (Fin 1) K := Matrix.of fun o _ => M o (Fin.last (n + 1))
-    let P₁ : Matrix (Fin 1) (Fin (n + 2)) K :=
-      (1 : Matrix (Fin (n + 2)) (Fin (n + 2)) K).submatrix
-        (fun _ => Fin.last (n + 1)) (Function.Embedding.refl _)
-    have hsplit : M = M₀ * P₀ + M₁ * P₁ := by
-      ext o j
-      refine Fin.lastCases ?_ (fun j' => ?_) j
-      · simp only [Matrix.add_apply, Matrix.mul_apply, M₀, P₀, M₁, P₁, Matrix.of_apply,
-          Matrix.submatrix_apply, Function.Embedding.refl_apply, Matrix.one_apply,
-          Fin.castSucc_ne_last, ↓reduceIte, mul_zero, Finset.sum_const_zero, zero_add,
-          Fin.sum_univ_one, mul_one]
-      · simp only [Matrix.add_apply, Matrix.mul_apply, M₀, P₀, M₁, P₁, Matrix.of_apply,
-          Matrix.submatrix_apply, Function.Embedding.refl_apply, Matrix.one_apply,
-          Fin.castSucc_inj, mul_ite, mul_one, mul_zero, Finset.sum_ite_eq', Finset.mem_univ,
-          ↓reduceIte, Fin.sum_univ_one, (Fin.castSucc_ne_last j').symm, add_zero]
-    have hP₀ : linearComplexity P₀ = 0 :=
-      Nat.eq_zero_of_le_zero ((linearComplexity_submatrix_le _ _ _).trans (by simp))
-    have hP₁ : linearComplexity P₁ = 0 :=
-      Nat.eq_zero_of_le_zero ((linearComplexity_submatrix_le _ _ _).trans (by simp))
-    have hL₀ : linearComplexity (M₀ * P₀) ≤ Fintype.card O * n := by
-      refine (linearComplexity_mul_le M₀ P₀).trans ?_
-      rw [hP₀, add_zero]
-      exact linearComplexity_fin_le_card_mul_pred M₀
-    have hL₁ : linearComplexity (M₁ * P₁) = 0 := by
-      apply Nat.eq_zero_of_le_zero
-      refine (linearComplexity_mul_le M₁ P₁).trans ?_
-      rw [linearComplexity_fin_one_col M₁, hP₁]
-    rw [hsplit]
-    calc
-      linearComplexity (M₀ * P₀ + M₁ * P₁) ≤
-          linearComplexity (M₀ * P₀) + linearComplexity (M₁ * P₁) + Fintype.card O :=
-        linearComplexity_add_le _ _
-      _ ≤ Fintype.card O * n + 0 + Fintype.card O := Nat.add_le_add_right
-        (Nat.add_le_add hL₀ (le_of_eq hL₁)) _
-      _ = Fintype.card O * (n + 2 - 1) := by
-        simp only [show n + 2 - 1 = n + 1 by omega]
-        ring
-
-/-- Any finite matrix `M : Matrix O I K` has `linearComplexity M ≤ |O| * (|I| - 1)`. -/
-theorem linearComplexity_le_card_mul_pred {K O I : Type*} [CommSemiring K] [Fintype O] [Fintype I]
-    (M : Matrix O I K) :
-    linearComplexity M ≤ Fintype.card O * (Fintype.card I - 1) := by
-  let M' := Matrix.reindex (Equiv.refl O) (Fintype.equivFin I) M
-  rw [← linearComplexity_reindex M (Equiv.refl O) (Fintype.equivFin I)]
-  exact linearComplexity_fin_le_card_mul_pred M'
-
-/-- Any rank-one matrix `Matrix.of (fun o i => u o * v i)` has
-`linearComplexity ≤ Fintype.card I - 1`. -/
-theorem linearComplexity_rankOne_le {K O I : Type*} [CommSemiring K] [Fintype O] [Fintype I]
-    (u : O → K) (v : I → K) :
-    linearComplexity (Matrix.of fun o i => u o * v i) ≤ Fintype.card I - 1 := by
-  let U : Matrix O (Fin 1) K := Matrix.of fun o _ => u o
-  let V : Matrix (Fin 1) I K := Matrix.of fun _ i => v i
-  have hfac : Matrix.of (fun o i => u o * v i) = U * V := by
-    ext o i
-    simp [U, V, Matrix.mul_apply]
-  rw [hfac]
-  refine (linearComplexity_mul_le U V).trans ?_
-  rw [linearComplexity_fin_one_col U, zero_add]
-  simpa using linearComplexity_le_card_mul_pred V
-
 end SymmetryAndElementary
 
 section CooleyTukey
 
 /-- Cooley–Tukey complexity recursion for `dftMatrix (a * b) ω` when `ω ^ (a * b) = 1`. -/
 theorem linearComplexity_dftMatrix_mul_le {K : Type*} [CommRing K] {a b : ℕ}
-    (ha : 0 < a) (hb : 0 < b) {ω : K} (hω : ω ^ (a * b) = 1) :
+    {ω : K} (hω : ω ^ (a * b) = 1) :
     linearComplexity (dftMatrix (a * b) ω) ≤
       a * linearComplexity (dftMatrix b (ω ^ a)) + b * linearComplexity (dftMatrix a (ω ^ b)) := by
   let eOut : Fin a × Fin b ≃ Fin (a * b) :=
     (Equiv.prodComm (Fin a) (Fin b)).trans (finProdFinEquiv.trans (finCongr (Nat.mul_comm b a)))
   let eIn : Fin a × Fin b ≃ Fin (a * b) := finProdFinEquiv
-  have hfac := dftMatrix_mul_factorization ha hb hω
+  have hfac := dftMatrix_mul_factorization hω
   rw [← linearComplexity_reindex (dftMatrix (a * b) ω) eOut.symm eIn.symm, hfac]
   let L := Matrix.reindex (Equiv.prodComm (Fin b) (Fin a)) (Equiv.prodComm (Fin b) (Fin a))
     (Matrix.blockDiagonal fun _ : Fin a => dftMatrix b (ω ^ a))
@@ -252,8 +145,7 @@ theorem linearComplexity_dftMatrix_mul_le {K : Type*} [CommRing K] {a b : ℕ}
 `linearComplexity (dftMatrix b ζ) ≤ c * b`, then
 `linearComplexity (dftMatrix (b ^ k) ω) ≤ c * k * b ^ k` whenever `ω ^ (b ^ k) = 1`. -/
 theorem linearComplexity_dftMatrix_pow_le {K : Type*} [CommRing K]
-    {b c : ℕ} (hb : 0 < b)
-    (hbase : ∀ ζ : K, ζ ^ b = 1 → linearComplexity (dftMatrix b ζ) ≤ c * b) :
+    {b c : ℕ} (hbase : ∀ ζ : K, ζ ^ b = 1 → linearComplexity (dftMatrix b ζ) ≤ c * b) :
     ∀ (k : ℕ) {ω : K}, ω ^ (b ^ k) = 1 →
       linearComplexity (dftMatrix (b ^ k) ω) ≤ c * k * b ^ k
   | 0, ω, _ => by
@@ -266,8 +158,8 @@ theorem linearComplexity_dftMatrix_pow_le {K : Type*} [CommRing K]
         dftMatrix (b * b ^ k) ω := by
       ext i j; simp [dftMatrix, Matrix.reindex_apply]
     rw [← linearComplexity_reindex (dftMatrix (b ^ (k + 1)) ω) (finCongr hpow) (finCongr hpow), hre]
-    have hstep := linearComplexity_dftMatrix_mul_le hb (Nat.pow_pos hb) hω'
-    have hih := linearComplexity_dftMatrix_pow_le hb hbase k (ω := ω ^ b)
+    have hstep := linearComplexity_dftMatrix_mul_le hω'
+    have hih := linearComplexity_dftMatrix_pow_le hbase k (ω := ω ^ b)
       (by rw [← pow_mul]; exact hω')
     have hb_step := hbase (ω ^ (b ^ k)) (by rw [← pow_mul, mul_comm]; exact hω')
     calc
@@ -283,7 +175,7 @@ theorem linearComplexity_dftMatrix_pow_le {K : Type*} [CommRing K]
 theorem linearComplexity_dftMatrix_two_pow_le {K : Type*} [CommRing K]
     (k : ℕ) {ω : K} (hω : ω ^ (2 ^ k) = 1) :
     linearComplexity (dftMatrix (2 ^ k) ω) ≤ k * 2 ^ k := by
-  simpa using linearComplexity_dftMatrix_pow_le (b := 2) (c := 1) (by decide)
+  simpa using linearComplexity_dftMatrix_pow_le (b := 2) (c := 1)
     (fun ζ _ => by simpa using linearComplexity_le_card_mul_pred (dftMatrix 2 ζ)) k hω
 
 /-- Radix-3 FFT upper bound: `linearComplexity (dftMatrix (3 ^ k) ω) ≤ 2 * k * 3 ^ k` whenever
@@ -291,7 +183,7 @@ theorem linearComplexity_dftMatrix_two_pow_le {K : Type*} [CommRing K]
 theorem linearComplexity_dftMatrix_three_pow_le {K : Type*} [CommRing K]
     (k : ℕ) {ω : K} (hω : ω ^ (3 ^ k) = 1) :
     linearComplexity (dftMatrix (3 ^ k) ω) ≤ 2 * k * 3 ^ k :=
-  linearComplexity_dftMatrix_pow_le (b := 3) (c := 2) (by decide)
+  linearComplexity_dftMatrix_pow_le (b := 3) (c := 2)
     (fun ζ _ => by simpa using linearComplexity_le_card_mul_pred (dftMatrix 3 ζ)) k hω
 
 /-- Real-valued radix-3 FFT upper bound matching the logarithmic scale `2 * 3^k * log₂(3^k)`. -/
@@ -363,7 +255,7 @@ theorem linearComplexity_dftMatrix_le_of_prime_bound {K : Type*} [CommRing K] {C
           p * linearComplexity (dftMatrix m (ζ ^ p)) +
             m * linearComplexity (dftMatrix p (ζ ^ m)) := by
         rw [← linearComplexity_reindex (dftMatrix n ζ) (finCongr hpm.symm) (finCongr hpm.symm), hre]
-        exact linearComplexity_dftMatrix_mul_le hp.pos hm_pos (by rw [hpm]; exact hζ.pow_eq_one)
+        exact linearComplexity_dftMatrix_mul_le (by rw [hpm]; exact hζ.pow_eq_one)
       have hζm : IsPrimitiveRoot (ζ ^ p) m := by
         simpa [m] using hζ.pow_of_dvd hp.ne_zero hpdvd
       have hζp : IsPrimitiveRoot (ζ ^ m) p := by
@@ -586,16 +478,7 @@ theorem linearComplexity_circulant_le_two_mul_dft {K : Type*} [Field K] {m L : �
     _ = 2 * linearComplexity (dftMatrix L ω) := by
       rw [linearComplexity_inverseDftMatrix, linearComplexity_diagonal, add_zero, two_mul]
 
-private theorem pow_eq_pow_of_zmod_eq {K : Type*} [Field K] {p : ℕ} {ζ : K}
-    (hζ : IsPrimitiveRoot ζ p) {a b : ℕ} (h : (a : ZMod p) = (b : ZMod p)) :
-    ζ ^ a = ζ ^ b := by
-  have hmod : a ≡ b [MOD p] := (ZMod.natCast_eq_natCast_iff a b p).mp h
-  rw [← Nat.mod_add_div a p, ← Nat.mod_add_div b p, pow_add, pow_add, pow_mul, pow_mul,
-    hζ.pow_eq_one, one_pow, one_pow, mul_one, mul_one, hmod]
-
-/-- Any prime `p` has a generator `g : (ZMod p)ˣ` with `orderOf g = p - 1` whose powers
-enumerate `(ZMod p)ˣ` via `Fin (p - 1)`. -/
-theorem exists_generator_equiv_units_zmod {p : ℕ} (hp : p.Prime) :
+private theorem exists_generator_equiv_units_zmod {p : ℕ} (hp : p.Prime) :
     ∃ (g : (ZMod p)ˣ) (eU : Fin (p - 1) ≃ (ZMod p)ˣ),
       orderOf g = p - 1 ∧ ∀ k, eU k = g ^ k.val := by
   have : Fact p.Prime := ⟨hp⟩
@@ -669,7 +552,7 @@ theorem exists_circulant_rader_le {K : Type*} [Field K] {p : ℕ} (hp : p.Prime)
         have hc_ne : eCol (Sum.inr l) ≠ 0 := htoFin_ne (eUinv l)
         simp only [hr_ne, hc_ne, ↓reduceIte, ne_eq, not_false_eq_true, and_false, zero_add,
           Matrix.fromBlocks_apply₂₂, Matrix.circulant_apply, v]
-        refine pow_eq_pow_of_zmod_eq hζ ?_
+        refine pow_eq_pow_of_modEq ((ZMod.natCast_eq_natCast_iff _ _ p).mp ?_) hζ.pow_eq_one
         have hcast (x : Fin p) : (x.val : ZMod p) = ZMod.finEquiv p x :=
           (ZMod.finEquiv_eq_natCast x).symm
         rw [Nat.cast_mul, hcast, hcast, hcast]
@@ -683,9 +566,7 @@ theorem exists_circulant_rader_le {K : Type*} [Field K] {p : ℕ} (hp : p.Prime)
           · rw [Nat.sub_add_cancel h]
           · rw [show p - 1 + k.val - l.val + l.val = (p - 1) + k.val by omega]; simp [Nat.ModEq]
         have hmul : g ^ (k - l).val * g ^ l.val = g ^ k.val := by
-          rw [← pow_add, ← Nat.mod_add_div ((k - l).val + l.val) (p - 1),
-            ← Nat.mod_add_div k.val (p - 1), pow_add, pow_add, pow_mul, pow_mul, hgm,
-            one_pow, one_pow, mul_one, mul_one, hkl]
+          rw [← pow_add, pow_eq_pow_of_modEq hkl hgm]
         rw [← hmul, mul_inv_cancel_right]
   have hR : linearComplexity R ≤ p - 1 := by
     simpa [R, Fintype.card_fin] using linearComplexity_rankOne_le
@@ -701,57 +582,6 @@ theorem exists_circulant_rader_le {K : Type*} [Field K] {p : ℕ} (hp : p.Prime)
   have h2 := linearComplexity_add_le C M₁
   simp only [Fintype.card_fin] at h1 h2
   omega
-
-/-- Every algebraically closed field contains a primitive `L`-th root of unity whenever `0 < L`
-and `(L : K) ≠ 0`. -/
-theorem exists_isPrimitiveRoot_of_isAlgClosed {K : Type*} [Field K] [IsAlgClosed K]
-    {L : ℕ} (hL : 0 < L) (hchar : (L : K) ≠ 0) :
-    ∃ ω : K, IsPrimitiveRoot ω L := by
-  classical
-  have : NeZero L := ⟨hL.ne'⟩
-  have hsep : (Polynomial.X ^ L - 1 : Polynomial K).Separable := by
-    simpa [map_one] using Polynomial.separable_X_pow_sub_C (1 : K) hchar one_ne_zero
-  have hsplits : (Polynomial.X ^ L - 1 : Polynomial K).Splits := IsAlgClosed.splits _
-  have hdeg : (Polynomial.X ^ L - 1 : Polynomial K).natDegree = L := by
-    simpa [map_one] using Polynomial.natDegree_X_pow_sub_C (n := L) (a := (1 : K))
-  have hcard_roots : (Polynomial.X ^ L - 1 : Polynomial K).roots.toFinset.card = L := by
-    rw [Multiset.toFinset_card_of_nodup (Polynomial.nodup_roots hsep),
-      ← hsplits.natDegree_eq_card_roots, hdeg]
-  have hne : (Polynomial.X ^ L - 1 : Polynomial K) ≠ 0 := by
-    intro hz
-    have := congrArg Polynomial.natDegree hz
-    rw [hdeg, Polynomial.natDegree_zero] at this
-    exact hL.ne' this
-  let toRoot : {x : K // x ∈ (Polynomial.X ^ L - 1 : Polynomial K).roots.toFinset} ≃
-      rootsOfUnity L K :=
-    { toFun := fun x =>
-        have hx : x.val ^ L = 1 := by
-          have hm := (Polynomial.mem_roots hne).mp (Multiset.mem_toFinset.mp x.property)
-          simp only [Polynomial.IsRoot.def, Polynomial.eval_sub, Polynomial.eval_pow,
-            Polynomial.eval_X, Polynomial.eval_one, sub_eq_zero] at hm
-          exact hm
-        have hx0 : x.val ≠ 0 := fun hz => by
-          rw [hz, zero_pow hL.ne'] at hx; exact zero_ne_one hx
-        ⟨Units.mk0 x.val hx0, (mem_rootsOfUnity L _).mpr (Units.ext (by simpa using hx))⟩
-      invFun := fun u =>
-        ⟨(u.val : K), Multiset.mem_toFinset.mpr ((Polynomial.mem_roots hne).mpr (by
-          have huL : (u.val : K) ^ L = 1 := by
-            simpa using congrArg Units.val ((mem_rootsOfUnity L u.val).mp u.property)
-          simp [Polynomial.IsRoot.def, huL]))⟩
-      left_inv := fun x => Subtype.ext rfl
-      right_inv := fun u => Subtype.ext (Units.ext rfl) }
-  let : Fintype (rootsOfUnity L K) := Fintype.ofEquiv _ toRoot
-  have hcardU : Fintype.card (rootsOfUnity L K) = L := by
-    rw [← Fintype.card_congr toRoot, Fintype.card_coe, hcard_roots]
-  have : IsCyclic (rootsOfUnity L K) := rootsOfUnity.isCyclic K L
-  obtain ⟨u, hu⟩ := IsCyclic.exists_generator (α := rootsOfUnity L K)
-  have hord : orderOf u = L :=
-    (orderOf_eq_card_of_forall_mem_zpowers hu).trans (by rw [Nat.card_eq_fintype_card, hcardU])
-  refine ⟨(u.val : K), IsPrimitiveRoot.iff_orderOf.mpr ?_⟩
-  let φ : rootsOfUnity L K →* K := (Units.coeHom K).comp (rootsOfUnity L K).subtype
-  have hφ_inj : Function.Injective φ := fun a b h => Subtype.ext (Units.ext h)
-  change orderOf (φ u) = L
-  rw [orderOf_injective φ hφ_inj u, hord]
 
 private theorem linearComplexity_dftMatrix_prime_of_radix {K : Type*} [Field K] [IsAlgClosed K]
     {p b c : ℕ} (hp : p.Prime) (hp3 : 3 ≤ p) (hb : 2 ≤ b) (hbK : (b : K) ≠ 0)
@@ -774,7 +604,9 @@ private theorem linearComplexity_dftMatrix_prime_of_radix {K : Type*} [Field K] 
     linarith
   have hcharbk : ((b ^ k : ℕ) : K) ≠ 0 := by rw [Nat.cast_pow]; exact pow_ne_zero k hbK
   have hbk_pos : 0 < b ^ k := Nat.pow_pos (by omega)
-  obtain ⟨ω, hω⟩ := exists_isPrimitiveRoot_of_isAlgClosed (K := K) (L := b ^ k) hbk_pos hcharbk
+  have : NeZero ((b ^ k : ℕ) : K) := ⟨hcharbk⟩
+  have : IsSepClosed K := IsSepClosed.of_isAlgClosed K
+  obtain ⟨ω, hω⟩ := HasEnoughRootsOfUnity.exists_isPrimitiveRoot K (b ^ k)
   have : NeZero (b ^ k) := ⟨hbk_pos.ne'⟩
   have hcirc := linearComplexity_circulant_le_two_mul_dft hleL hω v
   have hfft' := hfft k hω.pow_eq_one
@@ -847,11 +679,9 @@ algebraically closed field `K` (of any characteristic). -/
 theorem linearComplexity_batchMatrix_le_of_isAlgClosed {K : Type*} [Field K] [IsAlgClosed K]
     {J n : ℕ} (B : Fin J → FourierBlock K n) :
     (linearComplexity (batchMatrix B) : ℝ) ≤
-      75 * ((J : ℝ) * (n : ℝ)) * (1 + Real.logb 2 n) := by
-  have h := linearComplexity_batchMatrix_le_of_prime_bound B
-    fun p hp _ ω hω => linearComplexity_dftMatrix_prime_le_isAlgClosed hp hω
-  have hnonneg : (0 : ℝ) ≤ 75 * ((J : ℝ) * (n : ℝ)) := by positivity
-  linarith
+      75 * ((J : ℝ) * (n : ℝ)) * Real.logb 2 n :=
+  linearComplexity_batchMatrix_le_of_prime_bound B
+    fun _ hp _ _ hω => linearComplexity_dftMatrix_prime_le_isAlgClosed hp hω
 
 end RaderAndAlgClosed
 
@@ -903,5 +733,32 @@ theorem batchFourier_bounded_orders_lower {K : Type*} [Field K] {J n N : ℕ}
     _ ≤ (linearComplexity (batchMatrix B) : ℝ) := by linarith
 
 end UnconditionalLower
+
+-- Concrete non-vacuity witness: `dftMatrix 2 (-1 : ℚ)` has exact `linearComplexity = 2` and an
+-- acyclic 2-state realization.
+private example : linearComplexity (dftMatrix 2 (-1 : ℚ)) = 2 ∧
+    Nonempty (AcyclicStateSpace (dftMatrix 2 (-1 : ℚ)) 2) := by
+  have hζ : IsPrimitiveRoot (-1 : ℚ) 2 := IsPrimitiveRoot.neg_one 0 (by norm_num)
+  let B : Fin 1 → FourierBlock ℚ 2 := fun _ =>
+    { G := ZMod 2
+      admissible := admissible_zmod hζ
+      points := (ZMod.finEquiv 2).toEquiv
+      frequencies := cyclicCharacterEquiv hζ
+      inverse := false }
+  have hMat : linearComplexity (batchMatrix B) = linearComplexity (dftMatrix 2 (-1 : ℚ)) := by
+    have hre : Matrix.reindex (Equiv.prodUnique (Fin 2) (Fin 1)) (Equiv.prodUnique (Fin 2) (Fin 1))
+        (batchMatrix B) = dftMatrix 2 (-1 : ℚ) := by
+      ext i j
+      simpa [batchMatrix, Matrix.reindex_apply, Matrix.blockDiagonal_apply,
+        FourierBlock.matrix, B] using congrFun (congrFun (reindex_fourierMatrix_zmod hζ) i) j
+    rw [← hre, linearComplexity_reindex]
+  have hlo : 2 ≤ linearComplexity (dftMatrix 2 (-1 : ℚ)) := by
+    simpa [hMat] using batchFourier_card_le B le_rfl
+  have hhi : linearComplexity (dftMatrix 2 (-1 : ℚ)) ≤ 2 := by
+    simpa using linearComplexity_dftMatrix_two_pow_le 1 (ω := (-1 : ℚ)) (by norm_num)
+  have heq : linearComplexity (dftMatrix 2 (-1 : ℚ)) = 2 := le_antisymm hhi hlo
+  refine ⟨heq, ?_⟩
+  exact (congrArg (fun r => Nonempty (AcyclicStateSpace (dftMatrix 2 (-1 : ℚ)) r)) heq).mp
+    (exists_acyclicStateSpace_of_linearComplexity (dftMatrix 2 (-1 : ℚ)))
 
 end Cslib.Circuits

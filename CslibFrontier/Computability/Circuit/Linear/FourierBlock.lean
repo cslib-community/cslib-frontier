@@ -318,10 +318,12 @@ theorem inverseDftMatrix_mul_dftMatrix (hζ : IsPrimitiveRoot ζ n) :
   ext i j
   simp [Matrix.reindex_apply, Matrix.one_apply]
 
-/-- A cyclic DFT diagonalizes every circulant matrix on `ZMod n` (indexed via `Fin n`). -/
-theorem dftMatrix_mul_circulant (hζ : IsPrimitiveRoot ζ n) (v : Fin n → K) :
-    dftMatrix n ζ * Matrix.circulant v =
-      Matrix.diagonal (dftMatrix n ζ *ᵥ v) * dftMatrix n ζ := by
+/-- A cyclic DFT diagonalizes every circulant matrix on `ZMod n` (indexed via `Fin n`) whenever
+`ω ^ n = 1`. -/
+theorem dftMatrix_mul_circulant {R : Type*} [CommRing R] {n : ℕ} [NeZero n] {ω : R}
+    (hω : ω ^ n = 1) (v : Fin n → R) :
+    dftMatrix n ω * Matrix.circulant v =
+      Matrix.diagonal (dftMatrix n ω *ᵥ v) * dftMatrix n ω := by
   ext k j
   rw [Matrix.mul_apply, Matrix.diagonal_mul]
   simp only [dftMatrix, Matrix.of_apply, Matrix.circulant_apply, Matrix.mulVec, dotProduct,
@@ -337,9 +339,9 @@ theorem dftMatrix_mul_circulant (hζ : IsPrimitiveRoot ζ n) (v : Fin n → K) :
     exact (ZMod.natCast_eq_natCast_iff _ _ _).mp h1
   have hmod : k.val * (d + j).val ≡ k.val * (d.val + j.val) [MOD n] :=
     Nat.ModEq.mul_left k.val hadd
-  have hpow : ζ ^ (k.val * (d + j).val) = ζ ^ (k.val * d.val) * ζ ^ (k.val * j.val) := by
-    rw [pow_eq_pow_of_modEq hmod hζ.pow_eq_one, mul_add, pow_add]
-  change ζ ^ (k.val * (d + j).val) * v (d + j - j) = _
+  have hpow : ω ^ (k.val * (d + j).val) = ω ^ (k.val * d.val) * ω ^ (k.val * j.val) := by
+    rw [pow_eq_pow_of_modEq hmod hω, mul_add, pow_add]
+  change ω ^ (k.val * (d + j).val) * v (d + j - j) = _
   rw [add_sub_cancel_right, hpow]
   ring
 
@@ -348,16 +350,16 @@ inverse cyclic DFT. -/
 theorem circulant_eq_inverseDft_mul_diagonal_mul_dft (hζ : IsPrimitiveRoot ζ n) (v : Fin n → K) :
     Matrix.circulant v =
       inverseDftMatrix hζ * Matrix.diagonal (dftMatrix n ζ *ᵥ v) * dftMatrix n ζ := by
-  have h := congrArg (inverseDftMatrix hζ * ·) (dftMatrix_mul_circulant hζ v)
+  have h := congrArg (inverseDftMatrix hζ * ·) (dftMatrix_mul_circulant hζ.pow_eq_one v)
   rw [← Matrix.mul_assoc, inverseDftMatrix_mul_dftMatrix hζ, Matrix.one_mul,
     ← Matrix.mul_assoc] at h
   exact h
 
-/-- Cooley–Tukey factorization of `dftMatrix (a * b) ζ` when `ζ ^ (a * b) = 1`: reindexing rows
+/-- Cooley–Tukey factorization of `dftMatrix (a * b) ω` when `ω ^ (a * b) = 1`: reindexing rows
 by `j₁ + a * j₂` and columns by `x₁ * b + x₂` factors the transform into a block-diagonal
-`dftMatrix a (ζ ^ b)`, a diagonal twiddle layer `ζ ^ (j₁ * x₂)`, and a block-diagonal
-`dftMatrix b (ζ ^ a)`. -/
-theorem dftMatrix_mul_factorization {R : Type*} [CommRing R] {a b : ℕ} (ha : 0 < a) (hb : 0 < b)
+`dftMatrix a (ω ^ b)`, a diagonal twiddle layer `ω ^ (j₁ * x₂)`, and a block-diagonal
+`dftMatrix b (ω ^ a)`. -/
+theorem dftMatrix_mul_factorization {R : Type*} [CommRing R] {a b : ℕ}
     {ω : R} (hω : ω ^ (a * b) = 1) :
     let eOut : Fin a × Fin b ≃ Fin (a * b) :=
       (Equiv.prodComm (Fin a) (Fin b)).trans (finProdFinEquiv.trans (finCongr (Nat.mul_comm b a)))
@@ -367,7 +369,6 @@ theorem dftMatrix_mul_factorization {R : Type*} [CommRing R] {a b : ℕ} (ha : 0
         (Matrix.blockDiagonal fun _ : Fin a => dftMatrix b (ω ^ a))) *
       Matrix.diagonal (fun p : Fin a × Fin b => ω ^ (p.fst.val * p.snd.val)) *
       (Matrix.blockDiagonal fun _ : Fin b => dftMatrix a (ω ^ b)) := by
-  have _ := ha; have _ := hb
   ext ⟨j₁, j₂⟩ ⟨x₁, x₂⟩
   rw [Matrix.reindex_apply, Matrix.submatrix_apply, Matrix.mul_apply, Fintype.sum_prod_type]
   have hinner (k₁ : Fin a) :
