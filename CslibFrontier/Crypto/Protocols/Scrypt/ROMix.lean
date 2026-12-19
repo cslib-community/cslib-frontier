@@ -53,7 +53,7 @@ properties; the parallel random oracle cumulative memory-hardness lower and uppe
   `salsaColumnRound`, `salsaRowRound`, `salsaDoubleRound`, `salsaDoubleRoundInv`, `salsa20Core8`
 * `Cslib.Crypto.Protocols.Scrypt.splitBlocks`, `evenIndexed`, `oddIndexed`, `blockMixWith`,
   `scryptBlockMix`
-* `Cslib.Crypto.Protocols.Scrypt.integerify`, `romixFillTable`, `romixPhase1`, `romixPhase2`,
+* `Cslib.Crypto.Protocols.Scrypt.integerify`, `romixPhase1`, `romixPhase2`,
   `romixWith`, `scryptROMix`
 * `Cslib.Crypto.Protocols.Scrypt.pbkdf2Block`, `pbkdf2With`, `pbkdf2HMACSHA256`,
   `ValidScryptParams`, `scrypt`
@@ -64,7 +64,7 @@ properties; the parallel random oracle cumulative memory-hardness lower and uppe
   `salsaQuarterRound_salsaQuarterRoundInv`, `salsaDoubleRoundInv_salsaDoubleRound`,
   `salsaDoubleRound_salsaDoubleRoundInv`: exact ARX bijectivity of Salsa20 rounds on 32-bit states.
 * `Cslib.Crypto.Protocols.Scrypt.length_salsa20Core8`, `length_blockMixWith`,
-  `length_scryptBlockMix`, `length_romixFillTable`, `romixPhase1_fst`, `romixPhase1_snd`,
+  `length_scryptBlockMix`, `length_romixPhase1_fst`, `romixPhase1_fst_getElem`, `romixPhase1_snd`,
   `length_romixWith`, `length_scryptROMix`, `integerify_mod_pow_eq_take`.
 * `Cslib.Crypto.Protocols.Scrypt.length_pbkdf2With`, `length_pbkdf2HMACSHA256`,
   `take_pbkdf2With`, `take_pbkdf2HMACSHA256`, `length_scrypt`.
