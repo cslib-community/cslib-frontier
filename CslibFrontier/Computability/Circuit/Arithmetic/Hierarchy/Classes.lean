@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Computability.BranchingProgram.Labelled
 public import CslibFrontier.Computability.Circuit.Arithmetic.ComputedWithin
 public import CslibFrontier.Computability.Circuit.Arithmetic.Formula
-public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.AllFields
 public import CslibFrontier.Computability.Circuit.Arithmetic.VNP
+import CslibFrontier.Computability.Circuit.Arithmetic.Separation.AllFields
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 
 /-!
