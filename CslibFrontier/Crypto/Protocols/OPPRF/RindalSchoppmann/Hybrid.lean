@@ -190,13 +190,13 @@ private def matchSumMap {A B : Type} (m : A → Option B) (m' : B → Option A) 
 
 omit [DecidableEq K] [CommRing F] [Fintype F] [DecidableEq F] in
 private theorem matchSumMap_left_inv {A B : Type} (m : A → Option B) (m' : B → Option A)
-    (hm : ∀ a b, m a = some b ↔ m' b = some a) (x : A ⊕ {b : B // m' b = none}) :
+    (hm : ∀ a b, m a = some b → m' b = some a) (x : A ⊕ {b : B // m' b = none}) :
     matchSumMap m' m (matchSumMap m m' x) = x := by
   rcases x with a | ⟨b, hb⟩
   · rw [matchSumMap]
     split
     · next b h =>
-      have h' := (hm a b).mp h
+      have h' := hm a b h
       rw [matchSumMap]
       split <;> simp_all
     · rfl
@@ -219,8 +219,8 @@ private def padIdxEquiv (sIn : RsOpprfSenderInput K F C nS) (rIn : Fin nR → K)
       eq_comm.trans (rsOpprfMatchS_eq_some_iff hrInj i j).symm
   { toFun := matchSumMap (rsOpprfMatchR sIn rIn) (rsOpprfMatchS sIn rIn)
     invFun := matchSumMap (rsOpprfMatchS sIn rIn) (rsOpprfMatchR sIn rIn)
-    left_inv := matchSumMap_left_inv _ _ hm
-    right_inv := matchSumMap_left_inv _ _ fun i j => (hm j i).symm }
+    left_inv := matchSumMap_left_inv _ _ fun j i => (hm j i).mp
+    right_inv := matchSumMap_left_inv _ _ fun i j => (hm j i).mpr }
 
 omit [DecidableEq F] in
 private noncomputable def stage2PadDist
@@ -641,54 +641,6 @@ private theorem cache_rearrange_gt_one
       · exact ⟨(.inl j, col), hidx_all _, rfl⟩
       · exact ⟨(.inr i, col), hidx_all _, rfl⟩
 
-private theorem stage2_gt_one_comm
-    (progOkvs : SeededLinearOKVS K F SeedProg nS mProg)
-    (sIn : RsOpprfSenderInput K F C nS) (rIn : Fin nR → K)
-    (u v : Fin mBase → F) (seedBase : SeedBase) (seedProg : SeedProg)
-    (oprfR : Fin nR → F) (oprfS : Fin nS → F)
-    (c4 : RandomOracle.Cache fun _ : RsOpprfQuery K F => F) :
-    let dist := fun _ : RsOpprfQuery K F => PMF.uniformOfFintype F
-    ((RandomOracle.answerList dist (rsOpprfPrgExpandQueries C oprfS) c4).bind fun c5 =>
-      (PMF.uniformOfFintype (Fin C → Fin mProg → F)).bind fun cosetMask =>
-        (RandomOracle.answerList dist (rsOpprfPrgExpandQueries C oprfR) c5).bind fun c6 =>
-          let padS := rsOpprfExtractPads C oprfS
-            ((rsOpprfPrgExpandQueries C oprfS).map fun q => (c5 q).getD 0)
-          let progTable := progOkvs.cosetEncodeMat seedProg sIn.keys
-            (fun col i => sIn.vals i col + padS i col) cosetMask
-          let padR := rsOpprfExtractPads C oprfR
-            ((rsOpprfPrgExpandQueries C oprfR).map fun q => (c6 q).getD 0)
-          let outR : Fin nR → Fin C → F := fun j =>
-            (opprfEval progOkvs seedProg progTable (padR j) (rIn j)).getD 0
-          PMF.pure ((RsOpprfReceiverView.mk rIn (u, v) seedBase seedProg progTable,
-            (PUnit.unit, outR)), c6)) =
-    (RandomOracle.answerList dist
-        (rsOpprfPrgExpandQueries C oprfS ++ rsOpprfPrgExpandQueries C oprfR) c4).bind fun c6 =>
-      (PMF.uniformOfFintype (Fin C → Fin mProg → F)).map fun cosetMask =>
-        let padS := rsOpprfExtractPads C oprfS
-          ((rsOpprfPrgExpandQueries C oprfS).map fun q => (c6 q).getD 0)
-        let progTable := progOkvs.cosetEncodeMat seedProg sIn.keys
-          (fun col i => sIn.vals i col + padS i col) cosetMask
-        let padR := rsOpprfExtractPads C oprfR
-          ((rsOpprfPrgExpandQueries C oprfR).map fun q => (c6 q).getD 0)
-        let outR : Fin nR → Fin C → F := fun j =>
-          (opprfEval progOkvs seedProg progTable (padR j) (rIn j)).getD 0
-        ((RsOpprfReceiverView.mk rIn (u, v) seedBase seedProg progTable, (PUnit.unit, outR)),
-          c6) := by
-  intro dist
-  rw [RandomOracle.answerList_append, PMF.bind_bind]
-  refine PMF.bind_congr_on_support _ _ _ fun c5 hc5 => ?_
-  obtain ⟨_, hdom5⟩ := RandomOracle.mem_support_answerList dist _ c4 hc5
-  simp only [← PMF.bind_pure_comp, Function.comp_def]
-  rw [PMF.bind_comm]
-  refine PMF.bind_congr_on_support _ _ _ fun c6 hc6 => ?_
-  obtain ⟨hkeep6, _⟩ := RandomOracle.mem_support_answerList dist _ c5 hc6
-  have hmap_eq : (rsOpprfPrgExpandQueries C oprfS).map (fun q => (c5 q).getD 0) =
-      (rsOpprfPrgExpandQueries C oprfS).map (fun q => (c6 q).getD 0) :=
-    List.map_congr_left fun q hq => by
-      obtain ⟨d, hd⟩ := Option.isSome_iff_exists.mp (hdom5 q hq)
-      rw [hd, hkeep6 q d hd]
-  rw [hmap_eq]
-
 private theorem stage2_gt_one_answerList_congr
     (sIn : RsOpprfSenderInput K F C nS) (rIn : Fin nR → K) (hC : ¬ C ≤ 1)
     (oprfR : Fin nR → F) (oprfS_unm : RsOpprfUnmS sIn rIn → F)
@@ -809,8 +761,21 @@ private theorem rsOpprf_stage2_gt_one_of_inj
   simp only [stage2RecvProg, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
     ProbOracleComp.runWith_pure, ProbComp.eval_uniform,
     RandomOracle.runWith_answer_mapM_query dist (0 : F), PMF.bind_map, Function.comp_def]
-  rw [stage2_gt_one_comm progOkvs sIn rIn u v seedBase seedProg oprfR oprfS c4,
-    stage2_gt_one_answerList_congr sIn rIn hC oprfR oprfS_unm c4]
+  have hcomm := RandomOracle.answerList_bind_map_getD_comm dist (0 : F)
+    (rsOpprfPrgExpandQueries C oprfS) (rsOpprfPrgExpandQueries C oprfR) c4
+    (fun psS => (PMF.uniformOfFintype (Fin C → Fin mProg → F)).map fun cosetMask =>
+      progOkvs.cosetEncodeMat seedProg sIn.keys
+        (fun col i => sIn.vals i col + rsOpprfExtractPads C oprfS psS i col) cosetMask)
+    (fun progTable c6 => PMF.pure ((RsOpprfReceiverView.mk rIn (u, v) seedBase seedProg progTable,
+      (PUnit.unit, fun j => (opprfEval progOkvs seedProg progTable
+        (rsOpprfExtractPads C oprfR
+          ((rsOpprfPrgExpandQueries C oprfR).map fun q => (c6 q).getD 0) j)
+        (rIn j)).getD 0)), c6))
+  simp only [PMF.bind_map, Function.comp_def] at hcomm
+  conv_rhs at hcomm =>
+    enter [2, c6]
+    tactic => exact PMF.bind_pure_comp _ _
+  rw [hcomm, stage2_gt_one_answerList_congr sIn rIn hC oprfR oprfS_unm c4]
   obtain ⟨hidx_nd, hidx_all⟩ := prg_idxList_nodup_all sIn rIn
   have hc4_none : ∀ p, c4 (prgQuery oprfR oprfS_unm p) = none := fun p => by
     refine List.lookup_eq_none_iff.mpr fun kv hkv => ?_
