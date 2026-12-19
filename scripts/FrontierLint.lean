@@ -741,7 +741,9 @@ def cslibPureTactics : List Name :=
     "RealizePPT", "RealizeRand", "Space", "StrideOmega", "SumMatch", "SumRing", "SuppCases",
     "Synthesis", "TotalDegree", "UniformRelabel", "UpdateSimp", "ValidProg", "WramOmega"
   ].map (Name.mkStr3 "CslibFrontier" "Tactic")) ++ [
-    `CslibFrontier.Tactic.FirstOrder.Simp, `CslibFrontier.Tactic.Realize.Goals,
+    `CslibFrontier.Tactic.FirstOrder.Simp, `CslibFrontier.Tactic.GameHop.Common,
+    `CslibFrontier.Tactic.GameHop.HybridStep, `CslibFrontier.Tactic.GameHop.ROReprogram,
+    `CslibFrontier.Tactic.GameHop.UntilBad, `CslibFrontier.Tactic.Realize.Goals,
     `CslibFrontier.Tactic.Realize.PPTCommon, `CslibFrontier.Tactic.ValidProg.Cost]
 
 def cslibTacticInitCompanion : List (Name × String) := [
