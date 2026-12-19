@@ -894,6 +894,298 @@ class SingleDefVectorsTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("sorry_in_vector_test", err)
 
+    def test_module_private_decls_rejected_and_ratchet_caught(self) -> None:
+        # Lean 4 `module`-private declarations (outside `public section`, no `private` keyword)
+        # must be rejected for canonical constants, security theorems, and catalog fallback.
+        self.write(
+            "CslibFrontier/Crypto/Primitives/ModPriv.lean",
+            "module\n"
+            "public import CslibFrontier.Init\n"
+            "namespace Cslib.Crypto.ModPriv\n"
+            "def hiddenHash (xs : List Nat) : Nat := xs.length\n"
+            "theorem hiddenSec (xs : List Nat) : hiddenHash xs = xs.length := rfl\n"
+            "end Cslib.Crypto.ModPriv\n"
+            "public section\n"
+            "namespace Cslib.Crypto.ModPriv\n"
+            "def visibleOther (x : Nat) : Nat := x\n"
+            "end Cslib.Crypto.ModPriv\n",
+        )
+        self.write(
+            "CslibFrontierTests/Crypto/ModPrivTest.lean",
+            "module\n"
+            "import CslibFrontier.Crypto.Primitives.ModPriv\n"
+            "open Cslib.Crypto.ModPriv\n"
+            "theorem vec_hidden : hiddenHash [] = 0 := by decide\n"
+            "#guard hiddenHash [] == 0\n",
+        )
+        # 1. Schema A canonical constant + security theorem.
+        self.write(
+            "results/standards-modpriv.md",
+            "| Item | Canonical constant | Security theorem | Test vector |\n"
+            "|---|---|---|---|\n"
+            "| PrivConst | `Cslib.Crypto.ModPriv.hiddenHash` | `Cslib.Crypto.ModPriv.hiddenSec` "
+            "| [ModPrivTest.lean](../CslibFrontierTests/Crypto/ModPrivTest.lean) `vec_hidden` |\n"
+            "| PrivSec | `Cslib.Crypto.DemoHash.hash` | `Cslib.Crypto.ModPriv.hiddenSec` "
+            "| [DemoHash.lean](../CslibFrontierTests/Crypto/DemoHash.lean) `vec_empty` |\n",
+        )
+        code, _, err = self.run_main("--all")
+        self.assertEqual(code, 1)
+        self.assertIn("unresolved_spec_constant", err)
+        self.assertIn("unresolved_security_theorem", err)
+
+        # 2. Schema B explicit declaration and module-level fallback.
+        self.write(
+            "results/standards-modpriv.md",
+            "| Standard & Spec Revision | Lean Modules & Key Declarations | Test Vectors / Witnesses | Assurance Badges |\n"
+            "|---|---|---|---|\n"
+            "| **ModPrivExplicit** | [ModPriv.lean](../CslibFrontier/Crypto/Primitives/ModPriv.lean) (`hiddenHash`) "
+            "| [ModPrivTest.lean](../CslibFrontierTests/Crypto/ModPrivTest.lean) | Test Vectors |\n"
+            "| **ModPrivFallback** | [ModPriv.lean](../CslibFrontier/Crypto/Primitives/ModPriv.lean) "
+            "| [ModPrivTest.lean](../CslibFrontierTests/Crypto/ModPrivTest.lean) | Test Vectors |\n",
+        )
+        code, _, err = self.run_main("--all")
+        self.assertEqual(code, 1)
+        self.assertIn("unresolved_spec_constant", err)
+        self.assertIn("two_definition_drift", err)
+        (self.root / "results/standards-modpriv.md").unlink()
+
+        # 3. Ratchet: moving an implicitly resolved spec constant or security theorem outside
+        #    `public section` (without the `private` keyword) must trigger ratchet failure.
+        self.write(
+            "CslibFrontier/Crypto/Primitives/DemoSecMod.lean",
+            "module\n"
+            "public import CslibFrontier.Crypto.Primitives.DemoHash\n"
+            "public section\n"
+            "namespace Cslib.Crypto.DemoSecMod\n"
+            "theorem sec_thm (xs : List Nat) : Cslib.Crypto.DemoHash.hash xs = xs.length := rfl\n"
+            "end Cslib.Crypto.DemoSecMod\n",
+        )
+        self.write(
+            "results/standards-modpriv-ratchet.md",
+            "| Item | Canonical constant | Security theorem | Test vector |\n"
+            "|---|---|---|---|\n"
+            "| Ratchet | `Cslib.Crypto.DemoHash.hash` | `Cslib.Crypto.DemoSecMod.sec_thm` "
+            "| [DemoHash.lean](../CslibFrontierTests/Crypto/DemoHash.lean) `vec_empty` |\n",
+        )
+        self.git("add", ".")
+        self.git("commit", "-qm", "commit public module declarations")
+        clean_base = self.git("rev-parse", "HEAD").strip()
+
+        spec_path = self.root / "CslibFrontier/Crypto/Primitives/DemoHash.lean"
+        saved_spec = spec_path.read_text(encoding="utf-8")
+        self.write(
+            "CslibFrontier/Crypto/Primitives/DemoHash.lean",
+            saved_spec.replace("public section\n", ""),
+        )
+        code, _, err = self.run_main("--base", clean_base)
+        self.assertEqual(code, 1)
+        self.assertIn("unresolved_spec_constant", err)
+        self.write("CslibFrontier/Crypto/Primitives/DemoHash.lean", saved_spec)
+
+        sec_path = self.root / "CslibFrontier/Crypto/Primitives/DemoSecMod.lean"
+        saved_sec = sec_path.read_text(encoding="utf-8")
+        self.write(
+            "CslibFrontier/Crypto/Primitives/DemoSecMod.lean",
+            saved_sec.replace("public section\n", ""),
+        )
+        code, _, err = self.run_main("--base", clean_base)
+        self.assertEqual(code, 1)
+        self.assertIn("unresolved_security_theorem", err)
+
+    def test_multi_vector_partial_sorry_native_decide_and_signature_embedded_sorry(self) -> None:
+        # 1. Schema A file-level mode: one valid `decide` proof MUST NOT swallow sibling `sorry`
+        #    or `native_decide` declarations, nor signature-embedded `sorry`/`native_decide`.
+        cases_schema_a = [
+            (
+                "sorry_in_vector_test",
+                "theorem vec_ok : hash [] = 0 := by decide\n"
+                "theorem vec_bad : hash [1] = 1 := by sorry\n",
+            ),
+            (
+                "uses_native_decide",
+                "theorem vec_ok : hash [] = 0 := by decide\n"
+                "theorem vec_bad : hash [1] = 1 := by native_decide\n",
+            ),
+            (
+                "sorry_in_vector_test",
+                "theorem vec_sig_sorry : hash (by sorry) = 0 := by decide\n",
+            ),
+            (
+                "sorry_in_vector_test",
+                "theorem vec_ok : hash [] = 0 := by decide\n"
+                "theorem vec_sig_sorry (h : True := by sorry) : hash [1] = 1 := by decide\n",
+            ),
+            (
+                "uses_native_decide",
+                "theorem vec_sig_native (h : 0 = 0 := by native_decide) : hash [] = 0 := by decide\n",
+            ),
+        ]
+        self.write(
+            "results/standards-partial-a.md",
+            "| Item | Canonical constant | Test file |\n"
+            "|---|---|---|\n"
+            "| PartialA | `Cslib.Crypto.DemoHash.hash` | `CslibFrontierTests/Crypto/PartialA.lean` |\n",
+        )
+        for expected_code, body in cases_schema_a:
+            with self.subTest(schema="A", expected_code=expected_code, body=body):
+                self.write(
+                    "CslibFrontierTests/Crypto/PartialA.lean",
+                    "module\n"
+                    "import CslibFrontier.Crypto.Primitives.DemoHash\n"
+                    "open Cslib.Crypto.DemoHash\n"
+                    + body,
+                )
+                code, _, err = self.run_main("--all")
+                self.assertEqual(code, 1)
+                self.assertIn(expected_code, err)
+
+        # Explicit Schema A vector decl with signature-embedded `sorry`/`native_decide` must fail.
+        self.write(
+            "CslibFrontierTests/Crypto/PartialA.lean",
+            "module\n"
+            "import CslibFrontier.Crypto.Primitives.DemoHash\n"
+            "open Cslib.Crypto.DemoHash\n"
+            "theorem vec_sig_sorry : hash (by sorry) = 0 := by decide\n"
+            "theorem vec_sig_native (h : 0 = 0 := by native_decide) : hash [] = 0 := by decide\n",
+        )
+        self.write(
+            "results/standards-partial-a.md",
+            "| Item | Canonical constant | Test vector |\n"
+            "|---|---|---|\n"
+            "| SigSorry | `Cslib.Crypto.DemoHash.hash` | [PartialA.lean](../CslibFrontierTests/Crypto/PartialA.lean) `vec_sig_sorry` |\n"
+            "| SigNative | `Cslib.Crypto.DemoHash.hash` | [PartialA.lean](../CslibFrontierTests/Crypto/PartialA.lean) `vec_sig_native` |\n",
+        )
+        code, _, err = self.run_main("--all")
+        self.assertEqual(code, 1)
+        self.assertIn("sorry_in_vector_test", err)
+        self.assertIn("uses_native_decide", err)
+        (self.root / "results/standards-partial-a.md").unlink()
+
+        # 2. Schema B catalog mode: partial `sorry`/`admit` in `#guard` or theorem, signature-embedded
+        #    `sorry`, and `native_decide` inside `#guard` must fail unconditionally.
+        cases_schema_b = [
+            (
+                "sorry_in_vector_test",
+                "#guard hash [1] == 1\n"
+                "#guard (by sorry : Bool) || hash [2] == 2\n",
+            ),
+            (
+                "sorry_in_vector_test",
+                "#guard hash [1] == 1\n"
+                "theorem vec_bad : hash [2] = 2 := by sorry\n",
+            ),
+            (
+                "sorry_in_vector_test",
+                "theorem vec_ok : hash [] = 0 := by decide\n"
+                "theorem vec_sig_sorry : hash (by admit) = 0 := by decide\n",
+            ),
+            (
+                "uses_native_decide",
+                "#guard hash [1] == 1\n"
+                "#guard (by native_decide : Bool) && hash [2] == 2\n",
+            ),
+        ]
+        self.write(
+            "results/standards-partial-b.md",
+            "| Standard & Spec Revision | Lean Modules & Key Declarations | Test Vectors / Witnesses | Assurance Badges |\n"
+            "|---|---|---|---|\n"
+            "| **PartialB** | [DemoHash.lean](../CslibFrontier/Crypto/Primitives/DemoHash.lean) (`hash`) "
+            "| [PartialB.lean](../CslibFrontierTests/Crypto/PartialB.lean) | Test Vectors |\n",
+        )
+        for expected_code, body in cases_schema_b:
+            with self.subTest(schema="B", expected_code=expected_code, body=body):
+                self.write(
+                    "CslibFrontierTests/Crypto/PartialB.lean",
+                    "module\n"
+                    "import CslibFrontier.Crypto.Primitives.DemoHash\n"
+                    "open Cslib.Crypto.DemoHash\n"
+                    + body,
+                )
+                code, _, err = self.run_main("--all")
+                self.assertEqual(code, 1)
+                self.assertIn(expected_code, err)
+
+        # `#guard_msgs in #guard ...` and `#guard (let x := ... in ...)` are both recognized cleanly.
+        self.write(
+            "CslibFrontierTests/Crypto/PartialB.lean",
+            "module\n"
+            "import CslibFrontier.Crypto.Primitives.DemoHash\n"
+            "open Cslib.Crypto.DemoHash\n"
+            "#guard_msgs in #guard hash [1, 2] == 2\n"
+            "#guard (let n := hash [1] in n == 1)\n",
+        )
+        code, out, err = self.run_main("--all", "--json")
+        self.assertEqual((code, err), (0, ""))
+        payload = json.loads(out)
+        self.assertEqual(len(payload["entries"][0]["verified_vectors"]), 2)
+
+    def test_schema_b_formatted_badges_foundations_dep_isolation_and_missing_sec_file(self) -> None:
+        # 1. Markdown-formatted `Assurance Badges` (`**Test Vectors**`, `` `Test Vectors` ``)
+        #    must still enforce vector checks.
+        self.write(
+            "CslibFrontierTests/Crypto/EmptyTest.lean",
+            "module\nimport CslibFrontier.Crypto.Primitives.DemoHash\n",
+        )
+        for badge_cell in ("`Spec & Wire`, `Test Vectors`", "**Test Vectors**", "_Spec & Wire_, **`Test Vectors`**"):
+            with self.subTest(badge_cell=badge_cell):
+                self.write(
+                    "results/standards-badges.md",
+                    "| Standard & Spec Revision | Lean Modules & Key Declarations | Test Vectors / Witnesses | Assurance Badges |\n"
+                    "|---|---|---|---|\n"
+                    "| **BadgeDemo** | [DemoHash.lean](../CslibFrontier/Crypto/Primitives/DemoHash.lean) (`hash`) "
+                    f"| [EmptyTest.lean](../CslibFrontierTests/Crypto/EmptyTest.lean) | {badge_cell} |\n",
+                )
+                code, _, err = self.run_main("--all")
+                self.assertEqual(code, 1)
+                self.assertIn("two_definition_drift", err)
+        (self.root / "results/standards-badges.md").unlink()
+
+        # 2. Generic `CslibFrontier.Foundations.*` imports shared by unrelated Crypto modules must
+        #    NOT bypass `missing_library_import` in Schema B.
+        self.write(
+            "CslibFrontier/Foundations/Data/Finset/Expect.lean",
+            "module\npublic section\ndef expectVal : Nat := 0\n",
+        )
+        self.write(
+            "CslibFrontier/Crypto/Primitives/AMDCodeDemo.lean",
+            "module\n"
+            "public import CslibFrontier.Foundations.Data.Finset.Expect\n"
+            "public section\n"
+            "namespace Cslib.Crypto.AMDCodeDemo\n"
+            "def amdEncode (x : Nat) : Nat := x + expectVal\n"
+            "end Cslib.Crypto.AMDCodeDemo\n",
+        )
+        self.write(
+            "CslibFrontierTests/Crypto/UnrelatedFoundations.lean",
+            "module\n"
+            "import CslibFrontier.Foundations.Data.Finset.Expect\n"
+            "#guard expectVal == 0\n",
+        )
+        self.write(
+            "results/standards-foundations.md",
+            "| Standard & Spec Revision | Lean Modules & Key Declarations | Test Vectors / Witnesses | Assurance Badges |\n"
+            "|---|---|---|---|\n"
+            "| **AMD** | [AMDCodeDemo.lean](../CslibFrontier/Crypto/Primitives/AMDCodeDemo.lean) (`amdEncode`) "
+            "| [UnrelatedFoundations.lean](../CslibFrontierTests/Crypto/UnrelatedFoundations.lean) | Spec & Wire |\n",
+        )
+        code, _, err = self.run_main("--all")
+        self.assertEqual(code, 1)
+        self.assertIn("missing_library_import", err)
+        (self.root / "results/standards-foundations.md").unlink()
+
+        # 3. Schema A row linking a nonexistent security file without a theorem name must fail.
+        self.write(
+            "results/standards-missing-sec.md",
+            "| Item | Canonical constant | Security theorem | Test vector |\n"
+            "|---|---|---|---|\n"
+            "| MissingSec | `Cslib.Crypto.DemoHash.hash` "
+            "| [NoSuchSec.lean](../CslibFrontier/Crypto/Primitives/NoSuchSec.lean) "
+            "| [DemoHash.lean](../CslibFrontierTests/Crypto/DemoHash.lean) `vec_empty` |\n",
+        )
+        code, _, err = self.run_main("--all")
+        self.assertEqual(code, 1)
+        self.assertIn("missing_security_file", err)
+
 
 if __name__ == "__main__":
     unittest.main()

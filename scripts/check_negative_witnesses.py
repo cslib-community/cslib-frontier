@@ -140,8 +140,8 @@ _PROB_OR_GAME_EXPR_RE = re.compile(
     r"|(?:advantage|succProbability|game|experiment)[0-9₀-₉']*"
     r")(?![\w'!?])"
 )
-_EXACT_ZERO_RE = re.compile(r"^(?:0|\(\s*0\s*:\s*[^()+\-*/]+\s*\))\Z")
-_EXACT_ONE_RE = re.compile(r"^(?:1|\(\s*1\s*:\s*[^()+\-*/]+\s*\))\Z")
+_EXACT_ZERO_RE = re.compile(r"^(?:0|(?:_root_\.)?Nat\.zero)\Z")
+_EXACT_ONE_RE = re.compile(r"^1\Z")
 _PURE_TRUE_RE = re.compile(
     r"^(?:(?:Cslib\.)?Probability\.)?PMF\.pure\s+(?:\(?\s*(?:Bool\.)?true\s*\)?)\Z"
 )
@@ -153,9 +153,15 @@ _EXPLICIT_POS_CONST_RE = re.compile(
     rf"|{_POS_INT_ATOM}\s*/\s*(?P<div_denom>{_SIMPLE_DENOM})(?:\s*\^\s*\d+)?"
     rf"|(?P<inv_base>[1-9][0-9]*|{_NONZERO_PAREN})⁻¹(?:\s*\^\s*\d+)?)\Z"
 )
-_ZERO_FACTOR_RE = re.compile(
-    r"(?:\*|•|·|/)\s*0+(?![0-9])|(?<![0-9\w'.!?])0+(?![0-9])\s*(?:\*|•|·|/)"
+_ZERO_ATOM_SRC = (
+    r"(?:0+(?![0-9])|(?:_root_\.)?Nat\.zero(?![\w'!?])"
+    r"|\(\s*(?:0+(?![0-9])|(?:_root_\.)?Nat\.zero(?![\w'!?]))(?:\s*:\s*[^()+\-*/]+)?\s*\))"
 )
+_ZERO_FACTOR_RE = re.compile(
+    rf"(?:\*|•|·|/)\s*{_ZERO_ATOM_SRC}|(?<![0-9\w'.!?]){_ZERO_ATOM_SRC}\s*(?:\*|•|·|/)"
+)
+_LEADING_ZERO_DENOM_RE = re.compile(r"^(?:0+(?![0-9])|(?:_root_\.)?Nat\.zero(?![\w'!?]))")
+_UNSAFE_DENOM_KW_RE = re.compile(r"(?<![\w'.!?])(?:if|match|fun|let|have)(?![\w'!?])")
 _BINDER_REL_CHARS = frozenset("<>≤≥≠=∈")
 _TRIVIAL_WITNESS_IDENTS = frozenset({
     "_", "fun", "by", "let", "have", "in", "do", "if", "then", "else", "match", "with",
@@ -326,14 +332,15 @@ def _return_type_of_signature(signature: str) -> str:
 
 def _is_game_definition(short_name: str, signature: str) -> bool:
     """Whether a public `def`/`abbrev` represents a canonical security game or experiment."""
-    if short_name.endswith(_NON_GAME_ROLE_SUFFIXES):
+    stem = short_name.rstrip("0123456789₀₁₂₃₄₅₆₇₈₉'")
+    if short_name.endswith(_NON_GAME_ROLE_SUFFIXES) or stem.endswith(_NON_GAME_ROLE_SUFFIXES):
         return False
     ret = _return_type_of_signature(signature)
     if ret and _NON_GAME_RETURN_RE.match(ret):
         return False
     name_matches = (
-        short_name in ("game", "experiment", "Game", "Experiment", "SecurityGame")
-        or short_name.endswith(("Game", "Experiment"))
+        stem in ("game", "experiment", "Game", "Experiment", "SecurityGame")
+        or stem.endswith(("Game", "Experiment"))
     )
     if name_matches:
         return True
@@ -428,6 +435,37 @@ def _unwrap_outer_parens(text: str) -> str:
             s = s[1:-1].strip()
         else:
             break
+    return s
+
+
+def _find_top_level_type_colon(text: str) -> int:
+    """Index of the first top-level single `:` (excluding `::` and `:=`), or -1."""
+    depth = 0
+    n = len(text)
+    for i, ch in enumerate(text):
+        if ch in "([{⟨⦃":
+            depth += 1
+        elif ch in ")]}⟩⦄":
+            depth = max(0, depth - 1)
+        elif depth == 0 and ch == ":":
+            prev_ch = text[i - 1] if i > 0 else ""
+            next_ch = text[i + 1] if i + 1 < n else ""
+            if prev_ch != ":" and next_ch not in (":", "="):
+                return i
+    return -1
+
+
+def _strip_type_ascription(expr: str) -> str:
+    """Repeatedly unwrap outer `(...)` and strip any top-level `: T` type ascription."""
+    s = _unwrap_outer_parens(expr)
+    while True:
+        colon = _find_top_level_type_colon(s)
+        if colon < 0:
+            break
+        lhs = _unwrap_outer_parens(s[:colon])
+        if not lhs or lhs == s:
+            break
+        s = lhs
     return s
 
 
@@ -526,9 +564,13 @@ def _extract_binder_var_names(header: str) -> set[str]:
     return names
 
 
-def _extract_default_binder_bindings(binders_part: str) -> dict[str, frozenset[str]]:
-    """Extract `{name: rhs_idents}` from `(name := rhs)` / `(name : T := rhs)` declaration binders."""
+def _extract_default_binder_bindings(
+    binders_part: str,
+) -> tuple[dict[str, frozenset[str]], frozenset[str]]:
+    """Extract `({name: rhs_idents}, unsafe_denom_vars)` from `(name := rhs)` / `(name : T := rhs)`
+    declaration binders."""
     bindings: dict[str, frozenset[str]] = {}
+    unsafe_denom: set[str] = set()
     depth = 0
     start = -1
     for i, ch in enumerate(binders_part):
@@ -549,12 +591,22 @@ def _extract_default_binder_bindings(binders_part: str) -> dict[str, frozenset[s
                     elif c in ")]}⟩⦄":
                         sub_depth = max(0, sub_depth - 1)
                     elif sub_depth == 0 and c == ":" and inner[j + 1] == "=":
-                        rhs_idents = _extract_idents(inner[j + 2:])
+                        rhs_text = inner[j + 2:].strip()
+                        rhs_idents = _extract_idents(rhs_text)
+                        rhs_safe = _is_safe_pos_denom(
+                            rhs_text,
+                            unsafe_denom_vars=frozenset(unsafe_denom),
+                            bindings=bindings,
+                        )
                         for name in _extract_let_lhs_names(inner[:j]):
                             bindings[name] = rhs_idents
+                            if rhs_safe:
+                                unsafe_denom.discard(name)
+                            else:
+                                unsafe_denom.add(name)
                         break
                 start = -1
-    return bindings
+    return bindings, frozenset(unsafe_denom)
 
 
 _LET_CONT_TAIL_RE = re.compile(
@@ -574,9 +626,9 @@ def _line_indent(s: str) -> int:
     return indent
 
 
-def _strip_leading_let_with_binding(raw: str) -> tuple[list[str], frozenset[str], str] | None:
+def _strip_leading_let_with_binding(raw: str) -> tuple[list[str], str, frozenset[str], str] | None:
     """If `raw` starts with a top-level `let`/`letI`/`have`/`haveI` binding, return
-    `(bound_names, rhs_idents, body)`, respecting multi-line indented `let` RHS bodies."""
+    `(bound_names, rhs_text, rhs_idents, body)`, respecting multi-line indented `let` RHS bodies."""
     raw = raw.lstrip("\r\n")
     let_indent = _line_indent(raw)
     s = raw.lstrip(" \t")
@@ -603,14 +655,15 @@ def _strip_leading_let_with_binding(raw: str) -> tuple[list[str], frozenset[str]
                 continue
             if assign_start >= 0 and ch == ";":
                 names = _extract_let_lhs_names(s[m.end():assign_start])
-                rhs_idents = _extract_idents(s[assign_end:i])
+                rhs_text = s[assign_end:i].strip()
+                rhs_idents = _extract_idents(rhs_text)
                 rest = s[i + 1:]
                 nl = rest.find("\n")
                 if nl >= 0 and not rest[:nl].strip():
                     body = rest[nl + 1:]
                 else:
                     body = rest.lstrip(" \t")
-                return names, rhs_idents, body
+                return names, rhs_text, rhs_idents, body
             if assign_start >= 0 and ch == "\n":
                 rhs_so_far = s[assign_end:i].strip()
                 if not rhs_so_far or _LET_CONT_TAIL_RE.search(rhs_so_far):
@@ -630,16 +683,11 @@ def _strip_leading_let_with_binding(raw: str) -> tuple[list[str], frozenset[str]
                     i += 1
                     continue
                 names = _extract_let_lhs_names(s[m.end():assign_start])
-                rhs_idents = _extract_idents(s[assign_end:i])
-                return names, rhs_idents, s[k:]
+                rhs_text = s[assign_end:i].strip()
+                rhs_idents = _extract_idents(rhs_text)
+                return names, rhs_text, rhs_idents, s[k:]
         i += 1
     return None
-
-
-def _strip_leading_let(s: str) -> str | None:
-    """If `s` starts with a top-level `let`/`letI`/`have`/`haveI` binding, return its body."""
-    res = _strip_leading_let_with_binding(s)
-    return res[2] if res is not None else None
 
 
 def _find_top_level_arrow(
@@ -731,33 +779,34 @@ def _strip_leading_implication(s: str) -> str | None:
 def _strip_proposition_shell_with_bindings(
     prop: str,
     bindings: dict[str, frozenset[str]],
-    exist_vars: frozenset[str] = frozenset(),
+    unsafe_denom_vars: frozenset[str] = frozenset(),
     bound_vars: frozenset[str] = frozenset(),
 ) -> tuple[str, dict[str, frozenset[str]], frozenset[str], frozenset[str]]:
-    """Strip outer parens, leading `∀`/`∃` quantifiers (tracking existentially and universally bound
-    variable names), `let`/`have` bindings (recording bound RHS identifiers in `bindings`), and
-    `H →` / `H ->` implication hypotheses (preserving `P → False` / `P -> False`)."""
+    """Strip outer parens, leading `∀`/`∃` quantifiers (tracking existentially bound and unsafe
+    denominator variables plus all bound variables), `let`/`have` bindings (recording bound RHS
+    identifiers in `bindings`), and `H →` / `H ->` implication hypotheses (preserving `P → False` /
+    `P -> False`)."""
     s = prop.lstrip("\r\n").rstrip()
     local_bindings = dict(bindings)
-    local_exist = set(exist_vars)
+    local_unsafe_denom = set(unsafe_denom_vars)
     local_bound = set(bound_vars)
     for _ in range(32):
         prev = s
         let_res = _strip_leading_let_with_binding(s)
         if let_res is not None:
-            names, rhs_idents, body = let_res
-            expanded_rhs = _expand_let_idents(rhs_idents, local_bindings)
-            rhs_uses_exist = any(
-                tok in local_exist or tok.split(".", 1)[0] in local_exist
-                for tok in expanded_rhs
+            names, rhs_text, rhs_idents, body = let_res
+            rhs_safe = _is_safe_pos_denom(
+                rhs_text,
+                unsafe_denom_vars=frozenset(local_unsafe_denom),
+                bindings=local_bindings,
             )
             for name in names:
                 local_bindings[name] = rhs_idents
                 local_bound.add(name)
-                if rhs_uses_exist:
-                    local_exist.add(name)
+                if rhs_safe:
+                    local_unsafe_denom.discard(name)
                 else:
-                    local_exist.discard(name)
+                    local_unsafe_denom.add(name)
             s = body.lstrip("\r\n").rstrip()
             continue
         stripped = _unwrap_outer_parens(s)
@@ -771,9 +820,9 @@ def _strip_proposition_shell_with_bindings(
                 q_vars = _extract_binder_var_names(stripped[m_q.end():comma])
                 local_bound.update(q_vars)
                 if m_q.group(0) in ("∃", "exists"):
-                    local_exist.update(q_vars)
+                    local_unsafe_denom.update(q_vars)
                 else:
-                    local_exist.difference_update(q_vars)
+                    local_unsafe_denom.difference_update(q_vars)
                 s = stripped[comma + 1:].lstrip("\r\n").rstrip()
                 continue
         imp_tail = _strip_leading_implication(stripped)
@@ -783,37 +832,31 @@ def _strip_proposition_shell_with_bindings(
         s = stripped
         if s == prev:
             break
-    return s.strip(), local_bindings, frozenset(local_exist), frozenset(local_bound)
-
-
-def _strip_proposition_shell(prop: str) -> str:
-    """Strip outer parens, leading `∀`/`∃` quantifiers, `let`/`have` bindings, and `H →` / `H ->`
-    implication hypotheses (preserving `P → False` / `P -> False`)."""
-    return _strip_proposition_shell_with_bindings(prop, {})[0]
+    return s.strip(), local_bindings, frozenset(local_unsafe_denom), frozenset(local_bound)
 
 
 def _split_top_level_and_with_bindings(
     prop: str,
     base_bindings: dict[str, frozenset[str]] | None = None,
-    base_exist: frozenset[str] = frozenset(),
+    base_unsafe_denom: frozenset[str] = frozenset(),
     base_bound: frozenset[str] = frozenset(),
 ) -> list[tuple[str, dict[str, frozenset[str]], frozenset[str], frozenset[str]]]:
     """Recursively strip proposition shells and split on top-level `∧` while respecting Lean 4
     connective precedence (`↔`/`<->` < `→`/`->` < `∨` < `∧`) and prefix binder scopes
     (`∀`/`∃`/`let`/`have`, including under leading `¬`/`Not`)."""
     work: list[tuple[str, dict[str, frozenset[str]], frozenset[str], frozenset[str]]] = [
-        (prop, dict(base_bindings or {}), base_exist, base_bound)
+        (prop, dict(base_bindings or {}), base_unsafe_denom, base_bound)
     ]
     out: list[tuple[str, dict[str, frozenset[str]], frozenset[str], frozenset[str]]] = []
     while work:
-        raw, binds, exist_v, bound_v = work.pop()
-        cur, cur_binds, cur_exist, cur_bound = _strip_proposition_shell_with_bindings(
-            raw, binds, exist_v, bound_v
+        raw, binds, unsafe_v, bound_v = work.pop()
+        cur, cur_binds, cur_unsafe, cur_bound = _strip_proposition_shell_with_bindings(
+            raw, binds, unsafe_v, bound_v
         )
         if not cur:
             continue
         if _has_top_level_logic_connective(cur, allow_and=True, stop_at_binder=True):
-            out.append((cur, cur_binds, cur_exist, cur_bound))
+            out.append((cur, cur_binds, cur_unsafe, cur_bound))
             continue
         parts: list[str] = []
         depth = 0
@@ -833,15 +876,10 @@ def _split_top_level_and_with_bindings(
             parts.append(cur[start:].strip())
             for part in reversed(parts):
                 if part:
-                    work.append((part, cur_binds, cur_exist, cur_bound))
+                    work.append((part, cur_binds, cur_unsafe, cur_bound))
         else:
-            out.append((cur, cur_binds, cur_exist, cur_bound))
+            out.append((cur, cur_binds, cur_unsafe, cur_bound))
     return out
-
-
-def _split_top_level_and(prop: str) -> list[str]:
-    """Recursively strip proposition shells and split on top-level `∧`."""
-    return [c for c, _, _, _ in _split_top_level_and_with_bindings(prop)]
 
 
 def _split_top_level_or(prop: str) -> list[str]:
@@ -917,52 +955,49 @@ def _is_prob_or_game_expr(expr: str) -> bool:
 
 
 def _is_exact_zero(expr: str) -> bool:
-    return _EXACT_ZERO_RE.match(_unwrap_outer_parens(expr)) is not None
+    return _EXACT_ZERO_RE.match(_strip_type_ascription(expr)) is not None
 
 
 def _is_exact_one(expr: str) -> bool:
-    return _EXACT_ONE_RE.match(_unwrap_outer_parens(expr)) is not None
+    return _EXACT_ONE_RE.match(_strip_type_ascription(expr)) is not None
 
 
 def _is_pure_true(expr: str) -> bool:
-    return _PURE_TRUE_RE.match(_unwrap_outer_parens(expr)) is not None
+    return _PURE_TRUE_RE.match(_strip_type_ascription(expr)) is not None
 
 
 def _is_safe_pos_denom(
     denom: str,
-    exist_vars: frozenset[str] = frozenset(),
+    unsafe_denom_vars: frozenset[str] = frozenset(),
     bindings: dict[str, frozenset[str]] | None = None,
 ) -> bool:
     """Reject denominators/inverse bases that may evaluate to 0 (subtraction, zero factors, modulo,
-    or existentially bound bare variables where Lean's totalized `x / 0 = 0` / `0⁻¹ = 0` makes
-    lower bounds vacuous)."""
-    s = _unwrap_outer_parens(denom)
-    if not s:
-        return False
-    colon = _find_top_level_char(s, ":")
-    if colon >= 0 and (colon + 1 >= len(s) or s[colon + 1] != "="):
-        s = s[:colon].strip()
+    `Nat.zero`, or existentially/zero-bound variables where Lean's totalized `x / 0 = 0` /
+    `0⁻¹ = 0` makes lower bounds vacuous)."""
+    s = _strip_type_ascription(denom)
     if not s or "-" in s or "%" in s:
         return False
-    if re.match(r"^0+(?![0-9])", s):
+    if _LEADING_ZERO_DENOM_RE.match(s):
         return False
     if _ZERO_FACTOR_RE.search(s):
         return False
-    if exist_vars:
+    if _UNSAFE_DENOM_KW_RE.search(s):
+        return False
+    if unsafe_denom_vars:
         expanded = _expand_let_idents(_extract_idents(s), bindings or {})
         for tok in expanded:
             head = tok.split(".", 1)[0]
-            if tok in exist_vars or head in exist_vars:
+            if tok in unsafe_denom_vars or head in unsafe_denom_vars:
                 return False
     return True
 
 
 def _is_explicit_positive_const(
     expr: str,
-    exist_vars: frozenset[str] = frozenset(),
+    unsafe_denom_vars: frozenset[str] = frozenset(),
     bindings: dict[str, frozenset[str]] | None = None,
 ) -> bool:
-    s = _unwrap_outer_parens(expr)
+    s = _strip_type_ascription(expr)
     if _EXACT_ONE_RE.match(s):
         return True
     m = _EXPLICIT_POS_CONST_RE.match(s)
@@ -972,41 +1007,101 @@ def _is_explicit_positive_const(
         return True
     denom = m.group("div_denom") or m.group("inv_base")
     assert denom is not None
-    return _is_safe_pos_denom(denom, exist_vars=exist_vars, bindings=bindings)
+    return _is_safe_pos_denom(denom, unsafe_denom_vars=unsafe_denom_vars, bindings=bindings)
 
 
-def _is_negated_attack_or_false(inner: str, _depth: int = 0) -> bool:
-    """Whether `inner` is `False` or states an attack bound (so `¬ inner` / `inner → False`
-    holds vacuously for an unwinnable game and is NOT a negative witness)."""
+def _is_negation_shape(c: str) -> bool:
+    """Whether `c` has top-level `¬ ...` / `Not ...` or `... → False` / `... -> False` shape."""
+    m = _TOP_NEG_START_RE.match(c)
+    if m:
+        return not _has_top_level_logic_connective(c, allow_arrow=False, stop_at_binder=True)
+    if _has_top_level_logic_connective(c, allow_arrow=True, stop_at_binder=True):
+        return False
+    arrow = _find_top_level_arrow(c, stop_at_binder=True)
+    if arrow is None:
+        return False
+    _, end = arrow
+    if _find_top_level_arrow(c, end, stop_at_binder=True) is not None:
+        return False
+    return _FALSE_ONLY_RE.match(_unwrap_outer_parens(c[end:])) is not None
+
+
+def _conjunct_is_negated_lower_or_pos_bound(c: str) -> bool:
+    """Whether `c` states a lower or strict-positivity bound on a probability/game expression
+    whose negation holds vacuously for `PMF.pure false` (`prob > X`, `X < prob`, or `prob ≥ X` /
+    `X ≤ prob` where `X` is neither exact `0` nor itself a probability/game expression,
+    preserving genuine two-sided separations like `¬ (probA ≤ c * probB)`)."""
+    rel = _split_top_level_relation(c)
+    if rel is None:
+        return False
+    lhs, op, rhs = rel
+    lhs_pg = _is_prob_or_game_expr(lhs)
+    rhs_pg = _is_prob_or_game_expr(rhs)
+    if op == ">":
+        return lhs_pg
+    if op == "<":
+        return rhs_pg
+    if op == "≤":
+        return rhs_pg and not lhs_pg and not _is_exact_zero(lhs)
+    if op == "≥":
+        return lhs_pg and not rhs_pg and not _is_exact_zero(rhs)
+    return False
+
+
+def _is_negated_attack_or_false(
+    inner: str,
+    _depth: int = 0,
+    *,
+    bindings: dict[str, frozenset[str]] | None = None,
+    unsafe_denom_vars: frozenset[str] = frozenset(),
+) -> bool:
+    """Whether `inner` is `False`, a nested negation (`¬ ¬ ...`), or an attack/lower bound
+    (so `¬ inner` / `inner → False` holds vacuously for an unwinnable game and is NOT a
+    negative witness)."""
     s = _unwrap_outer_parens(inner)
-    if not s or _FALSE_ONLY_RE.match(s):
+    if not s or _FALSE_ONLY_RE.match(s) or _is_negation_shape(s):
         return True
     if _depth >= 4:
         return False
-    subs = _split_top_level_and_with_bindings(s)
+    subs = _split_top_level_and_with_bindings(s, bindings, unsafe_denom_vars)
     if not subs:
         return True
-    for sub, sub_binds, sub_exist, _ in subs:
-        if _FALSE_ONLY_RE.match(sub) or _conjunct_is_attack_bound(
-            sub, exist_vars=sub_exist, bindings=sub_binds
+    for sub, sub_binds, sub_unsafe, _ in subs:
+        if (
+            _FALSE_ONLY_RE.match(sub)
+            or _is_negation_shape(sub)
+            or _conjunct_is_attack_bound(
+                sub, unsafe_denom_vars=sub_unsafe, bindings=sub_binds
+            )
+            or _conjunct_is_negated_lower_or_pos_bound(sub)
         ):
             return True
     if len(subs) == 1:
         disjuncts = _split_top_level_or(subs[0][0])
         if len(disjuncts) > 1 and all(
-            _is_negated_attack_or_false(d, _depth + 1) for d in disjuncts
+            _is_negated_attack_or_false(
+                d, _depth + 1, bindings=subs[0][1], unsafe_denom_vars=subs[0][2]
+            )
+            for d in disjuncts
         ):
             return True
     return False
 
 
-def _conjunct_is_top_level_negation(c: str) -> bool:
+def _conjunct_is_top_level_negation(
+    c: str,
+    *,
+    bindings: dict[str, frozenset[str]] | None = None,
+    unsafe_denom_vars: frozenset[str] = frozenset(),
+) -> bool:
     m = _TOP_NEG_START_RE.match(c)
     if m:
         if _has_top_level_logic_connective(c, allow_arrow=False, stop_at_binder=True):
             return False
         inner = _unwrap_outer_parens(c[m.end():])
-        if _is_negated_attack_or_false(inner):
+        if _is_negated_attack_or_false(
+            inner, bindings=bindings, unsafe_denom_vars=unsafe_denom_vars
+        ):
             return False
         return True
     # Check top-level `P → False` / `P -> False` (with no other top-level connectives).
@@ -1022,14 +1117,16 @@ def _conjunct_is_top_level_negation(c: str) -> bool:
     rhs = _unwrap_outer_parens(c[end:])
     if _FALSE_ONLY_RE.match(rhs) is None:
         return False
-    if _is_negated_attack_or_false(lhs):
+    if _is_negated_attack_or_false(
+        lhs, bindings=bindings, unsafe_denom_vars=unsafe_denom_vars
+    ):
         return False
     return True
 
 
 def _conjunct_is_attack_bound(
     c: str,
-    exist_vars: frozenset[str] = frozenset(),
+    unsafe_denom_vars: frozenset[str] = frozenset(),
     bindings: dict[str, frozenset[str]] | None = None,
 ) -> bool:
     rel = _split_top_level_relation(c)
@@ -1042,33 +1139,48 @@ def _conjunct_is_attack_bound(
         if lhs_pg and (
             _is_exact_one(rhs)
             or _is_pure_true(rhs)
-            or _is_explicit_positive_const(rhs, exist_vars=exist_vars, bindings=bindings)
+            or _is_explicit_positive_const(
+                rhs, unsafe_denom_vars=unsafe_denom_vars, bindings=bindings
+            )
         ):
             return True
         if rhs_pg and (
             _is_exact_one(lhs)
             or _is_pure_true(lhs)
-            or _is_explicit_positive_const(lhs, exist_vars=exist_vars, bindings=bindings)
+            or _is_explicit_positive_const(
+                lhs, unsafe_denom_vars=unsafe_denom_vars, bindings=bindings
+            )
         ):
             return True
         return False
     if op == ">":
         return lhs_pg and (
             _is_exact_zero(rhs)
-            or _is_explicit_positive_const(rhs, exist_vars=exist_vars, bindings=bindings)
+            or _is_explicit_positive_const(
+                rhs, unsafe_denom_vars=unsafe_denom_vars, bindings=bindings
+            )
         )
     if op == "<":
         return (
             _is_exact_zero(lhs)
-            or _is_explicit_positive_const(lhs, exist_vars=exist_vars, bindings=bindings)
+            or _is_explicit_positive_const(
+                lhs, unsafe_denom_vars=unsafe_denom_vars, bindings=bindings
+            )
         ) and rhs_pg
     if op == "≠":
         return (lhs_pg and _is_exact_zero(rhs)) or (_is_exact_zero(lhs) and rhs_pg)
     if op == "≤":
         # Strictly positive numeric lower bound on a prob/game expression; rejects upper bounds!
-        return _is_explicit_positive_const(lhs, exist_vars=exist_vars, bindings=bindings) and rhs_pg
+        return (
+            _is_explicit_positive_const(
+                lhs, unsafe_denom_vars=unsafe_denom_vars, bindings=bindings
+            )
+            and rhs_pg
+        )
     if op == "≥":
-        return lhs_pg and _is_explicit_positive_const(rhs, exist_vars=exist_vars, bindings=bindings)
+        return lhs_pg and _is_explicit_positive_const(
+            rhs, unsafe_denom_vars=unsafe_denom_vars, bindings=bindings
+        )
     return False
 
 
@@ -1101,17 +1213,21 @@ def analyze_conclusion(signature: str) -> tuple[bool, bool, frozenset[str], froz
     binders_part, prop = _split_signature_header_and_prop(signature)
     if not prop:
         return False, False, frozenset(), frozenset()
-    base_bindings = _extract_default_binder_bindings(binders_part)
+    base_bindings, base_unsafe_denom = _extract_default_binder_bindings(binders_part)
     base_bound = frozenset(_extract_binder_var_names(binders_part))
     has_neg = False
     has_atk = False
     witness_idents: set[str] = set()
     witness_bound: set[str] = set(base_bound)
-    for c, c_binds, c_exist, c_bound in _split_top_level_and_with_bindings(
-        prop, base_bindings, frozenset(), base_bound
+    for c, c_binds, c_unsafe, c_bound in _split_top_level_and_with_bindings(
+        prop, base_bindings, base_unsafe_denom, base_bound
     ):
-        is_neg = _conjunct_is_top_level_negation(c)
-        is_atk = _conjunct_is_attack_bound(c, exist_vars=c_exist, bindings=c_binds)
+        is_neg = _conjunct_is_top_level_negation(
+            c, bindings=c_binds, unsafe_denom_vars=c_unsafe
+        )
+        is_atk = _conjunct_is_attack_bound(
+            c, unsafe_denom_vars=c_unsafe, bindings=c_binds
+        )
         if is_neg or is_atk:
             has_neg |= is_neg
             has_atk |= is_atk
@@ -1191,7 +1307,7 @@ def parse_module(rel_path: str, text: str, *, extract_games: bool = True) -> Par
             except ValueError:
                 sig = after_kw
                 body = ""
-            if _SORRY_OR_NATIVE_RE.search(body):
+            if _SORRY_OR_NATIVE_RE.search(after_kw):
                 continue
             has_neg, has_atk, witness_idents, bound_vars = analyze_conclusion(sig)
             if has_neg or has_atk:
@@ -1220,10 +1336,11 @@ def parse_module(rel_path: str, text: str, *, extract_games: bool = True) -> Par
             continue
         full_name = _qualify(cmd.scope.namespace, raw_name)
         short_name = full_name.rsplit(".", 1)[-1]
+        after_name = cmd.text[pos:]
         signature = cmd.text[pos:split]
         body = cmd.text[split:]
 
-        is_sorry_free = not bool(_SORRY_OR_NATIVE_RE.search(body))
+        is_sorry_free = not bool(_SORRY_OR_NATIVE_RE.search(after_name))
 
         if kw in ("def", "abbrev"):
             is_internal = "Internal" in cmd.scope.namespace or "Internal" in raw_name.split(".")

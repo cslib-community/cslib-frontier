@@ -513,6 +513,94 @@ class NegativeWitnessesTests(unittest.TestCase):
         self.assertEqual((code, err), (0, ""))
         self.assertIn("4 new game(s), all witnessed", out)
 
+    def test_typed_literals_negated_upper_bounds_unsafe_denoms_sig_sorry_and_numbered_games(self) -> None:
+        # 1. False probes that MUST be rejected: signature-embedded sorry/admit/native_decide,
+        #    negated typed positive lower bounds, negated positive-security upper bounds,
+        #    double-negated `= 0`, and zero/Nat.zero/`let`/default-binder denominators.
+        false_probes = [
+            "theorem p_sig_sorry : Game.succProbability (toyForgingGame (by sorry)) = 1 := rfl",
+            "theorem p_binder_sorry (h : True := by sorry) : Game.succProbability (toyForgingGame 0) = 1 := rfl",
+            "theorem p_sig_admit : Game.succProbability (toyForgingGame (by admit)) = 1 := rfl",
+            "theorem p_sig_native (h : 0 = 0 := by native_decide) : Game.succProbability (toyForgingGame 0) = 1 := rfl",
+            "private example : Game.succProbability (toyForgingGame (by sorry)) = 1 := rfl",
+            "private example (h : True := by native_decide) : Game.succProbability (toyForgingGame 0) = 1 := rfl",
+            "example : ¬ ((1 : ℝ≥0∞) ≤ (Game.advantage (toyForgingGame 0) (PMF.pure false) : ℝ≥0∞) + (Fintype.card Bool : ℝ≥0∞)⁻¹) := rfl",
+            "theorem p_neg_exists_gt (ε : ℝ≥0) : ¬ ∃ a, Game.succProbability (toyForgingGame a) > ε := rfl",
+            "theorem p_neg_adv_gt (ε : ℝ≥0) : ¬ (Game.advantage (toyForgingGame 0) (PMF.pure false) > ε) := rfl",
+            "theorem p_neg_le_prob (ε : ℝ≥0) : ¬ (ε ≤ Game.succProbability (toyForgingGame 0)) := rfl",
+            "theorem p_neg_prob_ge (ε : ℝ≥0) : ¬ (Game.succProbability (toyForgingGame 0) ≥ ε) := rfl",
+            "theorem p_neg_lt_prob (ε : ℝ≥0) : ¬ (ε < Game.succProbability (toyForgingGame 0)) := rfl",
+            "theorem p_gt_imp_false (ε : ℝ≥0) : Game.succProbability (toyForgingGame 0) > ε → False := rfl",
+            "theorem p_double_neg_zero : ¬ ¬ (Game.succProbability (toyForgingGame 0) = 0) := rfl",
+            "theorem p_double_imp_false : (Game.succProbability (toyForgingGame 0) = 0 → False) → False := rfl",
+            "theorem p_neg_imp_false : ¬ (Game.succProbability (toyForgingGame 0) = 0 → False) := rfl",
+            "theorem p_let_zero_denom : let d : ℕ := 0; (1 : ℝ≥0) / d ≤ Game.succProbability (toyForgingGame 0) := by simp",
+            "theorem p_let_chain_zero : let a : ℕ := 0; let b := a; (1 : ℝ≥0) / b ≤ Game.succProbability (toyForgingGame 0) := by simp",
+            "theorem p_default_zero_denom (d : ℕ := 0) : (1 : ℝ≥0) / d ≤ Game.succProbability (toyForgingGame 0) := by simp",
+            "theorem p_nat_zero_denom : (1 : ℝ≥0) / Nat.zero ≤ Game.succProbability (toyForgingGame 0) := by simp",
+            "theorem p_typed_nat_zero_denom : (1 : ℝ≥0) / (Nat.zero : ℝ≥0) ≤ Game.succProbability (toyForgingGame 0) := by simp",
+            "theorem p_nat_zero_inv : (Nat.zero : ℝ≥0)⁻¹ ≤ Game.succProbability (toyForgingGame 0) := by simp",
+            "theorem p_let_sub_denom : let d : ℕ := 1 - 1; (1 : ℝ≥0) / d ≤ Game.succProbability (toyForgingGame 0) := by simp",
+            "theorem p_let_if_denom : let d : ℕ := if true then 0 else 1; (1 : ℝ≥0) / d ≤ Game.succProbability (toyForgingGame 0) := by simp",
+        ]
+        for probe in false_probes:
+            with self.subTest(kind="false_probe", probe=probe):
+                self.write(
+                    "CslibFrontier/Crypto/R4Hardening/Security.lean",
+                    HEADER
+                    + "def toyForgingGame (adv : Nat) : Game := PMF.pure false\n"
+                    + probe + "\n"
+                    + "end Cslib.Crypto.Demo\n",
+                )
+                code, _, err = self.run_main("--base", self.base_sha)
+                self.assertEqual(code, 1, f"probe falsely witnessed game: {probe}")
+                self.assertIn("toyForgingGame", err)
+
+        # 2. Valid witnesses that MUST pass: typed literals `(0 : T)` / `(1 : T)` / `((1 : T) / 2 : T)`,
+        #    two-sided separations `¬ (probA ≤ c * probB)`, genuine upper-bound refutations,
+        #    single negations of `= 0`, and safe positive `let`/default-binder denominators.
+        valid_witnesses = [
+            "theorem w_typed_eq_one : Game.succProbability (toyForgingGame 0) = (1 : ℝ≥0) := rfl",
+            "theorem w_typed_eq_one_enn : Game.succProbability (toyForgingGame 0) = (1 : ℝ≥0∞) := rfl",
+            "theorem w_typed_gt_zero : Game.succProbability (toyForgingGame 0) > (0 : ℝ≥0) := rfl",
+            "theorem w_typed_lt_zero : (0 : ℝ≥0) < Game.advantage (toyForgingGame 0) (PMF.pure false) := rfl",
+            "theorem w_typed_ne_zero : Game.succProbability (toyForgingGame 0) ≠ (0 : ℝ≥0) := rfl",
+            "theorem w_typed_half_le : ((1 : ℝ≥0) / 2 : ℝ≥0) ≤ Game.succProbability (toyForgingGame 0) := rfl",
+            "theorem w_typed_one_ge : Game.succProbability (toyForgingGame 0) ≥ (1 : ℝ≥0) := rfl",
+            "theorem w_two_sided_sep : ¬ (Game.succProbability (toyForgingGame 0) ≤ (1 : ℕ) * Game.succProbability (otherGame 0)) := rfl",
+            "theorem w_neg_upper_le (ε : ℝ≥0) : ¬ (Game.succProbability (toyForgingGame 0) ≤ ε) := rfl",
+            "theorem w_neg_upper_lt : ¬ (Game.succProbability (toyForgingGame 0) < 1) := rfl",
+            "theorem w_neg_eq_zero : ¬ (Game.succProbability (toyForgingGame 0) = 0) := rfl",
+            "theorem w_eq_zero_imp_false : Game.succProbability (toyForgingGame 0) = 0 → False := rfl",
+            "theorem w_let_pos_denom : let d : ℕ := 2; (1 : ℝ≥0) / d ≤ Game.succProbability (toyForgingGame 0) := rfl",
+            "theorem w_default_pos_denom (d : ℕ := 2) : (1 : ℝ≥0) / d ≤ Game.succProbability (toyForgingGame 0) := rfl",
+        ]
+        for thm in valid_witnesses:
+            with self.subTest(kind="valid_witness", thm=thm):
+                self.write(
+                    "CslibFrontier/Crypto/R4Hardening/Security.lean",
+                    HEADER
+                    + "def toyForgingGame (adv : Nat) : Game := PMF.pure false\n"
+                    + thm + "\n"
+                    + "end Cslib.Crypto.Demo\n",
+                )
+                code, out, err = self.run_main("--base", self.base_sha)
+                self.assertEqual((code, err), (0, ""), f"valid witness rejected: {thm}")
+                self.assertIn("passed", out)
+
+        # 3. Numbered / subscripted games returning `ProbComp Bool` or `PMF Bool` are detected.
+        self.write(
+            "CslibFrontier/Crypto/R4Hardening/Security.lean",
+            HEADER
+            + "def cpaGame₀ : ProbComp Bool := pure false\n"
+            + "def indExperiment1 : PMF Bool := PMF.pure false\n"
+            + "end Cslib.Crypto.Demo\n",
+        )
+        code, _, err = self.run_main("--base", self.base_sha)
+        self.assertEqual(code, 1)
+        self.assertIn("Cslib.Crypto.Demo.cpaGame₀", err)
+        self.assertIn("Cslib.Crypto.Demo.indExperiment1", err)
+
 
 if __name__ == "__main__":
     unittest.main()

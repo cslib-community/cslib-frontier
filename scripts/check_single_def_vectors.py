@@ -185,7 +185,8 @@ _DECIDE_RE = re.compile(r"(?<![\w'.!?])decide(?![\w'!?])")
 _NATIVE_DECIDE_RE = re.compile(r"(?<![\w'.!?])native_decide(?![\w'!?])")
 _SORRY_RE = re.compile(r"(?<![\w'.!?])(?:sorry|admit)(?![\w'!?])")
 _GUARD_PREFIX_RE = re.compile(
-    r"(?:open|set_option|include|omit|variable|attribute|unseal|seal)\b"
+    r"(?:(?:open|set_option|include|omit|variable|attribute|unseal|seal)\b"
+    r"|(?!#guard(?![\w'!?]))#\w+\b)"
     r"[^\n]*?(?<![\w'.!?])in(?![\w'!?])"
 )
 _GUARD_CMD_RE = re.compile(r"^#guard\b")
@@ -253,7 +254,6 @@ class LeanDecl:
     full_name: str
     short_name: str
     public: bool
-    private: bool
     signature: str  # masked source strictly after decl name and before `:=` / `where` / `|`
     after_name: str  # masked source strictly after decl name (signature + body)
     proof_body: str  # masked source strictly after `:=` / equation start
@@ -377,11 +377,6 @@ def _strip_html_comments(text: str) -> str:
                 chars[idx] = " "
         pos = end + 3
     return "".join(chars)
-
-
-def strip_markdown_fences_and_comments(text: str) -> str:
-    """Replace fenced code blocks and closed HTML comments with spaces, preserving line count."""
-    return _strip_html_comments(_strip_markdown_fences(text))
 
 
 def split_table_cells(line: str) -> list[str]:
@@ -622,7 +617,10 @@ def parse_standards_text(root: Path, md_rel: str, text: str) -> list[StandardsEn
 
                 badges_raw = cell_at(col_badges)
                 badges = tuple(
-                    b.strip() for b in badges_raw.split(",") if b.strip() and b.strip().lower() not in _EMPTY_CELLS
+                    norm
+                    for b in badges_raw.split(",")
+                    if (norm := re.sub(r"\s+", " ", b.strip().strip("*_` ")))
+                    and norm.lower() not in _EMPTY_CELLS
                 )
                 first_const = next((decls[0] for _, decls in mod_decls if decls), "")
                 first_spec = mod_decls[0][0] if mod_decls else None
@@ -770,7 +768,6 @@ def parse_lean_file(rel_path: str, text: str) -> ParsedLeanFile:
                     full_name="",
                     short_name="",
                     public=cmd.public,
-                    private="private" in cmd.modifiers,
                     signature=sig,
                     after_name=after_kw,
                     proof_body=body,
@@ -799,7 +796,6 @@ def parse_lean_file(rel_path: str, text: str) -> ParsedLeanFile:
                 full_name=full_name,
                 short_name=short_name,
                 public=cmd.public,
-                private="private" in cmd.modifiers,
                 signature=sig,
                 after_name=after_name,
                 proof_body=body,
@@ -882,7 +878,7 @@ class RepoIndex:
         to those files and never falls back to searching unrelated modules.
         """
         def matches(decl: LeanDecl) -> bool:
-            if require_non_private and decl.private:
+            if require_non_private and not decl.public:
                 return False
             return decl.full_name == name or decl.full_name.endswith("." + name)
 
@@ -968,6 +964,8 @@ def _local_helper_closure(
         and d.short_name
         and d.full_name != canonical_full
         and not (not is_spec_file and bool(set(_dot_suffixes(d.full_name)) & canonical_suffixes))
+        and not _SORRY_RE.search(d.after_name)
+        and not _NATIVE_DECIDE_RE.search(d.after_name)
     ]
     reaching: set[str] = set()
     changed = True
@@ -1049,19 +1047,22 @@ def _audit_vector_entry(index: RepoIndex, entry: StandardsEntry) -> EntryAudit:
     # 2. Verify optional security theorem(s) reference the same canonical constant in signature.
     resolved_sec_files: list[str] = []
     valid_sec_files: list[str] = []
-    sec_parse_failed: set[str] = set()
+    sec_load_failed: set[str] = set()
     for sec_rel in entry.security_files:
         try:
             sec_loaded = index.load_file(sec_rel)
         except ValueError as err:
             fail("security_parse_error", f"cannot parse `{sec_rel}`: {err}")
-            sec_parse_failed.add(sec_rel)
+            sec_load_failed.add(sec_rel)
             continue
-        if sec_loaded is not None:
-            valid_sec_files.append(sec_rel)
+        if sec_loaded is None:
+            fail("missing_security_file", f"security file `{sec_rel}` does not exist")
+            sec_load_failed.add(sec_rel)
+            continue
+        valid_sec_files.append(sec_rel)
 
     for thm_name in entry.security_theorems:
-        if entry.security_files and not valid_sec_files and sec_parse_failed:
+        if entry.security_files and not valid_sec_files and sec_load_failed:
             continue
         thm_matches = index.resolve_decl(
             thm_name,
@@ -1162,14 +1163,15 @@ def _audit_vector_entry(index: RepoIndex, entry: StandardsEntry) -> EntryAudit:
     verified_vectors: list[str] = []
 
     def check_proof_decl(decl: LeanDecl, label: str) -> bool:
+        full = decl.after_name
         body = decl.proof_body
-        if _SORRY_RE.search(body):
+        if _SORRY_RE.search(full):
             fail(
                 "sorry_in_vector_test",
                 f"vector test `{label}` ({decl.file}:{decl.line}) contains `sorry`/`admit`",
             )
             return False
-        if _NATIVE_DECIDE_RE.search(body):
+        if _NATIVE_DECIDE_RE.search(full):
             fail(
                 "uses_native_decide",
                 f"vector test `{label}` ({decl.file}:{decl.line}) uses `native_decide` instead of kernel `decide`",
@@ -1216,8 +1218,8 @@ def _audit_vector_entry(index: RepoIndex, entry: StandardsEntry) -> EntryAudit:
         decide_candidates = [
             d for d in proof_decls
             if _DECIDE_RE.search(d.proof_body)
-            and not _NATIVE_DECIDE_RE.search(d.proof_body)
-            and not _SORRY_RE.search(d.proof_body)
+            and not _NATIVE_DECIDE_RE.search(d.after_name)
+            and not _SORRY_RE.search(d.after_name)
         ]
         matching_decide = [
             d for d in decide_candidates if _mentions_any(d.signature, all_pats)
@@ -1230,6 +1232,27 @@ def _audit_vector_entry(index: RepoIndex, entry: StandardsEntry) -> EntryAudit:
             if shadow_pats
             else []
         )
+        sorry_decls = [
+            d for d in proof_decls
+            if _SORRY_RE.search(d.after_name)
+            and (
+                _mentions_any(d.signature, all_pats)
+                or (bool(shadow_pats) and _mentions_any(d.signature, shadow_pats))
+            )
+        ]
+        native_decls = [
+            d for d in proof_decls if _NATIVE_DECIDE_RE.search(d.after_name)
+        ]
+        if sorry_decls:
+            fail(
+                "sorry_in_vector_test",
+                f"`{entry.test_file}` contains `sorry`/`admit` in candidate vector test(s) for `{canonical_full}`",
+            )
+        if native_decls:
+            fail(
+                "uses_native_decide",
+                f"`{entry.test_file}` uses `native_decide` rather than kernel `decide` for `{canonical_full}`",
+            )
         if shadowed_decide:
             fail(
                 "two_definition_drift",
@@ -1240,18 +1263,8 @@ def _audit_vector_entry(index: RepoIndex, entry: StandardsEntry) -> EntryAudit:
         if matching_decide:
             for d in matching_decide:
                 verified_vectors.append(d.full_name or f"{d.keyword}@{d.line}")
-        elif not shadowed_decide:
-            if any(_SORRY_RE.search(d.proof_body) and _mentions_any(d.signature, all_pats) for d in proof_decls):
-                fail(
-                    "sorry_in_vector_test",
-                    f"`{entry.test_file}` contains `sorry`/`admit` in candidate vector test(s) for `{canonical_full}`",
-                )
-            elif any(_NATIVE_DECIDE_RE.search(d.proof_body) for d in proof_decls):
-                fail(
-                    "uses_native_decide",
-                    f"`{entry.test_file}` uses `native_decide` rather than kernel `decide` for `{canonical_full}`",
-                )
-            elif decide_candidates:
+        elif not (shadowed_decide or sorry_decls or native_decls):
+            if decide_candidates:
                 fail(
                     "two_definition_drift",
                     f"`{entry.test_file}` has `decide` test(s) but none reference canonical "
@@ -1290,7 +1303,7 @@ _GENERIC_CRYPTO_PREFIXES = (
 
 
 def _is_specific_crypto_dep(mod: str) -> bool:
-    if not mod.startswith(("CslibFrontier.Crypto.", "CslibFrontier.Foundations.")):
+    if not mod.startswith("CslibFrontier.Crypto."):
         return False
     if mod in _GENERIC_CRYPTO_DEPS or mod.startswith(_GENERIC_CRYPTO_PREFIXES):
         return False
@@ -1356,7 +1369,7 @@ def _audit_catalog_entry(index: RepoIndex, entry: StandardsEntry) -> EntryAudit:
         else:
             # Module linked without explicit declaration list: accept its public defining decls.
             canonical_decls.extend(
-                d for d in loaded.decls if not d.private and d.full_name and d.keyword in _DEFINING_KEYWORDS
+                d for d in loaded.decls if d.public and d.full_name and d.keyword in _DEFINING_KEYWORDS
             )
 
     claims_test_vectors = any(b.lower() == "test vectors" for b in entry.badges) or entry.claims_kernel_decide
@@ -1424,7 +1437,10 @@ def _audit_catalog_entry(index: RepoIndex, entry: StandardsEntry) -> EntryAudit:
                 continue
 
         proof_decls = [d for d in test_loaded.decls if d.keyword in _PROOF_KEYWORDS]
-        if any(_NATIVE_DECIDE_RE.search(d.proof_body) for d in proof_decls):
+        if (
+            any(_NATIVE_DECIDE_RE.search(d.after_name) for d in proof_decls)
+            or any(_NATIVE_DECIDE_RE.search(g.expr) for g in test_loaded.guards)
+        ):
             native_decide_seen = True
 
         # Check local shadowing and vector hits against reachable spec targets only.
@@ -1441,11 +1457,14 @@ def _audit_catalog_entry(index: RepoIndex, entry: StandardsEntry) -> EntryAudit:
             all_pats = direct_pats + [_ident_pattern(h) for h in sorted(t_helpers)]
 
             for d in proof_decls:
-                if _SORRY_RE.search(d.proof_body):
-                    if _mentions_any(d.signature, all_pats):
+                if _SORRY_RE.search(d.after_name):
+                    if (
+                        _mentions_any(d.signature, all_pats)
+                        or (bool(shadow_pats) and _mentions_any(d.signature, shadow_pats))
+                    ):
                         sorry_seen = True
                     continue
-                if _NATIVE_DECIDE_RE.search(d.proof_body):
+                if _NATIVE_DECIDE_RE.search(d.after_name):
                     continue
                 if _DECIDE_RE.search(d.proof_body):
                     if _mentions_any(d.signature, all_pats):
@@ -1460,8 +1479,13 @@ def _audit_catalog_entry(index: RepoIndex, entry: StandardsEntry) -> EntryAudit:
 
             for g in test_loaded.guards:
                 if _SORRY_RE.search(g.expr):
-                    if _mentions_any(g.expr, all_pats):
+                    if (
+                        _mentions_any(g.expr, all_pats)
+                        or (bool(shadow_pats) and _mentions_any(g.expr, shadow_pats))
+                    ):
                         sorry_seen = True
+                    continue
+                if _NATIVE_DECIDE_RE.search(g.expr):
                     continue
                 if _mentions_any(g.expr, all_pats):
                     label = f"{test_rel}:#guard@{g.line}"
@@ -1475,27 +1499,24 @@ def _audit_catalog_entry(index: RepoIndex, entry: StandardsEntry) -> EntryAudit:
 
     if native_decide_seen:
         fail("uses_native_decide", "linked test module uses `native_decide`")
+    if sorry_seen:
+        fail("sorry_in_vector_test", "linked test module contains `sorry`/`admit` in vector check(s)")
     if shadow_detected:
         fail("two_definition_drift", "; ".join(sorted(set(shadow_detected))[:3]))
     if claims_test_vectors:
         if entry.claims_kernel_decide and "kernel_decide" not in modes_seen:
-            if sorry_seen:
-                fail("sorry_in_vector_test", "candidate kernel `decide` vector test contains `sorry`/`admit`")
-            else:
+            if not sorry_seen:
                 fail(
                     "missing_decide_proof",
                     "catalog row cites `decide` / `decide +kernel`, but no sorry-free kernel "
                     "`decide` proof referencing a row spec constant was found",
                 )
-        elif not verified_vectors and not shadow_detected:
-            if sorry_seen:
-                fail("sorry_in_vector_test", "candidate vector test contains `sorry`/`admit`")
-            else:
-                fail(
-                    "two_definition_drift",
-                    "catalog row claims `Test Vectors`, but no `decide` or `#guard` check in its "
-                    "test files references any non-shadowed constant from its spec modules",
-                )
+        elif not verified_vectors and not shadow_detected and not sorry_seen:
+            fail(
+                "two_definition_drift",
+                "catalog row claims `Test Vectors`, but no `decide` or `#guard` check in its "
+                "test files references any non-shadowed constant from its spec modules",
+            )
 
     return EntryAudit(
         entry=entry,
@@ -1622,7 +1643,7 @@ def audit_repository(
             head_decls_cache[rel] = loaded_head.decls if loaded_head is not None else []
         for decl_list in (base_decls_cache[rel], head_decls_cache[rel]):
             for d in decl_list:
-                if d.private or not d.full_name:
+                if not d.public or not d.full_name:
                     continue
                 if any(d.full_name == n or d.full_name.endswith("." + n) for n in names):
                     return True
