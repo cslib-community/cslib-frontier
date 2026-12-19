@@ -10,9 +10,7 @@ module
 public import CslibFrontier.Algorithms.LinearProgramming.StronglyPolynomial.Farkas
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Order.Field.Rat
-public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Matrix.Mul
-public import Mathlib.LinearAlgebra.Matrix.Rank
 
 /-!
 # Rational Scalar/Address RAM and Strongly Polynomial LP Specification

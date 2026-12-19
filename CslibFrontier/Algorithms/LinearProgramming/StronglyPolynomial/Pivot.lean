@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Algorithms.LinearProgramming.StronglyPolynomial.Calibration
 public import CslibFrontier.Algorithms.LinearProgramming.StronglyPolynomial.Elimination
 public import CslibFrontier.Init
-public import Mathlib.Data.List.MinMax
+public import Mathlib.Data.List.FinRange
 import CslibFrontier.Foundations.Data.Rat.ClearDenom
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.GCongr

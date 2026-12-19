@@ -104,49 +104,57 @@ example : ∃ x : Fin 2 → ℚ,
 
 /-! ### 2. Primal–dual two-call reduction: all three branches of `optimize` and `finish` -/
 
-private noncomputable def classicalFeasibilitySolver {R C : Type} [Fintype R] [Fintype C]
-    (M : Matrix R C ℚ) (r : R → ℚ) : FeasibilityReply M r := by
+private theorem classicalInfeasibleExists {R C : Type} [Fintype R] [Fintype C]
+    (eR : R ≃ Fin (Fintype.card R)) (eC : C ≃ Fin (Fintype.card C))
+    (M : Matrix R C ℚ) (r : R → ℚ) (h : ¬ ∃ x, M *ᵥ x ≤ r) :
+    ∃ y' : Fin (Fintype.card R) → ℚ,
+      0 ≤ y' ∧ (M.submatrix eR.symm eC.symm)ᵀ *ᵥ y' = 0 ∧ (r ∘ eR.symm) ⬝ᵥ y' = -1 ∧
+        (Finset.univ.filter fun i => y' i ≠ 0).card ≤ (M.submatrix eR.symm eC.symm).rank + 1 := by
+  refine (sparse_alternative (M.submatrix eR.symm eC.symm) (r ∘ eR.symm)).resolve_left ?_
+  rintro ⟨x', hx'⟩
+  refine h ⟨x' ∘ eC, fun i => ?_⟩
+  have hi := hx' (eR i)
+  simpa only [Function.comp_apply, Equiv.symm_apply_apply, Matrix.mulVec, dotProduct,
+    Matrix.submatrix_apply, ← eC.sum_comp] using hi
+
+private theorem classicalInfeasibleCert {R C : Type} [Fintype R] [Fintype C]
+    (eR : R ≃ Fin (Fintype.card R)) (eC : C ≃ Fin (Fintype.card C))
+    (M : Matrix R C ℚ) (r : R → ℚ) (y' : Fin (Fintype.card R) → ℚ)
+    (hy' : 0 ≤ y' ∧ (M.submatrix eR.symm eC.symm)ᵀ *ᵥ y' = 0 ∧ (r ∘ eR.symm) ⬝ᵥ y' = -1 ∧
+      (Finset.univ.filter fun i => y' i ≠ 0).card ≤ (M.submatrix eR.symm eC.symm).rank + 1) :
+    SparseCertificate M r (y' ∘ eR) := by
   classical
-  by_cases h : ∃ x, M *ᵥ x ≤ r
-  · exact .feasible h.choose h.choose_spec
-  · let eR := Fintype.equivFin R
+  obtain ⟨hy'0, hy'A, hy'b, hy'sp⟩ := hy'
+  refine ⟨fun i => hy'0 (eR i), ?_, ?_, ?_⟩
+  · funext j
+    have hj := congrFun hy'A (eC j)
+    simpa only [Pi.zero_apply, Matrix.mulVec, dotProduct, Matrix.transpose_apply,
+      Matrix.submatrix_apply, Function.comp_apply, Equiv.symm_apply_apply, ← eR.sum_comp] using hj
+  · have hb : r ⬝ᵥ (y' ∘ eR) = (r ∘ eR.symm) ⬝ᵥ y' := by
+      simpa only [dotProduct, Function.comp_apply, Equiv.apply_symm_apply] using
+        (eR.symm.sum_comp fun i => r i * (y' ∘ eR) i).symm
+    rw [hb, hy'b]
+    norm_num
+  · have hcard : (Finset.univ.filter fun i : R => (y' ∘ eR) i ≠ 0).card =
+        (Finset.univ.filter fun i : Fin (Fintype.card R) => y' i ≠ 0).card := by
+      refine Finset.card_bij (fun i _ => eR i) (fun i hi => ?_) (fun _ _ _ _ h => eR.injective h)
+        (fun k hk => ⟨eR.symm k, ?_, eR.apply_symm_apply k⟩)
+      · simpa using hi
+      · simpa using hk
+    have hrank : (M.submatrix eR.symm eC.symm).rank = M.rank := by
+      rw [← Matrix.reindex_apply, Matrix.rank_reindex]
+    omega
+
+private noncomputable def classicalFeasibilitySolver {R C : Type} [Fintype R] [Fintype C]
+    (M : Matrix R C ℚ) (r : R → ℚ) : FeasibilityReply M r :=
+  open Classical in
+  if h : ∃ x, M *ᵥ x ≤ r then .feasible h.choose h.choose_spec
+  else
+    let eR := Fintype.equivFin R
     let eC := Fintype.equivFin C
-    let M' : Matrix (Fin (Fintype.card R)) (Fin (Fintype.card C)) ℚ :=
-      M.submatrix eR.symm eC.symm
-    let r' : Fin (Fintype.card R) → ℚ := r ∘ eR.symm
-    have hno : ¬ ∃ x', M' *ᵥ x' ≤ r' := by
-      rintro ⟨x', hx'⟩
-      refine h ⟨x' ∘ eC, fun i => ?_⟩
-      have hi := hx' (eR i)
-      simpa only [M', r', Function.comp_apply, Equiv.symm_apply_apply, Matrix.mulVec, dotProduct,
-        Matrix.submatrix_apply, ← eC.sum_comp] using hi
-    have hcert := (sparse_alternative M' r').resolve_left hno
-    let y' := hcert.choose
-    have hy'spec : 0 ≤ y' ∧ M'ᵀ *ᵥ y' = 0 ∧ r' ⬝ᵥ y' = -1 ∧
-        (Finset.univ.filter fun i => y' i ≠ 0).card ≤ M'.rank + 1 := hcert.choose_spec
-    obtain ⟨hy'0, hy'A, hy'b, hy'sp⟩ := hy'spec
-    let y : R → ℚ := y' ∘ eR
-    refine .infeasible y ⟨fun i => hy'0 (eR i), ?_, ?_, ?_⟩
-    · funext j
-      have hj := congrFun hy'A (eC j)
-      simpa only [M', y, Pi.zero_apply, Matrix.mulVec, dotProduct, Matrix.transpose_apply,
-        Matrix.submatrix_apply, Function.comp_apply, Equiv.symm_apply_apply, ← eR.sum_comp]
-        using hj
-    · have hb : r ⬝ᵥ y = r' ⬝ᵥ y' := by
-        simpa only [r', y, dotProduct, Function.comp_apply, Equiv.apply_symm_apply] using
-          (eR.symm.sum_comp fun i => r i * y i).symm
-      rw [hb, hy'b]
-      norm_num
-    · have hcard : (Finset.univ.filter fun i : R => y i ≠ 0).card =
-          (Finset.univ.filter fun i : Fin (Fintype.card R) => y' i ≠ 0).card := by
-        refine Finset.card_bij (fun i _ => eR i) (fun i hi => ?_) (fun _ _ _ _ h => eR.injective h)
-          (fun k hk => ⟨eR.symm k, ?_, eR.apply_symm_apply k⟩)
-        · simpa [y] using hi
-        · simpa [y] using hk
-      have hrank : M'.rank = M.rank := by
-        dsimp [M']
-        rw [← Matrix.reindex_apply, Matrix.rank_reindex]
-      omega
+    let hcert := classicalInfeasibleExists eR eC M r h
+    .infeasible (hcert.choose ∘ eR)
+      (classicalInfeasibleCert eR eC M r hcert.choose hcert.choose_spec)
 
 private theorem ex_opt_primal :
     !![(1 : ℚ), 2; 3, 1; -1, 0; 0, -1] *ᵥ ![(8 / 5 : ℚ), 6 / 5] ≤ ![4, 6, 0, 0] := by
@@ -335,6 +343,14 @@ theorem ex_roundedPower_neg :
   refine ⟨?_, by simpa using roundedPower_error (θ := (-1 : ℚ)) (by norm_num) 4⟩
   norm_num [roundedPower, roundedPowerNumerator]
 
+private theorem scalarBound_putData {B : ℕ} {s : State ℚ} {a : ℕ} {x : ℚ}
+    (hs : scalarBound B s) (hx : ratBits x ≤ B) : scalarBound B (s.putData a x) := by
+  intro j
+  by_cases hj : j = a
+  · subst hj
+    simpa [State.putData] using hx
+  · simpa [State.putData, hj] using hs j
+
 /-- Concrete 3-step `RAM.Trace` loading `1 / 2`, adding it to input `data[0] = 3 / 2`, halting
 with output tag `0` and `data[2] = 2`, and satisfying `scalarBound 6` at every trace state. -/
 theorem ex_ram_trace_scalarBound :
@@ -362,7 +378,16 @@ theorem ex_ram_trace_scalarBound :
     have hden : (2 : ℚ).den = 1 := by norm_num
     rw [ratBits, hnum, hden]
     decide
-  refine ⟨⟨rfl, fun i => ?_⟩, rfl, ?_, fun i j => ?_⟩
+  have hs0 : scalarBound 6 s0 := fun j => by
+    by_cases h0 : j = 0
+    · subst h0
+      simpa [s0, start] using h32b
+    · have : s0.data j = 0 := by simp [s0, start, h0]
+      rw [this]
+      exact h0b
+  have hs1 : scalarBound 6 s1 := scalarBound_putData hs0 h12b
+  have hs2 : scalarBound 6 s2 := scalarBound_putData hs1 h2b
+  refine ⟨⟨rfl, fun i => ?_⟩, rfl, ?_, fun i => ?_⟩
   · fin_cases i
     · rfl
     · change execInstr (.add 2 0 1) s1 = some s2
@@ -379,35 +404,9 @@ theorem ex_ram_trace_scalarBound :
     · rfl
   · simp [s3, s2, State.putData]
   · fin_cases i
-    · change ratBits (s0.data j) ≤ 6
-      by_cases h0 : j = 0
-      · subst h0; simpa [s0, start] using h32b
-      · have : s0.data j = 0 := by simp [s0, start, h0]
-        rw [this]; exact h0b
-    · change ratBits (s1.data j) ≤ 6
-      by_cases h1 : j = 1
-      · subst h1; simpa [s1, State.putData] using h12b
-      · by_cases h0 : j = 0
-        · subst h0; simpa [s1, s0, State.putData, start] using h32b
-        · have : s1.data j = 0 := by simp [s1, s0, State.putData, start, h1, h0]
-          rw [this]; exact h0b
-    · change ratBits (s2.data j) ≤ 6
-      by_cases h2 : j = 2
-      · subst h2; simpa [s2, State.putData] using h2b
-      · by_cases h1 : j = 1
-        · subst h1; simpa [s2, s1, State.putData] using h12b
-        · by_cases h0 : j = 0
-          · subst h0; simpa [s2, s1, s0, State.putData, start] using h32b
-          · have : s2.data j = 0 := by simp [s2, s1, s0, State.putData, start, h2, h1, h0]
-            rw [this]; exact h0b
-    · change ratBits (s3.data j) ≤ 6
-      by_cases h2 : j = 2
-      · subst h2; simpa [s3, s2, State.putData] using h2b
-      · by_cases h1 : j = 1
-        · subst h1; simpa [s3, s2, s1, State.putData] using h12b
-        · by_cases h0 : j = 0
-          · subst h0; simpa [s3, s2, s1, s0, State.putData, start] using h32b
-          · have : s3.data j = 0 := by simp [s3, s2, s1, s0, State.putData, start, h2, h1, h0]
-            rw [this]; exact h0b
+    · exact hs0
+    · exact hs1
+    · exact hs2
+    · exact hs2
 
 end CslibFrontierTests.Algorithms.LinearProgramming.StronglyPolynomial

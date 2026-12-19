@@ -521,22 +521,27 @@ theorem fwLabel_cast_eq (Q : Matrix (Fin n) (Fin n) ℚ) (i : Fin n) :
 
 /-- Partial dot-product denominator and magnitude preservation. -/
 theorem fwDotPartialBound (s : Finset (Fin n)) (x y : Fin n → ℚ) (D E : ℕ) (U V : ℚ)
-    (hU : 0 ≤ U) (hV : 0 ≤ V) (hx : ∀ j, FWBounded D U (x j))
-    (hy : ∀ j, FWBounded E V (y j)) :
+    (hx : ∀ j, FWBounded D U (x j)) (hy : ∀ j, FWBounded E V (y j)) :
     FWBounded (D * E) (n * U * V) (∑ j ∈ s, x j * y j) := by
-  constructor
-  · apply Cslib.ForMathlib.Rat.sum_den_dvd
-    exact fun j _ => (Rat.mul_den_dvd _ _).trans (Nat.mul_dvd_mul (hx j).1 (hy j).1)
-  · have hc : (s.card : ℚ) ≤ n := by
-      exact_mod_cast (Finset.card_le_univ s).trans_eq (Fintype.card_fin n)
-    calc
-      _ ≤ ∑ j ∈ s, |x j * y j| := Finset.abs_sum_le_sum_abs _ _
-      _ ≤ ∑ _j ∈ s, U * V := Finset.sum_le_sum fun j _ => by
-        rw [abs_mul]
-        exact mul_le_mul (hx j).2 (hy j).2 (abs_nonneg _) hU
-      _ = (s.card : ℚ) * (U * V) := by simp
-      _ ≤ (n : ℚ) * (U * V) := mul_le_mul_of_nonneg_right hc (mul_nonneg hU hV)
-      _ = _ := by ring
+  cases n with
+  | zero =>
+    simp [Finset.eq_empty_of_isEmpty s, FWBounded]
+  | succ m =>
+    have hU : 0 ≤ U := (abs_nonneg _).trans (hx 0).2
+    have hV : 0 ≤ V := (abs_nonneg _).trans (hy 0).2
+    constructor
+    · apply Cslib.ForMathlib.Rat.sum_den_dvd
+      exact fun j _ => (Rat.mul_den_dvd _ _).trans (Nat.mul_dvd_mul (hx j).1 (hy j).1)
+    · have hc : (s.card : ℚ) ≤ (m + 1 : ℕ) := by
+        exact_mod_cast (Finset.card_le_univ s).trans_eq (Fintype.card_fin (m + 1))
+      calc
+        _ ≤ ∑ j ∈ s, |x j * y j| := Finset.abs_sum_le_sum_abs _ _
+        _ ≤ ∑ _j ∈ s, U * V := Finset.sum_le_sum fun j _ => by
+          rw [abs_mul]
+          exact mul_le_mul (hx j).2 (hy j).2 (abs_nonneg _) hU
+        _ = (s.card : ℚ) * (U * V) := by simp
+        _ ≤ ((m + 1 : ℕ) : ℚ) * (U * V) := mul_le_mul_of_nonneg_right hc (mul_nonneg hU hV)
+        _ = _ := by ring
 
 /-- Every entry of a symmetric idempotent projection matrix has absolute value at most `1`. -/
 theorem fwProjection_entry (Q : Matrix (Fin n) (Fin n) K) (hs : Qᵀ = Q) (he : Q * Q = Q)
@@ -561,14 +566,13 @@ theorem fwIntermediateBounds (Q : Matrix (Fin n) (Fin n) ℚ) (hs : Qᵀ = Q) (h
   have hz a : FWBounded B 1 (z a) := ⟨hden _, (abs_of_nonneg (hbox a).1).le.trans (hbox a).2⟩
   have hfirst (k : Fin n) (r : Finset (Fin n)) :
       FWBounded (D * B) n (∑ l ∈ r, Q k l * z l) := by
-    simpa only [mul_one] using
-      fwDotPartialBound r (Q k) z D B 1 1 zero_le_one zero_le_one (hQ k) hz
+    simpa only [mul_one] using fwDotPartialBound r (Q k) z D B 1 1 (hQ k) hz
   have hu k : FWBounded (D * B) n ((Q *ᵥ z) k) := hfirst k Finset.univ
   refine ⟨hfirst j s, ?_, ?_⟩
   · simpa only [sq, mul_one] using fwDotPartialBound s (Q *ᵥ z) (fun k => Q k j)
-      (D * B) D n 1 (by positivity) zero_le_one hu (fun k => hQ k j)
+      (D * B) D n 1 hu (fun k => hQ k j)
   · simpa only [pow_succ, pow_zero, one_mul] using fwDotPartialBound s (Q *ᵥ z) (Q *ᵥ z)
-      (D * B) (D * B) n n (by positivity) (by positivity) hu hu
+      (D * B) (D * B) n n hu hu
 
 /-- Convert `FWBounded d m x` into reduced-rational numerator and denominator bounds. -/
 theorem fwBounded_encoding {d m : ℕ} {x : ℚ} (hd : 0 < d) (h : FWBounded d m x) :

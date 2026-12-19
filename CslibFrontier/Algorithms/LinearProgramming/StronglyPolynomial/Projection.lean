@@ -532,7 +532,7 @@ theorem cross_frame_bound_of_rows
     (hU : Uᵀ * U = 1) (hV : Vᵀ * V = 1)
     (hsD : Submodule.span ℝ (Set.range D.row) = Submodule.span ℝ (Set.range U.col))
     (hsE : Submodule.span ℝ (Set.range E.row) = Submodule.span ℝ (Set.range V.col))
-    {ε L : ℝ} (hε : 0 ≤ ε) (hL : 0 ≤ L)
+    {ε L : ℝ}
     (hrows : ∀ i j, |D.row i ⬝ᵥ E.row j| ≤ ε)
     (hD : ∀ c : Fin r → ℝ, coordinateNorm (Dᵀ *ᵥ c) = 1 → ∑ i, |c i| ≤ L)
     (hE : ∀ c : Fin s → ℝ, coordinateNorm (Eᵀ *ᵥ c) = 1 → ∑ i, |c i| ≤ L)
@@ -541,6 +541,8 @@ theorem cross_frame_bound_of_rows
   obtain ⟨d, hd⟩ := frame_column_rep E V hsE j
   have hcn := hD c (hc ▸ frame_column_unit U hU i)
   have hdn := hE d (hd ▸ frame_column_unit V hV j)
+  have hε : 0 ≤ ε := (abs_nonneg _).trans (hrows i j)
+  have hL : 0 ≤ L := (Finset.sum_nonneg fun _ _ => abs_nonneg _).trans hcn
   have hrow k : |D.row k ⬝ᵥ V.col j| ≤ L * ε := by
     rw [dotProduct_comm, ← hd]
     apply (row_combination_dot_bound E d (D.row k) fun l => ?_).trans
@@ -578,7 +580,7 @@ theorem rounded_projector_estimates
   have hε : 0 ≤ 10 * (n : ℝ) * δ := by positivity
   have hL : 0 ≤ (2 : ℝ) ^ n := by positivity
   have hpow : (2 : ℝ) ^ n * 2 ^ n = 4 ^ n := by rw [← mul_pow]; norm_num
-  have hcross := cross_frame_bound_of_rows D E U V hU hV hsD hsE hε hL hrows hrepD hrepE
+  have hcross := cross_frame_bound_of_rows D E U V hU hV hsD hsE hrows hrepD hrepE
   have hPy := rowGramProjector_mulVec_le_of_row_test D hD y hε hL hyD hrepD
   have hQx := rowGramProjector_mulVec_le_of_row_test E hE x hε hL hxE hrepE
   rw [hDP] at hPy ⊢
