@@ -1565,7 +1565,6 @@ public import CslibFrontier.Algorithms.WordRAM.ROABP.SparseRazShpilka.CRT
 public import CslibFrontier.Logics.Propositional.Algebraic.FunctionalPigeonhole.UsedAxioms
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplayProviderLabels
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.EntropicUncertainty
-public import CslibFrontier.Crypto.Quantum.QROM.Game
 public import CslibFrontier.Computability.Circuit.Boolean.TopDown
 public import CslibFrontier.Foundations.GroupTheory.Perm.BlocksWreath
 public import CslibFrontier.Probability.PairwiseIndependentHash.SliceGap

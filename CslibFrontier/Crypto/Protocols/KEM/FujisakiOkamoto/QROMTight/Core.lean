@@ -9,24 +9,20 @@ module
 
 public import CslibFrontier.Crypto.Computational.Encryption.KEM
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.Security
-public import CslibFrontier.Crypto.Quantum.QROM.Game
-import CslibFrontier.Probability.PMF.SqrtExpect
-import Mathlib.Tactic.Linarith
+public import CslibFrontier.Crypto.Quantum.QROM.GamePlaying
+import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.Product.Resample
+import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.PMFSwap
 import Mathlib.Tactic.Ring
 
 /-!
-# Core Definitions and Pythagorean Extraction Helpers for FO-QROM Security
+# Core Definitions and Table-Swap Helpers for `FO-notbot` QROM Security
 
-This module provides the foundational definitions and reusable probability/quantum helpers for
-`CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.QROMTight`:
-
-* The exact Pythagorean telescoping bound `semiClassicalFindProb_le_four_mul_extractProb`
-  (`P_find ≤ 4 · q · extractProb`).
-* The joint `(G, H, Decaps_≠c*)` QROM oracle interface (`FOQromQuery`, `FOQromResp`,
-  `FOQromAdversary`), the real and hybrid FO-notbot oracles (`foRealOracle`, `foFbOracle`,
-  `foCoupledOracle`, `foKeylessOracle`), canonical games (`foQromRealGame`, `foQromIdealGame`),
-  and the keyless semi-classical find probability (`foQromKeylessFindProbAt`, `foQromFindProb`).
-* Reusable finite-product measure-preserving swap and `√`-expectation averaging helpers.
+This module provides the joint `(G, H, Decaps_≠c*)` QROM oracle interface, hybrid oracles,
+canonical `Game` definitions (via `Cslib.Crypto.QROM.fixedOracleGame`), keyless semi-classical
+detection probabilities, and measure-preserving table-swap lemmas for
+`CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.QROMTight`.
 
 ## Main definitions
 
@@ -34,6 +30,11 @@ This module provides the foundational definitions and reusable probability/quant
   `Cslib.Crypto.Protocols.FujisakiOkamoto.QROM.FOQromResp`,
   `Cslib.Crypto.Protocols.FujisakiOkamoto.QROM.FOQromAdversary`: joint `(G, H, Decaps)` QROM
   interface and query-bounded adversary structure.
+* `Cslib.Crypto.Protocols.FujisakiOkamoto.QROM.foRealOracle`,
+  `Cslib.Crypto.Protocols.FujisakiOkamoto.QROM.foFbOracle`,
+  `Cslib.Crypto.Protocols.FujisakiOkamoto.QROM.foCoupledOracle`,
+  `Cslib.Crypto.Protocols.FujisakiOkamoto.QROM.foKeylessOracle`: real and hybrid `FO-notbot`
+  oracles.
 * `Cslib.Crypto.Protocols.FujisakiOkamoto.QROM.foQromRealGame`,
   `Cslib.Crypto.Protocols.FujisakiOkamoto.QROM.foQromIdealGame`: real and ideal `FO-notbot` QROM
   IND-CCA experiments.
@@ -43,8 +44,10 @@ This module provides the foundational definitions and reusable probability/quant
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.FujisakiOkamoto.QROM.semiClassicalFindProb_le_four_mul_extractProb`:
-  Pythagorean telescoping bound relating semi-classical detection to unpunctured extraction.
+* `Cslib.Crypto.Protocols.FujisakiOkamoto.QROM.bind_keyTable_swap`: measure-preserving involutive
+  swap between `H : M × CT → K` and `Hq : CT → K`.
+* `Cslib.Crypto.Protocols.FujisakiOkamoto.QROM.bind_coinTable_update`: single-point resampling of
+  `S.coinTable` at `m₀`.
 -/
 
 public section
@@ -54,108 +57,7 @@ namespace Cslib.Crypto.Protocols.FujisakiOkamoto.QROM
 open Finset Cslib.Quantum Cslib.Crypto Cslib.Crypto.QROM Cslib.Probability
 open scoped BigOperators ENNReal NNReal
 
-/-! ### Section 1: Pythagorean Bound Relating Semi-Classical Detection to Extraction -/
-
-section QuantumGameBridge
-
-variable {ι V W α : Type*} [Fintype ι] [Fintype V] [Fintype W]
-
-/-- For a unit initial state, `semiClassicalFindProb` lies in `[0, 1]`. -/
-theorem semiClassicalFindProb_le_one [DecidableEq ι]
-    (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
-    (A : QuantumOracleAlg ι V W) (hinit : ‖A.init‖ = 1) (H : ι → α) (S : Finset ι) :
-    semiClassicalFindProb step A H S ≤ 1 := by
-  rw [semiClassicalFindProb_eq_one_sub_norm_sq step A hinit H S]
-  nlinarith [sq_nonneg ‖runPunctured step A H S A.queries‖]
-
-/-- Coordinatewise orthogonality between `setQueryProj S u` and `complQueryProj S v`. -/
-private theorem norm_sq_setQueryProj_add_complQueryProj_pair [DecidableEq ι]
-    (S : Finset ι) (u v : ValueState ι V W) :
-    ‖setQueryProj S u + complQueryProj S v‖ ^ 2 =
-      ‖setQueryProj S u‖ ^ 2 + ‖complQueryProj S v‖ ^ 2 := by
-  simp only [EuclideanSpace.norm_sq_eq, ← sum_add_distrib]
-  refine sum_congr rfl fun p _ => ?_
-  by_cases hp : p.1 ∈ S <;> simp [setQueryProj_apply, complQueryProj_apply, hp]
-
-/-- Exact Pythagorean telescoping identity for the punctured-vs-unpunctured state difference
-`Δ_t = A.runAt step H t - runPunctured step A H S t`. -/
-private theorem norm_sq_runAt_sub_runPunctured_add_sum [DecidableEq ι]
-    (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
-    (A : QuantumOracleAlg ι V W) (H : ι → α) (S : Finset ι) (t : ℕ) :
-    ‖A.runAt step H t - runPunctured step A H S t‖ ^ 2 +
-      ∑ k ∈ range t, ‖setQueryProj S (A.runAt step H k - runPunctured step A H S k)‖ ^ 2 =
-      ∑ k ∈ range t, ‖setQueryProj S (A.runAt step H k)‖ ^ 2 := by
-  induction t with
-  | zero => simp [QuantumOracleAlg.runAt, runValue, runPunctured]
-  | succ t ih =>
-    set ψ := A.runAt step H t
-    set φ := runPunctured step A H S t
-    have hsplit : ψ - complQueryProj S φ = setQueryProj S ψ + complQueryProj S (ψ - φ) := by
-      rw [map_sub, ← add_sub_assoc, setQueryProj_add_complQueryProj]
-    have hstep :
-        ‖A.runAt step H (t + 1) - runPunctured step A H S (t + 1)‖ ^ 2 =
-          ‖setQueryProj S ψ‖ ^ 2 + ‖complQueryProj S (ψ - φ)‖ ^ 2 := by
-      change ‖A.unitary (t + 1) (valueOracle step H ψ) -
-          A.unitary (t + 1) (valueOracle step H (complQueryProj S φ))‖ ^ 2 = _
-      rw [← map_sub, LinearIsometry.norm_map, ← map_sub, LinearIsometryEquiv.norm_map, hsplit,
-        norm_sq_setQueryProj_add_complQueryProj_pair]
-    have hpyth := norm_sq_setQueryProj_add_complQueryProj S (ψ - φ)
-    rw [sum_range_succ, sum_range_succ]
-    linarith
-
-/-- **Exact Pythagorean bound relating semi-classical detection to unpunctured extraction**:
-`semiClassicalFindProb step A H S ≤ 4 * A.queries * extractProb step A H S`. -/
-theorem semiClassicalFindProb_le_four_mul_extractProb [DecidableEq ι]
-    (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
-    (A : QuantumOracleAlg ι V W) (H : ι → α) (S : Finset ι) :
-    semiClassicalFindProb step A H S ≤
-      4 * (A.queries : ℝ) * extractProb step A H S := by
-  by_cases hq : A.queries = 0
-  · simp [semiClassicalFindProb, extractProb, hq]
-  · have hqne : (A.queries : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hq
-    have htele := norm_sq_runAt_sub_runPunctured_add_sum step A H S A.queries
-    have hdelta_le :
-        ∑ k ∈ range A.queries,
-            ‖setQueryProj S (A.runAt step H k - runPunctured step A H S k)‖ ^ 2 ≤
-          ∑ k ∈ range A.queries, ‖setQueryProj S (A.runAt step H k)‖ ^ 2 := by
-      linarith [sq_nonneg ‖A.runAt step H A.queries - runPunctured step A H S A.queries‖]
-    have hterm (k : ℕ) :
-        ‖setQueryProj S (runPunctured step A H S k)‖ ^ 2 ≤
-          2 * ‖setQueryProj S (A.runAt step H k)‖ ^ 2 +
-            2 * ‖setQueryProj S (A.runAt step H k - runPunctured step A H S k)‖ ^ 2 := by
-      have heq : setQueryProj S (runPunctured step A H S k) =
-          setQueryProj S (A.runAt step H k) -
-            setQueryProj S (A.runAt step H k - runPunctured step A H S k) := by
-        rw [map_sub]
-        abel
-      have htri : ‖setQueryProj S (runPunctured step A H S k)‖ ≤
-          ‖setQueryProj S (A.runAt step H k)‖ +
-            ‖setQueryProj S (A.runAt step H k - runPunctured step A H S k)‖ := by
-        rw [heq]
-        exact norm_sub_le _ _
-      nlinarith [sq_nonneg (‖setQueryProj S (A.runAt step H k)‖ -
-        ‖setQueryProj S (A.runAt step H k - runPunctured step A H S k)‖), norm_nonneg
-        (setQueryProj S (runPunctured step A H S k))]
-    have hsum :
-        semiClassicalFindProb step A H S ≤
-          4 * ∑ k ∈ range A.queries, ‖setQueryProj S (A.runAt step H k)‖ ^ 2 := by
-      calc semiClassicalFindProb step A H S
-          ≤ ∑ k ∈ range A.queries,
-              (2 * ‖setQueryProj S (A.runAt step H k)‖ ^ 2 +
-                2 * ‖setQueryProj S (A.runAt step H k - runPunctured step A H S k)‖ ^ 2) :=
-            sum_le_sum fun k _ => hterm k
-        _ = 2 * (∑ k ∈ range A.queries, ‖setQueryProj S (A.runAt step H k)‖ ^ 2) +
-              2 * (∑ k ∈ range A.queries,
-                ‖setQueryProj S (A.runAt step H k - runPunctured step A H S k)‖ ^ 2) := by
-            rw [sum_add_distrib, ← mul_sum, ← mul_sum]
-        _ ≤ 4 * ∑ k ∈ range A.queries, ‖setQueryProj S (A.runAt step H k)‖ ^ 2 := by linarith
-    refine hsum.trans_eq ?_
-    simp only [extractProb, hq, ↓reduceIte]
-    field_simp [hqne]
-
-end QuantumGameBridge
-
-/-! ### Section 2: `FO-notbot` QROM Query Interface, Oracles, and Games -/
+/-! ### Section 1: `FO-notbot` QROM Query Interface, Oracles, and Games -/
 
 section FOQromDefs
 
@@ -306,8 +208,8 @@ variable [Fintype M] [Fintype CT] [Fintype V] [Fintype W]
 
 /-- Real-key (`b = false`) or random-key (`b = true`) `FO-notbot` QROM IND-CCA experiment as a
 canonical `Game := PMF Bool`. -/
-@[expose] noncomputable def foQromGame [DecidableEq M] [DecidableEq CT] [DecidableEq V]
-    [DecidableEq W] [Finite R] [Finite K] (S : Scheme PK SK M R CT K)
+@[expose] noncomputable def foQromGame [DecidableEq CT]
+    [Finite R] [Finite K] (S : Scheme PK SK M R CT K)
     (step : FOQromResp R K → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (A : FOQromAdversary PK M CT V W K) (b : Bool) : Game :=
   (ProbComp.eval S.keyGenNotBot).bind fun ⟨pk, dk⟩ =>
@@ -318,18 +220,19 @@ canonical `Game := PMF Bool`. -/
             let cStar := encT S.pke G pk mStar
             let kStar := if b then kRand else H (mStar, cStar)
             let ch : KEM.Challenge PK CT K := ⟨pk, cStar, kStar⟩
-            quantumRunGame step (A.alg ch) (foRealOracle S dk cStar G H) (A.acc ch)
+            fixedOracleGame step (A.alg ch) (A.norm_init ch).le
+              (foRealOracle S dk cStar G H) (A.acc ch)
 
 /-- Real `FO-notbot` QROM IND-CCA experiment (`k* = H(m*, c*)`). -/
-@[expose] noncomputable def foQromRealGame [DecidableEq M] [DecidableEq CT] [DecidableEq V]
-    [DecidableEq W] [Finite R] [Finite K] (S : Scheme PK SK M R CT K)
+@[expose] noncomputable def foQromRealGame [DecidableEq CT]
+    [Finite R] [Finite K] (S : Scheme PK SK M R CT K)
     (step : FOQromResp R K → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (A : FOQromAdversary PK M CT V W K) : Game :=
   foQromGame S step A false
 
 /-- Ideal `FO-notbot` QROM IND-CCA experiment (`k* ← S.sampleKey` independent of `H`). -/
-@[expose] noncomputable def foQromIdealGame [DecidableEq M] [DecidableEq CT] [DecidableEq V]
-    [DecidableEq W] [Finite R] [Finite K] (S : Scheme PK SK M R CT K)
+@[expose] noncomputable def foQromIdealGame [DecidableEq CT]
+    [Finite R] [Finite K] (S : Scheme PK SK M R CT K)
     (step : FOQromResp R K → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (A : FOQromAdversary PK M CT V W K) : Game :=
   foQromGame S step A true
@@ -359,15 +262,6 @@ and evaluates `foQromKeylessFindProbAt` on `(pk, m*, Enc(pk, m*; r*))`. -/
       ∑ rStar : R, (ProbComp.eval S.pke.sampleCoins rStar).toReal *
         foQromKeylessFindProbAt S step A keys.1 mStar (S.pke.encDet keys.1 mStar rStar)
 
-/-- Helper: a `PMF`-weighted average of values bounded above by `B` is at most `B`. -/
-theorem sum_pmf_mul_le_const {α : Type*} [Fintype α] (μ : PMF α) {f : α → ℝ} {B : ℝ}
-    (hf : ∀ a, f a ≤ B) :
-    ∑ a : α, (μ a).toReal * f a ≤ B :=
-  calc ∑ a : α, (μ a).toReal * f a
-      ≤ ∑ a : α, (μ a).toReal * B :=
-        sum_le_sum fun a _ => mul_le_mul_of_nonneg_left (hf a) ENNReal.toReal_nonneg
-    _ = B := by rw [← sum_mul, Cslib.Probability.PMF.sum_toReal, one_mul]
-
 /-- `foQromKeylessFindProbAt` is always nonnegative. -/
 theorem foQromKeylessFindProbAt_nonneg [DecidableEq M] [DecidableEq CT]
     [Fintype R] [Fintype K] (S : Scheme PK SK M R CT K)
@@ -385,51 +279,16 @@ theorem foQromKeylessFindProbAt_le_one [DecidableEq M] [DecidableEq CT]
     (step : FOQromResp R K → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (A : FOQromAdversary PK M CT V W K) (pk : PK) (mTarget : M) (cStar : CT) :
     foQromKeylessFindProbAt S step A pk mTarget cStar ≤ 1 :=
-  sum_pmf_mul_le_const S.coinTable fun _ =>
-    sum_pmf_mul_le_const (S.keyTable (M × CT)) fun _ =>
-      sum_pmf_mul_le_const (S.keyTable CT) fun _ =>
-        sum_pmf_mul_le_const (ProbComp.eval S.sampleKey) fun _ =>
-          semiClassicalFindProb_le_one _ _ (A.norm_init _) _ _
-
-/-- Lift a pointwise `Game.advantage ≤ 2 * √(q * f a)` bound through a finite `PMF.bind` via
-Jensen's inequality (`tsum_mul_sqrt_le_sqrt_tsum`). -/
-theorem advantage_bind_le_two_sqrt {α : Type*} [Fintype α] (μ : PMF α)
-    (g₁ g₂ : α → Game) (f : α → ℝ) (q : ℕ)
-    (hf0 : ∀ a, 0 ≤ f a) (hf1 : ∀ a, f a ≤ 1)
-    (hpt : ∀ a, (Game.advantage (g₁ a) (g₂ a) : ℝ) ≤ 2 * Real.sqrt ((q : ℝ) * f a)) :
-    (Game.advantage (μ.bind g₁) (μ.bind g₂) : ℝ) ≤
-      2 * Real.sqrt ((q : ℝ) * ∑ a : α, (μ a).toReal * f a) := by
-  have havg : (Game.advantage (μ.bind g₁) (μ.bind g₂) : ℝ) ≤
-      ∑ a : α, (μ a).toReal * (2 * Real.sqrt ((q : ℝ) * f a)) := by
-    rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability,
-      Cslib.Probability.PMF.bind_apply_toReal, Cslib.Probability.PMF.bind_apply_toReal,
-      ← sum_sub_distrib]
-    calc |∑ a : α, ((μ a).toReal * (g₁ a true).toReal - (μ a).toReal * (g₂ a true).toReal)|
-        ≤ ∑ a : α, |(μ a).toReal * (g₁ a true).toReal - (μ a).toReal * (g₂ a true).toReal| :=
-          abs_sum_le_sum_abs _ _
-      _ ≤ ∑ a : α, (μ a).toReal * (2 * Real.sqrt ((q : ℝ) * f a)) := by
-          refine sum_le_sum fun a _ => ?_
-          rw [← mul_sub, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
-          refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-          simpa only [Game.coe_advantage, Game.coe_succProbability] using hpt a
-  have hj := Cslib.Probability.PMF.tsum_mul_sqrt_le_sqrt_tsum μ (f := fun a => (q : ℝ) * f a)
-    (q : ℝ) (fun a => mul_nonneg (Nat.cast_nonneg q) (hf0 a))
-    (fun a => mul_le_of_le_one_right (Nat.cast_nonneg q) (hf1 a))
-  rw [tsum_fintype, tsum_fintype] at hj
-  calc (Game.advantage (μ.bind g₁) (μ.bind g₂) : ℝ)
-      ≤ 2 * ∑ a : α, (μ a).toReal * Real.sqrt ((q : ℝ) * f a) := by
-        refine havg.trans_eq ?_
-        rw [mul_sum]
-        exact sum_congr rfl fun _ _ => by ring
-    _ ≤ 2 * Real.sqrt (∑ a : α, (μ a).toReal * ((q : ℝ) * f a)) := by gcongr
-    _ = 2 * Real.sqrt ((q : ℝ) * ∑ a : α, (μ a).toReal * f a) := by
-        congr 2
-        rw [mul_sum]
-        exact sum_congr rfl fun _ _ => by ring
+  Cslib.Probability.PMF.sum_mul_le S.coinTable _ 1 fun _ =>
+    Cslib.Probability.PMF.sum_mul_le (S.keyTable (M × CT)) _ 1 fun _ =>
+      Cslib.Probability.PMF.sum_mul_le (S.keyTable CT) _ 1 fun _ =>
+        Cslib.Probability.PMF.sum_mul_le (ProbComp.eval S.sampleKey) _ 1 fun _ => by
+          rw [← coe_qromFindProb]
+          exact NNReal.coe_le_one.mpr (qromFindProb_le_one step _ (A.norm_init _).le _ _)
 
 end FOQromDefs
 
-/-! ### Section 3: Measure-Preserving Finite-Product Table Swaps -/
+/-! ### Section 2: Measure-Preserving Finite-Product Table Swaps -/
 
 section TableSwaps
 
@@ -495,48 +354,56 @@ theorem bind_keyTable_swap {γ : Type} [Fintype M] [Fintype CT] [DecidableEq M] 
   simp only [Scheme.keyTable, e, Function.Involutive.coe_toPerm] at hmass ⊢
   rw [← mul_assoc, ← mul_assoc, hmass]
 
-/-- Single-point involutive swap between `f : X → α` drawn from `PMF.pi (fun _ => d)` and an
-independent draw `v ← d`. -/
-theorem bind_pi_const_update_swap {X α γ : Type} [Fintype X] [DecidableEq X] [Finite α]
-    (d : PMF α) (x₀ : X) (F : (X → α) → α → PMF γ) :
-    (PMF.pi (fun _ : X => d)).bind (fun f => d.bind fun v => F f v) =
-      (PMF.pi (fun _ : X => d)).bind fun f => d.bind fun v =>
-        F (Function.update f x₀ v) (f x₀) := by
-  have : Fintype α := Fintype.ofFinite α
-  let swap : (X → α) × α → (X → α) × α := fun p => (Function.update p.1 x₀ p.2, p.1 x₀)
-  have hinv : Function.Involutive swap := fun ⟨f, v⟩ => by
-    refine Prod.ext (funext fun x => ?_) (by simp [swap])
-    by_cases hx : x = x₀ <;> simp [swap, hx]
-  ext y
-  simp only [PMF.bind_apply, tsum_fintype]
-  simp_rw [Finset.mul_sum]
-  rw [← Fintype.sum_prod_type', ← Fintype.sum_prod_type']
-  conv_lhs => rw [← Equiv.sum_comp hinv.toPerm]
-  refine Finset.sum_congr rfl fun ⟨f, v⟩ _ => ?_
-  have hmass :
-      PMF.pi (fun _ : X => d) (Function.update f x₀ v) * d (f x₀) =
-        PMF.pi (fun _ : X => d) f * d v := by
-    simp only [Cslib.Probability.PMF.pi_apply]
-    rw [← Finset.mul_prod_erase univ (fun x => d (Function.update f x₀ v x)) (mem_univ x₀),
-      ← Finset.mul_prod_erase univ (fun x => d (f x)) (mem_univ x₀)]
-    have hrest : ∏ x ∈ univ.erase x₀, d (Function.update f x₀ v x) =
-        ∏ x ∈ univ.erase x₀, d (f x) :=
-      Finset.prod_congr rfl fun x hx => by simp [(mem_erase.mp hx).1]
-    simp only [Function.update_self, hrest]
-    ring
-  simp only [Function.Involutive.coe_toPerm, swap, ← mul_assoc, hmass]
-
 /-- Single-point resampling of `G : M → R` at `m₀` from `S.coinTable`. -/
 theorem bind_coinTable_update {γ : Type} [Fintype M] [DecidableEq M] [Finite R]
     (S : Scheme PK SK M R CT K) (m₀ : M) (F : (M → R) → R → PMF γ) :
     S.coinTable.bind (fun G => F G (G m₀)) =
       (ProbComp.eval S.pke.sampleCoins).bind fun r₀ =>
         S.coinTable.bind fun G => F (Function.update G m₀ r₀) r₀ := by
-  have h := bind_pi_const_update_swap (ProbComp.eval S.pke.sampleCoins) m₀
-    (fun G _ => F G (G m₀))
-  simp only [PMF.bind_const, Function.update_self] at h
-  rw [PMF.bind_comm]
-  exact h
+  rw [Scheme.coinTable, ← Cslib.Probability.PMF.bind_pi_update _ m₀ (fun r G => F G r)]
+  congr 1 with r₀ : 1
+  rw [Cslib.Probability.PMF.pi_update_pure, PMF.bind_map]
+  rfl
+
+/-- Resamples the challenge message's `G(m*)` entry in any fixed-key FO-QROM game body using
+`bind_coinTable_update`, exposing `rStar` drawn independently from `S.pke.sampleCoins`. -/
+theorem foQrom_resample_coinTable {V W : Type} [Fintype M] [Fintype CT] [Fintype V] [Fintype W]
+    [DecidableEq M] [Finite R] [Finite K]
+    (S : Scheme PK SK M R CT K)
+    (step : FOQromResp R K → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
+    (A : FOQromAdversary PK M CT V W K) (b : Bool) (pk : PK)
+    (mk : CT → (M → R) → (M × CT → K) → (CT → K) → FOQromQuery M CT → FOQromResp R K) :
+    (S.coinTable.bind fun G => (S.keyTable (M × CT)).bind fun H => (S.keyTable CT).bind fun Hq =>
+      (ProbComp.eval S.sampleMsg).bind fun mStar => (ProbComp.eval S.sampleKey).bind fun kRand =>
+        let cStar := encT S.pke G pk mStar
+        let ch : KEM.Challenge PK CT K := ⟨pk, cStar, if b then kRand else H (mStar, cStar)⟩
+        fixedOracleGame step (A.alg ch) (A.norm_init ch).le (mk cStar G H Hq) (A.acc ch)) =
+    (ProbComp.eval S.sampleMsg).bind fun mStar =>
+      (ProbComp.eval S.pke.sampleCoins).bind fun rStar => S.coinTable.bind fun G =>
+        (S.keyTable (M × CT)).bind fun H => (S.keyTable CT).bind fun Hq =>
+          (ProbComp.eval S.sampleKey).bind fun kRand =>
+            let cStar := S.pke.encDet pk mStar rStar
+            let ch : KEM.Challenge PK CT K := ⟨pk, cStar, if b then kRand else H (mStar, cStar)⟩
+            fixedOracleGame step (A.alg ch) (A.norm_init ch).le
+              (mk cStar (Function.update G mStar rStar) H Hq) (A.acc ch) := by
+  calc _ = (ProbComp.eval S.sampleMsg).bind fun mStar => S.coinTable.bind fun G =>
+            (S.keyTable (M × CT)).bind fun H => (S.keyTable CT).bind fun Hq =>
+              (ProbComp.eval S.sampleKey).bind fun kRand =>
+                let cStar := S.pke.encDet pk mStar (G mStar)
+                let ch : KEM.Challenge PK CT K :=
+                  ⟨pk, cStar, if b then kRand else H (mStar, cStar)⟩
+                fixedOracleGame step (A.alg ch) (A.norm_init ch).le
+                  (mk cStar G H Hq) (A.acc ch) := by
+        simp only [encT]
+        pmf_swap
+    _ = _ := by
+        peel_binds mStar
+        exact bind_coinTable_update S mStar (fun G rStar =>
+          (S.keyTable (M × CT)).bind fun H => (S.keyTable CT).bind fun Hq =>
+            (ProbComp.eval S.sampleKey).bind fun kRand =>
+              let cStar := S.pke.encDet pk mStar rStar
+              let ch : KEM.Challenge PK CT K := ⟨pk, cStar, if b then kRand else H (mStar, cStar)⟩
+              fixedOracleGame step (A.alg ch) (A.norm_init ch).le (mk cStar G H Hq) (A.acc ch))
 
 end TableSwaps
 
