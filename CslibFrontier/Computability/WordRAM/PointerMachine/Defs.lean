@@ -85,12 +85,7 @@ theorem scratch_val {r j : ℕ} (hj : j < 4) :
 
 scoped grind_pattern scratch_val => (OfNat.ofNat j : Fin (layout r).dataRegs).val
 
-/-- Pointwise data-register lookup after updating one pointer-machine data register. -/
-@[scoped grind =] theorem setData_data_apply {M : Cslib.PointerMachine.Model}
-    {L : Cslib.PointerMachine.Layout} (s : Cslib.PointerMachine.State M L)
-    (d j : Fin L.dataRegs) (v : M.Value) :
-    (s.setData d v).data j = if j = d then v else s.data j := by
-  simp [Cslib.PointerMachine.State.setData, Function.update_apply]
+attribute [scoped grind =] Cslib.PointerMachine.State.data_setData_apply
 
 /-- Source registers never alias any dictionary scalar scratch register. -/
 theorem register_ge_four {r : ℕ} (i : Fin r) : 4 ≤ (register i).val := by
