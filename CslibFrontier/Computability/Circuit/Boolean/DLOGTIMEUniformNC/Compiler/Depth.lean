@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.DLOGTIMEUniformNC.Compiler.Circuit
 
 import CslibFrontier.Computability.Circuit.Boolean.RevHeap
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Depth bound for the 4-stage power-of-2 De Morgan compiler
@@ -176,7 +177,7 @@ private theorem depth_block_stage0_leaf (mode : ExtGateMode) {D_in side idx : �
   set v := idx % 2 ^ r
   have hv : v < 2 ^ r := Nat.mod_lt _ (Nat.two_pow_pos r)
   have hj : j < 2 ^ r :=
-    (Nat.div_lt_iff_lt_mul (Nat.two_pow_pos r)).mpr (by rwa [two_pow_mul_self])
+    (Nat.div_lt_iff_lt_mul (Nat.two_pow_pos r)).mpr (by rwa [← pow_add, ← two_mul])
   have hget := getElem?_compiled_stage0_leaf mode C (by omega : g < 2 ^ r) hside hj hv
   rw [Nat.div_add_mod' idx (2 ^ r)] at hget
   have hw : n ≤ leafWire (blockBase mode n r g) (2 ^ r) side idx := by
@@ -225,7 +226,7 @@ private theorem depth_block_stage1_csa (mode : ExtGateMode) {D_in : ℕ}
     set k := node - 2 ^ (2 * r)
     have hge : 2 ^ (2 * r) ≤ node := revHeapNode_succ_ge hlvl
     have hk_lt : k < 2 ^ (2 * r) - 1 := revHeapNode_succ_sub_lt hlvl hq
-    have hq2 := two_mul_add_one_lt_pow hlvl hq
+    have hq2 : 2 * q + 1 < 2 ^ (2 * r - lvl) := by nat_log
     have hlay0 (i : ℕ) (hi : i < wordWidth r) :
         wdAt mode C r (blkS1 mode n r g k side i 9) ≤ D_in + 1 + 12 * lvl + 6 ∧
         wdAt mode C r (blkS1 mode n r g k side i 14) ≤ D_in + 1 + 12 * lvl + 3 := by

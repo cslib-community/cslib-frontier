@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.DLOGTIMEUniformNC.Comp
 import CslibFrontier.Computability.Circuit.Boolean.RevHeap
 import CslibFrontier.Foundations.Algebra.BigOperators.Fin
 import CslibFrontier.Foundations.Data.Nat.Bitwise.CommonPrefix
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Semantic correctness of the 4-stage power-of-2 De Morgan compiler
@@ -130,7 +131,7 @@ private theorem eval_block_stage1_csa (mode : ExtGateMode)
       set k := node - P
       have hge : P ≤ node := revHeapNode_succ_ge hlvl
       have hk_lt : k < P - 1 := revHeapNode_succ_sub_lt hlvl hq
-      have hq2 := two_mul_add_one_lt_pow hlvl hq
+      have hq2 : 2 * q + 1 < 2 ^ (2 * r - lvl) := by nat_log
       rw [csaWordVal, csaWordVal, traceWordVal_csa42_mod (tr := tr) (w := wordWidth r)
           (out0 := csaNodeWire mode base (2 ^ r) side node 0)
           (out1 := csaNodeWire mode base (2 ^ r) side node 1)
@@ -246,7 +247,7 @@ private theorem eval_block_stage0_counts (mode : ExtGateMode)
         (Finset.univ.filter fun i : Fin line.op.arity =>
           trAt mode C r x (mapWirePow mode n r (2 ^ r) (line.wires i).toNat) =
             decide (side = 0)).card := by
-    rw [← two_pow_mul_self, Finset.sum_range_mul_blocks,
+    rw [two_mul, pow_add, Finset.sum_range_mul_blocks,
       ← Finset.sum_subset (Finset.range_mono har) fun j hjR hjnot =>
         Finset.sum_eq_zero fun v _ => by
           rw [hleaf side j v.val hside (Finset.mem_range.mp hjR) v.isLt,

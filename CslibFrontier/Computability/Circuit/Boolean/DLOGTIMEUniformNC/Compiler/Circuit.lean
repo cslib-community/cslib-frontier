@@ -244,8 +244,7 @@ theorem mod_gloc_bound (q : ℕ) : 8 + 4 * q * q < 2 ^ (ExtGateMode.mod q).qPad 
     exact Nat.mul_le_mul_right (q * q) (by decide)
   omega
 
-/-- Product identity `2 ^ r * 2 ^ r = 2 ^ (2 * r)`. -/
-theorem two_pow_mul_self (r : ℕ) : 2 ^ r * 2 ^ r = 2 ^ (2 * r) := by
+private theorem two_pow_mul_self (r : ℕ) : 2 ^ r * 2 ^ r = 2 ^ (2 * r) := by
   rw [← pow_add, two_mul]
 
 /-- Local offset addition on `stage1Wire`. -/
@@ -282,12 +281,6 @@ theorem stage2Wire_ge (mode : ExtGateMode) (n r g bit side gate : ℕ) :
 theorem stage3Wire_ge (mode : ExtGateMode) (n r g step gloc : ℕ) :
     n ≤ blkS3 mode n r g step gloc := by
   dsimp only [stage3Wire, blockBase]
-  omega
-
-/-- Binary-tree child bound: `q < 2 ^ (a - (b + 1))` implies `2 * q + 1 < 2 ^ (a - b)`. -/
-theorem two_mul_add_one_lt_pow {a b q : ℕ} (hab : b + 1 ≤ a) (hq : q < 2 ^ (a - (b + 1))) :
-    2 * q + 1 < 2 ^ (a - b) := by
-  rw [show a - b = a - (b + 1) + 1 by omega, pow_succ']
   omega
 
 /-- Compiled gate wire `mapWirePow mode n r (2 ^ r) (n + g)` is Stage-3 output `(wordWidth r, 3)`.
@@ -328,12 +321,6 @@ end Internal
 
 open Internal
 
-private theorem pack_lt {a b c d : ℕ} (ha : a < c) (hb : b < d) : a * d + b < c * d :=
-  calc a * d + b < (a + 1) * d := by
-        rw [Nat.succ_mul]
-        omega
-    _ ≤ c * d := Nat.mul_le_mul_right d ha
-
 private theorem two_mul_two_pow_sq (r : ℕ) : 2 * (2 ^ r * 2 ^ r) = 2 ^ (2 * r + 1) := by
   rw [two_pow_mul_self, pow_succ']
 
@@ -354,7 +341,9 @@ private theorem wordWidth_lt_two_pow {r : ℕ} (hr : 3 ≤ r) : wordWidth r < 2 
 private theorem stage1_sub_lt (mode : ExtGateMode) (r : ℕ) {k side bit gate : ℕ}
     (hk : k < 2 ^ (2 * r)) (hside : side < 2) (hbit : bit < 2 ^ r) (hgate : gate < 32) :
     ((k * 2 + side) * 2 ^ r + bit) * 32 + gate < stagePow mode (2 ^ r) := by
-  have h1 := pack_lt (pack_lt (pack_lt hk hside) hbit) hgate
+  have h1 := Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt
+    (Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt
+      (Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hk hside) hbit) hgate
   rw [stagePow_two_pow]
   rw [← pow_succ, show (32 : ℕ) = 2 ^ 5 by rfl, ← pow_add, ← pow_add] at h1
   exact h1.trans_le (Nat.pow_le_pow_right two_pos (by omega))
@@ -362,7 +351,8 @@ private theorem stage1_sub_lt (mode : ExtGateMode) (r : ℕ) {k side bit gate : 
 private theorem stage2_sub_lt (mode : ExtGateMode) (r : ℕ) {bit side gate : ℕ}
     (hbit : bit < 2 ^ r) (hside : side < 2) (hgate : gate < 16) :
     (bit * 2 + side) * 16 + gate < stagePow mode (2 ^ r) := by
-  have h1 := pack_lt (pack_lt hbit hside) hgate
+  have h1 := Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt
+    (Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hbit hside) hgate
   rw [stagePow_two_pow]
   rw [← pow_succ, show (16 : ℕ) = 2 ^ 4 by rfl, ← pow_add] at h1
   exact h1.trans_le (Nat.pow_le_pow_right two_pos (by omega))
@@ -370,7 +360,7 @@ private theorem stage2_sub_lt (mode : ExtGateMode) (r : ℕ) {bit side gate : �
 private theorem stage3_sub_lt (mode : ExtGateMode) (r : ℕ) {step gloc : ℕ}
     (hstep : step < 2 ^ r) (hgloc : gloc < 2 ^ mode.qPad) :
     step * 2 ^ mode.qPad + gloc < stagePow mode (2 ^ r) := by
-  have h1 := pack_lt hstep hgloc
+  have h1 := Nat.mul_comm (2 ^ mode.qPad) step ▸ Nat.mul_add_lt_mul_of_lt_of_lt hstep hgloc
   rw [← pow_add] at h1
   rw [stagePow_two_pow]
   exact h1.trans_le (Nat.pow_le_pow_right two_pos (by omega))
@@ -391,9 +381,12 @@ private theorem mapWirePow_lt_block_base (mode : ExtGateMode) {n r g v : ℕ}
   split_ifs with hlt
   · omega
   · have hq4 := qPad_two_pow_ge_16 mode
-    have hmul := pack_lt (show v - n < g by omega)
-      (pack_lt (show 3 < 4 by decide)
-        (stage3_sub_lt mode r (wordWidth_lt_two_pow hr) (by omega : 3 < 2 ^ mode.qPad)))
+    have hmul : (v - n) * (4 * stagePow mode (2 ^ r)) +
+        (3 * stagePow mode (2 ^ r) + (wordWidth r * 2 ^ mode.qPad + 3)) <
+        g * (4 * stagePow mode (2 ^ r)) :=
+      Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt (show v - n < g by omega)
+        (Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt (show 3 < 4 by decide)
+          (stage3_sub_lt mode r (wordWidth_lt_two_pow hr) (by omega : 3 < 2 ^ mode.qPad)))
     dsimp only [wordWidth] at hmul
     omega
 
@@ -498,7 +491,8 @@ private theorem getElem?_compileGates (mode : ExtGateMode) {n r g loc : ℕ}
       some (blockGatePow mode n r (2 ^ r) g (sourceKind C g)
         (sourceHasEdge C g (loc % stagePow mode (2 ^ r) % (2 ^ r * 2 ^ r) / 2 ^ r)
           (loc % stagePow mode (2 ^ r) % (2 ^ r * 2 ^ r) % 2 ^ r)) loc) := by
-  have hlt : g * (4 * stagePow mode (2 ^ r)) + loc < totalGates mode r := pack_lt hg hloc
+  have hlt : g * (4 * stagePow mode (2 ^ r)) + loc < totalGates mode r :=
+    Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hg hloc
   simp only [compileGates, List.getElem?_map, List.getElem?_range hlt, Option.map_some,
     Nat.mul_add_div_of_lt _ hloc, Nat.mul_add_mod_of_lt hloc]
 
@@ -549,7 +543,7 @@ private theorem stage3Wire_lt_of_step_lt (mode : ExtGateMode) {base r s1 g1 step
     (hs1 : s1 < step) (hg1 : g1 < 2 ^ mode.qPad) :
     stage3Wire mode base (2 ^ r) s1 g1 < stage3Wire mode base (2 ^ r) step gloc := by
   dsimp only [stage3Wire]
-  have := pack_lt hs1 hg1
+  have := Nat.mul_comm (2 ^ mode.qPad) s1 ▸ Nat.mul_add_lt_mul_of_lt_of_lt hs1 hg1
   omega
 
 private theorem csaNodeWire_lt (mode : ExtGateMode) {base r side nodeIdx word bit k : ℕ}
@@ -565,7 +559,7 @@ private theorem csaNodeWire_lt (mode : ExtGateMode) {base r side nodeIdx word bi
     split_ifs
     · have h1 : side * 2 ^ (2 * r) + nodeIdx < 2 ^ (2 * r + 1) := by
         rw [pow_succ']
-        exact pack_lt hside hlt
+        exact Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hside hlt
       dsimp only [leafWire, stage1Wire]
       rw [two_pow_mul_self]
       have := stage0_true_lt mode r
@@ -573,7 +567,7 @@ private theorem csaNodeWire_lt (mode : ExtGateMode) {base r side nodeIdx word bi
     · dsimp only [stage1Wire]
       omega
   · have hm : ((nodeIdx - 2 ^ (2 * r)) * 2 + side) * 2 ^ r + bit < (k * 2 + side) * 2 ^ r :=
-      pack_lt (by omega) hbit_r
+      Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt (by omega) hbit_r
     dsimp only [csaNodeWire]
     rw [two_pow_mul_self, ite_eq_right hlt]
     split_ifs <;>
@@ -633,8 +627,9 @@ private theorem stage3BodyGate_wf (mode : ExtGateMode) (base r step gloc : ℕ)
           split_ifs
           · exact ht3
           · exact hf3
-          · have hq2 := pack_lt (Nat.mod_lt su (by omega : 0 < q' + 2))
-              (show q' + 1 < q' + 2 by omega)
+          · have hq2 := Nat.mul_comm (q' + 2) (su % (q' + 2)) ▸
+              Nat.mul_add_lt_mul_of_lt_of_lt (Nat.mod_lt su (by omega : 0 < q' + 2))
+                (show q' + 1 < q' + 2 by omega)
             have hb := mod_gloc_bound (q' + 2)
             rw [Nat.mul_assoc 4] at hb
             exact hprev (by omega) (by omega)
@@ -848,7 +843,8 @@ private theorem getElem?_compileGates_of_eq (mode : ExtGateMode) {st sub w : ℕ
         (sourceHasEdge C g (sub % (2 ^ r * 2 ^ r) / 2 ^ r) (sub % (2 ^ r * 2 ^ r) % 2 ^ r))
         (st * stagePow mode (2 ^ r) + sub)) := by
   rw [hw]
-  have h := getElem?_compileGates mode C hg (pack_lt hst hsub)
+  have h := getElem?_compileGates mode C hg
+    (Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hst hsub)
   simpa only [blockBase, Nat.add_assoc, Nat.add_sub_cancel_left,
     Nat.mul_add_mod_of_lt hsub] using h
 
@@ -886,10 +882,11 @@ theorem getElem?_compiled_stage0_leaf (mode : ExtGateMode) {side j v : ℕ}
           if side = 0 then (.and, [mapWirePow mode n r (2 ^ r) v, mapWirePow mode n r (2 ^ r) v])
           else (.not, [mapWirePow mode n r (2 ^ r) v])
         else (.const false, [])) := by
-  have hidx : j * 2 ^ r + v < 2 ^ (2 * r) := by simpa [two_pow_mul_self] using pack_lt hj hv
+  have hidx : j * 2 ^ r + v < 2 ^ (2 * r) := by
+    simpa [two_pow_mul_self, Nat.mul_comm] using Nat.mul_add_lt_mul_of_lt_of_lt hj hv
   have hsub : side * 2 ^ (2 * r) + (j * 2 ^ r + v) < 2 ^ (2 * r + 1) := by
     rw [pow_succ']
-    exact pack_lt hside hidx
+    exact Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hside hidx
   have hsh : side * 2 ^ (2 * r) + (j * 2 ^ r + v) < stagePow mode (2 ^ r) :=
     lt_trans hsub (lt_trans (Nat.lt_succ_self _) (stage0_true_lt mode r))
   have hsq := two_pow_mul_self r
@@ -1017,7 +1014,8 @@ theorem getElem?_compiled_stage3_mod_sub {q' t s u : ℕ}
       some (modSubGate q' (blockBase (.mod (q' + 2)) n r g) (2 ^ r) r t s u c) := by
   set su := s * (q' + 2) + u
   have hqb := mod_gloc_bound (q' + 2)
-  have hsu_lt : su < (q' + 2) * (q' + 2) := pack_lt hs hu
+  have hsu_lt : su < (q' + 2) * (q' + 2) := by
+    simpa only [su, Nat.mul_comm] using Nat.mul_add_lt_mul_of_lt_of_lt hs hu
   have hgl_lt : 8 + 4 * su + c < 8 + 4 * (q' + 2) * (q' + 2) := by
     rw [Nat.mul_assoc 4]
     omega
