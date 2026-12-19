@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Combinatorics.SimpleGraph.Extremal.Turan
 
-import Mathlib.Data.Finset.Fin
+import CslibFrontier.Foundations.Data.Fin.CardFilter
 import Mathlib.Tactic.Ring
 
 /-!
@@ -526,18 +526,10 @@ private theorem card_maximalCliquesFinset_of_part {n : ℕ} (p : Fin n → ℕ)
     let cu : {c : ℕ // c ∈ C} := ⟨p u, Finset.mem_image_of_mem p (Finset.mem_univ u)⟩
     exact ⟨cu, by_contra fun hne => (hG _ _).mp (hS_cl (hf_spec cu).1 huS hne) (hf_spec cu).2⟩
 
-private theorem card_fin_filter_Ico {n : ℕ} (a d : ℕ) (h : a + d ≤ n) :
-    (Finset.univ.filter fun u : Fin n => a ≤ u.val ∧ u.val < a + d).card = d := by
-  have hfilt : (Finset.univ.filter fun u : Fin n => a ≤ u.val ∧ u.val < a + d) =
-      (Finset.Ico a (a + d)).attachFin fun m hm => lt_of_lt_of_le (Finset.mem_Ico.mp hm).2 h := by
-    ext u
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_attachFin, Finset.mem_Ico]
-  rw [hfilt, Finset.card_attachFin, Nat.card_Ico, Nat.add_sub_cancel_left]
-
 private theorem card_moonMoserPart_fiber_div3 (n c : ℕ) (hnot : ¬ (n % 3 = 1 ∧ 4 ≤ n))
     (hc : c < n / 3) :
     (Finset.univ.filter fun u : Fin n => moonMoserPart n u = c).card = 3 := by
-  rw [← card_fin_filter_Ico (n := n) (3 * c) 3 (by omega)]
+  rw [← Nat.add_sub_cancel_left (3 * c) 3, ← Fin.card_filter_val_Ico (n := n) (by omega)]
   congr 1
   ext u
   simp only [Finset.mem_filter, Finset.mem_univ, true_and, moonMoserPart, hnot, ↓reduceIte]
@@ -585,18 +577,16 @@ theorem card_maximalCliquesFinset_extremal (n : ℕ) :
           · exact ⟨⟨0, by omega⟩, by simp [hc0]⟩
           · exact ⟨⟨4 + 3 * (c - 1), by omega⟩, by dsimp only; split_ifs <;> omega⟩
         have hfib0 : (Finset.univ.filter fun u : Fin n => moonMoserPart n u = 0).card = 4 := by
-          rw [← card_fin_filter_Ico (n := n) 0 4 (by omega)]
+          rw [← Fin.card_filter_val_lt_of_le (n := n) (m := 4) (by omega)]
           congr 1
           ext u
           simp only [Finset.mem_filter, Finset.mem_univ, true_and, hpart1]
-          by_cases hlt : u.val < 4
-          · simp only [hlt, ↓reduceIte, zero_le, Nat.zero_add, true_and]
-          · simp only [hlt, ↓reduceIte, Nat.add_eq_zero_iff, one_ne_zero, and_false, zero_le,
-              Nat.zero_add]
+          split_ifs with hlt <;> simp [hlt]
         have hfib_pos : ∀ c ∈ Finset.Ico 1 (n / 3),
             (Finset.univ.filter fun u : Fin n => moonMoserPart n u = c).card = 3 := fun c hc => by
           obtain ⟨hc1, hck⟩ := Finset.mem_Ico.mp hc
-          rw [← card_fin_filter_Ico (n := n) (4 + 3 * (c - 1)) 3 (by omega)]
+          rw [← Nat.add_sub_cancel_left (4 + 3 * (c - 1)) 3,
+            ← Fin.card_filter_val_Ico (n := n) (by omega)]
           congr 1
           ext u
           simp only [Finset.mem_filter, Finset.mem_univ, true_and, hpart1]
@@ -617,7 +607,8 @@ theorem card_maximalCliquesFinset_extremal (n : ℕ) :
           exact ⟨fun ⟨u, hu⟩ => by omega, fun hc => ⟨⟨3 * c, by omega⟩, by dsimp only; omega⟩⟩
         have hfib_last :
             (Finset.univ.filter fun u : Fin n => moonMoserPart n u = n / 3).card = 2 := by
-          rw [← card_fin_filter_Ico (n := n) (3 * (n / 3)) 2 (by omega)]
+          rw [← Nat.add_sub_cancel_left (3 * (n / 3)) 2,
+            ← Fin.card_filter_val_Ico (n := n) (by omega)]
           congr 1
           ext u
           simp only [Finset.mem_filter, Finset.mem_univ, true_and, moonMoserPart, hnot, ↓reduceIte]
