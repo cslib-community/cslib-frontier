@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.BranchingProgram.LayeredVarABP.Basic
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
-import CslibFrontier.Computability.BranchingProgram.LayeredVarABP.Internal.Helpers
 
 /-!
 # Path-sum semantics, degree homogeneity, and layer reversal for `LayeredVarABP`
@@ -24,11 +23,9 @@ public section
 
 namespace Cslib.BranchingPrograms.LayeredVarABP
 
-universe u v w
+universe u v
 
 variable {σ : Type u}
-
-open Internal
 
 /-! ### Path-sum characterization, homogeneity, and total degree -/
 
@@ -212,12 +209,12 @@ theorem edgeCount_reverse (A : LayeredVarABP σ) : A.reverse.edgeCount = A.edgeC
   refine Fintype.sum_equiv Fin.revPerm _ _ fun k => ?_
   rw [Finset.sum_comm]
   have hk := k.isLt
-  refine sum_fin_congr (congrArg A.layerSize (Fin.ext (by
-    simp only [Fin.revPerm_apply, Fin.val_rev]))) _ _ fun v =>
-    sum_fin_congr (congrArg A.layerSize (Fin.ext (by
+  refine Fintype.sum_equiv (finCongr (congrArg A.layerSize (Fin.ext (by
+    simp only [Fin.revPerm_apply, Fin.val_rev])))) _ _ fun v =>
+    Fintype.sum_equiv (finCongr (congrArg A.layerSize (Fin.ext (by
       simp only [Fin.revPerm_apply, Fin.val_rev]
-      omega))) _ _ fun u => ?_
-  dsimp only [reverse, Fin.revPerm_apply]
+      omega)))) _ _ fun u => ?_
+  dsimp only [reverse, Fin.revPerm_apply, finCongr_apply]
   congr 2
 
 private def revPathEquiv (A : LayeredVarABP σ) :

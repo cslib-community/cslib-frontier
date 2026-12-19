@@ -92,6 +92,17 @@ theorem sum_sinkLayer {M : Type*} [AddCommMonoid M] (A : LayeredVarABP σ)
   Finset.sum_eq_single A.sink (fun v _ hv => absurd (A.eq_sink v) hv)
     (fun h => absurd (Finset.mem_univ A.sink) h)
 
+/-- Congruence for `LayeredVarABP.edgeLabel` across proof-irrelevant `Fin` index equalities. -/
+theorem edgeLabel_congr (A : LayeredVarABP σ) {k₁ k₂ : Fin A.length} (hk : k₁ = k₂)
+    {u₁ : Fin (A.layerSize ⟨k₁.val, Nat.lt_succ_of_lt k₁.isLt⟩)}
+    {u₂ : Fin (A.layerSize ⟨k₂.val, Nat.lt_succ_of_lt k₂.isLt⟩)}
+    {v₁ : Fin (A.layerSize ⟨k₁.val + 1, Nat.succ_lt_succ k₁.isLt⟩)}
+    {v₂ : Fin (A.layerSize ⟨k₂.val + 1, Nat.succ_lt_succ k₂.isLt⟩)}
+    (hu : u₁.val = u₂.val) (hv : v₁.val = v₂.val) :
+    A.edgeLabel k₁ u₁ v₁ = A.edgeLabel k₂ u₂ v₂ := by
+  subst hk
+  rw [Fin.ext hu, Fin.ext hv]
+
 /-! ### Structural measures -/
 
 /-- The width of `A`: the maximum layer size across all `A.length + 1` layers. -/

@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.BranchingProgram.LayeredVarABP.Basic
-import CslibFrontier.Computability.BranchingProgram.LayeredVarABP.Internal.Helpers
 import Mathlib.Algebra.BigOperators.Fin
 
 /-!
@@ -24,11 +23,9 @@ public section
 
 namespace Cslib.BranchingPrograms.LayeredVarABP
 
-universe u v w
+universe u v
 
 variable {σ : Type u}
-
-open Internal
 
 private theorem sum_fin_eq_one {M : Type*} [AddCommMonoid M] {n : ℕ} (hn : n = 1) (f : Fin n → M) :
     (∑ x : Fin n, f x) = f ⟨0, hn.symm ▸ Nat.zero_lt_one⟩ := by
@@ -175,18 +172,19 @@ theorem edgeCount_concat (A B : LayeredVarABP σ) :
       if ((A.concat B).edgeLabel k u v).isSome then 1 else 0) = _
   rw [Fin.sum_univ_add]
   refine congrArg₂ (· + ·) (Finset.sum_congr rfl fun k _ => ?_) (Finset.sum_congr rfl fun k _ => ?_)
-  · refine sum_fin_congr (layerSize_concat_of_le A B
+  · refine Fintype.sum_equiv (finCongr (layerSize_concat_of_le A B
         ⟨k.val, Nat.lt_succ_of_lt (Nat.lt_of_lt_of_le k.isLt (Nat.le_add_right _ _))⟩
-        (Nat.le_of_lt k.isLt)) _ _ fun u =>
-      sum_fin_congr (layerSize_concat_of_le A B
+        (Nat.le_of_lt k.isLt))) _ _ fun u =>
+      Fintype.sum_equiv (finCongr (layerSize_concat_of_le A B
         ⟨k.val + 1, Nat.succ_lt_succ (Nat.lt_of_lt_of_le k.isLt (Nat.le_add_right _ _))⟩
-        k.isLt) _ _ fun v => ?_
+        k.isLt)) _ _ fun v => ?_
     change (if ((A.concat B).edgeLabel ⟨k.val, _⟩ u v).isSome then 1 else 0) = _
-    rw [edgeLabel_concat_left A B k u v]
-  · refine sum_fin_congr (concat_right_layerSize A B (Nat.le_of_lt k.isLt)) _ _ fun u =>
-      sum_fin_congr (concat_right_layerSize A B k.isLt) _ _ fun v => ?_
+    rw [edgeLabel_concat_left A B k u v, finCongr_apply, finCongr_apply]
+  · refine Fintype.sum_equiv (finCongr (concat_right_layerSize A B (Nat.le_of_lt k.isLt)))
+        _ _ fun u =>
+      Fintype.sum_equiv (finCongr (concat_right_layerSize A B k.isLt)) _ _ fun v => ?_
     change (if ((A.concat B).edgeLabel ⟨A.length + k.val, _⟩ u v).isSome then 1 else 0) = _
-    rw [edgeLabel_concat_right A B k u v]
+    rw [edgeLabel_concat_right A B k u v, finCongr_apply, finCongr_apply]
 
 private theorem prefixVecAt_concat_left {S : Type v} [Semiring S] (w : σ → S)
     (A B : LayeredVarABP σ) :
@@ -200,10 +198,11 @@ private theorem prefixVecAt_concat_left {S : Type v} [Semiring S] (w : σ → S)
   | j + 1, hj, v => by
       rw [prefixVecAt_succ w (A.concat B) (hj := hj.trans (Nat.le_add_right A.length B.length)) v,
         prefixVecAt_succ]
-      refine sum_fin_congr (layerSize_concat_of_le A B ⟨j, by omega⟩ (Nat.le_of_succ_le hj)) _ _
+      refine Fintype.sum_equiv
+        (finCongr (layerSize_concat_of_le A B ⟨j, by omega⟩ (Nat.le_of_succ_le hj))) _ _
         fun u => ?_
       rw [prefixVecAt_concat_left w A B j (Nat.le_of_succ_le hj) u,
-        edgeLabel_concat_left A B ⟨j, hj⟩ u v]
+        edgeLabel_concat_left A B ⟨j, hj⟩ u v, finCongr_apply]
 
 private theorem prefixVecAt_concat_right {S : Type v} [Semiring S] (w : σ → S)
     (A B : LayeredVarABP σ) :
@@ -220,9 +219,10 @@ private theorem prefixVecAt_concat_right {S : Type v} [Semiring S] (w : σ → S
       change (A.concat B).prefixVecAt w (A.length + t + 1) _ v = _
       rw [prefixVecAt_succ w (A.concat B) (j := A.length + t)
         (hj := Nat.add_le_add_left ht A.length) v, prefixVecAt_succ, Finset.mul_sum]
-      refine sum_fin_congr (concat_right_layerSize A B (Nat.le_of_succ_le ht)) _ _ fun u => ?_
+      refine Fintype.sum_equiv (finCongr (concat_right_layerSize A B (Nat.le_of_succ_le ht)))
+        _ _ fun u => ?_
       rw [prefixVecAt_concat_right w A B t (Nat.le_of_succ_le ht) u, mul_assoc,
-        edgeLabel_concat_right A B ⟨t, ht⟩ u v]
+        edgeLabel_concat_right A B ⟨t, ht⟩ u v, finCongr_apply]
 
 /-- Series composition multiplies evaluations over every semiring. -/
 @[simp]

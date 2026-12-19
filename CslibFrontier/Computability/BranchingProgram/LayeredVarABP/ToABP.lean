@@ -24,68 +24,6 @@ public section
 
 namespace Cslib.BranchingPrograms.LayeredVarABP
 
-private def addNodes {L : Type*} {n : ℕ} (P : LabelledBP L n) :
-    {m : ℕ} → (Fin m → List (L × Fin n)) → LabelledBP L (n + m)
-  | 0, _ => P
-  | m + 1, edges =>
-      (addNodes P (edges ∘ Fin.castSucc)).node
-        ((edges (Fin.last m)).map (Prod.map id (Fin.castAdd m)))
-
-private theorem edgeCount_addNodes {L : Type*} {n : ℕ} (P : LabelledBP L n) :
-    ∀ {m : ℕ} (edges : Fin m → List (L × Fin n)),
-      (addNodes P edges).edgeCount = P.edgeCount + ∑ i : Fin m, (edges i).length
-  | 0, _ => by simp only [addNodes, Finset.univ_eq_empty, Finset.sum_empty, Nat.add_zero]
-  | m + 1, edges => by
-      simp only [addNodes, LabelledBP.edgeCount, List.length_map,
-        edgeCount_addNodes P (edges ∘ Fin.castSucc), Fin.sum_univ_castSucc, Function.comp_apply,
-        Nat.add_assoc]
-
-private theorem sums_addNodes_castAdd {L A : Type*} [Semiring A] (w : L → A) {n : ℕ}
-    (P : LabelledBP L n) :
-    ∀ {m : ℕ} (edges : Fin m → List (L × Fin n)) (v : Fin n),
-      (addNodes P edges).sums w (Fin.castAdd m v) = P.sums w v
-  | 0, _, _ => rfl
-  | m + 1, edges, v =>
-      (LabelledBP.sums_node_castSucc w _ _ (Fin.castAdd m v)).trans
-        (sums_addNodes_castAdd w P (edges ∘ Fin.castSucc) v)
-
-private theorem sums_addNodes_natAdd {L A : Type*} [Semiring A] (w : L → A) {n : ℕ}
-    (P : LabelledBP L n) :
-    ∀ {m : ℕ} (edges : Fin m → List (L × Fin n)) (i : Fin m),
-      (addNodes P edges).sums w (Fin.natAdd n i) =
-        ((edges i).map fun e => w e.1 * P.sums w e.2).sum
-  | 0, _, i => i.elim0
-  | m + 1, edges, i =>
-      Fin.lastCases
-        (by
-          refine (LabelledBP.sums_node_last w _ _).trans ?_
-          rw [List.map_map]
-          exact congrArg List.sum <| List.map_congr_left fun _ _ => by
-            simp only [Function.comp_apply, Prod.map_fst, Prod.map_snd, id_eq,
-              sums_addNodes_castAdd])
-        (fun i =>
-          (LabelledBP.sums_node_castSucc w _ _ (Fin.natAdd n i)).trans
-            (sums_addNodes_natAdd w P (edges ∘ Fin.castSucc) i))
-        i
-
-private theorem source_addNodes_of_eq_one {L : Type*} {n m : ℕ} (P : LabelledBP L n)
-    (hm : m = 1) (edges : Fin m → List (L × Fin n)) :
-    (addNodes P edges).source = Fin.natAdd n ⟨0, hm.symm ▸ Nat.zero_lt_one⟩ := by
-  subst hm
-  exact Fin.ext (by simp only [addNodes, LabelledBP.source, Fin.val_last, Fin.val_natAdd,
-    Nat.add_zero])
-
-private theorem edgeCount_cast_bp {L : Type*} {n₁ n₂ : ℕ} (h : n₁ = n₂) (P : LabelledBP L n₁) :
-    (h ▸ P).edgeCount = P.edgeCount := by
-  subst h
-  rfl
-
-private theorem value_cast_bp {L : Type*} {A : Type*} [Semiring A] (w : L → A) {n₁ n₂ : ℕ}
-    (h : n₁ = n₂) (P : LabelledBP L n₁) :
-    (h ▸ P).value w = P.value w := by
-  subst h
-  rfl
-
 private theorem length_filterMap_eq_sum {α β : Type*} (l : List α) (g : α → Option β) :
     (l.filterMap g).length = (l.map fun a => if (g a).isSome then 1 else 0).sum := by
   have h := List.sum_map_filterMap l g (fun _ => (1 : ℕ))
@@ -130,7 +68,7 @@ private noncomputable def toABPPrefix (F : Type*) [Semiring F] {N : ℕ}
     (d : ℕ) → (hd : d ≤ B.length) → ABP F N (prefixNodes B d hd)
   | 0, _ => LabelledBP.target
   | d + 1, hd =>
-      addNodes (toABPPrefix F B d (Nat.le_of_succ_le hd)) fun u =>
+      (toABPPrefix F B d (Nat.le_of_succ_le hd)).addLayer fun u =>
         (List.finRange (B.layerSize ⟨d, Nat.lt_succ_of_le (Nat.le_of_succ_le hd)⟩)).filterMap
           fun v =>
             (B.edgeLabel ⟨d, hd⟩ v u).map fun i =>
@@ -154,8 +92,8 @@ private theorem edgeCount_toABPPrefix (F : Type*) [Semiring F] {N : ℕ}
   | 0, _ => by simp only [toABPPrefix, LabelledBP.edgeCount, Finset.univ_eq_empty, Finset.sum_empty]
   | d + 1, hd => by
       dsimp only [toABPPrefix, prefixNodes]
-      rw [edgeCount_addNodes, edgeCount_toABPPrefix F B d (Nat.le_of_succ_le hd),
-        Fin.sum_univ_castSucc]
+      rw [LabelledBP.edgeCount_addLayer, ← Fin.sum_univ_def,
+        edgeCount_toABPPrefix F B d (Nat.le_of_succ_le hd), Fin.sum_univ_castSucc]
       congr 1
       rw [Finset.sum_comm]
       refine Finset.sum_congr rfl fun u _ => ?_
@@ -167,7 +105,7 @@ private theorem edgeCount_toABPPrefix (F : Type*) [Semiring F] {N : ℕ}
 @[simp]
 theorem edgeCount_toABP (F : Type*) [Semiring F] {N : ℕ} (A : LayeredVarABP (Fin N)) :
     (A.toABP F).edgeCount = A.edgeCount := by
-  rw [toABP, edgeCount_cast_bp, edgeCount_toABPPrefix, ← A.edgeCount_reverse, edgeCount_eq]
+  rw [toABP, LabelledBP.edgeCount_cast, edgeCount_toABPPrefix, ← A.edgeCount_reverse, edgeCount_eq]
 
 private theorem sums_toABPPrefix {F : Type*} [CommSemiring F] {S : Type*} [CommSemiring S]
     [Algebra F S] {N : ℕ} (B : LayeredVarABP (Fin N)) (x : Fin N → S) :
@@ -178,9 +116,10 @@ private theorem sums_toABPPrefix {F : Type*} [CommSemiring F] {S : Type*} [CommS
       rw [prefixVecAt_zero]
       rfl
   | d + 1, hd, u => by
-      change (addNodes (toABPPrefix F B d (Nat.le_of_succ_le hd)) _).sums
+      change ((toABPPrefix F B d (Nat.le_of_succ_le hd)).addLayer _).sums
         (fun l => l.value x) (Fin.natAdd (prefixNodes B d (Nat.le_of_succ_le hd)) u) = _
-      rw [sums_addNodes_natAdd, prefixVecAt_succ, List.sum_map_filterMap, Fin.sum_univ_def]
+      rw [LabelledBP.sums_addLayer_natAdd, prefixVecAt_succ, List.sum_map_filterMap,
+        Fin.sum_univ_def]
       refine congrArg List.sum <| List.map_congr_left fun v _ => ?_
       cases h : B.edgeLabel ⟨d, hd⟩ v u with
       | none => simp only [Option.map_none, Option.elim, mul_zero]
@@ -197,7 +136,7 @@ private theorem value_toABPPrefix_full {F : Type*} [CommSemiring F] {S : Type*} 
   · rw [prefixVecAt_zero]
     rfl
   · dsimp only [toABPPrefix, prefixNodes]
-    rw [source_addNodes_of_eq_one _ tu]
+    rw [LabelledBP.source_addLayer_of_eq_one _ tu]
     exact sums_toABPPrefix ⟨L + 1, ls, su, tu, el⟩ x (L + 1) le_rfl _
 
 /-- `toABP` preserves evaluation at every point `x : Fin N → S` in every `F`-algebra `S`. -/
@@ -205,7 +144,7 @@ private theorem value_toABPPrefix_full {F : Type*} [CommSemiring F] {S : Type*} 
 theorem eval_toABP {F : Type*} [CommSemiring F] {S : Type*} [CommSemiring S] [Algebra F S]
     {N : ℕ} (A : LayeredVarABP (Fin N)) (x : Fin N → S) :
     (A.toABP F).eval x = A.evalAt x := by
-  rw [ABP.eval, toABP, value_cast_bp, value_toABPPrefix_full, evalAt_reverse]
+  rw [ABP.eval, toABP, LabelledBP.value_cast, value_toABPPrefix_full, evalAt_reverse]
 
 /-- Over `MvPolynomial (Fin N) R`, evaluating `A.toABP R` at the variables `MvPolynomial.X`
 recovers `A.eval (R := R)` identically. -/
