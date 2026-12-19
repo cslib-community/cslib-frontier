@@ -17,9 +17,13 @@ public import CslibFrontier.Crypto.Protocols.MAC.GHASH
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.ToReal
-import CslibFrontier.Probability.Uniform
+import CslibFrontier.Probability.PMF.UniformPi
+import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Multi-User AEAD Usage Limits (`draft-irtf-cfrg-aead-limits`)
@@ -40,31 +44,41 @@ section and page locators are not verified against a local PDF).
      `polyvalSivForgeryTerm v ℓ t := v * (2 * (ℓ + 1)) / 2^t` (`v`-attempt polynomial-MAC and
      RFC 8452 `POLYVAL`-SIV forgery terms, **independent of the user count `u`**).
 2. **Multi-user key-collision probability (`prob_keys_not_injective_le`):**
-   - Exact birthday upper bound `≤ u.choose 2 / |K|` for `u` independent uniform keys, specialized
-     to 128-bit (`FixedBytes 16`) and 256-bit (`FixedBytes 32`) keys, together with defensive
-     lower bounds (`prob_keys_not_injective_eq_one_of_gt` when `u > |K|` and
+   - Exact birthday upper bound `≤ u.choose 2 / |K|` for `u` independent uniform keys (via
+     `Cslib.Probability.PMF.toOuterMeasure_not_injective_uniformOfFintype_le`), specialized to
+     128-bit (`FixedBytes 16`) and 256-bit (`FixedBytes 32`) keys, together with defensive lower
+     bounds (`prob_keys_not_injective_eq_one_of_gt` when `u > |K|` and
      `prob_keys_not_injective_ge_of_two_le` when `2 ≤ u`).
-3. **Multi-user block-cipher confidentiality (`multiKeyBlockCipher_advantage_le`):**
-   - Combines `PRF.multiKeyAdvantage_le_sum` (with the already-certified multi-key reduction
-     `PRF.multiKeyReduction`) and `PRP.prfAdvantage_le_advantage_add` to bound `u`-user multi-key
-     block-cipher PRF advantage by the sum of `u` single-key PRP advantages plus
-     `u * Q.choose 2 / |D|`, specialized to 128-bit block ciphers at `Q = q * ℓ`
-     (`multiKeyBlockCipher128_advantage_le_blocks`).
-4. **Multi-user `v`-verification-query integrity (`succProbability_muVerify_le_mul_v`):**
-   - Models an arbitrary adaptive adversary interacting with `u` independent users through an
-     encryption channel (cost `0`) and a verification channel (cost `1`, budget `v`). Whenever each
-     fresh verification step accepts with probability at most `ε` conditioned on the prior state,
-     any adversary making at most `v` verification queries across all `u` users forges with
+3. **Multi-user per-user-budgeted block-cipher confidentiality
+   (`multiKeyBlockCipher_advantage_le`):**
+   - Combines `PRF.multiKeyAdvantage_le_sum`, the per-channel query bound
+     `PRF.isQueryBounded_multiKeyReduction_of_channel`, and `PRP.prfAdvantage_le_advantage_add` to
+     bound `u`-user multi-key block-cipher PRF advantage for any adversary making at most `Q` block
+     queries **per user** (up to `u * Q` total queries across all `u` users) by the sum of `u`
+     single-key PRP advantages plus `u * Q.choose 2 / |D|`, specialized to 128-bit block ciphers at
+     `Q = q * ℓ` per user (`multiKeyBlockCipher128_advantage_le_blocks`).
+4. **Persistent-key multi-user `v`-verification-query integrity
+   (`succProbability_muPersistentVerify_le_mul_v`):**
+   - Samples a persistent `u`-tuple of independent uniform user keys `keys : Fin u → Key` **once**
+     at game start. An adaptive adversary interacts with all `u` users through an encryption
+     channel `encStep` (cost `0`, updating the shared per-user encryption log `aux : σ`
+     independently of `keys`) and a verification channel (cost `1`, total budget `v`) that checks
+     `check (keys i) (i, dq) aux` under user `i`'s persistent key `keys i` and returns the true
+     acceptance bit to the adversary while latching `forged`.
+   - Proves via reject-all shadow coupling (`eval_muPersistentVerify_fixedKeys`) that whenever every
+     single verification check passes with probability at most `ε` over a uniform user key, any
+     adaptive adversary making at most `v` verification queries across all `u` users forges with
      probability at most `v * ε` — **independent of `u` and `q`**.
-   - Instantiates this directly for:
-     - `u`-user fresh-key `ghash128` verification (`succProbability_muGhashVerify_le`:
-       `≤ ghashForgeryTerm v ℓ 128`), and
-     - `u`-user RFC 8452 `POLYVAL` SIV tag verification (`succProbability_muPolyvalSivVerify_le`:
-       `≤ polyvalSivForgeryTerm v ℓ 128`).
+   - Instantiates this directly with coupled nonce-respecting per-user encryption logs for:
+     - Persistent `u`-user `ghash128` verification with ideal OTP-masked tags
+       (`ghashMultiUserEncStep`, `ghashMultiUserCheck`, `uniform_ghash_add_mask`,
+       `succProbability_muGhashVerify_le`: `≤ ghashForgeryTerm v ℓ 128`), and
+     - Persistent `u`-user RFC 8452 `POLYVAL`-SIV tag-input collision verification
+       (`polyvalSivMultiUserEncStep`, `polyvalSivMultiUserCheck`,
+       `succProbability_muPolyvalSivVerify_le`: `≤ polyvalSivForgeryTerm v ℓ 128`).
    - Also lifts computational single-user nonce-based ciphertext integrity to `u` users via the
-     generic certified guessing reduction `MUForgeSpec.muForgeToSingle`
-     (`nonceIntCtxtForgeSpec`, `succProbability_muNonceForge_le_mul_unif`,
-     `isOraclePPT_muNonceForgeToSingle`).
+     generic certified guessing reduction `MUForgeSpec.muForgeToSingle` (`nonceIntCtxtForgeSpec`,
+     `succProbability_muNonceForge_le_mul_unif`, `isOraclePPT_muNonceForgeToSingle`).
 5. **Concrete CFRG numerical safety regimes and defensive saturation theorems:**
    - Proves concrete `< 2^{-32}` / `< 2^{-43}` / `< 2^{-79}` safety bounds for standard 128-bit
      and 256-bit AEAD deployment parameters.
@@ -82,10 +96,16 @@ section and page locators are not verified against a local PDF).
   `Cslib.Crypto.Protocols.AEAD.Committing.polyvalSivForgeryTerm`,
   `Cslib.Crypto.Protocols.AEAD.Committing.cfrgConfidentialityTerm`,
   `Cslib.Crypto.Protocols.AEAD.Committing.cfrgIntegrityTerm`
+* `Cslib.Crypto.Protocols.AEAD.Committing.IsPerUserQueryBounded`
 * `Cslib.Crypto.Protocols.AEAD.Committing.MUVerifyState`,
-  `Cslib.Crypto.Protocols.AEAD.Committing.muVerifyOracle`,
-  `Cslib.Crypto.Protocols.AEAD.Committing.muVerifyExperiment`,
-  `Cslib.Crypto.Protocols.AEAD.Committing.IsVerifyQueryBounded`
+  `Cslib.Crypto.Protocols.AEAD.Committing.muPersistentVerifyOracle`,
+  `Cslib.Crypto.Protocols.AEAD.Committing.muPersistentVerifyExperiment`,
+  `Cslib.Crypto.Protocols.AEAD.Committing.muShadowVerifyOracle`,
+  `Cslib.Crypto.Protocols.AEAD.Committing.IsVerifyQueryBounded`,
+  `Cslib.Crypto.Protocols.AEAD.Committing.ghashMultiUserEncStep`,
+  `Cslib.Crypto.Protocols.AEAD.Committing.ghashMultiUserCheck`,
+  `Cslib.Crypto.Protocols.AEAD.Committing.polyvalSivMultiUserEncStep`,
+  `Cslib.Crypto.Protocols.AEAD.Committing.polyvalSivMultiUserCheck`
 * `Cslib.Crypto.Protocols.AEAD.Committing.nonceIntCtxtForgeSpec`
 
 ## Main results
@@ -96,7 +116,9 @@ section and page locators are not verified against a local PDF).
   `Cslib.Crypto.Protocols.AEAD.Committing.prob_keys_not_injective_ge_of_two_le`
 * `Cslib.Crypto.Protocols.AEAD.Committing.multiKeyBlockCipher_advantage_le`,
   `Cslib.Crypto.Protocols.AEAD.Committing.multiKeyBlockCipher128_advantage_le_blocks`
-* `Cslib.Crypto.Protocols.AEAD.Committing.succProbability_muVerify_le_mul_v`,
+* `Cslib.Crypto.Protocols.AEAD.Committing.eval_muPersistentVerify_fixedKeys`,
+  `Cslib.Crypto.Protocols.AEAD.Committing.succProbability_muPersistentVerify_le_mul_v`,
+  `Cslib.Crypto.Protocols.AEAD.Committing.uniform_ghash_add_mask`,
   `Cslib.Crypto.Protocols.AEAD.Committing.succProbability_muGhashVerify_le`,
   `Cslib.Crypto.Protocols.AEAD.Committing.succProbability_muPolyvalSivVerify_le`
 * `Cslib.Crypto.Protocols.AEAD.Committing.succProbability_muNonceForge_le_mul_unif`,
@@ -250,119 +272,6 @@ scoped grind_pattern polyvalSivForgeryTerm_nonneg => polyvalSivForgeryTerm v ℓ
 
 section KeyCollision
 
-private theorem card_ordered_pairs_fin (u : ℕ) :
-    (Finset.univ.filter fun p : Fin u × Fin u => p.1.val < p.2.val).card = u.choose 2 := by
-  induction u with
-  | zero => simp
-  | succ u ih =>
-    let S := Finset.univ.filter fun p : Fin (u + 1) × Fin (u + 1) => p.1.val < p.2.val
-    let S_old := S.filter fun p => p.2.val < u
-    let S_new := S.filter fun p => ¬ p.2.val < u
-    have hsplit : S.card = S_old.card + S_new.card :=
-      (Finset.card_filter_add_card_filter_not (s := S) (fun p => p.2.val < u)).symm
-    have hold : S_old.card = u.choose 2 := by
-      rw [← ih]
-      refine Finset.card_bij
-        (fun p hp => (⟨p.1.val, by
-          simp only [S_old, S, Finset.mem_filter, Finset.mem_univ, true_and] at hp; omega⟩,
-          ⟨p.2.val, by
-          simp only [S_old, S, Finset.mem_filter, Finset.mem_univ, true_and] at hp; exact hp.2⟩))
-        ?_ ?_ ?_
-      · intro p hp
-        simp only [S_old, S, Finset.mem_filter, Finset.mem_univ, true_and] at hp ⊢
-        exact hp.1
-      · intro p₁ _ p₂ _ heq
-        rcases p₁ with ⟨a₁, b₁⟩
-        rcases p₂ with ⟨a₂, b₂⟩
-        simp only [Prod.mk.injEq, Fin.mk.injEq] at heq
-        exact Prod.ext (Fin.ext heq.1) (Fin.ext heq.2)
-      · intro ⟨a, b⟩ hab
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hab
-        refine ⟨(a.castSucc, b.castSucc), ?_, by ext <;> rfl⟩
-        simp only [S_old, S, Finset.mem_filter, Finset.mem_univ, true_and, Fin.val_castSucc]
-        exact ⟨hab, b.isLt⟩
-    have hnew : S_new.card = u := by
-      have hbij : S_new.card = Fintype.card (Fin u) := by
-        refine Finset.card_bij
-          (fun p hp => (⟨p.1.val, by
-            simp only [S_new, S, Finset.mem_filter, Finset.mem_univ, true_and] at hp
-            omega⟩ : Fin u))
-          (fun _ _ => Finset.mem_univ _) ?_ ?_
-        · intro p₁ hp₁ p₂ hp₂ heq
-          simp only [S_new, S, Finset.mem_filter, Finset.mem_univ, true_and] at hp₁ hp₂
-          simp only [Fin.mk.injEq] at heq
-          exact Prod.ext (Fin.ext heq) (Fin.ext (by omega))
-        · intro a _
-          refine ⟨(a.castSucc, Fin.last u), ?_, Fin.ext rfl⟩
-          simp only [S_new, S, Finset.mem_filter, Finset.mem_univ, true_and, Fin.val_castSucc,
-            Fin.val_last]
-          exact ⟨a.isLt, Nat.lt_irrefl u⟩
-      exact hbij.trans (Fintype.card_fin u)
-    rw [hsplit, hold, hnew, Nat.choose_succ_succ, Nat.choose_one_right, Nat.add_comm]
-
-private theorem prob_pair_eq_uniform {u : ℕ} {K : Type} [Fintype K] [Nonempty K]
-    {i j : Fin u} (hij : i ≠ j) :
-    (PMF.uniformOfFintype (Fin u → K)).toOuterMeasure {keys : Fin u → K | keys i = keys j} =
-      (Fintype.card K : ℝ≥0∞)⁻¹ := by
-  classical
-  have hmeas :
-      (PMF.uniformOfFintype (Fin u → K)).toOuterMeasure {keys : Fin u → K | keys i = keys j} =
-        ∑' keys : Fin u → K,
-          ({keys : Fin u → K | keys i = keys j}.indicator
-            (PMF.uniformOfFintype (Fin u → K))) keys :=
-    PMF.toOuterMeasure_apply _ _
-  rw [hmeas, tsum_fintype]
-  let S : Finset (Fin u → K) := Finset.univ.filter fun keys => keys i = keys j
-  have hsum : (∑ keys : Fin u → K,
-      ({keys : Fin u → K | keys i = keys j}.indicator
-        (PMF.uniformOfFintype (Fin u → K))) keys) =
-      (S.card : ℝ≥0∞) * (Fintype.card (Fin u → K) : ℝ≥0∞)⁻¹ := by
-    calc
-      (∑ keys : Fin u → K,
-          ({keys : Fin u → K | keys i = keys j}.indicator
-            (PMF.uniformOfFintype (Fin u → K))) keys)
-          = ∑ keys : Fin u → K,
-              if keys i = keys j then (Fintype.card (Fin u → K) : ℝ≥0∞)⁻¹ else 0 := by
-            refine Finset.sum_congr rfl fun keys _ => ?_
-            by_cases hkeys : keys i = keys j <;>
-              simp [Set.indicator, Set.mem_ofPred_eq, hkeys, PMF.uniformOfFintype_apply]
-      _ = ∑ _keys ∈ S, (Fintype.card (Fin u → K) : ℝ≥0∞)⁻¹ := by
-            rw [← Finset.sum_filter]
-      _ = (S.card : ℝ≥0∞) * (Fintype.card (Fin u → K) : ℝ≥0∞)⁻¹ := by
-            rw [Finset.sum_const, nsmul_eq_mul]
-  rw [hsum]
-  let Rest := {x : Fin u // x ≠ j} → K
-  have hcardS : S.card = Fintype.card Rest := by
-    refine Finset.card_bij (fun keys _ => fun x : {x : Fin u // x ≠ j} => keys x.val)
-      (fun _ _ => Finset.mem_univ _) ?_ ?_
-    · intro f hf g hg hfg
-      simp only [S, Finset.mem_filter, Finset.mem_univ, true_and] at hf hg
-      funext x
-      by_cases hx : x = j
-      · subst hx
-        rw [← hf, ← hg]
-        exact congrFun hfg ⟨i, hij⟩
-      · exact congrFun hfg ⟨x, hx⟩
-    · intro r _
-      refine ⟨fun x => if hx : x = j then r ⟨i, hij⟩ else r ⟨x, hx⟩, ?_, ?_⟩
-      · simp only [S, Finset.mem_filter, Finset.mem_univ, true_and, hij, ↓reduceDIte]
-      · funext ⟨x, hx⟩
-        simp [hx]
-  have hcardAll : Fintype.card (Fin u → K) = Fintype.card K * Fintype.card Rest := by
-    have heq : (Fin u → K) ≃ K × Rest :=
-      { toFun := fun f => (f j, fun x => f x.val)
-        invFun := fun p x => if hx : x = j then p.1 else p.2 ⟨x, hx⟩
-        left_inv := fun f => funext fun x => by by_cases hx : x = j <;> simp [hx]
-        right_inv := fun ⟨k, r⟩ => Prod.ext (by simp) (funext fun ⟨x, hx⟩ => by simp [hx]) }
-    simpa only [Fintype.card_prod] using Fintype.card_congr heq
-  rw [hcardS, hcardAll, Nat.cast_mul]
-  have hK0 : (Fintype.card K : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  have hR0 : (Fintype.card Rest : ℝ≥0∞) ≠ 0 := by
-    have : Nonempty Rest := ⟨fun _ => Classical.arbitrary K⟩
-    exact Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  rw [ENNReal.mul_inv (Or.inl hK0) (Or.inl (ENNReal.natCast_ne_top _)),
-    mul_left_comm, ENNReal.mul_inv_cancel hR0 (ENNReal.natCast_ne_top _), mul_one]
-
 /-- **Multi-user key-collision birthday bound**: when `u` users independently draw uniform keys
 from `K`, the probability that any two distinct users receive the same key is at most
 `u.choose 2 / |K|`. -/
@@ -370,49 +279,9 @@ theorem prob_keys_not_injective_le {u : ℕ} {K : Type} [Fintype K] [Nonempty K]
     ((PMF.uniformOfFintype (Fin u → K)).toOuterMeasure
         {keys : Fin u → K | ¬ Function.Injective keys}).toReal ≤
       ((u.choose 2 : ℕ) : ℝ) / (Fintype.card K : ℝ) := by
-  let pairs := Finset.univ.filter fun p : Fin u × Fin u => p.1.val < p.2.val
-  have hsub : {keys : Fin u → K | ¬ Function.Injective keys} ⊆
-      ⋃ p ∈ pairs, {keys : Fin u → K | keys p.1 = keys p.2} := by
-    intro keys hnot
-    simp only [Set.mem_ofPred_eq, Function.Injective, not_forall] at hnot
-    rcases hnot with ⟨i, j, heq, hne⟩
-    simp only [Set.mem_iUnion, Set.mem_ofPred_eq]
-    rcases lt_or_gt_of_ne (fun h : i.val = j.val => hne (Fin.ext h)) with hlt | hgt
-    · exact ⟨(i, j), by simp only [pairs, Finset.mem_filter, Finset.mem_univ, true_and]; exact hlt,
-        heq⟩
-    · exact ⟨(j, i), by simp only [pairs, Finset.mem_filter, Finset.mem_univ, true_and]; exact hgt,
-        heq.symm⟩
-  have henn : (PMF.uniformOfFintype (Fin u → K)).toOuterMeasure
-        {keys : Fin u → K | ¬ Function.Injective keys} ≤
-      ((u.choose 2 : ℕ) : ℝ≥0∞) * (Fintype.card K : ℝ≥0∞)⁻¹ := by
-    calc
-      (PMF.uniformOfFintype (Fin u → K)).toOuterMeasure
-          {keys : Fin u → K | ¬ Function.Injective keys}
-          ≤ (PMF.uniformOfFintype (Fin u → K)).toOuterMeasure
-              (⋃ p ∈ pairs, {keys : Fin u → K | keys p.1 = keys p.2}) :=
-            MeasureTheory.measure_mono hsub
-      _ ≤ ∑ p ∈ pairs, (PMF.uniformOfFintype (Fin u → K)).toOuterMeasure
-            {keys : Fin u → K | keys p.1 = keys p.2} :=
-            MeasureTheory.measure_biUnion_finset_le _ _
-      _ = ∑ _p ∈ pairs, (Fintype.card K : ℝ≥0∞)⁻¹ := by
-            refine Finset.sum_congr rfl fun p hp => ?_
-            simp only [pairs, Finset.mem_filter, Finset.mem_univ, true_and] at hp
-            exact prob_pair_eq_uniform (fun heq => by rw [heq] at hp; exact Nat.lt_irrefl _ hp)
-      _ = (pairs.card : ℝ≥0∞) * (Fintype.card K : ℝ≥0∞)⁻¹ := by
-            rw [Finset.sum_const, nsmul_eq_mul]
-      _ = ((u.choose 2 : ℕ) : ℝ≥0∞) * (Fintype.card K : ℝ≥0∞)⁻¹ := by
-            rw [card_ordered_pairs_fin]
-  have hfin : ((u.choose 2 : ℕ) : ℝ≥0∞) * (Fintype.card K : ℝ≥0∞)⁻¹ ≠ ⊤ :=
-    ENNReal.mul_ne_top (ENNReal.natCast_ne_top _)
-      (ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr Fintype.card_ne_zero))
-  calc
-    ((PMF.uniformOfFintype (Fin u → K)).toOuterMeasure
-        {keys : Fin u → K | ¬ Function.Injective keys}).toReal
-        ≤ (((u.choose 2 : ℕ) : ℝ≥0∞) * (Fintype.card K : ℝ≥0∞)⁻¹).toReal :=
-          ENNReal.toReal_mono hfin henn
-    _ = ((u.choose 2 : ℕ) : ℝ) / (Fintype.card K : ℝ) := by
-          rw [ENNReal.toReal_mul, ENNReal.toReal_natCast, ENNReal.toReal_inv,
-            ENNReal.toReal_natCast, div_eq_mul_inv]
+  have h := Probability.PMF.toOuterMeasure_not_injective_uniformOfFintype_le (Fin u) K
+  rw [Fintype.card_fin] at h
+  ennreal_to_real using h
 
 /-- Multi-user key-collision birthday bound for `k`-byte keys (`FixedBytes k`, `8 * k` bits):
 `≤ multiUserKeyCollisionTerm u (8 * k)`. -/
@@ -463,29 +332,20 @@ theorem prob_keys_not_injective_ge_of_two_le {u : ℕ} {K : Type} [Fintype K] [N
     ((Fintype.card K : ℝ))⁻¹ ≤
       ((PMF.uniformOfFintype (Fin u → K)).toOuterMeasure
           {keys : Fin u → K | ¬ Function.Injective keys}).toReal := by
+  classical
   let i0 : Fin u := ⟨0, by omega⟩
   let i1 : Fin u := ⟨1, by omega⟩
-  have hne : i0 ≠ i1 := by
-    intro h
-    have hv := congrArg Fin.val h
-    simp [i0, i1] at hv
-  have hsub : {keys : Fin u → K | keys i0 = keys i1} ⊆
-      {keys : Fin u → K | ¬ Function.Injective keys} := by
-    intro keys heq hinj
-    exact hne (hinj heq)
+  have hne : i0 ≠ i1 := by simp [i0, i1, Fin.ext_iff]
+  have hpair : (Fintype.card K : ℝ≥0∞)⁻¹ =
+      (PMF.uniformOfFintype (Fin u → K)).toOuterMeasure {keys | keys i0 = keys i1} := by
+    rw [← Probability.PMF.eval_uniformOfFintype_pi_eq_pair hne, PMF.toOuterMeasure_apply,
+      PMF.bind_apply]
+    refine tsum_congr fun f => ?_
+    by_cases h : f i0 = f i1 <;> simp [h, Set.indicator]
   have henn : (Fintype.card K : ℝ≥0∞)⁻¹ ≤
-      (PMF.uniformOfFintype (Fin u → K)).toOuterMeasure
-        {keys : Fin u → K | ¬ Function.Injective keys} := by
-    rw [← prob_pair_eq_uniform hne]
-    exact MeasureTheory.measure_mono hsub
-  have huniv1 : (PMF.uniformOfFintype (Fin u → K)).toOuterMeasure Set.univ = 1 := by
-    rw [PMF.toOuterMeasure_apply, Set.indicator_univ]
-    exact (PMF.uniformOfFintype (Fin u → K)).tsum_coe
-  have hfin : (PMF.uniformOfFintype (Fin u → K)).toOuterMeasure
-      {keys : Fin u → K | ¬ Function.Injective keys} ≠ ⊤ :=
-    ne_top_of_le_ne_top ENNReal.one_ne_top
-      ((MeasureTheory.measure_mono (Set.subset_univ _)).trans_eq huniv1)
-  simpa only [ENNReal.toReal_inv, ENNReal.toReal_natCast] using ENNReal.toReal_mono hfin henn
+      (PMF.uniformOfFintype (Fin u → K)).toOuterMeasure {keys | ¬ Function.Injective keys} :=
+    hpair.le.trans (MeasureTheory.measure_mono fun _ heq hinj => hne (hinj heq))
+  ennreal_to_real using henn
 
 end KeyCollision
 
@@ -493,16 +353,25 @@ end KeyCollision
 
 section MultiUserConfidentiality
 
+/-- Predicate asserting that a `u`-user multi-key adversary makes at most `Q` queries **per user**
+(i.e. at most `Q` queries on each channel `j : Fin u`, allowing up to `u * Q` total queries across
+all `u` users). -/
+@[expose]
+def IsPerUserQueryBounded {u : ℕ} {D R : Type} (A : PRF.MultiKeyAdversary u D R) (Q : ℕ) : Prop :=
+  ∀ j : Fin u,
+    OracleComp.IsCostBounded
+      (Sum.elim (fun _ => 0) fun q : Fin u × D => if q.1.val = j.val then 1 else 0) A Q
+
 /-- **Multi-user block-cipher PRP-to-PRF switching bound** (`draft-irtf-cfrg-aead-limits`
 multi-user CTR confidentiality core): for any finite block cipher `P : Key → Equiv.Perm D`,
-`u` independent users, and any multi-key adversary `A` making at most `Q` block queries,
-the multi-user distinguishing advantage from `u` independent uniform random functions is at most
-the sum of `u` single-key PRP advantages (using the certified `PRF.multiKeyReduction`) plus the
-explicit multi-user birthday term `u * Q.choose 2 / |D|`. -/
+`u` independent users, and any multi-key adversary `A` making at most `Q` block queries **per
+user** (up to `u * Q` total queries), the multi-user distinguishing advantage from `u` independent
+uniform random functions is at most the sum of `u` single-key PRP advantages (using the certified
+`PRF.multiKeyReduction`) plus `u * Q.choose 2 / |D|`. -/
 theorem multiKeyBlockCipher_advantage_le {Key D : Type} [Fintype Key] [Nonempty Key]
     [Fintype D] [DecidableEq D] [Nonempty D]
     (P : Key → Equiv.Perm D) {u Q : ℕ} {A : PRF.MultiKeyAdversary u D D}
-    (hQ : A.IsQueryBounded Q) :
+    (hQ : IsPerUserQueryBounded A Q) :
     (Game.advantage
         (ProbComp.eval (PRF.multiKeyRealExperiment (fun k => ⇑(P k)) A))
         (ProbComp.eval (PRF.multiKeyIdealExperiment A)) : ℝ) ≤
@@ -519,9 +388,10 @@ theorem multiKeyBlockCipher_advantage_le {Key D : Type} [Fintype Key] [Nonempty 
       (PRF.advantage (fun k => ⇑(P k)) (PRF.multiKeyReduction (fun k => ⇑(P k)) j A) : ℝ) ≤
         (PRP.advantage P (PRF.multiKeyReduction (fun k => ⇑(P k)) j A) : ℝ) +
           (((Q.choose 2 : ℕ) : ℝ) / (Fintype.card D : ℝ)) := by
-    intro j _
+    intro j hj
     exact PRP.prfAdvantage_le_advantage_add P
-      (PRF.isQueryBounded_multiKeyReduction (fun k => ⇑(P k)) j hQ)
+      (PRF.isQueryBounded_multiKeyReduction_of_channel (fun k => ⇑(P k)) j
+        (hQ ⟨j, Finset.mem_range.mp hj⟩))
   calc
     (Game.advantage
         (ProbComp.eval (PRF.multiKeyRealExperiment (fun k => ⇑(P k)) A))
@@ -537,12 +407,12 @@ theorem multiKeyBlockCipher_advantage_le {Key D : Type} [Fintype Key] [Nonempty 
 
 /-- **128-bit block cipher multi-user `(u, q, ℓ)` birthday bound**: specializing
 `multiKeyBlockCipher_advantage_le` to `D = FixedBytes 16` (`|D| = 2^128`) and `Q = q * ℓ` block
-queries (`q` messages of at most `ℓ` 128-bit blocks) yields the explicit `multiUserBirthdayTerm`
-bound `∑ j, Adv_PRP + u * ((q * ℓ).choose 2) / 2^128`. -/
+queries **per user** (`q` messages of at most `ℓ` 128-bit blocks per user, up to `u * q * ℓ` total
+queries) yields `∑ j, Adv_PRP + multiUserBirthdayTerm u q ℓ 128`. -/
 theorem multiKeyBlockCipher128_advantage_le_blocks {Key : Type} [Fintype Key] [Nonempty Key]
     (P : Key → Equiv.Perm (FixedBytes 16)) {u q ℓ : ℕ}
     {A : PRF.MultiKeyAdversary u (FixedBytes 16) (FixedBytes 16)}
-    (hQ : A.IsQueryBounded (q * ℓ)) :
+    (hQ : IsPerUserQueryBounded A (q * ℓ)) :
     (Game.advantage
         (ProbComp.eval (PRF.multiKeyRealExperiment (fun k => ⇑(P k)) A))
         (ProbComp.eval (PRF.multiKeyIdealExperiment A)) : ℝ) ≤
@@ -557,17 +427,18 @@ theorem multiKeyBlockCipher128_advantage_le_blocks {Key : Type} [Fintype Key] [N
 
 end MultiUserConfidentiality
 
-/-! ### 4. Multi-user `v`-verification-query integrity (`draft-irtf-cfrg-aead-limits`) -/
+/-! ### 4. Persistent-key multi-user `v`-verification-query integrity -/
 
 section MultiUserVerifyIntegrity
 
-/-- State of the generic multi-user verification-query integrity experiment: tracks auxiliary
-oracle state `aux : σ` and whether any verification query has succeeded (`forged : Bool`). -/
+/-- State of the persistent-key multi-user verification-query integrity experiment: tracks shared
+per-user encryption/log state `aux : σ` and whether any verification query has succeeded
+(`forged : Bool`). -/
 @[ext]
 structure MUVerifyState (σ : Type) where
-  /-- Underlying per-user encryption/log state. -/
+  /-- Shared per-user encryption/log state. -/
   aux : σ
-  /-- Latches `true` as soon as any fresh verification query succeeds on any user. -/
+  /-- Latches `true` as soon as any verification query succeeds on any user. -/
   forged : Bool
   deriving DecidableEq
 
@@ -591,316 +462,526 @@ abbrev IsVerifyQueryBounded {u : ℕ} {EncIn DecIn EncOut α : Type}
     (A : ProbOracleComp (MUVerifySpec u EncIn DecIn EncOut) α) (v : ℕ) : Prop :=
   OracleComp.IsCostBounded (verifyQueryCost u EncIn DecIn) A v
 
-/-- Two-channel stateful oracle for multi-user verification-query integrity: encryption queries
-update `aux` without altering `forged`, while verification queries invoke `verStep` and latch
-`forged := st.forged || accepted`. -/
+/-- Two-channel stateful oracle for persistent-key `u`-user verification integrity under fixed user
+keys `keys : Fin u → Key`: encryption queries run `encStep` on `aux` without touching `keys`,
+while verification query `(i, dq)` checks `acc := check (keys i) (i, dq) st.aux`, returns `acc`
+to the adversary, and latches `forged := st.forged || acc`. -/
 @[expose]
-noncomputable def muVerifyOracle {u : ℕ} {EncIn DecIn EncOut σ : Type}
+noncomputable def muPersistentVerifyOracle {u : ℕ} {Key EncIn DecIn EncOut σ : Type}
     (encStep : Fin u × EncIn → StateT σ PMF EncOut)
-    (verStep : Fin u × DecIn → StateT σ PMF Bool) :
+    (check : Key → Fin u × DecIn → σ → Bool)
+    (keys : Fin u → Key) :
     (q : (Fin u × EncIn) ⊕ (Fin u × DecIn)) →
       StateT (MUVerifyState σ) PMF (MUVerifySpec u EncIn DecIn EncOut q)
   | Sum.inl eq, st =>
     (encStep eq st.aux).map fun (out, aux') => (out, ⟨aux', st.forged⟩)
   | Sum.inr dq, st =>
-    (verStep dq st.aux).map fun (acc, aux') => (acc, ⟨aux', st.forged || acc⟩)
+    let acc := check (keys dq.1) dq st.aux
+    PMF.pure (acc, ⟨st.aux, st.forged || acc⟩)
 
-/-- Multi-user verification-query experiment returning `st.forged`. -/
+/-- **Persistent-key `u`-user multi-user verification experiment**: draws `u` independent uniform
+user keys `keys : Fin u → Key` **once** at game start, runs `A` against
+`muPersistentVerifyOracle encStep check keys` from `⟨initAux, false⟩`, and returns `st.forged`. -/
 @[expose]
-noncomputable def muVerifyExperiment {u : ℕ} {EncIn DecIn EncOut σ α : Type}
+noncomputable def muPersistentVerifyExperiment {u : ℕ} {Key EncIn DecIn EncOut σ α : Type}
+    [Fintype Key] [Nonempty Key]
     (encStep : Fin u × EncIn → StateT σ PMF EncOut)
-    (verStep : Fin u × DecIn → StateT σ PMF Bool)
+    (check : Key → Fin u × DecIn → σ → Bool)
     (initAux : σ)
     (A : ProbOracleComp (MUVerifySpec u EncIn DecIn EncOut) α) : PMF Bool :=
-  (ProbOracleComp.runWith (muVerifyOracle encStep verStep) A ⟨initAux, false⟩).map
-    fun (_, st) => st.forged
+  (PMF.uniformOfFintype (Fin u → Key)).bind fun keys =>
+    (ProbOracleComp.runWith (muPersistentVerifyOracle encStep check keys) A
+      ⟨initAux, false⟩).map fun (_, st) => st.forged
 
-private theorem toReal_map_bool_true_bind {β : Type*} (p : PMF β) (f : β → PMF Bool) :
-    ((p.bind f) true).toReal = ∑' b, (p b).toReal * ((f b) true).toReal :=
-  Probability.PMF.bind_apply_toReal_tsum p f true
+private example :
+    Game.succProbability
+      (muPersistentVerifyExperiment (u := 1) (Key := Unit)
+        (fun (_ : Fin 1 × Unit) (_ : Unit) => PMF.pure ((), ()))
+        (fun (_ : Unit) (_ : Fin 1 × Unit) (_ : Unit) => true) ()
+        (ProbOracleComp.query
+          (spec := MUVerifySpec 1 Unit Unit Unit) (Sum.inr ((0 : Fin 1), ())))) = 1 := by
+  have hq : ∀ keys : Fin 1 → Unit,
+      ProbOracleComp.runWith
+        (muPersistentVerifyOracle
+          (fun (_ : Fin 1 × Unit) (_ : Unit) => PMF.pure ((), ()))
+          (fun (_ : Unit) (_ : Fin 1 × Unit) (_ : Unit) => true) keys)
+        (ProbOracleComp.query
+          (spec := MUVerifySpec 1 Unit Unit Unit) (Sum.inr ((0 : Fin 1), ())))
+        ⟨(), false⟩ = PMF.pure (true, ⟨(), true⟩) := fun keys => by
+    rw [ProbOracleComp.runWith, ProbOracleComp.query, OracleComp.runWith_query]
+    rfl
+  unfold Game.succProbability muPersistentVerifyExperiment
+  simp only [hq]
+  simp [pmf_norm]
 
-private theorem toReal_bind_le_const {β : Type*} (p : PMF β) (f : β → PMF Bool) {c : ℝ}
-    (h : ∀ b, ((f b) true).toReal ≤ c) :
-    ((p.bind f) true).toReal ≤ c := by
-  rw [toReal_map_bool_true_bind]
-  have hsum : Summable (fun b => (p b).toReal * ((f b) true).toReal) := by
-    refine Summable.of_nonneg_of_le
-      (fun b => mul_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg)
-      (fun b => ?_) (Probability.PMF.summable_toReal p)
-    have h1 : ((f b) true).toReal ≤ 1 := Probability.PMF.toReal_apply_le_one (f b) true
-    nlinarith [ENNReal.toReal_nonneg (a := p b)]
-  calc
-    (∑' b, (p b).toReal * ((f b) true).toReal)
-        ≤ ∑' b, (p b).toReal * c := by
-          refine hsum.tsum_le_tsum (fun b => ?_) ((Probability.PMF.summable_toReal p).mul_right c)
-          exact mul_le_mul_of_nonneg_left (h b) ENNReal.toReal_nonneg
-    _ = c := by rw [tsum_mul_right, Probability.PMF.tsum_toReal, one_mul]
+/-- Reject-all shadow oracle coupled to `muPersistentVerifyOracle`: runs `encStep` identically on
+encryption queries, always returns `false` on verification queries, and records every
+`(dq, aux)` pair in its log independently of `keys`. -/
+@[expose]
+noncomputable def muShadowVerifyOracle {u : ℕ} {EncIn DecIn EncOut σ : Type}
+    (encStep : Fin u × EncIn → StateT σ PMF EncOut) :
+    (q : (Fin u × EncIn) ⊕ (Fin u × DecIn)) →
+      StateT (σ × List ((Fin u × DecIn) × σ)) PMF (MUVerifySpec u EncIn DecIn EncOut q)
+  | Sum.inl eq, (aux, log) =>
+    (encStep eq aux).map fun (out, aux') => (out, (aux', log))
+  | Sum.inr dq, (aux, log) =>
+    PMF.pure (false, (aux, (dq, aux) :: log))
 
-private theorem muVerify_verStep_le {σ : Type} (step : PMF (Bool × σ))
-    (contProb : Bool × σ → PMF Bool) {ε rem : ℝ} (hrem : 0 ≤ rem)
-    (hver : (step.map Prod.fst true).toReal ≤ ε)
-    (hcont : ∀ aux', (contProb (false, aux') true).toReal ≤ rem) :
-    ((step.bind contProb) true).toReal ≤ rem + ε := by
-  rw [toReal_map_bool_true_bind]
-  have hpt : ∀ p : Bool × σ,
-      (step p).toReal * (contProb p true).toReal ≤
-        (if p.1 then (step p).toReal else 0) + (step p).toReal * rem := by
-    intro ⟨acc, aux'⟩
-    cases acc
-    · simp only [Bool.false_eq_true, ↓reduceIte, zero_add]
-      exact mul_le_mul_of_nonneg_left (hcont aux') ENNReal.toReal_nonneg
-    · simp only [↓reduceIte]
-      have hle1 : (contProb (true, aux') true).toReal ≤ 1 :=
-        Probability.PMF.toReal_apply_le_one _ true
-      have h0 : 0 ≤ (step (true, aux')).toReal := ENNReal.toReal_nonneg
-      nlinarith
-  have hsumL : Summable (fun p : Bool × σ => (step p).toReal * (contProb p true).toReal) := by
-    refine Summable.of_nonneg_of_le
-      (fun p => mul_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg)
-      (fun p => by
-        have h1 := Probability.PMF.toReal_apply_le_one (contProb p) true
-        nlinarith [ENNReal.toReal_nonneg (a := step p)])
-      (Probability.PMF.summable_toReal step)
-  have hsumA : Summable (fun p : Bool × σ => if p.1 then (step p).toReal else 0) :=
-    Summable.of_nonneg_of_le
-      (fun p => by split_ifs <;> [exact ENNReal.toReal_nonneg; exact le_rfl])
-      (fun p => by split_ifs <;> [exact le_rfl; exact ENNReal.toReal_nonneg])
-      (Probability.PMF.summable_toReal step)
-  have hsumB : Summable (fun p : Bool × σ => (step p).toReal * rem) :=
-    (Probability.PMF.summable_toReal step).mul_right _
-  have hacc : (∑' p : Bool × σ, if p.1 then (step p).toReal else 0) =
-      (step.map Prod.fst true).toReal := by
-    rw [PMF.map_apply, ENNReal.tsum_toReal_eq]
-    · refine tsum_congr fun ⟨acc, aux'⟩ => by cases acc <;> simp
-    · intro p; split_ifs <;> [exact step.apply_ne_top p; exact ENNReal.zero_ne_top]
-  calc
-    (∑' p : Bool × σ, (step p).toReal * (contProb p true).toReal)
-        ≤ ∑' p : Bool × σ, ((if p.1 then (step p).toReal else 0) + (step p).toReal * rem) :=
-          hsumL.tsum_le_tsum hpt (hsumA.add hsumB)
-    _ = (step.map Prod.fst true).toReal + rem := by
-          rw [hsumA.tsum_add hsumB, hacc, tsum_mul_right, Probability.PMF.tsum_toReal, one_mul]
-    _ ≤ ε + rem := add_le_add hver le_rfl
-    _ = rem + ε := add_comm _ _
+private theorem runWith_map_const_of_invariant {Query σ α : Type} {spec : Query → Type}
+    (oracle : (q : Query) → StateT σ PMF (spec q)) (inv : σ → Prop) (f : σ → Bool)
+    (hstep : ∀ q s p, inv s → p ∈ (oracle q s).support → inv p.2)
+    (hf : ∀ s, inv s → f s = true) (A : ProbOracleComp spec α) :
+    ∀ s, inv s → (ProbOracleComp.runWith oracle A s).map (fun (_, s') => f s') = PMF.pure true := by
+  induction A with
+  | pure a =>
+    intro s hs
+    simp [runWith_norm, pmf_norm, hf s hs]
+  | liftBind q cont ih =>
+    intro s hs
+    cases q with
+    | inl m =>
+      change (ProbOracleComp.runWith oracle (OracleComp.query (Sum.inl m) >>= cont) s).map
+        (fun (_, s') => f s') = PMF.pure true
+      rw [ProbOracleComp.runWith, OracleComp.runWith_bind, OracleComp.runWith_query]
+      simp only [OracleComp.sumHandler, PMF.map_bind, PMF.bind_map, Function.comp_def]
+      drop_uniform with r
+      exact ih r s hs
+    | inr extq =>
+      change (ProbOracleComp.runWith oracle (OracleComp.query (Sum.inr extq) >>= cont) s).map
+        (fun (_, s') => f s') = PMF.pure true
+      rw [ProbOracleComp.runWith, OracleComp.runWith_bind, OracleComp.runWith_query]
+      simp only [OracleComp.sumHandler, PMF.map_bind]
+      refine (Probability.PMF.bind_congr_on_support (oracle extq s) _ (fun _ => PMF.pure true)
+        fun p hp => ih p.1 p.2 (hstep extq s p hs hp)).trans ?_
+      simp [pmf_norm]
 
-private theorem muVerify_forged_bound_aux {u : ℕ} {EncIn DecIn EncOut σ α : Type}
+/-- **Pointwise reject-all shadow coupling**: for every fixed persistent key vector `keys`, the
+probability distribution of `st.forged` in `muPersistentVerifyOracle` equals the distribution of
+whether any logged verification query `(dq, aux)` in the key-independent reject-all shadow run
+passes `check (keys dq.1) dq aux`. -/
+theorem eval_muPersistentVerify_fixedKeys {u : ℕ} {Key EncIn DecIn EncOut σ α : Type}
     (encStep : Fin u × EncIn → StateT σ PMF EncOut)
-    (verStep : Fin u × DecIn → StateT σ PMF Bool)
-    {ε : ℝ} (hε0 : 0 ≤ ε)
-    (hver : ∀ dq aux, ((verStep dq aux).map Prod.fst true).toReal ≤ ε)
+    (check : Key → Fin u × DecIn → σ → Bool) (keys : Fin u → Key)
+    (A : ProbOracleComp (MUVerifySpec u EncIn DecIn EncOut) α) (initAux : σ) :
+    (ProbOracleComp.runWith (muPersistentVerifyOracle encStep check keys) A ⟨initAux, false⟩).map
+        (fun (_, st) => st.forged) =
+      (ProbOracleComp.runWith (muShadowVerifyOracle encStep) A (initAux, [])).map
+        (fun (_, _, log) => log.any fun ((i, dec), aux) => check (keys i) (i, dec) aux) := by
+  let P : (Fin u × DecIn) × σ → Bool := fun ((i, dec), aux) => check (keys i) (i, dec) aux
+  have hrealTrue (B : ProbOracleComp (MUVerifySpec u EncIn DecIn EncOut) α) (aux : σ) :
+      (ProbOracleComp.runWith (muPersistentVerifyOracle encStep check keys) B ⟨aux, true⟩).map
+        (fun (_, st) => st.forged) = PMF.pure true :=
+    runWith_map_const_of_invariant (muPersistentVerifyOracle encStep check keys)
+      (fun st => st.forged = true) MUVerifyState.forged
+      (fun q st p hst hp => by
+        cases q with
+        | inl eq =>
+          simp only [muPersistentVerifyOracle, PMF.mem_support_map_iff] at hp
+          rcases hp with ⟨_, _, rfl⟩
+          exact hst
+        | inr dq =>
+          simp only [muPersistentVerifyOracle, PMF.mem_support_pure_iff] at hp
+          subst hp
+          simp [hst])
+      (fun _ h => h) B ⟨aux, true⟩ rfl
+  have hshadowTrue (B : ProbOracleComp (MUVerifySpec u EncIn DecIn EncOut) α) (aux : σ)
+      (log : List ((Fin u × DecIn) × σ)) (hl : log.any P = true) :
+      (ProbOracleComp.runWith (muShadowVerifyOracle encStep) B (aux, log)).map
+        (fun (_, _, l) => l.any P) = PMF.pure true :=
+    runWith_map_const_of_invariant (muShadowVerifyOracle encStep)
+      (fun s => s.2.any P = true) (fun s => s.2.any P)
+      (fun q s p hs hp => by
+        cases q with
+        | inl eq =>
+          simp only [muShadowVerifyOracle, PMF.mem_support_map_iff] at hp
+          rcases hp with ⟨_, _, rfl⟩
+          exact hs
+        | inr dq =>
+          simp only [muShadowVerifyOracle, PMF.mem_support_pure_iff] at hp
+          subst hp
+          simp [hs])
+      (fun _ h => h) B (aux, log) hl
+  suffices h : ∀ (aux : σ) (log : List ((Fin u × DecIn) × σ)), log.any P = false →
+      (ProbOracleComp.runWith (muPersistentVerifyOracle encStep check keys) A ⟨aux, false⟩).map
+          (fun (_, st) => st.forged) =
+        (ProbOracleComp.runWith (muShadowVerifyOracle encStep) A (aux, log)).map
+          (fun (_, _, l) => l.any P) from h initAux [] rfl
+  induction A with
+  | pure a =>
+    intro aux log hlog
+    simp [runWith_norm, pmf_norm, hlog]
+  | liftBind q cont ih =>
+    intro aux log hlog
+    cases q with
+    | inl m =>
+      change (ProbOracleComp.runWith (muPersistentVerifyOracle encStep check keys)
+          (OracleComp.query (Sum.inl m) >>= cont) ⟨aux, false⟩).map (fun (_, st) => st.forged) =
+        (ProbOracleComp.runWith (muShadowVerifyOracle encStep)
+          (OracleComp.query (Sum.inl m) >>= cont) (aux, log)).map (fun (_, _, l) => l.any P)
+      rw [ProbOracleComp.runWith, OracleComp.runWith_bind, OracleComp.runWith_query,
+        ProbOracleComp.runWith, OracleComp.runWith_bind, OracleComp.runWith_query]
+      simp only [OracleComp.sumHandler, PMF.map_bind, PMF.bind_map, Function.comp_def]
+      exact congrArg (PMF.bind _) (funext fun r => ih r aux log hlog)
+    | inr extq =>
+      cases extq with
+      | inl eq =>
+        change (ProbOracleComp.runWith (muPersistentVerifyOracle encStep check keys)
+            (OracleComp.query (Sum.inr (Sum.inl eq)) >>= cont) ⟨aux, false⟩).map
+              (fun (_, st) => st.forged) =
+          (ProbOracleComp.runWith (muShadowVerifyOracle encStep)
+            (OracleComp.query (Sum.inr (Sum.inl eq)) >>= cont) (aux, log)).map
+              (fun (_, _, l) => l.any P)
+        rw [ProbOracleComp.runWith, OracleComp.runWith_bind, OracleComp.runWith_query,
+          ProbOracleComp.runWith, OracleComp.runWith_bind, OracleComp.runWith_query]
+        simp only [OracleComp.sumHandler, muPersistentVerifyOracle, muShadowVerifyOracle,
+          PMF.map_bind, PMF.bind_map, Function.comp_def]
+        exact congrArg (PMF.bind _) (funext fun p => ih p.1 p.2 log hlog)
+      | inr dq =>
+        change (ProbOracleComp.runWith (muPersistentVerifyOracle encStep check keys)
+            (OracleComp.query (Sum.inr (Sum.inr dq)) >>= cont) ⟨aux, false⟩).map
+              (fun (_, st) => st.forged) =
+          (ProbOracleComp.runWith (muShadowVerifyOracle encStep)
+            (OracleComp.query (Sum.inr (Sum.inr dq)) >>= cont) (aux, log)).map
+              (fun (_, _, l) => l.any P)
+        rw [ProbOracleComp.runWith, OracleComp.runWith_bind, OracleComp.runWith_query,
+          ProbOracleComp.runWith, OracleComp.runWith_bind, OracleComp.runWith_query]
+        simp only [OracleComp.sumHandler, muPersistentVerifyOracle, muShadowVerifyOracle,
+          Bool.false_or, pmf_norm]
+        cases hacc : check (keys dq.1) dq aux
+        · exact ih false aux ((dq, aux) :: log) (by simp [P, hacc, hlog])
+        · exact (hrealTrue (cont true) aux).trans
+            (hshadowTrue (cont false) aux ((dq, aux) :: log) (by simp [P, hacc])).symm
+
+private theorem shadowVerifyLog_length_le {u : ℕ} {EncIn DecIn EncOut σ α : Type}
+    (encStep : Fin u × EncIn → StateT σ PMF EncOut)
     {A : ProbOracleComp (MUVerifySpec u EncIn DecIn EncOut) α} {v : ℕ}
     (hA : IsVerifyQueryBounded A v) :
-    ∀ aux : σ,
-      (((ProbOracleComp.runWith (muVerifyOracle encStep verStep) A ⟨aux, false⟩).map
-        fun (_, st) => st.forged) true).toReal ≤ (v : ℝ) * ε := by
+    ∀ aux log res,
+      res ∈ (ProbOracleComp.runWith (muShadowVerifyOracle encStep) A (aux, log)).support →
+      res.2.2.length ≤ log.length + v := by
   induction hA with
   | pure a n =>
-    intro aux
-    simp only [ProbOracleComp.runWith_pure, PMF.pure_map, PMF.pure_apply, Bool.true_eq_false,
-      ↓reduceIte, ENNReal.toReal_zero]
-    exact mul_nonneg (Nat.cast_nonneg _) hε0
+    intro aux log res hmem
+    simp only [runWith_norm, pmf_norm, PMF.mem_support_pure_iff] at hmem
+    subst hmem
+    dsimp only
+    omega
   | liftBind q cont n _ ih =>
-    intro aux
+    intro aux log res hmem
     cases q with
     | inl m =>
       have hcost : verifyQueryCost u EncIn DecIn (Sum.inl m) = 0 := rfl
       rw [hcost, Nat.add_zero]
-      change (((ProbOracleComp.runWith (muVerifyOracle encStep verStep)
-          (OracleComp.query (Sum.inl m) >>= cont) ⟨aux, false⟩).map
-            fun (_, st) => st.forged) true).toReal ≤ (n : ℝ) * ε
-      rw [ProbOracleComp.runWith, OracleComp.runWith_bind, OracleComp.runWith_query]
-      simp only [OracleComp.sumHandler, PMF.map_bind, PMF.bind_map, Function.comp_def]
-      refine toReal_bind_le_const (ProbComp.unifOracle m) _ fun r => ?_
-      simpa only [ProbOracleComp.runWith] using ih r aux
+      rw [ProbOracleComp.runWith, OracleComp.runWith_bind, OracleComp.runWith_query] at hmem
+      supp_cases hmem [OracleComp.sumHandler] with ⟨_, ⟨r, _, rfl⟩, hcont⟩
+      exact ih r aux log res hcont
     | inr extq =>
       cases extq with
       | inl eq =>
         have hcost : verifyQueryCost u EncIn DecIn (Sum.inr (Sum.inl eq)) = 0 := rfl
         rw [hcost, Nat.add_zero]
-        change (((ProbOracleComp.runWith (muVerifyOracle encStep verStep)
-            (OracleComp.query (Sum.inr (Sum.inl eq)) >>= cont) ⟨aux, false⟩).map
-              fun (_, st) => st.forged) true).toReal ≤ (n : ℝ) * ε
-        rw [ProbOracleComp.runWith, OracleComp.runWith_bind, OracleComp.runWith_query]
-        simp only [OracleComp.sumHandler, muVerifyOracle, PMF.map_bind, PMF.bind_map,
-          Function.comp_def]
-        refine toReal_bind_le_const (encStep eq aux) _ fun ⟨out, aux'⟩ => ?_
-        simpa only [ProbOracleComp.runWith] using ih out aux'
+        rw [ProbOracleComp.runWith, OracleComp.runWith_bind, OracleComp.runWith_query] at hmem
+        supp_cases hmem [OracleComp.sumHandler, muShadowVerifyOracle] with
+          ⟨_, ⟨⟨out, aux'⟩, _, rfl⟩, hcont⟩
+        exact ih out aux' log res hcont
       | inr dq =>
         have hcost : verifyQueryCost u EncIn DecIn (Sum.inr (Sum.inr dq)) = 1 := rfl
-        rw [hcost, Nat.cast_add, Nat.cast_one, add_mul, one_mul]
-        change (((ProbOracleComp.runWith (muVerifyOracle encStep verStep)
-            (OracleComp.query (Sum.inr (Sum.inr dq)) >>= cont) ⟨aux, false⟩).map
-              fun (_, st) => st.forged) true).toReal ≤ (n : ℝ) * ε + ε
-        rw [ProbOracleComp.runWith, OracleComp.runWith_bind, OracleComp.runWith_query]
-        simp only [OracleComp.sumHandler, muVerifyOracle, Bool.false_or,
-          PMF.map_bind, PMF.bind_map, Function.comp_def]
-        refine muVerify_verStep_le (verStep dq aux) _
-          (mul_nonneg (Nat.cast_nonneg _) hε0) (hver dq aux) (fun aux' => ?_)
-        simpa only [ProbOracleComp.runWith] using ih false aux'
+        rw [hcost]
+        rw [ProbOracleComp.runWith, OracleComp.runWith_bind, OracleComp.runWith_query] at hmem
+        simp only [OracleComp.sumHandler, muShadowVerifyOracle, PMF.pure_bind] at hmem
+        have hlen := ih false aux ((dq, aux) :: log) res hmem
+        simp only [List.length_cons] at hlen
+        omega
 
-/-- **Exact CFRG `v`-verification-query multi-user forgery bound (independent of `u` and `q`)**:
-for any `u`-user stateful AEAD oracle where encryption queries never latch `forged` and every
-verification step has acceptance probability at most `ε`, any adaptive adversary making at most
-`v` total verification queries across all `u` users forges with probability at most `v * ε`. -/
-theorem succProbability_muVerify_le_mul_v {u : ℕ} {EncIn DecIn EncOut σ α : Type}
+private theorem map_any_check_uniform_le {u : ℕ} {Key DecIn σ : Type}
+    [Fintype Key] [Nonempty Key] (check : Key → Fin u × DecIn → σ → Bool) {ε : ℝ≥0∞}
+    (hcheck : ∀ dq aux,
+      (PMF.uniformOfFintype Key).toOuterMeasure {k : Key | check k dq aux = true} ≤ ε)
+    (log : List ((Fin u × DecIn) × σ)) :
+    ((PMF.uniformOfFintype (Fin u → Key)).map
+        fun keys => log.any fun ((i, dec), aux) => check (keys i) (i, dec) aux) true ≤
+      (log.length : ℝ≥0∞) * ε := by
+  have hmap (f : (Fin u → Key) → Bool) :
+      ((PMF.uniformOfFintype (Fin u → Key)).map f) true =
+        (PMF.uniformOfFintype (Fin u → Key)).toOuterMeasure {keys | f keys = true} := by
+    rw [PMF.toOuterMeasure_apply, PMF.map_apply]
+    refine tsum_congr fun keys => ?_
+    cases hf : f keys <;> simp [hf, Set.indicator]
+  rw [hmap]
+  induction log with
+  | nil => simp
+  | cons hd tl ih =>
+    have hsub : {keys : Fin u → Key |
+        ((hd :: tl).any fun ((i, dec), aux) => check (keys i) (i, dec) aux) = true} ⊆
+        {keys | check (keys hd.1.1) hd.1 hd.2 = true} ∪
+          {keys | (tl.any fun ((i, dec), aux) => check (keys i) (i, dec) aux) = true} := by
+      intro keys hmem
+      simp only [Set.mem_ofPred_eq, List.any_cons, Bool.or_eq_true] at hmem
+      exact hmem
+    have hhd : (PMF.uniformOfFintype (Fin u → Key)).toOuterMeasure
+          {keys : Fin u → Key | check (keys hd.1.1) hd.1 hd.2 = true} ≤ ε := by
+      have hm := Probability.PMF.uniformOfFintype_pi_map_eval
+        (π := fun _ : Fin u => Key) hd.1.1
+      have heq : (PMF.uniformOfFintype (Fin u → Key)).toOuterMeasure
+            {keys : Fin u → Key | check (keys hd.1.1) hd.1 hd.2 = true} =
+          (PMF.uniformOfFintype Key).toOuterMeasure {k : Key | check k hd.1 hd.2 = true} := by
+        rw [← hm, PMF.toOuterMeasure_map_apply]
+        rfl
+      rw [heq]
+      exact hcheck hd.1 hd.2
+    calc
+      (PMF.uniformOfFintype (Fin u → Key)).toOuterMeasure
+          {keys : Fin u → Key |
+            ((hd :: tl).any fun ((i, dec), aux) => check (keys i) (i, dec) aux) = true}
+          ≤ (PMF.uniformOfFintype (Fin u → Key)).toOuterMeasure
+              {keys | check (keys hd.1.1) hd.1 hd.2 = true} +
+            (PMF.uniformOfFintype (Fin u → Key)).toOuterMeasure
+              {keys | (tl.any fun ((i, dec), aux) => check (keys i) (i, dec) aux) = true} :=
+            (MeasureTheory.measure_mono hsub).trans (MeasureTheory.measure_union_le _ _)
+      _ ≤ ε + (tl.length : ℝ≥0∞) * ε := add_le_add hhd ih
+      _ = ((hd :: tl).length : ℝ≥0∞) * ε := by
+            simp only [List.length_cons, Nat.cast_add, Nat.cast_one, add_mul, one_mul, add_comm]
+
+/-- **Exact CFRG persistent-key `v`-verification-query multi-user forgery bound (independent of
+`u` and `q`)**: when `u` users independently sample persistent uniform keys `keys : Fin u → Key`
+once at game start, `encStep` updates the shared per-user encryption log independently of `keys`,
+and each verification check accepts under a uniform key with probability at most `ε`, any adaptive
+adversary making at most `v` verification queries across all `u` users forges with probability at
+most `v * ε`. -/
+-- game-spelling: exempt[ennreal-in-signature] (bridges toOuterMeasure ε to Game.succProbability)
+theorem succProbability_muPersistentVerify_le_mul_v {u : ℕ} {Key EncIn DecIn EncOut σ α : Type}
+    [Fintype Key] [Nonempty Key]
     (encStep : Fin u × EncIn → StateT σ PMF EncOut)
-    (verStep : Fin u × DecIn → StateT σ PMF Bool)
-    (initAux : σ) {ε : ℝ} (hε0 : 0 ≤ ε)
-    (hver : ∀ dq aux, ((verStep dq aux).map Prod.fst true).toReal ≤ ε)
+    (check : Key → Fin u × DecIn → σ → Bool)
+    (initAux : σ) {ε : ℝ≥0∞} (hεfin : ε ≠ ⊤)
+    (hcheck : ∀ dq aux,
+      (PMF.uniformOfFintype Key).toOuterMeasure {k : Key | check k dq aux = true} ≤ ε)
     {A : ProbOracleComp (MUVerifySpec u EncIn DecIn EncOut) α} {v : ℕ}
     (hA : IsVerifyQueryBounded A v) :
-    (Game.succProbability (muVerifyExperiment encStep verStep initAux A) : ℝ) ≤
-      (v : ℝ) * ε := by
-  simpa only [Game.succProbability, ENNReal.coe_toNNReal_eq_toReal, muVerifyExperiment] using
-    muVerify_forged_bound_aux encStep verStep hε0 hver hA initAux
+    (Game.succProbability (muPersistentVerifyExperiment encStep check initAux A) : ℝ) ≤
+      (v : ℝ) * ε.toReal := by
+  have heq : muPersistentVerifyExperiment encStep check initAux A =
+      (ProbOracleComp.runWith (muShadowVerifyOracle encStep) A (initAux, [])).bind
+        fun (_, _, log) =>
+          (PMF.uniformOfFintype (Fin u → Key)).map
+            fun keys => log.any fun ((i, dec), aux) => check (keys i) (i, dec) aux := by
+    unfold muPersistentVerifyExperiment
+    simp only [eval_muPersistentVerify_fixedKeys]
+    pmf_swap
+  have henn : muPersistentVerifyExperiment encStep check initAux A true ≤ (v : ℝ≥0∞) * ε := by
+    rw [heq]
+    refine Probability.PMF.bind_apply_le_on_support _ fun res hmem => ?_
+    have hlen : res.2.2.length ≤ v := by
+      simpa only [List.length_nil, Nat.zero_add] using
+        shadowVerifyLog_length_le encStep hA initAux [] res hmem
+    have hstep := map_any_check_uniform_le check hcheck res.2.2
+    exact (hstep.trans (mul_le_mul' (Nat.cast_le.mpr hlen) le_rfl))
+  change (muPersistentVerifyExperiment encStep check initAux A true).toReal ≤ (v : ℝ) * ε.toReal
+  ennreal_to_real using henn
 
-/-- One-step fresh-key `ghash128` verification oracle for a forgery query carrying two distinct
-`(ad, ct)` bit-string pairs `(ad₁, ct₁) ≠ (ad₂, ct₂)` (with bit lengths `< 2^64` and at most
-`ℓ + 1` `gcmHashInput` blocks each) and a target 128-bit tag XOR difference `Δ`: draws a fresh
-uniform hash key `H ← BitString 128` and accepts iff
-`ghash128 H (gcmHashInput ad₁ ct₁) + ghash128 H (gcmHashInput ad₂ ct₂) = Δ`. -/
+/-! #### Concrete persistent `u`-user `GHASH` and RFC 8452 `POLYVAL`-SIV instantiations -/
+
+/-- **OTP-masking equivalence for ideal-PRP GCM tags**: adding an independent uniform 128-bit
+counter mask `E_{K_i}(J_0)` to `ghash128 h x` produces a uniform 128-bit tag independent of `h`.
+This justifies sampling ideal encryption tags independently of the persistent `GHASH` keys
+`H : Fin u → BitString 128` in `ghashMultiUserEncStep` for nonce-respecting queries. -/
+theorem uniform_ghash_add_mask (h : BitString 128) (x : List (BitString 128)) :
+    (PMF.uniformOfFintype (BitString 128)).map (fun mask => ghash128 h x + mask) =
+      PMF.uniformOfFintype (BitString 128) := by
+  relabel_uniform (Equiv.addLeft (ghash128 h x))
+
+/-- Persistent `u`-user nonce-respecting GCM encryption log transition (after PRP-to-PRF
+idealization of the counter pads, justified by `uniform_ghash_add_mask`): on encryption query
+`(i, (nonce, ad, ct))` where `(i, nonce)` has not yet been encrypted by user `i` and `(ad, ct)`
+respects GCM length limits (`< 2^64` bits and `≤ ℓ + 1` `gcmHashInput` blocks), samples a uniform
+ideal OTP-masked 128-bit tag, logs `(i, nonce, ad, ct, tag)`, and returns `some tag`. -/
 @[expose]
-noncomputable def ghashFreshVerifyStep {u : ℕ} (ℓ : ℕ) :
-    Fin u × ((List Bool × List Bool) × (List Bool × List Bool) × BitString 128) →
-      StateT Unit PMF Bool
-  | (_, ((ad₁, ct₁), (ad₂, ct₂), Δ)), () =>
-    if (ad₁, ct₁) ≠ (ad₂, ct₂) ∧
-        ad₁.length < 2 ^ 64 ∧ ct₁.length < 2 ^ 64 ∧
-        ad₂.length < 2 ^ 64 ∧ ct₂.length < 2 ^ 64 ∧
-        (gcmHashInput ad₁ ct₁).length ≤ ℓ + 1 ∧
-        (gcmHashInput ad₂ ct₂).length ≤ ℓ + 1 then
-      (PMF.uniformOfFintype (BitString 128)).map fun h =>
-        (decide (ghash128 h (gcmHashInput ad₁ ct₁) - ghash128 h (gcmHashInput ad₂ ct₂) = Δ), ())
+noncomputable def ghashMultiUserEncStep {u : ℕ} {N : Type} [DecidableEq N] (ℓ : ℕ) :
+    Fin u × (N × List Bool × List Bool) →
+      StateT (List (Fin u × N × List Bool × List Bool × BitString 128)) PMF
+        (Option (BitString 128))
+  | (i, (nonce, ad, ct)), log =>
+    if (log.all fun (j, n, _, _, _) => decide (j ≠ i ∨ n ≠ nonce)) ∧
+        ad.length < 2 ^ 64 ∧ ct.length < 2 ^ 64 ∧ (gcmHashInput ad ct).length ≤ ℓ + 1 then
+      (PMF.uniformOfFintype (BitString 128)).map fun tag =>
+        (some tag, (i, nonce, ad, ct, tag) :: log)
     else
-      PMF.pure (false, ())
+      PMF.pure (none, log)
 
-/-- **Multi-user `ghash128` `v`-attempt forgery bound (`draft-irtf-cfrg-aead-limits`)**:
-against `u` users with independent uniform 128-bit GHASH keys, any adaptive adversary making at
-most `v` verification queries on framed `(ad, ct)` inputs of at most `ℓ + 1` blocks succeeds with
-probability at most `ghashForgeryTerm v ℓ 128 = v * (ℓ + 1) / 2^128` (independent of `u`!). -/
-theorem succProbability_muGhashVerify_le {u ℓ v : ℕ} {EncIn EncOut α : Type}
-    (encStep : Fin u × EncIn → StateT Unit PMF EncOut)
+/-- Persistent `u`-user `ghash128` verification predicate under user `i`'s persistent hash key
+`h : BitString 128`: looks up user `i`'s logged encryption entry `(nonce, ad, ct, tag)` for the
+queried nonce and accepts iff `(ad', ct') ≠ (ad, ct)` (within GCM length bounds) satisfies the
+exact polynomial-MAC forgery equation
+`ghash128 h (gcmHashInput ad' ct') - ghash128 h (gcmHashInput ad ct) = tag' - tag`. -/
+@[expose]
+noncomputable def ghashMultiUserCheck {u : ℕ} {N : Type} [DecidableEq N] (ℓ : ℕ)
+    (h : BitString 128) :
+    Fin u × (N × List Bool × List Bool × BitString 128) →
+      List (Fin u × N × List Bool × List Bool × BitString 128) → Bool
+  | (i, (nonce, ad', ct', tag')), log =>
+    match log.find? fun (j, n, _, _, _) => decide (j = i ∧ n = nonce) with
+    | none => false
+    | some (_, _, ad, ct, tag) =>
+      decide ((ad', ct') ≠ (ad, ct) ∧
+        ad'.length < 2 ^ 64 ∧ ct'.length < 2 ^ 64 ∧
+        ad.length < 2 ^ 64 ∧ ct.length < 2 ^ 64 ∧
+        (gcmHashInput ad' ct').length ≤ ℓ + 1 ∧
+        (gcmHashInput ad ct).length ≤ ℓ + 1 ∧
+        ghash128 h (gcmHashInput ad' ct') - ghash128 h (gcmHashInput ad ct) = tag' - tag)
+
+/-- **Persistent-key multi-user `ghash128` `v`-attempt forgery bound
+(`draft-irtf-cfrg-aead-limits`)**: with `u` users drawing persistent uniform 128-bit `GHASH` keys
+`H : Fin u → BitString 128` **once** at game start and coupled to the nonce-respecting encryption
+oracle `ghashMultiUserEncStep ℓ`, any adaptive adversary making arbitrarily many encryption queries
+and at most `v` verification queries across all `u` users forges against a logged per-user nonce
+with probability at most `ghashForgeryTerm v ℓ 128 = v * (ℓ + 1) / 2^128` (independent of `u` and
+`q`). -/
+theorem succProbability_muGhashVerify_le {u ℓ v : ℕ} {N α : Type} [DecidableEq N]
     {A : ProbOracleComp
-      (MUVerifySpec u EncIn
-        ((List Bool × List Bool) × (List Bool × List Bool) × BitString 128) EncOut) α}
+      (MUVerifySpec u (N × List Bool × List Bool)
+        (N × List Bool × List Bool × BitString 128) (Option (BitString 128))) α}
     (hA : IsVerifyQueryBounded A v) :
     (Game.succProbability
-        (muVerifyExperiment encStep (ghashFreshVerifyStep (u := u) ℓ) () A) : ℝ) ≤
+        (muPersistentVerifyExperiment (ghashMultiUserEncStep (u := u) (N := N) ℓ)
+          (ghashMultiUserCheck (u := u) (N := N) ℓ) [] A) : ℝ) ≤
       ghashForgeryTerm v ℓ 128 := by
-  unfold ghashForgeryTerm
-  refine succProbability_muVerify_le_mul_v encStep (ghashFreshVerifyStep (u := u) ℓ) ()
-    (by positivity) (fun ⟨_, (ad₁, ct₁), (ad₂, ct₂), Δ⟩ () => ?_) hA
-  simp only [ghashFreshVerifyStep]
-  split_ifs with hcond
-  · rcases hcond with ⟨hne, ha₁, hc₁, ha₂, hc₂, hlen₁, hlen₂⟩
-    have hmap : (((PMF.uniformOfFintype (BitString 128)).map fun h =>
-        (decide (ghash128 h (gcmHashInput ad₁ ct₁) -
-          ghash128 h (gcmHashInput ad₂ ct₂) = Δ), ())).map Prod.fst true) =
-        (PMF.uniformOfFintype (BitString 128)).toOuterMeasure
-          {h : BitString 128 |
-            ghash128 h (gcmHashInput ad₁ ct₁) - ghash128 h (gcmHashInput ad₂ ct₂) = Δ} := by
-      rw [PMF.map_comp, PMF.toOuterMeasure_apply, PMF.map_apply]
-      refine tsum_congr fun h => ?_
-      by_cases heq : ghash128 h (gcmHashInput ad₁ ct₁) - ghash128 h (gcmHashInput ad₂ ct₂) = Δ <;>
-        simp [heq, Set.indicator]
-    rw [hmap]
-    let adOf : Bool → List Bool := fun b => if b then ad₂ else ad₁
-    let ctOf : Bool → List Bool := fun b => if b then ct₂ else ct₁
-    have hduf := isDeltaUniversalHash_ghash128_gcmHashInput (ℓ := ℓ + 1) (X := Bool) adOf ctOf
-      (fun b₁ b₂ ha hc => by
-        cases b₁ <;> cases b₂
-        · rfl
-        · simp only [adOf, ctOf, Bool.false_eq_true, ↓reduceIte] at ha hc
-          exact (hne (Prod.ext ha hc)).elim
-        · simp only [adOf, ctOf, Bool.false_eq_true, ↓reduceIte] at ha hc
-          exact (hne (Prod.ext ha.symm hc.symm)).elim
-        · rfl)
-      (fun b => by cases b <;> simpa [adOf])
-      (fun b => by cases b <;> simpa [ctOf])
-      (fun b => by cases b <;> simpa [adOf, ctOf])
-    have henn : (PMF.uniformOfFintype (BitString 128)).toOuterMeasure
-          {h : BitString 128 |
-            ghash128 h (gcmHashInput ad₁ ct₁) - ghash128 h (gcmHashInput ad₂ ct₂) = Δ} ≤
-        ((ℓ + 1 : ℕ) : ℝ≥0∞) / 2 ^ 128 := by
-      simpa only [adOf, ctOf, Bool.false_eq_true, ↓reduceIte] using hduf false true (by decide) Δ
-    have hfin : ((ℓ + 1 : ℕ) : ℝ≥0∞) / 2 ^ 128 ≠ ⊤ :=
-      ENNReal.div_ne_top (ENNReal.natCast_ne_top _) (by positivity)
-    calc
-      ((PMF.uniformOfFintype (BitString 128)).toOuterMeasure
-          {h : BitString 128 |
-            ghash128 h (gcmHashInput ad₁ ct₁) - ghash128 h (gcmHashInput ad₂ ct₂) = Δ}).toReal
-          ≤ (((ℓ + 1 : ℕ) : ℝ≥0∞) / 2 ^ 128).toReal := ENNReal.toReal_mono hfin henn
-      _ = ((ℓ + 1 : ℕ) : ℝ) / (2 : ℝ) ^ 128 := by
-            rw [ENNReal.toReal_div, ENNReal.toReal_natCast, ENNReal.toReal_pow,
-              ENNReal.toReal_ofNat]
-  · simp only [PMF.pure_map, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, ENNReal.toReal_zero]
-    positivity
+  have hε : (((ℓ + 1 : ℕ) : ℝ≥0∞) / 2 ^ 128).toReal = ((ℓ + 1 : ℕ) : ℝ) / (2 : ℝ) ^ 128 := by
+    ennreal_to_real
+  rw [ghashForgeryTerm, ← hε]
+  refine succProbability_muPersistentVerify_le_mul_v
+    (ghashMultiUserEncStep (u := u) (N := N) ℓ) (ghashMultiUserCheck (u := u) (N := N) ℓ) []
+    (ENNReal.div_ne_top (ENNReal.natCast_ne_top _) (by positivity))
+    (fun ⟨i, nonce, ad', ct', tag'⟩ log => ?_) hA
+  simp only [ghashMultiUserCheck]
+  cases log.find? fun (j, n, _, _, _) => decide (j = i ∧ n = nonce) with
+  | none => simp
+  | some e =>
+    rcases e with ⟨_, _, ad, ct, tag⟩
+    by_cases hcond : (ad', ct') ≠ (ad, ct) ∧
+        ad'.length < 2 ^ 64 ∧ ct'.length < 2 ^ 64 ∧
+        ad.length < 2 ^ 64 ∧ ct.length < 2 ^ 64 ∧
+        (gcmHashInput ad' ct').length ≤ ℓ + 1 ∧ (gcmHashInput ad ct).length ≤ ℓ + 1
+    · rcases hcond with ⟨hne, ha', hc', ha, hc, hlen', hlen⟩
+      let adOf : Bool → List Bool := fun b => if b then ad else ad'
+      let ctOf : Bool → List Bool := fun b => if b then ct else ct'
+      have hduf := isDeltaUniversalHash_ghash128_gcmHashInput (ℓ := ℓ + 1) (X := Bool) adOf ctOf
+        (fun b₁ b₂ h1 h2 => by
+          cases b₁ <;> cases b₂
+          · rfl
+          · exact (hne (Prod.ext h1 h2)).elim
+          · exact (hne (Prod.ext h1.symm h2.symm)).elim
+          · rfl)
+        (fun b => by cases b <;> simpa [adOf])
+        (fun b => by cases b <;> simpa [ctOf])
+        (fun b => by cases b <;> simpa [adOf, ctOf])
+      refine (MeasureTheory.measure_mono fun h hh => ?_).trans
+        (by simpa [adOf, ctOf] using hduf false true (by decide) (tag' - tag))
+      simpa only [Set.mem_ofPred_eq, decide_eq_true_eq] using (of_decide_eq_true hh).2.2.2.2.2.2.2
+    · have hempty : {h : BitString 128 |
+          decide ((ad', ct') ≠ (ad, ct) ∧
+            ad'.length < 2 ^ 64 ∧ ct'.length < 2 ^ 64 ∧
+            ad.length < 2 ^ 64 ∧ ct.length < 2 ^ 64 ∧
+            (gcmHashInput ad' ct').length ≤ ℓ + 1 ∧
+            (gcmHashInput ad ct).length ≤ ℓ + 1 ∧
+            ghash128 h (gcmHashInput ad' ct') - ghash128 h (gcmHashInput ad ct) = tag' - tag) =
+            true} = ∅ := by
+        ext h
+        simp only [Set.mem_ofPred_eq, decide_eq_true_eq, Set.mem_empty_iff_false, iff_false]
+        intro hc
+        exact hcond ⟨hc.1, hc.2.1, hc.2.2.1, hc.2.2.2.1, hc.2.2.2.2.1, hc.2.2.2.2.2.1,
+          hc.2.2.2.2.2.2.1⟩
+      rw [hempty]
+      simp
 
-/-- One-step fresh-key RFC 8452 `POLYVAL`-SIV verification oracle for a candidate
-`(ad, pt, nonce)` distinct from an authenticated `(ad', pt', nonce)` under the same nonce (with
-byte lengths `< 2^61` and at most `ℓ + 1` padded blocks each): draws a fresh uniform 128-bit
-`POLYVAL` key and accepts iff `gcmSivTagInput` collides. -/
+/-- Persistent `u`-user nonce-respecting RFC 8452 `POLYVAL`-SIV encryption log transition:
+on encryption query `(i, (nonce, ad, pt))` where `(i, nonce)` has not yet been encrypted by user
+`i` and `(ad, pt)` respects RFC 8452 length limits (`< 2^61` bytes and `≤ ℓ + 1` `gcmSivHashBlocks`
+blocks), samples an ideal uniform 16-byte tag, logs `(i, nonce, ad, pt)`, and returns `some tag`. -/
 @[expose]
-noncomputable def polyvalSivFreshVerifyStep {u : ℕ} (ℓ : ℕ) :
-    Fin u × ((List Byte × List Byte) × (List Byte × List Byte) × FixedBytes 12) →
-      StateT Unit PMF Bool
-  | (_, ((ad₁, pt₁), (ad₂, pt₂), nonce)), () =>
-    if (ad₁, pt₁) ≠ (ad₂, pt₂) ∧
-        ad₁.length < 2 ^ 61 ∧ pt₁.length < 2 ^ 61 ∧
-        ad₂.length < 2 ^ 61 ∧ pt₂.length < 2 ^ 61 ∧
-        (gcmSivHashBlocks ad₁ pt₁).length ≤ ℓ + 1 ∧
-        (gcmSivHashBlocks ad₂ pt₂).length ≤ ℓ + 1 then
-      (PMF.uniformOfFintype (FixedBytes 16)).map fun h =>
-        (decide (gcmSivTagInput h nonce ad₁ pt₁ = gcmSivTagInput h nonce ad₂ pt₂), ())
+noncomputable def polyvalSivMultiUserEncStep {u : ℕ} (ℓ : ℕ) :
+    Fin u × (FixedBytes 12 × List Byte × List Byte) →
+      StateT (List (Fin u × FixedBytes 12 × List Byte × List Byte)) PMF
+        (Option (FixedBytes 16))
+  | (i, (nonce, ad, pt)), log =>
+    if (log.all fun (j, n, _, _) => decide (j ≠ i ∨ n ≠ nonce)) ∧
+        ad.length < 2 ^ 61 ∧ pt.length < 2 ^ 61 ∧ (gcmSivHashBlocks ad pt).length ≤ ℓ + 1 then
+      (PMF.uniformOfFintype (FixedBytes 16)).map fun tag =>
+        (some tag, (i, nonce, ad, pt) :: log)
     else
-      PMF.pure (false, ())
+      PMF.pure (none, log)
 
-/-- **Multi-user RFC 8452 `POLYVAL`-SIV `v`-attempt forgery bound**:
-against `u` users with independent uniform 128-bit `POLYVAL` keys, any adaptive adversary making
-at most `v` verification queries on padded inputs of at most `ℓ + 1` blocks collides tag inputs
-with probability at most `polyvalSivForgeryTerm v ℓ 128 = v * (2 * (ℓ + 1)) / 2^128`
-(independent of `u`!). -/
-theorem succProbability_muPolyvalSivVerify_le {u ℓ v : ℕ} {EncIn EncOut α : Type}
-    (encStep : Fin u × EncIn → StateT Unit PMF EncOut)
+/-- Persistent `u`-user RFC 8452 `POLYVAL`-SIV verification predicate under user `i`'s persistent
+`POLYVAL` key `h : FixedBytes 16`: looks up user `i`'s logged `(ad, pt)` entry for `nonce` and
+accepts iff `(ad', pt') ≠ (ad, pt)` (within RFC 8452 length bounds) collides in
+`gcmSivTagInput h nonce`. -/
+@[expose]
+def polyvalSivMultiUserCheck {u : ℕ} (ℓ : ℕ) (h : FixedBytes 16) :
+    Fin u × (FixedBytes 12 × List Byte × List Byte) →
+      List (Fin u × FixedBytes 12 × List Byte × List Byte) → Bool
+  | (i, (nonce, ad', pt')), log =>
+    match log.find? fun (j, n, _, _) => decide (j = i ∧ n = nonce) with
+    | none => false
+    | some (_, _, ad, pt) =>
+      decide ((ad', pt') ≠ (ad, pt) ∧
+        ad'.length < 2 ^ 61 ∧ pt'.length < 2 ^ 61 ∧
+        ad.length < 2 ^ 61 ∧ pt.length < 2 ^ 61 ∧
+        (gcmSivHashBlocks ad' pt').length ≤ ℓ + 1 ∧
+        (gcmSivHashBlocks ad pt).length ≤ ℓ + 1 ∧
+        gcmSivTagInput h nonce ad' pt' = gcmSivTagInput h nonce ad pt)
+
+/-- **Persistent-key multi-user RFC 8452 `POLYVAL`-SIV `v`-attempt tag-input collision bound**:
+with `u` users drawing persistent uniform 128-bit `POLYVAL` keys `H : Fin u → FixedBytes 16`
+**once** at game start and coupled to `polyvalSivMultiUserEncStep ℓ`, any adaptive adversary making
+arbitrarily many encryption queries and at most `v` verification queries across all `u` users
+causes a `gcmSivTagInput` collision against a logged per-user nonce with probability at most
+`polyvalSivForgeryTerm v ℓ 128 = v * (2 * (ℓ + 1)) / 2^128` (independent of `u` and `q`). -/
+theorem succProbability_muPolyvalSivVerify_le {u ℓ v : ℕ} {α : Type}
     {A : ProbOracleComp
-      (MUVerifySpec u EncIn
-        ((List Byte × List Byte) × (List Byte × List Byte) × FixedBytes 12) EncOut) α}
+      (MUVerifySpec u (FixedBytes 12 × List Byte × List Byte)
+        (FixedBytes 12 × List Byte × List Byte) (Option (FixedBytes 16))) α}
     (hA : IsVerifyQueryBounded A v) :
     (Game.succProbability
-        (muVerifyExperiment encStep (polyvalSivFreshVerifyStep (u := u) ℓ) () A) : ℝ) ≤
+        (muPersistentVerifyExperiment (polyvalSivMultiUserEncStep (u := u) ℓ)
+          (polyvalSivMultiUserCheck (u := u) ℓ) [] A) : ℝ) ≤
       polyvalSivForgeryTerm v ℓ 128 := by
-  unfold polyvalSivForgeryTerm
-  refine succProbability_muVerify_le_mul_v encStep (polyvalSivFreshVerifyStep (u := u) ℓ) ()
-    (by positivity) (fun ⟨_, (ad₁, pt₁), (ad₂, pt₂), nonce⟩ () => ?_) hA
-  simp only [polyvalSivFreshVerifyStep]
-  split_ifs with hcond
-  · rcases hcond with ⟨hne, ha₁, hp₁, ha₂, hp₂, hlen₁, hlen₂⟩
-    have hmap : (((PMF.uniformOfFintype (FixedBytes 16)).map fun h =>
-        (decide (gcmSivTagInput h nonce ad₁ pt₁ = gcmSivTagInput h nonce ad₂ pt₂), ())).map
-          Prod.fst true) =
-        (PMF.uniformOfFintype (FixedBytes 16)).toOuterMeasure
-          {h : FixedBytes 16 | gcmSivTagInput h nonce ad₁ pt₁ =
-            gcmSivTagInput h nonce ad₂ pt₂} := by
-      rw [PMF.map_comp, PMF.toOuterMeasure_apply, PMF.map_apply]
-      refine tsum_congr fun h => ?_
-      by_cases heq : gcmSivTagInput h nonce ad₁ pt₁ = gcmSivTagInput h nonce ad₂ pt₂ <;>
-        simp [heq, Set.indicator]
-    rw [hmap]
-    have henn := prob_gcmSivTagInput_collision_le (ℓ := ℓ + 1) nonce hne ha₁ hp₁ ha₂ hp₂
-      hlen₁ hlen₂
-    have hfin : 2 * (((ℓ + 1 : ℕ) : ℝ≥0∞) / 2 ^ 128) ≠ ⊤ :=
-      ENNReal.mul_ne_top ENNReal.ofNat_ne_top
-        (ENNReal.div_ne_top (ENNReal.natCast_ne_top _) (by positivity))
-    calc
-      ((PMF.uniformOfFintype (FixedBytes 16)).toOuterMeasure
-          {h : FixedBytes 16 | gcmSivTagInput h nonce ad₁ pt₁ =
-            gcmSivTagInput h nonce ad₂ pt₂}).toReal
-          ≤ (2 * (((ℓ + 1 : ℕ) : ℝ≥0∞) / 2 ^ 128)).toReal := ENNReal.toReal_mono hfin henn
-      _ = ((2 * (ℓ + 1) : ℕ) : ℝ) / (2 : ℝ) ^ 128 := by
-            rw [ENNReal.toReal_mul, ENNReal.toReal_ofNat, ENNReal.toReal_div,
-              ENNReal.toReal_natCast, ENNReal.toReal_pow, ENNReal.toReal_ofNat,
-              Nat.cast_mul, Nat.cast_ofNat, mul_div_assoc]
-  · simp only [PMF.pure_map, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, ENNReal.toReal_zero]
-    positivity
+  have hε : (2 * (((ℓ + 1 : ℕ) : ℝ≥0∞) / 2 ^ 128)).toReal =
+      ((2 * (ℓ + 1) : ℕ) : ℝ) / (2 : ℝ) ^ 128 := by
+    ennreal_to_real
+    push_cast
+    ring
+  rw [polyvalSivForgeryTerm, ← hε]
+  refine succProbability_muPersistentVerify_le_mul_v
+    (polyvalSivMultiUserEncStep (u := u) ℓ) (polyvalSivMultiUserCheck (u := u) ℓ) []
+    (ENNReal.mul_ne_top ENNReal.ofNat_ne_top
+      (ENNReal.div_ne_top (ENNReal.natCast_ne_top _) (by positivity)))
+    (fun ⟨i, nonce, ad', pt'⟩ log => ?_) hA
+  simp only [polyvalSivMultiUserCheck]
+  cases log.find? fun (j, n, _, _) => decide (j = i ∧ n = nonce) with
+  | none => simp
+  | some e =>
+    rcases e with ⟨_, _, ad, pt⟩
+    by_cases hcond : (ad', pt') ≠ (ad, pt) ∧
+        ad'.length < 2 ^ 61 ∧ pt'.length < 2 ^ 61 ∧
+        ad.length < 2 ^ 61 ∧ pt.length < 2 ^ 61 ∧
+        (gcmSivHashBlocks ad' pt').length ≤ ℓ + 1 ∧ (gcmSivHashBlocks ad pt).length ≤ ℓ + 1
+    · rcases hcond with ⟨hne, ha', hp', ha, hp, hlen', hlen⟩
+      refine (MeasureTheory.measure_mono fun h hh => ?_).trans
+        (prob_gcmSivTagInput_collision_le (ℓ := ℓ + 1) nonce hne ha' hp' ha hp hlen' hlen)
+      simpa only [Set.mem_ofPred_eq, decide_eq_true_eq] using (of_decide_eq_true hh).2.2.2.2.2.2.2
+    · have hempty : {h : FixedBytes 16 |
+          decide ((ad', pt') ≠ (ad, pt) ∧
+            ad'.length < 2 ^ 61 ∧ pt'.length < 2 ^ 61 ∧
+            ad.length < 2 ^ 61 ∧ pt.length < 2 ^ 61 ∧
+            (gcmSivHashBlocks ad' pt').length ≤ ℓ + 1 ∧
+            (gcmSivHashBlocks ad pt).length ≤ ℓ + 1 ∧
+            gcmSivTagInput h nonce ad' pt' = gcmSivTagInput h nonce ad pt) = true} = ∅ := by
+        ext h
+        simp only [Set.mem_ofPred_eq, decide_eq_true_eq, Set.mem_empty_iff_false, iff_false]
+        intro hc
+        exact hcond ⟨hc.1, hc.2.1, hc.2.2.1, hc.2.2.2.1, hc.2.2.2.2.1, hc.2.2.2.2.2.1,
+          hc.2.2.2.2.2.2.1⟩
+      rw [hempty]
+      simp
 
 /-! #### Computational multi-user nonce-based ciphertext integrity via `MUForgeSpec` -/
 
@@ -967,7 +1048,8 @@ theorem succProbability_muNonceForge_le_mul_unif
   cases hdec : decodeEncQuery payload with
   | none =>
     simp only [hdec, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hout
-    subst hout; exact Nat.zero_le _
+    subst hout
+    exact Nat.zero_le _
   | some q =>
     simp only [hdec] at hout
     split_ifs at hout with hok
@@ -1012,56 +1094,42 @@ theorem isOraclePPT_muNonceForgeToSingle
   have hkg : IsPPTOn encUnary (encProd encBits encBits)
       (nonceIntCtxtForgeSpec E sampleKey validMsg validNonce).keyGen :=
     hkeyGen.map (by realize_ppt)
-  have hdecQ : ComputableInPolyTime decodeEncQuery encBits
-      (encOption (encEncQuery encBits encBits encBits)) := by
-    have h : decodeEncQuery = fun word =>
-        let w₀ := undelimit word
-        let rest := dropDelimited word
-        let ad := undelimit rest
-        let nonce := dropDelimited rest
-        if delimit w₀ ++ delimit ad ++ nonce == word then some ⟨w₀, ad, nonce⟩ else none :=
-      funext decodeEncQuery_eq_ite
-    rw [h]
-    realize_ppt
   have hstep : IsPPTOn encMUForgeOracleInput encBits
       (fun p => Prod.fst <$>
         (nonceIntCtxtForgeSpec E sampleKey validMsg validNonce).oracleStep p.1 p.2.1 p.2.2) := by
-    have hdet : ComputableInPolyTime
-        (fun p : ℕ × List Bool × List Bool =>
-          if (decodeEncQuery p.2.2).isSome then
-            let q := (decodeEncQuery p.2.2).getD ⟨[], [], []⟩
-            if validMsg p.1 q.msg && validNonce p.1 q.nonce then
-              encSilentOption encBits (some ((E p.1).encrypt p.2.1 q.msg q.ad q.nonce))
-            else encSilentOption encBits none
-          else [])
-        encMUForgeOracleInput encBits := by
+    let stepFn : ℕ × List Bool × List Bool → List Bool := fun p =>
+      let w₀ := undelimit p.2.2
+      let rest := dropDelimited p.2.2
+      let ad := undelimit rest
+      let nonce := dropDelimited rest
+      if delimit w₀ ++ delimit ad ++ nonce == p.2.2 then
+        if validMsg p.1 w₀ && validNonce p.1 nonce then
+          true :: (E p.1).encrypt p.2.1 w₀ ad nonce
+        else []
+      else []
+    have hdet : ComputableInPolyTime stepFn encMUForgeOracleInput encBits := by
       have harg : ComputableInPolyTime
           (fun p : ℕ × List Bool × List Bool =>
-            let q := (decodeEncQuery p.2.2).getD ⟨[], [], []⟩
-            (p.1, ((p.2.1, q.msg), (q.ad, q.nonce))))
+            (p.1, ((p.2.1, undelimit p.2.2),
+              (undelimit (dropDelimited p.2.2), dropDelimited (dropDelimited p.2.2)))))
           encMUForgeOracleInput
           (encProd encUnary (encProd (encProd encBits encBits) (encProd encBits encBits))) := by
         realize_ppt [encMUForgeOracleInput]
       have hct : ComputableInPolyTime
           (fun p : ℕ × List Bool × List Bool =>
-            let q := (decodeEncQuery p.2.2).getD ⟨[], [], []⟩
-            (E p.1).encrypt p.2.1 q.msg q.ad q.nonce)
+            (E p.1).encrypt p.2.1 (undelimit p.2.2) (undelimit (dropDelimited p.2.2))
+              (dropDelimited (dropDelimited p.2.2)))
           encMUForgeOracleInput encBits :=
         hEnc.comp harg
-      have hrep : ComputableInPolyTime
-          (fun p : ℕ × List Bool × List Bool =>
-            let q := (decodeEncQuery p.2.2).getD ⟨[], [], []⟩
-            encSilentOption encBits (some ((E p.1).encrypt p.2.1 q.msg q.ad q.nonce)))
-          encMUForgeOracleInput encBits :=
-        ((ComputableInPolyTime.optionSome encBits).comp hct).of_enc_eq fun _ => rfl
-      realize_ppt [encMUForgeOracleInput]
+      realize_ppt [stepFn, encMUForgeOracleInput]
     refine hdet.isPPTOn.congr fun ⟨n, k, word⟩ => ?_
-    simp only [nonceIntCtxtForgeSpec]
-    cases decodeEncQuery word with
-    | none => simp [ProbComp.eval_pure]
-    | some q =>
-      simp only [Option.isSome_some, ↓reduceIte, Option.getD_some]
-      split_ifs <;> simp [ProbComp.eval_pure]
+    simp only [nonceIntCtxtForgeSpec, decodeEncQuery_eq_ite, stepFn]
+    split_ifs with h1 h2
+    · simp only [Bool.and_eq_true] at h2
+      simp [h2, ProbComp.eval_pure, encSilentOption_some, encBits_apply]
+    · simp only [Bool.and_eq_true] at h2
+      simp [h2, ProbComp.eval_pure, encSilentOption_none]
+    · simp [ProbComp.eval_pure]
   exact MUForgeSpec.isOraclePPT_muForgeToSingle
     (nonceIntCtxtForgeSpec E sampleKey validMsg validNonce) none
     husers hsampleSlot hkg hstep hreplyBound hA
@@ -1111,13 +1179,10 @@ private theorem choose_two_ge_half_pow {m k : ℕ} (hk : Even k) (hm : 2 ^ (k / 
     have hmul2 : 2 * (m * (m - 1) / 2) = m * (m - 1) :=
       Nat.mul_div_cancel' (Nat.even_mul_pred_self m).two_dvd
     rw [hmul2, Nat.pow_add]
-    have h1 : 2 ^ r ≤ m := by omega
-    have h2 : 2 ^ r ≤ m - 1 := by omega
-    exact Nat.mul_le_mul h1 h2
-  have hreal : (2 : ℝ) ^ (r + r) ≤ 2 * ((m.choose 2 : ℕ) : ℝ) := by exact_mod_cast hnat
+    exact Nat.mul_le_mul (by omega) (by omega)
   have hpos : (0 : ℝ) < (2 : ℝ) ^ (r + r) := by positivity
   rw [div_le_div_iff₀ (by norm_num) hpos]
-  linarith
+  cast_linarith [hnat]
 
 /-- **Defensive CTR birthday-limit violation theorem**: once a user encrypts `q * ℓ ≥ 2^(n/2) + 1`
 blocks under an `n`-bit block cipher (for even `n`), the CTR/PRP birthday bound saturates to at
@@ -1141,9 +1206,8 @@ theorem ghashForgeryTerm_ge_one_of_limit_exceeded {v ℓ t : ℕ} (hlim : 2 ^ t 
     (1 : ℝ) ≤ ghashForgeryTerm v ℓ t := by
   unfold ghashForgeryTerm
   have hpos : (0 : ℝ) < (2 : ℝ) ^ t := by positivity
-  have hreal : (2 : ℝ) ^ t ≤ (v : ℝ) * ((ℓ + 1 : ℕ) : ℝ) := by exact_mod_cast hlim
   rw [← mul_div_assoc, one_le_div hpos]
-  exact hreal
+  exact_mod_cast hlim
 
 /-- **Defensive short-tag warning (`draft-irtf-cfrg-aead-limits`)**: truncating an AEAD tag to
 `32` bits saturates the `GHASH` forgery bound (`≥ 1`) after only `v = 2^24` verification attempts

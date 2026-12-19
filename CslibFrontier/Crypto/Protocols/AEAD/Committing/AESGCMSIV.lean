@@ -7,26 +7,27 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Computational.Encryption.NonceBased.MRAE
+public import CslibFrontier.Crypto.Computational.Encryption.NonceBased.Basic
 public import CslibFrontier.Crypto.Primitives.BlockCipher.AES.Cipher
 public import CslibFrontier.Crypto.Primitives.PRP.Finite
 public import CslibFrontier.Crypto.Protocols.AEAD.Committing.Polyval
 public import CslibFrontier.Init
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
+import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Probability.Uniform
 
 /-!
-# RFC 8452 AES-GCM-SIV Specification and Per-Nonce Key-Derivation MRAE Reduction
+# RFC 8452 AES-GCM-SIV Specification, Tag-Input AXU Bound, and Per-Nonce KDF Reduction
 
 This module formalizes the RFC 8452 `AEAD_AES_128_GCM_SIV` and `AEAD_AES_256_GCM_SIV` misuse-
 resistant authenticated encryption algorithms on top of `Polyval.lean` and `AES.Cipher`, together
 with their structural correctness, domain-separation theorems, `POLYVAL` tag-input collision bound,
-and per-nonce key-derivation `MRAE` security reduction (`NonceBased.MRAE`). Fixed-parameter strict
-oracle-PPT efficiency witnesses for every reduction live in `AESGCMSIVEfficiency.lean`.
+and tight per-nonce KDF PRP-to-PRF reductions. The `NonceBased.MRAE` KDF hop and multi-nonce hybrid
+reductions live in `AESGCMSIVHybrid.lean` (keeping this specification module free of the heavy
+`NonceBased.MRAE` / `MultiTapeTM` dependency tree), and fixed-parameter strict oracle-PPT efficiency
+witnesses live in `AESGCMSIVEfficiency.lean`.
 
 ## Specification (RFC 8452 Sections 3–4)
 
@@ -60,11 +61,6 @@ oracle-PPT efficiency witnesses for every reduction live in `AESGCMSIVEfficiency
    additive homomorphism, under a uniform random function the derived `(authKey, encKey)` table is
    *exactly* uniform (`uniformOfFintype_map_addHom`), yielding tight PRP-to-PRF bounds with exact
    switching terms `(4 * Q).choose 2 / 2 ^ 128` and `(6 * Q).choose 2 / 2 ^ 128`.
-4. **Per-nonce key-derivation `NonceBased.MRAE` reduction
-   (`mraeAdvantage_gcmSivCipher128_le_indepKey`, `mraeAdvantage_gcmSivCipher256_le_indepKey`):**
-   Reduces concrete `NonceCipher.mraeRealExperiment` vs `mraeIdealExperiment` advantage of
-   `gcmSivCipher128`/`256` to master-key PRP security plus the idealized independent-per-nonce-key
-   SIV MRAE game (which `AESGCMSIVHybrid.lean` reduces to a sum of single-nonce SIV MRAE instances).
 
 ## Main definitions
 
@@ -83,11 +79,9 @@ oracle-PPT efficiency witnesses for every reduction live in `AESGCMSIVEfficiency
   `Cslib.Crypto.Protocols.AEAD.Committing.aes128GcmSivCipher`,
   `Cslib.Crypto.Protocols.AEAD.Committing.aes256GcmSivCipher`: canonical RFC 8452 AES-GCM-SIV
   ciphers.
-* `Cslib.Crypto.Protocols.AEAD.Committing.mraeAdvantage`,
-  `Cslib.Crypto.Protocols.AEAD.Committing.gcmSivKdf128ToBlockCipher`,
-  `Cslib.Crypto.Protocols.AEAD.Committing.gcmSivKdf256ToBlockCipher`,
-  `Cslib.Crypto.Protocols.AEAD.Committing.mraeKdfReduction`: concrete MRAE advantage and explicit
-  per-nonce KDF reductions.
+* `Cslib.Crypto.Protocols.AEAD.Committing.gcmSivKdf128ToBlockCipher`,
+  `Cslib.Crypto.Protocols.AEAD.Committing.gcmSivKdf256ToBlockCipher`: explicit stateless per-nonce
+  KDF PRP-to-PRF reductions.
 
 ## Main results
 
@@ -105,9 +99,6 @@ oracle-PPT efficiency witnesses for every reduction live in `AESGCMSIVEfficiency
 * `Cslib.Crypto.Protocols.AEAD.Committing.prfAdvantage_gcmSivDeriveKeys128_le`,
   `Cslib.Crypto.Protocols.AEAD.Committing.prfAdvantage_gcmSivDeriveKeys256_le`: tight PRP-to-PRF
   bounds for RFC 8452 per-nonce key derivation.
-* `Cslib.Crypto.Protocols.AEAD.Committing.mraeAdvantage_gcmSivCipher128_le_indepKey`,
-  `Cslib.Crypto.Protocols.AEAD.Committing.mraeAdvantage_gcmSivCipher256_le_indepKey`: per-nonce
-  key-derivation MRAE security reductions.
 
 ## References
 
@@ -131,30 +122,18 @@ section Spec
 /-- RFC 8452 Section 4 key-derivation counter block `le32(counter) ‖ nonce` (`counter < 6`). -/
 @[expose]
 def gcmSivDeriveBlock (nonce : FixedBytes 12) (counter : Fin 6) : FixedBytes 16 :=
-  fun j =>
-    if h : j.val < 4 then
-      natToFixedBytesLE 4 counter.val ⟨j.val, h⟩
-    else
-      nonce ⟨j.val - 4, by omega⟩
+  Fin.append (natToFixedBytesLE 4 counter.val) nonce
 
 /-- All RFC 8452 Section 4 key-derivation blocks are pairwise distinct across `(nonce, counter)`. -/
 theorem gcmSivDeriveBlock_injective :
     Function.Injective (fun p : FixedBytes 12 × Fin 6 => gcmSivDeriveBlock p.1 p.2) := by
   rintro ⟨n₁, i₁⟩ ⟨n₂, i₂⟩ h
-  have hi : natToFixedBytesLE 4 i₁.val = natToFixedBytesLE 4 i₂.val := by
-    funext j
-    have hj := j.isLt
-    have h0 := congrFun h ⟨j.val, by omega⟩
-    simpa [gcmSivDeriveBlock, hj] using h0
-  have hival : i₁.val = i₂.val :=
-    natToFixedBytesLE_injOn 4 (lt_trans i₁.isLt (by decide)) (lt_trans i₂.isLt (by decide)) hi
-  have hn : n₁ = n₂ := by
-    funext j
-    have hj := j.isLt
-    have h1 := congrFun h ⟨4 + j.val, by omega⟩
-    have hge : ¬ 4 + j.val < 4 := by omega
-    simpa [gcmSivDeriveBlock, hge] using h1
-  exact Prod.ext hn (Fin.ext hival)
+  have hi : natToFixedBytesLE 4 i₁.val = natToFixedBytesLE 4 i₂.val :=
+    funext fun j => by simpa [gcmSivDeriveBlock] using congrFun h (Fin.castAdd 12 j)
+  have hn : n₁ = n₂ :=
+    funext fun j => by simpa [gcmSivDeriveBlock] using congrFun h (Fin.natAdd 4 j)
+  exact Prod.ext hn (Fin.ext (natToFixedBytesLE_injOn 4
+    (lt_trans i₁.isLt (by decide)) (lt_trans i₂.isLt (by decide)) hi))
 
 /-- First 8 bytes of a 16-byte AES output block (RFC 8452 Section 4 key-derivation truncation). -/
 @[expose]
@@ -164,16 +143,12 @@ def gcmSivHalfBlock (blk : FixedBytes 16) : FixedBytes 8 :=
 /-- Concatenate two 8-byte halves into a 16-byte key. -/
 @[expose]
 def joinBytes8 (lo hi : FixedBytes 8) : FixedBytes 16 :=
-  fun i => if h : i.val < 8 then lo ⟨i.val, h⟩ else hi ⟨i.val - 8, by omega⟩
+  Fin.append lo hi
 
 /-- Concatenate four 8-byte chunks into a 32-byte key. -/
 @[expose]
 def joinBytes8Four (b0 b1 b2 b3 : FixedBytes 8) : FixedBytes 32 :=
-  fun i =>
-    if h0 : i.val < 8 then b0 ⟨i.val, h0⟩
-    else if h1 : i.val < 16 then b1 ⟨i.val - 8, by omega⟩
-    else if h2 : i.val < 24 then b2 ⟨i.val - 16, by omega⟩
-    else b3 ⟨i.val - 24, by omega⟩
+  Fin.append (Fin.append b0 b1) (Fin.append b2 b3)
 
 /-- RFC 8452 Section 4 per-nonce key derivation for `AEAD_AES_128_GCM_SIV`: derives a 16-byte
 `POLYVAL` authentication key and a 16-byte AES-128 encryption key from 4 block-cipher calls. -/
@@ -510,42 +485,26 @@ private def msbMask16 : FixedBytes 16 :=
 private theorem byte_xor_eq_zero_or_80_of_and_7f_eq {a b : Byte}
     (h : (a.val &&& 0x7f) = (b.val &&& 0x7f)) :
     xorByte a b = 0 ∨ xorByte a b = ⟨0x80, by decide⟩ := by
-  have hbit : ∀ k < 7, (xorByte a b).val.testBit k = false := by
-    intro k hk
-    have h7f : (0x7f : ℕ).testBit k = true := by
-      have : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 := by omega
-      rcases this with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
-    have heq := congrArg (fun x => x.testBit k) h
-    simp only [Nat.testBit_and, h7f, Bool.and_true] at heq
-    simp [xorByte, Nat.testBit_xor, heq]
-  cases h7 : (xorByte a b).val.testBit 7
-  · left
-    apply Fin.ext
-    apply Nat.eq_of_testBit_eq
-    intro k
-    by_cases hk : k < 7
-    · simp [hbit k hk]
-    · by_cases hk7 : k = 7
-      · subst hk7; simp [h7]
-      · have hlt : (xorByte a b).val < 2 ^ k :=
-          lt_of_lt_of_le (xorByte a b).isLt (Nat.pow_le_pow_right (by decide) (by omega))
-        simp [Nat.testBit_lt_two_pow hlt]
-  · right
-    apply Fin.ext
-    apply Nat.eq_of_testBit_eq
-    intro k
-    by_cases hk : k < 7
-    · have h80 : (0x80 : ℕ).testBit k = false := by
-        have : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 := by omega
-        rcases this with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
-      simp [hbit k hk, h80]
-    · by_cases hk7 : k = 7
-      · subst hk7; simp [h7, show (0x80 : ℕ).testBit 7 = true by decide]
-      · have hlt1 : (xorByte a b).val < 2 ^ k :=
-          lt_of_lt_of_le (xorByte a b).isLt (Nat.pow_le_pow_right (by decide) (by omega))
-        have hlt2 : (0x80 : ℕ) < 2 ^ k :=
-          lt_of_lt_of_le (by decide : 0x80 < 2 ^ 8) (Nat.pow_le_pow_right (by decide) (by omega))
-        simp [Nat.testBit_lt_two_pow hlt1, Nat.testBit_lt_two_pow hlt2]
+  have hmod : a.val % 2 ^ 7 = b.val % 2 ^ 7 := by
+    simpa only [show (0x7f : ℕ) = 2 ^ 7 - 1 by rfl, Nat.and_two_pow_sub_one_eq_mod] using h
+  have hbits (k : ℕ) : (a.val ^^^ b.val).testBit k =
+      if k = 7 then a.val.testBit 7 ^^ b.val.testBit 7 else false := by
+    rw [Nat.testBit_xor]
+    by_cases hk7 : k < 7
+    · have h1 := congrArg (fun n => n.testBit k) hmod
+      simp only [Nat.testBit_mod_two_pow, hk7, decide_true, Bool.true_and] at h1
+      simp [Nat.ne_of_lt hk7, h1]
+    · by_cases heq : k = 7
+      · simp [heq]
+      · have hlt (x : Byte) : x.val < 2 ^ k :=
+          lt_of_lt_of_le x.isLt (Nat.pow_le_pow_right (by decide) (by omega))
+        simp [heq, Nat.testBit_lt_two_pow (hlt a), Nat.testBit_lt_two_pow (hlt b)]
+  cases h7 : (a.val.testBit 7 ^^ b.val.testBit 7)
+  · exact Or.inl (Fin.ext (Nat.eq_of_testBit_eq fun k => by simp [xorByte, hbits, h7]))
+  · exact Or.inr (Fin.ext (Nat.eq_of_testBit_eq fun k => by
+      change (a.val ^^^ b.val).testBit k = (2 ^ 7 : ℕ).testBit k
+      rw [hbits, h7, Nat.testBit_two_pow]
+      by_cases hk : k = 7 <;> simp [hk, Ne.symm]))
 
 private theorem xor_polyval_eq_zero_or_msbMask_of_tagInput_eq (H : FixedBytes 16)
     (nonce : FixedBytes 12) (aad₁ pt₁ aad₂ pt₂ : List Byte)
@@ -556,41 +515,33 @@ private theorem xor_polyval_eq_zero_or_msbMask_of_tagInput_eq (H : FixedBytes 16
         (polyval H (gcmSivHashBlocks aad₂ pt₂)) = msbMask16 := by
   set s₁ := polyval H (gcmSivHashBlocks aad₁ pt₁)
   set s₂ := polyval H (gcmSivHashBlocks aad₂ pt₂)
-  have hlt15 : ∀ i : Fin 16, i.val ≠ 15 → xorByte (s₁ i) (s₂ i) = 0 := by
-    intro i hi15
+  have hlt15 : ∀ i : Fin 16, i.val ≠ 15 → xorByte (s₁ i) (s₂ i) = 0 := fun i hi15 => by
     have hi := congrFun h i
     by_cases hi12 : i.val < 12
     · simp only [gcmSivTagInput, hi12, ↓reduceDIte] at hi
       have heq : s₁ i = s₂ i := by
-        have := congrArg (fun b => xorByte b (nonce ⟨i.val, hi12⟩)) hi
-        simpa [xorByte_cancel_right, s₁, s₂] using this
+        simpa [xorByte_cancel_right] using congrArg (fun b => xorByte b (nonce ⟨i.val, hi12⟩)) hi
       rw [heq, xorByte_self]
     · simp only [gcmSivTagInput, hi12, hi15, ↓reduceDIte, ↓reduceIte] at hi
       change s₁ i = s₂ i at hi
       rw [hi, xorByte_self]
-  have h15eq := congrFun h ⟨15, by decide⟩
-  simp only [gcmSivTagInput, show ¬ (15 : ℕ) < 12 by decide, ↓reduceDIte, ↓reduceIte] at h15eq
-  have h15val := congrArg Fin.val h15eq
-  rcases byte_xor_eq_zero_or_80_of_and_7f_eq h15val with h0 | h80
-  · left
-    funext i
-    simp only [xorFixedBytes]
-    by_cases hi15 : i.val = 15
-    · have hi : i = ⟨15, by decide⟩ := Fin.ext hi15
-      subst hi; exact h0
-    · exact hlt15 i hi15
-  · right
-    funext i
-    simp only [xorFixedBytes, msbMask16]
-    by_cases hi15 : i.val = 15
-    · have hi : i = ⟨15, by decide⟩ := Fin.ext hi15
-      subst hi; simpa using h80
-    · simpa [hi15] using hlt15 i hi15
+  have h15 := congrFun h ⟨15, by decide⟩
+  simp only [gcmSivTagInput, show ¬ (15 : ℕ) < 12 by decide, ↓reduceDIte, ↓reduceIte] at h15
+  rcases byte_xor_eq_zero_or_80_of_and_7f_eq (congrArg Fin.val h15) with h0 | h80
+  · exact Or.inl (funext fun i => by
+      by_cases hi15 : i.val = 15
+      · exact (Fin.ext hi15 : i = ⟨15, by decide⟩) ▸ h0
+      · exact hlt15 i hi15)
+  · exact Or.inr (funext fun i => by
+      by_cases hi15 : i.val = 15
+      · simpa [xorFixedBytes, msbMask16, hi15] using (Fin.ext hi15 : i = ⟨15, by decide⟩) ▸ h80
+      · simpa [xorFixedBytes, msbMask16, hi15] using hlt15 i hi15)
 
 /-- **Exact RFC 8452 `gcmSivTagInput` collision bound**: under a uniform 16-byte `POLYVAL` key
 `H`, any two distinct `(aad₁, pt₁) ≠ (aad₂, pt₂)` shorter than `2 ^ 61` bytes with at most `ℓ`
 framed blocks collide in `gcmSivTagInput H nonce` with probability at most `2 * ℓ / 2 ^ 128`
 (accounting for the two preimages `{0, 0x80 << 120}` of bit-127 clearing). -/
+-- game-spelling: exempt[ennreal-in-signature] (toOuterMeasure bound matching IsDeltaUniversalHash)
 theorem prob_gcmSivTagInput_collision_le {ℓ : ℕ} (nonce : FixedBytes 12)
     {aad₁ pt₁ aad₂ pt₂ : List Byte} (hne : (aad₁, pt₁) ≠ (aad₂, pt₂))
     (ha₁ : aad₁.length < 2 ^ 61) (hp₁ : pt₁.length < 2 ^ 61)
@@ -664,26 +615,16 @@ def gcmSivKdf256ToBlockCipher
       joinBytes8Four (gcmSivHalfBlock y2) (gcmSivHalfBlock y3)
         (gcmSivHalfBlock y4) (gcmSivHalfBlock y5))) D
 
-private theorem isCostBounded_scale {ι : Type} {spec : OracleSpec ι} {α : Type}
-    {cost : ι → ℕ} {p : OracleComp spec α} {n : ℕ} (k : ℕ)
-    (h : OracleComp.IsCostBounded cost p n) :
-    OracleComp.IsCostBounded (fun q => k * cost q) p (k * n) := by
-  induction h with
-  | pure a m => exact .pure a (k * m)
-  | liftBind q cont m _ ih =>
-    rw [Nat.mul_add]
-    exact .liftBind q cont (k * m) ih
-
 private theorem isQueryBounded_simulate_mul {Query Query' α : Type}
     {spec : Query → Type} {spec' : Query' → Type}
     {handler : (q : Query) → ProbOracleComp spec' (spec q)} {k Q : ℕ}
     (hhandler : ∀ q, (handler q).IsQueryBounded k)
     {D : ProbOracleComp spec α} (hQ : D.IsQueryBounded Q) :
     (ProbOracleComp.simulate handler D).IsQueryBounded (k * Q) := by
-  have hscale : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (fun _ => k)) D (k * Q) := by
-    refine (isCostBounded_scale k hQ).of_le fun q => ?_
-    cases q <;> simp
-  exact ProbOracleComp.isCostBounded_simulate (cost := fun _ => k) hhandler hscale
+  have hscale : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (fun _ => k)) D (Q * k) :=
+    hQ.mul_of_le fun q => by cases q <;> simp
+  simpa [Nat.mul_comm] using
+    ProbOracleComp.isCostBounded_simulate (cost := fun _ => k) hhandler hscale
 
 /-- Query budget: `Q` KDF queries become at most `4 * Q` block-cipher queries for AES-128-GCM-SIV.
 -/
@@ -744,6 +685,47 @@ theorem isQueryBounded_gcmSivKdf256ToBlockCipher
     exact OracleComp.IsCostBounded.pure _ 0
   exact isQueryBounded_simulate_mul hstep hQ
 
+private theorem finAppend_add {m n : ℕ} (a₁ a₂ : FixedBytes m) (b₁ b₂ : FixedBytes n) :
+    Fin.append (a₁ + a₂) (b₁ + b₂) = Fin.append a₁ b₁ + Fin.append a₂ b₂ := by
+  funext i
+  exact Fin.addCases (m := m) (n := n)
+    (fun j => by simp [Fin.append_left]) (fun j => by simp [Fin.append_right]) i
+
+private theorem finAppend_zero {m n : ℕ} :
+    Fin.append (0 : FixedBytes m) (0 : FixedBytes n) = 0 := by
+  funext i
+  exact Fin.addCases (m := m) (n := n)
+    (fun j => by simp [Fin.append_left]) (fun j => by simp [Fin.append_right]) i
+
+private theorem joinBytes8_split (x : FixedBytes 16) :
+    joinBytes8 (fun j : Fin 8 => x (Fin.castAdd 8 j)) (fun j : Fin 8 => x (Fin.natAdd 8 j)) =
+      x := by
+  funext i
+  refine Fin.addCases (m := 8) (n := 8) (fun j => ?_) (fun j => ?_) i
+  · exact Fin.append_left _ _ j
+  · exact Fin.append_right _ _ j
+
+private theorem joinBytes8Four_split (x : FixedBytes 32) :
+    joinBytes8Four
+      (fun j : Fin 8 => x ⟨j.val, by omega⟩)
+      (fun j : Fin 8 => x ⟨8 + j.val, by omega⟩)
+      (fun j : Fin 8 => x ⟨16 + j.val, by omega⟩)
+      (fun j : Fin 8 => x ⟨24 + j.val, by omega⟩) = x := by
+  funext i
+  refine Fin.addCases (m := 16) (n := 16) (fun j => ?_) (fun j => ?_) i
+  · rw [joinBytes8Four, Fin.append_left]
+    refine Fin.addCases (m := 8) (n := 8) (fun k => ?_) (fun k => ?_) j
+    · rw [Fin.append_left]
+      rfl
+    · rw [Fin.append_right]
+      exact congrArg x (Fin.ext (by simp; omega))
+  · rw [joinBytes8Four, Fin.append_right]
+    refine Fin.addCases (m := 8) (n := 8) (fun k => ?_) (fun k => ?_) j
+    · rw [Fin.append_left]
+      exact congrArg x (Fin.ext (by simp; omega))
+    · rw [Fin.append_right]
+      exact congrArg x (Fin.ext (by simp; omega))
+
 private def gcmSivKdf128TableHom :
     (FixedBytes 16 → FixedBytes 16) →+ (FixedBytes 12 → FixedBytes 16 × FixedBytes 16) where
   toFun f nonce :=
@@ -751,61 +733,47 @@ private def gcmSivKdf128TableHom :
         (gcmSivHalfBlock (f (gcmSivDeriveBlock nonce 1))),
       joinBytes8 (gcmSivHalfBlock (f (gcmSivDeriveBlock nonce 2)))
         (gcmSivHalfBlock (f (gcmSivDeriveBlock nonce 3))))
-  map_zero' := by
-    funext nonce
-    apply Prod.ext <;> funext i <;> simp [joinBytes8, gcmSivHalfBlock]
-  map_add' f g := by
-    funext nonce
-    apply Prod.ext <;> funext i <;> by_cases hi : i.val < 8 <;>
-      simp [joinBytes8, gcmSivHalfBlock, hi]
+  map_zero' := funext fun _ =>
+    Prod.ext (finAppend_zero (m := 8) (n := 8)) (finAppend_zero (m := 8) (n := 8))
+  map_add' f g := funext fun nonce =>
+    Prod.ext
+      (finAppend_add (gcmSivHalfBlock (f (gcmSivDeriveBlock nonce 0)))
+        (gcmSivHalfBlock (g (gcmSivDeriveBlock nonce 0)))
+        (gcmSivHalfBlock (f (gcmSivDeriveBlock nonce 1)))
+        (gcmSivHalfBlock (g (gcmSivDeriveBlock nonce 1))))
+      (finAppend_add (gcmSivHalfBlock (f (gcmSivDeriveBlock nonce 2)))
+        (gcmSivHalfBlock (g (gcmSivDeriveBlock nonce 2)))
+        (gcmSivHalfBlock (f (gcmSivDeriveBlock nonce 3)))
+        (gcmSivHalfBlock (g (gcmSivDeriveBlock nonce 3))))
 
 private def padHalfTo16 (h : FixedBytes 8) : FixedBytes 16 :=
-  fun i => if hi : i.val < 8 then h ⟨i.val, hi⟩ else 0
+  Fin.append h (0 : FixedBytes 8)
 
 private theorem gcmSivHalfBlock_padHalfTo16 (h : FixedBytes 8) :
-    gcmSivHalfBlock (padHalfTo16 h) = h := by
-  funext i
-  simp [gcmSivHalfBlock, padHalfTo16, i.isLt]
+    gcmSivHalfBlock (padHalfTo16 h) = h :=
+  funext fun i => by
+    change Fin.append h (0 : FixedBytes 8) (Fin.castAdd 8 i) = h i
+    exact Fin.append_left h (0 : FixedBytes 8) i
 
 private theorem gcmSivKdf128TableHom_surjective :
     Function.Surjective gcmSivKdf128TableHom := by
   classical
   intro g
   let target : FixedBytes 12 × Fin 6 → FixedBytes 16 := fun (n, i) =>
-    match i.val with
-    | 0 => padHalfTo16 (fun j => (g n).1 ⟨j.val, by omega⟩)
-    | 1 => padHalfTo16 (fun j => (g n).1 ⟨8 + j.val, by omega⟩)
-    | 2 => padHalfTo16 (fun j => (g n).2 ⟨j.val, by omega⟩)
-    | 3 => padHalfTo16 (fun j => (g n).2 ⟨8 + j.val, by omega⟩)
+    match i with
+    | ⟨0, _⟩ => padHalfTo16 (fun j => (g n).1 (Fin.castAdd 8 j))
+    | ⟨1, _⟩ => padHalfTo16 (fun j => (g n).1 (Fin.natAdd 8 j))
+    | ⟨2, _⟩ => padHalfTo16 (fun j => (g n).2 (Fin.castAdd 8 j))
+    | ⟨3, _⟩ => padHalfTo16 (fun j => (g n).2 (Fin.natAdd 8 j))
     | _ => 0
   refine ⟨Function.extend (fun p : FixedBytes 12 × Fin 6 => gcmSivDeriveBlock p.1 p.2)
-      target 0, ?_⟩
-  funext n
-  have h0 : Function.extend (fun p : FixedBytes 12 × Fin 6 => gcmSivDeriveBlock p.1 p.2)
-      target 0 (gcmSivDeriveBlock n 0) = target (n, 0) :=
-    gcmSivDeriveBlock_injective.extend_apply target 0 (n, 0)
-  have h1 : Function.extend (fun p : FixedBytes 12 × Fin 6 => gcmSivDeriveBlock p.1 p.2)
-      target 0 (gcmSivDeriveBlock n 1) = target (n, 1) :=
-    gcmSivDeriveBlock_injective.extend_apply target 0 (n, 1)
-  have h2 : Function.extend (fun p : FixedBytes 12 × Fin 6 => gcmSivDeriveBlock p.1 p.2)
-      target 0 (gcmSivDeriveBlock n 2) = target (n, 2) :=
-    gcmSivDeriveBlock_injective.extend_apply target 0 (n, 2)
-  have h3 : Function.extend (fun p : FixedBytes 12 × Fin 6 => gcmSivDeriveBlock p.1 p.2)
-      target 0 (gcmSivDeriveBlock n 3) = target (n, 3) :=
-    gcmSivDeriveBlock_injective.extend_apply target 0 (n, 3)
-  simp only [gcmSivKdf128TableHom, AddMonoidHom.coe_mk, ZeroHom.coe_mk, h0, h1, h2, h3]
-  change (joinBytes8 (gcmSivHalfBlock (padHalfTo16 (fun j => (g n).1 ⟨j.val, by omega⟩)))
-        (gcmSivHalfBlock (padHalfTo16 (fun j => (g n).1 ⟨8 + j.val, by omega⟩))),
-      joinBytes8 (gcmSivHalfBlock (padHalfTo16 (fun j => (g n).2 ⟨j.val, by omega⟩)))
-        (gcmSivHalfBlock (padHalfTo16 (fun j => (g n).2 ⟨8 + j.val, by omega⟩)))) = g n
+      target 0, funext fun n => ?_⟩
+  have hAt (i : Fin 6) := gcmSivDeriveBlock_injective.extend_apply target 0 (n, i)
+  simp only [gcmSivKdf128TableHom, AddMonoidHom.coe_mk, ZeroHom.coe_mk, hAt]
+  change (joinBytes8 (gcmSivHalfBlock (padHalfTo16 _)) (gcmSivHalfBlock (padHalfTo16 _)),
+    joinBytes8 (gcmSivHalfBlock (padHalfTo16 _)) (gcmSivHalfBlock (padHalfTo16 _))) = g n
   simp only [gcmSivHalfBlock_padHalfTo16]
-  apply Prod.ext <;> funext i <;> by_cases hi : i.val < 8
-  · simp [joinBytes8, hi]
-  · simp only [joinBytes8, hi, ↓reduceDIte]
-    exact congrArg (g n).1 (Fin.ext (by dsimp; omega))
-  · simp [joinBytes8, hi]
-  · simp only [joinBytes8, hi, ↓reduceDIte]
-    exact congrArg (g n).2 (Fin.ext (by dsimp; omega))
+  exact Prod.ext (joinBytes8_split (g n).1) (joinBytes8_split (g n).2)
 
 private def gcmSivKdf256TableHom :
     (FixedBytes 16 → FixedBytes 16) →+ (FixedBytes 12 → FixedBytes 16 × FixedBytes 32) where
@@ -816,64 +784,51 @@ private def gcmSivKdf256TableHom :
         (gcmSivHalfBlock (f (gcmSivDeriveBlock nonce 3)))
         (gcmSivHalfBlock (f (gcmSivDeriveBlock nonce 4)))
         (gcmSivHalfBlock (f (gcmSivDeriveBlock nonce 5))))
-  map_zero' := by
-    funext nonce
-    apply Prod.ext <;> funext i
-    · simp [joinBytes8, gcmSivHalfBlock]
-    · simp [joinBytes8Four, gcmSivHalfBlock]
-  map_add' f g := by
-    funext nonce
-    apply Prod.ext <;> funext i
-    · by_cases hi : i.val < 8 <;> simp [joinBytes8, gcmSivHalfBlock, hi]
-    · by_cases h0 : i.val < 8
-      · simp [joinBytes8Four, gcmSivHalfBlock, h0]
-      · by_cases h1 : i.val < 16
-        · simp [joinBytes8Four, gcmSivHalfBlock, h0, h1]
-        · by_cases h2 : i.val < 24 <;> simp [joinBytes8Four, gcmSivHalfBlock, h0, h1, h2]
+  map_zero' := funext fun _ => by
+    refine Prod.ext (finAppend_zero (m := 8) (n := 8)) ?_
+    change Fin.append (Fin.append (0 : FixedBytes 8) (0 : FixedBytes 8))
+      (Fin.append (0 : FixedBytes 8) (0 : FixedBytes 8)) = (0 : FixedBytes 32)
+    rw [finAppend_zero (m := 8) (n := 8), finAppend_zero (m := 16) (n := 16)]
+  map_add' f g := funext fun nonce => by
+    refine Prod.ext
+      (finAppend_add (gcmSivHalfBlock (f (gcmSivDeriveBlock nonce 0)))
+        (gcmSivHalfBlock (g (gcmSivDeriveBlock nonce 0)))
+        (gcmSivHalfBlock (f (gcmSivDeriveBlock nonce 1)))
+        (gcmSivHalfBlock (g (gcmSivDeriveBlock nonce 1)))) ?_
+    change Fin.append
+        (Fin.append (gcmSivHalfBlock (f (gcmSivDeriveBlock nonce 2)) +
+          gcmSivHalfBlock (g (gcmSivDeriveBlock nonce 2)))
+          (gcmSivHalfBlock (f (gcmSivDeriveBlock nonce 3)) +
+            gcmSivHalfBlock (g (gcmSivDeriveBlock nonce 3))))
+        (Fin.append (gcmSivHalfBlock (f (gcmSivDeriveBlock nonce 4)) +
+          gcmSivHalfBlock (g (gcmSivDeriveBlock nonce 4)))
+          (gcmSivHalfBlock (f (gcmSivDeriveBlock nonce 5)) +
+            gcmSivHalfBlock (g (gcmSivDeriveBlock nonce 5)))) = _
+    rw [finAppend_add (m := 8) (n := 8), finAppend_add (m := 8) (n := 8),
+      finAppend_add (m := 16) (n := 16)]
+    rfl
 
 private theorem gcmSivKdf256TableHom_surjective :
     Function.Surjective gcmSivKdf256TableHom := by
   classical
   intro g
   let target : FixedBytes 12 × Fin 6 → FixedBytes 16 := fun (n, i) =>
-    match i.val with
-    | 0 => padHalfTo16 (fun j => (g n).1 ⟨j.val, by omega⟩)
-    | 1 => padHalfTo16 (fun j => (g n).1 ⟨8 + j.val, by omega⟩)
-    | 2 => padHalfTo16 (fun j => (g n).2 ⟨j.val, by omega⟩)
-    | 3 => padHalfTo16 (fun j => (g n).2 ⟨8 + j.val, by omega⟩)
-    | 4 => padHalfTo16 (fun j => (g n).2 ⟨16 + j.val, by omega⟩)
-    | 5 => padHalfTo16 (fun j => (g n).2 ⟨24 + j.val, by omega⟩)
-    | _ => 0
+    match i with
+    | ⟨0, _⟩ => padHalfTo16 (fun j => (g n).1 (Fin.castAdd 8 j))
+    | ⟨1, _⟩ => padHalfTo16 (fun j => (g n).1 (Fin.natAdd 8 j))
+    | ⟨2, _⟩ => padHalfTo16 (fun j => (g n).2 ⟨j.val, by omega⟩)
+    | ⟨3, _⟩ => padHalfTo16 (fun j => (g n).2 ⟨8 + j.val, by omega⟩)
+    | ⟨4, _⟩ => padHalfTo16 (fun j => (g n).2 ⟨16 + j.val, by omega⟩)
+    | ⟨5, _⟩ => padHalfTo16 (fun j => (g n).2 ⟨24 + j.val, by omega⟩)
   refine ⟨Function.extend (fun p : FixedBytes 12 × Fin 6 => gcmSivDeriveBlock p.1 p.2)
-      target 0, ?_⟩
-  funext n
-  have hAt : ∀ i : Fin 6,
-      Function.extend (fun p : FixedBytes 12 × Fin 6 => gcmSivDeriveBlock p.1 p.2)
-        target 0 (gcmSivDeriveBlock n i) = target (n, i) :=
-    fun i => gcmSivDeriveBlock_injective.extend_apply target 0 (n, i)
+      target 0, funext fun n => ?_⟩
+  have hAt (i : Fin 6) := gcmSivDeriveBlock_injective.extend_apply target 0 (n, i)
   simp only [gcmSivKdf256TableHom, AddMonoidHom.coe_mk, ZeroHom.coe_mk, hAt]
-  change (joinBytes8 (gcmSivHalfBlock (padHalfTo16 (fun j => (g n).1 ⟨j.val, by omega⟩)))
-        (gcmSivHalfBlock (padHalfTo16 (fun j => (g n).1 ⟨8 + j.val, by omega⟩))),
-      joinBytes8Four (gcmSivHalfBlock (padHalfTo16 (fun j => (g n).2 ⟨j.val, by omega⟩)))
-        (gcmSivHalfBlock (padHalfTo16 (fun j => (g n).2 ⟨8 + j.val, by omega⟩)))
-        (gcmSivHalfBlock (padHalfTo16 (fun j => (g n).2 ⟨16 + j.val, by omega⟩)))
-        (gcmSivHalfBlock (padHalfTo16 (fun j => (g n).2 ⟨24 + j.val, by omega⟩)))) = g n
+  change (joinBytes8 (gcmSivHalfBlock (padHalfTo16 _)) (gcmSivHalfBlock (padHalfTo16 _)),
+    joinBytes8Four (gcmSivHalfBlock (padHalfTo16 _)) (gcmSivHalfBlock (padHalfTo16 _))
+      (gcmSivHalfBlock (padHalfTo16 _)) (gcmSivHalfBlock (padHalfTo16 _))) = g n
   simp only [gcmSivHalfBlock_padHalfTo16]
-  apply Prod.ext <;> funext i
-  · by_cases hi : i.val < 8
-    · simp [joinBytes8, hi]
-    · simp only [joinBytes8, hi, ↓reduceDIte]
-      exact congrArg (g n).1 (Fin.ext (by dsimp; omega))
-  · by_cases h0 : i.val < 8
-    · simp [joinBytes8Four, h0]
-    · by_cases h1 : i.val < 16
-      · simp only [joinBytes8Four, h0, h1, ↓reduceDIte]
-        exact congrArg (g n).2 (Fin.ext (by dsimp; omega))
-      · by_cases h2 : i.val < 24
-        · simp only [joinBytes8Four, h0, h1, h2, ↓reduceDIte]
-          exact congrArg (g n).2 (Fin.ext (by dsimp; omega))
-        · simp only [joinBytes8Four, h0, h1, h2, ↓reduceDIte]
-          exact congrArg (g n).2 (Fin.ext (by dsimp; omega))
+  exact Prod.ext (joinBytes8_split (g n).1) (joinBytes8Four_split (g n).2)
 
 /-- Exact real-world simulation for `gcmSivKdf128ToBlockCipher`. -/
 theorem eval_prfRealExperiment_gcmSivKdf128ToBlockCipher
@@ -964,251 +919,5 @@ theorem prfAdvantage_gcmSivDeriveKeys256_le
   exact_mod_cast hsw
 
 end KdfPRPToPRF
-
-/-! ### 4. Per-nonce key-derivation `NonceBased.MRAE` reduction -/
-
-section MRAEReduction
-
-variable {K K' M D C N : Type}
-
-/-- Concrete MRAE distinguishing advantage between `NonceCipher.mraeRealExperiment` and
-`NonceCipher.mraeIdealExperiment`. -/
-@[expose]
-noncomputable def mraeAdvantage [DecidableEq M] [DecidableEq C] [DecidableEq D] [DecidableEq N]
-    (E : NonceCipher K M D C N) (sampleKey : ProbComp K) (sampleCt : M → ProbComp C)
-    (validMsg : M → Bool) (validNonce : N → Bool)
-    (adversary : ProbOracleComp
-      (Sum.elim (fun _ : EncQuery M D N => Option C)
-        (fun _ : DecQuery C D N => Option M)) Bool) : ℝ≥0 :=
-  Game.advantage
-    (ProbComp.eval (E.mraeRealExperiment sampleKey validMsg validNonce adversary))
-    (ProbComp.eval (mraeIdealExperiment (D := D) sampleCt validMsg validNonce adversary))
-
-/-- Idealized per-nonce independent-key MRAE real experiment: draws an independent uniform subkey
-`keys n ← Uniform K'` for every nonce `n` and evaluates `inner` under `keys n`. -/
-@[expose]
-noncomputable def mraeIndepKeyRealExperiment [DecidableEq M] [DecidableEq C] [DecidableEq D]
-    [DecidableEq N] [Fintype N] [Fintype K'] [Nonempty K']
-    (inner : NonceCipher K' M D C N) (validMsg : M → Bool) (validNonce : N → Bool)
-    (adversary : ProbOracleComp
-      (Sum.elim (fun _ : EncQuery M D N => Option C)
-        (fun _ : DecQuery C D N => Option M)) Bool) : ProbComp Bool :=
-  (derivedKeyCipher (fun (f : N → K') n => f n) inner).mraeRealExperiment
-    (ProbComp.uniform (N → K')) validMsg validNonce adversary
-
-/-- Stateful MRAE-to-KDF PRF handler: on each admissible encryption or decryption query with nonce
-`n`, queries the external KDF oracle `N → K'` for the per-nonce subkey and runs `inner`. -/
-@[expose]
-def mraeKdfHandler [DecidableEq M] [DecidableEq C] [DecidableEq D] [DecidableEq N]
-    (inner : NonceCipher K' M D C N) (validMsg : M → Bool) (validNonce : N → Bool)
-    (query : EncQuery M D N ⊕ DecQuery C D N) :
-    StateT (MRAEState M D C N) (ProbOracleComp (fun _ : N => K'))
-      (Sum.elim (fun _ => Option C) (fun _ => Option M) query)
-  | st =>
-    match query with
-    | Sum.inl q =>
-      if st.ok && validMsg q.msg && validNonce q.nonce && decide (q ∉ st.seenQueries) then
-        (fun k' =>
-          let ct := inner.encrypt k' q.msg q.ad q.nonce
-          (some ct, ⟨true, q :: st.seenQueries, ⟨ct, q.ad, q.nonce⟩ :: st.log⟩)) <$>
-          ProbOracleComp.query (spec := fun _ : N => K') q.nonce
-      else
-        pure (none, ⟨false, st.seenQueries, st.log⟩)
-    | Sum.inr q =>
-      if st.ok && validNonce q.nonce && decide (q ∉ st.log) then
-        (fun k' => (inner.decrypt k' q.ct q.ad q.nonce, st)) <$>
-          ProbOracleComp.query (spec := fun _ : N => K') q.nonce
-      else
-        pure (none, st)
-
-/-- Explicit KDF PRF distinguisher reducing MRAE of `derivedKeyCipher kdf inner` to PRF security
-of `kdf`. -/
-@[expose]
-def mraeKdfReduction [DecidableEq M] [DecidableEq C] [DecidableEq D] [DecidableEq N]
-    (inner : NonceCipher K' M D C N) (validMsg : M → Bool) (validNonce : N → Bool)
-    (adversary : ProbOracleComp
-      (Sum.elim (fun _ : EncQuery M D N => Option C)
-        (fun _ : DecQuery C D N => Option M)) Bool) :
-    ProbOracleComp (fun _ : N => K') Bool := do
-  let (guess, st) ←
-    (OracleComp.interpret
-      (OracleComp.sumHandler
-        (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
-        (mraeKdfHandler inner validMsg validNonce))
-      adversary).run ⟨true, [], []⟩
-  return (st.ok && guess)
-
-/-- `mraeKdfReduction` makes at most `1` KDF query per MRAE query (`Q` MRAE queries → `≤ Q` KDF
-queries). -/
-theorem isQueryBounded_mraeKdfReduction [DecidableEq M] [DecidableEq C] [DecidableEq D]
-    [DecidableEq N] (inner : NonceCipher K' M D C N) (validMsg : M → Bool) (validNonce : N → Bool)
-    {adversary : ProbOracleComp
-      (Sum.elim (fun _ : EncQuery M D N => Option C)
-        (fun _ : DecQuery C D N => Option M)) Bool} {Q : ℕ}
-    (hQ : adversary.IsQueryBounded Q) :
-    (mraeKdfReduction inner validMsg validNonce adversary).IsQueryBounded Q := by
-  have hstep : ∀ (q : EncQuery M D N ⊕ DecQuery C D N) (st : MRAEState M D C N),
-      (mraeKdfHandler inner validMsg validNonce q st).IsQueryBounded 1 := by
-    intro q st
-    cases q with
-    | inl eq =>
-      simp only [mraeKdfHandler]
-      split_ifs
-      · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
-      · exact OracleComp.IsCostBounded.pure _ 1
-    | inr dq =>
-      simp only [mraeKdfHandler]
-      split_ifs
-      · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
-      · exact OracleComp.IsCostBounded.pure _ 1
-  unfold mraeKdfReduction
-  exact OracleComp.IsCostBounded.bind_pure
-    (ProbOracleComp.IsCostBounded.run_interpret hstep hQ ⟨true, [], []⟩)
-
-private theorem run_mraeKdfReduction_eq {K : Type} [DecidableEq M] [DecidableEq C] [DecidableEq D]
-    [DecidableEq N] (kdf : K → N → K') (inner : NonceCipher K' M D C N) (validMsg : M → Bool)
-    (validNonce : N → Bool) (k : K)
-    (adversary : ProbOracleComp
-      (Sum.elim (fun _ : EncQuery M D N => Option C)
-        (fun _ : DecQuery C D N => Option M)) Bool) :
-    ProbComp.eval
-        ((mraeKdfReduction inner validMsg validNonce adversary).run (fun n => pure (kdf k n))) =
-      (ProbOracleComp.runWith
-        (fun q st => ProbComp.eval
-          ((derivedKeyCipher kdf inner).mraeRealOracle validMsg validNonce k q st))
-        adversary ⟨true, [], []⟩).map fun (guess, st) => st.ok && guess := by
-  simp only [mraeKdfReduction, runWith_norm, pmf_norm]
-  rw [PMF.map]
-  congr 1
-  congr 1
-  funext q st
-  cases q with
-  | inl eq =>
-    simp only [StateT.run, mraeKdfHandler, mraeRealOracle, derivedKeyCipher]
-    split_ifs <;> simp [runWith_norm, pmf_norm]
-  | inr dq =>
-    simp only [StateT.run, mraeKdfHandler, mraeRealOracle, derivedKeyCipher]
-    split_ifs <;> simp [runWith_norm, pmf_norm]
-
-/-- Against `PRF.realExperiment kdf`, `mraeKdfReduction` reproduces `(derivedKeyCipher kdf
-inner).mraeRealExperiment` identically. -/
-theorem eval_prfRealExperiment_mraeKdfReduction [DecidableEq M] [DecidableEq C] [DecidableEq D]
-    [DecidableEq N] [Fintype K] [Nonempty K] (kdf : K → N → K')
-    (inner : NonceCipher K' M D C N) (validMsg : M → Bool) (validNonce : N → Bool)
-    (adversary : ProbOracleComp
-      (Sum.elim (fun _ : EncQuery M D N => Option C)
-        (fun _ : DecQuery C D N => Option M)) Bool) :
-    ProbComp.eval (PRF.realExperiment kdf (mraeKdfReduction inner validMsg validNonce adversary)) =
-      ProbComp.eval ((derivedKeyCipher kdf inner).mraeRealExperiment (ProbComp.uniform K)
-        validMsg validNonce adversary) := by
-  simp only [PRF.realExperiment, eval_mraeRealExperiment, ProbComp.eval_bind]
-  refine congrArg (PMF.bind (ProbComp.eval (ProbComp.uniform K))) (funext fun k => ?_)
-  exact run_mraeKdfReduction_eq kdf inner validMsg validNonce k adversary
-
-/-- Against `PRF.idealExperiment`, `mraeKdfReduction` reproduces `mraeIndepKeyRealExperiment`
-identically. -/
-theorem eval_prfIdealExperiment_mraeKdfReduction [DecidableEq M] [DecidableEq C] [DecidableEq D]
-    [DecidableEq N] [Fintype N] [Fintype K'] [Nonempty K']
-    (inner : NonceCipher K' M D C N) (validMsg : M → Bool) (validNonce : N → Bool)
-    (adversary : ProbOracleComp
-      (Sum.elim (fun _ : EncQuery M D N => Option C)
-        (fun _ : DecQuery C D N => Option M)) Bool) :
-    ProbComp.eval (PRF.idealExperiment (mraeKdfReduction inner validMsg validNonce adversary)) =
-      ProbComp.eval (mraeIndepKeyRealExperiment inner validMsg validNonce adversary) := by
-  simp only [PRF.idealExperiment, mraeIndepKeyRealExperiment, eval_mraeRealExperiment,
-    ProbComp.eval_bind]
-  refine congrArg (PMF.bind (ProbComp.eval (ProbComp.uniform (N → K')))) (funext fun f => ?_)
-  exact run_mraeKdfReduction_eq (fun (g : N → K') n => g n) inner validMsg validNonce f adversary
-
-/-- **Per-nonce KDF MRAE hop**: reducing `(derivedKeyCipher kdf inner).mraeAdvantage` to the KDF's
-PRF advantage plus the idealized per-nonce independent-key MRAE advantage. -/
-theorem mraeAdvantage_derivedKeyCipher_le_indepKey [DecidableEq M] [DecidableEq C] [DecidableEq D]
-    [DecidableEq N] [Fintype K] [Nonempty K] [Fintype N] [Fintype K'] [Nonempty K']
-    (kdf : K → N → K') (inner : NonceCipher K' M D C N) (sampleCt : M → ProbComp C)
-    (validMsg : M → Bool) (validNonce : N → Bool)
-    (adversary : ProbOracleComp
-      (Sum.elim (fun _ : EncQuery M D N => Option C)
-        (fun _ : DecQuery C D N => Option M)) Bool) :
-    mraeAdvantage (derivedKeyCipher kdf inner) (ProbComp.uniform K) sampleCt validMsg validNonce
-        adversary ≤
-      PRF.advantage kdf (mraeKdfReduction inner validMsg validNonce adversary) +
-        Game.advantage
-          (ProbComp.eval (mraeIndepKeyRealExperiment inner validMsg validNonce adversary))
-          (ProbComp.eval
-            (mraeIdealExperiment (D := D) sampleCt validMsg validNonce adversary)) := by
-  unfold mraeAdvantage PRF.advantage
-  rw [eval_prfRealExperiment_mraeKdfReduction, eval_prfIdealExperiment_mraeKdfReduction]
-  exact Game.advantage_triangle _ _ _
-
-/-- **End-to-end RFC 8452 `AEAD_AES_128_GCM_SIV` per-nonce key-derivation MRAE bound**:
-for any `Q`-query MRAE adversary `A` against `gcmSivCipher128 (fun k => ⇑(P k))`, its MRAE
-advantage is bounded by the master-key PRP advantage of `gcmSivKdf128ToBlockCipher
-(mraeKdfReduction ... A)`, plus the exact `(4 * Q).choose 2 / 2 ^ 128` KDF switching term, plus
-the idealized independent-per-nonce-key SIV MRAE advantage. -/
-theorem mraeAdvantage_gcmSivCipher128_le_indepKey
-    (P : FixedBytes 16 → Equiv.Perm (FixedBytes 16))
-    (sampleCt : List Byte → ProbComp GCMSIVCiphertext)
-    (validMsg : List Byte → Bool) (validNonce : FixedBytes 12 → Bool)
-    {adversary : ProbOracleComp
-      (Sum.elim (fun _ : EncQuery (List Byte) (List Byte) (FixedBytes 12) =>
-          Option GCMSIVCiphertext)
-        (fun _ : DecQuery GCMSIVCiphertext (List Byte) (FixedBytes 12) => Option (List Byte))) Bool}
-    {Q : ℕ} (hQ : adversary.IsQueryBounded Q) :
-    (mraeAdvantage (gcmSivCipher128 (fun k => ⇑(P k))) (ProbComp.uniform (FixedBytes 16))
-        sampleCt validMsg validNonce adversary : ℝ) ≤
-      PRP.advantage P
-          (gcmSivKdf128ToBlockCipher
-            (mraeKdfReduction (gcmSivSingleKeyCipher (fun k => ⇑(P k)))
-              validMsg validNonce adversary)) +
-        ((4 * Q).choose 2 : ℝ) / 2 ^ 128 +
-        Game.advantage
-          (ProbComp.eval (mraeIndepKeyRealExperiment (gcmSivSingleKeyCipher (fun k => ⇑(P k)))
-            validMsg validNonce adversary))
-          (ProbComp.eval (mraeIdealExperiment (D := List Byte) sampleCt validMsg validNonce
-            adversary)) := by
-  have h1 := NNReal.coe_le_coe.mpr (mraeAdvantage_derivedKeyCipher_le_indepKey
-    (gcmSivDeriveKeys128 (fun k => ⇑(P k))) (gcmSivSingleKeyCipher (fun k => ⇑(P k)))
-    sampleCt validMsg validNonce adversary)
-  have h2 := prfAdvantage_gcmSivDeriveKeys128_le P
-    (isQueryBounded_mraeKdfReduction (gcmSivSingleKeyCipher (fun k => ⇑(P k)))
-      validMsg validNonce hQ)
-  rw [NNReal.coe_add] at h1
-  exact h1.trans (add_le_add h2 le_rfl)
-
-/-- **End-to-end RFC 8452 `AEAD_AES_256_GCM_SIV` per-nonce key-derivation MRAE bound**:
-same per-nonce key-derivation reduction with 6 block-cipher calls per nonce and switching term
-`(6 * Q).choose 2 / 2 ^ 128`. -/
-theorem mraeAdvantage_gcmSivCipher256_le_indepKey
-    (P : FixedBytes 32 → Equiv.Perm (FixedBytes 16))
-    (sampleCt : List Byte → ProbComp GCMSIVCiphertext)
-    (validMsg : List Byte → Bool) (validNonce : FixedBytes 12 → Bool)
-    {adversary : ProbOracleComp
-      (Sum.elim (fun _ : EncQuery (List Byte) (List Byte) (FixedBytes 12) =>
-          Option GCMSIVCiphertext)
-        (fun _ : DecQuery GCMSIVCiphertext (List Byte) (FixedBytes 12) => Option (List Byte))) Bool}
-    {Q : ℕ} (hQ : adversary.IsQueryBounded Q) :
-    (mraeAdvantage (gcmSivCipher256 (fun k => ⇑(P k))) (ProbComp.uniform (FixedBytes 32))
-        sampleCt validMsg validNonce adversary : ℝ) ≤
-      PRP.advantage P
-          (gcmSivKdf256ToBlockCipher
-            (mraeKdfReduction (gcmSivSingleKeyCipher (fun k => ⇑(P k)))
-              validMsg validNonce adversary)) +
-        ((6 * Q).choose 2 : ℝ) / 2 ^ 128 +
-        Game.advantage
-          (ProbComp.eval (mraeIndepKeyRealExperiment (gcmSivSingleKeyCipher (fun k => ⇑(P k)))
-            validMsg validNonce adversary))
-          (ProbComp.eval (mraeIdealExperiment (D := List Byte) sampleCt validMsg validNonce
-            adversary)) := by
-  have h1 := NNReal.coe_le_coe.mpr (mraeAdvantage_derivedKeyCipher_le_indepKey
-    (gcmSivDeriveKeys256 (fun k => ⇑(P k))) (gcmSivSingleKeyCipher (fun k => ⇑(P k)))
-    sampleCt validMsg validNonce adversary)
-  have h2 := prfAdvantage_gcmSivDeriveKeys256_le P
-    (isQueryBounded_mraeKdfReduction (gcmSivSingleKeyCipher (fun k => ⇑(P k)))
-      validMsg validNonce hQ)
-  rw [NNReal.coe_add] at h1
-  exact h1.trans (add_le_add h2 le_rfl)
-
-end MRAEReduction
-
 
 end Cslib.Crypto.Protocols.AEAD.Committing

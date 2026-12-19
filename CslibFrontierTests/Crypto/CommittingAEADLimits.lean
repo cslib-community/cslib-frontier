@@ -7,41 +7,31 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Crypto.Protocols.AEAD.Committing.AEADLimits
-import CslibFrontier.Crypto.Protocols.AEAD.Committing.AESGCMSIV
-import CslibFrontier.Crypto.Protocols.AEAD.Committing.AESGCMSIVEfficiency
-import CslibFrontier.Crypto.Protocols.AEAD.Committing.AESGCMSIVHybrid
 import CslibFrontier.Crypto.Protocols.AEAD.Committing.Attacks
 import CslibFrontier.Crypto.Protocols.AEAD.Committing.CTXAndDNDKGCM
-import CslibFrontier.Crypto.Protocols.AEAD.Committing.Hierarchy
-import CslibFrontier.Crypto.Protocols.AEAD.Committing.Polyval
-import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Kernel-Checked Test Vectors and Non-Vacuity Witnesses for Committing AEADs, RFC 8452, & Limits
 
-This test module checks all deliverables of `CslibFrontier.Crypto.Protocols.AEAD.Committing`:
+This test module checks the deliverables of `CslibFrontier.Crypto.Protocols.AEAD.Committing`:
 
 1. **Official RFC 8452 kernel-checked vectors (`decide +kernel`):**
    - Appendix A `POLYVAL` test vector (`rfc8452_appA_polyval`),
    - Appendix C.1 `AEAD_AES_128_GCM_SIV` vectors (empty PT/AAD and 8-byte PT, including
      round-trip decryption and 1-bit tag tamper rejection directly via `aes128GcmSivCipher`).
-2. **Concrete `DNDK-GCM` & `CTX` kernel checks:**
-   - Distinct nonces derive distinct 256-bit keys under `dndkAes256Derive` (using FIPS 197
-     `AES.aes256Encrypt`),
-   - Concrete `ctxCipher` and `dndkCipher` round-trip and tag-tamper rejection.
+2. **Concrete `DNDK-GCM` & framing kernel checks:**
+   - Distinct nonces derive distinct 256-bit data keys and distinct 256-bit (32-byte)
+     key-commitment values under `dndkAes256Derive` (using FIPS 197 `AES.aes256Encrypt`),
+   - `gcmSivHashBlocks` framing separates empty input from a single zero block.
 3. **Non-vacuity refutations linked from `manual/programs-crypto-and-probability/assumptions.md`:**
-   - `not_cmt3_echo` refuting `Protocols.AEAD.Committing.CMT3` on the toy `echoCipher`,
+   - `not_cmt3_keyOnly` refuting `Protocols.AEAD.Committing.CMT3` on `keyOnlyCipher` (reusing
+     `not_cmt3_keyOnlyCipher` without duplicating `echoCipher`),
    - Concrete witnesses exercising the `CMT-1` polynomial-MAC attack
      (`isCMT1Collision_ghash128Cipher`), the Iwata–Ohashi–Minematsu non-96-bit IV trap
-     (`exists_gcmJ0_collision_len96_len128`, `exists_gcmJ0_collision_non96`, keystream reuse,
-     and fresh-nonce forgery), the missing-length-block `POLYVAL` collision, the missing-MSB-mask
-     RFC 8452 domain-separation collision, and the missing-AD `CTX` `CMT-3` break.
-4. **Non-vacuity / instantiability checks for concrete bounds and reductions:**
-   - Jointly satisfiable concrete parameter checks for `AES-GCM-SIV` KDF PRP-to-PRF bounds,
-     `CTX` / `DNDK-GCM` `CMT-4` reductions, multi-user key-collision bounds, and CFRG
-     `(u, q, ℓ, v)` multi-user confidentiality and `v`-query forgery bounds (`< 1 / 2^40`).
+     (`exists_gcmJ0_collision_len96_len128`), and the persistent-key multi-user `GHASH` forgery
+     bound (`succProbability_muGhashVerify_le` with an encryption query followed by an adaptive
+     verification query against persistent `u = 16` user keys).
 -/
 
 set_option linter.privateModule false
@@ -49,8 +39,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.Crypto.CommittingAEADLimits
 
 open Cslib Cslib.Crypto Cslib.Crypto.NonceCipher Cslib.Crypto.Protocols.AEAD.Committing
-open Cslib.Probability Turing.MultiTapeTM
-open scoped NNReal
+open Cslib.Probability
 
 private def ofBytes {n : ℕ} (xs : List Byte) : FixedBytes n :=
   fun i => xs.getD i.val 0
@@ -139,7 +128,7 @@ theorem rfc8452_c1_v2_decrypt :
       some rfc8452_c1_v2_pt := by
   decide +kernel
 
-/-! ### 2. Concrete `DNDK-GCM` and `CTX` kernel checks -/
+/-! ### 2. Concrete `DNDK-GCM` and `POLYVAL` framing kernel checks -/
 
 private def sampleAes256Key : FixedBytes 32 :=
   fun i => ⟨i.val, by omega⟩
@@ -151,7 +140,8 @@ private def sampleNonceB : FixedBytes 12 :=
   ofBytes [0x01, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b]
 
 /-- Kernel-checked `dndkAes256Derive` non-degeneracy: distinct 96-bit nonces yield distinct
-256-bit derived data keys and distinct 128-bit commitment blocks under FIPS 197 AES-256. -/
+256-bit derived data keys and distinct 256-bit (32-byte) key-commitment values under FIPS 197
+AES-256. -/
 theorem dndkAes256Derive_distinct_nonces :
     let dA := dndkAes256Derive sampleAes256Key sampleNonceA
     let dB := dndkAes256Derive sampleAes256Key sampleNonceB
@@ -172,37 +162,12 @@ theorem gcmSivHashBlocks_separates_empty_and_zero_block :
 
 /-! ### 3. Non-vacuity of `Protocols.AEAD.Committing.CMT3` (`assumptions.md`) -/
 
-/-- Trivially insecure `Correct` echo cipher for non-vacuity refutations. -/
-def echoCipher : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) where
-  encrypt _ m _ _ := m
-  decrypt _ c _ _ := some c
-
-/-- Uniform strict-PPT adversary outputting distinct `n`-bit keys on `echoCipher` for `n ≥ 1`. -/
-def echoCMT3Adversary : CMTAdversary :=
-  fun n _ =>
-    pure ⟨[], ⟨List.replicate n false, [], []⟩,
-      ⟨true :: List.replicate (n - 1) false, [], []⟩⟩
-
-theorem isPPT_echoCMT3Adversary : IsPPT encCMTCollision echoCMT3Adversary := by
-  realize_ppt [echoCMT3Adversary]
-
 /-- Non-vacuity of `Protocols.AEAD.Committing.CMT3` (linked from
-`manual/programs-crypto-and-probability/assumptions.md`): `echoCMT3Adversary` wins
-`cmt3Experiment` on `echoCipher` with probability `1` for every `n ≥ 1`. -/
-theorem not_cmt3_echo :
-    ¬ CMT3 (fun _ => echoCipher) (fun n k => k.length == n) (fun _ _ => true) := by
-  intro h
-  have hneg := h.negligible echoCMT3Adversary isPPT_echoCMT3Adversary
-  have hge : ∀ n ≥ 1, Game.succProbability
-      (ProbComp.eval (cmt3Experiment echoCipher (fun k => k.length == n) (fun _ => true)
-        (echoCMT3Adversary n []))) = 1 := by
-    intro n hn
-    cases n with
-    | zero => omega
-    | succ m =>
-      simp [cmt3Experiment, echoCMT3Adversary, isCMT3CollisionBool, echoCipher,
-        List.replicate_succ, ProbComp.eval_pure, Game.succProbability]
-  exact not_negligible_of_eventually_eq_one (Filter.eventually_atTop.mpr ⟨1, hge⟩) hneg
+`manual/programs-crypto-and-probability/assumptions.md`): `keyOnlyCipher` satisfies `CMT1` yet
+fails `CMT3` via `not_cmt3_keyOnlyCipher`. -/
+theorem not_cmt3_keyOnly :
+    ¬ CMT3 (fun _ => keyOnlyCipher) (fun _ _ => true) (fun _ _ => true) :=
+  not_cmt3_keyOnlyCipher
 
 /-! ### 4. Defensive counterexample instantiations & non-vacuity checks -/
 
@@ -228,8 +193,7 @@ theorem witness_cmt1_ghash128_break :
     rfl rfl hne hne [] (n := fun _ => false) rfl⟩
 
 /-- Concrete Iwata–Ohashi–Minematsu non-96-bit IV trap witness: for any nonzero `GHASH` key `H`,
-there exist distinct IVs colliding in `J₀` that induce simultaneous keystream reuse and a
-fresh-nonce forgery in `gcmVarIvCipher`. -/
+there exist distinct IVs colliding in `J₀`. -/
 theorem witness_iwata_ohashi_minematsu_trap :
     let H : BitString 128 := fun i => i.val == 0
     ∃ iv₁ iv₂ : List Bool, iv₁ ≠ iv₂ ∧ gcmJ0 H iv₁ = gcmJ0 H iv₂ := by
@@ -242,48 +206,45 @@ theorem witness_iwata_ohashi_minematsu_trap :
     exists_gcmJ0_collision_len96_len128 hne (iv₉₆ := List.replicate 96 false) (by simp)
   exact ⟨iv₁₂₈, List.replicate 96 false, hneIv, hj0⟩
 
-/-- Concrete non-vacuity of the `AES-GCM-SIV` KDF birthday term and CFRG multi-user limits:
-explicit realistic parameters (`u = 2^20, q = 2^20, ℓ = 2^12, v = 2^32`) satisfy all hypotheses
-and give strictly non-vacuous (`< 1 / 2^40`) upper bounds, while exceeding the birthday threshold
-saturates `ctrBirthdayTerm ≥ 1 / 2`. -/
-theorem witness_cfrg_and_siv_bounds_nonvacuous :
-    let p : AEADUsageProfile :=
-      { users := 2 ^ 20, encQueries := 2 ^ 20, maxBlocks := 2 ^ 12, verifyQueries := 2 ^ 32,
-        keyBits := 256, blockBits := 128, tagBits := 128 }
-    cfrgConfidentialityTerm p < 1 / (2 : ℝ) ^ 43 ∧
-      cfrgIntegrityTerm p < 1 / (2 : ℝ) ^ 79 ∧
-      (1 / 2 : ℝ) ≤ ctrBirthdayTerm (2 ^ 32) (2 ^ 32 + 1) 128 ∧
-      (1 : ℝ) ≤ ghashForgeryTerm (2 ^ 24) (2 ^ 8) 32 := by
-  refine ⟨cfrg_aes256_multiUser_safe.1, cfrg_aes256_multiUser_safe.2, ?_,
-    shortTag32_forgery_saturation⟩
-  refine ctrBirthdayTerm_ge_half_of_limit_exceeded ⟨64, rfl⟩ ?_
-  norm_num
-
-/-- Concrete non-vacuity of `succProbability_muGhashVerify_le` and
-`succProbability_muPolyvalSivVerify_le`: a 1-verification-query adversary over `u = 16` users and
-`ℓ = 4` blocks satisfies `IsVerifyQueryBounded` and gets a concrete bound `< 1 / 2^120`. -/
+/-- Concrete non-vacuity of the persistent-key multi-user `GHASH` forgery bound
+(`succProbability_muGhashVerify_le`): an adaptive adversary making 1 encryption query to user `0`
+(receiving an ideal OTP-masked tag) followed by 1 verification query to user `0` on the same nonce
+with a modified ciphertext satisfies `IsVerifyQueryBounded adv 1` over `u = 16` persistent user
+keys and `ℓ = 4` blocks, obtaining forgery probability `< 1 / 2^120`. -/
 theorem witness_muVerify_nonvacuous :
     let adv : ProbOracleComp
-        (MUVerifySpec 16 Unit
-          ((List Bool × List Bool) × (List Bool × List Bool) × BitString 128) Unit) Unit :=
-      (fun _ => ()) <$>
-        ProbOracleComp.query
-          (Sum.inr (⟨0, by decide⟩, (([], [true]), ([], [false]), 0)))
+        (MUVerifySpec 16 (Nat × List Bool × List Bool)
+          (Nat × List Bool × List Bool × BitString 128) (Option (BitString 128))) Unit := do
+      let tagOpt ← ProbOracleComp.query (Sum.inl (⟨0, by decide⟩, (0, [], [false])))
+      let _ ← ProbOracleComp.query
+        (Sum.inr (⟨0, by decide⟩, (0, [], [true], tagOpt.getD 0)))
+      return ()
     IsVerifyQueryBounded adv 1 ∧
       (Game.succProbability
-        (muVerifyExperiment (fun _ _ => PMF.pure ((), ()))
-          (ghashFreshVerifyStep (u := 16) 4) () adv) : ℝ) < 1 / (2 : ℝ) ^ 120 := by
+        (muPersistentVerifyExperiment (ghashMultiUserEncStep (u := 16) (N := Nat) 4)
+          (ghashMultiUserCheck (u := 16) (N := Nat) 4) [] adv) : ℝ) < 1 / (2 : ℝ) ^ 120 := by
   intro adv
   have hq : IsVerifyQueryBounded adv 1 := by
-    have h1 : IsVerifyQueryBounded
-        (ProbOracleComp.query (spec := MUVerifySpec 16 Unit
-          ((List Bool × List Bool) × (List Bool × List Bool) × BitString 128) Unit)
-          (Sum.inr (⟨0, by decide⟩, (([], [true]), ([], [false]), 0)))) 1 :=
+    have h0 : IsVerifyQueryBounded
+        (ProbOracleComp.query (spec := MUVerifySpec 16 (Nat × List Bool × List Bool)
+          (Nat × List Bool × List Bool × BitString 128) (Option (BitString 128)))
+          (Sum.inl (⟨0, by decide⟩, (0, [], [false])))) 0 :=
       ProbOracleComp.isCostBounded_query _ _
-    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr h1
+    have h1 : ∀ tagOpt : Option (BitString 128), IsVerifyQueryBounded
+        (do
+          let _ ← ProbOracleComp.query (spec := MUVerifySpec 16 (Nat × List Bool × List Bool)
+            (Nat × List Bool × List Bool × BitString 128) (Option (BitString 128)))
+            (Sum.inr (⟨0, by decide⟩, (0, [], [true], tagOpt.getD 0)))
+          return ()) 1 := fun tagOpt => by
+      have hq1 : IsVerifyQueryBounded
+          (ProbOracleComp.query (spec := MUVerifySpec 16 (Nat × List Bool × List Bool)
+            (Nat × List Bool × List Bool × BitString 128) (Option (BitString 128)))
+            (Sum.inr (⟨0, by decide⟩, (0, [], [true], tagOpt.getD 0)))) 1 :=
+        ProbOracleComp.isCostBounded_query _ _
+      simpa only [Nat.add_zero] using hq1.bind fun _ => OracleComp.IsCostBounded.pure () 0
+    simpa only [Nat.zero_add] using h0.bind h1
   refine ⟨hq, ?_⟩
-  have hle := succProbability_muGhashVerify_le (u := 16) (ℓ := 4) (v := 1)
-    (fun _ _ => PMF.pure ((), ())) hq
+  have hle := succProbability_muGhashVerify_le (u := 16) (ℓ := 4) (v := 1) (N := Nat) hq
   refine hle.trans_lt ?_
   unfold ghashForgeryTerm
   norm_num

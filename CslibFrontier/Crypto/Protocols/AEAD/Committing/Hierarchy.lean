@@ -35,7 +35,7 @@ We formalize both the **decryption-based** (`CMTD`-style) collision predicates a
 `encCMT1Experiment`, `encCMT3Experiment`, `encCMT4Experiment`) counterparts, proving:
 
 1. Exact implications `CMT-4 ⇒ CMT-3 ⇒ CMT-1` concretely (`succProbability_cmt1Experiment_le_cmt3`,
-   `succProbability_cmt3Experiment_le_cmt4`) and asymptotically (`CMT4.cmt3`, `CMT3.cmt1`).
+   `succProbability_cmt4Experiment_eq_cmt3`) and asymptotically (`CMT4.cmt3`, `CMT3.cmt1`).
 2. Exact equivalence `CMT-3 ↔ CMT-4` for every deterministic `NonceCipher` in the decryption-based
    formulation (`isCMT3Collision_iff_isCMT4Collision`, `cmt4_iff_cmt3`), and for every `Correct`
    `NonceCipher` in the encryption-based formulation
@@ -77,7 +77,7 @@ We formalize both the **decryption-based** (`CMTD`-style) collision predicates a
 
 * `Cslib.Crypto.Protocols.AEAD.Committing.isCMT3Collision_iff_isCMT4Collision`,
   `Cslib.Crypto.Protocols.AEAD.Committing.succProbability_cmt1Experiment_le_cmt3`,
-  `Cslib.Crypto.Protocols.AEAD.Committing.succProbability_cmt3Experiment_le_cmt4`,
+  `Cslib.Crypto.Protocols.AEAD.Committing.succProbability_cmt4Experiment_eq_cmt3`,
   `Cslib.Crypto.Protocols.AEAD.Committing.CMT4.cmt3`,
   `Cslib.Crypto.Protocols.AEAD.Committing.CMT3.cmt1`,
   `Cslib.Crypto.Protocols.AEAD.Committing.CMT3.cmt4`,
@@ -246,15 +246,6 @@ theorem succProbability_cmt1Experiment_le_cmt3 [DecidableEq K] [DecidableEq D] [
   rw [cmt3Experiment_eq_cmt4Experiment]
   exact succProbability_cmt1Experiment_le_cmt4 E validKey validNonce adversary
 
-/-- Concrete monotonicity bound: `CMT-3` winning probability is at most `CMT-4` winning
-probability. -/
-theorem succProbability_cmt3Experiment_le_cmt4 [DecidableEq K] [DecidableEq D] [DecidableEq N]
-    (E : NonceCipher K M D C N) (validKey : K → Bool) (validNonce : N → Bool)
-    (adversary : ProbComp (CMTCollision K D N C)) :
-    Game.succProbability (ProbComp.eval (cmt3Experiment E validKey validNonce adversary)) ≤
-      Game.succProbability (ProbComp.eval (E.cmt4Experiment validKey validNonce adversary)) := by
-  rw [cmt3Experiment_eq_cmt4Experiment]
-
 /-- Exact equality of `CMT-3` and `CMT-4` decryption-based winning probabilities. -/
 theorem succProbability_cmt4Experiment_eq_cmt3 [DecidableEq K] [DecidableEq D] [DecidableEq N]
     (E : NonceCipher K M D C N) (validKey : K → Bool) (validNonce : N → Bool)
@@ -310,8 +301,8 @@ theorem CMT4.cmt3
   apply CMT3.of_negligible
   intro A hA
   have hneg := h4.negligible A hA
-  negligible using fun n =>
-    succProbability_cmt3Experiment_le_cmt4 (E n) (validKey n) (validNonce n) (A n [])
+  negligible using fun n => (succProbability_cmt4Experiment_eq_cmt3 (E n) (validKey n)
+    (validNonce n) (A n [])).ge
 
 /-- Context commitment (`CMT3`) implies key commitment (`CMT1`). -/
 theorem CMT3.cmt1
@@ -513,6 +504,7 @@ theorem isEncCMT4Collision_iff_isEncCMT3Collision_of_correct {E : NonceCipher K 
 
 /-- Typed encryption-based `CMT-1` experiment. -/
 @[expose]
+-- negative-witness: exempt (encryption-input form proved equivalent to cmt1Experiment)
 def encCMT1Experiment [DecidableEq K] [DecidableEq C]
     (E : NonceCipher K M D C N) (validKey : K → Bool) (validNonce : N → Bool)
     (adversary : ProbComp (CMTEncCollision K M D N)) : ProbComp Bool :=
@@ -520,6 +512,7 @@ def encCMT1Experiment [DecidableEq K] [DecidableEq C]
 
 /-- Typed encryption-based `CMT-3` experiment. -/
 @[expose]
+-- negative-witness: exempt (encryption-input form proved equivalent to cmt3Experiment)
 def encCMT3Experiment [DecidableEq K] [DecidableEq D] [DecidableEq N] [DecidableEq C]
     (E : NonceCipher K M D C N) (validKey : K → Bool) (validNonce : N → Bool)
     (adversary : ProbComp (CMTEncCollision K M D N)) : ProbComp Bool :=
@@ -527,6 +520,7 @@ def encCMT3Experiment [DecidableEq K] [DecidableEq D] [DecidableEq N] [Decidable
 
 /-- Typed encryption-based `CMT-4` experiment. -/
 @[expose]
+-- negative-witness: exempt (encryption-input form proved equivalent to cmt4Experiment)
 def encCMT4Experiment [DecidableEq K] [DecidableEq M] [DecidableEq D] [DecidableEq N]
     [DecidableEq C] (E : NonceCipher K M D C N) (validKey : K → Bool) (validNonce : N → Bool)
     (adversary : ProbComp (CMTEncCollision K M D N)) : ProbComp Bool :=
@@ -781,14 +775,10 @@ theorem cmt1_keyOnlyCipher (validKey validNonce : ℕ → List Bool → Bool) :
     simp [cmt1Experiment, hfalse, ProbComp.eval_map, Game.succProbability]
   negligible using fun n => (hzero n).le
 
-/-- Constant-time PPT adversary breaking `CMT3` on `keyOnlyCipher` using the same key `[]` with two
-distinct associated-data strings `[]` and `[true]`. -/
-@[expose]
-def keyOnlyCMT3Adversary : CMTAdversary :=
+private def keyOnlyCMT3Adversary : CMTAdversary :=
   fun _ _ => pure ⟨delimit [], ⟨[], [], []⟩, ⟨[], [true], []⟩⟩
 
-/-- Strict-PPT certificate for `keyOnlyCMT3Adversary`. -/
-theorem isPPT_keyOnlyCMT3Adversary : IsPPT encCMTCollision keyOnlyCMT3Adversary := by
+private theorem isPPT_keyOnlyCMT3Adversary : IsPPT encCMTCollision keyOnlyCMT3Adversary := by
   realize_ppt [keyOnlyCMT3Adversary]
 
 /-- Strict separation `CMT-1 ⇏ CMT-3`: `keyOnlyCipher` satisfies `CMT1` (`cmt1_keyOnlyCipher`)

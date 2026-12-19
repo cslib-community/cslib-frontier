@@ -13,7 +13,6 @@ public import CslibFrontier.Crypto.Primitives.ByteString.Xor
 public import CslibFrontier.Crypto.Protocols.MAC.GHASH
 public import CslibFrontier.Foundations.FieldTheory.Finite.CodeArithmetic
 public import CslibFrontier.Init
-import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Probability.HashFamily.Transport
 
 /-!
@@ -50,7 +49,6 @@ Using `Cslib.clmul` and `Cslib.GF2Pow128.reduceGf128Code`, our single canonical 
 * `Cslib.Crypto.Protocols.AEAD.Committing.fixedBytes16EquivFin`,
   `Cslib.Crypto.Protocols.AEAD.Committing.fixedBytes16EquivBits`: little-endian bijections
   between `FixedBytes 16`, `Fin (2 ^ 128)`, and `BitString 128`.
-* `Cslib.Crypto.Protocols.AEAD.Committing.xorFixedBytes`: byte-wise XOR on `FixedBytes k`.
 * `Cslib.Crypto.Protocols.AEAD.Committing.polyvalStep`,
   `Cslib.Crypto.Protocols.AEAD.Committing.polyval`: canonical executable RFC 8452 `POLYVAL`.
 * `Cslib.Crypto.Protocols.AEAD.Committing.padBytes16ToBlocks`,
@@ -78,44 +76,7 @@ namespace Cslib.Crypto.Protocols.AEAD.Committing
 open Cslib Cslib.Crypto Cslib.Probability
 open scoped ENNReal
 
-/-! ### 1. Fixed-width byte XOR and 128-bit reversal -/
-
-/-- Byte-wise XOR of two fixed-length byte strings. -/
-@[expose]
-def xorFixedBytes {k : ℕ} (a b : FixedBytes k) : FixedBytes k :=
-  fun i => xorByte (a i) (b i)
-
-/-- `xorFixedBytes` is self-canceling. -/
-@[simp, scoped grind =]
-theorem xorFixedBytes_self {k : ℕ} (a : FixedBytes k) : xorFixedBytes a a = fun _ => 0 := by
-  funext i
-  exact xorByte_self (a i)
-
-/-- `xorFixedBytes` right cancellation. -/
-@[simp, scoped grind =]
-theorem xorFixedBytes_cancel_right {k : ℕ} (a b : FixedBytes k) :
-    xorFixedBytes (xorFixedBytes a b) b = a := by
-  funext i
-  exact xorByte_cancel_right (a i) (b i)
-
-/-- `xorFixedBytes` left cancellation. -/
-@[simp, scoped grind =]
-theorem xorFixedBytes_cancel_left {k : ℕ} (a b : FixedBytes k) :
-    xorFixedBytes a (xorFixedBytes a b) = b := by
-  funext i
-  exact xorByte_cancel_left (a i) (b i)
-
-/-- `xorFixedBytes` is commutative. -/
-theorem xorFixedBytes_comm {k : ℕ} (a b : FixedBytes k) :
-    xorFixedBytes a b = xorFixedBytes b a := by
-  funext i
-  exact xorByte_comm (a i) (b i)
-
-/-- `xorFixedBytes` is associative. -/
-theorem xorFixedBytes_assoc {k : ℕ} (a b c : FixedBytes k) :
-    xorFixedBytes (xorFixedBytes a b) c = xorFixedBytes a (xorFixedBytes b c) := by
-  funext i
-  exact xorByte_assoc (a i) (b i) (c i)
+/-! ### 1. Little-endian `xorFixedBytes` compatibility and 128-bit reversal -/
 
 private theorem testBit_add_mul_256 {a b j : ℕ} (ha : a < 2 ^ 8) :
     (a + 2 ^ 8 * b).testBit j = if j < 8 then a.testBit j else b.testBit (j - 8) := by
@@ -220,22 +181,19 @@ theorem fixedBytes16EquivBits_xorFixedBytes (a b : FixedBytes 16) :
     val_equivFin_fixedBytes16EquivBits, val_equivFin_fixedBytes16EquivBits,
     fixedBytesToNatLE_xorFixedBytes]
 
-/-- Tail-recursive helper reversing the low `n` bits of `x` into `acc`. -/
-@[expose]
-def bitrevNatAux : ℕ → ℕ → ℕ → ℕ
-  | 0, _, acc => acc
-  | n + 1, x, acc => bitrevNatAux n (x >>> 1) ((acc <<< 1) ||| (x &&& 1))
-
 /-- Reverse the low 128 bits of `x` (bit `i` moves to bit `127 - i`). -/
 @[expose]
 def bitrev128Nat (x : ℕ) : ℕ :=
-  bitrevNatAux 128 x 0
+  ((fun p : ℕ × ℕ => (p.1 >>> 1, (p.2 <<< 1) ||| (p.1 &&& 1)))^[128] (x, 0)).2
 
-private theorem bitrevNatAux_lt : ∀ (n k x acc : ℕ), acc < 2 ^ k →
-    bitrevNatAux n x acc < 2 ^ (k + n)
-  | 0, k, _, acc, hacc => by simpa [bitrevNatAux] using hacc
+private abbrev bitrevStep (p : ℕ × ℕ) : ℕ × ℕ :=
+  (p.1 >>> 1, (p.2 <<< 1) ||| (p.1 &&& 1))
+
+private theorem bitrevStep_iterate_lt : ∀ (n k x acc : ℕ), acc < 2 ^ k →
+    (bitrevStep^[n] (x, acc)).2 < 2 ^ (k + n)
+  | 0, k, _, acc, hacc => by simpa using hacc
   | n + 1, k, x, acc, hacc => by
-    unfold bitrevNatAux
+    rw [Function.iterate_succ_apply]
     have hlow : (x &&& 1) < 2 := by
       rw [Nat.and_one_is_mod]
       exact Nat.mod_lt x (by decide)
@@ -247,20 +205,23 @@ private theorem bitrevNatAux_lt : ∀ (n k x acc : ℕ), acc < 2 ^ k →
         have : 2 ^ 1 ≤ 2 ^ (k + 1) := Nat.pow_le_pow_right (by decide) (by omega)
         simpa using this)
       exact Nat.or_lt_two_pow h1 h2
-    simpa [Nat.add_assoc, Nat.add_comm 1 n] using bitrevNatAux_lt n (k + 1) (x >>> 1) _ hstep
+    simpa [bitrevStep, Nat.add_assoc, Nat.add_comm 1 n] using
+      bitrevStep_iterate_lt n (k + 1) (x >>> 1) _ hstep
 
 /-- `bitrev128Nat x` is strictly below `2 ^ 128`. -/
 theorem bitrev128Nat_lt (x : ℕ) : bitrev128Nat x < 2 ^ 128 := by
-  simpa [bitrev128Nat] using bitrevNatAux_lt 128 0 x 0 (by decide)
+  have h := bitrevStep_iterate_lt 128 0 x 0 (by decide)
+  rw [Nat.zero_add] at h
+  exact h
 
 scoped grind_pattern bitrev128Nat_lt => bitrev128Nat x
 
-private theorem testBit_bitrevNatAux : ∀ (n x acc i : ℕ),
-    (bitrevNatAux n x acc).testBit i =
+private theorem testBit_bitrevStep_iterate : ∀ (n x acc i : ℕ),
+    ((bitrevStep^[n] (x, acc)).2).testBit i =
       if i < n then x.testBit (n - 1 - i) else acc.testBit (i - n)
-  | 0, _, acc, i => by simp [bitrevNatAux]
+  | 0, _, acc, i => by simp
   | n + 1, x, acc, i => by
-    rw [bitrevNatAux, testBit_bitrevNatAux n]
+    rw [Function.iterate_succ_apply, bitrevStep, testBit_bitrevStep_iterate n]
     by_cases hin : i < n
     · have h1 : i < n + 1 := by omega
       have h2 : n + 1 - 1 - i = (n - 1 - i) + 1 := by omega
@@ -281,7 +242,9 @@ private theorem testBit_bitrevNatAux : ∀ (n x acc i : ℕ),
 @[simp, scoped grind =]
 theorem testBit_bitrev128Nat (x : ℕ) {i : ℕ} (hi : i < 128) :
     (bitrev128Nat x).testBit i = x.testBit (127 - i) := by
-  simpa [bitrev128Nat, hi] using testBit_bitrevNatAux 128 x 0 i
+  have h := testBit_bitrevStep_iterate 128 x 0 i
+  simp only [hi, ↓reduceIte] at h
+  exact h
 
 /-- `bitrev128Nat` is an involution on codes below `2 ^ 128`. -/
 @[simp, scoped grind =]
@@ -354,17 +317,17 @@ def polyval (H : FixedBytes 16) (blocks : List (FixedBytes 16)) : FixedBytes 16 
   let hRevX := GF2Pow128.reduceGf128Code (clmulFuel 2 (bitrev128Nat (fixedBytesToNatLE H)) 2)
   natToFixedBytesLE 16 (bitrev128Nat (blocks.foldl (polyvalStep hRevX) 0))
 
-private theorem bitrevNatAux_zero : ∀ n, bitrevNatAux n 0 0 = 0
+private theorem bitrevStep_iterate_zero : ∀ n, (bitrevStep^[n] (0, 0)).2 = 0
   | 0 => rfl
   | n + 1 => by
-    unfold bitrevNatAux
-    simpa using bitrevNatAux_zero n
+    rw [Function.iterate_succ_apply]
+    simpa [bitrevStep] using bitrevStep_iterate_zero n
 
 /-- `polyval` on the empty block list is the all-zero 16-byte block. -/
 @[simp, scoped grind =]
 theorem polyval_nil (H : FixedBytes 16) : polyval H [] = fun _ => 0 := by
   funext i
-  have h0 : bitrev128Nat 0 = 0 := bitrevNatAux_zero 128
+  have h0 : bitrev128Nat 0 = 0 := bitrevStep_iterate_zero 128
   simp only [polyval, List.foldl_nil, h0, natToFixedBytesLE, Nat.zero_div, Nat.zero_mod]
   rfl
 
@@ -372,16 +335,14 @@ theorem polyval_nil (H : FixedBytes 16) : polyval H [] = fun _ => 0 := by
 noncomputable abbrev bf128 : BinaryField 128 ≃+ BitString 128 :=
   BinaryField.equivBits (w := 128) (by decide)
 
-/-- The generator `X` in `BinaryField 128` (polynomial code `2`). -/
-noncomputable def bf128X : BinaryField 128 :=
+private noncomputable def bf128X : BinaryField 128 :=
   AdjoinRoot.mk (leastIrreducible 128) (polyOfCode 2)
 
 private theorem val_equivFin_bf128X :
     (BinaryField.equivFin (w := 128) (by decide) bf128X).val = 2 :=
   BinaryField.val_equivFin_mk_polyOfCode (w := 128) (by decide) (by decide)
 
-/-- `bf128X` is nonzero in `BinaryField 128`. -/
-theorem bf128X_ne_zero : bf128X ≠ 0 := by
+private theorem bf128X_ne_zero : bf128X ≠ 0 := by
   intro h
   have hval := congrArg (fun x => (BinaryField.equivFin (w := 128) (by decide) x).val) h
   rw [val_equivFin_bf128X] at hval
@@ -393,7 +354,6 @@ theorem bf128X_ne_zero : bf128X ≠ 0 := by
 
 /-- The key-conjugation bijection `H ↦ bitrev128(H) · X` in `BitString 128` coordinates,
 representing the RFC 8452 Appendix A key map from `POLYVAL` to `GHASH`. -/
-@[expose]
 noncomputable def polyvalKeyToGhashKey : BitString 128 ≃ BitString 128 :=
   bitrev128.toEquiv.trans
     (bf128.symm.toEquiv.trans
@@ -563,6 +523,7 @@ def polyvalBits (H : BitString 128) (blocks : List (FixedBytes 16)) : BitString 
 /-- **RFC 8452 `POLYVAL` is an `ℓ / 2 ^ 128`-XOR-DUF (AXU)** on every injective family of
 `(aad, pt)` pairs shorter than `2 ^ 61` bytes with at most `ℓ` framed blocks (length block
 included). -/
+-- game-spelling: exempt[ennreal-in-signature] (IsDeltaUniversalHash in Universal.lean uses ℝ≥0∞)
 theorem isDeltaUniversalHash_polyvalBits_gcmSivHashBlocks {X : Type*} {ℓ : ℕ}
     (aad pt : X → List Byte) (hinj : ∀ x x', aad x = aad x' → pt x = pt x' → x = x')
     (ha : ∀ x, (aad x).length < 2 ^ 61) (hp : ∀ x, (pt x).length < 2 ^ 61)
@@ -606,6 +567,7 @@ theorem isDeltaUniversalHash_polyvalBits_gcmSivHashBlocks {X : Type*} {ℓ : ℕ
 shorter than `2 ^ 61` bytes with at most `ℓ` framed blocks each and any target 16-byte XOR
 difference `Δ`, under a uniform 16-byte `POLYVAL` key `H`,
 `Pr_H[POLYVAL(H, x₁) ⊕ POLYVAL(H, x₂) = Δ] ≤ ℓ / 2 ^ 128`. -/
+-- game-spelling: exempt[ennreal-in-signature] (toOuterMeasure bound matching IsDeltaUniversalHash)
 theorem prob_polyval_xor_eq_le {ℓ : ℕ} {aad₁ pt₁ aad₂ pt₂ : List Byte}
     (hne : (aad₁, pt₁) ≠ (aad₂, pt₂))
     (ha₁ : aad₁.length < 2 ^ 61) (hp₁ : pt₁.length < 2 ^ 61)
