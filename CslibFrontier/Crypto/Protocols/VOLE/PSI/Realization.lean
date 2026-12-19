@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.VOLE.PSI.Hashed
 public import CslibFrontier.Crypto.Protocols.VOLE.Realization
+public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Crypto.Game.CloseTo.UntilBad
 import CslibFrontier.Languages.Probabilistic.Norm -- shake: keep
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
@@ -26,7 +27,8 @@ Composes the hashed and shuffled VOLE-PSI protocol
 arbitrary transcript-emitting VOLE realization `V : VOLERealization F m TrS TrR` and the ideal
 silent-VOLE (`F_sVOLE`) dealers `fsVoleCorruptSenderIdeal` and `fsVoleCorruptReceiverIdeal` from
 `CslibFrontier.Crypto.Protocols.VOLE.Realization` ([BoyleCouteauGilboaIshaiKohlScholl2019];
-[BoyleCGIKS2019]).
+[BoyleCGIKS2019]). This is an original formalization composing those modules; it does not state a
+numbered theorem of the cited papers.
 
 Party-role alignment follows `Cslib.Crypto.Protocols.VOLE.VOLECorrelation` (`w i = u i * Δ + v i`):
 
@@ -43,11 +45,10 @@ Party-role alignment follows `Cslib.Crypto.Protocols.VOLE.VOLECorrelation` (`w i
 
 For any VOLE realization `V` with correlation-validity failure probability
 `badProb := (ProbComp.eval V.exec).toOuterMeasure {out | ¬ out.corr.Valid}`, intersection recovery
-holds with failure probability and statistical TV distance at most
+holds with failure probability (and, via `closeTo_pure_iff`, statistical TV distance) at most
 `badProb + nY * X.length / |Digest|` over any `[CommRing F]`
-(`hashedVolePSIRealJointOfVole_correct_le`, `hashedVolePSIRealJointOfVole_correct_closeTo`), with
-zero false negatives whenever every supported correlation of `V.exec` is valid
-(`hashedVolePSIRealJointOfVole_no_false_negatives`).
+(`hashedVolePSIRealJointOfVole_correct_le`), with zero false negatives whenever every supported
+correlation of `V.exec` is valid (`hashedVolePSIRealJointOfVole_no_false_negatives`).
 
 ## Scope and limitations
 
@@ -74,11 +75,12 @@ zero false negatives whenever every supported correlation of `V.exec` is valid
   `Cslib.Crypto.Protocols.VOLE.PSI.HashedVolePSIFullSenderView`,
   `Cslib.Crypto.Protocols.VOLE.PSI.HashedVolePSIRealizationExec`: transcript-preserving corrupted
   party views and realization-parameterized joint execution record.
-* `Cslib.Crypto.Protocols.VOLE.PSI.hashedVolePSIOfVoleCore`,
+* `Cslib.Crypto.Protocols.VOLE.PSI.hashedVolePSIOfVoleCoreComp`,
+  `Cslib.Crypto.Protocols.VOLE.PSI.hashedVolePSIOfVoleCore`,
   `Cslib.Crypto.Protocols.VOLE.PSI.hashedVolePSIRealJointOfVole`,
   `Cslib.Crypto.Protocols.VOLE.PSI.hashedVolePSIRealReceiverOfVole`,
-  `Cslib.Crypto.Protocols.VOLE.PSI.hashedVolePSIRealSenderOfVole`: fixed-VOLE core and concrete
-  `VOLERealization` protocol executions.
+  `Cslib.Crypto.Protocols.VOLE.PSI.hashedVolePSIRealSenderOfVole`: fixed-VOLE `ProbComp`/PMF core
+  and concrete `VOLERealization` protocol executions.
 * `Cslib.Crypto.Protocols.VOLE.PSI.hashedVolePSIFsSenderDealerRealReceiver`,
   `Cslib.Crypto.Protocols.VOLE.PSI.hashedVolePSIFsReceiverDealerRealSender`: ideal `F_sVOLE`-dealer
   hybrid executions.
@@ -93,9 +95,8 @@ zero false negatives whenever every supported correlation of `V.exec` is valid
 * `Cslib.Crypto.Protocols.VOLE.PSI.hashedVolePSIOfVoleCore_no_false_negatives`,
   `Cslib.Crypto.Protocols.VOLE.PSI.hashedVolePSIOfVoleCore_correct_le`,
   `Cslib.Crypto.Protocols.VOLE.PSI.hashedVolePSIRealJointOfVole_no_false_negatives`,
-  `Cslib.Crypto.Protocols.VOLE.PSI.hashedVolePSIRealJointOfVole_correct_le`,
-  `Cslib.Crypto.Protocols.VOLE.PSI.hashedVolePSIRealJointOfVole_correct_closeTo`: pure statistical
-  correctness, TV closeness, and zero false negatives for arbitrary `VOLERealization`.
+  `Cslib.Crypto.Protocols.VOLE.PSI.hashedVolePSIRealJointOfVole_correct_le`: pure statistical
+  correctness and zero false negatives for arbitrary `VOLERealization`.
 * `Cslib.Crypto.Protocols.VOLE.PSI.hashedVolePSI_fsVoleReceiver_nprom_bound`,
   `Cslib.Crypto.Protocols.VOLE.PSI.hashedVolePSI_fsVoleSender_nprom_bound`,
   `Cslib.Crypto.Protocols.VOLE.PSI.hashedVolePSI_fsVoleSender_nprom_bound_of_hasSlack`: exact
@@ -158,24 +159,27 @@ structure HashedVolePSIRealizationExec (K F Digest TrS TrR : Type) (m : ℕ) whe
   /-- Declared VOLE receiver transcript (held by the PSI sender, party 1). -/
   receiverTranscript : TrR
 
-/-- Core execution of hashed and shuffled VOLE-PSI conditioned on a fixed VOLE correlation `c`:
-samples `P ← encode Y`, runs the sender and receiver lazy-RO programs against a fresh uniform
-random oracle `H₂`, shuffles the sender tags, and derives the receiver output. -/
+/-- `ProbComp` core execution of hashed and shuffled VOLE-PSI conditioned on a fixed VOLE
+correlation `c`: samples `P ← encode Y`, runs the sender and receiver lazy-RO programs via
+`ProbOracleComp.runState` against a fresh memoized uniform oracle `H₂`, shuffles the sender tags,
+and derives the receiver output. -/
+@[expose] noncomputable def hashedVolePSIOfVoleCoreComp (O : LinearOKVS K F m) (H : K → F)
+    (encode : (Fin nY → K) → ProbComp (Fin m → F)) (Y : Fin nY → K) (X : List K)
+    (c : VOLECorrelation F m) : ProbComp (HashedVolePSIExec K F Digest m) :=
+  let ro := Cslib.memoize fun _ : K × F => ProbComp.uniform Digest
+  do
+    let P ← encode Y
+    let r₁ ← ((senderHashProg O H c P X).runState ro).run []
+    let tags ← shuffleListComp r₁.1
+    let r₂ ← ((receiverEvalProg O c Y).runState ro).run r₁.2
+    return ⟨P, c, tags, hashedVolePSIReceiverOutput tags r₂.1, r₂.2⟩
+
+/-- Core execution distribution of hashed and shuffled VOLE-PSI conditioned on a fixed VOLE
+correlation `c`, obtained by evaluating `hashedVolePSIOfVoleCoreComp`. -/
 @[expose] noncomputable def hashedVolePSIOfVoleCore (O : LinearOKVS K F m) (H : K → F)
     (encode : (Fin nY → K) → ProbComp (Fin m → F)) (Y : Fin nY → K) (X : List K)
     (c : VOLECorrelation F m) : PMF (HashedVolePSIExec K F Digest m) :=
-  let runRO {α : Type} (prog : ProbOracleComp (fun _ : K × F => Digest) α)
-      (cache : List ((K × F) × Digest)) : ProbComp (α × List ((K × F) × Digest)) :=
-    (OracleComp.interpret
-      (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifFin n))
-        (Cslib.memoize fun _ : K × F => ProbComp.uniform Digest))
-      prog).run cache
-  ProbComp.eval do
-    let P ← encode Y
-    let r₁ ← runRO (senderHashProg O H c P X) []
-    let tags ← shuffleListComp r₁.1
-    let r₂ ← runRO (receiverEvalProg O c Y) r₁.2
-    return ⟨P, c, tags, hashedVolePSIReceiverOutput tags r₂.1, r₂.2⟩
+  ProbComp.eval (hashedVolePSIOfVoleCoreComp (Digest := Digest) O H encode Y X c)
 
 private theorem hashedVolePSIOfVoleCore_eq (O : LinearOKVS K F m) (H : K → F)
     (encode : (Fin nY → K) → ProbComp (Fin m → F)) (Y : Fin nY → K) (X : List K)
@@ -188,8 +192,9 @@ private theorem hashedVolePSIOfVoleCore_eq (O : LinearOKVS K F m) (H : K → F)
             (ProbOracleComp.runWith (Cslib.memoize fun _ : K × F => PMF.uniformOfFintype Digest)
                 (receiverEvalProg O c Y) r₁.2).map fun r₂ =>
               ⟨P, c, tags, hashedVolePSIReceiverOutput tags r₂.1, r₂.2⟩ := by
-  simp only [hashedVolePSIOfVoleCore, pmf_norm, ProbOracleComp.eval_run_interpret_eq_runWith,
-    ProbComp.eval_memoize, ProbComp.eval_uniform, eval_shuffleListComp, PMF.map]
+  simp only [hashedVolePSIOfVoleCore, hashedVolePSIOfVoleCoreComp, pmf_norm,
+    ProbOracleComp.eval_runState, ProbComp.eval_memoize, ProbComp.eval_uniform,
+    eval_shuffleListComp, PMF.map]
 
 /-- `hashedVolePSIRealJoint` is `hashedVolePSIOfVoleCore` averaged over `voleIdealDist F m`. -/
 theorem hashedVolePSIRealJoint_eq_bind_core [Fintype F] (O : LinearOKVS K F m) (H : K → F)
@@ -272,8 +277,7 @@ dealer `fsVoleCorruptReceiverIdeal F simR`. -/
     return ⟨⟨X, (Δ, out.w), A⟩, out.transcript⟩
 
 /-- Explicit transcript-preserving NPROM simulator for corrupt receiver (party 0): samples
-`P ← encode Y`, runs `simS` to obtain `(u, v, trS)`, queries `H₂` on `Y`, collects intersection
-digests, pads with fresh uniform digests without querying `H₂`, and shuffles uniformly. -/
+`P ← encode Y`, runs `simS` to obtain `(u, v, trS)`, and runs `hashedVolePSIReceiverSimFixed`. -/
 @[expose] noncomputable def hashedVolePSIFullReceiverSim {TrS : Type} (O : LinearOKVS K F m)
     (encode : (Fin nY → K) → ProbComp (Fin m → F))
     (simS : ProbComp (VOLESenderSimOut F m TrS)) :
@@ -282,15 +286,7 @@ digests, pads with fresh uniform digests without querying `H₂`, and shuffles u
   sim Y inter nX := do
     let P ← ProbOracleComp.sample (encode Y)
     let out ← ProbOracleComp.sample simS
-    let base ← (do
-      let _ ← receiverEvalProg O (voleSample out.u out.v 0) Y
-      let interList := ((List.finRange nY).map Y).dedup.filter fun y => y ∈ inter
-      let interTags ← interList.mapM fun y =>
-        ProbOracleComp.query (spec := fun _ : K × F => Digest) (y, O.decode out.v y)
-      let dummyTags ← ProbOracleComp.sample
-        (OracleComp.replicate (nX - interList.length) (ProbComp.uniform Digest))
-      let tags ← ProbOracleComp.sample (shuffleListComp (interTags ++ dummyTags))
-      return (⟨Y, P, (out.u, out.v), tags⟩ : HashedVolePSIReceiverView K F Digest m nY))
+    let base ← hashedVolePSIReceiverSimFixed O Y inter nX P out.u out.v
     return ⟨base, out.transcript⟩
 
 end Definitions
@@ -369,21 +365,6 @@ theorem hashedVolePSIRealJointOfVole_correct_le {TrS TrR : Type}
     fun out _ hgood => ?_
   rw [PMF.toOuterMeasure_map_apply]
   exact hashedVolePSIOfVoleCore_correct_le O H encode Y X (not_not.mp hgood) hEnc
-
-/-- **Statistical TV correctness for an arbitrary VOLE realization:** the receiver output marginal
-of `hashedVolePSIRealJointOfVole` is `(badProb + nY * X.length / |Digest|)`-close to the exact
-ideal intersection `PMF.pure (X ∩ Y)`. -/
-theorem hashedVolePSIRealJointOfVole_correct_closeTo {TrS TrR : Type}
-    (V : VOLERealization F m TrS TrR) (O : LinearOKVS K F m) (H : K → F)
-    (encode : (Fin nY → K) → ProbComp (Fin m → F)) (Y : Fin nY → K) (X : List K)
-    (hEnc : ∀ P ∈ (ProbComp.eval (encode Y)).support, ∀ b, O.decode P (Y b) = H (Y b)) :
-    let badProb := (ProbComp.eval V.exec).toOuterMeasure {out | ¬ out.corr.Valid}
-    CloseTo
-      ((hashedVolePSIRealJointOfVole (Digest := Digest) V O H encode Y X).map (·.base.out))
-      (PMF.pure (X.toFinset ∩ Finset.univ.image Y))
-      (badProb + (nY * X.length : ℝ≥0∞) / Fintype.card Digest) := by
-  rw [closeTo_pure_iff, PMF.toOuterMeasure_map_apply]
-  exact hashedVolePSIRealJointOfVole_correct_le V O H encode Y X hEnc
 
 /-- Replacing `e.out` with the exact ideal intersection in any valid-support VOLE-correlation
 distribution moves any view-and-cache projection by at most `nY * X.length / |Digest|`. -/
@@ -555,17 +536,17 @@ theorem hashedVolePSI_fsVoleSender_nprom_bound {TrS : Type}
   let D' : TrS → HashedVolePSIReceiverView K F Digest m nY × (Finset K × PUnit) →
       ProbOracleComp (fun _ : K × F => Digest) Bool :=
     fun trS r => D (⟨r.1, trS⟩, r.2)
-  let d0 : Digest := Classical.arbitrary Digest
+  let idealOut : Finset K × PUnit.{1} := (X.toFinset ∩ Finset.univ.image Y, PUnit.unit)
   have hmid_eq :
       Game.runOracleDistinguisher (Cslib.memoize dist)
           ((ProbComp.eval (fsVoleCorruptSenderIdeal F simS)).bind fun (c, trS) =>
             (hashedVolePSIOfVoleCore (Digest := Digest) O H encode Y X c).map fun e =>
-              ((proj e trS, (X.toFinset ∩ Finset.univ.image Y, PUnit.unit)), e.cache)) D =
+              ((proj e trS, idealOut), e.cache)) D =
         (ProbComp.eval (encode Y)).bind fun P =>
           (ProbComp.eval simS).bind fun out =>
             (PMF.uniformOfFintype F).bind fun Δ =>
               hashedVolePSISenderMidGame O H Y X P out.u out.v Δ (D' out.transcript) := by
-    simp only [Game.runOracleDistinguisher, hashedVolePSIOfVoleCore_eq, proj,
+    simp only [Game.runOracleDistinguisher, hashedVolePSIOfVoleCore_eq, proj, idealOut,
       fsVoleCorruptSenderIdeal, hashedVolePSISenderMidGame, D', VOLECorrelation.senderView,
       voleSample, ProbComp.eval_uniform, pmf_norm, Function.comp_def]
     pmf_swap
@@ -574,27 +555,24 @@ theorem hashedVolePSI_fsVoleSender_nprom_bound {TrS : Type}
         (hashedVolePSIFullReceiverSim (Digest := Digest) O encode simS) Y X) D =
       (ProbComp.eval (encode Y)).bind fun P =>
         (ProbComp.eval simS).bind fun out =>
-          hashedVolePSISenderSimAnswer O Y X P out.u out.v d0 (D' out.transcript) := by
+          (ProbOracleComp.runWith (Cslib.memoize dist)
+            (hashedVolePSIReceiverSimFixed O Y (X.toFinset ∩ Finset.univ.image Y) X.length
+              P out.u out.v) []).bind fun r =>
+            (ProbOracleComp.runWith (Cslib.memoize dist)
+              (D' out.transcript (r.1, idealOut)) r.2).map Prod.fst := by
     simp only [Game.runOracleDistinguisher, MPC.twoPartyIdealPROM, MPC.NPROMSimulator.toPROM,
       ProbOracleComp.runWith_map, Prod.map, hashedVolePSIFunctionality,
-      hashedVolePSIFullReceiverSim, MPC.twoPartyTuple_zero, ProbComp.eval_pure, pmf_norm,
-      Function.comp_def, List.append_nil, id_eq]
-    rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, PMF.bind_map, PMF.bind_bind]
-    refine congrArg (PMF.bind _) (funext fun P => ?_)
-    dsimp only [Function.comp_def]
-    rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, PMF.bind_map, PMF.bind_bind]
-    refine congrArg (PMF.bind _) (funext fun out => ?_)
-    dsimp only [Function.comp_def]
-    rw [ProbOracleComp.runWith_bind, PMF.bind_bind]
-    simp only [ProbOracleComp.runWith_pure, PMF.pure_bind]
-    exact hashedVolePSI_sender_sim_fixed_eq O Y X P out.u out.v d0 hXnd (D' out.transcript)
+      hashedVolePSIFullReceiverSim, MPC.twoPartyTuple_zero, ProbComp.eval_pure,
+      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, ProbOracleComp.runWith_pure,
+      D', idealOut, pmf_norm, Function.comp_def, List.append_nil, id_eq]
+    rfl
   rw [Game.advantage_comm, ← Game.closeTo_iff_advantage_le, hmid_eq, hsim_eq]
   let badP : Set (Fin m → F) := {P | ∃ x ∈ X, x ∉ Finset.univ.image Y ∧ O.decode P x = H x}
   let δ : ℝ≥0∞ := (((qD : ℝ≥0) / Fintype.card F : ℝ≥0) : ℝ≥0∞)
   refine (CloseTo.bind_of_bad (ProbComp.eval (encode Y)) badP (δ := δ) fun P hP hgood =>
     CloseTo.bind_right (ProbComp.eval simS) fun out _ => ?_).mono ?_
   · simpa [δ, ENNReal.coe_div (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)] using
-      hashedVolePSI_sender_fixed_closeTo O H Y X P out.u out.v d0 hXnd (hEnc P hP)
+      hashedVolePSI_sender_fixed_closeTo O H Y X P out.u out.v hXnd (hEnc P hP)
         (fun x hx hnot heq => hgood ⟨x, hx, hnot, heq⟩) (D' out.transcript) (fun _ => hD _)
   · rw [ENNReal.coe_add, add_comm]
     exact add_le_add le_rfl hColl
@@ -623,7 +601,7 @@ theorem hashedVolePSI_fsVoleSender_nprom_bound_of_hasSlack {TrS : Type}
   have h := hashedVolePSI_fsVoleSender_nprom_bound (Digest := Digest) simS O H
     (fun Y => encodeComp (O.rowMatrix Y) (Rinv Y) (H ∘ Y))
     (fun _ X => (X.length : ℝ≥0) / Fintype.card F) Y X
-    ⟨hXnd, hEnc, hashedVolePSI_encodeComp_collision_le O hSlack Rinv H Y X⟩ qD D hD
+    ⟨hXnd, hEnc, hashedVolePSI_encodeComp_collision_le O hSlack (Rinv Y) H Y X⟩ qD D hD
   refine h.trans_eq ?_
   dsimp only
   rw [add_assoc, ← add_div, Nat.cast_add]
@@ -634,40 +612,6 @@ end FsVoleSenderPrivacy
 
 section VoleRealizationLifts
 
-private noncomputable def runMemoizeUniformComp {Q G α : Type} [BEq Q] [Fintype G] [Nonempty G]
-    (prog : ProbOracleComp (fun _ : Q => G) α) (cache : List (Q × G)) :
-    ProbComp (α × List (Q × G)) :=
-  (OracleComp.interpret
-    (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifFin n))
-      (Cslib.memoize fun _ : Q => ProbComp.uniform G))
-    prog).run cache
-
-private theorem eval_runMemoizeUniformComp {Q G α : Type} [BEq Q] [Fintype G] [Nonempty G]
-    (prog : ProbOracleComp (fun _ : Q => G) α) (cache : List (Q × G)) :
-    ProbComp.eval (runMemoizeUniformComp prog cache) =
-      ProbOracleComp.runWith (Cslib.memoize fun _ : Q => PMF.uniformOfFintype G) prog cache := by
-  rw [runMemoizeUniformComp, ProbOracleComp.eval_run_interpret_eq_runWith]
-  simp only [ProbComp.eval_memoize, ProbComp.eval_uniform]
-
-private noncomputable def hashedVolePSIOfVoleCoreComp {K F Digest : Type} [DecidableEq K]
-    [CommRing F] [DecidableEq F] [Fintype Digest] [Nonempty Digest] [DecidableEq Digest]
-    {m nY : ℕ} (O : LinearOKVS K F m) (H : K → F)
-    (encode : (Fin nY → K) → ProbComp (Fin m → F)) (Y : Fin nY → K) (X : List K)
-    (c : VOLECorrelation F m) : ProbComp (HashedVolePSIExec K F Digest m) := do
-  let P ← encode Y
-  let r₁ ← runMemoizeUniformComp (senderHashProg O H c P X) []
-  let tags ← shuffleListComp r₁.1
-  let r₂ ← runMemoizeUniformComp (receiverEvalProg O c Y) r₁.2
-  return ⟨P, c, tags, hashedVolePSIReceiverOutput tags r₂.1, r₂.2⟩
-
-private theorem eval_hashedVolePSIOfVoleCoreComp {K F Digest : Type} [DecidableEq K] [CommRing F]
-    [DecidableEq F] [Fintype Digest] [Nonempty Digest] [DecidableEq Digest] {m nY : ℕ}
-    (O : LinearOKVS K F m) (H : K → F) (encode : (Fin nY → K) → ProbComp (Fin m → F))
-    (Y : Fin nY → K) (X : List K) (c : VOLECorrelation F m) :
-    ProbComp.eval (hashedVolePSIOfVoleCoreComp (Digest := Digest) O H encode Y X c) =
-      hashedVolePSIOfVoleCore O H encode Y X c :=
-  rfl
-
 private noncomputable def voleDistTail {K F Digest View Tr : Type} [DecidableEq K] [CommRing F]
     [DecidableEq F] [Fintype Digest] [Nonempty Digest] [DecidableEq Digest] {m nY : ℕ}
     (O : LinearOKVS K F m) (H : K → F) (encode : (Fin nY → K) → ProbComp (Fin m → F))
@@ -676,7 +620,8 @@ private noncomputable def voleDistTail {K F Digest View Tr : Type} [DecidableEq 
     (D : View × (Finset K × PUnit) → ProbOracleComp (fun _ : K × F => Digest) Bool) :
     VOLECorrelation F m × Tr → ProbComp Bool := fun (c, tr) => do
   let e ← hashedVolePSIOfVoleCoreComp (Digest := Digest) O H encode Y X c
-  let res ← runMemoizeUniformComp (D (proj e tr, (e.out, PUnit.unit))) e.cache
+  let res ← ((D (proj e tr, (e.out, PUnit.unit))).runState
+    (Cslib.memoize fun _ : K × F => ProbComp.uniform Digest)).run e.cache
   return res.1
 
 private theorem eval_voleDistTail {K F Digest View Tr : Type} [DecidableEq K] [CommRing F]
@@ -692,8 +637,9 @@ private theorem eval_voleDistTail {K F Digest View Tr : Type} [DecidableEq K] [C
         ((ProbComp.eval μ).bind fun (c, tr) =>
           (hashedVolePSIOfVoleCore (Digest := Digest) O H encode Y X c).map fun e =>
             ((proj e tr, (e.out, PUnit.unit)), e.cache)) D := by
-  simp only [voleDistTail, Game.runOracleDistinguisher, pmf_norm,
-    eval_hashedVolePSIOfVoleCoreComp, eval_runMemoizeUniformComp, Function.comp_def, PMF.map]
+  simp only [voleDistTail, hashedVolePSIOfVoleCore, Game.runOracleDistinguisher, pmf_norm,
+    ProbOracleComp.eval_runState, ProbComp.eval_memoize, ProbComp.eval_uniform, Function.comp_def,
+    PMF.map]
 
 private theorem oracleDistAdvantage_le_of_voleHybrid {K F Digest Tr View : Type} [DecidableEq K]
     [CommRing F] [DecidableEq F] [Fintype Digest] [Nonempty Digest] [DecidableEq Digest]
@@ -728,10 +674,11 @@ private theorem oracleDistAdvantage_le_of_voleHybrid {K F Digest Tr View : Type}
       (hashedVolePSIOfVoleCore (Digest := Digest) O H encode Y X c).map fun e =>
         ((proj e tr, (e.out, PUnit.unit)), e.cache)) D] using [h2, h1]
 
-/-- **Corrupt-sender (receiver-privacy) NPROM composition for any `VOLERealization`:** over any
-finite commutative ring `F`, replacing ideal `F_sVOLE` with any `V : VOLERealization F m TrS TrR`
-whose `fsVoleCorruptReceiverAdvantage` against `simR` is at most `εV` yields concrete NPROM
-distinguishing advantage at most `εV + nY * X.length / |Digest|`. -/
+/-- **Statistical (all-distinguisher) corrupt-sender (receiver-privacy) NPROM composition for any
+`VOLERealization`:** over any finite commutative ring `F`, replacing ideal `F_sVOLE` with any
+`V : VOLERealization F m TrS TrR` whose `fsVoleCorruptReceiverAdvantage` against `simR` is at most
+`εV` for every `ProbComp Bool` distinguisher `D'` yields concrete NPROM distinguishing advantage at
+most `εV + nY * X.length / |Digest|`. -/
 theorem hashedVolePSI_of_vole_receiver_nprom_bound {K F Digest TrS TrR : Type}
     [DecidableEq K] [CommRing F] [Fintype F] [DecidableEq F]
     [Fintype Digest] [Nonempty Digest] [DecidableEq Digest] {m nY : ℕ}
@@ -764,11 +711,12 @@ theorem hashedVolePSI_of_vole_receiver_nprom_bound {K F Digest TrS TrR : Type}
   simpa only [realVole, hashedVolePSIRealSenderOfVole, hashedVolePSIRealJointOfVole, proj,
     pmf_norm] using h
 
-/-- **Corrupt-receiver (sender-privacy) NPROM composition for any `VOLERealization` (general
-encoder):** over any finite field `F`, replacing ideal `F_sVOLE` with any
-`V : VOLERealization F m TrS TrR` whose `fsVoleCorruptSenderAdvantage` against `simS` is at most
-`εV` yields concrete NPROM distinguishing advantage at most
-`εV + (nY * X.length / |Digest| + qD / |F| + εColl Y X)` (with zero marginal-`v` penalty). -/
+/-- **Statistical (all-distinguisher) corrupt-receiver (sender-privacy) NPROM composition for any
+`VOLERealization` (general encoder):** over any finite field `F`, replacing ideal `F_sVOLE` with
+any `V : VOLERealization F m TrS TrR` whose `fsVoleCorruptSenderAdvantage` against `simS` is at
+most `εV` for every `ProbComp Bool` distinguisher `D'` yields concrete NPROM distinguishing
+advantage at most `εV + (nY * X.length / |Digest| + qD / |F| + εColl Y X)` (with zero marginal-`v`
+penalty). -/
 theorem hashedVolePSI_of_vole_sender_nprom_bound {K F Digest TrS TrR : Type}
     [DecidableEq K] [Field F] [Fintype F] [DecidableEq F]
     [Fintype Digest] [Nonempty Digest] [DecidableEq Digest] {m nY : ℕ}
@@ -808,9 +756,10 @@ theorem hashedVolePSI_of_vole_sender_nprom_bound {K F Digest TrS TrR : Type}
   simpa only [realVole, hashedVolePSIRealReceiverOfVole, hashedVolePSIRealJointOfVole, proj,
     pmf_norm] using h
 
-/-- **Corrupt-receiver (sender-privacy) NPROM composition for any `VOLERealization` with a slack
-OKVS (`OKVS.encodeComp`):** discharges the non-member decode-collision premise via `O.HasSlack nY`,
-yielding concrete NPROM distinguishing advantage at most
+/-- **Statistical (all-distinguisher) corrupt-receiver (sender-privacy) NPROM composition for any
+`VOLERealization` with a slack OKVS (`OKVS.encodeComp`):** given an all-distinguisher `F_sVOLE`
+bound `hV`, discharges the non-member decode-collision premise via `O.HasSlack nY`, yielding
+concrete NPROM distinguishing advantage at most
 `εV + (nY * X.length / |Digest| + (qD + X.length) / |F|)`. -/
 theorem hashedVolePSI_of_vole_sender_nprom_bound_of_hasSlack {K F Digest TrS TrR : Type}
     [DecidableEq K] [Field F] [Fintype F] [DecidableEq F]
@@ -838,7 +787,7 @@ theorem hashedVolePSI_of_vole_sender_nprom_bound_of_hasSlack {K F Digest TrS TrR
   have h := hashedVolePSI_of_vole_sender_nprom_bound (Digest := Digest) V simS hV O H
     (fun Y => encodeComp (O.rowMatrix Y) (Rinv Y) (H ∘ Y))
     (fun _ X => (X.length : ℝ≥0) / Fintype.card F) Y X
-    ⟨hXnd, hEnc, hashedVolePSI_encodeComp_collision_le O hSlack Rinv H Y X⟩ qD D hD
+    ⟨hXnd, hEnc, hashedVolePSI_encodeComp_collision_le O hSlack (Rinv Y) H Y X⟩ qD D hD
   refine h.trans_eq ?_
   dsimp only
   rw [add_assoc, ← add_div, Nat.cast_add]
@@ -927,8 +876,9 @@ private example :
     rw [fsVoleCorruptSenderAdvantage, heq, Game.advantage_self]
   refine ⟨fun _ he => hashedVolePSIRealJointOfVole_no_false_negatives (Digest := Fin 32) V O H
       encode Y X hValid hEnc he,
-    by simpa only [hBad, zero_add, Nat.cast_ofNat] using
-        hashedVolePSIRealJointOfVole_correct_closeTo (Digest := Fin 32) V O H encode Y X hEnc,
+    by rw [closeTo_pure_iff, PMF.toOuterMeasure_map_apply]
+       exact (hashedVolePSIRealJointOfVole_correct_le (Digest := Fin 32) V O H encode Y X
+         hEnc).trans_eq (by simp only [hBad, zero_add, Nat.cast_ofNat]),
     hashedVolePSI_of_vole_receiver_nprom_bound (Digest := Fin 32) V simR hV_R O H encode Y X
       hEnc 1,
     hashedVolePSI_of_vole_sender_nprom_bound_of_hasSlack (Digest := Fin 32) V simS hV_S O
@@ -999,10 +949,14 @@ private example :
       norm_num
     rw [h14, h38, h432, ← ENNReal.coe_add]
     exact_mod_cast (by norm_num : (1 / 4 : ℝ≥0) + 4 / 32 = 3 / 8)
-  have htv := hashedVolePSIRealJointOfVole_correct_closeTo (Digest := Fin 32) V O H encode Y X hEnc
-  dsimp only at htv
-  rw [show (ProbComp.eval V.exec).toOuterMeasure {out | ¬ out.corr.Valid} = badProb from rfl,
-    hBad, Nat.cast_ofNat, hsum] at htv
+  have htv : CloseTo
+      ((hashedVolePSIRealJointOfVole (Digest := Fin 32) V O H encode Y X).map (·.base.out))
+      (PMF.pure (X.toFinset ∩ Finset.univ.image Y)) (3 / 8 : ℝ≥0∞) := by
+    rw [closeTo_pure_iff, PMF.toOuterMeasure_map_apply]
+    exact (hashedVolePSIRealJointOfVole_correct_le (Digest := Fin 32) V O H encode Y X
+      hEnc).trans_eq (by
+        rw [show (ProbComp.eval V.exec).toOuterMeasure {out | ¬ out.corr.Valid} = badProb from rfl,
+          hBad, Nat.cast_ofNat, hsum])
   refine ⟨?_, by rw [hBad], htv, ?_⟩
   · rw [hBad, h14, ← ENNReal.coe_zero, ENNReal.coe_lt_coe]
     norm_num
