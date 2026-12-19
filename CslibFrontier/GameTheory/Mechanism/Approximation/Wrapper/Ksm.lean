@@ -7,9 +7,13 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.GameTheory.Mechanism.Approximation.Wrapper.LocalApprox
+public import CslibFrontier.GameTheory.Mechanism.Approximation.Wrapper.Basic
+public import Mathlib.Algebra.Order.Archimedean.Real.Basic
+public import Mathlib.Algebra.Order.Floor.Ring
 public import Mathlib.Data.Finset.Sort
+public import Mathlib.Data.Nat.Log
 import CslibFrontier.GameTheory.Mechanism.Approximation.Wrapper.Internal
+import CslibFrontier.GameTheory.Mechanism.Approximation.Wrapper.LocalApprox
 import Mathlib.Algebra.BigOperators.Ring.Finset
 
 /-!

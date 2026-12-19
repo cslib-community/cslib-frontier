@@ -8,9 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.Mechanism.Approximation.Wrapper.Basic
-public import Mathlib.Algebra.Order.Archimedean.Real.Basic
-public import Mathlib.Algebra.Order.Floor.Ring
-public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Data.Finset.SumSubadd
 import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import CslibFrontier.Tactic.LinarithCast
@@ -18,9 +15,8 @@ import CslibFrontier.Tactic.LinarithCast
 /-!
 # Shared Internal Lemmas for Iterative Wrapper Mechanisms
 
-Private implementation substrate shared across `Wrapper.LocalApprox`, `Wrapper.Ksm`,
-`Wrapper.OneCa`, and the barrel `Wrapper` (imported privately so none of these helpers leak into
-the public API).
+Private implementation substrate shared across `Wrapper.LocalApprox`, `Wrapper.Ksm`, and
+`Wrapper.OneCa` (imported privately so none of these helpers leak into the public API).
 -/
 
 public section
@@ -150,7 +146,8 @@ theorem wrapperState_succ_bundle {j : ℕ} (hnotT : ¬ TerminatedAt P σ j) :
     (wrapperState P σ (j + 1)).bundle = (wrapperProcRes P σ j).2 :=
   congrArg WrapperState.bundle (wrapperState_succ_eq hnotT)
 
-private theorem wrapperState_succ_val {j : ℕ} (hnotT : ¬ TerminatedAt P σ j) (i : N) :
+/-- Bid update equation for player `i` at a non-terminated iteration `j`. -/
+theorem wrapperState_succ_val {j : ℕ} (hnotT : ¬ TerminatedAt P σ j) (i : N) :
     (wrapperState P σ (j + 1)).val i =
       if i ∈ (wrapperProcRes P σ j).1 ∪ (wrapperState P σ j).losers then (wrapperState P σ j).val i
       else if wrapperChoose P σ i j then 2 * (wrapperState P σ j).val i else 0 :=
@@ -169,7 +166,8 @@ theorem wrapperState_succ_val_of_notMem {j : ℕ} (hnotT : ¬ TerminatedAt P σ 
       if wrapperChoose P σ i j then 2 * (wrapperState P σ j).val i else 0 :=
   (wrapperState_succ_val hnotT i).trans (ite_eq_right hi)
 
-private theorem terminatedAt_mono {j k : ℕ} (h : TerminatedAt P σ j) (hjk : j ≤ k) :
+/-- Termination persists across all subsequent iterations. -/
+theorem terminatedAt_mono {j k : ℕ} (h : TerminatedAt P σ j) (hjk : j ≤ k) :
     TerminatedAt P σ k := by
   induction k, hjk using Nat.le_induction with
   | base => exact h
@@ -211,7 +209,8 @@ theorem losers_mono (P : WrapperProc N M Strat) (σ : N → Strat) {j k : ℕ} (
     (wrapperState P σ j).losers ⊆ (wrapperState P σ k).losers :=
   monotone_nat_of_le_succ (losers_subset_succ P σ) hjk
 
-private theorem val_succ_of_not_mem_losers {j : ℕ} (hnotT : ¬ TerminatedAt P σ j) {i : N}
+/-- A player who does not retire at iteration `j + 1` keeps or doubles her bid. -/
+theorem val_succ_of_not_mem_losers {j : ℕ} (hnotT : ¬ TerminatedAt P σ j) {i : N}
     (hi : i ∉ (wrapperState P σ (j + 1)).losers) :
     (wrapperState P σ j).val i ≤ (wrapperState P σ (j + 1)).val i ∧
       (i ∉ (wrapperState P σ (j + 1)).winners →
@@ -423,78 +422,6 @@ theorem utility_le_zero_of_step_divergence {σ₁ σ₂ : N → Strat} {p : Sing
     hge hch (Bool.eq_false_iff.2 fun h => hi_div.2 ?_)
   rw [hch, wrapperChoose, wrapperPast, wrapperState, ← hj_eq, hres₂]
   exact h.symm
-
-/-! ### Internal Proof of Lemma 12.38 (`termRound_le_of_isProperOn_aux`) -/
-
-private theorem val_zero_or_pow_two (j : ℕ) (i : N) :
-    (wrapperState P σ j).val i = 0 ∨ ∃ k, (wrapperState P σ j).val i = 2 ^ k :=
-  wrapperState_ind (Q := fun st => st.val i = 0 ∨ ∃ k, st.val i = 2 ^ k) (Or.inr ⟨0, rfl⟩)
-    (fun m ht ih => by
-      rw [wrapperState_succ_val ht i]
-      split_ifs
-      · exact ih
-      · exact ih.elim (fun _ => Or.inl (by omega)) fun ⟨k, hk⟩ =>
-          Or.inr ⟨k + 1, by rw [hk, pow_succ, mul_comm]⟩
-      · exact Or.inl rfl) j
-
-/-- Internal proof of Lemma 12.38 ([Lavi2007], §12.5, p. 323) via the doubling-product invariant
-`2 ^ t ≤ val t i₁ * val t i₂`. -/
-theorem termRound_le_of_isProperOn_aux {v_max : ℝ} (hproper : P.IsProperOn σ)
-    (hbound : ∀ j i, ((wrapperState P σ j).val i : ℝ) ≤ v_max) :
-    Terminates P σ ∧ termRound P σ ≤ 2 * Nat.log 2 ⌊v_max⌋₊ + 1 := by
-  set B := Nat.log 2 ⌊v_max⌋₊
-  have hval_le_pow (j : ℕ) (i : N) : (wrapperState P σ j).val i ≤ 2 ^ B := by
-    have hlt : (wrapperState P σ j).val i < 2 ^ (B + 1) := by
-      have h1 : ⌊v_max⌋₊ < 2 ^ (B + 1) := Nat.lt_pow_succ_log_self (by decide) _
-      exact_mod_cast (show ((wrapperState P σ j).val i : ℝ) < ((2 ^ (B + 1) : ℕ) : ℝ) by
-        cast_linarith [hbound j i, h1, Nat.lt_floor_add_one v_max])
-    rcases val_zero_or_pow_two (P := P) (σ := σ) j i with h0 | ⟨k, hk⟩
-    · exact h0 ▸ Nat.zero_le _
-    · exact hk ▸ Nat.pow_le_pow_right (by decide)
-        (Nat.lt_succ_iff.1 ((Nat.pow_lt_pow_iff_right (by decide : 1 < 2)).1 (hk ▸ hlt)))
-  have hterm : TerminatedAt P σ (2 * B + 1) := by
-    by_contra hnotT
-    have hnotT_le {t : ℕ} (ht : t ≤ 2 * B) : ¬ TerminatedAt P σ t := fun h =>
-      hnotT (terminatedAt_mono h (ht.trans (Nat.le_succ _)))
-    obtain ⟨i₁, hi₁⟩ : ∃ i₁ : N, i₁ ∉ (wrapperState P σ (2 * B + 1)).winners ∪
-        (wrapperState P σ (2 * B + 1)).losers := by
-      simpa only [TerminatedAt, Finset.eq_univ_iff_forall, not_forall] using hnotT
-    obtain ⟨hi₁W, hi₁L⟩ := Finset.notMem_union.1 hi₁
-    have hnot2B := hnotT_le le_rfl
-    have hi₁_not_mem : i₁ ∉ (wrapperProcRes P σ (2 * B)).1 ∪ (wrapperState P σ (2 * B)).losers :=
-      Finset.notMem_union.2 ⟨wrapperState_succ_winners hnot2B ▸ hi₁W,
-        fun h => hi₁L (losers_subset_succ P σ (2 * B) h)⟩
-    obtain ⟨_, _, hpar2B, _⟩ := hproper (2 * B) hnot2B
-    obtain ⟨i₂, hi₂W, hnotDisj⟩ := hpar2B i₁ hi₁_not_mem
-    have hne12 : i₁ ≠ i₂ := fun h => hi₁_not_mem (Finset.mem_union_left _ (h ▸ hi₂W))
-    have hi₂L : i₂ ∉ (wrapperState P σ (2 * B + 1)).losers :=
-      Finset.disjoint_left.1 (disjoint_winners_losers_of_isProperOn hproper _)
-        (wrapperState_succ_winners hnot2B ▸ hi₂W)
-    have hnotDisj' : ¬ Disjoint ((wrapperState P σ (2 * B + 1)).bundle i₁)
-        ((wrapperState P σ (2 * B + 1)).bundle i₂) := wrapperState_succ_bundle hnot2B ▸ hnotDisj
-    have hprod : ∀ t ≤ 2 * B + 1,
-        2 ^ t ≤ (wrapperState P σ t).val i₁ * (wrapperState P σ t).val i₂ := fun t ht => by
-      induction t with
-      | zero => simp only [pow_zero, wrapperState, wrapperRunHist, initState, mul_one, le_refl]
-      | succ t ih =>
-        have hnotTt := hnotT_le (Nat.le_of_lt_succ ht)
-        have h1 := val_succ_of_not_mem_losers hnotTt fun h => hi₁L (losers_mono P σ ht h)
-        have h2 := val_succ_of_not_mem_losers hnotTt fun h => hi₂L (losers_mono P σ ht h)
-        have hor : i₁ ∉ (wrapperState P σ (t + 1)).winners ∨
-            i₂ ∉ (wrapperState P σ (t + 1)).winners := by_contra fun h => by
-          obtain ⟨h1W, h2W⟩ := not_or.1 h
-          exact hnotDisj' ((winners_pairwiseDisjoint_of_isProperOn hproper (t + 1)
-            (not_not.1 h1W) (not_not.1 h2W) hne12).mono
-            (bundle_subset_of_isProperOn hproper ht i₁)
-            (bundle_subset_of_isProperOn hproper ht i₂))
-        rw [pow_succ, mul_comm]
-        rcases hor with hw1 | hw2
-        · nlinarith [ih (Nat.le_of_succ_le ht), h1.2 hw1, h2.1]
-        · nlinarith [ih (Nat.le_of_succ_le ht), h2.2 hw2, h1.1]
-    exact (Nat.pow_lt_pow_right (by decide : 1 < 2) (Nat.lt_succ_self (2 * B))).not_ge
-      ((hprod (2 * B + 1) le_rfl).trans
-        (two_mul B ▸ pow_add 2 B B ▸ Nat.mul_le_mul (hval_le_pow _ _) (hval_le_pow _ _)))
-  exact ⟨⟨2 * B + 1, hterm⟩, termRound_le_of_terminatedAt hterm⟩
 
 end WrapperInvariants
 

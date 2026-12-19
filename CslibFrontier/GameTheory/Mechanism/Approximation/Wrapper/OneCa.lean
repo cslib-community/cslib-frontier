@@ -7,13 +7,17 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.GameTheory.Mechanism.Approximation.Wrapper.LocalApprox
+public import CslibFrontier.GameTheory.Mechanism.Approximation.Wrapper.Basic
+public import Mathlib.Algebra.Order.Archimedean.Real.Basic
+public import Mathlib.Algebra.Order.Floor.Ring
 public import Mathlib.Analysis.Real.Sqrt
-public import Mathlib.Data.Finset.Sort
+public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Data.Finset.SumSubadd
 import CslibFrontier.GameTheory.Mechanism.Approximation.Wrapper.Internal
+import CslibFrontier.GameTheory.Mechanism.Approximation.Wrapper.LocalApprox
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
+import Mathlib.Data.Finset.Sort
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -143,6 +147,7 @@ private def oneCaRunAcc [Fintype N] [LinearOrder N] (σ : N → OneCaStrategy N 
 
 /-- **The `1-CA-PROC` subprocedure** ([Lavi2007], Def. 12.46, p. 325) for single-value
 combinatorial auctions. Initializes `s_i^0 = Finset.univ`. -/
+@[nospecialize, noinline]
 def oneCaProc [Fintype N] [LinearOrder N] : WrapperProc N M (OneCaStrategy N M) where
   initBundle := fun _ => Finset.univ
   proc σ past st :=
@@ -876,12 +881,11 @@ theorem dominateOneCaStrategy_veryWeaklyDominates [Nonempty M] (p : SingleValueP
         IsValidShrink sp.accBefore.gSet sp.accBefore.bundles (cur.bundle i) b
     · obtain ⟨b, hsh, hval⟩ := hex
       by_cases hbD : b ∈ p.desired
-      · refine absurd ((oneCaPickBundle_of_valid hiNotW (hσ₁i.symm ▸ hsh)
-          (sp.bi_eq.symm ▸ hval)).trans (oneCaPickBundle_of_valid hiNotW (by
-            rw [hσ₂i]
-            dsimp only [dominateOneCaStrategy]
-            rw [hsh]
-            exact ite_eq_left ⟨hval, hbD⟩) (sp.bi_eq.symm ▸ hval)).symm) hpick_ne
+      · exact (hpick_ne <|
+          (oneCaPickBundle_of_valid hiNotW (hσ₁i.symm ▸ hsh) (sp.bi_eq.symm ▸ hval)).trans
+          (oneCaPickBundle_of_valid hiNotW (hσ₂i.symm ▸ by
+            simp only [dominateOneCaStrategy, view, hsh, hval, hbD, and_self, ↓reduceIte])
+            (sp.bi_eq.symm ▸ hval)).symm).elim
       · have hB_j1 : (wrapperState P σ₁ (j + 1)).bundle i = b := by
           rw [wrapperState_succ_bundle hnotT₁]
           change (oneCaRunAcc σ₁ past cur).bundles i = b
@@ -898,19 +902,12 @@ theorem dominateOneCaStrategy_veryWeaklyDominates [Nonempty M] (p : SingleValueP
           hex b (by rwa [hσ₁i] at hsh) (sp.bi_eq ▸ hval)).trans sp.bi_eq
       have hlis : IsLoserIfSilent p i view := by_contra fun hnotLis =>
         hpick_ne (hsilent.trans ((oneCaPickBundle_of_not_valid fun _ _ hsh _ => by
-          rw [hσ₂i] at hsh
-          dsimp only [dominateOneCaStrategy] at hsh
-          rw [ite_eq_right hnotLis] at hsh
-          cases hst : st.shrink view with
-          | none =>
-            rw [hst] at hsh
-            cases hsh
-          | some b₀ =>
-            rw [hst] at hsh
-            dsimp only at hsh
-            rw [ite_eq_right fun hg => hex b₀ hst hg.1] at hsh
-            cases hsh).trans
-          sp.bi_eq).symm)
+          simp only [hσ₂i, dominateOneCaStrategy, view, hnotLis, ↓reduceIte] at hsh
+          split at hsh
+          · next b₀ h =>
+            split_ifs at hsh with hgood
+            exact hex b₀ h hgood.1
+          · cases hsh).trans sp.bi_eq).symm)
       obtain ⟨hval_half, hnotC, hnotFree⟩ :=
         (isLoserIfSilent_iff_cand p i past cur sp.accBefore).1 hlis
       obtain ⟨c, hc⟩ := (oneCaSelectBest_props cur.val (oneCaRunAcc σ₁ past cur)).1
