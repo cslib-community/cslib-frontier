@@ -41,10 +41,9 @@ private theorem component_lift {V α : Type} (p : ProbOracleComp (Inside D B) α
       (ProbOracleComp.simulate liftC p) =
     ProbOracleComp.simulate (liftC (V := V) (L := fun _ => Empty))
       (ProbOracleComp.simulate (fun i =>
-        ProbOracleComp.query (spec := Stamped I B) (inside D i)) p) := by
-  erw [ProbOracleComp.simulate_simulate, ProbOracleComp.simulate_simulate]
-  refine congrArg (fun h => ProbOracleComp.simulate h p) (funext fun i => ?_)
-  exact (ProbOracleComp.simulate_query _ _).trans (ProbOracleComp.simulate_query _ _).symm
+        ProbOracleComp.query (spec := Stamped I B) (inside D i)) p) :=
+  simulate_simulate_congr _ _ _ _ p fun _ =>
+    (ProbOracleComp.simulate_query _ _).trans (ProbOracleComp.simulate_query _ _).symm
 
 private theorem stamp_lift {V J α : Type} {E K : J → Type} [∀ i, IsEmpty (K i)]
     (P : Set (Caller I))
@@ -52,12 +51,10 @@ private theorem stamp_lift {V J α : Type} {E K : J → Type} [∀ i, IsEmpty (K
     ProbOracleComp.simulate (stamp (V := V) (B := B) (K := K)
       (L := fun _ => Empty) (R := E) P) (ProbOracleComp.simulate liftC p) =
     ProbOracleComp.simulate (liftC (V := V) (L := Sum.elim K (Stamped I (fun _ : Q => Empty))))
-      (UC.GlobalPort.rename (B := Stamped I B) E (install P) p) := by
-  unfold stamp UC.GlobalPort.rename
-  erw [ProbOracleComp.simulate_simulate, ProbOracleComp.simulate_simulate]
-  refine congrArg (fun h => ProbOracleComp.simulate h p) (funext fun q => ?_)
-  cases q <;>
-    exact (ProbOracleComp.simulate_query _ _).trans (ProbOracleComp.simulate_query _ _).symm
+      (UC.GlobalPort.rename (B := Stamped I B) E (install P) p) :=
+  simulate_simulate_congr _ _ _ _ p fun
+    | .inl _ | .inr _ =>
+        (ProbOracleComp.simulate_query _ _).trans (ProbOracleComp.simulate_query _ _).symm
 
 /-- Installing origins before or after lifting gives the classical authenticated
 output distribution for every static corruption set and environment program. -/

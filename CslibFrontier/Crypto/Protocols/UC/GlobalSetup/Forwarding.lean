@@ -36,12 +36,12 @@ open Classical in
 variable {Q : Type} {b : ℕ}
 
 /-- No setup query can occur. -/
-@[simp] theorem forwardBound_empty (Q : Type) [IsEmpty Q] (b : ℕ) :
+@[simp, scoped grind =] theorem forwardBound_empty (Q : Type) [IsEmpty Q] (b : ℕ) :
     forwardBound Q b = b := by
   simp [forwardBound]
 
 /-- A live setup needs a single call on the forwarding branch. -/
-@[simp] theorem forwardBound_live (Q : Type) [Nonempty Q] (b : ℕ) :
+@[simp, scoped grind =] theorem forwardBound_live (Q : Type) [Nonempty Q] (b : ℕ) :
     forwardBound Q b = max b 1 := by simp [forwardBound]
 
 /-- The private branch always has its original budget. -/
@@ -49,22 +49,23 @@ theorem le_forwardBound (Q : Type) (b : ℕ) : b ≤ forwardBound Q b := by
   unfold forwardBound
   split <;> simp
 
+scoped grind_pattern le_forwardBound => forwardBound Q b
+
 /-- A request on the forwarded port witnesses the one-call allowance. -/
 theorem one_le_forwardBound (q : Q) (b : ℕ) : 1 ≤ forwardBound Q b := by
   have : Nonempty Q := ⟨q⟩
-  rw [forwardBound_live]
-  exact le_max_right _ _
+  simp
 
 /-- Once the simulator can make a call, forwarding needs no additional allowance. -/
-theorem forwardBound_pos (Q : Type) (hb : 1 ≤ b) : forwardBound Q b = b := by
+@[scoped grind =] theorem forwardBound_pos (Q : Type) (hb : 1 ≤ b) : forwardBound Q b = b := by
   simp [forwardBound, max_eq_left hb]
 
 /-- One extra call always pays for forwarding, even at zero private budget. -/
 theorem forwardBound_le_succ (Q : Type) (b : ℕ) : forwardBound Q b ≤ b + 1 := by
   unfold forwardBound
-  split
-  · exact max_le (Nat.le_succ _) (Nat.le_add_left _ _)
-  · exact Nat.le_succ _
+  split <;> omega
+
+scoped grind_pattern forwardBound_le_succ => forwardBound Q b
 
 /-- Lift any upper bound on the two branches through adversary attachment. -/
 theorem simBound_le_of_le {t : ℕ} (a : ℕ) (h : forwardBound Q b ≤ t) :
@@ -75,6 +76,8 @@ theorem simBound_le_of_le {t : ℕ} (a : ℕ) (h : forwardBound Q b ≤ t) :
 theorem simBound_le (Q : Type) (b a : ℕ) :
     simBound Q b a ≤ a * (b + 2) + (b + 1) :=
   simBound_le_of_le a (forwardBound_le_succ Q b)
+
+scoped grind_pattern simBound_le => simBound Q b a
 
 /-- Exposing only the setup branch preserves every positive private call budget. -/
 theorem passRight_bound {J K : Type} {I : J → Type} {E : K → Type} {B : Q → Type}
