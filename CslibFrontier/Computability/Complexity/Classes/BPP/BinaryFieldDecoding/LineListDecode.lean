@@ -20,7 +20,6 @@ import CslibFrontier.Computability.Complexity.HardnessEncoding.PolyTime
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
-import Mathlib.Tactic.Positivity
 
 /-!
 # Executable Reed–Muller Local Line List Decoding over `BinaryField w`
@@ -167,107 +166,8 @@ private theorem fieldOfBits_bfLineListDecode_eq_bfHintDecode {w m d D : ℕ} (hw
   change fieldOfBits (𝔅 hw0) (bfHintDecode (fieldTable w) w d D _ (bfFirstNonzero w diff) _) = _
   rw [hwVals_eq, hc_word, hxcv]
 
-private theorem card_normDirs_le {w m : ℕ} (hw0 : w ≠ 0) :
-    (#(univ.filter fun v : Fin m → BinaryField w => firstNonzero v = 1) : ℝ) ≤
-      ((2 ^ w : ℝ) ^ m - 1) / ((2 ^ w : ℝ) - 1) := by
-  classical
-  let F := BinaryField w
-  let normDirs : Finset (Fin m → F) := univ.filter fun v => firstNonzero v = 1
-  have h1 : #normDirs * (2 ^ w - 1) ≤ (2 ^ w) ^ m - 1 := by
-    have h := card_le_card_of_injOn (s := normDirs ×ˢ (univ.erase (0 : F)))
-      (t := (univ : Finset (Fin m → F)).erase 0) (fun vc => vc.2 • vc.1)
-      (fun vc hvc => by
-        simp only [coe_product, Set.mem_prod, mem_coe, normDirs, mem_filter, mem_univ, true_and,
-          mem_erase, ne_eq, and_true] at hvc ⊢
-        exact smul_ne_zero hvc.2 fun h0 =>
-          one_ne_zero (hvc.1.symm.trans (firstNonzero_eq_zero_iff.2 h0)))
-      (fun vc hvc vc' hvc' heq => by
-        simp only [coe_product, Set.mem_prod, mem_coe, normDirs, mem_filter, mem_univ, true_and,
-          mem_erase, ne_eq, and_true] at hvc hvc' heq
-        have hc : vc.2 = vc'.2 := by
-          simpa only [firstNonzero_smul, hvc.1, hvc'.1, mul_one] using congrArg firstNonzero heq
-        exact Prod.ext (smul_right_injective _ hvc'.2 (hc ▸ heq)) hc)
-    simpa [F, card_erase_of_mem, Fintype.card_fun, Fintype.card_fin, BinaryField.card hw0] using h
-  rw [le_div_iff₀ (sub_pos.2 (by exact_mod_cast Nat.one_lt_two_pow hw0 : (1 : ℝ) < 2 ^ w))]
-  have h1R : (#normDirs : ℝ) * ((2 ^ w - 1 : ℕ) : ℝ) ≤ ((2 ^ w) ^ m - 1 : ℕ) := by
-    exact_mod_cast h1
-  rw [Nat.cast_sub Nat.one_le_two_pow, Nat.cast_sub (Nat.one_le_pow _ _ (by positivity))] at h1R
-  simpa only [Nat.cast_pow, Nat.cast_ofNat, Nat.cast_one] using h1R
-
-private theorem sum_card_filter_bad_le_of_hint_bound {w m D B : ℕ} (hw0 : w ≠ 0)
-    (A : Finset (Fin m → BinaryField w))
-    (bad : (Fin m → BinaryField w) → (Fin m → BinaryField w) → Prop)
-    [∀ z, DecidablePred (fun x => bad x z)]
-    (badHint : (Fin m → BinaryField w) → (Fin m → BinaryField w) → Finset (BinaryField w))
-    (hmap : ∀ x z, z ≠ x → bad x z →
-      firstNonzero (z - x) ∈ badHint x ((firstNonzero (z - x))⁻¹ • (z - x)))
-    (hcard : ∀ x v, firstNonzero v = 1 → D < lineAgree A x v → #(badHint x v) ≤ B) :
-    (∑ z : Fin m → BinaryField w, #{x : Fin m → BinaryField w | bad x z} : ℝ) ≤
-      (2 ^ w : ℝ) ^ m +
-        #{xu : (Fin m → BinaryField w) × (Fin m → BinaryField w) |
-          xu.2 ≠ 0 ∧ (lineAgree A xu.1 xu.2 : ℝ) ≤ (D : ℝ)} +
-        (2 ^ w : ℝ) ^ m * (((2 ^ w : ℝ) ^ m - 1) / ((2 ^ w : ℝ) - 1) * B) := by
-  classical
-  let F := BinaryField w
-  let normDirs : Finset (Fin m → F) := univ.filter fun v => firstNonzero v = 1
-  have hgood (x : Fin m → F) :
-      #{z : Fin m → F | z ≠ x ∧ D < lineAgree A x (z - x) ∧ bad x z} ≤ #normDirs * B :=
-    calc _ ≤ #((normDirs.filter fun v => D < lineAgree A x v).sigma (badHint x)) := by
-          refine card_le_card_of_injOn
-            (fun z => ⟨(firstNonzero (z - x))⁻¹ • (z - x), firstNonzero (z - x)⟩)
-            (fun z hz => ?_) (fun z _ z' _ heq => ?_)
-          · simp only [coe_filter, mem_univ, true_and, Set.mem_ofPred_eq] at hz
-            obtain ⟨hne, hD, hdec⟩ := hz
-            have hl : firstNonzero (z - x) ≠ 0 :=
-              firstNonzero_eq_zero_iff.not.2 (sub_ne_zero.2 hne)
-            simp only [coe_sigma, Set.mem_sigma_iff, mem_coe, mem_filter, normDirs, mem_univ,
-              true_and]
-            exact ⟨⟨by rw [firstNonzero_smul, inv_mul_cancel₀ hl],
-              by rwa [lineAgree_smul A _ _ (inv_ne_zero hl)]⟩, hmap x z hne hdec⟩
-          · simp only [Sigma.mk.inj_iff, heq_eq_eq] at heq
-            rw [← sub_left_inj (a := x), ← firstNonzero_smul_inv_smul (u := z - x),
-              heq.1, heq.2, firstNonzero_smul_inv_smul]
-      _ = ∑ v ∈ normDirs.filter fun v => D < lineAgree A x v, #(badHint x v) := card_sigma _ _
-      _ ≤ ∑ _v ∈ normDirs.filter fun v => D < lineAgree A x v, B :=
-          Finset.sum_le_sum fun v hv =>
-            hcard x v (mem_filter.1 (mem_filter.1 hv).1).2 (mem_filter.1 hv).2
-      _ ≤ #normDirs * B := (sum_const _).trans_le (Nat.mul_le_mul_right _ (card_filter_le _ _))
-  have hpt (x : Fin m → F) : #{z : Fin m → F | bad x z} ≤
-      1 + #{u : Fin m → F | u ≠ 0 ∧ (lineAgree A x u : ℝ) ≤ (D : ℝ)} + #normDirs * B := by
-    have hshift : #{z : Fin m → F | z ≠ x ∧ lineAgree A x (z - x) ≤ D} =
-        #{u : Fin m → F | u ≠ 0 ∧ (lineAgree A x u : ℝ) ≤ (D : ℝ)} := by
-      simp only [card_eq_sum_ones, sum_filter]
-      exact Fintype.sum_equiv (Equiv.subRight x) _ _ fun z => by
-        simp [Equiv.subRight_apply, sub_ne_zero]
-    refine (card_le_card (t := ({x} : Finset _) ∪
-      ({z | z ≠ x ∧ lineAgree A x (z - x) ≤ D} : Finset _) ∪
-      ({z | z ≠ x ∧ D < lineAgree A x (z - x) ∧ bad x z} : Finset _)) fun z hz => by
-        simp only [mem_filter, mem_univ, true_and, mem_union, mem_singleton, ← not_le] at hz ⊢
-        tauto).trans ((card_union_le _ _).trans (add_le_add
-      ((card_union_le _ _).trans_eq (by rw [card_singleton, hshift])) (hgood x)))
-  have hS₂ : (∑ x : Fin m → F, #{u : Fin m → F | u ≠ 0 ∧ (lineAgree A x u : ℝ) ≤ (D : ℝ)}) =
-      #{xu : (Fin m → F) × (Fin m → F) | xu.2 ≠ 0 ∧ (lineAgree A xu.1 xu.2 : ℝ) ≤ (D : ℝ)} := by
-    simp only [card_eq_sum_ones, sum_filter, Fintype.sum_prod_type]
-  have htot : (∑ z : Fin m → F, #{x : Fin m → F | bad x z}) ≤
-      (2 ^ w) ^ m + #{xu : (Fin m → F) × (Fin m → F) |
-        xu.2 ≠ 0 ∧ (lineAgree A xu.1 xu.2 : ℝ) ≤ (D : ℝ)} + (2 ^ w) ^ m * (#normDirs * B) :=
-    calc ∑ z : Fin m → F, #{x : Fin m → F | bad x z}
-        = ∑ x : Fin m → F, #{z : Fin m → F | bad x z} := by
-          simp only [card_eq_sum_ones, sum_filter]
-          exact sum_comm
-      _ ≤ _ := (Finset.sum_le_sum fun x _ => hpt x).trans_eq (by
-          simp only [F, Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ,
-            Fintype.card_fun, Fintype.card_fin, BinaryField.card hw0, smul_eq_mul, mul_one, hS₂])
-  have htotR : (∑ z : Fin m → F, (#{x : Fin m → F | bad x z} : ℝ)) ≤
-      (2 ^ w : ℝ) ^ m +
-        #{xu : (Fin m → F) × (Fin m → F) | xu.2 ≠ 0 ∧ (lineAgree A xu.1 xu.2 : ℝ) ≤ (D : ℝ)} +
-        (2 ^ w : ℝ) ^ m * ((#normDirs : ℝ) * B) := by exact_mod_cast htot
-  refine htotR.trans ?_
-  have := card_normDirs_le (m := m) hw0
-  gcongr
-
 /-- **Expected error of `bfLineListDecode` over random advice points `z`**: exact analogue of
-`LocalListDecoding.sum_card_filter_lineListDecode_ne_le` for the executable decoder. -/
+`LocalListDecoding.sum_card_filter_bad_le_of_hint_bound` specialized to the executable decoder. -/
 theorem sum_card_filter_bfLineListDecode_ne_le {w m d D : ℕ} (hw : 2 ≤ w) (hd : 1 ≤ d)
     (hn : 2 ^ w < #(Sudan.monomials d D)) (hDq : D < 2 ^ w)
     {p : (Fin m → BinaryField w) → BinaryField w} (hp : p ∈ reedMuller (BinaryField w) m d)
@@ -291,29 +191,33 @@ theorem sum_card_filter_bfLineListDecode_ne_le {w m d D : ℕ} (hw : 2 ≤ w) (h
   let g (x : Fin m → BinaryField w) := fieldOfBits (𝔅 hw0) (evalG (pointToLists hw0 x))
   let lineVals (x v : Fin m → BinaryField w) := (BitString.enumList w).map fun t =>
     evalG (pointToLists hw0 (x + fieldOfBits (𝔅 hw0) t • v))
-  refine sum_card_filter_bad_le_of_hint_bound (B := D - d) hw0 {y | g y = p y} _
+  have hbound := sum_card_filter_bad_le_of_hint_bound (B := D - d) {y | g y = p y}
+    (fun x z => fieldOfBits (𝔅 hw0) (bfLineListDecode (fieldTable w) w m d D evalG
+      (pointToLists hw0 z) (List.ofFn (BinaryField.equivBits hw0 (p z)))
+      (pointToLists hw0 x)) ≠ p x)
     (fun x v => {τ | fieldOfBits (𝔅 hw0) (bfHintDecode (fieldTable w) w d D (lineVals x v)
       (List.ofFn (BinaryField.equivBits hw0 τ))
       (List.ofFn (BinaryField.equivBits hw0 (p (x + τ • v))))) ≠ p x})
     (fun x z _ hz => mem_filter.2 ⟨mem_univ _, by
       rwa [← fieldOfBits_bfLineListDecode_eq_bfHintDecode hw p evalG hevalG_ext x z]⟩)
-    fun x v _ hv => ?_
-  obtain ⟨P, hPdeg, hPeval⟩ := exists_natDegree_le_eval_eq_of_mem_reedMuller hp x v
-  have hpx : p x = P.eval 0 := by rw [hPeval, zero_smul, add_zero]
-  have heq_set : #{t : BinaryField w | P.eval t = fieldOfBits (𝔅 hw0) ((lineVals x v).getD
-      (BitString.equivFin w (BinaryField.equivBits hw0 t)) [])} =
-      lineAgree {y | g y = p y} x v :=
-    congrArg Finset.card (Finset.ext fun t => by
-      have hlt : (BitString.equivFin w (BinaryField.equivBits hw0 t) : ℕ) <
-          (BitString.enumList w).length := by
-        rw [BitString.length_enumList]
-        exact Fin.isLt _
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, g, lineVals]
-      rw [List.getD_eq_getElem _ [] (by simp), List.getElem_map,
-        ← List.getD_eq_getElem (BitString.enumList w) [] hlt,
-        fieldOfBits_enumList_equivFin hw0 t, hPeval, eq_comm])
-  simpa only [hPeval, hpx] using
-    card_bfHintDecode_ne_le hw hd hn hDq _ hPdeg (heq_set.symm ▸ hv)
+    fun x v _ hv => by
+      obtain ⟨P, hPdeg, hPeval⟩ := exists_natDegree_le_eval_eq_of_mem_reedMuller hp x v
+      have hpx : p x = P.eval 0 := by rw [hPeval, zero_smul, add_zero]
+      have heq_set : #{t : BinaryField w | P.eval t = fieldOfBits (𝔅 hw0) ((lineVals x v).getD
+          (BitString.equivFin w (BinaryField.equivBits hw0 t)) [])} =
+          lineAgree {y | g y = p y} x v :=
+        congrArg Finset.card (Finset.ext fun t => by
+          have hlt : (BitString.equivFin w (BinaryField.equivBits hw0 t) : ℕ) <
+              (BitString.enumList w).length := by
+            rw [BitString.length_enumList]
+            exact Fin.isLt _
+          simp only [Finset.mem_filter, Finset.mem_univ, true_and, g, lineVals]
+          rw [List.getD_eq_getElem _ [] (by simp), List.getElem_map,
+            ← List.getD_eq_getElem (BitString.enumList w) [] hlt,
+            fieldOfBits_enumList_equivFin hw0 t, hPeval, eq_comm])
+      simpa only [hPeval, hpx] using
+        card_bfHintDecode_ne_le hw hd hn hDq _ hPdeg (heq_set.symm ▸ hv)
+  simpa only [BinaryField.card hw0, Nat.cast_pow, Nat.cast_ofNat] using hbound
 
 section PolyTime
 

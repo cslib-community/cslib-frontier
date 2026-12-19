@@ -12,11 +12,12 @@ public import CslibFrontier.Computability.Complexity.Classes.BPP.BinaryFieldDeco
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 public import CslibFrontier.Computability.PolyTime.BinaryField
 public import CslibFrontier.Foundations.Data.BitString.Block
-public import CslibFrontier.Foundations.Data.Code.LocalListDecoding
+public import CslibFrontier.Foundations.Data.Code.ReedMuller
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
 
 import CslibFrontier.Computability.Complexity.Classes.BPP.BinaryFieldDecoding.Internal
 import CslibFrontier.Computability.Complexity.HardnessEncoding.PolyTime
+import CslibFrontier.Foundations.Data.Code.SelfCorrection -- shake: keep
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.PolyTime
 

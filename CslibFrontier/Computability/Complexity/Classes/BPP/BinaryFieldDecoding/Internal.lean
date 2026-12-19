@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import CslibFrontier.Foundations.Data.BitString.Enumeration
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
-public import CslibFrontier.Foundations.LinearAlgebra.KernelVector
 
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryFieldTable
@@ -23,17 +22,16 @@ import Mathlib.Data.List.GetD
 # Shared Internal Coordinate Primitives for Binary-Field Decoding
 
 Privately imported coordinate helpers (`bfZero`, `bfAdd`, `bfIsZero`), their `fieldOfBits`
-interpretations, `BitString.enumList` decoding, first-nonzero flag characterization, and
-polynomial-time certificates shared across `Kernel`, `HintDecode`, `LineListDecode`, and
-`SelfCorrect`. Omitted from the public umbrella barrel
-`CslibFrontier.Computability.Complexity.Classes.BPP.BinaryFieldDecoding`.
+interpretations, `BitString.enumList` decoding, and polynomial-time certificates shared across
+`Kernel`, `HintDecode`, `LineListDecode`, and `SelfCorrect`. Omitted from the public umbrella
+barrel `CslibFrontier.Computability.Complexity.Classes.BPP.BinaryFieldDecoding`.
 -/
 
 public section
 
 namespace Cslib.Complexity.BinaryFieldDecoding.Internal
 
-open Cslib Cslib.BitString Cslib.BinaryField Cslib.LinearAlgebra
+open Cslib Cslib.BitString Cslib.BinaryField
 open Turing.MultiTapeTM ComputableInPolyTime
 
 local notation "𝔅" => BinaryField.basis
@@ -111,19 +109,6 @@ theorem fieldOfBits_enumList_equivFin {w : ℕ} (hw : w ≠ 0) (t : BinaryField 
       ((BitString.enumList w).getD (BitString.equivFin w (BinaryField.equivBits hw t)) []) = t := by
   rw [BitString.enumList_eq_ofFn, List.getD_ofFn, fieldOfBits_ofFn hw, Equiv.symm_apply_apply,
     AddEquiv.symm_apply_apply]
-
-/-- If `j` is the least index where `b` is nonzero, then `firstFlags b = Pi.single j 1`. -/
-theorem firstFlags_eq_single_of_min_ne_zero {F : Type*} [Field F] [DecidableEq F] {n : ℕ}
-    {b : Fin n → F} {j : Fin n} (hj : b j ≠ 0) (hmin : ∀ i < j, b i = 0) :
-    firstFlags b = Pi.single j 1 := by
-  funext i
-  rcases eq_or_ne i j with rfl | hij
-  · rw [Pi.single_eq_same, firstFlags, ite_eq_left ⟨hj, hmin⟩]
-  · rw [Pi.single_eq_of_ne hij, firstFlags, ite_eq_right]
-    rintro ⟨hi, hlt⟩
-    rcases lt_or_gt_of_ne hij with h | h
-    · exact absurd (hmin i h) hi
-    · exact absurd (hlt j h) hj
 
 section PolyTime
 
