@@ -7,13 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Finite
 public import CslibFrontier.Crypto.Protocols.SSP.PPT
 public import CslibFrontier.Crypto.Protocols.UC.HetMultiSession
-public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
 public import CslibFrontier.Crypto.Protocols.UC.PortCodec
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Crypto.Protocols.UC.PPT.Execution
 import CslibFrontier.Crypto.Protocols.UC.PPT.Wrappers
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -23,11 +21,11 @@ import CslibFrontier.Tactic.SuppCases
 
 Library infrastructure toward #5293 and #6043 (no cited result): equips the fixed-arity
 heterogeneous multi-session UC constructions of
-`CslibFrontier.Crypto.Protocols.UC.HetMultiSession` with total word-port presentations, bridges
-fixed-corruption `UC.Machine.IsPPTFamily` / `UC.Machine.IsReplyBounded` families into
-`SSP.Package.IsPPT` / `SSP.Package.IsReplyBounded`, directly certifies the single-hop reduction
-`hetSessionHopEnv` via `SSP.isPPT_hybridDistinguisherDep`, and derives an asymptotic computational
-heterogeneous multi-session composition theorem (`negligible_advantage_composeHetFamily_of_isPPT`).
+`CslibFrontier.Crypto.Protocols.UC.HetMultiSession` with total word-port presentations, directly
+certifies the single-hop reduction `hetSessionHopEnv` via `SSP.isPPT_hybridDistinguisherDep` and
+the `UC → SSP.Package` bridges in `CslibFrontier.Crypto.Protocols.SSP.PPT`, and derives an
+asymptotic computational heterogeneous multi-session composition theorem
+(`negligible_advantage_composeHetFamily_of_isPPT`).
 
 All word-port and interface definitions (`hetMultiPartyInterface`, `WordPort.hetMultiNet`) work
 uniformly for every arity `m : ℕ`, including `m = 0`. No implication is claimed between these
@@ -45,9 +43,6 @@ strict-PPT word-model predicates and the call-budget predicates (`PolyBounded`) 
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.Machine.IsPPTFamily.toPackage`,
-  `Cslib.Crypto.Protocols.UC.Machine.IsReplyBounded.toPackage`: bridges from `n`-party UC
-  machines at fixed corruption set `C` to `SSP.Package` strict-PPT and reply-bound predicates.
 * `Cslib.Crypto.Protocols.UC.Environment.IsPPT.hetSessionHopEnv`: direct strict-PPT witness for
   `hetSessionHopEnv` (requiring strict-PPT and reply-bound certificates only for simulated sessions
   `j ≠ j₀`).
@@ -101,212 +96,121 @@ private theorem computable_fin_channel_word {m : ℕ} {f : Fin m → List Bool �
     exact computable_fin_channel_word fun j =>
       (subParty j).queryDecoder.computableInPolyTime.encoding_comp
 
-private noncomputable def hetMultiNetQueryEnc {m : ℕ} {NetQ : Type} {SubQ : Fin m → Type}
-    (net : NetQ ↪ List Bool) (subQ : (j : Fin m) → SubQ j ↪ List Bool) :
-    HetMultiNetQ m NetQ SubQ ↪ List Bool :=
-  ⟨fun
-    | .outer q => false :: net q
-    | .sub j q => true :: encProd (encFinite (Fin m)) encBits (j, subQ j q), by
-    intro a b h
-    cases a <;> cases b <;>
-      simp only [List.cons.injEq, reduceCtorEq, false_and, true_and] at h
-    · exact congrArg HetMultiNetQ.outer (net.injective h)
-    · have hp := (encProd (encFinite (Fin m)) encBits).injective h
-      rcases Prod.mk.inj hp with ⟨rfl, hq⟩
-      exact congrArg (HetMultiNetQ.sub _) ((subQ _).injective hq)⟩
-
-private noncomputable def hetMultiNetQueryDecoder {m : ℕ} {NetQ : Type} {SubQ : Fin m → Type}
-    {encNet : NetQ ↪ List Bool} (dNet : Decoder encNet)
-    {encSub : (j : Fin m) → SubQ j ↪ List Bool} (dSub : (j : Fin m) → Decoder (encSub j)) :
-    Decoder (hetMultiNetQueryEnc encNet encSub) where
-  decode w :=
-    if w.headD false then
-      if hm : 0 < m then
-        let _ : Nonempty (Fin m) := ⟨⟨0, hm⟩⟩
-        let j := (Decoder.finite (Fin m)).decode (undelimit w.tail)
-        .sub j ((dSub j).decode (dropDelimited w.tail))
-      else .outer (dNet.decode [])
-    else .outer (dNet.decode w.tail)
-  decode_enc q := by
-    cases q with
-    | outer q =>
-      change (if (false :: encNet q).headD false then _
-        else HetMultiNetQ.outer (dNet.decode (false :: encNet q).tail)) = _
-      simp only [List.headD_cons, Bool.false_eq_true, ↓reduceIte, List.tail_cons, dNet.decode_enc]
-    | sub j q =>
-      have hm : 0 < m := Nat.zero_lt_of_lt j.isLt
-      let _ : Nonempty (Fin m) := ⟨⟨0, hm⟩⟩
-      have henc : hetMultiNetQueryEnc encNet encSub (.sub j q) =
-          true :: encProd (encFinite (Fin m)) encBits (j, encSub j q) := rfl
-      rw [henc]
-      simp only [List.headD_cons, ↓reduceIte, dite_eq_left hm, List.tail_cons, encProd_apply,
-        encBits_apply, dropDelimited_delimit_append]
-      rw [undelimit_delimit_append, (Decoder.finite (Fin m)).decode_enc]
-      simp only [(dSub j).decode_enc]
-  computable := by
-    have hnet := dNet.computableInPolyTime.encoding_comp
-    have hfalse : ComputableInPolyTime
-        (fun w : List Bool => false :: encNet (dNet.decode w.tail)) encBits encBits := by
-      realize_ppt
-    have htrue : ComputableInPolyTime
-        (fun w : List Bool =>
-          if hm : 0 < m then
-            let _ : Nonempty (Fin m) := ⟨⟨0, hm⟩⟩
-            let j := (Decoder.finite (Fin m)).decode (undelimit w.tail)
-            true :: encProd (encFinite (Fin m)) encBits
-              (j, encSub j ((dSub j).decode (dropDelimited w.tail)))
-          else false :: encNet (dNet.decode [])) encBits encBits := by
-      by_cases hm : 0 < m
-      · let _ : Nonempty (Fin m) := ⟨⟨0, hm⟩⟩
-        have hfin := (Decoder.finite (Fin m)).computableInPolyTime
-        refine (ComputableInPolyTime.finite_cases (tagEncoding := encFinite (Fin m))
-          (tag := fun w : List Bool => (Decoder.finite (Fin m)).decode (undelimit w.tail))
-          (branch := fun j w =>
-            true :: encProd (encFinite (Fin m)) encBits
-              (j, encSub j ((dSub j).decode (dropDelimited w.tail))))
-          (by realize_ppt) fun j => ?_).of_enc_eq fun w => by
-            simp only [dite_eq_left hm]; rfl
-        have hsub := (dSub j).computableInPolyTime.encoding_comp
-        realize_ppt
-      · simp only [dite_eq_right hm]
-        exact ComputableInPolyTime.const (encIn := encBits) (encOut := encBits)
-          (false :: encNet (dNet.decode []))
-    have hcomb : ComputableInPolyTime
-        (fun w : List Bool =>
-          if w.headD false then
-            if hm : 0 < m then
-              let _ : Nonempty (Fin m) := ⟨⟨0, hm⟩⟩
-              let j := (Decoder.finite (Fin m)).decode (undelimit w.tail)
-              true :: encProd (encFinite (Fin m)) encBits
-                (j, encSub j ((dSub j).decode (dropDelimited w.tail)))
-            else false :: encNet (dNet.decode [])
-          else false :: encNet (dNet.decode w.tail)) encBits encBits := by realize_ppt
-    have hdec : ComputableInPolyTime
-        (fun w : List Bool =>
-          if w.headD false then
-            if hm : 0 < m then
-              let _ : Nonempty (Fin m) := ⟨⟨0, hm⟩⟩
-              let j := (Decoder.finite (Fin m)).decode (undelimit w.tail)
-              HetMultiNetQ.sub j ((dSub j).decode (dropDelimited w.tail))
-            else HetMultiNetQ.outer (dNet.decode [])
-          else HetMultiNetQ.outer (dNet.decode w.tail))
-        encBits (hetMultiNetQueryEnc encNet encSub) := by
-      refine hcomb.of_enc_eq fun w => ?_
-      cases hw : w.headD false
-      · simp only [Bool.false_eq_true, ↓reduceIte]; rfl
-      · by_cases hm : 0 < m
-        · simp only [↓reduceIte, dite_eq_left hm]; rfl
-        · simp only [↓reduceIte, dite_eq_right hm]; rfl
-    exact hdec.exists_degree
-
-private noncomputable def hetMultiNetReplyEnc {m : ℕ} {NetR : Type} {SubR : Fin m → Type}
-    (net : NetR ↪ List Bool) (subR : (j : Fin m) → SubR j ↪ List Bool) :
-    NetR ⊕ ((j : Fin m) × SubR j) ↪ List Bool :=
-  ⟨fun
-    | .inl r => false :: net r
-    | .inr ⟨j, r⟩ => true :: encProd (encFinite (Fin m)) encBits (j, subR j r), by
-    intro a b h
-    rcases a with r₁ | ⟨j₁, r₁⟩ <;> rcases b with r₂ | ⟨j₂, r₂⟩ <;>
-      simp only [List.cons.injEq, reduceCtorEq, false_and, true_and] at h
-    · exact congrArg Sum.inl (net.injective h)
-    · have hp := (encProd (encFinite (Fin m)) encBits).injective h
-      rcases Prod.mk.inj hp with ⟨rfl, hr⟩
-      exact congrArg (fun x => Sum.inr (⟨j₁, x⟩ : (j : Fin m) × SubR j))
-        ((subR j₁).injective hr)⟩
-
-private noncomputable def hetMultiNetReplyDecoder {m : ℕ} {NetR : Type} {SubR : Fin m → Type}
-    {encNet : NetR ↪ List Bool} (dNet : Decoder encNet)
-    {encSub : (j : Fin m) → SubR j ↪ List Bool} (dSub : (j : Fin m) → Decoder (encSub j)) :
-    Decoder (hetMultiNetReplyEnc encNet encSub) where
-  decode w :=
-    if w.headD false then
-      if hm : 0 < m then
-        let _ : Nonempty (Fin m) := ⟨⟨0, hm⟩⟩
-        let j := (Decoder.finite (Fin m)).decode (undelimit w.tail)
-        .inr ⟨j, (dSub j).decode (dropDelimited w.tail)⟩
-      else .inl (dNet.decode [])
-    else .inl (dNet.decode w.tail)
-  decode_enc r := by
-    rcases r with r | ⟨j, r⟩
-    · change (if (false :: encNet r).headD false then _
-        else Sum.inl (dNet.decode (false :: encNet r).tail)) = _
-      simp only [List.headD_cons, Bool.false_eq_true, ↓reduceIte, List.tail_cons, dNet.decode_enc]
-    · have hm : 0 < m := Nat.zero_lt_of_lt j.isLt
-      let _ : Nonempty (Fin m) := ⟨⟨0, hm⟩⟩
-      have henc : hetMultiNetReplyEnc encNet encSub (.inr ⟨j, r⟩) =
-          true :: encProd (encFinite (Fin m)) encBits (j, encSub j r) := rfl
-      rw [henc]
-      simp only [List.headD_cons, ↓reduceIte, dite_eq_left hm, List.tail_cons, encProd_apply,
-        encBits_apply, dropDelimited_delimit_append]
-      rw [undelimit_delimit_append, (Decoder.finite (Fin m)).decode_enc]
-      simp only [(dSub j).decode_enc]
-  computable := by
-    have hnet := dNet.computableInPolyTime.encoding_comp
-    have hfalse : ComputableInPolyTime
-        (fun w : List Bool => false :: encNet (dNet.decode w.tail)) encBits encBits := by
-      realize_ppt
-    have htrue : ComputableInPolyTime
-        (fun w : List Bool =>
-          if hm : 0 < m then
-            let _ : Nonempty (Fin m) := ⟨⟨0, hm⟩⟩
-            let j := (Decoder.finite (Fin m)).decode (undelimit w.tail)
-            true :: encProd (encFinite (Fin m)) encBits
-              (j, encSub j ((dSub j).decode (dropDelimited w.tail)))
-          else false :: encNet (dNet.decode [])) encBits encBits := by
-      by_cases hm : 0 < m
-      · let _ : Nonempty (Fin m) := ⟨⟨0, hm⟩⟩
-        have hfin := (Decoder.finite (Fin m)).computableInPolyTime
-        refine (ComputableInPolyTime.finite_cases (tagEncoding := encFinite (Fin m))
-          (tag := fun w : List Bool => (Decoder.finite (Fin m)).decode (undelimit w.tail))
-          (branch := fun j w =>
-            true :: encProd (encFinite (Fin m)) encBits
-              (j, encSub j ((dSub j).decode (dropDelimited w.tail))))
-          (by realize_ppt) fun j => ?_).of_enc_eq fun w => by
-            simp only [dite_eq_left hm]; rfl
-        have hsub := (dSub j).computableInPolyTime.encoding_comp
-        realize_ppt
-      · simp only [dite_eq_right hm]
-        exact ComputableInPolyTime.const (encIn := encBits) (encOut := encBits)
-          (false :: encNet (dNet.decode []))
-    have hcomb : ComputableInPolyTime
-        (fun w : List Bool =>
-          if w.headD false then
-            if hm : 0 < m then
-              let _ : Nonempty (Fin m) := ⟨⟨0, hm⟩⟩
-              let j := (Decoder.finite (Fin m)).decode (undelimit w.tail)
-              true :: encProd (encFinite (Fin m)) encBits
-                (j, encSub j ((dSub j).decode (dropDelimited w.tail)))
-            else false :: encNet (dNet.decode [])
-          else false :: encNet (dNet.decode w.tail)) encBits encBits := by realize_ppt
-    have hdec : ComputableInPolyTime
-        (fun w : List Bool =>
-          if w.headD false then
-            if hm : 0 < m then
-              let _ : Nonempty (Fin m) := ⟨⟨0, hm⟩⟩
-              let j := (Decoder.finite (Fin m)).decode (undelimit w.tail)
-              Sum.inr (⟨j, (dSub j).decode (dropDelimited w.tail)⟩ : (i : Fin m) × SubR i)
-            else Sum.inl (dNet.decode [])
-          else Sum.inl (dNet.decode w.tail))
-        encBits (hetMultiNetReplyEnc encNet encSub) := by
-      refine hcomb.of_enc_eq fun w => ?_
-      cases hw : w.headD false
-      · simp only [Bool.false_eq_true, ↓reduceIte]; rfl
-      · by_cases hm : 0 < m
-        · simp only [↓reduceIte, dite_eq_left hm]; rfl
-        · simp only [↓reduceIte, dite_eq_right hm]; rfl
-    exact hdec.exists_degree
-
 /-- Library construction (no cited definition): canonical total `WordPort` for heterogeneous
 multi-session network traffic `HetMultiNetQ m NetQ SubQ` / `NetR ⊕ ((j : Fin m) × SubR j)`, valid
 for every arity `m : ℕ` including `m = 0`. -/
-noncomputable def WordPort.hetMultiNet {m : ℕ} {NetQ NetR : Type} {SubQ SubR : Fin m → Type}
+@[expose] noncomputable def WordPort.hetMultiNet {m : ℕ} {NetQ NetR : Type}
+    {SubQ SubR : Fin m → Type}
     (net : WordPort NetQ NetR) (subNet : (j : Fin m) → WordPort (SubQ j) (SubR j)) :
     WordPort (HetMultiNetQ m NetQ SubQ) (NetR ⊕ ((j : Fin m) × SubR j)) :=
-  WordPort.ofDecoder
-    (hetMultiNetQueryDecoder net.queryDecoder fun j => (subNet j).queryDecoder)
-    (hetMultiNetReplyDecoder net.replyDecoder fun j => (subNet j).replyDecoder)
+  let sumSigmaEnc {A : Type} {B : Fin m → Type}
+      (eA : A ↪ List Bool) (eB : (j : Fin m) → B j ↪ List Bool) :
+      A ⊕ ((j : Fin m) × B j) ↪ List Bool :=
+    ⟨fun
+      | .inl a => false :: eA a
+      | .inr ⟨j, b⟩ => true :: encProd (encFinite (Fin m)) encBits (j, eB j b), by
+      intro a b h
+      rcases a with a₁ | ⟨j₁, b₁⟩ <;> rcases b with a₂ | ⟨j₂, b₂⟩ <;>
+        simp only [List.cons.injEq, reduceCtorEq, false_and, true_and] at h
+      · exact congrArg Sum.inl (eA.injective h)
+      · rcases Prod.mk.inj ((encProd (encFinite (Fin m)) encBits).injective h) with ⟨rfl, hb⟩
+        exact congrArg (fun x => Sum.inr (⟨j₁, x⟩ : (j : Fin m) × B j)) ((eB j₁).injective hb)⟩
+  let sumSigmaDec {A : Type} {B : Fin m → Type}
+      {eA : A ↪ List Bool} (dA : Decoder eA)
+      {eB : (j : Fin m) → B j ↪ List Bool} (dB : (j : Fin m) → Decoder (eB j)) :
+      Decoder (sumSigmaEnc eA eB) :=
+    { decode w :=
+        if w.headD false then
+          if hm : 0 < m then
+            let _ : Nonempty (Fin m) := ⟨⟨0, hm⟩⟩
+            let j := (Decoder.finite (Fin m)).decode (undelimit w.tail)
+            .inr ⟨j, (dB j).decode (dropDelimited w.tail)⟩
+          else .inl (dA.decode [])
+        else .inl (dA.decode w.tail)
+      decode_enc r := by
+        rcases r with a | ⟨j, b⟩
+        · change (if (false :: eA a).headD false then _
+            else Sum.inl (dA.decode (false :: eA a).tail)) = _
+          simp only [List.headD_cons, Bool.false_eq_true, ↓reduceIte, List.tail_cons, dA.decode_enc]
+        · have hm : 0 < m := Nat.zero_lt_of_lt j.isLt
+          let _ : Nonempty (Fin m) := ⟨⟨0, hm⟩⟩
+          have henc : sumSigmaEnc eA eB (.inr ⟨j, b⟩) =
+              true :: encProd (encFinite (Fin m)) encBits (j, eB j b) := rfl
+          rw [henc]
+          simp only [List.headD_cons, ↓reduceIte, dite_eq_left hm, List.tail_cons, encProd_apply,
+            encBits_apply, dropDelimited_delimit_append]
+          rw [undelimit_delimit_append, (Decoder.finite (Fin m)).decode_enc]
+          simp only [(dB j).decode_enc]
+      computable := by
+        have hA := dA.computableInPolyTime.encoding_comp
+        have hfalse : ComputableInPolyTime
+            (fun w : List Bool => false :: eA (dA.decode w.tail)) encBits encBits := by
+          realize_ppt
+        have htrue : ComputableInPolyTime
+            (fun w : List Bool =>
+              if hm : 0 < m then
+                let _ : Nonempty (Fin m) := ⟨⟨0, hm⟩⟩
+                let j := (Decoder.finite (Fin m)).decode (undelimit w.tail)
+                true :: encProd (encFinite (Fin m)) encBits
+                  (j, eB j ((dB j).decode (dropDelimited w.tail)))
+              else false :: eA (dA.decode [])) encBits encBits := by
+          by_cases hm : 0 < m
+          · let _ : Nonempty (Fin m) := ⟨⟨0, hm⟩⟩
+            have hfin := (Decoder.finite (Fin m)).computableInPolyTime
+            refine (ComputableInPolyTime.finite_cases (tagEncoding := encFinite (Fin m))
+              (tag := fun w : List Bool => (Decoder.finite (Fin m)).decode (undelimit w.tail))
+              (branch := fun j w =>
+                true :: encProd (encFinite (Fin m)) encBits
+                  (j, eB j ((dB j).decode (dropDelimited w.tail))))
+              (by realize_ppt) fun j => ?_).of_enc_eq fun w => by
+                simp only [dite_eq_left hm]; rfl
+            have hsub := (dB j).computableInPolyTime.encoding_comp
+            realize_ppt
+          · simp only [dite_eq_right hm]
+            exact ComputableInPolyTime.const (encIn := encBits) (encOut := encBits)
+              (false :: eA (dA.decode []))
+        have hcomb : ComputableInPolyTime
+            (fun w : List Bool =>
+              if w.headD false then
+                if hm : 0 < m then
+                  let _ : Nonempty (Fin m) := ⟨⟨0, hm⟩⟩
+                  let j := (Decoder.finite (Fin m)).decode (undelimit w.tail)
+                  true :: encProd (encFinite (Fin m)) encBits
+                    (j, eB j ((dB j).decode (dropDelimited w.tail)))
+                else false :: eA (dA.decode [])
+              else false :: eA (dA.decode w.tail)) encBits encBits := by realize_ppt
+        have hdec : ComputableInPolyTime
+            (fun w : List Bool =>
+              if w.headD false then
+                if hm : 0 < m then
+                  let _ : Nonempty (Fin m) := ⟨⟨0, hm⟩⟩
+                  let j := (Decoder.finite (Fin m)).decode (undelimit w.tail)
+                  Sum.inr (⟨j, (dB j).decode (dropDelimited w.tail)⟩ : (i : Fin m) × B i)
+                else Sum.inl (dA.decode [])
+              else Sum.inl (dA.decode w.tail))
+            encBits (sumSigmaEnc eA eB) := by
+          refine hcomb.of_enc_eq fun w => ?_
+          cases hw : w.headD false
+          · simp only [Bool.false_eq_true, ↓reduceIte]; rfl
+          · by_cases hm : 0 < m
+            · simp only [↓reduceIte, dite_eq_left hm]; rfl
+            · simp only [↓reduceIte, dite_eq_right hm]; rfl
+        exact hdec.exists_degree }
+  let qEquiv : HetMultiNetQ m NetQ SubQ ≃ NetQ ⊕ ((j : Fin m) × SubQ j) :=
+    { toFun
+        | .outer q => .inl q
+        | .sub j q => .inr ⟨j, q⟩
+      invFun
+        | .inl q => .outer q
+        | .inr ⟨j, q⟩ => .sub j q
+      left_inv q := by cases q <;> rfl
+      right_inv q := by rcases q with _ | ⟨_, _⟩ <;> rfl }
+  WordPort.ofEquiv qEquiv
+    (sumSigmaDec net.queryDecoder fun j => (subNet j).queryDecoder)
+    (Equiv.refl _)
+    (sumSigmaDec net.replyDecoder fun j => (subNet j).replyDecoder)
 
-/-! ### Predicates and `SSP.Package` bridges -/
+/-! ### Predicate for heterogeneous multi-session hybrid protocols -/
 
 /-- Library construction (no cited definition): a heterogeneous multi-session hybrid protocol is
 strict PPT in this library's word model when it admits a `PPTCertificate` from
@@ -317,52 +221,6 @@ strict PPT in this library's word model when it admits a `PPTCertificate` from
     (party : WordPort (Fin n × In) (Option Out)) (net : WordPort NetQ NetR)
     (subParty : (j : Fin m) → WordPort (Fin n × SubIn j) (Option (SubOut j))) : Prop :=
   Machine.IsPPTFamily ρ (hetMultiPartyInterface subParty) (WordInterface.protocol party net)
-
-/-- Library infrastructure (no cited result): fixing the static corruption set `C : Finset (Fin n)`
-transports an `n`-party `Machine.IsPPTFamily` to an `SSP.Package.IsPPT` certificate. -/
-theorem Machine.IsPPTFamily.toPackage {n : ℕ} {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
-    {iI : WordInterface I} {iE : WordInterface E}
-    {M : ℕ → Finset (Fin n) → Machine I E}
-    (hM : Machine.IsPPTFamily M iI iE) (C : Finset (Fin n)) :
-    SSP.Package.IsPPT (fun κ => M κ C) iI iE := by
-  obtain ⟨cert⟩ := hM
-  have hfix : ComputableInPolyTime
-      (fun p : PPTParam 0 => (⟨p.secParam, p.replyBound, C⟩ : PPTParam n))
-      (encPPTParam 0) (encPPTParam n) := by realize_ppt
-  have hnormPrep : ComputableInPolyTime
-      (fun pair : PPTParam 0 × List Bool =>
-        ((⟨pair.1.secParam, pair.1.replyBound, C⟩ : PPTParam n), pair.2))
-      (encProd (encPPTParam 0) encBits) (encProd (encPPTParam n) encBits) := by realize_ppt
-  have hgp : Turing.MultiTapeTM.PolyBounded
-      (fun pair : PPTParam 0 × List Bool => (encProd (encPPTParam 0) encBits pair).length)
-      (fun pair => cert.growth ⟨pair.1.secParam, pair.1.replyBound, C⟩ pair.2) :=
-    cert.growth_poly.comp hnormPrep.polyBounded_length
-  refine ⟨{
-    codec := fun κ _ => cert.codec κ C
-    init := cert.init.preprocess hfix
-    normalize := (cert.normalize.comp hnormPrep).of_enc_eq fun _ => rfl
-    handle := cert.handle.preprocess
-      (prepare := fun x : PPTParam 0 × (iE.Channel × List Bool) × List Bool =>
-        (⟨x.1.secParam, x.1.replyBound, C⟩, x.2.1, x.2.2))
-      (by unfold encHandlerCall; realize_ppt)
-    growth := fun p w => cert.growth ⟨p.secParam, p.replyBound, C⟩ w
-    growth_poly := hgp
-    preserve := fun p req s res hres =>
-      cert.preserve ⟨p.secParam, p.replyBound, C⟩ req s res hres }⟩
-
-/-- Library infrastructure (no cited result): fixing the static corruption set `C : Finset (Fin n)`
-transports an `n`-party `Machine.IsReplyBounded` witness to `SSP.Package.IsReplyBounded`. -/
-theorem Machine.IsReplyBounded.toPackage {n : ℕ} {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
-    {iI : WordInterface I} {iE : WordInterface E}
-    {M : ℕ → Finset (Fin n) → Machine I E}
-    (hM : Machine.IsReplyBounded M iI iE) (C : Finset (Fin n)) :
-    SSP.Package.IsReplyBounded (fun κ => M κ C) iI iE := by
-  obtain ⟨bound, hpoly, hle⟩ := hM
-  have hfix : ComputableInPolyTime
-      (fun p : PPTParam 0 => (⟨p.secParam, p.replyBound, C⟩ : PPTParam n))
-      (encPPTParam 0) (encPPTParam n) := by realize_ppt
-  exact ⟨fun p => bound ⟨p.secParam, p.replyBound, C⟩, hpoly.comp hfix.polyBounded_length,
-    fun p q s x hx => hle ⟨p.secParam, p.replyBound, C⟩ q s x hx⟩
 
 /-! ### Strict-PPT and reply-bound closure for `pkgMultiHybridWrap` and `absorbHetMultiHybrid` -/
 
@@ -511,7 +369,7 @@ private theorem map_lowerWith_pkgMultiHybridWrap_handle_outer
           (SSP.depSessionInterface fun j => WordInterface.exec (subParty j) (subNet j)) rb
           (liftHetMultiParty ((M.handle (.inr q)).run s))) := by
   change (fun result : (NetR ⊕ ((i : Fin m) × NR i)) × M.State =>
-      (hetMultiNetReplyEnc net.reply (fun j => (subNet j).reply) result.1, encSt result.2)) <$>
+      ((WordPort.hetMultiNet net subNet).reply result.1, encSt result.2)) <$>
     ProbOracleComp.lowerWith _ rb
       (liftHetMultiParty ((Sum.inl <$> M.handle (.inr q)).run s)) = _
   rw [StateT.run_map, liftHetMultiParty_map, ProbOracleComp.lowerWith,
@@ -539,37 +397,12 @@ private theorem certifiedStep_hetMultiHybridWrap_net
   let g (p : PPTParam n) (w : List Bool) : ℕ :=
     cert.growth p w + cert.growth p w.tail + cert.growth p []
   have houter (reqMap : List Bool → List Bool) (hreq : ComputableInPolyTime reqMap encBits encBits)
-      (hg : ∀ p w, cert.growth p (reqMap w) ≤ g p w) :
-      CertifiedStep cert iIn (chOut := iOut.Channel) g
-        (fun p _ w state =>
-          (fun res => (false :: net.reply res.1, (cert.codec p.secParam p.corrupted).enc res.2)) <$>
-            ProbOracleComp.lowerWith iIn p.replyBound
-              (liftHetMultiParty (((ρ p.secParam p.corrupted).handle
-                (.inr (net.queryDecoder.decode (reqMap w)))).run
-                ((cert.codec p.secParam p.corrupted).decode state)))) := by
-    have hadapt := CertifiedStep.adapt (chOut := iOut.Channel) cert pm id
+      (hg : ∀ p w, cert.growth p (reqMap w) ≤ g p w) :=
+    (CertifiedStep.adapt (chOut := iOut.Channel) (g := g) cert pm id
       ComputableInPolyTime.id' (fun _ => rfl) (fun _ => rfl)
-      (fun p _ w => List.length_take_le p.replyBound w) (.inr ()) reqMap hreq hg
-    refine ⟨(hadapt.ppt.map (f := fun r => (false :: r.1, r.2)) (by realize_ppt)).congr
-        fun x _ _ _ => ?_, fun p ch w s res hres => ?_⟩
-    · dsimp only [pm]
-      rw [adapt_liftHetMultiPartyPortMap]
-      simp only [Functor.map_map]
-      rfl
-    · obtain ⟨⟨r, st⟩, hst, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hres
-      exact hadapt.preserve p ch w s (net.reply r, (cert.codec p.secParam p.corrupted).enc st)
-        (by
-          dsimp only [pm]
-          rw [adapt_liftHetMultiPartyPortMap]
-          exact OracleComp.mem_supportWith_map_iff.mpr ⟨(r, st), hst, rfl⟩)
-  have hfalse := houter List.tail ComputableInPolyTime.bitsTail fun _ _ => by
-    dsimp only [g]
-    omega
-  have hhead : ComputableInPolyTime
-      (fun x : PPTParam n × (iOut.Channel × List Bool) × List Bool => x.2.1.2.headD false)
-      (encHandlerCall (encPPTParam n) (encFinite iOut.Channel) encBits) encBool := by
-    unfold encHandlerCall
-    realize_ppt
+      (fun p _ w => List.length_take_le p.replyBound w) (.inr ()) reqMap hreq hg).tagReply false
+  have hfalse := houter List.tail ComputableInPolyTime.bitsTail fun _ _ =>
+    Nat.le_trans (Nat.le_add_left _ _) (Nat.le_add_right _ _)
   have hq (w : List Bool) : iOut.decodeQuery (.inr ()) w =
       .inr (if w.headD false then
         if hm : 0 < m then
@@ -577,7 +410,17 @@ private theorem certifiedStep_hetMultiHybridWrap_net
           let j := (Decoder.finite (Fin m)).decode (undelimit w.tail)
           HetMultiNetQ.sub j ((subNet j).queryDecoder.decode (dropDelimited w.tail))
         else HetMultiNetQ.outer (net.queryDecoder.decode [])
-      else HetMultiNetQ.outer (net.queryDecoder.decode w.tail)) := rfl
+      else HetMultiNetQ.outer (net.queryDecoder.decode w.tail)) := by
+    dsimp only [iOut, outerNet, WordInterface.protocol, WordInterface.sum, WordInterface.net,
+      WordPort.hetMultiNet, WordPort.ofEquiv, WordPort.ofDecoder, Decoder.mapEquiv, Decoder.map,
+      Equiv.coe_fn_symm_mk]
+    cases w.headD false
+    · rfl
+    · by_cases hm : 0 < m
+      · simp only [dite_eq_left hm]
+        rfl
+      · simp only [dite_eq_right hm]
+        rfl
   have houterEq (p : PPTParam n) (q : NetQ) (st : List Bool) :
       ((fun result => (iOut.reply (.inr (.outer q)) result.1,
           (cert.codec p.secParam p.corrupted).enc result.2)) <$>
@@ -585,57 +428,36 @@ private theorem certifiedStep_hetMultiHybridWrap_net
           (((pkgMultiHybridWrap (fun j r => (⟨j, r⟩ : (i : Fin m) × NR i))
             (ρ p.secParam p.corrupted)).handle (.inr (.outer q))).run
               ((cert.codec p.secParam p.corrupted).decode st))) =
-      ((fun res => (false :: net.reply res.1, (cert.codec p.secParam p.corrupted).enc res.2)) <$>
-        ProbOracleComp.lowerWith iIn p.replyBound
-          (liftHetMultiParty (((ρ p.secParam p.corrupted).handle (.inr q)).run
-            ((cert.codec p.secParam p.corrupted).decode st)))) :=
-    map_lowerWith_pkgMultiHybridWrap_handle_outer party net subNet (ρ p.secParam p.corrupted)
-      (cert.codec p.secParam p.corrupted).enc p.replyBound q
-      ((cert.codec p.secParam p.corrupted).decode st)
+      ((fun out : List Bool × List Bool => (false :: out.1, out.2)) <$>
+        (fun result => (net.reply result.1, (cert.codec p.secParam p.corrupted).enc result.2)) <$>
+          ProbOracleComp.lowerWith iIn p.replyBound
+            (pm.adapt (((ρ p.secParam p.corrupted).handle (.inr q)).run
+              ((cert.codec p.secParam p.corrupted).decode st)))) := by
+    rw [map_lowerWith_pkgMultiHybridWrap_handle_outer, adapt_liftHetMultiPartyPortMap,
+      Functor.map_map]
   by_cases hm : 0 < m
-  · have htrue := certifiedStep_hetMultiHybridWrap_subNet subNet cert hm
-    refine ⟨(IsOraclePPTOn.cond hhead htrue.ppt hfalse.ppt).congr fun x _ _ _ => ?_,
-      fun p ch w s res hres => ?_⟩
-    · dsimp only [wordHandle]
-      rw [hq]
-      cases hw : x.2.1.2.headD false
-      · rw [ite_eq_right Bool.false_ne_true, ite_eq_right Bool.false_ne_true]
-        exact congrArg (fun prog => ProbOracleComp.runWith _ prog _) (houterEq _ _ _).symm
-      · rw [ite_eq_left rfl, ite_eq_left rfl, dite_eq_left hm]
-        dsimp only [pkgMultiHybridWrap, hybridWrapWith, StateT.run, StateT.lift]
-        simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_map,
-          bind_pure_comp, Functor.map_map]
-        rfl
-    · dsimp only [wordHandle] at hres
-      rw [hq] at hres
-      cases hw : w.headD false
-      · rw [hw, ite_eq_right Bool.false_ne_true] at hres
-        exact hfalse.preserve p ch w s res (houterEq _ _ _ ▸ hres)
-      · rw [hw, ite_eq_left rfl, dite_eq_left hm] at hres
-        dsimp only [pkgMultiHybridWrap, hybridWrapWith, StateT.run, StateT.lift] at hres
-        simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_map,
-          bind_pure_comp, Functor.map_map] at hres
-        exact htrue.preserve p ch w s res hres
-  · have htrue := houter (fun _ => [])
-      (ComputableInPolyTime.const (encIn := encBits) (encOut := encBits) []) fun _ _ => by
-        dsimp only [g]
-        omega
-    refine ⟨(IsOraclePPTOn.cond hhead htrue.ppt hfalse.ppt).congr fun x _ _ _ => ?_,
-      fun p ch w s res hres => ?_⟩
-    · dsimp only [wordHandle]
-      rw [hq]
-      cases hw : x.2.1.2.headD false
-      · rw [ite_eq_right Bool.false_ne_true, ite_eq_right Bool.false_ne_true]
-        exact congrArg (fun prog => ProbOracleComp.runWith _ prog _) (houterEq _ _ _).symm
-      · rw [ite_eq_left rfl, ite_eq_left rfl, dite_eq_right hm]
-        exact congrArg (fun prog => ProbOracleComp.runWith _ prog _) (houterEq _ _ _).symm
-    · dsimp only [wordHandle] at hres
-      rw [hq] at hres
-      cases hw : w.headD false
-      · rw [hw, ite_eq_right Bool.false_ne_true] at hres
-        exact hfalse.preserve p ch w s res (houterEq _ _ _ ▸ hres)
-      · rw [hw, ite_eq_left rfl, dite_eq_right hm] at hres
-        exact htrue.preserve p ch w s res (houterEq _ _ _ ▸ hres)
+  · refine (CertifiedStep.condHead (certifiedStep_hetMultiHybridWrap_subNet subNet cert hm)
+      hfalse).congr fun p _ w state => ?_
+    dsimp only [wordHandle]
+    rw [hq]
+    cases hw : w.headD false
+    · rw [ite_eq_right Bool.false_ne_true, ite_eq_right Bool.false_ne_true]
+      exact houterEq _ _ _
+    · rw [ite_eq_left rfl, ite_eq_left rfl, dite_eq_left hm]
+      dsimp only [pkgMultiHybridWrap, hybridWrapWith, StateT.run, StateT.lift]
+      simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_map, bind_pure_comp,
+        Functor.map_map]
+      rfl
+  · have htrue := houter (fun _ => []) (ComputableInPolyTime.const []) fun _ _ =>
+      Nat.le_add_left _ _
+    refine (CertifiedStep.condHead htrue hfalse).congr fun p _ w state => ?_
+    dsimp only [wordHandle]
+    rw [hq]
+    cases hw : w.headD false
+    · rw [ite_eq_right Bool.false_ne_true, ite_eq_right Bool.false_ne_true]
+      exact houterEq _ _ _
+    · rw [ite_eq_left rfl, ite_eq_left rfl, dite_eq_right hm]
+      exact houterEq _ _ _
 
 private theorem hetMultiHybridWrap_isPPT
     {m n : ℕ} {In Out NetQ NetR : Type} {SubIn SubOut NQ NR : Fin m → Type}

@@ -16,8 +16,7 @@ import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Linear
-import CslibFrontier.Crypto.Protocols.UC.PPT.Execution
-import CslibFrontier.Crypto.Protocols.UC.PPT.HetMultiSession
+import CslibFrontier.Crypto.Protocols.UC.PPT.Wrappers
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -870,10 +869,11 @@ private theorem encodeHopTable_update_lt {ιE : Type} {E : ιE → Type}
     {m j : ℕ} (hj : j < m + 1)
     (table : (k : Fin (m + 1)) → k ≠ ⟨j, hj⟩ →
       (Game.hybridFamily (fun _ : Fin (m + 1) => real) (fun _ => ideal) j k).State)
-    (slot : Fin (m + 1)) (hlt : slot.val < j) (st' : ideal.State) :
+    (slot : Fin (m + 1)) (hlt : slot.val < j)
+    (hM : Game.hybridFamily (fun _ : Fin (m + 1) => real) (fun _ => ideal) j slot = ideal)
+    (st' : ideal.State) :
     encodeHopTable realCodec idealCodec hj
-      (Function.update table slot fun _ =>
-        by simpa only [Game.hybridFamily, ite_eq_left hlt] using st') =
+      (Function.update table slot fun _ => cast (congrArg Machine.State hM.symm) st') =
       ((encodeHopTable realCodec idealCodec hj table).1.set slot.val (idealCodec.enc st'),
        (encodeHopTable realCodec idealCodec hj table).2) := by
   refine Prod.ext (List.ext_getElem (by simp [encodeHopTable]) fun i hi _ => ?_)
@@ -885,7 +885,7 @@ private theorem encodeHopTable_update_lt {ιE : Type} {E : ιE → Type}
       rcases slot with ⟨sv, hsv⟩
       dsimp only at his hlt
       subst his
-      simp only [Function.update_self, eq_mp_eq_cast, eq_mpr_eq_cast, cast_cast, cast_eq]
+      simp only [Function.update_self, eq_mp_eq_cast, cast_cast, cast_eq]
     · have hfne : (⟨i, by omega⟩ : Fin (m + 1)) ≠ slot := fun h => his (congrArg Fin.val h).symm
       rw [ite_eq_right his, Function.update_of_ne hfne]
   · have hi' : i < m - j := by simpa [encodeHopTable] using hi
@@ -900,11 +900,11 @@ private theorem encodeHopTable_update_gt {ιE : Type} {E : ιE → Type}
     {m j : ℕ} (hj : j < m + 1)
     (table : (k : Fin (m + 1)) → k ≠ ⟨j, hj⟩ →
       (Game.hybridFamily (fun _ : Fin (m + 1) => real) (fun _ => ideal) j k).State)
-    (slot : Fin (m + 1)) (hgt : j < slot.val) (st' : real.State) :
+    (slot : Fin (m + 1)) (hgt : j < slot.val)
+    (hM : Game.hybridFamily (fun _ : Fin (m + 1) => real) (fun _ => ideal) j slot = real)
+    (st' : real.State) :
     encodeHopTable realCodec idealCodec hj
-      (Function.update table slot fun _ => by
-        have hnl : ¬ slot.val < j := by omega
-        simpa only [Game.hybridFamily, ite_eq_right hnl] using st') =
+      (Function.update table slot fun _ => cast (congrArg Machine.State hM.symm) st') =
       ((encodeHopTable realCodec idealCodec hj table).1,
        (encodeHopTable realCodec idealCodec hj table).2.set
          (slot.val - j - 1) (realCodec.enc st')) := by
@@ -923,7 +923,7 @@ private theorem encodeHopTable_update_gt {ιE : Type} {E : ιE → Type}
       dsimp only at his hgt
       have hsv_eq : sv = j + 1 + i := by omega
       subst hsv_eq
-      simp only [Function.update_self, eq_mp_eq_cast, eq_mpr_eq_cast, cast_cast, cast_eq]
+      simp only [Function.update_self, eq_mp_eq_cast, cast_cast, cast_eq]
     · have hfne : (⟨j + 1 + i, by omega⟩ : Fin (m + 1)) ≠ slot := by
         intro h; have := congrArg Fin.val h; dsimp at this; omega
       rw [ite_eq_right his, Function.update_of_ne hfne]
@@ -998,19 +998,19 @@ private theorem map_sample_closeProgram_of_eq {ιE : Type} {E : ιE → Type}
   cases h
   exact congrArg (· <$> _) (funext hfg)
 
-private theorem hybridReduction_handle_lt {ιE : Type} {E : ιE → Type}
-    {real ideal : Machine OracleSpec.empty E} {m j : ℕ} (hj : j < m + 1)
+private theorem hybridReduction_handle_ne {ιE : Type} {E : ιE → Type}
+    {real ideal M : Machine OracleSpec.empty E} {m j : ℕ} (hj : j < m + 1)
     (table : (k : Fin (m + 1)) → k ≠ ⟨j, hj⟩ →
       (Game.hybridFamily (fun _ : Fin (m + 1) => real) (fun _ => ideal) j k).State)
     (slot : Fin (m + 1)) (hne : slot ≠ ⟨j, hj⟩) (eq : ιE)
-    (hM : Game.hybridFamily (fun _ : Fin (m + 1) => real) (fun _ => ideal) j slot = ideal) :
+    (hM : Game.hybridFamily (fun _ : Fin (m + 1) => real) (fun _ => ideal) j slot = M) :
     ((SSP.hybridReduction ⟨j, hj⟩ fun i =>
         Game.hybridFamily (fun _ => real) (fun _ => ideal) j i.val).handle (slot, eq)).run
         (asHybridState hj table) =
-      (fun x : E eq × ideal.State =>
+      (fun x : E eq × M.State =>
           (x.1, asHybridState hj (Function.update table slot
             fun _ => cast (congrArg Machine.State hM.symm) x.2))) <$>
-        ProbOracleComp.sample (Machine.closeProgram ((ideal.handle eq).run
+        ProbOracleComp.sample (Machine.closeProgram ((M.handle eq).run
           (cast (congrArg Machine.State hM) (table slot hne)))) := by
   dsimp only [SSP.hybridReduction, SSP.prodOfDep, SSP.hybridReductionDep, StateT.run, asHybridState]
   rw [dite_eq_right hne]
@@ -1021,28 +1021,87 @@ private theorem hybridReduction_handle_lt {ιE : Type} {E : ιE → Type}
     simp only [cast_cast, cast_eq]
   · simp only [Function.update_of_ne hk]
 
-private theorem hybridReduction_handle_gt {ιE : Type} {E : ιE → Type}
-    {real ideal : Machine OracleSpec.empty E} {m j : ℕ} (hj : j < m + 1)
-    (table : (k : Fin (m + 1)) → k ≠ ⟨j, hj⟩ →
-      (Game.hybridFamily (fun _ : Fin (m + 1) => real) (fun _ => ideal) j k).State)
-    (slot : Fin (m + 1)) (hne : slot ≠ ⟨j, hj⟩) (eq : ιE)
-    (hM : Game.hybridFamily (fun _ : Fin (m + 1) => real) (fun _ => ideal) j slot = real) :
-    ((SSP.hybridReduction ⟨j, hj⟩ fun i =>
-        Game.hybridFamily (fun _ => real) (fun _ => ideal) j i.val).handle (slot, eq)).run
-        (asHybridState hj table) =
-      (fun x : E eq × real.State =>
-          (x.1, asHybridState hj (Function.update table slot
-            fun _ => cast (congrArg Machine.State hM.symm) x.2))) <$>
-        ProbOracleComp.sample (Machine.closeProgram ((real.handle eq).run
-          (cast (congrArg Machine.State hM) (table slot hne)))) := by
-  dsimp only [SSP.hybridReduction, SSP.prodOfDep, SSP.hybridReductionDep, StateT.run, asHybridState]
-  rw [dite_eq_right hne]
-  refine map_sample_closeProgram_of_eq hM eq (table slot hne) _ _ fun x => ?_
-  refine Prod.ext rfl (funext fun k => ?_)
-  by_cases hk : k = slot
-  · subst hk; simp only [Function.update_self]; funext _
-    simp only [cast_cast, cast_eq]
-  · simp only [Function.update_of_ne hk]
+private theorem runWith_dynHop_simStep {SID : Type} [DecidableEq SID]
+    {encSID : SID ↪ List Bool} (dSID : Decoder encSID)
+    {ιE : Type} {E : ιE → Type} {iE : WordInterface E}
+    {real ideal M : SSP.Package OracleSpec.empty E}
+    (realCert : PPTCertificate (n := 0) (fun κ _ => real κ) WordInterface.empty iE)
+    (idealCert : PPTCertificate (n := 0) (fun κ _ => ideal κ) WordInterface.empty iE)
+    (mCert : PPTCertificate (n := 0) (fun κ _ => M κ) WordInterface.empty iE)
+    (b : ℕ → ℕ) (e : EnvParam) (L : ℕ)
+    (hfitM : ∀ q s x, x ∈ (Machine.closeEval (((M e.secParam).handle q).run s)).support →
+      (iE.reply q x.1).length ≤ L)
+    {j : ℕ} (hj : j < b e.secParam + 1) (lI₀ lR₀ : List (List Bool))
+    {Ext α : Type} (o : iE.Channel × List Bool → StateT Ext PMF (List Bool))
+    (eq : ιE) (cont : E eq → ProbOracleComp (SSP.dynSessionSpec SID E) α)
+    (seen' : List SID) (slot : Fin (b e.secParam + 1)) (hne : slot ≠ ⟨j, hj⟩)
+    (hM : Game.hybridFamily (fun _ : Fin (b e.secParam + 1) => real e.secParam)
+      (fun _ => ideal e.secParam) j slot = M e.secParam)
+    (table : (k : Fin (b e.secParam + 1)) → k ≠ ⟨j, hj⟩ →
+      (Game.hybridFamily (fun _ : Fin (b e.secParam + 1) => real e.secParam)
+        (fun _ => ideal e.secParam) j k).State)
+    (ext : Ext) (stW : List Bool) (updTable : List Bool → List (List Bool) × List (List Bool))
+    (hget : stW = (mCert.codec e.secParam ∅).enc
+      (cast (congrArg Machine.State hM) (table slot hne)))
+    (hupd : ∀ st' : (M e.secParam).State,
+      updTable ((mCert.codec e.secParam ∅).enc st') =
+        encodeHopTable (realCert.codec e.secParam ∅) (idealCert.codec e.secParam ∅) hj
+          (Function.update table slot fun _ => cast (congrArg Machine.State hM.symm) st'))
+    (ih : ∀ r seen''
+        (table' : (k : Fin (b e.secParam + 1)) → k ≠ ⟨j, hj⟩ →
+          (Game.hybridFamily (fun _ : Fin (b e.secParam + 1) => real e.secParam)
+            (fun _ => ideal e.secParam) j k).State) ext',
+      ProbOracleComp.runWith o
+        (Prod.fst <$> (OracleComp.interpret
+          (OracleComp.sumHandler
+            (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
+            (dynHopWordHandler dSID realCert idealCert b (e, (j, (lI₀, lR₀)))))
+          (ProbOracleComp.lowerWith (WordInterface.dynSession dSID iE) L (cont r))).run
+          (seen'', encodeHopTable (realCert.codec e.secParam ∅)
+            (idealCert.codec e.secParam ∅) hj table')) ext' =
+      ProbOracleComp.runWith o
+        (ProbOracleComp.lowerWith iE e.replyBound
+          (Prod.fst <$> (SSP.hybridReduction ⟨j, hj⟩ fun i =>
+            Game.hybridFamily (fun _ => real e.secParam)
+              (fun _ => ideal e.secParam) j i.val).runFrom
+            (Prod.fst <$> (SSP.allocMachine SID (b e.secParam) E).runFrom (cont r)
+              (asAllocState (b e.secParam) E seen'')) (asHybridState hj table')))
+        ext') :
+    (ProbOracleComp.runWith o
+      ((fun out : List Bool × List Bool => (out.1, (seen', updTable out.2))) <$>
+        ProbOracleComp.sample
+          ((wordHandle (n := 0) (fun κ _ => M κ) WordInterface.empty iE mCert.codec
+            ⟨e.secParam, 0, ∅⟩ (iE.channel eq, iE.request eq) stW).run
+            (fun _ => pure []))) ext).bind
+      (fun x => ProbOracleComp.runWith o
+        (Prod.fst <$> (OracleComp.interpret
+          (OracleComp.sumHandler
+            (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
+            (dynHopWordHandler dSID realCert idealCert b (e, (j, (lI₀, lR₀)))))
+          (ProbOracleComp.lowerWith (WordInterface.dynSession dSID iE) L
+            (cont (iE.decodeReply eq (List.take L x.1.1))))).run x.1.2) x.2) =
+    ProbOracleComp.runWith o
+      (ProbOracleComp.lowerWith iE e.replyBound
+        (Prod.fst <$>
+          (((SSP.hybridReduction ⟨j, hj⟩ fun i =>
+            Game.hybridFamily (fun _ => real e.secParam)
+              (fun _ => ideal e.secParam) j i.val).handle (slot, eq)).run
+            (asHybridState hj table) >>= fun x =>
+              (SSP.hybridReduction ⟨j, hj⟩ fun i =>
+                Game.hybridFamily (fun _ => real e.secParam)
+                  (fun _ => ideal e.secParam) j i.val).runFrom
+                (Prod.fst <$> (SSP.allocMachine SID (b e.secParam) E).runFrom (cont x.1)
+                  (asAllocState (b e.secParam) E seen')) x.2))) ext := by
+  rw [hget, ProbOracleComp.runWith_map, ProbOracleComp.runWith_sample,
+    runWith_wordHandle_empty_eq_closeEval mCert e.secParam eq _,
+    hybridReduction_handle_ne hj table slot hne eq hM, bind_map_left, map_bind,
+    ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_sample,
+    ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample]
+  simp only [PMF.bind_map]
+  refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun x hx => ?_
+  dsimp only [Function.comp_apply, Prod.map]
+  rw [List.take_of_length_le (hfitM eq _ x hx), iE.decodeReply_reply, hupd x.2]
+  exact ih x.1 seen' _ ext
 
 private theorem runWith_dynHop_query_step {SID : Type} [DecidableEq SID]
     {encSID : SID ↪ List Bool} (dSID : Decoder encSID)
@@ -1126,46 +1185,26 @@ private theorem runWith_dynHop_query_step {SID : Type} [DecidableEq SID]
       ⟨by simp [encProd_apply, undelimit_delimit_append, dSID.decode_enc],
         by simp [encProd_apply, dropDelimited_delimit_append]⟩
     dsimp only [StateT.run, dynHopWordHandler]
-    rw [hLHS_dec.1, hLHS_dec.2, halloc.1, halloc.2]
-    rw [hrhs_step, map_bind, Machine.runFrom_bind, Machine.runFrom_query]
+    rw [hLHS_dec.1, hLHS_dec.2, halloc.1, halloc.2, hrhs_step, map_bind, Machine.runFrom_bind,
+      Machine.runFrom_query]
     by_cases hlt : slot.val < j
     · have hne : slot ≠ ⟨j, hj⟩ := fun h => Nat.ne_of_lt hlt (congrArg Fin.val h)
       have hM : Game.hybridFamily (fun _ : Fin (b e.secParam + 1) => real e.secParam)
           (fun _ => ideal e.secParam) j slot = ideal e.secParam := by
         rw [Game.hybridFamily, ite_eq_left hlt]
       rw [ite_eq_left hlt]
-      have hget : (encodeHopTable (realCert.codec e.secParam ∅) (idealCert.codec e.secParam ∅) hj
-          table).1.getD slot.val [] =
-          (idealCert.codec e.secParam ∅).enc
-            (cast (congrArg Machine.State hM) (table slot hne)) := by
-        rw [List.getD_eq_getElem?_getD,
-          List.getElem?_eq_getElem (by
-            simp only [encodeHopTable, List.length_ofFn]
-            exact hlt)]
-        simp only [Option.getD_some, encodeHopTable, List.getElem_ofFn, eq_mp_eq_cast]
-      rw [hget, ProbOracleComp.runWith_map, ProbOracleComp.runWith_sample,
-        runWith_wordHandle_empty_eq_closeEval idealCert e.secParam eq _,
-        hybridReduction_handle_lt hj table slot hne eq hM, bind_map_left, map_bind,
-        ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_sample,
-        ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample]
-      simp only [PMF.bind_map]
-      refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun x hx => ?_
-      dsimp only [Function.comp_apply, Prod.map]
-      have hupd : Function.update table slot
-            (fun _ => cast (congrArg Machine.State hM.symm) x.2) =
-          Function.update table slot
-            (fun _ => by simpa only [Game.hybridFamily, ite_eq_left hlt] using x.2) := by
-        funext k
-        by_cases hk : k = slot
-        · subst hk
-          simp only [Function.update_self]
-          funext _
-          simp only [eq_mpr_eq_cast]
-        · simp only [Function.update_of_ne hk]
-      rw [List.take_of_length_le (hfitIdeal eq _ x hx), iE.decodeReply_reply, hupd,
-        ← encodeHopTable_update_lt (realCert.codec e.secParam ∅) (idealCert.codec e.secParam ∅)
-          hj table slot hlt x.2]
-      exact ih x.1 seen' _ ext
+      refine runWith_dynHop_simStep dSID realCert idealCert idealCert b e L hfitIdeal hj lI₀ lR₀
+        o eq cont seen' slot hne hM table ext _
+        (fun u => ((encodeHopTable (realCert.codec e.secParam ∅) (idealCert.codec e.secParam ∅)
+            hj table).1.set slot.val u,
+          (encodeHopTable (realCert.codec e.secParam ∅) (idealCert.codec e.secParam ∅)
+            hj table).2))
+        ?_ (fun st' =>
+          (encodeHopTable_update_lt (realCert.codec e.secParam ∅) (idealCert.codec e.secParam ∅)
+            hj table slot hlt hM st').symm) ih
+      rw [List.getD_eq_getElem?_getD,
+        List.getElem?_eq_getElem (by simp only [encodeHopTable, List.length_ofFn]; exact hlt)]
+      simp only [Option.getD_some, encodeHopTable, List.getElem_ofFn, eq_mp_eq_cast]
     · by_cases heq : slot.val = j
       · have hfeq : slot = ⟨j, hj⟩ := Fin.ext heq
         rw [ite_eq_right hlt, ite_eq_left heq]
@@ -1175,9 +1214,7 @@ private theorem runWith_dynHop_query_step {SID : Type} [DecidableEq SID]
           dsimp only [Mhyb, SSP.hybridReduction, SSP.prodOfDep, SSP.hybridReductionDep, StateT.run,
             asHybridState]
           rw [dite_eq_left rfl]
-        have hdecQ : iE.decodeQuery (iE.channel eq) (iE.request eq) = eq :=
-          iE.decodeQuery_request eq
-        rw [hMhyb_h, bind_map_left, map_bind, ProbOracleComp.lowerWith_bind, hdecQ]
+        rw [hMhyb_h, bind_map_left, map_bind, ProbOracleComp.lowerWith_bind, iE.decodeQuery_request]
         have hlowQ : ProbOracleComp.lowerWith iE e.replyBound (ProbOracleComp.query eq) =
             (fun w => iE.decodeReply eq (List.take e.replyBound w)) <$>
               ProbOracleComp.query (spec := fun _ : iE.Channel × List Bool => List Bool)
@@ -1195,49 +1232,28 @@ private theorem runWith_dynHop_query_step {SID : Type} [DecidableEq SID]
             (fun _ => ideal e.secParam) j slot = real e.secParam := by
           rw [Game.hybridFamily, ite_eq_right hlt]
         rw [ite_eq_right hlt, ite_eq_right heq]
-        have hget : (encodeHopTable (realCert.codec e.secParam ∅) (idealCert.codec e.secParam ∅) hj
-            table).2.getD (slot.val - j - 1) [] =
-            (realCert.codec e.secParam ∅).enc
-              (cast (congrArg Machine.State hM) (table slot hne)) := by
-          have hidx_lt : slot.val - j - 1 < b e.secParam - j := by omega
-          rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem
-            (by
-              simp only [encodeHopTable, List.length_ofFn]
-              exact hidx_lt)]
-          simp only [Option.getD_some, encodeHopTable, List.getElem_ofFn, eq_mp_eq_cast]
-          have hcast_eq : ∀ (k : Fin (b e.secParam + 1)) (hk : k ≠ ⟨j, hj⟩)
-              (he : (Game.hybridFamily (fun _ : Fin (b e.secParam + 1) => real e.secParam)
-                (fun _ => ideal e.secParam) j k).State = (real e.secParam).State),
-              k = slot →
-              cast he (table k hk) = cast (congrArg Machine.State hM) (table slot hne) := by
-            rintro _ _ _ rfl
-            rfl
-          exact congrArg (realCert.codec e.secParam ∅).enc
-            (hcast_eq _ _ _ (Fin.ext (show j + 1 + (slot.val - j - 1) = slot.val by omega)))
-        rw [hget, ProbOracleComp.runWith_map, ProbOracleComp.runWith_sample,
-          runWith_wordHandle_empty_eq_closeEval realCert e.secParam eq _,
-          hybridReduction_handle_gt hj table slot hne eq hM, bind_map_left, map_bind,
-          ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_sample,
-          ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample]
-        simp only [PMF.bind_map]
-        refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun x hx => ?_
-        dsimp only [Function.comp_apply, Prod.map]
-        have hupd : Function.update table slot
-              (fun _ => cast (congrArg Machine.State hM.symm) x.2) =
-            Function.update table slot (fun _ => by
-              have hnl : ¬ slot.val < j := by omega
-              simpa only [Game.hybridFamily, ite_eq_right hnl] using x.2) := by
-          funext k
-          by_cases hk : k = slot
-          · subst hk
-            simp only [Function.update_self]
-            funext _
-            simp only [eq_mpr_eq_cast]
-          · simp only [Function.update_of_ne hk]
-        rw [List.take_of_length_le (hfitReal eq _ x hx), iE.decodeReply_reply, hupd,
-          ← encodeHopTable_update_gt (realCert.codec e.secParam ∅) (idealCert.codec e.secParam ∅)
-            hj table slot hgt x.2]
-        exact ih x.1 seen' _ ext
+        refine runWith_dynHop_simStep dSID realCert idealCert realCert b e L hfitReal hj lI₀ lR₀
+          o eq cont seen' slot hne hM table ext _
+          (fun u => ((encodeHopTable (realCert.codec e.secParam ∅) (idealCert.codec e.secParam ∅)
+              hj table).1,
+            (encodeHopTable (realCert.codec e.secParam ∅) (idealCert.codec e.secParam ∅)
+              hj table).2.set (slot.val - j - 1) u))
+          ?_ (fun st' =>
+            (encodeHopTable_update_gt (realCert.codec e.secParam ∅) (idealCert.codec e.secParam ∅)
+              hj table slot hgt hM st').symm) ih
+        have hidx_lt : slot.val - j - 1 < b e.secParam - j := by omega
+        rw [List.getD_eq_getElem?_getD,
+          List.getElem?_eq_getElem (by simp only [encodeHopTable, List.length_ofFn]; exact hidx_lt)]
+        simp only [Option.getD_some, encodeHopTable, List.getElem_ofFn, eq_mp_eq_cast]
+        have hcast_eq : ∀ (k : Fin (b e.secParam + 1)) (hk : k ≠ ⟨j, hj⟩)
+            (he : (Game.hybridFamily (fun _ : Fin (b e.secParam + 1) => real e.secParam)
+              (fun _ => ideal e.secParam) j k).State = (real e.secParam).State),
+            k = slot →
+            cast he (table k hk) = cast (congrArg Machine.State hM) (table slot hne) := by
+          rintro _ _ _ rfl
+          rfl
+        exact congrArg (realCert.codec e.secParam ∅).enc
+          (hcast_eq _ _ _ (Fin.ext (show j + 1 + (slot.val - j - 1) = slot.val by omega)))
 
 private theorem runWith_dynHopWordHandler_eq {SID : Type} [DecidableEq SID]
     {encSID : SID ↪ List Bool} (dSID : Decoder encSID)
@@ -1331,20 +1347,13 @@ private theorem exists_replyCap_of_real_ideal {ιE : Type} {E : ιE → Type} {i
     have hl0 := (ComputableInPolyTime.encoding_length (encPPTParam 0)).comp h0
     have hl1 := (ComputableInPolyTime.encoding_length (encPPTParam 0)).comp h1
     dsimp only [cap]; realize_ppt
-  have hsupp_empty : ∀ {α : Type} (p : ProbOracleComp OracleSpec.empty α) (x : α),
-      x ∈ (Machine.closeProgram p).eval.support →
-        x ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty 0 p) := by
-    intro α p x hx
-    have hmem : (x, ()) ∈ (ProbOracleComp.runWith (State := Unit) (fun q => q.1.elim)
-        (ProbOracleComp.lowerWith WordInterface.empty 0 p) ()).support := by
-      rw [runWith_lowerWith_empty, PMF.mem_support_map_iff]
-      exact ⟨x, hx, rfl⟩
-    exact ProbOracleComp.mem_support_of_mem _ hmem
   refine ⟨cap, hcap, fun e q s x hx => ?_, fun e q s x hx => ?_, fun e q w => ?_⟩
-  · have h1 := hleR ⟨e.secParam, 0, ∅⟩ q s x (hsupp_empty _ _ hx)
+  · have h1 := hleR ⟨e.secParam, 0, ∅⟩ q s x
+      (SSP.mem_support_lowerWith_empty_of_mem_closeProgram 0 _ hx)
     have h2 := hR ⟨e.secParam, 0, ∅⟩
     dsimp only [cap] at *; omega
-  · have h1 := hleI ⟨e.secParam, 0, ∅⟩ q s x (hsupp_empty _ _ hx)
+  · have h1 := hleI ⟨e.secParam, 0, ∅⟩ q s x
+      (SSP.mem_support_lowerWith_empty_of_mem_closeProgram 0 _ hx)
     have h2 := hI ⟨e.secParam, 0, ∅⟩
     dsimp only [cap] at *; omega
   · have h1 := hleExt ⟨e.secParam, e.replyBound, ∅⟩ q w

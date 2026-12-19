@@ -50,42 +50,37 @@ open Cslib.Probability Turing.MultiTapeTM
 
 section Ports
 
-private def dynSessionCallEquiv (SID : Type) (n : ℕ) (SubIn : Type) :
-    DynSessionCall SID n SubIn ≃ SID × (Fin n × SubIn) where
-  toFun c := (c.sid, (c.party, c.input))
-  invFun p := ⟨p.1, p.2.1, p.2.2⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
-
-private def dynNetQEquiv (SID NetQ SubQ : Type) :
-    DynNetQ SID NetQ SubQ ≃ NetQ ⊕ SID × SubQ where
-  toFun := DynNetQ.split
-  invFun
-    | .inl q => .outer q
-    | .inr (sid, q) => .sub sid q
-  left_inv
-    | .outer _ => rfl
-    | .sub _ _ => rfl
-  right_inv
-    | .inl _ => rfl
-    | .inr (_, _) => rfl
-
 /-- Library construction (no cited definition): canonical total `WordPort` for dynamic-SID
 subroutine party calls `DynSessionCall SID n SubIn` / `Option SubOut`. -/
-noncomputable def WordPort.dynParty {SID : Type} {encSID : SID ↪ List Bool}
+@[expose] noncomputable def WordPort.dynParty {SID : Type} {encSID : SID ↪ List Bool}
     (dSID : Decoder encSID) {n : ℕ} {SubIn SubOut : Type}
     (subParty : WordPort (Fin n × SubIn) (Option SubOut)) :
     WordPort (DynSessionCall SID n SubIn) (Option SubOut) :=
-  WordPort.ofEquiv (dynSessionCallEquiv SID n SubIn) (Decoder.pair dSID subParty.queryDecoder)
+  WordPort.ofEquiv
+    { toFun c := (c.sid, (c.party, c.input))
+      invFun | (sid, (party, input)) => ⟨sid, party, input⟩
+      left_inv _ := rfl
+      right_inv | (_, (_, _)) => rfl }
+    (Decoder.pair dSID subParty.queryDecoder)
     (Equiv.refl _) subParty.replyDecoder
 
 /-- Library construction (no cited definition): canonical total `WordPort` for dynamic-SID
 composed network traffic `DynNetQ SID NetQ SubQ` / `NetR ⊕ SubR`. -/
-noncomputable def WordPort.dynNet {SID : Type} {encSID : SID ↪ List Bool}
+@[expose] noncomputable def WordPort.dynNet {SID : Type} {encSID : SID ↪ List Bool}
     (dSID : Decoder encSID) {NetQ NetR SubQ SubR : Type}
     (net : WordPort NetQ NetR) (subNet : WordPort SubQ SubR) :
     WordPort (DynNetQ SID NetQ SubQ) (NetR ⊕ SubR) :=
-  WordPort.ofEquiv (dynNetQEquiv SID NetQ SubQ)
+  WordPort.ofEquiv
+    { toFun := DynNetQ.split
+      invFun
+        | .inl q => .outer q
+        | .inr (sid, q) => .sub sid q
+      left_inv
+        | .outer _ => rfl
+        | .sub _ _ => rfl
+      right_inv
+        | .inl _ => rfl
+        | .inr (_, _) => rfl }
     (Decoder.sum net.queryDecoder (Decoder.pair dSID subNet.queryDecoder))
     (Equiv.refl _) (Decoder.sum net.replyDecoder subNet.replyDecoder)
 
@@ -210,52 +205,6 @@ private theorem map_lowerWith_dynHybridWrap_handle_outer
     ProbOracleComp.simulate_map, Functor.map_map]
   rfl
 
-private theorem certifiedStep_dynHybridWrap_subNet
-    {SID : Type} {encSID : SID ↪ List Bool} (dSID : Decoder encSID)
-    {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ NR : Type}
-    {ρ : DynHybridProtocol SID n In Out NetQ NetR SubIn SubOut}
-    {party : WordPort (Fin n × In) (Option Out)} {net : WordPort NetQ NetR}
-    {subParty : WordPort (Fin n × SubIn) (Option SubOut)} (subNet : WordPort NQ NR)
-    (cert : PPTCertificate ρ (WordInterface.net (WordPort.dynParty dSID subParty))
-      (WordInterface.protocol party net)) :
-    let iIn := WordInterface.dynSession dSID (WordInterface.protocol subParty subNet)
-    let iOut := WordInterface.protocol party (WordPort.dynNet dSID net subNet)
-    CertifiedStep cert iIn (chOut := iOut.Channel)
-      (fun p w => cert.growth p w + cert.growth p w.tail)
-      (fun p _ w state =>
-        (fun r => (true :: subNet.reply r,
-            (cert.codec p.secParam p.corrupted).enc
-              ((cert.codec p.secParam p.corrupted).decode state))) <$>
-          ProbOracleComp.lowerWith iIn p.replyBound
-            (ProbOracleComp.query
-              (spec := SSP.dynSessionSpec SID (protocolSpec n SubIn SubOut NQ NR))
-              (dSID.decode (undelimit w.tail),
-                .inr (subNet.queryDecoder.decode (dropDelimited w.tail))))) := by
-  intro iIn iOut
-  have hnorm := cert.normalize
-  have hq : IsOraclePPTOn (Operation := iIn.Channel)
-      (encHandlerCall (encPPTParam n) (encFinite iOut.Channel) encBits) encBits
-      (fun x =>
-        iIn.reply (iIn.decodeQuery (.inr ()) x.2.1.2.tail) <$>
-          ProbOracleComp.lowerWith iIn x.1.replyBound
-            (ProbOracleComp.query (iIn.decodeQuery (.inr ()) x.2.1.2.tail))) :=
-    iIn.isOraclePPTOn_lowerWith_decodeQuery
-      (ch := fun _ : PPTParam n × (iOut.Channel × List Bool) × List Bool => (.inr () : iIn.Channel))
-      (word := fun x => x.2.1.2.tail) (limit := fun x => x.1.replyBound)
-      (by unfold encHandlerCall; realize_ppt)
-      (by unfold encHandlerCall; realize_ppt)
-      (by unfold encHandlerCall; realize_ppt)
-  have hppt := hq.map_with (f := fun x r => (true :: r,
-      (cert.codec x.1.secParam x.1.corrupted).enc
-        ((cert.codec x.1.secParam x.1.corrupted).decode x.2.2)))
-      (by unfold encHandlerCall; realize_ppt)
-  refine ⟨hppt.congr fun x _ _ _ => ?_, fun p _ w s res hres => ?_⟩
-  · simp only [Functor.map_map]; rfl
-  · supp_cases hres [ProbOracleComp.lowerWith, ProbOracleComp.simulate_query,
-      WordInterface.lowerQuery] with ⟨_, ⟨_, -, rfl⟩, rfl⟩
-    rw [(cert.codec p.secParam p.corrupted).decode_enc]
-    exact Nat.le_add_right _ _
-
 private theorem certifiedStep_dynHybridWrap_net
     {SID : Type} {encSID : SID ↪ List Bool} (dSID : Decoder encSID)
     {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ NR : Type}
@@ -274,86 +223,42 @@ private theorem certifiedStep_dynHybridWrap_net
   intro iIn iOut
   let pm := liftDynPartyPortMap dSID subParty subNet
   let g (p : PPTParam n) (w : List Bool) : ℕ := cert.growth p w + cert.growth p w.tail
-  have hadapt := CertifiedStep.adapt (chOut := iOut.Channel) (g := g) cert pm id
+  have htrue := (CertifiedStep.forward (chOut := iOut.Channel) (g := g) cert iIn (.inr ())
+    List.tail ComputableInPolyTime.bitsTail).tagReply true
+  have hfalse := (CertifiedStep.adapt (chOut := iOut.Channel) (g := g) cert pm id
     ComputableInPolyTime.id' (fun _ => rfl) (fun _ => rfl)
     (fun p _ w => List.length_take_le p.replyBound w) (.inr ()) List.tail
-    ComputableInPolyTime.bitsTail (fun _ _ => by dsimp only [g, id_eq]; omega)
-  have hfalse : CertifiedStep cert iIn (chOut := iOut.Channel) g
-      (fun p _ w state =>
-        (fun res => (false :: net.reply res.1, (cert.codec p.secParam p.corrupted).enc res.2)) <$>
-          ProbOracleComp.lowerWith iIn p.replyBound
-            (liftDynParty (((ρ p.secParam p.corrupted).handle
-              (.inr (net.queryDecoder.decode w.tail))).run
-              ((cert.codec p.secParam p.corrupted).decode state)))) := by
-    refine ⟨(hadapt.ppt.map (f := fun r => (false :: r.1, r.2)) (by realize_ppt)).congr
-        fun x _ _ _ => ?_, fun p ch w s res hres => ?_⟩
-    · have hpm := adapt_liftDynPartyPortMap dSID subParty subNet
-        (((ρ x.1.secParam x.1.corrupted).handle
-          (.inr (net.queryDecoder.decode x.2.1.2.tail))).run
-          ((cert.codec x.1.secParam x.1.corrupted).decode x.2.2))
-      exact (congrArg (fun prog => ProbOracleComp.runWith _
-        ((fun r => (false :: r.1, r.2)) <$>
-          (fun result : NetR × (ρ x.1.secParam x.1.corrupted).State =>
-            (net.reply result.1, (cert.codec x.1.secParam x.1.corrupted).enc result.2)) <$>
-          ProbOracleComp.lowerWith iIn x.1.replyBound prog) _) hpm).trans
-        (by simp only [Functor.map_map])
-    · obtain ⟨⟨r, st⟩, hst, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hres
-      have hpm := adapt_liftDynPartyPortMap dSID subParty subNet
-        (((ρ p.secParam p.corrupted).handle
-          (.inr (net.queryDecoder.decode w.tail))).run
-          ((cert.codec p.secParam p.corrupted).decode ((cert.codec p.secParam p.corrupted).enc s)))
-      exact hadapt.preserve p ch w s (net.reply r, (cert.codec p.secParam p.corrupted).enc st)
-        ((congrArg (fun prog => (net.reply r, (cert.codec p.secParam p.corrupted).enc st) ∈
-            OracleComp.support ((fun result : NetR × (ρ p.secParam p.corrupted).State =>
-              (net.reply result.1, (cert.codec p.secParam p.corrupted).enc result.2)) <$>
-              ProbOracleComp.lowerWith iIn p.replyBound prog)) hpm).mpr
-          (OracleComp.mem_supportWith_map_iff.mpr ⟨(r, st), hst, rfl⟩))
-  have htrue := certifiedStep_dynHybridWrap_subNet dSID subNet cert
-  have hhead : ComputableInPolyTime
-      (fun x : PPTParam n × (iOut.Channel × List Bool) × List Bool => x.2.1.2.headD false)
-      (encHandlerCall (encPPTParam n) (encFinite iOut.Channel) encBits) encBool := by
-    unfold encHandlerCall; realize_ppt
-  have hq (w : List Bool) : iOut.decodeQuery (.inr ()) w =
+    ComputableInPolyTime.bitsTail (fun _ _ => by dsimp only [g, id_eq]; omega)).tagReply false
+  refine (CertifiedStep.condHead htrue hfalse).congr fun p _ w state => ?_
+  have hq : iOut.decodeQuery (.inr ()) w =
       .inr (if w.headD false then
         DynNetQ.sub (dSID.decode (undelimit w.tail))
           (subNet.queryDecoder.decode (dropDelimited w.tail))
       else DynNetQ.outer (net.queryDecoder.decode w.tail)) := by
     dsimp only [iOut, WordInterface.protocol, WordInterface.sum, WordInterface.net,
       WordPort.dynNet, WordPort.ofEquiv, WordPort.ofDecoder, Decoder.mapEquiv,
-      Decoder.map, Decoder.sum, Decoder.pair, dynNetQEquiv, Equiv.coe_fn_symm_mk]
+      Decoder.map, Decoder.sum, Decoder.pair, Equiv.coe_fn_symm_mk]
     cases w.headD false <;> rfl
-  have houterEq (p : PPTParam n) (q : NetQ) (st : List Bool) :
-      ((fun result => (iOut.reply (.inr (.outer q)) result.1,
-          (cert.codec p.secParam p.corrupted).enc result.2)) <$>
-        ProbOracleComp.lowerWith iIn p.replyBound
-          (((dynHybridWrap (NQ := NQ) (NR := NR) (ρ p.secParam p.corrupted)).handle
-            (.inr (.outer q))).run ((cert.codec p.secParam p.corrupted).decode st))) =
-      ((fun res => (false :: net.reply res.1, (cert.codec p.secParam p.corrupted).enc res.2)) <$>
-        ProbOracleComp.lowerWith iIn p.replyBound
-          (liftDynParty (((ρ p.secParam p.corrupted).handle (.inr q)).run
-            ((cert.codec p.secParam p.corrupted).decode st)))) :=
-    map_lowerWith_dynHybridWrap_handle_outer dSID party net subParty subNet
-      (ρ p.secParam p.corrupted) (cert.codec p.secParam p.corrupted).enc p.replyBound q
-      ((cert.codec p.secParam p.corrupted).decode st)
-  refine ⟨(IsOraclePPTOn.cond hhead htrue.ppt hfalse.ppt).congr fun x _ _ _ => ?_,
-    fun p ch w s res hres => ?_⟩
-  · dsimp only [wordHandle]; rw [hq]
-    cases hw : x.2.1.2.headD false
-    · rw [ite_eq_right Bool.false_ne_true, ite_eq_right Bool.false_ne_true]
-      exact congrArg (fun prog => ProbOracleComp.runWith _ prog _) (houterEq _ _ _).symm
-    · rw [ite_eq_left rfl, ite_eq_left rfl]
-      dsimp only [dynHybridWrap, hybridWrapWith, DynNetQ.split, StateT.run, StateT.lift]
-      simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_map,
-        bind_pure_comp, Functor.map_map]; rfl
-  · dsimp only [wordHandle] at hres; rw [hq] at hres
-    cases hw : w.headD false
-    · rw [hw, ite_eq_right Bool.false_ne_true] at hres
-      exact hfalse.preserve p ch w s res (by rw [← houterEq]; exact hres)
-    · rw [hw, ite_eq_left rfl] at hres
-      dsimp only [dynHybridWrap, hybridWrapWith, DynNetQ.split, StateT.run, StateT.lift] at hres
-      simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_map,
-        bind_pure_comp, Functor.map_map] at hres
-      exact htrue.preserve p ch w s res hres
+  dsimp only [wordHandle]
+  rw [hq]
+  cases hw : w.headD false
+  · rw [ite_eq_right Bool.false_ne_true, ite_eq_right Bool.false_ne_true]
+    have hpm := adapt_liftDynPartyPortMap dSID subParty subNet
+      (((ρ p.secParam p.corrupted).handle (.inr (net.queryDecoder.decode w.tail))).run
+        ((cert.codec p.secParam p.corrupted).decode state))
+    exact (map_lowerWith_dynHybridWrap_handle_outer dSID party net subParty subNet
+      (ρ p.secParam p.corrupted) (cert.codec p.secParam p.corrupted).enc p.replyBound
+      (net.queryDecoder.decode w.tail) ((cert.codec p.secParam p.corrupted).decode state)).trans
+      ((congrArg (fun prog =>
+        (fun res : NetR × (ρ p.secParam p.corrupted).State =>
+          (false :: net.reply res.1, (cert.codec p.secParam p.corrupted).enc res.2)) <$>
+        ProbOracleComp.lowerWith iIn p.replyBound prog) hpm.symm).trans
+        (by rw [Functor.map_map]; rfl))
+  · rw [ite_eq_left rfl, ite_eq_left rfl]
+    dsimp only [dynHybridWrap, hybridWrapWith, DynNetQ.split, StateT.run, StateT.lift]
+    simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_map,
+      bind_pure_comp, Functor.map_map]
+    rfl
 
 private theorem dynHybridWrap_isPPT
     {SID : Type} {encSID : SID ↪ List Bool} (dSID : Decoder encSID)

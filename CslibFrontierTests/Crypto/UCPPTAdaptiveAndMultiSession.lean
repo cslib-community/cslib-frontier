@@ -21,14 +21,19 @@ headlines added for #5293 across all four targets:
 1. **Adaptive adversary absorption (`UC.PPT.AdaptiveDummy`):** concrete `flipAdv` and `probeAdvEnv`
    satisfying `AdaptiveEnvironment.IsPPT.absorbAdaptiveAdversary`.
 2. **Adaptive hybrid absorption (`UC.PPT.AdaptiveComposition`):** concrete `.erasing` 2-party
-   hybrid `echoHybrid` with `AdaptiveHybridProtocol.PPTCertificate` satisfying
+   hybrid `echoHybrid` (issuing input-dependent subroutine queries) and `.corrupt`-querying
+   environment `probeHybridEnv` exercising `adaptiveHybridViewDecoder` and
    `AdaptiveEnvironment.IsPPT.absorbAdaptiveHybrid_of_erasing`.
 3. **Heterogeneous multi-session composition (`UC.PPT.HetMultiSession`):** both the `m = 0`
    boundary witness and a genuinely heterogeneous `m = 2` witness (`Bool` vs. `Unit` session
-   types) satisfying `Environment.IsPPT.hetSessionHopEnv` and
+   types) with query-issuing `queryHetHybrid` (querying both sessions through
+   `hetMultiPartyInterface`) and `probeHetEnv` (issuing input-dependent queries through
+   `WordPort.hetMultiNet`), satisfying `Environment.IsPPT.hetSessionHopEnv` and
    `negligible_advantage_composeHetFamily_of_isPPT`.
 4. **Dynamic-SID multi-session randomized-hop reduction (`UC.PPT.DynamicMultiSession`):** concrete
-   `SID = ℕ` witness (`dSID := Decoder.unary`, `b := fun _ => 2`, `dyadicSize 3 = 4`) satisfying
+   `SID = ℕ` witness (`dSID := Decoder.unary`, `b := fun _ => 2`, `dyadicSize 3 = 4`) with
+   query-issuing `queryDynHybrid` (querying input-dependent dynamic SIDs via `WordPort.dynParty`)
+   and `probeDynEnv` (issuing input-dependent queries through `WordPort.dynNet`), satisfying
    `DynHybridProtocol.IsPPT.absorbDynHybrid`, `advantage_composeDyn_eq_dyadicSize_mul`,
    `Environment.IsPPT.dynUniformHopEnv`, and `negligible_advantage_composeDyn_of_isPPT`.
 -/
@@ -297,15 +302,20 @@ private theorem echoHybrid_replyBounded :
   · change (unitPort.reply ()).length ≤ 2 + (unitPort.reply ()).length
     omega
 
+private def probeHybridExtract :
+    AdaptiveNetR Bool (Unit ⊕ RoutedNetR Bool Unit) (AdaptiveHybridView Unit Unit) → Bool
+  | .corrupt rep => rep.isSome
+  | _ => false
+
 private def probeHybridEnv : AdaptiveEnvironment 2 Bool Bool
     (AdaptiveNetQ 2 Bool (Unit ⊕ RoutedNetQ 2 Bool Unit))
     (AdaptiveNetR Bool (Unit ⊕ RoutedNetR Bool Unit) (AdaptiveHybridView Unit Unit)) :=
-  fun _ _ =>
-    (fun out : Option Bool => out.getD false) <$>
+  fun _ z =>
+    probeHybridExtract <$>
       ProbOracleComp.query (spec := adaptiveExecSpec 2 Bool Bool
         (AdaptiveNetQ 2 Bool (Unit ⊕ RoutedNetQ 2 Bool Unit))
         (AdaptiveNetR Bool (Unit ⊕ RoutedNetR Bool Unit) (AdaptiveHybridView Unit Unit)))
-        (.inl (.party 0 true))
+        (.inr (.corrupt (if z.headD false then 1 else 0)))
 
 private theorem probeHybridEnv_isPPT :
     probeHybridEnv.IsPPT party2Bool
@@ -315,34 +325,41 @@ private theorem probeHybridEnv_isPPT :
     (WordPort.sum unitPort (WordPort.sum party2Bool unitPort))
     (adaptiveHybridViewDecoder (Decoder.finite Unit) (Decoder.finite Unit))
   let iE := WordInterface.adaptiveExec party2Bool outerNet
-  let q0 : AdaptivePartyQ 2 Bool ⊕ AdaptiveNetQ 2 Bool (Unit ⊕ RoutedNetQ 2 Bool Unit) :=
-    .inl (.party 0 true)
+  let qf (e : EnvParam) :
+      AdaptivePartyQ 2 Bool ⊕ AdaptiveNetQ 2 Bool (Unit ⊕ RoutedNetQ 2 Bool Unit) :=
+    .inr (.corrupt (if e.aux.headD false then 1 else 0))
+  have hreq : ComputableInPolyTime (fun e : EnvParam => iE.request (qf e)) encEnvParam encBits := by
+    refine (ComputableInPolyTime.ite
+      (c := fun e : EnvParam => e.aux.headD false)
+      (by realize_ppt)
+      (ComputableInPolyTime.const (encIn := encEnvParam) (encOut := encBits)
+        (outerNet.query (.corrupt 1)))
+      (ComputableInPolyTime.const (encIn := encEnvParam) (encOut := encBits)
+        (outerNet.query (.corrupt 0)))).of_enc_eq fun e => ?_
+    cases hb : e.aux.headD false <;> simp only [qf, hb] <;> rfl
   have hq : IsOraclePPTOn (Operation := iE.Channel) encEnvParam encBits
-      (fun e => iE.reply q0 <$>
+      (fun e => iE.reply (qf e) <$>
         ProbOracleComp.lowerWith iE e.replyBound
           (ProbOracleComp.query (spec := adaptiveExecSpec 2 Bool Bool
             (AdaptiveNetQ 2 Bool (Unit ⊕ RoutedNetQ 2 Bool Unit))
             (AdaptiveNetR Bool (Unit ⊕ RoutedNetR Bool Unit) (AdaptiveHybridView Unit Unit)))
-            q0)) :=
+            (qf e))) :=
     iE.isOraclePPTOn_lowerWith_query
-      (ComputableInPolyTime.const (encOut := encFinite iE.Channel) (.inl false))
-      (ComputableInPolyTime.const (party2Bool.query (0, true)))
-      (by realize_ppt)
+      (ComputableInPolyTime.const (encOut := encFinite iE.Channel) (.inr ())) hreq (by realize_ppt)
   have hpost : ComputableInPolyTime
-      (fun w : List Bool => (party2Bool.replyDecoder.decode w).getD false) encBits encBool :=
-    (ComputableInPolyTime.of_finite (encIn := party2Bool.reply) (encOut := encBool)
-      (fun o => o.getD false)).comp party2Bool.replyDecoder.computableInPolyTime
+      (fun w : List Bool => w.headD false && !w.tail.headD false && w.tail.tail.headD false)
+      encBits encBool := by realize_ppt
   exact (hq.map hpost).congr fun e _ _ _ =>
     congrArg (fun p => ProbOracleComp.runWith _ p _) (by
+      dsimp only [probeHybridEnv, ProbOracleComp.lowerWith]
       refine (Functor.map_map _ _ _).trans ?_
       refine (congrArg (· <$> _) (funext fun r => ?_)).trans
-        (ProbOracleComp.simulate_map (iE.lowerQuery e.replyBound)
-          (fun out : Option Bool => out.getD false)
+        (ProbOracleComp.simulate_map (iE.lowerQuery e.replyBound) probeHybridExtract
           (ProbOracleComp.query (spec := adaptiveExecSpec 2 Bool Bool
             (AdaptiveNetQ 2 Bool (Unit ⊕ RoutedNetQ 2 Bool Unit))
             (AdaptiveNetR Bool (Unit ⊕ RoutedNetR Bool Unit) (AdaptiveHybridView Unit Unit)))
-            (.inl (.party 0 true)))).symm
-      exact congrArg (·.getD false) (party2Bool.replyDecoder.decode_enc r))
+            (qf e))).symm
+      rcases r with _ | (_ | _) | _ <;> rfl)
 
 /-- Non-vacuity witness for `AdaptiveEnvironment.IsPPT.absorbAdaptiveHybrid_of_erasing`. -/
 theorem witness_absorbAdaptiveHybrid_of_erasing_isPPT :
@@ -613,6 +630,14 @@ private def hetNetTy : Fin 2 → Type
   | ⟨0, _⟩ => Unit
   | ⟨1, _⟩ => Bool
 
+private instance : ∀ j : Fin 2, Finite (hetSubTy j)
+  | ⟨0, _⟩ => inferInstanceAs (Finite Bool)
+  | ⟨1, _⟩ => inferInstanceAs (Finite Unit)
+
+private instance : ∀ j : Fin 2, Finite (hetNetTy j)
+  | ⟨0, _⟩ => inferInstanceAs (Finite Unit)
+  | ⟨1, _⟩ => inferInstanceAs (Finite Bool)
+
 private noncomputable def hetSubParty :
     (j : Fin 2) → WordPort (Fin 1 × hetSubTy j) (Option (hetSubTy j))
   | ⟨0, _⟩ => partyPort 1 Bool Bool Decoder.bool Decoder.bool
@@ -626,26 +651,210 @@ private def hetProto : (j : Fin 2) → Protocol 1 (hetSubTy j) (hetSubTy j) (het
   | ⟨0, _⟩ => idleProto Bool Bool Unit Unit ()
   | ⟨1, _⟩ => idleProto Unit Unit Bool Bool false
 
-/-- Genuinely heterogeneous `m = 2` witness (`Bool`/`Unit` session types) exercising both
-`Environment.IsPPT.hetSessionHopEnv` (at `j₀ = 0` and `j₀ = 1`) and
+private def queryHetHybrid : HetMultiHybridProtocol 2 1 Bool Bool Unit Unit hetSubTy hetSubTy :=
+  fun _ _ => {
+    State := Unit
+    init := pure ()
+    handle
+      | .inl (i, b) => fun _ =>
+          (fun out : Option Bool => (out, ())) <$>
+            ProbOracleComp.query (spec := hetMultiPartySpec 2 1 hetSubTy hetSubTy) ⟨0, i, !b⟩
+      | .inr () => fun _ =>
+          (fun _ => ((), ())) <$>
+            ProbOracleComp.query (spec := hetMultiPartySpec 2 1 hetSubTy hetSubTy) ⟨1, 0, ()⟩ }
+
+private theorem queryHetHybrid_isPPT :
+    queryHetHybrid.IsPPT
+      (partyPort 1 Bool Bool Decoder.bool Decoder.bool) unitPort hetSubParty := by
+  let party1 := partyPort 1 Bool Bool Decoder.bool Decoder.bool
+  let iIn := hetMultiPartyInterface hetSubParty
+  let iOut := WordInterface.protocol party1 unitPort
+  have hpartyQ := party1.queryDecoder.computableInPolyTime
+  have hpartyBranch : IsOraclePPTOn (Operation := iIn.Channel)
+      (encHandlerCall (encPPTParam 1) (encFinite iOut.Channel) encBits) (encProd encBits encBits)
+      fun x => wordHandle queryHetHybrid iIn iOut (fun _ _ => unitStateCodec) x.1
+        (.inl (), x.2.1.2) x.2.2 := by
+    have hreq : ComputableInPolyTime
+        (fun x : PPTParam 1 × (iOut.Channel × List Bool) × List Bool =>
+          let p := party1.queryDecoder.decode x.2.1.2
+          (hetSubParty 0).query (p.1, !p.2))
+        (encHandlerCall (encPPTParam 1) (encFinite iOut.Channel) encBits) encBits := by
+      have hf : ComputableInPolyTime (fun p : Fin 1 × Bool => (hetSubParty 0).query (p.1, !p.2))
+          party1.query encBits :=
+        ComputableInPolyTime.of_finite (encIn := party1.query) (encOut := encBits) _
+      have harg : ComputableInPolyTime
+          (fun x : PPTParam 1 × (iOut.Channel × List Bool) × List Bool =>
+            party1.queryDecoder.decode x.2.1.2)
+          (encHandlerCall (encPPTParam 1) (encFinite iOut.Channel) encBits) party1.query := by
+        unfold encHandlerCall
+        realize_ppt
+      exact hf.comp harg
+    have hq : IsOraclePPTOn (Operation := iIn.Channel)
+        (encHandlerCall (encPPTParam 1) (encFinite iOut.Channel) encBits) encBits
+        fun x =>
+          let p := party1.queryDecoder.decode x.2.1.2
+          iIn.reply ⟨0, p.1, !p.2⟩ <$>
+            ProbOracleComp.lowerWith iIn x.1.replyBound
+              (ProbOracleComp.query (spec := hetMultiPartySpec 2 1 hetSubTy hetSubTy)
+                ⟨0, p.1, !p.2⟩) :=
+      iIn.isOraclePPTOn_lowerWith_query
+        (ComputableInPolyTime.const (encOut := encFinite iIn.Channel) (0 : Fin 2))
+        hreq (by unfold encHandlerCall; realize_ppt)
+    have hpost : ComputableInPolyTime
+        (fun z : (PPTParam 1 × (iOut.Channel × List Bool) × List Bool) × List Bool =>
+          (z.2, unitStateCodec.enc ()))
+        (encProd (encHandlerCall (encPPTParam 1) (encFinite iOut.Channel) encBits) encBits)
+        (encProd encBits encBits) := by
+      unfold encHandlerCall
+      realize_ppt
+    exact (hq.map_with (f := fun _ repW => (repW, unitStateCodec.enc ())) hpost).congr
+      fun x _ _ _ => by
+        dsimp only [wordHandle, queryHetHybrid, iIn, iOut, WordInterface.protocol,
+          WordInterface.sum, WordInterface.net, hetMultiPartyInterface, StateT.run]
+        simp only [ProbOracleComp.lowerWith]
+        rfl
+  have hnetBranch : IsOraclePPTOn (Operation := iIn.Channel)
+      (encHandlerCall (encPPTParam 1) (encFinite iOut.Channel) encBits) (encProd encBits encBits)
+      fun x => wordHandle queryHetHybrid iIn iOut (fun _ _ => unitStateCodec) x.1
+        (.inr (), x.2.1.2) x.2.2 := by
+    have hq : IsOraclePPTOn (Operation := iIn.Channel)
+        (encHandlerCall (encPPTParam 1) (encFinite iOut.Channel) encBits) encBits
+        fun x =>
+          iIn.reply ⟨1, 0, ()⟩ <$>
+            ProbOracleComp.lowerWith iIn x.1.replyBound
+              (ProbOracleComp.query (spec := hetMultiPartySpec 2 1 hetSubTy hetSubTy)
+                ⟨1, 0, ()⟩) :=
+      iIn.isOraclePPTOn_lowerWith_query
+        (ComputableInPolyTime.const (encOut := encFinite iIn.Channel) (1 : Fin 2))
+        (ComputableInPolyTime.const ((hetSubParty 1).query (0, ())))
+        (by unfold encHandlerCall; realize_ppt)
+    have hpost : ComputableInPolyTime
+        (fun _ : (PPTParam 1 × (iOut.Channel × List Bool) × List Bool) × List Bool =>
+          (unitPort.reply (), unitStateCodec.enc ()))
+        (encProd (encHandlerCall (encPPTParam 1) (encFinite iOut.Channel) encBits) encBits)
+        (encProd encBits encBits) :=
+      ComputableInPolyTime.const _
+    exact (hq.map_with (f := fun _ _ => (unitPort.reply (), unitStateCodec.enc ())) hpost).congr
+      fun x _ _ _ => by
+        dsimp only [wordHandle, queryHetHybrid, iIn, iOut, WordInterface.protocol,
+          WordInterface.sum, WordInterface.net, hetMultiPartyInterface, StateT.run]
+        simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_map, Functor.map_map]
+        rfl
+  refine ⟨{
+    codec := fun _ _ => unitStateCodec
+    init := isPPTOn_unitInit 1
+    normalize := computable_unitNormalize 1
+    growth := fun _ _ => 0
+    growth_poly := PolyBounded.const 0
+    handle := IsOraclePPTOn.finite_cases (Operation := iIn.Channel)
+      (tagEncoding := encFinite iOut.Channel)
+      (tag := fun x : PPTParam 1 × (iOut.Channel × List Bool) × List Bool => x.2.1.1)
+      (branch := fun ch x => wordHandle queryHetHybrid iIn iOut (fun _ _ => unitStateCodec) x.1
+        (ch, x.2.1.2) x.2.2)
+      (by unfold encHandlerCall; realize_ppt)
+      (fun | .inl () => hpartyBranch | .inr () => hnetBranch)
+    preserve := fun _ _ _ _ hres => by
+      obtain ⟨⟨_, ⟨⟩⟩, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hres
+      exact le_rfl }⟩
+
+private theorem queryHetHybrid_replyBounded :
+    Machine.IsReplyBounded queryHetHybrid (hetMultiPartyInterface hetSubParty)
+      (WordInterface.protocol (partyPort 1 Bool Bool Decoder.bool Decoder.bool) unitPort) := by
+  refine ⟨fun _ => 2 + (unitPort.reply ()).length, PolyBounded.const _, fun _ q _ ⟨rx, _⟩ _ => ?_⟩
+  rcases q with ⟨_, _⟩ | ⟨⟩
+  · change (encSilentOption encBool rx).length ≤ 2 + (unitPort.reply ()).length
+    rcases rx with _ | (_ | _) <;> simp [encSilentOption_none, encSilentOption_some]
+  · change (unitPort.reply ()).length ≤ 2 + (unitPort.reply ()).length
+    omega
+
+private def probeHetExtract :
+    RoutedNetR Bool (Unit ⊕ ((j : Fin 2) × RoutedNetR (hetSubTy j) (hetNetTy j))) → Bool
+  | .inr (.inr ⟨⟨1, _⟩, .inr b'⟩) => b'
+  | _ => false
+
+private def probeHetEnv : Environment 1 Bool Bool
+    (RoutedNetQ 1 Bool (HetMultiNetQ 2 Unit fun j => RoutedNetQ 1 (hetSubTy j) (hetNetTy j)))
+    (RoutedNetR Bool (Unit ⊕ ((j : Fin 2) × RoutedNetR (hetSubTy j) (hetNetTy j)))) :=
+  fun _ z =>
+    probeHetExtract <$>
+      ProbOracleComp.query
+        (spec := execSpec 1 Bool Bool
+          (RoutedNetQ 1 Bool (HetMultiNetQ 2 Unit fun j => RoutedNetQ 1 (hetSubTy j) (hetNetTy j)))
+          (RoutedNetR Bool (Unit ⊕ ((j : Fin 2) × RoutedNetR (hetSubTy j) (hetNetTy j)))))
+        (.inr (.inr (.sub 1 (.inr (z.headD false)))))
+
+private theorem probeHetEnv_isPPT :
+    let party1 := partyPort 1 Bool Bool Decoder.bool Decoder.bool
+    probeHetEnv.IsPPT party1
+      (WordPort.sum party1 (WordPort.hetMultiNet unitPort fun j =>
+        WordPort.sum (hetSubParty j) (hetSubNet j))) := by
+  let party1 := partyPort 1 Bool Bool Decoder.bool Decoder.bool
+  let outerNet := WordPort.sum party1 (WordPort.hetMultiNet unitPort fun j =>
+    WordPort.sum (hetSubParty j) (hetSubNet j))
+  let iE := WordInterface.exec party1 outerNet
+  let qf (e : EnvParam) :
+      (Fin 1 × Bool) ⊕ RoutedNetQ 1 Bool
+        (HetMultiNetQ 2 Unit fun j => RoutedNetQ 1 (hetSubTy j) (hetNetTy j)) :=
+    .inr (.inr (.sub 1 (.inr (e.aux.headD false))))
+  have hreq : ComputableInPolyTime (fun e : EnvParam => iE.request (qf e)) encEnvParam encBits := by
+    refine (ComputableInPolyTime.ite
+      (c := fun e : EnvParam => e.aux.headD false)
+      (by realize_ppt)
+      (ComputableInPolyTime.const (encIn := encEnvParam) (encOut := encBits)
+        (outerNet.query (.inr (.sub 1 (.inr true)))))
+      (ComputableInPolyTime.const (encIn := encEnvParam) (encOut := encBits)
+        (outerNet.query (.inr (.sub 1 (.inr false)))))).of_enc_eq fun e => ?_
+    cases hb : e.aux.headD false <;> simp only [qf, hb] <;> rfl
+  have hq : IsOraclePPTOn (Operation := iE.Channel) encEnvParam encBits
+      (fun e => iE.reply (qf e) <$>
+        ProbOracleComp.lowerWith iE e.replyBound
+          (ProbOracleComp.query
+            (spec := execSpec 1 Bool Bool
+              (RoutedNetQ 1 Bool
+                (HetMultiNetQ 2 Unit fun j => RoutedNetQ 1 (hetSubTy j) (hetNetTy j)))
+              (RoutedNetR Bool (Unit ⊕ ((j : Fin 2) × RoutedNetR (hetSubTy j) (hetNetTy j)))))
+            (qf e))) :=
+    iE.isOraclePPTOn_lowerWith_query
+      (ComputableInPolyTime.const (encOut := encFinite iE.Channel) (.inr ())) hreq (by realize_ppt)
+  have hpost : ComputableInPolyTime
+      (fun w : List Bool => probeHetExtract (outerNet.replyDecoder.decode w))
+      encBits encBool :=
+    (ComputableInPolyTime.of_finite (encIn := outerNet.reply) (encOut := encBool)
+      probeHetExtract).comp outerNet.replyDecoder.computableInPolyTime
+  exact (hq.map hpost).congr fun e _ _ _ =>
+    congrArg (fun p => ProbOracleComp.runWith _ p _) (by
+      dsimp only [probeHetEnv, ProbOracleComp.lowerWith]
+      refine (Functor.map_map _ _ _).trans ?_
+      refine (congrArg (· <$> _) (funext fun r => ?_)).trans
+        (ProbOracleComp.simulate_map (iE.lowerQuery e.replyBound) probeHetExtract
+          (ProbOracleComp.query
+            (spec := execSpec 1 Bool Bool
+              (RoutedNetQ 1 Bool
+                (HetMultiNetQ 2 Unit fun j => RoutedNetQ 1 (hetSubTy j) (hetNetTy j)))
+              (RoutedNetR Bool (Unit ⊕ ((j : Fin 2) × RoutedNetR (hetSubTy j) (hetNetTy j)))))
+            (qf e))).symm
+      exact congrArg probeHetExtract (outerNet.replyDecoder.decode_enc r))
+
+/-- Genuinely heterogeneous `m = 2` witness (`Bool`/`Unit` session types) with query-issuing
+`queryHetHybrid` and `probeHetEnv` exercising `WordPort.hetMultiNet`,
+`Environment.IsPPT.hetSessionHopEnv` (at `j₀ = 0` and `j₀ = 1`), and
 `negligible_advantage_composeHetFamily_of_isPPT`. -/
 theorem witness_hetMultiSession_two_isPPT :
-    let ρ := trivialHetHybrid 2 hetSubTy hetSubTy
     let S : (j : Fin 2) →
         Adversary 1 (RoutedNetQ 1 (hetSubTy j) (hetNetTy j))
           (RoutedNetR (hetSubTy j) (hetNetTy j))
           (RoutedNetQ 1 (hetSubTy j) (hetNetTy j))
           (RoutedNetR (hetSubTy j) (hetNetTy j)) :=
       fun _ => dummyAdversary 1 _ _
-    (hetSessionHopEnv ∅ ρ hetProto hetProto S constFalseEnv 0).IsPPT
+    (hetSessionHopEnv ∅ queryHetHybrid hetProto hetProto S probeHetEnv 0).IsPPT
       (hetSubParty 0) (WordPort.sum (hetSubParty 0) (hetSubNet 0)) ∧
-    (hetSessionHopEnv ∅ ρ hetProto hetProto S constFalseEnv 1).IsPPT
+    (hetSessionHopEnv ∅ queryHetHybrid hetProto hetProto S probeHetEnv 1).IsPPT
       (hetSubParty 1) (WordPort.sum (hetSubParty 1) (hetSubNet 1)) ∧
     Negligible (fun κ =>
-      advantage (composeHetFamily ρ hetProto) (composeHetFamily ρ hetProto)
-        (dummyAdversary 1 _ _) (hetMultiHybridSim S) ∅ constFalseEnv κ []) := by
+      advantage (composeHetFamily queryHetHybrid hetProto)
+        (composeHetFamily queryHetHybrid hetProto)
+        (dummyAdversary 1 _ _) (hetMultiHybridSim S) ∅ probeHetEnv κ []) := by
   let party1 := partyPort 1 Bool Bool Decoder.bool Decoder.bool
-  let ρ := trivialHetHybrid 2 hetSubTy hetSubTy
   let S : (j : Fin 2) →
       Adversary 1 (RoutedNetQ 1 (hetSubTy j) (hetNetTy j))
         (RoutedNetR (hetSubTy j) (hetNetTy j))
@@ -682,17 +891,15 @@ theorem witness_hetMultiSession_two_isPPT :
       fin_cases j
       · exact (execMachine_idleProto_dummy_isPPT Bool Bool Unit Unit () _ _).2
       · exact (execMachine_idleProto_dummy_isPPT Unit Unit Bool Bool false _ _).2
-  have hZ := constFalseEnv_isPPT party1
-    (WordPort.sum party1 (WordPort.hetMultiNet unitPort fun j =>
-      WordPort.sum (hetSubParty j) (hetSubNet j)))
-  have hρ := trivialHetHybrid_isPPT 2 hetSubTy hetSubTy party1 hetSubParty
-  have hρR := trivialHetHybrid_replyBounded 2 hetSubTy hetSubTy party1 hetSubParty
   refine ⟨
-    hZ.hetSessionHopEnv ∅ 0 hparty1 (fun j _ => hsubParty j) hρ hρR
+    probeHetEnv_isPPT.hetSessionHopEnv ∅ 0 hparty1 (fun j _ => hsubParty j)
+      queryHetHybrid_isPPT queryHetHybrid_replyBounded
       (fun j _ => hπ j) (fun j _ => hπR j) (fun j _ => hφS j) (fun j _ => hφSR j),
-    hZ.hetSessionHopEnv ∅ 1 hparty1 (fun j _ => hsubParty j) hρ hρR
+    probeHetEnv_isPPT.hetSessionHopEnv ∅ 1 hparty1 (fun j _ => hsubParty j)
+      queryHetHybrid_isPPT queryHetHybrid_replyBounded
       (fun j _ => hπ j) (fun j _ => hπR j) (fun j _ => hφS j) (fun j _ => hφSR j),
-    negligible_advantage_composeHetFamily_of_isPPT ∅ hparty1 hsubParty hZ hρ hρR hπ hπR hφS hφSR
+    negligible_advantage_composeHetFamily_of_isPPT ∅ hparty1 hsubParty probeHetEnv_isPPT
+      queryHetHybrid_isPPT queryHetHybrid_replyBounded hπ hπR hφS hφSR
       (fun j D _ => by
         have h0 : (fun κ => advantage (hetProto j) (hetProto j) (dummyAdversary 1 _ _) (S j) ∅
             D κ []) = fun _ => 0 := funext fun κ => by
@@ -703,17 +910,75 @@ theorem witness_hetMultiSession_two_isPPT :
 
 /-! ### 4. Dynamic-SID multi-session witness (`SID = ℕ`, `b = 2`, `dyadicSize 3 = 4`) -/
 
-private def trivialDynHybrid : DynHybridProtocol ℕ 2 Bool Bool Unit Unit Bool Bool := fun _ _ => {
+private def queryDynHybrid : DynHybridProtocol ℕ 2 Bool Bool Unit Unit Bool Bool := fun _ _ => {
   State := Unit
   init := pure ()
   handle
-    | .inl _ => fun _ => pure (none, ())
+    | .inl (i, b) => fun _ =>
+        (fun out : Option Bool => (out, ())) <$>
+          ProbOracleComp.query (spec := dynPartySpec ℕ 2 Bool Bool)
+            ⟨if b then 1 else 0, i, !b⟩
     | .inr () => fun _ => pure ((), ()) }
 
-private theorem trivialDynHybrid_isPPT :
-    trivialDynHybrid.IsPPT Decoder.unary party2Bool unitPort party2Bool := by
-  let iIn := WordInterface.net (WordPort.dynParty Decoder.unary party2Bool)
+private theorem queryDynHybrid_isPPT :
+    queryDynHybrid.IsPPT Decoder.unary party2Bool unitPort party2Bool := by
+  let dynPort := WordPort.dynParty Decoder.unary party2Bool
+  let iIn := WordInterface.net dynPort
   let iOut := WordInterface.protocol party2Bool unitPort
+  have hpartyQ := party2Bool.queryDecoder.computableInPolyTime
+  have hpartyBranch : IsOraclePPTOn (Operation := iIn.Channel)
+      (encHandlerCall (encPPTParam 2) (encFinite iOut.Channel) encBits) (encProd encBits encBits)
+      fun x => wordHandle queryDynHybrid iIn iOut (fun _ _ => unitStateCodec) x.1
+        (.inl (), x.2.1.2) x.2.2 := by
+    have hreq : ComputableInPolyTime
+        (fun x : PPTParam 2 × (iOut.Channel × List Bool) × List Bool =>
+          let p := party2Bool.queryDecoder.decode x.2.1.2
+          dynPort.query ⟨if p.2 then 1 else 0, p.1, !p.2⟩)
+        (encHandlerCall (encPPTParam 2) (encFinite iOut.Channel) encBits) encBits := by
+      have hf : ComputableInPolyTime
+          (fun p : Fin 2 × Bool => dynPort.query ⟨if p.2 then 1 else 0, p.1, !p.2⟩)
+          party2Bool.query encBits :=
+        ComputableInPolyTime.of_finite (encIn := party2Bool.query) (encOut := encBits) _
+      have harg : ComputableInPolyTime
+          (fun x : PPTParam 2 × (iOut.Channel × List Bool) × List Bool =>
+            party2Bool.queryDecoder.decode x.2.1.2)
+          (encHandlerCall (encPPTParam 2) (encFinite iOut.Channel) encBits) party2Bool.query := by
+        unfold encHandlerCall
+        realize_ppt
+      exact hf.comp harg
+    have hq : IsOraclePPTOn (Operation := iIn.Channel)
+        (encHandlerCall (encPPTParam 2) (encFinite iOut.Channel) encBits) encBits
+        fun x =>
+          let p := party2Bool.queryDecoder.decode x.2.1.2
+          iIn.reply ⟨if p.2 then 1 else 0, p.1, !p.2⟩ <$>
+            ProbOracleComp.lowerWith iIn x.1.replyBound
+              (ProbOracleComp.query (spec := dynPartySpec ℕ 2 Bool Bool)
+                ⟨if p.2 then 1 else 0, p.1, !p.2⟩) :=
+      iIn.isOraclePPTOn_lowerWith_query
+        (ComputableInPolyTime.const ()) hreq (by unfold encHandlerCall; realize_ppt)
+    have hpost : ComputableInPolyTime
+        (fun z : (PPTParam 2 × (iOut.Channel × List Bool) × List Bool) × List Bool =>
+          (z.2, unitStateCodec.enc ()))
+        (encProd (encHandlerCall (encPPTParam 2) (encFinite iOut.Channel) encBits) encBits)
+        (encProd encBits encBits) := by
+      unfold encHandlerCall
+      realize_ppt
+    exact (hq.map_with (f := fun _ repW => (repW, unitStateCodec.enc ())) hpost).congr
+      fun x _ _ _ => by
+        dsimp only [wordHandle, queryDynHybrid, iIn, iOut, WordInterface.protocol,
+          WordInterface.sum, WordInterface.net, dynPort, WordPort.dynParty, WordPort.ofEquiv,
+          WordPort.ofDecoder, Decoder.mapEquiv, Decoder.map, StateT.run]
+        simp only [ProbOracleComp.lowerWith]
+        rfl
+  have hnetBranch : IsOraclePPTOn (Operation := iIn.Channel)
+      (encHandlerCall (encPPTParam 2) (encFinite iOut.Channel) encBits) (encProd encBits encBits)
+      fun x => wordHandle queryDynHybrid iIn iOut (fun _ _ => unitStateCodec) x.1
+        (.inr (), x.2.1.2) x.2.2 :=
+    (isOraclePPTOn_constUnitStep (n := 2) iIn (Ch := iOut.Channel) (unitPort.reply ())).congr
+      fun _ _ _ _ => by
+        simp only [wordHandle, queryDynHybrid, iOut, WordInterface.protocol, WordInterface.sum,
+          WordInterface.net, StateT.run]
+        rfl
   refine ⟨{
     codec := fun _ _ => unitStateCodec
     init := isPPTOn_unitInit 2
@@ -723,107 +988,148 @@ private theorem trivialDynHybrid_isPPT :
     handle := IsOraclePPTOn.finite_cases (Operation := iIn.Channel)
       (tagEncoding := encFinite iOut.Channel)
       (tag := fun x : PPTParam 2 × (iOut.Channel × List Bool) × List Bool => x.2.1.1)
-      (branch := fun ch x => wordHandle trivialDynHybrid iIn iOut
+      (branch := fun ch x => wordHandle queryDynHybrid iIn iOut
         (fun _ _ => unitStateCodec) x.1 (ch, x.2.1.2) x.2.2)
-      (by
-        unfold encHandlerCall
-        realize_ppt)
-      (fun
-        | .inl () => (isOraclePPTOn_constUnitStep (n := 2) iIn (Ch := iOut.Channel)
-            (party2Bool.reply none)).congr fun _ _ _ _ => by
-              simp only [wordHandle, trivialDynHybrid, iOut, WordInterface.protocol,
-                WordInterface.sum, WordInterface.net, StateT.run]
-              rfl
-        | .inr () => (isOraclePPTOn_constUnitStep (n := 2) iIn (Ch := iOut.Channel)
-            (unitPort.reply ())).congr fun _ _ _ _ => by
-              simp only [wordHandle, trivialDynHybrid, iOut, WordInterface.protocol,
-                WordInterface.sum, WordInterface.net, StateT.run]
-              rfl)
+      (by unfold encHandlerCall; realize_ppt)
+      (fun | .inl () => hpartyBranch | .inr () => hnetBranch)
     preserve := fun _ _ _ _ hres => by
       obtain ⟨⟨_, ⟨⟩⟩, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hres
       exact le_rfl }⟩
 
-private theorem trivialDynHybrid_replyBounded :
-    Machine.IsReplyBounded trivialDynHybrid
+private theorem queryDynHybrid_replyBounded :
+    Machine.IsReplyBounded queryDynHybrid
       (WordInterface.net (WordPort.dynParty Decoder.unary party2Bool))
       (WordInterface.protocol party2Bool unitPort) := by
-  refine ⟨fun _ => (party2Bool.reply none).length + (unitPort.reply ()).length,
-    PolyBounded.const _, fun _ q _ ⟨rx, _⟩ hx => ?_⟩
+  refine ⟨fun _ => 2 + (unitPort.reply ()).length, PolyBounded.const _, fun _ q _ ⟨rx, _⟩ _ => ?_⟩
   rcases q with ⟨_, _⟩ | ⟨⟩
-  · simp only [trivialDynHybrid, StateT.run] at hx
-    obtain ⟨rfl, _⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hx)
-    change (party2Bool.reply none).length ≤
-      (party2Bool.reply none).length + (unitPort.reply ()).length
-    omega
-  · simp only [trivialDynHybrid, StateT.run] at hx
-    obtain ⟨rfl, _⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hx)
-    change (unitPort.reply ()).length ≤
-      (party2Bool.reply none).length + (unitPort.reply ()).length
+  · change (encSilentOption encBool rx).length ≤ 2 + (unitPort.reply ()).length
+    rcases rx with _ | (_ | _) <;> simp [encSilentOption_none, encSilentOption_some]
+  · change (unitPort.reply ()).length ≤ 2 + (unitPort.reply ()).length
     omega
 
-/-- Concrete `SID = ℕ`, `b = 2` (`dyadicSize 3 = 4`) non-vacuity and boundary witness exercising
+private def probeDynExtract : RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Unit) → Bool
+  | .inr (.inr (.inl (some out))) => out
+  | _ => false
+
+private def probeDynEnv : Environment 2 Bool Bool
+    (RoutedNetQ 2 Bool (DynNetQ ℕ Unit (RoutedNetQ 2 Bool Unit)))
+    (RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Unit)) :=
+  fun _ z =>
+    probeDynExtract <$>
+      ProbOracleComp.query
+        (spec := execSpec 2 Bool Bool
+          (RoutedNetQ 2 Bool (DynNetQ ℕ Unit (RoutedNetQ 2 Bool Unit)))
+          (RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Unit)))
+        (.inr (.inr (.sub (if z.headD false then 1 else 0) (.inl (0, z.headD false)))))
+
+private theorem probeDynEnv_isPPT :
+    probeDynEnv.IsPPT party2Bool
+      (WordPort.sum party2Bool (WordPort.dynNet Decoder.unary unitPort
+        (WordPort.sum party2Bool unitPort))) := by
+  let outerNet := WordPort.sum party2Bool (WordPort.dynNet Decoder.unary unitPort
+    (WordPort.sum party2Bool unitPort))
+  let iE := WordInterface.exec party2Bool outerNet
+  let qf (e : EnvParam) :
+      (Fin 2 × Bool) ⊕ RoutedNetQ 2 Bool (DynNetQ ℕ Unit (RoutedNetQ 2 Bool Unit)) :=
+    .inr (.inr (.sub (if e.aux.headD false then 1 else 0) (.inl (0, e.aux.headD false))))
+  have hreq : ComputableInPolyTime (fun e : EnvParam => iE.request (qf e)) encEnvParam encBits := by
+    refine (ComputableInPolyTime.ite
+      (c := fun e : EnvParam => e.aux.headD false)
+      (by realize_ppt)
+      (ComputableInPolyTime.const (encIn := encEnvParam) (encOut := encBits)
+        (outerNet.query (.inr (.sub 1 (.inl (0, true))))))
+      (ComputableInPolyTime.const (encIn := encEnvParam) (encOut := encBits)
+        (outerNet.query (.inr (.sub 0 (.inl (0, false))))))).of_enc_eq fun e => ?_
+    cases hb : e.aux.headD false <;> simp only [qf, hb] <;> rfl
+  have hq : IsOraclePPTOn (Operation := iE.Channel) encEnvParam encBits
+      (fun e => iE.reply (qf e) <$>
+        ProbOracleComp.lowerWith iE e.replyBound
+          (ProbOracleComp.query
+            (spec := execSpec 2 Bool Bool
+              (RoutedNetQ 2 Bool (DynNetQ ℕ Unit (RoutedNetQ 2 Bool Unit)))
+              (RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Unit)))
+            (qf e))) :=
+    iE.isOraclePPTOn_lowerWith_query
+      (ComputableInPolyTime.const (encOut := encFinite iE.Channel) (.inr ())) hreq (by realize_ppt)
+  have hpost : ComputableInPolyTime
+      (fun w : List Bool => probeDynExtract (outerNet.replyDecoder.decode w))
+      encBits encBool :=
+    (ComputableInPolyTime.of_finite (encIn := outerNet.reply) (encOut := encBool)
+      probeDynExtract).comp outerNet.replyDecoder.computableInPolyTime
+  exact (hq.map hpost).congr fun e _ _ _ =>
+    congrArg (fun p => ProbOracleComp.runWith _ p _) (by
+      dsimp only [probeDynEnv, ProbOracleComp.lowerWith]
+      refine (Functor.map_map _ _ _).trans ?_
+      refine (congrArg (· <$> _) (funext fun r => ?_)).trans
+        (ProbOracleComp.simulate_map (iE.lowerQuery e.replyBound) probeDynExtract
+          (ProbOracleComp.query
+            (spec := execSpec 2 Bool Bool
+              (RoutedNetQ 2 Bool (DynNetQ ℕ Unit (RoutedNetQ 2 Bool Unit)))
+              (RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Unit)))
+            (qf e))).symm
+      exact congrArg probeDynExtract (outerNet.replyDecoder.decode_enc r))
+
+/-- Concrete `SID = ℕ`, `b = 2` (`dyadicSize 3 = 4`) non-vacuity and boundary witness with
+query-issuing `queryDynHybrid` and `probeDynEnv` exercising `WordPort.dynParty`, `WordPort.dynNet`,
 `DynHybridProtocol.IsPPT.absorbDynHybrid`, `advantage_composeDyn_eq_dyadicSize_mul`,
 `Environment.IsPPT.dynUniformHopEnv`, and `negligible_advantage_composeDyn_of_isPPT`. -/
 theorem witness_dynamicMultiSession_isPPT :
     let π := idleProto (n := 2) Bool Bool Unit Unit ()
     let S := dummyAdversary 2 (RoutedNetQ 2 Bool Unit) (RoutedNetR Bool Unit)
-    let Z : Environment 2 Bool Bool
-        (RoutedNetQ 2 Bool (DynNetQ ℕ Unit (RoutedNetQ 2 Bool Unit)))
-        (RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Unit)) := constFalseEnv
     let b : ℕ → ℕ := fun _ => 2
     Probability.dyadicSize (b 0 + 1) = 4 ∧
-    SSP.Distinguisher.IsPPT (absorbDynHybrid ∅ trivialDynHybrid Z)
+    SSP.Distinguisher.IsPPT (absorbDynHybrid ∅ queryDynHybrid probeDynEnv)
       (WordInterface.dynSession Decoder.unary
         (WordInterface.exec party2Bool (WordPort.sum party2Bool unitPort))) ∧
-    (dynUniformHopEnv ∅ trivialDynHybrid π π S Z b).IsPPT
+    (dynUniformHopEnv ∅ queryDynHybrid π π S probeDynEnv b).IsPPT
       party2Bool (WordPort.sum party2Bool unitPort) ∧
-    advantage (composeDyn trivialDynHybrid π) (composeDyn trivialDynHybrid π)
-      (dummyAdversary 2 _ _) (dynHybridSim S) ∅ Z 0 [] =
+    advantage (composeDyn queryDynHybrid π) (composeDyn queryDynHybrid π)
+      (dummyAdversary 2 _ _) (dynHybridSim S) ∅ probeDynEnv 0 [] =
       (4 : ℝ≥0) * advantage π π (dummyAdversary 2 _ _) S ∅
-        (dynUniformHopEnv ∅ trivialDynHybrid π π S Z b) 0 [] ∧
+        (dynUniformHopEnv ∅ queryDynHybrid π π S probeDynEnv b) 0 [] ∧
     Negligible (fun κ =>
-      advantage (composeDyn trivialDynHybrid π) (composeDyn trivialDynHybrid π)
-        (dummyAdversary 2 _ _) (dynHybridSim S) ∅ Z κ []) := by
+      advantage (composeDyn queryDynHybrid π) (composeDyn queryDynHybrid π)
+        (dummyAdversary 2 _ _) (dynHybridSim S) ∅ probeDynEnv κ []) := by
   let π := idleProto (n := 2) Bool Bool Unit Unit ()
   let S := dummyAdversary 2 (RoutedNetQ 2 Bool Unit) (RoutedNetR Bool Unit)
-  let Z : Environment 2 Bool Bool
-      (RoutedNetQ 2 Bool (DynNetQ ℕ Unit (RoutedNetQ 2 Bool Unit)))
-      (RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Unit)) := constFalseEnv
   let b : ℕ → ℕ := fun _ => 2
   have hdyadic : Probability.dyadicSize (b 0 + 1) = 4 := by
     dsimp only [b, Probability.dyadicSize]
     decide
   have hparty2 := computable_partyPort_fst 2 Bool Bool Decoder.bool Decoder.bool
-  have hZ : Z.IsPPT party2Bool
-      (WordPort.sum party2Bool (WordPort.dynNet Decoder.unary unitPort
-        (WordPort.sum party2Bool unitPort))) :=
-    constFalseEnv_isPPT _ _
   have hπ := idleProto_isPPT (n := 2) Bool Bool Unit Unit () party2Bool unitPort
   have hπR := idleProto_replyBounded (n := 2) Bool Bool Unit Unit () party2Bool unitPort
   have ⟨hφS, hφSR⟩ := execMachine_idleProto_dummy_isPPT (n := 2) Bool Bool Unit Unit ()
     party2Bool unitPort
-  have hqb : ∀ κ, OracleComp.IsQueryBounded (absorbDynHybrid ∅ trivialDynHybrid Z κ []) (b κ) :=
-    fun κ => by
-      change OracleComp.IsQueryBounded
-        ((routeCorrupt ∅ (dynHybridWrap (NQ := RoutedNetQ 2 Bool Unit)
-          (NR := RoutedNetR Bool Unit) (trivialDynHybrid κ ∅))).link (pure false)) 2
-      simp only [Machine.link, Machine.runFrom_pure, map_pure]
-      exact (OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-  have hρ_q : trivialDynHybrid.PolyBounded 1 := fun _ _ =>
+  have hρ_q : queryDynHybrid.PolyBounded 1 := fun _ _ =>
     ⟨(OracleComp.IsCostBounded.pure _ 0).mono (by simp), fun q _ => by
-      cases q <;> exact (OracleComp.IsCostBounded.pure _ 0).mono (by simp)⟩
-  have hZ_q : Z.PolyBounded 1 := fun _ _ =>
-    (OracleComp.IsCostBounded.pure _ 0).mono (by simp)
+      rcases q with ⟨i, b⟩ | ⟨⟩
+      · exact OracleComp.IsCostBounded.liftBind_iff.mpr ⟨by simp, fun _ =>
+          (OracleComp.IsCostBounded.pure _ 0).mono (by simp)⟩
+      · exact (OracleComp.IsCostBounded.pure _ 0).mono (by simp)⟩
+  have hZ_q : probeDynEnv.PolyBounded 1 := fun _ _ =>
+    OracleComp.IsCostBounded.liftBind_iff.mpr ⟨by simp, fun _ =>
+      (OracleComp.IsCostBounded.pure _ 0).mono (by simp)⟩
+  have hqb : ∀ κ, OracleComp.IsQueryBounded (absorbDynHybrid ∅ queryDynHybrid probeDynEnv κ [])
+      (b κ) := fun κ => by
+    dsimp only [absorbDynHybrid, probeDynEnv, Machine.link, routeCorrupt, dynHybridWrap,
+      hybridWrapWith, DynNetQ.split, StateT.run, StateT.lift]
+    simp only [Machine.runFrom_map, Machine.runFrom_query, List.headD_nil, Bool.false_eq_true,
+      ↓reduceIte, Functor.map_map]
+    exact OracleComp.IsCostBounded.liftBind_iff.mpr ⟨by simp [b], fun _ => by
+      exact (OracleComp.IsCostBounded.pure _ 0).mono (by simp)⟩
   refine ⟨hdyadic,
-    trivialDynHybrid_isPPT.absorbDynHybrid Decoder.unary ∅ hparty2 hZ trivialDynHybrid_replyBounded,
-    hZ.dynUniformHopEnv Decoder.unary ∅ (ComputableInPolyTime.const 2) hparty2 hparty2
-      trivialDynHybrid_isPPT trivialDynHybrid_replyBounded hπ hπR hφS hφSR,
+    queryDynHybrid_isPPT.absorbDynHybrid Decoder.unary ∅ hparty2 probeDynEnv_isPPT
+      queryDynHybrid_replyBounded,
+    probeDynEnv_isPPT.dynUniformHopEnv Decoder.unary ∅ (ComputableInPolyTime.const 2)
+      hparty2 hparty2 queryDynHybrid_isPPT queryDynHybrid_replyBounded hπ hπR hφS hφSR,
     by
-      have heq := advantage_composeDyn_eq_dyadicSize_mul trivialDynHybrid π π S ∅ Z b 0 [] (hqb 0)
+      have heq := advantage_composeDyn_eq_dyadicSize_mul queryDynHybrid π π S ∅ probeDynEnv b 0 []
+        (hqb 0)
       rw [hdyadic] at heq
       exact heq,
     negligible_advantage_composeDyn_of_isPPT Decoder.unary ∅ hρ_q hZ_q
-      hparty2 hparty2 hZ trivialDynHybrid_isPPT trivialDynHybrid_replyBounded
+      hparty2 hparty2 probeDynEnv_isPPT queryDynHybrid_isPPT queryDynHybrid_replyBounded
       hπ hπR hφS hφSR (fun D _ => by
         have h0 : (fun κ => advantage π π (dummyAdversary 2 _ _) S ∅ D κ []) = fun _ => 0 :=
           funext fun κ => by

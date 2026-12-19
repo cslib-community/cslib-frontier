@@ -467,7 +467,9 @@ private theorem CertifiedStep.cond
     · simp only [hbw, ↓reduceIte] at hresult; exact hT.preserve p ch w s result hresult
     · simp only [hbw] at hresult; exact hF.preserve p ch w s result hresult
 
-private theorem CertifiedStep.condHead
+/-- Library infrastructure (no cited result): branch between two certified steps on the leading
+bit `w.headD false` of the request word. -/
+theorem CertifiedStep.condHead
     {stepT stepF : PPTParam n → chOut → List Bool → List Bool →
       FunctionOracleComp iK.Channel (List Bool × List Bool)}
     (hT : CertifiedStep cert iK g stepT) (hF : CertifiedStep cert iK g stepF) :
@@ -488,7 +490,9 @@ private theorem CertifiedStep.mapReply
     obtain ⟨out, hout, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
     exact h.preserve p ch w s out hout
 
-private theorem CertifiedStep.tagReply
+/-- Library infrastructure (no cited result): prepend a constant tag bit `b` to the reply word
+produced by a certified step. -/
+theorem CertifiedStep.tagReply
     {step : PPTParam n → chOut → List Bool → List Bool →
       FunctionOracleComp iK.Channel (List Bool × List Bool)}
     (b : Bool) (h : CertifiedStep cert iK g step) :
