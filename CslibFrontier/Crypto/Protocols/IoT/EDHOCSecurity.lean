@@ -1732,7 +1732,7 @@ theorem edhocSigma_keyInd_adv_le (sampleExp : ProbComp (ZMod q)) {δ : ℝ≥0}
         hCtxNe (congrArg EDHOCSignMsg.contextDigest hEq)
       simp only [traceRespForged, hVer2, decide_eq_true hMsgNe, Bool.true_and] at hRespF
       cases hRespF
-  have hSplit := Game.advantage_bind_split_bad _ bad good (cont false) (cont true) hAgree
+  have hSplit := Game.advantage_bind_split_bad_on_support _ bad good (cont false) (cont true) hAgree
   have hBadLe :
       Game.succProbability
         ((ProbComp.eval (S.runFullTrace ($ᵗ ZMod q) p A.toEDHOCSigmaMitm)).bind fun tr =>

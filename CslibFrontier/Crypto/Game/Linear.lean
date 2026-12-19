@@ -45,8 +45,9 @@ avoiding repeated `ENNReal.toNNReal_mono` / `PMF.apply_ne_top` / `PMF.bind_apply
   characterization for `Game.advantage` from `Game.succProbability` comparisons.
 * `Cslib.Crypto.Game.coe_advantage_bind_le_affine_tsum`: pointwise affine advantage bounds over
   `μ.support` average into an affine expected-error bound.
-* `Cslib.Crypto.Game.advantage_bind_split_bad`: bad-event and `good`-filter decomposition for two
-  two-stage games agreeing on `μ.support` outside `bad ∨ good`.
+* `Cslib.Crypto.Game.advantage_bind_split_bad_on_support`,
+  `Cslib.Crypto.Game.advantage_bind_split_bad`: bad-event and `good`-filter decomposition for two
+  two-stage games agreeing (on `μ.support` or everywhere) outside `bad ∨ good`.
 -/
 
 public section
@@ -151,7 +152,7 @@ theorem succProbability_bind_gap {ι : Type*} (μ : PMF ι) (g₀ g₁ h₀ h₁
 /-- Support-restricted bad-event split: when two games `f` and `g` over a common prefix `μ` agree
 on every supported `a ∈ μ.support` with `bad a = false` and `good a = false`, their distinguishing
 advantage is bounded by `Pr[bad]` plus the advantage of the `good`-filtered games. -/
-theorem advantage_bind_split_bad {α : Type*} (μ : PMF α) (bad good : α → Bool)
+theorem advantage_bind_split_bad_on_support {α : Type*} (μ : PMF α) (bad good : α → Bool)
     (f g : α → Game)
     (hagree : ∀ a ∈ μ.support, bad a = false → good a = false → f a = g a) :
     advantage (μ.bind f) (μ.bind g) ≤
@@ -187,5 +188,16 @@ theorem advantage_bind_split_bad {α : Type*} (μ : PMF α) (bad good : α → B
         (fun a => if good a then g a else PMF.pure false) 1 fun a _ => by
           cases hg : good a <;> simp [m, hg]
   exact (advantage_triangle (μ.bind f) (μ.bind m) (μ.bind g)).trans (add_le_add h1 (le_of_eq h2))
+
+/-- General cancellation-and-bad-event lemma: when two games `f` and `g` over a common prefix `μ`
+agree whenever `¬ bad a ∧ ¬ good a`, their advantage is bounded by `Pr[bad]` plus the advantage
+of the `good`-filtered games. -/
+theorem advantage_bind_split_bad {α : Type*} (μ : PMF α) (bad good : α → Bool)
+    (f g : α → Game) (hagree : ∀ a, bad a = false → good a = false → f a = g a) :
+    advantage (μ.bind f) (μ.bind g) ≤
+      succProbability (μ.bind fun a => PMF.pure (bad a)) +
+        advantage (μ.bind fun a => if good a then f a else PMF.pure false)
+          (μ.bind fun a => if good a then g a else PMF.pure false) :=
+  advantage_bind_split_bad_on_support μ bad good f g fun a _ => hagree a
 
 end Cslib.Crypto.Game

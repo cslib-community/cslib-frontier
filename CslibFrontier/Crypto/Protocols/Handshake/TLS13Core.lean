@@ -1363,7 +1363,7 @@ theorem tls13_forwardSecrecy_adv_le
   refine (Game.advantage_bind_split_bad _
     (bad := fun o => S.sigVerify o.pk (S.cvSignMsg o.tCV_C) o.flightC.certVerify &&
       decide (o.tCV_C ≠ o.tS.fin.cv)) (good := fun o => decide (o.tCV_C = o.tS.fin.cv)) _ _
-    fun o _ hbad hgood => by
+    fun o hbad hgood => by
       rw [decide_eq_true (of_decide_eq_false hgood), Bool.and_true, TLS13PrefixOut.tCV_C] at hbad
       simp [tls13FSFinish, clientFinish, hbad]).trans ?_
   simp only [hMatched, Bool.false_eq_true, ↓reduceIte]
