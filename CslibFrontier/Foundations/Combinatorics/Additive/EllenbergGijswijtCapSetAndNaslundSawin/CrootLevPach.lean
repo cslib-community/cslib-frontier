@@ -15,6 +15,7 @@ public import Mathlib.Data.ZMod.Defs
 
 import CslibFrontier.Foundations.Combinatorics.Additive.EllenbergGijswijtCapSetAndNaslundSawin.Internal
 import CslibFrontier.Foundations.Combinatorics.Additive.EllenbergGijswijtCapSetAndNaslundSawin.SliceRank
+import CslibFrontier.Foundations.Combinatorics.SmallSubsets
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Fin.VecNotation
@@ -129,7 +130,8 @@ private theorem exists_zmod2_lowDeg_vanishing_outside {n k : ℕ} (hk : k ≤ n)
       (∀ x : Fin n → ZMod 2, x ∉ S' → ∑ I, α I * ∏ i ∈ I.val, x i = 0) ∧
       ∃ c₀ ∈ S', ∑ I, α I * ∏ i ∈ I.val, c₀ i ≠ 0 := by
   let MK : Finset (Finset (Fin n)) := univ.filter fun I => #I ≤ k
-  have hMK_card : #MK = ∑ j ∈ range (k + 1), n.choose j := card_powerset_le_eq_sum_choose n k
+  have hMK_card : #MK = ∑ j ∈ range (k + 1), n.choose j := by
+    rw [card_filter_card_le_eq_sum_choose, Fintype.card_fin]
   have hsplit : (∑ j ∈ range (k + 1), n.choose j) + ∑ j ∈ range (n - k), n.choose j = 2 ^ n := by
     rw [← Nat.sum_range_choose n, show n + 1 = (k + 1) + (n - k) by omega,
       sum_range_add (fun m => n.choose m) (k + 1) (n - k)]
@@ -209,7 +211,7 @@ private theorem zmod2_multilinear_shift_sliceRank_le {n k : ℕ}
     rw [Fin.prod_univ_two]
     ring
   have hsr := hasOrderSliceRankLe_of_covered_sum idxSet Mhalf coef lbl basis hcov hT₂_exp
-  rwa [card_powerset_le_eq_sum_choose n (k / 2)] at hsr
+  rwa [card_filter_card_le_eq_sum_choose, Fintype.card_fin] at hsr
 
 /-- **Croot–Lev–Pach (2017) `(ZMod 4)^n` `3`-AP-Free Bound** (`∀ n : ℕ`). -/
 theorem card_zmodFour_threeAPFree_le {n : ℕ} {A : Finset (Fin n → ZMod 4)}
@@ -280,12 +282,14 @@ theorem card_zmodFour_threeAPFree_cube_le {n : ℕ} {A : Finset (Fin n → ZMod 
     (hA : IsZModFourThreeAPFree A) :
     #A ^ 3 ≤ 27 * 54 ^ n := by
   have hle := card_zmodFour_threeAPFree_le hA
-  have hc := four_pow_mul_sum_choose_cube_le n
+  have hc : (∑ j ∈ range (n / 3 + 1), n.choose j) ^ 3 * 4 ^ n ≤ 27 ^ n := by
+    simpa only [card_filter_powerset_card_le_eq_sum_choose, card_univ, Fintype.card_fin] using
+      card_filter_card_le_third_pow_three_mul_four_pow_le (univ : Finset (Fin n))
   refine Nat.le_of_mul_le_mul_left ?_ (by positivity : 0 < 4 ^ n)
   calc 4 ^ n * #A ^ 3
       ≤ 4 ^ n * (3 * 2 ^ n * ∑ j ∈ range (n / 3 + 1), n.choose j) ^ 3 :=
           Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hle 3)
-    _ = 27 * 8 ^ n * (4 ^ n * (∑ j ∈ range (n / 3 + 1), n.choose j) ^ 3) := by
+    _ = 27 * 8 ^ n * ((∑ j ∈ range (n / 3 + 1), n.choose j) ^ 3 * 4 ^ n) := by
           rw [mul_pow, mul_pow, pow_right_comm 2 n 3, show (2 ^ 3 : ℕ) = 8 by decide]
           ring
     _ ≤ 27 * 8 ^ n * 27 ^ n := Nat.mul_le_mul_left _ hc

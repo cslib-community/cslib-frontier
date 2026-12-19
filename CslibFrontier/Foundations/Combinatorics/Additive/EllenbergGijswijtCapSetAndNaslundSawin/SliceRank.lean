@@ -146,7 +146,6 @@ private def pairingMap (F : Type*) [Field F] {A : Type u} [Fintype A] {r : ℕ}
   map_add' h₁ h₂ := funext fun t => by simp only [Pi.add_apply, mul_add, sum_add_distrib]
   map_smul' c h := funext fun t => by sum_ring [Pi.smul_apply, smul_eq_mul, RingHom.id_apply]
 
-@[local simp]
 private theorem pairingMap_apply (F : Type*) [Field F] {A : Type u} [Fintype A] {r : ℕ}
     (u : Fin r → A → F) (h : A → F) (t : Fin r) :
     pairingMap F u h t = ∑ a : A, u t a * h a :=

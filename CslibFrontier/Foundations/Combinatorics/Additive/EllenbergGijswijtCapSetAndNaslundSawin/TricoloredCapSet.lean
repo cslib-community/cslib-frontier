@@ -277,7 +277,7 @@ theorem card_tricoloredSumFree_shift_le_lowDeg (p : ℕ) [Fact p.Prime] {n m : �
     (∏ l : Fin n, (1 - (x (f 0) l + y (f 1) l + z (f 2) l +
       c (X (f 0)) (Y (f 1)) (Z (f 2)) l) ^ (p - 1))) * g (fun i => tag i (f i))
   have hT_diag : ∀ f : Fin 3 → Fin m, T f ≠ 0 ↔ ∀ i j : Fin 3, f i = f j := fun f => by
-    unfold T
+    dsimp only [T]
     rw [mul_ne_zero_iff, prod_ne_zero_iff]
     change _ ∧ (if ok (X (f 0)) (Y (f 1)) (Z (f 2)) then (1 : ZMod p) else 0) ≠ 0 ↔ _
     simp only [zmod_one_sub_pow_eq_ite p, mem_univ, forall_true_left, ne_eq,
@@ -646,19 +646,25 @@ theorem card_threeAPFree_all_odd_prime_le (p : ℕ) [Fact p.Prime] (hp : p ≠ 2
     _ = 3 * (25 ^ n * lowDegMonomialCount p n) := by ring
     _ ≤ 3 * (23 * p) ^ n := Nat.mul_le_mul_left 3 (odd_prime_lowDeg_pow_le p hp n)
 
-/-- Coordinate-concatenation product preserves `ThreeAPFree` and multiplies cardinalities. -/
-theorem exists_threeAPFree_prodConcat {p n₁ n₂ : ℕ} {A : Finset (Fin n₁ → ZMod p)}
+private theorem threeAPFree_prodConcatFinset {p n₁ n₂ : ℕ} {A : Finset (Fin n₁ → ZMod p)}
     {B : Finset (Fin n₂ → ZMod p)} (hA : ThreeAPFree (A : Set (Fin n₁ → ZMod p)))
     (hB : ThreeAPFree (B : Set (Fin n₂ → ZMod p))) :
-    ∃ C : Finset (Fin (n₁ + n₂) → ZMod p),
-      ThreeAPFree (C : Set (Fin (n₁ + n₂) → ZMod p)) ∧ #C = #A * #B := by
-  refine ⟨prodConcatFinset A B, fun a ha b hb c hc hsum => ?_, card_prodConcatFinset A B⟩
+    ThreeAPFree (prodConcatFinset A B : Set (Fin (n₁ + n₂) → ZMod p)) := by
+  intro a ha b hb c hc hsum
   obtain ⟨qa, qc, qb, haA, haB, hcA, hcB, hbA, hbB, rfl, rfl, rfl, hsum₁, hsum₂⟩ :=
     prodConcatFinset_threeAP_decomp (mem_coe.mp ha) (mem_coe.mp hc) (mem_coe.mp hb)
       (by rwa [two_nsmul])
   rw [two_nsmul] at hsum₁ hsum₂
   rw [hA (mem_coe.mpr haA) (mem_coe.mpr hbA) (mem_coe.mpr hcA) hsum₁,
     hB (mem_coe.mpr haB) (mem_coe.mpr hbB) (mem_coe.mpr hcB) hsum₂]
+
+/-- Coordinate-concatenation product preserves `ThreeAPFree` and multiplies cardinalities. -/
+theorem exists_threeAPFree_prodConcat {p n₁ n₂ : ℕ} {A : Finset (Fin n₁ → ZMod p)}
+    {B : Finset (Fin n₂ → ZMod p)} (hA : ThreeAPFree (A : Set (Fin n₁ → ZMod p)))
+    (hB : ThreeAPFree (B : Set (Fin n₂ → ZMod p))) :
+    ∃ C : Finset (Fin (n₁ + n₂) → ZMod p),
+      ThreeAPFree (C : Set (Fin (n₁ + n₂) → ZMod p)) ∧ #C = #A * #B :=
+  ⟨prodConcatFinset A B, threeAPFree_prodConcatFinset hA hB, card_prodConcatFinset A B⟩
 
 /-- **Explicit `20`-element cap set in `AG(4, 3)`** (realizing the maximum cap size `20` established
 for `PG(4, 3)` by Pellegrino, 1970): the punctured isotropic cone
@@ -792,13 +798,7 @@ theorem exists_threeAPFree_zmod3_twenty_pow (m : ℕ) :
         rw [coe_singleton]
         exact threeAPFree_singleton 0)
       threeAPFree_and_card_pellegrinoCap4.1
-      (fun hX hY a ha b hb c hc hsum => by
-        obtain ⟨qa, qc, qb, haA, haB, hcA, hcB, hbA, hbB, rfl, rfl, rfl, h1, h2⟩ :=
-          prodConcatFinset_threeAP_decomp (mem_coe.mp ha) (mem_coe.mp hc) (mem_coe.mp hb)
-            (by rwa [two_nsmul])
-        rw [two_nsmul] at h1 h2
-        rw [hX (mem_coe.mpr haA) (mem_coe.mpr hbA) (mem_coe.mpr hcA) h1,
-          hY (mem_coe.mpr haB) (mem_coe.mpr hbB) (mem_coe.mpr hcB) h2]) m
+      threeAPFree_prodConcatFinset m
   have hcard : #(prodConcatPow pellegrinoCap4 m) = 20 ^ m := by
     rw [card_prodConcatPow, threeAPFree_and_card_pellegrinoCap4.2]
   refine ⟨prodConcatPow pellegrinoCap4 m, hfree, hcard, fun hm => ?_⟩

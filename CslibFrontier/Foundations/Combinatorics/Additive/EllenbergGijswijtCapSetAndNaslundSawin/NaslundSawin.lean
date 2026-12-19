@@ -13,8 +13,8 @@ public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Nat.Choose.Basic
 
-import CslibFrontier.Foundations.Combinatorics.Additive.EllenbergGijswijtCapSetAndNaslundSawin.Internal
 import CslibFrontier.Foundations.Combinatorics.Additive.EllenbergGijswijtCapSetAndNaslundSawin.SliceRank
+import CslibFrontier.Foundations.Combinatorics.SmallSubsets
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Finset.Sum
@@ -57,7 +57,6 @@ namespace Cslib.Combinatorics.SliceRankMethod
 
 open Finset
 open scoped BigOperators
-open Internal
 
 private theorem not_containsSunflower_three_iff {α : Type*} [DecidableEq α]
     (ℱ : Finset (Finset α)) :
@@ -212,7 +211,7 @@ private theorem sunflower_indicator_tensor_sliceRank_le {n : ℕ} (ℱ : Finset 
     generalize σ i = s
     fin_cases s <;> norm_num
   have hsr := hasOrderSliceRankLe_of_covered_sum univ M coef lbl basis hcov hT_exp
-  rwa [card_powerset_le_eq_sum_choose n (n / 3)] at hsr
+  rwa [card_filter_card_le_eq_sum_choose, Fintype.card_fin] at hsr
 
 /-- **Naslund–Sawin (2017) Uniform `3`-Sunflower-Free Bound** (`∀ n k : ℕ`), stated directly on
 `¬ Cslib.ContainsSunflower 3 ℱ`. -/
@@ -229,11 +228,14 @@ theorem card_uniform_threeSunflowerFree_cube_le {n k : ℕ} {ℱ : Finset (Finse
     (hℱ : ¬ Cslib.ContainsSunflower 3 ℱ) (hunif : ∀ A ∈ ℱ, #A = k) :
     4 ^ n * #ℱ ^ 3 ≤ 27 * 27 ^ n := by
   have hle := card_uniform_threeSunflowerFree_le hℱ hunif
+  have hc : (∑ j ∈ range (n / 3 + 1), n.choose j) ^ 3 * 4 ^ n ≤ 27 ^ n := by
+    simpa only [card_filter_powerset_card_le_eq_sum_choose, card_univ, Fintype.card_fin] using
+      card_filter_card_le_third_pow_three_mul_four_pow_le (univ : Finset (Fin n))
   calc 4 ^ n * #ℱ ^ 3
       ≤ 4 ^ n * (3 * ∑ j ∈ range (n / 3 + 1), n.choose j) ^ 3 :=
           Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hle 3)
-    _ = 27 * (4 ^ n * (∑ j ∈ range (n / 3 + 1), n.choose j) ^ 3) := by ring
-    _ ≤ 27 * 27 ^ n := Nat.mul_le_mul_left 27 (four_pow_mul_sum_choose_cube_le n)
+    _ = 27 * ((∑ j ∈ range (n / 3 + 1), n.choose j) ^ 3 * 4 ^ n) := by ring
+    _ ≤ 27 * 27 ^ n := Nat.mul_le_mul_left 27 hc
 
 /-- **Division-free Naslund–Sawin general `3`-sunflower-free bound** (`∀ n : ℕ`). -/
 theorem card_threeSunflowerFree_cube_le {n : ℕ} {ℱ : Finset (Finset (Fin n))}
@@ -263,14 +265,12 @@ private def finsetDisjUnion {n₁ n₂ : ℕ} (A : Finset (Fin n₁)) (B : Finse
     Finset (Fin (n₁ + n₂)) :=
   (A.disjSum B).map finSumFinEquiv.toEmbedding
 
-@[local simp]
 private theorem mem_finsetDisjUnion_left {n₁ n₂ : ℕ} (A : Finset (Fin n₁)) (B : Finset (Fin n₂))
     (i : Fin n₁) : Fin.castAdd n₂ i ∈ finsetDisjUnion A B ↔ i ∈ A := by
   rw [finsetDisjUnion, ← finSumFinEquiv_apply_left, mem_map_equiv]
   simp only [Equiv.symm_apply_apply, mem_disjSum, Sum.inl.injEq, reduceCtorEq, exists_eq_right,
     and_false, exists_false, or_false]
 
-@[local simp]
 private theorem mem_finsetDisjUnion_right {n₁ n₂ : ℕ} (A : Finset (Fin n₁)) (B : Finset (Fin n₂))
     (j : Fin n₂) : Fin.natAdd n₁ j ∈ finsetDisjUnion A B ↔ j ∈ B := by
   rw [finsetDisjUnion, ← finSumFinEquiv_apply_right, mem_map_equiv]
