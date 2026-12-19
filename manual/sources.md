@@ -1264,6 +1264,16 @@ Bibliographic metadata checked against `references.bib`.
 Multi-round smooth `l⁽ⁱ⁾ = 2 ^ stepLog i ≥ 2` and 2-to-1 coset folding over arbitrary fields of characteristic `≠ 2` (generalizing the fixed localization parameter `η` / `2 ^ η`-to-1 folding of the long version ECCC TR17-134, Remark 3.1, p. 13, to round-dependent arities `l⁽ⁱ⁾` as in [bciks20](#bciks20), Section 8.2, printed pp. 36–38 (fibers in Eq. (8.1), the interpolation map defined right after it and evaluated in Eq. (8.2), and the affine batching combination in Eq. (8.3), all on printed p. 37), and using the final-round anchor convention of printed p. 38 that interpolates the degree-`< kFinal` final codeword from the first `kFinal` entries of `π_m`), the `PublicCoinIOP` `friSmoothIOP` (with fixed 2-to-1 schedules via `FRISmoothParams.binary`), perfect completeness, and query accounting—exact committed-proof-oracle opening list length `kFinal + q * (aritySum + m + 2)` (`FRISmoothParams.proofOracleQueries`, specializing to `kFinal + q * (3 * m + 2)` via `FRISmoothParams.binary_proofOracleQueries`, via `PublicCoinIOP.queries`) plus a direct input-word read budget of `q` scheduled input positions, with multiplicity (`inputWordReads`, listed by `friSmoothInputQueries` and certified sufficient by `friSmoothDecide_congr_inputQueries`; a schedule / upper-bound budget because `decide` can reject on answer length before input access, repetitions short-circuit on earlier failures, and query challenges may repeat indices), for a combined word-query budget of `kFinal + q * (aritySum + m + 3)` (`kFinal + q * (3 * m + 3)` for 2-to-1, `totalWordQueries`, aligned with counting both input-word and prover-table queries on pp. 14:3–14:4)—are formalized in [FRI/Folding.lean](../CslibFrontier/Crypto/Protocols/FRI/Folding.lean) and [FRI/Protocol.lean](../CslibFrontier/Crypto/Protocols/FRI/Protocol.lean).
 [FRI/Soundness.lean](../CslibFrontier/Crypto/Protocols/FRI/Soundness.lean) establishes the unconditional round-by-round invariant (`friSmoothIOP_rbrSound`) and query-round escape bound (`friSmoothQueryRound_escape_le`), together with conditional commit-round escape and two-channel BCS random-oracle compilation steps ([bcs16](#bcs16)) parameterized by `WeightedCurveGapBound` / `UniqueCurveGapHypothesis`; [FRI/JohnsonSoundness.lean](../CslibFrontier/Crypto/Protocols/FRI/JohnsonSoundness.lean) discharges the smooth per-round curve-gap hypotheses in the unique-decoding regime and up to the Johnson and `η`-gap bounds (`friSmoothJohnsonCommitBound`, `friSmoothJohnsonEtaCommitBound`, instantiated at binary 2-to-1 schedules via `FRISmoothParams.binary`) for this single-word FRI model (paired with [bciks20](#bciks20)).
 
+<a id="bbm1975"></a>
+## bbm1975
+
+Iwo Białynicki-Birula and Jerzy Mycielski.
+"Uncertainty Relations for Information Entropy in Wave Mechanics."
+*Communications in Mathematical Physics* 44, 129–132, 1975 (bibliography key `BBM1975`).
+Checked against the 4-page published article PDF (pp. 129–132): Eq. (1) on p. 129 states the `n`-dimensional entropic uncertainty relation `-⟨ln ϱ⟩ - ⟨ln \tilde{ϱ}⟩ ≥ n (1 + ln π)` (for `L²`-normalized wave functions) under the Fourier normalization `\tilde{Ψ}(k) = (2π)^{-n/2} ∫ d^n r exp (-i k · r) Ψ(r)`; p. 130 derives it via Eqs. (2)–(4) and the unnumbered unnormalized `n`-dimensional inequality (with `N = ‖Ψ‖₂`) before Eq. (5) by differentiating `W(q) = k(p, q) ‖Ψ‖_p - ‖\tilde{Ψ}‖_q ≥ 0` from the Babenko–Beckner inequality (`k(p, q)` as in [beckner1975](#beckner1975)) at `q = 2⁺` (equivalently `p = 2⁻`); p. 131 remarks (below Eq. (8)) that every Gaussian wave function attains equality and conjectures Gaussian uniqueness.
+[ContinuousEntropicUncertainty.lean](../CslibFrontier/Foundations/Analysis/Fourier/ContinuousEntropicUncertainty.lean) defines `diffEntropy` via `Real.negMulLog`, proves the Babenko–Beckner constant and `L^p`-norm derivatives at `p = 2⁻`, and formalizes the 1D (`ℝ`), `EuclideanSpace ℝ (Fin n)`, general finite-dimensional inner product space `V` (under either primal `L^{p₀}` or dual `L^{p₀}` moment/integrability conditions with `1 < p₀ < 2`, including compact support and radial power-moment helpers `memLp_of_hasCompactSupport` and `exists_memLp_of_integrable_norm_rpow_mul_norm_sq`), pointwise `L¹ ∩ L²` Fourier integral (`diffEntropy_add_fourierIntegral_ge`), and Schwartz space (`diffEntropy_add_fourier_schwartz_ge`) inequalities together with centered Gaussian saturation witnesses.
+Because Mathlib's unitary Fourier transform `FourierTransform.fourier f ξ = ∫ x, Real.fourierChar (-inner ℝ x ξ) • f x` replaces the wave-vector argument `k` by `2π ξ` (`\tilde{Ψ}_M(ξ) = (2π)^{n/2} \tilde{Ψ}_{BBM}(2π ξ)`), the frequency differential entropy shifts by `-n ln (2π)` and the sharp lower bound becomes `n * Real.log (Real.exp 1 / 2)` (`= n (1 - ln 2)`).
+
 <a id="bcgl92"></a>
 ## bcgl92
 
@@ -1383,6 +1393,17 @@ Donald Beaver and Stuart Haber.
 Advances in Cryptology — EUROCRYPT '92, Lecture Notes in Computer Science 658, 307–323, 1993. https://doi.org/10.1007/3-540-47555-9_26 . Bibliographic metadata as in the library bibliography.
 The primary text was not inspected, and no theorem number is claimed.
 `CslibFrontier/Crypto/Protocols/UC/Constructions/UCAdaptiveOTPChannel` formalizes an original library construction of an erasing Diffie–Hellman one-time-pad channel in this repository's call-bounded snapshot adaptive UC model rather than a cited theorem of this paper.
+
+<a id="beckner1975"></a>
+## beckner1975
+
+William Beckner.
+"Inequalities in Fourier Analysis on $R^n$."
+*Proceedings of the National Academy of Sciences* 72(2), 638–641, February 1975 (bibliography key `Beckner1975`).
+DOI: [10.1073/pnas.72.2.638](https://doi.org/10.1073/pnas.72.2.638).
+Checked firsthand on 2026-12-18 UTC against the published PNAS PDF (pp. 638–641, SHA-256 `799d119dbd5f124abe454322485b11675de401cb9e3601cbee7187b9e561e464`): Theorem 1 (p. 638, eqs. [5]–[6], sharp Hausdorff–Young inequality on $R^n$ with optimal constant $A_p = [p^{1/p} / p'^{1/p'}]^{1/2}$ for $1 < p \le 2$ and $1/p + 1/p' = 1$), Theorem 2 (p. 638, eqs. [7]–[8], contraction of the Mehler kernel operator $T_\omega : L^p(d\mu) \to L^{p'}(d\mu)$ for $\omega = i \sqrt{p - 1}$), Lemma 1 (p. 639, eq. [9], complex two-point inequality on two-point Bernoulli space), and Lemma 2 (p. 639, tensorization of product kernel operators $T_1 T_2$ from $L^p$ to $L^q$ for $p \le q$).
+Normalizations: the Fourier transform is $(\mathcal{F} f)(x) = \int_{R^n} \exp(2 \pi i x \cdot y) f(y)\,dy$ (eq. [3], restated in Theorem 1), which has the same $L^p$ norms as Mathlib's $e^{-2 \pi i \langle x, \xi \rangle}$ convention; the Gaussian measure is $d\mu(x) = (2\pi)^{-1/2} \exp(-x^2/2)\,dx$ (below eq. [7]), formalized as `stdGaussian = gaussianReal 0 1`; and the Mehler kernel is eq. [7] with $|\omega| < 1$, evaluated at $\omega = i \sqrt{p - 1}$ in Theorem 2.
+Cited in [BecknerTwoPoint.lean](../CslibFrontier/Foundations/Analysis/Fourier/BecknerTwoPoint.lean), [MehlerPoly.lean](../CslibFrontier/Foundations/Analysis/Fourier/MehlerPoly.lean), [MehlerHermite.lean](../CslibFrontier/Foundations/Analysis/Fourier/MehlerHermite.lean), and [BabenkoBeckner.lean](../CslibFrontier/Foundations/Analysis/Fourier/BabenkoBeckner.lean) for Lemma 1 (`norm_add_mul_I_sqrt_twoPoint_le`), Lemma 2 (`eLpNorm_kernelOp_prod_le`), Theorem 2 (`eLpNorm_mehlerOp_poly_le`, `eLpNorm_mehlerOp_le`), and Theorem 1 (`eLpNorm_fourier_real_le_beckner`, `eLpNorm_fourier_euclidean_le_beckner`, `eLpNorm_fourier_le_beckner`).
 
 <a id="beeckenmittmannsaxena2013"></a>
 ## beeckenmittmannsaxena2013
@@ -1763,6 +1784,14 @@ Mihir Bellare, Viet Tung Hoang, Phillip Rogaway.
 "Adaptively Secure Garbling with Applications to One-Time Programs and Secure Outsourcing."
 *Advances in Cryptology – ASIACRYPT 2012*, LNCS 7658, 134–153, Springer, 2012. https://doi.org/10.1007/978-3-642-34961-4_10 . Full version: Cryptology ePrint Archive, Report 2012/564 (`BellareHoangRogaway2012b`).
 `Garbling/Adaptive.lean` formalizes the coarse-grained adaptive privacy game `Prv1` of Section 3.1, Figure 2, in which a two-stage adversary first receives `(F, d)` from `Garble(f)` and then adaptively queries `Input(x)` to receive `X` from a stateful two-stage simulator.
+
+<a id="bialynickibirularudnicki2010"></a>
+## bialynickibirularudnicki2010
+
+Iwo Białynicki-Birula and Łukasz Rudnicki.
+"Entropic Uncertainty Relations in Quantum Physics." arXiv:1001.4668v2 [quant-ph], 9 Sep 2011 (bibliography key `BialynickiBirulaRudnicki2010`).
+Checked against the 35-page arXiv v2 PDF: §1.5 (pp. 9–11, Eq. (24)) and §2.1 (pp. 14–16, Eqs. (46)–(51)) review the continuous Shannon entropic uncertainty relation `S_x + S_p ≥ n (1 + ln π)` (in the `(2π)^{-n/2}` Fourier normalization) and its Beckner `(p, q)`-norm differentiation proof.
+[ContinuousEntropicUncertainty.lean](../CslibFrontier/Foundations/Analysis/Fourier/ContinuousEntropicUncertainty.lean) adapts this derivative argument via Mathlib's dominated convergence theorem under `L^{p₀}` (`1 < p₀ < 2`) and entropy-integrability hypotheses, matching Mathlib's unitary `FourierTransform.fourier` normalization with lower bound `n * Real.log (Real.exp 1 / 2)`.
 
 <a id="bird84"></a>
 ## bird84
