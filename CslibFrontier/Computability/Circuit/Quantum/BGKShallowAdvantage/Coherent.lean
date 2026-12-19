@@ -40,6 +40,19 @@ open scoped Cslib.Quantum.Internal
         (Circuit.matrix c : Matrix _ _ ℂ) (y ∘ bgkWorkEmb N) (x ∘ bgkWorkEmb N)
       else 0
 
+private theorem bgkEncodeTags_site_bit (N : ℕ) (τ : Fin N → BGKSiteTag) (s : Fin N) (k : Fin 3) :
+    bgkEncodeTags N τ ⟨3 * s.val + k.val, by omega⟩ = bgkTagEquiv (τ s) k := by
+  simp only [bgkEncodeTags]
+  have hd : (⟨(3 * s.val + k.val) / 3, by omega⟩ : Fin N) = s := by
+    apply Fin.ext
+    dsimp only
+    omega
+  have hm : (⟨(3 * s.val + k.val) % 3, Nat.mod_lt _ (by omega)⟩ : Fin 3) = k := by
+    apply Fin.ext
+    dsimp only
+    omega
+  rw [hd, hm]
+
 private theorem agreeOff_workEmb_iff (N : ℕ) (y x : Fin (3 * N + bgkQubits N) → Bool) :
     AgreeOff (bgkWorkEmb N) y x ↔ y ∘ bgkInEmb N = x ∘ bgkInEmb N := by
   refine ⟨fun h => funext fun i => h (bgkInEmb N i) fun q hq =>

@@ -68,7 +68,6 @@ classical two-prover strategy for the magic square game (`≤ 8 / 9` via
 
 ## Main results
 
-* `Cslib.Quantum.bgkFrameX_eq_xor_boundary_even`: decomposition of `bgkFrameX`.
 * `Cslib.Quantum.bgkCircuit_measure_accepts_eq_one`: exact probability-`1` success of the depth-4
   1D-local Clifford circuit `bgkCircuit`.
 * `Cslib.Quantum.bgkCoherentCircuit_measure_accepts_eq_one`: exact probability-`1` success of the
@@ -94,17 +93,15 @@ open Finset Cslib.Quantum.Internal
 
 /-! ### 1. Quantum upper bounds (depth-4 1D-local and depth-6 coherent `QNC⁰`) -/
 
-/-- Splitting `bgkFrameX` into the left boundary bit, right boundary bit, and internal even path
-positions. -/
-theorem bgkFrameX_eq_xor_boundary_even (N : ℕ) {i₁ i₂ : Fin N} (hlt : i₁ < i₂) (t : Fin 2)
-    (z : Fin (bgkQubits N) → Bool) :
-    bgkFrameX N i₁ i₂ t z =
-      ((if h : 0 < i₁.val then z (bgkTrackQubit N t ⟨2 * i₁.val - 1, by omega⟩) else false) ^^
-       (if h : i₂.val + 1 < N then z (bgkTrackQubit N t ⟨2 * i₂.val + 1, by omega⟩) else false) ^^
-       Cslib.parityOn (Finset.univ.filter fun w : Fin (2 * N - 1) =>
-           2 * i₁.val < w.val ∧ w.val < 2 * i₂.val ∧ w.val % 2 = 0)
-         (fun w => z (bgkTrackQubit N t w))) :=
-  Internal.bgkFrameX_eq_xor_boundary_even N hlt t z
+private theorem toOuterMeasure_accepts_eq_one {m : ℕ} (c : Circuit m) (x₀ : Fin m → Bool)
+    (pred : (Fin m → Bool) → Bool)
+    (hzero : ∀ z, pred z = false → (Circuit.run c x₀).ofLp z = 0) :
+    (Circuit.measure c x₀).toOuterMeasure {z | pred z = true} = 1 := by
+  rw [PMF.toOuterMeasure_apply_eq_one_iff]
+  intro z hz
+  by_contra hfalse
+  have h0 := hzero z (Bool.eq_false_iff.2 hfalse)
+  exact (PMF.mem_support_iff _ _).1 hz (by simp [Circuit.measure_apply, h0])
 
 private theorem bgkCircuit_eq_layers_append (N : ℕ) (τ : Fin N → BGKSiteTag) :
     bgkCircuit N τ = bgkLayer1 N ++ bgkLayer2 N ++ bgkLayer3 N ++ bgkLayer4 N τ := by
@@ -154,11 +151,6 @@ theorem bgkCoherentCircuit_measure_accepts_eq_one (N : ℕ) {i₁ i₂ : Fin N} 
 
 /-! ### 2. Unconditional classical bounded light-cone and `NC⁰` / `RNC⁰` lower bounds -/
 
-/-- Cardinality of `bgkValidPairs N` satisfies `2 * (bgkValidPairs N).card = N * (N - 1)`. -/
-theorem card_bgkValidPairs (N : ℕ) :
-    2 * (bgkValidPairs N).card = N * (N - 1) :=
-  Internal.card_bgkValidPairs N
-
 private theorem card_bgkValidPairs_prod_univ (N : ℕ) :
     (bgkValidPairs N ×ˢ (Finset.univ : Finset (Fin 3 × Fin 3))).card =
       9 * (bgkValidPairs N).card := by
@@ -195,15 +187,6 @@ theorem bgkAvgWin_eq_one_of_forall {N : ℕ} (hN : 2 ≤ N)
   have hne : (9 * ((bgkValidPairs N).card : ℝ)) ≠ 0 := by positivity
   push_cast
   exact div_self hne
-
-/-- Additive splitting of the Pauli-frame symplectic inner product under pointwise XOR
-`z w = zA w ^^ zB w`. -/
-theorem bgkSympInner_pauliFrame_xor (N : ℕ) (i₁ i₂ : Fin N) (r c : Fin 3)
-    {z zA zB : Fin (bgkQubits N) → Bool} (hsplit : ∀ w, z w = (zA w ^^ zB w)) :
-    bgkSympInner r c (bgkPauliFrame N i₁ i₂ z) =
-      (bgkSympInner r c (bgkPauliFrame N i₁ i₂ zA) ^^
-       bgkSympInner r c (bgkPauliFrame N i₁ i₂ zB)) :=
-  Internal.bgkSympInner_pauliFrame_xor N i₁ i₂ r c hsplit
 
 /-- **Unconditional bounded light-cone average-case lower bound**: following the 1D light-cone
 reduction to the magic square game of [BravyiGossetKonigTomamichel2020] (see

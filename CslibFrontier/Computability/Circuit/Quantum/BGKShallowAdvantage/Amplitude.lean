@@ -13,14 +13,12 @@ import CslibFrontier.Foundations.Data.BitString.Sign.Parity
 /-!
 # Exact amplitude evaluation and Pauli-frame cancellation for `bgkLayer1..4`
 
-Internal proof engine (privately imported by `BGKShallowAdvantage.lean`) proving the boundary/even
-decomposition of `bgkFrameX` and exact zero amplitude on rejected outcomes for the depth-4
-2-track circuit `bgkLayer1 ++ bgkLayer2 ++ bgkLayer3 ++ bgkLayer4`.
+Internal proof engine (privately imported by `BGKShallowAdvantage.lean`) proving exact zero
+amplitude on rejected outcomes for the depth-4 2-track circuit
+`bgkLayer1 ++ bgkLayer2 ++ bgkLayer3 ++ bgkLayer4`.
 
 ## Main results
 
-* `Cslib.Quantum.Internal.bgkFrameX_eq_xor_boundary_even`: decomposition of `bgkFrameX` into
-  boundary and internal even positions.
 * `Cslib.Quantum.Internal.bgkCircuit4_run_eq_zero_of_not_accepts`: zero-amplitude theorem for
   every rejected outcome `bgkAccepts N i₁ i₂ r c z = false`.
 -/
@@ -86,7 +84,8 @@ private theorem rowGate_apply (r : Fin 3) (z₀ z₁ x₀ x₁ : Bool) :
       rowScale r * (rowEntryZ r z₀ z₁ x₀ x₁ : ℂ) := by
   fin_cases r
   · simp only [rowGate, rowScale, rowEntryZ, Submonoid.coe_mul, mul_swap_apply,
-      Matrix.cons_val_zero, Matrix.cons_val_one, hadamardLeft_mul_hadamardRight, signZ_eq,
+      Matrix.cons_val_zero, Matrix.cons_val_one, hadamardLeft_mul_hadamardRight, signVal,
+      apply_ite Complex.ofReal, Complex.ofReal_neg, Complex.ofReal_one,
       apply_ite (Int.cast : ℤ → ℂ), Int.cast_neg, Int.cast_one]
   · have hiff : (![z₀, z₁] : Fin 2 → Bool) = ![x₀, x₁] ↔ z₀ = x₀ ∧ z₁ = x₁ :=
       ⟨fun h => ⟨congrFun h 0, congrFun h 1⟩,
@@ -99,7 +98,8 @@ private theorem rowGate_apply (r : Fin 3) (z₀ z₁ x₀ x₁ : Bool) :
       have hxor : ((z₀ ^^ x₀) ^^ x₀) = z₀ := by cases z₀ <;> cases x₀ <;> rfl
       simp only [Function.update_apply, Matrix.cons_val_zero, Matrix.cons_val_one, Fin.zero_ne_one,
         ↓reduceIte, hxor]
-      rw [mul_mul_mul_comm, inv_sqrt_two_mul_self, ← ofReal_signVal_xor, signZ_eq]
+      rw [mul_mul_mul_comm, inv_sqrt_two_mul_self, ← ofReal_signVal_xor]
+      simp only [signVal, apply_ite Complex.ofReal, Complex.ofReal_neg, Complex.ofReal_one]
       split_ifs <;> norm_num
     · intro u hu
       rw [mul_cnot_apply, swap_mul_apply, hadamardLeftGate_apply, hadamardRightGate_apply]
@@ -119,22 +119,22 @@ private theorem colGate_apply (c : Fin 3) (z₀ z₁ x₀ x₁ : Bool) :
       ((1 / √2 : ℝ) : ℂ) * (colEntryZ c z₀ z₁ x₀ x₁ : ℂ) := by
   fin_cases c
   · simp only [colGate, colEntryZ, Submonoid.coe_mul, swap_mul_apply,
-      hadamardRightGate_apply, Matrix.cons_val_zero, Matrix.cons_val_one, signZ_eq]
-    split_ifs <;> simp
+      hadamardRightGate_apply, Matrix.cons_val_zero, Matrix.cons_val_one, signVal]
+    cases z₀ <;> cases x₁ <;> split_ifs <;> simp_all
   · simp only [colGate, colEntryZ, hadamardLeftGate_apply, Matrix.cons_val_zero,
-      Matrix.cons_val_one, signZ_eq]
-    split_ifs <;> simp
+      Matrix.cons_val_one, signVal]
+    cases z₀ <;> cases x₀ <;> split_ifs <;> simp_all
   · simp only [colGate, colEntryZ, Submonoid.coe_mul, mul_cnot_apply, hadamardLeftGate_apply,
       Function.update_apply, Matrix.cons_val_zero, Matrix.cons_val_one, Fin.zero_ne_one,
-      ↓reduceIte, Bool.xor_comm x₁ x₀, signZ_eq]
-    split_ifs <;> simp
+      ↓reduceIte, Bool.xor_comm x₁ x₀, signVal]
+    split_ifs <;> simp_all
 
 private theorem lift_sign_involution {scale : ℂ} {bL bY bR : Bool} {e₁ e₂ : ℤ}
     (hZ : (if bL then (-1 : ℤ) else 1) * e₁ =
       (if bY then (-1 : ℤ) else 1) * (if bR then (-1 : ℤ) else 1) * e₂) :
     (signVal bL : ℂ) * (scale * (e₁ : ℂ)) =
       (if bY then (-1 : ℂ) else 1) * (signVal bR : ℂ) * (scale * (e₂ : ℂ)) := by
-  rw [signZ_eq, signZ_eq]
+  simp only [signVal, apply_ite Complex.ofReal, Complex.ofReal_neg, Complex.ofReal_one]
   have hC := congrArg (Int.cast : ℤ → ℂ) hZ
   simp only [Int.cast_mul, apply_ite (Int.cast : ℤ → ℂ), Int.cast_neg, Int.cast_one] at hC
   linear_combination scale * hC
@@ -198,7 +198,7 @@ private theorem eval_cz_gate {m : ℕ} (q₀ q₁ : Fin m) (h : q₀ ≠ q₁) (
   simp only [PlacedGate.eval, unitaryEquiv_apply, Matrix.mulVec, dotProduct,
     placed_wire2_matrix_apply, Gate.cz_apply, Matrix.cons_val_zero, Matrix.cons_val_one]
   rw [Finset.sum_eq_single x]
-  · simp [signZ_eq]
+  · cases x q₀ <;> cases x q₁ <;> simp [signVal]
   · intro u _ hu
     by_cases hout : ∀ j, j ≠ q₀ → j ≠ q₁ → x j = u j
     · by_cases hpair : (![x q₀, x q₁] : Fin 2 → Bool) = ![u q₀, u q₁]
@@ -736,31 +736,6 @@ private theorem parityOn_trackEdgeFlipMask (N : ℕ) {i₁ i₂ : Fin N} (hlt : 
     · simp only [edgeF, trackEdgeFlipMask, show i₂.val + 1 ≠ i₁.val by omega, ↓reduceIte]
     · rfl
   rw [hA, hB, parityOn_trackEdgeFlipMask_mid N hlt t sx sz z x, Bool.xor_assoc]
-
-/-- Splitting `bgkFrameX` into the left boundary bit, right boundary bit, and internal even path
-positions. -/
-theorem bgkFrameX_eq_xor_boundary_even (N : ℕ) {i₁ i₂ : Fin N} (hlt : i₁ < i₂) (t : Fin 2)
-    (z : Fin (bgkQubits N) → Bool) :
-    bgkFrameX N i₁ i₂ t z =
-      ((if h : 0 < i₁.val then z (bgkTrackQubit N t ⟨2 * i₁.val - 1, by omega⟩) else false) ^^
-       (if h : i₂.val + 1 < N then z (bgkTrackQubit N t ⟨2 * i₂.val + 1, by omega⟩) else false) ^^
-       Cslib.parityOn (Finset.univ.filter fun w : Fin (2 * N - 1) =>
-           2 * i₁.val < w.val ∧ w.val < 2 * i₂.val ∧ w.val % 2 = 0)
-         (fun w => z (bgkTrackQubit N t w))) := by
-  unfold bgkFrameX
-  rw [parityOn_filter_disj_or _ _ _ (fun w h1 h2 => by omega),
-    parityOn_filter_disj_or _ _ _ (fun w h1 h2 => by omega),
-    parityOn_filter_dite (0 < i₁.val) _ _ (fun _ => ⟨2 * i₁.val - 1, by omega⟩) (fun w =>
-      ⟨fun ⟨h0, hw⟩ => ⟨h0, by
-          apply Fin.ext
-          dsimp only
-          omega⟩, fun ⟨h0, hw⟩ => ⟨h0, by
-          have := congrArg Fin.val hw
-          dsimp only at this
-          omega⟩⟩),
-    parityOn_filter_dite (i₂.val + 1 < N) _ _ (fun _ => ⟨2 * i₂.val + 1, by omega⟩) (fun w =>
-      ⟨fun ⟨h0, hw⟩ => ⟨h0, Fin.ext hw⟩, fun ⟨h0, hw⟩ => ⟨h0, congrArg Fin.val hw⟩⟩),
-    Bool.xor_assoc]
 
 private theorem parityOn_and_const {α : Type*} (s : Finset α) (c : Bool) (f : α → Bool) :
     Cslib.parityOn s (fun x => c && f x) = (c && Cslib.parityOn s f) := by

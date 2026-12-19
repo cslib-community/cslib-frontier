@@ -37,8 +37,12 @@ register encodings (`bgkTagEquiv`, `bgkEncodeTags`, `bgkInEmb`, `bgkWorkEmb`).
 
 ## Main results
 
-* `Cslib.Quantum.bgkSympInner_row_xor`, `Cslib.Quantum.bgkSympInner_col_xor`: exact row and
-  column zero-sum invariance of the Pauli-frame sign bit.
+* `Cslib.Quantum.bgkSympInner_row_xor`, `Cslib.Quantum.bgkSympInner_col_xor`,
+  `Cslib.Quantum.bgkSympInner_pauliFrame_xor`: row/column zero-sum invariance and XOR additivity
+  of the Pauli-frame sign bit.
+* `Cslib.Quantum.bgkFrameX_eq_xor_boundary_even`: decomposition of `bgkFrameX` into boundary and
+  internal even positions.
+* `Cslib.Quantum.card_bgkValidPairs`: `2 * (bgkValidPairs N).card = N * (N - 1)`.
 -/
 
 public section
@@ -129,6 +133,55 @@ all internal even path bits `2 j` (`i₁ < j < i₂`). -/
       (2 * i₁.val < w.val ∧ w.val < 2 * i₂.val ∧ w.val % 2 = 0))
     (fun w => z (bgkTrackQubit N t w))
 
+/-- Splitting `bgkFrameX` into the left boundary bit, right boundary bit, and internal even path
+positions. -/
+theorem bgkFrameX_eq_xor_boundary_even (N : ℕ) {i₁ i₂ : Fin N} (hlt : i₁ < i₂) (t : Fin 2)
+    (z : Fin (bgkQubits N) → Bool) :
+    bgkFrameX N i₁ i₂ t z =
+      ((if h : 0 < i₁.val then z (bgkTrackQubit N t ⟨2 * i₁.val - 1, by omega⟩) else false) ^^
+       (if h : i₂.val + 1 < N then z (bgkTrackQubit N t ⟨2 * i₂.val + 1, by omega⟩) else false) ^^
+       Cslib.parityOn (Finset.univ.filter fun w : Fin (2 * N - 1) =>
+           2 * i₁.val < w.val ∧ w.val < 2 * i₂.val ∧ w.val % 2 = 0)
+         (fun w => z (bgkTrackQubit N t w))) := by
+  let f (w : Fin (2 * N - 1)) : Bool := z (bgkTrackQubit N t w)
+  let sL : Finset (Fin (2 * N - 1)) :=
+    if h : 0 < i₁.val then {⟨2 * i₁.val - 1, by omega⟩} else ∅
+  let sR : Finset (Fin (2 * N - 1)) :=
+    if h : i₂.val + 1 < N then {⟨2 * i₂.val + 1, by omega⟩} else ∅
+  let sE : Finset (Fin (2 * N - 1)) :=
+    Finset.univ.filter fun w => 2 * i₁.val < w.val ∧ w.val < 2 * i₂.val ∧ w.val % 2 = 0
+  have hU : (Finset.univ.filter fun w : Fin (2 * N - 1) =>
+      (0 < i₁.val ∧ w.val + 1 = 2 * i₁.val) ∨
+      (i₂.val + 1 < N ∧ w.val = 2 * i₂.val + 1) ∨
+      (2 * i₁.val < w.val ∧ w.val < 2 * i₂.val ∧ w.val % 2 = 0)) = sL ∪ (sR ∪ sE) := by
+    ext w
+    simp only [sL, sR, sE, mem_filter, mem_univ, true_and, mem_union]
+    split_ifs with h0 hN <;>
+      simp only [mem_singleton, notMem_empty, Fin.ext_iff, false_or] <;>
+      omega
+  have hLR : Disjoint sL (sR ∪ sE) := Finset.disjoint_left.2 fun w h1 h2 => by
+    dsimp only [sL, sR, sE] at h1 h2
+    split_ifs at h1 h2 <;>
+      simp only [mem_union, mem_singleton, mem_filter, mem_univ, true_and, notMem_empty,
+        Fin.ext_iff, false_or] at h1 h2 <;> omega
+  have hRE : Disjoint sR sE := Finset.disjoint_left.2 fun w h1 h2 => by
+    dsimp only [sR, sE] at h1 h2
+    by_cases hN : i₂.val + 1 < N
+    · simp only [hN, ↓reduceDIte, mem_singleton, mem_filter, mem_univ, true_and,
+        Fin.ext_iff] at h1 h2
+      omega
+    · simp only [hN, ↓reduceDIte, notMem_empty] at h1
+  have hpL : Cslib.parityOn sL f =
+      if h : 0 < i₁.val then f ⟨2 * i₁.val - 1, by omega⟩ else false := by
+    dsimp only [sL]
+    split_ifs <;> simp
+  have hpR : Cslib.parityOn sR f =
+      if h : i₂.val + 1 < N then f ⟨2 * i₂.val + 1, by omega⟩ else false := by
+    dsimp only [sR]
+    split_ifs <;> simp
+  change Cslib.parityOn _ f = _
+  rw [hU, Cslib.parityOn_union hLR, Cslib.parityOn_union hRE, hpL, hpR, Bool.xor_assoc]
+
 /-- The `Z`-frame bit on track `t` for endpoints `i₁, i₂ : Fin N` from outcome string `z`:
 XOR of all internal odd path bits `2 j + 1` (`2 i₁ < w < 2 i₂`, `w` odd). -/
 @[expose] def bgkFrameZ (N : ℕ) (i₁ i₂ : Fin N) (t : Fin 2)
@@ -142,6 +195,23 @@ XOR of all internal odd path bits `2 j + 1` (`2 i₁ < w < 2 i₂`, `w` odd). -/
     (z : Fin (bgkQubits N) → Bool) : BGKPauliFrame :=
   ⟨bgkFrameX N i₁ i₂ 0 z, bgkFrameZ N i₁ i₂ 0 z,
    bgkFrameX N i₁ i₂ 1 z, bgkFrameZ N i₁ i₂ 1 z⟩
+
+/-- Additive splitting of the Pauli-frame symplectic inner product under pointwise XOR
+`z w = zA w ^^ zB w`. -/
+theorem bgkSympInner_pauliFrame_xor (N : ℕ) (i₁ i₂ : Fin N) (r c : Fin 3)
+    {z zA zB : Fin (bgkQubits N) → Bool} (hsplit : ∀ w, z w = (zA w ^^ zB w)) :
+    bgkSympInner r c (bgkPauliFrame N i₁ i₂ z) =
+      (bgkSympInner r c (bgkPauliFrame N i₁ i₂ zA) ^^
+       bgkSympInner r c (bgkPauliFrame N i₁ i₂ zB)) := by
+  have hpar (s : Finset (Fin (2 * N - 1))) (t : Fin 2) :
+      Cslib.parityOn s (fun w => z (bgkTrackQubit N t w)) =
+        (Cslib.parityOn s (fun w => zA (bgkTrackQubit N t w)) ^^
+         Cslib.parityOn s (fun w => zB (bgkTrackQubit N t w))) := by
+    rw [← Cslib.parityOn_add]
+    exact Cslib.parityOn_congr fun w _ => (hsplit _).trans (Bool.add_eq_xor _ _).symm
+  simp only [bgkSympInner, bgkPauliFrame, bgkFrameX, bgkFrameZ, hpar, Bool.and_xor_distrib_left]
+  simp only [← Bool.add_eq_xor]
+  ring
 
 /-- Even track position `2 * s` in `Fin (2 * N - 1)` for a site `s : Fin N`. -/
 @[expose] def bgkSitePos (N : ℕ) (s : Fin N) : Fin (2 * N - 1) :=
@@ -232,6 +302,16 @@ set `cone w` of at most `L` input sites. -/
 /-- Valid ordered endpoint pairs `(i₁, i₂) : Fin N × Fin N` with `i₁ < i₂`. -/
 @[expose] def bgkValidPairs (N : ℕ) : Finset (Fin N × Fin N) :=
   Finset.univ.filter fun p : Fin N × Fin N => p.1 < p.2
+
+/-- Cardinality of `bgkValidPairs N` satisfies `2 * (bgkValidPairs N).card = N * (N - 1)`. -/
+theorem card_bgkValidPairs (N : ℕ) :
+    2 * (bgkValidPairs N).card = N * (N - 1) := by
+  have h : bgkValidPairs N =
+      ((Finset.univ : Finset (Fin N)) ×ˢ Finset.univ).filter fun p => p.1 < p.2 := by
+    ext p
+    simp [bgkValidPairs]
+  rw [h, Finset.card_product_filter_lt, Finset.card_univ, Fintype.card_fin, Nat.choose_two_right,
+    Nat.mul_div_cancel' (Nat.even_mul_pred_self N).two_dvd]
 
 /-- Uniform average winning probability of a classical function `C` over all valid inputs
 `(i₁ < i₂, r, c) ∈ bgkValidPairs N × Fin 3 × Fin 3`. -/

@@ -15,8 +15,8 @@ import CslibFrontier.Computability.Circuit.Quantum.SingleQubitLayer
 # Shared internal helpers for the BGK 1D magic-square shallow quantum advantage
 
 Internal qubit-index arithmetic, shared Clifford layer builders, disjoint-layer permutation
-invariance, single-qubit Hadamard layer evaluation, and probability-`1` measurement helper
-consumed privately by `Circuit`, `Amplitude`, `Coherent`, and `BGKShallowAdvantage`.
+invariance, and single-qubit Hadamard layer evaluation consumed privately by `Circuit`,
+`Amplitude`, `Coherent`, and `BGKShallowAdvantage`.
 
 ## Main definitions
 
@@ -24,19 +24,17 @@ consumed privately by `Circuit`, `Amplitude`, `Coherent`, and `BGKShallowAdvanta
   `Cslib.Quantum.Internal.rowGate`, `Cslib.Quantum.Internal.colGate`,
   `Cslib.Quantum.Internal.bgkEvenSiteGate`: 2-qubit Clifford gates.
 * `Cslib.Quantum.Internal.bgkEvenPairWires`, `Cslib.Quantum.Internal.bgkCZTrack`,
-  `Cslib.Quantum.Internal.bgkLayer1`, `Cslib.Quantum.Internal.bgkLayer2`,
-  `Cslib.Quantum.Internal.bgkLayer3`, `Cslib.Quantum.Internal.bgkOddHadamards`,
-  `Cslib.Quantum.Internal.bgkSiteLayer4`, `Cslib.Quantum.Internal.bgkLayer4`: shared layer
-  builders.
+  `Cslib.Quantum.Internal.bgkCZLayer`, `Cslib.Quantum.Internal.bgkLayer1`,
+  `Cslib.Quantum.Internal.bgkLayer2`, `Cslib.Quantum.Internal.bgkLayer3`,
+  `Cslib.Quantum.Internal.bgkOddHadamards`, `Cslib.Quantum.Internal.bgkSiteLayer4`,
+  `Cslib.Quantum.Internal.bgkLayer4`: shared layer builders.
 
 ## Main results
 
 * `Cslib.Quantum.Internal.bgkTrackQubit_eq_iff`, `Cslib.Quantum.Internal.bgkTrackQubit_surj`,
-  `Cslib.Quantum.Internal.bgkInEmb_ne_workEmb`, `Cslib.Quantum.Internal.bgkEncodeTags_site_bit`:
-  track/register index arithmetic.
+  `Cslib.Quantum.Internal.bgkInEmb_ne_workEmb`: track/register index arithmetic.
 * `Cslib.Quantum.Internal.matrix_eq_of_perm_disjoint`,
-  `Cslib.Quantum.Internal.singleLayer_hadamard_list_matrix`,
-  `Cslib.Quantum.Internal.toOuterMeasure_accepts_eq_one`: shared matrix and measurement helpers.
+  `Cslib.Quantum.Internal.singleLayer_hadamard_list_matrix`: shared matrix helpers.
 -/
 
 public section
@@ -63,7 +61,16 @@ theorem bgkTrackQubit_eq_iff {N : ℕ} {t₁ t₂ : Fin 2} {w₁ w₂ : Fin (2 *
   refine ⟨fun h => ?_, fun ⟨h1, h2⟩ => h1 ▸ h2 ▸ rfl⟩
   have hv : t₁.val * (2 * N - 1) + w₁.val = t₂.val * (2 * N - 1) + w₂.val :=
     congrArg Fin.val h
-  have ht : t₁ = t₂ := Fin.ext (by fin_cases t₁ <;> fin_cases t₂ <;> simp at hv ⊢ <;> omega)
+  have ht : t₁ = t₂ := Fin.ext (by
+    by_cases h1 : t₁.val = 0 <;> by_cases h2 : t₂.val = 0
+    · omega
+    · have h2' : t₂.val = 1 := by omega
+      rw [h1, h2'] at hv
+      omega
+    · have h1' : t₁.val = 1 := by omega
+      rw [h1', h2] at hv
+      omega
+    · omega)
   subst ht
   exact ⟨rfl, Fin.ext (by omega)⟩
 
@@ -98,20 +105,6 @@ theorem bgkInEmb_ne_workEmb (N : ℕ) (i : Fin (3 * N)) (q : Fin (bgkQubits N)) 
     bgkInEmb N i ≠ bgkWorkEmb N q := fun h => by
   have hv := congrArg Fin.val h
   grind
-
-/-- Reading bit `k` of site `s` from `bgkEncodeTags N τ` recovers `bgkTagEquiv (τ s) k`. -/
-theorem bgkEncodeTags_site_bit (N : ℕ) (τ : Fin N → BGKSiteTag) (s : Fin N) (k : Fin 3) :
-    bgkEncodeTags N τ ⟨3 * s.val + k.val, by omega⟩ = bgkTagEquiv (τ s) k := by
-  simp only [bgkEncodeTags]
-  have hd : (⟨(3 * s.val + k.val) / 3, by omega⟩ : Fin N) = s := by
-    apply Fin.ext
-    dsimp only
-    omega
-  have hm : (⟨(3 * s.val + k.val) % 3, Nat.mod_lt _ (by omega)⟩ : Fin 3) = k := by
-    apply Fin.ext
-    dsimp only
-    omega
-  rw [hd, hm]
 
 /-! ### 2. Shared Clifford building blocks and Layer 1–4 builders -/
 
@@ -316,16 +309,12 @@ theorem isDisjointLayer_layer4 (N : ℕ) (τ : Fin N → BGKSiteTag) :
   have hw := congrArg Fin.val (bgkTrackQubit_eq_iff.1 heq).2
   exact hne (Fin.ext (by omega))
 
-/-! ### 3. Shared matrix, sign, permutation, Hadamard-layer, and measurement helpers -/
+/-! ### 3. Shared matrix, sign, permutation, and Hadamard-layer helpers -/
 
 /-- Multiplicativity of `signVal` lifted to `ℂ`. -/
 theorem ofReal_signVal_xor (a b : Bool) :
     (signVal (a ^^ b) : ℂ) = (signVal a : ℂ) * (signVal b : ℂ) := by
   rw [signVal_xor, Complex.ofReal_mul]
-
-/-- Explicit `if`-form of `(signVal b : ℂ)`. -/
-theorem signZ_eq (b : Bool) : (signVal b : ℂ) = if b then -1 else 1 := by
-  cases b <;> simp [signVal]
 
 /-- Normalization identity `(1 / √2) * (1 / √2) = 1 / 2` in `ℂ`. -/
 theorem inv_sqrt_two_mul_self :
@@ -334,8 +323,7 @@ theorem inv_sqrt_two_mul_self :
   simp only [one_div, ← mul_inv, Real.mul_self_sqrt (by norm_num : (0 : ℝ) ≤ 2)]
   norm_num
 
-/-- Sign-factor form of the single-qubit Hadamard matrix entry. -/
-theorem hadamard_apply_signVal (a b : Bool) :
+private theorem hadamard_apply_signVal (a b : Bool) :
     (Gate.hadamard : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) (fun _ => a) (fun _ => b) =
       ((1 / √2 : ℝ) : ℂ) * (signVal (a && b) : ℂ) := by
   rw [Gate.hadamard_apply]
@@ -459,25 +447,5 @@ theorem singleLayer_hadamard_list_matrix {m : ℕ} (L : List (Fin m)) (hnd : L.N
     obtain ⟨q, hq, hne⟩ := hall
     exact Finset.prod_eq_zero (mem_univ q)
       (by rw [ite_eq_right (by simpa using hq), h1, ite_eq_right hne])
-
-/-- If every outcome rejected by `pred` has amplitude `0`, then measuring `c` on `x₀` yields an
-accepted outcome with exact probability `1`. -/
-theorem toOuterMeasure_accepts_eq_one {m : ℕ} (c : Circuit m) (x₀ : Fin m → Bool)
-    (pred : (Fin m → Bool) → Bool)
-    (hzero : ∀ z, pred z = false → (Circuit.run c x₀).ofLp z = 0) :
-    (Circuit.measure c x₀).toOuterMeasure {z | pred z = true} = 1 := by
-  let p := Circuit.measure c x₀
-  have hp0 : ∀ z, pred z = false → p z = 0 := fun z hf => by
-    simp only [p, Circuit.measure_apply, hzero z hf, norm_zero, zero_pow two_ne_zero,
-      ENNReal.ofReal_zero]
-  rw [PMF.toOuterMeasure_apply, tsum_fintype (L := SummationFilter.unconditional _)]
-  have hsum : (∑ z : Fin m → Bool, ({z | pred z = true} : Set _).indicator p z) =
-      ∑ z : Fin m → Bool, p z := by
-    refine sum_congr rfl fun z _ => ?_
-    by_cases hz : pred z = true
-    · exact Set.indicator_of_mem hz p
-    · rw [Set.indicator_of_notMem hz p, hp0 z (Bool.eq_false_iff.2 hz)]
-  rw [hsum, ← tsum_fintype (L := SummationFilter.unconditional _)]
-  exact p.tsum_coe
 
 end Cslib.Quantum.Internal

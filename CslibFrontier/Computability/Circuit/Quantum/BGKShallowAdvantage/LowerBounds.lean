@@ -7,7 +7,6 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
-public import Cslib.Computability.Circuit.Boolean.Basic
 public import CslibFrontier.Computability.Circuit.FanIn
 public import CslibFrontier.Computability.Circuit.Quantum.BGKShallowAdvantage.Defs
 
@@ -16,13 +15,11 @@ public import CslibFrontier.Computability.Circuit.Quantum.BGKShallowAdvantage.De
 
 Internal proof engine (privately imported by `BGKShallowAdvantage.lean`) supplying the pairwise
 bad-pair counting bound (`card_bgkBadPairs_le`), the magic-square reduction (`card_bgkWins_le`),
-the endpoint-pair cardinality identity (`card_bgkValidPairs`), and the general light-cone bound for
-canonical circuits with auxiliary random coins (`hasLightCone_circuit_eval_append`).
+and the general light-cone bound for canonical circuits with auxiliary random coins
+(`hasLightCone_circuit_eval_append`).
 
 ## Main results
 
-* `Cslib.Quantum.Internal.card_bgkValidPairs`: `2 * (bgkValidPairs N).card = N * (N - 1)`.
-* `Cslib.Quantum.Internal.bgkSympInner_pauliFrame_xor`: additivity of `bgkSympInner` under XOR.
 * `Cslib.Quantum.Internal.card_bgkBadPairs_le`, `Cslib.Quantum.Internal.card_bgkWins_le`:
   light-cone bad-pair bound and magic-square win count bound.
 * `Cslib.Quantum.Internal.hasLightCone_circuit_eval_append`: light-cone bound for circuits with
@@ -34,57 +31,6 @@ public section
 namespace Cslib.Quantum.Internal
 
 open Finset
-
-private theorem two_mul_card_lt_pairs {α : Type*} [LinearOrder α] (s : Finset α) :
-    2 * ((s ×ˢ s).filter fun p => p.1 < p.2).card = s.card * (s.card - 1) := by
-  have hgt : ((s ×ˢ s).filter fun p => p.2 < p.1).card =
-      ((s ×ˢ s).filter fun p => p.1 < p.2).card :=
-    Finset.card_bij (fun p _ => (p.2, p.1))
-      (fun _ hp => by simp_all) (fun ⟨_, _⟩ _ ⟨_, _⟩ _ h => by simp_all)
-      (fun p hp => ⟨(p.2, p.1), by simp_all, by simp⟩)
-  have hoff : s.offDiag = ((s ×ˢ s).filter fun p => p.1 < p.2) ∪
-      ((s ×ˢ s).filter fun p => p.2 < p.1) := by
-    ext ⟨a, b⟩
-    simp only [Finset.mem_offDiag, mem_union, mem_filter, mem_product]
-    exact ⟨fun ⟨ha, hb, hne⟩ => (lt_or_gt_of_ne hne).imp (fun h => ⟨⟨ha, hb⟩, h⟩)
-        (fun h => ⟨⟨ha, hb⟩, h⟩),
-      fun h => h.elim (fun ⟨⟨ha, hb⟩, h⟩ => ⟨ha, hb, ne_of_lt h⟩)
-        (fun ⟨⟨ha, hb⟩, h⟩ => ⟨ha, hb, ne_of_gt h⟩)⟩
-  have hdisj : Disjoint ((s ×ˢ s).filter fun p => p.1 < p.2)
-      ((s ×ˢ s).filter fun p => p.2 < p.1) :=
-    Finset.disjoint_left.2 fun _ h1 h2 => lt_asymm (mem_filter.1 h1).2 (mem_filter.1 h2).2
-  have hc := congrArg Finset.card hoff
-  rw [Finset.card_union_of_disjoint hdisj, hgt, Finset.offDiag_card,
-    show s.card * s.card - s.card = s.card * (s.card - 1) by
-      rw [Nat.mul_sub_left_distrib, Nat.mul_one]] at hc
-  omega
-
-/-- Cardinality of `bgkValidPairs N` satisfies `2 * (bgkValidPairs N).card = N * (N - 1)`. -/
-theorem card_bgkValidPairs (N : ℕ) :
-    2 * (bgkValidPairs N).card = N * (N - 1) := by
-  have h : bgkValidPairs N =
-      ((Finset.univ : Finset (Fin N)) ×ˢ Finset.univ).filter fun p => p.1 < p.2 := by
-    ext p
-    simp [bgkValidPairs]
-  rw [h, two_mul_card_lt_pairs]
-  simp
-
-/-- Additive splitting of the Pauli-frame symplectic inner product under pointwise XOR
-`z w = zA w ^^ zB w`. -/
-theorem bgkSympInner_pauliFrame_xor (N : ℕ) (i₁ i₂ : Fin N) (r c : Fin 3)
-    {z zA zB : Fin (bgkQubits N) → Bool} (hsplit : ∀ w, z w = (zA w ^^ zB w)) :
-    bgkSympInner r c (bgkPauliFrame N i₁ i₂ z) =
-      (bgkSympInner r c (bgkPauliFrame N i₁ i₂ zA) ^^
-       bgkSympInner r c (bgkPauliFrame N i₁ i₂ zB)) := by
-  have hpar (s : Finset (Fin (2 * N - 1))) (t : Fin 2) :
-      Cslib.parityOn s (fun w => z (bgkTrackQubit N t w)) =
-        (Cslib.parityOn s (fun w => zA (bgkTrackQubit N t w)) ^^
-         Cslib.parityOn s (fun w => zB (bgkTrackQubit N t w))) := by
-    rw [← Cslib.parityOn_add]
-    exact Cslib.parityOn_congr fun w _ => (hsplit _).trans (Bool.add_eq_xor _ _).symm
-  simp only [bgkSympInner, bgkPauliFrame, bgkFrameX, bgkFrameZ, hpar, Bool.and_xor_distrib_left]
-  simp only [← Bool.add_eq_xor]
-  ring
 
 private def bgkChi (r c : Fin 3) : Bool :=
   decide (r = 2 ∧ (c = 0 ∨ c = 1))
@@ -237,7 +183,8 @@ theorem card_bgkBadPairs_le {N L : ℕ}
       _ = ∑ w : Fin (bgkQubits N), 2 * ((cone w ×ˢ cone w).filter fun p => p.1 < p.2).card :=
           Finset.mul_sum _ _ _
       _ ≤ ∑ _w : Fin (bgkQubits N), L * (L - 1) := Finset.sum_le_sum fun w _ => by
-          rw [two_mul_card_lt_pairs]
+          rw [Finset.card_product_filter_lt, Nat.choose_two_right,
+            Nat.mul_div_cancel' (Nat.even_mul_pred_self _).two_dvd]
           exact Nat.mul_le_mul (hcard w) (Nat.sub_le_sub_right (hcard w) 1)
       _ = (bgkQubits N) * (L * (L - 1)) := by simp
   have h2 : bad2.card ≤ 2 * N * L :=
