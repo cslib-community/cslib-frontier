@@ -56,6 +56,8 @@ bounds.
 * `Cslib.Probability.PMF.iid_map`, `Cslib.Probability.PMF.iid_bind_update`,
   `Cslib.Probability.PMF.iid_eq_pi`, `Cslib.Probability.PMF.iid_uniformOfFintype`: images,
   coordinate resampling, finite products, and uniform tuples.
+* `Cslib.Probability.PMF.uniformOfFintype_fin_succ`: a uniform tuple is a uniform first entry
+  followed by an independent uniform tuple.
 * `Cslib.Probability.PMF.bind_uniformOfFintype_fin_three`,
   `Cslib.Probability.PMF.bind_uniformOfFintype_fin_four`: a uniform triple or quadruple is three
   or four independent uniform draws.
@@ -271,6 +273,14 @@ theorem iid_bind [Finite α] [Finite β] (μ : PMF α) (K : α → PMF β) (k : 
 theorem iid_uniformOfFintype [Fintype α] [Nonempty α] (k : ℕ) :
     iid (PMF.uniformOfFintype α) k = PMF.uniformOfFintype (Fin k → α) := by
   rw [iid_eq_pi, pi_uniformOfFintype]
+
+/-- A uniform tuple is a uniform first entry followed by an independent uniform tuple. -/
+theorem uniformOfFintype_fin_succ [Fintype α] [Nonempty α] (k : ℕ) :
+    PMF.uniformOfFintype (Fin (k + 1) → α) =
+      (PMF.uniformOfFintype α).bind fun a =>
+        (PMF.uniformOfFintype (Fin k → α)).map (Fin.cons a) := by
+  rw [← iid_uniformOfFintype, ← iid_uniformOfFintype]
+  rfl
 
 /-- Three independent uniform draws are the coordinates of a uniform triple. -/
 theorem bind_uniformOfFintype_fin_three {X β : Type} [Fintype X] [Nonempty X]
