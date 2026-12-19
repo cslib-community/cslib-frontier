@@ -10,18 +10,35 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Actions
 
 /-!
-# Hirsch construction: `Slots`
+# Slot embeddings, action-row evaluations, and support decomposition
 
-Formalizes the `Slots` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Provides coordinate insertion (`Machine.insertCoord`), slot projections (`Machine.proj`), and
+injective slot embeddings (`Machine.embed`) for a `Cslib.Polyhedra.Hirsch.Machine`. Computes how
+action-row functionals evaluate on scheduler-slot and clock-slot embedded vectors
+(`Machine.normal_sched`, `Machine.normal_clock`), characterizes the scheduler and clock coordinate
+supports of each action row (`Machine.support_sched`, `Machine.support_clock`), and proves that
+selected scheduler rows are retained by the scheduler preimage of any active-support superset
+(`Machine.selected_retained`).
 
 ## Main definitions
 
-* `insertCoord`, `proj`, `embed`, `single`.
+* `Cslib.Polyhedra.Hirsch.Machine.insertCoord`: embeds a coordinate of slot `slot` into
+  `mach.Coord`.
+* `Cslib.Polyhedra.Hirsch.Machine.proj`, `Cslib.Polyhedra.Hirsch.Machine.embed`: linear projection
+  onto and zero-padded embedding from a single slot of `mach.parts`.
 
 ## Main results
 
-* `embed_inj`, `embed_supported`, `dim_embed`, `clockMap_eq`, `clockMap_other`, `chosenMap_eq`,
-  `normal_sched`, `normal_clock`, and 4 further theorems.
+* `Cslib.Polyhedra.Hirsch.Machine.embed_inj`, `Cslib.Polyhedra.Hirsch.Machine.embed_supported`,
+  `Cslib.Polyhedra.Hirsch.Machine.dim_embed`: injectivity, support preservation, and subspace
+  dimension monotonicity of slot embeddings.
+* `Cslib.Polyhedra.Hirsch.Machine.normal_sched`, `Cslib.Polyhedra.Hirsch.Machine.normal_clock`:
+  evaluation formulas for `mach.normal act` on vectors embedded in the scheduler slot or a clock
+  slot.
+* `Cslib.Polyhedra.Hirsch.Machine.support_sched`, `Cslib.Polyhedra.Hirsch.Machine.support_clock`:
+  characterizations of the scheduler-slot and clock-slot coordinates in an action row's support.
+* `Cslib.Polyhedra.Hirsch.Machine.selected_retained`: any coordinate superset `usable` covering the
+  active rows at `pt` retains every scheduler row in `mach.selected pt`.
 
 ## Implementation notes
 
@@ -42,19 +59,19 @@ namespace Cslib.Polyhedra.Hirsch.Machine
 
 variable (mach : Machine)
 
-/-- Definition `insertCoord` in the `Slots` stage of [OpenAI2026Hirsch]. -/
+/-- Pairs a slot index `slot` with a coordinate `idx` of `mach.parts slot` in `mach.Coord`. -/
 def insertCoord (slot : mach.Slot) (idx : (mach.parts slot).prog.Coord) : mach.Coord := ⟨slot, idx⟩
 
-/-- Definition `proj` in the `Slots` stage of [OpenAI2026Hirsch]. -/
+/-- Linear projection of a machine spatial vector onto `slot`. -/
 abbrev proj (slot : mach.Slot) := Package.project mach.parts slot
-/-- Definition `embed` in the `Slots` stage of [OpenAI2026Hirsch]. -/
+/-- Linear zero-padded embedding of a spatial vector from `slot` into `Vec mach.Coord`. -/
 abbrev embed (slot : mach.Slot) := Package.embed mach.parts slot
 
-/-- Theorem `embed_inj` in the `Slots` stage of [OpenAI2026Hirsch]. -/
+/-- Embedding a single slot into `Vec mach.Coord` is injective. -/
 theorem embed_inj (slot : mach.Slot) : Function.Injective (mach.embed slot) :=
   Function.LeftInverse.injective (Package.project_embed mach.parts slot)
 
-/-- Theorem `embed_supported` in the `Slots` stage of [OpenAI2026Hirsch]. -/
+/-- Embedding a vector supported on `insertCoord slot ⁻¹' usable` lands in `supported usable`. -/
 theorem embed_supported {usable : Set mach.Coord} {slot : mach.Slot} {dir}
     (hd : dir ∈ supported (mach.insertCoord slot ⁻¹' usable)) :
     mach.embed slot dir ∈ supported usable := by
@@ -67,34 +84,37 @@ theorem embed_supported {usable : Set mach.Coord} {slot : mach.Slot} {dir}
   · rw [Package.project_embed_ne _ he]
     rfl
 
-/-- Theorem `dim_embed` in the `Slots` stage of [OpenAI2026Hirsch]. -/
+/-- If `mach.embed slot` maps subspace `small` into `big`, then
+`finrank ℝ small ≤ finrank ℝ big`. -/
 theorem dim_embed {slot : mach.Slot} {small : Submodule ℝ (Vec (mach.parts slot).prog.Coord)}
     {big : Submodule ℝ (Vec mach.Coord)} (hh : ∀ dir ∈ small, mach.embed slot dir ∈ big) :
     finrank ℝ small ≤ finrank ℝ big := by
   apply LinearMap.finrank_le_finrank_of_injective (f := (mach.embed slot).restrict hh)
   exact fun _ _ he => Subtype.ext (mach.embed_inj slot (congrArg Subtype.val he))
 
-/-- Theorem `clockMap_eq` in the `Slots` stage of [OpenAI2026Hirsch]. -/
-theorem clockMap_eq (act : mach.Action) (side : Bool) (dir : Vec mach.Coord) :
+/-- Evaluates `mach.clockMap act side dir` by projecting `dir` onto slot `some (act.1, side)`. -/
+private theorem clockMap_eq (act : mach.Action) (side : Bool) (dir : Vec mach.Coord) :
     mach.clockMap act side dir = ((Action.trip mach act).side side).elim 0
       (fun row => (mach.cp.clock side).coeff row (mach.proj (some (act.1, side)) dir)) := by
   unfold clockMap
   cases (Action.trip mach act).side side <;> rfl
 
-/-- Theorem `clockMap_other` in the `Slots` stage of [OpenAI2026Hirsch]. -/
-theorem clockMap_other (act : mach.Action) (side : Bool) {slot} (hn : some (act.1, side) ≠ slot)
+/-- `mach.clockMap act side` vanishes on vectors embedded into any slot other than
+`some (act.1, side)`. -/
+private theorem clockMap_other (act : mach.Action) (side : Bool) {slot} (hn : some
+    (act.1, side) ≠ slot)
     (dir : Vec (mach.parts slot).prog.Coord) : mach.clockMap act side (mach.embed slot dir) = 0 :=
       by
   rw [clockMap_eq,
     show mach.proj _ (mach.embed slot dir) = 0 from Package.project_embed_ne _ hn dir]
   cases (Action.trip mach act).side side <;> simp
 
-/-- Theorem `chosenMap_eq` in the `Slots` stage of [OpenAI2026Hirsch]. -/
-theorem chosenMap_eq (act : mach.Action) (dir : Vec mach.Coord) :
+/-- Evaluates `mach.chosenMap act dir` coordinatewise via the scheduler projection `proj none`. -/
+private theorem chosenMap_eq (act : mach.Action) (dir : Vec mach.Coord) :
     mach.chosenMap act dir = fun idx =>
       mach.sched.block.coeff (mach.chosen act idx) (mach.proj none dir) := rfl
 
-/-- Theorem `normal_sched` in the `Slots` stage of [OpenAI2026Hirsch]. -/
+/-- Evaluates `mach.normal act` on a vector embedded into the scheduler slot `none`. -/
 theorem normal_sched (act : mach.Action) (dir : Vec mach.sched.prog.Coord) :
     mach.normal act (mach.embed none dir) = mach.scale *
       mach.cp.res.coeff (Action.trip mach act).res
@@ -103,7 +123,8 @@ theorem normal_sched (act : mach.Action) (dir : Vec mach.sched.prog.Coord) :
   have he : mach.proj none (mach.embed none dir) = dir := Package.project_embed _ _ _
   simp [normal, hz, chosenMap_eq, he]
 
-/-- Theorem `normal_clock` in the `Slots` stage of [OpenAI2026Hirsch]. -/
+/-- Evaluates `mach.normal act` on a vector embedded into clock slot `some (bucket, side)`,
+yielding `0` when `act.1 ≠ bucket`. -/
 theorem normal_clock (act : mach.Action) (bucket : mach.Bucket) (side : Bool)
     (dir : Vec mach.clock.prog.Coord) :
     mach.normal act (mach.embed (some (bucket, side)) dir) =
@@ -131,13 +152,13 @@ theorem normal_clock (act : mach.Action) (bucket : mach.Bucket) (side : Bool)
   · rename_i h
     rw [mach.clockMap_other act side (slot := slot) (by simp [slot, h]), mul_zero]
 
-/-- Definition `single` in the `Slots` stage of [OpenAI2026Hirsch]. -/
-def single {Index : Type*} (idx : Index) : Vec Index :=
+/-- Standard basis vector `Pi.single idx 1` in `Vec Index`. -/
+private def single {Index : Type*} (idx : Index) : Vec Index :=
   open Classical in
   Pi.single idx 1
 
-/-- Theorem `embed_single` in the `Slots` stage of [OpenAI2026Hirsch]. -/
-theorem embed_single (slot : mach.Slot) (idx : (mach.parts slot).prog.Coord) :
+/-- Embedding a slot basis vector `single idx` produces `single (mach.insertCoord slot idx)`. -/
+private theorem embed_single (slot : mach.Slot) (idx : (mach.parts slot).prog.Coord) :
     mach.embed slot (single idx) = single (mach.insertCoord slot idx) := by
   classical
   ext ⟨other, coord⟩
@@ -149,7 +170,8 @@ theorem embed_single (slot : mach.Slot) (idx : (mach.parts slot).prog.Coord) :
   · rw [Package.project_embed_ne _ he]
     simp [single, insertCoord, he]
 
-/-- Theorem `support_sched` in the `Slots` stage of [OpenAI2026Hirsch]. -/
+/-- A scheduler coordinate belongs to the support of action row `act` iff it belongs to the
+support of `mach.chosen act coord` for some `coord` in the support of the action's resource row. -/
 theorem support_sched (act : mach.Action) (idx : mach.sched.prog.Coord) :
     mach.insertCoord none idx ∈ mach.block.support (.inr (.inr act)) ↔
       ∃ coord ∈ mach.cp.res.support (Action.trip mach act).res,
@@ -169,7 +191,8 @@ theorem support_sched (act : mach.Action) (idx : mach.sched.prog.Coord) :
     have hz := mach.cp.res.eqOn_of_coeff_eq _ hn ((map_zero _).trans he.symm) hc
     exact hi hz.symm
 
-/-- Theorem `support_clock` in the `Slots` stage of [OpenAI2026Hirsch]. -/
+/-- A clock coordinate at `(bucket, side)` belongs to the support of action row `act` iff
+`act.1 = bucket` and the coordinate lies in the support of the action's clock row on `side`. -/
 theorem support_clock (act : mach.Action) (bucket : mach.Bucket) (side : Bool)
     (idx : mach.clock.prog.Coord) :
     mach.insertCoord (some (bucket, side)) idx ∈ mach.block.support (.inr (.inr act)) ↔
@@ -183,7 +206,8 @@ theorem support_clock (act : mach.Action) (bucket : mach.Bucket) (side : Bool)
       simp [he, Blocking.support, single, (mach.cp.mult_pos _ _).ne']
   · simp [he]
 
-/-- Theorem `selected_retained` in the `Slots` stage of [OpenAI2026Hirsch]. -/
+/-- If `usable` contains the support of every active machine row at `pt`, then every row in
+`mach.selected pt` is retained by `mach.insertCoord none ⁻¹' usable`. -/
 theorem selected_retained {pt : mach.Point} {usable : Set mach.Coord}
     (hs : ∀ row ∈ mach.block.system.active pt, mach.block.support row ⊆ usable) :
     mach.selected pt ⊆ mach.sched.block.retained (mach.insertCoord none ⁻¹' usable) := by

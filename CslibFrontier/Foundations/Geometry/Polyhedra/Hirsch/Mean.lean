@@ -10,18 +10,29 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Primary
 
 /-!
-# Hirsch construction: `Mean`
+# Expectations, indicators, and the second-moment transfer inequality
 
-Formalizes the `Mean` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Defines expectation (`Cslib.Polyhedra.Hirsch.Layer.Law.mean`) and `{0, 1}`-valued event indicators
+(`Cslib.Polyhedra.Hirsch.Layer.Law.ind`) with respect to a finite probability law `Law Ω`, proves
+linearity and monotonicity identities, and establishes the Cauchy-Schwarz probability transfer
+inequality `Cslib.Polyhedra.Hirsch.Layer.Law.transfer` used to derive conditional pin-tail bounds.
 
 ## Main definitions
 
-* `mean`, `ind`.
+* `Cslib.Polyhedra.Hirsch.Layer.Law.mean`: expectation `∑ x, p.mass x * f x` under `p`.
+* `Cslib.Polyhedra.Hirsch.Layer.Law.ind`: real-valued `{0, 1}` indicator of a proposition.
 
 ## Main results
 
-* `ind_nonneg`, `mean_mono`, `mean_congr`, `eq_prob`, `mean_add`, `mean_scale`, and 6 further
-  entries.
+* `Cslib.Polyhedra.Hirsch.Layer.Law.ind_nonneg`, `Cslib.Polyhedra.Hirsch.Layer.Law.ind_mul`,
+  `Cslib.Polyhedra.Hirsch.Layer.Law.ind_sq`: basic algebraic properties of `ind`.
+* `Cslib.Polyhedra.Hirsch.Layer.Law.mean_mono`, `Cslib.Polyhedra.Hirsch.Layer.Law.mean_congr`,
+  `Cslib.Polyhedra.Hirsch.Layer.Law.eq_prob`, `Cslib.Polyhedra.Hirsch.Layer.Law.mean_ind`,
+  `Cslib.Polyhedra.Hirsch.Layer.Law.mean_const`, `Cslib.Polyhedra.Hirsch.Layer.Law.mean_scale`,
+  `Cslib.Polyhedra.Hirsch.Layer.Law.mean_sum`: monotonicity, linearity, and indicator-probability
+  identities for `mean`.
+* `Cslib.Polyhedra.Hirsch.Layer.Law.transfer`: second-moment probability transfer inequality
+  `u ^ 2 * p.prob bad ≤ C * p.prob e` from kernel lower and correlation upper bounds.
 
 ## Implementation notes
 
@@ -42,96 +53,102 @@ namespace Cslib.Polyhedra.Hirsch.Layer.Law
 variable {Ω I : Type*} [Fintype Ω] (p : Law Ω)
 
 open Classical in
-/-- Definition `mean` in the `Mean` stage of [OpenAI2026Hirsch]. -/
+/-- Expectation `∑ x, p.mass x * f x` of a real-valued function `f` under `p`. -/
 def mean (f : Ω → ℝ) := ∑ x, p.mass x * f x
 
 open Classical in
-/-- Definition `ind` in the `Mean` stage of [OpenAI2026Hirsch]. -/
+/-- Real-valued `{0, 1}` indicator of a proposition `a`. -/
 def ind (a : Prop) : ℝ := if a then 1 else 0
 
 open Classical in
-/-- Theorem `ind_nonneg` in the `Mean` stage of [OpenAI2026Hirsch]. -/
+/-- The indicator `ind a` is always nonnegative. -/
 theorem ind_nonneg (a : Prop) : 0 ≤ ind a := by unfold ind; split <;> norm_num
 
 open Classical in
+/-- The product of two indicators is the indicator of their conjunction. -/
 @[simp] theorem ind_mul (a b : Prop) : ind a * ind b = ind (a ∧ b) := by
   by_cases h : a <;> simp [ind, h]
 
 open Classical in
+/-- Squaring an indicator leaves it unchanged. -/
 @[simp] theorem ind_sq (a : Prop) : ind a ^ 2 = ind a := by rw [pow_two, ind_mul, and_self]
 
 open Classical in
-/-- Theorem `mean_mono` in the `Mean` stage of [OpenAI2026Hirsch]. -/
+/-- Expectation is monotone with respect to pointwise inequality. -/
 theorem mean_mono {f g : Ω → ℝ} (hh : ∀ x, f x ≤ g x) : p.mean f ≤ p.mean g :=
   Finset.sum_le_sum (fun x _ => mul_le_mul_of_nonneg_left (hh x) (p.nonneg x))
 
 open Classical in
-/-- Theorem `mean_congr` in the `Mean` stage of [OpenAI2026Hirsch]. -/
+/-- Pointwise equal functions have equal expectations under `p`. -/
 theorem mean_congr {f g : Ω → ℝ} (hh : ∀ x, f x = g x) : p.mean f = p.mean g :=
     congrArg p.mean (funext hh)
 
 open Classical in
-/-- Theorem `eq_prob` in the `Mean` stage of [OpenAI2026Hirsch]. -/
+/-- Pointwise equivalent events have equal probabilities under `p`. -/
 theorem eq_prob {e f : Ω → Prop} (hh : ∀ x, e x ↔ f x) : p.prob e = p.prob f :=
   congrArg p.prob (funext fun x => propext (hh x))
 
 open Classical in
+/-- The expectation of an event's indicator equals its probability. -/
 @[simp] theorem mean_ind (e : Ω → Prop) : p.mean (fun x => ind (e x)) = p.prob e := by
   simp [mean, ind, prob, mul_ite]
 
 open Classical in
+/-- The expectation of a constant function equals that constant. -/
 @[simp] theorem mean_const (a : ℝ) : p.mean (fun _ => a) = a := by
   simp [mean, ← Finset.sum_mul, p.total]
 
 open Classical in
-/-- Theorem `mean_add` in the `Mean` stage of [OpenAI2026Hirsch]. -/
-theorem mean_add (f g : Ω → ℝ) : p.mean (fun x => f x + g x) = p.mean f + p.mean g := by
+/-- Expectation distributes over pointwise addition. -/
+private theorem mean_add (f g : Ω → ℝ) : p.mean (fun x => f x + g x) = p.mean f + p.mean g := by
   simp [mean, mul_add, Finset.sum_add_distrib]
 
 open Classical in
-/-- Theorem `mean_scale` in the `Mean` stage of [OpenAI2026Hirsch]. -/
+/-- Expectation commutes with left scalar multiplication. -/
 theorem mean_scale (a : ℝ) (f : Ω → ℝ) : p.mean (fun x => a * f x) = a * p.mean f := by
   simp [mean, mul_left_comm, Finset.mul_sum]
 
 open Classical in
-/-- Theorem `mean_sum` in the `Mean` stage of [OpenAI2026Hirsch]. -/
+/-- Expectation commutes with finite sums. -/
 theorem mean_sum (s : Finset I) (f : I → Ω → ℝ) :
     p.mean (fun x => ∑ i ∈ s, f i x) = ∑ i ∈ s, p.mean (f i) := by
   simp only [mean, Finset.mul_sum]
   rw [Finset.sum_comm]
 
 open Classical in
-/-- Theorem `mean_comm` in the `Mean` stage of [OpenAI2026Hirsch]. -/
-theorem mean_comm (f : Ω → Ω → ℝ) : p.mean (fun x => p.mean (f x)) =
+/-- Fubini's theorem for iterated expectations under the same finite law `p`. -/
+private theorem mean_comm (f : Ω → Ω → ℝ) : p.mean (fun x => p.mean (f x)) =
     p.mean (fun y => p.mean (fun x => f x y)) := by
   simp only [mean, Finset.mul_sum]
   rw [Finset.sum_comm]
   simp only [mul_left_comm]
 
 open Classical in
-/-- Theorem `mean_kernel` in the `Mean` stage of [OpenAI2026Hirsch]. -/
-theorem mean_kernel (a : Ω → ℝ) (f : Ω → Ω → ℝ) :
+/-- Swaps the order of expectation for a weighted kernel `a y * f x y`. -/
+private theorem mean_kernel (a : Ω → ℝ) (f : Ω → Ω → ℝ) :
     p.mean (fun y => a y * p.mean (fun x => f x y)) =
       p.mean (fun x => p.mean (fun y => a y * f x y)) := by
   rw [p.mean_comm (fun x y => a y * f x y)]
   simp only [mean_scale]
 
 open Classical in
-/-- Theorem `restricted_le` in the `Mean` stage of [OpenAI2026Hirsch]. -/
-theorem restricted_le {e : Ω → Prop} {f : Ω → ℝ} {a : ℝ} (hh : ∀ x, e x → f x ≤ a) :
+/-- Upper bound on the expectation of `f` restricted to an event `e` where `f ≤ a`. -/
+private theorem restricted_le {e : Ω → Prop} {f : Ω → ℝ} {a : ℝ} (hh : ∀ x, e x → f x ≤ a) :
     p.mean (fun x => ind (e x) * f x) ≤ a * p.prob e := by
   rw [← mean_ind, ← mean_scale]
   exact p.mean_mono fun x => by by_cases h : e x <;> simp [ind, h, hh]
 
 open Classical in
-/-- Theorem `restricted_ge` in the `Mean` stage of [OpenAI2026Hirsch]. -/
-theorem restricted_ge {e : Ω → Prop} {f : Ω → ℝ} {a : ℝ} (hh : ∀ x, e x → a ≤ f x) :
+/-- Lower bound on the expectation of `f` restricted to an event `e` where `a ≤ f`. -/
+private theorem restricted_ge {e : Ω → Prop} {f : Ω → ℝ} {a : ℝ} (hh : ∀ x, e x → a ≤ f x) :
     a * p.prob e ≤ p.mean (fun x => ind (e x) * f x) := by
   rw [← mean_ind, ← mean_scale]
   exact p.mean_mono fun x => by by_cases h : e x <;> simp [ind, h, hh]
 
 open Classical in
-/-- Theorem `transfer` in the `Mean` stage of [OpenAI2026Hirsch]. -/
+/-- Second-moment transfer inequality: if every `x` in `bad` has kernel correlation at least `u`
+with event `e` and average kernel overlap at most `C` over `bad`, then
+`u ^ 2 * p.prob bad ≤ C * p.prob e`. -/
 theorem transfer (bad e : Ω → Prop) (kernel : Ω → Ω → ℝ) {u C : ℝ} (hu : 0 < u) (hc : 0 < C)
     (lower : ∀ x, bad x → u ≤ p.mean (fun y => ind (e y) * kernel x y))
     (upper : ∀ x, bad x →

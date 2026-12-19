@@ -10,13 +10,24 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Refinement
 
 /-!
-# Hirsch construction: `Stages`
+# Inductive stage transitions, base stage, and global escape paths
 
-Formalizes the `Stages` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Completes the multi-stage induction over `Board.Stage` in [OpenAI2026Hirsch]. Proves the base case
+`Cslib.Polyhedra.Hirsch.Layer.Board.Stage.initial` at width `1`, the inductive transition
+`Cslib.Polyhedra.Hirsch.Layer.Board.Stage.next` handling both heavy dyadic bins (via direction
+switching) and the light `none` bin (via neutral spine bounds), and
+`Cslib.Polyhedra.Hirsch.Layer.Board.Stage.final_path` yielding a global board trip once block width
+reaches `n`.
 
 ## Main results
 
-* `error_eq`, `small`, `next`, `initial`, `final_path`.
+* `Cslib.Polyhedra.Hirsch.Layer.Board.Stage.next`: advances `Stage` from stage `k` to `k + 1` along
+  two refining rounds linked to a scale color `c` and dyadic bin `bin`.
+* `Cslib.Polyhedra.Hirsch.Layer.Board.Stage.initial`: establishes the stage-`0` invariant for
+  `Coins.Rules.initial raw` at width `u.a ^ 0`.
+* `Cslib.Polyhedra.Hirsch.Layer.Board.Stage.final_path`: once `n ≤ u.a ^ (k + 1)`, every passing
+  key `g` of the screened rule has a global trip to a non-live vertex whose passing keys share `g`'s
+  place.
 
 ## Implementation notes
 
@@ -45,16 +56,17 @@ variable {I Bit : Type*} [Fintype Bit] [DecidableEq Bit] [Fintype I] {coin : Coi
 
 open Classical in
 include hz in
-/-- Theorem `error_eq` in the `Stages` stage of [OpenAI2026Hirsch]. -/
-theorem error_eq (j : ℕ) : (G.ledger v hk j).error u.U fresh.pins.rate = u.error k := by
-  change (G.ledger v hk j).error u.U fresh.rate = _
+/-- Identifies `Ledger.error` evaluated at `fresh.pins.rate = u.z` with `u.error k`. -/
+private theorem error_eq : Ledger.error u.K (u.D k) u.M u.A u.U fresh.pins.rate = u.error k := by
+  change Ledger.error u.K (u.D k) u.M u.A u.U fresh.rate = _
   rw [hz]
   rfl
 
 open Classical in
 include v hk G in
-/-- Theorem `small` in the `Stages` stage of [OpenAI2026Hirsch]. -/
-theorem small : 2 * raw.pins.rate + u.error k + u.err + u.K * raw.pins.rate * u.M ≤ u.t / 4 := by
+/-- Bounds the combined per-stage error terms at `raw.pins.rate` by `u.t / 4`. -/
+private theorem small :
+    2 * raw.pins.rate + u.error k + u.err + u.K * raw.pins.rate * u.M ≤ u.t / 4 := by
   have h : raw.pins.rate ≤ u.p := G.rate.le.trans (v.rate_le k)
   apply le_trans _ (v.small k hk)
   have := v.mass
@@ -62,7 +74,8 @@ theorem small : 2 * raw.pins.rate + u.error k + u.err + u.K * raw.pins.rate * u.
 
 open Classical in
 include hz in
-/-- Theorem `next` in the `Stages` stage of [OpenAI2026Hirsch]. -/
+/-- Inductive stage transition: refining `old → mid → q` along scale color `c` and bin `bin`
+advances `Stage` from `k` to `k + 1` with active direction `!(u.dir d bin)`. -/
 theorem next (hn : n ≤ u.a ^ u.h) (hm : mid.Finer old) (hq : q.Finer mid) {c : u.Scale}
     (hl : mid.Links d (fun i => G.scale v hk i = c)) {bin : u.Bin}
     (hl' : q.Links d (fun i => G.pick v hk mid i = bin)) :
@@ -82,7 +95,7 @@ theorem next (hn : n ≤ u.a ^ u.h) (hm : mid.Finer old) (hq : q.Finer mid) {c :
   let draw := G.draw v hk hf hide s hs
   let select := (G.advance v hk foil hf mid).watch hide s
   have hthin : ∀ x, select x ⊆ draw.thin x := G.thin v hk foil hf hide s hs
-  have herr := G.error_eq v hk hz j
+  have herr := error_eq (u := u) (k := k) hz
   have small := G.small v hk
   have hpos := v.scale.le.trans v.err_pos
   change coin.law.prob (q.Cover area (u.dir d bin) (u.cycles * (2 + (u.D k).max)) select i) ≤ u.t
@@ -96,9 +109,9 @@ theorem next (hn : n ≤ u.a ^ u.h) (hm : mid.Finer old) (hq : q.Finer mid) {c :
     have bound : ∀ y, G.pick v hk mid y = none → w.Shore d y → w.place y ∈ area →
         coin.law.prob (q.Cover area (!d) (u.D k).max select y) ≤ u.error k + u.t / 4 := by
       intro y hy _ hya
-      have mass : raw.pins.mass (L.band mid y) ≤ u.M :=
-        (raw.pins.mass_mono L.band_sub).trans (L.bound hm hya (fun _ => Ledger.base)).mass
-      have low : raw.pins.mass (L.band mid y) ≤ u.t / 4 := by
+      have mass : raw.pins.mass (Ledger.band (G.gate v hk.le) area d (u.D k) mid y) ≤ u.M :=
+        (raw.pins.mass_mono Ledger.band_sub).trans (L.bound hm hya (fun _ => Ledger.base)).mass
+      have low : raw.pins.mass (Ledger.band (G.gate v hk.le) area d (u.D k) mid y) ≤ u.t / 4 := by
         unfold pick at hy
         rw [G.band_eq v hk hya] at hy
         exact (bucket_low (mass.trans_lt v.bins) hy).le
@@ -117,7 +130,7 @@ theorem next (hn : n ≤ u.a ^ u.h) (hm : mid.Finer old) (hq : q.Finer mid) {c :
 
 open Classical in
 include v in
-/-- Theorem `initial` in the `Stages` stage of [OpenAI2026Hirsch]. -/
+/-- Establishes the base `Stage` invariant at stage `0` for `Coins.Rules.initial raw`. -/
 theorem initial (hr : tag.Tagged raw 0) (hp : raw.rate = u.p) (r : w.Round) (d : Bool) :
     Stage tag u 0 (Rules.initial raw) r d := by
   have hv : tag.Visible w (Rules.initial raw) 0 (u.a ^ 0) :=
@@ -148,7 +161,8 @@ theorem initial (hr : tag.Tagged raw 0) (hp : raw.rate = u.p) (r : w.Round) (d :
   exact ⟨g, List.mem_toFinset.mpr hg, (Rules.initial raw).watch_pin hs x hm⟩
 
 open Classical in
-/-- Theorem `final_path` in the `Stages` stage of [OpenAI2026Hirsch]. -/
+/-- Once `n ≤ u.a ^ (k + 1)`, any key `g` passing the screened rule admits a trip across the
+whole board to a non-live vertex whose passing vertices all lie at `w.place g`. -/
 theorem final_path (hn : n ≤ u.a ^ (k + 1)) {g : I} {x : Table Bit}
     (hp : g ∈ (screened u k rule old d).pass x) :
     ∃ j l, ¬w.live j ∧ old.Trip Set.univ g j (flat (u.D k).step) l ∧

@@ -10,18 +10,31 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Compiler
 
 /-!
-# Hirsch construction: `Footprint`
+# Compiled-forest footprints and ancestor-closure span bounds
 
-Formalizes the `Footprint` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Defines the port-support `Cslib.Polyhedra.Hirsch.Forest.Footprint` predicate relative to a physical
+forest in [OpenAI2026Hirsch] and bounds the ancestor-closure size of port sets inside
+`tree.compiled B`. Each ancestor step in `tree` incurs at most `2` toll ports, yielding both the
+per-row compiled span bound `Forest.compile_span` (`≤ k + 2 * (h + 2 * H + 1)`) and the union span
+bound `Forest.compile_union` (`≤ 5 * (tree.program.closure s).ncard` for `3`-footprint families).
 
 ## Main definitions
 
-* `keys`, `prices`, `roles`, `Footprint`, `fee`, `charge`, and 1 further entries.
+* `Cslib.Polyhedra.Hirsch.Forest.keys`, `Cslib.Polyhedra.Hirsch.Forest.prices`: the two common
+  signed ports associated with a physical path step and their union along `phys.path i`.
+* `Cslib.Polyhedra.Hirsch.Forest.roles`, `Cslib.Polyhedra.Hirsch.Forest.Footprint`: the allowed
+  role triple `{none, some b, some d}` and the footprint bound decomposing a port set `s` into at
+  most `k` direct ports at node `i` plus `phys.prices B i`.
 
 ## Main results
 
-* `union_bound`, `fee_bound`, `charge_bound`, `fee_subset`, `price_tolls`, `bank_tolls`, and 3
-  further entries.
+* `Cslib.Polyhedra.Hirsch.Forest.union_bound`: finite indexed union bound
+  `(⋃ i ∈ s, f i).ncard ≤ k * s.ncard`.
+* `Cslib.Polyhedra.Hirsch.Forest.compile_span`: a `k`-footprint set has compiled ancestor closure
+  of cardinality at most `k + 2 * (h + 2 * H + 1)`.
+* `Cslib.Polyhedra.Hirsch.Forest.compile_union`: for a family of `3`-footprint sets indexed by `s`,
+  the compiled closure of `⋃ i ∈ s, f i` has cardinality at most
+  `5 * (tree.program.closure s).ncard`.
 
 ## Implementation notes
 
@@ -42,7 +55,8 @@ namespace Cslib.Polyhedra.Hirsch.Forest
 
 variable {I A J : Type*} {B V h H : ℕ}
 
-/-- Theorem `union_bound` in the `Footprint` stage of [OpenAI2026Hirsch]. -/
+/-- Finite union cardinality bound: if `(f i).ncard ≤ k` for every `i ∈ s`, then
+`(⋃ i ∈ s, f i).ncard ≤ k * s.ncard`. -/
 theorem union_bound [Finite I] (s : Set I) (f : I → Set J) (k : ℕ)
     (hh : ∀ i ∈ s, (f i).ncard ≤ k) : (⋃ i ∈ s, f i).ncard ≤ k * s.ncard := by
   induction s, s.toFinite using Set.Finite.induction_on with
@@ -52,31 +66,32 @@ theorem union_bound [Finite I] (s : Set I) (f : I → Set J) (k : ℕ)
     exact (ncard_union_le ..).trans (Nat.add_le_add (hh i (mem_insert ..))
       (ih (fun j hj => hh j (mem_insert_of_mem _ hj))))
 
-/-- Definition `keys` in the `Footprint` stage of [OpenAI2026Hirsch]. -/
+/-- The two common-role ports (`false` and `true` signs) at `(entry.1, entry.2)`. -/
 def keys (B : ℕ) (entry : I × Fin V) : Set (Port I B V) :=
   {(entry.1, none, false, entry.2), (entry.1, none, true, entry.2)}
 
-/-- Definition `prices` in the `Footprint` stage of [OpenAI2026Hirsch]. -/
+/-- Union of `keys B e` over all physical steps `e` appearing on `phys.path i`. -/
 def prices (phys : Forest I (Fin V) h) (B : ℕ) (i : I) : Set (Port I B V) :=
   ⋃ e ∈ {e | e ∈ phys.path i}, keys B e
 
-/-- Definition `roles` in the `Footprint` stage of [OpenAI2026Hirsch]. -/
+/-- The three port roles `{none, some b, some d}` permitted for direct ports in a footprint. -/
 def roles (b d : Fin B) : Set (Option (Fin B)) := {none, some b, some d}
 
-/-- Definition `Footprint` in the `Footprint` stage of [OpenAI2026Hirsch]. -/
+/-- Port set `s` has `(b, d, i, k)`-footprint in `phys` if it is contained in `direct ∪ prices B i`
+for some set `direct` of at most `k` ports at node `i` with roles in `roles b d`. -/
 def Footprint (phys : Forest I (Fin V) h) (b d : Fin B) (i : I) (k : ℕ)
     (s : Set (Port I B V)) : Prop :=
   ∃ direct : Set (Port I B V), direct.ncard ≤ k ∧
     (∀ x ∈ direct, x.1 = i ∧ Port.role x ∈ roles b d) ∧ s ⊆ direct ∪ phys.prices B i
 
-/-- Definition `fee` in the `Footprint` stage of [OpenAI2026Hirsch]. -/
-def fee (b d : Fin B) : I × Upgrade V A → Set (Port I B V)
+/-- Toll ports charged to a single upgraded forest edge for role pair `(b, d)`. -/
+private def fee (b d : Fin B) : I × Upgrade V A → Set (Port I B V)
   | (i,.inl label) => keys B (i, label)
   | (i,.inr (false, pos, _)) => {(i, none, pos)}
   | (i,.inr (true, pos, _)) => {(i, some b, pos), (i, some d, pos)}
 
-/-- Theorem `fee_bound` in the `Footprint` stage of [OpenAI2026Hirsch]. -/
-theorem fee_bound (b d : Fin B) (e : I × Upgrade V A) : (fee b d e).ncard ≤ 2 := by
+/-- Every upgraded edge incurs at most `2` toll ports under `fee b d`. -/
+private theorem fee_bound (b d : Fin B) (e : I × Upgrade V A) : (fee b d e).ncard ≤ 2 := by
   rcases e with ⟨i, label | ⟨_ | _, pos, a⟩⟩
   · exact (ncard_insert_le ..).trans (by simp)
   · simp [fee]
@@ -84,21 +99,23 @@ theorem fee_bound (b d : Fin B) (e : I × Upgrade V A) : (fee b d e).ncard ≤ 2
 
 variable (tree : Forest I (Upgrade V A) (h + 2 * H))
 
-/-- Definition `charge` in the `Footprint` stage of [OpenAI2026Hirsch]. -/
-def charge (b d : Fin B) (i : I) := (tree.path i).head?.elim ∅ (fee b d)
+/-- Toll ports attributed to node `i`, given by `fee b d` on the head edge of `tree.path i` (or `∅`
+at a root). -/
+private def charge (b d : Fin B) (i : I) := (tree.path i).head?.elim ∅ (fee b d)
 
-/-- Theorem `charge_bound` in the `Footprint` stage of [OpenAI2026Hirsch]. -/
-theorem charge_bound (b d : Fin B) (i : I) : (tree.charge b d i).ncard ≤ 2 := by
+/-- Each node `i` is charged at most `2` toll ports. -/
+private theorem charge_bound (b d : Fin B) (i : I) : (tree.charge b d i).ncard ≤ 2 := by
   unfold charge
   cases (tree.path i).head? with
   | none => simp
   | some e => exact fee_bound b d e
 
-/-- Definition `tolls` in the `Footprint` stage of [OpenAI2026Hirsch]. -/
-def tolls (b d : Fin B) (i : I) := ⋃ j ∈ tree.ancestors i, tree.charge b d j
+/-- Total toll ports accumulated across all ancestors of `i` in `tree`. -/
+private def tolls (b d : Fin B) (i : I) := ⋃ j ∈ tree.ancestors i, tree.charge b d j
 
-/-- Theorem `fee_subset` in the `Footprint` stage of [OpenAI2026Hirsch]. -/
-theorem fee_subset (b d : Fin B) : ∀ i e, e ∈ tree.path i → fee b d e ⊆ tree.tolls b d i := by
+/-- The fee of any edge along `tree.path i` is contained in `tree.tolls b d i`. -/
+private theorem fee_subset (b d : Fin B) : ∀ i e, e ∈ tree.path i → fee b d e ⊆ tree.tolls b d i
+    := by
   apply tree.induction_path
   · intro i he
     simp [he]
@@ -113,8 +130,9 @@ theorem fee_subset (b d : Fin B) : ∀ i e, e ∈ tree.path i → fee b d e ⊆ 
       rw [ancestors, he, past_cons]
       exact mem_insert_of_mem _ hp
 
-/-- Theorem `price_tolls` in the `Footprint` stage of [OpenAI2026Hirsch]. -/
-theorem price_tolls (b d : Fin B) (i : I) {x : Port I B V}
+/-- Every port in `tree.physical.prices B i` belongs to `tree.tolls b d i`, sits at an ancestor of
+`i`, and has role in `roles b d`. -/
+private theorem price_tolls (b d : Fin B) (i : I) {x : Port I B V}
     (hx : x ∈ tree.physical.prices B i) :
     x ∈ tree.tolls b d i ∧ x.1 ∈ tree.ancestors i ∧ Port.role x ∈ roles b d := by
   obtain ⟨e, he, hx⟩ := mem_iUnion₂.mp hx
@@ -128,8 +146,9 @@ theorem price_tolls (b d : Fin B) (i : I) {x : Port I B V}
     have hj : j ∈ tree.ancestors i := Or.inr ⟨.inl label, hm⟩
     rcases hx with rfl | rfl <;> exact ⟨hj, mem_insert ..⟩
 
-/-- Theorem `bank_tolls` in the `Footprint` stage of [OpenAI2026Hirsch]. -/
-theorem bank_tolls (b d : Fin B) (i : I) {x : Port I B V}
+/-- Every strict compiled ancestor of a port `x` located at an ancestor of `i` with role in
+`roles b d` lies in `tree.tolls b d i`. -/
+private theorem bank_tolls (b d : Fin B) (i : I) {x : Port I B V}
     (hi : x.1 ∈ tree.ancestors i) (hr : Port.role x ∈ roles b d) :
     past ((tree.compiled B).path x) ⊆ tree.tolls b d i := by
   rintro y ⟨a, ha⟩
@@ -149,9 +168,10 @@ section
 
 variable {I A : Type} [Fintype I] [Nonempty A] (tree : Forest I (Upgrade V A) (h + 2 * H))
 
-/-- Theorem `compile_support` in the `Footprint` stage of [OpenAI2026Hirsch]. -/
+/-- The compiled closure of any `(b, d, i, k)`-footprint set `s` is covered by at most `k` direct
+ports together with `tree.tolls b d i`. -/
 -- mono-type: Program bundles Coord in Type
-theorem compile_support (b d : Fin B) (i : I) {s : Set (Port I B V)} {k : ℕ}
+private theorem compile_support (b d : Fin B) (i : I) {s : Set (Port I B V)} {k : ℕ}
     (hf : tree.physical.Footprint b d i k s) :
     ∃ direct : Set (Port I B V), direct.ncard ≤ k ∧
       (tree.compiled B).program.closure s ⊆ direct ∪ tree.tolls b d i := by
@@ -168,7 +188,8 @@ theorem compile_support (b d : Fin B) (i : I) {s : Set (Port I B V)} {k : ℕ}
   · exact he.1
   · exact Or.inr (tree.bank_tolls b d i he.2.1 he.2.2 hy)
 
-/-- Theorem `compile_span` in the `Footprint` stage of [OpenAI2026Hirsch]. -/
+/-- The compiled ancestor closure of a `k`-footprint port set has cardinality at most
+`k + 2 * (h + 2 * H + 1)`. -/
 -- mono-type: Program bundles Coord in Type
 theorem compile_span (b d : Fin B) (i : I) {s : Set (Port I B V)} {k : ℕ}
     (hf : tree.physical.Footprint b d i k s) :
@@ -178,7 +199,8 @@ theorem compile_span (b d : Fin B) (i : I) {s : Set (Port I B V)} {k : ℕ}
     ((union_bound _ _ 2 (fun j _ => tree.charge_bound b d j)).trans
       (Nat.mul_le_mul_left _ (tree.ancestors_bound i)))))
 
-/-- Theorem `compile_union` in the `Footprint` stage of [OpenAI2026Hirsch]. -/
+/-- For a family of `3`-footprint port sets `f i` indexed by `i ∈ s`, the compiled closure of their
+union has cardinality at most `5 * (tree.program.closure s).ncard`. -/
 -- mono-type: Program bundles Coord in Type
 theorem compile_union [Nonempty (Upgrade V A)] (b : Fin B) (s : Set I)
     (f : I → Set (Port I B V)) (hf : ∀ i ∈ s, tree.physical.Footprint b b i 3 (f i)) :

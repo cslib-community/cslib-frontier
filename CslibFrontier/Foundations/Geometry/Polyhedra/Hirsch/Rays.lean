@@ -10,18 +10,40 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Redirect
 
 /-!
-# Hirsch construction: `Rays`
+# Directed board rays, marked ray keys, and canonical spines
 
-Formalizes the `Rays` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Defines deterministic directed rays `Board.Ray area d i j` following `w.step · d` inside `area`,
+together with the predicate `Round.On area d i g` for marked keys emitted along the `d`-ray from
+`i`. Proves ordering and uniqueness of keys on a ray, traces rays into unit-budget trips
+(`Round.trace`, `Round.spine`), and deduces that every test cover hits the ray (`Round.hits`) and
+respects cut precedence along the ray (`Round.On.first`) in [OpenAI2026Hirsch].
 
 ## Main definitions
 
-* `Ray`, `On`.
+* `Cslib.Polyhedra.Hirsch.Layer.Board.Ray`: deterministic `d`-directed walk inside `area` using
+  only basic steps `w.step · d`.
+* `Cslib.Polyhedra.Hirsch.Layer.Board.Round.On`: key `g` is emitted by a marked step along the
+  `d`-ray from `i` inside `area`.
 
 ## Main results
 
-* `shore_inj`, `shore_cross`, `Ray.join`, `Ray.forward`, `Ray.ordered`, `Ray.eq_of_loc`, and 11
-  further entries.
+* `Cslib.Polyhedra.Hirsch.Layer.Board.shore_inj`: the two shores (`true` and `false`) of a site are
+  disjoint.
+* `Cslib.Polyhedra.Hirsch.Layer.Board.Ray.forward`,
+  `Cslib.Polyhedra.Hirsch.Layer.Board.Ray.ordered`: directed coordinate monotonicity and linear
+  ordering along a common ray.
+* `Cslib.Polyhedra.Hirsch.Layer.Board.Round.On.info`,
+  `Cslib.Polyhedra.Hirsch.Layer.Board.Round.On.strict`,
+  `Cslib.Polyhedra.Hirsch.Layer.Board.Round.On.extend`,
+  `Cslib.Polyhedra.Hirsch.Layer.Board.Round.On.later`,
+  `Cslib.Polyhedra.Hirsch.Layer.Board.Round.On.unique`,
+  `Cslib.Polyhedra.Hirsch.Layer.Board.Round.Finer.on`: shore, site, ordering, uniqueness, and
+  refinement properties of keys lying on a ray.
+* `Cslib.Polyhedra.Hirsch.Layer.Board.Round.trace`,
+  `Cslib.Polyhedra.Hirsch.Layer.Board.Round.spine`,
+  `Cslib.Polyhedra.Hirsch.Layer.Board.Round.hits`,
+  `Cslib.Polyhedra.Hirsch.Layer.Board.Round.On.first`: lifting rays to unit-budget trips and
+  spines, hitting guarantees for test covers, and earlier-key extraction under `Before`.
 
 ## Implementation notes
 
@@ -42,20 +64,22 @@ namespace Cslib.Polyhedra.Hirsch.Layer.Board
 variable {I : Type*} {n : ℕ} (w : Board I n)
 
 open Classical in
-/-- Theorem `shore_inj` in the `Rays` stage of [OpenAI2026Hirsch]. -/
+/-- A vertex cannot lie on both the east (`true`) and west (`false`) shores simultaneously. -/
 theorem shore_inj {d e : Bool} {i : I} (h : w.Shore d i) (h' : w.Shore e i) : d = e := by
   cases d <;> cases e <;> simp_all [Shore]
 
 open Classical in
-/-- Theorem `shore_cross` in the `Rays` stage of [OpenAI2026Hirsch]. -/
-theorem shore_cross {i : I} {d : Bool} (hi : w.live i) (h : w.place (w.step i d) ≠ w.place i) :
+/-- A `d`-step that leaves its current site lands on the `(!d)`-shore of the adjacent site. -/
+private theorem shore_cross {i : I} {d : Bool} (hi : w.live i) (h : w.place
+    (w.step i d) ≠ w.place i) :
     w.Shore (!d) (w.step i d) := by
   have := w.east i hi
   have := w.west i hi
   cases d <;> simp [place, Shore] at * <;> omega
 
 open Classical in
-/-- Definition `Ray` in the `Rays` stage of [OpenAI2026Hirsch]. -/
+/-- Inductive relation `w.Ray area d i j`: `j` is reachable from `i` by taking zero or more
+live `d`-steps `w.step · d` while staying inside `area`. -/
 inductive Ray (area : Set ℕ) (d : Bool) : I → I → Prop
   | self {i} : Ray area d i i
   | go {i j} (hi : w.place i ∈ area) (hl : w.live i) (rest : Ray area d (w.step i d) j) :
@@ -64,14 +88,14 @@ inductive Ray (area : Set ℕ) (d : Bool) : I → I → Prop
 variable {w} {area : Set ℕ} {d : Bool} {i j k g : I}
 
 open Classical in
-/-- Theorem `Ray.join` in the `Rays` stage of [OpenAI2026Hirsch]. -/
-theorem Ray.join (h : w.Ray area d i j) (h' : w.Ray area d j k) : w.Ray area d i k := by
+/-- Transitivity of directed rays inside `area`. -/
+private theorem Ray.join (h : w.Ray area d i j) (h' : w.Ray area d j k) : w.Ray area d i k := by
   induction h with
   | self => exact h'
   | go hi hl ht ih => exact .go hi hl (ih h')
 
 open Classical in
-/-- Theorem `Ray.forward` in the `Rays` stage of [OpenAI2026Hirsch]. -/
+/-- Following a `d`-ray weakly increases the directed layer coordinate `w.loc d`. -/
 theorem Ray.forward (h : w.Ray area d i j) : w.loc d i ≤ w.loc d j := by
   induction h with
   | self => rfl
@@ -80,7 +104,8 @@ theorem Ray.forward (h : w.Ray area d i j) : w.loc d i ≤ w.loc d j := by
     omega
 
 open Classical in
-/-- Theorem `Ray.ordered` in the `Rays` stage of [OpenAI2026Hirsch]. -/
+/-- Two vertices `j` and `k` on the same `d`-ray from `i` with `w.loc d j ≤ w.loc d k` are
+connected by a `d`-ray from `j` to `k`. -/
 theorem Ray.ordered (h : w.Ray area d i j) (h' : w.Ray area d i k)
     (hle : w.loc d j ≤ w.loc d k) : w.Ray area d j k := by
   induction h with
@@ -94,8 +119,8 @@ theorem Ray.ordered (h : w.Ray area d i j) (h' : w.Ray area d i k)
     | go _ _ ht' => exact ih ht' hle
 
 open Classical in
-/-- Theorem `Ray.eq_of_loc` in the `Rays` stage of [OpenAI2026Hirsch]. -/
-theorem Ray.eq_of_loc (h : w.Ray area d i j) (he : w.loc d i = w.loc d j) : i = j := by
+/-- A `d`-ray between two vertices of equal directed layer coordinate `w.loc d` must be trivial. -/
+private theorem Ray.eq_of_loc (h : w.Ray area d i j) (he : w.loc d i = w.loc d j) : i = j := by
   cases h with
   | self => rfl
   | go hi hl ht =>
@@ -104,8 +129,9 @@ theorem Ray.eq_of_loc (h : w.Ray area d i j) (he : w.loc d i = w.loc d j) : i = 
     omega
 
 open Classical in
-/-- Theorem `Ray.reach` in the `Rays` stage of [OpenAI2026Hirsch]. -/
-theorem Ray.reach (w : Board I n) (area : Set ℕ) (d : Bool) : ∀ i, w.place i ∈ area →
+/-- From any vertex in `area`, the `d`-ray reaches a terminating vertex satisfying
+`Round.Ends w area d`. -/
+private theorem Ray.reach (w : Board I n) (area : Set ℕ) (d : Bool) : ∀ i, w.place i ∈ area →
     ∃ j, w.Ray area d i j ∧ Round.Ends w area d j := by
   apply w.induct
   intro i ih hi
@@ -122,14 +148,16 @@ namespace Round
 variable (r : w.Round)
 
 open Classical in
-/-- Definition `On` in the `Rays` stage of [OpenAI2026Hirsch]. -/
+/-- Key `g` is emitted by a marked `d`-step from some vertex `u` in `area` reachable along the
+`d`-ray from `i`. -/
 def On (area : Set ℕ) (d : Bool) (i g : I) :=
   ∃ u, w.Ray area d i u ∧ w.place u ∈ area ∧ r.mark u d ∧ w.step u d = g
 
 variable {r}
 
 open Classical in
-/-- Theorem `On.info` in the `Rays` stage of [OpenAI2026Hirsch]. -/
+/-- Any key `g` on the `d`-ray from `i` lies on the `d`-shore inside `area`, is reachable along
+the `d`-ray from `i`, and has strictly larger `w.loc d` than `i`. -/
 theorem On.info (h : r.On area d i g) : w.Shore d g ∧ w.place g ∈ area ∧
     w.Ray area d i g ∧ w.loc d i < w.loc d g := by
   obtain ⟨u, hr, hu, hm, rfl⟩ := h
@@ -139,7 +167,8 @@ theorem On.info (h : r.On area d i g) : w.Shore d g ∧ w.place g ∈ area ∧
     rw [w.loc_step d hl]; exact Nat.lt_succ_of_le hr.forward⟩
 
 open Classical in
-/-- Theorem `On.strict` in the `Rays` stage of [OpenAI2026Hirsch]. -/
+/-- If `i` lies on the `d`-shore and `g` is on the `d`-ray from `i`, then
+`w.num d i < w.num d g`. -/
 theorem On.strict (h : r.On area d i g) (hi : w.Shore d i) : w.num d i < w.num d g := by
   have := h.info.2.2.2
   have := (w.shore_loc d i).mp hi
@@ -147,13 +176,14 @@ theorem On.strict (h : r.On area d i g) (hi : w.Shore d i) : w.num d i < w.num d
   omega
 
 open Classical in
-/-- Theorem `On.extend` in the `Rays` stage of [OpenAI2026Hirsch]. -/
+/-- Prepending a `d`-ray from `i` to `j` preserves `r.On area d`. -/
 theorem On.extend (h : r.On area d j g) (hr : w.Ray area d i j) : r.On area d i g := by
   obtain ⟨u, h, hu, hm, he⟩ := h
   exact ⟨u, hr.join h, hu, hm, he⟩
 
 open Classical in
-/-- Theorem `On.later` in the `Rays` stage of [OpenAI2026Hirsch]. -/
+/-- If `g` lies on the `d`-ray from `i` and `j` is an earlier vertex on that ray with
+`w.num d j < w.num d g`, then `g` also lies on the `d`-ray from `j`. -/
 theorem On.later (h : r.On area d i g) (hr : w.Ray area d i j) (hj : w.num d j < w.num d g) :
     r.On area d j g := by
   obtain ⟨u, h, hu, hm, rfl⟩ := h
@@ -163,7 +193,7 @@ theorem On.later (h : r.On area d i g) (hr : w.Ray area d i j) (hj : w.num d j <
   omega
 
 open Classical in
-/-- Theorem `On.unique` in the `Rays` stage of [OpenAI2026Hirsch]. -/
+/-- At most one key at a given site can lie on the `d`-ray from `i`. -/
 theorem On.unique (h : r.On area d i j) (h' : r.On area d i k) (he : w.place j = w.place k) : j =
     k := by
   have he' := (w.same d j k).mpr he
@@ -173,13 +203,15 @@ theorem On.unique (h : r.On area d i j) (h' : r.On area d i k) (he : w.place j =
   exact (h.info.2.2.1.ordered h'.info.2.2.1 hh.le).eq_of_loc hh
 
 open Classical in
-/-- Theorem `Finer.on` in the `Rays` stage of [OpenAI2026Hirsch]. -/
+/-- Every key on a ray of a finer round `q` is also on the corresponding ray of `r`. -/
 theorem Finer.on {q : w.Round} (h : q.Finer r) (hg : q.On area d i g) : r.On area d i g := by
   obtain ⟨u, hr, hu, hm, he⟩ := hg
   exact ⟨u, hr, hu, h.marks _ _ hm, he⟩
 
 open Classical in
-/-- Theorem `trace` in the `Rays` stage of [OpenAI2026Hirsch]. -/
+/-- Traces any `d`-ray from `i` to `j` as a `Round.Trip` whose budget satisfies
+`b + w.ahead d j = w.ahead d i` and whose charged keys all satisfy `r.On area d i` with
+`w.loc d g ≤ w.loc d j`. -/
 theorem trace (r : w.Round) (h : w.Ray area d i j) :
     ∃ path b, r.Trip area i j b path ∧ b + w.ahead d j = w.ahead d i ∧
       ∀ g ∈ path, r.On area d i g ∧ w.loc d g ≤ w.loc d j := by
@@ -195,7 +227,8 @@ theorem trace (r : w.Round) (h : w.Ray area d i j) :
     · exact ⟨(hg _ hh).1.extend (.go hi hl .self), (hg _ hh).2⟩
 
 open Classical in
-/-- Theorem `spine` in the `Rays` stage of [OpenAI2026Hirsch]. -/
+/-- Every vertex `i` in `area` admits a terminating `flat 1`-budget test path whose charged keys
+all lie on the `d`-ray from `i`. -/
 theorem spine (r : w.Round) (hi : w.place i ∈ area) (d : Bool) :
     ∃ l ∈ r.test area d (flat 1) i, ∀ g ∈ l, r.On area d i g := by
   obtain ⟨j, hj, he⟩ := Ray.reach w area d i hi
@@ -204,7 +237,8 @@ theorem spine (r : w.Round) (hi : w.place i ∈ area) (d : Bool) :
     (hg g h).1⟩
 
 open Classical in
-/-- Theorem `hits` in the `Rays` stage of [OpenAI2026Hirsch]. -/
+/-- Any cover `s` of `r.test area d b i` with `flat 1 ≤ b` contains a key on the `d`-ray from
+`i`. -/
 theorem hits {s : Finset I} {b : Budget} (hi : w.place i ∈ area) (hb : flat 1 ≤ b)
     (hc : (r.test area d b i).Covers s) : ∃ g ∈ s, r.On area d i g := by
   obtain ⟨l, hl, hh⟩ := r.spine hi d
@@ -212,7 +246,8 @@ theorem hits {s : Finset I} {b : Budget} (hi : w.place i ∈ area) (hb : flat 1 
   exact ⟨g, hm, hh _ hg⟩
 
 open Classical in
-/-- Theorem `On.first` in the `Rays` stage of [OpenAI2026Hirsch]. -/
+/-- If `s` precedes `t` along `r.paths area b i` (`flat 1 ≤ b`) and `g ∈ t` lies on the `d`-ray
+from `i`, then `s` contains a key `j` on the `d`-ray with strictly smaller `w.num d`. -/
 theorem On.first {s t : Finset I} {b : Budget} (h : r.On area d i g) (hg : g ∈ t)
     (hb : flat 1 ≤ b) (hs : (r.paths area b i).Before s t) :
     ∃ j ∈ s, r.On area d i j ∧ w.num d j < w.num d g := by

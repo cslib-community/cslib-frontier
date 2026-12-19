@@ -10,18 +10,42 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Machine
 
 /-!
-# Hirsch construction: `Actions`
+# Machine action tightness, selected rows, and slack control
 
-Formalizes the `Actions` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Defines the per-bucket clock reading (`Machine.reading`), decoded resource and clock spacetime
+images (`Machine.resource`, `Machine.clockImage`), tight actions and active buckets
+(`Machine.Tight`, `Machine.Active`), and the set of selected scheduler rows (`Machine.selected`).
+Shows that feasible machine points yield feasible resource points (`Machine.feasible_resource`),
+characterizes tight actions via active coupler triples and minimum-attaining picks
+(`Machine.of_tight`, `Machine.tight_of_active`), links active buckets to touched buckets
+(`Machine.active_iff`), and establishes uniform scheduler slack control (`Machine.controlled`) from
+floor and coupler slack bounds.
 
 ## Main definitions
 
-* `reading`, `resource`, `clockImage`, `Tight`, `Active`, `selected`, `Controlled`, `Floors`.
+* `Cslib.Polyhedra.Hirsch.Machine.reading`, `Cslib.Polyhedra.Hirsch.Machine.resource`,
+  `Cslib.Polyhedra.Hirsch.Machine.clockImage`: implicit clock time and decoded resource/clock
+  spacetime points associated with a bucket at `pt`.
+* `Cslib.Polyhedra.Hirsch.Machine.Tight`, `Cslib.Polyhedra.Hirsch.Machine.Active`: predicates that
+  an action row is active at `pt` and that some action in `bucket` is tight at `pt`.
+* `Cslib.Polyhedra.Hirsch.Machine.selected`: scheduler rows that are either tight ordinary rows or
+  chosen by some tight action on the support of its resource row.
+* `Cslib.Polyhedra.Hirsch.Machine.Controlled`, `Cslib.Polyhedra.Hirsch.Machine.Floors`: uniform
+  `tol`-slack control on scheduler rows over `t ∈ [0, 1]` and `[1, cp.cap]` floor bounds.
 
 ## Main results
 
-* `continuous_reading`, `min_le_chosen`, `tight_iff`, `minimizing_action`, `feasible_resource`,
-  `floor_le`, `of_tight`, `tight_of_active`, and 3 further theorems.
+* `Cslib.Polyhedra.Hirsch.Machine.continuous_reading`: continuity of `mach.reading bucket` in `pt`.
+* `Cslib.Polyhedra.Hirsch.Machine.feasible_resource`, `Cslib.Polyhedra.Hirsch.Machine.floor_le`:
+  feasibility of `mach.resource bucket pt` and coordinatewise clock lower bounds by `mach.floor`.
+* `Cslib.Polyhedra.Hirsch.Machine.of_tight`, `Cslib.Polyhedra.Hirsch.Machine.tight_of_active`:
+  equivalence between tight actions and active coupler triples attaining the minimum slacks on the
+  resource row's support.
+* `Cslib.Polyhedra.Hirsch.Machine.resource_selected`, `Cslib.Polyhedra.Hirsch.Machine.active_iff`:
+  active resource row supports are represented in `mach.selected pt`, and a bucket is `Active` iff
+  it is touched by `mach.selected pt`.
+* `Cslib.Polyhedra.Hirsch.Machine.controlled`: derives `mach.Controlled tol` when `mach.Floors`
+  holds and `bound < mach.scale * tol` for a coupler slack bound `bound`.
 
 ## Implementation notes
 
@@ -42,48 +66,50 @@ namespace Cslib.Polyhedra.Hirsch.Machine
 
 variable (mach : Machine) (pt : mach.Point)
 
-/-- Definition `reading` in the `Actions` stage of [OpenAI2026Hirsch]. -/
+/-- Implicit coupler clock time for `bucket` at machine spacetime point `pt`. -/
 def reading (bucket : mach.Bucket) (pt : mach.Point) := mach.cp.time (mach.clocks bucket pt.2)
 
-/-- Definition `resource` in the `Actions` stage of [OpenAI2026Hirsch]. -/
+/-- Decoded spacetime point in the coupler's resource system for `bucket` using minimum slacks. -/
 def resource (bucket : mach.Bucket) (pt : mach.Point) :=
   mach.cp.resPt (mach.clocks bucket pt.2) (mach.minimum bucket pt)
 
-/-- Definition `clockImage` in the `Actions` stage of [OpenAI2026Hirsch]. -/
+/-- Decoded spacetime point in side `side`'s clock system for `bucket` at `pt`. -/
 def clockImage (bucket : mach.Bucket) (side : Bool) (pt : mach.Point) :=
   mach.cp.clockPt (mach.clocks bucket pt.2) side
 
-/-- Definition `Tight` in the `Actions` stage of [OpenAI2026Hirsch]. -/
+/-- Predicate that action row `act` is active in `mach.block.system` at `pt`. -/
 def Tight (act : mach.Action) := Sum.inr (.inr act) ∈ mach.block.system.active pt
 
-/-- Definition `Active` in the `Actions` stage of [OpenAI2026Hirsch]. -/
+/-- Predicate that some action row belonging to `bucket` is tight at `pt`. -/
 def Active (bucket : mach.Bucket) := ∃ act, mach.Tight pt act ∧ act.1 = bucket
 
-/-- Definition `selected` in the `Actions` stage of [OpenAI2026Hirsch]. -/
+/-- Scheduler rows at `pt` that are either tight ordinary rows or chosen by a tight action on
+the support of its resource row. -/
 def selected : Set mach.sched.Row :=
   {row | (mach.paint.color row = none ∧ mach.sched.block.slack row (mach.schedPt pt) = 0) ∨
     ∃ act, mach.Tight pt act ∧
       ∃ idx ∈ mach.cp.res.support (Action.trip mach act).res, mach.chosen act idx = row}
 
-/-- Theorem `continuous_reading` in the `Actions` stage of [OpenAI2026Hirsch]. -/
+/-- The bucket clock reading `mach.reading bucket` is a continuous function of `pt`. -/
 theorem continuous_reading (bucket : mach.Bucket) : Continuous (mach.reading bucket) :=
   mach.cp.continuous_time.comp
     ((mach.clocks bucket).continuous_of_finiteDimensional.comp continuous_snd)
 
-/-- Theorem `min_le_chosen` in the `Actions` stage of [OpenAI2026Hirsch]. -/
-theorem min_le_chosen (act : mach.Action) : mach.minimum act.1 pt ≤ mach.chosenVec act pt :=
+/-- For every action `act`, the minimum-slack vector is coordinatewise at most `chosenVec`. -/
+private theorem min_le_chosen (act : mach.Action) : mach.minimum act.1 pt ≤ mach.chosenVec act pt :=
   fun idx => mul_le_mul_of_nonneg_left (mach.paint.minimum_le _ _ (mach.chosen_group act idx))
     mach.positive.le
 
-/-- Theorem `tight_iff` in the `Actions` stage of [OpenAI2026Hirsch]. -/
-theorem tight_iff (act : mach.Action) :
+/-- An action `act` is tight at `pt` iff its coupler `combined` value vanishes on `chosenVec`. -/
+private theorem tight_iff (act : mach.Action) :
     mach.Tight pt act ↔
       mach.cp.combined (Action.trip mach act) (mach.clocks act.1 pt.2) (mach.chosenVec act pt) =
         0 := by
   rw [Tight, Blocking.tight, slack_eq]
 
-/-- Theorem `minimizing_action` in the `Actions` stage of [OpenAI2026Hirsch]. -/
-theorem minimizing_action (bucket : mach.Bucket) (tr : mach.Trip) :
+/-- For any bucket and triple `tr`, some `pick` makes the action row slack equal `cp.combined`
+at the minimum-slack vector `mach.minimum bucket pt`. -/
+private theorem minimizing_action (bucket : mach.Bucket) (tr : mach.Trip) :
     ∃ pick : mach.Picks bucket tr,
       mach.block.slack (.inr (.inr ⟨bucket, tr, pick⟩)) pt =
         mach.cp.combined tr (mach.clocks bucket pt.2) (mach.minimum bucket pt) := by
@@ -101,7 +127,7 @@ theorem minimizing_action (bucket : mach.Bucket) (tr : mach.Trip) :
 
 variable {pt}
 
-/-- Theorem `feasible_resource` in the `Actions` stage of [OpenAI2026Hirsch]. -/
+/-- At any feasible machine point `pt`, `mach.resource bucket pt` is feasible in `mach.cp.res`. -/
 theorem feasible_resource (hp : pt ∈ mach.block.system.body) (bucket : mach.Bucket) :
     mach.resource bucket pt ∈ mach.cp.res.system.body := by
   apply mach.cp.feasible_of_combined
@@ -110,7 +136,8 @@ theorem feasible_resource (hp : pt ∈ mach.block.system.body) (bucket : mach.Bu
   rw [← he]
   exact (mach.block.feasible pt).mp hp _
 
-/-- Theorem `floor_le` in the `Actions` stage of [OpenAI2026Hirsch]. -/
+/-- At any feasible machine point `pt`, every clock coordinate of `(bucket, side)` is at least
+`mach.floor bucket side pt.1`. -/
 theorem floor_le (hp : pt ∈ mach.block.system.body) (bucket : mach.Bucket) (side : Bool)
     (idx : mach.clock.prog.Coord) :
     mach.floor bucket side pt.1 ≤ mach.clocks bucket pt.2 side idx := by
@@ -120,7 +147,8 @@ theorem floor_le (hp : pt ∈ mach.block.system.body) (bucket : mach.Bucket) (si
   rw [he]
   exact (mach.block.mem_slice pt).mpr hp (.inr (.inl (bucket, side, piece, idx)))
 
-/-- Theorem `of_tight` in the `Actions` stage of [OpenAI2026Hirsch]. -/
+/-- A tight action at a feasible machine point forces its coupler triple to be `Active` at
+`mach.minimum` and its chosen slacks to attain `mach.minimum` on the resource row's support. -/
 theorem of_tight (hp : pt ∈ mach.block.system.body) {act : mach.Action} (ht : mach.Tight pt act) :
     mach.cp.Active (Action.trip mach act) (mach.clocks act.1 pt.2) (mach.minimum act.1 pt) ∧
       EqOn (mach.minimum act.1 pt) (mach.chosenVec act pt)
@@ -139,7 +167,8 @@ theorem of_tight (hp : pt ∈ mach.block.system.body) {act : mach.Action} (ht : 
   rw [he]
   exact hz
 
-/-- Theorem `tight_of_active` in the `Actions` stage of [OpenAI2026Hirsch]. -/
+/-- Any `Active` coupler triple at `(clocks, minimum)` lifts to a `Tight` action via a
+slack-minimizing pick. -/
 theorem tight_of_active (hp : pt ∈ mach.block.system.body) {bucket : mach.Bucket} {tr : mach.Trip}
     (ha : mach.cp.Active tr (mach.clocks bucket pt.2) (mach.minimum bucket pt)) :
     ∃ pick, mach.Tight pt ⟨bucket, tr, pick⟩ := by
@@ -148,7 +177,8 @@ theorem tight_of_active (hp : pt ∈ mach.block.system.body) {bucket : mach.Buck
     (mach.block.tight _ _).mpr
       (he.trans ((mach.cp.zero_iff _ (mach.feasible_resource hp _)).mpr ha))⟩
 
-/-- Theorem `resource_selected` in the `Actions` stage of [OpenAI2026Hirsch]. -/
+/-- The coordinate support of every active resource row at `mach.resource bucket pt` is
+represented in `bucket` by `mach.selected pt`. -/
 theorem resource_selected (hp : pt ∈ mach.block.system.body) {bucket : mach.Bucket} {row}
     (hr : row ∈ mach.cp.res.system.active (mach.resource bucket pt)) :
     mach.cp.res.support row ⊆ mach.paint.represented bucket (mach.selected pt) := by
@@ -157,7 +187,7 @@ theorem resource_selected (hp : pt ∈ mach.block.system.body) {bucket : mach.Bu
   intro idx hi
   exact ⟨_, Or.inr ⟨_, ht, idx, hi, rfl⟩, mach.chosen_group ⟨bucket, tr, pick⟩ idx⟩
 
-/-- Theorem `active_iff` in the `Actions` stage of [OpenAI2026Hirsch]. -/
+/-- A bucket is `Active` at `pt` iff it belongs to `mach.paint.touched (mach.selected pt)`. -/
 theorem active_iff {bucket : mach.Bucket} :
     mach.Active pt bucket ↔ bucket ∈ mach.paint.touched (mach.selected pt) := by
   constructor
@@ -169,17 +199,19 @@ theorem active_iff {bucket : mach.Bucket} :
     · exact ⟨act, ht,
       congrArg Prod.fst (Option.some.inj ((mach.chosen_group act coord).symm.trans hr))⟩
 
-/-- Definition `Controlled` in the `Actions` stage of [OpenAI2026Hirsch]. -/
+/-- Uniform scheduler slack control over `pt.1 ∈ [0, 1]`: every scheduler row has slack
+`> -tol` and every row in `mach.selected pt` has slack `< tol`. -/
 def Controlled (tol : ℝ) : Prop :=
   ∀ pt ∈ mach.block.system.body, pt.1 ∈ Icc (0 : ℝ) 1 →
     (∀ row, -tol < mach.sched.block.slack row (mach.schedPt pt)) ∧
       ∀ row ∈ mach.selected pt, mach.sched.block.slack row (mach.schedPt pt) < tol
 
-/-- Definition `Floors` in the `Actions` stage of [OpenAI2026Hirsch]. -/
+/-- All clock floor envelopes lie inside `[1, mach.cp.cap]` throughout `time ∈ [0, 1]`. -/
 def Floors : Prop := ∀ bucket side time, time ∈ Icc (0 : ℝ) 1 →
   mach.floor bucket side time ∈ Icc 1 mach.cp.cap
 
-/-- Theorem `controlled` in the `Actions` stage of [OpenAI2026Hirsch]. -/
+/-- Derives `mach.Controlled tol` from `mach.Floors` and a coupler resource-slack bound `bound`
+satisfying `bound < mach.scale * tol`. -/
 theorem controlled {bound tol : ℝ} (ht : 0 < tol) (hs : bound < mach.scale * tol)
     (hf : mach.Floors)
     (hb : ∀ vec slacks, (∀ side idx, 1 ≤ vec side idx) →

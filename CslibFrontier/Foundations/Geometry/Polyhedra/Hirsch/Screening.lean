@@ -10,18 +10,37 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.JointGates
 
 /-!
-# Hirsch construction: `Screening`
+# Composing reliable rules with screens and fresh coin layers
 
-Formalizes the `Screening` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Provides the inductive constructors for reliable coin-based filtering rules in [OpenAI2026Hirsch]:
+starting from the trivial rule `Rules.initial`, conjoining a threshold screen (`Rules.screen`),
+and joining a disjoint fresh raw bit layer (`Raw.join`) with extra barrier bits (`Rules.next`)
+while tracking the resulting `margin` and `loss` parameters.
 
 ## Main definitions
 
-* `initial`, `screen`, `Separate`, `join`, `next`.
+* `Cslib.Polyhedra.Hirsch.Layer.Coins.Rules.initial`: trivial rule with empty barriers and
+  always-true acceptance predicate.
+* `Cslib.Polyhedra.Hirsch.Layer.Coins.Rules.screen`: refines a rule by conjoining
+  `raw.pins.Screen thr (bad g)` into `ok`.
+* `Cslib.Polyhedra.Hirsch.Layer.Coins.Raw.Separate`,
+  `Cslib.Polyhedra.Hirsch.Layer.Coins.Raw.join`: pairwise disjointness of two `Raw` assignments and
+  their combined `Raw` assignment whose rate is the product of rates.
+* `Cslib.Polyhedra.Hirsch.Layer.Coins.Rules.next`: lifts a rule to `raw.join fresh hd` by adjoining
+  additional barrier bits.
 
 ## Main results
 
-* `initial_reliable`, `screen_pass`, `reliable_screen`, `join_success`, `join_given`, `next_pass`,
-  and 1 further entries.
+* `Cslib.Polyhedra.Hirsch.Layer.Coins.Rules.initial_reliable`: `Rules.initial` is reliable with
+  margin `1` and loss `0`.
+* `Cslib.Polyhedra.Hirsch.Layer.Coins.Rules.screen_pass`,
+  `Cslib.Polyhedra.Hirsch.Layer.Coins.Rules.reliable_screen`: screening shrinks `pass` and
+  preserves reliability with an additive loss of `(1 + 4 ^ K) * thr.value K`.
+* `Cslib.Polyhedra.Hirsch.Layer.Coins.Raw.join_success`: successes of `raw.join fresh hd` are the
+  intersection of successes of `raw` and `fresh`.
+* `Cslib.Polyhedra.Hirsch.Layer.Coins.Rules.next_pass`,
+  `Cslib.Polyhedra.Hirsch.Layer.Coins.Rules.reliable_next`: characterization of passing keys and
+  reliability preservation under joining a disjoint fresh layer with weight-bounded barriers.
 
 ## Implementation notes
 
@@ -48,14 +67,14 @@ variable {Bit I Z : Type*} [Fintype Bit] [DecidableEq Bit] [Fintype I]
 namespace Rules
 
 open Classical in
-/-- Definition `initial` in the `Screening` stage of [OpenAI2026Hirsch]. -/
+/-- Trivial filtering rule on `raw` with empty barrier sets and vacuous `ok` predicate. -/
 def initial (raw : coin.Raw I) : Rules raw where
   barriers _ := ∅
   separate _ _ := Finset.disjoint_empty_left _
   ok _ _ := True
 
 open Classical in
-/-- Theorem `initial_reliable` in the `Screening` stage of [OpenAI2026Hirsch]. -/
+/-- The initial rule is reliable with margin `1` and loss `0`. -/
 theorem initial_reliable (raw : coin.Raw I) (place : I → Z) (K : ℕ) :
     (initial raw).Reliable place K 1 0 := by
   refine ⟨one_pos, le_rfl, le_rfl, fun _ => by simp [initial, weight], ?_⟩
@@ -65,19 +84,21 @@ theorem initial_reliable (raw : coin.Raw I) (place : I → Z) (K : ℕ) :
 variable (rule : Rules raw) (thr : Thresholds K) (bad : I → Table Bit → Prop)
 
 open Classical in
-/-- Definition `screen` in the `Screening` stage of [OpenAI2026Hirsch]. -/
+/-- Strengthens `rule` by requiring `raw.pins.Screen thr (bad g)` in addition to `rule.ok g`. -/
 def screen : Rules raw :=
   { rule with ok := fun g x => rule.ok g x ∧ raw.pins.Screen thr (bad g) x }
 
 open Classical in
-/-- Theorem `screen_pass` in the `Screening` stage of [OpenAI2026Hirsch]. -/
+/-- Adding a screen can only shrink the set of passing keys. -/
 theorem screen_pass (x : Table Bit) : (rule.screen thr bad).pass x ⊆ rule.pass x := by
   intro g hg
   obtain ⟨hp, hb, hs, _⟩ := (mem ..).mp hg
   exact (mem ..).mpr ⟨hp, hb, hs⟩
 
 open Classical in
-/-- Theorem `reliable_screen` in the `Screening` stage of [OpenAI2026Hirsch]. -/
+/-- If `bad g` has conditional probability at most `thr.value 0` given any colocated key set of
+size at most `K`, then `rule.screen thr bad` preserves margin and adds
+`(1 + 4 ^ K) * thr.value K` to the loss bound. -/
 theorem reliable_screen (hr : rule.Reliable place K margin loss)
     (ignore : ∀ g s, s.card ≤ K → (∀ i ∈ s, place i = place g) →
       raw.pins.given (bad g) s ≤ thr.value 0) :
@@ -103,11 +124,12 @@ namespace Raw
 variable (raw fresh : coin.Raw I)
 
 open Classical in
-/-- Definition `Separate` in the `Screening` stage of [OpenAI2026Hirsch]. -/
+/-- Two `Raw` assignments use completely disjoint sets of coin coordinates across all keys. -/
 def Separate := ∀ i j, Disjoint (raw.bits i) (fresh.bits j)
 
 open Classical in
-/-- Definition `join` in the `Screening` stage of [OpenAI2026Hirsch]. -/
+/-- Combines two separate `Raw` assignments by taking the union of each key's bit sets and
+multiplying their activation rates. -/
 def join (hd : raw.Separate fresh) : coin.Raw I where
   bits i := raw.bits i ∪ fresh.bits i
   rate := raw.rate * fresh.rate
@@ -120,7 +142,7 @@ def join (hd : raw.Separate fresh) : coin.Raw I where
     exact ⟨⟨raw.unique i j h, hd i j⟩, ⟨(hd j i).symm, fresh.unique i j h⟩⟩
 
 open Classical in
-/-- Theorem `join_success` in the `Screening` stage of [OpenAI2026Hirsch]. -/
+/-- A key succeeds in `raw.join fresh hd` iff it succeeds in both `raw` and `fresh`. -/
 theorem join_success (hd : raw.Separate fresh) (x : Table Bit) :
     (raw.join fresh hd).pins.success x = raw.pins.success x ∩ fresh.pins.success x := by
   ext i
@@ -128,8 +150,9 @@ theorem join_success (hd : raw.Separate fresh) (x : Table Bit) :
   aesop
 
 open Classical in
-/-- Theorem `join_given` in the `Screening` stage of [OpenAI2026Hirsch]. -/
-theorem join_given (hd : raw.Separate fresh) (e : Table Bit → Prop)
+/-- An event that does not read any bits of `fresh` has the same conditional probability given
+`s` under `raw.join fresh hd` as under `raw`. -/
+private theorem join_given (hd : raw.Separate fresh) (e : Table Bit → Prop)
     (he : Reads (↑(fresh.bitsOf Finset.univ))ᶜ e) (s : Finset I) :
     (raw.join fresh hd).pins.given e s = raw.pins.given e s := by
   let A : Set Bit := ↑(fresh.bitsOf Finset.univ)
@@ -162,14 +185,16 @@ variable {fresh : coin.Raw I} (rule : Rules raw) (hd : raw.Separate fresh)
     Finset Bit) (sep : ∀ i j, Disjoint (rule.barriers i ∪ bars i) ((raw.join fresh hd).bits j))
 
 open Classical in
-/-- Definition `next` in the `Screening` stage of [OpenAI2026Hirsch]. -/
+/-- Extends `rule` to `raw.join fresh hd` by adjoining additional barrier bits `bars` while
+keeping the same `ok` predicate. -/
 def next : Rules (raw.join fresh hd) where
   barriers i := rule.barriers i ∪ bars i
   separate := sep
   ok := rule.ok
 
 open Classical in
-/-- Theorem `next_pass` in the `Screening` stage of [OpenAI2026Hirsch]. -/
+/-- A key passes `rule.next hd bars sep` iff it passes `rule`, succeeds in `fresh.pins`, and
+activates all extra barrier bits `bars g`. -/
 theorem next_pass (x : Table Bit) (g : I) :
     g ∈ (rule.next hd bars sep).pass x ↔
       g ∈ rule.pass x ∧ g ∈ fresh.pins.success x ∧ All (bars g) x := by
@@ -178,7 +203,8 @@ theorem next_pass (x : Table Bit) (g : I) :
   aesop
 
 open Classical in
-/-- Theorem `reliable_next` in the `Screening` stage of [OpenAI2026Hirsch]. -/
+/-- When `rule.ok` ignores all bits of `fresh` and each added barrier has weight at least
+`v ∈ (0, 1]`, `rule.next` is reliable with margin `margin * v` and unchanged loss. -/
 theorem reliable_next (hr : rule.Reliable place K margin loss)
     (hdep : ∀ g, Reads (↑(fresh.bitsOf Finset.univ))ᶜ (rule.ok g))
     {v : ℝ} (hv : 0 < v) (hv' : v ≤ 1) (hb : ∀ g, v ≤ coin.weight (bars g)) :

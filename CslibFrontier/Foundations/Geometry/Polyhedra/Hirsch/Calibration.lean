@@ -10,17 +10,38 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Growth
 
 /-!
-# Hirsch construction: `Calibration`
+# Asymptotic parameter calibration for `Dials`
 
-Formalizes the `Calibration` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Instantiates a one-parameter family of `Dials` (`Cslib.Polyhedra.Hirsch.Layer.Growth.Plan.dial`)
+from a minimal specification `Cslib.Polyhedra.Hirsch.Layer.Growth.Plan` (`K`, `h`, with `2 ≤ K`)
+using the exponential scale `Growth.E` of [OpenAI2026Hirsch]. Establishes exact scale identities
+and asymptotic growth orders for the derived error, key-weight, and collision parameters, proving
+the eventual `small` and `comparisons` inequalities needed for `Dials.Valid`.
 
 ## Main definitions
 
-* `exponent`, `Plan`, `T`, `N`, `rounds`, `dial`.
+* `Cslib.Polyhedra.Hirsch.Layer.Growth.exponent`: main exponent `100 * K * 3 ^ K + 2`.
+* `Cslib.Polyhedra.Hirsch.Layer.Growth.Plan`: minimal parameter plan `(K, h)` with `2 ≤ K`.
+* `Cslib.Polyhedra.Hirsch.Layer.Growth.Plan.T`, `Cslib.Polyhedra.Hirsch.Layer.Growth.Plan.N`,
+  `Cslib.Polyhedra.Hirsch.Layer.Growth.Plan.rounds`,
+  `Cslib.Polyhedra.Hirsch.Layer.Growth.Plan.dial`: derived exponent, barrier denominator, cycle
+  count, and calibrated `Dials` family indexed by `r : ℕ`.
 
 ## Main results
 
-* `two`, `large`, `npos`, `aval`, `umax`, `end_test`, and 10 further entries.
+* `Cslib.Polyhedra.Hirsch.Layer.Growth.Plan.two`,
+  `Cslib.Polyhedra.Hirsch.Layer.Growth.Plan.large`,
+  `Cslib.Polyhedra.Hirsch.Layer.Growth.Plan.npos`: elementary lower bounds on `p.K`, `p.T`, and
+  `p.N`.
+* `Cslib.Polyhedra.Hirsch.Layer.Growth.Plan.umax`,
+  `Cslib.Polyhedra.Hirsch.Layer.Growth.Plan.end_test`,
+  `Cslib.Polyhedra.Hirsch.Layer.Growth.Plan.lambda`,
+  `Cslib.Polyhedra.Hirsch.Layer.Growth.Plan.neg_lambda`,
+  `Cslib.Polyhedra.Hirsch.Layer.Growth.Plan.start`: exact `E r` evaluations and the base threshold
+  inequality `U ≤ tests.value 0`.
+* `Cslib.Polyhedra.Hirsch.Layer.Growth.Plan.small`,
+  `Cslib.Polyhedra.Hirsch.Layer.Growth.Plan.comparisons`: eventual per-stage error and
+  pair-collision inequalities as `r → ∞`.
 
 ## Implementation notes
 
@@ -39,41 +60,41 @@ open Filter
 
 namespace Cslib.Polyhedra.Hirsch.Layer.Growth
 
-/-- Definition `exponent` in the `Calibration` stage of [OpenAI2026Hirsch]. -/
+/-- Primary exponential scaling exponent `100 * K * 3 ^ K + 2` for cut arity `K`. -/
 def exponent (K : ℕ) := 100 * K * 3 ^ K + 2
 
-/-- `Plan` in the `Calibration` stage of [OpenAI2026Hirsch]. -/
+/-- Minimal specification `(K, h)` with `2 ≤ K` from which a family of `Dials` is calibrated. -/
 structure Plan where
-  /-- Field `K` of `Plan`. -/
+  /-- Cut-size parameter `K`. -/
   K : ℕ
-  /-- Field `h` of `Plan`. -/
+  /-- Number of refinement stages `h`. -/
   h : ℕ
-  /-- Field `enough` of `Plan`. -/
+  /-- Requirement that `2 ≤ K`. -/
   enough : 2 ≤ K
 
 namespace Plan
 
 variable (p : Plan)
 
-/-- Definition `T` in the `Calibration` stage of [OpenAI2026Hirsch]. -/
+/-- Primary exponent `exponent p.K` governing target probabilities and pin rates. -/
 def T := exponent p.K
-/-- Definition `N` in the `Calibration` stage of [OpenAI2026Hirsch]. -/
+/-- Barrier-exponent denominator `16 * (p.h + 1) * p.K`. -/
 def N := 16 * (p.h + 1) * p.K
-/-- Definition `rounds` in the `Calibration` stage of [OpenAI2026Hirsch]. -/
+/-- Contraction cycle count `p.N * (p.T + 1)` per stage. -/
 def rounds := p.N * (p.T + 1)
 
-/-- Theorem `two` in the `Calibration` stage of [OpenAI2026Hirsch]. -/
+/-- Real-cast lower bound `(2 : ℝ) ≤ p.K`. -/
 theorem two : (2 : ℝ) ≤ p.K := Nat.cast_le.mpr p.enough
 
-/-- Theorem `large` in the `Calibration` stage of [OpenAI2026Hirsch]. -/
+/-- Lower bound `100 * (p.K : ℝ) ≤ p.T`. -/
 theorem large : 100 * (p.K : ℝ) ≤ p.T := by
   have h := Nat.le_mul_of_pos_right (100 * p.K) (by positivity : 0 < 3 ^ p.K)
   exact_mod_cast (show 100 * p.K ≤ p.T by unfold T exponent; omega)
 
-/-- Theorem `npos` in the `Calibration` stage of [OpenAI2026Hirsch]. -/
+/-- Positivity `0 < p.N` of the barrier denominator. -/
 theorem npos : 0 < p.N := by have := p.enough; unfold N; positivity
 
-/-- Definition `dial` in the `Calibration` stage of [OpenAI2026Hirsch]. -/
+/-- Calibrated `Dials` configuration at scaling parameter `r : ℕ`. -/
 def dial (r : ℕ) : Dials where
   K := p.K
   a := 2 ^ r
@@ -91,48 +112,48 @@ def dial (r : ℕ) : Dials where
   theta := E r (-(p.T : ℝ) - 4 * p.K)
   gamma := E r (-1)
 
-/-- Theorem `aval` in the `Calibration` stage of [OpenAI2026Hirsch]. -/
-theorem aval (r : ℕ) : ((p.dial r).a : ℝ) = E r 1 := by simp [dial, one]
-/-- Theorem `umax` in the `Calibration` stage of [OpenAI2026Hirsch]. -/
+/-- Cast of `(p.dial r).a` equals `E r 1`. -/
+private theorem aval (r : ℕ) : ((p.dial r).a : ℝ) = E r 1 := by simp [dial, one]
+/-- Merged crude covering bound `(p.dial r).U` equals `E r (1 - p.T)`. -/
 theorem umax (r : ℕ) : (p.dial r).U = E r (1 - p.T) := by
   rw [Dials.U, p.aval]
   exact mul ..
-/-- Theorem `end_test` in the `Calibration` stage of [OpenAI2026Hirsch]. -/
+/-- Top screening threshold `(p.dial r).tests.value (p.dial r).K` equals `E r (-100 * p.K)`. -/
 theorem end_test (r : ℕ) : (p.dial r).tests.value (p.dial r).K = E r (-100 * p.K) := by
   simp [dial, thresholds]
-/-- Theorem `lambda` in the `Calibration` stage of [OpenAI2026Hirsch]. -/
+/-- Expresses `Real.exp (x * (p.dial r).L)` as `E r (x / p.N)`. -/
 theorem lambda (r : ℕ) (x : ℝ) : Real.exp (x * (p.dial r).L) = E r (x / p.N) := by
   unfold dial E
   congr 1
   ring
-/-- Theorem `neg_lambda` in the `Calibration` stage of [OpenAI2026Hirsch]. -/
+/-- Expresses `Real.exp (-(p.dial r).L)` as `E r (-1 / p.N)`. -/
 theorem neg_lambda (r : ℕ) : Real.exp (-(p.dial r).L) = E r (-1 / p.N) := by
   simpa using p.lambda r (-1)
 
-/-- Theorem `start` in the `Calibration` stage of [OpenAI2026Hirsch]. -/
+/-- For every `r`, the merged crude bound `(p.dial r).U` is at most `(p.dial r).tests.value 0`. -/
 theorem start (r : ℕ) : (p.dial r).U ≤ (p.dial r).tests.value 0 := by
   rw [p.umax]
   apply mono
   simp only [T, exponent, Nat.cast_add, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, Nat.sub_zero]
   linarith
 
-/-- Theorem `order_loss` in the `Calibration` stage of [OpenAI2026Hirsch]. -/
-theorem order_loss : Order (fun r => (p.dial r).loss) (-(p.T : ℝ) - 20 * p.K) := by
+/-- Asymptotic order `-p.T - 20 * p.K` for `(p.dial r).loss`. -/
+private theorem order_loss : Order (fun r => (p.dial r).loss) (-(p.T : ℝ) - 20 * p.K) := by
   exact (((Order.base (-32 * p.K)).scale (p.K + 1)).prod (Order.base (3 - p.T))).up (by
     linarith [p.two])
 
-/-- Theorem `order_key` in the `Calibration` stage of [OpenAI2026Hirsch]. -/
-theorem order_key : Order (fun r => (p.dial r).key) (-(p.T : ℝ) - 20 * p.K) := by
+/-- Asymptotic order `-p.T - 20 * p.K` for `(p.dial r).key`. -/
+private theorem order_key : Order (fun r => (p.dial r).key) (-(p.T : ℝ) - 20 * p.K) := by
   have h := (Order.const 1).add ((Order.base (-32 * p.K)).up (by linarith [p.two]))
   exact (h.prod (Order.base (-2 * p.T))).up (by linarith [p.large, p.two])
 
-/-- Theorem `order_beta` in the `Calibration` stage of [OpenAI2026Hirsch]. -/
-theorem order_beta : Order (fun r => (p.dial r).beta) (-2 * p.T - 10 * p.K) :=
+/-- Asymptotic order `-2 * p.T - 10 * p.K` for `(p.dial r).beta`. -/
+private theorem order_beta : Order (fun r => (p.dial r).beta) (-2 * p.T - 10 * p.K) :=
   (((Order.base (3 - p.T)).scale 2).prod ((p.order_key.add p.order_loss).scale p.K)).up (by
     linarith [p.two])
 
-/-- Theorem `order_err` in the `Calibration` stage of [OpenAI2026Hirsch]. -/
-theorem order_err : Order (fun r => (p.dial r).err) (-(p.T : ℝ) - 2 * p.K) := by
+/-- Asymptotic order `-p.T - 2 * p.K` for the straddler bound `(p.dial r).err`. -/
+private theorem order_err : Order (fun r => (p.dial r).err) (-(p.T : ℝ) - 2 * p.K) := by
   have hf : Order (fun r => Board.Ledger.factor (p.dial r).a p.h) 2 := by
     have h := (Order.base 1).scale 4
     have hh := (((h.prod h).scale p.h).scale 9).up (by norm_num : (1 : ℝ) + 1 ≤ 2)
@@ -141,15 +162,15 @@ theorem order_err : Order (fun r => (p.dial r).err) (-(p.T : ℝ) - 2 * p.K) := 
       Nat.cast_mul, Nat.cast_ofNat, aval] using hsum
   exact ((hf.power p.K).prod (Order.base (-(p.T : ℝ) - 4 * p.K))).up (by linarith)
 
-/-- Theorem `order_error` in the `Calibration` stage of [OpenAI2026Hirsch]. -/
-theorem order_error (k : ℕ) : Order (fun r => (p.dial r).error k) (-(p.T : ℝ) - 1) := by
+/-- Asymptotic order `-p.T - 1` for the stage-`k` extraction error `(p.dial r).error k`. -/
+private theorem order_error (k : ℕ) : Order (fun r => (p.dial r).error k) (-(p.T : ℝ) - 1) := by
   have hK : (p.K : ℝ) ≠ 0 := by linarith [p.two]
   have h : Order (fun r => (p.dial r).U) (1 - p.T) := by simp only [umax]; exact Order.base _
   have hh := (h.scale ((p.dial 0).capacity k)).prod ((Order.base (-4 / p.K)).power p.K)
   exact (hh.up (by rw [div_mul_cancel₀ _ hK]; linarith)).add
     ((p.order_loss.scale (p.K + 1)).up (by linarith [p.two]))
 
-/-- Theorem `small` in the `Calibration` stage of [OpenAI2026Hirsch]. -/
+/-- Eventually in `r`, the stage-`k` combined error terms are at most `(p.dial r).t / 4`. -/
 theorem small (k : ℕ) : ∀ᶠ r : ℕ in atTop,
     let u := p.dial r
     2 * u.p + u.error k + u.err + u.K * u.p * u.M ≤ u.t / 4 := by
@@ -165,7 +186,7 @@ theorem small (k : ℕ) : ∀ᶠ r : ℕ in atTop,
   dsimp only
   linarith
 
-/-- Theorem `comparisons` in the `Calibration` stage of [OpenAI2026Hirsch]. -/
+/-- Eventually in `r`, `p.dial r` satisfies the `compare`, `discard`, and `rare` inequalities. -/
 theorem comparisons : ∀ᶠ r : ℕ in atTop, let u := p.dial r
     3 * u.beta < u.theta ^ 2 ∧ u.key + u.loss ≤ u.theta ∧ u.err ≤ u.t / 32 := by
   have hb := (p.order_beta.scale 3).lt (y := (-(p.T : ℝ) - 4 * p.K) * 2) (by linarith [p.two])

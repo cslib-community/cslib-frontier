@@ -11,18 +11,35 @@ public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Scheduler
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Elimination
 
 /-!
-# Hirsch construction: `RedSlacks`
+# Minimum colored slacks, row picks, and uniform slack bounds
 
-Formalizes the `RedSlacks` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Establishes positivity and support-equality properties of monotone `Blocking` rows, derives a
+uniform two-sided bound on resource slacks along active rows of a `Coupler`
+(`Coupler.slack_bound`), and defines the per-coordinate minimum slack `Coloring.minimum` across
+each color class together with finite row-selection tuples (`Coloring.Pick`, `Coloring.picked`).
+Proves midpoint concavity of `Coloring.minimum`, existence of slack-minimizing picks, and an upper
+bound on the number of picks.
 
 ## Main definitions
 
-* `minimum`, `Pick`, `picked`.
+* `Cslib.Polyhedra.Hirsch.Coloring.minimum`: minimum slack over all rows in `paint.group bucket idx`
+  at spacetime point `pt`.
+* `Cslib.Polyhedra.Hirsch.Coloring.Pick`, `Cslib.Polyhedra.Hirsch.Coloring.picked`: finite type of
+  color-class row selections on a client coordinate subset `coords`, extended to all coordinates.
 
 ## Main results
 
-* `eqOn_of_coeff_eq`, `support_nonempty`, `strict_pos`, `support_bound`, `slack_bound`,
-  `minimum_le`, `minimum_concave`, `minimizing`, and 1 further theorems.
+* `Cslib.Polyhedra.Hirsch.Blocking.eqOn_of_coeff_eq`,
+  `Cslib.Polyhedra.Hirsch.Blocking.support_nonempty`,
+  `Cslib.Polyhedra.Hirsch.Blocking.strict_pos`: support equality from equal monotone evaluations,
+  nonemptiness of row supports, and strict positivity on strictly positive vectors.
+* `Cslib.Polyhedra.Hirsch.Coupler.slack_bound`: uniform lower bound on all resource slacks and
+  upper bound on resource slacks supported by active resource rows when clock coordinates are `≥ 1`.
+* `Cslib.Polyhedra.Hirsch.Coloring.minimum_le`,
+  `Cslib.Polyhedra.Hirsch.Coloring.minimum_concave`,
+  `Cslib.Polyhedra.Hirsch.Coloring.minimizing`, `Cslib.Polyhedra.Hirsch.Coloring.card_pick`:
+  lower-bound property, midpoint concavity, attainment by a `Pick`, and cardinality bound for
+  `Pick`.
 
 ## Implementation notes
 
@@ -45,7 +62,8 @@ namespace Blocking
 
 variable {Coord Row : Type*} [Finite Coord] (block : Blocking Coord Row)
 
-/-- Theorem `eqOn_of_coeff_eq` in the `RedSlacks` stage of [OpenAI2026Hirsch]. -/
+/-- If `first ≤ last` coordinatewise and `block.coeff row first = block.coeff row last`, then
+`first` and `last` agree on `block.support row`. -/
 theorem eqOn_of_coeff_eq {first last : Vec Coord} (row : Row) (hle : first ≤ last)
     (he : block.coeff row first = block.coeff row last) : EqOn first last (block.support row) := by
   let := Fintype.ofFinite Coord
@@ -54,14 +72,14 @@ theorem eqOn_of_coeff_eq {first last : Vec Coord} (row : Row) (hle : first ≤ l
     mul_le_mul_of_nonneg_left (hle idx) (block.weight_nonneg row idx))).mp he
   exact fun idx hi => mul_left_cancel₀ (block.weight_pos hi).ne' (hh idx (Finset.mem_univ _))
 
-/-- Theorem `support_nonempty` in the `RedSlacks` stage of [OpenAI2026Hirsch]. -/
+/-- Every row of a finite-coordinate blocking system has nonempty coordinate support. -/
 theorem support_nonempty (row : Row) : (block.support row).Nonempty := by
   by_contra hn
   have he : block.coeff row 1 = block.coeff row 0 :=
     block.local_eq row (fun idx hi => (hn ⟨idx, hi⟩).elim)
   simp [(block.positive row).ne'] at he
 
-/-- Theorem `strict_pos` in the `RedSlacks` stage of [OpenAI2026Hirsch]. -/
+/-- Every blocking row functional evaluates strictly positively on any strictly positive vector. -/
 theorem strict_pos (row : Row) {vec : Vec Coord} (hp : ∀ idx, 0 < vec idx) :
     0 < block.coeff row vec := by
   let := Fintype.ofFinite Coord
@@ -70,8 +88,9 @@ theorem strict_pos (row : Row) {vec : Vec Coord} (hp : ∀ idx, 0 < vec idx) :
   exact Finset.sum_pos' (fun other _ => mul_nonneg (block.weight_nonneg row other) (hp other).le)
     ⟨idx, Finset.mem_univ _, mul_pos (block.weight_pos hi) (hp idx)⟩
 
-/-- Theorem `support_bound` in the `RedSlacks` stage of [OpenAI2026Hirsch]. -/
-theorem support_bound [Finite Row] (hu : block.UnitWeights) (floor roof : ℝ) :
+/-- Under `UnitWeights` with finite rows, vectors bounded below by `floor` satisfy a uniform
+upper bound on `block.support row` whenever `block.coeff row vec ≤ roof`. -/
+private theorem support_bound [Finite Row] (hu : block.UnitWeights) (floor roof : ℝ) :
     ∃ bound, ∀ vec : Vec Coord, (∀ idx, floor ≤ vec idx) →
       ∀ row, block.coeff row vec ≤ roof → ∀ idx ∈ block.support row, vec idx ≤ bound := by
   obtain ⟨bound, hb⟩ := (Set.finite_range
@@ -97,7 +116,9 @@ namespace Coupler
 variable {Coord Row Resource ResRow : Type*} [Fintype Row] [Finite Resource] [Finite ResRow]
   (cp : Coupler Coord Row Resource ResRow)
 
-/-- Theorem `slack_bound` in the `RedSlacks` stage of [OpenAI2026Hirsch]. -/
+/-- Produces a positive constant `bound` such that for any unit-floored clocks and feasible
+`cp.resPt vec slacks`, all resource slacks are `≥ -bound` and slacks on the support of any active
+resource row are `≤ bound`. -/
 theorem slack_bound : ∃ bound > 0, ∀ vec slacks, (∀ side idx, 1 ≤ vec side idx) →
     cp.resPt vec slacks ∈ cp.res.system.body →
     (∀ idx, -bound ≤ slacks idx) ∧ ∀ row ∈ cp.res.system.active (cp.resPt vec slacks),
@@ -139,18 +160,18 @@ instance (idx : client.Coord) : Nonempty (paint.group bucket idx) :=
 
 instance (idx : client.Coord) : Fintype (paint.group bucket idx) := Fintype.ofFinite _
 
-/-- Definition `minimum` in the `RedSlacks` stage of [OpenAI2026Hirsch]. -/
+/-- Minimum spacetime slack at `pt` over all rows in color class `paint.group bucket idx`. -/
 def minimum (pt : Timed pkg.prog.Coord) (idx : client.Coord) : ℝ :=
   Finset.univ.inf' Finset.univ_nonempty (fun row : paint.group bucket idx => pkg.block.slack row pt)
 
-/-- Theorem `minimum_le` in the `RedSlacks` stage of [OpenAI2026Hirsch]. -/
+/-- `paint.minimum bucket pt idx` is at most the slack of every row in `paint.group bucket idx`. -/
 theorem minimum_le (pt : Timed pkg.prog.Coord) {idx row} (hr : row ∈ paint.group bucket idx) :
     paint.minimum bucket pt idx ≤ pkg.block.slack row pt := by
   unfold minimum
   exact Finset.inf'_le (fun src : paint.group bucket idx => pkg.block.slack src pt)
     (Finset.mem_univ ⟨row, hr⟩)
 
-/-- Theorem `minimum_concave` in the `RedSlacks` stage of [OpenAI2026Hirsch]. -/
+/-- The minimum color-class slack `paint.minimum bucket · idx` is midpoint-concave in spacetime. -/
 theorem minimum_concave (first last : Timed pkg.prog.Coord) (idx : client.Coord) :
     (paint.minimum bucket first idx + paint.minimum bucket last idx) / 2 ≤
       paint.minimum bucket ((1 / 2 : ℝ) • (first + last)) idx := by
@@ -160,7 +181,7 @@ theorem minimum_concave (first last : Timed pkg.prog.Coord) (idx : client.Coord)
     map_smul, map_add, smul_eq_mul]
   linarith
 
-/-- Definition `Pick` in the `RedSlacks` stage of [OpenAI2026Hirsch]. -/
+/-- A selection choosing one row from `paint.group bucket idx` for each `idx ∈ coords`. -/
 def Pick (coords : Set client.Coord) := (idx : coords) → paint.group bucket idx.val
 
 instance (coords : Set client.Coord) : Fintype (paint.Pick bucket coords) := by
@@ -168,13 +189,15 @@ instance (coords : Set client.Coord) : Fintype (paint.Pick bucket coords) := by
   unfold Pick
   infer_instance
 
-/-- Definition `picked` in the `RedSlacks` stage of [OpenAI2026Hirsch]. -/
+/-- Extends a `pick : paint.Pick bucket coords` to all client coordinates by choosing an
+arbitrary group representative outside `coords`. -/
 def picked {coords : Set client.Coord} (pick : paint.Pick bucket coords) (idx : client.Coord) :
     paint.group bucket idx :=
   open Classical in
   if hi : idx ∈ coords then pick ⟨idx, hi⟩ else Classical.arbitrary _
 
-/-- Theorem `minimizing` in the `RedSlacks` stage of [OpenAI2026Hirsch]. -/
+/-- At any spacetime point `pt`, there exists a `Pick` on `coords` attaining
+`paint.minimum bucket pt idx` for every `idx ∈ coords`. -/
 theorem minimizing (coords : Set client.Coord) (pt : Timed pkg.prog.Coord) :
     ∃ pick : paint.Pick bucket coords, ∀ idx ∈ coords,
       pkg.block.slack (paint.picked bucket pick idx) pt = paint.minimum bucket pt idx := by
@@ -184,7 +207,8 @@ theorem minimizing (coords : Set client.Coord) (pt : Timed pkg.prog.Coord) :
   refine ⟨fun idx => pick idx.val, fun idx hi => ?_⟩
   simpa [picked, hi, minimum] using (hp idx).symm
 
-/-- Theorem `card_pick` in the `RedSlacks` stage of [OpenAI2026Hirsch]. -/
+/-- If each color class has size at most `bound`, then `paint.Pick bucket coords` has cardinality
+at most `bound ^ coords.ncard`. -/
 theorem card_pick (coords : Set client.Coord) {bound : ℕ}
     (hb : ∀ idx, (paint.group bucket idx).ncard ≤ bound) :
     Fintype.card (paint.Pick bucket coords) ≤ bound ^ coords.ncard := by

@@ -8,21 +8,39 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Normalization
-public import CslibFrontier.Foundations.Geometry.Polyhedra.RegularSystem
 
 /-!
-# Hirsch construction: `Restriction`
+# Coordinate weights and subspace restrictions of blocking systems
 
-Formalizes the `Restriction` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Extracts the nonnegative coordinate weights (`Blocking.weight`) and linear expansion
+(`Blocking.expand`, `Blocking.local_eq`) of row functionals in a `Cslib.Polyhedra.Hirsch.Blocking`
+system, and defines the restriction `Blocking.restriction` to a coordinate subset `usable` keeping
+all rows supported inside `usable` (`Blocking.retained`). Shows that every restricted system is
+pointed (`Blocking.pointed`) and admits small right-hand side perturbations making a masked
+near-feasible point feasible with prescribed nearly tight rows active
+(`Blocking.perturb_restriction`).
 
 ## Main definitions
 
-* `mask`, `weight`, `retained`, `restriction`.
+* `Cslib.Polyhedra.Hirsch.mask`: zeroes out coordinates outside a subset `usable`, mapping into
+  `supported usable`.
+* `Cslib.Polyhedra.Hirsch.Blocking.weight`: coefficient of `block.coeff row` on basis vector
+  `Pi.single idx 1`.
+* `Cslib.Polyhedra.Hirsch.Blocking.retained`: rows whose coordinate support is contained in
+  `usable`.
+* `Cslib.Polyhedra.Hirsch.Blocking.restriction`: `InequalitySystem` on `supported usable` indexed
+  by `block.retained usable` with right-hand side `rhs`.
 
 ## Main results
 
-* `weight_nonneg`, `weight_pos`, `support_proj`, `expand`, `local_eq`, `coeff_mask`, `pointed`,
-  `perturb_restriction`.
+* `Cslib.Polyhedra.Hirsch.Blocking.weight_nonneg`, `Cslib.Polyhedra.Hirsch.Blocking.weight_pos`,
+  `Cslib.Polyhedra.Hirsch.Blocking.support_proj`: nonnegativity of weights, strict positivity on
+  `support`, and singleton support of scaled projections.
+* `Cslib.Polyhedra.Hirsch.Blocking.expand`, `Cslib.Polyhedra.Hirsch.Blocking.local_eq`: finite
+  weight expansion of `block.coeff row` and locality on `block.support row`.
+* `Cslib.Polyhedra.Hirsch.Blocking.pointed`: every restricted system has trivial lineality space.
+* `Cslib.Polyhedra.Hirsch.Blocking.perturb_restriction`: perturbs the time-slice right-hand side
+  within `tol` so `mask usable pt.2` is feasible and activates every retained row in `selected`.
 
 ## Implementation notes
 
@@ -43,7 +61,7 @@ namespace Cslib.Polyhedra.Hirsch
 
 variable {Coord Row : Type*}
 
-/-- Definition `mask` in the `Restriction` stage of [OpenAI2026Hirsch]. -/
+/-- Zero out coordinates of `vec` outside `usable` to obtain a vector in `supported usable`. -/
 def mask (usable : Set Coord) (vec : Vec Coord) : supported usable :=
   open Classical in
   ⟨fun idx => if idx ∈ usable then vec idx else 0, fun idx hh => by simp [hh]⟩
@@ -52,12 +70,12 @@ namespace Blocking
 
 variable (block : Blocking Coord Row)
 
-/-- Definition `weight` in the `Restriction` stage of [OpenAI2026Hirsch]. -/
+/-- Coefficient of coordinate `idx` in the linear functional `block.coeff row`. -/
 def weight (row : Row) (idx : Coord) : ℝ :=
   open Classical in
   block.coeff row (Pi.single idx 1)
 
-/-- Theorem `weight_nonneg` in the `Restriction` stage of [OpenAI2026Hirsch]. -/
+/-- Every coordinate weight of a monotone blocking row is nonnegative. -/
 theorem weight_nonneg (row : Row) (idx : Coord) : 0 ≤ block.weight row idx := by
   classical
   unfold weight
@@ -67,18 +85,18 @@ theorem weight_nonneg (row : Row) (idx : Coord) : 0 ≤ block.weight row idx := 
   simp only [Pi.zero_apply, Pi.single_apply]
   split <;> norm_num
 
-/-- Theorem `weight_pos` in the `Restriction` stage of [OpenAI2026Hirsch]. -/
+/-- Coordinates in `block.support row` have strictly positive weight in `row`. -/
 theorem weight_pos {row : Row} {idx : Coord} (hi : idx ∈ block.support row) :
     0 < block.weight row idx := lt_of_le_of_ne (block.weight_nonneg row idx) (Ne.symm hi)
 
-/-- Theorem `support_proj` in the `Restriction` stage of [OpenAI2026Hirsch]. -/
+/-- A nonzero scalar multiple of `LinearMap.proj idx` has singleton support `{idx}`. -/
 theorem support_proj {row : Row} {idx : Coord} {scale : ℝ} (hs : scale ≠ 0)
     (he : block.coeff row = scale • LinearMap.proj idx) : block.support row = {idx} := by
   classical
   ext other
   simp [support, he, hs, Pi.single_apply, eq_comm]
 
-/-- Theorem `expand` in the `Restriction` stage of [OpenAI2026Hirsch]. -/
+/-- Expands `block.coeff row vec` as the finite weighted sum of coordinates `vec idx`. -/
 theorem expand [Fintype Coord] (row : Row) (vec : Vec Coord) :
     block.coeff row vec = ∑ idx, block.weight row idx * vec idx := by
   classical
@@ -93,7 +111,7 @@ theorem expand [Fintype Coord] (row : Row) (vec : Vec Coord) :
 
 variable [Finite Coord]
 
-/-- Theorem `local_eq` in the `Restriction` stage of [OpenAI2026Hirsch]. -/
+/-- `block.coeff row` depends only on coordinates in `block.support row`. -/
 theorem local_eq (row : Row) {first last : Vec Coord} (hh : EqOn first last (block.support row)) :
     block.coeff row first = block.coeff row last := by
   let := Fintype.ofFinite Coord
@@ -105,25 +123,27 @@ theorem local_eq (row : Row) {first last : Vec Coord} (hh : EqOn first last (blo
   · have he : block.weight row idx = 0 := not_ne_iff.mp hi
     rw [he, zero_mul, zero_mul]
 
-/-- Theorem `coeff_mask` in the `Restriction` stage of [OpenAI2026Hirsch]. -/
-theorem coeff_mask (row : Row) (vec : Vec Coord) {usable : Set Coord}
+/-- Masking `vec` onto a superset `usable` of `block.support row` preserves `block.coeff row`. -/
+private theorem coeff_mask (row : Row) (vec : Vec Coord) {usable : Set Coord}
     (hh : block.support row ⊆ usable) : block.coeff row (mask usable vec).val =
       block.coeff row vec := by
   apply block.local_eq
   intro idx hi
   simp [mask, hh hi]
 
-/-- Definition `retained` in the `Restriction` stage of [OpenAI2026Hirsch]. -/
+/-- The set of rows whose coordinate support is contained in `usable`. -/
 def retained (usable : Set Coord) : Set Row := {row | block.support row ⊆ usable}
 
-/-- Definition `restriction` in the `Restriction` stage of [OpenAI2026Hirsch]. -/
+/-- Spatial inequality system on `supported usable` formed by restricting rows in
+`block.retained usable` with right-hand side `rhs`. -/
 def restriction (usable : Set Coord) (rhs : Row → ℝ) :
     InequalitySystem (supported usable) (block.retained usable) where
   normal row := (block.coeff row).domRestrict (supported usable)
   rhs row := rhs row
 
 omit [Finite Coord] in
-/-- Theorem `pointed` in the `Restriction` stage of [OpenAI2026Hirsch]. -/
+/-- Every restricted inequality system `block.restriction usable rhs` is pointed (its global
+lineality space is `⊥`). -/
 theorem pointed (usable : Set Coord) (rhs : Row → ℝ) :
     (block.restriction usable rhs).directions univ = ⊥ := by
   apply le_bot_iff.mp
@@ -142,7 +162,8 @@ theorem pointed (usable : Set Coord) (rhs : Row → ℝ) :
     exact (mul_eq_zero.mp hz).resolve_left hs.ne'
   · exact dir.property idx hi
 
-/-- Theorem `perturb_restriction` in the `Restriction` stage of [OpenAI2026Hirsch]. -/
+/-- Perturbs `(block.slice pt.1).rhs` by less than `tol` so `mask usable pt.2` is feasible in
+`block.restriction usable rhs` and makes every retained row of `selected` active. -/
 theorem perturb_restriction {pt : Timed Coord} {tol : ℝ} (ht : 0 < tol)
     (usable : Set Coord) (selected : Set Row)
     (hf : ∀ row, -tol < block.slack row pt)

@@ -10,17 +10,22 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Law
 
 /-!
-# Hirsch construction: `Hitting`
+# Hitting sets for product probability laws
 
-Formalizes the `Hitting` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Defines the hitting-set property `Cslib.Polyhedra.Hirsch.Layer.Law.Hits` for a family of
+`(2 * c) ^ h` tuples in `Fin h → Ω` against arbitrary coordinatewise events of marginal probability
+at least `c⁻¹`, and proves (`Cslib.Polyhedra.Hirsch.Layer.Law.many_samples`) that such a hitting
+family exists for all sufficiently large heights `h` whenever `0 < c`.
 
 ## Main definitions
 
-* `Hits`.
+* `Cslib.Polyhedra.Hirsch.Layer.Law.Hits`: a family of `(2 * c) ^ h` length-`h` tuples hits every
+  product set `∏ i, P i` whose coordinates each have `p`-probability at least `c⁻¹`.
 
 ## Main results
 
-* `many_samples`.
+* `Cslib.Polyhedra.Hirsch.Layer.Law.many_samples`: for any finite law `p` and `0 < c`, a hitting
+  sample `p.Hits c h sample` exists for all sufficiently large `h`.
 
 ## Implementation notes
 
@@ -42,11 +47,13 @@ namespace Cslib.Polyhedra.Hirsch.Layer.Law
 
 variable {Ω : Type*} [Fintype Ω] (p : Law Ω) (c : ℕ)
 
-/-- Definition `Hits` in the `Hitting` stage of [OpenAI2026Hirsch]. -/
+/-- A family of `(2 * c) ^ h` tuples of length `h` hits every coordinatewise family `P : Fin h →
+Set Ω` whose marginal `p`-probabilities are all at least `c⁻¹`. -/
 def Hits (h : ℕ) (sample : Fin ((2 * c) ^ h) → Fin h → Ω) : Prop :=
   ∀ P : Fin h → Set Ω, (∀ i, (c : ℝ)⁻¹ ≤ p.prob (· ∈ P i)) → ∃ j, ∀ i, sample j i ∈ P i
 
-/-- Theorem `many_samples` in the `Hitting` stage of [OpenAI2026Hirsch]. -/
+/-- For any finite law `p` and `0 < c`, a `(2 * c) ^ h`-sized hitting sample for `p.copies h`
+exists for all sufficiently large `h`. -/
 theorem many_samples (hc : 0 < c) :
     ∀ᶠ h : ℕ in atTop, ∃ sample, p.Hits c h sample := by
   have ht : Tendsto (fun h : ℕ => (h : ℝ) / (2 : ℝ) ^ h * Fintype.card Ω) atTop (𝓝 0) := by

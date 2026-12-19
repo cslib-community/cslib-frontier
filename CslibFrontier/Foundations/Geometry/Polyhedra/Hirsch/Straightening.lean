@@ -11,18 +11,34 @@ public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.ClockTransfer
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Windows
 
 /-!
-# Hirsch construction: `Straightening`
+# Midpoint concavity and chord straightening across overlays
 
-Formalizes the `Straightening` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Establishes the chord-straightening transfer step of [OpenAI2026Hirsch]: on any segment whose
+midpoint is active in a machine bucket, both the clock image and the resource image are affine in
+time and midpoint-concave in space (`Cslib.Polyhedra.Hirsch.ConcaveMid`). Combining this with a
+normalized multi-window `Cslib.Polyhedra.Hirsch.Overlay` and `Blocking.two_chords` turns a package
+crossing bound of `2 * cost + 1` into a `Transfer` lower bound of `cost` across every work window.
 
 ## Main definitions
 
-* `avg`, `ConcaveMid`, `Overlay`, `make`, `Rows`, `block`.
+* `Cslib.Polyhedra.Hirsch.avg`: midpoint `(1 / 2) • (first + last)` of two points in a real vector
+  space.
+* `Cslib.Polyhedra.Hirsch.ConcaveMid`: midpoint-affinity in time and midpoint-concavity in space
+  for a triple of `Timed` points.
+* `Cslib.Polyhedra.Hirsch.Overlay`, `Cslib.Polyhedra.Hirsch.Overlay.make`,
+  `Cslib.Polyhedra.Hirsch.Overlay.Rows`, `Cslib.Polyhedra.Hirsch.Overlay.block`: normalized package
+  overlay across `count` windows of a given `Kind`, with its row index type and blocking system.
 
 ## Main results
 
-* `avg_mem`, `Placement.decode_mid`, `readings_mid`, `clock_mid`, `resource_mid`, `unit`,
-  `influence`, `transfer`.
+* `Cslib.Polyhedra.Hirsch.Machine.clock_mid`, `Cslib.Polyhedra.Hirsch.Machine.resource_mid`:
+  `ConcaveMid` holds for `Machine.clockImage` and `Machine.resource` whenever the segment midpoint
+  is active in the bucket.
+* `Cslib.Polyhedra.Hirsch.Overlay.unit`, `Cslib.Polyhedra.Hirsch.Overlay.influence`: the overlay
+  blocking system has unit weights and active copy rows localize time to their influence zones.
+* `Cslib.Polyhedra.Hirsch.Overlay.transfer`: lifts a crossing bound of `2 * cost + 1` on
+  `pkg.region limit` to a `Transfer` lower bound of `cost` across each work window
+  `[Windows.start idx, Windows.stop idx]`.
 
 ## Implementation notes
 
@@ -41,21 +57,22 @@ open Set
 
 namespace Cslib.Polyhedra.Hirsch
 
-/-- Definition `avg` in the `Straightening` stage of [OpenAI2026Hirsch]. -/
+/-- Midpoint `(1 / 2) • (first + last)` of two vectors in a real vector space. -/
 def avg {Space : Type*} [AddCommGroup Space] [Module ℝ Space] (first last : Space) :=
   (1 / 2 : ℝ) • (first + last)
 
-/-- Theorem `avg_mem` in the `Straightening` stage of [OpenAI2026Hirsch]. -/
-theorem avg_mem {Space : Type*} [AddCommGroup Space] [Module ℝ Space] (first last : Space) :
+/-- The midpoint `avg first last` lies in the open segment between `first` and `last`. -/
+private theorem avg_mem {Space : Type*} [AddCommGroup Space] [Module ℝ Space] (first last : Space) :
     avg first last ∈ openSegment ℝ first last :=
   ⟨1 / 2, 1 / 2, by norm_num, by norm_num, by norm_num, (smul_add ..).symm⟩
 
-/-- Definition `ConcaveMid` in the `Straightening` stage of [OpenAI2026Hirsch]. -/
+/-- `mid` has time equal to the midpoint of `first` and `last`, and spatial coordinates at least
+the coordinatewise average of `first.2` and `last.2`. -/
 def ConcaveMid {Coord : Type*} (first mid last : Timed Coord) : Prop :=
   mid.1 = (first.1 + last.1) / 2 ∧ avg first.2 last.2 ≤ mid.2
 
-/-- Theorem `Placement.decode_mid` in the `Straightening` stage of [OpenAI2026Hirsch]. -/
-theorem Placement.decode_mid {Coord Index : Type*} (place : Placement Index) (bound : ℝ)
+/-- Decoding through `Placement.decode` preserves the `ConcaveMid` relation. -/
+private theorem Placement.decode_mid {Coord Index : Type*} (place : Placement Index) (bound : ℝ)
     (idx : Index)
     {first mid last : Timed Coord} (hm : ConcaveMid first mid last) :
     ConcaveMid (place.decode bound idx first) (place.decode bound idx mid)
@@ -78,8 +95,10 @@ namespace Machine
 
 variable (mach : Machine) {first last : mach.Point} {bucket : mach.Bucket}
 
-/-- Theorem `readings_mid` in the `Straightening` stage of [OpenAI2026Hirsch]. -/
-theorem readings_mid (hf : first ∈ mach.block.system.body) (hl : last ∈ mach.block.system.body)
+/-- When the midpoint of two feasible machine points is active in `bucket`, both `mach.reading` and
+the coupler clock readings are affine at the midpoint. -/
+private theorem readings_mid (hf : first ∈ mach.block.system.body) (hl
+    : last ∈ mach.block.system.body)
     (ha : mach.Active (avg first last) bucket) :
     mach.reading bucket (avg first last) =
       (mach.reading bucket first + mach.reading bucket last) / 2 ∧
@@ -94,7 +113,8 @@ theorem readings_mid (hf : first ∈ mach.block.system.body) (hl : last ∈ mach
   exact mach.cp.affine_read act.2.1 (by simp [avg, map_smul, map_add])
     (mach.of_tight hf he.1).1.1 (mach.of_tight hp ht).1.1 (mach.of_tight hl he.2).1.1
 
-/-- Theorem `clock_mid` in the `Straightening` stage of [OpenAI2026Hirsch]. -/
+/-- `mach.clockImage bucket side` satisfies `ConcaveMid` on any feasible segment whose midpoint is
+active in `bucket`. -/
 theorem clock_mid (hf : first ∈ mach.block.system.body) (hl : last ∈ mach.block.system.body)
     (ha : mach.Active (avg first last) bucket) (side : Bool) :
     ConcaveMid (mach.clockImage bucket side first) (mach.clockImage bucket side (avg first last))
@@ -106,7 +126,8 @@ theorem clock_mid (hf : first ∈ mach.block.system.body) (hl : last ∈ mach.bl
     Pi.add_apply, smul_eq_mul]
   ring
 
-/-- Theorem `resource_mid` in the `Straightening` stage of [OpenAI2026Hirsch]. -/
+/-- `mach.resource bucket` satisfies `ConcaveMid` on any feasible segment whose midpoint is active
+in `bucket`. -/
 theorem resource_mid (hf : first ∈ mach.block.system.body) (hl : last ∈ mach.block.system.body)
     (ha : mach.Active (avg first last) bucket) :
     ConcaveMid (mach.resource bucket first) (mach.resource bucket (avg first last))
@@ -127,42 +148,46 @@ theorem resource_mid (hf : first ∈ mach.block.system.body) (hl : last ∈ mach
 
 end Machine
 
-/-- `Overlay` in the `Straightening` stage of [OpenAI2026Hirsch]. -/
+/-- A package overlaid onto `count` disjoint windows of kind `kind`, bundled with a positive
+envelope bound valid for `|time| ≤ cap`. -/
 structure Overlay (pkg : Package) (count : ℕ) (kind : Kind) (cap : ℝ) where
-  /-- Field `countPos` of `Overlay`. -/
+  /-- Number of windows is strictly positive. -/
   countPos : 0 < count
-  /-- Field `bound` of `Overlay`. -/
+  /-- Uniform bound on raw overlay row evaluations for `|time| ≤ cap`. -/
   bound : ℝ
-  /-- Field `positive` of `Overlay`. -/
+  /-- Envelope bound is strictly positive. -/
   positive : 0 < bound
-  /-- Field `bounded` of `Overlay`. -/
+  /-- Placement boundedness certificate for `pkg.block.normalize` over `[-cap, cap]`. -/
   bounded : (Windows.place countPos kind).Bounded pkg.block.normalize cap bound
 
 namespace Overlay
 
 variable {pkg : Package} {count : ℕ} {kind : Kind} {cap : ℝ}
 
-/-- Definition `make` in the `Straightening` stage of [OpenAI2026Hirsch]. -/
+/-- Construct an `Overlay` for `pkg` by choosing a positive envelope bound from
+`Placement.bounded`. -/
 def make (pkg : Package) (hc : 0 < count) (kind : Kind) (cap : ℝ) : Overlay pkg count kind cap :=
   let hh := (Windows.place hc kind).bounded pkg.block.normalize cap
   ⟨hc, hh.choose, hh.choose_spec.1, hh.choose_spec.2⟩
 
 variable (over : Overlay pkg count kind cap)
 
-/-- Definition `Rows` in the `Straightening` stage of [OpenAI2026Hirsch]. -/
+/-- Row index type of the `count`-window overlay of `pkg`. -/
 abbrev Rows (pkg : Package) (count : ℕ) := Placement.Rows (Fin count) pkg.prog.Coord pkg.Row
 
-/-- Definition `block` in the `Straightening` stage of [OpenAI2026Hirsch]. -/
+/-- Blocking system obtained by overlaying `pkg.block.normalize` across `count` windows of `kind`.
+-/
 def block : Blocking pkg.prog.Coord (Rows pkg count) :=
   letI : Nonempty (Fin count) := Fin.pos_iff_nonempty.mp over.countPos
   (Windows.place over.countPos kind).overlay pkg.block.normalize over.bound
 
-/-- Theorem `unit` in the `Straightening` stage of [OpenAI2026Hirsch]. -/
+/-- The overlaid blocking system `over.block` has unit coordinate weights. -/
 theorem unit : over.block.UnitWeights := by
   let : Nonempty (Fin count) := Fin.pos_iff_nonempty.mp over.countPos
   exact Placement.unit _ _ pkg.block.unit_normalize _
 
-/-- Theorem `influence` in the `Straightening` stage of [OpenAI2026Hirsch]. -/
+/-- An active copy row `Sum.inl (idx, row)` at a feasible point with `|pt.1| ≤ cap` forces `pt.1`
+into the `idx`-th influence zone. -/
 theorem influence {pt : Timed pkg.prog.Coord} (ht : |pt.1| ≤ cap)
     (hp : pt ∈ over.block.system.body) {idx row}
       (ha : Sum.inl (idx, row) ∈ over.block.system.active pt) :
@@ -170,7 +195,9 @@ theorem influence {pt : Timed pkg.prog.Coord} (ht : |pt.1| ≤ cap)
   let : Nonempty (Fin count) := Fin.pos_iff_nonempty.mp over.countPos
   exact Placement.copy_influence _ _ pkg.block.unit_normalize over.positive over.bounded ht hp ha
 
-/-- Theorem `transfer` in the `Straightening` stage of [OpenAI2026Hirsch]. -/
+/-- Chord-straightening transfer theorem: a midpoint-concave map landing in `over.block.admissible`
+lifts a crossing bound of `2 * cost + 1` on `pkg.region limit` to a `Transfer` lower bound of
+`cost` across `[Windows.start idx, Windows.stop idx]`. -/
 theorem transfer {Coord : Type*} {region : Set (Timed Coord)}
     (read : Timed Coord → ℝ) (hc : Continuous read) (image : Timed Coord → Timed pkg.prog.Coord)
     (htime : ∀ pt, (image pt).1 = read pt) {phase : Set ℝ} {limit cost : ℕ}

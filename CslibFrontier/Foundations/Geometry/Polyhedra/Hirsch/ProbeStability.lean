@@ -11,18 +11,40 @@ public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Generic
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Scheduler
 
 /-!
-# Hirsch construction: `ProbeStability`
+# Openness and perturbation stability of scheduler probes
 
-Formalizes the `ProbeStability` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Studies generic right-hand side perturbations of restricted blocking systems attached to a
+`Cslib.Polyhedra.Hirsch.Coloring`, distinguishing perturbations of colored ("red") rows alone
+(`Coloring.vary true`) from full perturbations (`Coloring.vary false`). Bridges vertex-level
+viability (`Coloring.VertexTest`) to open pattern-level viability (`Coloring.PatternTest`) and
+combined `Coloring.Good` right-hand sides, proving that `Good` is open (`Coloring.open_good`),
+implies `Coloring.Probe` on open neighborhoods (`Coloring.probe_of_good`), and can be achieved
+simultaneously across finitely many base slices by an arbitrarily small shift
+(`Coloring.perturb_probes`).
 
 ## Main definitions
 
-* `Retained`, `vary`, `restrictMap`, `Generic`, `VertexTest`, `PatternTest`, `Good`.
+* `Cslib.Polyhedra.Hirsch.Coloring.Retained`: subtype of rows of `pkg` retained by `usable`.
+* `Cslib.Polyhedra.Hirsch.Coloring.vary`, `Cslib.Polyhedra.Hirsch.Coloring.restrictMap`:
+  perturbation mask (zeroing uncolored rows when `redOnly = true`) and its restriction to
+  `Retained pkg usable`.
+* `Cslib.Polyhedra.Hirsch.Coloring.Generic`: genericity of `rhs` relative to `restrictMap` across
+  every coordinate subset `usable`.
+* `Cslib.Polyhedra.Hirsch.Coloring.VertexTest`, `Cslib.Polyhedra.Hirsch.Coloring.PatternTest`:
+  viability of represented client coordinates at vertices and along determining active-row patterns
+  for all viable `usable`.
+* `Cslib.Polyhedra.Hirsch.Coloring.Good`: conjunction of `PatternTest` and full-perturbation
+  `Generic false`.
 
 ## Main results
 
-* `restrict_surjective`, `open_generic`, `generic_vary`, `open_pattern`, `pattern_of_red`,
-  `open_good`, `probe_of_good`, `perturb_probes`.
+* `Cslib.Polyhedra.Hirsch.Coloring.vary_all`: `paint.vary false` is the identity map.
+* `Cslib.Polyhedra.Hirsch.Coloring.open_good`: `{rhs | paint.Good bucket rhs}` is open.
+* `Cslib.Polyhedra.Hirsch.Coloring.probe_of_good`: `Good` on the `tol`-ball around a time slice
+  yields `paint.Probe bucket time tol`.
+* `Cslib.Polyhedra.Hirsch.Coloring.perturb_probes`: given `VertexTest` under small nonnegative
+  red-only raises across finitely many base slices, there is an `eps`-small full shift `delta`
+  making every shifted slice `Good`.
 
 ## Implementation notes
 
@@ -44,28 +66,30 @@ namespace Cslib.Polyhedra.Hirsch.Coloring
 
 variable {pkg : Package} {client : Program} {buckets : ℕ} (paint : Coloring pkg client buckets)
 
-/-- Definition `Retained` in the `ProbeStability` stage of [OpenAI2026Hirsch]. -/
+/-- Subtype of rows of `pkg` whose coordinate support is contained in `usable`. -/
 abbrev Retained (pkg : Package) (usable : Set pkg.prog.Coord) := ↥(pkg.block.retained usable)
 
 /-- Fintype instance on retained rows. -/
 local instance (usable : Set pkg.prog.Coord) : Fintype (Retained pkg usable) := Fintype.ofFinite _
 
-/-- Definition `vary` in the `ProbeStability` stage of [OpenAI2026Hirsch]. -/
+/-- Linear mask on right-hand side perturbations that zeroes uncolored rows when `redOnly` is
+`true` and acts as the identity when `redOnly` is `false`. -/
 def vary (redOnly : Bool) : (pkg.Row → ℝ) →ₗ[ℝ] (pkg.Row → ℝ) :=
   open Classical in
   LinearMap.pi fun row => if redOnly ∧ paint.color row = none then 0 else LinearMap.proj row
 
-/-- Definition `restrictMap` in the `ProbeStability` stage of [OpenAI2026Hirsch]. -/
+/-- Composition of `paint.vary redOnly` with restriction to the retained rows of `usable`. -/
 def restrictMap (usable : Set pkg.prog.Coord) (redOnly : Bool) :=
   (LinearMap.funLeft ℝ ℝ (Subtype.val : Retained pkg usable → pkg.Row)).comp (paint.vary redOnly)
 
 open Classical in
+/-- With `redOnly = false`, `paint.vary` leaves every perturbation `delta` unchanged. -/
 @[simp] theorem vary_all (delta : pkg.Row → ℝ) : paint.vary false delta = delta := by
   ext row
   simp [vary]
 
-/-- Theorem `restrict_surjective` in the `ProbeStability` stage of [OpenAI2026Hirsch]. -/
-theorem restrict_surjective (usable : Set pkg.prog.Coord) : Function.Surjective
+/-- Full perturbations (`redOnly = false`) restrict surjectively onto `Retained pkg usable → ℝ`. -/
+private theorem restrict_surjective (usable : Set pkg.prog.Coord) : Function.Surjective
     (paint.restrictMap usable false) := by
   classical
   intro values
@@ -73,13 +97,14 @@ theorem restrict_surjective (usable : Set pkg.prog.Coord) : Function.Surjective
   ext row
   simp [restrictMap]
 
-/-- Definition `Generic` in the `ProbeStability` stage of [OpenAI2026Hirsch]. -/
+/-- `rhs` is generic relative to `paint.restrictMap usable redOnly` for every coordinate subset
+`usable`. -/
 def Generic (redOnly : Bool) (rhs : pkg.Row → ℝ) : Prop :=
   ∀ usable,
     (pkg.block.restriction usable 0).Generic (paint.restrictMap usable redOnly) (rhs ∘ Subtype.val)
 
-/-- Theorem `open_generic` in the `ProbeStability` stage of [OpenAI2026Hirsch]. -/
-theorem open_generic (redOnly : Bool) : IsOpen {rhs | paint.Generic redOnly rhs} := by
+/-- The set of `Generic redOnly` right-hand sides is open. -/
+private theorem open_generic (redOnly : Bool) : IsOpen {rhs | paint.Generic redOnly rhs} := by
   unfold Generic
   rw [ofPred_forall]
   apply isOpen_iInter_of_finite
@@ -87,8 +112,10 @@ theorem open_generic (redOnly : Bool) : IsOpen {rhs | paint.Generic redOnly rhs}
   exact ((pkg.block.restriction usable 0).open_generic _).preimage
     (continuous_pi fun idx => continuous_apply idx.val)
 
-/-- Theorem `generic_vary` in the `ProbeStability` stage of [OpenAI2026Hirsch]. -/
-theorem generic_vary {Index : Type*} [Finite Index] (base : Index → pkg.Row → ℝ) (redOnly : Bool) :
+/-- Shifts `delta` making `base idx + paint.vary redOnly delta` simultaneously `Generic redOnly`
+for all `idx` in a finite index set form a dense set. -/
+private theorem generic_vary {Index : Type*} [Finite Index] (base : Index → pkg.Row → ℝ)
+    (redOnly : Bool) :
     Dense {delta | ∀ idx, paint.Generic redOnly (base idx + paint.vary redOnly delta)} := by
   apply And.right
   apply generic_all
@@ -98,22 +125,25 @@ theorem generic_vary {Index : Type*} [Finite Index] (base : Index → pkg.Row �
   exact (pkg.block.restriction usable 0).generic_assign (paint.restrictMap usable redOnly)
     (base idx ∘ Subtype.val)
 
-/-- Definition `VertexTest` in the `ProbeStability` stage of [OpenAI2026Hirsch]. -/
+/-- Every extreme point of every viable restriction `pkg.block.restriction usable rhs` represents
+a viable set of client coordinates in `bucket`. -/
 def VertexTest (bucket : Fin buckets) (rhs : pkg.Row → ℝ) : Prop :=
   ∀ usable, pkg.prog.viable usable →
     let sys := pkg.block.restriction usable rhs
     ∀ pt ∈ sys.body.extremePoints ℝ,
       client.viable (paint.represented bucket (Subtype.val '' sys.active pt))
 
-/-- Definition `PatternTest` in the `ProbeStability` stage of [OpenAI2026Hirsch]. -/
+/-- Every nonempty determining active-row pattern `rows` of a viable restriction
+`pkg.block.restriction usable rhs` represents a viable client coordinate set in `bucket`. -/
 def PatternTest (bucket : Fin buckets) (rhs : pkg.Row → ℝ) : Prop :=
   ∀ usable, pkg.prog.viable usable → ∀ rows : Set (Retained pkg usable),
     (pkg.block.restriction usable 0).directions rows = ⊥ →
     ((pkg.block.restriction usable rhs).locus rows).Nonempty →
     client.viable (paint.represented bucket (Subtype.val '' rows))
 
-/-- Theorem `open_pattern` in the `ProbeStability` stage of [OpenAI2026Hirsch]. -/
-theorem open_pattern (bucket : Fin buckets) : IsOpen {rhs | paint.PatternTest bucket rhs} := by
+/-- The set of right-hand sides satisfying `paint.PatternTest bucket` is open. -/
+private theorem open_pattern (bucket : Fin buckets) : IsOpen
+    {rhs | paint.PatternTest bucket rhs} := by
   apply isOpen_iff_mem_nhds.mpr
   intro rhs hp
   apply eventually_all.mpr
@@ -125,8 +155,10 @@ theorem open_pattern (bucket : Fin buckets) : IsOpen {rhs | paint.PatternTest bu
     with other hh hv rows hd hn
   exact hp usable hv rows hd (hh rows hd hn)
 
-/-- Theorem `pattern_of_red` in the `ProbeStability` stage of [OpenAI2026Hirsch]. -/
-theorem pattern_of_red {bucket : Fin buckets} {rhs : pkg.Row → ℝ} (hg : paint.Generic true rhs)
+/-- Under red-only genericity `paint.Generic true rhs`, `VertexTest` upgrades to `PatternTest`
+because every colored active row at a vertex is forced into any determining subpattern. -/
+private theorem pattern_of_red {bucket : Fin buckets} {rhs : pkg.Row → ℝ} (hg
+    : paint.Generic true rhs)
     (hv : paint.VertexTest bucket rhs) : paint.PatternTest bucket rhs := by
   classical
   rintro usable hu rows hd ⟨point, hp, hs⟩
@@ -154,15 +186,17 @@ theorem pattern_of_red {bucket : Fin buckets} {rhs : pkg.Row → ℝ} (hg : pain
   rw [he]
   exact hv usable hu point hvertex
 
-/-- Definition `Good` in the `ProbeStability` stage of [OpenAI2026Hirsch]. -/
+/-- A right-hand side is `Good` for `bucket` when it satisfies both `PatternTest bucket` and
+full-perturbation genericity `Generic false`. -/
 def Good (bucket : Fin buckets) (rhs : pkg.Row → ℝ) := paint.PatternTest bucket rhs ∧
     paint.Generic false rhs
 
-/-- Theorem `open_good` in the `ProbeStability` stage of [OpenAI2026Hirsch]. -/
+/-- The set of right-hand sides satisfying `paint.Good bucket` is open. -/
 theorem open_good (bucket : Fin buckets) : IsOpen {rhs | paint.Good bucket rhs} :=
   (paint.open_pattern bucket).inter (paint.open_generic false)
 
-/-- Theorem `probe_of_good` in the `ProbeStability` stage of [OpenAI2026Hirsch]. -/
+/-- If every `tol`-perturbation of the time-`time` slice right-hand side is `Good` for `bucket`,
+then `paint.Probe bucket time tol` holds. -/
 theorem probe_of_good {bucket : Fin buckets} {time tol : ℝ}
     (hh : ∀ rhs, (∀ row, |rhs row - (pkg.block.slice time).rhs row| < tol) →
       paint.Good bucket rhs) :
@@ -172,7 +206,9 @@ theorem probe_of_good {bucket : Fin buckets} {time tol : ℝ}
   refine ⟨(hg usable).regular (paint.restrict_surjective usable), fun hu pt hp => ?_⟩
   exact ht usable hu _ ((InequalitySystem.vertex_iff hp.1).mp hp) ⟨pt, hp.1, Subset.rfl⟩
 
-/-- Theorem `perturb_probes` in the `ProbeStability` stage of [OpenAI2026Hirsch]. -/
+/-- If every small nonnegative red-only raise satisfies `VertexTest (bucket idx)` across a finite
+family `base`, then some `eps`-small shift `delta` makes every `base idx + delta` satisfy
+`Good (bucket idx)`. -/
 theorem perturb_probes {Index : Type*} [Finite Index] (base : Index → pkg.Row → ℝ)
     (bucket : Index → Fin buckets) {eps : ℝ} (he : 0 < eps)
     (hv : ∀ delta : pkg.Row → ℝ, (∀ row, 0 ≤ delta row ∧ delta row < eps) →

@@ -10,18 +10,23 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Pruning
 
 /-!
-# Hirsch construction: `Span`
+# Size, bank acceptance, and row-span bounds for assembled packages
 
-Formalizes the `Span` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
-
-## Main definitions
-
-* `schedSupport`, `clockSupport`.
+Bounds the coordinate count (`Assembly.package_size`), program-bank membership
+(`Assembly.package_accepts`), and ancestor-closure row span (`Assembly.package_span`) of the pruned
+package `asm.package` in [OpenAI2026Hirsch]. Overlaying preserves row span (`Overlay.span`), and
+each action row's support decomposes into one scheduler support (span at most `5 * span`) and two
+clock supports (span at most `span` each), giving a uniform span bound of `max bound (7 * span)`.
 
 ## Main results
 
-* `Program.closure_mono`, `Program.closure_union`, `Package.singleton_span`, `Overlay.span`,
-  `span_image`, `action_span`, `package_size`, `package_accepts`, and 1 further theorems.
+* `Cslib.Polyhedra.Hirsch.Overlay.span`: overlaying a package preserves its upper bound on row span.
+* `Cslib.Polyhedra.Hirsch.Assembly.package_size`: `asm.package.size` equals
+  `sch.pkg.size + buckets * 2 * clock.size`.
+* `Cslib.Polyhedra.Hirsch.Assembly.package_accepts`: if `bank` accepts both `sch.pkg.prog` and
+  `clock.prog`, then `bank` accepts `asm.package.prog`.
+* `Cslib.Polyhedra.Hirsch.Assembly.package_span`: if `sch.pkg` has span `≤ bound` and both `clock`
+  and `res` have span `≤ span`, then every row of `asm.package` has span `≤ max bound (7 * span)`.
 
 ## Implementation notes
 
@@ -32,7 +37,7 @@ Ported from `OAI.Geometry.Hirsch.Span` of [OpenAI2026Hirsch] (source revision `3
 * [OpenAI2026Hirsch]
 -/
 
-@[expose] public section
+public section
 
 noncomputable section
 
@@ -40,27 +45,29 @@ open Set
 
 namespace Cslib.Polyhedra.Hirsch
 
-/-- Theorem `Program.closure_mono` in the `Span` stage of [OpenAI2026Hirsch]. -/
-theorem Program.closure_mono (prog : Program) : Monotone prog.closure :=
+/-- Ancestor closure `prog.closure` is monotone under set inclusion. -/
+private theorem Program.closure_mono (prog : Program) : Monotone prog.closure :=
   fun _ _ hh _ hx => by
     obtain ⟨idx, hi, ha⟩ := mem_iUnion₂.mp hx
     exact mem_iUnion₂.mpr ⟨idx, hh hi, ha⟩
 
-/-- Theorem `Program.closure_union` in the `Span` stage of [OpenAI2026Hirsch]. -/
-theorem Program.closure_union (prog : Program) (first last : Set prog.Coord) :
+/-- Ancestor closure distributes over binary unions. -/
+private theorem Program.closure_union (prog : Program) (first last : Set prog.Coord) :
     prog.closure (first ∪ last) = prog.closure first ∪ prog.closure last := by
   ext idx
   simp only [closure, mem_iUnion, mem_union]
   aesop
 
-/-- Theorem `Package.singleton_span` in the `Span` stage of [OpenAI2026Hirsch]. -/
-theorem Package.singleton_span (pkg : Package) {span : ℕ} (hs : ∀ row, pkg.span row ≤ span)
+/-- If every row of `pkg` has span at most `span`, then the closure of any singleton coordinate has
+cardinality at most `span`. -/
+private theorem Package.singleton_span (pkg : Package) {span : ℕ} (hs : ∀ row, pkg.span row ≤ span)
     (idx : pkg.prog.Coord) : (pkg.prog.closure {idx}).ncard ≤ span := by
   obtain ⟨row, weight, hw, he⟩ := pkg.block.individual idx
   rw [← pkg.block.support_proj hw.ne' he]
   exact hs row
 
-/-- Theorem `Overlay.span` in the `Span` stage of [OpenAI2026Hirsch]. -/
+/-- Every row of an `Overlay` has ancestor-closure support of cardinality at most the span bound of
+the underlying package `pkg`. -/
 theorem Overlay.span {pkg : Package} {count kind cap} (over : Overlay pkg count kind cap)
     {bound : ℕ} (hh : ∀ row, pkg.span row ≤ bound) (row : Rows pkg count) :
     (pkg.prog.closure (over.block.support row)).ncard ≤ bound := by
@@ -75,24 +82,26 @@ namespace Machine
 
 variable (mach : Machine)
 
-/-- Theorem `span_image` in the `Span` stage of [OpenAI2026Hirsch]. -/
-theorem span_image (slot : mach.Slot) (src : Set (mach.parts slot).prog.Coord) :
+/-- Embedding a coordinate set into a single machine slot preserves the cardinality of its ancestor
+closure. -/
+private theorem span_image (slot : mach.Slot) (src : Set (mach.parts slot).prog.Coord) :
     (mach.prog.closure (mach.insertCoord slot '' src)).ncard =
       ((mach.parts slot).prog.closure src).ncard := by
   unfold prog insertCoord
   rw [Program.join_closure, ncard_image_of_injective _ sigma_mk_injective]
 
-/-- Definition `schedSupport` in the `Span` stage of [OpenAI2026Hirsch]. -/
-def schedSupport (act : mach.Action) :=
+/-- Scheduler coordinates appearing in the support of action `act` via its chosen resource rows. -/
+private def schedSupport (act : mach.Action) :=
   ⋃ idx ∈ mach.cp.res.support (Machine.Action.trip mach act).res,
     mach.sched.block.support (mach.chosen act idx)
 
-/-- Definition `clockSupport` in the `Span` stage of [OpenAI2026Hirsch]. -/
-def clockSupport (act : mach.Action) (side : Bool) :=
+/-- Clock coordinates on `side` appearing in the support of action `act`. -/
+private def clockSupport (act : mach.Action) (side : Bool) :=
   ((Machine.Action.trip mach act).side side).elim ∅ (mach.cp.clock side).support
 
-/-- Theorem `action_span` in the `Span` stage of [OpenAI2026Hirsch]. -/
-theorem action_span (act : mach.Action) :
+/-- The ancestor-closure span of an action row is bounded by the sum of its scheduler support span
+and its two clock support spans. -/
+private theorem action_span (act : mach.Action) :
     (mach.prog.closure (mach.block.support (.inr (.inr act)))).ncard ≤
       (mach.sched.prog.closure (mach.schedSupport act)).ncard +
       (mach.clock.prog.closure (mach.clockSupport act false)).ncard +
@@ -125,21 +134,22 @@ variable {clock res : Package} {count buckets labels windows : ℕ} [NeZero coun
   {ep : Episodes count} {sch : Schedule res.prog ep buckets labels}
   (asm : Assembly clock res sch windows)
 
-/-- Theorem `package_size` in the `Span` stage of [OpenAI2026Hirsch]. -/
+/-- The coordinate count of `asm.package` is `sch.pkg.size + buckets * 2 * clock.size`. -/
 theorem package_size : asm.package.size = sch.pkg.size + buckets * 2 * clock.size := by
   change (Package.join asm.machine.parts).size = _
   rw [Package.join_size, Fintype.sum_option]
   change sch.pkg.size + ∑ _ : Fin buckets × Bool, clock.size = _
   simp
 
-/-- Theorem `package_accepts` in the `Span` stage of [OpenAI2026Hirsch]. -/
+/-- Any program bank accepting both `sch.pkg.prog` and `clock.prog` accepts `asm.package.prog`. -/
 theorem package_accepts {bank : Bank} (hs : bank.accepts sch.pkg.prog)
     (hc : bank.accepts clock.prog) :
     bank.accepts asm.package.prog := by
   apply bank.join
   rintro (_ | pair) <;> assumption
 
-/-- Theorem `package_span` in the `Span` stage of [OpenAI2026Hirsch]. -/
+/-- Every row of `asm.package` has span at most `max bound (7 * span)` when `sch.pkg` has span at
+most `bound` and both `clock` and `res` have span at most `span`. -/
 theorem package_span {span bound : ℕ} (hs : ∀ row, sch.pkg.span row ≤ bound)
     (hc : ∀ row, clock.span row ≤ span) (hr : ∀ row, res.span row ≤ span)
     (row : asm.package.Row) : asm.package.span row ≤ max bound (7 * span) := by

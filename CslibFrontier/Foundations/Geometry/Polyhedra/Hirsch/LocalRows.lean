@@ -10,18 +10,27 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Stencil
 
 /-!
-# Hirsch construction: `LocalRows`
+# Local stencil feasibility and motion blocking
 
-Formalizes the `LocalRows` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Translates satisfaction of a module's standard stencil inequalities
+(`Cslib.Polyhedra.Hirsch.Layer.Standard`) into the `SampleData.Prices` feasibility conditions,
+inactive-branch terminal bounds, and annihilation of admissible `SampleData.Motion` impulses along
+tight stencil rows in [OpenAI2026Hirsch].
 
 ## Main definitions
 
-* `Standard`.
+* `Cslib.Polyhedra.Hirsch.Layer.Standard`: satisfaction of all standard stencil inequalities at a
+  module for a given shift `D` and active branch `b`.
 
 ## Main results
 
-* `Standard.lower`, `Standard.prices`, `Standard.first`, `cost_mul`, `Standard.second`,
-  `standard_stops`.
+* `Cslib.Polyhedra.Hirsch.Layer.Standard.lower`: width lower bound `D / 2 ≤ W i l x`.
+* `Cslib.Polyhedra.Hirsch.Layer.Standard.prices`: derives `data.Prices` for adjusted widths and
+  shifted prices from `Standard` and expanded coarse cuts.
+* `Cslib.Polyhedra.Hirsch.Layer.Standard.first`, `Cslib.Polyhedra.Hirsch.Layer.Standard.second`:
+  lower bounds on first- and second-kind terminal sums for inactive branches `d ≠ b`.
+* `Cslib.Polyhedra.Hirsch.Layer.standard_stops`: any standard stencil row tight at `x` annihilates
+  the impulse of a `data.Motion` when active-branch terminal sums are strictly positive.
 
 ## Implementation notes
 
@@ -43,15 +52,17 @@ open Forest
 variable {I : Type*} {L V B : ℕ} {code : Bundles L V} {par : Parameters code}
   {data : SampleData par} {D : ℝ} {b : Fin B} {i : I} {x : Space I B V}
 
-/-- Definition `Standard` in the `LocalRows` stage of [OpenAI2026Hirsch]. -/
+/-- A point `x` satisfies all standard stencil inequalities at module `i` for shift `D` and active
+branch `b`. -/
 def Standard (data : SampleData par) (D : ℝ) (b : Fin B) (i : I) (x : Space I B V) :=
   ∀ r, bound data D b r ≤ standard par i r x
 
-/-- Theorem `Standard.lower` in the `LocalRows` stage of [OpenAI2026Hirsch]. -/
+/-- Every width coordinate of a `Standard` point satisfies `D / 2 ≤ W i l x`. -/
 theorem Standard.lower (hs : Standard data D b i x) (l : Fin V) : D / 2 ≤ W i l x :=
   hs (.inl (none, false, l))
 
-/-- Theorem `Standard.prices` in the `LocalRows` stage of [OpenAI2026Hirsch]. -/
+/-- A `Standard` point whose adjusted widths satisfy `Expanded data.cuts par.M` satisfies
+`data.Prices` at the adjusted widths and shifted prices `P i l x - D`. -/
 theorem Standard.prices (hs : Standard data D b i x)
     (hc : Expanded data.cuts par.M (adjusted data D (widths i x))) :
     data.Prices (adjusted data D (widths i x)) (fun l => P i l x - D) := by
@@ -67,7 +78,8 @@ theorem Standard.prices (hs : Standard data D b i x)
     rw [bid_formula]
     exact sub_nonpos.mpr (hs (.inr (.inr e)))
 
-/-- Theorem `Standard.first` in the `LocalRows` stage of [OpenAI2026Hirsch]. -/
+/-- For every inactive branch `d ≠ b`, the first-kind terminal sum at `x` bounds the adjusted
+width from above. -/
 theorem Standard.first (hs : Standard data D b i x) (l : Fin V) (d : Fin B) (hd : d ≠ b) :
     W i l x - D / 2 - data.shift ≤ W i l x + terminal i d (false, l) x - D := by
   have hh := hs (.inl (some d, false, l))
@@ -75,13 +87,15 @@ theorem Standard.first (hs : Standard data D b i x) (l : Fin V) (d : Fin B) (hd 
   unfold terminal
   linarith
 
-/-- Theorem `cost_mul` in the `LocalRows` stage of [OpenAI2026Hirsch]. -/
-theorem cost_mul (data : SampleData par) (p : Values V) (l : Fin V) :
+/-- Multiplies `SampleData.cost` by `par.eps`, giving
+`par.eps * data.cost p l = p l + par.eps * data.child`. -/
+private theorem cost_mul (data : SampleData par) (p : Values V) (l : Fin V) :
     par.eps * data.cost p l = p l + par.eps * data.child := by
   unfold SampleData.cost
   field_simp [par.epos.ne']
 
-/-- Theorem `Standard.second` in the `LocalRows` stage of [OpenAI2026Hirsch]. -/
+/-- For every inactive branch `d ≠ b`, the second-kind terminal sum at `x` is at least
+`par.eps * (data.cost (fun l => P i l x - D) l + par.lam)`. -/
 theorem Standard.second (hs : Standard data D b i x) (l : Fin V) (d : Fin B) (hd : d ≠ b) :
     par.eps * (data.cost (fun l => P i l x - D) l + par.lam) ≤
       P i l x + terminal i d (true, l) x - D := by
@@ -91,7 +105,8 @@ theorem Standard.second (hs : Standard data D b i x) (l : Fin V) (d : Fin B) (hd
   unfold terminal
   linarith
 
-/-- Theorem `standard_stops` in the `LocalRows` stage of [OpenAI2026Hirsch]. -/
+/-- When active-branch terminal sums are strictly positive, every standard stencil row tight at
+`x` vanishes on the impulse of any `data.Motion`. -/
 theorem standard_stops {w v f g : Values V}
     (hp : ∀ pos, 0 < base i pos x + terminal i b pos x - D)
     (hm : data.Motion (fun l => W i l x - D / 2 - data.shift) (fun l => P i l x - D) w v f g)

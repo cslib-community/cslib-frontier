@@ -10,18 +10,17 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.StateSequence
 
 /-!
-# Hirsch construction: `Interpolation`
+# From numerical state sequences to interpolating layers
 
-Formalizes the `Interpolation` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
-
-## Main definitions
-
-* `rank`, `layerIndex`.
+Proves `Cslib.Polyhedra.Hirsch.Layer.layers_of_numerical : NumericalLayers → LayerTheorem`. Given a
+family of `1 / 4`-contracting `StateSequence`s, power amplification sharpens the discrete maximum
+principle so that every normalized upper-hull cut admits a strictly separating within-block affine
+minorant, yielding an `Atlas` of cut budget `costRows V K` in [OpenAI2026Hirsch].
 
 ## Main results
 
-* `rank_lt`, `index_lt`, `spacing`, `minorant`, `interpolation`, `layers_of_numerical`, and 3
-  further entries.
+* `Cslib.Polyhedra.Hirsch.Layer.layers_of_numerical`: conditional reduction from `NumericalLayers`
+  to `LayerTheorem`.
 
 ## Implementation notes
 
@@ -32,7 +31,7 @@ Ported from `OAI.Geometry.Hirsch.Interpolation` of [OpenAI2026Hirsch] (source re
 * [OpenAI2026Hirsch]
 -/
 
-@[expose] public section
+public section
 
 noncomputable section
 
@@ -44,21 +43,22 @@ namespace Cslib.Polyhedra.Hirsch.Layer
 variable {T : Type*} [Fintype T] {L V K : ℕ} {code : Bundles L V}
   {time : T → ℝ} {block : T → ℕ} {site : T → Fin L}
 
-/-- Definition `rank` in the `Interpolation` stage of [OpenAI2026Hirsch]. -/
-def rank (time : T → ℝ) (t : T) : Fin (Fintype.card T + 1) :=
+/-- Time-order rank `|{s | time s < time t}|` of `t` in `Fin (Fintype.card T + 1)`. -/
+private def rank (time : T → ℝ) (t : T) : Fin (Fintype.card T + 1) :=
   ⟨{s | time s < time t}.ncard, by simpa using ncard_le_card {s | time s < time t}⟩
 
-/-- Theorem `rank_lt` in the `Interpolation` stage of [OpenAI2026Hirsch]. -/
-theorem rank_lt {s t : T} (h : time s < time t) : rank time s < rank time t := by
+/-- Strict monotonicity of `rank time` with respect to `time`. -/
+private theorem rank_lt {s t : T} (h : time s < time t) : rank time s < rank time t := by
   apply ncard_lt_ncard _ (toFinite _)
   exact ssubset_iff_subset_ne.mpr ⟨fun _ hh => lt_trans hh h, fun he =>
     lt_irrefl (time s) (show s ∈ {x | time x < time s} from he.symm ▸ h)⟩
 
-/-- Definition `layerIndex` in the `Interpolation` stage of [OpenAI2026Hirsch]. -/
-def layerIndex (time : T → ℝ) (site : T → Fin L) (t : T) := micro (site t) (rank time t)
+/-- Maps a point `t` to its micro-step index `micro (site t) (rank time t)`. -/
+private def layerIndex (time : T → ℝ) (site : T → Fin L) (t : T) := micro (site t) (rank time t)
 
-/-- Theorem `index_lt` in the `Interpolation` stage of [OpenAI2026Hirsch]. -/
-theorem index_lt (ho : ∀ s t, block s = block t → site s < site t → time s < time t)
+/-- Within a block where `site` is monotone in `time`, `time s < time t` implies
+`layerIndex time site s < layerIndex time site t`. -/
+private theorem index_lt (ho : ∀ s t, block s = block t → site s < site t → time s < time t)
     {s t : T} (he : block s = block t) (hh : time s < time t) :
     layerIndex time site s < layerIndex time site t := by
   rcases lt_trichotomy (site s) (site t) with hl | hl | hl
@@ -69,8 +69,9 @@ theorem index_lt (ho : ∀ s t, block s = block t → site s < site t → time s
   · exact (hh.not_gt (ho _ _ he.symm hl)).elim
 
 omit [Fintype T] in
-/-- Theorem `spacing` in the `Interpolation` stage of [OpenAI2026Hirsch]. -/
-theorem spacing [Finite T] (hi : Function.Injective time) :
+/-- For injective `time` on a finite domain, selects `A > 0` and `M ≥ 1` with
+`1 < A * |time s - time t|` and `1 + A * |time s - time t| ≤ M` for all `s ≠ t`. -/
+private theorem spacing [Finite T] (hi : Function.Injective time) :
     ∃ A M : ℝ, 0 < A ∧ 1 ≤ M ∧ ∀ s t, s ≠ t → 1 < A * |time s - time t| ∧
       1 + A * |time s - time t| ≤ M := by
   have ev : ∀ᶠ A : ℝ in atTop, ∀ s t, s ≠ t → 1 < A * |time s - time t| := by
@@ -88,8 +89,9 @@ theorem spacing [Finite T] (hi : Function.Injective time) :
     ⟨hs s t hn, (hm (mem_range_self (s, t))).trans (le_max_right ..)⟩⟩
 
 omit [Fintype T] in
-/-- Theorem `minorant` in the `Interpolation` stage of [OpenAI2026Hirsch]. -/
-theorem minorant {A M : ℝ} (hi : Function.Injective time)
+/-- Constructs a line hitting `1` at `time t` and lying strictly below `d s` at all same-block
+`s ≠ t`, given that every straddling pair `time s < time t < time u` has `M < d s ∨ M < d u`. -/
+private theorem minorant {A M : ℝ} (hi : Function.Injective time)
     (hspace : ∀ s t, s ≠ t → 1 < A * |time s - time t| ∧ 1 + A * |time s - time t| ≤ M)
     (t : T) (d : T → ℝ) (hd : ∀ s, 0 ≤ d s)
     (hboth : ∀ s u, block s = block t → block u = block t → time s < time t → time t < time u →
@@ -115,8 +117,9 @@ theorem minorant {A M : ℝ} (hi : Function.Injective time)
     · rw [abs_of_pos (sub_pos.mpr h)] at hh
       linarith [(hboth u s hu hs hlt h).resolve_left hlo.not_gt, hh.2]
 
-/-- Theorem `interpolation` in the `Interpolation` stage of [OpenAI2026Hirsch]. -/
-theorem interpolation (input : ∀ k, 0 < k → Nonempty (StateSequence code K k (1 / 4))) :
+/-- Converts a family of `1 / 4`-contracting `StateSequence`s for all `k > 0` into
+`Interpolates code (costRows V K)` via power amplification and `upper_cuts`. -/
+private theorem interpolation (input : ∀ k, 0 < k → Nonempty (StateSequence code K k (1 / 4))) :
     Interpolates code (costRows V K) := by
   intro T inst time block site hi ho
   obtain ⟨A, M, _, hm, hs⟩ := spacing hi
@@ -157,27 +160,10 @@ theorem interpolation (input : ∀ k, 0 < k → Nonempty (StateSequence code K k
     rw [he] at hmem
     exact upper_bound hnon (fun _ hx => seq.min_le c hx) hmem
 
-/-- Theorem `layers_of_numerical` in the `Interpolation` stage of [OpenAI2026Hirsch]. -/
+/-- Conditional reduction from `NumericalLayers` to `LayerTheorem`. -/
 theorem layers_of_numerical (input : NumericalLayers) : LayerTheorem := by
   intro rate
   obtain ⟨L, V, K, hL, hV, hr, code, hs⟩ := input rate
   exact ⟨L, V, costRows V K, hL, hV, hr, code, interpolation hs⟩
 
 end Cslib.Polyhedra.Hirsch.Layer
-
-namespace Cslib.Polyhedra.Hirsch
-
-/-- Theorem `main_of_numerical` in the `Interpolation` stage of [OpenAI2026Hirsch]. -/
-theorem main_of_numerical (input : Layer.NumericalLayers) : MainTheorem :=
-  main_of_scheduler (Layer.scheduler_of_layers (Layer.layers_of_numerical input))
-
-/-- Theorem `excess_of_numerical` in the `Interpolation` stage of [OpenAI2026Hirsch]. -/
-theorem excess_of_numerical (input : Layer.NumericalLayers) : ExcessTheorem :=
-  excess_of_scheduler (Layer.scheduler_of_layers (Layer.layers_of_numerical input))
-
-/-- Theorem `not_polynomialHirsch_of_numerical` in the `Interpolation` stage of [OpenAI2026Hirsch].
--/
-theorem not_polynomialHirsch_of_numerical (input : Layer.NumericalLayers) : ¬ PolynomialHirsch :=
-  not_polynomialHirsch_of_main (main_of_numerical input)
-
-end Cslib.Polyhedra.Hirsch

@@ -10,17 +10,25 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Parameters
 
 /-!
-# Hirsch construction: `Compatibility`
+# Envelope compatibility and plate construction
 
-Formalizes the `Compatibility` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Formulates the envelope-compatibility condition `Cslib.Polyhedra.Hirsch.Layer.Setup.Compatible` on a
+layer `Setup`, proves that any compatible `Setup.Result` yields a `Plate` for sufficiently large
+carrier scale (`Cslib.Polyhedra.Hirsch.Layer.Setup.Result.plate`), and constructs a compatible
+`Setup` from any strictly bent child `Shift` (`Cslib.Polyhedra.Hirsch.Layer.compatible`) in
+[OpenAI2026Hirsch].
 
 ## Main definitions
 
-* `Setup.Compatible`.
+* `Cslib.Polyhedra.Hirsch.Layer.Setup.Compatible`: envelope-support conditions on a `Setup`'s
+  shift profile, branch indicators, child shifts, and within-block affine offsets.
 
 ## Main results
 
-* `Supported.congr`, `ordinary`, `plate`, `compatible`.
+* `Cslib.Polyhedra.Hirsch.Layer.Setup.Result.plate`: a compatible `Setup.Result` yields a `Plate`
+  for `c.lift a R` whenever the carrier scale `a` is sufficiently large.
+* `Cslib.Polyhedra.Hirsch.Layer.compatible`: builds a compatible `Setup` with
+  `cfg.child = shift.val` and `10 * cfg.delta < size` from a strictly bent child `Shift`.
 
 ## Implementation notes
 
@@ -31,7 +39,7 @@ Ported from `OAI.Geometry.Hirsch.Compatibility` of [OpenAI2026Hirsch] (source re
 * [OpenAI2026Hirsch]
 -/
 
-@[expose] public section
+public section
 
 noncomputable section
 
@@ -40,31 +48,33 @@ open scoped Topology
 
 namespace Cslib.Polyhedra.Hirsch.Layer
 
-/-- Theorem `Supported.congr` in the `Compatibility` stage of [OpenAI2026Hirsch]. -/
-theorem Supported.congr {T : Type*} {time f g : T → ℝ} (hs : Supported time f)
+/-- Transfers `Supported` between pointwise equal functions. -/
+private theorem Supported.congr {T : Type*} {time f g : T → ℝ} (hs : Supported time f)
     (he : ∀ t, f t = g t) : Supported time g := funext he ▸ hs
 
 variable {N B L V C : ℕ} {code : Bundles L V}
   {time : Probe N B → ℝ} {block : Probe N B → ℕ} {site : Probe N B → Fin L}
   {atlas : Atlas code time block site C}
 
-/-- `Setup.Compatible` in the `Compatibility` stage of [OpenAI2026Hirsch]. -/
+/-- Compatibility of a `Setup` with affine supporting envelopes: the price, first-kind, and
+second-kind stencil terms are `Supported`, and each site offset is affine on every block. -/
 structure Setup.Compatible (cfg : Setup atlas) : Prop where
-  /-- Field `price` of `Setup.Compatible`. -/
+  /-- The negated shift profile `-cfg.g` is `Supported` over `time`. -/
   price : Supported time (fun t => -cfg.g t)
-  /-- Field `first` of `Setup.Compatible`. -/
+  /-- For every branch `d`, `-cfg.g t - [d = t.2]` is `Supported` over `time`. -/
   first : ∀ d, Supported time (fun t => -cfg.g t - if d = t.2 then 1 else 0)
-  /-- Field `second` of `Setup.Compatible`. -/
+  /-- For every branch `d`, `cfg.child t ± cfg.lam` (minus when `d = t.2`) is `Supported`. -/
   second : ∀ d, Supported time (fun t => cfg.child t + if d = t.2 then -cfg.lam else cfg.lam)
-  /-- Field `offset` of `Setup.Compatible`. -/
+  /-- For every site `s`, `cfg.offset · s` agrees with an affine line on each block. -/
   offset : ∀ s t, ∃ f : Line, ∀ u, block u = block t → cfg.offset u s = f (time u)
 
 namespace Setup.Result
 
 variable {cfg : Setup atlas} (res : cfg.Result) (c : Carrier time block) {R : ℝ}
 
-/-- Theorem `ordinary` in the `Compatibility` stage of [OpenAI2026Hirsch]. -/
-theorem ordinary (hg : cfg.Compatible) (hr : 0 ≤ R) (r : Stencil code B) :
+/-- Every standard stencil bound function of a compatible `Setup.Result` becomes `Supported` under
+`c.lift a R` for sufficiently large `a`. -/
+private theorem ordinary (hg : cfg.Compatible) (hr : 0 ≤ R) (r : Stencil code B) :
     ∀ᶠ a : ℝ in atTop, Supported time (fun t => bound (res.data t) (c.lift a R t) t.2 r) := by
   have hd : ∀ᶠ a : ℝ in atTop, Supported time (c.lift a R) :=
     (eventually_ge_atTop 0).mono fun _ ha => c.supported ha hr
@@ -103,7 +113,8 @@ theorem ordinary (hg : cfg.Compatible) (hr : 0 ≤ R) (r : Stencil code B) :
     simp only [bound, res.offset, par]
     ring
 
-/-- Theorem `plate` in the `Compatibility` stage of [OpenAI2026Hirsch]. -/
+/-- A compatible `Setup.Result` yields a `Plate` for the lifted shift `c.lift a R` whenever the
+carrier scale `a` is sufficiently large. -/
 theorem plate (hg : cfg.Compatible) (hr : 0 ≤ R) :
     ∀ᶠ a : ℝ in atTop, Plate time res.par res.data (c.lift a R) C := by
   have ho := eventually_all.mpr (res.ordinary c hg hr)
@@ -138,7 +149,9 @@ theorem plate (hg : cfg.Compatible) (hr : 0 ≤ R) :
 
 end Setup.Result
 
-/-- Theorem `compatible` in the `Compatibility` stage of [OpenAI2026Hirsch]. -/
+/-- Given an `Atlas` over injective probe times in `[0, 1]` and a strictly bent child `Shift`
+linked by `block t * L + (site t).val = prev t`, constructs a compatible `Setup` with
+`cfg.child = shift.val` and `10 * cfg.delta < size`. -/
 theorem compatible (atlas : Atlas code time block site C)
     (hi : Function.Injective time) (ht : ∀ t, time t ∈ Icc 0 1)
     {prev : Probe N B → ℕ} (link : ∀ t, block t * L + (site t).val = prev t)

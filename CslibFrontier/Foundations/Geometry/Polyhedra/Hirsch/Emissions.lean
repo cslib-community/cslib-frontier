@@ -10,17 +10,27 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.PathSlack
 
 /-!
-# Hirsch construction: `Emissions`
+# Vertex emissions, separating bundle codes, and state sequences
 
-Formalizes the `Emissions` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Connects partial vertex emissions (`Cslib.Polyhedra.Hirsch.Layer.World.Emissions`) on a world of
+`L * (k + 2)` layers with separating bundle codes (`Cslib.Polyhedra.Hirsch.Layer.Bundles.Separates`)
+to construct a `StateSequence` (`Cslib.Polyhedra.Hirsch.Layer.Bundles.sequence`). Every vertex
+maps to a site index in `Fin L` via `World.site`, and escape walks avoiding conflicting label
+emissions witness micro-layer identification for the path-slack construction.
 
 ## Main definitions
 
-* `site`, `Away`, `Emissions`, `Separates`, `avoids`.
+* `Cslib.Polyhedra.Hirsch.Layer.World.site`: site index `w.layer x / (k + 2)` in `Fin L`.
+* `Cslib.Polyhedra.Hirsch.Layer.World.Emissions`: partial `A`-valued vertex emissions that fire on
+  all micro-layers and escape in `D` turns without re-emitting the same symbol at another site.
+* `Cslib.Polyhedra.Hirsch.Layer.Bundles.Separates`: bundle-code separation property ensuring that
+  labels recover their bundle index and distinct sites disagree on every contest chain.
 
 ## Main results
 
-* `site_micro`, `away_ne`, `away_step`, `avoids_other`, `avoids_escape`, `sequence`.
+* `Cslib.Polyhedra.Hirsch.Layer.Bundles.sequence`: combining a separating bundle code with a
+  `D`-turn emission scheme on a full world yields a `StateSequence` with at most
+  `(2 * (D + 1) + 1) ^ V` states per layer and contraction factor `1 / 4`.
 
 ## Implementation notes
 
@@ -45,27 +55,30 @@ namespace World
 
 variable (w : World X (L * (k + 2)))
 
-/-- Definition `site` in the `Emissions` stage of [OpenAI2026Hirsch]. -/
+/-- Site index `w.layer x / (k + 2)` of vertex `x` in a world of `L * (k + 2)` layers. -/
 def site (x : X) : Fin L :=
   ⟨w.layer x / (k + 2), (Nat.div_lt_iff_lt_mul (by omega)).mpr (w.bound x)⟩
 
-/-- Theorem `site_micro` in the `Emissions` stage of [OpenAI2026Hirsch]. -/
-theorem site_micro {x : X} {s : Fin L} {j : Fin k} (hx : w.layer x = micro s j) : w.site x = s := by
+/-- Any vertex on micro-layer `micro s j` lies in site `s`. -/
+private theorem site_micro {x : X} {s : Fin L} {j : Fin k} (hx : w.layer x = micro s j)
+    : w.site x = s := by
   apply Fin.ext
   simp only [site, hx, micro, add_assoc]
   rw [mul_comm s.val, Nat.mul_add_div (by omega : 0 < k + 2), Nat.div_eq_of_lt (by omega), add_zero]
 
-/-- Definition `Away` in the `Emissions` stage of [OpenAI2026Hirsch]. -/
-def Away (t : Fin L) (d : Bool) (x : X) := if d then t < w.site x else w.site x < t
+/-- Direction `d` moves away from site `t`: east (`true`) when `t < w.site x`, west (`false`) when
+`w.site x < t`. -/
+private def Away (t : Fin L) (d : Bool) (x : X) := if d then t < w.site x else w.site x < t
 
-/-- Theorem `away_ne` in the `Emissions` stage of [OpenAI2026Hirsch]. -/
-theorem away_ne {t d x} (ha : w.Away t d x) : t ≠ w.site x := by
+/-- If vertex `x` is strictly to one side of site `t`, then `t ≠ w.site x`. -/
+private theorem away_ne {t d x} (ha : w.Away t d x) : t ≠ w.site x := by
   cases d
   · exact ne_of_gt ha
   · exact ne_of_lt ha
 
-/-- Theorem `away_step` in the `Emissions` stage of [OpenAI2026Hirsch]. -/
-theorem away_step {t d x} (ha : w.Away t d x) (hl : w.live x) : w.Away t d (w.step x d) := by
+/-- Stepping from a live vertex in the away direction `d` preserves `Away t d`. -/
+private theorem away_step {t d x} (ha : w.Away t d x) (hl : w.live x) : w.Away t d (w.step x d)
+    := by
   cases d
   · have hh : w.site (w.step x false) ≤ w.site x :=
       Nat.div_le_div_right (by have := w.west x hl; omega)
@@ -74,13 +87,15 @@ theorem away_step {t d x} (ha : w.Away t d x) (hl : w.live x) : w.Away t d (w.st
       Nat.div_le_div_right (by have := w.east x hl; omega)
     exact lt_of_lt_of_le ha hh
 
-/-- `Emissions` in the `Emissions` stage of [OpenAI2026Hirsch]. -/
+/-- Partial `A`-valued vertex emissions on `w` that fire on every micro-layer and admit `D`-turn
+escape walks avoiding re-emission of the same symbol at any other site. -/
 structure Emissions (A : Type*) (D : ℕ) where
-  /-- Field `emit` of `Emissions`. -/
+  /-- Partial emission symbol assigned to each vertex. -/
   emit : X → Option A
-  /-- Field `micro` of `Emissions`. -/
+  /-- Every vertex on a micro-layer `micro s j` emits some symbol. -/
   micro : ∀ (s : Fin L) (j : Fin k) x, w.layer x = Layer.micro s j → ∃ i, emit x = some i
-  /-- Field `escape` of `Emissions`. -/
+  /-- From any emitting vertex `x`, every direction admits a `D`-turn escape walk on which any
+  vertex re-emitting the same symbol shares `w.site x`. -/
   escape : ∀ x i, emit x = some i → ∀ d,
     w.Escape (fun y => emit y = some i → w.site y = w.site x) x d D
 
@@ -90,23 +105,28 @@ namespace Bundles
 
 variable (code : Bundles L V)
 
-/-- `Separates` in the `Emissions` stage of [OpenAI2026Hirsch]. -/
+/-- Separation property for a bundle code `code`: labels uniquely determine their bundle index, and
+for any contest `e` and distinct site `s ≠ e.1`, some member label of `e` is unused at site `s` for
+that contest's bundle index. -/
 structure Separates : Prop where
-  /-- Field `index` of `Separates`. -/
+  /-- Equal labels across arbitrary sites and arena elements come from the same bundle index. -/
   index : ∀ s t i j a b, code.label s i a = code.label t j b → i = j
-  /-- Field `separates` of `Separates`. -/
+  /-- Any contest `e` has a member label disjoint from all labels of `e`'s bundle index at any
+  other site `s ≠ e.1`. -/
   separates : ∀ e : code.Contest, ∀ s, e.1 ≠ s →
     ∃ l, code.member e l ∧ ∀ a, code.label s (Contest.index code e) a ≠ l
 
-/-- Definition `avoids` in the `Emissions` stage of [OpenAI2026Hirsch]. -/
-def avoids {w : World X (L * (k + 2))} (p : w.Emissions code.idx D) (l : Fin V) (x : X) :=
+/-- Vertex `x` avoids label `l` under emission `p` if its emitted symbol (if any) never maps to `l`
+at site `w.site x`. -/
+private def avoids {w : World X (L * (k + 2))} (p : w.Emissions code.idx D) (l : Fin V) (x : X) :=
   ∀ i, p.emit x = some i → ∀ a, code.label (w.site x) i a ≠ l
 
 variable {code} {w : World X (L * (k + 2))} (sep : code.Separates) (p : w.Emissions code.idx D)
 
 include sep in
-/-- Theorem `avoids_other` in the `Emissions` stage of [OpenAI2026Hirsch]. -/
-theorem avoids_other {e : code.Contest} {l : Fin V} (hl : code.member e l)
+/-- If `x` does not emit the bundle index of contest `e`, then `x` avoids every member label of
+`e`. -/
+private theorem avoids_other {e : code.Contest} {l : Fin V} (hl : code.member e l)
     {x : X} (hn : p.emit x ≠ some (Contest.index code e)) : code.avoids p l x := by
   obtain ⟨a, _, ha⟩ := hl
   intro j hj b hb
@@ -114,8 +134,9 @@ theorem avoids_other {e : code.Contest} {l : Fin V} (hl : code.member e l)
   exact hn (he ▸ hj)
 
 include sep in
-/-- Theorem `avoids_escape` in the `Emissions` stage of [OpenAI2026Hirsch]. -/
-theorem avoids_escape (e : code.Contest) (d : Bool) :
+/-- From any vertex moving away from contest `e`'s site `e.1`, there is a member label `l` of `e`
+admitting a `D`-turn escape walk that everywhere avoids `l`. -/
+private theorem avoids_escape (e : code.Contest) (d : Bool) :
     ∀ x, w.Away e.1 d x → ∃ l, code.member e l ∧ w.Escape (code.avoids p l) x d D := by
   apply w.induct
   intro x ih hx
@@ -135,7 +156,8 @@ theorem avoids_escape (e : code.Contest) (d : Bool) :
       exact ⟨l, hl,.done (avoids_other sep p hl he) hv⟩
 
 include sep p in
-/-- Theorem `sequence` in the `Emissions` stage of [OpenAI2026Hirsch]. -/
+/-- A separating bundle code `code` and `D`-turn emissions `p` on a full world produce a
+`StateSequence` with at most `(2 * (D + 1) + 1) ^ V` states per layer and factor `1 / 4`. -/
 theorem sequence (hw : w.Full) : Nonempty (StateSequence code ((2 * (D + 1) + 1) ^ V) k (1 / 4)) :=
     by
   apply World.sequence D (code.avoids p) w hw

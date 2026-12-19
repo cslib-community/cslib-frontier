@@ -10,17 +10,28 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Outputs
 
 /-!
-# Hirsch construction: `Scene`
+# Forest scenes, stationary directions, and descent from extremality
 
-Formalizes the `Scene` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Packages the nodewise feasible states, prices, and propagated tracks of an entire physical forest
+at a fixed probe and bank `b` into a `Scene` in [OpenAI2026Hirsch]. Defines `Quiet`, `Stationary`,
+and `Extreme` perturbation predicates and proves `Scene.descent`: if no nonzero `Stationary`
+direction is supported on `usable`, then `tree` admits a `Forest.Descent` avoiding `scene.hits`.
 
 ## Main definitions
 
-* `Scene`, `hits`, `Quiet`, `speed`, `Stationary`, `Extreme`.
+* `Cslib.Polyhedra.Hirsch.Layer.Scene`: forest-wide bundle of internal `SampleData`, state/price
+  vectors `(z, p)`, and bank tracks `out` satisfying coupling and gap-separation inequalities.
+* `Cslib.Polyhedra.Hirsch.Layer.Scene.hits`: set of nodes `i` where some position hits bank `b`'s
+  root red constraint.
+* `Cslib.Polyhedra.Hirsch.Layer.Scene.Quiet`, `Cslib.Polyhedra.Hirsch.Layer.Scene.speed`,
+  `Cslib.Polyhedra.Hirsch.Layer.Scene.Stationary`, `Cslib.Polyhedra.Hirsch.Layer.Scene.Extreme`:
+  nodewise admissible directions, propagated output speeds, globally safe stationary perturbations,
+  and extremality on a usable port set.
 
 ## Main results
 
-* `safe_start`, `stationary`, `fixed`, `descent`.
+* `Cslib.Polyhedra.Hirsch.Layer.Scene.descent`: extremality of `scene` on `usable` yields a
+  `Forest.Descent usable b scene.hits` witnessed by `net.Good`.
 
 ## Implementation notes
 
@@ -44,64 +55,70 @@ open Forest
 variable {I : Type*} {L V h B : ℕ} {code : Bundles L V}
   {tree : Forest I (Fin V) h} {net : Network tree code} {b : Fin B}
 
-/-- `Scene` in the `Scene` stage of [OpenAI2026Hirsch]. -/
+/-- Forest-wide snapshot at bank `b` bundling internal `SampleData`, state/price vectors `(z, p)`,
+and propagated tracks `out` with cross-bank gap separation. -/
 structure Scene (net : Network tree code) (b : Fin B) where
-  /-- Field `data` of `Scene`. -/
+  /-- Local `SampleData` attached to each internal node (`tree.depth i < h`). -/
   data : ∀ i, tree.depth i < h → SampleData (net.par i)
-  /-- Field `z` of `Scene`. -/
+  /-- State vector `z i : Values V` at each node `i`. -/
   z : I → Values V
-  /-- Field `p` of `Scene`. -/
+  /-- Price vector `p i : Values V` at each node `i`. -/
   p : I → Values V
-  /-- Field `out` of `Scene`. -/
+  /-- Propagated track `out i pos` along `tree.path i` for each node `i` and position `pos`. -/
   out : ∀ i, Position V → net.Track i B
-  /-- Field `feasible` of `Scene`. -/
+  /-- Price feasibility `(data i hi).Prices (z i) (p i)` at every internal node. -/
   feasible : ∀ i hi, (data i hi).Prices (z i) (p i)
-  /-- Field `cost` of `Scene`. -/
+  /-- Agreement between local price cost `(data i hi).cost (p i)` and `net.cost i`. -/
   cost : ∀ i hi, (data i hi).cost (p i) = net.cost i
-  /-- Field `raised` of `Scene`. -/
+  /-- Each root red threshold lies in `[0, (out i pos).val (tree.depth i) d]`. -/
   raised : ∀ i pos d, 0 ≤ (out i pos).red d ∧ (out i pos).red d ≤ (out i pos).val (tree.depth i) d
-  /-- Field `first` of `Scene`. -/
+  /-- At internal nodes, other banks `d ≠ b` satisfy `z i l ≤ (out i (false, l)).val 0 d`. -/
   first : ∀ i, tree.depth i < h → ∀ l d, d ≠ b → z i l ≤ (out i (false, l)).val 0 d
-  /-- Field `second` of `Scene`. -/
+  /-- At internal nodes, other banks `d ≠ b` satisfy
+`(net.par i).eps * (net.cost i l + (net.par i).lam) ≤ (out i (true, l)).val 0 d`. -/
   second : ∀ i, tree.depth i < h → ∀ l d, d ≠ b →
     (net.par i).eps * (net.cost i l + (net.par i).lam) ≤ (out i (true, l)).val 0 d
-  /-- Field `firstGap` of `Scene`. -/
+  /-- Step-0 gap at internal first positions `(false, l)` equals `(net.par i).mu`. -/
   firstGap : ∀ i, tree.depth i < h → ∀ l, (out i (false, l)).gap 0 = (net.par i).mu
-  /-- Field `secondGap` of `Scene`. -/
+  /-- Step-0 gap at internal second positions `(true, l)` equals `(net.par i).allow`. -/
   secondGap : ∀ i, tree.depth i < h → ∀ l, (out i (true, l)).gap 0 = (net.par i).allow
-  /-- Field `leaf` of `Scene`. -/
+  /-- At leaf nodes (`¬ tree.depth i < h`), every other bank `d ≠ b` strictly exceeds `gap 0`. -/
   leaf : ∀ i, ¬ tree.depth i < h → ∀ pos d, d ≠ b → (out i pos).gap 0 < (out i pos).val 0 d
 
 namespace Scene
 
 variable (scene : Scene net b)
 
-/-- Definition `hits` in the `Scene` stage of [OpenAI2026Hirsch]. -/
+/-- Set of nodes `i` where some position hits bank `b`'s root red constraint. -/
 def hits : Set I := {i | ∃ pos, (scene.out i pos).Hit b}
 
-/-- Definition `Quiet` in the `Scene` stage of [OpenAI2026Hirsch]. -/
+/-- Direction `dir` is `Quiet` at node `i` if it is `Silent` there, an admissible internal
+`Motion` impulse with strictly positive step-0 bank-`b` values, or a leaf `f`-impulse. -/
 def Quiet (dir : Space I B V) (i : I) : Prop :=
   Silent dir i ∨
   (∃ hi : tree.depth i < h, ∃ w v f g, (scene.data i hi).Motion (scene.z i) (scene.p i) w v f g ∧
     dir = impulse i b w v f g ∧ ∀ pos, 0 < (scene.out i pos).val 0 b) ∨
   (¬ tree.depth i < h ∧ ∃ f, dir = impulse i b 0 0 f 0)
 
-/-- Definition `speed` in the `Scene` stage of [OpenAI2026Hirsch]. -/
+/-- Propagated output derivative `output tree (fun j => (net.par j).eps) i pos d k dir`. -/
 def speed (net : Network tree code) (dir : Space I B V) (i : I) (pos : Position V) (k : ℕ)
     (d : Fin B) :=
   output tree (fun j => (net.par j).eps) i pos d k dir
 
-/-- Definition `Stationary` in the `Scene` stage of [OpenAI2026Hirsch]. -/
+/-- Direction `dir` is `Stationary` if it is `Quiet` at every node and every nonzero propagated
+speed keeps its track step `Safe`. -/
 def Stationary (dir : Space I B V) : Prop :=
   (∀ i, scene.Quiet dir i) ∧ ∀ i pos k, k ≤ tree.depth i → ∀ d,
     speed net dir i pos k d ≠ 0 → (scene.out i pos).Safe k d
 
-/-- Definition `Extreme` in the `Scene` stage of [OpenAI2026Hirsch]. -/
+/-- Extremality of `scene` on `usable`: every `Stationary` direction on `usable` is zero. -/
 def Extreme (usable : Set (Port I B V)) : Prop :=
   ∀ dir ∈ supported usable, scene.Stationary dir → dir = 0
 
-/-- Theorem `safe_start` in the `Scene` stage of [OpenAI2026Hirsch]. -/
-theorem safe_start {i : I} (hg : net.Good (tree.path i)) (hn : i ∉ scene.hits) (pos : Position V)
+/-- At a good non-hitting node `i`, strict separation of other banks `d ≠ b` above `gap 0`
+establishes `(scene.out i pos).Safe 0 d` for every bank `d`. -/
+private theorem safe_start {i : I} (hg : net.Good (tree.path i)) (hn : i ∉ scene.hits) (pos
+    : Position V)
     (other : ∀ d, d ≠ b → (scene.out i pos).gap 0 < (scene.out i pos).val 0 d) (d : Fin B) :
     (scene.out i pos).Safe 0 d := by
   let tr := scene.out i pos
@@ -113,8 +130,9 @@ theorem safe_start {i : I} (hg : net.Good (tree.path i)) (hn : i ∉ scene.hits)
     · exact (other e (hd ▸ he.symm)).trans_le (le_add_of_nonneg_left (tr.floor 0 (by omega) d))
     · exact (other d hd).trans_le (le_add_of_nonneg_right (tr.floor 0 (by omega) e))
 
-/-- Theorem `stationary` in the `Scene` stage of [OpenAI2026Hirsch]. -/
-theorem stationary {i : I} {w v f g : Values V} (hg : net.Good (tree.path i))
+/-- Promotes a localized impulse at a good node `i` satisfying nodewise quietness, low-cost
+price vanishing, and step-0 safety into a globally `Stationary` direction. -/
+private theorem stationary {i : I} {w v f g : Values V} (hg : net.Good (tree.path i))
     (hq : scene.Quiet (impulse i b w v f g) i)
     (low : ∀ l, net.cost i l ≤ (net.par i).lam / 4 → v l = 0)
     (start : ∀ pos d, quick tree i pos d (impulse i b w v f g) ≠ 0 → (scene.out i pos).Safe 0 d) :
@@ -141,8 +159,8 @@ theorem stationary {i : I} {w v f g : Values V} (hg : net.Good (tree.path i))
     · intro k hk d
       exact output_next _ _ _ _ _ hk _
 
-/-- Theorem `fixed` in the `Scene` stage of [OpenAI2026Hirsch]. -/
-theorem fixed {usable : Set (Port I B V)} (he : scene.Extreme usable) {i : I}
+/-- Under `scene.Extreme usable`, any good, ready, non-hitting internal node `i` is `Fixed`. -/
+private theorem fixed {usable : Set (Port I B V)} (he : scene.Extreme usable) {i : I}
     (hg : net.Good (tree.path i)) (hr : Ready usable b i) (hn : i ∉ scene.hits)
     (hi : tree.depth i < h) : (scene.data i hi).Fixed (scene.z i) (scene.p i) := by
   intro w v f g hm
@@ -173,7 +191,7 @@ theorem fixed {usable : Set (Port I B V)} (he : scene.Extreme usable) {i : I}
     have hg := second l (by linarith)
     simp [quick, base, hi, hv, hg] at hmove
 
-/-- Theorem `descent` in the `Scene` stage of [OpenAI2026Hirsch]. -/
+/-- Extremality of `scene` on `usable` yields a `Forest.Descent usable b scene.hits`. -/
 theorem descent [NeZero V] {usable : Set (Port I B V)} (he : scene.Extreme usable) :
     tree.Descent usable b scene.hits := by
   refine ⟨net.Good, by simp [Network.Good], fun i hg hr hn => ?_⟩

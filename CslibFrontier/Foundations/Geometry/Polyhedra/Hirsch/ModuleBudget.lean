@@ -10,13 +10,23 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.ModuleSupport
 
 /-!
-# Hirsch construction: `ModuleBudget`
+# Row-count and anchor bounds for plan blocking systems
 
-Formalizes the `ModuleBudget` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Establishes the quantitative size and slack-anchor bounds needed to turn a `Plan` into a
+`Forest.Modules` instance in [OpenAI2026Hirsch]. Bounds the total number of rows in `Plan.Rows`
+by `(C + 4 * V) * N * (B * Fintype.card I) ^ 3` (`Plan.row_count`), characterizes colored rows via
+`Plan.color_iff`, and proves the anchor bound `Plan.anchor`: at most `2 * V * Fintype.card I` banks
+can simultaneously have a nearly active red row at any point whose slacks exceed `-2 * eps`.
 
 ## Main results
 
-* `row_count`, `color_iff`, `red_slack`, `pair_slack`, `anchor`.
+* `Cslib.Polyhedra.Hirsch.Layer.Plan.row_count`: upper bound
+  `(C + 4 * V) * N * (B * Fintype.card I) ^ 3` on `Fintype.card plan.Rows`.
+* `Cslib.Polyhedra.Hirsch.Layer.Plan.color_iff`: `plan.color r = some (b, i)` iff `r` is a red row
+  `plan.red i pos b` for some `pos`.
+* `Cslib.Polyhedra.Hirsch.Layer.Plan.anchor`: bounds the number of banks with a red-row slack below
+  `2 * eps` by `2 * V * Fintype.card I` whenever every row slack exceeds `-2 * eps` and
+  `6 * eps ≤ plan.size i`.
 
 ## Implementation notes
 
@@ -40,7 +50,7 @@ open Forest
 variable {I : Type*} [Fintype I] {L V h B N C : ℕ} {code : Bundles L V}
   {tree : Forest I (Fin V) h} {ep : Episodes N} (plan : Plan tree code ep B C)
 
-/-- Theorem `row_count` in the `ModuleBudget` stage of [OpenAI2026Hirsch]. -/
+/-- Total row budget: `Fintype.card plan.Rows ≤ (C + 4 * V) * N * (B * Fintype.card I) ^ 3`. -/
 theorem row_count (hn : 0 < N) (hb : 0 < B) (hm : 0 < Fintype.card I) :
     Fintype.card plan.Rows ≤ (C + 4 * V) * N * (B * Fintype.card I) ^ 3 := by
   have hN : 1 ≤ N := hn
@@ -74,7 +84,7 @@ theorem row_count (hn : 0 < N) (hb : 0 < B) (hm : 0 < Fintype.card I) :
     _ = _ := by ring
 
 omit [Fintype I] in
-/-- Theorem `color_iff` in the `ModuleBudget` stage of [OpenAI2026Hirsch]. -/
+/-- A row `r` receives color `some (b, i)` iff it equals `plan.red i pos b` for some `pos`. -/
 theorem color_iff (r : plan.Rows) (i : I) (b : Fin B) :
     plan.color r = some (b, i) ↔ ∃ pos, r = plan.red i pos b := by
   constructor
@@ -88,15 +98,16 @@ theorem color_iff (r : plan.Rows) (i : I) (b : Fin B) :
     rfl
 
 omit [Fintype I] in
-/-- Theorem `red_slack` in the `ModuleBudget` stage of [OpenAI2026Hirsch]. -/
-theorem red_slack (i : I) (pos : Position V) (b : Fin B) (time : ℝ) (x : Space I B V) :
+/-- The slack of a red row `plan.red i pos b` equals its root propagated output. -/
+private theorem red_slack (i : I) (pos : Position V) (b : Fin B) (time : ℝ) (x : Space I B V) :
     plan.block.slack (plan.red i pos b) (time, x) =
       output tree plan.eps i pos b (tree.depth i) x := by
   simp [Blocking.slack, block, red, coeff, rhs, Line.const]
 
 omit [Fintype I] in
-/-- Theorem `pair_slack` in the `ModuleBudget` stage of [OpenAI2026Hirsch]. -/
-theorem pair_slack (i : I) (pos : Position V) (s : Probe N B) (b d : Fin B) (hne : b ≠ d)
+/-- For distinct banks `b ≠ d`, the root pair-row slack equals the sum of the two red-row slacks
+minus `plan.gap i pos (tree.depth i)`. -/
+private theorem pair_slack (i : I) (pos : Position V) (s : Probe N B) (b d : Fin B) (hne : b ≠ d)
     (time : ℝ) (x : Space I B V) :
     plan.block.slack (plan.pair i pos (Fin.last _) s b d) (time, x) =
       plan.block.slack (plan.red i pos b) (time, x) + plan.block.slack (plan.red i pos d) (time, x)
@@ -105,7 +116,8 @@ theorem pair_slack (i : I) (pos : Position V) (s : Probe N B) (b d : Fin B) (hne
   change plan.coeff _ x - plan.rhs _ time = _
   simp [pair, coeff, rhs, line, hne]
 
-/-- Theorem `anchor` in the `ModuleBudget` stage of [OpenAI2026Hirsch]. -/
+/-- Anchor bound: if `6 * eps ≤ plan.size i` for all `i` and every row has slack strictly above
+`-2 * eps`, then at most `2 * V * Fintype.card I` banks have a red-row slack below `2 * eps`. -/
 theorem anchor [NeZero N] [NeZero V] [Nonempty I] {eps : ℝ}
     (he : ∀ i, 6 * eps ≤ plan.size i) (time : ℝ) (x : Space I B V)
     (hf : ∀ r, -(2 * eps) < plan.block.slack r (time, x)) :

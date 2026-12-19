@@ -11,17 +11,24 @@ public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.ModuleRows
 import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Extension
 
 /-!
-# Hirsch construction: `ModuleVertex`
+# From restricted blocking-system vertices to forest descent
 
-Formalizes the `ModuleVertex` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Connects extreme points of the red-perturbed restricted blocking system `plan.block.restriction`
+to `Scene.descent` in [OpenAI2026Hirsch]. Given a feasible point `x` of `Plan.Feasible t a`, the
+module extracts a `Scene` (`Feasible.scene`) whose `Stationary` directions annihilate every active
+row of `plan.Rows`, and combines this with `Blocking.extend_vertex` to prove `Plan.descent` for
+every extreme point of the restricted system.
 
 ## Main definitions
 
-* `Feasible`, `track`, `scene`.
+* `Cslib.Polyhedra.Hirsch.Layer.Plan.Feasible`: feasibility of `x` for the red-perturbed right-hand
+  side `plan.raised t a` together with root-size bounds on the red perturbations `a`.
 
 ## Main results
 
-* `panel`, `floor`, `pairs`, `stops`, `kills`, `descent`.
+* `Cslib.Polyhedra.Hirsch.Layer.Plan.descent`: every extreme point of
+  `plan.block.restriction usable (plan.raised t a)` induces a `Forest.Descent` for bank `t.2`
+  avoiding the nodes with an active bank-`t.2` red row.
 
 ## Implementation notes
 
@@ -32,7 +39,7 @@ Ported from `OAI.Geometry.Hirsch.ModuleVertex` of [OpenAI2026Hirsch] (source rev
 * [OpenAI2026Hirsch]
 -/
 
-@[expose] public section
+public section
 
 noncomputable section
 
@@ -46,12 +53,14 @@ variable {I : Type*} {L V h B N C : ℕ} {code : Bundles L V}
   {tree : Forest I (Fin V) h} {ep : Episodes N} {plan : Plan tree code ep B C}
   {t : Probe N B} {x : Space I B V} {a : Red I B V → ℝ}
 
-/-- `Feasible` in the `ModuleVertex` stage of [OpenAI2026Hirsch]. -/
+/-- Feasibility of a point `x` for `plan.raised t a` with red perturbations `a` bounded between `0`
+and the root node's `plan.size`. -/
 structure Feasible (plan : Plan tree code ep B C) (t : Probe N B) (a : Red I B V → ℝ)
     (x : Space I B V) : Prop where
-  /-- Field `raise` of `Feasible`. -/
+  /-- Each red perturbation `a (i, pos, d)` lies in
+  `[0, plan.size (tree.node i (tree.depth i))]`. -/
   raise : ∀ i pos d, 0 ≤ a (i, pos, d) ∧ a (i, pos, d) ≤ plan.size (tree.node i (tree.depth i))
-  /-- Field `rows` of `Feasible`. -/
+  /-- Point `x` satisfies every row inequality `plan.raised t a row ≤ plan.coeff row x`. -/
   rows : ∀ row, plan.raised t a row ≤ plan.coeff row x
 
 namespace Feasible
@@ -60,17 +69,18 @@ variable (hf : plan.Feasible t a x)
 
 include hf
 
-/-- Theorem `panel` in the `ModuleVertex` stage of [OpenAI2026Hirsch]. -/
-theorem panel (i : I) : (plan.panel i).Feasible (plan.time t) x := fun r => hf.rows (.inl ⟨i, r⟩)
+/-- Restricting `hf` to node `i`'s panel rows yields `(plan.panel i).Feasible (plan.time t) x`. -/
+private theorem panel (i : I) : (plan.panel i).Feasible (plan.time t) x := fun r => hf.rows
+    (.inl ⟨i, r⟩)
 
-/-- Theorem `floor` in the `ModuleVertex` stage of [OpenAI2026Hirsch]. -/
-theorem floor (i : I) (pos : Position V) (k : ℕ) (hk : k ≤ tree.depth i) (b : Fin B) :
+/-- The diagonal pair rows (`b = d`) enforce nonnegativity `0 ≤ plan.value t x i pos k b`. -/
+private theorem floor (i : I) (pos : Position V) (k : ℕ) (hk : k ≤ tree.depth i) (b : Fin B) :
     0 ≤ plan.value t x i pos k b := by
   have hh := hf.rows (plan.pair i pos ⟨k, by omega⟩ t b b)
   simpa [pair, raised, rhs, coeff, value, plan.line_touch] using hh
 
-/-- Theorem `pairs` in the `ModuleVertex` stage of [OpenAI2026Hirsch]. -/
-theorem pairs (i : I) (pos : Position V) (k : ℕ) (hk : k ≤ tree.depth i) (b d : Fin B)
+/-- Off-diagonal pair rows (`b ≠ d`) enforce `plan.gap i pos k ≤ value ... b + value ... d`. -/
+private theorem pairs (i : I) (pos : Position V) (k : ℕ) (hk : k ≤ tree.depth i) (b d : Fin B)
     (hne : b ≠ d) :
     plan.gap i pos k ≤ plan.value t x i pos k b + plan.value t x i pos k d := by
   have hh := hf.rows (plan.pair i pos ⟨k, by omega⟩ t b d)
@@ -80,8 +90,8 @@ theorem pairs (i : I) (pos : Position V) (k : ℕ) (hk : k ≤ tree.depth i) (b 
   unfold value
   linarith
 
-/-- Definition `track` in the `ModuleVertex` stage of [OpenAI2026Hirsch]. -/
-def track (i : I) (pos : Position V) : (plan.net t x).Track i B where
+/-- Constructs the `Network.Track` at `(i, pos)` from a feasible plan point `hf`. -/
+private def track (i : I) (pos : Position V) : (plan.net t x).Track i B where
   val := plan.value t x i pos
   gap := plan.gap i pos
   red d := a (i, pos, d)
@@ -92,8 +102,8 @@ def track (i : I) (pos : Position V) : (plan.net t x).Track i B where
   step := plan.value_step t x i pos
   stepGap k _ := by simp [gap, eps, net]
 
-/-- Definition `scene` in the `ModuleVertex` stage of [OpenAI2026Hirsch]. -/
-def scene : Scene (plan.net t x) t.2 where
+/-- Constructs the forest-wide `Scene (plan.net t x) t.2` from a feasible plan point `hf`. -/
+private def scene : Scene (plan.net t x) t.2 where
   data i hi := plan.data i hi t
   z i l := W i l x - plan.shift i t / 2 - if hi : tree.depth i <
     h then (plan.data i hi t).shift else 0
@@ -120,8 +130,8 @@ def scene : Scene (plan.net t x) t.2 where
     simp only [track, gap, hi, ↓reduceIte, plan.value_leaf t x i hi]
     exact (plan.leaf i hi t x (hf.panel i)).1 pos d hd
 
-/-- Theorem `stops` in the `ModuleVertex` stage of [OpenAI2026Hirsch]. -/
-theorem stops {dir : Space I B V} {i : I} (hs : hf.scene.Quiet dir i) :
+/-- Any direction `Quiet` at node `i` in `hf.scene` satisfies `(plan.panel i).Stops`. -/
+private theorem stops {dir : Space I B V} {i : I} (hs : hf.scene.Quiet dir i) :
     (plan.panel i).Stops (plan.time t) x dir := by
   rcases hs with hs | ⟨hi, w, v, f, g, hm, rfl, hp⟩ | ⟨hi, f, rfl⟩
   · exact (plan.panel i).silent hs
@@ -133,8 +143,8 @@ theorem stops {dir : Space I B V} {i : I} (hs : hf.scene.Quiet dir i) :
     intro pos
     simpa [plan.value_leaf t x i hi] using hf.floor i pos 0 (by omega) t.2
 
-/-- Theorem `kills` in the `ModuleVertex` stage of [OpenAI2026Hirsch]. -/
-theorem kills {dir : Space I B V} (hs : hf.scene.Stationary dir) (r : plan.Rows)
+/-- Any `Stationary` direction of `hf.scene` annihilates every active row of `plan.Rows`. -/
+private theorem kills {dir : Space I B V} (hs : hf.scene.Stationary dir) (r : plan.Rows)
     (he : plan.coeff r x = plan.raised t a r) : plan.coeff r dir = 0 := by
   have safe : ∀ i pos k, k ≤ tree.depth i → ∀ d, output tree plan.eps i pos d k dir ≠ 0 →
       (hf.track i pos).Safe k d := hs.2
@@ -179,7 +189,8 @@ theorem kills {dir : Space I B V} (hs : hf.scene.Stationary dir) (r : plan.Rows)
 
 end Feasible
 
-/-- Theorem `descent` in the `ModuleVertex` stage of [OpenAI2026Hirsch]. -/
+/-- Every extreme point `pt` of `plan.block.restriction usable (plan.raised t a)` induces a
+`tree.Descent` for bank `t.2` avoiding nodes with an active bank-`t.2` red row. -/
 theorem descent [Finite I] [NeZero V] (plan : Plan tree code ep B C)
     (ha : ∀ i pos d, 0 ≤ a (i, pos, d) ∧ a (i, pos, d) ≤ plan.size (tree.node i (tree.depth i)))
     (usable : Set (Port I B V)) :

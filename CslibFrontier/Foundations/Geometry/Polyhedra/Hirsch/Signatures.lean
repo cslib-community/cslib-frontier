@@ -10,17 +10,23 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Modules
 
 /-!
-# Hirsch construction: `Signatures`
+# Iterated forest signatures and reduction from `ModuleTheorem` to `SchedulerTheorem`
 
-Formalizes the `Signatures` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Defines `Cslib.Polyhedra.Hirsch.Forest.Signature` (a finite nonempty choice alphabet paired with a
+forest height) and iterates the `Upgrade V` signature recursion from `(Unit, 0)` to construct a
+degree-indexed tower of forest banks in [OpenAI2026Hirsch]. Combining the word-tree tracers of
+`Forest.tracer` with `Forest.schedules` yields the conditional reduction
+`Cslib.Polyhedra.Hirsch.Forest.scheduler_of_modules : ModuleTheorem → SchedulerTheorem`.
 
 ## Main definitions
 
-* `Signature`, `tower`, `growth`, `banks`.
+* `Cslib.Polyhedra.Hirsch.Forest.Signature`: finite nonempty choice alphabet bundled with a forest
+  height.
 
 ## Main results
 
-* `depth`, `degree`, `bounds`, `trace_bound`, `scheduler_of_modules`.
+* `Cslib.Polyhedra.Hirsch.Forest.scheduler_of_modules`: derives `SchedulerTheorem` from
+  `ModuleTheorem` by instantiating an iterated tower of upgraded forest banks.
 
 ## Implementation notes
 
@@ -31,19 +37,20 @@ Ported from `OAI.Geometry.Hirsch.Signatures` of [OpenAI2026Hirsch] (source revis
 * [OpenAI2026Hirsch]
 -/
 
-@[expose] public section
+public section
 
 noncomputable section
 
 namespace Cslib.Polyhedra.Hirsch.Forest
 
-/-- `Signature` in the `Signatures` stage of [OpenAI2026Hirsch]. -/
+/-- Parameters specifying a forest bank: a finite nonempty choice alphabet `Choice` and a maximum
+path `height`. -/
 structure Signature where
-  /-- Field `Choice` of `Signature`. -/
+  /-- Finite nonempty choice alphabet for the forest. -/
   Choice : Type
   [finite : Fintype Choice]
   [inhabited : Nonempty Choice]
-  /-- Field `height` of `Signature`. -/
+  /-- Maximum path height of the forest. -/
   height : ℕ
 
 attribute [instance] Signature.finite Signature.inhabited
@@ -52,13 +59,14 @@ namespace Signature
 
 variable (V h : ℕ) [NeZero V]
 
-/-- Definition `tower` in the `Signatures` stage of [OpenAI2026Hirsch]. -/
-def tower : ℕ → Signature
+/-- Iterated tower of signatures starting from `(Unit, 0)` and applying `(Upgrade V ·, h + 2 * ·)`
+at each level. -/
+private def tower : ℕ → Signature
   | 0 => { Choice := Unit, height := 0 }
   | k + 1 => { Choice := Upgrade V (tower k).Choice, height := h + 2 * (tower k).height }
 
-/-- Theorem `depth` in the `Signatures` stage of [OpenAI2026Hirsch]. -/
-theorem depth (k : ℕ) : (tower V h k).height + h = 2 ^ k * h := by
+/-- Closed-form height identity `(tower V h k).height + h = 2 ^ k * h`. -/
+private theorem depth (k : ℕ) : (tower V h k).height + h = 2 ^ k * h := by
   induction k with
   | zero => simp [tower]
   | succ k ih =>
@@ -66,8 +74,9 @@ theorem depth (k : ℕ) : (tower V h k).height + h = 2 ^ k * h := by
     change h + 2 * (tower V h k).height + h = _
     omega
 
-/-- Theorem `degree` in the `Signatures` stage of [OpenAI2026Hirsch]. -/
-theorem degree (k : ℕ) : Fintype.card (tower V h k).Choice + 1 ≤ (2 * V) ^ (3 * k + 1) := by
+/-- Upper bound `Fintype.card (tower V h k).Choice + 1 ≤ (2 * V) ^ (3 * k + 1)` on the alphabet
+size at level `k`. -/
+private theorem degree (k : ℕ) : Fintype.card (tower V h k).Choice + 1 ≤ (2 * V) ^ (3 * k + 1) := by
   have hv := NeZero.pos V
   induction k with
   | zero =>
@@ -86,11 +95,12 @@ theorem degree (k : ℕ) : Fintype.card (tower V h k).Choice + 1 ≤ (2 * V) ^ (
       Fintype.card_fin]
     nlinarith
 
-/-- Definition `growth` in the `Signatures` stage of [OpenAI2026Hirsch]. -/
-def growth (k : ℕ) := (3 * k + 2) * 2 ^ k
+/-- Span growth multiplier `(3 * k + 2) * 2 ^ k` for a degree-`k` signature tower. -/
+private def growth (k : ℕ) := (3 * k + 2) * 2 ^ k
 
-/-- Theorem `bounds` in the `Signatures` stage of [OpenAI2026Hirsch]. -/
-theorem bounds {k d : ℕ} (hk : k ≤ d) :
+/-- Uniform height and degree-weighted height bounds for every level `k ≤ d` in terms of
+`growth d * h`. -/
+private theorem bounds {k d : ℕ} (hk : k ≤ d) :
     2 * (tower V h k).height ≤ growth d * h ∧
     (3 * k + 1) * (tower V h k).height ≤ growth d * h := by
   have hh : (tower V h k).height ≤ 2 ^ d * h := by
@@ -101,11 +111,11 @@ theorem bounds {k d : ℕ} (hk : k ≤ d) :
   rw [mul_assoc]
   exact ⟨Nat.mul_le_mul (by omega) hh, Nat.mul_le_mul (by omega) hh⟩
 
-/-- Definition `banks` in the `Signatures` stage of [OpenAI2026Hirsch]. -/
-def banks (k : ℕ) := bank (tower V h k).Choice (tower V h k).height
+/-- Forest program bank at level `k` of the signature tower. -/
+private def banks (k : ℕ) := bank (tower V h k).Choice (tower V h k).height
 
-/-- Theorem `trace_bound` in the `Signatures` stage of [OpenAI2026Hirsch]. -/
-theorem trace_bound {k d : ℕ} (hk : k ≤ d) (limit : ℕ) :
+/-- Uniform `Bank.Tracer` bound for every level `k ≤ d` with span `growth d * h + (6 * V + 2)`. -/
+private theorem trace_bound {k d : ℕ} (hk : k ≤ d) (limit : ℕ) :
     let span := growth d * h + (6 * V + 2)
     (banks V h k).Tracer limit ((limit + 1) * (2 * V) ^ span) span := by
   obtain ⟨prog, ha, hl, hc, hs⟩ := tracer (tower V h k).Choice (tower V h k).height limit
@@ -118,7 +128,8 @@ theorem trace_bound {k d : ℕ} (hk : k ≤ d) (limit : ℕ) :
 
 end Signature
 
-/-- Theorem `scheduler_of_modules` in the `Signatures` stage of [OpenAI2026Hirsch]. -/
+/-- Conditional reduction from `ModuleTheorem` to `SchedulerTheorem` via the iterated signature
+tower `Signature.banks`. -/
 theorem scheduler_of_modules (input : ModuleTheorem) : SchedulerTheorem := by
   intro d rate
   obtain ⟨L, V, overhead, hL, hV, hr, ho, hs⟩ := input (Signature.growth d * rate)

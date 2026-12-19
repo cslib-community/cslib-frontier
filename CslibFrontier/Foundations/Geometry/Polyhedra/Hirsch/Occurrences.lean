@@ -10,17 +10,31 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Frequency
 
 /-!
-# Hirsch construction: `Occurrences`
+# Sample space, occurrence events, and lower-bound density
 
-Formalizes the `Occurrences` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Defines the uniform probability law `Law.uniform` and the product law `Naming.law u v` on
+`Naming.Sample u := Radii u × u.History u.h × Table (u.Cell (NodeName u))`. Introduces the
+model-passing predicate `Decoration.Pass` and occurrence event `Decoration.Occurs` at live middle
+vertices, proves local propagation of passes (`Pass.propagate`), and combines `Decoration.frequent`,
+`Network.color`, and `Network.pair` to lower-bound the occurrence probability by `chance⁻¹`
+(`Decoration.dense`).
 
 ## Main definitions
 
-* `uniform`, `Sample`, `law`, `Pass`, `Occurs`.
+* `Law.uniform`: uniform probability law on a nonempty finite type.
+* `Naming.Sample`, `Naming.Sample.history`, `Naming.Sample.table`, `Naming.law`: triple of a
+  naming radius, full history, and coin table on `NodeName u`, with its product probability law.
+* `Decoration.Pass`, `Decoration.Occurs`: passing of a vertex in a radius-`R u` finite model and
+  simultaneous earning of enrolled tickets plus passing of both steps from a live middle vertex.
 
 ## Main results
 
-* `sample`, `radii_pos`, `colors_pos`, `Pass.propagate`, `dense_bin`, `dense`.
+* `Naming.radii_pos`, `Naming.colors_pos`: strict positivity of the cardinalities of `Radii u`
+  and `u.History u.h`.
+* `Pass.propagate`: any finite model agreeing with `A.active z.1` to radius `window u` inherits
+  `Decoration.Pass`.
+* `Decoration.dense`: for a safe, fixed decoration, `A.Occurs v z i` holds with probability at
+  least `chance⁻¹` under `Naming.law u v` at every live middle vertex `i`.
 
 ## Implementation notes
 
@@ -43,15 +57,17 @@ namespace Law
 variable {X Y : Type*} [Fintype X] [Fintype Y]
 
 open Classical in
-/-- Definition `uniform` in the `Occurrences` stage of [OpenAI2026Hirsch]. -/
+/-- Uniform probability law on a finite type `X` of positive cardinality. -/
 def uniform (hx : 0 < Fintype.card X) : Law X where
   mass _ := (Fintype.card X : ℝ)⁻¹
   nonneg _ := by positivity
   total := by simp [hx.ne']
 
 open Classical in
-/-- Theorem `sample` in the `Occurrences` stage of [OpenAI2026Hirsch]. -/
-theorem sample (hx : 0 < Fintype.card X) (q : Law Y) (s : Finset X) {E : X × Y → Prop} {b : ℝ}
+/-- Product-law lower bound: if `q.prob (E (x, ·)) ≥ b` for every `x ∈ s`, then
+`((uniform hx).tensor q).prob E ≥ s.card * b / Fintype.card X`. -/
+private theorem sample (hx : 0 < Fintype.card X) (q : Law Y) (s : Finset X) {E : X × Y → Prop}
+    {b : ℝ}
     (h : ∀ x ∈ s, b ≤ q.prob (fun y => E (x, y))) :
     s.card * b / Fintype.card X ≤ ((uniform hx).tensor q).prob E := by
   rw [tensor_prob]
@@ -72,7 +88,8 @@ variable (u : Dials)
 
 
 open Classical in
-/-- Definition `Sample` in the `Occurrences` stage of [OpenAI2026Hirsch]. -/
+/-- Random sample combining a naming radius, a length-`u.h` history, and a coin table indexed
+by `u.Cell (NodeName u)`. -/
 abbrev Sample := Radii u × u.History u.h × Table (u.Cell (NodeName u))
 
 open Classical in
@@ -86,15 +103,16 @@ def Sample.table {u : Dials} : Sample u → Table (u.Cell (NodeName u))
   | (_, _, tab) => tab
 
 open Classical in
-/-- Theorem `radii_pos` in the `Occurrences` stage of [OpenAI2026Hirsch]. -/
+/-- The type `Radii u` has strictly positive cardinality. -/
 theorem radii_pos : 0 < Fintype.card (Radii u) := by rw [Fintype.card_fin]; exact Npos u
 
 open Classical in
-/-- Theorem `colors_pos` in the `Occurrences` stage of [OpenAI2026Hirsch]. -/
+/-- The history type `u.History u.h` has strictly positive cardinality. -/
 theorem colors_pos : 0 < Fintype.card (u.History u.h) := by rw [u.card_history]; positivity
 
 open Classical in
-/-- Definition `law` in the `Occurrences` stage of [OpenAI2026Hirsch]. -/
+/-- Product probability law on `Sample u` drawing a uniform radius, a uniform length-`u.h`
+history, and an independent coin table from `v.coin.law`. -/
 def law (v : u.Valid) : Law (Sample u) :=
   (Law.uniform (radii_pos u)).tensor ((Law.uniform (colors_pos u)).tensor v.coin.law)
 
@@ -107,13 +125,15 @@ open Naming
 variable {u : Dials} {X : Type*} {L : Legs u X} (A : L.Decoration) (v : u.Valid) (z : Sample u)
 
 open Classical in
-/-- Definition `Pass` in the `Occurrences` stage of [OpenAI2026Hirsch]. -/
+/-- Vertex `i` passes at sample `z` if some finite network `Q` on `NodeName u` agrees with
+`A.active z.1` up to phase `P u` and radius `R u` at `i` and passes `A.name z.1 i` under `z`. -/
 def Pass (i : X) := ∃ Q : Network u (NodeName u),
   (A.active z.1).Agree Q (A.name z.1) (Naming.P u) (R u) i ∧
     Q.passes v (Sample.history z) (Sample.table z) (A.name z.1 i)
 
 open Classical in
-/-- Definition `Occurs` in the `Occurrences` stage of [OpenAI2026Hirsch]. -/
+/-- Sample `z` occurs at `i` if `i` is a live middle vertex whose `u.side a`-step earns every
+ticket `a` enrolled in `z`'s history and whose steps in both directions satisfy `A.Pass v z`. -/
 def Occurs (i : X) := L.w.Middle i ∧ L.w.live i ∧
   (∀ a, Network.Enrolled u u.h (Sample.history z) a →
     A.Earn v a (block u (u.phase a) z.1) (L.w.step i (u.side a))) ∧
@@ -122,7 +142,8 @@ def Occurs (i : X) := L.w.Middle i ∧ L.w.live i ∧
 variable {A v z}
 
 open Classical in
-/-- Theorem `Pass.propagate` in the `Occurrences` stage of [OpenAI2026Hirsch]. -/
+/-- If `A.Pass v z i` holds, then every finite model `Q` agreeing with `A.active z.1` to
+radius `Network.window u` at `i` also passes `A.name z.1 i`. -/
 theorem Pass.propagate {i : X} (h : A.Pass v z i) {Q : Network u (NodeName u)}
     (hq : (A.active z.1).Agree Q (A.name z.1) (Naming.P u) (Network.window u) i) :
     Q.passes v (Sample.history z) (Sample.table z) (A.name z.1 i) := by
@@ -133,8 +154,10 @@ theorem Pass.propagate {i : X} (h : A.Pass v z i) {Q : Network u (NodeName u)}
   simpa only [Dials.tables_id, Equiv.refl_apply] using hs
 
 open Classical in
-/-- Theorem `dense_bin` in the `Occurrences` stage of [OpenAI2026Hirsch]. -/
-theorem dense_bin (safe : A.Safe) (fixed : A.Fixed) (v : u.Valid) {i : X} (hm : L.w.Middle i)
+/-- At any good radius `r` for `L.w.step i`, there exists a history `c` whose coin-table
+probability of `A.Occurs v (r, c, x) i` is at least `u.gamma * (u.rate u.h) ^ 2`. -/
+private theorem dense_bin (safe : A.Safe) (fixed : A.Fixed) (v : u.Valid) {i : X} (hm
+    : L.w.Middle i)
     (hl : L.w.live i) {r : Radii u} (hr : A.Good (L.w.step i) r) :
     ∃ c : u.History u.h,
       u.gamma * (u.rate u.h) ^ 2 ≤ v.coin.law.prob (fun x => A.Occurs v (r, c, x) i) := by
@@ -161,7 +184,8 @@ theorem dense_bin (safe : A.Safe) (fixed : A.Fixed) (v : u.Valid) {i : X} (hm : 
   · exact hx.2
 
 open Classical in
-/-- Theorem `dense` in the `Occurrences` stage of [OpenAI2026Hirsch]. -/
+/-- For a safe, fixed decoration `A`, the event `A.Occurs v z i` has probability at least
+`chance⁻¹` under `Naming.law u v` at every live middle vertex `i`. -/
 theorem dense (safe : A.Safe) (fixed : A.Fixed) (v : u.Valid) {i : X} (hm : L.w.Middle i)
     (hl : L.w.live i) {chance : ℕ} (hch : 0 < chance)
     (hsize : 2 * (u.count : ℝ) ≤ chance * u.gamma * (u.rate u.h) ^ 2) :

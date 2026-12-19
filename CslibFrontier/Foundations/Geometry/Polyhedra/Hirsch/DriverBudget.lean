@@ -10,17 +10,24 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Counting
 
 /-!
-# Hirsch construction: `DriverBudget`
+# From budgeted schedules to driver steps
 
-Formalizes the `DriverBudget` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Defines the budgeted scheduling predicate `Cslib.Polyhedra.Hirsch.Bank.Schedules` relating a host
+program bank to a client bank, and packages the size, row, and span estimates from `Span` and
+`Counting` into `Cslib.Polyhedra.Hirsch.Bank.Schedules.drives`: any `bank.Schedules client` witness
+produces a `bank.Drives client` step with polynomial budgets `size ^ 4` coordinates,
+`windows ^ 32 * rows` rows, and `7 * span` row span.
 
 ## Main definitions
 
-* `Bank.Schedules`.
+* `Cslib.Polyhedra.Hirsch.Bank.Schedules`: existence of a `Schedule` fitting linear coordinate and
+  cubic row budgets for every nonempty client program, bucket count, and `count`-episode sequence.
 
 ## Main results
 
-* `overlay_counts`, `rows_bound`, `Bank.Schedules.drives`.
+* `Cslib.Polyhedra.Hirsch.Bank.Schedules.drives`: converts a `Bank.Schedules` witness into a
+  `Bank.Drives` witness with `buckets = size ^ 2`, output size `size ^ 4`, output rows
+  `windows ^ 32 * rows`, and output span `7 * span`.
 
 ## Implementation notes
 
@@ -45,8 +52,9 @@ variable {clock res : Package} {count buckets labels windows : ℕ} [NeZero coun
   {ep : Episodes count} {sch : Schedule res.prog ep buckets labels}
   (asm : Assembly clock res sch windows)
 
-/-- Theorem `overlay_counts` in the `DriverBudget` stage of [OpenAI2026Hirsch]. -/
-theorem overlay_counts (pkg : Package) {windows rows : ℕ} (hw : 4 ≤ windows)
+/-- Bounds the non-copy count and total `Option (Overlay.Rows pkg windows)` cardinality in terms of
+`windows` and `rows` when `4 ≤ windows` and `pkg.size ≤ windows`. -/
+private theorem overlay_counts (pkg : Package) {windows rows : ℕ} (hw : 4 ≤ windows)
     (hr : 1 ≤ rows) (hs : pkg.size ≤ windows) (hf : pkg.rows ≤ rows) :
     windows * 2 * pkg.size + 1 ≤ windows ^ 3 ∧
     Fintype.card (Option (Overlay.Rows pkg windows)) ≤ windows ^ 4 * rows := by
@@ -65,8 +73,9 @@ theorem overlay_counts (pkg : Package) {windows rows : ℕ} (hw : 4 ≤ windows)
     _ = 2 * windows ^ 3 * rows := by ring
     _ ≤ windows ^ 4 * rows := by rw [pow_succ' windows 3]; gcongr; omega
 
-/-- Theorem `rows_bound` in the `DriverBudget` stage of [OpenAI2026Hirsch]. -/
-theorem rows_bound {span rows : ℕ} (hw : 4 ≤ windows) (hb : buckets ≤ windows ^ 2)
+/-- Combines `package_rows`, `sparse_bound`, and `overlay_counts` to bound `asm.package.rows` by
+`windows ^ 32 * rows`. -/
+private theorem rows_bound {span rows : ℕ} (hw : 4 ≤ windows) (hb : buckets ≤ windows ^ 2)
     (hl : 0 < labels) (he : (2 * labels) ^ span ≤ windows) (hr : count ≤ rows)
     (hc : clock.size ≤ windows) (hc' : clock.rows ≤ rows)
     (hs : res.size ≤ windows) (hs' : res.rows ≤ rows) (hspan : ∀ row, res.span row ≤ span)
@@ -98,7 +107,10 @@ theorem rows_bound {span rows : ℕ} (hw : 4 ≤ windows) (hb : buckets ≤ wind
 
 end Assembly
 
-/-- Definition `Bank.Schedules` in the `DriverBudget` stage of [OpenAI2026Hirsch]. -/
+/-- A host `bank` schedules a `client` bank over `count` episodes with `labels`, `overhead`, and
+`span` if every nonempty client program and positive bucket count admits a `Schedule` whose package
+fits coordinate size `overhead * mass`, row count `overhead * count * mass ^ 3`, and span `span`
+for `mass = buckets * Fintype.card prog.Coord`. -/
 def Bank.Schedules (bank client : Bank) (count labels overhead span : ℕ) : Prop :=
   ∀ prog : Program, client.accepts prog → 0 < Fintype.card prog.Coord →
     ∀ buckets : ℕ, 0 < buckets → ∀ ep : Episodes count,
@@ -106,7 +118,8 @@ def Bank.Schedules (bank client : Bank) (count labels overhead span : ℕ) : Pro
         let mass := buckets * Fintype.card prog.Coord
         sch.pkg.Fits bank (overhead * mass) (overhead * count * mass ^ 3) span
 
-/-- Theorem `Bank.Schedules.drives` in the `DriverBudget` stage of [OpenAI2026Hirsch]. -/
+/-- Converts a `Bank.Schedules` witness into a `Bank.Drives` step using `size ^ 2` buckets and
+budget bounds `size ^ 4` coordinates, `windows ^ 32 * rows` rows, and `7 * span` row span. -/
 theorem Bank.Schedules.drives {bank client : Bank}
     {count labels overhead span limit size rows windows : ℕ}
     (sched : bank.Schedules client count labels overhead span)

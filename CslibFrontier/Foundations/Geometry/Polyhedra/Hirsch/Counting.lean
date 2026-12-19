@@ -10,17 +10,27 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Span
 
 /-!
-# Hirsch construction: `Counting`
+# Row-count bounds for sparsity-pruned packages
 
-Formalizes the `Counting` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Counts the rows of the pruned package `asm.package` in [OpenAI2026Hirsch] by splitting into
+ordinary rows, floor rows, and sparse action rows. Because each sparse coupler triple uses a copy
+row in at most one of its three components, the remaining two components lie in the small non-copy
+sets `smallUpper` and `smallLower`, bounding the number of sparse triples by `3 * full * small ^ 2`
+(`sparse_bound`) and total rows via the `(2 * labels) ^ span` bound on picks (`package_rows`).
 
 ## Main definitions
 
-* `smallUpper`, `smallLower`.
+* `Cslib.Polyhedra.Hirsch.Assembly.smallUpper`, `Cslib.Polyhedra.Hirsch.Assembly.smallLower`:
+  non-copy row subsets of `Option (Overlay.Rows clock windows)` and `Overlay.Rows res windows`.
 
 ## Main results
 
-* `smallUpper_iff`, `smallLower_iff`, `sparse_bound`, `package_rows`, `small_bounds`.
+* `Cslib.Polyhedra.Hirsch.Assembly.sparse_bound`: bounds the number of sparse coupler triples by
+  `3 * full * small ^ 2`.
+* `Cslib.Polyhedra.Hirsch.Assembly.package_rows`: bounds `asm.package.rows` by ordinary rows, floor
+  rows, and `buckets * {tr | asm.sparse tr}.ncard * (2 * labels) ^ span`.
+* `Cslib.Polyhedra.Hirsch.Assembly.small_bounds`: bounds both `smallUpper` and `smallLower` by
+  `windows * 2 * pkg.size + 1`.
 
 ## Implementation notes
 
@@ -43,28 +53,32 @@ variable {clock res : Package} {count buckets labels windows : ℕ} [NeZero coun
   {ep : Episodes count} {sch : Schedule res.prog ep buckets labels}
   (asm : Assembly clock res sch windows)
 
-/-- Definition `smallUpper` in the `Counting` stage of [OpenAI2026Hirsch]. -/
+/-- Non-copy entries in `Option (Overlay.Rows clock windows)`: `none` together with all blank rows
+`some (Sum.inr pos)`. -/
 def smallUpper (clock : Package) (windows : ℕ) : Set (Option (Overlay.Rows clock windows)) :=
   insert none (range fun pos => some (Sum.inr pos))
 
-/-- Definition `smallLower` in the `Counting` stage of [OpenAI2026Hirsch]. -/
+/-- Non-copy (blank) entries `Sum.inr _` in `Overlay.Rows res windows`. -/
 def smallLower (res : Package) (windows : ℕ) : Set (Overlay.Rows res windows) := range Sum.inr
 
-/-- Theorem `smallUpper_iff` in the `Counting` stage of [OpenAI2026Hirsch]. -/
-theorem smallUpper_iff (tr : asm.machine.Trip) (side : Bool) :
+/-- A clock component of `tr` lies in `smallUpper` iff `tr` does not use a copy row on `some side`.
+-/
+private theorem smallUpper_iff (tr : asm.machine.Trip) (side : Bool) :
     tr.side side ∈ smallUpper clock windows ↔ ¬asm.copy tr (some side) := by
   change _ ↔ ¬∃ idx row, tr.side side = some (.inl (idx, row))
   cases tr.side side with
   | none => simp [smallUpper]
   | some row => rcases row with ⟨idx, src⟩ | pos <;> simp [smallUpper]
 
-/-- Theorem `smallLower_iff` in the `Counting` stage of [OpenAI2026Hirsch]. -/
-theorem smallLower_iff (tr : asm.machine.Trip) :
+/-- The resource component of `tr` lies in `smallLower` iff `tr` does not use a copy row on `none`.
+-/
+private theorem smallLower_iff (tr : asm.machine.Trip) :
     tr.res ∈ smallLower res windows ↔ ¬asm.copy tr none := by
   change _ ↔ ¬∃ idx row, tr.res = .inl (idx, row)
   rcases tr.res with ⟨idx, src⟩ | pos <;> simp [smallLower]
 
-/-- Theorem `sparse_bound` in the `Counting` stage of [OpenAI2026Hirsch]. -/
+/-- At most `3 * full * small ^ 2` coupler triples are sparse, since at least two of the three
+entries must avoid copy rows. -/
 theorem sparse_bound {small full : ℕ}
     (hs : (smallUpper clock windows).ncard ≤ small) (ht : (smallLower res windows).ncard ≤ small)
     (hf : Fintype.card (Option (Overlay.Rows clock windows)) ≤ full)
@@ -95,7 +109,8 @@ theorem sparse_bound {small full : ℕ}
       gcongr
     _ = _ := by ring
 
-/-- Theorem `package_rows` in the `Counting` stage of [OpenAI2026Hirsch]. -/
+/-- Upper bound on `asm.package.rows` summing ordinary scheduler rows, floor rows, and sparse
+action rows (each sparse triple contributing at most `(2 * labels) ^ span` picks per bucket). -/
 theorem package_rows {span : ℕ} (hr : ∀ row, res.span row ≤ span) (hl : 0 < labels) :
     asm.package.rows ≤ sch.pkg.rows + buckets * 2 * (count * 2) * clock.size +
       buckets * {tr | asm.sparse tr}.ncard * (2 * labels) ^ span := by
@@ -135,7 +150,8 @@ theorem package_rows {span : ℕ} (hr : ∀ row, res.span row ≤ span) (hl : 0 
   rw [Fintype.card_sum, Fintype.card_sum, hf, ← add_assoc]
   exact Nat.add_le_add (Nat.add_le_add_right ho _) ha
 
-/-- Theorem `small_bounds` in the `Counting` stage of [OpenAI2026Hirsch]. -/
+/-- Both `smallUpper pkg windows` and `smallLower pkg windows` have cardinality at most
+`windows * 2 * pkg.size + 1`. -/
 theorem small_bounds (pkg : Package) (windows : ℕ) :
     (smallUpper pkg windows).ncard ≤ windows * 2 * pkg.size + 1 ∧
     (smallLower pkg windows).ncard ≤ windows * 2 * pkg.size + 1 := by

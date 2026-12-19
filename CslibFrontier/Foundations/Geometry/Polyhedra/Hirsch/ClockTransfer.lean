@@ -10,18 +10,33 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.ResourceTransfer
 
 /-!
-# Hirsch construction: `ClockTransfer`
+# Admissibility transfer to machine clocks and phase-driven freeness
 
-Formalizes the `ClockTransfer` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Defines when a clock slot `(bucket, side)` sits strictly above its floor envelope (`Machine.Free`)
+and introduces the target phase difference `Machine.phaseValue` between the early and late floors.
+Proves the clock transfer theorem (`Machine.clock_transfer`) showing that any free clock slot at an
+admissible machine point forces the bucket to be `Active` and transfers admissibility to
+`mach.cp.clock side`, then deduces that inactive buckets track `phaseValue` within `1 / 16`
+(`Machine.inactive_reading`) and that mid-band readings force freeness (`Machine.free_of_phase`).
 
 ## Main definitions
 
-* `Free`, `phaseValue`.
+* `Cslib.Polyhedra.Hirsch.Machine.Free`: predicate that every clock coordinate of `(bucket, side)`
+  strictly exceeds `mach.floor bucket side pt.1`.
+* `Cslib.Polyhedra.Hirsch.Machine.phaseValue`: difference between the early (`false`) and late
+  (`true`) floor envelopes of `bucket` at `time`.
 
 ## Main results
 
-* `clock_variation`, `clock_transfer`, `time_bound`, `lower`, `upper`, `inactive_reading`,
-  `free_of_phase`.
+* `Cslib.Polyhedra.Hirsch.Machine.clock_transfer`: if `mach.clock.prog.Large limit`,
+  `pt ∈ mach.region limit`, and `mach.Free pt bucket side`, then `mach.Active pt bucket` and
+  `mach.clockImage bucket side pt` is admissible in `mach.cp.clock side`.
+* `Cslib.Polyhedra.Hirsch.Machine.time_bound`: under `mach.Floors`, `|mach.reading bucket pt|` is
+  bounded by `mach.cp.cap` for `pt.1 ∈ [0, 1]`.
+* `Cslib.Polyhedra.Hirsch.Machine.inactive_reading`: when `bucket` is inactive at an admissible
+  point in `[0, 1]`, `mach.reading bucket pt` stays within `1 / 16` of `mach.phaseValue`.
+* `Cslib.Polyhedra.Hirsch.Machine.free_of_phase`: a clock reading in `[1 / 4, 3 / 4]` when
+  `phaseValue` is `0` (`side = false`) or `1` (`side = true`) forces `mach.Free pt bucket side`.
 
 ## Implementation notes
 
@@ -42,12 +57,15 @@ namespace Cslib.Polyhedra.Hirsch.Machine
 
 variable (mach : Machine) {pt : mach.Point} {bucket : mach.Bucket} {side : Bool} {limit : ℕ}
 
-/-- Definition `Free` in the `ClockTransfer` stage of [OpenAI2026Hirsch]. -/
+/-- Predicate that every clock coordinate of `(bucket, side)` at `pt` lies strictly above its
+piecewise-affine floor `mach.floor bucket side pt.1`. -/
 def Free (pt : mach.Point) (bucket : mach.Bucket) (side : Bool) : Prop :=
   ∀ idx, mach.floor bucket side pt.1 < mach.clocks bucket pt.2 side idx
 
-/-- Theorem `clock_variation` in the `ClockTransfer` stage of [OpenAI2026Hirsch]. -/
-theorem clock_variation (hp : pt ∈ mach.block.system.body) (free : mach.Free pt bucket side)
+/-- When `(bucket, side)` is `Free`, embedding any direction `dir` (orthogonal to active clock
+rows whenever `bucket` is active) into slot `some (bucket, side)` annihilates all active machine
+rows. -/
+private theorem clock_variation (hp : pt ∈ mach.block.system.body) (free : mach.Free pt bucket side)
     {dir : Vec mach.clock.prog.Coord}
     (hd : mach.Active pt bucket → dir ∈ ((mach.cp.clock side).slice 0).directions
       ((mach.cp.clock side).system.active (mach.clockImage bucket side pt))) :
@@ -82,7 +100,9 @@ theorem clock_variation (hp : pt ∈ mach.block.system.body) (free : mach.Free p
         exact mul_eq_zero_of_right _ hz
     · rfl
 
-/-- Theorem `clock_transfer` in the `ClockTransfer` stage of [OpenAI2026Hirsch]. -/
+/-- At an admissible point `pt ∈ mach.region limit` with `mach.clock.prog.Large limit`, a free
+clock slot `(bucket, side)` forces `mach.Active pt bucket` and places
+`mach.clockImage bucket side pt` in `(mach.cp.clock side).admissible`. -/
 theorem clock_transfer (large : mach.clock.prog.Large limit) (hp : pt ∈ mach.region limit)
     (free : mach.Free pt bucket side) :
     mach.Active pt bucket ∧ mach.clockImage bucket side pt ∈
@@ -110,20 +130,23 @@ theorem clock_transfer (large : mach.clock.prog.Large limit) (hp : pt ∈ mach.r
     exact mach.dim_embed (slot := slot) (fun dir hdir =>
       ⟨mach.embed_supported hdir.1, mach.clock_variation hf free (fun _ => hdir.2)⟩)
 
-/-- Theorem `time_bound` in the `ClockTransfer` stage of [OpenAI2026Hirsch]. -/
+/-- Under `mach.Floors`, every feasible point with `pt.1 ∈ [0, 1]` has
+`|mach.reading bucket pt| ≤ mach.cp.cap`. -/
 theorem time_bound (floors : mach.Floors) (hp : pt ∈ mach.block.system.body)
     (hx : pt.1 ∈ Icc (0 : ℝ) 1) (bucket : mach.Bucket) : |mach.reading bucket pt| ≤ mach.cp.cap :=
   mach.cp.time_bound (fun side idx => (floors bucket side _ hx).1.trans (mach.floor_le hp _ _ idx))
 
-/-- Theorem `lower` in the `ClockTransfer` stage of [OpenAI2026Hirsch]. -/
-theorem lower (floors : mach.Floors) (hp : pt ∈ mach.block.system.body)
+/-- Under `mach.Floors`, the side-`side` coupler reading is at least
+`mach.floor bucket side pt.1 - 1 / 32`. -/
+private theorem lower (floors : mach.Floors) (hp : pt ∈ mach.block.system.body)
     (hx : pt.1 ∈ Icc (0 : ℝ) 1) (bucket : mach.Bucket) (side : Bool) :
     mach.floor bucket side pt.1 - 1 / 32 ≤ mach.cp.read (mach.clocks bucket pt.2) side :=
   (mach.cp.clockTune side).lower (mach.time_bound floors hp hx bucket)
     (mach.floor_le hp bucket side) (floors bucket side _ hx).2
 
-/-- Theorem `upper` in the `ClockTransfer` stage of [OpenAI2026Hirsch]. -/
-theorem upper (floors : mach.Floors) (hp : pt ∈ mach.block.system.body)
+/-- Under `mach.Floors`, if `(bucket, side)` is not `Free`, then its coupler reading is at most
+`mach.floor bucket side pt.1 + 1 / 32`. -/
+private theorem upper (floors : mach.Floors) (hp : pt ∈ mach.block.system.body)
     (hx : pt.1 ∈ Icc (0 : ℝ) 1) (hn : ¬mach.Free pt bucket side) :
     mach.cp.read (mach.clocks bucket pt.2) side ≤ mach.floor bucket side pt.1 + 1 / 32 := by
   unfold Free at hn
@@ -132,11 +155,13 @@ theorem upper (floors : mach.Floors) (hp : pt ∈ mach.block.system.body)
   exact (mach.cp.clockTune side).upper_of_attained (mach.time_bound floors hp hx bucket)
     ⟨idx, le_antisymm hh (mach.floor_le hp _ _ _)⟩
 
-/-- Definition `phaseValue` in the `ClockTransfer` stage of [OpenAI2026Hirsch]. -/
+/-- Target phase difference `mach.floor bucket false time - mach.floor bucket true time` between
+the early and late clock floors of `bucket`. -/
 def phaseValue (bucket : mach.Bucket) (time : ℝ) :=
   mach.floor bucket false time - mach.floor bucket true time
 
-/-- Theorem `inactive_reading` in the `ClockTransfer` stage of [OpenAI2026Hirsch]. -/
+/-- If `bucket` is not `Active` at an admissible point in `[0, 1]`, neither clock slot can be
+`Free`, forcing `mach.reading bucket pt` to lie within `1 / 16` of `mach.phaseValue bucket pt.1`. -/
 theorem inactive_reading (floors : mach.Floors) (large : mach.clock.prog.Large limit)
     (hp : pt ∈ mach.region limit) (hx : pt.1 ∈ Icc (0 : ℝ) 1) (hn : ¬mach.Active pt bucket) :
     |mach.reading bucket pt - mach.phaseValue bucket pt.1| ≤ 1 / 16 := by
@@ -146,7 +171,8 @@ theorem inactive_reading (floors : mach.Floors) (large : mach.clock.prog.Large l
   rw [reading, mach.cp.time_eq, phaseValue, abs_le]
   constructor <;> linarith [hl true, hl false, hu true, hu false]
 
-/-- Theorem `free_of_phase` in the `ClockTransfer` stage of [OpenAI2026Hirsch]. -/
+/-- At a feasible point in `[0, 1]` under `mach.Floors`, a reading in `[1 / 4, 3 / 4]` together
+with `phaseValue = 0` (`side = false`) or `1` (`side = true`) forces `mach.Free pt bucket side`. -/
 theorem free_of_phase (floors : mach.Floors) (hp : pt ∈ mach.block.system.body)
     (hx : pt.1 ∈ Icc (0 : ℝ) 1) (hr : mach.reading bucket pt ∈ Icc (1 / 4) (3 / 4))
     (he : mach.phaseValue bucket pt.1 = if side then 1 else 0) : mach.Free pt bucket side := by

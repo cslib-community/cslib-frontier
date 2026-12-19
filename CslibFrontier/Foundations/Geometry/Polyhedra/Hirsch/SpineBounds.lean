@@ -10,17 +10,27 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Bands
 
 /-!
-# Hirsch construction: `SpineBounds`
+# Spine-covering and joint straddler probability bounds
 
-Formalizes the `SpineBounds` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Bounds the covering probabilities of a thinned pin draw along the opposite-direction tests of a
+board ledger in [OpenAI2026Hirsch]. Using the extraction error term
+`Cslib.Polyhedra.Hirsch.Layer.Board.Ledger.error`, proves both the neutral covering bound
+`Cslib.Polyhedra.Hirsch.Layer.Board.Ledger.neutral` (bounded by error plus `band` mass) and the
+joint covering-and-straddling bound `Cslib.Polyhedra.Hirsch.Layer.Board.Ledger.joint_hit`.
 
 ## Main definitions
 
-* `sharp`, `error`.
+* `Cslib.Polyhedra.Hirsch.Layer.Board.Ledger.error`: extraction error bound for a fresh draw of
+  rate `z` over `K`-key ledger tests.
 
 ## Main results
 
-* `Pins.extra_hit`, `extract`, `neutral`, `same_site`, `joint_hit`.
+* `Cslib.Polyhedra.Hirsch.Layer.Pins.extra_hit`: probability that a key set `s` and at least one
+  key from a disjoint set `t` succeed simultaneously.
+* `Cslib.Polyhedra.Hirsch.Layer.Board.Ledger.neutral`: bounds the probability that `draw.thin`
+  covers the `(!d)`-test at budget `flat D.max` by `error` plus the pin mass of `band`.
+* `Cslib.Polyhedra.Hirsch.Layer.Board.Ledger.joint_hit`: bounds the probability that `draw.thin`
+  both covers the `(!d)`-test at `depth w d D i` and straddles `i` along `d`.
 
 ## Implementation notes
 
@@ -42,7 +52,8 @@ variable {I Ω : Type*} [Fintype Ω] [Fintype I] {p : Law Ω} {pins : Pins p I}
 
 open Classical in
 omit [Fintype I] in
-/-- Theorem `Pins.extra_hit` in the `SpineBounds` stage of [OpenAI2026Hirsch]. -/
+/-- Upper bound `t.card * pins.rate * pins.weight s` on the probability that `s` succeeds together
+with at least one element of a disjoint set `t`. -/
 theorem Pins.extra_hit (pins : Pins p I) (s t : Finset I) (hd : Disjoint t s) :
     p.prob (fun x => s ⊆ pins.success x ∧ ∃ g ∈ t, g ∈ pins.success x) ≤ t.card * pins.rate *
       pins.weight s :=
@@ -54,24 +65,28 @@ namespace Board.Ledger
 
 variable {n K : ℕ} {w : Board I n} {gamma alpha : ℝ} {gate : Trial.Gates pins w.place K gamma alpha}
   {old r : w.Round} {area : Set ℕ} {d : Bool} {D : Depths K} {M A : ℝ}
-  (L : Ledger gate old area d D M A) {i j : I} {s : Finset I} {fresh : Pins p I}
-    (draw : gate.Draw fresh)
+  {i j : I} {s : Finset I} {fresh : Pins p I}
 
 open Classical in
-/-- Definition `sharp` in the `SpineBounds` stage of [OpenAI2026Hirsch]. -/
-def sharp (_L : Ledger gate old area d D M A) (b : Budget) := b + flat ((K + 2) * D.step)
+/-- Budget `b` augmented by `(K + 2) * D.step` flat units for cut extraction. -/
+private def sharp (D : Depths K) (b : Budget) := b + flat ((K + 2) * D.step)
 
 open Classical in
-/-- Definition `error` in the `SpineBounds` stage of [OpenAI2026Hirsch]. -/
-def error (U : ℝ) (z : ℝ) := Trial.Tests.capacity K D.max D.step * U * z ^ K + (K + 1) * L.loss
+/-- Error bound combining thinned test-capacity leakage and `(K + 1)` ledger discard losses. -/
+def error (K : ℕ) (D : Depths K) (M A U z : ℝ) :=
+  Trial.Tests.capacity K D.max D.step * U * z ^ K + (K + 1) * loss K M A
+
+variable (L : Ledger gate old area d D M A) (draw : gate.Draw fresh)
 
 open Classical in
-/-- Theorem `extract` in the `SpineBounds` stage of [OpenAI2026Hirsch]. -/
-theorem extract (hr : r.Finer old) (hi : w.place i ∈ area) {b : Budget} (hb : b ≤ flat (D.band + 1))
-    {U : ℝ}
-      (hu : p.prob (fun x => (old.test area (!d) (flat D.step) i).Covers (draw.available x)) ≤ U) :
-    p.prob (fun x => (r.test area (!d) (L.sharp b) i).Covers (draw.thin x) ∧
-      ¬∃ s ∈ L.book r i b, s ⊆ draw.thin x) ≤ L.error U fresh.rate := by
+include L in
+/-- Probability that `draw.thin` covers the sharper test at `sharp D b` without containing any cut
+from the ledger book at budget `b` is at most `error`. -/
+private theorem extract (hr : r.Finer old) (hi : w.place i ∈ area) {b : Budget}
+    (hb : b ≤ flat (D.band + 1)) {U : ℝ}
+    (hu : p.prob (fun x => (old.test area (!d) (flat D.step) i).Covers (draw.available x)) ≤ U) :
+    p.prob (fun x => (r.test area (!d) (sharp D b) i).Covers (draw.thin x) ∧
+      ¬∃ s ∈ book gate area d D r i b, s ⊆ draw.thin x) ≤ error K D M A U fresh.rate := by
   let a := fun j => b + flat (j * D.step)
   have zero : a 0 = b := by ext; simp [a, flat]
   have next : ∀ j, a j + flat D.step ≤ a (j + 1) := by
@@ -88,30 +103,34 @@ theorem extract (hr : r.Finer old) (hi : w.place i ∈ area) {b : Budget} (hb : 
     (fun j hj =>
       L.discard (L.bounds _ hr _ hi _ _ (bound _ (by omega)) (next j)) hr hi (Nat.le_succ _))
     ((p.mono fun _ h => hr.test (le_add_self.trans (next (K + 1))) _ h).trans hu)
-  change p.prob (fun x => (r.test area (!d) (L.sharp b) i).Covers (draw.thin x) ∧
-      ¬∃ s ∈ L.book r i (a 0), s ⊆ draw.thin x) ≤ L.error U fresh.rate at he
+  change p.prob (fun x => (r.test area (!d) (sharp D b) i).Covers (draw.thin x) ∧
+      ¬∃ s ∈ book gate area d D r i (a 0), s ⊆ draw.thin x) ≤ error K D M A U fresh.rate at he
   rwa [zero] at he
 
 open Classical in
-/-- Theorem `neutral` in the `SpineBounds` stage of [OpenAI2026Hirsch]. -/
+include L in
+/-- Probability that `draw.thin` covers the `(!d)`-test at `flat D.max` is bounded by `error`
+plus the pin mass of `band`. -/
 theorem neutral (hr : r.Finer old) (hi : w.place i ∈ area)
     {U : ℝ}
       (hu : p.prob (fun x => (old.test area (!d) (flat D.step) i).Covers (draw.available x)) ≤ U) :
     p.prob (fun x => (r.test area (!d) (flat D.max) i).Covers (draw.thin x)) ≤
-      L.error U fresh.rate + pins.mass (L.band r i) := by
-  have hb := (L.range_depth i).2
+      error K D M A U fresh.rate + pins.mass (band gate area d D r i) := by
+  have hb := (range_depth w d D i).2
   have h := L.extract draw hr hi hb hu
-  apply le_trans _ ((p.either _ _).trans (add_le_add h (pins.family (L.band r i))))
+  apply le_trans _ ((p.either _ _).trans (add_le_add h (pins.family (band gate area d D r i))))
   apply p.mono
   intro x hc
-  by_cases hh : ∃ s ∈ L.band r i, s ⊆ draw.thin x
+  by_cases hh : ∃ s ∈ band gate area d D r i, s ⊆ draw.thin x
   · obtain ⟨s, hs, hh⟩ := hh
     exact .inr ⟨s, hs, hh.trans (draw.pinned x)⟩
   · exact .inl ⟨Round.test_mono _ _ _ _ (fun j => Nat.add_le_add_right (hb j) _) _ hc, hh⟩
 
 open Classical in
-/-- Theorem `same_site` in the `SpineBounds` stage of [OpenAI2026Hirsch]. -/
-theorem same_site (hr : r.Finer old) (hs : s ∈ L.book r i (flat D.limit))
+include L in
+/-- If a non-straddling cut `s` and a ray vertex `j` from `i` both lie in `draw.thin x`, then `j`
+shares a board place with some key of `s`. -/
+private theorem same_site (hr : r.Finer old) (hs : s ∈ book gate area d D r i (flat D.limit))
     (hn : ¬r.Straddles d s area i) (ho : r.On area d i j) {x : Ω}
     (hx : s ⊆ draw.thin x) (hj : j ∈ draw.thin x) : w.place j ∈ s.image w.place := by
   obtain ⟨path, b, ht, hb, hmiss⟩ := Round.missed_ray ho.info.2.2.1 hn
@@ -122,7 +141,7 @@ theorem same_site (hr : r.Finer old) (hs : s ∈ L.book r i (flat D.limit))
     have := D.order
     simp only [Depths.near, flat, Pi.add_apply] at *
     omega
-  have hc := hr.test le_rfl _ (ht.carry hmiss (L.mem.mp hs).2.1 cost)
+  have hc := hr.test le_rfl _ (ht.carry hmiss (mem.mp hs).2.1 cost)
   obtain ⟨y, hy⟩ := draw.old x
   have pass : draw.thin x ⊆ gate.pass y := Finset.inter_subset_left.trans hy
   obtain ⟨l, hl, hh⟩ := L.available y j ho.info.2.1 (gate.screen _ _ (pass hj))
@@ -130,13 +149,17 @@ theorem same_site (hr : r.Finer old) (hs : s ∈ L.book r i (flat D.limit))
   exact Finset.mem_image.mpr ⟨g, hm, hh g hg (pass (hx hm))⟩
 
 open Classical in
-/-- Theorem `joint_hit` in the `SpineBounds` stage of [OpenAI2026Hirsch]. -/
+include L in
+/-- Bounds the probability that `draw.thin` simultaneously covers the `(!d)`-test at `depth` and
+straddles `i` along `d` by `error + err + K * pins.rate * M`. -/
 theorem joint_hit (hr : r.Finer old) (hi : w.place i ∈ area) {err U : ℝ}
-    (he : pins.mass ((L.book r i (flat D.limit)).filter (fun s => r.Straddles d s area i)) ≤ err)
+    (he : pins.mass ((book gate area d D r i (flat D.limit)).filter
+      (fun s => r.Straddles d s area i)) ≤ err)
     (hu : p.prob (fun x => (old.test area (!d) (flat D.step) i).Covers (draw.available x)) ≤ U) :
-    p.prob (fun x => (r.test area (!d) (L.depth i) i).Covers (draw.thin x) ∧
-      r.Straddles d (draw.thin x) area i) ≤ L.error U fresh.rate + err + K * pins.rate * M := by
-  let B := L.book r i (flat D.limit)
+    p.prob (fun x => (r.test area (!d) (depth w d D i) i).Covers (draw.thin x) ∧
+      r.Straddles d (draw.thin x) area i) ≤
+      error K D M A U fresh.rate + err + K * pins.rate * M := by
+  let B := book gate area d D r i (flat D.limit)
   let C := B.filter fun s => r.Straddles d s area i
   let E := fun s x => s ⊆ draw.thin x ∧ r.Straddles d (draw.thin x) area i ∧ ¬r.Straddles d s area i
   have each : ∀ s ∈ B, p.prob (E s) ≤ K * pins.rate * pins.weight s := by
@@ -152,7 +175,7 @@ theorem joint_hit (hr : r.Finer old) (hi : w.place i ∈ area) {err U : ℝ}
         obtain ⟨g, hg, rfl⟩ := Finset.mem_image.mp hz
         exact (Finset.mem_filter.mp hg).2.2.1
       rw [← eq]
-      exact (Finset.card_le_card sub).trans (Finset.card_image_le.trans (L.mem.mp hs).1)
+      exact (Finset.card_le_card sub).trans (Finset.card_image_le.trans (mem.mp hs).1)
     apply le_trans _ ((pins.extra_hit s t dis).trans (mul_le_mul_of_nonneg_right
       (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr card) pins.pos.le) (pins.positive s).le))
     apply p.mono
@@ -172,7 +195,7 @@ theorem joint_hit (hr : r.Finer old) (hi : w.place i ∈ area) {err U : ℝ}
   rintro x ⟨hc, ho⟩
   by_cases hs : ∃ s ∈ B, s ⊆ draw.thin x
   swap
-  · exact .inl (.inl ⟨Round.test_mono _ _ _ _ (L.range_depth i).1 _ hc, hs⟩)
+  · exact .inl (.inl ⟨Round.test_mono _ _ _ _ (range_depth w d D i).1 _ hc, hs⟩)
   obtain ⟨s, hs, hx⟩ := hs
   by_cases hn : r.Straddles d s area i
   · exact .inl (.inr ⟨s, Finset.mem_filter.mpr ⟨hs, hn⟩, hx.trans (draw.pinned x)⟩)

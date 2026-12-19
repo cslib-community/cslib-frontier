@@ -10,17 +10,23 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Tags
 
 /-!
-# Hirsch construction: `Palette`
+# From palette emissions to numerical layers
 
-Formalizes the `Palette` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Defines the emission-palette interface `Cslib.Polyhedra.Hirsch.Layer.PaletteTheorem` and reduces
+`NumericalLayers` to it via polynomial tag codes
+(`Cslib.Polyhedra.Hirsch.Layer.numerical_of_palette`). For any target `rate`, instantiating
+`PaletteTheorem` with exponent `3 * rate + 1` and palette size exceeding
+`2 * |Player (2 ^ (3 * rate))| * factor` ensures `(2 * V) ^ rate ≤ b ^ (3 * rate + 1)` and produces
+the required `StateSequence` from `Bundles.sequence`.
 
 ## Main definitions
 
-* `PaletteTheorem`.
+* `Cslib.Polyhedra.Hirsch.Layer.PaletteTheorem`: existence of arbitrarily large palettes `Fin b`
+  and bounded-turn emissions on `World.free (b ^ m * (k + 2))` for every `m > 0` and `k > 0`.
 
 ## Main results
 
-* `numerical_of_palette`.
+* `Cslib.Polyhedra.Hirsch.Layer.numerical_of_palette`: `PaletteTheorem` implies `NumericalLayers`.
 
 ## Implementation notes
 
@@ -37,12 +43,15 @@ noncomputable section
 
 namespace Cslib.Polyhedra.Hirsch.Layer
 
-/-- Definition `PaletteTheorem` in the `Palette` stage of [OpenAI2026Hirsch]. -/
+/-- Palette emission interface: for every `m > 0` and lower bound `threshold`, there exist a
+palette size `b ≥ max 2 threshold` and turn bound `D` such that `World.free (b ^ m * (k + 2))`
+admits `Fin b`-valued `D`-turn emissions for every `k > 0`. -/
 def PaletteTheorem : Prop :=
   ∀ m : ℕ, 0 < m → ∀ threshold : ℕ, ∃ b D : ℕ, 2 ≤ b ∧ threshold ≤ b ∧
     ∀ k, 0 < k → Nonempty ((World.free (b ^ m * (k + 2))).Emissions (Fin b) D)
 
-/-- Theorem `numerical_of_palette` in the `Palette` stage of [OpenAI2026Hirsch]. -/
+/-- Conditional reduction from `PaletteTheorem` to `NumericalLayers` via `tagCode` and
+`Bundles.sequence`. -/
 theorem numerical_of_palette (input : PaletteTheorem) : NumericalLayers := by
   intro rate
   let r := 3 * rate

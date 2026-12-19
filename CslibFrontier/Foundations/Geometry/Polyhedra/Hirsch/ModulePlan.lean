@@ -10,17 +10,22 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.ModuleBudget
 
 /-!
-# Hirsch construction: `ModulePlan`
+# Reduction from `PlanTheorem` to `ModuleTheorem`
 
-Formalizes the `ModulePlan` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Completes the assembly of a `Plan` into a `Forest.Modules` realization in [OpenAI2026Hirsch].
+Defines the plan-existence interface `PlanTheorem` and proves `modules_of_plan`, which packages
+`Plan.block`, its red-row coloring, `Plan.descent`, `Plan.anchor`, `Plan.red_support`,
+`Plan.support`, and `Plan.row_count` into a proof of `Forest.ModuleTheorem`.
 
 ## Main definitions
 
-* `paint`, `PlanTheorem`.
+* `Cslib.Polyhedra.Hirsch.Layer.PlanTheorem`: existence of bundle codes and constant-overhead
+  `Plan` realizations for arbitrary physical forests, bank counts, and `L ^ h`-episode grids.
 
 ## Main results
 
-* `represented`, `perturb`, `modules`, `modules_of_plan`.
+* `Cslib.Polyhedra.Hirsch.Layer.modules_of_plan`: conditional reduction from `PlanTheorem` to
+  `ModuleTheorem`.
 
 ## Implementation notes
 
@@ -47,16 +52,17 @@ variable {client : Program} {A : Type} [Nonempty A] {L V h H B N C : ℕ} [NeZer
   {code : Bundles L V} {src : Forest client.Coord (Upgrade V A) (h + 2 * H)}
   {ep : Episodes N} (plan : Plan src.physical code ep B C)
 
-/-- Definition `paint` in the `ModulePlan` stage of [OpenAI2026Hirsch]. -/
+/-- `Coloring` of `src.device plan.block` induced by `plan.color` on red rows. -/
 -- mono-type: Coloring wraps Type-bundled Forest.device Package
-def paint : Coloring (src.device plan.block) client B where
+private def paint : Coloring (src.device plan.block) client B where
   color := plan.color
   covered b i := ⟨plan.red i (false, 0) b, rfl⟩
   ordinary := plan.ordinary
 
-/-- Theorem `represented` in the `ModulePlan` stage of [OpenAI2026Hirsch]. -/
+/-- Nodes represented in `plan.paint` by `rows` for bank `b` are those with some `plan.red i pos b`
+in `rows`. -/
 -- mono-type: Plan.paint wraps Type-bundled Forest.device Package
-theorem represented (b : Fin B) (rows : Set plan.Rows) :
+private theorem represented (b : Fin B) (rows : Set plan.Rows) :
     plan.paint.represented b rows = {i | ∃ pos, plan.red i pos b ∈ rows} := by
   ext i
   constructor
@@ -66,9 +72,10 @@ theorem represented (b : Fin B) (rows : Set plan.Rows) :
   · rintro ⟨pos, hp⟩
     exact ⟨plan.red i pos b, hp, rfl⟩
 
-/-- Theorem `perturb` in the `ModulePlan` stage of [OpenAI2026Hirsch]. -/
+/-- Perturbing the time-slice right-hand side by `plan.paint.vary true delta` agrees with
+`plan.raised t` on the red-row coordinates of `delta`. -/
 -- mono-type: Plan.paint wraps Type-bundled Forest.device Package
-theorem perturb (t : Probe N B) (delta : plan.Rows → ℝ) :
+private theorem perturb (t : Probe N B) (delta : plan.Rows → ℝ) :
     (plan.block.slice (plan.time t)).rhs + plan.paint.vary true delta =
       plan.raised t (fun r => delta (.inr (.inl r))) := by
   classical
@@ -78,9 +85,10 @@ theorem perturb (t : Probe N B) (delta : plan.Rows → ℝ) :
     simp [Coloring.vary, paint, color, raised, rhs]
 
 include plan in
-/-- Theorem `modules` in the `ModulePlan` stage of [OpenAI2026Hirsch]. -/
+/-- Assembles `plan` into a `src.Modules ep B (C + 4 * V)` witness using tolerance
+`inf plan.size / 6`. -/
 -- mono-type: Forest.Modules bundles Package in Type
-theorem modules (hn : 0 < N) (hb : 0 < B) (hm : 0 < Fintype.card client.Coord) :
+private theorem modules (hn : 0 < N) (hb : 0 < B) (hm : 0 < Fintype.card client.Coord) :
     Nonempty (src.Modules ep B (C + 4 * V)) := by
   classical
   let : NeZero N := ⟨hn.ne'⟩
@@ -126,13 +134,15 @@ theorem modules (hn : 0 < N) (hb : 0 < B) (hm : 0 < Fintype.card client.Coord) :
 
 end Plan
 
-/-- Definition `PlanTheorem` in the `ModulePlan` stage of [OpenAI2026Hirsch]. -/
+/-- Plan-existence interface: for every rate, there exist `L, V, C` with `(2 * V) ^ rate ≤ L` and
+a bundle code `code : Bundles L V` admitting a `Plan` for every physical forest, positive bank
+count `B`, and `L ^ h`-episode grid. -/
 def PlanTheorem : Prop :=
   ∀ rate : ℕ, ∃ L V C : ℕ, 2 ≤ L ∧ 0 < V ∧ (2 * V) ^ rate ≤ L ∧ ∃ code : Bundles L V,
     ∀ h, 0 < h → ∀ (I : Type) (tree : Forest I (Fin V) h) B, 0 < B →
       ∀ ep : Episodes (L ^ h), Nonempty (Plan tree code ep B C)
 
-/-- Theorem `modules_of_plan` in the `ModulePlan` stage of [OpenAI2026Hirsch]. -/
+/-- Conditional reduction deriving `Forest.ModuleTheorem` from `PlanTheorem`. -/
 theorem modules_of_plan (input : PlanTheorem) : ModuleTheorem := by
   intro rate
   obtain ⟨L, V, C, hL, hV, hr, code, hs⟩ := input rate

@@ -10,17 +10,30 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.CutPaths
 
 /-!
-# Hirsch construction: `CutSearch`
+# Bounded-depth cut search trees and cut multiplicity
 
-Formalizes the `CutSearch` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Iterates the branching property `Trial.Tests.Branches` to depth `K` to build a finite search-tree
+frontier (`Cslib.Polyhedra.Hirsch.Layer.Trial.Tests.Frontier`) of size at most
+`capacity K e d = (K * e + 1 + d + 1) ^ K`. Because every `short`-minimal `long`-cover of size at
+most `K` (`Tests.Listed`) inside an available set `a` must appear verbatim as a frontier leaf, at
+most `capacity K e d` listed cuts can lie inside `a` (`Tests.Available.multiplicity`).
 
 ## Main definitions
 
-* `Frontier`, `capacity`, `Listed`.
+* `Cslib.Polyhedra.Hirsch.Layer.Trial.Tests.Frontier`: finite family of leaves in `a` of size
+  `≤ K` (each full or `short`-covering) containing a subset of every `long`-covering superset of
+  `start` in `a`.
+* `Cslib.Polyhedra.Hirsch.Layer.Trial.Tests.capacity`: search-tree leaf bound
+  `(K * e + 1 + d + 1) ^ K`.
+* `Cslib.Polyhedra.Hirsch.Layer.Trial.Tests.Listed`: predicate for a cut `s` of size `≤ K` that
+  covers `tests.long` and is minimal for `tests.short`.
 
 ## Main results
 
-* `Branches.search`, `Available.frontier`, `Frontier.includes`, `Available.multiplicity`.
+* `Cslib.Polyhedra.Hirsch.Layer.Trial.Tests.Available.frontier`: any available set `a` admits a
+  frontier from `∅` of size at most `capacity K e d`.
+* `Cslib.Polyhedra.Hirsch.Layer.Trial.Tests.Available.multiplicity`: any finite family of listed
+  cuts contained in an available set `a` has cardinality at most `capacity K e d`.
 
 ## Implementation notes
 
@@ -41,15 +54,17 @@ namespace Cslib.Polyhedra.Hirsch.Layer.Trial.Tests
 variable {I Z : Type*} {place : I → Z} {e d K M : ℕ} {tests : Tests place e d} {a : Finset I}
 
 open Classical in
-/-- Definition `Frontier` in the `CutSearch` stage of [OpenAI2026Hirsch]. -/
+/-- A finite family `leaves` of subsets of `a` of size `≤ K` (each either of size `K` or covering
+`tests.short`) such that every `long`-covering `t ⊆ a` containing `start` contains some leaf. -/
 def Frontier (tests : Tests place e d) (a : Finset I) (K : ℕ) (start : Finset I)
     (leaves : Finset (Finset I)) :=
   (∀ s ∈ leaves, (s ⊆ a ∧ s.card ≤ K) ∧ (s.card = K ∨ tests.short.Covers s)) ∧
     ∀ t ⊆ a, start ⊆ t → tests.long.Covers t → ∃ s ∈ leaves, s ⊆ t
 
 open Classical in
-/-- Theorem `Branches.search` in the `CutSearch` stage of [OpenAI2026Hirsch]. -/
-theorem Branches.search (hb : tests.Branches a K M) (k : ℕ) (s : Finset I)
+/-- Depth-`k` branching search from `s` with `s.card + k = K` produces a frontier of at most
+`(M + 1) ^ k` leaves. -/
+private theorem Branches.search (hb : tests.Branches a K M) (k : ℕ) (s : Finset I)
     (hs : s ⊆ a) (hk : s.card + k = K) :
     ∃ leaves, leaves.card ≤ (M + 1) ^ k ∧ tests.Frontier a K s leaves := by
   induction k generalizing s with
@@ -90,23 +105,24 @@ theorem Branches.search (hb : tests.Branches a K M) (k : ℕ) (s : Finset I)
       exact ⟨u, Finset.mem_biUnion.mpr ⟨opt, Finset.mem_univ _, hu⟩, hs⟩
 
 open Classical in
-/-- Definition `capacity` in the `CutSearch` stage of [OpenAI2026Hirsch]. -/
+/-- Upper bound `(K * e + 1 + d + 1) ^ K` on the number of frontier leaves at depth `K`. -/
 def capacity (K e d : ℕ) := (K * e + 1 + d + 1) ^ K
 
 open Classical in
-/-- Theorem `Available.frontier` in the `CutSearch` stage of [OpenAI2026Hirsch]. -/
+/-- Every available set `a` admits a search frontier from `∅` of size at most `capacity K e d`. -/
 theorem Available.frontier (ha : tests.Available a) (K : ℕ) :
     ∃ leaves, leaves.card ≤ capacity K e d ∧ tests.Frontier a K ∅ leaves :=
   (tests.branch ha K).search K ∅ (Finset.empty_subset _) (by simp)
 
 open Classical in
-/-- Definition `Listed` in the `CutSearch` stage of [OpenAI2026Hirsch]. -/
+/-- Cut `s` is listed for `(tests, K)` if `s.card ≤ K`, `s` covers `tests.long`, and `s` is minimal
+for `tests.short`. -/
 def Listed (tests : Tests place e d) (K : ℕ) (s : Finset I) :=
   s.card ≤ K ∧ tests.long.Covers s ∧ tests.short.Minimal s
 
 open Classical in
-/-- Theorem `Frontier.includes` in the `CutSearch` stage of [OpenAI2026Hirsch]. -/
-theorem Frontier.includes {leaves : Finset (Finset I)} (hf : tests.Frontier a K ∅ leaves)
+/-- Every listed cut contained in `a` appears verbatim in any frontier of `a` from `∅`. -/
+private theorem Frontier.includes {leaves : Finset (Finset I)} (hf : tests.Frontier a K ∅ leaves)
     {s : Finset I} (hs : tests.Listed K s) (ha : s ⊆ a) : s ∈ leaves := by
   obtain ⟨t, ht, hsub⟩ := hf.2 s ha (Finset.empty_subset _) hs.2.1
   suffices t = s from this ▸ ht
@@ -115,7 +131,7 @@ theorem Frontier.includes {leaves : Finset (Finset I)} (hf : tests.Frontier a K 
   · exact by_contra (fun hn => hs.2.2 t (Finset.ssubset_iff_subset_ne.mpr ⟨hsub, hn⟩) hc)
 
 open Classical in
-/-- Theorem `Available.multiplicity` in the `CutSearch` stage of [OpenAI2026Hirsch]. -/
+/-- At most `capacity K e d` listed cuts can simultaneously be subsets of an available set `a`. -/
 theorem Available.multiplicity (ha : tests.Available a) {list : Finset (Finset I)}
     (hl : ∀ s ∈ list, tests.Listed K s ∧ s ⊆ a) : list.card ≤ capacity K e d := by
   obtain ⟨leaves, hc, hf⟩ := ha.frontier K

@@ -10,17 +10,25 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Levels
 
 /-!
-# Hirsch construction: `Layers`
+# From interpolating bundles to `SchedulerTheorem`
 
-Formalizes the `Layers` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Defines the atlas-interpolation property `Cslib.Polyhedra.Hirsch.Layer.Interpolates` and the
+layer-level interface `Cslib.Polyhedra.Hirsch.Layer.LayerTheorem`, assembles a `Plan` on any
+`h`-level forest from `Level.tower`, and proves the conditional reduction
+`Cslib.Polyhedra.Hirsch.Layer.scheduler_of_layers : LayerTheorem → SchedulerTheorem` in
+[OpenAI2026Hirsch].
 
 ## Main definitions
 
-* `Interpolates`, `LayerTheorem`.
+* `Cslib.Polyhedra.Hirsch.Layer.Interpolates`: existence of an `Atlas` of cut budget `C` for every
+  finite injective time assignment and within-block monotone `(block, site)` assignment.
+* `Cslib.Polyhedra.Hirsch.Layer.LayerTheorem`: existence of high-rate interpolating `Bundles` codes
+  for every rate exponent.
 
 ## Main results
 
-* `Interpolates.plan`, `plan_of_layers`, `scheduler_of_layers`.
+* `Cslib.Polyhedra.Hirsch.Layer.scheduler_of_layers`: conditional reduction from `LayerTheorem` to
+  `SchedulerTheorem`.
 
 ## Implementation notes
 
@@ -41,14 +49,16 @@ namespace Cslib.Polyhedra.Hirsch.Layer
 
 variable {I : Type*} {L V h B C : ℕ} {code : Bundles L V}
 
-/-- Definition `Interpolates` in the `Layers` stage of [OpenAI2026Hirsch]. -/
+/-- A `Bundles` code interpolates with cut budget `C` if every finite injective `time` and
+within-block monotone `(block, site)` assignment admits an `Atlas` of size at most `C`. -/
 def Interpolates (code : Bundles L V) (C : ℕ) : Prop :=
   ∀ (T : Type) [Fintype T] (time : T → ℝ) (block : T → ℕ) (site : T → Fin L),
     Function.Injective time → (∀ s t, block s = block t → site s < site t → time s < time t) →
     Nonempty (Atlas code time block site C)
 
-/-- Theorem `Interpolates.plan` in the `Layers` stage of [OpenAI2026Hirsch]. -/
-theorem Interpolates.plan [NeZero L] [NeZero B] (input : Interpolates code C)
+/-- Assembles a `Plan` on any `h`-level forest and `L ^ h` episodes from `Interpolates code C`
+by assigning node `i` to level `h - tree.depth i` of `Level.tower`. -/
+private theorem Interpolates.plan [NeZero L] [NeZero B] (input : Interpolates code C)
     (hh : 0 < h) (tree : Forest I (Fin V) h) (ep : Episodes (L ^ h)) :
     Nonempty (Plan tree code ep B (Plate.budget code C)) := by
   obtain ⟨times⟩ := Times.exists_times ep B
@@ -110,13 +120,14 @@ theorem Interpolates.plan [NeZero L] [NeZero B] (input : Interpolates code C)
   · intro i j l he t
     rw [(lev j).childEq, (adj _ _ _ he).1]
 
-/-- Definition `LayerTheorem` in the `Layers` stage of [OpenAI2026Hirsch]. -/
+/-- Existence, for every `rate`, of parameters `L, V, C` with `2 ≤ L`, `0 < V`,
+`(2 * V) ^ rate ≤ L`, and an interpolating `Bundles L V` code of cut budget `C`. -/
 def LayerTheorem : Prop :=
   ∀ rate : ℕ, ∃ L V C : ℕ, 2 ≤ L ∧ 0 < V ∧ (2 * V) ^ rate ≤ L ∧
     ∃ code : Bundles L V, Interpolates code C
 
-/-- Theorem `plan_of_layers` in the `Layers` stage of [OpenAI2026Hirsch]. -/
-theorem plan_of_layers (input : LayerTheorem) : PlanTheorem := by
+/-- Derives `PlanTheorem` from `LayerTheorem` via `Interpolates.plan`. -/
+private theorem plan_of_layers (input : LayerTheorem) : PlanTheorem := by
   intro rate
   obtain ⟨L, V, C, hL, hV, hr, code, hi⟩ := input rate
   let : NeZero L := ⟨by omega⟩
@@ -124,7 +135,8 @@ theorem plan_of_layers (input : LayerTheorem) : PlanTheorem := by
   let : NeZero B := ⟨hb.ne'⟩
   exact hi.plan hh tree ep
 
-/-- Theorem `scheduler_of_layers` in the `Layers` stage of [OpenAI2026Hirsch]. -/
+/-- Conditional reduction from `LayerTheorem` to `SchedulerTheorem` via `PlanTheorem` and
+`ModuleTheorem`. -/
 theorem scheduler_of_layers (input : LayerTheorem) : SchedulerTheorem :=
   Forest.scheduler_of_modules (modules_of_plan (plan_of_layers input))
 

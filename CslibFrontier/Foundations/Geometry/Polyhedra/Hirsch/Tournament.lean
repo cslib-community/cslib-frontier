@@ -10,17 +10,32 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Dilation
 
 /-!
-# Hirsch construction: `Tournament`
+# Dominating tournaments and discounted chain scoring
 
-Formalizes the `Tournament` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Introduces the `k`-dominating asymmetric relation `Arena` and geometrically discounted list
+scoring `score` used by the contest gadgets of [OpenAI2026Hirsch]. Gives an explicit finite
+construction `arena k` on `Player k`, and proves `Arena.select`: when every `before`-chain of
+length `r + 1` has nonpositive discounted score, there exists a player with nonpositive value
+whose strongly negative value forces every containing `before`-chain to have strictly negative
+score.
 
 ## Main definitions
 
-* `Arena`, `Name`, `Player`, `arena`, `before`, `score`.
+* `Cslib.Polyhedra.Hirsch.Layer.Arena`: asymmetric relation in which every set of size at most `k`
+  is dominated by an outside element.
+* `Cslib.Polyhedra.Hirsch.Layer.Name`, `Cslib.Polyhedra.Hirsch.Layer.Player`,
+  `Cslib.Polyhedra.Hirsch.Layer.arena`: explicit finite construction of a `k`-dominating `Arena`.
+* `Cslib.Polyhedra.Hirsch.Layer.Arena.before`: non-losing order `a ≠ b ∧ ¬ game.beats b a` induced
+  by an `Arena`.
+* `Cslib.Polyhedra.Hirsch.Layer.score`: geometrically discounted sum `u x₀ + q * u x₁ + …` along
+  a list.
 
 ## Main results
 
-* `order_or`, `chain`, `score_pos`, `score_le`, `Arena.select`.
+* `Cslib.Polyhedra.Hirsch.Layer.score_pos`, `Cslib.Polyhedra.Hirsch.Layer.score_le`: positivity
+  and upper bound `2 * K` for discounted scores when `0 < q ≤ 1 / 2`.
+* `Cslib.Polyhedra.Hirsch.Layer.Arena.select`: extracts a player with `u a ≤ 0` such that
+  `u a < -delta / 2` makes every `before`-chain containing `a` strictly negative.
 
 ## Implementation notes
 
@@ -39,24 +54,26 @@ open Set
 
 namespace Cslib.Polyhedra.Hirsch.Layer
 
-/-- `Arena` in the `Tournament` stage of [OpenAI2026Hirsch]. -/
+/-- A `k`-dominating asymmetric relation on `X`: no two elements beat each other, and every subset
+of size at most `k` is beaten by some element outside it. -/
 structure Arena (X : Type*) (k : ℕ) where
-  /-- Field `beats` of `Arena`. -/
+  /-- Dominance relation `beats a b` ("`a` defeats `b`"). -/
   beats : X → X → Prop
-  /-- Field `asym` of `Arena`. -/
+  /-- Asymmetry of the dominance relation. -/
   asym : ∀ a b, beats a b → ¬ beats b a
-  /-- Field `dominate` of `Arena`. -/
+  /-- Every set `s` of cardinality at most `k` is dominated by some `a ∉ s`. -/
   dominate : ∀ s : Set X, s.ncard ≤ k → ∃ a ∉ s, ∀ b ∈ s, beats a b
 
-/-- Definition `Name` in the `Tournament` stage of [OpenAI2026Hirsch]. -/
+/-- Finite label pool of size `(k + 1) * k + 1` used to construct `arena k`. -/
 abbrev Name (k : ℕ) := Fin ((k + 1) * k + 1)
-/-- Definition `Player` in the `Tournament` stage of [OpenAI2026Hirsch]. -/
+/-- A player carrying a `Name k` together with a target set of at most `k` names. -/
 abbrev Player (k : ℕ) := Name k × {s : Set (Name k) // s.ncard ≤ k}
 
 instance (k : ℕ) : Fintype (Player k) := Fintype.ofFinite _
 instance (k : ℕ) : Nonempty (Player k) := ⟨(⟨0, by omega⟩, ⟨∅, by simp⟩)⟩
 
-/-- Definition `arena` in the `Tournament` stage of [OpenAI2026Hirsch]. -/
+/-- Explicit finite `k`-dominating `Arena` on `Player k`, where `a` beats `b` iff `b`'s name lies
+in `a`'s target set and not vice versa. -/
 def arena (k : ℕ) : Arena (Player k) k where
   beats a b := b.1 ∈ a.2.val ∧ a.1 ∉ b.2.val
   asym _ _ h h' := h.2 h'.1
@@ -80,17 +97,17 @@ namespace Arena
 
 variable {X : Type*} {k : ℕ} (game : Arena X k)
 
-/-- Definition `before` in the `Tournament` stage of [OpenAI2026Hirsch]. -/
+/-- Precedence relation `a ≠ b ∧ ¬ game.beats b a` used to form ordered tournament chains. -/
 def before (a b : X) := a ≠ b ∧ ¬ game.beats b a
 
-/-- Theorem `order_or` in the `Tournament` stage of [OpenAI2026Hirsch]. -/
-theorem order_or {a b : X} (hab : a ≠ b) : game.before a b ∨ game.before b a := by
+/-- Any two distinct elements are ordered in at least one direction by `game.before`. -/
+private theorem order_or {a b : X} (hab : a ≠ b) : game.before a b ∨ game.before b a := by
   by_cases he : game.beats b a
   · exact .inr ⟨hab.symm, game.asym _ _ he⟩
   · exact .inl ⟨hab, he⟩
 
-/-- Theorem `chain` in the `Tournament` stage of [OpenAI2026Hirsch]. -/
-theorem chain [Finite X] (r : ℕ) (s : Set X) (hs : 2 ^ r ≤ s.ncard) :
+/-- Any finite subset of size at least `2 ^ r` contains a `before`-chain of length `r + 1`. -/
+private theorem chain [Finite X] (r : ℕ) (s : Set X) (hs : 2 ^ r ≤ s.ncard) :
     ∃ l : List X, l.length = r + 1 ∧ l.Pairwise game.before ∧ ∀ x ∈ l, x ∈ s := by
   have hn : s.Nonempty :=
     nonempty_of_ncard_ne_zero (ne_of_gt ((by positivity : 0 < 2 ^ r).trans_le hs))
@@ -128,14 +145,14 @@ theorem chain [Finite X] (r : ℕ) (s : Set X) (hs : 2 ^ r ≤ s.ncard) :
 
 end Arena
 
-/-- Definition `score` in the `Tournament` stage of [OpenAI2026Hirsch]. -/
+/-- Geometrically discounted sum `u x₀ + q * (u x₁ + …)` of `u` along a list. -/
 def score {X : Type*} (q : ℝ) (u : X → ℝ) : List X → ℝ
   | [] => 0
   | x :: l => u x + q * score q u l
 
 variable {X : Type*} {q K delta : ℝ} {u : X → ℝ}
 
-/-- Theorem `score_pos` in the `Tournament` stage of [OpenAI2026Hirsch]. -/
+/-- A nonempty list of strictly positive values has strictly positive score for `0 < q`. -/
 theorem score_pos (hq : 0 < q) {l : List X} (hn : l ≠ []) (hu : ∀ x ∈ l, 0 < u x) :
     0 < score q u l := by
   induction l with
@@ -146,7 +163,7 @@ theorem score_pos (hq : 0 < q) {l : List X} (hn : l ≠ []) (hu : ∀ x ∈ l, 0
     · simpa [score, he]
     · exact add_pos hx (mul_pos hq (ih he (fun y hy => hu y (List.mem_cons_of_mem _ hy))))
 
-/-- Theorem `score_le` in the `Tournament` stage of [OpenAI2026Hirsch]. -/
+/-- If `0 ≤ q ≤ 1 / 2` and `u x ≤ K` for all `x` with `0 ≤ K`, then `score q u l ≤ 2 * K`. -/
 theorem score_le (hq : 0 ≤ q) (hh : q ≤ 1 / 2) (hk : 0 ≤ K) (hu : ∀ x, u x ≤ K) (l : List X) :
     score q u l ≤ 2 * K := by
   induction l with
@@ -155,7 +172,9 @@ theorem score_le (hq : 0 ≤ q) (hh : q ≤ 1 / 2) (hk : 0 ≤ K) (hu : ∀ x, u
     rw [score]
     linarith [hu x, mul_le_mul_of_nonneg_left ih hq, mul_le_mul_of_nonneg_right hh hk]
 
-/-- Theorem `Arena.select` in the `Tournament` stage of [OpenAI2026Hirsch]. -/
+/-- In a `2 ^ r`-dominating arena where every `(r + 1)`-element `before`-chain has nonpositive
+score, some `a` satisfies `u a ≤ 0` and forces every `before`-chain through `a` to have strictly
+negative score whenever `u a < -delta / 2`. -/
 theorem Arena.select [Finite X] {r : ℕ} (game : Arena X (2 ^ r))
     (hq : 0 < q) (hh : q ≤ 1 / 2) (hk : 0 ≤ K) (hsmall : q * (2 * K) ≤ delta / 2)
     (hu : ∀ x, u x ≤ K)
