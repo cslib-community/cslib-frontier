@@ -195,6 +195,7 @@ public import CslibFrontier.Foundations.NumberTheory.VaughanIdentity.Convolution
 public import CslibFrontier.Algorithms.Lean.CDCL.Luby
 public import CslibFrontier.MachineLearning.OnlineLearning.RelativeSmoothness
 public import CslibFrontier.Tactic.Synthesis
+public import CslibFrontier.Crypto.Protocols.PAKE.WPA3SAE.Privacy
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Contraction
 public import CslibFrontier.Algorithms.Lean.EditDistance.HirschbergBase
 public import CslibFrontier.Foundations.GroupTheory.SLTower.Tower
@@ -11204,6 +11205,7 @@ public import CslibFrontier.Computability.Interactive.GKR.WiringEvaluation
 public import CslibFrontier.Computability.WordRAM.FourRussians.Expand
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Blocks
 public import CslibFrontier.Languages.CombinatoryLogic.SKBasis
+public import CslibFrontier.Crypto.Protocols.PAKE.WPA3SAE.SAEPKSecurity
 public import CslibFrontier.Computability.Distributed.SharedMemory.Hierarchy.Core
 public import CslibFrontier.Computability.Complexity.Classes.Time.ZeroError
 public import CslibFrontier.Crypto.Computational.SIS.ModuleEncryption.Sampling.Native
