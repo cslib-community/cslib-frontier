@@ -674,20 +674,6 @@ theorem almostOrthogonal_of_clipped_ratios {ι : Type*} [Fintype ι]
     simp only [hall, zero_mul, Finset.sum_const_zero, abs_zero]
     positivity
 
-/-- Four-term specialization of `almostOrthogonal_of_clipped_ratios`. -/
-theorem almostOrthogonal_of_fourTermClip {ι κ : Type*} [Fintype ι]
-    (u v : ι → κ) (ell f : κ → ℝ) (sign : ι → ℝ) (B scale : ℝ)
-    (hB : 2 ≤ B) (hscale : 0 ≤ scale) (hsign : ∀ i, |sign i| ≤ 1)
-    (horth : ∑ i, sign i * (2 : ℝ) ^ (ell (u i) + ell (v i)) = 0)
-    (hnorm : ∀ i, sign i ≠ 0 → scale * (2 : ℝ) ^ (f (u i) + f (v i)) ≤ 1)
-    (hclip : ∀ a b c d : κ,
-      |clip B ((f a + f b) - (f c + f d)) -
-        clip B ((ell a + ell b) - (ell c + ell d))| ≤ (2 : ℝ) ^ (-B)) :
-    |∑ i, sign i * (scale * (2 : ℝ) ^ (f (u i) + f (v i)))| ≤
-      8 * Fintype.card ι * (2 : ℝ) ^ (-B) :=
-  almostOrthogonal_of_clipped_ratios _ _ _ B scale hB hscale hsign horth hnorm
-    (fun i j _ _ => hclip (u i) (v i) (u j) (v j))
-
 /-- Sign-preserving coordinate replacement
 `sign (row i) * 2 ^ (logMagnitude i - price i)`. -/
 @[expose] noncomputable def pricedMinorRow {ι : Type*} (row logMagnitude price : ι → ℝ)

@@ -241,6 +241,15 @@ Returns the surviving support together with the exact list of queried supports. 
     let result := deleteCoordinates oracle js (if oracle q then q else s)
     (result.1, q :: result.2)
 
+/-- `deleteCoordinates` always issues one query per coordinate in `order`. -/
+theorem deleteCoordinates_queries_length (oracle : Finset ι → Bool)
+    (order : List ι) (s : Finset ι) :
+    (deleteCoordinates oracle order s).2.length = order.length := by
+  induction order generalizing s with
+  | nil => rfl
+  | cons j js ih =>
+    simpa only [deleteCoordinates, List.length_cons] using congrArg Nat.succ (ih _)
+
 /-- Correctness and query-count specification of `deleteCoordinates` for any monotone support
 predicate `P`. -/
 theorem deleteCoordinates_spec {P : Finset ι → Prop}
@@ -598,17 +607,17 @@ theorem transpose_kernel (B : Matrix (Fin n) (Fin t) K) :
   | none => 0
   | some z => Elimination.tabulateVec (u.output *ᵥ z)
 
-/-- Whenever `u.denote` contains a nonnegative vector positive at `i`, `generator i u` lies in
+/-- Whenever `u.denote` contains a vector nonzero at `i`, `generator i u` lies in
 `u.denote` with `i`-th coordinate equal to `1`. -/
 theorem generator_spec [LinearOrder K] [IsStrictOrderedRing K] (u : Presentation K n) (i : Fin n)
-    (h : ∃ x ∈ u.denote, 0 ≤ x ∧ 0 < x i) :
+    (h : ∃ x ∈ u.denote, x i ≠ 0) :
     generator i u ∈ u.denote ∧ generator i u i = 1 := by
-  obtain ⟨x, ⟨z, hz, hx⟩, _, hi⟩ := h
+  obtain ⟨x, ⟨z, hz, hx⟩, hi⟩ := h
   change u.equations *ᵥ z = 0 at hz
   change u.output *ᵥ z = x at hx
   have hex : ∃ y, u.anchorMatrix i *ᵥ y = anchorRhs u.rows := by
     refine ⟨(x i)⁻¹ • z, (anchor_equations u i _).mpr ⟨?_, ?_⟩⟩
-    · simp [Matrix.mulVec_smul, hx, hi.ne']
+    · simp [Matrix.mulVec_smul, hx, hi]
     · simp [Matrix.mulVec_smul, hz]
   obtain ⟨y, hy⟩ := Elimination.solve_complete _ _ hex
   obtain ⟨hanchor, hker⟩ := (anchor_equations u i y).mp (Elimination.solve_sound _ _ _ hy)
@@ -639,9 +648,10 @@ theorem recoverColumns_spec (decide : Presentation K n → Bool) (B : Matrix (Fi
   apply recoverWitness_spec (denote := denote) (dual := transpose_kernel B) (cut := restrict_spec)
     (oracle := oracle)
   intro u _ h
-  obtain ⟨hg, hi⟩ := generator_spec u i h
+  obtain ⟨x, hx, _, hi⟩ := h
+  obtain ⟨hg, hi'⟩ := generator_spec u i ⟨x, hx, hi.ne'⟩
   refine ⟨hg, fun zero => one_ne_zero (α := K) ?_⟩
-  rw [← hi, zero]
+  rw [← hi', zero]
   rfl
 
 /-- Explicit column matrix whose range equals `range (slackMap A b)`. -/
@@ -824,15 +834,20 @@ theorem solveLP_spec (decide : Presentation K (m + 1) → Bool)
     exact ⟨Fin.tail r.point, by rw [hvalue]; simp [hp],
       decodeDual A b r.point r.allowed hw hn hi hz hd⟩
 
+omit [IsStrictOrderedRing K] in
 /-- Total service-call bound across the `m + 1` subspace queries issued by `solveLP`. -/
 theorem solveLP_service_bound (decide : Presentation K (m + 1) → Bool)
     (A : Matrix (Fin m) (Fin d) K) (b : Fin m → K)
-    (oracle : ∀ u, decide u = true ↔ ∃ x ∈ u.denote, 0 ≤ x ∧ 0 < x 0)
     (calls : Presentation K (m + 1) → ℕ) (restarts h : ℕ)
     (bounded : ∀ u ∈ (solveLP decide A b).queries, calls u ≤ (restarts + 1) * h) :
     ((solveLP decide A b).queries.map calls).sum ≤ (m + 1) * ((restarts + 1) * h) := by
+  have hlen : (solveLP decide A b).queries.length = m + 1 := by
+    simp only [solveLP, recoverColumns, recoverWitness, List.length_cons, List.length_map,
+      deleteCoordinates_queries_length]
+    simpa only [List.length_finRange] using
+      List.length_erase_add_one (List.mem_finRange (0 : Fin (m + 1)))
   have hs := serviceCalls_le calls (solveLP decide A b).queries restarts h bounded
-  simpa only [(solveLP_spec decide A b oracle).1] using hs
+  simpa only [hlen] using hs
 
 end PresentationLP
 

@@ -416,10 +416,9 @@ theorem fwRat_accept_real (Q : Matrix (Fin n) (Fin n) ℚ) (hs : Qᵀ = Q) (he :
 @[expose] def fwRounds (n : ℕ) : ℕ := 8000000 * n ^ 3
 
 /-- Exact identity `(fwRounds n) * (fwTolerance n) ^ 2 = 8 * n` for positive dimension `n`. -/
-theorem fwRounds_exact (i : Fin n) :
+theorem fwRounds_exact (hn : 0 < n) :
     (fwRounds n : ℚ) * (fwTolerance n : ℚ) ^ 2 = 8 * n := by
-  have hn : n ≠ 0 := Nat.ne_zero_of_lt i.isLt
-  have hn' : (n : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr hn
+  have hn' : (n : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr hn.ne'
   unfold fwRounds fwTolerance
   push_cast
   field_simp
@@ -438,7 +437,7 @@ theorem fwLabel_complete (Q : Matrix (Fin n) (Fin n) ℚ) (hs : Qᵀ = Q) (he : 
     fwLabel Q i = true := by
   apply decide_eq_true
   exact fwRat_accept_real Q hs he i w hw (fwTolerance n)
-    (by simpa only [fwTolerance_cast] using hstrict) _ (fwRounds_exact i).ge
+    (by simpa only [fwTolerance_cast] using hstrict) _ (fwRounds_exact i.pos).ge
 
 /-- Soundness of `fwLabel`: acceptance yields a rational box witness with energy
 `≤ fwTolerance(n)²`. -/
