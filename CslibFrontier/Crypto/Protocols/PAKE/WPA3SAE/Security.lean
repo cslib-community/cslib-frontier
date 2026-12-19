@@ -11,6 +11,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Crypto.Computational.DiffieHellman.Finite
 public import CslibFrontier.Crypto.Game.ROBitString
 public import CslibFrontier.Crypto.Protocols.PAKE.WPA3SAE.Protocol
+public import CslibFrontier.Languages.Probabilistic.UniformNat
+import CslibFrontier.Computability.Probabilistic.UniformNat
+import CslibFrontier.Crypto.Game.CloseTo.UniformNat
 import CslibFrontier.Crypto.Game.UniformGuess
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.GameHop
@@ -24,79 +27,84 @@ import CslibFrontier.Tactic.UniformRelabel
 Concrete single-session classical lazy-ROM security reductions for WPA3 SAE / Dragonfly
 (`CslibFrontier.Crypto.Protocols.PAKE.WPA3SAE.{Dragonfly, Protocol}`) built directly over the
 canonical `Cslib.Crypto.ddhRealExperiment` / `ddhRandomExperiment` / `ddhAdvantage` games
-(`CslibFrontier/Crypto/Computational/DiffieHellman/Finite.lean`) and `Cslib.Crypto.ROBitString`
-(`CslibFrontier/Crypto/Game/ROBitString.lean`).
+(`CslibFrontier/Crypto/Computational/DiffieHellman/Finite.lean`), `Cslib.Crypto.ROBitString`
+(`CslibFrontier/Crypto/Game/ROBitString.lean`), and `Cslib.Crypto.Protocols.PAKE.PAKEView`
+(`CslibFrontier/Crypto/Protocols/PAKE/SequentialCombiner.lean`).
 
 ## Security model and scope
 
-* **Exact DDH embedding (`saeDdhDistinguisher`, `sae_passive_keyInd_le_ddh`):** Given a DDH
-  challenge `(U, V, Z) = (a • pwe, b • pwe, Z)` in a prime-order group `G` (`Fact q.Prime`,
-  `Fintype.card G = q`, `pwe ≠ 0`), sampling fresh scalars `scaA, scaB ← U(ZMod q)` and setting
-  `eleA = U - scaA • pwe`, `eleB = V - scaB • pwe` reproduces the exact unconstrained Dragonfly
-  commit distribution (`commitFullLaw`) with shared secret `Z`, giving exact `PMF` equality in the
-  real DDH world and yielding `Adv ≤ ddhAdvantage + qMax / q` in the lazy ROM (with fixed-parameter
-  strict-PPT certificates `isPPTOn_saeDdhDistinguisher` and
-  `isPPTOn_saeTranscriptDdhDistinguisher`). Unit-sampled commits (`(ZMod q)ˣ`) lie
-  within statistical distance `4 / q` of `passiveCommitFullLaw` by
-  `closeTo_passiveCommitUnitLaw_passiveCommitFullLaw`.
+* **Approximate-PPT DDH embedding (`saeDdhDistinguisher`, `sae_passive_keyInd_le_ddh`):** Given a
+  DDH challenge `(u, v, z) = (a • pwe, b • pwe, z)` in a prime-order `ZMod q`-module `G`
+  (`Fact q.Prime`, `pwe ≠ 0`), drawing `scaA, scaB` via `ProbComp.sampleModNat sampleWidth q` and
+  setting `msgA = ⟨scaA, u - scaA • pwe⟩`, `msgB = ⟨scaB, v - scaB • pwe⟩` simulates the
+  unconstrained Dragonfly commit distribution (`commitFullLaw`) within statistical distance
+  `2 * (q / 2 ^ sampleWidth)` per DDH world, yielding
+  `Adv ≤ ddhAdvantage + 4 * (q / 2 ^ sampleWidth) + qMax / q` in the lazy ROM with genuine
+  fixed-parameter strict-PPT certificates (`isPPTOn_saeDdhDistinguisher`,
+  `isPPTOn_saeTranscriptDdhDistinguisher`, using fair-coin `sampleModNat` with no exact-uniform
+  odd-modulus premise).
 * **Passive offline dictionary-attack resistance (`sae_passive_transcript_adv_le`,
   `sae_passive_offline_dict_pwInd_le`, `sae_passive_offline_dict_recovery_le`):** Over any finite
-  password dictionary `Dict` with nonzero derived PWEs, a `qMax`-query offline ROM adversary
-  observing a full passive SAE transcript `(msgA, msgB, confirmA, confirmB)` distinguishes any two
-  passwords with advantage `≤ ddhAdv₁ + ddhAdv₂ + 2 * qMax / q + 2 * qMax / 2 ^ bKck` and recovers
-  a uniform password with probability `≤ 1 / |Dict| + B_ddh + qMax / q + qMax / 2 ^ bKck` — the
-  `1 / |Dict|` term never multiplies by `qMax` (RFC 7664 §1.2.2).
-* **Active confirm-tag forgery and single-guess online dictionary bound
-  (`sae_active_confirm_forge_le`, `sae_online_single_guess_dict_le`):** Under an uncompromised
-  uniform `KCK` and distinct peer confirm input (`inPeer ≠ inOwn`, guaranteed unconditionally in
+  password dictionary `Dict` with nonzero derived PWEs in a prime-order group `G`
+  (`Fintype.card G = q`), a `qMax`-query offline ROM adversary observing a passive
+  `WPA3SAETranscript` distinguishes any two passwords with advantage at most
+  `ddhAdv₁ + ddhAdv₂ + 8 * (q / 2 ^ sampleWidth) + 2 * (qMax / q) + 2 * (qMax / 2 ^ bKck)` and
+  recovers a uniform password with probability at most
+  `1 / |Dict| + |Dict|⁻¹ * ∑ pw, ddhAdv(pw) + 4 * (q / 2 ^ sampleWidth) + qMax / q +
+  qMax / 2 ^ bKck` — the `1 / |Dict|` term never multiplies by `qMax` (RFC 7664 §1.2.2).
+* **Active confirm-tag forgery (`sae_active_confirm_forge_le`):** Under an uncompromised uniform
+  `KCK` and distinct peer confirm input (`inPeer ≠ inOwn`, guaranteed unconditionally in
   `.saev2`/`.saev3` and whenever `msgPeer ≠ msgOwn` in `.sae`), forging a valid peer confirm tag in
-  `qMax` RO queries succeeds with probability `≤ qMax / 2 ^ bKck + 1 / 2 ^ bConfirm`. In a single
-  online interaction against a uniform dictionary `Dict`, guessing a password and passing confirm
-  verification succeeds with probability `≤ 1 / |Dict| + qMax / 2 ^ bKck + 1 / 2 ^ bConfirm`
-  (RFC 7664 §4).
-* **Scope:** Covers single-session passive key indistinguishability, passive offline dictionary
-  resistance, and active single-session confirm forgery over the domain-separated lazy ROM. SAE-PK
-  evil-twin unforgeability, the SAE-PK offline dictionary vulnerability and `SAE-PK+` fix, and
-  cross-network client privacy / unlinkability are formalized in Layer B (Slice 2).
+  `qMax` RO queries succeeds with probability at most `qMax / 2 ^ bKck + 1 / 2 ^ bConfirm`.
+* **Model scope and limitations:**
+  1. The KDF ROM key `saeKdfQueryKey` hashes an injective group-element encoding
+     `encG : G ↪ List Bool` rather than the RFC 7664 §2.1 Short-Weierstrass x-coordinate projection
+     `p.encodeShared K` (which is 2-to-1 on nonzero points, multiplying the KDF guessing term from
+     `qMax / q` to `2 * qMax / q`).
+  2. The ROM games sample unconstrained `ZMod q` commits (`commitFull`) without abort guards;
+     unit-sampled commits (`(ZMod q)ˣ`) lie within statistical distance `4 / q` of
+     `passiveCommitFullLaw` by `closeTo_passiveCommitUnitLaw_passiveCommitFullLaw`.
+  3. The `IsPPTOn` certificates are fixed-parameter at fixed `(q, sampleWidth, bKck, bPmk, bConfirm,
+     w)`; family-uniform lifting to `PrimeOrderGroupFamily.DDH`, full active online-dictionary
+     modeling of RFC 7664 §4, and SAE-PK / client-privacy reductions remain tracked in `#18402`.
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.PAKE.WPA3SAE.SAEKdfQuery`,
   `Cslib.Crypto.Protocols.PAKE.WPA3SAE.SAEConfirmQuery`,
-  `Cslib.Crypto.Protocols.PAKE.WPA3SAE.SAEPassiveView`,
-  `Cslib.Crypto.Protocols.PAKE.WPA3SAE.SAEPassiveTranscriptView`: domain-separated lazy-ROM query
-  and passive-view records with framed `enc_structure` encodings.
+  `Cslib.Crypto.Protocols.PAKE.WPA3SAE.SAEPassiveView`: domain-separated lazy-ROM query records and
+  passive view (`PAKEView (WPA3SAETranscript q bConfirm G) (BitString bPmk)`) with framed
+  `enc_structure` encodings.
 * `Cslib.Crypto.Protocols.PAKE.WPA3SAE.saeDdhDistinguisher`,
   `Cslib.Crypto.Protocols.PAKE.WPA3SAE.saePassiveKeyRealGame`,
   `Cslib.Crypto.Protocols.PAKE.WPA3SAE.saePassiveKeyIdealGame`: passive session-key
-  indistinguishability games and explicit DDH reduction.
+  indistinguishability games and approximate-PPT DDH reduction.
 * `Cslib.Crypto.Protocols.PAKE.WPA3SAE.saeTranscriptDdhDistinguisher`,
   `Cslib.Crypto.Protocols.PAKE.WPA3SAE.saePassiveTranscriptRealGame`,
   `Cslib.Crypto.Protocols.PAKE.WPA3SAE.saePassiveTranscriptIdealGame`,
   `Cslib.Crypto.Protocols.PAKE.WPA3SAE.saeOfflineDictRecoveryGame`: passive transcript simulation
   and offline dictionary recovery games.
-* `Cslib.Crypto.Protocols.PAKE.WPA3SAE.saeConfirmForgeGame`,
-  `Cslib.Crypto.Protocols.PAKE.WPA3SAE.saeOnlineSingleGuessGame`: active confirm-tag forgery and
-  single-guess online dictionary experiments.
+* `Cslib.Crypto.Protocols.PAKE.WPA3SAE.saeConfirmForgeGame`: confirm-tag forgery experiment under
+  an uncompromised uniform `KCK`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.PAKE.WPA3SAE.isPPTOn_saeDdhDistinguisher`: fixed-parameter strict-PPT
-  certificate for `saeDdhDistinguisher`.
+* `Cslib.Crypto.Protocols.PAKE.WPA3SAE.isPPTOn_saeDdhDistinguisher`,
+  `Cslib.Crypto.Protocols.PAKE.WPA3SAE.isPPTOn_saeTranscriptDdhDistinguisher`: fixed-parameter
+  strict-PPT certificates for both DDH reductions via `ProbComp.sampleModNat`.
 * `Cslib.Crypto.Protocols.PAKE.WPA3SAE.sae_passive_keyInd_le_ddh`: passive session-key
-  indistinguishability bound `≤ ddhAdvantage + qMax / q`.
+  indistinguishability bound `≤ ddhAdvantage + 4 * (q / 2 ^ sampleWidth) + qMax / q`.
 * `Cslib.Crypto.Protocols.PAKE.WPA3SAE.sae_passive_transcript_adv_le`,
   `Cslib.Crypto.Protocols.PAKE.WPA3SAE.sae_passive_offline_dict_pwInd_le`,
   `Cslib.Crypto.Protocols.PAKE.WPA3SAE.sae_passive_offline_dict_recovery_le`: passive transcript
-  password hiding and offline dictionary-attack resistance.
-* `Cslib.Crypto.Protocols.PAKE.WPA3SAE.sae_active_confirm_forge_le`,
-  `Cslib.Crypto.Protocols.PAKE.WPA3SAE.sae_online_single_guess_dict_le`: active confirm forgery
-  and single-guess online dictionary bounds.
+  password hiding and offline dictionary-attack resistance with average DDH advantage on the RHS.
+* `Cslib.Crypto.Protocols.PAKE.WPA3SAE.sae_active_confirm_forge_le`: active confirm-tag forgery
+  bound `≤ qMax / 2 ^ bKck + 1 / 2 ^ bConfirm`.
 
 ## References
 
 * `[Harkins2015]` D. Harkins, *Dragonfly Key Exchange*, IRTF RFC 7664 (November 2015), Sections
-  1.2.2, 3.3–3.4, and 4.
+  1.2.2 and 3.3–3.4.
 * `[ChenPanSanina2026]` S. Chen, K. Pan, and O. Sanina, *Provable Security and Privacy Analysis of
   WPA3's SAE and SAE-PK Protocols*, EUROCRYPT 2026 / IACR ePrint 2026/348 (abstract verified;
   internal PDF locators not verified).
@@ -117,7 +125,8 @@ def tagSaeKdf : List Bool := [false]
 /-- Domain-separation tag for SAE Confirm MAC queries `H_cn(KCK, confirmInput)`. -/
 def tagSaeConfirm : List Bool := [true]
 
-/-- Input tuple `(shared, kdfCtx)` for a lazy-ROM SAE KDF query. -/
+/-- Input tuple `(shared, kdfCtx)` for a lazy-ROM SAE KDF query (hashing the injective group
+element encoding `encG shared` rather than a 2-to-1 coordinate projection). -/
 structure SAEKdfQuery (G : Type) where
   /-- Derived Dragonfly shared group element `K`. -/
   shared : G
@@ -133,33 +142,10 @@ structure SAEConfirmQuery (bKck : ℕ) where
   confirmInput : List Bool
   deriving DecidableEq
 
-/-- Passive eavesdropper view plus candidate `PMK`: `(staCommit, apCommit, staConfirm, apConfirm,
-pmk)`. -/
-structure SAEPassiveView (q bConfirm bPmk : ℕ) (G : Type) where
-  /-- STA commit message. -/
-  staCommit : CommitMsg q G
-  /-- AP commit message. -/
-  apCommit : CommitMsg q G
-  /-- STA confirm tag. -/
-  staConfirm : BitString bConfirm
-  /-- AP confirm tag. -/
-  apConfirm : BitString bConfirm
-  /-- Candidate session key `PMK` (real or uniform). -/
-  pmk : BitString bPmk
-  deriving DecidableEq
-
-/-- Passive eavesdropper transcript view without `PMK`: `(staCommit, apCommit, staConfirm,
-apConfirm)`. -/
-structure SAEPassiveTranscriptView (q bConfirm : ℕ) (G : Type) where
-  /-- STA commit message. -/
-  staCommit : CommitMsg q G
-  /-- AP commit message. -/
-  apCommit : CommitMsg q G
-  /-- STA confirm tag. -/
-  staConfirm : BitString bConfirm
-  /-- AP confirm tag. -/
-  apConfirm : BitString bConfirm
-  deriving DecidableEq
+/-- Passive eavesdropper view plus candidate `PMK`: canonical
+`PAKEView (WPA3SAETranscript q bConfirm G) (BitString bPmk)` from `SequentialCombiner`. -/
+abbrev SAEPassiveView (q bConfirm bPmk : ℕ) (G : Type) :=
+  PAKEView (WPA3SAETranscript q bConfirm G) (BitString bPmk)
 
 section Encodings
 
@@ -178,20 +164,18 @@ enc_structure encSAEKdfQuery (encG : G ↪ List Bool) : SAEKdfQuery G where
 enc_structure encSAEConfirmQuery : SAEConfirmQuery bKck where
   kck : (encBitString bKck), confirmInput : encBits
 
-/-- Framed tuple encoding of `SAEPassiveView q bConfirm bPmk G`. -/
-enc_structure encSAEPassiveView (encZ : ZMod q ↪ List Bool) (encG : G ↪ List Bool) :
-    SAEPassiveView q bConfirm bPmk G where
-  staCommit : (encCommitMsg encZ encG), apCommit : (encCommitMsg encZ encG),
-  staConfirm : (encBitString bConfirm), apConfirm : (encBitString bConfirm),
-  pmk : (encBitString bPmk)
-
-/-- Framed tuple encoding of `SAEPassiveTranscriptView q bConfirm G`. -/
-enc_structure encSAEPassiveTranscriptView (encZ : ZMod q ↪ List Bool) (encG : G ↪ List Bool) :
-    SAEPassiveTranscriptView q bConfirm G where
+/-- Framed tuple encoding of `WPA3SAETranscript q bConfirm G`. -/
+enc_structure encWPA3SAETranscript (encZ : ZMod q ↪ List Bool) (encG : G ↪ List Bool) :
+    WPA3SAETranscript q bConfirm G where
   staCommit : (encCommitMsg encZ encG), apCommit : (encCommitMsg encZ encG),
   staConfirm : (encBitString bConfirm), apConfirm : (encBitString bConfirm)
 
-/-- Domain-tagged lazy-ROM key for `H_kdf(K, kdfCtx)`. -/
+/-- Framed tuple encoding of `SAEPassiveView q bConfirm bPmk G`. -/
+abbrev encSAEPassiveView (encZ : ZMod q ↪ List Bool) (encG : G ↪ List Bool) :
+    SAEPassiveView q bConfirm bPmk G ↪ List Bool :=
+  encPAKEView (encWPA3SAETranscript encZ encG) (encBitString bPmk)
+
+/-- Domain-tagged lazy-ROM key for `H_kdf(K, kdfCtx)` using injective `encG`. -/
 def saeKdfQueryKey (encG : G ↪ List Bool) (kElem : G) (kdfCtx : List Bool) : List Bool :=
   tagSaeKdf ++ encSAEKdfQuery encG ⟨kElem, kdfCtx⟩
 
@@ -210,16 +194,9 @@ theorem saeConfirmQueryKey_inj {k₁ k₂ : BitString bKck} {i₁ i₂ : List Bo
   have heq := encSAEConfirmQuery.injective (List.append_cancel_left h)
   exact ⟨congrArg SAEConfirmQuery.kck heq, congrArg SAEConfirmQuery.confirmInput heq⟩
 
-/-- `H_kdf` keys and `H_cn` keys are unconditionally disjoint by their 1-bit domain tag. -/
-theorem saeKdf_ne_saeConfirm (encG : G ↪ List Bool) (kElem : G) (kdfCtx : List Bool)
-    (kck : BitString bKck) (confirmInput : List Bool) :
-    saeKdfQueryKey encG kElem kdfCtx ≠ saeConfirmQueryKey kck confirmInput := fun h => by
-  have ht := congrArg (List.take 1) h
-  simp [saeKdfQueryKey, saeConfirmQueryKey, tagSaeKdf, tagSaeConfirm] at ht
-
 end Encodings
 
-/-! ### Helper: consistent confirm-tag cache construction -/
+/-! ### Helper: consistent confirm-tag cache and polytime helpers -/
 
 /-- Build the consistent 1- or 2-entry `H_cn` lazy-RO cache for the two passive confirm inputs
 `(inA, inB)` and raw digests `(rawCA, rawCB)`: if `inB = inA`, both parties share `rawCA` and only
@@ -253,6 +230,87 @@ theorem saeConfirmCache_subsingleton {bKck : ℕ} (inA inB rawCA rawCB : List Bo
     rcases hm₁ with rfl | rfl <;> rcases hm₂ with rfl | rfl <;>
       exact (saeConfirmQueryKey_inj h12).1
 
+/-- Reducing a binary natural number modulo a fixed modulus `q` and encoding in `encZ` is
+computable in polynomial time (binary division modulo `q`, then finite lookup on `Fin q`). -/
+@[local fun_prop]
+theorem computableInPolyTime_natCast_zmod {q : ℕ} [NeZero q] (encZ : ZMod q ↪ List Bool) :
+    ComputableInPolyTime (Nat.cast : ℕ → ZMod q) encNat encZ := by
+  let encFinNat : Fin q ↪ List Bool :=
+    ⟨fun i => encNat i.val, fun _ _ h => Fin.ext (encNat.injective h)⟩
+  have hmodNat : ComputableInPolyTime (fun n : ℕ => n % q) encNat encNat :=
+    ComputableInPolyTime.binary_mod' ComputableInPolyTime.id'
+      (ComputableInPolyTime.const q)
+  have hmodFin : ComputableInPolyTime
+      (fun n : ℕ => (⟨n % q, Nat.mod_lt n (NeZero.pos q)⟩ : Fin q)) encNat encFinNat :=
+    ⟨hmodNat.exists_bounds⟩
+  have hcast : ComputableInPolyTime (fun i : Fin q => (i.val : ZMod q)) encFinNat encZ :=
+    ComputableInPolyTime.of_finite _
+  have hcomp := hcast.comp hmodFin
+  have heq : (Nat.cast : ℕ → ZMod q) =
+      (fun i : Fin q => (i.val : ZMod q)) ∘
+        fun n : ℕ => (⟨n % q, Nat.mod_lt n (NeZero.pos q)⟩ : Fin q) :=
+    funext fun n => (ZMod.natCast_mod n q).symm
+  rwa [heq]
+
+/-- Polynomial-time construction of the lazy-RO confirm-tag cache `saeConfirmCache`. -/
+@[fun_prop]
+theorem computableInPolyTime_saeConfirmCache {α : Type} {bKck : ℕ}
+    {encIn : α ↪ List Bool}
+    {kck : α → BitString bKck} {inA inB rawCA rawCB : α → List Bool}
+    (hkck : ComputableInPolyTime kck encIn (encBitString bKck))
+    (hA : ComputableInPolyTime inA encIn encBits)
+    (hB : ComputableInPolyTime inB encIn encBits)
+    (hCA : ComputableInPolyTime rawCA encIn encBits)
+    (hCB : ComputableInPolyTime rawCB encIn encBits) :
+    ComputableInPolyTime
+      (fun x => saeConfirmCache (kck x) (inA x) (inB x) (rawCA x) (rawCB x))
+      encIn (encMemoCache encBits encBits) := by
+  realize_ppt [saeConfirmCache, saeConfirmQueryKey, tagSaeConfirm]
+
+/-- Polynomial-time extraction of consistent confirm tags `saeConfirmTags`. -/
+@[fun_prop]
+theorem computableInPolyTime_saeConfirmTags {α : Type} {bConfirm : ℕ}
+    {encIn : α ↪ List Bool}
+    {inA inB rawCA rawCB : α → List Bool}
+    (hA : ComputableInPolyTime inA encIn encBits)
+    (hB : ComputableInPolyTime inB encIn encBits)
+    (hCA : ComputableInPolyTime rawCA encIn encBits)
+    (hCB : ComputableInPolyTime rawCB encIn encBits) :
+    ComputableInPolyTime
+      (fun x => saeConfirmTags bConfirm (inA x) (inB x) (rawCA x) (rawCB x))
+      encIn (encProd (encBitString bConfirm) (encBitString bConfirm)) := by
+  realize_ppt [saeConfirmTags]
+
+/-- Replacing two independent `ProbComp.sampleModNat sampleWidth q` draws (cast to `ZMod q`) by
+two independent exact uniform draws on `ZMod q` changes Boolean game advantage by at most
+`2 * (q / 2 ^ sampleWidth)`. -/
+theorem advantage_sampleModNat_pair_zmod_le {q : ℕ} [NeZero q] (sampleWidth : ℕ)
+    (k : ZMod q → ZMod q → Game) :
+    Game.advantage
+      ((ProbComp.eval (ProbComp.sampleModNat sampleWidth q)).bind fun a =>
+        (ProbComp.eval (ProbComp.sampleModNat sampleWidth q)).bind fun b =>
+          k (a : ZMod q) (b : ZMod q))
+      ((PMF.uniformOfFintype (ZMod q)).bind fun a =>
+        (PMF.uniformOfFintype (ZMod q)).bind fun b => k a b) ≤
+      2 * ((q : ℝ≥0) / (2 ^ sampleWidth : ℝ≥0)) := by
+  have h1 := Game.advantage_bind_sampleModNat_fin_fin_le sampleWidth q q
+    (fun a b => k (a : ZMod q) (b : ZMod q))
+  have h2 :
+      ((PMF.uniformOfFintype (Fin q)).bind fun i =>
+        (PMF.uniformOfFintype (Fin q)).bind fun j =>
+          k (i.val : ZMod q) (j.val : ZMod q)) =
+        (PMF.uniformOfFintype (ZMod q)).bind fun a =>
+          (PMF.uniformOfFintype (ZMod q)).bind fun b => k a b := by
+    rw [Probability.PMF.uniformOfFintype_fin_bind (M := q) (f := fun a : ℕ =>
+      (PMF.uniformOfFintype (Fin q)).bind fun j => k (a : ZMod q) (j.val : ZMod q))]
+    refine congrArg _ (funext fun a => ?_)
+    rw [Probability.PMF.uniformOfFintype_fin_bind (M := q) (f := fun b : ℕ =>
+      k (a.val : ZMod q) (b : ZMod q))]
+    simp only [ZMod.natCast_zmod_val]
+  rw [h2] at h1
+  refine h1.trans_eq ?_
+  rw [Nat.cast_add, add_div, two_mul]
+
 /-! ### Section 2: Passive Session-Key Indistinguishability from DDH in the Lazy ROM -/
 
 section PassiveKeyInd
@@ -262,11 +320,35 @@ variable {G : Type} [AddCommGroup G] [Module (ZMod q) G]
 variable (p : DragonflyParams q G) (encG : G ↪ List Bool)
 variable (variant : SAEVariant) (ctxSTA : SAESessionCtx) (scA scB : ℕ)
 
-/-- Explicit DDH distinguisher for passive WPA3 SAE session-key indistinguishability: given a DDH
-triple `(u, v, z)` over base `pwe`, draws fresh `scaA, scaB ← U(ZMod q)`, embeds
-`msgA = ⟨scaA, u - scaA • pwe⟩`, `msgB = ⟨scaB, v - scaB • pwe⟩`, programs `H_kdf(z, kdfCtx)` and
-`H_cn`, and runs the ROM adversary `A`. -/
-noncomputable def saeDdhDistinguisher (pwe : G)
+/-- Explicit approximate-PPT DDH distinguisher for passive WPA3 SAE session-key
+indistinguishability: given a DDH triple `(u, v, z)` over base `pwe`, draws `scaA, scaB` via
+fair-coin `ProbComp.sampleModNat sampleWidth q`, embeds `msgA = ⟨scaA, u - scaA • pwe⟩`,
+`msgB = ⟨scaB, v - scaB • pwe⟩`, programs `H_kdf(z, kdfCtx)` (under injective `encG`) and `H_cn`,
+and runs the ROM adversary `A`. -/
+noncomputable def saeDdhDistinguisher (sampleWidth : ℕ) (pwe : G)
+    (A : SAEPassiveView q bConfirm bPmk G → FunctionOracleComp Unit Bool)
+    (u v z : G) : Experiment := do
+  let scaANat ← ProbComp.sampleModNat sampleWidth q
+  let scaBNat ← ProbComp.sampleModNat sampleWidth q
+  let scaA : ZMod q := (scaANat : ZMod q)
+  let scaB : ZMod q := (scaBNat : ZMod q)
+  let rawKdf ← BitString.sampleList w
+  let rawCA ← BitString.sampleList w
+  let rawCB ← BitString.sampleList w
+  let msgA : CommitMsg q G := ⟨scaA, u - scaA • pwe⟩
+  let msgB : CommitMsg q G := ⟨scaB, v - scaB • pwe⟩
+  let kck := BitString.ofList bKck rawKdf
+  let pmk := BitString.ofList bPmk (rawKdf.drop bKck)
+  let kdfCtx := bytesToBitsBE (saeKdfContext p variant ctxSTA msgA msgB)
+  let inA := bytesToBitsBE (saeConfirmInput p variant ctxSTA scA msgA msgB)
+  let inB := bytesToBitsBE (saeConfirmInput p variant ctxSTA.peerCtx scB msgB msgA)
+  let tags := saeConfirmTags bConfirm inA inB rawCA rawCB
+  let initCache := (saeKdfQueryKey encG z kdfCtx, rawKdf) ::
+    saeConfirmCache kck inA inB rawCA rawCB
+  let out ← ((A ⟨⟨msgA, msgB, tags.1, tags.2⟩, pmk⟩).runState (roHandler w)).run initCache
+  return out.1
+
+private noncomputable def saeDdhDistinguisherExact (pwe : G)
     (A : SAEPassiveView q bConfirm bPmk G → FunctionOracleComp Unit Bool)
     (u v z : G) : Experiment := do
   let scaA ← ProbComp.uniform (ZMod q)
@@ -284,12 +366,12 @@ noncomputable def saeDdhDistinguisher (pwe : G)
   let tags := saeConfirmTags bConfirm inA inB rawCA rawCB
   let initCache := (saeKdfQueryKey encG z kdfCtx, rawKdf) ::
     saeConfirmCache kck inA inB rawCA rawCB
-  let out ← ((A ⟨msgA, msgB, tags.1, tags.2, pmk⟩).runState (roHandler w)).run initCache
+  let out ← ((A ⟨⟨msgA, msgB, tags.1, tags.2⟩, pmk⟩).runState (roHandler w)).run initCache
   return out.1
 
-/-- Real passive WPA3 SAE key-indistinguishability experiment in the lazy ROM: runs honest
-unconstrained Dragonfly commits (`commitFull`), derives `K = deriveSharedGroup pwe rA msgB`,
-programs `H_kdf(K, kdfCtx)` and `H_cn(KCK, ...)`, and gives `(msgA, msgB, cA, cB, pmk)` to `A`. -/
+/-- Real passive WPA3 SAE key-indistinguishability experiment in the lazy ROM: runs unconstrained
+Dragonfly commits (`commitFull`), derives `K = deriveSharedGroup pwe rA msgB`, programs
+`H_kdf(encG K, kdfCtx)` and `H_cn(KCK, ...)`, and gives `⟨⟨msgA, msgB, cA, cB⟩, pmk⟩` to `A`. -/
 noncomputable def saePassiveKeyRealGame (pwe : G)
     (A : SAEPassiveView q bConfirm bPmk G → FunctionOracleComp Unit Bool) : Experiment := do
   let rA ← ProbComp.uniform (ZMod q)
@@ -310,12 +392,13 @@ noncomputable def saePassiveKeyRealGame (pwe : G)
   let tags := saeConfirmTags bConfirm inA inB rawCA rawCB
   let initCache := (saeKdfQueryKey encG kElem kdfCtx, rawKdf) ::
     saeConfirmCache kck inA inB rawCA rawCB
-  let out ← ((A ⟨msgA, msgB, tags.1, tags.2, pmk⟩).runState (roHandler w)).run initCache
+  let out ← ((A ⟨⟨msgA, msgB, tags.1, tags.2⟩, pmk⟩).runState (roHandler w)).run initCache
   return out.1
 
-/-- Ideal passive WPA3 SAE key-indistinguishability experiment: keeps the real commit transcript
-and `H_cn`-consistent confirm tags under an independent uniform `kck`, omits `H_kdf` from the
-initial RO cache, and hands `A` an independent uniform session key `pmk ← sampleBits bPmk`. -/
+/-- Ideal passive WPA3 SAE key-indistinguishability experiment: keeps the unconstrained commit
+transcript and `H_cn`-consistent confirm tags under an independent uniform `kck`, omits `H_kdf`
+from the initial RO cache, and hands `A` an independent uniform session key
+`pmk ← sampleBits bPmk`. -/
 noncomputable def saePassiveKeyIdealGame (pwe : G)
     (A : SAEPassiveView q bConfirm bPmk G → FunctionOracleComp Unit Bool) : Experiment := do
   let rA ← ProbComp.uniform (ZMod q)
@@ -332,7 +415,7 @@ noncomputable def saePassiveKeyIdealGame (pwe : G)
   let inB := bytesToBitsBE (saeConfirmInput p variant ctxSTA.peerCtx scB msgB msgA)
   let tags := saeConfirmTags bConfirm inA inB rawCA rawCB
   let initCache := saeConfirmCache kck inA inB rawCA rawCB
-  let out ← ((A ⟨msgA, msgB, tags.1, tags.2, pmk⟩).runState (roHandler w)).run initCache
+  let out ← ((A ⟨⟨msgA, msgB, tags.1, tags.2⟩, pmk⟩).runState (roHandler w)).run initCache
   return out.1
 
 /-- Reparameterize `(rA, mA, rB, mB) ← U(ZMod q)^4` with `commitFull pwe rA mA` into public
@@ -361,15 +444,13 @@ theorem bind_commitFull_eq_bind_publicShare {q : ℕ} [NeZero q] {G α : Type}
   relabel_uniform (Equiv.addLeft rA) with scaA
   relabel_uniform (Equiv.addLeft rB) with scaB
 
-/-- Exact `PMF` equality: in the real DDH world, `saeDdhDistinguisher` simulates
-`saePassiveKeyRealGame` with zero statistical error. -/
-theorem eval_ddhReal_saeDdhDistinguisher (pwe : G)
+private theorem eval_ddhReal_saeDdhDistinguisherExact (pwe : G)
     (A : SAEPassiveView q bConfirm bPmk G → FunctionOracleComp Unit Bool) :
     ProbComp.eval (ddhRealExperiment q pwe
-        (saeDdhDistinguisher (bKck := bKck) (w := w) p encG variant ctxSTA scA scB pwe A)) =
+        (saeDdhDistinguisherExact (bKck := bKck) (w := w) p encG variant ctxSTA scA scB pwe A)) =
       ProbComp.eval (saePassiveKeyRealGame (bKck := bKck) (w := w) p encG variant ctxSTA
         scA scB pwe A) := by
-  simp only [ddhRealExperiment, saeDdhDistinguisher, saePassiveKeyRealGame,
+  simp only [ddhRealExperiment, saeDdhDistinguisherExact, saePassiveKeyRealGame,
     deriveSharedGroup_commitFull, ProbComp.eval_uniform, pmf_norm]
   exact (bind_commitFull_eq_bind_publicShare pwe fun rA msgA rB msgB =>
     (BitString.sampleList w).eval.bind fun rawKdf =>
@@ -381,9 +462,102 @@ theorem eval_ddhReal_saeDdhDistinguisher (pwe : G)
     let inA := bytesToBitsBE (saeConfirmInput p variant ctxSTA scA msgA msgB)
     let inB := bytesToBitsBE (saeConfirmInput p variant ctxSTA.peerCtx scB msgB msgA)
     let tags := saeConfirmTags bConfirm inA inB rawCA rawCB
-    (((A ⟨msgA, msgB, tags.1, tags.2, pmk⟩).runState (roHandler w)).run
+    (((A ⟨⟨msgA, msgB, tags.1, tags.2⟩, pmk⟩).runState (roHandler w)).run
       ((saeKdfQueryKey encG ((rA * rB) • pwe) kdfCtx, rawKdf) ::
         saeConfirmCache kck inA inB rawCA rawCB)).eval.bind fun out => PMF.pure out.1).symm
+
+private theorem advantage_saeDdhDistinguisher_exact_le (sampleWidth : ℕ) (pwe : G)
+    (A : SAEPassiveView q bConfirm bPmk G → FunctionOracleComp Unit Bool) (u v z : G) :
+    Game.advantage
+        (ProbComp.eval (saeDdhDistinguisher (bKck := bKck) (w := w) p encG variant ctxSTA scA scB
+          sampleWidth pwe A u v z))
+        (ProbComp.eval (saeDdhDistinguisherExact (bKck := bKck) (w := w) p encG variant ctxSTA
+          scA scB pwe A u v z)) ≤
+      2 * ((q : ℝ≥0) / (2 ^ sampleWidth : ℝ≥0)) := by
+  simp only [saeDdhDistinguisher, saeDdhDistinguisherExact, ProbComp.eval_uniform, pmf_norm]
+  exact advantage_sampleModNat_pair_zmod_le sampleWidth fun scaA scaB =>
+    (BitString.sampleList w).eval.bind fun rawKdf =>
+    (BitString.sampleList w).eval.bind fun rawCA =>
+    (BitString.sampleList w).eval.bind fun rawCB =>
+    let msgA : CommitMsg q G := ⟨scaA, u - scaA • pwe⟩
+    let msgB : CommitMsg q G := ⟨scaB, v - scaB • pwe⟩
+    let kck := BitString.ofList bKck rawKdf
+    let pmk := BitString.ofList bPmk (rawKdf.drop bKck)
+    let kdfCtx := bytesToBitsBE (saeKdfContext p variant ctxSTA msgA msgB)
+    let inA := bytesToBitsBE (saeConfirmInput p variant ctxSTA scA msgA msgB)
+    let inB := bytesToBitsBE (saeConfirmInput p variant ctxSTA.peerCtx scB msgB msgA)
+    let tags := saeConfirmTags bConfirm inA inB rawCA rawCB
+    (((A ⟨⟨msgA, msgB, tags.1, tags.2⟩, pmk⟩).runState (roHandler w)).run
+      ((saeKdfQueryKey encG z kdfCtx, rawKdf) ::
+        saeConfirmCache kck inA inB rawCA rawCB)).eval.bind fun out => PMF.pure out.1
+
+/-- In the real DDH world, the approximate-PPT `saeDdhDistinguisher` simulates
+`saePassiveKeyRealGame` within statistical distance `2 * (q / 2 ^ sampleWidth)`. -/
+theorem advantage_ddhReal_saeDdhDistinguisher_le (sampleWidth : ℕ) (pwe : G)
+    (A : SAEPassiveView q bConfirm bPmk G → FunctionOracleComp Unit Bool) :
+    Game.advantage
+        (ProbComp.eval (ddhRealExperiment q pwe
+          (saeDdhDistinguisher (bKck := bKck) (w := w) p encG variant ctxSTA scA scB
+            sampleWidth pwe A)))
+        (ProbComp.eval (saePassiveKeyRealGame (bKck := bKck) (w := w) p encG variant ctxSTA
+          scA scB pwe A)) ≤
+      2 * ((q : ℝ≥0) / (2 ^ sampleWidth : ℝ≥0)) := by
+  rw [← eval_ddhReal_saeDdhDistinguisherExact p encG variant ctxSTA scA scB pwe A]
+  simp only [ddhRealExperiment, ProbComp.eval_uniform, pmf_norm, ← Game.closeTo_iff_advantage_le]
+  peel_binds a b
+  rw [Game.closeTo_iff_advantage_le]
+  exact advantage_saeDdhDistinguisher_exact_le p encG variant ctxSTA scA scB sampleWidth pwe A
+    (a • pwe) (b • pwe) ((a * b) • pwe)
+
+private theorem advantage_ddhRandom_saeDdhDistinguisher_exact_le (sampleWidth : ℕ) (pwe : G)
+    (A : SAEPassiveView q bConfirm bPmk G → FunctionOracleComp Unit Bool) :
+    Game.advantage
+        (ProbComp.eval (ddhRandomExperiment q pwe
+          (saeDdhDistinguisher (bKck := bKck) (w := w) p encG variant ctxSTA scA scB
+            sampleWidth pwe A)))
+        (ProbComp.eval (ddhRandomExperiment q pwe
+          (saeDdhDistinguisherExact (bKck := bKck) (w := w) p encG variant ctxSTA scA scB pwe A))) ≤
+      2 * ((q : ℝ≥0) / (2 ^ sampleWidth : ℝ≥0)) := by
+  simp only [ddhRandomExperiment, ProbComp.eval_uniform, pmf_norm, ← Game.closeTo_iff_advantage_le]
+  peel_binds a b c
+  rw [Game.closeTo_iff_advantage_le]
+  exact advantage_saeDdhDistinguisher_exact_le p encG variant ctxSTA scA scB sampleWidth pwe A
+    (a • pwe) (b • pwe) (c • pwe)
+
+private theorem advantage_real_ddhRandomExact_le (sampleWidth : ℕ) (pwe : G)
+    (A : SAEPassiveView q bConfirm bPmk G → FunctionOracleComp Unit Bool) :
+    Game.advantage
+        (ProbComp.eval (saePassiveKeyRealGame (bKck := bKck) (w := w) p encG variant ctxSTA
+          scA scB pwe A))
+        (ProbComp.eval (ddhRandomExperiment q pwe
+          (saeDdhDistinguisherExact (bKck := bKck) (w := w) p encG variant ctxSTA scA scB pwe A))) ≤
+      ddhAdvantage q pwe
+          (saeDdhDistinguisher (bKck := bKck) (w := w) p encG variant ctxSTA scA scB
+            sampleWidth pwe A) +
+        4 * ((q : ℝ≥0) / (2 ^ sampleWidth : ℝ≥0)) := by
+  let D := saeDdhDistinguisher (bKck := bKck) (w := w) p encG variant ctxSTA scA scB
+    sampleWidth pwe A
+  have hreal : Game.advantage
+      (ProbComp.eval (saePassiveKeyRealGame (bKck := bKck) (w := w) p encG variant ctxSTA
+        scA scB pwe A))
+      (ProbComp.eval (ddhRealExperiment q pwe D)) ≤
+      2 * ((q : ℝ≥0) / (2 ^ sampleWidth : ℝ≥0)) := by
+    rw [Game.advantage_comm]
+    exact advantage_ddhReal_saeDdhDistinguisher_le p encG variant ctxSTA scA scB sampleWidth pwe A
+  have hrand := advantage_ddhRandom_saeDdhDistinguisher_exact_le (bKck := bKck) (w := w) p encG
+    variant ctxSTA scA scB sampleWidth pwe A
+  have htri : Game.advantage
+      (ProbComp.eval (saePassiveKeyRealGame (bKck := bKck) (w := w) p encG variant ctxSTA
+        scA scB pwe A))
+      (ProbComp.eval (ddhRandomExperiment q pwe
+        (saeDdhDistinguisherExact (bKck := bKck) (w := w) p encG variant ctxSTA scA scB pwe A))) ≤
+      2 * ((q : ℝ≥0) / (2 ^ sampleWidth : ℝ≥0)) +
+        ddhAdvantage q pwe D + 2 * ((q : ℝ≥0) / (2 ^ sampleWidth : ℝ≥0)) := by
+    simp only [ddhAdvantage, Experiment.advantage]
+    game_trans [ProbComp.eval (ddhRealExperiment q pwe D),
+      ProbComp.eval (ddhRandomExperiment q pwe D)]
+      using [hreal, le_rfl, hrand]
+  exact htri.trans_eq (by ring)
 
 private theorem eval_saePassiveKeyIdealGame_raw (pwe : G) (hbKdf : bKck + bPmk ≤ w)
     (A : SAEPassiveView q bConfirm bPmk G → FunctionOracleComp Unit Bool) :
@@ -402,7 +576,7 @@ private theorem eval_saePassiveKeyIdealGame_raw (pwe : G) (hbKdf : bKck + bPmk �
       let inB := bytesToBitsBE (saeConfirmInput p variant ctxSTA.peerCtx scB msgB msgA)
       let tags := saeConfirmTags bConfirm inA inB rawCA rawCB
       (ProbOracleComp.runWith (roDistHandler w)
-        (A ⟨msgA, msgB, tags.1, tags.2, BitString.ofList bPmk (rawKdf.drop bKck)⟩)
+        (A ⟨⟨msgA, msgB, tags.1, tags.2⟩, BitString.ofList bPmk (rawKdf.drop bKck)⟩)
         (saeConfirmCache (BitString.ofList bKck rawKdf) inA inB rawCA rawCB)).map Prod.fst := by
   simp only [saePassiveKeyIdealGame, ProbOracleComp.eval_runState, eval_roHandler, eval_sampleBits,
     BitString.eval_sampleList, ProbComp.eval_uniform, pmf_norm]
@@ -414,7 +588,7 @@ private theorem eval_saePassiveKeyIdealGame_raw (pwe : G) (hbKdf : bKck + bPmk �
     let inA := bytesToBitsBE (saeConfirmInput p variant ctxSTA scA msgA msgB)
     let inB := bytesToBitsBE (saeConfirmInput p variant ctxSTA.peerCtx scB msgB msgA)
     let tags := saeConfirmTags bConfirm inA inB rawCA rawCB
-    (ProbOracleComp.runWith (roDistHandler w) (A ⟨msgA, msgB, tags.1, tags.2, pmk⟩)
+    (ProbOracleComp.runWith (roDistHandler w) (A ⟨⟨msgA, msgB, tags.1, tags.2⟩, pmk⟩)
       (saeConfirmCache kck inA inB rawCA rawCB)).bind fun x => PMF.pure x.1).trans ?_
   refine congrArg _ (funext fun rA => congrArg _ (funext fun rB =>
     congrArg _ (funext fun scaA => congrArg _ (funext fun scaB => ?_))))
@@ -425,14 +599,14 @@ private theorem eval_saePassiveKeyIdealGame_raw (pwe : G) (hbKdf : bKck + bPmk �
   have hsp := congrArg (fun μ => μ.bind fun kp : BitString bKck × BitString bPmk =>
     (BitString.uniformList w).bind fun rawCA => (BitString.uniformList w).bind fun rawCB =>
       (ProbOracleComp.runWith (roDistHandler w)
-        (A ⟨msgA, msgB, (saeConfirmTags bConfirm inA inB rawCA rawCB).1,
-          (saeConfirmTags bConfirm inA inB rawCA rawCB).2, kp.2⟩)
+        (A ⟨⟨msgA, msgB, (saeConfirmTags bConfirm inA inB rawCA rawCB).1,
+          (saeConfirmTags bConfirm inA inB rawCA rawCB).2⟩, kp.2⟩)
         (saeConfirmCache kp.1 inA inB rawCA rawCB)).map Prod.fst)
     (map_splitBits_uniformList hbKdf)
   simpa only [pmf_norm, PMF.map, Function.comp_def] using hsp.symm
 
-private theorem saeDdhRandom_drop_kdf [Fact q.Prime] [Fintype G]
-    (encG : G ↪ List Bool) (hcard : Fintype.card G = q) {pwe : G} (hpwe : pwe ≠ 0)
+private theorem saeDdhRandom_drop_kdf [Fact q.Prime]
+    (encG : G ↪ List Bool) {pwe : G} (hpwe : pwe ≠ 0)
     (mkComp : CommitMsg q G → CommitMsg q G → BitString bConfirm × BitString bConfirm →
       List Bool → FunctionOracleComp Unit Bool)
     {qMax : ℕ} (hQ : ∀ mA mB tags rawKdf, (mkComp mA mB tags rawKdf).IsQueryBounded qMax) :
@@ -440,11 +614,11 @@ private theorem saeDdhRandom_drop_kdf [Fact q.Prime] [Fintype G]
       (ProbComp.eval (ddhRandomExperiment q pwe fun u v z => do
         let scaA ← ProbComp.uniform (ZMod q)
         let scaB ← ProbComp.uniform (ZMod q)
-        let msgA : CommitMsg q G := ⟨scaA, u - scaA • pwe⟩
-        let msgB : CommitMsg q G := ⟨scaB, v - scaB • pwe⟩
         let rawKdf ← BitString.sampleList w
         let rawCA ← BitString.sampleList w
         let rawCB ← BitString.sampleList w
+        let msgA : CommitMsg q G := ⟨scaA, u - scaA • pwe⟩
+        let msgB : CommitMsg q G := ⟨scaB, v - scaB • pwe⟩
         let kdfCtx := bytesToBitsBE (saeKdfContext p variant ctxSTA msgA msgB)
         let inA := bytesToBitsBE (saeConfirmInput p variant ctxSTA scA msgA msgB)
         let inB := bytesToBitsBE (saeConfirmInput p variant ctxSTA.peerCtx scB msgB msgA)
@@ -473,11 +647,11 @@ private theorem saeDdhRandom_drop_kdf [Fact q.Prime] [Fintype G]
       ProbComp.eval (ddhRandomExperiment q pwe fun u v z => do
         let scaA ← ProbComp.uniform (ZMod q)
         let scaB ← ProbComp.uniform (ZMod q)
-        let msgA : CommitMsg q G := ⟨scaA, u - scaA • pwe⟩
-        let msgB : CommitMsg q G := ⟨scaB, v - scaB • pwe⟩
         let rawKdf ← BitString.sampleList w
         let rawCA ← BitString.sampleList w
         let rawCB ← BitString.sampleList w
+        let msgA : CommitMsg q G := ⟨scaA, u - scaA • pwe⟩
+        let msgB : CommitMsg q G := ⟨scaB, v - scaB • pwe⟩
         let kdfCtx := bytesToBitsBE (saeKdfContext p variant ctxSTA msgA msgB)
         let inA := bytesToBitsBE (saeConfirmInput p variant ctxSTA scA msgA msgB)
         let inB := bytesToBitsBE (saeConfirmInput p variant ctxSTA.peerCtx scB msgB msgA)
@@ -514,42 +688,48 @@ private theorem saeDdhRandom_drop_kdf [Fact q.Prime] [Fintype G]
       saeKdfQueryKey encG (c • pwe)
         (bytesToBitsBE (saeKdfContext p variant ctxSTA
           ⟨scaA, rA • pwe - scaA • pwe⟩ ⟨scaB, rB • pwe - scaB • pwe⟩))) := fun _ _ h =>
-    (ZMod.smul_left_bijective_of_card_eq hcard hpwe).injective (saeKdfQueryKey_inj_shared encG h)
+    smul_left_injective (ZMod q) hpwe (saeKdfQueryKey_inj_shared encG h)
   simpa only [ZMod.card] using closeTo_drop_cache_entry w _ hinj rawKdf _ _ (hQ _ _ _ _)
 
 /-- **Passive Session-Key Indistinguishability of WPA3 SAE from DDH in the Lazy ROM:**
-in a prime-order group `G` (`Fact q.Prime`, `Fintype.card G = q`, `pwe ≠ 0`), any `qMax`-query
-passive ROM distinguisher `A` separates real `PMK` from uniform `PMK` with advantage at most
-`ddhAdvantage q pwe (saeDdhDistinguisher ...) + qMax / q`. -/
-theorem sae_passive_keyInd_le_ddh [Fact q.Prime] [Fintype G]
-    (hcard : Fintype.card G = q) {pwe : G} (hpwe : pwe ≠ 0) (hbKdf : bKck + bPmk ≤ w)
+in any prime-order `ZMod q`-module `G` (`Fact q.Prime`, `pwe ≠ 0`), under unconstrained `commitFull`
+sampling and injective KDF group-element encoding `encG`, any `qMax`-query passive ROM distinguisher
+`A` separates real `PMK` from uniform `PMK` with advantage at most
+`ddhAdvantage q pwe (saeDdhDistinguisher ... sampleWidth pwe A) + 4 * (q / 2 ^ sampleWidth) +
+qMax / q`. -/
+theorem sae_passive_keyInd_le_ddh [Fact q.Prime]
+    (sampleWidth : ℕ) {pwe : G} (hpwe : pwe ≠ 0) (hbKdf : bKck + bPmk ≤ w)
     (A : SAEPassiveView q bConfirm bPmk G → FunctionOracleComp Unit Bool)
     {qMax : ℕ} (hQ : ∀ v, (A v).IsQueryBounded qMax) :
     Experiment.advantage
         (saePassiveKeyRealGame (bKck := bKck) (w := w) p encG variant ctxSTA scA scB pwe A)
         (saePassiveKeyIdealGame (bKck := bKck) (w := w) p variant ctxSTA scA scB pwe A) ≤
       ddhAdvantage q pwe
-        (saeDdhDistinguisher (bKck := bKck) (w := w) p encG variant ctxSTA scA scB pwe A) +
-        (qMax : ℝ≥0) / (q : ℝ≥0) := by
-  let D := saeDdhDistinguisher (bKck := bKck) (w := w) p encG variant ctxSTA scA scB pwe A
-  have hhop : Game.advantage (ProbComp.eval (ddhRandomExperiment q pwe D))
+          (saeDdhDistinguisher (bKck := bKck) (w := w) p encG variant ctxSTA scA scB
+            sampleWidth pwe A) +
+        4 * ((q : ℝ≥0) / (2 ^ sampleWidth : ℝ≥0)) + (qMax : ℝ≥0) / (q : ℝ≥0) := by
+  let D₀ := saeDdhDistinguisherExact (bKck := bKck) (w := w) p encG variant ctxSTA scA scB pwe A
+  have hddh := advantage_real_ddhRandomExact_le (bKck := bKck) (w := w) p encG variant ctxSTA
+    scA scB sampleWidth pwe A
+  have hhop : Game.advantage (ProbComp.eval (ddhRandomExperiment q pwe D₀))
       (ProbComp.eval (saePassiveKeyIdealGame (bKck := bKck) (w := w) p variant ctxSTA scA scB
         pwe A)) ≤ (qMax : ℝ≥0) / (q : ℝ≥0) := by
     rw [eval_saePassiveKeyIdealGame_raw p variant ctxSTA scA scB pwe hbKdf A]
     exact saeDdhRandom_drop_kdf (bKck := bKck) (bConfirm := bConfirm) (w := w) p variant ctxSTA
-      scA scB encG hcard hpwe
+      scA scB encG hpwe
       (fun msgA msgB tags rawKdf =>
-        A ⟨msgA, msgB, tags.1, tags.2, BitString.ofList bPmk (rawKdf.drop bKck)⟩)
+        A ⟨⟨msgA, msgB, tags.1, tags.2⟩, BitString.ofList bPmk (rawKdf.drop bKck)⟩)
       (fun _ _ _ _ => hQ _)
-  simp only [Experiment.advantage, ddhAdvantage,
-    ← eval_ddhReal_saeDdhDistinguisher p encG variant ctxSTA scA scB pwe A]
-  game_trans [ProbComp.eval (ddhRandomExperiment q pwe D)] using [le_rfl, hhop]
+  simp only [Experiment.advantage]
+  game_trans [ProbComp.eval (ddhRandomExperiment q pwe D₀)] using [hddh, hhop]
+
+attribute [local fun_prop] isPPTOn_sampleModNat
 
 /-- Fixed-parameter strict-PPT (`IsPPTOn`) certificate for `saeDdhDistinguisher` on encoded DDH
-triples `(u, v, z) : G × G × G` (assuming PPT scalar sampling, group operations, and framing). -/
-theorem isPPTOn_saeDdhDistinguisher (encZ : ZMod q ↪ List Bool) (pwe : G)
-    (hsampleZ : IsPPTOn (encProd encG (encProd encG encG)) encZ
-      (fun _ => ProbComp.uniform (ZMod q)))
+triples `(u, v, z) : G × G × G` using fair-coin `ProbComp.sampleModNat sampleWidth q` (assuming
+only polytime group-subtraction and framing operations; family-uniform lifting over a security
+parameter is tracked in `#18402`). -/
+theorem isPPTOn_saeDdhDistinguisher (encZ : ZMod q ↪ List Bool) (sampleWidth : ℕ) (pwe : G)
     (hsubSmul : ComputableInPolyTime (fun x : G × ZMod q => x.1 - x.2 • pwe)
       (encProd encG encZ) encG)
     (hkdfCtx : ComputableInPolyTime
@@ -567,83 +747,37 @@ theorem isPPTOn_saeDdhDistinguisher (encZ : ZMod q ↪ List Bool) (pwe : G)
     {A : SAEPassiveView q bConfirm bPmk G → FunctionOracleComp Unit Bool}
     (hA : IsOraclePPTOn (encSAEPassiveView encZ encG) encBool A) :
     IsPPTOn (encProd encG (encProd encG encG)) encBool
-      (fun t => saeDdhDistinguisher (bKck := bKck) (w := w) p encG variant ctxSTA scA scB pwe A
-        t.1 t.2.1 t.2.2) := by
-  let encT := encProd encG (encProd encG encG)
-  let encTZ := encProd encT encZ
-  let encTZZ := encProd encTZ encZ
-  let encRand := encProd encTZZ (encProd encBits (encProd encBits encBits))
+      (fun t => saeDdhDistinguisher (bKck := bKck) (w := w) p encG variant ctxSTA scA scB
+        sampleWidth pwe A t.1 t.2.1 t.2.2) := by
+  have _ := computableInPolyTime_natCast_zmod (q := q) encZ
   have hrun : IsPPTOn
       (encProd (encSAEPassiveView encZ encG) (encMemoCache encBits encBits)) encBool
       (fun x => Prod.fst <$> ((A x.1).runState (roHandler w)).run x.2) :=
     (isPPTOn_runState_roHandler w hA (by fun_prop) (by fun_prop)).map (by fun_prop)
-  have hsample : IsPPTOn encT encRand (fun t => do
-      let scaA ← ProbComp.uniform (ZMod q)
-      let scaB ← ProbComp.uniform (ZMod q)
-      let rawKdf ← BitString.sampleList w
-      let rawCA ← BitString.sampleList w
-      let rawCB ← BitString.sampleList w
-      return (((t, scaA), scaB), (rawKdf, rawCA, rawCB))) := by
-    have h1 := hsampleZ.keep_input
-    have h2 := (hsampleZ.preprocess (ComputableInPolyTime.fst encT encZ)).keep_input
-    have h3 : IsPPTOn encTZZ encRand (fun y => do
+  have hprep : IsPPTOn (encProd encG (encProd encG encG))
+      (encProd (encSAEPassiveView encZ encG) (encMemoCache encBits encBits))
+      (fun t => do
+        let scaANat ← ProbComp.sampleModNat sampleWidth q
+        let scaBNat ← ProbComp.sampleModNat sampleWidth q
+        let scaA : ZMod q := (scaANat : ZMod q)
+        let scaB : ZMod q := (scaBNat : ZMod q)
         let rawKdf ← BitString.sampleList w
         let rawCA ← BitString.sampleList w
         let rawCB ← BitString.sampleList w
-        return (y, (rawKdf, rawCA, rawCB))) := by realize_ppt
-    exact ((h1.bind h2).bind h3).congr fun t => by simp only [pmf_norm, PMF.map, Function.comp_def]
-  let α := (((G × G × G) × ZMod q) × ZMod q) × List Bool × List Bool × List Bool
-  let fA : α → CommitMsg q G := fun x => ⟨x.1.1.2, x.1.1.1.1 - x.1.1.2 • pwe⟩
-  let fB : α → CommitMsg q G := fun x => ⟨x.1.2, x.1.1.1.2.1 - x.1.2 • pwe⟩
-  let fInA : α → List Bool := fun x =>
-    bytesToBitsBE (saeConfirmInput p variant ctxSTA scA (fA x) (fB x))
-  let fInB : α → List Bool := fun x =>
-    bytesToBitsBE (saeConfirmInput p variant ctxSTA.peerCtx scB (fB x) (fA x))
-  let mkState : α → SAEPassiveView q bConfirm bPmk G × List (List Bool × List Bool) := fun x =>
-    let kck := BitString.ofList bKck x.2.1
-    let tags := saeConfirmTags bConfirm (fInA x) (fInB x) x.2.2.1 x.2.2.2
-    (⟨fA x, fB x, tags.1, tags.2, BitString.ofList bPmk (x.2.1.drop bKck)⟩,
-      (saeKdfQueryKey encG x.1.1.1.2.2
-        (bytesToBitsBE (saeKdfContext p variant ctxSTA (fA x) (fB x))), x.2.1) ::
-        saeConfirmCache kck (fInA x) (fInB x) x.2.2.1 x.2.2.2)
-  have hmk : ComputableInPolyTime mkState encRand
-      (encProd (encSAEPassiveView encZ encG) (encMemoCache encBits encBits)) := by
-    have hsubA := hsubSmul.comp (by fun_prop :
-      ComputableInPolyTime (fun x : α => (x.1.1.1.1, x.1.1.2)) encRand (encProd encG encZ))
-    have hsubB := hsubSmul.comp (by fun_prop :
-      ComputableInPolyTime (fun x : α => (x.1.1.1.2.1, x.1.2)) encRand (encProd encG encZ))
-    have hmsgA : ComputableInPolyTime fA encRand (encCommitMsg encZ encG) := by
-      dsimp only [fA]; fun_prop
-    have hmsgB : ComputableInPolyTime fB encRand (encCommitMsg encZ encG) := by
-      dsimp only [fB]; fun_prop
-    have hkdf := hkdfCtx.comp (hmsgA.prod hmsgB)
-    have hA' : ComputableInPolyTime fInA encRand encBits := hinA.comp (hmsgA.prod hmsgB)
-    have hB' : ComputableInPolyTime fInB encRand encBits := hinB.comp (hmsgA.prod hmsgB)
-    have hcond := ComputableInPolyTime.beq hB' hA'
-    have hc1 : ComputableInPolyTime
-        (fun x : α => saeConfirmCache (BitString.ofList bKck x.2.1) (fInA x) (fInB x)
-          x.2.2.1 x.2.2.2) encRand (encMemoCache encBits encBits) := by
-      simpa only [saeConfirmCache, beq_iff_eq] using ComputableInPolyTime.ite' hcond
-        (by unfold saeConfirmQueryKey tagSaeConfirm; fun_prop :
-          ComputableInPolyTime (fun x : α =>
-            [(saeConfirmQueryKey (BitString.ofList bKck x.2.1) (fInA x), x.2.2.1)])
-            encRand (encMemoCache encBits encBits))
-        (by unfold saeConfirmQueryKey tagSaeConfirm; fun_prop :
-          ComputableInPolyTime (fun x : α =>
-            [(saeConfirmQueryKey (BitString.ofList bKck x.2.1) (fInB x), x.2.2.2),
-             (saeConfirmQueryKey (BitString.ofList bKck x.2.1) (fInA x), x.2.2.1)])
-            encRand (encMemoCache encBits encBits))
-    have hsel : ComputableInPolyTime
-        (fun x : α => if fInB x = fInA x then x.2.2.1 else x.2.2.2) encRand encBits := by
-      simpa only [beq_iff_eq] using ComputableInPolyTime.ite' hcond
-        (by fun_prop : ComputableInPolyTime (fun x : α => x.2.2.1) encRand encBits)
-        (by fun_prop : ComputableInPolyTime (fun x : α => x.2.2.2) encRand encBits)
-    dsimp only [mkState]
-    unfold saeKdfQueryKey tagSaeKdf saeConfirmTags
-    fun_prop
-  exact ((hsample.map hmk).bind hrun).congr fun t => by
-    simp only [saeDdhDistinguisher, mkState, fA, fB, fInA, fInB, pmf_norm, PMF.map,
-      Function.comp_def]
+        let msgA : CommitMsg q G := ⟨scaA, t.1 - scaA • pwe⟩
+        let msgB : CommitMsg q G := ⟨scaB, t.2.1 - scaB • pwe⟩
+        let kck := BitString.ofList bKck rawKdf
+        let pmk := BitString.ofList bPmk (rawKdf.drop bKck)
+        let kdfCtx := bytesToBitsBE (saeKdfContext p variant ctxSTA msgA msgB)
+        let inA := bytesToBitsBE (saeConfirmInput p variant ctxSTA scA msgA msgB)
+        let inB := bytesToBitsBE (saeConfirmInput p variant ctxSTA.peerCtx scB msgB msgA)
+        let tags := saeConfirmTags bConfirm inA inB rawCA rawCB
+        return (⟨⟨msgA, msgB, tags.1, tags.2⟩, pmk⟩,
+          (saeKdfQueryKey encG t.2.2 kdfCtx, rawKdf) ::
+            saeConfirmCache kck inA inB rawCA rawCB)) := by
+    realize_ppt [saeKdfQueryKey, tagSaeKdf]
+  exact (hprep.bind hrun).congr fun t => by
+    simp only [saeDdhDistinguisher, pmf_norm, PMF.map, Function.comp_def]
 
 end PassiveKeyInd
 
@@ -656,55 +790,26 @@ variable {G : Type} [AddCommGroup G] [Module (ZMod q) G]
 variable (p : DragonflyParams q G) (encG : G ↪ List Bool)
 variable (variant : SAEVariant) (ctxSTA : SAESessionCtx) (scA scB : ℕ)
 
-/-- Explicit DDH distinguisher for passive transcript simulation (without `PMK`). -/
-noncomputable def saeTranscriptDdhDistinguisher (pwe : G)
-    (A : SAEPassiveTranscriptView q bConfirm G → FunctionOracleComp Unit Bool)
-    (u v z : G) : Experiment := do
-  let scaA ← ProbComp.uniform (ZMod q)
-  let scaB ← ProbComp.uniform (ZMod q)
-  let rawKdf ← BitString.sampleList w
-  let rawCA ← BitString.sampleList w
-  let rawCB ← BitString.sampleList w
-  let msgA : CommitMsg q G := ⟨scaA, u - scaA • pwe⟩
-  let msgB : CommitMsg q G := ⟨scaB, v - scaB • pwe⟩
-  let kck := BitString.ofList bKck rawKdf
-  let kdfCtx := bytesToBitsBE (saeKdfContext p variant ctxSTA msgA msgB)
-  let inA := bytesToBitsBE (saeConfirmInput p variant ctxSTA scA msgA msgB)
-  let inB := bytesToBitsBE (saeConfirmInput p variant ctxSTA.peerCtx scB msgB msgA)
-  let tags := saeConfirmTags bConfirm inA inB rawCA rawCB
-  let initCache := (saeKdfQueryKey encG z kdfCtx, rawKdf) ::
-    saeConfirmCache kck inA inB rawCA rawCB
-  let out ← ((A ⟨msgA, msgB, tags.1, tags.2⟩).runState (roHandler w)).run initCache
-  return out.1
+/-- Explicit approximate-PPT DDH distinguisher for passive transcript simulation (without `PMK`),
+obtained by specializing `saeDdhDistinguisher` at `bPmk := 0`. -/
+noncomputable def saeTranscriptDdhDistinguisher (sampleWidth : ℕ) (pwe : G)
+    (A : WPA3SAETranscript q bConfirm G → FunctionOracleComp Unit Bool)
+    (u v z : G) : Experiment :=
+  saeDdhDistinguisher (bKck := bKck) (bPmk := 0) (w := w) p encG variant ctxSTA scA scB
+    sampleWidth pwe (fun v => A v.transcript) u v z
 
-/-- Real passive WPA3 SAE transcript experiment (no `PMK`) for fixed `pwe`. -/
+/-- Real passive WPA3 SAE transcript experiment (no `PMK`) for fixed `pwe`, obtained by
+specializing `saePassiveKeyRealGame` at `bPmk := 0`. -/
 noncomputable def saePassiveTranscriptRealGame (pwe : G)
-    (A : SAEPassiveTranscriptView q bConfirm G → FunctionOracleComp Unit Bool) : Experiment := do
-  let rA ← ProbComp.uniform (ZMod q)
-  let mA ← ProbComp.uniform (ZMod q)
-  let rB ← ProbComp.uniform (ZMod q)
-  let mB ← ProbComp.uniform (ZMod q)
-  let rawKdf ← BitString.sampleList w
-  let rawCA ← BitString.sampleList w
-  let rawCB ← BitString.sampleList w
-  let msgA := commitFull pwe rA mA
-  let msgB := commitFull pwe rB mB
-  let kElem := deriveSharedGroup pwe rA msgB
-  let kck := BitString.ofList bKck rawKdf
-  let kdfCtx := bytesToBitsBE (saeKdfContext p variant ctxSTA msgA msgB)
-  let inA := bytesToBitsBE (saeConfirmInput p variant ctxSTA scA msgA msgB)
-  let inB := bytesToBitsBE (saeConfirmInput p variant ctxSTA.peerCtx scB msgB msgA)
-  let tags := saeConfirmTags bConfirm inA inB rawCA rawCB
-  let initCache := (saeKdfQueryKey encG kElem kdfCtx, rawKdf) ::
-    saeConfirmCache kck inA inB rawCA rawCB
-  let out ← ((A ⟨msgA, msgB, tags.1, tags.2⟩).runState (roHandler w)).run initCache
-  return out.1
+    (A : WPA3SAETranscript q bConfirm G → FunctionOracleComp Unit Bool) : Experiment :=
+  saePassiveKeyRealGame (bKck := bKck) (bPmk := 0) (w := w) p encG variant ctxSTA scA scB
+    pwe (fun v => A v.transcript)
 
 /-- Password-independent ideal passive WPA3 SAE transcript experiment: draws uniform commits
 `msgA, msgB ← U(CommitMsg q G)` and uniform confirm digests with an empty initial RO cache.
 Notice `saePassiveTranscriptIdealGame` does **not** take `pwe` or `pw` as an argument. -/
 noncomputable def saePassiveTranscriptIdealGame [Fintype G]
-    (A : SAEPassiveTranscriptView q bConfirm G → FunctionOracleComp Unit Bool) : Experiment := do
+    (A : WPA3SAETranscript q bConfirm G → FunctionOracleComp Unit Bool) : Experiment := do
   let msgA ← ProbComp.uniform (CommitMsg q G)
   let msgB ← ProbComp.uniform (CommitMsg q G)
   let rawCA ← BitString.sampleList w
@@ -715,30 +820,8 @@ noncomputable def saePassiveTranscriptIdealGame [Fintype G]
   let out ← ((A ⟨msgA, msgB, tags.1, tags.2⟩).runState (roHandler w)).run []
   return out.1
 
-private theorem eval_ddhReal_saeTranscriptDdhDistinguisher (pwe : G)
-    (A : SAEPassiveTranscriptView q bConfirm G → FunctionOracleComp Unit Bool) :
-    ProbComp.eval (ddhRealExperiment q pwe
-        (saeTranscriptDdhDistinguisher (bKck := bKck) (w := w) p encG variant ctxSTA scA scB
-          pwe A)) =
-      ProbComp.eval (saePassiveTranscriptRealGame (bKck := bKck) (w := w) p encG variant ctxSTA
-        scA scB pwe A) := by
-  simp only [ddhRealExperiment, saeTranscriptDdhDistinguisher, saePassiveTranscriptRealGame,
-    deriveSharedGroup_commitFull, ProbComp.eval_uniform, pmf_norm]
-  exact (bind_commitFull_eq_bind_publicShare pwe fun rA msgA rB msgB =>
-    (BitString.sampleList w).eval.bind fun rawKdf =>
-    (BitString.sampleList w).eval.bind fun rawCA =>
-    (BitString.sampleList w).eval.bind fun rawCB =>
-    let kck := BitString.ofList bKck rawKdf
-    let kdfCtx := bytesToBitsBE (saeKdfContext p variant ctxSTA msgA msgB)
-    let inA := bytesToBitsBE (saeConfirmInput p variant ctxSTA scA msgA msgB)
-    let inB := bytesToBitsBE (saeConfirmInput p variant ctxSTA.peerCtx scB msgB msgA)
-    let tags := saeConfirmTags bConfirm inA inB rawCA rawCB
-    (((A ⟨msgA, msgB, tags.1, tags.2⟩).runState (roHandler w)).run
-      ((saeKdfQueryKey encG ((rA * rB) • pwe) kdfCtx, rawKdf) ::
-        saeConfirmCache kck inA inB rawCA rawCB)).eval.bind fun out => PMF.pure out.1).symm
-
 private noncomputable def saeTranscriptMidGame (pwe : G)
-    (A : SAEPassiveTranscriptView q bConfirm G → FunctionOracleComp Unit Bool) : Game :=
+    (A : WPA3SAETranscript q bConfirm G → FunctionOracleComp Unit Bool) : Game :=
   (PMF.uniformOfFintype (ZMod q)).bind fun rA =>
   (PMF.uniformOfFintype (ZMod q)).bind fun rB =>
   (PMF.uniformOfFintype (ZMod q)).bind fun scaA =>
@@ -755,7 +838,7 @@ private noncomputable def saeTranscriptMidGame (pwe : G)
     (saeConfirmCache (BitString.ofList bKck rawKdf) inA inB rawCA rawCB)).map Prod.fst
 
 private def mkTranscriptView (msgA msgB : CommitMsg q G) (rawCA rawCB : List Bool) :
-    SAEPassiveTranscriptView q bConfirm G :=
+    WPA3SAETranscript q bConfirm G :=
   let inA := bytesToBitsBE (saeConfirmInput p variant ctxSTA scA msgA msgB)
   let inB := bytesToBitsBE (saeConfirmInput p variant ctxSTA.peerCtx scB msgB msgA)
   let tags := saeConfirmTags bConfirm inA inB rawCA rawCB
@@ -763,7 +846,7 @@ private def mkTranscriptView (msgA msgB : CommitMsg q G) (rawCA rawCB : List Boo
 
 private theorem eval_saeTranscriptIdeal_as_commits [Fact q.Prime] [Fintype G]
     (hcard : Fintype.card G = q) {pwe : G} (hpwe : pwe ≠ 0)
-    (A : SAEPassiveTranscriptView q bConfirm G → FunctionOracleComp Unit Bool) :
+    (A : WPA3SAETranscript q bConfirm G → FunctionOracleComp Unit Bool) :
     ProbComp.eval (saePassiveTranscriptIdealGame (w := w) p variant ctxSTA scA scB A) =
       (PMF.uniformOfFintype (ZMod q)).bind fun rA =>
       (PMF.uniformOfFintype (ZMod q)).bind fun rB =>
@@ -787,7 +870,7 @@ private theorem eval_saeTranscriptIdeal_as_commits [Fact q.Prime] [Fintype G]
 
 private theorem sae_transcript_hop_drop_confirm [Fact q.Prime] [Fintype G]
     (hcard : Fintype.card G = q) {pwe : G} (hpwe : pwe ≠ 0) (hbKck : bKck ≤ w)
-    (A : SAEPassiveTranscriptView q bConfirm G → FunctionOracleComp Unit Bool)
+    (A : WPA3SAETranscript q bConfirm G → FunctionOracleComp Unit Bool)
     {qMax : ℕ} (hQ : ∀ v, (A v).IsQueryBounded qMax) :
     Game.advantage (saeTranscriptMidGame (bKck := bKck) (w := w) p variant ctxSTA scA scB pwe A)
         (ProbComp.eval (saePassiveTranscriptIdealGame (w := w) p variant ctxSTA scA scB A)) ≤
@@ -821,44 +904,58 @@ private theorem sae_transcript_hop_drop_confirm [Fact q.Prime] [Fintype G]
       (fun kck => saeConfirmCache kck _ _ rawCA rawCB)
       (saeConfirmCache_subsingleton _ _ rawCA rawCB) [] _ (hQ _)
 
-/-- **Passive WPA3 SAE Transcript Simulation Bound (Lazy ROM):** for any nonzero `pwe ≠ 0`, a
-`qMax`-query passive ROM adversary distinguishes the real SAE transcript from the completely
-password-independent ideal transcript `saePassiveTranscriptIdealGame` with advantage at most
-`ddhAdvantage + qMax / q + qMax / 2 ^ bKck`. -/
+/-- **Passive WPA3 SAE Transcript Simulation Bound (Lazy ROM):** for any nonzero `pwe ≠ 0` in a
+prime-order group `G` (`Fintype.card G = q`), under unconstrained `commitFull` sampling and
+injective KDF encoding `encG`, a `qMax`-query passive ROM adversary distinguishes the real SAE
+transcript from the completely password-independent ideal transcript `saePassiveTranscriptIdealGame`
+with advantage at most
+`ddhAdvantage + 4 * (q / 2 ^ sampleWidth) + qMax / q + qMax / 2 ^ bKck`. -/
 theorem sae_passive_transcript_adv_le [Fact q.Prime] [Fintype G]
-    (hcard : Fintype.card G = q) {pwe : G} (hpwe : pwe ≠ 0) (hbKck : bKck ≤ w)
-    (A : SAEPassiveTranscriptView q bConfirm G → FunctionOracleComp Unit Bool)
+    (hcard : Fintype.card G = q) (sampleWidth : ℕ) {pwe : G} (hpwe : pwe ≠ 0) (hbKck : bKck ≤ w)
+    (A : WPA3SAETranscript q bConfirm G → FunctionOracleComp Unit Bool)
     {qMax : ℕ} (hQ : ∀ v, (A v).IsQueryBounded qMax) :
     Experiment.advantage
         (saePassiveTranscriptRealGame (bKck := bKck) (w := w) p encG variant ctxSTA scA scB pwe A)
         (saePassiveTranscriptIdealGame (w := w) p variant ctxSTA scA scB A) ≤
       ddhAdvantage q pwe
-        (saeTranscriptDdhDistinguisher (bKck := bKck) (w := w) p encG variant ctxSTA scA scB
-          pwe A) +
+          (saeTranscriptDdhDistinguisher (bKck := bKck) (w := w) p encG variant ctxSTA scA scB
+            sampleWidth pwe A) +
+        4 * ((q : ℝ≥0) / (2 ^ sampleWidth : ℝ≥0)) +
         (qMax : ℝ≥0) / (q : ℝ≥0) + (qMax : ℝ≥0) / (2 ^ bKck : ℝ≥0) := by
-  let D := saeTranscriptDdhDistinguisher (bKck := bKck) (w := w) p encG variant ctxSTA scA scB
-    pwe A
-  have hhop1 : Game.advantage (ProbComp.eval (ddhRandomExperiment q pwe D))
+  let A' : SAEPassiveView q bConfirm 0 G → FunctionOracleComp Unit Bool := fun v => A v.transcript
+  let D₀ := saeDdhDistinguisherExact (bKck := bKck) (bPmk := 0) (w := w) p encG variant ctxSTA
+    scA scB pwe A'
+  have hddh : Game.advantage
+      (ProbComp.eval (saePassiveTranscriptRealGame (bKck := bKck) (w := w) p encG variant ctxSTA
+        scA scB pwe A))
+      (ProbComp.eval (ddhRandomExperiment q pwe D₀)) ≤
+      ddhAdvantage q pwe
+          (saeTranscriptDdhDistinguisher (bKck := bKck) (w := w) p encG variant ctxSTA scA scB
+            sampleWidth pwe A) +
+        4 * ((q : ℝ≥0) / (2 ^ sampleWidth : ℝ≥0)) :=
+    advantage_real_ddhRandomExact_le (bKck := bKck) (w := w) p encG variant ctxSTA
+      scA scB sampleWidth pwe A'
+  have hhop1 : Game.advantage (ProbComp.eval (ddhRandomExperiment q pwe D₀))
       (saeTranscriptMidGame (bKck := bKck) (w := w) p variant ctxSTA scA scB pwe A) ≤
       (qMax : ℝ≥0) / (q : ℝ≥0) :=
     saeDdhRandom_drop_kdf (bKck := bKck) (bConfirm := bConfirm) (w := w) p variant ctxSTA scA scB
-      encG hcard hpwe (fun msgA msgB tags _ => A ⟨msgA, msgB, tags.1, tags.2⟩)
+      encG hpwe (fun msgA msgB tags _ => A ⟨msgA, msgB, tags.1, tags.2⟩)
       (fun _ _ _ _ => hQ _)
   have hhop2 := sae_transcript_hop_drop_confirm p variant ctxSTA scA scB hcard hpwe hbKck A hQ
-  simp only [Experiment.advantage, ddhAdvantage,
-    ← eval_ddhReal_saeTranscriptDdhDistinguisher p encG variant ctxSTA scA scB pwe A]
-  game_trans [ProbComp.eval (ddhRandomExperiment q pwe D),
+  simp only [Experiment.advantage]
+  game_trans [ProbComp.eval (ddhRandomExperiment q pwe D₀),
     saeTranscriptMidGame (bKck := bKck) (w := w) p variant ctxSTA scA scB pwe A]
-    using [le_rfl, hhop1, hhop2]
+    using [hddh, hhop1, hhop2]
 
 /-- **Passive Password Indistinguishability of WPA3 SAE (Offline Dictionary Resistance):**
-for any two nonzero PWEs `pwe₁, pwe₂` (in particular, any two distinct passwords from a dictionary),
-distinguishing their passive SAE transcripts in `qMax` ROM queries has advantage at most the sum of
-their DDH advantages plus `2 * qMax / q + 2 * qMax / 2 ^ bKck`. -/
+for any two nonzero PWEs `pwe₁, pwe₂` in a prime-order group `G` (`Fintype.card G = q`),
+distinguishing their unconstrained passive SAE transcripts in `qMax` ROM queries has advantage at
+most the sum of their approximate-PPT DDH advantages plus
+`8 * (q / 2 ^ sampleWidth) + 2 * (qMax / q) + 2 * (qMax / 2 ^ bKck)`. -/
 theorem sae_passive_offline_dict_pwInd_le [Fact q.Prime] [Fintype G]
-    (hcard : Fintype.card G = q) {pwe₁ pwe₂ : G} (h₁ : pwe₁ ≠ 0) (h₂ : pwe₂ ≠ 0)
+    (hcard : Fintype.card G = q) (sampleWidth : ℕ) {pwe₁ pwe₂ : G} (h₁ : pwe₁ ≠ 0) (h₂ : pwe₂ ≠ 0)
     (hbKck : bKck ≤ w)
-    (A : SAEPassiveTranscriptView q bConfirm G → FunctionOracleComp Unit Bool)
+    (A : WPA3SAETranscript q bConfirm G → FunctionOracleComp Unit Bool)
     {qMax : ℕ} (hQ : ∀ v, (A v).IsQueryBounded qMax) :
     Experiment.advantage
         (saePassiveTranscriptRealGame (bKck := bKck) (w := w) p encG variant ctxSTA scA scB
@@ -867,65 +964,88 @@ theorem sae_passive_offline_dict_pwInd_le [Fact q.Prime] [Fintype G]
           pwe₂ A) ≤
       ddhAdvantage q pwe₁
           (saeTranscriptDdhDistinguisher (bKck := bKck) (w := w) p encG variant ctxSTA scA scB
-            pwe₁ A) +
+            sampleWidth pwe₁ A) +
         ddhAdvantage q pwe₂
           (saeTranscriptDdhDistinguisher (bKck := bKck) (w := w) p encG variant ctxSTA scA scB
-            pwe₂ A) +
+            sampleWidth pwe₂ A) +
+        8 * ((q : ℝ≥0) / (2 ^ sampleWidth : ℝ≥0)) +
         2 * ((qMax : ℝ≥0) / (q : ℝ≥0)) + 2 * ((qMax : ℝ≥0) / (2 ^ bKck : ℝ≥0)) := by
-  have hb₁ := sae_passive_transcript_adv_le p encG variant ctxSTA scA scB hcard h₁ hbKck A hQ
-  have hb₂ := sae_passive_transcript_adv_le p encG variant ctxSTA scA scB hcard h₂ hbKck A hQ
+  have hb₁ := sae_passive_transcript_adv_le p encG variant ctxSTA scA scB hcard sampleWidth
+    h₁ hbKck A hQ
+  have hb₂ := sae_passive_transcript_adv_le p encG variant ctxSTA scA scB hcard sampleWidth
+    h₂ hbKck A hQ
   simp only [Experiment.advantage] at hb₁ hb₂ ⊢
   game_trans [ProbComp.eval (saePassiveTranscriptIdealGame (w := w) p variant ctxSTA scA scB A)]
     using [hb₁, hb₂]
 
 /-- Passive offline dictionary recovery game (RFC 7664 §1.2.2): draws a uniform password `pw` from a
-finite dictionary `Dict`, runs an honest passive SAE session with `pweOf pw`, gives the transcript
-and lazy RO to offline attacker `F`, and accepts iff `F` outputs `pw`. -/
+finite dictionary `Dict`, runs an honest unconstrained passive SAE session with `pweOf pw`, gives
+the `WPA3SAETranscript` and lazy RO to offline attacker `F`, and accepts iff `F` outputs `pw`. -/
 noncomputable def saeOfflineDictRecoveryGame {Dict : Type} [Fintype Dict] [Nonempty Dict]
     [DecidableEq Dict] (pweOf : Dict → G)
-    (F : SAEPassiveTranscriptView q bConfirm G → FunctionOracleComp Unit Dict) : Experiment := do
+    (F : WPA3SAETranscript q bConfirm G → FunctionOracleComp Unit Dict) : Experiment := do
   let pw ← ProbComp.uniform Dict
   saePassiveTranscriptRealGame (bKck := bKck) (w := w) p encG variant ctxSTA scA scB (pweOf pw)
     (fun v => F v >>= fun guess => pure (decide (guess = pw)))
 
 /-- **Offline Dictionary-Attack Resistance of WPA3 SAE (RFC 7664 §1.2.2):** against any finite
-dictionary `Dict` with nonzero derived PWEs, a `qMax`-query offline ROM attacker `F` observing a
-passive SAE transcript recovers a uniform password with probability at most
-`1 / |Dict| + ddhBound + qMax / q + qMax / 2 ^ bKck` — the `1 / |Dict|` term is NOT amplified by
-the number of offline hash queries `qMax`. -/
+dictionary `Dict` with nonzero derived PWEs in a prime-order group `G` (`Fintype.card G = q`),
+under unconstrained `commitFull` sampling and injective KDF encoding `encG`, a `qMax`-query offline
+ROM attacker `F` observing a passive SAE transcript recovers a uniform password with probability at
+most `1 / |Dict|` plus the dictionary-averaged approximate-PPT DDH advantage plus
+`4 * (q / 2 ^ sampleWidth) + qMax / q + qMax / 2 ^ bKck` — the `1 / |Dict|` term is NOT amplified
+by the number of offline hash queries `qMax`. -/
 theorem sae_passive_offline_dict_recovery_le [Fact q.Prime] [Fintype G]
     {Dict : Type} [Fintype Dict] [Nonempty Dict] [DecidableEq Dict]
-    (hcard : Fintype.card G = q) (pweOf : Dict → G) (hpwe : ∀ pw : Dict, pweOf pw ≠ 0)
-    (hbKck : bKck ≤ w)
-    (F : SAEPassiveTranscriptView q bConfirm G → FunctionOracleComp Unit Dict)
-    {qMax : ℕ} (hQ : ∀ v, (F v).IsQueryBounded qMax)
-    {ddhBound : ℝ≥0}
-    (hDdh : ∀ pw : Dict,
-      ddhAdvantage q (pweOf pw)
-        (saeTranscriptDdhDistinguisher (bKck := bKck) (w := w) p encG variant ctxSTA scA scB
-          (pweOf pw) (fun v => F v >>= fun guess => pure (decide (guess = pw)))) ≤ ddhBound) :
+    (hcard : Fintype.card G = q) (sampleWidth : ℕ)
+    (pweOf : Dict → G) (hpwe : ∀ pw : Dict, pweOf pw ≠ 0) (hbKck : bKck ≤ w)
+    (F : WPA3SAETranscript q bConfirm G → FunctionOracleComp Unit Dict)
+    {qMax : ℕ} (hQ : ∀ v, (F v).IsQueryBounded qMax) :
     Experiment.succProbability
         (saeOfflineDictRecoveryGame (bKck := bKck) (w := w) p encG variant ctxSTA scA scB pweOf F) ≤
-      (Fintype.card Dict : ℝ≥0)⁻¹ + ddhBound +
+      (Fintype.card Dict : ℝ≥0)⁻¹ +
+        (Fintype.card Dict : ℝ≥0)⁻¹ *
+          ∑ pw : Dict, ddhAdvantage q (pweOf pw)
+            (saeTranscriptDdhDistinguisher (bKck := bKck) (w := w) p encG variant ctxSTA scA scB
+              sampleWidth (pweOf pw)
+              (fun v => F v >>= fun guess => pure (decide (guess = pw)))) +
+        4 * ((q : ℝ≥0) / (2 ^ sampleWidth : ℝ≥0)) +
         (qMax : ℝ≥0) / (q : ℝ≥0) + (qMax : ℝ≥0) / (2 ^ bKck : ℝ≥0) := by
-  let test (pw : Dict) (v : SAEPassiveTranscriptView q bConfirm G) : FunctionOracleComp Unit Bool :=
+  let test (pw : Dict) (v : WPA3SAETranscript q bConfirm G) : FunctionOracleComp Unit Bool :=
     F v >>= fun guess => pure (decide (guess = pw))
-  have hQt (pw : Dict) (v : SAEPassiveTranscriptView q bConfirm G) :
+  have hQt (pw : Dict) (v : WPA3SAETranscript q bConfirm G) :
       (test pw v).IsQueryBounded qMax := by
     simpa only [test, add_zero] using (hQ v).bind fun _ => .pure _ 0
+  let ddhAdv (pw : Dict) : ℝ≥0 :=
+    ddhAdvantage q (pweOf pw)
+      (saeTranscriptDdhDistinguisher (bKck := bKck) (w := w) p encG variant ctxSTA scA scB
+        sampleWidth (pweOf pw) (test pw))
+  let c : ℝ≥0 := 4 * ((q : ℝ≥0) / (2 ^ sampleWidth : ℝ≥0)) +
+    (qMax : ℝ≥0) / (q : ℝ≥0) + (qMax : ℝ≥0) / (2 ^ bKck : ℝ≥0)
   let idealDict : Game := (PMF.uniformOfFintype Dict).bind fun pw =>
     ProbComp.eval (saePassiveTranscriptIdealGame (w := w) p variant ctxSTA scA scB (test pw))
+  have htsum :
+      (∑' pw : Dict, (PMF.uniformOfFintype Dict) pw * ((ddhAdv pw + c : ℝ≥0) : ℝ≥0∞)) =
+        (((Fintype.card Dict : ℝ≥0)⁻¹ * ∑ pw : Dict, ddhAdv pw + c : ℝ≥0) : ℝ≥0∞) := by
+    have hcardNe : (Fintype.card Dict : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+    rw [tsum_fintype]
+    simp only [PMF.uniformOfFintype_apply, ← ENNReal.coe_natCast, ← ENNReal.coe_inv hcardNe,
+      ← ENNReal.coe_mul]
+    norm_cast
+    rw [← Finset.mul_sum, Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
+      mul_add, ← mul_assoc, inv_mul_cancel₀ hcardNe, one_mul]
   have hclose : CloseTo
       (ProbComp.eval (saeOfflineDictRecoveryGame (bKck := bKck) (w := w) p encG variant ctxSTA
         scA scB pweOf F))
       idealDict
-      ((ddhBound + (qMax : ℝ≥0) / (q : ℝ≥0) + (qMax : ℝ≥0) / (2 ^ bKck : ℝ≥0) : ℝ≥0) : ℝ≥0∞) := by
+      (((Fintype.card Dict : ℝ≥0)⁻¹ * ∑ pw : Dict, ddhAdv pw + c : ℝ≥0) : ℝ≥0∞) := by
+    rw [← htsum]
     simp only [saeOfflineDictRecoveryGame, ProbComp.eval_bind, ProbComp.eval_uniform]
-    refine CloseTo.bind_right (PMF.uniformOfFintype Dict) fun pw _ => ?_
+    refine CloseTo.bind_right_tsum (PMF.uniformOfFintype Dict) fun pw _ => ?_
     refine Game.closeTo_iff_advantage_le.mpr ?_
-    have hadv := sae_passive_transcript_adv_le p encG variant ctxSTA scA scB hcard (hpwe pw) hbKck
-      (test pw) (hQt pw)
-    exact hadv.trans (add_le_add (add_le_add (hDdh pw) le_rfl) le_rfl)
+    have hadv := sae_passive_transcript_adv_le p encG variant ctxSTA scA scB hcard sampleWidth
+      (hpwe pw) hbKck (test pw) (hQt pw)
+    simpa only [ddhAdv, c, add_assoc] using hadv
   have hideal : Game.succProbability idealDict = (Fintype.card Dict : ℝ≥0)⁻¹ := by
     let guessDist : PMF Dict :=
       (PMF.uniformOfFintype (CommitMsg q G)).bind fun msgA =>
@@ -947,14 +1067,13 @@ theorem sae_passive_offline_dict_recovery_le [Fact q.Prime] [Fintype G]
   have hstep :=
     Game.succProbability_le_add_of_advantage_le (Game.closeTo_iff_advantage_le.mp hclose)
   rw [hideal] at hstep
-  simpa only [add_assoc] using hstep
+  exact hstep.trans_eq (by dsimp only [ddhAdv, c]; ring)
 
 /-- Fixed-parameter strict-PPT (`IsPPTOn`) certificate for `saeTranscriptDdhDistinguisher` on
 encoded DDH triples `(u, v, z) : G × G × G`, obtained by projecting `SAEPassiveView` to
-`SAEPassiveTranscriptView` and applying `isPPTOn_saeDdhDistinguisher`. -/
-theorem isPPTOn_saeTranscriptDdhDistinguisher (encZ : ZMod q ↪ List Bool) (pwe : G)
-    (hsampleZ : IsPPTOn (encProd encG (encProd encG encG)) encZ
-      (fun _ => ProbComp.uniform (ZMod q)))
+`WPA3SAETranscript` and applying `isPPTOn_saeDdhDistinguisher`. -/
+theorem isPPTOn_saeTranscriptDdhDistinguisher (encZ : ZMod q ↪ List Bool) (sampleWidth : ℕ)
+    (pwe : G)
     (hsubSmul : ComputableInPolyTime (fun x : G × ZMod q => x.1 - x.2 • pwe)
       (encProd encG encZ) encG)
     (hkdfCtx : ComputableInPolyTime
@@ -969,25 +1088,21 @@ theorem isPPTOn_saeTranscriptDdhDistinguisher (encZ : ZMod q ↪ List Bool) (pwe
       (fun m : CommitMsg q G × CommitMsg q G =>
         bytesToBitsBE (saeConfirmInput p variant ctxSTA.peerCtx scB m.2 m.1))
       (encProd (encCommitMsg encZ encG) (encCommitMsg encZ encG)) encBits)
-    {A : SAEPassiveTranscriptView q bConfirm G → FunctionOracleComp Unit Bool}
-    (hA : IsOraclePPTOn (encSAEPassiveTranscriptView encZ encG) encBool A) :
+    {A : WPA3SAETranscript q bConfirm G → FunctionOracleComp Unit Bool}
+    (hA : IsOraclePPTOn (encWPA3SAETranscript encZ encG) encBool A) :
     IsPPTOn (encProd encG (encProd encG encG)) encBool
       (fun t => saeTranscriptDdhDistinguisher (bKck := bKck) (w := w) p encG variant ctxSTA
-        scA scB pwe A t.1 t.2.1 t.2.2) := by
-  have hproj : ComputableInPolyTime
-      (fun v : SAEPassiveView q bConfirm 0 G =>
-        (⟨v.staCommit, v.apCommit, v.staConfirm, v.apConfirm⟩ :
-          SAEPassiveTranscriptView q bConfirm G))
-      (encSAEPassiveView encZ encG) (encSAEPassiveTranscriptView encZ encG) := by
-    unfold encSAEPassiveView encSAEPassiveTranscriptView
-    fun_prop
-  exact (isPPTOn_saeDdhDistinguisher (bKck := bKck) (bPmk := 0) (w := w) p encG variant ctxSTA
-    scA scB encZ pwe hsampleZ hsubSmul hkdfCtx hinA hinB (hA.preprocess hproj)).congr
-    fun _ => rfl
+        scA scB sampleWidth pwe A t.1 t.2.1 t.2.2) :=
+  isPPTOn_saeDdhDistinguisher (bKck := bKck) (bPmk := 0) (w := w) p encG variant ctxSTA scA scB
+    encZ sampleWidth pwe hsubSmul hkdfCtx hinA hinB
+    (hA.preprocess (by fun_prop :
+      ComputableInPolyTime (PAKEView.transcript (T := WPA3SAETranscript q bConfirm G)
+        (K := BitString 0))
+        (encSAEPassiveView encZ encG) (encWPA3SAETranscript encZ encG)))
 
 end OfflineDictionary
 
-/-! ### Section 4: Active Confirm-Tag Forgery and Online Single-Guess Bound -/
+/-! ### Section 4: Active Confirm-Tag Forgery under Uncompromised `KCK` -/
 
 section ActiveConfirmForgery
 
@@ -1009,7 +1124,8 @@ noncomputable def saeConfirmForgeGame (inOwn inPeer : List Bool)
 
 /-- **Active SAE Confirm-Tag Forgery Bound:** whenever `inPeer ≠ inOwn` and `bConfirm ≤ w`, any
 `qMax`-query active ROM forger observing the honest peer's confirm tag forges a valid peer confirm
-tag with probability at most `qMax / 2 ^ bKck + 1 / 2 ^ bConfirm`. -/
+tag under an uncompromised uniform `KCK` with probability at most
+`qMax / 2 ^ bKck + 1 / 2 ^ bConfirm`. -/
 theorem sae_active_confirm_forge_le (inOwn inPeer : List Bool) (hne : inPeer ≠ inOwn)
     (hbConf : bConfirm ≤ w)
     (F : BitString bConfirm → FunctionOracleComp Unit (BitString bConfirm))
@@ -1055,63 +1171,9 @@ theorem sae_active_confirm_forge_le (inOwn inPeer : List Bool) (hne : inPeer ≠
           PMF.uniformOfFintype_apply, BitString.card, Nat.cast_pow, Nat.cast_ofNat, le_rfl])
       (F (BitString.ofList bConfirm rawOwn)) (hQ _)
 
-/-- Single-guess online dictionary game (RFC 7664 §4): a uniform password `pw ← U(Dict)` is chosen;
-an active adversary commits to a single candidate password `guess : Dict` before observing the
-session's confirm response. If `guess = pw`, the adversary trivially succeeds; if `guess ≠ pw`, it
-must forge the peer's confirm tag against an independent `KCK` via `saeConfirmForgeGame`. -/
-noncomputable def saeOnlineSingleGuessGame {Dict : Type} [Fintype Dict] [Nonempty Dict]
-    [DecidableEq Dict] (inOwn inPeer : List Bool) (guess : Dict)
-    (F : BitString bConfirm → FunctionOracleComp Unit (BitString bConfirm)) : Game :=
-  (PMF.uniformOfFintype Dict).bind fun pw =>
-    if guess = pw then PMF.pure true
-    else saeConfirmForgeGame (bKck := bKck) (w := w) inOwn inPeer F
-
-/-- **Single-Guess Online Dictionary Bound (RFC 7664 §4):** in one active online handshake against
-a uniform dictionary `Dict`, committing to any guess `guess : Dict` and running a `qMax`-query ROM
-forger `F` succeeds with probability at most `1 / |Dict| + qMax / 2 ^ bKck + 1 / 2 ^ bConfirm`. -/
-theorem sae_online_single_guess_dict_le {Dict : Type} [Fintype Dict] [Nonempty Dict]
-    [DecidableEq Dict] (inOwn inPeer : List Bool) (hne : inPeer ≠ inOwn) (hbConf : bConfirm ≤ w)
-    (guess : Dict)
-    (F : BitString bConfirm → FunctionOracleComp Unit (BitString bConfirm))
-    {qMax : ℕ} (hQ : ∀ c, (F c).IsQueryBounded qMax) :
-    Game.succProbability
-        (saeOnlineSingleGuessGame (bKck := bKck) (w := w) inOwn inPeer guess F) ≤
-      (Fintype.card Dict : ℝ≥0)⁻¹ +
-        (qMax : ℝ≥0) / (2 ^ bKck : ℝ≥0) + (2 ^ bConfirm : ℝ≥0)⁻¹ := by
-  have hforge := sae_active_confirm_forge_le (bKck := bKck) (w := w) inOwn inPeer hne hbConf F hQ
-  refine ENNReal.coe_le_coe.mp ?_
-  rw [Game.coe_succProbability_ennreal]
-  simp only [saeOnlineSingleGuessGame, PMF.bind_apply, tsum_fintype]
-  have hbound : ∑ pw : Dict, PMF.uniformOfFintype Dict pw *
-      (if guess = pw then PMF.pure true else saeConfirmForgeGame (bKck := bKck) (w := w)
-        inOwn inPeer F) true ≤
-      ∑ pw : Dict, (PMF.uniformOfFintype Dict pw * (if guess = pw then (1 : ℝ≥0∞) else 0) +
-        PMF.uniformOfFintype Dict pw *
-          (saeConfirmForgeGame (bKck := bKck) (w := w) inOwn inPeer F true)) := by
-    refine Finset.sum_le_sum fun pw _ => ?_
-    by_cases h : guess = pw
-    · simp only [h, ↓reduceIte, PMF.pure_apply_self, mul_one, le_self_add]
-    · simp only [h, ↓reduceIte, mul_zero, zero_add, le_rfl]
-  refine hbound.trans ?_
-  have hsum1 : ∑ pw : Dict, PMF.uniformOfFintype Dict pw = 1 := by
-    simp only [PMF.uniformOfFintype_apply, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-    exact ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
-      (ENNReal.natCast_ne_top _)
-  rw [Finset.sum_add_distrib, ← Finset.sum_mul, hsum1, one_mul]
-  have hguess : ∑ pw : Dict, PMF.uniformOfFintype Dict pw *
-      (if guess = pw then (1 : ℝ≥0∞) else 0) = (Fintype.card Dict : ℝ≥0∞)⁻¹ := by
-    rw [Finset.sum_eq_single guess]
-    · simp [PMF.uniformOfFintype_apply]
-    · intro pw _ hne'
-      simp [hne'.symm]
-    · intro hg; exact absurd (Finset.mem_univ guess) hg
-  rw [hguess, ← Game.coe_succProbability_ennreal, add_assoc, ENNReal.coe_add,
-    ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), ENNReal.coe_natCast]
-  exact add_le_add le_rfl (ENNReal.coe_le_coe.mpr hforge)
-
 end ActiveConfirmForgery
 
-/-! ### Section 5: Concrete Non-Vacuity Witnesses (`ZMod 7`, `Fin 4`) -/
+/-! ### Section 5: Concrete Non-Vacuity Witnesses (`ZMod 7`, `Fin 4`, `qMax = 1`) -/
 
 section Witnesses
 
@@ -1255,6 +1317,7 @@ private example :
     derivePWE paramsZ7 .hashToElement ctxSta.ssid ctxSta.password [] macSta macAp =
       derivePWE paramsZ7 .hashToElement ctxSta.ssid ctxSta.password [] macAp macSta ∧
     processCommitGroup (1 : ZMod 7) secA (commit (1 : ZMod 7) secA) = none ∧
+    processCommitWire paramsZ7 (1 : ZMod 7) secA ⟨3, [0x09]⟩ = none ∧
     deriveSharedGroup (1 : ZMod 7) secA.rand
       ⟨(commit (1 : ZMod 7) secB).scalar + 3,
         (commit (1 : ZMod 7) secB).element - (3 : ZMod 7) • (1 : ZMod 7)⟩ =
@@ -1264,6 +1327,7 @@ private example :
       (8 * (7 : ℝ≥0∞)⁻¹) :=
   ⟨derivePWE_comm paramsZ7 .hashToElement _ _ _ _ _,
     processCommitGroup_reflection_none (1 : ZMod 7) secA,
+    by decide,
     commit_reblind_invariant (1 : ZMod 7) secA.rand 3 (commit (1 : ZMod 7) secB),
     passiveCommitFullLaw_eq_of_ne_zero 7 (ZMod.card 7) (by decide) (by decide),
     closeTo_passiveCommitUnitLaw_of_ne_zero 7 (ZMod.card 7) (by decide) (by decide)⟩
@@ -1314,6 +1378,8 @@ private example :
           1 msg2 msg1) = true) ∧
     saeConfirmInput paramsZ7 .saev2 ctxSta2 1 msg2 msg1 ≠
       saeConfirmInput paramsZ7 .saev2 ctxSta.peerCtx 1 msg2 msg1 ∧
+    saeConfirmInput paramsZ7 .saev3 ctxSta2 1 msg2 msg1 ≠
+      saeConfirmInput paramsZ7 .saev3 ctxSta.peerCtx 1 msg2 msg1 ∧
     saeConfirmInput paramsZ7 .saev3 ctxOtherSsid 1 msg2 msg1 ≠
       saeConfirmInput paramsZ7 .saev3 ctxSta.peerCtx 1 msg2 msg1 := by
   intro ctxSta2 ctxOtherSsid pwe msg1 msg2
@@ -1329,12 +1395,17 @@ private example :
       macAp macSta
   rw [hcomm] at h1 hv1
   refine ⟨⟨k, h1, hv1⟩,
-    saev2_blocks_sameRole_relay paramsZ7 ctxSta ctxSta2 rfl 1 msg1 msg2,
+    saev2_blocks_sameRole_relay paramsZ7 (by decide) ctxSta ctxSta2 rfl 1 msg1 msg2,
+    saev2_blocks_sameRole_relay paramsZ7 (by decide) ctxSta ctxSta2 rfl 1 msg1 msg2,
     saev3_blocks_crossSsid_relay paramsZ7 ctxSta ctxOtherSsid (by decide) 1 msg1 msg2⟩
 
 private example :
     (wpa3SaeStagePAKE paramsZ7 testKeySchedule .saev3 .hashToElement
       ctxSta.ssid [] macSta macAp).Correct ∧
+    saePkCheckFingerprint (fun _ => List.replicate 8 false) 1 8 ctxSta.ssid [0x42] [0xaa]
+      [] = false ∧
+    saePkCheckFingerprint testSaePkConfig.fpHash testSaePkConfig.sec testSaePkConfig.fpBits
+      ctxSta.ssid [0x42] [0xaa] (List.replicate 8 true) = false ∧
     let msgA := commit (1 : ZMod 7) secA
     let msgB := commit (1 : ZMod 7) secB
     let kck : BitString 4 := fun _ => false
@@ -1356,60 +1427,124 @@ private example :
     decide
   exact ⟨wpa3SaeStagePAKE_correct paramsZ7 testKeySchedule .saev3 .hashToElement
       ctxSta.ssid [] macSta macAp,
+    by decide, by decide,
     fun p hp => saePk_honest_complete paramsZ7 testKeySchedule testSaePkConfig .saev3 ctxSta
       (fun _ => false) (fun _ => true) 1 _ _ 1 [0x42] [0xaa] [true] _ hkey hfp p hp,
     fun p hp => saePkPlus_honest_complete paramsZ7 testKeySchedule testSaePkConfig .saev3 ctxSta
       (fun _ => false) (fun _ => true) 1 _ _ 1 [0x42] [0xaa] [true] _ hkey hfp p hp⟩
 
+/-- Non-vacuous concrete security witnesses on `ZMod 7` with `sampleWidth = 8`, `qMax = 1`
+querying adversaries, evaluated `ddhAdvantage = 0`, and strictly sub-unit (`< 1`) bounds. -/
 private example :
-    let A : SAEPassiveView 7 4 4 (ZMod 7) → FunctionOracleComp Unit Bool := fun _ => pure false
-    let AT : SAEPassiveTranscriptView 7 4 (ZMod 7) → FunctionOracleComp Unit Bool :=
-      fun _ => pure false
-    let FDict : SAEPassiveTranscriptView 7 4 (ZMod 7) → FunctionOracleComp Unit (Fin 4) :=
-      fun _ => pure 0
-    let FConf : BitString 4 → FunctionOracleComp Unit (BitString 4) :=
-      fun _ => pure (fun _ => false)
+    let A1 : SAEPassiveView 7 4 4 (ZMod 7) → FunctionOracleComp Unit Bool :=
+      fun _ => ProbOracleComp.query ((), []) >>= fun _ => pure false
+    let AT1 : WPA3SAETranscript 7 4 (ZMod 7) → FunctionOracleComp Unit Bool :=
+      fun _ => ProbOracleComp.query ((), []) >>= fun _ => pure false
+    let FDict1 : WPA3SAETranscript 7 4 (ZMod 7) → FunctionOracleComp Unit (Fin 4) :=
+      fun _ => ProbOracleComp.query ((), []) >>= fun _ => pure 0
+    let FConf1 : BitString 4 → FunctionOracleComp Unit (BitString 4) :=
+      fun _ => ProbOracleComp.query ((), []) >>= fun _ => pure (fun _ => false)
     let pweOf : Fin 4 → ZMod 7 := fun i => ((i.val + 1 : ℕ) : ZMod 7)
     Experiment.advantage
-        (saePassiveKeyRealGame (bKck := 4) (w := 8) paramsZ7 encZ7Bits .saev3 ctxSta 1 1 1 A)
-        (saePassiveKeyIdealGame (bKck := 4) (w := 8) paramsZ7 .saev3 ctxSta 1 1 1 A) ≤
-      ddhAdvantage 7 (1 : ZMod 7)
-        (saeDdhDistinguisher (bKck := 4) (w := 8) paramsZ7 encZ7Bits .saev3 ctxSta 1 1 1 A) +
-        ((0 : ℕ) : ℝ≥0) / ((7 : ℕ) : ℝ≥0) ∧
+        (saePassiveKeyRealGame (bKck := 4) (w := 8) paramsZ7 encZ7Bits .saev3 ctxSta 1 1 1 A1)
+        (saePassiveKeyIdealGame (bKck := 4) (w := 8) paramsZ7 .saev3 ctxSta 1 1 1 A1) ≤
+      4 * ((7 : ℝ≥0) / (2 ^ 8 : ℝ≥0)) + (1 : ℝ≥0) / (7 : ℝ≥0) ∧
     Experiment.advantage
         (saePassiveTranscriptRealGame (bKck := 4) (w := 8) paramsZ7 encZ7Bits .saev3 ctxSta 1 1
-          1 AT)
+          1 AT1)
         (saePassiveTranscriptRealGame (bKck := 4) (w := 8) paramsZ7 encZ7Bits .saev3 ctxSta 1 1
-          2 AT) ≤
-      ddhAdvantage 7 (1 : ZMod 7)
-          (saeTranscriptDdhDistinguisher (bKck := 4) (w := 8) paramsZ7 encZ7Bits .saev3 ctxSta 1 1
-            1 AT) +
-        ddhAdvantage 7 (2 : ZMod 7)
-          (saeTranscriptDdhDistinguisher (bKck := 4) (w := 8) paramsZ7 encZ7Bits .saev3 ctxSta 1 1
-            2 AT) +
-        2 * (((0 : ℕ) : ℝ≥0) / ((7 : ℕ) : ℝ≥0)) + 2 * (((0 : ℕ) : ℝ≥0) / (2 ^ 4 : ℝ≥0)) ∧
+          2 AT1) ≤
+      8 * ((7 : ℝ≥0) / (2 ^ 8 : ℝ≥0)) + 2 * ((1 : ℝ≥0) / (7 : ℝ≥0)) +
+        2 * ((1 : ℝ≥0) / (2 ^ 4 : ℝ≥0)) ∧
     Experiment.succProbability
         (saeOfflineDictRecoveryGame (bKck := 4) (w := 8) paramsZ7 encZ7Bits .saev3 ctxSta 1 1
-          pweOf FDict) ≤
-      (Fintype.card (Fin 4) : ℝ≥0)⁻¹ + 1 + ((0 : ℕ) : ℝ≥0) / ((7 : ℕ) : ℝ≥0) +
-        ((0 : ℕ) : ℝ≥0) / (2 ^ 4 : ℝ≥0) ∧
+          pweOf FDict1) ≤
+      (4 : ℝ≥0)⁻¹ + 4 * ((7 : ℝ≥0) / (2 ^ 8 : ℝ≥0)) + (1 : ℝ≥0) / (7 : ℝ≥0) +
+        (1 : ℝ≥0) / (2 ^ 4 : ℝ≥0) ∧
     Game.succProbability
-        (saeOnlineSingleGuessGame (bKck := 4) (w := 8) [false] [true] (0 : Fin 4) FConf) ≤
-      (Fintype.card (Fin 4) : ℝ≥0)⁻¹ + ((0 : ℕ) : ℝ≥0) / (2 ^ 4 : ℝ≥0) + (2 ^ 4 : ℝ≥0)⁻¹ := by
-  intro A AT FDict FConf pweOf
+        (saeConfirmForgeGame (bKck := 4) (w := 8) [false] [true] FConf1) ≤
+      (1 : ℝ≥0) / (2 ^ 4 : ℝ≥0) + (2 ^ 4 : ℝ≥0)⁻¹ ∧
+    (8 * ((7 : ℝ≥0) / (2 ^ 8 : ℝ≥0)) + 2 * ((1 : ℝ≥0) / (7 : ℝ≥0)) +
+      2 * ((1 : ℝ≥0) / (2 ^ 4 : ℝ≥0)) < 1) ∧
+    ((4 : ℝ≥0)⁻¹ + 4 * ((7 : ℝ≥0) / (2 ^ 8 : ℝ≥0)) + (1 : ℝ≥0) / (7 : ℝ≥0) +
+      (1 : ℝ≥0) / (2 ^ 4 : ℝ≥0) < 1) := by
+  intro A1 AT1 FDict1 FConf1 pweOf
+  have hQ1 : ∀ v, (A1 v).IsQueryBounded 1 := fun _ =>
+    (ProbOracleComp.isCostBounded_query (fun _ => 1) ((), [])).bind fun _ => .pure false 0
+  have hQT1 : ∀ v, (AT1 v).IsQueryBounded 1 := fun _ =>
+    (ProbOracleComp.isCostBounded_query (fun _ => 1) ((), [])).bind fun _ => .pure false 0
+  have hQF1 : ∀ v, (FDict1 v).IsQueryBounded 1 := fun _ =>
+    (ProbOracleComp.isCostBounded_query (fun _ => 1) ((), [])).bind fun _ => .pure 0 0
+  have hQC1 : ∀ c, (FConf1 c).IsQueryBounded 1 := fun _ =>
+    (ProbOracleComp.isCostBounded_query (fun _ => 1) ((), [])).bind fun _ => .pure _ 0
   have hpwe : ∀ i : Fin 4, pweOf i ≠ 0 := by intro i; fin_cases i <;> decide
-  refine ⟨
-    sae_passive_keyInd_le_ddh (bKck := 4) (w := 8) paramsZ7 encZ7Bits .saev3 ctxSta 1 1
-      (ZMod.card 7) (pwe := (1 : ZMod 7)) (by decide) (by decide) A (qMax := 0)
-      (fun _ => .pure _ 0),
-    sae_passive_offline_dict_pwInd_le (bKck := 4) (w := 8) paramsZ7 encZ7Bits .saev3 ctxSta 1 1
-      (ZMod.card 7) (pwe₁ := (1 : ZMod 7)) (pwe₂ := (2 : ZMod 7)) (by decide) (by decide)
-      (by decide) AT (qMax := 0) (fun _ => .pure _ 0),
-    sae_passive_offline_dict_recovery_le (bKck := 4) (w := 8) paramsZ7 encZ7Bits .saev3 ctxSta 1 1
-      (ZMod.card 7) pweOf hpwe (by decide) FDict (qMax := 0) (fun _ => .pure _ 0)
-      (ddhBound := 1) (fun _ => Game.advantage_le_one _ _),
-    sae_online_single_guess_dict_le (bKck := 4) (w := 8) [false] [true] (by decide) (by decide)
-      (0 : Fin 4) FConf (qMax := 0) (fun _ => .pure _ 0)⟩
+  have hddhA1 : ddhAdvantage 7 (1 : ZMod 7)
+      (saeDdhDistinguisher (bKck := 4) (w := 8) paramsZ7 encZ7Bits .saev3 ctxSta 1 1 8 1 A1) =
+      0 := by
+    simp only [ddhAdvantage, Experiment.advantage, ddhRealExperiment, ddhRandomExperiment,
+      saeDdhDistinguisher, A1, ProbOracleComp.eval_runState, ProbOracleComp.runWith_bind,
+      ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, eval_roHandler, pmf_norm,
+      PMF.bind_const, Game.advantage_self]
+  have hddhAT1 (g : ZMod 7) : ddhAdvantage 7 g
+      (saeTranscriptDdhDistinguisher (bKck := 4) (w := 8) paramsZ7 encZ7Bits .saev3 ctxSta 1 1 8
+        g AT1) = 0 := by
+    simp only [ddhAdvantage, Experiment.advantage, ddhRealExperiment, ddhRandomExperiment,
+      saeTranscriptDdhDistinguisher, saeDdhDistinguisher, AT1, ProbOracleComp.eval_runState,
+      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
+      eval_roHandler, pmf_norm, PMF.bind_const, Game.advantage_self]
+  have hddhFD1 (pw : Fin 4) : ddhAdvantage 7 (pweOf pw)
+      (saeTranscriptDdhDistinguisher (bKck := 4) (w := 8) paramsZ7 encZ7Bits .saev3 ctxSta 1 1 8
+        (pweOf pw) (fun v => FDict1 v >>= fun guess => pure (decide (guess = pw)))) = 0 := by
+    have hfd : (fun v : WPA3SAETranscript 7 4 (ZMod 7) =>
+        FDict1 v >>= fun guess => pure (decide (guess = pw))) =
+        fun _ => ProbOracleComp.query ((), []) >>= fun _ => pure (decide ((0 : Fin 4) = pw)) := by
+      funext _
+      simp [FDict1]
+    rw [hfd]
+    simp only [ddhAdvantage, Experiment.advantage, ddhRealExperiment, ddhRandomExperiment,
+      saeTranscriptDdhDistinguisher, saeDdhDistinguisher, ProbOracleComp.eval_runState,
+      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
+      eval_roHandler, pmf_norm, PMF.bind_const, Game.advantage_self]
+  have h1 := sae_passive_keyInd_le_ddh (bKck := 4) (w := 8) paramsZ7 encZ7Bits .saev3 ctxSta 1 1 8
+    (pwe := (1 : ZMod 7)) (by decide) (by decide) A1 hQ1
+  have h2 := sae_passive_offline_dict_pwInd_le (bKck := 4) (w := 8) paramsZ7 encZ7Bits .saev3
+    ctxSta 1 1 (ZMod.card 7) 8 (pwe₁ := (1 : ZMod 7)) (pwe₂ := (2 : ZMod 7)) (by decide)
+    (by decide) (by decide) AT1 hQT1
+  have h3 := sae_passive_offline_dict_recovery_le (bKck := 4) (w := 8) paramsZ7 encZ7Bits .saev3
+    ctxSta 1 1 (ZMod.card 7) 8 pweOf hpwe (by decide) FDict1 hQF1
+  have h4 := sae_active_confirm_forge_le (bKck := 4) (w := 8) [false] [true] (by decide)
+    (by decide) FConf1 hQC1
+  rw [hddhA1, zero_add] at h1
+  rw [hddhAT1 1, hddhAT1 2, zero_add, zero_add] at h2
+  simp only [hddhFD1, Finset.sum_const_zero, mul_zero, add_zero, Fintype.card_fin] at h3
+  exact ⟨by simpa only [Nat.cast_one, Nat.cast_ofNat] using h1,
+    by simpa only [Nat.cast_one, Nat.cast_ofNat] using h2,
+    by simpa only [Nat.cast_one, Nat.cast_ofNat] using h3,
+    by simpa only [Nat.cast_one] using h4,
+    by norm_num, by norm_num⟩
+
+/-- Checked concrete `IsPPTOn` witness on odd prime `ZMod 7` with `sampleWidth = 8`, proving
+non-vacuity of both `isPPTOn_saeDdhDistinguisher` and `isPPTOn_saeTranscriptDdhDistinguisher`. -/
+private example :
+    let A0 : SAEPassiveView 7 4 4 (ZMod 7) → FunctionOracleComp Unit Bool := fun _ => pure false
+    let AT0 : WPA3SAETranscript 7 4 (ZMod 7) → FunctionOracleComp Unit Bool := fun _ => pure false
+    IsPPTOn (encProd encZ7Bits (encProd encZ7Bits encZ7Bits)) encBool
+      (fun t => saeDdhDistinguisher (bKck := 4) (w := 8) paramsZ7 encZ7Bits .saev3 ctxSta 1 1 8
+        (1 : ZMod 7) A0 t.1 t.2.1 t.2.2) ∧
+    IsPPTOn (encProd encZ7Bits (encProd encZ7Bits encZ7Bits)) encBool
+      (fun t => saeTranscriptDdhDistinguisher (bKck := 4) (w := 8) paramsZ7 encZ7Bits .saev3
+        ctxSta 1 1 8 (1 : ZMod 7) AT0 t.1 t.2.1 t.2.2) := by
+  intro A0 AT0
+  refine ⟨isPPTOn_saeDdhDistinguisher (bKck := 4) (w := 8) paramsZ7 encZ7Bits .saev3 ctxSta 1 1
+      encZ7Bits 8 (1 : ZMod 7)
+      (ComputableInPolyTime.of_finite _) (ComputableInPolyTime.of_finite _)
+      (ComputableInPolyTime.of_finite _) (ComputableInPolyTime.of_finite _)
+      (ComputableInPolyTime.const false).isOraclePPTOn,
+    isPPTOn_saeTranscriptDdhDistinguisher (bKck := 4) (w := 8) paramsZ7 encZ7Bits .saev3 ctxSta 1 1
+      encZ7Bits 8 (1 : ZMod 7)
+      (ComputableInPolyTime.of_finite _) (ComputableInPolyTime.of_finite _)
+      (ComputableInPolyTime.of_finite _) (ComputableInPolyTime.of_finite _)
+      (ComputableInPolyTime.const false).isOraclePPTOn⟩
 
 end Witnesses
 

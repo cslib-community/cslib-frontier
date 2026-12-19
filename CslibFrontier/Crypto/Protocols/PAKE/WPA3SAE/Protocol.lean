@@ -18,11 +18,15 @@ import CslibFrontier.Tactic.SuppCases
 # WPA3 SAE, SAEv2/SAEv3, and SAE-PK Protocol Specification, Attacks, and Completeness
 
 Formalizes the full WPA3 SAE key schedule and Confirm exchange (`hostap` `src/common/sae.c` and
-RFC 7664 §§3.3–3.4), the authentication-hardened variants `SAEv2` and `SAEv3` addressing the
-missing role/identity/SSID binding of standard IEEE 802.11 SAE (Chen–Pan–Sanina, EUROCRYPT 2026 /
-ePrint 2026/348), the canonical `StagePAKE` instantiation bridging WPA3 SAE into
-`Cslib.Crypto.Protocols.PAKE.SequentialCombiner`, and both standard WPA3 SAE-PK (`hostap`
-`src/common/sae_pk.c`) and the encrypted-credential variant `SAE-PK+`.
+RFC 7664 §§3.3–3.4), modeled abstractions of the authentication-hardened variants `SAEv2` and
+`SAEv3` addressing the missing role/identity/SSID binding of standard IEEE 802.11 SAE (motivated
+by the abstract of Chen–Pan–Sanina, EUROCRYPT 2026 / ePrint 2026/348), the canonical `StagePAKE`
+instantiation bridging WPA3 SAE into `Cslib.Crypto.Protocols.PAKE.SequentialCombiner`, and both
+standard WPA3 SAE-PK (`hostap` `src/common/sae_pk.c`) and a modeled encrypted-credential variant
+`SAE-PK+`. Because `ChenPanSanina2026` was checked only at abstract/metadata level
+(`manual/sources.md`), the concrete `lvCat` / `SAERole.toBytes` wire framings of `.saev2`,
+`.saev3`, and `SAE-PK+` are modeled abstractions motivated by the ePrint 2026/348 abstract rather
+than byte-level transcriptions of the unread PDF.
 
 ## Main definitions
 
@@ -64,10 +68,12 @@ ePrint 2026/348), the canonical `StagePAKE` instantiation bridging WPA3 SAE into
   and cross-SSID domain separation of `.saev2` and `.saev3`.
 * `Cslib.Crypto.Protocols.PAKE.WPA3SAE.wpa3SaeStagePAKE_correct`: exact `StagePAKE.Correct`
   proof for `wpa3SaeStagePAKE`.
-* `Cslib.Crypto.Protocols.PAKE.WPA3SAE.saePkSigData_injective`,
+* `Cslib.Crypto.Protocols.PAKE.WPA3SAE.saePkCheckFingerprint_eq_true_iff`,
+  `Cslib.Crypto.Protocols.PAKE.WPA3SAE.saePkSigData_injective`,
   `Cslib.Crypto.Protocols.PAKE.WPA3SAE.saePk_honest_complete`,
-  `Cslib.Crypto.Protocols.PAKE.WPA3SAE.saePkPlus_honest_complete`: injective signature transcript
-  framing and exact honest-run completeness for both SAE-PK and SAE-PK+.
+  `Cslib.Crypto.Protocols.PAKE.WPA3SAE.saePkPlus_honest_complete`: fingerprint characterization,
+  injective signature transcript framing, and exact honest-run completeness for both SAE-PK and
+  SAE-PK+.
 
 ## References
 
@@ -456,24 +462,34 @@ theorem standardSAE_sameRole_relay_attack [DecidableEq G] (p : DragonflyParams q
   · simp only [saeVerifyConfirm, saeMakeConfirm, saeDeriveKeys, saeKdfContext, saeConfirmInput,
       add_comm, decide_true]
 
-/-- **`SAEv2` and `SAEv3` Block Same-Role Relay Attacks:** whenever two sessions share the same
-role (`ctx₂.role = ctx₁.role`), the confirm input produced by `ctx₂` is strictly distinct from the
-confirm input expected by `ctx₁` (which binds `ctx₁.role.dual ≠ ctx₁.role`). Hence under any
-injective (collision-free) confirm MAC on the transcript, `saeVerifyConfirm` rejects with `false`.
--/
+/-- **`SAEv2` and `SAEv3` Block Same-Role Relay Attacks:** for `variant ∈ {.saev2, .saev3}`,
+whenever two sessions share the same role (`ctx₂.role = ctx₁.role`), the confirm input produced by
+`ctx₂` is strictly distinct from the confirm input expected by `ctx₁` (which binds
+`ctx₁.role.dual ≠ ctx₁.role`). Hence under any injective (collision-free) confirm MAC on the
+transcript, `saeVerifyConfirm` rejects with `false`. -/
 theorem saev2_blocks_sameRole_relay [NeZero q] (p : DragonflyParams q G)
+    {variant : SAEVariant} (hv : variant ≠ .sae)
     (ctx₁ ctx₂ : SAESessionCtx) (hrole : ctx₂.role = ctx₁.role)
     (sc : ℕ) (msg₁ msg₂ : CommitMsg q G) :
-    saeConfirmInput p .saev2 ctx₂ sc msg₂ msg₁ ≠
-      saeConfirmInput p .saev2 ctx₁.peerCtx sc msg₂ msg₁ := by
-  intro h
-  have hr := (saeConfirmInput_saev2_injective p h).2.2.2.2.2
-  simp only [SAESessionCtx.peerCtx, hrole] at hr
-  exact SAERole.dual_ne_self ctx₁.role hr.symm
+    saeConfirmInput p variant ctx₂ sc msg₂ msg₁ ≠
+      saeConfirmInput p variant ctx₁.peerCtx sc msg₂ msg₁ := by
+  cases variant with
+  | sae => exact absurd rfl hv
+  | saev2 =>
+    intro h
+    have hr := (saeConfirmInput_saev2_injective p h).2.2.2.2.2
+    simp only [SAESessionCtx.peerCtx, hrole] at hr
+    exact SAERole.dual_ne_self ctx₁.role hr.symm
+  | saev3 =>
+    intro h
+    have hr := (saeConfirmInput_saev3_injective p h).2.2.2.2.2.1
+    simp only [SAESessionCtx.peerCtx, hrole] at hr
+    exact SAERole.dual_ne_self ctx₁.role hr.symm
 
 /-- **`SAEv3` Blocks Cross-SSID Relay Attacks:** even when two networks reuse the same password
-(and legacy H&P yields an identical `PWE`), distinct SSIDs (`ctx₁.ssid ≠ ctx₂.ssid`) produce
-strictly distinct confirm inputs AND strictly distinct KDF contexts in `.saev3`. -/
+(and legacy H&P yields an identical `PWE`), distinct SSIDs (`ctx₂.ssid ≠ ctx₁.ssid`) produce
+strictly distinct confirm inputs in `.saev3` (KDF-context distinctness under distinct SSIDs
+likewise follows from `saeKdfContext_saev3_injective`). -/
 theorem saev3_blocks_crossSsid_relay [NeZero q] (p : DragonflyParams q G)
     (ctx₁ ctx₂ : SAESessionCtx) (hssid : ctx₂.ssid ≠ ctx₁.ssid)
     (sc : ℕ) (msg₁ msg₂ : CommitMsg q G) :
@@ -568,11 +584,6 @@ structure SAEPKWrap (bKek : ℕ) (Plain : Type) where
 
 attribute [simp, scoped grind =] SAEPKWrap.unwrap_wrap
 
-/-- Check whether `bits` begins with at least `n` leading `false` (`0`) bits (the `8 * Sec`
-leading-zero proof-of-work prefix in `sae_pk.c` line 725). -/
-def hasLeadingZeros (n : ℕ) (bits : List Bool) : Bool :=
-  n ≤ bits.length && (bits.take n).all (· == false)
-
 /-- Raw SAE-PK fingerprint bits `L(Hash(SSID || M || K_AP), 0, 8 * sec + fpBits)` (`sae_pk.c`
 line 725). The password encodes the `fpBits` suffix after verifying the `8 * sec` leading zero bits.
 -/
@@ -581,13 +592,45 @@ def saePkFingerprint (fpHash : List Byte → List Bool) (sec fpBits : ℕ)
   (fpHash (lvCat [ssid, modifier, kAp])).take (8 * sec + fpBits)
 
 /-- SAE-PK fingerprint validation predicate (`sae_pk.c` `sae_pk_valid_fingerprint`): checks that
-`Hash(SSID || M || K_AP)` starts with `8 * sec` zero bits and its next `fpBits` bits match the
-fingerprint extracted from the password (`expectedFp`). -/
+`Hash(SSID || M || K_AP)` has at least `8 * sec + fpBits` bits, starts with `8 * sec` zero bits,
+and matches `expectedFp` on the remaining `fpBits` bits of `saePkFingerprint`. -/
 def saePkCheckFingerprint (fpHash : List Byte → List Bool) (sec fpBits : ℕ)
     (ssid modifier kAp : List Byte) (expectedFp : List Bool) : Bool :=
   let digest := fpHash (lvCat [ssid, modifier, kAp])
-  hasLeadingZeros (8 * sec) digest &&
-    decide ((digest.drop (8 * sec)).take fpBits = expectedFp)
+  let fp := saePkFingerprint fpHash sec fpBits ssid modifier kAp
+  decide (8 * sec + fpBits ≤ digest.length) &&
+    (fp.take (8 * sec)).all (· == false) &&
+    decide (fp.drop (8 * sec) = expectedFp)
+
+/-- `saePkCheckFingerprint` holds if and only if the digest has length at least `8 * sec + fpBits`
+and `saePkFingerprint` equals `8 * sec` zero bits followed by `expectedFp`. -/
+theorem saePkCheckFingerprint_eq_true_iff (fpHash : List Byte → List Bool) (sec fpBits : ℕ)
+    (ssid modifier kAp : List Byte) (expectedFp : List Bool) :
+    saePkCheckFingerprint fpHash sec fpBits ssid modifier kAp expectedFp = true ↔
+      8 * sec + fpBits ≤ (fpHash (lvCat [ssid, modifier, kAp])).length ∧
+        saePkFingerprint fpHash sec fpBits ssid modifier kAp =
+          List.replicate (8 * sec) false ++ expectedFp := by
+  unfold saePkCheckFingerprint
+  set fp := saePkFingerprint fpHash sec fpBits ssid modifier kAp
+  constructor
+  · intro h
+    simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, beq_iff_eq] at h
+    obtain ⟨⟨hlen, hall⟩, hdrop⟩ := h
+    have hlen_fp : fp.length = 8 * sec + fpBits := by
+      simp only [fp, saePkFingerprint, List.length_take, Nat.min_eq_left hlen]
+    have hle : 8 * sec ≤ fp.length := by omega
+    have htake : fp.take (8 * sec) = List.replicate (8 * sec) false :=
+      List.eq_replicate_iff.mpr ⟨by simp only [List.length_take, Nat.min_eq_left hle], hall⟩
+    exact ⟨hlen, by rw [← List.take_append_drop (8 * sec) fp, htake, hdrop]⟩
+  · rintro ⟨hlen, hfp⟩
+    have htake : fp.take (8 * sec) = List.replicate (8 * sec) false := by
+      rw [hfp, List.take_left' (by simp)]
+    have hdrop : fp.drop (8 * sec) = expectedFp := by
+      rw [hfp, List.drop_left' (by simp)]
+    simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, beq_iff_eq]
+    refine ⟨⟨hlen, fun b hb => ?_⟩, hdrop⟩
+    rw [htake] at hb
+    exact List.eq_of_mem_replicate hb
 
 /-- Framed SAE-PK `KeyAuth` signature transcript matching `sae_pk.c` line 560:
 `eleAP || eleSTA || scaAP || scaSTA || M || K_AP || AP-BSSID || STA-MAC`, encoded to `List Bool`
