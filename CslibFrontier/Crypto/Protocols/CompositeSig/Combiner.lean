@@ -301,6 +301,26 @@ theorem mem_support_compositeKeyGen {n : ℕ} {keys : List Bool × List Bool}
   exact ⟨pk₁, sk₁, pk₂, sk₂, hk, h₁, h₂,
     BitString.length_of_mem_support_uniformList hhk, rfl⟩
 
+/-- Constructing a supported composite key pair from supported component keys and hash key. -/
+theorem mem_support_compositeKeyGen_mk {n : ℕ} {pk₁ sk₁ pk₂ sk₂ hk : List Bool}
+    (hk₁ : (pk₁, sk₁) ∈ (ProbComp.eval (S₁.keyGen n)).support)
+    (hk₂ : (pk₂, sk₂) ∈ (ProbComp.eval (S₂.keyGen n)).support)
+    (hhk : hk ∈ (BitString.uniformList n).support) :
+    (encCompositePK ⟨pk₁, pk₂, hk⟩, encCompositeSK ⟨sk₁, sk₂, hk⟩) ∈
+      (ProbComp.eval (compositeKeyGen S₁ S₂ n)).support := by
+  simp only [compositeKeyGen, BitString.eval_sampleList, pmf_norm, PMF.mem_support_bind_iff,
+    PMF.mem_support_pure_iff]
+  exact ⟨(pk₁, sk₁), hk₁, (pk₂, sk₂), hk₂, hk, hhk, rfl⟩
+
+/-- Constructing a supported composite signature from supported component signatures. -/
+theorem mem_support_compositeSign_mk {sk₁ sk₂ hk msg σ₁ σ₂ : List Bool}
+    (hσ₁ : σ₁ ∈ (ProbComp.eval (S₁.sign sk₁ (framedRep tag H hk msg))).support)
+    (hσ₂ : σ₂ ∈ (ProbComp.eval (S₂.sign sk₂ (framedRep tag H hk msg))).support) :
+    encCompositeSig ⟨σ₁, σ₂⟩ ∈
+      (ProbComp.eval (compositeSign S₁ S₂ H tag (encCompositeSK ⟨sk₁, sk₂, hk⟩) msg)).support := by
+  simp only [compositeSign_enc, pmf_norm, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
+  exact ⟨σ₁, hσ₁, σ₂, hσ₂, rfl⟩
+
 /-- Completeness of `compositeSign` / `compositeVerify` (RFC 10073, Sections 3.1–3.3). -/
 theorem verify_sign_composite (n : ℕ) (pk sk : List Bool)
     (hkeys : (pk, sk) ∈ (ProbComp.eval (compositeKeyGen S₁ S₂ n)).support)

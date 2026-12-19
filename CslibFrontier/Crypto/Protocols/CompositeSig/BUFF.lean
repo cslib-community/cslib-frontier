@@ -11,9 +11,8 @@ public import CslibFrontier.Crypto.Protocols.CompositeSig.Combiner
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Crypto.Game.Linear
+import CslibFrontier.Crypto.Game.ROBitString
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Languages.Probabilistic.RandomOracle
-import CslibFrontier.Languages.Probabilistic.UntilBad
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.EncLen
@@ -44,10 +43,9 @@ counterexample proving that omitting public-key binding breaks exclusive ownersh
 * **Non-Resignability in the Random Oracle Model (`BuffNRROM`):** specializes non-resignability to
   a uniformly random hidden message `mStar ← {0, 1}^n` with no auxiliary leakage `aux` and no
   signing oracle; proves the concrete query-bounded upper bound
-  `((2 * Q + 1 : ℕ) : ℝ≥0) * ((1 / 2 : ℝ≥0) ^ n)` (`succProbability_nrRomGame_le`) via
-  `OracleComp.IdenticalUntilBad.bind_apply_le` and `PMF.tsum_mul_le_card_mul_add`, yielding
-  unconditional asymptotic `BuffNRROM` against all uniform strict oracle-PPT adversaries
-  (`buff_nr_rom`).
+  `((Q + 1 : ℕ) : ℝ≥0) * ((1 / 2 : ℝ≥0) ^ n)` (`succProbability_nrRomGame_le`) via
+  `ROBitString.ro_bind_check_le_with_init`, yielding unconditional asymptotic `BuffNRROM` against
+  all uniform strict oracle-PPT adversaries (`buff_nr_rom`).
 * **Defensive counterexample (`not_plainCeo_of_altKey`):** omitting public-key binding from the
   pre-hash (`plainCeoGame`, hashing only `msg` while checking canonical alternate public keys) lets
   a 1-query oracle-PPT attacker (`unpkBoundCeoAttacker`) break `CEO` with exact probability `1`
@@ -77,7 +75,7 @@ counterexample proving that omitting public-key binding breaks exclusive ownersh
 * `Cslib.Crypto.CompositeSig.succProbability_mbsGame_le`, `buff_mbs_of_crhf`: malicious-key
   Message-Bound Signatures under `CollisionResistant H`.
 * `Cslib.Crypto.CompositeSig.succProbability_nrRomGame_le`, `buff_nr_rom`: uniform-message
-  Non-Resignability in the Random Oracle Model with concrete bound `(2 * Q + 1) / 2 ^ n`.
+  Non-Resignability in the Random Oracle Model with concrete bound `(Q + 1) / 2 ^ n`.
 * `Cslib.Crypto.CompositeSig.succProbability_plainCeoGame_unpkBound_eq_one`,
   `not_plainCeo_of_altKey`: missing-PK-binding CEO counterexample.
 
@@ -708,253 +706,64 @@ def BuffNRROM (S₁ S₂ : WordSignatureScheme) (tag : List Bool) : Prop :=
     (fun _ _ => PMF.pure false)
     (IsOraclePPT (encProd encBits encBits))
 
-/-- Semantic PMF random-oracle step equal to `ProbComp.eval (nrRoOracle n q cache)`. -/
-private noncomputable def nrRoPMF (n : ℕ) (q : Unit × List Bool) :
-    StateT (List (List Bool × List Bool)) PMF (List Bool) :=
-  memoize (fun _ : List Bool => BitString.uniformList n) q.2
-
 private theorem eval_nrRoOracle (n : ℕ) (q : Unit × List Bool)
     (cache : List (List Bool × List Bool)) :
-    ProbComp.eval (nrRoOracle n q cache) = nrRoPMF n q cache := by
-  unfold nrRoOracle nrRoPMF memoize
+    ProbComp.eval (nrRoOracle n q cache) = ROBitString.roDistHandler n q cache := by
+  unfold nrRoOracle ROBitString.roDistHandler memoize
   cases h : cache.lookup q.2 <;> simp [BitString.eval_sampleList, pmf_norm, PMF.map]
 
-/-- Planted RO handler tracking whether `qStar` was queried without mutating `cache` on `qStar`. -/
-private noncomputable def plantedRoPMF (n : ℕ) (qStar hStar : List Bool) (q : Unit × List Bool) :
-    StateT (List (List Bool × List Bool) × Bool) PMF (List Bool) :=
-  fun ⟨cache, hit⟩ =>
-    if q.2 = qStar then PMF.pure (hStar, (cache, true))
-    else (nrRoPMF n q cache).map fun ⟨d, cache'⟩ => (d, (cache', hit))
-
-/-- Unplanted RO handler independent of `hStar` that latches `hit := true` whenever `q = qStar`. -/
-private noncomputable def unplantedRoPMF (n : ℕ) (qStar : List Bool) (q : Unit × List Bool) :
-    StateT (List (List Bool × List Bool) × Bool) PMF (List Bool) :=
-  fun ⟨cache, hit⟩ =>
-    (nrRoPMF n q cache).map fun ⟨d, cache'⟩ => (d, (cache', hit || decide (q.2 = qStar)))
-
-private theorem lookup_append_singleton {V : Type} (cache : List (List Bool × V))
-    (qStar : List Bool) (v : V) (q : List Bool) :
-    (cache ++ [(qStar, v)]).lookup q =
-      match cache.lookup q with
-      | some a => some a
-      | none => if q = qStar then some v else none := by
-  induction cache with
-  | nil =>
-    by_cases h : q = qStar
-    · subst h; simp [List.lookup]
-    · simp [List.lookup, beq_false_of_ne h, h]
-  | cons entry tl ih =>
-    by_cases h : q = entry.1
-    · simp [List.lookup, h]
-    · simp [List.lookup, beq_false_of_ne h, ih]
-
-/-- `plantedRoPMF` starting at `([], false)` simulates `nrRoPMF` starting at `[(qStar, hStar)]`
-via `represent (cache, _) = cache ++ [(qStar, hStar)]`. -/
-private theorem run_plantedRoPMF_map_eq_nrRoPMF (n : ℕ) (qStar hStar : List Bool)
-    {α : Type} (program : FunctionOracleComp Unit α) :
-    ((OracleComp.interpret
-      (OracleComp.sumHandler (fun j => StateT.lift (ProbComp.unifOracle j))
-        (plantedRoPMF n qStar hStar)) program).run ([], false)).map
-      (fun ⟨a, cache, _⟩ => (a, cache ++ [(qStar, hStar)])) =
-    (OracleComp.interpret
-      (OracleComp.sumHandler (fun j => StateT.lift (ProbComp.unifOracle j))
-        (nrRoPMF n)) program).run [(qStar, hStar)] :=
-  ProbOracleComp.run_interpret_map_state_of_invariant
-    (oracle := plantedRoPMF n qStar hStar) (oracle' := nrRoPMF n)
-    (invariant := fun st : List (List Bool × List Bool) × Bool => st.1.lookup qStar = none)
-    (represent := fun st => st.1 ++ [(qStar, hStar)])
-    (preserve := by
-      rintro ⟨⟨⟩, q⟩ ⟨cache, hit⟩ hnone a ⟨cache', hit'⟩ hmem
-      unfold plantedRoPMF at hmem
-      split_ifs at hmem with hq
-      · simp only [PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-        exact hmem.2.1 ▸ hnone
-      · obtain ⟨⟨d, c'⟩, hc', heq⟩ := (PMF.mem_support_map_iff _ _ _).mp hmem
-        obtain ⟨_, rfl, _⟩ := Prod.mk.inj heq
-        rcases (RandomOracle.mem_support_memoize_iff _ q cache (d, cache')).mp hc' with
-          ⟨_, hce⟩ | ⟨_, _, hce⟩
-        · dsimp only at hce
-          exact hce ▸ hnone
-        · dsimp only at hce
-          rw [hce]
-          simp [List.lookup, beq_false_of_ne (Ne.symm hq), hnone])
-    (step := by
-      rintro ⟨⟨⟩, q⟩ ⟨cache, hit⟩ hnone
-      unfold plantedRoPMF nrRoPMF memoize
-      rw [lookup_append_singleton]
-      split_ifs with hq
-      · subst hq; simp [hnone, pmf_norm]
-      · cases hlook : cache.lookup q with
-        | some d => simp [hlook, pmf_norm]
-        | none =>
-          simp only [hlook, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map_bind,
-            PMF.pure_map, List.cons_append])
-    program ([], false) rfl
-
-/-- `plantedRoPMF` and `unplantedRoPMF` are identical until `hit = true`. -/
-private theorem identicalUntilBad_planted_unplanted (n : ℕ) (qStar hStar : List Bool) :
-    OracleComp.IdenticalUntilBad
-      (OracleComp.sumHandler (fun j => StateT.lift (ProbComp.unifOracle j))
-        (plantedRoPMF n qStar hStar))
-      (OracleComp.sumHandler (fun j => StateT.lift (ProbComp.unifOracle j))
-        (unplantedRoPMF n qStar))
-      (fun st => st.2 = true) where
-  agree := by
-    rintro (j | ⟨⟨⟩, q⟩) ⟨cache, hit⟩ hgood a ⟨cache', hit'⟩ hgood'
-    · rfl
-    · have hhit : hit = false := Bool.eq_false_iff.mpr hgood
-      have hhit' : hit' = false := Bool.eq_false_iff.mpr hgood'
-      subst hhit
-      subst hhit'
-      simp only [OracleComp.sumHandler, plantedRoPMF, unplantedRoPMF]
-      by_cases hq : q = qStar
-      · subst hq
-        simp [PMF.pure_apply, PMF.map_apply]
-      · simp [hq]
-  absorb_first := by
-    rintro (j | ⟨⟨⟩, q⟩) ⟨cache, hit⟩ hbad ⟨a, cache', hit'⟩ hmem
-    · change (a, cache', hit') ∈ ((ProbComp.unifOracle j).map (·, (cache, hit))).support at hmem
-      have heq := Cslib.Probability.PMF.snd_eq_of_mem_support_map_pair hmem
-      exact (congrArg Prod.snd heq).symm ▸ hbad
-    · simp only [OracleComp.sumHandler, plantedRoPMF] at hmem
-      split_ifs at hmem with hq
-      · simp only [PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-        exact hmem.2.2
-      · simp only [PMF.mem_support_map_iff] at hmem
-        obtain ⟨⟨_, _⟩, _, heq⟩ := hmem
-        obtain ⟨_, _, rfl⟩ := Prod.mk.inj heq
-        exact hbad
-  absorb_second := by
-    rintro (j | ⟨⟨⟩, q⟩) ⟨cache, hit⟩ hbad ⟨a, cache', hit'⟩ hmem
-    · change (a, cache', hit') ∈ ((ProbComp.unifOracle j).map (·, (cache, hit))).support at hmem
-      have heq := Cslib.Probability.PMF.snd_eq_of_mem_support_map_pair hmem
-      exact (congrArg Prod.snd heq).symm ▸ hbad
-    · simp only [OracleComp.sumHandler, unplantedRoPMF, PMF.mem_support_map_iff] at hmem
-      obtain ⟨⟨_, _⟩, _, heq⟩ := hmem
-      obtain ⟨_, _, rfl⟩ := Prod.mk.inj heq
-      dsimp only at hbad ⊢
-      simp [hbad]
-
-/-- `unplantedRoPMF` produces the exact same `(output, cache)` distribution as `nrRoPMF` from `[]`,
-with `hit = true` iff `(cache.lookup qStar).isSome = true`. -/
-private theorem run_unplantedRoPMF_eq_map_nrRoPMF (n : ℕ) (qStar : List Bool)
-    {α : Type} (program : FunctionOracleComp Unit α) :
-    (OracleComp.interpret
-      (OracleComp.sumHandler (fun j => StateT.lift (ProbComp.unifOracle j))
-        (unplantedRoPMF n qStar)) program).run ([], false) =
-    ((OracleComp.interpret
-      (OracleComp.sumHandler (fun j => StateT.lift (ProbComp.unifOracle j))
-        (nrRoPMF n)) program).run []).map
-      (fun ⟨a, cache⟩ => (a, cache, (cache.lookup qStar).isSome)) := by
-  simpa using (ProbOracleComp.run_interpret_map_state
-    (oracle := nrRoPMF n) (oracle' := unplantedRoPMF n qStar)
-    (represent := fun cache : List (List Bool × List Bool) =>
-      (cache, (cache.lookup qStar).isSome))
-    (step := by
-      rintro ⟨⟨⟩, q⟩ cache
-      unfold unplantedRoPMF nrRoPMF memoize
-      cases hlook : cache.lookup q with
-      | some d =>
-        by_cases hq : q = qStar
-        · subst hq; simp [hlook, pmf_norm]
-        · simp [hlook, hq, pmf_norm]
-      | none =>
-        simp only [hlook, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map_bind,
-          PMF.pure_map]
-        refine PMF.bind_congr_on_support _ _ _ fun d _ => ?_
-        by_cases hq : q = qStar
-        · subst hq; simp [List.lookup]
-        · simp [List.lookup, beq_false_of_ne (Ne.symm hq), hq])
-    program []).symm
-
-/-- Any `Q`-query program interpreted against `nrRoPMF n` grows the cache by at most `Q`. -/
-private theorem cache_length_le_of_isQueryBounded (n : ℕ) {α : Type}
-    (program : FunctionOracleComp Unit α) :
-    ∀ (Q : ℕ), program.IsQueryBounded Q →
-      ∀ (cache : List (List Bool × List Bool)) (res : α) (cache' : List (List Bool × List Bool)),
-        (res, cache') ∈ ((OracleComp.interpret
-          (OracleComp.sumHandler (fun j => StateT.lift (ProbComp.unifOracle j))
-            (nrRoPMF n)) program).run cache).support →
-        cache'.length ≤ cache.length + Q := by
-  induction program using ProbOracleComp.induction with
-  | pure a =>
-    intro Q _ cache res cache' hmem
-    simp only [OracleComp.interpret_pure, StateT.run_pure, PMF.monad_pure_eq_pure,
-      PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-    rw [hmem.2]
-    omega
-  | sample_bind k cont ih =>
-    intro Q hQ cache res cache' hmem
-    rw [ProbOracleComp.sample_unifFin] at hQ
-    have hQ' : ∀ i, (cont i).IsQueryBounded Q := by
-      simpa using (OracleComp.IsCostBounded.liftBind_iff.mp hQ).2
-    simp only [OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind,
-      ProbOracleComp.sample_unifFin, PMF.monad_bind_eq_bind, PMF.mem_support_bind_iff] at hmem
-    obtain ⟨⟨i, c₁⟩, hi, hcont⟩ := hmem
-    change (i, c₁) ∈ ((ProbComp.unifOracle k).map (·, cache)).support at hi
-    have hc₁ : c₁ = cache := Cslib.Probability.PMF.snd_eq_of_mem_support_map_pair hi
-    subst hc₁
-    exact ih i Q (hQ' i) c₁ res cache' hcont
-  | query_bind q cont ih =>
-    intro Q hQ cache res cache' hmem
-    rcases OracleComp.IsCostBounded.liftBind_iff.mp hQ with ⟨h1Q, hcontQ⟩
-    obtain ⟨t', rfl⟩ := Nat.exists_eq_add_of_le' (by simpa using h1Q)
-    have ht' : ∀ d, (cont d).IsQueryBounded t' := by simpa using hcontQ
-    simp only [OracleComp.interpret_bind, ProbOracleComp.interpret_query, StateT.run_bind,
-      PMF.monad_bind_eq_bind, PMF.mem_support_bind_iff] at hmem
-    obtain ⟨⟨d, c₁⟩, hd, hcont⟩ := hmem
-    have hd' : (d, c₁) ∈
-        (memoize (fun _ : List Bool => BitString.uniformList n) q.2 cache).support := hd
-    have hstep : c₁.length ≤ cache.length + 1 :=
-      RandomOracle.length_le_of_mem_support_memoize _ q.2 cache hd'
-    have hrest := ih d t' (ht' d) c₁ res cache' hcont
-    omega
-
-/-- Final verification continuation in `nrRomGame` given cache, planted `(pk, mStar) ↦ hStar`,
-and adversary output `(pk', sig')`. -/
-private noncomputable def nrWinPMF (S₁ S₂ : WordSignatureScheme) (tag : List Bool)
-    (n : ℕ) (pk hStar pk' sig' : List Bool) (cache : List (List Bool × List Bool))
-    (mStar : List Bool) : PMF Bool :=
-  (nrRoPMF n ((), buffInput pk' mStar) (cache ++ [(buffInput pk mStar, hStar)])).bind
-    fun ⟨h', _⟩ => PMF.pure ((pk' != pk) && buffVerifyWithDigest S₁ S₂ tag pk' h' sig')
-
-/-- Pointwise inner probability bounds after decoupling `mStar` from the adversary's RO cache:
-averaging over uniform `mStar ← {0, 1}^n`, the verification continuation wins with probability at
-most `(cache.length + 1) / 2 ^ n`, and the planted-query hit event occurs with probability at most
-`cache.length / 2 ^ n`. -/
-private theorem nr_decoupled_bounds (S₁ S₂ : WordSignatureScheme) (tag : List Bool)
-    (n : ℕ) (pk pk' sig' hStar : List Bool) (cache : List (List Bool × List Bool)) :
-    ((BitString.uniformList n).bind fun mStar =>
-      nrWinPMF S₁ S₂ tag n pk hStar pk' sig' cache mStar) true ≤
-      ((cache.length + 1 : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ n) ∧
-    ((BitString.uniformList n).bind fun mStar =>
-      PMF.pure (cache.lookup (buffInput pk mStar)).isSome) true ≤
-      (cache.length : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ n) := by
-  classical
-  let candMsgs : Finset (List Bool) := (cache.map fun e => dropDelimited e.1).toFinset
-  have hcard : (candMsgs.card : ℝ≥0∞) ≤ (cache.length : ℝ≥0∞) := by
-    exact_mod_cast (List.toFinset_card_le _).trans (by simp)
-  have hnone : ∀ {k m}, m ∉ candMsgs → cache.lookup (buffInput k m) = none := fun {k m} hm =>
-    Option.eq_none_iff_forall_ne_some.mpr fun v hv => hm <| by
-      obtain ⟨before, after, hlist, _⟩ := List.lookup_eq_some_iff.mp hv
-      exact List.mem_toFinset.mpr
-        (List.mem_map.mpr ⟨(buffInput k m, v), by simp [hlist], dropDelimited_buffInput k m⟩)
-  refine ⟨?_, ?_⟩
-  · rw [PMF.bind_apply]
-    refine (PMF.tsum_mul_le_card_mul_add (BitString.uniformList n)
-      (BitString.uniformList_apply_le n) candMsgs (B := (1 : ℝ≥0∞) / 2 ^ n) fun mStar => ?_).trans
-      ?_
-    · split_ifs with hm
-      · exact (PMF.coe_le_one _ _).trans le_self_add
-      · rw [zero_add]
+/-- **Concrete BUFF Non-Resignability bound in the ROM:** for every adversary whose calls on
+supported `(pk, sigStar)` inputs are `Q`-query-bounded, `nrRomGame` succeeds with probability at
+most `((Q + 1 : ℕ) : ℝ≥0) * ((1 / 2 : ℝ≥0) ^ n)`. -/
+theorem succProbability_nrRomGame_le (S₁ S₂ : WordSignatureScheme) (tag : List Bool)
+    (adversary : NRAdversary) (n Q : ℕ)
+    (hQ : ∀ pk sk, (pk, sk) ∈ (ProbComp.eval (buffKeyGen S₁ S₂ n)).support →
+      ∀ hStar, hStar.length = n →
+        ∀ σ₁, σ₁ ∈
+          (ProbComp.eval (S₁.sign (buffSKDecoder.decode sk).pqSK (tag ++ hStar))).support →
+        ∀ σ₂, σ₂ ∈
+          (ProbComp.eval (S₂.sign (buffSKDecoder.decode sk).tradSK (tag ++ hStar))).support →
+          (adversary n (encProd encBits encBits
+            (pk, encBuffSig ⟨encCompositeSig ⟨σ₁, σ₂⟩, hStar⟩))).IsQueryBounded Q) :
+    Game.succProbability (ProbComp.eval (nrRomGame S₁ S₂ tag adversary n)) ≤
+      ((Q + 1 : ℕ) : ℝ≥0) * ((1 / 2 : ℝ≥0) ^ n) := by
+  rw [Game.succProbability_le_iff_apply_true_le]
+  have hcast : (((((Q + 1 : ℕ) : ℝ≥0) * ((1 / 2 : ℝ≥0) ^ n)) : ℝ≥0) : ℝ≥0∞) =
+      (Q : ℝ≥0∞) * (Fintype.card (BitString n) : ℝ≥0∞)⁻¹ + (1 : ℝ≥0∞) / 2 ^ n := by
+    simp [ENNReal.coe_mul, ENNReal.coe_pow, one_div, add_mul]
+  rw [hcast]
+  simp only [nrRomGame, ProbOracleComp.eval_run_interpret, BitString.eval_sampleList, pmf_norm]
+  simp only [StateT.run, eval_nrRoOracle]
+  refine PMF.bind_apply_le_on_support _ fun ⟨pk, sk⟩ hkeys => ?_
+  rw [PMF.bind_comm]
+  refine PMF.bind_apply_le_on_support _ fun hStar hhStar => ?_
+  rw [PMF.bind_comm]
+  refine PMF.bind_apply_le_on_support _ fun σ₁ hσ₁ => ?_
+  rw [PMF.bind_comm]
+  refine PMF.bind_apply_le_on_support _ fun σ₂ hσ₂ => ?_
+  simp only [BitString.uniformList, PMF.bind_map, Function.comp_def]
+  simpa only [ProbOracleComp.runWith_eq_run_interpret, StateT.run] using
+    ROBitString.ro_bind_check_le_with_init (α := BitString n) n
+      (fun a => [(buffInput pk (List.ofFn a), hStar)])
+      (fun a out c => (ROBitString.roDistHandler n ((), buffInput out.1 (List.ofFn a)) c).bind
+        fun r => PMF.pure ((out.1 != pk) && buffVerifyWithDigest S₁ S₂ tag out.1 r.1 out.2))
+      (fun k a => dropDelimited k = List.ofFn a)
+      (fun _ _ h₁ _ h₂ => List.ofFn_injective (h₁.symm.trans h₂))
+      (fun a e he => (List.mem_singleton.mp he) ▸ dropDelimited_buffInput pk (List.ofFn a))
+      (p₀ := (1 : ℝ≥0∞) / 2 ^ n)
+      (fun a ⟨pk', sig'⟩ pre hmiss => by
         by_cases hpk : pk' = pk
-        · subst hpk; simp [nrWinPMF]
-        · have hqNe : buffInput pk' mStar ≠ buffInput pk mStar := fun h =>
+        · subst hpk
+          simp [ROBitString.roDistHandler]
+        · have hqNe : buffInput pk' (List.ofFn a) ≠ buffInput pk (List.ofFn a) := fun h =>
             hpk (buffInput_injective h).1
-          have hlook : (cache ++ [(buffInput pk mStar, hStar)]).lookup (buffInput pk' mStar) =
-              none := by
-            simp [lookup_append_singleton, hnone hm, hqNe]
-          simp only [nrWinPMF, nrRoPMF, memoize_of_none _ _ _ hlook,
+          have hpre : pre.lookup (buffInput pk' (List.ofFn a)) = none :=
+            List.lookup_eq_none_iff.mpr fun e he => bne_iff_ne.mpr fun h =>
+              hmiss e he (by rw [← h, dropDelimited_buffInput])
+          have hlook : (pre ++ [(buffInput pk (List.ofFn a), hStar)]).lookup
+              (buffInput pk' (List.ofFn a)) = none := by
+            simp [List.lookup_append, hpre, beq_false_of_ne hqNe]
+          simp only [ROBitString.roDistHandler, Cslib.memoize_of_none _ _ _ hlook,
             PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind]
           calc ((BitString.uniformList n).bind fun h' =>
                   PMF.pure ((pk' != pk) && buffVerifyWithDigest S₁ S₂ tag pk' h' sig')) true
@@ -969,93 +778,12 @@ private theorem nr_decoupled_bounds (S₁ S₂ : WordSignatureScheme) (tag : Lis
                   simp only [PMF.bind_apply, PMF.pure_apply]
                   rw [tsum_eq_single (buffSigDecoder.decode sig').transcriptTag]
                   · simp
-                  · intro b hb; simp [Ne.symm hb]
-            _ ≤ (1 : ℝ≥0∞) / 2 ^ n := BitString.uniformList_apply_le n _
-    · rw [Nat.cast_add, Nat.cast_one, add_mul, one_mul]
-      gcongr
-  · rw [PMF.bind_apply]
-    refine (PMF.tsum_mul_le_card_mul_add (BitString.uniformList n)
-      (BitString.uniformList_apply_le n) candMsgs (B := 0) fun mStar => ?_).trans ?_
-    · split_ifs with hm
-      · exact (PMF.coe_le_one _ _).trans le_self_add
-      · simp [hnone hm]
-    · rw [add_zero]
-      gcongr
-
-/-- **Concrete BUFF Non-Resignability bound in the ROM:** for every adversary whose calls on
-supported `(pk, sigStar)` inputs are `Q`-query-bounded, `nrRomGame` succeeds with probability at
-most `((2 * Q + 1 : ℕ) : ℝ≥0) * ((1 / 2 : ℝ≥0) ^ n)`. -/
-theorem succProbability_nrRomGame_le (S₁ S₂ : WordSignatureScheme) (tag : List Bool)
-    (adversary : NRAdversary) (n Q : ℕ)
-    (hQ : ∀ pk sk, (pk, sk) ∈ (ProbComp.eval (buffKeyGen S₁ S₂ n)).support →
-      ∀ hStar, hStar.length = n →
-        ∀ σ₁, σ₁ ∈
-          (ProbComp.eval (S₁.sign (buffSKDecoder.decode sk).pqSK (tag ++ hStar))).support →
-        ∀ σ₂, σ₂ ∈
-          (ProbComp.eval (S₂.sign (buffSKDecoder.decode sk).tradSK (tag ++ hStar))).support →
-          (adversary n (encProd encBits encBits
-            (pk, encBuffSig ⟨encCompositeSig ⟨σ₁, σ₂⟩, hStar⟩))).IsQueryBounded Q) :
-    Game.succProbability (ProbComp.eval (nrRomGame S₁ S₂ tag adversary n)) ≤
-      ((2 * Q + 1 : ℕ) : ℝ≥0) * ((1 / 2 : ℝ≥0) ^ n) := by
-  rw [Game.succProbability_le_iff_apply_true_le]
-  have hcast : (((((2 * Q + 1 : ℕ) : ℝ≥0) * ((1 / 2 : ℝ≥0) ^ n)) : ℝ≥0) : ℝ≥0∞) =
-      ((Q + 1 : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ n) + (Q : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ n) := by
-    rw [← add_mul, ENNReal.coe_mul, show ((((1 / 2 : ℝ≥0) ^ n) : ℝ≥0) : ℝ≥0∞) =
-      (1 : ℝ≥0∞) / 2 ^ n by simp [ENNReal.coe_pow, one_div]]
-    congr 1
-    push_cast
-    ring
-  rw [hcast]
-  simp only [nrRomGame, ProbOracleComp.eval_run_interpret, BitString.eval_sampleList, pmf_norm]
-  simp only [StateT.run, eval_nrRoOracle]
-  refine PMF.bind_apply_le_on_support _ fun ⟨pk, sk⟩ hkeys => ?_
-  rw [PMF.bind_comm]
-  refine PMF.bind_apply_le_on_support _ fun hStar hhStar => ?_
-  rw [PMF.bind_comm]
-  refine PMF.bind_apply_le_on_support _ fun σ₁ hσ₁ => ?_
-  rw [PMF.bind_comm]
-  refine PMF.bind_apply_le_on_support _ fun σ₂ hσ₂ => ?_
-  set prog := adversary n (encProd encBits encBits
-    (pk, encBuffSig ⟨encCompositeSig ⟨σ₁, σ₂⟩, hStar⟩))
-  have hprogQ : prog.IsQueryBounded Q :=
-    hQ pk sk hkeys hStar (BitString.length_of_mem_support_uniformList hhStar) σ₁ hσ₁ σ₂ hσ₂
-  set runEmpty := (OracleComp.interpret
-    (OracleComp.sumHandler (fun j => StateT.lift (ProbComp.unifOracle j)) (nrRoPMF n)) prog).run []
-  have hstep : ∀ mStar,
-      (((OracleComp.interpret
-          (OracleComp.sumHandler (fun j => StateT.lift (ProbComp.unifOracle j)) (nrRoPMF n))
-          prog).run [(buffInput pk mStar, hStar)]).bind fun ⟨⟨pk', sig'⟩, cache⟩ =>
-        (nrRoPMF n ((), buffInput pk' mStar) cache).bind fun ⟨h', _⟩ =>
-          PMF.pure ((pk' != pk) && buffVerifyWithDigest S₁ S₂ tag pk' h' sig')) true ≤
-      (runEmpty.bind fun ⟨⟨pk', sig'⟩, cache⟩ =>
-        nrWinPMF S₁ S₂ tag n pk hStar pk' sig' cache mStar) true +
-      (runEmpty.bind fun ⟨_, cache⟩ =>
-        PMF.pure (cache.lookup (buffInput pk mStar)).isSome) true := fun mStar => by
-    set qStar := buffInput pk mStar
-    rw [← run_plantedRoPMF_map_eq_nrRoPMF n qStar hStar prog, PMF.bind_map]
-    have hdiff := (identicalUntilBad_planted_unplanted n qStar hStar).bind_apply_le prog ([], false)
-      (fun ⟨⟨pk', sig'⟩, cache, _⟩ => nrWinPMF S₁ S₂ tag n pk hStar pk' sig' cache mStar) true
-    rw [(identicalUntilBad_planted_unplanted n qStar hStar).bad_eq prog ([], false),
-      run_unplantedRoPMF_eq_map_nrRoPMF n qStar prog, PMF.bind_map] at hdiff
-    refine hdiff.trans_eq (congrArg _ ?_)
-    rw [PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply, PMF.bind_apply]
-    refine tsum_congr fun ⟨a, cache⟩ => ?_
-    change Set.indicator {x | (x.2.lookup qStar).isSome = true} runEmpty (a, cache) = _
-    cases h : (cache.lookup qStar).isSome <;> simp [Set.indicator, h]
-  have hlen : ∀ {res cache}, (res, cache) ∈ runEmpty.support → cache.length ≤ Q :=
-    fun {res cache} h => by
-      simpa using cache_length_le_of_isQueryBounded n prog Q hprogQ [] res cache h
-  refine (PMF.bind_apply_le_add_on_support (BitString.uniformList n) true
-    fun mStar _ => hstep mStar).trans ?_
-  rw [PMF.bind_comm (BitString.uniformList n) runEmpty,
-    PMF.bind_comm (BitString.uniformList n) runEmpty]
-  refine add_le_add
-    (PMF.bind_apply_le_on_support runEmpty fun ⟨⟨pk', sig'⟩, cache⟩ hmem =>
-      (nr_decoupled_bounds S₁ S₂ tag n pk pk' sig' hStar cache).1.trans
-        (mul_le_mul_of_nonneg_right (by exact_mod_cast Nat.add_le_add_right (hlen hmem) 1) zero_le))
-    (PMF.bind_apply_le_on_support runEmpty fun ⟨⟨pk', sig'⟩, cache⟩ hmem =>
-      (nr_decoupled_bounds S₁ S₂ tag n pk pk' sig' hStar cache).2.trans
-        (mul_le_mul_of_nonneg_right (by exact_mod_cast hlen hmem) zero_le))
+                  · intro b hb
+                    simp [Ne.symm hb]
+            _ ≤ (1 : ℝ≥0∞) / 2 ^ n := BitString.uniformList_apply_le n _)
+      (adversary n (encProd encBits encBits
+        (pk, encBuffSig ⟨encCompositeSig ⟨σ₁, σ₂⟩, hStar⟩)))
+      (hQ pk sk hkeys hStar (BitString.length_of_mem_support_uniformList hhStar) σ₁ hσ₁ σ₂ hσ₂)
 
 /-- Polynomial length bound on the auxiliary input `(pk, sigStar)` handed to `NRAdversary`. -/
 private theorem exists_nr_aux_length_bound (S₁ S₂ : WordSignatureScheme) (tag : List Bool) :
@@ -1119,14 +847,14 @@ theorem buff_nr_rom (S₁ S₂ : WordSignatureScheme) (tag : List Bool) :
   intro adversary hadversary
   obtain ⟨cQ, dQ, hQb⟩ := hadversary.on.query_bounds
   let Q (n : ℕ) : ℕ := cQ * (2 * n + L n + 4) ^ dQ
-  have hQpoly : PolynomiallyBounded (fun n => 2 * Q n + 1) := by
+  have hQpoly : PolynomiallyBounded (fun n => Q n + 1) := by
     dsimp only [Q]
     fun_prop
-  have hneg : Negligible (fun n => ((2 * Q n + 1 : ℕ) : ℝ≥0) * ((1 / 2 : ℝ≥0) ^ n)) :=
+  have hneg : Negligible (fun n => ((Q n + 1 : ℕ) : ℝ≥0) * ((1 / 2 : ℝ≥0) ^ n)) :=
     (negligible_geometric (by norm_num : (1 / 2 : ℝ≥0) < 1)).polynomiallyBounded_mul hQpoly
   have hbound (n : ℕ) :
       Game.succProbability (ProbComp.eval (nrRomGame S₁ S₂ tag adversary n)) ≤
-        ((2 * Q n + 1 : ℕ) : ℝ≥0) * ((1 / 2 : ℝ≥0) ^ n) := by
+        ((Q n + 1 : ℕ) : ℝ≥0) * ((1 / 2 : ℝ≥0) ^ n) := by
     refine succProbability_nrRomGame_le S₁ S₂ tag adversary n (Q n) ?_
     intro pk sk hkeys hStar hhStar σ₁ hσ₁ σ₂ hσ₂
     have hlen := hL n pk sk hkeys hStar hhStar σ₁ hσ₁ σ₂ hσ₂
@@ -1229,21 +957,11 @@ theorem succProbability_plainCeoGame_unpkBound_eq_one
     refine PMF.bind_eq_pure_of_forall_mem_support fun hk hhk => ?_
     refine PMF.bind_eq_pure_of_forall_mem_support fun ⟨pk₁, sk₁⟩ hk₁ => ?_
     refine PMF.bind_eq_pure_of_forall_mem_support fun ⟨pk₂, sk₂⟩ hk₂ => ?_
-    have hkeys : (encCompositePK ⟨pk₁, pk₂, hk⟩, encCompositeSK ⟨sk₁, sk₂, hk⟩) ∈
-        (ProbComp.eval ((compositeScheme S₁ S₂ H tag hH).keyGen n)).support := by
-      simp only [compositeScheme, compositeKeyGen, BitString.eval_sampleList, pmf_norm,
-        PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
-      exact ⟨(pk₁, sk₁), hk₁, (pk₂, sk₂), hk₂, hk, hhk, rfl⟩
     refine PMF.bind_eq_pure_of_forall_mem_support fun σ₁ hσ₁ => ?_
     refine PMF.bind_eq_pure_of_forall_mem_support fun σ₂ hσ₂ => ?_
-    have hsig : encCompositeSig ⟨σ₁, σ₂⟩ ∈
-        (ProbComp.eval ((compositeScheme S₁ S₂ H tag hH).sign
-          (encCompositeSK ⟨sk₁, sk₂, hk⟩) [])).support := by
-      simp only [compositeScheme, compositeSign_enc, pmf_norm, PMF.mem_support_bind_iff,
-        PMF.mem_support_pure_iff]
-      exact ⟨σ₁, hσ₁, σ₂, hσ₂, rfl⟩
-    rw [List.take_of_length_le (hreply _ hkeys _ hsig), compositeVerify_enc_sig,
-      compositeVerify_enc_sig]
+    rw [List.take_of_length_le (hreply _ (mem_support_compositeKeyGen_mk S₁ S₂ hk₁ hk₂ hhk) _
+        (mem_support_compositeSign_mk S₁ S₂ H tag hσ₁ hσ₂)),
+      compositeVerify_enc_sig, compositeVerify_enc_sig]
     obtain ⟨hne₁, halt_ver⟩ := halt_spec n pk₁ sk₁ hk₁
     have hv₁ : S₁.verify pk₁ (framedRep tag H hk []) σ₁ = true :=
       S₁.verify_sign n pk₁ sk₁ hk₁ _ σ₁ hσ₁

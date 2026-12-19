@@ -877,14 +877,8 @@ private theorem succProbability_stripGame_unprefixed_eq_one (S₁ S₂ : WordSig
         List.take (replyBound n) (encCompositeSig ⟨σ₁, σ₂⟩) = encCompositeSig ⟨σ₁, σ₂⟩ := by
       intro pk₁ sk₁ pk₂ sk₂ hk σ₁ σ₂ hk₁ hk₂ hhk hσ₁ hσ₂
       refine List.take_of_length_le
-        (hreply (encCompositePK ⟨pk₁, pk₂, hk⟩, encCompositeSK ⟨sk₁, sk₂, hk⟩) ?_
-          (encCompositeSig ⟨σ₁, σ₂⟩) ?_)
-      · simp only [unprefixedCompositeScheme, compositeScheme, compositeKeyGen,
-          BitString.eval_sampleList, pmf_norm, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
-        exact ⟨(pk₁, sk₁), hk₁, (pk₂, sk₂), hk₂, hk, hhk, rfl⟩
-      · simp only [unprefixedCompositeScheme, compositeScheme, compositeSign_enc, framedRep,
-          rawMsgHash, List.nil_append, pmf_norm, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
-        exact ⟨σ₁, hσ₁, σ₂, hσ₂, rfl⟩
+        (hreply _ (mem_support_compositeKeyGen_mk S₁ S₂ hk₁ hk₂ hhk) _
+          (mem_support_compositeSign_mk S₁ S₂ rawMsgHash [] hσ₁ hσ₂))
     cases isLeft <;> (
       simp only [Bool.false_eq_true, ↓reduceIte, stripLeftGame, stripRightGame,
         prefixOmissionLeftStripper, prefixOmissionRightStripper, compositeScheme, compositeKeyGen,
