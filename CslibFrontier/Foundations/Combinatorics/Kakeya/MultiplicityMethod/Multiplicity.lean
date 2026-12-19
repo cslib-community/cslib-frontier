@@ -231,32 +231,15 @@ private theorem lastVariableEquiv_coeff_coeff {R : Type*} [CommSemiring R] {n : 
     ((MvPolynomial.lastVariableEquiv R n Q).coeff j).coeff δ' =
       Q.coeff (δ'.mapDomain Fin.castSucc + Finsupp.single (Fin.last n) j) := by
   classical
-  have hlv : MvPolynomial.lastVariableEquiv R n Q =
-      MvPolynomial.optionEquivLeft R (Fin n) (MvPolynomial.rename finSuccEquivLast Q) :=
-    RingHom.congr_fun
-      (show (MvPolynomial.lastVariableEquiv R n).toRingHom =
-          (MvPolynomial.optionEquivLeft R (Fin n)).toRingHom.comp
-            (MvPolynomial.rename finSuccEquivLast : MvPolynomial (Fin (n + 1)) R →ₐ[R] _).toRingHom
-        from MvPolynomial.ringHom_ext (fun _ => by simp) fun i =>
-          Fin.lastCases (by simp [finSuccEquivLast_last])
-            (fun k => by simp [finSuccEquivLast_castSucc]) i) Q
-  have heq : (δ'.mapDomain Fin.castSucc + Finsupp.single (Fin.last n) j).mapDomain
-      finSuccEquivLast = δ'.optionElim j := by
-    ext x
-    cases x with
-    | none =>
-      rw [← finSuccEquivLast_last, Finsupp.mapDomain_apply_of_injective finSuccEquivLast.injective,
-        add_apply, Finsupp.single_eq_same,
-        Finsupp.mapDomain_of_notMem_range _ _ (by simp [Fin.range_castSucc]), zero_add,
-        finSuccEquivLast_last, Finsupp.optionElim_apply_none]
-    | some k =>
-      rw [← finSuccEquivLast_castSucc k,
-        Finsupp.mapDomain_apply_of_injective finSuccEquivLast.injective, add_apply,
-        Finsupp.single_eq_of_ne (Fin.castSucc_ne_last k), add_zero,
-        Finsupp.mapDomain_apply_of_injective (Fin.castSucc_injective n), finSuccEquivLast_castSucc,
-        Finsupp.optionElim_apply_some]
-  rw [hlv, MvPolynomial.optionEquivLeft_coeff_coeff, ← heq,
-    MvPolynomial.coeff_rename_mapDomain _ finSuccEquivLast.injective]
+  rw [Cslib.ForMathlib.MvPolynomial.coeff_coeff_lastVariableEquiv]
+  congr 1
+  ext i
+  refine Fin.lastCases ?_ (fun k => ?_) i
+  · have hlast : Fin.last n ∉ Set.range (Fin.castSucc : Fin n → Fin (n + 1)) := by
+      simp [Fin.range_castSucc]
+    simp [Finsupp.mapDomain_of_notMem_range _ _ hlast]
+  · simp [Finsupp.single_eq_of_ne (Fin.castSucc_ne_last k),
+      Finsupp.mapDomain_apply_of_injective (Fin.castSucc_injective n)]
 
 private theorem lastVariableEquiv_mvHasseDeriv_castSucc {R : Type*} [CommSemiring R] {n : ℕ}
     (α' : Fin n →₀ ℕ) (P : MvPolynomial (Fin (n + 1)) R) (j : ℕ) :
