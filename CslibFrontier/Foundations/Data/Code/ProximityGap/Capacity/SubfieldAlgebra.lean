@@ -14,7 +14,6 @@ public import Mathlib.Data.ZMod.Basic
 public import Mathlib.LinearAlgebra.Basis.Defs
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 
-import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.Echelon
 import CslibFrontier.Foundations.Data.Code.ReedSolomon
 import Mathlib.Algebra.CharP.Lemmas
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
@@ -72,7 +71,7 @@ Reed–Solomon and small-characteristic multiplicity proximity-gap obstructions:
 namespace Cslib.Code.Capacity
 
 open scoped BigOperators
-open Finset Polynomial Module Cslib.Code Cslib.Code.FoldedRSProximityGaps
+open Finset Polynomial Module Cslib.Code
 
 /-! ### Core Definitions -/
 

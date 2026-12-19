@@ -14,7 +14,6 @@ public import Mathlib.Data.Nat.Choose.Basic
 
 import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.CorrelatedAgreement
-import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.Echelon
 import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.GridInjection
 import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.SymbolicGW
 import Mathlib.Algebra.BigOperators.Ring.Finset

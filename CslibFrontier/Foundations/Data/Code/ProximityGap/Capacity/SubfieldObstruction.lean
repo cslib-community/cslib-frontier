@@ -14,7 +14,6 @@ public import CslibFrontier.Foundations.Data.Code.ReedSolomon
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.LinearAlgebra.Basis.Defs
 
-import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.Echelon
 import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Foundations.Data.Polynomial.HermiteInterpolation
 import Mathlib.Algebra.Algebra.ZMod
@@ -82,7 +81,7 @@ public section
 namespace Cslib.Code.Capacity
 
 open scoped BigOperators
-open Finset Polynomial Module Cslib.Code Cslib.Code.FoldedRSProximityGaps
+open Finset Polynomial Module Cslib.Code
 
 /-! ### Lightweight Polynomial Helpers -/
 
