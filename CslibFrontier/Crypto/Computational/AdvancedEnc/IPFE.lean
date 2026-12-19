@@ -884,7 +884,7 @@ theorem ddhRandomGame_ipfeToDDHDistinguisher_false_eq_true (F : PrimeOrderGroupF
     (setup : ℕ → PMF F.Desc) (ℓ : ℕ → ℕ) (A : SelectiveFEAdversaryOf (List ℕ)) (n : ℕ) :
     F.ddhRandomGame setup (ipfeToDDHDistinguisher F ℓ A false) n =
       F.ddhRandomGame setup (ipfeToDDHDistinguisher F ℓ A true) n := by
-  simp only [PrimeOrderGroupFamily.ddhRandomGame, Game.withSetup, eval_ddhRandomExperiment,
+  simp only [PrimeOrderGroupFamily.ddhRandomGame_eq, Game.withSetup, eval_ddhRandomExperiment,
     ipfeToDDHDistinguisher, ipfeSimBody, ProbComp.eval_bind, apply_ite ProbComp.eval,
     ProbComp.eval_pure]
   peel_binds d a b
@@ -1055,7 +1055,7 @@ theorem advantage_ipfeSelectiveGame_le (F : PrimeOrderGroupFamily)
   have hreal : ∀ bit : Bool,
       Game.advantage (ipfeSelectiveGame F setup ℓ A bit n)
         (F.ddhRealGame setup (ipfeToDDHDistinguisher F ℓ A bit) n) ≤ 3 / 2 ^ n := fun bit => by
-    simp only [ipfeSelectiveGame, PrimeOrderGroupFamily.ddhRealGame, Game.withSetup,
+    simp only [ipfeSelectiveGame, PrimeOrderGroupFamily.ddhRealGame_eq, Game.withSetup,
       PMF.monad_bind_eq_bind]
     peel_binds d
     change Game.advantage (ipfeSelectiveOn F d (ℓ n) A bit n)
