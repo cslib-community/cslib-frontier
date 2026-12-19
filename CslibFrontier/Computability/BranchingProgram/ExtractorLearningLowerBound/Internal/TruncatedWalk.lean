@@ -46,6 +46,38 @@ namespace Cslib.BranchingPrograms.Learning.Internal
 
 open Finset Cslib.BitString
 
+/-- Product-space factorization: when `P : (Fin m → A) → Prop` does not depend on coordinate `i₀`,
+intersecting with `Q (samples i₀)` multiplies the count by `#{a | Q a} / |A|`. -/
+theorem card_pi_split_pred {m : ℕ} {A : Type*} [Fintype A] (i₀ : Fin m)
+    (P : (Fin m → A) → Prop) (Q : A → Prop) [DecidablePred P] [DecidablePred Q]
+    (hP : ∀ s₁ s₂ : Fin m → A, (∀ j : Fin m, j ≠ i₀ → s₁ j = s₂ j) → (P s₁ ↔ P s₂)) :
+    (#{samples : Fin m → A | P samples ∧ Q (samples i₀)} : ℝ) =
+      (#{samples : Fin m → A | P samples} : ℝ) * ((#{a : A | Q a} : ℝ) / Fintype.card A) := by
+  by_cases hA : Nonempty A
+  · let e := Equiv.funSplitAt i₀ A
+    let P' : ({j : Fin m // j ≠ i₀} → A) → Prop :=
+      fun rest => P (e.symm (Classical.arbitrary A, rest))
+    have : DecidablePred P' := fun rest => inferInstanceAs (Decidable (P _))
+    have hPe (a : A) (rest : {j : Fin m // j ≠ i₀} → A) : P (e.symm (a, rest)) ↔ P' rest :=
+      hP _ _ fun j hj => by simp [e, hj]
+    have hcard_gen (R : A → Prop) [DecidablePred R] :
+        #{samples : Fin m → A | P samples ∧ R (samples i₀)} =
+          #{a : A | R a} * #{rest : {j : Fin m // j ≠ i₀} → A | P' rest} := by
+      rw [Finset.card_filter, Finset.card_filter, Finset.card_filter, ← e.symm.sum_comp,
+        Fintype.sum_prod_type, Finset.sum_mul_sum]
+      refine Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun rest _ => ?_
+      simp only [hPe a rest, e, Equiv.funSplitAt_symm_apply, ↓reduceDIte]
+      by_cases h1 : P' rest <;> by_cases h2 : R a <;> simp [h1, h2]
+    have hcard2 : #{samples : Fin m → A | P samples} =
+        Fintype.card A * #{rest : {j : Fin m // j ≠ i₀} → A | P' rest} := by
+      simpa only [and_true, Finset.filter_true, Finset.card_univ] using hcard_gen (fun _ => True)
+    have hApos : (Fintype.card A : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+    rw [hcard_gen Q, hcard2, Nat.cast_mul, Nat.cast_mul]
+    field_simp [hApos]
+  · have hEmptyA : IsEmpty A := not_nonempty_iff.mp hA
+    have : IsEmpty (Fin m → A) := ⟨fun f => hEmptyA.false (f i₀)⟩
+    simp
+
 /-- Configuration bundling a read-once learner `prog`, concept matrix `matrix`, and the three
 truncation exponent thresholds `(ℓ₀, ℓ₁, r')` for the [GargRazTal2018, §4] truncated walk. -/
 structure WalkConfig (m : ℕ) (S A X : Type*) where
@@ -274,12 +306,15 @@ theorem walkMass_eq_vProb_mul_post (t : ℕ) (s : S) (x : X) :
       (Finset.mem_univ x)
   · exact (mul_div_cancel₀ _ h0).symm
 
-/-- Non-significant vertices with positive reach probability satisfy the `L₂` posterior bound. -/
-theorem post_l2_le_of_not_isSigVert {t : ℕ} {s : S}
-    (hpos : 0 < cfg.vProb t s) (hns : ¬ cfg.isSigVert t s) :
+/-- Non-significant vertices satisfy the `L₂` posterior bound. -/
+theorem post_l2_le_of_not_isSigVert {t : ℕ} {s : S} (hns : ¬ cfg.isSigVert t s) :
     ∑ x : X, cfg.post t s x ^ 2 ≤ (2 : ℝ) ^ cfg.ℓ₀ / Fintype.card X := by
-  by_contra hlt
-  exact hns ⟨hpos, not_le.mp hlt⟩
+  by_cases h0 : cfg.vProb t s = 0
+  · simp only [post, h0, ↓reduceIte, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow,
+      Finset.sum_const_zero]
+    positivity
+  · have hpos : 0 < cfg.vProb t s := lt_of_le_of_ne (cfg.vProb_nonneg t s) (Ne.symm h0)
+    exact not_lt.mp fun hlt => hns ⟨hpos, hlt⟩
 
 private theorem truncMass_nonneg (t : ℕ) (s : S) (x : X) : 0 ≤ cfg.truncMass t s x := by
   classical
@@ -373,15 +408,20 @@ theorem vProb_zero_eq [Nonempty X] (s : S) :
   · simp [vProb, walkMass, hs]
 
 /-- At layer `0`, the posterior at `cfg.prog.start` is uniform over `X`. -/
-theorem post_zero_start [Nonempty X] (x : X) :
+theorem post_zero_start (x : X) :
     cfg.post 0 cfg.prog.start x = (1 : ℝ) / Fintype.card X := by
+  have : Nonempty X := ⟨x⟩
   have hvp : cfg.vProb 0 cfg.prog.start = 1 := by simp [cfg.vProb_zero_eq]
   rw [post, hvp]
   simp [walkMass]
 
 /-- No layer-`0` vertex is significant whenever `0 ≤ cfg.ℓ₀`. -/
-theorem not_isSigVert_zero [Nonempty X] (hℓ₀ : 0 ≤ cfg.ℓ₀) (s : S) : ¬ cfg.isSigVert 0 s := by
+theorem not_isSigVert_zero (hℓ₀ : 0 ≤ cfg.ℓ₀) (s : S) : ¬ cfg.isSigVert 0 s := by
   rintro ⟨hpos, hgt⟩
+  have : Nonempty X := by
+    by_contra hX
+    have := not_nonempty_iff.mp hX
+    simp [vProb] at hpos
   have hXpos : (0 : ℝ) < Fintype.card X := by positivity
   by_cases hs : s = cfg.prog.start
   · subst hs
@@ -410,36 +450,6 @@ theorem survives_congr_lt (x : X) {s₁ s₂ : Fin m → A} {t : ℕ}
     · rw [cfg.runPrefix_congr_lt x fun i hi => heq i (Nat.lt_succ_of_lt hi),
         heq ⟨t, h⟩ (Nat.lt_succ_self t)]
     · exact Iff.rfl
-
-/-- Product-space factorization: when `P : (Fin m → A) → Prop` depends only on coordinates `< t`,
-intersecting with `Q (samples ⟨t, h⟩)` multiplies the count by `#{a | Q a} / |A|`. -/
-theorem card_pi_split_pred [Nonempty A] {t : ℕ} (h : t < m)
-    (P : (Fin m → A) → Prop) (Q : A → Prop) [DecidablePred P] [DecidablePred Q]
-    (hP : ∀ s₁ s₂ : Fin m → A, (∀ i : Fin m, i.val < t → s₁ i = s₂ i) → (P s₁ ↔ P s₂)) :
-    (#{samples : Fin m → A | P samples ∧ Q (samples ⟨t, h⟩)} : ℝ) =
-      (#{samples : Fin m → A | P samples} : ℝ) * ((#{a : A | Q a} : ℝ) / Fintype.card A) := by
-  let e := Equiv.funSplitAt (⟨t, h⟩ : Fin m) A
-  let P' : ({j : Fin m // j ≠ ⟨t, h⟩} → A) → Prop :=
-    fun rest => P (e.symm (Classical.arbitrary A, rest))
-  have : DecidablePred P' := fun rest => inferInstanceAs (Decidable (P _))
-  have hPe (a : A) (rest : {j : Fin m // j ≠ ⟨t, h⟩} → A) : P (e.symm (a, rest)) ↔ P' rest :=
-    hP _ _ fun i hi => by
-      have hne : i ≠ ⟨t, h⟩ := Fin.ne_of_val_ne (Nat.ne_of_lt hi)
-      simp [e, hne]
-  have hcard_gen (R : A → Prop) [DecidablePred R] :
-      #{samples : Fin m → A | P samples ∧ R (samples ⟨t, h⟩)} =
-        #{a : A | R a} * #{rest : {j : Fin m // j ≠ ⟨t, h⟩} → A | P' rest} := by
-    rw [Finset.card_filter, Finset.card_filter, Finset.card_filter, ← e.symm.sum_comp,
-      Fintype.sum_prod_type, Finset.sum_mul_sum]
-    refine Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun rest _ => ?_
-    simp only [hPe a rest, e, Equiv.funSplitAt_symm_apply, ↓reduceDIte]
-    by_cases h1 : P' rest <;> by_cases h2 : R a <;> simp [h1, h2]
-  have hcard2 : #{samples : Fin m → A | P samples} =
-      Fintype.card A * #{rest : {j : Fin m // j ≠ ⟨t, h⟩} → A | P' rest} := by
-    simpa only [and_true, Finset.filter_true, Finset.card_univ] using hcard_gen (fun _ => True)
-  have hApos : (Fintype.card A : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  rw [hcard_gen Q, hcard2, Nat.cast_mul, Nat.cast_mul]
-  field_simp [hApos]
 
 open Classical in
 private theorem card_survives_succ_eq_sum {t : ℕ} (hlt : t < m) (s' : S) (x : X) :
@@ -474,7 +484,7 @@ private theorem card_survives_succ_eq_sum {t : ℕ} (hlt : t < m) (s' : S) (x : 
 open Classical in
 /-- Exact probabilistic identity: `cfg.walkMass t s x` equals the uniform fraction of
 `(x, samples)` in `X × (Fin m → A)` that survive layers `< t` and reach `(t, s)`. -/
-theorem walkMass_eq_card_survives [Nonempty A] [Nonempty X] :
+theorem walkMass_eq_card_survives [Nonempty A] :
     ∀ t ≤ m, ∀ (s : S) (x : X),
       cfg.walkMass t s x =
         (#{samples : Fin m → A |
@@ -502,11 +512,13 @@ theorem walkMass_eq_card_survives [Nonempty A] [Nonempty X] :
     by_cases hstop : cfg.isSigVert t s ∨ cfg.isSigVal t s x
     · rw [ite_eq_left hstop, truncMass, ite_eq_left hstop, zero_mul, zero_div]
     · rw [ite_eq_right hstop, truncMass, ite_eq_right hstop, ih (Nat.le_of_succ_le ht) s x]
-      have hsplit := card_pi_split_pred hlt
+      have hsplit := card_pi_split_pred ⟨t, hlt⟩
         (fun samples => cfg.survives t x samples ∧ cfg.runPrefix x samples t = s)
         (fun a => ¬ cfg.isBadEdge t s a ∧ cfg.prog.step ⟨t, hlt⟩ s (a, cfg.matrix a x) = s')
-        (fun s₁ s₂ heq => and_congr (cfg.survives_congr_lt x heq)
-          (by rw [cfg.runPrefix_congr_lt x heq]))
+        (fun s₁ s₂ heq =>
+          have hlt' : ∀ i : Fin m, i.val < t → s₁ i = s₂ i :=
+            fun i hi => heq i (Fin.ne_of_val_ne (Nat.ne_of_lt hi))
+          and_congr (cfg.survives_congr_lt x hlt') (by rw [cfg.runPrefix_congr_lt x hlt']))
       have hcard_a : (#{a : A | ¬ cfg.isBadEdge t s a ∧
           cfg.prog.step ⟨t, hlt⟩ s (a, cfg.matrix a x) = s'} : ℝ) =
           ∑ a : A, if ¬ cfg.isBadEdge t s a ∧
@@ -520,57 +532,87 @@ theorem walkMass_eq_card_survives [Nonempty A] [Nonempty X] :
           ℝ) = _ from by simpa only [Finset.filter_congr_decidable] using hsplit, hcard_a]
       ring
 
-/-- Total unstopped vertex probabilities across layer `t ≤ m` sum to at most `1`. -/
-theorem sum_vProb_le_one [Nonempty A] [Nonempty X] {t : ℕ} (ht : t ≤ m) :
-    ∑ s : S, cfg.vProb t s ≤ 1 := by
+private theorem walkMass_eq_min (t : ℕ) (s : S) (x : X) :
+    cfg.walkMass t s x = cfg.walkMass (min t m) s x := by
+  induction t with
+  | zero => simp
+  | succ t ih =>
+    by_cases h : t < m
+    · rw [min_eq_left (Nat.succ_le_of_lt h)]
+    · have hge : m ≤ t := not_lt.mp h
+      rw [walkMass, dite_eq_right h, ih, min_eq_right hge, min_eq_right (Nat.le_succ_of_le hge)]
+
+/-- Total unstopped vertex probabilities across any layer `t : ℕ` sum to at most `1`. -/
+theorem sum_vProb_le_one (t : ℕ) : ∑ s : S, cfg.vProb t s ≤ 1 := by
   classical
-  have hden : (0 : ℝ) < (Fintype.card X : ℝ) * (Fintype.card (Fin m → A) : ℝ) := by positivity
-  simp only [vProb, cfg.walkMass_eq_card_survives t ht]
-  rw [Finset.sum_comm]
-  simp only [← Finset.sum_div]
-  rw [div_le_one hden]
-  have hsum (x : X) :
-      ∑ s : S, #{samples : Fin m → A | cfg.survives t x samples ∧ cfg.runPrefix x samples t = s} ≤
-        Fintype.card (Fin m → A) := by
-    have hfib := Finset.card_eq_sum_card_fiberwise
-      (s := Finset.univ.filter (cfg.survives t x)) (t := Finset.univ)
-      (f := fun samples => cfg.runPrefix x samples t) (fun _ _ => Finset.mem_univ _)
-    simp only [Finset.filter_filter] at hfib
-    exact hfib.symm.trans_le (Finset.card_le_univ _)
-  have hnat : ∑ x : X, ∑ s : S,
-      #{samples : Fin m → A | cfg.survives t x samples ∧ cfg.runPrefix x samples t = s} ≤
-      Fintype.card X * Fintype.card (Fin m → A) :=
-    (Finset.sum_le_sum fun x _ => hsum x).trans_eq (by simp)
-  exact_mod_cast hnat
+  have hmin : ∑ s : S, cfg.vProb t s = ∑ s : S, cfg.vProb (min t m) s :=
+    Finset.sum_congr rfl fun s _ => Finset.sum_congr rfl fun x _ => cfg.walkMass_eq_min t s x
+  rw [hmin]
+  by_cases hX : Nonempty X
+  · by_cases hA : Nonempty A
+    · have hden : (0 : ℝ) < (Fintype.card X : ℝ) * (Fintype.card (Fin m → A) : ℝ) := by positivity
+      simp only [vProb, cfg.walkMass_eq_card_survives (min t m) (min_le_right t m)]
+      rw [Finset.sum_comm]
+      simp only [← Finset.sum_div]
+      rw [div_le_one hden]
+      have hsum (x : X) :
+          ∑ s : S, #{samples : Fin m → A |
+            cfg.survives (min t m) x samples ∧ cfg.runPrefix x samples (min t m) = s} ≤
+            Fintype.card (Fin m → A) := by
+        have hfib := Finset.card_eq_sum_card_fiberwise
+          (s := Finset.univ.filter (cfg.survives (min t m) x)) (t := Finset.univ)
+          (f := fun samples => cfg.runPrefix x samples (min t m)) (fun _ _ => Finset.mem_univ _)
+        simp only [Finset.filter_filter] at hfib
+        exact hfib.symm.trans_le (Finset.card_le_univ _)
+      have hnat : ∑ x : X, ∑ s : S,
+          #{samples : Fin m → A |
+            cfg.survives (min t m) x samples ∧ cfg.runPrefix x samples (min t m) = s} ≤
+          Fintype.card X * Fintype.card (Fin m → A) :=
+        (Finset.sum_le_sum fun x _ => hsum x).trans_eq (by simp)
+      exact_mod_cast hnat
+    · have := not_nonempty_iff.mp hA
+      cases hk : min t m with
+      | zero =>
+        simp only [cfg.vProb_zero_eq, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, le_refl]
+      | succ k =>
+        have hlt : k < m := by omega
+        have hz (s : S) (x : X) : cfg.walkMass (k + 1) s x = 0 := by
+          simp [cfg.walkMass_succ_eq hlt]
+        simp [vProb, hz]
+  · have := not_nonempty_iff.mp hX
+    simp [vProb]
 
 /-! ### Condition 2 (significant values) bounds -/
 
 open Classical in
 /-- At a non-significant vertex, the posterior mass on significant values is at most
 `2 ^ (-(ℓ₁ - ℓ₀))`. -/
-theorem sum_sigVal_post_le [Nonempty X] (t : ℕ) (s : S)
-    (hpos : 0 < cfg.vProb t s) (hns : ¬ cfg.isSigVert t s) :
+theorem sum_sigVal_post_le (t : ℕ) (s : S) (hns : ¬ cfg.isSigVert t s) :
     ∑ x : X, (if cfg.isSigVal t s x then cfg.post t s x else 0) ≤
       (2 : ℝ) ^ (-(cfg.ℓ₁ - cfg.ℓ₀)) := by
-  have hthr_pos : (0 : ℝ) < (2 : ℝ) ^ cfg.ℓ₁ / Fintype.card X := by positivity
-  have hmul : ((2 : ℝ) ^ cfg.ℓ₁ / Fintype.card X) *
-      ∑ x : X, (if cfg.isSigVal t s x then cfg.post t s x else 0) ≤
-      ∑ x : X, cfg.post t s x ^ 2 := by
-    rw [Finset.mul_sum]
-    refine Finset.sum_le_sum fun x _ => ?_
-    split_ifs with hx
-    · rw [sq]
-      exact mul_le_mul_of_nonneg_right (le_of_lt hx) (cfg.post_nonneg t s x)
-    · rw [mul_zero]
-      exact sq_nonneg _
-  have hdiv : ∑ x : X, (if cfg.isSigVal t s x then cfg.post t s x else 0) ≤
-      ((2 : ℝ) ^ cfg.ℓ₀ / Fintype.card X) / ((2 : ℝ) ^ cfg.ℓ₁ / Fintype.card X) :=
-    (le_div_iff₀' hthr_pos).mpr (hmul.trans (cfg.post_l2_le_of_not_isSigVert hpos hns))
-  exact hdiv.trans_eq (by real_log)
+  by_cases hX : Nonempty X
+  · have hthr_pos : (0 : ℝ) < (2 : ℝ) ^ cfg.ℓ₁ / Fintype.card X := by positivity
+    have hmul : ((2 : ℝ) ^ cfg.ℓ₁ / Fintype.card X) *
+        ∑ x : X, (if cfg.isSigVal t s x then cfg.post t s x else 0) ≤
+        ∑ x : X, cfg.post t s x ^ 2 := by
+      rw [Finset.mul_sum]
+      refine Finset.sum_le_sum fun x _ => ?_
+      split_ifs with hx
+      · rw [sq]
+        exact mul_le_mul_of_nonneg_right (le_of_lt hx) (cfg.post_nonneg t s x)
+      · rw [mul_zero]
+        exact sq_nonneg _
+    have hdiv : ∑ x : X, (if cfg.isSigVal t s x then cfg.post t s x else 0) ≤
+        ((2 : ℝ) ^ cfg.ℓ₀ / Fintype.card X) / ((2 : ℝ) ^ cfg.ℓ₁ / Fintype.card X) :=
+      (le_div_iff₀' hthr_pos).mpr (hmul.trans (cfg.post_l2_le_of_not_isSigVert hns))
+    exact hdiv.trans_eq (by real_log)
+  · have := not_nonempty_iff.mp hX
+    simp only [Finset.univ_eq_empty, Finset.sum_empty]
+    positivity
 
 /-- At a non-significant vertex, the truncated posterior retains mass at least
 `1 - 2 ^ (-(ℓ₁ - ℓ₀))`. -/
-theorem sum_truncPost_ge [Nonempty X] (t : ℕ) (s : S)
+theorem sum_truncPost_ge (t : ℕ) (s : S)
     (hpos : 0 < cfg.vProb t s) (hns : ¬ cfg.isSigVert t s) :
     1 - (2 : ℝ) ^ (-(cfg.ℓ₁ - cfg.ℓ₀)) ≤ ∑ x : X, cfg.truncPost t s x := by
   classical
@@ -580,7 +622,7 @@ theorem sum_truncPost_ge [Nonempty X] (t : ℕ) (s : S)
     refine Finset.sum_congr rfl fun x _ => ?_
     dsimp only [truncPost]
     by_cases h : cfg.isSigVal t s x <;> simp [h]
-  linarith [cfg.sum_sigVal_post_le t s hpos hns]
+  linarith [cfg.sum_sigVal_post_le t s hns]
 
 end MassRecursion
 

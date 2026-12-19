@@ -45,13 +45,9 @@ open Finset Cslib.BitString
 
 /-! ### Elementary scalar and perspective-Jensen inequalities -/
 
-private theorem pow_eq_mul_pow_pred {a : ℝ} {k : ℕ} (hk : 1 ≤ k) :
-    a ^ k = a * a ^ (k - 1) := by
-  conv_lhs => rw [← Nat.sub_add_cancel hk, pow_succ']
-
 private theorem mul_div_pow_eq_div_pow_pred {a b : ℝ} {k : ℕ} (hk : 1 ≤ k) (hb : b ≠ 0) :
     b * (a / b) ^ k = a ^ k / b ^ (k - 1) := by
-  rw [div_pow, pow_eq_mul_pow_pred (a := b) hk]
+  rw [div_pow, ← mul_pow_sub_one (by omega : k ≠ 0) b]
   field_simp [hb]
 
 private theorem perspective_pow_sum_le {ι : Type*} (s : Finset ι) (p y : ι → ℝ) {k : ℕ}
@@ -132,8 +128,8 @@ private theorem one_le_l2StepConst (r' k' : ℝ) (k : ℕ) :
     (n := k), show (0 : ℝ) ≤ (2 : ℝ) ^ ((k : ℝ) - k') by positivity]
 
 /-- The `L₂`-extractor step multiplier `((1 + 2 ^ (-r')) ^ k + 2 ^ (k - k')) / (1 - δ) ^ (k - 1)`
-is at least `1` whenever `0 ≤ δ ≤ 1 / 2`. -/
-theorem one_le_l2MomentRatio {δ r' k' : ℝ} (hδ0 : 0 ≤ δ) (hδ1 : δ ≤ 1 / 2) (k : ℕ) :
+is at least `1` whenever `0 ≤ δ < 1`. -/
+theorem one_le_l2MomentRatio {δ r' k' : ℝ} (hδ0 : 0 ≤ δ) (hδ1 : δ < 1) (k : ℕ) :
     1 ≤ ((1 + (2 : ℝ) ^ (-r')) ^ k + (2 : ℝ) ^ ((k : ℝ) - k')) / (1 - δ) ^ (k - 1) := by
   have h1δ_pos : 0 < 1 - δ := by linarith
   have h1δ_le1 : (1 - δ) ^ (k - 1) ≤ 1 := pow_le_one₀ h1δ_pos.le (by linarith)
@@ -175,7 +171,7 @@ private theorem edgeProb_eq_half_sum (t : ℕ) (s : S) (a : A) (b : Bool)
           signVal b * ∑ x : X, cfg.truncPost t s x * signVal (cfg.matrix a x)) / 2) := by
   simpa only [edgeProb, mul_one] using cfg.edgeInner_eq_half_sum t s a b (fun _ => 1) hns hgood
 
-private theorem truncPost_signed_sum_ge [Nonempty X] (t : ℕ) (s : S) (a : A) (b : Bool)
+private theorem truncPost_signed_sum_ge (t : ℕ) (s : S) (a : A) (b : Bool)
     (hpos : 0 < cfg.vProb t s) (hns : ¬ cfg.isSigVert t s) (hgood : ¬ cfg.isBadEdge t s a) :
     1 - cfg.δ ≤ ∑ y : X, cfg.truncPost t s y +
       signVal b * ∑ y : X, cfg.truncPost t s y * signVal (cfg.matrix a y) := by
@@ -186,7 +182,7 @@ private theorem truncPost_signed_sum_ge [Nonempty X] (t : ℕ) (s : S) (a : A) (
   dsimp only [WalkConfig.δ]
   linarith
 
-private theorem post_succ_le [Nonempty A] [Nonempty X] (hδ : cfg.δ ≤ 1 / 2)
+private theorem post_succ_le (hδ : cfg.δ ≤ 1 / 2)
     {t : ℕ} (ht : t < m) (s' : S) (x : X) :
     cfg.post (t + 1) s' x ≤ 4 * (2 : ℝ) ^ cfg.ℓ₁ / Fintype.card X := by
   classical
@@ -243,8 +239,8 @@ private theorem momentPot_zero [Nonempty X] {f : X → ℝ}
 private theorem edge_pow_ratio_cancel {c num den : ℝ} {k : ℕ} (hk : 1 ≤ k)
     (hc : c ≠ 0) (hden : den ≠ 0) :
     (c * (num / 2)) ^ k / (c * (den / 2)) ^ (k - 1) = c * (num ^ k / (2 * den ^ (k - 1))) := by
-  rw [mul_pow, mul_pow, div_pow, div_pow, pow_eq_mul_pow_pred (a := c) hk,
-    pow_eq_mul_pow_pred (a := (2 : ℝ)) hk]
+  have hk0 : k ≠ 0 := by omega
+  rw [mul_pow, mul_pow, div_pow, div_pow, ← mul_pow_sub_one hk0 c, ← mul_pow_sub_one hk0 (2 : ℝ)]
   field_simp [hc, hden]
 
 private noncomputable def edgePotTerm (f : X → ℝ) (k t : ℕ) (s : S) (a : A) (b : Bool) : ℝ :=
@@ -328,7 +324,7 @@ private theorem abs_sum_truncPost_mul_signVal_le {f : X → ℝ} (hf0 : ∀ x, 0
         rw [abs_mul, abs_signVal, mul_one,
           abs_of_nonneg (mul_nonneg (cfg.truncPost_nonneg t s x) (hf0 x))]
 
-private theorem sum_bool_edgePotTerm_le [Nonempty A] [Nonempty X] (hδ : cfg.δ ≤ 1 / 2)
+private theorem sum_bool_edgePotTerm_le (hδ : cfg.δ ≤ 1 / 2)
     {f : X → ℝ} (hf0 : ∀ x, 0 ≤ f x) {k : ℕ} (hk1 : 1 ≤ k) (t : ℕ) (s : S)
     (hvp_pos : 0 < cfg.vProb t s) (hsig : ¬ cfg.isSigVert t s) (a : A) :
     let S_u := ∑ x : X, cfg.truncPost t s x * f x
@@ -337,6 +333,7 @@ private theorem sum_bool_edgePotTerm_le [Nonempty A] [Nonempty X] (hδ : cfg.δ 
       (cfg.vProb t s / Fintype.card A) *
         (((S_u + D_u) ^ k + (S_u - D_u) ^ k) / 2 / (1 - cfg.δ) ^ (k - 1)) := by
   classical
+  have : Nonempty A := ⟨a⟩
   intro S_u D_u
   have h1δ_pos : 0 < 1 - cfg.δ := by linarith
   have hDu_le : |D_u| ≤ S_u := cfg.abs_sum_truncPost_mul_signVal_le hf0 t s a
@@ -372,12 +369,15 @@ private theorem sum_bool_edgePotTerm_le [Nonempty A] [Nonempty X] (hδ : cfg.δ 
 
 /-! ### `L₂`-extractor moment-step bound -/
 
-private theorem l2_truncPost_mul_le [Nonempty X] {ℓ_def : ℝ}
+private theorem l2_truncPost_mul_le {ℓ_def : ℝ}
     (hℓ1_def : 2 * cfg.ℓ₁ + 3 ≤ ℓ_def) {f : X → ℝ} (hf0 : ∀ x, 0 ≤ f x)
     (hf_ub : ∀ x, f x ≤ 4 * (2 : ℝ) ^ cfg.ℓ₁) (t : ℕ) (s : S)
     (hSu_gt : (1 / 2 : ℝ) < ∑ x : X, cfg.truncPost t s x * f x) :
     let S_u := ∑ x : X, cfg.truncPost t s x * f x
     ∑ x : X, (cfg.truncPost t s x * f x / S_u) ^ 2 ≤ (2 : ℝ) ^ ℓ_def / Fintype.card X := by
+  have : Nonempty X := not_isEmpty_iff.mp fun _ => by
+    simp only [Finset.univ_eq_empty, Finset.sum_empty] at hSu_gt
+    norm_num at hSu_gt
   intro S_u
   have hSu_pos : 0 < S_u := by linarith
   have hpt_le (x : X) : cfg.truncPost t s x * f x ≤ 4 * (2 : ℝ) ^ (2 * cfg.ℓ₁) / Fintype.card X :=
@@ -493,7 +493,7 @@ private theorem avg_half_add_sub_pow_le_of_isL2Extractor [Nonempty A] [Nonempty 
             exact mul_le_mul_of_nonneg_right havg (pow_nonneg hSu0 k)
     linarith
 
-private theorem sum_edges_from_vertex_le [Nonempty A] [Nonempty X] {C_step : ℝ}
+private theorem sum_edges_from_vertex_le {C_step : ℝ}
     (hC1 : 1 ≤ C_step) (hδ : cfg.δ ≤ 1 / 2)
     {f : X → ℝ} (hf0 : ∀ x, 0 ≤ f x) {k : ℕ} (hk1 : 1 ≤ k) (t : ℕ) (s : S)
     (hAvg :
@@ -540,7 +540,7 @@ private theorem sum_edges_from_vertex_le [Nonempty A] [Nonempty X] {C_step : ℝ
             (mul_le_mul_of_nonneg_left (pow_le_pow_left₀ hSu0 hSu_le k)
               (div_nonneg hC0 hR_den_pos.le))
 
-private theorem momentPot_succ_le [Nonempty A] [Nonempty X] {C_step : ℝ}
+private theorem momentPot_succ_le {C_step : ℝ}
     (hC1 : 1 ≤ C_step) (hδ : cfg.δ ≤ 1 / 2)
     {f : X → ℝ} (hf0 : ∀ x, 0 ≤ f x) {k : ℕ} (hk1 : 1 ≤ k) {t : ℕ} (ht : t < m)
     (hAvg : ∀ s : S,
@@ -560,20 +560,24 @@ private theorem momentPot_succ_le [Nonempty A] [Nonempty X] {C_step : ℝ}
         simp only [mul_add, Finset.sum_add_distrib, momentPot, Finset.mul_sum]
         congr 1 <;> exact Finset.sum_congr rfl fun s _ => by ring
     _ ≤ R * 1 + R * cfg.momentPot f k t :=
-        add_le_add (mul_le_mul_of_nonneg_left (cfg.sum_vProb_le_one ht.le) hR0) le_rfl
+        add_le_add (mul_le_mul_of_nonneg_left (cfg.sum_vProb_le_one t) hR0) le_rfl
     _ = R + R * cfg.momentPot f k t := by rw [mul_one]
 
 /-- Reach probability of any fixed significant vertex `(t₀, sStar)` (`t₀ ≤ m`) is bounded by
 `(t₀ + 1) * R ^ t₀ * 2 ^ (-k * ℓ₀)` via the `k`-th moment progress martingale. -/
 theorem vProb_le_of_isSigVert [Nonempty A] [Nonempty X] {k' ℓ' : ℝ}
     (hExt : IsL2Extractor cfg.matrix k' ℓ' cfg.r') (hℓ1_def : 2 * cfg.ℓ₁ + 3 ≤ 2 * ℓ')
-    (hℓ₀ : 0 ≤ cfg.ℓ₀) (hδ : cfg.δ ≤ 1 / 2) {k : ℕ} (hk1 : 1 ≤ k)
+    (hδ : cfg.δ ≤ 1 / 2) {k : ℕ} (hk1 : 1 ≤ k)
     {t₀ : ℕ} (ht₀ : t₀ ≤ m) {sStar : S} (hsig : cfg.isSigVert t₀ sStar) :
     let R := ((1 + (2 : ℝ) ^ (-cfg.r')) ^ k + (2 : ℝ) ^ ((k : ℝ) - k')) / (1 - cfg.δ) ^ (k - 1)
     cfg.vProb t₀ sStar ≤ (t₀ + 1 : ℝ) * R ^ t₀ * (2 : ℝ) ^ (-(k : ℝ) * cfg.ℓ₀) := by
   intro R
   rcases t₀ with _ | t
-  · exact absurd hsig (cfg.not_isSigVert_zero hℓ₀ sStar)
+  · by_cases hℓ₀ : 0 ≤ cfg.ℓ₀
+    · exact absurd hsig (cfg.not_isSigVert_zero hℓ₀ sStar)
+    · simpa using ((Finset.single_le_sum (fun s _ => cfg.vProb_nonneg 0 s)
+        (Finset.mem_univ sStar)).trans (cfg.sum_vProb_le_one 0)).trans
+        (Real.one_le_rpow (by norm_num) (by nlinarith [Nat.cast_nonneg (α := ℝ) k]))
   have ht_lt : t < m := Nat.lt_of_succ_le ht₀
   let f : X → ℝ := fun x => (Fintype.card X : ℝ) * cfg.post (t + 1) sStar x
   have hXpos : (0 : ℝ) < Fintype.card X := by positivity
@@ -585,7 +589,7 @@ theorem vProb_le_of_isSigVert [Nonempty A] [Nonempty X] {k' ℓ' : ℝ}
     simp only [f, ← Finset.mul_sum, cfg.sum_post_eq_one (t + 1) sStar hsig.1, mul_one]
     exact div_self hXpos.ne'
   have hZ_ub : cfg.momentPot f k (t + 1) ≤ ((t + 1 : ℕ) + 1 : ℝ) * R ^ (t + 1) :=
-    recurrence_le_succ_mul_pow (one_le_l2MomentRatio cfg.δ_nonneg hδ k)
+    recurrence_le_succ_mul_pow (one_le_l2MomentRatio cfg.δ_nonneg (by linarith) k)
       (cfg.momentPot_zero hf_avg k).le
       (fun j hj => cfg.momentPot_succ_le (one_le_l2StepConst cfg.r' k' k) hδ hf0 hk1
         (lt_of_lt_of_le hj ht₀)

@@ -143,7 +143,7 @@ private noncomputable def survWinWalks [DecidableEq X] (guess : S → X) :
     guess (cfg.runPrefix p.1 p.2 m) = p.1
 
 open Classical in
-private theorem mem_sigVertWalks_of_isSigVert [Nonempty X] (hℓ₀ : 0 ≤ cfg.ℓ₀)
+private theorem mem_sigVertWalks_of_isSigVert (hℓ₀ : 0 ≤ cfg.ℓ₀)
     {p : X × (Fin m → A)} {t : ℕ} (ht : t ≤ m)
     (hst : cfg.survives t p.1 p.2) (hsig : cfg.isSigVert t (cfg.runPrefix p.1 p.2 t)) :
     p ∈ sigVertWalks cfg := by
@@ -168,7 +168,7 @@ private theorem exists_first_not_survives {x : X} {samples : Fin m → A}
   exact h (hall m le_rfl)
 
 open Classical in
-private theorem winWalks_subset_union [Nonempty X] [DecidableEq X] (guess : S → X)
+private theorem winWalks_subset_union [DecidableEq X] (guess : S → X)
     (hℓ₀ : 0 ≤ cfg.ℓ₀) :
     winWalks cfg guess ⊆
       sigVertWalks cfg ∪ sigValWalks cfg ∪ badEdgeWalks cfg ∪ survWinWalks cfg guess := by
@@ -193,7 +193,7 @@ private theorem winWalks_subset_union [Nonempty X] [DecidableEq X] (guess : S �
             (Finset.mem_filter.mpr ⟨Finset.mem_univ _, ⟨⟨t, ht⟩, hst, hsig, hval, hbad⟩⟩))
 
 open Classical in
-private theorem sum_nonSigVert_layer_le [Nonempty A] [Nonempty X] {t : ℕ} (ht : t ≤ m)
+private theorem sum_nonSigVert_layer_le {t : ℕ}
     (F : S → ℝ) {B : ℝ} (hB : 0 ≤ B)
     (hzero : ∀ s : S, ¬ cfg.isSigVert t s → cfg.vProb t s = 0 → F s = 0)
     (hpos : ∀ s : S, ¬ cfg.isSigVert t s → 0 < cfg.vProb t s → F s ≤ cfg.vProb t s * B) :
@@ -208,19 +208,19 @@ private theorem sum_nonSigVert_layer_le [Nonempty A] [Nonempty X] {t : ℕ} (ht 
           by_cases hvp0 : cfg.vProb t s = 0
           · rw [hzero s hsig hvp0, hvp0, zero_mul]
           · exact hpos s hsig (lt_of_le_of_ne (cfg.vProb_nonneg t s) (Ne.symm hvp0))
-    _ ≤ 1 * B := mul_le_mul_of_nonneg_right (cfg.sum_vProb_le_one ht) hB
+    _ ≤ 1 * B := mul_le_mul_of_nonneg_right (cfg.sum_vProb_le_one t) hB
     _ = B := one_mul B
 
 open Classical in
 private theorem prob_sigVertWalks_le [Nonempty A] [Nonempty X] {k' ℓ' : ℝ}
     (hExt : IsL2Extractor cfg.matrix k' ℓ' cfg.r') (hℓ1_def : 2 * cfg.ℓ₁ + 3 ≤ 2 * ℓ')
-    (hℓ₀ : 0 ≤ cfg.ℓ₀) (hδ : cfg.δ ≤ 1 / 2) {k : ℕ} (hk1 : 1 ≤ k) :
+    (hδ : cfg.δ ≤ 1 / 2) {k : ℕ} (hk1 : 1 ≤ k) :
     let R := ((1 + (2 : ℝ) ^ (-cfg.r')) ^ k + (2 : ℝ) ^ ((k : ℝ) - k')) / (1 - cfg.δ) ^ (k - 1)
     walkProb (sigVertWalks cfg) ≤
       (m : ℝ) * Fintype.card S * (m + 1 : ℝ) * R ^ m * (2 : ℝ) ^ (-(k : ℝ) * cfg.ℓ₀) := by
   intro R
   have hden_pos : (0 : ℝ) < (Fintype.card X : ℝ) * (Fintype.card (Fin m → A) : ℝ) := by positivity
-  have hR_ge1 : 1 ≤ R := one_le_l2MomentRatio cfg.δ_nonneg hδ k
+  have hR_ge1 : 1 ≤ R := one_le_l2MomentRatio cfg.δ_nonneg (by linarith) k
   have hcard := card_le_sum_layer_state (sigVertWalks cfg)
     (fun i s => cfg.isSigVert (i.val + 1) s)
     (fun i s p => cfg.survives (i.val + 1) p.1 p.2 ∧ cfg.runPrefix p.1 p.2 (i.val + 1) = s)
@@ -242,7 +242,7 @@ private theorem prob_sigVertWalks_le [Nonempty A] [Nonempty X] {k' ℓ' : ℝ}
     _ ≤ ∑ _i : Fin m, ∑ _s : S, ((m + 1 : ℝ) * R ^ m * (2 : ℝ) ^ (-(k : ℝ) * cfg.ℓ₀)) := by
         refine Finset.sum_le_sum fun i _ => Finset.sum_le_sum fun s _ => ?_
         split_ifs with hsig
-        · have hv := cfg.vProb_le_of_isSigVert hExt hℓ1_def hℓ₀ hδ hk1 i.isLt hsig
+        · have hv := cfg.vProb_le_of_isSigVert hExt hℓ1_def hδ hk1 i.isLt hsig
           have hle1 : ((i.val + 1 : ℕ) + 1 : ℝ) ≤ (m + 1 : ℝ) := by
             exact_mod_cast Nat.succ_le_succ i.isLt
           exact hv.trans (mul_le_mul_of_nonneg_right
@@ -289,7 +289,7 @@ private theorem prob_layerEvent_le [Nonempty A] [Nonempty X]
       exact card_filter_prod_eq_sum (fun x samples =>
         (cfg.survives i.val x samples ∧ cfg.runPrefix x samples i.val = s) ∧ E i s x samples)
   exact hstep1.trans ((Finset.sum_le_sum fun i _ =>
-    sum_nonSigVert_layer_le cfg i.isLt.le (F i) hB (hzero i) (hpos i)).trans_eq (by simp))
+    sum_nonSigVert_layer_le cfg (F i) hB (hzero i) (hpos i)).trans_eq (by simp))
 
 open Classical in
 private theorem prob_sigValWalks_le [Nonempty A] [Nonempty X] :
@@ -318,14 +318,18 @@ private theorem prob_sigValWalks_le [Nonempty A] [Nonempty X] :
       · exact cfg.walkMass_eq_vProb_mul_post i.val s x
       · ring
     rw [hrew]
-    exact mul_le_mul_of_nonneg_left (cfg.sum_sigVal_post_le i.val s hvp_pos hsig) hvp_pos.le
+    exact mul_le_mul_of_nonneg_left (cfg.sum_sigVal_post_le i.val s hsig) hvp_pos.le
 
-private theorem l2_truncPost_div_le [Nonempty X] {ℓ_def : ℝ}
+private theorem l2_truncPost_div_le {ℓ_def : ℝ}
     (hℓ01 : 2 ≤ cfg.ℓ₁ - cfg.ℓ₀) (hℓdef : cfg.ℓ₀ + 1 ≤ ℓ_def)
     (t : ℕ) (s : S) (hpos : 0 < cfg.vProb t s) (hns : ¬ cfg.isSigVert t s) :
     let α := ∑ x : X, cfg.truncPost t s x
     (3 / 4 : ℝ) ≤ α ∧
       ∑ x : X, (cfg.truncPost t s x / α) ^ 2 ≤ (2 : ℝ) ^ ℓ_def / Fintype.card X := by
+  have : Nonempty X := by
+    by_contra hX
+    have := not_nonempty_iff.mp hX
+    simp [WalkConfig.vProb] at hpos
   intro α
   have hpow2 : (2 : ℝ) ^ (-(cfg.ℓ₁ - cfg.ℓ₀)) ≤ 1 / 4 := by real_log
   have hα_ge : (3 / 4 : ℝ) ≤ α := by linarith [cfg.sum_truncPost_ge t s hpos hns]
@@ -338,7 +342,7 @@ private theorem l2_truncPost_div_le [Nonempty X] {ℓ_def : ℝ}
   have hinv : (α ^ 2)⁻¹ ≤ 2 := by
     rw [inv_le_comm₀ (sq_pos_of_pos hα_pos) (by norm_num)]
     nlinarith
-  exact hsq.trans ((div_le_div_of_nonneg_right (cfg.post_l2_le_of_not_isSigVert hpos hns)
+  exact hsq.trans ((div_le_div_of_nonneg_right (cfg.post_l2_le_of_not_isSigVert hns)
     (sq_nonneg α)).trans (by real_log [hinv, hℓdef]))
 
 open Classical in
@@ -394,12 +398,13 @@ private theorem prob_badEdgeWalks_le [Nonempty A] [Nonempty X] {k' ℓ' : ℝ}
   intro i s _
   simp only [Finset.sum_div, WalkConfig.vProb, Finset.sum_mul]
   refine Finset.sum_congr rfl fun x _ => ?_
-  have hsp := WalkConfig.card_pi_split_pred i.isLt
+  have hsp := card_pi_split_pred i
     (fun samples => cfg.survives i.val x samples ∧ cfg.runPrefix x samples i.val = s)
     (fun a => cfg.isBadEdge i.val s a)
-    (fun s₁ s₂ heq => and_congr (cfg.survives_congr_lt x heq)
-      (by rw [cfg.runPrefix_congr_lt x heq]))
-  rw [Fin.eta] at hsp
+    (fun s₁ s₂ heq =>
+      have hlt : ∀ j : Fin m, j.val < i.val → s₁ j = s₂ j :=
+        fun j hj => heq j (Fin.ne_of_val_ne (Nat.ne_of_lt hj))
+      and_congr (cfg.survives_congr_lt x hlt) (by rw [cfg.runPrefix_congr_lt x hlt]))
   rw [show (#{samples : Fin m → A |
         (cfg.survives i.val x samples ∧ cfg.runPrefix x samples i.val = s) ∧
         cfg.isBadEdge i.val s (samples i)} : ℝ) = _ from by
@@ -440,14 +445,14 @@ private theorem prob_survWinWalks_le [Nonempty A] [Nonempty X] [DecidableEq X] (
     · simp only [hsig, not_false_eq_true, ↓reduceIte]
       exact (cfg.walkMass_eq_card_survives m le_rfl s (guess s)).symm
   rw [hdiv_eq]
-  refine sum_nonSigVert_layer_le cfg le_rfl (fun s => cfg.walkMass m s (guess s)) (by positivity)
+  refine sum_nonSigVert_layer_le cfg (fun s => cfg.walkMass m s (guess s)) (by positivity)
     (fun s _ hvp0 => by rw [cfg.walkMass_eq_vProb_mul_post m s (guess s), hvp0, zero_mul]) ?_
   intro s hsig hvp_pos
   rw [cfg.walkMass_eq_vProb_mul_post m s (guess s)]
   refine mul_le_mul_of_nonneg_left ?_ hvp_pos.le
   have hsq : cfg.post m s (guess s) ^ 2 ≤ (2 : ℝ) ^ cfg.ℓ₀ / Fintype.card X :=
     (Finset.single_le_sum (fun x _ => sq_nonneg _) (Finset.mem_univ (guess s))).trans
-      (cfg.post_l2_le_of_not_isSigVert hvp_pos hsig)
+      (cfg.post_l2_le_of_not_isSigVert hsig)
   rw [← show Real.sqrt ((2 : ℝ) ^ cfg.ℓ₀ / Fintype.card X) =
       (2 : ℝ) ^ (cfg.ℓ₀ / 2) / Real.sqrt (Fintype.card X) by real_log]
   exact Real.le_sqrt_of_sq_le hsq
@@ -479,7 +484,7 @@ private theorem succProb_le_master [Nonempty A] [Nonempty X] [DecidableEq X]
     (survWinWalks cfg guess)
   have h3 := walkProb_union_le (sigVertWalks cfg ∪ sigValWalks cfg) (badEdgeWalks cfg)
   have h4 := walkProb_union_le (sigVertWalks cfg) (sigValWalks cfg)
-  have hp1 := prob_sigVertWalks_le cfg hExt hℓ1_def hℓ₀ hδ hk1
+  have hp1 := prob_sigVertWalks_le cfg hExt hℓ1_def hδ hk1
   linarith [prob_sigValWalks_le cfg, prob_badEdgeWalks_le cfg hExt hℓ01 (by linarith),
     prob_survWinWalks_le cfg guess]
 
