@@ -246,8 +246,10 @@ Use `ComputableInSpaceWithOutput.computableInLogSpace` to turn a budget of `log�
 into `ComputableInLogSpace`. For a Boolean function within `s N`,
 `Cslib.Complexity.setOf_mem_DSPACE_of_computableInSpace` gives membership in `DSPACE enc s`.
 The [SpaceQueryLoop client](../../CslibFrontierTests/SpaceQueryLoop.lean) counts the ones of
-a word and decides majority. It uses `space` for the factor `2` because
-`ComputableInSpaceWithOutput.budget_const` accepts even a sublinear budget.
+a word and decides majority. Its `scan_inSpace` uses `queryLoop_of_invariant`. The count
+matches the prefix already read, and the number of remaining steps decreases with every
+query. It starts at the word length plus one because the final query reads past the end.
+This proof needs no formula for the state at round `j`.
 
 #### Run a routine on registers and input
 
@@ -269,7 +271,8 @@ The initial and body certificates already charge the registers they produce.
 The result is `fun a => r a (n a)` within `S a + B a + log₂ N`, with a constant independent
 of the number of rounds. The [SpaceStoredLoop client](../../CslibFrontierTests/SpaceStoredLoop.lean)
 computes the binary length of the number of ones in a word by calling the counting
-routine from `SpaceQueryLoop` in every round.
+routine from `SpaceQueryLoop` in every round. For `[true, false, true]`, the count is two.
+The loop tests powers 1, 2 and 4. It stops at 4 and returns the exponent 2.
 
 If the registers have no convenient closed form, use
 `ComputableInSpaceWithOutput.loopWith_of_invariant` from `InSpace.StoredLoop`.
@@ -351,7 +354,16 @@ For a recursive procedure, import [InSpace.Recursion](../../CslibFrontier/Comput
 
 Then state four things about every input `a`: the frames that occur (`Reach a`, which holds of `(init a, none)`), the value `val a c` that a reachable frame returns, a `rank a` that decreases from a calling frame to its callee and to its resumption, and a potential `need a`.
 
-The potential is at least `T` on a reachable frame; for a calling frame it is at least the encoded length of `saved`, one more unit and the need of the callee, and at least the need of its resumption. With frames of at most `F` bits and a depth that decreases by one per call, `need a c = (depth c + 1) * F` works; when the frames shrink along a chain of calls, let `need` be the sum of the sizes still to come.
+At each reachable frame `c`, bound the body budget `T (c, a)` by `need a c`. On a call,
+cover both the saved encoding plus a separator plus the child's need, and the need of the
+resumption. The two bounds apply at different times.
+
+For example, choose `F` to bound every reachable body budget and every saved encoding's
+length **plus one**. If depth drops on a call and never increases on resumption, use
+`need a c = (depth c + 1) * F`. The drop in depth pays for the saved
+frame and separator. A resumption can use the entire original budget. With shrinking frames, a sum
+of the remaining costs can give a tighter bound. Include each separator, and check the
+body and resumption bounds at every reachable frame even when later frames are smaller.
 
 The conclusion is `fun a => val a (init a, none)` within the budget `S a + B a + log₂ n`, where `B a` bounds the need of the first frame and the constant does not depend on the depth. The [SpaceRecursion client](../../CslibFrontierTests/SpaceRecursion.lean) evaluates the NAND tree over a word this way, in space `O(log² n)`.
 
