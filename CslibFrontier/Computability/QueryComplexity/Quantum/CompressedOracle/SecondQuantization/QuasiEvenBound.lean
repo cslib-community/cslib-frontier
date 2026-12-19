@@ -19,38 +19,30 @@ import Mathlib.Tactic.Ring
 /-!
 # Quasi-Even Condensate Sampling Upper Bound
 
-This module formalizes Section 8 of [Bostanci, Haferkamp, Nirkhe, and
-Zhandry][BostanciHaferkampNirkheZhandry2026]: any quantum state supported on the
-`(r, o)`-quasi-even condensate subspace `QEC_{(r, o)}` (with `o ≤ v / 4`) succeeds in guessing `v`
-distinct elements of the hidden multiset `S` with exponentially small probability.
+This module develops intermediate quasi-even condensate sampling machinery for the
+second-quantization compressed-oracle engine (`#18368`, Slice 1), formalizing steps after
+Section 8 and Theorem 8.1 of
+[Bostanci, Haferkamp, Nirkhe, and Zhandry][BostanciHaferkampNirkheZhandry2026]: any quantum state
+supported on the `(r, o)`-quasi-even condensate subspace `QEC_{(r, o)}` (with `o ≤ v / 4`)
+succeeds in guessing `v` distinct elements of the hidden multiset `S` with exponentially small
+probability.
 
 ## Main definitions
 
-* `Cslib.Quantum.CompressedOracle.SecondQuantization.annihilateTuple`,
-  `Cslib.Quantum.CompressedOracle.SecondQuantization.createTuple`: iterated `v`-boson annihilation
-  and creation matrices `a_{α₁} ⋯ a_{α_v}` and `a†_{α_v} ⋯ a†_{α₁}`.
-* `Cslib.Quantum.CompressedOracle.SecondQuantization.posNumProd`: momentum-basis representation
-  `U_H (n̂_{z₁} ⋯ n̂_{z_v}) U_H` of the product of position number operators.
-* `Cslib.Quantum.CompressedOracle.SecondQuantization.fockHalfDist`: half `ℓ₁`-distance
-  `∑_x (fockOcc u x - fockOcc w x)` between two `ℓ`-boson configurations.
+* `Cslib.Quantum.CompressedOracle.SecondQuantization.IsDistinctSample`: predicate stating that `v`
+  guesses are pairwise distinct and all belong to the multiset `s`.
+* `Cslib.Quantum.CompressedOracle.SecondQuantization.succProjAt`: position-basis success projector
+  on `Alg` for a fixed multiset `s`.
 * `Cslib.Quantum.CompressedOracle.SecondQuantization.succProj`: position-basis success projector
-  `Π_succ` checking that the algorithm's `v` guesses are distinct and all belong to `S`.
+  `Π_succ` on `Alg × Sym (BitString n) ℓ` checking `IsDistinctSample`.
 
 ## Main results
 
-* `Cslib.Quantum.CompressedOracle.SecondQuantization.norm_posNumProd_apply_le`,
-  `Cslib.Quantum.CompressedOracle.SecondQuantization.posNumProd_apply_eq_zero_of_lt`:
-  matrix-entry decay bound for `n̂_{z₁} ⋯ n̂_{z_v}` in the momentum Fock basis
-  ([BostanciHaferkampNirkheZhandry2026], Claim 8.1).
-* `Cslib.Quantum.CompressedOracle.SecondQuantization.card_qec_halfDist_le`:
-  combinatorial count of `(r, o)`-QEC configurations at `ℓ₁`-distance `2 d` from a fixed
-  `(r, o)`-QEC configuration ([BostanciHaferkampNirkheZhandry2026], Claim 8.2).
-* `Cslib.Quantum.CompressedOracle.SecondQuantization.normBound_qec_posNumProd`:
-  operator norm bound `‖QEC_{(r, o)} (n̂_{z₁} ⋯ n̂_{z_v}) QEC_{(r, o)}‖_op`
-  ([BostanciHaferkampNirkheZhandry2026], Lemma 8.1).
-* `Cslib.Quantum.CompressedOracle.SecondQuantization.normBound_qec_succProj`:
-  sampling success probability upper bound on quasi-even condensates
-  ([BostanciHaferkampNirkheZhandry2026], Theorem 8.1).
+* `Cslib.Quantum.CompressedOracle.SecondQuantization.card_support_condensate_le`: support-size
+  bound `|supp(s)| ≤ r + 1` for an `r`-condensate `s`.
+* `Cslib.Quantum.CompressedOracle.SecondQuantization.normBound_qec_succProj`: intermediate step
+  (after [BostanciHaferkampNirkheZhandry2026], Theorem 8.1) bounding the operator norm of the
+  momentum-basis success projector restricted to `QEC_{(r, o)}`.
 
 ## References
 
@@ -62,8 +54,28 @@ public section
 
 namespace Cslib.Quantum.CompressedOracle.SecondQuantization
 
-open Finset Matrix Cslib.Quantum Cslib.BitString
+open Finset Matrix Cslib.Quantum Cslib.Quantum.CompressedOracle Cslib.BitString
 open scoped BigOperators Kronecker InnerProductSpace
+
+private theorem normBound_of_hermitian_inner_le {ι : Type*} [Fintype ι] [DecidableEq ι]
+    {Q : Matrix ι ι ℂ} (hQ : Q.IsHermitian) {B : ℝ} (hB : 0 ≤ B)
+    (hinner : ∀ φ : EuclideanSpace ℂ ι,
+      0 ≤ (inner ℂ φ (Q.toEuclideanLin φ)).re ∧
+      (inner ℂ φ (Q.toEuclideanLin φ)).re ≤ B * ‖φ‖ ^ 2) :
+    NormBound Q B := by
+  have heig (i : ι) : |hQ.eigenvalues i| ≤ B := by
+    let v : EuclideanSpace ℂ ι := hQ.eigenvectorBasis i
+    have hv1 : ‖v‖ = 1 := hQ.eigenvectorBasis.orthonormal.1 i
+    have hv_eq : (inner ℂ v (Q.toEuclideanLin v)).re = hQ.eigenvalues i := by
+      rw [EuclideanSpace.inner_eq_star_dotProduct, dotProduct_comm]
+      simpa only [Matrix.toLpLin_apply, WithLp.ofLp_toLp, RCLike.re_to_complex, v] using
+        (hQ.eigenvalues_eq i).symm
+    have hbi := hinner v
+    rw [hv_eq, hv1, one_pow, mul_one] at hbi
+    rw [abs_of_nonneg hbi.1]
+    exact hbi.2
+  have hcfc := normBound_cfc_of_abs_le hQ hB (f := id) heig
+  rwa [cfc_id ℝ Q hQ.isSelfAdjoint] at hcfc
 
 /-! ### Iterated creation/annihilation tuples and position number products -/
 
@@ -72,22 +84,17 @@ section AnnihilateTuple
 variable {X : Type*}
 
 /-- Iterated `v`-boson annihilation operator `a_{α₀} ⋯ a_{α_{v-1}}` mapping `m+v` to `m` bosons. -/
-@[expose] noncomputable def annihilateTuple [Fintype X] [DecidableEq X] (m : ℕ) :
+private noncomputable def annihilateTuple [Fintype X] [DecidableEq X] (m : ℕ) :
     (v : ℕ) → (Fin v → X) → Matrix (Sym X m) (Sym X (m + v)) ℂ
   | 0, _ => 1
   | v + 1, α => annihilateTuple m v (Fin.init α) * annihilateOp (m + v) (α (Fin.last v))
 
 /-- Iterated `v`-boson creation operator `a†_{α_{v-1}} ⋯ a†_{α₀} = (annihilateTuple m v α)ᴴ`. -/
-@[expose] noncomputable def createTuple [Fintype X] [DecidableEq X] (m v : ℕ) (α : Fin v → X) :
+private noncomputable def createTuple [Fintype X] [DecidableEq X] (m v : ℕ) (α : Fin v → X) :
     Matrix (Sym X (m + v)) (Sym X m) ℂ :=
   (annihilateTuple m v α)ᴴ
 
-@[simp]
-theorem createTuple_conjTranspose [Fintype X] [DecidableEq X] (m v : ℕ) (α : Fin v → X) :
-    (createTuple m v α)ᴴ = annihilateTuple m v α :=
-  conjTranspose_conjTranspose _
-
-theorem annihilateTuple_succ [Fintype X] [DecidableEq X] (m v : ℕ) (α : Fin (v + 1) → X) :
+private theorem annihilateTuple_succ [Fintype X] [DecidableEq X] (m v : ℕ) (α : Fin (v + 1) → X) :
     annihilateTuple m (v + 1) α =
       annihilateTuple m v (Fin.init α) * annihilateOp (m + v) (α (Fin.last v)) := rfl
 
@@ -104,8 +111,7 @@ private theorem tupleToSym_succ {v : ℕ} (α : Fin (v + 1) → X) :
   rw [heq] at h
   rw [h, Sym.coe_cons]
 
-/-- Nonzero entries of `annihilateTuple m v α` connect `w` to `s'` only when `w = s' + α`. -/
-theorem annihilateTuple_apply_ne_zero [Fintype X] [DecidableEq X] (m : ℕ) :
+private theorem annihilateTuple_apply_ne_zero [Fintype X] [DecidableEq X] (m : ℕ) :
     ∀ {v : ℕ} (α : Fin v → X) (s' : Sym X m) (w : Sym X (m + v)),
       annihilateTuple m v α s' w ≠ 0 →
         (w : Multiset X) = (s' : Multiset X) + (tupleToSym α : Multiset X)
@@ -130,31 +136,40 @@ theorem annihilateTuple_apply_ne_zero [Fintype X] [DecidableEq X] (m : ℕ) :
     have ih := annihilateTuple_apply_ne_zero m (Fin.init α) s' u h1
     rw [hw, Sym.coe_cons, ih, tupleToSym_succ, Multiset.add_cons]
 
-/-- Entrywise magnitude bound: `‖(annihilateTuple m v α) s' w‖ ≤ ∏ i, √(fockOcc w (α i))`. -/
-theorem norm_annihilateTuple_apply_le [Fintype X] [DecidableEq X] (m : ℕ) :
+private theorem sum_mul_annihilateOp_eq [Fintype X] [DecidableEq X] {m : ℕ}
+    (f : Sym X m → ℂ) (x : X) (w : Sym X (m + 1)) :
+    ∑ u' : Sym X m, f u' * annihilateOp m x u' w =
+      if hmem : x ∈ w then
+        f (w.erase x hmem) * (Real.sqrt ((fockOcc (w.erase x hmem) x + 1 : ℕ) : ℝ) : ℂ)
+      else 0 := by
+  by_cases hmem : x ∈ w
+  · rw [dite_eq_left hmem]
+    set u : Sym X m := w.erase x hmem
+    rw [Finset.sum_eq_single u]
+    · simp [annihilateOp_apply, u, Sym.cons_erase hmem]
+    · intro u' _ hu'
+      have hne : w ≠ x ::ₛ u' := fun h => hu' (by
+        apply Sym.coe_injective
+        rw [Sym.coe_erase, h, Sym.coe_cons, Multiset.erase_cons_head])
+      simp [annihilateOp_apply, hne]
+    · simp
+  · rw [dite_eq_right hmem]
+    refine Finset.sum_eq_zero fun u' _ => ?_
+    have hne : w ≠ x ::ₛ u' := fun h => hmem (h ▸ Sym.mem_cons_self _ _)
+    simp [annihilateOp_apply, hne]
+
+private theorem norm_annihilateTuple_apply_le [Fintype X] [DecidableEq X] (m : ℕ) :
     ∀ {v : ℕ} (α : Fin v → X) (s' : Sym X m) (w : Sym X (m + v)),
       ‖annihilateTuple m v α s' w‖ ≤ ∏ i : Fin v, Real.sqrt (fockOcc w (α i) : ℝ)
   | 0, _, s', w => by
     rw [annihilateTuple, Matrix.one_apply, Fin.prod_univ_zero]
     split_ifs <;> simp
   | v + 1, α, s', w => by
-    rw [annihilateTuple_succ, Matrix.mul_apply, Fin.prod_univ_castSucc]
+    rw [annihilateTuple_succ, Matrix.mul_apply, Fin.prod_univ_castSucc, sum_mul_annihilateOp_eq]
     by_cases hmem : α (Fin.last v) ∈ w
-    · set u : Sym X (m + v) := w.erase (α (Fin.last v)) hmem
-      have hsum :
-          ∑ u' : Sym X (m + v),
-            annihilateTuple m v (Fin.init α) s' u' * annihilateOp (m + v) (α (Fin.last v)) u' w =
-          annihilateTuple m v (Fin.init α) s' u *
-            (Real.sqrt ((fockOcc u (α (Fin.last v)) + 1 : ℕ) : ℝ) : ℂ) := by
-        rw [Finset.sum_eq_single u]
-        · simp [annihilateOp_apply, u, Sym.cons_erase hmem]
-        · intro u' _ hu'
-          have hne : w ≠ α (Fin.last v) ::ₛ u' := fun h => hu' (by
-            apply Sym.coe_injective
-            rw [Sym.coe_erase, h, Sym.coe_cons, Multiset.erase_cons_head])
-          simp [annihilateOp_apply, hne]
-        · simp
-      rw [hsum, norm_mul, Complex.norm_real, Real.norm_of_nonneg (Real.sqrt_nonneg _)]
+    · rw [dite_eq_left hmem, norm_mul, Complex.norm_real,
+        Real.norm_of_nonneg (Real.sqrt_nonneg _)]
+      set u : Sym X (m + v) := w.erase (α (Fin.last v)) hmem
       have hf_last : fockOcc u (α (Fin.last v)) + 1 = fockOcc w (α (Fin.last v)) := by
         have hpos := fockOcc_pos_iff_mem.mpr hmem
         rw [fockOcc_erase hmem]; simp; omega
@@ -167,17 +182,9 @@ theorem norm_annihilateTuple_apply_le [Fintype X] [DecidableEq X] (m : ℕ) :
       exact mul_le_mul_of_nonneg_right
         ((norm_annihilateTuple_apply_le m (Fin.init α) s' u).trans hprod_le)
         (Real.sqrt_nonneg _)
-    · have hzero :
-          ∑ u' : Sym X (m + v),
-            annihilateTuple m v (Fin.init α) s' u' * annihilateOp (m + v) (α (Fin.last v)) u' w =
-          0 := by
-        refine Finset.sum_eq_zero fun u' _ => ?_
-        have hne : w ≠ α (Fin.last v) ::ₛ u' := fun h => hmem (h ▸ Sym.mem_cons_self _ _)
-        simp [annihilateOp_apply, hne]
-      rw [hzero, norm_zero]
+    · rw [dite_eq_right hmem, norm_zero]
       exact mul_nonneg (Finset.prod_nonneg fun _ _ => Real.sqrt_nonneg _) (Real.sqrt_nonneg _)
 
-/-- Exact entry formula for `annihilateTuple m v z` when `z : Fin v → X` is injective. -/
 private theorem annihilateTuple_apply_of_injective [Fintype X] [DecidableEq X] (m : ℕ) :
     ∀ {v : ℕ} {z : Fin v → X}, Function.Injective z →
       ∀ (s' : Sym X m) (w : Sym X (m + v)),
@@ -195,25 +202,13 @@ private theorem annihilateTuple_apply_of_injective [Fintype X] [DecidableEq X] (
     · have hne : (w : Multiset X) ≠ (s' : Multiset X) := fun h => hsw (Sym.coe_injective h).symm
       simp [hsw, hne]
   | v + 1, z, hz, s', w => by
-    rw [annihilateTuple_succ, Matrix.mul_apply]
+    rw [annihilateTuple_succ, Matrix.mul_apply, sum_mul_annihilateOp_eq]
     have hz_init : Function.Injective (Fin.init z) := fun i j hij =>
       Fin.castSucc_inj.mp (hz hij)
     by_cases hmem : z (Fin.last v) ∈ w
-    · set u : Sym X (m + v) := w.erase (z (Fin.last v)) hmem
-      have hsum :
-          ∑ u' : Sym X (m + v),
-            annihilateTuple m v (Fin.init z) s' u' * annihilateOp (m + v) (z (Fin.last v)) u' w =
-          annihilateTuple m v (Fin.init z) s' u *
-            (Real.sqrt ((fockOcc u (z (Fin.last v)) + 1 : ℕ) : ℝ) : ℂ) := by
-        rw [Finset.sum_eq_single u]
-        · simp [annihilateOp_apply, u, Sym.cons_erase hmem]
-        · intro u' _ hu'
-          have hne : w ≠ z (Fin.last v) ::ₛ u' := fun h => hu' (by
-            apply Sym.coe_injective
-            rw [Sym.coe_erase, h, Sym.coe_cons, Multiset.erase_cons_head])
-          simp [annihilateOp_apply, hne]
-        · simp
-      rw [hsum, annihilateTuple_apply_of_injective m hz_init s' u]
+    · rw [dite_eq_left hmem]
+      set u : Sym X (m + v) := w.erase (z (Fin.last v)) hmem
+      rw [annihilateTuple_apply_of_injective m hz_init s' u]
       have hiff : (u : Multiset X) = (s' : Multiset X) + (tupleToSym (Fin.init z) : Multiset X) ↔
           (w : Multiset X) = (s' : Multiset X) + (tupleToSym z : Multiset X) := by
         rw [tupleToSym_succ, Multiset.add_cons]
@@ -239,22 +234,15 @@ private theorem annihilateTuple_apply_of_injective [Fintype X] [DecidableEq X] (
           rw [hf]
       · rw [ite_eq_right hu, Complex.ofReal_zero, zero_mul,
           ite_eq_right (fun hw => hu (hiff.mpr hw)), Complex.ofReal_zero]
-    · have hzero :
-          ∑ u' : Sym X (m + v),
-            annihilateTuple m v (Fin.init z) s' u' * annihilateOp (m + v) (z (Fin.last v)) u' w =
-          0 := by
-        refine Finset.sum_eq_zero fun u' _ => ?_
-        have hne : w ≠ z (Fin.last v) ::ₛ u' := fun h => hmem (h ▸ Sym.mem_cons_self _ _)
-        simp [annihilateOp_apply, hne]
+    · rw [dite_eq_right hmem]
       have hnc : ¬((w : Multiset X) = (s' : Multiset X) + (tupleToSym z : Multiset X)) := by
         intro hw
         apply hmem
         rw [← Sym.mem_coe, hw, tupleToSym_succ, Multiset.add_cons]
         exact Multiset.mem_cons_self _ _
-      rw [hzero, ite_eq_right hnc, Complex.ofReal_zero]
+      rw [ite_eq_right hnc, Complex.ofReal_zero]
 
-/-- For injective `z : Fin v → X`, `a†_{z_v} ⋯ a†_{z₁} a_{z₁} ⋯ a_{z_v} = ∏_i n_{z_i}`. -/
-theorem createTuple_mul_annihilateTuple_of_injective [Fintype X] [DecidableEq X] (m : ℕ)
+private theorem createTuple_mul_annihilateTuple_of_injective [Fintype X] [DecidableEq X] (m : ℕ)
     {v : ℕ} {z : Fin v → X} (hz : Function.Injective z) :
     createTuple m v z * annihilateTuple m v z =
       diagonal fun s : Sym X (m + v) => ∏ i : Fin v, (fockOcc s (z i) : ℂ) := by
@@ -343,8 +331,7 @@ theorem createTuple_mul_annihilateTuple_of_injective [Fintype X] [DecidableEq X]
       hts (Sym.coe_injective (h1.trans h2.symm))
     simp [hnc]
 
-/-- Hadamard conjugation of `annihilateTuple m v z`. -/
-theorem fockHadamard_mul_annihilateTuple_mul_fockHadamard (n m : ℕ) :
+private theorem fockHadamard_mul_annihilateTuple_mul_fockHadamard (n m : ℕ) :
     ∀ {v : ℕ} (z : Fin v → BitString n),
       fockHadamard n m * annihilateTuple m v z * fockHadamard n (m + v) =
         ∑ β : Fin v → BitString n,
@@ -398,15 +385,13 @@ theorem fockHadamard_mul_annihilateTuple_mul_fockHadamard (n m : ℕ) :
     simp only [e, Equiv.coe_fn_mk, annihilateTuple_succ, Fin.init_snoc, Fin.snoc_last,
       Fin.prod_univ_castSucc, Fin.snoc_castSucc]
 
-/-- Momentum-basis representation `U_H (n̂_{z₁} ⋯ n̂_{z_v}) U_H` of the product of position
-number operators on `Sym (BitString n) ℓ`. -/
-@[expose] noncomputable def posNumProd (n ℓ v : ℕ) (z : Fin v → BitString n) :
+private noncomputable def posNumProd (n ℓ v : ℕ) (z : Fin v → BitString n) :
     Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ :=
   fockHadamard n ℓ *
     (diagonal fun s : Sym (BitString n) ℓ => ∏ i : Fin v, (fockOcc s (z i) : ℂ)) *
     fockHadamard n ℓ
 
-theorem posNumProd_isHermitian (n ℓ v : ℕ) (z : Fin v → BitString n) :
+private theorem posNumProd_isHermitian (n ℓ v : ℕ) (z : Fin v → BitString n) :
     (posNumProd n ℓ v z).IsHermitian := by
   rw [Matrix.IsHermitian, posNumProd, conjTranspose_mul, conjTranspose_mul,
     (fockHadamard_isHermitian n ℓ).eq, diagonal_conjTranspose, Matrix.mul_assoc]
@@ -415,7 +400,7 @@ theorem posNumProd_isHermitian (n ℓ v : ℕ) (z : Fin v → BitString n) :
   funext s
   simp only [Pi.star_apply, star_prod, star_natCast]
 
-theorem posNumProd_eq_zero_of_lt (n ℓ v : ℕ) {z : Fin v → BitString n}
+private theorem posNumProd_eq_zero_of_lt (n ℓ v : ℕ) {z : Fin v → BitString n}
     (hz : Function.Injective z) (hlt : ℓ < v) : posNumProd n ℓ v z = 0 := by
   have hdiag :
       (diagonal fun s : Sym (BitString n) ℓ => ∏ i : Fin v, (fockOcc s (z i) : ℂ)) = 0 := by
@@ -441,8 +426,7 @@ theorem posNumProd_eq_zero_of_lt (n ℓ v : ℕ) {z : Fin v → BitString n}
     · rfl
   rw [posNumProd, hdiag, Matrix.mul_zero, Matrix.zero_mul]
 
-/-- Expansion of `posNumProd n (m + v) v z` into momentum creation and annihilation operators. -/
-theorem posNumProd_eq_sum_create_annihilate (n m v : ℕ) {z : Fin v → BitString n}
+private theorem posNumProd_eq_sum_create_annihilate (n m v : ℕ) {z : Fin v → BitString n}
     (hz : Function.Injective z) :
     posNumProd n (m + v) v z =
       ∑ α : Fin v → BitString n, ∑ β : Fin v → BitString n,
@@ -489,13 +473,11 @@ end AnnihilateTuple
 
 section EntryDecay
 
-/-- Half `ℓ₁`-distance `d(u, w) = ∑_x (fockOcc u x - fockOcc w x)` between two `ℓ`-boson
-configurations. -/
-@[expose] def fockHalfDist {X : Type*} [Fintype X] [DecidableEq X] {ℓ : ℕ}
+private def fockHalfDist {X : Type*} [Fintype X] [DecidableEq X] {ℓ : ℕ}
     (u w : Sym X ℓ) : ℕ :=
   ∑ x : X, (fockOcc u x - fockOcc w x)
 
-theorem fockHalfDist_symm {X : Type*} [Fintype X] [DecidableEq X] {ℓ : ℕ} (u w : Sym X ℓ) :
+private theorem fockHalfDist_symm {X : Type*} [Fintype X] [DecidableEq X] {ℓ : ℕ} (u w : Sym X ℓ) :
     fockHalfDist u w = fockHalfDist w u := by
   have h1 : ∀ x : X, (fockOcc u x - fockOcc w x) + fockOcc w x =
       (fockOcc w x - fockOcc u x) + fockOcc u x := fun x => by omega
@@ -506,7 +488,7 @@ theorem fockHalfDist_symm {X : Type*} [Fintype X] [DecidableEq X] {ℓ : ℕ} (u
   rw [sum_fockOcc, sum_fockOcc] at hsum
   omega
 
-theorem sum_nonZero_abs_diff_ge_fockHalfDist {n ℓ : ℕ} (u w : Sym (BitString n) ℓ) :
+private theorem sum_nonZero_abs_diff_ge_fockHalfDist {n ℓ : ℕ} (u w : Sym (BitString n) ℓ) :
     fockHalfDist u w ≤
       ∑ x ∈ univ.erase (0 : BitString n),
         ((fockOcc u x - fockOcc w x) + (fockOcc w x - fockOcc u x)) := by
@@ -519,38 +501,24 @@ theorem sum_nonZero_abs_diff_ge_fockHalfDist {n ℓ : ℕ} (u w : Sym (BitString
     (fun x : BitString n => (fockOcc u x - fockOcc w x) + (fockOcc w x - fockOcc u x))
     (mem_univ (0 : BitString n))
   rw [htot] at hsplit
+  have hdiff (a b : Sym (BitString n) ℓ) :
+      fockOcc a 0 - fockOcc b 0 ≤
+        ∑ x ∈ univ.erase (0 : BitString n), (fockOcc b x - fockOcc a x) := by
+    have hle : ∑ x ∈ univ.erase (0 : BitString n), fockOcc b x ≤
+        ∑ x ∈ univ.erase (0 : BitString n), fockOcc a x +
+          ∑ x ∈ univ.erase (0 : BitString n), (fockOcc b x - fockOcc a x) := by
+      rw [← Finset.sum_add_distrib]
+      exact Finset.sum_le_sum fun x _ => by omega
+    rw [sum_nonZero_fockOcc, sum_nonZero_fockOcc, nonZeroOcc_eq, nonZeroOcc_eq] at hle
+    have hle1 := fockOcc_le a 0
+    have hle2 := fockOcc_le b 0
+    omega
   have h0_le :
       (fockOcc u 0 - fockOcc w 0) + (fockOcc w 0 - fockOcc u 0) ≤
         ∑ x ∈ univ.erase (0 : BitString n),
           ((fockOcc u x - fockOcc w x) + (fockOcc w x - fockOcc u x)) := by
-    have hu := sum_nonZero_fockOcc n ℓ u
-    have hw := sum_nonZero_fockOcc n ℓ w
-    have hdiff1 : fockOcc u 0 - fockOcc w 0 ≤
-        ∑ x ∈ univ.erase (0 : BitString n), (fockOcc w x - fockOcc u x) := by
-      have hsub : ∀ x : BitString n, fockOcc w x ≤ fockOcc u x + (fockOcc w x - fockOcc u x) :=
-        fun _ => by omega
-      have hle : ∑ x ∈ univ.erase (0 : BitString n), fockOcc w x ≤
-          ∑ x ∈ univ.erase (0 : BitString n), fockOcc u x +
-            ∑ x ∈ univ.erase (0 : BitString n), (fockOcc w x - fockOcc u x) := by
-        rw [← Finset.sum_add_distrib]
-        exact Finset.sum_le_sum fun x _ => hsub x
-      rw [hu, hw] at hle
-      have hle1 := fockOcc_le u 0
-      have hle2 := fockOcc_le w 0
-      unfold nonZeroOcc at hle; omega
-    have hdiff2 : fockOcc w 0 - fockOcc u 0 ≤
-        ∑ x ∈ univ.erase (0 : BitString n), (fockOcc u x - fockOcc w x) := by
-      have hsub : ∀ x : BitString n, fockOcc u x ≤ fockOcc w x + (fockOcc u x - fockOcc w x) :=
-        fun _ => by omega
-      have hle : ∑ x ∈ univ.erase (0 : BitString n), fockOcc u x ≤
-          ∑ x ∈ univ.erase (0 : BitString n), fockOcc w x +
-            ∑ x ∈ univ.erase (0 : BitString n), (fockOcc u x - fockOcc w x) := by
-        rw [← Finset.sum_add_distrib]
-        exact Finset.sum_le_sum fun x _ => hsub x
-      rw [hu, hw] at hle
-      have hle1 := fockOcc_le u 0
-      have hle2 := fockOcc_le w 0
-      unfold nonZeroOcc at hle; omega
+    have hdiff1 := hdiff u w
+    have hdiff2 := hdiff w u
     rw [Finset.sum_add_distrib]
     by_cases hcmp : fockOcc u 0 ≤ fockOcc w 0
     · have : fockOcc u 0 - fockOcc w 0 = 0 := Nat.sub_eq_zero_of_le hcmp
@@ -581,9 +549,7 @@ theorem card_support_condensate_le {n ℓ r : ℕ} {s : Sym (BitString n) ℓ}
       _ ≤ r := hs
   finset_card
 
-/-- For an `r`-condensate `s` of `ℓ` bosons and any `v`-tuple `γ`, the product of square-root
-occupations is bounded by `√r^k * √ℓ^(v - k)` where `k` counts nonzero entries of `γ`. -/
-theorem prod_sqrt_fockOcc_condensate_le {n ℓ v r : ℕ} {s : Sym (BitString n) ℓ}
+private theorem prod_sqrt_fockOcc_condensate_le {n ℓ v r : ℕ} {s : Sym (BitString n) ℓ}
     (hs : IsCondensate n ℓ r s) (γ : Fin v → BitString n) :
     ∏ i : Fin v, Real.sqrt (fockOcc s (γ i) : ℝ) ≤
       (Real.sqrt (r : ℝ)) ^ (univ.filter fun i : Fin v => γ i ≠ 0).card *
@@ -608,9 +574,8 @@ theorem prod_sqrt_fockOcc_condensate_le {n ℓ v r : ℕ} {s : Sym (BitString n)
           (fun i : Fin v => γ i ≠ 0)
         rw [card_univ, Fintype.card_fin] at hc; omega
 
-/-- Algebraic monotonicity collapsing a product of `√r` and `√ℓ` condensate occupation factors
-to `ℓ^v * (√(r / ℓ))^d` whenever `r ≤ ℓ`, `v ≤ ℓ`, and `d ≤ kα + kβ` with `kα, kβ ≤ v`. -/
-theorem sqrt_ratio_condensate_prod_le {ℓ v r d kα kβ : ℕ} (hrℓ : r ≤ ℓ) (hvℓ : v ≤ ℓ) (hdv : d ≤ v)
+private theorem sqrt_ratio_condensate_prod_le {ℓ v r d kα kβ : ℕ}
+    (hrℓ : r ≤ ℓ) (hvℓ : v ≤ ℓ) (hdv : d ≤ v)
     (hdk : d ≤ kα + kβ) (hkα : kα ≤ v) (hkβ : kβ ≤ v) :
     (Real.sqrt (r : ℝ)) ^ kα * (Real.sqrt (ℓ : ℝ)) ^ (v - kα) *
         ((Real.sqrt (r : ℝ)) ^ kβ * (Real.sqrt (ℓ : ℝ)) ^ (v - kβ)) ≤
@@ -649,9 +614,7 @@ theorem sqrt_ratio_condensate_prod_le {ℓ v r d kα kβ : ℕ} (hrℓ : r ≤ �
             rw [pow_mul, Real.sq_sqrt hposR.le]
           rw [h2v, mul_right_comm, mul_assoc, ← pow_add, Nat.add_sub_of_le (by omega), mul_comm]
 
-/-- Bound on a single term `‖(createTuple m v α * annihilateTuple m v β) u w‖` for
-`r`-condensates `u, w` at half-distance `d` (`r ≤ m + v`). -/
-theorem norm_createTuple_mul_annihilateTuple_apply_le {n m v r : ℕ}
+private theorem norm_createTuple_mul_annihilateTuple_apply_le {n m v r : ℕ}
     {u w : Sym (BitString n) (m + v)} (hu : IsCondensate n (m + v) r u)
     (hw : IsCondensate n (m + v) r w) (hrℓ : r ≤ m + v)
     (α β : Fin v → BitString n) :
@@ -730,8 +693,7 @@ theorem norm_createTuple_mul_annihilateTuple_apply_le {n m v r : ℕ}
         ((Finset.card_filter_le _ _).trans (by simp)))
     exact ⟨hnorm, fun _ => ⟨hd_le_v, hβmem, hbal⟩⟩
 
-/-- At most `v!` tuples `α : Fin v → X` have the same underlying multiset `tupleToSym α = s`. -/
-theorem card_symFiber_le_factorial {X : Type*} [Fintype X] [DecidableEq X] {v : ℕ}
+private theorem card_symFiber_le_factorial {X : Type*} [Fintype X] [DecidableEq X] {v : ℕ}
     (s : Sym X v) : (symFiber s).card ≤ Nat.factorial v := by
   obtain ⟨α, hα⟩ := symFiber_nonempty s
   have hsub : symFiber s ⊆ univ.image fun π : Equiv.Perm (Fin v) => α ∘ π := by
@@ -744,9 +706,7 @@ theorem card_symFiber_le_factorial {X : Type*} [Fintype X] [DecidableEq X] {v : 
     _ ≤ (univ : Finset (Equiv.Perm (Fin v))).card := Finset.card_image_le
     _ = Nat.factorial v := by rw [card_univ, Fintype.card_perm, Fintype.card_fin]
 
-/-- **Claim 8.1 (zero beyond distance `2 v`)**: `posNumProd n ℓ v z u w = 0` whenever
-`v < fockHalfDist u w` ([BostanciHaferkampNirkheZhandry2026], Claim 8.1). -/
-theorem posNumProd_apply_eq_zero_of_lt {n ℓ v r : ℕ} {z : Fin v → BitString n}
+private theorem posNumProd_apply_eq_zero_of_lt {n ℓ v r : ℕ} {z : Fin v → BitString n}
     (hz : Function.Injective z) {u w : Sym (BitString n) ℓ}
     (hu : IsCondensate n ℓ r u) (hw : IsCondensate n ℓ r w) (hrℓ : r ≤ ℓ)
     (hgt : v < fockHalfDist u w) : posNumProd n ℓ v z u w = 0 := by
@@ -764,8 +724,7 @@ theorem posNumProd_apply_eq_zero_of_lt {n ℓ v r : ℕ} {z : Fin v → BitStrin
       omega
     rw [h0, mul_zero]
 
-/-- Norm of a product of `v` paired Hadamard entries equals `(2^n)⁻¹ ^ v`. -/
-theorem norm_prod_hadamardN_pair (n v : ℕ) (z α β : Fin v → BitString n) :
+private theorem norm_prod_hadamardN_pair (n v : ℕ) (z α β : Fin v → BitString n) :
     ‖∏ i : Fin v, hadamardN n (z i) (α i) * hadamardN n (z i) (β i)‖ = ((2 : ℝ) ^ n)⁻¹ ^ v := by
   rw [norm_prod]
   have h1 (i : Fin v) :
@@ -775,10 +734,7 @@ theorem norm_prod_hadamardN_pair (n v : ℕ) (z α β : Fin v → BitString n) :
     rw [← mul_inv, Real.mul_self_sqrt (by positivity)]
   simp_rw [norm_mul, h1, Finset.prod_const, card_univ, Fintype.card_fin]
 
-/-- **Claim 8.1 (entrywise decay bound)**: for `r`-condensates `u, w` (`r ≤ ℓ`) and injective `z`,
-`‖posNumProd n ℓ v z u w‖ ≤ v! (r + 1)^v (ℓ / 2^n)^v (√(r / ℓ))^d`
-([BostanciHaferkampNirkheZhandry2026], Claim 8.1). -/
-theorem norm_posNumProd_apply_le {n ℓ v r : ℕ} {z : Fin v → BitString n}
+private theorem norm_posNumProd_apply_le {n ℓ v r : ℕ} {z : Fin v → BitString n}
     (hz : Function.Injective z) {u w : Sym (BitString n) ℓ}
     (hu : IsCondensate n ℓ r u) (hw : IsCondensate n ℓ r w) (hrℓ : r ≤ ℓ) :
     ‖posNumProd n ℓ v z u w‖ ≤
@@ -882,9 +838,7 @@ end EntryDecay
 
 section QECCounting
 
-/-- Number of functions `f : X → Fin (M + 1)` supported on `S` with sum `d ≤ M` is at most
-`|S|^d`. -/
-theorem card_supported_sum_eq_le {X : Type*} [Fintype X] [DecidableEq X]
+private theorem card_supported_sum_eq_le {X : Type*} [Fintype X] [DecidableEq X]
     (S : Finset X) (M d : ℕ) (hdM : d ≤ M) :
     (univ.filter fun f : X → Fin (M + 1) =>
       (∀ x, 0 < (f x).val → x ∈ S) ∧ ∑ x : X, (f x).val = d).card ≤
@@ -930,9 +884,7 @@ theorem card_supported_sum_eq_le {X : Type*} [Fintype X] [DecidableEq X]
     _ ≤ (univ : Finset (Fin d → S)).card := Finset.card_image_le
     _ = S.card ^ d := by rw [card_univ, Fintype.card_fun, Fintype.card_coe, Fintype.card_fin]
 
-/-- For two `o`-quasi-even configurations `u, w : Sym (BitString n) ℓ`, the total number of modes
-(including `0`) where `fockOcc u x` and `fockOcc w x` have different parity is at most `2 * o`. -/
-theorem card_odd_diff_le_two_mul {n ℓ o : ℕ} {u w : Sym (BitString n) ℓ}
+private theorem card_odd_diff_le_two_mul {n ℓ o : ℕ} {u w : Sym (BitString n) ℓ}
     (hu : IsQuasiEven n ℓ o u) (hw : IsQuasiEven n ℓ o w) :
     (univ.filter fun x : BitString n => Odd (fockOcc u x + fockOcc w x)).card ≤ 2 * o := by
   let A := univ.filter fun x : BitString n => x ≠ 0 ∧ Odd (fockOcc u x)
@@ -985,9 +937,7 @@ theorem card_odd_diff_le_two_mul {n ℓ o : ℕ} {u w : Sym (BitString n) ℓ}
       · simp [hx]
     rw [hsplit]; omega
 
-/-- Number of function pairs `(a, b)` on `BitString n` with sums `(d - k) / 2` and `k` (`k ≤ 2 o`,
-`k ≤ d`) is at most `(2^n)^(d / 2 + o)`. -/
-theorem card_pair_sum_eq_le (n o d k : ℕ) (hko : k ≤ 2 * o) (hkd : k ≤ d) :
+private theorem card_pair_sum_eq_le (n o d k : ℕ) (hko : k ≤ 2 * o) (hkd : k ≤ d) :
     ((univ.filter fun a : BitString n → Fin (d + 1) => ∑ x, (a x).val = (d - k) / 2) ×ˢ
       (univ.filter fun b : BitString n → Fin (d + 1) => ∑ x, (b x).val = k)).card ≤
       (2 ^ n) ^ (d / 2 + o) := by
@@ -1000,11 +950,7 @@ theorem card_pair_sum_eq_le (n o d k : ℕ) (hko : k ≤ 2 * o) (hkd : k ≤ d) 
   exact (Nat.mul_le_mul h1 h2).trans ((pow_add (2 ^ n) ((d - k) / 2) k).symm.trans_le
     (Nat.pow_le_pow_right (Nat.two_pow_pos n) (by omega)))
 
-/-- **Claim 8.2 (combinatorial QEC counting bound)**: for any `(r, o)`-QEC configuration `u` and
-half-distance `d`, the number of `(r, o)`-QEC configurations `w` with `fockHalfDist u w = d` is at
-most `(2 * o + 1) * (2 ^ n) ^ (d / 2 + o) * (r + 1) ^ d`
-([BostanciHaferkampNirkheZhandry2026], Claim 8.2). -/
-theorem card_qec_halfDist_le {n ℓ r o : ℕ} {u : Sym (BitString n) ℓ}
+private theorem card_qec_halfDist_le {n ℓ r o : ℕ} {u : Sym (BitString n) ℓ}
     (hu : IsQEC n ℓ r o u) (d : ℕ) :
     (univ.filter fun w : Sym (BitString n) ℓ => IsQEC n ℓ r o w ∧ fockHalfDist u w = d).card ≤
       (2 * o + 1) * (2 ^ n) ^ (d / 2 + o) * (r + 1) ^ d := by
@@ -1110,8 +1056,7 @@ end QECCounting
 
 section MainQECBound
 
-/-- Geometric sum upper bound: for `2 ≤ q`, `∑ d ∈ range (v + 1), q ^ d ≤ 2 * q ^ v`. -/
-theorem geom_sum_le_two_mul_pow {q : ℝ} (hq : 2 ≤ q) (v : ℕ) :
+private theorem geom_sum_le_two_mul_pow {q : ℝ} (hq : 2 ≤ q) (v : ℕ) :
     ∑ d ∈ Finset.range (v + 1), q ^ d ≤ 2 * q ^ v := by
   have hmul : (q - 1) * ∑ d ∈ Finset.range (v + 1), q ^ d = q ^ (v + 1) - 1 := by
     rw [mul_comm, geom_sum_mul]
@@ -1121,9 +1066,7 @@ theorem geom_sum_le_two_mul_pow {q : ℝ} (hq : 2 ≤ q) (v : ℕ) :
     nlinarith [pow_nonneg (show 0 ≤ q by linarith) v]
   nlinarith
 
-/-- Algebraic collapse of the geometric row-sum upper bound for `QEC_{(r, o)}` operator norms
-into the `v`-th power form of [BostanciHaferkampNirkheZhandry2026], Lemma 8.1. -/
-theorem qec_row_sum_collapse {n ℓ v r o : ℕ} (hr : 1 ≤ r) (hrℓ : r ≤ ℓ)
+private theorem qec_row_sum_collapse {n ℓ v r o : ℕ} (hr : 1 ≤ r) (hrℓ : r ≤ ℓ)
     (hv : 1 ≤ v) (ho : 4 * o ≤ v) :
     let N : ℝ := (2 : ℝ) ^ n
     let q : ℝ := ((r + 1 : ℕ) : ℝ) * Real.sqrt ((r : ℝ) * N / (ℓ : ℝ))
@@ -1208,8 +1151,7 @@ theorem qecProj_isHermitian (n ℓ r o : ℕ) : (qecProj n ℓ r o).IsHermitian 
   simp only [qecProj, diagonal_conjTranspose]
   congr 1; funext s; simp only [Pi.star_apply]; split_ifs <;> simp
 
-/-- Distance-`d` fiber sum bound for `posNumProd` restricted to `QEC_{(r, o)}` states. -/
-theorem sum_norm_posNumProd_qec_fiber_le {n ℓ v r o : ℕ} {z : Fin v → BitString n}
+private theorem sum_norm_posNumProd_qec_fiber_le {n ℓ v r o : ℕ} {z : Fin v → BitString n}
     (hz : Function.Injective z) (hrℓ : r ≤ ℓ) {u : Sym (BitString n) ℓ}
     (hu : IsQEC n ℓ r o u) (d : ℕ) :
     ∑ w ∈ univ.filter (fun w => IsQEC n ℓ r o w ∧ fockHalfDist u w = d),
@@ -1266,10 +1208,7 @@ theorem sum_norm_posNumProd_qec_fiber_le {n ℓ v r o : ℕ} {z : Fin v → BitS
             (Real.sqrt ((r : ℝ) / (ℓ : ℝ))) ^ d) by positivity)
         linarith
 
-/-- **Lemma 8.1 (`lem:ham-intermediate`)**: operator norm bound on
-`QEC_{(r, o)} (n̂_{z₁} ⋯ n̂_{z_v}) QEC_{(r, o)}` for distinct `z₁, …, z_v` and `o ≤ v / 4`
-([BostanciHaferkampNirkheZhandry2026], Lemma 8.1). -/
-theorem normBound_qec_posNumProd {n ℓ v r o : ℕ} {z : Fin v → BitString n}
+private theorem normBound_qec_posNumProd {n ℓ v r o : ℕ} {z : Fin v → BitString n}
     (hz : Function.Injective z) (hr : 1 ≤ r) (hrℓ : r ≤ ℓ) (hℓN : 4 * ℓ ≤ 2 ^ n)
     (hv : 1 ≤ v) (ho : 4 * o ≤ v) :
     NormBound (qecProj n ℓ r o * posNumProd n ℓ v z * qecProj n ℓ r o)
@@ -1339,19 +1278,37 @@ theorem normBound_qec_posNumProd {n ℓ v r o : ℕ} {z : Fin v → BitString n}
     rw [hzero]
     positivity
 
+/-- Predicate stating that `v` guesses `g : Fin v → BitString n` are pairwise distinct and all
+belong to the `ℓ`-boson multiset `s`. -/
+@[expose] def IsDistinctSample {n ℓ v : ℕ} (s : Sym (BitString n) ℓ)
+    (g : Fin v → BitString n) : Prop :=
+  Function.Injective g ∧ ∀ i : Fin v, g i ∈ s
+
+instance instDecidableIsDistinctSample {n ℓ v : ℕ} (s : Sym (BitString n) ℓ)
+    (g : Fin v → BitString n) : Decidable (IsDistinctSample s g) :=
+  inferInstanceAs (Decidable (Function.Injective g ∧ ∀ i : Fin v, g i ∈ s))
+
+/-- Position-basis success projector on `Alg` for a fixed multiset `s : Sym (BitString n) ℓ`. -/
+@[expose] def succProjAt {Alg : Type*} [DecidableEq Alg] {n ℓ v : ℕ}
+    (s : Sym (BitString n) ℓ) (guesses : Alg → Fin v → BitString n) :
+    Matrix Alg Alg ℂ :=
+  diagonal fun a => if IsDistinctSample s (guesses a) then 1 else 0
+
 /-- Position-basis success projector `Π_succ` on `Alg × Sym (BitString n) ℓ` checking that the
 `v` extracted guesses `guesses a` are distinct and all belong to the multiset `s`
 ([BostanciHaferkampNirkheZhandry2026], Eq. (2227)). -/
-@[expose] def succProj {Alg : Type*} [DecidableEq Alg] (n ℓ v : ℕ)
+def succProj {Alg : Type*} [DecidableEq Alg] (n ℓ v : ℕ)
     (guesses : Alg → Fin v → BitString n) :
     Matrix (Alg × Sym (BitString n) ℓ) (Alg × Sym (BitString n) ℓ) ℂ :=
-  controlled fun a =>
-    diagonal fun s : Sym (BitString n) ℓ =>
-      if Function.Injective (guesses a) ∧ ∀ i : Fin v, guesses a i ∈ s then 1 else 0
+  controlled fun a => diagonal fun s => succProjAt s guesses a a
 
-/-- Real quadratic form of `qecProj n ℓ r o * posNumProd n ℓ v z * qecProj n ℓ r o` expressed in
-the position basis `ψ = (fockHadamard n ℓ * qecProj n ℓ r o) φ`. -/
-theorem re_inner_qec_posNumProd_eq (n ℓ v r o : ℕ) (z : Fin v → BitString n)
+/-- Definitional formula for `succProj`. -/
+theorem succProj_eq {Alg : Type*} [DecidableEq Alg] (n ℓ v : ℕ)
+    (guesses : Alg → Fin v → BitString n) :
+    succProj n ℓ v guesses =
+      controlled fun a => diagonal fun s => succProjAt s guesses a a := by rfl
+
+private theorem re_inner_qec_posNumProd_eq (n ℓ v r o : ℕ) (z : Fin v → BitString n)
     (φ : EuclideanSpace ℂ (Sym (BitString n) ℓ)) :
     (inner ℂ φ
       ((qecProj n ℓ r o * posNumProd n ℓ v z * qecProj n ℓ r o).toEuclideanLin φ)).re =
@@ -1381,10 +1338,9 @@ theorem re_inner_qec_posNumProd_eq (n ℓ v r o : ℕ) (z : Fin v → BitString 
   rw [hprod, mul_assoc, Complex.star_def, Complex.mul_conj', Complex.re_ofReal_mul,
     ← Complex.ofReal_pow, Complex.ofReal_re]
 
-/-- **Theorem 8.1 (`thm:main-sampling-upper-bound`)**: sampling probability upper bound for any
-state supported on the `(r, o)`-quasi-even condensate subspace (`o ≤ v / 4`), expressed via
-`NormBound` on the momentum-basis sandwiched success projector
-([BostanciHaferkampNirkheZhandry2026], Theorem 8.1). -/
+/-- Intermediate step (after [BostanciHaferkampNirkheZhandry2026], Theorem 8.1): sampling
+probability upper bound for any state supported on the `(r, o)`-quasi-even condensate subspace
+(`o ≤ v / 4`), expressed via `NormBound` on the momentum-basis sandwiched success projector. -/
 theorem normBound_qec_succProj {Alg : Type*} [Fintype Alg] [DecidableEq Alg]
     {n ℓ v r o : ℕ} (guesses : Alg → Fin v → BitString n)
     (hr : 1 ≤ r) (hrℓ : r ≤ ℓ) (hℓN : 4 * ℓ ≤ 2 ^ n) (hv : 1 ≤ v) (ho : 4 * o ≤ v) :
@@ -1409,7 +1365,9 @@ theorem normBound_qec_succProj {Alg : Type*} [Fintype Alg] [DecidableEq Alg]
               if Function.Injective (guesses a) ∧ ∀ i : Fin v, guesses a i ∈ s then 1 else 0) *
             fockHadamard n ℓ) *
           qecProj n ℓ r o := by
-    simp only [succProj, one_kronecker_eq_controlled, controlled_mul_controlled]
+    simp only [succProj, succProjAt, diagonal_apply_eq, one_kronecker_eq_controlled,
+      controlled_mul_controlled]
+    congr 1
   rw [hctrl]
   refine normBound_controlled fun a => ?_
   set P := diagonal fun s : Sym (BitString n) ℓ =>
@@ -1475,5 +1433,28 @@ theorem normBound_qec_succProj {Alg : Type*} [Fintype Alg] [DecidableEq Alg]
     exact normBound_zero (by positivity)
 
 end MainQECBound
+
+/-- Concrete non-vacuity and non-triviality check for `normBound_qec_succProj`: at
+`n = 36, ℓ = 1, v = 4, r = 1, o = 1`, all hypotheses hold and the upper bound evaluates to
+`1 / 2048 < 1`. -/
+private example :
+    let guesses : Unit → Fin 4 → BitString 36 := fun _ i j => decide (j.val = i.val)
+    let B : ℝ := 2 * (2 * (4 : ℝ) * ((1 + 1 : ℕ) : ℝ) ^ 3 * Real.sqrt (1 : ℝ) /
+      Real.sqrt (Real.sqrt ((2 : ℝ) ^ 36))) ^ 4
+    NormBound
+      (((1 : Matrix Unit Unit ℂ) ⊗ₖ qecProj 36 1 1 1) *
+        (((1 : Matrix Unit Unit ℂ) ⊗ₖ fockHadamard 36 1) * succProj 36 1 4 guesses *
+          ((1 : Matrix Unit Unit ℂ) ⊗ₖ fockHadamard 36 1)) *
+        ((1 : Matrix Unit Unit ℂ) ⊗ₖ qecProj 36 1 1 1)) B ∧ B < 1 := by
+  constructor
+  · simpa using normBound_qec_succProj (n := 36) (ℓ := 1) (v := 4) (r := 1) (o := 1)
+      (fun (_ : Unit) (i : Fin 4) (j : Fin 36) => decide (j.val = i.val))
+      (by omega) (by omega) (by norm_num) (by omega) (by omega)
+  · have h1 : Real.sqrt ((2 : ℝ) ^ 36) = (2 : ℝ) ^ 18 := by
+      rw [show (2 : ℝ) ^ 36 = ((2 : ℝ) ^ 18) ^ 2 by norm_num, Real.sqrt_sq (by positivity)]
+    have h2 : Real.sqrt (Real.sqrt ((2 : ℝ) ^ 36)) = (2 : ℝ) ^ 9 := by
+      rw [h1, show (2 : ℝ) ^ 18 = ((2 : ℝ) ^ 9) ^ 2 by norm_num, Real.sqrt_sq (by positivity)]
+    rw [h2]
+    norm_num
 
 end Cslib.Quantum.CompressedOracle.SecondQuantization

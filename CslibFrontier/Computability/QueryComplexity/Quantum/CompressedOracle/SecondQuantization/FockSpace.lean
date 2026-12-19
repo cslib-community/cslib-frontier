@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOrac
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 public import CslibFrontier.Foundations.Quantum.HadamardTransform
 public import CslibFrontier.Foundations.Quantum.SymSubspace
+import CslibFrontier.Computability.QueryComplexity.Quantum.PurifiedOracle.Basic
 import CslibFrontier.Foundations.BooleanAnalysis.HadamardRectangles
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -25,23 +26,21 @@ and its second-quantized creation, annihilation, number, and momentum hopping op
 [Bostanci, Haferkamp, Nirkhe, and Zhandry][BostanciHaferkampNirkheZhandry2026], Sections 6 and 9.
 
 We reuse the canonical multiset basis `Sym X ℓ` and orthonormal symmetric-subspace isometry
-`Cslib.Quantum.symIsometry ℓ X` from `CslibFrontier.Foundations.Quantum.SymSubspace` together with
-the `n`-qubit Hadamard transform `Cslib.Quantum.hadamardN n` from
-`CslibFrontier.Foundations.Quantum.HadamardTransform`:
+`Cslib.Quantum.symIsometry ℓ X` from `CslibFrontier.Foundations.Quantum.SymSubspace`, the `n`-qubit
+Hadamard transform `Cslib.Quantum.hadamardN n` from
+`CslibFrontier.Foundations.Quantum.HadamardTransform`, single-register operators
+`TableRegister.tableOp`, and tensor-product operators `PurifiedOracle.prodOp`:
 
 * **Occupation counts and second quantization:** `fockOcc s x` counts the bosons in mode `x`,
-  `createOp ℓ x` and `annihilateOp ℓ x` are the graded bosonic creation and annihilation matrices
-  satisfying canonical commutation relations (`annihilateOp_mul_createOp_sub`), `hopOp ℓ a b`
-  implements `a†_a a_b` on `Sym X ℓ`, and `secondQuant ℓ M` equals the compressed one-body tensor
-  operator `(symIsometry ℓ X)ᴴ * oneBodyTensor ℓ M * symIsometry ℓ X`.
+  `annihilateOp ℓ x` is the graded bosonic annihilation matrix, and `hopOp ℓ a b` implements
+  `a†_a a_b` on `Sym X ℓ`.
 * **Momentum basis and initial state:** `fockHadamard n ℓ` is the Hermitian involutive unitary
-  `(symIsometry ℓ _)ᴴ * tensorPowerMatrix ℓ (hadamardN n) * symIsometry ℓ _` mapping between the
+  `(symIsometry ℓ _)ᴴ * prodOp (fun _ => hadamardN n) * symIsometry ℓ _` mapping between the
   position and momentum Fock bases. It maps the `0`-momentum condensate `zeroModeSym n ℓ` to
   `initBosonState n ℓ`, the exact purification of a uniformly random multiset of `ℓ` strings in
   `{0, 1}^n`.
-* **Hopping operators and `γ_y^{(S)}`:** `singleHop n ℓ y` (`G̃_y`) and `doubleHop n ℓ y` (`H̃_y`)
-  satisfy `singleHop^2 = doubleHop + 1`, and conjugating `singleHop^2` by `fockHadamard n ℓ`
-  yields the position-basis diagonal operator `gammaWeight s y`
+* **Hopping operators and `γ_y^{(S)}`:** conjugating `singleHop n ℓ y * singleHop n ℓ y` (`G̃_y^2`)
+  by `fockHadamard n ℓ` yields the position-basis diagonal operator `gammaWeight s y`
   ([BostanciHaferkampNirkheZhandry2026], Section 9.3).
 * **Quasi-even condensate projectors:** `conProj`, `qeProj`, `qeEqProj`, `qeGeProj`, and `qecProj`
   are pairwise commuting diagonal projectors in the momentum Fock basis
@@ -57,7 +56,8 @@ public section
 
 namespace Cslib.Quantum.CompressedOracle.SecondQuantization
 
-open Finset Matrix Cslib.Quantum Cslib.BitString
+open Finset Matrix Cslib.Quantum Cslib.Quantum.TableRegister Cslib.Quantum.PurifiedOracle
+  Cslib.BitString
 open scoped BigOperators InnerProductSpace ComplexOrder
 
 /-! ### Bosonic occupation counts and fiber ratio -/
@@ -69,10 +69,6 @@ variable {X : Type*}
 /-- Number of bosons occupying mode `x` in the `ℓ`-boson Fock configuration `s : Sym X ℓ`. -/
 @[expose] def fockOcc [DecidableEq X] {ℓ : ℕ} (s : Sym X ℓ) (x : X) : ℕ :=
   (s : Multiset X).count x
-
-@[simp, scoped grind =]
-theorem fockOcc_nil [DecidableEq X] (x : X) : fockOcc (Sym.nil : Sym X 0) x = 0 := by
-  simp [fockOcc]
 
 @[simp, scoped grind =]
 theorem fockOcc_cons [DecidableEq X] {ℓ : ℕ} (a : X) (s : Sym X ℓ) (x : X) :
@@ -161,7 +157,7 @@ theorem tupleToSym_insertNth {ℓ : ℕ} (i : Fin (ℓ + 1)) (x : X) (v : Fin �
 
 /-- Double-counting fiber ratio for inserting a boson into mode `x`:
 `|symFiber (x ::ₛ s)| * (fockOcc s x + 1) = (ℓ + 1) * |symFiber s|`. -/
-theorem card_symFiber_cons_mul [Fintype X] [DecidableEq X] {ℓ : ℕ} (x : X) (s : Sym X ℓ) :
+private theorem card_symFiber_cons_mul [Fintype X] [DecidableEq X] {ℓ : ℕ} (x : X) (s : Sym X ℓ) :
     (symFiber (x ::ₛ s)).card * (fockOcc s x + 1) = (ℓ + 1) * (symFiber s).card := by
   let S₁ : Finset ((Fin (ℓ + 1) → X) × Fin (ℓ + 1)) :=
     (symFiber (x ::ₛ s) ×ˢ univ).filter fun p => p.1 p.2 = x
@@ -220,17 +216,16 @@ variable {X : Type*}
 
 /-- Bosonic **creation operator** `a†_x : ℂ^{Sym X ℓ} → ℂ^{Sym X (ℓ + 1)}`, sending
 `|s⟩ ↦ √(n_x(s) + 1) |x ::ₛ s⟩`. -/
-@[expose] noncomputable def createOp [DecidableEq X] (ℓ : ℕ) (x : X) :
+private noncomputable def createOp [DecidableEq X] (ℓ : ℕ) (x : X) :
     Matrix (Sym X (ℓ + 1)) (Sym X ℓ) ℂ :=
   fun t s => if t = x ::ₛ s then (Real.sqrt ((fockOcc s x + 1 : ℕ) : ℝ) : ℂ) else 0
 
 /-- Bosonic **annihilation operator** `a_x = (a†_x)ᴴ : ℂ^{Sym X (ℓ + 1)} → ℂ^{Sym X ℓ}`. -/
-@[expose] noncomputable def annihilateOp [DecidableEq X] (ℓ : ℕ) (x : X) :
+noncomputable def annihilateOp [DecidableEq X] (ℓ : ℕ) (x : X) :
     Matrix (Sym X ℓ) (Sym X (ℓ + 1)) ℂ :=
   (createOp ℓ x)ᴴ
 
-@[simp, scoped grind =]
-theorem createOp_apply [DecidableEq X] (ℓ : ℕ) (x : X) (t : Sym X (ℓ + 1)) (s : Sym X ℓ) :
+private theorem createOp_apply [DecidableEq X] (ℓ : ℕ) (x : X) (t : Sym X (ℓ + 1)) (s : Sym X ℓ) :
     createOp ℓ x t s = if t = x ::ₛ s then (Real.sqrt ((fockOcc s x + 1 : ℕ) : ℝ) : ℂ) else 0 :=
   rfl
 
@@ -241,36 +236,9 @@ theorem annihilateOp_apply [DecidableEq X] (ℓ : ℕ) (x : X) (s : Sym X ℓ) (
   simp only [annihilateOp, conjTranspose_apply, createOp_apply, apply_ite star, star_zero,
     Complex.star_def, Complex.conj_ofReal]
 
-@[simp]
-theorem createOp_conjTranspose [DecidableEq X] (ℓ : ℕ) (x : X) :
+private theorem createOp_conjTranspose [DecidableEq X] (ℓ : ℕ) (x : X) :
     (createOp ℓ x)ᴴ = annihilateOp ℓ x :=
   rfl
-
-@[simp]
-theorem annihilateOp_conjTranspose [DecidableEq X] (ℓ : ℕ) (x : X) :
-    (annihilateOp ℓ x)ᴴ = createOp ℓ x :=
-  conjTranspose_conjTranspose _
-
-/-- Creation operators commute: `a†_x a†_y = a†_y a†_x`. -/
-theorem createOp_mul_createOp_comm [Fintype X] [DecidableEq X] (ℓ : ℕ) (x y : X) :
-    createOp (ℓ + 1) x * createOp ℓ y = createOp (ℓ + 1) y * createOp ℓ x := by
-  ext t s
-  simp only [Matrix.mul_apply, createOp_apply, ite_mul, zero_mul, mul_ite, mul_zero,
-    Finset.sum_ite_eq', mem_univ, ite_true]
-  by_cases hxy : x = y
-  · subst hxy; rfl
-  · by_cases ht : t = x ::ₛ y ::ₛ s
-    · subst ht
-      have hswap : x ::ₛ y ::ₛ s = y ::ₛ x ::ₛ s := Sym.cons_swap x y s
-      simp only [hswap, ↓reduceIte, fockOcc_cons, hxy, Ne.symm hxy, add_zero, mul_comm]
-    · have ht' : t ≠ y ::ₛ x ::ₛ s := fun h => ht (h.trans (Sym.cons_swap y x s))
-      simp [ht, ht']
-
-/-- Annihilation operators commute: `a_x a_y = a_y a_x`. -/
-theorem annihilateOp_mul_annihilateOp_comm [Fintype X] [DecidableEq X] (ℓ : ℕ) (x y : X) :
-    annihilateOp ℓ x * annihilateOp (ℓ + 1) y = annihilateOp ℓ y * annihilateOp (ℓ + 1) x := by
-  have h := congrArg Matrix.conjTranspose (createOp_mul_createOp_comm ℓ y x)
-  simpa only [conjTranspose_mul, createOp_conjTranspose] using h
 
 private theorem createOp_mul_annihilateOp_apply [Fintype X] [DecidableEq X] (ℓ : ℕ) (a b : X)
     (t s : Sym X (ℓ + 1)) :
@@ -312,92 +280,17 @@ private theorem createOp_mul_annihilateOp_apply [Fintype X] [DecidableEq X] (ℓ
     have hne : s ≠ b ::ₛ s' := fun h => hb (h ▸ Sym.mem_cons_self b s')
     simp [annihilateOp_apply, hne]
 
-/-- Canonical bosonic commutation relation `[a_x, a†_y] = δ_{xy} I` on `Sym X (ℓ + 1)`. -/
-theorem annihilateOp_mul_createOp_sub [Fintype X] [DecidableEq X] (ℓ : ℕ) (x y : X) :
-    annihilateOp (ℓ + 1) x * createOp (ℓ + 1) y - createOp ℓ y * annihilateOp ℓ x =
-      if x = y then (1 : Matrix (Sym X (ℓ + 1)) (Sym X (ℓ + 1)) ℂ) else 0 := by
-  ext t s
-  have hL : (annihilateOp (ℓ + 1) x * createOp (ℓ + 1) y) t s =
-      if y ::ₛ s = x ::ₛ t then
-        (Real.sqrt ((fockOcc t x + 1 : ℕ) : ℝ) : ℂ) *
-          (Real.sqrt ((fockOcc s y + 1 : ℕ) : ℝ) : ℂ)
-      else 0 := by
-    rw [Matrix.mul_apply]
-    simp only [annihilateOp_apply, createOp_apply, mul_ite, mul_zero, ite_mul, zero_mul,
-      Finset.sum_ite_eq', mem_univ, ite_true]
-  rw [Matrix.sub_apply, hL, createOp_mul_annihilateOp_apply]
-  by_cases hxy : x = y
-  · subst hxy
-    simp only [↓reduceIte, Matrix.one_apply, Sym.cons_inj_right, add_zero]
-    by_cases hts : t = s
-    · subst hts
-      simp only [↓reduceIte]
-      by_cases hx : x ∈ t
-      · have hcond : x ∈ t ∧ (t : Multiset X) = x ::ₘ ((t : Multiset X).erase x) :=
-          ⟨hx, (Multiset.cons_erase (Sym.mem_coe.mpr hx)).symm⟩
-        rw [ite_eq_left hcond, ← Complex.ofReal_mul, Real.mul_self_sqrt (by positivity),
-          Nat.cast_mul, Real.sqrt_mul_self (Nat.cast_nonneg _)]
-        push_cast; ring
-      · rw [ite_eq_right (fun h => hx h.1), fockOcc_eq_zero_iff_notMem.mpr hx]
-        simp
-    · have hne : s ≠ t := Ne.symm hts
-      have hnc : ¬(x ∈ s ∧ (t : Multiset X) = x ::ₘ ((s : Multiset X).erase x)) := fun h =>
-        hts (Sym.coe_injective (h.2.trans (Multiset.cons_erase (Sym.mem_coe.mpr h.1))))
-      simp [hne, hts, hnc]
-  · simp only [hxy, ↓reduceIte, Matrix.zero_apply, Ne.symm hxy]
-    have hiff : y ::ₛ s = x ::ₛ t ↔
-        x ∈ s ∧ (t : Multiset X) = y ::ₘ ((s : Multiset X).erase x) := by
-      constructor
-      · intro heq
-        have hx : x ∈ s := by
-          have hmem : x ∈ y ::ₛ s := heq ▸ Sym.mem_cons_self x t
-          rcases Sym.mem_cons.mp hmem with rfl | hxs
-          · exact absurd rfl hxy
-          · exact hxs
-        refine ⟨hx, ?_⟩
-        have h1 : x ::ₛ t = x ::ₛ (y ::ₛ s.erase x hx) := by
-          rw [← heq, Sym.cons_swap, Sym.cons_erase hx]
-        have h2 := (Sym.cons_inj_right x _ _).mp h1
-        rw [h2, Sym.coe_cons, Sym.coe_erase]
-      · rintro ⟨hx, ht⟩
-        apply Sym.coe_injective
-        rw [Sym.coe_cons, Sym.coe_cons, ht, Multiset.cons_swap,
-          Multiset.cons_erase (Sym.mem_coe.mpr hx)]
-    by_cases heq : y ::ₛ s = x ::ₛ t
-    · have hcond := hiff.mp heq
-      rw [ite_eq_left heq, ite_eq_left hcond]
-      have hf : fockOcc t x + 1 = fockOcc s x := by
-        have hpos := fockOcc_pos_iff_mem.mpr hcond.1
-        have h1 : fockOcc t x = (y ::ₘ ((s : Multiset X).erase x)).count x := by
-          rw [fockOcc, hcond.2]
-        rw [h1, Multiset.count_cons_of_ne hxy, Multiset.count_erase_self]
-        change fockOcc s x - 1 + 1 = fockOcc s x
-        omega
-      rw [hf, ← Complex.ofReal_mul, ← Real.sqrt_mul (by positivity)]
-      have hcomm :
-          ((fockOcc s x : ℕ) : ℝ) * ((fockOcc s y + 1 : ℕ) : ℝ) =
-            (((fockOcc s y + 1) * fockOcc s x : ℕ) : ℝ) := by
-        push_cast; ring
-      rw [hcomm, sub_self]
-    · rw [ite_eq_right heq, ite_eq_right (fun h => heq (hiff.mpr h)), sub_self]
-
 /-- Mode-hopping operator `a†_a a_b` on the `ℓ`-boson space `Sym X ℓ` (`0` when `ℓ = 0`). -/
-@[expose] noncomputable def hopOp [Fintype X] [DecidableEq X] :
+noncomputable def hopOp [Fintype X] [DecidableEq X] :
     (ℓ : ℕ) → X → X → Matrix (Sym X ℓ) (Sym X ℓ) ℂ
   | 0, _, _ => 0
   | m + 1, a, b => createOp m a * annihilateOp m b
-
-@[simp]
-theorem hopOp_zero [Fintype X] [DecidableEq X] (a b : X) : hopOp 0 a b = 0 := rfl
-
-theorem hopOp_succ [Fintype X] [DecidableEq X] (m : ℕ) (a b : X) :
-    hopOp (m + 1) a b = createOp m a * annihilateOp m b := rfl
 
 theorem hopOp_conjTranspose [Fintype X] [DecidableEq X] (ℓ : ℕ) (a b : X) :
     (hopOp ℓ a b)ᴴ = hopOp ℓ b a := by
   cases ℓ with
   | zero => simp [hopOp]
-  | succ m => simp [hopOp, conjTranspose_mul]
+  | succ m => simp [hopOp, conjTranspose_mul, annihilateOp]
 
 /-- Entrywise formula for `hopOp ℓ a b` on `Sym X ℓ`. -/
 theorem hopOp_apply [Fintype X] [DecidableEq X] (ℓ : ℕ) (a b : X) (t s : Sym X ℓ) :
@@ -412,13 +305,11 @@ theorem hopOp_apply [Fintype X] [DecidableEq X] (ℓ : ℕ) (a b : X) (t s : Sym
   | succ m => exact createOp_mul_annihilateOp_apply m a b t s
 
 /-- Bosonic **number operator** `n_x = a†_x a_x` on `Sym X ℓ`. -/
-@[expose] noncomputable def numOp [Fintype X] [DecidableEq X] (ℓ : ℕ) (x : X) :
+private noncomputable def numOp [Fintype X] [DecidableEq X] (ℓ : ℕ) (x : X) :
     Matrix (Sym X ℓ) (Sym X ℓ) ℂ :=
   hopOp ℓ x x
 
-/-- `numOp ℓ x` is diagonal in the Fock basis with eigenvalue `fockOcc s x`. -/
-@[simp, scoped grind =]
-theorem numOp_eq_diagonal [Fintype X] [DecidableEq X] (ℓ : ℕ) (x : X) :
+private theorem numOp_eq_diagonal [Fintype X] [DecidableEq X] (ℓ : ℕ) (x : X) :
     numOp ℓ x = diagonal fun s : Sym X ℓ => (fockOcc s x : ℂ) := by
   ext t s
   rw [numOp, hopOp_apply, diagonal_apply]
@@ -435,87 +326,54 @@ theorem numOp_eq_diagonal [Fintype X] [DecidableEq X] (ℓ : ℕ) (x : X) :
     refine ite_eq_right fun ⟨hx, hm⟩ => hts (Sym.coe_injective ?_)
     rw [hm, Multiset.cons_erase (Sym.mem_coe.mpr hx)]
 
-/-- The sum of all mode number operators equals `ℓ • 1` on `Sym X ℓ`. -/
-theorem sum_numOp [Fintype X] [DecidableEq X] (ℓ : ℕ) :
-    ∑ x : X, numOp ℓ x = (ℓ : ℂ) • (1 : Matrix (Sym X ℓ) (Sym X ℓ) ℂ) := by
-  ext t s
-  simp only [Matrix.sum_apply, numOp_eq_diagonal, diagonal_apply, Matrix.smul_apply,
-    Matrix.one_apply, smul_eq_mul]
-  by_cases hts : t = s
-  · subst hts
-    simp only [↓reduceIte, mul_one, ← Nat.cast_sum, sum_fockOcc]
-  · simp [hts]
-
 /-- One-body second-quantized operator `dΓ(M) = ∑_{a, b} M_{a, b} a†_a a_b` on `Sym X ℓ`. -/
-@[expose] noncomputable def secondQuant [Fintype X] [DecidableEq X] (ℓ : ℕ) (M : Matrix X X ℂ) :
+private noncomputable def secondQuant [Fintype X] [DecidableEq X] (ℓ : ℕ) (M : Matrix X X ℂ) :
     Matrix (Sym X ℓ) (Sym X ℓ) ℂ :=
   ∑ a : X, ∑ b : X, M a b • hopOp ℓ a b
 
-/-- First-quantized one-body sum `∑_{i : Fin ℓ} M^{(i)}` on `(Fin ℓ → X)`. -/
-@[expose] noncomputable def oneBodyTensor [DecidableEq X] (ℓ : ℕ) (M : Matrix X X ℂ) :
+/-- First-quantized one-body sum `∑_{i : Fin ℓ} M^{(i)}` on `(Fin ℓ → X)` via `tableOp`. -/
+private noncomputable def oneBodyTensor [DecidableEq X] (ℓ : ℕ) (M : Matrix X X ℂ) :
     Matrix (Fin ℓ → X) (Fin ℓ → X) ℂ :=
-  ∑ i : Fin ℓ, Matrix.of fun u v => if ∀ j, j ≠ i → u j = v j then M (u i) (v i) else 0
+  ∑ i : Fin ℓ, tableOp (W := fun _ : Fin ℓ => X) i M
 
-/-- `k`-fold tensor power of a single-mode matrix `M` on `(Fin ℓ → X)`. -/
-@[expose] noncomputable def tensorPowerMatrix (ℓ : ℕ) (M : Matrix X X ℂ) :
-    Matrix (Fin ℓ → X) (Fin ℓ → X) ℂ :=
-  fun u v => ∏ i : Fin ℓ, M (u i) (v i)
+private theorem update_eq_iff_forall_ne {α β : Type*} [DecidableEq α]
+    (u v : α → β) (i : α) :
+    Function.update u i (v i) = v ↔ ∀ j, j ≠ i → u j = v j := by
+  constructor
+  · intro h j hj; simpa [Function.update_of_ne hj] using congrFun h j
+  · intro h; funext j
+    by_cases hj : j = i
+    · subst hj; simp
+    · rw [Function.update_of_ne hj, h j hj]
 
-@[simp]
-theorem tensorPowerMatrix_apply (ℓ : ℕ) (M : Matrix X X ℂ) (u v : Fin ℓ → X) :
-    tensorPowerMatrix ℓ M u v = ∏ i : Fin ℓ, M (u i) (v i) := rfl
-
-theorem tensorPowerMatrix_mul [Fintype X] (ℓ : ℕ) (A B : Matrix X X ℂ) :
-    tensorPowerMatrix ℓ A * tensorPowerMatrix ℓ B = tensorPowerMatrix ℓ (A * B) := by
-  ext u v
-  rw [Matrix.mul_apply]
-  simp only [tensorPowerMatrix_apply, Matrix.mul_apply, ← Finset.prod_mul_distrib]
-  exact (Fintype.prod_sum fun i x => A (u i) x * B x (v i)).symm
-
-theorem tensorPowerMatrix_one [DecidableEq X] (ℓ : ℕ) :
-    tensorPowerMatrix ℓ (1 : Matrix X X ℂ) = 1 := by
-  ext u v
-  simp only [tensorPowerMatrix_apply, Matrix.one_apply]
-  by_cases huv : u = v
-  · subst huv; simp
-  · rw [ite_eq_right huv]
-    have hex : ∃ i : Fin ℓ, u i ≠ v i := by
-      by_contra h; push Not at h; exact huv (funext h)
-    obtain ⟨i, hi⟩ := hex
-    exact Finset.prod_eq_zero (mem_univ i) (ite_eq_right hi)
-
-theorem tensorPowerMatrix_conjTranspose (ℓ : ℕ) (A : Matrix X X ℂ) :
-    (tensorPowerMatrix ℓ A)ᴴ = tensorPowerMatrix ℓ Aᴴ := by
-  ext u v
-  simp only [conjTranspose_apply, tensorPowerMatrix_apply, star_prod]
-
-theorem tensorPowerMatrix_comm_symProj [Fintype X] [DecidableEq X] (ℓ : ℕ) (A : Matrix X X ℂ) :
-    symProj ℓ X * tensorPowerMatrix ℓ A = tensorPowerMatrix ℓ A * symProj ℓ X := by
+private theorem prodOp_comm_symProj [Fintype X] [DecidableEq X] (ℓ : ℕ) (A : Matrix X X ℂ) :
+    symProj ℓ X * prodOp (fun _ : Fin ℓ => A) = prodOp (fun _ : Fin ℓ => A) * symProj ℓ X := by
   ext u v
   simp only [Matrix.mul_apply, symProj_apply]
   have hmulL :
       ∑ w : Fin ℓ → X,
         (((Nat.factorial ℓ : ℂ)⁻¹) *
           ((univ.filter fun π : Equiv.Perm (Fin ℓ) => u ∘ π = w).card : ℂ)) *
-          tensorPowerMatrix ℓ A w v =
+          prodOp (fun _ : Fin ℓ => A) w v =
       ((Nat.factorial ℓ : ℂ)⁻¹) * ∑ w : Fin ℓ → X,
         ((univ.filter fun π : Equiv.Perm (Fin ℓ) => u ∘ π = w).card : ℂ) *
-          tensorPowerMatrix ℓ A w v := by
+          prodOp (fun _ : Fin ℓ => A) w v := by
     rw [Finset.mul_sum]
     refine Finset.sum_congr rfl fun w _ => by ring
   have hL : ∑ w : Fin ℓ → X,
       ((univ.filter fun π : Equiv.Perm (Fin ℓ) => u ∘ π = w).card : ℂ) *
-        tensorPowerMatrix ℓ A w v =
-      ∑ π : Equiv.Perm (Fin ℓ), tensorPowerMatrix ℓ A (u ∘ π) v := by
+        prodOp (fun _ : Fin ℓ => A) w v =
+      ∑ π : Equiv.Perm (Fin ℓ), prodOp (fun _ : Fin ℓ => A) (u ∘ π) v := by
     simp_rw [Finset.card_eq_sum_ones, Nat.cast_sum, Nat.cast_one, Finset.sum_mul, one_mul]
     rw [← Finset.sum_fiberwise_of_maps_to (g := fun π : Equiv.Perm (Fin ℓ) => u ∘ π)
-      (fun _ _ => mem_univ _) (fun π => tensorPowerMatrix ℓ A (u ∘ π) v)]
+      (fun _ _ => mem_univ _) (fun π => prodOp (fun _ : Fin ℓ => A) (u ∘ π) v)]
     refine Finset.sum_congr rfl fun w _ => Finset.sum_congr rfl fun π hπ => ?_
     rw [(mem_filter.mp hπ).2]
   have hR : ∑ w : Fin ℓ → X,
-      tensorPowerMatrix ℓ A u w *
+      prodOp (fun _ : Fin ℓ => A) u w *
         ((univ.filter fun π : Equiv.Perm (Fin ℓ) => w ∘ π = v).card : ℂ) =
-      ∑ π : Equiv.Perm (Fin ℓ), tensorPowerMatrix ℓ A u (v ∘ (π⁻¹ : Equiv.Perm (Fin ℓ))) := by
+      ∑ π : Equiv.Perm (Fin ℓ),
+        prodOp (fun _ : Fin ℓ => A) u (v ∘ (π⁻¹ : Equiv.Perm (Fin ℓ))) := by
     have hfilt (w : Fin ℓ → X) :
         (univ.filter fun π : Equiv.Perm (Fin ℓ) => w ∘ π = v) =
           (univ.filter fun π : Equiv.Perm (Fin ℓ) => v ∘ (π⁻¹ : Equiv.Perm (Fin ℓ)) = w) := by
@@ -525,35 +383,36 @@ theorem tensorPowerMatrix_comm_symProj [Fintype X] [DecidableEq X] (ℓ : ℕ) (
       · intro h
         funext i
         rw [← h]
-        simp
+        exact congrArg w (Equiv.apply_symm_apply π i)
       · intro h
         funext i
         rw [← h]
-        simp
+        exact congrArg v (Equiv.symm_apply_apply π i)
     simp_rw [hfilt, Finset.card_eq_sum_ones, Nat.cast_sum, Nat.cast_one, Finset.mul_sum, mul_one]
     rw [← Finset.sum_fiberwise_of_maps_to
       (g := fun π : Equiv.Perm (Fin ℓ) => v ∘ (π⁻¹ : Equiv.Perm (Fin ℓ)))
-      (fun _ _ => mem_univ _) (fun π => tensorPowerMatrix ℓ A u (v ∘ (π⁻¹ : Equiv.Perm (Fin ℓ))))]
+      (fun _ _ => mem_univ _)
+      (fun π => prodOp (fun _ : Fin ℓ => A) u (v ∘ (π⁻¹ : Equiv.Perm (Fin ℓ))))]
     refine Finset.sum_congr rfl fun w _ => Finset.sum_congr rfl fun π hπ => ?_
     rw [(mem_filter.mp hπ).2]
   have hmulR :
-      ∑ w : Fin ℓ → X, tensorPowerMatrix ℓ A u w *
+      ∑ w : Fin ℓ → X, prodOp (fun _ : Fin ℓ => A) u w *
         (((Nat.factorial ℓ : ℂ)⁻¹) *
           ((univ.filter fun π : Equiv.Perm (Fin ℓ) => w ∘ π = v).card : ℂ)) =
       ((Nat.factorial ℓ : ℂ)⁻¹) * ∑ w : Fin ℓ → X,
-        tensorPowerMatrix ℓ A u w *
+        prodOp (fun _ : Fin ℓ => A) u w *
           ((univ.filter fun π : Equiv.Perm (Fin ℓ) => w ∘ π = v).card : ℂ) := by
     rw [Finset.mul_sum]
     refine Finset.sum_congr rfl fun w _ => by ring
   rw [hmulL, hL, hmulR, hR]
   congr 1
   refine Finset.sum_congr rfl fun π _ => ?_
-  simp only [tensorPowerMatrix_apply, Function.comp_apply]
+  simp only [prodOp_apply, Function.comp_apply]
   exact Fintype.prod_equiv π (fun i => A (u (π i)) (v i))
-    (fun j => A (u j) (v (π⁻¹ j))) (fun i => by simp)
+    (fun j => A (u j) (v (π⁻¹ j))) (fun i => by rw [Equiv.Perm.inv_def, Equiv.symm_apply_apply])
 
 /-- Combinatorial count of single-hop index triples `(v, u, i)` mapping `s` to `t` via `(b ↦ a)`. -/
-theorem card_singleHop_triples [Fintype X] [DecidableEq X] {m : ℕ} (a b : X)
+private theorem card_singleHop_triples [Fintype X] [DecidableEq X] {m : ℕ} (a b : X)
     (t s : Sym X (m + 1)) (hcond : b ∈ s ∧ (t : Multiset X) = a ::ₘ ((s : Multiset X).erase b)) :
     (Finset.univ.filter fun (⟨v, u, i⟩ : (Fin (m + 1) → X) × (Fin (m + 1) → X) × Fin (m + 1)) =>
       tupleToSym v = t ∧ tupleToSym u = s ∧
@@ -607,9 +466,7 @@ theorem card_singleHop_triples [Fintype X] [DecidableEq X] {m : ℕ} (a b : X)
         Prod.ext hv_ins (Prod.ext hu_ins rfl)⟩
   rw [← hbij, Finset.card_product, Finset.card_univ, Fintype.card_fin]
 
-/-- Matrix-entry expansion of `(symIsometry (m + 1) X)ᴴ * oneBodyTensor (m + 1)
-(Matrix.single a b 1) * symIsometry (m + 1) X` in terms of single-hop index triples. -/
-theorem symIsometry_conj_oneBodyTensor_single_apply [Fintype X] [DecidableEq X] (m : ℕ)
+private theorem symIsometry_conj_oneBodyTensor_single_apply [Fintype X] [DecidableEq X] (m : ℕ)
     (a b : X) (t s : Sym X (m + 1)) :
     ((symIsometry (m + 1) X)ᴴ * oneBodyTensor (m + 1) (Matrix.single a b 1) *
       symIsometry (m + 1) X) t s =
@@ -619,7 +476,7 @@ theorem symIsometry_conj_oneBodyTensor_single_apply [Fintype X] [DecidableEq X] 
         tupleToSym v = t ∧ tupleToSym u = s ∧
           (∀ j, j ≠ i → v j = u j) ∧ v i = a ∧ u i = b).card : ℂ) := by
   simp only [Matrix.mul_apply, conjTranspose_apply, symIsometry_apply, oneBodyTensor,
-    Matrix.sum_apply, Matrix.of_apply]
+    Matrix.sum_apply, tableOp_apply, update_eq_iff_forall_ne]
   have hPcard :
       ((Finset.univ.filter fun (⟨v, u, i⟩ : (Fin (m + 1) → X) × (Fin (m + 1) → X) × Fin (m + 1)) =>
         tupleToSym v = t ∧ tupleToSym u = s ∧
@@ -644,9 +501,7 @@ theorem symIsometry_conj_oneBodyTensor_single_apply [Fintype X] [DecidableEq X] 
     by_cases hva : v i = a <;> by_cases hub : u i = b <;>
     simp [hvt, hus, hrest, hva, hub, Ne.symm, mul_comm]
 
-/-- Conjugating a rank-one one-body tensor by `symIsometry` produces the bosonic hopping operator
-`hopOp (m + 1) a b`. -/
-theorem symIsometry_conj_oneBodyTensor_single [Fintype X] [DecidableEq X] (m : ℕ)
+private theorem symIsometry_conj_oneBodyTensor_single [Fintype X] [DecidableEq X] (m : ℕ)
     (a b : X) :
     (symIsometry (m + 1) X)ᴴ * oneBodyTensor (m + 1) (Matrix.single a b 1) *
         symIsometry (m + 1) X = hopOp (m + 1) a b := by
@@ -731,9 +586,8 @@ theorem symIsometry_conj_oneBodyTensor_single [Fintype X] [DecidableEq X] (m : �
       rw [h1, h2, Sym.coe_cons, Sym.coe_cons, Multiset.erase_cons_head]
     rw [hPempty, Finset.card_empty, Nat.cast_zero, mul_zero]
 
-/-- Bridge between first-quantized one-body sum and second-quantized `secondQuant ℓ M`. -/
-theorem symIsometry_conjTranspose_mul_oneBodyTensor_mul_symIsometry [Fintype X] [DecidableEq X]
-    (ℓ : ℕ) (M : Matrix X X ℂ) :
+private theorem symIsometry_conjTranspose_mul_oneBodyTensor_mul_symIsometry
+    [Fintype X] [DecidableEq X] (ℓ : ℕ) (M : Matrix X X ℂ) :
     (symIsometry ℓ X)ᴴ * oneBodyTensor ℓ M * symIsometry ℓ X = secondQuant ℓ M := by
   cases ℓ with
   | zero =>
@@ -741,12 +595,13 @@ theorem symIsometry_conjTranspose_mul_oneBodyTensor_mul_symIsometry [Fintype X] 
     have h0 : oneBodyTensor 0 M = 0 := by
       ext u v; simp [oneBodyTensor]
     rw [h0, Matrix.mul_zero, Matrix.zero_mul]
-    simp [secondQuant]
+    simp [secondQuant, hopOp]
   | succ m =>
     have hob : oneBodyTensor (m + 1) M =
         ∑ a : X, ∑ b : X, M a b • oneBodyTensor (m + 1) (Matrix.single a b 1) := by
       ext u v
-      simp only [oneBodyTensor, Matrix.sum_apply, Matrix.smul_apply, Matrix.of_apply, smul_eq_mul]
+      simp only [oneBodyTensor, Matrix.sum_apply, Matrix.smul_apply, tableOp_apply,
+        update_eq_iff_forall_ne, smul_eq_mul]
       have hswap : ∀ i : Fin (m + 1),
           (if ∀ j, j ≠ i → u j = v j then M (u i) (v i) else 0) =
             ∑ a : X, ∑ b : X, M a b *
@@ -775,8 +630,7 @@ theorem symIsometry_conjTranspose_mul_oneBodyTensor_mul_symIsometry [Fintype X] 
     refine Finset.sum_congr rfl fun b _ => ?_
     rw [Matrix.mul_smul, Matrix.smul_mul, symIsometry_conj_oneBodyTensor_single m a b]
 
-/-- Action of `secondQuant ℓ` on a diagonal matrix: eigenvalue is `∑ x, fockOcc s x * d x`. -/
-theorem secondQuant_diagonal [Fintype X] [DecidableEq X] (ℓ : ℕ) (d : X → ℂ) :
+private theorem secondQuant_diagonal [Fintype X] [DecidableEq X] (ℓ : ℕ) (d : X → ℂ) :
     secondQuant ℓ (diagonal d) = diagonal fun s : Sym X ℓ => ∑ x : X, (fockOcc s x : ℂ) * d x := by
   ext t s
   simp only [secondQuant, Matrix.sum_apply, Matrix.smul_apply, smul_eq_mul, diagonal_apply]
@@ -791,123 +645,34 @@ theorem secondQuant_diagonal [Fintype X] [DecidableEq X] (ℓ : ℕ) (d : X → 
   · subst hts; simp [mul_comm]
   · simp [hts]
 
-/-- Unitary tensor-power conjugation of a one-body tensor operator `oneBodyTensor ℓ M`. -/
-theorem tensorPowerMatrix_conj_oneBodyTensor [Fintype X] [DecidableEq X] (ℓ : ℕ)
+private theorem prodOp_conj_oneBodyTensor [Fintype X] [DecidableEq X] (ℓ : ℕ)
     {U : Matrix X X ℂ} (hU : U ∈ unitaryGroup X ℂ) (M : Matrix X X ℂ) :
-    tensorPowerMatrix ℓ U * oneBodyTensor ℓ M * tensorPowerMatrix ℓ Uᴴ =
+    prodOp (fun _ : Fin ℓ => U) * oneBodyTensor ℓ M * prodOp (fun _ : Fin ℓ => Uᴴ) =
       oneBodyTensor ℓ (U * M * Uᴴ) := by
   have hU_mul : U * Uᴴ = 1 := by
     simpa only [Matrix.star_eq_conjTranspose] using mem_unitaryGroup_iff.mp hU
-  ext u v
-  rw [oneBodyTensor, oneBodyTensor, Matrix.mul_sum, Matrix.sum_mul]
-  simp only [Matrix.sum_apply]
+  simp only [oneBodyTensor, Matrix.mul_sum, Matrix.sum_mul]
   refine Finset.sum_congr rfl fun i _ => ?_
-  simp only [Matrix.mul_apply, tensorPowerMatrix_apply, Matrix.of_apply]
-  have hinner (w : Fin ℓ → X) :
-      (∑ z : Fin ℓ → X, (∏ j, U (u j) (z j)) *
-        if ∀ j, j ≠ i → z j = w j then M (z i) (w i) else 0) =
-      (∏ j ∈ univ.erase i, U (u j) (w j)) * ∑ a : X, U (u i) a * M a (w i) := by
-    have hsub :
-        (∑ z : Fin ℓ → X, (∏ j, U (u j) (z j)) *
-          if ∀ j, j ≠ i → z j = w j then M (z i) (w i) else 0) =
-        ∑ a : X, (∏ j, U (u j) (Function.update w i a j)) * M a (w i) := by
-      have hfilt :
-          (∑ z : Fin ℓ → X, (∏ j, U (u j) (z j)) *
-            if ∀ j, j ≠ i → z j = w j then M (z i) (w i) else 0) =
-          ∑ z ∈ univ.filter (fun z : Fin ℓ → X => ∀ j, j ≠ i → z j = w j),
-            (∏ j, U (u j) (z j)) * M (z i) (w i) := by
-        rw [Finset.sum_filter]
-        refine Finset.sum_congr rfl fun z _ => by split_ifs <;> simp
-      rw [hfilt]
-      refine (Finset.sum_bij (fun a _ => Function.update w i a) ?_ ?_ ?_ ?_).symm
-      · intro a _
-        rw [mem_filter]
-        exact ⟨mem_univ _, fun j hj => Function.update_of_ne hj a w⟩
-      · intro a₁ _ a₂ _ heq
-        simpa only [Function.update_self] using congrFun heq i
-      · intro z hz
-        refine ⟨z i, mem_univ _, funext fun j => ?_⟩
-        by_cases hji : j = i
-        · subst hji; simp
-        · rw [Function.update_of_ne hji, (mem_filter.mp hz).2 j hji]
-      · intro a _; simp only [Function.update_self]
-    rw [hsub, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun a _ => ?_
-    rw [← Finset.mul_prod_erase univ _ (mem_univ i), Function.update_self]
-    have hprod : ∏ j ∈ univ.erase i, U (u j) (Function.update w i a j) =
-        ∏ j ∈ univ.erase i, U (u j) (w j) :=
-      Finset.prod_congr rfl fun j hj => by rw [Function.update_of_ne (mem_erase.mp hj).1]
-    rw [hprod]; ring
-  simp_rw [hinner]
-  have hsplit (w : Fin ℓ → X) :
-      ((∏ j ∈ univ.erase i, U (u j) (w j)) * ∑ a : X, U (u i) a * M a (w i)) *
-        (∏ j, Uᴴ (w j) (v j)) =
-      (∏ j ∈ univ.erase i, (U (u j) (w j) * Uᴴ (w j) (v j))) *
-        ((∑ a : X, U (u i) a * M a (w i)) * Uᴴ (w i) (v i)) := by
-    rw [← Finset.mul_prod_erase univ (fun j => Uᴴ (w j) (v j)) (mem_univ i),
-      Finset.prod_mul_distrib]
-    ring
-  simp_rw [hsplit]
-  have hcoord := Fintype.sum_equiv (Equiv.piSplitAt i fun _ : Fin ℓ => X)
-    (fun w : Fin ℓ → X =>
-      (∏ j ∈ univ.erase i, (U (u j) (w j) * Uᴴ (w j) (v j))) *
-        ((∑ a : X, U (u i) a * M a (w i)) * Uᴴ (w i) (v i)))
-    (fun p : X × ({j : Fin ℓ // j ≠ i} → X) =>
-      (∏ j : {j : Fin ℓ // j ≠ i}, (U (u j.val) (p.2 j) * Uᴴ (p.2 j) (v j.val))) *
-        ((∑ a : X, U (u i) a * M a p.1) * Uᴴ p.1 (v i)))
-    (fun w => by
-      congr 1
-      refine Finset.prod_bij (fun j hj => (⟨j, (mem_erase.mp hj).1⟩ : {j : Fin ℓ // j ≠ i}))
-        (fun _ _ => mem_univ _) (fun _ _ _ _ h => congrArg Subtype.val h)
-        (fun ⟨j, hj⟩ _ => ⟨j, mem_erase.mpr ⟨hj, mem_univ j⟩, rfl⟩)
-        (fun _ _ => rfl))
-  rw [hcoord, Fintype.sum_prod_type, Finset.sum_comm]
-  have hfac :
-      ∑ x : {j : Fin ℓ // j ≠ i} → X, ∑ a : X,
-        (∏ j : {j : Fin ℓ // j ≠ i}, U (u j.val) (x j) * Uᴴ (x j) (v j.val)) *
-          ((∑ a' : X, U (u i) a' * M a' a) * Uᴴ a (v i)) =
-      (∑ x : {j : Fin ℓ // j ≠ i} → X,
-        ∏ j : {j : Fin ℓ // j ≠ i}, U (u j.val) (x j) * Uᴴ (x j) (v j.val)) *
-      ∑ a : X, (∑ a' : X, U (u i) a' * M a' a) * Uᴴ a (v i) := by
-    rw [Finset.sum_mul]
-    refine Finset.sum_congr rfl fun x _ => (Finset.mul_sum ..).symm
-  have hps := (Fintype.prod_sum fun (j : {j : Fin ℓ // j ≠ i}) (a : X) =>
-    U (u j.val) a * Uᴴ a (v j.val)).symm
-  rw [hfac, hps]
-  have hprod_id :
-      ∏ j : {j : Fin ℓ // j ≠ i}, ∑ x : X, U (u j.val) x * Uᴴ x (v j.val) =
-        if ∀ j, j ≠ i → u j = v j then (1 : ℂ) else 0 := by
-    have hterm (j : {j : Fin ℓ // j ≠ i}) :
-        ∑ x : X, U (u j.val) x * Uᴴ x (v j.val) = if u j.val = v j.val then 1 else 0 := by
-      simpa only [Matrix.mul_apply, Matrix.one_apply] using
-        congrFun (congrFun hU_mul (u j.val)) (v j.val)
-    simp_rw [hterm]
-    by_cases hall : ∀ j, j ≠ i → u j = v j
-    · rw [ite_eq_left hall]
-      exact Finset.prod_eq_one fun j _ => ite_eq_left (hall j.val j.property)
-    · rw [ite_eq_right hall]
-      push Not at hall
-      obtain ⟨j, hj, hne⟩ := hall
-      exact Finset.prod_eq_zero (mem_univ ⟨j, hj⟩) (ite_eq_right hne)
-  rw [hprod_id]
-  split_ifs
-  · simp only [one_mul, Finset.sum_mul]
-  · rw [zero_mul]
+  rw [tableOp_eq_prodOp, tableOp_eq_prodOp, prodOp_mul, prodOp_mul]
+  congr 1; funext j
+  by_cases hj : j = i
+  · subst hj; simp
+  · simp [Function.update_of_ne hj, hU_mul]
 
-/-- Conjugating `secondQuant ℓ M` by the symmetrized tensor power of a unitary `U` gives
-`secondQuant ℓ (U * M * Uᴴ)`. -/
-theorem symTensor_conj_secondQuant [Fintype X] [DecidableEq X] (ℓ : ℕ) {U : Matrix X X ℂ}
+private theorem symTensor_conj_secondQuant [Fintype X] [DecidableEq X] (ℓ : ℕ) {U : Matrix X X ℂ}
     (hU : U ∈ unitaryGroup X ℂ) (M : Matrix X X ℂ) :
-    ((symIsometry ℓ X)ᴴ * tensorPowerMatrix ℓ U * symIsometry ℓ X) * secondQuant ℓ M *
-      ((symIsometry ℓ X)ᴴ * tensorPowerMatrix ℓ Uᴴ * symIsometry ℓ X) =
+    ((symIsometry ℓ X)ᴴ * prodOp (fun _ : Fin ℓ => U) * symIsometry ℓ X) * secondQuant ℓ M *
+      ((symIsometry ℓ X)ᴴ * prodOp (fun _ : Fin ℓ => Uᴴ) * symIsometry ℓ X) =
       secondQuant ℓ (U * M * Uᴴ) := by
-  have hcomp := tensorPowerMatrix_conj_oneBodyTensor ℓ hU M
+  have hcomp := prodOp_conj_oneBodyTensor ℓ hU M
   rw [← symIsometry_conjTranspose_mul_oneBodyTensor_mul_symIsometry,
     ← symIsometry_conjTranspose_mul_oneBodyTensor_mul_symIsometry]
-  have h1 : tensorPowerMatrix ℓ U * symProj ℓ X = symProj ℓ X * tensorPowerMatrix ℓ U :=
-    (tensorPowerMatrix_comm_symProj ℓ U).symm
-  have h2 : symProj ℓ X * tensorPowerMatrix ℓ Uᴴ = tensorPowerMatrix ℓ Uᴴ * symProj ℓ X :=
-    tensorPowerMatrix_comm_symProj ℓ Uᴴ
+  have h1 : prodOp (fun _ : Fin ℓ => U) * symProj ℓ X =
+      symProj ℓ X * prodOp (fun _ : Fin ℓ => U) :=
+    (prodOp_comm_symProj ℓ U).symm
+  have h2 : symProj ℓ X * prodOp (fun _ : Fin ℓ => Uᴴ) =
+      prodOp (fun _ : Fin ℓ => Uᴴ) * symProj ℓ X :=
+    prodOp_comm_symProj ℓ Uᴴ
   have hL : (symIsometry ℓ X)ᴴ * symProj ℓ X = (symIsometry ℓ X)ᴴ := by
     rw [← symIsometry_mul_conjTranspose, ← Matrix.mul_assoc,
       symIsometry_conjTranspose_mul, Matrix.one_mul]
@@ -915,31 +680,28 @@ theorem symTensor_conj_secondQuant [Fintype X] [DecidableEq X] (ℓ : ℕ) {U : 
     rw [← symIsometry_mul_conjTranspose, Matrix.mul_assoc,
       symIsometry_conjTranspose_mul, Matrix.mul_one]
   calc
-    ((symIsometry ℓ X)ᴴ * tensorPowerMatrix ℓ U * symIsometry ℓ X) *
+    ((symIsometry ℓ X)ᴴ * prodOp (fun _ : Fin ℓ => U) * symIsometry ℓ X) *
       ((symIsometry ℓ X)ᴴ * oneBodyTensor ℓ M * symIsometry ℓ X) *
-      ((symIsometry ℓ X)ᴴ * tensorPowerMatrix ℓ Uᴴ * symIsometry ℓ X)
-      = (symIsometry ℓ X)ᴴ * (tensorPowerMatrix ℓ U * (symIsometry ℓ X * (symIsometry ℓ X)ᴴ)) *
+      ((symIsometry ℓ X)ᴴ * prodOp (fun _ : Fin ℓ => Uᴴ) * symIsometry ℓ X)
+      = (symIsometry ℓ X)ᴴ *
+          (prodOp (fun _ : Fin ℓ => U) * (symIsometry ℓ X * (symIsometry ℓ X)ᴴ)) *
           oneBodyTensor ℓ M *
-          ((symIsometry ℓ X * (symIsometry ℓ X)ᴴ) * tensorPowerMatrix ℓ Uᴴ) *
+          ((symIsometry ℓ X * (symIsometry ℓ X)ᴴ) * prodOp (fun _ : Fin ℓ => Uᴴ)) *
           symIsometry ℓ X := by simp only [Matrix.mul_assoc]
     _ = ((symIsometry ℓ X)ᴴ * symProj ℓ X) *
-          (tensorPowerMatrix ℓ U * oneBodyTensor ℓ M * tensorPowerMatrix ℓ Uᴴ) *
+          (prodOp (fun _ : Fin ℓ => U) * oneBodyTensor ℓ M * prodOp (fun _ : Fin ℓ => Uᴴ)) *
           (symProj ℓ X * symIsometry ℓ X) := by
           rw [symIsometry_mul_conjTranspose, h1, h2]
           simp only [Matrix.mul_assoc]
     _ = (symIsometry ℓ X)ᴴ * oneBodyTensor ℓ (U * M * Uᴴ) * symIsometry ℓ X := by
           rw [hL, hR, hcomp]
 
-/-- Symmetric single-boson insertion matrix `(ℓ + 1)^{-1/2} ∑_i |i.insertNth x v⟩⟨v|`
-mapping `ℓ`-particle first-quantized tuples to `(ℓ + 1)`-particle tuples. -/
-@[expose] noncomputable def symInsertOp [DecidableEq X] (ℓ : ℕ) (x : X) :
+private noncomputable def symInsertOp [DecidableEq X] (ℓ : ℕ) (x : X) :
     Matrix (Fin (ℓ + 1) → X) (Fin ℓ → X) ℂ :=
   (((Real.sqrt ((ℓ + 1 : ℕ) : ℝ))⁻¹ : ℝ) : ℂ) •
     ∑ i : Fin (ℓ + 1), Matrix.of fun u v => if u = i.insertNth x v then (1 : ℂ) else 0
 
-/-- Intertwining identity between first-quantized symmetric insertion `symInsertOp` and
-second-quantized bosonic creation `createOp` via the symmetric-subspace isometry `symIsometry`. -/
-theorem symInsertOp_mul_symIsometry [Fintype X] [DecidableEq X] (ℓ : ℕ) (x : X) :
+private theorem symInsertOp_mul_symIsometry [Fintype X] [DecidableEq X] (ℓ : ℕ) (x : X) :
     symInsertOp ℓ x * symIsometry ℓ X = symIsometry (ℓ + 1) X * createOp ℓ x := by
   ext u s
   have hterm (i : Fin (ℓ + 1)) :
@@ -1030,10 +792,9 @@ theorem symInsertOp_mul_symIsometry [Fintype X] [DecidableEq X] (ℓ : ℕ) (x :
     exact_mod_cast hreal
   · rw [ite_eq_right hu, ite_eq_right hu]
 
-/-- Unitary basis transformation of the first-quantized insertion operator `symInsertOp`. -/
-theorem tensorPowerMatrix_mul_symInsertOp [Fintype X] [DecidableEq X] (ℓ : ℕ)
+private theorem prodOp_mul_symInsertOp [Fintype X] [DecidableEq X] (ℓ : ℕ)
     {U : Matrix X X ℂ} (hU : U ∈ unitaryGroup X ℂ) (x : X) :
-    tensorPowerMatrix (ℓ + 1) U * symInsertOp ℓ x * tensorPowerMatrix ℓ Uᴴ =
+    prodOp (fun _ : Fin (ℓ + 1) => U) * symInsertOp ℓ x * prodOp (fun _ : Fin ℓ => Uᴴ) =
       ∑ y : X, U y x • symInsertOp ℓ y := by
   have hU_mul : U * Uᴴ = 1 := by
     simpa only [Matrix.star_eq_conjTranspose] using mem_unitaryGroup_iff.mp hU
@@ -1058,17 +819,17 @@ theorem tensorPowerMatrix_mul_symInsertOp [Fintype X] [DecidableEq X] (ℓ : ℕ
   refine Finset.sum_congr rfl fun i _ => ?_
   rw [Matrix.mul_apply]
   have h1 (w : Fin ℓ → X) :
-      ((tensorPowerMatrix (ℓ + 1) U *
+      ((prodOp (fun _ : Fin (ℓ + 1) => U) *
         Matrix.of fun (u' : Fin (ℓ + 1) → X) (v' : Fin ℓ → X) =>
           if u' = i.insertNth x v' then (1 : ℂ) else 0) u w) =
       U (u i) x * ∏ k : Fin ℓ, U (u (i.succAbove k)) (w k) := by
     rw [Matrix.mul_apply, Finset.sum_eq_single (i.insertNth x w)]
-    · simp only [Matrix.of_apply, ↓reduceIte, mul_one, tensorPowerMatrix_apply,
+    · simp only [Matrix.of_apply, ↓reduceIte, mul_one, prodOp_apply,
         Fin.prod_univ_succAbove _ i, Fin.insertNth_apply_same (α := fun _ => X),
         Fin.insertNth_apply_succAbove (α := fun _ => X)]
     · intro z _ hz; simp [Matrix.of_apply, hz]
     · simp
-  simp_rw [h1, tensorPowerMatrix_apply]
+  simp_rw [h1, prodOp_apply]
   have hsum_eq :
       ∑ w : Fin ℓ → X, U (u i) x * (∏ k : Fin ℓ, U (u (i.succAbove k)) (w k)) *
         (∏ k : Fin ℓ, Uᴴ (w k) (v k)) =
@@ -1125,49 +886,45 @@ variable (n ℓ : ℕ)
 
 /-- The **bosonic Hadamard transform** `U_H^{(ℓ)} = Vᴴ H^{⊗ ℓ} V` mapping between the position
 and momentum Fock bases on `Sym (BitString n) ℓ`. -/
-@[expose] noncomputable def fockHadamard :
+noncomputable def fockHadamard :
     Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ :=
-  (symIsometry ℓ (BitString n))ᴴ * tensorPowerMatrix ℓ (hadamardN n) * symIsometry ℓ (BitString n)
+  (symIsometry ℓ (BitString n))ᴴ * prodOp (fun _ : Fin ℓ => hadamardN n) *
+    symIsometry ℓ (BitString n)
 
 theorem fockHadamard_isHermitian : (fockHadamard n ℓ).IsHermitian := by
   rw [Matrix.IsHermitian, fockHadamard, conjTranspose_mul, conjTranspose_mul,
-    conjTranspose_conjTranspose, tensorPowerMatrix_conjTranspose,
-    (hadamardN_isHermitian n).eq, Matrix.mul_assoc]
+    conjTranspose_conjTranspose, conjTranspose_prodOp]
+  simp only [(hadamardN_isHermitian n).eq, Matrix.mul_assoc]
 
 theorem fockHadamard_mul_self : fockHadamard n ℓ * fockHadamard n ℓ = 1 := by
-  have hcomm : tensorPowerMatrix ℓ (hadamardN n) * symProj ℓ (BitString n) =
-      symProj ℓ (BitString n) * tensorPowerMatrix ℓ (hadamardN n) :=
-    (tensorPowerMatrix_comm_symProj ℓ (hadamardN n)).symm
+  have hcomm : prodOp (fun _ : Fin ℓ => hadamardN n) * symProj ℓ (BitString n) =
+      symProj ℓ (BitString n) * prodOp (fun _ : Fin ℓ => hadamardN n) :=
+    (prodOp_comm_symProj ℓ (hadamardN n)).symm
   have hL : (symIsometry ℓ (BitString n))ᴴ * symProj ℓ (BitString n) =
       (symIsometry ℓ (BitString n))ᴴ := by
     rw [← symIsometry_mul_conjTranspose, ← Matrix.mul_assoc,
       symIsometry_conjTranspose_mul, Matrix.one_mul]
   rw [fockHadamard]
   calc
-    (symIsometry ℓ (BitString n))ᴴ * tensorPowerMatrix ℓ (hadamardN n) *
+    (symIsometry ℓ (BitString n))ᴴ * prodOp (fun _ : Fin ℓ => hadamardN n) *
         symIsometry ℓ (BitString n) *
-      ((symIsometry ℓ (BitString n))ᴴ * tensorPowerMatrix ℓ (hadamardN n) *
+      ((symIsometry ℓ (BitString n))ᴴ * prodOp (fun _ : Fin ℓ => hadamardN n) *
         symIsometry ℓ (BitString n))
       = (symIsometry ℓ (BitString n))ᴴ *
-          (tensorPowerMatrix ℓ (hadamardN n) *
+          (prodOp (fun _ : Fin ℓ => hadamardN n) *
             (symIsometry ℓ (BitString n) * (symIsometry ℓ (BitString n))ᴴ)) *
-          tensorPowerMatrix ℓ (hadamardN n) * symIsometry ℓ (BitString n) := by
+          prodOp (fun _ : Fin ℓ => hadamardN n) * symIsometry ℓ (BitString n) := by
           simp only [Matrix.mul_assoc]
     _ = ((symIsometry ℓ (BitString n))ᴴ * symProj ℓ (BitString n)) *
-          (tensorPowerMatrix ℓ (hadamardN n) * tensorPowerMatrix ℓ (hadamardN n)) *
+          (prodOp (fun _ : Fin ℓ => hadamardN n) * prodOp (fun _ : Fin ℓ => hadamardN n)) *
           symIsometry ℓ (BitString n) := by
           rw [symIsometry_mul_conjTranspose, hcomm]; simp only [Matrix.mul_assoc]
     _ = 1 := by
-          rw [hL, tensorPowerMatrix_mul, hadamardN_mul_self, tensorPowerMatrix_one,
-            Matrix.mul_one, symIsometry_conjTranspose_mul]
-
-theorem fockHadamard_mem_unitaryGroup :
-    fockHadamard n ℓ ∈ unitaryGroup (Sym (BitString n) ℓ) ℂ := by
-  rw [mem_unitaryGroup_iff, star_eq_conjTranspose, (fockHadamard_isHermitian n ℓ).eq,
-    fockHadamard_mul_self]
+          rw [hL, prodOp_mul]
+          simp only [hadamardN_mul_self, prodOp_one, Matrix.mul_one, symIsometry_conjTranspose_mul]
 
 /-- The `0`-momentum condensate Fock state `|ℓ, 0, …, 0⟩` with all `ℓ` bosons in mode `0^n`. -/
-@[expose] def zeroModeSym : Sym (BitString n) ℓ :=
+def zeroModeSym : Sym (BitString n) ℓ :=
   Sym.replicate ℓ (0 : BitString n)
 
 /-- Initial bosonic state `|init_S⟩ = U_H |ℓ, 0, …, 0⟩` in the position Fock basis. -/
@@ -1201,9 +958,9 @@ theorem initBosonState_apply (s : Sym (BitString n) ℓ) :
   rw [hket, fockHadamard, Matrix.mul_apply]
   have hsum_v :
       ∑ v : Fin ℓ → BitString n,
-        ((symIsometry ℓ (BitString n))ᴴ * tensorPowerMatrix ℓ (hadamardN n)) s v *
+        ((symIsometry ℓ (BitString n))ᴴ * prodOp (fun _ : Fin ℓ => hadamardN n)) s v *
           symIsometry ℓ (BitString n) v (zeroModeSym n ℓ) =
-      ((symIsometry ℓ (BitString n))ᴴ * tensorPowerMatrix ℓ (hadamardN n)) s (fun _ => 0) := by
+      ((symIsometry ℓ (BitString n))ᴴ * prodOp (fun _ : Fin ℓ => hadamardN n)) s (fun _ => 0) := by
     rw [Finset.sum_eq_single (fun _ => 0)]
     · have h0 : tupleToSym (fun _ : Fin ℓ => (0 : BitString n)) = zeroModeSym n ℓ := by
         rw [← mem_symFiber, hzero, mem_singleton]
@@ -1215,11 +972,11 @@ theorem initBosonState_apply (s : Sym (BitString n) ℓ) :
     · simp
   rw [hsum_v, Matrix.mul_apply]
   have hH0 (u : Fin ℓ → BitString n) :
-      tensorPowerMatrix ℓ (hadamardN n) u (fun _ => 0) =
+      prodOp (fun _ : Fin ℓ => hadamardN n) u (fun _ => 0) =
         (((Real.sqrt ((2 : ℝ) ^ n))⁻¹ : ℝ) : ℂ) ^ ℓ := by
     have hdot (x : BitString n) : x ⬝ᵥ (0 : BitString n) = false := by
       rw [dotProduct_zero]; rfl
-    simp only [tensorPowerMatrix_apply, hadamardN_apply, hdot, signVal_false,
+    simp only [prodOp_apply, hadamardN_apply, hdot, signVal_false,
       Complex.ofReal_one, mul_one, Finset.prod_const, Finset.card_univ, Fintype.card_fin]
   have hfilt : (univ.filter fun u : Fin ℓ → BitString n => tupleToSym u = s) = symFiber s := by
     ext u; simp [mem_symFiber]
@@ -1252,22 +1009,17 @@ theorem initBosonState_apply (s : Sym (BitString n) ℓ) :
       Complex.ofReal_pow, Complex.ofReal_inv, Complex.ofReal_natCast]
   rw [hcast, hreal]
 
-theorem norm_initBosonState : ‖initBosonState n ℓ‖ = 1 := by
-  rw [initBosonState, norm_toEuclideanLin_of_mem_unitaryGroup (fockHadamard_mem_unitaryGroup n ℓ),
-    norm_ket]
-
 /-- The XOR bit-shift permutation matrix `(X_y)_{a, b} = δ_{a, b ⊕ y}` on `BitString n`. -/
-@[expose] def xorShiftMatrix (y : BitString n) : Matrix (BitString n) (BitString n) ℂ :=
+private def xorShiftMatrix (y : BitString n) : Matrix (BitString n) (BitString n) ℂ :=
   fun a b => if a = b + y then 1 else 0
 
 /-- The Fourier character diagonal matrix `(Z_y)_{a, b} = δ_{a, b} (-1)^{a · y}` on
 `BitString n`. -/
-@[expose] noncomputable def phaseSignMatrix (y : BitString n) :
+private noncomputable def phaseSignMatrix (y : BitString n) :
     Matrix (BitString n) (BitString n) ℂ :=
   diagonal fun a => (signVal (a ⬝ᵥ y) : ℂ)
 
-/-- Conjugating `Z_y` by `H^{⊗ n}` gives `X_y`: `H^{⊗ n} Z_y H^{⊗ n} = X_y`. -/
-theorem hadamardN_mul_phaseSignMatrix_mul_hadamardN (y : BitString n) :
+private theorem hadamardN_mul_phaseSignMatrix_mul_hadamardN (y : BitString n) :
     hadamardN n * phaseSignMatrix n y * hadamardN n = xorShiftMatrix n y := by
   ext a b
   rw [Matrix.mul_apply, xorShiftMatrix]
@@ -1304,15 +1056,9 @@ theorem hadamardN_mul_phaseSignMatrix_mul_hadamardN (y : BitString n) :
 
 /-- **Single `y`-momentum hopping operator** `G̃_y = ℓ^{-1/2} ∑_x a†_{x ⊕ y} a_x`
 ([BostanciHaferkampNirkheZhandry2026], Eq. (2848)). -/
-@[expose] noncomputable def singleHop (y : BitString n) :
+noncomputable def singleHop (y : BitString n) :
     Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ :=
   (((Real.sqrt (ℓ : ℝ))⁻¹ : ℝ) : ℂ) • secondQuant ℓ (xorShiftMatrix n y)
-
-/-- **Double `y`-momentum hopping operator** `H̃_y = G̃_y^2 - I` on `Sym (BitString n) ℓ`
-([BostanciHaferkampNirkheZhandry2026], Eq. (2865)). -/
-@[expose] noncomputable def doubleHop (y : BitString n) :
-    Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ :=
-  singleHop n ℓ y * singleHop n ℓ y - 1
 
 /-- Real spectral weight `γ_y^{(S)} = (1 / ℓ) (∑_{s ∈ S} (-1)^{s · y})^2 ≥ 0`
 ([BostanciHaferkampNirkheZhandry2026], Eq. (1825)). -/
@@ -1327,7 +1073,7 @@ theorem gammaWeight_nonneg (s : Sym (BitString n) ℓ) (y : BitString n) :
   · exact le_rfl
   · positivity
 
-theorem gammaWeight_zero_mode (hℓ : 0 < ℓ) (s : Sym (BitString n) ℓ) :
+private theorem gammaWeight_zero_mode (hℓ : 0 < ℓ) (s : Sym (BitString n) ℓ) :
     gammaWeight n ℓ s 0 = ℓ := by
   unfold gammaWeight
   rw [ite_eq_right hℓ.ne']
@@ -1336,28 +1082,6 @@ theorem gammaWeight_zero_mode (hℓ : 0 < ℓ) (s : Sym (BitString n) ℓ) :
       rw [dotProduct_zero]; rfl
     simp only [hdot, signVal_false, mul_one, ← Nat.cast_sum, sum_fockOcc]
   rw [hsum, sq, ← mul_assoc, inv_mul_cancel₀ (by positivity), one_mul]
-
-theorem gammaWeight_le (s : Sym (BitString n) ℓ) (y : BitString n) :
-    gammaWeight n ℓ s y ≤ ℓ := by
-  unfold gammaWeight
-  split_ifs with h0
-  · exact Nat.cast_nonneg _
-  · have habs : |∑ x : BitString n, (fockOcc s x : ℝ) * signVal (x ⬝ᵥ y)| ≤ ℓ := by
-      calc |∑ x : BitString n, (fockOcc s x : ℝ) * signVal (x ⬝ᵥ y)|
-          ≤ ∑ x : BitString n, |(fockOcc s x : ℝ) * signVal (x ⬝ᵥ y)| :=
-            Finset.abs_sum_le_sum_abs _ _
-        _ = ∑ x : BitString n, (fockOcc s x : ℝ) := by
-            refine Finset.sum_congr rfl fun x _ => ?_
-            rw [abs_mul, abs_of_nonneg (Nat.cast_nonneg _)]
-            cases x ⬝ᵥ y <;> simp [signVal]
-        _ = ℓ := by rw [← Nat.cast_sum, sum_fockOcc]
-    have hsq : (∑ x : BitString n, (fockOcc s x : ℝ) * signVal (x ⬝ᵥ y)) ^ 2 ≤ (ℓ : ℝ) ^ 2 := by
-      rw [← sq_abs]
-      exact pow_le_pow_left₀ (abs_nonneg _) habs 2
-    have hℓpos : (0 : ℝ) < (ℓ : ℝ) := Nat.cast_pos.mpr (Nat.pos_of_ne_zero h0)
-    calc (ℓ : ℝ)⁻¹ * (∑ x : BitString n, (fockOcc s x : ℝ) * signVal (x ⬝ᵥ y)) ^ 2
-        ≤ (ℓ : ℝ)⁻¹ * ((ℓ : ℝ) ^ 2) := mul_le_mul_of_nonneg_left hsq (by positivity)
-      _ = (ℓ : ℝ) := by rw [sq, ← mul_assoc, inv_mul_cancel₀ hℓpos.ne', one_mul]
 
 theorem singleHop_eq_sum (y : BitString n) :
     singleHop n ℓ y =
@@ -1372,7 +1096,7 @@ theorem singleHop_eq_sum (y : BitString n) :
   · intro a _ hab; simp [xorShiftMatrix, hab]
   · simp
 
-theorem singleHop_isHermitian (y : BitString n) : (singleHop n ℓ y).IsHermitian := by
+private theorem singleHop_isHermitian (y : BitString n) : (singleHop n ℓ y).IsHermitian := by
   rw [Matrix.IsHermitian, singleHop_eq_sum, conjTranspose_smul, Complex.star_def,
     Complex.conj_ofReal, conjTranspose_sum]
   congr 1
@@ -1388,9 +1112,7 @@ theorem singleHop_isHermitian (y : BitString n) : (singleHop n ℓ y).IsHermitia
   change hopOp ℓ x (x + y) = hopOp ℓ ((x + y) + y) (x + y)
   rw [hinv]
 
-/-- **Lemma 9.2 (Single hopping in the position basis)**: `U_H G̃_y U_H` is diagonal in the
-position Fock basis with eigenvalue `ℓ^{-1/2} ∑_x fockOcc s x * (-1)^{x · y}`. -/
-theorem fockHadamard_mul_singleHop_mul_fockHadamard (y : BitString n) :
+private theorem fockHadamard_mul_singleHop_mul_fockHadamard (y : BitString n) :
     fockHadamard n ℓ * singleHop n ℓ y * fockHadamard n ℓ =
       diagonal fun s : Sym (BitString n) ℓ =>
         ((((Real.sqrt (ℓ : ℝ))⁻¹ : ℝ) *
@@ -1414,10 +1136,7 @@ theorem fockHadamard_mul_singleHop_mul_fockHadamard (y : BitString n) :
   · push_cast; rw [Finset.mul_sum]
   · rw [mul_zero]
 
-/-- **Lemma 9.2 (Single hopping twice applies `γ_y^{(S)}`)**: for `ℓ ≥ 1`, `U_H G̃_y^2 U_H` is
-diagonal in the position Fock basis with eigenvalue `gammaWeight n ℓ s y`
-([BostanciHaferkampNirkheZhandry2026], Lemma 9.2). -/
-theorem fockHadamard_mul_singleHop_sq_mul_fockHadamard (hℓ : 0 < ℓ) (y : BitString n) :
+private theorem fockHadamard_mul_singleHop_sq_mul_fockHadamard (hℓ : 0 < ℓ) (y : BitString n) :
     fockHadamard n ℓ * (singleHop n ℓ y * singleHop n ℓ y) * fockHadamard n ℓ =
       diagonal fun s : Sym (BitString n) ℓ => (gammaWeight n ℓ s y : ℂ) := by
   calc
@@ -1441,7 +1160,9 @@ theorem posSemidef_singleHop_sq (y : BitString n) :
   have h := Matrix.posSemidef_conjTranspose_mul_self (singleHop n ℓ y)
   rwa [(singleHop_isHermitian n ℓ y).eq] at h
 
-/-- Conjugation recovery from `fockHadamard` (since `U_H^2 = 1`). -/
+/-- **Lemma 9.2 (Single hopping twice applies `γ_y^{(S)}`)**: for `ℓ ≥ 1`, `G̃_y^2` equals the
+`fockHadamard`-conjugate of the diagonal `gammaWeight` matrix
+([BostanciHaferkampNirkheZhandry2026], Lemma 9.2). -/
 theorem singleHop_sq_eq_fockHadamard_conj (hℓ : 0 < ℓ) (y : BitString n) :
     singleHop n ℓ y * singleHop n ℓ y =
       fockHadamard n ℓ * (diagonal fun s => (gammaWeight n ℓ s y : ℂ)) * fockHadamard n ℓ := by
@@ -1453,32 +1174,6 @@ theorem singleHop_sq_eq_fockHadamard_conj (hℓ : 0 < ℓ) (y : BitString n) :
     _ = fockHadamard n ℓ *
           (fockHadamard n ℓ * (singleHop n ℓ y * singleHop n ℓ y) * fockHadamard n ℓ) *
           fockHadamard n ℓ := by simp only [Matrix.mul_assoc]
-
-/-- The operators `G̃_y^2` pairwise commute for all `y, y'`. -/
-theorem singleHop_sq_comm (hℓ : 0 < ℓ) (y y' : BitString n) :
-    Commute (singleHop n ℓ y * singleHop n ℓ y) (singleHop n ℓ y' * singleHop n ℓ y') := by
-  rw [Commute, SemiconjBy, singleHop_sq_eq_fockHadamard_conj n ℓ hℓ y,
-    singleHop_sq_eq_fockHadamard_conj n ℓ hℓ y']
-  have hmul (a b : BitString n) :
-      (fockHadamard n ℓ * (diagonal fun s => (gammaWeight n ℓ s a : ℂ)) * fockHadamard n ℓ) *
-        (fockHadamard n ℓ * (diagonal fun s => (gammaWeight n ℓ s b : ℂ)) * fockHadamard n ℓ) =
-      fockHadamard n ℓ *
-        (diagonal fun s => (gammaWeight n ℓ s a : ℂ) * (gammaWeight n ℓ s b : ℂ)) *
-        fockHadamard n ℓ := by
-    calc
-      (fockHadamard n ℓ * (diagonal fun s => (gammaWeight n ℓ s a : ℂ)) * fockHadamard n ℓ) *
-        (fockHadamard n ℓ * (diagonal fun s => (gammaWeight n ℓ s b : ℂ)) * fockHadamard n ℓ)
-        = fockHadamard n ℓ * (diagonal fun s => (gammaWeight n ℓ s a : ℂ)) *
-            (fockHadamard n ℓ * fockHadamard n ℓ) *
-            (diagonal fun s => (gammaWeight n ℓ s b : ℂ)) * fockHadamard n ℓ := by
-            simp only [Matrix.mul_assoc]
-      _ = fockHadamard n ℓ *
-            ((diagonal fun s => (gammaWeight n ℓ s a : ℂ)) *
-              (diagonal fun s => (gammaWeight n ℓ s b : ℂ))) * fockHadamard n ℓ := by
-            rw [fockHadamard_mul_self, Matrix.mul_one]; simp only [Matrix.mul_assoc]
-      _ = _ := by rw [diagonal_mul_diagonal]
-  rw [hmul y y', hmul y' y]
-  congr 2; congr 1; funext s; exact mul_comm _ _
 
 /-- For `y = 0`, `G̃_0^2 = ℓ • 1` when `ℓ ≥ 1`. -/
 theorem singleHop_sq_zero (hℓ : 0 < ℓ) :
@@ -1492,43 +1187,40 @@ theorem singleHop_sq_zero (hℓ : 0 < ℓ) :
     split_ifs <;> simp
   rw [hdiag, Matrix.mul_smul, Matrix.smul_mul, Matrix.mul_one, fockHadamard_mul_self]
 
-/-- Hadamard transformation of creation operators:
-`U_H^{(ℓ+1)} a†_x U_H^{(ℓ)} = ∑_y (H^{⊗ n})_{y, x} a†_y`
-([BostanciHaferkampNirkheZhandry2026], Section 6.3). -/
-theorem fockHadamard_mul_createOp_mul_fockHadamard (x : BitString n) :
+private theorem fockHadamard_mul_createOp_mul_fockHadamard (x : BitString n) :
     fockHadamard n (ℓ + 1) * createOp ℓ x * fockHadamard n ℓ =
       ∑ y : BitString n, hadamardN n y x • createOp ℓ y := by
   have hU := hadamardN_mem_unitaryGroup n
   have hH : (hadamardN n)ᴴ = hadamardN n := (hadamardN_isHermitian n).eq
-  have hcomm' := tensorPowerMatrix_comm_symProj ℓ (hadamardN n)
+  have hcomm' := prodOp_comm_symProj ℓ (hadamardN n)
   have hR : symProj ℓ (BitString n) * symIsometry ℓ (BitString n) =
       symIsometry ℓ (BitString n) := by
     rw [← symIsometry_mul_conjTranspose, Matrix.mul_assoc,
       symIsometry_conjTranspose_mul, Matrix.mul_one]
   have hconj :
-      tensorPowerMatrix (ℓ + 1) (hadamardN n) * symInsertOp ℓ x *
-          tensorPowerMatrix ℓ (hadamardN n) =
+      prodOp (fun _ : Fin (ℓ + 1) => hadamardN n) * symInsertOp ℓ x *
+          prodOp (fun _ : Fin ℓ => hadamardN n) =
         ∑ y : BitString n, hadamardN n y x • symInsertOp ℓ y := by
-    simpa only [hH] using tensorPowerMatrix_mul_symInsertOp ℓ hU x
+    simpa only [hH] using prodOp_mul_symInsertOp ℓ hU x
   calc
     fockHadamard n (ℓ + 1) * createOp ℓ x * fockHadamard n ℓ
-      = (symIsometry (ℓ + 1) (BitString n))ᴴ * tensorPowerMatrix (ℓ + 1) (hadamardN n) *
+      = (symIsometry (ℓ + 1) (BitString n))ᴴ * prodOp (fun _ : Fin (ℓ + 1) => hadamardN n) *
           (symIsometry (ℓ + 1) (BitString n) * createOp ℓ x) *
-          (symIsometry ℓ (BitString n))ᴴ * tensorPowerMatrix ℓ (hadamardN n) *
+          (symIsometry ℓ (BitString n))ᴴ * prodOp (fun _ : Fin ℓ => hadamardN n) *
           symIsometry ℓ (BitString n) := by
           simp only [fockHadamard, Matrix.mul_assoc]
-    _ = (symIsometry (ℓ + 1) (BitString n))ᴴ * tensorPowerMatrix (ℓ + 1) (hadamardN n) *
+    _ = (symIsometry (ℓ + 1) (BitString n))ᴴ * prodOp (fun _ : Fin (ℓ + 1) => hadamardN n) *
           symInsertOp ℓ x *
           (symIsometry ℓ (BitString n) * (symIsometry ℓ (BitString n))ᴴ) *
-          tensorPowerMatrix ℓ (hadamardN n) * symIsometry ℓ (BitString n) := by
+          prodOp (fun _ : Fin ℓ => hadamardN n) * symIsometry ℓ (BitString n) := by
           rw [← symInsertOp_mul_symIsometry]; simp only [Matrix.mul_assoc]
     _ = (symIsometry (ℓ + 1) (BitString n))ᴴ *
-          (tensorPowerMatrix (ℓ + 1) (hadamardN n) * symInsertOp ℓ x *
-            tensorPowerMatrix ℓ (hadamardN n)) *
+          (prodOp (fun _ : Fin (ℓ + 1) => hadamardN n) * symInsertOp ℓ x *
+            prodOp (fun _ : Fin ℓ => hadamardN n)) *
           (symProj ℓ (BitString n) * symIsometry ℓ (BitString n)) := by
           rw [symIsometry_mul_conjTranspose]
           simp only [Matrix.mul_assoc]
-          rw [← Matrix.mul_assoc (symProj ℓ (BitString n)) (tensorPowerMatrix ℓ (hadamardN n)),
+          rw [← Matrix.mul_assoc (symProj ℓ (BitString n)) (prodOp (fun _ : Fin ℓ => hadamardN n)),
             hcomm']
           simp only [Matrix.mul_assoc]
     _ = (symIsometry (ℓ + 1) (BitString n))ᴴ *
@@ -1566,8 +1258,12 @@ section QECProjectors
 variable (n ℓ : ℕ)
 
 /-- Number of bosons outside the `0`-momentum mode: `ℓ - fockOcc s 0`. -/
-@[expose] def nonZeroOcc (s : Sym (BitString n) ℓ) : ℕ :=
+def nonZeroOcc (s : Sym (BitString n) ℓ) : ℕ :=
   ℓ - fockOcc s 0
+
+/-- Definitional formula for `nonZeroOcc`. -/
+theorem nonZeroOcc_eq (s : Sym (BitString n) ℓ) :
+    nonZeroOcc n ℓ s = ℓ - fockOcc s 0 := by rfl
 
 /-- Number of nonzero momentum modes `x ≠ 0` occupied by an odd number of bosons. -/
 @[expose] def oddNonZeroCount (s : Sym (BitString n) ℓ) : ℕ :=
@@ -1646,18 +1342,6 @@ theorem oddNonZeroCount_le_nonZeroOcc (s : Sym (BitString n) ℓ) :
 @[expose] def qecProj (r o : ℕ) : Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ :=
   diagonal fun s => if IsQEC n ℓ r o s then 1 else 0
 
-@[simp]
-theorem qecProj_eq_conProj_mul_qeProj (r o : ℕ) :
-    qecProj n ℓ r o = conProj n ℓ r * qeProj n ℓ o := by
-  simp only [qecProj, conProj, qeProj, IsQEC, diagonal_mul_diagonal]
-  congr 1; funext s
-  by_cases h1 : IsCondensate n ℓ r s <;> by_cases h2 : IsQuasiEven n ℓ o s <;> simp [h1, h2]
-
-theorem conProj_mul_qeProj_comm (r o : ℕ) :
-    conProj n ℓ r * qeProj n ℓ o = qeProj n ℓ o * conProj n ℓ r := by
-  simp only [conProj, qeProj, diagonal_mul_diagonal]
-  congr 1; funext s; exact mul_comm _ _
-
 theorem conProj_mul_conProj (r₁ r₂ : ℕ) :
     conProj n ℓ r₁ * conProj n ℓ r₂ = conProj n ℓ (min r₁ r₂) := by
   simp only [conProj, diagonal_mul_diagonal, IsCondensate]
@@ -1706,10 +1390,7 @@ theorem normBound_qeProj (o : ℕ) : NormBound (qeProj n ℓ o) 1 :=
 theorem normBound_qeGeProj (o : ℕ) : NormBound (qeGeProj n ℓ o) 1 :=
   normBound_diagonal_ite _
 
-theorem normBound_qecProj (r o : ℕ) : NormBound (qecProj n ℓ r o) 1 :=
-  normBound_diagonal_ite _
-
-/-- Any `0`-momentum basis ket lies in `Con_0` and `QE_0`. -/
+/-- Any `0`-momentum basis ket lies in `Con_0`. -/
 theorem conProj_zero_toEuclideanLin_zeroModeSym :
     (conProj n ℓ 0).toEuclideanLin (ket (zeroModeSym n ℓ)) = ket (zeroModeSym n ℓ) := by
   ext s
@@ -1719,71 +1400,13 @@ theorem conProj_zero_toEuclideanLin_zeroModeSym :
   · subst hs; simp
   · simp [hs]
 
-theorem qeProj_zero_toEuclideanLin_zeroModeSym :
-    (qeProj n ℓ 0).toEuclideanLin (ket (zeroModeSym n ℓ)) = ket (zeroModeSym n ℓ) := by
-  ext s
-  simp only [Matrix.toLpLin_apply, WithLp.ofLp_toLp, qeProj, mulVec_diagonal, ket_apply,
-    IsQuasiEven]
-  by_cases hs : s = zeroModeSym n ℓ
-  · subst hs; simp
-  · simp [hs]
-
 end QECProjectors
 
-/-! ### Reusable Schur test for Hermitian operator norms -/
+/-! ### Spectral `cfc` operator-norm helper -/
 
-section SchurTest
+section SpectralBound
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
-
-/-- **Schur's test for Hermitian matrices**: if `M` is Hermitian and every row has `ℓ₁`-norm at
-most `C`, then `NormBound M C`. -/
-theorem normBound_of_hermitian_rowSum_le {M : Matrix ι ι ℂ} (hH : M.IsHermitian) {C : ℝ}
-    (hC : 0 ≤ C) (hrow : ∀ i, ∑ j, ‖M i j‖ ≤ C) : NormBound M C := by
-  intro φ
-  have hsq : ‖M.toEuclideanLin φ‖ ^ 2 ≤ (C * ‖φ‖) ^ 2 := by
-    rw [EuclideanSpace.norm_sq_eq, mul_pow, EuclideanSpace.norm_sq_eq]
-    have hstep (i : ι) :
-        ‖(M.toEuclideanLin φ).ofLp i‖ ^ 2 ≤ C * ∑ j, ‖M i j‖ * ‖φ.ofLp j‖ ^ 2 := by
-      have h1 : ‖(M.toEuclideanLin φ).ofLp i‖ ≤ ∑ j, ‖M i j‖ * ‖φ.ofLp j‖ := by
-        simpa only [Matrix.toLpLin_apply, WithLp.ofLp_toLp, mulVec, dotProduct, norm_mul] using
-          norm_sum_le univ fun j => M i j * φ.ofLp j
-      have h2 : (∑ j, ‖M i j‖ * ‖φ.ofLp j‖) ^ 2 ≤
-          (∑ j, ‖M i j‖) * (∑ j, ‖M i j‖ * ‖φ.ofLp j‖ ^ 2) := by
-        have hcs := Finset.sum_mul_sq_le_sq_mul_sq univ
-          (fun j => Real.sqrt ‖M i j‖) (fun j => Real.sqrt ‖M i j‖ * ‖φ.ofLp j‖)
-        have hL : ∑ j, Real.sqrt ‖M i j‖ * (Real.sqrt ‖M i j‖ * ‖φ.ofLp j‖) =
-            ∑ j, ‖M i j‖ * ‖φ.ofLp j‖ :=
-          Finset.sum_congr rfl fun j _ => by
-            rw [← mul_assoc, Real.mul_self_sqrt (norm_nonneg _)]
-        have hR1 : ∑ j, (Real.sqrt ‖M i j‖) ^ 2 = ∑ j, ‖M i j‖ :=
-          Finset.sum_congr rfl fun j _ => Real.sq_sqrt (norm_nonneg _)
-        have hR2 : ∑ j, (Real.sqrt ‖M i j‖ * ‖φ.ofLp j‖) ^ 2 = ∑ j, ‖M i j‖ * ‖φ.ofLp j‖ ^ 2 :=
-          Finset.sum_congr rfl fun j _ => by rw [mul_pow, Real.sq_sqrt (norm_nonneg _)]
-        rwa [hL, hR1, hR2] at hcs
-      calc ‖(M.toEuclideanLin φ).ofLp i‖ ^ 2
-          ≤ (∑ j, ‖M i j‖ * ‖φ.ofLp j‖) ^ 2 :=
-            pow_le_pow_left₀ (norm_nonneg _) h1 2
-        _ ≤ (∑ j, ‖M i j‖) * (∑ j, ‖M i j‖ * ‖φ.ofLp j‖ ^ 2) := h2
-        _ ≤ C * ∑ j, ‖M i j‖ * ‖φ.ofLp j‖ ^ 2 :=
-            mul_le_mul_of_nonneg_right (hrow i) (Finset.sum_nonneg fun j _ => by positivity)
-    calc ∑ i, ‖(M.toEuclideanLin φ).ofLp i‖ ^ 2
-        ≤ ∑ i, C * ∑ j, ‖M i j‖ * ‖φ.ofLp j‖ ^ 2 := Finset.sum_le_sum fun i _ => hstep i
-      _ = C * ∑ j, (∑ i, ‖M i j‖) * ‖φ.ofLp j‖ ^ 2 := by
-          rw [← Finset.mul_sum, Finset.sum_comm]
-          congr 1
-          exact Finset.sum_congr rfl fun j _ => (Finset.sum_mul ..).symm
-      _ ≤ C * ∑ j, C * ‖φ.ofLp j‖ ^ 2 := by
-          refine mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun j _ => ?_) hC
-          have hcol : ∑ i, ‖M i j‖ = ∑ i, ‖M j i‖ :=
-            Finset.sum_congr rfl fun i _ => by
-              have hsym : M j i = star (M i j) := by
-                simpa only [conjTranspose_apply] using (congrFun (congrFun hH.eq j) i).symm
-              rw [hsym, norm_star]
-          rw [hcol]
-          exact mul_le_mul_of_nonneg_right (hrow j) (sq_nonneg _)
-      _ = C ^ 2 * ∑ j, ‖φ.ofLp j‖ ^ 2 := by rw [← Finset.mul_sum, ← mul_assoc, sq]
-  exact (pow_le_pow_iff_left₀ (norm_nonneg _) (mul_nonneg hC (norm_nonneg _)) two_ne_zero).mp hsq
 
 /-- Spectral operator-norm bound for the continuous functional calculus `cfc f A` of a Hermitian
 matrix `A`: if `|f (hA.eigenvalues i)| ≤ B` for every eigenvalue index `i`, then
@@ -1792,13 +1415,12 @@ theorem normBound_cfc_of_abs_le {A : Matrix ι ι ℂ} (hA : A.IsHermitian) {f :
     (hB : 0 ≤ B) (hf : ∀ i : ι, |f (hA.eigenvalues i)| ≤ B) :
     NormBound (cfc f A) B := by
   intro φ
-  have hcont : ContinuousOn f (spectrum ℝ A) := by
-    rw [continuousOn_iff_continuous_domRestrict]
-    fun_prop
+  have hcont : ContinuousOn f (spectrum ℝ A) :=
+    Cslib.ForMathlib.Matrix.continuousOn_spectrum_matrix A f
   have hU : ((hA.eigenvectorUnitary : Matrix ι ι ℂ)ᴴ)ᴴ *
-      (hA.eigenvectorUnitary : Matrix ι ι ℂ)ᴴ = 1 := by
-    rw [Matrix.conjTranspose_conjTranspose]
-    exact Unitary.coe_mul_star_self hA.eigenvectorUnitary
+      (hA.eigenvectorUnitary : Matrix ι ι ℂ)ᴴ = 1 :=
+    (Matrix.conjTranspose_conjTranspose (hA.eigenvectorUnitary : Matrix ι ι ℂ)).symm ▸
+      Unitary.coe_mul_star_self hA.eigenvectorUnitary
   have hsq : ‖(cfc f A).toEuclideanLin φ‖ ^ 2 ≤ (B * ‖φ‖) ^ 2 := by
     rw [EuclideanSpace.norm_sq_eq, mul_pow, EuclideanSpace.norm_sq_eq]
     have hstar : (cfc f A)ᴴ = cfc f A := by
@@ -1819,28 +1441,6 @@ theorem normBound_cfc_of_abs_le {A : Matrix ι ι ℂ} (hA : A.IsHermitian) {f :
           (by rw [← sq_abs]; exact pow_le_pow_left₀ (abs_nonneg _) (hf i) 2) (sq_nonneg _))
   exact (pow_le_pow_iff_left₀ (norm_nonneg _) (mul_nonneg hB (norm_nonneg _)) two_ne_zero).mp hsq
 
-/-- Operator-norm bound for a Hermitian positive semidefinite matrix from its quadratic form:
-if `0 ≤ Re ⟨φ, Q φ⟩ ≤ B * ‖φ‖^2` for all `φ`, then `NormBound Q B`. -/
-theorem normBound_of_hermitian_inner_le {Q : Matrix ι ι ℂ} (hQ : Q.IsHermitian) {B : ℝ}
-    (hB : 0 ≤ B)
-    (hinner : ∀ φ : EuclideanSpace ℂ ι,
-      0 ≤ (inner ℂ φ (Q.toEuclideanLin φ)).re ∧
-      (inner ℂ φ (Q.toEuclideanLin φ)).re ≤ B * ‖φ‖ ^ 2) :
-    NormBound Q B := by
-  have heig (i : ι) : |hQ.eigenvalues i| ≤ B := by
-    let v : EuclideanSpace ℂ ι := hQ.eigenvectorBasis i
-    have hv1 : ‖v‖ = 1 := hQ.eigenvectorBasis.orthonormal.1 i
-    have hv_eq : (inner ℂ v (Q.toEuclideanLin v)).re = hQ.eigenvalues i := by
-      rw [EuclideanSpace.inner_eq_star_dotProduct, dotProduct_comm]
-      simpa only [Matrix.toLpLin_apply, WithLp.ofLp_toLp, RCLike.re_to_complex, v] using
-        (hQ.eigenvalues_eq i).symm
-    have hbi := hinner v
-    rw [hv_eq, hv1, one_pow, mul_one] at hbi
-    rw [abs_of_nonneg hbi.1]
-    exact hbi.2
-  have hcfc := normBound_cfc_of_abs_le hQ hB (f := id) heig
-  rwa [cfc_id ℝ Q hQ.isSelfAdjoint] at hcfc
-
-end SchurTest
+end SpectralBound
 
 end Cslib.Quantum.CompressedOracle.SecondQuantization

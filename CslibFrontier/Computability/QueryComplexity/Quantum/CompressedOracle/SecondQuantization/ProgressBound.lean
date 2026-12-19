@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOracle.SecondQuantization.Purification
+public import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOracle.SecondQuantization.CondensateSandwich
+public import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOracle.SecondQuantization.QuasiEvenBound
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -18,33 +19,24 @@ import Mathlib.Tactic.Ring
 /-!
 # Quasi-Evenness Progress Bounds for Bosonic Kraus Operators
 
-This module formalizes Section 11 (Lemmas 11.1–11.5 and Corollary 11.1) of
-[Bostanci, Haferkamp, Nirkhe, and Zhandry][BostanciHaferkampNirkheZhandry2026], establishing the
-single-Kraus quasi-evenness preservation bounds that `SamplingBound.lean` lifts to Theorem 11.1
-and the flagship Layer-A sampling bound (Theorem 7.1).
+This module develops intermediate quasi-evenness preservation bounds for the second-quantization
+compressed-oracle engine (`#18368`, Slice 1), formalizing steps after Section 11 (Lemmas 11.1–11.5
+and Corollary 11.1) of
+[Bostanci, Haferkamp, Nirkhe, and Zhandry][BostanciHaferkampNirkheZhandry2026].
 
 ## Main definitions
 
-* `Cslib.Quantum.CompressedOracle.SecondQuantization.parityDiagPart`,
-  `Cslib.Quantum.CompressedOracle.SecondQuantization.parityOffPart`: decomposition of an operator
-  on `Sym (BitString n) ℓ` into its `oddNonZeroCount`-preserving and parity-changing parts.
 * `Cslib.Quantum.CompressedOracle.SecondQuantization.qecStepRate`: single-step quasi-evenness
   decay rate `(κ (R + 1)^4 / √ℓ)^{1/4}` expressed via iterated `Real.sqrt`.
 
 ## Main results
 
-* `Cslib.Quantum.CompressedOracle.SecondQuantization.normBound_parityOffPart_singleHop_sq`:
-  operator-norm bound `(R + 1)^4 / √ℓ` on the parity-changing part of `Con_R G̃_y^2 Con_R`
-  ([BostanciHaferkampNirkheZhandry2026], Lemma 11.1 and Corollary 11.1).
-* `Cslib.Quantum.CompressedOracle.SecondQuantization.normBound_qeGe_matExp_qe`:
-  exponential perturbation bound via discrete Lie–Trotter word expansion
-  ([BostanciHaferkampNirkheZhandry2026], Lemma 11.2).
 * `Cslib.Quantum.CompressedOracle.SecondQuantization.normBound_starsAndBars_progress`:
   stars-and-bars recursive progress bound for filtered operator products
-  ([HamoudiMagniez2023]; [BostanciHaferkampNirkheZhandry2026], Lemma 11.3).
-* `Cslib.Quantum.CompressedOracle.SecondQuantization.normBound_qeGe_sqrt_one_sub_half_exp_qe`,
-  `Cslib.Quantum.CompressedOracle.SecondQuantization.normBound_qeGe_sandwichedKrausOp_qe`:
-  single-Kraus quasi-evenness preservation ([BostanciHaferkampNirkheZhandry2026], Lemmas 11.4–11.5).
+  (step after [HamoudiMagniez2023] and [BostanciHaferkampNirkheZhandry2026], Lemma 11.3).
+* `Cslib.Quantum.CompressedOracle.SecondQuantization.normBound_qeGe_sandwichedKrausOp_qe`:
+  single-Kraus quasi-evenness preservation
+  (step after [BostanciHaferkampNirkheZhandry2026], Lemma 11.5).
 
 ## References
 
@@ -59,32 +51,31 @@ public section
 namespace Cslib.Quantum.CompressedOracle.SecondQuantization
 
 open Matrix Finset Polynomial Cslib.Quantum Cslib.Quantum.CompressedOracle Cslib.Probability
+open Cslib.ForMathlib.Matrix (continuousOn_spectrum_matrix)
 open scoped BigOperators ComplexOrder Kronecker
 
 /-! ### Parity-preserving vs. parity-changing decomposition (Lemma 11.1 & Corollary 11.1) -/
 
 section ParityDecomposition
 
-/-- Part of `M` preserving `oddNonZeroCount` (`oddNonZeroCount u = oddNonZeroCount w`). -/
-@[expose] def parityDiagPart (n ℓ : ℕ)
+private def parityDiagPart (n ℓ : ℕ)
     (M : Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ) :
     Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ :=
   Matrix.of fun u w => if oddNonZeroCount n ℓ u = oddNonZeroCount n ℓ w then M u w else 0
 
-/-- Part of `M` changing `oddNonZeroCount` (`oddNonZeroCount u ≠ oddNonZeroCount w`). -/
-@[expose] def parityOffPart (n ℓ : ℕ)
+private def parityOffPart (n ℓ : ℕ)
     (M : Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ) :
     Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ :=
   Matrix.of fun u w => if oddNonZeroCount n ℓ u ≠ oddNonZeroCount n ℓ w then M u w else 0
 
-theorem parityDiagPart_add_parityOffPart (n ℓ : ℕ)
+private theorem parityDiagPart_add_parityOffPart (n ℓ : ℕ)
     (M : Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ) :
     parityDiagPart n ℓ M + parityOffPart n ℓ M = M := by
   ext u w
   simp only [Matrix.add_apply, parityDiagPart, parityOffPart, Matrix.of_apply]
   by_cases h : oddNonZeroCount n ℓ u = oddNonZeroCount n ℓ w <;> simp [h]
 
-theorem parityOffPart_isHermitian {n ℓ : ℕ}
+private theorem parityOffPart_isHermitian {n ℓ : ℕ}
     {M : Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ} (hM : M.IsHermitian) :
     (parityOffPart n ℓ M).IsHermitian := by
   ext u w
@@ -95,7 +86,7 @@ theorem parityOffPart_isHermitian {n ℓ : ℕ}
     rw [ite_eq_left h', ite_eq_left h]
     exact congrFun (congrFun hM.eq u) w
 
-theorem parityDiagPart_eq_sum_qeEqProj (n ℓ : ℕ)
+private theorem parityDiagPart_eq_sum_qeEqProj (n ℓ : ℕ)
     (M : Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ) :
     parityDiagPart n ℓ M =
       ∑ o ∈ Finset.range (ℓ + 1), qeEqProj n ℓ o * M * qeEqProj n ℓ o := by
@@ -103,7 +94,7 @@ theorem parityDiagPart_eq_sum_qeEqProj (n ℓ : ℕ)
   simp only [parityDiagPart, Matrix.of_apply, Matrix.sum_apply, qeEqProj, diagonal_mul,
     mul_diagonal]
   have hle : oddNonZeroCount n ℓ u ≤ ℓ :=
-    (oddNonZeroCount_le_nonZeroOcc n ℓ u).trans (Nat.sub_le _ _)
+    (oddNonZeroCount_le_nonZeroOcc n ℓ u).trans (by rw [nonZeroOcc_eq]; exact Nat.sub_le _ _)
   rw [Finset.sum_eq_single (oddNonZeroCount n ℓ u)]
   · by_cases h : oddNonZeroCount n ℓ u = oddNonZeroCount n ℓ w
     · simp [h]
@@ -111,7 +102,7 @@ theorem parityDiagPart_eq_sum_qeEqProj (n ℓ : ℕ)
   · intro o _ ho; simp [ho.symm]
   · intro h; exact (h (mem_range.mpr (Nat.lt_succ_of_le hle))).elim
 
-theorem parityDiagPart_posSemidef {n ℓ : ℕ}
+private theorem parityDiagPart_posSemidef {n ℓ : ℕ}
     {M : Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ} (hM : M.PosSemidef) :
     (parityDiagPart n ℓ M).PosSemidef := by
   rw [parityDiagPart_eq_sum_qeEqProj]
@@ -125,7 +116,7 @@ theorem parityDiagPart_posSemidef {n ℓ : ℕ}
   have h := hM.mul_mul_conjTranspose_same (qeEqProj n ℓ o)
   rwa [hqh] at h
 
-theorem parityDiagPart_comm_qeProj (n ℓ o : ℕ)
+private theorem parityDiagPart_comm_qeProj (n ℓ o : ℕ)
     (M : Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ) :
     Commute (parityDiagPart n ℓ M) (qeProj n ℓ o) := by
   rw [Commute, SemiconjBy]
@@ -136,26 +127,10 @@ theorem parityDiagPart_comm_qeProj (n ℓ o : ℕ)
     by_cases ho : oddNonZeroCount n ℓ w ≤ o <;> simp [h, ho]
   · simp [h]
 
-/-- If a Hermitian matrix `A` commutes with a matrix `P`, then `cfc f A` commutes with `P` for
-every real function `f : ℝ → ℝ`. -/
-theorem commute_cfc_of_commute {α : Type*} [Fintype α] [DecidableEq α]
+private theorem commute_cfc_of_commute {α : Type*} [Fintype α] [DecidableEq α]
     {A P : Matrix α α ℂ} (hA : A.IsHermitian) (hcomm : Commute A P) (f : ℝ → ℝ) :
     Commute (cfc f A) P := by
-  let T : Finset ℝ := A.finite_real_spectrum.toFinset
-  let Q : ℝ[X] := ∑ v ∈ T, C (f v) * ∏ w ∈ T.erase v, C ((v - w)⁻¹) * (X - C w)
-  have hQ_eval (x : ℝ) (hx : x ∈ T) : Q.eval x = f x := by
-    rw [← Polynomial.coe_evalRingHom]
-    simp only [Q, map_sum, map_mul, map_prod, map_sub, Polynomial.coe_evalRingHom,
-      Polynomial.eval_C, Polynomial.eval_X]
-    rw [Finset.sum_eq_single x]
-    · rw [Finset.prod_eq_one fun w hw =>
-        inv_mul_cancel₀ (sub_ne_zero.mpr (mem_erase.mp hw).1.symm), mul_one]
-    · intro v _ hvx
-      rw [Finset.prod_eq_zero (mem_erase.mpr ⟨hvx.symm, hx⟩) (by simp), mul_zero]
-    · intro h; exact (h hx).elim
-  have hcfcQ : cfc f A = realPolyEval Q A := by
-    rw [← cfc_eval_eq_realPolyEval hA Q]
-    exact cfc_congr fun r hr => (hQ_eval r ((Set.Finite.mem_toFinset _).mpr hr)).symm
+  obtain ⟨Q, _, hcfcQ⟩ := exists_realPoly_cfc_eq hA f ∅
   rw [hcfcQ, realPolyEval]
   change (∑ k ∈ Finset.range (Q.natDegree + 1), (Q.coeff k : ℂ) • A ^ k) * P =
     P * ∑ k ∈ Finset.range (Q.natDegree + 1), (Q.coeff k : ℂ) • A ^ k
@@ -163,8 +138,7 @@ theorem commute_cfc_of_commute {α : Type*} [Fintype α] [DecidableEq α]
   refine Finset.sum_congr rfl fun k _ => ?_
   rw [Matrix.smul_mul, Matrix.mul_smul, hcomm.pow_left k]
 
-/-- A single mode hop `hopOp ℓ a b` changes `oddNonZeroCount` by at most `2`. -/
-theorem oddNonZeroCount_le_of_hopOp_ne_zero {n ℓ : ℕ} {a b : BitString n}
+private theorem oddNonZeroCount_le_of_hopOp_ne_zero {n ℓ : ℕ} {a b : BitString n}
     {u w : Sym (BitString n) ℓ} (h : hopOp ℓ a b u w ≠ 0) :
     oddNonZeroCount n ℓ u ≤ oddNonZeroCount n ℓ w + 2 := by
   rw [hopOp_apply] at h
@@ -193,8 +167,7 @@ theorem oddNonZeroCount_le_of_hopOp_ne_zero {n ℓ : ℕ} {a b : BitString n}
     _ ≤ oddNonZeroCount n ℓ w + ({a, b} : Finset (BitString n)).card := Finset.card_union_le _ _
     _ ≤ oddNonZeroCount n ℓ w + 2 := Nat.add_le_add_left (Finset.card_le_two) _
 
-/-- `parityOffPart n ℓ (Con_R G̃_y^2 Con_R)` shifts `QE_o` into `QE_{o + 4}`. -/
-theorem parityOffPart_singleHop_sq_mul_qeProj (n ℓ R o : ℕ) (y : BitString n) :
+private theorem parityOffPart_singleHop_sq_mul_qeProj (n ℓ R o : ℕ) (y : BitString n) :
     parityOffPart n ℓ (conProj n ℓ R * (singleHop n ℓ y * singleHop n ℓ y) * conProj n ℓ R) *
       qeProj n ℓ o =
       qeProj n ℓ (o + 4) *
@@ -233,8 +206,7 @@ theorem parityOffPart_singleHop_sq_mul_qeProj (n ℓ R o : ℕ) (y : BitString n
       · rfl
   · simp [hw]
 
-/-- A paired double hop `(x₁ = x₂)` or `(x₁ = x₂ + y)` preserves `oddNonZeroCount` identically. -/
-theorem oddNonZeroCount_eq_of_paired_double_hop {n ℓ : ℕ} {y x₁ x₂ : BitString n}
+private theorem oddNonZeroCount_eq_of_paired_double_hop {n ℓ : ℕ} {y x₁ x₂ : BitString n}
     (hpair : x₁ = x₂ ∨ x₁ = x₂ + y) {u v w : Sym (BitString n) ℓ}
     (h1 : hopOp ℓ (x₁ + y) x₁ u v ≠ 0) (h2 : hopOp ℓ (x₂ + y) x₂ v w ≠ 0) :
     oddNonZeroCount n ℓ u = oddNonZeroCount n ℓ w := by
@@ -296,10 +268,7 @@ theorem oddNonZeroCount_eq_of_paired_double_hop {n ℓ : ℕ} {y x₁ x₂ : Bit
   ext z
   simp only [mem_filter, mem_univ, true_and, hparity]
 
-/-- Upper bound on the four-mode occupation product arising from an unpaired double hop on an
-`R`-condensate configuration `u`: at most one of the four distinct modes `{x₁, x₁+y, x₂, x₂+y}`
-can be `0`, so the product is bounded by `ℓ * (R + 1)^4`. -/
-theorem fockOcc_unpaired_quad_le {n ℓ R : ℕ} {y x₁ x₂ : BitString n}
+private theorem fockOcc_unpaired_quad_le {n ℓ R : ℕ} {y x₁ x₂ : BitString n}
     (hy : y ≠ 0) (hne1 : x₁ ≠ x₂) (hne2 : x₁ ≠ x₂ + y)
     {u : Sym (BitString n) ℓ} (hu : IsCondensate n ℓ R u)
     (h1 : x₁ + y ∈ u) (h2 : x₂ + y ∈ u) :
@@ -348,9 +317,7 @@ theorem fockOcc_unpaired_quad_le {n ℓ R : ℕ} {y x₁ x₂ : BitString n}
         exact hbound_a _ _ _ _ (fockOcc_le u _) (Nat.add_le_add_right (hocc_nz _ h03) 1)
           (Nat.add_le_add_right (hocc_nz _ h01) 1) ((hocc_nz _ h02).trans (Nat.le_succ R))
 
-/-- Row-sum submultiplicativity for matrix products:
-`∑ w, ‖(A * B) u w‖ ≤ ∑ v, ‖A u v‖ * ∑ w, ‖B v w‖`. -/
-theorem sum_norm_mul_row_le {α : Type*} [Fintype α] (A B : Matrix α α ℂ) (u : α) :
+private theorem sum_norm_mul_row_le {α : Type*} [Fintype α] (A B : Matrix α α ℂ) (u : α) :
     ∑ w : α, ‖(A * B) u w‖ ≤ ∑ v : α, ‖A u v‖ * ∑ w : α, ‖B v w‖ := by
   calc ∑ w : α, ‖∑ v, A u v * B v w‖
       ≤ ∑ w : α, ∑ v, ‖A u v‖ * ‖B v w‖ := by
@@ -361,10 +328,7 @@ theorem sum_norm_mul_row_le {α : Type*} [Fintype α] (A B : Matrix α α ℂ) (
         rw [Finset.sum_comm]
         exact Finset.sum_congr rfl fun v _ => (Finset.mul_sum ..).symm
 
-/-- Row-sum bound for a single unpaired double-hop `hopOp ℓ (x₁ + y) x₁ * hopOp ℓ (x₂ + y) x₂`
-on an `R`-condensate `u` (`x₁ ≠ x₂`, `x₁ ≠ x₂ + y`, `y ≠ 0`): zero unless `x₁ + y ∈ u` and
-`x₂ + y ∈ u`, and otherwise at most `√ℓ * (R + 1)^2`. -/
-theorem sum_norm_unpaired_doubleHop_row_le {n ℓ R : ℕ} {y x₁ x₂ : BitString n}
+private theorem sum_norm_unpaired_doubleHop_row_le {n ℓ R : ℕ} {y x₁ x₂ : BitString n}
     (hy : y ≠ 0) (hne1 : x₁ ≠ x₂) (hne2 : x₁ ≠ x₂ + y)
     {u : Sym (BitString n) ℓ} (hu : IsCondensate n ℓ R u) :
     ∑ w : Sym (BitString n) ℓ, ‖(hopOp ℓ (x₁ + y) x₁ * hopOp ℓ (x₂ + y) x₂) u w‖ ≤
@@ -453,11 +417,7 @@ theorem sum_norm_unpaired_doubleHop_row_le {n ℓ R : ℕ} {y x₁ x₂ : BitStr
           ite_eq_right (fun hc => h1u hc.1), norm_zero]
       simp [h0]
 
-/-- **Lemma 11.1 & Corollary 11.1 (`lem:double_hopping_preserves_quasi_even`,
-`cor:QEboundGsquared`)**: for `0 < ℓ` and `y ≠ 0`, the parity-changing part of
-`Con_R G̃_y^2 Con_R` has operator norm at most `(R + 1)^4 / √ℓ`
-([BostanciHaferkampNirkheZhandry2026], Lemma 11.1 & Corollary 11.1). -/
-theorem normBound_parityOffPart_singleHop_sq {n ℓ R : ℕ} (hℓ : 0 < ℓ) {y : BitString n}
+private theorem normBound_parityOffPart_singleHop_sq {n ℓ R : ℕ} (hℓ : 0 < ℓ) {y : BitString n}
     (hy : y ≠ 0) :
     NormBound
       (parityOffPart n ℓ (conProj n ℓ R * (singleHop n ℓ y * singleHop n ℓ y) * conProj n ℓ R))
@@ -566,9 +526,7 @@ end ParityDecomposition
 
 section TrotterDysonAndStars
 
-/-- Elementary quadratic remainder bound for `exp(-u)` on `[0, ∞)`:
-`|exp(-u) - (1 - u)| ≤ u^2 / 2` for all `0 ≤ u`. -/
-theorem abs_exp_neg_sub_one_sub_le {u : ℝ} (hu : 0 ≤ u) :
+private theorem abs_exp_neg_sub_one_sub_le {u : ℝ} (hu : 0 ≤ u) :
     |Real.exp (-u) - (1 - u)| ≤ u ^ 2 / 2 := by
   have hlo : 1 - u ≤ Real.exp (-u) := by linarith [Real.add_one_le_exp (-u)]
   have hhi : Real.exp (-u) ≤ 1 - u + u ^ 2 / 2 := by
@@ -595,8 +553,7 @@ theorem abs_exp_neg_sub_one_sub_le {u : ℝ} (hu : 0 ≤ u) :
   rw [abs_of_nonneg (by linarith)]
   linarith
 
-/-- Eigenvalues of a Hermitian matrix are bounded by its `NormBound`. -/
-theorem abs_eigenvalues_le_of_normBound {α : Type*} [Fintype α] [DecidableEq α]
+private theorem abs_eigenvalues_le_of_normBound {α : Type*} [Fintype α] [DecidableEq α]
     {M : Matrix α α ℂ} (hM : M.IsHermitian) {L : ℝ} (hL : NormBound M L) (i : α) :
     |hM.eigenvalues i| ≤ L := by
   let v : EuclideanSpace ℂ α := hM.eigenvectorBasis i
@@ -609,8 +566,15 @@ theorem abs_eigenvalues_le_of_normBound {α : Type*} [Fintype α] [DecidableEq �
   rw [hmul, norm_smul, hv_norm, mul_one, mul_one, Complex.norm_real, Real.norm_eq_abs] at hb
   exact hb
 
-/-- Second-order linear approximation of `matExp ((-h) • M)` for a PSD matrix `M`. -/
-theorem normBound_matExp_neg_sub_one_sub {α : Type*} [Fintype α] [DecidableEq α]
+private theorem normBound_matExp_neg_one {α : Type*} [Fintype α] [DecidableEq α]
+    {M : Matrix α α ℂ} (hM : M.PosSemidef) {h : ℝ} (hh : 0 ≤ h) :
+    NormBound (matExp ((-h) • M)) 1 := by
+  rw [matExp_smul_eq_cfc hM.isHermitian (-h)]
+  refine normBound_cfc_of_abs_le hM.isHermitian zero_le_one fun i => ?_
+  rw [abs_of_pos (Real.exp_pos _), Real.exp_le_one_iff]
+  linarith [mul_nonneg hh (hM.eigenvalues_nonneg i)]
+
+private theorem normBound_matExp_neg_sub_one_sub {α : Type*} [Fintype α] [DecidableEq α]
     {M : Matrix α α ℂ} (hM : M.PosSemidef) {L h : ℝ} (hh : 0 ≤ h)
     (hML : NormBound M L) :
     NormBound (matExp ((-h) • M) - (1 - (h : ℂ) • M)) ((h * L) ^ 2 / 2) := by
@@ -638,8 +602,7 @@ theorem normBound_matExp_neg_sub_one_sub {α : Type*} [Fintype α] [DecidableEq 
   refine h1.trans ?_
   gcongr
 
-/-- Noncommutative binomial expansion `(P₀ + P₁)^N = ∑_{b : Fin N → Bool} ∏_i P_{b i}`. -/
-theorem pow_add_eq_sum_words {α : Type*} [Fintype α] [DecidableEq α]
+private theorem pow_add_eq_sum_words {α : Type*} [Fintype α] [DecidableEq α]
     (P₀ P₁ : Matrix α α ℂ) :
     ∀ N : ℕ, (P₀ + P₁) ^ N =
       ∑ b : Fin N → Bool, (List.ofFn fun i : Fin N => if b i then P₁ else P₀).prod
@@ -662,8 +625,7 @@ theorem pow_add_eq_sum_words {α : Type*} [Fintype α] [DecidableEq α]
         simp
     exact hsplit.symm
 
-/-- Number of `N`-bit strings of Hamming weight `k` equals `Nat.choose N k`. -/
-theorem card_boolFun_weight_eq_choose (N k : ℕ) :
+private theorem card_boolFun_weight_eq_choose (N k : ℕ) :
     (univ.filter fun b : Fin N → Bool => (univ.filter fun i => b i = true).card = k).card =
       Nat.choose N k := by
   have hbij :
@@ -682,15 +644,7 @@ theorem card_boolFun_weight_eq_choose (N k : ℕ) :
         by ext i; simp⟩)
   rw [hbij, Finset.card_powersetCard, Finset.card_univ, Fintype.card_fin]
 
-/-- Elementary binomial upper bound `Nat.choose N k ≤ N ^ k`. -/
-theorem choose_le_pow (N k : ℕ) : Nat.choose N k ≤ N ^ k := by
-  have h1 : Nat.choose N k ≤ Nat.factorial k * Nat.choose N k :=
-    Nat.le_mul_of_pos_left _ (Nat.factorial_pos k)
-  rw [← Nat.descFactorial_eq_factorial_mul_choose] at h1
-  exact h1.trans (Nat.descFactorial_le_pow N k)
-
-/-- Single-step Trotter discretization error between `exp(-h (A + V))` and `exp(-h A) (1 - h V)`. -/
-theorem normBound_trotter_step_diff {α : Type*} [Fintype α] [DecidableEq α]
+private theorem normBound_trotter_step_diff {α : Type*} [Fintype α] [DecidableEq α]
     {A V : Matrix α α ℂ} (hA : A.PosSemidef) (hAV : (A + V).PosSemidef)
     {L_A B_V h κ : ℝ} (hBV : 0 ≤ B_V) (hh : 0 ≤ h) (hhκ : h ≤ κ)
     (hAL : NormBound A L_A) (hVB : NormBound V B_V) :
@@ -732,27 +686,7 @@ theorem normBound_trotter_step_diff {α : Type*} [Fintype α] [DecidableEq α]
   refine (hR1.add (hAV_term.neg.add (hR2.mul h1hV).neg)).mono ?_
   ring_nf; linarith
 
-/-- Counting `true` entries in `List.ofFn b` equals the `Finset` Hamming weight of `b`. -/
-theorem list_ofFn_count_true_eq_card {N : ℕ} (b : Fin N → Bool) :
-    (List.ofFn b).count true = (univ.filter fun i => b i = true).card := by
-  rw [List.count_eq_length_filter, List.ofFn_eq_map]
-  have hlen : ((List.finRange N).map b).filter (· == true) =
-      ((List.finRange N).filter fun i => b i = true).map b := by
-    rw [List.filter_map]; congr 1
-  rw [hlen, List.length_map]
-  have hnodup : ((List.finRange N).filter fun i => b i = true).Nodup :=
-    (List.nodup_finRange N).filter _
-  have hset : (⟨↑((List.finRange N).filter fun i => b i = true), hnodup⟩ : Finset (Fin N)) =
-      univ.filter fun i => b i = true := by
-    ext i
-    change i ∈ (List.finRange N).filter (fun i => b i = true) ↔
-      i ∈ univ.filter fun i => b i = true
-    simp
-  rw [← hset]; rfl
-
-/-- Word-shift invariance for products of a `QE`-preserving operator `P₀` and a `+4`-shifting
-operator `P₁`. -/
-theorem trotter_word_shift_qeProj {n ℓ : ℕ}
+private theorem trotter_word_shift_qeProj {n ℓ : ℕ}
     {P₀ P₁ : Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ}
     (hP0 : ∀ m : ℕ, P₀ * qeProj n ℓ m = qeProj n ℓ m * P₀ * qeProj n ℓ m)
     (hP1 : ∀ m : ℕ, P₁ * qeProj n ℓ m = qeProj n ℓ (m + 4) * P₁ * qeProj n ℓ m) :
@@ -797,7 +731,8 @@ theorem trotter_word_shift_qeProj {n ℓ : ℕ}
             rw [← ih]; simp only [Matrix.mul_assoc]
 
 /-- Tail sum bound over `Fin N → Bool` words of Hamming weight at least `k₀`. -/
-theorem sum_boolFun_weight_pow_le {N k₀ : ℕ} (hN : 1 ≤ N) {α : ℝ} (hα0 : 0 ≤ α) (hα1 : α ≤ 1 / 2) :
+private theorem sum_boolFun_weight_pow_le {N k₀ : ℕ} (hN : 1 ≤ N)
+    {α : ℝ} (hα0 : 0 ≤ α) (hα1 : α ≤ 1 / 2) :
     ∑ b ∈ (univ : Finset (Fin N → Bool)).filter
         (fun b => k₀ ≤ (univ.filter fun i => b i = true).card),
       (α / (N : ℝ)) ^ (univ.filter fun i => b i = true).card ≤ 2 * α ^ k₀ := by
@@ -825,7 +760,7 @@ theorem sum_boolFun_weight_pow_le {N k₀ : ℕ} (hN : 1 ≤ N) {α : ℝ} (hα0
           rw [← card_boolFun_weight_eq_choose N k]
           exact Finset.card_le_card fun b hb => mem_filter.mpr ⟨mem_univ b, (mem_filter.mp hb).2⟩
         have hNpos : (0 : ℝ) < (N : ℝ) := Nat.cast_pos.mpr hN
-        have hch : (Nat.choose N k : ℝ) ≤ (N : ℝ) ^ k := by exact_mod_cast choose_le_pow N k
+        have hch : (Nat.choose N k : ℝ) ≤ (N : ℝ) ^ k := by exact_mod_cast Nat.choose_le_pow N k
         calc ((goodWords.filter _).card : ℝ) * (α / (N : ℝ)) ^ k
             ≤ (N : ℝ) ^ k * (α / (N : ℝ)) ^ k :=
               mul_le_mul_of_nonneg_right ((Nat.cast_le.mpr hcard_le).trans hch) (by positivity)
@@ -837,23 +772,9 @@ theorem sum_boolFun_weight_pow_le {N k₀ : ℕ} (hN : 1 ≤ N) {α : ℝ} (hα0
         rcases le_or_gt k₀ N with hle | hgt
         · have hshift : ∑ k ∈ Finset.Icc k₀ N, α ^ k =
               α ^ k₀ * ∑ j ∈ Finset.range (N - k₀ + 1), α ^ j := by
-            rw [Finset.mul_sum]
-            refine Finset.sum_bij (fun k _ => k - k₀) ?_ ?_ ?_ ?_
-            · intro k hk
-              rw [mem_Icc] at hk
-              rw [mem_range]
-              omega
-            · intro k₁ hk₁ k₂ hk₂ h
-              rw [mem_Icc] at hk₁ hk₂
-              omega
-            · intro j hj
-              rw [mem_range] at hj
-              exact ⟨k₀ + j, mem_Icc.mpr ⟨by omega, by omega⟩, by omega⟩
-            · intro k hk
-              rw [mem_Icc] at hk
-              rw [← pow_add]
-              congr 1
-              omega
+            rw [← Finset.Ico_add_one_right_eq_Icc, Finset.sum_Ico_eq_sum_range, Finset.mul_sum,
+              show N + 1 - k₀ = N - k₀ + 1 by omega]
+            exact Finset.sum_congr rfl fun j _ => pow_add α k₀ j
           rw [hshift]
           have hgeom : ∑ j ∈ Finset.range (N - k₀ + 1), α ^ j ≤ 2 := by
             calc ∑ j ∈ Finset.range (N - k₀ + 1), α ^ j
@@ -867,9 +788,7 @@ theorem sum_boolFun_weight_pow_le {N k₀ : ℕ} (hN : 1 ≤ N) {α : ℝ} (hα0
         · rw [Finset.Icc_eq_empty (by omega), Finset.sum_empty]
           positivity
 
-/-- Discrete Lie–Trotter word-expansion bound for `(exp(-h A) (1 - h V))^N` between `QE_{≥ o+d}`
-and `QE_o`. -/
-theorem normBound_trotter_word_sum {n ℓ o d N : ℕ} (hN : 1 ≤ N)
+private theorem normBound_trotter_word_sum {n ℓ o d N : ℕ} (hN : 1 ≤ N)
     {A V : Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ}
     (hA : A.PosSemidef) (hA_comm : ∀ m : ℕ, Commute A (qeProj n ℓ m))
     (hV_shift : ∀ m : ℕ, V * qeProj n ℓ m = qeProj n ℓ (m + 4) * V * qeProj n ℓ m)
@@ -884,11 +803,7 @@ theorem normBound_trotter_word_sum {n ℓ o d N : ℕ} (hN : 1 ≤ N)
   have hh : 0 ≤ h := by positivity
   set P₀ := matExp ((-h) • A)
   set P₁ := -((h : ℂ) • (matExp ((-h) • A) * V))
-  have hP0_norm : NormBound P₀ 1 := by
-    rw [show P₀ = cfc (fun x => Real.exp (-h * x)) A from matExp_smul_eq_cfc hA.isHermitian (-h)]
-    refine normBound_cfc_of_abs_le hA.isHermitian zero_le_one fun i => ?_
-    rw [abs_of_pos (Real.exp_pos _), Real.exp_le_one_iff]
-    linarith [mul_nonneg hh (hA.eigenvalues_nonneg i)]
+  have hP0_norm : NormBound P₀ 1 := normBound_matExp_neg_one hA hh
   have hP1_norm : NormBound P₁ (h * B_V) := by
     intro φ
     rw [show P₁ = -((h : ℂ) • (P₀ * V)) from rfl, map_neg, map_smul, LinearMap.neg_apply,
@@ -940,7 +855,8 @@ theorem normBound_trotter_word_sum {n ℓ o d N : ℕ} (hN : 1 ≤ N)
     refine (Finset.sum_subset (Finset.filter_subset _ _) fun b _ hb => ?_).symm
     have hlt : (univ.filter fun i => b i = true).card < (d + 3) / 4 := by
       simp only [mem_filter, mem_univ, true_and, not_le] at hb; exact hb
-    have hcnt := list_ofFn_count_true_eq_card b
+    have hcnt : (List.ofFn b).count true = (univ.filter fun i => b i = true).card :=
+      List.count_ofFn b true
     have hmap : (List.ofFn fun i : Fin N => if b i then P₁ else P₀) =
         (List.ofFn b).map fun c => if c then P₁ else P₀ := List.ext_getElem (by simp) (by simp)
     rw [hmap, Matrix.mul_assoc, trotter_word_shift_qeProj hP0_shift hP1_shift (List.ofFn b) o,
@@ -959,16 +875,14 @@ theorem normBound_trotter_word_sum {n ℓ o d N : ℕ} (hN : 1 ≤ N)
       rw [hmap]
       have hb := ((normBound_qeGeProj n ℓ (o + d)).mul (hword_norm (List.ofFn b))).mul
         (normBound_qeProj n ℓ o)
-      simpa only [one_mul, mul_one, list_ofFn_count_true_eq_card b] using hb
+      simpa only [one_mul, mul_one, List.count_ofFn] using hb
   simp only [one_smul, norm_one, one_mul] at hsum_nb
   refine hsum_nb.mono ?_
   have hdiv : h * B_V = (κ * B_V) / (N : ℝ) := by simp only [h]; ring
   simp_rw [hdiv]
   exact sum_boolFun_weight_pow_le hN (mul_nonneg hκ hBV) hκB
 
-/-- Telescoping power-difference bound: if `‖A‖ ≤ 1`, `‖B‖ ≤ M` (`1 ≤ M`), and `‖A - B‖ ≤ δ`,
-then `‖A^k - B^k‖ ≤ k * δ * M^k`. -/
-theorem normBound_pow_sub_pow_of_step {α : Type*} [Fintype α] [DecidableEq α]
+private theorem normBound_pow_sub_pow_of_step {α : Type*} [Fintype α] [DecidableEq α]
     {A B : Matrix α α ℂ} {M δ : ℝ} (hM : 1 ≤ M) (hδ : 0 ≤ δ)
     (hA : NormBound A 1) (hB : NormBound B M) (hAB : NormBound (A - B) δ) :
     ∀ k : ℕ, NormBound (A ^ k - B ^ k) ((k : ℝ) * δ * M ^ k)
@@ -987,10 +901,7 @@ theorem normBound_pow_sub_pow_of_step {α : Type*} [Fintype α] [DecidableEq α]
     have hle : M ^ k ≤ M ^ (k + 1) := pow_le_pow_right₀ hM (Nat.le_succ k)
     cast_nlinarith [mul_nonneg (Nat.cast_nonneg k) hδ]
 
-/-- **Lemma 11.2 (`lem:exponential_does_not_increase_odds`)**: exponential perturbation bound
-`‖QE_{≥ o + d} exp(-κ (A + V)) QE_o‖ ≤ 2 (κ B_V)^{⌈d / 4⌉}` via discrete Lie–Trotter limits
-([BostanciHaferkampNirkheZhandry2026], Lemma 11.2). -/
-theorem normBound_qeGe_matExp_qe {n ℓ o d : ℕ}
+private theorem normBound_qeGe_matExp_qe {n ℓ o d : ℕ}
     {A V : Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ}
     (hA : A.PosSemidef) (hAV : (A + V).PosSemidef)
     (hA_comm : ∀ m : ℕ, Commute A (qeProj n ℓ m))
@@ -1020,18 +931,9 @@ theorem normBound_qeGe_matExp_qe {n ℓ o d : ℕ}
     refine cfc_congr fun x _ => ?_
     rw [← Real.exp_natCast_mul]
     congr 1; simp only [h]; field_simp [hNpos.ne']
-  have hEh_nb : NormBound Eh 1 := by
-    rw [show Eh = cfc (fun x => Real.exp (-h * x)) (A + V) from
-      matExp_smul_eq_cfc hAV.isHermitian (-h)]
-    refine normBound_cfc_of_abs_le hAV.isHermitian zero_le_one fun i => ?_
-    rw [abs_of_pos (Real.exp_pos _), Real.exp_le_one_iff]
-    linarith [mul_nonneg hh (hAV.eigenvalues_nonneg i)]
+  have hEh_nb : NormBound Eh 1 := normBound_matExp_neg_one hAV hh
   have hSN_nb : NormBound SN (1 + h * B_V) := by
-    have hA_nb : NormBound (matExp ((-h) • A)) 1 := by
-      rw [matExp_smul_eq_cfc hA.isHermitian (-h)]
-      refine normBound_cfc_of_abs_le hA.isHermitian zero_le_one fun i => ?_
-      rw [abs_of_pos (Real.exp_pos _), Real.exp_le_one_iff]
-      linarith [mul_nonneg hh (hA.eigenvalues_nonneg i)]
+    have hA_nb : NormBound (matExp ((-h) • A)) 1 := normBound_matExp_neg_one hA hh
     have hV_nb : NormBound (1 - (h : ℂ) • V) (1 + h * B_V) := by
       have hsm : NormBound (-((h : ℂ) • V)) (h * B_V) := fun ψ => by
         rw [map_neg, map_smul, LinearMap.neg_apply, LinearMap.smul_apply, norm_neg, norm_smul,
@@ -1082,19 +984,9 @@ theorem normBound_qeGe_matExp_qe {n ℓ o d : ℕ}
     nlinarith [norm_nonneg φ]
   linarith
 
-/-- Hockey-stick binomial identity: `∑_{j=0}^{lam} C(m + j, m) = C(m + lam + 1, m + 1)`. -/
-theorem sum_choose_add_eq (m : ℕ) :
-    ∀ lam : ℕ, ∑ j ∈ Finset.range (lam + 1), Nat.choose (m + j) m = Nat.choose (m + lam + 1) (m + 1)
-  | 0 => by simp
-  | lam + 1 => by
-    rw [Finset.sum_range_succ, sum_choose_add_eq m lam,
-      show m + (lam + 1) + 1 = (m + lam + 1) + 1 by omega,
-      show m + (lam + 1) = m + lam + 1 by omega,
-      Nat.choose_succ_succ (m + lam + 1) m, add_comm]
-
-/-- **Lemma 11.3 (`lem:stars-and-bars-recursive-drop`)**: recursive stars-and-bars progress bound
-for a product of `t ≥ 1` contractions across an increasing projector chain `Π_0 ≤ Π_1 ≤ ⋯`
-([HamoudiMagniez2023]; [BostanciHaferkampNirkheZhandry2026], Lemma 11.3). -/
+/-- Intermediate step (after [HamoudiMagniez2023] and [BostanciHaferkampNirkheZhandry2026],
+Lemma 11.3): recursive stars-and-bars progress bound for a product of `t ≥ 1` contractions across
+an increasing projector chain `Π_0 ≤ Π_1 ≤ ⋯`. -/
 theorem normBound_starsAndBars_progress {α : Type*} [Fintype α] [DecidableEq α]
     (P : ℕ → Matrix α α ℂ)
     (hP_mul : ∀ i j : ℕ, P i * P j = P (min i j))
@@ -1181,13 +1073,14 @@ theorem normBound_starsAndBars_progress {α : Type*} [Fintype α] [DecidableEq �
     refine ((hb0.add hmid).add htop).mono ?_
     have hsum_ch : (1 : ℝ) + ∑ j ∈ Finset.range lam, (Nat.choose (t + 1 + j) t : ℝ) =
         (Nat.choose (t + lam + 1) (t + 1) : ℝ) := by
-      have hnat := sum_choose_add_eq t lam
-      rw [Finset.sum_range_succ' (fun j => Nat.choose (t + j) t), add_zero, Nat.choose_self] at hnat
-      have hcast : (∑ j ∈ Finset.range lam, (Nat.choose (t + (j + 1)) t : ℝ)) + 1 =
-          (Nat.choose (t + lam + 1) (t + 1) : ℝ) := by exact_mod_cast hnat
+      have hnat := Nat.sum_range_add_choose lam t
+      rw [Finset.sum_range_succ' (fun j => Nat.choose (j + t) t), zero_add, Nat.choose_self] at hnat
+      have hcast : (∑ j ∈ Finset.range lam, (Nat.choose (j + 1 + t) t : ℝ)) + 1 =
+          (Nat.choose (lam + t + 1) (t + 1) : ℝ) := by exact_mod_cast hnat
       have hidx : ∑ j ∈ Finset.range lam, (Nat.choose (t + 1 + j) t : ℝ) =
-          ∑ j ∈ Finset.range lam, (Nat.choose (t + (j + 1)) t : ℝ) :=
-        Finset.sum_congr rfl fun j _ => by rw [show t + 1 + j = t + (j + 1) by omega]
+          ∑ j ∈ Finset.range lam, (Nat.choose (j + 1 + t) t : ℝ) :=
+        Finset.sum_congr rfl fun j _ => by rw [show t + 1 + j = j + 1 + t by omega]
+      rw [show t + lam + 1 = lam + t + 1 by omega]
       linarith
     have hpas : (Nat.choose (t + lam + 1) (t + 1) : ℝ) + (Nat.choose (t + 1 + lam) t : ℝ) =
         (Nat.choose (t + 2 + lam) (t + 1) : ℝ) := by
@@ -1210,9 +1103,7 @@ end TrotterDysonAndStars
 
 section QuasiEvenProgress
 
-/-- Elementary negative-binomial partial-sum bound:
-`∑_{j < N} (1 / 2)^{j + 1} C(j + d, j) ≤ 2^d` for all `d, N : ℕ`. -/
-theorem sum_inv_two_pow_choose_le :
+private theorem sum_inv_two_pow_choose_le :
     ∀ (d N : ℕ), ∑ j ∈ Finset.range N, (2 : ℝ)⁻¹ ^ (j + 1) * (Nat.choose (j + d) j : ℝ) ≤
       (2 : ℝ) ^ d
   | 0, N => by
@@ -1264,9 +1155,7 @@ theorem sum_inv_two_pow_choose_le :
 theorem qecStepRate_nonneg (κ : ℝ) (R ℓ : ℕ) : 0 ≤ qecStepRate κ R ℓ :=
   Real.sqrt_nonneg _
 
-/-- Exponential decay bound for `matExp ((-κ) • (Con_R G̃_y^2 Con_R))` in terms of `qecStepRate`,
-holding for ALL `y : BitString n` (including `y = 0`). -/
-theorem normBound_qeGe_matExp_conProj_singleHop_sq {n ℓ R o d : ℕ} (hℓ : 0 < ℓ) (hd : 1 ≤ d)
+private theorem normBound_qeGe_matExp_conProj_singleHop_sq {n ℓ R o d : ℕ} (hℓ : 0 < ℓ) (hd : 1 ≤ d)
     {κ : ℝ} (hκ : 0 ≤ κ)
     (hsmall : κ * ((R + 1 : ℕ) : ℝ) ^ 4 / Real.sqrt (ℓ : ℝ) ≤ 1 / 2)
     (y : BitString n) :
@@ -1349,15 +1238,8 @@ theorem normBound_qeGe_matExp_conProj_singleHop_sq {n ℓ R o d : ℕ} (hℓ : 0
     rw [mul_pow 2 q]
     exact mul_le_mul h2d hpow_le (by positivity) (by positivity)
 
-/-- Each binomial series coefficient of `1 - √(1 - u)` is bounded by `1`. -/
-theorem sqrtCoeff_le_one (k : ℕ) : sqrtCoeff k ≤ 1 := by
-  rcases Nat.eq_zero_or_pos k with rfl | hk
-  · simp
-  · exact (Finset.single_le_sum (f := sqrtCoeff) (fun j _ => sqrtCoeff_nonneg j)
-      (mem_Icc.mpr ⟨hk, le_rfl⟩)).trans (sum_sqrtCoeff_le_one k)
-
-/-- Quasi-evenness decay bound for integer powers `(matExp ((-κ) • (Con_R G̃_y^2 Con_R)))^k`. -/
-theorem normBound_qeGe_matExp_pow_qe {n ℓ R o d k : ℕ} (hℓ : 0 < ℓ) (hd : 1 ≤ d) (hk : 1 ≤ k)
+private theorem normBound_qeGe_matExp_pow_qe {n ℓ R o d k : ℕ}
+    (hℓ : 0 < ℓ) (hd : 1 ≤ d) (hk : 1 ≤ k)
     {κ : ℝ} (hκ : 0 ≤ κ)
     (hsmall : κ * ((R + 1 : ℕ) : ℝ) ^ 4 / Real.sqrt (ℓ : ℝ) ≤ 1 / 2)
     (y : BitString n) :
@@ -1371,11 +1253,7 @@ theorem normBound_qeGe_matExp_pow_qe {n ℓ R o d k : ℕ} (hℓ : 0 < ℓ) (hd 
   have hWpsd : W.PosSemidef := by
     have h := (posSemidef_singleHop_sq n ℓ y).mul_mul_conjTranspose_same (conProj n ℓ R)
     rwa [(conProj_isHermitian n ℓ R).eq] at h
-  have hE_nb : NormBound (matExp ((-κ) • W)) 1 := by
-    rw [matExp_smul_eq_cfc hWpsd.isHermitian (-κ)]
-    refine normBound_cfc_of_abs_le hWpsd.isHermitian zero_le_one fun i => ?_
-    rw [abs_of_pos (Real.exp_pos _), Real.exp_le_one_iff]
-    linarith [mul_nonneg hκ (hWpsd.eigenvalues_nonneg i)]
+  have hE_nb : NormBound (matExp ((-κ) • W)) 1 := normBound_matExp_neg_one hWpsd hκ
   have hrep : (matExp ((-κ) • W)) ^ k =
       (List.ofFn fun _ : Fin k => matExp ((-κ) • W)).prod := by
     rw [List.ofFn_const, List.prod_replicate]
@@ -1394,9 +1272,7 @@ theorem normBound_qeGe_matExp_pow_qe {n ℓ R o d k : ℕ} (hℓ : 0 < ℓ) (hd 
     add_zero] at hsb
   exact hsb
 
-/-- Matrix functional-calculus expansion of `(tSqrtPoly N).eval (exp (-κ γ))` as a finite sum
-of integer powers of `matExp ((-κ) • W)`. -/
-theorem cfc_tSqrtPoly_exp_eq {α : Type*} [Fintype α] [DecidableEq α]
+private theorem cfc_tSqrtPoly_exp_eq {α : Type*} [Fintype α] [DecidableEq α]
     {W : Matrix α α ℂ} (hW : W.IsHermitian) (κ : ℝ) (N : ℕ) :
     cfc (fun γ : ℝ => (tSqrtPoly N).eval (Real.exp (-κ * γ))) W =
       1 - ∑ k ∈ Finset.Icc 1 N, (sqrtCoeff k * (2 : ℝ)⁻¹ ^ k : ℂ) • (matExp ((-κ) • W)) ^ k := by
@@ -1418,9 +1294,7 @@ theorem cfc_tSqrtPoly_exp_eq {α : Type*} [Fintype α] [DecidableEq α]
     ← matExp_smul_eq_cfc hW (-κ)]
   ext a b; simp [Complex.real_smul]
 
-/-- **Lemma 11.4 (`lem:crefdoesnotwork`)**: quasi-evenness preservation for
-`√(1 - (1 / 2) exp(-κ Con_R G̃_y^2 Con_R))` ([BostanciHaferkampNirkheZhandry2026], Lemma 11.4). -/
-theorem normBound_qeGe_sqrt_one_sub_half_exp_qe {n ℓ R o d : ℕ} (hℓ : 0 < ℓ) (hd : 1 ≤ d)
+private theorem normBound_qeGe_sqrt_one_sub_half_exp_qe {n ℓ R o d : ℕ} (hℓ : 0 < ℓ) (hd : 1 ≤ d)
     {κ : ℝ} (hκ : 0 ≤ κ)
     (hsmall : κ * ((R + 1 : ℕ) : ℝ) ^ 4 / Real.sqrt (ℓ : ℝ) ≤ 1 / 2)
     (y : BitString n) :
@@ -1521,9 +1395,7 @@ theorem normBound_qeGe_sqrt_one_sub_half_exp_qe {n ℓ R o d : ℕ} (hℓ : 0 < 
     nlinarith [norm_nonneg φ]
   linarith
 
-/-- Factorization of `cfc (krausEigFn κ true) W` for PSD `W` and `0 ≤ κ`:
-`e_1(W) = √2 • (exp(-(κ / 2) W) * √(1 - (1 / 2) exp(-κ W)))`. -/
-theorem cfc_krausEigFn_true_eq {α : Type*} [Fintype α] [DecidableEq α]
+private theorem cfc_krausEigFn_true_eq {α : Type*} [Fintype α] [DecidableEq α]
     {W : Matrix α α ℂ} (hWpsd : W.PosSemidef) {κ : ℝ} (hκ : 0 ≤ κ) :
     cfc (krausEigFn κ true) W =
       ((Real.sqrt 2 : ℝ) : ℂ) •
@@ -1557,7 +1429,7 @@ theorem cfc_krausEigFn_true_eq {α : Type*} [Fintype α] [DecidableEq α]
   rw [← hsq_eq, Real.sqrt_sq (by positivity)]
 
 /-- Elementary inequality `√2 * (d + 1) ≤ 4^d` for all `d ≥ 1`. -/
-theorem sqrt_two_mul_add_one_le_four_pow {d : ℕ} (hd : 1 ≤ d) :
+private theorem sqrt_two_mul_add_one_le_four_pow {d : ℕ} (hd : 1 ≤ d) :
     Real.sqrt 2 * ((d + 1 : ℕ) : ℝ) ≤ (4 : ℝ) ^ d := by
   have hnat : ∀ m : ℕ, 1 ≤ m → 2 * (m + 1) ≤ 4 ^ m := by
     intro m hm
@@ -1577,7 +1449,7 @@ theorem sqrt_two_mul_add_one_le_four_pow {d : ℕ} (hd : 1 ≤ d) :
 
 /-- Quasi-evenness preservation for the `x = true` Kraus eigenvalue function
 `e_1(Con_R G̃_y^2 Con_R)` via `cfc_krausEigFn_true_eq` and the 2-factor stars-and-bars bound. -/
-theorem normBound_qeGe_cfc_krausEigFn_true_qe {n ℓ R o d : ℕ} (hℓ : 0 < ℓ) (hd : 1 ≤ d)
+private theorem normBound_qeGe_cfc_krausEigFn_true_qe {n ℓ R o d : ℕ} (hℓ : 0 < ℓ) (hd : 1 ≤ d)
     {κ : ℝ} (hκ : 0 ≤ κ)
     (hsmall : κ * ((R + 1 : ℕ) : ℝ) ^ 4 / Real.sqrt (ℓ : ℝ) ≤ 1 / 2)
     (y : BitString n) :
@@ -1592,11 +1464,8 @@ theorem normBound_qeGe_cfc_krausEigFn_true_qe {n ℓ R o d : ℕ} (hℓ : 0 < �
     have h := (posSemidef_singleHop_sq n ℓ y).mul_mul_conjTranspose_same (conProj n ℓ R)
     rwa [(conProj_isHermitian n ℓ R).eq] at h
   rw [cfc_krausEigFn_true_eq hWpsd hκ, Matrix.mul_smul, Matrix.smul_mul]
-  have hE_nb : NormBound (matExp ((-(κ / 2)) • W)) 1 := by
-    rw [matExp_smul_eq_cfc hWpsd.isHermitian (-(κ / 2))]
-    refine normBound_cfc_of_abs_le hWpsd.isHermitian zero_le_one fun i => ?_
-    rw [abs_of_pos (Real.exp_pos _), Real.exp_le_one_iff]
-    linarith [mul_nonneg (by positivity : 0 ≤ κ / 2) (hWpsd.eigenvalues_nonneg i)]
+  have hE_nb : NormBound (matExp ((-(κ / 2)) • W)) 1 :=
+    normBound_matExp_neg_one hWpsd (by positivity)
   have hS_nb : NormBound (cfc (fun γ : ℝ => Real.sqrt (1 - Real.exp (-κ * γ) / 2)) W) 1 := by
     refine normBound_cfc_of_abs_le hWpsd.isHermitian zero_le_one fun i => ?_
     have hexp1 : Real.exp (-κ * hWpsd.isHermitian.eigenvalues i) ≤ 1 :=
@@ -1657,9 +1526,9 @@ theorem normBound_qeGe_cfc_krausEigFn_true_qe {n ℓ R o d : ℕ} (hℓ : 0 < �
         congr 2
         ring
 
-/-- **Lemma 11.5 (`lem:single-query-qe-kraus`)**: quasi-evenness preservation for a single
-condensate-sandwiched Kraus operator `sandwichedKrausOp n ℓ κ R r x y`
-([BostanciHaferkampNirkheZhandry2026], Lemma 11.5). -/
+/-- Intermediate step (after [BostanciHaferkampNirkheZhandry2026], Lemma 11.5):
+quasi-evenness preservation for a single condensate-sandwiched Kraus operator
+`sandwichedKrausOp n ℓ κ R r x y`. -/
 theorem normBound_qeGe_sandwichedKrausOp_qe {n ℓ R r o d : ℕ} (hℓ : 0 < ℓ) (hd : 1 ≤ d)
     {κ : ℝ} (hκ : 0 ≤ κ)
     (hsmall : κ * ((R + 1 : ℕ) : ℝ) ^ 4 / Real.sqrt (ℓ : ℝ) ≤ 1 / 2)

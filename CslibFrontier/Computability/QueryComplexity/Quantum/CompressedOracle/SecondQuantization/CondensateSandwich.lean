@@ -19,38 +19,34 @@ import Mathlib.Tactic.Ring
 /-!
 # Bosonic Kraus Polynomial Approximation and Condensate Sandwiching
 
-This module formalizes the second half of Section 10 of [Bostanci, Haferkamp, Nirkhe, and
-Zhandry][BostanciHaferkampNirkheZhandry2026]: the square-root Taylor polynomial `tSqrtPoly`, the
-bosonic momentum-basis Kraus operators `e_x(G̃_y^2)`, multivariate condensate containment
-(`normBound_sub_conProj_mul_prod_krausOp`, Lemma 10.3), and the operator-level condensate
-sandwiching theorem (`normBound_prod_krausOp_sub_sandwiched`, Theorem 10.1 / `cor:sandwiching`).
+This module develops intermediate Kraus-operator approximation and condensate-sandwiching
+machinery for the second-quantization compressed-oracle engine (`#18368`, Slice 1), formalizing
+steps after Section 10, Lemma 10.3, and Theorem 10.1 (`cor:sandwiching`) of
+[Bostanci, Haferkamp, Nirkhe, and Zhandry][BostanciHaferkampNirkheZhandry2026]: the square-root
+Taylor polynomial `tSqrtPoly`, the bosonic momentum-basis Kraus operators `e_x(G̃_y^2)`, and the
+operator-level condensate sandwiching bound `normBound_prod_krausOp_sub_sandwiched`.
 
 ## Main definitions
 
 * `Cslib.Quantum.CompressedOracle.SecondQuantization.sqrtCoeff`,
   `Cslib.Quantum.CompressedOracle.SecondQuantization.tSqrtPoly`: Catalan convolution coefficients
   and truncated polynomial approximation to `√(1 - z / 2)`.
-* `Cslib.Quantum.CompressedOracle.SecondQuantization.krausPoly`,
-  `Cslib.Quantum.CompressedOracle.SecondQuantization.krausEigFn`,
+* `Cslib.Quantum.CompressedOracle.SecondQuantization.krausEigFn`,
   `Cslib.Quantum.CompressedOracle.SecondQuantization.krausOp`,
-  `Cslib.Quantum.CompressedOracle.SecondQuantization.sandwichedKrausOp`: bosonic Kraus polynomials,
-  eigenvalue functions `e_0, e_1`, operators `e_x(G̃_y^2)`, and `(R, r)`-sandwiched operators
+  `Cslib.Quantum.CompressedOracle.SecondQuantization.sandwichedKrausOp`: eigenvalue functions
+  `e_0, e_1`, momentum-basis Kraus operators `e_x(G̃_y^2)`, and `(R, r)`-sandwiched operators
   `Con_r e_x(Con_R G̃_y^2 Con_R) Con_r`.
 * `Cslib.Quantum.CompressedOracle.SecondQuantization.sandwichInnerRad`,
-  `Cslib.Quantum.CompressedOracle.SecondQuantization.sandwichOuterRad`: explicit condensate radii
-  for Theorem 10.1.
+  `Cslib.Quantum.CompressedOracle.SecondQuantization.sandwichOuterRad`: explicit inner and outer
+  condensate radii for `normBound_prod_krausOp_sub_sandwiched`.
 
 ## Main results
 
 * `Cslib.Quantum.CompressedOracle.SecondQuantization.abs_tSqrtPoly_sub_sqrt_le`: uniform
   exponential accuracy `2^{-(d+1)}` of `tSqrtPoly d` on `[0, 1]`.
-* `Cslib.Quantum.CompressedOracle.SecondQuantization.polyL1Norm_krausPoly_le_two`: uniform `ℓ₁`
-  coefficient bound `≤ 2` for `krausPoly d'' b`.
-* `Cslib.Quantum.CompressedOracle.SecondQuantization.normBound_sub_conProj_mul_prod_krausOp`:
-  multivariate Kraus condensate containment ([BostanciHaferkampNirkheZhandry2026], Lemma 10.3).
 * `Cslib.Quantum.CompressedOracle.SecondQuantization.normBound_prod_krausOp_sub_sandwiched`:
-  operator-level condensate sandwiching theorem
-  ([BostanciHaferkampNirkheZhandry2026], Theorem 10.1).
+  intermediate step (after [BostanciHaferkampNirkheZhandry2026], Theorem 10.1) establishing
+  operator-level condensate sandwiching for arbitrary products of Kraus operators on `Con_0`.
 
 ## References
 
@@ -63,6 +59,7 @@ public section
 namespace Cslib.Quantum.CompressedOracle.SecondQuantization
 
 open Matrix Finset Polynomial Cslib.Quantum Cslib.Quantum.CompressedOracle Cslib.Probability
+open Cslib.ForMathlib.Matrix (continuousOn_spectrum_matrix)
 open scoped BigOperators ComplexOrder
 
 /-! ### Square-root Taylor polynomial and Kraus eigenvalue approximations -/
@@ -72,17 +69,15 @@ section SqrtAndKrausPoly
 /-- Catalan-type Taylor coefficients `c_k` of `1 - √(1 - t) = ∑_{k ≥ 1} c_k t^k`, defined by the
 convolution recursion `c_0 = 0`, `c_1 = 1 / 2`,
 `c_{m + 2} = (1 / 2) ∑_{i=1}^{m+1} c_i c_{m+2-i}`. -/
-@[expose] noncomputable def sqrtCoeff : ℕ → ℝ
+noncomputable def sqrtCoeff : ℕ → ℝ
   | 0 => 0
   | 1 => 1 / 2
   | m + 2 =>
     (1 / 2 : ℝ) * ∑ i : Fin (m + 1), sqrtCoeff (i.val + 1) * sqrtCoeff (m + 1 - i.val)
 
-@[simp] theorem sqrtCoeff_zero : sqrtCoeff 0 = 0 := by simp [sqrtCoeff]
-@[simp] theorem sqrtCoeff_one : sqrtCoeff 1 = 1 / 2 := by simp [sqrtCoeff]
+private theorem sqrtCoeff_one : sqrtCoeff 1 = 1 / 2 := by simp [sqrtCoeff]
 
-@[simp]
-theorem sqrtCoeff_add_two (m : ℕ) :
+private theorem sqrtCoeff_add_two (m : ℕ) :
     sqrtCoeff (m + 2) =
       (1 / 2 : ℝ) * ∑ i ∈ Finset.Icc 1 (m + 1), sqrtCoeff i * sqrtCoeff (m + 2 - i) := by
   rw [sqrtCoeff]
@@ -97,18 +92,17 @@ theorem sqrtCoeff_add_two (m : ℕ) :
 theorem sqrtCoeff_nonneg (m : ℕ) : 0 ≤ sqrtCoeff m := by
   refine Nat.strongRecOn m fun n ih => ?_
   match n with
-  | 0 => simp
-  | 1 => norm_num
+  | 0 => simp [sqrtCoeff]
+  | 1 => rw [sqrtCoeff_one]; norm_num
   | k + 2 =>
     rw [sqrtCoeff_add_two]
     exact mul_nonneg (by norm_num) (Finset.sum_nonneg fun i hi => by
       rw [mem_Icc] at hi
       exact mul_nonneg (ih i (by omega)) (ih (k + 2 - i) (by omega)))
 
-/-- Partial sums of `sqrtCoeff` are bounded above by `1`: `∑_{k=1}^d c_k ≤ 1`. -/
-theorem sum_sqrtCoeff_le_one : ∀ d : ℕ, ∑ k ∈ Finset.Icc 1 d, sqrtCoeff k ≤ 1
+private theorem sum_sqrtCoeff_le_one : ∀ d : ℕ, ∑ k ∈ Finset.Icc 1 d, sqrtCoeff k ≤ 1
   | 0 => by simp
-  | 1 => by norm_num
+  | 1 => by simp [sqrtCoeff_one]; norm_num
   | d + 2 => by
     have ih := sum_sqrtCoeff_le_one (d + 1)
     have hsplit : ∑ k ∈ Finset.Icc 1 (d + 2), sqrtCoeff k =
@@ -120,7 +114,7 @@ theorem sum_sqrtCoeff_le_one : ∀ d : ℕ, ∑ k ∈ Finset.Icc 1 d, sqrtCoeff 
       congr 1
       refine Finset.sum_congr rfl fun k hk => ?_
       obtain ⟨m, rfl⟩ : ∃ m, k = m + 2 := ⟨k - 2, by rw [mem_Icc] at hk; omega⟩
-      simp
+      simpa using sqrtCoeff_add_two m
     rw [hsplit]
     have hconv : ∑ k ∈ Finset.Icc 2 (d + 2),
           ∑ i ∈ Finset.Icc 1 (k - 1), sqrtCoeff i * sqrtCoeff (k - i) ≤
@@ -158,22 +152,26 @@ theorem sum_sqrtCoeff_le_one : ∀ d : ℕ, ∑ k ∈ Finset.Icc 1 d, sqrtCoeff 
       nlinarith
     linarith
 
+/-- Each binomial series coefficient of `1 - √(1 - u)` is bounded by `1`. -/
+theorem sqrtCoeff_le_one (k : ℕ) : sqrtCoeff k ≤ 1 := by
+  rcases Nat.eq_zero_or_pos k with rfl | hk
+  · simp [sqrtCoeff]
+  · exact (Finset.single_le_sum (f := sqrtCoeff) (fun j _ => sqrtCoeff_nonneg j)
+      (mem_Icc.mpr ⟨hk, le_rfl⟩)).trans (sum_sqrtCoeff_le_one k)
+
 /-- Truncated degree-`d` polynomial approximation `1 - ∑_{k=1}^d c_k (z / 2)^k` to `√(1 - z / 2)`
 ([BostanciHaferkampNirkheZhandry2026], Eq. (3577)). -/
 @[expose] noncomputable def tSqrtPoly (d : ℕ) : ℝ[X] :=
   1 - ∑ k ∈ Finset.Icc 1 d, C (sqrtCoeff k * (2 : ℝ)⁻¹ ^ k) * X ^ k
 
-/-- Degree bound for `tSqrtPoly d`. -/
-theorem natDegree_tSqrtPoly_le (d : ℕ) : (tSqrtPoly d).natDegree ≤ d := by
+private theorem natDegree_tSqrtPoly_le (d : ℕ) : (tSqrtPoly d).natDegree ≤ d := by
   unfold tSqrtPoly
   compute_degree!
   refine Polynomial.natDegree_sum_le_of_forall_le _ _ fun k hk => ?_
   have hk' : k ≤ d := (mem_Icc.mp hk).2
   compute_degree!
 
-/-- Exact squared residual identity for `tSqrtPoly d` (`1 ≤ d`):
-`(1 - ∑_{k=1}^d c_k t^k)^2 - (1 - t) = ∑_{1 ≤ i, j ≤ d, i + j > d} c_i c_j t^{i + j}`. -/
-theorem tSqrtPoly_sq_sub_eq {d : ℕ} (hd : 1 ≤ d) (t : ℝ) :
+private theorem tSqrtPoly_sq_sub_eq {d : ℕ} (hd : 1 ≤ d) (t : ℝ) :
     (1 - ∑ k ∈ Finset.Icc 1 d, sqrtCoeff k * t ^ k) ^ 2 - (1 - t) =
       ∑ p ∈ (Finset.Icc 1 d ×ˢ Finset.Icc 1 d).filter (fun p => d < p.1 + p.2),
         sqrtCoeff p.1 * sqrtCoeff p.2 * t ^ (p.1 + p.2) := by
@@ -319,14 +317,11 @@ theorem abs_tSqrtPoly_sub_sqrt_le (d : ℕ) {z : ℝ} (hz0 : 0 ≤ z) (hz1 : z �
     rw [abs_of_nonneg hge0]
     nlinarith
 
-/-- Univariate polynomial `p_b(z)` in `z = exp(-κ γ / 2)`:
-`p_false(z) = 1 - z^2`, `p_true(z) = √2 * z * tSqrtPoly d'' (z^2)`. -/
-@[expose] noncomputable def krausPoly (d'' : ℕ) : Bool → ℝ[X]
+private noncomputable def krausPoly (d'' : ℕ) : Bool → ℝ[X]
   | false => 1 - X ^ 2
   | true => C (Real.sqrt 2) * X * (tSqrtPoly d'').comp (X ^ 2)
 
-/-- Degree bound for `krausPoly d'' b`. -/
-theorem natDegree_krausPoly_le (d'' : ℕ) (b : Bool) :
+private theorem natDegree_krausPoly_le (d'' : ℕ) (b : Bool) :
     (krausPoly d'' b).natDegree ≤ 2 * d'' + 2 := by
   cases b with
   | false =>
@@ -343,9 +338,7 @@ theorem natDegree_krausPoly_le (d'' : ℕ) (b : Bool) :
           omega)
     omega
 
-/-- Monomial `ℓ₁`-norm of `krausPoly d'' b` is at most `2` for both `b : Bool`
-([BostanciHaferkampNirkheZhandry2026], Eq. (3692)). -/
-theorem polyL1Norm_krausPoly_le_two (d'' : ℕ) (b : Bool) :
+private theorem polyL1Norm_krausPoly_le_two (d'' : ℕ) (b : Bool) :
     polyL1Norm (krausPoly d'' b) ≤ 2 := by
   cases b with
   | false =>
@@ -433,8 +426,7 @@ Definition 10.3). -/
   | false, γ => 1 - Real.exp (-κ * γ)
   | true, γ => Real.sqrt (Real.exp (-κ * γ) * (2 - Real.exp (-κ * γ)))
 
-/-- Nonnegativity of `krausEigFn` on `[0, ∞)` when `0 ≤ κ`. -/
-theorem krausEigFn_nonneg {κ γ : ℝ} (hκ : 0 ≤ κ) (hγ : 0 ≤ γ) (b : Bool) :
+private theorem krausEigFn_nonneg {κ γ : ℝ} (hκ : 0 ≤ κ) (hγ : 0 ≤ γ) (b : Bool) :
     0 ≤ krausEigFn κ b γ := by
   cases b with
   | false =>
@@ -443,8 +435,8 @@ theorem krausEigFn_nonneg {κ γ : ℝ} (hκ : 0 ≤ κ) (hγ : 0 ≤ γ) (b : B
     linarith
   | true => exact Real.sqrt_nonneg _
 
-/-- Upper bound `krausEigFn κ b γ ≤ 1` on `[0, ∞)` when `0 ≤ κ`. -/
-theorem krausEigFn_le_one {κ γ : ℝ} (b : Bool) :
+/-- Unconditional upper bound `krausEigFn κ b γ ≤ 1` for all `κ, γ : ℝ` and `b : Bool`. -/
+private theorem krausEigFn_le_one {κ γ : ℝ} (b : Bool) :
     krausEigFn κ b γ ≤ 1 := by
   cases b with
   | false =>
@@ -456,17 +448,8 @@ theorem krausEigFn_le_one {κ γ : ℝ} (b : Bool) :
     have hsq := sq_nonneg (1 - Real.exp (-κ * γ))
     nlinarith
 
-/-- Kraus completeness identity: `e_0(γ)^2 + e_1(γ)^2 = 1` for `0 ≤ κ, γ`. -/
-theorem krausEigFn_sq_add (κ γ : ℝ) (hκ : 0 ≤ κ) (hγ : 0 ≤ γ) :
-    (krausEigFn κ false γ) ^ 2 + (krausEigFn κ true γ) ^ 2 = 1 := by
-  simp only [krausEigFn]
-  have hu1 : Real.exp (-κ * γ) ≤ 1 := Real.exp_le_one_iff.mpr (by linarith [mul_nonneg hκ hγ])
-  have hu0 : 0 ≤ Real.exp (-κ * γ) := (Real.exp_pos _).le
-  rw [Real.sq_sqrt (by nlinarith)]
-  ring
-
-/-- Uniform approximation of `krausEigFn κ b γ` by `(krausPoly d'' b).eval (exp (-κ γ / 2))`. -/
-theorem abs_krausPoly_sub_krausEigFn_le (d'' : ℕ) {κ γ : ℝ} (hκ : 0 ≤ κ) (hγ : 0 ≤ γ) (b : Bool) :
+private theorem abs_krausPoly_sub_krausEigFn_le (d'' : ℕ) {κ γ : ℝ} (hκ : 0 ≤ κ) (hγ : 0 ≤ γ)
+    (b : Bool) :
     |(krausPoly d'' b).eval (Real.exp (-κ * γ / 2)) - krausEigFn κ b γ| ≤ (2 : ℝ)⁻¹ ^ d'' := by
   cases b with
   | false =>
@@ -508,7 +491,7 @@ end SqrtAndKrausPoly
 section KrausOperators
 
 /-- Momentum-basis Kraus operator `e_x(G̃_y^2)` on `Sym (BitString n) ℓ`. -/
-@[expose] noncomputable def krausOp (n ℓ : ℕ) (κ : ℝ) (b : Bool) (y : BitString n) :
+noncomputable def krausOp (n ℓ : ℕ) (κ : ℝ) (b : Bool) (y : BitString n) :
     Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ :=
   cfc (krausEigFn κ b) (singleHop n ℓ y * singleHop n ℓ y)
 
@@ -519,12 +502,11 @@ section KrausOperators
     cfc (krausEigFn κ b) (conProj n ℓ R * (singleHop n ℓ y * singleHop n ℓ y) * conProj n ℓ R) *
     conProj n ℓ r
 
-/-- Diagonalization of `G̃_y^2` via `fockHadamard` for all `ℓ : ℕ` (including `ℓ = 0`). -/
-theorem singleHop_sq_eq_fockHadamard_conj_all (n ℓ : ℕ) (y : BitString n) :
+private theorem singleHop_sq_eq_fockHadamard_conj_all (n ℓ : ℕ) (y : BitString n) :
     singleHop n ℓ y * singleHop n ℓ y =
       fockHadamard n ℓ * (diagonal fun s => (gammaWeight n ℓ s y : ℂ)) * fockHadamard n ℓ := by
   rcases Nat.eq_zero_or_pos ℓ with rfl | hℓ
-  · have h0 : singleHop n 0 y = 0 := by simp [singleHop]
+  · have h0 : singleHop n 0 y = 0 := by simp [singleHop_eq_sum]
     have hg0 : (diagonal fun s : Sym (BitString n) 0 => (gammaWeight n 0 s y : ℂ)) = 0 := by
       ext s t
       simp [gammaWeight, diagonal_apply]
@@ -535,7 +517,7 @@ theorem singleHop_sq_eq_fockHadamard_conj_all (n ℓ : ℕ) (y : BitString n) :
 theorem singleHop_sq_zero_all (n ℓ : ℕ) :
     singleHop n ℓ 0 * singleHop n ℓ 0 = (ℓ : ℂ) • 1 := by
   rcases Nat.eq_zero_or_pos ℓ with rfl | hℓ
-  · simp [singleHop]
+  · simp [singleHop_eq_sum]
   · exact singleHop_sq_zero n ℓ hℓ
 
 /-- Diagonalization of `krausOp` in the position basis via `fockHadamard`. -/
@@ -547,8 +529,7 @@ theorem krausOp_eq_conj_diagonal (n ℓ : ℕ) (κ : ℝ) (b : Bool) (y : BitStr
   rw [krausOp, singleHop_sq_eq_fockHadamard_conj_all]
   exact cfc_conj_diagonal (fockHadamard_isHermitian n ℓ) (fockHadamard_mul_self n ℓ) _ _
 
-/-- Product of `fockHadamard`-conjugated diagonal matrices collapses to a single conjugation. -/
-theorem listProd_fockHadamard_conj_diagonal (n ℓ : ℕ) :
+private theorem listProd_fockHadamard_conj_diagonal (n ℓ : ℕ) :
     ∀ (k : ℕ) (f : Fin k → Sym (BitString n) ℓ → ℂ),
       (List.ofFn fun i : Fin k => fockHadamard n ℓ * diagonal (f i) * fockHadamard n ℓ).prod =
         fockHadamard n ℓ * diagonal (fun s => ∏ i : Fin k, f i s) * fockHadamard n ℓ
@@ -564,16 +545,14 @@ theorem listProd_fockHadamard_conj_diagonal (n ℓ : ℕ) :
     funext s
     exact (Fin.prod_univ_succ fun i => f i s).symm
 
-/-- `krausOp` is a contraction (`NormBound (krausOp n ℓ κ b y) 1`) for `0 ≤ κ`. -/
-theorem normBound_krausOp (n ℓ : ℕ) {κ : ℝ} (hκ : 0 ≤ κ) (b : Bool) (y : BitString n) :
+private theorem normBound_krausOp (n ℓ : ℕ) {κ : ℝ} (hκ : 0 ≤ κ) (b : Bool) (y : BitString n) :
     NormBound (krausOp n ℓ κ b y) 1 := by
   refine normBound_cfc_of_abs_le (posSemidef_singleHop_sq n ℓ y).isHermitian zero_le_one fun i => ?_
   have heig := (posSemidef_singleHop_sq n ℓ y).eigenvalues_nonneg i
   rw [abs_of_nonneg (krausEigFn_nonneg hκ heig b)]
   exact krausEigFn_le_one b
 
-/-- `sandwichedKrausOp` is a contraction for `0 ≤ κ`. -/
-theorem normBound_sandwichedKrausOp (n ℓ : ℕ) {κ : ℝ} (hκ : 0 ≤ κ) (R r : ℕ) (b : Bool)
+private theorem normBound_sandwichedKrausOp (n ℓ : ℕ) {κ : ℝ} (hκ : 0 ≤ κ) (R r : ℕ) (b : Bool)
     (y : BitString n) : NormBound (sandwichedKrausOp n ℓ κ R r b y) 1 := by
   unfold sandwichedKrausOp
   have hpsd : (conProj n ℓ R * (singleHop n ℓ y * singleHop n ℓ y) * conProj n ℓ R).PosSemidef := by
@@ -587,8 +566,7 @@ theorem normBound_sandwichedKrausOp (n ℓ : ℕ) {κ : ℝ} (hκ : 0 ≤ κ) (R
     exact krausEigFn_le_one b
   simpa only [one_mul] using ((normBound_conProj n ℓ r).mul hmid).mul (normBound_conProj n ℓ r)
 
-/-- Exact scalar action of `krausOp` at `y = 0`. -/
-theorem krausOp_zero (n ℓ : ℕ) (κ : ℝ) (b : Bool) :
+private theorem krausOp_zero (n ℓ : ℕ) (κ : ℝ) (b : Bool) :
     krausOp n ℓ κ b 0 = (krausEigFn κ b (ℓ : ℝ) : ℂ) • 1 := by
   rw [krausOp, singleHop_sq_zero_all]
   have h1 : (ℓ : ℂ) • (1 : Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ) =
@@ -600,9 +578,7 @@ theorem krausOp_zero (n ℓ : ℕ) (κ : ℝ) (b : Bool) :
   ext s t
   simp [Complex.real_smul]
 
-/-- At `y = 0`, `sandwichedKrausOp` agrees identically with `conProj r * krausOp * conProj r` for
-every `r ≤ R`. -/
-theorem sandwichedKrausOp_zero_eq {n ℓ R r : ℕ} (h : r ≤ R) (κ : ℝ) (b : Bool) :
+private theorem sandwichedKrausOp_zero_eq {n ℓ R r : ℕ} (h : r ≤ R) (κ : ℝ) (b : Bool) :
     sandwichedKrausOp n ℓ κ R r b 0 = conProj n ℓ r * krausOp n ℓ κ b 0 * conProj n ℓ r := by
   rw [sandwichedKrausOp, singleHop_sq_zero_all, Matrix.mul_smul, Matrix.smul_mul, Matrix.mul_one,
     conProj_mul_self, krausOp_zero, Matrix.mul_smul, Matrix.smul_mul, Matrix.mul_one,
@@ -633,21 +609,7 @@ theorem sandwichedKrausOp_zero_eq {n ℓ R r : ℕ} (h : r ≤ R) (κ : ℝ) (b 
     · simp [hs]
   · simp [hst]
 
-/-- Commutativity of `krausOp` across arbitrary query strings `y₁, y₂`. -/
-theorem krausOp_comm (n ℓ : ℕ) (κ : ℝ) (b₁ b₂ : Bool) (y₁ y₂ : BitString n) :
-    krausOp n ℓ κ b₁ y₁ * krausOp n ℓ κ b₂ y₂ = krausOp n ℓ κ b₂ y₂ * krausOp n ℓ κ b₁ y₁ := by
-  simp only [krausOp_eq_conj_diagonal, Matrix.mul_assoc]
-  rw [← Matrix.mul_assoc (fockHadamard n ℓ) (fockHadamard n ℓ), fockHadamard_mul_self,
-    Matrix.one_mul, ← Matrix.mul_assoc (fockHadamard n ℓ) (fockHadamard n ℓ),
-    fockHadamard_mul_self, Matrix.one_mul, ← Matrix.mul_assoc (diagonal _),
-    ← Matrix.mul_assoc (diagonal _), diagonal_mul_diagonal, diagonal_mul_diagonal]
-  congr 2
-  congr 1
-  funext s
-  exact mul_comm _ _
-
-/-- Hybrid telescoping bound for a product of contractions vs. `(1 + δ)`-bounded approximations. -/
-theorem normBound_listProd_sub_of_step {α : Type*} [Fintype α] [DecidableEq α] :
+private theorem normBound_listProd_sub_of_step {α : Type*} [Fintype α] [DecidableEq α] :
     ∀ (l₁ l₂ : List (Matrix α α ℂ)) {δ : ℝ}, 0 ≤ δ →
       (hlen : l₁.length = l₂.length) →
       (∀ A ∈ l₁, NormBound A 1) →
@@ -691,8 +653,7 @@ theorem normBound_listProd_sub_of_step {α : Type*} [Fintype α] [DecidableEq α
       pow_le_pow_right₀ (by linarith) (Nat.le_succ _)
     cast_nlinarith [mul_nonneg (Nat.cast_nonneg l₁.length) hδ]
 
-/-- Hybrid telescoping bound for two products of contractions with factorwise error `δ`. -/
-theorem normBound_listProd_contractions_sub {α : Type*} [Fintype α] [DecidableEq α] :
+private theorem normBound_listProd_contractions_sub {α : Type*} [Fintype α] [DecidableEq α] :
     ∀ (l₁ l₂ : List (Matrix α α ℂ)) {δ : ℝ}, 0 ≤ δ →
       (hlen : l₁.length = l₂.length) →
       (∀ A ∈ l₁, NormBound A 1) →
@@ -734,46 +695,95 @@ end KrausOperators
 section CondensateContainmentAndSandwich
 
 /-- Helper degree `d''` for `tSqrtPoly` in Lemma 10.3. -/
-@[expose] noncomputable def krausSqrtDeg (m : ℕ) (ε : ℝ) : ℕ :=
+noncomputable def krausSqrtDeg (m : ℕ) (ε : ℝ) : ℕ :=
   2 * flatLogParam (ε / (4 * (m + 1 : ℝ))) + 2
+
+/-- Definitional formula for `krausSqrtDeg`. -/
+theorem krausSqrtDeg_eq (m : ℕ) (ε : ℝ) :
+    krausSqrtDeg m ε = 2 * flatLogParam (ε / (4 * (m + 1 : ℝ))) + 2 := by rfl
 
 /-- Overall degree bound `D(m, r, ε)` of the multivariate Kraus approximation
 ([BostanciHaferkampNirkheZhandry2026], Lemma 10.3). -/
-@[expose] noncomputable def aKrausDeg (m r : ℕ) (ε : ℝ) : ℕ :=
+noncomputable def aKrausDeg (m r : ℕ) (ε : ℝ) : ℕ :=
   flatPolyDeg ((2 * krausSqrtDeg m ε + 2 : ℕ) * m * 32) r (ε / (2 * (2 : ℝ) ^ m))
 
+/-- Definitional formula for `aKrausDeg`. -/
+theorem aKrausDeg_eq (m r : ℕ) (ε : ℝ) :
+    aKrausDeg m r ε =
+      flatPolyDeg ((2 * krausSqrtDeg m ε + 2 : ℕ) * m * 32) r (ε / (2 * (2 : ℝ) ^ m)) := by rfl
+
 /-- Monotonicity of `aKrausDeg m r ε` in the number of factors `m`. -/
-theorem aKrausDeg_mono_m {m₁ m₂ : ℕ} (hm : m₁ ≤ m₂) (r : ℕ) {ε : ℝ} (hε : 0 < ε) :
+private theorem aKrausDeg_mono_m {m₁ m₂ : ℕ} (hm : m₁ ≤ m₂) (r : ℕ) {ε : ℝ} (hε : 0 < ε) :
     aKrausDeg m₁ r ε ≤ aKrausDeg m₂ r ε := by
   have hsq_le : krausSqrtDeg m₁ ε ≤ krausSqrtDeg m₂ ε := by
-    unfold krausSqrtDeg flatLogParam
-    refine Nat.add_le_add_right (Nat.mul_le_mul_left 2 (max_le_max_left 1 (Nat.ceil_mono ?_))) 2
-    refine Real.log_le_log (by positivity) ?_
-    rw [div_div_eq_mul_div, div_div_eq_mul_div]
-    gcongr
-  unfold aKrausDeg flatPolyDeg
-  have hL_le : flatLogParam (ε / (2 * (2 : ℝ) ^ m₁)) ≤ flatLogParam (ε / (2 * (2 : ℝ) ^ m₂)) := by
-    unfold flatLogParam
-    refine max_le_max_left 1 (Nat.ceil_mono ?_)
-    refine Real.log_le_log (by positivity) ?_
-    rw [div_div_eq_mul_div, div_div_eq_mul_div]
-    gcongr
-    norm_num
+    rw [krausSqrtDeg_eq, krausSqrtDeg_eq]
+    refine Nat.add_le_add_right (Nat.mul_le_mul_left 2
+      (flatLogParam_anti (by positivity) (div_le_div_of_nonneg_left hε.le (by positivity)
+        (by gcongr)))) 2
+  rw [aKrausDeg_eq, aKrausDeg_eq, flatPolyDeg_eq, flatPolyDeg_eq]
+  have hL_le : flatLogParam (ε / (2 * (2 : ℝ) ^ m₁)) ≤ flatLogParam (ε / (2 * (2 : ℝ) ^ m₂)) :=
+    flatLogParam_anti (by positivity) (div_le_div_of_nonneg_left hε.le (by positivity)
+      (by gcongr; norm_num))
   have hM_le : Nat.ceil ((2 * krausSqrtDeg m₁ ε + 2 : ℕ) * m₁ * (32 : ℝ)) ≤
       Nat.ceil ((2 * krausSqrtDeg m₂ ε + 2 : ℕ) * m₂ * (32 : ℝ)) := by
     apply Nat.ceil_mono
     gcongr
   gcongr
 
-/-- Polynomial-in-exponential approximation `p_b(exp(-κ G̃_y^2 / 2))` to `krausOp n ℓ κ b y`. -/
-@[expose] noncomputable def krausPolyOp (n ℓ : ℕ) (κ : ℝ) (d'' : ℕ) (b : Bool) (y : BitString n) :
+/-- Antitonicity of `aKrausDeg m r ε` in the accuracy parameter `ε`. -/
+private theorem aKrausDeg_anti_eps (m r : ℕ) {ε₁ ε₂ : ℝ} (hε₁ : 0 < ε₁) (hle : ε₁ ≤ ε₂) :
+    aKrausDeg m r ε₂ ≤ aKrausDeg m r ε₁ := by
+  have hsq : krausSqrtDeg m ε₂ ≤ krausSqrtDeg m ε₁ := by
+    rw [krausSqrtDeg_eq, krausSqrtDeg_eq]
+    exact Nat.add_le_add_right (Nat.mul_le_mul_left 2
+      (flatLogParam_anti (by positivity)
+        (div_le_div_of_nonneg_right hle (by positivity)))) 2
+  rw [aKrausDeg_eq, aKrausDeg_eq, flatPolyDeg_eq, flatPolyDeg_eq]
+  have hL : flatLogParam (ε₂ / (2 * (2 : ℝ) ^ m)) ≤ flatLogParam (ε₁ / (2 * (2 : ℝ) ^ m)) :=
+    flatLogParam_anti (by positivity) (div_le_div_of_nonneg_right hle (by positivity))
+  have hM : Nat.ceil ((2 * krausSqrtDeg m ε₂ + 2 : ℕ) * m * (32 : ℝ)) ≤
+      Nat.ceil ((2 * krausSqrtDeg m ε₁ + 2 : ℕ) * m * (32 : ℝ)) := by
+    apply Nat.ceil_mono
+    gcongr
+  gcongr
+
+/-- Elementary logarithmic upper bound on `krausSqrtDeg`. -/
+private theorem krausSqrtDeg_le_of_le_two_pow {m M : ℕ} {ε : ℝ} (hε : 0 < ε) (hM : 1 ≤ M)
+    (h : 16 * (m + 1 : ℝ) / ε ≤ (2 : ℝ) ^ M) : krausSqrtDeg m ε ≤ 2 * M + 2 := by
+  rw [krausSqrtDeg_eq]
+  have hL : flatLogParam (ε / (4 * (m + 1 : ℝ))) ≤ M := by
+    have h4 : 4 / (ε / (4 * (m + 1 : ℝ))) ≤ (2 : ℝ) ^ M := by
+      have : 4 / (ε / (4 * (m + 1 : ℝ))) = 16 * (m + 1 : ℝ) / ε := by field_simp; ring
+      linarith
+    exact (flatLogParam_le_of_le_two_pow (by positivity) h4).trans (max_le hM le_rfl)
+  omega
+
+/-- Elementary polynomial upper bound on `aKrausDeg`. -/
+theorem aKrausDeg_le_of_le_two_pow {m r M₁ M₂ : ℕ} {ε : ℝ} (hε : 0 < ε)
+    (hM₁ : 1 ≤ M₁) (hM₂ : 1 ≤ M₂)
+    (h1 : 16 * (m + 1 : ℝ) / ε ≤ (2 : ℝ) ^ M₁)
+    (h2 : 8 * (2 : ℝ) ^ m / ε ≤ (2 : ℝ) ^ M₂) :
+    aKrausDeg m r ε ≤ r / 2 + 1 + 32 * max 1 ((4 * M₁ + 6) * m * 32) * M₂ + 2 * M₂ := by
+  rw [aKrausDeg_eq, flatPolyDeg_eq]
+  have hsq : krausSqrtDeg m ε ≤ 2 * M₁ + 2 := krausSqrtDeg_le_of_le_two_pow hε hM₁ h1
+  have hL : flatLogParam (ε / (2 * (2 : ℝ) ^ m)) ≤ M₂ := by
+    have h4 : 4 / (ε / (2 * (2 : ℝ) ^ m)) ≤ (2 : ℝ) ^ M₂ := by
+      have : 4 / (ε / (2 * (2 : ℝ) ^ m)) = 8 * (2 : ℝ) ^ m / ε := by field_simp; ring
+      linarith
+    exact (flatLogParam_le_of_le_two_pow (by positivity) h4).trans (max_le hM₂ le_rfl)
+  have hceil : Nat.ceil (((2 * krausSqrtDeg m ε + 2 : ℕ) * m * 32 : ℝ)) ≤
+      (4 * M₁ + 6) * m * 32 := by
+    rw [show ((2 * krausSqrtDeg m ε + 2 : ℕ) * m * 32 : ℝ) =
+      (((2 * krausSqrtDeg m ε + 2) * m * 32 : ℕ) : ℝ) by push_cast; ring, Nat.ceil_natCast]
+    exact Nat.mul_le_mul_right 32 (Nat.mul_le_mul_right m (by omega))
+  gcongr
+
+private noncomputable def krausPolyOp (n ℓ : ℕ) (κ : ℝ) (d'' : ℕ) (b : Bool) (y : BitString n) :
     Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ :=
   cfc (fun γ : ℝ => (krausPoly d'' b).eval (Real.exp (-κ * γ / 2)))
     (singleHop n ℓ y * singleHop n ℓ y)
 
-/-- Step 1 of Lemma 10.3: replacing `m` Kraus operators `krausOp` by `krausPolyOp` at degree
-`d'' = krausSqrtDeg m ε` incurs total operator-norm error at most `ε / 2`. -/
-theorem normBound_prod_krausOp_sub_krausPolyOp {n ℓ m : ℕ} {κ ε : ℝ}
+private theorem normBound_prod_krausOp_sub_krausPolyOp {n ℓ m : ℕ} {κ ε : ℝ}
     (hκ0 : 0 ≤ κ) (hε0 : 0 < ε) (hε1 : ε ≤ 1)
     (x : Fin m → Bool) (y : Fin m → BitString n) :
     NormBound
@@ -846,9 +856,7 @@ theorem normBound_prod_krausOp_sub_krausPolyOp {n ℓ m : ℕ} {κ ε : ℝ}
     nlinarith
   nlinarith [mul_nonneg (Nat.cast_nonneg m) (show 0 ≤ ε / (4 * (m + 1 : ℝ)) by positivity)]
 
-/-- Expansion of a product of `m` commuting operators `krausPolyOp` into a linear combination of
-matrix exponentials of weighted sums of `G̃_{y_i}^2`. -/
-theorem prod_krausPolyOp_eq_sum_matExp (n ℓ m d'' : ℕ) (κ : ℝ)
+private theorem prod_krausPolyOp_eq_sum_matExp (n ℓ m d'' : ℕ) (κ : ℝ)
     (x : Fin m → Bool) (y : Fin m → BitString n) :
     (List.ofFn fun i : Fin m => krausPolyOp n ℓ κ d'' (x i) (y i)).prod =
       ∑ k : Fin m → Fin (2 * d'' + 2 + 1),
@@ -937,12 +945,7 @@ theorem prod_krausPolyOp_eq_sum_matExp (n ℓ m d'' : ℕ) (κ : ℝ)
       Finset.sum_neg_distrib]
   · simp
 
-/-- **Lemma 10.3 (`lemma:Krausapproximation`) — Condensate Containment Form**:
-for `m` commuting nonzero-momentum operators `G̃_{y_i}^2`, `0 ≤ κ ≤ 1`, `0 < ε ≤ 1`, and any
-`r : ℕ`, the product `∏_i krausOp n ℓ κ (x_i) (y_i)` applied to `Con_r` lies within operator-norm
-distance `ε` of the `(r + 2 * aKrausDeg m r ε)`-condensate subspace
-([BostanciHaferkampNirkheZhandry2026], Lemma 10.3). -/
-theorem normBound_sub_conProj_mul_prod_krausOp {n ℓ m r : ℕ} {κ ε : ℝ}
+private theorem normBound_sub_conProj_mul_prod_krausOp {n ℓ m r : ℕ} {κ ε : ℝ}
     (hκ0 : 0 ≤ κ) (hκ1 : κ ≤ 1) (hε0 : 0 < ε) (hε1 : ε ≤ 1)
     (x : Fin m → Bool) (y : Fin m → BitString n) (hy : ∀ i, y i ≠ 0) :
     NormBound
@@ -1044,9 +1047,7 @@ theorem normBound_sub_conProj_mul_prod_krausOp {n ℓ m r : ℕ} {κ ε : ℝ}
     ((hstep1.mul (normBound_conProj n ℓ r)).add hstep2)
   simpa only [one_mul, mul_one, add_halves] using htot
 
-/-- Matrix functional-calculus expansion of `(krausPoly d'' b).eval (exp (-κ γ / 2))` as a
-finite linear combination of matrix exponentials. -/
-theorem cfc_krausPoly_exp_eq_sum_matExp {α : Type*} [Fintype α] [DecidableEq α]
+private theorem cfc_krausPoly_exp_eq_sum_matExp {α : Type*} [Fintype α] [DecidableEq α]
     {A : Matrix α α ℂ} (hA : A.IsHermitian) (d'' : ℕ) (κ : ℝ) (b : Bool) :
     cfc (fun γ : ℝ => (krausPoly d'' b).eval (Real.exp (-κ * γ / 2))) A =
       ∑ k : Fin (2 * d'' + 2 + 1),
@@ -1072,9 +1073,7 @@ theorem cfc_krausPoly_exp_eq_sum_matExp {α : Type*} [Fintype α] [DecidableEq �
   ext s t
   simp [Complex.real_smul]
 
-/-- Single-factor flat polynomial approximation to `cfc (krausEigFn κ b) A` on `Con_r` for any
-`32`-condensate-bounded operator `A`. -/
-theorem normBound_cfc_krausEigFn_sub_flatApprox {n ℓ r : ℕ} {κ ε : ℝ}
+private theorem normBound_cfc_krausEigFn_sub_flatApprox {n ℓ r : ℕ} {κ ε : ℝ}
     (hκ0 : 0 ≤ κ) (hκ1 : κ ≤ 1) (hε0 : 0 < ε) (b : Bool)
     {A : Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ}
     (hA : CondensateBounded n ℓ A 32) :
@@ -1184,10 +1183,7 @@ theorem normBound_cfc_krausEigFn_sub_flatApprox {n ℓ r : ℕ} {κ ε : ℝ}
   refine (hp1.add hp2).mono ?_
   linarith
 
-/-- Single-factor sandwiching bound for `y ≠ 0`: if `r + 2 * aKrausDeg 1 r (ε / 2) ≤ R`, then
-`‖Con_r e_x(G̃_y^2) Con_r - Con_r e_x(Con_R G̃_y^2 Con_R) Con_r‖ ≤ ε`
-([BostanciHaferkampNirkheZhandry2026], Eq. (3942)–(3943)). -/
-theorem normBound_single_krausOp_sub_sandwiched {n ℓ r R : ℕ} {κ ε : ℝ}
+private theorem normBound_single_krausOp_sub_sandwiched {n ℓ r R : ℕ} {κ ε : ℝ}
     (hκ0 : 0 ≤ κ) (hκ1 : κ ≤ 1) (hε0 : 0 < ε) (b : Bool) {y : BitString n} (hy : y ≠ 0)
     (hR : r + 2 * aKrausDeg 1 r (ε / 2) ≤ R) :
     NormBound (conProj n ℓ r * krausOp n ℓ κ b y * conProj n ℓ r -
@@ -1240,8 +1236,8 @@ theorem normBound_single_krausOp_sub_sandwiched {n ℓ r R : ℕ} {κ ε : ℝ}
   have hb := (normBound_conProj n ℓ r).mul (h1.add h2.neg)
   simpa only [sub_eq_add_neg, one_mul, add_halves] using hb
 
-/-- Factoring out `y = 0` scalar factors from a `List.ofFn` product of `krausOp`s. -/
-theorem krausProd_split_zero {n ℓ k : ℕ} (κ : ℝ) (x : Fin k → Bool) (y : Fin k → BitString n) :
+private theorem krausProd_split_zero {n ℓ k : ℕ} (κ : ℝ)
+    (x : Fin k → Bool) (y : Fin k → BitString n) :
     (List.ofFn fun i : Fin k => krausOp n ℓ κ (x i) (y i)).prod =
       (∏ i ∈ (univ : Finset (Fin k)).filter (fun i => y i = 0),
         (krausEigFn κ (x i) (ℓ : ℝ) : ℂ)) •
@@ -1291,17 +1287,41 @@ theorem krausProd_split_zero {n ℓ k : ℕ} (κ : ℝ) (x : Fin k → Bool) (y 
     exact List.ext_getElem (by simp) (by simp)
   rw [List.ofFn_eq_map, hlist (List.finRange k), hsc, hnz]
 
-/-- Inner condensate radius `r(m, ε)` for the Sandwiching Theorem (`cor:sandwiching`). -/
-@[expose] noncomputable def sandwichInnerRad (m : ℕ) (ε : ℝ) : ℕ :=
+/-- Inner condensate radius `r(m, ε)` for condensate sandwiching (`cor:sandwiching`). -/
+noncomputable def sandwichInnerRad (m : ℕ) (ε : ℝ) : ℕ :=
   2 * aKrausDeg m 0 (ε / (2 * (m + 1 : ℝ)))
 
-/-- Outer condensate radius `R(m, ε)` for the Sandwiching Theorem (`cor:sandwiching`). -/
-@[expose] noncomputable def sandwichOuterRad (m : ℕ) (ε : ℝ) : ℕ :=
-  sandwichInnerRad m ε + 2 * aKrausDeg 1 (sandwichInnerRad m ε) (ε / (4 * (m + 1 : ℝ)))
+/-- Definitional formula for `sandwichInnerRad`. -/
+theorem sandwichInnerRad_eq (m : ℕ) (ε : ℝ) :
+    sandwichInnerRad m ε = 2 * aKrausDeg m 0 (ε / (2 * (m + 1 : ℝ))) := by rfl
 
-/-- Any finite product of `krausEigFn` values at a nonnegative spectral point has norm at most
-`1`. -/
-theorem norm_prod_krausEigFn_le_one {ι : Type*} (s : Finset ι) {κ γ : ℝ} (hκ : 0 ≤ κ)
+/-- Outer condensate radius `R(m, r, ε)` for condensate sandwiching (`cor:sandwiching`). -/
+noncomputable def sandwichOuterRad (m r : ℕ) (ε : ℝ) : ℕ :=
+  r + 2 * aKrausDeg 1 r (ε / (4 * (m + 1 : ℝ)))
+
+/-- Definitional formula for `sandwichOuterRad`. -/
+theorem sandwichOuterRad_eq (m r : ℕ) (ε : ℝ) :
+    sandwichOuterRad m r ε = r + 2 * aKrausDeg 1 r (ε / (4 * (m + 1 : ℝ))) := by rfl
+
+/-- Monotonicity of `sandwichInnerRad` in the factor count `m`. -/
+theorem sandwichInnerRad_mono_m {m₁ m₂ : ℕ} (hm : m₁ ≤ m₂) {ε : ℝ} (hε : 0 < ε) :
+    sandwichInnerRad m₁ ε ≤ sandwichInnerRad m₂ ε := by
+  rw [sandwichInnerRad_eq, sandwichInnerRad_eq]
+  refine Nat.mul_le_mul_left 2 ?_
+  have hε_le : ε / (2 * (m₂ + 1 : ℝ)) ≤ ε / (2 * (m₁ + 1 : ℝ)) :=
+    div_le_div_of_nonneg_left hε.le (by positivity) (by gcongr)
+  exact (aKrausDeg_anti_eps m₁ 0 (by positivity) hε_le).trans
+    (aKrausDeg_mono_m hm 0 (by positivity))
+
+/-- Monotonicity of `sandwichOuterRad` in the factor count `m`. -/
+theorem sandwichOuterRad_mono_m {m₁ m₂ : ℕ} (hm : m₁ ≤ m₂) (r : ℕ) {ε : ℝ} (hε : 0 < ε) :
+    sandwichOuterRad m₁ r ε ≤ sandwichOuterRad m₂ r ε := by
+  rw [sandwichOuterRad_eq, sandwichOuterRad_eq]
+  exact Nat.add_le_add_left (Nat.mul_le_mul_left 2
+    (aKrausDeg_anti_eps 1 r (by positivity)
+      (div_le_div_of_nonneg_left hε.le (by positivity) (by gcongr)))) r
+
+private theorem norm_prod_krausEigFn_le_one {ι : Type*} (s : Finset ι) {κ γ : ℝ} (hκ : 0 ≤ κ)
     (hγ : 0 ≤ γ) (b : ι → Bool) :
     ‖∏ i ∈ s, (krausEigFn κ (b i) γ : ℂ)‖ ≤ 1 := by
   classical
@@ -1316,10 +1336,7 @@ theorem norm_prod_krausEigFn_le_one {ι : Type*} (s : Finset ι) {κ γ : ℝ} (
     exact (mul_le_mul_of_nonneg_right h1
       (Finset.prod_nonneg fun _ _ => norm_nonneg _)).trans (by linarith)
 
-/-- Suffix condensate containment for arbitrary (possibly zero) query strings
-`y : Fin k → BitString n` with `k ≤ m`: `(1 - Con_r) * (∏ K_i) * Con_0` has norm at most
-`ε / (2 (m + 1))` whenever `r ≥ sandwichInnerRad m ε`. -/
-theorem normBound_compl_conProj_mul_prod_krausOp {n ℓ m k r : ℕ} {κ ε : ℝ}
+private theorem normBound_compl_conProj_mul_prod_krausOp {n ℓ m k r : ℕ} {κ ε : ℝ}
     (hκ0 : 0 ≤ κ) (hκ1 : κ ≤ 1) (hε0 : 0 < ε) (hε1 : ε ≤ 1)
     (hk : k ≤ m) (hr : sandwichInnerRad m ε ≤ r)
     (x : Fin k → Bool) (y : Fin k → BitString n) :
@@ -1358,9 +1375,7 @@ theorem normBound_compl_conProj_mul_prod_krausOp {n ℓ m k r : ℕ} {κ ε : �
         mul_le_mul hsc_le hb (norm_nonneg _) zero_le_one
     _ = ε / (2 * (m + 1 : ℝ)) * ‖φ‖ := one_mul _
 
-/-- Hybrid 1 of Theorem 10.1: inserting `Con_r` around every factor of a length-`m` Kraus product
-on `Con_0` changes the operator by at most `ε / 2` whenever `r ≥ sandwichInnerRad m ε`. -/
-theorem normBound_prod_krausOp_sub_conProj_sandwiched {n ℓ m r : ℕ} {κ ε : ℝ}
+private theorem normBound_prod_krausOp_sub_conProj_sandwiched {n ℓ m r : ℕ} {κ ε : ℝ}
     (hκ0 : 0 ≤ κ) (hκ1 : κ ≤ 1) (hε0 : 0 < ε) (hε1 : ε ≤ 1)
     (hr : sandwichInnerRad m ε ≤ r) (x : Fin m → Bool) (y : Fin m → BitString n) :
     NormBound
@@ -1433,17 +1448,16 @@ theorem normBound_prod_krausOp_sub_conProj_sandwiched {n ℓ m r : ℕ} {κ ε :
   rw [mul_div_assoc', div_le_div_iff₀ (by positivity) (by norm_num)]
   nlinarith
 
-/-- **Theorem 10.1 (`cor:sandwiching`, operator-level condensate sandwiching theorem)**:
-for `0 ≤ κ ≤ 1`, `0 < ε ≤ 1`, and ANY sequence of `m` query strings `y : Fin m → BitString n`
-(including `y i = 0`) and Kraus outcomes `x : Fin m → Bool`, replacing every Kraus operator
+/-- Intermediate step (after [BostanciHaferkampNirkheZhandry2026], Theorem 10.1 /
+`cor:sandwiching`): for `0 ≤ κ ≤ 1`, `0 < ε ≤ 1`, and any sequence of `m` query strings
+`y : Fin m → BitString n` and Kraus outcomes `x : Fin m → Bool`, replacing every Kraus operator
 `e_{x_i}(G̃_{y_i}^2)` by `Con_r · e_{x_i}(Con_R · G̃_{y_i}^2 · Con_R) · Con_r` (with
-`r ≥ sandwichInnerRad m ε` and `R ≥ r + 2 * aKrausDeg 1 r (ε / (4 * (m + 1)))`) changes the
-product on the `0`-condensate subspace `Con_0` by at most `ε` in operator norm
-([BostanciHaferkampNirkheZhandry2026], Theorem 10.1). -/
+`r ≥ sandwichInnerRad m ε` and `R ≥ sandwichOuterRad m r ε`) changes the product on the
+`0`-condensate subspace `Con_0` by at most `ε` in operator norm. -/
 theorem normBound_prod_krausOp_sub_sandwiched {n ℓ m r R : ℕ} {κ ε : ℝ}
     (hκ0 : 0 ≤ κ) (hκ1 : κ ≤ 1) (hε0 : 0 < ε) (hε1 : ε ≤ 1)
     (hr : sandwichInnerRad m ε ≤ r)
-    (hR : r + 2 * aKrausDeg 1 r (ε / (4 * (m + 1 : ℝ))) ≤ R)
+    (hR : sandwichOuterRad m r ε ≤ R)
     (x : Fin m → Bool) (y : Fin m → BitString n) :
     NormBound
       (((List.ofFn fun i : Fin m => krausOp n ℓ κ (x i) (y i)).prod -
@@ -1460,13 +1474,15 @@ theorem normBound_prod_krausOp_sub_sandwiched {n ℓ m r R : ℕ} {κ ε : ℝ}
       by_cases hy0 : y i = 0
       · have heq : S_op i = M_op i := by
           simp only [S_op, M_op, K_op, hy0]
-          exact sandwichedKrausOp_zero_eq (by omega) κ (x i)
+          exact sandwichedKrausOp_zero_eq (by rw [sandwichOuterRad_eq] at hR; omega) κ (x i)
         rw [heq, sub_self]
         exact normBound_zero (by positivity)
       · have hε2 : ε / (2 * (m + 1 : ℝ)) / 2 = ε / (4 * (m + 1 : ℝ)) := by
           field_simp
           ring
-        have hR' : r + 2 * aKrausDeg 1 r (ε / (2 * (m + 1 : ℝ)) / 2) ≤ R := by rwa [hε2]
+        have hR' : r + 2 * aKrausDeg 1 r (ε / (2 * (m + 1 : ℝ)) / 2) ≤ R := by
+          rw [hε2]
+          exact hR
         exact normBound_single_krausOp_sub_sandwiched hκ0 hκ1 (by positivity) (x i) hy0 hR'
     have hM1 (i : Fin m) : NormBound (M_op i) 1 := by
       simpa only [one_mul] using
