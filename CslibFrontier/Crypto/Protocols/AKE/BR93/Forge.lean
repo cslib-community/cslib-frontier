@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.AKE.BR93.Hop1
 import CslibFrontier.Crypto.Protocols.AKE.BR93.LenBounds
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Crypto.Game.Linear

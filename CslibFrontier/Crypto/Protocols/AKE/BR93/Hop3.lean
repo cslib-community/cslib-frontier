@@ -220,99 +220,103 @@ private theorem ddh_unif_pair_avg_bind {α : Type*} {M : ℕ} (hMpos : 0 < M) [N
   simp only [Game.coe_succProbability]
   rw [hR, ← mul_assoc, mul_inv_cancel₀ (pow_ne_zero 2 (Nat.cast_ne_zero.mpr hMpos.ne')), one_mul]
 
-private theorem simPreChallenger_presample_exp (F : PrimeOrderGroupFamily)
+private theorem simPreChallenger_presample_exp_alice (F : PrimeOrderGroupFamily)
     (S : WordSignatureScheme) (n : ℕ) (d : F.Desc) (pkA skA pkB skB : List Bool)
-    (iStar jStar : ℕ) (ideal forBob : Bool) (adversary : BR93Adversary)
+    (iStar jStar : ℕ) (ideal : Bool) (adversary : BR93Adversary)
     (dA dB dC : PMF (ZMod (F.order d))) :
     ProbOracleComp.runWith
       (simPreChallenger F S n d pkA skA pkB skB iStar jStar ideal dA dB dC) (adversary n []) {} =
-    (if forBob then dB else dA).bind fun e => ProbOracleComp.runWith
-      (simPreChallenger F S n d pkA skA pkB skB iStar jStar ideal
-        (if forBob then dA else PMF.pure e) (if forBob then PMF.pure e else dB) dC)
-      (adversary n []) {} := by
-  cases forBob with
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte]
-    exact ProbOracleComp.runWith_presample_once
-      (fun d' => simPreChallenger F S n d pkA skA pkB skB iStar jStar ideal d' dB dC)
-      dA (fun s => iStar < s.alice.length)
-      (fun _ _ ⟨op, _⟩ s hd => by
-        cases op <;> try rfl
-        simp [simPreChallenger, beq_false_of_ne (by omega : s.alice.length ≠ iStar)])
-      (fun d' q s hd a s' hm => lt_of_lt_of_le hd
-        (simPreChallenger_step_mono F S n d pkA skA pkB skB iStar jStar ideal d' dB dC q s a s'
-          hm).1.1)
-      (fun ⟨op, req⟩ s hnd => by
-        cases op with
-        | sendInit =>
-          by_cases heq : s.alice.length = iStar
+    dA.bind fun e => ProbOracleComp.runWith
+      (simPreChallenger F S n d pkA skA pkB skB iStar jStar ideal (PMF.pure e) dB dC)
+      (adversary n []) {} :=
+  ProbOracleComp.runWith_presample_once
+    (fun d' => simPreChallenger F S n d pkA skA pkB skB iStar jStar ideal d' dB dC)
+    dA (fun s => iStar < s.alice.length)
+    (fun _ _ ⟨op, _⟩ s hd => by
+      cases op <;> try rfl
+      simp [simPreChallenger, beq_false_of_ne (by omega : s.alice.length ≠ iStar)])
+    (fun d' q s hd a s' hm => lt_of_lt_of_le hd
+      (simPreChallenger_step_mono F S n d pkA skA pkB skB iStar jStar ideal d' dB dC q s a s'
+        hm).1.1)
+    (fun ⟨op, req⟩ s hnd => by
+      cases op with
+      | sendInit =>
+        by_cases heq : s.alice.length = iStar
+        · right
+          refine ⟨by simp only [simPreChallenger, heq, beq_self_eq_true, ↓reduceIte, PMF.bind_map,
+              PMF.pure_map, PMF.pure_bind, Function.comp_def], fun α a s' hm => ?_⟩
+          supp_cases hm [simPreChallenger, heq, beq_self_eq_true]
+          simp
+          omega
+        · left
+          have hne : (s.alice.length == iStar) = false := beq_false_of_ne heq
+          refine ⟨fun _ _ => by simp [simPreChallenger, hne], fun a s' hm => ?_⟩
+          supp_cases hm [simPreChallenger, hne]
+          simp
+          omega
+      | getParams | sendRespond | sendFinish | reveal | corrupt | test =>
+        left
+        refine ⟨fun _ _ => rfl, fun a s' hm => ?_⟩
+        have heq := (simPreChallenger_step_mono F S n d pkA skA pkB skB iStar jStar ideal
+          dA dB dC (_, req) s a s' hm).1.2 (by rintro ⟨⟩)
+        omega)
+    (adversary n []) {} (by simp)
+
+private theorem simPreChallenger_presample_exp_bob (F : PrimeOrderGroupFamily)
+    (S : WordSignatureScheme) (n : ℕ) (d : F.Desc) (pkA skA pkB skB : List Bool)
+    (iStar jStar : ℕ) (ideal : Bool) (adversary : BR93Adversary)
+    (dA dB dC : PMF (ZMod (F.order d))) :
+    ProbOracleComp.runWith
+      (simPreChallenger F S n d pkA skA pkB skB iStar jStar ideal dA dB dC) (adversary n []) {} =
+    dB.bind fun e => ProbOracleComp.runWith
+      (simPreChallenger F S n d pkA skA pkB skB iStar jStar ideal dA (PMF.pure e) dC)
+      (adversary n []) {} :=
+  ProbOracleComp.runWith_presample_once
+    (fun d' => simPreChallenger F S n d pkA skA pkB skB iStar jStar ideal dA d' dC)
+    dB (fun s => jStar < s.bob.length)
+    (fun _ _ ⟨op, _⟩ s hd => by
+      cases op <;> try rfl
+      simp [simPreChallenger, beq_false_of_ne (by omega : s.bob.length ≠ jStar)])
+    (fun d' q s hd a s' hm => lt_of_lt_of_le hd
+      (simPreChallenger_step_mono F S n d pkA skA pkB skB iStar jStar ideal dA d' dC q s a s'
+        hm).2.1.1)
+    (fun ⟨op, req⟩ s hnd => by
+      cases op with
+      | sendRespond =>
+        simp only [simPreChallenger]
+        set w := decSignedShareMsg.decode req
+        by_cases hok : (encSignedShareMsg w == req &&
+            S.verify pkA (encSignedDHAuthPayload (.init pkA pkB w.share)) w.sig &&
+            (s.alice.any fun a => a.share1 == w.share)) = true
+        · simp only [Bool.and_eq_true] at hok
+          by_cases heq : s.bob.length = jStar
           · right
-            refine ⟨by simp only [simPreChallenger, heq, beq_self_eq_true, ↓reduceIte, PMF.bind_map,
-                PMF.pure_map, PMF.pure_bind, Function.comp_def], fun α a s' hm => ?_⟩
-            supp_cases hm [simPreChallenger, heq, beq_self_eq_true]
+            refine ⟨by simp only [hok.1.1, hok.1.2, Bool.and_self, ↓reduceIte, hok.2,
+                Bool.not_true, Bool.false_eq_true, heq, beq_self_eq_true, PMF.bind_map,
+                PMF.pure_map, PMF.pure_bind, Function.comp_def], fun β a s' hm => ?_⟩
+            supp_cases hm [hok.1.1, hok.1.2, hok.2, heq, Bool.and_self, beq_self_eq_true]
             simp
             omega
           · left
-            have hne : (s.alice.length == iStar) = false := beq_false_of_ne heq
-            refine ⟨fun _ _ => by simp [simPreChallenger, hne], fun a s' hm => ?_⟩
-            supp_cases hm [simPreChallenger, hne]
+            have hne : (s.bob.length == jStar) = false := beq_false_of_ne heq
+            refine ⟨fun _ _ => by simp only [hok.1.1, hok.1.2, Bool.and_self, ↓reduceIte, hok.2,
+                Bool.not_true, Bool.false_eq_true, hne], fun a s' hm => ?_⟩
+            supp_cases hm [hok.1.1, hok.1.2, hok.2, hne, Bool.and_self]
             simp
             omega
-        | getParams | sendRespond | sendFinish | reveal | corrupt | test =>
-          left
-          refine ⟨fun _ _ => rfl, fun a s' hm => ?_⟩
-          have heq := (simPreChallenger_step_mono F S n d pkA skA pkB skB iStar jStar ideal
-            dA dB dC (_, req) s a s' hm).1.2 (by rintro ⟨⟩)
-          omega)
-      (adversary n []) {} (by simp)
-  | true =>
-    simp only [↓reduceIte]
-    exact ProbOracleComp.runWith_presample_once
-      (fun d' => simPreChallenger F S n d pkA skA pkB skB iStar jStar ideal dA d' dC)
-      dB (fun s => jStar < s.bob.length)
-      (fun _ _ ⟨op, _⟩ s hd => by
-        cases op <;> try rfl
-        simp [simPreChallenger, beq_false_of_ne (by omega : s.bob.length ≠ jStar)])
-      (fun d' q s hd a s' hm => lt_of_lt_of_le hd
-        (simPreChallenger_step_mono F S n d pkA skA pkB skB iStar jStar ideal dA d' dC q s a s'
-          hm).2.1.1)
-      (fun ⟨op, req⟩ s hnd => by
-        cases op with
-        | sendRespond =>
-          simp only [simPreChallenger]
-          set w := decSignedShareMsg.decode req
-          by_cases hok : (encSignedShareMsg w == req &&
-              S.verify pkA (encSignedDHAuthPayload (.init pkA pkB w.share)) w.sig &&
-              (s.alice.any fun a => a.share1 == w.share)) = true
-          · simp only [Bool.and_eq_true] at hok
-            by_cases heq : s.bob.length = jStar
-            · right
-              refine ⟨by simp only [hok.1.1, hok.1.2, Bool.and_self, ↓reduceIte, hok.2,
-                  Bool.not_true, Bool.false_eq_true, heq, beq_self_eq_true, PMF.bind_map,
-                  PMF.pure_map, PMF.pure_bind, Function.comp_def], fun β a s' hm => ?_⟩
-              supp_cases hm [hok.1.1, hok.1.2, hok.2, heq, Bool.and_self, beq_self_eq_true]
-              simp
-              omega
-            · left
-              have hne : (s.bob.length == jStar) = false := beq_false_of_ne heq
-              refine ⟨fun _ _ => by simp only [hok.1.1, hok.1.2, Bool.and_self, ↓reduceIte, hok.2,
-                  Bool.not_true, Bool.false_eq_true, hne], fun a s' hm => ?_⟩
-              supp_cases hm [hok.1.1, hok.1.2, hok.2, hne, Bool.and_self]
-              simp
-              omega
-          · left
-            refine ⟨fun _ _ => by split_ifs <;> grind, fun a s' hm => ?_⟩
-            split_ifs at hm <;> try grind
-            all_goals
-              supp_cases hm
-              exact hnd
-        | getParams | sendInit | sendFinish | reveal | corrupt | test =>
-          left
-          refine ⟨fun _ _ => rfl, fun a s' hm => ?_⟩
-          have heq := (simPreChallenger_step_mono F S n d pkA skA pkB skB iStar jStar ideal
-            dA dB dC (_, req) s a s' hm).2.1.2 (by rintro ⟨⟩)
-          omega)
-      (adversary n []) {} (by simp)
+        · left
+          refine ⟨fun _ _ => by split_ifs <;> grind, fun a s' hm => ?_⟩
+          split_ifs at hm <;> try grind
+          all_goals
+            supp_cases hm
+            exact hnd
+      | getParams | sendInit | sendFinish | reveal | corrupt | test =>
+        left
+        refine ⟨fun _ _ => rfl, fun a s' hm => ?_⟩
+        have heq := (simPreChallenger_step_mono F S n d pkA skA pkB skB iStar jStar ideal
+          dA dB dC (_, req) s a s' hm).2.1.2 (by rintro ⟨⟩)
+        omega)
+    (adversary n []) {} (by simp)
 
 private theorem simPreChallenger_perPair_le (F : PrimeOrderGroupFamily) (S : WordSignatureScheme)
     (n : ℕ) (d : F.Desc) (pkA skA pkB skB : List Bool) (adversary : BR93Adversary)
@@ -392,11 +396,10 @@ private theorem simPreChallenger_perPair_le (F : PrimeOrderGroupFamily) (S : Wor
             (fun _ h => by cases h) (op, req) s a s' hm).tested_eq_of_ne_test hop
           rwa [hEq])
       (adversary n []) {} (by simp)
-  have hPA := simPreChallenger_presample_exp F S n d pkA skA pkB skB iStar jStar ideal false
+  have hPA := simPreChallenger_presample_exp_alice F S n d pkA skA pkB skB iStar jStar ideal
     adversary dSample dSample dUnif
-  have hPB := fun α => simPreChallenger_presample_exp F S n d pkA skA pkB skB iStar jStar ideal
-    true adversary (PMF.pure α) dSample dUnif
-  simp only [Bool.false_eq_true, ↓reduceIte] at hPA hPB
+  have hPB := fun α => simPreChallenger_presample_exp_bob F S n d pkA skA pkB skB iStar jStar ideal
+    adversary (PMF.pure α) dSample dUnif
   have hRHS (α β : ZMod (F.order d)) :
       ((ProbOracleComp.runWith
         (simPreChallenger F S n d pkA skA pkB skB iStar jStar ideal

@@ -289,7 +289,7 @@ theorem simPreChallenger_step (F : PrimeOrderGroupFamily) (S : WordSignatureSche
 
 /-- Every supported step of `ddhSimHandler` satisfies `BR93StateStep` on `.st` and preserves
 `aborted = true`. -/
-theorem ddhSimHandler_step (F : PrimeOrderGroupFamily) (S : WordSignatureScheme)
+private theorem ddhSimHandler_step (F : PrimeOrderGroupFamily) (S : WordSignatureScheme)
     (ctx : DDHSimCtx F) (q : BR93Op × List Bool) (ds : DDHSimState) (a : List Bool)
     (ds' : DDHSimState) (hm : (a, ds') ∈ (ProbComp.eval (ddhSimHandler F S ctx q ds)).support) :
     (ds.aborted = true → ds'.aborted = true) ∧
@@ -787,17 +787,6 @@ theorem BR93StateStep.br93AuthInv {uWord vWord : List Bool} {iStar jStar : ℕ} 
       · refine list_any_set_reveal_eq_false (fun x => tsl.matchesPartner x) htnp ?_
         simp only [BR93State.getSlot, BR93State.slots, hr, beq_self_eq_true, ↓reduceIte] at hg0
         simpa [hr, hg0, BR93Slot.matchesPartner] using hNotTP
-
-/-- `ddhAuthInv` is preserved by `simPreChallenger`. -/
-theorem simPreChallenger_ddhAuthInv_pres (F : PrimeOrderGroupFamily) (S : WordSignatureScheme)
-    (n : ℕ) (d : F.Desc) (pkA skA pkB skB : List Bool) (iStar jStar : ℕ) (ideal : Bool)
-    (dA dB dC : PMF (ZMod (F.order d))) (q : BR93Op × List Bool) (s : BR93State)
-    (hinv : ddhAuthInv s) (a : List Bool) (s' : BR93State)
-    (hm : (a, s') ∈
-      (simPreChallenger F S n d pkA skA pkB skB iStar jStar ideal dA dB dC q s).support) :
-    ddhAuthInv s' :=
-  (simPreChallenger_step F S n d pkA skA pkB skB iStar jStar ideal dA dB dC none none
-    (fun _ h => by cases h) (fun _ h => by cases h) q s a s' hm).ddhAuthInv hinv
 
 /-- `br93AuthInv` is preserved by `simPreChallenger (pure α) (pure β) (pure γ)`. -/
 theorem br93AuthInv_pres_pre (F : PrimeOrderGroupFamily) (S : WordSignatureScheme)

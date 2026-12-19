@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.AKE.BR93.Defs
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Append
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
@@ -31,7 +31,7 @@ open Cslib Cslib.Crypto Cslib.Crypto.AKE Cslib.Probability Turing.MultiTapeTM
 /-! ### Shared `BR93State` polynomial-time helpers -/
 
 /-- Validating a canonical `SignedShareMsg` wire framing is polynomial-time computable. -/
-theorem computableInPolyTime_checkSignedShareMsg :
+private theorem computableInPolyTime_checkSignedShareMsg :
     ComputableInPolyTime (fun w : List Bool => encSignedShareMsg (decSignedShareMsg.decode w) == w)
       encBits encBool :=
   ComputableInPolyTime.beq (encA := encBits)
@@ -39,7 +39,7 @@ theorem computableInPolyTime_checkSignedShareMsg :
     ComputableInPolyTime.id'
 
 /-- `BR93State.getSlot` is polynomial-time computable. -/
-theorem computableInPolyTime_br93_getSlot :
+private theorem computableInPolyTime_br93_getSlot :
     ComputableInPolyTime (fun p : BR93State × Role × ℕ => p.1.getSlot p.2.1 p.2.2)
       (encProd encBR93State (encProd encRole encNat)) (encSilentOption encBR93Slot) := by
   realize_ppt [BR93State.getSlot, BR93State.slots]
@@ -49,7 +49,7 @@ abbrev encBR93SlotQuery : BR93State × Role × ℕ × BR93Slot ↪ List Bool :=
   encProd encBR93State (encProd encRole (encProd encNat encBR93Slot))
 
 /-- `BR93State.setSlot` is polynomial-time computable. -/
-theorem computableInPolyTime_br93_setSlot :
+private theorem computableInPolyTime_br93_setSlot :
     ComputableInPolyTime (fun p : BR93State × Role × ℕ × BR93Slot =>
       p.1.setSlot p.2.1 p.2.2.1 p.2.2.2)
       encBR93SlotQuery encBR93State := by
@@ -62,7 +62,7 @@ theorem computableInPolyTime_br93_matchesPartner :
   realize_ppt [BR93Slot.matchesPartner]
 
 /-- `BR93State.hasPartnerRevealed` is polynomial-time computable. -/
-theorem computableInPolyTime_br93_hasPartnerRevealed :
+private theorem computableInPolyTime_br93_hasPartnerRevealed :
     ComputableInPolyTime (fun p : BR93State × Role × BR93Slot =>
       p.1.hasPartnerRevealed p.2.1 p.2.2)
       (encProd encBR93State (encProd encRole encBR93Slot)) encBool := by
@@ -70,7 +70,7 @@ theorem computableInPolyTime_br93_hasPartnerRevealed :
   realize_ppt [BR93State.hasPartnerRevealed]
 
 /-- `BR93State.isTestedOrPartner` is polynomial-time computable. -/
-theorem computableInPolyTime_br93_isTestedOrPartner :
+private theorem computableInPolyTime_br93_isTestedOrPartner :
     ComputableInPolyTime (fun p : BR93State × Role × ℕ × BR93Slot =>
       p.1.isTestedOrPartner p.2.1 p.2.2.1 p.2.2.2)
       encBR93SlotQuery encBool := by
@@ -78,7 +78,7 @@ theorem computableInPolyTime_br93_isTestedOrPartner :
   realize_ppt [BR93State.isTestedOrPartner]
 
 /-- `BR93State.finishSlot` is polynomial-time computable. -/
-theorem computableInPolyTime_br93_finishSlot :
+private theorem computableInPolyTime_br93_finishSlot :
     ComputableInPolyTime (fun p : BR93State × ℕ × BR93Slot × List Bool × List Bool × List Bool =>
       p.1.finishSlot p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2.1 p.2.2.2.2.2)
       (encProd encBR93State (encProd encNat (encProd encBR93Slot
@@ -86,14 +86,14 @@ theorem computableInPolyTime_br93_finishSlot :
   realize_ppt [BR93State.finishSlot]
 
 /-- `BR93State.corruptStep false [] []` is polynomial-time computable. -/
-theorem computableInPolyTime_br93_corruptStep :
+private theorem computableInPolyTime_br93_corruptStep :
     ComputableInPolyTime (fun p : BR93State × List Bool => p.1.corruptStep false [] [] p.2)
       (encProd encBR93State encBits) (encProd encBits encBR93State) := by
   have _ := decRole.computableInPolyTime
   realize_ppt [BR93State.corruptStep]
 
 /-- `BR93State.revealStep` is polynomial-time computable. -/
-theorem computableInPolyTime_br93_revealStep :
+private theorem computableInPolyTime_br93_revealStep :
     ComputableInPolyTime (fun p : BR93State × List Bool => p.1.revealStep p.2)
       (encProd encBR93State encBits) (encProd encBits encBR93State) := by
   have _ := decBR93SessionRef.computableInPolyTime
@@ -103,7 +103,7 @@ theorem computableInPolyTime_br93_revealStep :
   realize_ppt [BR93State.revealStep]
 
 /-- `BR93State.testCheck` is polynomial-time computable. -/
-theorem computableInPolyTime_br93_testCheck :
+private theorem computableInPolyTime_br93_testCheck :
     ComputableInPolyTime (fun p : BR93State × List Bool => p.1.testCheck p.2)
       (encProd encBR93State encBits) (encSilentOption (encProd encBR93Slot encBR93State)) := by
   have _ := decBR93SessionRef.computableInPolyTime
@@ -112,19 +112,19 @@ theorem computableInPolyTime_br93_testCheck :
   realize_ppt [BR93State.testCheck]
 
 /-- Encoding `AKEPublic` from `(d, pkA, pkB)` to bits is polynomial-time computable. -/
-theorem computableInPolyTime_encAKEPublic (F : PrimeOrderGroupFamily) :
+private theorem computableInPolyTime_encAKEPublic (F : PrimeOrderGroupFamily) :
     ComputableInPolyTime (fun p : F.Desc × List Bool × List Bool =>
       encAKEPublic F.Desc F.encDesc ⟨p.1, p.2.1, p.2.2⟩)
       (encProd F.encDesc (encProd encBits encBits)) encBits :=
   ComputableInPolyTime.encoding_comp (output := encAKEPublic F.Desc F.encDesc) (by realize_ppt)
 
 /-- Pair-uncurried `F.sampleExp` is uniform strict PPT. -/
-theorem isPPTOn_sampleExp_pair (F : PrimeOrderGroupFamily) :
+private theorem isPPTOn_sampleExp_pair (F : PrimeOrderGroupFamily) :
     IsPPTOn (encProd encUnary F.encDesc) encNat fun p => F.sampleExp p.1 p.2 :=
   F.isPPTOn_sampleExp (ComputableInPolyTime.fst _ _) (ComputableInPolyTime.snd _ _)
 
 /-- Encoding `F.generator d` to bits is polynomial-time computable. -/
-theorem computableInPolyTime_encode_gen (F : PrimeOrderGroupFamily) :
+private theorem computableInPolyTime_encode_gen (F : PrimeOrderGroupFamily) :
     ComputableInPolyTime (fun d : F.Desc => F.encode d (F.generator d)) F.encDesc encBits :=
   PrimeOrderGroupFamily.computableInPolyTime_encode_generator ComputableInPolyTime.id'
 
@@ -272,7 +272,7 @@ theorem decFin_le (w : List Bool) :
   omega
 
 /-- Length bound on `(encNat (decBR93SessionRef.decode w).sessionIdx).length`. -/
-theorem decRef_le (w : List Bool) :
+private theorem decRef_le (w : List Bool) :
     (encNat (decBR93SessionRef.decode w).sessionIdx).length ≤ C.refCap w.length := by
   have h := C.hRef w
   simp only [encBR93SessionRef_apply, encBR93SessionRefFields, length_encProd] at h
@@ -293,19 +293,6 @@ theorem sign_le {sk p sig : List Bool} {pkLen payLen : ℕ}
   enc_len
 
 end BR93LenCaps
-
-/-- Any element of `l.set i v` either belonged to `l` or equals `v`. -/
-theorem mem_set_elim {α : Type*} {l : List α} {i : ℕ} {v x : α} (hx : x ∈ l.set i v) :
-    x ∈ l ∨ x = v := by
-  rw [List.mem_iff_getElem] at hx
-  rcases hx with ⟨j, hj, rfl⟩
-  by_cases hji : j = i
-  · right
-    subst hji
-    simp
-  · left
-    rw [List.getElem_set_ne (Ne.symm hji)]
-    exact List.getElem_mem _
 
 /-- Encoding-length increase from appending an initiator slot to `s.alice`. -/
 private theorem length_encBR93State_append_alice (s : BR93State) (slot : BR93Slot) :
@@ -377,7 +364,7 @@ private theorem revealStep_length_and_mem (s : BR93State) (req : List Bool) :
         | left =>
           simp only [BR93State.getSlot, BR93State.slots, hr, beq_self_eq_true, ↓reduceIte] at hget
           simp only [BR93State.setSlot, hr, beq_self_eq_true, ↓reduceIte] at ha
-          exact (mem_set_elim ha).imp id fun h => ⟨slot, List.mem_of_getElem? hget, h⟩
+          exact (List.mem_or_eq_of_mem_set ha).imp id fun h => ⟨slot, List.mem_of_getElem? hget, h⟩
         | right =>
           simp only [BR93State.setSlot, hr, show (Role.right == .left) = false from rfl,
             Bool.false_eq_true, ↓reduceIte] at ha
@@ -392,7 +379,7 @@ private theorem revealStep_length_and_mem (s : BR93State) (req : List Bool) :
             show (Role.right == .left) = false from rfl, Bool.false_eq_true, ↓reduceIte] at hget
           simp only [BR93State.setSlot, hr, show (Role.right == .left) = false from rfl,
             Bool.false_eq_true, ↓reduceIte] at hb
-          exact (mem_set_elim hb).imp id fun h => ⟨slot, List.mem_of_getElem? hget, h⟩
+          exact (List.mem_or_eq_of_mem_set hb).imp id fun h => ⟨slot, List.mem_of_getElem? hget, h⟩
     · exact ⟨rfl, fun _ h => Or.inl h, fun _ h => Or.inl h⟩
 
 /-- `BR93State.corruptStep` preserves `encBR93State` length and both session tables. -/
@@ -429,7 +416,7 @@ theorem br93LenInv_empty (expCap shareCap : ℕ) : BR93LenInv expCap shareCap {}
   ⟨fun _ h => by simp at h, fun _ h => by simp at h⟩
 
 /-- Encoding-length bound for an `.init` signature payload. -/
-theorem length_encSignedDHAuthPayload_init_le (pkA pkB shareX : List Bool)
+private theorem length_encSignedDHAuthPayload_init_le (pkA pkB shareX : List Bool)
     {pkCap shareCap : ℕ} (hA : pkA.length ≤ pkCap) (hB : pkB.length ≤ pkCap)
     (hX : shareX.length ≤ shareCap) :
     (encSignedDHAuthPayload (.init pkA pkB shareX)).length ≤ 8 * pkCap + 8 * shareCap + 40 := by
@@ -437,7 +424,7 @@ theorem length_encSignedDHAuthPayload_init_le (pkA pkB shareX : List Bool)
     encSignedDHAuthPayloadPayload]
 
 /-- Encoding-length bound for a `.respond` signature payload. -/
-theorem length_encSignedDHAuthPayload_respond_le (pkA pkB shareX shareY : List Bool)
+private theorem length_encSignedDHAuthPayload_respond_le (pkA pkB shareX shareY : List Bool)
     {pkCap shareCap wireCap : ℕ} (hA : pkA.length ≤ pkCap) (hB : pkB.length ≤ pkCap)
     (hX : shareX.length ≤ wireCap) (hY : shareY.length ≤ shareCap) :
     (encSignedDHAuthPayload (.respond pkA pkB shareX shareY)).length ≤
@@ -512,12 +499,12 @@ private theorem br93LenInv_finishSlot {expCap shareCap finCap wireCap keyCap : �
   have hslot := hinv.1 slot (List.mem_of_getElem? hget)
   have hlen := length_encBR93State_finishSlot s idx slot msg2 share2 key hget
   refine ⟨⟨fun a ha => ?_, hinv.2⟩, by omega⟩
-  rcases mem_set_elim ha with ha | rfl
+  rcases List.mem_or_eq_of_mem_set ha with ha | rfl
   · exact hinv.1 a ha
   · exact hslot
 
 /-- `BR93State.revealStep` preserves `BR93LenInv` and exact `encBR93State` length. -/
-theorem br93LenInv_revealStep {expCap shareCap : ℕ} {s : BR93State}
+private theorem br93LenInv_revealStep {expCap shareCap : ℕ} {s : BR93State}
     (hinv : BR93LenInv expCap shareCap s) (req : List Bool) :
     BR93LenInv expCap shareCap (s.revealStep req).2 ∧
       (encBR93State (s.revealStep req).2).length = (encBR93State s).length := by
@@ -531,7 +518,7 @@ theorem br93LenInv_revealStep {expCap shareCap : ℕ} {s : BR93State}
     · exact hinv.2 old hold
 
 /-- `BR93State.corruptStep` preserves `BR93LenInv` and exact `encBR93State` length. -/
-theorem br93LenInv_corruptStep {expCap shareCap : ℕ} {s : BR93State}
+private theorem br93LenInv_corruptStep {expCap shareCap : ℕ} {s : BR93State}
     (hinv : BR93LenInv expCap shareCap s) (leakSK : Bool) (skA skB req : List Bool) :
     BR93LenInv expCap shareCap (s.corruptStep leakSK skA skB req).2 ∧
       (encBR93State (s.corruptStep leakSK skA skB req).2).length = (encBR93State s).length := by

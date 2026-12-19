@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.AKE.BR93.Defs
 import CslibFrontier.Crypto.Protocols.AKE.BR93.LenBounds
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Foundations.Data.List.ZipIdxFind
 import CslibFrontier.Tactic.EncLen

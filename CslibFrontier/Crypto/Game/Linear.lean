@@ -48,6 +48,10 @@ avoiding repeated `ENNReal.toNNReal_mono` / `PMF.apply_ne_top` / `PMF.bind_apply
 * `Cslib.Crypto.Game.advantage_bind_le_mul_add_of_gap`: pointwise signed gap bounds over
   `μ.support` average into `advantage (μ.bind g₀) (μ.bind g₁) ≤`
   `c * advantage (μ.bind h₀) (μ.bind h₁) + ε`.
+* `Cslib.Crypto.Game.advantage_map_fst_eq_mask_bad`: masking a Boolean game pair by `!bad`
+  preserves `Game.advantage` when both games agree on accepting while `bad` holds.
+* `Cslib.Crypto.Game.advantage_bind_le_succProbability_bind_on_support`: pointwise bounds
+  `advantage (g₁ x) (g₂ x) ≤ succProbability (e x)` over `μ.support` lift across `PMF.bind`.
 -/
 
 public section

@@ -37,14 +37,10 @@ namespace Cslib.List
 theorem spec_of_find?_zipIdx_eq_some {α : Type*} {l : List α} {pred : α × ℕ → Bool}
     {a : α} {k : ℕ} (hf : l.zipIdx.find? pred = some (a, k)) :
     ∃ hk : k < l.length, l[k] = a ∧ pred (a, k) = true := by
-  have hp := List.find?_some hf
-  have hmem := List.mem_of_find?_eq_some hf
-  rw [List.mem_iff_getElem] at hmem
-  rcases hmem with ⟨m, hm, heq⟩
-  simp only [List.length_zipIdx] at hm
-  simp only [List.getElem_zipIdx, Nat.zero_add, Prod.mk.injEq] at heq
-  rcases heq with ⟨rfl, rfl⟩
-  exact ⟨hm, rfl, hp⟩
+  have hget : l[k]? = some a :=
+    List.mk_mem_zipIdx_iff_getElem?.mp (List.mem_of_find?_eq_some hf)
+  obtain ⟨hk, heq⟩ := List.getElem?_eq_some_iff.mp hget
+  exact ⟨hk, heq, List.find?_some hf⟩
 
 /-- If `l.any p = true`, then `l.zipIdx.find? (fun x => p x.1)` returns an element and its valid
 index. -/
@@ -58,9 +54,8 @@ theorem exists_find?_zipIdx_of_any {α : Type*} (l : List α) (p : α → Bool)
     rcases hany with ⟨a, ha, hpa⟩
     rw [List.mem_iff_getElem] at ha
     rcases ha with ⟨i, hi, rfl⟩
-    have hmem : (l[i], i) ∈ l.zipIdx := by
-      rw [List.mem_iff_getElem]
-      exact ⟨i, by simp [hi], by simp⟩
+    have hmem : (l[i], i) ∈ l.zipIdx :=
+      List.mk_mem_zipIdx_iff_getElem?.mpr (List.getElem?_eq_getElem hi)
     have := List.find?_eq_none.mp hf (l[i], i) hmem
     simp [hpa] at this
   | some x =>

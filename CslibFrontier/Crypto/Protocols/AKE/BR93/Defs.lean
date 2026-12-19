@@ -14,6 +14,7 @@ public import CslibFrontier.Crypto.Computational.WordSignature
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Inductive
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
@@ -381,18 +382,10 @@ private theorem isRevealed_toCompromiseRecord_iff {pkA pkB : List Bool} (hne : p
       (∃ p ∈ l.zipIdx, p.1.revealed = true ∧ p.2 = idx) ↔ slot.revealed = true := by
     constructor
     · rintro ⟨⟨sl, j⟩, hmem, hrev, rfl⟩
-      rw [List.mem_iff_getElem] at hmem
-      rcases hmem with ⟨k, hk, heq⟩
-      simp only [List.length_zipIdx] at hk
-      simp only [List.getElem_zipIdx, Nat.zero_add, Prod.mk.injEq] at heq
-      rcases heq with ⟨rfl, rfl⟩
-      have hEq := Option.some.inj ((List.getElem?_eq_getElem hk).symm.trans h)
-      exact hEq ▸ hrev
+      have hget' : l[j]? = some sl := List.mk_mem_zipIdx_iff_getElem?.mp hmem
+      exact Option.some.inj (hget'.symm.trans h) ▸ hrev
     · intro hrev
-      obtain ⟨hlt, hget'⟩ := List.getElem?_eq_some_iff.mp h
-      refine ⟨(slot, idx), ?_, hrev, rfl⟩
-      rw [List.mem_iff_getElem]
-      exact ⟨idx, by simp [hlt], by simp [hget']⟩
+      exact ⟨(slot, idx), List.mk_mem_zipIdx_iff_getElem?.mpr h, hrev, rfl⟩
   cases role with
   | left =>
     simp only [getSlot, slots, beq_self_eq_true, ↓reduceIte] at hget
@@ -440,13 +433,7 @@ theorem testFresh_iff_br93Fresh {pkA pkB : List Bool} (hne : pkA ≠ pkB)
     cases s.corruptedAlice <;> cases s.corruptedBob <;> simp [hne]
   have hRevSelf := isRevealed_toCompromiseRecord_iff hne s role idx slot hget
   have hZipGet (l : List BR93Slot) (p : BR93Slot × ℕ) (hp : p ∈ l.zipIdx) :
-      l[p.2]? = some p.1 := by
-    rw [List.mem_iff_getElem] at hp
-    rcases hp with ⟨k, hk, heq⟩
-    simp only [List.length_zipIdx] at hk
-    simp only [List.getElem_zipIdx, Nat.zero_add] at heq
-    cases heq
-    exact List.getElem?_eq_getElem hk
+      l[p.2]? = some p.1 := List.mem_zipIdx_iff_getElem?.mp hp
   have hPartIff : (!s.hasPartnerRevealed role slot) = true ↔
       ∀ p ∈ s.toSessionTable pkA pkB,
         ArePartners (slot.toSessionState pkA pkB role idx) p →
@@ -467,9 +454,8 @@ theorem testFresh_iff_br93Fresh {pkA pkB : List Bool} (hne : pkA ≠ pkB)
         rw [List.mem_iff_getElem] at hb
         rcases hb with ⟨j, hj, rfl⟩
         have hgetB : s.getSlot .right j = some s.bob[j] := List.getElem?_eq_getElem hj
-        have hmemZ : (s.bob[j], j) ∈ s.bob.zipIdx := by
-          rw [List.mem_iff_getElem]
-          exact ⟨j, by simp [hj], by simp⟩
+        have hmemZ : (s.bob[j], j) ∈ s.bob.zipIdx :=
+          List.mk_mem_zipIdx_iff_getElem?.mpr (List.getElem?_eq_getElem hj)
         exact h _ (Or.inr ⟨(s.bob[j], j), hmemZ, rfl⟩)
           ((BR93Slot.matchesPartner_iff_arePartners pkA pkB idx j slot s.bob[j]).mp hm)
           ((isRevealed_toCompromiseRecord_iff hne s .right j s.bob[j] hgetB).mpr hrev)
@@ -488,9 +474,8 @@ theorem testFresh_iff_br93Fresh {pkA pkB : List Bool} (hne : pkA ≠ pkB)
         rw [List.mem_iff_getElem] at ha
         rcases ha with ⟨i, hi, rfl⟩
         have hgetA : s.getSlot .left i = some s.alice[i] := List.getElem?_eq_getElem hi
-        have hmemZ : (s.alice[i], i) ∈ s.alice.zipIdx := by
-          rw [List.mem_iff_getElem]
-          exact ⟨i, by simp [hi], by simp⟩
+        have hmemZ : (s.alice[i], i) ∈ s.alice.zipIdx :=
+          List.mk_mem_zipIdx_iff_getElem?.mpr (List.getElem?_eq_getElem hi)
         exact h _ (Or.inl ⟨(s.alice[i], i), hmemZ, rfl⟩)
           (((BR93Slot.matchesPartner_iff_arePartners pkA pkB i idx s.alice[i] slot).mp hm).symm)
           ((isRevealed_toCompromiseRecord_iff hne s .left i s.alice[i] hgetA).mpr hrev)
