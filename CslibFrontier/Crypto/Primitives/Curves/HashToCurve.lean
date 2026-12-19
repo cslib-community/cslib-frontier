@@ -11,8 +11,7 @@ public import CslibFrontier.Crypto.Primitives.ByteString.BigEndian
 public import CslibFrontier.Crypto.Primitives.Curves.P256
 public import CslibFrontier.Crypto.Primitives.Hash.SHA2
 public import CslibFrontier.Init
-import CslibFrontier.Foundations.FieldTheory.Finite.Basic
-import Mathlib.FieldTheory.Finite.Basic
+import CslibFrontier.Foundations.Data.ZMod.CRTUnits
 import Mathlib.NumberTheory.LegendreSymbol.Basic
 
 /-!
@@ -31,15 +30,18 @@ Formalization of RFC 9380 ([FazHernandezScottSullivanWahbyWood2023]):
 * **Section 4.1 (`sgn0`) & Section 6.6.2 (Simplified SWU):** `mapToCurveSimpleSWUP256` for NIST
   P-256 (`A = -3`, `B = p256B`, `Z = -10`), with a complete algebraic proof that every input
   `u : Fp256` maps to a point on `p256Curve` (via the Brier et al. SWU identity
-  `g(x₂) = Z * (Z * u³)² * g(x₁)` and Euler's criterion for non-squares in `Fp256`).
+  `g(x₂) = Z * (Z * u³)² * g(x₁)` and quadratic-character multiplicativity in `Fp256`).
 * **Section 3 & Section 8.2 (`HashToCurveSuite` and `P256_XMD:SHA-256_SSWU_RO_`):** canonical
   `HashToCurveSuite` structure (`expandMessage`, `hashToField`, `mapToCurve`, `clearCofactor`,
   `hashToCurve`, `encodeToCurve`), concrete `p256HashToCurveSuite` matching RFC 9380 Section 8.2
   and Appendix J.1.1, and executable `p256HashToCurveRaw` proved equal to `hashToCurve`.
-* **Self-contained `ristretto255` hash-to-group suite interface:** `ristretto255ExpandMessage`
-  (64-byte `expand_message_xmd(SHA-512)`), `ristretto255HashToField` (`L = 48` over
-  `GF(2^255 - 19)`), and `ristretto255HashToGroupSuite` parameterized over an Elligator 2 /
-  `map_to_group` implementation without importing any Curve25519/Ristretto255 module.
+* **Appendix B (`hash_to_ristretto255` / RFC 9496 Section 4.3.4):** self-contained
+  `ristretto255_XMD:SHA-512_R255MAP_RO_` interface using 64-byte `ristretto255ExpandMessage`
+  (`expand_message_xmd(SHA-512)`), little-endian 32-byte chunk splitting with bit-255 clearing
+  modulo `2^255 - 19` (`ristretto255DecodeFieldLE`, `ristretto255SplitUniformBytes`), and
+  `hashToRistretto255` / `hashToRistretto255FromMap` — following RFC 9380 Section 8.5 and Appendix
+  B (never routing `ristretto255` through 48-byte big-endian `hash_to_field`) without importing
+  separate Curve25519/Ristretto255 modules.
 
 ## Main definitions
 
@@ -48,7 +50,7 @@ Formalization of RFC 9380 ([FazHernandezScottSullivanWahbyWood2023]):
   `expandMessageXmdSHA512`: RFC 9380 Section 5.3.1 message expanders.
 * `Cslib.Crypto.HashToCurve.hashToFieldPrime`, `hashToFieldExt`: RFC 9380 Section 5.2 field
   hashers.
-* `Cslib.Crypto.HashToCurve.sgn0Prime`, `sgn0Fp256`, `mapToCurveSimpleSWUP256Raw`,
+* `Cslib.Crypto.HashToCurve.sgn0Prime`, `mapToCurveSimpleSWUP256Raw`,
   `mapToCurveSimpleSWUP256`: RFC 9380 Section 4.1 sign and Section 6.6.2 Simplified SWU map for
   P-256.
 * `Cslib.Crypto.HashToCurve.HashToCurveSuite`, `HashToCurveSuite.hashToCurve`,
@@ -56,8 +58,9 @@ Formalization of RFC 9380 ([FazHernandezScottSullivanWahbyWood2023]):
 * `Cslib.Crypto.HashToCurve.p256HashToCurveSuite`, `p256HashToCurveRaw`: concrete
   `P256_XMD:SHA-256_SSWU_RO_` instantiation.
 * `Cslib.Crypto.HashToCurve.ristretto255Prime`, `ristretto255ExpandMessage`,
-  `ristretto255HashToField`, `ristretto255HashToGroupSuite`: self-contained `ristretto255`
-  hash-to-group suite interface.
+  `bytesToNatLE`, `ristretto255DecodeFieldLE`, `ristretto255SplitUniformBytes`,
+  `hashToRistretto255`, `hashToRistretto255FromMap`: self-contained RFC 9380 Appendix B / RFC 9496
+  Section 4.3.4 `ristretto255` hashing interface.
 
 ## Main results
 
@@ -65,16 +68,20 @@ Formalization of RFC 9380 ([FazHernandezScottSullivanWahbyWood2023]):
   `expandMessageXmdSHA512_length`: exact output-length theorems for `expand_message_xmd`.
 * `Cslib.Crypto.HashToCurve.hashToFieldPrime_length`, `hashToFieldPrime_lt`,
   `hashToFieldExt_length`, `hashToFieldExt_lt`: output-length and field-range theorems.
-* `Cslib.Crypto.HashToCurve.p256Z_not_square`, `mapToCurveSimpleSWUP256Raw_equation`:
-  total on-curve correctness of Simplified SWU on NIST P-256 for all `u : Fp256`.
+* `Cslib.Crypto.HashToCurve.p256Z_not_square`, `swuSelectRaw_equation`,
+  `mapToCurveSimpleSWUP256Raw_equation`: total on-curve correctness of Simplified SWU on NIST P-256
+  for all `u : Fp256`.
 * `Cslib.Crypto.HashToCurve.p256HashToCurveRaw_eq`: exact agreement between executable
   `p256HashToCurveRaw` and `(p256HashToCurveSuite dst).hashToCurve`.
+* `Cslib.Crypto.HashToCurve.ristretto255ExpandMessage_length`,
+  `ristretto255SplitUniformBytes_lt`, `hashToRistretto255FromMap_eq_hashToRistretto255`: length,
+  range, and equivalence theorems for RFC 9380 Appendix B `hash_to_ristretto255`.
 
 ## References
 
 * [A. Faz-Hernandez, S. Scott, N. Sullivan, R. S. Wahby, and C. A. Wood,
   *Hashing to Elliptic Curves*, RFC 9380, August 2023][FazHernandezScottSullivanWahbyWood2023],
-  Sections 3, 4.1, 5.2, 5.3.1, 5.3.3, 6.6.2, 8.2, and Appendices J.1.1 and K.1–K.3.
+  Sections 3, 4.1, 5.2, 5.3.1, 5.3.3, 6.6.2, 8.2, 8.5, and Appendices B, J.1.1, and K.1–K.3.
 -/
 
 public section
@@ -237,13 +244,11 @@ theorem expandMessageXmd_isSome_iff (H : List Byte → List Byte) (bInBytes sInB
 @[expose] def expandMessageXmdSHA512 (msg dst : List Byte) (lenInBytes : ℕ) : Option (List Byte) :=
   expandMessageXmd SHA2.sha512Bytes 64 128 msg dst lenInBytes
 
-/-- `SHA2.sha256Bytes` always outputs 32 bytes. -/
-@[simp, scoped grind =] theorem length_sha256Bytes (xs : List Byte) :
+private theorem length_sha256Bytes (xs : List Byte) :
     (SHA2.sha256Bytes xs).length = 32 := by
   rw [SHA2.sha256Bytes_eq_toList, FixedBytes.length_toList]
 
-/-- `SHA2.sha512Bytes` always outputs 64 bytes. -/
-@[simp, scoped grind =] theorem length_sha512Bytes (xs : List Byte) :
+private theorem length_sha512Bytes (xs : List Byte) :
     (SHA2.sha512Bytes xs).length = 64 := by
   rw [SHA2.sha512Bytes_eq_toList, FixedBytes.length_toList]
 
@@ -336,9 +341,6 @@ theorem hashToFieldExt_lt
 /-- RFC 9380 Section 4.1 `sgn0` for prime fields `GF(p)` (`m = 1`): `true` iff `(x % p)` is odd. -/
 @[expose] def sgn0Prime (x p : ℕ) : Bool := (x % p) % 2 == 1
 
-/-- RFC 9380 Section 4.1 `sgn0` on `Fp256`: `true` iff `x.val` is odd. -/
-@[expose] def sgn0Fp256 (x : Fp256) : Bool := x.val % 2 == 1
-
 /-- Simplified SWU non-square parameter `Z = -10` for `P256_XMD:SHA-256_SSWU_RO_`
 ([FazHernandezScottSullivanWahbyWood2023], Section 8.2), as a natural number `< p256P`. -/
 @[expose] def p256ZNat : ℕ := p256P - 10
@@ -378,29 +380,6 @@ theorem p256Z_not_square : ¬ IsSquare p256Z := by
   rw [← natCast_p256ZNat]
   exact not_isSquare_of_powMod (natCast_p256ZNat.symm ▸ p256Z_ne_zero)
     (by decide +kernel) (by decide)
-
-/-- In `ZMod p` for an odd prime `p`, the product of two non-squares is a square. -/
-theorem isSquare_mul_of_not_isSquare {p : ℕ} [Fact p.Prime] (hp2 : p ≠ 2) {a b : ZMod p}
-    (ha : ¬ IsSquare a) (hb : ¬ IsSquare b) : IsSquare (a * b) := by
-  have ha0 : a ≠ 0 := fun h => ha (h ▸ IsSquare.zero)
-  have hb0 : b ≠ 0 := fun h => hb (h ▸ IsSquare.zero)
-  have hodd : 2 * (p / 2) = p - 1 := by
-    have hprime := (Fact.out : p.Prime)
-    have h2 : p % 2 = 1 := by
-      rcases hprime.eq_two_or_odd with rfl | hodd'
-      · exact absurd rfl hp2
-      · exact hodd'
-    omega
-  have hpow_neg_one : ∀ {x : ZMod p}, x ≠ 0 → ¬ IsSquare x → x ^ (p / 2) = -1 := by
-    intro x hx0 hns
-    have hsq : (x ^ (p / 2)) ^ 2 = 1 := by
-      rw [← pow_mul, mul_comm, hodd, ZMod.pow_card_sub_one_eq_one hx0]
-    rcases sq_eq_one_iff.mp hsq with h1 | hm1
-    · exact absurd ((ZMod.euler_criterion p hx0).mpr h1) hns
-    · exact hm1
-  rw [ZMod.euler_criterion p (mul_ne_zero ha0 hb0), mul_pow,
-    hpow_neg_one ha0 ha, hpow_neg_one hb0 hb]
-  ring
 
 /-- The NIST P-256 short-Weierstrass cubic `g(x) = x³ + a * x + b`. -/
 @[expose] def p256Cubic (x : Fp256) : Fp256 := x ^ 3 + p256A * x + p256B
@@ -551,7 +530,9 @@ private theorem swuSelectRaw_bounded {u x1 x2 : ℕ} (hx1 : x1 < p256P) (hx2 : x
   · exact ⟨hx1, swuSignAdjust_lt _ _⟩
   · exact ⟨hx2, swuSignAdjust_lt _ _⟩
 
-private theorem swuSelectRaw_equation {u x1 x2 : ℕ}
+/-- Whenever at least one of `g(x₁)` or `g(x₂)` is a square in `Fp256`, `swuSelectRaw u x1 x2`
+produces a point satisfying the NIST P-256 curve equation. -/
+theorem swuSelectRaw_equation {u x1 x2 : ℕ}
     (hsq : IsSquare (p256Cubic (x1 : Fp256)) ∨ IsSquare (p256Cubic (x2 : Fp256))) :
     P256Affine.Equation ((swuSelectRaw u x1 x2).x : Fp256) ((swuSelectRaw u x1 x2).y : Fp256) := by
   rw [P256Affine_equation_iff]
@@ -562,27 +543,19 @@ private theorem swuSelectRaw_equation {u x1 x2 : ℕ}
   split_ifs with h1
   · dsimp only
     rw [natCast_swuSignAdjust_sq]
-    have heq1 : (y1 * y1) % p256P = gx1 := beq_iff_eq.mp h1
-    have hcast : (((y1 * y1) % p256P : ℕ) : Fp256) = (gx1 : Fp256) := congrArg Nat.cast heq1
-    rw [ZMod.natCast_mod, Nat.cast_mul, ← pow_two, ← hgx1_def, natCast_p256CubicRaw] at hcast
-    exact hcast
+    have hcast : (((y1 * y1) % p256P : ℕ) : Fp256) = (gx1 : Fp256) :=
+      congrArg Nat.cast (beq_iff_eq.mp h1)
+    rwa [ZMod.natCast_mod, Nat.cast_mul, ← pow_two, ← hgx1_def, natCast_p256CubicRaw] at hcast
   · dsimp only
-    rw [natCast_swuSignAdjust_sq]
-    have hnot1 : ¬ IsSquare (p256Cubic (x1 : Fp256)) := by
-      intro hsq1
-      have hroot := P256.sqrtFp256_sq_of_isSquare hsq1
-      have hy1 : (y1 : Fp256) = P256.sqrtFp256 (gx1 : Fp256) := by
-        rw [← hy1_def, natCast_sqrtP256Raw]
-      have hgx1_lt : gx1 < p256P := hgx1_def ▸ p256CubicRaw_lt x1
-      rw [← natCast_p256CubicRaw x1, hgx1_def, ← hy1, pow_two, ← Nat.cast_mul,
-        ← ZMod.natCast_mod] at hroot
-      have hval := congrArg ZMod.val hroot
-      rw [ZMod.val_natCast_of_lt (Nat.mod_lt _ p256P_prime.pos),
-        ZMod.val_natCast_of_lt hgx1_lt] at hval
-      exact h1 (beq_iff_eq.mpr hval)
-    have hsq2 : IsSquare (p256Cubic (x2 : Fp256)) := hsq.resolve_left hnot1
-    rw [← hy2_def, natCast_sqrtP256Raw, natCast_p256CubicRaw]
-    exact P256.sqrtFp256_sq_of_isSquare hsq2
+    rw [natCast_swuSignAdjust_sq, ← hy2_def, natCast_sqrtP256Raw, natCast_p256CubicRaw]
+    apply P256.sqrtFp256_sq_of_isSquare
+    refine hsq.resolve_left fun hsq1 => h1 (beq_iff_eq.mpr ?_)
+    have hroot := P256.sqrtFp256_sq_of_isSquare hsq1
+    rw [← natCast_p256CubicRaw x1, hgx1_def, ← natCast_sqrtP256Raw, hy1_def, pow_two,
+      ← Nat.cast_mul, ← ZMod.natCast_mod] at hroot
+    have hval := congrArg ZMod.val hroot
+    rwa [ZMod.val_natCast_of_lt (Nat.mod_lt _ p256P_prime.pos),
+      ZMod.val_natCast_of_lt (hgx1_def ▸ p256CubicRaw_lt x1)] at hval
 
 /-- Executable RFC 9380 Section 6.6.2 Simplified SWU map `map_to_curve_simple_swu` for NIST P-256
 (`A = -3`, `B = p256B`, `Z = -10`), returning canonical coordinates `< p256P`. -/
@@ -653,8 +626,14 @@ theorem mapToCurveSimpleSWUP256Raw_equation (uNat : ℕ) :
         rw [hx2, hx1]
         exact swu_cubic_x2_eq uF hden_ne
       rw [hcube, mul_right_comm]
-      have hmul_sq : IsSquare (p256Z * p256Cubic (x1 : Fp256)) :=
-        isSquare_mul_of_not_isSquare (by decide) p256Z_not_square hsq1
+      have hgx1_ne : p256Cubic (x1 : Fp256) ≠ 0 := fun h0 => hsq1 (h0 ▸ IsSquare.zero)
+      have hmul_sq : IsSquare (p256Z * p256Cubic (x1 : Fp256)) := by
+        have hu := ZMod.isSquare_mul_of_not_isSquare_units
+          (u := Units.mk0 p256Z p256Z_ne_zero)
+          (v := Units.mk0 (p256Cubic (x1 : Fp256)) hgx1_ne)
+          (mt Units.isSquare_coe_iff.mpr p256Z_not_square)
+          (mt Units.isSquare_coe_iff.mpr hsq1)
+        simpa [Units.val_mul] using Units.isSquare_coe_iff.mpr hu
       exact hmul_sq.mul ⟨p256Z * uF ^ 3, sq _⟩
 
 /-- RFC 9380 Section 6.6.2 Simplified SWU map `map_to_curve_simple_swu : Fp256 → P256Point`
@@ -782,14 +761,14 @@ theorem p256HashToCurveRaw_eq (dst msg : List Byte) :
       toRaw_mapToCurveSimpleSWUP256, toRaw_mapToCurveSimpleSWUP256,
       ZMod.val_natCast_of_lt hu0, ZMod.val_natCast_of_lt hu1]
 
-/-! ### Self-contained RFC 9380 / RFC 9496 `ristretto255` hash-to-group suite interface -/
+/-! ### Self-contained RFC 9380 Appendix B / RFC 9496 Section 4.3.4 `ristretto255` hashing -/
 
-/-- Prime field modulus `2^255 - 19` for the `ristretto255` / `edwards25519` hash-to-field suite
-(self-contained so this module stays independent of Curve25519/Ristretto255 curve modules). -/
+/-- Prime field modulus `2^255 - 19` for `ristretto255` (self-contained so this module stays
+independent of separate Curve25519/Ristretto255 curve modules). -/
 @[expose] def ristretto255Prime : ℕ := 2 ^ 255 - 19
 
-/-- 64-byte `expand_message_xmd(SHA-512)` expander for RFC 9496 Section 4.3.4
-`ristretto255` `from_uniform_bytes` / `ristretto255_XMD:SHA-512_R255MAP_RO_`. -/
+/-- 64-byte `expand_message_xmd(SHA-512)` expander for RFC 9380 Appendix B
+(`ristretto255_XMD:SHA-512_R255MAP_RO_`) and RFC 9496 Section 4.3.4 `from_uniform_bytes`. -/
 @[expose] def ristretto255ExpandMessage (msg dst : List Byte) : Option (List Byte) :=
   expandMessageXmdSHA512 msg dst 64
 
@@ -798,31 +777,99 @@ theorem ristretto255ExpandMessage_length {msg dst out : List Byte}
     (h : ristretto255ExpandMessage msg dst = some out) : out.length = 64 :=
   expandMessageXmdSHA512_length h
 
-/-- RFC 9380 Section 5.2 `hash_to_field` over `GF(2^255 - 19)` using `expand_message_xmd(SHA-512)`
-and `L = 48` bytes per field element (`k = 128`). -/
-@[expose] def ristretto255HashToField (dst msg : List Byte) (count : ℕ) : Option (List ℕ) :=
-  hashToFieldPrime expandMessageXmdSHA512 ristretto255Prime 48 dst msg count
+/-- Little-endian base-256 decoding of an arbitrary-length byte list (dual of `os2ip`). -/
+@[expose] def bytesToNatLE : List Byte → ℕ
+  | [] => 0
+  | b :: bs => b.val + 256 * bytesToNatLE bs
 
-/-- Every successful output of `ristretto255HashToField` has length `count` with values
-`< 2^255 - 19`. -/
-theorem ristretto255HashToField_spec {dst msg : List Byte} {count : ℕ} {out : List ℕ}
-    (h : ristretto255HashToField dst msg count = some out) :
-    out.length = count ∧ ∀ u ∈ out, u < ristretto255Prime :=
-  ⟨hashToFieldPrime_length h, hashToFieldPrime_lt (by decide) h⟩
+/-- `bytesToNatLE` on the empty list is `0`. -/
+@[simp, scoped grind =] theorem bytesToNatLE_nil : bytesToNatLE [] = 0 := rfl
 
-/-- Self-contained RFC 9380 + RFC 9496 `ristretto255_XMD:SHA-512_R255MAP_RO_` hash-to-group suite
-constructor parameterized over any prime-order group `G` supplying an Elligator 2 / `map_to_group`
-map `ZMod (2^255 - 19) → G`. Because `ristretto255` has cofactor 1 by construction, `clearCofactor`
-is `id`. -/
-@[expose] def ristretto255HashToGroupSuite {G : Type*} [AddCommGroup G]
-    (dst : List Byte) (mapToGroup : ZMod ristretto255Prime → G) :
-    HashToCurveSuite (ZMod ristretto255Prime) G where
-  suiteId := "ristretto255_XMD:SHA-512_R255MAP_RO_"
-  dst := dst
-  expandMessage := expandMessageXmdSHA512
-  hashToField msg count :=
-    (ristretto255HashToField dst msg count).map (·.map Nat.cast)
-  mapToCurve := mapToGroup
-  clearCofactor := id
+/-- `bytesToNatLE` unfolds on `b :: bs`. -/
+@[simp, scoped grind =] theorem bytesToNatLE_cons (b : Byte) (bs : List Byte) :
+    bytesToNatLE (b :: bs) = b.val + 256 * bytesToNatLE bs := rfl
+
+/-- `bytesToNatLE bs` always lies strictly below `256 ^ bs.length`. -/
+theorem bytesToNatLE_lt (bs : List Byte) : bytesToNatLE bs < 256 ^ bs.length := by
+  induction bs with
+  | nil => decide
+  | cons b bs ih =>
+    simp only [bytesToNatLE_cons, List.length_cons, pow_succ']
+    have hb : b.val < 256 := b.isLt
+    omega
+
+scoped grind_pattern bytesToNatLE_lt => bytesToNatLE bs
+
+/-- RFC 9496 Section 4.3.4 little-endian field-element decoding for `ristretto255`: decodes a
+32-byte little-endian chunk, clears bit 255 (`% 2^255`), and reduces modulo `2^255 - 19`. -/
+@[expose] def ristretto255DecodeFieldLE (bs : List Byte) : ℕ :=
+  (bytesToNatLE bs % 2 ^ 255) % ristretto255Prime
+
+/-- `ristretto255DecodeFieldLE` always yields a canonical field representative `< 2^255 - 19`. -/
+theorem ristretto255DecodeFieldLE_lt (bs : List Byte) :
+    ristretto255DecodeFieldLE bs < ristretto255Prime :=
+  Nat.mod_lt _ (by decide)
+
+scoped grind_pattern ristretto255DecodeFieldLE_lt => ristretto255DecodeFieldLE bs
+
+/-- Split a 64-byte uniform byte string into the two little-endian `GF(2^255 - 19)` elements
+specified by RFC 9496 Section 4.3.4 (`b[0..32]` and `b[32..64]`, each with bit 255 cleared and
+reduced modulo `2^255 - 19`). Returns `none` unless `uniform.length = 64`. -/
+@[expose] def ristretto255SplitUniformBytes (uniform : List Byte) : Option (ℕ × ℕ) :=
+  if uniform.length == 64 then
+    some (ristretto255DecodeFieldLE (uniform.take 32),
+      ristretto255DecodeFieldLE (uniform.drop 32))
+  else none
+
+/-- `ristretto255SplitUniformBytes` succeeds if and only if the input has length 64 bytes. -/
+@[simp, scoped grind =] theorem ristretto255SplitUniformBytes_isSome_iff (uniform : List Byte) :
+    (ristretto255SplitUniformBytes uniform).isSome ↔ uniform.length = 64 := by
+  unfold ristretto255SplitUniformBytes
+  split_ifs with h <;> simp_all
+
+/-- Both field elements returned by `ristretto255SplitUniformBytes` lie strictly below
+`ristretto255Prime`. -/
+theorem ristretto255SplitUniformBytes_lt {uniform : List Byte} {r0 r1 : ℕ}
+    (h : ristretto255SplitUniformBytes uniform = some (r0, r1)) :
+    r0 < ristretto255Prime ∧ r1 < ristretto255Prime := by
+  unfold ristretto255SplitUniformBytes at h
+  split_ifs at h with hlen
+  simp only [Option.some.injEq, Prod.mk.injEq] at h
+  exact ⟨h.1 ▸ ristretto255DecodeFieldLE_lt _, h.2 ▸ ristretto255DecodeFieldLE_lt _⟩
+
+/-- RFC 9380 Appendix B `hash_to_ristretto255` (`ristretto255_XMD:SHA-512_R255MAP_RO_`): expands
+`msg` to 64 uniform bytes via `ristretto255ExpandMessage` (`expand_message_xmd(SHA-512)`) and
+applies the RFC 9496 Section 4.3.4 one-way map `fromUniformBytes`. Note: per RFC 9380 Section 8.5,
+`ristretto255` MUST NOT use 48-byte big-endian `hash_to_field`. -/
+@[expose] def hashToRistretto255 {G : Type*} (fromUniformBytes : List Byte → G)
+    (dst msg : List Byte) : Option G :=
+  (ristretto255ExpandMessage msg dst).map fromUniformBytes
+
+/-- RFC 9380 Appendix B + RFC 9496 Section 4.3.4 `hash_to_ristretto255` factored through an
+element-level map `mapElem : ZMod ristretto255Prime → G` (e.g., RFC 9496 Section 4.3.4 `MAP`):
+expands `msg` to 64 bytes, splits into two 32-byte little-endian bit-255-masked field elements
+`(r0, r1)`, and returns `mapElem r0 + mapElem r1`. -/
+@[expose] def hashToRistretto255FromMap {G : Type*} [AddCommGroup G]
+    (mapElem : ZMod ristretto255Prime → G) (dst msg : List Byte) : Option G :=
+  (ristretto255ExpandMessage msg dst).bind fun uniform =>
+    (ristretto255SplitUniformBytes uniform).map fun (r0, r1) =>
+      mapElem (r0 : ZMod ristretto255Prime) + mapElem (r1 : ZMod ristretto255Prime)
+
+/-- `hashToRistretto255FromMap` agrees with `hashToRistretto255` instantiated with the RFC 9496
+Section 4.3.4 two-chunk little-endian map. -/
+theorem hashToRistretto255FromMap_eq_hashToRistretto255 {G : Type*} [AddCommGroup G]
+    (mapElem : ZMod ristretto255Prime → G) (dst msg : List Byte) :
+    hashToRistretto255FromMap mapElem dst msg =
+      hashToRistretto255
+        (fun uniform =>
+          mapElem (ristretto255DecodeFieldLE (uniform.take 32) : ZMod ristretto255Prime) +
+            mapElem (ristretto255DecodeFieldLE (uniform.drop 32) : ZMod ristretto255Prime))
+        dst msg := by
+  unfold hashToRistretto255FromMap hashToRistretto255
+  cases h : ristretto255ExpandMessage msg dst with
+  | none => rfl
+  | some uniform =>
+    have hlen : uniform.length = 64 := ristretto255ExpandMessage_length h
+    simp [ristretto255SplitUniformBytes, hlen]
 
 end Cslib.Crypto.HashToCurve

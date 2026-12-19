@@ -15,27 +15,20 @@ public import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.Decidabl
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Module.ZMod
 public import Mathlib.AlgebraicGeometry.EllipticCurve.Affine.Point
-public import Mathlib.GroupTheory.OrderOfElement
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Foundations.FieldTheory.Finite.Basic
 import CslibFrontier.Foundations.NumberTheory.Primality.Pratt
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.FieldTheory.Finite.Basic
-import Mathlib.NumberTheory.LegendreSymbol.Basic
 
 /-!
 # NIST P-256 (`secp256r1`) Elliptic Curve
 
 Canonical formalization of the NIST P-256 (`secp256r1`) prime-order elliptic curve from
-[NIST FIPS 186-5][NISTFIPS1865], Section 6.1 and Appendix A (with SEC 1 point serialization):
+[NIST SP 800-186][NISTSP800186], Section 3.2.1.3 (referenced by [NIST FIPS 186-5][NISTFIPS1865],
+Section 6.1, with SEC 1 point serialization):
 
 * Prime base field `Fp256 := ZMod p256P` with `p256P = 2^256 - 2^224 + 2^192 + 2^96 - 1`, and
   prime basepoint order `p256N`. Both `p256P` and `p256N` are proved prime in the kernel using
@@ -60,7 +53,7 @@ here.
 
 ## Main definitions
 
-* `Cslib.Crypto.P256.p256P`, `p256N`, `p256A`, `p256B`: FIPS 186-5 domain parameters.
+* `Cslib.Crypto.P256.p256P`, `p256N`, `p256A`, `p256B`: NIST SP 800-186 domain parameters.
 * `Cslib.Crypto.P256.Fp256`, `p256Curve`, `P256Point`, `G`: base field, Weierstrass curve, point
   group, and basepoint.
 * `Cslib.Crypto.P256.AffineNat`, `toRaw`, `rawAdd`, `rawDouble`, `rawSmul`: executable
@@ -82,8 +75,11 @@ here.
 
 ## References
 
+* [L. Chen, D. Moody, A. Regenscheid, A. Robinson, and K. Randall, *Recommendations for Discrete
+  Logarithm-based Cryptography: Elliptic Curve Domain Parameters*, NIST SP 800-186, February
+  2023][NISTSP800186], Section 3.2.1.3.
 * [National Institute of Standards and Technology, *Digital Signature Standard (DSS)*,
-  FIPS PUB 186-5, February 2023][NISTFIPS1865], Section 6.1 and Appendix A.
+  FIPS PUB 186-5, February 2023][NISTFIPS1865], Section 6.1.
 * [A. Faz-Hernandez, S. Scott, N. Sullivan, R. S. Wahby, and C. A. Wood,
   *Hashing to Elliptic Curves*, RFC 9380, August 2023][FazHernandezScottSullivanWahbyWood2023],
   Section 8.2.
@@ -97,26 +93,28 @@ open Cslib.Crypto Turing.MultiTapeTM
 
 /-! ### Domain parameters and kernel-checked Pratt primality -/
 
-/-- NIST P-256 base field prime `p = 2^256 - 2^224 + 2^192 + 2^96 - 1` ([NISTFIPS1865]). -/
+/-- NIST P-256 base field prime `p = 2^256 - 2^224 + 2^192 + 2^96 - 1` ([NISTSP800186],
+Section 3.2.1.3). -/
 @[expose] def p256P : ℕ :=
   0xffffffff00000001000000000000000000000000ffffffffffffffffffffffff
 
-/-- NIST P-256 basepoint order `n` ([NISTFIPS1865]). -/
+/-- NIST P-256 basepoint order `n` ([NISTSP800186], Section 3.2.1.3). -/
 @[expose] def p256N : ℕ :=
   0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551
 
 /-- NIST P-256 short-Weierstrass coefficient `a = p - 3 ≡ -3 (mod p)` as a natural number. -/
 @[expose] def p256ANat : ℕ := p256P - 3
 
-/-- NIST P-256 short-Weierstrass coefficient `b` as a natural number ([NISTFIPS1865]). -/
+/-- NIST P-256 short-Weierstrass coefficient `b` as a natural number ([NISTSP800186],
+Section 3.2.1.3). -/
 @[expose] def p256BNat : ℕ :=
   0x5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604b
 
-/-- NIST P-256 basepoint `x`-coordinate as a natural number ([NISTFIPS1865]). -/
+/-- NIST P-256 basepoint `x`-coordinate as a natural number ([NISTSP800186], Section 3.2.1.3). -/
 @[expose] def p256GxNat : ℕ :=
   0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296
 
-/-- NIST P-256 basepoint `y`-coordinate as a natural number ([NISTFIPS1865]). -/
+/-- NIST P-256 basepoint `y`-coordinate as a natural number ([NISTSP800186], Section 3.2.1.3). -/
 @[expose] def p256GyNat : ℕ :=
   0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5
 
@@ -352,8 +350,7 @@ abbrev encRawPoint : Option AffineNat ↪ List Bool := encSilentOption encAffine
 /-- Total polynomial-time decoder inverting `encRawPoint`. -/
 abbrev decRawPoint : Decoder encRawPoint := Decoder.option decAffineNat
 
-/-- Predicate stating that raw point coordinates are canonically reduced below `p256P`. -/
-@[expose] def RawBounded : Option AffineNat → Prop
+private def RawBounded : Option AffineNat → Prop
   | none => True
   | some P => P.x < p256P ∧ P.y < p256P
 
@@ -392,13 +389,10 @@ theorem toRaw_injective : Function.Injective toRaw := by
       have hy : y₁ = y₂ := ZMod.val_injective p256P h.2
       subst hx; subst hy; rfl
 
-/-- Every point image under `toRaw` has coordinates strictly below `p256P`. -/
-theorem rawBounded_toRaw (P : P256Point) : RawBounded (toRaw P) := by
+private theorem rawBounded_toRaw (P : P256Point) : RawBounded (toRaw P) := by
   cases P with
   | zero => trivial
   | some x y _ => exact ⟨ZMod.val_lt x, ZMod.val_lt y⟩
-
-scoped grind_pattern rawBounded_toRaw => toRaw P
 
 /-- Modular subtraction `(x % p + p - y % p) % p` in `ℕ` modulo `p256P`. -/
 @[expose] def modSub (x y : ℕ) : ℕ :=
@@ -432,16 +426,12 @@ theorem natCast_modInv {x : ℕ} (hx : (x : Fp256) ≠ 0) :
   | none => none
   | some P => some ⟨P.x % p256P, P.y % p256P⟩
 
-/-- `rawNorm` always produces canonically bounded coordinates. -/
-theorem rawBounded_rawNorm (P : Option AffineNat) : RawBounded (rawNorm P) := by
+private theorem rawBounded_rawNorm (P : Option AffineNat) : RawBounded (rawNorm P) := by
   cases P with
   | none => trivial
   | some P => exact ⟨Nat.mod_lt _ p256P_prime.pos, Nat.mod_lt _ p256P_prime.pos⟩
 
-scoped grind_pattern rawBounded_rawNorm => rawNorm P
-
-/-- `rawNorm` fixes already-bounded raw points. -/
-theorem rawNorm_eq_self {P : Option AffineNat} (h : RawBounded P) : rawNorm P = P := by
+private theorem rawNorm_eq_self {P : Option AffineNat} (h : RawBounded P) : rawNorm P = P := by
   cases P with
   | none => rfl
   | some P =>
@@ -502,8 +492,7 @@ theorem rawNorm_eq_self {P : Option AffineNat} (h : RawBounded P) : rawNorm P = 
 @[simp, scoped grind =] theorem rawDouble_eq (P : Option AffineNat) :
     rawDouble P = rawAdd P P := rfl
 
-/-- `rawAdd` always outputs canonically bounded coordinates (`< p256P`). -/
-theorem rawBounded_rawAdd (P Q : Option AffineNat) : RawBounded (rawAdd P Q) := by
+private theorem rawBounded_rawAdd (P Q : Option AffineNat) : RawBounded (rawAdd P Q) := by
   cases P with
   | none => exact rawBounded_rawNorm Q
   | some P =>
@@ -516,15 +505,12 @@ theorem rawBounded_rawAdd (P Q : Option AffineNat) : RawBounded (rawAdd P Q) := 
       · exact ⟨modSub_lt _ _, modSub_lt _ _⟩
       · exact ⟨modSub_lt _ _, modSub_lt _ _⟩
 
-scoped grind_pattern rawBounded_rawAdd => rawAdd P Q
-
-private theorem rawAdd_coords_match {x₁ y₁ x₂ y₂ : Fp256} {lam : ℕ}
+private theorem rawAddFromSlope_eq {x₁ y₁ x₂ y₂ : Fp256} {lam : ℕ}
     (hlam : (lam : Fp256) = P256Affine.slope x₁ x₂ y₁ y₂) :
-    modSub (modSub ((lam * lam) % p256P) x₁.val) x₂.val =
-      (P256Affine.addX x₁ x₂ (P256Affine.slope x₁ x₂ y₁ y₂)).val ∧
-    modSub ((lam * modSub x₁.val
-      (modSub (modSub ((lam * lam) % p256P) x₁.val) x₂.val)) % p256P) y₁.val =
-      (P256Affine.addY x₁ x₂ y₁ (P256Affine.slope x₁ x₂ y₁ y₂)).val := by
+    rawAddFromSlope x₁.val y₁.val x₂.val lam =
+      some ⟨(P256Affine.addX x₁ x₂ (P256Affine.slope x₁ x₂ y₁ y₂)).val,
+        (P256Affine.addY x₁ x₂ y₁ (P256Affine.slope x₁ x₂ y₁ y₂)).val⟩ := by
+  dsimp only [rawAddFromSlope]
   set x3 := modSub (modSub ((lam * lam) % p256P) x₁.val) x₂.val
   have hx3 : (x3 : Fp256) = P256Affine.addX x₁ x₂ (P256Affine.slope x₁ x₂ y₁ y₂) := by
     simp only [x3, natCast_modSub, ZMod.natCast_mod, Nat.cast_mul, hlam,
@@ -536,8 +522,8 @@ private theorem rawAdd_coords_match {x₁ y₁ x₂ y₂ : Fp256} {lam : ℕ}
       ZMod.natCast_zmod_val, WeierstrassCurve.Affine.addY, WeierstrassCurve.Affine.negY,
       WeierstrassCurve.Affine.negAddY, P256Affine, p256Curve]
     ring
-  exact ⟨by rw [← hx3, ZMod.val_natCast_of_lt (modSub_lt _ _)],
-         by rw [← hy3, ZMod.val_natCast_of_lt (modSub_lt _ _)]⟩
+  rw [← hx3, ← hy3, ZMod.val_natCast_of_lt (modSub_lt _ _),
+    ZMod.val_natCast_of_lt (modSub_lt _ _)]
 
 /-- `rawAdd` agrees with Mathlib's `WeierstrassCurve.Affine.Point` addition on `p256Curve`. -/
 theorem rawAdd_toRaw (P Q : P256Point) : rawAdd (toRaw P) (toRaw Q) = toRaw (P + Q) := by
@@ -553,94 +539,52 @@ theorem rawAdd_toRaw (P Q : P256Point) : rawAdd (toRaw P) (toRaw Q) = toRaw (P +
       rw [rawAdd_none_right, add_zero]
       exact rawNorm_eq_self (rawBounded_toRaw (.some x₁ y₁ h₁))
     | some x₂ y₂ h₂ =>
-      have hx₁ : x₁.val % p256P = x₁.val := Nat.mod_eq_of_lt (ZMod.val_lt x₁)
-      have hy₁ : y₁.val % p256P = y₁.val := Nat.mod_eq_of_lt (ZMod.val_lt y₁)
-      have hx₂ : x₂.val % p256P = x₂.val := Nat.mod_eq_of_lt (ZMod.val_lt x₂)
-      have hy₂ : y₂.val % p256P = y₂.val := Nat.mod_eq_of_lt (ZMod.val_lt y₂)
       have hnegY : P256Affine.negY x₂ y₂ = -y₂ := by
         simp [WeierstrassCurve.Affine.negY, P256Affine, p256Curve]
       have hsum_iff : (y₁.val + y₂.val) % p256P = 0 ↔ y₁ = -y₂ := by
-        rw [eq_neg_iff_add_eq_zero]
-        constructor
-        · intro h
-          have h0 : ((y₁.val + y₂.val : ℕ) : Fp256) = 0 := by
-            rw [← ZMod.natCast_mod, h, Nat.cast_zero]
-          simpa [Nat.cast_add, ZMod.natCast_zmod_val] using h0
-        · intro h
-          have h0 : ((y₁.val + y₂.val : ℕ) : Fp256) = 0 := by
-            simpa [Nat.cast_add, ZMod.natCast_zmod_val] using h
-          exact Nat.mod_eq_zero_of_dvd ((ZMod.natCast_eq_zero_iff _ _).mp h0)
+        rw [eq_neg_iff_add_eq_zero, ← Nat.dvd_iff_mod_eq_zero, ← ZMod.natCast_eq_zero_iff]
+        simp [Nat.cast_add]
       by_cases hxeq : x₁ = x₂
       · have hxeq_val : x₁.val = x₂.val := congrArg ZMod.val hxeq
         by_cases hyeq : y₁ = -y₂
-        · have hy0 : (y₁.val + y₂.val) % p256P = 0 := hsum_iff.mpr hyeq
-          have hadd0 :
-              (WeierstrassCurve.Affine.Point.some x₁ y₁ h₁ : P256Point) +
-                .some x₂ y₂ h₂ = 0 :=
-            WeierstrassCurve.Affine.Point.add_of_Y_eq hxeq (by rwa [hnegY])
-          rw [hadd0, toRaw_zero]
-          simp [rawAdd, rawAddAffine, hy₁, hx₂, hy₂, hxeq_val, hy0]
+        · rw [WeierstrassCurve.Affine.Point.add_of_Y_eq hxeq (by rwa [hnegY]), toRaw_zero]
+          simp [rawAdd, rawAddAffine, Nat.mod_eq_of_lt (ZMod.val_lt _), hxeq_val, hsum_iff.mpr hyeq]
         · have hyne : (y₁.val + y₂.val) % p256P ≠ 0 := fun h => hyeq (hsum_iff.mp h)
-          have hxy : ¬(x₁ = x₂ ∧ y₁ = P256Affine.negY x₂ y₂) := fun h => hyeq (hnegY ▸ h.2)
-          rw [WeierstrassCurve.Affine.Point.add_some hxy]
+          rw [WeierstrassCurve.Affine.Point.add_some fun h => hyeq (hnegY ▸ h.2)]
           have hy12 : y₁ = y₂ :=
             WeierstrassCurve.Affine.Y_eq_of_Y_ne h₁.1 h₂.1 hxeq (by rwa [hnegY])
-          have h2y_ne : ((2 * y₁.val : ℕ) : Fp256) ≠ 0 := by
+          have hden_ne : (((2 * y₁.val) % p256P : ℕ) : Fp256) ≠ 0 := by
+            rw [ZMod.natCast_mod]
             intro h0
             have h2y : y₁ + y₁ = 0 := by
-              have : (2 : Fp256) * y₁ = 0 := by
-                simpa [Nat.cast_mul, ZMod.natCast_zmod_val] using h0
+              have : (2 : Fp256) * y₁ = 0 := by simpa [Nat.cast_mul] using h0
               linear_combination this
-            exact hyeq (by rw [← hy12]; exact eq_neg_of_add_eq_zero_left h2y)
-          have hslope : P256Affine.slope x₁ x₂ y₁ y₂ = (3 * x₁ ^ 2 + p256A) / (2 * y₁) := by
-            rw [WeierstrassCurve.Affine.slope_of_Y_ne hxeq (by rwa [hnegY])]
-            simp only [WeierstrassCurve.Affine.negY, P256Affine, p256Curve, zero_mul, mul_zero,
-              add_zero, sub_zero, sub_neg_eq_add, two_mul]
-          set lam := rawDoubleSlope x₁.val y₁.val
-          have hlam : (lam : Fp256) = P256Affine.slope x₁ x₂ y₁ y₂ := by
-            have hden_ne : (((2 * y₁.val) % p256P : ℕ) : Fp256) ≠ 0 := by
-              rwa [ZMod.natCast_mod]
-            have hinv : (modInv ((2 * y₁.val) % p256P) : Fp256) = (2 * y₁)⁻¹ := by
-              rw [natCast_modInv hden_ne, ZMod.natCast_mod]
-              simp [Nat.cast_mul]
-            have hnum : (((3 * x₁.val * x₁.val + p256ANat) % p256P : ℕ) : Fp256) =
-                3 * x₁ ^ 2 + p256A := by
-              rw [ZMod.natCast_mod]
-              simp only [Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, ZMod.natCast_zmod_val,
-                natCast_p256ANat]
-              ring
-            dsimp only [lam, rawDoubleSlope]
-            rw [ZMod.natCast_mod, Nat.cast_mul, hnum, hinv, hslope, div_eq_mul_inv]
-          have hcoords := rawAdd_coords_match hlam
-          have hstep :
-              rawAdd (toRaw (.some x₁ y₁ h₁)) (toRaw (.some x₂ y₂ h₂)) =
-                some ⟨modSub (modSub ((lam * lam) % p256P) x₁.val) x₂.val,
-                  modSub ((lam * modSub x₁.val
-                    (modSub (modSub ((lam * lam) % p256P) x₁.val) x₂.val)) % p256P) y₁.val⟩ := by
-            simp only [toRaw_some, rawAdd, rawAddAffine, rawAddFromSlope, hy₁, hx₂, hy₂,
-              beq_iff_eq, hxeq_val, ↓reduceIte, hyne, lam]
-          rw [hstep, toRaw_some, hcoords.2, hcoords.1]
+            exact hyeq (hy12 ▸ eq_neg_of_add_eq_zero_left h2y)
+          have hlam : (rawDoubleSlope x₁.val y₁.val : Fp256) = P256Affine.slope x₁ x₂ y₁ y₂ := by
+            rw [rawDoubleSlope, ZMod.natCast_mod, Nat.cast_mul, ZMod.natCast_mod,
+              natCast_modInv hden_ne, ZMod.natCast_mod,
+              WeierstrassCurve.Affine.slope_of_Y_ne hxeq (by rwa [hnegY])]
+            simp only [WeierstrassCurve.Affine.negY, P256Affine, p256Curve, Nat.cast_add,
+              Nat.cast_mul, Nat.cast_ofNat, ZMod.natCast_zmod_val, natCast_p256ANat, zero_mul,
+              mul_zero, add_zero, sub_zero, sub_neg_eq_add, two_mul, div_eq_mul_inv]
+            ring
+          simp only [toRaw_some, rawAdd, rawAddAffine, Nat.mod_eq_of_lt (ZMod.val_lt _)]
+          rw [ite_eq_left (beq_iff_eq.mpr hxeq_val), ite_eq_right (by simp [hyne])]
+          exact rawAddFromSlope_eq hlam
       · have hxne_val : x₁.val ≠ x₂.val := fun h => hxeq (ZMod.val_injective p256P h)
-        have hxy : ¬(x₁ = x₂ ∧ y₁ = P256Affine.negY x₂ y₂) := fun h => hxeq h.1
-        rw [WeierstrassCurve.Affine.Point.add_some hxy]
+        rw [WeierstrassCurve.Affine.Point.add_some fun h => hxeq h.1]
         have hden_ne : (modSub x₁.val x₂.val : Fp256) ≠ 0 := by
           rw [natCast_modSub, ZMod.natCast_zmod_val, ZMod.natCast_zmod_val, sub_ne_zero]
           exact hxeq
-        set lam := rawSecantSlope x₁.val y₁.val x₂.val y₂.val
-        have hlam : (lam : Fp256) = P256Affine.slope x₁ x₂ y₁ y₂ := by
-          dsimp only [lam, rawSecantSlope]
-          rw [ZMod.natCast_mod, Nat.cast_mul, natCast_modInv hden_ne, natCast_modSub,
-            natCast_modSub, ZMod.natCast_zmod_val, ZMod.natCast_zmod_val, ZMod.natCast_zmod_val,
-            ZMod.natCast_zmod_val, WeierstrassCurve.Affine.slope_of_X_ne hxeq, div_eq_mul_inv]
-        have hcoords := rawAdd_coords_match hlam
-        have hstep :
-            rawAdd (toRaw (.some x₁ y₁ h₁)) (toRaw (.some x₂ y₂ h₂)) =
-              some ⟨modSub (modSub ((lam * lam) % p256P) x₁.val) x₂.val,
-                modSub ((lam * modSub x₁.val
-                  (modSub (modSub ((lam * lam) % p256P) x₁.val) x₂.val)) % p256P) y₁.val⟩ := by
-          simp only [toRaw_some, rawAdd, rawAddAffine, rawAddFromSlope, hx₁, hy₁, hx₂, hy₂,
-            beq_iff_eq, hxne_val, ↓reduceIte, lam]
-        rw [hstep, toRaw_some, hcoords.2, hcoords.1]
+        have hlam :
+            (rawSecantSlope x₁.val y₁.val x₂.val y₂.val : Fp256) =
+              P256Affine.slope x₁ x₂ y₁ y₂ := by
+          simp only [rawSecantSlope, ZMod.natCast_mod, Nat.cast_mul, natCast_modInv hden_ne,
+            natCast_modSub, ZMod.natCast_zmod_val, WeierstrassCurve.Affine.slope_of_X_ne hxeq,
+            div_eq_mul_inv]
+        simp only [toRaw_some, rawAdd, rawAddAffine, Nat.mod_eq_of_lt (ZMod.val_lt _),
+          beq_iff_eq, hxne_val, ↓reduceIte]
+        exact rawAddFromSlope_eq hlam
 
 /-- `rawDouble` agrees with point doubling `P + P` on `p256Curve`. -/
 theorem rawDouble_toRaw (P : P256Point) : rawDouble (toRaw P) = toRaw (P + P) :=
@@ -912,55 +856,59 @@ private theorem decodeSEC1_cons_of_ne (tag : Byte) (rest : List Byte)
     set y0 := sqrtFp256 (x ^ 3 + p256A * x + p256B)
     have hy0_cases : y0 = y ∨ y0 = -y := sq_eq_sq_iff_eq_or_eq_neg.mp (hsq.trans heq.symm)
     have hlen : (natToFixedBytesBE 32 x.val).toList.length = 32 := FixedBytes.length_toList _
-    by_cases heven : y.val % 2 = 0
-    · have hpick : (if ((y0.val % 2 == 1) == false) = true then y0 else -y0) = y := by
-        rcases hy0_cases with hy0 | hy0
-        · rw [hy0]; simp [heven]
-        · rw [hy0]
-          by_cases hyz : y = 0
-          · subst hyz; simp
-          · have hpar := neg_val_parity_ne hyz
-            have hodd : (-y).val % 2 = 1 := by omega
-            simp [hodd]
-      have h02 : decodeSEC1 (0x02 :: (natToFixedBytesBE 32 x.val).toList) =
-          some (.some x y h) := by
-        rw [decodeSEC1_cons_of_ne 0x02 _ (by intro ⟨hc, _⟩; exact absurd hc (by decide))
-          (by decide)]
-        have hcond : (((0x02 : Byte) == 0x02 || (0x02 : Byte) == 0x03) &&
-            ((natToFixedBytesBE 32 x.val).toList.length == 32)) = true := by
-          simp [hlen]
-        have htag3 : ((0x02 : Byte) == 0x03) = false := by decide
-        rw [ite_eq_left hcond]
-        dsimp only
-        rw [hxos, ite_eq_left (ZMod.val_lt x), ZMod.natCast_zmod_val, dite_eq_left hsq, htag3]
-        dsimp only [y0] at hpick
-        simp only [hpick, heven, show ((0 : ℕ) == 1) = false by decide, beq_self_eq_true,
-          ↓reduceIte]
-      simpa only [encodeCompressed, beq_iff_eq, heven, ↓reduceIte] using h02
-    · have hodd : y.val % 2 = 1 := by omega
-      have hyne : y ≠ 0 := by
-        intro hy0; subst hy0; simp at hodd
-      have hpick : (if ((y0.val % 2 == 1) == true) = true then y0 else -y0) = y := by
-        rcases hy0_cases with hy0 | hy0
-        · rw [hy0]; simp [hodd]
-        · rw [hy0]
-          have hpar := neg_val_parity_ne hyne
-          have hneven : (-y).val % 2 = 0 := by omega
-          simp [hneven]
-      have h03 : decodeSEC1 (0x03 :: (natToFixedBytesBE 32 x.val).toList) =
-          some (.some x y h) := by
-        rw [decodeSEC1_cons_of_ne 0x03 _ (by intro ⟨hc, _⟩; exact absurd hc (by decide))
-          (by decide)]
-        have hcond : (((0x03 : Byte) == 0x02 || (0x03 : Byte) == 0x03) &&
-            ((natToFixedBytesBE 32 x.val).toList.length == 32)) = true := by
-          simp [hlen]
-        have htag3 : ((0x03 : Byte) == 0x03) = true := by decide
-        rw [ite_eq_left hcond]
-        dsimp only
-        rw [hxos, ite_eq_left (ZMod.val_lt x), ZMod.natCast_zmod_val, dite_eq_left hsq, htag3]
-        dsimp only [y0] at hpick
-        simp only [hpick, hodd, beq_self_eq_true, ↓reduceIte]
-      simpa only [encodeCompressed, beq_iff_eq, heven, ↓reduceIte] using h03
+    set tag : Byte := if y.val % 2 == 0 then 0x02 else 0x03
+    have htag0 : tag ≠ 0x00 := by dsimp [tag]; split_ifs <;> decide
+    have htag4 : tag ≠ 0x04 := by dsimp [tag]; split_ifs <;> decide
+    have hcond : ((tag == 0x02 || tag == 0x03) &&
+        ((natToFixedBytesBE 32 x.val).toList.length == 32)) = true := by
+      dsimp [tag]; split_ifs <;> simp [hlen]
+    have hwant : (tag == 0x03) = (y.val % 2 == 1) := by
+      dsimp [tag]
+      split_ifs with hev
+      · have h0 : y.val % 2 = 0 := beq_iff_eq.mp hev
+        simp [h0]
+      · have h1 : y.val % 2 = 1 := by
+          have := beq_eq_false_iff_ne.mp (Bool.eq_false_iff.mpr hev)
+          omega
+        simp [h1]
+    have hpick : (if ((y0.val % 2 == 1) == (y.val % 2 == 1)) = true then y0 else -y0) = y := by
+      rcases hy0_cases with hy0 | hy0
+      · rw [hy0]
+        simp
+      · rw [hy0]
+        by_cases hyz : y = 0
+        · rw [hyz]
+          simp
+        · have hpar := neg_val_parity_ne hyz
+          have hne : (((-y).val % 2 == 1) == (y.val % 2 == 1)) = false := by
+            cases h1 : (-y).val % 2 <;> cases h2 : y.val % 2 <;> simp_all <;> omega
+          simp [hne]
+    change decodeSEC1 (tag :: (natToFixedBytesBE 32 x.val).toList) = some (.some x y h)
+    rw [decodeSEC1_cons_of_ne tag _ (fun hc => htag0 hc.1) htag4, ite_eq_left hcond]
+    dsimp only
+    rw [hxos, ite_eq_left (ZMod.val_lt x), ZMod.natCast_zmod_val, dite_eq_left hsq]
+    dsimp only [y0] at hpick
+    simp only [hwant, hpick, beq_self_eq_true, ↓reduceIte]
+
+private theorem natToFixedBytesBE_os2ip_of_lt {bs : List Byte} (hlen : bs.length = 32)
+    (hlt : os2ip bs < p256P) :
+    (natToFixedBytesBE 32 ((os2ip bs : Fp256).val)).toList = bs := by
+  rw [ZMod.val_natCast_of_lt hlt]
+  apply os2ip_injective_of_length_eq (by simp [hlen])
+  rw [os2ip_natToFixedBytesBE, Nat.mod_eq_of_lt (lt_trans hlt p256P_lt_two_pow_256)]
+
+private theorem sec1Tag_eq_of_parity {t : Byte} {y : Fp256} (ht : t = 0x02 ∨ t = 0x03)
+    (hp : ((y.val % 2 == 1) == (t == 0x03)) = true) :
+    t = if (y.val % 2 == 0) = true then 0x02 else 0x03 := by
+  rcases ht with rfl | rfl
+  · have hne1 : y.val % 2 ≠ 1 := by
+      simpa [show ((0x02 : Byte) == 0x03) = false by decide] using hp
+    have hev : y.val % 2 = 0 := by omega
+    simp [hev]
+  · have h1 : y.val % 2 = 1 := by
+      simpa [show ((0x03 : Byte) == 0x03) = true by decide] using hp
+    have hne0 : ¬(y.val % 2 = 0) := by omega
+    simp [hne0]
 
 /-- Complete characterization of `decodeSEC1`: a byte string decodes to `P` if and only if it is
 the canonical uncompressed or canonical compressed SEC 1 encoding of `P`. Every malformed,
@@ -981,65 +929,25 @@ theorem decodeSEC1_eq_some_iff (bs : List Byte) (P : P256Point) :
         · subst h04
           simp only [decodeSEC1] at h
           split_ifs at h with hlen hlt hEq
-          · simp only [Option.some.injEq] at h
-            subst h
-            left
-            have hlen64 : rest.length = 64 := beq_iff_eq.mp hlen
-            have htake_len : (rest.take 32).length = 32 := by simp [hlen64]
-            have hdrop_len : (rest.drop 32).length = 32 := by simp [hlen64]
-            have hxt : (natToFixedBytesBE 32 ((os2ip (rest.take 32) : Fp256).val)).toList =
-                rest.take 32 := by
-              rw [ZMod.val_natCast_of_lt hlt.1]
-              apply os2ip_injective_of_length_eq (by simp [htake_len])
-              rw [os2ip_natToFixedBytesBE,
-                Nat.mod_eq_of_lt (lt_trans hlt.1 p256P_lt_two_pow_256)]
-            have hyt : (natToFixedBytesBE 32 ((os2ip (rest.drop 32) : Fp256).val)).toList =
-                rest.drop 32 := by
-              rw [ZMod.val_natCast_of_lt hlt.2]
-              apply os2ip_injective_of_length_eq (by simp [hdrop_len])
-              rw [os2ip_natToFixedBytesBE,
-                Nat.mod_eq_of_lt (lt_trans hlt.2 p256P_lt_two_pow_256)]
-            simp only [encodeUncompressed, hxt, hyt, List.take_append_drop]
+          simp only [Option.some.injEq] at h
+          subst h
+          left
+          have hlen64 : rest.length = 64 := beq_iff_eq.mp hlen
+          have hxt := natToFixedBytesBE_os2ip_of_lt (by simp [hlen64]) hlt.1
+          have hyt := natToFixedBytesBE_os2ip_of_lt (by simp [hlen64]) hlt.2
+          simp only [encodeUncompressed, hxt, hyt, List.take_append_drop]
         · rw [decodeSEC1_cons_of_ne tag rest h00 h04] at h
-          by_cases hcond : ((tag == 0x02 || tag == 0x03) && rest.length == 32) = true
-          · rw [ite_eq_left hcond] at h
-            by_cases hlt : os2ip rest < p256P
-            · rw [ite_eq_left hlt] at h
-              set x : Fp256 := (os2ip rest : Fp256)
-              set rhs : Fp256 := x ^ 3 + p256A * x + p256B
-              set y0 : Fp256 := sqrtFp256 rhs
-              by_cases hsq : y0 ^ 2 = rhs
-              · rw [dite_eq_left hsq] at h
-                set wantOdd : Bool := tag == 0x03
-                set y : Fp256 := if (y0.val % 2 == 1) == wantOdd then y0 else -y0
-                by_cases hpar : ((y.val % 2 == 1) == wantOdd) = true
-                · rw [ite_eq_left hpar] at h
-                  simp only [Option.some.injEq] at h
-                  rw [← h]
-                  right
-                  simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at hcond
-                  have hlen32 : rest.length = 32 := hcond.2
-                  have hxt : (natToFixedBytesBE 32 x.val).toList = rest := by
-                    rw [show x.val = os2ip rest from ZMod.val_natCast_of_lt hlt]
-                    apply os2ip_injective_of_length_eq (by simp [hlen32])
-                    rw [os2ip_natToFixedBytesBE,
-                      Nat.mod_eq_of_lt (lt_trans hlt p256P_lt_two_pow_256)]
-                  simp only [encodeCompressed, hxt, List.cons.injEq, and_true]
-                  change tag = if y.val % 2 == 0 then 0x02 else 0x03
-                  rcases hcond.1 with htag2 | htag3
-                  · have hw : wantOdd = false := by simp [wantOdd, htag2]
-                    rw [hw, beq_false, Bool.not_eq_true', beq_eq_false_iff_ne] at hpar
-                    have hev : y.val % 2 = 0 := by omega
-                    simp [htag2, hev]
-                  · have ht3 : tag = 0x03 := beq_iff_eq.mp htag3
-                    have hw : wantOdd = true := htag3
-                    rw [hw, beq_true, beq_iff_eq] at hpar
-                    have hne0 : ¬(y.val % 2 = 0) := by omega
-                    simp [ht3, hne0]
-                · rw [ite_eq_right hpar] at h; cases h
-              · rw [dite_eq_right hsq] at h; cases h
-            · rw [ite_eq_right hlt] at h; cases h
-          · rw [ite_eq_right hcond] at h; cases h
+          split_ifs at h with hcond
+          dsimp only at h
+          split_ifs at h with hlt
+          all_goals
+            simp only [Option.some.injEq] at h
+            subst h
+            right
+            simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at hcond
+            simp only [encodeCompressed, natToFixedBytesBE_os2ip_of_lt hcond.2 hlt,
+              List.cons.injEq, and_true]
+            exact sec1Tag_eq_of_parity hcond.1 ‹_›
   · rintro (rfl | rfl)
     · exact decodeSEC1_encodeUncompressed P
     · exact decodeSEC1_encodeCompressed P

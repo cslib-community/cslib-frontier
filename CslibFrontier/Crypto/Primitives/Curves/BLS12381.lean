@@ -11,31 +11,24 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.De
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
 public import CslibFrontier.Crypto.Computational.DiscreteLog
 public import CslibFrontier.Crypto.Computational.Pairing
-public import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.Decidable
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Module.ZMod
 public import Mathlib.AlgebraicGeometry.EllipticCurve.Affine.Point
-public import Mathlib.GroupTheory.OrderOfElement
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Foundations.FieldTheory.Finite.Basic
 import CslibFrontier.Foundations.NumberTheory.Primality.Pratt
 import CslibFrontier.Tactic.RealizePPT
-import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.NumberTheory.LegendreSymbol.Basic
 
 /-!
 # BLS12-381 Pairing-Friendly Elliptic Curves (`G₁` and `G₂`)
 
-Canonical formalization of the BLS12-381 curve family (from the Barreto–Lynn–Scott construction
-[BarretoLynnScott2002] with seed `z = -0xd201000000010000`, as standardized in
-[FazHernandezScottSullivanWahbyWood2023], Section 8.8):
+Canonical formalization of the BLS12-381 pairing-friendly curve family (a Barreto–Lynn–Scott
+embedding-degree-12 curve from [BarretoLynnScott2002] with seed `z = -0xd201000000010000`,
+introduced by Bowe and specified in the IRTF CFRG pairing-friendly curves specification and
+[FazHernandezScottSullivanWahbyWood2023], Section 8.8 and Appendix G.3):
 
 * 381-bit base prime `bls12P` (`bls12P ≡ 3 (mod 4)`) and 255-bit scalar subgroup prime `bls12R`,
   both proved prime in the kernel via `Cslib.Pratt.prime_of_certifies` and `decide +kernel`
@@ -86,10 +79,10 @@ arithmetic and optimal Ate pairing evaluation are left to future work.
 ## References
 
 * [P. S. L. M. Barreto, B. Lynn, and M. Scott, *Constructing Elliptic Curves with Prescribed
-  Embedding Degrees*, SCN 2002][BarretoLynnScott2002], pp. 257–267.
+  Embedding Degrees*, SCN 2002, LNCS 2576, 2003][BarretoLynnScott2002], pp. 257–267.
 * [A. Faz-Hernandez, S. Scott, N. Sullivan, R. S. Wahby, and C. A. Wood,
   *Hashing to Elliptic Curves*, RFC 9380, August 2023][FazHernandezScottSullivanWahbyWood2023],
-  Section 8.8.
+  Section 8.8 and Appendix G.3.
 -/
 
 public section
@@ -317,25 +310,43 @@ instance : Inv Fp2 :=
 instance : NatCast Fp2 := ⟨fun n => ⟨(n : Fp381), 0⟩⟩
 instance : IntCast Fp2 := ⟨fun n => ⟨(n : Fp381), 0⟩⟩
 
+/-- Real coordinate of `0 : Fp2`. -/
 @[simp, scoped grind =] theorem zero_c0 : (0 : Fp2).c0 = 0 := rfl
+/-- Imaginary coordinate of `0 : Fp2`. -/
 @[simp, scoped grind =] theorem zero_c1 : (0 : Fp2).c1 = 0 := rfl
+/-- Real coordinate of `1 : Fp2`. -/
 @[simp, scoped grind =] theorem one_c0 : (1 : Fp2).c0 = 1 := rfl
+/-- Imaginary coordinate of `1 : Fp2`. -/
 @[simp, scoped grind =] theorem one_c1 : (1 : Fp2).c1 = 0 := rfl
+/-- Real coordinate of `x + y` in `Fp2`. -/
 @[simp, scoped grind =] theorem add_c0 (x y : Fp2) : (x + y).c0 = x.c0 + y.c0 := rfl
+/-- Imaginary coordinate of `x + y` in `Fp2`. -/
 @[simp, scoped grind =] theorem add_c1 (x y : Fp2) : (x + y).c1 = x.c1 + y.c1 := rfl
+/-- Real coordinate of `-x` in `Fp2`. -/
 @[simp, scoped grind =] theorem neg_c0 (x : Fp2) : (-x).c0 = -x.c0 := rfl
+/-- Imaginary coordinate of `-x` in `Fp2`. -/
 @[simp, scoped grind =] theorem neg_c1 (x : Fp2) : (-x).c1 = -x.c1 := rfl
+/-- Real coordinate of `x - y` in `Fp2`. -/
 @[simp, scoped grind =] theorem sub_c0 (x y : Fp2) : (x - y).c0 = x.c0 - y.c0 := rfl
+/-- Imaginary coordinate of `x - y` in `Fp2`. -/
 @[simp, scoped grind =] theorem sub_c1 (x y : Fp2) : (x - y).c1 = x.c1 - y.c1 := rfl
+/-- Real coordinate of `x * y` in `Fp2`. -/
 @[simp, scoped grind =] theorem mul_c0 (x y : Fp2) :
     (x * y).c0 = x.c0 * y.c0 - x.c1 * y.c1 := rfl
+/-- Imaginary coordinate of `x * y` in `Fp2`. -/
 @[simp, scoped grind =] theorem mul_c1 (x y : Fp2) :
     (x * y).c1 = x.c0 * y.c1 + x.c1 * y.c0 := rfl
+/-- Real coordinate of `x⁻¹` in `Fp2`. -/
 @[simp, scoped grind =] theorem inv_c0 (x : Fp2) : x⁻¹.c0 = x.c0 * x.norm⁻¹ := rfl
+/-- Imaginary coordinate of `x⁻¹` in `Fp2`. -/
 @[simp, scoped grind =] theorem inv_c1 (x : Fp2) : x⁻¹.c1 = -(x.c1 * x.norm⁻¹) := rfl
+/-- Real coordinate of a natural cast `(n : Fp2)`. -/
 @[simp, scoped grind =] theorem natCast_c0 (n : ℕ) : (n : Fp2).c0 = (n : Fp381) := rfl
+/-- Imaginary coordinate of a natural cast `(n : Fp2)`. -/
 @[simp, scoped grind =] theorem natCast_c1 (n : ℕ) : (n : Fp2).c1 = 0 := rfl
+/-- Real coordinate of an integer cast `(n : Fp2)`. -/
 @[simp, scoped grind =] theorem intCast_c0 (n : ℤ) : (n : Fp2).c0 = (n : Fp381) := rfl
+/-- Imaginary coordinate of an integer cast `(n : Fp2)`. -/
 @[simp, scoped grind =] theorem intCast_c1 (n : ℤ) : (n : Fp2).c1 = 0 := rfl
 
 /-- `norm z = 0` if and only if `z = 0`. -/
@@ -626,8 +637,7 @@ abbrev encG1Raw : Option G1AffineNat ↪ List Bool := encSilentOption encG1Affin
 /-- Total polynomial-time decoder inverting `encG1Raw`. -/
 abbrev decG1Raw : Decoder encG1Raw := Decoder.option decG1AffineNat
 
-/-- Canonical coordinate bound `< bls12P` for `Option G1AffineNat`. -/
-@[expose] def G1RawBounded : Option G1AffineNat → Prop
+private def G1RawBounded : Option G1AffineNat → Prop
   | none => True
   | some P => P.x < bls12P ∧ P.y < bls12P
 
@@ -636,8 +646,10 @@ abbrev decG1Raw : Decoder encG1Raw := Decoder.option decG1AffineNat
   | 0 => none
   | .some x y _ => some ⟨x.val, y.val⟩
 
+/-- `toRaw1` maps the identity point `0 : E1Point` to `none`. -/
 @[simp, scoped grind =] theorem toRaw1_zero : toRaw1 0 = none := rfl
 
+/-- `toRaw1` maps an affine point `some x y h` to `some ⟨x.val, y.val⟩`. -/
 @[simp, scoped grind =] theorem toRaw1_some (x y : Fp381) (h : E1Affine.Nonsingular x y) :
     toRaw1 (.some x y h) = some ⟨x.val, y.val⟩ := rfl
 
@@ -664,27 +676,23 @@ theorem toRaw1_injective : Function.Injective toRaw1 := by
       have hy : y₁ = y₂ := ZMod.val_injective bls12P h.2
       subst hx; subst hy; rfl
 
-/-- Every point image under `toRaw1` has coordinates strictly below `bls12P`. -/
-theorem g1RawBounded_toRaw1 (P : E1Point) : G1RawBounded (toRaw1 P) := by
+private theorem g1RawBounded_toRaw1 (P : E1Point) : G1RawBounded (toRaw1 P) := by
   cases P with
   | zero => trivial
   | some x y _ => exact ⟨ZMod.val_lt x, ZMod.val_lt y⟩
-
-scoped grind_pattern g1RawBounded_toRaw1 => toRaw1 P
 
 /-- Normalize `Option G1AffineNat` coordinates modulo `bls12P`. -/
 @[expose] def rawNorm1 : Option G1AffineNat → Option G1AffineNat
   | none => none
   | some P => some ⟨P.x % bls12P, P.y % bls12P⟩
 
-theorem g1RawBounded_rawNorm1 (P : Option G1AffineNat) : G1RawBounded (rawNorm1 P) := by
+private theorem g1RawBounded_rawNorm1 (P : Option G1AffineNat) : G1RawBounded (rawNorm1 P) := by
   cases P with
   | none => trivial
   | some P => exact ⟨Nat.mod_lt _ bls12P_prime.pos, Nat.mod_lt _ bls12P_prime.pos⟩
 
-scoped grind_pattern g1RawBounded_rawNorm1 => rawNorm1 P
-
-theorem rawNorm1_eq_self {P : Option G1AffineNat} (h : G1RawBounded P) : rawNorm1 P = P := by
+private theorem rawNorm1_eq_self {P : Option G1AffineNat} (h : G1RawBounded P) :
+    rawNorm1 P = P := by
   cases P with
   | none => rfl
   | some P =>
@@ -727,16 +735,19 @@ theorem rawNorm1_eq_self {P : Option G1AffineNat} (h : G1RawBounded P) : rawNorm
 /-- Executable doubling on `Option G1AffineNat` for `E1`. -/
 @[expose] def rawDouble1 (P : Option G1AffineNat) : Option G1AffineNat := rawAdd1 P P
 
+/-- Adding `none` on the left in `rawAdd1` normalizes the right operand. -/
 @[simp, scoped grind =] theorem rawAdd1_none_left (Q : Option G1AffineNat) :
     rawAdd1 none Q = rawNorm1 Q := rfl
 
+/-- Adding `none` on the right in `rawAdd1` normalizes the left operand. -/
 @[simp, scoped grind =] theorem rawAdd1_none_right (P : Option G1AffineNat) :
     rawAdd1 P none = rawNorm1 P := by cases P <;> rfl
 
+/-- `rawDouble1` unfolds to `rawAdd1 P P`. -/
 @[simp, scoped grind =] theorem rawDouble1_eq (P : Option G1AffineNat) :
     rawDouble1 P = rawAdd1 P P := rfl
 
-theorem g1RawBounded_rawAdd1 (P Q : Option G1AffineNat) : G1RawBounded (rawAdd1 P Q) := by
+private theorem g1RawBounded_rawAdd1 (P Q : Option G1AffineNat) : G1RawBounded (rawAdd1 P Q) := by
   cases P with
   | none => exact g1RawBounded_rawNorm1 Q
   | some P =>
@@ -749,15 +760,12 @@ theorem g1RawBounded_rawAdd1 (P Q : Option G1AffineNat) : G1RawBounded (rawAdd1 
       · exact ⟨modSub_lt _ _, modSub_lt _ _⟩
       · exact ⟨modSub_lt _ _, modSub_lt _ _⟩
 
-scoped grind_pattern g1RawBounded_rawAdd1 => rawAdd1 P Q
-
-private theorem rawAdd1_coords_match {x₁ y₁ x₂ y₂ : Fp381} {lam : ℕ}
+private theorem rawAdd1FromSlope_eq {x₁ y₁ x₂ y₂ : Fp381} {lam : ℕ}
     (hlam : (lam : Fp381) = E1Affine.slope x₁ x₂ y₁ y₂) :
-    modSub (modSub ((lam * lam) % bls12P) x₁.val) x₂.val =
-      (E1Affine.addX x₁ x₂ (E1Affine.slope x₁ x₂ y₁ y₂)).val ∧
-    modSub ((lam * modSub x₁.val
-      (modSub (modSub ((lam * lam) % bls12P) x₁.val) x₂.val)) % bls12P) y₁.val =
-      (E1Affine.addY x₁ x₂ y₁ (E1Affine.slope x₁ x₂ y₁ y₂)).val := by
+    rawAdd1FromSlope x₁.val y₁.val x₂.val lam =
+      some ⟨(E1Affine.addX x₁ x₂ (E1Affine.slope x₁ x₂ y₁ y₂)).val,
+        (E1Affine.addY x₁ x₂ y₁ (E1Affine.slope x₁ x₂ y₁ y₂)).val⟩ := by
+  dsimp only [rawAdd1FromSlope]
   set x3 := modSub (modSub ((lam * lam) % bls12P) x₁.val) x₂.val
   have hx3 : (x3 : Fp381) = E1Affine.addX x₁ x₂ (E1Affine.slope x₁ x₂ y₁ y₂) := by
     simp only [x3, natCast_modSub, ZMod.natCast_mod, Nat.cast_mul, hlam,
@@ -769,8 +777,8 @@ private theorem rawAdd1_coords_match {x₁ y₁ x₂ y₂ : Fp381} {lam : ℕ}
       ZMod.natCast_zmod_val, WeierstrassCurve.Affine.addY, WeierstrassCurve.Affine.negY,
       WeierstrassCurve.Affine.negAddY, E1Affine, E1]
     ring
-  exact ⟨by rw [← hx3, ZMod.val_natCast_of_lt (modSub_lt _ _)],
-         by rw [← hy3, ZMod.val_natCast_of_lt (modSub_lt _ _)]⟩
+  rw [← hx3, ← hy3, ZMod.val_natCast_of_lt (modSub_lt _ _),
+    ZMod.val_natCast_of_lt (modSub_lt _ _)]
 
 /-- `rawAdd1` agrees with Mathlib's `WeierstrassCurve.Affine.Point` addition on `E1`. -/
 theorem rawAdd1_toRaw1 (P Q : E1Point) : rawAdd1 (toRaw1 P) (toRaw1 Q) = toRaw1 (P + Q) := by
@@ -786,93 +794,52 @@ theorem rawAdd1_toRaw1 (P Q : E1Point) : rawAdd1 (toRaw1 P) (toRaw1 Q) = toRaw1 
       rw [rawAdd1_none_right, add_zero]
       exact rawNorm1_eq_self (g1RawBounded_toRaw1 (.some x₁ y₁ h₁))
     | some x₂ y₂ h₂ =>
-      have hx₁ : x₁.val % bls12P = x₁.val := Nat.mod_eq_of_lt (ZMod.val_lt x₁)
-      have hy₁ : y₁.val % bls12P = y₁.val := Nat.mod_eq_of_lt (ZMod.val_lt y₁)
-      have hx₂ : x₂.val % bls12P = x₂.val := Nat.mod_eq_of_lt (ZMod.val_lt x₂)
-      have hy₂ : y₂.val % bls12P = y₂.val := Nat.mod_eq_of_lt (ZMod.val_lt y₂)
       have hnegY : E1Affine.negY x₂ y₂ = -y₂ := by
         simp [WeierstrassCurve.Affine.negY, E1Affine, E1]
       have hsum_iff : (y₁.val + y₂.val) % bls12P = 0 ↔ y₁ = -y₂ := by
-        rw [eq_neg_iff_add_eq_zero]
-        constructor
-        · intro h
-          have h0 : ((y₁.val + y₂.val : ℕ) : Fp381) = 0 := by
-            rw [← ZMod.natCast_mod, h, Nat.cast_zero]
-          simpa [Nat.cast_add, ZMod.natCast_zmod_val] using h0
-        · intro h
-          have h0 : ((y₁.val + y₂.val : ℕ) : Fp381) = 0 := by
-            simpa [Nat.cast_add, ZMod.natCast_zmod_val] using h
-          exact Nat.mod_eq_zero_of_dvd ((ZMod.natCast_eq_zero_iff _ _).mp h0)
+        rw [eq_neg_iff_add_eq_zero, ← Nat.dvd_iff_mod_eq_zero, ← ZMod.natCast_eq_zero_iff]
+        simp [Nat.cast_add]
       by_cases hxeq : x₁ = x₂
       · have hxeq_val : x₁.val = x₂.val := congrArg ZMod.val hxeq
         by_cases hyeq : y₁ = -y₂
-        · have hy0 : (y₁.val + y₂.val) % bls12P = 0 := hsum_iff.mpr hyeq
-          have hadd0 :
-              (WeierstrassCurve.Affine.Point.some x₁ y₁ h₁ : E1Point) +
-                .some x₂ y₂ h₂ = 0 :=
-            WeierstrassCurve.Affine.Point.add_of_Y_eq hxeq (by rwa [hnegY])
-          rw [hadd0, toRaw1_zero]
-          simp [rawAdd1, rawAdd1Affine, hy₁, hx₂, hy₂, hxeq_val, hy0]
+        · rw [WeierstrassCurve.Affine.Point.add_of_Y_eq hxeq (by rwa [hnegY]), toRaw1_zero]
+          simp [rawAdd1, rawAdd1Affine, Nat.mod_eq_of_lt (ZMod.val_lt _), hxeq_val,
+            hsum_iff.mpr hyeq]
         · have hyne : (y₁.val + y₂.val) % bls12P ≠ 0 := fun h => hyeq (hsum_iff.mp h)
-          have hxy : ¬(x₁ = x₂ ∧ y₁ = E1Affine.negY x₂ y₂) := fun h => hyeq (hnegY ▸ h.2)
-          rw [WeierstrassCurve.Affine.Point.add_some hxy]
+          rw [WeierstrassCurve.Affine.Point.add_some fun h => hyeq (hnegY ▸ h.2)]
           have hy12 : y₁ = y₂ :=
             WeierstrassCurve.Affine.Y_eq_of_Y_ne h₁.1 h₂.1 hxeq (by rwa [hnegY])
-          have h2y_ne : ((2 * y₁.val : ℕ) : Fp381) ≠ 0 := by
+          have hden_ne : (((2 * y₁.val) % bls12P : ℕ) : Fp381) ≠ 0 := by
+            rw [ZMod.natCast_mod]
             intro h0
             have h2y : y₁ + y₁ = 0 := by
-              have : (2 : Fp381) * y₁ = 0 := by
-                simpa [Nat.cast_mul, ZMod.natCast_zmod_val] using h0
+              have : (2 : Fp381) * y₁ = 0 := by simpa [Nat.cast_mul] using h0
               linear_combination this
-            exact hyeq (by rw [← hy12]; exact eq_neg_of_add_eq_zero_left h2y)
-          have hslope : E1Affine.slope x₁ x₂ y₁ y₂ = (3 * x₁ ^ 2) / (2 * y₁) := by
-            rw [WeierstrassCurve.Affine.slope_of_Y_ne hxeq (by rwa [hnegY])]
-            simp only [WeierstrassCurve.Affine.negY, E1Affine, E1, zero_mul, mul_zero,
-              add_zero, sub_zero, sub_neg_eq_add, two_mul]
-          set lam := rawDouble1Slope x₁.val y₁.val
-          have hlam : (lam : Fp381) = E1Affine.slope x₁ x₂ y₁ y₂ := by
-            have hden_ne : (((2 * y₁.val) % bls12P : ℕ) : Fp381) ≠ 0 := by
-              rwa [ZMod.natCast_mod]
-            have hinv : (modInv ((2 * y₁.val) % bls12P) : Fp381) = (2 * y₁)⁻¹ := by
-              rw [natCast_modInv hden_ne, ZMod.natCast_mod]
-              simp [Nat.cast_mul]
-            have hnum : (((3 * x₁.val * x₁.val) % bls12P : ℕ) : Fp381) = 3 * x₁ ^ 2 := by
-              rw [ZMod.natCast_mod]
-              simp only [Nat.cast_mul, Nat.cast_ofNat, ZMod.natCast_zmod_val]
-              ring
-            dsimp only [lam, rawDouble1Slope]
-            rw [ZMod.natCast_mod, Nat.cast_mul, hnum, hinv, hslope, div_eq_mul_inv]
-          have hcoords := rawAdd1_coords_match hlam
-          have hstep :
-              rawAdd1 (toRaw1 (.some x₁ y₁ h₁)) (toRaw1 (.some x₂ y₂ h₂)) =
-                some ⟨modSub (modSub ((lam * lam) % bls12P) x₁.val) x₂.val,
-                  modSub ((lam * modSub x₁.val
-                    (modSub (modSub ((lam * lam) % bls12P) x₁.val) x₂.val)) % bls12P)
-                    y₁.val⟩ := by
-            simp only [toRaw1_some, rawAdd1, rawAdd1Affine, rawAdd1FromSlope, hy₁, hx₂, hy₂,
-              beq_iff_eq, hxeq_val, ↓reduceIte, hyne, lam]
-          rw [hstep, toRaw1_some, hcoords.2, hcoords.1]
+            exact hyeq (hy12 ▸ eq_neg_of_add_eq_zero_left h2y)
+          have hlam : (rawDouble1Slope x₁.val y₁.val : Fp381) = E1Affine.slope x₁ x₂ y₁ y₂ := by
+            rw [rawDouble1Slope, ZMod.natCast_mod, Nat.cast_mul, ZMod.natCast_mod,
+              natCast_modInv hden_ne, ZMod.natCast_mod,
+              WeierstrassCurve.Affine.slope_of_Y_ne hxeq (by rwa [hnegY])]
+            simp only [WeierstrassCurve.Affine.negY, E1Affine, E1, Nat.cast_mul, Nat.cast_ofNat,
+              ZMod.natCast_zmod_val, zero_mul, mul_zero, add_zero, sub_zero, sub_neg_eq_add,
+              ← two_mul, div_eq_mul_inv]
+            ring
+          simp only [toRaw1_some, rawAdd1, rawAdd1Affine, Nat.mod_eq_of_lt (ZMod.val_lt _)]
+          rw [ite_eq_left (beq_iff_eq.mpr hxeq_val), ite_eq_right (by simp [hyne])]
+          exact rawAdd1FromSlope_eq hlam
       · have hxne_val : x₁.val ≠ x₂.val := fun h => hxeq (ZMod.val_injective bls12P h)
-        have hxy : ¬(x₁ = x₂ ∧ y₁ = E1Affine.negY x₂ y₂) := fun h => hxeq h.1
-        rw [WeierstrassCurve.Affine.Point.add_some hxy]
+        rw [WeierstrassCurve.Affine.Point.add_some fun h => hxeq h.1]
         have hden_ne : (modSub x₁.val x₂.val : Fp381) ≠ 0 := by
           rw [natCast_modSub, ZMod.natCast_zmod_val, ZMod.natCast_zmod_val, sub_ne_zero]
           exact hxeq
-        set lam := rawSecant1Slope x₁.val y₁.val x₂.val y₂.val
-        have hlam : (lam : Fp381) = E1Affine.slope x₁ x₂ y₁ y₂ := by
-          dsimp only [lam, rawSecant1Slope]
-          rw [ZMod.natCast_mod, Nat.cast_mul, natCast_modInv hden_ne, natCast_modSub,
-            natCast_modSub, ZMod.natCast_zmod_val, ZMod.natCast_zmod_val, ZMod.natCast_zmod_val,
-            ZMod.natCast_zmod_val, WeierstrassCurve.Affine.slope_of_X_ne hxeq, div_eq_mul_inv]
-        have hcoords := rawAdd1_coords_match hlam
-        have hstep :
-            rawAdd1 (toRaw1 (.some x₁ y₁ h₁)) (toRaw1 (.some x₂ y₂ h₂)) =
-              some ⟨modSub (modSub ((lam * lam) % bls12P) x₁.val) x₂.val,
-                modSub ((lam * modSub x₁.val
-                  (modSub (modSub ((lam * lam) % bls12P) x₁.val) x₂.val)) % bls12P) y₁.val⟩ := by
-          simp only [toRaw1_some, rawAdd1, rawAdd1Affine, rawAdd1FromSlope, hx₁, hy₁, hx₂, hy₂,
-            beq_iff_eq, hxne_val, ↓reduceIte, lam]
-        rw [hstep, toRaw1_some, hcoords.2, hcoords.1]
+        have hlam :
+            (rawSecant1Slope x₁.val y₁.val x₂.val y₂.val : Fp381) = E1Affine.slope x₁ x₂ y₁ y₂ := by
+          simp only [rawSecant1Slope, ZMod.natCast_mod, Nat.cast_mul, natCast_modInv hden_ne,
+            natCast_modSub, ZMod.natCast_zmod_val, WeierstrassCurve.Affine.slope_of_X_ne hxeq,
+            div_eq_mul_inv]
+        simp only [toRaw1_some, rawAdd1, rawAdd1Affine, Nat.mod_eq_of_lt (ZMod.val_lt _),
+          beq_iff_eq, hxne_val, ↓reduceIte]
+        exact rawAdd1FromSlope_eq hlam
 
 /-- `rawDouble1` agrees with point doubling on `E1`. -/
 theorem rawDouble1_toRaw1 (P : E1Point) : rawDouble1 (toRaw1 P) = toRaw1 (P + P) :=
@@ -887,6 +854,7 @@ theorem rawDouble1_toRaw1 (P : E1Point) : rawDouble1 (toRaw1 P) = toRaw1 (P + P)
 @[expose] def rawSmul1 (k : ℕ) (P : Option G1AffineNat) : Option G1AffineNat :=
   k.bits.reverse.foldl (rawSmul1Step (rawNorm1 P)) none
 
+/-- Multiplying by scalar `0` in `rawSmul1` yields `none` (the point at infinity). -/
 @[simp, scoped grind =] theorem rawSmul1_zero (P : Option G1AffineNat) : rawSmul1 0 P = none := rfl
 
 private theorem foldl_rawSmul1Step (P : E1Point) (ws : List Bool) :
@@ -984,6 +952,7 @@ dec_structure encFp2Nat decFp2Nat : Fp2Nat where
 /-- Extract canonical natural-number coordinates from `Fp2`. -/
 @[expose] def Fp2.toNat (z : Fp2) : Fp2Nat := ⟨z.c0.val, z.c1.val⟩
 
+/-- Casting `z.toNat` back into `Fp2` recovers `z`. -/
 @[simp, scoped grind =] theorem Fp2Nat.toFp2_toNat (z : Fp2) : z.toNat.toFp2 = z := by
   ext <;> simp [Fp2Nat.toFp2, Fp2.toNat]
 
@@ -1010,19 +979,24 @@ dec_structure encFp2Nat decFp2Nat : Fp2Nat where
 @[expose] def fp2Norm (a : Fp2Nat) : Fp2Nat :=
   ⟨a.c0 % bls12P, a.c1 % bls12P⟩
 
+/-- Both coordinates of `fp2Sub a b` are strictly below `bls12P`. -/
 theorem fp2Sub_bounded (a b : Fp2Nat) :
     (fp2Sub a b).c0 < bls12P ∧ (fp2Sub a b).c1 < bls12P :=
   ⟨modSub_lt _ _, modSub_lt _ _⟩
 
+/-- `fp2Add` agrees with addition in `Fp2`. -/
 theorem fp2Add_toFp2 (a b : Fp2Nat) : (fp2Add a b).toFp2 = a.toFp2 + b.toFp2 := by
   ext <;> simp [fp2Add, Fp2Nat.toFp2, ZMod.natCast_mod]
 
+/-- `fp2Sub` agrees with subtraction in `Fp2`. -/
 theorem fp2Sub_toFp2 (a b : Fp2Nat) : (fp2Sub a b).toFp2 = a.toFp2 - b.toFp2 := by
   ext <;> simp [fp2Sub, Fp2Nat.toFp2]
 
+/-- `fp2Mul` agrees with multiplication in `Fp2`. -/
 theorem fp2Mul_toFp2 (a b : Fp2Nat) : (fp2Mul a b).toFp2 = a.toFp2 * b.toFp2 := by
   ext <;> simp [fp2Mul, Fp2Nat.toFp2, ZMod.natCast_mod]
 
+/-- `fp2Inv` agrees with inversion in `Fp2` on nonzero elements. -/
 theorem fp2Inv_toFp2 {a : Fp2Nat} (ha : a.toFp2 ≠ 0) : (fp2Inv a).toFp2 = a.toFp2⁻¹ := by
   have hn_ne : (((a.c0 * a.c0 + a.c1 * a.c1) % bls12P : ℕ) : Fp381) ≠ 0 := by
     rw [ZMod.natCast_mod]
@@ -1063,8 +1037,7 @@ abbrev encG2Raw : Option G2AffineNat ↪ List Bool := encSilentOption encG2Affin
 /-- Total polynomial-time decoder inverting `encG2Raw`. -/
 abbrev decG2Raw : Decoder encG2Raw := Decoder.option decG2AffineNat
 
-/-- Canonical coordinate bound `< bls12P` on all four coordinates of `Option G2AffineNat`. -/
-@[expose] def G2RawBounded : Option G2AffineNat → Prop
+private def G2RawBounded : Option G2AffineNat → Prop
   | none => True
   | some P => P.x.c0 < bls12P ∧ P.x.c1 < bls12P ∧ P.y.c0 < bls12P ∧ P.y.c1 < bls12P
 
@@ -1073,8 +1046,10 @@ abbrev decG2Raw : Decoder encG2Raw := Decoder.option decG2AffineNat
   | 0 => none
   | .some x y _ => some ⟨x.toNat, y.toNat⟩
 
+/-- `toRaw2` maps the identity point `0 : E2Point` to `none`. -/
 @[simp, scoped grind =] theorem toRaw2_zero : toRaw2 0 = none := rfl
 
+/-- `toRaw2` maps an affine point `some x y h` to `some ⟨x.toNat, y.toNat⟩`. -/
 @[simp, scoped grind =] theorem toRaw2_some (x y : Fp2) (h : E2Affine.Nonsingular x y) :
     toRaw2 (.some x y h) = some ⟨x.toNat, y.toNat⟩ := rfl
 
@@ -1108,28 +1083,25 @@ theorem toRaw2_injective : Function.Injective toRaw2 := by
         Fp2.ext (ZMod.val_injective bls12P h.2.1) (ZMod.val_injective bls12P h.2.2)
       subst hx; subst hy; rfl
 
-theorem g2RawBounded_toRaw2 (P : E2Point) : G2RawBounded (toRaw2 P) := by
+private theorem g2RawBounded_toRaw2 (P : E2Point) : G2RawBounded (toRaw2 P) := by
   cases P with
   | zero => trivial
   | some x y _ => exact ⟨ZMod.val_lt x.c0, ZMod.val_lt x.c1, ZMod.val_lt y.c0, ZMod.val_lt y.c1⟩
-
-scoped grind_pattern g2RawBounded_toRaw2 => toRaw2 P
 
 /-- Normalize `Option G2AffineNat` coordinates modulo `bls12P`. -/
 @[expose] def rawNorm2 : Option G2AffineNat → Option G2AffineNat
   | none => none
   | some P => some ⟨fp2Norm P.x, fp2Norm P.y⟩
 
-theorem g2RawBounded_rawNorm2 (P : Option G2AffineNat) : G2RawBounded (rawNorm2 P) := by
+private theorem g2RawBounded_rawNorm2 (P : Option G2AffineNat) : G2RawBounded (rawNorm2 P) := by
   cases P with
   | none => trivial
   | some P =>
     exact ⟨Nat.mod_lt _ bls12P_prime.pos, Nat.mod_lt _ bls12P_prime.pos,
       Nat.mod_lt _ bls12P_prime.pos, Nat.mod_lt _ bls12P_prime.pos⟩
 
-scoped grind_pattern g2RawBounded_rawNorm2 => rawNorm2 P
-
-theorem rawNorm2_eq_self {P : Option G2AffineNat} (h : G2RawBounded P) : rawNorm2 P = P := by
+private theorem rawNorm2_eq_self {P : Option G2AffineNat} (h : G2RawBounded P) :
+    rawNorm2 P = P := by
   cases P with
   | none => rfl
   | some P =>
@@ -1176,16 +1148,19 @@ theorem rawNorm2_eq_self {P : Option G2AffineNat} (h : G2RawBounded P) : rawNorm
 /-- Executable doubling on `Option G2AffineNat` for `E2`. -/
 @[expose] def rawDouble2 (P : Option G2AffineNat) : Option G2AffineNat := rawAdd2 P P
 
+/-- Adding `none` on the left in `rawAdd2` normalizes the right operand. -/
 @[simp, scoped grind =] theorem rawAdd2_none_left (Q : Option G2AffineNat) :
     rawAdd2 none Q = rawNorm2 Q := rfl
 
+/-- Adding `none` on the right in `rawAdd2` normalizes the left operand. -/
 @[simp, scoped grind =] theorem rawAdd2_none_right (P : Option G2AffineNat) :
     rawAdd2 P none = rawNorm2 P := by cases P <;> rfl
 
+/-- `rawDouble2` unfolds to `rawAdd2 P P`. -/
 @[simp, scoped grind =] theorem rawDouble2_eq (P : Option G2AffineNat) :
     rawDouble2 P = rawAdd2 P P := rfl
 
-theorem g2RawBounded_rawAdd2 (P Q : Option G2AffineNat) : G2RawBounded (rawAdd2 P Q) := by
+private theorem g2RawBounded_rawAdd2 (P Q : Option G2AffineNat) : G2RawBounded (rawAdd2 P Q) := by
   cases P with
   | none => exact g2RawBounded_rawNorm2 Q
   | some P =>
@@ -1198,13 +1173,11 @@ theorem g2RawBounded_rawAdd2 (P Q : Option G2AffineNat) : G2RawBounded (rawAdd2 
       · exact ⟨modSub_lt _ _, modSub_lt _ _, modSub_lt _ _, modSub_lt _ _⟩
       · exact ⟨modSub_lt _ _, modSub_lt _ _, modSub_lt _ _, modSub_lt _ _⟩
 
-scoped grind_pattern g2RawBounded_rawAdd2 => rawAdd2 P Q
-
-private theorem rawAdd2FromSlope_match {x₁ y₁ x₂ y₂ : Fp2} {lam : Fp2Nat}
+private theorem rawAdd2FromSlope_eq {x₁ y₁ x₂ y₂ : Fp2} {lam : Fp2Nat}
     (hlam : lam.toFp2 = E2Affine.slope x₁ x₂ y₁ y₂) :
     rawAdd2FromSlope x₁.toNat y₁.toNat x₂.toNat lam =
       some ⟨(E2Affine.addX x₁ x₂ (E2Affine.slope x₁ x₂ y₁ y₂)).toNat,
-            (E2Affine.addY x₁ x₂ y₁ (E2Affine.slope x₁ x₂ y₁ y₂)).toNat⟩ := by
+        (E2Affine.addY x₁ x₂ y₁ (E2Affine.slope x₁ x₂ y₁ y₂)).toNat⟩ := by
   dsimp only [rawAdd2FromSlope]
   set x3 := fp2Sub (fp2Sub (fp2Mul lam lam) x₁.toNat) x₂.toNat
   set y3 := fp2Sub (fp2Mul lam (fp2Sub x₁.toNat x3)) y₁.toNat
@@ -1217,15 +1190,13 @@ private theorem rawAdd2FromSlope_match {x₁ y₁ x₂ y₂ : Fp2} {lam : Fp2Nat
       WeierstrassCurve.Affine.addY, WeierstrassCurve.Affine.negY,
       WeierstrassCurve.Affine.negAddY, E2Affine, E2]
     ring
-  have hx3b : x3.c0 < bls12P ∧ x3.c1 < bls12P := fp2Sub_bounded _ _
-  have hy3b : y3.c0 < bls12P ∧ y3.c1 < bls12P := fp2Sub_bounded _ _
-  have hx3_eq : x3 = (E2Affine.addX x₁ x₂ (E2Affine.slope x₁ x₂ y₁ y₂)).toNat := by
-    rw [← hx3]
-    exact Fp2Nat.ext (ZMod.val_natCast_of_lt hx3b.1).symm (ZMod.val_natCast_of_lt hx3b.2).symm
-  have hy3_eq : y3 = (E2Affine.addY x₁ x₂ y₁ (E2Affine.slope x₁ x₂ y₁ y₂)).toNat := by
-    rw [← hy3]
-    exact Fp2Nat.ext (ZMod.val_natCast_of_lt hy3b.1).symm (ZMod.val_natCast_of_lt hy3b.2).symm
-  rw [hx3_eq, hy3_eq]
+  have hx3b := fp2Sub_bounded (fp2Sub (fp2Mul lam lam) x₁.toNat) x₂.toNat
+  have hy3b := fp2Sub_bounded (fp2Mul lam (fp2Sub x₁.toNat x3)) y₁.toNat
+  rw [← hx3, ← hy3]
+  congr 1
+  exact G2AffineNat.ext
+    (Fp2Nat.ext (ZMod.val_natCast_of_lt hx3b.1).symm (ZMod.val_natCast_of_lt hx3b.2).symm)
+    (Fp2Nat.ext (ZMod.val_natCast_of_lt hy3b.1).symm (ZMod.val_natCast_of_lt hy3b.2).symm)
 
 private theorem fp2Norm_toNat (z : Fp2) : fp2Norm z.toNat = z.toNat :=
   Fp2Nat.ext (Nat.mod_eq_of_lt (ZMod.val_lt z.c0)) (Nat.mod_eq_of_lt (ZMod.val_lt z.c1))
@@ -1247,82 +1218,50 @@ theorem rawAdd2_toRaw2 (P Q : E2Point) : rawAdd2 (toRaw2 P) (toRaw2 Q) = toRaw2 
       have hnegY : E2Affine.negY x₂ y₂ = -y₂ := by
         simp [WeierstrassCurve.Affine.negY, E2Affine, E2]
       have hsum_iff : fp2Add y₁.toNat y₂.toNat = ⟨0, 0⟩ ↔ y₁ = -y₂ := by
-        rw [eq_neg_iff_add_eq_zero]
-        constructor
-        · intro h
-          have h0 : (fp2Add y₁.toNat y₂.toNat).toFp2 = 0 := by rw [h]; ext <;> simp [Fp2Nat.toFp2]
-          simpa [fp2Add_toFp2] using h0
-        · intro h
-          have h0 : (fp2Add y₁.toNat y₂.toNat).toFp2 = 0 := by simpa [fp2Add_toFp2] using h
-          have hc0 := congrArg Fp2.c0 h0
-          have hc1 := congrArg Fp2.c1 h0
-          have hb0 : (fp2Add y₁.toNat y₂.toNat).c0 < bls12P := Nat.mod_lt _ bls12P_prime.pos
-          have hb1 : (fp2Add y₁.toNat y₂.toNat).c1 < bls12P := Nat.mod_lt _ bls12P_prime.pos
-          exact Fp2Nat.ext
-            (by rw [← ZMod.val_natCast_of_lt hb0]; simpa [Fp2Nat.toFp2] using congrArg ZMod.val hc0)
-            (by rw [← ZMod.val_natCast_of_lt hb1]; simpa [Fp2Nat.toFp2] using congrArg ZMod.val hc1)
+        rw [eq_neg_iff_add_eq_zero, Fp2.ext_iff, Fp2Nat.ext_iff]
+        simp only [fp2Add, Fp2.toNat, Fp2.add_c0, Fp2.add_c1, Fp2.zero_c0, Fp2.zero_c1,
+          ← Nat.dvd_iff_mod_eq_zero, ← ZMod.natCast_eq_zero_iff, Nat.cast_add,
+          ZMod.natCast_zmod_val]
       have hxeq_iff : x₁.toNat = x₂.toNat ↔ x₁ = x₂ :=
         ⟨fun h => by rw [← Fp2Nat.toFp2_toNat x₁, ← Fp2Nat.toFp2_toNat x₂, h],
          fun h => h ▸ rfl⟩
       by_cases hxeq : x₁ = x₂
       · have hxeq_n : x₁.toNat = x₂.toNat := hxeq_iff.mpr hxeq
         by_cases hyeq : y₁ = -y₂
-        · have hy0 : fp2Add y₁.toNat y₂.toNat = ⟨0, 0⟩ := hsum_iff.mpr hyeq
-          have hadd0 :
-              (WeierstrassCurve.Affine.Point.some x₁ y₁ h₁ : E2Point) +
-                .some x₂ y₂ h₂ = 0 :=
-            WeierstrassCurve.Affine.Point.add_of_Y_eq hxeq (by rwa [hnegY])
-          rw [hadd0, toRaw2_zero]
-          simp [rawAdd2, rawAdd2Affine, fp2Norm_toNat, hxeq_n, hy0]
+        · rw [WeierstrassCurve.Affine.Point.add_of_Y_eq hxeq (by rwa [hnegY]), toRaw2_zero]
+          simp [rawAdd2, rawAdd2Affine, fp2Norm_toNat, hxeq_n, hsum_iff.mpr hyeq]
         · have hyne : fp2Add y₁.toNat y₂.toNat ≠ ⟨0, 0⟩ := fun h => hyeq (hsum_iff.mp h)
-          have hxy : ¬(x₁ = x₂ ∧ y₁ = E2Affine.negY x₂ y₂) := fun h => hyeq (hnegY ▸ h.2)
-          rw [WeierstrassCurve.Affine.Point.add_some hxy]
+          rw [WeierstrassCurve.Affine.Point.add_some fun h => hyeq (hnegY ▸ h.2)]
           have hy12 : y₁ = y₂ :=
             WeierstrassCurve.Affine.Y_eq_of_Y_ne h₁.1 h₂.1 hxeq (by rwa [hnegY])
+          have h2 : (Fp2Nat.mk 2 0).toFp2 = 2 := by ext <;> simp [Fp2Nat.toFp2]
+          have h3 : (Fp2Nat.mk 3 0).toFp2 = 3 := by ext <;> simp [Fp2Nat.toFp2]
           have h2y_ne : (fp2Mul ⟨2, 0⟩ y₁.toNat).toFp2 ≠ 0 := by
             intro h0
-            rw [fp2Mul_toFp2, Fp2Nat.toFp2_toNat] at h0
-            have h2y : y₁ + y₁ = 0 := by
-              have h2 : (⟨(2 : Fp381), 0⟩ : Fp2) = 2 := by ext <;> simp
-              rw [Fp2Nat.toFp2] at h0
-              have : (2 : Fp2) * y₁ = 0 := by simpa [h2] using h0
-              linear_combination this
-            exact hyeq (by rw [← hy12]; exact eq_neg_of_add_eq_zero_left h2y)
-          have hslope : E2Affine.slope x₁ x₂ y₁ y₂ = (3 * x₁ ^ 2) / (2 * y₁) := by
-            rw [WeierstrassCurve.Affine.slope_of_Y_ne hxeq (by rwa [hnegY])]
-            simp only [WeierstrassCurve.Affine.negY, E2Affine, E2, zero_mul, mul_zero,
-              add_zero, sub_zero, sub_neg_eq_add, two_mul]
+            rw [fp2Mul_toFp2, h2, Fp2Nat.toFp2_toNat] at h0
+            have h2y : y₁ + y₁ = 0 := by linear_combination h0
+            exact hyeq (hy12 ▸ eq_neg_of_add_eq_zero_left h2y)
           have hlam : (rawDouble2Slope x₁.toNat y₁.toNat).toFp2 = E2Affine.slope x₁ x₂ y₁ y₂ := by
+            rw [WeierstrassCurve.Affine.slope_of_Y_ne hxeq (by rwa [hnegY])]
             simp only [rawDouble2Slope, fp2Mul_toFp2, fp2Inv_toFp2 h2y_ne, Fp2Nat.toFp2_toNat,
-              hslope, div_eq_mul_inv]
-            have h3 : (Fp2Nat.mk 3 0).toFp2 = 3 := by ext <;> simp [Fp2Nat.toFp2]
-            have h2 : (Fp2Nat.mk 2 0).toFp2 = 2 := by ext <;> simp [Fp2Nat.toFp2]
-            rw [h3, h2, sq]
-          have hstep :
-              rawAdd2 (toRaw2 (.some x₁ y₁ h₁)) (toRaw2 (.some x₂ y₂ h₂)) =
-                rawAdd2FromSlope x₁.toNat y₁.toNat x₂.toNat
-                  (rawDouble2Slope x₁.toNat y₁.toNat) := by
-            simp only [toRaw2_some, rawAdd2, rawAdd2Affine, fp2Norm_toNat, beq_iff_eq, hxeq_n,
-              ↓reduceIte, hyne]
-          rw [hstep, toRaw2_some, rawAdd2FromSlope_match hlam]
+              h3, h2, WeierstrassCurve.Affine.negY, E2Affine, E2, zero_mul, mul_zero, add_zero,
+              sub_zero, sub_neg_eq_add, two_mul, div_eq_mul_inv]
+            ring
+          simp only [toRaw2_some, rawAdd2, rawAdd2Affine, fp2Norm_toNat]
+          rw [ite_eq_left (beq_iff_eq.mpr hxeq_n), ite_eq_right (by simp [hyne])]
+          exact rawAdd2FromSlope_eq hlam
       · have hxne_n : x₁.toNat ≠ x₂.toNat := fun h => hxeq (hxeq_iff.mp h)
-        have hxy : ¬(x₁ = x₂ ∧ y₁ = E2Affine.negY x₂ y₂) := fun h => hxeq h.1
-        rw [WeierstrassCurve.Affine.Point.add_some hxy]
+        rw [WeierstrassCurve.Affine.Point.add_some fun h => hxeq h.1]
         have hden_ne : (fp2Sub x₁.toNat x₂.toNat).toFp2 ≠ 0 := by
           rw [fp2Sub_toFp2, Fp2Nat.toFp2_toNat, Fp2Nat.toFp2_toNat, sub_ne_zero]
           exact hxeq
-        have hlam :
-            (rawSecant2Slope x₁.toNat y₁.toNat x₂.toNat y₂.toNat).toFp2 =
-              E2Affine.slope x₁ x₂ y₁ y₂ := by
+        have hlam : (rawSecant2Slope x₁.toNat y₁.toNat x₂.toNat y₂.toNat).toFp2 =
+            E2Affine.slope x₁ x₂ y₁ y₂ := by
           simp only [rawSecant2Slope, fp2Mul_toFp2, fp2Inv_toFp2 hden_ne, fp2Sub_toFp2,
             Fp2Nat.toFp2_toNat, WeierstrassCurve.Affine.slope_of_X_ne hxeq, div_eq_mul_inv]
-        have hstep :
-            rawAdd2 (toRaw2 (.some x₁ y₁ h₁)) (toRaw2 (.some x₂ y₂ h₂)) =
-              rawAdd2FromSlope x₁.toNat y₁.toNat x₂.toNat
-                (rawSecant2Slope x₁.toNat y₁.toNat x₂.toNat y₂.toNat) := by
-          simp only [toRaw2_some, rawAdd2, rawAdd2Affine, fp2Norm_toNat, beq_iff_eq, hxne_n,
-            ↓reduceIte]
-        rw [hstep, toRaw2_some, rawAdd2FromSlope_match hlam]
+        simp only [toRaw2_some, rawAdd2, rawAdd2Affine, fp2Norm_toNat, beq_iff_eq, hxne_n,
+          ↓reduceIte]
+        exact rawAdd2FromSlope_eq hlam
 
 /-- `rawDouble2` agrees with point doubling on `E2`. -/
 theorem rawDouble2_toRaw2 (P : E2Point) : rawDouble2 (toRaw2 P) = toRaw2 (P + P) :=
@@ -1337,6 +1276,7 @@ theorem rawDouble2_toRaw2 (P : E2Point) : rawDouble2 (toRaw2 P) = toRaw2 (P + P)
 @[expose] def rawSmul2 (k : ℕ) (P : Option G2AffineNat) : Option G2AffineNat :=
   k.bits.reverse.foldl (rawSmul2Step (rawNorm2 P)) none
 
+/-- Multiplying by scalar `0` in `rawSmul2` yields `none` (the point at infinity). -/
 @[simp, scoped grind =] theorem rawSmul2_zero (P : Option G2AffineNat) : rawSmul2 0 P = none := rfl
 
 private theorem foldl_rawSmul2Step (P : E2Point) (ws : List Bool) :
@@ -1466,7 +1406,10 @@ instance : Module (ZMod bls12R) G2Subgroup := AddCommMonoid.zmodModule nsmul_bls
 /-- Canonical generator of `G2Subgroup`. -/
 @[expose] def g2Generator : G2Subgroup := ⟨G2, AddSubgroup.mem_zmultiples G2⟩
 
+/-- `g1Generator` is nonzero in `G1Subgroup`. -/
 theorem g1Generator_ne_zero : g1Generator ≠ 0 := fun h => G1_ne_zero (congrArg Subtype.val h)
+
+/-- `g2Generator` is nonzero in `G2Subgroup`. -/
 theorem g2Generator_ne_zero : g2Generator ≠ 0 := fun h => G2_ne_zero (congrArg Subtype.val h)
 
 /-- Canonical bit-string encoding of `G1Subgroup` elements via `encG1Raw`. -/
@@ -1475,9 +1418,11 @@ theorem g2Generator_ne_zero : g2Generator ≠ 0 := fun h => G2_ne_zero (congrArg
 /-- Canonical bit-string encoding of `G2Subgroup` elements via `encG2Raw`. -/
 @[expose] def encodeG2 (_ : Unit) (P : G2Subgroup) : List Bool := encG2Raw (toRaw2 P.val)
 
+/-- `encodeG1` is injective on `G1Subgroup`. -/
 theorem encodeG1_injective (d : Unit) : Function.Injective (encodeG1 d) :=
   fun _ _ h => Subtype.ext (toRaw1_injective (encG1Raw.injective h))
 
+/-- `encodeG2` is injective on `G2Subgroup`. -/
 theorem encodeG2_injective (d : Unit) : Function.Injective (encodeG2 d) :=
   fun _ _ h => Subtype.ext (toRaw2_injective (encG2Raw.injective h))
 
@@ -1497,19 +1442,23 @@ theorem encodeG2_injective (d : Unit) : Function.Injective (encodeG2 d) :=
 @[expose] def wordSmul2 : Unit × ℕ × List Bool → List Bool
   | (_, a, w) => encG2Raw (rawSmul2 a (decG2Raw.decode w))
 
+/-- `wordAdd1` implements `G1Subgroup` addition on encoded bit-strings. -/
 theorem wordAdd1_encode (d : Unit) (x y : G1Subgroup) :
     wordAdd1 (d, encodeG1 d x, encodeG1 d y) = encodeG1 d (x + y) := by
   simp only [wordAdd1, encodeG1, decG1Raw.decode_enc, AddSubgroup.coe_add, rawAdd1_toRaw1]
 
+/-- `wordSmul1` implements `ZMod bls12R`-scalar multiplication on encoded `G1Subgroup` elements. -/
 theorem wordSmul1_encode (d : Unit) (a : ℕ) (x : G1Subgroup) :
     wordSmul1 (d, a, encodeG1 d x) = encodeG1 d ((a : ZMod bls12R) • x) := by
   rw [Nat.cast_smul_eq_nsmul]
   simp only [wordSmul1, encodeG1, decG1Raw.decode_enc, AddSubgroup.coe_nsmul, rawSmul1_toRaw1]
 
+/-- `wordAdd2` implements `G2Subgroup` addition on encoded bit-strings. -/
 theorem wordAdd2_encode (d : Unit) (x y : G2Subgroup) :
     wordAdd2 (d, encodeG2 d x, encodeG2 d y) = encodeG2 d (x + y) := by
   simp only [wordAdd2, encodeG2, decG2Raw.decode_enc, AddSubgroup.coe_add, rawAdd2_toRaw2]
 
+/-- `wordSmul2` implements `ZMod bls12R`-scalar multiplication on encoded `G2Subgroup` elements. -/
 theorem wordSmul2_encode (d : Unit) (a : ℕ) (x : G2Subgroup) :
     wordSmul2 (d, a, encodeG2 d x) = encodeG2 d ((a : ZMod bls12R) • x) := by
   rw [Nat.cast_smul_eq_nsmul]
@@ -1850,12 +1799,8 @@ abbrev bls12G2Companion : bls12G1GroupFamily.Companion where
   computableInPolyTime_add := computableInPolyTime_wordAdd2
   computableInPolyTime_smul := computableInPolyTime_wordSmul2
 
-/-- BLS12-381 `G₂` (`G2Subgroup`) viewed as its own `PrimeOrderGroupFamily`. -/
-abbrev bls12G2GroupFamily : Cslib.Crypto.PrimeOrderGroupFamily :=
-  bls12G2Companion.toFamily
-
 /-- `ZMod bls12R`-module instance on any companion of `bls12G1GroupFamily`. -/
-instance (GT : bls12G1GroupFamily.Companion) : Module (ZMod bls12R) (GT.Carrier ()) :=
+local instance (GT : bls12G1GroupFamily.Companion) : Module (ZMod bls12R) (GT.Carrier ()) :=
   GT.module ()
 
 /-- Package the concrete BLS12-381 source groups `bls12G1GroupFamily` and `bls12G2Companion` into

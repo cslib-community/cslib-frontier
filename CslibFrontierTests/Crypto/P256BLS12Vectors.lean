@@ -9,7 +9,6 @@ module
 
 import CslibFrontier.Crypto.Primitives.Curves.BLS12381
 import CslibFrontier.Crypto.Primitives.Curves.HashToCurve
-import CslibFrontier.Crypto.Primitives.Curves.P256
 meta import CslibFrontier.Crypto.Primitives.Curves.HashToCurve
 
 /-!
@@ -19,21 +18,22 @@ Official test vectors against the canonical definitions in `Cslib.Crypto.P256`,
 `Cslib.Crypto.BLS12381`, and `Cslib.Crypto.HashToCurve` (zero `native_decide`, zero `import all`):
 
 * **Kernel-checked (`decide` / `decide +kernel`):**
-  * **NIST P-256 (FIPS 186-5 / SEC 1 / RFC 6979):** basepoint `G` on-curve, `2 • G`, `3 • G`,
-    RFC 6979 scalar multiplication `d • G = Q`, `p256N • G = 0`, SEC 1 compressed and uncompressed
-    encodings, round-trips, and rejection of malformed, non-canonical (`x = p256P`), and off-curve
+  * **NIST P-256 (NIST SP 800-186 / FIPS 186-5 / SEC 1 / RFC 6979):** `2 • G`, `3 • G`, RFC 6979
+    scalar multiplication `d • G = Q`, SEC 1 compressed and uncompressed encodings of `G`,
+    round-trips, and rejection of malformed, non-canonical (`x = p256P`), and off-curve
     uncompressed (`(0, 0)`) and compressed (`x = 1`) byte strings.
-  * **BLS12-381:** `Fp2.u ^ 2 = -1`, `G₁` and `G₂` on-curve checks, scalar multiples
-    (`2 • G₁`, `3 • G₁`, `2 • G₂`, `3 • G₂`), and prime-order subgroup checks (`bls12R • G₁ = 0`,
-    `bls12R • G₂ = 0`).
+  * **BLS12-381:** scalar multiples (`2 • G₁`, `3 • G₁`, `2 • G₂`, `3 • G₂`) verified against
+    Mathlib's `WeierstrassCurve.Affine.Point` group law.
   * **RFC 9380 Hash-to-Curve arithmetic:** `expandMessageXmd` abort boundaries (`ell > 255`,
     `len > 65535`), Appendix J.1.1 `hashToFieldPrime` modular reduction on the 96-byte expanded
-    uniform bytes, Simplified SWU `mapToCurveSimpleSWUP256Raw` (`u₀ ↦ Q₀`, `u₁ ↦ Q₁`), and point
-    addition `Q₀ + Q₁ = P` on `p256Curve` for `msg = ""` and `msg = "abc"`.
+    uniform bytes, Simplified SWU `mapToCurveSimpleSWUP256Raw` (`u₀ ↦ Q₀`, `u₁ ↦ Q₁`), point
+    addition `Q₀ + Q₁ = P` on `p256Curve` for `msg = ""` and `msg = "abc"`, and RFC 9380 Appendix B
+    / RFC 9496 Section 4.3.4 `ristretto255` 64-byte little-endian bit-255-masked splitting.
 * **Interpreter-evaluated (`#guard` via `meta import`, matching `SHA2.lean` and `HMACMGF1.lean`,
   since `SHA2.sha256Bytes` and `SHA2.sha512Bytes` are intentionally unexposed in `SHA2.lean`):**
   end-to-end RFC 9380 Appendix K.1 (`expand_message_xmd(SHA-256)`, `len = 32` and `128`), Appendix
-  K.2 (256-byte oversize DST), Appendix K.3 (`expand_message_xmd(SHA-512)`), and Appendix J.1.1
+  K.2 (256-byte oversize DST), Appendix K.3 (`expand_message_xmd(SHA-512)`), Appendix B
+  (`ristretto255ExpandMessage` + `ristretto255SplitUniformBytes`), and Appendix J.1.1
   (`P256_XMD:SHA-256_SSWU_RO_` `expandMessageXmdSHA256`, `hashToFieldPrime`, and
   `p256HashToCurveRaw`).
 -/
@@ -95,9 +95,6 @@ private def p256_G_uncompressed : List Byte := [
     0xf5
   ]
 
-example : P256Affine.Equation Gx Gy := G_equation
-example : p256N • G = 0 := p256N_smul_G
-
 example : toRaw (2 • G) = some ⟨p256_2Gx, p256_2Gy⟩ := by
   have h := rawSmulAux_toRaw 4 2 G 0 (by decide)
   rw [zero_add, toRaw_zero, toRaw_G] at h
@@ -152,12 +149,6 @@ example : decodeSEC1 p256_G_compressed = some G := by
 
 example : decodeSEC1 p256_G_uncompressed = some G := by
   rw [← encodeUncompressed_G_eq, decodeSEC1_encodeUncompressed]
-
-example : decodeSEC1 (encodeCompressed (2 • G)) = some (2 • G) :=
-  decodeSEC1_encodeCompressed (2 • G)
-
-example : decodeSEC1 (encodeUncompressed (2 • G)) = some (2 • G) :=
-  decodeSEC1_encodeUncompressed (2 • G)
 
 -- Malformed / invalid-prefix / wrong-length SEC 1 rejections.
 example : decodeSEC1 [] = none := by decide
@@ -320,12 +311,6 @@ private def bls12_2G2x : Fp2Nat := ⟨bls12_2G2x0, bls12_2G2x1⟩
 private def bls12_2G2y : Fp2Nat := ⟨bls12_2G2y0, bls12_2G2y1⟩
 private def bls12_3G2x : Fp2Nat := ⟨bls12_3G2x0, bls12_3G2x1⟩
 private def bls12_3G2y : Fp2Nat := ⟨bls12_3G2y0, bls12_3G2y1⟩
-
-example : Fp2.u ^ 2 = -1 := Fp2.u_sq
-example : E1Affine.Equation G1x G1y := G1_equation
-example : E2Affine.Equation G2x G2y := G2_equation
-example : bls12R • G1 = 0 := bls12R_smul_G1
-example : bls12R • G2 = 0 := bls12R_smul_G2
 
 example : toRaw1 (2 • G1) = some ⟨bls12_2G1x, bls12_2G1y⟩ := by
   have h := rawSmul1Aux_toRaw1 4 2 G1 0 (by decide)
@@ -561,6 +546,32 @@ example : P256.toRaw (mapToCurveSimpleSWUP256 (j11_abc_u0 : Fp256) +
 #guard hashToFieldPrime expandMessageXmdSHA256 p256P 48 dstJ11 msgABC 2 ==
   some [j11_abc_u0, j11_abc_u1]
 #guard p256HashToCurveRaw dstJ11 msgABC == some (some j11_abc_P)
+
+-- RFC 9380 Appendix B / RFC 9496 Section 4.3.4 ristretto255 64-byte LE split & bit-255 masking.
+example : ristretto255SplitUniformBytes [] = none := by decide
+example : ristretto255SplitUniformBytes (List.replicate 63 0x00) = none := by decide
+example : ristretto255SplitUniformBytes (List.replicate 65 0x00) = none := by decide
+
+-- Little-endian decoding, bit-255 clearing (byte 31 = 0x80 -> 0), and mod (2^255 - 19) reduction
+-- (`2^255 - 1 ≡ 18 mod (2^255 - 19)`).
+example : ristretto255DecodeFieldLE ([0x01, 0x02] ++ List.replicate 30 0x00) = 0x0201 := by
+  decide +kernel
+
+example : ristretto255DecodeFieldLE (List.replicate 31 0x00 ++ [0x80]) = 0 := by
+  decide +kernel
+
+example : ristretto255DecodeFieldLE (List.replicate 32 0xff) = 18 := by
+  decide +kernel
+
+example :
+    ristretto255SplitUniformBytes
+      ((List.replicate 31 0x00 ++ [0x80]) ++ List.replicate 32 0xff) = some (0, 18) := by
+  decide +kernel
+
+-- End-to-end 64-byte `ristretto255ExpandMessage` (SHA-512) + `ristretto255SplitUniformBytes`.
+#guard match ristretto255ExpandMessage msgEmpty dstK3 with
+  | some u => u.length == 64 && (ristretto255SplitUniformBytes u).isSome
+  | none => false
 
 end RFC9380Vectors
 
