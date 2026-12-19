@@ -13,6 +13,7 @@ import CslibFrontier.Probability.PMF.SqrtExpect
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.UniformRelabel
+import Mathlib.Algebra.Order.Chebyshev
 
 /-!
 # Quantitative Order-1 (`iM < iW`) and Order-2 (`iW < iM`) Forking Bounds for Proxy Signatures
@@ -42,6 +43,17 @@ open Cslib.Crypto.DecodablePrimeOrderGroupFamily Cslib.Probability
 open Cslib.Crypto.Protocols.ROMSignature Turing.MultiTapeTM
 
 /-! ### Order 1 (`iM < iW`, `eM ≠ 0`) single-step forking -/
+
+private theorem fin_sum_sqrt_le {Q : ℕ} (f : Fin Q → ℝ) (hf : ∀ i, 0 ≤ f i) :
+    ∑ i : Fin Q, √(f i) ≤ √((Q : ℝ) * ∑ i : Fin Q, f i) := by
+  refine Real.le_sqrt_of_sq_le ?_
+  calc (∑ i : Fin Q, √(f i)) ^ 2
+      ≤ (Finset.univ : Finset (Fin Q)).card * ∑ i : Fin Q, (√(f i)) ^ 2 :=
+        sq_sum_le_card_mul_sum_sq
+    _ = (Q : ℝ) * ∑ i : Fin Q, f i := by
+        simp only [Finset.card_fin]
+        congr 1
+        exact Finset.sum_congr rfl fun i _ => Real.sq_sqrt (hf i)
 
 private noncomputable def algE1 (ctx : ForkCtx) (s : ProxySample ctx.F ctx.d ctx.m)
     (gM : Fin ctx.Q) (_ : Unit) (h : Fin ctx.Q → BitString ctx.m) : Option (Fin ctx.Q) × Unit :=

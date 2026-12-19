@@ -75,7 +75,6 @@ namespace Cslib.Crypto
 
 open scoped NNReal ENNReal
 open Cslib.Crypto.ProxySignature Cslib.Crypto.ProxySignature.Internal
-open Cslib.Crypto.ProxySignature.Internal.ForkCtx
 open Cslib.Crypto.PrimeOrderGroupFamily Cslib.Probability
 open Cslib.Crypto.Protocols.ROMSignature Turing.MultiTapeTM
 
@@ -98,14 +97,6 @@ private theorem tsum_toReal_mul_add_mul {α : Type*} (μ : PMF α) (a b : ℝ) {
   have hfun : (fun s => (μ s).toReal * (a * f s + b * g s)) =
       fun s => a * ((μ s).toReal * f s) + b * ((μ s).toReal * g s) := funext fun _ => by ring
   rw [hfun, (hf.mul_left a).tsum_add (hg.mul_left b), tsum_mul_left, tsum_mul_left]
-
-private theorem tsum_toReal_mul_const_add {α : Type*} (μ : PMF α) (c a : ℝ) {f : α → ℝ}
-    (hf : Summable fun s => (μ s).toReal * f s) :
-    (∑' s, (μ s).toReal * (c + a * f s)) = c + a * (∑' s, (μ s).toReal * f s) := by
-  have h1 : Summable fun s => (μ s).toReal * (1 : ℝ) := by
-    simpa only [mul_one] using Probability.PMF.summable_toReal μ
-  simpa only [mul_one, Probability.PMF.tsum_toReal] using
-    tsum_toReal_mul_add_mul μ c a h1 hf
 
 private noncomputable def proxySampleLaw (ctx : ForkCtx) :
     PMF (ProxySample ctx.F ctx.d ctx.m) :=
@@ -132,15 +123,7 @@ private theorem mem_support_proxySampleLaw {ctx : ForkCtx}
 private theorem uniformList_one_bind_headD {α : Type*} (f : Bool → PMF α) :
     (BitString.uniformList 1).bind (fun bits => f (bits.headD false)) =
       (PMF.uniformOfFintype Bool).bind f := by
-  have heval : (BitString.uniformList 1).map (fun l => l.headD false) =
-      PMF.uniformOfFintype Bool := by
-    rw [BitString.uniformList, PMF.map_comp]
-    have heq : ((fun l : List Bool => l.headD false) ∘ List.ofFn (n := 1)) =
-        fun b : BitString 1 => b 0 := funext fun b => by simp [List.headD]
-    rw [heq, ← Probability.PMF.pi_uniformOfFintype]
-    exact Probability.PMF.pi_map_eval (fun _ => PMF.uniformOfFintype Bool) 0
-  rw [← heval, PMF.bind_map]
-  rfl
+  simp [BitString.uniformList_succ, BitString.uniformList_zero]
 
 private theorem sum_fin_dyadic_hit {Q : ℕ} (ctx : ForkCtx) (xO : ZMod (ctx.F.order ctx.d))
     (p : ℕ → ProbComp (List Bool)) :
@@ -278,7 +261,7 @@ private theorem proxySampleLaw_ideal_lower_bounds (ctx : ForkCtx) :
         6 * (ctx.Q : ℝ) * wAdv := by
   intro wAdv
   let D := Probability.dyadicSize ctx.Q
-  have hQ2 : 2 ≤ ctx.Q := by grind
+  have hQ2 := ctx.two_le_Q
   have hQpos : (0 : ℝ) < ctx.Q := by exact_mod_cast (by omega : 0 < ctx.Q)
   have h2D_le : (2 * D : ℝ) ≤ 6 * ctx.Q := by
     have hd : D ≤ 2 * (ctx.Q + 1) := Probability.dyadicSize_le ctx.Q
@@ -354,7 +337,7 @@ private theorem tsum_nested_sqrt_e2_le {α : Type*} (μ : PMF α) (Q : ℕ) {m :
   have hs_b := summable_toReal_mul_le μ (f := fun s => √((Q : ℝ) * ∑ gW : Fin Q, wE2 s gW))
     (C := Q) (fun _ => Real.sqrt_nonneg _) fun s =>
       (Real.sqrt_le_sqrt (hmidB s)).trans_eq (Real.sqrt_sq (Nat.cast_nonneg _))
-  rw [tsum_toReal_mul_const_add μ _ _ hs_b] at houter
+  rw [Probability.PMF.tsum_toReal_mul_affine μ _ _ hs_b] at houter
   rw [show (fun s => (μ s).toReal * ((Q : ℝ) * ∑ gW : Fin Q, wE2 s gW)) =
       fun s => (Q : ℝ) * ((μ s).toReal * ∑ gW : Fin Q, wE2 s gW) from funext fun _ => by ring,
     tsum_mul_left] at hinner
@@ -395,7 +378,7 @@ private theorem tsum_wonProb_proxySample_le (ctx : ForkCtx) (hm : 2 ^ ctx.m ≤ 
     have hs12 : Summable fun s => (μ s).toReal * (c0 + (ctx.Q : ℝ) * √(ctx.winE1 s)) :=
       (((Probability.PMF.summable_toReal μ).mul_right c0).add (hs2.mul_left _)).congr
         fun _ => by ring
-    simpa only [one_mul, tsum_toReal_mul_const_add μ c0 (ctx.Q : ℝ) hs2] using
+    simpa only [one_mul, Probability.PMF.tsum_toReal_mul_affine μ c0 (ctx.Q : ℝ) hs2] using
       tsum_toReal_mul_add_mul μ 1 1 hs12 hs3
   have hlower := proxySampleLaw_ideal_lower_bounds ctx
   have he1 : ∑' s, (μ s).toReal * √(ctx.winE1 s) ≤ √(6 * wAdv) :=

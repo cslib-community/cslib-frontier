@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Crypto.Computational.ProxySignature.Security.Adversary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Tactic.ENNRealToReal
-import Mathlib.Algebra.Order.Chebyshev
 
 /-!
 # Shared Context, Extraction Algebra, and Query-Order Partition for Proxy-Signature Forking
@@ -24,9 +24,9 @@ Internal Layer-A foundation under `Cslib.Crypto.ProxySignature.Internal` shared 
   uniform answer-tape distribution.
 * `extractE1_smul_eq`, `extractInner_smul_eq`, `extractE2_smul_eq`: discrete-logarithm extraction
   algebra for both query orders.
-* `listOfFn_splice_words`, `of_onTapes_isSome`, `toReal_map_le_fork`, `typedProxy_fork_pair_eq`,
-  `fin_sum_sqrt_le`: answer-tape splicing, direct `Probability.Forking.le_add_sqrt_fork` bridge,
-  unified two-run transcript alignment, and Cauchy–Schwarz helpers.
+* `listOfFn_splice_words`, `of_onTapes_isSome`, `toReal_map_le_fork`, `typedProxy_fork_pair_eq`:
+  answer-tape splicing, direct `Probability.Forking.le_add_sqrt_fork` bridge, and unified two-run
+  transcript alignment.
 * `order1HitAt`, `order2HitAt`, `prob_typedProxy_won_le`: three-way query-order partition.
 
 ## Main definitions
@@ -107,8 +107,6 @@ namespace ForkCtx
 
 /-- The answer budget `ctx.Q` is always at least `2`. -/
 theorem two_le_Q (ctx : ForkCtx) : 2 ≤ ctx.Q := Nat.le_add_left 2 ctx.budget
-
-scoped grind_pattern two_le_Q => ctx.Q
 
 /-- Decoded typed forger corresponding to `ctx.machine` at `(c, e, keyC, keyD, n)`. -/
 @[expose] noncomputable def forger (ctx : ForkCtx) :
@@ -219,27 +217,15 @@ private theorem ofBits_listOfFn_injective {m : ℕ} :
     Function.Injective (fun c : BitString m => ofBits (List.ofFn c)) :=
   fun _ _ h => List.ofFn_injective (ofBits_injective_of_length_eq (by simp) h)
 
-/-- Any `m`-bit string decodes under `ofBits` to a natural number strictly below `2 ^ m`. -/
-theorem ofBits_listOfFn_lt {m : ℕ} (c : BitString m) : ofBits (List.ofFn c) < 2 ^ m := by
+private theorem ofBits_listOfFn_lt {m : ℕ} (c : BitString m) : ofBits (List.ofFn c) < 2 ^ m := by
   simpa only [List.length_ofFn] using ofBits_lt_two_pow (List.ofFn c)
-
-scoped grind_pattern ofBits_listOfFn_lt => ofBits (List.ofFn c)
-
-/-- The all-false `m`-bit list decodes to `0` under `ofBits`. -/
-@[simp]
-theorem ofBits_replicate_false (m : ℕ) : ofBits (List.replicate m false) = 0 := by
-  induction m with
-  | zero => simp [ofBits]
-  | succ k ih =>
-    rw [List.replicate_succ, ofBits, List.foldr_cons, Nat.bit_false]
-    exact Nat.mul_eq_zero.2 (Or.inr ih)
 
 private theorem zmod_ofBits_ne (F : DecodablePrimeOrderGroupFamily) {d : F.Desc} {m : ℕ}
     (hm : 2 ^ m ≤ F.order d) {a b : BitString m} (hab : a ≠ b) :
     (ofBits (List.ofFn a) : ZMod (F.order d)) ≠ ofBits (List.ofFn b) := by
   intro heq
-  have ha : ofBits (List.ofFn a) < F.order d := by grind
-  have hb : ofBits (List.ofFn b) < F.order d := by grind
+  have ha : ofBits (List.ofFn a) < F.order d := (ofBits_listOfFn_lt a).trans_le hm
+  have hb : ofBits (List.ofFn b) < F.order d := (ofBits_listOfFn_lt b).trans_le hm
   have hval := congrArg ZMod.val heq
   rw [ZMod.val_natCast_of_lt ha, ZMod.val_natCast_of_lt hb] at hval
   exact hab (ofBits_listOfFn_injective hval)
@@ -247,7 +233,7 @@ private theorem zmod_ofBits_ne (F : DecodablePrimeOrderGroupFamily) {d : F.Desc}
 private theorem zmod_ofBits_ne_zero (F : DecodablePrimeOrderGroupFamily) {d : F.Desc} {m : ℕ}
     (hm : 2 ^ m ≤ F.order d) {e : BitString m} (he : e ≠ fun _ => false) :
     (ofBits (List.ofFn e) : ZMod (F.order d)) ≠ 0 := by
-  simpa using zmod_ofBits_ne F hm he
+  simpa [ofBits_replicate_false] using zmod_ofBits_ne F hm he
 
 private theorem extractNat_smul_eq (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     {c₁ c₂ s₁ s₂ : List Bool} {x : F.Carrier d}
@@ -338,13 +324,9 @@ theorem extractE2_smul_eq (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) {m :
   rw [sub_smul, h₁, h₂, sub_smul]
   abel
 
-/-! ### Shared list-splicing, forking, transcript-alignment, and Cauchy–Schwarz helpers -/
+/-! ### Shared list-splicing, forking, and transcript-alignment helpers -/
 
-/-- Indexing into `List.ofFn h` via `List.getD` at a `Fin q` index returns `h i`. -/
-@[scoped grind =]
-theorem listOfFn_getD_eq {H : Type} {q : ℕ} (h : Fin q → H) (default : H) (i : Fin q) :
-    (List.ofFn h).getD i.val default = h i := by
-  simp [List.getD_eq_getElem?_getD, i.isLt]
+attribute [local grind =] List.getD_ofFn
 
 /-- Splicing the `take j` prefix and `drop j` suffix of word-encoded answer tapes matches
 `List.ofFn` of the piecewise spliced tape. -/
@@ -446,18 +428,6 @@ theorem typedProxy_fork_pair_eq (ctx : ForkCtx) (s : ProxySample ctx.F ctx.d ctx
   · rw [hwK.1, hwK.2.2, hmR.2.2.2, ← hcW₂', ← hcM₂']
     exact hv₂
 
-/-- Finite Cauchy–Schwarz inequality for square roots: `∑ i : Fin Q, √(f i) ≤ √(Q * ∑ i, f i)`. -/
-theorem fin_sum_sqrt_le {Q : ℕ} (f : Fin Q → ℝ) (hf : ∀ i, 0 ≤ f i) :
-    ∑ i : Fin Q, √(f i) ≤ √((Q : ℝ) * ∑ i : Fin Q, f i) := by
-  refine Real.le_sqrt_of_sq_le ?_
-  calc (∑ i : Fin Q, √(f i)) ^ 2
-      ≤ (Finset.univ : Finset (Fin Q)).card * ∑ i : Fin Q, (√(f i)) ^ 2 :=
-        sq_sum_le_card_mul_sum_sq
-    _ = (Q : ℝ) * ∑ i : Fin Q, f i := by
-        simp only [Finset.card_fin]
-        congr 1
-        exact Finset.sum_congr rfl fun i _ => Real.sq_sqrt (hf i)
-
 /-! ### Query-order partition (`E₀`, `E₁`, `E₂`) -/
 
 private def zeroQueryHit {q m : ℕ} (h : Fin q → BitString m) : Bool :=
@@ -491,7 +461,7 @@ private theorem typedProxy_won_cases (ctx : ForkCtx) (s : ProxySample ctx.F ctx.
   have hiMq : iM < ctx.Q := by omega
   by_cases hcM0 : (ctx.run s h).1.chalM = fun _ => false
   · exact Or.inl (decide_eq_true ⟨⟨iM, hiMq⟩,
-      (listOfFn_getD_eq h (fun _ => false) ⟨iM, hiMq⟩).symm.trans (hchalM.trans hcM0)⟩)
+      (List.getD_ofFn h ⟨iM, hiMq⟩ (fun _ => false)).symm.trans (hchalM.trans hcM0)⟩)
   · rcases lt_or_gt_of_ne hne with hlt | hlt
     · exact Or.inr (Or.inr ⟨⟨iW, hiWq⟩, by simp [order2HitAt, hwon, hposW, hposM, hlt]⟩)
     · exact Or.inr (Or.inl ⟨⟨iM, hiMq⟩, by simp [order1HitAt, hwon, hposM, hcM0, hposW, hlt]⟩)
