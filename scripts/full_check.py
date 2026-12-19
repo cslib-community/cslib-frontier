@@ -98,9 +98,9 @@ STEPS = (
     Step("Test real Lake cache publication staging",
          ("python3 -B -m unittest scripts.test_cache_publish.RealLakePublicationTests",)),
     Step("lake build",
-         ("lake build --wfail --iofail @cslib-frontier CslibFrontierTests @/mk_all "
+         ("lake build --wfail --iofail @cslib-frontier CslibFrontierResults CslibFrontierTests @/mk_all "
           "@/checkInitImports @/frontier_lint @mathlib/lint-style",)),
-    Step("lake lint", ("lake lint",)),
+    Step("lake lint", ("lake lint", "lake lint -- CslibFrontierResults.Registry")),
     Step("Test post-build Python tooling",
          ("command -v lake",
           "command -v lean",
@@ -111,29 +111,15 @@ STEPS = (
           "python3 -B -m unittest scripts/test_check_hardness_assumptions.py",
           "python3 -B -m unittest scripts/test_parallel_defs.py",
           "python3 -B -m unittest scripts/test_check_init_imports.py",
-          "python3 -B -m unittest scripts/test_frontier_lint.py")),
-    Step("Tidy statement ratchet", ("python3 -B scripts/check_tidy_surface.py --no-build-check",)),
-    # Advisory: fails when the scan cannot run or the baseline is malformed, never on what the
-    # scan finds. Run the command by hand to read that.
-    Step("Security premise report (changed modules)",
-         ('python3 -B scripts/check_security_premises.py --base "$BASE" --advisory --no-build-check',)),
-    Step("Reduction witness ratchet (changed modules)",
-         ('python3 -B scripts/check_reduction_witnesses.py --base "$BASE" --no-build-check',)),
-    Step("Named assumptions (whole library)",
-         ("python3 -B scripts/check_hardness_assumptions.py --no-build-check",)),
-    Step("Result registry references", ("python3 -B scripts/results_registry.py --compiled",)),
-    Step("Changed-file lints",
-         ('python3 -B scripts/check_changed_files.py --base "$BASE" --no-build-check',)),
-    Step("Dead code (changed files)",
-         ('python3 -B scripts/frontier_lint.py dead-code --base "$BASE"',)),
-    Step("Projection chain ratchet (changed modules)",
-         ('python3 -B scripts/frontier_lint.py projections --base "$BASE"',)),
+          "python3 -B -m unittest scripts/test_frontier_lint.py",
+          "python3 -B -m unittest scripts/test_lint_style.py")),
+    Step("Post-build audits",
+         ('python3 -B scripts/ci/run_post_build.py --base "$BASE"',)),
     Step("lake exe mk_all --check", ("lake exe mk_all --check",)),
     Step("Test import generation with custom source directories",
          ("test -x .lake/build/bin/mk_all",
           "python3 -B -m unittest discover -s scripts -p 'test_mk_all.py'")),
-    Step("lake exe lint-style", ("lake exe lint-style",)),
-    Step("checkInitImports", ("lake exe checkInitImports",)),
+    Step("lint-style", ("python3 -B scripts/lint_style.py --no-build",)),
 )
 
 # Run after `STEPS`; not CI steps, so `scripts/test_full_check.py` keeps their names apart from CI's.
@@ -187,8 +173,6 @@ CI_ONLY = {
         "merge groups and main pushes only; reports and always succeeds",
     "Root namespace report":
         "merge groups and main pushes only; reports and always succeeds",
-    "Projection chain report":
-        "merge groups and main pushes only; reports and always succeeds",
     "Repeated-proof-block notice (advisory)":
         "advisory; never fails the job. Run `scripts/proof_copies.py --base REF` to see it",
     "Long-proof notice (advisory)":
@@ -230,8 +214,12 @@ CI_ONLY = {
         "main-targeting PRs only; restores the merge-group artifact for the checked-out base parent",
     "Recover a cold PR from the main publication":
         "optional GitHub Actions publication on a hosted PR after the remote cache missed",
+    "Fail fast on total PR cache miss":
+        "same-repo hosted PRs only; stops before an unintended cold build when all caches miss",
     "Restore build outputs from the remote cache":
         "CI cache; check.sh runs scripts/cache/ensure.sh",
+    "Stop after an unconfirmed remote-cache shutdown":
+        "CI cache; fails the job when the remote-cache restore step exits 125",
     "Restore validated merge-group build outputs":
         "main pushes only; downloads a merge-group artifact through the GitHub API",
     "Save .lake/build to the Actions cache": "main pushes only; CI cache",
@@ -497,11 +485,15 @@ def run_steps(steps: tuple[Step, ...], base: str, root: Path = ROOT,
     status = 0
     for number, step in enumerate(steps, 1):
         log = log_dir / f"{number}.log"
+        env = {**os.environ, **step.env, "BASE": base}
+        if step.name == "Post-build audits":
+            # Even inside a push or merge-group job, full_check runs every local PR gate.
+            env["GITHUB_EVENT_NAME"] = "local"
         with log.open("wb") as stream:
             result = run_logged(
                 ["bash", "-e", "-c", "\n".join(step.commands)],
                 cwd=root / step.cwd if step.cwd else root,
-                env={**os.environ, **step.env, "BASE": base},
+                env=env,
                 log=stream, progress=out if step.progress else None)
         if result.returncode:
             status = 1
