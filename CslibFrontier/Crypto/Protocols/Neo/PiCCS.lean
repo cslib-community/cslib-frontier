@@ -181,10 +181,10 @@ end InputAndHelpers
 
 section PiCCSPolynomials
 
-private def idxK (k_inst : ℕ) {d : ℕ} (i : Fin k_inst) (ℓ : Fin d) : ℕ :=
+private abbrev idxK (k_inst : ℕ) {d : ℕ} (i : Fin k_inst) (ℓ : Fin d) : ℕ :=
   i.val + k_inst * ℓ.val
 
-private def idxA (k_inst t : ℕ) {d : ℕ} (i : Fin k_inst) (j : Fin t) (ℓ : Fin d) : ℕ :=
+private abbrev idxA (k_inst t : ℕ) {d : ℕ} (i : Fin k_inst) (j : Fin t) (ℓ : Fin d) : ℕ :=
   i.val + k_inst * j.val + k_inst * t * ℓ.val
 
 private theorem idxK_lt {k_inst d : ℕ} (i : Fin k_inst) (ℓ : Fin d) :
@@ -245,6 +245,12 @@ private theorem idxA_injective {k_inst t d : ℕ} {i₁ i₂ : Fin k_inst} {j₁
     (p : MvPolynomial (Fin s) K) : MvPolynomial (Fin s) K :=
   ∏ a ∈ Finset.Ioo (-(b : ℤ)) (b : ℤ), (p - MvPolynomial.C (a : K))
 
+private theorem piCCSNormFactor_eval_eq_zero_of_lt {q b : ℕ} {K : Type*} [CommRing K]
+    [Algebra (ZMod q) K] {v : ZMod q} (hlt : |v.valMinAbs| < (b : ℤ)) :
+    (∏ a ∈ Finset.Ioo (-(b : ℤ)) (b : ℤ), (algebraMap (ZMod q) K v - (a : K))) = 0 :=
+  Finset.prod_eq_zero (Finset.mem_Ioo.mpr (abs_lt.mp hlt)) (by
+    rw [← map_intCast (algebraMap (ZMod q) K), ZMod.coe_valMinAbs, sub_self])
+
 /-- **Exact norm-check equivalence**: for prime `q` and extension field `K`, the product
 `∏_{a ∈ (-b, b)} (ι(v) - a)` vanishes in `K` iff `|v.valMinAbs| < b`. -/
 theorem piCCSNormFactor_eval_eq_zero_iff {q b : ℕ} [Fact (Nat.Prime q)] {K : Type*} [Field K]
@@ -252,9 +258,10 @@ theorem piCCSNormFactor_eval_eq_zero_iff {q b : ℕ} [Fact (Nat.Prime q)] {K : T
     (∏ a ∈ Finset.Ioo (-(b : ℤ)) (b : ℤ), (algebraMap (ZMod q) K v - (a : K))) = 0 ↔
       |v.valMinAbs| < (b : ℤ) := by
   have : NeZero q := ⟨(Fact.out : Nat.Prime q).ne_zero⟩
-  rw [Finset.prod_eq_zero_iff]
   constructor
-  · rintro ⟨a, ha, h0⟩
+  · intro h
+    rw [Finset.prod_eq_zero_iff] at h
+    rcases h with ⟨a, ha, h0⟩
     rw [Finset.mem_Ioo] at ha
     have hEq : algebraMap (ZMod q) K v = algebraMap (ZMod q) K (a : ZMod q) := by
       rw [map_intCast]; exact sub_eq_zero.mp h0
@@ -263,9 +270,7 @@ theorem piCCSNormFactor_eval_eq_zero_iff {q b : ℕ} [Fact (Nat.Prime q)] {K : T
     have hle := ZMod.abs_valMinAbs_intCast_le (q := q) a
     have habs : |a| < (b : ℤ) := abs_lt.mpr ha
     omega
-  · intro hlt
-    refine ⟨v.valMinAbs, Finset.mem_Ioo.mpr (abs_lt.mp hlt), ?_⟩
-    rw [← map_intCast (algebraMap (ZMod q) K), ZMod.coe_valMinAbs, sub_self]
+  · exact piCCSNormFactor_eval_eq_zero_of_lt
 
 /-- CCS constraint polynomial `F(X; γ)` ([NguyenSetty2026], Section 7.3, p. 30), reusing
 `CCSStructure.evalPoly`. -/
@@ -288,28 +293,28 @@ theorem piCCSNormFactor_eval_eq_zero_iff {q b : ℕ} [Fact (Nat.Prime q)] {K : T
 
 /-- Flattened-witness evaluation polynomial `Eval_K(X; γ)` ([NguyenSetty2026], Section 7.3,
 p. 31). -/
-noncomputable def piCCSEvalKPoly {q s nR_in nR_wit d K_inst k_inst : ℕ}
+@[expose] noncomputable def piCCSEvalKPoly {q s nR_in nR_wit d K_inst k_inst : ℕ}
     {K : Type*} [CommRing K] [Algebra (ZMod q) K] (r : Fin s → K)
     (zs : Fin (K_inst + k_inst) → Fin ((nR_in + nR_wit) * d) → ZMod q) (γ : K) :
     MvPolynomial (Fin s) K :=
   eqPoly r * ∑ i : Fin k_inst, ∑ ℓ : Fin d,
-    MvPolynomial.C (γ ^ idxK k_inst i ℓ) *
+    MvPolynomial.C (γ ^ (i.val + k_inst * ℓ.val)) *
       multilinearExtension fun x => algebraMap (ZMod q) K
         ((negacyclicMatEval padMatrix (packNegacyclic (zs (Fin.natAdd K_inst i))) x).coeffs ℓ)
 
 /-- Matrix-vector evaluation polynomial `Eval_A(X; γ)` ([NguyenSetty2026], Section 7.3, p. 31). -/
-noncomputable def piCCSEvalAPoly {q s nR_in nR_wit d t K_inst k_inst : ℕ}
+@[expose] noncomputable def piCCSEvalAPoly {q s nR_in nR_wit d t K_inst k_inst : ℕ}
     {K : Type*} [CommRing K] [Algebra (ZMod q) K]
     (S : CCSStructure (ZMod q) s ((nR_in + nR_wit) * d) t) (r : Fin s → K)
     (zs : Fin (K_inst + k_inst) → Fin ((nR_in + nR_wit) * d) → ZMod q) (γ : K) :
     MvPolynomial (Fin s) K :=
   eqPoly r * ∑ i : Fin k_inst, ∑ j : Fin t, ∑ ℓ : Fin d,
-    MvPolynomial.C (γ ^ idxA k_inst t i j ℓ) *
+    MvPolynomial.C (γ ^ (i.val + k_inst * j.val + k_inst * t * ℓ.val)) *
       multilinearExtension fun x => algebraMap (ZMod q) K
         ((negacyclicMatEval (S.M j) (packNegacyclic (zs (Fin.natAdd K_inst i))) x).coeffs ℓ)
 
 /-- Full `Π_CCS` sumcheck polynomial `Q(X; α, γ)` ([NguyenSetty2026], Section 7.3, p. 31). -/
-noncomputable def piCCSSumcheckPoly {q s nR_in nR_wit d t K_inst k_inst : ℕ}
+@[expose] noncomputable def piCCSSumcheckPoly {q s nR_in nR_wit d t K_inst k_inst : ℕ}
     {K : Type*} [CommRing K] [Algebra (ZMod q) K]
     (S : CCSStructure (ZMod q) s ((nR_in + nR_wit) * d) t) (b : ℕ) (r : Fin s → K)
     (zs : Fin (K_inst + k_inst) → Fin ((nR_in + nR_wit) * d) → ZMod q)
@@ -320,12 +325,12 @@ noncomputable def piCCSSumcheckPoly {q s nR_in nR_wit d t K_inst k_inst : ℕ}
       (piCCSConstraintPoly S zs γ + MvPolynomial.C (γ ^ K_inst) * piCCSNormPoly b zs γ)
 
 /-- Claimed sumcheck target `T(γ)` for `Π_CCS` ([NguyenSetty2026], Section 7.3, p. 31). -/
-def piCCSTarget {q s nR_in d t K_inst k_inst : ℕ} {C K : Type*} [CommRing K]
+@[expose] def piCCSTarget {q s nR_in d t K_inst k_inst : ℕ} {C K : Type*} [CommRing K]
     (u : PiCCSInput q C K s nR_in d t K_inst k_inst) (γ : K) : K :=
-  (∑ i : Fin k_inst, ∑ ℓ : Fin d, γ ^ idxK k_inst i ℓ * (u.ceInsts i).evalFlat.coeffs ℓ) +
+  (∑ i : Fin k_inst, ∑ ℓ : Fin d, γ ^ (i.val + k_inst * ℓ.val) * (u.ceInsts i).evalFlat.coeffs ℓ) +
     γ ^ (k_inst * d) *
       (∑ i : Fin k_inst, ∑ j : Fin t, ∑ ℓ : Fin d,
-        γ ^ idxA k_inst t i j ℓ * ((u.ceInsts i).evalMat j).coeffs ℓ)
+        γ ^ (i.val + k_inst * j.val + k_inst * t * ℓ.val) * ((u.ceInsts i).evalMat j).coeffs ℓ)
 
 /-- Individual variable degree bound `max (S.f.totalDegree + 1) (max (2 * b) 2)` for
 `piCCSSumcheckPoly` ([NguyenSetty2026], Appendix B.2, p. 47). -/
@@ -413,19 +418,19 @@ theorem degreeOf_piCCSSumcheckPoly_le {q s nR_in nR_wit d t K_inst k_inst : ℕ}
 /-- Symbolic residual polynomial `P(C, A) = T(C) - ∑_{x ∈ {0,1}^s} Q(x, A, C) ∈ K[C, A_1, …, A_s]`
 ([NguyenSetty2026], Lemma 9 & Appendix B.2, pp. 42–43, 47), where variable `0` is `C` (`γ`) and
 variables `Fin.succ` are `A` (`α`). -/
-noncomputable def piCCSSymbolicResidual {q s nR_in nR_wit d t K_inst k_inst : ℕ}
+@[expose] noncomputable def piCCSSymbolicResidual {q s nR_in nR_wit d t K_inst k_inst : ℕ}
     {C K : Type*} [CommRing K] [Algebra (ZMod q) K]
     (S : CCSStructure (ZMod q) s ((nR_in + nR_wit) * d) t) (b : ℕ)
     (u : PiCCSInput q C K s nR_in d t K_inst k_inst)
     (zs : Fin (K_inst + k_inst) → Fin ((nR_in + nR_wit) * d) → ZMod q) :
     MvPolynomial (Fin (s + 1)) K :=
   (∑ i : Fin k_inst, ∑ ℓ : Fin d,
-    MvPolynomial.X 0 ^ idxK k_inst i ℓ *
+    MvPolynomial.X 0 ^ (i.val + k_inst * ℓ.val) *
       MvPolynomial.C ((u.ceInsts i).evalFlat.coeffs ℓ -
         (negacyclicEvalMLE (negacyclicMatEval padMatrix
           (packNegacyclic (zs (Fin.natAdd K_inst i)))) u.cePoint).coeffs ℓ)) +
   (∑ i : Fin k_inst, ∑ j : Fin t, ∑ ℓ : Fin d,
-    MvPolynomial.X 0 ^ (k_inst * d + idxA k_inst t i j ℓ) *
+    MvPolynomial.X 0 ^ (k_inst * d + (i.val + k_inst * j.val + k_inst * t * ℓ.val)) *
       MvPolynomial.C (((u.ceInsts i).evalMat j).coeffs ℓ -
         (negacyclicEvalMLE (negacyclicMatEval (S.M j)
           (packNegacyclic (zs (Fin.natAdd K_inst i)))) u.cePoint).coeffs ℓ)) -
@@ -586,14 +591,14 @@ theorem totalDegree_piCCSSymbolicResidual_le {q s nR_in nR_wit d t K_inst k_inst
     · refine (MvPolynomial.totalDegree_add _ _).trans (max_le ?_ ?_)
       · refine MvPolynomial.totalDegree_finsetSum_le fun i _ =>
           MvPolynomial.totalDegree_finsetSum_le fun ℓ _ => ?_
-        have hlt := idxK_lt i ℓ
+        have hlt : i.val + k_inst * ℓ.val < k_inst * d := idxK_lt i ℓ
         have hmul : k_inst * d ≤ k_inst * d * (t + 1) :=
           Nat.le_mul_of_pos_right _ (Nat.succ_pos t)
         total_degree
       · refine MvPolynomial.totalDegree_finsetSum_le fun i _ =>
           MvPolynomial.totalDegree_finsetSum_le fun j _ =>
             MvPolynomial.totalDegree_finsetSum_le fun ℓ _ => ?_
-        have hlt := idxA_lt i j ℓ
+        have hlt : i.val + k_inst * j.val + k_inst * t * ℓ.val < k_inst * d * t := idxA_lt i j ℓ
         have hmul : k_inst * d + k_inst * d * t = k_inst * d * (t + 1) := by ring
         total_degree
     · refine MvPolynomial.totalDegree_finsetSum_le fun i _ => ?_
@@ -670,11 +675,12 @@ private theorem coeff_finSuccEquiv_piCCSSymbolicResidual_evalK
   have h2 : ∀ a : Fin k_inst, ∀ j : Fin t, ∀ ℓ' : Fin d,
       k_inst * d + idxA k_inst t a j ℓ' ≠ idxK k_inst i ℓ :=
     fun a j ℓ' => by have := idxK_lt i ℓ; omega
+  have hmul : k_inst * d ≤ k_inst * d * (t + 1) := Nat.le_mul_of_pos_right _ (Nat.succ_pos t)
   have h3 : ∀ a : Fin K_inst, k_inst * d * (t + 1) + a.val ≠ idxK k_inst i ℓ :=
-    fun a => by have := idxK_lt i ℓ; nlinarith
+    fun a => by have := idxK_lt i ℓ; omega
   have h4 : ∀ a : Fin (K_inst + k_inst),
       k_inst * d * (t + 1) + K_inst + a.val ≠ idxK k_inst i ℓ :=
-    fun a => by have := idxK_lt i ℓ; nlinarith
+    fun a => by have := idxK_lt i ℓ; omega
   simp only [h2, h3, h4, ↓reduceIte, Finset.sum_const_zero, add_zero, sub_zero]
   rw [Finset.sum_eq_single i (fun a _ ha => Finset.sum_eq_zero fun ℓ' _ =>
       ite_eq_right fun h => ha (idxK_injective h).1) (fun hm => absurd (Finset.mem_univ _) hm),
@@ -733,7 +739,7 @@ private theorem coeff_finSuccEquiv_piCCSSymbolicResidual_constraint
   have hmul : k_inst * d + k_inst * d * t = k_inst * d * (t + 1) := by ring
   rw [finSuccEquiv_piCCSSymbolicResidual_coeff]
   have h1 : ∀ a : Fin k_inst, ∀ ℓ : Fin d, idxK k_inst a ℓ ≠ k_inst * d * (t + 1) + i.val :=
-    fun a ℓ => by have := idxK_lt a ℓ; nlinarith
+    fun a ℓ => by have := idxK_lt a ℓ; omega
   have h2 : ∀ a : Fin k_inst, ∀ j : Fin t, ∀ ℓ : Fin d,
       k_inst * d + idxA k_inst t a j ℓ ≠ k_inst * d * (t + 1) + i.val :=
     fun a j ℓ => by have := idxA_lt a j ℓ; omega
@@ -760,7 +766,7 @@ private theorem coeff_finSuccEquiv_piCCSSymbolicResidual_norm
   rw [finSuccEquiv_piCCSSymbolicResidual_coeff]
   have h1 : ∀ a : Fin k_inst, ∀ ℓ : Fin d,
       idxK k_inst a ℓ ≠ k_inst * d * (t + 1) + K_inst + i.val :=
-    fun a ℓ => by have := idxK_lt a ℓ; nlinarith
+    fun a ℓ => by have := idxK_lt a ℓ; omega
   have h2 : ∀ a : Fin k_inst, ∀ j : Fin t, ∀ ℓ : Fin d,
       k_inst * d + idxA k_inst t a j ℓ ≠ k_inst * d * (t + 1) + K_inst + i.val :=
     fun a j ℓ => by have := idxA_lt a j ℓ; omega
@@ -772,10 +778,11 @@ private theorem coeff_finSuccEquiv_piCCSSymbolicResidual_norm
       absurd (Fin.ext (by omega)) ha) (fun hm => absurd (Finset.mem_univ _) hm),
     ite_eq_left rfl]
 
-/-- Completeness direction of Lemma 9 (no hypercube-dimension bound required): if all four
-conditions of Lemma 9 hold, then `piCCSSymbolicResidual S b u zs = 0`. -/
+/-- Completeness direction of Lemma 9 (holds for any modulus `q : ℕ` and `[CommRing K]`, with no
+hypercube-dimension bound required): if all four conditions hold, then
+`piCCSSymbolicResidual S b u zs = 0`. -/
 theorem piCCSSymbolicResidual_eq_zero_of_sat {q s nR_in nR_wit d t K_inst k_inst : ℕ}
-    [Fact (Nat.Prime q)] {C K : Type*} [Field K] [Algebra (ZMod q) K]
+    {C K : Type*} [CommRing K] [Algebra (ZMod q) K]
     (S : CCSStructure (ZMod q) s ((nR_in + nR_wit) * d) t) {b : ℕ} (hb : 0 < b)
     (u : PiCCSInput q C K s nR_in d t K_inst k_inst)
     (zs : Fin (K_inst + k_inst) → Fin ((nR_in + nR_wit) * d) → ZMod q)
@@ -815,7 +822,7 @@ theorem piCCSSymbolicResidual_eq_zero_of_sat {q s nR_in nR_wit d t K_inst k_inst
     Finset.sum_eq_zero fun x _ => by
       have h0 : (∏ a ∈ Finset.Ioo (-(b : ℤ)) (b : ℤ),
           (algebraMap (ZMod q) K (padToCube (zs i) x) - (a : K))) = 0 :=
-        (piCCSNormFactor_eval_eq_zero_iff _).mpr (by
+        piCCSNormFactor_eval_eq_zero_of_lt (by
           simp only [padToCube]
           split_ifs with hx
           · exact hNorm i ⟨(BitString.equivFin s x).val, hx⟩
@@ -824,12 +831,56 @@ theorem piCCSSymbolicResidual_eq_zero_of_sat {q s nR_in nR_wit d t K_inst k_inst
       rw [h0, map_zero, zero_mul]
   simp only [hZ1, hZ2, hZ3, hZ4, map_zero, ite_self, Finset.sum_const_zero, add_zero, sub_zero]
 
-/-- **Lemma 9 (`Π_CCS` symbolic identity equivalence)** ([NguyenSetty2026], Appendix B.2,
-pp. 42–44): for prime `q`, extension field `K`, `b > 0`, and `(nR_in + nR_wit) * d ≤ 2 ^ s`,
-`piCCSSymbolicResidual S b u zs = 0` holds if and only if all four conditions of Lemma 9 hold:
-(1) CCS satisfaction on all `K` fresh witnesses, (2) strict `ℓ_∞` norm `< b` on all `K + k`
-witnesses, (3) flattened-witness evaluations `y_i = h_i~(r)`, and (4) matrix-vector evaluations
-`y_{i,j} = h_{i,j}~(r)`. -/
+private theorem piCCSSymbolicResidual_eq_zero_mp {q s nR_in nR_wit d t K_inst k_inst : ℕ}
+    [Fact (Nat.Prime q)] {C K : Type*} [Field K] [Algebra (ZMod q) K]
+    (S : CCSStructure (ZMod q) s ((nR_in + nR_wit) * d) t)
+    (hnF : (nR_in + nR_wit) * d ≤ 2 ^ s) {b : ℕ}
+    (u : PiCCSInput q C K s nR_in d t K_inst k_inst)
+    (zs : Fin (K_inst + k_inst) → Fin ((nR_in + nR_wit) * d) → ZMod q)
+    (h0 : piCCSSymbolicResidual S b u zs = 0) :
+    (∀ i : Fin K_inst, S.Sat (zs (Fin.castAdd k_inst i))) ∧
+      (∀ i : Fin (K_inst + k_inst), ∀ p, |(zs i p).valMinAbs| < b) ∧
+      (∀ i : Fin k_inst, (u.ceInsts i).evalFlat =
+        negacyclicEvalMLE (negacyclicMatEval padMatrix
+          (packNegacyclic (zs (Fin.natAdd K_inst i)))) u.cePoint) ∧
+      (∀ i : Fin k_inst, ∀ j : Fin t, (u.ceInsts i).evalMat j =
+        negacyclicEvalMLE (negacyclicMatEval (S.M j)
+          (packNegacyclic (zs (Fin.natAdd K_inst i)))) u.cePoint) := by
+  have hall : ∀ e : ℕ, (MvPolynomial.finSuccEquiv K s
+      (piCCSSymbolicResidual S b u zs)).coeff e = 0 := fun e => by
+    rw [h0, map_zero, Polynomial.coeff_zero]
+  refine ⟨fun i => ?_, fun i p => ?_, fun i => ?_, fun i j => ?_⟩
+  · have hc := hall (k_inst * d * (t + 1) + i.val)
+    rw [coeff_finSuccEquiv_piCCSSymbolicResidual_constraint, neg_eq_zero] at hc
+    intro x
+    have hx := congrArg (MvPolynomial.eval (bitPoint (R := K) x)) hc
+    simp only [eval_multilinearExtension, map_zero] at hx
+    exact RingHom.injective (algebraMap (ZMod q) K) (by rw [map_zero]; exact hx)
+  · have hc := hall (k_inst * d * (t + 1) + K_inst + i.val)
+    rw [coeff_finSuccEquiv_piCCSSymbolicResidual_norm, neg_eq_zero] at hc
+    have hx := congrArg (MvPolynomial.eval
+      (bitPoint (R := K) ((BitString.equivFin s).symm ⟨p.val, lt_of_lt_of_le p.isLt hnF⟩))) hc
+    simp only [eval_multilinearExtension, map_zero] at hx
+    have hpad : padToCube (zs i)
+        ((BitString.equivFin s).symm ⟨p.val, lt_of_lt_of_le p.isLt hnF⟩) = zs i p := by
+      simp [padToCube, p.isLt]
+    rw [hpad] at hx
+    exact (piCCSNormFactor_eval_eq_zero_iff (zs i p)).mp hx
+  · ext ℓ
+    have hc := hall (idxK k_inst i ℓ)
+    rw [coeff_finSuccEquiv_piCCSSymbolicResidual_evalK] at hc
+    exact sub_eq_zero.mp (MvPolynomial.C_injective _ _ (by simpa using hc))
+  · ext ℓ
+    have hc := hall (k_inst * d + idxA k_inst t i j ℓ)
+    rw [coeff_finSuccEquiv_piCCSSymbolicResidual_evalA] at hc
+    exact sub_eq_zero.mp (MvPolynomial.C_injective _ _ (by simpa using hc))
+
+/-- **`Π_CCS` symbolic identity equivalence** (step toward [NguyenSetty2026], Appendix B.2
+Lemma 9, pp. 42–44): for prime `q`, extension field `K`, `b > 0`, and
+`(nR_in + nR_wit) * d ≤ 2 ^ s`, `piCCSSymbolicResidual S b u zs = 0` holds if and only if all four
+conditions hold: (1) CCS satisfaction on all `K` fresh witnesses, (2) strict `ℓ_∞` norm `< b` on
+all `K + k` witnesses, (3) flattened-witness evaluations `y_i = h_i~(r)`, and (4) matrix-vector
+evaluations `y_{i,j} = h_{i,j}~(r)`. -/
 theorem piCCSSymbolicResidual_eq_zero_iff {q s nR_in nR_wit d t K_inst k_inst : ℕ}
     [Fact (Nat.Prime q)] {C K : Type*} [Field K] [Algebra (ZMod q) K]
     (S : CCSStructure (ZMod q) s ((nR_in + nR_wit) * d) t)
@@ -844,39 +895,9 @@ theorem piCCSSymbolicResidual_eq_zero_iff {q s nR_in nR_wit d t K_inst k_inst : 
           (packNegacyclic (zs (Fin.natAdd K_inst i)))) u.cePoint) ∧
       (∀ i : Fin k_inst, ∀ j : Fin t, (u.ceInsts i).evalMat j =
         negacyclicEvalMLE (negacyclicMatEval (S.M j)
-          (packNegacyclic (zs (Fin.natAdd K_inst i)))) u.cePoint) := by
-  constructor
-  · intro h0
-    have hall : ∀ e : ℕ, (MvPolynomial.finSuccEquiv K s
-        (piCCSSymbolicResidual S b u zs)).coeff e = 0 := fun e => by
-      rw [h0, map_zero, Polynomial.coeff_zero]
-    refine ⟨fun i => ?_, fun i p => ?_, fun i => ?_, fun i j => ?_⟩
-    · have hc := hall (k_inst * d * (t + 1) + i.val)
-      rw [coeff_finSuccEquiv_piCCSSymbolicResidual_constraint, neg_eq_zero] at hc
-      intro x
-      have hx := congrArg (MvPolynomial.eval (bitPoint (R := K) x)) hc
-      simp only [eval_multilinearExtension, map_zero] at hx
-      exact RingHom.injective (algebraMap (ZMod q) K) (by rw [map_zero]; exact hx)
-    · have hc := hall (k_inst * d * (t + 1) + K_inst + i.val)
-      rw [coeff_finSuccEquiv_piCCSSymbolicResidual_norm, neg_eq_zero] at hc
-      have hx := congrArg (MvPolynomial.eval
-        (bitPoint (R := K) ((BitString.equivFin s).symm ⟨p.val, lt_of_lt_of_le p.isLt hnF⟩))) hc
-      simp only [eval_multilinearExtension, map_zero] at hx
-      have hpad : padToCube (zs i)
-          ((BitString.equivFin s).symm ⟨p.val, lt_of_lt_of_le p.isLt hnF⟩) = zs i p := by
-        simp [padToCube, p.isLt]
-      rw [hpad] at hx
-      exact (piCCSNormFactor_eval_eq_zero_iff (zs i p)).mp hx
-    · ext ℓ
-      have hc := hall (idxK k_inst i ℓ)
-      rw [coeff_finSuccEquiv_piCCSSymbolicResidual_evalK] at hc
-      exact sub_eq_zero.mp (MvPolynomial.C_injective _ _ (by simpa using hc))
-    · ext ℓ
-      have hc := hall (k_inst * d + idxA k_inst t i j ℓ)
-      rw [coeff_finSuccEquiv_piCCSSymbolicResidual_evalA] at hc
-      exact sub_eq_zero.mp (MvPolynomial.C_injective _ _ (by simpa using hc))
-  · rintro ⟨hSat, hNorm, hFlat, hMat⟩
-    exact piCCSSymbolicResidual_eq_zero_of_sat S hb u zs hSat hNorm hFlat hMat
+          (packNegacyclic (zs (Fin.natAdd K_inst i)))) u.cePoint) :=
+  ⟨piCCSSymbolicResidual_eq_zero_mp S hnF u zs, fun ⟨hSat, hNorm, hFlat, hMat⟩ =>
+    piCCSSymbolicResidual_eq_zero_of_sat S hb u zs hSat hNorm hFlat hMat⟩
 
 end PiCCSPolynomials
 
@@ -894,7 +915,7 @@ structure PiCCSEvalMsg (K : Type) [CommRing K] (d t ℓ : ℕ) where
 
 /-- Verifier's derived evaluation check RHS in step 4 of `Π_CCS` ([NguyenSetty2026], Section 7.3,
 p. 31): computes `E_K + γ^{kd} E_A + γ^{kd(t+1)} eq(r', α) (F + γ^K N)` from `msg`. -/
-noncomputable def piCCSVerifierEval {q s nR_in nR_wit d t K_inst k_inst : ℕ}
+@[expose] noncomputable def piCCSVerifierEval {q s nR_in nR_wit d t K_inst k_inst : ℕ}
     {C K : Type} [CommRing K] [Algebra (ZMod q) K]
     (S : CCSStructure (ZMod q) s ((nR_in + nR_wit) * d) t) (b : ℕ) (hd : 0 < d)
     (u : PiCCSInput q C K s nR_in d t K_inst k_inst)
@@ -907,10 +928,11 @@ noncomputable def piCCSVerifierEval {q s nR_in nR_wit d t K_inst k_inst : ℕ}
     ∏ a ∈ Finset.Ioo (-(b : ℤ)) (b : ℤ), (negacyclicCt hd (msg.evalFlat i) - (a : K))
   let EKval : K := MvPolynomial.eval r' (eqPoly u.cePoint) *
     ∑ i : Fin k_inst, ∑ ℓ : Fin d,
-      γ ^ idxK k_inst i ℓ * (msg.evalFlat (Fin.natAdd K_inst i)).coeffs ℓ
+      γ ^ (i.val + k_inst * ℓ.val) * (msg.evalFlat (Fin.natAdd K_inst i)).coeffs ℓ
   let EAval : K := MvPolynomial.eval r' (eqPoly u.cePoint) *
     ∑ i : Fin k_inst, ∑ j : Fin t, ∑ ℓ : Fin d,
-      γ ^ idxA k_inst t i j ℓ * (msg.evalMat (Fin.natAdd K_inst i) j).coeffs ℓ
+      γ ^ (i.val + k_inst * j.val + k_inst * t * ℓ.val) *
+        (msg.evalMat (Fin.natAdd K_inst i) j).coeffs ℓ
   EKval + γ ^ (k_inst * d) * EAval +
     γ ^ (k_inst * d * (t + 1)) * MvPolynomial.eval r' (eqPoly α) * (Fval + γ ^ K_inst * Nval)
 
@@ -995,8 +1017,8 @@ abbrev piCCSEvalSpec (K : Type) [CommRing K] (d t ℓ : ℕ) : Spec :=
 abbrev piCCSSpec (K : Type) [CommRing K] (s d t K_inst k_inst : ℕ) : Spec :=
   piCCSChalSpec K s ++ (piCCSSumcheckSpec K s ++ piCCSEvalSpec K d t (K_inst + k_inst))
 
-/-- Parameter index carried across `Π_CCS` sumcheck rounds: `(u, (γ, α))`. -/
-abbrev PiCCSTheta (q : ℕ) (C K : Type) [CommRing K] (s nR_in d t K_inst k_inst : ℕ) : Type :=
+private abbrev PiCCSTheta (q : ℕ) (C K : Type) [CommRing K] (s nR_in d t K_inst k_inst : ℕ) :
+    Type :=
   PiCCSInput q C K s nR_in d t K_inst k_inst × (Fin (s + 1) → K)
 
 private noncomputable def piCCSChalVerifier (q s nR_in d t K_inst k_inst : ℕ)
@@ -1211,9 +1233,9 @@ private theorem piCCSBundledSumcheck_complete {q s nR_in nR_wit d t K_inst k_ins
   exact hr ⟨hok.1, hθ, (), hok.2⟩
 
 /-- **Completeness of `Π_CCS`** (step toward [NguyenSetty2026], Section 7.3 & Appendix B.2
-Lemma 10, pp. 31, 44–45): for prime `q`, finite extension `K`, and `b > 0`, `piCCSReduction` is
+Lemma 10, pp. 31, 44–45): for any modulus `q`, finite field `K`, and `b > 0`, `piCCSReduction` is
 perfectly complete (`0` error) from `CCS(b, L)^K × CE(b, L)^k` to `CE(b, L)^{K+k}`. -/
-theorem piCCS_complete {q s nR_in nR_wit d t K_inst k_inst : ℕ} [Fact (Nat.Prime q)]
+theorem piCCS_complete {q s nR_in nR_wit d t K_inst k_inst : ℕ}
     {C K : Type} [AddCommGroup C] [Field K] [Fintype K] [DecidableEq K]
     [Algebra (ZMod q) K] [Module (Negacyclic (ZMod q) d) C]
     (S : CCSStructure (ZMod q) s ((nR_in + nR_wit) * d) t) {b : ℕ} (hb : 0 < b) (hd : 0 < d)
@@ -1429,7 +1451,7 @@ theorem piCCS_agree_succ_le {In St₂ : Type} {q s nR_in nR_wit d t K_inst k_ins
     [Fact (Nat.Prime q)] {C K : Type} [AddCommGroup C] [Field K] [Fintype K] [DecidableEq K]
     [Algebra (ZMod q) K] [Module (Negacyclic (ZMod q) d) C]
     (S : CCSStructure (ZMod q) s ((nR_in + nR_wit) * d) t)
-    (hnF : (nR_in + nR_wit) * d ≤ 2 ^ s) {b : ℕ} (hb : 0 < b) (hd : 0 < d)
+    (hnF : (nR_in + nR_wit) * d ≤ 2 ^ s) {b : ℕ} (hd : 0 < d)
     (L : (Fin (nR_in + nR_wit) → Negacyclic (ZMod q) d) →ₗ[Negacyclic (ZMod q) d] C)
     (u : In → PiCCSInput q C K s nR_in d t K_inst k_inst)
     (P₁ : In → ProbOracleComp OracleSpec.empty
@@ -1456,7 +1478,7 @@ theorem piCCS_agree_succ_le {In St₂ : Type} {q s nR_in nR_wit d t K_inst k_ins
   have hcommAt : ∀ idx, (u₂.insts idx).comm = piCCSComms (u x) idx := congrFun hcommEq
   have hresNe : piCCSSymbolicResidual S b (u x) w₂ ≠ 0 := fun h0 => by
     obtain ⟨hSat, hNorm, hFlat, hMat⟩ :=
-      (piCCSSymbolicResidual_eq_zero_iff S hnF hb (u x) w₂).mp h0
+      piCCSSymbolicResidual_eq_zero_mp S hnF (u x) w₂ h0
     refine hfail ⟨hpt, fun i => ?_, fun i => ?_⟩
     · have hass : assembleWitness ((u x).ccsInsts i).pubIn
           ((piCCSExtractFromOutput w₂).ccsWits i) = w₂ (Fin.castAdd k_inst i) :=
@@ -1512,7 +1534,7 @@ slices any accepted relaxed `CE(B', L)` output witness from `Ostr` via `piCCSExt
 open Classical in
 /-- Explicit `(N + 1)`-query finite-retry uniqueness adversary for `Π_CCS` ([NguyenSetty2026],
 Appendix B.2, pp. 46–48). -/
-noncomputable def piCCSRetryAdv {In : Type} {q s nR_in nR_wit d t K_inst k_inst B' : ℕ}
+@[expose] noncomputable def piCCSRetryAdv {In : Type} {q s nR_in nR_wit d t K_inst k_inst B' : ℕ}
     {C K : Type} [AddCommGroup C] [CommRing K] [Algebra (ZMod q) K]
     [Module (Negacyclic (ZMod q) d) C]
     (S : CCSStructure (ZMod q) s ((nR_in + nR_wit) * d) t) (b : ℕ)
@@ -1546,7 +1568,7 @@ theorem piCCS_strongExtract_bound {In St₂ : Type} {q s nR_in nR_wit d t K_inst
     [Fact (Nat.Prime q)] {C K : Type} [AddCommGroup C] [Field K] [Fintype K] [DecidableEq K]
     [Algebra (ZMod q) K] [Module (Negacyclic (ZMod q) d) C]
     (S : CCSStructure (ZMod q) s ((nR_in + nR_wit) * d) t)
-    (hnF : (nR_in + nR_wit) * d ≤ 2 ^ s) {b : ℕ} (hb : 0 < b) (hd : 0 < d)
+    (hnF : (nR_in + nR_wit) * d ≤ 2 ^ s) {b : ℕ} (hd : 0 < d)
     (L : (Fin (nR_in + nR_wit) → Negacyclic (ZMod q) d) →ₗ[Negacyclic (ZMod q) d] C)
     (inDist : PMF In)
     (u : In → PiCCSInput q C K s nR_in d t K_inst k_inst)
@@ -1582,7 +1604,7 @@ theorem piCCS_strongExtract_bound {In St₂ : Type} {q s nR_in nR_wit d t K_inst
     (fun x hx a₁ hsup ha₁ => by
       rcases of_decide_eq_true ha₁ with ⟨u₂, w₂, rfl, hrel, hfail⟩
       simpa only [Succ, decide_eq_true_eq] using
-        piCCS_agree_succ_le S hnF hb hd L u P₁ (hpt x hx) (Ostr x) (hmarg x hx) hsup hrel hfail)
+        piCCS_agree_succ_le S hnF hd L u P₁ (hpt x hx) (Ostr x) (hmarg x hx) hsup hrel hfail)
     hN
   have hcover : {p : In × (Option (PiRLCInput q C K s nR_in d t (K_inst + k_inst)) ×
         Option (Fin (K_inst + k_inst) → Fin ((nR_in + nR_wit) * d) → ZMod q)) |

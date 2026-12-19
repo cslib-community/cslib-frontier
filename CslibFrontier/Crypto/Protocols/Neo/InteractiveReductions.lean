@@ -7,9 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Probability.IID
 public import CslibFrontier.Probability.PMF
 
+import CslibFrontier.Probability.IID
 import CslibFrontier.Probability.PMF.Filter
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.ENNRealToReal

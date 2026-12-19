@@ -55,16 +55,20 @@ folding.
      `FoldingKSpecialSoundness 2`, and `FoldingSoundness (1 / |C_set|)` in `ℝ≥0`.
 3. **Constant-norm `N`-step SuperNeo accumulator folding**:
    - `SuperNeoAccum`, `SuperNeoAccumStep`, `superNeoAccumStep`, `superNeoAccumFold`,
-     `superNeoAccumVerifierFold`: models iterated `Π_DEC ∘ Π_RLC ∘ Π_CCS` accumulation across an
-     arbitrary list of `N` folding steps, proving that all `k_dec` accumulated `CE` instances
-     preserve strict constant norm `< b` (`superNeoAccumFold_invariant`, for `1 ≤ b`) and exact
-     honest verifier transcript replay (`superNeoAccumFold_verifierReplay`).
+     `superNeoAccumVerifierFold`, `superNeoAccumVerifierAccepts`, `superNeoAccumResidualsZero`:
+     models iterated `Π_DEC ∘ Π_RLC ∘ Π_CCS` accumulation across an arbitrary list of `N` folding
+     steps, proving that all `k_dec` accumulated `CE` instances preserve strict constant norm `< b`
+     together with step-by-step `Π_DEC` verifier acceptance (`piDECAccepts`) and `Π_CCS`
+     symbolic-residual vanishing (`piCCSSymbolicResidual = 0`) (`superNeoAccumStep_invariant`,
+     `superNeoAccumFold_invariant`, for `1 ≤ b`) and exact honest verifier transcript replay
+     (`superNeoAccumFold_verifierReplay`).
 4. **Concrete small-field witnesses**:
    - Inline `private example`s over `ZMod 7`, `d = 2`, `nR_in = 1`, `nR_wit = 1` with nonzero
      constraint matrix and nonzero Ajtai commitment `A = [1, 1]` directly witnessing
      `piCCSSymbolicResidual_eq_zero_iff` (positive and both negative modes),
      `superNeoInteractiveReduction_complete`, `superNeo_verifier_extract_bound`,
-     `superNeoEvalFoldingScheme`, `neoSIMDFoldingScheme`, `superNeoAccumFold_invariant`, and
+     `superNeoEvalFoldingScheme`, `neoSIMDFoldingScheme`, `superNeoAccumFold_invariant`,
+     `superNeoAccumVerifierAccepts`, `superNeoAccumResidualsZero`, and
      `superNeoAccumFold_verifierReplay`.
 
 ## References
@@ -114,11 +118,11 @@ abbrev superNeoSpec (q : ℕ) (C K : Type) [CommRing K] (s d t K_inst k_inst k_d
       (piDECReduction (K := K) (k_dec := k_dec) S b L))
 
 /-- **Perfect completeness of `Π_SuperNeo`** (step toward [NguyenSetty2026], Section 7.2 Theorem 3,
-p. 29): for prime `q`, finite extension `K`, base `b ≥ 1`, `d > 0`, and `StrongSamplingSet q d
+p. 29): for any modulus `q`, finite field `K`, base `b ≥ 1`, `d > 0`, and `StrongSamplingSet q d
 C_set T` satisfying `(K + k) * T * (b - 1) < b ^ k_dec`, `superNeoInteractiveReduction` is
 perfectly complete (`0` error) from `CCS(b, L)^K × CE(b, L)^k` to `CE(b, L)^{k_dec}`. -/
 theorem superNeoInteractiveReduction_complete
-    {q s nR_in nR_wit d t K_inst k_inst k_dec T b : ℕ} [Fact (Nat.Prime q)]
+    {q s nR_in nR_wit d t K_inst k_inst k_dec T b : ℕ}
     {C K : Type} [AddCommGroup C] [Field K] [Fintype K] [DecidableEq K]
     [Algebra (ZMod q) K] [Module (Negacyclic (ZMod q) d) C]
     (S : CCSStructure (ZMod q) s ((nR_in + nR_wit) * d) t) (hb : 1 ≤ b) (hd : 0 < d)
@@ -180,10 +184,10 @@ theorem superNeoInteractiveReduction_complete
 `piRLC_extract_bound`, and `piRLC_uniqueness_le_collisionFinder` via `strong_weak_composition_fin`
 for any fixed matrix `A` and finite retry budget `N ≥ 1`. -/
 theorem piRLC_comp_piCCS_extract_bound
-    {In St₂ : Type} {q s κ nR_in nR_wit d t K_inst k_inst T b B : ℕ} [Fact (Nat.Prime q)]
+    {In St₂ : Type} {q s κ nR_in nR_wit d t K_inst k_inst T B : ℕ} [Fact (Nat.Prime q)]
     {K : Type} [Field K] [Fintype K] [DecidableEq K] [Algebra (ZMod q) K]
     (S : CCSStructure (ZMod q) s ((nR_in + nR_wit) * d) t)
-    (hnF : (nR_in + nR_wit) * d ≤ 2 ^ s) (hb : 0 < b) (hd : 0 < d)
+    (hnF : (nR_in + nR_wit) * d ≤ 2 ^ s) (b : ℕ) (hd : 0 < d)
     (A : Matrix (Fin κ) (Fin (nR_in + nR_wit)) (Negacyclic (ZMod q) d))
     {C_set : Finset (Negacyclic (ZMod q) d)} [Nonempty {x // x ∈ C_set}]
     (hC : StrongSamplingSet q d C_set T)
@@ -225,7 +229,7 @@ theorem piRLC_comp_piCCS_extract_bound
     (piCCSRetryAdv (B' := q / 2 + 1) S b (ajtaiCommitLin A) u N)
     _ _ _ _
     (piRLC_extract_bound (B := B) S A hC inDist (piCCSStageRun S b hd u P₁) hpt₂ P₂_wit)
-    (piCCS_strongExtract_bound (B' := q / 2 + 1) S hnF hb hd (ajtaiCommitLin A) inDist u hpt P₁
+    (piCCS_strongExtract_bound (B' := q / 2 + 1) S hnF hd (ajtaiCommitLin A) inDist u hpt P₁
       (extractOracle (piCCSStageRun S b hd u P₁)
         (fun x u₂ st => piRLCWitExtractor (B := B) S A hC u₂ (P₂_wit x u₂ st)))
       (fun x _ => extractOracle_map_fst _ _ x) hN)
@@ -319,7 +323,8 @@ private theorem piDECStageRun_extract_le
         hzs, hnot⟩
   · rw [ite_eq_right hacc] at hEq; simp at hEq
 
-private noncomputable def superNeoSplitP1
+/-- Stage-1 `Π_CCS` prover strategy extracted from a full `superNeoSpec` prover `P`. -/
+@[expose] noncomputable def superNeoStage1Prover
     {In : Type} {q s κ nR_in nR_wit d t K_inst k_inst k_dec : ℕ}
     {K : Type} [CommRing K] {C_set : Finset (Negacyclic (ZMod q) d)}
     (P : In → ProbOracleComp OracleSpec.empty
@@ -361,7 +366,10 @@ private noncomputable def superNeoSplitP2St
         (Fin k_dec → Fin ((nR_in + nR_wit) * d) → ZMod q)) :=
   fun _ _ st₂ ρ => plainLaw (st₂ ρ)
 
-private noncomputable def superNeoSplitP2Wit
+open Classical in
+/-- Stage-2/3 witness-extraction oracle induced by a `superNeoSpec` prover's `Π_RLC ++ Π_DEC`
+continuation: runs `Π_DEC` and applies `piDECExtract` whenever `piDECAccepts` holds. -/
+@[expose] noncomputable def superNeoStage2Wit
     {In : Type} {q s κ nR_in nR_wit d t K_inst k_inst k_dec : ℕ}
     {K : Type} [CommRing K] [Algebra (ZMod q) K] {C_set : Finset (Negacyclic (ZMod q) d)}
     (b : ℕ) :
@@ -372,10 +380,17 @@ private noncomputable def superNeoSplitP2Wit
         (Fin k_dec → Fin ((nR_in + nR_wit) * d) → ZMod q) →
       (Fin (K_inst + k_inst) → {x // x ∈ C_set}) →
       PMF (Option (Fin ((nR_in + nR_wit) * d) → ZMod q)) :=
-  fun x u₂ st₂ ρ =>
-    (superNeoSplitP2St x u₂ st₂ ρ).bind fun st₃ =>
-      piDECStageExtractor (nR_wit := nR_wit) b
-        (combineCEInstance (fun i => (ρ i).val) u₂.point u₂.insts) (superNeoPiDECEval st₃)
+  fun _ u₂ st₂ ρ =>
+    (plainLaw (st₂ ρ)).bind fun st₃ =>
+      (plainLaw (st₃ : ProbOracleComp OracleSpec.empty
+        (PiDECMsg (Fin κ → Negacyclic (ZMod q) d) K d t k_dec ×
+          (Fin k_dec → Fin ((nR_in + nR_wit) * d) → ZMod q)))).map fun p =>
+        let u₃ := combineCEInstance (fun i => (ρ i).val) u₂.point u₂.insts
+        if piDECAccepts (q := q) (d := d) b u₃ p.1 then
+          some (piDECExtract (q := q) (nR := nR_in + nR_wit) (d := d)
+            (C := Fin κ → Negacyclic (ZMod q) d) (K := K) (s := s) (nR_in := nR_in) (t := t)
+            b u₃ (p.1, ()) p.2)
+        else none
 
 private noncomputable def superNeoSplitP3
     {In : Type} {q s κ nR_in nR_wit d t k_dec : ℕ} {K : Type} [CommRing K] (b : ℕ) :
@@ -402,7 +417,7 @@ private noncomputable def superNeoSplitE3
 
 /-- **Explicit witness extractor for `superNeoInteractiveReduction.verifier`** given any interactive
 prover `P` on `superNeoSpec` ([NguyenSetty2026], Section 7.2, p. 29). -/
-noncomputable def superNeoExtractor
+@[expose] noncomputable def superNeoExtractor
     {In : Type} {q s κ nR_in nR_wit d t K_inst k_inst k_dec T : ℕ}
     {K : Type} [Field K] [Fintype K] [DecidableEq K] [Algebra (ZMod q) K]
     (S : CCSStructure (ZMod q) s ((nR_in + nR_wit) * d) t) (b : ℕ) (hd : 0 < d)
@@ -416,11 +431,11 @@ noncomputable def superNeoExtractor
         (Fin k_dec → Fin ((nR_in + nR_wit) * d) → ZMod q))) :
     In → PMF (Option (PiCCSWit q nR_in nR_wit d K_inst k_inst)) :=
   piRLCCompPiCCSExtractor (b := b) (B := b ^ k_dec) S hd A hC u
-    (superNeoSplitP1 P) (superNeoSplitP2Wit (In := In) b)
+    (superNeoStage1Prover P) (superNeoStage2Wit (In := In) b)
 
 /-- **Explicit `(N + 1)`-query Module-SIS collision finder for `superNeoInteractiveReduction`**
 given any interactive prover `P` on `superNeoSpec` and retry budget `N`. -/
-noncomputable def superNeoCollisionFinder
+@[expose] noncomputable def superNeoCollisionFinder
     {In : Type} {q s κ nR_in nR_wit d t K_inst k_inst k_dec T : ℕ}
     {K : Type} [Field K] [Fintype K] [DecidableEq K] [Algebra (ZMod q) K]
     (S : CCSStructure (ZMod q) s ((nR_in + nR_wit) * d) t) (b : ℕ) (hd : 0 < d)
@@ -434,7 +449,7 @@ noncomputable def superNeoCollisionFinder
         (Fin k_dec → Fin ((nR_in + nR_wit) * d) → ZMod q))) (N : ℕ) :
     PMF (Fin (nR_in + nR_wit) → Fin d → ℤ) :=
   piRLCCompPiCCSCollisionFinder (b := b) (B := b ^ k_dec) S hd A hC inDist u
-    (superNeoSplitP1 P) (superNeoSplitP2Wit (In := In) b) N
+    (superNeoStage1Prover P) (superNeoStage2Wit (In := In) b) N
 
 private theorem superNeoVerifier_execute_prob_eq_seqRun
     {In : Type} {q s κ nR_in nR_wit d t K_inst k_inst k_dec : ℕ}
@@ -451,7 +466,8 @@ private theorem superNeoVerifier_execute_prob_eq_seqRun
         (K_inst := K_inst) (k_inst := k_inst) (k_dec := k_dec) S b hd (ajtaiCommitLin A)
         C_set).verifier.execute (u x) (P x))).toOuterMeasure
         {e | ∃ us, e.output = some us ∧ ∀ i, CERel S b (ajtaiCommitLin A) (us i) (e.result i)} =
-      (seqRun (superNeoStage12Run S b hd (C_set := C_set) u (superNeoSplitP1 P) superNeoSplitP2St)
+      (seqRun (superNeoStage12Run S b hd (C_set := C_set) u (superNeoStage1Prover P)
+          superNeoSplitP2St)
         (superNeoSplitP3 (nR_wit := nR_wit) b) x).toOuterMeasure
         {o | ∃ us zs, o = (some us, some zs) ∧
           ∀ i, CERel S b (ajtaiCommitLin A) (us i) (zs i)} := by
@@ -469,7 +485,7 @@ private theorem superNeoVerifier_execute_prob_eq_seqRun
       V₁, V₂, V₃]
   rw [hV, World.plain_eval_execute, PMF.toOuterMeasure_map_apply,
     Verifier.plainLaw_run_append V₁ (V₂.append V₃) (P x)]
-  simp only [seqRun, superNeoStage12Run, piCCSStageRun, superNeoSplitP1, superNeoSplitP2St,
+  simp only [seqRun, superNeoStage12Run, piCCSStageRun, superNeoStage1Prover, superNeoSplitP2St,
     superNeoSplitP3, World.plain_eval_execute, pmf_norm]
   rw [PMF.toOuterMeasure_bind_apply, PMF.toOuterMeasure_bind_apply]
   refine tsum_congr fun ⟨τ₁, st₂⟩ => congrArg (_ * ·) ?_
@@ -537,7 +553,8 @@ theorem superNeo_verifier_extract_bound
         (superNeoCollisionFinder S b hd A hC inDist u P N).toOuterMeasure
           {v | ModuleSIS.IsSolution (A.map Negacyclic.coeffs)
             (4 * T * (2 * b ^ k_dec - 1)) v} := by
-  let stage12 := superNeoStage12Run S b hd (C_set := C_set) u (superNeoSplitP1 P) superNeoSplitP2St
+  let stage12 := superNeoStage12Run S b hd (C_set := C_set) u (superNeoStage1Prover P)
+    superNeoSplitP2St
   have hStage₂ : validProb inDist (seqRun stage12 (superNeoSplitP3 (nR_wit := nR_wit) b))
       (fun _ us zs => ∀ i : Fin k_dec, CERel S b (ajtaiCommitLin A) (us i) (zs i)) ≤
       validProb inDist (extractOracle stage12 (superNeoSplitE3 (nR_wit := nR_wit) b))
@@ -549,15 +566,16 @@ theorem superNeo_verifier_extract_bound
         exact (piDECStageRun_extract_le (S := S) (L := ajtaiCommitLin A) hb u₃ _).trans
           (by simp [superNeoSplitE3])
   have hrunEq : extractOracle stage12 (superNeoSplitE3 (nR_wit := nR_wit) b) =
-      seqRun (piCCSStageRun S b hd u (superNeoSplitP1 P))
-        (fun x u₂ st₂ => piRLCStageRun u₂ (superNeoSplitP2Wit (In := In) b x u₂ st₂)) := by
+      seqRun (piCCSStageRun S b hd u (superNeoStage1Prover P))
+        (fun x u₂ st₂ => piRLCStageRun u₂ (superNeoStage2Wit (In := In) b x u₂ st₂)) := by
     funext x
     simp only [stage12, extractOracle, superNeoStage12Run, seqRun, piRLCStageRun,
-      superNeoSplitP2Wit, superNeoSplitE3, PMF.bind_bind]
+      superNeoStage2Wit, superNeoSplitP2St, superNeoSplitE3, piDECStageExtractor, superNeoPiDECEval,
+      PMF.bind_bind]
     refine congrArg _ (funext fun ⟨ou₁, st₂⟩ => ?_)
     cases ou₁ <;> simp [pmf_norm, Function.comp_def]
-  have hStage₁ := piRLC_comp_piCCS_extract_bound (B := b ^ k_dec) S hnF (by omega : 0 < b) hd A hC
-    inDist u hpt (superNeoSplitP1 P) (superNeoSplitP2Wit (In := In) b) hN
+  have hStage₁ := piRLC_comp_piCCS_extract_bound (B := b ^ k_dec) S hnF b hd A hC
+    inDist u hpt (superNeoStage1Prover P) (superNeoStage2Wit (In := In) b) hN
   rw [← hrunEq] at hStage₁
   calc _ = validProb inDist (seqRun stage12 (superNeoSplitP3 (nR_wit := nR_wit) b))
           (fun _ us zs => ∀ i : Fin k_dec, CERel S b (ajtaiCommitLin A) (us i) (zs i)) := by
@@ -1024,8 +1042,8 @@ structure SuperNeoVerifierStep (q : ℕ) (C K : Type) [CommRing K]
       superNeoAccumTranscript S b L (superNeoAccumStep S b L acc st) rest
 
 /-- Verifier-only `N`-step SuperNeo accumulator replay over a transcript list (recomputes folded
-instances deterministically from honest transcripts; does not re-check sumcheck or `piDECAccepts`
-predicates). -/
+instances deterministically from transcripts; step-by-step `Π_DEC` acceptance is checked by
+`superNeoAccumVerifierAccepts`). -/
 @[expose] def superNeoAccumVerifierFold {q s nR_in d t K_inst k_dec : ℕ} {C K : Type}
     [AddCommGroup C] [CommRing K] [Algebra (ZMod q) K] [Module (Negacyclic (ZMod q) d) C]
     (b : ℕ) {C_set : Finset (Negacyclic (ZMod q) d)} :
@@ -1040,8 +1058,42 @@ predicates). -/
     let uComb := combineCEInstance ρ vt.evalPoint uMid.insts
     superNeoAccumVerifierFold b vt.evalPoint (piDECOutputInsts b uComb vt.decMsg) rest
 
-/-- **Single-step constant-norm invariant**: one step of `Π_DEC ∘ Π_RLC ∘ Π_CCS` preserves strict
-norm `< b` on all `k_dec` accumulated `CE(b, L)` instances whenever
+/-- Verifier-only step-by-step `Π_DEC` acceptance predicate across an `N`-step SuperNeo
+accumulator transcript (analogous to `ZK.FoldingScheme.accumVerifierAccepts`). -/
+@[expose] def superNeoAccumVerifierAccepts {q s nR_in d t K_inst k_dec : ℕ} {C K : Type}
+    [AddCommGroup C] [CommRing K] [Algebra (ZMod q) K] [Module (Negacyclic (ZMod q) d) C]
+    (b : ℕ) {C_set : Finset (Negacyclic (ZMod q) d)} :
+    (Fin s → K) → (Fin k_dec → CEInstance q C K s nR_in d t) →
+    List (SuperNeoVerifierStep q C K s nR_in d t K_inst k_dec C_set) → Prop
+  | _, _, [] => True
+  | pt, insts, vt :: rest =>
+    let uIn : PiCCSInput q C K s nR_in d t K_inst k_dec := ⟨vt.ccsInsts, pt, insts⟩
+    let uMid := piCCSOutputInst uIn vt.evalPoint vt.evalMsg
+    let ρ : Fin (K_inst + k_dec) → Negacyclic (ZMod q) d := fun i => (vt.rlcChal i).val
+    let uComb := combineCEInstance ρ vt.evalPoint uMid.insts
+    piDECAccepts (q := q) (d := d) b uComb vt.decMsg ∧
+      superNeoAccumVerifierAccepts b vt.evalPoint (piDECOutputInsts b uComb vt.decMsg) rest
+
+/-- Step-by-step `Π_CCS` symbolic-residual satisfaction (`piCCSSymbolicResidual = 0`) across an
+`N`-step SuperNeo accumulator fold. -/
+@[expose] def superNeoAccumResidualsZero {q s nR_in nR_wit d t K_inst k_dec : ℕ} {C K : Type}
+    [AddCommGroup C] [CommRing K] [Algebra (ZMod q) K] [Module (Negacyclic (ZMod q) d) C]
+    (S : CCSStructure (ZMod q) s ((nR_in + nR_wit) * d) t) (b : ℕ)
+    (L : (Fin (nR_in + nR_wit) → Negacyclic (ZMod q) d) →ₗ[Negacyclic (ZMod q) d] C)
+    {C_set : Finset (Negacyclic (ZMod q) d)} :
+    SuperNeoAccum q C K s nR_in nR_wit d t k_dec →
+    List (SuperNeoAccumStep q C K s nR_in nR_wit d t K_inst k_dec C_set) → Prop
+  | _, [] => True
+  | acc, st :: rest =>
+    let uIn : PiCCSInput q C K s nR_in d t K_inst k_dec := ⟨st.ccsInsts, acc.point, acc.insts⟩
+    let wIn : PiCCSWit q nR_in nR_wit d K_inst k_dec := ⟨st.ccsWits, acc.wits⟩
+    piCCSSymbolicResidual S b uIn (piCCSFullWits uIn wIn) = 0 ∧
+      superNeoAccumResidualsZero S b L (superNeoAccumStep S b L acc st) rest
+
+/-- **Single-step constant-norm and verifier-acceptance invariant**: one step of
+`Π_DEC ∘ Π_RLC ∘ Π_CCS` preserves strict norm `< b` on all `k_dec` accumulated `CE(b, L)`
+instances, satisfies `Π_DEC` verifier acceptance (`piDECAccepts`), and vanishes on the `Π_CCS`
+symbolic residual (`piCCSSymbolicResidual = 0`) whenever
 `(K_inst + k_dec) * T * (b - 1) < b ^ k_dec` and `1 ≤ b`. -/
 theorem superNeoAccumStep_invariant {q s nR_in nR_wit d t K_inst k_dec T b : ℕ}
     {C K : Type} [AddCommGroup C] [CommRing K] [Algebra (ZMod q) K]
@@ -1056,44 +1108,45 @@ theorem superNeoAccumStep_invariant {q s nR_in nR_wit d t K_inst k_dec T b : ℕ
     (hacc : ∀ i, CERel S b L (acc.insts i) (acc.wits i))
     (hst : ∀ i, CCSRel S b L (st.ccsInsts i) (st.ccsWits i)) :
     let acc' := superNeoAccumStep S b L acc st
+    let uIn : PiCCSInput q C K s nR_in d t K_inst k_dec := ⟨st.ccsInsts, acc.point, acc.insts⟩
+    let wIn : PiCCSWit q nR_in nR_wit d K_inst k_dec := ⟨st.ccsWits, acc.wits⟩
+    let zsFull := piCCSFullWits uIn wIn
+    let uMid := piCCSOutputInst uIn st.evalPoint (piCCSHonestEvalMsg S zsFull st.evalPoint)
+    let ρ : Fin (K_inst + k_dec) → Negacyclic (ZMod q) d := fun i => (st.rlcChal i).val
+    let uComb := combineCEInstance ρ st.evalPoint uMid.insts
+    let decMsg := piDECHonestMsg (k_dec := k_dec) S b L st.evalPoint (combineCEWitness ρ zsFull)
     (∀ i, (acc'.insts i).point = acc'.point) ∧
-      ∀ i, CERel S b L (acc'.insts i) (acc'.wits i) := by
+      (∀ i, CERel S b L (acc'.insts i) (acc'.wits i)) ∧
+      piDECAccepts (q := q) (d := d) b uComb decMsg ∧
+      piCCSSymbolicResidual S b uIn zsFull = 0 := by
   let uIn : PiCCSInput q C K s nR_in d t K_inst k_dec := ⟨st.ccsInsts, acc.point, acc.insts⟩
   let wIn : PiCCSWit q nR_in nR_wit d K_inst k_dec := ⟨st.ccsWits, acc.wits⟩
+  let zsFull := piCCSFullWits uIn wIn
   have hmid := piCCSOutputInst_rel_of_inputRel (S := S) (b := b) (L := L)
     (u := uIn) (w := wIn) ⟨hpt, hst, hacc⟩ st.evalPoint
   let ρ : Fin (K_inst + k_dec) → Negacyclic (ZMod q) d := fun i => (st.rlcChal i).val
   have hcomb : CERel S (b ^ k_dec) L
       (combineCEInstance ρ st.evalPoint
-        (piCCSOutputInst uIn st.evalPoint
-          (piCCSHonestEvalMsg S (piCCSFullWits uIn wIn) st.evalPoint)).insts)
-      (combineCEWitness ρ (piCCSFullWits uIn wIn)) :=
+        (piCCSOutputInst uIn st.evalPoint (piCCSHonestEvalMsg S zsFull st.evalPoint)).insts)
+      (combineCEWitness ρ zsFull) :=
     ceRel_linearCombo ρ st.evalPoint _ _ hmid.1 hmid.2
       (combineCEWitness_norm_lt_of_strongSamplingSet hC ρ (fun i => (st.rlcChal i).property)
-        (piCCSFullWits uIn wIn) (fun i p => (hmid.2 i).norm_lt p) hB)
-  refine ⟨fun _ => rfl, fun i => ?_⟩
-  refine
-    { comm_eq := rfl
-      pubIn_eq := ?_
-      norm_lt := fun p => valMinAbs_splitZModVec_lt hb _ i p
-      evalFlat_eq := rfl
-      evalMat_eq := fun _ => rfl }
-  funext j; ext ℓ
-  have hcoord : (combineCEInstance ρ st.evalPoint
-        (piCCSOutputInst uIn st.evalPoint
-          (piCCSHonestEvalMsg S (piCCSFullWits uIn wIn) st.evalPoint)).insts).pubIn
-        (finProdFinEquiv (j, ℓ)) =
-      (combineCEWitness ρ (piCCSFullWits uIn wIn))
-        (finProdFinEquiv (Fin.castAdd nR_wit j, ℓ)) := by
-    have hj := congrArg (fun f => (f j).coeffs ℓ) hcomb.pubIn_eq
-    simpa [packNegacyclic, projInLin, unflattenPolyVec] using hj
-  dsimp only [superNeoAccumStep, piDECOutputInsts, packNegacyclic, projInLin, LinearMap.coe_mk,
-    AddHom.coe_mk, Negacyclic.coeffs_ofCoeffs, unflattenPolyVec, splitZModVec]
-  rw [hcoord]
+        zsFull (fun i p => (hmid.2 i).norm_lt p) hB)
+  obtain ⟨hdecAcc, hdecRel⟩ := piDECHonest_accepts_and_rel (S := S) (L := L) hb hcomb
+  have hres : piCCSSymbolicResidual S b uIn zsFull = 0 :=
+    piCCSSymbolicResidual_eq_zero_of_sat S (by omega : 0 < b) uIn zsFull
+      (fun i => by simpa [zsFull, piCCSFullWits] using (hst i).ccs_sat)
+      (fun i => Fin.addCases (fun a => by simpa [zsFull, piCCSFullWits] using (hst a).norm_lt)
+        (fun a => by simpa [zsFull, piCCSFullWits] using (hacc a).norm_lt) i)
+      (fun i => by simpa [zsFull, piCCSFullWits, hpt i] using (hacc i).evalFlat_eq)
+      (fun i j => by simpa [zsFull, piCCSFullWits, hpt i] using (hacc i).evalMat_eq j)
+  exact ⟨fun _ => rfl, hdecRel, hdecAcc, hres⟩
 
 /-- **Constant-norm `N`-step SuperNeo accumulator invariant**: starting from any valid `CE(b, L)`
 accumulator and folding an arbitrary finite list of `N = steps.length` valid `CCS(b, L)` steps
-preserves strict constant norm `< b` across all `k_dec` accumulated slots with zero norm growth. -/
+preserves strict constant norm `< b` across all `k_dec` accumulated slots while satisfying
+step-by-step `Π_DEC` verifier acceptance (`superNeoAccumVerifierAccepts`) and `Π_CCS`
+symbolic-residual vanishing (`superNeoAccumResidualsZero`). -/
 theorem superNeoAccumFold_invariant {q s nR_in nR_wit d t K_inst k_dec T b : ℕ}
     {C K : Type} [AddCommGroup C] [CommRing K] [Algebra (ZMod q) K]
     [Module (Negacyclic (ZMod q) d) C]
@@ -1108,14 +1161,18 @@ theorem superNeoAccumFold_invariant {q s nR_in nR_wit d t K_inst k_dec T b : ℕ
     (hsteps : ∀ st ∈ steps, ∀ i, CCSRel S b L (st.ccsInsts i) (st.ccsWits i)) :
     let acc' := superNeoAccumFold S b L acc steps
     (∀ i, (acc'.insts i).point = acc'.point) ∧
-      ∀ i, CERel S b L (acc'.insts i) (acc'.wits i) := by
+      (∀ i, CERel S b L (acc'.insts i) (acc'.wits i)) ∧
+      superNeoAccumVerifierAccepts b acc.point acc.insts
+        (superNeoAccumTranscript S b L acc steps) ∧
+      superNeoAccumResidualsZero S b L acc steps := by
   induction steps generalizing acc with
-  | nil => exact ⟨hpt, hacc⟩
+  | nil => exact ⟨hpt, hacc, trivial, trivial⟩
   | cons st rest ih =>
-    obtain ⟨hpt₁, hacc₁⟩ := superNeoAccumStep_invariant S hb L hC hB acc st hpt hacc
+    obtain ⟨hpt₁, hacc₁, hdec₁, hres₁⟩ := superNeoAccumStep_invariant S hb L hC hB acc st hpt hacc
       (hsteps st List.mem_cons_self)
-    exact ih (superNeoAccumStep S b L acc st) hpt₁ hacc₁
+    obtain ⟨hpt₂, hacc₂, hdec₂, hres₂⟩ := ih (superNeoAccumStep S b L acc st) hpt₁ hacc₁
       (fun s hs => hsteps s (List.mem_cons_of_mem st hs))
+    exact ⟨hpt₂, hacc₂, ⟨hdec₁, hdec₂⟩, ⟨hres₁, hres₂⟩⟩
 
 /-- **Verifier transcript replay equivalence for `superNeoAccumFold`**: the prover's final
 `(point, insts)` equals `superNeoAccumVerifierFold` replayed over `superNeoAccumTranscript`. -/
@@ -1275,6 +1332,9 @@ private example :
             {v | ModuleSIS.IsSolution (toyAjtaiMat.map Negacyclic.coeffs)
               (4 * 1 * (2 * 2 ^ 2 - 1)) v} ∧
       (∀ i, CERel toySuperNeoCCS 2 L (acc2.insts i) (acc2.wits i)) ∧
+      superNeoAccumVerifierAccepts 2 acc.point acc.insts
+        (superNeoAccumTranscript toySuperNeoCCS 2 L acc [st, st]) ∧
+      superNeoAccumResidualsZero toySuperNeoCCS 2 L acc [st, st] ∧
       (acc2.point, acc2.insts) =
         superNeoAccumVerifierFold 2 acc.point acc.insts
           (superNeoAccumTranscript toySuperNeoCCS 2 L acc [st, st]) := by
@@ -1306,7 +1366,8 @@ private example :
     superNeo_verifier_extract_bound toySuperNeoCCS (by decide) (by omega : 1 ≤ 2) (by decide)
       toyAjtaiMat toyStrongSet_valid (PMF.pure ()) (fun _ => toyUIn) (fun _ _ _ => rfl) _
       (by omega : 1 ≤ 1),
-    hinv.2, superNeoAccumFold_verifierReplay toySuperNeoCCS 2 L acc [st, st]⟩
+    hinv.2.1, hinv.2.2.1, hinv.2.2.2,
+    superNeoAccumFold_verifierReplay toySuperNeoCCS 2 L acc [st, st]⟩
 
 end ConcreteWitnesses
 

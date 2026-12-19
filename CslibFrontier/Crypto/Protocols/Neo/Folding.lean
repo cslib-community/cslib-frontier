@@ -977,18 +977,19 @@ private theorem combineCEWitness_pow_eq_sum {q nR d b k_dec : ℕ}
     rw [hsm, algebraMap_smul, packNegacyclic_smul]
   simp only [combineCEWitness, hcast, ← packNegacyclic_finset_sum, unpackNegacyclic_packNegacyclic]
 
-/-- **Completeness of `Π_DEC`** (step toward [NguyenSetty2026], Section 7.5 & Appendix B.4
-Theorem 13, pp. 33, 54–55): for any base `b ≥ 1` and digit count `k_dec`, `piDECReduction` is
-perfectly complete (`0` error) from `CE(b^k, L)` to `CE(b, L)^k`. -/
-theorem piDEC_complete {q s nR_in nR_wit d t k_dec b : ℕ} (hb : 1 ≤ b)
+/-- Honest `Π_DEC` decomposition satisfies both verifier acceptance (`piDECAccepts`) and
+`CERel S b L` on every decomposed digit witness ([NguyenSetty2026], Section 7.5 & Appendix B.4,
+pp. 33, 54–55). -/
+theorem piDECHonest_accepts_and_rel {q s nR_in nR_wit d t k_dec b : ℕ} (hb : 1 ≤ b)
     {C K : Type} [AddCommGroup C] [CommRing K] [Algebra (ZMod q) K]
     [Module (Negacyclic (ZMod q) d) C]
     {S : CCSStructure (ZMod q) s ((nR_in + nR_wit) * d) t}
-    {L : (Fin (nR_in + nR_wit) → Negacyclic (ZMod q) d) →ₗ[Negacyclic (ZMod q) d] C} :
-    (piDECReduction (K := K) (k_dec := k_dec) S b L).Complete World.plain
-      (CERel S (b ^ k_dec) L)
-      (fun us zs => ∀ i : Fin k_dec, CERel S b L (us i) (zs i)) 0 := by
-  intro u z hz
+    {L : (Fin (nR_in + nR_wit) → Negacyclic (ZMod q) d) →ₗ[Negacyclic (ZMod q) d] C}
+    {u : CEInstance q C K s nR_in d t} {z : Fin ((nR_in + nR_wit) * d) → ZMod q}
+    (hz : CERel S (b ^ k_dec) L u z) :
+    let msg := piDECHonestMsg (k_dec := k_dec) S b L u.point z
+    piDECAccepts (q := q) (d := d) b u msg ∧
+      ∀ i : Fin k_dec, CERel S b L (piDECOutputInsts b u msg i) (splitZModVec b k_dec z i) := by
   let zs := splitZModVec b k_dec z
   let msg := piDECHonestMsg (k_dec := k_dec) S b L u.point z
   have hzs : ∀ i, CERel S b L (piDECOutputInsts b u msg i) (zs i) := fun i =>
@@ -1006,19 +1007,32 @@ theorem piDEC_complete {q s nR_in nR_wit d t k_dec b : ℕ} (hb : 1 ≤ b)
       u.point (piDECOutputInsts b u msg) zs (fun _ => rfl) hzs
       (by rw [combineCEWitness_pow_eq_sum, hrecomb]; exact hz.norm_lt)
     rwa [combineCEWitness_pow_eq_sum, hrecomb] at hce
-  have hacc : piDECAccepts (q := q) (d := d) b u msg := by
-    refine ⟨pubIn_norm_lt_of_projInLin hz.pubIn_eq hz.norm_lt, ?_, ?_, fun j => ?_⟩
-    · rw [hz.comm_eq, ← hcomb.comm_eq]; rfl
-    · have hF : negacyclicEvalMLE (negacyclicMatEval padMatrix (packNegacyclic z)) u.point =
-          ∑ i : Fin k_dec, Negacyclic.mapPoly (algebraMap (ZMod q) K)
-            ((b : Negacyclic (ZMod q) d) ^ i.val) * msg.evalFlat i := hcomb.evalFlat_eq.symm
-      rw [hz.evalFlat_eq, hF]
-      simp [map_pow, map_natCast]
-    · have hM : negacyclicEvalMLE (negacyclicMatEval (S.M j) (packNegacyclic z)) u.point =
-          ∑ i : Fin k_dec, Negacyclic.mapPoly (algebraMap (ZMod q) K)
-            ((b : Negacyclic (ZMod q) d) ^ i.val) * msg.evalMat i j := (hcomb.evalMat_eq j).symm
-      rw [hz.evalMat_eq j, hM]
-      simp [map_pow, map_natCast]
+  refine ⟨⟨pubIn_norm_lt_of_projInLin hz.pubIn_eq hz.norm_lt, ?_, ?_, fun j => ?_⟩, hzs⟩
+  · rw [hz.comm_eq, ← hcomb.comm_eq]; rfl
+  · have hF : negacyclicEvalMLE (negacyclicMatEval padMatrix (packNegacyclic z)) u.point =
+        ∑ i : Fin k_dec, Negacyclic.mapPoly (algebraMap (ZMod q) K)
+          ((b : Negacyclic (ZMod q) d) ^ i.val) * msg.evalFlat i := hcomb.evalFlat_eq.symm
+    rw [hz.evalFlat_eq, hF]
+    simp [map_pow, map_natCast, msg]
+  · have hM : negacyclicEvalMLE (negacyclicMatEval (S.M j) (packNegacyclic z)) u.point =
+        ∑ i : Fin k_dec, Negacyclic.mapPoly (algebraMap (ZMod q) K)
+          ((b : Negacyclic (ZMod q) d) ^ i.val) * msg.evalMat i j := (hcomb.evalMat_eq j).symm
+    rw [hz.evalMat_eq j, hM]
+    simp [map_pow, map_natCast, msg]
+
+/-- **Completeness of `Π_DEC`** (step toward [NguyenSetty2026], Section 7.5 & Appendix B.4
+Theorem 13, pp. 33, 54–55): for any base `b ≥ 1` and digit count `k_dec`, `piDECReduction` is
+perfectly complete (`0` error) from `CE(b^k, L)` to `CE(b, L)^k`. -/
+theorem piDEC_complete {q s nR_in nR_wit d t k_dec b : ℕ} (hb : 1 ≤ b)
+    {C K : Type} [AddCommGroup C] [CommRing K] [Algebra (ZMod q) K]
+    [Module (Negacyclic (ZMod q) d) C]
+    {S : CCSStructure (ZMod q) s ((nR_in + nR_wit) * d) t}
+    {L : (Fin (nR_in + nR_wit) → Negacyclic (ZMod q) d) →ₗ[Negacyclic (ZMod q) d] C} :
+    (piDECReduction (K := K) (k_dec := k_dec) S b L).Complete World.plain
+      (CERel S (b ^ k_dec) L)
+      (fun us zs => ∀ i : Fin k_dec, CERel S b L (us i) (zs i)) 0 := by
+  intro u z hz
+  obtain ⟨hacc, hzs⟩ := piDECHonest_accepts_and_rel (S := S) (L := L) hb hz
   rw [Reduction.run, World.plain_eval_execute, PMF.toOuterMeasure_map_apply]
   simp only [piDECReduction, runStrategy, plainLaw_bind, plainLaw_pure, PMF.pure_bind]
   exact le_of_eq <| (PMF.toOuterMeasure_pure_apply _ _).trans <|
