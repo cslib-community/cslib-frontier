@@ -1257,6 +1257,7 @@ public import CslibFrontier.Languages.SQL.Typing
 public import CslibFrontier.Foundations.Combinatorics.Partition.AndrewsLower
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.KnapsackTrick.Encoding
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.BoundaryDeletion
+public import CslibFrontier.Computability.BranchingProgram.GroupAndDuality.Basic
 public import CslibFrontier.Computability.Complexity.Problems.Permanent.XorGadget
 public import CslibFrontier.GameTheory.Market.ContinuousTatonnement
 public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork
@@ -11542,6 +11543,7 @@ public import CslibFrontier.Crypto.Protocols.SigmaProtocol.FiatShamir.Concrete
 public import CslibFrontier.Computability.Complexity.Classes.BPP.FPDeMorganTargetedHSG
 public import CslibFrontier.Computability.Complexity.Classes.BQP
 public import CslibFrontier.DataStructure.DisjointSet.WordRAM.Program
+public import CslibFrontier.Computability.BranchingProgram.GroupAndDuality.Duality
 public import CslibFrontier.Algorithms.PlantedClique.CommonNeighborProgram
 public import CslibFrontier.Foundations.Combinatorics.Expander.Lazy
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Basic
@@ -15473,6 +15475,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Poly
 public import CslibFrontier.Computability.Communication.GapHammingCompletions.TraceNormBounds
 public import CslibFrontier.Foundations.Combinatorics.Words.FineWilfThueMorseMorseHedlundAndShirshov.FineWilf
 public import CslibFrontier.GameTheory.Market.Negishi
+public import CslibFrontier.Computability.BranchingProgram.GroupAndDuality.Witnesses
 public import CslibFrontier.Computability.PostCorrespondence.Undecidable
 public import CslibFrontier.Logics.FirstOrder.Ordered.Multiplication
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pi
@@ -18010,6 +18013,7 @@ public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.
 public import CslibFrontier.Computability.Complexity.Problems.RangeAvoidance.LocalPRGCellProbe
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.PolyTime.Interpretation
 public import CslibFrontier.Computability.Languages.EilenbergVariety
+public import CslibFrontier.Computability.BranchingProgram.GroupAndDuality.CAGroups
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Reduction
 public import CslibFrontier.Computability.BusyBeaver.Partrec
 public import CslibFrontier.Algorithms.SAT.F2PolySystemSAT.WordRAMSubroutines
