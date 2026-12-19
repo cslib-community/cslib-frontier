@@ -9,10 +9,14 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.Promise.Reduction
-public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.PowerTransfer
-public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.GridPlanarity
-public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing.Polygonal
+public import CslibFrontier.Computability.Complexity.FineGrained.SatisfiabilityHypothesis
+public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing
+public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing
+public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.CNF
+import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing.Polygonal
 import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Degree
+import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.GridPlanarity
+import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.PowerTransfer
 import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.SplitDrawing
 
 /-!
@@ -57,7 +61,7 @@ theorem exists_reduce_grid (φ : CNF ℕ) (undirected : Bool) :
 /-- The admissible class of the planar Hamiltonian cycle reduction. The
 directed class has in- and outdegree at most two, and the undirected class
 has degree at most three, counting listed edge occurrences. -/
-def AdmissibleGraph (undirected : Bool) (G : Graph) : Prop :=
+@[expose] def AdmissibleGraph (undirected : Bool) (G : Graph) : Prop :=
   (∃ d : Graph.PolygonalDrawing G, d.IsEmbedding) ∧
     ∀ v ∈ G.vertices,
       if undirected then G.edges.countP (fun e => e.1 == v || e.2 == v) ≤ 3
@@ -106,7 +110,7 @@ theorem reduce_admissible (φ : CNF ℕ) (undirected : Bool) :
 
 /-- Hamiltonian cycle promised a degree-bounded planar input in the ordinary
 listed-graph encoding. The Boolean chooses the undirected interpretation. -/
-def planarHamiltonian (undirected : Bool) : PromiseProblem Graph where
+@[expose] def planarHamiltonian (undirected : Bool) : PromiseProblem Graph where
   yes := {G | G ∈ (if undirected then HamCycle else DirHamCycle) ∧ AdmissibleGraph undirected G}
   no := {G | G ∉ (if undirected then HamCycle else DirHamCycle) ∧ AdmissibleGraph undirected G}
   disjoint := Set.disjoint_left.mpr fun _ yes no => no.1 yes.1
