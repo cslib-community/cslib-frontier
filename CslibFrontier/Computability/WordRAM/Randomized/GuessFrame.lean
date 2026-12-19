@@ -68,25 +68,6 @@ inductive Pin where
 /-- The number of random bits drawn by a template. -/
 def choiceCount (pins : List Pin) : ℕ := (pins.filter (· == .choose)).length
 
-/-- An empty template draws zero random bits. -/
-@[simp, scoped grind =]
-theorem choiceCount_nil : choiceCount [] = 0 := rfl
-
-/-- A literal pin draws zero random bits. -/
-@[simp, scoped grind =]
-theorem choiceCount_cons_literal (b : Bool) (pins : List Pin) :
-    choiceCount (.literal b :: pins) = choiceCount pins := rfl
-
-/-- A read pin draws zero random bits. -/
-@[simp, scoped grind =]
-theorem choiceCount_cons_read (addr : ℕ) (pins : List Pin) :
-    choiceCount (.read addr :: pins) = choiceCount pins := rfl
-
-/-- A `choose` pin adds one random bit. -/
-@[simp, scoped grind =]
-theorem choiceCount_cons_choose (pins : List Pin) :
-    choiceCount (.choose :: pins) = choiceCount pins + 1 := rfl
-
 /-- `memoryLaw pins mem base` is the distribution of the memory after the pins are written in
 order to consecutive cells of `mem` starting at `base`, with an independent fair bit for each
 `choose` pin. A `read` pin copies the current memory, so it sees the cells already written. -/

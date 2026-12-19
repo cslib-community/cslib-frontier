@@ -98,7 +98,7 @@ original library constructions in this module.
 
 @[expose] public section
 
-open scoped ENNReal Cslib.WordRAM.Randomized
+open scoped ENNReal
 
 namespace Cslib
 
@@ -365,17 +365,7 @@ def RandLoopIteration.ofLoopUntil {w : ℕ} {cond : Cond r} {body : Code B r} {x
     simpa only [Code.length_assemble] using
       (hp.cons_tail.append_right (q₁ := body.assemble (pc + 1))).head)
 
-/-- Private `simp` helper pulling a left additive constant out of `ProbComp.expect`. -/
-@[local simp]
-private theorem expect_const_add {α : Type} (m : ProbComp α) (c : ℝ≥0∞) (f : α → ℝ≥0∞) :
-    ProbComp.expect m (fun z => c + f z) = c + ProbComp.expect m f := by
-  rw [ProbComp.expect_add, ProbComp.expect_const]
-
-/-- Private `simp` helper pulling a right additive constant out of `ProbComp.expect`. -/
-@[local simp]
-private theorem expect_add_const {α : Type} (m : ProbComp α) (f : α → ℝ≥0∞) (c : ℝ≥0∞) :
-    ProbComp.expect m (fun z => f z + c) = ProbComp.expect m f + c := by
-  rw [ProbComp.expect_add, ProbComp.expect_const]
+attribute [local simp] ProbComp.expect_const_add ProbComp.expect_add_const
 
 private theorem pc_branch_pos (pc : ℕ) (cond : Cond r) (pos neg : Code B r) :
     pc + neg.size + 2 + pos.size = pc + (Code.branch cond pos neg).size := by
@@ -399,11 +389,11 @@ private theorem expectedStepsFrom_iteration {w : ℕ} {p : Program B r} {pc exit
         pure (z₂.1, z₁.2 + z₂.2 + 2)) fun z =>
           (z.2 : ℝ≥0∞) + expectedStepsFrom w p (.running ⟨exit, z.1⟩) := by
   rw [expectedStepsFrom_running, iter.enter, ProbComp.expect_pure, hb, ProbComp.expect_bind,
-    ← expect_const_add]
+    ← ProbComp.expect_const_add]
   refine ProbComp.expect_congr_on_support fun z₁ hz₁ => ?_
   rw [expectedStepsFrom_running, iter.back z₁.1, ProbComp.expect_pure, hl z₁ hz₁,
     ProbComp.expect_bind, ← add_assoc, ← add_assoc, add_comm 1 (z₁.2 : ℝ≥0∞),
-    add_assoc (z₁.2 : ℝ≥0∞) 1 1, one_add_one_eq_two, ← expect_const_add]
+    add_assoc (z₁.2 : ℝ≥0∞) 1 1, one_add_one_eq_two, ← ProbComp.expect_const_add]
   exact ProbComp.expect_congr_on_support fun z₂ _ => by
     simp only [ProbComp.expect_pure, Nat.cast_add, Nat.cast_ofNat]
     ring
@@ -429,18 +419,18 @@ theorem ExecRand.expectedStepsFrom_assemble {w : ℕ} {c : Code B r} {x : Data r
   | @seq c₁ c₂ x m₁ m₂ _ _ ih₁ ih₂ =>
     rw [ih₁ hp.append_left, ProbComp.expect_bind]
     refine ProbComp.expect_congr_on_support fun z₁ hz₁ => ?_
-    rw [ih₂ z₁ hz₁ (contains_seq_right hp), ProbComp.expect_bind, ← expect_const_add]
+    rw [ih₂ z₁ hz₁ (contains_seq_right hp), ProbComp.expect_bind, ← ProbComp.expect_const_add]
     exact ProbComp.expect_congr_on_support fun z₂ _ => by
       simp [Code.size, Cslib.Program.Code.size, add_assoc]
   | @branch_pos cond pos neg x m hc _ ih =>
     rw [expectedStepsFrom_running, stepRand_branch_pos hp hc, ProbComp.expect_pure,
-      ih (contains_branch_pos hp), ProbComp.expect_map, ← expect_const_add, pc_branch_pos]
+      ih (contains_branch_pos hp), ProbComp.expect_map, ← ProbComp.expect_const_add, pc_branch_pos]
     exact ProbComp.expect_congr_on_support fun z _ => by
       simp only [Nat.cast_add, Nat.cast_one]
       ac_rfl
   | @branch_neg cond pos neg x m hc _ ih =>
     rw [expectedStepsFrom_running, stepRand_branch_neg hp hc, ProbComp.expect_pure,
-      ih hp.cons_tail.append_left, ProbComp.expect_map, ← expect_const_add]
+      ih hp.cons_tail.append_left, ProbComp.expect_map, ← ProbComp.expect_const_add]
     refine ProbComp.expect_congr_on_support fun z _ => ?_
     rw [expectedStepsFrom_running, stepRand_branch_neg_jump hp z.1, ProbComp.expect_pure]
     simp only [Nat.cast_add, Nat.cast_ofNat]
@@ -469,7 +459,7 @@ theorem ExecRand.expectedTime_program {w : ℕ} {c : Code B r} {x : Data r}
       ProbComp.expect m (fun z => (z.2 : ℝ≥0∞)) + 1 := by
   rw [expectedTime_eq_expectedStepsFrom,
     h.expectedStepsFrom_assemble (Program.Contains.self (c.program out)).append_left,
-    ← expect_add_const]
+    ← ProbComp.expect_add_const]
   refine ProbComp.expect_congr_on_support fun z _ => ?_
   have hhalt : (c.program out)[0 + c.size]? = some (.halt out) := by simp [Code.program]
   rw [expectedStepsFrom_running, stepRand_halt (s := ⟨0 + c.size, z.1⟩) hhalt]
@@ -534,7 +524,7 @@ theorem expectedCodeTime_seq {w : ℕ} {c₁ c₂ : Code B r} {x : Data r}
     rw [(h₁.seq h₂_comp).expectedCodeTime_eq, h₁.expectedCodeTime_eq, ProbComp.expect_bind,
       ← ProbComp.expect_add]
     refine ProbComp.expect_congr_on_support fun z hz => ?_
-    rw [ProbComp.expect_bind, (h₂_comp z hz).expectedCodeTime_eq, ← expect_const_add]
+    rw [ProbComp.expect_bind, (h₂_comp z hz).expectedCodeTime_eq, ← ProbComp.expect_const_add]
     exact ProbComp.expect_congr_on_support fun _ _ => by simp
   · simp only [not_forall] at h₂
     obtain ⟨z₀, hz₀, hnot₂⟩ := h₂
@@ -598,8 +588,6 @@ theorem expect_expectedCodeTime_branch {w : ℕ} {cond : Cond r} {pos neg : Code
     by_cases hc : cond.Holds x <;>
       simp [hc, expectedCodeTime_branch_pos, expectedCodeTime_branch_neg]
 
-/-- Exiting a loop immediately when `¬cond.Holds x` has expected structured cost `2`. -/
-@[simp]
 theorem expectedCodeTime_loop_exit {w : ℕ} {cond : Cond r} {body : Code B r} {x : Data r}
     (hc : ¬cond.Holds x) :
     expectedCodeTime w (.loop cond body) x = 2 := by
@@ -615,9 +603,9 @@ theorem expectedCodeTime_loop_iter {w : ℕ} {cond : Cond r} {body : Code B r} {
   by_cases hl : ∀ z ∈ mb.support, ∃ ml, ExecRand w (.loop cond body) z.1 ml
   · have hl_comp := fun z hz => codeComp_execRand (hl z hz)
     rw [(ExecRand.loop_iter hc hb hl_comp).expectedCodeTime_eq, hb.expectedCodeTime_eq,
-      ProbComp.expect_bind, ← expect_add_const, ← ProbComp.expect_add]
+      ProbComp.expect_bind, ← ProbComp.expect_add_const, ← ProbComp.expect_add]
     refine ProbComp.expect_congr_on_support fun z hz => ?_
-    rw [ProbComp.expect_bind, (hl_comp z hz).expectedCodeTime_eq, ← expect_const_add]
+    rw [ProbComp.expect_bind, (hl_comp z hz).expectedCodeTime_eq, ← ProbComp.expect_const_add]
     exact ProbComp.expect_congr_on_support fun _ _ => by
       simp only [ProbComp.expect_pure, Nat.cast_add, Nat.cast_ofNat]
       ac_rfl
@@ -660,7 +648,7 @@ theorem expectedCodeTime_loop_le_of_drift {w : ℕ} {cond : Cond r} {body : Code
             ProbComp.expect mb (fun z => (z.2 : ℝ≥0∞) + 2 + Ψ z.1) :=
           ProbComp.expect_congr_on_support fun _ _ => by ac_rfl
         exact heq ▸ add_le_add hdrift le_rfl
-      · exact ⟨⟨_, ExecRand.loop_exit hc⟩, by simp [hc]⟩
+      · exact ⟨⟨_, ExecRand.loop_exit hc⟩, expectedCodeTime_loop_exit hc ▸ le_add_self⟩
   exact hstrong (Φ x) x rfl hx
 
 /-! ## Distributional structured execution (`ExecCodeDist`) and geometric Las Vegas loops -/
@@ -982,9 +970,9 @@ private theorem expect_snd_bindSteps (m₁ : ProbComp (Data r × ℕ))
         ((z₁.2 : ℝ≥0∞) + d) + ProbComp.expect (m₂ z₁.1) (fun z₂ => (z₂.2 : ℝ≥0∞)) := by
     rw [show (fun z₂ : Data r × ℕ => (z₁.2 : ℝ≥0∞) + (z₂.2 : ℝ≥0∞) + d) =
         fun z₂ => ((z₁.2 : ℝ≥0∞) + d) + (z₂.2 : ℝ≥0∞) from funext fun _ => by ac_rfl,
-      expect_const_add]
+      ProbComp.expect_const_add]
   simp_rw [hinner]
-  rw [ProbComp.expect_add, expect_add_const,
+  rw [ProbComp.expect_add, ProbComp.expect_add_const,
     ← ProbComp.expect_map Prod.fst m₁ (fun y => ProbComp.expect (m₂ y) fun z₂ => (z₂.2 : ℝ≥0∞))]
   rfl
 
@@ -1298,16 +1286,16 @@ theorem loop_potential (I : Data r → Prop) (rank : Data r → ℕ) (Φ : Data 
       choose! μl hl hpost using fun y (hy : y ∈ μb.support) =>
         ih y (hsucc y hy).2.1 (hsucc y hy).1
       refine ⟨μb.bind μl, (loop_iter hc hb hl).mono ?_, fun y hy => ?_⟩
-      · have hsum : Tb + 2 + ∑' y, μb y * (Φ y + 2) = ∑' y, μb y * ((Tb + 2 + Φ y) + 2) := by
-          conv_lhs =>
-            rw [show Tb + 2 = ∑' y, μb y * (Tb + 2) by
-              rw [ENNReal.tsum_mul_right, μb.tsum_coe, one_mul]]
-          rw [← tsum_add]
-          exact tsum_congr fun y => by ring
-        rw [hsum]
-        exact (Cslib.Probability.PMF.tsum_mul_mono_support μb fun y hy =>
-          add_le_add (hsucc y hy).2.2 le_rfl).trans_eq
-            (by simp [ENNReal.tsum_mul_right, μb.tsum_coe])
+      · calc Tb + 2 + ∑' y, μb y * (Φ y + 2)
+            = ∑' y, μb y * (Tb + 2) + ∑' y, μb y * (Φ y + 2) := by
+                rw [ENNReal.tsum_mul_right, μb.tsum_coe, one_mul]
+          _ = ∑' y, μb y * ((Tb + 2 + Φ y) + 2) := by
+                rw [← tsum_add]
+                exact tsum_congr fun y => by ring
+          _ ≤ ∑' y, μb y * (Φ z + 2) :=
+                Cslib.Probability.PMF.tsum_mul_mono_support μb fun y hy =>
+                  add_le_add (hsucc y hy).2.2 le_rfl
+          _ = Φ z + 2 := by rw [ENNReal.tsum_mul_right, μb.tsum_coe, one_mul]
       · supp_cases hy with ⟨y₁, hy₁, hy₂⟩
         exact hpost y₁ hy₁ y hy₂
     · refine ⟨PMF.pure z, (loop_exit hc).mono le_add_self, fun y hy => ?_⟩

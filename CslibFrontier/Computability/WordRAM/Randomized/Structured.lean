@@ -95,15 +95,6 @@ theorem evalGenericOp_inr_eq_some_iff {w : ℕ} {dst src : Fin r} {x : Data r}
   · simp [evalGenericOp, hf, eq_comm]
   · simp [evalGenericOp, hf]
 
-namespace Randomized
-
-attribute [scoped simp]
-  evalGenericOp_inl_eq_some_iff evalGenericOp_inr_eq_some_iff
-
-end Randomized
-
-open scoped Randomized
-
 /-- The generic structured randomized execution relation instantiated with Word-RAM's
 successful operations, including the inclusive uniform word draw. -/
 abbrev ExecRand (w : ℕ) (c : Code B r) := Cslib.Program.ExecRand
@@ -261,7 +252,7 @@ theorem regs_eq {c : Code B r} {x : Data r} {m : ProbComp (Data r × ℕ)} {i : 
     exact (Exec.op ho).regs_eq hi
   | rand _ =>
     supp_cases hz
-    grind [Code.Preserves]
+    simp only [Data.set_regs, Function.update_of_ne (Ne.symm hi)]
   | seq _ _ ih₁ ih₂ =>
     supp_cases hz with ⟨z₁, hz₁, z₂, hz₂, rfl⟩
     exact (ih₂ z₁ hz₁ hi.2 hz₂ :).trans (ih₁ hi.1 hz₁)

@@ -83,7 +83,7 @@ public section
 namespace Cslib.WordRAM
 
 open Turing.MultiTapeTM Turing.MultiTapePTM Cslib.GenericRAM Cslib.Probability
-open scoped ENNReal NNReal Randomized
+open scoped ENNReal NNReal
 
 section Helpers
 
@@ -185,9 +185,10 @@ private theorem poly_prep_and_sim_bound (p : Program B r) {words : List ℕ} {w 
     nlinarith
   have hL : L ≤ (4 * (encNat (labelBound p.toGeneric)).length + 8 * r + 45) * X :=
     loopBound_le_mul p w steps prec
-  have hinit : (FiniteState.encoding (r := r) B.encoding (initState B r words)).length ≤ L := by
-    have := length_encInitState_le p hfits
-    grind
+  have hinit : (FiniteState.encoding (r := r) B.encoding (initState B r words)).length ≤ L :=
+    (length_encInitState_le p hfits).trans
+      ((randCfgBound_mono (Nat.le_add_right _ _)).trans
+        (randCfgBound_le_loopBound r (labelBound p.toGeneric) w prec (words.length + 1) steps))
   have hX1 : X ≤ X ^ D := Nat.le_self_pow (by omega) X
   have hXD : 1 ≤ X ^ D := Nat.one_le_pow D X hXpos
   refine ⟨?_, ?_⟩
@@ -344,10 +345,9 @@ private theorem runRandSim_computesInTimeOn_of_degree_aux
         (FiniteRandCfg.running (initState B r (words a))).entryCount (steps a) +
           width a + prec a + 1) ^ D ≤
       Cs * (steps a + 1) * (loopBound r (labelBound p.toGeneric) (width a) (prec a)
-        ((words a).length + 1) (steps a) + width a + prec a + 1) ^ D :=
-    Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by
-      clear hB
-      grind) D)
+        ((words a).length + 1) (steps a) + width a + prec a + 1) ^ D := by
+    gcongr
+    exact loopBound_mono hE
   have harith := randSim_time_arith (K₀ := K₀) (K₁ := K₁)
     (A := (encIn a).length + Tw a + Te a + Ts a + Tp a) (Cp := Cp) (Cs := Cs) (ce := ce)
     hD (by omega) hB.1 hB.2 hL

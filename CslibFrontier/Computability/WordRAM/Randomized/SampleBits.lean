@@ -7,8 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+import CslibFrontier.Computability.WordRAM.Randomized.SymbolicExec
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Probability.Product
+import CslibFrontier.Tactic.UniformRelabel
 
 public import CslibFrontier.Init
 public import Cslib.Probability.PMF
@@ -88,23 +90,12 @@ theorem RandCfg.accepts_faulted :
 def bitsAt (mem : ℕ → ℕ) (base n : ℕ) : Fin n → Bool :=
   fun i => decide (mem (base + i.val) = 1)
 
-/-- Coordinate projection of `bitsAt`. -/
-theorem bitsAt_apply {n : ℕ} (mem : ℕ → ℕ) (base : ℕ) (i : Fin n) :
-    bitsAt mem base n i = decide (mem (base + i.val) = 1) :=
-  rfl
-
-namespace Randomized
-
-attribute [scoped grind =] bitsAt_apply
-
-end Randomized
-
 /-- Writing `v` at `base + i` updates coordinate `i` of `bitsAt mem base n`. -/
 theorem bitsAt_update_self {n : ℕ} (mem : ℕ → ℕ) (base : ℕ) (i : Fin n) (v : ℕ) :
     bitsAt (Function.update mem (base + i.val) v) base n =
       Function.update (bitsAt mem base n) i (decide (v = 1)) := by
   funext j
-  grind [Function.update_apply]
+  grind [bitsAt]
 
 private def sampleBitsBody (one baseReg cnt val addr : Fin r) : Code .standard r := ram[
   val ← rand one;
@@ -195,32 +186,16 @@ private theorem sampleBitsLoop_law {w base n : ℕ}
         ⟨hzb, fun a ha => by grind, fun i hic hiv hia => by grind⟩) le_rfl le_rfl)
     refine (hlaw.congr_law ?_).mono (fun _ h => h) (by omega) (by omega)
     rw [ho, PMF.bind_map]
-    let G : (Fin n → Bool) → (Fin n → Bool) := fun τ i =>
-      if i.val < j then bitsAt x.mem base n i else τ i
-    have hcomp (b : Bool) : (fun τ : Fin n → Bool => fun i : Fin n =>
-        if i.val < j + 1 then Function.update (bitsAt x.mem base n) ⟨j, hjn⟩ b i else τ i) =
-        G ∘ fun τ => Function.update τ ⟨j, hjn⟩ b := by
-      funext τ i
-      grind [Function.update_apply]
-    calc (PMF.uniformOfFintype (Fin (1 + 1))).bind
-          ((fun σ' => (PMF.uniformOfFintype (Fin n → Bool)).map fun τ i =>
-            if i.val < j + 1 then σ' i else τ i) ∘ fun b => bitsAt (Y b.val).mem base n)
-        = (PMF.uniformOfFintype (Fin (1 + 1))).bind (fun b =>
-            ((PMF.uniformOfFintype (Fin n → Bool)).map
-              fun τ => Function.update τ ⟨j, hjn⟩ (finTwoEquiv b)).map G) := by
-          congr 1 with b : 1
-          have hb : decide (b.val = 1) = finTwoEquiv b := by fin_cases b <;> rfl
-          have hYa : bitsAt (Y b.val).mem base n =
-              Function.update (bitsAt x.mem base n) ⟨j, hjn⟩ (finTwoEquiv b) := by
-            rw [← hb]
-            exact bitsAt_update_self x.mem base ⟨j, hjn⟩ b.val
-          simp only [Function.comp_apply, hYa, hcomp, PMF.map_comp]
-      _ = ((PMF.uniformOfFintype Bool).bind fun b =>
-            (PMF.uniformOfFintype (Fin n → Bool)).map
-              fun τ => Function.update τ ⟨j, hjn⟩ b).map G := by
-          rw [← PMF.uniformOfFintype_map_equiv finTwoEquiv, PMF.bind_map, PMF.map_bind]
-          rfl
-      _ = _ := by rw [PMF.uniformOfFintype_update]
+    conv_rhs => rw [← PMF.uniformOfFintype_update (i := ⟨j, hjn⟩), PMF.map_bind]
+    relabel_uniform finTwoEquiv with b
+    have hb : decide (b.val = 1) = finTwoEquiv b := by fin_cases b <;> rfl
+    have hYa : bitsAt (Y b.val).mem base n =
+        Function.update (bitsAt x.mem base n) ⟨j, hjn⟩ (decide (b.val = 1)) :=
+      bitsAt_update_self x.mem base ⟨j, hjn⟩ b.val
+    congr 1
+    funext τ i
+    rw [hYa, hb]
+    grind
 
 /-- **Uniform bit-slice sampling.** When `[one, baseReg, nReg, cnt, val, addr]` are distinct
 registers with `regs zero = 0`, `regs one = 1`, `regs baseReg = base` and `regs nReg = n`,

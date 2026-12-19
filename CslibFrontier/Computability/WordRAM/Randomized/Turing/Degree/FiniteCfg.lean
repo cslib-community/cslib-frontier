@@ -174,17 +174,15 @@ theorem FiniteRandCfg.outputD_denote (cfg : FiniteRandCfg B r) :
 namespace Randomized
 
 attribute [scoped simp] FiniteRandCfg.denote
-attribute [scoped grind =] FiniteRandCfg.BoundedIn FiniteRandCfg.entryCount
 
 end Randomized
 
-open scoped Randomized in
 /-- Every `BoundedIn w L E` configuration satisfies `BoundedIn w L cfg.entryCount` with
 `cfg.entryCount ≤ E`. -/
 theorem FiniteRandCfg.boundedIn_entryCount {w L E : ℕ} {cfg : FiniteRandCfg B r}
     (h : cfg.BoundedIn w L E) :
     cfg.BoundedIn w L cfg.entryCount ∧ cfg.entryCount ≤ E := by
-  cases cfg <;> grind
+  cases cfg <;> grind [FiniteRandCfg.BoundedIn, FiniteRandCfg.entryCount]
 
 /-- Upper bound on the encoded bit length of any `FiniteRandCfg.BoundedIn w L E` state. -/
 def randCfgBound (r L w E : ℕ) : ℕ :=
@@ -231,6 +229,8 @@ end FiniteCfg
 
 section RandSim
 
+open scoped Randomized
+
 variable {B : Basis} {r : ℕ}
 
 /-- Inspect whether `p` has a `.rand dst src` instruction at control label `pc`. -/
@@ -266,7 +266,7 @@ theorem denote_detStepFinite {w : ℕ} {p : Program B r}
     rw [FiniteState.denote_step, ← finiteToWordState_toGeneric, step_toGeneric]
   rcases hres : FiniteState.step w p.toGeneric fs with _ | fs' | v <;>
     cases hs : step w p (finiteToWordState fs) <;>
-    simp_all [detStepFinite, cfgOfResult, FiniteRandCfg.denote, RandCfg.ofOutcome,
+    simp_all [detStepFinite, cfgOfResult, RandCfg.ofOutcome,
       Outcome.toGeneric, FiniteState.denoteResult, ← (State.toGeneric_injective B).eq_iff,
       finiteToWordState_toGeneric]
 
@@ -377,7 +377,6 @@ theorem stepRandSim_eq_map_sampleList (w prec : ℕ) (p : Program B r)
     (cfg : FiniteRandCfg B r) : ProbComp (FiniteRandCfg B r) :=
   OracleComp.iterate T (stepRandSim w prec p) cfg
 
-open scoped Randomized in
 theorem stepRandSim_boundedIn {w prec E : ℕ} {p : Program B r}
     {cfg cfg' : FiniteRandCfg B r}
     (hcfg : cfg.BoundedIn w (labelBound p.toGeneric) E)
@@ -389,7 +388,7 @@ theorem stepRandSim_boundedIn {w prec E : ℕ} {p : Program B r}
     trivial
   | halted v fs =>
     supp_cases hmem [stepRandSim]
-    grind
+    grind [FiniteRandCfg.BoundedIn]
   | running fs =>
     obtain ⟨hw, hpc, hE⟩ := hcfg
     rcases hr : randAt p fs.pc with _ | ⟨dst, src⟩
@@ -540,19 +539,12 @@ run starting from at most `E` memory entries. -/
 def loopBound (r L w prec E T : ℕ) : ℕ :=
   2 * (encNat T).length + 2 * w + 4 * prec + randCfgBound r L w (E + T) + 12
 
-namespace Randomized
-
-attribute [scoped grind =] randCfgBound loopBound
-
-end Randomized
-
-open scoped Randomized in
 theorem loopBound_le (r L w prec E T : ℕ) :
     loopBound r L w prec E T ≤
       (2 * (encNat L).length + 4 * r + 14) * ((E + T + 1) * (w + 1)) +
         4 * w + 4 * prec + 2 * (encNat T).length + 17 := by
   have := stateBound_le r L w (E + T)
-  grind
+  grind [loopBound, randCfgBound]
 
 /-- Monotonicity of `randCfgBound` in the sparse-memory entry bound `E`. -/
 theorem randCfgBound_mono {r L w E E' : ℕ} (h : E ≤ E') :
@@ -560,30 +552,16 @@ theorem randCfgBound_mono {r L w E E' : ℕ} (h : E ≤ E') :
   simp only [randCfgBound, stateBound]
   gcongr
 
-open scoped Randomized in
 /-- `randCfgBound` at `E + T` fits within `loopBound`. -/
 theorem randCfgBound_le_loopBound (r L w prec E T : ℕ) :
     randCfgBound r L w (E + T) ≤ loopBound r L w prec E T := by
-  grind
+  grind [loopBound]
 
-namespace Randomized
-
-scoped grind_pattern randCfgBound_mono => randCfgBound r L w E, randCfgBound r L w E'
-scoped grind_pattern randCfgBound_le_loopBound => loopBound r L w prec E T
-
-end Randomized
-
-open scoped Randomized in
 /-- Monotonicity of `loopBound` in the initial sparse-memory entry bound `E`. -/
 theorem loopBound_mono {r L w prec E E' T : ℕ} (h : E ≤ E') :
     loopBound r L w prec E T ≤ loopBound r L w prec E' T := by
-  grind
-
-namespace Randomized
-
-scoped grind_pattern loopBound_mono => loopBound r L w prec E T, loopBound r L w prec E' T
-
-end Randomized
+  have := randCfgBound_mono (r := r) (L := L) (w := w) (Nat.add_le_add_right h T)
+  grind [loopBound]
 
 /-- Uniform step-bounded length estimate for `LoopState` throughout a `T`-step run. -/
 theorem length_loopStateEnc_le_add {c n T w prec L E : ℕ} {cfg : FiniteRandCfg B r}

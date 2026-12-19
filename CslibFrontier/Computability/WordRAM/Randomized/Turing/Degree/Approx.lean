@@ -132,7 +132,7 @@ private theorem stepRandSim_eq_interpret_stepRand (w prec : ℕ) (p : Program B 
     FiniteRandCfg.denote <$> stepRandSim w prec p cfg =
       OracleComp.interpret (fun n => approxFin prec n) (stepRand w p cfg.denote) := by
   cases cfg with
-  | faulted | halted _ _ => simp [stepRandSim]
+  | faulted | halted _ _ => simp [stepRandSim, stepRand_faulted, stepRand_halted]
   | running fs =>
     rcases hr : randAt p fs.pc with _ | ⟨dst, src⟩
     · have hne : ∀ dst src, p[fs.pc]? ≠ some (.rand dst src) := fun dst src hpc => by

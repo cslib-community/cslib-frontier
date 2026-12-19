@@ -344,7 +344,7 @@ private theorem loopStepHalted_degree :
       dsimp only [Function.comp_apply]
       rw [FiniteRandCfg.encoding_halted]
 
-private theorem loopStepBody_degree {D e : ℕ} (hD : 3 ≤ D) (he : 1 ≤ e) (_heD : e ≤ D)
+private theorem loopStepBody_degree {D e : ℕ} (hD : 3 ≤ D) (he : 1 ≤ e)
     (p : Program B r) (hdet : ComputableInDegree
       (fun q : ℕ × FiniteState B.genericModel r => detStepFinite q.1 p q.2)
       (encProd encUnary (FiniteState.encoding B.encoding)) (FiniteRandCfg.encoding B r) D e) :
@@ -381,7 +381,7 @@ private theorem loopStepBody_degree {D e : ℕ} (hD : 3 ≤ D) (he : 1 ≤ e) (_
       (d' := D) (e' := e) (by grind) (by grind))
     loopStepHalted_degree (by grind) (by grind)
 
-private theorem loopStepNextCfg_degree {D e : ℕ} (hD : 3 ≤ D) (he : 1 ≤ e) (heD : e ≤ D)
+private theorem loopStepNextCfg_degree {D e : ℕ} (hD : 3 ≤ D) (he : 1 ≤ e)
     (p : Program B r) (hdet : ComputableInDegree
       (fun q : ℕ × FiniteState B.genericModel r => detStepFinite q.1 p q.2)
       (encProd encUnary (FiniteState.encoding B.encoding)) (FiniteRandCfg.encoding B r) D e) :
@@ -407,7 +407,7 @@ private theorem loopStepNextCfg_degree {D e : ℕ} (hD : 3 ≤ D) (he : 1 ≤ e)
       encLC (FiniteRandCfg.encoding B r) D e :=
     ComputableInDegree.optionElim_le (d := D) (e := e) hopt
       (ComputableInDegree.const (FiniteRandCfg.faulted : FiniteRandCfg B r))
-      (loopStepBody_degree hD he heD p hdet) (by grind) (by grind)
+      (loopStepBody_degree hD he p hdet) (by grind) (by grind)
   exact (hstep.of_encIn_eq (fun q : LoopState B r × List Bool => LoopCoins.mk q.1 q.2)
     fun _ => rfl).of_enc_eq fun q => by
       dsimp only [Function.comp_apply]
@@ -428,7 +428,7 @@ private theorem nextLoopWord_degree {D e : ℕ} (hD : 3 ≤ D) (he : 1 ≤ e) (h
   have hw := ((loopStateEnc_width_deg B r).comp hs).mono (d' := 1) (e' := 1)
   have hp := ((loopStateEnc_prec_deg B r).comp hs).mono (d' := 1) (e' := 1)
   have hpack := loopState_pack_degree (B := B) (r := r) he heD hc1.mono hw.mono hp.mono
-    (loopStepNextCfg_degree hD he heD p hdet)
+    (loopStepNextCfg_degree hD he p hdet)
   have hword : ComputableInDegree
       (fun q : LoopState B r × List Bool =>
         loopStateEnc B r ⟨q.1.remaining - 1, q.1.width, q.1.prec,

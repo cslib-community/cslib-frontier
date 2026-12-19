@@ -370,14 +370,12 @@ private theorem wordsState_spec {w n : ℕ} (q : State) (bits : Fin n → BitStr
     (BitString.equivFin w (bits ⟨i, hi⟩)).val else 0) base n
 
 /-- The writer stores each string using the numbering of `BitString.equivFin`. -/
-@[simp, scoped grind =]
-theorem install_read {w n : ℕ} (mem : ℕ → ℕ) (base : ℕ) (bits : Fin n → BitString w)
+@[simp] theorem install_read {w n : ℕ} (mem : ℕ → ℕ) (base : ℕ) (bits : Fin n → BitString w)
     (i : Fin n) : install mem base bits (base + i.val) = (BitString.equivFin w (bits i)).val := by
   rw [install, ScratchInput.installPrefix_read i.isLt]
   simp only [i.isLt, ↓reduceDIte]
 
 /-- No cell outside the packed interval is modified. -/
-@[scoped grind =]
 theorem install_outside {w n : ℕ} (mem : ℕ → ℕ) (base : ℕ) (bits : Fin n → BitString w)
     {j : ℕ} (h : j < base ∨ base + n ≤ j) : install mem base bits j = mem j :=
   ScratchInput.installPrefix_outside h
@@ -387,7 +385,7 @@ theorem install_fits {w d n : ℕ} (hd : d ≤ w) (mem : ℕ → ℕ) (base : �
     (bits : Fin n → BitString d) (hmem : ∀ j, Fits w (mem j)) (j : ℕ) :
     Fits w (install mem base bits j) := by
   by_cases h : j < base ∨ base + n ≤ j
-  · grind
+  · exact install_outside _ _ _ h ▸ hmem j
   · have hj : j = base + (⟨j - base, by omega⟩ : Fin n).val := by grind
     rw [hj, install_read]
     exact (BitString.equivFin d _).isLt.trans_le (Nat.pow_le_pow_right (by decide) hd)
@@ -406,10 +404,9 @@ private theorem wordsState_mem {w n : ℕ} (q : State) (bits : Fin n → BitStri
   obtain ⟨hread, hframe⟩ := wordsState_spec q bits
   funext j
   by_cases h : j < q.cursor ∨ q.cursor + n ≤ j
-  · grind
+  · rw [hframe j h, install_outside _ _ _ h]
   · have hi : j = q.cursor + (⟨j - q.cursor, by omega⟩ : Fin n).val := by grind
-    rw [hi, hread]
-    grind
+    rw [hi, hread, install_read]
 
 /-- Number of execution ticks on every branch of the packed-word generator. -/
 @[expose] def ticks (d count : ℕ) : ℕ := (7 * d + 9) * count + 2

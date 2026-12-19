@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Computability.WordRAM.Randomized.GuessFrame
 public import CslibFrontier.Computability.WordRAM.Trace.BinaryPathCount
 import CslibFrontier.Computability.WordRAM.ExactNotation
-import CslibFrontier.Computability.WordRAM.Randomized.Expected
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.Randomized.SymbolicExec
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.UpdateSimp
 
@@ -276,7 +275,7 @@ private theorem loop_law {w : ℕ} (pins : List Pin) (x : Data 11) {cur p : ℕ}
   | nil =>
     have h := ExecRandLaw.loop_exit (w := w) (cond := .lt zero remaining) (body := body) (x := x)
       (f := (·.mem)) (P := fun u => Ready u cur p 0) (by grind) hr
-    simpa [memoryLaw] using And.intro h h.execRandWithin.atDepth_zero
+    simpa [choiceCount, memoryLaw] using And.intro h h.execRandWithin.atDepth_zero
   | cons pin pins ih =>
     have hgo : (Cond.lt zero remaining).Holds x := by grind
     simp only [List.length_cons] at hcur hptr hsep ⊢
@@ -286,9 +285,9 @@ private theorem loop_law {w : ℕ} (pins : List Pin) (x : Data 11) {cur p : ℕ}
       match hz with
       | ⟨hzR, v, hzM⟩ =>
         ih z hzR (by fits) (by fits) (by omega) (hzM ▸ (htable.update_of_le hsep v).tail)
-    have hc : choiceCount (pin :: pins) = choiceCount [pin] + choiceCount pins := by
-      cases pin <;> grind
-    rw [hc]
+    have hc : choiceCount ([pin] ++ pins) = choiceCount [pin] + choiceCount pins := by
+      simp only [choiceCount, List.filter_append, List.length_append]
+    rw [show choiceCount (pin :: pins) = _ from hc]
     constructor
     · have hiter := ExecRandLaw.loop_iter (κ := fun m => memoryLaw pins m (cur + 1))
         hgo hbody fun z hz => (htail z hz).1
