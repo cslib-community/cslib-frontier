@@ -7,10 +7,13 @@ Authors: Michael Amir
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.BranchingProgram.GroupAndDuality.CAGroups
+public import CslibFrontier.Computability.BranchingProgram.GroupAndDuality.Basic
 public import CslibFrontier.Computability.Circuit.Boolean.BarringtonA6D8
 public import Mathlib.Algebra.Group.Commutator
 public import Mathlib.GroupTheory.Perm.Cycle.Concrete
+public import Mathlib.GroupTheory.SpecificGroups.Alternating
+public import Mathlib.GroupTheory.Subgroup.Centralizer
+import CslibFrontier.Computability.BranchingProgram.GroupAndDuality.CAGroups
 import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.Group
 

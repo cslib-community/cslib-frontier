@@ -140,11 +140,11 @@ private theorem eval_insertNth_eq_restrictEmbed {m : ℕ} {G : Type*} [Group G]
     exact extendTrue_apply i0.succAbove_right_injective _ j
   rw [hcongr, eval_restrictEmbed i0.succAbove_right_injective P y, h0, mul_one]
 
-/-- Split a list at the unique occurrence of a coordinate `i` when its count is `1`. -/
-private theorem split_list_count_one {ι α M : Type*} [DecidableEq ι]
-    (l : List (Instruction ι α M)) (i : ι) (hc : (l.map Instruction.var).count i = 1) :
+/-- Split a list at the first occurrence of a coordinate `i` when its count is `k + 1`. -/
+private theorem split_list_count_succ {ι α M : Type*} [DecidableEq ι] {k : ℕ}
+    (l : List (Instruction ι α M)) (i : ι) (hc : (l.map Instruction.var).count i = k + 1) :
     ∃ l1 I l2, l = l1 ++ I :: l2 ∧ I.var = i ∧
-      (l1.map Instruction.var).count i = 0 ∧ (l2.map Instruction.var).count i = 0 := by
+      (l1.map Instruction.var).count i = 0 ∧ (l2.map Instruction.var).count i = k := by
   induction l with
   | nil => simp at hc
   | cons a rest ih =>
@@ -156,25 +156,42 @@ private theorem split_list_count_one {ι α M : Type*} [DecidableEq ι]
       obtain ⟨l1, I, l2, rfl, hI, h1, h2⟩ := ih hc
       exact ⟨a :: l1, I, l2, rfl, hI, by simp [ha, h1], h2⟩
 
-/-- Split a list at the two occurrences of a coordinate `i` when its count is `2`. -/
-private theorem split_list_count_two {ι α M : Type*} [DecidableEq ι]
-    (l : List (Instruction ι α M)) (i : ι) (hc : (l.map Instruction.var).count i = 2) :
-    ∃ l1 I1 l2 I2 l3, l = l1 ++ I1 :: (l2 ++ I2 :: l3) ∧
-      I1.var = i ∧ I2.var = i ∧
-      (l1.map Instruction.var).count i = 0 ∧
-      (l2.map Instruction.var).count i = 0 ∧
-      (l3.map Instruction.var).count i = 0 := by
-  induction l with
-  | nil => simp at hc
-  | cons a rest ih =>
-    simp only [List.map_cons, List.count_cons, beq_iff_eq] at hc
-    by_cases ha : a.var = i
-    · simp only [ha, ↓reduceIte] at hc
-      obtain ⟨l2, I2, l3, rfl, hI2, h2, h3⟩ := split_list_count_one rest i (by omega)
-      exact ⟨[], a, l2, I2, l3, rfl, ha, hI2, rfl, h2, h3⟩
-    · simp only [ha, ↓reduceIte, Nat.add_zero] at hc
-      obtain ⟨l1, I1, l2, I2, l3, rfl, hI1, hI2, h1, h2, h3⟩ := ih hc
-      exact ⟨a :: l1, I1, l2, I2, l3, rfl, hI1, hI2, by simp [ha, h1], h2, h3⟩
+/-- Split a normalized program at the first occurrence of a variable of read count `k + 1`,
+yielding a normalized prefix over the remaining `m` coordinates and a normalized remainder with
+read count `k` at `i0`. -/
+private theorem splitNormalizedFirst {m k : ℕ} {G : Type*} [Group G]
+    {N : MonoidProgram (Fin (m + 1)) Bool G} {i0 : Fin (m + 1)}
+    (hN : IsNormalized N) (hc : readCount N i0 = k + 1) :
+    ∃ (u : MonoidProgram (Fin m) Bool G) (a : G) (R : MonoidProgram (Fin (m + 1)) Bool G),
+      IsNormalized u ∧ IsNormalized R ∧ readCount R i0 = k ∧
+      (∀ (bit : Bool) (y : Fin m → Bool),
+        N.eval (i0.insertNth bit y) =
+          u.eval y * (if bit then a else 1) * R.eval (i0.insertNth bit y)) ∧
+      (∀ j : Fin m,
+        readCount u j + readCount R (i0.succAbove j) = readCount N (i0.succAbove j)) := by
+  obtain ⟨l1, I1, l2, hsplit, hI1, hc1, hc2⟩ := split_list_count_succ N.toList i0 hc
+  let P1 : MonoidProgram (Fin (m + 1)) Bool G := FreeMonoid.ofList l1
+  let R : MonoidProgram (Fin (m + 1)) Bool G := FreeMonoid.ofList l2
+  have hN1 : IsNormalized P1 := fun I hI => hN I (hsplit.symm ▸ List.mem_append_left _ hI)
+  have hNR : IsNormalized R :=
+    fun I hI => hN I (hsplit.symm ▸ List.mem_append_right _ (List.mem_cons_of_mem _ hI))
+  have hI1f : I1.select false = 1 := hN I1 (by simp [hsplit])
+  refine ⟨restrictEmbed i0.succAbove P1, I1.select true, R,
+    isNormalized_restrictEmbed _ _, hNR, hc2, ?_, ?_⟩
+  · intro bit y
+    have h1 := eval_insertNth_eq_restrictEmbed hN1 hc1 bit y
+    rw [MonoidProgram.eval_eq_prod] at h1
+    conv_lhs => rw [MonoidProgram.eval_eq_prod, hsplit]
+    simp only [List.map_append, List.map_cons, List.prod_append, List.prod_cons,
+      eval_instruction_insertNth hI1 hI1f bit y]
+    rw [h1, ← MonoidProgram.eval_eq_prod (P := R)]
+    group
+  · intro j
+    rw [readCount_restrictEmbed i0.succAbove_right_injective]
+    have hne : i0.succAbove j ≠ i0 := Fin.succAbove_ne i0 j
+    simp only [readCount, P1, R, hsplit, List.map_append, List.map_cons, List.count_append,
+      List.count_cons, beq_iff_eq, hI1, ite_eq_right hne.symm]
+    omega
 
 /-- Split a normalized program at a variable of read count `1`, yielding normalized prefix and
 suffix subprograms over the remaining `m` coordinates. -/
@@ -186,80 +203,10 @@ private theorem splitNormalizedReadOne {m : ℕ} {G : Type*} [Group G]
       (∀ (bit : Bool) (y : Fin m → Bool),
         N.eval (i0.insertNth bit y) = p.eval y * (if bit then b else 1) * q.eval y) ∧
       (∀ j : Fin m, readCount p j + readCount q j = readCount N (i0.succAbove j)) := by
-  obtain ⟨l1, I1, l2, hsplit, hI1, hc1, hc2⟩ := split_list_count_one N.toList i0 hc
-  let P1 : MonoidProgram (Fin (m + 1)) Bool G := FreeMonoid.ofList l1
-  let P2 : MonoidProgram (Fin (m + 1)) Bool G := FreeMonoid.ofList l2
-  have hN1 : IsNormalized P1 := fun I hI => hN I (hsplit.symm ▸ List.mem_append_left _ hI)
-  have hN2 : IsNormalized P2 :=
-    fun I hI => hN I (hsplit.symm ▸ List.mem_append_right _ (List.mem_cons_of_mem _ hI))
-  have hI1f : I1.select false = 1 := hN I1 (by simp [hsplit])
-  refine ⟨restrictEmbed i0.succAbove P1, restrictEmbed i0.succAbove P2, I1.select true,
-    isNormalized_restrictEmbed _ _, isNormalized_restrictEmbed _ _, ?_, ?_⟩
-  · intro bit y
-    have h1 := eval_insertNth_eq_restrictEmbed hN1 hc1 bit y
-    have h2 := eval_insertNth_eq_restrictEmbed hN2 hc2 bit y
-    rw [MonoidProgram.eval_eq_prod] at h1 h2
-    conv_lhs => rw [MonoidProgram.eval_eq_prod, hsplit]
-    simp only [List.map_append, List.map_cons, List.prod_append, List.prod_cons,
-      eval_instruction_insertNth hI1 hI1f bit y]
-    rw [h1, h2]
-    group
-  · intro j
-    rw [readCount_restrictEmbed i0.succAbove_right_injective,
-      readCount_restrictEmbed i0.succAbove_right_injective]
-    have hne : i0.succAbove j ≠ i0 := Fin.succAbove_ne i0 j
-    simp only [readCount, P1, P2, hsplit, List.map_append, List.map_cons, List.count_append,
-      List.count_cons, beq_iff_eq, hI1, ite_eq_right hne.symm]
-    omega
-
-/-- Split a normalized program at a variable of read count `2`, yielding three normalized
-subprograms over the remaining `m` coordinates. -/
-private theorem splitNormalizedReadTwo {m : ℕ} {G : Type*} [Group G]
-    {N : MonoidProgram (Fin (m + 1)) Bool G} {i0 : Fin (m + 1)}
-    (hN : IsNormalized N) (hc : readCount N i0 = 2) :
-    ∃ (u1 u2 u3 : MonoidProgram (Fin m) Bool G) (a b : G),
-      IsNormalized u1 ∧ IsNormalized u2 ∧ IsNormalized u3 ∧
-      (∀ (bit : Bool) (y : Fin m → Bool),
-        N.eval (i0.insertNth bit y) =
-          u1.eval y * (if bit then a else 1) * u2.eval y * (if bit then b else 1) * u3.eval y) ∧
-      (∀ j : Fin m, readCount u1 j + readCount u2 j + readCount u3 j =
-        readCount N (i0.succAbove j)) := by
-  obtain ⟨l1, I1, l2, I2, l3, hsplit, hI1, hI2, hc1, hc2, hc3⟩ :=
-    split_list_count_two N.toList i0 hc
-  let P1 : MonoidProgram (Fin (m + 1)) Bool G := FreeMonoid.ofList l1
-  let P2 : MonoidProgram (Fin (m + 1)) Bool G := FreeMonoid.ofList l2
-  let P3 : MonoidProgram (Fin (m + 1)) Bool G := FreeMonoid.ofList l3
-  have hN1 : IsNormalized P1 := fun I hI => hN I (hsplit.symm ▸ List.mem_append_left _ hI)
-  have hN2 : IsNormalized P2 := fun I hI =>
-    hN I (hsplit.symm ▸ List.mem_append_right _
-      (List.mem_cons_of_mem _ (List.mem_append_left _ hI)))
-  have hN3 : IsNormalized P3 := fun I hI =>
-    hN I (hsplit.symm ▸ List.mem_append_right _
-      (List.mem_cons_of_mem _ (List.mem_append_right _ (List.mem_cons_of_mem _ hI))))
-  have hI1f : I1.select false = 1 := hN I1 (by simp [hsplit])
-  have hI2f : I2.select false = 1 := hN I2 (by simp [hsplit])
-  refine ⟨restrictEmbed i0.succAbove P1, restrictEmbed i0.succAbove P2,
-    restrictEmbed i0.succAbove P3, I1.select true, I2.select true,
-    isNormalized_restrictEmbed _ _, isNormalized_restrictEmbed _ _,
-    isNormalized_restrictEmbed _ _, ?_, ?_⟩
-  · intro bit y
-    have h1 := eval_insertNth_eq_restrictEmbed hN1 hc1 bit y
-    have h2 := eval_insertNth_eq_restrictEmbed hN2 hc2 bit y
-    have h3 := eval_insertNth_eq_restrictEmbed hN3 hc3 bit y
-    rw [MonoidProgram.eval_eq_prod] at h1 h2 h3
-    conv_lhs => rw [MonoidProgram.eval_eq_prod, hsplit]
-    simp only [List.map_append, List.map_cons, List.prod_append, List.prod_cons,
-      eval_instruction_insertNth hI1 hI1f bit y, eval_instruction_insertNth hI2 hI2f bit y]
-    rw [h1, h2, h3]
-    group
-  · intro j
-    rw [readCount_restrictEmbed i0.succAbove_right_injective,
-      readCount_restrictEmbed i0.succAbove_right_injective,
-      readCount_restrictEmbed i0.succAbove_right_injective]
-    have hne : i0.succAbove j ≠ i0 := Fin.succAbove_ne i0 j
-    simp only [readCount, P1, P2, P3, hsplit, List.map_append, List.map_cons, List.count_append,
-      List.count_cons, beq_iff_eq, hI1, hI2, ite_eq_right hne.symm]
-    omega
+  obtain ⟨p, b, R, hpN, hRN, hR0, heval, hrc⟩ := splitNormalizedFirst hN hc
+  refine ⟨p, restrictEmbed i0.succAbove R, b, hpN, isNormalized_restrictEmbed _ _,
+    fun bit y => by rw [heval, eval_insertNth_eq_restrictEmbed hRN hR0],
+    fun j => by rw [readCount_restrictEmbed i0.succAbove_right_injective, hrc]⟩
 
 /-! ### Lemma 1 (Subgroup read-1 uniqueness) & Lemma 2 (Interior-Exterior Duality) -/
 
@@ -382,8 +329,14 @@ theorem interior_exterior_duality {m : ℕ} (hm : 1 ≤ m) {G : Type*} [Group G]
     {i0 : Fin (m + 1)} (hr0 : readCount P i0 = 2) :
     Nonempty (DualityDecomposition P i0) := by
   have hNeval := eval_eq_normalize_of_weakDecides hP i0
-  obtain ⟨u1, u2, u3, a, b, hu1N, hu2N, hu3N, heval_ins, hrc_split⟩ :=
-    splitNormalizedReadTwo (isNormalized_normalize P) ((readCount_normalize P i0).trans hr0)
+  obtain ⟨u1, a, R, hu1N, hRN, hR1, heval1, hrc1⟩ :=
+    splitNormalizedFirst (k := 1) (isNormalized_normalize P) ((readCount_normalize P i0).trans hr0)
+  obtain ⟨u2, u3, b, hu2N, hu3N, heval2, hrc2⟩ := splitNormalizedReadOne hRN hR1
+  have heval_ins (bit : Bool) (y : Fin m → Bool) :
+      (normalize P).eval (i0.insertNth bit y) =
+        u1.eval y * (if bit then a else 1) * u2.eval y * (if bit then b else 1) * u3.eval y := by
+    rw [heval1, heval2]
+    group
   have hb : b = a⁻¹ := by
     have h10 : P.eval (i0.insertNth true (fun _ => false)) = 1 := (hP _).mpr <| by
       simp only [andFn, decide_eq_false_iff_not, not_forall]
@@ -414,13 +367,10 @@ theorem interior_exterior_duality {m : ℕ} (hm : 1 ≤ m) {G : Type*} [Group G]
           rw [hprod0 y, mul_one]
   have hsep2 : SeparatesSubgroup u2 (Subgroup.centralizer {a}) (andFn m) := fun y => by
     have h1y := hP (i0.insertNth true y)
-    rw [hconj y, andFn_insertNth_true i0 y] at h1y
-    have hconj1 : u1.eval y * ⁅a, u2.eval y⁆ * (u1.eval y)⁻¹ = 1 ↔ ⁅a, u2.eval y⁆ = 1 :=
-      (MulAut.conj (u1.eval y)).map_eq_one_iff
-    have hcomm1 : ⁅a, u2.eval y⁆ = 1 ↔ a * u2.eval y = u2.eval y * a := by
-      rw [commutatorElement_def, mul_inv_eq_one, mul_inv_eq_iff_eq_mul]
-    rw [Subgroup.mem_centralizer_singleton_iff, Commute.symm_iff, Commute, SemiconjBy,
-      ← hcomm1, ← hconj1]
+    rw [hconj y, andFn_insertNth_true i0 y, ← MulAut.conj_apply,
+      (MulAut.conj (u1.eval y)).map_eq_one_iff, commutatorElement_def, mul_inv_eq_one,
+      mul_inv_eq_iff_eq_mul] at h1y
+    rw [Subgroup.mem_centralizer_singleton_iff, Commute.symm_iff, Commute, SemiconjBy]
     exact h1y
   have ha_ne : a ≠ 1 := by
     rintro rfl
@@ -428,8 +378,9 @@ theorem interior_exterior_duality {m : ℕ} (hm : 1 ≤ m) {G : Type*} [Group G]
       (Commute.one_right _))
     simp [andFn] at hfalse
   have hrc (j : Fin m) : readCount u2 j + readCount uOut j = readCount P (i0.succAbove j) := by
-    have h := hrc_split j
-    rw [readCount_normalize] at h
+    have h1 := hrc1 j
+    have h2 := hrc2 j
+    rw [readCount_normalize] at h1
     simp only [uOut, readCount_mul, readCount_inv]
     omega
   exact ⟨⟨a, u2, uOut, ha_ne, heval_eq, hsep2, fun y => heval_eq y ▸ hsep2 y, hrc⟩⟩
@@ -726,44 +677,26 @@ private theorem eval_11_mem_normalizer_of_count_le_two {G : Type*} [Group G] {H 
   let NH := Subgroup.normalizer (H : Set G)
   have hH_le : ∀ h ∈ H, h ∈ NH := fun _ hh => Subgroup.le_normalizer hh
   have hfrom_q (y : Fin 2 → Bool) (hyN : p.eval y ∈ NH)
-      (hqeq : q.eval ![true, true] = q.eval y) : p.eval ![true, true] ∈ NH := by
-    have hqnorm : q.eval y ∈ NH := by
-      rw [show q.eval y = (p.eval y)⁻¹ * (p.eval y * q.eval y) by group]
-      exact mul_mem (inv_mem hyN) (hH_le _ (hpq_mem y))
-    rw [show p.eval ![true, true] =
-        (p.eval ![true, true] * q.eval ![true, true]) * (q.eval ![true, true])⁻¹ by group]
-    exact mul_mem (hH_le _ (hpq_mem ![true, true])) (inv_mem (hqeq ▸ hqnorm))
+      (hqeq : q.eval ![true, true] = q.eval y) : p.eval ![true, true] ∈ NH :=
+    (NH.mul_mem_cancel_right (hqeq ▸ (NH.mul_mem_cancel_left hyN).mp (hH_le _ (hpq_mem y)))).mp
+      (hH_le _ (hpq_mem ![true, true]))
   have hcongr0 {r : MonoidProgram (Fin 2) Bool G} (h : readCount r 0 = 0) :
       r.eval ![true, true] = r.eval ![false, true] :=
-    eval_congr_of_readCount_zero fun i hi => by
-      fin_cases i
-      · exact absurd h hi
-      · rfl
+    eval_congr_of_readCount_zero fun i hi => by fin_cases i <;> simp_all
   have hcongr1 {r : MonoidProgram (Fin 2) Bool G} (h : readCount r 1 = 0) :
       r.eval ![true, true] = r.eval ![true, false] :=
-    eval_congr_of_readCount_zero fun i hi => by
-      fin_cases i
-      · rfl
-      · exact absurd h hi
+    eval_congr_of_readCount_zero fun i hi => by fin_cases i <;> simp_all
   by_cases ha0 : readCount p 0 = 0
   · exact hcongr0 ha0 ▸ hnorm01
   · by_cases hb0 : readCount p 1 = 0
     · exact hcongr1 hb0 ▸ hnorm10
-    · by_cases ha1 : readCount p 0 = 1
-      · by_cases hb1 : readCount p 1 = 1
-        · rcases eval_11_of_isNormalized_count_one_one hpN ha1 hb1 with heq | heq
+    · by_cases hqa0 : readCount q 0 = 0
+      · exact hfrom_q ![false, true] hnorm01 (hcongr0 hqa0)
+      · by_cases hqb0 : readCount q 1 = 0
+        · exact hfrom_q ![true, false] hnorm10 (hcongr1 hqb0)
+        · rcases eval_11_of_isNormalized_count_one_one hpN (by omega) (by omega) with heq | heq
           · exact heq ▸ mul_mem hnorm10 hnorm01
           · exact heq ▸ mul_mem hnorm01 hnorm10
-        · exact hfrom_q ![true, false] hnorm10 (hcongr1 (by omega))
-      · by_cases hb1 : readCount p 1 = 1
-        · exact hfrom_q ![false, true] hnorm01 (hcongr0 (by omega))
-        · have hqlen : q.toList.length = 0 := by
-            rw [← sum_readCount_eq_length, Fin.sum_univ_two]
-            omega
-          have hq1 : q.eval ![true, true] = 1 := by
-            rw [MonoidProgram.eval_eq_prod, List.eq_nil_of_length_eq_zero hqlen]
-            rfl
-          exact hH_le _ (by simpa only [hq1, mul_one] using hpq_mem ![true, true])
 
 /-- **Lemma W4-TI (General `(1, 2, 2)` obstruction, finite or infinite `G`):** no `G`-program
 with read-count profile `(1, 2, 2)` separates `AND₃` via a trivial-intersection subgroup `H ≤ G`
