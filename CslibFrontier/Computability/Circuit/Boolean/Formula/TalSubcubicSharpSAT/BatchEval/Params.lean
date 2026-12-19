@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Formula.TalSubcubicSha
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
 import CslibFrontier.Computability.Circuit.Boolean.Formula.HastadShrinkage
+import CslibFrontier.Foundations.Analysis.Asymptotics.PowerAbsorption
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.NthRoot
 import CslibFrontier.Foundations.Data.Nat.LogRpow
 import CslibFrontier.Tactic.LinarithCast
@@ -58,10 +59,6 @@ private theorem le_two_pow_of_log_succ_le {c k : ℕ} (h : Nat.log 2 (c + 1) + 1
     c ≤ 2 ^ k :=
   ((Nat.lt_succ_self c).trans (Nat.lt_pow_succ_log_self one_lt_two _)).le.trans
     (Nat.pow_le_pow_right (by decide) h)
-
-private theorem eventually_rpow_ge {α : ℝ} (hα : 0 < α) (c : ℝ) :
-    ∀ᶠ n : ℕ in Filter.atTop, c ≤ (n : ℝ) ^ α :=
-  ((tendsto_rpow_atTop hα).comp tendsto_natCast_atTop_atTop).eventually_ge_atTop c
 
 private theorem eventually_talK_ge (K₀ : ℕ) : ∀ᶠ n : ℕ in Filter.atTop, K₀ ≤ talK n := by
   obtain ⟨L₀, hL₀⟩ := Filter.eventually_atTop.1 <|
@@ -131,20 +128,18 @@ private theorem eventually_talM_dedup_le {q : ℕ} (hq : 17 ≤ q) :
   have hq17 : (17 : ℝ) ≤ (q : ℝ) := by exact_mod_cast hq
   have ev_log1 := Nat.eventually_mul_log_add_pow_le_rpow (b := 2) one_lt_two 0 1 1
     (K := 6) (ε := 10 / (q : ℝ)) (by norm_num) (by positivity)
-  have hsub2 : (0 : ℝ) < 1 - 2 / (q : ℝ) :=
-    sub_pos.2 <| (div_lt_one (by positivity)).2 (by linarith)
   have hsub10 : (0 : ℝ) < 1 - 10 / (q : ℝ) :=
     sub_pos.2 <| (div_lt_one (by positivity)).2 (by linarith)
-  filter_upwards [Filter.eventually_ge_atTop (2 ^ 64), ev_log1, eventually_rpow_ge hsub2 14,
-    eventually_rpow_ge hsub10 130] with n hn64 hlog1 hr2 hr10
+  filter_upwards [Filter.eventually_ge_atTop (2 ^ 64), ev_log1,
+    Cslib.eventually_mul_rpow_le_rpow (a := (2 : ℝ) / q) (b := 1)
+      ((div_lt_one (by positivity)).2 (by linarith)) 14] with n hn64 hlog1 hr2
   have hn_pos : (0 : ℝ) < (n : ℝ) := by positivity
   have htalM_rpow := talM_cast_le_rpow (q := q) (n := n) (by omega)
   have hr2q : 2 * (n : ℝ) ^ ((2 : ℝ) / (q : ℝ)) + 5 ≤ (n : ℝ) / 2 := by
-    have hsplit : (n : ℝ) = (n : ℝ) ^ ((2 : ℝ) / (q : ℝ)) * (n : ℝ) ^ ((1 : ℝ) - 2 / (q : ℝ)) := by
-      rw [← Real.rpow_add hn_pos, show (2 : ℝ) / q + (1 - 2 / q) = 1 by ring, Real.rpow_one]
+    rw [Real.rpow_one] at hr2
     have hge1 : (1 : ℝ) ≤ (n : ℝ) ^ ((2 : ℝ) / (q : ℝ)) :=
       Real.one_le_rpow (by exact_mod_cast (by omega : 1 ≤ n)) (by positivity)
-    nlinarith [mul_le_mul_of_nonneg_right hr2 (by positivity : 0 ≤ (n : ℝ) ^ ((2 : ℝ) / q))]
+    linarith
   set M := Nat.nthRoot q (n ^ (q - 10))
   have hm_le_half : 2 * talM q n ≤ n := by
     exact_mod_cast (show ((2 * talM q n : ℕ) : ℝ) ≤ (n : ℝ) by cast_linarith)
@@ -155,6 +150,8 @@ private theorem eventually_talM_dedup_le {q : ℕ} (hq : 17 ≤ q) :
   have hprod_le : (Nat.log 2 n + 1) * (2 * M + 1) + 2 * talM q n ≤ n := by
     simp only [Nat.add_zero, pow_one, Nat.cast_one] at hlog1
     have hM_rpow := (nthRoot_pow_sub_ten_bounds (q := q) (n := n) (by omega)).2
+    have hge10 : (1 : ℝ) ≤ (n : ℝ) ^ ((1 : ℝ) - 10 / (q : ℝ)) :=
+      Real.one_le_rpow (by exact_mod_cast (by omega : 1 ≤ n)) hsub10.le
     have h1 : 6 * ((Nat.log 2 n : ℝ) + 1) * (2 * (M : ℝ) + 1) ≤ 3 * (n : ℝ) :=
       (mul_le_mul hlog1 (by linarith : 2 * (M : ℝ) + 1 ≤ 3 * (n : ℝ) ^ ((1 : ℝ) - 10 / q))
         (by positivity) (by positivity)).trans_eq <| by
@@ -203,11 +200,13 @@ theorem exists_talParamsOK {q C_nat : ℕ} (hq : 17 ≤ q) :
       (4 * q * (Nat.log 2 (84 * C_nat + 1) + 1))),
     eventually_talK_table_cap_le, eventually_talM_dedup_le hq,
     eventually_talStop_rpow (q := q) (by omega),
-    eventually_rpow_ge (by positivity : (0 : ℝ) < 3 / (4 * (q : ℝ))) 2,
-    eventually_rpow_ge hsub10 130] with n hn64 hk20 ha_big hcap hdedup hstop_rpow hr34 hr10
+    Cslib.eventually_mul_rpow_le_rpow (a := (1 : ℝ) - 10 / (q : ℝ) - 3 / (4 * q : ℝ))
+      (b := (1 : ℝ) - 10 / (q : ℝ)) (by linarith [show (0 : ℝ) < 3 / (4 * (q : ℝ)) by positivity])
+      2,
+    Cslib.eventually_mul_rpow_le_rpow (a := 0) (b := (1 : ℝ) - 10 / (q : ℝ)) hsub10 130] with
+      n hn64 hk20 ha_big hcap hdedup hstop_rpow hr34 hr10
   have hlogK20 : 20 ≤ Nat.log 2 (talK n) := Nat.le_log_of_pow_le (by decide) hk20
   have ha_eq : talA n = 3 * Nat.log 2 (talK n) / 8 := max_eq_right (by omega)
-  have hn_pos : (0 : ℝ) < (n : ℝ) := by positivity
   have h9k : 9 / (talK n : ℝ) ≤ (1 / (2 ^ talA n : ℝ)) ^ ((2 : ℝ) - 1 / (2 * q : ℝ)) := by
     have hnat : 9 * (2 ^ talA n) ^ 2 ≤ talK n := by
       have h1 := Nat.pow_le_pow_right (by decide : 0 < 2)
@@ -234,10 +233,7 @@ theorem exists_talParamsOK {q C_nat : ℕ} (hq : 17 ≤ q) :
     exact h1.trans (Nat.pow_le_pow_left (Nat.pow_log_le_self 2 (by omega)) 2)
   have hmargin : (n : ℝ) ^ ((1 : ℝ) - 10 / (q : ℝ) - 3 / (4 * q : ℝ)) + 64 ≤
       (Nat.nthRoot q (n ^ (q - 10)) : ℝ) := by
-    have hmul := (mul_le_mul_of_nonneg_left hr34
-      (by positivity : 0 ≤ (n : ℝ) ^ ((1 : ℝ) - 10 / q - 3 / (4 * q)))).trans_eq <| by
-        rw [← Real.rpow_add hn_pos,
-          show (1 : ℝ) - 10 / q - 3 / (4 * q) + 3 / (4 * q) = 1 - 10 / q by ring]
+    simp only [Real.rpow_zero, mul_one] at hr10
     linarith [(nthRoot_pow_sub_ten_bounds (q := q) (n := n) (by omega)).1]
   have hstop_lt : 8 * 2 ^ talA n * talStop q n < n := by
     exact_mod_cast hstop_rpow.trans_lt

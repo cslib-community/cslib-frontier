@@ -14,9 +14,8 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
 import CslibFrontier.Foundations.Data.BitString.Agree
 import CslibFrontier.Foundations.Data.BitString.Flip
-import CslibFrontier.Foundations.Data.Finset.DecodeFinEquiv
 import CslibFrontier.Foundations.Data.List.Blocks
-import CslibFrontier.Foundations.Data.Nat.BinarySize
+import CslibFrontier.Foundations.Data.List.Range
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -45,12 +44,6 @@ abbrev HastadBound (q C_nat n : ℕ) : Prop :=
       ((C_nat : ℝ) / 2 - 1 / 2) * (1 / (2 ^ talA n : ℝ)) ^ ((2 : ℝ) - 1 / (2 * q : ℝ)) *
         (G.leafSize : ℝ) + 3
 
-/-- A duplicate-free list of naturals strictly below `n` has length at most `n`. -/
-theorem length_le_of_nodup_lt {n : ℕ} {vars : List ℕ} (hnd : vars.Nodup)
-    (hlt : ∀ u ∈ vars, u < n) : vars.length ≤ n :=
-  (card_decodeFinEquiv (e := Equiv.refl (Fin n)) hnd hlt).symm.trans_le
-    ((card_le_univ _).trans_eq (Fintype.card_fin n))
-
 /-- Uniform-fiber counting on `BitString n`. -/
 theorem card_filter_eq_two_pow_mul_of_fiber {n : ℕ} {β : Type*}
     (P : BitString n → Prop) [DecidablePred P] (t : Finset β)
@@ -76,14 +69,6 @@ def ValidNnfTok (b : ℕ) (t : NnfTok) : Prop :=
   (t.tag = 0 ∧ t.varIdx < b) ∨ (t.tag = 1 ∧ t.varIdx < b) ∨
     t = ⟨2, 0⟩ ∨ t = ⟨3, 0⟩ ∨ t = ⟨4, 0⟩ ∨ t = ⟨5, 0⟩
 
-/-- Every token of `nnfToTokens H` satisfies `ValidNnfTok n`. -/
-theorem validNnfTok_of_mem_nnfToTokens {n : ℕ} (H : DMFormula n) {t : NnfTok}
-    (ht : t ∈ nnfToTokens H) : ValidNnfTok n t := by
-  rcases mem_nnfToTokens_valid H ht with ⟨i, _, h0 | h1, hvi⟩ | h
-  · exact Or.inl ⟨h0, hvi ▸ i.isLt⟩
-  · exact Or.inr (Or.inl ⟨h1, hvi ▸ i.isLt⟩)
-  · exact Or.inr (Or.inr h)
-
 /-- Constant-or-constant-free `DMFormula` serializes to at most `2 * H.leafSize + 1` tokens. -/
 theorem length_nnfToTokens_le_two_mul_add_one {n : ℕ} {H : DMFormula n}
     (hcf : H.IsConstOrNoConst) : (nnfToTokens H).length ≤ 2 * H.leafSize + 1 := by
@@ -104,27 +89,6 @@ theorem length_encNnfTok_le_of_valid {b : ℕ} {t : NnfTok} (ht : ValidNnfTok b 
     simp only [h]
     omega
   all_goals simp [Nat.size_zero]
-
-/-- Binary-tape encoding length bound for `encNnfToks (nnfToTokens H)`. -/
-theorem length_encNnfToks_of_dmFormula_le {n lCur : ℕ} {H : DMFormula n}
-    (hcf : H.IsConstOrNoConst) (hHL : H.leafSize ≤ lCur) :
-    (encNnfToks (nnfToTokens H)).length ≤ (2 * lCur + 1) * (2 * (n.size + 11) + 1) :=
-  (length_encList_le encNnfTok (nnfToTokens H) (b := n.size + 11) fun _ ht =>
-    length_encNnfTok_le_of_valid (validNnfTok_of_mem_nnfToTokens H ht)).trans
-      (Nat.mul_le_mul_right _ ((length_nnfToTokens_le_two_mul_add_one hcf).trans (by omega)))
-
-/-- Encoding length bound for a `FormulaNode` representing a valid `DMFormula n`. -/
-theorem length_encFormulaNode_le {n lCur : ℕ} {vars : List ℕ} {H : DMFormula n}
-    (hcf : H.IsConstOrNoConst) (hHL : H.leafSize ≤ lCur)
-    (hnd : vars.Nodup) (hlt : ∀ u ∈ vars, u < n) :
-    (encFormulaNode ⟨vars, nnfToTokens H⟩).length ≤ 64 * (n + lCur + 2) ^ 2 := by
-  have hv_enc : (encList encNat vars).length ≤ vars.length * (2 * n.size + 1) :=
-    length_encList_le encNat vars (b := n.size) fun u hu => by
-      rw [encNat_apply, Nat.size_eq_bits_len]
-      exact Nat.size_le_size (hlt u hu).le
-  rw [encFormulaNode_apply, encFormulaNodeFields, length_encProd]
-  nlinarith only [hv_enc, length_encNnfToks_of_dmFormula_le hcf hHL,
-    length_le_of_nodup_lt hnd hlt, Nat.size_le_self n]
 
 /-- Exact semantics of `restrictNnfToks [(v, b)]` popping `v` off `v :: vs`. -/
 theorem restrictNnfToks_single_cons_spec {n : ℕ} {v : ℕ} {vs : List ℕ}
@@ -181,7 +145,7 @@ theorem two_pow_mul_satCountOnVars {n : ℕ} :
     cases hc : evalNnfToks [] (nnfToTokens H) <;> simp [hconst, hc, BitString]
   | cons v vs ih =>
     intro H hnd hlt hvars
-    have hvlen := length_le_of_nodup_lt hnd hlt
+    have hvlen := List.length_le_of_nodup_lt hnd hlt
     rw [List.nodup_cons] at hnd
     let vi : Fin n := ⟨v, hlt v (List.mem_cons_self ..)⟩
     have hpow : 2 ^ (n - vs.length) = 2 * 2 ^ (n - (v :: vs).length) := by
@@ -250,16 +214,10 @@ theorem bruteForceWeighted_eq (steps : ℕ) :
         Nat.add_zero, satCountOnVars, mul_add]
 
 /-- Stopping predicate `roundStopFlag q h = false` unpacked into its two lower bounds. -/
-@[simp, scoped grind =]
 theorem roundStopFlag_eq_false_iff {q : ℕ} {h : RoundHdr} :
     roundStopFlag q h = false ↔
       8 * 2 ^ talA h.env.n * talStop q h.env.n ≤ h.nCur ∧ 20 ≤ h.nCur := by
   simp only [roundStopFlag, Bool.or_eq_false_iff, decide_eq_false_iff_not, not_lt]
-
-/-- Casted natural-number quotient is at most the real quotient. -/
-theorem cast_natDiv_le_div {a b : ℕ} (hb : 0 < b) :
-    ((a / b : ℕ) : ℝ) ≤ (a : ℝ) / (b : ℝ) :=
-  (le_div_iff₀ (by positivity)).2 (by exact_mod_cast Nat.div_mul_le_self a b)
 
 /-- Real quotient is strictly below the casted natural-number quotient plus `1`. -/
 theorem div_lt_cast_natDiv_succ {a b : ℕ} (hb : 0 < b) :
@@ -278,7 +236,7 @@ theorem two_pow_eShrink_bounds {q a : ℕ} (hq : 1 ≤ q) (ha : 1 ≤ a) :
     omega
   have hdiv_le : ((a / (2 * q) : ℕ) : ℝ) ≤ (a : ℝ) / (2 * q : ℝ) := by
     simpa only [Nat.cast_mul, Nat.cast_ofNat] using
-      cast_natDiv_le_div (a := a) (by omega : 0 < 2 * q)
+      (Nat.cast_div_le : ((a / (2 * q) : ℕ) : ℝ) ≤ _)
   have hdiv_ge : (a : ℝ) / (2 * q : ℝ) ≤ ((a / (2 * q) : ℕ) : ℝ) + 1 := by
     simpa only [Nat.cast_mul, Nat.cast_ofNat] using
       (div_lt_cast_natDiv_succ (a := a) (by omega : 0 < 2 * q)).le
@@ -327,36 +285,17 @@ theorem one_le_talK (n : ℕ) : 1 ≤ talK n := le_max_left _ _
 /-- `1 ≤ talA n` unconditionally. -/
 theorem one_le_talA (n : ℕ) : 1 ≤ talA n := le_max_left _ _
 
-/-- `1 ≤ talM q n` from `TalParamsOK`. -/
-theorem talParams_hm1 {q C_nat n : ℕ} (hp : TalParamsOK q C_nat n) : 1 ≤ talM q n :=
-  Nat.one_le_pow _ _ hp.hm1
-
 /-- `talM q n ≤ talStop q n` unconditionally. -/
 theorem talParams_hm_le_stop (q n : ℕ) : talM q n ≤ talStop q n :=
   (show talM q n ≤ 200 * talM q n by omega).trans
     (Nat.le_mul_of_pos_right _ (Nat.one_le_pow _ _ (one_le_talK n)))
-
-/-- `200 ≤ talStop q n` from `TalParamsOK`. -/
-theorem talParams_hstop200 {q C_nat n : ℕ} (hp : TalParamsOK q C_nat n) : 200 ≤ talStop q n :=
-  (Nat.le_mul_of_pos_right 200 (talParams_hm1 hp)).trans
-    (Nat.le_mul_of_pos_right _ (Nat.one_le_pow _ _ (one_le_talK n)))
-
-/-- `16 ≤ n` from `TalParamsOK`. -/
-theorem talParams_hn16 {q C_nat n : ℕ} (hp : TalParamsOK q C_nat n) : 16 ≤ n := by
-  have h2a : 2 ≤ 2 ^ talA n := Nat.le_self_pow (Nat.ne_of_gt (one_le_talA n)) 2
-  nlinarith [talParams_hstop200 hp, hp.hstop_lt_n]
 
 /-- `2 * talM q n ≤ n` from `TalParamsOK`. -/
 theorem talParams_hm_le_half {q C_nat n : ℕ} (hp : TalParamsOK q C_nat n) : 2 * talM q n ≤ n := by
   have h2a : 2 ≤ 2 ^ talA n := Nat.le_self_pow (Nat.ne_of_gt (one_le_talA n)) 2
   nlinarith [talParams_hm_le_stop q n, hp.hstop_lt_n]
 
-scoped grind_pattern one_le_talK => talK n
-scoped grind_pattern one_le_talA => talA n
-scoped grind_pattern talParams_hm1 => TalParamsOK q C_nat n, talM q n
 scoped grind_pattern talParams_hm_le_stop => talStop q n
-scoped grind_pattern talParams_hstop200 => TalParamsOK q C_nat n, talStop q n
-scoped grind_pattern talParams_hn16 => TalParamsOK q C_nat n
 scoped grind_pattern talParams_hm_le_half => TalParamsOK q C_nat n, talM q n
 
 end Cslib.Circuits.Boolean.TalSubcubicSharpSAT.BatchEval.Internal

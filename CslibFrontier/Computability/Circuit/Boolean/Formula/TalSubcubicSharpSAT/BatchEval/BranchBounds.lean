@@ -14,6 +14,7 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
 import CslibFrontier.Computability.Circuit.Boolean.Formula.TalSubcubicSharpSAT.BatchEval.Internal
 import CslibFrontier.Computability.Circuit.Boolean.Formula.TalSubcubicSharpSAT.BatchEval.Trajectory
+import CslibFrontier.Foundations.Data.List.Range
 import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Tactic.GCongr
@@ -57,6 +58,32 @@ private theorem leafCountToks_init_le_length_encDeMorganFormula (x : Σ n, Formu
   rw [formulaTokensToNnf_eq, simplifyNnfToks_eq, leafCountToks_nnfToTokens]
   have := (le_length_encDeMorganFormula x).2
   exact ((leafSize_nnfSimplify_le _).trans (leafSize_nnfOfDeMorgan x.2).le).trans (by omega)
+
+private theorem validNnfTok_of_mem_nnfToTokens {n : ℕ} (H : DMFormula n) {t : NnfTok}
+    (ht : t ∈ nnfToTokens H) : ValidNnfTok n t := by
+  rcases mem_nnfToTokens_valid H ht with ⟨i, _, h0 | h1, hvi⟩ | h
+  · exact Or.inl ⟨h0, hvi ▸ i.isLt⟩
+  · exact Or.inr (Or.inl ⟨h1, hvi ▸ i.isLt⟩)
+  · exact Or.inr (Or.inr h)
+
+private theorem length_encNnfToks_of_dmFormula_le {n lCur : ℕ} {H : DMFormula n}
+    (hcf : H.IsConstOrNoConst) (hHL : H.leafSize ≤ lCur) :
+    (encNnfToks (nnfToTokens H)).length ≤ (2 * lCur + 1) * (2 * (n.size + 11) + 1) :=
+  (length_encList_le encNnfTok (nnfToTokens H) (b := n.size + 11) fun _ ht =>
+    length_encNnfTok_le_of_valid (validNnfTok_of_mem_nnfToTokens H ht)).trans
+      (Nat.mul_le_mul_right _ ((length_nnfToTokens_le_two_mul_add_one hcf).trans (by omega)))
+
+private theorem length_encFormulaNode_le {n lCur : ℕ} {vars : List ℕ} {H : DMFormula n}
+    (hcf : H.IsConstOrNoConst) (hHL : H.leafSize ≤ lCur)
+    (hnd : vars.Nodup) (hlt : ∀ u ∈ vars, u < n) :
+    (encFormulaNode ⟨vars, nnfToTokens H⟩).length ≤ 64 * (n + lCur + 2) ^ 2 := by
+  have hv_enc : (encList encNat vars).length ≤ vars.length * (2 * n.size + 1) :=
+    length_encList_le encNat vars (b := n.size) fun u hu => by
+      rw [encNat_apply, Nat.size_eq_bits_len]
+      exact Nat.size_le_size (hlt u hu).le
+  rw [encFormulaNode_apply, encFormulaNodeFields, length_encProd]
+  nlinarith only [hv_enc, length_encNnfToks_of_dmFormula_le hcf hHL,
+    List.length_le_of_nodup_lt hnd hlt, Nat.size_le_self n]
 
 private theorem length_encList_buildMinNnfTable_le (x : Σ n, Formula signature n) :
     (encList encMinNnfEntry (buildMinNnfTable (2 * talK x.1) (x.1 + 64))).length ≤
@@ -388,11 +415,13 @@ theorem talSharpSAT_branch_bounds {q C_nat N₀ : ℕ} (hq : 17 ≤ q)
     have hstep_k := fun k => talSrCost_iterate_bounds (E := E) (e := e) (K := K) (dSR := dSR)
       hq x hC hguard hp (by omega) (by omega) (by omega) hK_ge k
     have hlog_le_L : Nat.log 2 (x.1 + 4) + 1 ≤ L + 1 :=
-      Nat.add_le_add_right (Nat.le_of_lt_succ ((Nat.log_lt_of_lt_pow (by grind : x.1 + 4 ≠ 0)
+      Nat.add_le_add_right (Nat.le_of_lt_succ ((Nat.log_lt_of_lt_pow (by omega)
         (show x.1 + 4 < 2 ^ (x.1 + 1) by
-          rw [pow_succ]
+          have := Nat.pow_le_pow_right (by decide : 0 < 2)
+            ((Nat.mul_le_mul_left 2 (Nat.one_le_pow 2 _ hp.hm1)).trans (talParams_hm_le_half hp))
           have := Nat.lt_two_pow_self (n := x.1)
-          grind)).trans_le (by omega))) 1
+          rw [pow_succ]
+          omega)).trans_le (by omega))) 1
     have hiter_T : (Nat.log 2 (x.1 + 4) + 1) * (Riter + Biter +
         ((encNat (Nat.log 2 (x.1 + 4))).length + 1) ^ 2) ≤ 60 * P := by
       have hR : (L + 1) * Riter ≤ 24 * P :=

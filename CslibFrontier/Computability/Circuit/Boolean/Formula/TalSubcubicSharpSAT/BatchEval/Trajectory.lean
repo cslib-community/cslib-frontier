@@ -38,6 +38,21 @@ open Cslib.BitString Cslib.Circuits Cslib.Circuits.Formula Cslib.Circuits.Formul
 open Turing.MultiTapeTM Finset Function BatchEval.Internal
 open scoped BigOperators BatchEval.Internal
 
+private theorem talParams_hm1 {q C_nat n : ℕ} (hp : TalParamsOK q C_nat n) : 1 ≤ talM q n :=
+  Nat.one_le_pow _ _ hp.hm1
+
+private theorem talParams_hstop200 {q C_nat n : ℕ} (hp : TalParamsOK q C_nat n) :
+    200 ≤ talStop q n :=
+  (Nat.le_mul_of_pos_right 200 (talParams_hm1 hp)).trans
+    (Nat.le_mul_of_pos_right _ (Nat.one_le_pow _ _ (one_le_talK n)))
+
+private theorem talParams_hn16 {q C_nat n : ℕ} (hp : TalParamsOK q C_nat n) : 16 ≤ n := by
+  have h2a : 2 ≤ 2 ^ talA n := Nat.le_self_pow (Nat.ne_of_gt (one_le_talA n)) 2
+  nlinarith [talParams_hstop200 hp, hp.hstop_lt_n]
+
+local grind_pattern talParams_hstop200 => TalParamsOK q C_nat n, talStop q n
+local grind_pattern talParams_hn16 => TalParamsOK q C_nat n
+
 private theorem exp_neg_le_inv_two_pow (r : ℕ) :
     Real.exp (-(r : ℝ)) ≤ ((2 ^ r : ℕ) : ℝ)⁻¹ := by
   rw [Real.exp_neg, Nat.cast_pow, Nat.cast_ofNat, ← mul_one (r : ℝ), Real.exp_natCast_mul]
@@ -51,7 +66,7 @@ private theorem roundBX_two_mul_le (q C_nat n nCur lCur : ℕ) (table : List Min
   have hdiv : (((3 * C_nat * lCur) / 2 ^ eShrink : ℕ) : ℝ) ≤
       (3 * (C_nat : ℝ) * (lCur : ℝ)) / (2 ^ eShrink : ℝ) := by
     simpa only [Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat] using
-      cast_natDiv_le_div (a := 3 * C_nat * lCur) (Nat.two_pow_pos eShrink)
+      (Nat.cast_div_le : (((3 * C_nat * lCur) / 2 ^ eShrink : ℕ) : ℝ) ≤ _)
   dsimp only [roundBX]
   cast_linarith [hdiv, show 2 * ((3 * (C_nat : ℝ) * (lCur : ℝ)) / (2 ^ eShrink : ℝ)) =
     (6 * (C_nat : ℝ)) / (2 ^ eShrink : ℝ) * (lCur : ℝ) by ring]
@@ -117,7 +132,8 @@ private theorem tal_mcdiarmid_tail_le_inv_two_pow {q C_nat n nCur lCur : ℕ}
       rw [div_le_iff₀ (by positivity), mul_comm]
       exact_mod_cast hnat'
     have hdMax_le_r : (dMax : ℝ) ≤ 10 * (lCur : ℝ) / (nCur : ℝ) := by
-      simpa only [Nat.cast_mul, Nat.cast_ofNat] using cast_natDiv_le_div (a := 10 * lCur) hnCur_pos
+      simpa only [Nat.cast_mul, Nat.cast_ofNat] using
+        (Nat.cast_div_le : (((10 * lCur) / nCur : ℕ) : ℝ) ≤ _)
     have hexp_ge : ((2 * m : ℕ) : ℝ) ≤ 2 * (bX : ℝ) ^ 2 /
         ((2 * (k : ℝ)) ^ 2 * (4 * (dMax : ℝ) * (lCur : ℝ))) := by
       rw [le_div_iff₀ (by positivity)]

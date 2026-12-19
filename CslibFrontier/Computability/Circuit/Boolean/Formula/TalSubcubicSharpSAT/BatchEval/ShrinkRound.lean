@@ -19,6 +19,7 @@ import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.List.EraseDupsBy
 import CslibFrontier.Foundations.Data.List.Filter
 import CslibFrontier.Foundations.Data.List.LookupBEq
+import CslibFrontier.Foundations.Data.List.Range
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
@@ -320,7 +321,7 @@ private theorem sum_satCountOnVars_reassemble {n k cap : ℕ} (hk : 1 ≤ k)
   have hJ_lt : ∀ u ∈ J, u < n := fun u hu => hvL_lt u ((hor u).1 (Or.inl hu))
   have hfv_lt : ∀ u ∈ fv, u < n := fun u hu => hvL_lt u ((hor u).1 (Or.inr hu))
   have hlen_sum := length_add_of_partition hJ_nd hfv_nd hvL_nd hdisj hor
-  have hvL_le_n := length_le_of_nodup_lt hvL_nd hvL_lt
+  have hvL_le_n := List.length_le_of_nodup_lt hvL_nd hvL_lt
   let proj : BitString n → BitString fv.length := fun x j =>
     x ⟨fv[j.val], hfv_lt _ (List.getElem_mem j.isLt)⟩
   let fvSet := decodeFinEquiv (Equiv.refl (Fin n)) fv
