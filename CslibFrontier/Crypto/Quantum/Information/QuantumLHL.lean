@@ -294,15 +294,6 @@ section Contractivity
 variable {ι S X Y : Type*} [Fintype ι] [DecidableEq ι] [Fintype S] [DecidableEq S]
   [Fintype X] [DecidableEq X] [Fintype Y] [DecidableEq Y]
 
-private theorem traceNorm_finset_sum_le {α : Type*} (s : Finset α) (f : α → Matrix ι ι ℂ) :
-    (∑ a ∈ s, f a).traceNorm ≤ ∑ a ∈ s, (f a).traceNorm := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp only [Finset.sum_empty, Matrix.traceNorm_zero, le_refl]
-  | insert a s ha ih =>
-    rw [Finset.sum_insert ha, Finset.sum_insert ha]
-    exact (Matrix.traceNorm_add_le _ _).trans (add_le_add_right ih _)
-
 /-- Hashing a classical–quantum state with an independent public seed cannot increase trace
 distance. -/
 private theorem traceDistance_hashedCQState_le (seed : PMF S) (H : S → X → Y) (p p' : PMF X)
@@ -320,12 +311,15 @@ private theorem traceDistance_hashedCQState_le (seed : PMF S) (H : S → X → Y
           (seed s).toReal *
             ∑ x ∈ Finset.univ.filter (fun x => H s x = y),
               traceDistance ((p x).toReal • ρ x) ((p' x).toReal • ρ' x) := by
-      unfold traceDistance hashedBlock
-      rw [← smul_sub, ← Finset.sum_sub_distrib, ← Complex.coe_smul, Matrix.traceNorm_smul,
-        Complex.norm_of_nonneg ENNReal.toReal_nonneg, ← Finset.sum_div, mul_div_assoc]
-      refine mul_le_mul_of_nonneg_left
-        (div_le_div_of_nonneg_right (traceNorm_finset_sum_le _ _) (by norm_num))
-        ENNReal.toReal_nonneg
+      have hrew (q : PMF X) (σ : X → Matrix ι ι ℂ) :
+          hashedBlock seed H q σ (s, y) =
+            ∑ x ∈ Finset.univ.filter (fun x => H s x = y),
+              ((seed s).toReal : ℂ) • ((q x).toReal • σ x) := by
+        unfold hashedBlock
+        rw [← Complex.coe_smul, Finset.smul_sum]
+      rw [hrew p ρ, hrew p' ρ', Finset.mul_sum]
+      exact traceDistance_sum_smul_le _ (fun _ => (seed s).toReal)
+        (fun _ _ => ENNReal.toReal_nonneg) _ _
     calc ∑ y : Y, traceDistance (hashedBlock seed H p ρ (s, y)) (hashedBlock seed H p' ρ' (s, y))
         ≤ ∑ y : Y, (seed s).toReal *
             ∑ x ∈ Finset.univ.filter (fun x => H s x = y),

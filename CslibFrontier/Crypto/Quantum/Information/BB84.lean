@@ -7,7 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Quantum.Information.QuantumLHL
+public import CslibFrontier.Crypto.Quantum.Information.MinEntropy
+public import CslibFrontier.Probability.UniversalHash
+import CslibFrontier.Crypto.Quantum.Information.QuantumLHL
 import CslibFrontier.Foundations.Quantum.DensityMatrix.ClassicalQuantumMarginal
 import CslibFrontier.Foundations.Quantum.DensityMatrix.TraceDistanceDataProcessing
 import CslibFrontier.Probability.PairwiseIndependentHash.Affine
@@ -67,10 +69,13 @@ Distribution*, PhD thesis, ETH Zurich; locator not verified).
 * `Cslib.Crypto.Quantum.Information.bb84_composable_of_correct_secret`: Renner's composable
   security composition (`ε_cor`-correctness + `ε_sec`-secrecy implies `(ε_cor + ε_sec)`-composable
   security).
-* `Cslib.Crypto.Quantum.Information.bb84_composable_security`: headline BB84 composable security
-  bound combining EC correctness `ε_cor`, pre-EC smooth min-entropy `H_min^ε(X | E) ≥ h`, the
-  EC leakage chain rule (`leakEC` bits), and the smooth Quantum Leftover Hash Lemma to obtain
-  composable security error `≤ ε_cor + 2 * ε + (1 / 2) * √(2 ^ (m + leakEC - h))`.
+* `Cslib.Crypto.Quantum.Information.bb84_composable_security`: Renner's post-processing
+  (error correction + privacy amplification) composable QKD security reduction for normalized
+  post-EC states conditioned on not aborting, combining EC correctness `ε_cor`, an assumed pre-EC
+  smooth min-entropy bound `H_min^ε(X | E) ≥ h`, the EC leakage chain rule (`leakEC` bits), and
+  the smooth Quantum Leftover Hash Lemma to obtain composable security error
+  `≤ ε_cor + 2 * ε + (1 / 2) * √(2 ^ (m + leakEC - h))` (this reduction does not derive `h`
+  from empirical QBER via a quantum-channel uncertainty relation).
 
 ## References
 
@@ -102,30 +107,21 @@ inductive Basis : Type
   | X
   deriving DecidableEq, Repr
 
-/-- Equivalence identifying `Basis` with `Bool` (`Z ↦ false`, `X ↦ true`). -/
-def basisEquivBool : Basis ≃ Bool where
-  toFun
-    | .Z => false
-    | .X => true
-  invFun
-    | false => .Z
-    | true => .X
-  left_inv b := by cases b <;> rfl
-  right_inv b := by cases b <;> rfl
-
-instance : Fintype Basis := Fintype.ofEquiv Bool basisEquivBool.symm
+instance : Fintype Basis where
+  elems := {.Z, .X}
+  complete b := by cases b <;> simp
 
 /-- `Basis` has cardinality `2`. -/
 @[simp, scoped grind =]
 theorem card_basis : Fintype.card Basis = 2 := by
-  rw [Fintype.card_congr basisEquivBool, Fintype.card_bool]
+  change ({.Z, .X} : Finset Basis).card = 2
+  exact Finset.card_pair (by decide)
 
 /-- Sum over `Basis` expands into the `Z` and `X` terms. -/
 private theorem sum_basis {M : Type*} [AddCommMonoid M] (f : Basis → M) :
     ∑ b : Basis, f b = f .Z + f .X := by
-  rw [Fintype.sum_equiv basisEquivBool f (fun c => f (basisEquivBool.symm c))
-    (fun b => by simp only [Equiv.symm_apply_apply]), Fintype.sum_bool]
-  simp only [basisEquivBool, Equiv.coe_fn_symm_mk, add_comm]
+  change ∑ b ∈ ({.Z, .X} : Finset Basis), f b = f .Z + f .X
+  exact Finset.sum_pair (by decide)
 
 /-- The four BB84 pure state vectors in `ℂ^2`: `|0⟩, |1⟩` in basis `Z` and `|+⟩, |-⟩` in basis
 `X`. -/
@@ -202,6 +198,10 @@ noncomputable def bb84POVM (b : Basis) : POVM Bool (Fin 2) where
   posSemidef x := posSemidef_pureState (bb84Vec b x)
   sum_effect := bb84State_sum_eq_one b
 
+/-- The effect operator of `bb84POVM b` on outcome `x` is the projector `bb84State b x`. -/
+@[simp] theorem bb84POVM_effect (b : Basis) (x : Bool) :
+    (bb84POVM b).effect x = bb84State b x := by rfl
+
 private theorem re_trace_pureState_mul (u v : EuclideanSpace ℂ (Fin 2)) :
     (pureState u * pureState v).trace.re =
       ‖star (u.ofLp 0) * v.ofLp 0 + star (u.ofLp 1) * v.ofLp 1‖ ^ 2 := by
@@ -247,18 +247,22 @@ section QBERAndInterceptResend
 @[expose] def siftedBitErrors {n : ℕ} (bA bB : Fin n → Basis) (xA xB : Fin n → Bool) : ℕ :=
   ((siftedIndices bA bB).filter fun i => xA i ≠ xB i).card
 
-/-- Empirical quantum bit error rate (QBER) on the sifted rounds. -/
+/-- Empirical quantum bit error rate (QBER) on the sifted rounds (evaluates to `0` by real
+division when `siftedIndices bA bB` is empty; `qberCheckPasses` explicitly requires nonempty
+sifting so empty transcripts never pass vacuously). -/
 @[expose] noncomputable def empiricalQBER {n : ℕ} (bA bB : Fin n → Basis)
     (xA xB : Fin n → Bool) : ℝ :=
   (siftedBitErrors bA bB xA xB : ℝ) / ((siftedIndices bA bB).card : ℝ)
 
-/-- Parameter estimation check: the empirical QBER does not exceed threshold `τ`. -/
+/-- Parameter estimation check: at least one round survives sifting and the empirical QBER does
+not exceed threshold `τ`. Requiring `(siftedIndices bA bB).Nonempty` prevents the `0 / 0 = 0`
+division convention from vacuously passing when no bases match. -/
 @[expose] def qberCheckPasses {n : ℕ} (τ : ℝ) (bA bB : Fin n → Basis)
     (xA xB : Fin n → Bool) : Prop :=
-  empiricalQBER bA bB xA xB ≤ τ
+  (siftedIndices bA bB).Nonempty ∧ empiricalQBER bA bB xA xB ≤ τ
 
 /-- The number of sifted bit errors cannot exceed the number of sifted rounds. -/
-theorem siftedBitErrors_le_siftedIndices_card {n : ℕ} (bA bB : Fin n → Basis)
+private theorem siftedBitErrors_le_siftedIndices_card {n : ℕ} (bA bB : Fin n → Basis)
     (xA xB : Fin n → Bool) :
     siftedBitErrors bA bB xA xB ≤ (siftedIndices bA bB).card :=
   Finset.card_filter_le _ _
@@ -273,7 +277,8 @@ theorem empiricalQBER_mem_Icc {n : ℕ} (bA bB : Fin n → Basis) (xA xB : Fin n
   · rw [div_le_one (by exact_mod_cast Nat.pos_of_ne_zero h0)]
     exact_mod_cast siftedBitErrors_le_siftedIndices_card bA bB xA xB
 
-/-- If Alice's and Bob's bits agree on every sifted round, the empirical QBER is `0`. -/
+/-- If Alice's and Bob's bits agree on every sifted round, the empirical QBER is `0` (including the
+degenerate `0 / 0 = 0` case when `siftedIndices bA bB` is empty). -/
 theorem empiricalQBER_eq_zero_of_agree {n : ℕ} (bA bB : Fin n → Basis) (xA xB : Fin n → Bool)
     (h : ∀ i ∈ siftedIndices bA bB, xA i = xB i) :
     empiricalQBER bA bB xA xB = 0 := by
@@ -284,11 +289,13 @@ theorem empiricalQBER_eq_zero_of_agree {n : ℕ} (bA bB : Fin n → Basis) (xA x
     exact not_not.mpr (h i hi)
   simp only [empiricalQBER, herr, Nat.cast_zero, zero_div]
 
-/-- Matching bits on every sifted round pass the QBER check for any nonnegative threshold `τ`. -/
+/-- Matching bits on every sifted round pass the QBER check for any nonnegative threshold `τ`,
+provided at least one round survives sifting. -/
 theorem qberCheckPasses_of_agree {n : ℕ} {τ : ℝ} (hτ : 0 ≤ τ) (bA bB : Fin n → Basis)
-    (xA xB : Fin n → Bool) (h : ∀ i ∈ siftedIndices bA bB, xA i = xB i) :
+    (xA xB : Fin n → Bool) (hsift : (siftedIndices bA bB).Nonempty)
+    (h : ∀ i ∈ siftedIndices bA bB, xA i = xB i) :
     qberCheckPasses τ bA bB xA xB := by
-  unfold qberCheckPasses
+  refine ⟨hsift, ?_⟩
   rwa [empiricalQBER_eq_zero_of_agree bA bB xA xB h]
 
 /-- Single-round bit error probability in honest noiseless BB84 when Alice sends `bb84State bA x`
@@ -392,6 +399,18 @@ Alice and Bob and completely independent of Eve's reduced state `ρ_E`. -/
 noncomputable def qkdIdealState [Nonempty K] (q : PMF (K × K))
     (ρ : K × K → Matrix ι ι ℂ) : Matrix (ι × (K × K)) (ι × (K × K)) ℂ :=
   diagKeyState (PMF.uniformOfFintype K) (fun _ => partialTraceRight (classicalQuantumState q ρ))
+
+omit [Fintype ι] [DecidableEq ι] in
+/-- Explicit block-diagonal characterization of `qkdIdealState`: diagonal key blocks carry the
+uniform key weight times Eve's reduced state `ρ_E`, and off-diagonal blocks vanish. -/
+theorem qkdIdealState_eq_blockDiagonal [Nonempty K] (q : PMF (K × K))
+    (ρ : K × K → Matrix ι ι ℂ) :
+    qkdIdealState q ρ =
+      Matrix.blockDiagonal fun ab : K × K =>
+        if ab.1 = ab.2 then
+          (PMF.uniformOfFintype K ab.1).toReal •
+            partialTraceRight (classicalQuantumState q ρ)
+        else 0 := by rfl
 
 /-- Probability that Alice's key and Bob's key disagree: `Pr[K_A ≠ K_B]`. -/
 @[expose] noncomputable def qkdDisagreementProb (q : PMF (K × K)) : ℝ :=
@@ -533,6 +552,17 @@ noncomputable def paKeyPMF (seed : PMF S) (H : S → X → Y) (pAB : PMF (X × X
     PMF (Y × Y) :=
   (paSeedKeyPMF seed pAB).map fun (s, (xA, xB)) => (H s xA, H s xB)
 
+/-- Distributional characterization of `paKeyPMF`: draw `s ~ seed` and `(xA, xB) ~ pAB`
+independently, then apply `H s` to both components. -/
+theorem paKeyPMF_eq_bind (seed : PMF S) (H : S → X → Y) (pAB : PMF (X × X)) :
+    paKeyPMF seed H pAB =
+      seed.bind fun s => pAB.map fun (xA, xB) => (H s xA, H s xB) := by
+  rw [paKeyPMF, paSeedKeyPMF, PMF.map_bind]
+  congr 1
+  funext s
+  rw [PMF.map_comp]
+  rfl
+
 /-- Eve's pre-privacy-amplification state augmented with the classical error-correction leakage
 `ecLeak x_A : Fin (2 ^ leakEC)` and the public privacy-amplification hash seed `s : S`. -/
 private noncomputable def paRawEveState [DecidableEq S] {leakEC : ℕ}
@@ -548,6 +578,23 @@ noncomputable def paEveState [Fintype S] [DecidableEq S] [Fintype X] [DecidableE
     Y × Y → Matrix ((ι × Fin (2 ^ leakEC)) × S) ((ι × Fin (2 ^ leakEC)) × S) ℂ :=
   quantumMarginalGivenMap (paSeedKeyPMF seed pAB) (paRawEveState ecLeak ρ)
     fun (s, (xA, xB)) => (H s xA, H s xB)
+
+/-- Blockwise characterization of `paEveState`: multiplying by the final key-pair probability sums
+the weighted EC-leaked and seed-tagged states over all `(s, xA, xB)` hashing to `kab`. -/
+theorem smul_paEveState [Fintype S] [DecidableEq S] [Fintype X] [DecidableEq X]
+    [DecidableEq Y] {leakEC : ℕ} (seed : PMF S) (H : S → X → Y)
+    (ecLeak : X → Fin (2 ^ leakEC)) (pAB : PMF (X × X)) (ρ : X × X → Matrix ι ι ℂ)
+    (kab : Y × Y) :
+    (paKeyPMF seed H pAB kab).toReal • paEveState seed H ecLeak pAB ρ kab =
+      ∑ s : S, ∑ ab : X × X,
+        if (H s ab.1, H s ab.2) = kab then
+          ((seed s).toReal * (pAB ab).toReal) •
+            ((ρ ab ⊗ₖ pureState (ket (ecLeak ab.1))) ⊗ₖ pureState (ket s))
+        else 0 := by
+  unfold paKeyPMF paEveState
+  rw [smul_quantumMarginalGivenMap, Finset.sum_filter, Fintype.sum_prod_type]
+  refine Finset.sum_congr rfl fun s _ => Finset.sum_congr rfl fun ⟨xA, xB⟩ _ => ?_
+  simp only [paRawEveState, paSeedKeyPMF_apply, ENNReal.toReal_mul]
 
 /-- `paEveState` consists of valid density matrices. -/
 theorem isDensityMatrix_paEveState [Fintype ι] [Fintype S] [DecidableEq S] [Fintype X]
@@ -789,12 +836,17 @@ private theorem paIdealState_submatrix_eq_idealHashedCQState [Fintype S] [Decida
       · simp [h1]
   · simp only [hy, ite_false, Prod.mk.injEq, and_false]
 
-/-- **BB84 Composable Security Theorem** (Renner 2005; locator not verified):
-combining error-correction correctness `Pr[X_A ≠ X_B] ≤ ε_cor`, pre-EC smooth min-entropy
-`h ≤ H_min^ε(X_A | E)`, classical EC leakage of `leakEC` bits (`ecLeak : X → Fin (2 ^ leakEC)`),
-and privacy amplification with a two-universal hash family `H : S → X → Y` (`|Y| = 2 ^ m`)
-yields composable QKD security with total trace-distance error at most
-`ε_cor + 2 * ε + (1 / 2) * √(2 ^ (m + leakEC - h))`. -/
+/-- **BB84 Post-Processing Composable Security Theorem** (Renner 2005; locator not verified):
+formalizes Renner's classical post-processing (error correction + privacy amplification) composable
+QKD security reduction for normalized post-error-correction states conditioned on not aborting.
+Combining error-correction correctness `Pr[X_A ≠ X_B] ≤ ε_cor`, an assumed pre-EC smooth
+min-entropy lower bound `h ≤ H_min^ε(X_A | E)`, classical EC leakage of `leakEC` bits
+(`ecLeak : X → Fin (2 ^ leakEC)`), and privacy amplification with a two-universal hash family
+`H : S → X → Y` (`|Y| = 2 ^ m`) yields composable QKD security with total trace-distance error at
+most `ε_cor + 2 * ε + (1 / 2) * √(2 ^ (m + leakEC - h))`.
+
+Note: this theorem takes the pre-EC smooth min-entropy bound `hent` as an explicit premise and
+does not formalize a quantum-channel QBER-to-min-entropy reduction. -/
 theorem bb84_composable_security [Fintype ι] [DecidableEq ι] [Fintype S] [DecidableEq S]
     [Fintype X] [DecidableEq X] [Fintype Y] [DecidableEq Y] [Nonempty Y] {m leakEC : ℕ}
     (hY : Fintype.card Y = 2 ^ m)
@@ -861,12 +913,26 @@ private example :
     let xB : Fin 4 → Bool := ![true, true, false, true]
     qberCheckPasses (11 / 100) b b xA xA ∧ ¬ qberCheckPasses (11 / 100) b b xA xB := by
   intro b xA xB
-  refine ⟨qberCheckPasses_of_agree (by norm_num) b b xA xA (fun _ _ => rfl), ?_⟩
-  unfold qberCheckPasses empiricalQBER
+  refine ⟨qberCheckPasses_of_agree (by norm_num) b b xA xA (by decide) (fun _ _ => rfl), ?_⟩
+  rintro ⟨_, hle⟩
+  unfold empiricalQBER at hle
   have hsift : (siftedIndices b b).card = 4 := by decide
   have herr : siftedBitErrors b b xA xB = 1 := by decide
-  rw [hsift, herr]
-  norm_num
+  rw [hsift, herr] at hle
+  norm_num at hle
+
+/-- Boundary witness: when zero rounds survive sifting (`siftedIndices = ∅`), `qberCheckPasses`
+rejects even at the maximal threshold `τ = 1`, preventing the `0 / 0 = 0` division convention from
+vacuously passing. -/
+private example :
+    let bA : Fin 2 → Basis := ![.Z, .Z]
+    let bB : Fin 2 → Basis := ![.X, .X]
+    let x : Fin 2 → Bool := ![false, false]
+    ¬ qberCheckPasses 1 bA bB x x := by
+  intro bA bB x ⟨hne, _⟩
+  have hempty : siftedIndices bA bB = ∅ := by decide
+  rw [hempty] at hne
+  exact Finset.not_nonempty_empty hne
 
 /-- Negative correctness witness: a deterministic disagreeing key pair fails `IsQKDCorrect` at
 tolerance `1 / 2`. -/

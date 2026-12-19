@@ -42,8 +42,6 @@ admitting a density matrix `σ` on `E` such that `ρ_{XE} ≤ c • (σ ⊗ 1_X)
 * `Cslib.Crypto.Quantum.Information.guessingProbOf`,
   `Cslib.Crypto.Quantum.Information.guessingProb`: guessing probability of a POVM and optimal
   guessing probability `p_guess(X | E)_ρ`.
-* `Cslib.Crypto.Quantum.Information.krausApply`: CPTP Kraus channel application on density
-  matrices.
 * `Cslib.Crypto.Quantum.Information.leakState`,
   `Cslib.Crypto.Quantum.Information.classicalSideInfoState`: augmenting a classical–quantum state
   with deterministic classical leakage or correlated classical side information.
@@ -57,10 +55,12 @@ admitting a density matrix `σ` on `E` such that `ρ_{XE} ≤ c • (σ ⊗ 1_X)
   `Cslib.Crypto.Quantum.Information.le_condMinEntropy_iff_kronecker`: compactness attainment of
   the optimal witness density matrix and exact characterization of min-entropy lower bounds.
 * `Cslib.Crypto.Quantum.Information.guessingProb_eq_rpow_neg_condMinEntropy`,
-  `Cslib.Crypto.Quantum.Information.condMinEntropy_eq_neg_logb_guessingProb`: full strong duality
+  `Cslib.Crypto.Quantum.Information.condMinEntropy_eq_neg_logb_guessingProb`,
+  `Cslib.Crypto.Quantum.Information.condMinEntropy_ket`: full strong duality
   `p_guess(X | E)_ρ = 2^{-H_min(X | E)_ρ}` (König, Renner, and Schaffner 2009, *The Operational
   Meaning of Min- and Max-Entropy*, IEEE Trans. Inf. Theory; locator not verified), proved via
-  finite-dimensional Hahn–Banach separation.
+  finite-dimensional Hahn–Banach separation, and exact zero min-entropy for orthogonal basis
+  states.
 * `Cslib.Crypto.Quantum.Information.condMinEntropy_le_krausApply`,
   `Cslib.Crypto.Quantum.Information.smoothMinEntropy_le_krausApply`: data-processing inequality
   under arbitrary CPTP Kraus channels on `E`.
@@ -69,10 +69,11 @@ admitting a density matrix `σ` on `E` such that `ρ_{XE} ≤ c • (σ ⊗ 1_X)
   `Cslib.Crypto.Quantum.Information.smoothMinEntropy_leakage_ge`: chain rules showing that
   revealing a classical register `Z` reduces conditional (and smooth) min-entropy by at most
   `log₂ |Z|`.
-* `Cslib.Crypto.Quantum.Information.condMinEntropy_le_smoothMinEntropy`,
+* `Cslib.Crypto.Quantum.Information.condMinEntropy_le_smoothMinEntropy_of_traceDistance_le`,
+  `Cslib.Crypto.Quantum.Information.condMinEntropy_le_smoothMinEntropy`,
   `Cslib.Crypto.Quantum.Information.smoothMinEntropy_mono`,
-  `Cslib.Crypto.Quantum.Information.smoothMinEntropy_zero`: monotonicity and zero-smoothing
-  identity for `smoothMinEntropy`.
+  `Cslib.Crypto.Quantum.Information.smoothMinEntropy_zero`: introduction, monotonicity, and
+  zero-smoothing identity for `smoothMinEntropy`.
 
 ## References
 
@@ -602,6 +603,10 @@ variable {ι X : Type*} [Fintype ι] [DecidableEq ι] [Fintype X]
 noncomputable def guessingProbOf (p : PMF X) (ρ : X → Matrix ι ι ℂ) (M : POVM X ι) : ℝ :=
   ∑ x : X, (p x).toReal * M.densityProb (ρ x) x
 
+/-- Definitional equation for `guessingProbOf`. -/
+@[simp] theorem guessingProbOf_eq (p : PMF X) (ρ : X → Matrix ι ι ℂ) (M : POVM X ι) :
+    guessingProbOf p ρ M = ∑ x : X, (p x).toReal * M.densityProb (ρ x) x := by rfl
+
 /-- The optimal **guessing probability** `p_guess(X | E)_ρ` over all POVMs `M : POVM X ι`. -/
 noncomputable def guessingProb (p : PMF X) (ρ : X → Matrix ι ι ℂ) : ℝ :=
   sSup {r : ℝ | ∃ M : POVM X ι, r = guessingProbOf p ρ M}
@@ -1081,33 +1086,30 @@ section DataProcessing
 
 variable {ι ι' α X : Type*} [Fintype ι]
 
-/-- Apply a Kraus operator family `{K j}_{j ∈ s}` to a matrix: `∑ j ∈ s, K j * ρ * (K j)ᴴ`. -/
-@[expose] def krausApply (s : Finset α) (K : α → Matrix ι' ι ℂ) (ρ : Matrix ι ι ℂ) :
-    Matrix ι' ι' ℂ :=
-  ∑ j ∈ s, K j * ρ * (K j)ᴴ
-
-/-- Kraus application commutes with real scalar multiplication. -/
-private theorem krausApply_smul (s : Finset α) (K : α → Matrix ι' ι ℂ) (c : ℝ)
+/-- Kraus channels commute with real scalar multiplication. -/
+private theorem kraus_smul (s : Finset α) (K : α → Matrix ι' ι ℂ) (c : ℝ)
     (A : Matrix ι ι ℂ) :
-    krausApply s K (c • A) = c • krausApply s K A := by
-  simp only [krausApply, Matrix.mul_smul, Matrix.smul_mul, Finset.smul_sum]
+    ∑ j ∈ s, K j * (c • A) * (K j)ᴴ = c • ∑ j ∈ s, K j * A * (K j)ᴴ := by
+  simp only [Matrix.mul_smul, Matrix.smul_mul, Finset.smul_sum]
 
-/-- Kraus application is monotone in the Loewner order. -/
-private theorem krausApply_mono (s : Finset α) (K : α → Matrix ι' ι ℂ) {A B : Matrix ι ι ℂ}
-    (h : A ≤ B) : krausApply s K A ≤ krausApply s K B := by
+/-- Kraus channels are monotone in the Loewner order. -/
+private theorem kraus_mono (s : Finset α) (K : α → Matrix ι' ι ℂ) {A B : Matrix ι ι ℂ}
+    (h : A ≤ B) :
+    ∑ j ∈ s, K j * A * (K j)ᴴ ≤ ∑ j ∈ s, K j * B * (K j)ᴴ := by
   rw [Matrix.le_iff]
-  have hsub : krausApply s K B - krausApply s K A = ∑ j ∈ s, K j * (B - A) * (K j)ᴴ := by
-    simp only [krausApply, ← Finset.sum_sub_distrib, Matrix.mul_sub, Matrix.sub_mul]
+  have hsub : (∑ j ∈ s, K j * B * (K j)ᴴ) - (∑ j ∈ s, K j * A * (K j)ᴴ) =
+      ∑ j ∈ s, K j * (B - A) * (K j)ᴴ := by
+    simp only [← Finset.sum_sub_distrib, Matrix.mul_sub, Matrix.sub_mul]
   rw [hsub]
   exact Matrix.posSemidef_sum s fun j _ => (Matrix.le_iff.mp h).mul_mul_conjTranspose_same (K j)
 
 /-- A CPTP Kraus family (`∑ j ∈ s, (K j)ᴴ * K j = 1`) maps density matrices to density matrices. -/
-theorem isDensityMatrix_krausApply [Fintype ι'] [DecidableEq ι] (s : Finset α)
+private theorem isDensityMatrix_kraus [Fintype ι'] [DecidableEq ι] (s : Finset α)
     (K : α → Matrix ι' ι ℂ) (hK : ∑ j ∈ s, (K j)ᴴ * K j = 1) {ρ : Matrix ι ι ℂ}
     (hρ : IsDensityMatrix ρ) :
-    IsDensityMatrix (krausApply s K ρ) := by
+    IsDensityMatrix (∑ j ∈ s, K j * ρ * (K j)ᴴ) := by
   refine ⟨Matrix.posSemidef_sum s fun j _ => hρ.posSemidef.mul_mul_conjTranspose_same (K j), ?_⟩
-  simp only [krausApply, Matrix.trace_sum]
+  simp only [Matrix.trace_sum]
   have hcyc : ∀ j ∈ s, (K j * ρ * (K j)ᴴ).trace = ((K j)ᴴ * K j * ρ).trace := fun j _ => by
     rw [Matrix.trace_mul_cycle]
   rw [Finset.sum_congr rfl hcyc, ← Matrix.trace_sum, ← Finset.sum_mul, hK, Matrix.one_mul,
@@ -1118,14 +1120,14 @@ processing on Eve's register `E` cannot decrease `H_min(X | E)_ρ`. -/
 theorem condMinEntropy_le_krausApply [Fintype ι'] [DecidableEq ι] [Finite X] (p : PMF X)
     {ρ : X → Matrix ι ι ℂ} (hρ : ∀ x, IsDensityMatrix (ρ x)) (s : Finset α)
     (K : α → Matrix ι' ι ℂ) (hK : ∑ j ∈ s, (K j)ᴴ * K j = 1) :
-    condMinEntropy p ρ ≤ condMinEntropy p (fun x => krausApply s K (ρ x)) := by
-  have hKρ : ∀ x, IsDensityMatrix (krausApply s K (ρ x)) :=
-    fun x => isDensityMatrix_krausApply s K hK (hρ x)
+    condMinEntropy p ρ ≤ condMinEntropy p (fun x => ∑ j ∈ s, K j * ρ x * (K j)ᴴ) := by
+  have hKρ : ∀ x, IsDensityMatrix (∑ j ∈ s, K j * ρ x * (K j)ᴴ) :=
+    fun x => isDensityMatrix_kraus s K hK (hρ x)
   rw [le_condMinEntropy_iff p hKρ, rpow_neg_condMinEntropy p hρ]
   obtain ⟨σ, hσ, hle⟩ := exists_witness_minEntropyFactor p hρ
-  refine ⟨krausApply s K σ, isDensityMatrix_krausApply s K hK hσ, fun x => ?_⟩
-  rw [← krausApply_smul, ← krausApply_smul]
-  exact krausApply_mono s K (hle x)
+  refine ⟨∑ j ∈ s, K j * σ * (K j)ᴴ, isDensityMatrix_kraus s K hK hσ, fun x => ?_⟩
+  rw [← kraus_smul, ← kraus_smul]
+  exact kraus_mono s K (hle x)
 
 end DataProcessing
 
@@ -1313,11 +1315,20 @@ private theorem bddAbove_smoothMinEntropySet (ε : ℝ) (p : PMF X) (ρ : X → 
     rintro h ⟨p', ρ', hρ', _, rfl⟩
     exact condMinEntropy_le_logb_card p' hρ'⟩
 
+/-- Any normalized classical–quantum state `(p', ρ')` within trace distance `ε` of `(p, ρ)`
+yields a lower bound `H_min(X | E)_{ρ'} ≤ H_min^ε(X | E)_ρ`. -/
+theorem condMinEntropy_le_smoothMinEntropy_of_traceDistance_le {ε : ℝ} {p p' : PMF X}
+    {ρ ρ' : X → Matrix ι ι ℂ} (hρ' : ∀ x, IsDensityMatrix (ρ' x))
+    (hd : traceDistance (classicalQuantumState p ρ) (classicalQuantumState p' ρ') ≤ ε) :
+    condMinEntropy p' ρ' ≤ smoothMinEntropy ε p ρ :=
+  le_csSup (bddAbove_smoothMinEntropySet ε p ρ) ⟨p', ρ', hρ', hd, rfl⟩
+
 /-- Smooth conditional min-entropy is at least the unsmooth conditional min-entropy for `0 ≤ ε`. -/
 theorem condMinEntropy_le_smoothMinEntropy {ε : ℝ} (hε : 0 ≤ ε) (p : PMF X)
     {ρ : X → Matrix ι ι ℂ} (hρ : ∀ x, IsDensityMatrix (ρ x)) :
     condMinEntropy p ρ ≤ smoothMinEntropy ε p ρ :=
-  le_csSup (bddAbove_smoothMinEntropySet ε p ρ) (condMinEntropy_mem_smoothMinEntropySet hε p hρ)
+  condMinEntropy_le_smoothMinEntropy_of_traceDistance_le hρ
+    (by simpa only [traceDistance_self] using hε)
 
 /-- Approximation witness for `smoothMinEntropy`: for every `h' < H_min^ε(X | E)_ρ`, there is a
 normalized classical–quantum state `(p', ρ')` within trace distance `ε` of `(p, ρ)` whose
@@ -1359,19 +1370,20 @@ theorem smoothMinEntropy_le_krausApply {ι' α : Type*} [Fintype ι'] [Decidable
     {ε : ℝ} (hε : 0 ≤ ε) (p : PMF X) {ρ : X → Matrix ι ι ℂ}
     (hρ : ∀ x, IsDensityMatrix (ρ x)) (s : Finset α) (K : α → Matrix ι' ι ℂ)
     (hK : ∑ j ∈ s, (K j)ᴴ * K j = 1) :
-    smoothMinEntropy ε p ρ ≤ smoothMinEntropy ε p (fun x => krausApply s K (ρ x)) := by
+    smoothMinEntropy ε p ρ ≤
+      smoothMinEntropy ε p (fun x => ∑ j ∈ s, K j * ρ x * (K j)ᴴ) := by
   refine csSup_le ⟨_, condMinEntropy_mem_smoothMinEntropySet hε p hρ⟩ ?_
   rintro h ⟨p', ρ', hρ', hd, rfl⟩
-  have hKρ' : ∀ x, IsDensityMatrix (krausApply s K (ρ' x)) :=
-    fun x => isDensityMatrix_krausApply s K hK (hρ' x)
-  have hd' : traceDistance (classicalQuantumState p (fun x => krausApply s K (ρ x)))
-      (classicalQuantumState p' (fun x => krausApply s K (ρ' x))) ≤ ε := by
+  have hKρ' : ∀ x, IsDensityMatrix (∑ j ∈ s, K j * ρ' x * (K j)ᴴ) :=
+    fun x => isDensityMatrix_kraus s K hK (hρ' x)
+  have hd' : traceDistance (classicalQuantumState p (fun x => ∑ j ∈ s, K j * ρ x * (K j)ᴴ))
+      (classicalQuantumState p' (fun x => ∑ j ∈ s, K j * ρ' x * (K j)ᴴ)) ≤ ε := by
     rw [traceDistance_classicalQuantumState] at hd ⊢
     refine (Finset.sum_le_sum fun x _ => ?_).trans hd
-    rw [← krausApply_smul, ← krausApply_smul]
+    rw [← kraus_smul, ← kraus_smul]
     exact traceDistance_kraus_le s K hK _ _
   exact (condMinEntropy_le_krausApply p' hρ' s K hK).trans
-    (le_csSup (bddAbove_smoothMinEntropySet ε p _) ⟨p', _, hKρ', hd', rfl⟩)
+    (condMinEntropy_le_smoothMinEntropy_of_traceDistance_le hKρ' hd')
 
 /-- **Smooth chain rule for deterministic classical leakage**: revealing `f : X → Z` reduces
 ε-smooth min-entropy by at most `log₂ |Z|` without increasing the smoothing parameter `ε`. -/
