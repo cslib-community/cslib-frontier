@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Computational.Encryption.NonceBased.IntCtxt
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
+import Mathlib.Data.List.Sigma
 
 /-!
 # Online, chunked streaming, and random-access AEAD
@@ -806,13 +806,6 @@ def chunkCIToSingleCI [DecidableEq MsgN] [DecidableEq N] [DecidableEq D] [Decida
     | none => none
     | some ct => findForgedChunk (mcfg.atMsg ct.msgNonce) st.records ct.chunks
 
-private theorem nodup_map_snd_zipIdx {α : Type} (xs : List α) :
-    (xs.zipIdx.map Prod.snd).Nodup := by
-  have hmap : xs.zipIdx.map Prod.snd = List.range xs.length :=
-    List.ext_getElem (by simp) fun i hi _ => by simp
-  rw [hmap]
-  exact List.nodup_range
-
 private theorem eval_intCtxtOracle_ok [DecidableEq N]
     (E : NonceCipher K M D C N) (validNonce : N → Bool) (k : K)
     (q : EncQuery M D N) (st : IntCtxtState C D N)
@@ -959,7 +952,7 @@ private theorem chunkCI_step [DecidableEq MsgN] [DecidableEq N]
       (fun i₁ hi₁ i₂ hi₂ b₁ b₂ hn => (hNonceInj hvalidM hvalidM hi₁ hi₂ hn).2)
       q.chunks.zipIdx ext st.records hinv.extOk
       (fun p hp => (List.getElem?_eq_some_iff.mp (List.mem_zipIdx_iff_getElem?.mp hp)).1)
-      (nodup_map_snd_zipIdx q.chunks)
+      (List.nodup_zipIdx_map_snd q.chunks)
       (fun p hp hmem => by
         have hplt := (List.getElem?_eq_some_iff.mp (List.mem_zipIdx_iff_getElem?.mp hp)).1
         obtain ⟨q', hq', j, hj, b', hneq⟩ := hinv.seenNoncesBound _ hmem
@@ -1416,7 +1409,7 @@ private theorem chunkCPA_step [DecidableEq MsgN] [DecidableEq N]
       (fun p hp => by
         obtain ⟨hlt, hget⟩ := List.getElem?_eq_some_iff.mp (List.mem_zipIdx_iff_getElem?.mp hp)
         exact ⟨hzipLen ▸ hlt, hallP p.1 (hget ▸ List.getElem_mem hlt)⟩)
-      (nodup_map_snd_zipIdx _)
+      (List.nodup_zipIdx_map_snd _)
       (fun p hp hmem => by
         have hplt : p.2 < q.pair.msg₀.length :=
           hzipLen ▸ (List.getElem?_eq_some_iff.mp (List.mem_zipIdx_iff_getElem?.mp hp)).1

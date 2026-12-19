@@ -12,8 +12,8 @@ public import CslibFrontier.Crypto.Primitives.ByteString
 public import CslibFrontier.Crypto.Protocols.AEAD.Chunked
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Crypto.Primitives.ByteString.BigEndian
+import CslibFrontier.Foundations.Data.List.Append
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
 
@@ -135,32 +135,6 @@ namespace Cslib.Crypto.Protocols.AEAD
 
 open Cslib Cslib.Crypto Probability Turing.MultiTapeTM
 open scoped NNReal
-
-/-! ### Shared delimiter-framing helper -/
-
-/-- If delimiter `d` occurs in neither `a` nor `b`, then `a ++ d :: r₁ = b ++ d :: r₂` forces
-`a = b` and `r₁ = r₂`. Used for both `age` header serialization and Cobblestone HKDF info. -/
-private theorem append_delim_inj {α : Type} {d : α} {a b r₁ r₂ : List α}
-    (ha : d ∉ a) (hb : d ∉ b) (h : a ++ d :: r₁ = b ++ d :: r₂) :
-    a = b ∧ r₁ = r₂ := by
-  induction a generalizing b with
-  | nil =>
-    cases b with
-    | nil => simpa using h
-    | cons x bs =>
-      simp only [List.nil_append, List.cons_append, List.cons.injEq] at h
-      exact absurd (h.1 ▸ List.mem_cons_self) hb
-  | cons x as ih =>
-    cases b with
-    | nil =>
-      simp only [List.nil_append, List.cons_append, List.cons.injEq] at h
-      exact absurd (h.1.symm ▸ List.mem_cons_self) ha
-    | cons y bs =>
-      simp only [List.cons_append, List.cons.injEq] at h
-      obtain ⟨rfl, hr⟩ := h
-      obtain ⟨hab, hrr⟩ := ih (fun hm => ha (List.mem_cons_of_mem _ hm))
-        (fun hm => hb (List.mem_cons_of_mem _ hm)) hr
-      exact ⟨congrArg (x :: ·) hab, hrr⟩
 
 /-! ### Concrete instantiation 1: `c2sp.org/age` STREAM payload and header MAC -/
 
@@ -396,7 +370,9 @@ private theorem intercalate_sp_inj {xs ys : List (List Byte)}
   | a :: c :: r₁, b :: d :: r₂ =>
     simp only [List.intercalate, List.intersperse_cons_cons, List.flatten_cons,
       List.singleton_append] at heq
-    obtain ⟨rfl, htail⟩ := append_delim_inj (hx a List.mem_cons_self) (hy b List.mem_cons_self) heq
+    obtain ⟨rfl, htail⟩ :=
+      (List.append_cons_inj_of_notMem_prefix (hx a List.mem_cons_self)
+        (hy b List.mem_cons_self)).mp heq
     have hrec := intercalate_sp_inj (List.cons_ne_nil c r₁) (List.cons_ne_nil d r₂)
       (fun x h => hx x (List.mem_cons_of_mem _ h))
       (fun y h => hy y (List.mem_cons_of_mem _ h)) htail
@@ -429,12 +405,13 @@ private theorem encodeBodyLines_append_inj {f₁ f₂ : List (List Byte)} {fin�
     cases f₂ with
     | nil =>
       simp only [List.flatMap_nil, List.nil_append] at heq
-      obtain ⟨rfl, rfl⟩ := append_delim_inj hfin₁.2 hfin₂.2 heq
+      obtain ⟨rfl, rfl⟩ := (List.append_cons_inj_of_notMem_prefix hfin₁.2 hfin₂.2).mp heq
       exact ⟨rfl, rfl, rfl⟩
     | cons l ls =>
       simp only [List.flatMap_nil, List.nil_append, List.flatMap_cons, List.append_assoc,
         List.singleton_append] at heq
-      obtain ⟨hl, _⟩ := append_delim_inj hfin₁.2 (hf₂ l List.mem_cons_self).2 heq
+      obtain ⟨hl, _⟩ :=
+        (List.append_cons_inj_of_notMem_prefix hfin₁.2 (hf₂ l List.mem_cons_self).2).mp heq
       have hlen1 : fin₁.length < 64 := hfin₁.1
       have hlen2 : l.length = 64 := (hf₂ l List.mem_cons_self).1
       rw [hl] at hlen1; omega
@@ -443,14 +420,15 @@ private theorem encodeBodyLines_append_inj {f₁ f₂ : List (List Byte)} {fin�
     | nil =>
       simp only [List.flatMap_nil, List.nil_append, List.flatMap_cons, List.append_assoc,
         List.singleton_append] at heq
-      obtain ⟨hl, _⟩ := append_delim_inj (hf₁ l₁ List.mem_cons_self).2 hfin₂.2 heq
+      obtain ⟨hl, _⟩ :=
+        (List.append_cons_inj_of_notMem_prefix (hf₁ l₁ List.mem_cons_self).2 hfin₂.2).mp heq
       have hlen1 : l₁.length = 64 := (hf₁ l₁ List.mem_cons_self).1
       have hlen2 : fin₂.length < 64 := hfin₂.1
       rw [hl] at hlen1; omega
     | cons l₂ ls₂ =>
       simp only [List.flatMap_cons, List.append_assoc, List.singleton_append] at heq
-      obtain ⟨rfl, htail⟩ := append_delim_inj (hf₁ l₁ List.mem_cons_self).2
-        (hf₂ l₂ List.mem_cons_self).2 heq
+      obtain ⟨rfl, htail⟩ := (List.append_cons_inj_of_notMem_prefix (hf₁ l₁ List.mem_cons_self).2
+        (hf₂ l₂ List.mem_cons_self).2).mp heq
       obtain ⟨rfl, rfl, rfl⟩ := ih (fun l h => hf₁ l (List.mem_cons_of_mem _ h))
         (fun l h => hf₂ l (List.mem_cons_of_mem _ h)) (by simpa [List.append_assoc] using htail)
       exact ⟨rfl, rfl, rfl⟩
@@ -477,9 +455,9 @@ private theorem encodeAgeStanzas_inj {ss₁ ss₂ : List AgeStanza}
       simp only [List.flatMap_cons, encodeAgeStanza, List.append_assoc] at heq
       have hstrip := List.append_cancel_left heq
       simp only [List.singleton_append] at hstrip
-      obtain ⟨hargsEq, hbody⟩ := append_delim_inj
+      obtain ⟨hargsEq, hbody⟩ := (List.append_cons_inj_of_notMem_prefix
         (lf_not_mem_intercalate_sp fun a h => not_mem_lf_of_all_isVChar (hv₁.2.1 a h).2)
-        (lf_not_mem_intercalate_sp fun a h => not_mem_lf_of_all_isVChar (hv₂.2.1 a h).2) hstrip
+        (lf_not_mem_intercalate_sp fun a h => not_mem_lf_of_all_isVChar (hv₂.2.1 a h).2)).mp hstrip
       have hargs : s₁.args = s₂.args := intercalate_sp_inj hv₁.1 hv₂.1
         (fun a h => not_mem_sp_of_all_isVChar (hv₁.2.1 a h).2)
         (fun a h => not_mem_sp_of_all_isVChar (hv₂.2.1 a h).2) hargsEq
@@ -1036,7 +1014,7 @@ theorem cobblestoneHKDFInfo_injective {aead₁ aead₂ salt₁ salt₂ ctx₁ ct
   simp only [cobblestoneHKDFInfo, List.append_assoc] at heq
   have h1 := List.append_cancel_left heq
   simp only [List.singleton_append] at h1
-  obtain ⟨rfl, hrest⟩ := append_delim_inj ha₁ ha₂ h1
+  obtain ⟨rfl, hrest⟩ := (List.append_cons_inj_of_notMem_prefix ha₁ ha₂).mp h1
   obtain ⟨rfl, rfl⟩ := List.append_inj hrest hs
   exact ⟨rfl, rfl, rfl⟩
 
