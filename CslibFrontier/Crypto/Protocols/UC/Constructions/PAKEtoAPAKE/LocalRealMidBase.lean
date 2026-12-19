@@ -7,7 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalRealFn
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalStep
+import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalRealFn
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 
 /-!
@@ -562,7 +563,7 @@ private def midToRealFn (C : Finset (Fin 2)) (s : MidState) : RealFnState :=
 
 /-! ### 2. Structural invariants and small helpers -/
 
-/-- Structural invariant preserved by `midStep`, needed for `eval_g0_eq_realFn`. -/
+/-- Structural invariant preserved by `midStep`, needed for `eval_realLocal_eq_g0`. -/
 @[expose] def MidStructInv (C : Finset (Fin 2)) (s : MidState) : Prop :=
   (∀ sid sv, s.servers sid = some sv → (0 : Fin 2) ∉ C) ∧
   (∀ sid cl, s.clients sid = some cl → (1 : Fin 2) ∉ C ∧ (cl.salt.isSome ↔ cl.rw.isSome) ∧
@@ -1072,11 +1073,9 @@ private theorem midStepSub_testPwd_true_toRealFn (outLen keyLen kcLen : ℕ → 
       simp only [Option.map_some]
       by_cases hfr : (sv.pakeStatus == .fresh && sv.pakeBundle.isNone) = true
       · simp only [hfr, ↓reduceIte]
-        have hbeq : decide (rwGuess = sv.rw) = (rwGuess == sv.rw) :=
-          Bool.eq_iff_iff.mpr (by simp [beq_iff_eq])
-        exact MidSim.pure (by rw [hbeq])
+        exact MidSim.pure (by rw [← beq_eq_decide])
           (midStructInv_update_servers hinv (hinv.1 sid sv hgs) sid _ s.pakeOrder _)
-          (by rw [midToRealFn_update_servers_pake hgs, hbeq])
+          (by rw [midToRealFn_update_servers_pake hgs, ← beq_eq_decide])
       · simp only [hfr]
         exact MidSim.pure rfl hinv rfl
   · simp only [show (1 : Fin 2) ≠ 0 by decide, ↓reduceIte]
@@ -1089,12 +1088,10 @@ private theorem midStepSub_testPwd_true_toRealFn (outLen keyLen kcLen : ℕ → 
     · simp only [hgc, hs, hrw, hp]
       by_cases hfr : (cl.pakeStatus == .fresh && cl.pakeBundle.isNone) = true
       · simp only [hfr, ↓reduceIte]
-        have hbeq : decide (rwGuess = rw₁) = (rwGuess == rw₁) :=
-          Bool.eq_iff_iff.mpr (by simp [beq_iff_eq])
-        exact MidSim.pure (by rw [hbeq])
+        exact MidSim.pure (by rw [← beq_eq_decide])
           (midStructInv_update_clients hinv (hinv.2.1 _ cl hgc).1 sid _ (by simp) (by simp)
             s.honestRO s.honestROKeys hinv.2.2 s.pakeOrder _)
-          (by rw [midToRealFn_update_clients_pake hgc hs, hbeq])
+          (by rw [midToRealFn_update_clients_pake hgc hs, ← beq_eq_decide])
       · simp only [hfr]
         exact MidSim.pure rfl hinv rfl
 
