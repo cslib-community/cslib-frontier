@@ -24,10 +24,10 @@ register_result "shuffle-codes-of-index-n" where
   ]
   theorems := [
     Cslib.Language.isHypercode_iff_forall_isShuffleFree_iShuffle,
-    Cslib.Language.IsShuffleFree.finite_of_pShuffle,
-    Cslib.Language.IsShuffleFree.finite_of_sShuffle,
-    Cslib.Language.IsShuffleFree.finite_of_iShuffle,
-    Cslib.Language.IsShuffleFree.finite_of_oShuffle,
+    Cslib.Language.IsShuffleFree.finite_of_pShuffle_of_isRegular,
+    Cslib.Language.IsShuffleFree.finite_of_sShuffle_of_isRegular,
+    Cslib.Language.IsShuffleFree.finite_of_iShuffle_of_isRegular,
+    Cslib.Language.IsShuffleFree.finite_of_oShuffle_of_isRegular,
     Cslib.Language.IsShuffleFree.finite_of_oShuffle_two_of_isContextFree,
     Cslib.Language.IsShuffleFree.finite_of_pShuffle_of_isContextFree,
     Cslib.Language.IsShuffleFree.finite_of_sShuffle_of_isContextFree,

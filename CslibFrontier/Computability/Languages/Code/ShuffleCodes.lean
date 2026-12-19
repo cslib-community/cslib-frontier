@@ -51,11 +51,11 @@ other freeness predicates.
   `Cslib.Language.IsShuffleFree.iShuffle_of_oShuffle_succ`,
   `Cslib.Language.IsShuffleFree.oShuffle_of_iShuffle_succ`: the inclusions of Fig. 6.1 (together
   with monotonicity in `n` via `*_of_succ`).
-* `Cslib.Language.IsShuffleFree.finite_of_pShuffle`,
-  `Cslib.Language.IsShuffleFree.finite_of_sShuffle`,
-  `Cslib.Language.IsShuffleFree.finite_of_iShuffle`,
-  `Cslib.Language.IsShuffleFree.finite_of_oShuffle`: over a finite alphabet, every regular shuffle
-  code of index `n ≥ 2` (`n ≥ 1` for `oₙ`) is finite (Theorem 6.2(b)).
+* `Cslib.Language.IsShuffleFree.finite_of_pShuffle_of_isRegular`,
+  `Cslib.Language.IsShuffleFree.finite_of_sShuffle_of_isRegular`,
+  `Cslib.Language.IsShuffleFree.finite_of_iShuffle_of_isRegular`,
+  `Cslib.Language.IsShuffleFree.finite_of_oShuffle_of_isRegular`: over a finite alphabet, every
+  regular shuffle code of index `n ≥ 2` (`n ≥ 1` for `oₙ`) is finite (Theorem 6.2(b)).
 * `Cslib.Language.IsShuffleFree.finite_of_oShuffle_two_of_isContextFree`,
   `Cslib.Language.IsShuffleFree.finite_of_pShuffle_of_isContextFree`,
   `Cslib.Language.IsShuffleFree.finite_of_sShuffle_of_isContextFree`,
@@ -351,28 +351,28 @@ variable [Finite α] {L : _root_.Language α} {n : ℕ}
 
 /-- **[JurgensenKonstantinidis1997, Theorem 6.2(b)]** A regular `pₙ`-code with `n ≥ 2` over a
 finite alphabet is finite. -/
-theorem IsShuffleFree.finite_of_pShuffle (hn : 2 ≤ n)
+theorem IsShuffleFree.finite_of_pShuffle_of_isRegular (hn : 2 ≤ n)
     (h : IsShuffleFree (PShuffle n) (L : Set (List α))) (hL : L.IsRegular) :
     (L : Set (List α)).Finite :=
   (h.isOutfixFree_of_pShuffle hn).finite_of_isRegular hL
 
 /-- **[JurgensenKonstantinidis1997, Theorem 6.2(b)]** A regular `sₙ`-code with `n ≥ 2` over a
 finite alphabet is finite. -/
-theorem IsShuffleFree.finite_of_sShuffle (hn : 2 ≤ n)
+theorem IsShuffleFree.finite_of_sShuffle_of_isRegular (hn : 2 ≤ n)
     (h : IsShuffleFree (SShuffle n) (L : Set (List α))) (hL : L.IsRegular) :
     (L : Set (List α)).Finite :=
   (h.isOutfixFree_of_sShuffle hn).finite_of_isRegular hL
 
 /-- **[JurgensenKonstantinidis1997, Theorem 6.2(b)]** A regular `iₙ`-code with `n ≥ 2` over a
 finite alphabet is finite. -/
-theorem IsShuffleFree.finite_of_iShuffle (hn : 2 ≤ n)
+theorem IsShuffleFree.finite_of_iShuffle_of_isRegular (hn : 2 ≤ n)
     (h : IsShuffleFree (IShuffle n) (L : Set (List α))) (hL : L.IsRegular) :
     (L : Set (List α)).Finite :=
   (h.isOutfixFree_of_iShuffle hn).finite_of_isRegular hL
 
 /-- **[JurgensenKonstantinidis1997, Theorem 6.2(a), (b)]** A regular `oₙ`-code with `n ≥ 1` over
 a finite alphabet is finite. -/
-theorem IsShuffleFree.finite_of_oShuffle (hn : 1 ≤ n)
+theorem IsShuffleFree.finite_of_oShuffle_of_isRegular (hn : 1 ≤ n)
     (h : IsShuffleFree (OShuffle n) (L : Set (List α))) (hL : L.IsRegular) :
     (L : Set (List α)).Finite :=
   (h.isOutfixFree_of_oShuffle hn).finite_of_isRegular hL
