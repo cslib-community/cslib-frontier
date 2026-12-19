@@ -4018,6 +4018,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Gro
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.MinIsolation
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.AdaptiveShrinkageCorrelation.FiniteBound
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.OptimalMSF.PartitionEval
+public import CslibFrontier.Crypto.Protocols.DHPSI.Security.Hybrid.Oracle
 public import CslibFrontier.Computability.WordRAM.ClearExact
 public import CslibFrontier.Crypto.Computational.LWE.SearchToDecision.Concrete
 public import CslibFrontier.Probability.KLocality.ColumnCounts

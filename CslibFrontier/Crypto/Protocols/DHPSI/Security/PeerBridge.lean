@@ -7,7 +7,9 @@ Authors: Phillipp Schoppmann, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.DHPSI.Security.Hybrid
+public import CslibFrontier.Crypto.Protocols.DHPSI.Security.Defs
+import CslibFrontier.Crypto.Protocols.DHPSI.Security.Hybrid
+import CslibFrontier.Crypto.Protocols.DHPSI.Security.Oracle
 import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 import CslibFrontier.Crypto.Game.Statistical
 import CslibFrontier.Foundations.Data.List.SortedAssoc
@@ -135,7 +137,8 @@ private theorem dhpsiBuildReplayDouble_eq (n : ℕ) (d : F.Desc) (a : ZMod (F.or
   have hfn : (fun e : List Bool × List Bool × List Bool × List Bool =>
       (⟨dhpsiBlindWord F d exp e.2.1, e.2.2.2⟩ : DHPSIDoubleBlindedWord)) =
       fun (_, h, _, db) => ⟨dhpsiBlindWord F d exp h, db⟩ := funext fun ⟨_, _, _, _⟩ => rfl
-  rw [hks, hfn]; exact dhpsiReplayDoubleBlind_keepEntries_eq F d exp a.val hX
+  rw [hks, hfn]
+  exact dhpsiReplayDoubleBlind_keepEntries_eq F d exp a.val hX
 
 private theorem dhpsiBuildMixedWords_eq (n : ℕ) (d : F.Desc) (a : ZMod (F.order d))
     (ch : DHPSIChoice) (exp : ℕ) (hX : List (List Bool × List Bool))
@@ -200,7 +203,8 @@ private theorem dhpsiRound2_eq_prefixGameD {V : Type} (Z : DHPSIEnvironment F.De
                   (Z.guess (mkIn p.1 q.1 r.1 α β)) r.2).map Prod.fst) =
       dhpsiPrefixGameD F Z mkIn n d := by
   unfold dhpsiPrefixGameD dhpsiPrefixComp
-  simp only [↓reduceIte, runWith_norm, pmf_norm]; pmf_swap
+  simp only [↓reduceIte, runWith_norm, pmf_norm]
+  pmf_swap
 
 private theorem dhpsiPrefixGameD_advantage_noCol_le {V : Type}
     (Z : DHPSIEnvironment F.Desc V) {q_pre : ℕ} (n : ℕ) (d : F.Desc)
@@ -314,7 +318,8 @@ private theorem negligible_dhpsi_bot_to_ideal {setup : ℕ → PMF F.Desc}
     have h1 : Game.advantage ((setup n).bind (GBotD n)) ((setup n).bind (GUniformD n)) ≤
         (q_c n : ℝ≥0) / 2 ^ n :=
       Game.advantage_bind_le_of_support _ _ _ fun d hd => by
-        rw [Game.advantage_comm]; exact hbot n d hd
+        rw [Game.advantage_comm]
+        exact hbot n d hd
     have h2 : Game.advantage ((setup n).bind (GUniformD n)) ((setup n).bind (GIdealD n)) ≤
         1 / 2 ^ n + dhpsiExpectedInvOrder F setup n := by
       simpa only [one_mul] using
@@ -344,8 +349,10 @@ private theorem dhpsiIdealUniformD_advantage_bot_le {V : Type}
   rw [hG, dhpsiHybridGame_bot_eq]
   dsimp only [Bind.bind, Pure.pure]
   peel_binds a
-  rw [runWith_dhpsiSpecStage1]; peel_binds p
-  rw [PMF.bind_comm]; peel_binds q e
+  rw [runWith_dhpsiSpecStage1]
+  peel_binds p
+  rw [PMF.bind_comm]
+  peel_binds q e
   rw [PMF.bind_map]
   exact (advantage_bind_dhpsiSampleRandElems_le F n d _ _).trans
     (div_le_div_of_nonneg_right (by exact_mod_cast hqc p.1 p.2 p_mem) (by positivity))
@@ -405,7 +412,9 @@ private noncomputable def dhpsiPeerSpec {V : Type} (role : DHPSIPeerRole V)
   hdisjoint := fun _ _ hx => by simp [mem_dhpsiCanonDiff, hx]
   buildGuessInput := dhpsiPeerBuildGuessInput F role
   hbuild_poly := by
-    have hk := role.hkeep_poly; have hw := role.hwrap_poly; have hs := role.hserverOut_poly
+    have hk := role.hkeep_poly
+    have hw := role.hwrap_poly
+    have hs := role.hserverOut_poly
     polytime [dhpsiPeerBuildGuessInput]
 
 private noncomputable def dhpsiPeerRealUniformD {V : Type} (role : DHPSIPeerRole V)
@@ -464,7 +473,8 @@ private theorem dhpsiPeerIdeal_advantage_uniform_le {V : Type} (role : DHPSIPeer
     pmf_norm, dhpsiCanonWords_idem, dhpsiCanonWords_dhpsiCanonInter,
     dhpsiCanonInter_canon_left]
   refine congrArg (PMF.bind _) (funext fun ⟨ch, st₀⟩ => ?_)
-  dsimp only; rw [PMF.bind_comm]
+  dsimp only
+  rw [PMF.bind_comm]
   exact congrArg (PMF.bind _) (funext fun a => congrArg (PMF.bind _) (funext fun e => by
     simp [role.hinter_eq ch]))
 
@@ -495,9 +505,12 @@ private theorem dhpsiPeerRealUniform_eq_hybrid_top {V : Type} (role : DHPSIPeerR
       dhpsiHybridGame F (dhpsiPeerSpec F role Z hZ) L n d := by
   rw [dhpsiHybridGame_top_eq F (dhpsiPeerSpec F role Z hZ) L n d hL]
   dsimp only [dhpsiPeerRealUniformD, Bind.bind, Pure.pure]
-  peel_binds a; rw [runWith_dhpsiSpecStage1]; dsimp only [dhpsiPeerSpec]
+  peel_binds a
+  rw [runWith_dhpsiSpecStage1]
+  dsimp only [dhpsiPeerSpec]
   peel_binds st0 st1 e
-  rcases st0 with ⟨ch, st₀⟩; rcases st1 with ⟨hK, st₁⟩
+  rcases st0 with ⟨ch, st₀⟩
+  rcases st1 with ⟨hK, st₁⟩
   have hinv₀ := (dhpsiROInv_runWith F d (Z.choose n d) (dhpsiROInv_nil F d) st0_mem).1
   obtain ⟨hinv₁, -, hKfst, hKmem⟩ := dhpsiQueryHashes_support_spec F d _ hinv₀ st1_mem
   rw [dhpsiCanonWords_idem] at hKfst
@@ -514,7 +527,8 @@ private theorem dhpsiPeerRealUniform_eq_hybrid_top {V : Type} (role : DHPSIPeerR
   · refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨hP, st₂⟩ hm₂ => ?_
     obtain ⟨hinv₂, -, hPfst, hPmem⟩ := dhpsiQueryHashes_support_spec F d _ hinv₁ hm₂
     rw [dhpsiCanonWords_idem] at hPfst
-    dsimp only [k]; rw [pairs_eq_map_lookup_of_nodup hinv₂.1 hPfst Prod.snd hPmem]
+    dsimp only [k]
+    rw [pairs_eq_map_lookup_of_nodup hinv₂.1 hPfst Prod.snd hPmem]
   · rw [pmf_bind_snd _ k,
       runWith_dhpsiROOracle_queryHashes_filter_of_pairs F d _ (role.peerSet ch) hinv₁.1 hKfst hKmem,
       ← pmf_bind_snd]
@@ -525,6 +539,23 @@ private theorem dhpsiPeerRealUniform_eq_hybrid_top {V : Type} (role : DHPSIPeerR
       dhpsiBuildMixedWords_eq_blindWords_map_lookup F n d a ch e (role.keepSet ch)
         (role.peerSet ch) hKfst hKmem hinv₂ hsub (role.hinter_eq ch)]
     simp
+
+private theorem dhpsiPeerIdeal_map_eq_coreD {V : Type} (role : DHPSIPeerRole V)
+    (Z : DHPSIEnvironment F.Desc V) (n : ℕ) (d : F.Desc) :
+    (do
+      let (choice, st₀) ← ProbOracleComp.runWith (dhpsiROOracle F d) (Z.choose n d) []
+      let K₀ := dhpsiCanonWords (role.keepSet choice)
+      let P₀ := dhpsiCanonWords (role.peerSet choice)
+      let inter := dhpsiCanonInter (dhpsiCanonWords choice.clientSet)
+        (dhpsiCanonWords choice.serverSet)
+      let (view, st₁) ← ProbOracleComp.runWith (dhpsiROOracle F d)
+        ((fun (S₀, e₁, _, echoed, peerMsg) => role.wrapView (S₀, e₁, echoed, peerMsg)) <$>
+          dhpsiPeerSimCore F ⟨n, d, K₀, inter, P₀.length⟩) st₀
+      (ProbOracleComp.runWith (dhpsiROOracle F d)
+        (Z.guess ⟨n, d, choice.state, view, inter, role.serverOut inter⟩) st₁).map Prod.fst) =
+      dhpsiPeerIdealCoreD F role Z n d := by
+  simp only [dhpsiPeerIdealCoreD, Bind.bind, ProbOracleComp.runWith_map, PMF.bind_map,
+    Function.comp_def, Prod.map, id_eq, dhpsiCanonInter_canon_left, dhpsiCanonInter_canon_right]
 
 /-- Unified four-step adaptive-ROM security reduction for both `Client2` and `Server3`. -/
 private theorem dhpsiPeerRole_negligible {V : Type} (role : DHPSIPeerRole V)
@@ -621,10 +652,8 @@ private theorem dhpsiClient2Real_negligible (setup : ℕ → PMF F.Desc)
     (GRealD := fun n d => dhpsiClient2RealGame F (fun _ => PMF.pure d) Z n)
     (GNoColD := fun n d => dhpsiPrefixGameD F Z (mkNoCol n d) n d)
     (fun n => by simp [dhpsiClient2RealGame])
-    (fun n => congrArg (PMF.bind (setup n)) (funext fun d => by
-      simp only [dhpsiClient2Sim, dhpsiPeerIdealCoreD, dhpsiClient2Role, Bind.bind,
-        ProbOracleComp.runWith_map, PMF.bind_map, Function.comp_def, Prod.map, id_eq,
-        dhpsiCanonInter_canon_left, dhpsiCanonInter_canon_right]))
+    (fun n => congrArg (PMF.bind (setup n)) (funext fun d =>
+      dhpsiPeerIdeal_map_eq_coreD F dhpsiClient2Role Z n d))
     (fun n d _ _ hq => by
       rw [dhpsiClient2Real_eq_prefixGameD]
       exact dhpsiPrefixGameD_advantage_noCol_le F Z n d hq _ _ fun hmem hnc hα hβ => by
@@ -670,7 +699,8 @@ private theorem dhpsiClient3Real_advantage_client2_le
           dhpsiClientRound3Word F d α (dhpsiRealResp F d α β hA hB)⟩,
         dhpsiClientFinalizeWord F d α hA (dhpsiRealResp F d α β hA hB),
         dhpsiClientFinalizeWord F d α hA (dhpsiRealResp F d α β hA hB)⟩) n d by
-      rw [dhpsiClient2Real_eq_prefixGameD]; rfl,
+      rw [dhpsiClient2Real_eq_prefixGameD]
+      rfl,
     show dhpsiClient3RealGame F (fun _ => PMF.pure d) Z n = dhpsiPrefixGameD F Z
       (fun ch hA hB α β => ⟨n, d, ch.state,
         ⟨dhpsiCanonWords ch.clientSet, α, dhpsiRealResp F d α β hA hB,
@@ -709,7 +739,8 @@ theorem dhpsiClient3Secure_of_hdesc (setup : ℕ → PMF F.Desc)
       ((q_pre n * q_pre n : ℕ) : ℝ≥0) * dhpsiExpectedInvOrder F setup n +
       Game.advantage (dhpsiClient2RealGame F setup (dhpsiClient2To3Env F Z) n)
         (dhpsiClient2IdealGame F setup (dhpsiClient2Sim F) (dhpsiClient2To3Env F Z) n) := by
-    intro n; rw [hideal_eq n]
+    intro n
+    rw [hideal_eq n]
     have hpt : Game.advantage (dhpsiClient3RealGame F setup Z n)
         (dhpsiClient2RealGame F setup (dhpsiClient2To3Env F Z) n) ≤
         ((q_pre n * q_pre n : ℕ) : ℝ≥0) * dhpsiExpectedInvOrder F setup n := by
@@ -780,10 +811,13 @@ private theorem dhpsiServer2Real_top_le (Z : DHPSIEnvironment F.Desc DHPSIServer
       dhpsiHybridGame F (dhpsiServer2Spec F Z hZ) L n d := by
     rw [dhpsiHybridGame_top_eq F (dhpsiServer2Spec F Z hZ) L n d hL]
     dsimp only [dhpsiServer2Spec, Bind.bind, Pure.pure]
-    peel_binds a; rw [runWith_dhpsiSpecStage1]; peel_binds st0
+    peel_binds a
+    rw [runWith_dhpsiSpecStage1]
+    peel_binds st0
     rcases st0 with ⟨ch, st₀⟩
     rw [runWith_dhpsiROOracle_queryHashes_nil, PMF.pure_bind, PMF.bind_comm]
-    peel_binds β st1; rcases st1 with ⟨hA, st₁⟩
+    peel_binds β st1
+    rcases st1 with ⟨hA, st₁⟩
     have hinv₀ := (dhpsiROInv_runWith F d (Z.choose n d) (dhpsiROInv_nil F d) st0_mem).1
     obtain ⟨hinv₁, -, hAfst, hAmem⟩ := dhpsiQueryHashes_support_spec F d _ hinv₀ st1_mem
     rw [dhpsiCanonWords_idem] at hAfst
@@ -879,7 +913,8 @@ private theorem dhpsiServer3Real_top_le (Z : DHPSIEnvironment F.Desc DHPSIServer
           dhpsiDoubleBlindWords F d a.val (dhpsiBlindWords F d β (hB.map Prod.snd))⟩,
         inter, inter⟩) st₂).map Prod.fst) = dhpsiPeerRealUniformD F dhpsiServer3Role Z n d := by
     dsimp only [dhpsiPeerRealUniformD, dhpsiServer3Role, id_eq, Bind.bind]
-    peel_binds a st0; rcases st0 with ⟨ch, st₀⟩
+    peel_binds a st0
+    rcases st0 with ⟨ch, st₀⟩
     refine (runWith_dhpsiROOracle_queryHashes_comm_pairs F d ch.clientSet ch.serverSet
       (dhpsiROInv_runWith F d (Z.choose n d) (dhpsiROInv_nil F d) st0_mem).1
       (fun xs ys st₂ => (ProbComp.eval (F.sampleNonzeroExp n d)).bind fun β =>
@@ -919,10 +954,8 @@ theorem dhpsiServer3Secure_of_hdesc (setup : ℕ → PMF F.Desc)
     (GRealD := fun n d => dhpsiServer3RealGame F (fun _ => PMF.pure d) Z n)
     (GNoColD := fun n d => dhpsiPrefixGameD F Z (mkNoCol n d) n d)
     (fun n => by simp [dhpsiServer3RealGame])
-    (fun n => congrArg (PMF.bind (setup n)) (funext fun d => by
-      simp only [dhpsiServer3Sim, dhpsiPeerIdealCoreD, dhpsiServer3Role, Bind.bind,
-        ProbOracleComp.runWith_map, PMF.bind_map, Function.comp_def, Prod.map, id_def,
-        dhpsiCanonInter_canon_left, dhpsiCanonInter_canon_right]))
+    (fun n => congrArg (PMF.bind (setup n)) (funext fun d =>
+      dhpsiPeerIdeal_map_eq_coreD F dhpsiServer3Role Z n d))
     (fun n d _ _ hq => by
       rw [show dhpsiServer3RealGame F (fun _ => PMF.pure d) Z n = dhpsiPrefixGameD F Z
           (fun ch hA hB α β => ⟨n, d, ch.state,

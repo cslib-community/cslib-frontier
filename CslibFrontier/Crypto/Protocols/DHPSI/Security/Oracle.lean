@@ -102,7 +102,9 @@ theorem list_mapM_const_eq_iid {α β : Type} (xs : List α) (μ : PMF β) :
       PMF.bind_map, PMF.map_bind]
     refine congrArg (PMF.bind μ) (funext fun b => ?_)
     rw [PMF.map_comp, ← PMF.bind_pure_comp]
-    congr 1; funext f; simp [Function.comp_def, List.ofFn_succ]
+    congr 1
+    funext f
+    simp [Function.comp_def, List.ofFn_succ]
 
 /-- Querying the empty list with `dhpsiQueryHashes` does not modify the oracle state. -/
 @[simp]
@@ -117,7 +119,8 @@ theorem dhpsiQueryHashes_isQueryBounded (limit : ℕ) (xs : List (List Bool)) :
     (dhpsiQueryHashes limit xs).IsQueryBounded (dhpsiCanonWords xs).length := by
   suffices h : ∀ ls : List (List Bool), (dhpsiHashListComp limit ls).IsQueryBounded ls.length from
     h (dhpsiCanonWords xs)
-  intro ls; induction ls with
+  intro ls
+  induction ls with
   | nil => simpa using IsCostBounded.pure ([] : List (List Bool × List Bool)) 0
   | cons x ls ih =>
     rw [dhpsiHashListComp, List.mapM_cons, List.length_cons, Nat.add_comm]
@@ -259,9 +262,13 @@ theorem dhpsiPrefixComp_isQueryBounded (F : DecodablePrimeOrderGroupFamily)
   obtain ⟨c, k, hqb⟩ := hppt.query_bounds
   obtain ⟨c_d, k_d, hd_b⟩ := hdesc
   let q (n : ℕ) := c * (2 * n + 2 + c_d * (n + 1) ^ k_d + 1) ^ k
-  refine ⟨q, by dsimp [q]; fun_prop, fun n d hd => ?_⟩
+  refine ⟨q, by
+      dsimp [q]
+      fun_prop, fun n d hd => ?_⟩
   have hlin : (encDHPSISetupInput F.encDesc (n, d)).length ≤ 2 * n + 2 + c_d * (n + 1) ^ k_d := by
-    have := hd_b n d hd; dsimp [encDHPSISetupInput]; enc_len
+    have := hd_b n d hd
+    dsimp [encDHPSISetupInput]
+    enc_len
   exact (hqb (n, d)).1.mono
     (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.add_le_add_right hlin 1) _))
 
@@ -285,7 +292,8 @@ private theorem dhpsiROInv_step (F : DecodablePrimeOrderGroupFamily) (d : F.Desc
   intro ⟨w, s'⟩ hmem
   cases hl : s.lookup q with
   | some v =>
-    simp only [dhpsiROOracle, memoize, hl] at hmem; supp_cases hmem
+    simp only [dhpsiROOracle, memoize, hl] at hmem
+    supp_cases hmem
     exact ⟨hs, List.mem_of_lookup_eq_some hl, fun _ hp => hp⟩
   | none =>
     simp only [dhpsiROOracle, memoize, hl] at hmem
@@ -324,10 +332,12 @@ theorem dhpsiQueryHashes_support_spec (F : DecodablePrimeOrderGroupFamily) (d : 
         (dhpsiHashListComp (dhpsiHashLen F d) ls) s).support →
       dhpsiROInv F d s' ∧ (∀ e ∈ s, e ∈ s') ∧ pairs.map Prod.fst = ls ∧
         ∀ p ∈ pairs, (((), p.1), p.2) ∈ s' from h (dhpsiCanonWords xs) hs hmem
-  intro ls; induction ls with
+  intro ls
+  induction ls with
   | nil =>
     intro s s' pairs hs hmem
-    simp only [dhpsiHashListComp, List.mapM_nil, runWith_norm] at hmem; supp_cases hmem
+    simp only [dhpsiHashListComp, List.mapM_nil, runWith_norm] at hmem
+    supp_cases hmem
     exact ⟨hs, fun _ he => he, rfl, fun _ h => by cases h⟩
   | cons x ls ih =>
     intro s s' pairs hs hmem
@@ -339,9 +349,12 @@ theorem dhpsiQueryHashes_support_spec (F : DecodablePrimeOrderGroupFamily) (d : 
     have htake : List.take (dhpsiHashLen F d) w = w :=
       List.take_of_length_le (ht ▸ length_encode_le_dhpsiHashLen F d (t • F.generator d))
     obtain ⟨hs'inv, hsub2, hmap, hpairs'⟩ := ih hsmid (by simpa [dhpsiHashListComp] using hrest)
-    subst hpeq; subst hseq
+    subst hpeq
+    subst hseq
     exact ⟨hs'inv, fun e he => hsub2 e (hsub1 e he), by simp [hmap], fun p hp =>
-      (List.mem_cons.mp hp).elim (fun h => by subst h; simpa [htake] using hsub2 _ hmem_x)
+      (List.mem_cons.mp hp).elim (fun h => by
+        subst h
+        simpa [htake] using hsub2 _ hmem_x)
         (hpairs' p)⟩
 
 /-- Recover the group-valued function represented by a `dhpsiROOracle` cache. -/
@@ -467,9 +480,11 @@ private theorem lookup_cons_cons_comm {Query Digest : Type} [BEq Query] [LawfulB
     {q q' : Query} (hne : q' ≠ q) (v w : Digest) (c : List (Query × Digest)) :
     ∀ k, ((q, v) :: (q', w) :: c).lookup k = ((q', w) :: (q, v) :: c).lookup k := fun k => by
   by_cases h1 : k = q
-  · subst h1; simp [List.lookup, beq_false_of_ne hne.symm]
+  · subst h1
+    simp [List.lookup, beq_false_of_ne hne.symm]
   · by_cases h2 : k = q'
-    · subst h2; simp [List.lookup, beq_false_of_ne hne]
+    · subst h2
+      simp [List.lookup, beq_false_of_ne hne]
     · simp [List.lookup, beq_false_of_ne h1, beq_false_of_ne h2]
 
 private theorem memoize_bind_comm_lookup {Query Digest γ : Type} [BEq Query] [LawfulBEq Query]
@@ -479,7 +494,8 @@ private theorem memoize_bind_comm_lookup {Query Digest γ : Type} [BEq Query] [L
     ((memoize ν q₁ c).bind fun r => (memoize ν q₂ r.2).bind fun s => k s.2) =
       ((memoize ν q₂ c).bind fun r => (memoize ν q₁ r.2).bind fun s => k s.2) := by
   by_cases h12 : q₁ = q₂
-  · subst h12; rfl
+  · subst h12
+    rfl
   · have h21 : q₂ ≠ q₁ := Ne.symm h12
     rcases h₁ : c.lookup q₁ with _ | v₁ <;> rcases h₂ : c.lookup q₂ with _ | v₂
     · simp only [memoize, h₁, h₂, List.lookup_cons_of_ne h21, List.lookup_cons_of_ne h12, pmf_norm]
@@ -540,8 +556,11 @@ private theorem runWith_dhpsiROOracle_queryHashes_comm (F : DecodablePrimeOrderG
           (dhpsiHashListComp (dhpsiHashLen F d) (dhpsiCanonWords ys)) c).bind fun r =>
         (ProbOracleComp.runWith (dhpsiROOracle F d) (dhpsiHashListComp (dhpsiHashLen F d) l₁)
           r.2).bind fun s => k s.2) from h (dhpsiCanonWords xs) c
-  intro l₁; induction l₁ with
-  | nil => intro c; simp [dhpsiHashListComp, runWith_norm]
+  intro l₁
+  induction l₁ with
+  | nil =>
+    intro c
+    simp [dhpsiHashListComp, runWith_norm]
   | cons x l₁ ih =>
     intro c
     simp only [dhpsiHashListComp, List.mapM_cons, runWith_norm, pmf_norm, Prod.map, id_def]
@@ -577,7 +596,9 @@ theorem runWith_dhpsiROOracle_queryHashes_comm_pairs (F : DecodablePrimeOrderGro
     have hY : (dhpsiCanonWords Y).map (fun y => (c₁.lookup ((), y)).getD []) =
         (dhpsiCanonWords Y).map (fun y => (c₂.lookup ((), y)).getD []) :=
       List.map_congr_left fun y _ => by rw [hl ((), y)]
-    dsimp only [kSt]; rw [hX, hY]; exact hk _ _ c₁ c₂ hl
+    dsimp only [kSt]
+    rw [hX, hY]
+    exact hk _ _ c₁ c₂ hl
   have hpair : ∀ (A B : List (List Bool)) hA st₁ hB st₂,
       (hA, st₁) ∈ (ProbOracleComp.runWith (dhpsiROOracle F d)
         (dhpsiQueryHashes (dhpsiHashLen F d) (dhpsiCanonWords A)) st₀).support →
@@ -597,11 +618,15 @@ theorem runWith_dhpsiROOracle_queryHashes_comm_pairs (F : DecodablePrimeOrderGro
           (dhpsiQueryHashes (dhpsiHashLen F d) (dhpsiCanonWords Y)) r.2).bind fun s => kSt s.2)
   · exact Probability.PMF.bind_congr_on_support _ _ _ fun ⟨hX, st₁⟩ hm₁ =>
       Probability.PMF.bind_congr_on_support _ _ _ fun ⟨hY, st₂⟩ hm₂ => by
-        obtain ⟨h1, h2⟩ := hpair X Y hX st₁ hY st₂ hm₁ hm₂; dsimp only [kSt]; rw [h1, h2]
+        obtain ⟨h1, h2⟩ := hpair X Y hX st₁ hY st₂ hm₁ hm₂
+        dsimp only [kSt]
+        rw [h1, h2]
   · rw [runWith_dhpsiROOracle_queryHashes_comm F d _ _ st₀ kSt hkSt]
     exact Probability.PMF.bind_congr_on_support _ _ _ fun ⟨hY, st₁⟩ hm₁ =>
       Probability.PMF.bind_congr_on_support _ _ _ fun ⟨hX, st₂⟩ hm₂ => by
-        obtain ⟨h1, h2⟩ := hpair Y X hY st₁ hX st₂ hm₁ hm₂; dsimp only [kSt]; rw [h1, h2]
+        obtain ⟨h1, h2⟩ := hpair Y X hY st₁ hX st₂ hm₁ hm₂
+        dsimp only [kSt]
+        rw [h1, h2]
 
 /-- Querying `dhpsiCanonWords xs` produces the same cache-state marginal as querying only the
 elements not already cached in `keep`. -/
@@ -617,7 +642,8 @@ theorem runWith_dhpsiROOracle_queryHashes_filter_of_pairs (F : DecodablePrimeOrd
         st).map Prod.snd := by
   have hc : ∀ x ∈ keep, (st.lookup ((), x)).isSome := fun x hx => by
     rcases List.mem_map.mp (hfst ▸ hx) with ⟨p, hp, rfl⟩
-    rw [(List.lookup_eq_some_iff_mem hnod).mpr (hmem p hp)]; rfl
+    rw [(List.lookup_eq_some_iff_mem hnod).mpr (hmem p hp)]
+    rfl
   unfold dhpsiQueryHashes
   rw [dhpsiCanonWords_idem, show dhpsiCanonWords (dhpsiCanonDiff (dhpsiCanonWords xs) keep) =
       dhpsiCanonDiff (dhpsiCanonWords xs) keep from dhpsiCanonWords_idem _,
@@ -627,8 +653,11 @@ theorem runWith_dhpsiROOracle_queryHashes_filter_of_pairs (F : DecodablePrimeOrd
           Prod.snd =
         (ProbOracleComp.runWith (dhpsiROOracle F d) (dhpsiHashListComp (dhpsiHashLen F d)
           (ls.filter fun x => !decide (x ∈ keep))) c).map Prod.snd from h (dhpsiCanonWords xs) st hc
-  intro ls; induction ls with
-  | nil => intro c _; simp [dhpsiHashListComp, runWith_norm]
+  intro ls
+  induction ls with
+  | nil =>
+    intro c _
+    simp [dhpsiHashListComp, runWith_norm]
   | cons x ls ih =>
     intro c hc
     by_cases hx : x ∈ keep
@@ -646,7 +675,8 @@ theorem runWith_dhpsiROOracle_queryHashes_filter_of_pairs (F : DecodablePrimeOrd
         by_cases hzx : ((), z) = ((), x)
         · simp [hzx, List.lookup]
         · simpa [List.lookup, beq_false_of_ne hzx] using hc z hz
-      · supp_cases hm; exact hc z hz
+      · supp_cases hm
+        exact hc z hz
 
 /-! ### Canonical partitions, double-blind replay, random sampling, and simulators -/
 
@@ -714,7 +744,8 @@ theorem dhpsiReplayDoubleBlind_keepEntries_eq (F : DecodablePrimeOrderGroupFamil
   rcases List.mem_map.mp (List.mem_of_find?_eq_some hq) with ⟨_, hmem, rfl⟩
   rcases List.mem_map.mp hmem with ⟨p, _, rfl⟩
   exact DHPSIDoubleBlindedWord.ext hqin (by
-    dsimp only at hqin ⊢; rw [← hqin, dhpsiBlindWord_mul, Nat.mul_comm e₂ e₁])
+    dsimp only at hqin ⊢
+    rw [← hqin, dhpsiBlindWord_mul, Nat.mul_comm e₂ e₁])
 
 /-- Samples `count` nearly uniform encoded group elements using `F.sampleExp`. -/
 @[expose] noncomputable def dhpsiSampleRandElems (F : DecodablePrimeOrderGroupFamily)

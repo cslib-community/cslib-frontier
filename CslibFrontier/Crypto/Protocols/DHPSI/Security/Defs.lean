@@ -21,7 +21,7 @@ Defines the adaptive random-oracle environment, party views, simulator inputs, g
 oracle `dhpsiROOracle`, real and ideal games, and semi-honest security predicates for 2-message and
 3-message word-level Diffie–Hellman Private Set Intersection (`DH-PSI`, classically attributed to
 Meadows (1986) and Huberman–Franklin–Hogg (1999), primary papers not consulted at source), together
-with the core `simp` and `scoped grind` normalization layer for canonical word lists and blinding
+with the core `simp` normalization layer for canonical word lists and blinding
 operations.
 
 ## Main definitions
@@ -296,8 +296,6 @@ theorem length_encode_le_dhpsiHashLen (d : F.Desc) (x : F.Carrier d) :
     (F.encode d x).length ≤ dhpsiHashLen F d :=
   F.exists_length_encode_le.choose_spec.choose_spec d x
 
-scoped grind_pattern length_encode_le_dhpsiHashLen => F.encode d x
-
 /-- Every blinded word produced by `dhpsiBlindWord` has bit-length at most `dhpsiHashLen F d`. -/
 theorem length_dhpsiBlindWord_le (d : F.Desc) (e : ℕ) (w : List Bool) :
     (dhpsiBlindWord F d e w).length ≤ dhpsiHashLen F d := by
@@ -306,8 +304,6 @@ theorem length_dhpsiBlindWord_le (d : F.Desc) (e : ℕ) (w : List Bool) :
   · rcases (F.isElem_eq_true_iff d w).mp h with ⟨x, rfl⟩
     simpa [h, F.smul_encode] using length_encode_le_dhpsiHashLen F d _
   · simpa [h] using length_encode_le_dhpsiHashLen F d 0
-
-scoped grind_pattern length_dhpsiBlindWord_le => dhpsiBlindWord F d e w
 
 /-- `dhpsiHashLen F` is computable in polynomial time in unary from a group description. -/
 @[fun_prop] theorem computableInPolyTime_dhpsiHashLen {γ : Type} {encIn : γ ↪ List Bool}
@@ -505,31 +501,31 @@ end Games
 /-! ### Canonical word-set and blinding normalization layer -/
 
 /-- Canonicalizing a list before appending is absorbed by the outer `dhpsiCanonWords`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem dhpsiCanonWords_append_left (xs ys : List (List Bool)) :
     dhpsiCanonWords (dhpsiCanonWords xs ++ ys) = dhpsiCanonWords (xs ++ ys) :=
   dhpsiCanonWords_eq_of_toFinset_eq (Finset.ext fun _ => by simp)
 
 /-- Canonical intersection absorbs canonicalization of its left argument. -/
-@[simp, scoped grind =]
+@[simp]
 theorem dhpsiCanonInter_canon_left (xs ys : List (List Bool)) :
     dhpsiCanonInter (dhpsiCanonWords xs) ys = dhpsiCanonInter xs ys :=
   dhpsiCanonWords_eq_of_toFinset_eq (Finset.ext fun _ => by simp)
 
 /-- Canonical intersection absorbs canonicalization of its right argument. -/
-@[simp, scoped grind =]
+@[simp]
 theorem dhpsiCanonInter_canon_right (xs ys : List (List Bool)) :
     dhpsiCanonInter xs (dhpsiCanonWords ys) = dhpsiCanonInter xs ys :=
   dhpsiCanonWords_eq_of_toFinset_eq (Finset.ext fun _ => by simp)
 
 /-- Canonical intersection is already canonical under `dhpsiCanonWords`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem dhpsiCanonWords_dhpsiCanonInter (xs ys : List (List Bool)) :
     dhpsiCanonWords (dhpsiCanonInter xs ys) = dhpsiCanonInter xs ys :=
   dhpsiCanonWords_idem _
 
 /-- Intersecting `xs` with `dhpsiCanonInter xs ys` recovers `dhpsiCanonInter xs ys`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem dhpsiCanonInter_inter_left (xs ys : List (List Bool)) :
     dhpsiCanonInter xs (dhpsiCanonInter xs ys) = dhpsiCanonInter xs ys :=
   dhpsiCanonWords_eq_of_toFinset_eq (Finset.ext fun _ => by
@@ -538,7 +534,7 @@ theorem dhpsiCanonInter_inter_left (xs ys : List (List Bool)) :
     tauto)
 
 /-- Intersecting `ys` with `dhpsiCanonInter xs ys` recovers `dhpsiCanonInter xs ys`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem dhpsiCanonInter_inter_right (xs ys : List (List Bool)) :
     dhpsiCanonInter ys (dhpsiCanonInter xs ys) = dhpsiCanonInter xs ys :=
   dhpsiCanonWords_eq_of_toFinset_eq (Finset.ext fun _ => by
@@ -549,14 +545,14 @@ theorem dhpsiCanonInter_inter_right (xs ys : List (List Bool)) :
 /-- Canonical intersection is symmetric. -/
 theorem dhpsiCanonInter_comm (xs ys : List (List Bool)) :
     dhpsiCanonInter xs ys = dhpsiCanonInter ys xs :=
-  dhpsiCanonWords_eq_of_toFinset_eq (Finset.ext fun _ => by simp; tauto)
+  dhpsiCanonWords_eq_of_toFinset_eq (Finset.ext fun _ => by
+    simp
+    tauto)
 
 /-- Canonical set difference never exceeds the length of its left argument. -/
 theorem dhpsiCanonDiff_length_le (xs ys : List (List Bool)) :
     (dhpsiCanonDiff xs ys).length ≤ xs.length :=
   (length_dhpsiCanonWords_le _).trans (List.length_filter_le _ _)
-
-scoped grind_pattern dhpsiCanonDiff_length_le => dhpsiCanonDiff xs ys
 
 /-- Canonical set difference from a canonicalized list coincides with filtering out `keep`. -/
 theorem dhpsiCanonDiff_eq_filter (keep xs : List (List Bool)) :
@@ -570,7 +566,6 @@ theorem dhpsiCanonDiff_eq_filter (keep xs : List (List Bool)) :
 
 /-- Removing the intersection cardinality from `|B₀|` gives the canonical set-difference length
 `|B₀ \ A₀|`. -/
-@[scoped grind =]
 theorem length_sub_dhpsiCanonInter_eq_length_diff (A B : List (List Bool)) :
     (dhpsiCanonWords B).length - (dhpsiCanonInter A B).length =
       (dhpsiCanonDiff (dhpsiCanonWords B) (dhpsiCanonWords A)).length := by
@@ -580,26 +575,33 @@ theorem length_sub_dhpsiCanonInter_eq_length_diff (A B : List (List Bool)) :
     (List.toFinset_card_of_nodup (nodup_dhpsiCanonWords B)).symm
   have hI : (dhpsiCanonInter A B).length = (sB ∩ sA).card := by
     rw [← List.toFinset_card_of_nodup (nodup_dhpsiCanonInter _ _)]
-    congr 1; ext x; simp [sA, sB]; tauto
+    congr 1
+    ext x
+    simp [sA, sB]
+    tauto
   have hD : (dhpsiCanonDiff (dhpsiCanonWords B) (dhpsiCanonWords A)).length = (sB \ sA).card := by
     rw [← List.toFinset_card_of_nodup (nodup_dhpsiCanonDiff _ _)]
-    congr 1; ext x; simp [sA, sB]
+    congr 1
+    ext x
+    simp [sA, sB]
   rw [hB, hI, hD]
   have hpart := Finset.card_inter_add_card_sdiff sB sA
   omega
 
 /-- Repeated word blinding multiplies exponents. -/
-@[simp, scoped grind =]
+@[simp]
 theorem dhpsiBlindWord_mul (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (e₁ e₂ : ℕ) (w : List Bool) :
     dhpsiBlindWord F d e₁ (dhpsiBlindWord F d e₂ w) = dhpsiBlindWord F d (e₁ * e₂) w := by
   by_cases h : F.isElem (d, w)
   · rcases (F.isElem_eq_true_iff d w).mp h with ⟨x, rfl⟩
-    simp only [dhpsiBlindWord_encode, smul_smul]; push_cast; rfl
+    simp only [dhpsiBlindWord_encode, smul_smul]
+    push_cast
+    rfl
   · simp [dhpsiBlindWord, h, F.smul_encode]
 
 /-- Word blinding depends on the exponent only modulo `F.order d`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem dhpsiBlindWord_mod (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (e : ℕ) (w : List Bool) :
     dhpsiBlindWord F d (e % F.order d) w = dhpsiBlindWord F d e w := by
@@ -609,15 +611,16 @@ theorem dhpsiBlindWord_mod (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
   · simp [dhpsiBlindWord, h]
 
 /-- Canonicalized list blinding depends on the exponent only modulo `F.order d`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem dhpsiBlindWords_mod (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (e : ℕ) (ws : List (List Bool)) :
     dhpsiBlindWords F d (e % F.order d) ws = dhpsiBlindWords F d e ws := by
   unfold dhpsiBlindWords
-  congr 1; exact List.map_congr_left fun w _ => dhpsiBlindWord_mod F d e w
+  congr 1
+  exact List.map_congr_left fun w _ => dhpsiBlindWord_mod F d e w
 
 /-- Double-blinding pairs depends on the exponent only modulo `F.order d`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem dhpsiDoubleBlindWords_mod (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (e : ℕ) (ws : List (List Bool)) :
     dhpsiDoubleBlindWords F d (e % F.order d) ws =

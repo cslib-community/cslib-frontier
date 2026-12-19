@@ -20,16 +20,20 @@ papers not consulted at source) over any `DecodablePrimeOrderGroupFamily` `F`, u
 
 ## Architecture
 
-The development is decomposed into four internal layers re-exported through this facade:
+The development is decomposed into five internal layers re-exported through this facade:
 
 * `CslibFrontier.Crypto.Protocols.DHPSI.Security.Defs`: adaptive ROM environments, party views,
   simulator input types, `dhpsiROOracle`, real/ideal games, security predicates, and the core
-  `simp` / `scoped grind` normalization layer.
+  `simp` normalization layer.
 * `CslibFrontier.Crypto.Protocols.DHPSI.Security.Oracle`: birthday collision bounds, cache
   invariants, collision-free finalization, query commutation/deduplication, replay helpers, and
   certified uniform strict oracle-PPT simulators.
-* `CslibFrontier.Crypto.Protocols.DHPSI.Security.Hybrid`: shared chronological 1-of-`Q`
-  query-index DDH hybrid reduction (`negligible_advantage_dhpsiHybrid_of_DDH`).
+* `CslibFrontier.Crypto.Protocols.DHPSI.Security.Hybrid.Oracle`: chronological hybrid
+  specifications, PPT/exact/unified stateful RO handlers, state-coupling simulation, and the DDH
+  distinguisher certificate.
+* `CslibFrontier.Crypto.Protocols.DHPSI.Security.Hybrid`: hybrid game equivalence, telescoping,
+  endpoint characterizations, and the main DDH hybrid theorem
+  (`negligible_advantage_dhpsiHybrid_of_DDH`).
 * `CslibFrontier.Crypto.Protocols.DHPSI.Security.PeerBridge`: unified peer-role and two- and
   three-message protocol bridges instantiating the hybrid engine.
 
