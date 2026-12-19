@@ -191,6 +191,7 @@ import CslibFrontierResults.Entries.YaoNextBit
 import CslibFrontierResults.Entries.BodeFano
 import CslibFrontierResults.Entries.ChvatalRank
 import CslibFrontierResults.Entries.SelectorCache
+import CslibFrontierResults.Entries.OPAQUE
 import CslibFrontierResults.Entries.BerkowitzDeterminant
 import CslibFrontierResults.Entries.MajorityApproximation
 import CslibFrontierResults.Entries.StateComplexityUnary
