@@ -11,9 +11,8 @@ public import CslibFrontier.Computability.PolyTime.Int.ZPowMod
 public import CslibFrontier.Crypto.Computational.GUOAccumulator
 public import CslibFrontier.Crypto.Computational.MerkleTree
 public import CslibFrontier.Crypto.Computational.StrongRSA
-public import CslibFrontier.Crypto.Game.Experiment
+public import CslibFrontier.Crypto.Game.WitnessSearch
 public import Mathlib.Data.Finset.Sort
-import CslibFrontier.Crypto.Game.Linear
 import Mathlib.Data.List.GetD
 
 /-!
@@ -23,22 +22,19 @@ This module formalizes **dynamic cryptographic accumulators** ([BenalohDeMare199
 [CamenischLysyanskaya2002], [BonehBunzFisch2019]) and **universal cryptographic accumulators**
 with non-membership witnesses ([LiLiXue2007], [BonehBunzFisch2019], [BonehShoup2023], §10.9),
 their dynamic witness-update invariants, canonical `Cslib.Crypto.Game`-based soundness games,
-concrete GUO / RSA and Merkle-tree instantiations, and checked negative-attack and non-vacuity
-witnesses.
+and concrete GUO / RSA and Merkle-tree instantiations.
 
 ## Main definitions
 
 * `DynamicAccumulator`, `UniversalAccumulator`: interfaces with `setup`, `eval`, `add`, `delete`,
   `proveMem`, `verifyMem`, `updateMemOnAdd`, `updateMemOnDelete`, and non-membership counterparts.
 * `MemForgery`, `DynamicAccumulator.memSoundnessGame`, `UniversalForgery`,
-  `UniversalAccumulator.universalSoundnessGame`, `witnessSearchGame`: canonical `Game` experiments.
+  `UniversalAccumulator.universalSoundnessGame`: canonical `Game` experiments.
 * `GUONonMemProof`, `guoAdd`, `guoUpdateMemOnAdd`, `guoUpdateMemOnDelete`, `guoUpdateNonMemOnAdd`,
   `guoUpdateNonMemOnDelete`, `guoUniversalAccumulator`, `GUORootWitness`, `guoExtractRoot`:
   GUO / RSA universal accumulator with set-oblivious dynamic witness updates.
 * `MerkleAcc`, `MerkleMemWitness`, `merkleTaggedLeaf`, `merkleDynamicAccumulator`,
   `merkleExtractCollision`: domain-separated Merkle-tree dynamic accumulator.
-* `constUniversalAccumulator`, `constMemForger`, `constUniversalForger`,
-  `exactUniversalAccumulator`: checked attack (`= 1`) and non-vacuity (`= 0`) witnesses.
 
 ## Main results
 
@@ -53,11 +49,6 @@ witnesses.
   `isCollision_merkleExtractCollision`,
   `succProbability_merkleDynamicAccumulator_memSoundnessGame_le`: Merkle completeness and
   deterministic collision extraction.
-* `succProbability_constUniversalAccumulator_memSoundnessGame`,
-  `succProbability_constUniversalAccumulator_universalSoundnessGame`,
-  `succProbability_exactUniversalAccumulator_memSoundnessGame`,
-  `succProbability_exactUniversalAccumulator_universalSoundnessGame`: checked `= 1` and `= 0`
-  witnesses for both security games.
 
 ## Scope
 
@@ -232,55 +223,6 @@ witnesses `memWitness` and `nonMemWitness`. -/
   /-- Claimed non-membership witness for `x` against `acc`. -/
   nonMemWitness : NonMemWit
 
-/-- Generic single-instance witness-search `Game`: sample `pp ← setup`, run `solver pp`, and accept
-iff `Hard pp w = true`. -/
-@[expose] noncomputable def witnessSearchGame {Params Witness : Type} (setup : PMF Params)
-    (Hard : Params → Witness → Bool) (solver : Params → ProbComp Witness) : Game :=
-  Game.withSetup setup fun pp => do
-    let w ← solver pp
-    return Hard pp w
-
-/-- If `Hard pp w = false` for every `pp ∈ setup.support` and every `w`, then `witnessSearchGame`
-succeeds with probability `0`. -/
-theorem succProbability_witnessSearchGame_eq_zero {Params Witness : Type} {setup : PMF Params}
-    {Hard : Params → Witness → Bool} (hfalse : ∀ pp ∈ setup.support, ∀ w, Hard pp w = false)
-    (solver : Params → ProbComp Witness) :
-    Game.succProbability (witnessSearchGame setup Hard solver) = 0 := by
-  have hle : Game.succProbability (witnessSearchGame setup Hard solver) ≤
-      Game.succProbability (PMF.pure false) := by
-    rw [witnessSearchGame, Game.withSetup, ← PMF.bind_const setup (PMF.pure false)]
-    refine Game.succProbability_bind_mono_on_support setup fun pp hpp => ?_
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure]
-    rw [← PMF.bind_const (ProbComp.eval (solver pp)) (PMF.pure false)]
-    refine Game.succProbability_bind_mono_on_support _ fun w _ => by simp [hfalse pp hpp w]
-  simpa [Game.succProbability] using hle
-
-/-- Deterministic witness-extraction dominance on `witnessSearchGame`. -/
-theorem succProbability_witnessSearchGame_le {Params A Witness : Type} {setup : PMF Params}
-    {P : Params → A → Bool} {Q : Params → Witness → Bool} (extract : Params → A → Witness)
-    (himp : ∀ pp ∈ setup.support, ∀ a, P pp a = true → Q pp (extract pp a) = true)
-    (solver : Params → ProbComp A) :
-    Game.succProbability (witnessSearchGame setup P solver) ≤
-      Game.succProbability (witnessSearchGame setup Q (fun pp => extract pp <$> solver pp)) := by
-  simp only [witnessSearchGame, Game.withSetup, ProbComp.eval_bind, ProbComp.eval_pure,
-    ProbComp.eval_map, PMF.bind_map]
-  refine Game.succProbability_bind_mono_on_support setup fun pp hpp =>
-    Game.succProbability_bind_mono_on_support _ fun a _ => ?_
-  cases h : P pp a
-  · simp [Game.succProbability]
-  · simp [Game.succProbability, himp pp hpp a h]
-
-/-- A deterministic pure witness `w` accepted by `Hard p` breaks `witnessSearchGame (PMF.pure p)`
-with `Game.succProbability = 1`, `Game.advantage = 1`, and `Pr[...] = 1`. -/
-theorem succProbability_witnessSearchGame_pure_true {Params Witness : Type}
-    {p : Params} {Hard : Params → Witness → Bool} {w : Witness} (h : Hard p w = true) :
-    let g := witnessSearchGame (PMF.pure p) Hard (fun _ => pure w)
-    Game.succProbability g = 1 ∧ Game.advantage g (PMF.pure false) = 1 ∧ Pr[g] = 1 := by
-  intro g
-  have hg : g = PMF.pure true := by simp [g, witnessSearchGame, h]
-  rw [hg, Game.advantage_pure_false]
-  simp [Game.succProbability]
-
 namespace DynamicAccumulator
 
 variable {Params Elem Acc MemWit : Type} (A : DynamicAccumulator Params Elem Acc MemWit)
@@ -310,7 +252,7 @@ run `adversary pp` to obtain `(S, x, w)`, and accept iff `x ∉ S` and `verifyMe
 returns `true`. -/
 @[expose] noncomputable def memSoundnessGame [DecidableEq Elem]
     (adversary : Params → ProbComp (MemForgery Elem MemWit)) : Game :=
-  witnessSearchGame A.setup A.isMemForgery adversary
+  Game.witnessSearch A.setup id A.isMemForgery adversary
 
 /-- Perfect membership soundness on `A.setup.support`: no valid membership forgery exists for any
 supported parameter `pp`. -/
@@ -323,7 +265,7 @@ theorem succProbability_memSoundnessGame_eq_zero [DecidableEq Elem]
     {A : DynamicAccumulator Params Elem Acc MemWit} (hsound : A.PerfectMemSound)
     (adversary : Params → ProbComp (MemForgery Elem MemWit)) :
     Game.succProbability (A.memSoundnessGame adversary) = 0 :=
-  succProbability_witnessSearchGame_eq_zero
+  Game.succProbability_witnessSearch_eq_zero
     (fun pp hpp f => Bool.eq_false_iff.mpr fun ht =>
       hsound pp hpp f ((A.isMemForgery_eq_true_iff pp f).mp ht))
     adversary
@@ -335,31 +277,9 @@ theorem succProbability_memSoundnessGame_le [DecidableEq Elem] {Witness : Type}
     (adversary : Params → ProbComp (MemForgery Elem MemWit)) :
     Game.succProbability (A.memSoundnessGame adversary) ≤
       Game.succProbability
-        (witnessSearchGame A.setup Hard (fun pp => extract pp <$> adversary pp)) :=
-  succProbability_witnessSearchGame_le extract
+        (Game.witnessSearch A.setup id Hard (fun pp => extract pp <$> adversary pp)) :=
+  Game.succProbability_witnessSearch_le extract
     (fun pp hpp f hf => hextract pp hpp f ((A.isMemForgery_eq_true_iff pp f).mp hf)) adversary
-
-/-- Asymptotic membership-soundness transfer via `Game.Indistinguishable`. -/
-theorem memSoundnessGame_indistinguishable_of_witnessSearchGame [DecidableEq Elem]
-    {Witness : Type} {A : ℕ → DynamicAccumulator Params Elem Acc MemWit}
-    {Hard : ℕ → Params → Witness → Bool}
-    {SourceAdmissible : (ℕ → Params → ProbComp Witness) → Prop}
-    {TargetAdmissible : (ℕ → Params → ProbComp (MemForgery Elem MemWit)) → Prop}
-    (hHard : Game.Indistinguishable
-      (fun solver n => witnessSearchGame (A n).setup (Hard n) (solver n))
-      (fun _ _ => PMF.pure false) SourceAdmissible)
-    (extract : ℕ → Params → MemForgery Elem MemWit → Witness)
-    (hadmissible : ∀ adversary, TargetAdmissible adversary →
-      SourceAdmissible (fun n pp => extract n pp <$> adversary n pp))
-    (hextract : ∀ n, ∀ pp ∈ (A n).setup.support, ∀ f,
-      (A n).IsMemForgery pp f → Hard n pp (extract n pp f) = true) :
-    Game.Indistinguishable
-      (fun adversary n => (A n).memSoundnessGame (adversary n))
-      (fun _ _ => PMF.pure false) TargetAdmissible :=
-  hHard.of_succProbability_reduction
-    (fun adversary n pp => extract n pp <$> adversary n pp) hadmissible
-    fun adversary _ n =>
-      (A n).succProbability_memSoundnessGame_le (Hard n) (extract n) (hextract n) (adversary n)
 
 end DynamicAccumulator
 
@@ -398,7 +318,7 @@ theorem isUniversalForgery_eq_true_iff (pp : Params)
 `verifyNonMem` accept simultaneously. -/
 @[expose] noncomputable def universalSoundnessGame
     (adversary : Params → ProbComp (UniversalForgery Elem Acc MemWit NonMemWit)) : Game :=
-  witnessSearchGame A.setup A.isUniversalForgery adversary
+  Game.witnessSearch A.setup id A.isUniversalForgery adversary
 
 /-- Perfect universal soundness on `A.setup.support`: no accumulator digest and element admit both
 an accepting membership witness and an accepting non-membership witness. -/
@@ -412,7 +332,7 @@ theorem succProbability_universalSoundnessGame_eq_zero
     {A : UniversalAccumulator Params Elem Acc MemWit NonMemWit} (hsound : A.PerfectUniversalSound)
     (adversary : Params → ProbComp (UniversalForgery Elem Acc MemWit NonMemWit)) :
     Game.succProbability (A.universalSoundnessGame adversary) = 0 :=
-  succProbability_witnessSearchGame_eq_zero
+  Game.succProbability_witnessSearch_eq_zero
     (fun pp hpp f => Bool.eq_false_iff.mpr fun ht =>
       hsound pp hpp f ((A.isUniversalForgery_eq_true_iff pp f).mp ht))
     adversary
@@ -426,33 +346,9 @@ theorem succProbability_universalSoundnessGame_le {Witness : Type}
     (adversary : Params → ProbComp (UniversalForgery Elem Acc MemWit NonMemWit)) :
     Game.succProbability (A.universalSoundnessGame adversary) ≤
       Game.succProbability
-        (witnessSearchGame A.setup Hard (fun pp => extract pp <$> adversary pp)) :=
-  succProbability_witnessSearchGame_le extract
+        (Game.witnessSearch A.setup id Hard (fun pp => extract pp <$> adversary pp)) :=
+  Game.succProbability_witnessSearch_le extract
     (fun pp hpp f hf => hextract pp hpp f ((A.isUniversalForgery_eq_true_iff pp f).mp hf)) adversary
-
-/-- Asymptotic universal-soundness transfer via `Game.Indistinguishable`. -/
-theorem universalSoundnessGame_indistinguishable_of_witnessSearchGame {Witness : Type}
-    {A : ℕ → UniversalAccumulator Params Elem Acc MemWit NonMemWit}
-    {Hard : ℕ → Params → Witness → Bool}
-    {SourceAdmissible : (ℕ → Params → ProbComp Witness) → Prop}
-    {TargetAdmissible :
-      (ℕ → Params → ProbComp (UniversalForgery Elem Acc MemWit NonMemWit)) → Prop}
-    (hHard : Game.Indistinguishable
-      (fun solver n => witnessSearchGame (A n).setup (Hard n) (solver n))
-      (fun _ _ => PMF.pure false) SourceAdmissible)
-    (extract : ℕ → Params → UniversalForgery Elem Acc MemWit NonMemWit → Witness)
-    (hadmissible : ∀ adversary, TargetAdmissible adversary →
-      SourceAdmissible (fun n pp => extract n pp <$> adversary n pp))
-    (hextract : ∀ n, ∀ pp ∈ (A n).setup.support, ∀ f,
-      (A n).IsUniversalForgery pp f → Hard n pp (extract n pp f) = true) :
-    Game.Indistinguishable
-      (fun adversary n => (A n).universalSoundnessGame (adversary n))
-      (fun _ _ => PMF.pure false) TargetAdmissible :=
-  hHard.of_succProbability_reduction
-    (fun adversary n pp => extract n pp <$> adversary n pp) hadmissible
-    fun adversary _ n =>
-      (A n).succProbability_universalSoundnessGame_le (Hard n) (extract n) (hextract n)
-        (adversary n)
 
 /-- Deterministic lift from a membership forgery `(S, x, w)` to a universal contradiction forgery
 `(eval pp S, x, w, proveNonMem pp S x)`. -/
@@ -533,18 +429,6 @@ accumulator `acc'` after deleting `y`, returns `commonRoot N (H x) (H y) w acc'`
   witness := w.witness
   coeff := w.coeff * (H y : ℤ)
 
-/-- `guoUpdateNonMemOnDelete` preserves the witness group element `b`. -/
-@[simp, scoped grind =]
-theorem guoUpdateNonMemOnDelete_witness {Elem : Type} (H : Elem → ℕ)
-    (w : GUONonMemProof) (y : Elem) :
-    (guoUpdateNonMemOnDelete H w y).witness = w.witness := rfl
-
-/-- `guoUpdateNonMemOnDelete` multiplies the Bézout coefficient `γ` by `H y`. -/
-@[simp, scoped grind =]
-theorem guoUpdateNonMemOnDelete_coeff {Elem : Type} (H : Elem → ℕ)
-    (w : GUONonMemProof) (y : Elem) :
-    (guoUpdateNonMemOnDelete H w y).coeff = w.coeff * (H y : ℤ) := rfl
-
 /-- Dynamic addition on `guoCommit` equals `guoCommit` on `insert y S` when `y ∉ S`. -/
 theorem guoAdd_guoCommit {Elem : Type} [DecidableEq Elem] (p : GUOParams) (H : Elem → ℕ)
     {S : Finset Elem} {y : Elem} (hy : y ∉ S) :
@@ -570,15 +454,16 @@ theorem guoVerifySubset_updateMemOnAdd {Elem : Type} (p : GUOParams) (H : Elem �
   rw [guoUpdateMemOnAdd, guoAdd, powMod_powMod, mul_comm, ← powMod_powMod, hver]
 
 /-- **Set-oblivious GUO membership witness update on deletion** ([CamenischLysyanskaya2002]):
-if `0 < N`, `acc' < N`, `w` verifies for `x` against `acc`, `acc' ^ H(y) ≡ acc [MOD N]`,
+if `acc' < N`, `w` verifies for `x` against `acc`, `acc' ^ H(y) ≡ acc [MOD N]`,
 `w` is a unit modulo `N`, and `Nat.Coprime (H x) (H y)`, then `guoUpdateMemOnDelete p H acc' w x y`
 verifies for `x` against `acc'`. -/
 theorem guoVerifySubset_updateMemOnDelete {Elem : Type} {p : GUOParams} {H : Elem → ℕ}
-    {acc acc' w : ℕ} {x y : Elem} (hN : 0 < p.modulus) (hacc' : acc' < p.modulus)
+    {acc acc' w : ℕ} {x y : Elem} (hacc' : acc' < p.modulus)
     (hw : Nat.Coprime w p.modulus) (hcop : Nat.Coprime (H x) (H y))
     (hver : guoVerifySubset p.modulus acc (H x) w = true)
     (hdel : powMod p.modulus acc' (H y) = acc) :
     guoVerifySubset p.modulus acc' (H x) (guoUpdateMemOnDelete p H acc' w x y) = true := by
+  have hN : 0 < p.modulus := Nat.zero_lt_of_lt hacc'
   simp only [guoVerifySubset, beq_iff_eq] at hver ⊢
   have hmod : w ^ H x ≡ acc' ^ H y [MOD p.modulus] := by
     rw [Nat.ModEq, ← powMod_of_ne_zero hN.ne', ← powMod_of_ne_zero hN.ne', hver, hdel]
@@ -604,28 +489,20 @@ private theorem guoVerifyNonMem_eq_true_iff_zmod {N g c h b : ℕ} {γ : ℤ} (h
     guoVerifyNonMem N g c h b γ = true ↔
       ∃ hc : Nat.Coprime c N,
         (b : ZMod N) ^ h * ((ZMod.unitOfCoprime c hc ^ γ : (ZMod N)ˣ) : ZMod N) = (g : ZMod N) := by
-  simp only [guoVerifyNonMem, Bool.and_eq_true, decide_eq_true_eq]
-  constructor
-  · rintro ⟨hc, hbr⟩
-    refine ⟨hc, ?_⟩
-    set u := ZMod.unitOfCoprime c hc
-    by_cases hγ : γ < 0
-    · rw [ite_eq_left hγ, beq_iff_eq] at hbr
+  by_cases hγ : γ < 0
+  · simp only [guoVerifyNonMem, ite_eq_left hγ, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq]
+    constructor
+    · rintro ⟨hc, hbr⟩
+      refine ⟨hc, ?_⟩
+      set u := ZMod.unitOfCoprime c hc
       have hcast : (b : ZMod N) ^ h = (g : ZMod N) * (u : ZMod N) ^ γ.natAbs := by
         simpa [natCast_powMod hN.ne', ZMod.natCast_mod, u, ZMod.coe_unitOfCoprime] using
           congrArg (Nat.cast : ℕ → ZMod N) hbr
       rw [hcast, zpow_unit_of_lt_zero u hγ, mul_assoc, ← Units.val_pow_eq_pow_val,
         ← Units.val_mul, mul_inv_cancel, Units.val_one, mul_one]
-    · rw [ite_eq_right hγ, beq_iff_eq] at hbr
-      have hcast : (b : ZMod N) ^ h * (u : ZMod N) ^ γ.natAbs = (g : ZMod N) := by
-        simpa [natCast_powMod hN.ne', ZMod.natCast_mod, u, ZMod.coe_unitOfCoprime] using
-          congrArg (Nat.cast : ℕ → ZMod N) hbr
-      rwa [zpow_unit_of_not_lt_zero u hγ, Units.val_pow_eq_pow_val]
-  · rintro ⟨hc, heq⟩
-    refine ⟨hc, ?_⟩
-    set u := ZMod.unitOfCoprime c hc
-    by_cases hγ : γ < 0
-    · rw [ite_eq_left hγ, beq_iff_eq]
+    · rintro ⟨hc, heq⟩
+      refine ⟨hc, ?_⟩
+      set u := ZMod.unitOfCoprime c hc
       have hcast : (b : ZMod N) ^ h = (g : ZMod N) * (u : ZMod N) ^ γ.natAbs := by
         have h1 := congrArg (· * ((u ^ γ.natAbs : (ZMod N)ˣ) : ZMod N)) heq
         rw [zpow_unit_of_lt_zero u hγ, mul_assoc, ← Units.val_mul, inv_mul_cancel,
@@ -634,22 +511,43 @@ private theorem guoVerifyNonMem_eq_true_iff_zmod {N g c h b : ℕ} {γ : ℤ} (h
       rw [powMod_of_ne_zero hN.ne', ← Nat.ModEq, ← ZMod.natCast_eq_natCast_iff, Nat.cast_pow,
         Nat.cast_mul, natCast_powMod hN.ne']
       simpa [u, ZMod.coe_unitOfCoprime] using hcast
-    · rw [ite_eq_right hγ, beq_iff_eq]
+  · simp only [guoVerifyNonMem, ite_eq_right hγ, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq]
+    constructor
+    · rintro ⟨hc, hbr⟩
+      refine ⟨hc, ?_⟩
+      set u := ZMod.unitOfCoprime c hc
+      have hcast : (b : ZMod N) ^ h * (u : ZMod N) ^ γ.natAbs = (g : ZMod N) := by
+        simpa [natCast_powMod hN.ne', ZMod.natCast_mod, u, ZMod.coe_unitOfCoprime] using
+          congrArg (Nat.cast : ℕ → ZMod N) hbr
+      rwa [zpow_unit_of_not_lt_zero u hγ, Units.val_pow_eq_pow_val]
+    · rintro ⟨hc, heq⟩
+      refine ⟨hc, ?_⟩
+      set u := ZMod.unitOfCoprime c hc
       rw [zpow_unit_of_not_lt_zero u hγ, Units.val_pow_eq_pow_val] at heq
       rw [← Nat.ModEq, ← ZMod.natCast_eq_natCast_iff, Nat.cast_mul, natCast_powMod hN.ne',
         natCast_powMod hN.ne']
       simpa [u, ZMod.coe_unitOfCoprime] using heq
 
+private theorem guoVerifyNonMem_zero_iff {g c h b : ℕ} {γ : ℤ} :
+    guoVerifyNonMem 0 g c h b γ = true ↔ c = 1 ∧ g = 1 := by
+  simp only [guoVerifyNonMem, powMod, Bool.and_eq_true, decide_eq_true_eq, Nat.coprime_zero_right]
+  split_ifs
+  · simp [eq_comm (a := (1 : ℕ))]
+  · simp [eq_comm (a := (1 : ℕ))]
+
 /-- **Set-oblivious GUO non-membership witness update on addition** ([LiLiXue2007]):
-if `0 < N`, `w` verifies non-membership of `x` against `acc`, and `Nat.Coprime (H x) (H y)`, then
+if `w` verifies non-membership of `x` against `acc`, and `Nat.Coprime (H x) (H y)`, then
 `guoUpdateNonMemOnAdd p H acc w x y` verifies non-membership of `x` against `guoAdd p H acc y`. -/
 theorem guoVerifyNonMem_updateNonMemOnAdd {Elem : Type} {p : GUOParams} {H : Elem → ℕ}
-    {acc : ℕ} {w : GUONonMemProof} {x y : Elem} (hN : 0 < p.modulus)
+    {acc : ℕ} {w : GUONonMemProof} {x y : Elem}
     (hcop : Nat.Coprime (H x) (H y))
     (hver : guoVerifyNonMem p.modulus p.base acc (H x) w.witness w.coeff = true) :
     guoVerifyNonMem p.modulus p.base (guoAdd p H acc y) (H x)
       (guoUpdateNonMemOnAdd p H acc w x y).witness
       (guoUpdateNonMemOnAdd p H acc w x y).coeff = true := by
+  rcases Nat.eq_zero_or_pos p.modulus with hN0 | hN
+  · rw [hN0, guoVerifyNonMem_zero_iff] at hver ⊢
+    exact ⟨by simp [guoAdd, hN0, powMod], hver.2⟩
   obtain ⟨hc, heq⟩ := (guoVerifyNonMem_eq_true_iff_zmod hN).mp hver
   rw [guoVerifyNonMem_eq_true_iff_zmod hN]
   have hc' : Nat.Coprime (guoAdd p H acc y) p.modulus := coprime_powMod hc (H y)
@@ -678,17 +576,20 @@ theorem guoVerifyNonMem_updateNonMemOnAdd {Elem : Type} {p : GUOParams} {H : Ele
   exact heq
 
 /-- **Set-oblivious GUO non-membership witness update on deletion** ([LiLiXue2007]):
-if `0 < N`, `w` verifies non-membership of `x` against `acc`, `acc'` is a unit modulo `N`, and
+if `w` verifies non-membership of `x` against `acc`, `acc'` is a unit modulo `N`, and
 `acc' ^ H(y) ≡ acc [MOD N]`, then `guoUpdateNonMemOnDelete H w y` verifies non-membership of `x`
 against `acc'`. -/
 theorem guoVerifyNonMem_updateNonMemOnDelete {Elem : Type} {p : GUOParams} {H : Elem → ℕ}
-    {acc acc' : ℕ} {w : GUONonMemProof} {x y : Elem} (hN : 0 < p.modulus)
+    {acc acc' : ℕ} {w : GUONonMemProof} {x y : Elem}
     (hc' : Nat.Coprime acc' p.modulus)
     (hver : guoVerifyNonMem p.modulus p.base acc (H x) w.witness w.coeff = true)
     (hdel : powMod p.modulus acc' (H y) = acc) :
     guoVerifyNonMem p.modulus p.base acc' (H x)
       (guoUpdateNonMemOnDelete H w y).witness
       (guoUpdateNonMemOnDelete H w y).coeff = true := by
+  rcases Nat.eq_zero_or_pos p.modulus with hN0 | hN
+  · rw [hN0, guoVerifyNonMem_zero_iff] at hver ⊢
+    exact ⟨(Nat.coprime_zero_right _).mp (hN0 ▸ hc'), hver.2⟩
   obtain ⟨hc, heq⟩ := (guoVerifyNonMem_eq_true_iff_zmod hN).mp hver
   rw [guoVerifyNonMem_eq_true_iff_zmod hN]
   refine ⟨hc', ?_⟩
@@ -729,11 +630,11 @@ theorem guoUniversalAccumulator_setup {Elem : Type} [DecidableEq Elem]
     (guoUniversalAccumulator setup H).setup = setup := rfl
 
 /-- **Dynamic universal correctness of `guoUniversalAccumulator`**: under prime-valued injective
-`H` and positive unit parameters `(N, g)`, membership/non-membership proving, dynamic add/delete
-evaluation, and all four set-oblivious witness updates satisfy their invariants. -/
+`H` and unit base `Nat.Coprime p.base p.modulus`, membership/non-membership proving, dynamic
+add/delete evaluation, and all four set-oblivious witness updates satisfy their invariants. -/
 theorem guoUniversalAccumulator_dynamicCorrect {Elem : Type} [DecidableEq Elem]
     (setup : PMF GUOParams) {H : Elem → ℕ} (hHinj : Function.Injective H) :
-    let validP := fun p : GUOParams => 0 < p.modulus ∧ Nat.Coprime p.base p.modulus
+    let validP := fun p : GUOParams => Nat.Coprime p.base p.modulus
     let validE := fun x : Elem => (H x).Prime
     (guoUniversalAccumulator setup H).toDynamicAccumulator.MemCorrectOn validP validE ∧
       (guoUniversalAccumulator setup H).toDynamicAccumulator.AddEvalCorrectOn validP validE ∧
@@ -750,13 +651,15 @@ theorem guoUniversalAccumulator_dynamicCorrect {Elem : Type} [DecidableEq Elem]
     fun _ _ _ _ _ _ => rfl,
     fun p _ _ _ _ _ _ _ _ _ hver => guoVerifySubset_updateMemOnAdd p H hver,
     ?_,
-    fun p hP _ hS _ hx hxS =>
-      guoVerifyNonMem_guoCommit p.modulus p.base hP.2 hx hS fun _ hz h => hxS (hHinj h ▸ hz),
+    fun p hg _ hS _ hx hxS =>
+      guoVerifyNonMem_guoCommit p.modulus p.base hg hx hS fun _ hz h => hxS (hHinj h ▸ hz),
     ?_,
-    fun p hP _ _ _ hy _ _ _ _ hver =>
-      guoVerifyNonMem_updateNonMemOnDelete hP.1 (coprime_powMod hP.2 _) hver
+    fun p hg _ _ _ hy _ _ _ _ hver =>
+      guoVerifyNonMem_updateNonMemOnDelete (coprime_powMod hg _) hver
         (powMod_guoCommit_erase p H hy)⟩
-  · intro p ⟨hN, hg⟩ S hS y hy x hx w hver
+  · intro p hg S hS y hy x hx w hver
+    rcases Nat.eq_zero_or_pos p.modulus with hN0 | hN
+    · simp [guoUniversalAccumulator, guoVerifySubset, guoCommit, hN0, powMod]
     have hxy : x ≠ y := (Finset.mem_erase.mp hx).1
     have hxS : x ∈ S := (Finset.mem_erase.mp hx).2
     have hcop : Nat.Coprime (H x) (H y) :=
@@ -770,12 +673,12 @@ theorem guoUniversalAccumulator_dynamicCorrect {Elem : Type} [DecidableEq Elem]
       rw [← hver, powMod_of_ne_zero hN.ne', Nat.Coprime,
         (Nat.mod_modEq (w ^ H x) p.modulus).gcd_eq] at hunitAcc
       exact (Nat.coprime_pow_left_iff (hS x hxS).pos w p.modulus).mp hunitAcc
-    exact guoVerifySubset_updateMemOnDelete hN hacc' hw hcop hver (powMod_guoCommit_erase p H hy)
-  · intro p ⟨hN, _⟩ S _ y hy _ x hx hxIns w hver
+    exact guoVerifySubset_updateMemOnDelete hacc' hw hcop hver (powMod_guoCommit_erase p H hy)
+  · intro p _ S _ y hy _ x hx hxIns w hver
     have hxy : x ≠ y := fun h => hxIns (h ▸ Finset.mem_insert_self y S)
     have hcop : Nat.Coprime (H x) (H y) :=
       (Nat.coprime_primes hx hy).mpr fun h => hxy (hHinj h)
-    exact guoVerifyNonMem_updateNonMemOnAdd hN hcop hver
+    exact guoVerifyNonMem_updateNonMemOnAdd hcop hver
 
 /-- Deterministic Strong-RSA root extractor from a `UniversalForgery` of
 `guoUniversalAccumulator` ([BonehShoup2023], §10.9, p. 422). -/
@@ -803,7 +706,7 @@ theorem succProbability_guoUniversalAccumulator_universalSoundnessGame_le {Elem 
     (adversary : GUOParams → ProbComp (UniversalForgery Elem ℕ ℕ GUONonMemProof)) :
     Game.succProbability ((guoUniversalAccumulator setup H).universalSoundnessGame adversary) ≤
       Game.succProbability
-        (witnessSearchGame setup
+        (Game.witnessSearch setup id
           (fun p w => isStrongRSASolution p (w.root, w.exponent))
           (fun p => guoExtractRoot p H <$> adversary p)) := by
   have h := (guoUniversalAccumulator setup H).succProbability_universalSoundnessGame_le
@@ -830,8 +733,8 @@ theorem succProbability_guoUniversalAccumulator_le_strongRSAGame {Elem : Type} [
     (adversary n)
   refine hle.trans (le_of_eq ?_)
   congr 1
-  simp only [witnessSearchGame, strongRSAGame, Game.withSetup, ProbComp.eval_bind,
-    ProbComp.eval_pure, ProbComp.eval_map, PMF.bind_map, Function.comp_def]
+  simp only [Game.witnessSearch, strongRSAGame, Game.withSetup, ProbComp.eval_bind,
+    ProbComp.eval_pure, ProbComp.eval_map, PMF.bind_map, Function.comp_def, id_eq]
 
 end GUO
 
@@ -1014,7 +917,7 @@ theorem succProbability_merkleDynamicAccumulator_memSoundnessGame_le {Elem : Typ
     (adversary : List Bool → ProbComp (MemForgery Elem MerkleMemWitness)) :
     Game.succProbability ((merkleDynamicAccumulator keyDist H enc).memSoundnessGame adversary) ≤
       Game.succProbability
-        (witnessSearchGame keyDist
+        (Game.witnessSearch keyDist id
           (fun k pair => isCollision H (fun _ _ => true) n k pair.1 pair.2)
           (fun k => merkleExtractCollision H enc k <$> adversary k)) := by
   have h := DynamicAccumulator.succProbability_memSoundnessGame_le
@@ -1031,10 +934,19 @@ end Merkle
 
 section Witnesses
 
+private theorem succProbability_witnessSearch_pure_true {Params Witness : Type}
+    {p : Params} {Hard : Params → Witness → Bool} {w : Witness} (h : Hard p w = true) :
+    let g := Game.witnessSearch (PMF.pure p) id Hard (fun _ => pure w)
+    Game.succProbability g = 1 ∧ Game.advantage g (PMF.pure false) = 1 ∧ Pr[g] = 1 := by
+  intro g
+  have hg : g = PMF.pure true := by simp [g, Game.witnessSearch, h]
+  rw [hg, Game.advantage_pure_false]
+  simp [Game.succProbability]
+
 /-- Broken constant-digest universal accumulator accepting every membership and non-membership
 claim: satisfies all correctness and dynamic-update invariants yet fails both security games with
 probability `1`. -/
-@[expose] noncomputable def constUniversalAccumulator :
+private noncomputable def constUniversalAccumulator :
     UniversalAccumulator Unit ℕ Unit Unit Unit where
   setup := PMF.pure ()
   eval _ _ := ()
@@ -1049,9 +961,7 @@ probability `1`. -/
   updateNonMemOnAdd _ _ _ _ _ _ := ()
   updateNonMemOnDelete _ _ _ _ _ _ _ := ()
 
-/-- `constUniversalAccumulator` satisfies membership, non-membership, and dynamic-update
-correctness. -/
-theorem constUniversalAccumulator_correct :
+private example :
     constUniversalAccumulator.toDynamicAccumulator.MemCorrectOn (fun _ => True) (fun _ => True) ∧
       constUniversalAccumulator.NonMemCorrectOn (fun _ => True) (fun _ => True) ∧
       constUniversalAccumulator.toDynamicAccumulator.AddEvalCorrectOn
@@ -1069,47 +979,29 @@ theorem constUniversalAccumulator_correct :
    fun _ _ _ _ _ _ _ _ _ _ => rfl, fun _ _ _ _ _ _ _ _ _ _ _ _ => rfl,
    fun _ _ _ _ _ _ _ _ _ _ _ => rfl⟩
 
-/-- Concrete adversary breaking `constUniversalAccumulator` in `memSoundnessGame` by forging
-membership of `0 ∉ ∅`. -/
-@[expose] def constMemForger : Unit → ProbComp (MemForgery ℕ Unit) :=
+private def constMemForger : Unit → ProbComp (MemForgery ℕ Unit) :=
   fun _ => pure { set := ∅, element := 0, witness := () }
 
-/-- Concrete adversary breaking `constUniversalAccumulator` in `universalSoundnessGame` by
-presenting simultaneous membership and non-membership witnesses for `0`. -/
-@[expose] def constUniversalForger : Unit → ProbComp (UniversalForgery ℕ Unit Unit Unit) :=
+private def constUniversalForger : Unit → ProbComp (UniversalForgery ℕ Unit Unit Unit) :=
   fun _ => pure { acc := (), element := 0, memWitness := (), nonMemWitness := () }
 
-/-- **Negative attack witness (`memSoundnessGame`)**: `constMemForger` breaks
-`constUniversalAccumulator` with `Game.succProbability = 1`, `Game.advantage = 1`, and
-`Pr[...] = 1`. -/
-theorem succProbability_constUniversalAccumulator_memSoundnessGame :
-    Game.succProbability
-        (constUniversalAccumulator.toDynamicAccumulator.memSoundnessGame constMemForger) = 1 ∧
-      Game.advantage
-        (constUniversalAccumulator.toDynamicAccumulator.memSoundnessGame constMemForger)
-        (PMF.pure false) = 1 ∧
-      Pr[constUniversalAccumulator.toDynamicAccumulator.memSoundnessGame constMemForger] = 1 :=
-  succProbability_witnessSearchGame_pure_true (by
+private example :
+    let g := constUniversalAccumulator.toDynamicAccumulator.memSoundnessGame constMemForger
+    Game.succProbability g = 1 ∧ Game.advantage g (PMF.pure false) = 1 ∧ Pr[g] = 1 :=
+  succProbability_witnessSearch_pure_true (by
     simp [constUniversalAccumulator, DynamicAccumulator.isMemForgery,
       DynamicAccumulator.IsMemForgery])
 
-/-- **Negative attack witness (`universalSoundnessGame`)**: `constUniversalForger` breaks
-`constUniversalAccumulator` with `Game.succProbability = 1`, `Game.advantage = 1`, and
-`Pr[...] = 1`. -/
-theorem succProbability_constUniversalAccumulator_universalSoundnessGame :
-    Game.succProbability
-        (constUniversalAccumulator.universalSoundnessGame constUniversalForger) = 1 ∧
-      Game.advantage
-        (constUniversalAccumulator.universalSoundnessGame constUniversalForger)
-        (PMF.pure false) = 1 ∧
-      Pr[constUniversalAccumulator.universalSoundnessGame constUniversalForger] = 1 :=
-  succProbability_witnessSearchGame_pure_true (by
+private example :
+    let g := constUniversalAccumulator.universalSoundnessGame constUniversalForger
+    Game.succProbability g = 1 ∧ Game.advantage g (PMF.pure false) = 1 ∧ Pr[g] = 1 :=
+  succProbability_witnessSearch_pure_true (by
     simp [constUniversalAccumulator, UniversalAccumulator.isUniversalForgery])
 
 /-- Ideal transparent universal accumulator storing the accumulated `Finset Elem` verbatim:
 non-vacuity witness satisfying all correctness, dynamic-update, and perfect-soundness
 properties. -/
-@[expose] noncomputable def exactUniversalAccumulator (Elem : Type) [DecidableEq Elem] :
+private noncomputable def exactUniversalAccumulator (Elem : Type) [DecidableEq Elem] :
     UniversalAccumulator Unit Elem (Finset Elem) Unit Unit where
   setup := PMF.pure ()
   eval _ S := S
@@ -1124,9 +1016,7 @@ properties. -/
   updateNonMemOnAdd _ _ _ _ _ _ := ()
   updateNonMemOnDelete _ _ _ _ _ _ _ := ()
 
-/-- `exactUniversalAccumulator` satisfies membership, non-membership, and dynamic-update
-correctness. -/
-theorem exactUniversalAccumulator_correct (Elem : Type) [DecidableEq Elem] :
+private example (Elem : Type) [DecidableEq Elem] :
     let A := exactUniversalAccumulator Elem
     A.toDynamicAccumulator.MemCorrectOn (fun _ => True) (fun _ => True) ∧
       A.NonMemCorrectOn (fun _ => True) (fun _ => True) ∧
@@ -1144,10 +1034,8 @@ theorem exactUniversalAccumulator_correct (Elem : Type) [DecidableEq Elem] :
     fun _ _ _ _ _ _ _ _ _ hx _ _ => by simp [exactUniversalAccumulator, hx],
     fun _ _ _ _ _ _ _ _ hx _ _ => by simp [exactUniversalAccumulator, Finset.mem_erase, hx]⟩
 
-/-- **Non-vacuity witness (`memSoundnessGame`)**: every adversary has `Game.succProbability = 0`
-(`< 1`) against `exactUniversalAccumulator`. -/
-theorem succProbability_exactUniversalAccumulator_memSoundnessGame (Elem : Type)
-    [DecidableEq Elem] (adversary : Unit → ProbComp (MemForgery Elem Unit)) :
+private example (Elem : Type) [DecidableEq Elem]
+    (adversary : Unit → ProbComp (MemForgery Elem Unit)) :
     let g := (exactUniversalAccumulator Elem).toDynamicAccumulator.memSoundnessGame adversary
     Game.succProbability g = 0 ∧ Game.succProbability g < 1 := by
   have hsound : (exactUniversalAccumulator Elem).toDynamicAccumulator.PerfectMemSound := by
@@ -1157,10 +1045,7 @@ theorem succProbability_exactUniversalAccumulator_memSoundnessGame (Elem : Type)
   have h0 := DynamicAccumulator.succProbability_memSoundnessGame_eq_zero hsound adversary
   exact ⟨h0, h0.symm ▸ zero_lt_one⟩
 
-/-- **Non-vacuity witness (`universalSoundnessGame`)**: every adversary has
-`Game.succProbability = 0` (`< 1`) against `exactUniversalAccumulator`. -/
-theorem succProbability_exactUniversalAccumulator_universalSoundnessGame (Elem : Type)
-    [DecidableEq Elem]
+private example (Elem : Type) [DecidableEq Elem]
     (adversary : Unit → ProbComp (UniversalForgery Elem (Finset Elem) Unit Unit)) :
     let g := (exactUniversalAccumulator Elem).universalSoundnessGame adversary
     Game.succProbability g = 0 ∧ Game.succProbability g < 1 := by

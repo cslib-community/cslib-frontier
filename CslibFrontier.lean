@@ -5965,6 +5965,7 @@ public import CslibFrontier.Crypto.Protocols.OPRF.FIPR
 public import CslibFrontier.DataStructure.WordRAM.FourRussians.AddressSpace.TableBank
 public import CslibFrontier.Foundations.Analysis.SignedDigitStream.Multiplication
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.AnonymousCreditToken.Core
+public import CslibFrontier.Crypto.Game.WitnessSearch
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.BoundaryAppendProgram
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.TotalPositivity.Fekete
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.SubsetVerification.QMAUpperBound
