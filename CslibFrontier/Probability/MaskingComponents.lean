@@ -380,6 +380,17 @@ private theorem chiGauss_le (hq0 : ∀ u, 0 ≤ q u) (hq : ∑ u, q u = 1) (hw :
   simp only [integral_const_mul]
   exact sum_mul_le_of_le hq0 hq hTle
 
+/-- **Jensen for the mixture**: `(f̄ - φ)² / φ` is at most the mean of the χ² terms. -/
+private theorem sq_sub_div_le_chiGauss (hq0 : ∀ u, 0 ≤ q u) (hq : ∑ u, q u = 1)
+    (x : Fin d → ℝ) : (mixDensity q ℓ w x - gaussProd (mixMean q ℓ) w x) ^ 2 /
+      gaussProd (mixMean q ℓ) w x ≤ ∑ v, q v * chiGauss q ℓ w v x := by
+  have h1 := sq_sub_wmean_le hq0 hq (fun v => gaussProd (ℓ v) w x) (gaussProd (mixMean q ℓ) w x)
+  rw [show (mixDensity q ℓ w x - gaussProd (mixMean q ℓ) w x) ^ 2 =
+    (gaussProd (mixMean q ℓ) w x - ∑ v, q v * gaussProd (ℓ v) w x) ^ 2 by rw [mixDensity]; ring]
+  refine (div_le_div_of_nonneg_right h1 (gaussProd_nonneg _ _ x)).trans_eq ?_
+  rw [sum_div]
+  exact sum_congr rfl fun v _ => by rw [chiGauss, mul_div_assoc, ← neg_sub, neg_sq]
+
 /-- Dividing by the lower bound `exp (-V / (2 w)) φ_{ℓ̄}` is dividing by `φ_{ℓ̄}` and multiplying by
 `exp (V / (2 w))`. -/
 private theorem div_gauss_floor (g : ℝ) (x : Fin d → ℝ) :
@@ -411,16 +422,15 @@ private theorem gauss_term_A (hq0 : ∀ u, 0 ≤ q u) (hq : ∑ u, q u = 1) (hw 
         E * (2 * chiGauss q ℓ w u x + 2 * ∑ v, q v * chiGauss q ℓ w v x) := by
     rw [div_gauss_floor]
     gcongr
-    -- `(a - f̄)² ≤ 2 (a - φ)² + 2 (φ - f̄)²`, and Jensen for `(φ - f̄)²`
-    have h1 : (gaussProd (ℓ u) w x - mixDensity q ℓ w x) ^ 2 ≤
-        2 * (gaussProd (ℓ u) w x - φ x) ^ 2 + 2 * ∑ v, q v * (φ x - gaussProd (ℓ v) w x) ^ 2 := by
-      rw [mixDensity]
-      nlinarith [sq_sub_wmean_le hq0 hq (fun v => gaussProd (ℓ v) w x) (φ x),
-        sq_nonneg (gaussProd (ℓ u) w x - φ x - (φ x - ∑ v, q v * gaussProd (ℓ v) w x))]
-    refine (div_le_div_of_nonneg_right h1 (gaussProd_nonneg _ _ x)).trans_eq ?_
-    rw [add_div, mul_div_assoc, mul_div_assoc, sum_div]
-    congr 2
-    exact sum_congr rfl fun v _ => by rw [chiGauss, mul_div_assoc, ← neg_sub, neg_sq]
+    -- `(a - f̄)² ≤ 2 (a - φ)² + 2 (f̄ - φ)²`, and Jensen for `(f̄ - φ)²`
+    have key : (gaussProd (ℓ u) w x - mixDensity q ℓ w x) ^ 2 ≤
+        2 * (gaussProd (ℓ u) w x - φ x) ^ 2 + 2 * (mixDensity q ℓ w x - φ x) ^ 2 := by
+      nlinarith [sq_nonneg (gaussProd (ℓ u) w x - φ x + (mixDensity q ℓ w x - φ x))]
+    calc _ ≤ (2 * (gaussProd (ℓ u) w x - φ x) ^ 2 + 2 * (mixDensity q ℓ w x - φ x) ^ 2) / φ x :=
+          div_le_div_of_nonneg_right key (gaussProd_nonneg _ _ x)
+      _ = 2 * chiGauss q ℓ w u x + 2 * ((mixDensity q ℓ w x - φ x) ^ 2 / φ x) := by
+          rw [chiGauss]; ring
+      _ ≤ _ := by linarith [sq_sub_div_le_chiGauss (w := w) hq0 hq (ℓ := ℓ) x]
   have hb : Integrable fun x => E * (2 * chiGauss q ℓ w u x + 2 * ∑ v, q v * chiGauss q ℓ w v x) :=
     (((hT u).1.const_mul 2).add (hS.const_mul 2)).const_mul E
   have hI : Integrable fun x => (gaussProd (ℓ u) w x - mixDensity q ℓ w x) ^ 2 /
@@ -450,17 +460,9 @@ private theorem gauss_term_B (hq0 : ∀ u, 0 ≤ q u) (hq : ∑ u, q u = 1) (hw 
         (Real.exp (-varLeakW q ℓ / (2 * w)) * gaussProd (mixMean q ℓ) w x) ≤
         Real.exp (A ^ 2 / (2 * w)) * Real.exp (A ^ 2 / w) := by
   obtain ⟨-, hS, hSle⟩ := chiGauss_le hq0 hq hw hA
-  have hpt (x : Fin d → ℝ) : (mixDensity q ℓ w x - gaussProd (mixMean q ℓ) w x) ^ 2 /
-      gaussProd (mixMean q ℓ) w x ≤ ∑ v, q v * chiGauss q ℓ w v x := by
-    have h1 := sq_sub_wmean_le hq0 hq (fun v => gaussProd (ℓ v) w x) (gaussProd (mixMean q ℓ) w x)
-    rw [show (mixDensity q ℓ w x - gaussProd (mixMean q ℓ) w x) ^ 2 =
-      (gaussProd (mixMean q ℓ) w x - ∑ v, q v * gaussProd (ℓ v) w x) ^ 2 by rw [mixDensity]; ring]
-    refine (div_le_div_of_nonneg_right h1 (gaussProd_nonneg _ _ x)).trans_eq ?_
-    rw [sum_div]
-    exact sum_congr rfl fun v _ => by rw [chiGauss, mul_div_assoc, ← neg_sub, neg_sq]
   obtain ⟨hI, hle⟩ := integral_sq_div_le_of_le (integrable_mixDensity q ℓ w)
     (integrable_gaussProd (mixMean q ℓ) w) (integral_mixDensity hq ℓ hw) (integral_gaussProd _ hw)
-    (gaussProd_pos _ hw) hS hpt
+    (gaussProd_pos _ hw) hS (sq_sub_div_le_chiGauss hq0 hq)
   simp only [div_gauss_floor]
   refine ⟨hI.const_mul _, ?_⟩
   rw [integral_const_mul]
