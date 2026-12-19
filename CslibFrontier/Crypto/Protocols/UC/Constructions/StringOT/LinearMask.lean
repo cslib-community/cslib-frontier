@@ -407,22 +407,16 @@ theorem prob_not_goodMatrices_le (l κ : ℕ) :
 @[expose] def affSet {N : ℕ} (S : Finset (Fin N)) (k : BitString N) : Finset (BitString N) :=
   Finset.univ.filter fun r => ∀ i ∈ S, r i = k i
 
-/-- Membership in `affSet S k`: agreement with `k` on all revealed indices `S`. -/
-@[stringot_simps, scoped grind =] theorem mem_affSet {N : ℕ} {S : Finset (Fin N)}
-    {k r : BitString N} :
-    r ∈ affSet S k ↔ ∀ i ∈ S, r i = k i := by
-  simp [affSet]
-
 /-- `affSet S k` is always nonempty (witnessed by `k`). -/
 theorem affSet_nonempty {N : ℕ} (S : Finset (Fin N)) (k : BitString N) :
     (affSet S k).Nonempty :=
-  ⟨k, by simp [mem_affSet]⟩
+  ⟨k, by simp [affSet]⟩
 
 /-- `affSet ∅ k` is the full space `Finset.univ`. -/
 @[scoped grind =] theorem affSet_empty {N : ℕ} (k : BitString N) :
     affSet ∅ k = Finset.univ := by
   ext r
-  simp [mem_affSet]
+  simp [affSet]
 
 /-- All `N`-bit vectors in `affSet S k` whose `A`-hash equals `y`. -/
 @[expose] def fibSet {l N : ℕ} (A : Fin l → BitString N) (S : Finset (Fin N)) (k : BitString N)
@@ -433,7 +427,7 @@ theorem affSet_nonempty {N : ℕ} (S : Finset (Fin N)) (k : BitString N) :
 @[simp, scoped grind =] theorem mem_fibSet {l N : ℕ} {A : Fin l → BitString N}
     {S : Finset (Fin N)} {k : BitString N} {y : BitString l} {r : BitString N} :
     r ∈ fibSet A S k y ↔ (∀ i ∈ S, r i = k i) ∧ LinearHash.hash A r = y := by
-  simp [fibSet, mem_affSet]
+  simp [fibSet, affSet]
 
 private def kerSet {l N : ℕ} (A : Fin l → BitString N) (S : Finset (Fin N)) :
     Finset (BitString N) :=
@@ -455,18 +449,18 @@ private theorem card_fibSet_eq_card_kerSet {l N : ℕ} {A : Fin l → BitString 
   obtain ⟨x₀, hx₀⟩ := hsurj (y + LinearHash.hash A k)
   dsimp only at hx₀
   let r₀ : BitString N := k + maskAt S x₀
-  have hr₀_aff : r₀ ∈ affSet S k := mem_affSet.mpr fun i hi => by simp [r₀, hi, Bool.add_eq_xor]
+  have hr₀_aff : ∀ i ∈ S, r₀ i = k i := fun i hi => by simp [r₀, hi, Bool.add_eq_xor]
   have hr₀_hash : LinearHash.hash A r₀ = y := by
     rw [show r₀ = k + maskAt S x₀ from rfl, hash_add, hx₀, add_comm y, BitString.add_cancel_left]
   refine Finset.card_bij (fun r _ => r + r₀) (fun r hr => ?_) (fun r₁ _ r₂ _ h => ?_)
     (fun z hz => ?_)
   · simp only [kerSet, mem_fibSet] at hr ⊢
     refine ⟨fun i hi => ?_, by simp [hr.2, hr₀_hash, BitString.add_self]⟩
-    simp [Pi.add_apply, hr.1 i hi, mem_affSet.mp hr₀_aff i hi, Bool.add_eq_xor, Bool.zero_eq_false]
+    simp [Pi.add_apply, hr.1 i hi, hr₀_aff i hi, Bool.add_eq_xor, Bool.zero_eq_false]
   · simpa only [BitString.add_cancel_right] using congrArg (· + r₀) h
   · refine ⟨z + r₀, ?_, BitString.add_cancel_right z r₀⟩
     simp only [kerSet, mem_fibSet] at hz ⊢
-    exact ⟨fun i hi => by simp [Pi.add_apply, hz.1 i hi, mem_affSet.mp hr₀_aff i hi],
+    exact ⟨fun i hi => by simp [Pi.add_apply, hz.1 i hi, hr₀_aff i hi],
       by simp [hz.2, hr₀_hash]⟩
 
 /-- When `A` is surjective outside `S`, every fiber `fibSet A S k y` is nonempty. -/

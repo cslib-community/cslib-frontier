@@ -152,16 +152,6 @@ private def setBitCR {N : ℕ} (sS : StringOTSimState N) (b : Bool) (sid : ℕ) 
     (setBitCR sS b sid hlt bit).val b = Function.update (sS.val b) ⟨sid, hlt⟩ bit := by
   cases b <;> rfl
 
-@[local simp, local grind =] private theorem setBitCR_rev_not {N : ℕ} (sS : StringOTSimState N)
-    (b : Bool) (sid : ℕ) (hlt : sid < N) (bit : Bool) :
-    (setBitCR sS b sid hlt bit).rev (!b) = sS.rev (!b) := by
-  cases b <;> rfl
-
-@[local simp, local grind =] private theorem setBitCR_val_not {N : ℕ} (sS : StringOTSimState N)
-    (b : Bool) (sid : ℕ) (hlt : sid < N) (bit : Bool) :
-    (setBitCR sS b sid hlt bit).val (!b) = sS.val (!b) := by
-  cases b <;> rfl
-
 @[local simp] private theorem setBitCR_with_extracted {N : ℕ} (sS : StringOTSimState N) (b : Bool)
     (sid : ℕ) (hlt : sid < N) (bit : Bool) :
     { setBitCR sS b sid hlt bit with extracted := sS.extracted } = setBitCR sS b sid hlt bit := by
@@ -279,7 +269,7 @@ private theorem mem_support_branchLawCR_agree {l M : ℕ} {b : Bool}
   cases hsc : sS.sentCipher with
   | none =>
     rw [branchLawCR_none hsc, PMF.mem_support_uniformOfFinset_iff] at hr
-    exact (mem_affSet.mp hr) i hi
+    exact (Finset.mem_filter.mp hr).2 i hi
   | some c =>
     have hsurj := hI.cipher_surj c msgs hsc hsm
     cases hext : sS.extracted with
@@ -589,7 +579,8 @@ private theorem step_corruptRecv_deliver_active_none (len : ℕ → ℕ) (κ : �
     simp only [setBitCR_rev_self, setBitCR_val_self, Function.comp_def]
     refine Probability.PMF.bind_congr_on_support _ _ _ fun rb hrb => ?_
     have hbit : rb ⟨sid, hlt⟩ = bit := by
-      rw [PMF.mem_support_uniformOfFinset_iff, mem_affSet] at hrb
+      simp only [PMF.mem_support_uniformOfFinset_iff, affSet, Finset.mem_filter,
+        Finset.mem_univ, true_and] at hrb
       simpa [idx] using hrb idx (Finset.mem_insert_self idx _)
     refine Probability.PMF.bind_congr_on_support _ _ _ fun ro _ => ?_
     simpa only [hbit, setBitCR_with_extracted] using
@@ -961,7 +952,7 @@ private theorem step_corruptRecv_deliverCipher_extract (len : ℕ → ℕ) (κ :
         dsimp only
         rw [show c.seed b = if b then seed1 else seed0 by cases b <;> rfl,
           show c.seed (!b) = if b then seed0 else seed1 by cases b <;> rfl]
-        refine ⟨hnsb, hso, mem_fibSet.mpr ⟨mem_affSet.mp hrb, ?_⟩⟩
+        refine ⟨hnsb, hso, mem_fibSet.mpr ⟨(Finset.mem_filter.mp hrb).2, ?_⟩⟩
         cases b <;> simp only [c, mkC, StringOTCipher.ct, OTMessages.select, Bool.false_eq_true,
           ↓reduceIte, maskMsg_ofFn, ofList_ofFn, add_comm (ofList l _), add_assoc,
           BitString.add_self, add_zero] }

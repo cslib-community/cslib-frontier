@@ -970,14 +970,14 @@ abbrev StringOTExecSpec :=
     (((execMachine (fotFixedLen len).toProtocol (stringOTSim len) κ C).handle q).run s)
 
 /-- Closed multi-step evaluation of a program under `stringOTRealEager` with concrete state type. -/
-@[expose] noncomputable def realRun (len : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) {α : Type}
+noncomputable def realRun (len : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) {α : Type}
     (prog : ProbOracleComp StringOTExecSpec α) (s : StringOTState × (ℕ → OTState Bool)) :
     PMF (α × (StringOTState × (ℕ → OTState Bool))) :=
   Machine.closeEval ((stringOTRealEager len κ C).runFrom prog s)
 
 /-- Closed multi-step evaluation of a program under the ideal string-OT execution machine with
 concrete state type. -/
-@[expose] noncomputable def idealRun (len : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) {α : Type}
+noncomputable def idealRun (len : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) {α : Type}
     (prog : ProbOracleComp StringOTExecSpec α)
     (s : StringOTSimState (stringOTCount len κ) × FixedLenOTState) :
     PMF (α × (StringOTSimState (stringOTCount len κ) × FixedLenOTState)) :=
@@ -1710,11 +1710,7 @@ private theorem idealStep_outer_abort_not_ready (len : ℕ → ℕ) (κ : ℕ) {
   · have habF : sS.idealAborted = false := Bool.eq_false_iff.mpr hab
     simp [stringOTSim, hguard, hready, hnd, habF, stringot_simps, fotFixedLenBackdoor, hdelEq]
 
-/-- Pure-step bridge for kernel intertwining: if the ideal step is `PMF.pure (r, (sS', sF'))`,
-every support point `t` of `kernel (sS, sF)` steps deterministically to `(r, f t)`, and
-`kernel (sS', sF') = (kernel (sS, sF)).map f`, then both intertwining and invariant preservation
-hold. -/
-theorem kernelStep_of_pure {len : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} {q : StringOTExecQ}
+private theorem kernelStep_of_pure {len : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} {q : StringOTExecQ}
     {sS : StringOTSimState (stringOTCount len κ)} {sF : FixedLenOTState}
     {kernel : StringOTSimState (stringOTCount len κ) × FixedLenOTState →
       PMF (StringOTState × (ℕ → OTState Bool))}
