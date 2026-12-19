@@ -85,8 +85,9 @@ register_result "flajolet-sedgewick-ogf-classical-families" where
   topic := "combinatorics"
   sources := [
     { paper := FlajoletSedgewick2009,
-      theorem := "Example I.1, §I.2.3 (Binary words), §I.3.1 Eqs. (36)–(39), \
-        §I.3.2 Eq. (49), and Example I.13 (Binary trees)",
+      theorem := "Example I.1, §I.2.3 (Binary words), §I.3.1 Eqs. (36), (37), and (39) \
+        (with Eq. (38) specification only), §I.3.2 Eq. (49), and Example I.13 (Binary trees: \
+        internal-node specification, quadratic OGF equation, and Catalan counts)",
       locator := "Chapter I, printed pp. 16, 31, 34, 39–41, 47–48, 65, 67" }
   ]
   theorems := [
@@ -111,9 +112,11 @@ register_result "flajolet-sedgewick-ogf-classical-families" where
     SEQ(Z + Z) (2^n, pp. 16, 31, 34), integer compositions SEQ(SEQ₊(Z)) (2^(n-1) for n ≥ 1 and \
     Composition n, §I.3.1 Eqs. (36)–(37), pp. 40–41), plane binary trees T ≃ ε + Z × (T × T) \
     (T(X) = 1 + X * T(X)^2, BinaryTree Unit, catalan n, and PowerSeries.catalanSeries, \
-    Figure I.13 and Example I.13, pp. 65, 67), integer partitions MSET(SEQ₊(Z)) (Euler product \
-    §I.3.1 Eq. (39) and Nat.Partition n, p. 41), and partitions into distinct parts \
-    PSET(SEQ₊(Z)) (Euler product §I.3.2 Eq. (49) and Nat.Partition.distincts n, p. 48). \
-    Restricted-summand Proposition I.1 (arbitrary T ⊆ Z_{≥1}, p. 42), cyclic compositions \
-    (wheels), general simple varieties of trees (Proposition I.5), and asymptotic formulas are \
-    not part of this entry and remain open under #18163."
+    Figure I.13 and Example I.13, pp. 65, 67), integer partitions MSET(SEQ₊(Z)) (specification \
+    Eq. (38), Euler product §I.3.1 Eq. (39), and Nat.Partition n, p. 41), and partitions into \
+    distinct parts PSET(SEQ₊(Z)) (Euler product §I.3.2 Eq. (49) and Nat.Partition.distincts n, \
+    p. 48). The Pólya exponential OGF identity P(z) = exp(∑_{k ≥ 1} I(z^k)/k) on the RHS of \
+    Eq. (38), the closed-form radical (1 - √(1 - 4z))/(2z) and all-nodes/pruned variants of \
+    Example I.13, restricted-summand Proposition I.1 (arbitrary T ⊆ Z_{≥1}, p. 42), cyclic \
+    compositions (wheels), general simple varieties of trees (Proposition I.5), and asymptotic \
+    formulas are not part of this entry and remain open under #18163."
