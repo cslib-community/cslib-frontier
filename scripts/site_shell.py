@@ -1777,6 +1777,46 @@ SITE_CITE_JS = r"""// cslib-frontier client-side BibTeX citation generator and m
     "\u00b7": "--",
   };
 
+  const SUB_MAP = {
+    "\u2080": "0",
+    "\u2081": "1",
+    "\u2082": "2",
+    "\u2083": "3",
+    "\u2084": "4",
+    "\u2085": "5",
+    "\u2086": "6",
+    "\u2087": "7",
+    "\u2088": "8",
+    "\u2089": "9",
+    "\u208a": "+",
+    "\u208b": "-",
+    "\u1d62": "i",
+    "\u2096": "k",
+    "\u2097": "l",
+    "\u2098": "m",
+    "\u2099": "n",
+    "\u1d65": "v",
+  };
+
+  const SUP_MAP = {
+    "\u2070": "0",
+    "\u00b9": "1",
+    "\u00b2": "2",
+    "\u00b3": "3",
+    "\u2074": "4",
+    "\u2075": "5",
+    "\u2076": "6",
+    "\u2077": "7",
+    "\u2078": "8",
+    "\u2079": "9",
+    "\u207a": "+",
+    "\u207b": "-",
+    "\u2071": "i",
+    "\u1d4f": "k",
+    "\u207f": "n",
+    "\u1d56": "p",
+  };
+
   const MATH_MAP = {
     "\u2286": "\\subseteq ",
     "\u228a": "\\subsetneq ",
@@ -1792,21 +1832,85 @@ SITE_CITE_JS = r"""// cslib-frontier client-side BibTeX citation generator and m
     "\u00ac": "\\neg ",
     "\u2200": "\\forall ",
     "\u2203": "\\exists ",
+    "\u211d": "\\mathbb{R}",
+    "\u2124": "\\mathbb{Z}",
+    "\u2113": "\\ell ",
     "\u03a3": "\\Sigma",
     "\u03a0": "\\Pi",
     "\u0394": "\\Delta",
-    "\u03bb": "\\lambda",
+    "\u0393": "\\Gamma",
+    "\u0398": "\\Theta",
+    "\u039b": "\\Lambda",
+    "\u03a9": "\\Omega",
+    "\u03b1": "\\alpha",
+    "\u03b2": "\\beta",
+    "\u03b3": "\\gamma",
+    "\u03b4": "\\delta",
     "\u03b5": "\\varepsilon",
-    "\u2080": "_0",
-    "\u2081": "_1",
-    "\u2082": "_2",
-    "\u2083": "_3",
-    "\u2097": "_k",
-    "\u1d56": "^p",
-    "\u2070": "^0",
-    "\u00b9": "^1",
-    "\u00b2": "^2",
-    "\u00b3": "^3",
+    "\u03b6": "\\zeta",
+    "\u03b7": "\\eta",
+    "\u03b8": "\\theta",
+    "\u03b9": "\\iota",
+    "\u03ba": "\\kappa",
+    "\u03bb": "\\lambda",
+    "\u03bc": "\\mu",
+    "\u03c0": "\\pi",
+    "\u03c1": "\\rho",
+    "\u03c3": "\\sigma",
+    "\u03c4": "\\tau",
+    "\u03c6": "\\varphi",
+    "\u03d5": "\\phi",
+    "\u03c7": "\\chi",
+    "\u03c8": "\\psi",
+    "\u03c9": "\\omega",
+  };
+
+  const KEY_TRANSLITERATE = {
+    "\u03a3": "_sigma_",
+    "\u03a0": "_pi_",
+    "\u0394": "_delta_",
+    "\u0393": "_gamma_",
+    "\u0398": "_theta_",
+    "\u039b": "_lambda_",
+    "\u03a9": "_omega_",
+    "\u03b1": "_alpha_",
+    "\u03b2": "_beta_",
+    "\u03b3": "_gamma_",
+    "\u03b4": "_delta_",
+    "\u03b5": "_epsilon_",
+    "\u03b6": "_zeta_",
+    "\u03b7": "_eta_",
+    "\u03b8": "_theta_",
+    "\u03b9": "_iota_",
+    "\u03ba": "_kappa_",
+    "\u03bb": "_lambda_",
+    "\u03bc": "_mu_",
+    "\u03c0": "_pi_",
+    "\u03c1": "_rho_",
+    "\u03c3": "_sigma_",
+    "\u03c4": "_tau_",
+    "\u03c6": "_phi_",
+    "\u03d5": "_phi_",
+    "\u03c7": "_chi_",
+    "\u03c8": "_psi_",
+    "\u03c9": "_omega_",
+    "\u2295": "_parity_",
+    "\u2203": "_exists_",
+    "\u2200": "_forall_",
+    "\u00ac": "_not_",
+    "\u2286": "_subseteq_",
+    "\u228a": "_ssubset_",
+    "\u2282": "_subset_",
+    "\u2260": "_neq_",
+    "\u2264": "_le_",
+    "\u2265": "_ge_",
+    "\u2229": "_cap_",
+    "\u222a": "_cup_",
+    "\u2192": "_to_",
+    "\u22a5": "_bot_",
+    "\u211d": "_r_",
+    "#": "_sharp_",
+    "=": "_eq_",
   };
 
   const CITE_STYLE_CSS = `
@@ -1964,19 +2068,70 @@ SITE_CITE_JS = r"""// cslib-frontier client-side BibTeX citation generator and m
     const text = String(raw || "").replace(/\s+/g, " ").trim();
     let out = "";
     let inMath = false;
+    let subBuf = "";
+    let supBuf = "";
+    let atomHasSub = false;
+    let atomHasSup = false;
+
+    const flushSub = () => {
+      if (!subBuf) return;
+      out = out.replace(/ +$/, "");
+      if (atomHasSub) {
+        out += "{}";
+        atomHasSup = false;
+      }
+      out += subBuf.length === 1 ? "_" + subBuf : "_{" + subBuf + "}";
+      subBuf = "";
+      atomHasSub = true;
+    };
+
+    const flushSup = () => {
+      if (!supBuf) return;
+      out = out.replace(/ +$/, "");
+      if (atomHasSup) {
+        out += "{}";
+        atomHasSub = false;
+      }
+      out += supBuf.length === 1 ? "^" + supBuf : "^{" + supBuf + "}";
+      supBuf = "";
+      atomHasSup = true;
+    };
+
+    const closeMath = () => {
+      flushSub();
+      flushSup();
+      if (inMath) {
+        out = out.replace(/ +$/, "") + "$";
+        inMath = false;
+        atomHasSub = false;
+        atomHasSup = false;
+      }
+    };
+
     for (const ch of text) {
-      if (Object.prototype.hasOwnProperty.call(MATH_MAP, ch)) {
+      if (Object.prototype.hasOwnProperty.call(SUB_MAP, ch)) {
         if (!inMath) { out += "$"; inMath = true; }
+        flushSup();
+        subBuf += SUB_MAP[ch];
+      } else if (Object.prototype.hasOwnProperty.call(SUP_MAP, ch)) {
+        if (!inMath) { out += "$"; inMath = true; }
+        flushSub();
+        supBuf += SUP_MAP[ch];
+      } else if (Object.prototype.hasOwnProperty.call(MATH_MAP, ch)) {
+        if (!inMath) { out += "$"; inMath = true; }
+        flushSub();
+        flushSup();
         out += MATH_MAP[ch];
+        atomHasSub = false;
+        atomHasSup = false;
+      } else if (ch === "\u0304" && !inMath && out.length > 0 && /[A-Za-z]$/.test(out)) {
+        out = out.slice(0, -1) + "\\={" + out.slice(-1) + "}";
       } else {
-        if (inMath) {
-          out = out.replace(/ +$/, "") + "$";
-          inMath = false;
-        }
+        closeMath();
         out += Object.prototype.hasOwnProperty.call(TEXT_MAP, ch) ? TEXT_MAP[ch] : ch;
       }
     }
-    if (inMath) out = out.replace(/ +$/, "") + "$";
+    closeMath();
     return out;
   }
 
@@ -1990,9 +2145,19 @@ SITE_CITE_JS = r"""// cslib-frontier client-side BibTeX citation generator and m
   }
 
   function makeKey(prefix, suffix) {
+    const transliterate = (s) => {
+      let out = "";
+      for (const ch of String(s || "")) {
+        out += Object.prototype.hasOwnProperty.call(KEY_TRANSLITERATE, ch)
+          ? KEY_TRANSLITERATE[ch]
+          : ch;
+      }
+      return out;
+    };
     const clean = (s) =>
-      String(s || "")
+      transliterate(s)
         .normalize("NFKD")
+        .replace(/\u0304/g, "_bar_")
         .replace(/[\u0300-\u036f]/g, "")
         .replace(/[^A-Za-z0-9]+/g, "_")
         .replace(/^_+|_+$/g, "")
@@ -2361,7 +2526,8 @@ SITE_CITE_JS = r"""// cslib-frontier client-side BibTeX citation generator and m
 
     codeEl.textContent = curBibtex;
     const shaRef = /^[0-9a-f]{7,40}$/i.test(String(meta.sha || "")) ? meta.sha : "main";
-    const repoBase = String(meta.repoUrl || DEFAULT_META.repoUrl).replace(/\/+$/, "");
+    const rawRepo = String(meta.repoUrl || "").trim();
+    const repoBase = (/^https?:\/\//i.test(rawRepo) ? rawRepo : DEFAULT_META.repoUrl).replace(/\/+$/, "");
     cffLinkEl.href = repoBase + "/blob/" + shaRef + "/CITATION.cff";
   }
 

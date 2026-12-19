@@ -522,13 +522,16 @@ def check_citation_cff(root=None):
         elif current_key is not None:
             top_blocks[current_key].append(line)
 
+    def has_nonempty_scalar(key):
+        val = top_scalars.get(key, "")
+        if val and not re.fullmatch(r"[|>](?:[+-]\d*|\d+[+-]?)?", val):
+            return True
+        return any(l.strip() for l in top_blocks.get(key, ()))
+
     for key in CFF_REQUIRED_KEYS:
         require(key in top_scalars, f"CITATION.cff is missing required key: {key}")
-    require(bool(top_scalars["title"]), "CITATION.cff title must be non-empty")
-    require(
-        bool(top_scalars["message"]) or any(l.strip() for l in top_blocks["message"]),
-        "CITATION.cff message must be non-empty",
-    )
+    require(has_nonempty_scalar("title"), "CITATION.cff title must be non-empty")
+    require(has_nonempty_scalar("message"), "CITATION.cff message must be non-empty")
     for key, expected in CFF_EXPECTED_SCALARS.items():
         require(
             top_scalars.get(key) == expected,
@@ -552,6 +555,12 @@ def check_citation_cff(root=None):
     except Exception as exc:  # pragma: no cover - defensive YAML syntax guard
         raise ValueError(f"CITATION.cff failed YAML parsing: {exc}") from exc
     require(isinstance(parsed, dict), "CITATION.cff must parse to a YAML mapping")
+    for key in ("title", "message"):
+        val = parsed.get(key)
+        require(
+            isinstance(val, str) and bool(val.strip()),
+            f"CITATION.cff {key} must parse to a non-empty string",
+        )
     for key, expected in CFF_EXPECTED_SCALARS.items():
         require(
             str(parsed.get(key, "")) == expected,

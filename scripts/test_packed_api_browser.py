@@ -249,6 +249,59 @@ class PackedApiPageBrowserTests(unittest.TestCase):
         self.page.locator(".csf-cite-close").click()
         self.assertEqual(self.errors, [])
 
+    def test_bibtex_escaping_and_citekey_distinctness(self):
+        self.open(self.url)
+        self.page.locator(".internal_nav [data-csf-open-cite]").click()
+        self.page.wait_for_function("Boolean(window.__csfCite)")
+        self.page.locator(".csf-cite-close").click()
+
+        escaped = self.page.evaluate(
+            """() => {
+              const e = window.__csfCite.escapeBibTeX;
+              return {
+                fourierL: e("fourierCoeff\\u2097"),
+                innerL: e("inner\\u2097_nondegenerate"),
+                sigmaKP: e("\\u03a3\\u2096\\u1d56"),
+                blocks22: e("permanent_toBlocks\\u2082\\u2082_rootedMul"),
+                blk12: e("blk\\u2081\\u2082"),
+                sup12: e("x\\u00b9\\u00b2"),
+                altSubSupSub: e("x\\u2081\\u00b9\\u2082"),
+                vpBar: e("VP\\u0304"),
+                existsR: e("\\u2203\\u211d"),
+              };
+            }"""
+        )
+        self.assertEqual(escaped["fourierL"], "fourierCoeff$_l$")
+        self.assertEqual(escaped["innerL"], r"inner$_l$\_nondegenerate")
+        self.assertEqual(escaped["sigmaKP"], r"$\Sigma_k^p$")
+        self.assertEqual(escaped["blocks22"], r"permanent\_toBlocks$_{22}$\_rootedMul")
+        self.assertEqual(escaped["blk12"], "blk$_{12}$")
+        self.assertEqual(escaped["sup12"], "x$^{12}$")
+        self.assertEqual(escaped["altSubSupSub"], "x$_1^1{}_2$")
+        self.assertEqual(escaped["vpBar"], r"V\={P}")
+        self.assertEqual(escaped["existsR"], r"$\exists \mathbb{R}$")
+
+        key_groups = self.page.evaluate(
+            """() => {
+              const k = (s) => window.__csfCite.makeKey("cslib_frontier", s);
+              return {
+                ph: [k("class_\\u03a3\\u2082\\u1d56"), k("class_\\u03a0\\u2082\\u1d56"), k("class_\\u0394\\u2082\\u1d56")],
+                parity: [k("class_P"), k("class_\\u2295P")],
+                vp: [k("class_VP"), k("class_VP\\u0304")],
+                so: [k("class_SO"), k("class_SO\\u2203")],
+                analytical: [k("class_\\u03a3\\u2082\\u00b9"), k("class_\\u03a0\\u2082\\u00b9")],
+                relPH: k("class_\\u03a3\\u2082\\u1d56_vs_\\u03a0\\u2082\\u1d56"),
+                relParity: k("class_P_vs_\\u2295P"),
+              };
+            }"""
+        )
+        for group_name in ("ph", "parity", "vp", "so", "analytical"):
+            keys = key_groups[group_name]
+            self.assertEqual(len(set(keys)), len(keys), (group_name, keys))
+        self.assertEqual(key_groups["relPH"], "cslib_frontier_class_sigma_2p_vs_pi_2p")
+        self.assertEqual(key_groups["relParity"], "cslib_frontier_class_p_vs_parity_p")
+        self.assertEqual(self.errors, [])
+
 
 if __name__ == "__main__":
     unittest.main()

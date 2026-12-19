@@ -12,6 +12,7 @@ from pathlib import Path
 import re
 import shutil
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -1130,6 +1131,70 @@ class SiteShellTests(unittest.TestCase):
             for p in sorted(self.docs.rglob("*")) if p.is_file()
         }
         self.assertEqual(after, before)
+
+    def test_site_cite_js_bibtex_escaping_and_key_distinctness(self):
+        node = shutil.which("node")
+        gjs = shutil.which("gjs")
+        if not node and not gjs:
+            self.skipTest("neither node nor gjs is installed")
+
+        zoo_classes = sorted(load_class_inclusions_builder().CLASS_META.keys())
+        harness = (
+            "const window = {};\n"
+            "const document = { addEventListener() {} };\n"
+            + site_shell.SITE_CITE_JS
+            + "\nconst { escapeBibTeX, makeKey, buildBibTeX } = window.__csfCite;\n"
+            "function eq(actual, expected, label) {\n"
+            "  if (actual !== expected) {\n"
+            "    throw new Error(label + ': expected ' + JSON.stringify(expected) + ', got ' + JSON.stringify(actual));\n"
+            "  }\n"
+            "}\n"
+            'eq(escapeBibTeX("fourierCoeff\\u2097"), "fourierCoeff$_l$", "subscript l");\n'
+            'eq(escapeBibTeX("inner\\u2097_nondegenerate"), "inner$_l$\\\\_nondegenerate", "subscript l + underscore");\n'
+            'eq(escapeBibTeX("\\u03a3\\u2096\\u1d56"), "$\\\\Sigma_k^p$", "Sigma_k^p");\n'
+            'eq(escapeBibTeX("permanent_toBlocks\\u2082\\u2082_rootedMul"), "permanent\\\\_toBlocks$_{22}$\\\\_rootedMul", "multi-digit sub");\n'
+            'eq(escapeBibTeX("blk\\u2081\\u2082"), "blk$_{12}$", "blk12");\n'
+            'eq(escapeBibTeX("x\\u2084\\u2089"), "x$_{49}$", "x49");\n'
+            'eq(escapeBibTeX("x\\u00b9\\u00b2"), "x$^{12}$", "multi-digit sup");\n'
+            'eq(escapeBibTeX("x\\u2081\\u00b9\\u2082"), "x$_1^1{}_2$", "alternating sub sup sub");\n'
+            'eq(escapeBibTeX("VP\\u0304"), "V\\\\={P}", "VP bar");\n'
+            'eq(escapeBibTeX("\\u2203\\u211d"), "$\\\\exists \\\\mathbb{R}$", "exists R");\n'
+            'eq(escapeBibTeX("\\u03a3\\u2082\\u1d56 \\u2286 \\u03a0\\u2082\\u1d56"), "$\\\\Sigma_2^p$ $\\\\subseteq$ $\\\\Pi_2^p$", "relation");\n'
+            'eq(makeKey("cslib_frontier", "class_\\u03a3\\u2082\\u1d56"), "cslib_frontier_class_sigma_2p", "Sigma2p key");\n'
+            'eq(makeKey("cslib_frontier", "class_\\u03a0\\u2082\\u1d56"), "cslib_frontier_class_pi_2p", "Pi2p key");\n'
+            'eq(makeKey("cslib_frontier", "class_\\u0394\\u2082\\u1d56"), "cslib_frontier_class_delta_2p", "Delta2p key");\n'
+            'eq(makeKey("cslib_frontier", "class_P"), "cslib_frontier_class_p", "P key");\n'
+            'eq(makeKey("cslib_frontier", "class_\\u2295P"), "cslib_frontier_class_parity_p", "ParityP key");\n'
+            'eq(makeKey("cslib_frontier", "class_VP"), "cslib_frontier_class_vp", "VP key");\n'
+            'eq(makeKey("cslib_frontier", "class_VP\\u0304"), "cslib_frontier_class_vp_bar", "VP bar key");\n'
+            'eq(makeKey("cslib_frontier", "class_SO"), "cslib_frontier_class_so", "SO key");\n'
+            'eq(makeKey("cslib_frontier", "class_SO\\u2203"), "cslib_frontier_class_so_exists", "SO exists key");\n'
+            'eq(makeKey("cslib_frontier", "class_\\u03a3\\u2082\\u00b9"), "cslib_frontier_class_sigma_21", "Sigma21 key");\n'
+            'eq(makeKey("cslib_frontier", "class_\\u03a0\\u2082\\u00b9"), "cslib_frontier_class_pi_21", "Pi21 key");\n'
+            'eq(makeKey("cslib_frontier", "class_\\u03a3\\u2082\\u1d56_vs_\\u03a0\\u2082\\u1d56"), "cslib_frontier_class_sigma_2p_vs_pi_2p", "relation key");\n'
+            'eq(makeKey("cslib_frontier", "class_P_vs_\\u2295P"), "cslib_frontier_class_p_vs_parity_p", "P vs ParityP key");\n'
+            'if (makeKey("cslib_frontier", "fourierCoeff\\u2097") === makeKey("cslib_frontier", "fourierCoeff\\u2096")) {\n'
+            '  throw new Error("fourierCoeff_l collided with fourierCoeff_k");\n'
+            "}\n"
+            f"const zooClasses = {json.dumps(zoo_classes)};\n"
+            "const seen = new Map();\n"
+            "for (const cls of zooClasses) {\n"
+            '  const k = makeKey("cslib_frontier", "class_" + cls);\n'
+            '  if (seen.has(k)) throw new Error("zoo citekey collision: " + cls + " vs " + seen.get(k) + " -> " + k);\n'
+            "  seen.set(k, cls);\n"
+            "}\n"
+            'const bib = buildBibTeX({ key: makeKey("cslib_frontier", "permanent_toBlocks\\u2082\\u2082_rootedMul"), title: "permanent_toBlocks\\u2082\\u2082_rootedMul (cslib-frontier)", url: "https://www.cslib.io/cslib-frontier/" }, {});\n'
+            'if (!bib.includes("permanent\\\\_toBlocks$_{22}$\\\\_rootedMul")) throw new Error("bad bib: " + bib);\n'
+        )
+        with tempfile.NamedTemporaryFile("w", suffix=".js", encoding="utf-8", delete=True) as tf:
+            tf.write(harness)
+            tf.flush()
+            if node:
+                proc = subprocess.run([node, tf.name], capture_output=True, text=True)
+                self.assertEqual(proc.returncode, 0, msg=proc.stderr or proc.stdout)
+            if gjs:
+                proc = subprocess.run([gjs, tf.name], capture_output=True, text=True)
+                self.assertEqual(proc.returncode, 0, msg=proc.stderr or proc.stdout)
 
 
 if __name__ == "__main__":

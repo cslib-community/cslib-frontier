@@ -5,6 +5,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import sqlite3
 import subprocess
 import sys
@@ -1898,6 +1899,20 @@ class CheckConfigTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(ValueError, "leanprover/cslib"):
             self.check()
+
+        # Empty folded block scalar (`message: >-` with no indented lines) is rejected in both paths.
+        empty_msg = re.sub(
+            r"(?ms)^message: >-\n(?:  [^\n]*\n)+",
+            "message: >-\n",
+            valid_text,
+        )
+        self.assertNotEqual(empty_msg, valid_text)
+        cff.write_text(empty_msg, encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "message"):
+            self.check()
+        with patch.dict(sys.modules, {"yaml": None}):
+            with self.assertRaisesRegex(ValueError, "message"):
+                self.check()
 
         # Restoring valid CFF passes again.
         cff.write_text(valid_text, encoding="utf-8")
