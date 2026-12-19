@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Kolmogorov.KtNonBlackBox.TrinomialRothRuckenstein.BivWord
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Foundations.Data.List.FlatMapRange
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
@@ -20,7 +21,7 @@ import Mathlib.Data.List.GetD
 
 Privately imported proof bridge establishing algebraic equivalence, word-width/length bounds, and
 `ComputableInPolyTime` certificates for `stripXWord`, `shiftYWord`, `rrStepWord`, `rrLevelsWord`,
-and `rrRootsWord`, together with the range-fold list helper shared with `SudanBox`.
+and `rrRootsWord`.
 -/
 
 public section
@@ -30,46 +31,7 @@ namespace Cslib.Kolmogorov.KtNonBlackBox.Internal
 open Cslib Cslib.Code.RothRuckenstein Cslib.Kolmogorov.KtNonBlackBox
 open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime
 
-/-! ### 1. Shared list-fold and word-masking helpers -/
-
-/-- Filtering append-fold over a list equals `init ++ (l.filter p).map f`. -/
-theorem foldl_snoc_ite {α β : Type*} (l : List α) (p : α → Bool) (f : α → β) (init : List β) :
-    l.foldl (fun acc x => if p x then acc ++ [f x] else acc) init =
-      init ++ (l.filter p).map f := by
-  induction l generalizing init with
-  | nil => simp
-  | cons a l ih =>
-    simp only [List.foldl_cons, List.filter_cons]
-    cases p a
-    · simp [ih]
-    · simp [ih, List.append_assoc]
-
-/-- Flattened `n * k` div/mod filtering fold equals a nested `flatMap`/`filter`/`map`. -/
-theorem foldl_range_mul_eq {γ : Type*} (n k : ℕ) (p : ℕ → ℕ → Bool)
-    (f : ℕ → ℕ → γ) (init : List γ) :
-    (List.range (n * k)).foldl
-        (fun acc idx => if p (idx / k) (idx % k) then acc ++ [f (idx / k) (idx % k)] else acc)
-        init =
-      init ++ (List.range n).flatMap (fun i =>
-        ((List.range k).filter fun j => p i j).map fun j => f i j) := by
-  rw [foldl_snoc_ite]
-  congr 1
-  induction n with
-  | zero => simp
-  | succ n ih =>
-    rw [Nat.succ_mul, List.range_add, List.filter_append, List.map_append, ih,
-      List.range_succ, List.flatMap_append, List.flatMap_singleton, List.filter_map, List.map_map]
-    congr 1
-    have hdiv (j : ℕ) (hj : j < k) : (n * k + j) / k = n := by
-      rw [Nat.mul_comm, Nat.mul_add_div (Nat.zero_lt_of_lt hj), Nat.div_eq_of_lt hj, add_zero]
-    have hmod (j : ℕ) (hj : j < k) : (n * k + j) % k = j := by
-      rw [Nat.mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt hj]
-    rw [List.filter_congr (q := p n) fun j hj => by
-          have hj := List.mem_range.mp hj
-          simp only [Function.comp_def, hdiv j hj, hmod j hj]]
-    refine List.map_congr_left fun j hj => ?_
-    have hj := List.mem_range.mp (List.mem_filter.mp hj).1
-    simp only [Function.comp_def, hdiv j hj, hmod j hj]
+/-! ### 1. Word-masking and row-length helpers -/
 
 private theorem mask_lt (r_tr v : ℕ) : v &&& (2 ^ (2 * r_tr) - 1) < 2 ^ (2 * r_tr) :=
   Nat.and_two_pow_sub_one_eq_mod v (2 * r_tr) ▸ Nat.mod_lt v (Nat.two_pow_pos _)
@@ -105,15 +67,6 @@ private theorem computableInPolyTime_maxRowLen :
   exact hfold.of_enc_eq fun _ => rfl
 
 attribute [local fun_prop] computableInPolyTime_trinomialMul
-
-@[local fun_prop]
-private theorem polyTime_evalPolyGFWord' {γ : Type} {enc : γ ↪ List Bool}
-    {r α : γ → ℕ} {cs : γ → List ℕ}
-    (hr : ComputableInPolyTime r enc encUnary)
-    (hcs : ComputableInPolyTime cs enc (encList encNat))
-    (hα : ComputableInPolyTime α enc encNat) :
-    ComputableInPolyTime (fun x => evalPolyGFWord (r x) (cs x) (α x)) enc encNat :=
-  computableInPolyTime_evalPolyGFWord.comp (g := fun x => ((r x, α x), cs x)) (by polytime)
 
 /-! ### 2. Algebraic lift of rows and bivariate coefficient tables -/
 
@@ -169,16 +122,29 @@ private theorem natDegree_polyOfBivWord_le (t : ℕ) (Q : List (List ℕ)) :
   refine Polynomial.natDegree_le_iff_coeff_eq_zero.mpr fun j hj => ?_
   rw [coeff_polyOfBivWord, List.getD_eq_default _ _ hj.le, polyOfRowWord_nil]
 
-private theorem evalPolyGFWord_polyOfRowWord (t : ℕ) {row : List ℕ} (hrow : RowBounded (3 ^ t) row)
-    (α : TrinomialField t) :
+private theorem evalPolyGFWord_polyOfRowWord (t : ℕ) (row : List ℕ) (α : TrinomialField t) :
     evalPolyGFWord (3 ^ t) row (TrinomialField.equivFin t α).val =
       (TrinomialField.equivFin t ((polyOfRowWord t row).eval α)).val := by
+  have hfold (l : List ℕ) (acc : ℕ) :
+      (l.map fun v => v &&& (2 ^ (2 * 3 ^ t) - 1)).foldl
+        (fun a c => gfAddWord (c &&& (2 ^ (2 * 3 ^ t) - 1))
+          (trinomialMul (3 ^ t) (TrinomialField.equivFin t α).val a)) acc =
+      l.foldl
+        (fun a c => gfAddWord (c &&& (2 ^ (2 * 3 ^ t) - 1))
+          (trinomialMul (3 ^ t) (TrinomialField.equivFin t α).val a)) acc := by
+    rw [List.foldl_map]
+    congr 1
+    funext a c
+    simp only [Nat.and_two_pow_sub_one_eq_mod, Nat.mod_mod]
   have hmap :
-      (row.map (fieldOfWord t)).map (fun c => (TrinomialField.equivFin t c).val) = row := by
+      (row.map (fieldOfWord t)).map (fun c => (TrinomialField.equivFin t c).val) =
+        row.map fun v => v &&& (2 ^ (2 * 3 ^ t) - 1) := by
     rw [List.map_map]
-    exact (List.map_congr_left fun v hv => val_equivFin_fieldOfWord t (hrow v hv)).trans
-      (List.map_id _)
-  simpa only [polyOfRowWord, hmap] using evalPolyGFWord_equivFin t (row.map (fieldOfWord t)) α
+    refine List.map_congr_left fun v _ => ?_
+    simp only [Function.comp_def, fieldOfWord, Equiv.apply_symm_apply]
+  have hev := evalPolyGFWord_equivFin t (row.map (fieldOfWord t)) α
+  rw [hmap, evalPolyGFWord, ← List.map_reverse, hfold] at hev
+  exact hev
 
 /-- `polyOfRowWord t row = 0` iff `rowIsZeroWord (3 ^ t) row = true`. -/
 theorem polyOfRowWord_eq_zero_iff (t : ℕ) (row : List ℕ) :
@@ -217,21 +183,22 @@ private theorem polyOfBivWord_eq_zero_iff (t : ℕ) (Q : List (List ℕ)) :
       exact (polyOfRowWord_eq_zero_iff t _).mpr (h Q[j] (List.getElem_mem hj))
     · rw [List.getD_eq_default _ _ (Nat.le_of_not_lt hj), polyOfRowWord_nil]
 
-private theorem length_encList_row_le {r_tr W : ℕ} {row : List ℕ}
-    (hR : RowBounded r_tr row) (hW : row.length ≤ W) :
-    (encList encNat row).length ≤ W * (4 * r_tr + 1) := by
-  have hsz := length_encList_le encNat row (b := 2 * r_tr) fun v hv => by
-    have hvs : v.size ≤ 2 * r_tr := Nat.size_le.2 (hR v hv)
-    simpa [encNat_apply, Nat.size_eq_bits_len] using hvs
-  exact (show (encList encNat row).length ≤ row.length * (4 * r_tr + 1) by
-    simpa [show 2 * (2 * r_tr) + 1 = 4 * r_tr + 1 by omega] using hsz).trans
-    (Nat.mul_le_mul_right _ hW)
+private theorem encNat_length_le_of_lt {r_tr v : ℕ} (hv : v < 2 ^ (2 * r_tr)) :
+    (encNat v).length ≤ 2 * r_tr := by
+  have hvs : v.size ≤ 2 * r_tr := Nat.size_le.2 hv
+  simpa [encNat_apply, Nat.size_eq_bits_len] using hvs
 
-private theorem length_encList_biv_le {r_tr L W : ℕ} {Q : List (List ℕ)}
-    (hB : BivBounded r_tr Q) (hL : Q.length ≤ L) (hW : maxRowLen Q ≤ W) :
-    (encList (encList encNat) Q).length ≤ L * (2 * (W * (4 * r_tr + 1)) + 1) :=
-  (length_encList_le (encList encNat) Q (b := W * (4 * r_tr + 1)) fun row hrow =>
-    length_encList_row_le (hB row hrow) ((le_maxRowLen_of_mem hrow).trans hW)).trans
+private theorem length_encList_row_le_of_word {B W : ℕ} {row : List ℕ}
+    (hR : ∀ v ∈ row, (encNat v).length ≤ B) (hW : row.length ≤ W) :
+    (encList encNat row).length ≤ W * (2 * B + 1) :=
+  (length_encList_le encNat row hR).trans (Nat.mul_le_mul_right _ hW)
+
+private theorem length_encList_biv_le_of_word {B L W : ℕ} {Q : List (List ℕ)}
+    (hB : ∀ row ∈ Q, ∀ v ∈ row, (encNat v).length ≤ B)
+    (hL : Q.length ≤ L) (hW : maxRowLen Q ≤ W) :
+    (encList (encList encNat) Q).length ≤ L * (2 * (W * (2 * B + 1)) + 1) :=
+  (length_encList_le (encList encNat) Q (b := W * (2 * B + 1)) fun row hrow =>
+    length_encList_row_le_of_word (hB row hrow) ((le_maxRowLen_of_mem hrow).trans hW)).trans
     (Nat.mul_le_mul_right _ hL)
 
 @[local fun_prop]
@@ -251,14 +218,6 @@ private theorem computableInPolyTime_bivIsZeroWord {γ : Type} {enc : γ ↪ Lis
   polytime [bivIsZeroWord]
 
 /-! ### 3. `evalZeroPolyWord`, `xValWord`, and `stripXWord` -/
-
-private theorem rowBounded_evalZeroPolyWord {r_tr : ℕ} {Q : List (List ℕ)}
-    (hQ : BivBounded r_tr Q) : RowBounded r_tr (evalZeroPolyWord Q) := by
-  intro v hv
-  obtain ⟨row, hrow, rfl⟩ := List.mem_map.mp hv
-  cases row with
-  | nil => exact Nat.two_pow_pos _
-  | cons a _ => exact hQ _ hrow a List.mem_cons_self
 
 private theorem evalZeroPolyWord_equiv (t : ℕ) (Q : List (List ℕ)) :
     polyOfRowWord t (evalZeroPolyWord Q) = evalZeroPoly (polyOfBivWord t Q) := by
@@ -305,23 +264,6 @@ private theorem maxRowLen_stripXWord_le (r_tr : ℕ) (Q : List (List ℕ)) :
     obtain ⟨row', hrow', rfl⟩ := List.mem_map.mp hrow
     exact List.length_drop.trans_le ((Nat.sub_le _ _).trans (le_maxRowLen_of_mem hrow'))
 
-private theorem coeff_coeff_stripX_eq {F : Type*} [Field F] (Q : Polynomial (Polynomial F))
-    (j i : ℕ) :
-    ((stripX Q).coeff j).coeff i = (Q.coeff j).coeff (i + xVal Q) := by
-  have h := congrArg (fun R : Polynomial (Polynomial F) => (R.coeff j).coeff (i + xVal Q))
-    (C_X_pow_mul_stripX Q)
-  rw [Polynomial.coeff_C_mul, Polynomial.coeff_X_pow_mul', ite_eq_left (Nat.le_add_left _ _),
-    Nat.add_sub_cancel] at h
-  exact h
-
-private theorem coeff_coeff_eq_zero_of_lt_xVal_eq {F : Type*} [Field F]
-    (Q : Polynomial (Polynomial F)) (j : ℕ) {i : ℕ} (hi : i < xVal Q) :
-    (Q.coeff j).coeff i = 0 := by
-  have h := congrArg (fun R : Polynomial (Polynomial F) => (R.coeff j).coeff i)
-    (C_X_pow_mul_stripX Q)
-  rw [Polynomial.coeff_C_mul, Polynomial.coeff_X_pow_mul', ite_eq_right (not_le.mpr hi)] at h
-  exact h.symm
-
 private theorem xValWord_eq_xVal (t : ℕ) {Q : List (List ℕ)}
     (hne : bivIsZeroWord (3 ^ t) Q = false) :
     xValWord (3 ^ t) Q = xVal (polyOfBivWord t Q) := by
@@ -350,7 +292,7 @@ private theorem xValWord_eq_xVal (t : ℕ) {Q : List (List ℕ)}
     push Not at hall
     apply evalZeroPoly_stripX_ne_zero hPne
     ext j
-    rw [coeff_evalZeroPoly, coeff_coeff_stripX_eq, zero_add, Polynomial.coeff_zero]
+    rw [coeff_evalZeroPoly, coeff_coeff_stripX, zero_add, Polynomial.coeff_zero]
     exact hall j
   obtain ⟨j0, hj0⟩ := hex_x
   have hx_lt_W : xVal P < maxRowLen Q := by
@@ -366,21 +308,11 @@ private theorem xValWord_eq_xVal (t : ℕ) {Q : List (List ℕ)}
     (decide_eq_true ((hany_iff (xVal P)).mpr ⟨j0, hj0⟩))
     fun i hi => decide_eq_false fun h => by
       obtain ⟨j, hj⟩ := (hany_iff i).mp h
-      exact hj (coeff_coeff_eq_zero_of_lt_xVal_eq P j hi)
+      exact hj (coeff_coeff_eq_zero_of_lt_xVal j hi)
 
 private theorem getD_drop_zero (row : List ℕ) (k i : ℕ) :
     (row.drop k).getD i 0 = row.getD (i + k) 0 := by
-  by_cases hi : i < row.length - k
-  · have hi' : i < (row.drop k).length := by
-      rw [List.length_drop]
-      exact hi
-    rw [List.getD_eq_getElem _ _ hi', List.getElem_drop, List.getD_eq_getElem _ _ (by omega)]
-    congr 1
-    exact Nat.add_comm k i
-  · have hge : (row.drop k).length ≤ i := by
-      rw [List.length_drop]
-      omega
-    rw [List.getD_eq_default _ _ hge, List.getD_eq_default _ _ (by omega)]
+  simp only [List.getD_eq_getElem?_getD, List.getElem?_drop, Nat.add_comm]
 
 private theorem stripXWord_equiv (t : ℕ) (Q : List (List ℕ)) :
     polyOfBivWord t (stripXWord (3 ^ t) Q) = stripX (polyOfBivWord t Q) := by
@@ -389,12 +321,12 @@ private theorem stripXWord_equiv (t : ℕ) (Q : List (List ℕ)) :
   · simp only [hz, ite_true, polyOfBivWord_nil]
     rw [(polyOfBivWord_eq_zero_iff t Q).mpr hz]
     ext j i
-    simp [coeff_coeff_stripX_eq]
+    simp [coeff_coeff_stripX]
   · have hfalse : bivIsZeroWord (3 ^ t) Q = false := Bool.eq_false_iff.mpr hz
     simp only [hfalse, Bool.false_eq_true, ite_false]
     rw [xValWord_eq_xVal t hfalse]
     ext j i
-    rw [coeff_coeff_stripX_eq, coeff_polyOfBivWord, coeff_polyOfBivWord, coeff_polyOfRowWord,
+    rw [coeff_coeff_stripX, coeff_polyOfBivWord, coeff_polyOfBivWord, coeff_polyOfRowWord,
       coeff_polyOfRowWord]
     have hmap : (Q.map fun row => row.drop (xVal (polyOfBivWord t Q))).getD j [] =
         (Q.getD j []).drop (xVal (polyOfBivWord t Q)) := by
@@ -648,11 +580,13 @@ private theorem computableInPolyTime_shiftYWord :
       simp only [List.length_append, List.length_singleton]
       omega)
     (size := fun p =>
-      p.1.2.length * (2 * ((maxRowLen p.1.2 + p.1.2.length) * (4 * p.1.1 + 1)) + 1))
+      p.1.2.length * (2 * ((maxRowLen p.1.2 + p.1.2.length) * (2 * (2 * p.1.1) + 1)) + 1))
     (by growth_poly)
     (fun p l st hpref hinv => by
       have hlen_l : l.length ≤ p.1.2.length := by simpa using hpref.length_le
-      exact length_encList_biv_le hinv.1 (hinv.2.1 ▸ hlen_l)
+      exact length_encList_biv_le_of_word
+        (fun row hrow v hv => encNat_length_le_of_lt (hinv.1 row hrow v hv))
+        (hinv.2.1 ▸ hlen_l)
         (hinv.2.2.trans (Nat.add_le_add_left hlen_l _)))).1
   exact hfold.of_enc_eq fun _ => rfl
 
@@ -667,7 +601,7 @@ private theorem rrStepWord_eq_flatMap (r_tr Qsize : ℕ)
             fun β =>
               let mβ := β &&& (2 ^ (2 * r_tr) - 1)
               (p.1 ++ [mβ], stripXWord r_tr (shiftYWord r_tr p.2 mβ)) := by
-  have h1 := foldl_range_mul_eq L.length Qsize
+  have h1 := Cslib.ForMathlib.List.foldl_range_mul_eq L.length Qsize
     (fun i β =>
       evalPolyGFWord r_tr (evalZeroPolyWord (L.getD i ([], [])).2)
         (β &&& (2 ^ (2 * r_tr) - 1)) == 0)
@@ -682,8 +616,8 @@ private theorem rrStepWord_eq_flatMap (r_tr Qsize : ℕ)
   conv_rhs => rw [hof, List.flatMap_map]
   simpa only [rrStepWord, List.nil_append] using h1
 
-private theorem evalPolyGFWord_evalZeroPolyWord_beq_zero_iff (t : ℕ) {Q : List (List ℕ)}
-    (hQ : BivBounded (3 ^ t) Q) {β : ℕ} (hβ : β < 2 ^ (2 * 3 ^ t)) :
+private theorem evalPolyGFWord_evalZeroPolyWord_beq_zero_iff (t : ℕ) (Q : List (List ℕ))
+    {β : ℕ} (hβ : β < 2 ^ (2 * 3 ^ t)) :
     (evalPolyGFWord (3 ^ t) (evalZeroPolyWord Q) (β &&& (2 ^ (2 * 3 ^ t) - 1)) == 0) = true ↔
       (evalZeroPoly (polyOfBivWord t Q)).eval (fieldOfWord t β) = 0 := by
   rw [mask_eq_of_lt hβ, beq_iff_eq]
@@ -691,7 +625,7 @@ private theorem evalPolyGFWord_evalZeroPolyWord_beq_zero_iff (t : ℕ) {Q : List
       (TrinomialField.equivFin t
         ((evalZeroPoly (polyOfBivWord t Q)).eval (fieldOfWord t β))).val := by
     conv_lhs => rw [← val_equivFin_fieldOfWord t hβ]
-    rw [evalPolyGFWord_polyOfRowWord t (rowBounded_evalZeroPolyWord hQ), evalZeroPolyWord_equiv]
+    rw [evalPolyGFWord_polyOfRowWord t, evalZeroPolyWord_equiv]
   rw [hev]
   exact ⟨fun h0 =>
       (TrinomialField.equivFin t).injective (Fin.ext (by rw [h0, equivFin_zero_trinomial])),
@@ -706,11 +640,11 @@ private theorem polyOfBivWord_stripXWord_shiftYWord (t : ℕ) (Q : List (List �
   conv_lhs => rw [← val_equivFin_fieldOfWord t hβ]
   rw [shiftYWord_equiv]
 
-private theorem rrLevelsWord_rowBounds (r_tr Qsize : ℕ) (Q : List (List ℕ)) (s : ℕ)
-    (hQ : BivBounded r_tr Q) :
+private theorem rrLevelsWord_rowBounds (r_tr Qsize : ℕ) (Q : List (List ℕ)) (s : ℕ) :
     ∀ p ∈ rrLevelsWord r_tr Qsize s Q,
       RowBounded r_tr p.1 ∧
-      BivBounded r_tr p.2 ∧
+      (∀ row ∈ p.2, ∀ v ∈ row,
+        (encNat v).length ≤ 2 * r_tr + (encList (encList encNat) Q).length) ∧
       p.1.length = s ∧
       p.2.length ≤ Q.length ∧
       maxRowLen p.2 ≤ maxRowLen Q + s * Q.length := by
@@ -722,15 +656,26 @@ private theorem rrLevelsWord_rowBounds (r_tr Qsize : ℕ) (Q : List (List ℕ)) 
     · simp [hz] at hp
     · simp only [hz, Bool.false_eq_true, ite_false, List.mem_singleton] at hp
       subst hp
-      exact ⟨fun _ h => absurd h List.not_mem_nil, bivBounded_stripXWord hQ, rfl,
+      refine ⟨fun _ h => absurd h List.not_mem_nil, fun row hrow v hv => ?_, rfl,
         length_stripXWord_le r_tr Q, (maxRowLen_stripXWord_le r_tr Q).trans (by simp)⟩
+      rw [stripXWord, ite_eq_right hz] at hrow
+      obtain ⟨row', hrow', rfl⟩ := List.mem_map.mp hrow
+      exact (SizedListEncoding.length_elem_le (encA := encNat) (encL := encList encNat) row' v
+          (List.mem_of_mem_drop hv)).trans
+        ((SizedListEncoding.length_elem_le (encA := encList encNat)
+          (encL := encList (encList encNat)) Q row' hrow').trans (Nat.le_add_left _ _))
   | succ s ih =>
     intro p hp
     rw [rrLevelsWord, Function.iterate_succ_apply', ← rrLevelsWord, rrStepWord_eq_flatMap] at hp
     simp only [List.mem_flatMap, List.mem_map, List.mem_filter, List.mem_range] at hp
     obtain ⟨q, hq, β, _, rfl⟩ := hp
-    obtain ⟨hq1, hq2, hq1_len, hq2_len, hq2_cols⟩ := ih q hq
-    refine ⟨fun v hv => ?_, bivBounded_stripXWord (bivBounded_shiftYWord _ _ _), by simp [hq1_len],
+    obtain ⟨hq1, _, hq1_len, hq2_len, hq2_cols⟩ := ih q hq
+    refine ⟨fun v hv => ?_,
+      fun row hrow v hv =>
+        (encNat_length_le_of_lt
+          (bivBounded_stripXWord (bivBounded_shiftYWord _ _ _) row hrow v hv)).trans
+          (Nat.le_add_right _ _),
+      by simp [hq1_len],
       (length_stripXWord_le _ _).trans ((shiftYWord_bounds _ _ _).1.le.trans hq2_len), ?_⟩
     · rcases List.mem_append.mp hv with h1 | h2
       · exact hq1 v h1
@@ -743,8 +688,7 @@ private theorem rrLevelsWord_rowBounds (r_tr Qsize : ℕ) (Q : List (List ℕ)) 
       omega
 
 /-- Mapping `rrLevelsWord` through `fieldOfWord` and `polyOfBivWord` equals `rrLevels`. -/
-theorem rrLevelsWord_equiv (t : ℕ) {Q : List (List ℕ)} (hQ : BivBounded (3 ^ t) Q)
-    (s : ℕ) :
+theorem rrLevelsWord_equiv (t : ℕ) (Q : List (List ℕ)) (s : ℕ) :
     (rrLevelsWord (3 ^ t) (2 ^ (2 * 3 ^ t)) s Q).map
         (fun p => (p.1.map (fieldOfWord t), polyOfBivWord t p.2)) =
       rrLevels (enumTrinomialField t) (polyOfBivWord t Q) s := by
@@ -760,8 +704,7 @@ theorem rrLevelsWord_equiv (t : ℕ) {Q : List (List ℕ)} (hQ : BivBounded (3 ^
   | succ s ih =>
     rw [rrLevelsWord, Function.iterate_succ_apply', ← rrLevelsWord, rrStepWord_eq_flatMap,
       rrLevels_succ, ← ih, List.map_flatMap, List.flatMap_map]
-    refine List.flatMap_congr fun p hp => ?_
-    have hp_bd : BivBounded (3 ^ t) p.2 := (rrLevelsWord_rowBounds _ _ Q s hQ p hp).2.1
+    refine List.flatMap_congr fun p _ => ?_
     dsimp only [enumTrinomialField]
     rw [List.filter_map, List.map_map, List.map_map]
     refine congrArg (List.map _) (List.filter_congr fun β hβ => ?_) |>.trans
@@ -769,7 +712,7 @@ theorem rrLevelsWord_equiv (t : ℕ) {Q : List (List ℕ)} (hQ : BivBounded (3 ^
     · have hβ_lt : β < 2 ^ (2 * 3 ^ t) := List.mem_range.mp hβ
       dsimp only [Function.comp_def]
       rw [dite_eq_left hβ_lt, Bool.eq_iff_iff, decide_eq_true_eq,
-        evalPolyGFWord_evalZeroPolyWord_beq_zero_iff t hp_bd hβ_lt]
+        evalPolyGFWord_evalZeroPolyWord_beq_zero_iff t p.2 hβ_lt]
       simp only [fieldOfWord, mask_eq_of_lt hβ_lt]
     · have hβ_lt : β < 2 ^ (2 * 3 ^ t) := List.mem_range.mp (List.mem_filter.mp hβ).1
       dsimp only [Function.comp_def]
@@ -805,15 +748,14 @@ private theorem computableInPolyTime_rrLevelsWord {γ : Type} {encIn : γ ↪ Li
     (hQsize : ComputableInPolyTime Qsize encIn encUnary)
     (hk : ComputableInPolyTime k_rs encIn encUnary)
     (hQ : ComputableInPolyTime Q encIn (encList (encList encNat)))
-    (ht : ∀ a, ∃ t, r_tr a = 3 ^ t ∧ Qsize a = 2 ^ (2 * 3 ^ t))
-    (hBiv : ∀ a, BivBounded (r_tr a) (Q a)) :
+    (ht : ∀ a, ∃ t, r_tr a = 3 ^ t ∧ Qsize a = 2 ^ (2 * 3 ^ t)) :
     ComputableInPolyTime (fun a => rrLevelsWord (r_tr a) (Qsize a) (k_rs a) (Q a))
       encIn (encList (encProd (encList encNat) (encList (encList encNat)))) := by
   let encPairItem := encProd (encList encNat) (encList (encList encNat))
   let E : γ → ℕ := fun a => (encList (encList encNat) (Q a)).length
   let itemBound : γ → ℕ := fun a =>
-    2 * (k_rs a * (4 * r_tr a + 1)) +
-      (E a * (2 * ((E a + k_rs a * E a) * (4 * r_tr a + 1)) + 1)) + 2
+    2 * (k_rs a * (2 * (2 * r_tr a) + 1)) +
+      (E a * (2 * ((E a + k_rs a * E a) * (2 * (2 * r_tr a + E a) + 1)) + 1)) + 2
   have hiter := (iterateWith_spec (encIn := encIn) (encPar := encProd encUnary encUnary)
     (encState := encList encPairItem) (par := fun a => (r_tr a, Qsize a)) (count := k_rs)
     (init := fun a => if bivIsZeroWord (r_tr a) (Q a) then []
@@ -837,7 +779,7 @@ private theorem computableInPolyTime_rrLevelsWord {γ : Type} {encIn : γ ↪ Li
           rw [rrLevelsWord, Function.iterate_zero, id_eq]
           split_ifs <;> simp
         | succ i =>
-          have heq := congrArg List.length (rrLevelsWord_equiv t (ht_r ▸ hBiv a) (i + 1))
+          have heq := congrArg List.length (rrLevelsWord_equiv t (Q a) (i + 1))
           rw [List.length_map] at heq
           rw [heq]
           exact (length_rrLevels_le (nodup_enumTrinomialField t) (polyOfBivWord t (Q a))
@@ -848,30 +790,29 @@ private theorem computableInPolyTime_rrLevelsWord {γ : Type} {encIn : γ ↪ Li
       have hsz := length_encList_le encPairItem (rrLevelsWord (r_tr a) (Qsize a) i (Q a))
         (b := itemBound a) fun item hitem => by
           obtain ⟨h1, h2, h3, h4, h5⟩ :=
-            rrLevelsWord_rowBounds (r_tr a) (Qsize a) (Q a) i (hBiv a) item hitem
-          have hi1 : (encList encNat item.1).length ≤ k_rs a * (4 * r_tr a + 1) :=
-            length_encList_row_le h1 (h3 ▸ hi)
+            rrLevelsWord_rowBounds (r_tr a) (Qsize a) (Q a) i item hitem
+          have hi1 : (encList encNat item.1).length ≤ k_rs a * (2 * (2 * r_tr a) + 1) :=
+            length_encList_row_le_of_word (fun v hv => encNat_length_le_of_lt (h1 v hv)) (h3 ▸ hi)
           have hi2 : (encList (encList encNat) item.2).length ≤
-              E a * (2 * ((E a + k_rs a * E a) * (4 * r_tr a + 1)) + 1) :=
-            length_encList_biv_le h2 (h4.trans hN_len)
+              E a * (2 * ((E a + k_rs a * E a) * (2 * (2 * r_tr a + E a) + 1)) + 1) :=
+            length_encList_biv_le_of_word h2 (h4.trans hN_len)
               (h5.trans (Nat.add_le_add hM_len (Nat.mul_le_mul hi hN_len)))
           enc_len [encPairItem, itemBound]
       exact hsz.trans (Nat.mul_le_mul_right _ (hlen.trans (Nat.add_le_add_right hN_len 1))))).1
   exact hiter.of_enc_eq fun _ => rfl
 
-/-- Polynomial-time certificate for `rrRootsWord` when `(r_tr, Qsize) = (3 ^ t, 2 ^ (2 * 3 ^ t))`
-and `Q` satisfies `BivBounded`. -/
+/-- Polynomial-time certificate for `rrRootsWord` when
+`(r_tr, Qsize) = (3 ^ t, 2 ^ (2 * 3 ^ t))`. -/
 theorem computableInPolyTime_rrRootsWord {γ : Type} {encIn : γ ↪ List Bool}
     {r_tr Qsize k_rs : γ → ℕ} {Q : γ → List (List ℕ)}
     (hr : ComputableInPolyTime r_tr encIn encUnary)
     (hQsize : ComputableInPolyTime Qsize encIn encUnary)
     (hk : ComputableInPolyTime k_rs encIn encUnary)
     (hQ : ComputableInPolyTime Q encIn (encList (encList encNat)))
-    (ht : ∀ a, ∃ t, r_tr a = 3 ^ t ∧ Qsize a = 2 ^ (2 * 3 ^ t))
-    (hBiv : ∀ a, BivBounded (r_tr a) (Q a)) :
+    (ht : ∀ a, ∃ t, r_tr a = 3 ^ t ∧ Qsize a = 2 ^ (2 * 3 ^ t)) :
     ComputableInPolyTime (fun a => rrRootsWord (r_tr a) (Qsize a) (k_rs a) (Q a))
       encIn (encList (encList encNat)) := by
-  have hlev := computableInPolyTime_rrLevelsWord hr hQsize hk hQ ht hBiv
+  have hlev := computableInPolyTime_rrLevelsWord hr hQsize hk hQ ht
   polytime [rrRootsWord]
 
 end Cslib.Kolmogorov.KtNonBlackBox.Internal

@@ -65,15 +65,6 @@ open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime
 
 attribute [local fun_prop] computableInPolyTime_trinomialMul computableInPolyTime_hadamardDotWord
 
-@[local fun_prop]
-private theorem polyTime_evalPolyGFWord' {γ : Type} {enc : γ ↪ List Bool}
-    {r α : γ → ℕ} {cs : γ → List ℕ}
-    (hr : ComputableInPolyTime r enc encUnary)
-    (hcs : ComputableInPolyTime cs enc (encList encNat))
-    (hα : ComputableInPolyTime α enc encNat) :
-    ComputableInPolyTime (fun x => evalPolyGFWord (r x) (cs x) (α x)) enc encNat :=
-  computableInPolyTime_evalPolyGFWord.comp (g := fun x => ((r x, α x), cs x)) (by polytime)
-
 private theorem computableInPolyTime_hadamardAgreeWord :
     ComputableInPolyTime
       (fun p : ((ℕ × ℕ) × List Bool) × ℕ => hadamardAgreeWord p.1.1.1 p.1.1.2 p.1.2 p.2)
@@ -128,20 +119,6 @@ private theorem computableInPolyTime_sudanBoxBivWord :
       sudanBoxRowsWord p.1.1.1 p.1.1.2 p.1.2 p.2)) (by polytime)
   dsimp only [Function.comp_def] at hvec
   polytime [sudanBoxBivWord, bivOfBoxVecWord]
-
-private theorem bivBounded_sudanBoxBivWord (r_tr Qsize M : ℕ) (table : List Bool) :
-    BivBounded r_tr (sudanBoxBivWord r_tr Qsize M table) := by
-  intro row hrow v hv
-  dsimp only [sudanBoxBivWord, bivOfBoxVecWord] at hrow
-  obtain ⟨b, _, rfl⟩ := List.mem_map.mp hrow
-  obtain ⟨a, _, rfl⟩ := List.mem_map.mp hv
-  set vec := kernelVecWord r_tr (Qsize / (2 * M) * (4 * M ^ 3))
-    (sudanBoxRowsWord r_tr Qsize M table)
-  by_cases hlt : b * (Qsize / (2 * M)) + a < vec.length
-  · rw [List.getD_eq_getElem _ _ hlt]
-    exact kernelVecWord_lt _ (List.getElem_mem hlt)
-  · rw [List.getD_eq_default _ _ (Nat.le_of_not_lt hlt)]
-    exact Nat.two_pow_pos _
 
 /-- Word-level concatenated RS ∘ Hadamard codeword evaluation at `zBits`. -/
 def rsHadamardEncodeWord (r_tr k_rs : ℕ) (xBits zBits : List Bool) : Bool :=
@@ -231,7 +208,6 @@ theorem computableInPolyTime_rsHadamardDecodeWord {γ : Type} {encIn : γ ↪ Li
       (fun a => rsHadamardRootsWord (r_tr a) (Qsize a) (k_rs a) (M a) (table a))
       encIn (encList (encList encNat)) :=
     Internal.computableInPolyTime_rrRootsWord hr hQsize hk hbiv ht
-      fun a => bivBounded_sudanBoxBivWord (r_tr a) (Qsize a) (M a) (table a)
   exact computableInPolyTime_wordsToBits.comp
     (g := fun a => ((k_rs a, 2 * r_tr a),
       (rsHadamardRootsWord (r_tr a) (Qsize a) (k_rs a) (M a) (table a)).getD (k a) []))
@@ -467,7 +443,7 @@ private theorem exists_rsHadamardDecode_eq_of_agree {t k_rs M : ℕ}
   have hrr_eq : (rsHadamardRootsWord (3 ^ t) Qsize k_rs M table).map (List.map (fieldOfWord t)) =
       rrRoots (enumTrinomialField t) (sudanBoxInterpolant pts A_X B_Y) k_rs := by
     rw [rsHadamardRootsWord, rrRootsWord, rrRoots_eq, ← hQ_eq,
-      ← Internal.rrLevelsWord_equiv t (bivBounded_sudanBoxBivWord _ _ _ _) k_rs,
+      ← Internal.rrLevelsWord_equiv t _ k_rs,
       List.filter_map, List.map_map, List.map_map]
     congr 1
     refine List.filter_congr fun p _ => ?_

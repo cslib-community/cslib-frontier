@@ -11,8 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Kolmogorov.KtNonBlackBox.TrinomialWord
 public import CslibFrontier.Foundations.Data.BitString.Block
 public import CslibFrontier.Foundations.Data.Code.Hadamard
-import CslibFrontier.Computability.Kolmogorov.KtNonBlackBox.TrinomialRothRuckenstein.Internal.BivSolver
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Foundations.Data.List.FlatMapRange
 
 /-!
 # Inner Hadamard filtering and Sudan box setup over `Cslib.TrinomialField`
@@ -52,14 +52,6 @@ namespace Cslib.Kolmogorov.KtNonBlackBox
 open Cslib Cslib.Code.RothRuckenstein Cslib.BitString Finset
 open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime
 
-private theorem foldl_xor_comm (l : List Bool) (a : Bool) :
-    l.foldl xor a = xor a (l.foldl xor false) := by
-  induction l generalizing a with
-  | nil => simp
-  | cons x xs ih =>
-    rw [List.foldl_cons, ih (a ^^ x), List.foldl_cons, ih (false ^^ x),
-      Bool.false_xor, Bool.xor_assoc]
-
 private theorem foldl_xor_bits_eq (k m : ℕ) (hm : m < 2 ^ k) :
     m.bits.foldl xor false = ∑ i : Fin k, m.testBit i.val := by
   induction k generalizing m with
@@ -87,8 +79,8 @@ private theorem foldl_xor_bits_eq (k m : ℕ) (hm : m < 2 ^ k) :
         · simp only [hb, Nat.bit_val, Bool.toNat_false, mul_zero, add_zero] at hm1
           exact absurd hm1.symm hne
         · rfl
-      rw [hbits, List.foldl_cons, foldl_xor_comm, Bool.false_xor, ih (m / 2) hhalf,
-        Fin.sum_univ_succ]
+      rw [hbits, List.foldl_cons, Bool.false_xor, ← Bool.xor_false m.bodd,
+        List.foldl_hom (xor m.bodd) (Bool.xor_assoc m.bodd), ih (m / 2) hhalf, Fin.sum_univ_succ]
       simp_rw [Fin.val_zero, Fin.val_succ, Nat.testBit_zero, Nat.testBit_succ,
         Nat.mod_two_of_bodd]
       cases m.bodd <;> rfl
@@ -186,7 +178,7 @@ theorem rsHadamardInnerPointsWord_eq_flatMap (Qsize M : ℕ) (table : List Bool)
           decide ((M + 1) * Qsize ≤ 2 * M * hadamardAgreeWord Qsize α table y)).map fun y =>
             (α, y) := by
   simpa [rsHadamardInnerPointsWord, decide_eq_true_eq] using
-    Internal.foldl_range_mul_eq Qsize Qsize
+    Cslib.ForMathlib.List.foldl_range_mul_eq Qsize Qsize
       (fun α y => decide ((M + 1) * Qsize ≤ 2 * M * hadamardAgreeWord Qsize α table y))
       (fun α y => (α, y)) []
 
@@ -207,7 +199,7 @@ theorem length_rsHadamardInnerPointsWord_le (Qsize M : ℕ) (table : List Bool) 
           2 * M * hadamardAgreeWord Qsize (idx / Qsize) table (idx % Qsize))).map fun idx =>
         (idx / Qsize, idx % Qsize) := by
     simpa [rsHadamardInnerPointsWord, decide_eq_true_eq] using
-      Internal.foldl_snoc_ite (List.range (Qsize * Qsize))
+      Cslib.ForMathlib.List.foldl_snoc_ite (List.range (Qsize * Qsize))
         (fun idx => decide ((M + 1) * Qsize ≤
           2 * M * hadamardAgreeWord Qsize (idx / Qsize) table (idx % Qsize)))
         (fun idx => (idx / Qsize, idx % Qsize)) []
