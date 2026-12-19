@@ -216,7 +216,8 @@ register_result "prime-lwe-certified-search-to-decision" where
   review := .recorded
   scope := "Average-case prime-modulus LWE search-to-decision step via the certified uniform \
     strict-PPT word reduction reduceSearchToDecisionWord using coordinate shifts, secret \
-    rerandomization, approximate modular sampling, and empirical argmax selection. Concrete bound \
+    rerandomization, approximate modular sampling, and empirical argmax selection (under the \
+    library-novel PrimeSearchLWE / PrimeDecisionLWE assumptions). Concrete bound \
     searchToDecisionWord combines Hoeffding concentration with modular-sampling TV error."
 
 register_result "prime-lwe-worst-case-search-to-decision" where
@@ -225,25 +226,25 @@ register_result "prime-lwe-worst-case-search-to-decision" where
   sources := [
     { paper := Regev2009,
       theorem := "Lemmas 4.1 and 4.2 (classical prime-modulus step)",
-      locator := "Section 4, p. 30" }
+      locator := "Section 4, pp. 30–31" }
   ]
   theorems := [
     Cslib.Crypto.PrimeLWE.exists_worstCaseSearchSolver_of_not_primeDecisionLWE,
     Cslib.Crypto.PrimeLWE.primeDecisionLWE_of_worstCaseSearch
   ]
   review := .recorded
-  scope := "Classical prime-modulus search-to-decision step deriving PrimeDecisionLWE from \
-    worst-case-secret prime-modulus LWE search hardness (via Markov good-secret density, \
-    distinguisher amplification, and rerandomized certified strict-PPT word search solvers). Does \
-    not include Regev's quantum GapSVP/SIVP reduction."
+  scope := "Classical prime-modulus search-to-decision step deriving the library-novel \
+    PrimeDecisionLWE from worst-case-secret prime-modulus LWE search hardness (via Markov \
+    good-secret density, distinguisher amplification, and rerandomized certified strict-PPT word \
+    search solvers). Does not include Regev's quantum GapSVP/SIVP reduction."
 
 register_result "lwe-distributional-modulus-dimension-switching" where
   title := "Exact distributional modulus-dimension switching for continuous and rounded LWE"
   topic := "cryptography"
   sources := [
     { paper := Regev2009,
-      theorem := "Corollary 3.10",
-      locator := "Section 4" }
+      theorem := unverified,
+      locator := "Corollary 3.10 and Section 4 (background)" }
   ]
   theorems := [
     Cslib.Crypto.LWE.ModulusSwitch.tvDist_bind_switchMeasure_unif_le,
@@ -263,10 +264,12 @@ register_result "micciancio-peikert-gadget-trapdoor-inversion" where
   topic := "cryptography"
   sources := [
     { paper := MicciancioPeikert2012,
-      theorem := "Definition 5.2 and Algorithm 1",
+      theorem := "Definition 5.2, Algorithms 1–2, and Theorem 5.4 (deterministic part)",
       locator := "IACR ePrint 2011/501, Section 5" }
   ]
   theorems := [
+    Cslib.Crypto.LWE.Trapdoor.taggedMatrix_mul_trapdoorTransform,
+    Cslib.Crypto.LWE.Trapdoor.taggedMatrix_mulVec_invertSyndrome,
     Cslib.Crypto.LWE.Trapdoor.invertLWESecret_trapdoorLWE,
     Cslib.Crypto.LWE.Trapdoor.invertLWE_trapdoorLWE,
     Cslib.Crypto.LWE.Trapdoor.invertLWE_trapdoorLWE_of_norm_bound,
@@ -372,8 +375,9 @@ register_result "bfv-scale-invariant-rlwe-fhe" where
   review := .recorded
   scope := "Formalizes BFV over Negacyclic (ZMod q) d: rounded integer tensor multiplication and \
     unscaled relinearization correctness with closed-form ℓ_∞ noise bounds (decrypt_mul), \
-    single-ciphertext confidentiality from Module-LWE (oneTime_indistinguishable_of_moduleLWE), \
-    and relinearization-key one-time indistinguishability under circular security."
+    single-ciphertext fixed-two-message symmetric confidentiality (not full IND-CPA) from \
+    Module-LWE (oneTime_indistinguishable_of_moduleLWE), and relinearization-key one-time \
+    indistinguishability under the library-novel BFV.CircularSecure assumption."
 
 register_result "bgv-leveled-evaluation-and-confidentiality" where
   title := "BGV leveled homomorphic evaluation and fixed-message confidentiality"
@@ -390,6 +394,8 @@ register_result "bgv-leveled-evaluation-and-confidentiality" where
       locator := unverified }
   ]
   theorems := [
+    Cslib.Crypto.RLWE.BGV.modSwitch_correct,
+    Cslib.Crypto.RLWE.BGV.leveledEval_correct_of_chain,
     Cslib.Crypto.RLWE.BGV.fixedMessage_of_moduleLWE,
     Cslib.Crypto.RLWE.BGV.evalKey_fixedMessage_advantage_le,
     Cslib.Crypto.RLWE.BGV.evalKey_fixedMessage_of_circularSecure
@@ -397,8 +403,9 @@ register_result "bgv-leveled-evaluation-and-confidentiality" where
   review := .recorded
   scope := "Formalizes Ring-LWE BGV over Z_q[X]/(X^d + 1): residue-preserving modulus switching, \
     conditional L-level circuit evaluation correctness along a descending modulus chain, single-\
-    ciphertext fixed-message confidentiality from Module-LWE (fixedMessage_of_moduleLWE), and \
-    evaluation-key confidentiality under circular security."
+    ciphertext fixed-two-message symmetric confidentiality (not full IND-CPA) from Module-LWE \
+    (fixedMessage_of_moduleLWE), and evaluation-key confidentiality under the library-novel \
+    BGV.CircularSecure assumption."
 
 register_result "ckks-approximate-rlwe-fhe-and-bootstrapping" where
   title := "CKKS approximate Ring-LWE FHE, homomorphic-sine modular reduction, and confidentiality"
@@ -412,15 +419,17 @@ register_result "ckks-approximate-rlwe-fhe-and-bootstrapping" where
       locator := unverified }
   ]
   theorems := [
+    Cslib.Crypto.RLWE.CKKS.approx_eval_error_le,
     Cslib.Crypto.RLWE.CKKS.bootstrap_modReduce_error_le,
     Cslib.Crypto.RLWE.CKKS.oneTime_advantage_le,
     Cslib.Crypto.RLWE.CKKS.oneTime_indistinguishable_of_moduleLWE
   ]
   review := .recorded
   scope := "Formalizes CKKS approximate homomorphic encryption over Negacyclic (ZMod q) (2^m): \
-    leveled approximate evaluation bounds, homomorphic-sine double-angle modular-reduction \
-    bootstrapping error bound (bootstrap_modReduce_error_le), and single-ciphertext \
-    indistinguishability from Module-LWE (oneTime_indistinguishable_of_moduleLWE)."
+    leveled approximate evaluation error bounds (approx_eval_error_le), homomorphic-sine double-\
+    angle modular-reduction bootstrapping error bound (bootstrap_modReduce_error_le), and single-\
+    ciphertext fixed-two-message symmetric confidentiality (not full IND-CPA) from Module-LWE \
+    (oneTime_indistinguishable_of_moduleLWE)."
 
 register_result "tfhe-blind-rotation-and-programmable-bootstrapping" where
   title := "TFHE CMux blind rotation and programmable bootstrapping correctness"
@@ -492,7 +501,8 @@ register_result "lwr-key-homomorphic-rom-and-ggm-prf" where
   scope := "Proves LWR almost key-homomorphism (rounding discrepancy in {-1, 0, 1} mod p), \
     concrete and asymptotic ROM PRF security of F_s(x) = ⌊(p/q) · ⟨H(x), s⟩⌉ under \
     DecisionModuleLWRWith via a certified strict-PPT reduction, and standard-model GGM PRF \
-    security under fixed-matrix binary-secret LWR. BLMR '13 internal locators unverified."
+    security under the library-novel FixedMatrixBinaryLWR assumption. BLMR '13 internal locators \
+    unverified."
 
 register_result "bdlop-commitment-relaxed-binding-msis" where
   title := "BDLOP lattice commitment relaxed-opening binding reduction to Hermite Module-SIS"
