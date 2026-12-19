@@ -46,38 +46,54 @@ the pairwise `MtA` / committee multiplication layer in
      `shamirToAdditive`.
 2. **Presigning Non-Malleability & Naive-Presignature Malleability Witness:**
    - *Additive rerandomization* (`RerandPresignature`, `rerandPresignSign`,
-     `rerandPresignSign_correct`; [GrothShoup2022]): shifting `R' = R + τ • g` with
-     `δ'_i = δ_i + τ * γ_i` and `s_i = δ'⁻¹ * (γ_i * m' + r' * w_i)` verifies under `ecdsaVerify`
-     with no extra `MtA` rounds. *Multiplicative rerandomization* (`rerandGG20Presign`,
-     `rerandGG20Sign_correct`) shifts `R' = τ⁻¹ • R` directly on GG20 presignatures.
-   - *Committed presignature non-malleability* (`committedPresigMalleabilityGame`,
-     `advantage_committedPresigMalleability_eq_zero`): when each party commits to
-     `(Γ_i, δ_i • g)` in round 1 over a prime-order group (`g ≠ 0`), every rushing adversary fails
-     to alter the verified nonce point `R`, achieving `Game.advantage = 0`.
-   - *Ideal-hash rerandomization target unpredictability* (`rerandTargetGame`, `rerandRxTargetGame`,
-     `advantage_rerandTargetGame_le`, `advantage_rerandPointTargetGame_le`,
-     `advantage_rerandRxTargetGame_le`): under uniform ideal shift `τ ← U(ZMod q)` with `g ≠ 0`,
-     hitting any target set `T : Finset G` has `Game.advantage ≤ T.card / q` (`≤ 1 / q` for a
-     single point, and `≤ 2 / q` for any target `x`-coordinate under 2-to-1 EC symmetry).
+     `rerandPresignSign_correct`; algebraic threshold realization inspired by [GrothShoup2022] via
+     the Bar-Ilan–Beaver online inversion trick on `u * γ` and `γ * x`): shifting `R' = R + τ • g`
+     with `δ'_i = δ_i + τ * γ_i` and `s_i = δ'⁻¹ * (γ_i * m' + r' * w_i)` verifies under
+     `ecdsaVerify` with no extra `MtA` rounds. *Multiplicative rerandomization*
+     (`rerandGG20Presign`, `rerandGG20Sign_correct`) shifts `R' = τ⁻¹ • R` directly on GG20
+     presignatures.
+   - *Round-1 Pedersen commitment hiding and DLog-extraction binding* (`pedersenCommit`,
+     `pedersenRound1HidingGame`, `advantage_pedersenRound1Hiding_eq_zero`,
+     `advantage_pedersenRound1Hiding_eq_zero_of_card`, `pedersenExtractDLog`,
+     `dlog_of_pedersenCommit_equivocation`, `pedersenBindingGame`,
+     `pedersenOpeningEquivocationGame`): committing to each round-1 masking share `γ_i` as
+     `γ_i • g + r_i • h` hides honest round-1 inputs with `Game.advantage = 0` against a rushing
+     adversary when `g ∈ ⟨h⟩` (failing with `Game.advantage = 1` when `h = 0`), while any opening
+     equivocation yields an explicit discrete-log witness `d • g = h` (with `Game.advantage = 1`
+     equivocation witnesses under a known trapdoor `h = d • g`, broken `g = 0`, or broken `h = 0`).
+   - *Uniform-shift rerandomization target-hitting bound* (single-draw step after [GrothShoup2022];
+     `rerandTargetGame`, `rerandRxTargetGame`, `advantage_rerandTargetGame_le`,
+     `advantage_rerandPointTargetGame_le`, `advantage_rerandRxTargetGame_le`): for a single fresh
+     uniform shift `τ ← U(ZMod q)` with `g ≠ 0`, hitting any fixed target set `T : Finset G` has
+     `Game.advantage ≤ T.card / q` (`≤ 1 / q` for a single point, and `≤ 2 / q` for any fixed
+     target `x`-coordinate under 2-to-1 EC symmetry).
    - *Naive-presignature malleability witness* (`naivePresigMalleabilityGame`,
      `naiveGammaShiftOpening`, `naiveDeltaShiftOpening`,
      `advantage_naiveGammaShiftMalleability_eq_one`,
-     `advantage_naiveDeltaShiftMalleability_eq_one`): omitting round-1 consistency commitments lets
-     a rushing adversary controlling a single party `a ∈ S` shift `Γ_a` or `δ_a` to force an
+     `advantage_naiveDeltaShiftMalleability_eq_one`): omitting round-1/round-2 consistency checks
+     lets a rushing adversary controlling a single party `a ∈ S` shift `Γ_a` or `δ_a` to force an
      arbitrary target nonce point `R_target` (or arbitrary nonzero scalar multiple `c • R_hon`)
      with `Game.advantage = 1`.
 3. **Proactive Share Refresh Security Game (`proactiveRefresh`, `MobileAdvView`,
-   `proactiveRefreshGame`, `staleRefreshGame`, `staleRefreshKeyRecoveryGame`):**
-   - Each party `i ∈ S` deals zero-shares `z_{i,j}` summing to `0`, updating
-     `x'_j = x_j + ∑ i ∈ S, z_{i,j}` while preserving the secret key (`sum_proactiveRefresh`) and
-     ECDSA public key (`ecdsaPublicKey_proactiveRefresh`).
-   - For ANY mobile adversary corrupting strict subsets `C₁ ⊊ S` in epoch 1 and `C₂ ⊊ S` in
-     epoch 2—even when `C₁ ∪ C₂ = S` covers every party—a single honest party sampling a uniform
-     zero-sharing makes `MobileAdvView` exact uniform (`proactiveRefreshView_eq_uniform`) and
-     yields `Game.advantage (proactiveRefreshGame ... x₀ D) (proactiveRefreshGame ... x₁ D) = 0`
+   `proactiveRefreshSimView`, `proactiveRefreshGame`, `corruptDealerRecoverSk`,
+   `staleRefreshGame`, `staleRefreshKeyRecoveryGame`):**
+   - Formalizes `n`-of-`n` additive zero-sharing proactive refresh (as in
+     [CanettiGennaroGoldfederMakriyannisPeled2021], motivated by
+     [HerzbergJareckiKrawczykYung1995]) with static `zOther`: each party `i ∈ S` deals zero-shares
+     `z_{i,j}` summing to `0`, updating `x'_j = x_j + ∑ i ∈ S, z_{i,j}` while preserving the secret
+     key (`sum_proactiveRefresh`) and ECDSA public key (`ecdsaPublicKey_proactiveRefresh`).
+   - `MobileAdvView` captures epoch-1 shares `epoch1Shares` on `C₁`, transition-phase refresh
+     messages `refreshMsgs` received by `C₁ ∩ C₂`, optional full dealer leakage
+     `corruptDealerLeak` when `hRef ∈ C₁ ∩ C₂`, and epoch-2 shares `epoch2Shares` on `C₂`.
+   - For ANY mobile adversary corrupting strict subsets `C₁ ⊊ S` and `C₂ ⊊ S`—even when
+     `C₁ ∪ C₂ = S` covers every party—as long as `hRef ∈ S` satisfies `hRef ∉ C₁ ∩ C₂`, the real
+     view equals the secret-independent simulator `proactiveRefreshSimView`
+     (`proactiveRefreshView_eq_sim`), yielding
+     `Game.advantage (proactiveRefreshGame ... x₀ D) (proactiveRefreshGame ... x₁ D) = 0`
      (`advantage_proactiveRefreshGame_eq_zero`).
-   - When refresh is omitted (`z = 0`) and `S ⊆ C₁ ∪ C₂`, `staleRefreshRecoverSk` recovers `x`
-     exactly and achieves `Game.advantage = 1` in both distinguishing and key-recovery games
+   - When `hRef ∈ C₁ ∩ C₂` and `S ⊆ C₁ ∪ C₂`, `corruptDealerRecoverSk` recovers `x` with
+     `Game.advantage = 1` (`advantage_corruptRefreshDealer_eq_one`); when refresh is omitted
+     (`z = 0`) and `S ⊆ C₁ ∪ C₂`, `staleRefreshRecoverSk` recovers `x` with `Game.advantage = 1`
      (`advantage_staleRefreshDistinguish_eq_one`, `advantage_staleRefreshKeyRecovery_eq_one`).
 4. **Checked Presignature-Reuse Key-Recovery Attack Witness (`presigReuseRecoverInvNonce`,
    `presigReuseRecoverEffNonce`, `presigReuseRecoverSk`, `presigReuseKeyRecoveryGame`):**
@@ -110,16 +126,21 @@ scope of this module.
 * `Cslib.Crypto.Protocols.Threshold.ThresholdECDSA.RerandPresignature`,
   `Cslib.Crypto.Protocols.Threshold.ThresholdECDSA.rerandPresignSign`,
   `Cslib.Crypto.Protocols.Threshold.ThresholdECDSA.rerandGG20Presign`,
-  `Cslib.Crypto.Protocols.Threshold.ThresholdECDSA.PresigCommit`,
+  `Cslib.Crypto.Protocols.Threshold.ThresholdECDSA.pedersenCommit`,
+  `Cslib.Crypto.Protocols.Threshold.ThresholdECDSA.pedersenRound1HidingGame`,
+  `Cslib.Crypto.Protocols.Threshold.ThresholdECDSA.pedersenExtractDLog`,
+  `Cslib.Crypto.Protocols.Threshold.ThresholdECDSA.pedersenBindingGame`,
+  `Cslib.Crypto.Protocols.Threshold.ThresholdECDSA.pedersenOpeningEquivocationGame`,
   `Cslib.Crypto.Protocols.Threshold.ThresholdECDSA.PresigOpening`,
-  `Cslib.Crypto.Protocols.Threshold.ThresholdECDSA.committedPresigMalleabilityGame`,
   `Cslib.Crypto.Protocols.Threshold.ThresholdECDSA.rerandTargetGame`,
   `Cslib.Crypto.Protocols.Threshold.ThresholdECDSA.rerandRxTargetGame`,
   `Cslib.Crypto.Protocols.Threshold.ThresholdECDSA.naivePresigMalleabilityGame`: presignature
-  rerandomization and non-malleability / malleability games.
+  rerandomization, Pedersen round-1 commitments, and malleability games.
 * `Cslib.Crypto.Protocols.Threshold.ThresholdECDSA.proactiveRefresh`,
   `Cslib.Crypto.Protocols.Threshold.ThresholdECDSA.MobileAdvView`,
+  `Cslib.Crypto.Protocols.Threshold.ThresholdECDSA.proactiveRefreshSimView`,
   `Cslib.Crypto.Protocols.Threshold.ThresholdECDSA.proactiveRefreshGame`,
+  `Cslib.Crypto.Protocols.Threshold.ThresholdECDSA.corruptDealerRecoverSk`,
   `Cslib.Crypto.Protocols.Threshold.ThresholdECDSA.staleRefreshRecoverSk`,
   `Cslib.Crypto.Protocols.Threshold.ThresholdECDSA.staleRefreshGame`,
   `Cslib.Crypto.Protocols.Threshold.ThresholdECDSA.staleRefreshKeyRecoveryGame`: proactive
@@ -138,20 +159,28 @@ scope of this module.
   ECDSA signing correctness.
 * `Cslib.Crypto.Protocols.Threshold.ThresholdECDSA.rerandPresignSign_correct`,
   `Cslib.Crypto.Protocols.Threshold.ThresholdECDSA.rerandGG20Sign_correct`,
-  `Cslib.Crypto.Protocols.Threshold.ThresholdECDSA.advantage_committedPresigMalleability_eq_zero`,
+  `Cslib.Crypto.Protocols.Threshold.ThresholdECDSA.advantage_pedersenRound1Hiding_eq_zero`,
+  `Cslib.Crypto.Protocols.Threshold.ThresholdECDSA.advantage_pedersenRound1Hiding_eq_zero_of_card`,
+  `Cslib.Crypto.Protocols.Threshold.ThresholdECDSA.advantage_pedersenRound1Hiding_h_zero_eq_one`,
+  `Cslib.Crypto.Protocols.Threshold.ThresholdECDSA.dlog_of_pedersenCommit_equivocation`,
+  `Cslib.Crypto.Protocols.Threshold.ThresholdECDSA.advantage_pedersenBindingTrapdoor_eq_one`,
+  `Cslib.Crypto.Protocols.Threshold.ThresholdECDSA.advantage_pedersenBindingZeroGen_eq_one`,
+  `Cslib.Crypto.Protocols.Threshold.ThresholdECDSA.advantage_pedersenOpeningEquiv_h_zero_eq_one`,
   `Cslib.Crypto.Protocols.Threshold.ThresholdECDSA.advantage_rerandTargetGame_le`,
   `Cslib.Crypto.Protocols.Threshold.ThresholdECDSA.advantage_rerandRxTargetGame_le`,
   `Cslib.Crypto.Protocols.Threshold.ThresholdECDSA.advantage_naiveGammaShiftMalleability_eq_one`,
   `Cslib.Crypto.Protocols.Threshold.ThresholdECDSA.advantage_naiveDeltaShiftMalleability_eq_one`:
-  presignature rerandomization, non-malleability, and naive malleability witnesses.
+  presignature rerandomization, Pedersen round-1 hiding/binding, uniform-shift target bounds, and
+  naive malleability witnesses.
 * `Cslib.Crypto.Protocols.Threshold.ThresholdECDSA.sum_proactiveRefresh`,
   `Cslib.Crypto.Protocols.Threshold.ThresholdECDSA.ecdsaPublicKey_proactiveRefresh`,
-  `Cslib.Crypto.Protocols.Threshold.ThresholdECDSA.proactiveRefreshView_eq_uniform`,
+  `Cslib.Crypto.Protocols.Threshold.ThresholdECDSA.proactiveRefreshView_eq_sim`,
   `Cslib.Crypto.Protocols.Threshold.ThresholdECDSA.advantage_proactiveRefreshGame_eq_zero`,
+  `Cslib.Crypto.Protocols.Threshold.ThresholdECDSA.advantage_corruptRefreshDealer_eq_one`,
   `Cslib.Crypto.Protocols.Threshold.ThresholdECDSA.advantage_staleRefreshDistinguish_eq_one`,
   `Cslib.Crypto.Protocols.Threshold.ThresholdECDSA.advantage_staleRefreshKeyRecovery_eq_one`:
-  proactive refresh key preservation, mobile-adversary zero-advantage privacy, and stale-refresh
-  attacks.
+  proactive refresh key preservation, mobile-adversary zero-advantage privacy, corrupt-dealer
+  recovery, and stale-refresh attacks.
 * `Cslib.Crypto.Protocols.Threshold.ThresholdECDSA.presigReuse_s_ne`,
   `Cslib.Crypto.Protocols.Threshold.ThresholdECDSA.presigReuseRecoverInvNonce_eq`,
   `Cslib.Crypto.Protocols.Threshold.ThresholdECDSA.presigReuseRecoverEffNonce_eq`,
@@ -421,7 +450,8 @@ variable {q : ℕ} {Party : Type*} {G : Type} [AddCommGroup G] [Module (ZMod q) 
   deltaShare := committeeMulShare S sec.uShare sec.gammaShare mta.ugMtA
   wShare := committeeMulShare S sec.gammaShare xShare mta.gxMtA
 
-/-- Online signing with additive presignature rerandomization `R' = R + τ • g` ([GrothShoup2022]):
+/-- Algebraic threshold realization (via the Bar-Ilan–Beaver online inversion trick on `u * γ` and
+`γ * x`) of additive presignature rerandomization `R' = R + τ • g` inspired by [GrothShoup2022]:
 each party shifts `δ'_i = δ_i + τ * γ_i`, reveals `δ' = ∑ δ'_i = (u + τ) * γ`, and outputs partial
 signature `s_i = δ'⁻¹ * (γ_i * m' + r' * w_i)` where `r' = rx (R + τ • g)`. -/
 @[expose] def rerandPresignSign (S : Finset Party) (g : G) (rx : G → ZMod q)
@@ -489,7 +519,9 @@ theorem rerandPresignSign_correct [Fact q.Prime] [DecidableEq Party] (S : Finset
     (Units.mk0 ((∑ i ∈ S, sec.uShare i) + τ) huτ) m' hr hs
 
 /-- Multiplicative rerandomization of a GG20 / CGGMP21 `Presignature` by a nonzero scalar
-`τ : (ZMod q)ˣ`: maps `R ↦ τ⁻¹ • R`, `k_i ↦ τ * k_i`, and `σ_i ↦ τ * σ_i`. -/
+`τ : (ZMod q)ˣ`: maps `R ↦ τ⁻¹ • R`, `r ↦ rx (τ⁻¹ • R)`, `k_i ↦ τ * k_i`, and `σ_i ↦ τ * σ_i`.
+Note that `pub.delta`, `pub.gammaAgg`, `pub.gammaPoint`, and `pub.deltaShare` retain their
+pre-rerandomization values while `pub.noncePoint` and `pub.r` are updated. -/
 @[expose] def rerandGG20Presign (rx : G → ZMod q) (presig : Presignature Party q G)
     (τ : (ZMod q)ˣ) : Presignature Party q G :=
   let R' := (τ : ZMod q)⁻¹ • presig.pub.noncePoint
@@ -542,103 +574,252 @@ theorem rerandGG20Sign_correct [Fact q.Prime] [DecidableEq Party] (S : Finset Pa
   rw [heq] at hr hs ⊢
   exact ecdsaVerify_ecdsaSign g rx xUnit kUnit⁻¹ m' hr hs
 
-/-- Round-1 binding commitment `(Γ_i, Δ_i)` to a party's presignature contribution `(Γ_i, δ_i)`
-where `Δ_i = δ_i • g` binds `δ_i` in a prime-order group (`g ≠ 0`). -/
-@[ext] structure PresigCommit (G : Type) where
-  /-- Committed masking point `Γ_i`. -/
-  gammaPoint : G
-  /-- Committed scalar image `Δ_i = δ_i • g`. -/
-  deltaCommit : G
+/-- Pedersen commitment `γ • g + r • h` used in round 1 to commit to a party's masking share `γ_i`
+(which determines `Γ_i = γ_i • g` once opened in round 2). -/
+@[expose] def pedersenCommit (g h : G) (γ r : ZMod q) : G :=
+  γ • g + r • h
 
-/-- Revealed opening `(Γ_i, δ_i)` of a party's presignature contribution. -/
+/-- Distribution of honest parties' round-1 Pedersen commitments `i ↦ γ_i • g + r_i • h` over
+independent uniform blinding factors `r ← U(H → ZMod q)`. -/
+@[expose] noncomputable def pedersenRound1CommitView [DecidableEq Party] [NeZero q]
+    (H : Finset Party) (g h : G) (γ : H → ZMod q) : PMF (H → G) :=
+  (PMF.uniformOfFintype (H → ZMod q)).map fun r i => pedersenCommit g h (γ i) (r i)
+
+/-- Round-1 Pedersen commitment hiding game against a rushing adversary `D` observing honest
+parties' commitments `H → G` before producing its own round-1 messages. -/
+@[expose] noncomputable def pedersenRound1HidingGame [DecidableEq Party] [NeZero q]
+    (H : Finset Party) (g h : G) (γ : H → ZMod q) (D : (H → G) → Game) : Game :=
+  (pedersenRound1CommitView H g h γ).bind D
+
+/-- Whenever `g ∈ ⟨h⟩`, the honest round-1 Pedersen commitment distribution is identical for any two
+masking-share vectors `γ₀` and `γ₁`. -/
+theorem pedersenRound1CommitView_eq [DecidableEq Party] [NeZero q] (H : Finset Party) {g h : G}
+    (hgen : ∃ α : ZMod q, g = α • h) (γ₀ γ₁ : H → ZMod q) :
+    pedersenRound1CommitView H g h γ₀ = pedersenRound1CommitView H g h γ₁ := by
+  rcases hgen with ⟨α, rfl⟩
+  rw [pedersenRound1CommitView, pedersenRound1CommitView]
+  relabel_uniform (Equiv.addLeft (fun i : H => (γ₀ i - γ₁ i) * α)) with r
+  funext i
+  simp only [pedersenCommit, Equiv.coe_addLeft, Pi.add_apply, smul_smul, ← add_smul]
+  congr 1
+  ring
+
+/-- Fixed-instance exact-PMF step toward round-1 Pedersen commitment hiding against a rushing
+adversary ([CanettiGennaroGoldfederMakriyannisPeled2021]): whenever `g ∈ ⟨h⟩`, honest parties'
+round-1 commitments `γ_i • g + r_i • h` have `Game.advantage = 0` distinguishing any two share
+assignments `γ₀` and `γ₁` (full interactive ZK/UC/PPT realization is outside this algebraic layer).
+-/
+theorem advantage_pedersenRound1Hiding_eq_zero [DecidableEq Party] [NeZero q] (H : Finset Party)
+    {g h : G} (hgen : ∃ α : ZMod q, g = α • h) (γ₀ γ₁ : H → ZMod q) (D : (H → G) → Game) :
+    Game.advantage (pedersenRound1HidingGame H g h γ₀ D)
+      (pedersenRound1HidingGame H g h γ₁ D) = 0 := by
+  rw [pedersenRound1HidingGame, pedersenRound1HidingGame,
+    pedersenRound1CommitView_eq H hgen γ₀ γ₁]
+  exact Game.advantage_self _
+
+/-- Fixed-instance exact-PMF step toward round-1 Pedersen commitment hiding in any prime-order
+cyclic group (`Fintype.card G = q`, `h ≠ 0`): every `g : G` lies in `⟨h⟩`, so `Game.advantage = 0`
+(full interactive ZK/UC/PPT realization is outside this algebraic layer). -/
+theorem advantage_pedersenRound1Hiding_eq_zero_of_card [DecidableEq Party] [Fact q.Prime]
+    [Fintype G] (hcard : Fintype.card G = q) (H : Finset Party) (g : G) {h : G} (hh : h ≠ 0)
+    (γ₀ γ₁ : H → ZMod q) (D : (H → G) → Game) :
+    Game.advantage (pedersenRound1HidingGame H g h γ₀ D)
+      (pedersenRound1HidingGame H g h γ₁ D) = 0 := by
+  have hinj : Function.Injective (fun α : ZMod q => α • h) :=
+    smul_left_injective (ZMod q) hh
+  have hcardEq : Fintype.card (ZMod q) = Fintype.card G := by
+    rw [ZMod.card, hcard]
+  have hsurj : Function.Surjective (fun α : ZMod q => α • h) :=
+    ((Fintype.bijective_iff_injective_and_card (fun α : ZMod q => α • h)).mpr ⟨hinj, hcardEq⟩).2
+  rcases hsurj g with ⟨α, hα⟩
+  exact advantage_pedersenRound1Hiding_eq_zero H ⟨α, hα.symm⟩ γ₀ γ₁ D
+
+/-- Checked broken-generator hiding failure (`h = 0`, `Game.advantage = 1`): when the blinding
+generator vanishes (`h = 0`) while `g ≠ 0`, round-1 commitments expose `γ_i • g` deterministically,
+separating any `γ₀ ≠ γ₁` with exact `Game.advantage = 1`. -/
+theorem advantage_pedersenRound1Hiding_h_zero_eq_one [DecidableEq Party] [Fact q.Prime]
+    [DecidableEq G] (H : Finset Party) {g : G} (hg : g ≠ 0) {γ₀ γ₁ : H → ZMod q}
+    (hne : γ₀ ≠ γ₁) :
+    let D : (H → G) → Game := fun c => PMF.pure (decide (c = fun i => γ₀ i • g))
+    Game.advantage (pedersenRound1HidingGame H g (0 : G) γ₀ D)
+      (pedersenRound1HidingGame H g (0 : G) γ₁ D) = 1 := by
+  intro D
+  have hview (γ : H → ZMod q) :
+      pedersenRound1CommitView H g (0 : G) γ = PMF.pure (fun i => γ i • g) := by
+    rw [pedersenRound1CommitView, ← PMF.bind_pure_comp]
+    refine (bind_congr_on_support _ _ (fun _ => PMF.pure (fun i => γ i • g)) fun r _ => ?_).trans
+      (PMF.bind_const _ _)
+    refine congrArg PMF.pure (funext fun i => ?_)
+    simp only [pedersenCommit, smul_zero, add_zero]
+  have hneG : (fun i : H => γ₁ i • g) ≠ (fun i : H => γ₀ i • g) := by
+    intro heq
+    apply hne
+    funext i
+    exact (smul_left_injective (ZMod q) hg (congrFun heq i)).symm
+  have h0 : pedersenRound1HidingGame H g (0 : G) γ₀ D = PMF.pure true := by
+    simp only [pedersenRound1HidingGame, hview, PMF.pure_bind, D, decide_true]
+  have h1 : pedersenRound1HidingGame H g (0 : G) γ₁ D = PMF.pure false := by
+    simp only [pedersenRound1HidingGame, hview, PMF.pure_bind, D, decide_eq_false hneG]
+  simp only [h0, h1, Game.advantage_pure_false, Game.succProbability, PMF.pure_apply_self,
+    ENNReal.toNNReal_one]
+
+/-- Discrete-log witness extractor from a Pedersen round-1 commitment equivocation
+`γ • g + r • h = γ' • g + r' • h`: computes `d = (γ - γ') * (r' - r)⁻¹`, satisfying `d • g = h`
+whenever `g ≠ 0` and `γ ≠ γ'`. -/
+@[expose] def pedersenExtractDLog (γ r γ' r' : ZMod q) : ZMod q :=
+  (γ - γ') * (r' - r)⁻¹
+
+/-- **Explicit discrete-log extraction from Pedersen round-1 equivocation**: in a prime-order group
+with `g ≠ 0`, opening a single round-1 commitment `γ • g + r • h = γ' • g + r' • h` to two distinct
+masking shares `γ ≠ γ'` forces `r ≠ r'` and yields an explicit discrete-log witness
+`d = pedersenExtractDLog γ r γ' r'` satisfying `d • g = h`. -/
+theorem dlog_of_pedersenCommit_equivocation [Fact q.Prime] {g h : G} (hg : g ≠ 0)
+    {γ r γ' r' : ZMod q} (hcom : pedersenCommit g h γ r = pedersenCommit g h γ' r')
+    (hne : γ ≠ γ') :
+    r ≠ r' ∧ pedersenExtractDLog γ r γ' r' • g = h := by
+  have hdiff : (γ - γ') • g = (r' - r) • h := by
+    simp only [pedersenCommit] at hcom
+    rw [sub_smul, sub_smul]
+    exact sub_eq_sub_iff_add_eq_add.mpr (by rw [add_comm (r' • h), hcom, add_comm])
+  have hr : r ≠ r' := by
+    intro hr_eq
+    subst hr_eq
+    rw [sub_self, zero_smul] at hdiff
+    exact sub_ne_zero.mpr hne
+      (smul_left_injective (ZMod q) hg (hdiff.trans (zero_smul (ZMod q) g).symm))
+  refine ⟨hr, ?_⟩
+  have hne_r : r' - r ≠ 0 := sub_ne_zero.mpr hr.symm
+  rw [pedersenExtractDLog, mul_comm, mul_smul, hdiff, smul_smul, inv_mul_cancel₀ hne_r, one_smul]
+
+/-- Opening-pair corollary of `dlog_of_pedersenCommit_equivocation`: when `g ≠ 0` and `h ≠ 0`, any
+two distinct openings `(γ, r) ≠ (γ', r')` of the same round-1 Pedersen commitment satisfy `γ ≠ γ'`,
+`r ≠ r'`, and `pedersenExtractDLog γ r γ' r' • g = h`. -/
+theorem dlog_of_pedersenCommit_opening_equivocation [Fact q.Prime] {g h : G}
+    (hg : g ≠ 0) (hh : h ≠ 0) {γ r γ' r' : ZMod q}
+    (hcom : pedersenCommit g h γ r = pedersenCommit g h γ' r')
+    (hne : (γ, r) ≠ (γ', r')) :
+    γ ≠ γ' ∧ r ≠ r' ∧ pedersenExtractDLog γ r γ' r' • g = h := by
+  have hγ : γ ≠ γ' := by
+    intro hγ_eq
+    subst hγ_eq
+    simp only [pedersenCommit] at hcom
+    exact hne (Prod.ext rfl (smul_left_injective (ZMod q) hh (add_left_cancel hcom)))
+  exact ⟨hγ, dlog_of_pedersenCommit_equivocation hg hcom hγ⟩
+
+/-- Pair of candidate Pedersen openings `(γ, r)` and `(γ', r')` output by an equivocation adversary.
+-/
+@[ext] structure PedersenEquivocation (q : ℕ) where
+  /-- First committed masking share `γ`. -/
+  gamma : ZMod q
+  /-- First blinding randomness `r`. -/
+  r : ZMod q
+  /-- Second committed masking share `γ'`. -/
+  gamma' : ZMod q
+  /-- Second blinding randomness `r'`. -/
+  r' : ZMod q
+
+/-- Pedersen message-binding game: adversary `A` wins iff it produces two openings with distinct
+masking shares `γ ≠ γ'` matching the same commitment `γ • g + r • h = γ' • g + r' • h`. -/
+@[expose] noncomputable def pedersenBindingGame [DecidableEq G] (g h : G)
+    (A : PMF (PedersenEquivocation q)) : Game :=
+  A.map fun eqv =>
+    decide (eqv.gamma ≠ eqv.gamma' ∧
+      pedersenCommit g h eqv.gamma eqv.r = pedersenCommit g h eqv.gamma' eqv.r')
+
+/-- Pedersen opening-binding game: adversary `A` wins iff it produces two distinct opening pairs
+`(γ, r) ≠ (γ', r')` matching the same commitment `γ • g + r • h = γ' • g + r' • h`. -/
+@[expose] noncomputable def pedersenOpeningEquivocationGame [DecidableEq G] (g h : G)
+    (A : PMF (PedersenEquivocation q)) : Game :=
+  A.map fun eqv =>
+    decide ((eqv.gamma, eqv.r) ≠ (eqv.gamma', eqv.r') ∧
+      pedersenCommit g h eqv.gamma eqv.r = pedersenCommit g h eqv.gamma' eqv.r')
+
+/-- Trapdoor Pedersen equivocation given `d` with `h = d • g`: opens `γ • g + r • h` to any target
+`γ'` using `r' = r + (γ - γ') * d⁻¹`. -/
+@[expose] def pedersenTrapdoorEquivocate (d γ r γ' : ZMod q) : PedersenEquivocation q where
+  gamma := γ
+  r := r
+  gamma' := γ'
+  r' := r + (γ - γ') * d⁻¹
+
+/-- Checked trapdoor equivocation witness (`Game.advantage = 1`): knowing the discrete log `d ≠ 0`
+with `h = d • g` breaks `pedersenBindingGame` deterministically for any `γ ≠ γ'`. -/
+theorem advantage_pedersenBindingTrapdoor_eq_one [Fact q.Prime] [DecidableEq G] (g : G)
+    {d : ZMod q} (hd : d ≠ 0) {γ γ' : ZMod q} (hne : γ ≠ γ') (r : ZMod q) :
+    Game.advantage
+      (pedersenBindingGame g (d • g) (PMF.pure (pedersenTrapdoorEquivocate d γ r γ')))
+      (PMF.pure false) = 1 := by
+  have hcom :
+      pedersenCommit g (d • g) γ r = pedersenCommit g (d • g) γ' (r + (γ - γ') * d⁻¹) := by
+    simp only [pedersenCommit, smul_smul, ← add_smul]
+    congr 1
+    field_simp [hd]
+    ring
+  have hgame :
+      pedersenBindingGame g (d • g) (PMF.pure (pedersenTrapdoorEquivocate d γ r γ')) =
+        PMF.pure true := by
+    rw [pedersenBindingGame, PMF.pure_map]
+    exact congrArg PMF.pure (decide_eq_true ⟨hne, hcom⟩)
+  simp only [hgame, Game.advantage_pure_false, Game.succProbability, PMF.pure_apply_self,
+    ENNReal.toNNReal_one]
+
+/-- Checked broken-generator message-binding failure (`g = 0`, `Game.advantage = 1`): when `g = 0`,
+changing `γ` to any `γ' ≠ γ` leaves `pedersenCommit 0 h γ r = r • h` unchanged. -/
+theorem advantage_pedersenBindingZeroGen_eq_one [DecidableEq G] (h : G)
+    {γ γ' : ZMod q} (hne : γ ≠ γ') (r : ZMod q) :
+    Game.advantage
+      (pedersenBindingGame (0 : G) h (PMF.pure ⟨γ, r, γ', r⟩))
+      (PMF.pure false) = 1 := by
+  have hcom : pedersenCommit (0 : G) h γ r = pedersenCommit (0 : G) h γ' r := by
+    simp only [pedersenCommit, smul_zero, zero_add]
+  have hgame :
+      pedersenBindingGame (0 : G) h (PMF.pure ⟨γ, r, γ', r⟩) = PMF.pure true := by
+    rw [pedersenBindingGame, PMF.pure_map]
+    exact congrArg PMF.pure (decide_eq_true ⟨hne, hcom⟩)
+  simp only [hgame, Game.advantage_pure_false, Game.succProbability, PMF.pure_apply_self,
+    ENNReal.toNNReal_one]
+
+/-- Checked broken-blinding-generator opening-equivocation witness (`h = 0`, `Game.advantage = 1`):
+when `h = 0`, changing the blinding factor `r ≠ r'` leaves `pedersenCommit g 0 γ r = γ • g`
+unchanged, winning `pedersenOpeningEquivocationGame` with exact `Game.advantage = 1`. -/
+theorem advantage_pedersenOpeningEquiv_h_zero_eq_one [DecidableEq G] (g : G)
+    (γ : ZMod q) {r r' : ZMod q} (hne : r ≠ r') :
+    Game.advantage
+      (pedersenOpeningEquivocationGame g (0 : G) (PMF.pure ⟨γ, r, γ, r'⟩))
+      (PMF.pure false) = 1 := by
+  have hnePair : (γ, r) ≠ (γ, r') := fun h => hne (congrArg Prod.snd h)
+  have hcom : pedersenCommit g (0 : G) γ r = pedersenCommit g (0 : G) γ r' := by
+    simp only [pedersenCommit, smul_zero, add_zero]
+  have hgame :
+      pedersenOpeningEquivocationGame g (0 : G) (PMF.pure ⟨γ, r, γ, r'⟩) = PMF.pure true := by
+    rw [pedersenOpeningEquivocationGame, PMF.pure_map]
+    exact congrArg PMF.pure (decide_eq_true ⟨hnePair, hcom⟩)
+  simp only [hgame, Game.advantage_pure_false, Game.succProbability, PMF.pure_apply_self,
+    ENNReal.toNNReal_one]
+
+/-- Revealed opening `(Γ_i, δ_i)` of a party's presignature contribution in round 2. -/
 @[ext] structure PresigOpening (q : ℕ) (G : Type) where
   /-- Revealed masking point `Γ_i`. -/
   gammaPoint : G
   /-- Revealed additive `δ_i` share. -/
   deltaShare : ZMod q
 
-/-- Construct party `i`'s round-1 presignature commitment `(Γ_i, δ_i • g)`. -/
-@[expose] def commitPresigShare (g : G) (op : PresigOpening q G) : PresigCommit G where
-  gammaPoint := op.gammaPoint
-  deltaCommit := op.deltaShare • g
-
-/-- Verify that a revealed opening `(Γ'_i, δ'_i)` matches the round-1 commitment `(Γ_i, Δ_i)`. -/
-@[expose] def verifyPresigOpening (g : G) (com : PresigCommit G) (op : PresigOpening q G) : Prop :=
-  op.gammaPoint = com.gammaPoint ∧ op.deltaShare • g = com.deltaCommit
-
-instance instDecidableVerifyPresigOpening [DecidableEq G] (g : G) (com : PresigCommit G)
-    (op : PresigOpening q G) : Decidable (verifyPresigOpening g com op) :=
-  inferInstanceAs (Decidable (op.gammaPoint = com.gammaPoint ∧ op.deltaShare • g = com.deltaCommit))
-
 /-- Assemble the presignature nonce point `R = (∑ δ_i)⁻¹ • (∑ Γ_i)` from committee openings. -/
 @[expose] def assembleNoncePoint (S : Finset Party) (ops : Party → PresigOpening q G) : G :=
   (∑ i ∈ S, (ops i).deltaShare)⁻¹ • (∑ i ∈ S, (ops i).gammaPoint)
 
-/-- **Algebraic binding of round-1 presignature commitments**: over a prime-order group with
-`g ≠ 0`, any opening passing `verifyPresigOpening` against `commitPresigShare g op₀` must equal
-`op₀`. -/
-theorem verifyPresigOpening_unique [Fact q.Prime] {g : G} (hg : g ≠ 0)
-    {op₀ op : PresigOpening q G}
-    (hv : verifyPresigOpening g (commitPresigShare g op₀) op) :
-    op = op₀ := by
-  rcases hv with ⟨hΓ, hδ⟩
-  refine PresigOpening.ext hΓ ?_
-  exact smul_left_injective (ZMod q) hg hδ
-
-/-- Committed / transcript-bound presignature non-malleability game
-([CanettiGennaroGoldfederMakriyannisPeled2021]): corrupt coalition `C ⊆ S` commits in round 1 to
-`advCommitted` (before seeing honest openings `hon`), then rushes with `advOut ← A hon`. The
-adversary wins iff all merged openings verify against their round-1 commitments AND the resulting
-nonce point differs from the committed nonce point `assembleNoncePoint S committed`. -/
-@[expose] noncomputable def committedPresigMalleabilityGame [DecidableEq Party] [DecidableEq G]
-    (S C : Finset Party) (g : G) (hon advCommitted : Party → PresigOpening q G)
-    (A : (Party → PresigOpening q G) → PMF (Party → PresigOpening q G)) : Game :=
-  let committed : Party → PresigOpening q G :=
-    fun i => if i ∈ C then advCommitted i else hon i
-  let com : Party → PresigCommit G := fun i => commitPresigShare g (committed i)
-  (A hon).map fun advOut =>
-    let merged : Party → PresigOpening q G := fun i => if i ∈ C then advOut i else hon i
-    decide ((∀ i ∈ S, verifyPresigOpening g (com i) (merged i)) ∧
-      assembleNoncePoint S merged ≠ assembleNoncePoint S committed)
-
-/-- **Committed presignature non-malleability (`Game.advantage = 0`)**: in a prime-order group with
-`g ≠ 0`, no rushing adversary (even unbounded) can maul the verified presignature nonce point away
-from the round-1 committed value. -/
-theorem advantage_committedPresigMalleability_eq_zero [Fact q.Prime] [DecidableEq Party]
-    [DecidableEq G] (S C : Finset Party) {g : G} (hg : g ≠ 0)
-    (hon advCommitted : Party → PresigOpening q G)
-    (A : (Party → PresigOpening q G) → PMF (Party → PresigOpening q G)) :
-    Game.advantage (committedPresigMalleabilityGame S C g hon advCommitted A)
-      (PMF.pure false) = 0 := by
-  have hfalse : committedPresigMalleabilityGame S C g hon advCommitted A = PMF.pure false := by
-    rw [committedPresigMalleabilityGame, ← PMF.bind_pure_comp]
-    refine (bind_congr_on_support _ _ (fun _ => PMF.pure false) fun advOut _ => ?_).trans
-      (PMF.bind_const _ _)
-    dsimp only [Function.comp_apply]
-    refine congrArg PMF.pure (decide_eq_false fun h => h.2 ?_)
-    have heq : ∀ i ∈ S,
-        (if i ∈ C then advOut i else hon i) = (if i ∈ C then advCommitted i else hon i) :=
-      fun i hi => verifyPresigOpening_unique hg (h.1 i hi)
-    simp only [assembleNoncePoint]
-    have h1 : (∑ i ∈ S, (if i ∈ C then advOut i else hon i).deltaShare) =
-        ∑ i ∈ S, (if i ∈ C then advCommitted i else hon i).deltaShare :=
-      Finset.sum_congr rfl fun i hi => congrArg PresigOpening.deltaShare (heq i hi)
-    have h2 : (∑ i ∈ S, (if i ∈ C then advOut i else hon i).gammaPoint) =
-        ∑ i ∈ S, (if i ∈ C then advCommitted i else hon i).gammaPoint :=
-      Finset.sum_congr rfl fun i hi => congrArg PresigOpening.gammaPoint (heq i hi)
-    rw [h1, h2]
-  rw [hfalse, Game.advantage_self]
-
-/-- Ideal-hash (random-oracle) additive presignature rerandomization target-hitting game
-([GrothShoup2022]): given an adversary-chosen nonce point `R : G` and target set `T : Finset G`,
-draws a uniform shift `τ ← U(ZMod q)` and outputs `true` iff `R + τ • g ∈ T`. -/
+/-- Uniform-shift rerandomization target-hitting game (single-draw step after [GrothShoup2022]):
+given a fixed nonce point `R : G` and target set `T : Finset G`, draws a single uniform shift
+`τ ← U(ZMod q)` and outputs `true` iff `R + τ • g ∈ T`. -/
 @[expose] noncomputable def rerandTargetGame (q : ℕ) [NeZero q] [Module (ZMod q) G] [DecidableEq G]
     (g R : G) (T : Finset G) : Game :=
   (PMF.uniformOfFintype (ZMod q)).map fun τ => decide (R + τ • g ∈ T)
 
-/-- **ROM rerandomization target unpredictability (`Game.advantage ≤ T.card / q`)**: over a
-prime-order group with `g ≠ 0`, for any (even mauled) nonce point `R` and target set `T`, a fresh
-uniform additive shift `R + τ • g` lands in `T` with `Game.advantage ≤ T.card / q`. -/
+/-- Fixed-instance exact-PMF step toward uniform-shift rerandomization target-hitting bounds
+(single-draw step after [GrothShoup2022]): over a prime-order group with `g ≠ 0`, for any fixed
+(even mauled) nonce point `R` and target set `T`, a single uniform additive shift `R + τ • g` lands
+in `T` with `Game.advantage ≤ T.card / q` (multi-query oracle interaction and PPT realization are
+outside this single-draw algebraic layer). -/
 theorem advantage_rerandTargetGame_le [Fact q.Prime] [DecidableEq G] {g : G} (hg : g ≠ 0)
     (R : G) (T : Finset G) :
     Game.advantage (rerandTargetGame q g R T) (PMF.pure false) ≤ (T.card : ℝ≥0) / (q : ℝ≥0) := by
@@ -667,24 +848,27 @@ theorem advantage_rerandTargetGame_le [Fact q.Prime] [DecidableEq G] {g : G} (hg
     exact (Finset.mem_filter.mp hτ).2
   exact_mod_cast hcard
 
-/-- Single-point specialization of `advantage_rerandTargetGame_le`: hitting any chosen point
-`R_target` has `Game.advantage ≤ q⁻¹`. -/
+/-- Fixed-instance exact-PMF single-point specialization of `advantage_rerandTargetGame_le`
+(single-draw step after [GrothShoup2022]): hitting any fixed point `R_target` under a single
+uniform shift has `Game.advantage ≤ q⁻¹`. -/
 theorem advantage_rerandPointTargetGame_le [Fact q.Prime] [DecidableEq G] {g : G} (hg : g ≠ 0)
     (R R_target : G) :
     Game.advantage (rerandTargetGame q g R {R_target}) (PMF.pure false) ≤ (q : ℝ≥0)⁻¹ := by
   simpa only [Finset.card_singleton, Nat.cast_one, one_div] using
     advantage_rerandTargetGame_le hg R {R_target}
 
-/-- Ideal-hash additive rerandomization `x`-coordinate target game: outputs `true` iff
-`rx (R + τ • g) = rTarget` for uniform `τ ← U(ZMod q)`. -/
+/-- Uniform-shift rerandomization `x`-coordinate target-hitting game (single-draw step after
+[GrothShoup2022]): outputs `true` iff `rx (R + τ • g) = rTarget` for a single uniform shift
+`τ ← U(ZMod q)`. -/
 @[expose] noncomputable def rerandRxTargetGame [NeZero q] (g : G) (rx : G → ZMod q)
     (R : G) (rTarget : ZMod q) : Game :=
   (PMF.uniformOfFintype (ZMod q)).map fun τ => decide (rx (R + τ • g) = rTarget)
 
-/-- **ROM rerandomization `x`-coordinate unpredictability (`Game.advantage ≤ 2 / q`)**: under the
-elliptic-curve 2-to-1 `x`-coordinate symmetry `rx (a • g) = rx (b • g) → a = b ∨ a = -b`, for any
-group element `R = u • g` and target `rTarget`, a uniform shift hits `rTarget` with
-`Game.advantage ≤ 2 / q`. -/
+/-- Fixed-instance exact-PMF step toward uniform-shift rerandomization `x`-coordinate
+target-hitting bounds (single-draw step after [GrothShoup2022]): under the elliptic-curve 2-to-1
+`x`-coordinate symmetry `rx (a • g) = rx (b • g) → a = b ∨ a = -b`, for any fixed `R = u • g` and
+target `rTarget`, a single uniform shift hits `rTarget` with `Game.advantage ≤ 2 / q` (multi-query
+oracle interaction and PPT realization are outside this single-draw algebraic layer). -/
 theorem advantage_rerandRxTargetGame_le [Fact q.Prime] (g : G) (rx : G → ZMod q)
     (hrx_sym : ∀ a b : ZMod q, rx (a • g) = rx (b • g) → a = b ∨ a = -b)
     (u rTarget : ZMod q) :
@@ -772,7 +956,8 @@ theorem assembleNoncePoint_naiveGammaShift [Fact q.Prime] [DecidableEq Party]
         ∑ i ∈ S, (hon i).deltaShare := by
     refine Finset.sum_congr rfl fun i _ => ?_
     by_cases hi : i = a
-    · subst hi; simp only [Function.update_self, naiveGammaShiftOpening]
+    · subst hi
+      simp only [Function.update_self, naiveGammaShiftOpening]
     · simp only [Function.update_of_ne hi]
   have hΓsum :
       ∑ i ∈ S, (Function.update hon a (naiveGammaShiftOpening S a hon R_target) i).gammaPoint =
@@ -783,7 +968,8 @@ theorem assembleNoncePoint_naiveGammaShift [Fact q.Prime] [DecidableEq Party]
           Function.update (fun i => (hon i).gammaPoint) a
             ((hon a).gammaPoint +
               (∑ i ∈ S, (hon i).deltaShare) • (R_target - assembleNoncePoint S hon)) := by
-      funext i; by_cases hi : i = a <;> simp [hi, naiveGammaShiftOpening]
+      funext i
+      by_cases hi : i = a <;> simp [hi, naiveGammaShiftOpening]
     rw [hfun]
     exact sum_update_add_of_mem S ha _ _
   rw [assembleNoncePoint, hδsum, hΓsum, smul_add, smul_smul, inv_mul_cancel₀ hδ, one_smul]
@@ -803,7 +989,8 @@ theorem assembleNoncePoint_naiveDeltaShift [Fact q.Prime] [DecidableEq Party]
         ∑ i ∈ S, (hon i).gammaPoint := by
     refine Finset.sum_congr rfl fun i _ => ?_
     by_cases hi : i = a
-    · subst hi; simp only [Function.update_self, naiveDeltaShiftOpening]
+    · subst hi
+      simp only [Function.update_self, naiveDeltaShiftOpening]
     · simp only [Function.update_of_ne hi]
   have hδsum :
       ∑ i ∈ S, (Function.update hon a (naiveDeltaShiftOpening a hon Δ) i).deltaShare =
@@ -811,15 +998,16 @@ theorem assembleNoncePoint_naiveDeltaShift [Fact q.Prime] [DecidableEq Party]
     have hfun :
         (fun i => (Function.update hon a (naiveDeltaShiftOpening a hon Δ) i).deltaShare) =
           Function.update (fun i => (hon i).deltaShare) a ((hon a).deltaShare + Δ) := by
-      funext i; by_cases hi : i = a <;> simp [hi, naiveDeltaShiftOpening]
+      funext i
+      by_cases hi : i = a <;> simp [hi, naiveDeltaShiftOpening]
     rw [hfun, sum_update_add_of_mem S ha _ Δ]
     dsimp only [Δ]
     ring
   rw [assembleNoncePoint, hΓsum, hδsum, mul_inv, inv_inv, mul_smul, assembleNoncePoint]
 
-/-- **Checked naive-presignature malleability witness (`Γ`-shift, `Game.advantage = 1`)**:
-without round-1 commitments, a rushing adversary controlling `a ∈ S` shifts `Γ_a` to force any
-chosen target nonce point `R_target` with exact `Game.advantage = 1`. -/
+/-- Deterministic algebraic malleability witness (`Γ`-shift, `Game.advantage = 1`): when
+round-1/round-2 consistency checks are absent, a rushing adversary controlling `a ∈ S` shifts `Γ_a`
+to force any chosen target nonce point `R_target` with exact `Game.advantage = 1`. -/
 theorem advantage_naiveGammaShiftMalleability_eq_one [Fact q.Prime] [DecidableEq Party]
     [DecidableEq G] (S : Finset Party) {a : Party} (ha : a ∈ S)
     (hon : Party → PresigOpening q G) (hδ : ∑ i ∈ S, (hon i).deltaShare ≠ 0) (R_target : G) :
@@ -836,9 +1024,9 @@ theorem advantage_naiveGammaShiftMalleability_eq_one [Fact q.Prime] [DecidableEq
   simp only [hgame, Game.advantage_pure_false, Game.succProbability, PMF.pure_apply_self,
     ENNReal.toNNReal_one]
 
-/-- **Checked naive-presignature malleability witness (`δ`-shift, `Game.advantage = 1`)**:
-without round-1 commitments, shifting `δ_a` by `Δ = (c⁻¹ - 1) * δ_hon` forces the nonce point to
-`c • R_hon` with exact `Game.advantage = 1`. -/
+/-- Deterministic algebraic malleability witness (`δ`-shift, `Game.advantage = 1`): when
+round-1/round-2 consistency checks are absent, shifting `δ_a` by `Δ = (c⁻¹ - 1) * δ_hon` forces the
+nonce point to `c • R_hon` with exact `Game.advantage = 1`. -/
 theorem advantage_naiveDeltaShiftMalleability_eq_one [Fact q.Prime] [DecidableEq Party]
     [DecidableEq G] (S : Finset Party) {a : Party} (ha : a ∈ S)
     (hon : Party → PresigOpening q G) (c : (ZMod q)ˣ) :
@@ -906,9 +1094,10 @@ theorem sum_zeroShareFromFree [DecidableEq Party] {S : Finset Party} {p₀ : Par
     ∑ j ∈ S, zeroShareFromFree S p₀ r j = 0 :=
   sum_additiveShareFromFree hp₀ r 0
 
-/-- Multiparty proactive share refresh ([HerzbergJareckiKrawczykYung1995];
-[CanettiGennaroGoldfederMakriyannisPeled2021]): each party `i ∈ S` deals zero-shares `z i j`, and
-party `j` updates its additive share to `x'_j = x_j + ∑ i ∈ S, z i j`. -/
+/-- Multiparty `n`-of-`n` additive zero-sharing proactive share refresh (as in
+[CanettiGennaroGoldfederMakriyannisPeled2021], motivated by [HerzbergJareckiKrawczykYung1995]):
+each party `i ∈ S` deals zero-shares `z i j`, and party `j` updates its additive share to
+`x'_j = x_j + ∑ i ∈ S, z i j`. -/
 @[expose] def proactiveRefresh (S : Finset Party) (xShare : Party → ZMod q)
     (z : Party → Party → ZMod q) (j : Party) : ZMod q :=
   xShare j + ∑ i ∈ S, z i j
@@ -930,25 +1119,25 @@ theorem ecdsaPublicKey_proactiveRefresh {G : Type} [AddCommGroup G] [Module (ZMo
   rw [sum_proactiveRefresh S xShare z hz]
 
 /-- Joint two-epoch view observed by a mobile adversary corrupting coalition `C₁` in epoch 1 and
-coalition `C₂` in epoch 2 (possibly with `C₁ ∪ C₂ = S`). -/
-@[ext] structure MobileAdvView (Party : Type*) (C₁ C₂ : Finset Party) (q : ℕ) where
+coalition `C₂` in epoch 2 (possibly with `C₁ ∪ C₂ = S`) during `n`-of-`n` additive proactive share
+refresh:
+* `epoch1Shares`: epoch-1 shares of parties in `C₁`,
+* `refreshMsgs`: transition-phase refresh shares `z_{hRef, j}` received by parties `j ∈ C₁ ∩ C₂`
+  corrupted across the refresh boundary,
+* `corruptDealerLeak`: the dealer's full outgoing refresh vector `z_{hRef}` if `hRef ∈ C₁ ∩ C₂`
+  (and `none` otherwise, since a party in `C₁ \ C₂` is rebooted before refresh and a party in
+  `C₂ \ C₁` erases its refresh randomness before epoch-2 corruption),
+* `epoch2Shares`: epoch-2 refreshed shares of parties in `C₂`. -/
+@[ext] structure MobileAdvView (Party : Type*) [DecidableEq Party]
+    (S C₁ C₂ : Finset Party) (q : ℕ) where
   /-- Shares observed from corrupted coalition `C₁` before refresh (epoch 1). -/
   epoch1Shares : C₁ → ZMod q
+  /-- Transition-phase refresh shares `z_{hRef, j}` observed by parties in `C₁ ∩ C₂`. -/
+  refreshMsgs : (C₁ ∩ C₂ : Finset Party) → ZMod q
+  /-- Full outgoing refresh sharing `z_{hRef}` if `hRef ∈ C₁ ∩ C₂`, otherwise `none`. -/
+  corruptDealerLeak : Option (S → ZMod q)
   /-- Shares observed from corrupted coalition `C₂` after refresh (epoch 2). -/
   epoch2Shares : C₂ → ZMod q
-
-instance instFintypeMobileAdvView {Party : Type*} [DecidableEq Party] {C₁ C₂ : Finset Party}
-    {q : ℕ} [NeZero q] :
-    Fintype (MobileAdvView Party C₁ C₂ q) :=
-  Fintype.ofEquiv ((C₁ → ZMod q) × (C₂ → ZMod q))
-    { toFun := fun (e1, e2) => ⟨e1, e2⟩
-      invFun := fun v => (v.epoch1Shares, v.epoch2Shares)
-      left_inv := fun (_, _) => rfl
-      right_inv := fun ⟨_, _⟩ => rfl }
-
-instance instNonemptyMobileAdvView {Party : Type*} {C₁ C₂ : Finset Party} {q : ℕ} :
-    Nonempty (MobileAdvView Party C₁ C₂ q) :=
-  ⟨⟨fun _ => 0, fun _ => 0⟩⟩
 
 private theorem additiveShareFromFree_pivot [DecidableEq Party] {S : Finset Party}
     {p₀ p₁ : Party} (hp₀ : p₀ ∈ S) (hp₁ : p₁ ∈ S) (r : S.erase p₀ → ZMod q) (x : ZMod q)
@@ -1012,172 +1201,265 @@ private theorem map_additiveShareFromFree_restrict [DecidableEq Party] [NeZero q
   rw [← PMF.uniformOfFintype_map_comp hinj]
   relabel_uniform (additiveSharePivotEquiv hp₀ hhS x) with r
 
-private theorem proactiveRefresh_additiveShare_eq [DecidableEq Party] {S : Finset Party}
-    {p₀ hRef : Party} (hp₀ : p₀ ∈ S) (hhRef : hRef ∈ S)
-    (zOther : Party → Party → ZMod q) (hzOther : ∀ i ∈ S.erase hRef, ∑ j ∈ S, zOther i j = 0)
-    (r₀ rRef : S.erase p₀ → ZMod q) (x : ZMod q) {j : Party} (hj : j ∈ S) :
-    proactiveRefresh S (additiveShareFromFree S p₀ r₀ x)
-        (Function.update zOther hRef (zeroShareFromFree S p₀ rRef)) j =
-      additiveShareFromFree S p₀
-        (r₀ + rRef + fun k : S.erase p₀ => ∑ i ∈ S.erase hRef, zOther i k.val) x j := by
-  set rAdv : S.erase p₀ → ZMod q := fun k => ∑ i ∈ S.erase hRef, zOther i k.val
-  have hsum_upd :
-      ∑ i ∈ S, Function.update zOther hRef (zeroShareFromFree S p₀ rRef) i j =
-        zeroShareFromFree S p₀ rRef j + ∑ i ∈ S.erase hRef, zOther i j := by
-    rw [← Finset.add_sum_erase S _ hhRef, Function.update_self]
-    congr 1
-    exact Finset.sum_congr rfl fun i hi =>
+private theorem proactiveRefresh_update_eq [DecidableEq Party] {S : Finset Party} {hRef : Party}
+    (hhRef : hRef ∈ S) (oldShares : Party → ZMod q) (zOther : Party → Party → ZMod q)
+    (zRef : Party → ZMod q) (j : Party) :
+    proactiveRefresh S oldShares (Function.update zOther hRef zRef) j =
+      oldShares j + zRef j + ∑ i ∈ S.erase hRef, zOther i j := by
+  rw [proactiveRefresh, ← Finset.add_sum_erase S _ hhRef, Function.update_self]
+  have her :
+      ∑ i ∈ S.erase hRef, Function.update zOther hRef zRef i j =
+        ∑ i ∈ S.erase hRef, zOther i j :=
+    Finset.sum_congr rfl fun i hi =>
       congrFun (Function.update_of_ne (Finset.mem_erase.mp hi).1 _ _) j
-  rw [proactiveRefresh, hsum_upd]
-  by_cases hjp0 : j = p₀
-  · subst hjp0
-    have hadv_p0 :
-        ∑ i ∈ S.erase hRef, zOther i j = -(∑ k : S.erase j, rAdv k) := by
-      have htot : ∑ k ∈ S, ∑ i ∈ S.erase hRef, zOther i k = 0 := by
-        rw [Finset.sum_comm]
-        exact Finset.sum_eq_zero hzOther
-      rw [← Finset.add_sum_erase S _ hp₀] at htot
-      have her : ∑ k : S.erase j, rAdv k = ∑ k ∈ S.erase j, ∑ i ∈ S.erase hRef, zOther i k :=
-        Finset.sum_attach (S.erase j) fun k => ∑ i ∈ S.erase hRef, zOther i k
-      rw [her]
-      linear_combination htot
-    simp only [additiveShareFromFree, zeroShareFromFree, hp₀, ↓reduceDIte, Pi.add_apply,
-      Finset.sum_add_distrib, hadv_p0]
-    ring
-  · simp only [additiveShareFromFree, zeroShareFromFree, hj, hjp0, ↓reduceDIte, Pi.add_apply, rAdv]
-    ring
+  rw [her]
+  ring
 
-/-- Real mobile-adversary view distribution across epoch 1 (corrupting `C₁`) and epoch 2
-(corrupting `C₂`) after multiparty proactive zero-sharing refresh where honest party `hRef ∈ S`
-draws a fresh uniform zero-sharing and all other parties contribute arbitrary fixed zero-sharings
-`zOther`. -/
+/-- Real mobile-adversary view distribution across epoch 1 (corrupting `C₁`), the refresh
+transition (corrupting `C₁ ∩ C₂`), and epoch 2 (corrupting `C₂`) for `n`-of-`n` additive
+zero-sharing proactive share refresh ([CanettiGennaroGoldfederMakriyannisPeled2021], motivated by
+[HerzbergJareckiKrawczykYung1995]) with static `zOther`: dealer `hRef ∈ S` draws a uniform
+zero-sharing while all other parties contribute static sharings `zOther`. If `hRef ∈ C₁ ∩ C₂`,
+`corruptDealerLeak` also exposes the dealer's full refresh vector `z_{hRef}`. -/
 @[expose] noncomputable def proactiveRefreshView [DecidableEq Party] [NeZero q]
     (S C₁ C₂ : Finset Party) (p₀ hRef : Party) (zOther : Party → Party → ZMod q) (x : ZMod q) :
-    PMF (MobileAdvView Party C₁ C₂ q) :=
+    PMF (MobileAdvView Party S C₁ C₂ q) :=
   (PMF.uniformOfFintype (S.erase p₀ → ZMod q)).bind fun r₀ =>
     (PMF.uniformOfFintype (S.erase p₀ → ZMod q)).map fun rRef =>
       let oldShares := additiveShareFromFree S p₀ r₀ x
       let zAll := Function.update zOther hRef (zeroShareFromFree S p₀ rRef)
       let newShares := proactiveRefresh S oldShares zAll
-      ⟨fun c => oldShares c.val, fun c => newShares c.val⟩
+      { epoch1Shares := fun c => oldShares c.val
+        refreshMsgs := fun j => zAll hRef j.val
+        corruptDealerLeak := if hRef ∈ C₁ ∩ C₂ then some (fun j : S => zAll hRef j.val) else none
+        epoch2Shares := fun c => newShares c.val }
 
-/-- Proactive share-refresh mobile-adversary distinguishing game in canonical `Game` form. -/
+/-- Secret-independent simulator for the two-epoch mobile-adversary view of `n`-of-`n` additive
+proactive share refresh when `hRef ∉ C₁ ∩ C₂`: draws independent uniform `v₁ : C₁ → ZMod q` and
+`w : C₂ → ZMod q`, sets `refreshMsgs j := w j` on `C₁ ∩ C₂`, `corruptDealerLeak := none`, and
+sets `epoch2Shares c` to `v₁ c + w c + ∑ i ∈ S.erase hRef, zOther i c` on `C₁ ∩ C₂` and to `w c`
+on `C₂ \ C₁`. -/
+@[expose] noncomputable def proactiveRefreshSimView [DecidableEq Party] [NeZero q]
+    (S C₁ C₂ : Finset Party) (hRef : Party) (zOther : Party → Party → ZMod q) :
+    PMF (MobileAdvView Party S C₁ C₂ q) :=
+  (PMF.uniformOfFintype (C₁ → ZMod q)).bind fun v₁ =>
+    (PMF.uniformOfFintype (C₂ → ZMod q)).map fun w =>
+      { epoch1Shares := v₁
+        refreshMsgs := fun j => w ⟨j.val, (Finset.mem_inter.mp j.property).2⟩
+        corruptDealerLeak := none
+        epoch2Shares := fun c =>
+          if hc1 : c.val ∈ C₁ then
+            v₁ ⟨c.val, hc1⟩ + w c + ∑ i ∈ S.erase hRef, zOther i c.val
+          else w c }
+
+/-- Proactive share-refresh mobile-adversary distinguishing game in canonical `Game` form for
+`n`-of-`n` additive zero-sharing proactive refresh with static `zOther`. -/
 @[expose] noncomputable def proactiveRefreshGame [DecidableEq Party] [NeZero q]
     (S C₁ C₂ : Finset Party) (p₀ hRef : Party) (zOther : Party → Party → ZMod q) (x : ZMod q)
-    (D : MobileAdvView Party C₁ C₂ q → Game) : Game :=
+    (D : MobileAdvView Party S C₁ C₂ q → Game) : Game :=
   (proactiveRefreshView S C₁ C₂ p₀ hRef zOther x).bind D
 
-/-- **Exact uniformity of the mobile-adversary view across refresh epochs**: for ANY strict
-subsets `C₁ ⊊ S` and `C₂ ⊊ S`—even when `C₁ ∪ C₂ = S` covers every committee member—as long as
-one honest party `hRef ∈ S` contributes a uniform zero-sharing, `proactiveRefreshView` is exact
-uniform on `MobileAdvView Party C₁ C₂ q`, independent of `x`. -/
-theorem proactiveRefreshView_eq_uniform [DecidableEq Party] [NeZero q]
+private theorem proactiveRefreshView_inner_eq_sim [DecidableEq Party] [NeZero q]
+    {S C₁ C₂ : Finset Party} {p₀ hRef h₂ : Party} (hp₀ : p₀ ∈ S) (hhRef : hRef ∈ S)
+    (hhRefC : hRef ∉ C₁ ∩ C₂) (hC₂ : C₂ ⊆ S) (hh₂S : h₂ ∈ S) (hh₂C : h₂ ∉ C₂)
+    (zOther : Party → Party → ZMod q) (oldShares : Party → ZMod q) :
+    (PMF.uniformOfFintype (S.erase p₀ → ZMod q)).map (fun rRef =>
+      let zAll := Function.update zOther hRef (zeroShareFromFree S p₀ rRef)
+      let newShares := proactiveRefresh S oldShares zAll
+      ({ epoch1Shares := fun c => oldShares c.val
+         refreshMsgs := fun j => zAll hRef j.val
+         corruptDealerLeak :=
+           if hRef ∈ C₁ ∩ C₂ then some (fun j : S => zAll hRef j.val) else none
+         epoch2Shares := fun c => newShares c.val } : MobileAdvView Party S C₁ C₂ q)) =
+      (PMF.uniformOfFintype (C₂ → ZMod q)).map (fun w =>
+        { epoch1Shares := fun c => oldShares c.val
+          refreshMsgs := fun j => w ⟨j.val, (Finset.mem_inter.mp j.property).2⟩
+          corruptDealerLeak := none
+          epoch2Shares := fun c =>
+            if _ : c.val ∈ C₁ then
+              oldShares c.val + w c + ∑ i ∈ S.erase hRef, zOther i c.val
+            else w c }) := by
+  let mkView : (C₂ → ZMod q) → MobileAdvView Party S C₁ C₂ q := fun w =>
+    { epoch1Shares := fun c => oldShares c.val
+      refreshMsgs := fun j => w ⟨j.val, (Finset.mem_inter.mp j.property).2⟩
+      corruptDealerLeak := none
+      epoch2Shares := fun c =>
+        if _ : c.val ∈ C₁ then
+          oldShares c.val + w c + ∑ i ∈ S.erase hRef, zOther i c.val
+        else w c }
+  let shift : C₂ → ZMod q := fun c =>
+    if c.val ∈ C₁ then 0 else oldShares c.val + ∑ i ∈ S.erase hRef, zOther i c.val
+  have hcongr :
+      (fun rRef : S.erase p₀ → ZMod q =>
+        let zAll := Function.update zOther hRef (zeroShareFromFree S p₀ rRef)
+        let newShares := proactiveRefresh S oldShares zAll
+        ({ epoch1Shares := fun c => oldShares c.val
+           refreshMsgs := fun j => zAll hRef j.val
+           corruptDealerLeak :=
+             if hRef ∈ C₁ ∩ C₂ then some (fun j : S => zAll hRef j.val) else none
+           epoch2Shares := fun c => newShares c.val } : MobileAdvView Party S C₁ C₂ q)) =
+        mkView ∘ (fun u : C₂ → ZMod q => shift + u) ∘
+          (fun rRef : S.erase p₀ → ZMod q => fun c : C₂ =>
+            zeroShareFromFree S p₀ rRef c.val) := by
+    funext rRef
+    refine MobileAdvView.ext rfl ?_ ?_ ?_
+    · funext j
+      have hj1 : j.val ∈ C₁ := (Finset.mem_inter.mp j.property).1
+      simp only [Function.comp_apply, mkView, shift, Pi.add_apply, hj1, ↓reduceIte, zero_add,
+        Function.update_self]
+    · simp only [Function.comp_apply, mkView, hhRefC, ↓reduceIte]
+    · funext c
+      simp only [Function.comp_apply, mkView, proactiveRefresh_update_eq hhRef]
+      by_cases hc1 : c.val ∈ C₁
+      · simp only [hc1, ↓reduceDIte, shift, Pi.add_apply, ↓reduceIte, zero_add]
+      · simp only [hc1, ↓reduceDIte, shift, Pi.add_apply, ↓reduceIte]
+        ring
+  rw [hcongr, ← PMF.map_comp, ← PMF.map_comp]
+  have hzero :
+      (PMF.uniformOfFintype (S.erase p₀ → ZMod q)).map
+          (fun rRef : S.erase p₀ → ZMod q => fun c : C₂ =>
+            zeroShareFromFree S p₀ rRef c.val) =
+        PMF.uniformOfFintype (C₂ → ZMod q) :=
+    map_additiveShareFromFree_restrict hp₀ hh₂S hh₂C hC₂ 0
+  rw [hzero, PMF.uniformOfFintype_map_add_left shift]
+
+/-- Fixed-instance exact-PMF simulation of the mobile-adversary view across refresh epochs for
+`n`-of-`n` additive zero-sharing proactive refresh with static `zOther` (as in
+[CanettiGennaroGoldfederMakriyannisPeled2021], motivated by [HerzbergJareckiKrawczykYung1995]):
+for ANY strict subsets `C₁ ⊊ S` and `C₂ ⊊ S`—even when `C₁ ∪ C₂ = S` covers every committee member
+and transition messages `refreshMsgs` on `C₁ ∩ C₂` are exposed—as long as `hRef ∈ S` satisfies
+`hRef ∉ C₁ ∩ C₂`, `proactiveRefreshView` equals the secret-independent simulator
+`proactiveRefreshSimView` (full adaptive/UC/PPT realization is outside this algebraic layer). -/
+theorem proactiveRefreshView_eq_sim [DecidableEq Party] [NeZero q]
     (S C₁ C₂ : Finset Party) {p₀ hRef h₁ h₂ : Party} (hp₀ : p₀ ∈ S) (hhRef : hRef ∈ S)
+    (hhRefC : hRef ∉ C₁ ∩ C₂)
     (hC₁ : C₁ ⊆ S) (hh₁S : h₁ ∈ S) (hh₁C : h₁ ∉ C₁)
     (hC₂ : C₂ ⊆ S) (hh₂S : h₂ ∈ S) (hh₂C : h₂ ∉ C₂)
-    (zOther : Party → Party → ZMod q) (hzOther : ∀ i ∈ S.erase hRef, ∑ j ∈ S, zOther i j = 0)
-    (x : ZMod q) :
+    (zOther : Party → Party → ZMod q) (x : ZMod q) :
     proactiveRefreshView S C₁ C₂ p₀ hRef zOther x =
-      PMF.uniformOfFintype (MobileAdvView Party C₁ C₂ q) := by
-  let rAdv : S.erase p₀ → ZMod q := fun k => ∑ i ∈ S.erase hRef, zOther i k.val
-  have hstep :
-      proactiveRefreshView S C₁ C₂ p₀ hRef zOther x =
-        (PMF.uniformOfFintype (C₁ → ZMod q)).bind fun v₁ =>
-          (PMF.uniformOfFintype (C₂ → ZMod q)).map fun v₂ => ⟨v₁, v₂⟩ := by
-    have hinner (r₀ : S.erase p₀ → ZMod q) :
-        (PMF.uniformOfFintype (S.erase p₀ → ZMod q)).map (fun rRef =>
-          (⟨fun c : C₁ => additiveShareFromFree S p₀ r₀ x c.val,
-            fun c : C₂ => proactiveRefresh S (additiveShareFromFree S p₀ r₀ x)
-              (Function.update zOther hRef (zeroShareFromFree S p₀ rRef)) c.val⟩ :
-            MobileAdvView Party C₁ C₂ q)) =
-          (PMF.uniformOfFintype (C₂ → ZMod q)).map
-            (MobileAdvView.mk (fun c : C₁ => additiveShareFromFree S p₀ r₀ x c.val)) := by
-      have hcongr :
-          (fun rRef : S.erase p₀ → ZMod q =>
-            (⟨fun c : C₁ => additiveShareFromFree S p₀ r₀ x c.val,
-              fun c : C₂ => proactiveRefresh S (additiveShareFromFree S p₀ r₀ x)
-                (Function.update zOther hRef (zeroShareFromFree S p₀ rRef)) c.val⟩ :
-              MobileAdvView Party C₁ C₂ q)) =
-            (MobileAdvView.mk (fun c : C₁ => additiveShareFromFree S p₀ r₀ x c.val)) ∘
-              (fun r₁ : S.erase p₀ → ZMod q => fun c : C₂ =>
-                additiveShareFromFree S p₀ r₁ x c.val) ∘
-              (fun rRef : S.erase p₀ → ZMod q => r₀ + rRef + rAdv) := by
-        funext rRef
-        refine MobileAdvView.ext rfl (funext fun c => ?_)
-        exact proactiveRefresh_additiveShare_eq hp₀ hhRef zOther hzOther r₀ rRef x
-          (hC₂ c.property)
-      have hshift :
-          (PMF.uniformOfFintype (S.erase p₀ → ZMod q)).map (fun rRef => r₀ + rRef + rAdv) =
-            PMF.uniformOfFintype (S.erase p₀ → ZMod q) := by
-        have hfun : (fun rRef : S.erase p₀ → ZMod q => r₀ + rRef + rAdv) =
-            fun rRef => (r₀ + rAdv) + rRef := funext fun rRef => by abel
-        rw [hfun]
-        exact PMF.uniformOfFintype_map_add_left (r₀ + rAdv)
-      rw [hcongr, ← PMF.map_comp, ← PMF.map_comp, hshift,
-        map_additiveShareFromFree_restrict hp₀ hh₂S hh₂C hC₂ x]
-    rw [proactiveRefreshView]
-    simp_rw [hinner]
-    rw [← map_additiveShareFromFree_restrict hp₀ hh₁S hh₁C hC₁ x, PMF.bind_map]
-    rfl
-  rw [hstep]
-  ext ⟨v₁, v₂⟩
-  classical
-  simp only [PMF.bind_apply, PMF.map_apply, PMF.uniformOfFintype_apply, tsum_fintype,
-    MobileAdvView.mk.injEq]
-  rw [Finset.sum_eq_single v₁]
-  · simp only [true_and, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
-    have hcard : Fintype.card (MobileAdvView Party C₁ C₂ q) =
-        Fintype.card (C₁ → ZMod q) * Fintype.card (C₂ → ZMod q) := by
-      rw [← Fintype.card_prod]
-      exact Fintype.card_congr
-        { toFun := fun v => (v.epoch1Shares, v.epoch2Shares)
-          invFun := fun (e1, e2) => ⟨e1, e2⟩
-          left_inv := fun ⟨_, _⟩ => rfl
-          right_inv := fun (_, _) => rfl }
-    rw [hcard, Nat.cast_mul, ENNReal.mul_inv (Or.inl (Nat.cast_ne_zero.mpr Fintype.card_ne_zero))
-      (Or.inl (ENNReal.natCast_ne_top _))]
-  · intro w _ hw
-    have hfalse : ∀ x, ¬ (v₁ = w ∧ v₂ = x) := fun _ h => hw h.1.symm
-    simp only [hfalse, ↓reduceIte, Finset.sum_const_zero, mul_zero]
-  · intro h; exact absurd (Finset.mem_univ v₁) h
+      proactiveRefreshSimView S C₁ C₂ hRef zOther := by
+  rw [proactiveRefreshView, proactiveRefreshSimView]
+  simp_rw [proactiveRefreshView_inner_eq_sim hp₀ hhRef hhRefC hC₂ hh₂S hh₂C zOther]
+  rw [← map_additiveShareFromFree_restrict hp₀ hh₁S hh₁C hC₁ x, PMF.bind_map]
+  rfl
 
-/-- **Proactive Share Refresh Mobile-Adversary Security (`Game.advantage = 0`)**
-([HerzbergJareckiKrawczykYung1995]; [CanettiGennaroGoldfederMakriyannisPeled2021]): for ANY strict
-corrupt coalitions `C₁ ⊊ S` and `C₂ ⊊ S` (even when `C₁ ∪ C₂ = S`), any two secrets `x₀, x₁`, and
-any distinguisher `D`, `Game.advantage` between the `x₀` and `x₁` games is `0`. -/
+/-- Fixed-instance exact-PMF step toward proactive share-refresh security against a mobile adversary
+for `n`-of-`n` additive zero-sharing proactive refresh with static `zOther` (as in
+[CanettiGennaroGoldfederMakriyannisPeled2021], motivated by [HerzbergJareckiKrawczykYung1995]):
+for ANY strict corrupt coalitions `C₁ ⊊ S` and `C₂ ⊊ S` (even when `C₁ ∪ C₂ = S`), with
+transition messages `refreshMsgs` on `C₁ ∩ C₂` exposed and `hRef ∉ C₁ ∩ C₂`, `Game.advantage`
+between any two secrets `x₀, x₁` is `0` (full adaptive/UC/PPT realization is outside this algebraic
+layer). -/
 theorem advantage_proactiveRefreshGame_eq_zero [DecidableEq Party] [NeZero q]
     (S C₁ C₂ : Finset Party) {p₀ hRef h₁ h₂ : Party} (hp₀ : p₀ ∈ S) (hhRef : hRef ∈ S)
+    (hhRefC : hRef ∉ C₁ ∩ C₂)
     (hC₁ : C₁ ⊆ S) (hh₁S : h₁ ∈ S) (hh₁C : h₁ ∉ C₁)
     (hC₂ : C₂ ⊆ S) (hh₂S : h₂ ∈ S) (hh₂C : h₂ ∉ C₂)
-    (zOther : Party → Party → ZMod q) (hzOther : ∀ i ∈ S.erase hRef, ∑ j ∈ S, zOther i j = 0)
-    (x₀ x₁ : ZMod q) (D : MobileAdvView Party C₁ C₂ q → Game) :
+    (zOther : Party → Party → ZMod q)
+    (x₀ x₁ : ZMod q) (D : MobileAdvView Party S C₁ C₂ q → Game) :
     Game.advantage
       (proactiveRefreshGame S C₁ C₂ p₀ hRef zOther x₀ D)
       (proactiveRefreshGame S C₁ C₂ p₀ hRef zOther x₁ D) = 0 := by
   rw [proactiveRefreshGame, proactiveRefreshGame,
-    proactiveRefreshView_eq_uniform S C₁ C₂ hp₀ hhRef hC₁ hh₁S hh₁C hC₂ hh₂S hh₂C zOther hzOther x₀,
-    proactiveRefreshView_eq_uniform S C₁ C₂ hp₀ hhRef hC₁ hh₁S hh₁C hC₂ hh₂S hh₂C zOther hzOther x₁]
+    proactiveRefreshView_eq_sim S C₁ C₂ hp₀ hhRef hhRefC hC₁ hh₁S hh₁C hC₂ hh₂S hh₂C zOther x₀,
+    proactiveRefreshView_eq_sim S C₁ C₂ hp₀ hhRef hhRefC hC₁ hh₁S hh₁C hC₂ hh₂S hh₂C zOther x₁]
   exact Game.advantage_self _
 
+/-- Deterministic mobile-adversary secret recovery when the refreshing dealer `hRef` lies in
+`C₁ ∩ C₂` (exposing `corruptDealerLeak = some zH`) and `S ⊆ C₁ ∪ C₂`: reads `epoch1Shares j` for
+`j ∈ C₁` and subtracts `zH j + ∑ i ∈ S.erase hRef, zOther i j` from `epoch2Shares j` for
+`j ∈ S \ C₁`. -/
+@[expose] def corruptDealerRecoverSk [DecidableEq Party] (S C₁ C₂ : Finset Party) (hRef : Party)
+    (zOther : Party → Party → ZMod q) (hcov : S ⊆ C₁ ∪ C₂)
+    (v : MobileAdvView Party S C₁ C₂ q) : ZMod q :=
+  match v.corruptDealerLeak with
+  | none => 0
+  | some zH =>
+      ∑ j : S,
+        if hj1 : j.val ∈ C₁ then v.epoch1Shares ⟨j.val, hj1⟩
+        else
+          v.epoch2Shares ⟨j.val, (Finset.mem_union.mp (hcov j.property)).resolve_left hj1⟩ -
+            zH j - ∑ i ∈ S.erase hRef, zOther i j.val
+
+/-- Exact algebraic secret recovery by `corruptDealerRecoverSk` whenever `hRef ∈ C₁ ∩ C₂` and
+`S ⊆ C₁ ∪ C₂`. -/
+theorem corruptDealerRecoverSk_eq_secret [DecidableEq Party] (S C₁ C₂ : Finset Party)
+    {hRef : Party} (hhRef : hRef ∈ S) (hhRefC : hRef ∈ C₁ ∩ C₂)
+    (zOther : Party → Party → ZMod q) (hcov : S ⊆ C₁ ∪ C₂)
+    (oldShares zRef : Party → ZMod q) :
+    let zAll := Function.update zOther hRef zRef
+    let newShares := proactiveRefresh S oldShares zAll
+    corruptDealerRecoverSk S C₁ C₂ hRef zOther hcov
+        { epoch1Shares := fun c => oldShares c.val
+          refreshMsgs := fun j => zAll hRef j.val
+          corruptDealerLeak := if hRef ∈ C₁ ∩ C₂ then some (fun j : S => zAll hRef j.val) else none
+          epoch2Shares := fun c => newShares c.val } =
+      ∑ j ∈ S, oldShares j := by
+  intro zAll newShares
+  simp only [corruptDealerRecoverSk, hhRefC, ↓reduceIte]
+  rw [← Finset.sum_attach S]
+  refine Finset.sum_congr rfl fun j _ => ?_
+  by_cases hj1 : j.val ∈ C₁
+  · simp only [hj1, ↓reduceDIte]
+  · simp only [hj1, ↓reduceDIte, newShares, zAll, proactiveRefresh_update_eq hhRef,
+      Function.update_self]
+    ring
+
+/-- Checked corrupt-dealer proactive-refresh attack witness (`hRef ∈ C₁ ∩ C₂`,
+`Game.advantage = 1`): when the refreshing dealer `hRef` remains corrupted across the transition
+(`hRef ∈ C₁ ∩ C₂`) and `S ⊆ C₁ ∪ C₂`, `corruptDealerRecoverSk` distinguishes any `x₀ ≠ x₁` with
+exact `Game.advantage = 1`, validating why `hRef ∉ C₁ ∩ C₂` is necessary in
+`advantage_proactiveRefreshGame_eq_zero`. -/
+theorem advantage_corruptRefreshDealer_eq_one [DecidableEq Party] [NeZero q]
+    (S C₁ C₂ : Finset Party) {p₀ hRef : Party} (hp₀ : p₀ ∈ S) (hhRef : hRef ∈ S)
+    (hhRefC : hRef ∈ C₁ ∩ C₂) (zOther : Party → Party → ZMod q) (hcov : S ⊆ C₁ ∪ C₂)
+    {x₀ x₁ : ZMod q} (hne : x₀ ≠ x₁) :
+    let D : MobileAdvView Party S C₁ C₂ q → Game :=
+      fun v => PMF.pure (decide (corruptDealerRecoverSk S C₁ C₂ hRef zOther hcov v = x₀))
+    Game.advantage
+      (proactiveRefreshGame S C₁ C₂ p₀ hRef zOther x₀ D)
+      (proactiveRefreshGame S C₁ C₂ p₀ hRef zOther x₁ D) = 1 := by
+  intro D
+  have hval (x : ZMod q) :
+      proactiveRefreshGame S C₁ C₂ p₀ hRef zOther x D = PMF.pure (decide (x = x₀)) := by
+    rw [proactiveRefreshGame, proactiveRefreshView, PMF.bind_bind]
+    refine (bind_congr_on_support _ _ (fun _ => PMF.pure (decide (x = x₀))) fun r₀ _ => ?_).trans
+      (PMF.bind_const _ _)
+    rw [PMF.bind_map]
+    refine (bind_congr_on_support _ _ (fun _ => PMF.pure (decide (x = x₀))) fun rRef _ => ?_).trans
+      (PMF.bind_const _ _)
+    simp only [D, Function.comp_apply,
+      corruptDealerRecoverSk_eq_secret S C₁ C₂ hhRef hhRefC zOther hcov,
+      sum_additiveShareFromFree hp₀]
+  have h0 : proactiveRefreshGame S C₁ C₂ p₀ hRef zOther x₀ D = PMF.pure true := by
+    rw [hval x₀, decide_eq_true rfl]
+  have h1 : proactiveRefreshGame S C₁ C₂ p₀ hRef zOther x₁ D = PMF.pure false := by
+    rw [hval x₁, decide_eq_false hne.symm]
+  simp only [h0, h1, Game.advantage_pure_false, Game.succProbability, PMF.pure_apply_self,
+    ENNReal.toNNReal_one]
+
 /-- Stale-refresh mobile-adversary view when refresh is omitted (`z = 0`, so
-`newShares = oldShares`). -/
+`newShares = oldShares`, `refreshMsgs = 0`, and `corruptDealerLeak = none`). -/
 @[expose] noncomputable def staleRefreshView [DecidableEq Party] [NeZero q]
     (S C₁ C₂ : Finset Party) (p₀ : Party) (x : ZMod q) :
-    PMF (MobileAdvView Party C₁ C₂ q) :=
+    PMF (MobileAdvView Party S C₁ C₂ q) :=
   (PMF.uniformOfFintype (S.erase p₀ → ZMod q)).map fun r₀ =>
     let shares := additiveShareFromFree S p₀ r₀ x
-    ⟨fun c => shares c.val, fun c => shares c.val⟩
+    { epoch1Shares := fun c => shares c.val
+      refreshMsgs := fun _ => 0
+      corruptDealerLeak := none
+      epoch2Shares := fun c => shares c.val }
 
 /-- Stale-refresh mobile-adversary distinguishing game. -/
 @[expose] noncomputable def staleRefreshGame [DecidableEq Party] [NeZero q]
     (S C₁ C₂ : Finset Party) (p₀ : Party) (x : ZMod q)
-    (D : MobileAdvView Party C₁ C₂ q → Game) : Game :=
+    (D : MobileAdvView Party S C₁ C₂ q → Game) : Game :=
   (staleRefreshView S C₁ C₂ p₀ x).bind D
 
 /-- Stale-refresh mobile-adversary key-recovery game over uniform secret key `x ← U(ZMod q)`. -/
 @[expose] noncomputable def staleRefreshKeyRecoveryGame [DecidableEq Party] [NeZero q]
     (S C₁ C₂ : Finset Party) (p₀ : Party)
-    (A : MobileAdvView Party C₁ C₂ q → PMF (ZMod q)) : Game :=
+    (A : MobileAdvView Party S C₁ C₂ q → PMF (ZMod q)) : Game :=
   (PMF.uniformOfFintype (ZMod q)).bind fun x =>
     (staleRefreshView S C₁ C₂ p₀ x).bind fun v =>
       (A v).map fun x' => decide (x' = x)
@@ -1185,7 +1467,7 @@ theorem advantage_proactiveRefreshGame_eq_zero [DecidableEq Party] [NeZero q]
 /-- Deterministic mobile-adversary secret recovery when refresh is omitted and `S ⊆ C₁ ∪ C₂`: sums
 each party's share from `epoch1Shares` (if in `C₁`) or `epoch2Shares` (otherwise, in `C₂`). -/
 @[expose] def staleRefreshRecoverSk [DecidableEq Party] (S C₁ C₂ : Finset Party)
-    (hcov : S ⊆ C₁ ∪ C₂) (v : MobileAdvView Party C₁ C₂ q) : ZMod q :=
+    (hcov : S ⊆ C₁ ∪ C₂) (v : MobileAdvView Party S C₁ C₂ q) : ZMod q :=
   ∑ j : S,
     if hj1 : j.val ∈ C₁ then v.epoch1Shares ⟨j.val, hj1⟩
     else v.epoch2Shares ⟨j.val, (Finset.mem_union.mp (hcov j.property)).resolve_left hj1⟩
@@ -1193,20 +1475,25 @@ each party's share from `epoch1Shares` (if in `C₁`) or `epoch2Shares` (otherwi
 /-- Exact algebraic secret recovery by `staleRefreshRecoverSk` whenever epoch 1 and epoch 2 carry
 identical shares summing to `x`. -/
 theorem staleRefreshRecoverSk_eq_secret [DecidableEq Party] (S C₁ C₂ : Finset Party)
-    (hcov : S ⊆ C₁ ∪ C₂) (shares : Party → ZMod q) :
-    staleRefreshRecoverSk S C₁ C₂ hcov ⟨fun c => shares c.val, fun c => shares c.val⟩ =
+    (hcov : S ⊆ C₁ ∪ C₂) (shares : Party → ZMod q)
+    (rMsgs : (C₁ ∩ C₂ : Finset Party) → ZMod q) (leak : Option (S → ZMod q)) :
+    staleRefreshRecoverSk S C₁ C₂ hcov
+        { epoch1Shares := fun c => shares c.val
+          refreshMsgs := rMsgs
+          corruptDealerLeak := leak
+          epoch2Shares := fun c => shares c.val } =
       ∑ j ∈ S, shares j := by
   rw [staleRefreshRecoverSk, ← Finset.sum_attach S]
   refine Finset.sum_congr rfl fun j _ => ?_
   by_cases hj1 : j.val ∈ C₁ <;> simp [hj1]
 
-/-- **Checked stale-refresh mobile-adversary distinguishing witness (`Game.advantage = 1`)**: when
+/-- Checked stale-refresh mobile-adversary distinguishing witness (`Game.advantage = 1`): when
 refresh is omitted (`z = 0`) and `S ⊆ C₁ ∪ C₂`, comparing `staleRefreshRecoverSk` to `x₀`
 distinguishes any `x₀ ≠ x₁` with exact `Game.advantage = 1`. -/
 theorem advantage_staleRefreshDistinguish_eq_one [DecidableEq Party] [NeZero q]
     (S C₁ C₂ : Finset Party) {p₀ : Party} (hp₀ : p₀ ∈ S) (hcov : S ⊆ C₁ ∪ C₂)
     {x₀ x₁ : ZMod q} (hne : x₀ ≠ x₁) :
-    let D : MobileAdvView Party C₁ C₂ q → Game :=
+    let D : MobileAdvView Party S C₁ C₂ q → Game :=
       fun v => PMF.pure (decide (staleRefreshRecoverSk S C₁ C₂ hcov v = x₀))
     Game.advantage (staleRefreshGame S C₁ C₂ p₀ x₀ D) (staleRefreshGame S C₁ C₂ p₀ x₁ D) = 1 := by
   intro D
@@ -1225,9 +1512,9 @@ theorem advantage_staleRefreshDistinguish_eq_one [DecidableEq Party] [NeZero q]
   simp only [h0, h1, Game.advantage_pure_false, Game.succProbability, PMF.pure_apply_self,
     ENNReal.toNNReal_one]
 
-/-- **Checked stale-refresh mobile-adversary key-recovery witness (`Game.advantage = 1`)**: when
-refresh is omitted (`z = 0`) and `S ⊆ C₁ ∪ C₂`, `staleRefreshRecoverSk` recovers a uniform secret
-key `x ← U(ZMod q)` with exact `Game.advantage = 1`. -/
+/-- Checked stale-refresh mobile-adversary key-recovery witness (`Game.advantage = 1`): when refresh
+is omitted (`z = 0`) and `S ⊆ C₁ ∪ C₂`, `staleRefreshRecoverSk` recovers a uniform secret key
+`x ← U(ZMod q)` with exact `Game.advantage = 1`. -/
 theorem advantage_staleRefreshKeyRecovery_eq_one [DecidableEq Party] [NeZero q]
     (S C₁ C₂ : Finset Party) {p₀ : Party} (hp₀ : p₀ ∈ S) (hcov : S ⊆ C₁ ∪ C₂) :
     Game.advantage
@@ -1369,10 +1656,10 @@ recovers `x`. -/
       let sig₂ := thresholdECDSASign S g rx xShare sec mta m₂
       (A m₁ m₂ sig₁ sig₂).map fun x' => decide (x' = x)
 
-/-- **Checked Presignature-Reuse Key-Recovery Witness (`Game.advantage = 1`)**: when a threshold
-presignature is reused across any two distinct messages `m₁ ≠ m₂` (with `∑ k_i ≠ 0`, `∑ γ_i ≠ 0`,
-and `rx (k⁻¹ • g) ≠ 0`), `presigReuseRecoverSk` recovers the uniform secret key `x` with exact
-`Game.advantage = 1`. -/
+/-- Checked presignature-reuse key-recovery attack witness (`Game.advantage = 1`): fixed-instance
+exact-PMF witness showing that when a threshold presignature is reused across any two distinct
+messages `m₁ ≠ m₂` (with `∑ k_i ≠ 0`, `∑ γ_i ≠ 0`, and `rx (k⁻¹ • g) ≠ 0`), `presigReuseRecoverSk`
+recovers the uniform secret key `x` with exact `Game.advantage = 1`. -/
 theorem advantage_presigReuseKeyRecoveryGame_eq_one [Fact q.Prime] [DecidableEq Party]
     (S : Finset Party) {p₀ : Party} (hp₀ : p₀ ∈ S) (g : G) (rx : G → ZMod q)
     (sec : PresignSecrets Party q) (deltaMasks sigmaMasks : Party → Party → ZMod q)
