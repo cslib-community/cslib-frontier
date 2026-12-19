@@ -87,11 +87,8 @@ private theorem size_compileCond (c : GenericRAM.Cond model r) : (compileCond c)
 /-- Every live prefix fits in its fixed-size block. -/
 theorem length_rawBlock_le (base pc : ℕ) (i : GenericRAM.Instr model r) :
     (rawBlock base pc i).length ≤ 64 := by
-  cases i <;> simp [rawBlock]
-  · have := size_compileOp ‹_›
-    omega
-  · have := size_compileCond ‹_›
-    omega
+  cases i <;> simp only [rawBlock, List.length_append, Code.length_assemble,
+    List.length_cons, List.length_nil] <;> grind [size_compileOp, size_compileCond]
 
 /-- Every source instruction occupies exactly sixty-four target slots. -/
 @[simp]

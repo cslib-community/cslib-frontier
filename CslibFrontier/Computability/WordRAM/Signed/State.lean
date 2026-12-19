@@ -34,8 +34,6 @@ This representation is an original implementation choice for the existing signed
 
 namespace Cslib.GenericRAM.Signed.ToWordRAM
 
-open scoped Cslib.WordRAM.Signed
-
 variable {r : ℕ}
 
 /-- Source registers follow the nine unsigned arithmetic registers. -/
@@ -74,7 +72,8 @@ theorem scratch (h : Represents w x y) {i : Fin (r + 9)} (hi : i.val < 9) (v : �
 
 /-- Framed arithmetic preserves all represented source registers and memory. -/
 theorem of_frame (h : Represents w x y) (hf : WordRAM.Signed.Frame y z) : Represents w x z :=
-  ⟨h.fits, fun i => by grind [h.regs i], fun a => by grind [h.mem a]⟩
+  ⟨h.fits, fun i => (hf.2 (bank i) (by grind)).trans (h.regs i),
+    fun a => (congrFun hf.1 a).trans (h.mem a)⟩
 
 /-- A fitting signed register update is represented by a single bank update. -/
 theorem set (h : Represents w x y) (i : Fin r) {v : ℤ} (hv : Signed.Fits w v) :

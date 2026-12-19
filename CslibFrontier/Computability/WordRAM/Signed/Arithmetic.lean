@@ -198,18 +198,6 @@ private theorem exec_addCore {w : ℕ} (x : Data (r + 9)) {a b sa sb : ℕ}
 def Frame (x y : Data (r + 9)) : Prop :=
   y.mem = x.mem ∧ ∀ i, i.val < 2 ∨ 9 ≤ i.val → y.regs i = x.regs i
 
-/-- A signed-arithmetic frame preserves memory. -/
-theorem Frame.mem_eq {x y : Data (r + 9)} (hf : Frame x y) : y.mem = x.mem :=
-  hf.1
-
-/-- A signed-arithmetic frame preserves operands and registers outside the workspace. -/
-theorem Frame.regs_eq {x y : Data (r + 9)} (hf : Frame x y) {i : Fin (r + 9)}
-    (hi : i.val < 2 ∨ 9 ≤ i.val) : y.regs i = x.regs i :=
-  hf.2 i hi
-
-scoped grind_pattern Frame.mem_eq => Frame x y
-scoped grind_pattern Frame.regs_eq => Frame x y, y.regs i
-
 private theorem preserves {i : Fin (r + 9)} (hi : i.val < 2 ∨ 9 ≤ i.val) :
     (add (r := r)).Preserves i ∧ (subtract (r := r)).Preserves i ∧
       (multiply (r := r)).Preserves i ∧ (divide (r := r)).Preserves i ∧
