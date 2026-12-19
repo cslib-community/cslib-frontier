@@ -90,6 +90,7 @@ import CslibFrontierResults.Entries.ContextPumping
 import CslibFrontierResults.Entries.BrentBalance
 import CslibFrontierResults.Entries.SergeevAdditiveMultiplicative
 import CslibFrontierResults.Entries.HopcroftPaulValiant
+import CslibFrontierResults.Entries.DigammaSeries
 import CslibFrontierResults.Entries.MCSPAC0LowerBound
 import CslibFrontierResults.Entries.RangeAvoidance
 import CslibFrontierResults.Entries.SubsetSumPC
@@ -112,6 +113,7 @@ import CslibFrontierResults.Entries.ABY
 import CslibFrontierResults.Entries.TimeHierarchy
 import CslibFrontierResults.Entries.InterpolationClients
 import CslibFrontierResults.Entries.EDCSMatching
+import CslibFrontierResults.Entries.AnalyticCombinatoricsSingularity
 import CslibFrontierResults.Entries.BenSassonSudanReedSolomon
 import CslibFrontierResults.Entries.SingleMultiTapeSimulation
 import CslibFrontierResults.Entries.BinaryXorComplexity
@@ -247,6 +249,7 @@ import CslibFrontierResults.Entries.FiniteOutfixHypercodes
 import CslibFrontierResults.Entries.CutRankSubmodularity
 import CslibFrontierResults.Entries.KServerGeneralLowerBound
 import CslibFrontierResults.Entries.SmallDomainPPRF
+import CslibFrontierResults.Entries.ComplexGammaStripBounds
 import CslibFrontierResults.Entries.LocalLightCone
 import CslibFrontierResults.Entries.WordsAvoidability
 import CslibFrontierResults.Entries.Thinning
@@ -349,6 +352,7 @@ import CslibFrontierResults.Entries.Schutzenberger
 import CslibFrontierResults.Entries.Cooperative
 import CslibFrontierResults.Entries.LexBFS
 import CslibFrontierResults.Entries.InternalRegret
+import CslibFrontierResults.Entries.BostLowRank
 import CslibFrontierResults.Entries.SparseIncidenceCounting
 import CslibFrontierResults.Entries.LinearDecisionTreeThreeSum
 import CslibFrontierResults.Entries.NCLBandwidth
@@ -446,6 +450,7 @@ import CslibFrontierResults.Entries.PrivacySmallUniverseHistogram
 import CslibFrontierResults.Entries.NetworkContagion
 import CslibFrontierResults.Entries.OneWayToHiding
 import CslibFrontierResults.Entries.BanditRegret
+import CslibFrontierResults.Entries.SyndromeDecoding
 import CslibFrontierResults.Entries.AFANormalForm
 import CslibFrontierResults.Entries.NetworkUtilityMax
 import CslibFrontierResults.Entries.SzemerediTrotter
@@ -590,6 +595,7 @@ import CslibFrontierResults.Entries.PaulTarjanCeloni
 import CslibFrontierResults.Entries.DDNNFNegation
 import CslibFrontierResults.Entries.CircuitBounds
 import CslibFrontierResults.Entries.SetFamily
+import CslibFrontierResults.Entries.LaurentMassart
 import CslibFrontierResults.Entries.MatrixRigidity
 import CslibFrontierResults.Entries.PushdownStoreLanguage
 import CslibFrontierResults.Entries.OracleQMABarriersAndSeparations
