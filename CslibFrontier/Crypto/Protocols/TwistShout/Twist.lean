@@ -10,48 +10,88 @@ module
 public import CslibFrontier.Crypto.Protocols.TwistShout.OneHot
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 
+import CslibFrontier.Computability.Interactive.RbrKnowledge
 import CslibFrontier.Probability.PMF.Bind
 import Mathlib.Tactic.Ring
 
 /-!
 # Twist Read/Write Memory Checking via Increments (`TwistShout.Twist`)
 
-This module formalizes the core algebraic and interactive-reduction machinery of the **Twist**
-read/write memory-checking PIOP of Setty, Thaler, and Zhu ([SettyThalerZhu2025], IACR ePrint
-2025/105), reusing `Cslib.BitString.binaryValue`, `Cslib.Interactive.Sumcheck`, and the shared
-one-hot tensor layer in `CslibFrontier.Crypto.Protocols.TwistShout.OneHot`:
+This module is an original formalization of the core algebraic and interactive-reduction machinery
+of a **Twist** read/write memory-checking PIOP motivated by Setty, Thaler, and Zhu
+([SettyThalerZhu2025], IACR ePrint 2025/105; ePrint PDF not inspected locally, not a
+primary-source checked `register_result` claim — see
+`https://github.com/cslib-community/cslib-frontier/issues/18396`), reusing
+`Cslib.BitString.binaryValue`, `Cslib.Interactive.Sumcheck`, and the shared one-hot tensor layer
+in `CslibFrontier.Crypto.Protocols.TwistShout.OneHot`.
 
-1. **Canonical big-endian cycle ordering and closed-form `LT` MLE (`cycleToNat`, `natToCycle`,
-   `ltIndicator`, `ltPoly`)**:
+## Overview
+
+1. **Canonical big-endian cycle ordering and closed-form `LT` MLE**:
    * `cycleToNat j = binaryValue (List.ofFn j)` orders `{0, 1}^t` bijectively against
      `{0, …, 2^t - 1}` with inverse `natToCycle` (`cycleToNat_natToCycle`,
-     `natToCycle_cycleToNat`) and exact lexicographic comparison (`cycleToNat_lt_iff_lex`).
+     `natToCycle_cycleToNat`).
    * `ltPoly rJ` gives the explicit `O(t)`-term multilinear extension of the strict less-than
      indicator `ltIndicator j' j` (`degreeOf_ltPoly_le_one`, `eval_ltPoly_eq_mle`).
-2. **Operational read/write RAM semantics and increment telescoping (`TwistInstance`,
-   `memStateBefore`, `twistVal`, `twistVal_eq_memStateBefore`, `twist_valid_of_invariants`)**:
+2. **Operational read/write RAM semantics and increment telescoping**:
    * At each cycle `j`, the RAM first reads `readAddr j` (seeing the value before cycle `j`'s
      write) and then writes `wv j` to `writeAddr j`.
    * Representing writes via one-hot chunk indicators `wa` and cycle increments `inc(j)` defines
      the virtual value table `Val(k, j) = initVal k + ∑_{j' < j} wa(k, j') * inc(j')`.
-   * Over **every** commutative ring `F` (with zero timestamp wrap-around restriction),
+   * Over every nontrivial commutative ring `F` (with zero timestamp wrap-around restriction),
      one-hotness of `(ra, wa)` plus the read and write identities forces
      `Val(k, j) = memStateBefore k j` and full read-after-write memory consistency
-     (`twist_valid_of_invariants`, `twist_exists_valid_iff`).
+     (`twistVal_eq_memStateBefore`, `twist_valid_of_invariants`, `twist_exists_valid_iff`).
    * `eval_mle_twistVal_eq_sum_cycle` establishes the Twist `Val̃`-evaluation identity:
      `Val̃(rK, rJ) = initVal̃(rK) + ∑_{j'} LT̃(j', rJ) * inc(j') * ∏ i, wã_i(rK_i, j')`.
 3. **4-stage Read-Write Checking and `Val`-Evaluation core reduction (`twistRWValCore`)**:
-   * Stage 1 (`twistBatchStep`): verifier samples `γ ∈ F` (`1 / |F|`) and `rJ ∈ F^t` (`t / |F|`).
-   * Stage 2: `(d * c + t)`-round degree-(d+2) sumcheck reducing the batched read-write claim to a
-     point `(rK', rJ') ∈ F^(d*c + t)` with error `(d + 2) * (d * c + t) / |F|`.
-   * Stage 3 (`twistValSplitStep`): prover sends `(vVal, vInc, vRa, vWa)` claiming the evaluations
-     at `(rK', rJ')`; verifier checks the algebraic read-write equation with error `0` and emits
-     the `Val`-evaluation claim `vVal - initVal̃(rK')`.
-   * Stage 4: `t`-round degree-(d+2) `Val`-evaluation sumcheck reducing `vVal - initVal̃(rK')` to
-     a single cycle point `rJ'' ∈ F^t` with error `(d + 2) * t / |F|`.
+   * Stage 1 samples `γ ∈ F` (`1 / |F|`) and `rJ ∈ F^t` (`t / |F|`).
+   * Stage 2 runs a `(d * c + t)`-round degree-(d+2) sumcheck (`(d + 2) * (d * c + t) / |F|`).
+   * Stage 3 checks the prover's claimed evaluations `(vVal, vInc, vRa, vWa)` at `(rK', rJ')` with
+     zero soundness error and emits the `Val`-evaluation claim `vVal - initVal̃(rK')`.
+   * Stage 4 runs a `t`-round degree-(d+2) `Val`-evaluation sumcheck (`(d + 2) * t / |F|`).
 
 End-to-end Twist PIOP composition, straight-line round-by-round knowledge soundness, and
 `PolyCommitScheme` compilation live in `CslibFrontier.Crypto.Protocols.TwistShout.Soundness`.
+
+## Scope and model boundary
+
+* **Core reduction interface**: `twistRWValCore` is a witness-independent core PIOP leaving final
+  multilinear checks as `twistRWValTarget`, discharged by oracle queries or PCS openings in
+  `CslibFrontier.Crypto.Protocols.TwistShout.Soundness`.
+* **Algebraic semantics, no runtime claim**: `initVal̃`, `rṽ`, `wṽ`, and `ltPoly` are evaluated
+  directly via `noncomputable` `multilinearExtension` without formalizing sublinear prover or
+  verifier runtime.
+* **No ZK or Fiat–Shamir**: models the plain-model public-coin core reduction without
+  zero-knowledge blinding or ROM/Fiat–Shamir compilation.
+* **Source scope**: motivated by `[SettyThalerZhu2025]` and tracked in
+  `https://github.com/cslib-community/cslib-frontier/issues/18396`; the ePrint PDF was gated by an
+  anti-bot challenge and not inspected locally, so no `register_result` claim is made.
+
+## Main definitions
+
+* `cycleToNat`, `natToCycle`, `ltIndicator`, `ltPoly`: big-endian cycle ordering and closed-form
+  strict less-than multilinear polynomial.
+* `TwistInstance`, `TwistWitness`, `TwistOracleTable`, `TwistOracleTable.addrChunks`,
+  `extractTwistWitness`, `memStateAtStep`, `memStateBefore`, `TwistInstance.Valid`,
+  `twistInc2D`, `twistVal`, `TwistReadConsistent`, `TwistWriteConsistent`, `honestTwistTable`:
+  operational read/write RAM semantics and algebraic increment-telescoping predicates.
+* `TwistSplitMsg`, `TwistValParam`, `twistRWValSpec`, `TwistRWValEnd`, `twistRWValTarget`,
+  `twistRWValCoreVerifier`, `twistRWValCore`, `twistRWValCoreRbrError`: 4-stage Read-Write
+  checking and `Val`-evaluation core reduction.
+
+## Main results
+
+* `cycleToNat_succ`, `cycleToNat_lt`, `cycleToNat_injective`, `cycleToNat_natToCycle`,
+  `natToCycle_cycleToNat`, `degreeOf_ltPoly_le_one`, `eval_ltPoly_eq_mle`: cycle bijection and
+  exact multilinear-extension identity for `ltPoly`.
+* `allChunksOneHot_addrChunks_iff`, `twistVal_eq_memStateBefore`, `twist_valid_of_invariants`,
+  `twistVal_honestTwistTable`, `honestTwistTable_invariants`, `twist_exists_valid_iff`,
+  `eval_mle_twistVal_eq_sum_cycle`: increment telescoping, algebraic soundness/completeness, and
+  `Val̃`-evaluation identity.
+* `twistRWValCore_verifier_eq`, `sum_twistRWValCoreRbrError`, `twistRWValCore_complete`,
+  `twistRWValCore_rbrSound`: witness independence, perfect completeness, and
+  `((d + 2) * (d * c) + (2 * d + 5) * t + 1) / |F|` round-by-round soundness of `twistRWValCore`.
 
 ## References
 
@@ -101,37 +141,11 @@ theorem cycleToNat_succ {t : ℕ} (j : CycleIdx (t + 1)) :
 
 /-- `cycleToNat` is strictly less than `2 ^ t`. -/
 theorem cycleToNat_lt {t : ℕ} (j : CycleIdx t) : cycleToNat j < 2 ^ t := by
-  induction t with
-  | zero => simp [cycleToNat, binaryValue]
-  | succ t ih =>
-    rw [cycleToNat_succ]
-    have htail := ih (Fin.tail j)
-    cases j 0 <;> simp <;> omega
+  simpa only [cycleToNat, List.length_ofFn] using binaryValue_lt_two_pow (List.ofFn j)
 
 /-- `cycleToNat` is injective on `CycleIdx t`. -/
-theorem cycleToNat_injective {t : ℕ} : Function.Injective (cycleToNat (t := t)) := by
-  induction t with
-  | zero =>
-    intro x y _
-    ext i
-    exact i.elim0
-  | succ t ih =>
-    intro x y h
-    rw [cycleToNat_succ, cycleToNat_succ] at h
-    have hx := cycleToNat_lt (Fin.tail x)
-    have hy := cycleToNat_lt (Fin.tail y)
-    have h0 : x 0 = y 0 := by
-      cases hx0 : x 0 <;> cases hy0 : y 0
-      · rfl
-      · simp_all
-      · simp_all; omega
-      · rfl
-    have htail : Fin.tail x = Fin.tail y := by
-      apply ih
-      rw [h0] at h
-      omega
-    ext i
-    refine Fin.cases h0 (fun k => congrFun htail k) i
+theorem cycleToNat_injective {t : ℕ} : Function.Injective (cycleToNat (t := t)) :=
+  fun _ _ h => List.ofFn_injective (binaryValue_injective_of_length_eq (by simp) h)
 
 /-- `cycleToNat (natToCycle t n) = n` whenever `n < 2 ^ t`. -/
 @[simp]
@@ -174,49 +188,6 @@ theorem cycleToNat_natToCycle {t n : ℕ} (hn : n < 2 ^ t) :
 theorem natToCycle_cycleToNat {t : ℕ} (j : CycleIdx t) :
     natToCycle t (cycleToNat j) = j :=
   cycleToNat_injective (cycleToNat_natToCycle (cycleToNat_lt j))
-
-/-- Exact lexicographic characterization of `cycleToNat x < cycleToNat y`. -/
-theorem cycleToNat_lt_iff_lex {t : ℕ} (x y : CycleIdx t) :
-    cycleToNat x < cycleToNat y ↔
-      ∃ i : Fin t, (∀ m : Fin t, m < i → x m = y m) ∧ x i = false ∧ y i = true := by
-  induction t with
-  | zero =>
-    simp [cycleToNat, binaryValue]
-  | succ t ih =>
-    rw [cycleToNat_succ, cycleToNat_succ]
-    have hx := cycleToNat_lt (Fin.tail x)
-    have hy := cycleToNat_lt (Fin.tail y)
-    cases hx0 : x 0 <;> cases hy0 : y 0
-    · simp only [Bool.toNat_false, zero_mul, zero_add, ih]
-      constructor
-      · rintro ⟨i, hpre, hxi, hyi⟩
-        refine ⟨i.succ, fun m hm => ?_, hxi, hyi⟩
-        refine Fin.cases (fun _ => by rw [hx0, hy0])
-          (fun k hk => hpre k (Fin.succ_lt_succ_iff.mp hk)) m hm
-      · rintro ⟨i, hpre, hxi, hyi⟩
-        refine Fin.cases (fun _ _ h2 => by rw [hy0] at h2; cases h2)
-          (fun k hpre' hk hyk =>
-            ⟨k, fun m hm => hpre' m.succ (Fin.succ_lt_succ_iff.mpr hm), hk, hyk⟩) i hpre hxi hyi
-    · simp only [Bool.toNat_false, zero_mul, zero_add, Bool.toNat_true, one_mul]
-      refine ⟨fun _ => ⟨0, fun m hm => absurd hm (Fin.not_lt_zero m), hx0, hy0⟩, fun _ => by omega⟩
-    · simp only [Bool.toNat_true, one_mul, Bool.toNat_false, zero_mul, zero_add]
-      refine ⟨fun h => by omega, ?_⟩
-      rintro ⟨i, hpre, hxi, _⟩
-      refine Fin.cases (fun _ h1 => by rw [hx0] at h1; cases h1)
-        (fun k hpre' _ => ?_) i hpre hxi
-      have h0eq := hpre' 0 (Fin.succ_pos k)
-      rw [hx0, hy0] at h0eq
-      cases h0eq
-    · simp only [Bool.toNat_true, one_mul, add_lt_add_iff_left, ih]
-      constructor
-      · rintro ⟨i, hpre, hxi, hyi⟩
-        refine ⟨i.succ, fun m hm => ?_, hxi, hyi⟩
-        refine Fin.cases (fun _ => by rw [hx0, hy0])
-          (fun k hk => hpre k (Fin.succ_lt_succ_iff.mp hk)) m hm
-      · rintro ⟨i, hpre, hxi, hyi⟩
-        refine Fin.cases (fun _ h1 _ => by rw [hx0] at h1; cases h1)
-          (fun k hpre' hk hyk =>
-            ⟨k, fun m hm => hpre' m.succ (Fin.succ_lt_succ_iff.mpr hm), hk, hyk⟩) i hpre hxi hyi
 
 /-- Strict less-than indicator `LT(j', j)` on `CycleIdx t × CycleIdx t`: `1` iff
 `cycleToNat j' < cycleToNat j`, else `0`. -/
@@ -301,15 +272,13 @@ private lemma eval_ltPoly_succ {F : Type*} [CommRing F] {t : ℕ}
     simp only [Fin.tail]
     ring
 
-/-- Recurrence for `ltIndicator` when both leading cycle bits are `false`. -/
-@[simp] theorem ltIndicator_cons_false_false {F : Type*} [CommRing F] {t : ℕ}
+private lemma ltIndicator_cons_false_false {F : Type*} [CommRing F] {t : ℕ}
     (b' b : CycleIdx t) :
     ltIndicator (F := F) (Fin.cons false b') (Fin.cons false b) = ltIndicator b' b := by
   simp only [ltIndicator, cycleToNat_succ, Fin.cons_zero, Fin.tail_cons, Bool.toNat_false,
     zero_mul, zero_add]
 
-/-- Recurrence for `ltIndicator` when the left leading bit is `false` and right is `true`. -/
-@[simp] theorem ltIndicator_cons_false_true {F : Type*} [CommRing F] {t : ℕ}
+private lemma ltIndicator_cons_false_true {F : Type*} [CommRing F] {t : ℕ}
     (b' b : CycleIdx t) :
     ltIndicator (F := F) (Fin.cons false b') (Fin.cons true b) = 1 := by
   have hlt : cycleToNat b' < 2 ^ t := cycleToNat_lt b'
@@ -317,8 +286,7 @@ private lemma eval_ltPoly_succ {F : Type*} [CommRing F] {t : ℕ}
     Bool.toNat_true, zero_mul, zero_add, one_mul]
   exact ite_eq_left (by omega)
 
-/-- Recurrence for `ltIndicator` when the left leading bit is `true` and right is `false`. -/
-@[simp] theorem ltIndicator_cons_true_false {F : Type*} [CommRing F] {t : ℕ}
+private lemma ltIndicator_cons_true_false {F : Type*} [CommRing F] {t : ℕ}
     (b' b : CycleIdx t) :
     ltIndicator (F := F) (Fin.cons true b') (Fin.cons false b) = 0 := by
   have hlt : cycleToNat b < 2 ^ t := cycleToNat_lt b
@@ -326,8 +294,7 @@ private lemma eval_ltPoly_succ {F : Type*} [CommRing F] {t : ℕ}
     Bool.toNat_true, zero_mul, zero_add, one_mul]
   exact ite_eq_right (by omega)
 
-/-- Recurrence for `ltIndicator` when both leading cycle bits are `true`. -/
-@[simp] theorem ltIndicator_cons_true_true {F : Type*} [CommRing F] {t : ℕ}
+private lemma ltIndicator_cons_true_true {F : Type*} [CommRing F] {t : ℕ}
     (b' b : CycleIdx t) :
     ltIndicator (F := F) (Fin.cons true b') (Fin.cons true b) = ltIndicator b' b := by
   simp only [ltIndicator, cycleToNat_succ, Fin.cons_zero, Fin.tail_cons, Bool.toNat_true,
@@ -340,18 +307,20 @@ theorem eval_ltPoly_eq_mle {F : Type*} [CommRing F] {t : ℕ}
     (r' rJ : Fin t → F) :
     eval r' (ltPoly rJ) =
       eval (Fin.append r' rJ)
-        (multilinearExtension (flatPairTable (ltIndicator (F := F) (t := t)))) := by
+        (multilinearExtension fun z : BitString (t + t) =>
+          ltIndicator (F := F) (fstBits z) (sndBits z)) := by
   induction t with
   | zero =>
-    have h0 : ∀ z : Fin (0 + 0) → Bool,
-        flatPairTable (ltIndicator (F := F) (t := 0)) z = 0 := fun z => by
-      simp [flatPairTable, ltIndicator, cycleToNat, binaryValue]
+    have h0 : ∀ z : BitString (0 + 0),
+        ltIndicator (F := F) (fstBits z) (sndBits z) = 0 := fun z => by
+      simp [ltIndicator, cycleToNat, binaryValue]
     rw [(multilinearExtension_eq_zero_iff _).mpr h0, map_zero]
     simp only [ltPoly, Fin.sum_univ_zero, map_zero]
   | succ t ih =>
     rw [eval_ltPoly_succ, ih (Fin.tail r') (Fin.tail rJ)]
     conv_rhs =>
-      rw [eval_multilinearExtension_flatPairTable_right, eval_multilinearExtension_fin_succ]
+      rw [eval_multilinearExtension_curry_right (fun x y => ltIndicator (F := F) x y),
+        eval_multilinearExtension_fin_succ]
     have hsplit (b0 : Bool) :
         (fun z : Fin t → Bool =>
             eval rJ (multilinearExtension fun y : Fin (t + 1) → Bool =>
@@ -375,7 +344,7 @@ theorem eval_ltPoly_eq_mle {F : Type*} [CommRing F] {t : ℕ}
         eval (Fin.tail r') (multilinearExtension fun z => c * f z) =
           c * eval (Fin.tail r') (multilinearExtension f) := by
       simp only [eval_multilinearExtension_eq_sum_eqPoly, mul_assoc, ← Finset.mul_sum]
-    rw [hlin, hmulc, ← eval_multilinearExtension_flatPairTable_right]
+    rw [hlin, hmulc, ← eval_multilinearExtension_curry_right (fun x y => ltIndicator (F := F) x y)]
     ring
 
 end CycleOrder
@@ -599,9 +568,9 @@ theorem twistVal_honestTwistTable [CommRing F] (inst : TwistInstance F d c t)
       tensorAddr_honestChunkTable, memStateBefore, cycleToNat_natToCycle hn']
     by_cases hk : k = w.writeAddr (natToCycle t n)
     · subst hk
-      simp only [oneHotVec_self, one_mul, ite_true]
+      rw [Pi.single_eq_same (M := fun _ => F), one_mul, ite_eq_left rfl]
       ring
-    · simp [hk]
+    · rw [Pi.single_eq_of_ne (M := fun _ => F) hk, zero_mul, add_zero, ite_eq_right hk]
 
 /-- Honest Twist tables satisfy all three Twist algebraic invariants whenever `inst.Valid w`. -/
 theorem honestTwistTable_invariants [CommRing F] {inst : TwistInstance F d c t}
@@ -620,7 +589,8 @@ theorem honestTwistTable_invariants [CommRing F] {inst : TwistInstance F d c t}
         twistVal inst.initVal (honestTwistTable inst w).wa (honestTwistTable inst w).inc
           (w.readAddr j) j := by
       simpa only [honestTwistTable, tensorAddr_honestChunkTable] using
-        sum_oneHotVec_mul (F := F) (w.readAddr j)
+        IsOneHot.sum_mul ⟨Pi.single_eq_same (M := fun _ => F) (w.readAddr j) (1 : F),
+          fun _ hne => Pi.single_eq_of_ne (M := fun _ => F) hne (1 : F)⟩
           (twistVal inst.initVal (honestTwistTable inst w).wa (honestTwistTable inst w).inc · j)
     rw [hsum, twistVal_honestTwistTable]
   · intro j
@@ -631,7 +601,8 @@ theorem honestTwistTable_invariants [CommRing F] {inst : TwistInstance F d c t}
         twistVal inst.initVal (honestTwistTable inst w).wa (honestTwistTable inst w).inc
           (w.writeAddr j) j + (honestTwistTable inst w).inc j := by
       simpa only [honestTwistTable, tensorAddr_honestChunkTable] using
-        sum_oneHotVec_mul (F := F) (w.writeAddr j)
+        IsOneHot.sum_mul ⟨Pi.single_eq_same (M := fun _ => F) (w.writeAddr j) (1 : F),
+          fun _ hne => Pi.single_eq_of_ne (M := fun _ => F) hne (1 : F)⟩
           (fun k => twistVal inst.initVal (honestTwistTable inst w).wa
             (honestTwistTable inst w).inc k j + (honestTwistTable inst w).inc j)
     rw [hsum, twistVal_honestTwistTable]
@@ -657,32 +628,33 @@ at `(rK, rJ)` equals `initVal̃(rK)` plus the cycle sum of
 theorem eval_mle_twistVal_eq_sum_cycle [CommRing F] (initVal : AddrIdx d c → F)
     (wa : ChunkTable F d c t) (inc : CycleIdx t → F)
     (rK : Fin d → Fin c → F) (rJ : Fin t → F) :
-    eval (Fin.append (flatAddr rK) rJ)
-        (multilinearExtension (flatPairTable fun k : Fin (d * c) → Bool =>
-          fun j => twistVal initVal wa inc (unflatAddr k) j)) =
-      eval (flatAddr rK) (multilinearExtension fun k => initVal (unflatAddr k)) +
+    eval (Fin.append (blocksEquiv.symm rK) rJ)
+        (multilinearExtension fun z : BitString (d * c + t) =>
+          twistVal initVal wa inc (block (fstBits z)) (sndBits z)) =
+      eval (blocksEquiv.symm rK) (multilinearExtension fun k => initVal (block k)) +
         ∑ j' : CycleIdx t,
           eval (bitPoint (R := F) j') (ltPoly rJ) * inc j' *
             ∏ i : Fin d, eval (Fin.append (rK i) (bitPoint (R := F) j'))
-              (multilinearExtension (flatPairTable (wa i))) := by
-  rw [eval_multilinearExtension_eq_sum_eqPoly, ← (pairFunEquiv (d * c) t Bool).sum_comp,
-    Fintype.sum_prod_type]
+              (multilinearExtension fun z : BitString (c + t) => wa i (fstBits z) (sndBits z)) := by
+  rw [eval_multilinearExtension_eq_sum_eqPoly,
+    ← (Fin.appendEquiv (d * c) t (α := Bool)).sum_comp, Fintype.sum_prod_type]
   have hterm : ∀ k : Fin (d * c) → Bool, ∀ j : CycleIdx t,
-      flatPairTable (fun k j => twistVal initVal wa inc (unflatAddr k) j) (Fin.append k j) *
-          eval (bitPoint (R := F) (Fin.append k j)) (eqPoly (Fin.append (flatAddr rK) rJ)) =
-        initVal (unflatAddr k) * eval (bitPoint (R := F) k) (eqPoly (flatAddr rK)) *
+      twistVal initVal wa inc (block (fstBits (Fin.append k j))) (sndBits (Fin.append k j)) *
+          eval (bitPoint (R := F) (Fin.append k j))
+            (eqPoly (Fin.append (blocksEquiv.symm rK) rJ)) =
+        initVal (block k) * eval (bitPoint (R := F) k) (eqPoly (blocksEquiv.symm rK)) *
             eval (bitPoint (R := F) j) (eqPoly rJ) +
           ∑ j' : CycleIdx t,
             ltIndicator j' j * eval (bitPoint (R := F) j) (eqPoly rJ) * inc j' *
-              (tensorAddr wa (unflatAddr k) j' *
-                eval (bitPoint (R := F) k) (eqPoly (flatAddr rK))) := by
+              (tensorAddr wa (block k) j' *
+                eval (bitPoint (R := F) k) (eqPoly (blocksEquiv.symm rK))) := by
     intro k j
-    simp only [flatPairTable_append, bitPoint_append, eval_eqPoly_append, twistVal, twistInc2D,
-      add_mul, Finset.sum_mul]
+    simp only [fstBits_append, sndBits_append, bitPoint_append, eval_eqPoly_append, twistVal,
+      twistInc2D, add_mul, Finset.sum_mul]
     congr 1
     · ring
     · refine Finset.sum_congr rfl fun j' _ => by ring
-  simp only [pairFunEquiv, Equiv.coe_fn_mk, hterm, Finset.sum_add_distrib]
+  simp only [Fin.appendEquiv, Equiv.coe_fn_mk, hterm, Finset.sum_add_distrib]
   congr 1
   · rw [eval_multilinearExtension_eq_sum_eqPoly]
     refine Finset.sum_congr rfl fun k _ => ?_
@@ -692,16 +664,17 @@ theorem eval_mle_twistVal_eq_sum_cycle [CommRing F] (initVal : AddrIdx d c → F
     refine Finset.sum_congr rfl fun j' _ => ?_
     have hlt : ∑ j : CycleIdx t, ltIndicator j' j * eval (bitPoint (R := F) j) (eqPoly rJ) =
         eval (bitPoint (R := F) j') (ltPoly rJ) := by
-      rw [eval_ltPoly_eq_mle, eval_multilinearExtension_flatPairTable_left,
+      rw [eval_ltPoly_eq_mle,
+        eval_multilinearExtension_curry_left (fun x y => ltIndicator (F := F) x y),
         eval_multilinearExtension_eq_sum_eqPoly]
       exact Finset.sum_congr rfl fun j _ => by rw [eval_multilinearExtension]
     have hwa : ∑ k : Fin (d * c) → Bool,
-        tensorAddr wa (unflatAddr k) j' * eval (bitPoint (R := F) k) (eqPoly (flatAddr rK)) =
+        tensorAddr wa (block k) j' * eval (bitPoint (R := F) k) (eqPoly (blocksEquiv.symm rK)) =
         ∏ i : Fin d, eval (Fin.append (rK i) (bitPoint (R := F) j'))
-          (multilinearExtension (flatPairTable (wa i))) := by
+          (multilinearExtension fun z : BitString (c + t) => wa i (fstBits z) (sndBits z)) := by
       rw [← eval_multilinearExtension_eq_sum_eqPoly, eval_mle_tensorAddr_at_cycle]
       exact Finset.prod_congr rfl fun i _ => by
-        rw [eval_multilinearExtension_flatPairTable_left, eval_multilinearExtension]
+        rw [eval_multilinearExtension_curry_left (wa i), eval_multilinearExtension]
     rw [← hlt, ← hwa, Finset.mul_sum]
     exact Finset.sum_congr rfl fun k _ => by rw [Finset.sum_mul, Finset.sum_mul]
 
@@ -713,17 +686,38 @@ section TwistRWValCore
 
 variable {F : Type} [Field F] [Fintype F] [DecidableEq F] {d c t : ℕ}
 
-/-- Parameters entering the Twist Read-Write sumcheck: the Twist instance, batching scalar `γ`,
-and random cycle point `rJ`. -/
-structure TwistRWParam (F : Type) (d c t : ℕ) where
-  /-- Public Twist memory-checking statement. -/
+private def addrPart {α : Type*} {m n : ℕ} (z : Fin (m + n) → α) : Fin m → α :=
+  fun i => z (Fin.castAdd n i)
+
+private def cyclePart {α : Type*} {m n : ℕ} (z : Fin (m + n) → α) : Fin n → α :=
+  fun j => z (Fin.natAdd m j)
+
+private lemma addrPart_append {α : Type*} {m n : ℕ} (x : Fin m → α) (y : Fin n → α) :
+    addrPart (Fin.append x y) = x :=
+  funext fun i => Fin.append_left x y i
+
+private lemma cyclePart_append {α : Type*} {m n : ℕ} (x : Fin m → α) (y : Fin n → α) :
+    cyclePart (Fin.append x y) = y :=
+  funext fun j => Fin.append_right x y j
+
+private lemma append_addrPart_cyclePart {α : Type*} {m n : ℕ} (z : Fin (m + n) → α) :
+    Fin.append (addrPart z) (cyclePart z) = z :=
+  funext fun idx => Fin.addCases (fun i => Fin.append_left _ _ i)
+    (fun j => Fin.append_right _ _ j) idx
+
+private lemma bitPoint_blocksEquiv_symm {R : Type*} [CommRing R] {m k : ℕ}
+    (x : Fin m → Fin k → Bool) :
+    bitPoint (R := R) (blocksEquiv.symm x) =
+      blocksEquiv.symm (fun i => bitPoint (R := R) (x i)) := by
+  ext idx
+  simp [bitPoint, blocksEquiv]
+
+private structure TwistRWParam (F : Type) (d c t : ℕ) where
   inst : TwistInstance F d c t
-  /-- Random batching scalar combining read-checking and write-checking. -/
   gamma : F
-  /-- Random cycle zero-check point `rJ ∈ F^t`. -/
   cyclePoint : Fin t → F
 
-/-- Prover message in Stage 3 (`twistValSplitStep`): claimed evaluations of `Val̃`, `inc̃`, `rã_i`,
+/-- Prover message in Stage 3 of `twistRWValCore`: claimed evaluations of `Val̃`, `inc̃`, `rã_i`,
 and `wã_i` at the Read-Write sumcheck end point `(rK', rJ')`. -/
 structure TwistSplitMsg (F : Type) (d : ℕ) where
   /-- Claimed virtual memory evaluation `Val̃(rK', rJ')`. -/
@@ -748,30 +742,26 @@ structure TwistValParam (F : Type) (d c t : ℕ) where
   /-- Claimed write-address chunk evaluations `wã_i(rK'_i, rJ')`. -/
   vWa : Fin d → F
 
-/-- Round specification for Stage 1 (`twistBatchStep`): verifier samples `γ : F` then `rJ : F^t`. -/
-abbrev twistBatchSpec (F : Type) (t : ℕ) : Spec :=
+private abbrev twistBatchSpec (F : Type) (t : ℕ) : Spec :=
   [.verifier F, .verifier (Fin t → F)]
 
-/-- Round specification for Stage 3 (`twistValSplitStep`): prover sends `TwistSplitMsg F d`. -/
-abbrev twistValSplitSpec (F : Type) (d : ℕ) : Spec :=
+private abbrev twistValSplitSpec (F : Type) (d : ℕ) : Spec :=
   [.prover (TwistSplitMsg F d) (OracleInterface.full (TwistSplitMsg F d))]
 
 /-- Complete round specification of `twistRWValCore`: batching challenges, `(d*c + t)`-round
 Read-Write sumcheck, split message, and `t`-round `Val`-evaluation sumcheck. -/
 abbrev twistRWValSpec (F : Type) [Semiring F] (d c t : ℕ) : Spec :=
-  (twistBatchSpec F t ++ iterSpec (fun _ => Sumcheck.roundSpec F) (d * c + t)) ++
-    (twistValSplitSpec F d ++ iterSpec (fun _ => Sumcheck.roundSpec F) t)
+  ([.verifier F, .verifier (Fin t → F)] ++ iterSpec (fun _ => Sumcheck.roundSpec F) (d * c + t)) ++
+    ([.prover (TwistSplitMsg F d) (OracleInterface.full (TwistSplitMsg F d))] ++
+      iterSpec (fun _ => Sumcheck.roundSpec F) t)
 
-/-- Statement entering the Read-Write sumcheck. -/
-abbrev TwistRWStart (F : Type) (d c t : ℕ) : Type :=
+private abbrev TwistRWStart (F : Type) (d c t : ℕ) : Type :=
   Σ _ : TwistRWParam F d c t, Sumcheck.Claim F 0
 
-/-- Statement leaving the Read-Write sumcheck. -/
-abbrev TwistRWMid (F : Type) (d c t : ℕ) : Type :=
+private abbrev TwistRWMid (F : Type) (d c t : ℕ) : Type :=
   Σ _ : TwistRWParam F d c t, Sumcheck.Claim F (d * c + t)
 
-/-- Statement entering the `Val`-evaluation sumcheck. -/
-abbrev TwistValStart (F : Type) (d c t : ℕ) : Type :=
+private abbrev TwistValStart (F : Type) (d c t : ℕ) : Type :=
   Σ _ : TwistValParam F d c t, Sumcheck.Claim F 0
 
 /-- Output statement of `twistRWValCore`: carried split claims and final `Val`-evaluation sumcheck
@@ -779,9 +769,7 @@ claim at `rJ'' : Fin t → F`. -/
 abbrev TwistRWValEnd (F : Type) (d c t : ℕ) : Type :=
   Σ _ : TwistValParam F d c t, Sumcheck.Claim F t
 
-/-- Coordinate embedding of chunk `i`'s variables `(k_i, j) ∈ Fin (c + t)` into the joint
-Read-Write sumcheck coordinates `Fin (d * c + t)`. -/
-@[expose] def chunkToJointVar (d c t : ℕ) (i : Fin d) (v : Fin (c + t)) : Fin (d * c + t) :=
+private def chunkToJointVar (d c t : ℕ) (i : Fin d) (v : Fin (c + t)) : Fin (d * c + t) :=
   Fin.addCases (fun m => Fin.castAdd t (finProdFinEquiv (i, m))) (fun j => Fin.natAdd (d * c) j) v
 
 private lemma chunkToJointVar_injective (d c t : ℕ) (i : Fin d) :
@@ -807,12 +795,12 @@ omit [Fintype F] [DecidableEq F] in
 private lemma eval_rename_chunkToJointVar (p : MvPolynomial (Fin (c + t)) F) (i : Fin d)
     (z : Fin (d * c + t) → F) :
     eval z (rename (chunkToJointVar d c t i) p) =
-      eval (Fin.append (unflatAddr (leftPair z) i) (rightPair z)) p := by
+      eval (Fin.append (block (addrPart z) i) (cyclePart z)) p := by
   rw [eval_rename]
   refine congrArg (fun g => eval g p) ?_
   funext v
   refine Fin.addCases (fun m => ?_) (fun j => ?_) v <;>
-    simp [chunkToJointVar, unflatAddr, leftPair, rightPair, Fin.append_left, Fin.append_right]
+    simp [chunkToJointVar, block, addrPart, cyclePart, Fin.append_left, Fin.append_right]
 
 omit [Fintype F] [DecidableEq F] in
 private lemma degreeOf_rename_inj_le {α β : Type*} {f : α → β}
@@ -820,53 +808,32 @@ private lemma degreeOf_rename_inj_le {α β : Type*} {f : α → β}
     (hp : ∀ a, p.degreeOf a ≤ k) (b : β) :
     (rename f p).degreeOf b ≤ k := by
   classical
-  conv_lhs => rw [p.as_sum, map_sum]
-  refine (MvPolynomial.degreeOf_sum_le b _ _).trans (Finset.sup_le fun m hm => ?_)
-  rw [MvPolynomial.rename_monomial]
-  have hmono : (monomial (Finsupp.mapDomain f m) (p.coeff m)).degreeOf b ≤
-      Finsupp.mapDomain f m b := by
-    rw [degreeOf_le_iff]
-    intro s hs
-    rw [mem_support_iff, coeff_monomial] at hs
-    split_ifs at hs with heq
-    · subst heq; exact le_rfl
-    · exact absurd rfl hs
-  refine hmono.trans ?_
   by_cases hpre : ∃ a, f a = b
   · obtain ⟨a, rfl⟩ := hpre
-    have hval : Finsupp.mapDomain f m (f a) = m a := by
-      rw [Finsupp.mapDomain_apply, Finsupp.sum_eq_single a]
-      · simp
-      · intro a' _ hne
-        simp [hf.ne hne]
-      · intro _
-        simp
-    rw [hval]
-    exact (degreeOf_le_iff.mp (hp a)) m hm
-  · push Not at hpre
-    rw [Finsupp.mapDomain_of_notMem_range _ _ (by simpa using hpre)]
+    rw [MvPolynomial.degreeOf_rename_of_injective hf]
+    exact hp a
+  · rw [MvPolynomial.degreeOf, MvPolynomial.degrees_rename_of_injective hf,
+      Multiset.count_eq_zero.mpr (by
+        simpa [Multiset.mem_map] using fun a _ => not_exists.mp hpre a)]
     exact Nat.zero_le k
 
-/-- Joint Read-Write sumcheck polynomial in `(k, j) ∈ F^(d*c + t)`. -/
-@[expose] noncomputable def twistRWPoly (tbl : TwistOracleTable F d c t)
+private noncomputable def twistRWPoly (tbl : TwistOracleTable F d c t)
     (param : TwistRWParam F d c t) : MvPolynomial (Fin (d * c + t)) F :=
   let eqR := rename (Fin.natAdd (d * c)) (eqPoly param.cyclePoint)
   let raProd := ∏ i : Fin d, rename (chunkToJointVar d c t i)
-    (multilinearExtension (flatPairTable (tbl.ra i)))
+    (multilinearExtension fun z : BitString (c + t) => tbl.ra i (fstBits z) (sndBits z))
   let waProd := ∏ i : Fin d, rename (chunkToJointVar d c t i)
-    (multilinearExtension (flatPairTable (tbl.wa i)))
-  let valMle := multilinearExtension (flatPairTable fun k : Fin (d * c) → Bool =>
-    fun j => twistVal param.inst.initVal tbl.wa tbl.inc (unflatAddr k) j)
+    (multilinearExtension fun z : BitString (c + t) => tbl.wa i (fstBits z) (sndBits z))
+  let valMle := multilinearExtension fun z : BitString (d * c + t) =>
+    twistVal param.inst.initVal tbl.wa tbl.inc (block (fstBits z)) (sndBits z)
   let incR := rename (Fin.natAdd (d * c)) (multilinearExtension tbl.inc)
   eqR * (raProd * valMle + C param.gamma * (waProd * (valMle + incR)))
 
-/-- `Val`-evaluation sumcheck polynomial in `j' ∈ F^t`:
-`LT̃(j', rJ') * inc̃(j') * ∏ i, wã_i(rK'_i, j')`. -/
-@[expose] noncomputable def twistValPoly (tbl : TwistOracleTable F d c t)
+private noncomputable def twistValPoly (tbl : TwistOracleTable F d c t)
     (param : TwistValParam F d c t) : MvPolynomial (Fin t) F :=
   ltPoly param.cyclePoint * multilinearExtension tbl.inc *
     ∏ i : Fin d, multilinearExtension fun j' =>
-      eval (unflatAddr param.addrPoint i) (multilinearExtension fun ki => tbl.wa i ki j')
+      eval (block param.addrPoint i) (multilinearExtension fun ki => tbl.wa i ki j')
 
 /-- Final oracle evaluation target of `twistRWValCore`: matches the Stage-3 split claims at
 `(rK', rJ')` and the Stage-4 `Val`-evaluation claim at `(rK', rJ'')`. -/
@@ -874,14 +841,16 @@ private lemma degreeOf_rename_inj_le {α β : Type*} {f : α → β}
     (out : TwistRWValEnd F d c t) : Prop :=
   let ⟨param, claim⟩ := out
   eval param.cyclePoint (multilinearExtension tbl.inc) = param.vInc ∧
-    (∀ i : Fin d, eval (Fin.append (unflatAddr param.addrPoint i) param.cyclePoint)
-      (multilinearExtension (flatPairTable (tbl.ra i))) = param.vRa i) ∧
-    (∀ i : Fin d, eval (Fin.append (unflatAddr param.addrPoint i) param.cyclePoint)
-      (multilinearExtension (flatPairTable (tbl.wa i))) = param.vWa i) ∧
+    (∀ i : Fin d, eval (Fin.append (block param.addrPoint i) param.cyclePoint)
+      (multilinearExtension fun z : BitString (c + t) => tbl.ra i (fstBits z) (sndBits z)) =
+        param.vRa i) ∧
+    (∀ i : Fin d, eval (Fin.append (block param.addrPoint i) param.cyclePoint)
+      (multilinearExtension fun z : BitString (c + t) => tbl.wa i (fstBits z) (sndBits z)) =
+        param.vWa i) ∧
     eval claim.challenges (ltPoly param.cyclePoint) *
       eval claim.challenges (multilinearExtension tbl.inc) *
-      ∏ i : Fin d, eval (Fin.append (unflatAddr param.addrPoint i) claim.challenges)
-        (multilinearExtension (flatPairTable (tbl.wa i))) =
+      ∏ i : Fin d, eval (Fin.append (block param.addrPoint i) claim.challenges)
+        (multilinearExtension fun z : BitString (c + t) => tbl.wa i (fstBits z) (sndBits z)) =
       claim.value
 
 omit [Fintype F] [DecidableEq F] in
@@ -893,33 +862,35 @@ private lemma degreeOf_twistRWPoly_le (tbl : TwistOracleTable F d c t)
   have hinc : (rename (Fin.natAdd (d * c)) (multilinearExtension tbl.inc)).degreeOf v ≤ 1 :=
     degreeOf_rename_inj_le (Fin.natAdd_injective t (d * c)) _ 1
       (degreeOf_multilinearExtension_le_one _) v
-  have hval : (multilinearExtension (flatPairTable fun k : Fin (d * c) → Bool =>
-      fun j => twistVal param.inst.initVal tbl.wa tbl.inc (unflatAddr k) j)).degreeOf v ≤ 1 :=
+  have hval : (multilinearExtension fun z : BitString (d * c + t) =>
+      twistVal param.inst.initVal tbl.wa tbl.inc (block (fstBits z)) (sndBits z)).degreeOf v ≤ 1 :=
     degreeOf_multilinearExtension_le_one _ v
   have hprod : ∀ chunks : ChunkTable F d c t,
       (∏ i : Fin d, rename (chunkToJointVar d c t i)
-        (multilinearExtension (flatPairTable (chunks i)))).degreeOf v ≤ d := fun chunks => by
+        (multilinearExtension fun z : BitString (c + t) =>
+          chunks i (fstBits z) (sndBits z))).degreeOf v ≤ d := fun chunks => by
     refine (MvPolynomial.degreeOf_prod_le v _ _).trans ?_
     calc ∑ i : Fin d, (rename (chunkToJointVar d c t i)
-            (multilinearExtension (flatPairTable (chunks i)))).degreeOf v
+            (multilinearExtension fun z : BitString (c + t) =>
+              chunks i (fstBits z) (sndBits z))).degreeOf v
         ≤ ∑ _i : Fin d, 1 := Finset.sum_le_sum fun i _ =>
           degreeOf_rename_inj_le (chunkToJointVar_injective d c t i) _ 1
             (degreeOf_multilinearExtension_le_one _) v
       _ = d := by simp
   have hterm1 : ((∏ i : Fin d, rename (chunkToJointVar d c t i)
-        (multilinearExtension (flatPairTable (tbl.ra i)))) *
-      multilinearExtension (flatPairTable fun k : Fin (d * c) → Bool =>
-        fun j => twistVal param.inst.initVal tbl.wa tbl.inc (unflatAddr k) j)).degreeOf v ≤
+        (multilinearExtension fun z : BitString (c + t) => tbl.ra i (fstBits z) (sndBits z))) *
+      multilinearExtension fun z : BitString (d * c + t) =>
+        twistVal param.inst.initVal tbl.wa tbl.inc (block (fstBits z)) (sndBits z)).degreeOf v ≤
       d + 1 :=
     (degreeOf_mul_le v _ _).trans (by have := hprod tbl.ra; omega)
-  have hadd : (multilinearExtension (flatPairTable fun k : Fin (d * c) → Bool =>
-      fun j => twistVal param.inst.initVal tbl.wa tbl.inc (unflatAddr k) j) +
+  have hadd : ((multilinearExtension fun z : BitString (d * c + t) =>
+        twistVal param.inst.initVal tbl.wa tbl.inc (block (fstBits z)) (sndBits z)) +
       rename (Fin.natAdd (d * c)) (multilinearExtension tbl.inc)).degreeOf v ≤ 1 :=
     (degreeOf_add_le v _ _).trans (max_le hval hinc)
   have hterm2 : (C param.gamma * ((∏ i : Fin d, rename (chunkToJointVar d c t i)
-        (multilinearExtension (flatPairTable (tbl.wa i)))) *
-      (multilinearExtension (flatPairTable fun k : Fin (d * c) → Bool =>
-        fun j => twistVal param.inst.initVal tbl.wa tbl.inc (unflatAddr k) j) +
+        (multilinearExtension fun z : BitString (c + t) => tbl.wa i (fstBits z) (sndBits z))) *
+      ((multilinearExtension fun z : BitString (d * c + t) =>
+          twistVal param.inst.initVal tbl.wa tbl.inc (block (fstBits z)) (sndBits z)) +
         rename (Fin.natAdd (d * c)) (multilinearExtension tbl.inc)))).degreeOf v ≤ d + 1 :=
     (degreeOf_C_mul_le _ _ _).trans ((degreeOf_mul_le v _ _).trans
       (by have := hprod tbl.wa; omega))
@@ -937,7 +908,7 @@ private lemma degreeOf_twistValPoly_le (tbl : TwistOracleTable F d c t)
       (Nat.add_le_add (degreeOf_ltPoly_le_one param.cyclePoint v)
         (degreeOf_multilinearExtension_le_one tbl.inc v))
   have h2 : (∏ i : Fin d, multilinearExtension fun j' =>
-      eval (unflatAddr param.addrPoint i)
+      eval (block param.addrPoint i)
         (multilinearExtension fun ki => tbl.wa i ki j')).degreeOf v ≤ d :=
     (MvPolynomial.degreeOf_prod_le v _ _).trans
       ((Finset.sum_le_card_nsmul Finset.univ _ 1 fun i _ =>
@@ -948,20 +919,21 @@ omit [Fintype F] [DecidableEq F] in
 private lemma eval_twistRWPoly_eq (tbl : TwistOracleTable F d c t)
     (param : TwistRWParam F d c t) (z : Fin (d * c + t) → F) :
     eval z (twistRWPoly tbl param) =
-      eval (rightPair z) (eqPoly param.cyclePoint) *
-        ((∏ i : Fin d, eval (Fin.append (unflatAddr (leftPair z) i) (rightPair z))
-            (multilinearExtension (flatPairTable (tbl.ra i)))) *
-          eval z (multilinearExtension (flatPairTable fun k : Fin (d * c) → Bool =>
-            fun j => twistVal param.inst.initVal tbl.wa tbl.inc (unflatAddr k) j)) +
+      eval (cyclePart z) (eqPoly param.cyclePoint) *
+        ((∏ i : Fin d, eval (Fin.append (block (addrPart z) i) (cyclePart z))
+            (multilinearExtension fun w : BitString (c + t) => tbl.ra i (fstBits w) (sndBits w))) *
+          eval z (multilinearExtension fun w : BitString (d * c + t) =>
+            twistVal param.inst.initVal tbl.wa tbl.inc (block (fstBits w)) (sndBits w)) +
         param.gamma *
-          ((∏ i : Fin d, eval (Fin.append (unflatAddr (leftPair z) i) (rightPair z))
-              (multilinearExtension (flatPairTable (tbl.wa i)))) *
-            (eval z (multilinearExtension (flatPairTable fun k : Fin (d * c) → Bool =>
-              fun j => twistVal param.inst.initVal tbl.wa tbl.inc (unflatAddr k) j)) +
-              eval (rightPair z) (multilinearExtension tbl.inc)))) := by
+          ((∏ i : Fin d, eval (Fin.append (block (addrPart z) i) (cyclePart z))
+              (multilinearExtension fun w : BitString (c + t) =>
+                tbl.wa i (fstBits w) (sndBits w))) *
+            (eval z (multilinearExtension fun w : BitString (d * c + t) =>
+              twistVal param.inst.initVal tbl.wa tbl.inc (block (fstBits w)) (sndBits w)) +
+              eval (cyclePart z) (multilinearExtension tbl.inc)))) := by
   simp only [twistRWPoly, map_mul, map_add, map_prod, eval_C, eval_rename_chunkToJointVar]
   have hnat (p : MvPolynomial (Fin t) F) :
-      eval z (rename (Fin.natAdd (d * c)) p) = eval (rightPair z) p := by
+      eval z (rename (Fin.natAdd (d * c)) p) = eval (cyclePart z) p := by
     rw [eval_rename]; rfl
   rw [hnat, hnat]
 
@@ -981,7 +953,7 @@ private lemma partialSum_twistRWPoly_sub (tbl : TwistOracleTable F d c t)
       eval param.cyclePoint
         (multilinearExtension (twistBatchResid param.inst tbl param.gamma)) := by
   rw [Subsingleton.elim r0 Fin.elim0, Sumcheck.partialSum_zero_eq_sum,
-    ← (pairFunEquiv (d * c) t Bool).sum_comp, Fintype.sum_prod_type, Finset.sum_comm]
+    ← (Fin.appendEquiv (d * c) t (α := Bool)).sum_comp, Fintype.sum_prod_type, Finset.sum_comm]
   have hsum :
       ∑ j : CycleIdx t, ∑ k : Fin (d * c) → Bool,
           eval (bitPoint (R := F) (Fin.append k j)) (twistRWPoly tbl param) =
@@ -992,31 +964,31 @@ private lemma partialSum_twistRWPoly_sub (tbl : TwistOracleTable F d c t)
               param.gamma * (∑ k : AddrIdx d c, tensorAddr tbl.wa k j *
                 (twistVal param.inst.initVal tbl.wa tbl.inc k j + tbl.inc j))) := by
     refine Finset.sum_congr rfl fun j _ => ?_
-    rw [← (addrFunEquiv d c Bool).sum_comp]
+    rw [← (blocksEquiv (α := Bool) (m := d) (k := c)).symm.sum_comp]
     have hpt : ∀ k : AddrIdx d c,
-        eval (bitPoint (R := F) (Fin.append (flatAddr k) j)) (twistRWPoly tbl param) =
+        eval (bitPoint (R := F) (Fin.append (blocksEquiv.symm k) j)) (twistRWPoly tbl param) =
           eval (bitPoint (R := F) j) (eqPoly param.cyclePoint) *
             (tensorAddr tbl.ra k j * twistVal param.inst.initVal tbl.wa tbl.inc k j +
               param.gamma * (tensorAddr tbl.wa k j *
                 (twistVal param.inst.initVal tbl.wa tbl.inc k j + tbl.inc j))) := by
       intro k
       rw [eval_twistRWPoly_eq]
-      have hleft : leftPair (bitPoint (R := F) (Fin.append (flatAddr k) j)) =
-          bitPoint (R := F) (flatAddr k) := by
-        rw [bitPoint_append, leftPair_append]
-      have hright : rightPair (bitPoint (R := F) (Fin.append (flatAddr k) j)) =
+      have hleft : addrPart (bitPoint (R := F) (Fin.append (blocksEquiv.symm k) j)) =
+          bitPoint (R := F) (blocksEquiv.symm k) := by
+        rw [bitPoint_append, addrPart_append]
+      have hright : cyclePart (bitPoint (R := F) (Fin.append (blocksEquiv.symm k) j)) =
           bitPoint (R := F) j := by
-        rw [bitPoint_append, rightPair_append]
-      rw [hleft, hright, bitPoint_flatAddr]
+        rw [bitPoint_append, cyclePart_append]
+      rw [hleft, hright, bitPoint_blocksEquiv_symm]
       have hchunk : ∀ chunks : ChunkTable F d c t, ∀ i : Fin d,
           eval (Fin.append (bitPoint (R := F) (k i)) (bitPoint (R := F) j))
-            (multilinearExtension (flatPairTable (chunks i))) =
+            (multilinearExtension fun z : BitString (c + t) => chunks i (fstBits z) (sndBits z)) =
             chunks i (k i) j := fun chunks i => by
-        rw [← bitPoint_append, eval_multilinearExtension, flatPairTable_append]
-      simp only [unflatAddr_flatAddr, hchunk, eval_multilinearExtension, flatPairTable_append,
-        tensorAddr]
-    simp only [addrFunEquiv, Equiv.coe_fn_mk, hpt, ← Finset.mul_sum, Finset.sum_add_distrib]
-  simp only [pairFunEquiv, Equiv.coe_fn_mk] at hsum ⊢
+        rw [← bitPoint_append, eval_multilinearExtension, fstBits_append, sndBits_append]
+      simp only [block_blocksEquiv_symm, hchunk, eval_multilinearExtension, fstBits_append,
+        sndBits_append, tensorAddr]
+    simp only [hpt, ← Finset.mul_sum, Finset.sum_add_distrib]
+  simp only [Fin.appendEquiv, Equiv.coe_fn_mk] at hsum ⊢
   rw [hsum, eval_multilinearExtension_eq_sum_eqPoly, eval_multilinearExtension_eq_sum_eqPoly,
     eval_multilinearExtension_eq_sum_eqPoly, Finset.mul_sum, ← Finset.sum_add_distrib,
     ← Finset.sum_sub_distrib]
@@ -1029,34 +1001,32 @@ private lemma partialSum_twistValPoly_zero (tbl : TwistOracleTable F d c t)
     (initVal : AddrIdx d c → F) (param : TwistValParam F d c t) (r0 : Fin 0 → F) :
     Sumcheck.partialSum (twistValPoly tbl param) r0 =
       eval (Fin.append param.addrPoint param.cyclePoint)
-          (multilinearExtension (flatPairTable fun k : Fin (d * c) → Bool =>
-            fun j => twistVal initVal tbl.wa tbl.inc (unflatAddr k) j)) -
-        eval param.addrPoint (multilinearExtension fun k => initVal (unflatAddr k)) := by
+          (multilinearExtension fun z : BitString (d * c + t) =>
+            twistVal initVal tbl.wa tbl.inc (block (fstBits z)) (sndBits z)) -
+        eval param.addrPoint (multilinearExtension fun k => initVal (block k)) := by
   rw [Subsingleton.elim r0 Fin.elim0, Sumcheck.partialSum_zero_eq_sum]
-  have hpt : param.addrPoint = flatAddr (unflatAddr param.addrPoint) :=
-    (flatAddr_unflatAddr param.addrPoint).symm
+  have hpt : param.addrPoint = blocksEquiv.symm (block param.addrPoint) :=
+    (blocksEquiv_symm_block param.addrPoint).symm
   rw [hpt, eval_mle_twistVal_eq_sum_cycle, add_sub_cancel_left]
   refine Finset.sum_congr rfl fun j' _ => ?_
   simp only [twistValPoly, map_mul, map_prod, eval_multilinearExtension]
   congr 1
   refine Finset.prod_congr rfl fun i _ => ?_
-  rw [eval_multilinearExtension_flatPairTable_left, eval_multilinearExtension]
+  rw [eval_multilinearExtension_curry_left (tbl.wa i), eval_multilinearExtension]
 
 omit [Fintype F] [DecidableEq F] in
 private lemma eval_twistValPoly_eq (tbl : TwistOracleTable F d c t)
     (param : TwistValParam F d c t) (rJ'' : Fin t → F) :
     eval rJ'' (twistValPoly tbl param) =
       eval rJ'' (ltPoly param.cyclePoint) * eval rJ'' (multilinearExtension tbl.inc) *
-        ∏ i : Fin d, eval (Fin.append (unflatAddr param.addrPoint i) rJ'')
-          (multilinearExtension (flatPairTable (tbl.wa i))) := by
+        ∏ i : Fin d, eval (Fin.append (block param.addrPoint i) rJ'')
+          (multilinearExtension fun z : BitString (c + t) => tbl.wa i (fstBits z) (sndBits z)) := by
   simp only [twistValPoly, map_mul, map_prod]
   congr 1
   refine Finset.prod_congr rfl fun i _ => ?_
-  rw [eval_multilinearExtension_flatPairTable_left]
+  rw [eval_multilinearExtension_curry_left (tbl.wa i)]
 
-/-- Stage 1 of `twistRWValCore`: verifier samples `γ : F` and `rJ : Fin t → F`, setting the initial
-Read-Write sumcheck claim to `rṽ(rJ) + γ * wṽ(rJ)`. -/
-@[expose] noncomputable def twistBatchStep (F : Type) [Field F] [Fintype F] (d c t : ℕ) :
+private noncomputable def twistBatchStep (F : Type) [Field F] [Fintype F] (d c t : ℕ) :
     Reduction OracleSpec.empty OracleSpec.empty (twistBatchSpec F t)
       (TwistInstance F d c t) Unit (TwistRWStart F d c t) Unit where
   prover inst _ :=
@@ -1074,8 +1044,7 @@ Read-Write sumcheck claim to `rṽ(rJ) + γ * wṽ(rJ)`. -/
         pure (some ⟨⟨inst, γ, rJ⟩, ⟨Fin.elim0, claimVal⟩⟩) }
 
 omit [DecidableEq F] in
-/-- Perfect completeness of Stage 1 (`twistBatchStep`). -/
-theorem twistBatchStep_complete (tbl : TwistOracleTable F d c t) :
+private theorem twistBatchStep_complete (tbl : TwistOracleTable F d c t) :
     (twistBatchStep F d c t).Complete World.plain
       (fun inst _ => TwistReadConsistent inst tbl ∧ TwistWriteConsistent inst tbl)
       (fun x _ => x.2 ∈ language (Sumcheck.rel (twistRWPoly tbl x.1) 0)) 0 := by
@@ -1083,45 +1052,32 @@ theorem twistBatchStep_complete (tbl : TwistOracleTable F d c t) :
   rw [Reduction.run, World.plain_eval_execute, PMF.toOuterMeasure_map_apply]
   simp only [twistBatchStep, runStrategy, plainLaw_bind, plainLaw_pure, plainLaw_sample,
     PMF.pure_bind, PMF.bind_bind, PMF.toOuterMeasure_bind_apply]
-  refine Probability.PMF.tsum_mul_le_of_forall_le _ fun γ => ?_
-  refine Probability.PMF.tsum_mul_le_of_forall_le _ fun rJ => le_of_eq <|
-    (PMF.toOuterMeasure_pure_apply _ _).trans <| ite_eq_right fun h => h ⟨rfl, ⟨(), ?_⟩⟩
+  refine Probability.PMF.tsum_mul_le_of_forall_le _ fun γ =>
+    Probability.PMF.tsum_mul_le_of_forall_le _ fun rJ => le_of_eq <|
+      (PMF.toOuterMeasure_pure_apply _ _).trans <| ite_eq_right fun h => h ⟨rfl, ⟨(), ?_⟩⟩
   change Sumcheck.partialSum (twistRWPoly tbl ⟨inst, γ, rJ⟩) Fin.elim0 =
     eval rJ (multilinearExtension inst.rv) + γ * eval rJ (multilinearExtension inst.wv)
   rw [← sub_eq_zero, partialSum_twistRWPoly_sub]
-  have hzero : twistBatchResid inst tbl γ = 0 := by
-    funext j
-    simp [twistBatchResid, ← hread j, ← hwrite j]
-  rw [show multilinearExtension (twistBatchResid inst tbl γ) = 0 from
-    (multilinearExtension_eq_zero_iff _).mpr (fun j => congrFun hzero j), map_zero]
+  rw [(multilinearExtension_eq_zero_iff _).mpr fun j => by
+    simp [twistBatchResid, ← hread j, ← hwrite j], map_zero]
 
 omit [DecidableEq F] in
-/-- Uniform affine Schwartz–Zippel bound: if `a ≠ 0 ∨ b ≠ 0` in a finite field `F`, then
-`Pr_{γ ← F}[a + γ * b = 0] ≤ 1 / |F|`. -/
-theorem toOuterMeasure_affine_eq_zero_le (a b : F) (hne : a ≠ 0 ∨ b ≠ 0) :
+private lemma toOuterMeasure_affine_eq_zero_le (a b : F) (hne : a ≠ 0 ∨ b ≠ 0) :
     (ProbComp.eval (ProbComp.uniform F)).toOuterMeasure {γ : F | a + γ * b = 0} ≤
       1 / (Fintype.card F : ℝ≥0∞) := by
   by_cases hb : b = 0
   · have ha : a ≠ 0 := hne.resolve_right (not_not.mpr hb)
     have hemp : {γ : F | a + γ * b = 0} = ∅ := Set.ext fun γ => by simp [hb, ha]
     simp [hemp]
-  · have hsub : {γ : F | a + γ * b = 0} = {-(a * b⁻¹)} := by
-      ext γ
+  · have hsub : {γ : F | a + γ * b = 0} = {-(a * b⁻¹)} := Set.ext fun γ => by
       simp only [Set.mem_ofPred_eq, Set.mem_singleton_iff]
-      constructor
-      · intro h
-        have hmul : γ * b = -a := eq_neg_of_add_eq_zero_right h
-        calc γ = γ * b * b⁻¹ := by rw [mul_assoc, mul_inv_cancel₀ hb, mul_one]
-          _ = -(a * b⁻¹) := by rw [hmul, neg_mul]
-      · intro h
-        rw [h, neg_mul, mul_assoc, inv_mul_cancel₀ hb, mul_one, add_neg_cancel]
+      exact ⟨fun h => by rw [← mul_inv_cancel_right₀ hb γ, eq_neg_of_add_eq_zero_right h, neg_mul],
+        fun h => by rw [h, neg_mul, inv_mul_cancel_right₀ hb, add_neg_cancel]⟩
     rw [hsub, ProbComp.eval_uniform, PMF.toOuterMeasure_apply_singleton,
       PMF.uniformOfFintype_apply, one_div]
 
 omit [DecidableEq F] in
-/-- Round-by-round soundness of Stage 1 (`twistBatchStep`) with errors `1 / |F|` for `γ` and
-`t / |F|` for `rJ`. -/
-theorem twistBatchStep_rbrSound (tbl : TwistOracleTable F d c t) :
+private theorem twistBatchStep_rbrSound (tbl : TwistOracleTable F d c t) :
     (twistBatchStep F d c t).verifier.RbrSound
       {inst | TwistReadConsistent inst tbl ∧ TwistWriteConsistent inst tbl}
       {x | x.2 ∈ language (Sumcheck.rel (twistRWPoly tbl x.1) 0)}
@@ -1135,55 +1091,60 @@ theorem twistBatchStep_rbrSound (tbl : TwistOracleTable F d c t) :
     fun _ hnr h => hnr h, fun inst =>
       ⟨fun hnr => ?_, fun γ => ⟨fun hS => ?_, fun rJ hS ⟨y, hy, hout⟩ => ?_⟩⟩⟩
   · have hex : ∃ j₀,
-        ((∑ k : AddrIdx d c, tensorAddr tbl.ra k j₀ *
-            twistVal inst.initVal tbl.wa tbl.inc k j₀) - inst.rv j₀ ≠ 0) ∨
-        ((∑ k : AddrIdx d c, tensorAddr tbl.wa k j₀ *
-            (twistVal inst.initVal tbl.wa tbl.inc k j₀ + tbl.inc j₀)) - inst.wv j₀ ≠ 0) := by
+        (∑ k : AddrIdx d c, tensorAddr tbl.ra k j₀ *
+            twistVal inst.initVal tbl.wa tbl.inc k j₀) - inst.rv j₀ ≠ 0 ∨
+        (∑ k : AddrIdx d c, tensorAddr tbl.wa k j₀ *
+            (twistVal inst.initVal tbl.wa tbl.inc k j₀ + tbl.inc j₀)) - inst.wv j₀ ≠ 0 := by
       by_contra hall
       push Not at hall
       exact hnr ⟨fun j => (sub_eq_zero.mp (hall j).1).symm,
         fun j => (sub_eq_zero.mp (hall j).2).symm⟩
     obtain ⟨j₀, hne⟩ := hex
     have hsub : {γ : F | ∀ j, twistBatchResid inst tbl γ j = 0} ⊆
-        {γ : F | twistBatchResid inst tbl γ j₀ = 0} := fun γ hγ => hγ j₀
+        {γ : F | twistBatchResid inst tbl γ j₀ = 0} := fun _ hγ => hγ j₀
     exact (MeasureTheory.measure_mono hsub).trans (toOuterMeasure_affine_eq_zero_le _ _ hne)
-  · have hne : multilinearExtension (twistBatchResid inst tbl γ) ≠ 0 := by
-      intro h0
-      exact hS ((multilinearExtension_eq_zero_iff _).mp h0)
-    have hset : {rJ : Fin t → F |
-          Sumcheck.partialSum (twistRWPoly tbl ⟨inst, γ, rJ⟩) Fin.elim0 =
-            eval rJ (multilinearExtension inst.rv) + γ * eval rJ (multilinearExtension inst.wv)} =
-        {rJ | eval rJ (multilinearExtension (twistBatchResid inst tbl γ)) = 0} := by
-      ext rJ
-      rw [Set.mem_ofPred_eq, Set.mem_ofPred_eq, ← sub_eq_zero, partialSum_twistRWPoly_sub]
-    rw [hset]
+  · have hne : multilinearExtension (twistBatchResid inst tbl γ) ≠ 0 :=
+      fun h0 => hS ((multilinearExtension_eq_zero_iff _).mp h0)
+    rw [show {rJ : Fin t → F | Sumcheck.partialSum (twistRWPoly tbl ⟨inst, γ, rJ⟩) Fin.elim0 =
+          eval rJ (multilinearExtension inst.rv) + γ * eval rJ (multilinearExtension inst.wv)} =
+        {rJ | eval rJ (multilinearExtension (twistBatchResid inst tbl γ)) = 0} from
+      Set.ext fun rJ => by
+        rw [Set.mem_ofPred_eq, Set.mem_ofPred_eq, ← sub_eq_zero, partialSum_twistRWPoly_sub]]
     exact Sumcheck.toOuterMeasure_eval_eq_zero_le hne
       ((totalDegree_multilinearExtension_le _).trans_eq (Fintype.card_fin t))
   · obtain rfl := Option.some.inj hout
-    obtain ⟨_, hrel⟩ := hy
-    exact hS hrel
+    exact hS (Exists.elim hy fun _ hrel => hrel)
 
-/-- Stage-3 verifier check (`twistValSplitStep`): checks the Read-Write algebraic identity at
-`(rK', rJ')` using the prover's claimed evaluations `(vVal, vInc, vRa, vWa)`. -/
-noncomputable abbrev twistValSplitAccepts (x : TwistRWMid F d c t)
+private noncomputable abbrev twistValSplitAccepts (x : TwistRWMid F d c t)
     (msg : TwistSplitMsg F d) : Prop :=
   let ⟨param, claim⟩ := x
   claim.value =
-    eval (rightPair claim.challenges) (eqPoly param.cyclePoint) *
+    eval (cyclePart claim.challenges) (eqPoly param.cyclePoint) *
       ((∏ i : Fin d, msg.vRa i) * msg.vVal +
         param.gamma * ((∏ i : Fin d, msg.vWa i) * (msg.vVal + msg.vInc)))
 
-/-- Output statement emitted by Stage 3 (`twistValSplitStep`). -/
-@[expose] noncomputable def mkTwistValStart (x : TwistRWMid F d c t)
+private noncomputable def mkTwistValStart (x : TwistRWMid F d c t)
     (msg : TwistSplitMsg F d) : TwistValStart F d c t :=
   let ⟨param, claim⟩ := x
-  let rK' := leftPair claim.challenges
-  let rJ' := rightPair claim.challenges
-  let initEval := eval rK' (multilinearExtension fun k => param.inst.initVal (unflatAddr k))
+  let rK' := addrPart claim.challenges
+  let rJ' := cyclePart claim.challenges
+  let initEval := eval rK' (multilinearExtension fun k => param.inst.initVal (block k))
   ⟨⟨rK', rJ', msg.vInc, msg.vRa, msg.vWa⟩, ⟨Fin.elim0, msg.vVal - initEval⟩⟩
 
-/-- Witness-independent verifier for Stage 3 (`twistValSplitStep`). -/
-@[expose] noncomputable def twistValSplitVerifier (F : Type) [Field F] [DecidableEq F]
+private noncomputable def honestTwistSplitMsg (tbl : TwistOracleTable F d c t)
+    (x : TwistRWMid F d c t) : TwistSplitMsg F d :=
+  let ⟨param, claim⟩ := x
+  let rK' := addrPart claim.challenges
+  let rJ' := cyclePart claim.challenges
+  { vVal := eval claim.challenges (multilinearExtension fun z : BitString (d * c + t) =>
+      twistVal param.inst.initVal tbl.wa tbl.inc (block (fstBits z)) (sndBits z))
+    vInc := eval rJ' (multilinearExtension tbl.inc)
+    vRa := fun i => eval (Fin.append (block rK' i) rJ')
+      (multilinearExtension fun z : BitString (c + t) => tbl.ra i (fstBits z) (sndBits z))
+    vWa := fun i => eval (Fin.append (block rK' i) rJ')
+      (multilinearExtension fun z : BitString (c + t) => tbl.wa i (fstBits z) (sndBits z)) }
+
+private noncomputable def twistValSplitVerifier (F : Type) [Field F] [DecidableEq F]
     (d c t : ℕ) :
     Verifier OracleSpec.empty (twistValSplitSpec F d)
       (TwistRWMid F d c t) (TwistValStart F d c t) where
@@ -1193,100 +1154,68 @@ noncomputable abbrev twistValSplitAccepts (x : TwistRWMid F d c t)
       (spec := OracleSpec.empty ⊕ₒ msgSpec (twistValSplitSpec F d)) (.inr (.inl ()))
     return if twistValSplitAccepts x msg then some (mkTwistValStart x msg) else none
 
-/-- Stage 3 of `twistRWValCore`: prover sends claimed evaluations at `(rK', rJ')`; verifier checks
-the Read-Write equation and starts the `Val`-evaluation sumcheck. -/
-@[expose] noncomputable def twistValSplitStep (tbl : TwistOracleTable F d c t) :
+private noncomputable def twistValSplitStep (tbl : TwistOracleTable F d c t) :
     Reduction OracleSpec.empty OracleSpec.empty (twistValSplitSpec F d)
       (TwistRWMid F d c t) Unit (TwistValStart F d c t) Unit where
   prover x _ :=
-    let ⟨param, claim⟩ := x
-    let rK' := leftPair claim.challenges
-    let rJ' := rightPair claim.challenges
-    let msg : TwistSplitMsg F d :=
-      { vVal := eval claim.challenges (multilinearExtension (flatPairTable
-          fun k : Fin (d * c) → Bool =>
-            fun j => twistVal param.inst.initVal tbl.wa tbl.inc (unflatAddr k) j))
-        vInc := eval rJ' (multilinearExtension tbl.inc)
-        vRa := fun i => eval (Fin.append (unflatAddr rK' i) rJ')
-          (multilinearExtension (flatPairTable (tbl.ra i)))
-        vWa := fun i => eval (Fin.append (unflatAddr rK' i) rJ')
-          (multilinearExtension (flatPairTable (tbl.wa i))) }
+    let msg := honestTwistSplitMsg tbl x
     pure (show ProbOracleComp OracleSpec.empty
         (TwistSplitMsg F d × (TwistValStart F d c t × Unit)) from
       pure (msg, (mkTwistValStart x msg, ())))
   verifier := twistValSplitVerifier F d c t
 
-/-- Intermediate output predicate of Stage 3: the carried split claims match `tbl` and the
-`Val`-evaluation sumcheck claim holds. -/
-@[expose] noncomputable def twistValStartRel (tbl : TwistOracleTable F d c t)
-    (y : TwistValStart F d c t) : Prop :=
-  let ⟨param, claim⟩ := y
+private noncomputable def twistSplitChecks (tbl : TwistOracleTable F d c t)
+    (param : TwistValParam F d c t) : Prop :=
   eval param.cyclePoint (multilinearExtension tbl.inc) = param.vInc ∧
-    (∀ i : Fin d, eval (Fin.append (unflatAddr param.addrPoint i) param.cyclePoint)
-      (multilinearExtension (flatPairTable (tbl.ra i))) = param.vRa i) ∧
-    (∀ i : Fin d, eval (Fin.append (unflatAddr param.addrPoint i) param.cyclePoint)
-      (multilinearExtension (flatPairTable (tbl.wa i))) = param.vWa i) ∧
-    claim ∈ language (Sumcheck.rel (twistValPoly tbl param) 0)
+    (∀ i : Fin d, eval (Fin.append (block param.addrPoint i) param.cyclePoint)
+      (multilinearExtension fun z : BitString (c + t) => tbl.ra i (fstBits z) (sndBits z)) =
+        param.vRa i) ∧
+    (∀ i : Fin d, eval (Fin.append (block param.addrPoint i) param.cyclePoint)
+      (multilinearExtension fun z : BitString (c + t) => tbl.wa i (fstBits z) (sndBits z)) =
+        param.vWa i)
+
+private noncomputable def twistValStartRel (tbl : TwistOracleTable F d c t)
+    (y : TwistValStart F d c t) : Prop :=
+  twistSplitChecks tbl y.1 ∧ y.2 ∈ language (Sumcheck.rel (twistValPoly tbl y.1) 0)
 
 omit [Fintype F] in
-/-- Perfect completeness of Stage 3 (`twistValSplitStep`). -/
-theorem twistValSplitStep_complete (tbl : TwistOracleTable F d c t) :
+private theorem twistValSplitStep_complete (tbl : TwistOracleTable F d c t) :
     (twistValSplitStep tbl).Complete World.plain
       (fun x _ => x.2 ∈ language (Sumcheck.rel (twistRWPoly tbl x.1) (d * c + t)))
       (fun y _ => twistValStartRel tbl y) 0 := by
   rintro ⟨param, claim⟩ _ ⟨_, hrel⟩
   rw [Sumcheck.rel, Sumcheck.partialSum_self, eval_twistRWPoly_eq] at hrel
-  let rK' := leftPair claim.challenges
-  let rJ' := rightPair claim.challenges
-  let msg : TwistSplitMsg F d :=
-    { vVal := eval claim.challenges (multilinearExtension (flatPairTable
-        fun k : Fin (d * c) → Bool =>
-          fun j => twistVal param.inst.initVal tbl.wa tbl.inc (unflatAddr k) j))
-      vInc := eval rJ' (multilinearExtension tbl.inc)
-      vRa := fun i => eval (Fin.append (unflatAddr rK' i) rJ')
-        (multilinearExtension (flatPairTable (tbl.ra i)))
-      vWa := fun i => eval (Fin.append (unflatAddr rK' i) rJ')
-        (multilinearExtension (flatPairTable (tbl.wa i))) }
-  have hacc : twistValSplitAccepts ⟨param, claim⟩ msg := hrel.symm
+  have hacc : twistValSplitAccepts ⟨param, claim⟩ (honestTwistSplitMsg tbl ⟨param, claim⟩) :=
+    hrel.symm
   rw [Reduction.run, World.plain_eval_execute, PMF.toOuterMeasure_map_apply]
   simp only [twistValSplitStep, twistValSplitVerifier, runStrategy, plainLaw_bind,
     plainLaw_pure, PMF.pure_bind]
   refine le_of_eq <| (PMF.toOuterMeasure_pure_apply _ _).trans <|
-    ite_eq_right fun h => h ⟨ite_eq_left hacc, ⟨rfl, fun _ => rfl, fun _ => rfl, ⟨(), ?_⟩⟩⟩
-  change Sumcheck.partialSum (twistValPoly tbl ⟨rK', rJ', msg.vInc, msg.vRa, msg.vWa⟩) Fin.elim0 =
-    msg.vVal - eval rK' (multilinearExtension fun k => param.inst.initVal (unflatAddr k))
-  rw [partialSum_twistValPoly_zero tbl param.inst.initVal]
-  simp [msg, rK', rJ']
+    ite_eq_right fun h => h ⟨ite_eq_left hacc, ⟨⟨rfl, fun _ => rfl, fun _ => rfl⟩, ⟨(), ?_⟩⟩⟩
+  dsimp only [mkTwistValStart, honestTwistSplitMsg, Sumcheck.rel]
+  rw [partialSum_twistValPoly_zero tbl param.inst.initVal, append_addrPart_cyclePart]
 
 omit [Fintype F] in
-/-- Zero-error round-by-round soundness of Stage 3 (`twistValSplitVerifier`). -/
-theorem twistValSplitStep_rbrSound (tbl : TwistOracleTable F d c t) :
+private theorem twistValSplitStep_rbrSound (tbl : TwistOracleTable F d c t) :
     (twistValSplitVerifier F d c t).RbrSound
       {x | x.2 ∈ language (Sumcheck.rel (twistRWPoly tbl x.1) (d * c + t))}
       {y | twistValStartRel tbl y} () := by
   refine ⟨fun x _ => x.2 ∈ language (Sumcheck.rel (twistRWPoly tbl x.1) (d * c + t)),
-    fun _ hx h => hx h, fun x => ⟨fun hS _ h => hS h, fun msg hS ⟨y, hy, hout⟩ => ?_⟩⟩
-  rcases x with ⟨param, claim⟩
+    fun _ hx h => hx h, fun ⟨param, claim⟩ => ⟨fun hS _ h => hS h, fun msg hS ⟨y, hy, hout⟩ => ?_⟩⟩
   change (if twistValSplitAccepts ⟨param, claim⟩ msg
       then some (mkTwistValStart ⟨param, claim⟩ msg) else none) = some y at hout
   split_ifs at hout with hacc
   obtain rfl := Option.some.inj hout
-  obtain ⟨hInc, hRa, hWa, ⟨_, hVal⟩⟩ := hy
+  obtain ⟨⟨hInc, hRa, hWa⟩, ⟨_, hVal⟩⟩ := hy
   rw [Sumcheck.rel, partialSum_twistValPoly_zero tbl param.inst.initVal] at hVal
   dsimp only [mkTwistValStart] at hInc hRa hWa hVal
-  have hValEq : eval claim.challenges (multilinearExtension (flatPairTable
-      fun k : Fin (d * c) → Bool =>
-        fun j => twistVal param.inst.initVal tbl.wa tbl.inc (unflatAddr k) j)) = msg.vVal := by
-    rw [append_leftPair_rightPair] at hVal
-    exact sub_left_inj.mp hVal
-  apply hS
-  refine ⟨(), ?_⟩
-  rw [Sumcheck.rel, Sumcheck.partialSum_self, eval_twistRWPoly_eq, hValEq, hInc]
-  simp only [hRa, hWa]
-  exact hacc.symm
+  rw [append_addrPart_cyclePart] at hVal
+  refine hS ⟨(), ?_⟩
+  rw [Sumcheck.rel, Sumcheck.partialSum_self, eval_twistRWPoly_eq, sub_left_inj.mp hVal, hInc]
+  simpa only [hRa, hWa] using hacc.symm
 
 /-- Witness-independent verifier for `twistRWValCore`. -/
-@[expose] noncomputable def twistRWValCoreVerifier (F : Type) [Field F] [Fintype F]
+noncomputable def twistRWValCoreVerifier (F : Type) [Field F] [Fintype F]
     [DecidableEq F] (d c t : ℕ) :
     Verifier OracleSpec.empty (twistRWValSpec F d c t)
       (TwistInstance F d c t) (TwistRWValEnd F d c t) :=
@@ -1296,7 +1225,7 @@ theorem twistValSplitStep_rbrSound (tbl : TwistOracleTable F d c t) :
       (Sumcheck.bundleVerifier F (TwistValParam F d c t) (d + 2) t))
 
 /-- 4-stage Twist Read-Write Checking and `Val`-Evaluation core reduction. -/
-@[expose] noncomputable def twistRWValCore (tbl : TwistOracleTable F d c t) :
+noncomputable def twistRWValCore (tbl : TwistOracleTable F d c t) :
     Reduction OracleSpec.empty OracleSpec.empty (twistRWValSpec F d c t)
       (TwistInstance F d c t) Unit (TwistRWValEnd F d c t) Unit :=
   ((twistBatchStep F d c t).append
@@ -1311,7 +1240,7 @@ theorem twistRWValCore_verifier_eq (tbl : TwistOracleTable F d c t) :
     Sumcheck.bundleRounds_verifier]
 
 /-- Per-challenge round-by-round soundness error profile of `twistRWValCore`. -/
-@[expose] noncomputable def twistRWValCoreRbrError (F : Type) [Field F] [Fintype F]
+noncomputable def twistRWValCoreRbrError (F : Type) [Field F] [Fintype F]
     (d c t : ℕ) : PerChallenge (fun _ => ℝ≥0∞) (twistRWValSpec F d c t) :=
   PerChallenge.append _ _
     (PerChallenge.append _ _
@@ -1331,34 +1260,35 @@ theorem sum_twistRWValCoreRbrError :
   simp only [Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_one, div_eq_mul_inv]
   ring
 
-/-- Perfect completeness of Stage 4 (`Val`-evaluation sumcheck carrying the Stage-3 evaluations). -/
-theorem twistValStage_complete (tbl : TwistOracleTable F d c t) :
+private lemma twistValBundle_param_eq {y : TwistValStart F d c t}
+    {τ : Transcript (iterSpec (fun _ => Sumcheck.roundSpec F) t)}
+    {param' : TwistValParam F d c t} {claim' : Sumcheck.Claim F t}
+    (hout : (Sumcheck.bundleVerifier F (TwistValParam F d c t) (d + 2) t).outputOn y τ =
+      some ⟨param', claim'⟩) :
+    param' = y.1 := by
+  rw [Sumcheck.bundleVerifier, Verifier.outputOn_bundle, Option.map_eq_some_iff] at hout
+  obtain ⟨_, _, hmk⟩ := hout
+  exact (Sigma.mk.inj hmk).1.symm
+
+private theorem twistValStage_complete (tbl : TwistOracleTable F d c t) :
     (Sumcheck.bundleRounds (d + 2) (twistValPoly tbl) t).Complete World.plain
       (fun y _ => twistValStartRel tbl y)
       (fun out _ => twistRWValTarget tbl out) 0 := by
   have hsc := Sumcheck.bundleRounds_complete (d + 2) (le_rfl (a := t)) (twistValPoly tbl)
     (degreeOf_twistValPoly_le tbl)
-  intro y w ⟨hInc, hRa, hWa, hcl⟩
+  intro y w ⟨⟨hInc, hRa, hWa⟩, hcl⟩
   have hrun := hsc y w hcl
   rw [Reduction.run, World.plain_eval_execute, PMF.toOuterMeasure_map_apply] at hrun ⊢
   refine le_trans (MeasureTheory.OuterMeasure.mono _ ?_) hrun
-  rintro ⟨τ, ⟨param', claim'⟩, _⟩ hr ⟨hout, hlang⟩
-  dsimp only at hout hlang
+  rintro ⟨τ, ⟨param', claim'⟩, _⟩ hr ⟨hout, ⟨_, hrel⟩⟩
   have hparam : param' = y.1 := by
-    have hout' := hout
-    rw [Sumcheck.bundleRounds_verifier, Sumcheck.bundleVerifier, Verifier.outputOn_bundle,
-      Option.map_eq_some_iff] at hout'
-    obtain ⟨_, _, hmk⟩ := hout'
-    exact (Sigma.mk.inj hmk).1.symm
+    rw [Sumcheck.bundleRounds_verifier] at hout
+    exact twistValBundle_param_eq hout
   subst hparam
-  apply hr
-  refine ⟨hout, hInc, hRa, hWa, ?_⟩
-  obtain ⟨_, hrel⟩ := hlang
   rw [Sumcheck.rel, Sumcheck.partialSum_self, eval_twistValPoly_eq] at hrel
-  exact hrel
+  exact hr ⟨hout, hInc, hRa, hWa, hrel⟩
 
-/-- Round-by-round soundness of Stage 4 (`Val`-evaluation sumcheck carrying Stage-3 evaluations). -/
-theorem twistValStage_rbrSound (tbl : TwistOracleTable F d c t) :
+private theorem twistValStage_rbrSound (tbl : TwistOracleTable F d c t) :
     (Sumcheck.bundleVerifier F (TwistValParam F d c t) (d + 2) t).RbrSound
       {y | twistValStartRel tbl y}
       {out | twistRWValTarget tbl out}
@@ -1367,36 +1297,19 @@ theorem twistValStage_rbrSound (tbl : TwistOracleTable F d c t) :
     (degreeOf_twistValPoly_le tbl)
   rw [Sumcheck.bundleRounds_verifier] at hsc
   obtain ⟨S, hinit, hround⟩ := hsc
-  refine ⟨fun y p => (eval y.1.cyclePoint (multilinearExtension tbl.inc) = y.1.vInc ∧
-      (∀ i, eval (Fin.append (unflatAddr y.1.addrPoint i) y.1.cyclePoint)
-        (multilinearExtension (flatPairTable (tbl.ra i))) = y.1.vRa i) ∧
-      (∀ i, eval (Fin.append (unflatAddr y.1.addrPoint i) y.1.cyclePoint)
-        (multilinearExtension (flatPairTable (tbl.wa i))) = y.1.vWa i)) ∧ S y p,
-    fun y hy ⟨⟨h1, h2, h3⟩, hS⟩ => hinit y (fun hcl => hy ⟨h1, h2, h3, hcl⟩) hS,
-    fun y => ?_⟩
-  by_cases hpre : eval y.1.cyclePoint (multilinearExtension tbl.inc) = y.1.vInc ∧
-      (∀ i, eval (Fin.append (unflatAddr y.1.addrPoint i) y.1.cyclePoint)
-        (multilinearExtension (flatPairTable (tbl.ra i))) = y.1.vRa i) ∧
-      (∀ i, eval (Fin.append (unflatAddr y.1.addrPoint i) y.1.cyclePoint)
-        (multilinearExtension (flatPairTable (tbl.wa i))) = y.1.vWa i)
+  refine ⟨fun y p => twistSplitChecks tbl y.1 ∧ S y p,
+    fun y hy ⟨hchk, hS⟩ => hinit y (fun hcl => hy ⟨hchk, hcl⟩) hS, fun y => ?_⟩
+  by_cases hpre : twistSplitChecks tbl y.1
   · refine RbrFrom.congr (fun p => by simp [hpre]) (fun _ => Iff.rfl)
       (RbrFrom.mono_wins ?_ (hround y))
     rintro τ ⟨⟨param', claim'⟩, ⟨_, _, _, hval⟩, hout⟩
-    have hout' := hout
-    rw [Sumcheck.bundleVerifier, Verifier.outputOn_bundle, Option.map_eq_some_iff] at hout'
-    obtain ⟨c', _, hmk⟩ := hout'
-    have hpeq : param' = y.1 := (Sigma.mk.inj hmk).1.symm
-    subst hpeq
+    obtain rfl := twistValBundle_param_eq hout
     refine ⟨⟨y.1, claim'⟩, ⟨(), ?_⟩, hout⟩
     rw [Sumcheck.rel, Sumcheck.partialSum_self, eval_twistValPoly_eq]
     exact hval
-  · refine RbrFrom.congr (fun _ => by simp [hpre]) (fun τ => ?_)
-      (rbrFrom_false _ _ _)
+  · refine RbrFrom.congr (fun _ => by simp [hpre]) (fun τ => ?_) (rbrFrom_false _ _ _)
     refine ⟨False.elim, fun ⟨⟨param', claim'⟩, ⟨h1, h2, h3, _⟩, hout⟩ => ?_⟩
-    rw [Sumcheck.bundleVerifier, Verifier.outputOn_bundle, Option.map_eq_some_iff] at hout
-    obtain ⟨_, _, hmk⟩ := hout
-    have hpeq : param' = y.1 := (Sigma.mk.inj hmk).1.symm
-    subst hpeq
+    obtain rfl := twistValBundle_param_eq hout
     exact hpre ⟨h1, h2, h3⟩
 
 /-- Perfect completeness of `twistRWValCore`. -/
