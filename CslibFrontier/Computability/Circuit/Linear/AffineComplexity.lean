@@ -13,13 +13,11 @@ public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.AdditiveDefs
 public import CslibFrontier.Computability.Circuit.InnerSize
 public import Mathlib.Data.Matrix.Block
 public import Mathlib.Data.Matrix.Mul
+public import Mathlib.LinearAlgebra.Matrix.Kronecker
+public import Mathlib.LinearAlgebra.Matrix.Rank
 public import Mathlib.LinearAlgebra.Matrix.Reindex
 import CslibFrontier.Computability.Circuit.FanIn
-import CslibFrontier.Computability.Circuit.MapOp
 import CslibFrontier.Computability.Circuit.Parallel
-import CslibFrontier.Computability.Circuit.Pi
-import CslibFrontier.Computability.Circuit.Simulation
-import Mathlib.Data.Nat.Find
 
 /-!
 # Fan-in-two linear circuit complexity over the affine basis
@@ -58,8 +56,19 @@ every circuit computing `x ↦ M *ᵥ x` has `linearComplexity M ≤ c.innerSize
 * `Cslib.Circuits.linearComplexity_mul_le`: matrix multiplication is subadditive.
 * `Cslib.Circuits.linearComplexity_blockDiagonal_le`: block-diagonal copies multiply the bound by
   the block count.
+* `Cslib.Circuits.linearComplexity_blockDiagonal_sum_le`: heterogeneous block-diagonal matrices
+  are subadditive in the block complexities.
+* `Cslib.Circuits.linearComplexity_kronecker_le`: Kronecker products satisfy the two-stage tensor
+  factorization bound.
+* `Cslib.Circuits.linearComplexity_add_le`: matrix addition costs at most the sum of complexities
+  plus one binary gate per output row.
 * `Cslib.Circuits.linearComplexity_map_le`: applying a semiring homomorphism entrywise does not
   increase `linearComplexity`.
+* `Cslib.Circuits.rank_le_linearComplexity_of_two_nonzeros`,
+  `Cslib.Circuits.card_le_linearComplexity_of_det_ne_zero`: unconditional rank lower bound when
+  every row has at least two nonzero entries.
+* `Cslib.Circuits.AcyclicStateSpace`, `Cslib.Circuits.exists_acyclicStateSpace_of_linearComplexity`:
+  extraction of an acyclic fan-in-two state-space realization with `linearComplexity M` states.
 
 ## References
 
@@ -70,7 +79,7 @@ public section
 
 namespace Cslib.Circuits
 
-open scoped Matrix
+open scoped Matrix Kronecker
 
 /-! ### Multiary gate count via weighted program cost -/
 
@@ -453,7 +462,8 @@ theorem linearComplexity_mul_le {O J I : Type*} [Fintype O] [Fintype J] [Fintype
   · rw [multiarySize_comp]
     omega
 
-private theorem linearComplexity_fromBlocks_zero {O₁ I₁ O₂ I₂ : Type*}
+/-- Block-diagonal sum of two matrices is subadditive under `linearComplexity`. -/
+theorem linearComplexity_fromBlocks_zero {O₁ I₁ O₂ I₂ : Type*}
     [Fintype O₁] [Fintype I₁] [Fintype O₂] [Fintype I₂]
     (M₁ : Matrix O₁ I₁ K) (M₂ : Matrix O₂ I₂ K) :
     linearComplexity (Matrix.fromBlocks M₁ 0 0 M₂) ≤
@@ -532,6 +542,143 @@ theorem linearComplexity_blockDiagonal_le {O I : Type*} [Fintype O] [Fintype I]
     rw [hstep, linearComplexity_reindex, Nat.succ_mul]
     exact (linearComplexity_fromBlocks_zero _ _).trans (Nat.add_le_add ih le_rfl)
 
+/-- The zero matrix requires no multiary gates. -/
+@[simp, scoped grind =]
+theorem linearComplexity_zero {O I : Type*} [Fintype O] [Fintype I] :
+    linearComplexity (0 : Matrix O I K) = 0 := by
+  apply Nat.eq_zero_of_le_zero
+  refine (linearComplexity_le_iff_realizable _ 0).mpr
+    ((realizableAtMost_iff_of_equiv (Fintype.equivFin O) (Fintype.equivFin I) _ 0).mpr ?_)
+  refine ⟨scaledOptionWiring (fun _ => none),
+    (fanInAtMost_one_scaledOptionWiring _).mono (by decide),
+    fun x => funext fun o => ?_, by rw [multiarySize_scaledOptionWiring]⟩
+  simp [eval_scaledOptionWiring]
+
+/-- The identity matrix requires no multiary gates. -/
+@[simp, scoped grind =]
+theorem linearComplexity_one {I : Type*} [Fintype I] [DecidableEq I] :
+    linearComplexity (1 : Matrix I I K) = 0 := by
+  apply Nat.eq_zero_of_le_zero
+  let e := Fintype.equivFin I
+  refine (linearComplexity_le_iff_realizable _ 0).mpr
+    ((realizableAtMost_iff_of_equiv e e _ 0).mpr ?_)
+  refine ⟨Circuit.wiring (affineSignature K) id, Circuit.fanInAtMost_wiring _ _,
+    fun x => funext fun o => ?_, by simp⟩
+  have hre : Matrix.reindex e e (1 : Matrix I I K) = 1 := by
+    ext i j
+    simp [Matrix.reindex_apply, Matrix.one_apply]
+  dsimp only
+  rw [hre, Matrix.one_mulVec, Circuit.eval_wiring]
+  rfl
+
+private theorem linearComplexity_blockDiagonal_fin_sum_le {O I : Type*}
+    [Fintype O] [Fintype I] : ∀ {k : ℕ} (M : Fin k → Matrix O I K),
+    linearComplexity (Matrix.blockDiagonal M) ≤ ∑ i, linearComplexity (M i)
+  | 0, M => by
+    refine (linearComplexity_le_iff_realizable _ _).mpr
+      ((realizableAtMost_iff_of_equiv (Equiv.equivOfIsEmpty (O × Fin 0) (Fin 0))
+        (Equiv.equivOfIsEmpty (I × Fin 0) (Fin 0)) _ _).mpr ?_)
+    exact ⟨Circuit.wiring (affineSignature K) Fin.elim0, Circuit.fanInAtMost_wiring _ _,
+      fun _ => funext fun o => o.elim0, by simp⟩
+  | k + 1, M => by
+    have hstep : Matrix.blockDiagonal M =
+        Matrix.reindex (blockStepEquiv O k) (blockStepEquiv I k)
+          (Matrix.fromBlocks (Matrix.blockDiagonal (M ∘ Fin.castSucc)) 0 0 (M (Fin.last k))) := by
+      ext ⟨o, t⟩ ⟨i, t'⟩
+      refine Fin.lastCases ?_ (fun t => ?_) t <;> refine Fin.lastCases ?_ (fun t' => ?_) t' <;>
+        simp [blockStepEquiv, Matrix.reindex_apply, Matrix.blockDiagonal_apply,
+          Fin.castSucc_ne_last, (Fin.castSucc_ne_last _).symm]
+    rw [hstep, linearComplexity_reindex, Fin.sum_univ_castSucc]
+    exact (linearComplexity_fromBlocks_zero _ _).trans
+      (Nat.add_le_add (linearComplexity_blockDiagonal_fin_sum_le (M ∘ Fin.castSucc)) le_rfl)
+
+/-- Heterogeneous block-diagonal matrices are subadditive in the block complexities. -/
+theorem linearComplexity_blockDiagonal_sum_le {O I T : Type*}
+    [Fintype O] [Fintype I] [Fintype T] [DecidableEq T] (M : T → Matrix O I K) :
+    linearComplexity (Matrix.blockDiagonal M) ≤ ∑ t, linearComplexity (M t) := by
+  let eT := Fintype.equivFin T
+  let M' : Fin (Fintype.card T) → Matrix O I K := fun i => M (eT.symm i)
+  have hre : Matrix.blockDiagonal M =
+      Matrix.reindex ((Equiv.refl O).prodCongr eT.symm) ((Equiv.refl I).prodCongr eT.symm)
+        (Matrix.blockDiagonal M') := by
+    ext ⟨o, t⟩ ⟨i, t'⟩
+    simp [M', Matrix.blockDiagonal_apply]
+  rw [hre, linearComplexity_reindex, ← eT.symm.sum_comp (fun t => linearComplexity (M t))]
+  exact linearComplexity_blockDiagonal_fin_sum_le M'
+
+/-- Kronecker products satisfy the two-stage tensor factorization gate bound
+`linearComplexity (M ⊗ₖ N) ≤ |O₂| * linearComplexity M + |I₁| * linearComplexity N`. -/
+theorem linearComplexity_kronecker_le {O₁ I₁ O₂ I₂ : Type*}
+    [Fintype O₁] [Fintype I₁] [Fintype O₂] [Fintype I₂]
+    (M : Matrix O₁ I₁ K) (N : Matrix O₂ I₂ K) :
+    linearComplexity (M ⊗ₖ N) ≤
+      Fintype.card O₂ * linearComplexity M + Fintype.card I₁ * linearComplexity N := by
+  classical
+  let L : Matrix (O₁ × O₂) (I₁ × O₂) K := Matrix.blockDiagonal (fun _ : O₂ => M)
+  let R : Matrix (I₁ × O₂) (I₁ × I₂) K :=
+    Matrix.reindex (Equiv.prodComm O₂ I₁) (Equiv.prodComm I₂ I₁)
+      (Matrix.blockDiagonal (fun _ : I₁ => N))
+  have hfac : M ⊗ₖ N = L * R := by
+    ext ⟨o₁, o₂⟩ ⟨i₁, i₂⟩
+    rw [Matrix.kroneckerMap_apply, Matrix.mul_apply, Fintype.sum_prod_type]
+    have hinner (x : I₁) :
+        (∑ y : O₂, L (o₁, o₂) (x, y) * R (x, y) (i₁, i₂)) =
+          M o₁ x * (if x = i₁ then N o₂ i₂ else 0) := by
+      rw [Finset.sum_eq_single o₂]
+      · simp [L, R, Matrix.blockDiagonal_apply, Matrix.reindex_apply]
+      · intro y _ hy
+        simp [L, Matrix.blockDiagonal_apply, Ne.symm hy]
+      · intro h; exact absurd (Finset.mem_univ _) h
+    rw [Finset.sum_congr rfl fun x _ => hinner x, Finset.sum_eq_single i₁]
+    · simp
+    · intro x _ hx; simp [hx]
+    · intro h; exact absurd (Finset.mem_univ _) h
+  rw [hfac]
+  refine (linearComplexity_mul_le L R).trans (Nat.add_le_add ?_ ?_)
+  · exact linearComplexity_blockDiagonal_le O₂ M
+  · rw [linearComplexity_reindex]
+    exact linearComplexity_blockDiagonal_le I₁ N
+
+/-- Adding two matrices costs at most the sum of their complexities plus one binary gate per
+output row. -/
+theorem linearComplexity_add_le {O I : Type*} [Fintype O] [Fintype I]
+    (M N : Matrix O I K) :
+    linearComplexity (M + N) ≤ linearComplexity M + linearComplexity N + Fintype.card O := by
+  let eO := Fintype.equivFin O
+  let eI := Fintype.equivFin I
+  obtain ⟨cM, hfanM, hcompM, hmultM⟩ :=
+    (realizableAtMost_iff_of_equiv eO eI M _).mp (realizableAtMost_linearComplexity M)
+  obtain ⟨cN, hfanN, hcompN, hmultN⟩ :=
+    (realizableAtMost_iff_of_equiv eO eI N _).mp (realizableAtMost_linearComplexity N)
+  refine (linearComplexity_le_iff_realizable _ _).mpr
+    ((realizableAtMost_iff_of_equiv eO eI _ _).mpr ?_)
+  let addLayer : Circuit (affineSignature K) (Fintype.card O + Fintype.card O) (Fintype.card O) :=
+    Circuit.pi fun o =>
+      Circuit.oneGate ⟨2, ![1, 1], 0⟩
+        ![Fin.castAdd (Fintype.card O) o, Fin.natAdd (Fintype.card O) o]
+  have hfanAdd : addLayer.FanInAtMost 2 :=
+    Circuit.fanInAtMost_pi fun _ => by simp [Circuit.fanInAtMost_oneGate]
+  have hmultAdd : addLayer.multiarySize = Fintype.card O := by
+    rw [multiarySize_pi]
+    have h1 (o : Fin (Fintype.card O)) :
+        (Circuit.oneGate (σ := affineSignature K) ⟨2, ![1, 1], 0⟩
+          ![Fin.castAdd (Fintype.card O) o, Fin.natAdd (Fintype.card O) o]).multiarySize = 1 := by
+      rw [multiarySize_eq_cost, Circuit.cost_program_oneGate]
+      rfl
+    simp only [h1, Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_one]
+  refine ⟨addLayer.comp (cM.append cN), hfanAdd.comp (hfanM.append hfanN),
+    fun x => funext fun o => ?_, ?_⟩
+  · rw [Circuit.eval_comp]
+    simp only [addLayer, Circuit.eval_pi, Circuit.eval_oneGate, affineInterpretation,
+      Fin.sum_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one, one_mul, add_zero,
+      Circuit.eval_append, Fin.append_left, Fin.append_right]
+    rw [hcompM x, hcompN x]
+    have hadd : Matrix.reindex eO eI (M + N) = Matrix.reindex eO eI M + Matrix.reindex eO eI N := by
+      ext i j; rfl
+    simp [hadd, Matrix.add_mulVec]
+  · rw [multiarySize_comp, multiarySize_append, hmultAdd]
+    omega
+
 end Realization
 
 /-! ### Diagonal scaling -/
@@ -560,6 +707,19 @@ theorem linearComplexity_diagonal_le {K O I : Type*} [CommSemiring K]
   · rw [multiarySize_comp, multiarySize_comp, multiarySize_scaledOptionWiring,
       multiarySize_scaledOptionWiring, zero_add, add_zero]
     exact hmult
+
+/-- Any diagonal matrix requires no multiary gates. -/
+@[simp, scoped grind =]
+theorem linearComplexity_diagonal {K I : Type*} [CommSemiring K] [Fintype I] [DecidableEq I]
+    (d : I → K) : linearComplexity (Matrix.diagonal d) = 0 := by
+  apply Nat.eq_zero_of_le_zero
+  have heq : Matrix.diagonal d =
+      Matrix.of fun i j => d i * (1 * (1 : Matrix I I K) i j) := by
+    ext i j
+    by_cases h : i = j <;> simp [Matrix.diagonal, Matrix.one_apply, h]
+  rw [heq]
+  exact (linearComplexity_diagonal_le (1 : Matrix I I K) d (fun _ => 1)).trans
+    (by simp)
 
 /-! ### Base change along a semiring homomorphism -/
 
@@ -693,5 +853,559 @@ theorem linearComplexity_map_le {O I : Type*} [Fintype O] [Fintype I]
     Matrix.submatrix_apply, Matrix.map_apply]
 
 end BaseChange
+
+/-! ### Wire reduction, unconditional rank lower bound, and acyclic state-space realization -/
+
+section StateSpace
+
+variable {R : Type*} [Semiring R] {n : ℕ}
+
+omit [Semiring R] in
+private theorem Program.mem_multiaryGates_castSucc {g : ℕ}
+    (p : Program (affineSignature R) n g) (line : Line (affineSignature R) n g)
+    {k : Fin g} (hk : k ∈ p.multiaryGates) :
+    k.castSucc ∈ (p.gate line).multiaryGates := by
+  simpa [Program.mem_multiaryGates, Program.lines_gate_castSucc] using hk
+
+omit [Semiring R] in
+private theorem Program.mem_multiaryGates_last {g : ℕ}
+    (p : Program (affineSignature R) n g) (line : Line (affineSignature R) n g)
+    (h : 2 ≤ line.op.arity) :
+    Fin.last g ∈ (p.gate line).multiaryGates := by
+  simpa [Program.mem_multiaryGates, Program.lines_gate_last] using h
+
+private def Program.wireRef : {g : ℕ} → (p : Program (affineSignature R) n g) → Wire n g →
+    Option ((R × Fin n) ⊕ (R × {k : Fin g // k ∈ p.multiaryGates}))
+  | _, .empty, .input i => some (.inl (1, i))
+  | _, .empty, .gate k => k.elim0
+  | _ + 1, .gate p line, w =>
+    let lift : {k : Fin _ // k ∈ p.multiaryGates} →
+        {k : Fin _ // k ∈ (p.gate line).multiaryGates} :=
+      fun k => ⟨k.val.castSucc, p.mem_multiaryGates_castSucc line k.property⟩
+    let mapLift := Option.map (Sum.map id (Prod.map id lift))
+    match w with
+    | .input i => mapLift (p.wireRef (.input i))
+    | .gate k =>
+      Fin.lastCases
+        (if h2 : 2 ≤ line.op.arity then
+          some (.inr (1, ⟨Fin.last _, p.mem_multiaryGates_last line h2⟩))
+        else if h1 : line.op.arity = 1 then
+          let i0 : Fin line.op.arity := ⟨0, by rw [h1]; decide⟩
+          let c := line.op.coeffs i0
+          match p.wireRef (line.wires i0) with
+          | none => none
+          | some (.inl (a, i)) => some (.inl (c * a, i))
+          | some (.inr (a, k')) => some (.inr (c * a, lift k'))
+        else none)
+        (fun k' => mapLift (p.wireRef (.gate k'))) k
+
+private theorem Program.affineCoeff_eq_wireRef {g : ℕ}
+    (p : Program (affineSignature R) n g) (w : Wire n g) (j : Fin n) :
+    p.affineCoeff w j =
+      match p.wireRef w with
+      | none => 0
+      | some (.inl (a, i)) => if j = i then a else 0
+      | some (.inr (a, k)) => a * p.affineCoeff (.gate k.val) j := by
+  induction p with
+  | empty =>
+    cases w with
+    | input i => rfl
+    | gate k => exact k.elim0
+  | gate p line ih =>
+    cases w with
+    | input i =>
+      rw [show (p.gate line).affineCoeff (.input i) j = p.affineCoeff (.input i) j from rfl,
+        ih (.input i)]
+      dsimp only [Program.wireRef]
+      cases p.wireRef (.input i) with
+      | none => rfl
+      | some s =>
+        cases s with
+        | inl ai => rfl
+        | inr ak =>
+          rcases ak with ⟨a, k⟩
+          exact congrArg (a * ·) (p.affineCoeff_castSucc line (.gate k.val) j).symm
+    | gate k =>
+      refine Fin.lastCases ?_ (fun k' => ?_) k
+      · dsimp only [Program.wireRef]
+        rw [Fin.lastCases_last]
+        split_ifs with h2 h1
+        · simp only [one_mul]
+        · let i0 : Fin line.op.arity := ⟨0, by rw [h1]; decide⟩
+          simp only [Program.affineCoeff, Fin.lastCases_last]
+          have hsum : (∑ a : Fin line.op.arity, line.op.coeffs a * p.affineCoeff (line.wires a) j) =
+              line.op.coeffs i0 * p.affineCoeff (line.wires i0) j := by
+            rw [Finset.sum_eq_single i0]
+            · intro b _ hb; exact absurd (Fin.ext (by have := b.isLt; omega)) hb
+            · intro hmem; exact absurd (Finset.mem_univ _) hmem
+          rw [hsum, ih (line.wires i0)]
+          cases p.wireRef (line.wires i0) with
+          | none => simp
+          | some s =>
+            cases s with
+            | inl ai =>
+              rcases ai with ⟨a, i⟩
+              dsimp only
+              by_cases hji : j = i
+              · rw [ite_eq_left hji, ite_eq_left hji]
+              · rw [ite_eq_right hji, ite_eq_right hji, mul_zero]
+            | inr ak =>
+              rcases ak with ⟨a, k⟩
+              dsimp only
+              rw [Fin.lastCases_castSucc, mul_assoc]
+        · simp only [Program.affineCoeff, Fin.lastCases_last]
+          exact Finset.sum_eq_zero fun a _ => absurd a.isLt (by omega)
+      · rw [show (p.gate line).affineCoeff (.gate k'.castSucc) j = p.affineCoeff (.gate k') j from
+          p.affineCoeff_castSucc line (.gate k') j, ih (.gate k')]
+        dsimp only [Program.wireRef]
+        rw [Fin.lastCases_castSucc]
+        cases p.wireRef (.gate k') with
+        | none => rfl
+        | some s =>
+          cases s with
+          | inl ai => rfl
+          | inr ak =>
+            rcases ak with ⟨a, k⟩
+            exact congrArg (a * ·) (p.affineCoeff_castSucc line (.gate k.val) j).symm
+
+private theorem affineCoeff_output_eq {m : ℕ} (c : Circuit (affineSignature R) n m)
+    (M : Matrix (Fin m) (Fin n) R)
+    (hcomp : c.Computes (affineInterpretation R) (fun x => M *ᵥ x)) (o : Fin m) (j : Fin n) :
+    c.program.affineCoeff (c.outputs o) j = M o j := by
+  have hconst : c.program.affineConst (c.outputs o) = 0 := by
+    have h0 := congrFun (hcomp 0) o
+    change c.program.trace (affineInterpretation R) 0 (c.outputs o) = _ at h0
+    rw [c.program.trace_eq_affine] at h0
+    simpa [Matrix.mulVec_zero] using h0
+  have hj := congrFun (hcomp (Pi.single j 1)) o
+  change c.program.trace (affineInterpretation R) (Pi.single j 1) (c.outputs o) = _ at hj
+  rw [c.program.trace_eq_affine, hconst, add_zero] at hj
+  simpa [Matrix.mulVec_single_one, Pi.single_apply, mul_ite] using hj
+
+/-- Any matrix over a field whose rows each have at least two distinct nonzero entries has
+`M.rank ≤ linearComplexity M`. -/
+theorem rank_le_linearComplexity_of_two_nonzeros {K O I : Type*} [Field K]
+    [Fintype O] [Fintype I] (M : Matrix O I K)
+    (h2 : ∀ o : O, ∃ i₁ i₂ : I, i₁ ≠ i₂ ∧ M o i₁ ≠ 0 ∧ M o i₂ ≠ 0) :
+    M.rank ≤ linearComplexity M := by
+  classical
+  let eO := Fintype.equivFin O
+  let eI := Fintype.equivFin I
+  obtain ⟨c, _, hcomp, hmult⟩ :=
+    (realizableAtMost_iff_of_equiv eO eI M _).mp (realizableAtMost_linearComplexity M)
+  let M' := Matrix.reindex eO eI M
+  have hrow (o : Fin (Fintype.card O)) :
+      ∃ a : K, ∃ k : {k : Fin c.size // k ∈ c.program.multiaryGates},
+        ∀ j, M' o j = a * c.program.affineCoeff (.gate k.val) j := by
+    obtain ⟨i₁, i₂, hne, h1, h2'⟩ := h2 (eO.symm o)
+    have h1' : M' o (eI i₁) ≠ 0 := by simpa [M', Matrix.reindex_apply] using h1
+    have h2'' : M' o (eI i₂) ≠ 0 := by simpa [M', Matrix.reindex_apply] using h2'
+    have hne' : eI i₁ ≠ eI i₂ := fun h => hne (eI.injective h)
+    have hcoef (j) : M' o j = c.program.affineCoeff (c.outputs o) j :=
+      (affineCoeff_output_eq c M' hcomp o j).symm
+    cases hr : c.program.wireRef (c.outputs o) with
+    | none =>
+      exfalso
+      have := c.program.affineCoeff_eq_wireRef (c.outputs o) (eI i₁)
+      rw [hr, ← hcoef] at this
+      exact h1' this
+    | some s =>
+      cases s with
+      | inl ai =>
+        rcases ai with ⟨a, i⟩
+        exfalso
+        have e1 := c.program.affineCoeff_eq_wireRef (c.outputs o) (eI i₁)
+        have e2 := c.program.affineCoeff_eq_wireRef (c.outputs o) (eI i₂)
+        rw [hr, ← hcoef] at e1 e2
+        dsimp only at e1 e2
+        have eq1 : eI i₁ = i := by
+          by_contra h
+          rw [ite_eq_right h] at e1
+          exact h1' e1
+        have eq2 : eI i₂ = i := by
+          by_contra h
+          rw [ite_eq_right h] at e2
+          exact h2'' e2
+        exact hne' (eq1.trans eq2.symm)
+      | inr ak =>
+        rcases ak with ⟨a, k⟩
+        refine ⟨a, k, fun j => ?_⟩
+        have ej := c.program.affineCoeff_eq_wireRef (c.outputs o) j
+        rwa [hr, ← hcoef] at ej
+  choose a k hk using hrow
+  let B : Matrix (Fin (Fintype.card O)) {k : Fin c.size // k ∈ c.program.multiaryGates} K :=
+    Matrix.of fun o l => if l = k o then a o else 0
+  let V : Matrix {k : Fin c.size // k ∈ c.program.multiaryGates} (Fin (Fintype.card I)) K :=
+    Matrix.of fun l j => c.program.affineCoeff (.gate l.val) j
+  have hfac : M' = B * V := by
+    ext o j
+    simp [B, V, Matrix.mul_apply, hk o j]
+  have hrank : M.rank = M'.rank := by simp [M']
+  rw [hrank, hfac]
+  calc
+    (B * V).rank ≤ B.rank := Matrix.rank_mul_le_left B V
+    _ ≤ Fintype.card {k : Fin c.size // k ∈ c.program.multiaryGates} := B.rank_le_card_width
+    _ = c.multiarySize := Fintype.card_coe _
+    _ ≤ linearComplexity M := hmult
+
+/-- An invertible square matrix over a field whose rows each have at least two nonzero entries
+requires at least `Fintype.card I` multiary linear gates. -/
+theorem card_le_linearComplexity_of_det_ne_zero {K I : Type*} [Field K]
+    [Fintype I] [DecidableEq I] (M : Matrix I I K) (hdet : M.det ≠ 0)
+    (h2 : ∀ o : I, ∃ i₁ i₂ : I, i₁ ≠ i₂ ∧ M o i₁ ≠ 0 ∧ M o i₂ ≠ 0) :
+    Fintype.card I ≤ linearComplexity M := by
+  simpa [Matrix.rank_of_det_ne_zero hdet] using rank_le_linearComplexity_of_two_nonzeros M h2
+
+/-- An acyclic fan-in-two linear state-space realization of a matrix `M : Matrix (Fin m) (Fin n) K`
+with `s` internal states: `C` is strictly lower triangular, each state combines at most two
+wires from earlier states and inputs (`C` and `A`), each output reads at most one state or input
+(`B` and `D`), and `V = C * V + A`, `M = D + B * V`. -/
+structure AcyclicStateSpace {K : Type*} [Semiring K] {m n : ℕ}
+    (M : Matrix (Fin m) (Fin n) K) (s : ℕ) where
+  /-- Strictly lower-triangular state-to-state recurrence matrix. -/
+  C : Matrix (Fin s) (Fin s) K
+  /-- Input-to-state injection matrix. -/
+  A : Matrix (Fin s) (Fin n) K
+  /-- State-to-output readout matrix. -/
+  B : Matrix (Fin m) (Fin s) K
+  /-- Direct input-to-output readout matrix. -/
+  D : Matrix (Fin m) (Fin n) K
+  /-- Matrix of state linear forms in the inputs. -/
+  V : Matrix (Fin s) (Fin n) K
+  /-- Acyclicity: state `i` depends only on strictly earlier states `j < i`. -/
+  strictLower : ∀ i j : Fin s, C i j ≠ 0 → j.val < i.val
+  /-- Every state combines at most two entries from `C` and `A`. -/
+  stateFanIn : ∀ i : Fin s,
+    ∃ (S₁ : Finset (Fin s)) (S₂ : Finset (Fin n)),
+      S₁.card + S₂.card ≤ 2 ∧ (∀ j, j ∉ S₁ → C i j = 0) ∧ (∀ j, j ∉ S₂ → A i j = 0)
+  /-- Every output reads at most one entry from `B` and `D`. -/
+  outputFanIn : ∀ o : Fin m,
+    ∃ (S₁ : Finset (Fin s)) (S₂ : Finset (Fin n)),
+      S₁.card + S₂.card ≤ 1 ∧ (∀ j, j ∉ S₁ → B o j = 0) ∧ (∀ j, j ∉ S₂ → D o j = 0)
+  /-- State equation `C * V + A = V`. -/
+  stateEq : C * V + A = V
+  /-- Transfer equation `D + B * V = M`. -/
+  transferEq : D + B * V = M
+
+private def wireRefStateVec {g : ℕ} {p : Program (affineSignature R) n g}
+    (r : Option ((R × Fin n) ⊕ (R × {k : Fin g // k ∈ p.multiaryGates})))
+    (l : {k : Fin g // k ∈ p.multiaryGates}) : R :=
+  open Classical in
+  match r with
+  | some (.inr (a, k)) => if l = k then a else 0
+  | _ => 0
+
+private def wireRefInputVec {g : ℕ} {p : Program (affineSignature R) n g}
+    (r : Option ((R × Fin n) ⊕ (R × {k : Fin g // k ∈ p.multiaryGates}))) (j : Fin n) : R :=
+  match r with
+  | some (.inl (a, i)) => if j = i then a else 0
+  | _ => 0
+
+private theorem wireRef_sum_eq {g : ℕ} (p : Program (affineSignature R) n g) (w : Wire n g)
+    (j : Fin n) :
+    (∑ l : {k : Fin g // k ∈ p.multiaryGates},
+        wireRefStateVec (p.wireRef w) l * p.affineCoeff (.gate l.val) j) +
+      wireRefInputVec (p.wireRef w) j = p.affineCoeff w j := by
+  classical
+  rw [p.affineCoeff_eq_wireRef w j]
+  cases hr : p.wireRef w with
+  | none => simp [wireRefStateVec, wireRefInputVec]
+  | some s =>
+    cases s with
+    | inl ai => simp [wireRefStateVec, wireRefInputVec]
+    | inr ak =>
+      rcases ak with ⟨a, k⟩
+      simp [wireRefStateVec, wireRefInputVec]
+
+private theorem wireRef_support_le_one {g : ℕ} (p : Program (affineSignature R) n g)
+    (r : Option ((R × Fin n) ⊕ (R × {k : Fin g // k ∈ p.multiaryGates}))) :
+    ∃ (S₁ : Finset {k : Fin g // k ∈ p.multiaryGates}) (S₂ : Finset (Fin n)),
+      S₁.card + S₂.card ≤ 1 ∧
+      (∀ l, l ∉ S₁ → wireRefStateVec r l = 0) ∧
+      (∀ j, j ∉ S₂ → wireRefInputVec r j = 0) := by
+  cases r with
+  | none => exact ⟨∅, ∅, by simp, fun _ _ => rfl, fun _ _ => rfl⟩
+  | some s =>
+    cases s with
+    | inl ai =>
+      rcases ai with ⟨a, i⟩
+      refine ⟨∅, {i}, by simp, fun _ _ => rfl, fun j hj => ?_⟩
+      simp [wireRefInputVec, Finset.mem_singleton.not.mp hj]
+    | inr ak =>
+      rcases ak with ⟨a, k⟩
+      refine ⟨{k}, ∅, by simp, fun l hl => ?_, fun _ _ => rfl⟩
+      simp [wireRefStateVec, Finset.mem_singleton.not.mp hl]
+
+private theorem sum_multiaryGates_gate {g : ℕ} (p : Program (affineSignature R) n g)
+    (line : Line (affineSignature R) n g)
+    (f : {k : Fin g // k ∈ p.multiaryGates} → R)
+    (F : {k : Fin (g + 1) // k ∈ (p.gate line).multiaryGates} → R)
+    (hlast : ∀ b, b.val = Fin.last g → F b = 0)
+    (hlift : ∀ b : {k : Fin g // k ∈ p.multiaryGates},
+      F ⟨b.val.castSucc, p.mem_multiaryGates_castSucc line b.property⟩ = f b) :
+    ∑ b, F b = ∑ b, f b := by
+  classical
+  let lift : {k : Fin g // k ∈ p.multiaryGates} ↪
+      {k : Fin (g + 1) // k ∈ (p.gate line).multiaryGates} :=
+    ⟨fun b => ⟨b.val.castSucc, p.mem_multiaryGates_castSucc line b.property⟩,
+      fun a b h => Subtype.ext (Fin.castSucc_injective _ (congrArg Subtype.val h))⟩
+  rw [← Finset.sum_subset (Finset.subset_univ (Finset.univ.map lift))]
+  · rw [Finset.sum_map]
+    exact Finset.sum_congr rfl fun b _ => hlift b
+  · intro b _ hb
+    by_cases hbl : b.val = Fin.last g
+    · exact hlast b hbl
+    · exfalso
+      apply hb
+      refine Finset.mem_map.mpr ⟨⟨b.val.castPred hbl, ?_⟩, Finset.mem_univ _,
+        Subtype.ext (Fin.castSucc_castPred b.val hbl)⟩
+      have hk := b.property
+      rw [Program.mem_multiaryGates] at hk ⊢
+      rwa [← Fin.castSucc_castPred b.val hbl, Program.lines_gate_castSucc] at hk
+
+private def prevMultiary {g : ℕ} {p : Program (affineSignature R) n g}
+    {line : Line (affineSignature R) n g}
+    (k : {k : Fin (g + 1) // k ∈ (p.gate line).multiaryGates}) (h : k.val ≠ Fin.last g) :
+    {j : Fin g // j ∈ p.multiaryGates} :=
+  ⟨k.val.castPred h, by
+    have hk := k.property
+    rw [Program.mem_multiaryGates] at hk ⊢
+    rwa [← Fin.castSucc_castPred k.val h, Program.lines_gate_castSucc] at hk⟩
+
+private def stepStateC {g : ℕ} (p : Program (affineSignature R) n g)
+    (line : Line (affineSignature R) n g)
+    (C : Matrix {k : Fin g // k ∈ p.multiaryGates} {k : Fin g // k ∈ p.multiaryGates} R) :
+    Matrix {k : Fin (g + 1) // k ∈ (p.gate line).multiaryGates}
+      {k : Fin (g + 1) // k ∈ (p.gate line).multiaryGates} R :=
+  Matrix.of fun a b =>
+    if ha : a.val = Fin.last g then
+      if hb : b.val = Fin.last g then 0
+      else if h2 : 2 ≤ line.op.arity then
+        let i0 : Fin line.op.arity := ⟨0, Nat.lt_of_lt_of_le (by decide) h2⟩
+        let i1 : Fin line.op.arity := ⟨1, Nat.lt_of_lt_of_le (by decide) h2⟩
+        line.op.coeffs i0 * wireRefStateVec (p.wireRef (line.wires i0)) (prevMultiary b hb) +
+        line.op.coeffs i1 * wireRefStateVec (p.wireRef (line.wires i1)) (prevMultiary b hb)
+      else 0
+    else if hb : b.val = Fin.last g then 0
+    else C (prevMultiary a ha) (prevMultiary b hb)
+
+private def stepStateA {g : ℕ} (p : Program (affineSignature R) n g)
+    (line : Line (affineSignature R) n g)
+    (A : Matrix {k : Fin g // k ∈ p.multiaryGates} (Fin n) R) :
+    Matrix {k : Fin (g + 1) // k ∈ (p.gate line).multiaryGates} (Fin n) R :=
+  Matrix.of fun a j =>
+    if ha : a.val = Fin.last g then
+      if h2 : 2 ≤ line.op.arity then
+        let i0 : Fin line.op.arity := ⟨0, Nat.lt_of_lt_of_le (by decide) h2⟩
+        let i1 : Fin line.op.arity := ⟨1, Nat.lt_of_lt_of_le (by decide) h2⟩
+        line.op.coeffs i0 * wireRefInputVec (p.wireRef (line.wires i0)) j +
+        line.op.coeffs i1 * wireRefInputVec (p.wireRef (line.wires i1)) j
+      else 0
+    else A (prevMultiary a ha) j
+
+private theorem stepStateC_strictLower {g : ℕ} (p : Program (affineSignature R) n g)
+    (line : Line (affineSignature R) n g)
+    (C : Matrix {k : Fin g // k ∈ p.multiaryGates} {k : Fin g // k ∈ p.multiaryGates} R)
+    (htri : ∀ a b, C a b ≠ 0 → b.val.val < a.val.val)
+    (a b : {k : Fin (g + 1) // k ∈ (p.gate line).multiaryGates})
+    (hab : stepStateC p line C a b ≠ 0) : b.val.val < a.val.val := by
+  simp only [stepStateC, Matrix.of_apply] at hab
+  split_ifs at hab with ha hb h2 hb'
+  · exact absurd rfl hab
+  · rw [ha]; exact Fin.val_lt_last hb
+  · exact absurd rfl hab
+  · exact absurd rfl hab
+  · simpa [prevMultiary] using htri (prevMultiary a ha) (prevMultiary b hb') hab
+
+omit [Semiring R] in
+private theorem lastMultiary_two_le {g : ℕ} {p : Program (affineSignature R) n g}
+    {line : Line (affineSignature R) n g}
+    (a : {k : Fin (g + 1) // k ∈ (p.gate line).multiaryGates}) (ha : a.val = Fin.last g) :
+    2 ≤ line.op.arity := by
+  have := a.property
+  rw [Program.mem_multiaryGates, ha, Program.lines_gate_last] at this
+  exact this
+
+private theorem stepState_fanIn {g : ℕ} (p : Program (affineSignature R) n g)
+    (line : Line (affineSignature R) n g)
+    (C : Matrix {k : Fin g // k ∈ p.multiaryGates} {k : Fin g // k ∈ p.multiaryGates} R)
+    (A : Matrix {k : Fin g // k ∈ p.multiaryGates} (Fin n) R)
+    (hsup : ∀ a, ∃ (S₁ : Finset {k : Fin g // k ∈ p.multiaryGates}) (S₂ : Finset (Fin n)),
+      S₁.card + S₂.card ≤ 2 ∧ (∀ b, b ∉ S₁ → C a b = 0) ∧ (∀ j, j ∉ S₂ → A a j = 0))
+    (a : {k : Fin (g + 1) // k ∈ (p.gate line).multiaryGates}) :
+    ∃ (S₁ : Finset {k : Fin (g + 1) // k ∈ (p.gate line).multiaryGates}) (S₂ : Finset (Fin n)),
+      S₁.card + S₂.card ≤ 2 ∧ (∀ b, b ∉ S₁ → stepStateC p line C a b = 0) ∧
+      (∀ j, j ∉ S₂ → stepStateA p line A a j = 0) := by
+  classical
+  let lift : {k : Fin g // k ∈ p.multiaryGates} ↪
+      {k : Fin (g + 1) // k ∈ (p.gate line).multiaryGates} :=
+    ⟨fun k => ⟨k.val.castSucc, p.mem_multiaryGates_castSucc line k.property⟩,
+      fun x y h => Subtype.ext (Fin.castSucc_injective _ (congrArg Subtype.val h))⟩
+  by_cases ha : a.val = Fin.last g
+  · have h2 : 2 ≤ line.op.arity := lastMultiary_two_le a ha
+    let i0 : Fin line.op.arity := ⟨0, Nat.lt_of_lt_of_le (by decide) h2⟩
+    let i1 : Fin line.op.arity := ⟨1, Nat.lt_of_lt_of_le (by decide) h2⟩
+    obtain ⟨S10, S20, hc0, hC0, hA0⟩ := wireRef_support_le_one p (p.wireRef (line.wires i0))
+    obtain ⟨S11, S21, hc1, hC1, hA1⟩ := wireRef_support_le_one p (p.wireRef (line.wires i1))
+    refine ⟨(S10 ∪ S11).map lift, S20 ∪ S21, ?_, fun b hb => ?_, fun j hj => ?_⟩
+    · rw [Finset.card_map]
+      calc (S10 ∪ S11).card + (S20 ∪ S21).card
+          ≤ (S10.card + S11.card) + (S20.card + S21.card) :=
+            Nat.add_le_add (Finset.card_union_le _ _) (Finset.card_union_le _ _)
+        _ = (S10.card + S20.card) + (S11.card + S21.card) := Nat.add_add_add_comm ..
+        _ ≤ 1 + 1 := Nat.add_le_add hc0 hc1
+    · simp only [stepStateC, Matrix.of_apply, ha, ↓reduceDIte, h2]
+      split_ifs with hbl
+      · rfl
+      · have hnot : prevMultiary b hbl ∉ S10 ∪ S11 := fun hm =>
+          hb (Finset.mem_map.mpr ⟨prevMultiary b hbl, hm,
+            Subtype.ext (Fin.castSucc_castPred b.val hbl)⟩)
+        rw [hC0 _ (fun h => hnot (Finset.mem_union_left _ h)),
+          hC1 _ (fun h => hnot (Finset.mem_union_right _ h)), mul_zero, mul_zero, add_zero]
+    · simp only [stepStateA, Matrix.of_apply, ha, ↓reduceDIte, h2]
+      rw [hA0 _ (fun h => hj (Finset.mem_union_left _ h)),
+        hA1 _ (fun h => hj (Finset.mem_union_right _ h)), mul_zero, mul_zero, add_zero]
+  · obtain ⟨S1, S2, hc, hC, hA⟩ := hsup (prevMultiary a ha)
+    refine ⟨S1.map lift, S2, by simpa using hc, fun b hb => ?_, fun j hj => ?_⟩
+    · simp only [stepStateC, Matrix.of_apply, ha, ↓reduceDIte]
+      split_ifs with hbl
+      · rfl
+      · exact hC _ fun hm => hb (Finset.mem_map.mpr ⟨prevMultiary b hbl, hm,
+          Subtype.ext (Fin.castSucc_castPred b.val hbl)⟩)
+    · simp only [stepStateA, Matrix.of_apply, ha, ↓reduceDIte]
+      exact hA j hj
+
+private theorem stepState_eq {g : ℕ} (p : Program (affineSignature R) n g)
+    (line : Line (affineSignature R) n g) (hline : line.op.arity ≤ 2)
+    (C : Matrix {k : Fin g // k ∈ p.multiaryGates} {k : Fin g // k ∈ p.multiaryGates} R)
+    (A : Matrix {k : Fin g // k ∈ p.multiaryGates} (Fin n) R)
+    (heq : ∀ a j, p.affineCoeff (.gate a.val) j =
+      (∑ b, C a b * p.affineCoeff (.gate b.val) j) + A a j)
+    (a : {k : Fin (g + 1) // k ∈ (p.gate line).multiaryGates}) (j : Fin n) :
+    (p.gate line).affineCoeff (.gate a.val) j =
+      (∑ b, stepStateC p line C a b * (p.gate line).affineCoeff (.gate b.val) j) +
+        stepStateA p line A a j := by
+  by_cases ha : a.val = Fin.last g
+  · have h2 : 2 ≤ line.op.arity := lastMultiary_two_le a ha
+    let i0 : Fin line.op.arity := ⟨0, Nat.lt_of_lt_of_le (by decide) h2⟩
+    let i1 : Fin line.op.arity := ⟨1, Nat.lt_of_lt_of_le (by decide) h2⟩
+    have hsum := sum_multiaryGates_gate p line
+      (fun b => (line.op.coeffs i0 * wireRefStateVec (p.wireRef (line.wires i0)) b +
+        line.op.coeffs i1 * wireRefStateVec (p.wireRef (line.wires i1)) b) *
+        p.affineCoeff (.gate b.val) j)
+      (fun b => stepStateC p line C a b * (p.gate line).affineCoeff (.gate b.val) j)
+      (fun b hbl => by simp [stepStateC, ha, hbl])
+      (fun b => by
+        have hne : b.val.castSucc ≠ Fin.last g := Fin.castSucc_ne_last b.val
+        have hpr :
+            prevMultiary ⟨b.val.castSucc, p.mem_multiaryGates_castSucc line b.property⟩ hne = b :=
+          Subtype.ext Fin.castPred_castSucc
+        simp only [stepStateC, Matrix.of_apply, ha, ↓reduceDIte, hne, h2, hpr]
+        exact congrArg _ (p.affineCoeff_castSucc line (.gate b.val) j))
+    rw [hsum]
+    simp only [stepStateA, Matrix.of_apply, ha, ↓reduceDIte, h2, add_mul, Finset.sum_add_distrib,
+      mul_assoc, ← Finset.mul_sum]
+    have hgate : (p.gate line).affineCoeff (.gate (Fin.last g)) j =
+        line.op.coeffs i0 * p.affineCoeff (line.wires i0) j +
+        line.op.coeffs i1 * p.affineCoeff (line.wires i1) j := by
+      simp only [Program.affineCoeff, Fin.lastCases_last]
+      have heqF : (Finset.univ : Finset (Fin line.op.arity)) = {i0, i1} := by
+        ext t; simp only [Finset.mem_univ, Finset.mem_insert, Finset.mem_singleton, true_iff,
+          Fin.ext_iff, i0, i1]; omega
+      rw [heqF, Finset.sum_pair (by intro h; simp [i0, i1] at h)]
+    rw [hgate, ← wireRef_sum_eq p (line.wires i0) j, ← wireRef_sum_eq p (line.wires i1) j,
+      mul_add, mul_add]
+    dsimp only [i0, i1]
+    abel
+  · have hsum := sum_multiaryGates_gate p line
+      (fun b => C (prevMultiary a ha) b * p.affineCoeff (.gate b.val) j)
+      (fun b => stepStateC p line C a b * (p.gate line).affineCoeff (.gate b.val) j)
+      (fun b hbl => by simp [stepStateC, ha, hbl])
+      (fun b => by
+        have hne : b.val.castSucc ≠ Fin.last g := Fin.castSucc_ne_last b.val
+        have hpr :
+            prevMultiary ⟨b.val.castSucc, p.mem_multiaryGates_castSucc line b.property⟩ hne = b :=
+          Subtype.ext Fin.castPred_castSucc
+        simp only [stepStateC, Matrix.of_apply, ha, ↓reduceDIte, hne, hpr]
+        exact congrArg _ (p.affineCoeff_castSucc line (.gate b.val) j))
+    rw [hsum]
+    simp only [stepStateA, Matrix.of_apply, ha, ↓reduceDIte]
+    have hcast :
+        (.gate a.val : Wire n (g + 1)) = (.gate (prevMultiary a ha).val : Wire n g).castSucc := by
+      change Wire.gate a.val = Wire.gate (a.val.castPred ha).castSucc
+      rw [Fin.castSucc_castPred]
+    rw [hcast, Program.affineCoeff_castSucc]
+    exact heq (prevMultiary a ha) j
+
+private theorem program_exists_state_matrices {g : ℕ}
+    (p : Program (affineSignature R) n g) (hfan : p.FanInAtMost 2) :
+    ∃ (C : Matrix {k : Fin g // k ∈ p.multiaryGates} {k : Fin g // k ∈ p.multiaryGates} R)
+      (A : Matrix {k : Fin g // k ∈ p.multiaryGates} (Fin n) R),
+      (∀ a b, C a b ≠ 0 → b.val.val < a.val.val) ∧
+      (∀ a, ∃ (S₁ : Finset {k : Fin g // k ∈ p.multiaryGates}) (S₂ : Finset (Fin n)),
+        S₁.card + S₂.card ≤ 2 ∧ (∀ b, b ∉ S₁ → C a b = 0) ∧ (∀ j, j ∉ S₂ → A a j = 0)) ∧
+      (∀ a j, p.affineCoeff (.gate a.val) j =
+        (∑ b, C a b * p.affineCoeff (.gate b.val) j) + A a j) := by
+  induction p with
+  | empty =>
+    refine ⟨Matrix.of fun a _ => a.val.elim0, Matrix.of fun a _ => a.val.elim0,
+      fun a => a.val.elim0, fun a => a.val.elim0, fun a => a.val.elim0⟩
+  | gate p line ih =>
+    obtain ⟨C, A, htri, hsup, heq⟩ := ih hfan.1
+    exact ⟨stepStateC p line C, stepStateA p line A,
+      stepStateC_strictLower p line C htri,
+      stepState_fanIn p line C A hsup,
+      stepState_eq p line hfan.2 C A heq⟩
+
+/-- Every `Fin`-indexed matrix with `linearComplexity M ≤ s` admits an acyclic fan-in-two
+linear state-space realization with `r ≤ s` states (in fact `r = c.multiarySize` for an
+optimal realizing circuit). -/
+theorem exists_acyclicStateSpace_of_linearComplexity {m n s : ℕ}
+    (M : Matrix (Fin m) (Fin n) R) (hs : linearComplexity M ≤ s) :
+    ∃ r ≤ s, Nonempty (AcyclicStateSpace M r) := by
+  classical
+  obtain ⟨c, hfan, hcomp, hmult⟩ := (linearComplexity_le_iff M s).mp hs
+  obtain ⟨C₀, A₀, htri, hsup, heq⟩ := program_exists_state_matrices c.program hfan
+  let e : Fin c.multiarySize ≃o {k : Fin c.size // k ∈ c.program.multiaryGates} :=
+    c.program.multiaryGates.orderIsoOfFin rfl
+  let C : Matrix (Fin c.multiarySize) (Fin c.multiarySize) R :=
+    Matrix.of fun i j => C₀ (e i) (e j)
+  let A : Matrix (Fin c.multiarySize) (Fin n) R := Matrix.of fun i j => A₀ (e i) j
+  let B : Matrix (Fin m) (Fin c.multiarySize) R :=
+    Matrix.of fun o i => wireRefStateVec (c.program.wireRef (c.outputs o)) (e i)
+  let D : Matrix (Fin m) (Fin n) R :=
+    Matrix.of fun o j => wireRefInputVec (c.program.wireRef (c.outputs o)) j
+  let V : Matrix (Fin c.multiarySize) (Fin n) R :=
+    Matrix.of fun i j => c.program.affineCoeff (.gate (e i).val) j
+  refine ⟨c.multiarySize, hmult, ⟨{
+    C := C, A := A, B := B, D := D, V := V
+    strictLower := fun i j hij => by
+      have hlt : e j < e i := htri (e i) (e j) hij
+      exact e.lt_iff_lt.mp hlt
+    stateFanIn := fun i => by
+      obtain ⟨S₁, S₂, hcard, hC, hA⟩ := hsup (e i)
+      refine ⟨S₁.map e.symm.toEquiv.toEmbedding, S₂, by simpa using hcard,
+        fun j hj => hC (e j) fun hm => hj (Finset.mem_map.mpr ⟨e j, hm, by simp⟩), hA⟩
+    outputFanIn := fun o => by
+      obtain ⟨S₁, S₂, hcard, hB, hD⟩ :=
+        wireRef_support_le_one c.program (c.program.wireRef (c.outputs o))
+      refine ⟨S₁.map e.symm.toEquiv.toEmbedding, S₂, by simpa using hcard,
+        fun j hj => hB (e j) fun hm => hj (Finset.mem_map.mpr ⟨e j, hm, by simp⟩), hD⟩
+    stateEq := by
+      ext i j
+      simp only [V, C, A, Matrix.of_apply, Matrix.add_apply, Matrix.mul_apply]
+      rw [heq (e i) j]
+      congr 1
+      exact Fintype.sum_equiv e.toEquiv _ _ fun _ => rfl
+    transferEq := by
+      ext o j
+      simp only [B, D, V, Matrix.of_apply, Matrix.add_apply, Matrix.mul_apply]
+      rw [← affineCoeff_output_eq c M hcomp o j, ← wireRef_sum_eq c.program (c.outputs o) j,
+        add_comm]
+      congr 1
+      exact Fintype.sum_equiv e.toEquiv _ _ fun _ => rfl
+  }⟩⟩
+
+end StateSpace
 
 end Cslib.Circuits
