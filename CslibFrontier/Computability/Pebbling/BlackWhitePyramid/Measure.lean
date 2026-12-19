@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.Pebbling.Pyramid
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 import CslibFrontier.Foundations.Data.Finset.CardFilter
 import CslibFrontier.Tactic.FinsetCard
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 
 /-!
 # Pyramid blocking, connected-component spreading, and Klawe's measure
@@ -59,19 +59,6 @@ namespace Cslib.Pebbling.BlackWhitePyramid
 
 variable {h : ℕ}
 
-/-! ## Pyramid adjacency helpers -/
-
-/-- `pyramid h` is irreflexive. -/
-theorem pyramid_irrefl (v : PyramidVertex h) : ¬ (pyramid h).Adj v v := by
-  simp only [pyramid_adj]
-  omega
-
-/-- `pyramid h` is asymmetric. -/
-theorem pyramid_asymm {u v : PyramidVertex h}
-    (huv : (pyramid h).Adj u v) : ¬ (pyramid h).Adj v u := by
-  simp only [pyramid_adj] at huv ⊢
-  omega
-
 /-! ## Level filters and partition identities -/
 
 /-- Vertices of `S` at level exactly `k`. -/
@@ -109,7 +96,6 @@ theorem mem_geLevel {S : Finset (PyramidVertex h)} {k : ℕ} {v : PyramidVertex 
 theorem mem_gtLevel {S : Finset (PyramidVertex h)} {k : ℕ} {v : PyramidVertex h} :
     v ∈ gtLevel S k ↔ v ∈ S ∧ k < v.level := Finset.mem_filter
 
-@[local simp, local grind =]
 private theorem mem_leLevel {S : Finset (PyramidVertex h)} {k : ℕ} {v : PyramidVertex h} :
     v ∈ leLevel S k ↔ v ∈ S ∧ v.level ≤ k := Finset.mem_filter
 
@@ -134,17 +120,13 @@ private theorem geLevel_eq_self {S : Finset (PyramidVertex h)} {k : ℕ}
 theorem card_geLevel_le (S : Finset (PyramidVertex h)) (k : ℕ) : (geLevel S k).card ≤ S.card :=
   Finset.card_filter_le _ _
 
-scoped grind_pattern card_geLevel_le => (geLevel S k).card
-
 /-- Partition of `S.card` at level `k` into `≤ k` and `> k`. -/
-@[scoped grind =]
 theorem card_leLevel_add_gtLevel (S : Finset (PyramidVertex h)) (k : ℕ) :
     (leLevel S k).card + (gtLevel S k).card = S.card := by
   simpa only [leLevel, gtLevel, not_le] using
     Finset.card_filter_add_card_filter_not (s := S) fun v => v.level ≤ k
 
 /-- Partition of `S.card` at level `k` into `< k` and `≥ k`. -/
-@[scoped grind =]
 theorem card_ltLevel_add_geLevel (S : Finset (PyramidVertex h)) (k : ℕ) :
     (ltLevel S k).card + (geLevel S k).card = S.card := by
   simpa only [ltLevel, geLevel, not_lt] using
@@ -156,7 +138,6 @@ private theorem card_leLevel_succ (S : Finset (PyramidVertex h)) (k : ℕ) :
   Finset.card_filter_eq_add S (fun _ _ => by omega) (fun _ _ _ _ => by omega)
 
 /-- Splitting `geLevel S k` into `atLevel S k` and `geLevel S (k + 1)`. -/
-@[scoped grind =]
 theorem card_geLevel_eq_atLevel_add_succ (S : Finset (PyramidVertex h)) (k : ℕ) :
     (geLevel S k).card = (atLevel S k).card + (geLevel S (k + 1)).card :=
   Finset.card_filter_eq_add S (fun _ _ => by omega) (fun _ _ _ _ => by omega)
@@ -168,7 +149,6 @@ open Classical in
 noncomputable def blockedSet (X : Finset (PyramidVertex h)) : Finset (PyramidVertex h) :=
   Finset.univ.filter fun v => ¬ Unblocked (pyramid h) X v
 
-@[local simp, local grind =]
 private theorem mem_blockedSet {X : Finset (PyramidVertex h)} {v : PyramidVertex h} :
     v ∈ blockedSet X ↔ ¬ Unblocked (pyramid h) X v := by
   simp [blockedSet]
@@ -553,24 +533,24 @@ theorem compOf_blockedSet_subset_blockedSet_inter {X : Finset (PyramidVertex h)}
     (fun hgt => (mem_gtLevel.1 hgt).1))
     (compOf_blockedSet_ge_subset 0 hv (Nat.zero_le _))
 
-/-- **Connected-component spreading bound.** If `K = compOf (blockedSet X) v₀` has minimum level
-`ℓ_K` and is nonempty at level `j`, then `|K_{= j}| + (j - ℓ_K) ≤ |(X ∩ K)_{≤ j}|`. -/
+/-- **Connected-component spreading bound.** If `K = compOf (blockedSet X) v₀` is nonempty at
+levels `ℓ_K` and `j`, then `|K_{= j}| + (j - ℓ_K) ≤ |(X ∩ K)_{≤ j}|`. -/
 theorem compOf_blockedSet_level_spread {X : Finset (PyramidVertex h)}
     {v₀ : PyramidVertex h} {ℓ_K j : ℕ}
-    (hmin : ∀ u ∈ compOf (blockedSet X) v₀, ℓ_K ≤ u.level)
     (hmin_att : (atLevel (compOf (blockedSet X) v₀) ℓ_K).Nonempty)
     (hj : (atLevel (compOf (blockedSet X) v₀) j).Nonempty) :
     (atLevel (compOf (blockedSet X) v₀) j).card + (j - ℓ_K) ≤
       (leLevel (X ∩ compOf (blockedSet X) v₀) j).card := by
-  let K := compOf (blockedSet X) v₀
-  obtain ⟨w_min, hw_min⟩ := hmin_att
+  set K := compOf (blockedSet X) v₀
+  obtain ⟨w_ℓ, hw_ℓ⟩ := hmin_att
+  obtain ⟨w_min, hw_minK, hmin⟩ :=
+    Finset.exists_min_image K PyramidVertex.level ⟨w_ℓ, (mem_atLevel.1 hw_ℓ).1⟩
+  let m := w_min.level
   obtain ⟨w_j, hw_j⟩ := hj
-  have hlj : ℓ_K ≤ j := by
-    have := hmin w_j (mem_atLevel.1 hw_j).1
-    have := (mem_atLevel.1 hw_j).2
-    omega
-  have haux : ∀ d : ℕ, ℓ_K + d ≤ j →
-      (atLevel K (ℓ_K + d)).card + d ≤ (leLevel (X ∩ K) (ℓ_K + d)).card := by
+  have hm_le_ℓ : m ≤ ℓ_K := (mem_atLevel.1 hw_ℓ).2 ▸ hmin w_ℓ (mem_atLevel.1 hw_ℓ).1
+  have hmj : m ≤ j := (mem_atLevel.1 hw_j).2 ▸ hmin w_j (mem_atLevel.1 hw_j).1
+  have haux : ∀ d : ℕ, m + d ≤ j →
+      (atLevel K (m + d)).card + d ≤ (leLevel (X ∩ K) (m + d)).card := by
     intro d
     induction d with
     | zero =>
@@ -581,7 +561,7 @@ theorem compOf_blockedSet_level_spread {X : Finset (PyramidVertex h)}
       by_contra hnotX
       cases hle : u.level with
       | zero => exact hnotX ((mem_blockedSet_zero hle).1 (mem_compOf.1 (mem_atLevel.1 hu).1).1)
-      | succ m =>
+      | succ k =>
         obtain ⟨⟨_, hpred⟩, _⟩ := compOf_blockedSet_supported (mem_atLevel.1 hu).1 hle hnotX
         have h1 := hmin _ hpred
         have h2 := (mem_atLevel.1 hu).2
@@ -589,17 +569,17 @@ theorem compOf_blockedSet_level_spread {X : Finset (PyramidVertex h)}
         omega
     | succ d ih =>
       intro hd
-      have hne_prev : (atLevel K (ℓ_K + d)).Nonempty :=
-        compOf_level_contiguous (mem_atLevel.1 hw_min).1 (mem_atLevel.1 hw_j).1
-          ((mem_atLevel.1 hw_min).2.symm ▸ Nat.le_add_right ℓ_K d)
-          ((mem_atLevel.1 hw_j).2.symm ▸ Nat.le_of_succ_le hd)
-      have hstep := (card_atLevel_succ_le_of_supported (K := K) (X := X) (k := ℓ_K + d)
+      have hne_prev : (atLevel K (m + d)).Nonempty :=
+        compOf_level_contiguous hw_minK (mem_atLevel.1 hw_j).1
+          (Nat.le_add_right m d) ((mem_atLevel.1 hw_j).2.symm ▸ Nat.le_of_succ_le hd)
+      have hstep := (card_atLevel_succ_le_of_supported (K := K) (X := X) (k := m + d)
         (fun _ hv hvk hvX => compOf_blockedSet_supported hv hvk hvX)).2 hne_prev
       have hih := ih (by omega)
-      rw [show ℓ_K + (d + 1) = (ℓ_K + d) + 1 by omega, card_leLevel_succ]
+      rw [show m + (d + 1) = (m + d) + 1 by omega, card_leLevel_succ]
       omega
-  have hres := haux (j - ℓ_K) (by omega)
-  rwa [Nat.add_sub_cancel' hlj] at hres
+  have hres := haux (j - m) (by omega)
+  rw [Nat.add_sub_cancel' hmj] at hres
+  omega
 
 /-! ## Klawe's measure, potential, and pyramid bounds -/
 
@@ -616,7 +596,7 @@ noncomputable def klawePot (B W : Finset (PyramidVertex h)) : ℕ :=
   sInf {m | ∃ U : Finset (PyramidVertex h), B ⊆ blockedSet (U ∪ W) ∧ klaweMeasure U = m}
 
 /-- Klawe's measure of the empty set is `0`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem klaweMeasure_empty : klaweMeasure (∅ : Finset (PyramidVertex h)) = 0 := by
   simp [klaweMeasure]
 
@@ -647,8 +627,6 @@ theorem klaweMeasurePos_le_klaweMeasure (U : Finset (PyramidVertex h)) :
     klaweMeasurePos U ≤ klaweMeasure U :=
   Finset.sup_mono (Finset.filter_subset _ _)
 
-scoped grind_pattern klaweMeasurePos_le_klaweMeasure => klaweMeasurePos U
-
 /-- `2 * U.card ≤ klaweMeasure U`. -/
 theorem two_mul_card_le_klaweMeasure (U : Finset (PyramidVertex h)) :
     2 * U.card ≤ klaweMeasure U := by
@@ -659,8 +637,6 @@ theorem two_mul_card_le_klaweMeasure (U : Finset (PyramidVertex h)) :
     omega
   · rw [Finset.not_nonempty_iff_eq_empty.1 hne]
     simp
-
-scoped grind_pattern two_mul_card_le_klaweMeasure => klaweMeasure U
 
 /-- `klaweMeasure U` splits as `max (2 * U.card) (klaweMeasurePos U)`. -/
 theorem klaweMeasure_eq_max (U : Finset (PyramidVertex h)) :
@@ -753,7 +729,7 @@ private theorem blockedSet_exists_level_sum {X : Finset (PyramidVertex h)}
   obtain ⟨w_min, hw_minK, hmin⟩ := Finset.exists_min_image K PyramidVertex.level ⟨v, hvK⟩
   have hspread : (atLevel K v.level).card + (v.level - w_min.level) ≤
       (leLevel (X ∩ K) v.level).card :=
-    compOf_blockedSet_level_spread hmin ⟨w_min, mem_atLevel.2 ⟨hw_minK, rfl⟩⟩
+    compOf_blockedSet_level_spread ⟨w_min, mem_atLevel.2 ⟨hw_minK, rfl⟩⟩
       ⟨v, mem_atLevel.2 ⟨hvK, rfl⟩⟩
   have hv_at : 1 ≤ (atLevel K v.level).card := Finset.card_pos.2 ⟨v, mem_atLevel.2 ⟨hvK, rfl⟩⟩
   have hcard_le : (leLevel (X ∩ K) v.level).card ≤ (geLevel X w_min.level).card :=
@@ -790,61 +766,68 @@ theorem level_add_one_le_max_klaweMeasure {U₁ U₂ : Finset (PyramidVertex h)}
       (Finset.card_pos.1 (by omega))
     exact le_trans (by omega) (le_max_right _ _)
 
-/-- **Unified component-swap bound on Klawe's measure.** Replacing a slice `U_K ⊆ U` (at minimum
-level `ℓ_K`) by a set `Y_K` with `|Y_K| + slack ≤ |U_K|` and
+/-- **Unified component-swap bound on Klawe's measure.** Replacing a slice `U_K ⊆ U` (with all
+elements at level `≥ ℓ_K`) by a set `Y_K` with `|Y_K| + slack ≤ |U_K|` and
 `klaweMeasure Y_K ≤ ℓ_K + 2 * |U_K| - slack` stays below any bound `M` dominating
 `klaweMeasurePos U` and `2 * |U| - slack`. -/
 theorem klaweMeasure_replace_comp_le {U U_K Y_K : Finset (PyramidVertex h)}
-    {ℓ_K slack M : ℕ} (hUK_sub : U_K ⊆ U) (hdisj_YU : Disjoint Y_K (U \ U_K))
-    (hUpos : 1 ≤ U_K.card) (hY_le : Y_K.card + slack ≤ U_K.card)
-    (hU_K_ge : ∀ x ∈ U_K, ℓ_K ≤ x.level) (hY_K_ge : ∀ x ∈ Y_K, ℓ_K ≤ x.level)
+    {ℓ_K slack M : ℕ} (hUK_sub : U_K ⊆ U) (hY_le : Y_K.card + slack ≤ U_K.card)
+    (hU_K_ge : ∀ x ∈ U_K, ℓ_K ≤ x.level)
     (hY_Km : klaweMeasure Y_K ≤ ℓ_K + 2 * U_K.card - slack)
     (hposM : klaweMeasurePos U ≤ M) (hcardM : 2 * U.card ≤ M + slack) :
     klaweMeasure (Y_K ∪ (U \ U_K)) ≤ M := by
-  let U_rest := U \ U_K
-  let U' := Y_K ∪ U_rest
-  have hUcard : U.card = U_K.card + U_rest.card := by finset_card [U, U_K]
-  have hgeU_split {m : ℕ} (hm : m ≤ ℓ_K) :
-      (geLevel U m).card = U_K.card + (geLevel U_rest m).card ∧ (geLevel U m).Nonempty := by
-    have h1 : geLevel U m = U_K ∪ geLevel U_rest m := by
-      rw [← Finset.union_sdiff_of_subset hUK_sub, geLevel_union,
-        geLevel_eq_self fun x hx => hm.trans (hU_K_ge x hx)]
-    obtain ⟨u, hu⟩ := Finset.card_pos.1 hUpos
-    exact ⟨by rw [h1, Finset.card_union_of_disjoint
-        (Finset.disjoint_sdiff.mono_right (geLevel_subset U_rest m))],
-      ⟨u, mem_geLevel.2 ⟨hUK_sub hu, hm.trans (hU_K_ge u hu)⟩⟩⟩
-  obtain ⟨hgeU_ell, hgeU_ell_ne⟩ := hgeU_split le_rfl
-  have hgeU_bound {m : ℕ} (hne : (geLevel U m).Nonempty) :
-      m + 2 * (geLevel U m).card ≤ M + slack := by
-    by_cases hm0 : m = 0
-    · have := card_geLevel_le U m
+  by_cases hUK0 : U_K = ∅
+  · subst hUK0
+    simp only [Finset.card_empty] at hY_le
+    have hY0 : Y_K = ∅ := Finset.card_eq_zero.1 (by omega)
+    simp only [hY0, Finset.empty_union, Finset.sdiff_empty, klaweMeasure_eq_max]
+    exact max_le (by omega) hposM
+  · have hUpos : 1 ≤ U_K.card := Finset.card_pos.2 (Finset.ne_empty_iff_nonempty.1 hUK0)
+    set U_rest := U \ U_K
+    set U' := Y_K ∪ U_rest
+    have hUcard : U.card = U_K.card + U_rest.card := by finset_card [U, U_K]
+    have hgeU_split {m : ℕ} (hm : m ≤ ℓ_K) :
+        (geLevel U m).card = U_K.card + (geLevel U_rest m).card ∧ (geLevel U m).Nonempty := by
+      have h1 : geLevel U m = U_K ∪ geLevel U_rest m := by
+        rw [← Finset.union_sdiff_of_subset hUK_sub, geLevel_union,
+          geLevel_eq_self fun x hx => hm.trans (hU_K_ge x hx)]
+      obtain ⟨u, hu⟩ := Finset.card_pos.1 hUpos
+      exact ⟨by rw [h1, Finset.card_union_of_disjoint
+          (Finset.disjoint_sdiff.mono_right (geLevel_subset U_rest m))],
+        ⟨u, mem_geLevel.2 ⟨hUK_sub hu, hm.trans (hU_K_ge u hu)⟩⟩⟩
+    obtain ⟨hgeU_ell, hgeU_ell_ne⟩ := hgeU_split le_rfl
+    have hgeU_bound {m : ℕ} (hne : (geLevel U m).Nonempty) :
+        m + 2 * (geLevel U m).card ≤ M + slack := by
+      by_cases hm0 : m = 0
+      · have := card_geLevel_le U m
+        omega
+      · have := le_klaweMeasurePos_of_geLevel_nonempty (by omega) hne
+        omega
+    rw [klaweMeasure_le_iff]
+    intro v hvU'
+    have hgeU'_le : (geLevel U' v.level).card ≤
+        (geLevel Y_K v.level).card + (geLevel U_rest v.level).card := by
+      rw [geLevel_union]
+      exact Finset.card_union_le _ _
+    by_cases hvl : v.level ≤ ℓ_K
+    · have := card_geLevel_le Y_K v.level
+      obtain ⟨hgeU, hgeU_ne⟩ := hgeU_split hvl
+      have := hgeU_bound hgeU_ne
       omega
-    · have := le_klaweMeasurePos_of_geLevel_nonempty (by omega) hne
-      omega
-  rw [klaweMeasure_le_iff]
-  intro v hvU'
-  rw [show (geLevel U' v.level).card = (geLevel Y_K v.level).card + (geLevel U_rest v.level).card by
-    rw [geLevel_union, Finset.card_union_of_disjoint
-      (hdisj_YU.mono (geLevel_subset Y_K v.level) (geLevel_subset U_rest v.level))]]
-  by_cases hvl : v.level ≤ ℓ_K
-  · rw [geLevel_eq_self fun x hx => hvl.trans (hY_K_ge x hx)]
-    obtain ⟨hgeU, hgeU_ne⟩ := hgeU_split hvl
-    have := hgeU_bound hgeU_ne
-    omega
-  · by_cases hYge : (geLevel Y_K v.level).Nonempty
-    · have hY_bound := (le_klaweMeasure_of_geLevel_nonempty hYge).trans hY_Km
-      have hrest_le : (geLevel U_rest v.level).card ≤ (geLevel U_rest ℓ_K).card :=
-        Finset.card_le_card fun _ _ => by grind
-      have := hgeU_bound hgeU_ell_ne
-      omega
-    · have hY0 : (geLevel Y_K v.level).card = 0 :=
-        Finset.card_eq_zero.2 (Finset.not_nonempty_iff_eq_empty.1 hYge)
-      have hvU : v ∈ U := (Finset.mem_union.1 hvU').elim
-        (fun hvY => absurd ⟨v, mem_geLevel.2 ⟨hvY, le_rfl⟩⟩ hYge)
-        (fun hvR => (Finset.mem_sdiff.1 hvR).1)
-      have hrest_card : (geLevel U_rest v.level).card ≤ (geLevel U v.level).card :=
-        Finset.card_le_card (geLevel_mono Finset.sdiff_subset v.level)
-      have hv_pos := le_klaweMeasurePos hvU (by omega)
-      omega
+    · by_cases hYge : (geLevel Y_K v.level).Nonempty
+      · have hY_bound := (le_klaweMeasure_of_geLevel_nonempty hYge).trans hY_Km
+        have hrest_le : (geLevel U_rest v.level).card ≤ (geLevel U_rest ℓ_K).card :=
+          Finset.card_le_card fun _ _ => by grind
+        have := hgeU_bound hgeU_ell_ne
+        omega
+      · have hY0 : (geLevel Y_K v.level).card = 0 :=
+          Finset.card_eq_zero.2 (Finset.not_nonempty_iff_eq_empty.1 hYge)
+        have hvU : v ∈ U := (Finset.mem_union.1 hvU').elim
+          (fun hvY => absurd ⟨v, mem_geLevel.2 ⟨hvY, le_rfl⟩⟩ hYge)
+          (fun hvR => (Finset.mem_sdiff.1 hvR).1)
+        have hrest_card : (geLevel U_rest v.level).card ≤ (geLevel U v.level).card :=
+          Finset.card_le_card (geLevel_mono Finset.sdiff_subset v.level)
+        have hv_pos := le_klaweMeasurePos hvU (by omega)
+        omega
 
 end Cslib.Pebbling.BlackWhitePyramid

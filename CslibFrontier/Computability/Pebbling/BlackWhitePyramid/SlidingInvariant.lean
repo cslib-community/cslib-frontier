@@ -18,7 +18,7 @@ import CslibFrontier.Tactic.FinsetCard
 /-!
 # Klawe's sliding black-white pebbling invariant on pyramids
 
-Defines Klawe's two-clause sliding invariant `KlaweInv s C` for budget `s ≥ 1` on the pyramid
+Defines Klawe's two-clause sliding invariant `KlaweInv s C` for budget `s` on the pyramid
 `Π_h` (`Cslib.Pebbling.pyramid h`) and proves that every disjoint sliding run from `BWConfig.empty`
 preserves it (`klaweInv_of_slideReach`), following [Klawe1985] and [Nordstrom2015Survey],
 Section 4 (Definitions 4.15–4.16, Lemma 4.19).
@@ -30,7 +30,7 @@ Section 4 (Definitions 4.15–4.16, Lemma 4.19).
 ## Main results
 
 * `Cslib.Pebbling.BlackWhitePyramid.klaweInv_of_slideReach`: every disjoint sliding run of budget
-  `s ≥ 1` starting from `BWConfig.empty` preserves `KlaweInv s`.
+  `s` starting from `BWConfig.empty` preserves `KlaweInv s`.
 -/
 
 public section
@@ -39,7 +39,7 @@ namespace Cslib.Pebbling.BlackWhitePyramid
 
 variable {h : ℕ}
 
-/-- Klawe's sliding invariant for budget `s ≥ 1` on `Π_h`. -/
+/-- Klawe's sliding invariant for budget `s` on `Π_h`. -/
 @[expose] def KlaweInv (s : ℕ) (C : BWConfig (PyramidVertex h)) : Prop :=
   (C.card < s ∨ C.white.Nonempty → klawePot C.black C.white ≤ 2 * s - 1) ∧
   (C.black.card = s ∧ C.white = ∅ →
@@ -57,7 +57,7 @@ private theorem mem_blockedSet_of_pred_mem {B W U : Finset (PyramidVertex h)}
   mem_blockedSet_of_forall_adj hv0 fun u hu => (Finset.mem_union.1 (hpred u hu)).elim
     (fun hb => hU hb) (fun hw => subset_blockedSet _ (Finset.mem_union_right _ hw))
 
-private theorem klaweInv_placeBlack {s : ℕ} (hs : 1 ≤ s) {B W : Finset (PyramidVertex h)}
+private theorem klaweInv_placeBlack {s : ℕ} {B W : Finset (PyramidVertex h)}
     {v : PyramidVertex h} (hv : v ∉ B ∪ W) (hpred : ∀ u, (pyramid h).Adj u v → u ∈ B ∪ W)
     (hcardD : (⟨insert v B, W⟩ : BWConfig (PyramidVertex h)).card ≤ s)
     (hinv : KlaweInv s ⟨B, W⟩) : KlaweInv s ⟨insert v B, W⟩ := by
@@ -107,7 +107,7 @@ private theorem blockedSet_union_erase {U W W' : Finset (PyramidVertex h)} {v : 
     fun hxW => if hxv : x = v then hxv ▸ hv
       else subset_blockedSet _ (Finset.mem_union_right _ (hsub (Finset.mem_erase.2 ⟨hxv, hxW⟩)))
 
-private theorem klaweInv_removeWhite {s : ℕ} (hs : 1 ≤ s) {B W : Finset (PyramidVertex h)}
+private theorem klaweInv_removeWhite {s : ℕ} {B W : Finset (PyramidVertex h)}
     {v : PyramidVertex h} (hv : v ∈ W) (hpred : ∀ u, (pyramid h).Adj u v → u ∈ B ∪ W)
     (hcardC : (⟨B, W⟩ : BWConfig (PyramidVertex h)).card ≤ s)
     (hinv : KlaweInv s ⟨B, W⟩) : KlaweInv s ⟨B, W.erase v⟩ := by
@@ -234,11 +234,11 @@ private theorem klaweInv_slideWhite {s : ℕ} {B W : Finset (PyramidVertex h)}
     hU.trans (blockedSet_subset_of_subset_blockedSet
       (blockedSet_union_erase (Finset.subset_insert u _) hv_blk)), hUm⟩)
 
-private theorem klaweInv_step {s : ℕ} (hs : 1 ≤ s) {C D : BWConfig (PyramidVertex h)}
+private theorem klaweInv_step {s : ℕ} {C D : BWConfig (PyramidVertex h)}
     (hstep : BWSlideStep (pyramid h) C D)
     (hcardC : C.card ≤ s) (hcardD : D.card ≤ s) (hinv : KlaweInv s C) : KlaweInv s D := by
   cases hstep with
-  | @placeBlack B W v hv hpred => exact klaweInv_placeBlack hs hv hpred hcardD hinv
+  | @placeBlack B W v hv hpred => exact klaweInv_placeBlack hv hpred hcardD hinv
   | @removeBlack B W v hv =>
     refine klaweInv_of_pot ?_
     by_cases hltW : (⟨B, W⟩ : BWConfig (PyramidVertex h)).card < s ∨ W.Nonempty
@@ -264,13 +264,13 @@ private theorem klaweInv_step {s : ℕ} (hs : 1 ≤ s) {C D : BWConfig (PyramidV
     obtain ⟨U, hU, hUm⟩ := klawePot_le_iff.1 (hinv.1 (.inl hcard_lt))
     exact klaweInv_of_pot (klawePot_le_iff.2 ⟨U, hU.trans (blockedSet_mono
       (Finset.union_subset_union Finset.Subset.rfl (Finset.subset_insert v W))), hUm⟩)
-  | @removeWhite B W v hv hpred => exact klaweInv_removeWhite hs hv hpred hcardC hinv
+  | @removeWhite B W v hv hpred => exact klaweInv_removeWhite hv hpred hcardC hinv
   | @slideBlack B W u v huv hu hv hpred => exact klaweInv_slideBlack huv hu hv hpred hcardC hinv
   | @slideWhite B W u v huv _ hv hpred => exact klaweInv_slideWhite huv hv hpred hinv
 
-/-- Every disjoint sliding run of budget `s ≥ 1` starting from `BWConfig.empty` preserves
+/-- Every disjoint sliding run of budget `s` starting from `BWConfig.empty` preserves
 `KlaweInv s`. -/
-theorem klaweInv_of_slideReach {s : ℕ} (hs : 1 ≤ s) {C : BWConfig (PyramidVertex h)}
+theorem klaweInv_of_slideReach {s : ℕ} {C : BWConfig (PyramidVertex h)}
     (hreach : BWSlideReach (pyramid h) s BWConfig.empty C) : KlaweInv s C := by
   have haux : ∀ {A B : BWConfig (PyramidVertex h)},
       BWSlideReach (pyramid h) s A B → A.card ≤ s → KlaweInv s A → KlaweInv s B := by
@@ -280,7 +280,7 @@ theorem klaweInv_of_slideReach {s : ℕ} (hs : 1 ≤ s) {C : BWConfig (PyramidVe
     | @head X Y hXY _ ih =>
       intro hX hinvX
       obtain ⟨hstep, _, _, hcardY⟩ := hXY
-      exact ih hcardY (klaweInv_step hs hstep hX hcardY hinvX)
+      exact ih hcardY (klaweInv_step hstep hX hcardY hinvX)
   exact haux hreach (by simp) (klaweInv_of_pot (klawePot_le_iff.2 ⟨∅, by simp, by simp⟩))
 
 end Cslib.Pebbling.BlackWhitePyramid

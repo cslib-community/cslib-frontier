@@ -42,6 +42,15 @@ open BlackWhitePyramid
 
 /-! ## Sink lower bounds -/
 
+private theorem pyramid_irrefl {h : ℕ} (v : PyramidVertex h) : ¬ (pyramid h).Adj v v := by
+  simp only [pyramid_adj]
+  omega
+
+private theorem pyramid_asymm {h : ℕ} {u v : PyramidVertex h}
+    (huv : (pyramid h).Adj u v) : ¬ (pyramid h).Adj v u := by
+  simp only [pyramid_adj] at huv ⊢
+  omega
+
 private theorem exists_split_first_placeBlack {V : Type*} [DecidableEq V] {G : Digraph V} {s : ℕ}
     {C₀ D : BWConfig V} {ms : List (BWMove V)} (h : (blackWhitePebbleGame G s).MTr C₀ ms D)
     {v : V} (hv0 : v ∉ C₀.black) (hvD : v ∈ D.black) :
@@ -88,7 +97,7 @@ private theorem klaweInv_of_mTr_empty_left {h s : ℕ} (hs : 2 ≤ s) {C : BWCon
     rwa [Nat.sub_add_cancel (by omega)]
   have hslide := mTr_to_slideReach pyramid_irrefl (fun _ _ => pyramid_asymm) hms' (by simp) hC
   rw [BWConfig.dedup_empty] at hslide
-  exact klaweInv_of_slideReach (by omega : 1 ≤ s - 1) hslide
+  exact klaweInv_of_slideReach hslide
 
 private theorem klaweInv_of_mTr_empty_right {h s : ℕ} (hs : 2 ≤ s) {C : BWConfig (PyramidVertex h)}
     {ms : List (BWMove (PyramidVertex h))}

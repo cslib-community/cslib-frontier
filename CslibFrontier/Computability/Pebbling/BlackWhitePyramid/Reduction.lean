@@ -76,7 +76,7 @@ private theorem greedy_component_replace {U W' B' : Finset (PyramidVertex h)}
         let Y' := ltLevel Y j ∪ Z
         have hZ_lt : Z.card < (geLevel Y j).card := by
           have hspread : (atLevel K j).card + (j - ℓ_K) ≤ (leLevel ((U ∪ W') ∩ K) j).card :=
-            compOf_blockedSet_level_spread hmin hmin_att ⟨y, mem_atLevel.2 ⟨hYK hyY, rfl⟩⟩
+            compOf_blockedSet_level_spread hmin_att ⟨y, mem_atLevel.2 ⟨hYK hyY, rfl⟩⟩
           have : Z.card ≤ (atLevel K j).card + (gtLevel ((U ∪ W') ∩ K) j).card :=
             Finset.card_union_le _ _
           have := card_leLevel_add_gtLevel ((U ∪ W') ∩ K) j
@@ -104,7 +104,6 @@ private theorem klawe_apply_comp {B W U W' B' : Finset (PyramidVertex h)}
     (hslack : (B' ∩ compOf (blockedSet (U ∪ W')) v₀).card +
         (W' ∩ compOf (blockedSet (U ∪ W')) v₀).card + slack ≤
       (U ∩ compOf (blockedSet (U ∪ W')) v₀).card)
-    (hUpos : 1 ≤ (U ∩ compOf (blockedSet (U ∪ W')) v₀).card)
     (hprog : slack = 1 ∨
       (B' = B ∧ (U ∩ compOf (blockedSet (U ∪ W')) v₀) ≠ (B' ∩ compOf (blockedSet (U ∪ W')) v₀))) :
     ∃ U' : Finset (PyramidVertex h),
@@ -120,8 +119,6 @@ private theorem klawe_apply_comp {B W U W' B' : Finset (PyramidVertex h)}
   rw [← hK] at hY_KK hB_KY hY_KB hY_shape hY_Km
   set U_K := U ∩ K
   set U' := Y_K ∪ (U \ U_K)
-  have hdisj_YU : Disjoint Y_K (U \ U_K) := Finset.disjoint_left.2 fun _ hxY hxR =>
-    (Finset.mem_sdiff.1 hxR).2 (Finset.mem_inter.2 ⟨(Finset.mem_sdiff.1 hxR).1, hY_KK hxY⟩)
   have hU'hides : B ⊆ blockedSet (U' ∪ W) := hlift U' fun v hvB' => by
     by_cases hvK : v ∈ K
     · exact blockedSet_mono (Finset.subset_union_left.trans' Finset.subset_union_left)
@@ -138,9 +135,8 @@ private theorem klawe_apply_comp {B W U W' B' : Finset (PyramidVertex h)}
         (compOf_blockedSet_subset_blockedSet_inter (mem_compOf_self (hB'_sub_UW' hvB')))
   have hmeas_of {M : ℕ} (hposM : klaweMeasurePos U ≤ M) (hcardM : 2 * U.card ≤ M + slack) :
       klaweMeasure U' ≤ M :=
-    klaweMeasure_replace_comp_le Finset.inter_subset_left hdisj_YU hUpos (by omega)
-      (fun x hx => hminK x (Finset.mem_inter.1 hx).2) (fun x hx => hminK x (hY_KK hx))
-      hY_Km hposM hcardM
+    klaweMeasure_replace_comp_le Finset.inter_subset_left (by omega)
+      (fun x hx => hminK x (Finset.mem_inter.1 hx).2) hY_Km hposM hcardM
   have hU'card : U'.card + U_K.card = Y_K.card + U.card := by
     dsimp only [U', U_K]
     finset_card [U, K, Y_K]
@@ -160,6 +156,7 @@ private theorem klawe_apply_comp {B W U W' B' : Finset (PyramidVertex h)}
           have : x ∈ U' \ B := heq ▸ (by grind : x ∈ U \ B)
           grind⟩)
   · have hle := hmeas_of (M := 2 * U.card - 1) (by omega) (by omega)
+    have hUpos : 1 ≤ U_K.card := by omega
     have : 1 ≤ U.card := hUpos.trans (Finset.card_le_card Finset.inter_subset_left)
     omega
 
@@ -200,7 +197,7 @@ private theorem klawe_reduction_step {B W U : Finset (PyramidVertex h)}
       obtain ⟨v₀, hv₀, rfl⟩ := mem_compsOf.1 hKmem
       dsimp only [bX] at hKlt hv₀
       obtain ⟨U', h1, h2, h3, h4⟩ := klawe_apply_comp (B' := B') hUW'_inter hB'_sub_UW' hlift hv₀
-        (slack := 1) le_rfl (by omega) (by omega) (.inl rfl)
+        (slack := 1) le_rfl (by omega) (.inl rfl)
       exact ⟨U', h1, h2, h3, fun _ => h4 rfl⟩
     · push Not at hex_lt
       have hB'le : B'.card ≤ B.card := Finset.card_le_card Finset.sdiff_subset
@@ -223,11 +220,9 @@ private theorem klawe_reduction_step {B W U : Finset (PyramidVertex h)}
       obtain ⟨_, hKmem, hKne⟩ := hex_ne
       obtain ⟨v₀, hv₀, rfl⟩ := mem_compsOf.1 hKmem
       have hKeq := heq_all _ hKmem
-      have hUpos : 1 ≤ (U ∩ compOf bX v₀).card := Nat.pos_of_ne_zero fun h0 =>
-        hKne ((Finset.card_eq_zero.1 h0).trans (Finset.card_eq_zero.1 (by omega)).symm)
-      dsimp only [bX] at hKeq hUpos hv₀ hKne
+      dsimp only [bX] at hKeq hv₀ hKne
       obtain ⟨U', h1, h2, h3, _⟩ := klawe_apply_comp (B' := B') hUW'_inter hB'_sub_UW' hlift hv₀
-        (slack := 0) (by omega) (by omega) hUpos (.inr ⟨hB'eqB, hKne⟩)
+        (slack := 0) (by omega) (by omega) (.inr ⟨hB'eqB, hKne⟩)
       exact ⟨U', h1, h2, h3, fun hlt _ => by omega⟩
 
 /-- **Klawe's Limited Hiding Cardinality (LHC) on `Π_h`.** Every hiding set `U` for `(B, W)`
