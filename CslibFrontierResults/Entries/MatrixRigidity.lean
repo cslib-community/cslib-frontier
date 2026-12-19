@@ -70,9 +70,11 @@ register_result "alman-williams-consecutive-layer-interpolation" where
       locator := "§3, arXiv v2, printed p. 6 (PDF p. 7)" }
   ]
   theorems := [Cslib.exists_multilinear_of_consecutive_weights]
+  review := .externalAgentReviewed
+  reviewNote := "reviewer-9a750e38-7803. Outside-fleet source check: \
+    https://github.com/cslib-community/cslib-frontier/pull/7803#pullrequestreview-6016309173 \
+    Audit baseline commit 054ba6cdd8e4."
   scope := "Prescribes any integer value per weight on a band of t consecutive layers. \
     The polynomial has total degree at most t - 1 and individual degree at most one. \
     Lean uses k ≤ |x| < k + t where the paper uses k + 1 ≤ |z| ≤ k + r, and drops the \
-    dimension hypothesis n ≥ k + t by prescribing values only on existing layers. \
-    Outside-fleet source check: \
-    https://github.com/cslib-community/cslib-frontier/pull/7803#pullrequestreview-6016309173"
+    dimension hypothesis n ≥ k + t by prescribing values only on existing layers."
