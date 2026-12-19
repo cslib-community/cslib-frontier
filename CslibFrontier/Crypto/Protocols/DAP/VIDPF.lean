@@ -13,7 +13,6 @@ public import CslibFrontier.Crypto.Protocols.VDAF.FLP
 public import CslibFrontier.Init
 public import CslibFrontier.Languages.Probabilistic.Sharing
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.SuppCases
 
@@ -277,56 +276,6 @@ same aggregated `H_proof` tag over `queries`. -/
 
 /-! ### 3. Incremental Tree Invariant, Correctness, and `H_proof` Completeness -/
 
-private theorem dpfStep_offPath_vidpf {κ : ℕ}
-    (prg : PRG.Generator (BitString κ) ((BitString κ × Bool) × (BitString κ × Bool)))
-    {st₀ st₁ : DPFNode κ} (hctrl : xor st₀.ctrl st₁.ctrl = true)
-    {keep dir : Bool} (hne : dir ≠ keep) :
-    dpfStep prg st₀ (dpfGenCW prg st₀.seed st₁.seed keep) dir =
-      dpfStep prg st₁ (dpfGenCW prg st₀.seed st₁.seed keep) dir := by
-  have h0 := (treeDPF_invariant (n := 1) prg (fun _ => (0 : ZMod 2))
-    st₀.seed st₁.seed (fun _ => keep) (fun _ => dir) 0 1).2 ⟨0, by decide, hne⟩
-  cases st₀ with | mk s₀ t₀ =>
-  cases st₁ with | mk s₁ t₁ =>
-  cases t₀ <;> cases t₁ <;> simp at hctrl
-  · simpa [treeDPFGenOfSeeds, dpfGenTail, dpfEvalPrefix] using h0
-  · have h1 := (treeDPF_invariant (n := 1) prg (fun _ => (0 : ZMod 2))
-      s₁ s₀ (fun _ => keep) (fun _ => dir) 0 1).2 ⟨0, by decide, hne⟩
-    have hcomm : dpfGenCW prg s₀ s₁ keep = dpfGenCW prg s₁ s₀ keep := by
-      dsimp only [dpfGenCW, dpfCWFromOut]
-      cases prg s₀ with | mk p₀L p₀R =>
-      cases p₀L with | mk s₀L t₀L =>
-      cases p₀R with | mk s₀R t₀R =>
-      cases prg s₁ with | mk p₁L p₁R =>
-      cases p₁L with | mk s₁L t₁L =>
-      cases p₁R with | mk s₁R t₁R =>
-      cases keep <;> simp only [↓reduceIte, add_comm, Bool.xor_comm]
-    simpa [treeDPFGenOfSeeds, dpfGenTail, dpfEvalPrefix, hcomm] using h1.symm
-
-private theorem dpfStep_onPath_vidpf {κ : ℕ}
-    (prg : PRG.Generator (BitString κ) ((BitString κ × Bool) × (BitString κ × Bool)))
-    {st₀ st₁ : DPFNode κ} (hctrl : xor st₀.ctrl st₁.ctrl = true) (keep : Bool) :
-    xor (dpfStep prg st₀ (dpfGenCW prg st₀.seed st₁.seed keep) keep).ctrl
-      (dpfStep prg st₁ (dpfGenCW prg st₀.seed st₁.seed keep) keep).ctrl = true := by
-  cases st₀ with | mk s₀ t₀ =>
-  cases st₁ with | mk s₁ t₁ =>
-  cases t₀ <;> cases t₁ <;> simp at hctrl
-  · have h0 := (treeDPF_invariant (n := 1) prg (fun _ => (0 : ZMod 2))
-      s₀ s₁ (fun _ => keep) (fun _ => keep) 0 1).1 (fun _ _ => rfl)
-    simpa [treeDPFGenOfSeeds, dpfGenTail, dpfEvalPrefix] using h0
-  · have h1 := (treeDPF_invariant (n := 1) prg (fun _ => (0 : ZMod 2))
-      s₁ s₀ (fun _ => keep) (fun _ => keep) 0 1).1 (fun _ _ => rfl)
-    have hcomm : dpfGenCW prg s₀ s₁ keep = dpfGenCW prg s₁ s₀ keep := by
-      dsimp only [dpfGenCW, dpfCWFromOut]
-      cases prg s₀ with | mk p₀L p₀R =>
-      cases p₀L with | mk s₀L t₀L =>
-      cases p₀R with | mk s₀R t₀R =>
-      cases prg s₁ with | mk p₁L p₁R =>
-      cases p₁L with | mk s₁L t₁L =>
-      cases p₁R with | mk s₁R t₁R =>
-      cases keep <;> simp only [↓reduceIte, add_comm, Bool.xor_comm]
-    rw [Bool.xor_comm]
-    simpa [treeDPFGenOfSeeds, dpfGenTail, dpfEvalPrefix, hcomm] using h1
-
 private theorem vidpfPrefixBits_zero {m : ℕ} (x : Fin (m + 1) → Bool) :
     vidpfPrefixBits x 0 = [x 0] := by
   simp only [vidpfPrefixBits, Fin.val_zero, List.finRange_succ, List.finRange_zero,
@@ -365,52 +314,35 @@ private theorem vidpfGenLevels_spec {κ ν : ℕ} {Out : Type} [AddCommGroup Out
           (vidpfGenLevels prg convert nodeHash pref st₀ st₁ α β i).dpfCW) =
           fun i => (vidpfGenLevels prg convert nodeHash (pref ++ [α 0]) st₀' st₁'
             (Fin.tail α) (Fin.tail β) i).dpfCW := rfl
+      have hstep (st : DPFNode κ) (t : ℕ) (hx0 : x 0 = α 0) :
+          dpfEvalPrefix prg.tree st
+            (fun i => (vidpfGenLevels prg convert nodeHash pref st₀ st₁ α β i).dpfCW) x (t + 1) =
+            dpfEvalPrefix prg.tree (dpfStep prg.tree st cw (α 0))
+              (fun i => (vidpfGenLevels prg convert nodeHash (pref ++ [α 0]) st₀' st₁'
+                (Fin.tail α) (Fin.tail β) i).dpfCW) (Fin.tail x) t := by
+        rw [dpfEvalPrefix, hcw0, htailCW, hx0]
       rcases Fin.eq_zero_or_eq_succ k with rfl | ⟨j, rfl⟩
       · constructor
         · intro hagree
           have hx0 : x 0 = α 0 := hagree 0 (le_refl 0)
-          have hpref0 : pref ++ vidpfPrefixBits x 0 = pref ++ [α 0] := by
-            rw [vidpfPrefixBits_zero, hx0]
-          have hstep0 : dpfEvalPrefix prg.tree st₀
-              (fun i => (vidpfGenLevels prg convert nodeHash pref st₀ st₁ α β i).dpfCW) x 1 =
-              st₀' := by
-            simp only [dpfEvalPrefix, hcw0, hx0, st₀']
-          have hstep1 : dpfEvalPrefix prg.tree st₁
-              (fun i => (vidpfGenLevels prg convert nodeHash pref st₀ st₁ α β i).dpfCW) x 1 =
-              st₁' := by
-            simp only [dpfEvalPrefix, hcw0, hx0, st₁']
-          rw [Fin.val_zero, Nat.zero_add, hstep0, hstep1, hpref0]
-          exact ⟨dpfStep_onPath_vidpf prg.tree hctrl (α 0), rfl, rfl⟩
+          rw [Fin.val_zero, Nat.zero_add, hstep st₀ 0 hx0, hstep st₁ 0 hx0,
+            dpfEvalPrefix, dpfEvalPrefix, vidpfPrefixBits_zero, hx0]
+          exact ⟨dpfStep_onPath prg.tree hctrl (α 0), rfl, rfl⟩
         · rintro ⟨i, hi, hne⟩
           have hi0 : i = 0 := Fin.ext (Nat.eq_zero_of_le_zero hi)
           subst hi0
-          rw [Fin.val_zero, Nat.zero_add]
-          simp only [dpfEvalPrefix, hcw0]
-          exact dpfStep_offPath_vidpf prg.tree hctrl hne
+          simpa only [Fin.val_zero, Nat.zero_add, dpfEvalPrefix, hcw0] using
+            dpfStep_offPath prg.tree hctrl hne
       · constructor
         · intro hagree
           have hx0 : x 0 = α 0 := hagree 0 (Nat.zero_le _)
           have hih := (vidpfGenLevels_spec prg convert nodeHash (pref ++ [α 0]) st₀' st₁'
-            (dpfStep_onPath_vidpf prg.tree hctrl (α 0)) (Fin.tail α) (Fin.tail x) (Fin.tail β) j).1
+            (dpfStep_onPath prg.tree hctrl (α 0)) (Fin.tail α) (Fin.tail x) (Fin.tail β) j).1
             (fun i hi => hagree i.succ (Nat.succ_le_succ hi))
           have hpref : pref ++ vidpfPrefixBits x j.succ =
               (pref ++ [α 0]) ++ vidpfPrefixBits (Fin.tail x) j := by
             rw [vidpfPrefixBits_cons, hx0, List.append_assoc, List.singleton_append]
-          have hstep0 : dpfEvalPrefix prg.tree st₀
-              (fun i => (vidpfGenLevels prg convert nodeHash pref st₀ st₁ α β i).dpfCW) x
-              (j.succ.val + 1) =
-              dpfEvalPrefix prg.tree st₀'
-                (fun i => (vidpfGenLevels prg convert nodeHash (pref ++ [α 0]) st₀' st₁'
-                  (Fin.tail α) (Fin.tail β) i).dpfCW) (Fin.tail x) (j.val + 1) := by
-            rw [Fin.val_succ, dpfEvalPrefix, hcw0, htailCW, hx0]
-          have hstep1 : dpfEvalPrefix prg.tree st₁
-              (fun i => (vidpfGenLevels prg convert nodeHash pref st₀ st₁ α β i).dpfCW) x
-              (j.succ.val + 1) =
-              dpfEvalPrefix prg.tree st₁'
-                (fun i => (vidpfGenLevels prg convert nodeHash (pref ++ [α 0]) st₀' st₁'
-                  (Fin.tail α) (Fin.tail β) i).dpfCW) (Fin.tail x) (j.val + 1) := by
-            rw [Fin.val_succ, dpfEvalPrefix, hcw0, htailCW, hx0]
-          rw [hstep0, hstep1, hpref]
+          rw [Fin.val_succ, hstep st₀ (j.val + 1) hx0, hstep st₁ (j.val + 1) hx0, hpref]
           exact hih
         · rintro ⟨i, hi, hne⟩
           rw [Fin.val_succ, dpfEvalPrefix, dpfEvalPrefix, hcw0, htailCW]
@@ -419,9 +351,9 @@ private theorem vidpfGenLevels_spec {κ ν : ℕ} {Out : Type} [AddCommGroup Out
             rcases Fin.eq_zero_or_eq_succ i with rfl | ⟨i', rfl⟩
             · exact absurd hx0 hne
             · exact (vidpfGenLevels_spec prg convert nodeHash (pref ++ [α 0]) st₀' st₁'
-                (dpfStep_onPath_vidpf prg.tree hctrl (α 0)) (Fin.tail α) (Fin.tail x)
+                (dpfStep_onPath prg.tree hctrl (α 0)) (Fin.tail α) (Fin.tail x)
                 (Fin.tail β) j).2 ⟨i', Nat.le_of_succ_le_succ hi, hne⟩
-          · rw [dpfStep_offPath_vidpf prg.tree hctrl hx0]
+          · rw [dpfStep_offPath prg.tree hctrl hx0]
 
 /-- **Mastic VIDPF binary-tree prefix invariant:** for any initial root seeds `(s₀, s₁)` and any
 level `k : Fin n`, on-path prefixes (`x[0..k] = α[0..k]`) maintain opposite control bits and
@@ -579,15 +511,41 @@ structure MasticPublicShare (F : Type) (κ n inputLen ν : ℕ) where
   deriving DecidableEq
 
 /-- Per-aggregator Mastic private input share pairing its VIDPF root seed with an additive share of
-the client's weight vector and FLP proof. -/
+the FLP proof. The FLP input share is derived directly from the VIDPF key via
+`vidpfRootWeightShare` so FLP verification is cryptographically bound to the VIDPF weight. -/
 @[ext]
-structure MasticInputShare (F : Type) (κ inputLen numMul : ℕ) where
+structure MasticInputShare (F : Type) (κ numMul : ℕ) where
   /-- Private VIDPF root seed `s_b`. -/
   vidpfSeed : BitString κ
-  /-- Additive share of the weight vector for FLP verification. -/
-  weightShare : Fin inputLen → F
   /-- Additive share of the FLP proof. -/
   flpProofShare : FLPProof F numMul
+
+/-- Party `b`'s level-`0` weight share derived directly from a depth-`(n + 1)` VIDPF key by summing
+the two depth-`1` child evaluations (`false` and `true`). -/
+@[expose] def vidpfRootWeightShare {κ n inputLen ν : ℕ} {F : Type} [AddCommGroup F]
+    (prg : VIDPFPRG κ) (convert : BitString κ → (Fin inputLen → F))
+    (b : Bool) (key : VIDPFKey κ (n + 1) (Fin inputLen → F) ν) : Fin inputLen → F :=
+  vidpfEvalLevel prg convert b key (fun _ => false) 0 +
+  vidpfEvalLevel prg convert b key (fun _ => true) 0
+
+/-- On honest depth-`(n + 1)` VIDPF keys encoding `β 0` at level `0`, the two servers'
+VIDPF-derived root weight shares sum to `β 0`. -/
+theorem vidpf_rootWeightShare_correct {κ n inputLen ν : ℕ} {F : Type} [AddCommGroup F]
+    (prg : VIDPFPRG κ) (convert : BitString κ → (Fin inputLen → F))
+    (nodeHash : VIDPFNodeHash κ ν) (s₀ s₁ : BitString κ)
+    (α : Fin (n + 1) → Bool) (β : Fin (n + 1) → (Fin inputLen → F)) :
+    let (k₀, k₁) := vidpfGenOfSeeds prg convert nodeHash s₀ s₁ α β
+    vidpfRootWeightShare prg convert false k₀ + vidpfRootWeightShare prg convert true k₁ =
+      β 0 := by
+  dsimp only [vidpfRootWeightShare, vidpfGenOfSeeds]
+  have hF := vidpf_evalLevel_correct_of_seeds prg convert nodeHash s₀ s₁ α (fun _ => false) β 0
+  have hT := vidpf_evalLevel_correct_of_seeds prg convert nodeHash s₀ s₁ α (fun _ => true) β 0
+  dsimp only [vidpfGenOfSeeds] at hF hT
+  have hsum : ∀ a b c d : Fin inputLen → F, (a + b) + (c + d) = (a + c) + (b + d) :=
+    fun a b c d => by abel
+  rw [hsum, hF, hT]
+  simp only [vidpfPrefixBits_zero, pointFn]
+  cases α 0 <;> simp
 
 /-- Local preparation state carried by a Mastic aggregator between `prepInit` and `prepNext`. -/
 structure MasticPrepState (F Tag : Type) (inputLen : ℕ) where
@@ -674,15 +632,16 @@ weight vector `m.weight` on every query matching its attribute prefix. -/
     queries.map fun q => pointFn (vidpfPrefixBits m.attr q.level) m.weight
       (vidpfPrefixBits q.path q.level))
 
-/-- Composed 2-aggregator **Mastic VDAF** (`s = 2`, motivated by `draft-mouris-cfrg-mastic`,
-locator not verified): combines incremental `VIDPF` tree evaluation and `H_proof` tag verification
-with `VDAF.FLP` weight verification in a single preparation round (`prepRounds = 1`). -/
+/-- Composed 2-aggregator **Mastic VDAF** (`s = 2`, depth `n + 1 ≥ 1`, motivated by
+`draft-mouris-cfrg-mastic`, locator not verified): combines incremental `VIDPF` tree evaluation and
+`H_proof` tag verification with `VDAF.FLP` weight verification bound directly to the VIDPF's
+level-`0` weight share (`vidpfRootWeightShare`) in a single preparation round (`prepRounds = 1`). -/
 @[expose] noncomputable def masticVDAF
     (prg : VIDPFPRG κ) (convert : BitString κ → (Fin inputLen → F))
     (nodeHash : VIDPFNodeHash κ ν) (proofHash : List (BitString ν) → Tag)
     (flp : FLP F inputLen numMul) :
-    VDAF 2 (MasticMeasurement F n inputLen) (List (VIDPFQuery n)) flp.Challenge Unit
-      (MasticPublicShare F κ n inputLen ν) (MasticInputShare F κ inputLen numMul)
+    VDAF 2 (MasticMeasurement F (n + 1) inputLen) (List (VIDPFQuery (n + 1))) flp.Challenge Unit
+      (MasticPublicShare F κ (n + 1) inputLen ν) (MasticInputShare F κ numMul)
       (MasticPrepState F Tag inputLen) (MasticPrepShare F Tag) (MasticPrepMessage F)
       (List (Fin inputLen → F)) (List (Fin inputLen → F)) (List (Fin inputLen → F)) where
   prepRounds := 1
@@ -690,19 +649,18 @@ with `VDAF.FLP` weight verification in a single preparation round (`prepRounds =
   shard := fun m _ => do
     let (k₀, k₁) ← vidpfGen prg convert nodeHash m.attr (fun _ => m.weight)
     let π ← flp.prove m.weight
-    let w₀ ← $ᵗ (Fin inputLen → F)
     let π₀ ← $ᵗ (FLPProof F numMul)
-    let w₁ := m.weight - w₀
     let π₁ := π - π₀
-    let inShares : Fin 2 → MasticInputShare F κ inputLen numMul :=
-      Fin.cases ⟨k₀.initSeed, w₀, π₀⟩ (fun _ => ⟨k₁.initSeed, w₁, π₁⟩)
+    let inShares : Fin 2 → MasticInputShare F κ numMul :=
+      Fin.cases ⟨k₀.initSeed, π₀⟩ (fun _ => ⟨k₁.initSeed, π₁⟩)
     pure ⟨⟨k₀.pub⟩, inShares⟩
   prepInit := fun r j queries _ pub sh =>
     let b : Bool := decide (j = 1)
-    let key : VIDPFKey κ n (Fin inputLen → F) ν := ⟨sh.vidpfSeed, pub.vidpfPub⟩
+    let key : VIDPFKey κ (n + 1) (Fin inputLen → F) ν := ⟨sh.vidpfSeed, pub.vidpfPub⟩
     let tag := vidpfTreeTag prg nodeHash proofHash b key queries
     let outs := queries.map fun q => vidpfEvalLevel prg convert b key q.path q.level
-    let flpQ := flp.query r.val sh.weightShare sh.flpProofShare
+    let wShare := vidpfRootWeightShare prg convert b key
+    let flpQ := flp.query r.val wShare sh.flpProofShare
     some ⟨⟨r.val, tag, outs⟩, ⟨tag, flpQ⟩⟩
   prepSharesToPrep := fun _ shares =>
     let tagsOk := decide ((shares 0).treeTag = (shares 1).treeTag)
@@ -716,39 +674,38 @@ with `VDAF.FLP` weight verification in a single preparation round (`prepRounds =
   aggregate := fun queries outs => sumVecLists queries.length outs
   unshard := fun _ aggShares _ => some (addVecList (aggShares 0) (aggShares 1))
 
-private theorem mastic_runPrep_eq
+/-- Exact characterization of `masticVDAF.runPrep`: both aggregators simultaneously accept iff the
+VIDPF `H_proof` tags match and `flp.decide` accepts the VIDPF-derived level-`0` total weight
+`vidpfRootWeightShare false k₀ + vidpfRootWeightShare true k₁` under the combined FLP proof. -/
+theorem mastic_runPrep_eq
     (prg : VIDPFPRG κ) (convert : BitString κ → (Fin inputLen → F))
     (nodeHash : VIDPFNodeHash κ ν) (proofHash : List (BitString ν) → Tag)
     (flp : FLP F inputLen numMul)
-    (r : flp.Challenge) (queries : List (VIDPFQuery n))
-    (pub : MasticPublicShare F κ n inputLen ν)
-    (inShares : Fin 2 → MasticInputShare F κ inputLen numMul) :
+    (r : flp.Challenge) (queries : List (VIDPFQuery (n + 1)))
+    (pub : MasticPublicShare F κ (n + 1) inputLen ν)
+    (inShares : Fin 2 → MasticInputShare F κ numMul) :
     let v := masticVDAF prg convert nodeHash proofHash flp
-    let k₀ : VIDPFKey κ n (Fin inputLen → F) ν := ⟨(inShares 0).vidpfSeed, pub.vidpfPub⟩
-    let k₁ : VIDPFKey κ n (Fin inputLen → F) ν := ⟨(inShares 1).vidpfSeed, pub.vidpfPub⟩
+    let k₀ : VIDPFKey κ (n + 1) (Fin inputLen → F) ν := ⟨(inShares 0).vidpfSeed, pub.vidpfPub⟩
+    let k₁ : VIDPFKey κ (n + 1) (Fin inputLen → F) ν := ⟨(inShares 1).vidpfSeed, pub.vidpfPub⟩
     let tagOk := vidpfVerify prg nodeHash proofHash k₀ k₁ queries
-    let msg := flp.query r.val ((inShares 0).weightShare + (inShares 1).weightShare)
-      ((inShares 0).flpProofShare + (inShares 1).flpProofShare)
+    let w := vidpfRootWeightShare prg convert false k₀ + vidpfRootWeightShare prg convert true k₁
+    let msg := flp.query r.val w ((inShares 0).flpProofShare + (inShares 1).flpProofShare)
     (v.runPrep r queries () pub inShares).outShares = fun j =>
       if tagOk && flp.decide r.val msg then
         let b := decide (j = 1)
-        let key : VIDPFKey κ n (Fin inputLen → F) ν := ⟨(inShares j).vidpfSeed, pub.vidpfPub⟩
+        let key : VIDPFKey κ (n + 1) (Fin inputLen → F) ν := ⟨(inShares j).vidpfSeed, pub.vidpfPub⟩
         some (queries.map fun q => vidpfEvalLevel prg convert b key q.path q.level)
       else
         none := by
   simp only [VDAF.runPrep, VDAF.runPrepSteps, masticVDAF, VDAF.sequenceFin_some, decide_true]
   have h0b : (decide ((0 : Fin 2) = 1)) = false := by decide
-  have hsum : flp.query r.val (inShares 0).weightShare (inShares 0).flpProofShare +
-      flp.query r.val (inShares 1).weightShare (inShares 1).flpProofShare =
-      flp.query r.val ((inShares 0).weightShare + (inShares 1).weightShare)
-        ((inShares 0).flpProofShare + (inShares 1).flpProofShare) :=
-    (flp.query_add r.val _ _ _ _).symm
   funext j
-  rw [h0b, hsum]
+  rw [h0b, ← flp.query_add r.val]
   change (if (vidpfVerify prg nodeHash proofHash
         ⟨(inShares 0).vidpfSeed, pub.vidpfPub⟩ ⟨(inShares 1).vidpfSeed, pub.vidpfPub⟩ queries &&
       flp.decide r.val (flp.query r.val
-        ((inShares 0).weightShare + (inShares 1).weightShare)
+        (vidpfRootWeightShare prg convert false ⟨(inShares 0).vidpfSeed, pub.vidpfPub⟩ +
+         vidpfRootWeightShare prg convert true ⟨(inShares 1).vidpfSeed, pub.vidpfPub⟩)
         ((inShares 0).flpProofShare + (inShares 1).flpProofShare))) = true then
       VDAF.PrepStep.finish _ else VDAF.PrepStep.reject).toFinish? = _
   split_ifs <;> rfl
@@ -756,10 +713,10 @@ private theorem mastic_runPrep_eq
 private theorem mastic_shard_support_valid
     (prg : VIDPFPRG κ) (convert : BitString κ → (Fin inputLen → F))
     (nodeHash : VIDPFNodeHash κ ν) (proofHash : List (BitString ν) → Tag)
-    (flp : FLP F inputLen numMul) (r : flp.Challenge) (queries : List (VIDPFQuery n))
-    {m : MasticMeasurement F n inputLen} (hm : flp.circuit.Valid m.weight)
-    {sh : VDAF.ShardOutput (MasticPublicShare F κ n inputLen ν)
-      (MasticInputShare F κ inputLen numMul) 2}
+    (flp : FLP F inputLen numMul) (r : flp.Challenge) (queries : List (VIDPFQuery (n + 1)))
+    {m : MasticMeasurement F (n + 1) inputLen} (hm : flp.circuit.Valid m.weight)
+    {sh : VDAF.ShardOutput (MasticPublicShare F κ (n + 1) inputLen ν)
+      (MasticInputShare F κ numMul) 2}
     (hsh : sh ∈ (ProbComp.eval
       ((masticVDAF prg convert nodeHash proofHash flp).shard m ())).support) :
     let tr := (masticVDAF prg convert nodeHash proofHash flp).runPrep r queries ()
@@ -768,51 +725,39 @@ private theorem mastic_shard_support_valid
       tr.outShares 0 = some o₀ ∧ tr.outShares 1 = some o₁ ∧
       addVecList o₀ o₁ = queries.map fun q =>
         pointFn (vidpfPrefixBits m.attr q.level) m.weight (vidpfPrefixBits q.path q.level) := by
-  simp only [masticVDAF, pmf_norm, ProbComp.eval_uniform] at hsh
-  rw [PMF.mem_support_bind_iff] at hsh
-  rcases hsh with ⟨⟨k₀, k₁⟩, hk, hsh⟩
-  rw [PMF.mem_support_bind_iff] at hsh
-  rcases hsh with ⟨π, hπ, hsh⟩
-  rw [PMF.mem_support_bind_iff] at hsh
-  rcases hsh with ⟨w₀, _, hsh⟩
-  rw [PMF.mem_support_bind_iff] at hsh
-  rcases hsh with ⟨π₀, _, hsh⟩
-  rw [PMF.mem_support_pure_iff] at hsh
-  subst hsh
-  supp_cases hk [vidpfGen] with ⟨s₀, s₁, rfl, rfl⟩
+  supp_cases hsh [masticVDAF, vidpfGen] with ⟨ks, ⟨s₀, s₁, rfl⟩, π, hπ, π₀, rfl⟩
   let gen := vidpfGenOfSeeds prg convert nodeHash s₀ s₁ m.attr (fun _ => m.weight)
   have htag : vidpfVerify prg nodeHash proofHash gen.1 gen.2 queries = true :=
     vidpf_verify_honest prg convert nodeHash proofHash s₀ s₁ m.attr (fun _ => m.weight) queries
-  have hdec : flp.decide r.val (flp.query r.val (w₀ + (m.weight - w₀)) (π₀ + (π - π₀))) = true := by
-    rw [add_sub_cancel, add_sub_cancel]
+  have hw : vidpfRootWeightShare prg convert false gen.1 +
+      vidpfRootWeightShare prg convert true gen.2 = m.weight :=
+    vidpf_rootWeightShare_correct prg convert nodeHash s₀ s₁ m.attr (fun _ => m.weight)
+  have hdec : flp.decide r.val (flp.query r.val
+      (vidpfRootWeightShare prg convert false gen.1 + vidpfRootWeightShare prg convert true gen.2)
+      (π₀ + (π - π₀))) = true := by
+    rw [hw, add_sub_cancel]
     exact flp.decide_query_of_mem_support_prove hm hπ r.val
-  let inSh : Fin 2 → MasticInputShare F κ inputLen numMul :=
-    Fin.cases ⟨s₀, w₀, π₀⟩ (fun _ => ⟨s₁, m.weight - w₀, π - π₀⟩)
-  have hrun := mastic_runPrep_eq prg convert nodeHash proofHash flp r queries ⟨gen.1.pub⟩ inSh
-  have hcond : (vidpfVerify prg nodeHash proofHash ⟨(inSh 0).vidpfSeed, gen.1.pub⟩
-      ⟨(inSh 1).vidpfSeed, gen.1.pub⟩ queries &&
-      flp.decide r.val (flp.query r.val ((inSh 0).weightShare + (inSh 1).weightShare)
-        ((inSh 0).flpProofShare + (inSh 1).flpProofShare))) = true := by
-    change (vidpfVerify prg nodeHash proofHash gen.1 gen.2 queries &&
-      flp.decide r.val (flp.query r.val (w₀ + (m.weight - w₀)) (π₀ + (π - π₀)))) = true
-    rw [htag, hdec]
-    rfl
-  have h0 : ((masticVDAF prg convert nodeHash proofHash flp).runPrep r queries ()
-      ⟨gen.1.pub⟩ inSh).outShares 0 =
-      some (queries.map fun q => vidpfEvalLevel prg convert false gen.1 q.path q.level) := by
-    rw [hrun]
-    dsimp only
-    rw [hcond]
-    rfl
-  have h1 : ((masticVDAF prg convert nodeHash proofHash flp).runPrep r queries ()
-      ⟨gen.1.pub⟩ inSh).outShares 1 =
-      some (queries.map fun q => vidpfEvalLevel prg convert true gen.2 q.path q.level) := by
-    rw [hrun]
-    dsimp only
-    rw [hcond]
-    rfl
-  refine ⟨_, _, h0, h1, ?_⟩
-  clear htag hrun hcond h0 h1
+  have hrun := mastic_runPrep_eq prg convert nodeHash proofHash flp r queries ⟨gen.1.pub⟩
+    (Fin.cases ⟨s₀, π₀⟩ (fun _ => ⟨s₁, π - π₀⟩))
+  have hcond : (vidpfVerify prg nodeHash proofHash gen.1 gen.2 queries &&
+      flp.decide r.val (flp.query r.val
+        (vidpfRootWeightShare prg convert false gen.1 + vidpfRootWeightShare prg convert true gen.2)
+        (π₀ + (π - π₀)))) = true := by
+    rw [htag, hdec]; rfl
+  have hout (j : Fin 2) :
+      ((masticVDAF prg convert nodeHash proofHash flp).runPrep r queries () ⟨gen.1.pub⟩
+        (Fin.cases ⟨s₀, π₀⟩ (fun _ => ⟨s₁, π - π₀⟩))).outShares j =
+        some (queries.map fun q => vidpfEvalLevel prg convert (decide (j = 1))
+          ⟨(Fin.cases ⟨s₀, π₀⟩ (fun _ => ⟨s₁, π - π₀⟩) j : MasticInputShare F κ numMul).vidpfSeed,
+            gen.1.pub⟩ q.path q.level) := by
+    rw [hrun]; dsimp only
+    change (if (vidpfVerify prg nodeHash proofHash gen.1 gen.2 queries &&
+      flp.decide r.val (flp.query r.val
+        (vidpfRootWeightShare prg convert false gen.1 + vidpfRootWeightShare prg convert true gen.2)
+        (π₀ + (π - π₀)))) = true then _ else _) = _
+    rw [hcond]; rfl
+  refine ⟨_, _, hout 0, hout 1, ?_⟩
+  clear htag hrun hcond hout
   simp only [addVecList]
   induction queries with
   | nil => rfl
@@ -824,8 +769,8 @@ private theorem mastic_shard_support_valid
 private theorem mastic_runBatchPrep_support
     (prg : VIDPFPRG κ) (convert : BitString κ → (Fin inputLen → F))
     (nodeHash : VIDPFNodeHash κ ν) (proofHash : List (BitString ν) → Tag)
-    (flp : FLP F inputLen numMul) (r : flp.Challenge) (queries : List (VIDPFQuery n)) :
-    ∀ (reports : List (VDAF.Report (MasticMeasurement F n inputLen) Unit)),
+    (flp : FLP F inputLen numMul) (r : flp.Challenge) (queries : List (VIDPFQuery (n + 1))) :
+    ∀ (reports : List (VDAF.Report (MasticMeasurement F (n + 1) inputLen) Unit)),
       (∀ rep ∈ reports, flp.circuit.Valid rep.measurement.weight) →
       ∀ trace ∈ (ProbComp.eval
         ((masticVDAF prg convert nodeHash proofHash flp).runBatchPrep ∅ r queries reports)).support,
@@ -834,24 +779,15 @@ private theorem mastic_runBatchPrep_support
           (sumVecLists queries.length (trace.outShares 1)) =
           masticAggFn queries (reports.map VDAF.Report.measurement)
   | [], _, trace, hsupp => by
-      simp only [VDAF.runBatchPrep, pmf_norm] at hsupp
-      rw [PMF.mem_support_pure_iff] at hsupp
-      subst hsupp
+      supp_cases hsupp [VDAF.runBatchPrep]
       refine ⟨rfl, ?_⟩
       simp only [masticAggFn, sumVecLists, List.map_nil, List.foldr_nil]
       simpa only [List.length_replicate] using
         addVecList_zero_right (List.replicate queries.length (0 : Fin inputLen → F))
   | rep :: rest, hvalid, trace, hsupp => by
-      have hrep : flp.circuit.Valid rep.measurement.weight := hvalid rep List.mem_cons_self
-      have hrest : ∀ r' ∈ rest, flp.circuit.Valid r'.measurement.weight :=
-        fun r' hr' => hvalid r' (List.mem_cons_of_mem rep hr')
-      simp only [VDAF.runBatchPrep, pmf_norm] at hsupp
-      rw [PMF.mem_support_bind_iff] at hsupp
-      rcases hsupp with ⟨sh, hsh, hsupp⟩
-      rw [PMF.mem_support_bind_iff] at hsupp
-      rcases hsupp with ⟨tail, htail, hsupp⟩
-      rw [PMF.mem_support_pure_iff] at hsupp
-      subst hsupp
+      have hrep := hvalid rep List.mem_cons_self
+      have hrest := fun r' hr' => hvalid r' (List.mem_cons_of_mem rep hr')
+      supp_cases hsupp [VDAF.runBatchPrep] with ⟨sh, hsh, tail, htail, rfl⟩
       have ⟨o₀, o₁, ho₀, ho₁, hadd⟩ :=
         mastic_shard_support_valid prg convert nodeHash proofHash flp r queries hrep hsh
       have ⟨haccT, hsumT⟩ :=
@@ -860,17 +796,14 @@ private theorem mastic_runBatchPrep_support
       have hall : ((masticVDAF prg convert nodeHash proofHash flp).runPrep r queries ()
           sh.publicShare sh.inputShares).allAccepted = true := by
         simp only [VDAF.PrepTranscript.allAccepted, decide_eq_true_eq]
-        intro j
-        fin_cases j
-        · simp [ho₀]
-        · simp [ho₁]
+        intro j; fin_cases j <;> simp [ho₀, ho₁]
       have hnonce : rep.nonce = () := rfl
-      refine ⟨by simp only [hnonce, hall, haccT, Bool.and_self], ?_⟩
       have hfold : ∀ a b c d : List (Fin inputLen → F),
           addVecList (addVecList a b) (addVecList c d) =
             addVecList (addVecList a c) (addVecList b d) := fun a b c d => by
         rw [addVecList_assoc, ← addVecList_assoc b c, addVecList_comm b c, addVecList_assoc c,
           ← addVecList_assoc]
+      refine ⟨by simp only [hnonce, hall, haccT, Bool.and_self], ?_⟩
       simp only [hnonce, ho₀, ho₁, List.map_cons, masticAggFn, sumVecLists, List.foldr_cons]
       rw [hfold, hadd]
       simpa only [masticAggFn, sumVecLists] using congrArg (addVecList _) hsumT

@@ -14,11 +14,8 @@ public import CslibFrontier.Crypto.Protocols.HPKE.BaseSecurity
 public import CslibFrontier.Init
 public import CslibFrontier.Languages.Probabilistic.BitString
 import CslibFrontier.Crypto.Game.Eval
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # DAP and Mastic VIDPF Security Games and Minimal Defensive Counterexamples
@@ -41,20 +38,24 @@ background context; locators not verified; tracking issue `#18410`):
      `info` (`dapWordInfo`) and injective AAD binding (`dapWordAAD`).
 3. **Minimal defensive missing-check counterexample theorems:**
    - **Batch-overlap privacy break (`uncheckedDAP_batchOverlap_recovers_secret_input`,
-     `uncheckedDAP_batchOverlap_advantage_one`):** omitting cross-batch disjointness lets a
-     malicious collector query two valid-sized deduplicated batches `rest` and `target :: rest`
-     differing in a single target report and recover `target.measurement` with distinguishing
-     advantage `= 1`.
+     `uncheckedDAP_batchOverlap_advantage_one`):** running actual `runDAPBatch` twice under
+     `BatchPolicy.mk minSize true false` (omitting cross-batch disjointness) lets a malicious
+     collector query two valid-sized deduplicated batches `rest` and `target :: rest` differing in
+     a single target report and recover `target.measurement` with distinguishing advantage `= 1`,
+     whereas `BatchPolicy.strict minSize` rejects the second batch when `1 ≤ minSize`.
    - **Sybil / anti-replay privacy break (`uncheckedDAP_sybilReplay_recovers_secret_input`,
-     `uncheckedDAP_sybilReplay_advantage_one`):** omitting within-batch `report_id` deduplication
-     lets a malicious leader/collector submit `List.replicate k target` (satisfying `minBatchSize`)
-     and distinguish any `m₀, m₁` with `k • m₀ ≠ k • m₁` with advantage `= 1`.
+     `uncheckedDAP_sybilReplay_advantage_one`):** running actual `runDAPBatch` under
+     `BatchPolicy.mk k false true` (omitting within-batch `report_id` deduplication) lets a
+     malicious leader/collector submit `List.replicate k target` (satisfying `minBatchSize = k`)
+     and distinguish any `m₀, m₁` with `k • m₀ ≠ k • m₁` with advantage `= 1`, whereas
+     `BatchPolicy.strict k` rejects the batch when `2 ≤ k`.
    - **Missing-AAD ciphertext splicing (`uncheckedDAP_missingAAD_splicing_attack`):** omitting
      `InputShareAad` binding lets a 1-query adversary replay `(enc*, ct*)` under a fresh
      `report_id` and recover the challenge input share with advantage `= 1`.
    - **Unchecked VIDPF off-path corruption (`uncheckedVIDPF_offPath_corruption_attack`):** omitting
-     the `H_proof` verification check lets a malicious client tamper with `seedCW` to induce a
-     nonzero off-path output while passing unchecked verification with probability `1`.
+     the `H_proof` verification check lets a malicious client tamper with `seedCW` inside a single
+     shared public share `pubBad` (`k₀Bad.pub = k₁Bad.pub`) to induce a nonzero off-path output,
+     whereas enabling `vidpfVerify` rejects `(k₀Bad, k₁Bad)`.
 
 ## Scope
 
@@ -459,49 +460,188 @@ theorem uncheckedDAP_batchOverlap_recovers_secret_input {Agg : Type} [AddCommGro
     dapIdealBatchAgg (target :: rest) - dapIdealBatchAgg rest = target.measurement := by
   simp only [dapIdealBatchAgg, List.map_cons, List.sum_cons, add_sub_cancel_right]
 
-/-- Unchecked DAP collector view releasing the pair `(agg(B₁), agg(B₂))` for two overlapping batches
-`B₁ = rest` and `B₂ = target :: rest`, even though both batches satisfy `minBatchSize ≤ length` and
-within-batch `Nodup`. -/
-@[expose] def uncheckedBatchOverlapView {Agg : Type} [AddCommGroup Agg]
+/-- Unchecked DAP collector view running two sequential `runDAPBatch` calls on the uploaded report
+pool `⟨targetMeta, secretInput⟩ :: rest` with `enforceAntiReplay := true` and
+`enforceDisjointBatches := false`, querying overlapping batches `B₁ = rest` and
+`B₂ = target :: rest`. -/
+@[expose] def uncheckedBatchOverlapView
+    {Agg AggParam VerifyKey PublicShare InputShare
+      PrepState PrepShare PrepMessage OutShare AggShare : Type}
+    (v : VDAF 2 Agg AggParam VerifyKey (List Byte) PublicShare InputShare
+      PrepState PrepShare PrepMessage OutShare AggShare Agg)
+    (minSize : ℕ) (aggParam : AggParam)
     (targetMeta : ReportMetadata) (secretInput : Agg) (rest : List (DAPClientInput Agg)) :
-    ProbComp (Agg × Agg) :=
-  pure (dapIdealBatchAgg rest, dapIdealBatchAgg (⟨targetMeta, secretInput⟩ :: rest))
+    ProbComp (Option (Agg × Agg)) := do
+  let policy : BatchPolicy := ⟨minSize, true, false⟩
+  let inputs := ⟨targetMeta, secretInput⟩ :: rest
+  let b₁Ids := rest.map fun r => r.metadata.reportId
+  let b₂Ids := targetMeta.reportId :: b₁Ids
+  match ← runDAPBatch v policy AggregatorState.empty (.selected b₁Ids) aggParam inputs with
+  | none => pure none
+  | some (agg₁, st₁) =>
+      match ← runDAPBatch v policy st₁ (.selected b₂Ids) aggParam inputs with
+      | none => pure none
+      | some (agg₂, _) => pure (some (agg₁, agg₂))
+
+private lemma filter_selected_rest {Agg : Type} (target : DAPClientInput Agg)
+    (rest : List (DAPClientInput Agg))
+    (hfresh : target.metadata.reportId ∉ rest.map fun r => r.metadata.reportId) :
+    let b₁Ids := rest.map fun r => r.metadata.reportId
+    ((target :: rest).filter fun inp =>
+      (BatchSelector.selected b₁Ids).matches inp.metadata) = rest := by
+  intro b₁Ids
+  have hnot : b₁Ids.contains target.metadata.reportId = false :=
+    Bool.eq_false_iff.mpr fun h => hfresh (List.contains_iff_mem.mp h)
+  rw [List.filter_cons, BatchSelector.matches_selected, hnot]
+  exact List.filter_eq_self.mpr fun r hr =>
+    List.contains_iff_mem.mpr (List.mem_map.mpr ⟨r, hr, rfl⟩)
+
+private lemma filter_selected_cons_rest {Agg : Type} (target : DAPClientInput Agg)
+    (rest : List (DAPClientInput Agg)) :
+    let b₂Ids := target.metadata.reportId :: rest.map fun r => r.metadata.reportId
+    ((target :: rest).filter fun inp =>
+      (BatchSelector.selected b₂Ids).matches inp.metadata) = target :: rest := by
+  intro b₂Ids
+  refine List.filter_eq_self.mpr fun r hr => ?_
+  rw [BatchSelector.matches_selected, List.contains_iff_mem]
+  rcases List.mem_cons.mp hr with rfl | hr'
+  · exact List.mem_cons_self
+  · exact List.mem_cons_of_mem _ (List.mem_map.mpr ⟨r, hr', rfl⟩)
+
+private lemma eval_uncheckedBatchOverlapView {Agg AggParam VerifyKey PublicShare InputShare
+      PrepState PrepShare PrepMessage OutShare AggShare : Type} [AddCommGroup Agg]
+    {v : VDAF 2 Agg AggParam VerifyKey (List Byte) PublicShare InputShare
+      PrepState PrepShare PrepMessage OutShare AggShare Agg}
+    {valid : AggParam → Agg → Prop}
+    (hcorr : v.IsCorrect valid (fun _ ms => ms.sum))
+    (minSize : ℕ) (aggParam : AggParam) (rest : List (DAPClientInput Agg))
+    (targetMeta : ReportMetadata) (m : Agg)
+    (hsize : minSize ≤ rest.length)
+    (hnodup : (rest.map fun r => r.metadata.reportId).Nodup)
+    (hfresh : targetMeta.reportId ∉ rest.map fun r => r.metadata.reportId)
+    (hvalidRest : ∀ r ∈ rest, valid aggParam r.measurement)
+    (hvalidM : valid aggParam m) :
+    ProbComp.eval (uncheckedBatchOverlapView v minSize aggParam targetMeta m rest) =
+      PMF.pure (some (dapIdealBatchAgg rest, dapIdealBatchAgg (⟨targetMeta, m⟩ :: rest))) := by
+  let policy : BatchPolicy := ⟨minSize, true, false⟩
+  let inputs : List (DAPClientInput Agg) := ⟨targetMeta, m⟩ :: rest
+  let b₁Ids := rest.map fun r => r.metadata.reportId
+  let b₂Ids := targetMeta.reportId :: b₁Ids
+  let st₁ : AggregatorState := ⟨[], [b₁Ids]⟩
+  let st₂ : AggregatorState := ⟨[], [b₂Ids, b₁Ids]⟩
+  have hfilt₁ : (inputs.filter fun inp => (BatchSelector.selected b₁Ids).matches inp.metadata) =
+      rest := filter_selected_rest ⟨targetMeta, m⟩ rest hfresh
+  have hfilt₂ : (inputs.filter fun inp => (BatchSelector.selected b₂Ids).matches inp.metadata) =
+      inputs := filter_selected_cons_rest ⟨targetMeta, m⟩ rest
+  have hacc₁ : AggregatorState.empty.acceptBatch policy b₁Ids = some st₁ := by
+    simp only [AggregatorState.acceptBatch, AggregatorState.empty, policy, Bool.not_true,
+      Bool.not_false, Bool.false_or, Bool.true_or, b₁Ids, List.length_map, hsize, hnodup,
+      decide_true, Bool.and_self, ↓reduceIte, st₁]
+  have hacc₂ : st₁.acceptBatch policy b₂Ids = some st₂ := by
+    have hsize₂ : minSize ≤ b₂Ids.length := by
+      simp only [b₂Ids, b₁Ids, List.length_cons, List.length_map]; omega
+    have hnodup₂ : b₂Ids.Nodup := List.nodup_cons.mpr ⟨hfresh, hnodup⟩
+    simp only [AggregatorState.acceptBatch, policy, Bool.not_true, Bool.not_false, Bool.false_or,
+      Bool.true_or, hsize₂, hnodup₂, decide_true, Bool.and_self, ↓reduceIte, st₁, st₂]
+  have hrun₁ := dap_batch_correct hcorr policy AggregatorState.empty st₁ (.selected b₁Ids) aggParam
+    inputs (by rw [hfilt₁]; exact hacc₁) (fun inp hinp hm =>
+      hvalidRest inp (hfilt₁ ▸ List.mem_filter.mpr ⟨hinp, hm⟩))
+  have hrun₂ := dap_batch_correct hcorr policy st₁ st₂ (.selected b₂Ids) aggParam inputs
+    (by rw [hfilt₂]; exact hacc₂) (fun inp hinp _ =>
+      (List.mem_cons.mp hinp).elim (fun h => h ▸ hvalidM) (hvalidRest inp))
+  rw [hfilt₁] at hrun₁
+  rw [hfilt₂] at hrun₂
+  dsimp only [uncheckedBatchOverlapView, dapIdealBatchAgg]
+  change ProbComp.eval (runDAPBatch v policy AggregatorState.empty (.selected b₁Ids) aggParam
+      inputs >>= fun o => match o with
+        | none => pure none
+        | some (agg₁, st₁) =>
+            runDAPBatch v policy st₁ (.selected b₂Ids) aggParam inputs >>= fun o₂ =>
+              match o₂ with | none => pure none | some (agg₂, _) => pure (some (agg₁, agg₂))) = _
+  rw [ProbComp.eval_bind, hrun₁, PMF.pure_bind, ProbComp.eval_bind, hrun₂, PMF.pure_bind,
+    ProbComp.eval_pure]
 
 /-- **Minimal Defensive Batch-Overlap Privacy-Break Counterexample (Advantage = 1):**
-for any additive group `Agg`, any minimum batch size `minSize`, any background batch `rest` with
-`minSize ≤ rest.length` and distinct `reportId`s, any fresh `targetMeta`, and ANY two distinct
-secret inputs `m₀ ≠ m₁`, there exists a deterministic collector distinguisher `D` achieving exact
-distinguishing advantage `1` when cross-batch disjointness is omitted—even though both queried
-batches satisfy `BatchPolicy` size and within-batch `Nodup` checks. -/
-theorem uncheckedDAP_batchOverlap_advantage_one {Agg : Type} [AddCommGroup Agg]
-    (minSize : ℕ) (rest : List (DAPClientInput Agg)) (targetMeta : ReportMetadata)
+for any correct additive 2-aggregator VDAF `v`, any minimum batch size `minSize ≥ 1`, any valid
+background batch `rest` with `minSize ≤ rest.length` and distinct `reportId`s, any fresh
+`targetMeta`, and any two distinct valid secret inputs `m₀ ≠ m₁`:
+1. `BatchPolicy.strict minSize` rejects the second overlapping batch `b₂Ids` (`acceptBatch = none`).
+2. When `enforceDisjointBatches := false` (`uncheckedBatchOverlapView`, running actual
+   `runDAPBatch` twice), there exists a deterministic collector distinguisher `D` achieving exact
+   distinguishing advantage `1` even though both queried batches satisfy size and within-batch
+   `Nodup` checks. -/
+theorem uncheckedDAP_batchOverlap_advantage_one
+    {Agg AggParam VerifyKey PublicShare InputShare
+      PrepState PrepShare PrepMessage OutShare AggShare : Type} [AddCommGroup Agg]
+    (v : VDAF 2 Agg AggParam VerifyKey (List Byte) PublicShare InputShare
+      PrepState PrepShare PrepMessage OutShare AggShare Agg)
+    {valid : AggParam → Agg → Prop}
+    (hcorr : v.IsCorrect valid (fun _ ms => ms.sum))
+    (minSize : ℕ) (hmin : 1 ≤ minSize) (aggParam : AggParam)
+    (rest : List (DAPClientInput Agg)) (targetMeta : ReportMetadata)
     (hsize : minSize ≤ rest.length)
-    (hnodup : (rest.map (fun r => r.metadata.reportId)).Nodup)
-    (hfresh : targetMeta.reportId ∉ rest.map (fun r => r.metadata.reportId))
-    {m₀ m₁ : Agg} (hne : m₀ ≠ m₁) :
-    let b₁Ids := rest.map (fun r => r.metadata.reportId)
+    (hnodup : (rest.map fun r => r.metadata.reportId).Nodup)
+    (hfresh : targetMeta.reportId ∉ rest.map fun r => r.metadata.reportId)
+    (hvalidRest : ∀ r ∈ rest, valid aggParam r.measurement)
+    {m₀ m₁ : Agg} (hvalid₀ : valid aggParam m₀) (hvalid₁ : valid aggParam m₁) (hne : m₀ ≠ m₁) :
+    let b₁Ids := rest.map fun r => r.metadata.reportId
     let b₂Ids := targetMeta.reportId :: b₁Ids
-    minSize ≤ b₁Ids.length ∧ b₁Ids.Nodup ∧ minSize ≤ b₂Ids.length ∧ b₂Ids.Nodup ∧
-    ∃ D : Agg × Agg → ProbComp Bool,
+    (⟨[], [b₁Ids]⟩ : AggregatorState).acceptBatch (BatchPolicy.strict minSize) b₂Ids = none ∧
+    ∃ D : Option (Agg × Agg) → ProbComp Bool,
       Game.advantage
-        (ProbComp.eval (uncheckedBatchOverlapView targetMeta m₀ rest >>= D))
-        (ProbComp.eval (uncheckedBatchOverlapView targetMeta m₁ rest >>= D)) = 1 := by
+        (ProbComp.eval (uncheckedBatchOverlapView v minSize aggParam targetMeta m₀ rest >>= D))
+        (ProbComp.eval (uncheckedBatchOverlapView v minSize aggParam targetMeta m₁ rest >>= D)) =
+          1 := by
   classical
-  refine ⟨by simpa using hsize, hnodup, by simp; omega, List.nodup_cons.mpr ⟨hfresh, hnodup⟩,
-    fun p => pure (decide (p.2 - p.1 = m₁)), ?_⟩
+  dsimp only
+  have hstrictReject :
+      (⟨[], [rest.map fun r => r.metadata.reportId]⟩ : AggregatorState).acceptBatch
+        (BatchPolicy.strict minSize)
+        (targetMeta.reportId :: rest.map fun r => r.metadata.reportId) = none := by
+    by_cases hacc :
+        (⟨[], [rest.map fun r => r.metadata.reportId]⟩ : AggregatorState).acceptBatch
+          (BatchPolicy.strict minSize)
+          (targetMeta.reportId :: rest.map fun r => r.metadata.reportId) = none
+    · exact hacc
+    · obtain ⟨st', hst'⟩ := Option.ne_none_iff_exists'.mp hacc
+      have hdisj := (acceptBatch_implies_valid hst').2.2
+        (rest.map fun r => r.metadata.reportId) List.mem_cons_self
+      cases rest with
+      | nil => simp only [List.length_nil] at hsize; omega
+      | cons r₀ rs =>
+        have hr₀ : r₀.metadata.reportId ∈ (r₀ :: rs).map fun r => r.metadata.reportId :=
+          List.mem_cons_self
+        exact absurd hr₀ (hdisj (List.mem_cons_of_mem _ hr₀))
+  refine ⟨hstrictReject,
+    fun o => pure (match o with | some p => decide (p.2 - p.1 = m₁) | none => false), ?_⟩
+  rw [ProbComp.eval_bind, ProbComp.eval_bind,
+    eval_uncheckedBatchOverlapView hcorr minSize aggParam rest targetMeta m₀
+      hsize hnodup hfresh hvalidRest hvalid₀,
+    eval_uncheckedBatchOverlapView hcorr minSize aggParam rest targetMeta m₁
+      hsize hnodup hfresh hvalidRest hvalid₁]
   have h0 : dapIdealBatchAgg (⟨targetMeta, m₀⟩ :: rest) - dapIdealBatchAgg rest = m₀ :=
     uncheckedDAP_batchOverlap_recovers_secret_input ⟨targetMeta, m₀⟩ rest
   have h1 : dapIdealBatchAgg (⟨targetMeta, m₁⟩ :: rest) - dapIdealBatchAgg rest = m₁ :=
     uncheckedDAP_batchOverlap_recovers_secret_input ⟨targetMeta, m₁⟩ rest
-  have hne' : decide (m₀ = m₁) = false := decide_eq_false hne
-  simp only [uncheckedBatchOverlapView, pmf_norm, h0, h1, hne', decide_true]
+  simp only [PMF.pure_bind, ProbComp.eval_pure, h0, h1, decide_eq_false hne, decide_true]
   rw [Game.advantage_comm, Game.advantage_pure_false, Game.succProbability_pure_true]
 
-/-- Unchecked DAP collector view when per-report `report_id` anti-replay is omitted: a malicious
-leader/collector replays a single target report `k` times into one batch of size `k`. -/
-@[expose] def uncheckedSybilReplayView {Agg : Type} [AddCommGroup Agg]
-    (k : ℕ) (targetMeta : ReportMetadata) (secretInput : Agg) : ProbComp Agg :=
-  pure (dapIdealBatchAgg (List.replicate k ⟨targetMeta, secretInput⟩))
+/-- Unchecked DAP collector view running `runDAPBatch` with `enforceAntiReplay := false` and
+`enforceDisjointBatches := true` when a malicious leader/collector replays a single target report
+`k` times into one batch of size `k`. -/
+@[expose] def uncheckedSybilReplayView
+    {Agg AggParam VerifyKey PublicShare InputShare
+      PrepState PrepShare PrepMessage OutShare AggShare : Type}
+    (v : VDAF 2 Agg AggParam VerifyKey (List Byte) PublicShare InputShare
+      PrepState PrepShare PrepMessage OutShare AggShare Agg)
+    (k : ℕ) (aggParam : AggParam)
+    (targetMeta : ReportMetadata) (secretInput : Agg) : ProbComp (Option Agg) := do
+  let policy : BatchPolicy := ⟨k, false, true⟩
+  let replayed := List.replicate k (⟨targetMeta, secretInput⟩ : DAPClientInput Agg)
+  match ← runDAPBatch v policy AggregatorState.empty
+      (.selected [targetMeta.reportId]) aggParam replayed with
+  | none => pure none
+  | some (agg, _) => pure (some agg)
 
 /-- **Minimal Defensive Sybil / Anti-Replay Counterexample (Exact Scaling):**
 replaying `target` `k` times into one unchecked batch yields aggregate `k • target.measurement`. -/
@@ -510,24 +650,87 @@ theorem uncheckedDAP_sybilReplay_recovers_secret_input {Agg : Type} [AddCommGrou
     dapIdealBatchAgg (List.replicate k target) = k • target.measurement := by
   simp only [dapIdealBatchAgg, List.map_replicate, List.sum_replicate]
 
+private lemma eval_uncheckedSybilReplayView {Agg AggParam VerifyKey PublicShare InputShare
+      PrepState PrepShare PrepMessage OutShare AggShare : Type} [AddCommGroup Agg]
+    {v : VDAF 2 Agg AggParam VerifyKey (List Byte) PublicShare InputShare
+      PrepState PrepShare PrepMessage OutShare AggShare Agg}
+    {valid : AggParam → Agg → Prop}
+    (hcorr : v.IsCorrect valid (fun _ ms => ms.sum))
+    (k : ℕ) (aggParam : AggParam) (targetMeta : ReportMetadata) (m : Agg)
+    (hvalidM : valid aggParam m) :
+    ProbComp.eval (uncheckedSybilReplayView v k aggParam targetMeta m) =
+      PMF.pure (some (k • m)) := by
+  let policy : BatchPolicy := ⟨k, false, true⟩
+  let replayed := List.replicate k (⟨targetMeta, m⟩ : DAPClientInput Agg)
+  let ids := List.replicate k targetMeta.reportId
+  let st' : AggregatorState := ⟨[], [ids]⟩
+  have hfilt : (replayed.filter fun inp =>
+      (BatchSelector.selected [targetMeta.reportId]).matches inp.metadata) = replayed := by
+    refine List.filter_eq_self.mpr fun inp hinp => ?_
+    obtain ⟨_, rfl⟩ := List.mem_replicate.mp hinp
+    simp only [BatchSelector.matches_selected, List.contains_iff_mem, List.mem_singleton]
+  have hmap : (replayed.map fun inp => inp.metadata.reportId) = ids := List.map_replicate
+  have hacc : AggregatorState.empty.acceptBatch policy ids = some st' := by
+    simp only [AggregatorState.acceptBatch, AggregatorState.empty,
+      AggregatorState.isDisjointFromCollected, List.all_nil, policy, Bool.not_false, Bool.not_true,
+      Bool.true_or, Bool.false_or, Bool.and_true, decide_eq_true_eq, ids, List.length_replicate,
+      le_refl, ↓reduceIte, st']
+  have hrun : ProbComp.eval (runDAPBatch v policy AggregatorState.empty
+      (.selected [targetMeta.reportId]) aggParam replayed) =
+      PMF.pure (some (k • m, st')) := by
+    have h := dap_batch_correct hcorr policy AggregatorState.empty st'
+      (.selected [targetMeta.reportId]) aggParam replayed
+      (by rw [hfilt, hmap]; exact hacc)
+      (fun inp hinp _ => by
+        obtain ⟨_, rfl⟩ := List.mem_replicate.mp hinp
+        exact hvalidM)
+    simpa only [hfilt, replayed, List.map_replicate, List.sum_replicate] using h
+  dsimp only [uncheckedSybilReplayView]
+  change ProbComp.eval (runDAPBatch v policy AggregatorState.empty
+      (.selected [targetMeta.reportId]) aggParam replayed >>= fun o =>
+        match o with | none => pure none | some (agg, _) => pure (some agg)) = _
+  rw [ProbComp.eval_bind, hrun, PMF.pure_bind, ProbComp.eval_pure]
+
 /-- **Minimal Defensive Sybil / Anti-Replay Privacy-Break Counterexample (Advantage = 1):**
-omitting `report_id` deduplication lets a malicious leader/collector satisfy `minBatchSize = k`
-with a single target report replayed `k` times, distinguishing any two secret inputs `m₀, m₁` with
-`k • m₀ ≠ k • m₁` with exact advantage `1`. -/
-theorem uncheckedDAP_sybilReplay_advantage_one {Agg : Type} [AddCommGroup Agg]
-    (k : ℕ) (targetMeta : ReportMetadata) {m₀ m₁ : Agg} (hne : k • m₀ ≠ k • m₁) :
-    (List.replicate k (⟨targetMeta, m₀⟩ : DAPClientInput Agg)).length = k ∧
-    ∃ D : Agg → ProbComp Bool,
+for any correct additive 2-aggregator VDAF `v`, any `k ≥ 2`, any `targetMeta`, and any two valid
+secret inputs `m₀, m₁` with `k • m₀ ≠ k • m₁`:
+1. `BatchPolicy.strict k` rejects the replayed batch (`acceptBatch = none`).
+2. When `enforceAntiReplay := false` (`uncheckedSybilReplayView`, running actual `runDAPBatch`),
+   replaying the single target report `k` times satisfies `minBatchSize = k` and yields a
+   deterministic distinguisher `D` achieving exact advantage `1`. -/
+theorem uncheckedDAP_sybilReplay_advantage_one
+    {Agg AggParam VerifyKey PublicShare InputShare
+      PrepState PrepShare PrepMessage OutShare AggShare : Type} [AddCommGroup Agg]
+    (v : VDAF 2 Agg AggParam VerifyKey (List Byte) PublicShare InputShare
+      PrepState PrepShare PrepMessage OutShare AggShare Agg)
+    {valid : AggParam → Agg → Prop}
+    (hcorr : v.IsCorrect valid (fun _ ms => ms.sum))
+    (k : ℕ) (hk : 2 ≤ k) (aggParam : AggParam) (targetMeta : ReportMetadata)
+    {m₀ m₁ : Agg} (hvalid₀ : valid aggParam m₀) (hvalid₁ : valid aggParam m₁)
+    (hne : k • m₀ ≠ k • m₁) :
+    AggregatorState.empty.acceptBatch (BatchPolicy.strict k)
+      (List.replicate k targetMeta.reportId) = none ∧
+    ∃ D : Option Agg → ProbComp Bool,
       Game.advantage
-        (ProbComp.eval (uncheckedSybilReplayView k targetMeta m₀ >>= D))
-        (ProbComp.eval (uncheckedSybilReplayView k targetMeta m₁ >>= D)) = 1 := by
+        (ProbComp.eval (uncheckedSybilReplayView v k aggParam targetMeta m₀ >>= D))
+        (ProbComp.eval (uncheckedSybilReplayView v k aggParam targetMeta m₁ >>= D)) = 1 := by
   classical
-  refine ⟨List.length_replicate, fun a => pure (decide (a = k • m₁)), ?_⟩
-  have h0 : dapIdealBatchAgg (List.replicate k ⟨targetMeta, m₀⟩) = k • m₀ :=
-    uncheckedDAP_sybilReplay_recovers_secret_input k ⟨targetMeta, m₀⟩
-  have h1 : dapIdealBatchAgg (List.replicate k ⟨targetMeta, m₁⟩) = k • m₁ :=
-    uncheckedDAP_sybilReplay_recovers_secret_input k ⟨targetMeta, m₁⟩
-  simp only [uncheckedSybilReplayView, pmf_norm, h0, h1, decide_eq_false hne, decide_true]
+  have hstrictReject : AggregatorState.empty.acceptBatch (BatchPolicy.strict k)
+      (List.replicate k targetMeta.reportId) = none := by
+    by_cases hacc : AggregatorState.empty.acceptBatch (BatchPolicy.strict k)
+        (List.replicate k targetMeta.reportId) = none
+    · exact hacc
+    · obtain ⟨st', hst'⟩ := Option.ne_none_iff_exists'.mp hacc
+      have hnodup := (acceptBatch_implies_valid hst').2.1
+      obtain ⟨j, rfl⟩ := Nat.exists_eq_add_of_le hk
+      simp only [Nat.add_comm 2 j, List.replicate_succ, List.nodup_cons, List.mem_cons, true_or,
+        not_true_eq_false, false_and] at hnodup
+  refine ⟨hstrictReject, fun o => pure (decide (o = some (k • m₁))), ?_⟩
+  rw [ProbComp.eval_bind, ProbComp.eval_bind,
+    eval_uncheckedSybilReplayView hcorr k aggParam targetMeta m₀ hvalid₀,
+    eval_uncheckedSybilReplayView hcorr k aggParam targetMeta m₁ hvalid₁]
+  have hneOpt : (some (k • m₀) : Option Agg) ≠ some (k • m₁) := fun h => hne (Option.some.inj h)
+  simp only [PMF.pure_bind, ProbComp.eval_pure, decide_eq_false hneOpt, decide_true]
   rw [Game.advantage_comm, Game.advantage_pure_false, Game.succProbability_pure_true]
 
 /-- **Minimal Defensive Missing-AAD Splicing Counterexample (Advantage = 1):**
@@ -590,56 +793,75 @@ theorem uncheckedDAP_missingAAD_splicing_attack
   rw [Game.advantage_comm, Game.advantage_pure_false, Game.succProbability_pure_true]
 
 /-- **Minimal Defensive Unchecked-VIDPF Off-Path Corruption Counterexample:**
-if the `H_proof` verification check is omitted, a malicious client can alter Server `1`'s level-`0`
-`seedCW` (producing distinct seeds at an off-path query `x` with `x 0 ≠ α 0`) so that the off-path
-additive output `eval₀(x) + eval₁(x)` is nonzero whenever `convert` distinguishes the tampered
-`outPad` from the honest `outPad`. -/
-theorem uncheckedVIDPF_offPath_corruption_attack {κ n ν : ℕ} {Out : Type} [AddCommGroup Out]
+if the `H_proof` verification check is omitted, a malicious client can alter level-`0`'s `seedCW`
+inside a **single shared public share** `pubBad` delivered to both servers (`k₀Bad.pub = k₁Bad.pub`)
+so that:
+1. At any off-path query `x` with `x 0 ≠ α 0`, Server `0`'s level-`0` state is unchanged (since its
+   initial control bit is `false`) while Server `1`'s seed is shifted, yielding a nonzero off-path
+   additive output `eval₀(x) + eval₁(x) ≠ 0` whenever `convert` distinguishes the two `outPad`s.
+2. When `vidpfVerify` is enabled, it rejects `(k₀Bad, k₁Bad)` on `[⟨0, x⟩]` whenever `proofHash`
+   does not collide on the resulting honest vs. tampered node proofs. -/
+theorem uncheckedVIDPF_offPath_corruption_attack {κ n ν : ℕ} {Out Tag : Type}
+    [AddCommGroup Out] [DecidableEq Tag]
     (prg : VIDPFPRG κ) (convert : BitString κ → Out) (nodeHash : VIDPFNodeHash κ ν)
+    (proofHash : List (BitString ν) → Tag)
     (s₀ s₁ : BitString κ) (α x : Fin (n + 1) → Bool) (β : Fin (n + 1) → Out)
     (hdiff : x 0 ≠ α 0) (δ : BitString κ)
     (htampered :
       let (k₀, _) := vidpfGenOfSeeds prg convert nodeHash s₀ s₁ α β
       let stHon := vidpfEvalNode prg false k₀ x 0
       let cw0 := (k₀.pub.levels 0).dpfCW
-      let cwBad : DPFCW κ := { cw0 with seedCW := cw0.seedCW + δ }
-      let stBad := dpfStep prg.tree ⟨s₁, true⟩ cwBad (x 0)
-      convert (prg.outPad stHon.seed) ≠ convert (prg.outPad stBad.seed)) :
+      let stBad := dpfStep prg.tree ⟨s₁, true⟩ { cw0 with seedCW := cw0.seedCW + δ } (x 0)
+      convert (prg.outPad stHon.seed) ≠ convert (prg.outPad stBad.seed))
+    (hTagNe :
+      let (k₀, _) := vidpfGenOfSeeds prg convert nodeHash s₀ s₁ α β
+      let stHon := vidpfEvalNode prg false k₀ x 0
+      let cw0 := (k₀.pub.levels 0).dpfCW
+      let stBad := dpfStep prg.tree ⟨s₁, true⟩ { cw0 with seedCW := cw0.seedCW + δ } (x 0)
+      let π : DPFNode κ → BitString ν := fun st =>
+        let h := nodeHash (vidpfPrefixBits x 0) (prg.outPad st.seed) (prg.proofPad st.seed)
+        if st.ctrl then h + (k₀.pub.levels 0).proofCW else h
+      proofHash [π stHon] ≠ proofHash [π stBad]) :
     let (k₀, k₁) := vidpfGenOfSeeds prg convert nodeHash s₀ s₁ α β
     let levelsBad : Fin (n + 1) → VIDPFLevelCW κ Out ν := fun i =>
       if i = 0 then
-        { k₁.pub.levels 0 with
-          dpfCW := { (k₁.pub.levels 0).dpfCW with
-            seedCW := (k₁.pub.levels 0).dpfCW.seedCW + δ } }
-      else k₁.pub.levels i
-    let k₁Bad : VIDPFKey κ (n + 1) Out ν := ⟨k₁.initSeed, ⟨levelsBad⟩⟩
-    vidpfEvalLevel prg convert false k₀ x 0 + vidpfEvalLevel prg convert true k₁Bad x 0 ≠ 0 := by
+        { k₀.pub.levels 0 with
+          dpfCW := { (k₀.pub.levels 0).dpfCW with
+            seedCW := (k₀.pub.levels 0).dpfCW.seedCW + δ } }
+      else k₀.pub.levels i
+    let pubBad : VIDPFPublicShare κ (n + 1) Out ν := ⟨levelsBad⟩
+    let k₀Bad : VIDPFKey κ (n + 1) Out ν := ⟨k₀.initSeed, pubBad⟩
+    let k₁Bad : VIDPFKey κ (n + 1) Out ν := ⟨k₁.initSeed, pubBad⟩
+    vidpfEvalLevel prg convert false k₀Bad x 0 + vidpfEvalLevel prg convert true k₁Bad x 0 ≠ 0 ∧
+      vidpfVerify prg nodeHash proofHash k₀Bad k₁Bad [⟨0, x⟩] = false := by
   dsimp only
   set k₀ := (vidpfGenOfSeeds prg convert nodeHash s₀ s₁ α β).1
   set k₁ := (vidpfGenOfSeeds prg convert nodeHash s₀ s₁ α β).2
   set cwBad : DPFCW κ :=
     { (k₀.pub.levels 0).dpfCW with seedCW := (k₀.pub.levels 0).dpfCW.seedCW + δ }
   set levelsBad : Fin (n + 1) → VIDPFLevelCW κ Out ν := fun i =>
-    if i = 0 then { k₁.pub.levels 0 with dpfCW := cwBad } else k₁.pub.levels i
-  set k₁Bad : VIDPFKey κ (n + 1) Out ν := ⟨k₁.initSeed, ⟨levelsBad⟩⟩
+    if i = 0 then { k₀.pub.levels 0 with dpfCW := cwBad } else k₀.pub.levels i
+  set pubBad : VIDPFPublicShare κ (n + 1) Out ν := ⟨levelsBad⟩
+  set k₀Bad : VIDPFKey κ (n + 1) Out ν := ⟨k₀.initSeed, pubBad⟩
+  set k₁Bad : VIDPFKey κ (n + 1) Out ν := ⟨k₁.initSeed, pubBad⟩
   have hinv := (vidpf_evalNode_invariant prg convert nodeHash s₀ s₁ α x β 0).2
     ⟨0, le_refl 0, hdiff⟩
-  have hnode0 : vidpfEvalNode prg false k₀ x 0 =
-      dpfStep prg.tree ⟨s₀, false⟩ (k₀.pub.levels 0).dpfCW (x 0) := by
-    simp only [vidpfEvalNode, Fin.val_zero, dpfEvalPrefix, VIDPFPublicShare.dpfCWs]
-    rfl
+  have hnode0Bad : vidpfEvalNode prg false k₀Bad x 0 = vidpfEvalNode prg false k₀ x 0 := by
+    simp only [vidpfEvalNode, Fin.val_zero, dpfEvalPrefix, VIDPFPublicShare.dpfCWs, k₀Bad, pubBad,
+      levelsBad, ↓reduceIte, dpfStep, dpfStepOut, Bool.false_eq_true, Bool.false_and,
+      Bool.xor_false]
   have hnode1 : vidpfEvalNode prg true k₁ x 0 =
       dpfStep prg.tree ⟨s₁, true⟩ (k₀.pub.levels 0).dpfCW (x 0) := by
     simp only [vidpfEvalNode, Fin.val_zero, dpfEvalPrefix, VIDPFPublicShare.dpfCWs]
     rfl
-  have hnodeBad : vidpfEvalNode prg true k₁Bad x 0 =
+  have hnode1Bad : vidpfEvalNode prg true k₁Bad x 0 =
       dpfStep prg.tree ⟨s₁, true⟩ cwBad (x 0) := by
-    simp only [vidpfEvalNode, Fin.val_zero, dpfEvalPrefix, VIDPFPublicShare.dpfCWs, k₁Bad,
+    simp only [vidpfEvalNode, Fin.val_zero, dpfEvalPrefix, VIDPFPublicShare.dpfCWs, k₁Bad, pubBad,
       levelsBad, ↓reduceIte]
     rfl
   have hctrlBad : (vidpfEvalNode prg true k₁Bad x 0).ctrl =
       (vidpfEvalNode prg true k₁ x 0).ctrl := by
-    rw [hnodeBad, hnode1]
+    rw [hnode1Bad, hnode1]
     simp only [dpfStep, dpfStepOut, cwBad]
     cases prg.tree s₁ with | mk pL pR =>
     cases pL with | mk sL tL =>
@@ -648,19 +870,23 @@ theorem uncheckedVIDPF_offPath_corruption_attack {κ n ν : ℕ} {Out : Type} [A
   have hctrlEq : (vidpfEvalNode prg true k₁Bad x 0).ctrl =
       (vidpfEvalNode prg false k₀ x 0).ctrl :=
     hctrlBad.trans (congrArg DPFNode.ctrl hinv.symm)
-  have houtEq : (k₁Bad.pub.levels 0).outCW = (k₀.pub.levels 0).outCW := by
-    simp only [k₁Bad, levelsBad, ↓reduceIte]
-    rfl
-  intro hzero
-  change vidpfEvalLevel prg convert false k₀ x 0 + vidpfEvalLevel prg convert true k₁Bad x 0 = 0
-    at hzero
-  rw [vidpfEvalLevel, vidpfEvalLevel, houtEq, dpfLeafShare, dpfLeafShare] at hzero
-  simp only [Bool.false_eq_true, ↓reduceIte, hctrlEq] at hzero
-  have hcancel : ∀ a b c : Out, (a + c) + -(b + c) = a - b := fun a b c => by abel
-  rw [hcancel] at hzero
-  have heq := sub_eq_zero.mp hzero
-  rw [hnodeBad] at heq
-  exact htampered heq
+  constructor
+  · intro hzero
+    change vidpfEvalLevel prg convert false k₀Bad x 0 +
+      vidpfEvalLevel prg convert true k₁Bad x 0 = 0 at hzero
+    rw [vidpfEvalLevel, vidpfEvalLevel, hnode0Bad] at hzero
+    simp only [dpfLeafShare, Bool.false_eq_true, ↓reduceIte, hctrlEq, k₀Bad, k₁Bad, pubBad,
+      levelsBad] at hzero
+    have hcancel : ∀ a b c : Out, (a + c) + -(b + c) = a - b := fun a b c => by abel
+    rw [hcancel] at hzero
+    have heq := sub_eq_zero.mp hzero
+    rw [hnode1Bad] at heq
+    exact htampered heq
+  · dsimp only [vidpfVerify]
+    rw [decide_eq_false_iff_not]
+    simp only [vidpfTreeTag, List.map_cons, List.map_nil, vidpfNodeProof, hnode0Bad, hnode1Bad,
+      k₀Bad, k₁Bad, pubBad, levelsBad, ↓reduceIte]
+    exact hTagNe
 
 /-- **Negative witness for `vidpfTreeConsistencyGame`:** when the proof hash `hProof` is constant
 (violating collision resistance), an explicit constant adversary wins `vidpfTreeConsistencyGame`
@@ -711,5 +937,37 @@ theorem dapReportConfExperiment_plaintextAead_advantage_one
       targetRole (fun _ _ => true) A true) = PMF.pure true := by
     simp [dapReportConfExperiment, E, aead, A]
   simp [Experiment.advantage, h0, h1, Game.advantage, Game.succProbability]
+
+-- Concrete non-vacuity check for `uncheckedVIDPF_offPath_corruption_attack` with a single shared
+-- tampered public share (`k₀Bad.pub = k₁Bad.pub`) and `vidpfVerify` rejection.
+private example :
+    let prg : VIDPFPRG 1 :=
+      { tree := ⟨fun s => ((s, false), (s, false))⟩, outPad := id, proofPad := id }
+    let convert : BitString 1 → ℤ := fun s => if s 0 then 1 else 0
+    let nodeHash : VIDPFNodeHash 1 1 := fun _ o _ => o
+    let proofHash : List (BitString 1) → List (BitString 1) := id
+    let s₀ : BitString 1 := fun _ => false
+    let s₁ : BitString 1 := fun _ => true
+    let α : Fin 1 → Bool := fun _ => false
+    let x : Fin 1 → Bool := fun _ => true
+    let β : Fin 1 → ℤ := fun _ => 1
+    let δ : BitString 1 := fun _ => true
+    let (k₀, k₁) := vidpfGenOfSeeds prg convert nodeHash s₀ s₁ α β
+    let levelsBad : Fin 1 → VIDPFLevelCW 1 ℤ 1 := fun i =>
+      if i = 0 then
+        { k₀.pub.levels 0 with
+          dpfCW := { (k₀.pub.levels 0).dpfCW with
+            seedCW := (k₀.pub.levels 0).dpfCW.seedCW + δ } }
+      else k₀.pub.levels i
+    let pubBad : VIDPFPublicShare 1 1 ℤ 1 := ⟨levelsBad⟩
+    let k₀Bad : VIDPFKey 1 1 ℤ 1 := ⟨k₀.initSeed, pubBad⟩
+    let k₁Bad : VIDPFKey 1 1 ℤ 1 := ⟨k₁.initSeed, pubBad⟩
+    vidpfEvalLevel prg convert false k₀Bad x 0 + vidpfEvalLevel prg convert true k₁Bad x 0 ≠ 0 ∧
+      vidpfVerify prg nodeHash proofHash k₀Bad k₁Bad [⟨0, x⟩] = false :=
+  uncheckedVIDPF_offPath_corruption_attack
+    { tree := ⟨fun s => ((s, false), (s, false))⟩, outPad := id, proofPad := id }
+    (fun s => if s 0 then 1 else 0) (fun _ o _ => o) id
+    (fun _ => false) (fun _ => true) (fun _ => false) (fun _ => true) (fun _ => 1)
+    (by decide) (fun _ => true) (by decide) (by decide)
 
 end Cslib.Crypto.Protocols.DAP

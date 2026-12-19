@@ -43,9 +43,11 @@ verified; tracking issue `#18410`):
      (`AggregatorState.acceptReport`), within-batch deduplication, minimum batch size
      (`minBatchSize`), and pairwise cross-batch disjointness (`AggregatorState.acceptBatch`,
      `BatchCollectionValid`).
-   - `runDAPBatch` composes HPKE report upload/decryption with any 2-aggregator `VDAF` (`s = 2`)
-     from `CslibFrontier.Crypto.Protocols.VDAF.Basic`, proving exact honest-run collection
-     correctness (`dap_batch_correct`).
+   - `runDAPBatch` enforces `BatchPolicy` and `AggregatorState.acceptBatch` over selected plaintext
+     client inputs and delegates sharding, preparation, aggregation, and unsharding to any
+     2-aggregator `VDAF` (`s = 2`) from `CslibFrontier.Crypto.Protocols.VDAF.Basic` (separate from
+     the byte-level HPKE upload/decryption functions `uploadReport`, `openLeaderShare`, and
+     `openHelperShare`), proving exact honest-run collection correctness (`dap_batch_correct`).
 
 ## Scope
 
@@ -220,9 +222,8 @@ private theorem ReportExtension.encode_eq_some_iff {ext : ReportExtension} {bs :
   · rintro ⟨ty, len, hty, hlen, rfl⟩
     exact ⟨ty, hty, len, hlen, rfl⟩
 
-/-- Prefix-free injectivity of `ReportExtension.encode`: matching encoded prefixes determine both
-the `ReportExtension` and any trailing suffix. -/
-theorem ReportExtension.encode_append_inj {e₁ e₂ : ReportExtension} {b₁ b₂ r₁ r₂ : List Byte}
+private theorem ReportExtension.encode_append_inj
+    {e₁ e₂ : ReportExtension} {b₁ b₂ r₁ r₂ : List Byte}
     (h₁ : e₁.encode = some b₁) (h₂ : e₂.encode = some b₂)
     (heq : b₁ ++ r₁ = b₂ ++ r₂) : e₁ = e₂ ∧ r₁ = r₂ := by
   obtain ⟨ty₁, len₁, hty₁, hlen₁, rfl⟩ := ReportExtension.encode_eq_some_iff.mp h₁
@@ -248,8 +249,7 @@ encodings. -/
       let rest ← encodeExtensions es
       return eb ++ rest
 
-/-- Prefix-free injectivity of `encodeExtensions` for equal-length extension lists. -/
-theorem encodeExtensions_append_inj :
+private theorem encodeExtensions_append_inj :
     ∀ {es₁ es₂ : List ReportExtension} {b₁ b₂ r₁ r₂ : List Byte},
       es₁.length = es₂.length →
       encodeExtensions es₁ = some b₁ →
@@ -311,9 +311,7 @@ private theorem ReportMetadata.encode_eq_some_iff {m : ReportMetadata} {bs : Lis
   · rintro ⟨t, c, e, ht, hc, he, rfl⟩
     exact ⟨t, ht, c, hc, e, he, rfl⟩
 
-/-- Prefix-free injectivity of `ReportMetadata.encode` for equal-length `reportId`s (in particular,
-16-byte DAP `ReportID`s). -/
-theorem ReportMetadata.encode_append_inj {m₁ m₂ : ReportMetadata} {b₁ b₂ r₁ r₂ : List Byte}
+private theorem ReportMetadata.encode_append_inj {m₁ m₂ : ReportMetadata} {b₁ b₂ r₁ r₂ : List Byte}
     (hidLen : m₁.reportId.length = m₂.reportId.length)
     (h₁ : m₁.encode = some b₁) (h₂ : m₂.encode = some b₂)
     (heq : b₁ ++ r₁ = b₂ ++ r₂) : m₁ = m₂ ∧ r₁ = r₂ := by

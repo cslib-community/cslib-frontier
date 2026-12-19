@@ -10,19 +10,17 @@ module
 public import CslibFrontier.Crypto.Computational.PseudorandomGenerator
 public import CslibFrontier.Crypto.Protocols.DAP.VIDPF
 public import CslibFrontier.Crypto.Protocols.MPC.DPF
-public import CslibFrontier.Crypto.Primitives.PRG.Game
 public import CslibFrontier.Probability.UniformNat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Probabilistic.CoinTape
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Foundations.Data.BitString.Neg
+import CslibFrontier.Probability.Uniform.DyadicSum
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
-import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -490,12 +488,6 @@ private instance (κ : ℕ) : Nonempty (VIDPFLevelCW κ (BitString κ) κ) :=
 private instance (κ n : ℕ) : Nonempty (VIDPFKey κ n (BitString κ) κ) :=
   ⟨⟨0, ⟨fun _ => ⟨⟨0, false, false⟩, 0, 0⟩⟩⟩⟩
 
-private theorem uniform_prod_bind {α β γ : Type} [Fintype α] [Nonempty α]
-    [Fintype β] [Nonempty β] (f : α × β → PMF γ) :
-    (PMF.uniformOfFintype (α × β)).bind f =
-      (PMF.uniformOfFintype α).bind fun a => (PMF.uniformOfFintype β).bind fun b => f (a, b) := by
-  relabel_uniform (Equiv.refl (α × β))
-
 private def shiftedTailEquivLevels (κ m : ℕ) :
     DPFCW κ × ShiftedTail κ m ≃ (Fin (m + 1) → VIDPFLevelCW κ (BitString κ) κ) where
   toFun p := Fin.cons ⟨p.1, p.2.1, p.2.2.1⟩ p.2.2.2
@@ -507,70 +499,6 @@ private def shiftedTailEquivLevels (κ m : ℕ) :
     funext i
     rcases Fin.eq_zero_or_eq_succ i with rfl | ⟨j, rfl⟩ <;> rfl
 
-private def vidpfTreeHopEquiv {κ : ℕ}
-    (prg : PRG.Generator (BitString κ) ((BitString κ × Bool) × (BitString κ × Bool)))
-    (sB : BitString κ) (tB keep : Bool) :
-    ((BitString κ × Bool) × (BitString κ × Bool)) ≃ DPFCW κ × BitString κ where
-  toFun outOther :=
-    let cw := dpfCWFromOut prg sB outOther keep
-    (cw, (dpfStepOut outOther (!tB) cw keep).seed)
-  invFun p :=
-    let cw := p.1
-    let sStep := if !tB then p.2 + cw.seedCW else p.2
-    match prg sB with
-    | ((sBL, tBL), (sBR, tBR)) =>
-      if keep then
-        ((sBL + cw.seedCW, xor tBL cw.ctrlL), (sStep, xor (xor tBR cw.ctrlR) true))
-      else
-        ((sStep, xor (xor tBL cw.ctrlL) true), (sBR + cw.seedCW, xor tBR cw.ctrlR))
-  left_inv outOther := by
-    rcases outOther with ⟨⟨uL, vL⟩, ⟨uR, vR⟩⟩
-    dsimp only [dpfCWFromOut, dpfStepOut]
-    rcases prg sB with ⟨⟨sBL, tBL⟩, ⟨sBR, tBR⟩⟩
-    cases keep <;> cases tB <;>
-      simp only [↓reduceIte, Bool.not_false, Bool.not_true, Bool.false_eq_true] <;>
-      refine Prod.ext (Prod.ext ?_ ?_) (Prod.ext ?_ ?_) <;> dsimp only <;>
-      first
-      | exact BitString.add_cancel_left _ _
-      | exact BitString.add_cancel_right _ _
-      | (cases vL <;> cases vR <;> cases tBL <;> cases tBR <;> decide)
-  right_inv p := by
-    rcases p with ⟨⟨seedCW, ctrlL, ctrlR⟩, sOther'⟩
-    dsimp only [dpfCWFromOut, dpfStepOut]
-    rcases prg sB with ⟨⟨sBL, tBL⟩, ⟨sBR, tBR⟩⟩
-    cases keep <;> cases tB <;>
-      simp only [↓reduceIte, Bool.not_false, Bool.not_true, Bool.false_eq_true] <;>
-      refine Prod.ext ?_ (by
-        first
-        | exact rfl
-        | (rw [BitString.add_cancel_left]; exact BitString.add_cancel_right _ _)) <;>
-      rw [DPFCW.mk.injEq] <;> refine ⟨?_, ?_, ?_⟩ <;>
-      first
-      | exact BitString.add_cancel_left _ _
-      | (cases tBL <;> cases tBR <;> cases ctrlL <;> cases ctrlR <;> decide)
-
-private theorem vidpfTreeHopEquiv_symm_spec {κ : ℕ}
-    (prg : PRG.Generator (BitString κ) ((BitString κ × Bool) × (BitString κ × Bool)))
-    (stB : DPFNode κ) (keep : Bool) (cw₀ : DPFCW κ) (sOther' : BitString κ) :
-    let outOther := (vidpfTreeHopEquiv prg stB.seed stB.ctrl keep).symm (cw₀, sOther')
-    dpfCWFromOut prg stB.seed outOther keep = cw₀ ∧
-      dpfStepOut outOther (!stB.ctrl) cw₀ keep = ⟨sOther', !(dpfStep prg stB cw₀ keep).ctrl⟩ := by
-  intro outOther
-  have hpair := (vidpfTreeHopEquiv prg stB.seed stB.ctrl keep).apply_symm_apply (cw₀, sOther')
-  have hcw : dpfCWFromOut prg stB.seed outOther keep = cw₀ := congrArg Prod.fst hpair
-  have hs' : (dpfStepOut outOther (!stB.ctrl) cw₀ keep).seed = sOther' := by
-    have h2 : (dpfStepOut outOther (!stB.ctrl)
-        (dpfCWFromOut prg stB.seed outOther keep) keep).seed = sOther' := congrArg Prod.snd hpair
-    rwa [hcw] at h2
-  have hctrl : (dpfStep prg stB cw₀ keep).ctrl =
-      !(dpfStepOut outOther (!stB.ctrl) cw₀ keep).ctrl := by
-    simp only [outOther, vidpfTreeHopEquiv, Equiv.coe_fn_symm_mk, dpfStep, dpfStepOut]
-    rcases prg stB.seed with ⟨⟨sBL, tBL⟩, ⟨sBR, tBR⟩⟩
-    cases keep <;> cases stB.ctrl <;>
-      simp only [↓reduceIte, Bool.not_false, Bool.not_true, Bool.false_eq_true] <;>
-      cases tBL <;> cases tBR <;> cases cw₀.ctrlL <;> cases cw₀.ctrlR <;> decide
-  exact ⟨hcw, by rw [DPFNode.mk.injEq]; exact ⟨hs', by rw [hctrl, Bool.not_not]⟩⟩
-
 private theorem uniform_outCW_proofCW {κ : ℕ} (nodeHash : VIDPFNodeHash κ κ)
     (hUnif : ∀ pref o,
       (PMF.uniformOfFintype (BitString κ)).map (nodeHash pref o) =
@@ -579,8 +507,8 @@ private theorem uniform_outCW_proofCW {κ : ℕ} (nodeHash : VIDPFNodeHash κ κ
     (PMF.uniformOfFintype (BitString κ × BitString κ)).map
         (fun p => (cOut + p.1, cProof + nodeHash pref p.1 p.2)) =
       PMF.uniformOfFintype (BitString κ × BitString κ) := by
-  rw [PMF.map, uniform_prod_bind]
-  dsimp only [Function.comp_def]
+  rw [← PMF.uniformOfFintype_prod, PMF.map]
+  simp only [pmf_norm]
   have hinner (o : BitString κ) :
       (PMF.uniformOfFintype (BitString κ)).bind
           (fun p => PMF.pure (cOut + o, cProof + nodeHash pref o p)) =
@@ -750,29 +678,19 @@ private theorem eval_vidpfShiftedStepAdv_zero_ideal
         (vidpfShiftedStepAdv prg nodeHash 0 stB pref β₀ αRest βRest D) =
       (vidpfShiftedHybrid prg nodeHash 1 stB pref β₀ αRest βRest).bind D := by
   simp only [PRG.Generator.idealExperiment, vidpfShiftedStepAdv, vidpfShiftedHybrid]
-  rw [uniform_prod_bind]
-  dsimp only
-  rw [PMF.bind_const]
-  have hmap := uniform_outCW_proofCW nodeHash hUnif pref
-    (β₀ + prg.outPad stB.seed) (nodeHash pref (prg.outPad stB.seed) (prg.proofPad stB.seed))
+  rw [← PMF.uniformOfFintype_prod]
+  simp only [pmf_norm, PMF.bind_const]
   let e0 : (BitString κ × BitString κ) ≃ ShiftedTail κ 0 :=
     { toFun := fun q => (q.1, q.2, Fin.elim0)
       invFun := fun t => (t.1, t.2.1)
       left_inv := fun _ => rfl
       right_inv := fun ⟨_, _, _⟩ => Prod.ext rfl (Prod.ext rfl (Subsingleton.elim _ _)) }
   have h2 : (PMF.uniformOfFintype (BitString κ × BitString κ)).map
-      (fun p => (β₀ + prg.outPad stB.seed + p.1,
+      (e0 ∘ fun p => (β₀ + prg.outPad stB.seed + p.1,
         nodeHash pref (prg.outPad stB.seed) (prg.proofPad stB.seed) +
-          nodeHash pref p.1 p.2, (Fin.elim0 : Fin 0 → VIDPFLevelCW κ (BitString κ) κ))) =
-      PMF.uniformOfFintype (ShiftedTail κ 0) := by
-    have hc : (fun p : BitString κ × BitString κ =>
-        (β₀ + prg.outPad stB.seed + p.1,
-         nodeHash pref (prg.outPad stB.seed) (prg.proofPad stB.seed) +
-           nodeHash pref p.1 p.2, (Fin.elim0 : Fin 0 → VIDPFLevelCW κ (BitString κ) κ))) =
-        e0 ∘ (fun p => (β₀ + prg.outPad stB.seed + p.1,
-          nodeHash pref (prg.outPad stB.seed) (prg.proofPad stB.seed) +
-            nodeHash pref p.1 p.2)) := rfl
-    rw [hc, ← PMF.map_comp, hmap, PMF.uniformOfFintype_map_equiv e0]
+          nodeHash pref p.1 p.2)) = PMF.uniformOfFintype (ShiftedTail κ 0) := by
+    rw [← PMF.map_comp, uniform_outCW_proofCW nodeHash hUnif pref]
+    relabel_uniform e0
   rw [← h2, PMF.bind_map]
   rfl
 
@@ -787,7 +705,8 @@ private theorem eval_vidpfShiftedStepAdv_succ_zero_ideal {m : ℕ}
         (vidpfShiftedStepAdv prg nodeHash 0 stB pref β₀ αRest βRest D) =
       (vidpfShiftedHybrid prg nodeHash 1 stB pref β₀ αRest βRest).bind D := by
   simp only [PRG.Generator.idealExperiment, vidpfShiftedStepAdv, Fin.cases_zero, vidpfShiftedHybrid]
-  rw [uniform_prod_bind]
+  rw [← PMF.uniformOfFintype_prod]
+  simp only [pmf_norm]
   have hstep1 :
       (PMF.uniformOfFintype ((BitString κ × Bool) × (BitString κ × Bool))).bind (fun uT =>
         (PMF.uniformOfFintype (BitString κ × BitString κ)).bind fun uOP =>
@@ -806,22 +725,17 @@ private theorem eval_vidpfShiftedStepAdv_succ_zero_ideal {m : ℕ}
           let sub := vidpfFromNext prg nodeHash stB' ⟨q.2, !stB'.ctrl⟩
             (pref ++ [αRest 0]) (βRest 0) (Fin.tail αRest) (Fin.tail βRest)
           D (pOP.1, pOP.2, Fin.cons ⟨q.1, sub.1, sub.2.1⟩ sub.2.2)) := by
-    relabel_uniform (vidpfTreeHopEquiv prg.tree stB.seed stB.ctrl (αRest 0)).symm with q
-    obtain ⟨hcw, hnode⟩ := vidpfTreeHopEquiv_symm_spec prg.tree stB (αRest 0) q.1 q.2
+    relabel_uniform (dpfHopEquiv prg.tree stB.seed stB.ctrl (αRest 0)).symm with q
+    obtain ⟨hcw, hnode⟩ := dpfHopEquiv_symm_spec prg.tree stB (αRest 0) q.1 q.2
     simp only [hcw, hnode]
     conv_lhs =>
       rw [← uniform_outCW_proofCW nodeHash hUnif pref
         (β₀ + prg.outPad stB.seed) (nodeHash pref (prg.outPad stB.seed) (prg.proofPad stB.seed)),
         PMF.bind_map]
     rfl
-  rw [hstep1]
-  rw [uniform_prod_bind]
-  simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def]
-  conv_rhs => rw [uniform_prod_bind]
-  conv_rhs =>
-    rw [PMF.bind_comm]
-    arg 2; ext cw
-    rw [PMF.bind_comm]
+  rw [hstep1, ← PMF.uniformOfFintype_prod]
+  conv_rhs => rw [← PMF.uniformOfFintype_prod]
+  pmf_swap
 
 private theorem eval_vidpfShiftedStepAdv
     (hUnif : ∀ pref o,
@@ -898,11 +812,10 @@ private theorem vidpfRootHybrid_zero_eq_real {m : ℕ} (b : Bool)
     simp only [Bool.false_eq_true, ↓reduceIte, List.nil_append] at h
     exact congrArg (fun lv => (⟨s₀, ⟨lv⟩⟩ : VIDPFKey κ (m + 1) (BitString κ) κ)) h.symm
   · simp only [↓reduceIte, Bool.not_true]
-    rw [PMF.bind_comm]
-    congr 1; funext s₁; congr 1; funext s₀
-    have h := vidpfGenLevels_eq_shifted prg nodeHash true [] ⟨s₁, true⟩ ⟨s₀, false⟩ α β
+    relabel_uniform (Equiv.prodComm (BitString κ) (BitString κ)) with p
+    have h := vidpfGenLevels_eq_shifted prg nodeHash true [] ⟨p.1, true⟩ ⟨p.2, false⟩ α β
     simp only [↓reduceIte, List.nil_append] at h
-    exact congrArg (fun lv => (⟨s₁, ⟨lv⟩⟩ : VIDPFKey κ (m + 1) (BitString κ) κ)) h.symm
+    exact congrArg (fun lv => PMF.pure (⟨p.1, ⟨lv⟩⟩ : VIDPFKey κ (m + 1) (BitString κ) κ)) h.symm
 
 private theorem vidpfRootHybrid_full_eq_uniform {m : ℕ} (b : Bool)
     (α : Fin (m + 1) → Bool) (β : Fin (m + 1) → BitString κ) :
@@ -949,19 +862,16 @@ private theorem eval_vidpfRootStepAdv {m : ℕ}
   · constructor
     · unfold vidpfRootStepAdv
       simp only [PRG.Generator.realExperiment, PRG.Generator.outputDist, vidpfFullPRG,
-        Fin.cases_zero, Fin.val_zero, vidpfRootHybrid, PMF.bind_bind, PMF.bind_map,
-        Function.comp_def]
-      rw [PMF.bind_comm]
-      rfl
+        Fin.cases_zero, Fin.val_zero, vidpfRootHybrid]
+      relabel_uniform (Equiv.prodComm (BitString κ) (BitString κ))
     · unfold vidpfRootStepAdv
       simp only [PRG.Generator.idealExperiment, Fin.cases_zero, Fin.val_zero, vidpfRootHybrid,
-        vidpfShiftedHybrid, PMF.bind_bind, PMF.bind_map, Function.comp_def]
+        vidpfShiftedHybrid, pmf_norm]
       peel_binds sB
-      rw [uniform_prod_bind]
-      dsimp only
-      simp only [PMF.bind_const]
-      relabel_uniform (vidpfTreeHopEquiv prg.tree sB b (α 0)).symm with q
-      obtain ⟨hcw, hnode⟩ := vidpfTreeHopEquiv_symm_spec prg.tree ⟨sB, b⟩ (α 0) q.1 q.2
+      rw [← PMF.uniformOfFintype_prod]
+      simp only [pmf_norm, PMF.bind_const]
+      relabel_uniform (dpfHopEquiv prg.tree sB b (α 0)).symm with q
+      obtain ⟨hcw, hnode⟩ := dpfHopEquiv_symm_spec prg.tree ⟨sB, b⟩ (α 0) q.1 q.2
       simp only [hcw, hnode]
   · constructor
     · unfold vidpfRootStepAdv
@@ -1008,79 +918,32 @@ private theorem vidpf_typed_privacy_gap {m : ℕ}
             (vidpfTypedReduction prg nodeHash b α β D))) := by
   let games : ℕ → Game := fun j => (vidpfRootHybrid prg nodeHash b α β j).bind D
   have havg := Game.succProbability_hybrid_average games (m + 2) (m + 2) le_rfl
-  have h0 : games 0 = ((ProbComp.eval (vidpfGen prg id nodeHash α β)).map
-      fun ks => if b then ks.2 else ks.1).bind D := by
-    simp only [games, vidpfRootHybrid_zero_eq_real]
-  have hfull : games (m + 2) =
-      (PMF.uniformOfFintype (VIDPFKey κ (m + 1) (BitString κ) κ)).bind D := by
-    simp only [games, vidpfRootHybrid_full_eq_uniform]
   have hreal : (vidpfFullPRG prg).realExperiment (vidpfTypedReduction prg nodeHash b α β D) =
       (PMF.uniformOfFintype (Fin (m + 2))).bind fun ω =>
         if ω.val < m + 2 then games ω.val else PMF.pure false := by
-    unfold vidpfTypedReduction
-    rw [PRG.Generator.realExperiment]
+    unfold vidpfTypedReduction; rw [PRG.Generator.realExperiment]
     peel_binds ω
     simp only [ω.isLt, ↓reduceIte, games]
     exact (eval_vidpfRootStepAdv prg nodeHash hUnif b α β D ω).1
   have hideal : PRG.Generator.idealExperiment (vidpfTypedReduction prg nodeHash b α β D) =
       (PMF.uniformOfFintype (Fin (m + 2))).bind fun ω =>
         if ω.val < m + 2 then games (ω.val + 1) else PMF.pure false := by
-    unfold vidpfTypedReduction
-    rw [PRG.Generator.idealExperiment]
+    unfold vidpfTypedReduction; rw [PRG.Generator.idealExperiment]
     peel_binds ω
     simp only [ω.isLt, ↓reduceIte, games]
     exact (eval_vidpfRootStepAdv prg nodeHash hUnif b α β D ω).2
-  rw [h0, hfull, ← hreal, ← hideal] at havg
-  exact havg
+  simpa only [games, vidpfRootHybrid_zero_eq_real, vidpfRootHybrid_full_eq_uniform,
+    ← hreal, ← hideal] using havg
 
 end TypedHybrid
 
 /-! ### 5. Exact Word-to-Typed Bridge and Public Privacy Theorems -/
 
-private theorem map_encodeDPFCW_unif (κ : ℕ) :
-    (PMF.uniformOfFintype (DPFCW κ)).map encodeDPFCW = BitString.uniformList (κ + 2) := by
-  let e : DPFCW κ ≃ BitString (κ + 2) :=
-    { toFun := fun cw => BitString.ofList (κ + 2) (encodeDPFCW cw)
-      invFun := fun u =>
-        { seedCW := BitString.ofList κ ((List.ofFn u).take κ)
-          ctrlL := (List.ofFn u).getD κ false
-          ctrlR := (List.ofFn u).getD (κ + 1) false }
-      left_inv := fun ⟨s, l, r⟩ => by
-        have hlen : (encodeDPFCW ⟨s, l, r⟩).length = κ + 2 := by simp [encodeDPFCW]
-        have hof := BitString.ofFn_ofList hlen
-        ext i
-        · dsimp only; rw [hof]
-          simp [encodeDPFCW, BitString.ofList, List.getD_eq_getElem?_getD, i.isLt]
-        · dsimp only; rw [hof]
-          simp [encodeDPFCW, List.getD_eq_getElem?_getD]
-        · dsimp only; rw [hof]
-          simp [encodeDPFCW, List.getD_eq_getElem?_getD]
-      right_inv := fun u => by
-        ext i
-        simp only [encodeDPFCW, BitString.ofList, List.getD_eq_getElem?_getD, List.getElem?_append,
-          List.length_ofFn, List.getElem?_ofFn, List.getElem?_take]
-        by_cases h1 : i.val < κ
-        · simp [h1, i.isLt]
-        · by_cases h2 : i.val = κ
-          · have hlt : κ < κ + 2 := by omega
-            simp only [h2, lt_self_iff_false, ↓reduceIte, Nat.sub_self, List.getElem?_cons_zero,
-              Option.getD_some, hlt, ↓reduceDIte]
-            exact congrArg u (Fin.ext h2.symm)
-          · have h3 : i.val = κ + 1 := by omega
-            have hlt : κ + 1 < κ + 2 := by omega
-            simp only [h3, show ¬ κ + 1 < κ by omega, ↓reduceIte, show κ + 1 - κ = 1 by omega,
-              List.getElem?_cons_succ, List.getElem?_cons_zero, Option.getD_some, hlt, ↓reduceDIte]
-            exact congrArg u (Fin.ext h3.symm) }
-  rw [BitString.uniformList]
-  relabel_uniform e with cw
-  have hlen : (encodeDPFCW cw).length = κ + 2 := by simp [encodeDPFCW]
-  exact (BitString.ofFn_ofList hlen).symm
-
 private theorem map_encodeVIDPFLevelCW_unif (κ : ℕ) :
     (PMF.uniformOfFintype (VIDPFLevelCW κ (BitString κ) κ)).map encodeVIDPFLevelCW =
       BitString.uniformList (3 * κ + 2) := by
   rw [show 3 * κ + 2 = (κ + 2) + κ + κ by omega, BitString.uniformList_add,
-    BitString.uniformList_add, ← map_encodeDPFCW_unif κ, BitString.uniformList]
+    BitString.uniformList_add, ← map_encodeDPFCW_uniform κ, BitString.uniformList]
   relabel_uniform (vidpfLevelCWEquiv κ) with lv
 
 private theorem map_encodeVIDPFKey_unif (κ n : ℕ) :
@@ -1089,8 +952,7 @@ private theorem map_encodeVIDPFKey_unif (κ n : ℕ) :
   have hflat : ∀ m : ℕ,
       (PMF.uniformOfFintype (Fin m → VIDPFLevelCW κ (BitString κ) κ)).map
           (fun lvs => (List.ofFn fun i => encodeVIDPFLevelCW (lvs i)).flatten) =
-        BitString.uniformList (m * (3 * κ + 2)) := by
-    intro m
+        BitString.uniformList (m * (3 * κ + 2)) := fun m => by
     induction m with
     | zero =>
       simp only [PMF.map, Nat.zero_mul, BitString.uniformList_zero, List.ofFn_zero,
@@ -1101,11 +963,9 @@ private theorem map_encodeVIDPFKey_unif (κ n : ℕ) :
         BitString.uniformList_add, ← map_encodeVIDPFLevelCW_unif κ, ← ih]
       let eCons : VIDPFLevelCW κ (BitString κ) κ × (Fin m → VIDPFLevelCW κ (BitString κ) κ) ≃
           (Fin (m + 1) → VIDPFLevelCW κ (BitString κ) κ) :=
-        { toFun := fun p => Fin.cons p.1 p.2
-          invFun := fun f => (f 0, Fin.tail f)
-          left_inv := fun ⟨_, _⟩ => Prod.ext rfl (funext fun _ => rfl)
-          right_inv := fun f => by
-            funext i; rcases Fin.eq_zero_or_eq_succ i with rfl | ⟨j, rfl⟩ <;> rfl }
+        ⟨fun p => Fin.cons p.1 p.2, fun f => (f 0, Fin.tail f),
+         fun ⟨_, _⟩ => Prod.ext rfl (funext fun _ => rfl),
+         fun f => funext fun i => by rcases Fin.eq_zero_or_eq_succ i with rfl | ⟨j, rfl⟩ <;> rfl⟩
       relabel_uniform eCons with p
       simp [eCons, List.ofFn_succ]
   rw [BitString.uniformList_add, ← hflat n, BitString.uniformList]
@@ -1476,23 +1336,6 @@ private theorem vidpfAdvanceShiftedWord_step {κ : ℕ} (generator : List Bool �
   rw [show 2 * κ + (i + 1) * (3 * κ + 2) = (3 * κ + 2) + (2 * κ + i * (3 * κ + 2)) by ring,
     ← List.drop_drop, List.drop_left' hchunkLen]
 
-private theorem sum_fin_dyadic_vidpf {m M : ℕ} (hle : m ≤ M) (f : Fin m → ENNReal) (c : ENNReal) :
-    ∑ j : Fin M, (if h : j.val < m then f ⟨j.val, h⟩ else c) =
-      (∑ i : Fin m, f i) + ((M - m : ℕ) : ENNReal) * c := by
-  let g : ℕ → ENNReal := fun k => if h : k < m then f ⟨k, h⟩ else c
-  calc
-    ∑ j : Fin M, (if h : j.val < m then f ⟨j.val, h⟩ else c)
-      = ∑ k ∈ Finset.range M, g k := Fin.sum_univ_eq_sum_range g M
-    _ = (∑ k ∈ Finset.range m, g k) + ∑ k ∈ Finset.Ico m M, g k :=
-        (Finset.sum_range_add_sum_Ico g hle).symm
-    _ = (∑ i : Fin m, f i) + ((M - m : ℕ) : ENNReal) * c := by
-        congr 1
-        · rw [← Fin.sum_univ_eq_sum_range g m]
-          exact Finset.sum_congr rfl fun i _ => by simp [g, i.isLt]
-        · have hc : ∀ k ∈ Finset.Ico m M, g k = c := fun k hk => by
-            simp [g, Nat.not_lt_of_ge (Finset.mem_Ico.mp hk).left]
-          rw [Finset.sum_congr rfl hc, Finset.sum_const, Nat.card_Ico, nsmul_eq_mul]
-
 section WordBridge
 
 variable {κ : ℕ} (generator : List Bool → List Bool)
@@ -1574,42 +1417,26 @@ private theorem eval_shifted_bind_eq_succ_zero {m : ℕ}
         (fun sh => f (pref ++ List.ofFn sh.1 ++ List.ofFn sh.2.1 ++
           (List.ofFn fun i : Fin (m + 1) => encodeVIDPFLevelCW (sh.2.2 i)).flatten))
         (vidpfPRGOutEquiv κ prgOut) := by
-  dsimp only
-  have hβ0Len := length_drop_take_payload βFlat hβ
+  dsimp only [vidpfShiftedStepAdv, Fin.cases_zero, Fin.val_zero]
   set keep := α.getD (start + 1) false
-  set cw := dpfCWFromOut (wordVIDPFPRG generator κ).tree stB.seed
-    (vidpfPRGOutEquiv κ prgOut).1 keep
+  set cw := dpfCWFromOut (wordVIDPFPRG generator κ).tree stB.seed (vidpfPRGOutEquiv κ prgOut).1 keep
   set nextB := dpfStep (wordVIDPFPRG generator κ).tree stB cw keep
   set nextO := dpfStepOut (vidpfPRGOutEquiv κ prgOut).1 (!stB.ctrl) cw keep
-  have hcw := vidpfCWWordFromOut_eq generator hlen stB.seed prgOut keep
   have hstB : vidpfTreeStepWordOut κ (generator (List.ofFn stB.seed)) stB.ctrl
       (encodeDPFCW cw) keep = (List.ofFn nextB.seed, nextB.ctrl) := by
     rw [ofFn_generator_eq generator hlen stB.seed]; exact vidpfTreeStepWordOut_eq _ stB.ctrl cw keep
-  have hstO : vidpfTreeStepWordOut κ (List.ofFn prgOut) (!stB.ctrl) (encodeDPFCW cw) keep =
-      (List.ofFn nextO.seed, nextO.ctrl) :=
-    vidpfTreeStepWordOut_eq prgOut (!stB.ctrl) cw keep
   have hsh := vidpfGenTailFromWord_eq_shifted (m := m) generator hlen hNode hNodeLen (start + 1)
     nextB nextO α βFlat (by omega) (by rw [hβ]; ring)
-  have htake : α.take (start + 1) ++ [α.getD (start + 1 + 0) false] = α.take (start + 2) :=
+  have htake : α.take (start + 1) ++ [keep] = α.take (start + 2) :=
     (take_add_one_eq_append_getD α (start + 1) (by omega)).symm
-  rw [hcw, hstB, hstO]
-  have hpay : vidpfLevelPayloadsWord hNode κ (α.take (start + 1))
-      ((βFlat.drop (start * κ)).take κ) (generator (List.ofFn stB.seed)) (List.ofFn prgOut) =
-      List.ofFn (BitString.ofList κ ((βFlat.drop (start * κ)).take κ) +
-        (wordVIDPFPRG generator κ).outPad stB.seed + (vidpfPRGOutEquiv κ prgOut).2.1) ++
-      List.ofFn (wordVIDPFNodeHash hNode κ (α.take (start + 1))
-          ((wordVIDPFPRG generator κ).outPad stB.seed)
-          ((wordVIDPFPRG generator κ).proofPad stB.seed) +
-        wordVIDPFNodeHash hNode κ (α.take (start + 1))
-          (vidpfPRGOutEquiv κ prgOut).2.1 (vidpfPRGOutEquiv κ prgOut).2.2) := by
-    conv_lhs => rw [← BitString.ofFn_ofList hβ0Len, ofFn_generator_eq generator hlen stB.seed]
-    rw [vidpfLevelPayloadsWord_eq hNode hNodeLen]
-    rfl
-  dsimp only [vidpfShiftedStepAdv, Fin.cases_zero, Fin.val_zero]
-  rw [hpay]
-  have h2 : start + 1 + 1 = start + 2 := by omega
-  simp only [Nat.add_zero, h2, htake, fin_tail_getD_add, fin_tail_drop_take_add, List.ofFn_succ,
-    List.flatten_cons, Fin.cons_zero, Fin.cons_succ, List.append_assoc] at hsh ⊢
+  rw [vidpfCWWordFromOut_eq generator hlen stB.seed prgOut keep, hstB,
+    vidpfTreeStepWordOut_eq prgOut (!stB.ctrl) cw keep]
+  conv_lhs =>
+    rw [← BitString.ofFn_ofList (length_drop_take_payload βFlat hβ),
+      ofFn_generator_eq generator hlen stB.seed, vidpfLevelPayloadsWord_eq hNode hNodeLen]
+  simp only [Nat.add_zero, show start + 1 + 1 = start + 2 by omega, htake, fin_tail_getD_add,
+    fin_tail_drop_take_add, List.ofFn_succ, List.flatten_cons, Fin.cons_zero, Fin.cons_succ,
+    List.append_assoc] at hsh ⊢
   rw [hsh]
   simp only [encodeVIDPFLevelCW, List.append_assoc]
   rfl
@@ -1644,14 +1471,13 @@ private theorem eval_shifted_bind_eq (prgOut : BitString (4 * κ + 2)) :
           (List.ofFn fun i : Fin m => encodeVIDPFLevelCW (sh.2.2 i)).flatten))
         (vidpfPRGOutEquiv κ prgOut)
   | 0, ω', stB, start, α, βFlat, hα, hβ, f, pref => by
-    have hω : ω' = 0 := Fin.eq_zero ω'
-    subst hω
-    have hβ0Len := length_drop_take_payload (m := 0) βFlat hβ
+    obtain rfl : ω' = 0 := Fin.eq_zero ω'
     simp only [Fin.val_zero, Nat.zero_mul, BitString.uniformList_zero, PMF.pure_bind,
       vidpfAdvanceShiftedWord, List.range_zero, List.foldl_nil, Nat.add_zero, lt_self_iff_false,
       ↓reduceIte, List.append_nil, List.ofFn_zero, List.flatten_nil, vidpfShiftedStepAdv]
-    conv_lhs => rw [← BitString.ofFn_ofList hβ0Len, ofFn_generator_eq generator hlen stB.seed]
-    rw [vidpfLevelPayloadsWord_eq hNode hNodeLen]
+    conv_lhs =>
+      rw [← BitString.ofFn_ofList (length_drop_take_payload (m := 0) βFlat hβ),
+        ofFn_generator_eq generator hlen stB.seed, vidpfLevelPayloadsWord_eq hNode hNodeLen]
     simp only [List.append_assoc]
     rfl
   | m + 1, ω', stB, start, α, βFlat, hα, hβ, f, pref => by
@@ -1667,23 +1493,21 @@ private theorem eval_shifted_bind_eq (prgOut : BitString (4 * κ + 2)) :
         exact List.drop_eq_getElem_cons hlt_start
       have htake : α.take (start + 1) ++ [α.getD (start + 1 + 0) false] = α.take (start + 2) :=
         (take_add_one_eq_append_getD α (start + 1) hlt_start).symm
-      have hUk : BitString.uniformList κ = (PMF.uniformOfFintype (BitString κ)).map List.ofFn := rfl
       simp only [Fin.val_succ, vidpfShiftedStepAdv, Fin.cases_succ]
       rw [show (ω''.val + 1) * (3 * κ + 2) = (κ + κ) + (κ + 2) + ω''.val * (3 * κ + 2) by ring,
         BitString.uniformList_add, BitString.uniformList_add, BitString.uniformList_add,
-        ← map_encodeDPFCW_unif κ, hUk]
-      simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def]
-      conv_rhs => rw [uniform_prod_bind]
-      conv_rhs => rw [uniform_prod_bind]
-      congr 1; funext o₀
-      congr 1; funext pr₀
-      congr 1; funext cw₁
+        ← map_encodeDPFCW_uniform κ, BitString.uniformList]
+      conv_rhs => rw [← PMF.uniformOfFintype_prod, ← PMF.uniformOfFintype_prod]
+      simp only [pmf_norm]
+      peel_binds o₀
+      peel_binds pr₀
+      peel_binds cw₁
       have hih := eval_shifted_bind_eq (m := m) prgOut ω''
         (dpfStep (wordVIDPFPRG generator κ).tree stB cw₁ (α.getD (start + 1) false))
         (start + 1) α βFlat (by omega) (by rw [hβ]; ring) f
         (pref ++ List.ofFn o₀ ++ List.ofFn pr₀ ++ encodeDPFCW cw₁)
       convert hih using 1
-      · congr 1; funext rest
+      · peel_binds rest
         have hadv := vidpfAdvanceShiftedWord_step generator hlen stB (α.getD (start + 1) false)
           (α.drop (start + 2)) o₀ pr₀ cw₁ rest ω''.val
         rw [hdrop]
@@ -1709,55 +1533,46 @@ private theorem eval_vidpfAssemble_eq_rootStepAdv {m : ℕ}
         (BitString.ofList (m + 1) α) (unpackVIDPFPayloads κ (m + 1) βFlat)
         (fun k => D (encodeVIDPFKey k)) ω (vidpfPRGOutEquiv κ prgOut) := by
   have hαCons : α = α.getD 0 false :: α.drop 1 := by
-    have hlt : 0 < α.length := by omega
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt, Option.getD_some]
-    simpa using List.drop_eq_getElem_cons hlt
-  have htake1 : α.take 1 = [α.getD 0 false] := by
-    conv_lhs => rw [hαCons]
-    rfl
+    have hlt0 : 0 < α.length := by omega
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt0, Option.getD_some]
+    simpa using List.drop_eq_getElem_cons hlt0
+  have htake1 : α.take 1 = [α.getD 0 false] := congrArg (List.take 1) hαCons
   rw [BitString.uniformList, PMF.bind_map]
   dsimp only [vidpfRootStepAdv, Function.comp_def]
-  congr 1; funext sB
+  peel_binds sB
   rcases Fin.eq_zero_or_eq_succ ω with rfl | ⟨ω', rfl⟩
   · simp only [Fin.val_zero, ↓reduceIte, BitString.uniformList_zero, PMF.pure_bind,
       vidpfAssembleWord, Fin.cases_zero]
-    set keep := α.getD 0 false
-    set cw₀ := dpfCWFromOut (wordVIDPFPRG generator κ).tree sB (vidpfPRGOutEquiv κ prgOut).1 keep
-    set nextB := dpfStep (wordVIDPFPRG generator κ).tree ⟨sB, b⟩ cw₀ keep
-    set nextO := dpfStepOut (vidpfPRGOutEquiv κ prgOut).1 (!b) cw₀ keep
-    have hcw := vidpfCWWordFromOut_eq generator hlen sB prgOut keep
-    have hstB : vidpfTreeStepWordOut κ (generator (List.ofFn sB)) b (encodeDPFCW cw₀) keep =
-        (List.ofFn nextB.seed, nextB.ctrl) := by
-      rw [ofFn_generator_eq generator hlen sB]; exact vidpfTreeStepWordOut_eq _ b cw₀ keep
-    have hstO : vidpfTreeStepWordOut κ (List.ofFn prgOut) (!b) (encodeDPFCW cw₀) keep =
-        (List.ofFn nextO.seed, nextO.ctrl) := vidpfTreeStepWordOut_eq prgOut (!b) cw₀ keep
+    set cw₀ := dpfCWFromOut (wordVIDPFPRG generator κ).tree sB (vidpfPRGOutEquiv κ prgOut).1
+      (α.getD 0 false)
+    set nextB := dpfStep (wordVIDPFPRG generator κ).tree ⟨sB, b⟩ cw₀ (α.getD 0 false)
+    have hstB : vidpfTreeStepWordOut κ (generator (List.ofFn sB)) b (encodeDPFCW cw₀)
+        (α.getD 0 false) = (List.ofFn nextB.seed, nextB.ctrl) :=
+      (ofFn_generator_eq generator hlen sB).symm ▸ vidpfTreeStepWordOut_eq _ b cw₀ (α.getD 0 false)
     have hsh := vidpfGenTailFromWord_eq_shifted (m := m) generator hlen hNode hNodeLen 0 nextB
-      nextO α βFlat (by omega) (by simpa using hβ)
-    rw [hcw, hstB, hstO]
+      (dpfStepOut (vidpfPRGOutEquiv κ prgOut).1 (!b) cw₀ (α.getD 0 false))
+      α βFlat (by omega) (by simpa using hβ)
+    rw [vidpfCWWordFromOut_eq generator hlen sB prgOut (α.getD 0 false), hstB,
+      vidpfTreeStepWordOut_eq prgOut (!b) cw₀ (α.getD 0 false)]
     simp only [Nat.zero_add, Nat.zero_mul, List.drop_zero, htake1, List.append_assoc] at hsh ⊢
     rw [hsh]
-    dsimp only [encodeVIDPFKey, shiftedTailEquivLevels, Equiv.coe_fn_mk]
-    simp only [fin_tail_ofList_getD, fin_tail_unpack_drop, List.ofFn_succ, List.flatten_cons,
-      Fin.cons_zero, Fin.cons_succ, encodeVIDPFLevelCW, BitString.ofList, unpackVIDPFPayloads,
-      Fin.val_zero, Nat.zero_mul, List.drop_zero, List.append_assoc]
+    simp only [encodeVIDPFKey, shiftedTailEquivLevels, Equiv.coe_fn_mk, fin_tail_ofList_getD,
+      fin_tail_unpack_drop, List.ofFn_succ, List.flatten_cons, Fin.cons_zero, Fin.cons_succ,
+      encodeVIDPFLevelCW, BitString.ofList, unpackVIDPFPayloads, Fin.val_zero, Nat.zero_mul,
+      List.drop_zero, List.append_assoc]
     rfl
   · simp only [Fin.val_succ, Nat.add_eq_zero_iff, one_ne_zero, and_false, ↓reduceIte,
       Nat.add_sub_cancel, vidpfAssembleWord, Fin.cases_succ]
     rw [show ω'.val * (3 * κ + 2) + (κ + 2) = (κ + 2) + ω'.val * (3 * κ + 2) by ring,
-      BitString.uniformList_add, ← map_encodeDPFCW_unif κ, PMF.bind_bind, PMF.bind_map]
-    congr 1; funext cw₀
-    dsimp only [Function.comp_def]
-    rw [PMF.bind_map]
-    have hih := eval_shifted_bind_eq (m := m) generator hlen hNode hNodeLen prgOut ω'
+      BitString.uniformList_add, ← map_encodeDPFCW_uniform κ]
+    simp only [pmf_norm]
+    peel_binds cw₀
+    convert eval_shifted_bind_eq (m := m) generator hlen hNode hNodeLen prgOut ω'
       (dpfStep (wordVIDPFPRG generator κ).tree ⟨sB, b⟩ cw₀ (α.getD 0 false)) 0 α βFlat
-      (by omega) (by simpa using hβ) D (List.ofFn sB ++ encodeDPFCW cw₀)
-    convert hih using 1
-    · congr 1; funext shPrefix
-      dsimp only [Function.comp_def]
-      have hadv := vidpfAdvanceWord_eq_shifted generator hlen ⟨sB, b⟩ (α.getD 0 false) (α.drop 1)
-        cw₀ shPrefix ω'.val
+      (by omega) (by simpa using hβ) D (List.ofFn sB ++ encodeDPFCW cw₀) using 1
+    · peel_binds shPrefix
       conv_lhs => rw [hαCons]
-      rw [hadv, ← hαCons]
+      rw [vidpfAdvanceWord_eq_shifted generator hlen ⟨sB, b⟩ _ _ cw₀ shPrefix ω'.val, ← hαCons]
       simp only [hα, Nat.zero_add, Nat.add_lt_add_iff_right]
       split_ifs with hlt <;> simp only [List.append_assoc]
     · simp only [fin_tail_ofList_getD, fin_tail_unpack_drop, Nat.zero_add, Nat.zero_mul,
@@ -1778,7 +1593,6 @@ private theorem eval_vidpfWordPRGReduction_eq_typed {m : ℕ}
       ((dyadicSize (m + 2) - (m + 2) : ℕ) : ENNReal) / (dyadicSize (m + 2) : ENNReal) *
         PMF.pure false r := by
   set M := dyadicSize (m + 2)
-  have hle : m + 2 ≤ M := (lt_dyadicSize (m + 2)).le
   let step : Fin (m + 2) → PMF Bool := fun ω =>
     vidpfRootStepAdv (wordVIDPFPRG generator κ) (wordVIDPFNodeHash hNode κ) b
       (BitString.ofList (m + 1) (α κ)) (unpackVIDPFPayloads κ (m + 1) (βFlat κ))
@@ -1791,25 +1605,19 @@ private theorem eval_vidpfWordPRGReduction_eq_typed {m : ℕ}
     simp only [vidpfWordPRGReduction, hdepth, Nat.add_eq_zero_iff, one_ne_zero, and_false,
       ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_sampleDyadicIndex, PMF.bind_map,
       PMF.bind_apply, PMF.uniformOfFintype_apply, tsum_fintype, Fintype.card_fin, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    congr 1; dsimp only [Function.comp_def]
-    by_cases h : j.val < m + 2
-    · simp only [h, ↓reduceDIte, ↓reduceIte]
-      have ha := eval_vidpfAssemble_eq_rootStepAdv generator hlen hNode hNodeLen b (α κ) (βFlat κ)
-        hα hβ (fun w => ProbComp.eval (D κ w)) prgOut ⟨j.val, h⟩
-      simpa only [step, ProbComp.eval_bind, BitString.eval_sampleList] using congrArg (· r) ha
-    · simp only [h, ↓reduceDIte, ↓reduceIte, ProbComp.eval_pure]
-  have hred :
-      vidpfTypedReduction (wordVIDPFPRG generator κ) (wordVIDPFNodeHash hNode κ) b
-          (BitString.ofList (m + 1) (α κ)) (unpackVIDPFPayloads κ (m + 1) (βFlat κ))
-          (fun k => ProbComp.eval (D κ (encodeVIDPFKey k)))
-          (vidpfPRGOutEquiv κ prgOut) r =
-        ((m + 2 : ℕ) : ENNReal)⁻¹ * ∑ i : Fin (m + 2), (step i) r := by
-    simp only [vidpfTypedReduction, step, PMF.bind_apply, PMF.uniformOfFintype_apply,
-      tsum_fintype, Fintype.card_fin, Finset.mul_sum]
-  rw [hlhs, sum_fin_dyadic_vidpf hle (fun i => (step i) r) (PMF.pure false r), mul_add]
+    refine Finset.sum_congr rfl fun j _ => congrArg _ ?_
+    split_ifs with h
+    · simpa only [step, h, ↓reduceIte, Function.comp_def, ProbComp.eval_bind,
+        BitString.eval_sampleList] using
+        congrArg (· r) (eval_vidpfAssemble_eq_rootStepAdv generator hlen hNode hNodeLen b (α κ)
+          (βFlat κ) hα hβ (fun w => ProbComp.eval (D κ w)) prgOut ⟨j.val, h⟩)
+    · simp only [h, ↓reduceIte, Function.comp_def, ProbComp.eval_pure]
+  rw [hlhs, sum_fin_dyadic_split (lt_dyadicSize (m + 2)).le (fun i => (step i) r)
+    (PMF.pure false r), mul_add]
   congr 1
-  · rw [hred, div_eq_mul_inv, show (m + 2 : ENNReal) = ((m + 2 : ℕ) : ENNReal) by norm_cast,
+  · simp only [vidpfTypedReduction, step, PMF.bind_apply, PMF.uniformOfFintype_apply,
+      tsum_fintype, Fintype.card_fin, ← Finset.mul_sum]
+    rw [div_eq_mul_inv, show (m + 2 : ENNReal) = ((m + 2 : ℕ) : ENNReal) by norm_cast,
       mul_right_comm ((m + 2 : ℕ) : ENNReal), ← mul_assoc,
       ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr (by omega))
         (ENNReal.natCast_ne_top (m + 2)), one_mul, mul_comm]
@@ -1829,13 +1637,12 @@ private theorem eval_vidpfWordPRGReduction_on_map {γ : Type} {m : ℕ} (μ : PM
             (vidpfPRGOutEquiv κ (toWord a))) true := by
   simp only [distinguishingGame_eq_bind, PMF.monad_bind_eq_bind, PMF.bind_map, PMF.bind_apply]
   rw [← ENNReal.tsum_mul_left]
-  refine tsum_congr fun a => ?_
-  rw [mul_left_comm]
-  congr 1
-  have hpt := eval_vidpfWordPRGReduction_eq_typed generator hlen hNode hNodeLen b depth α βFlat D
-    hdepth hα hβ (toWord a) true
-  simpa only [Function.comp_def, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte,
-    mul_zero, add_zero] using hpt
+  refine tsum_congr fun a => by
+    rw [mul_left_comm]
+    congr 1
+    simpa only [Function.comp_def, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte,
+      mul_zero, add_zero] using eval_vidpfWordPRGReduction_eq_typed generator hlen hNode hNodeLen b
+        depth α βFlat D hdepth hα hβ (toWord a) true
 
 end WordBridge
 
@@ -1872,9 +1679,7 @@ theorem vidpf_word_gap (generator : List Bool → List Bool)
       simp only [vidpfGen, vidpfGenOfSeeds, ProbComp.eval_bind, ProbComp.eval_uniform,
         ProbComp.eval_pure, PMF.map_bind, PMF.pure_map, encodeVIDPFKey, List.ofFn_zero,
         List.flatten_nil, List.append_nil, BitString.uniformList]
-      cases b
-      · simp only [Bool.false_eq_true, ↓reduceIte, PMF.bind_const]; rfl
-      · simp only [↓reduceIte, PMF.bind_const]; rfl
+      cases b <;> simp only [Bool.false_eq_true, ↓reduceIte, PMF.bind_const] <;> rfl
     simp [heq, vidpfWordPRGReduction, hd, distinguishingGame_eq_bind]
   | succ m =>
     set M := dyadicSize (m + 2)
@@ -1892,43 +1697,29 @@ theorem vidpf_word_gap (generator : List Bool → List Bool)
       have hgen : generatorEnsemble generator κ = (PMF.uniformOfFintype (BitString κ)).map fun s =>
           List.ofFn (BitString.ofList (4 * κ + 2) (generator (List.ofFn s))) := by
         simp only [generatorEnsemble, BitString.uniformList, PMF.map_comp]
-        congr 1; funext s; exact (BitString.ofFn_ofList (by simp [hlen])).symm
+        exact congrArg (PMF.map · _) (funext fun s => (BitString.ofFn_ofList (by simp [hlen])).symm)
       rw [hgen, PRG.Generator.realExperiment, PRG.Generator.outputDist, PMF.bind_map]
-      exact eval_vidpfWordPRGReduction_on_map generator hlen hNode (hNodeLen κ)
-        (PMF.uniformOfFintype (BitString κ))
-        (fun s => BitString.ofList (4 * κ + 2) (generator (List.ofFn s)))
+      exact eval_vidpfWordPRGReduction_on_map generator hlen hNode (hNodeLen κ) _ _
         b depth α βFlat D hd (hα.trans hd) (hβ.trans (by rw [hd]))
-    have hideal : PRG.Generator.idealExperiment adv =
-        (PMF.uniformOfFintype (BitString (4 * κ + 2))).bind (adv ∘ vidpfPRGOutEquiv κ) := by
-      unfold PRG.Generator.idealExperiment
-      relabel_uniform (vidpfPRGOutEquiv κ)
     have hideal_true :
         distinguishingGame (BitString.uniformList (4 * κ + 2))
             (vidpfWordPRGReduction generator hNode b depth α βFlat D κ) true =
-          ((m + 2 : ENNReal) / (M : ENNReal)) * PRG.Generator.idealExperiment adv true :=
-      hideal.symm ▸ eval_vidpfWordPRGReduction_on_map generator hlen hNode (hNodeLen κ)
+          ((m + 2 : ENNReal) / (M : ENNReal)) * PRG.Generator.idealExperiment adv true := by
+      have hideal : PRG.Generator.idealExperiment adv =
+          (PMF.uniformOfFintype (BitString (4 * κ + 2))).bind (adv ∘ vidpfPRGOutEquiv κ) := by
+        unfold PRG.Generator.idealExperiment
+        relabel_uniform (vidpfPRGOutEquiv κ)
+      exact hideal.symm ▸ eval_vidpfWordPRGReduction_on_map generator hlen hNode (hNodeLen κ)
         (PMF.uniformOfFintype (BitString (4 * κ + 2))) id b depth α βFlat D hd (hα.trans hd)
         (hβ.trans (by rw [hd]))
-    have htarget :
-        (Game.succProbability
-            (distinguishingGame (ProbComp.eval (vidpfKeyWord generator hNode b α βFlat κ)) (D κ)) :
-              ℝ) -
-          Game.succProbability
-            (distinguishingGame (BitString.uniformList (κ + (m + 1) * (3 * κ + 2))) (D κ)) =
-        ((m + 2 : ℕ) : ℝ) *
-          ((Game.succProbability ((vidpfFullPRG (wordVIDPFPRG generator κ)).realExperiment adv) :
-              ℝ) -
-            Game.succProbability (PRG.Generator.idealExperiment adv)) := by
-      rw [eval_vidpfKeyWord generator hlen hNode hNodeLen b α βFlat κ (m + 1) (hα.trans hd)
-          (hβ.trans (by rw [hd])),
-        ← map_encodeVIDPFKey_unif κ (m + 1), distinguishingGame_eq_bind, distinguishingGame_eq_bind]
-      simp only [PMF.monad_bind_eq_bind, PMF.bind_map]
-      simpa only [PMF.bind_map, Function.comp_def] using
-        vidpf_typed_privacy_gap (wordVIDPFPRG generator κ) (wordVIDPFNodeHash hNode κ)
-          (hNodeUnif κ) b (BitString.ofList (m + 1) (α κ))
-          (unpackVIDPFPayloads κ (m + 1) (βFlat κ)) D'
-    rw [htarget, Game.coe_succProbability, Game.coe_succProbability, Game.coe_succProbability,
-      Game.coe_succProbability, hreal_true, hideal_true, NNReal.coe_natCast]
+    rw [eval_vidpfKeyWord generator hlen hNode hNodeLen b α βFlat κ (m + 1) (hα.trans hd)
+        (hβ.trans (by rw [hd])), ← map_encodeVIDPFKey_unif κ (m + 1),
+      distinguishingGame_eq_bind, distinguishingGame_eq_bind]
+    have htarget := vidpf_typed_privacy_gap (wordVIDPFPRG generator κ) (wordVIDPFNodeHash hNode κ)
+      (hNodeUnif κ) b (BitString.ofList (m + 1) (α κ)) (unpackVIDPFPayloads κ (m + 1) (βFlat κ)) D'
+    simp only [PMF.monad_bind_eq_bind, PMF.bind_map, Function.comp_def] at htarget ⊢
+    rw [htarget]
+    simp only [Game.coe_succProbability, hreal_true, hideal_true, NNReal.coe_natCast]
     ennreal_to_real
     field_simp
     push_cast
@@ -1989,5 +1780,28 @@ theorem vidpf_word_indistinguishable_of_prg {generator : List Bool → List Bool
   negligible using fun κ =>
     (vidpf_word_advantage_eq generator hprg.length_eq hNode hNodeLen hNodeUnif b depth α βFlat D
       κ (hα_len κ) (hβ_len κ)).le
+
+-- Concrete non-vacuity check: XOR-masked `hNode` satisfies `hHNode`, `hNodeLen`, and `hNodeUnif`,
+-- discharging every non-hardness premise of `vidpf_word_indistinguishable_of_prg`.
+private example {generator : List Bool → List Bool}
+    (hprg : PseudorandomGenerator generator (fun κ => 4 * κ + 2)) (b : Bool) :
+    let hNode : List Bool → List Bool → List Bool → List Bool := fun _ o p => List.zipWith xor o p
+    ComputationallyIndistinguishable
+      (fun κ => ProbComp.eval (vidpfKeyWord generator hNode b
+        (fun _ => [true, false]) (fun κ => List.replicate (2 * κ) false) κ))
+      (fun κ => BitString.uniformList (κ + 2 * (3 * κ + 2))) := by
+  intro hNode
+  refine vidpf_word_indistinguishable_of_prg hprg b (depth := fun _ => 2)
+    (by realize_ppt [hNode])
+    (fun κ _ o p ho hp => by simp [hNode, ho, hp])
+    (fun κ pref o => by
+      have hfn : wordVIDPFNodeHash hNode κ pref o = (o + ·) := by
+        funext p; ext i
+        simp only [wordVIDPFNodeHash, hNode, BitString.ofList, List.getD_eq_getElem?_getD,
+          List.getElem?_zipWith, List.getElem?_ofFn, i.isLt, ↓reduceDIte, Option.getD_some]
+        rfl
+      rw [hfn]; relabel_uniform (Equiv.addLeft o))
+    (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    (fun _ => rfl) (fun _ => List.length_replicate)
 
 end Cslib.Crypto.Protocols.DAP
