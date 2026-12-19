@@ -41,7 +41,7 @@ register_result "chunked-aead-stream-reductions" where
     framing-separated (FramingInjective) and index-injective finality-disjoint \
     (IndexInjective + FinalityDisjoint + NonceCipher.Correct) schedules, unconditional rejection \
     of unmodified proper prefixes under FinalityDisjoint, 1-to-1 multi-message chunked INT-CTXT \
-    reductions to NonceCipher.ciExperiment via chunkCIToSingleCI, and an exact multi-message \
+    reductions to NonceCipher.intCtxtExperiment via chunkCIToSingleCI, and an exact multi-message \
     chunked left-or-right IND-CPA distribution identity against NonceCipher.cpaExperiment via \
     chunkCPAToSingleCPA. Game reductions are proved at the typed ProbOracleComp (ProbComp.eval) \
     level over arbitrary adversaries; uniform bit-string IsOraclePPT streaming wrappers and a \

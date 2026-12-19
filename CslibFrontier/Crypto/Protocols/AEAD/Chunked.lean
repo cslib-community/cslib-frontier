@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Computational.Encryption.NonceBased
+public import CslibFrontier.Crypto.Computational.Encryption.NonceBased.IntCtxt
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
@@ -51,7 +51,7 @@ Under either mechanism, any forged ciphertext stream `cs' ≠ chunkEncrypt E cfg
 decrypts deterministically yields a concrete fresh single-chunk AEAD forgery via `findForgedChunk`.
 At the game level, `chunkCIToSingleCI` reduces multi-message chunked ciphertext integrity
 (`chunkCIExperiment`) 1-to-1 to single-chunk nonce-based ciphertext integrity
-(`NonceCipher.ciExperiment`, following [BonehShoup2023], Section 9.5, Attack Game 9.3, printed
+(`NonceCipher.intCtxtExperiment`, following [BonehShoup2023], Section 9.5, Attack Game 9.3, printed
 p. 379), and `chunkCPAToSingleCPA` gives an exact distribution identity between multi-message
 chunked left-or-right IND-CPA (`chunkCPAExperiment`) and `NonceCipher.cpaExperiment`
 ([BonehShoup2023], Section 5.5, Attack Game 5.3, printed p. 202).
@@ -75,7 +75,7 @@ chunked left-or-right IND-CPA (`chunkCPAExperiment`) and `NonceCipher.cpaExperim
   `Cslib.Crypto.Protocols.AEAD.ChunkCIState`, `Cslib.Crypto.Protocols.AEAD.chunkCIOracle`,
   `Cslib.Crypto.Protocols.AEAD.chunkCIExperiment`,
   `Cslib.Crypto.Protocols.AEAD.chunkCIToSingleCI`: multi-message chunked INT-CTXT experiment and
-  1-to-1 forgery reduction to `NonceCipher.ciExperiment`.
+  1-to-1 forgery reduction to `NonceCipher.intCtxtExperiment`.
 * `Cslib.Crypto.Protocols.AEAD.ChunkCPAQuery`, `Cslib.Crypto.Protocols.AEAD.validChunkPair`,
   `Cslib.Crypto.Protocols.AEAD.chunkCPAOracle`, `Cslib.Crypto.Protocols.AEAD.chunkCPAExperiment`,
   `Cslib.Crypto.Protocols.AEAD.chunkCPAToSingleCPA`: chunked left-or-right IND-CPA experiment and
@@ -117,7 +117,7 @@ public section
 namespace Cslib.Crypto.Protocols.AEAD
 
 open Cslib Probability
-open Cslib.Crypto.NonceCipher (AEADRecord NonceCIQuery NonceCIState)
+open Cslib.Crypto.NonceCipher (EncQuery Forgery IntCtxtState)
 
 /-! ### Layer-A chunked streaming and random-access AEAD engine -/
 
@@ -344,13 +344,13 @@ Cobblestone, where non-final chunks have length `16384` and final chunks have le
 def ChunkConfig.FinalityDisjoint (cfg : ChunkConfig M D N) : Prop :=
   ∀ i m, ¬ (cfg.validChunk i false m = true ∧ cfg.validChunk i true m = true)
 
-/-- The honest list of single-chunk `AEADRecord`s emitted by `chunkEncrypt E cfg k chunks`. -/
+/-- The honest list of single-chunk `Forgery` records emitted by `chunkEncrypt E cfg k chunks`. -/
 @[expose]
 def chunkRecords (E : NonceCipher K M D C N) (cfg : ChunkConfig M D N)
-    (k : K) (chunks : List M) : List (AEADRecord N D C) :=
+    (k : K) (chunks : List M) : List (Forgery C D N) :=
   chunks.mapIdx fun i m =>
     let isFinal := i + 1 == chunks.length
-    ⟨cfg.nonce i isFinal, cfg.ad i isFinal, E.encrypt k m (cfg.ad i isFinal) (cfg.nonce i isFinal)⟩
+    ⟨E.encrypt k m (cfg.ad i isFinal) (cfg.nonce i isFinal), cfg.ad i isFinal, cfg.nonce i isFinal⟩
 
 /-- `chunkRecords` has one record per plaintext chunk. -/
 @[simp, scoped grind =]
@@ -361,39 +361,39 @@ theorem length_chunkRecords (E : NonceCipher K M D C N) (cfg : ChunkConfig M D N
 
 /-- Membership characterization for `chunkRecords`. -/
 theorem mem_chunkRecords_iff (E : NonceCipher K M D C N) (cfg : ChunkConfig M D N)
-    (k : K) (chunks : List M) (r : AEADRecord N D C) :
+    (k : K) (chunks : List M) (r : Forgery C D N) :
     r ∈ chunkRecords E cfg k chunks ↔
       ∃ (j : ℕ) (hj : j < chunks.length),
         let isFinal := j + 1 == chunks.length
-        r = ⟨cfg.nonce j isFinal, cfg.ad j isFinal,
-          E.encrypt k chunks[j] (cfg.ad j isFinal) (cfg.nonce j isFinal)⟩ := by
+        r = ⟨E.encrypt k chunks[j] (cfg.ad j isFinal) (cfg.nonce j isFinal),
+          cfg.ad j isFinal, cfg.nonce j isFinal⟩ := by
   simp only [chunkRecords, List.mem_iff_getElem, List.length_mapIdx, List.getElem_mapIdx]
   constructor
   · rintro ⟨j, hj, rfl⟩; exact ⟨j, hj, rfl⟩
   · rintro ⟨j, hj, rfl⟩; exact ⟨j, hj, rfl⟩
 
 /-- Computable single-chunk forgery extractor: scans a ciphertext chunk list `cs'` under `cfg` and
-returns the first `(nonce, ad, ct)` record absent from the honest single-chunk `log`. -/
+returns the first `(ct, ad, nonce)` forgery record absent from the honest single-chunk `log`. -/
 @[expose]
 def findForgedChunk [DecidableEq N] [DecidableEq D] [DecidableEq C]
-    (cfg : ChunkConfig M D N) (log : List (AEADRecord N D C)) (cs' : List C) :
-    Option (AEADRecord N D C) :=
+    (cfg : ChunkConfig M D N) (log : List (Forgery C D N)) (cs' : List C) :
+    Option (Forgery C D N) :=
   (cs'.zipIdx.map fun p =>
     let isFinal := p.2 + 1 == cs'.length
-    AEADRecord.mk (cfg.nonce p.2 isFinal) (cfg.ad p.2 isFinal) p.1).find?
+    Forgery.mk p.1 (cfg.ad p.2 isFinal) (cfg.nonce p.2 isFinal)).find?
       (fun r => decide (r ∉ log))
 
 /-- Every record returned by `findForgedChunk` on a decrypting stream `cs'` is absent from `log`,
 originates from a concrete chunk index `i < cs'.length`, and decrypts under `E`. -/
 theorem findForgedChunk_spec [DecidableEq N] [DecidableEq D] [DecidableEq C]
     {E : NonceCipher K M D C N} {cfg : ChunkConfig M D N} {k : K}
-    {log : List (AEADRecord N D C)} {cs' : List C} {ms' : List M} {r : AEADRecord N D C}
+    {log : List (Forgery C D N)} {cs' : List C} {ms' : List M} {r : Forgery C D N}
     (hdec : chunkDecrypt E cfg k cs' = some ms')
     (hfind : findForgedChunk cfg log cs' = some r) :
     r ∉ log ∧ (E.decrypt k r.ct r.ad r.nonce).isSome = true ∧
       ∃ (i : ℕ) (hi : i < cs'.length),
         let isFinal := i + 1 == cs'.length
-        r = ⟨cfg.nonce i isFinal, cfg.ad i isFinal, cs'[i]⟩ := by
+        r = ⟨cs'[i], cfg.ad i isFinal, cfg.nonce i isFinal⟩ := by
   obtain ⟨_, _, hmsLen, hall⟩ := (chunkDecrypt_eq_some_iff E cfg k cs' ms').mp hdec
   have hmem := List.mem_of_find?_eq_some hfind
   have hpred := List.find?_some hfind
@@ -410,13 +410,13 @@ theorem findForgedChunk_spec [DecidableEq N] [DecidableEq D] [DecidableEq C]
 /-- `findForgedChunk` returns `some` whenever some chunk index `i < cs'.length` is absent from
 `log`. -/
 theorem findForgedChunk_isSome_of_exists [DecidableEq N] [DecidableEq D] [DecidableEq C]
-    {cfg : ChunkConfig M D N} {log : List (AEADRecord N D C)} {cs' : List C}
+    {cfg : ChunkConfig M D N} {log : List (Forgery C D N)} {cs' : List C}
     {i : ℕ} (hi : i < cs'.length)
-    (hnot : (⟨cfg.nonce i (i + 1 == cs'.length), cfg.ad i (i + 1 == cs'.length), cs'[i]⟩ :
-      AEADRecord N D C) ∉ log) :
+    (hnot : (⟨cs'[i], cfg.ad i (i + 1 == cs'.length), cfg.nonce i (i + 1 == cs'.length)⟩ :
+      Forgery C D N) ∉ log) :
     (findForgedChunk cfg log cs').isSome = true := by
   rw [findForgedChunk, List.find?_isSome]
-  refine ⟨⟨cfg.nonce i (i + 1 == cs'.length), cfg.ad i (i + 1 == cs'.length), cs'[i]⟩, ?_,
+  refine ⟨⟨cs'[i], cfg.ad i (i + 1 == cs'.length), cfg.nonce i (i + 1 == cs'.length)⟩, ?_,
     by simpa⟩
   refine List.mem_map.mpr ⟨(cs'[i], i), ?_, rfl⟩
   rw [List.mem_zipIdx_iff_getElem?]
@@ -434,7 +434,7 @@ theorem forged_chunk_at_mismatch {E : NonceCipher K M D C N} {cfg : ChunkConfig 
     (hmis : ∀ (hlt : i < chunks.length),
       cs'[i] ≠ (chunkEncrypt E cfg k chunks)[i]'(by simpa using hlt)) :
     let isFinal := i + 1 == cs'.length
-    (⟨cfg.nonce i isFinal, cfg.ad i isFinal, cs'[i]⟩ : AEADRecord N D C) ∉
+    (⟨cs'[i], cfg.ad i isFinal, cfg.nonce i isFinal⟩ : Forgery C D N) ∉
         chunkRecords E cfg k chunks ∧
       E.decrypt k cs'[i] (cfg.ad i isFinal) (cfg.nonce i isFinal) = ms'[i]? := by
   obtain ⟨_, hcsLe, hmsLen, hall⟩ := (chunkDecrypt_eq_some_iff E cfg k cs' ms').mp hdec
@@ -442,10 +442,10 @@ theorem forged_chunk_at_mismatch {E : NonceCipher K M D C N} {cfg : ChunkConfig 
   have hci := (chunkDecryptAt_eq_some_iff ..).mp ((hall i hi).trans hgetMs)
   refine ⟨fun hmem => ?_, hgetMs ▸ hci.2.1⟩
   obtain ⟨j, hj, heq⟩ := (mem_chunkRecords_iff E cfg k chunks _).mp hmem
-  simp only [AEADRecord.mk.injEq] at heq
-  have hij : i = j := hinj (lt_of_lt_of_le hi hcsLe) (lt_of_lt_of_le hj hchunks) heq.1 heq.2.1
+  simp only [Forgery.mk.injEq] at heq
+  have hij : i = j := hinj (lt_of_lt_of_le hi hcsLe) (lt_of_lt_of_le hj hchunks) heq.2.2 heq.2.1
   subst hij
-  exact hmis hj (by simpa using heq.2.2)
+  exact hmis hj (by simpa using heq.1)
 
 private theorem chunkDecrypt_take_last {E : NonceCipher K M D C N} {cfg : ChunkConfig M D N}
     {k : K} {chunks : List M} {m : ℕ} (hm0 : 0 < m) (hmlt : m < chunks.length)
@@ -476,16 +476,17 @@ theorem forged_last_chunk_of_truncation {E : NonceCipher K M D C N} {cfg : Chunk
     {ms' : List M}
     (hdec : chunkDecrypt E cfg k ((chunkEncrypt E cfg k chunks).take m) = some ms') :
     let cs := chunkEncrypt E cfg k chunks
-    (⟨cfg.nonce (m - 1) true, cfg.ad (m - 1) true, cs[m - 1]'(by rw [length_chunkEncrypt]; omega)⟩ :
-        AEADRecord N D C) ∉ chunkRecords E cfg k chunks ∧
+    (⟨cs[m - 1]'(by rw [length_chunkEncrypt]; omega), cfg.ad (m - 1) true,
+        cfg.nonce (m - 1) true⟩ :
+        Forgery C D N) ∉ chunkRecords E cfg k chunks ∧
       E.decrypt k (cs[m - 1]'(by rw [length_chunkEncrypt]; omega))
         (cfg.ad (m - 1) true) (cfg.nonce (m - 1) true) = ms'[m - 1]? := by
   obtain ⟨_, _, hdecLast, _⟩ := chunkDecrypt_take_last hm0 hmlt hdec
   refine ⟨fun hmem => ?_, hdecLast⟩
   obtain ⟨j, hj, heq⟩ := (mem_chunkRecords_iff E cfg k chunks _).mp hmem
-  simp only [AEADRecord.mk.injEq] at heq
+  simp only [Forgery.mk.injEq] at heq
   obtain ⟨hij, hbf⟩ := hframe (lt_of_lt_of_le (by omega) hchunks)
-    (lt_of_lt_of_le hj hchunks) heq.1 heq.2.1
+    (lt_of_lt_of_le hj hchunks) heq.2.2 heq.2.1
   have hfalse : (j + 1 == chunks.length) = false := by
     simp only [beq_eq_false_iff_ne]; omega
   rw [hfalse] at hbf
@@ -552,7 +553,7 @@ theorem exists_forged_chunk_of_framingInjective {E : NonceCipher K M D C N}
     (hdec : chunkDecrypt E cfg k cs' = some ms') :
     ∃ (i : ℕ) (hi : i < cs'.length),
       let isFinal := i + 1 == cs'.length
-      (⟨cfg.nonce i isFinal, cfg.ad i isFinal, cs'[i]⟩ : AEADRecord N D C) ∉
+      (⟨cs'[i], cfg.ad i isFinal, cfg.nonce i isFinal⟩ : Forgery C D N) ∉
         chunkRecords E cfg k chunks ∧
       E.decrypt k cs'[i] (cfg.ad i isFinal) (cfg.nonce i isFinal) = ms'[i]? := by
   obtain ⟨hne, _, _, _⟩ := (chunkDecrypt_eq_some_iff E cfg k cs' ms').mp hdec
@@ -580,7 +581,7 @@ theorem exists_forged_chunk_of_indexInjective_finalityDisjoint {E : NonceCipher 
     (hdiff : cs' ≠ chunkEncrypt E cfg k chunks) (hdec : chunkDecrypt E cfg k cs' = some ms') :
     ∃ (i : ℕ) (hi : i < cs'.length),
       let isFinal := i + 1 == cs'.length
-      (⟨cfg.nonce i isFinal, cfg.ad i isFinal, cs'[i]⟩ : AEADRecord N D C) ∉
+      (⟨cs'[i], cfg.ad i isFinal, cfg.nonce i isFinal⟩ : Forgery C D N) ∉
         chunkRecords E cfg k chunks ∧
       E.decrypt k cs'[i] (cfg.ad i isFinal) (cfg.nonce i isFinal) = ms'[i]? := by
   obtain ⟨_, hchunks, hallValid⟩ := (cfg.validChunks_eq_true chunks).mp hvalid
@@ -596,9 +597,9 @@ theorem exists_forged_chunk_of_indexInjective_finalityDisjoint {E : NonceCipher 
     simp only [hfinTrue] at hci ⊢
     refine ⟨fun hmem => ?_, hgetMs ▸ hci.2.1⟩
     obtain ⟨j, hj, heq⟩ := (mem_chunkRecords_iff E cfg k chunks _).mp hmem
-    simp only [AEADRecord.mk.injEq] at heq
+    simp only [Forgery.mk.injEq] at heq
     have hij : cs'.length - 1 = j :=
-      hinj (lt_of_lt_of_le (by omega) hcsLe) (lt_of_lt_of_le hj hchunks) heq.1 heq.2.1
+      hinj (lt_of_lt_of_le (by omega) hcsLe) (lt_of_lt_of_le hj hchunks) heq.2.2 heq.2.1
     subst hij
     have hfinFalse : (cs'.length - 1 + 1 == chunks.length) = false := by
       simp only [beq_eq_false_iff_ne]; omega
@@ -689,7 +690,7 @@ section Games
 
 variable {K MsgN M D C N : Type}
 
-/-! #### Multi-message chunked INT-CTXT experiment and reduction to `NonceCipher.ciExperiment` -/
+/-! #### Multi-message chunked INT-CTXT reduction to `NonceCipher.intCtxtExperiment` -/
 
 /-- Query submitted to the chunked INT-CTXT encryption oracle. -/
 structure ChunkCIQuery (MsgN M : Type) where
@@ -753,12 +754,12 @@ def chunkCIExperiment [DecidableEq MsgN] [DecidableEq C]
 private structure ChunkCIRedState (MsgN N D C : Type) where
   ok : Bool
   seenMsgNonces : List MsgN
-  records : List (AEADRecord N D C)
+  records : List (Forgery C D N)
 
 private def queryChunkListCI (cfg : ChunkConfig M D N) (total : ℕ) :
-    List (M × ℕ) → List (AEADRecord N D C) →
-    ProbOracleComp (fun _ : NonceCIQuery M D N => Option C)
-      (Option (List C) × List (AEADRecord N D C))
+    List (M × ℕ) → List (Forgery C D N) →
+    ProbOracleComp (fun _ : EncQuery M D N => Option C)
+      (Option (List C) × List (Forgery C D N))
   | [], recs => pure (some [], recs)
   | (m, i) :: rest, recs => do
     let isFinal := i + 1 == total
@@ -767,13 +768,13 @@ private def queryChunkListCI (cfg : ChunkConfig M D N) (total : ℕ) :
     match ← ProbOracleComp.query ⟨m, d, n⟩ with
     | none => pure (none, recs)
     | some c =>
-      let (cs?, recs') ← queryChunkListCI cfg total rest (⟨n, d, c⟩ :: recs)
+      let (cs?, recs') ← queryChunkListCI cfg total rest (⟨c, d, n⟩ :: recs)
       return (cs?.map (c :: ·), recs')
 
 private def chunkCIHandler [DecidableEq MsgN] (mcfg : MultiChunkConfig MsgN M D N)
     (q : ChunkCIQuery MsgN M) :
     StateT (ChunkCIRedState MsgN N D C)
-      (ProbOracleComp (fun _ : NonceCIQuery M D N => Option C)) (Option (List C))
+      (ProbOracleComp (fun _ : EncQuery M D N => Option C)) (Option (List C))
   | st =>
     let cfg := mcfg.atMsg q.msgNonce
     if st.ok && cfg.validChunks q.chunks && mcfg.validMsgNonce q.msgNonce &&
@@ -786,15 +787,15 @@ private def chunkCIHandler [DecidableEq MsgN] (mcfg : MultiChunkConfig MsgN M D 
       pure (none, ⟨false, st.seenMsgNonces, st.records⟩)
 
 /-- Explicit 1-to-1 query reduction turning any chunked INT-CTXT adversary into a single-chunk
-`NonceCipher.ciExperiment` adversary by forwarding chunks sequentially and extracting the forged
-chunk via `findForgedChunk`. Its behavioral specification is given by
+`NonceCipher.intCtxtExperiment` adversary by forwarding chunks sequentially and extracting the
+forged chunk via `findForgedChunk`. Its behavioral specification is given by
 `eval_chunkCIExperiment_true_le_of_framingInjective` and
 `eval_chunkCIExperiment_true_le_of_indexInjective_finalityDisjoint`. -/
 def chunkCIToSingleCI [DecidableEq MsgN] [DecidableEq N] [DecidableEq D] [DecidableEq C]
     (mcfg : MultiChunkConfig MsgN M D N)
     (adversary : ProbOracleComp (fun _ : ChunkCIQuery MsgN M => Option (List C))
       (Option (ChunkCiphertext MsgN C))) :
-    ProbOracleComp (fun _ : NonceCIQuery M D N => Option C) (Option (AEADRecord N D C)) := do
+    ProbOracleComp (fun _ : EncQuery M D N => Option C) (Option (Forgery C D N)) := do
   let (forge?, st) ←
     (OracleComp.interpret
       (OracleComp.sumHandler
@@ -812,15 +813,15 @@ private theorem nodup_map_snd_zipIdx {α : Type} (xs : List α) :
   rw [hmap]
   exact List.nodup_range
 
-private theorem eval_ciOracle_ok [DecidableEq N]
+private theorem eval_intCtxtOracle_ok [DecidableEq N]
     (E : NonceCipher K M D C N) (validNonce : N → Bool) (k : K)
-    (q : NonceCIQuery M D N) (st : NonceCIState N D C)
-    (hok : st.ok = true) (hv : validNonce q.nonce = true) (hf : q.nonce ∉ st.seenNonces) :
-    ProbComp.eval (E.ciOracle validNonce k q st) =
+    (q : EncQuery M D N) (st : IntCtxtState C D N)
+    (hok : st.ok = true) (hv : validNonce q.nonce = true) (hf : q.nonce ∉ st.seen) :
+    ProbComp.eval (E.intCtxtOracle (fun _ => true) validNonce k q st) =
       PMF.pure (some (E.encrypt k q.msg q.ad q.nonce),
-        ⟨true, q.nonce :: st.seenNonces,
-          ⟨q.nonce, q.ad, E.encrypt k q.msg q.ad q.nonce⟩ :: st.records⟩) := by
-  simp [NonceCipher.ciOracle, hok, hv, hf]
+        ⟨true, q.nonce :: st.seen,
+          ⟨E.encrypt k q.msg q.ad q.nonce, q.ad, q.nonce⟩ :: st.log⟩) := by
+  simp [NonceCipher.intCtxtOracle, hok, hv, hf]
 
 private theorem runWith_queryChunkListCI [DecidableEq N]
     (E : NonceCipher K M D C N) (validNonce : N → Bool) (k : K) (cfg : ChunkConfig M D N)
@@ -828,26 +829,30 @@ private theorem runWith_queryChunkListCI [DecidableEq N]
     (hValidN : ∀ i < cfg.maxChunks, ∀ b, validNonce (cfg.nonce i b) = true)
     (hNonceInj : ∀ i₁ < cfg.maxChunks, ∀ i₂ < cfg.maxChunks, ∀ b₁ b₂,
       cfg.nonce i₁ b₁ = cfg.nonce i₂ b₂ → i₁ = i₂)
-    (items : List (M × ℕ)) (st : NonceCIState N D C) (recs : List (AEADRecord N D C))
+    (items : List (M × ℕ)) (st : IntCtxtState C D N) (recs : List (Forgery C D N))
     (hok : st.ok = true)
     (hitems : ∀ p ∈ items, p.2 < total)
     (hnodup : (items.map Prod.snd).Nodup)
-    (hfresh : ∀ p ∈ items, cfg.nonce p.2 (p.2 + 1 == total) ∉ st.seenNonces) :
-    ProbOracleComp.runWith (fun q s => ProbComp.eval (E.ciOracle validNonce k q s))
+    (hfresh : ∀ p ∈ items, cfg.nonce p.2 (p.2 + 1 == total) ∉ st.seen) :
+    ProbOracleComp.runWith
+      (fun q s => ProbComp.eval (E.intCtxtOracle (fun _ => true) validNonce k q s))
       (queryChunkListCI cfg total items recs) st =
     PMF.pure
       ((some (items.map fun p =>
           E.encrypt k p.1 (cfg.ad p.2 (p.2 + 1 == total)) (cfg.nonce p.2 (p.2 + 1 == total))),
         (items.map fun p =>
-          AEADRecord.mk (cfg.nonce p.2 (p.2 + 1 == total)) (cfg.ad p.2 (p.2 + 1 == total))
+          Forgery.mk
             (E.encrypt k p.1 (cfg.ad p.2 (p.2 + 1 == total))
-              (cfg.nonce p.2 (p.2 + 1 == total)))).reverse ++ recs),
+              (cfg.nonce p.2 (p.2 + 1 == total)))
+            (cfg.ad p.2 (p.2 + 1 == total)) (cfg.nonce p.2 (p.2 + 1 == total))).reverse ++ recs),
        ⟨true,
-        (items.map fun p => cfg.nonce p.2 (p.2 + 1 == total)).reverse ++ st.seenNonces,
+        (items.map fun p => cfg.nonce p.2 (p.2 + 1 == total)).reverse ++ st.seen,
         (items.map fun p =>
-          AEADRecord.mk (cfg.nonce p.2 (p.2 + 1 == total)) (cfg.ad p.2 (p.2 + 1 == total))
+          Forgery.mk
             (E.encrypt k p.1 (cfg.ad p.2 (p.2 + 1 == total))
-              (cfg.nonce p.2 (p.2 + 1 == total)))).reverse ++ st.records⟩) := by
+              (cfg.nonce p.2 (p.2 + 1 == total)))
+            (cfg.ad p.2 (p.2 + 1 == total))
+            (cfg.nonce p.2 (p.2 + 1 == total))).reverse ++ st.log⟩) := by
   induction items generalizing st recs with
   | nil =>
     cases st; simp only at hok; subst hok; simp [queryChunkListCI, runWith_norm]
@@ -856,15 +861,15 @@ private theorem runWith_queryChunkListCI [DecidableEq N]
     have hi : i < total := hitems (m, i) List.mem_cons_self
     have hv : validNonce (cfg.nonce i (i + 1 == total)) = true :=
       hValidN i (lt_of_lt_of_le hi hTotal) _
-    have hf : cfg.nonce i (i + 1 == total) ∉ st.seenNonces := hfresh (m, i) List.mem_cons_self
+    have hf : cfg.nonce i (i + 1 == total) ∉ st.seen := hfresh (m, i) List.mem_cons_self
     simp only [List.map_cons, List.nodup_cons] at hnodup
-    have hhead : ProbComp.eval (E.ciOracle validNonce k
+    have hhead : ProbComp.eval (E.intCtxtOracle (fun _ => true) validNonce k
         ⟨m, cfg.ad i (i + 1 == total), cfg.nonce i (i + 1 == total)⟩ st) =
       PMF.pure (some (E.encrypt k m (cfg.ad i (i + 1 == total)) (cfg.nonce i (i + 1 == total))),
-        ⟨true, cfg.nonce i (i + 1 == total) :: st.seenNonces,
-          ⟨cfg.nonce i (i + 1 == total), cfg.ad i (i + 1 == total),
-            E.encrypt k m (cfg.ad i (i + 1 == total)) (cfg.nonce i (i + 1 == total))⟩ ::
-              st.records⟩) := eval_ciOracle_ok E validNonce k _ st hok hv hf
+        ⟨true, cfg.nonce i (i + 1 == total) :: st.seen,
+          ⟨E.encrypt k m (cfg.ad i (i + 1 == total)) (cfg.nonce i (i + 1 == total)),
+            cfg.ad i (i + 1 == total), cfg.nonce i (i + 1 == total)⟩ ::
+              st.log⟩) := eval_intCtxtOracle_ok E validNonce k _ st hok hv hf
     simp only [queryChunkListCI, runWith_norm, hhead, pmf_norm]
     rw [ih _ _ rfl (fun q hq => hitems q (List.mem_cons_of_mem _ hq)) hnodup.2]
     · simp [List.reverse_cons, List.append_assoc]
@@ -880,8 +885,8 @@ private theorem chunkRecords_eq_zipIdx_map (E : NonceCipher K M D C N)
     chunkRecords E cfg k chunks =
       chunks.zipIdx.map fun p =>
         let isFinal := p.2 + 1 == chunks.length
-        ⟨cfg.nonce p.2 isFinal, cfg.ad p.2 isFinal,
-          E.encrypt k p.1 (cfg.ad p.2 isFinal) (cfg.nonce p.2 isFinal)⟩ := by
+        ⟨E.encrypt k p.1 (cfg.ad p.2 isFinal) (cfg.nonce p.2 isFinal),
+          cfg.ad p.2 isFinal, cfg.nonce p.2 isFinal⟩ := by
   refine List.ext_getElem (by simp) fun i hi _ => ?_
   simp [chunkRecords]
 
@@ -895,17 +900,17 @@ private theorem chunkEncrypt_eq_zipIdx_map (E : NonceCipher K M D C N)
   simp [chunkEncrypt]
 
 private structure ChunkCIInv (E : NonceCipher K M D C N) (mcfg : MultiChunkConfig MsgN M D N)
-    (k : K) (st : ChunkCIRedState MsgN N D C) (ext : NonceCIState N D C)
+    (k : K) (st : ChunkCIRedState MsgN N D C) (ext : IntCtxtState C D N)
     (queried : List (MsgN × List M)) : Prop where
   extOk : ext.ok = true
-  recordsEq : st.records = ext.records
+  recordsEq : st.records = ext.log
   seenEq : st.seenMsgNonces = queried.map Prod.fst
   nodup : (queried.map Prod.fst).Nodup
   queriedValid : ∀ p ∈ queried, mcfg.validMsgNonce p.1 = true ∧
     (mcfg.atMsg p.1).validChunks p.2 = true
-  seenNoncesBound : ∀ n ∈ ext.seenNonces,
+  seenNoncesBound : ∀ n ∈ ext.seen,
     ∃ p ∈ queried, ∃ i < (mcfg.atMsg p.1).maxChunks, ∃ b, n = (mcfg.atMsg p.1).nonce i b
-  recordsOrigin : ∀ r ∈ ext.records,
+  recordsOrigin : ∀ r ∈ ext.log,
     ∃ p ∈ queried, r ∈ chunkRecords E (mcfg.atMsg p.1) k p.2
 
 private theorem mem_queried_unique {MsgN M : Type} {queried : List (MsgN × List M)}
@@ -927,10 +932,10 @@ private theorem chunkCI_step [DecidableEq MsgN] [DecidableEq N]
     (hValidN : ∀ m, mcfg.validMsgNonce m = true →
       ∀ i < (mcfg.atMsg m).maxChunks, ∀ b, validNonce ((mcfg.atMsg m).nonce i b) = true)
     (k : K) (q : ChunkCIQuery MsgN M)
-    (s : (ChunkCIRedState MsgN N D C × NonceCIState N D C) × List (MsgN × List M))
+    (s : (ChunkCIRedState MsgN N D C × IntCtxtState C D N) × List (MsgN × List M))
     (hinv : ChunkCIInv E mcfg k s.1.1 s.1.2 s.2) :
     let aug := ((ProbOracleComp.runWith
-        (fun q' s' => ProbComp.eval (E.ciOracle validNonce k q' s'))
+        (fun q' s' => ProbComp.eval (E.intCtxtOracle (fun _ => true) validNonce k q' s'))
         ((chunkCIHandler mcfg q).run s.1.1) s.1.2).map fun ⟨⟨a, s₁⟩, s₂⟩ => (a, s₁, s₂)).map
       fun ⟨a, s₁'⟩ => (a, s₁', match a with | some _ => (q.msgNonce, q.chunks) :: s.2 | none => s.2)
     (∀ a s', (a, s') ∈ aug.support → ChunkCIInv E mcfg k s'.1.1 s'.1.2 s'.2) ∧
@@ -996,7 +1001,7 @@ private theorem chunkCI_win_le_single
     {mcfg : MultiChunkConfig MsgN M D N} {k : K}
     (hValidN : ∀ m, mcfg.validMsgNonce m = true →
       ∀ i < (mcfg.atMsg m).maxChunks, ∀ b, validNonce ((mcfg.atMsg m).nonce i b) = true)
-    (hExtract : ∀ (ct : ChunkCiphertext MsgN C) (ms' : List M) (recs : List (AEADRecord N D C))
+    (hExtract : ∀ (ct : ChunkCiphertext MsgN C) (ms' : List M) (recs : List (Forgery C D N))
         (queried : List (MsgN × List M)),
       mcfg.validMsgNonce ct.msgNonce = true →
       ct ∉ queried.map (fun p => ChunkCiphertext.mk p.1 (chunkEncrypt E (mcfg.atMsg p.1) k p.2)) →
@@ -1006,7 +1011,7 @@ private theorem chunkCI_win_le_single
       (∀ r ∈ recs, ∃ p ∈ queried, r ∈ chunkRecords E (mcfg.atMsg p.1) k p.2) →
       (findForgedChunk (mcfg.atMsg ct.msgNonce) recs ct.chunks).isSome = true)
     (forge? : Option (ChunkCiphertext MsgN C))
-    (st : ChunkCIRedState MsgN N D C) (ext : NonceCIState N D C)
+    (st : ChunkCIRedState MsgN N D C) (ext : IntCtxtState C D N)
     (queried : List (MsgN × List M)) (hInv : ChunkCIInv E mcfg k st ext queried) :
     (PMF.pure
       (st.ok && match forge? with
@@ -1017,14 +1022,12 @@ private theorem chunkCI_win_le_single
               ChunkCiphertext.mk p.1 (chunkEncrypt E (mcfg.atMsg p.1) k p.2)) &&
             (chunkDecrypt E (mcfg.atMsg ct.msgNonce) k ct.chunks).isSome)) true ≤
     (PMF.pure
-      (ext.ok && match (match forge? with
+      (E.intCtxtWins validNonce k
+        (match forge? with
           | none => none
-          | some ct => findForgedChunk (mcfg.atMsg ct.msgNonce) st.records ct.chunks) with
-        | none => false
-        | some r =>
-          validNonce r.nonce && decide (r ∉ ext.records) &&
-            (E.decrypt k r.ct r.ad r.nonce).isSome)) true := by
-  simp only [PMF.pure_apply, hInv.extOk, Bool.true_and]
+          | some ct => findForgedChunk (mcfg.atMsg ct.msgNonce) st.records ct.chunks)
+        ext)) true := by
+  simp only [PMF.pure_apply]
   cases hok : st.ok
   · simp
   · cases forge? with
@@ -1043,10 +1046,10 @@ private theorem chunkCI_win_le_single
         obtain ⟨hnotRec, hdecR, i, hi, rfl⟩ := findForgedChunk_spec hdec hr
         obtain ⟨_, hcsLe, _, _⟩ := (chunkDecrypt_eq_some_iff ..).mp hdec
         have hvR := hValidN ct.msgNonce hvM i (lt_of_lt_of_le hi hcsLe) (i + 1 == ct.chunks.length)
-        have hnotExt : (⟨(mcfg.atMsg ct.msgNonce).nonce i (i + 1 == ct.chunks.length),
-            (mcfg.atMsg ct.msgNonce).ad i (i + 1 == ct.chunks.length), ct.chunks[i]⟩ :
-            AEADRecord N D C) ∉ ext.records := hInv.recordsEq ▸ hnotRec
-        simp [hr, hvR, hnotExt, hdecR]
+        have hnotExt : (⟨ct.chunks[i], (mcfg.atMsg ct.msgNonce).ad i (i + 1 == ct.chunks.length),
+            (mcfg.atMsg ct.msgNonce).nonce i (i + 1 == ct.chunks.length)⟩ :
+            Forgery C D N) ∉ ext.log := hInv.recordsEq ▸ hnotRec
+        simp [hr, hInv.extOk, hvR, hnotExt, hdecR]
       · have hwinF := Bool.eq_false_iff.mpr hwin
         simp only [hwinF, Bool.and_false, reduceCtorEq, ↓reduceIte, zero_le]
 
@@ -1057,7 +1060,7 @@ private theorem eval_chunkCIExperiment_true_le_core
     (hNonceInj : mcfg.CrossMsgNonceInjective)
     (hValidN : ∀ m, mcfg.validMsgNonce m = true →
       ∀ i < (mcfg.atMsg m).maxChunks, ∀ b, validNonce ((mcfg.atMsg m).nonce i b) = true)
-    (hExtract : ∀ k (ct : ChunkCiphertext MsgN C) (ms' : List M) (recs : List (AEADRecord N D C))
+    (hExtract : ∀ k (ct : ChunkCiphertext MsgN C) (ms' : List M) (recs : List (Forgery C D N))
         (queried : List (MsgN × List M)),
       mcfg.validMsgNonce ct.msgNonce = true →
       ct ∉ queried.map (fun p => ChunkCiphertext.mk p.1 (chunkEncrypt E (mcfg.atMsg p.1) k p.2)) →
@@ -1069,27 +1072,28 @@ private theorem eval_chunkCIExperiment_true_le_core
     (adversary : ProbOracleComp (fun _ : ChunkCIQuery MsgN M => Option (List C))
       (Option (ChunkCiphertext MsgN C))) :
     (ProbComp.eval (chunkCIExperiment E sampleKey mcfg adversary)) true ≤
-      (ProbComp.eval (E.ciExperiment sampleKey validNonce
+      (ProbComp.eval (E.intCtxtExperiment sampleKey (fun _ => true) validNonce
         (chunkCIToSingleCI mcfg adversary))) true := by
-  simp only [chunkCIExperiment, NonceCipher.ciExperiment, chunkCIToSingleCI, ProbComp.eval_bind,
-    ProbComp.eval_pure]
+  simp only [chunkCIExperiment, NonceCipher.intCtxtExperiment, chunkCIToSingleCI,
+    ProbComp.eval_bind, ProbComp.eval_pure]
   refine Probability.PMF.bind_apply_mono_on_support _ true fun k _ => ?_
   rw [ProbOracleComp.eval_run_interpret_eq_runWith, ProbOracleComp.eval_run_interpret_eq_runWith,
     ProbOracleComp.runWith_bind, ProbOracleComp.runWith_run_interpret]
   let jointOracle : ChunkCIQuery MsgN M →
-      StateT (ChunkCIRedState MsgN N D C × NonceCIState N D C) PMF (Option (List C)) :=
+      StateT (ChunkCIRedState MsgN N D C × IntCtxtState C D N) PMF (Option (List C)) :=
     fun q s =>
-      (ProbOracleComp.runWith (fun q' s' => ProbComp.eval (E.ciOracle validNonce k q' s'))
+      (ProbOracleComp.runWith
+        (fun q' s' => ProbComp.eval (E.intCtxtOracle (fun _ => true) validNonce k q' s'))
         ((chunkCIHandler mcfg q).run s.1) s.2).map fun ⟨⟨a, s₁⟩, s₂⟩ => (a, s₁, s₂)
   let augOracle : ChunkCIQuery MsgN M →
-      StateT ((ChunkCIRedState MsgN N D C × NonceCIState N D C) × List (MsgN × List M))
+      StateT ((ChunkCIRedState MsgN N D C × IntCtxtState C D N) × List (MsgN × List M))
         PMF (Option (List C)) :=
     fun q s =>
       (jointOracle q s.1).map fun ⟨a, s₁'⟩ =>
         (a, s₁', match a with | some _ => (q.msgNonce, q.chunks) :: s.2 | none => s.2)
   let toSent (queried : List (MsgN × List M)) : List (ChunkCiphertext MsgN C) :=
     queried.map fun p => ⟨p.1, chunkEncrypt E (mcfg.atMsg p.1) k p.2⟩
-  let inv : (ChunkCIRedState MsgN N D C × NonceCIState N D C) × List (MsgN × List M) → Prop :=
+  let inv : (ChunkCIRedState MsgN N D C × IntCtxtState C D N) × List (MsgN × List M) → Prop :=
     fun s => ChunkCIInv E mcfg k s.1.1 s.1.2 s.2
   have hInit : inv ((⟨true, [], []⟩, ⟨true, [], []⟩), []) :=
     ⟨rfl, rfl, rfl, List.nodup_nil, by simp, by simp, by simp⟩
@@ -1127,9 +1131,9 @@ private theorem findForgedChunk_isSome_multi
       chunkDecrypt E (mcfg.atMsg m) k cs' = some ms' →
       ∃ (i : ℕ) (hi : i < cs'.length),
         let isFinal := i + 1 == cs'.length
-        (⟨(mcfg.atMsg m).nonce i isFinal, (mcfg.atMsg m).ad i isFinal, cs'[i]⟩ :
-          AEADRecord N D C) ∉ chunkRecords E (mcfg.atMsg m) k chunks)
-    {ct : ChunkCiphertext MsgN C} {ms' : List M} {recs : List (AEADRecord N D C)}
+        (⟨cs'[i], (mcfg.atMsg m).ad i isFinal, (mcfg.atMsg m).nonce i isFinal⟩ :
+          Forgery C D N) ∉ chunkRecords E (mcfg.atMsg m) k chunks)
+    {ct : ChunkCiphertext MsgN C} {ms' : List M} {recs : List (Forgery C D N)}
     {queried : List (MsgN × List M)}
     (hvM : mcfg.validMsgNonce ct.msgNonce = true)
     (hnotSent : ct ∉ queried.map fun p =>
@@ -1142,20 +1146,20 @@ private theorem findForgedChunk_isSome_multi
     (findForgedChunk (mcfg.atMsg ct.msgNonce) recs ct.chunks).isSome = true := by
   obtain ⟨hne, hcsLe, _, _⟩ := (chunkDecrypt_eq_some_iff ..).mp hdec
   have hSameMsg : ∀ {i : ℕ} (hi : i < ct.chunks.length),
-      (⟨(mcfg.atMsg ct.msgNonce).nonce i (i + 1 == ct.chunks.length),
-        (mcfg.atMsg ct.msgNonce).ad i (i + 1 == ct.chunks.length), ct.chunks[i]⟩ :
-        AEADRecord N D C) ∈ recs →
+      (⟨ct.chunks[i], (mcfg.atMsg ct.msgNonce).ad i (i + 1 == ct.chunks.length),
+        (mcfg.atMsg ct.msgNonce).nonce i (i + 1 == ct.chunks.length)⟩ :
+        Forgery C D N) ∈ recs →
       ∃ ch', (ct.msgNonce, ch') ∈ queried ∧
-        (⟨(mcfg.atMsg ct.msgNonce).nonce i (i + 1 == ct.chunks.length),
-          (mcfg.atMsg ct.msgNonce).ad i (i + 1 == ct.chunks.length), ct.chunks[i]⟩ :
-          AEADRecord N D C) ∈ chunkRecords E (mcfg.atMsg ct.msgNonce) k ch' := by
+        (⟨ct.chunks[i], (mcfg.atMsg ct.msgNonce).ad i (i + 1 == ct.chunks.length),
+          (mcfg.atMsg ct.msgNonce).nonce i (i + 1 == ct.chunks.length)⟩ :
+          Forgery C D N) ∈ chunkRecords E (mcfg.atMsg ct.msgNonce) k ch' := by
     intro i hi hmemRec
     obtain ⟨⟨m', ch'⟩, hq', hrec'⟩ := hOrig _ hmemRec
     obtain ⟨_, hch'Le, _⟩ := ((mcfg.atMsg m').validChunks_eq_true ch').mp (hQValid _ hq').2
     obtain ⟨j, hj, heq⟩ := (mem_chunkRecords_iff ..).mp hrec'
-    simp only [AEADRecord.mk.injEq] at heq
+    simp only [Forgery.mk.injEq] at heq
     have hmEq := (hNonceInj hvM (hQValid _ hq').1 (lt_of_lt_of_le hi hcsLe)
-      (lt_of_lt_of_le hj hch'Le) heq.1).1
+      (lt_of_lt_of_le hj hch'Le) heq.2.2).1
     subst hmEq
     exact ⟨ch', hq', hrec'⟩
   by_cases hex : ∃ chunks, (ct.msgNonce, chunks) ∈ queried
@@ -1177,7 +1181,7 @@ private theorem findForgedChunk_isSome_multi
 `FLOE`):** when nonces uniquely determine `(msgNonce, chunkIndex)` across valid messages and each
 message configuration is `FramingInjective`, any adversary's chunked forgery probability is bounded
 1-to-1 by the single-chunk forgery probability of `chunkCIToSingleCI mcfg adversary` in
-`E.ciExperiment`. -/
+`E.intCtxtExperiment`. -/
 theorem eval_chunkCIExperiment_true_le_of_framingInjective
     [DecidableEq MsgN] [DecidableEq N] [DecidableEq D] [DecidableEq C]
     {E : NonceCipher K M D C N} {sampleKey : ProbComp K} {validNonce : N → Bool}
@@ -1189,7 +1193,7 @@ theorem eval_chunkCIExperiment_true_le_of_framingInjective
     (adversary : ProbOracleComp (fun _ : ChunkCIQuery MsgN M => Option (List C))
       (Option (ChunkCiphertext MsgN C))) :
     (ProbComp.eval (chunkCIExperiment E sampleKey mcfg adversary)) true ≤
-      (ProbComp.eval (E.ciExperiment sampleKey validNonce
+      (ProbComp.eval (E.intCtxtExperiment sampleKey (fun _ => true) validNonce
         (chunkCIToSingleCI mcfg adversary))) true :=
   eval_chunkCIExperiment_true_le_core hNonceInj hValidN (fun _ _ _ _ _ hvM hnot hdec hn hQ hO =>
     findForgedChunk_isSome_multi hNonceInj
@@ -1204,7 +1208,7 @@ theorem eval_chunkCIExperiment_true_le_of_framingInjective
 Cobblestone):** when nonces uniquely determine `(msgNonce, chunkIndex)` across valid messages,
 each message configuration is `FinalityDisjoint`, and `E.Correct` holds, any adversary's chunked
 forgery probability is bounded 1-to-1 by `chunkCIToSingleCI mcfg adversary` in
-`E.ciExperiment`. -/
+`E.intCtxtExperiment`. -/
 theorem eval_chunkCIExperiment_true_le_of_indexInjective_finalityDisjoint
     [DecidableEq MsgN] [DecidableEq N] [DecidableEq D] [DecidableEq C]
     {E : NonceCipher K M D C N} (hE : E.Correct) {sampleKey : ProbComp K} {validNonce : N → Bool}
@@ -1216,7 +1220,7 @@ theorem eval_chunkCIExperiment_true_le_of_indexInjective_finalityDisjoint
     (adversary : ProbOracleComp (fun _ : ChunkCIQuery MsgN M => Option (List C))
       (Option (ChunkCiphertext MsgN C))) :
     (ProbComp.eval (chunkCIExperiment E sampleKey mcfg adversary)) true ≤
-      (ProbComp.eval (E.ciExperiment sampleKey validNonce
+      (ProbComp.eval (E.intCtxtExperiment sampleKey (fun _ => true) validNonce
         (chunkCIToSingleCI mcfg adversary))) true :=
   eval_chunkCIExperiment_true_le_core hNonceInj hValidN (fun _ _ _ _ _ hvM hnot hdec hn hQ hO =>
     findForgedChunk_isSome_multi hNonceInj

@@ -247,7 +247,8 @@ theorem ageStreamConfig_validChunks_nonempty_last {chunks : List (List Byte)}
 any `NonceCipher` over 12-byte nonces (such as ChaCha20-Poly1305) whose `validNonce` accepts every
 `ageStreamNonce`, any chunked INT-CTXT adversary's forgery probability under
 `MultiChunkConfig.single ageStreamConfig` is bounded 1-to-1 by the single-chunk forgery probability
-of `chunkCIToSingleCI (MultiChunkConfig.single ageStreamConfig) adversary` in `E.ciExperiment`. -/
+of `chunkCIToSingleCI (MultiChunkConfig.single ageStreamConfig) adversary` in
+`E.intCtxtExperiment`. -/
 theorem eval_chunkCIExperiment_ageStream_true_le {K C : Type} [DecidableEq C]
     {E : NonceCipher K (List Byte) Unit C (FixedBytes 12)} {sampleKey : ProbComp K}
     {validNonce : FixedBytes 12 → Bool}
@@ -256,7 +257,7 @@ theorem eval_chunkCIExperiment_ageStream_true_le {K C : Type} [DecidableEq C]
       (Option (ChunkCiphertext Unit C))) :
     (ProbComp.eval (chunkCIExperiment E sampleKey (MultiChunkConfig.single ageStreamConfig)
         adversary)) true ≤
-      (ProbComp.eval (E.ciExperiment sampleKey validNonce
+      (ProbComp.eval (E.intCtxtExperiment sampleKey (fun _ => true) validNonce
         (chunkCIToSingleCI (MultiChunkConfig.single ageStreamConfig) adversary))) true :=
   eval_chunkCIExperiment_true_le_of_framingInjective
     (MultiChunkConfig.single_crossMsgNonceInjective fun _ _ _ _ h₁ h₂ hn =>
@@ -867,7 +868,7 @@ theorem cobblestoneConfig_finalityDisjoint (baseNonce : FixedBytes 12) :
 adversary's forgery probability under `MultiChunkConfig.single (cobblestoneConfig baseNonce)` is
 bounded 1-to-1 by
 `chunkCIToSingleCI (MultiChunkConfig.single (cobblestoneConfig baseNonce)) adversary` in
-`E.ciExperiment`. -/
+`E.intCtxtExperiment`. -/
 theorem eval_chunkCIExperiment_cobblestone_true_le {K C : Type} [DecidableEq C]
     {E : NonceCipher K (List Byte) Unit C (FixedBytes 12)} (hE : E.Correct)
     {sampleKey : ProbComp K} {validNonce : FixedBytes 12 → Bool}
@@ -877,7 +878,7 @@ theorem eval_chunkCIExperiment_cobblestone_true_le {K C : Type} [DecidableEq C]
       (Option (ChunkCiphertext Unit C))) :
     (ProbComp.eval (chunkCIExperiment E sampleKey
         (MultiChunkConfig.single (cobblestoneConfig baseNonce)) adversary)) true ≤
-      (ProbComp.eval (E.ciExperiment sampleKey validNonce
+      (ProbComp.eval (E.intCtxtExperiment sampleKey (fun _ => true) validNonce
         (chunkCIToSingleCI (MultiChunkConfig.single (cobblestoneConfig baseNonce))
           adversary))) true :=
   eval_chunkCIExperiment_true_le_of_indexInjective_finalityDisjoint hE
