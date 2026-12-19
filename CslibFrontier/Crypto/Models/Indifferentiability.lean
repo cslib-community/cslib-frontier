@@ -19,7 +19,6 @@ import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Tactic.ENNRealToReal
-import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum

@@ -13,7 +13,6 @@ public import CslibFrontier.Languages.Probabilistic.Notation
 
 import CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.PrefixFreeMD
 import CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.Sponge
-import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Tactic.GameHop
@@ -637,6 +636,33 @@ private theorem queriesSatisfy_liftHashToIndiff {HQuery HDigest PQuery PResp α 
       exact le_rfl
     · simp
 
+private theorem toDistinguisher_costBounded_of_run {HQuery HDigest PQuery PResp GQuery : Type}
+    {GSpec : OracleSpec GQuery} {Out : Type}
+    (G : SingleStageGame HQuery HDigest GQuery GSpec Out)
+    (A : SingleStageAdversary GSpec PQuery PResp Out)
+    (cost : HQuery ⊕ PQuery → ℕ) (cInit cAns cP cFin cA : ℕ)
+    (hG : G.CostBounded (fun x => cost (.inl x)) cInit cAns cFin)
+    (hP : ∀ p, cost (.inr p) ≤ cP)
+    (hA : IsCostBounded (Sum.elim (fun _ => 0) (fun | .inl _ => cAns | .inr _ => cP)) A.run cA) :
+    (G.toDistinguisher A).CostBounded cost (cInit + cA + cFin) := by
+  unfold SingleStageGame.toDistinguisher IndiffDistinguisher.CostBounded
+  have hmid (g₀ : G.State) :
+      IsCostBounded (Sum.elim (fun _ => 0) cost)
+        ((OracleComp.interpret
+          (sumHandler (fun n => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin n)))
+            (singleStageDistHandler G)) A.run).run g₀) cA := by
+    refine ProbOracleComp.IsCostBounded.run_interpret
+      (cost := fun | .inl _ => cAns | .inr _ => cP) (fun q s => ?_) hA g₀
+    rcases q with gq | pq
+    · exact isCostBounded_liftHashToIndiff cost ((G.answer gq).run s) cAns (hG.answer_le gq s)
+    · simp only [singleStageDistHandler, OracleComp.sumHandler, StateT.run_lift]
+      exact ((ProbOracleComp.isCostBounded_query cost (.inr pq)).bind
+        fun r => .pure (r, s) 0).mono (by simpa using hP pq)
+  exact ((isCostBounded_liftHashToIndiff cost G.init cInit hG.init_le).bind fun g₀ =>
+    (hmid g₀).bind fun res =>
+      isCostBounded_liftHashToIndiff cost (G.finalize res.1 res.2) cFin
+        (hG.finalize_le res.1 res.2)).mono (by omega)
+
 /-- General cost-budget transfer for `G.toDistinguisher A`: if `G`'s hash calls respect
 `(cInit, cAns, cFin)` under `cost ∘ Sum.inl`, each direct primitive call costs at most `cP` under
 `cost ∘ Sum.inr`, and `A` makes at most `(qG, qP)` queries, then `G.toDistinguisher A` has total
@@ -652,46 +678,34 @@ theorem toDistinguisher_costBounded {HQuery HDigest PQuery PResp GQuery : Type}
     (hA : A.QueryBounded qG qP) :
     (G.toDistinguisher A).CostBounded cost
       (singleStageDistCost cInit cAns cP cFin qG qP) := by
-  unfold SingleStageGame.toDistinguisher IndiffDistinguisher.CostBounded
-  let aCost : GQuery ⊕ PQuery → ℕ := fun | .inl _ => cAns | .inr _ => cP
-  have hA_cost : IsCostBounded (Sum.elim (fun _ => 0) aCost) A.run (qG * cAns + qP * cP) := by
-    have h1 := hA.game_le.mul_of_le (c := cAns) (cost' := Sum.elim (fun _ => 0)
-      (fun q => singleStageCountG q * cAns)) fun q => by
-        rcases q with _ | (_ | _) <;> simp
-    have h2 := hA.aux_le.mul_of_le (c := cP) (cost' := Sum.elim (fun _ => 0)
-      (fun q => singleStageCountAux q * cP)) fun q => by
-        rcases q with _ | (_ | _) <;> simp
-    refine (h1.add h2).of_le fun q => ?_
-    rcases q with _ | (gq | pq) <;> simp [aCost]
-  have hmid (g₀ : G.State) :
-      IsCostBounded (Sum.elim (fun _ => 0) cost)
-        ((OracleComp.interpret
-          (sumHandler (fun n => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin n)))
-            (singleStageDistHandler G)) A.run).run g₀) (qG * cAns + qP * cP) := by
-    refine ProbOracleComp.IsCostBounded.run_interpret (cost := aCost) (fun q s => ?_) hA_cost g₀
-    rcases q with gq | pq
-    · exact isCostBounded_liftHashToIndiff cost ((G.answer gq).run s) cAns (hG.answer_le gq s)
-    · simp only [singleStageDistHandler, OracleComp.sumHandler, StateT.run_lift, aCost]
-      exact ((ProbOracleComp.isCostBounded_query cost (.inr pq)).bind
-        fun r => .pure (r, s) 0).mono (by simpa using hP pq)
-  refine ((isCostBounded_liftHashToIndiff cost G.init cInit hG.init_le).bind fun g₀ =>
-    (hmid g₀).bind fun res =>
-      isCostBounded_liftHashToIndiff cost (G.finalize res.1 res.2) cFin
-        (hG.finalize_le res.1 res.2)).mono ?_
-  grind
+  have h1 := hA.game_le.mul_of_le (c := cAns) (cost' := Sum.elim (fun _ => 0)
+    (fun q => singleStageCountG q * cAns)) fun q => by
+      rcases q with _ | (_ | _) <;> simp
+  have h2 := hA.aux_le.mul_of_le (c := cP) (cost' := Sum.elim (fun _ => 0)
+    (fun q => singleStageCountAux q * cP)) fun q => by
+      rcases q with _ | (_ | _) <;> simp
+  have hA_cost : IsCostBounded (Sum.elim (fun _ => 0) (fun | .inl _ => cAns | .inr _ => cP))
+      A.run (qG * cAns + qP * cP) :=
+    (h1.add h2).of_le fun q => by rcases q with _ | (_ | _) <;> simp
+  exact (toDistinguisher_costBounded_of_run G A cost cInit cAns cP cFin (qG * cAns + qP * cP)
+    hG hP hA_cost).mono (by grind)
 
-/-- Hash-query count transfer for `G.toDistinguisher A` under `mdIndiffCountH`. -/
+/-- Hash-query count transfer for `G.toDistinguisher A` under `mdIndiffCountH`: since direct
+primitive queries incur cost `0` under `mdIndiffCountH`, the distinguisher makes at most
+`qInit + qG * qAns + qFin` hash queries regardless of how many primitive queries `A` makes. -/
 theorem toDistinguisher_countH_costBounded {HQuery HDigest PQuery PResp GQuery : Type}
     {GSpec : OracleSpec GQuery} {Out : Type}
     (G : SingleStageGame HQuery HDigest GQuery GSpec Out)
     (A : SingleStageAdversary GSpec PQuery PResp Out)
-    (qInit qAns qFin qG qP : ℕ)
+    (qInit qAns qFin qG : ℕ)
     (hG : G.QueryBounded qInit qAns qFin)
-    (hA : A.QueryBounded qG qP) :
+    (hA : IsCostBounded (Sum.elim (fun _ => 0) singleStageCountG) A.run qG) :
     (G.toDistinguisher A).CostBounded mdIndiffCountH (qInit + qG * qAns + qFin) := by
-  have h := toDistinguisher_costBounded G A mdIndiffCountH qInit qAns 0 qFin qG qP hG
-    (fun _ => le_rfl) hA
-  exact h.mono (by grind)
+  have hA_cost := hA.mul_of_le (c := qAns)
+    (cost' := Sum.elim (fun _ => 0) (fun | .inl _ => qAns | .inr _ => 0)) fun q => by
+      rcases q with _ | (_ | _) <;> simp
+  exact toDistinguisher_costBounded_of_run G A mdIndiffCountH qInit qAns 0 qFin (qG * qAns)
+    hG (fun _ => le_rfl) hA_cost
 
 /-- Primitive-query count transfer for `G.toDistinguisher A` under `mdIndiffCountP`: since `G`
 never queries `P` directly, the distinguisher makes at most `qP` primitive queries regardless of
@@ -702,27 +716,14 @@ theorem toDistinguisher_countP_costBounded {HQuery HDigest PQuery PResp GQuery :
     (A : SingleStageAdversary GSpec PQuery PResp Out) (qP : ℕ)
     (hA : IsCostBounded (Sum.elim (fun _ => 0) singleStageCountAux) A.run qP) :
     (G.toDistinguisher A).CostBounded mdIndiffCountP qP := by
-  unfold SingleStageGame.toDistinguisher IndiffDistinguisher.CostBounded
-  have hzero {α : Type} (prog : ProbOracleComp (fun _ : HQuery => HDigest) α) :
-      IsCostBounded (Sum.elim (fun _ => 0) (mdIndiffCountP (HQuery := HQuery) (PQuery := PQuery)))
-        (liftHashToIndiff (PQuery := PQuery) (PResp := PResp) prog) 0 :=
-    isCostBounded_liftHashToIndiff mdIndiffCountP prog 0
-      (IsCostBounded.of_forall_cost_eq_zero (fun q => by rcases q with _ | _ <;> rfl) prog)
-  have hmid (g₀ : G.State) :
-      IsCostBounded (Sum.elim (fun _ => 0) mdIndiffCountP)
-        ((OracleComp.interpret
-          (sumHandler (fun n => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin n)))
-            (singleStageDistHandler G)) A.run).run g₀) qP := by
-    refine ProbOracleComp.IsCostBounded.run_interpret (cost := singleStageCountAux) (fun q s => ?_)
-      hA g₀
-    rcases q with gq | pq
-    · exact hzero ((G.answer gq).run s)
-    · simp only [singleStageDistHandler, OracleComp.sumHandler, StateT.run_lift,
-        singleStageCountAux_inr]
-      exact ((ProbOracleComp.isCostBounded_query mdIndiffCountP (.inr pq)).bind
-        fun r => .pure (r, s) 0).mono (by simp [mdIndiffCountP])
-  exact ((hzero G.init).bind fun g₀ =>
-    (hmid g₀).bind fun res => hzero (G.finalize res.1 res.2)).mono (by omega)
+  have hG0 : G.CostBounded (fun x => mdIndiffCountP (PQuery := PQuery) (.inl x)) 0 0 0 :=
+    { init_le := IsCostBounded.of_forall_cost_eq_zero (fun q => by rcases q with _ | _ <;> rfl) _
+      answer_le := fun _ _ =>
+        IsCostBounded.of_forall_cost_eq_zero (fun q => by rcases q with _ | _ <;> rfl) _
+      finalize_le := fun _ _ =>
+        IsCostBounded.of_forall_cost_eq_zero (fun q => by rcases q with _ | _ <;> rfl) _ }
+  exact (toDistinguisher_costBounded_of_run G A mdIndiffCountP 0 0 1 0 qP hG0 (fun _ => le_rfl)
+    (hA.of_le fun q => by rcases q with _ | (_ | _) <;> simp)).mono (by omega)
 
 /-- Query-predicate transfer for `G.toDistinguisher A`: if every hash query of `G` satisfies `p`,
 then every external query of `G.toDistinguisher A` satisfies `Sum.elim p (fun _ => True)`. -/
@@ -1030,7 +1031,7 @@ theorem singleStage_prefixFreeMD_stopBitEncode_succProbability_le
     (indiffEagerUniformFunc (H × BitString (n + 1)) H)
     (indiffLazyUniformRO {m : List (BitString n) // m ≠ []} H)
     (simPrefixFreeMD iv stopBitDecode) A
-  have hH := toDistinguisher_countH_costBounded G A qInit qAns qFin qG qP hG hA
+  have hH := toDistinguisher_countH_costBounded G A qInit qAns qFin qG hG hA.game_le
   have hF := toDistinguisher_countP_costBounded G A qP hA.aux_le
   have hL : ProbOracleComp.QueriesSatisfy (mdIndiffPayloadLenLe L) (G.toDistinguisher A) := by
     refine (toDistinguisher_queriesSatisfy G A (fun m => m.val.length ≤ L) hLen).mono fun q hq => ?_
