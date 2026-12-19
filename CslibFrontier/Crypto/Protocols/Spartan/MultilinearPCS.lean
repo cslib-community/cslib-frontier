@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Abdulrahman Diaa, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Abdulrahman Diaa, Samuel Schlesinger
 -/
 
 module
@@ -14,10 +14,10 @@ public import CslibFrontier.Foundations.BooleanAnalysis.MultilinearExtension
 public import Mathlib.Algebra.MvPolynomial.Basic
 public import Mathlib.Basic.Real.Basic
 
+import CslibFrontier.Foundations.BooleanAnalysis.BooleanQuotient
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.UniformRelabel
-import Mathlib.Tactic.NormNum.Prime
 import Mathlib.Tactic.Ring
 
 /-!
@@ -29,7 +29,7 @@ This module bridges the ideal single-query multilinear witness oracle `mleOracle
 theorem/section locators are claimed — see
 `https://github.com/cslib-community/cslib-frontier/issues/13571`).
 
-1. **Extractable and hiding multilinear PCS interfaces**:
+1. **Extractable multilinear PCS interface**:
    * `PolyCommitScheme.MultilinearExtractable`: straight-line commitment extractor
      `extract : Commit → (Fin s → Bool) → F` forcing every accepting opening
      `verifyEval c r y π = true` to satisfy
@@ -37,12 +37,16 @@ theorem/section locators are claimed — see
      Implies `EvaluationBinding` (`MultilinearExtractable.evaluationBinding`), exact witness
      recovery on honest commitments (`MultilinearExtractable.extract_commit_eq`), and commitment
      binding on multilinear extensions (`MultilinearExtractable.commitmentBinding_on_mle`).
-   * `PolyCommitScheme.PerfectHiding` and `PolyCommitScheme.StatHiding`: exact (`=`) and
-     `δ`-statistical (`CloseTo`) hiding of commitments sampled with randomness `randSampler`.
-2. **Concrete multilinear commitment constructions**:
+   * Generic `PolyCommitScheme.PerfectHiding` and `PolyCommitScheme.StatHiding` live in
+     `CslibFrontier.Crypto.Protocols.PolynomialCommitment.Basic`.
+2. **Concrete multilinear and indexed vector Pedersen commitment constructions**:
    * `directMultilinearPCS`: transparent multilinear `PolyCommitScheme` over
-     `MvPolynomial (Fin s) F` with `EvalComplete`, `OpenValueCorrect`, and `MultilinearExtractable`
+     `MvPolynomial (Fin s) F` with `EvalComplete` and `MultilinearExtractable`
      (`directMultilinearPCS_extractable`).
+   * `VectorPedersenKey`, `vectorPedersenCommit`, `IsVectorDLRelation`,
+     `vectorPedersenCommit_law_eq`, `isVectorDLRelation_of_commit_eq`: shared `[Fintype ι]` vector
+     Pedersen hiding and DL-collision machinery reused by both `pedersenMultilinearPCS` and
+     `pedersenMaskPCS` (`Spartan/ZKBlinding`).
    * `PedersenMultilinearKey`, `pedersenMultilinearCommit`, `pedersenMultilinearPCS`:
      Pedersen-style hiding multilinear commitment over an `F`-module `G`, proving exact
      `PerfectHiding` when generators lie in the blinding subgroup
@@ -55,8 +59,8 @@ theorem/section locators are claimed — see
      `.prover ((Fin s → Bool) → F) (mleOracleInterface F s)` into a protocol where Round 0 sends a
      `PolyCommitScheme` commitment `c : Commit` and the final round opens every queried witness
      evaluation point against `c`.
-   * `compileWitnessOracle_complete`: exact `0`-error completeness for any `EvalComplete` PCS with
-     arbitrary commitment randomness sampler `randSampler`.
+   * `compileWitnessOracle_complete`: preserves arbitrary completeness error `ε : ℝ≥0∞` (including
+     `0`) for any `EvalComplete` PCS with arbitrary commitment randomness sampler `randSampler`.
    * `compileWitnessOracle_rbrKnowledgeSound`: lifts `Verifier.RbrKnowledgeSound` directly through
      `MultilinearExtractable` with **zero additional soundness loss**.
    * `compileWitnessOracle_knowledgeSound_or_break`: modular computational decomposition for an
@@ -71,12 +75,31 @@ theorem/section locators are claimed — see
      `spartanSparkPCS_sound_le`), and the modular computational decomposition
      (`spartanSparkPCS_knowledgeSound_or_break`).
 
+## Scope and model boundary
+
+* This module is an original formalization motivated by [Setty2020] (the conference PDF was not
+  audited locally; no internal PDF theorem/section locators are claimed).
+* Over any ring `F` with `|F| ≥ 2`, `MultilinearExtractable` implies
+  `commitmentBinding_on_mle` (injectivity on distinct Boolean-cube tables), which is **mutually
+  exclusive** with `PolyCommitScheme.PerfectHiding` and with `PolyCommitScheme.StatHiding
+  randSampler δ` for any `δ < 1` (binding forces disjoint commitment supports, hence statistical
+  distance `1`).
+* Consequently, in `compileWitnessOracle_knowledgeSound_or_break` /
+  `spartanSparkPCS_knowledgeSound_or_break`, a commitment-only deterministic extractor
+  `extract : Commit → (Fin s → Bool) → F` triggers `HasPCSExtractionBreak` with probability near
+  `1` even on honest provers whenever `PCS` is hiding. Combining hiding with computational
+  extractability requires a computational/rewinding or trapdoor-CRS extractor (tracked in `#13571`).
+* `pedersenMultilinearPCS.openEval` reveals `(tableOfPoly p, r)` in the clear and is neither
+  hiding nor succinct; succinct/hiding evaluation proofs (e.g., Hyrax/IPA/Bulletproofs) are outside
+  the scope of this module.
+
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.PolyCommitScheme.MultilinearExtractable`,
-  `Cslib.Crypto.Protocols.PolyCommitScheme.PerfectHiding`,
-  `Cslib.Crypto.Protocols.PolyCommitScheme.StatHiding`.
+* `Cslib.Crypto.Protocols.PolyCommitScheme.MultilinearExtractable`.
 * `Cslib.Crypto.Protocols.Spartan.directMultilinearPCS`,
+  `Cslib.Crypto.Protocols.Spartan.VectorPedersenKey`,
+  `Cslib.Crypto.Protocols.Spartan.vectorPedersenCommit`,
+  `Cslib.Crypto.Protocols.Spartan.IsVectorDLRelation`,
   `Cslib.Crypto.Protocols.Spartan.PedersenMultilinearKey`,
   `Cslib.Crypto.Protocols.Spartan.pedersenMultilinearCommit`,
   `Cslib.Crypto.Protocols.Spartan.IsMultilinearDLRelation`,
@@ -99,6 +122,8 @@ theorem/section locators are claimed — see
   `Cslib.Crypto.Protocols.PolyCommitScheme.MultilinearExtractable.commitmentBinding_on_mle`.
 * `Cslib.Crypto.Protocols.Spartan.directMultilinearPCS_evalComplete`,
   `Cslib.Crypto.Protocols.Spartan.directMultilinearPCS_extractable`,
+  `Cslib.Crypto.Protocols.Spartan.vectorPedersenCommit_law_eq`,
+  `Cslib.Crypto.Protocols.Spartan.isVectorDLRelation_of_commit_eq`,
   `Cslib.Crypto.Protocols.Spartan.pedersenMultilinearPCS_perfectHiding`,
   `Cslib.Crypto.Protocols.Spartan.succProbability_pedersenMultilinear_commitmentBinding_le`.
 * `Cslib.Crypto.Protocols.Spartan.compileWitnessOracle_complete`,
@@ -184,37 +209,6 @@ theorem MultilinearExtractable.commitmentBinding_on_mle
 
 end MultilinearInterfaces
 
-section HidingInterfaces
-
-variable {Poly Rand Point F Commit Proof : Type}
-
-/-- Statistical hiding (`CloseTo` distance `≤ δ`) for a `PolyCommitScheme` with randomness sampler
-`randSampler`: commitments to any two admissible polynomials are within statistical distance `δ`. -/
-@[expose] def StatHiding
-    (PCS : PolyCommitScheme Poly Rand Point F Commit Proof)
-    (randSampler : ProbComp Rand) (δ : ℝ≥0∞) : Prop :=
-  ∀ p₁ p₂, PCS.ValidPoly p₁ → PCS.ValidPoly p₂ →
-    CloseTo ((ProbComp.eval randSampler).map (PCS.commit p₁))
-      ((ProbComp.eval randSampler).map (PCS.commit p₂)) δ
-
-/-- Perfect hiding for a `PolyCommitScheme` with randomness sampler `randSampler`: commitments to
-any two admissible polynomials have identical distributions. -/
-@[expose] def PerfectHiding
-    (PCS : PolyCommitScheme Poly Rand Point F Commit Proof)
-    (randSampler : ProbComp Rand) : Prop :=
-  ∀ p₁ p₂, PCS.ValidPoly p₁ → PCS.ValidPoly p₂ →
-    (ProbComp.eval randSampler).map (PCS.commit p₁) =
-      (ProbComp.eval randSampler).map (PCS.commit p₂)
-
-/-- Perfect hiding implies `0`-error statistical hiding. -/
-theorem PerfectHiding.statHiding
-    {PCS : PolyCommitScheme Poly Rand Point F Commit Proof}
-    {randSampler : ProbComp Rand} (h : PCS.PerfectHiding randSampler) :
-    PCS.StatHiding randSampler 0 :=
-  fun p₁ p₂ hp₁ hp₂ => by rw [h p₁ p₂ hp₁ hp₂]; exact CloseTo.refl _
-
-end HidingInterfaces
-
 end Cslib.Crypto.Protocols.PolyCommitScheme
 
 /-! ### Section 2: Concrete Multilinear PCS and Hiding Pedersen Commitment -/
@@ -245,80 +239,10 @@ of its Boolean-hypercube restriction `tableOfPoly p`. -/
 theorem multilinearExtension_tableOfPoly_eq {F : Type} [CommRing F] {s : ℕ}
     {p : MvPolynomial (Fin s) F} (hdeg : ∀ i : Fin s, p.degreeOf i ≤ 1) :
     multilinearExtension (tableOfPoly p) = p := by
-  induction s with
-  | zero =>
-    have hm : p = C (MvPolynomial.constantCoeff p) := MvPolynomial.eq_C_of_isEmpty p
-    have hev : MvPolynomial.eval Fin.elim0 p = MvPolynomial.constantCoeff p := by
-      conv_lhs => rw [hm]
-      simp
-    rw [hm, ← hev]
-    simp [multilinearExtension, tableOfPoly, indicatorPoly]
-  | succ s ih =>
-    let q : Polynomial (MvPolynomial (Fin s) F) := MvPolynomial.finSuccEquiv F s p
-    have hqdeg : q.natDegree ≤ 1 := by
-      simpa [q, MvPolynomial.natDegree_finSuccEquiv] using hdeg 0
-    have hqeq : q = Polynomial.C (q.coeff 0) + Polynomial.C (q.coeff 1) * Polynomial.X := by
-      ext k
-      rcases k with _ | _ | k
-      · simp
-      · simp
-      · simp [Polynomial.coeff_eq_zero_of_natDegree_lt (by omega : q.natDegree < k + 2)]
-    let p₀ : MvPolynomial (Fin s) F := q.coeff 0
-    let p₁ : MvPolynomial (Fin s) F := q.coeff 0 + q.coeff 1
-    have hsplit : p = (1 - X 0) * MvPolynomial.rename Fin.succ p₀ +
-        X 0 * MvPolynomial.rename Fin.succ p₁ := by
-      have hren (f : MvPolynomial (Fin s) F) :
-          MvPolynomial.finSuccEquiv F s (MvPolynomial.rename Fin.succ f) = Polynomial.C f := by
-        induction f using MvPolynomial.induction_on' with
-        | add a b ha hb => simp [map_add, ha, hb]
-        | monomial d c =>
-          simp only [MvPolynomial.rename_monomial, MvPolynomial.finSuccEquiv_apply,
-            MvPolynomial.coe_eval₂Hom, MvPolynomial.eval₂_monomial, RingHom.coe_comp,
-            Function.comp_apply, Finsupp.prod_mapDomain_index_inj (Fin.succ_injective s),
-            Fin.cases_succ, ← map_pow]
-          rw [MvPolynomial.monomial_eq, map_mul]
-          congr 1
-          exact (map_prod Polynomial.C _ _).symm
-      apply (MvPolynomial.finSuccEquiv F s).injective
-      rw [map_add, map_mul, map_mul, map_sub, map_one, MvPolynomial.finSuccEquiv_X_zero,
-        hren p₀, hren p₁]
-      change q = _
-      rw [hqeq]
-      simp only [p₀, p₁, map_add]
-      ring
-    have hcoeff_deg (k : ℕ) (i : Fin s) : (q.coeff k).degreeOf i ≤ 1 :=
-      (MvPolynomial.degreeOf_coeff_finSuccEquiv p i k).trans (hdeg i.succ)
-    have hp₀_deg : ∀ i : Fin s, p₀.degreeOf i ≤ 1 := hcoeff_deg 0
-    have hp₁_deg : ∀ i : Fin s, p₁.degreeOf i ≤ 1 := fun i =>
-      (MvPolynomial.degreeOf_add_le i _ _).trans (max_le (hcoeff_deg 0 i) (hcoeff_deg 1 i))
-    have ht₀ : tableOfPoly p₀ = fun b => tableOfPoly p (Fin.cons false b) := by
-      funext b
-      simp only [tableOfPoly]
-      conv_rhs => rw [hsplit]
-      simp only [map_add, map_mul, map_sub, map_one, eval_X, MvPolynomial.eval_rename,
-        bitPoint, bitVal, Fin.cons_zero, Bool.false_eq_true, ↓reduceIte, sub_zero, one_mul,
-        zero_mul, add_zero]
-      rfl
-    have ht₁ : tableOfPoly p₁ = fun b => tableOfPoly p (Fin.cons true b) := by
-      funext b
-      simp only [tableOfPoly]
-      conv_rhs => rw [hsplit]
-      simp only [map_add, map_mul, map_sub, map_one, eval_X, MvPolynomial.eval_rename,
-        bitPoint, bitVal, Fin.cons_zero, ↓reduceIte, sub_self, zero_mul, one_mul, zero_add]
-      rfl
-    have hmle_split (g : (Fin (s + 1) → Bool) → F) :
-        multilinearExtension g =
-          (1 - X 0) * MvPolynomial.rename Fin.succ
-            (multilinearExtension fun b => g (Fin.cons false b)) +
-          X 0 * MvPolynomial.rename Fin.succ
-            (multilinearExtension fun b => g (Fin.cons true b)) := by
-      simp only [multilinearExtension, map_sum, map_mul, MvPolynomial.rename_C, Finset.mul_sum]
-      conv_lhs =>
-        rw [← (Fin.consEquiv fun _ : Fin (s + 1) => Bool).sum_comp, Fintype.sum_prod_type,
-          Fintype.sum_bool, add_comm]
-      congr 1 <;> refine Finset.sum_congr rfl fun b _ => ?_ <;>
-        simp [indicatorPoly, Fin.prod_univ_succ, map_prod, apply_ite, Fin.consEquiv] <;> ring
-    rw [hmle_split, ← ht₀, ← ht₁, ih hp₀_deg, ih hp₁_deg, ← hsplit]
+  have hmem : p ∈ MvPolynomial.restrictDegree (Fin s) F 1 := by
+    rw [MvPolynomial.mem_restrictDegree]
+    exact fun m hm i => (MvPolynomial.degreeOf_le_iff.mp (hdeg i)) m hm
+  exact (eq_multilinearExtension_of_mem_restrictDegree hmem).symm
 
 /-- `directMultilinearPCS` satisfies `EvalComplete`. -/
 theorem directMultilinearPCS_evalComplete (F : Type) [CommRing F] (s : ℕ) :
@@ -328,11 +252,6 @@ theorem directMultilinearPCS_evalComplete (F : Type) [CommRing F] (s : ℕ) :
   simp only [directMultilinearPCS, decide_eq_true_eq]
   exact ⟨hp, trivial⟩
 
-/-- `directMultilinearPCS` satisfies `OpenValueCorrect`. -/
-theorem directMultilinearPCS_openValueCorrect (F : Type) [CommRing F] (s : ℕ) :
-    (directMultilinearPCS F s).OpenValueCorrect :=
-  fun _ _ _ _ => rfl
-
 /-- `directMultilinearPCS` satisfies `MultilinearExtractable` via `tableOfPoly`. -/
 theorem directMultilinearPCS_extractable (F : Type) [CommRing F] (s : ℕ) :
     (directMultilinearPCS F s).MultilinearExtractable (tableOfPoly (F := F) (s := s)) := by
@@ -340,19 +259,70 @@ theorem directMultilinearPCS_extractable (F : Type) [CommRing F] (s : ℕ) :
   simp only [directMultilinearPCS, decide_eq_true_eq] at hv
   rw [← hv.2, multilinearExtension_tableOfPoly_eq hv.1]
 
-/-- Key material for a Pedersen-style hiding multilinear vector commitment over an `F`-module `G`:
-one generator per Boolean hypercube point `b : Fin s → Bool` plus a blinding base `blind`. -/
-structure PedersenMultilinearKey (F G : Type) (s : ℕ) where
-  /-- Hypercube basis generators `g_b ∈ G`. -/
-  gens : (Fin s → Bool) → G
+/-- Key material for an indexed vector Pedersen commitment over an `F`-module `G`: one basis
+generator per coordinate `i : ι` plus a blinding generator `blind`. -/
+structure VectorPedersenKey (ι F G : Type) where
+  /-- Basis generators `g_i ∈ G`. -/
+  gens : ι → G
   /-- Blinding generator `h ∈ G`. -/
   blind : G
+
+/-- Indexed vector Pedersen commitment `(∑ i : ι, v i • key.gens i) + r • key.blind`. -/
+@[expose] def vectorPedersenCommit {ι F G : Type} [Fintype ι] [CommRing F] [AddCommGroup G]
+    [Module F G] (key : VectorPedersenKey ι F G) (v : ι → F) (r : F) : G :=
+  (∑ i : ι, v i • key.gens i) + r • key.blind
+
+/-- A nontrivial discrete-logarithm relation among the generators of `VectorPedersenKey ι F G`. -/
+@[expose] def IsVectorDLRelation {ι F G : Type} [Fintype ι] [CommRing F] [AddCommGroup G]
+    [Module F G] (key : VectorPedersenKey ι F G) (rel : (ι → F) × F) : Prop :=
+  (rel.1 ≠ 0 ∨ rel.2 ≠ 0) ∧ vectorPedersenCommit key rel.1 rel.2 = 0
+
+/-- **Uniform blinding law for indexed vector Pedersen commitments**: whenever every generator
+`key.gens i` lies in the `F`-span of `key.blind`, sampling the blinding scalar uniformly over `F`
+produces the message-independent distribution `(PMF.uniformOfFintype F).map (· • key.blind)`. -/
+theorem vectorPedersenCommit_law_eq {ι F G : Type} [Fintype ι] [Field F] [Fintype F]
+    [AddCommGroup G] [Module F G] (key : VectorPedersenKey ι F G)
+    (hspan : ∀ i : ι, ∃ α : F, key.gens i = α • key.blind) (v : ι → F) :
+    (ProbComp.eval (ProbComp.uniform F)).map (vectorPedersenCommit key v) =
+      (PMF.uniformOfFintype F).map (fun r => r • key.blind) := by
+  choose α hα using hspan
+  rw [ProbComp.eval_uniform]
+  let shift : F := ∑ i : ι, v i * α i
+  have hcomm (r : F) : vectorPedersenCommit key v r = (r + shift) • key.blind := by
+    simp only [vectorPedersenCommit, hα, smul_smul, ← Finset.sum_smul, shift, add_smul, add_comm]
+  relabel_uniform (Equiv.addRight shift) with r
+  exact hcomm r
+
+/-- Any collision between distinct message vectors under `vectorPedersenCommit` deterministically
+yields a nontrivial discrete-logarithm relation `IsVectorDLRelation key`. -/
+theorem isVectorDLRelation_of_commit_eq {ι F G : Type} [Fintype ι] [CommRing F] [AddCommGroup G]
+    [Module F G] (key : VectorPedersenKey ι F G) {v₁ v₂ : ι → F} {r₁ r₂ : F} (hne : v₁ ≠ v₂)
+    (hcomm : vectorPedersenCommit key v₁ r₁ = vectorPedersenCommit key v₂ r₂) :
+    IsVectorDLRelation key (fun i => v₁ i - v₂ i, r₁ - r₂) := by
+  refine ⟨Or.inl fun hzero => hne (funext fun i => sub_eq_zero.mp (congrFun hzero i)), ?_⟩
+  have hsum : (∑ i : ι, (v₁ i - v₂ i) • key.gens i) =
+      (∑ i : ι, v₁ i • key.gens i) - (∑ i : ι, v₂ i • key.gens i) := by
+    rw [← Finset.sum_sub_distrib]
+    exact Finset.sum_congr rfl fun i _ => sub_smul (v₁ i) (v₂ i) (key.gens i)
+  have hbl : (r₁ - r₂) • key.blind = r₁ • key.blind - r₂ • key.blind := sub_smul r₁ r₂ key.blind
+  simp only [vectorPedersenCommit] at hcomm ⊢
+  rw [hsum, hbl]
+  calc (∑ i : ι, v₁ i • key.gens i) - (∑ i : ι, v₂ i • key.gens i) +
+          (r₁ • key.blind - r₂ • key.blind)
+      = ((∑ i : ι, v₁ i • key.gens i) + r₁ • key.blind) -
+          ((∑ i : ι, v₂ i • key.gens i) + r₂ • key.blind) := by abel
+    _ = 0 := sub_eq_zero.mpr hcomm
+
+/-- Key material for a Pedersen-style hiding multilinear vector commitment over an `F`-module `G`:
+one generator per Boolean hypercube point `b : Fin s → Bool` plus a blinding base `blind`. -/
+abbrev PedersenMultilinearKey (F G : Type) (s : ℕ) : Type :=
+  VectorPedersenKey (Fin s → Bool) F G
 
 /-- Pedersen multilinear commitment `∑ b, w b • key.gens b + r • key.blind` to a hypercube table
 `w : (Fin s → Bool) → F` with blinding scalar `r : F`. -/
 @[expose] def pedersenMultilinearCommit {F G : Type} [CommRing F] [AddCommGroup G] [Module F G]
     {s : ℕ} (key : PedersenMultilinearKey F G s) (w : (Fin s → Bool) → F) (r : F) : G :=
-  (∑ b : Fin s → Bool, w b • key.gens b) + r • key.blind
+  vectorPedersenCommit key w r
 
 /-- A nontrivial discrete-logarithm relation among the generators of `key`: coefficients
 `(coeffs, blindCoeff)` not all zero with `∑ b, coeffs b • key.gens b + blindCoeff • key.blind = 0`.
@@ -360,8 +330,7 @@ structure PedersenMultilinearKey (F G : Type) (s : ℕ) where
 @[expose] def IsMultilinearDLRelation {F G : Type} [CommRing F] [AddCommGroup G] [Module F G]
     {s : ℕ} (key : PedersenMultilinearKey F G s)
     (rel : ((Fin s → Bool) → F) × F) : Prop :=
-  (rel.1 ≠ 0 ∨ rel.2 ≠ 0) ∧
-    (∑ b : Fin s → Bool, rel.1 b • key.gens b) + rel.2 • key.blind = 0
+  IsVectorDLRelation key rel
 
 /-- Pedersen multilinear `PolyCommitScheme` over `MvPolynomial (Fin s) F` with explicit opening
 `(w, r)` (demonstrating exact `PerfectHiding` and binding reduction to `IsMultilinearDLRelation`
@@ -388,27 +357,15 @@ theorem pedersenMultilinearPCS_evalComplete {F G : Type} [CommRing F] [AddCommGr
   exact ⟨trivial, by rw [multilinearExtension_tableOfPoly_eq hp]⟩
 
 /-- **Exact perfect hiding of Pedersen multilinear commitments**: whenever every generator
-`key.gens b` lies in the `F`-span of `key.blind` (as in any prime-order cyclic group with
-`key.blind ≠ 0`), sampling the blinding scalar `r` uniformly over `F` renders the commitment
-distribution completely independent of the committed multilinear polynomial. -/
+`key.gens b` lies in the `F`-span of `key.blind`, sampling the blinding scalar `r` uniformly over
+`F` renders the commitment distribution independent of the committed multilinear polynomial. -/
 theorem pedersenMultilinearPCS_perfectHiding {F G : Type} [Field F] [Fintype F]
     [AddCommGroup G] [Module F G] {s : ℕ} (key : PedersenMultilinearKey F G s)
     (hspan : ∀ b : Fin s → Bool, ∃ α : F, key.gens b = α • key.blind) :
-    (pedersenMultilinearPCS key).PerfectHiding (ProbComp.uniform F) := by
-  choose α hα using hspan
-  have hlaw (p : MvPolynomial (Fin s) F) :
-      (ProbComp.eval (ProbComp.uniform F)).map ((pedersenMultilinearPCS key).commit p) =
-        (PMF.uniformOfFintype F).map (fun r => r • key.blind) := by
-    rw [ProbComp.eval_uniform]
-    let shift : F := ∑ b : Fin s → Bool, tableOfPoly p b * α b
-    have hcomm (r : F) :
-        (pedersenMultilinearPCS key).commit p r = (r + shift) • key.blind := by
-      simp only [pedersenMultilinearPCS, pedersenMultilinearCommit, hα, smul_smul,
-        ← Finset.sum_smul, shift, add_smul, add_comm]
-    relabel_uniform (Equiv.addRight shift) with r
-    exact hcomm r
-  intro p₁ p₂ _ _
-  rw [hlaw p₁, hlaw p₂]
+    (pedersenMultilinearPCS key).PerfectHiding (ProbComp.uniform F) := fun p₁ p₂ _ _ => by
+  change (ProbComp.eval (ProbComp.uniform F)).map (vectorPedersenCommit key (tableOfPoly p₁)) =
+    (ProbComp.eval (ProbComp.uniform F)).map (vectorPedersenCommit key (tableOfPoly p₂))
+  rw [vectorPedersenCommit_law_eq key hspan, vectorPedersenCommit_law_eq key hspan]
 
 /-- Extract a candidate discrete-logarithm relation from a commitment collision for
 `pedersenMultilinearPCS`. -/
@@ -425,34 +382,9 @@ theorem isMultilinearDLRelation_of_collision {F G : Type} [CommRing F] [AddCommG
     (hcol : (pedersenMultilinearPCS key).IsCommitmentCollision col) :
     IsMultilinearDLRelation key (pedersenCollisionToDL col) := by
   obtain ⟨hp₁, hp₂, hne, hcomm⟩ := hcol
-  refine ⟨Or.inl fun hzero => hne ?_, ?_⟩
-  · have htab : tableOfPoly col.poly₁ = tableOfPoly col.poly₂ := funext fun b =>
-      sub_eq_zero.mp (congrFun hzero b)
-    rw [← multilinearExtension_tableOfPoly_eq hp₁, ← multilinearExtension_tableOfPoly_eq hp₂, htab]
-  · dsimp only [pedersenCollisionToDL]
-    have hsum : (∑ b : Fin s → Bool,
-          (tableOfPoly col.poly₁ b - tableOfPoly col.poly₂ b) • key.gens b) =
-        (∑ b : Fin s → Bool, tableOfPoly col.poly₁ b • key.gens b) -
-          (∑ b : Fin s → Bool, tableOfPoly col.poly₂ b • key.gens b) := by
-      rw [← Finset.sum_sub_distrib]
-      exact Finset.sum_congr rfl fun b _ =>
-        sub_smul (tableOfPoly col.poly₁ b) (tableOfPoly col.poly₂ b) (key.gens b)
-    have hbl : (col.rand₁ - col.rand₂) • key.blind =
-        col.rand₁ • key.blind - col.rand₂ • key.blind :=
-      sub_smul col.rand₁ col.rand₂ key.blind
-    have heq : (∑ b : Fin s → Bool, tableOfPoly col.poly₁ b • key.gens b) +
-          col.rand₁ • key.blind =
-        (∑ b : Fin s → Bool, tableOfPoly col.poly₂ b • key.gens b) +
-          col.rand₂ • key.blind := hcomm
-    rw [hsum, hbl]
-    calc (∑ b : Fin s → Bool, tableOfPoly col.poly₁ b • key.gens b) -
-            (∑ b : Fin s → Bool, tableOfPoly col.poly₂ b • key.gens b) +
-            (col.rand₁ • key.blind - col.rand₂ • key.blind)
-        = ((∑ b : Fin s → Bool, tableOfPoly col.poly₁ b • key.gens b) +
-              col.rand₁ • key.blind) -
-            ((∑ b : Fin s → Bool, tableOfPoly col.poly₂ b • key.gens b) +
-              col.rand₂ • key.blind) := by abel
-      _ = 0 := sub_eq_zero.mpr heq
+  exact isVectorDLRelation_of_commit_eq key (fun htab => hne <| by
+    rw [← multilinearExtension_tableOfPoly_eq hp₁, ← multilinearExtension_tableOfPoly_eq hp₂, htab])
+    hcomm
 
 /-- Concrete commitment-binding advantage bound for keyed `pedersenMultilinearPCS` families via
 `PolyCommitScheme.succProbability_commitmentBindingGame_le`: breaking commitment binding is at most
@@ -515,6 +447,15 @@ theorem sum_pcsCompiledRbrError (Commit : Type) (bodySpec : Spec) (F Proof : Typ
   rw [PerChallenge.sum_append]
   exact add_zero _
 
+/-- Lift a body-plus-tail message query into the full PCS-compiled verifier oracle spec. -/
+private def liftCompiledBody {α : Type}
+    (p : OracleComp (msgSpec (bodySpec ++ pcsOpeningTailSpec F Proof)) α) :
+    OracleComp (OracleSpec.empty ⊕ₒ msgSpec (pcsCompiledSpec Commit bodySpec F Proof)) α :=
+  OracleComp.interpret
+    (fun q' => OracleComp.query
+      (spec := OracleSpec.empty ⊕ₒ msgSpec (pcsCompiledSpec Commit bodySpec F Proof))
+      (.inr (.inr q'))) p
+
 /-- Stateful verifier-decision interpreter replacing Round-0 `mleOracleInterface F s` queries with
 sequential PCS opening checks against commitment `comm`. -/
 private def interpretWithPCSOpenings
@@ -532,10 +473,7 @@ private def interpretWithPCSOpenings
           | [] => pure ((0 : F), ([], false))
           | op :: rest => pure (op.value, (rest, ok && PCS.verifyEval comm point op.value op.proof))
         | .inr qBody => fun st => do
-          let ans ← OracleComp.interpret
-            (fun q' => OracleComp.query
-              (spec := OracleSpec.empty ⊕ₒ msgSpec (pcsCompiledSpec Commit bodySpec F Proof))
-              (.inr (.inr q')))
+          let ans ← liftCompiledBody (Commit := Commit)
             (liftMsgLeft bodySpec (pcsOpeningTailSpec F Proof) qBody)
           return (ans, st)))
     p
@@ -724,54 +662,33 @@ private lemma interpret_interpretWithPCSOpenings
     (p : OracleComp (OracleSpec.empty ⊕ₒ
       msgSpec (.prover ((Fin s → Bool) → F) (mleOracleInterface F s) :: bodySpec)) α)
     (st : List (PolyCommitScheme.Opening F Proof) × Bool) :
-    OracleComp.interpret (m := Id)
-        (OracleComp.sumHandler (m := Id) (fun e : Empty => e.elim)
-          (Transcript.answer (pcsCompiledSpec Commit bodySpec F Proof)
-            (comm, Transcript.append bodySpec (pcsOpeningTailSpec F Proof) τBody (ops, ()))))
-        ((interpretWithPCSOpenings PCS comm p).run st) =
+    let h := OracleComp.sumHandler (m := Id) (fun e : Empty => e.elim)
+      (Transcript.answer (pcsCompiledSpec Commit bodySpec F Proof)
+        (comm, Transcript.append bodySpec (pcsOpeningTailSpec F Proof) τBody (ops, ())))
+    OracleComp.interpret (m := Id) h ((interpretWithPCSOpenings PCS comm p).run st) =
       evalWithPCSOpenings PCS comm τBody p st := by
+  intro h
   induction p generalizing st with
   | pure a => rfl
   | liftBind q k ih =>
     rcases q with e | (point | qBody)
     · exact e.elim
-    · rcases st with ⟨remOps, ok⟩
-      cases remOps with
-      | nil =>
-        change OracleComp.interpret (m := Id) _
-          ((interpretWithPCSOpenings PCS comm (k (0 : F))).run ([], false)) = _
-        exact ih (0 : F) ([], false)
-      | cons op rest =>
-        change OracleComp.interpret (m := Id) _
-          ((interpretWithPCSOpenings PCS comm (k op.value)).run
-            (rest, ok && PCS.verifyEval comm point op.value op.proof)) = _
-        exact ih op.value (rest, ok && PCS.verifyEval comm point op.value op.proof)
-    · have hans : OracleComp.interpret (m := Id)
-          (OracleComp.sumHandler (m := Id) (fun e : Empty => e.elim)
-            (Transcript.answer (pcsCompiledSpec Commit bodySpec F Proof)
-              (comm, Transcript.append bodySpec (pcsOpeningTailSpec F Proof) τBody (ops, ()))))
-          (OracleComp.interpret
-            (fun q' => OracleComp.query
-              (spec := OracleSpec.empty ⊕ₒ msgSpec (pcsCompiledSpec Commit bodySpec F Proof))
-              (.inr (.inr q')))
+    · rcases st with ⟨_ | op, ok⟩
+      · exact ih (0 : F) ([], false)
+      · exact ih op.value (_, ok && PCS.verifyEval comm point op.value op.proof)
+    · have hans : OracleComp.interpret (m := Id) h
+          (liftCompiledBody (Commit := Commit)
             (liftMsgLeft bodySpec (pcsOpeningTailSpec F Proof) qBody)) =
           Transcript.answer bodySpec τBody qBody := by
-        rw [OracleComp.interpret_interpret]
+        rw [liftCompiledBody, OracleComp.interpret_interpret]
         exact liftMsgLeft_answer bodySpec (pcsOpeningTailSpec F Proof) τBody (ops, ()) qBody
-      have hstep : (interpretWithPCSOpenings PCS comm
-            (.liftBind (.inr (.inr qBody)) k)).run st =
-          (OracleComp.interpret
-            (fun q' => OracleComp.query
-              (spec := OracleSpec.empty ⊕ₒ msgSpec (pcsCompiledSpec Commit bodySpec F Proof))
-              (.inr (.inr q')))
-            (liftMsgLeft bodySpec (pcsOpeningTailSpec F Proof) qBody)) >>= fun ans =>
+      have hstep : (interpretWithPCSOpenings PCS comm (.liftBind (.inr (.inr qBody)) k)).run st =
+          liftCompiledBody (Commit := Commit)
+            (liftMsgLeft bodySpec (pcsOpeningTailSpec F Proof) qBody) >>= fun ans =>
             (interpretWithPCSOpenings PCS comm (k ans)).run st := by
         change (do
             let p ← (do
-              let ans ← OracleComp.interpret
-                (fun q' => OracleComp.query
-                  (spec := OracleSpec.empty ⊕ₒ msgSpec (pcsCompiledSpec Commit bodySpec F Proof))
-                  (.inr (.inr q')))
+              let ans ← liftCompiledBody (Commit := Commit)
                 (liftMsgLeft bodySpec (pcsOpeningTailSpec F Proof) qBody)
               pure (ans, st))
             (interpretWithPCSOpenings PCS comm (k p.1)).run p.2) = _
@@ -793,10 +710,7 @@ def compileWitnessOracleVerifier
     let comm ← OracleComp.query
       (spec := OracleSpec.empty ⊕ₒ msgSpec (pcsCompiledSpec Commit bodySpec F Proof))
       (.inr (.inl ()))
-    let ops ← OracleComp.interpret
-      (fun q' => OracleComp.query
-        (spec := OracleSpec.empty ⊕ₒ msgSpec (pcsCompiledSpec Commit bodySpec F Proof))
-        (.inr (.inr q')))
+    let ops ← liftCompiledBody (Commit := Commit)
       (liftMsgRight bodySpec (pcsOpeningTailSpec F Proof) (.inl ()))
     let cBody := (PerChallenge.split bodySpec (pcsOpeningTailSpec F Proof) c).1
     let (out, (_, ok)) ← (interpretWithPCSOpenings PCS comm (V.decide x cBody)).run (ops, true)
@@ -840,115 +754,28 @@ private lemma outputOn_compileWitnessOracleVerifier
       let res := evalWithPCSOpenings PCS comm τBody
         (V.decide x (Transcript.challenges bodySpec τBody)) (ops, true)
       if res.2.2 then res.1 else none := by
-  change OracleComp.interpret (m := Id) _ ((compileWitnessOracleVerifier V PCS).decide x _) = _
-  simp only [compileWitnessOracleVerifier]
-  refine (OracleComp.interpret_bind (m := Id) _ _ _).trans ?_
-  have hcomm : OracleComp.interpret (m := Id)
-      (OracleComp.sumHandler (m := Id) (fun e : Empty => e.elim)
-        (Transcript.answer (pcsCompiledSpec Commit bodySpec F Proof)
-          (comm, Transcript.append bodySpec (pcsOpeningTailSpec F Proof) τBody (ops, ()))))
+  let h := OracleComp.sumHandler (m := Id) (spec₁ := OracleSpec.empty) (fun e : Empty => e.elim)
+    (Transcript.answer (pcsCompiledSpec Commit bodySpec F Proof)
+      (comm, Transcript.append bodySpec (pcsOpeningTailSpec F Proof) τBody (ops, ())))
+  change OracleComp.interpret (m := Id) h ((compileWitnessOracleVerifier V PCS).decide x _) = _
+  simp only [compileWitnessOracleVerifier, OracleComp.interpret_bind (m := Id)]
+  have hcomm : OracleComp.interpret (m := Id) h
       (OracleComp.query
         (spec := OracleSpec.empty ⊕ₒ msgSpec (pcsCompiledSpec Commit bodySpec F Proof))
         (.inr (.inl ()))) = comm := rfl
-  have hops : OracleComp.interpret (m := Id)
-      (OracleComp.sumHandler (m := Id) (fun e : Empty => e.elim)
-        (Transcript.answer (pcsCompiledSpec Commit bodySpec F Proof)
-          (comm, Transcript.append bodySpec (pcsOpeningTailSpec F Proof) τBody (ops, ()))))
-      (OracleComp.interpret
-        (fun q' => OracleComp.query
-          (spec := OracleSpec.empty ⊕ₒ msgSpec (pcsCompiledSpec Commit bodySpec F Proof))
-          (.inr (.inr q')))
+  have hops : OracleComp.interpret (m := Id) h
+      (liftCompiledBody (Commit := Commit)
         (liftMsgRight bodySpec (pcsOpeningTailSpec F Proof) (.inl ()))) = ops := by
-    rw [OracleComp.interpret_interpret]
+    rw [liftCompiledBody, OracleComp.interpret_interpret]
     exact liftMsgRight_answer bodySpec (pcsOpeningTailSpec F Proof) τBody (ops, ()) (.inl ())
   have hch : (PerChallenge.split bodySpec (pcsOpeningTailSpec F Proof)
       (Transcript.challenges (pcsCompiledSpec Commit bodySpec F Proof)
         (comm, Transcript.append bodySpec (pcsOpeningTailSpec F Proof) τBody (ops, ())))).1 =
-      Transcript.challenges bodySpec τBody :=
-    split_challenges_append_trailing τBody ops
-  rw [hcomm]
-  refine (OracleComp.interpret_bind (m := Id) _ _ _).trans ?_
-  rw [hops]
-  refine (OracleComp.interpret_bind (m := Id) _ _ _).trans ?_
-  rw [hch, interpret_interpretWithPCSOpenings]
+      Transcript.challenges bodySpec τBody := split_challenges_append_trailing τBody ops
+  rw [hcomm, hops, hch]
+  dsimp only [bind, h]
+  rw [interpret_interpretWithPCSOpenings]
   rfl
-
-/-- Map the leaf value of a `ProverStrategy` without altering any prover message or randomness. -/
-private def mapStrategyLeaf {m : Type → Type} [Monad m] {α β : Type} :
-    (spec : Spec) → (α → β) → ProverStrategy m spec α → ProverStrategy m spec β
-  | [], f, a => f a
-  | .prover M _ :: spec, f, st =>
-    let st : m (M × ProverStrategy m spec α) := st
-    show m (M × ProverStrategy m spec β) from do
-      let (msg, st') ← st
-      return (msg, mapStrategyLeaf spec f st')
-  | .verifier C :: spec, f, st =>
-    let st : C → m (ProverStrategy m spec α) := st
-    show C → m (ProverStrategy m spec β) from fun c => do
-      let st' ← st c
-      return mapStrategyLeaf spec f st'
-
-/-- Augment any `ProverStrategy` over `spec` to record its own transcript alongside its leaf value,
-without changing any prover message or distribution. -/
-private def recordStrategyTranscript {m : Type → Type} [Monad m] {α : Type} :
-    (spec : Spec) → ProverStrategy m spec α → ProverStrategy m spec (Transcript spec × α)
-  | [], a => ((), a)
-  | .prover M I :: spec, st =>
-    let st : m (M × ProverStrategy m spec α) := st
-    show m (M × ProverStrategy m spec (Transcript (.prover M I :: spec) × α)) from do
-      let (msg, st') ← st
-      return (msg, mapStrategyLeaf spec (fun (τ, a) => ((msg, τ), a))
-        (recordStrategyTranscript spec st'))
-  | .verifier C :: spec, st =>
-    let st : C → m (ProverStrategy m spec α) := st
-    show C → m (ProverStrategy m spec (Transcript (.verifier C :: spec) × α)) from fun c => do
-      let st' ← st c
-      return mapStrategyLeaf spec (fun (τ, a) => ((c, τ), a))
-        (recordStrategyTranscript spec st')
-
-private lemma plainLaw_runStrategy_mapStrategyLeaf {α β : Type} :
-    ∀ (spec : Spec) (smp : PerChallenge ProbComp spec) (f : α → β)
-      (st : ProverStrategy (ProbOracleComp OracleSpec.empty) spec α),
-      plainLaw (runStrategy spec smp (mapStrategyLeaf spec f st)) =
-        (plainLaw (runStrategy spec smp st)).map fun (τ, a) => (τ, f a)
-  | [], _, _, _ => by simp [mapStrategyLeaf, runStrategy, plainLaw_pure]
-  | .prover _ _ :: spec, smp, f, st => by
-    simp only [mapStrategyLeaf, runStrategy, plainLaw_bind, plainLaw_pure, PMF.map_bind,
-      PMF.bind_bind]
-    refine congrArg (PMF.bind (plainLaw st)) (funext fun ⟨msg, st'⟩ => ?_)
-    simp only [PMF.pure_bind, plainLaw_runStrategy_mapStrategyLeaf spec smp f st', PMF.bind_map,
-      PMF.pure_map, Function.comp_def]
-  | .verifier _ :: spec, smp, f, st => by
-    simp only [mapStrategyLeaf, runStrategy, plainLaw_bind, plainLaw_pure, plainLaw_sample,
-      PMF.map_bind]
-    refine congrArg (PMF.bind (ProbComp.eval smp.1)) (funext fun c => ?_)
-    simp only [PMF.bind_bind]
-    refine congrArg (PMF.bind (plainLaw (st c))) (funext fun st' => ?_)
-    simp only [PMF.pure_bind, plainLaw_runStrategy_mapStrategyLeaf spec smp.2 f st', PMF.bind_map,
-      PMF.pure_map, Function.comp_def]
-
-private lemma plainLaw_runStrategy_recordStrategyTranscript {α : Type} :
-    ∀ (spec : Spec) (smp : PerChallenge ProbComp spec)
-      (st : ProverStrategy (ProbOracleComp OracleSpec.empty) spec α),
-      plainLaw (runStrategy spec smp (recordStrategyTranscript spec st)) =
-        (plainLaw (runStrategy spec smp st)).map fun (τ, a) => (τ, (τ, a))
-  | [], _, _ => by simp [recordStrategyTranscript, runStrategy, plainLaw_pure]
-  | .prover _ _ :: spec, smp, st => by
-    simp only [recordStrategyTranscript, runStrategy, plainLaw_bind, plainLaw_pure, PMF.map_bind,
-      PMF.bind_bind]
-    refine congrArg (PMF.bind (plainLaw st)) (funext fun ⟨msg, st'⟩ => ?_)
-    simp only [PMF.pure_bind, plainLaw_runStrategy_mapStrategyLeaf,
-      plainLaw_runStrategy_recordStrategyTranscript spec smp st', PMF.map_comp, PMF.bind_map,
-      PMF.pure_map, Function.comp_def]
-  | .verifier _ :: spec, smp, st => by
-    simp only [recordStrategyTranscript, runStrategy, plainLaw_bind, plainLaw_pure, plainLaw_sample,
-      PMF.map_bind]
-    refine congrArg (PMF.bind (ProbComp.eval smp.1)) (funext fun c => ?_)
-    simp only [PMF.bind_bind]
-    refine congrArg (PMF.bind (plainLaw (st c))) (funext fun st' => ?_)
-    simp only [PMF.pure_bind, plainLaw_runStrategy_mapStrategyLeaf,
-      plainLaw_runStrategy_recordStrategyTranscript spec smp.2 st', PMF.map_comp, PMF.bind_map,
-      PMF.pure_map, Function.comp_def]
 
 /-- **Compiled PCS interactive reduction**: wraps any witness-oracle reduction `R` with Round-0
 `mleOracleInterface F s`, sampling commitment randomness from `randSampler`, committing to
@@ -970,8 +797,8 @@ noncomputable def compileWitnessOracleReduction
       let st₀ ← R.prover x w
       let (w₀, stBody) ← st₀
       let comm := PCS.commit (multilinearExtension w₀) rand
-      let stComp ← ProverStrategy.append bodySpec (pcsOpeningTailSpec F Proof)
-        (recordStrategyTranscript bodySpec stBody)
+      let stRec ← ProverStrategy.bindLeaf bodySpec stBody fun τBody out => pure (τBody, out)
+      let stComp ← ProverStrategy.append bodySpec (pcsOpeningTailSpec F Proof) stRec
         fun (τBody, out) =>
           let qs := (collectWitnessQueries w₀ τBody
             (R.verifier.decide x (Transcript.challenges bodySpec τBody))).2
@@ -994,9 +821,9 @@ theorem compileWitnessOracleReduction_verifier
       compileWitnessOracleVerifier R.verifier PCS := by
   rfl
 
-/-- **Completeness of PCS compilation**: compiling any perfectly complete witness-oracle reduction
-`R` with an `EvalComplete` multilinear `PolyCommitScheme` and any randomness sampler `randSampler`
-yields a perfectly complete interactive reduction (`0` error). -/
+/-- **Completeness of PCS compilation**: compiling any `ε`-complete witness-oracle reduction `R`
+with an `EvalComplete` multilinear `PolyCommitScheme` and any randomness sampler `randSampler`
+preserves completeness error `ε` (including `0`). -/
 theorem compileWitnessOracle_complete
     (R : Reduction OracleSpec.empty OracleSpec.empty
       (.prover ((Fin s → Bool) → F) (mleOracleInterface F s) :: bodySpec)
@@ -1006,76 +833,67 @@ theorem compileWitnessOracle_complete
     (hEval : ∀ p r, PCS.eval p r = MvPolynomial.eval r p)
     (hComp : PCS.EvalComplete)
     (hValid : ∀ w : (Fin s → Bool) → F, PCS.ValidPoly (multilinearExtension w))
-    {rel : Stmt → ((Fin s → Bool) → F) → Prop}
-    (hR : R.Complete World.plain rel Accept 0) :
-    (compileWitnessOracleReduction R PCS randSampler).Complete World.plain rel Accept 0 := by
+    {rel : Stmt → ((Fin s → Bool) → F) → Prop} {ε : ℝ≥0∞}
+    (hR : R.Complete World.plain rel Accept ε) :
+    (compileWitnessOracleReduction R PCS randSampler).Complete World.plain rel Accept ε := by
   intro x w hxw
-  have hR0 := hR x w hxw
-  rw [Reduction.run, World.plain_eval_execute, PMF.toOuterMeasure_map_apply] at hR0 ⊢
+  have hRε := hR x w hxw
+  rw [Reduction.run, World.plain_eval_execute, PMF.toOuterMeasure_map_apply] at hRε ⊢
   simp only [compileWitnessOracleReduction, compileWitnessOracleVerifier_samplers, runStrategy,
     plainLaw_bind, plainLaw_pure, plainLaw_sample, PMF.pure_bind, PMF.bind_bind]
   refine Probability.PMF.toOuterMeasure_bind_le _ _ _ fun rand => ?_
+  let openOps (w₀ : (Fin s → Bool) → F) (τBody : Transcript bodySpec) :=
+    (collectWitnessQueries w₀ τBody
+      (R.verifier.decide x (Transcript.challenges bodySpec τBody))).2.map
+      (PCS.openEval (multilinearExtension w₀) rand)
+  let tailFn (w₀ : (Fin s → Bool) → F) (p : Transcript bodySpec × (Unit × Unit)) :
+      ProbOracleComp OracleSpec.empty
+        (ProverStrategy (ProbOracleComp OracleSpec.empty) (pcsOpeningTailSpec F Proof)
+          (Unit × Unit)) :=
+    pure (show ProbOracleComp OracleSpec.empty
+      (List (PolyCommitScheme.Opening F Proof) × (Unit × Unit)) from pure (openOps w₀ p.1, p.2))
   let mkCompiled :
       (((Fin s → Bool) → F) × Transcript bodySpec) × (Unit × Unit) →
         Transcript (pcsCompiledSpec Commit bodySpec F Proof) × (Unit × Unit) :=
     fun ((w₀, τBody), out) =>
-      let qs := (collectWitnessQueries w₀ τBody
-        (R.verifier.decide x (Transcript.challenges bodySpec τBody))).2
-      let ops := qs.map (PCS.openEval (multilinearExtension w₀) rand)
       ((PCS.commit (multilinearExtension w₀) rand,
-        Transcript.append bodySpec (pcsOpeningTailSpec F Proof) τBody (ops, ())), out)
+        Transcript.append bodySpec (pcsOpeningTailSpec F Proof) τBody (openOps w₀ τBody, ())), out)
   have hlaw :
-      (plainLaw (R.prover x w)).bind (fun st₀ =>
-        (plainLaw st₀).bind fun p₀ =>
-          (plainLaw (ProverStrategy.append bodySpec (pcsOpeningTailSpec F Proof)
-              (recordStrategyTranscript bodySpec p₀.2)
-              (fun (τBody, out) =>
-                let qs := (collectWitnessQueries p₀.1 τBody
-                  (R.verifier.decide x (Transcript.challenges bodySpec τBody))).2
-                let ops := qs.map (PCS.openEval (multilinearExtension p₀.1) rand)
-                pure (show ProbOracleComp OracleSpec.empty
-                  (List (PolyCommitScheme.Opening F Proof) × (Unit × Unit)) from
-                    pure (ops, out))))).bind
-            fun stComp =>
+      (plainLaw (R.prover x w)).bind (fun st₀ => (plainLaw st₀).bind fun p₀ =>
+        (plainLaw (ProverStrategy.bindLeaf bodySpec p₀.2 fun τBody out => pure (τBody, out))).bind
+          fun stRec =>
+            (plainLaw (ProverStrategy.append bodySpec (pcsOpeningTailSpec F Proof) stRec
+                (tailFn p₀.1))).bind fun stComp =>
               (plainLaw (runStrategy (bodySpec ++ pcsOpeningTailSpec F Proof)
-                (PerChallenge.append bodySpec (pcsOpeningTailSpec F Proof) R.verifier.samplers ())
-                stComp)).bind fun p =>
+                (PerChallenge.append bodySpec (pcsOpeningTailSpec F Proof)
+                  R.verifier.samplers ()) stComp)).bind fun p =>
                 PMF.pure ((PCS.commit (multilinearExtension p₀.1) rand, p.1), p.2)) =
       (plainLaw (R.prover x w >>= runStrategy
         (.prover ((Fin s → Bool) → F) (mleOracleInterface F s) :: bodySpec)
         R.verifier.samplers)).map mkCompiled := by
     simp only [runStrategy, plainLaw_bind, plainLaw_pure, PMF.map_bind]
-    refine congrArg (PMF.bind (plainLaw (R.prover x w))) (funext fun st₀ => ?_)
-    refine congrArg (PMF.bind (plainLaw st₀)) (funext fun ⟨w₀, stBody⟩ => ?_)
-    have happ := plainLaw_run_append (s₁ := bodySpec) (s₂ := pcsOpeningTailSpec F Proof)
-      R.verifier.samplers () (recordStrategyTranscript bodySpec stBody)
-      (fun (τBody, out) =>
-        let qs := (collectWitnessQueries w₀ τBody
-          (R.verifier.decide x (Transcript.challenges bodySpec τBody))).2
-        let ops := qs.map (PCS.openEval (multilinearExtension w₀) rand)
-        pure (show ProbOracleComp OracleSpec.empty
-          (List (PolyCommitScheme.Opening F Proof) × (Unit × Unit)) from pure (ops, out)))
-    rw [plainLaw_bind] at happ
-    rw [← PMF.bind_bind, happ, plainLaw_runStrategy_recordStrategyTranscript, PMF.bind_map,
-      PMF.bind_bind]
-    refine congrArg (PMF.bind (plainLaw (runStrategy bodySpec R.verifier.samplers stBody)))
-      (funext fun ⟨τBody, out⟩ => ?_)
-    simp only [runStrategy, plainLaw_bind, plainLaw_pure, PMF.pure_bind, PMF.pure_map,
+    congr 1 with st₀ : 1; congr 1 with ⟨w₀, stBody⟩ : 1
+    conv_lhs =>
+      arg 2; ext stRec
+      rw [← PMF.bind_bind, ← plainLaw_bind,
+        plainLaw_run_append (s₁ := bodySpec) (s₂ := pcsOpeningTailSpec F Proof)
+          R.verifier.samplers () stRec (tailFn w₀)]
+    rw [← PMF.bind_bind, ← PMF.bind_bind, ← plainLaw_bind, plainLaw_bindLeaf_pure_run,
+      PMF.bind_map, PMF.bind_bind]
+    congr 1 with ⟨τBody, out⟩ : 1
+    simp only [tailFn, runStrategy, plainLaw_bind, plainLaw_pure, PMF.pure_bind, PMF.pure_map,
       Function.comp_def, mkCompiled]
   rw [hlaw, PMF.toOuterMeasure_map_apply]
-  refine le_trans (MeasureTheory.OuterMeasure.mono _ ?_) hR0
+  refine le_trans (MeasureTheory.OuterMeasure.mono _ ?_) hRε
   rintro ⟨⟨w₀, τBody⟩, out⟩ hfail ⟨hout, _⟩
   apply hfail
   refine ⟨?_, trivial⟩
-  change (compileWitnessOracleVerifier R.verifier PCS).outputOn x
-    (PCS.commit (multilinearExtension w₀) rand,
-      Transcript.append bodySpec (pcsOpeningTailSpec F Proof) τBody (_, ())) = some out.1
+  dsimp only [mkCompiled]
   rw [outputOn_compileWitnessOracleVerifier]
   have hhon := evalWithPCSOpenings_honest PCS hEval hComp w₀ (hValid w₀) rand τBody
     (R.verifier.decide x (Transcript.challenges bodySpec τBody)) []
   rw [List.append_nil] at hhon
-  rw [hhon]
-  exact hout
+  exact hhon.symm ▸ hout
 
 /-- Pull back a state predicate on `Prefix bodySpec` across the trailing PCS opening round. -/
 private def liftPrefixState (Commit : Type) (F Proof : Type) :
@@ -1186,18 +1004,6 @@ theorem compileWitnessOracle_rbrKnowledgeSound
   ∃ point op, op ∈ ops ∧ PCS.verifyEval τ.1 point op.value op.proof = true ∧
     op.value ≠ MvPolynomial.eval point (multilinearExtension (extract τ.1))
 
-omit [CommRing F] in
-private lemma split_append_trailing (τBody : Transcript bodySpec)
-    (ops : List (PolyCommitScheme.Opening F Proof)) :
-    Transcript.split bodySpec
-      [.prover (List (PolyCommitScheme.Opening F Proof))
-        (OracleInterface.full (List (PolyCommitScheme.Opening F Proof)))]
-      (Transcript.append bodySpec _ τBody (ops, ())) = (τBody, (ops, ())) := by
-  induction bodySpec with
-  | nil => rfl
-  | cons r s' ih =>
-    simp only [Transcript.append, Transcript.split, ih τBody.2]
-
 /-- **Modular computational knowledge-soundness decomposition**: for an *arbitrary*
 `PolyCommitScheme` (without assuming unconditional extractability) and any extractor
 `extract : Commit → (Fin s → Bool) → F`, the probability that a cheating prover convinces
@@ -1266,7 +1072,7 @@ theorem compileWitnessOracle_knowledgeSound_or_break
       apply hnoBrk
       change ∃ point op, op ∈ (Transcript.split bodySpec (pcsOpeningTailSpec F Proof)
           (Transcript.append bodySpec (pcsOpeningTailSpec F Proof) τBody (ops, ()))).2.1 ∧ _
-      rw [split_append_trailing]
+      rw [Spec.Transcript.split_append]
       exact ⟨pt, op, hmem, hv, hne⟩
   rw [World.plain_eval_execute, PMF.toOuterMeasure_map_apply, plainLaw_bind]
   refine Probability.PMF.toOuterMeasure_bind_le _ _ _ fun st => ?_

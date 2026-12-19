@@ -1,13 +1,12 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Abdulrahman Diaa, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Abdulrahman Diaa, Samuel Schlesinger
 -/
 
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Interactive.AuxZK
 public import CslibFrontier.Computability.Interactive.Sumcheck
 public import CslibFrontier.Crypto.Protocols.Spartan.AffineIOP
 public import CslibFrontier.Crypto.Protocols.Spartan.MultilinearPCS
@@ -52,8 +51,9 @@ primary-source audited `register_result` theorem — see `#13571`):
    * `directMaskPCS`: transparent `PolyCommitScheme` for separable masking polynomials with
      `EvalComplete` and unconditional `CommitmentBinding`.
    * `PedersenMaskKey`, `pedersenMaskCommit`, `pedersenMaskPCS`: Pedersen commitment with
-     `1 + n * d + 1` generators (linear in `n * d`), proving `EvalComplete`, exact `PerfectHiding`
-     when all basis generators lie in the `F`-span of the blinding generator
+     `1 + n * d + 1` generators (instantiating the shared `VectorPedersenKey` /
+     `vectorPedersenCommit` machinery of `Spartan/MultilinearPCS`), proving `EvalComplete`, exact
+     `PerfectHiding` when all basis generators lie in the `F`-span of `key.blind`
      (`pedersenMaskPCS_perfectHiding`), and a commitment-binding reduction to nontrivial
      discrete-logarithm relations (`succProbability_pedersenMask_commitmentBinding_le`).
 3. **Zero-knowledge blinded sumcheck (`zkSumcheckReduction`, `zkSumcheckVerifier`,
@@ -61,43 +61,59 @@ primary-source audited `register_result` theorem — see `#13571`):
    * Round 0 sends `(c_g := maskSum a, comm_g := Com.commit (maskPoly a) rand)` for uniform
      `a ← MaskCoins F n d` and `rand ← randSampler`; the verifier sends uniform `ρ : F`; Stage 2
      runs `n` rounds of canonical `Sumcheck.round d` on `C ρ * poly x w + maskPoly a` with initial
-     claim `ρ * claimVal x + c_g`.
+     claim `ρ * claimVal x + c_g` and named Stage-1 header `ZKSumcheckHeader`.
    * `zkSumcheck_complete`: exact `0`-error completeness.
    * `zkSumcheck_rbrSound`, `zkSumcheck_sound`, `zkSumcheck_sound_le`: round-by-round and total
      soundness with error `(n * d + 1) / |F|` under `Com.CommitmentBinding`.
-   * `zkSumcheck_perfectHVZK`, `zkSumcheck_perfectAuxHVZK`: exact `0`-error
-     `Reduction.PerfectHVZK` and `Reduction.PerfectAuxHVZK` under `(2 : F) ≠ 0` and
+   * `zkSumcheck_perfectHVZK`: exact `0`-error `Reduction.PerfectHVZK` under `(2 : F) ≠ 0` and
      `Com.PerfectHiding randSampler`.
-   * `zkSumcheck_hvzk_of_statHiding`, `zkSumcheck_auxHVZK_of_statHiding`: `δ`-statistical
-     `Reduction.HVZK` and `Reduction.AuxHVZK` under `(2 : F) ≠ 0` and
+   * `zkSumcheck_hvzk_of_statHiding`: `δ`-statistical `Reduction.HVZK` under `(2 : F) ≠ 0` and
      `Com.StatHiding randSampler δ`.
 4. **Spartan outer (degree-3) and inner (degree-2) ZK-blinded sumcheck specializations**:
    * `affineOuterPoly`, `spartanOuterZKSumcheck`: degree-3, `(s + 1)`-variable outer zero-check
      (`claimVal = 0`) with completeness, exact `PerfectHVZK` / statistical `HVZK`, and RBR soundness
-     `(3 * (s + 1) + 1) / |F|`.
-   * `affineInnerPoly`, `affineInnerShiftedPoly`, `spartanInnerZKSumcheck`: degree-2,
-     `(s + 1)`-variable inner sumcheck shifted to zero sum (`claimVal = 0`) with completeness, exact
-     `PerfectHVZK` / statistical `HVZK`, and RBR soundness `(2 * (s + 1) + 1) / |F|`.
+     `(3 * (s + 1) + 1) / |F|` on the same verifier.
+   * `affineInnerPoly`, `affineInnerShiftedPoly`, `spartanInnerRelIn`, `spartanInnerZKSumcheck`:
+     degree-2, `(s + 1)`-variable inner sumcheck shifted by a secret claimed inner-fold sum
+     `vClaim` (witness `(w, vClaim)`, non-vacuous input relation
+     `Sumcheck.partialSum (affineInnerPoly x w rx r) Fin.elim0 = vClaim`), so `claimVal = 0` stays
+     public while `vClaim` stays hidden, with completeness, exact `PerfectHVZK` / statistical
+     `HVZK`, and RBR soundness `(2 * (s + 1) + 1) / |F|` all governing the exact same verifier and
+     shifted polynomial.
 
 ## Scope and model boundary
 
 * This module is an original formalization motivated by [Setty2020] (the conference PDF was not
   audited locally; no internal PDF theorem/section locators are claimed).
+* Over any field `F` (`|F| ≥ 2`), `Com.CommitmentBinding` (required by `zkSumcheck_rbrSound`) and
+  `Com.PerfectHiding` / `Com.StatHiding randSampler δ` for any `δ < 1` (required by
+  `zkSumcheck_perfectHVZK` / `zkSumcheck_hvzk_of_statHiding`) are **mutually exclusive** for any
+  single commitment scheme `Com`: `0 = maskPoly 0` and `C 1 = maskPoly ⟨1, 0⟩` are distinct valid
+  masking polynomials, so perfect binding forces disjoint commitment supports and statistical
+  distance `1`. Soundness and HVZK are therefore proved in separate information-theoretic regimes
+  (`directMaskPCS` witnesses `CommitmentBinding`; `pedersenMaskPCS` witnesses `PerfectHiding` plus
+  DL-reduced computational binding); simultaneous computational soundness and hiding requires a
+  computational commitment-collision bad-event reduction (tracked in `#13571`).
+* `pedersenMaskPCS.openEval` reveals `(maskPolyCoeffs p, r)` in the clear and is not a hiding
+  evaluation proof.
 * `zkSumcheckReduction` reduces a hypercube sum claim `∑_b P(b) = v` to the blinded final
   evaluation relation `eval r (C ρ * P + g) = e_n` against the committed masking polynomial `g`.
-  Full Spartan Fiat–Shamir ROM NIZK compilation is tracked in `#13571`.
+  `spartanOuterZKSumcheck_rbrSound` and `spartanInnerZKSumcheck_rbrSound` fix the witness `w` (and
+  secret claimed inner sum `vClaim`) in the verifier's soundness language; end-to-end outer-to-inner
+  claim linking and Fiat–Shamir ROM NIZK compilation are tracked in `#13571`.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.Spartan.MaskCoins`, `.maskCoinsEquivProd`, `.maskPoly`, `.maskSum`,
-  `.maskPolyCoeffs`, `.polyOfSumAndHighCoeffs`, `.maskToTranscriptEquiv`.
+* `Cslib.Crypto.Protocols.Spartan.MaskCoins`, `.maskCoinsEquivProd`, `.MaskCoins.toVec`,
+  `.maskPoly`, `.maskSum`, `.maskPolyCoeffs`, `.polyOfSumAndHighCoeffs`, `.maskToTranscriptEquiv`.
 * `Cslib.Crypto.Protocols.Spartan.directMaskPCS`, `.PedersenMaskKey`, `.pedersenMaskCommit`,
   `.IsMaskDLRelation`, `.pedersenMaskPCS`, `.pedersenMaskCollisionToDL`.
-* `Cslib.Crypto.Protocols.Spartan.zkMaskSpec`, `.zkSumcheckSpec`, `.ZKSumcheckMid`,
-  `.ZKSumcheckEnd`, `.zkMaskVerifier`, `.zkSumcheckVerifier`, `.zkSumcheckReduction`,
-  `.zkSumcheckRbrError`, `.zkSumcheckRelIn`, `.zkSumcheckRelOut`, `.zkSumcheckSim`.
+* `Cslib.Crypto.Protocols.Spartan.zkMaskSpec`, `.zkSumcheckSpec`, `.ZKSumcheckHeader`,
+  `.ZKSumcheckMid`, `.ZKSumcheckEnd`, `.zkMaskVerifier`, `.zkSumcheckVerifier`,
+  `.zkSumcheckReduction`, `.zkSumcheckRbrError`, `.zkSumcheckRelIn`, `.zkSumcheckRelOut`,
+  `.zkSumcheckSim`.
 * `Cslib.Crypto.Protocols.Spartan.affineOuterPoly`, `.spartanOuterZKSumcheck`,
-  `.affineInnerPoly`, `.affineInnerShiftedPoly`, `.spartanInnerZKSumcheck`.
+  `.affineInnerPoly`, `.affineInnerShiftedPoly`, `.spartanInnerRelIn`, `.spartanInnerZKSumcheck`.
 
 ## Main results
 
@@ -107,8 +123,7 @@ primary-source audited `register_result` theorem — see `#13571`):
   `pedersenMaskPCS_evalComplete`, `pedersenMaskPCS_perfectHiding`,
   `succProbability_pedersenMask_commitmentBinding_le`.
 * `zkSumcheck_complete`, `zkSumcheck_rbrSound`, `sum_zkSumcheckRbrError`, `zkSumcheck_sound`,
-  `zkSumcheck_sound_le`, `zkSumcheck_perfectHVZK`, `zkSumcheck_hvzk_of_statHiding`,
-  `zkSumcheck_perfectAuxHVZK`, `zkSumcheck_auxHVZK_of_statHiding`.
+  `zkSumcheck_sound_le`, `zkSumcheck_perfectHVZK`, `zkSumcheck_hvzk_of_statHiding`.
 * `spartanOuterZKSumcheck_complete`, `spartanOuterZKSumcheck_rbrSound`,
   `spartanOuterZKSumcheck_perfectHVZK`, `spartanOuterZKSumcheck_hvzk_of_statHiding`,
   `spartanInnerZKSumcheck_complete`, `spartanInnerZKSumcheck_rbrSound`,
@@ -171,6 +186,12 @@ theorem MaskCoins.zero_constTerm {F : Type} [Zero F] {n d : ℕ} :
 theorem MaskCoins.zero_coeffs {F : Type} [Zero F] {n d : ℕ} (i : Fin n) (j : Fin d) :
     (0 : MaskCoins F n d).coeffs i j = 0 := by
   rfl
+
+/-- Flatten `MaskCoins F n d` into a vector indexed by `Unit ⊕ (Fin n × Fin d)`. -/
+@[expose] def MaskCoins.toVec {F : Type} {n d : ℕ} (a : MaskCoins F n d) :
+    Unit ⊕ (Fin n × Fin d) → F
+  | .inl () => a.constTerm
+  | .inr (i, j) => a.coeffs i j
 
 /-- Separable masking polynomial
 `a.constTerm + ∑ i : Fin n, ∑ j : Fin d, C (a.coeffs i j) * X i ^ (j.val + 1)`. -/
@@ -320,18 +341,6 @@ theorem partialSum_maskPoly_zero {F : Type} [Field F] {n d : ℕ} (a : MaskCoins
     refine Finset.sum_congr rfl fun j _ => ?_
     rw [← Finset.mul_sum, sum_bitPoint_pow_succ, mul_comm]
 
-/-- `Sumcheck.roundPoly` is additive in the polynomial argument. -/
-theorem roundPoly_add {F : Type} [Field F] {n i : ℕ} (P Q : MvPolynomial (Fin n) F)
-    (r : Fin i → F) :
-    Sumcheck.roundPoly (P + Q) r = Sumcheck.roundPoly P r + Sumcheck.roundPoly Q r := by
-  simp only [Sumcheck.roundPoly, map_add, Finset.sum_add_distrib]
-
-/-- `Sumcheck.roundPoly` is `F`-homogeneous in the polynomial argument. -/
-theorem roundPoly_C_mul {F : Type} [Field F] {n i : ℕ} (c : F) (P : MvPolynomial (Fin n) F)
-    (r : Fin i → F) :
-    Sumcheck.roundPoly (C c * P) r = Polynomial.C c * Sumcheck.roundPoly P r := by
-  simp only [Sumcheck.roundPoly, map_mul, aeval_C, Polynomial.algebraMap_eq, Finset.mul_sum]
-
 /-- In round `i < n`, the `(j + 1)`-st coefficient of `roundPoly (maskPoly a) r` depends only on
 `a.coeffs ⟨i, hi⟩ j`, scaled by `2 ^ (n - (i + 1))`. -/
 theorem coeff_roundPoly_maskPoly_succ {F : Type} [Field F] {n d i : ℕ} (hi : i < n)
@@ -382,8 +391,8 @@ theorem coeff_roundPoly_blinded_succ {F : Type} [Field F] {n d i : ℕ} (hi : i 
     (Sumcheck.roundPoly (C ρ * P + maskPoly a) r).coeff (j.val + 1) =
       ρ * (Sumcheck.roundPoly P r).coeff (j.val + 1) +
         (2 : F) ^ (n - (i + 1)) * a.coeffs ⟨i, hi⟩ j := by
-  rw [roundPoly_add, roundPoly_C_mul, Polynomial.coeff_add, Polynomial.coeff_C_mul,
-    coeff_roundPoly_maskPoly_succ hi]
+  rw [Sumcheck.roundPoly_add, Sumcheck.roundPoly_C_mul, Polynomial.coeff_add,
+    Polynomial.coeff_C_mul, coeff_roundPoly_maskPoly_succ hi]
 
 /-- Reconstruct the unique univariate polynomial of degree at most `d` whose values at `0` and `1`
 sum to `e` and whose coefficients on `X ^ (j + 1)` are `hi j` (over a field with `2 ≠ 0`). -/
@@ -461,7 +470,7 @@ theorem eq_polyOfSumAndHighCoeffs {F : Type} [Field F] {d : ℕ} (h2 : (2 : F) �
         Polynomial.coeff_eq_zero_of_natDegree_lt hgt']
 
 /-- Prefix of `r : Fin n → F` of length `i ≤ n`. -/
-@[expose] def prefixChallenge {F : Type} {n : ℕ} (i : ℕ) (hi : i ≤ n) (r : Fin n → F) :
+private def prefixChallenge {F : Type} {n : ℕ} (i : ℕ) (hi : i ≤ n) (r : Fin n → F) :
     Fin i → F :=
   fun k => r ⟨k.val, lt_of_lt_of_le k.isLt hi⟩
 
@@ -475,13 +484,14 @@ is a bijection `MaskCoins F n d ≃ F × (Fin n → Fin d → F)`. -/
     MaskCoins F n d ≃ F × (Fin n → Fin d → F) where
   toFun a :=
     (maskSum a, fun i j =>
-      ρ * (Sumcheck.roundPoly P (prefixChallenge i.val (Nat.le_of_lt i.isLt) r)).coeff (j.val + 1) +
+      ρ * (Sumcheck.roundPoly P (fun k : Fin i.val => r ⟨k.val, Nat.lt_trans k.isLt i.isLt⟩)).coeff
+          (j.val + 1) +
         (2 : F) ^ (n - (i.val + 1)) * a.coeffs i j)
   invFun p :=
     let coeffs' : Fin n → Fin d → F := fun i j =>
       ((2 : F) ^ (n - (i.val + 1)))⁻¹ *
         (p.2 i j - ρ * (Sumcheck.roundPoly P
-          (prefixChallenge i.val (Nat.le_of_lt i.isLt) r)).coeff (j.val + 1))
+          (fun k : Fin i.val => r ⟨k.val, Nat.lt_trans k.isLt i.isLt⟩)).coeff (j.val + 1))
     { constTerm :=
         ((2 : F) ^ n)⁻¹ * (p.1 - ∑ i : Fin n, (2 : F) ^ (n - 1) * ∑ j : Fin d, coeffs' i j)
       coeffs := coeffs' }
@@ -489,10 +499,10 @@ is a bijection `MaskCoins F n d ≃ F × (Fin n → Fin d → F)`. -/
     have hcoeff : ∀ i j,
         ((2 : F) ^ (n - (i.val + 1)))⁻¹ *
           ((ρ * (Sumcheck.roundPoly P
-            (prefixChallenge i.val (Nat.le_of_lt i.isLt) r)).coeff (j.val + 1) +
+            (fun k : Fin i.val => r ⟨k.val, Nat.lt_trans k.isLt i.isLt⟩)).coeff (j.val + 1) +
             (2 : F) ^ (n - (i.val + 1)) * a.coeffs i j) -
             ρ * (Sumcheck.roundPoly P
-              (prefixChallenge i.val (Nat.le_of_lt i.isLt) r)).coeff (j.val + 1)) =
+              (fun k : Fin i.val => r ⟨k.val, Nat.lt_trans k.isLt i.isLt⟩)).coeff (j.val + 1)) =
           a.coeffs i j := fun i j => by
       rw [add_sub_cancel_left, inv_mul_cancel_left₀ (pow_ne_zero _ h2)]
     ext
@@ -505,11 +515,11 @@ is a bijection `MaskCoins F n d ≃ F × (Fin n → Fin d → F)`. -/
     rcases p with ⟨c, hi⟩
     have hcoeff : ∀ i j,
         ρ * (Sumcheck.roundPoly P
-          (prefixChallenge i.val (Nat.le_of_lt i.isLt) r)).coeff (j.val + 1) +
+          (fun k : Fin i.val => r ⟨k.val, Nat.lt_trans k.isLt i.isLt⟩)).coeff (j.val + 1) +
           (2 : F) ^ (n - (i.val + 1)) *
             (((2 : F) ^ (n - (i.val + 1)))⁻¹ *
               (hi i j - ρ * (Sumcheck.roundPoly P
-                (prefixChallenge i.val (Nat.le_of_lt i.isLt) r)).coeff (j.val + 1))) =
+                (fun k : Fin i.val => r ⟨k.val, Nat.lt_trans k.isLt i.isLt⟩)).coeff (j.val + 1))) =
           hi i j := fun i j => by
       rw [mul_inv_cancel_left₀ (pow_ne_zero _ h2), add_sub_cancel]
     refine Prod.ext ?_ (funext fun i => funext fun j => hcoeff i j)
@@ -550,24 +560,18 @@ theorem directMaskPCS_commitmentBinding {F : Type} [CommRing F] (n d : ℕ) :
 
 /-- Key material for a linear-size (`1 + n * d + 1` generators) Pedersen hiding commitment to
 separable masking polynomials over an `F`-module `G`. -/
-structure PedersenMaskKey (F G : Type) (n d : ℕ) where
-  /-- Generator for the constant term `a₀`. -/
-  constGen : G
-  /-- Generators for higher univariate terms `a_{i, j} * X i ^ (j + 1)`. -/
-  coeffGens : Fin n → Fin d → G
-  /-- Blinding generator `h ∈ G`. -/
-  blind : G
+abbrev PedersenMaskKey (F G : Type) (n d : ℕ) : Type :=
+  VectorPedersenKey (Unit ⊕ (Fin n × Fin d)) F G
 
 /-- Pedersen commitment to separable masking coins `a : MaskCoins F n d` with blinding `r : F`. -/
 @[expose] def pedersenMaskCommit {F G : Type} [CommRing F] [AddCommGroup G] [Module F G]
     {n d : ℕ} (key : PedersenMaskKey F G n d) (a : MaskCoins F n d) (r : F) : G :=
-  a.constTerm • key.constGen +
-    (∑ i : Fin n, ∑ j : Fin d, a.coeffs i j • key.coeffGens i j) + r • key.blind
+  vectorPedersenCommit key a.toVec r
 
 /-- Nontrivial discrete-logarithm relation among the generators of `PedersenMaskKey`. -/
 @[expose] def IsMaskDLRelation {F G : Type} [CommRing F] [AddCommGroup G] [Module F G]
-    {n d : ℕ} (key : PedersenMaskKey F G n d) (rel : MaskCoins F n d × F) : Prop :=
-  (rel.1 ≠ 0 ∨ rel.2 ≠ 0) ∧ pedersenMaskCommit key rel.1 rel.2 = 0
+    {n d : ℕ} (key : PedersenMaskKey F G n d) (rel : (Unit ⊕ (Fin n × Fin d) → F) × F) : Prop :=
+  IsVectorDLRelation key rel
 
 /-- Linear-size Pedersen commitment scheme for separable masking polynomials. -/
 @[expose] noncomputable def pedersenMaskPCS {F G : Type} [CommRing F] [AddCommGroup G]
@@ -594,34 +598,20 @@ of `key.blind`, a uniform blinding scalar `r ← F` makes the commitment distrib
 the masking polynomial. -/
 theorem pedersenMaskPCS_perfectHiding {F G : Type} [Field F] [Fintype F]
     [AddCommGroup G] [Module F G] {n d : ℕ} (key : PedersenMaskKey F G n d)
-    (hconst : ∃ α₀ : F, key.constGen = α₀ • key.blind)
-    (hspan : ∀ i j, ∃ α : F, key.coeffGens i j = α • key.blind) :
-    (pedersenMaskPCS key).PerfectHiding (ProbComp.uniform F) := by
-  obtain ⟨α₀, hα₀⟩ := hconst
-  choose α hα using hspan
-  have hlaw (p : MvPolynomial (Fin n) F) :
-      (ProbComp.eval (ProbComp.uniform F)).map ((pedersenMaskPCS key).commit p) =
-        (PMF.uniformOfFintype F).map (fun r => r • key.blind) := by
-    rw [ProbComp.eval_uniform]
-    let a := maskPolyCoeffs (d := d) p
-    let shift : F := a.constTerm * α₀ + ∑ i : Fin n, ∑ j : Fin d, a.coeffs i j * α i j
-    have hcomm (r : F) : (pedersenMaskPCS key).commit p r = (r + shift) • key.blind := by
-      simp only [pedersenMaskPCS, pedersenMaskCommit, hα₀, hα, smul_smul, ← Finset.sum_smul,
-        shift, a, add_smul]
-      abel
-    relabel_uniform (Equiv.addRight shift) with r
-    exact hcomm r
-  intro p₁ p₂ _ _
-  rw [hlaw p₁, hlaw p₂]
+    (hspan : ∀ idx : Unit ⊕ (Fin n × Fin d), ∃ α : F, key.gens idx = α • key.blind) :
+    (pedersenMaskPCS key).PerfectHiding (ProbComp.uniform F) := fun p₁ p₂ _ _ => by
+  change (ProbComp.eval (ProbComp.uniform F)).map
+      (vectorPedersenCommit key (maskPolyCoeffs (d := d) p₁).toVec) =
+    (ProbComp.eval (ProbComp.uniform F)).map
+      (vectorPedersenCommit key (maskPolyCoeffs (d := d) p₂).toVec)
+  rw [vectorPedersenCommit_law_eq key hspan, vectorPedersenCommit_law_eq key hspan]
 
 /-- Extract a candidate DL relation from a commitment collision on `pedersenMaskPCS`. -/
 @[expose] noncomputable def pedersenMaskCollisionToDL {F : Type} [CommRing F] {n d : ℕ}
     (col : PolyCommitScheme.CommitmentCollision (MvPolynomial (Fin n) F) F) :
-    MaskCoins F n d × F :=
-  let a₁ := maskPolyCoeffs (d := d) col.poly₁
-  let a₂ := maskPolyCoeffs (d := d) col.poly₂
-  ({ constTerm := a₁.constTerm - a₂.constTerm
-     coeffs := fun i j => a₁.coeffs i j - a₂.coeffs i j },
+    (Unit ⊕ (Fin n × Fin d) → F) × F :=
+  (fun idx => (maskPolyCoeffs (d := d) col.poly₁).toVec idx -
+      (maskPolyCoeffs (d := d) col.poly₂).toVec idx,
     col.rand₁ - col.rand₂)
 
 /-- Every valid commitment collision on `pedersenMaskPCS key` produces a nontrivial DL relation. -/
@@ -630,52 +620,14 @@ theorem isMaskDLRelation_of_collision {F G : Type} [CommRing F] [AddCommGroup G]
     {col : PolyCommitScheme.CommitmentCollision (MvPolynomial (Fin n) F) F}
     (hcol : (pedersenMaskPCS key).IsCommitmentCollision col) :
     IsMaskDLRelation key (pedersenMaskCollisionToDL col) := by
-  rcases col with ⟨p₁, r₁, p₂, r₂⟩
   rcases hcol with ⟨⟨a₁, h₁⟩, ⟨a₂, h₂⟩, hne, hcomm⟩
-  dsimp only at h₁ h₂ hne hcomm
-  subst h₁; subst h₂
-  refine ⟨Or.inl fun hzero => hne ?_, ?_⟩
-  · have heq : a₁ = a₂ := by
-      ext
-      · have hc := congrArg MaskCoins.constTerm hzero
-        simp only [pedersenMaskCollisionToDL, maskPolyCoeffs_maskPoly,
-          MaskCoins.zero_constTerm, sub_eq_zero] at hc
-        exact hc
-      · rename_i i j
-        have hc := congrArg (fun x => x.coeffs i j) hzero
-        simp only [pedersenMaskCollisionToDL, maskPolyCoeffs_maskPoly,
-          MaskCoins.zero_coeffs, sub_eq_zero] at hc
-        exact hc
-    rw [heq]
-  · simp only [pedersenMaskPCS, maskPolyCoeffs_maskPoly] at hcomm
-    simp only [pedersenMaskCollisionToDL, maskPolyCoeffs_maskPoly, pedersenMaskCommit]
-    have h0 : (a₁.constTerm - a₂.constTerm) • key.constGen =
-        a₁.constTerm • key.constGen - a₂.constTerm • key.constGen :=
-      sub_smul _ _ _
-    have hsum : (∑ i : Fin n, ∑ j : Fin d, (a₁.coeffs i j - a₂.coeffs i j) • key.coeffGens i j) =
-        (∑ i : Fin n, ∑ j : Fin d, a₁.coeffs i j • key.coeffGens i j) -
-          (∑ i : Fin n, ∑ j : Fin d, a₂.coeffs i j • key.coeffGens i j) := by
-      rw [← Finset.sum_sub_distrib]
-      refine Finset.sum_congr rfl fun i _ => ?_
-      rw [← Finset.sum_sub_distrib]
-      exact Finset.sum_congr rfl fun j _ => sub_smul _ _ _
-    have hbl : (r₁ - r₂) • key.blind = r₁ • key.blind - r₂ • key.blind :=
-      sub_smul _ _ _
-    rw [h0, hsum, hbl]
-    have hcomm' : a₁.constTerm • key.constGen +
-          (∑ i : Fin n, ∑ j : Fin d, a₁.coeffs i j • key.coeffGens i j) + r₁ • key.blind =
-        a₂.constTerm • key.constGen +
-          (∑ i : Fin n, ∑ j : Fin d, a₂.coeffs i j • key.coeffGens i j) + r₂ • key.blind :=
-      hcomm
-    calc a₁.constTerm • key.constGen - a₂.constTerm • key.constGen +
-            ((∑ i, ∑ j, a₁.coeffs i j • key.coeffGens i j) -
-              (∑ i, ∑ j, a₂.coeffs i j • key.coeffGens i j)) +
-            (r₁ • key.blind - r₂ • key.blind)
-        = (a₁.constTerm • key.constGen +
-              (∑ i, ∑ j, a₁.coeffs i j • key.coeffGens i j) + r₁ • key.blind) -
-            (a₂.constTerm • key.constGen +
-              (∑ i, ∑ j, a₂.coeffs i j • key.coeffGens i j) + r₂ • key.blind) := by abel
-      _ = 0 := sub_eq_zero.mpr hcomm'
+  refine isVectorDLRelation_of_commit_eq key (fun hvec => hne ?_) hcomm
+  have ha : a₁ = a₂ := by
+    ext
+    · simpa [h₁, h₂, MaskCoins.toVec] using congrFun hvec (.inl ())
+    · rename_i i j
+      simpa [h₁, h₂, MaskCoins.toVec] using congrFun hvec (.inr (i, j))
+  rw [h₁, h₂, ha]
 
 /-- Concrete commitment-binding reduction for keyed `pedersenMaskPCS` families via
 `PolyCommitScheme.succProbability_commitmentBindingGame_le`. -/
@@ -719,15 +671,29 @@ challenge followed by `n` standard sumcheck rounds. -/
 abbrev zkSumcheckSpec (F Commit : Type) [Semiring F] (n : ℕ) : Spec :=
   zkMaskSpec F Commit ++ iterSpec (fun _ => Sumcheck.roundSpec F) n
 
+/-- Stage-1 transcript header carried into the `n` sumcheck rounds of `zkSumcheckReduction`:
+input statement `stmt`, claimed masking sum `maskSum`, masking commitment `maskCommit`, and
+verifier folding challenge `foldChallenge`. -/
+@[ext]
+structure ZKSumcheckHeader (F Commit StmtIn : Type) where
+  /-- Input statement of the ZK-blinded sumcheck. -/
+  stmt : StmtIn
+  /-- Claimed Boolean-hypercube sum `c_g` of the masking polynomial. -/
+  maskSum : F
+  /-- Commitment `comm_g` to the masking polynomial. -/
+  maskCommit : Commit
+  /-- Verifier folding challenge `ρ`. -/
+  foldChallenge : F
+
 /-- Intermediate statement between Stage 1 (mask commitment and fold challenge `ρ`) and Stage 2
-(`n` rounds of sumcheck): tags the round-0 sumcheck claim with `(x, c_g, comm_g, ρ)`. -/
+(`n` rounds of sumcheck): tags the round-0 sumcheck claim with `ZKSumcheckHeader`. -/
 abbrev ZKSumcheckMid (F Commit StmtIn : Type) : Type :=
-  Σ _ : StmtIn × F × Commit × F, Sumcheck.Claim F 0
+  Σ _ : ZKSumcheckHeader F Commit StmtIn, Sumcheck.Claim F 0
 
 /-- Output statement of `n`-variable ZK-blinded sumcheck: tags the final evaluation claim
-`Sumcheck.Claim F n` with `(x, c_g, comm_g, ρ)`. -/
+`Sumcheck.Claim F n` with `ZKSumcheckHeader`. -/
 abbrev ZKSumcheckEnd (F Commit StmtIn : Type) (n : ℕ) : Type :=
-  Σ _ : StmtIn × F × Commit × F, Sumcheck.Claim F n
+  Σ _ : ZKSumcheckHeader F Commit StmtIn, Sumcheck.Claim F n
 
 /-- Stage-1 witness-independent verifier: reads `(c_g, comm_g)` and outputs the folded initial
 sumcheck claim `ρ * claimVal x + c_g`. -/
@@ -739,7 +705,7 @@ sumcheck claim `ρ * claimVal x + c_g`. -/
     let msg ← OracleComp.query (spec := OracleSpec.empty ⊕ₒ msgSpec (zkMaskSpec F Commit))
       (.inr (.inl ()))
     let ρ : F := c.1
-    return some ⟨(x, msg.1, msg.2, ρ), ⟨Fin.elim0, ρ * claimVal x + msg.1⟩⟩
+    return some ⟨⟨x, msg.1, msg.2, ρ⟩, ⟨Fin.elim0, ρ * claimVal x + msg.1⟩⟩
 
 /-- Witness-independent verifier for `n`-variable degree-`d` ZK-blinded sumcheck: composes
 `zkMaskVerifier` with canonical `Sumcheck.bundleVerifier`. -/
@@ -748,7 +714,7 @@ noncomputable def zkSumcheckVerifier (F Commit StmtIn : Type) [Field F] [Fintype
     Verifier OracleSpec.empty (zkSumcheckSpec F Commit n) StmtIn
       (ZKSumcheckEnd F Commit StmtIn n) :=
   (zkMaskVerifier F Commit StmtIn claimVal).append
-    (Sumcheck.bundleVerifier F (StmtIn × F × Commit × F) d n)
+    (Sumcheck.bundleVerifier F (ZKSumcheckHeader F Commit StmtIn) d n)
 
 /-- Input relation for ZK-blinded sumcheck: the Boolean-hypercube sum of `poly x w` equals
 `claimVal x`. -/
@@ -757,16 +723,16 @@ noncomputable def zkSumcheckVerifier (F Commit StmtIn : Type) [Field F] [Fintype
   Sumcheck.partialSum (poly x w) Fin.elim0 = claimVal x
 
 /-- Output relation for ZK-blinded sumcheck: there exists a valid committed degree-`≤ d` masking
-polynomial `g` opening `y.maskCommit` such that `(C ρ * poly x w + g)(r) = e_n`. -/
+polynomial `g` opening `y.1.maskCommit` such that
+`(C y.1.foldChallenge * poly y.1.stmt w + g)(y.2.challenges) = y.2.value`. -/
 @[expose] def zkSumcheckRelOut
     (Com : PolyCommitScheme (MvPolynomial (Fin n) F) Rand (Fin n → F) F Commit Proof)
     (d : ℕ) (poly : StmtIn → WitIn → MvPolynomial (Fin n) F)
     (y : ZKSumcheckEnd F Commit StmtIn n) (w : WitIn) : Prop :=
-  let ⟨(x, _, comm_g, ρ), claim⟩ := y
   ∃ g : MvPolynomial (Fin n) F, ∃ rand : Rand,
     Com.ValidPoly g ∧ (∀ i : Fin n, g.degreeOf i ≤ d) ∧
-    Com.commit g rand = comm_g ∧
-    MvPolynomial.eval claim.challenges (C ρ * poly x w + g) = claim.value
+    Com.commit g rand = y.1.maskCommit ∧
+    MvPolynomial.eval y.2.challenges (C y.1.foldChallenge * poly y.1.stmt w + g) = y.2.value
 
 /-- Zero-knowledge blinded sumcheck interactive reduction over `zkSumcheckSpec F Commit n`.
 Samples a fresh separable masking polynomial `maskPoly a` and commitment randomness
@@ -795,7 +761,7 @@ noncomputable def zkSumcheckReduction
             (Sumcheck.round d (C ρ * poly x w + maskPoly a)) n).prover
           ⟨Fin.elim0, ρ * claimVal x + c_g⟩ ()
         ProverStrategy.bindLeaf (iterSpec (fun _ => Sumcheck.roundSpec F) n) st fun _ out =>
-          pure ((⟨(x, c_g, comm_g, ρ), out.1⟩ : ZKSumcheckEnd F Commit StmtIn n), w)))
+          pure ((⟨⟨x, c_g, comm_g, ρ⟩, out.1⟩ : ZKSumcheckEnd F Commit StmtIn n), w)))
   verifier := zkSumcheckVerifier F Commit StmtIn d n claimVal
 
 /-- The verifier of `zkSumcheckReduction` is `zkSumcheckVerifier`, independent of `poly`, `Com`,
@@ -830,7 +796,7 @@ theorem sum_zkSumcheckRbrError (d : ℕ) :
 
 /-- Deterministic `k`-round honest sumcheck transcript and final claim on polynomial `Q` given
 initial claim `cl₀` and challenges `r : Fin k → F`. -/
-@[expose] noncomputable def evalIterSumcheck (Q : MvPolynomial (Fin n) F) :
+private noncomputable def evalIterSumcheck (Q : MvPolynomial (Fin n) F) :
     (k : ℕ) → Sumcheck.Claim F 0 → (Fin k → F) →
       Transcript (iterSpec (fun _ => Sumcheck.roundSpec F) k) × Sumcheck.Claim F k
   | 0, cl₀, _ => ((), cl₀)
@@ -859,79 +825,43 @@ private theorem plainLaw_run_iterate_sumcheck (d : ℕ) (Q : MvPolynomial (Fin n
   | zero =>
     have huniq : PMF.uniformOfFintype (Fin 0 → F) = PMF.pure Fin.elim0 := by
       ext r
-      have hr : r = Fin.elim0 := Subsingleton.elim r Fin.elim0
-      subst hr
+      rw [Subsingleton.elim r Fin.elim0]
       simp [PMF.uniformOfFintype_apply, Fintype.card_unique]
     rw [huniq, PMF.pure_map]
     simp only [Reduction.iterate, Reduction.id, iterSpec, Sumcheck.samplers, evalIterSumcheck,
       runStrategy, plainLaw_bind, plainLaw_pure, PMF.pure_bind]
   | succ k ih =>
-    have hsmp : (Reduction.iterate (s := fun _ => Sumcheck.roundSpec F) (S := Sumcheck.Claim F)
-        (W := fun _ => Unit) (Sumcheck.round d Q) k).verifier.samplers = Sumcheck.samplers F k :=
-      Sumcheck.samplers_iterate_round d Q k
-    have hstep :
-        plainLaw (((Reduction.iterate (s := fun _ => Sumcheck.roundSpec F) (S := Sumcheck.Claim F)
-            (W := fun _ => Unit) (Sumcheck.round d Q) k).append
-            (Sumcheck.round d Q k)).prover cl₀ () >>=
-          runStrategy _ (PerChallenge.append _ _
-            (Reduction.iterate (s := fun _ => Sumcheck.roundSpec F) (S := Sumcheck.Claim F)
-              (W := fun _ => Unit) (Sumcheck.round d Q) k).verifier.samplers
-            (Sumcheck.round d Q k).verifier.samplers)) =
-        (plainLaw ((Reduction.iterate (s := fun _ => Sumcheck.roundSpec F) (S := Sumcheck.Claim F)
-            (W := fun _ => Unit) (Sumcheck.round d Q) k).prover cl₀ () >>=
-          runStrategy _ (Reduction.iterate (s := fun _ => Sumcheck.roundSpec F)
-            (S := Sumcheck.Claim F) (W := fun _ => Unit)
-            (Sumcheck.round d Q) k).verifier.samplers)).bind fun r₁ =>
-          (plainLaw ((Sumcheck.round d Q k).prover r₁.2.1 r₁.2.2 >>=
-            runStrategy (Sumcheck.roundSpec F) (Sumcheck.round d Q k).verifier.samplers)).map
-            fun r₂ => (Transcript.append _ _ r₁.1 r₂.1, r₂.2) :=
-      Reduction.plainLaw_run_append _ _ cl₀ ()
-    change plainLaw (((Reduction.iterate (s := fun _ => Sumcheck.roundSpec F)
-        (S := Sumcheck.Claim F) (W := fun _ => Unit) (Sumcheck.round d Q) k).append
-        (Sumcheck.round d Q k)).prover cl₀ () >>=
-      runStrategy _ (PerChallenge.append _ _ (Sumcheck.samplers F k) (ProbComp.uniform F, ()))) = _
-    rw [← hsmp]
-    change plainLaw (((Reduction.iterate (s := fun _ => Sumcheck.roundSpec F)
-        (S := Sumcheck.Claim F) (W := fun _ => Unit) (Sumcheck.round d Q) k).append
-        (Sumcheck.round d Q k)).prover cl₀ () >>=
-      runStrategy _ (PerChallenge.append _ _
-        (Reduction.iterate (s := fun _ => Sumcheck.roundSpec F) (S := Sumcheck.Claim F)
-          (W := fun _ => Unit) (Sumcheck.round d Q) k).verifier.samplers
-        (Sumcheck.round d Q k).verifier.samplers)) = _
-    rw [hstep, hsmp, ih, PMF.bind_map]
-    have hround (rInit : Fin k → F) :
-        let res := evalIterSumcheck Q k cl₀ rInit
-        (plainLaw ((Sumcheck.round d Q k).prover res.2 () >>=
-            runStrategy (Sumcheck.roundSpec F) (Sumcheck.round d Q k).verifier.samplers)).map
-          (fun r₂ => (Transcript.append (iterSpec (fun _ => Sumcheck.roundSpec F) k)
-            (Sumcheck.roundSpec F) res.1 r₂.1, r₂.2)) =
-        (PMF.uniformOfFintype F).map fun z =>
-          let g := Sumcheck.roundPoly Q res.2.challenges
-          (Transcript.append (iterSpec (fun _ => Sumcheck.roundSpec F) k) (Sumcheck.roundSpec F)
-            res.1 (g, (z, ())), (⟨Fin.snoc res.2.challenges z, g.eval z⟩, ())) := by
-      simp only [Sumcheck.round, Sumcheck.roundSpec, runStrategy, plainLaw_bind, plainLaw_pure,
-        plainLaw_sample, ProbComp.eval_uniform, PMF.map, PMF.bind_bind, PMF.pure_bind,
-        Function.comp_apply]
-      rfl
-    have hbind :
-        (PMF.uniformOfFintype (Fin k → F)).bind
-          ((fun r₁ => (plainLaw ((Sumcheck.round d Q k).prover r₁.2.1 r₁.2.2 >>=
-              runStrategy (Sumcheck.roundSpec F) (Sumcheck.round d Q k).verifier.samplers)).map
-            fun r₂ => (Transcript.append (iterSpec (fun _ => Sumcheck.roundSpec F) k)
-              (Sumcheck.roundSpec F) r₁.1 r₂.1, r₂.2)) ∘
-            fun r => let res := evalIterSumcheck Q k cl₀ r; (res.1, (res.2, ()))) =
-        (PMF.uniformOfFintype (Fin k → F)).bind fun rInit =>
-          (PMF.uniformOfFintype F).map fun z =>
-            let res := evalIterSumcheck Q k cl₀ rInit
-            let g := Sumcheck.roundPoly Q res.2.challenges
-            (Transcript.append (iterSpec (fun _ => Sumcheck.roundSpec F) k) (Sumcheck.roundSpec F)
-              res.1 (g, (z, ())), (⟨Fin.snoc res.2.challenges z, g.eval z⟩, ())) :=
-      congrArg (PMF.bind _) (funext hround)
-    refine hbind.trans ?_
+    let Rk := Reduction.iterate (s := fun _ => Sumcheck.roundSpec F) (S := Sumcheck.Claim F)
+      (W := fun _ => Unit) (Sumcheck.round d Q) k
+    rw [← Sumcheck.samplers_iterate_round d Q (k + 1)]
+    have hstep := Reduction.plainLaw_run_append Rk (Sumcheck.round d Q k) cl₀ ()
+    rw [Sumcheck.samplers_iterate_round d Q k] at hstep
+    refine hstep.trans ?_
+    rw [ih, PMF.bind_map]
+    conv_lhs =>
+      arg 2; ext rInit
+      simp only [Function.comp_apply, Sumcheck.round, Sumcheck.roundSpec, runStrategy,
+        plainLaw_bind, plainLaw_pure, plainLaw_sample, ProbComp.eval_uniform, PMF.map,
+        PMF.bind_bind, PMF.pure_bind]
     relabel_uniform (snocEquiv F k) with p
-    rcases p with ⟨rInit, z⟩
-    simp only [snocEquiv, Equiv.coe_fn_mk, evalIterSumcheck, Fin.init_snoc, Fin.snoc_last]
+    simp only [Function.comp_apply, snocEquiv, Equiv.coe_fn_mk, evalIterSumcheck, Fin.init_snoc,
+      Fin.snoc_last]
     rfl
+
+omit [Fintype F] [DecidableEq F] in
+private theorem evalIterSumcheck_claim (Q : MvPolynomial (Fin n) F) (k : ℕ)
+    (cl₀ : Sumcheck.Claim F 0) (hcl₀ : Sumcheck.partialSum Q cl₀.challenges = cl₀.value)
+    (r : Fin k → F) :
+    let res := evalIterSumcheck Q k cl₀ r
+    Sumcheck.partialSum Q res.2.challenges = res.2.value ∧ res.2.challenges = r := by
+  induction k with
+  | zero => exact ⟨hcl₀, Subsingleton.elim _ _⟩
+  | succ k ih =>
+    obtain ⟨_, hch⟩ := ih (Fin.init r)
+    refine ⟨(Sumcheck.eval_roundPoly_eq Q _ _).symm, ?_⟩
+    change Fin.snoc (evalIterSumcheck Q k cl₀ (Fin.init r)).2.challenges (r (Fin.last k)) = r
+    rw [hch]
+    exact Fin.snoc_init_self r
 
 private theorem evalIterSumcheck_correct (d : ℕ) (Q : MvPolynomial (Fin n) F)
     (hQ : ∀ i, Q.degreeOf i ≤ d) (k : ℕ) (hk : k ≤ n) (cl₀ : Sumcheck.Claim F 0)
@@ -942,42 +872,34 @@ private theorem evalIterSumcheck_correct (d : ℕ) (Q : MvPolynomial (Fin n) F)
       some res.2 ∧
     Sumcheck.partialSum Q res.2.challenges = res.2.value ∧
     res.2.challenges = r := by
+  refine ⟨?_, evalIterSumcheck_claim Q k cl₀ hcl₀ r⟩
   induction k with
-  | zero =>
-    exact ⟨rfl, hcl₀, Subsingleton.elim _ _⟩
+  | zero => rfl
   | succ k ih =>
     have hlt : k < n := hk
-    obtain ⟨hout, hsum, hch⟩ := ih (Nat.le_of_lt hk) (Fin.init r)
+    obtain ⟨hsum, _⟩ := evalIterSumcheck_claim Q k cl₀ hcl₀ (Fin.init r)
     set res := evalIterSumcheck Q k cl₀ (Fin.init r)
     set g := Sumcheck.roundPoly Q res.2.challenges
     set z := r (Fin.last k)
     have hacc : Sumcheck.accepts d res.2.value g :=
       ⟨Sumcheck.natDegree_roundPoly_le d Q hQ hlt res.2.challenges,
         (Sumcheck.roundPoly_eval_zero_add_one Q hlt res.2.challenges).trans hsum⟩
-    refine ⟨?_, ?_, ?_⟩
-    · dsimp only [evalIterSumcheck]
-      have happ := outputOn_append
-        (Reduction.iterate (s := fun _ => Sumcheck.roundSpec F) (S := Sumcheck.Claim F)
-          (W := fun _ => Unit) (Sumcheck.round d Q) k).verifier
-        (Sumcheck.round d Q k).verifier cl₀
-        (Transcript.append (iterSpec (fun _ => Sumcheck.roundSpec F) k) (Sumcheck.roundSpec F)
-          res.1 (g, (z, ())))
-      rw [Transcript.split_append, hout] at happ
-      refine happ.trans ?_
-      simp only [Option.bind_some, Verifier.outputOn, Sumcheck.round]
-      change (if Sumcheck.accepts d res.2.value g
-        then some (⟨Fin.snoc res.2.challenges z, g.eval z⟩ : Sumcheck.Claim F (k + 1))
-        else none) = _
-      exact ite_eq_left hacc
-    · exact (Sumcheck.eval_roundPoly_eq Q res.2.challenges z).symm
-    · change Fin.snoc res.2.challenges z = r
-      rw [hch]
-      exact Fin.snoc_init_self r
+    dsimp only [evalIterSumcheck]
+    have happ := outputOn_append
+      (Reduction.iterate (s := fun _ => Sumcheck.roundSpec F) (S := Sumcheck.Claim F)
+        (W := fun _ => Unit) (Sumcheck.round d Q) k).verifier
+      (Sumcheck.round d Q k).verifier cl₀
+      (Transcript.append (iterSpec (fun _ => Sumcheck.roundSpec F) k) (Sumcheck.roundSpec F)
+        res.1 (g, (z, ())))
+    rw [Transcript.split_append, ih (Nat.le_of_lt hk) (Fin.init r)] at happ
+    refine happ.trans ?_
+    simp only [Option.bind_some, Verifier.outputOn, Sumcheck.round]
+    exact ite_eq_left hacc
 
 /-- Deterministic simulated `k`-round sumcheck transcript built purely from the folded initial
 claim `e₀`, sampled higher coefficients `hi : Fin n → Fin d → F`, and challenges `r : Fin k → F`
 (completely independent of the witness polynomial `P`). -/
-@[expose] noncomputable def simIterSumcheck {d : ℕ} :
+private noncomputable def simIterSumcheck {d : ℕ} :
     (k : ℕ) → (hk : k ≤ n) → F → (Fin n → Fin d → F) → (Fin k → F) →
       Transcript (iterSpec (fun _ => Sumcheck.roundSpec F) k) × Sumcheck.Claim F k
   | 0, _, e₀, _, _ => ((), ⟨Fin.elim0, e₀⟩)
@@ -1010,30 +932,9 @@ private theorem evalIterSumcheck_eq_simIterSumcheck {d : ℕ} (h2 : (2 : F) ≠ 
   | zero => rfl
   | succ k ih =>
     have hinit : Fin.init (prefixChallenge (k + 1) hk rFull) =
-        prefixChallenge k (Nat.le_of_lt hk) rFull := by
-      funext j; rfl
-    have hch : (evalIterSumcheck (C ρ * P + maskPoly a) k ⟨Fin.elim0, ρ * v + maskSum a⟩
-        (prefixChallenge k (Nat.le_of_lt hk) rFull)).2.challenges =
-        prefixChallenge k (Nat.le_of_lt hk) rFull ∧
-        Sumcheck.partialSum (C ρ * P + maskPoly a)
-          (evalIterSumcheck (C ρ * P + maskPoly a) k ⟨Fin.elim0, ρ * v + maskSum a⟩
-            (prefixChallenge k (Nat.le_of_lt hk) rFull)).2.challenges =
-          (evalIterSumcheck (C ρ * P + maskPoly a) k ⟨Fin.elim0, ρ * v + maskSum a⟩
-            (prefixChallenge k (Nat.le_of_lt hk) rFull)).2.value := by
-      clear ih hinit
-      induction k with
-      | zero => exact ⟨Subsingleton.elim _ _, hQsum⟩
-      | succ m ihm =>
-        have hmle : m + 1 ≤ n := Nat.le_of_lt hk
-        have hmlt : m < n := Nat.lt_of_lt_of_le (Nat.lt_succ_self m) hmle
-        have hinit' : Fin.init (prefixChallenge (m + 1) hmle rFull) =
-            prefixChallenge m (Nat.le_of_lt hmlt) rFull := by funext j; rfl
-        obtain ⟨hch', _⟩ := ihm hmlt
-        refine ⟨?_, ?_⟩
-        · dsimp only [evalIterSumcheck]
-          rw [hinit', hch']
-          exact Fin.snoc_init_self _
-        · exact (Sumcheck.eval_roundPoly_eq _ _ _).symm
+        prefixChallenge k (Nat.le_of_lt hk) rFull := funext fun _ => rfl
+    obtain ⟨hsumE, hchE⟩ := evalIterSumcheck_claim (C ρ * P + maskPoly a) k
+      ⟨Fin.elim0, ρ * v + maskSum a⟩ hQsum (prefixChallenge k (Nat.le_of_lt hk) rFull)
     have hih := ih (Nat.le_of_lt hk)
     simp only [evalIterSumcheck, simIterSumcheck, hinit]
     set resE := evalIterSumcheck (C ρ * P + maskPoly a) k ⟨Fin.elim0, ρ * v + maskSum a⟩
@@ -1043,23 +944,21 @@ private theorem evalIterSumcheck_eq_simIterSumcheck {d : ℕ} (h2 : (2 : F) ≠ 
     have hgEq : Sumcheck.roundPoly (C ρ * P + maskPoly a) resE.2.challenges =
         polyOfSumAndHighCoeffs resS.2.value
           ((maskToTranscriptEquiv h2 P ρ rFull a).2 ⟨k, hk⟩) := by
-      have hdeg : (Sumcheck.roundPoly (C ρ * P + maskPoly a) resE.2.challenges).natDegree ≤ d :=
-        Sumcheck.natDegree_roundPoly_le d _ hQdeg hk _
+      have hdeg := Sumcheck.natDegree_roundPoly_le d _ hQdeg hk resE.2.challenges
       have hsum : (Sumcheck.roundPoly (C ρ * P + maskPoly a) resE.2.challenges).eval 0 +
           (Sumcheck.roundPoly (C ρ * P + maskPoly a) resE.2.challenges).eval 1 = resS.2.value := by
         rw [← hih]
-        exact (Sumcheck.roundPoly_eval_zero_add_one _ hk _).trans hch.2
+        exact (Sumcheck.roundPoly_eval_zero_add_one _ hk _).trans hsumE
       rw [eq_polyOfSumAndHighCoeffs h2 hdeg hsum]
-      congr 1
-      funext j
-      rw [hch.1, coeff_roundPoly_blinded_succ hk]
+      congr 1; funext j
+      rw [hchE, coeff_roundPoly_blinded_succ hk]
       rfl
     rw [hgEq, hih]
 
 /-- Honest-verifier zero-knowledge simulator for `zkSumcheckReduction`: draws independent uniform
 `(ρ, r, c_g, hi)`, commits to the dummy zero polynomial `0` using `randSampler`, and constructs
 the `n`-round transcript deterministically via `simIterSumcheck`. -/
-@[expose] noncomputable def zkSumcheckSim
+noncomputable def zkSumcheckSim
     (Com : PolyCommitScheme (MvPolynomial (Fin n) F) Rand (Fin n → F) F Commit Proof)
     (randSampler : ProbComp Rand) (d : ℕ) (claimVal : StmtIn → F) (x : StmtIn) :
     ProbComp (Transcript (zkSumcheckSpec F Commit n)) := do
@@ -1104,7 +1003,7 @@ private theorem plainLaw_zkSumcheck_run
               let comm_g := Com.commit (maskPoly a) rand
               let res := evalIterSumcheck (C ρ * poly x w + maskPoly a) n
                 ⟨Fin.elim0, ρ * claimVal x + c_g⟩ r
-              (((c_g, comm_g), (ρ, res.1)), (⟨(x, c_g, comm_g, ρ), res.2⟩, w)) := by
+              (((c_g, comm_g), (ρ, res.1)), (⟨⟨x, c_g, comm_g, ρ⟩, res.2⟩, w)) := by
   simp only [zkSumcheckReduction, zkSumcheckVerifier, zkMaskSpec,
     List.cons_append, List.nil_append, Verifier.append, zkMaskVerifier, Sumcheck.bundleVerifier,
     Verifier.bundle, PerChallenge.append, runStrategy, plainLaw_bind, plainLaw_pure,
@@ -1112,44 +1011,26 @@ private theorem plainLaw_zkSumcheck_run
   congr 1 with a : 1
   congr 1 with rand : 1
   congr 1 with ρ : 1
-  let c_g := maskSum a
-  let comm_g := Com.commit (maskPoly a) rand
   let post : Transcript (iterSpec (fun _ => Sumcheck.roundSpec F) n) ×
       (ZKSumcheckEnd F Commit StmtIn n × WitIn) →
       Transcript (zkSumcheckSpec F Commit n) × (ZKSumcheckEnd F Commit StmtIn n × WitIn) :=
-    fun r => (((c_g, comm_g), (ρ, r.1)), r.2)
+    fun r => (((maskSum a, Com.commit (maskPoly a) rand), (ρ, r.1)), r.2)
   have hleaf (st : ProverStrategy (ProbOracleComp OracleSpec.empty)
       (iterSpec (fun _ => Sumcheck.roundSpec F) n) (Sumcheck.Claim F n × Unit)) :
       (plainLaw (ProverStrategy.bindLeaf (iterSpec (fun _ => Sumcheck.roundSpec F) n) st
           fun _ out =>
-            pure ((⟨(x, c_g, comm_g, ρ), out.1⟩ : ZKSumcheckEnd F Commit StmtIn n), w))).bind
+            pure ((⟨⟨x, maskSum a, Com.commit (maskPoly a) rand, ρ⟩, out.1⟩ :
+              ZKSumcheckEnd F Commit StmtIn n), w))).bind
         (fun st' => (plainLaw (runStrategy (iterSpec (fun _ => Sumcheck.roundSpec F) n)
             (Sumcheck.samplers F n) st')).bind fun r => PMF.pure (post r)) =
       (plainLaw (runStrategy (iterSpec (fun _ => Sumcheck.roundSpec F) n)
-          (Sumcheck.samplers F n) st)).map
-        fun r =>
-          post (r.1, ((⟨(x, c_g, comm_g, ρ), r.2.1⟩ : ZKSumcheckEnd F Commit StmtIn n), w)) := by
+          (Sumcheck.samplers F n) st)).map fun r =>
+        post (r.1, ((⟨⟨x, maskSum a, Com.commit (maskPoly a) rand, ρ⟩, r.2.1⟩ :
+          ZKSumcheckEnd F Commit StmtIn n), w)) := by
     change (plainLaw _).bind (fun st' => (plainLaw (runStrategy _ _ st')).map post) = _
     rw [← PMF.map_bind, ← plainLaw_bind, plainLaw_bindLeaf_pure_run, PMF.map_comp]
     rfl
-  have hbind :
-      (plainLaw ((Reduction.iterate (s := fun _ => Sumcheck.roundSpec F) (S := Sumcheck.Claim F)
-          (W := fun _ => Unit) (Sumcheck.round d (C ρ * poly x w + maskPoly a)) n).prover
-        ⟨Fin.elim0, ρ * claimVal x + c_g⟩ ())).bind (fun st =>
-        (plainLaw (ProverStrategy.bindLeaf (iterSpec (fun _ => Sumcheck.roundSpec F) n) st
-            fun _ out =>
-              pure ((⟨(x, c_g, comm_g, ρ), out.1⟩ : ZKSumcheckEnd F Commit StmtIn n), w))).bind
-          fun st' => (plainLaw (runStrategy (iterSpec (fun _ => Sumcheck.roundSpec F) n)
-              (Sumcheck.samplers F n) st')).bind fun r => PMF.pure (post r)) =
-      (plainLaw ((Reduction.iterate (s := fun _ => Sumcheck.roundSpec F) (S := Sumcheck.Claim F)
-          (W := fun _ => Unit) (Sumcheck.round d (C ρ * poly x w + maskPoly a)) n).prover
-        ⟨Fin.elim0, ρ * claimVal x + c_g⟩ ())).bind (fun st =>
-        (plainLaw (runStrategy (iterSpec (fun _ => Sumcheck.roundSpec F) n)
-            (Sumcheck.samplers F n) st)).map
-          fun r => post (r.1, ((⟨(x, c_g, comm_g, ρ), r.2.1⟩ : ZKSumcheckEnd F Commit StmtIn n),
-            w))) :=
-    congrArg (PMF.bind _) (funext hleaf)
-  refine hbind.trans ?_
+  refine (congrArg (PMF.bind _) (funext hleaf)).trans ?_
   rw [← PMF.map_bind, ← plainLaw_bind, plainLaw_run_iterate_sumcheck, PMF.map_comp]
   rfl
 
@@ -1189,25 +1070,20 @@ theorem zkSumcheck_complete
     ⟨Fin.elim0, ρ * claimVal x + maskSum a⟩ r
   have hVout : (zkSumcheckVerifier F Commit StmtIn d n claimVal).outputOn x
       ((maskSum a, Com.commit (maskPoly a) rand), (ρ, res.1)) =
-      some ⟨(x, maskSum a, Com.commit (maskPoly a) rand, ρ), res.2⟩ := by
+      some ⟨⟨x, maskSum a, Com.commit (maskPoly a) rand, ρ⟩, res.2⟩ := by
     rw [zkSumcheckVerifier, outputOn_append]
     have h1 : (zkMaskVerifier F Commit StmtIn claimVal).outputOn x
         ((maskSum a, Com.commit (maskPoly a) rand), (ρ, ())) =
-        some ⟨(x, maskSum a, Com.commit (maskPoly a) rand, ρ),
+        some ⟨⟨x, maskSum a, Com.commit (maskPoly a) rand, ρ⟩,
           ⟨Fin.elim0, ρ * claimVal x + maskSum a⟩⟩ := rfl
-    change Option.bind ((zkMaskVerifier F Commit StmtIn claimVal).outputOn x
-        ((maskSum a, Com.commit (maskPoly a) rand), (ρ, ()))) _ = _
-    rw [h1, Option.bind_some, Sumcheck.bundleVerifier, Verifier.outputOn_bundle,
-      verifier_iterate_round_eq_zero d (C ρ * poly x w + maskPoly a) n]
-    change Option.map _ ((Reduction.iterate (s := fun _ => Sumcheck.roundSpec F)
-        (S := Sumcheck.Claim F) (W := fun _ => Unit)
-        (Sumcheck.round d (C ρ * poly x w + maskPoly a)) n).verifier.outputOn
-        ⟨Fin.elim0, ρ * claimVal x + maskSum a⟩ res.1) = _
-    rw [hout]
+    rw [show Transcript.split (zkMaskSpec F Commit) _
+        ((maskSum a, Com.commit (maskPoly a) rand), (ρ, res.1)) =
+        (((maskSum a, Com.commit (maskPoly a) rand), (ρ, ())), res.1) from rfl,
+      h1, Option.bind_some, Sumcheck.bundleVerifier, Verifier.outputOn_bundle,
+      verifier_iterate_round_eq_zero d (C ρ * poly x w + maskPoly a) n, hout]
     rfl
-  refine ⟨hVout, ⟨maskPoly a, rand, hMaskValid a, degreeOf_maskPoly_le a, rfl, ?_⟩⟩
-  rw [← Sumcheck.partialSum_self]
-  exact hsum
+  exact ⟨hVout, ⟨maskPoly a, rand, hMaskValid a, degreeOf_maskPoly_le a, rfl,
+    (Sumcheck.partialSum_self _ _).symm.trans hsum⟩⟩
 
 private noncomputable def chosenMaskPoly
     (Com : PolyCommitScheme (MvPolynomial (Fin n) F) Rand (Fin n → F) F Commit Proof)
@@ -1244,41 +1120,36 @@ private theorem chosenMaskPoly_eq_of_binding
   obtain ⟨rand', hvalid', _, hcomm'⟩ := hex.choose_spec
   exact hBind g rand hex.choose rand' hg hvalid' (hcomm.trans hcomm'.symm)
 
+private def ValidMaskComm
+    (Com : PolyCommitScheme (MvPolynomial (Fin n) F) Rand (Fin n → F) F Commit Proof)
+    (d : ℕ) (comm : Commit) : Prop :=
+  ∃ g : MvPolynomial (Fin n) F, ∃ rand : Rand,
+    Com.ValidPoly g ∧ (∀ i : Fin n, g.degreeOf i ≤ d) ∧ Com.commit g rand = comm
+
 omit [DecidableEq F] in
 private theorem zkMaskVerifier_rbrSound
     (Com : PolyCommitScheme (MvPolynomial (Fin n) F) Rand (Fin n → F) F Commit Proof)
     (d : ℕ) (claimVal : StmtIn → F) (P : StmtIn → MvPolynomial (Fin n) F) :
     (zkMaskVerifier F Commit StmtIn claimVal).RbrSound
       {x | Sumcheck.partialSum (P x) Fin.elim0 = claimVal x}
-      {y | (∃ g : MvPolynomial (Fin n) F, ∃ rand : Rand,
-            Com.ValidPoly g ∧ (∀ i : Fin n, g.degreeOf i ≤ d) ∧ Com.commit g rand = y.1.2.2.1) ∧
+      {y | ValidMaskComm Com d y.1.maskCommit ∧
           y.2 ∈ language (Sumcheck.rel
-            (C y.1.2.2.2 * P y.1.1 + chosenMaskPoly Com d y.1.2.2.1) 0)}
+            (C y.1.foldChallenge * P y.1.stmt + chosenMaskPoly Com d y.1.maskCommit) 0)}
       ((1 : ℝ≥0∞) / Fintype.card F, ()) := by
   refine ⟨fun x p => match p with
     | none => Sumcheck.partialSum (P x) Fin.elim0 = claimVal x
     | some (_, none) => Sumcheck.partialSum (P x) Fin.elim0 = claimVal x
-    | some ((c_g, comm_g), some (ρ, _)) =>
-      (∃ g : MvPolynomial (Fin n) F, ∃ rand : Rand,
-        Com.ValidPoly g ∧ (∀ i : Fin n, g.degreeOf i ≤ d) ∧ Com.commit g rand = comm_g) ∧
+    | some ((c_g, comm_g), some (ρ, _)) => ValidMaskComm Com d comm_g ∧
       Sumcheck.partialSum (C ρ * P x + chosenMaskPoly Com d comm_g) Fin.elim0 =
         ρ * claimVal x + c_g,
     fun x hx h => hx h, fun x => ⟨fun hS _ h => hS h, fun ⟨c_g, comm_g⟩ => ⟨?_, ?_⟩⟩⟩
   · intro hS
-    change (ProbComp.eval (ProbComp.uniform F)).toOuterMeasure
-      {ρ : F | (∃ g : MvPolynomial (Fin n) F, ∃ rand : Rand,
-          Com.ValidPoly g ∧ (∀ i : Fin n, g.degreeOf i ≤ d) ∧ Com.commit g rand = comm_g) ∧
-        Sumcheck.partialSum (C ρ * P x + chosenMaskPoly Com d comm_g) Fin.elim0 =
-          ρ * claimVal x + c_g} ≤ (1 : ℝ≥0∞) / Fintype.card F
     have hΔ : Sumcheck.partialSum (P x) Fin.elim0 - claimVal x ≠ 0 := sub_ne_zero.mpr hS
-    let ρ₀ : F :=
-      (c_g - Sumcheck.partialSum (chosenMaskPoly Com d comm_g) Fin.elim0) *
-        (Sumcheck.partialSum (P x) Fin.elim0 - claimVal x)⁻¹
-    have hsub :
-        {ρ : F | (∃ g : MvPolynomial (Fin n) F, ∃ rand : Rand,
-            Com.ValidPoly g ∧ (∀ i : Fin n, g.degreeOf i ≤ d) ∧ Com.commit g rand = comm_g) ∧
-          Sumcheck.partialSum (C ρ * P x + chosenMaskPoly Com d comm_g) Fin.elim0 =
-            ρ * claimVal x + c_g} ⊆ {ρ₀} := by
+    let ρ₀ : F := (c_g - Sumcheck.partialSum (chosenMaskPoly Com d comm_g) Fin.elim0) *
+      (Sumcheck.partialSum (P x) Fin.elim0 - claimVal x)⁻¹
+    have hsub : {ρ : F | ValidMaskComm Com d comm_g ∧
+        Sumcheck.partialSum (C ρ * P x + chosenMaskPoly Com d comm_g) Fin.elim0 =
+          ρ * claimVal x + c_g} ⊆ {ρ₀} := by
       rintro ρ ⟨_, heq⟩
       rw [Sumcheck.partialSum_zero_eq_sum] at heq
       simp only [map_add, map_mul, eval_C, Finset.sum_add_distrib, ← Finset.mul_sum,
@@ -1286,17 +1157,10 @@ private theorem zkMaskVerifier_rbrSound
       have hlin : ρ * (Sumcheck.partialSum (P x) Fin.elim0 - claimVal x) =
           c_g - Sumcheck.partialSum (chosenMaskPoly Com d comm_g) Fin.elim0 := by
         linear_combination heq
-      change ρ = ρ₀
-      calc ρ = ρ * (Sumcheck.partialSum (P x) Fin.elim0 - claimVal x) *
-              (Sumcheck.partialSum (P x) Fin.elim0 - claimVal x)⁻¹ := by
-            rw [mul_inv_cancel_right₀ hΔ]
-        _ = ρ₀ := by rw [hlin]
-    calc (ProbComp.eval (ProbComp.uniform F)).toOuterMeasure _
-        ≤ (ProbComp.eval (ProbComp.uniform F)).toOuterMeasure {ρ₀} :=
-          MeasureTheory.measure_mono hsub
-      _ = (1 : ℝ≥0∞) / Fintype.card F := by
-          rw [ProbComp.eval_uniform, PMF.toOuterMeasure_apply_singleton,
-            PMF.uniformOfFintype_apply, one_div]
+      exact show ρ = ρ₀ from by rw [← mul_inv_cancel_right₀ hΔ ρ, hlin]
+    refine (MeasureTheory.measure_mono hsub).trans_eq ?_
+    rw [zkMaskVerifier, ProbComp.eval_uniform, PMF.toOuterMeasure_apply_singleton,
+      PMF.uniformOfFintype_apply, one_div]
   · rintro ρ hS ⟨y, ⟨hcomm, _, hrel⟩, hout⟩
     obtain rfl := Option.some.inj hout
     exact hS ⟨hcomm, hrel⟩
@@ -1312,59 +1176,43 @@ theorem zkSumcheck_rbrSound
       {x | Sumcheck.partialSum (P x) Fin.elim0 = claimVal x}
       {y | zkSumcheckRelOut Com d (fun x _ => P x) y ()}
       (zkSumcheckRbrError F Commit d n) := by
-  let ValidComm : Commit → Prop := fun comm =>
-    ∃ g : MvPolynomial (Fin n) F, ∃ rand : Rand,
-      Com.ValidPoly g ∧ (∀ i : Fin n, g.degreeOf i ≤ d) ∧ Com.commit g rand = comm
-  let Q : StmtIn × F × Commit × F → MvPolynomial (Fin n) F := fun θ =>
-    C θ.2.2.2 * P θ.1 + chosenMaskPoly Com d θ.2.2.1
+  let Q (θ : ZKSumcheckHeader F Commit StmtIn) : MvPolynomial (Fin n) F :=
+    C θ.foldChallenge * P θ.stmt + chosenMaskPoly Com d θ.maskCommit
   have hQdeg : ∀ θ i, (Q θ).degreeOf i ≤ d := fun θ i =>
     (degreeOf_add_le i _ _).trans
-      (max_le ((degreeOf_C_mul_le (P θ.1) i θ.2.2.2).trans (hDeg θ.1 i))
-        (degreeOf_chosenMaskPoly_le Com d θ.2.2.1 i))
-  have h1 := zkMaskVerifier_rbrSound Com d claimVal P
-  have h2 : (Sumcheck.bundleVerifier F (StmtIn × F × Commit × F) d n).RbrSound
-      {y | ValidComm y.1.2.2.1 ∧ y.2 ∈ language (Sumcheck.rel (Q y.1) 0)}
-      {y | ValidComm y.1.2.2.1 ∧ y.2 ∈ language (Sumcheck.rel (Q y.1) n)}
+      (max_le ((degreeOf_C_mul_le (P θ.stmt) i θ.foldChallenge).trans (hDeg θ.stmt i))
+        (degreeOf_chosenMaskPoly_le Com d θ.maskCommit i))
+  have hbun := Sumcheck.bundleRounds_rbrSound d le_rfl Q hQdeg
+  rw [Sumcheck.bundleRounds_verifier] at hbun
+  obtain ⟨Sb, hinitB, hfromB⟩ := hbun
+  have h2 : (Sumcheck.bundleVerifier F (ZKSumcheckHeader F Commit StmtIn) d n).RbrSound
+      {y | ValidMaskComm Com d y.1.maskCommit ∧ y.2 ∈ language (Sumcheck.rel (Q y.1) 0)}
+      {y | ValidMaskComm Com d y.1.maskCommit ∧ y.2 ∈ language (Sumcheck.rel (Q y.1) n)}
       (PerChallenge.iterate (fun _ => ((d : ℝ≥0∞) / Fintype.card F, ())) n) := by
-    have hbun := Verifier.RbrSound.bundle
-      (Θ := StmtIn × F × Commit × F)
-      (smp := Sumcheck.samplers F n)
-      (V := fun θ => (Reduction.iterate (s := fun _ => Sumcheck.roundSpec F)
-        (S := Sumcheck.Claim F) (W := fun _ => Unit) (Sumcheck.round d (Q θ)) n).verifier)
-      (fun θ => Sumcheck.samplers_iterate_round d (Q θ) n)
-      (L₁ := fun θ => {cl | ValidComm θ.2.2.1 ∧ cl ∈ language (Sumcheck.rel (Q θ) 0)})
-      (L₂ := fun θ => {cl | ValidComm θ.2.2.1 ∧ cl ∈ language (Sumcheck.rel (Q θ) n)})
-      fun θ => by
-        by_cases hv : ValidComm θ.2.2.1
-        · simpa [hv] using Verifier.RbrSound.iterate
-            (R := Sumcheck.round d (Q θ)) (L := fun j => language (Sumcheck.rel (Q θ) j)) n
-            fun _j hj => Sumcheck.round_rbrSound d (Q θ) (hQdeg θ) hj
-        · have hEmpty : (Reduction.iterate (s := fun _ => Sumcheck.roundSpec F)
-              (S := Sumcheck.Claim F) (W := fun _ => Unit)
-              (Sumcheck.round d (Q θ)) n).verifier.RbrSound
-              ∅ ∅ (PerChallenge.iterate (fun _ => ((d : ℝ≥0∞) / Fintype.card F, ())) n) :=
-            ⟨fun _ _ => False, fun _ _ h => h, fun _ =>
-              RbrFrom.congr (fun _ => Iff.rfl) (fun _ => by simp) (rbrFrom_false _ _ _)⟩
-          simpa [hv] using hEmpty
-    have hVeq : Verifier.bundle (Sumcheck.samplers F n)
-          (fun θ => (Reduction.iterate (s := fun _ => Sumcheck.roundSpec F)
-            (S := Sumcheck.Claim F) (W := fun _ => Unit) (Sumcheck.round d (Q θ)) n).verifier) =
-        Sumcheck.bundleVerifier F (StmtIn × F × Commit × F) d n := by
-      simp only [Sumcheck.bundleVerifier]
-      congr 1; funext θ
-      exact (verifier_iterate_round_eq_zero d (Q θ) n).symm
-    rwa [hVeq] at hbun
-  have hcomp := h1.append h2
-  have hsub : {y | zkSumcheckRelOut Com d (fun x _ => P x) y ()} ⊆
-      {y | ValidComm y.1.2.2.1 ∧ y.2 ∈ language (Sumcheck.rel (Q y.1) n)} := by
-    rintro y ⟨g, rand, hvalid, hdeg, hcomm, heval⟩
-    have hgEq := chosenMaskPoly_eq_of_binding hBind hvalid hdeg hcomm
-    refine ⟨⟨g, rand, hvalid, hdeg, hcomm⟩, (), ?_⟩
-    rw [Sumcheck.rel, Sumcheck.partialSum_self]
-    simpa only [Q, ← hgEq] using heval
-  rcases hcomp with ⟨S, hinit, hfrom⟩
-  exact ⟨S, hinit, fun x =>
-    RbrFrom.mono_wins (fun τ ⟨y, hy, hout⟩ => ⟨y, hsub hy, hout⟩) (hfrom x)⟩
+    classical
+    refine ⟨fun y p => if ValidMaskComm Com d y.1.maskCommit then Sb y p else False,
+      fun y hy => by
+        dsimp only
+        split_ifs with hv
+        · exact hinitB y (fun h => hy ⟨hv, h⟩)
+        · exact not_false,
+      fun y => ?_⟩
+    by_cases hv : ValidMaskComm Com d y.1.maskCommit
+    · simp only [hv, ↓reduceIte]
+      exact RbrFrom.mono_wins (fun τ ⟨y', hy', ho⟩ => ⟨y', hy'.2, ho⟩) (hfromB y)
+    · simp only [hv, ↓reduceIte]
+      refine RbrFrom.congr (fun _ => Iff.rfl) (fun τ => ?_) (rbrFrom_false _ _ _)
+      simp only [false_iff, not_exists, not_and]
+      intro y' hy' ho
+      simp only [Sumcheck.bundleVerifier, Verifier.outputOn_bundle, Option.map_eq_some_iff] at ho
+      obtain ⟨_, _, rfl⟩ := ho
+      exact hv hy'.1
+  obtain ⟨S, hinit, hfrom⟩ := (zkMaskVerifier_rbrSound Com d claimVal P).append h2
+  refine ⟨S, hinit, fun x => RbrFrom.mono_wins (fun τ ⟨y, hy, hout⟩ => ⟨y, ?_, hout⟩) (hfrom x)⟩
+  obtain ⟨g, rand, hvalid, hdeg, hcomm, heval⟩ := hy
+  refine ⟨⟨g, rand, hvalid, hdeg, hcomm⟩, (), ?_⟩
+  rw [Sumcheck.rel, Sumcheck.partialSum_self]
+  simpa only [Q, ← chosenMaskPoly_eq_of_binding hBind hvalid hdeg hcomm] using heval
 
 /-- Plain-model `ENNReal` soundness of `zkSumcheckVerifier`: `(n * d + 1) / |F|`. -/
 theorem zkSumcheck_sound
@@ -1500,33 +1348,6 @@ theorem zkSumcheck_hvzk_of_statHiding
   peel_binds ρ r a
   exact (hHide (maskPoly a) 0 (hMaskValid a) hzero).map _
 
-/-- Auxiliary-input perfect HVZK of `zkSumcheckReduction` via
-`Reduction.PerfectHVZK.perfectAuxHVZK`. -/
-theorem zkSumcheck_perfectAuxHVZK {Aux : Type}
-    (Com : PolyCommitScheme (MvPolynomial (Fin n) F) Rand (Fin n → F) F Commit Proof)
-    (randSampler : ProbComp Rand) (d : ℕ) (claimVal : StmtIn → F)
-    (poly : StmtIn → WitIn → MvPolynomial (Fin n) F) (h2 : (2 : F) ≠ 0)
-    (hHide : Com.PerfectHiding randSampler)
-    (hDeg : ∀ x w, zkSumcheckRelIn claimVal poly x w → ∀ i, (poly x w).degreeOf i ≤ d)
-    (hMaskValid : ∀ a : MaskCoins F n d, Com.ValidPoly (maskPoly a)) :
-    (zkSumcheckReduction Com randSampler d claimVal poly).PerfectAuxHVZK
-      (zkSumcheckRelIn claimVal poly)
-      (fun x (_ : Aux) => zkSumcheckSim Com randSampler d claimVal x) :=
-  (zkSumcheck_perfectHVZK Com randSampler d claimVal poly h2 hHide hDeg hMaskValid).perfectAuxHVZK
-
-/-- Auxiliary-input statistical HVZK of `zkSumcheckReduction` via `Reduction.HVZK.auxHVZK`. -/
-theorem zkSumcheck_auxHVZK_of_statHiding {Aux : Type}
-    (Com : PolyCommitScheme (MvPolynomial (Fin n) F) Rand (Fin n → F) F Commit Proof)
-    (randSampler : ProbComp Rand) {δ : ℝ≥0∞} (d : ℕ) (claimVal : StmtIn → F)
-    (poly : StmtIn → WitIn → MvPolynomial (Fin n) F) (h2 : (2 : F) ≠ 0)
-    (hHide : Com.StatHiding randSampler δ)
-    (hDeg : ∀ x w, zkSumcheckRelIn claimVal poly x w → ∀ i, (poly x w).degreeOf i ≤ d)
-    (hMaskValid : ∀ a : MaskCoins F n d, Com.ValidPoly (maskPoly a)) :
-    (zkSumcheckReduction Com randSampler d claimVal poly).AuxHVZK
-      (zkSumcheckRelIn claimVal poly)
-      (fun x (_ : Aux) => zkSumcheckSim Com randSampler d claimVal x) (fun _ _ => δ) :=
-  (zkSumcheck_hvzk_of_statHiding Com randSampler d claimVal poly h2 hHide hDeg hMaskValid).auxHVZK
-
 end ZKSumcheck
 
 /-! ### Section 4: Spartan Outer (Degree-3) & Inner (Degree-2) ZK-Blinded Sumchecks -/
@@ -1648,13 +1469,13 @@ theorem spartanOuterZKSumcheck_hvzk_of_statHiding
 `Com.CommitmentBinding` (total error `(3 * (s + 1) + 1) / |F|`). -/
 theorem spartanOuterZKSumcheck_rbrSound
     (Com : PolyCommitScheme (MvPolynomial (Fin (s + 1)) F) Rand (Fin (s + 1) → F) F Commit Proof)
-    (hBind : Com.CommitmentBinding) (w : (Fin s → Bool) → F) :
-    (zkSumcheckVerifier F Commit (SparseAffineInstance F s k × (Fin (s + 1) → F)) 3 (s + 1)
-        (fun _ => 0)).RbrSound
+    (randSampler : ProbComp Rand) (hBind : Com.CommitmentBinding) (w : (Fin s → Bool) → F) :
+    (spartanOuterZKSumcheck (k := k) Com randSampler).verifier.RbrSound
       {p | Sumcheck.partialSum (affineOuterPoly p.1 w p.2) Fin.elim0 = 0}
       {y | zkSumcheckRelOut Com 3 (fun p _ => affineOuterPoly p.1 w p.2) y ()}
       (zkSumcheckRbrError F Commit 3 (s + 1)) := by
-  simpa only [] using zkSumcheck_rbrSound Com hBind 3
+  rw [spartanOuterZKSumcheck_verifier]
+  exact zkSumcheck_rbrSound Com hBind 3
     (fun _ : SparseAffineInstance F s k × (Fin (s + 1) → F) => (0 : F))
     (fun p => affineOuterPoly p.1 w p.2)
     (fun p i => degreeOf_affineOuterPoly_le p.1 w p.2 i)
@@ -1669,14 +1490,13 @@ for instance `x`, witness `w`, outer point `rx`, and fold weights `r : Fin 3 →
     C (r 2) * multilinearExtension (fun y => x.r1cs.C.evalMLE rx (bitPoint y))) *
     multilinearExtension (affineAssign x.io w)
 
-/-- Zero-sum-shifted version of `affineInnerPoly` obtained by subtracting the constant
-`(2 ^ (s + 1))⁻¹ * ∑_b affineInnerPoly(b)`, so the resulting polynomial has public target sum `0`
-without revealing the secret inner-fold value `r_A * v_A + r_B * v_B + r_C * v_C`. -/
+/-- Shifted Spartan inner sumcheck polynomial subtracting `(2 ^ (s + 1))⁻¹ * vClaim` for a secret
+claimed inner-fold sum `vClaim : F`, so its Boolean-hypercube sum vanishes iff
+`∑_b affineInnerPoly(b) = vClaim` (keeping `claimVal = 0` public while hiding `vClaim`). -/
 @[expose] noncomputable def affineInnerShiftedPoly (x : SparseAffineInstance F s k)
-    (w : (Fin s → Bool) → F) (rx : Fin (s + 1) → F) (r : Fin 3 → F) :
+    (w : (Fin s → Bool) → F) (rx : Fin (s + 1) → F) (r : Fin 3 → F) (vClaim : F) :
     MvPolynomial (Fin (s + 1)) F :=
-  affineInnerPoly x w rx r -
-    C (((2 : F) ^ (s + 1))⁻¹ * Sumcheck.partialSum (affineInnerPoly x w rx r) Fin.elim0)
+  affineInnerPoly x w rx r - C (((2 : F) ^ (s + 1))⁻¹ * vClaim)
 
 omit [Fintype F] [DecidableEq F] in
 /-- Every variable has individual degree at most `2` in `affineInnerPoly`. -/
@@ -1702,38 +1522,61 @@ theorem degreeOf_affineInnerPoly_le (x : SparseAffineInstance F s k)
 omit [Fintype F] [DecidableEq F] in
 /-- Every variable has individual degree at most `2` in `affineInnerShiftedPoly`. -/
 theorem degreeOf_affineInnerShiftedPoly_le (x : SparseAffineInstance F s k)
-    (w : (Fin s → Bool) → F) (rx : Fin (s + 1) → F) (r : Fin 3 → F) (i : Fin (s + 1)) :
-    (affineInnerShiftedPoly x w rx r).degreeOf i ≤ 2 :=
+    (w : (Fin s → Bool) → F) (rx : Fin (s + 1) → F) (r : Fin 3 → F) (vClaim : F)
+    (i : Fin (s + 1)) :
+    (affineInnerShiftedPoly x w rx r vClaim).degreeOf i ≤ 2 :=
   (degreeOf_sub_le i _ _).trans
     (max_le (degreeOf_affineInnerPoly_le x w rx r i) (by rw [degreeOf_C]; exact Nat.zero_le 2))
 
 omit [Fintype F] [DecidableEq F] in
-/-- Over any field with `2 ≠ 0`, `affineInnerShiftedPoly` has Boolean-hypercube sum `0`. -/
-@[simp, scoped grind =]
-theorem partialSum_affineInnerShiftedPoly_zero (h2 : (2 : F) ≠ 0)
+/-- Over any field with `2 ≠ 0`, the Boolean-hypercube sum of `affineInnerShiftedPoly` equals
+`Sumcheck.partialSum (affineInnerPoly x w rx r) Fin.elim0 - vClaim`. -/
+theorem partialSum_affineInnerShiftedPoly_eq (h2 : (2 : F) ≠ 0)
     (x : SparseAffineInstance F s k) (w : (Fin s → Bool) → F) (rx : Fin (s + 1) → F)
-    (r : Fin 3 → F) :
-    Sumcheck.partialSum (affineInnerShiftedPoly x w rx r) Fin.elim0 = 0 := by
+    (r : Fin 3 → F) (vClaim : F) :
+    Sumcheck.partialSum (affineInnerShiftedPoly x w rx r vClaim) Fin.elim0 =
+      Sumcheck.partialSum (affineInnerPoly x w rx r) Fin.elim0 - vClaim := by
   rw [Sumcheck.partialSum_zero_eq_sum]
   simp only [affineInnerShiftedPoly, map_sub, eval_C, Finset.sum_sub_distrib,
     ← Sumcheck.partialSum_zero_eq_sum, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
     Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat]
-  rw [mul_inv_cancel_left₀ (pow_ne_zero _ h2), sub_self]
+  rw [mul_inv_cancel_left₀ (pow_ne_zero _ h2)]
 
-/-- **Spartan inner ZK-blinded sumcheck** (`d = 2`, `s + 1` variables, zero-sum-shifted target `0`)
-for `(x, rx, r)` with secret witness `w`. -/
+omit [Fintype F] [DecidableEq F] in
+/-- Over any field with `2 ≠ 0`, `affineInnerShiftedPoly x w rx r vClaim` has Boolean-hypercube
+sum `0` iff `Sumcheck.partialSum (affineInnerPoly x w rx r) Fin.elim0 = vClaim`. -/
+theorem partialSum_affineInnerShiftedPoly_eq_zero_iff (h2 : (2 : F) ≠ 0)
+    (x : SparseAffineInstance F s k) (w : (Fin s → Bool) → F) (rx : Fin (s + 1) → F)
+    (r : Fin 3 → F) (vClaim : F) :
+    Sumcheck.partialSum (affineInnerShiftedPoly x w rx r vClaim) Fin.elim0 = 0 ↔
+      Sumcheck.partialSum (affineInnerPoly x w rx r) Fin.elim0 = vClaim := by
+  rw [partialSum_affineInnerShiftedPoly_eq h2, sub_eq_zero]
+
+/-- Non-vacuous input relation for `spartanInnerZKSumcheck`: the secret witness `w` and secret
+claimed inner-fold sum `vClaim` satisfy `∑_b affineInnerPoly x w rx r (b) = vClaim`. -/
+@[expose] def spartanInnerRelIn :
+    (SparseAffineInstance F s k × (Fin (s + 1) → F) × (Fin 3 → F)) →
+    (((Fin s → Bool) → F) × F) → Prop
+  | (x, rx, r), (w, vClaim) => Sumcheck.partialSum (affineInnerPoly x w rx r) Fin.elim0 = vClaim
+
+private noncomputable def innerShiftedPolyFn :
+    (SparseAffineInstance F s k × (Fin (s + 1) → F) × (Fin 3 → F)) →
+    (((Fin s → Bool) → F) × F) → MvPolynomial (Fin (s + 1)) F
+  | (x, rx, r), (w, vClaim) => affineInnerShiftedPoly x w rx r vClaim
+
+/-- **Spartan inner ZK-blinded sumcheck** (`d = 2`, `s + 1` variables, public zero-sum target `0`)
+for `(x, rx, r)` with secret witness `(w, vClaim)` shifted by `vClaim`. -/
 noncomputable def spartanInnerZKSumcheck
     (Com : PolyCommitScheme (MvPolynomial (Fin (s + 1)) F) Rand (Fin (s + 1) → F) F Commit Proof)
     (randSampler : ProbComp Rand) :
     Reduction OracleSpec.empty OracleSpec.empty (zkSumcheckSpec F Commit (s + 1))
-      (SparseAffineInstance F s k × (Fin (s + 1) → F) × (Fin 3 → F)) ((Fin s → Bool) → F)
+      (SparseAffineInstance F s k × (Fin (s + 1) → F) × (Fin 3 → F)) (((Fin s → Bool) → F) × F)
       (ZKSumcheckEnd F Commit
         (SparseAffineInstance F s k × (Fin (s + 1) → F) × (Fin 3 → F)) (s + 1))
-      ((Fin s → Bool) → F) :=
-  zkSumcheckReduction Com randSampler 2 (fun _ => 0)
-    (fun (x, rx, r) w => affineInnerShiftedPoly x w rx r)
+      (((Fin s → Bool) → F) × F) :=
+  zkSumcheckReduction Com randSampler 2 (fun _ => 0) innerShiftedPolyFn
 
-/-- The verifier of `spartanInnerZKSumcheck` is `zkSumcheckVerifier`. -/
+/-- The verifier of `spartanInnerZKSumcheck` is `zkSumcheckVerifier` with public target `0`. -/
 theorem spartanInnerZKSumcheck_verifier
     (Com : PolyCommitScheme (MvPolynomial (Fin (s + 1)) F) Rand (Fin (s + 1) → F) F Commit Proof)
     (randSampler : ProbComp Rand) :
@@ -1742,69 +1585,86 @@ theorem spartanInnerZKSumcheck_verifier
         (SparseAffineInstance F s k × (Fin (s + 1) → F) × (Fin 3 → F)) 2 (s + 1) (fun _ => 0) := by
   rfl
 
-/-- Exact `0`-error completeness of `spartanInnerZKSumcheck` whenever `2 ≠ 0`. -/
+/-- Exact `0`-error completeness of `spartanInnerZKSumcheck` on `spartanInnerRelIn` whenever
+`2 ≠ 0`. -/
 theorem spartanInnerZKSumcheck_complete
     (Com : PolyCommitScheme (MvPolynomial (Fin (s + 1)) F) Rand (Fin (s + 1) → F) F Commit Proof)
     (randSampler : ProbComp Rand) (h2 : (2 : F) ≠ 0)
     (hMaskValid : ∀ a : MaskCoins F (s + 1) 2, Com.ValidPoly (maskPoly a)) :
     (spartanInnerZKSumcheck (k := k) Com randSampler).Complete World.plain
-      (fun _ _ => True)
-      (zkSumcheckRelOut Com 2 (fun (x, rx, r) w => affineInnerShiftedPoly x w rx r)) 0 := by
+      spartanInnerRelIn
+      (zkSumcheckRelOut Com 2
+        (fun (x, rx, r) (w, vClaim) => affineInnerShiftedPoly x w rx r vClaim)) 0 := by
   have h := zkSumcheck_complete Com randSampler 2
     (fun _ : SparseAffineInstance F s k × (Fin (s + 1) → F) × (Fin 3 → F) => (0 : F))
-    (fun (x, rx, r) w => affineInnerShiftedPoly x w rx r)
-    (fun (x, rx, r) w _ i => degreeOf_affineInnerShiftedPoly_le x w rx r i) hMaskValid
-  rintro ⟨x, rx, r⟩ w _
-  exact h (x, rx, r) w (partialSum_affineInnerShiftedPoly_zero h2 x w rx r)
+    innerShiftedPolyFn
+    (fun ⟨x, rx, r⟩ ⟨w, vClaim⟩ _ i => degreeOf_affineInnerShiftedPoly_le x w rx r vClaim i)
+    hMaskValid
+  rintro ⟨x, rx, r⟩ ⟨w, vClaim⟩ hrel
+  have h0 := h (x, rx, r) (w, vClaim)
+    ((partialSum_affineInnerShiftedPoly_eq_zero_iff h2 x w rx r vClaim).mpr hrel)
+  exact (le_of_eq (by congr 1)).trans h0
 
-/-- Exact `PerfectHVZK` of `spartanInnerZKSumcheck` whenever `2 ≠ 0` and `Com` is `PerfectHiding`.
--/
+/-- Exact `PerfectHVZK` of `spartanInnerZKSumcheck` on `spartanInnerRelIn` whenever `2 ≠ 0` and
+`Com` is `PerfectHiding` (hiding both `w` and `vClaim`). -/
 theorem spartanInnerZKSumcheck_perfectHVZK
     (Com : PolyCommitScheme (MvPolynomial (Fin (s + 1)) F) Rand (Fin (s + 1) → F) F Commit Proof)
     (randSampler : ProbComp Rand) (h2 : (2 : F) ≠ 0)
     (hHide : Com.PerfectHiding randSampler)
     (hMaskValid : ∀ a : MaskCoins F (s + 1) 2, Com.ValidPoly (maskPoly a)) :
     (spartanInnerZKSumcheck (k := k) Com randSampler).PerfectHVZK
-      (fun _ _ => True)
-      (zkSumcheckSim Com randSampler 2 (fun _ => 0)) := by
-  have h := zkSumcheck_perfectHVZK Com randSampler 2
+      spartanInnerRelIn
+      (zkSumcheckSim Com randSampler 2 (fun _ => 0)) := fun ⟨x, rx, r⟩ ⟨w, vClaim⟩ hrel =>
+  zkSumcheck_perfectHVZK Com randSampler 2
     (fun _ : SparseAffineInstance F s k × (Fin (s + 1) → F) × (Fin 3 → F) => (0 : F))
-    (fun (x, rx, r) w => affineInnerShiftedPoly x w rx r) h2 hHide
-    (fun (x, rx, r) w _ i => degreeOf_affineInnerShiftedPoly_le x w rx r i) hMaskValid
-  rintro ⟨x, rx, r⟩ w _
-  exact h (x, rx, r) w (partialSum_affineInnerShiftedPoly_zero h2 x w rx r)
+    innerShiftedPolyFn h2 hHide
+    (fun ⟨x, rx, r⟩ ⟨w, vClaim⟩ _ i => degreeOf_affineInnerShiftedPoly_le x w rx r vClaim i)
+    hMaskValid (x, rx, r) (w, vClaim)
+    ((partialSum_affineInnerShiftedPoly_eq_zero_iff h2 x w rx r vClaim).mpr hrel)
 
-/-- Statistical `δ`-HVZK of `spartanInnerZKSumcheck` under `Com.StatHiding randSampler δ`. -/
+/-- Statistical `δ`-HVZK of `spartanInnerZKSumcheck` on `spartanInnerRelIn` under
+`Com.StatHiding randSampler δ`. -/
 theorem spartanInnerZKSumcheck_hvzk_of_statHiding
     (Com : PolyCommitScheme (MvPolynomial (Fin (s + 1)) F) Rand (Fin (s + 1) → F) F Commit Proof)
     (randSampler : ProbComp Rand) {δ : ℝ≥0∞} (h2 : (2 : F) ≠ 0)
     (hHide : Com.StatHiding randSampler δ)
     (hMaskValid : ∀ a : MaskCoins F (s + 1) 2, Com.ValidPoly (maskPoly a)) :
     (spartanInnerZKSumcheck (k := k) Com randSampler).HVZK
-      (fun _ _ => True)
-      (zkSumcheckSim Com randSampler 2 (fun _ => 0)) δ := by
-  have h := zkSumcheck_hvzk_of_statHiding Com randSampler 2
+      spartanInnerRelIn
+      (zkSumcheckSim Com randSampler 2 (fun _ => 0)) δ := fun ⟨x, rx, r⟩ ⟨w, vClaim⟩ hrel =>
+  zkSumcheck_hvzk_of_statHiding Com randSampler 2
     (fun _ : SparseAffineInstance F s k × (Fin (s + 1) → F) × (Fin 3 → F) => (0 : F))
-    (fun (x, rx, r) w => affineInnerShiftedPoly x w rx r) h2 hHide
-    (fun (x, rx, r) w _ i => degreeOf_affineInnerShiftedPoly_le x w rx r i) hMaskValid
-  rintro ⟨x, rx, r⟩ w _
-  exact h (x, rx, r) w (partialSum_affineInnerShiftedPoly_zero h2 x w rx r)
+    innerShiftedPolyFn h2 hHide
+    (fun ⟨x, rx, r⟩ ⟨w, vClaim⟩ _ i => degreeOf_affineInnerShiftedPoly_le x w rx r vClaim i)
+    hMaskValid (x, rx, r) (w, vClaim)
+    ((partialSum_affineInnerShiftedPoly_eq_zero_iff h2 x w rx r vClaim).mpr hrel)
 
-/-- Round-by-round soundness of `spartanInnerZKSumcheck` for any fixed witness `w` and public
-claimed inner sum `claimVal` under `Com.CommitmentBinding` (total error `(2 * (s + 1) + 1) / |F|`).
--/
+/-- **Round-by-round soundness of `spartanInnerZKSumcheck`** on the exact same verifier
+`(spartanInnerZKSumcheck Com randSampler).verifier` and shifted polynomial
+`affineInnerShiftedPoly x w rx r vClaim`: for any fixed `(w, vClaim)` under `2 ≠ 0` and
+`Com.CommitmentBinding`, any `(x, rx, r)` violating `spartanInnerRelIn (x, rx, r) (w, vClaim)` is
+rejected except with error `(2 * (s + 1) + 1) / |F|`. -/
 theorem spartanInnerZKSumcheck_rbrSound
     (Com : PolyCommitScheme (MvPolynomial (Fin (s + 1)) F) Rand (Fin (s + 1) → F) F Commit Proof)
-    (hBind : Com.CommitmentBinding) (w : (Fin s → Bool) → F)
-    (claimVal : (SparseAffineInstance F s k × (Fin (s + 1) → F) × (Fin 3 → F)) → F) :
-    (zkSumcheckVerifier F Commit
-        (SparseAffineInstance F s k × (Fin (s + 1) → F) × (Fin 3 → F)) 2 (s + 1) claimVal).RbrSound
-      {p | let (x, rx, r) := p; Sumcheck.partialSum (affineInnerPoly x w rx r) Fin.elim0 =
-        claimVal p}
-      {y | zkSumcheckRelOut Com 2 (fun (x, rx, r) _ => affineInnerPoly x w rx r) y ()}
-      (zkSumcheckRbrError F Commit 2 (s + 1)) :=
-  zkSumcheck_rbrSound Com hBind 2 claimVal (fun (x, rx, r) => affineInnerPoly x w rx r)
-    (fun (x, rx, r) i => degreeOf_affineInnerPoly_le x w rx r i)
+    (randSampler : ProbComp Rand) (h2 : (2 : F) ≠ 0) (hBind : Com.CommitmentBinding)
+    (w : (Fin s → Bool) → F) (vClaim : F) :
+    (spartanInnerZKSumcheck (k := k) Com randSampler).verifier.RbrSound
+      {p | spartanInnerRelIn p (w, vClaim)}
+      {y | zkSumcheckRelOut Com 2
+        (fun (x, rx, r) _ => affineInnerShiftedPoly x w rx r vClaim) y ()}
+      (zkSumcheckRbrError F Commit 2 (s + 1)) := by
+  rw [spartanInnerZKSumcheck_verifier]
+  have h := zkSumcheck_rbrSound Com hBind 2
+    (fun _ : SparseAffineInstance F s k × (Fin (s + 1) → F) × (Fin 3 → F) => (0 : F))
+    (fun (x, rx, r) => affineInnerShiftedPoly x w rx r vClaim)
+    (fun (x, rx, r) i => degreeOf_affineInnerShiftedPoly_le x w rx r vClaim i)
+  have hlang :
+      {p : SparseAffineInstance F s k × (Fin (s + 1) → F) × (Fin 3 → F) |
+        Sumcheck.partialSum (affineInnerShiftedPoly p.1 w p.2.1 p.2.2 vClaim) Fin.elim0 = 0} =
+      {p | spartanInnerRelIn p (w, vClaim)} := by
+    ext ⟨x, rx, r⟩
+    exact partialSum_affineInnerShiftedPoly_eq_zero_iff h2 x w rx r vClaim
+  rwa [hlang] at h
 
 end SpartanZKSpecializations
 
