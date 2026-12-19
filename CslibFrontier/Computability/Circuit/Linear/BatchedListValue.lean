@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Circuit.Linear.CharacterSaturation
+public import CslibFrontier.Computability.Circuit.Linear.FourierSpectralPlane
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.AdditiveSpectrum
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Closed
@@ -175,7 +175,7 @@ theorem listValue_zero {K : Type*} [CommSemiring K] {R C : Type}
   φ.toUpperFunctional.eq_zero fun z => by simp only [listTensor, Matrix.zero_apply, ite_self]
 
 /-- The list tensor of a sum restricts from the block direct sum of the summands. -/
-theorem listTensor_add_le {K : Type*} [CommSemiring K] {R C : Type}
+private theorem listTensor_add_le {K : Type*} [CommSemiring K] {R C : Type}
     [Fintype R] [Fintype C] [DecidableEq R] [DecidableEq C] (U V : Matrix R C K) :
     listTensor (U + V) ≤ (listTensor U).directSum (listTensor V) := by
   refine le_directSum_iff_exists_add.mpr ⟨(listTensor U).entry, (listTensor V).entry, ?_, ?_, ?_⟩
@@ -213,7 +213,7 @@ theorem listValue_sum_le {K : Type*} [CommSemiring K] {R C : Type}
     exact (listValue_add_le hadd _ _).trans (add_le_add_right ih _)
 
 /-- Only the labels of nonzero columns need to be supplied to the three legs of a list tensor. -/
-theorem listTensor_restricts_supported {K : Type*} [CommSemiring K] {R C : Type}
+private theorem listTensor_restricts_supported {K : Type*} [CommSemiring K] {R C : Type}
     [Fintype R] [Fintype C] [DecidableEq R] [DecidableEq C]
     (U : Matrix R C K) (s : Finset C) (hs : ∀ r c, c ∉ s → U r c = 0) :
     listTensor U ≤ unit K (Fin 3) s.card := by
@@ -245,7 +245,7 @@ theorem listTensor_restricts_supported {K : Type*} [CommSemiring K] {R C : Type}
   exact hsum.symm
 
 /-- Sending the column index to all three legs bounds `listValue` by the number of columns. -/
-theorem listValue_le_columns {K : Type*} [Field K] {R C : Type}
+theorem listValue_le_columns {K : Type*} [CommSemiring K] {R C : Type}
     [Fintype R] [Fintype C] [DecidableEq R] [DecidableEq C]
     {φ : SpectralPoint K (Fin 3)} (hunit : ∀ m, 1 ≤ m → φ (unit K (Fin 3) m) = m)
     (U : Matrix R C K) :
@@ -260,7 +260,7 @@ theorem listValue_le_columns {K : Type*} [Field K] {R C : Type}
     exact hle
 
 /-- Left multiplication acts locally on leg `0` of `listTensor`. -/
-theorem listTensor_mul_le {K : Type*} [CommSemiring K] {R C D : Type}
+private theorem listTensor_mul_le {K : Type*} [CommSemiring K] {R C D : Type}
     [Fintype R] [Fintype C] [Fintype D] [DecidableEq R] [DecidableEq C] [DecidableEq D]
     (Q : Matrix D R K) (U : Matrix R C K) :
     listTensor (Q * U) ≤ listTensor U := by
@@ -557,7 +557,7 @@ section SparseDictionary
 
 /-- Transporting leg `0` of a factored list `A * U` with column support `s` through `hub` bounds
 its planar spectral price by the `hub` semiperimeter plus the transport distance `x → hub`. -/
-theorem listPrice_factor_le {K : Type*} [Field K] [Infinite K]
+private theorem listPrice_factor_le {K : Type*} [Field K] [Infinite K]
     (S : SpectralSpace K Plane)
     (hhom : S.HasHomogeneousPrice planeSiteCone) (hconv : S.HasConvexPrice planeSiteCone)
     {R C D : Type} [Fintype R] [Fintype C] [Fintype D] [DecidableEq R] [DecidableEq C]
@@ -700,13 +700,14 @@ theorem listValue_dictionary_le {K : Type*} [Field K] [Infinite K] [DecidableEq 
     {R C D : Type} [Fintype R] [Fintype C] [Fintype D] [Nonempty R]
     [DecidableEq C] [DecidableEq D]
     (x a b : Plane) (hδ : 0 < (dist x a + dist x b + dist a b) / 2)
-    (hlen : dist a b ≤ (dist x a + dist x b + dist a b) / 2)
     (Q : Matrix D R K) (U : Matrix R C K) :
     listValue (S.point ![x, a, b]) (Q * U) ≤
       (Fintype.card R : ℝ) *
         ((matrixEntryCount U : ℝ) / Fintype.card R) ^
           (dist a b / ((dist x a + dist x b + dist a b) / 2)) := by
   classical
+  have hlen : dist a b ≤ (dist x a + dist x b + dist a b) / 2 := by
+    linarith [dist_triangle_left a b x]
   have hdel : 0 < S.delta (univ.image ![x, a, b]) := by
     rw [delta_image_fin3 S hhom hconv x a b]
     exact hδ

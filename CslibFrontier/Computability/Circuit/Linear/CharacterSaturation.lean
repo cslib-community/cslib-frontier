@@ -31,27 +31,28 @@ The proof follows [OpenAI2026FiniteFourier]:
 1. Two applications of a finite abelian character-table controlled phase, interleaved with local
    register basis changes, implement a weighted swap (`twoPhases_characterTable_weightedSwap`).
 2. Contracting the two `phaseTensor`s at six planar sites bounds the weighted swap price by the
-   sum of the two phase prices (`twoPhase_price_le`).
+   sum of the two phase prices.
 3. Copying the matched swap labels to the origin via `price_appendLabel_midpoint_le` erases the
-   nonzero swap weights at zero extra price, giving `4 * log |G|` on unit diameters
-   (`weightedSwap_diameter_lower`).
-4. Hahn–Banach force lifting (`lift_two_phase_force`), diameter-disk geometry
-   (`internal_eq_of_grouped_bounds`), and long-move asymptotics
-   (`fourLeg_lowerBound_of_force_and_copy`) saturate the common-label upper bound on every
-   rectangle (`fourier_rectanglePrice`).
+   nonzero swap weights at zero extra price, giving `4 * log |G|` on unit diameters.
+4. Hahn–Banach force lifting, diameter-disk geometry, and long-move asymptotics saturate the
+   common-label upper bound on every rectangle (`fourier_rectanglePrice`).
 5. Exact rectangle diagonal width `S.delta (univ.image (rectangleSites L W)) = L + W` follows
    directly from `Cslib.Geometry.add_segment_of_submodular` (`delta_rectangleSites`).
 
 ## Main definitions
 
-* `Cslib.Circuits.phaseTensor`: 4-party controlled-phase tensor of a matrix.
-* `Cslib.Circuits.operatorTensor`, `Cslib.Circuits.swapTensor`: 4-party operator and weighted-swap
-  tensors.
+* `Cslib.Circuits.fin4Tuple`, `Cslib.Circuits.phaseLeg`, `Cslib.Circuits.phaseTensor`: 4-party
+  controlled-phase tensor of a matrix.
 * `Cslib.Circuits.rectangleSites`: four rectangle corners `(-W/2, L/2), (W/2, L/2), (-W/2, -L/2),
   (W/2, -L/2)` in `Plane`.
+* `Cslib.Circuits.TwoPhasesGiveWeightedSwap`: two controlled phases with local basis changes
+  implement a unit-weighted swap.
 
 ## Main results
 
+* `Cslib.Circuits.exists_phaseTensor_entry_ne_zero_iff`: nonvanishing characterization of
+  `phaseTensor`.
+* `Cslib.Circuits.plane_dist_xy`: coordinate distance formula on `Plane`.
 * `Cslib.Circuits.delta_rectangleSites`: exact rectangle diagonal width `L + W`.
 * `Cslib.Circuits.twoPhases_characterTable_weightedSwap`: two character-table phases implement a
   weighted swap.
@@ -113,14 +114,14 @@ instance phaseLegDecidableEq (R C : Type) [DecidableEq R] [DecidableEq C] :
 
 /-- The 4-party operator tensor of `W : Matrix (G × G) (G × G) K`: inputs at legs `0, 1`, outputs
 at legs `2, 3`. -/
-@[expose] def operatorTensor {K : Type*} {G : Type} [Fintype G] [DecidableEq G]
+private def operatorTensor {K : Type*} {G : Type} [Fintype G] [DecidableEq G]
     (W : Matrix (G × G) (G × G) K) : PartyTensor K (Fin 4) where
   Index _ := G
   entry z := W (z 2, z 3) (z 0, z 1)
 
 /-- The 4-party weighted swap tensor with weights `w : G × G → K`: swaps legs `(0, 1)` to `(3, 2)`
 multiplied by `w (z 2, z 3)`. -/
-@[expose] def swapTensor {K : Type*} [Zero K] {G : Type} [Fintype G] [DecidableEq G]
+private def swapTensor {K : Type*} [Zero K] {G : Type} [Fintype G] [DecidableEq G]
     (w : G × G → K) : PartyTensor K (Fin 4) where
   Index _ := G
   entry z := if z 0 = z 3 ∧ z 1 = z 2 then w (z 2, z 3) else 0
@@ -180,51 +181,6 @@ private theorem rectangle_norm (L W : ℝ) (i : Fin 4) :
   · exact (plane_norm_xy (-W / 2) (-L / 2)).trans (congrArg Real.sqrt (by ring))
   · exact (plane_norm_xy (W / 2) (-L / 2)).trans (congrArg Real.sqrt (by ring))
 
-private theorem delta_translate_plane {K : Type*} [Field K]
-    (S : SpectralSpace K Plane)
-    (hhom : S.HasHomogeneousPrice planeSiteCone) (hconv : S.HasConvexPrice planeSiteCone)
-    (A : Finset Plane) (v : Plane) :
-    S.delta (A.image (· + v)) = S.delta A := by
-  classical
-  have hlog2 : (0 : ℝ) < Real.log 2 := Real.log_pos one_lt_two
-  have hne : (unit K A 2).entry (fun _ => (0 : Fin 2)) ≠ 0 := by simp [unit_entry]
-  have hp := price_add_const_of_homogeneous_convex S hhom hconv (fun a : A => a.val) v
-    (unit K A 2) hne
-  rw [S.price_unit_two, S.price_unit_two] at hp
-  have himg1 : (univ : Finset A).image (fun a => a.val + v) = A.image (· + v) := by
-    ext x
-    simp only [mem_image, mem_univ, true_and, Subtype.exists]
-    exact ⟨fun ⟨a, ha, h⟩ => ⟨a, ha, h⟩, fun ⟨a, ha, h⟩ => ⟨a, ha, h⟩⟩
-  have himg2 : (univ : Finset A).image (fun a => a.val) = A := by
-    ext x; simp
-  rw [himg1, himg2] at hp
-  exact mul_right_cancel₀ hlog2.ne' hp
-
-private theorem delta_add_le_plane {K : Type*} [Field K]
-    (S : SpectralSpace K Plane)
-    (hhom : S.HasHomogeneousPrice planeSiteCone) (hconv : S.HasConvexPrice planeSiteCone)
-    {A B : Finset Plane} (hA : A.Nonempty) (hB : B.Nonempty) :
-    S.delta (A + B) ≤ S.delta A + S.delta B := by
-  classical
-  have hlog2 : (0 : ℝ) < Real.log 2 := Real.log_pos one_lt_two
-  have hne : (unit K (A × B) 2).entry (fun _ => (0 : Fin 2)) ≠ 0 := by simp [unit_entry]
-  have hle := price_add_le_of_homogeneous_convex S hhom hconv
-    (fun p : A × B => p.fst.val) (fun p : A × B => p.snd.val) (unit K (A × B) 2) hne
-  rw [S.price_unit_two, S.price_unit_two, S.price_unit_two] at hle
-  have himgAB : (univ : Finset (A × B)).image (fun p => p.fst.val + p.snd.val) = A + B := by
-    ext x; simp only [mem_image, mem_univ, true_and, Finset.mem_add, Prod.exists, Subtype.exists]
-    exact ⟨fun ⟨a, ha, b, hb, h⟩ => ⟨a, ha, b, hb, h⟩, fun ⟨a, ha, b, hb, h⟩ => ⟨a, ha, b, hb, h⟩⟩
-  have himgA : (univ : Finset (A × B)).image (fun p => p.fst.val) = A := by
-    obtain ⟨b₀, hb₀⟩ := hB
-    ext x; simp only [mem_image, mem_univ, true_and, Prod.exists, Subtype.exists]
-    exact ⟨fun ⟨a, ha, _, _, h⟩ => h ▸ ha, fun hx => ⟨x, hx, b₀, hb₀, rfl⟩⟩
-  have himgB : (univ : Finset (A × B)).image (fun p => p.snd.val) = B := by
-    obtain ⟨a₀, ha₀⟩ := hA
-    ext x; simp only [mem_image, mem_univ, true_and, Prod.exists, Subtype.exists]
-    exact ⟨fun ⟨_, _, b, hb, h⟩ => h ▸ hb, fun hx => ⟨a₀, ha₀, x, hx, rfl⟩⟩
-  rw [himgAB, himgA, himgB, ← add_mul] at hle
-  exact (mul_le_mul_iff_left₀ hlog2).mp hle
-
 /-- **Exact rectangle diagonal width:** on any homogeneous, jointly convex spectral plane over an
 infinite field, the four corners `rectangleSites L W` (`L, W ≥ 0`) have diagonal rate `L + W`. -/
 theorem delta_rectangleSites {K : Type*} [Field K] [Infinite K]
@@ -270,9 +226,9 @@ theorem delta_rectangleSites {K : Type*} [Field K] [Infinite K]
       · exact ⟨1, h1.symm⟩
   rw [hcorners]
   have hseg := Cslib.Geometry.add_segment_of_submodular S.delta
-    (delta_translate_plane S hhom hconv)
+    (delta_translate_of_homogeneous_convex S hhom hconv)
     (fun _ _ _ hsub => S.delta_mono hsub)
-    (fun _ _ hA hB => delta_add_le_plane S hhom hconv hA hB)
+    (fun A B _ _ => delta_add_le_of_homogeneous_convex S hhom hconv A B)
     S.delta_pair
     (fun _ _ hinter => S.delta_submod_of_infinite hinter)
     (insert_nonempty pA {pB}) v
@@ -293,7 +249,7 @@ variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
 
 /-- A sublinear price function on a real vector space: positively `1`-homogeneous and
 subadditive. -/
-structure SublinearPrice {V : Type*} [AddCommGroup V] [Module ℝ V] (h : V → ℝ) :
+private structure SublinearPrice {V : Type*} [AddCommGroup V] [Module ℝ V] (h : V → ℝ) :
     Prop where
   /-- Positive `1`-homogeneity. -/
   hom : ∀ t : ℝ, 0 ≤ t → ∀ x, h (t • x) = t * h x
@@ -328,7 +284,7 @@ private theorem SublinearPrice.exists_support {V : Type*} [AddCommGroup V] [Modu
 
 /-- A tuple `g : Fin 4 → E` is a normalized force at scale `m` for `price` when
 `m * ∑ i, ⟪g i, x i⟫ ≤ price x` at every placement `x`. -/
-@[expose] def IsNormalizedForce (m : ℝ) (price : (Fin 4 → E) → ℝ) (g : Fin 4 → E) : Prop :=
+private def IsNormalizedForce (m : ℝ) (price : (Fin 4 → E) → ℝ) (g : Fin 4 → E) : Prop :=
   ∀ x, m * (∑ i, ⟪g i, x i⟫) ≤ price x
 
 private theorem exists_inner_tuple [FiniteDimensional ℝ E] {ι : Type*} [Fintype ι]
@@ -389,7 +345,7 @@ private theorem boundary_force_eq_of_saturated {g d : Fin 4 → E}
 
 /-- Lifting a normalized force across a two-phase sublinear wiring inequality via Hahn–Banach
 extension on the glued subspace. -/
-theorem lift_two_phase_force [FiniteDimensional ℝ E] {m : ℝ} (hm : 0 < m)
+private theorem lift_two_phase_force [FiniteDimensional ℝ E] {m : ℝ} (hm : 0 < m)
     {T H D : (Fin 4 → E) → ℝ} (hH : SublinearPrice H) (hD : SublinearPrice D)
     (hwire : ∀ A B U V C F, T ![A, B, C, F] ≤ H ![A, B, U, V] + D ![U, V, C, F])
     {g : Fin 4 → E} (hg : IsNormalizedForce m T g) :
@@ -551,7 +507,7 @@ private theorem internal_eq_of_grouped_bounds {m : ℝ} (hm : 0 < m) {p r a b : 
 
 /-- A saturated two-phase swap forces the first phase to support the exact internal force
 `-((1 / 2) • (p + r))` on both intermediate legs. -/
-theorem exact_swap_first_phase_force [FiniteDimensional ℝ E] {m : ℝ} (hm : 0 < m)
+private theorem exact_swap_first_phase_force [FiniteDimensional ℝ E] {m : ℝ} (hm : 0 < m)
     {T H : (Fin 4 → E) → ℝ} (hT : SublinearPrice T) (hH : SublinearPrice H)
     (hleg : ∀ i v, T (Pi.single i v) ≤ m * ‖v‖)
     (hwire : ∀ A B U V C F, T ![A, B, C, F] ≤ H ![A, B, U, V] + H ![U, V, C, F])
@@ -577,7 +533,7 @@ theorem exact_swap_first_phase_force [FiniteDimensional ℝ E] {m : ℝ} (hm : 0
 
 /-- Long-move lower bound: combining exact two-phase internal forces with the triangle copy-move
 inequality gives the semiperimeter-plus-diagonal lower bound at every 4-point placement. -/
-theorem fourLeg_lowerBound_of_force_and_copy [Nontrivial E] (m : ℝ)
+private theorem fourLeg_lowerBound_of_force_and_copy [Nontrivial E] (m : ℝ)
     (price : (Fin 4 → E) → ℝ) (A B A' B' : E)
     (hforce : ∀ p r : E, ‖p‖ = 1 → ‖r‖ = 1 →
       IsNormalizedForce m price ![p, r, -((1 / 2 : ℝ) • (p + r)), -((1 / 2 : ℝ) • (p + r))])
@@ -774,7 +730,7 @@ private def phaseBoundarySites : Fin 4 → Fin 6 := ![0, 1, 4, 5]
 
 /-- Composing two 4-party controlled phases with arbitrary local linear maps between their shared
 intermediate legs restricts to the 4-party operator tensor of the composed `G × G` operator. -/
-theorem twoPhase_operatorTensor_le {K : Type*} [Field K] {G : Type}
+private theorem twoPhase_operatorTensor_le {K : Type*} [Field K] {G : Type}
     [Fintype G] [DecidableEq G] (M A₀ B₀ A₁ B₁ A₂ B₂ : Matrix G G K)
     (W : Matrix (G × G) (G × G) K)
     (hW : ∀ x y, W x y = ∑ i : G × G, ∑ j : G × G, M j.fst j.snd * M i.fst i.snd *
@@ -874,7 +830,7 @@ theorem twoPhase_operatorTensor_le {K : Type*} [Field K] {G : Type}
 /-- A `TwoPhasesGiveWeightedSwap` decomposition yields a weighted swap tensor whose spectral price
 at any 4-site boundary is bounded by the sum of two phase-tensor prices through any intermediate
 sites `U, V`. -/
-theorem TwoPhasesGiveWeightedSwap.exists_price_le {K : Type*} [Field K]
+private theorem TwoPhasesGiveWeightedSwap.exists_price_le {K : Type*} [Field K]
     {G : Type} [Fintype G] [DecidableEq G] (S : SpectralSpace K Plane)
     {M : Matrix G G K} (hM : M ≠ 0) (h : TwoPhasesGiveWeightedSwap M) :
     ∃ w : G × G → Kˣ, ∀ A B U V C F : Plane,
@@ -934,7 +890,7 @@ theorem TwoPhasesGiveWeightedSwap.exists_price_le {K : Type*} [Field K]
   exact hprice
 
 /-- Exact spectral price of the unweighted 4-party swap tensor at any planar placement `x`. -/
-theorem price_swapTensor_one {K : Type*} [Field K] {G : Type}
+private theorem price_swapTensor_one {K : Type*} [Field K] {G : Type}
     [Fintype G] [DecidableEq G] [Nonempty G] (S : SpectralSpace K Plane) (x : Fin 4 → Plane) :
     S.toPricedSpace.price x (swapTensor (fun _ : G × G => (1 : K))) =
       (dist (x 0) (x 3) + dist (x 1) (x 2)) * Real.log (Fintype.card G) := by
@@ -1099,7 +1055,7 @@ private theorem cancel_copied_swap {K : Type*} [Field K] {G : Type}
 
 /-- Any unit-weighted swap tensor costs at least `4 log |G|` on antipodal unit vectors
 `![p, r, -r, -p]`. -/
-theorem weightedSwap_diameter_lower {K : Type*} [Field K] [Infinite K]
+private theorem weightedSwap_diameter_lower {K : Type*} [Field K] [Infinite K]
     {G : Type} [Fintype G] [DecidableEq G] [Nonempty G]
     (S : SpectralSpace K Plane) (w : G × G → Kˣ)
     {p r : Plane} (hp : ‖p‖ = 1) (hr : ‖r‖ = 1) :
@@ -1142,7 +1098,7 @@ theorem weightedSwap_diameter_lower {K : Type*} [Field K] [Infinite K]
 
 /-- A 4-party phase tensor `phaseTensor M` pushed to sites `0, 1, 2, 3` restricts from the product
 of two 3-party unit tensors sharing an auxiliary hub site `4`. -/
-theorem phaseTensor_le_unit_mul_unit {K : Type*} [Field K] {G : Type}
+private theorem phaseTensor_le_unit_mul_unit {K : Type*} [Field K] {G : Type}
     [Fintype G] [DecidableEq G] (M : Matrix G G K) :
     push (![0, 1, 2, 3] : Fin 4 → Fin 5) (phaseTensor M) ≤
       push (![0, 2, 4] : Fin 3 → Fin 5) (unit K (Fin 3) (Fintype.card G)) *
@@ -1231,7 +1187,7 @@ theorem phaseTensor_le_unit_mul_unit {K : Type*} [Field K] {G : Type}
 
 /-- Upper bound on the spectral price of any nonzero `phaseTensor M` via the two matched
 common-label triangles through the origin. -/
-theorem phaseTensor_commonLabel_le {K : Type*} [Field K] [Infinite K]
+private theorem phaseTensor_commonLabel_le {K : Type*} [Field K] [Infinite K]
     {G : Type} [Fintype G] [DecidableEq G]
     (S : SpectralSpace K Plane)
     (hhom : S.HasHomogeneousPrice planeSiteCone) (hconv : S.HasConvexPrice planeSiteCone)
@@ -1334,7 +1290,7 @@ private theorem move_leg0_restriction {K : Type*} [Field K] {G : Type}
 
 /-- Moving leg `0` of `phaseTensor M` to any site `x` increases its spectral price by at most
 `(log |G| / 2) * (‖x - A‖ + ‖x - A'‖ - ‖A - A'‖)`. -/
-theorem phaseTensor_move_leg0_le {K : Type*} [Field K] [Infinite K]
+private theorem phaseTensor_move_leg0_le {K : Type*} [Field K] [Infinite K]
     {G : Type} [Fintype G] [DecidableEq G]
     (S : SpectralSpace K Plane) {M : Matrix G G K} (hM : M ≠ 0) (A B A' B' x : Plane) :
     S.toPricedSpace.price ![x, B, A', B'] (phaseTensor M) ≤
@@ -1404,7 +1360,7 @@ private theorem phaseTensor_swap_axes {K : Type*} [CommSemiring K] {G : Type}
 /-- Moving both input legs `0, 1` of `phaseTensor M` to arbitrary sites `x, y` increases its
 spectral price by at most `(log |G| / 2) * (‖x - A‖ + ‖x - A'‖ - ‖A - A'‖ + ‖y - B‖ + ‖y - B'‖ -
 ‖B - B'‖)`. -/
-theorem phaseTensor_move_inputs_le {K : Type*} [Field K] [Infinite K]
+private theorem phaseTensor_move_inputs_le {K : Type*} [Field K] [Infinite K]
     {G : Type} [Fintype G] [DecidableEq G]
     (S : SpectralSpace K Plane) {M : Matrix G G K} (hM : M ≠ 0) (A B A' B' x y : Plane) :
     S.toPricedSpace.price ![x, y, A', B'] (phaseTensor M) ≤

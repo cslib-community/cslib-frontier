@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Linear.BatchedTimeExpansion
+import CslibFrontier.Computability.Circuit.Linear.FourierUpper
 public import CslibFrontier.Computability.Circuit.Linear.ToeplitzComplexity
 public import CslibFrontier.Computability.Circuit.Linear.ToeplitzIndexing
 public import CslibFrontier.Computability.Circuit.Linear.ToeplitzPadding
@@ -172,7 +173,7 @@ private theorem binaryToeplitz_linearComplexity_of_stage_bounds {c C : ℝ}
   filter_upwards [eventually_batch_bound hc hC] with m hm
   let r := stage m
   let J := m / size r
-  obtain ⟨hJ, hfit, hn, hbound⟩ := hm
+  obtain ⟨_, hfit, hn, hbound⟩ := hm
   let hk := (degree_pos r).ne'
   let ρ := axisChar hk (long_dvd r)
   let ψ := axisChar hk (short_dvd r)
@@ -183,7 +184,7 @@ private theorem binaryToeplitz_linearComplexity_of_stage_bounds {c C : ℝ}
   have hdegree : Module.finrank (ZMod 2) (BinaryField (degree r)) = degree r := by
     simpa only [Fintype.card_fin] using Module.finrank_eq_card_basis (BinaryField.basis hk)
   have hψroot : IsPrimitiveRoot (ψ 1) (short r) := axisChar_one hk (short_dvd r)
-  have hcost := fourier_le_batchCost_add_of_bounds (degree_pos r) hJ
+  have hcost := fourier_le_batchCost_add_of_bounds (J := J)
     (odd_long r).coprime_two_left ρ ψ (axisChar_one hk (long_dvd r))
     hψ hℓK hdegree (frobeniusFreq_injective r) _
     (add_half_succ_eq_one (odd_long r)) (hlong r hn)
@@ -247,14 +248,14 @@ private theorem binaryToeplitz_linearComplexity_of_flatCase
     ∀ᶠ m : ℕ in atTop, batchFourierLowerConst / 36 * m * Real.sqrt (Real.logb 2 m) ≤
       (linearComplexity (binaryToeplitz m) : ℝ) := by
   refine binaryToeplitz_linearComplexity_of_stage_bounds batchFourierLowerConst_pos
-    (by norm_num : (0 : ℝ) < 2) (fun r hn {_} B hJ' => ?_)
+    (by norm_num : (0 : ℝ) < 2) (fun r hn {_} B _ => ?_)
     (fun r χ hχ => shortFourier_three_pow_le r χ hχ)
   have : Algebra.IsAlgebraic (ZMod 2) (BinaryField (degree r)) :=
     Algebra.IsAlgebraic.of_finite (ZMod 2) (BinaryField (degree r))
   let f : BinaryField (degree r) →+* AlgebraicClosure (ZMod 2) :=
     (IsAlgClosed.lift (R := ZMod 2) (S := BinaryField (degree r))
       (M := AlgebraicClosure (ZMod 2))).toRingHom
-  exact batchFourier_lower_of_flatCase hflat f B hJ' hn
+  exact batchFourier_lower_of_flatCase hflat f B hn
 
 /-- **Conditional reduction step** (not an unconditional lower bound in `CslibFrontier`;
 proving `FourierSizeBounds` in this library is tracked in #8463). Assuming the batched Fourier

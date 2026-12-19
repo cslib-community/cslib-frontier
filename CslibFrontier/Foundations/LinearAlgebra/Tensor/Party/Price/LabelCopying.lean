@@ -32,7 +32,7 @@ price increase by `(S.delta {z a, z b, z c} - dist (z a) (z b)) * Real.log q`
 * `Cslib.PartyTensor.appendLabel_le_mul_wire`: appending a leg-`a` label to leg `c` restricts from
   `t * wire K q a c`.
 * `Cslib.PartyTensor.SpectralSpace.price_appendLabel_delta_le`: exact `S.delta`-form bound for
-  copying a matched label from distinct legs `a ≠ b` to leg `c`.
+  copying a matched label from legs `a` and `b` to leg `c`.
 * `Cslib.PartyTensor.SpectralSpace.price_appendLabel_le`: general matched-label copying inequality
   over any infinite field and pseudometric space.
 

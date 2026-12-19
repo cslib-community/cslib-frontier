@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Linear.BatchedListValue
 public import CslibFrontier.Computability.Circuit.Linear.FourierBlock
+import CslibFrontier.Computability.Circuit.Linear.CharacterSaturation
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.AdditiveSpectrum
 
 /-!
@@ -18,20 +20,11 @@ import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.AdditiveSpectrum
 This module proves the core block-triangular rank-plus-sparse obstruction
 (`Cslib.Circuits.blockTriangular_rankSparse_obstruction`) directly on canonical `Cslib.PartyTensor`,
 `Cslib.PartyTensor.SpectralSpace`, and `Cslib.Circuits.FourierBlock`, building on the list-tensor
-degeneration and sparse-dictionary theory in `BatchedListValue.lean`.
+degeneration and sparse-dictionary theory in `BatchedListValue.lean` and the character-table
+rectangle saturation law in `CharacterSaturation.lean`.
 
 ## Main results
 
-* `Cslib.Circuits.paired_list_price_le`: pairing two lists yields the phase tensor of their Gram
-  matrix at the four rectangle corners.
-* `Cslib.Circuits.paired_augmented_phase_bound`: pairing `(1 | H)` with `(H | 1)` for a symmetric
-  orthogonally-paired matrix `H` recovers two copies of `phaseTensor H`.
-* `Cslib.Circuits.full_list_detection`, `Cslib.Circuits.projected_list_detection`: quantitative
-  list-value lower bounds for augmented character tables and their low-deficit projections.
-* `Cslib.Circuits.exists_echelon_left_factor`, `Cslib.Circuits.exists_left_kernel_projection`:
-  block-echelon left factorization and rank-complementing left-kernel projection.
-* `Cslib.Circuits.block_symmetric_coordinates`: symmetric character-table coordinate alignment for
-  an arbitrary `FourierBlock` after scalar extension.
 * `Cslib.Circuits.blockTriangular_rankSparse_obstruction`: exact rank-plus-sparse obstruction for
   block-upper-triangular matrices with augmented Fourier diagonal blocks.
 
@@ -132,14 +125,16 @@ private theorem paired_list_restricts {K : Type*} [Field K] {R C D : Type}
 
 /-- Pairing two nonzero lists at a shared center `x` bounds the four-corner phase price of their
 Gram matrix `Uᵀ * V`. -/
-theorem paired_list_price_le {K : Type*} [Field K] (S : SpectralSpace K Plane)
+private theorem paired_list_price_le {K : Type*} [Field K] (S : SpectralSpace K Plane)
     {R C D : Type} [Fintype R] [Fintype C] [Fintype D]
     [DecidableEq R] [DecidableEq C] [DecidableEq D]
-    (U : Matrix R C K) (V : Matrix R D K) (hU : U ≠ 0) (hV : V ≠ 0) (hUV : Uᵀ * V ≠ 0)
+    (U : Matrix R C K) (V : Matrix R D K) (hUV : Uᵀ * V ≠ 0)
     (a b c d x : Plane) :
     S.toPricedSpace.price ![a, c, b, d] (phaseTensor (Uᵀ * V)) ≤
       S.toPricedSpace.price ![x, a, b] (listTensor U) +
         S.toPricedSpace.price ![x, c, d] (listTensor V) := by
+  have hU : U ≠ 0 := fun h => hUV (by simp [h])
+  have hV : V ≠ 0 := fun h => hUV (by simp [h])
   let sites : Fin 5 → Plane := ![a, c, b, d, x]
   obtain ⟨yU, hyU⟩ := exists_listTensor_entry_ne_zero_iff.mpr hU
   obtain ⟨yV, hyV⟩ := exists_listTensor_entry_ne_zero_iff.mpr hV
@@ -243,7 +238,7 @@ private theorem phasePointValue_double {K : Type*} [CommSemiring K] {R : Type}
 /-- Pairing the augmented lists `(1 | H)` and `(H | 1)` for a symmetric orthogonally-paired matrix
 `H` recovers two copies of `phaseTensor H` up to a row-supported remainder of cost at most
 `2 |R|`. -/
-theorem paired_augmented_phase_bound {K : Type*} [Field K] {R : Type}
+private theorem paired_augmented_phase_bound {K : Type*} [Field K] {R : Type}
     [Fintype R] [DecidableEq R] [Nonempty R]
     {ψ : SpectralPoint K (Fin 4)} (hadd : ψ.IsAdditive)
     (hunit : ∀ m, 1 ≤ m → ψ (unit K (Fin 4) m) = m)
@@ -463,7 +458,7 @@ private theorem large_list_of_paired_logs {n δ Δ u v g : ℝ}
 /-- **Full-list detection:** a symmetric orthogonally-paired matrix `H` saturating the thin
 rectangle `(L, 1)` forces its augmented list `(1 | H)` to have list value at least
 `(181 / 100) * |R|` at the half-rectangle triangle through the origin. -/
-theorem full_list_detection {K : Type*} [Field K] [Infinite K]
+private theorem full_list_detection {K : Type*} [Field K] [Infinite K]
     (S : SpectralSpace K Plane)
     (hhom : S.HasHomogeneousPrice planeSiteCone) (hconv : S.HasConvexPrice planeSiteCone)
     {R : Type} [Fintype R] [DecidableEq R] [Nonempty R]
@@ -503,11 +498,9 @@ theorem full_list_detection {K : Type*} [Field K] [Infinite K]
   let U := Matrix.fromCols (1 : Matrix R R K) H
   let V := Matrix.fromCols H (1 : Matrix R R K)
   let r₀ := Classical.arbitrary R
-  have hU : U ≠ 0 := fun h => by simpa [U] using congrFun (congrFun h r₀) (.inl r₀)
-  have hV : V ≠ 0 := fun h => by simpa [V] using congrFun (congrFun h r₀) (.inr r₀)
   have hUV : Uᵀ * V ≠ 0 := fun h0 => by
     simpa [U, V, Matrix.transpose_fromCols] using congrFun (congrFun h0 (.inl r₀)) (.inr r₀)
-  have hpair := paired_list_price_le S U V hU hV hUV
+  have hpair := paired_list_price_le S U V hUV
     (rectangleSites L 1 0) (rectangleSites L 1 2)
     (rectangleSites L 1 1) (rectangleSites L 1 3) batchCenter
   rw [hzRect] at hpair
@@ -541,15 +534,15 @@ theorem full_list_detection {K : Type*} [Field K] [Infinite K]
     simpa [Fintype.card_sum, two_mul] using listValue_le_columns
       (S.point_unit zR (hdelR.symm ▸ hδ)) V
   exact large_list_of_paired_logs (by positivity) hδ hΔ hratio hgap
-    ((exists_listTensor_entry_ne_zero_iff.mpr hU).elim fun _ =>
-      spectralPoint_pos_of_entry_ne_zero _)
-    ((exists_listTensor_entry_ne_zero_iff.mpr hV).elim fun _ =>
-      spectralPoint_pos_of_entry_ne_zero _)
+    ((exists_listTensor_entry_ne_zero_iff.mpr (show U ≠ 0 from fun h => hUV (by simp [h]))).elim
+      fun _ => spectralPoint_pos_of_entry_ne_zero _)
+    ((exists_listTensor_entry_ne_zero_iff.mpr (show V ≠ 0 from fun h => hUV (by simp [h]))).elim
+      fun _ => spectralPoint_pos_of_entry_ne_zero _)
     hvmax hpair' hgram
 
 /-- **Projected-list detection:** multiplying `(1 | H)` on the left by any matrix `Q` of rank
 deficit at most `2^(-100) * |R|` preserves a list value of at least `(9 / 5) * |R|`. -/
-theorem projected_list_detection {K : Type*} [Field K] [Infinite K]
+private theorem projected_list_detection {K : Type*} [Field K] [Infinite K]
     (S : SpectralSpace K Plane)
     (hhom : S.HasHomogeneousPrice planeSiteCone) (hconv : S.HasConvexPrice planeSiteCone)
     {R : Type} [Fintype R] [DecidableEq R] [Nonempty R]
@@ -588,14 +581,7 @@ theorem projected_list_detection {K : Type*} [Field K] [Infinite K]
   have hw : listValue (S.point zL) W ≤ (Fintype.card R : ℝ) / 128 := by
     by_cases hW0 : W = 0
     · rw [hW0, listValue_zero]; positivity
-    have hrpos : 0 < W.rank := by
-      by_contra! he
-      have hbot := Submodule.finrank_eq_zero.mp (Nat.eq_zero_of_le_zero
-        (W.finrank_range_mulVecLin.symm ▸ he))
-      apply hW0
-      apply Matrix.mulVecLin_injective
-      rw [Matrix.mulVecLin_zero]
-      exact LinearMap.range_eq_bot.mp hbot
+    have hrpos : 0 < W.rank := Nat.pos_of_ne_zero (mt Matrix.rank_eq_zero_iff.mp hW0)
     have hrle : (W.rank : ℝ) ≤ (Fintype.card R : ℝ) / 2 ^ 100 := by
       refine (show (W.rank : ℝ) ≤ ((Fintype.card R - Q.rank : ℕ) : ℝ) by
         exact_mod_cast (by omega : W.rank ≤ Fintype.card R - Q.rank)).trans ?_
@@ -631,7 +617,7 @@ theorem projected_list_detection {K : Type*} [Field K] [Infinite K]
 /-- **Markov averaging contradiction:** if average rank loss is at most `(ε / 200) * n` and every
 block with loss `≤ ε * n` has list value `≥ (9 / 5) * n`, then the sum of list values exceeds
 `(179 / 100) * |ι| * n`. -/
-theorem projected_list_obstruction {ι : Type*} [Fintype ι] [Nonempty ι] {n ε : ℝ}
+private theorem projected_list_obstruction {ι : Type*} [Fintype ι] [Nonempty ι] {n ε : ℝ}
     (hn : 0 < n) (he : 0 < ε) (loss val : ι → ℝ)
     (hloss : ∀ i, 0 ≤ loss i) (hval : ∀ i, 0 ≤ val i)
     (budget : ∑ i, loss i ≤ ε * ((Fintype.card ι : ℝ) * n) / 200)
@@ -744,7 +730,7 @@ private theorem exists_pivot_lift {K W V : Type*} [Field K] [AddCommGroup W] [Mo
 /-- **Block-echelon left factorization:** every block matrix `Q` on `R × Fin M` admits a left factor
 `L` such that `L * Q` is block-upper-triangular across `Fin M` and the ranks of its diagonal blocks
 sum to `Q.rank`. -/
-theorem exists_echelon_left_factor {K : Type*} [Field K] {R : Type} [Fintype R]
+private theorem exists_echelon_left_factor {K : Type*} [Field K] {R : Type} [Fintype R]
     {M : ℕ} (Q : Matrix (R × Fin M) (R × Fin M) K) :
     ∃ L : Matrix (R × Fin M) (R × Fin M) K,
       (∀ (a b : R) (i j : Fin M), j < i → (L * Q) (a, i) (b, j) = 0) ∧
@@ -791,7 +777,7 @@ theorem exists_echelon_left_factor {K : Type*} [Field K] {R : Type} [Fintype R]
 
 /-- Every finite matrix `B` admits a left-kernel projection `Q` with `Q * B = 0` and
 `Q.rank + B.rank = Fintype.card R`. -/
-theorem exists_left_kernel_projection {K : Type*} [Field K] {R C : Type}
+private theorem exists_left_kernel_projection {K : Type*} [Field K] {R C : Type}
     [Fintype R] [Finite C] (B : Matrix R C K) :
     ∃ Q : Matrix R R K, Q * B = 0 ∧ Q.rank + B.rank = Fintype.card R := by
   classical
@@ -860,7 +846,7 @@ private instance (n : ℕ) : Fintype (BlockGroupCopy n) :=
 every `FourierBlock K n` has a finite abelian group copy `G'` on `Fin n` and a symmetric character
 table `H` such that `(B.matrix.map f)ᵀ` is a nonzero scalar multiple of `H` up to row/column
 reindexing, with orthogonally paired columns in `Hᵀ * H`. -/
-theorem block_symmetric_coordinates {K F : Type*} [Field K] [Field F] {n : ℕ}
+private theorem block_symmetric_coordinates {K F : Type*} [Field K] [Field F] {n : ℕ}
     (B : FourierBlock K n) (f : K →+* F) :
     ∃ (G' : Type) (_ : AddCommGroup G') (_ : Fintype G') (_ : DecidableEq G'),
       Admissible G' F ∧
@@ -958,7 +944,7 @@ theorem block_symmetric_coordinates {K F : Type*} [Field K] [Field F] {n : ℕ}
 
 /-- Reindexing and nonzero column scaling of an augmented matrix `(1 | M)` cannot increase its
 list value under a conjugated left factor `Q`. -/
-theorem listValue_augmented_reindex {K : Type*} [Field K] {R D : Type}
+private theorem listValue_augmented_reindex {K : Type*} [Field K] {R D : Type}
     [Fintype R] [Fintype D] [DecidableEq R] [DecidableEq D]
     (φ : SpectralPoint K (Fin 3)) (M Q : Matrix R R K) (H : Matrix D D K)
     (r c : D ≃ R) (s : K) (hs : s ≠ 0) (he : M.submatrix r c = s • H) :
@@ -1082,11 +1068,8 @@ theorem blockTriangular_rankSparse_obstruction {K F : Type*} [Field K] [Field F]
       ← listValue_blockDiagonal hadd]
     exact listValue_diagonalBlocks_le S zL (hdelL.symm ▸ hδ) (P * U) hPupper
   have hdict : listValue (S.point zL) (P * Z_err) ≤ (179 / 100 : ℝ) * ((M : ℝ) * n) := by
-    have hlen : dist (rectangleSites L 1 0) (rectangleSites L 1 2) ≤ batchTriangle L := by
-      rw [(batch_vertical hsb.height_pos.le).left]
-      linarith [hsb.height_le, hsb.half_le]
     have hd := listValue_dictionary_le S hhom hconv batchCenter
-      (rectangleSites L 1 0) (rectangleSites L 1 2) (htri.symm ▸ hδ) (htri.symm ▸ hlen) P Z_err
+      (rectangleSites L 1 0) (rectangleSites L 1 2) (htri.symm ▸ hδ) P Z_err
     rw [htri, (batch_vertical hsb.height_pos.le).left, Fintype.card_prod, Fintype.card_fin,
       Fintype.card_fin, Nat.cast_mul, mul_comm (n : ℝ) (M : ℝ)] at hd
     have hMn : (0 : ℝ) < (M : ℝ) * n := by positivity

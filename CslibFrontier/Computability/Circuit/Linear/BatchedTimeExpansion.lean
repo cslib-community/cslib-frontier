@@ -9,8 +9,13 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Linear.AffineComplexity
-public import CslibFrontier.Computability.Circuit.Linear.BatchedListLower
-public import CslibFrontier.Computability.Circuit.Linear.FourierUpper
+public import CslibFrontier.Computability.Circuit.Linear.BatchedListValue
+public import CslibFrontier.Computability.Circuit.Linear.FourierBlock
+public import CslibFrontier.Computability.Circuit.Linear.FourierSpectralPlane
+public import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure
+import CslibFrontier.Computability.Circuit.Linear.BatchedListLower
+import CslibFrontier.Computability.Circuit.Linear.FourierUpper
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Kronecker
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 
 /-!
@@ -30,10 +35,10 @@ field `K` of arbitrary characteristic and any delay count `d ≥ 1`:
    `J₁ := 1 + N` (lower unitriangular Jordan block), and `P := pascalMatrix K d`
    (`P a k = k.choose a`, upper unitriangular with `P.det = 1`).
 2. By Pascal's identity (`Nat.choose_succ_succ`), `J₁ * P - P * N` vanishes outside column `d - 1`,
-   so `R := P⁻¹ * J₁ * P` satisfies `(R - N).rank ≤ 1` (`jordanCompanion_sub_nilpotentShift_eq`).
+   so `R := P⁻¹ * J₁ * P` satisfies `(R - N).rank ≤ 1` (`jordan_sub_nilpotent_vecMulVec`).
 3. Dilating the acyclic feedback system `V = C * V + A`, `M = D + B * V` by any time operator `T`
    gives `V(T) = ∑_{k < s} (C^k * A) ⊗ₖ T^{k+1}` and `M(T) = D ⊗ₖ 1 + (B ⊗ₖ 1) * V(T)`. The
-   resolvent identity yields `(M(R) - M(N)).rank ≤ s` (`rank_dilatedReadout_sub_le`).
+   resolvent identity yields `(M(R) - M(N)).rank ≤ s`.
 4. Conjugating by `1 ⊗ₖ P` on the left and `1 ⊗ₖ P⁻¹` on the right produces an **exact**
    decomposition `M̃ = B̃ + Z̃` (`acyclicStateSpace_timeExpansion`):
    - `M̃` is block-lower-triangular on `Fin d` with every diagonal block equal to `M`;
@@ -46,8 +51,6 @@ field `K` of arbitrary characteristic and any delay count `d ≥ 1`:
 
 ## Main definitions
 
-* `Cslib.Circuits.nilpotentShift`, `Cslib.Circuits.pascalMatrix`: the `d × d` nilpotent shift and
-  upper-unitriangular Pascal matrix.
 * `Cslib.Circuits.batchFourierLowerConst`: explicit positive universal lower-bound constant
   `2 ^ (-100) / 6400`.
 
@@ -55,10 +58,13 @@ field `K` of arbitrary characteristic and any delay count `d ≥ 1`:
 
 * `Cslib.Circuits.acyclicStateSpace_timeExpansion`: exact block-lower-triangular rank-plus-sparse
   time expansion of any acyclic fan-in-two linear state-space realization.
+* `Cslib.Circuits.batchFourierLowerConst_pos`: strict positivity of `batchFourierLowerConst`.
 * `Cslib.Circuits.batchFourier_lower_of_spectralPlane`: `Ω(J n √(log₂ n))` linear-circuit lower
   bound for any field `K` embedding into an infinite field `F` with a homogeneous, jointly convex
   spectral plane `S : SpectralSpace F Plane`.
-* `Cslib.Circuits.batchFourier_lower_of_flatCase`: specialization to `TwoCases.FlatCase F`.
+* `Cslib.Circuits.batchFourier_lower_of_flatCase`,
+  `Cslib.Circuits.batchFourier_lower_of_flatCase_algClosure`: specializations to
+  `TwoCases.FlatCase F` and `TwoCases.FlatCase (AlgebraicClosure K)`.
 
 ## References
 
@@ -77,16 +83,13 @@ open scoped BigOperators Matrix Kronecker
 
 section PascalJordan
 
-/-- Strictly lower-triangular `d × d` shift matrix (`N a b = 1` iff `a = b + 1`). -/
-@[expose] def nilpotentShift (K : Type*) [Semiring K] (d : ℕ) : Matrix (Fin d) (Fin d) K :=
+private def nilpotentShift (K : Type*) [Semiring K] (d : ℕ) : Matrix (Fin d) (Fin d) K :=
   Matrix.of fun a b => if a.val = b.val + 1 then 1 else 0
 
-/-- Upper-unitriangular `d × d` Pascal matrix (`P a k = k.choose a`). -/
-@[expose] def pascalMatrix (K : Type*) [Semiring K] (d : ℕ) : Matrix (Fin d) (Fin d) K :=
+private def pascalMatrix (K : Type*) [Semiring K] (d : ℕ) : Matrix (Fin d) (Fin d) K :=
   Matrix.of fun a k => (k.val.choose a.val : K)
 
-/-- The `k`-th power of `nilpotentShift K d` shifts indices by `k`. -/
-theorem nilpotentShift_pow (K : Type*) [Semiring K] (d k : ℕ) :
+private theorem nilpotentShift_pow (K : Type*) [Semiring K] (d k : ℕ) :
     (nilpotentShift K d) ^ k = Matrix.of fun a b => if a.val = b.val + k then 1 else 0 := by
   induction k with
   | zero =>
@@ -109,19 +112,14 @@ theorem nilpotentShift_pow (K : Type*) [Semiring K] (d k : ℕ) :
       rw [ite_eq_right hna]
       exact Finset.sum_eq_zero fun x _ => by rw [ite_eq_right (hzero x), mul_zero]
 
-/-- `nilpotentShift K d` is nilpotent of index `d`. -/
-@[simp]
-theorem nilpotentShift_pow_self (K : Type*) [Semiring K] (d : ℕ) :
+private theorem nilpotentShift_pow_self (K : Type*) [Semiring K] (d : ℕ) :
     (nilpotentShift K d) ^ d = 0 := by
   rw [nilpotentShift_pow]
   ext a b
   have h : ¬ a.val = b.val + d := by omega
   simp [h]
 
-/-- The Pascal matrix is upper-unitriangular and hence has determinant `1` over every commutative
-ring. -/
-@[simp]
-theorem pascalMatrix_det (K : Type*) [CommRing K] (d : ℕ) :
+private theorem pascalMatrix_det (K : Type*) [CommRing K] (d : ℕ) :
     (pascalMatrix K d).det = 1 := by
   have htri : (pascalMatrix K d).BlockTriangular id := fun a k hka => by
     simp only [pascalMatrix, Matrix.of_apply]
@@ -172,7 +170,7 @@ private theorem pascal_mul_nilpotentShift (K : Type*) [CommRing K] (d : ℕ) :
 
 /-- Conjugating the lower unitriangular Jordan block `1 + N` by the upper-unitriangular Pascal
 matrix `P` differs from `N` by a rank-one outer product `Matrix.vecMulVec u v`. -/
-theorem jordan_sub_nilpotent_vecMulVec {K : Type*} [Field K] (d : ℕ) :
+private theorem jordan_sub_nilpotent_vecMulVec {K : Type*} [Field K] (d : ℕ) :
     let P := pascalMatrix K d
     let J₁ := (1 : Matrix (Fin d) (Fin d) K) + nilpotentShift K d
     let R := P⁻¹ * J₁ * P
@@ -289,16 +287,12 @@ private theorem kronecker_pow {K : Type*} [CommSemiring K] {α β : Type*}
   | succ k ih =>
     rw [pow_succ, pow_succ, pow_succ, ih, ← Matrix.mul_kronecker_mul]
 
-/-- Time-dilated state matrix `∑_{k < s} (F.C ^ k * F.A) ⊗ₖ T ^ (k + 1)` of an acyclic
-state-space realization `F`. -/
-@[expose] def dilatedState {K : Type*} [CommRing K] {m n s d : ℕ}
+private def dilatedState {K : Type*} [CommRing K] {m n s d : ℕ}
     {M : Matrix (Fin m) (Fin n) K} (F : AcyclicStateSpace M s)
     (T : Matrix (Fin d) (Fin d) K) : Matrix (Fin s × Fin d) (Fin n × Fin d) K :=
   ∑ k : Fin s, (F.C ^ k.val * F.A) ⊗ₖ (T ^ (k.val + 1))
 
-/-- Time-dilated readout matrix `F.D ⊗ₖ 1 + (F.B ⊗ₖ 1) * dilatedState F T` of an acyclic
-state-space realization `F`. -/
-@[expose] def dilatedReadout {K : Type*} [CommRing K] {m n s d : ℕ}
+private def dilatedReadout {K : Type*} [CommRing K] {m n s d : ℕ}
     {M : Matrix (Fin m) (Fin n) K} (F : AcyclicStateSpace M s)
     (T : Matrix (Fin d) (Fin d) K) : Matrix (Fin m × Fin d) (Fin n × Fin d) K :=
   F.D ⊗ₖ (1 : Matrix (Fin d) (Fin d) K) +
@@ -331,43 +325,7 @@ private theorem dilatedState_eq {K : Type*} [CommRing K] {m n s d : ℕ}
     Finset.sum_range_succ (fun k => (F.C ^ (k + 1) * F.A) ⊗ₖ (T ^ (k + 2))) s',
     hnil, Matrix.zero_mul, Matrix.zero_kronecker, add_zero, pow_zero, Matrix.one_mul, pow_one]
 
-private theorem rank_sum_le {K : Type*} [Field K] {α β ι : Type*} [Finite β]
-    (s : Finset ι) (f : ι → Matrix α β K) :
-    (∑ i ∈ s, f i).rank ≤ ∑ i ∈ s, (f i).rank := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp [Matrix.rank_zero]
-  | @insert i s hi ih =>
-    rw [Finset.sum_insert hi, Finset.sum_insert hi]
-    exact (Cslib.ForMathlib.Matrix.rank_add_le (f i) (∑ j ∈ s, f j)).trans
-      (Nat.add_le_add_left ih _)
-
-private theorem rank_one_kronecker_vecMulVec_le {K : Type*} [Field K] {s d : ℕ}
-    (u v : Fin d → K) :
-    ((1 : Matrix (Fin s) (Fin s) K) ⊗ₖ Matrix.vecMulVec u v).rank ≤ s := by
-  have hsum : (1 : Matrix (Fin s) (Fin s) K) ⊗ₖ Matrix.vecMulVec u v =
-      ∑ i : Fin s, Matrix.vecMulVec
-        (fun p : Fin s × Fin d => if p.fst = i then u p.snd else 0)
-        (fun q : Fin s × Fin d => if q.fst = i then v q.snd else 0) := by
-    ext ⟨a, x⟩ ⟨b, y⟩
-    simp only [Matrix.kroneckerMap_apply, Matrix.one_apply, Matrix.vecMulVec_apply,
-      Matrix.sum_apply]
-    rw [Finset.sum_eq_single a]
-    · by_cases hab : a = b <;> simp [hab, eq_comm]
-    · intro i _ hi; simp [Ne.symm hi]
-    · simp
-  rw [hsum]
-  refine (rank_sum_le Finset.univ _).trans ?_
-  calc (∑ i : Fin s, (Matrix.vecMulVec
-          (fun p : Fin s × Fin d => if p.fst = i then u p.snd else 0)
-          (fun q : Fin s × Fin d => if q.fst = i then v q.snd else 0)).rank)
-      ≤ ∑ _i : Fin s, 1 := Finset.sum_le_sum fun i _ => Matrix.rank_vecMulVec_le _ _
-    _ = s := by simp
-
-/-- Resolvent rank bound: if two delay operators `R, N` differ by a rank-one outer product
-`vecMulVec u v`, then `dilatedReadout F R - dilatedReadout F N` has rank at most the state count
-`s`. -/
-theorem rank_dilatedReadout_sub_le {K : Type*} [Field K] {m n s d : ℕ}
+private theorem rank_dilatedReadout_sub_le {K : Type*} [Field K] {m n s d : ℕ}
     {M : Matrix (Fin m) (Fin n) K} (F : AcyclicStateSpace M s)
     (R N : Matrix (Fin d) (Fin d) K) (u v : Fin d → K)
     (hRN : R - N = Matrix.vecMulVec u v) :
@@ -422,16 +380,14 @@ theorem rank_dilatedReadout_sub_le {K : Type*} [Field K] {m n s d : ℕ}
     exact Matrix.rank_mul_le_right _ _
   rw [hinv_rank, hres]
   refine (Matrix.rank_mul_le_left _ _).trans ?_
-  have hZsub : Z - Z₀ = (1 : Matrix (Fin s) (Fin s) K) ⊗ₖ Matrix.vecMulVec u v := by
-    rw [← hRN]
-    ext ⟨i, a⟩ ⟨j, b⟩
-    exact (mul_sub ((1 : Matrix (Fin s) (Fin s) K) i j) (R a b) (N a b)).symm
-  rw [hZsub]
-  exact rank_one_kronecker_vecMulVec_le u v
+  rw [← Matrix.kronecker_sub, hRN]
+  calc ((1 : Matrix (Fin s) (Fin s) K) ⊗ₖ Matrix.vecMulVec u v).rank
+      ≤ (1 : Matrix (Fin s) (Fin s) K).rank * (Matrix.vecMulVec u v).rank :=
+        Matrix.rank_kronecker_le _ _
+    _ ≤ s * 1 := Nat.mul_le_mul (by simp) (Matrix.rank_vecMulVec_le u v)
+    _ = s := Nat.mul_one s
 
-/-- Fan-in reachability bound: in an acyclic fan-in-two state-space realization `F`, each state
-reaches at most `2 ^ (r + 1)` inputs within `r` feedback steps. -/
-theorem reach_support_bound {K : Type*} [Field K] {m n s : ℕ}
+private theorem reach_support_bound {K : Type*} [Field K] {m n s : ℕ}
     {M : Matrix (Fin m) (Fin n) K} (F : AcyclicStateSpace M s) (r : ℕ) :
     ∃ R : Fin s → Finset (Fin n),
       (∀ x, (R x).card ≤ 2 ^ (r + 1)) ∧
@@ -494,7 +450,8 @@ private theorem dilatedReadout_conjugate_eq {K : Type*} [CommRing K] {m n s d : 
 /-- Sparsity of the nilpotent time-dilated readout after any time-axis conjugation: because
 `(nilpotentShift K d) ^ d = 0` and each output reaches at most `2 ^ d` inputs within `< d` steps,
 the conjugated readout has at most `(m * d) * (d * 2 ^ d)` nonzero entries. -/
-theorem dilatedReadout_nilpotent_entryCount_le {K : Type*} [Field K] [DecidableEq K] {m n s d : ℕ}
+private theorem dilatedReadout_nilpotent_entryCount_le {K : Type*} [Field K] [DecidableEq K]
+    {m n s d : ℕ}
     {M : Matrix (Fin m) (Fin n) K} (F : AcyclicStateSpace M s)
     {P Pinv : Matrix (Fin d) (Fin d) K} (hPPinv : P * Pinv = 1) :
     matrixEntryCount (((1 : Matrix (Fin m) (Fin m) K) ⊗ₖ P) *
@@ -668,7 +625,8 @@ block-upper-triangular matrix `U = B_err + Z_err` over `F` across `d * J` blocks
 blocks are `fromCols 1 ((B (finProdFinEquiv.symm m).snd).matrix.map f)ᵀ`, with
 `B_err.rank ≤ linearComplexity (batchMatrix B)` and
 `matrixEntryCount Z_err ≤ (n * J * d) * (1 + d * 2 ^ d)`. -/
-theorem batchMatrix_augmented_timeExpansion {K F : Type*} [Field K] [Field F] [DecidableEq F]
+private theorem batchMatrix_augmented_timeExpansion
+    {K F : Type*} [Field K] [Field F] [DecidableEq F]
     (f : K →+* F) {J n d : ℕ} (B : Fin J → FourierBlock K n) :
     ∃ U B_err Z_err : Matrix (Fin n × Fin (d * J)) ((Fin n ⊕ Fin n) × Fin (d * J)) F,
       U = B_err + Z_err ∧
@@ -774,16 +732,18 @@ theorem batchMatrix_augmented_timeExpansion {K F : Type*} [Field K] [Field F] [D
 
 /-- **Uniform batched Fourier linear-circuit lower bound on any spectral plane:** for any field
 `K` admitting a ring homomorphism `f : K →+* F` into an infinite field `F` equipped with a
-homogeneous, jointly convex spectral plane `S : SpectralSpace F Plane`, any batch of `J ≥ 1`
+homogeneous, jointly convex spectral plane `S : SpectralSpace F Plane`, any batch of `J`
 order-`n` (`n ≥ 2`) finite abelian Fourier blocks requires at least
 `batchFourierLowerConst * J * n * √(log₂ n)` fan-in-two linear gates. -/
 theorem batchFourier_lower_of_spectralPlane {K F : Type*} [Field K] [Field F] [Infinite F]
     (S : SpectralSpace F Plane)
     (hhom : S.HasHomogeneousPrice planeSiteCone) (hconv : S.HasConvexPrice planeSiteCone)
-    (f : K →+* F) {J n : ℕ} (B : Fin J → FourierBlock K n) (hJ : 1 ≤ J) (hn : 2 ≤ n) :
+    (f : K →+* F) {J n : ℕ} (B : Fin J → FourierBlock K n) (hn : 2 ≤ n) :
     batchFourierLowerConst * ((J : ℝ) * (n : ℝ)) * Real.sqrt (Real.logb 2 n) ≤
       (linearComplexity (batchMatrix B) : ℝ) := by
   classical
+  rcases Nat.eq_zero_or_pos J with rfl | hJ
+  · simp
   by_cases hl : 1000 ≤ Real.sqrt (Real.logb 2 n)
   · by_contra hlt
     push Not at hlt
@@ -853,32 +813,26 @@ theorem batchFourier_lower_of_spectralPlane {K F : Type*} [Field K] [Field F] [I
 
 /-- **Uniform batched Fourier linear-circuit lower bound under `TwoCases.FlatCase`:** for any field
 `K` admitting a ring homomorphism `f : K →+* F` into an infinite field `F : Type` satisfying
-`TwoCases.FlatCase F`, any batch of `J ≥ 1` order-`n` (`n ≥ 2`) finite abelian Fourier blocks
+`TwoCases.FlatCase F`, any batch of `J` order-`n` (`n ≥ 2`) finite abelian Fourier blocks
 requires at least `batchFourierLowerConst * J * n * √(log₂ n)` fan-in-two linear gates. -/
 theorem batchFourier_lower_of_flatCase {K : Type*} {F : Type} [Field K] [Field F] [Infinite F]
     (hflat : Arithmetic.Separation.TwoCases.FlatCase F) (f : K →+* F)
-    {J n : ℕ} (B : Fin J → FourierBlock K n) (hJ : 1 ≤ J) (hn : 2 ≤ n) :
+    {J n : ℕ} (B : Fin J → FourierBlock K n) (hn : 2 ≤ n) :
     batchFourierLowerConst * ((J : ℝ) * (n : ℝ)) * Real.sqrt (Real.logb 2 n) ≤
       (linearComplexity (batchMatrix B) : ℝ) := by
   obtain ⟨S, hhom, hconv⟩ := exists_spectralPlane_of_flatCase hflat
-  exact batchFourier_lower_of_spectralPlane S hhom hconv f B hJ hn
+  exact batchFourier_lower_of_spectralPlane S hhom hconv f B hn
 
 /-- **Uniform batched Fourier linear-circuit lower bound via the algebraic closure:** if
-`AlgebraicClosure K` satisfies `TwoCases.FlatCase`, every batch of `J ≥ 1` order-`n` (`n ≥ 2`)
+`AlgebraicClosure K` satisfies `TwoCases.FlatCase`, every batch of `J` order-`n` (`n ≥ 2`)
 finite abelian Fourier blocks over `K` requires at least
 `batchFourierLowerConst * J * n * √(log₂ n)` fan-in-two linear gates. -/
 theorem batchFourier_lower_of_flatCase_algClosure {K : Type} [Field K]
     (hflat : Arithmetic.Separation.TwoCases.FlatCase (AlgebraicClosure K))
-    {J n : ℕ} (B : Fin J → FourierBlock K n) (hJ : 1 ≤ J) (hn : 2 ≤ n) :
+    {J n : ℕ} (B : Fin J → FourierBlock K n) (hn : 2 ≤ n) :
     batchFourierLowerConst * ((J : ℝ) * (n : ℝ)) * Real.sqrt (Real.logb 2 n) ≤
       (linearComplexity (batchMatrix B) : ℝ) :=
-  batchFourier_lower_of_flatCase hflat (algebraMap K (AlgebraicClosure K)) B hJ hn
-
-private example :
-    (nilpotentShift ℚ 3) ^ 3 = 0 ∧
-      (pascalMatrix ℚ 3).det = 1 ∧
-      0 < batchFourierLowerConst :=
-  ⟨nilpotentShift_pow_self ℚ 3, pascalMatrix_det ℚ 3, batchFourierLowerConst_pos⟩
+  batchFourier_lower_of_flatCase hflat (algebraMap K (AlgebraicClosure K)) B hn
 
 end BatchedLower
 

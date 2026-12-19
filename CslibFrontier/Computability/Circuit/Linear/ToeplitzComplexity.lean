@@ -140,7 +140,7 @@ variable {ℓ k J : ℕ} [NeZero ℓ] [Finite K] [Algebra (ZMod 2) K]
 `-ψ`, a circuit over `ZMod 2` for `J` copies of the trace convolution yields a splitting-field
 circuit for all `J * k` long Fourier transforms, incurring only the cost of the two short-axis
 transforms. -/
-theorem fourier_le_batchCost_add_of_bounds (hk : 0 < k) (hJ : 0 < J) (hnOdd : Nat.Coprime 2 n)
+theorem fourier_le_batchCost_add_of_bounds (hnOdd : Nat.Coprime 2 n)
     (ρ : AddChar (ZMod n) K) (ψ : AddChar (ZMod ℓ) K)
     (hρ : IsPrimitiveRoot (ρ 1) n) (hψ : ψ.IsPrimitive)
     (hℓK : (ℓ : K) = 1) (hdegree : Module.finrank (ZMod 2) K = k)
@@ -156,6 +156,10 @@ theorem fourier_le_batchCost_add_of_bounds (hk : 0 < k) (hJ : 0 < J) (hnOdd : Na
       (linearComplexity (Matrix.blockDiagonal fun _ : Fin J =>
           Matrix.circulant (kernel ρ ψ u)) : ℝ) +
         2 * C * (J : ℝ) * n * ℓ * (1 + Real.logb 2 ℓ) := by
+  rcases Nat.eq_zero_or_pos J with rfl | hJ
+  · simp
+  have : Module.Finite (ZMod 2) K := Module.Finite.of_finite
+  have hk : 0 < k := hdegree ▸ Module.finrank_pos
   let A := Matrix.circulant (kernel ρ ψ u)
   let φ := algebraMap (ZMod 2) K
   let E := encode (k := k) ρ ψ u
@@ -225,7 +229,7 @@ theorem fourier_le_batchCost_add_of_bounds (hk : 0 < k) (hJ : 0 < J) (hnOdd : Na
 convolution gives one splitting-field circuit for all `J * k` long Fourier transforms, incurring
 only the cost of the two short-axis transforms. -/
 theorem fourier_le_batchCost_add (hF : FourierSizeBounds K c C) (hn : 2 ≤ n) (hℓ : 2 ≤ ℓ)
-    (hk : 0 < k) (hJ : 0 < J) (hnOdd : Nat.Coprime 2 n)
+    (hnOdd : Nat.Coprime 2 n)
     (ρ : AddChar (ZMod n) K) (ψ : AddChar (ZMod ℓ) K)
     (hρ : IsPrimitiveRoot (ρ 1) n) (hψroot : IsPrimitiveRoot (ψ 1) ℓ) (hψ : ψ.IsPrimitive)
     (hℓK : (ℓ : K) = 1) (hdegree : Module.finrank (ZMod 2) K = k)
@@ -235,7 +239,7 @@ theorem fourier_le_batchCost_add (hF : FourierSizeBounds K c C) (hn : 2 ≤ n) (
       (linearComplexity (Matrix.blockDiagonal fun _ : Fin J =>
           Matrix.circulant (kernel ρ ψ u)) : ℝ) +
         2 * C * (J : ℝ) * n * ℓ * (1 + Real.logb 2 ℓ) :=
-  fourier_le_batchCost_add_of_bounds hk hJ hnOdd ρ ψ hρ hψ hℓK hdegree hdistinct u hu
+  fourier_le_batchCost_add_of_bounds hnOdd ρ ψ hρ hψ hℓK hdegree hdistinct u hu
     (fun B hJ' => (hF B hJ' hn).left)
     (linearComplexity_shortFourier_le_of_fourierSizeBounds (n := n) hF hℓ ψ hψroot)
     (linearComplexity_shortFourier_le_of_fourierSizeBounds (n := n) hF hℓ (-ψ)

@@ -11,7 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Linear.AffineComplexity
 public import CslibFrontier.Computability.Circuit.Linear.BatchedTimeExpansion
 public import CslibFrontier.Computability.Circuit.Linear.FourierBlock
-public import CslibFrontier.Computability.Circuit.Linear.FourierUpper
+import CslibFrontier.Computability.Circuit.Linear.FourierUpper
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Analysis.Real.Sqrt
 
@@ -76,8 +76,8 @@ theorem fourierSizeBounds_of_spectralPlane_isAlgClosed {K : Type} [Field K] [IsA
     (S : PartyTensor.SpectralSpace K Plane)
     (hhom : S.HasHomogeneousPrice planeSiteCone) (hconv : S.HasConvexPrice planeSiteCone) :
     FourierSizeBounds K batchFourierLowerConst 75 := by
-  intro J n B hJ hn
-  refine ⟨batchFourier_lower_of_spectralPlane S hhom hconv (RingHom.id K) B hJ hn, ?_⟩
+  intro J n B _ hn
+  refine ⟨batchFourier_lower_of_spectralPlane S hhom hconv (RingHom.id K) B hn, ?_⟩
   have hup := linearComplexity_batchMatrix_le_of_isAlgClosed B
   have h0 : (0 : ℝ) ≤ (J : ℝ) * (n : ℝ) := by positivity
   linarith
