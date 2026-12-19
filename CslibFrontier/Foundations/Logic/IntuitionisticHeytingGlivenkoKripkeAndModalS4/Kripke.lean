@@ -141,165 +141,110 @@ private theorem exists_sPrime_avoiding {φ : Proposition ℕ} {Δ₀ : Finset (P
     have h2 := (ipc_deduction_iff _ β χ).mp (hmax β hβS hnor.right)
     exact hΔnot (.mp (.mp (.mp (.orElim α β χ) h1) h2) (.ax (Finset.mem_toList.mpr hor)))
 
-private theorem ipcCanonical_truth {φ : Proposition ℕ}
-    {W : Finset (Finset (Proposition ℕ))}
-    (hW : ∀ Δ, Δ ∈ W ↔ IsSPrime (ipcSubforms φ) Δ)
-    (e : {Δ : Finset (Proposition ℕ) // Δ ∈ W} ≃ Fin W.card)
-    (M : FinPosetKripke W.card)
-    (hle : ∀ i j, M.leRel i j = decide ((e.symm i).val ⊆ (e.symm j).val))
-    (hval : ∀ i p, M.val i p = decide (.atom p ∈ (e.symm i).val)) :
-    ∀ ψ ∈ ipcSubforms φ, ∀ i : Fin W.card,
-      ipcKripkeForces M i ψ = true ↔ ψ ∈ (e.symm i).val := by
-  have hprime : ∀ i : Fin W.card, IsSPrime (ipcSubforms φ) (e.symm i).val := fun i =>
-    (hW _).mp (e.symm i).property
-  have hax : ∀ {i : Fin W.card} {θ}, θ ∈ (e.symm i).val →
-      IPCProvable (e.symm i).val.toList θ := fun h => .ax (Finset.mem_toList.mpr h)
-  intro ψ
-  induction ψ with
-  | atom p => exact fun _ i => by simp only [ipcKripkeForces, hval, decide_eq_true_eq]
-  | falsum => exact fun _ i => ⟨fun h => Bool.noConfusion h, fun h => ((hprime i).2.1 (hax h)).elim⟩
-  | and a b iha ihb =>
-    intro hab i
-    rcases mem_ipcSubforms_of_and hab with ⟨haS, hbS⟩
-    have hded := (hprime i).2.2.1
-    simp only [ipcKripkeForces, Bool.and_eq_true, iha haS i, ihb hbS i]
-    exact ⟨fun ⟨ha, hb⟩ => hded (.and a b) hab (.mp (.mp (.andIntro a b) (hax ha)) (hax hb)),
-      fun h => ⟨hded a haS (.mp (.andElimL a b) (hax h)),
-        hded b hbS (.mp (.andElimR a b) (hax h))⟩⟩
-  | or a b iha ihb =>
-    intro hab i
-    rcases mem_ipcSubforms_of_or hab with ⟨haS, hbS⟩
-    have hded := (hprime i).2.2.1
-    simp only [ipcKripkeForces, Bool.or_eq_true, iha haS i, ihb hbS i]
-    exact ⟨fun h => h.elim (fun ha => hded (.or a b) hab (.mp (.orIntroL a b) (hax ha)))
-        (fun hb => hded (.or a b) hab (.mp (.orIntroR a b) (hax hb))), (hprime i).2.2.2 a b⟩
-  | imp a b iha ihb =>
-    intro hab i
-    rcases mem_ipcSubforms_of_imp hab with ⟨haS, hbS⟩
-    rcases hprime i with ⟨hsubS, _, hded, _⟩
-    rw [ipcKripkeForces, decide_eq_true_eq]
-    constructor
-    · intro hfor
-      by_contra hnotmem
-      have hnotb : ¬ IPCProvable (insert a (e.symm i).val).toList b := fun hp =>
-        hnotmem (hded (.imp a b) hab ((ipc_deduction_iff _ a b).mp (ipc_weaken_insert hp)))
-      obtain ⟨Δ', hΔ'prime, hsub', hΔ'notb⟩ :=
-        exists_sPrime_avoiding (Finset.insert_subset haS hsubS) hnotb
-      let j : Fin W.card := e ⟨Δ', (hW Δ').mpr hΔ'prime⟩
-      have hle_ij : M.leRel i j = true := by
-        rw [hle, decide_eq_true_eq]
-        simpa only [j, Equiv.symm_apply_apply] using (Finset.subset_insert a _).trans hsub'
-      have hja : ipcKripkeForces M j a = true := by
-        rw [iha haS j]
-        simpa only [j, Equiv.symm_apply_apply] using hsub' (Finset.mem_insert_self a _)
-      have hjb := (ihb hbS j).mp (hfor j hle_ij hja)
-      simp only [j, Equiv.symm_apply_apply] at hjb
-      exact hΔ'notb (.ax (Finset.mem_toList.mpr hjb))
-    · intro hmem j hle_ij hja
-      rw [hle, decide_eq_true_eq] at hle_ij
-      exact (ihb hbS j).mpr
-        ((hprime j).2.2.1 b hbS (.mp (hax (hle_ij hmem)) (hax ((iha haS j).mp hja))))
-
-private theorem exists_nonSPrime_of_compound {φ : Proposition ℕ} (hnot : ¬ IPCProvable [] φ)
-    (hnotAtom : ∀ p, φ ≠ .atom p) (hnotFalsum : φ ≠ .falsum) :
-    ∃ T : Finset (Proposition ℕ), T ⊆ ipcSubforms φ ∧ ¬ IsSPrime (ipcSubforms φ) T := by
-  have hne : ∀ {x y : Proposition ℕ}, sizeOf x < sizeOf y → x ≠ y := fun h he =>
-    Nat.lt_irrefl _ (he ▸ h)
-  cases φ with
-  | atom p => exact (hnotAtom p rfl).elim
-  | falsum => exact (hnotFalsum rfl).elim
-  | and a b =>
-    refine ⟨{.and a b}, Finset.singleton_subset_iff.mpr (mem_ipcSubforms_self _), ?_⟩
-    rintro ⟨_, _, hded, _⟩
-    exact hne (by
-        simp only [Proposition.and.sizeOf_spec]
-        omega) <|
-      Finset.mem_singleton.mp <|
-      hded a (mem_ipcSubforms_of_and (mem_ipcSubforms_self (.and a b))).1
-        (.mp (.andElimL a b) (.ax (Finset.mem_toList.mpr (Finset.mem_singleton_self _))))
-  | or a b =>
-    refine ⟨{.or a b}, Finset.singleton_subset_iff.mpr (mem_ipcSubforms_self _), ?_⟩
-    rintro ⟨_, _, _, hdisj⟩
-    rcases hdisj a b (Finset.mem_singleton_self _) with h | h <;>
-      exact hne (by
-        simp only [Proposition.or.sizeOf_spec]
-        omega) (Finset.mem_singleton.mp h)
-  | imp a b =>
-    by_cases hab : a = b
-    · exact (hnot (hab ▸ (ipc_deduction_iff [] a a).mp (.ax List.mem_cons_self))).elim
-    · have ⟨haS, hbS⟩ := mem_ipcSubforms_of_imp (mem_ipcSubforms_self (.imp a b))
-      refine ⟨{a, .imp a b},
-        Finset.insert_subset haS (Finset.singleton_subset_iff.mpr (mem_ipcSubforms_self _)), ?_⟩
-      rintro ⟨_, _, hded, _⟩
-      have hbIn := hded b hbS (.mp
-        (.ax (Finset.mem_toList.mpr (Finset.mem_insert_of_mem (Finset.mem_singleton_self _))))
-        (.ax (Finset.mem_toList.mpr (Finset.mem_insert_self _ _))))
-      rcases Finset.mem_insert.mp hbIn with hba | hbe
-      · exact hab hba.symm
-      · exact hne (by
-          simp only [Proposition.imp.sizeOf_spec]
-          omega) (Finset.mem_singleton.mp hbe)
-
 /-- S. A. Kripke's soundness, completeness, and explicit bounded `< 2 ^ |ipcSubforms|`
 finite-poset-model property (1965, `iff`, exact locator not verified offline). -/
 theorem ipc_kripke_fmp_completeness_iff (φ : Proposition ℕ) :
     IPCProvable [] φ ↔
       ∀ (m : ℕ), 1 ≤ m → m < 2 ^ (ipcSubforms φ).card →
         ∀ (M : FinPosetKripke m) (w : Fin m), ipcKripkeForces M w φ = true := by
-  constructor
-  · intro h m _ _ M w
-    exact ipcKripkeForces_sound M w h fun _ hm => (List.not_mem_nil hm).elim
-  · intro hsem
-    by_contra hnot
-    classical
-    let Mfalse1 : FinPosetKripke 1 :=
-      { leRel := fun _ _ => true
-        val := fun _ _ => false
-        refl := fun _ => rfl
-        trans := fun _ _ _ _ _ => rfl
-        antisymm := fun u v _ _ => Fin.ext (by omega)
-        monotone_val := fun _ _ _ _ h => h }
-    have hbase : ∀ (hlt : 1 < 2 ^ (ipcSubforms φ).card),
-        ipcKripkeForces Mfalse1 0 φ = false → False := fun hlt hf =>
-      Bool.noConfusion (hf.symm.trans (hsem 1 le_rfl hlt Mfalse1 0))
-    have hnotAtom : ∀ p, φ ≠ .atom p := by
-      rintro p rfl
-      exact hbase (by simp [ipcSubforms]) rfl
-    have hnotFalsum : φ ≠ .falsum := by
-      rintro rfl
-      exact hbase (by decide) rfl
-    obtain ⟨T, hTS, hTnot⟩ := exists_nonSPrime_of_compound hnot hnotAtom hnotFalsum
-    let S := ipcSubforms φ
-    let W : Finset (Finset (Proposition ℕ)) := S.powerset.filter (IsSPrime S)
-    have hnotEmpty : ¬ IPCProvable (∅ : Finset (Proposition ℕ)).toList φ := by
-      simpa only [Finset.toList_empty] using hnot
-    obtain ⟨Δ₀, hΔ₀prime, _, hΔ₀not⟩ := exists_sPrime_avoiding (Finset.empty_subset S) hnotEmpty
-    have hΔ₀W : Δ₀ ∈ W := Finset.mem_filter.mpr ⟨Finset.mem_powerset.mpr hΔ₀prime.left, hΔ₀prime⟩
-    have hm_pos : 1 ≤ W.card := Finset.one_le_card.mpr ⟨Δ₀, hΔ₀W⟩
-    have hssub : W ⊂ S.powerset := (Finset.ssubset_iff_of_subset (Finset.filter_subset _ _)).mpr
-      ⟨T, Finset.mem_powerset.mpr hTS, fun hTW => hTnot (Finset.mem_filter.mp hTW).right⟩
-    have hm_lt : W.card < 2 ^ S.card :=
-      (Finset.card_lt_card hssub).trans_eq (Finset.card_powerset S)
-    let e : {Δ : Finset (Proposition ℕ) // Δ ∈ W} ≃ Fin W.card :=
-      Fintype.equivFinOfCardEq (Fintype.card_coe W)
-    let M : FinPosetKripke W.card :=
-      { leRel := fun i j => decide ((e.symm i).val ⊆ (e.symm j).val)
-        val := fun i p => decide (.atom p ∈ (e.symm i).val)
-        refl := fun _ => decide_eq_true (Finset.Subset.refl _)
-        trans := fun _ _ _ hij hjk =>
-          decide_eq_true ((of_decide_eq_true hij).trans (of_decide_eq_true hjk))
-        antisymm := fun _ _ hij hji => e.symm.injective
-          (Subtype.ext (Finset.Subset.antisymm (of_decide_eq_true hij) (of_decide_eq_true hji)))
-        monotone_val := fun _ _ _ hij hi =>
-          decide_eq_true ((of_decide_eq_true hij) (of_decide_eq_true hi)) }
-    have hWmem : ∀ Δ, Δ ∈ W ↔ IsSPrime S Δ := fun Δ =>
-      ⟨fun h => (Finset.mem_filter.mp h).right,
-        fun h => Finset.mem_filter.mpr ⟨Finset.mem_powerset.mpr h.left, h⟩⟩
-    have htruth := ipcCanonical_truth hWmem e M (fun _ _ => rfl) (fun _ _ => rfl)
-    let i₀ : Fin W.card := e ⟨Δ₀, hΔ₀W⟩
-    have hmem := (htruth φ (mem_ipcSubforms_self φ) i₀).mp (hsem W.card hm_pos hm_lt M i₀)
-    simp only [i₀, Equiv.symm_apply_apply] at hmem
-    exact hΔ₀not (.ax (Finset.mem_toList.mpr hmem))
+  refine ⟨fun h _ _ _ M w => ipcKripkeForces_sound M w h fun _ hm => (List.not_mem_nil hm).elim,
+    fun hsem => ?_⟩
+  by_contra hnot
+  classical
+  have hne : ∀ {x y : Proposition ℕ}, sizeOf x < sizeOf y → x ≠ y := fun h e =>
+    Nat.lt_irrefl _ (e ▸ h)
+  have hT : ∃ T ⊆ ipcSubforms φ, ¬ IsSPrime (ipcSubforms φ) T := by
+    cases φ with
+    | atom p =>
+      let M₁ : FinPosetKripke 1 :=
+        ⟨fun _ _ => true, fun _ _ => false, fun _ => rfl, fun _ _ _ _ _ => rfl,
+          fun u v _ _ => Subsingleton.elim u v, fun _ _ _ _ h => h⟩
+      exact Bool.noConfusion (hsem 1 le_rfl (by simp [ipcSubforms]) M₁ 0)
+    | falsum =>
+      exact ⟨{.falsum}, Finset.singleton_subset_iff.mpr (mem_ipcSubforms_self _),
+        fun h => h.2.1 (.ax (by simp))⟩
+    | and a b =>
+      refine ⟨{.and a b}, Finset.singleton_subset_iff.mpr (mem_ipcSubforms_self _), fun h => ?_⟩
+      exact hne (by grind [Proposition.and.sizeOf_spec]) <| Finset.mem_singleton.mp <|
+        h.2.2.1 a (mem_ipcSubforms_of_and (mem_ipcSubforms_self _)).1
+          (.mp (.andElimL a b) (.ax (by simp)))
+    | or a b =>
+      refine ⟨{.or a b}, Finset.singleton_subset_iff.mpr (mem_ipcSubforms_self _), fun h => ?_⟩
+      rcases h.2.2.2 a b (Finset.mem_singleton_self _) with h' | h' <;>
+        exact hne (by grind [Proposition.or.sizeOf_spec]) (Finset.mem_singleton.mp h')
+    | imp a b =>
+      by_cases hab : a = b
+      · exact (hnot (hab ▸ (ipc_deduction_iff [] a a).mp (.ax List.mem_cons_self))).elim
+      · have ⟨haS, hbS⟩ := mem_ipcSubforms_of_imp (mem_ipcSubforms_self (.imp a b))
+        refine ⟨{a, .imp a b},
+          Finset.insert_subset haS (Finset.singleton_subset_iff.mpr (mem_ipcSubforms_self _)),
+          fun h => ?_⟩
+        rcases Finset.mem_insert.mp
+          (h.2.2.1 b hbS (.mp (φ := a) (.ax (by simp)) (.ax (by simp)))) with hba | hbe
+        · exact hab hba.symm
+        · exact hne (by grind [Proposition.imp.sizeOf_spec]) (Finset.mem_singleton.mp hbe)
+  obtain ⟨T, hTS, hTnot⟩ := hT
+  let S := ipcSubforms φ
+  let W : Finset (Finset (Proposition ℕ)) := S.powerset.filter (IsSPrime S)
+  obtain ⟨Δ₀, hΔ₀prime, _, hΔ₀not⟩ :=
+    exists_sPrime_avoiding (Finset.empty_subset S) (by simpa only [Finset.toList_empty] using hnot)
+  have hΔ₀W : Δ₀ ∈ W := Finset.mem_filter.mpr ⟨Finset.mem_powerset.mpr hΔ₀prime.1, hΔ₀prime⟩
+  have hm_lt : W.card < 2 ^ S.card :=
+    (Finset.card_lt_card <| (Finset.ssubset_iff_of_subset (Finset.filter_subset _ _)).mpr
+      ⟨T, Finset.mem_powerset.mpr hTS, fun h => hTnot (Finset.mem_filter.mp h).2⟩).trans_eq
+      (Finset.card_powerset S)
+  let e := Fintype.equivFinOfCardEq (Fintype.card_coe W)
+  let M : FinPosetKripke W.card :=
+    ⟨fun i j => decide ((e.symm i).val ⊆ (e.symm j).val),
+     fun i p => decide (.atom p ∈ (e.symm i).val),
+     fun _ => decide_eq_true (Finset.Subset.refl _),
+     fun _ _ _ hij hjk => decide_eq_true ((of_decide_eq_true hij).trans (of_decide_eq_true hjk)),
+     fun _ _ hij hji => e.symm.injective <| Subtype.ext <|
+       Finset.Subset.antisymm (of_decide_eq_true hij) (of_decide_eq_true hji),
+     fun _ _ _ hij hi => decide_eq_true ((of_decide_eq_true hij) (of_decide_eq_true hi))⟩
+  have hprime : ∀ i, IsSPrime S (e.symm i).val :=
+    fun i => (Finset.mem_filter.mp (e.symm i).property).2
+  have hax : ∀ {i θ}, θ ∈ (e.symm i).val → IPCProvable (e.symm i).val.toList θ :=
+    fun h => .ax (Finset.mem_toList.mpr h)
+  have htruth : ∀ ψ ∈ S, ∀ i, ipcKripkeForces M i ψ = true ↔ ψ ∈ (e.symm i).val := by
+    intro ψ
+    induction ψ with
+    | atom _ => exact fun _ i => by simp only [M, ipcKripkeForces, decide_eq_true_eq]
+    | falsum => exact fun _ i => ⟨Bool.noConfusion, fun h => ((hprime i).2.1 (hax h)).elim⟩
+    | and a b iha ihb =>
+      intro hab i
+      rcases mem_ipcSubforms_of_and hab with ⟨haS, hbS⟩
+      simp only [ipcKripkeForces, Bool.and_eq_true, iha haS i, ihb hbS i]
+      exact ⟨fun ⟨ha, hb⟩ => (hprime i).2.2.1 _ hab (.mp (.mp (.andIntro a b) (hax ha)) (hax hb)),
+        fun h => ⟨(hprime i).2.2.1 a haS (.mp (.andElimL a b) (hax h)),
+          (hprime i).2.2.1 b hbS (.mp (.andElimR a b) (hax h))⟩⟩
+    | or a b iha ihb =>
+      intro hab i
+      rcases mem_ipcSubforms_of_or hab with ⟨haS, hbS⟩
+      simp only [ipcKripkeForces, Bool.or_eq_true, iha haS i, ihb hbS i]
+      exact ⟨fun h => h.elim (fun ha => (hprime i).2.2.1 _ hab (.mp (.orIntroL a b) (hax ha)))
+          (fun hb => (hprime i).2.2.1 _ hab (.mp (.orIntroR a b) (hax hb))), (hprime i).2.2.2 a b⟩
+    | imp a b iha ihb =>
+      intro hab i
+      rcases mem_ipcSubforms_of_imp hab with ⟨haS, hbS⟩
+      rcases hprime i with ⟨hsubS, _, hded, _⟩
+      rw [ipcKripkeForces, decide_eq_true_eq]
+      refine ⟨fun hfor => ?_, fun hmem j hle hja => (ihb hbS j).mpr <| (hprime j).2.2.1 b hbS
+        (.mp (hax ((of_decide_eq_true hle) hmem)) (hax ((iha haS j).mp hja)))⟩
+      by_contra hnotmem
+      have hnotb : ¬ IPCProvable (insert a (e.symm i).val).toList b := fun hp =>
+        hnotmem (hded (.imp a b) hab ((ipc_deduction_iff _ a b).mp (ipc_weaken_insert hp)))
+      obtain ⟨Δ', hΔ'prime, hsub', hΔ'notb⟩ :=
+        exists_sPrime_avoiding (Finset.insert_subset haS hsubS) hnotb
+      let j := e ⟨Δ', Finset.mem_filter.mpr ⟨Finset.mem_powerset.mpr hΔ'prime.1, hΔ'prime⟩⟩
+      have hj : (e.symm j).val = Δ' := congrArg Subtype.val (e.symm_apply_apply _)
+      exact hΔ'notb (.ax (Finset.mem_toList.mpr <| hj ▸ (ihb hbS j).mp <|
+        hfor j (decide_eq_true (hj ▸ (Finset.subset_insert a _).trans hsub'))
+          ((iha haS j).mpr (hj ▸ hsub' (Finset.mem_insert_self a _)))))
+  let i₀ := e ⟨Δ₀, hΔ₀W⟩
+  have hi₀ : (e.symm i₀).val = Δ₀ := congrArg Subtype.val (e.symm_apply_apply _)
+  exact hΔ₀not (.ax (Finset.mem_toList.mpr <| hi₀ ▸ (htruth φ (mem_ipcSubforms_self φ) i₀).mp
+    (hsem W.card (Finset.one_le_card.mpr ⟨Δ₀, hΔ₀W⟩) hm_lt M i₀)))
 
 /-! ### Computable decidability (`ipcDecideBool`, `instDecidableIPCProvableNil`) -/
 

@@ -20,7 +20,8 @@ import Mathlib.Data.Finset.Powerset
 Cross-submodule helpers privately imported by sibling modules under
 `CslibFrontier.Foundations.Logic.IntuitionisticHeytingGlivenkoKripkeAndModalS4`:
 
-1. Generic Hilbert deduction (`hilbert_deduct_of_elim`);
+1. Generic Hilbert deduction, single-hypothesis weakening, and hypothetical syllogism
+   (`hilbert_deduct_of_elim`, `hilbert_weaken_cons`, `hilbert_imp_trans`);
 2. Finite maximal-subset extension (`exists_maximal_subset`) and generic FMP root-gluing
    disjunction transfer (`disjunction_property_of_fmp`);
 3. Generic Kripke-clause validity of the intuitionistic Hilbert axiom schemes
@@ -69,6 +70,24 @@ theorem hilbert_deduct_of_elim {α : Type*} {imp : α → α → α} {Prov : Lis
       helim (P := fun χ => Prov (φ :: Γ) χ)
         (fun hm => hax (List.mem_cons_of_mem φ hm)) hmp (fun h0 => h0 _) h
     exact hmp hw (hax List.mem_cons_self)
+
+/-- Generic single-hypothesis context weakening from arbitrary-context weakening. -/
+theorem hilbert_weaken_cons {α : Type*} {P : List α → Prop}
+    (hweaken : ∀ {Γ Δ : List α}, (∀ θ ∈ Γ, θ ∈ Δ) → P Γ → P Δ)
+    {Γ : List α} {a : α} (h : P Γ) : P (a :: Γ) :=
+  hweaken (fun _ hm => List.mem_cons_of_mem a hm) h
+
+/-- Generic hypothetical syllogism from deduction, assumption, modus ponens, and weakening. -/
+theorem hilbert_imp_trans {α : Type*} {imp : α → α → α} {Prov : List α → α → Prop}
+    (hded : ∀ Γ φ ψ, Prov (φ :: Γ) ψ ↔ Prov Γ (imp φ ψ))
+    (hax : ∀ {Γ φ}, φ ∈ Γ → Prov Γ φ)
+    (hmp : ∀ {Γ φ ψ}, Prov Γ (imp φ ψ) → Prov Γ φ → Prov Γ ψ)
+    (hweaken : ∀ {Γ Δ : List α} {ψ : α}, (∀ θ ∈ Γ, θ ∈ Δ) → Prov Γ ψ → Prov Δ ψ)
+    {Γ : List α} {φ ψ χ : α} (h₁ : Prov Γ (imp φ ψ)) (h₂ : Prov Γ (imp ψ χ)) :
+    Prov Γ (imp φ χ) :=
+  (hded Γ φ χ).mp
+    (hmp (hilbert_weaken_cons hweaken h₂)
+      (hmp (hilbert_weaken_cons hweaken h₁) (hax List.mem_cons_self)))
 
 /-! ### 2. Finite maximal-subset extension and FMP disjunction transfer -/
 

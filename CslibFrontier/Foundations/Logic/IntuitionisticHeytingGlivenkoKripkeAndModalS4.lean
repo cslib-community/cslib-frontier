@@ -14,6 +14,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.Frege
 public import CslibFrontier.Logics.Propositional.Semantics
 
+import CslibFrontier.Foundations.Logic.IntuitionisticHeytingGlivenkoKripkeAndModalS4.Internal
 import Mathlib.Data.Finset.Max
 
 /-!
@@ -50,6 +51,7 @@ assert_not_exists TopologicalSpace
 namespace Cslib.Logic.IntuitionisticHeytingAndKripke
 
 open Cslib.Logic.PL
+open Cslib.Logic.IntuitionisticHeytingAndKripke.Internal
 
 universe u
 
@@ -305,27 +307,20 @@ theorem frege_boolean_completeness_iff (Γ : List (Proposition ℕ)) (φ : Propo
 
 /-! ### Glivenko's double-negation theorems and Gödel–Gentzen negative translation -/
 
-private theorem ipc_weaken_cons {Γ : List (Proposition ℕ)} {θ φ : Proposition ℕ}
-    (h : IPCProvable Γ φ) : IPCProvable (θ :: Γ) φ :=
-  ipc_weaken (fun _ hm => List.mem_cons_of_mem θ hm) h
-
 private theorem ipc_weaken_nil {Γ : List (Proposition ℕ)} {φ : Proposition ℕ}
     (h : IPCProvable [] φ) : IPCProvable Γ φ :=
   ipc_weaken (fun _ hm => (List.not_mem_nil hm).elim) h
 
-private theorem ipc_imp_trans {Γ : List (Proposition ℕ)} {φ ψ χ : Proposition ℕ}
-    (h₁ : IPCProvable Γ (.imp φ ψ)) (h₂ : IPCProvable Γ (.imp ψ χ)) :
-    IPCProvable Γ (.imp φ χ) :=
-  (ipc_deduction_iff Γ φ χ).mp
-    (.mp (ipc_weaken_cons h₂) (.mp (ipc_weaken_cons h₁) (.ax List.mem_cons_self)))
-
 private theorem ipc_dneg_intro {Γ : List (Proposition ℕ)} {φ : Proposition ℕ}
     (h : IPCProvable Γ φ) : IPCProvable Γ (ipcDneg φ) :=
-  (ipc_deduction_iff Γ φ.neg .falsum).mp (.mp (.ax List.mem_cons_self) (ipc_weaken_cons h))
+  (ipc_deduction_iff Γ φ.neg .falsum).mp
+    (.mp (.ax List.mem_cons_self) (hilbert_weaken_cons ipc_weaken h))
 
 private theorem ipc_contra {Γ : List (Proposition ℕ)} {φ ψ : Proposition ℕ}
     (h : IPCProvable Γ (.imp φ ψ)) : IPCProvable Γ (.imp ψ.neg φ.neg) :=
-  (ipc_deduction_iff Γ ψ.neg φ.neg).mp (ipc_imp_trans (ipc_weaken_cons h) (.ax List.mem_cons_self))
+  (ipc_deduction_iff Γ ψ.neg φ.neg).mp
+    (hilbert_imp_trans ipc_deduction_iff .ax .mp ipc_weaken (hilbert_weaken_cons ipc_weaken h)
+      (.ax List.mem_cons_self))
 
 private theorem ipc_tneg_elim {Γ : List (Proposition ℕ)} (φ : Proposition ℕ) :
     IPCProvable Γ (.imp (ipcDneg φ.neg) φ.neg) :=
@@ -344,18 +339,20 @@ private theorem ipc_dneg_mp {Γ : List (Proposition ℕ)} {φ ψ : Proposition �
   have hnimp : IPCProvable (ψ.neg :: Γ) (Proposition.imp φ ψ).neg := by
     apply (ipc_deduction_iff _ _ _).mp
     have hnφ : IPCProvable (Proposition.imp φ ψ :: ψ.neg :: Γ) φ.neg :=
-      ipc_imp_trans (.ax List.mem_cons_self) (.ax (List.mem_cons_of_mem _ List.mem_cons_self))
-    exact .mp (ipc_weaken_cons (ipc_weaken_cons hx)) hnφ
-  exact .mp (ipc_weaken_cons hf) hnimp
+      hilbert_imp_trans ipc_deduction_iff .ax .mp ipc_weaken
+        (.ax List.mem_cons_self) (.ax (List.mem_cons_of_mem _ List.mem_cons_self))
+    exact .mp (hilbert_weaken_cons ipc_weaken (hilbert_weaken_cons ipc_weaken hx)) hnφ
+  exact .mp (hilbert_weaken_cons ipc_weaken hf) hnimp
 
 private theorem ipc_dneg_dne (Γ : List (Proposition ℕ)) (φ : Proposition ℕ) :
     IPCProvable Γ (ipcDneg (.imp (ipcDneg φ) φ)) := by
   apply (ipc_deduction_iff Γ _ .falsum).mp
   have hnφ : IPCProvable ((Proposition.imp (ipcDneg φ) φ).neg :: Γ) φ.neg :=
-    ipc_imp_trans (.axK φ (ipcDneg φ)) (.ax List.mem_cons_self)
+    hilbert_imp_trans ipc_deduction_iff .ax .mp ipc_weaken
+      (.axK φ (ipcDneg φ)) (.ax List.mem_cons_self)
   have hdne : IPCProvable ((Proposition.imp (ipcDneg φ) φ).neg :: Γ) (.imp (ipcDneg φ) φ) :=
     (ipc_deduction_iff _ _ _).mp
-      (.mp (.exFalso φ) (.mp (.ax List.mem_cons_self) (ipc_weaken_cons hnφ)))
+      (.mp (.exFalso φ) (.mp (.ax List.mem_cons_self) (hilbert_weaken_cons ipc_weaken hnφ)))
   exact .mp (.ax List.mem_cons_self) hdne
 
 private theorem ipc_dneg_of_frege_ax {Γ : List (Proposition ℕ)} {φ : Proposition ℕ}
@@ -477,11 +474,11 @@ private theorem godelGentzenTrans_of_frege_ax {Γ : List (Proposition ℕ)} {φ 
     apply (ipc_deduction_iff _ _ _).mp
     exact .mp (.ax (φ := godelGentzenTrans (.or a b)) (by simp))
       (.mp (.mp (.andIntro _ _)
-        (ipc_imp_trans
+        (hilbert_imp_trans ipc_deduction_iff .ax .mp ipc_weaken
           (.ax (φ := .imp (godelGentzenTrans a) (godelGentzenTrans c))
             (by simp [godelGentzenTrans]))
           (.ax (φ := (godelGentzenTrans c).neg) (by simp))))
-        (ipc_imp_trans
+        (hilbert_imp_trans ipc_deduction_iff .ax .mp ipc_weaken
           (.ax (φ := .imp (godelGentzenTrans b) (godelGentzenTrans c))
             (by simp [godelGentzenTrans]))
           (.ax (φ := (godelGentzenTrans c).neg) (by simp))))

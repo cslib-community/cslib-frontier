@@ -7,10 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Logic.IntuitionisticHeytingGlivenkoKripkeAndModalS4.Kripke
+public import CslibFrontier.Foundations.Logic.IntuitionisticHeytingGlivenkoKripkeAndModalS4.IPC
 public import CslibFrontier.Init
 
 import CslibFrontier.Foundations.Logic.IntuitionisticHeytingGlivenkoKripkeAndModalS4.Internal
+import CslibFrontier.Foundations.Logic.IntuitionisticHeytingGlivenkoKripkeAndModalS4.Kripke
 import Mathlib.Data.Finset.Powerset
 
 /-!
@@ -319,8 +320,8 @@ private theorem s4Canonical_truth {φ : S4Form} {W : Finset (Finset S4Form)}
     by_cases ha : a ∈ (e.symm i).val
     · exact s4Ctx_closed hcons hab (.mp (.axK _ b a) (s4Ctx_mem (himp ha)))
     · exact s4Ctx_closed hcons hab ((s4_deduction_iff _ a b).mp
-        (.mp (s4_exFalso _ b) (.mp (s4_weaken (fun _ hm => List.mem_cons_of_mem a hm)
-          (s4Ctx_neg haS ha)) (.ax List.mem_cons_self))))
+        (.mp (s4_exFalso _ b) (.mp (hilbert_weaken_cons s4_weaken (s4Ctx_neg haS ha))
+          (.ax List.mem_cons_self))))
   | box a iha =>
     intro hbox i
     have haS :=

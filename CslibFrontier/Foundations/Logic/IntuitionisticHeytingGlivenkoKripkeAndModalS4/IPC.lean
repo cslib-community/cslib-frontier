@@ -176,22 +176,15 @@ private theorem ipc_imp_self (Γ : List (Proposition ℕ)) (φ : Proposition ℕ
     IPCProvable Γ (.imp φ φ) :=
   .mp (.mp (.axS φ (.imp φ φ) φ) (.axK φ (.imp φ φ))) (.axK φ φ)
 
-private theorem ipc_wk {Γ : List (Proposition ℕ)} {a θ : Proposition ℕ} (h : IPCProvable Γ θ) :
-    IPCProvable (a :: Γ) θ :=
-  ipc_weaken (fun _ hm => List.mem_cons_of_mem a hm) h
-
-private theorem ipc_imp_trans {Γ : List (Proposition ℕ)} {φ ψ χ : Proposition ℕ}
-    (h₁ : IPCProvable Γ (.imp φ ψ)) (h₂ : IPCProvable Γ (.imp ψ χ)) :
-    IPCProvable Γ (.imp φ χ) :=
-  (ipc_deduction_iff Γ φ χ).mp (.mp (ipc_wk h₂) (.mp (ipc_wk h₁) (.ax List.mem_cons_self)))
-
 /-- Provable bi-implication equivalence relation on `Proposition ℕ` over a context `Γ`. -/
 def ipcEquivSetoid (Γ : List (Proposition ℕ)) : Setoid (Proposition ℕ) where
   r φ ψ := IPCProvable Γ (.imp φ ψ) ∧ IPCProvable Γ (.imp ψ φ)
   iseqv :=
     { refl := fun φ => ⟨ipc_imp_self Γ φ, ipc_imp_self Γ φ⟩
       symm := fun h => ⟨h.right, h.left⟩
-      trans := fun h₁ h₂ => ⟨ipc_imp_trans h₁.left h₂.left, ipc_imp_trans h₂.right h₁.right⟩ }
+      trans := fun h₁ h₂ =>
+        ⟨hilbert_imp_trans ipc_deduction_iff .ax .mp ipc_weaken h₁.left h₂.left,
+         hilbert_imp_trans ipc_deduction_iff .ax .mp ipc_weaken h₂.right h₁.right⟩ }
 
 /-- Specification of the equivalence relation of `ipcEquivSetoid Γ`. -/
 theorem ipcEquivSetoid_r_iff (Γ : List (Proposition ℕ)) (φ ψ : Proposition ℕ) :
@@ -206,30 +199,35 @@ private theorem ipc_and_congr {Γ : List (Proposition ℕ)} {φ₁ φ₂ ψ₁ �
     (h₁ : IPCProvable Γ (.imp φ₁ φ₂)) (h₂ : IPCProvable Γ (.imp ψ₁ ψ₂)) :
     IPCProvable Γ (.imp (.and φ₁ ψ₁) (.and φ₂ ψ₂)) :=
   (ipc_deduction_iff _ _ _).mp
-    (.mp (.mp (.andIntro φ₂ ψ₂) (.mp (ipc_wk h₁) (.mp (.andElimL φ₁ ψ₁) (.ax List.mem_cons_self))))
-      (.mp (ipc_wk h₂) (.mp (.andElimR φ₁ ψ₁) (.ax List.mem_cons_self))))
+    (.mp (.mp (.andIntro φ₂ ψ₂)
+      (.mp (hilbert_weaken_cons ipc_weaken h₁) (.mp (.andElimL φ₁ ψ₁) (.ax List.mem_cons_self))))
+      (.mp (hilbert_weaken_cons ipc_weaken h₂) (.mp (.andElimR φ₁ ψ₁) (.ax List.mem_cons_self))))
 
 private theorem ipc_or_congr {Γ : List (Proposition ℕ)} {φ₁ φ₂ ψ₁ ψ₂ : Proposition ℕ}
     (h₁ : IPCProvable Γ (.imp φ₁ φ₂)) (h₂ : IPCProvable Γ (.imp ψ₁ ψ₂)) :
     IPCProvable Γ (.imp (.or φ₁ ψ₁) (.or φ₂ ψ₂)) :=
-  .mp (.mp (.orElim φ₁ ψ₁ (.or φ₂ ψ₂)) (ipc_imp_trans h₁ (.orIntroL φ₂ ψ₂)))
-    (ipc_imp_trans h₂ (.orIntroR φ₂ ψ₂))
+  .mp (.mp (.orElim φ₁ ψ₁ (.or φ₂ ψ₂))
+    (hilbert_imp_trans ipc_deduction_iff .ax .mp ipc_weaken h₁ (.orIntroL φ₂ ψ₂)))
+    (hilbert_imp_trans ipc_deduction_iff .ax .mp ipc_weaken h₂ (.orIntroR φ₂ ψ₂))
 
 private theorem ipc_imp_congr {Γ : List (Proposition ℕ)} {φ₁ φ₂ ψ₁ ψ₂ : Proposition ℕ}
     (h₁ : IPCProvable Γ (.imp φ₂ φ₁)) (h₂ : IPCProvable Γ (.imp ψ₁ ψ₂)) :
     IPCProvable Γ (.imp (.imp φ₁ ψ₁) (.imp φ₂ ψ₂)) :=
   (ipc_deduction_iff _ _ _).mp ((ipc_deduction_iff _ _ _).mp
-    (.mp (ipc_wk (ipc_wk h₂)) (.mp (.ax (List.mem_cons_of_mem _ List.mem_cons_self))
-      (.mp (ipc_wk (ipc_wk h₁)) (.ax List.mem_cons_self)))))
+    (.mp (hilbert_weaken_cons ipc_weaken (hilbert_weaken_cons ipc_weaken h₂))
+      (.mp (.ax (List.mem_cons_of_mem _ List.mem_cons_self))
+        (.mp (hilbert_weaken_cons ipc_weaken (hilbert_weaken_cons ipc_weaken h₁))
+          (.ax List.mem_cons_self)))))
 
 private theorem ipc_curry_iff {Γ : List (Proposition ℕ)} {φ ψ χ : Proposition ℕ} :
     IPCProvable Γ (.imp φ (.imp ψ χ)) ↔ IPCProvable Γ (.imp (.and φ ψ) χ) :=
   ⟨fun h => (ipc_deduction_iff _ _ _).mp
-      (.mp (.mp (ipc_wk h) (.mp (.andElimL φ ψ) (.ax List.mem_cons_self)))
+      (.mp (.mp (hilbert_weaken_cons ipc_weaken h) (.mp (.andElimL φ ψ) (.ax List.mem_cons_self)))
         (.mp (.andElimR φ ψ) (.ax List.mem_cons_self))),
    fun h => (ipc_deduction_iff _ _ _).mp ((ipc_deduction_iff _ _ _).mp
-      (.mp (ipc_wk (ipc_wk h)) (.mp (.mp (.andIntro φ ψ)
-        (.ax (List.mem_cons_of_mem _ List.mem_cons_self))) (.ax List.mem_cons_self))))⟩
+      (.mp (hilbert_weaken_cons ipc_weaken (hilbert_weaken_cons ipc_weaken h))
+        (.mp (.mp (.andIntro φ ψ) (.ax (List.mem_cons_of_mem _ List.mem_cons_self)))
+          (.ax List.mem_cons_self))))⟩
 
 private theorem quotient_ind₃ {s : Setoid (Proposition ℕ)}
     {motive : Quotient s → Quotient s → Quotient s → Prop}
@@ -241,30 +239,34 @@ instance instHeytingAlgebraLindenbaumIPC (Γ : List (Proposition ℕ)) :
     HeytingAlgebra (LindenbaumIPC Γ) where
   le := Quotient.lift₂ (fun φ ψ => IPCProvable Γ (.imp φ ψ)) (by
     intro _ _ _ _ ha hb
-    exact propext ⟨fun h => ipc_imp_trans ha.right (ipc_imp_trans h hb.left),
-      fun h => ipc_imp_trans ha.left (ipc_imp_trans h hb.right)⟩)
+    have tr : ∀ {a b c}, IPCProvable Γ (.imp a b) → IPCProvable Γ (.imp b c) →
+        IPCProvable Γ (.imp a c) := fun h₁ h₂ =>
+      hilbert_imp_trans ipc_deduction_iff .ax .mp ipc_weaken h₁ h₂
+    exact propext ⟨fun h => tr ha.right (tr h hb.left), fun h => tr ha.left (tr h hb.right)⟩)
   le_refl := by exact Quotient.ind (ipc_imp_self Γ)
-  le_trans := by exact quotient_ind₃ fun _ _ _ => ipc_imp_trans
+  le_trans := by
+    exact quotient_ind₃ fun _ _ _ => hilbert_imp_trans ipc_deduction_iff .ax .mp ipc_weaken
   le_antisymm := by exact Quotient.ind₂ fun _ _ h₁ h₂ => Quotient.sound ⟨h₁, h₂⟩
   sup := Quotient.map₂ Proposition.or (by
     intro _ _ ha _ _ hb
     exact ⟨ipc_or_congr ha.left hb.left, ipc_or_congr ha.right hb.right⟩)
-  le_sup_left := by exact Quotient.ind₂ .orIntroL
-  le_sup_right := by exact Quotient.ind₂ .orIntroR
+  le_sup_left := Quotient.ind₂ .orIntroL
+  le_sup_right := Quotient.ind₂ .orIntroR
   sup_le := by exact quotient_ind₃ fun φ ψ χ h₁ h₂ => .mp (.mp (.orElim φ ψ χ) h₁) h₂
   inf := Quotient.map₂ Proposition.and (by
     intro _ _ ha _ _ hb
     exact ⟨ipc_and_congr ha.left hb.left, ipc_and_congr ha.right hb.right⟩)
-  inf_le_left := by exact Quotient.ind₂ .andElimL
-  inf_le_right := by exact Quotient.ind₂ .andElimR
+  inf_le_left := Quotient.ind₂ .andElimL
+  inf_le_right := Quotient.ind₂ .andElimR
   le_inf := by
     exact quotient_ind₃ fun φ ψ χ h₁ h₂ => (ipc_deduction_iff _ _ _).mp
-      (.mp (.mp (.andIntro ψ χ) (.mp (ipc_wk h₁) (.ax List.mem_cons_self)))
-        (.mp (ipc_wk h₂) (.ax List.mem_cons_self)))
+      (.mp (.mp (.andIntro ψ χ)
+        (.mp (hilbert_weaken_cons ipc_weaken h₁) (.ax List.mem_cons_self)))
+        (.mp (hilbert_weaken_cons ipc_weaken h₂) (.ax List.mem_cons_self)))
   top := Quotient.mk (ipcEquivSetoid Γ) Proposition.verum
   le_top := by exact Quotient.ind fun φ => .mp (.axK Proposition.verum φ) (ipc_imp_self Γ .falsum)
   bot := Quotient.mk (ipcEquivSetoid Γ) Proposition.falsum
-  bot_le := by exact Quotient.ind .exFalso
+  bot_le := Quotient.ind .exFalso
   himp := Quotient.map₂ Proposition.imp (by
     intro _ _ ha _ _ hb
     exact ⟨ipc_imp_congr ha.right hb.left, ipc_imp_congr ha.left hb.right⟩)
@@ -273,7 +275,7 @@ instance instHeytingAlgebraLindenbaumIPC (Γ : List (Proposition ℕ)) :
     intro _ _ ha
     exact ⟨ipc_imp_congr ha.right (ipc_imp_self Γ .falsum),
       ipc_imp_congr ha.left (ipc_imp_self Γ .falsum)⟩)
-  himp_bot := by exact Quotient.ind fun _ => rfl
+  himp_bot := Quotient.ind fun _ => rfl
 
 /-- Order characterization of `LindenbaumIPC Γ`: `[φ] ≤ [ψ]` iff `Γ ⊢_IPC φ → ψ`. -/
 theorem lindenbaumIPC_mk_le_iff (Γ : List (Proposition ℕ)) (φ ψ : Proposition ℕ) :
