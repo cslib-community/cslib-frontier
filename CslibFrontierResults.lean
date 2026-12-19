@@ -45,6 +45,7 @@ import CslibFrontierResults.Entries.TermMatching
 import CslibFrontierResults.Entries.LocallyDecodable
 import CslibFrontierResults.Entries.ListDecodingCertificateBound
 import CslibFrontierResults.Entries.ReplicableDecisions
+import CslibFrontierResults.Entries.AdvancedEnc
 import CslibFrontierResults.Entries.ZPPNPCollapses
 import CslibFrontierResults.Entries.CombinatorialAuction
 import CslibFrontierResults.Entries.AFALanguageEquations
