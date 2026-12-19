@@ -28,9 +28,11 @@ import Mathlib.Tactic.Ring
 /-!
 # Extremal-Price Game Campaign, Greedy Exception Phases, and Unconditional Sign Recovery
 
-This module assembles the outer adaptive learning campaign of Section 7 and proves unconditional
-sign recovery and strongly polynomial query complexity for the recursive extremal-price game
-strategy of Sections 4–7 of [OpenAI2026StronglyPolynomialLP]:
+This module assembles the outer adaptive learning campaign of Section 7 and proves the
+designated-anchor sign-recovery component of Theorem 2 (Extremal prices, p. 6; Sections 4–7 of
+[OpenAI2026StronglyPolynomialLP]) together with its polynomial query bound. The paper's Theorem 2
+also guarantees a full price vector and bit time; fixed RAM program, instruction-count, and
+intermediate bit-size obligations remain tracked under #18393:
 
 1. Adaptive representative replacement bounds across all public skeletons (`Learning.Reset`).
 2. Greedy exception epochs, chronological interval ordering, contiguous good-trial segments,
@@ -69,8 +71,8 @@ Inside `Cslib.Algorithms.LinearProgramming.StronglyPolynomial.PriceGame`:
   fixed-share score budgets on contiguous good segments and majority correctness from per-round
   probe and charging guarantees.
 * `Campaign.guarantees`, `Campaign.recover_sign`:
-  unconditional correctness of `Campaign.referenceStrategy` against every history-dependent
-  designated-label oracle.
+  designated-anchor sign-recovery component of Theorem 2 (p. 6) against every history-dependent
+  designated-label oracle (the paper's Theorem 2 also guarantees a full price vector and bit time).
 * `Campaign.recursive_query_bound`, `Campaign.recursive_query_bound_machine`:
   fixed-degree polynomial worst-case query bounds `(inputSize N R) ^ 1510` and
   `2 ^ 1510 * (N + (R + 1).log2 + 1) ^ 1510`.
@@ -78,7 +80,7 @@ Inside `Cslib.Algorithms.LinearProgramming.StronglyPolynomial.PriceGame`:
 ## References
 
 * [OpenAI, *Strongly polynomial linear programming*][OpenAI2026StronglyPolynomialLP],
-  Sections 4–7 (Theorem 1.3 and Section 7)
+  Theorem 2 (Extremal prices, p. 6) and Sections 4–7
 * Adapted from `openai/math` at revision `d8a83e95f2784780115951f4e26343f0de305676`,
   modules `OAI.Optimization.LinearProgramming.PriceGame.{LearningReset,Phases,PhasesOrder}`,
   `OAI.Optimization.LinearProgramming.PriceGame.{PhasesSegment,PhasesTrace,PhasesIds}`, and
@@ -1403,8 +1405,10 @@ theorem guarantees {N R : ℕ} {anchor : Fin N} (hidden : Hidden N R anchor)
     rw [rootWeight_eq_skeleton_charge] at charge
     simpa only [resultOf_scores, rootSkeleton] using charge
 
-/-- The paper's source-level recursive algorithm succeeds on every admissible designated-label
-transcript. Its query count is stated separately from a simulation on a bit machine. -/
+/-- Designated-anchor sign-recovery component of Theorem 2 (Extremal prices, p. 6) of
+[OpenAI2026StronglyPolynomialLP]: the recursive algorithm succeeds on every admissible
+designated-label transcript. Its query count is stated separately from a bit-machine simulation;
+the paper's Theorem 2 also guarantees a full price vector and bit time. -/
 theorem recover_sign {N R : ℕ} {anchor : Fin N} (hidden : Hidden N R anchor)
     (hR : 0 < R) : Tree.Correct hidden (referenceStrategy R (rounds N R) anchor) :=
   correct_of_roundGuarantees hidden hR _ (guarantees hidden _)

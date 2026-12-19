@@ -19,9 +19,10 @@ import Mathlib.Tactic.Positivity
 /-!
 # Extremal-Price Game Model, Real-to-Integer Cost Rounding, and Restart Recovery
 
-This module formalizes the single-coordinate extremal-price query game (Theorem 1.3 / Section 2.3
-of [OpenAI2026StronglyPolynomialLP]), real-to-integer cost rounding with additive tolerance,
-rational bit-length bounds on scaled price queries, and the restartable learner–service simulator.
+This module formalizes the single-coordinate extremal-price query game (component of Theorem 2,
+Extremal prices, p. 6; Section 2.3 of [OpenAI2026StronglyPolynomialLP]), real-to-integer cost
+rounding with additive tolerance, rational bit-length bounds on scaled price queries, and the
+restartable learner–service simulator.
 
 ## Main definitions
 
@@ -65,7 +66,7 @@ rational bit-length bounds on scaled price queries, and the restartable learner�
 ## References
 
 * [OpenAI, *Strongly polynomial linear programming*][OpenAI2026StronglyPolynomialLP],
-  Sections 1–2 (Theorem 1.3 and Section 2.3)
+  Theorem 2 (Extremal prices, p. 6) and Section 2.3
 * Adapted from `openai/math` at revision `d8a83e95f2784780115951f4e26343f0de305676`,
   modules `OAI.Optimization.LinearProgramming.PriceGame.{Model,StatesRounding,StatesRestart}`,
   `OAI.Optimization.LinearProgramming.Recovery.Restart`, and
@@ -383,7 +384,8 @@ structure Query (N : ℕ) where
   /-- Designated coordinate whose extremal sign is queried. -/
   index : Fin N
 
-/-- Hidden discrete-cost instance for the extremal-price learning game (Theorem 1.3). -/
+/-- Hidden discrete-cost instance for the extremal-price learning game (component of Theorem 2,
+p. 6). -/
 structure Hidden (N R : ℕ) (anchor : Fin N) where
   /-- True hidden sign (`true` for primal, `false` for dual). -/
   positive : Bool

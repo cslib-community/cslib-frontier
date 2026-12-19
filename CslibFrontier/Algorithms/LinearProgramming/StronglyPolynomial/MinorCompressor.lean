@@ -20,11 +20,14 @@ import Mathlib.Tactic.Ring
 /-!
 # Computable Online Minor Compressor Unified onto Rational LLL
 
-This module completes the computable online minor-compression oracle of Section 3 of
-[OpenAI2026StronglyPolynomialLP], unified directly onto `Cslib.Algorithms.LatticeReduction.lll` via
+This module formalizes the computable online minor-compression oracle and its restart-test and
+common-extension component of Theorem 4 (Online compression, p. 16; Section 3 of
+[OpenAI2026StronglyPolynomialLP]), unified directly onto `Cslib.Algorithms.LatticeReduction.lll` via
 `CslibFrontier.Algorithms.LinearProgramming.StronglyPolynomial.RationalLLLBridge`, and discharges
 the `SubspaceRequestCorrect` contract required by
-`CslibFrontier.Algorithms.LinearProgramming.StronglyPolynomial.SubspaceDecision`:
+`CslibFrontier.Algorithms.LinearProgramming.StronglyPolynomial.SubspaceDecision`. The paper's
+Theorem 4 also guarantees per-request machine time and restart bounds; fixed RAM machine-time and
+intermediate bit-size obligations remain tracked under #18393:
 
 1. **Range reduction** (`powerSearch`, `normalizedMagnitude`): repeated-squaring range reduction
    for arbitrary positive rationals, paired with `mantissaGridNumerator` from
@@ -63,13 +66,15 @@ the `SubspaceRequestCorrect` contract required by
   request prefix extends to a dimension-bounded `ValidMinorAssignment`.
 * `Cslib.Algorithms.LinearProgramming.StronglyPolynomial.matrixMinorRequest_restartTest`,
   `Cslib.Algorithms.LinearProgramming.StronglyPolynomial.matrixMinorRequest_common_all`:
-  online restart and common-extension guarantees (Theorem 1.4).
+  online restart-test and common-extension component of Theorem 4 (p. 16; the paper's Theorem 4
+  also guarantees per-request machine time and restart bounds).
 * `Cslib.Algorithms.LinearProgramming.StronglyPolynomial.matrixMinorRequest_subspaceRequestCorrect`:
   discharges `SubspaceRequestCorrect D E (matrixMinorRequest D E fuel) (minorCostMagnitude n)`.
 
 ## References
 
-* [OpenAI, *Strongly polynomial linear programming*][OpenAI2026StronglyPolynomialLP], Section 3
+* [OpenAI, *Strongly polynomial linear programming*][OpenAI2026StronglyPolynomialLP],
+  Theorem 4 (Online compression, p. 16) and Section 3
 * Adapted from `openai/math` at revision `d8a83e95f2784780115951f4e26343f0de305676`,
   modules `OAI.Optimization.LinearProgramming.Compression.{ProxySeries,ProxyRange,ProxyOracle,
   RequestBasis,RequestIndex,RequestSize,RequestFamily,CommitProgram,AdaptiveRequests,
@@ -1212,8 +1217,10 @@ theorem matrixMinorRequest_restartTest {r s n : ℕ}
   · rfl
   · rfl
 
-/-- Theorem 1.4 (online minor compression): for every dissociated generator set `J`, a single
-dimension-bounded `ValidMinorAssignment` extends all accepted responses of `matrixMinorRequest`. -/
+/-- Common-extension component of Theorem 4 (Online compression, p. 16) of
+[OpenAI2026StronglyPolynomialLP]: for every dissociated generator set `J`, a single
+dimension-bounded `ValidMinorAssignment` extends all accepted responses of `matrixMinorRequest`.
+The paper's Theorem 4 also guarantees per-request machine time and restart bounds. -/
 theorem matrixMinorRequest_common_all {r s n : ℕ}
     (D : Matrix (Fin r) (Fin n) ℚ) (E : Matrix (Fin s) (Fin n) ℚ)
     (fuel : ℕ) (hd : r + s = n)

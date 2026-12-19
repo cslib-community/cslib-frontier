@@ -22,9 +22,9 @@ import Mathlib.Tactic.Positivity
 /-!
 # Calibrated Subspace Decision Procedure and Presentation Kernel Bridge
 
-This module formalizes Proposition 2.1 and the deterministic marked-coordinate subspace decision
-procedure of Section 2.3 of [OpenAI2026StronglyPolynomialLP], together with the complementary
-row-basis presentation bridge feeding directly into `solveLP` (`SupportRecovery`):
+This module formalizes Theorem 3 (Calibration, p. 10) and the deterministic marked-coordinate
+subspace decision procedure of Section 2.3 of [OpenAI2026StronglyPolynomialLP], together with the
+complementary row-basis presentation bridge feeding directly into `solveLP` (`SupportRecovery`):
 
 1. **Canonical minor keys and checked primal lookups** (`canonicalPrefixIndex`,
    `canonicalPrefixIndex_spec`, `prefixAssignment`, `dualPrefixAssignment`, `pairMinorLog`,
@@ -36,11 +36,11 @@ row-basis presentation bridge feeding directly into `solveLP` (`SupportRecovery`
    `MinorQuery.rekey`, `geometricLabel`): registers primal/dual circuits and rounded pivot frames
    against one global minor assignment and executes `fwLabel (1 - computeGramProjector tables) i`
    in at most `r * n` minor queries.
-3. **Proposition 2.1 and complementary subspace alternative** (`ValidNearLabel`, `circuitInstance`,
-   `complementary_rowSpan`, `rational_row_witness_iff_real`, `exists_winning_circuit_side`,
-   `geometricLabel_correct_assignment`, `geometricLabel_correct`): under `FourLogAccuracy`,
-   `geometricLabel` answers every near-extremal active coordinate with the exact rational winning
-   side.
+3. **Theorem 3 (Calibration, p. 10) and complementary subspace alternative** (`ValidNearLabel`,
+   `circuitInstance`, `complementary_rowSpan`, `rational_row_witness_iff_real`,
+   `exists_winning_circuit_side`, `geometricLabel_correct_assignment`, `geometricLabel_correct`):
+   under `FourLogAccuracy`, `geometricLabel` answers every near-extremal active coordinate with the
+   exact rational winning side.
 4. **Restartable generator service and dimension-only clocks** (`priceToMinor`, `atGenerators`,
    `generatorService`, `generatorService_recovers`, `priceLogMinorCalls`, `minorRestartBudget`,
    `minorCostMagnitude`, `subspaceQueryClock`, `subspaceMinorCallsPolynomial`,
@@ -84,7 +84,8 @@ row-basis presentation bridge feeding directly into `solveLP` (`SupportRecovery`
   `Cslib.Algorithms.LinearProgramming.StronglyPolynomial.computeGramProjector_eq`:
   magnitude preservation under column sorting and exactness of rational Gram-projector computation.
 * `Cslib.Algorithms.LinearProgramming.StronglyPolynomial.geometricLabel_correct_assignment`,
-  `Cslib.Algorithms.LinearProgramming.StronglyPolynomial.geometricLabel_correct`: Proposition 2.1.
+  `Cslib.Algorithms.LinearProgramming.StronglyPolynomial.geometricLabel_correct`:
+  Theorem 3 (Calibration, p. 10).
 * `Cslib.Algorithms.LinearProgramming.StronglyPolynomial.exists_winning_circuit_side`,
   `Cslib.Algorithms.LinearProgramming.StronglyPolynomial.generatorService_recovers`,
   `Cslib.Algorithms.LinearProgramming.StronglyPolynomial.subspaceDecisionRun_spec`,
@@ -98,7 +99,7 @@ row-basis presentation bridge feeding directly into `solveLP` (`SupportRecovery`
 ## References
 
 * [OpenAI, *Strongly polynomial linear programming*][OpenAI2026StronglyPolynomialLP],
-  Proposition 2.1 and Section 2.3
+  Theorem 3 (Calibration, p. 10) and Section 2.3
 * Adapted from `openai/math` at revision `d8a83e95f2784780115951f4e26343f0de305676`,
   modules `OAI.Optimization.LinearProgramming.Geometry.{MinorKeys,CanonicalMinorQuery}`,
   `OAI.Optimization.LinearProgramming.Geometry.{RegisteredCircuits,RegisteredPivot,GramAlgorithm}`,
@@ -515,7 +516,8 @@ theorem MinorQuery.bounded_rekey {κ ι α : Type*} (index : κ → Option ι) (
         simp only [rekey, hk, Bounded]
         exact fun q => ih _ (h q)
 
-/-- Proposition 2.1's designated-query algorithm routed to canonical nonzero pair minors. -/
+/-- Theorem 3 (Calibration, p. 10) designated-query algorithm routed to canonical nonzero pair
+minors. -/
 @[expose] def geometricLabel (D : Matrix (Fin r) (Fin n) ℚ) (E : Matrix (Fin s) (Fin n) ℚ)
     (t : Fin n → ℚ) (i : Fin n) : MinorQuery (NonzeroPairMinor D E) Bool :=
   MinorQuery.rekey (checkedPrimalMinor D E) (geometricMinorLabel D t i)
@@ -759,8 +761,9 @@ private theorem neg_rat_prices (t : Fin n → ℚ) :
     (fun j => (((-t) j : ℚ) : ℝ)) = -(fun j => (t j : ℝ)) := by
   ext j; simp
 
-/-- **Proposition 2.1 (assignment form)**: under any global 4-term accurate minor assignment `f`,
-`geometricLabel` returns the winning sign on every active near-extremal coordinate. -/
+/-- **Theorem 3 (Calibration, p. 10 — assignment form)**: under any global 4-term accurate minor
+assignment `f`, `geometricLabel` returns the winning sign on every active near-extremal
+coordinate. -/
 theorem geometricLabel_correct_assignment
     (D : Matrix (Fin r) (Fin n) ℚ) (E : Matrix (Fin s) (Fin n) ℚ)
     (hD : LinearIndependent ℚ D.row) (hE : LinearIndependent ℚ E.row)
@@ -808,8 +811,9 @@ theorem geometricLabel_correct_assignment
   exact ⟨fun hi hnear => H.1 ⟨hi, hnear⟩,
     fun hi hnear => H.2 ⟨hi, by simpa [t, sub_eq_add_neg] using hnear⟩⟩
 
-/-- **Proposition 2.1 (completed-run form)**: any completed minor-query run whose transcript is
-extended by a 4-term accurate assignment `f` satisfies `ValidNearLabel` on both sides. -/
+/-- **Theorem 3 (Calibration, p. 10 — completed-run form)**: any completed minor-query run whose
+transcript is extended by a 4-term accurate assignment `f` satisfies `ValidNearLabel` on both
+sides. -/
 theorem geometricLabel_correct
     (D : Matrix (Fin r) (Fin n) ℚ) (E : Matrix (Fin s) (Fin n) ℚ)
     (hD : LinearIndependent ℚ D.row) (hE : LinearIndependent ℚ E.row)

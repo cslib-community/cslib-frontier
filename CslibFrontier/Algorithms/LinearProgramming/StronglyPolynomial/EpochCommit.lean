@@ -24,12 +24,13 @@ import Mathlib.Tactic.Ring
 /-!
 # Online Epoch Generator Commitments and Dimension-Polynomial Bit Budgets
 
-This module formalizes the online commitment and fiber-extension half of Theorem 1.4 (Section 3.3
-of [OpenAI2026StronglyPolynomialLP]): at the start of every restart epoch, before any future minor
-requests are known, sign-preserving lattice rounding (`exists_bounded_sign_representative`) fixes
-a bounded rational commitment `γ : J → ℚ` on the current dissociated generator set `J` whose bit
-length is bounded by a fixed dimension-only polynomial `onlineMinorBitPolynomial` and which
-simultaneously extends across every accepted online request to a global 4-term clipped assignment.
+This module formalizes the online commitment and fiber-extension component of Theorem 4
+(Online compression, p. 16; Section 3.3 of [OpenAI2026StronglyPolynomialLP]): at the start of every
+restart epoch, before any future minor requests are known, sign-preserving lattice rounding
+(`exists_bounded_sign_representative`) fixes a bounded rational commitment `γ : J → ℚ` on the
+current dissociated generator set `J` whose bit length is bounded by a fixed dimension-only
+polynomial `onlineMinorBitPolynomial` and which simultaneously extends across every accepted online
+request to a global 4-term clipped assignment.
 
 1. **Affine sign commitment** (`commitHeight`, `normalizeCommit`,
    `exists_bounded_affine_representative`, `projection_tests_of_requestSigns`,
@@ -76,7 +77,8 @@ simultaneously extends across every accepted online request to a global 4-term c
 
 ## References
 
-* [OpenAI, *Strongly polynomial linear programming*][OpenAI2026StronglyPolynomialLP], Section 3.3
+* [OpenAI, *Strongly polynomial linear programming*][OpenAI2026StronglyPolynomialLP],
+  Theorem 4 (Online compression, p. 16) and Section 3.3
 * Adapted from `openai/math` at revision `d8a83e95f2784780115951f4e26343f0de305676`,
   modules `OAI.Optimization.LinearProgramming.Compression.{Commit,CommitCap,BitBudget,Epoch}`
 -/

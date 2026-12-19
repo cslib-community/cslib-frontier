@@ -24,12 +24,14 @@ into computable query-bounded rational linear programming feasibility and two-ca
 solvers with fixed dimension-only polynomial minor-query bounds:
 
 1. **Computable LLL-backed online minor compression** (`MinorCompressor.matrixMinorRequest`,
-   Theorem 1.4), unified onto `Cslib.Algorithms.LatticeReduction.lll`.
+   common-extension and restart-test component of Theorem 4, Online compression, p. 16), unified
+   onto `Cslib.Algorithms.LatticeReduction.lll`.
 2. **Recursive extremal-price sign recovery** (`PriceGame.Campaign.referenceStrategy`,
-   Theorem 1.3), achieving worst-case query height `(n + R.size + 1) ^ 1510`.
+   designated-anchor sign-recovery component of Theorem 2, Extremal prices, p. 6), achieving
+   worst-case query height `(n + R.size + 1) ^ 1510`.
 3. **Restartable calibrated subspace decision, `(m + 1)`-query witness recovery, and two-call
    primal–dual optimization** (`SubspaceDecision`, `SupportRecovery.solveLP`,
-   `PrimalDual.finish`, Proposition 2.1 and Section 2).
+   `PrimalDual.finish`, Theorem 3, Calibration, p. 10, and Section 2).
 
 ## Main Definitions and Results
 
@@ -56,17 +58,22 @@ solvers with fixed dimension-only polynomial minor-query bounds:
 ## Scope Note
 
 This development formalizes the mathematical and query-bounded algorithmic engines of Sections
-2–7 of [OpenAI2026StronglyPolynomialLP] (Theorem 1.3, Theorem 1.4, Proposition 2.1, exact
-`(m + 1)`-subspace-query rational LP feasibility, and computable two-feasibility-call optimization
-assembly). Constructing a fixed executable `RAM.Program` satisfying
-`StronglyPolynomialFeasibility` and `StronglyPolynomialOptimization` (Theorem 1.1 and
-Corollary 1.2 — including fixed-program compilation, polynomial instruction-count bounds, and
-intermediate-rational bit-size bounds with calibrated range-reduction fuel in `matrixMinorRequest`)
-remains open under #18393.
+2–7 of [OpenAI2026StronglyPolynomialLP]: the designated-anchor sign-recovery component of
+Theorem 2 (Extremal prices, p. 6; the paper also guarantees a full price vector and bit time),
+Theorem 3 (Calibration, p. 10), the common-extension and restart-test component of Theorem 4
+(Online compression, p. 16; the paper also guarantees per-request machine time and restart bounds),
+exact `(m + 1)`-subspace-query rational LP feasibility, and computable two-feasibility-call
+optimization assembly. Constructing a fixed executable `RAM.Program` satisfying
+`StronglyPolynomialFeasibility` and `StronglyPolynomialOptimization` for Theorem 1 (LP, p. 1 —
+including fixed-program compilation, polynomial instruction-count bounds, and intermediate-rational
+bit-size bounds with calibrated range-reduction fuel in `matrixMinorRequest`) remains open under
+#18393.
 
 ## References
 
-- [OpenAI2026StronglyPolynomialLP]
+- [OpenAI, *Strongly polynomial linear programming*][OpenAI2026StronglyPolynomialLP],
+  Theorem 1 (LP, p. 1), Theorem 2 (Extremal prices, p. 6), Theorem 3 (Calibration, p. 10), and
+  Theorem 4 (Online compression, p. 16)
 -/
 
 public section
@@ -122,9 +129,10 @@ using the computable LLL-backed minor compressor and `subspaceLearner`. -/
     (D : Matrix (Fin r) (Fin n) ℚ) (E : Matrix (Fin s) (Fin n) ℚ) (anchor : Fin n) : Bool :=
   subspaceDecision D E (matrixMinorRequest D E 0) (subspaceQueryClock n) (subspaceLearner anchor)
 
-/-- **Proposition 2.1 (unconditional calibrated subspace decision)**: on full-row-rank orthogonal
-complementary rational matrices `(D, E)` with `r + s = n`, `stronglyPolySubspaceDecision` decides
-whether `span ℚ (Set.range D.row)` contains a nonnegative vector strictly positive at `anchor`. -/
+/-- **Calibrated subspace decision (combining Theorem 2, p. 6, Theorem 3, p. 10, and Theorem 4,
+p. 16)**: on full-row-rank orthogonal complementary rational matrices `(D, E)` with `r + s = n`,
+`stronglyPolySubspaceDecision` decides whether `span ℚ (Set.range D.row)` contains a nonnegative
+vector strictly positive at `anchor`. -/
 theorem stronglyPolySubspaceDecision_correct {r s n : ℕ}
     (D : Matrix (Fin r) (Fin n) ℚ) (E : Matrix (Fin s) (Fin n) ℚ)
     (hD : LinearIndependent ℚ D.row) (hE : LinearIndependent ℚ E.row) (hDE : D * Eᵀ = 0)
