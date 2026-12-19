@@ -238,7 +238,7 @@ private theorem innerDeletionPassSet_spec (sb : HardKeyValSeed U V n × Finset (
   rw [innerProbedPair, innerOpsB_eq_candidate ht₀ sb hB] at hmask
   rw [innerOpsB_eq_candidate ht₀ sb hB]
   obtain ⟨hpass_D, hq_D⟩ := passesDeletionTest_and_queryOutAt_eq hcorr hlen_b ht₀ hvh_b
-    hB (card_deletedSet sb.1 ht₀) (hBK.mono_right (segDeletedKeys_subset_activeKeys sb.1 ht₀))
+    hB (card_deletedSet sb.1 ht₀)
     (fun u hu => by
       rw [congrFun hst₀ u, ite_eq_left (segDeletedKeys_subset_activeKeys sb.1 ht₀ hu)])
     hmask
@@ -591,7 +591,7 @@ private theorem prob_innerPool_eq_le (hm_n : 2 * m ≤ n) {g P : ℕ} (hg : g < 
       exact Finset.disjoint_sdiff)
   rw [PMF.sum_map_mul, PMF.sum_map_mul] at hsep_len
   have hent_lo :=
-    logb_prob_add_logb_innerPool_le_conditionalEntropy (by omega) hV (by omega) ctx W hW0
+    logb_prob_add_logb_innerPool_le_conditionalEntropy (by omega) hV ctx W hW0
   have hcomp := conditionalEntropy_map_le_expected_length_of_prefix_imp p (innerObs t₀ m ht₀)
     (innerTgt t₀ m ht₀) (innerPoolMsg D_det t₀ m ht₀ enc_sep sep)
     fun sb₁ h₁ sb₂ h₂ => innerPoolMsg_prefix_imp_target ht₀ hcorr hpf_sep hsep_corr
