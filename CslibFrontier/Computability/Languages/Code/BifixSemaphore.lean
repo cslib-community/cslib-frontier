@@ -69,7 +69,8 @@ theorem IsSInfix.isLeftSemaphore_of_isMaximalSuffixCode (hsi : IsSInfix K)
 
 /-- **[JurgensenKonstantinidis1997, Theorem 10.3(k)]** A maximal bifix code that is an infix
 code is a right semaphore code and an s-infix code, or a left semaphore code and a p-infix
-code. -/
+code. The source fixes a finite alphabet with more than one letter; this statement holds over any
+alphabet `α` (over an empty alphabet only the empty language qualifies). -/
 theorem IsMaximalBifixCode.isRightSemaphore_or_isLeftSemaphore (h : IsMaximalBifixCode K)
     (hi : IsInfixFree K) :
     (IsRightSemaphore K ∧ IsSInfix K) ∨ (IsLeftSemaphore K ∧ IsPInfix K) := by
