@@ -8,10 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.PAKE.CPace.Framing
-public import CslibFrontier.Foundations.Algebra.Module.ZModPrimeOrder
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Algebra.Module.Defs
+import CslibFrontier.Crypto.Computational.UnitSampling
+import CslibFrontier.Foundations.Algebra.Module.ZModPrimeOrder
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.UniformRelabel
 
@@ -54,8 +55,9 @@ prime-order `ZMod q`-module `G`, directly aligned with `CslibFrontier.Crypto.Pro
 
 * `Cslib.Crypto.Protocols.PAKE.WPA3SAE.sortedMacPair_comm`,
   `Cslib.Crypto.Protocols.PAKE.WPA3SAE.derivePWE_comm`,
-  `Cslib.Crypto.Protocols.PAKE.WPA3SAE.derivePWEH2E_ne_zero_iff`: MAC-order symmetry of both PWE
-  derivation modes and non-degeneracy preservation of H2E.
+  `Cslib.Crypto.Protocols.PAKE.WPA3SAE.derivePWEH2E_ne_zero_iff`,
+  `Cslib.Crypto.Protocols.PAKE.WPA3SAE.derivePWEH2E_mac_ratio`: MAC-order symmetry of both PWE
+  derivation modes, non-degeneracy preservation of H2E, and cross-MAC H2E unit-ratio relation.
 * `Cslib.Crypto.Protocols.PAKE.WPA3SAE.deriveSharedGroup_commitFull`,
   `Cslib.Crypto.Protocols.PAKE.WPA3SAE.deriveSharedGroup_commit`,
   `Cslib.Crypto.Protocols.PAKE.WPA3SAE.deriveSharedGroup_comm`,
@@ -70,10 +72,11 @@ prime-order `ZMod q`-module `G`, directly aligned with `CslibFrontier.Crypto.Pro
   `Cslib.Crypto.Protocols.PAKE.WPA3SAE.commitFullLaw_eq_of_ne_zero`,
   `Cslib.Crypto.Protocols.PAKE.WPA3SAE.passiveCommitFullLaw_eq_of_ne_zero`: exact uniformity and
   unconditional password hiding of Dragonfly commits over `ZMod q × ZMod q`.
-* `Cslib.Crypto.Protocols.PAKE.WPA3SAE.closeTo_units_uniform_zmod`,
-  `Cslib.Crypto.Protocols.PAKE.WPA3SAE.closeTo_commitUnitLaw_commitFullLaw`,
+* `Cslib.Crypto.Protocols.PAKE.WPA3SAE.closeTo_commitUnitLaw_commitFullLaw`,
+  `Cslib.Crypto.Protocols.PAKE.WPA3SAE.closeTo_passiveCommitUnitLaw_passiveCommitFullLaw`,
   `Cslib.Crypto.Protocols.PAKE.WPA3SAE.closeTo_passiveCommitUnitLaw_of_ne_zero`: sharp statistical
-  distance `1 / q` per unit scalar and `≤ 8 / q` passive unit-commit password hiding.
+  distance `≤ 2 / q` per unit commit, `≤ 4 / q` per passive pair, and `≤ 8 / q` passive
+  unit-commit password hiding (via `Cslib.Crypto.closeTo_uniformOfFintype_zmod_units`).
 
 ## References
 
@@ -293,15 +296,6 @@ theorem commitFull_eq_of_publicShare (pwe : G) (a m : ZMod q) :
   simp only [commitFull, CommitMsg.mk.injEq, true_and, add_smul]
   abel
 
-/-- Basic peer commit validity: nonzero scalar and non-identity element. -/
-def validCommit (msg : CommitMsg q G) : Prop :=
-  msg.scalar ≠ 0 ∧ msg.element ≠ 0
-
-/-- Strict RFC 7664 §3.3 peer commit validity: `1 < scalar < q` (`scalar ≠ 0 ∧ scalar ≠ 1`) and
-non-identity element `element ≠ 0`. -/
-def validCommitStrict (msg : CommitMsg q G) : Prop :=
-  msg.scalar ≠ 0 ∧ msg.scalar ≠ 1 ∧ msg.element ≠ 0
-
 /-- Dragonfly shared-secret group element computation (RFC 7664 §3.3):
 `K = rand • (peer.element + peer.scalar • pwe)`. -/
 def deriveSharedGroup (pwe : G) (ownRand : ZMod q) (peer : CommitMsg q G) : G :=
@@ -342,7 +336,9 @@ therefore produces the exact same derived shared secret `K` for every `ownRand`.
 
 /-- Validated group-level Dragonfly commit processing (RFC 7664 §3.3): aborts with `none` on
 reflection (`peer = commit pwe ownSec`), invalid peer scalar/element (`scalar = 0 ∨ element = 0`),
-or neutral shared secret `K = 0`; otherwise returns `some K`. -/
+or neutral shared secret `K = 0`; otherwise returns `some K`. (Note: RFC 7664 §3.3 additionally
+requires `1 < scalar < q`, i.e., `scalar ≠ 1`; this group-level guard checks `scalar ≠ 0` and
+leaves the `scalar ≠ 1` check outside the group-level guard.) -/
 def processCommitGroup [DecidableEq G] (pwe : G) (ownSec : CommitSecrets q)
     (peer : CommitMsg q G) : Option G :=
   if peer = commit pwe ownSec ∨ peer.scalar = 0 ∨ peer.element = 0 then
@@ -444,7 +440,7 @@ theorem passiveCommitFullLaw_swap [NeZero q] (pwe : G) :
 
 /-- Bijection `(rand, mask) ↦ commitFull pwe rand mask` from `ZMod q × ZMod q` to `CommitMsg q G`
 in any prime-order group `G` (`Fintype.card G = q`, `pwe ≠ 0`). -/
-noncomputable def commitFullEquiv [Fact q.Prime] [Fintype G]
+private noncomputable def commitFullEquiv [Fact q.Prime] [Fintype G]
     (hcard : Fintype.card G = q) {pwe : G} (hpwe : pwe ≠ 0) :
     (ZMod q × ZMod q) ≃ CommitMsg q G :=
   let eG : ZMod q ≃ G :=
@@ -493,33 +489,6 @@ theorem passiveCommitFullLaw_eq_of_ne_zero [Fact q.Prime] [Fintype G]
     passiveCommitFullLaw q pwe₁ = passiveCommitFullLaw q pwe₂ := by
   simp only [passiveCommitFullLaw, commitFullLaw_eq_of_ne_zero q hcard h₁ h₂]
 
-/-- **Sharp `1 / q` Statistical Distance between Unit and Full `ZMod q` Sampling:** for prime `q`,
-sampling a uniform unit `u ← U((ZMod q)ˣ)` and viewing it in `ZMod q` has statistical distance at
-most `1 / q` from `PMF.uniformOfFintype (ZMod q)`. -/
-theorem closeTo_units_uniform_zmod [Fact q.Prime] :
-    CloseTo ((PMF.uniformOfFintype (ZMod q)ˣ).map Units.val)
-      (PMF.uniformOfFintype (ZMod q)) (q : ℝ≥0∞)⁻¹ := by
-  have hcardU : Fintype.card (ZMod q)ˣ = q - 1 := by
-    rw [ZMod.card_units_eq_totient, Nat.totient_prime Fact.out]
-  have hle : ∀ a : ZMod q, a ∉ ({0} : Set (ZMod q)) →
-      (PMF.uniformOfFintype (ZMod q)) a ≤
-        ((PMF.uniformOfFintype (ZMod q)ˣ).map Units.val) a := by
-    intro a ha
-    have ha0 : a ≠ 0 := ha
-    let u : (ZMod q)ˣ := Units.mk0 a ha0
-    have hmap : ((PMF.uniformOfFintype (ZMod q)ˣ).map Units.val) a =
-        ((Fintype.card (ZMod q)ˣ : ℝ≥0∞))⁻¹ := by
-      rw [PMF.map_apply, tsum_eq_single u]
-      · simp [u, PMF.uniformOfFintype_apply]
-      · intro v hv
-        have : a ≠ v.val := fun h => hv (Units.ext h.symm)
-        simp [this]
-    rw [hmap, PMF.uniformOfFintype_apply, ZMod.card, hcardU]
-    exact ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr (Nat.sub_le q 1))
-  have hmeas : (PMF.uniformOfFintype (ZMod q)).toOuterMeasure {0} = (q : ℝ≥0∞)⁻¹ := by
-    simp [PMF.uniformOfFintype_apply, ZMod.card]
-  exact (hmeas ▸ CloseTo.of_le_off_event ({0} : Set (ZMod q)) hle).symm
-
 /-- **Unit-to-Full Single-Commit Distance (`≤ 2 / q`):** sampling `(rand, mask)` uniformly from
 `(ZMod q)ˣ × (ZMod q)ˣ` is within statistical distance `2 / q` of `commitFullLaw q pwe`. -/
 theorem closeTo_commitUnitLaw_commitFullLaw [Fact q.Prime] (pwe : G) :
@@ -529,8 +498,8 @@ theorem closeTo_commitUnitLaw_commitFullLaw [Fact q.Prime] (pwe : G) :
         ((PMF.uniformOfFintype (ZMod q)ˣ).map Units.val).map fun m => commitFull pwe r m := by
     simp only [commitUnitLaw, commit, PMF.bind_map, PMF.map_comp, Function.comp_def]
   rw [h1, commitFullLaw]
-  have hstep := CloseTo.bind (closeTo_units_uniform_zmod q)
-    (fun r _ => (closeTo_units_uniform_zmod q).map (commitFull pwe r))
+  have hu := (closeTo_uniformOfFintype_zmod_units q).symm
+  have hstep := CloseTo.bind hu (fun r _ => hu.map (commitFull pwe r))
   simpa only [two_mul] using hstep
 
 /-- **Unit-to-Full Passive Commit Pair Distance (`≤ 4 / q`):** a two-message passive unit-sampled
