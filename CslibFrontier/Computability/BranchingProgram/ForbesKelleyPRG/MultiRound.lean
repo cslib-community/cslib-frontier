@@ -319,10 +319,12 @@ private theorem abs_sum_pmf_sub_expect_bitVal_le_one {α : Type*} [Fintype α] [
     (G : PMF α) (f : α → Bool) :
     |∑ a, (G a).toReal * bitVal ℝ (f a) - 𝔼 a, bitVal ℝ (f a)| ≤ 1 := by
   have h1 : 0 ≤ ∑ a, (G a).toReal * bitVal ℝ (f a) :=
-    sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg (bitVal_nonneg _)
-  have h1' := Probability.PMF.sum_mul_le G (fun a => bitVal ℝ (f a)) 1 fun _ => bitVal_le_one _
-  have h2 : 0 ≤ 𝔼 a, bitVal ℝ (f a) := expect_nonneg fun _ _ => bitVal_nonneg _
-  have h2' := expect_le univ_nonempty fun a _ => bitVal_le_one (f a)
+    sum_nonneg fun a _ => mul_nonneg ENNReal.toReal_nonneg (by cases f a <;> norm_num)
+  have h1' := Probability.PMF.sum_mul_le G (fun a => bitVal ℝ (f a)) 1
+    fun a => by cases f a <;> norm_num
+  have h2 : 0 ≤ 𝔼 a, bitVal ℝ (f a) := expect_nonneg fun a _ => by cases f a <;> norm_num
+  have h2' : (𝔼 a, bitVal ℝ (f a)) ≤ 1 :=
+    expect_le univ_nonempty fun a _ => by cases f a <;> norm_num
   rw [abs_le]
   constructor <;> linarith
 
@@ -485,12 +487,6 @@ theorem isKWiseIndependent_polyKWiseGen {F : Type*} [Field F] {b : ℕ}
   exact (hkey.comp_surjective_addMonoidHom proj
     fun y => ⟨bits.symm fun _ => y, by simp [proj]⟩).isKWiseIndependent_map
 
-private def snocInitEquiv {α : Type*} (r : ℕ) : (Fin (r + 1) → α) ≃ (Fin r → α) × α where
-  toFun f := (Fin.init f, f (Fin.last r))
-  invFun p := Fin.snoc p.1 p.2
-  left_inv f := Fin.snoc_init_self f
-  right_inv p := by ext <;> simp
-
 private theorem piPMF_eq_uniformOfFintype_map {α β : Type*} [Fintype α] [Nonempty α]
     (t : ℕ) (g : α → β) :
     (PMF.uniformOfFintype (Fin t → α)).map (fun s r => g (s r)) =
@@ -508,11 +504,12 @@ private theorem piPMF_eq_uniformOfFintype_map {α β : Type*} [Fintype α] [None
   | succ r ih =>
     rw [piPMF, show Fin.init (fun _ : Fin (r + 1) => (PMF.uniformOfFintype α).map g) =
       fun _ => (PMF.uniformOfFintype α).map g from rfl, ← ih]
-    relabel_uniform (snocInitEquiv r) with s
+    relabel_uniform ((Fin.snocEquiv (fun _ : Fin (r + 1) => α)).symm.trans (Equiv.prodComm _ _))
+      with s
     ext q
     induction q using Fin.lastCases with
-    | last => simp [snocInitEquiv, Fin.snoc_last]
-    | cast j => simp [snocInitEquiv, Fin.snoc_castSucc, Fin.init]
+    | last => simp [Fin.snoc_last]
+    | cast j => simp [Fin.snoc_castSucc, Fin.init]
 
 /-- Seeded Forbes–Kelley restriction composition of any base/mask generator `gK` and shift
 generator `gX` over `t` rounds, unpacking `sK` base bits followed by `t` round blocks of

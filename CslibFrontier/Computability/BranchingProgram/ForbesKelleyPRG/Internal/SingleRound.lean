@@ -24,8 +24,7 @@ import Mathlib.Tactic.Ring
 
 Proves the single-round restriction error estimate `roundError_le` for width-`w` read-once
 branching programs under a `k`-wise independent coordinate mask `T` and a `δ`-biased shift `X`,
-together with reusable `PMF` triangle-inequality, `k`-wise indicator-product, and low-weight subset
-counting lemmas.
+together with reusable `PMF` triangle-inequality and `k`-wise indicator-product lemmas.
 -/
 
 public section
@@ -37,18 +36,17 @@ open scoped BigOperators
 
 /-! ### Reusable `PMF` expectation, subset-counting, and `k`-wise indicator helpers -/
 
-private theorem expect_pmf_sq_le {α : Type*} [Fintype α] (p : PMF α) (f : α → ℝ) :
-    (∑ a : α, (p a).toReal * f a) ^ 2 ≤ ∑ a : α, (p a).toReal * f a ^ 2 := by
-  simpa only [Probability.PMF.inner, mul_one, Probability.PMF.sum_toReal, sq] using
-    Probability.PMF.inner_sq_le p f (fun _ => 1)
-
 private theorem expect_prod_pmf_sq_le {α β : Type*} [Fintype α] [Fintype β]
     (p : PMF α) (q : PMF β) (f : α → β → ℝ) :
     (∑ a : α, (p a).toReal * ∑ b : β, (q b).toReal * f a b) ^ 2 ≤
-      ∑ a : α, (p a).toReal * ∑ b : β, (q b).toReal * f a b ^ 2 :=
-  (expect_pmf_sq_le p fun a => ∑ b : β, (q b).toReal * f a b).trans
-    (sum_le_sum fun a _ =>
-      mul_le_mul_of_nonneg_left (expect_pmf_sq_le q (f a)) ENNReal.toReal_nonneg)
+      ∑ a : α, (p a).toReal * ∑ b : β, (q b).toReal * f a b ^ 2 := by
+  have hp : (∑ a : α, (p a).toReal * ∑ b : β, (q b).toReal * f a b) ^ 2 ≤
+      ∑ a : α, (p a).toReal * (∑ b : β, (q b).toReal * f a b) ^ 2 := by
+    simpa only [Probability.PMF.inner, mul_one, Probability.PMF.sum_toReal, sq] using
+      Probability.PMF.inner_sq_le p (fun a => ∑ b : β, (q b).toReal * f a b) (fun _ => 1)
+  refine hp.trans (sum_le_sum fun a _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg)
+  simpa only [Probability.PMF.inner, mul_one, Probability.PMF.sum_toReal, sq] using
+    Probability.PMF.inner_sq_le q (f a) (fun _ => 1)
 
 /-- Double-expectation triangle inequality under two independent finite `PMF`s. -/
 theorem abs_sum_prod_pmf_le {α β : Type*} [Fintype α] [Fintype β]
@@ -62,8 +60,7 @@ theorem abs_sum_prod_pmf_le {α β : Type*} [Fintype α] [Fintype β]
   rw [abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
   exact mul_le_mul_of_nonneg_left (hfg a b) ENNReal.toReal_nonneg
 
-/-- The number of subsets of `range L` of size at most `r` is bounded by `(L + 1) ^ r`. -/
-theorem card_powerset_filter_le_succ_pow (L r : ℕ) :
+private theorem card_powerset_filter_le_succ_pow (L r : ℕ) :
     #((Finset.range L).powerset.filter fun S => #S ≤ r) ≤ (L + 1) ^ r := by
   have hbi : (Finset.range L).powerset.filter (fun S => #S ≤ r) =
       (Finset.range (r + 1)).biUnion fun j => (Finset.range L).powersetCard j := by
@@ -248,8 +245,9 @@ private theorem lowPart_error_le {L w k : ℕ} (hk : 1 ≤ k) (P : ReadOnceProgr
     have hc : |c S| ≤ w := by
       dsimp only [c]
       rw [Matrix.dotProduct_mulVec, dotProduct]
-      exact abs_sum_mul_le_card (fun s => choiceProd_vecMul_abs_le_one P le_rfl hSL s)
-        fun s => abs_bitVal_le_one (P.accept s)
+      exact abs_sum_mul_le_card (fun s => choiceProd_vecMul_abs_le_one P le_rfl hSL s) fun s => by
+        dsimp only [accVec]
+        cases P.accept s <;> norm_num
     calc _ ≤ 1 * (δ * w) := mul_le_mul hT01
           (mul_le_mul (hX _ hUne) hc (abs_nonneg _) hδ) (by positivity) zero_le_one
       _ = w * δ := by ring
@@ -438,7 +436,9 @@ private theorem exactHit_step_error_le {L w k j : ℕ} (hk : 1 ≤ k) (hj : j < 
       refine (sum_le_sum fun s _ => ?_).trans_eq (by simp : ∑ _s : Fin w, (1 : ℝ) = w)
       have hv_le : -1 ≤ v t x s ∧ v t x s ≤ 1 := abs_le.1 (rowL1LeOne_mulVec_abs_le_one
         (rowL1LeOne_segProd _ (restrMat_rowL1LeOne P t x) (j + 1) (L - (j + 1)))
-        (fun s' => abs_bitVal_le_one (P.accept s')) s)
+        (fun s' => by
+          dsimp only [accVec]
+          cases P.accept s' <;> norm_num) s)
       nlinarith
     calc (u t x ⬝ᵥ v t x) ^ 2
         ≤ (∑ s : Fin w, u t x s ^ 2) * (∑ s : Fin w, v t x s ^ 2) :=

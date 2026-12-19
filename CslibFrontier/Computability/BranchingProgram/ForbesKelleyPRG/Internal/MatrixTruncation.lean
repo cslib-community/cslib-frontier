@@ -16,7 +16,6 @@ import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -42,7 +41,7 @@ namespace Cslib.BranchingPrograms.ForbesKelleyPRG.Internal
 open Finset Cslib.BitString
 open scoped BigOperators
 
-/-! ### Shared arithmetic and `BitVal` bounds -/
+/-! ### Shared arithmetic -/
 
 /-- For `0 < ε`, the natural reciprocal `1 / (⌈1 / ε⌉ + 1)` is at most `ε`. -/
 theorem inv_ceil_add_one_le {ε : ℝ} (hε : 0 < ε) :
@@ -53,18 +52,6 @@ theorem inv_ceil_add_one_le {ε : ℝ} (hε : 0 < ε) :
   rw [div_le_iff₀ (by positivity)]
   calc (1 : ℝ) = ε * (1 / ε) := by field_simp
     _ ≤ ε * ((Nat.ceil (1 / ε) + 1 : ℕ) : ℝ) := mul_le_mul_of_nonneg_left hle hε.le
-
-/-- `bitVal ℝ b` is nonnegative. -/
-theorem bitVal_nonneg (b : Bool) : 0 ≤ bitVal ℝ b := by
-  cases b <;> norm_num
-
-/-- `bitVal ℝ b` is at most `1`. -/
-theorem bitVal_le_one (b : Bool) : bitVal ℝ b ≤ 1 := by
-  cases b <;> norm_num
-
-/-- `|bitVal ℝ b|` is at most `1`. -/
-theorem abs_bitVal_le_one (b : Bool) : |bitVal ℝ b| ≤ 1 := by
-  cases b <;> norm_num
 
 /-! ### Prefix-state execution and width embedding for `ReadOnceProgram` -/
 
