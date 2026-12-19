@@ -10,12 +10,13 @@ import CslibFrontierResults.Registry
 import CslibFrontier.Crypto.Protocols.MPC.FairnessAndAbort
 
 /-!
-# Collected results: Malicious-MPC Fairness, Identifiable Abort, SPDZ, Cleve & OT Bridge
+# Collected results: Malicious-MPC Fairness, Identifiable Abort, SPDZ, Cleve & Hybrid GMW Bridge
 -/
 
+open Cslib.Crypto.Protocols.MPC.FairnessAndAbort in
 register_result "mpc-fairness-identifiable-abort-hierarchy" where
-  title := "Strict output-delivery security hierarchy for malicious MPC (GOD → Fairness → \
-    Identifiable Abort → Unanimous Abort → Selective Abort)"
+  title := "Strict output-delivery security hierarchy for malicious MPC (GOD, detectable/plain \
+    fairness, identifiable abort, unanimous abort, selective abort)"
   topic := "cryptography"
   sources := [
     { paper := DodisRabin2007,
@@ -26,30 +27,35 @@ register_result "mpc-fairness-identifiable-abort-hierarchy" where
       locator := unverified }
   ]
   theorems := [
-    Cslib.Crypto.Protocols.MPC.FairnessAndAbort.GuaranteedOutputDelivery.toFairSecurity,
-    Cslib.Crypto.Protocols.MPC.FairnessAndAbort.FairSecurity.toIdentifiableAbort,
-    Cslib.Crypto.Protocols.MPC.FairnessAndAbort.IdentifiableAbort.toUnanimousAbort,
-    Cslib.Crypto.Protocols.MPC.FairnessAndAbort.SecureWithAbort.toSelective,
-    Cslib.Crypto.Protocols.MPC.FairnessAndAbort.exists_fair_not_god,
-    Cslib.Crypto.Protocols.MPC.FairnessAndAbort.exists_identifiableAbort_not_fair,
-    Cslib.Crypto.Protocols.MPC.FairnessAndAbort.exists_unanimousAbort_not_identifiableAbort,
-    Cslib.Crypto.Protocols.MPC.FairnessAndAbort.exists_selectiveAbort_not_unanimousAbort
+    GuaranteedOutputDelivery.toDetectableFairSecurity,
+    GuaranteedOutputDelivery.toPlainFairSecurity,
+    DetectableFairSecurity.toIdentifiableAbort,
+    PlainFairSecurity.toUnanimousAbort,
+    IdentifiableAbort.toUnanimousAbort,
+    SecureWithAbort.toSelective,
+    exists_fair_not_god,
+    exists_identifiableAbort_not_fair,
+    exists_unanimousAbort_not_identifiableAbort,
+    exists_selectiveAbort_not_unanimousAbort
   ]
   corollaries := [
-    Cslib.Crypto.Protocols.MPC.FairnessAndAbort.IdentifiableAbort.prob_falseAccusation_le,
-    Cslib.Crypto.Protocols.MPC.FairnessAndAbort.GuaranteedOutputDelivery.toSecureWithAbort
+    IdentifiableAbort.prob_falseAccusation_le,
+    GuaranteedOutputDelivery.toSecureWithAbort,
+    SecureWithAbort.toUnanimous_of_all_isFair
   ]
   scope := "Information-theoretic simulation-based output-delivery hierarchy over BlamedRealModel \
     and RealModel with statistical distance StatDistLe in ℝ / ℝ≥0 (zero ENNReal in public API). \
-    Proves the full implication chain GOD → FairSecurity → IdentifiableAbort → \
-    SecureWithAbort .unanimous → SecureWithAbort .selective, the NoFalseAccusation guarantee of \
-    IdentifiableAbort, and concrete finite counterexamples strictly separating every adjacent \
-    reverse implication."
+    Proves both the linear identifiable chain (GOD → DetectableFairSecurity → IdentifiableAbort → \
+    SecureWithAbort .unanimous → SecureWithAbort .selective) and the plain fairness branch \
+    (GOD → PlainFairSecurity → SecureWithAbort .unanimous, where PlainFairSecurity and \
+    IdentifiableAbort are incomparable), the NoFalseAccusation guarantee of IdentifiableAbort, \
+    zero-loss unanimous promotion for fair-support protocols, and concrete finite counterexamples \
+    strictly separating every adjacent reverse implication."
 
 open Cslib.Crypto.Protocols.MPC.FairnessAndAbort in
 register_result "mpc-cleve-fairness-impossibility-bridge" where
-  title := "Cleve impossibility of fair and guaranteed-output-delivery coin flipping against \
-    dishonest majorities, contrasted with identifiable abort"
+  title := "Cleve impossibility of non-aborting fair and guaranteed-output-delivery coin flipping \
+    against dishonest majorities, contrasted with F_Com-hybrid identifiable abort"
   topic := "cryptography"
   sources := [
     { paper := Cleve1986,
@@ -61,23 +67,31 @@ register_result "mpc-cleve-fairness-impossibility-bridge" where
   ]
   theorems := [
     not_god_twoPartyCoinFlip,
-    not_fair_twoPartyCoinFlip,
+    not_nonAbortingFair_twoPartyCoinFlip,
     cleve_multiparty_dishonestMajority_god_impossibility,
-    cleve_multiparty_dishonestMajority_fair_impossibility,
+    cleve_multiparty_dishonestMajority_nonAbortingFair_impossibility,
     cleve_two_t_dishonestMajority_god_impossibility,
-    coinFlipWithIdAbort_identifiableAbort
+    fComCoinFlip_identifiableAbort
+  ]
+  corollaries := [
+    fComCoinFlip_honest_complete_prob,
+    fComCoinFlip_noFalseAccusation_prob
   ]
   scope := "Bridges CleveLowerBound.TwoPartyCoinFlip and CleveMultiparty (plain point-to-point \
-    noOracleSpec schedules with QuitMsgs) directly into the canonical BlamedRealModel hierarchy: \
-    any r-message two-party coin flip with disagreement δ fails GuaranteedOutputDelivery 1 ε when \
-    ε < (1/2 - δ) / (2r + 1) and fails FairSecurity 1 ε when (3/2) * ε < (1/2 - δ) / (2r + 1); \
-    the multiparty coalition reduction extends both impossibilities to every dishonest-majority \
-    threshold k ≥ ⌈m/2⌉ and n = 2t, while coinFlipWithIdAbortModel m realizes exact \
-    IdentifiableAbort k 0 for every threshold k."
+    noOracleSpec schedules with QuitMsgs) into the canonical BlamedRealModel/RealModel hierarchy: \
+    any r-message non-aborting fail-stop two-party coin flip with disagreement δ fails \
+    GuaranteedOutputDelivery 1 ε when ε < (1/2 - δ) / (2r + 1) and fails both PlainFairSecurity \
+    and DetectableFairSecurity when (3/2) * ε < (1/2 - δ) / (2r + 1); the multiparty coalition \
+    reduction extends both impossibilities on the representative-party fail-stop projection model \
+    (multipartyRepFailStopRealModel) to every dishonest-majority threshold k ≥ ⌈m/2⌉ and n = 2t. \
+    Contrasted directly with fComCoinFlipRealModel m, a two-phase F_Com-hybrid commit-and-reveal \
+    coin flip whose purely public blame check (fComCoinFlipDecision, zero coalition/adversary \
+    oracle) achieves exact IdentifiableAbort (m - 1) 0."
 
-register_result "mpc-spdz-maccheck-identifiable-abort" where
-  title := "Dishonest-majority identifiable abort for malicious SPDZ circuit evaluation via \
-    MACCheck over ZMod q"
+open Cslib.Crypto.Protocols.MPC.FairnessAndAbort in
+register_result "mpc-spdz-maccheck-unanimous-and-id-abort" where
+  title := "Standard SPDZ MACCheck unanimous abort (2 / q) and public-transcript per-party MAC \
+    identifiable abort (1 / q) over ZMod q"
   topic := "cryptography"
   sources := [
     { paper := DamgardPastroSmartZakarias2012,
@@ -88,54 +102,62 @@ register_result "mpc-spdz-maccheck-identifiable-abort" where
       locator := unverified }
   ]
   theorems := [
-    Cslib.Crypto.Protocols.MPC.FairnessAndAbort.spdzIdAbort_honest_complete_prob,
-    Cslib.Crypto.Protocols.MPC.FairnessAndAbort.spdzIdAbort_noFalseAccusation_prob,
-    Cslib.Crypto.Protocols.MPC.FairnessAndAbort.spdzIdAbort_forged_output_prob_le,
-    Cslib.Crypto.Protocols.MPC.FairnessAndAbort.spdzIdAbort_identifiableAbort,
-    Cslib.Crypto.Protocols.MPC.FairnessAndAbort.spdzIdAbort_secureWithAbort
+    spdzActive_honest_complete_prob,
+    spdzActive_forged_output_prob_le,
+    spdzActive_secureWithAbort_unanimous,
+    perPartyMacIdAbort_honest_complete_prob,
+    perPartyMacIdAbort_noFalseAccusation_prob,
+    perPartyMacIdAbort_forged_output_prob_le,
+    perPartyMacIdAbort_identifiableAbort
   ]
   corollaries := [
-    Cslib.Crypto.Protocols.MPC.FairnessAndAbort.spdz_macCheck_honest_complete_prob,
-    Cslib.Crypto.Protocols.MPC.FairnessAndAbort.spdz_macCheck_forged_output_prob_le,
-    Cslib.Crypto.Protocols.MPC.FairnessAndAbort.spdz_macCheck_forged_output_succProbability_le
+    spdz_macCheck_honest_complete_prob,
+    spdz_macCheck_forged_output_prob_le,
+    spdz_macCheck_forged_output_succProbability_le
   ]
-  scope := "Information-theoretic active static-shift single-batch SPDZ circuit evaluation over \
-    ZMod q (prime q) in the authenticated-preprocessing withheld-output model of \
-    SPDZCircuit.Active and SPDZCircuit.MacCheck, paired with public broadcast blame verification \
-    over declared corrupt shifts (spdzIdentifyCheater). Proves honest completeness Pr = 1, \
-    deterministic zero false accusation Pr = 0, forged-output soundness ≤ 2 / q, and \
-    dishonest-majority IdentifiableAbort (m - 1) ((2 : ℝ≥0) / q) (hence SecureWithAbort \
-    .unanimous (m - 1) (2 / q)). Scope is static additive shifts in the single-batch \
-    authenticated-share model rather than full adaptive preprocessing."
+  scope := "Cleanly separates two prime-field ZMod q protocols with zero coalition or adversary \
+    oracles: (1) Standard SPDZCircuit.Active static-shift single-batch withheld-output circuit \
+    evaluation (spdzActiveRealModel) achieves honest completeness Pr = 1, forged-output soundness \
+    ≤ 2 / q, and dishonest-majority SecureWithAbort .unanimous (m - 1) ((2 : ℝ≥0) / q) (standard \
+    SPDZ MACCheck achieves unanimous abort rather than identifiable abort); (2) A \
+    public-transcript per-party MAC-authenticated broadcast output-opening layer \
+    (perPartyMacIdAbortRealModel) where each party j broadcasts (v̂_j, t̂_j) before global key α \
+    is revealed and publicPerPartyMacBlame inspects only the public transcript achieves honest \
+    completeness Pr = 1, deterministic zero false accusation Pr = 0, forged-output soundness \
+    ≤ 1 / q, and dishonest-majority IdentifiableAbort (m - 1) ((1 : ℝ≥0) / q)."
 
 open Cslib.Crypto.Protocols.MPC.FairnessAndAbort in
-register_result "mpc-ot-completeness-hybrid-identifiable-abort-bridge" where
-  title := "OT-completeness hybrid malicious-MPC bridge and blame-audit upgrade to identifiable \
-    abort"
+register_result "mpc-public-transcript-blame-upgrade-and-gmw-bridge" where
+  title := "Public-transcript blame upgrade to identifiable abort and hybrid Malicious GMW \
+    unanimous-abort bridge"
   topic := "cryptography"
   sources := [
-    { paper := Canetti2020,
+    { paper := Goldreich2004,
       theorem := unverified,
       locator := unverified },
-    { paper := Goldreich2004,
+    { paper := DodisRabin2007,
       theorem := unverified,
       locator := unverified }
   ]
   theorems := [
-    otCompleteness_gmw_compose_sfe_withAbort,
-    otCompleteness_gmw_honest_complete_prob,
-    otCompleteness_authGMW2_bothHonest_advantage_zero,
+    realHybridExec_isFair,
     mpcMaliciousGMW_to_secureWithAbort,
-    BlameAuditLayer.hybridMaliciousUpgrade_identifiableAbort,
+    gmwRabinOT_secureWithAbort_unanimous,
+    PublicBlameAuditLayer.upgrade_identifiableAbort,
     dishonestMajority_mpc_landscape
   ]
   corollaries := [
     mpcMaliciousGMW_perfect_to_secureWithAbort,
-    BlameAuditLayer.hybridMaliciousUpgrade_noFalseAccusation_and_abort
+    PublicBlameAuditLayer.upgrade_noFalseAccusation_and_abort,
+    fComPublicBlameLayer_sound,
+    fComCoinFlipTranscriptModel_unanimous
   ]
-  scope := "Bridges the existing UC OT-completeness GMW spine (UC.maliciousGMWAuthProtocol, \
-    UC.authGMW2Protocol, and MPC.MaliciousGMW) into concrete ℝ≥0 Game.IndistinguishableWithin and \
-    SecureWithAbort bounds; proves the modular BlameAuditLayer upgrade theorem taking any \
-    SecureWithAbort .unanimous k ε_base protocol and ε_audit-sound blame-audit layer to \
-    IdentifiableAbort k (ε_base + ε_audit); and synthesizes the dishonest-majority MPC landscape \
-    contrasting Cleve's fairness barrier against SPDZ identifiable abort."
+  scope := "Proves every outcome of (F_CT, F_Com, F_ZK^Ω)-hybrid MaliciousGMW.realHybridExec is \
+    unanimously delivered or aborted (realHybridExec_isFair) and promotes both generic \
+    MaliciousGMW and Crépeau's 3*k-Rabin-OT Boolean-circuit GMW protocol (gmwRabinOTProtocol in \
+    rabinOTWorld) to SecureWithAbort .unanimous with exact ℝ≥0 error (note that #1212's full UC \
+    F_OT → fAuthGMW compilation step remains tracked separately). Defines TranscriptRealModel and \
+    PublicBlameAuditLayer (whose audit function reads only the public broadcast transcript with \
+    zero coalition/adversary parameters), proves exact additive ε_base + ε_audit upgrade to \
+    IdentifiableAbort, instantiates it non-trivially on fComCoinFlipTranscriptModel, and \
+    synthesizes the dishonest-majority MPC landscape."

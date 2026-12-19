@@ -32,36 +32,42 @@ Concrete finite witnesses exercising all four pillars of
    without MAC checking over `ZMod 5`, corrupt party `0` shifts honest party `1`'s wire by `+1`,
    achieving `Game.succProbability (forgedOpeningGame5 1 t0) = 1` and refuting both
    `IdentifiableAbort 1 ε` and `SecureWithAbort .selective 1 ε` for every `ε < 1`.
-3. **Negative attack witness 3 (`bias = 1 / 2` and `r = 2` XOR `bias = 1 / 4`) — Cleve fairness
-   barrier**:
+3. **Negative attack witness 3 (`bias = 1 / 2` and `r = 2` XOR `bias = 1 / 4`) — Cleve non-aborting
+   fairness barrier**:
    * A 1-message coin flip (`oneMsgCoinFlip`) has exact honest agreement (`disagreeProb = 0`) yet
-     an initial-abort adversary achieves exact `Game.guessingAdvantage = 1 / 2`, refuting both
-     `GuaranteedOutputDelivery 1 ε` (for `ε < 1 / 6`) and `FairSecurity 1 ε` (for `ε < 1 / 9`).
+     an initial-abort adversary achieves exact `Game.guessingAdvantage = 1 / 2`, refuting
+     `GuaranteedOutputDelivery 1 ε` (for `ε < 1 / 6`), `PlainFairSecurity 1 ε`, and
+     `DetectableFairSecurity 1 ε` (for `ε < 1 / 9`).
    * A 2-message sequential XOR coin flip (`twoMsgXorCoinFlip`) with uniform initial backups has
      exact honest agreement and uniform honest output, yet the rushing abort strategy
      `.condAbort 1 false` achieves exact `Game.guessingAdvantage = 1 / 4 ≥ 1 / (4 * 2 + 2)`,
-     refuting both `GuaranteedOutputDelivery 1 ε` (for `ε < 1 / 10`) and `FairSecurity 1 ε`
-     (for `ε < 1 / 15`).
+     refuting `GuaranteedOutputDelivery 1 ε` (for `ε < 1 / 10`), `PlainFairSecurity 1 ε`, and
+     `DetectableFairSecurity 1 ε` (for `ε < 1 / 15`).
 4. **Non-vacuity witnesses (`< 1`)**:
-   * 3-party dishonest-majority (`k = 2 = m - 1`) SPDZ `MACCheck` circuit over `ZMod 5`:
-     `IdentifiableAbort 2 (2 / 5)` with `2 / 5 < 1`, `Pr[honest] = 1`, `Pr[false accusation] = 0`,
-     and `Pr[forged output] ≤ 2 / 5`.
-   * 3-party dishonest-majority (`k = 2`) coin flip with identifiable abort (`0 < 1`).
-   * Concrete `BlameAuditLayer.hybridMaliciousUpgrade_identifiableAbort` instantiation (`0 < 1`),
-     `otCompleteness_gmw_honest_complete_prob` (`= 1`),
-     `otCompleteness_authGMW2_bothHonest_advantage_zero` (`= 0 < 1`), and all four strict
-     hierarchy separations.
+   * 3-party dishonest-majority (`k = 2 = m - 1`) multiplication circuit `mulCircuit5` (`x * y`
+     over `ZMod 5`, 1 multiplication gate) for BOTH standard SPDZ `spdzActiveRealModel`
+     (`SecureWithAbort .unanimous 2 (2 / 5)` with `2 / 5 < 1`, honest completeness `Pr = 1`) and
+     public-transcript per-party MAC `perPartyMacIdAbortRealModel`
+     (`IdentifiableAbort 2 (1 / 5)` with `1 / 5 < 1`, honest completeness `Pr = 1`, zero false
+     accusation `Pr = 0`).
+   * 3-party dishonest-majority (`k = 2`) `F_Com`-hybrid commit-and-reveal coin flip achieving
+     exact `IdentifiableAbort 2 0` (`0 < 1`) with purely public blame.
+   * Genuine zero-oracle `PublicBlameAuditLayer.upgrade_identifiableAbort` instantiation on
+     `fComCoinFlipTranscriptModel 3` + `fComPublicBlameLayer 3` (`0 + 0 < 1`).
+   * `(F_RabinOT, F_CT, F_Com, F_ZK^Ω)`-hybrid GMW unanimous abort
+     (`gmwRabinOT_secureWithAbort_unanimous`), all four strict hierarchy separations, and live
+     `grind` caller exercising the shipped `scoped grind_pattern` automation API.
 -/
 
 public section
 
 namespace CslibFrontierTests.Crypto.MPCFairnessAndAbort
 
-open Cslib Cslib.Circuits Cslib.Crypto Cslib.Crypto.Protocols Cslib.Crypto.Protocols.MPC
+open Cslib Cslib.Circuits Cslib.Crypto Cslib.Crypto.Protocols.MPC
 open Cslib.Crypto.Protocols.MPC.Malicious Cslib.Crypto.Protocols.MPC.CleveLowerBound
 open Cslib.Crypto.Protocols.MPC.SPDZ Cslib.Crypto.Protocols.MPC.FairnessAndAbort
 open Cslib.Probability
-open scoped NNReal
+open scoped NNReal Cslib.Crypto.Protocols.MPC.FairnessAndAbort
 
 /-! ### 1. Negative attack witness 1 (`adv = 1`): framing attack against `IdentifiableAbort` -/
 
@@ -89,12 +95,26 @@ def idCircuit5 : Circuit (arithSignature (ZMod 5)) 1 1 where
   program := Program.empty
   outputs := ![Wire.input 0]
 
+/-- 2-input multiplication arithmetic circuit `x * y` over `ZMod 5` (1 multiplication gate). -/
+def mulCircuit5 : Circuit (arithSignature (ZMod 5)) 2 1 where
+  program :=
+    let p0 : Program (arithSignature (ZMod 5)) 2 0 := .empty
+    p0.gate ⟨.mul, ![.input 0, .input 1]⟩
+  outputs := ![.gate 0]
+
+/-- Evaluation check confirming `mulCircuit5` computes multiplication `x * y` over `ZMod 5`. -/
+theorem mulCircuit5_eval (x y : ZMod 5) :
+    mulCircuit5.eval (arithInterpretation (ZMod 5)) ![x, y] 0 = x * y := by
+  revert x y
+  decide
+
 /-- Input owner assignment for 2-party evaluation of `idCircuit5` where honest party `1` owns wire
 `0`, preventing corrupt party `0` from simulating a wire shift via input substitution. -/
 def idOwner5Honest : Fin 1 → Fin 2 := fun _ => 1
 
-/-- Input owner assignment for 3-party evaluation of `idCircuit5`. -/
-def idOwner5Three : Fin 1 → Fin 3 := fun _ => 0
+/-- Input owner assignment for 3-party evaluation of `mulCircuit5` (party `0` owns wire `0`,
+party `1` owns wire `1`). -/
+def mulOwner5Three : Fin 2 → Fin 3 := ![0, 1]
 
 /-- Unauthenticated 2-party opening model for `idCircuit5` (omitting `MACCheck`): a corrupt party
 supplies an additive shift `δ : ZMod 5` and honest parties blindly accept `x 0 + δ` with
@@ -206,8 +226,8 @@ theorem oneMsgCoinFlip_disagreeProb_zero : oneMsgCoinFlip.disagreeProb = 0 := by
   simp [TwoPartyCoinFlip.disagreeProb_eq, oneMsgCoinFlip]
 
 /-- Checked negative witness (`bias = 1 / 2`): on `oneMsgCoinFlip`, `.abortInitial 0` achieves exact
-`Game.guessingAdvantage = 1 / 2`, breaking `GuaranteedOutputDelivery 1 ε` for `ε < 1 / 6` and
-`FairSecurity 1 ε` for `ε < 1 / 9`. -/
+`Game.guessingAdvantage = 1 / 2`, breaking `GuaranteedOutputDelivery 1 ε` for `ε < 1 / 6` and both
+non-aborting `PlainFairSecurity 1 ε` and `DetectableFairSecurity 1 ε` for `ε < 1 / 9`. -/
 theorem negative_witness_oneMsgCoinFlip_bias_half :
     Game.guessingAdvantage
         (oneMsgCoinFlip.jointCoins.map (oneMsgCoinFlip.abortOut (.abortInitial 0))) = 1 / 2 ∧
@@ -215,7 +235,9 @@ theorem negative_witness_oneMsgCoinFlip_bias_half :
         ¬ GuaranteedOutputDelivery 1 ε (twoPartyFailStopRealModel oneMsgCoinFlip)
             (coinFlipFunctionality 2)) ∧
       (∀ ε : ℝ≥0, (ε : ℝ) < 1 / 9 →
-        ¬ FairSecurity 1 ε (twoPartyFailStopRealModel oneMsgCoinFlip)
+        ¬ PlainFairSecurity 1 ε (twoPartyFailStopRealModel oneMsgCoinFlip).toRealModel
+            (coinFlipFunctionality 2) ∧
+        ¬ DetectableFairSecurity 1 ε (twoPartyFailStopRealModel oneMsgCoinFlip)
             (coinFlipFunctionality 2)) := by
   have hbias : Game.guessingAdvantage
       (oneMsgCoinFlip.jointCoins.map (oneMsgCoinFlip.abortOut (.abortInitial 0))) = 1 / 2 := by
@@ -234,7 +256,7 @@ theorem negative_witness_oneMsgCoinFlip_bias_half :
   · refine not_god_twoPartyCoinFlip oneMsgCoinFlip ?_
     rw [oneMsgCoinFlip_disagreeProb_zero]
     linarith
-  · refine not_fair_twoPartyCoinFlip oneMsgCoinFlip ?_
+  · refine not_nonAbortingFair_twoPartyCoinFlip oneMsgCoinFlip ?_
     rw [oneMsgCoinFlip_disagreeProb_zero]
     linarith
 
@@ -267,8 +289,8 @@ theorem twoMsgXorCoinFlip_disagreeProb_zero : twoMsgXorCoinFlip.disagreeProb = 0
 
 /-- Checked negative witness (`r = 2` XOR rushing bias `= 1 / 4 ≥ 1 / (4 * 2 + 2)`): on
 `twoMsgXorCoinFlip`, party `1` rushing with `.condAbort 1 false` achieves exact
-`Game.guessingAdvantage = 1 / 4`, refuting `GuaranteedOutputDelivery 1 ε` for `ε < 1 / 10` and
-`FairSecurity 1 ε` for `ε < 1 / 15`. -/
+`Game.guessingAdvantage = 1 / 4`, refuting `GuaranteedOutputDelivery 1 ε` for `ε < 1 / 10` and both
+non-aborting `PlainFairSecurity 1 ε` and `DetectableFairSecurity 1 ε` for `ε < 1 / 15`. -/
 theorem negative_witness_twoMsgXorCoinFlip_rushing_bias :
     Game.guessingAdvantage
         (twoMsgXorCoinFlip.jointCoins.map (twoMsgXorCoinFlip.abortOut (.condAbort 1 false))) =
@@ -277,7 +299,9 @@ theorem negative_witness_twoMsgXorCoinFlip_rushing_bias :
         ¬ GuaranteedOutputDelivery 1 ε (twoPartyFailStopRealModel twoMsgXorCoinFlip)
             (coinFlipFunctionality 2)) ∧
       (∀ ε : ℝ≥0, (ε : ℝ) < 1 / 15 →
-        ¬ FairSecurity 1 ε (twoPartyFailStopRealModel twoMsgXorCoinFlip)
+        ¬ PlainFairSecurity 1 ε (twoPartyFailStopRealModel twoMsgXorCoinFlip).toRealModel
+            (coinFlipFunctionality 2) ∧
+        ¬ DetectableFairSecurity 1 ε (twoPartyFailStopRealModel twoMsgXorCoinFlip)
             (coinFlipFunctionality 2)) := by
   have hsucc : (Game.succProbability
       (twoMsgXorCoinFlip.jointCoins.map (twoMsgXorCoinFlip.abortOut (.condAbort 1 false))) : ℝ) =
@@ -303,98 +327,110 @@ theorem negative_witness_twoMsgXorCoinFlip_rushing_bias :
   · refine not_god_twoPartyCoinFlip twoMsgXorCoinFlip ?_
     rw [twoMsgXorCoinFlip_disagreeProb_zero]
     linarith
-  · refine not_fair_twoPartyCoinFlip twoMsgXorCoinFlip ?_
+  · refine not_nonAbortingFair_twoPartyCoinFlip twoMsgXorCoinFlip ?_
     rw [twoMsgXorCoinFlip_disagreeProb_zero]
     linarith
 
-/-! ### 4. Non-vacuity witnesses (`< 1`) -/
+/-! ### 4. Non-vacuity witnesses (`< 1`) on Multiplication Circuit, `F_Com`, and Public Audit -/
 
-/-- Checked non-vacuity witness (`2 / 5 < 1`): 3-party dishonest-majority (`k = 2 = 3 - 1`) SPDZ
-`MACCheck` identifiable-abort protocol for `idCircuit5` over `ZMod 5` achieves
-`IdentifiableAbort 2 (2 / 5)`, `SecureWithAbort .unanimous 2 (2 / 5)`, honest completeness
-`Pr[...] = 1`, and zero false accusation `Pr[...] = 0`. -/
-theorem nonvacuity_spdz_dishonestMajority_zmod5 :
+/-- Checked non-vacuity witness (`2 / 5 < 1` & `1 / 5 < 1`): on the 3-party multiplication circuit
+`mulCircuit5` (`x * y` over `ZMod 5`, 1 multiplication gate) with dishonest majority
+`k = 2 = 3 - 1`:
+1. Standard SPDZ (`spdzActiveRealModel`) achieves `SecureWithAbort .unanimous 2 (2 / 5)` with
+   honest completeness `Pr = 1`.
+2. Public-transcript per-party MAC (`perPartyMacIdAbortRealModel`) achieves
+   `IdentifiableAbort 2 (1 / 5)` with honest completeness `Pr = 1` and deterministic zero false
+   accusation `Pr = 0`. -/
+theorem nonvacuity_spdz_and_perPartyMac_mulCircuit5 :
     ((2 : ℝ≥0) / 5) < 1 ∧
-      IdentifiableAbort 2 ((2 : ℝ≥0) / 5)
-        (spdzIdAbortRealModel idCircuit5 idOwner5Three)
-        (spdzCircuitFunctionality idCircuit5 idOwner5Three) ∧
+      ((1 : ℝ≥0) / 5) < 1 ∧
       SecureWithAbort .unanimous 2 ((2 : ℝ≥0) / 5)
-        (spdzIdAbortRealModel idCircuit5 idOwner5Three).toRealModel
-        (spdzCircuitFunctionality idCircuit5 idOwner5Three) ∧
-      (∀ (t : ∀ i, SPDZPartyInput 5 idOwner5Three i),
-        Pr[(spdzIdAbortRealModel idCircuit5 idOwner5Three).exec (C := ∅)
-            (SPDZIdAbortAdversary.honest idCircuit5 ∅) t,
+        (spdzActiveRealModel mulCircuit5 mulOwner5Three)
+        (spdzCircuitFunctionality mulCircuit5 mulOwner5Three) ∧
+      (∀ t : ∀ i, SPDZPartyInput 5 mulOwner5Three i,
+        Pr[(spdzActiveRealModel mulCircuit5 mulOwner5Three).exec
+            (spdzActiveHonestAdv mulCircuit5 mulOwner5Three ∅) t,
+          {o | ∀ (i : Fin 3) (hi : i ∉ (∅ : Finset (Fin 3))),
+            o.honestOut i hi =
+              some (mulCircuit5.eval (arithInterpretation (ZMod 5))
+                (assembleSPDZInputs mulOwner5Three t))}] = 1) ∧
+      IdentifiableAbort 2 ((1 : ℝ≥0) / 5)
+        (perPartyMacIdAbortRealModel mulCircuit5 mulOwner5Three)
+        (spdzCircuitFunctionality mulCircuit5 mulOwner5Three) ∧
+      (∀ t : ∀ i, SPDZPartyInput 5 mulOwner5Three i,
+        Pr[(perPartyMacIdAbortRealModel mulCircuit5 mulOwner5Three).exec (C := ∅)
+            (PerPartyMacAdversary.honest 5 3 1 ∅) t,
           {o | (∀ (i : Fin 3) (hi : i ∉ (∅ : Finset (Fin 3))),
               o.outcome.honestOut i hi =
-                some (idCircuit5.eval (arithInterpretation (ZMod 5))
-                  (assembleSPDZInputs idOwner5Three t))) ∧ o.blame = none}] = 1) ∧
-      (∀ (I : Finset (Fin 3)) (adv : SPDZIdAbortAdversary idCircuit5 I)
-          (t : ∀ i, SPDZPartyInput 5 idOwner5Three i),
-        Pr[(spdzIdAbortRealModel idCircuit5 idOwner5Three).exec (C := I) adv t,
+                some (mulCircuit5.eval (arithInterpretation (ZMod 5))
+                  (assembleSPDZInputs mulOwner5Three t))) ∧ o.blame = none}] = 1) ∧
+      (∀ (I : Finset (Fin 3)) (adv : PerPartyMacAdversary 5 3 1 I)
+          (t : ∀ i, SPDZPartyInput 5 mulOwner5Three i),
+        Pr[(perPartyMacIdAbortRealModel mulCircuit5 mulOwner5Three).exec (C := I) adv t,
           {o | ¬ o.NoFalseAccusation}] = 0) :=
   ⟨by norm_num,
-    spdzIdAbort_identifiableAbort idCircuit5 idOwner5Three,
-    (spdzIdAbort_secureWithAbort idCircuit5 idOwner5Three).1,
-    fun t => spdzIdAbort_honest_complete_prob idCircuit5 idOwner5Three (I := ∅) (by simp) t,
-    fun _ adv t => spdzIdAbort_noFalseAccusation_prob idCircuit5 idOwner5Three adv t⟩
+    by norm_num,
+    (spdzActive_secureWithAbort_unanimous mulCircuit5 mulOwner5Three).1,
+    fun t => spdzActive_honest_complete_prob mulCircuit5 mulOwner5Three (I := ∅) (by simp) t,
+    (perPartyMacIdAbort_identifiableAbort mulCircuit5 mulOwner5Three).1,
+    fun t => perPartyMacIdAbort_honest_complete_prob mulCircuit5 mulOwner5Three ∅ t,
+    fun _ adv t => perPartyMacIdAbort_noFalseAccusation_prob mulCircuit5 mulOwner5Three adv t⟩
 
-/-- Checked non-vacuity witness (`0 < 1`): 3-party dishonest-majority (`k = 2`) coin flip with
-identifiable abort achieves exact `IdentifiableAbort 2 0` and `SecureWithAbort .unanimous 2 0`. -/
-theorem nonvacuity_dishonestMajority_coinFlip_idAbort :
+/-- Checked non-vacuity witness (`0 < 1`): 3-party dishonest-majority (`k = 2`) `F_Com`-hybrid
+commit-and-reveal coin flip achieves exact `IdentifiableAbort 2 0`,
+`SecureWithAbort .unanimous 2 0`, honest completeness `Pr = 1`, and zero false accusation
+`Pr = 0`. -/
+theorem nonvacuity_dishonestMajority_fComCoinFlip_idAbort :
     (0 : ℝ≥0) < 1 ∧
-      IdentifiableAbort 2 0 (coinFlipWithIdAbortModel 3) (coinFlipFunctionality 3) ∧
+      IdentifiableAbort 2 0 (fComCoinFlipRealModel 3) (coinFlipFunctionality 3) ∧
       SecureWithAbort .unanimous 2 0
-        (coinFlipWithIdAbortModel 3).toRealModel (coinFlipFunctionality 3) := by
-  obtain ⟨hid, _⟩ := coinFlipWithIdAbort_identifiableAbort 3 2
-  exact ⟨by norm_num, hid, hid.toUnanimousAbort⟩
+        (fComCoinFlipRealModel 3).toRealModel (coinFlipFunctionality 3) ∧
+      Pr[(fComCoinFlipRealModel 3).exec (C := ∅) (FComCoinFlipAdversary.honest 3 ∅) (fun _ => ()),
+        {o | o.Delivered}] = 1 :=
+  ⟨by norm_num,
+    (fComCoinFlip_identifiableAbort 3).1,
+    (fComCoinFlip_identifiableAbort 3).2,
+    fComCoinFlip_honest_complete_prob 3 ∅⟩
 
-/-- Checked non-vacuity witness (`0 < 1`): upgrading a `SecureWithAbort .unanimous 1 0` protocol
-via a deterministic `0`-error `BlameAuditLayer` yields `IdentifiableAbort 1 0` with zero false
-accusation. -/
-theorem nonvacuity_hybridMaliciousUpgrade :
-    let base : RealModel.{0, 0} (Fin 2) (fun _ => Bool) (fun _ => Bool) :=
-      falseBlameAbortModel.toRealModel
-    let audit : BlameAuditLayer (Fin 2) (fun _ => Bool) (fun _ => Bool) base :=
-      { blameOnAbort := fun {C} _ _ =>
-          if hC : C.Nonempty then PMF.pure (some (C.min' hC)) else PMF.pure none }
-    IdentifiableAbort 1 (0 + 0) audit.upgrade twoPartyXorFunc := by
-  intro base audit
-  refine audit.hybridMaliciousUpgrade_identifiableAbort
-    (hbase := exists_unanimousAbort_not_identifiableAbort.1) (haudit := ?_)
-  intro C hC _ _
-  simp only [audit, dite_eq_left hC]
-  change ((PMF.pure (some (C.min' hC))).toOuterMeasure
-    {b | ¬ ∃ c ∈ C, b = some c}).toReal ≤ 0
-  rw [PMF.toOuterMeasure_pure_apply]
-  have hmem : ∃ c ∈ C, some (C.min' hC) = some c := ⟨C.min' hC, Finset.min'_mem C hC, rfl⟩
-  simp only [Set.mem_ofPred_eq, hmem, not_true_eq_false, ↓reduceIte, ENNReal.toReal_zero, le_refl]
+/-- Checked zero-oracle non-vacuity witness (`0 + 0 < 1`): instantiating
+`PublicBlameAuditLayer.upgrade_identifiableAbort` on `fComCoinFlipTranscriptModel 3` with the
+purely public `fComPublicBlameLayer 3` (reading *only* the broadcast reveals transcript) yields
+`IdentifiableAbort 2 (0 + 0)` with zero false accusation. -/
+theorem nonvacuity_publicBlameAuditUpgrade :
+    ((0 : ℝ≥0) + 0) < 1 ∧
+      IdentifiableAbort 2 (0 + 0)
+        (fComPublicBlameLayer 3).upgrade (coinFlipFunctionality 3) :=
+  ⟨by norm_num,
+    (fComPublicBlameLayer 3).upgrade_identifiableAbort
+      (fComCoinFlipTranscriptModel_unanimous 3) (fComPublicBlameLayer_sound 3)⟩
 
-/-- Checked non-vacuity witness for the `OT`-completeness bridges: honest `maliciousGMWAuthProtocol`
-completeness (`Pr[...] = 1`) and `authGMW2Protocol` both-honest distinguishing advantage
-(`Game.advantage = 0 < 1`). -/
-theorem nonvacuity_otCompleteness_bridges
-    (C : Circuit Boolean.signature (2 * 1) (2 * 1))
-    (x : Fin 2 → BitString 1) (target : Fin 2) (κ : ℕ) (z : List Bool)
-    (cap : ℕ → ℕ)
-    (Z : UC.Environment 2 (UC.AuthGMWInput 2) UC.AuthGMWOutput UC.AGMWRealQ UC.AGMWRealR) :
-    Pr[UC.exec (UC.maliciousGMWAuthProtocol 2 1 1 C) (UC.dummyAdversary 2 _ _) ∅
-        (UC.maliciousGMWAuthHonestEnv 2 1 1 C x target) κ z] = 1 ∧
-      Game.advantage
-        (ProbComp.eval (UC.exec (UC.authGMW2Protocol cap) (UC.dummyAdversary 2 _ _) ∅ Z κ z))
-        (ProbComp.eval
-          (UC.exec (UC.fAuthGMW 2 cap).toProtocol (UC.authGMW2Sim cap) ∅ Z κ z)) = 0 :=
-  ⟨otCompleteness_gmw_honest_complete_prob 2 1 1 C x target κ z,
-    otCompleteness_authGMW2_bothHonest_advantage_zero cap κ Z z⟩
+/-- Checked non-vacuity witness for the `(F_RabinOT, F_CT, F_Com, F_ZK^Ω)`-hybrid GMW unanimous
+abort bridge on a 2-party Boolean circuit. -/
+theorem nonvacuity_gmwRabinOT_unanimous_bridge
+    (C : Circuit Boolean.signature (2 * 1) (2 * 1)) (secParam : ℕ) :
+    SecureWithAbort .unanimous 2 (MaliciousGMW.gmwRabinOTError 2 1 1 secParam C)
+      (MaliciousGMW.idealHybridRealModel (gmwRabinOTProtocol 2 1 1 secParam C) rabinOTWorld)
+      (OptFunctionality.ofTotalFunctionality (fun _ => fun _ => false)
+        (Functionality.ofDeterministic (circuitFunctionality 2 1 1 C))) :=
+  (gmwRabinOT_secureWithAbort_unanimous 2 1 1 secParam C (fun _ _ => false)).1
+
+/-- Live `grind` witness exercising the shipped `scoped grind_pattern` API
+(`StatDistLe.prob_le_add`, `spdz_error_lt_one`, and `perPartyMac_error_lt_one`). -/
+theorem nonvacuity_scoped_grind_patterns {α : Type} (μ ν : PMF α) (ε : ℝ≥0) (E : Set α)
+    (h : StatDistLe μ ν ε) {q : ℕ} (hq : 5 ≤ q) :
+    Pr[μ, E] ≤ Pr[ν, E] + (ε : ℝ) ∧ ((2 : ℝ≥0) / q) < 1 ∧ ((1 : ℝ≥0) / q) < 1 := by
+  refine ⟨by grind, by grind, by grind⟩
 
 /-- Checked witness confirming all four strict reverse separations in the malicious-MPC delivery
-hierarchy. -/
+hierarchy (`GOD`, `DetectableFairSecurity`, `PlainFairSecurity`, `IdentifiableAbort`,
+`SecureWithAbort .unanimous`, `SecureWithAbort .selective`). -/
 theorem nonvacuity_hierarchy_strict_separations :
-    (FairSecurity 1 0 earlyAbortModel twoPartyXorFunc ∧
+    (DetectableFairSecurity 1 0 earlyAbortModel twoPartyXorFunc ∧
       ∀ ε : ℝ≥0, ε < 1 → ¬ GuaranteedOutputDelivery 1 ε earlyAbortModel twoPartyXorFunc) ∧
     (IdentifiableAbort 1 0 learnThenAbortModel twoPartyXorFunc ∧
       ∀ ε : ℝ≥0, (ε : ℝ) < 1 / 2 →
         ¬ PlainFairSecurity 1 ε learnThenAbortModel.toRealModel twoPartyXorFunc ∧
-        ¬ FairSecurity 1 ε learnThenAbortModel twoPartyXorFunc) ∧
+        ¬ DetectableFairSecurity 1 ε learnThenAbortModel twoPartyXorFunc) ∧
     (SecureWithAbort .unanimous 1 0 falseBlameAbortModel.toRealModel twoPartyXorFunc ∧
       ∀ ε : ℝ≥0, ε < 1 → ¬ IdentifiableAbort 1 ε falseBlameAbortModel twoPartyXorFunc) ∧
     (SecureWithAbort .selective 1 0 selectiveSplitModel threePartyConstFunc ∧

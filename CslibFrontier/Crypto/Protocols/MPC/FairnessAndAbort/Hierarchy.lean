@@ -21,15 +21,18 @@ import Mathlib.Tactic.Linarith
 /-!
 # Canonical Output-Delivery Security Hierarchy for Malicious MPC
 
-This module defines the canonical four-level malicious MPC output-delivery hierarchy in `ℝ` /
+This module defines the canonical malicious MPC output-delivery security hierarchy in `ℝ` /
 `ℝ≥0` (keeping `ℝ≥0∞` private) extending `Cslib.Crypto.Protocols.MPC.Malicious`
 ([DodisRabin2007], Section 8.1.1, Definition 8.1, pp. 183–185 and Section 8.4.2, p. 194;
 cf. [Goldreich2004], Chapter 7):
 
 1. **Guaranteed Output Delivery (`GuaranteedOutputDelivery`):** all honest parties always receive
    the ideal functionality outputs with `blame = none`.
-2. **Fair Security (`FairSecurity` / `PlainFairSecurity`):** the ideal adversary decides whether
-   to abort (blaming a member `cheater ∈ C`) *before* `f` is evaluated.
+2. **Fairness (`DetectableFairSecurity` with blame, and `PlainFairSecurity` without blame):**
+   the ideal adversary decides whether to abort *before* `f` is evaluated. `DetectableFairSecurity`
+   additionally blames a corrupted member `cheater ∈ C` on abort, while `PlainFairSecurity` and
+   `IdentifiableAbort` are incomparable branches between `GuaranteedOutputDelivery` and
+   `SecureWithAbort .unanimous`.
 3. **Security with Identifiable Abort (`IdentifiableAbort`):** the ideal adversary learns `y_C`
    first and then either delivers `y` to all honest parties (`blame = none`) or unanimously aborts
    all honest parties while blaming a member `cheater ∈ C` (`NoFalseAccusation`).
@@ -46,18 +49,21 @@ cf. [Goldreich2004], Chapter 7):
   `Cslib.Crypto.Protocols.MPC.FairnessAndAbort.IdentifiableAbortSimulator`,
   `Cslib.Crypto.Protocols.MPC.FairnessAndAbort.UnanimousAbortSimulator`.
 * `Cslib.Crypto.Protocols.MPC.FairnessAndAbort.GuaranteedOutputDelivery`,
-  `Cslib.Crypto.Protocols.MPC.FairnessAndAbort.FairSecurity`,
+  `Cslib.Crypto.Protocols.MPC.FairnessAndAbort.DetectableFairSecurity`,
   `Cslib.Crypto.Protocols.MPC.FairnessAndAbort.PlainFairSecurity`,
   `Cslib.Crypto.Protocols.MPC.FairnessAndAbort.IdentifiableAbort`,
   `Cslib.Crypto.Protocols.MPC.FairnessAndAbort.SecureWithAbort`.
 
 ## Main results
 
-* Zero-loss implication chain:
-  `GuaranteedOutputDelivery.toFairSecurity`, `FairSecurity.toIdentifiableAbort`,
-  `IdentifiableAbort.toUnanimousAbort`, `SecureWithAbort.toSelective`,
-  `IdentifiableAbort.toSecureWithAbort`, `FairSecurity.toPlainFair`,
-  `PlainFairSecurity.toUnanimousAbort`.
+* Linear identifiable-abort chain:
+  `GuaranteedOutputDelivery.toDetectableFairSecurity`,
+  `DetectableFairSecurity.toIdentifiableAbort`, `IdentifiableAbort.toUnanimousAbort`,
+  `SecureWithAbort.toSelective`, `IdentifiableAbort.toSecureWithAbort`.
+* Plain-fairness branch:
+  `GuaranteedOutputDelivery.toPlainFairSecurity`, `DetectableFairSecurity.toPlainFairSecurity`,
+  `PlainFairSecurity.toUnanimousAbort`, and exact unanimous promotion
+  `SecureWithAbort.toUnanimous_of_all_isFair`.
 * `IdentifiableAbort.prob_falseAccusation_le`,
   `IdentifiableAbort.succProbability_falseAccusation_le`,
   `IdentifiableAbort.prob_invalidIdAbort_le`,
@@ -250,10 +256,19 @@ theorem StatDistLe.of_map_eq_off_bad {α β : Type} (μ : PMF α) (f₁ f₂ : �
         MeasureTheory.measure_union_le _ _
     _ ≤ μ.toOuterMeasure (f₂ ⁻¹' E) + (ε : ENNReal) := add_le_add le_rfl hbad_enn
 
-/-- Helper bridge from `CloseTo` (in `ℝ≥0∞`) to `StatDistLe` (in `ℝ≥0`). -/
+/-- Construct `StatDistLe μ ν ε` (in `ℝ≥0`) from a universal `ℝ≥0` distinguishing-advantage bound
+across all Boolean tests `D : α → Game`. -/
 theorem StatDistLe.of_forall_advantage_bind_le {α : Type} {μ ν : PMF α} {ε : ℝ≥0}
     (h : ∀ D : α → Game, Game.advantage (μ.bind D) (ν.bind D) ≤ ε) : StatDistLe μ ν ε :=
   statDistLe_iff_forall_advantage_bind_le.mpr h
+
+/-- Upper-bound event probability under `μ` by event probability under `ν` plus `ε`. -/
+theorem StatDistLe.prob_le_add {α : Type} {μ ν : PMF α} {ε : ℝ≥0}
+    (h : StatDistLe μ ν ε) (E : Set α) : Pr[μ, E] ≤ Pr[ν, E] + (ε : ℝ) := by
+  have hE := (abs_sub_le_iff.mp (h E)).1
+  linarith
+
+scoped grind_pattern StatDistLe.prob_le_add => StatDistLe μ ν ε, Pr[μ, E]
 
 end StatDist
 
@@ -697,10 +712,10 @@ size at most `k`: every honest party always receives the ideal output with `blam
     ∃ S : DeliverySimulator ι In Out C (real.AdvOut A),
       ∀ t : ∀ i, In i, StatDistLe (real.exec A t) (idealGOD f C S t) ε
 
-/-- **Fair Security (with identifiable abort)** with statistical error `ε : ℝ≥0` against coalitions
-of size at most `k`: the ideal adversary must decide whether to abort (blaming a member of `C`)
-*before* `f` is evaluated ([DodisRabin2007], Section 8.1.1 & Section 8.4.2). -/
-@[expose] def FairSecurity {ι : Type} {In Out : ι → Type} [DecidableEq ι]
+/-- **Detectable Fair Security (fairness with identifiable abort)** with statistical error `ε : ℝ≥0`
+against coalitions of size at most `k`: the ideal adversary must decide whether to abort (blaming a
+member of `C`) *before* `f` is evaluated ([DodisRabin2007], Section 8.1.1 & Section 8.4.2). -/
+@[expose] def DetectableFairSecurity {ι : Type} {In Out : ι → Type} [DecidableEq ι]
     (k : ℕ) (ε : ℝ≥0) (real : BlamedRealModel.{v} ι In Out)
     (f : OptFunctionality ι In Out) : Prop :=
   ∀ (C : Finset ι), C.card ≤ k → ∀ (A : real.Adv C),
@@ -752,33 +767,43 @@ open Classical in
     (real : BlamedRealModel.{v} ι In Out) {C : Finset ι} (A : real.Adv C) (t : ∀ i, In i) : Game :=
   (real.exec A t).map fun o => decide (¬ o.Delivered)
 
-/-- **Hierarchy Step 1 (`GOD → Fairness`)**: guaranteed output delivery implies fair security with
-the same threshold `k` and error `ε : ℝ≥0`. -/
-theorem GuaranteedOutputDelivery.toFairSecurity {ι : Type} {In Out : ι → Type} [DecidableEq ι]
-    {k : ℕ} {ε : ℝ≥0} {real : BlamedRealModel.{v} ι In Out} {f : OptFunctionality ι In Out}
-    (h : GuaranteedOutputDelivery k ε real f) : FairSecurity k ε real f := fun C hC A =>
+/-- **Hierarchy Step 1 (`GOD → DetectableFairSecurity`)**: guaranteed output delivery implies
+detectable fair security with the same threshold `k` and error `ε : ℝ≥0`. -/
+theorem GuaranteedOutputDelivery.toDetectableFairSecurity {ι : Type} {In Out : ι → Type}
+    [DecidableEq ι] {k : ℕ} {ε : ℝ≥0} {real : BlamedRealModel.{v} ι In Out}
+    {f : OptFunctionality ι In Out}
+    (h : GuaranteedOutputDelivery k ε real f) : DetectableFairSecurity k ε real f := fun C hC A =>
   let ⟨S, hS⟩ := h C hC A
   ⟨deliveryToDetectableFair S, fun t => by
     simpa [idealFairBlamed_deliveryToDetectableFair] using hS t⟩
 
-/-- **Hierarchy Step 2 (`Fairness → IdentifiableAbort`)**: fair security implies security with
-identifiable abort with the same threshold `k` and error `ε : ℝ≥0`. -/
-theorem FairSecurity.toIdentifiableAbort {ι : Type} {In Out : ι → Type} [DecidableEq ι]
+/-- **Hierarchy Step 2 (`DetectableFairSecurity → IdentifiableAbort`)**: detectable fair security
+implies security with identifiable abort with the same threshold `k` and error `ε : ℝ≥0`. -/
+theorem DetectableFairSecurity.toIdentifiableAbort {ι : Type} {In Out : ι → Type} [DecidableEq ι]
     {k : ℕ} {ε : ℝ≥0} {real : BlamedRealModel.{v} ι In Out} {f : OptFunctionality ι In Out}
-    (h : FairSecurity k ε real f) : IdentifiableAbort k ε real f := fun C hC A =>
+    (h : DetectableFairSecurity k ε real f) : IdentifiableAbort k ε real f := fun C hC A =>
   let ⟨S, hS⟩ := h C hC A
   ⟨detectableFairToIdAbort S, fun t => by
     simpa [idealIdentifiableAbort_detectableFairToIdAbort] using hS t⟩
 
-/-- Forgetting `blame` projects `FairSecurity` to `PlainFairSecurity` on `real.toRealModel`. -/
-theorem FairSecurity.toPlainFair {ι : Type} {In Out : ι → Type} [DecidableEq ι]
+/-- Forgetting `blame` projects `DetectableFairSecurity` to `PlainFairSecurity` on
+`real.toRealModel`. -/
+theorem DetectableFairSecurity.toPlainFairSecurity {ι : Type} {In Out : ι → Type} [DecidableEq ι]
     {k : ℕ} {ε : ℝ≥0} {real : BlamedRealModel.{v} ι In Out} {f : OptFunctionality ι In Out}
-    (h : FairSecurity k ε real f) : PlainFairSecurity k ε real.toRealModel f := fun C hC A =>
-  let ⟨S, hS⟩ := h C hC A
-  ⟨S.toFairSimulator, fun t => by
-    have hmap := (hS t).map IdentifiableAbortOutcome.outcome
-    simpa [BlamedRealModel.toRealModel, idealFairBlamed, PMF.map_comp, Function.comp_def,
-      map_outcome_idealFairDetectable] using hmap⟩
+    (h : DetectableFairSecurity k ε real f) : PlainFairSecurity k ε real.toRealModel f :=
+  fun C hC A =>
+    let ⟨S, hS⟩ := h C hC A
+    ⟨S.toFairSimulator, fun t => by
+      have hmap := (hS t).map IdentifiableAbortOutcome.outcome
+      simpa [BlamedRealModel.toRealModel, idealFairBlamed, PMF.map_comp, Function.comp_def,
+        map_outcome_idealFairDetectable] using hmap⟩
+
+/-- **Plain-fairness branch (`GOD → PlainFairSecurity`)**: guaranteed output delivery implies plain
+fair security on `real.toRealModel`. -/
+theorem GuaranteedOutputDelivery.toPlainFairSecurity {ι : Type} {In Out : ι → Type} [DecidableEq ι]
+    {k : ℕ} {ε : ℝ≥0} {real : BlamedRealModel.{v} ι In Out} {f : OptFunctionality ι In Out}
+    (h : GuaranteedOutputDelivery k ε real f) : PlainFairSecurity k ε real.toRealModel f :=
+  h.toDetectableFairSecurity.toPlainFairSecurity
 
 /-- Plain fair security implies security with unanimous abort. -/
 theorem PlainFairSecurity.toUnanimousAbort {ι : Type} {In Out : ι → Type} [DecidableEq ι]
@@ -810,6 +835,83 @@ theorem SecureWithAbort.toSelective {ι : Type} {In Out : ι → Type} [Decidabl
   ⟨unanimousToSelective S, fun t => by
     simpa [idealAbortWithMode, idealWithAbort_unanimousToSelective] using hS t⟩
 
+/-- Monotonicity of `SecureWithAbort` in error `ε` and antitonicity in threshold `k`. -/
+theorem SecureWithAbort.mono {ι : Type} {In Out : ι → Type} [DecidableEq ι]
+    {mode : AbortDelivery} {k₁ k₂ : ℕ} {ε₁ ε₂ : ℝ≥0} {real : RealModel.{0, v} ι In Out}
+    {f : OptFunctionality ι In Out} (h : SecureWithAbort mode k₂ ε₁ real f) (hk : k₁ ≤ k₂)
+    (hε : ε₁ ≤ ε₂) : SecureWithAbort mode k₁ ε₂ real f := fun C hC A =>
+  let ⟨S, hS⟩ := h C (hC.trans hk) A
+  ⟨S, fun t => (hS t).mono hε⟩
+
+/-- **Zero-loss promotion from `.selective` to `.unanimous`**: if a protocol is
+`SecureWithAbort .selective k ε` and every outcome in its real-execution support is unanimous
+(`o.IsFair`, i.e., either all honest parties receive outputs or all abort), then it satisfies
+`SecureWithAbort .unanimous k ε` with the exact same error `ε`. -/
+theorem SecureWithAbort.toUnanimous_of_all_isFair {ι : Type} {In Out : ι → Type} [DecidableEq ι]
+    {k : ℕ} {ε : ℝ≥0} {real : RealModel.{0, v} ι In Out} {f : OptFunctionality ι In Out}
+    (h : SecureWithAbort .selective k ε real f)
+    (hfair : ∀ {C : Finset ι}, C.card ≤ k → ∀ (A : real.Adv C) (t : ∀ i, In i)
+      {o : ExecutionOutcome ι Out C (real.AdvOut A)},
+      o ∈ (real.exec A t).support → o.IsFair) :
+    SecureWithAbort .unanimous k ε real f := by
+  classical
+  intro C hC A
+  obtain ⟨S, hS⟩ := h C hC A
+  let collapse : ExecutionOutcome ι Out C (real.AdvOut A) →
+      ExecutionOutcome ι Out C (real.AdvOut A) := fun o =>
+    if o.Delivered then o else ⟨fun _ _ => none, o.advOut⟩
+  let Su : UnanimousAbortSimulator ι In Out C (real.AdvOut A) :=
+    { State := S.State
+      chooseInput := S.chooseInput
+      decideUnanimous := fun st yC =>
+        (S.decideDelivery st yC).map fun ⟨deliv, a⟩ =>
+          (decide (∀ i (hi : i ∉ C), deliv i hi = true), a) }
+  refine ⟨Su, fun t => ?_⟩
+  have hreal : (real.exec A t).map collapse = real.exec A t := by
+    refine (PMF.map_congr_on_support (real.exec A t) collapse id fun o ho => ?_).trans
+      (PMF.map_id _)
+    rcases hfair hC A t ho with hd | ha
+    · exact ite_eq_left hd
+    · by_cases hd : o.Delivered
+      · exact ite_eq_left hd
+      · dsimp only [collapse, id]
+        rw [ite_eq_right hd]
+        exact ExecutionOutcome.ext (funext fun i => funext fun hi => (ha i hi).symm) rfl
+  have hideal : (idealWithAbort f C S t).map collapse = idealUnanimousAbort f C Su t := by
+    simp only [idealWithAbort, idealUnanimousAbort, Su, PMF.map_bind, PMF.map_comp,
+      Function.comp_def]
+    refine congrArg (PMF.bind _) (funext fun ⟨t'C, st⟩ =>
+      congrArg (PMF.bind _) (funext fun y =>
+        congrArg (PMF.map · _) (funext fun ⟨deliv, a⟩ => ?_)))
+    by_cases hCne : C.Nonempty
+    · by_cases hall : ∀ i (hi : i ∉ C), deliv i hi = true
+      · have hd : (⟨fun i hi => if C.Nonempty then (if deliv i hi then some (y i) else none)
+            else some (y i), a⟩ : ExecutionOutcome ι Out C (real.AdvOut A)).Delivered :=
+          fun i hi => by simp [hCne, hall i hi]
+        dsimp only [collapse]
+        rw [ite_eq_left hd]
+        exact ExecutionOutcome.ext (funext fun i => funext fun hi => by simp [hCne, hall]) rfl
+      · have hnd : ¬ (⟨fun i hi => if C.Nonempty then (if deliv i hi then some (y i) else none)
+            else some (y i), a⟩ : ExecutionOutcome ι Out C (real.AdvOut A)).Delivered := by
+          intro hd
+          apply hall
+          intro i hi
+          have h1 := hd i hi
+          by_cases hb : deliv i hi = true
+          · exact hb
+          · simp [hCne, hb] at h1
+        dsimp only [collapse]
+        rw [ite_eq_right hnd]
+        simp only [hCne, hall, decide_false, Bool.false_eq_true, ↓reduceIte]
+    · have hd : (⟨fun i hi => if C.Nonempty then (if deliv i hi then some (y i) else none)
+          else some (y i), a⟩ : ExecutionOutcome ι Out C (real.AdvOut A)).Delivered :=
+        fun i hi => by simp [hCne]
+      dsimp only [collapse]
+      rw [ite_eq_left hd]
+      simp only [hCne, ↓reduceIte]
+  have hmap := (hS t).map collapse
+  simpa only [idealAbortWithMode, hreal, hideal] using hmap
+
 /-- Identifiable abort implies security with selective abort. -/
 theorem IdentifiableAbort.toSecureWithAbort {ι : Type} {In Out : ι → Type} [DecidableEq ι]
     {k : ℕ} {ε : ℝ≥0} {real : BlamedRealModel.{v} ι In Out} {f : OptFunctionality ι In Out}
@@ -821,7 +923,7 @@ theorem IdentifiableAbort.toSecureWithAbort {ι : Type} {In Out : ι → Type} [
 theorem GuaranteedOutputDelivery.toIdentifiableAbort {ι : Type} {In Out : ι → Type} [DecidableEq ι]
     {k : ℕ} {ε : ℝ≥0} {real : BlamedRealModel.{v} ι In Out} {f : OptFunctionality ι In Out}
     (h : GuaranteedOutputDelivery k ε real f) : IdentifiableAbort k ε real f :=
-  h.toFairSecurity.toIdentifiableAbort
+  h.toDetectableFairSecurity.toIdentifiableAbort
 
 /-- Guaranteed output delivery implies security with selective abort. -/
 theorem GuaranteedOutputDelivery.toSecureWithAbort {ι : Type} {In Out : ι → Type} [DecidableEq ι]
@@ -888,8 +990,9 @@ theorem GuaranteedOutputDelivery.succProbability_nonDelivery_le {ι : Type} {In 
     OptFunctionality (Fin 2) (fun _ => Bool) (fun _ => Bool) :=
   OptFunctionality.ofDeterministic fun x _ => Bool.xor ((x 0).getD false) ((x 1).getD false)
 
-/-- Explicit 2-party model separating `FairSecurity` from `GuaranteedOutputDelivery`: any nonempty
-coalition `C` may abort before evaluation while blaming its minimum member. -/
+/-- Explicit 2-party model separating `DetectableFairSecurity` (and `PlainFairSecurity`) from
+`GuaranteedOutputDelivery`: any nonempty coalition `C` may abort before evaluation while blaming
+its minimum member. -/
 @[expose] noncomputable def earlyAbortModel :
     BlamedRealModel.{0} (Fin 2) (fun _ => Bool) (fun _ => Bool) where
   Adv _ := PUnit
@@ -901,9 +1004,10 @@ coalition `C` may abort before evaluation while blaming its minimum member. -/
       PMF.pure ⟨⟨fun _ _ => some (Bool.xor (t 0) (t 1)), ()⟩, none⟩
 
 /-- **Separation 1 (`Fairness ↛ GOD`)**: `earlyAbortModel` satisfies exact (`0`-error)
-`FairSecurity 1 0`, yet fails `GuaranteedOutputDelivery 1 ε` for every `ε < 1`. -/
+`DetectableFairSecurity 1 0` (hence `PlainFairSecurity 1 0`), yet fails
+`GuaranteedOutputDelivery 1 ε` for every `ε < 1`. -/
 theorem exists_fair_not_god :
-    FairSecurity 1 0 earlyAbortModel twoPartyXorFunc ∧
+    DetectableFairSecurity 1 0 earlyAbortModel twoPartyXorFunc ∧
       ∀ ε : ℝ≥0, ε < 1 → ¬ GuaranteedOutputDelivery 1 ε earlyAbortModel twoPartyXorFunc := by
   refine ⟨fun C _ _ => ?_, fun ε hε hgod => ?_⟩
   · by_cases hC : C.Nonempty
@@ -977,13 +1081,13 @@ private theorem idealFair_abort_event_indep_honest
     rw [h0' t₀, h0' t₁]
 
 /-- **Separation 2 (`IdentifiableAbort ↛ Fairness`)**: `learnThenAbortModel` satisfies exact
-(`0`-error) `IdentifiableAbort 1 0`, yet fails both `FairSecurity 1 ε` and `PlainFairSecurity 1 ε`
-for every `ε < 1 / 2`. -/
+(`0`-error) `IdentifiableAbort 1 0`, yet fails both `PlainFairSecurity 1 ε` and
+`DetectableFairSecurity 1 ε` for every `ε < 1 / 2`. -/
 theorem exists_identifiableAbort_not_fair :
     IdentifiableAbort 1 0 learnThenAbortModel twoPartyXorFunc ∧
       ∀ ε : ℝ≥0, (ε : ℝ) < 1 / 2 →
         ¬ PlainFairSecurity 1 ε learnThenAbortModel.toRealModel twoPartyXorFunc ∧
-        ¬ FairSecurity 1 ε learnThenAbortModel twoPartyXorFunc := by
+        ¬ DetectableFairSecurity 1 ε learnThenAbortModel twoPartyXorFunc := by
   refine ⟨fun C _ _ => ?_, fun ε hε => ?_⟩
   · by_cases hC : C.Nonempty
     · refine ⟨{
@@ -1041,7 +1145,7 @@ theorem exists_identifiableAbort_not_fair :
       have htri := abs_sub_le (1 : ℝ) Pr[idealFair twoPartyXorFunc {0} S t₀, E] 0
       rw [sub_zero, abs_one, abs_sub_comm Pr[idealFair twoPartyXorFunc {0} S t₀, E] 0] at htri
       linarith
-    exact ⟨hplain, fun hf => hplain hf.toPlainFair⟩
+    exact ⟨hplain, fun hf => hplain hf.toPlainFairSecurity⟩
 
 /-- Explicit 2-party model separating unanimous abort from identifiable abort: on abort with
 `C = {0}`, falsely blames honest party `1`. -/
