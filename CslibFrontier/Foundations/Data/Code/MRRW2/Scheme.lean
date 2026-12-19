@@ -7,10 +7,12 @@ Authors: Contributors to cslib-frontier
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Data.BitString.Support.Equiv
+public import CslibFrontier.Foundations.Data.BitString.Weight
 public import CslibFrontier.Foundations.Data.Code.MRRW2.Hahn
-import CslibFrontier.Foundations.Data.BitString.Support.Equiv
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.SumRing
+import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 
 /-!
 # Johnson association scheme, dual idempotency, and constant-weight Delsarte LP bounds
@@ -88,8 +90,8 @@ theorem sum_hahnQ_eval_eq {n w i : ℕ} (hi : i ≤ w) (hw : 2 * w ≤ n) :
         ∑ k : Fin (w + 1), (hahnQ n w (k : ℕ)).eval (i : ℝ) = 0 := by
       rw [← hent, mul_sum]
       refine sum_congr rfl fun k _ => ?_
-      simp only [Matrix.transpose_apply, U, Matrix.of_apply, Nat.cast_zero, mrrw2_simps,
-        Real.sqrt_one, mul_one, one_mul]
+      simp only [Matrix.transpose_apply, U, Matrix.of_apply, Nat.cast_zero, hahnWeight_zero,
+        hahnQ_eval, hahnQNorm_eval_zero, Real.sqrt_one, mul_one, one_mul]
       have hsq := Real.mul_self_sqrt (div_nonneg (by grind : 0 ≤ hahnMult n (k : ℕ)) hC_pos.le)
       dsimp only [sM]
       linear_combination -(Real.sqrt (hahnWeight n w i) * (hahnQNorm n w k).eval (i : ℝ)) * hsq
@@ -233,7 +235,7 @@ private theorem johnsonNbr_eval_sum {n w : ℕ} (hw : 2 * w ≤ n) (A B : JVerte
       rw [hb_inter, ite_eq_right hcnB]
       exact_mod_cast (by finset_card : w - #((A.val ∩ B.val).erase b) = i)),
     hcard_inter, hc2, hc3, hc4, Nat.cast_sub hi_le, Nat.cast_sub hwi, Nat.cast_add]
-  simp only [mrrw2_simps, show w ≤ n by omega]
+  simp only [johnsonDiffOp_eval (show w ≤ n by omega)]
   ring
 
 private theorem johnsonNbr_mul_hahnMat {n w k : ℕ} (hk : k ≤ w) (hw : 2 * w ≤ n) :
@@ -256,7 +258,7 @@ private theorem hahnMat_mul_eq_zero {n w k ℓ : ℕ} (hk : k ≤ w) (hℓ : ℓ
   have hsub : (johnsonEigenval n w k - johnsonEigenval n w ℓ) •
       (hahnMat n w k * hahnMat n w ℓ) = 0 := by
     rw [sub_smul, h1, sub_self]
-  exact (smul_eq_zero.mp hsub).resolve_left (johnsonEigenval_sub_ne_zero hk hℓ hw hne)
+  exact (smul_eq_zero.mp hsub).resolve_left (johnsonEigenval_sub_ne_zero (by omega) hne)
 
 private theorem sum_hahnMat {n w : ℕ} (hw : 2 * w ≤ n) :
     ∑ k ∈ range (w + 1), hahnMat n w k =
@@ -380,8 +382,10 @@ theorem cw_delsarte_lp_bound {n w m : ℕ} (hm : m ≤ w) (hw : 2 * w ≤ n)
       have := mem_range.mp hk
       exact sum_sum_hahnQNorm_nonneg (by omega) hw u
 
-private theorem hammingDist_eq_two_mul_sub_card_inter_supportEquiv {n w : ℕ}
-    {u v : Fin n → Bool} (hu : BitString.weight u = w) (hv : BitString.weight v = w) :
+/-- For constant-weight binary words of weight `w`, their Hamming distance equals
+`2 * (w - #(supportEquiv u ∩ supportEquiv v))`. -/
+theorem hammingDist_eq_two_mul_sub_card_inter_supportEquiv {ι : Type*} [Fintype ι] [DecidableEq ι]
+    {w : ℕ} {u v : ι → Bool} (hu : BitString.weight u = w) (hv : BitString.weight v = w) :
     hammingDist u v = 2 * (w - #(BitString.supportEquiv u ∩ BitString.supportEquiv v)) := by
   have hhd : hammingDist u v = #((BitString.supportEquiv u \ BitString.supportEquiv v) ∪
       (BitString.supportEquiv v \ BitString.supportEquiv u)) := by
@@ -393,14 +397,6 @@ private theorem hammingDist_eq_two_mul_sub_card_inter_supportEquiv {n w : ℕ}
   change #(BitString.supportEquiv u) = w at hu
   change #(BitString.supportEquiv v) = w at hv
   finset_card
-
-/-- For constant-weight binary words of weight `w`, their Hamming distance is even and at most
-`2 * w`. -/
-theorem hammingDist_even_and_le_of_weight_eq {n w : ℕ} {u v : Fin n → Bool}
-    (hu : BitString.weight u = w) (hv : BitString.weight v = w) :
-    2 * (hammingDist u v / 2) = hammingDist u v ∧ hammingDist u v ≤ 2 * w := by
-  have he := hammingDist_eq_two_mul_sub_card_inter_supportEquiv hu hv
-  omega
 
 private theorem cw_support_image_spec {n w : ℕ} (C : Finset (Fin n → Bool))
     (hCw : ∀ u ∈ C, BitString.weight u = w) {P : Polynomial ℝ}

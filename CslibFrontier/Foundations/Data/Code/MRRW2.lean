@@ -7,7 +7,6 @@ Authors: Contributors to cslib-frontier
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Data.Code.MRRW2.Init
 public import CslibFrontier.Foundations.Data.Code.MRRW2.Hahn
 public import CslibFrontier.Foundations.Data.Code.MRRW2.Scheme
 public import CslibFrontier.Foundations.Data.Code.MRRW2.Finite
@@ -20,12 +19,11 @@ Barrel module re-exporting the Johnson-scheme Hahn polynomial linear programming
 constant-weight binary codes [Delsarte1973] [McElieceRodemichRumseyWelch1977] and the second
 McEliece–Rodemich–Rumsey–Welch (`MRRW2`) asymptotic rate upper bound:
 
-* `CslibFrontier.Foundations.Data.Code.MRRW2.Init`: registers the `mrrw2_simps` domain simp set.
 * `CslibFrontier.Foundations.Data.Code.MRRW2.Hahn`: Johnson-scheme Hahn weights, multiplicities,
   normalized Hahn polynomials `Cslib.Code.hahnQNorm`, discrete orthogonality, three-term
   recurrence, and Christoffel–Darboux identity `Cslib.Code.hahn_christoffel_darboux`.
 * `CslibFrontier.Foundations.Data.Code.MRRW2.Scheme`: Johnson-scheme Gram matrix positive
-  semidefiniteness (`Cslib.Code.johnson_hahn_sum_nonneg`) and Delsarte linear programming bounds
+  semidefiniteness (`Cslib.Code.sum_sum_hahnQNorm_nonneg`) and Delsarte linear programming bounds
   for constant-weight binary codes (`Cslib.Code.cw_delsarte_lp_bound_prod`,
   `Cslib.Code.cw_bitstring_delsarte_lp_bound_prod`).
 * `CslibFrontier.Foundations.Data.Code.MRRW2.Finite`: constant-weight sphere averaging, smallest

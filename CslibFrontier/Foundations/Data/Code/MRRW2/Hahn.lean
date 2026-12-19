@@ -7,8 +7,8 @@ Authors: Contributors to cslib-frontier
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Data.Code.MRRW
-public import CslibFrontier.Foundations.Data.Code.MRRW2.Init
+public import CslibFrontier.Foundations.Algebra.Polynomial.ThreeTermOrthogonal
+import CslibFrontier.Foundations.Algebra.Polynomial.BinomialBasis
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.SumRing
@@ -60,12 +60,12 @@ section JohnsonDifferenceOperator
 
 /-- The Johnson-scheme adjacency difference operator on `ℝ[X]`:
 `L(p)(X) = X² p(X - 1) + X(n - 2X) p(X) + (w - X)(n - w - X) p(X + 1)`. -/
-@[expose] noncomputable def johnsonDiffOp (n w : ℕ) (p : Polynomial ℝ) : Polynomial ℝ :=
+noncomputable def johnsonDiffOp (n w : ℕ) (p : Polynomial ℝ) : Polynomial ℝ :=
   X ^ 2 * p.comp (X - 1) + X * (C (n : ℝ) - 2 * X) * p +
     (C (w : ℝ) - X) * (C ((n - w : ℕ) : ℝ) - X) * p.comp (X + 1)
 
 /-- Pointwise evaluation of `johnsonDiffOp n w p` at a real argument `x` when `w ≤ n`. -/
-@[mrrw2_simps] theorem johnsonDiffOp_eval {n w : ℕ} (hw : w ≤ n) (p : Polynomial ℝ) (x : ℝ) :
+theorem johnsonDiffOp_eval {n w : ℕ} (hw : w ≤ n) (p : Polynomial ℝ) (x : ℝ) :
     (johnsonDiffOp n w p).eval x =
       x ^ 2 * p.eval (x - 1) + x * ((n : ℝ) - 2 * x) * p.eval x +
         ((w : ℝ) - x) * ((n : ℝ) - (w : ℝ) - x) * p.eval (x + 1) := by
@@ -93,9 +93,9 @@ private theorem johnsonDiffOp_sum {α : Type*} (n w : ℕ) (s : Finset α) (f : 
 @[expose] noncomputable def johnsonEigenval (n w k : ℕ) : ℝ :=
   ((w : ℝ) - (k : ℝ)) * (((n : ℝ) - (w : ℝ)) - (k : ℝ)) - (k : ℝ)
 
-/-- Distinct indices `k, ℓ ≤ w` with `2 * w ≤ n` have distinct Johnson eigenvalues. -/
-theorem johnsonEigenval_sub_ne_zero {n w k ℓ : ℕ} (hk : k ≤ w) (hℓ : ℓ ≤ w) (hw : 2 * w ≤ n)
-    (hne : k ≠ ℓ) : johnsonEigenval n w k - johnsonEigenval n w ℓ ≠ 0 := by
+/-- Distinct indices `k, ℓ` with `k + ℓ ≤ n` have distinct Johnson eigenvalues. -/
+theorem johnsonEigenval_sub_ne_zero {n w k ℓ : ℕ} (hkℓ : k + ℓ ≤ n) (hne : k ≠ ℓ) :
+    johnsonEigenval n w k - johnsonEigenval n w ℓ ≠ 0 := by
   have hfac : johnsonEigenval n w k - johnsonEigenval n w ℓ =
       ((ℓ : ℝ) - (k : ℝ)) * ((n : ℝ) + 1 - (k : ℝ) - (ℓ : ℝ)) := by
     simp only [johnsonEigenval]
@@ -135,7 +135,7 @@ section HahnPolynomials
   (w.choose i : ℝ) * ((n - w).choose i : ℝ)
 
 /-- At distance `0`, the sphere cardinality is `1`. -/
-@[simp, scoped grind =, mrrw2_simps]
+@[simp]
 theorem hahnWeight_zero (n w : ℕ) : hahnWeight n w 0 = 1 := by
   simp [hahnWeight]
 
@@ -146,9 +146,9 @@ theorem hahnWeight_nonneg (n w i : ℕ) : 0 ≤ hahnWeight n w i := by
 
 scoped grind_pattern hahnWeight_nonneg => hahnWeight n w i
 
-/-- Sphere cardinalities `hahnWeight n w i` are strictly positive for `i ≤ w` and `2 * w ≤ n`. -/
-theorem hahnWeight_pos {n w i : ℕ} (hi : i ≤ w) (hw : 2 * w ≤ n) : 0 < hahnWeight n w i :=
-  mul_pos (Nat.cast_pos.mpr (Nat.choose_pos hi)) (Nat.cast_pos.mpr (Nat.choose_pos (by omega)))
+/-- Sphere cardinalities `hahnWeight n w i` are strictly positive for `i ≤ w` and `i ≤ n - w`. -/
+theorem hahnWeight_pos {n w i : ℕ} (hi : i ≤ w) (hi' : i ≤ n - w) : 0 < hahnWeight n w i :=
+  mul_pos (Nat.cast_pos.mpr (Nat.choose_pos hi)) (Nat.cast_pos.mpr (Nat.choose_pos hi'))
 
 scoped grind_pattern hahnWeight_pos => hahnWeight n w i
 
@@ -157,7 +157,7 @@ scoped grind_pattern hahnWeight_pos => hahnWeight n w i
   if k = 0 then 1 else (n.choose k : ℝ) - (n.choose (k - 1) : ℝ)
 
 /-- The `0`-th Johnson-scheme eigenspace multiplicity is `1`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem hahnMult_zero (n : ℕ) : hahnMult n 0 = 1 := rfl
 
 private theorem nat_choose_succ_cast (m j : ℕ) (hjm : j < m) :
@@ -181,23 +181,24 @@ private theorem nat_choose_succ_left_cast (m j : ℕ) (hjm : j ≤ m) :
 private lemma choose_cast_pos {a b : ℕ} (h : b ≤ a) : (0 : ℝ) < (a.choose b : ℝ) :=
   Nat.cast_pos.mpr (Nat.choose_pos h)
 
-/-- Closed-form ratio expressing `hahnMult n k` in terms of `n.choose k` for `1 ≤ k ≤ n`. -/
-theorem hahnMult_eq_choose {n k : ℕ} (hkpos : 1 ≤ k) (hkn : k ≤ n) :
+/-- Closed-form ratio expressing `hahnMult n k` in terms of `n.choose k` for `k ≤ n`. -/
+theorem hahnMult_eq_choose {n k : ℕ} (hkn : k ≤ n) :
     hahnMult n k = ((n : ℝ) + 1 - 2 * (k : ℝ)) / ((n : ℝ) + 1 - (k : ℝ)) * (n.choose k : ℝ) := by
-  have hcast := nat_choose_succ_cast n (k - 1) (by omega)
-  rw [Nat.sub_add_cancel hkpos, Nat.cast_sub hkpos, Nat.cast_one] at hcast
-  have hn1k : (n : ℝ) + 1 - (k : ℝ) ≠ 0 := by cast_linarith
-  rw [hahnMult, ite_eq_right (by omega : k ≠ 0)]
-  field_simp [hn1k]
-  linear_combination hcast
+  rcases Nat.eq_zero_or_pos k with rfl | hkpos
+  · have : (n : ℝ) + 1 ≠ 0 := by positivity
+    simp [div_self this]
+  · have hcast := nat_choose_succ_cast n (k - 1) (by omega)
+    rw [Nat.sub_add_cancel hkpos, Nat.cast_sub hkpos, Nat.cast_one] at hcast
+    have hn1k : (n : ℝ) + 1 - (k : ℝ) ≠ 0 := by cast_linarith
+    rw [hahnMult, ite_eq_right (by omega : k ≠ 0)]
+    field_simp [hn1k]
+    linear_combination hcast
 
 /-- The eigenspace multiplicity `hahnMult n k` is strictly positive whenever `2 * k ≤ n`. -/
 theorem hahnMult_pos {n k : ℕ} (hk : 2 * k ≤ n) : 0 < hahnMult n k := by
-  rcases Nat.eq_zero_or_pos k with rfl | hkpos
-  · simp
-  · rw [hahnMult_eq_choose hkpos (by omega)]
-    exact mul_pos (div_pos (by cast_linarith) (by cast_linarith))
-      (Nat.cast_pos.mpr (Nat.choose_pos (by omega)))
+  rw [hahnMult_eq_choose (by omega)]
+  exact mul_pos (div_pos (by cast_linarith) (by cast_linarith))
+    (Nat.cast_pos.mpr (Nat.choose_pos (by omega)))
 
 scoped grind_pattern hahnMult_pos => hahnMult n k
 
@@ -224,13 +225,12 @@ noncomputable def hahnQ (n w k : ℕ) : Polynomial ℝ :=
   C (hahnMult n k) * hahnQNorm n w k
 
 /-- Pointwise evaluation of `hahnQ n w k` factors out `hahnMult n k`. -/
-@[scoped grind =, mrrw2_simps]
 theorem hahnQ_eval (n w k : ℕ) (x : ℝ) :
     (hahnQ n w k).eval x = hahnMult n k * (hahnQNorm n w k).eval x := by
   simp [hahnQ]
 
 /-- The `0`-th normalized Hahn polynomial is the constant polynomial `1`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem hahnQNorm_zero (n w : ℕ) : hahnQNorm n w 0 = 1 := by
   simp [hahnQNorm, hahnQCoeff]
 
@@ -239,14 +239,13 @@ private theorem eval_range_sum (m : ℕ) (f : ℕ → Polynomial ℝ) (x : ℝ) 
   map_sum (evalRingHom x) f (range m)
 
 /-- Evaluation of a `hahnQNorm` linear combination pushes inside the sum. -/
-@[mrrw2_simps]
 theorem eval_sum_hahnQNorm (n w m : ℕ) (c : ℕ → ℝ) (x : ℝ) :
     (∑ k ∈ range m, C (c k) * hahnQNorm n w k).eval x =
       ∑ k ∈ range m, c k * (hahnQNorm n w k).eval x := by
   simp [eval_range_sum]
 
 /-- Every normalized Hahn polynomial evaluates to `1` at `0`. -/
-@[simp, scoped grind =, mrrw2_simps]
+@[simp]
 theorem hahnQNorm_eval_zero (n w k : ℕ) : (hahnQNorm n w k).eval 0 = 1 := by
   rw [hahnQNorm, eval_range_sum, sum_eq_single 0]
   · simp [hahnQCoeff]
@@ -255,7 +254,7 @@ theorem hahnQNorm_eval_zero (n w k : ℕ) : (hahnQNorm n w k).eval 0 = 1 := by
   · exact fun h => absurd (mem_range.mpr (Nat.succ_pos k)) h
 
 /-- The unnormalized Hahn polynomial `hahnQ n w k` evaluates to `hahnMult n k` at `0`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem hahnQ_eval_zero (n w k : ℕ) : (hahnQ n w k).eval 0 = hahnMult n k := by
   simp [hahnQ_eval]
 
@@ -461,7 +460,7 @@ theorem sum_hahnWeight_mul_hahnQNorm_ne {n w k ℓ : ℕ} (hk : k ≤ w) (hℓ :
             (hahnQNorm n w ℓ).eval (i : ℝ) = 0 := sub_eq_zero.mpr hsym
     rw [← hdiff]
     sum_ring [eval_mul, eval_C]
-  exact (mul_eq_zero.mp hmul).resolve_left (johnsonEigenval_sub_ne_zero hℓ hk hw hne.symm)
+  exact (mul_eq_zero.mp hmul).resolve_left (johnsonEigenval_sub_ne_zero (by omega) hne.symm)
 
 private theorem natDegree_sub_leading_le {p q : Polynomial ℝ} {m : ℕ}
     (hp : p.natDegree ≤ m + 1) (hq : q.natDegree = m + 1) (hq_ne : q ≠ 0) :
@@ -530,7 +529,7 @@ theorem sum_hahnWeight_mul_hahnQNorm_mul_poly_eq_zero {n w k : ℕ} (hk : k ≤ 
       (((n : ℝ) + 2 - 2 * (k : ℝ)) * ((n : ℝ) + 1 - 2 * (k : ℝ)))
 
 /-- At `k = 0`, the backward recurrence coefficient `hahnC n w 0` vanishes. -/
-@[simp, scoped grind =, mrrw2_simps]
+@[simp]
 theorem hahnC_zero (n w : ℕ) : hahnC n w 0 = 0 := rfl
 
 /-- Diagonal coefficient `B_k = -A_k - C_k` in the normalized Hahn three-term recurrence. -/
@@ -553,8 +552,7 @@ private theorem hahnC_neg {n w k : ℕ} (hk1 : 1 ≤ k) (hk : k ≤ w) (hw : 2 *
 
 private theorem sum_hahnWeight_mul_hahnQNorm_sq_pos (n w k : ℕ) :
     0 < ∑ i ∈ range (w + 1), hahnWeight n w i * ((hahnQNorm n w k).eval (i : ℝ)) ^ 2 := by
-  have h0 : 0 < hahnWeight n w 0 * ((hahnQNorm n w k).eval ((0 : ℕ) : ℝ)) ^ 2 := by
-    simp [mrrw2_simps]
+  have h0 : 0 < hahnWeight n w 0 * ((hahnQNorm n w k).eval ((0 : ℕ) : ℝ)) ^ 2 := by simp
   exact h0.trans_le (single_le_sum
     (f := fun i => hahnWeight n w i * ((hahnQNorm n w k).eval (i : ℝ)) ^ 2)
     (fun i _ => mul_nonneg (hahnWeight_nonneg n w i) (sq_nonneg _))
@@ -768,39 +766,30 @@ private theorem hahnMult_succ_mul_hahnC {n w k : ℕ} (hk : k < w) (hw : 2 * w �
   set d1 : ℝ := (n : ℝ) + 1 - 2 * (k : ℝ) with hd1_def
   set d2 : ℝ := (n : ℝ) - 2 * (k : ℝ) with hd2_def
   set d3 : ℝ := (n : ℝ) - 1 - 2 * (k : ℝ) with hd3_def
+  set n1k : ℝ := (n : ℝ) + 1 - (k : ℝ)
   have hd1 : 0 < d1 := by cast_linarith
   have hd2 : 0 < d2 := by cast_linarith
   have hd3 : 0 < d3 := by cast_linarith
-  rcases Nat.eq_zero_or_pos k with rfl | hkpos
-  · have _ : (0 : ℝ) < n := by cast_linarith
-    simp only [hahnMult, zero_add, one_ne_zero, ↓reduceIte, tsub_self, Nat.choose_one_right,
-      Nat.choose_zero_right, Nat.cast_one, hahnC, Nat.cast_zero, sub_zero, mul_one, hahnA, mul_zero]
-    rw [show (n : ℝ) + 2 - 2 = d2 by cast_linarith, show (n : ℝ) + 1 - 2 = d3 by cast_linarith,
-      show (n : ℝ) + 1 = d1 by cast_linarith]
-    field_simp
-    dsimp only [d1, d2, d3]
-    ring
-  · have hnat1 := nat_choose_succ_cast n k (by omega)
-    set n1k : ℝ := (n : ℝ) + 1 - (k : ℝ)
-    have hn1k : 0 < n1k := by cast_linarith
-    have hm2 : hahnMult n (k + 1) * ((k : ℝ) + 1) = d3 * (n.choose k : ℝ) := by
-      rw [hahnMult, ite_eq_right (by omega), Nat.add_sub_cancel, sub_mul]
-      linear_combination hnat1 - (n.choose k : ℝ) * hd3_def
-    rw [hahnMult_eq_choose hkpos (by omega : k ≤ n), hahnC, ite_eq_right (by omega), hahnA]
-    push_cast
-    rw [show (n : ℝ) + 2 - 2 * ((k : ℝ) + 1) = d2 by linarith,
-      show (n : ℝ) + 1 - 2 * ((k : ℝ) + 1) = d3 by linarith]
-    change _ * (-(((k : ℝ) + 1) * _ * _) / (d2 * d3)) = d1 / n1k * _ * (-(n1k * _ * _) / (d1 * d2))
-    field_simp
-    linear_combination -((w : ℝ) - k) * ((n : ℝ) - w - k) * hm2
+  have hn1k : 0 < n1k := by cast_linarith
+  have hnat1 := nat_choose_succ_cast n k (by omega)
+  have hm2 : hahnMult n (k + 1) * ((k : ℝ) + 1) = d3 * (n.choose k : ℝ) := by
+    rw [hahnMult, ite_eq_right (by omega), Nat.add_sub_cancel, sub_mul]
+    linear_combination hnat1 - (n.choose k : ℝ) * hd3_def
+  rw [hahnMult_eq_choose (by omega : k ≤ n), hahnC, ite_eq_right (by omega), hahnA]
+  push_cast
+  rw [show (n : ℝ) + 2 - 2 * ((k : ℝ) + 1) = d2 by linarith,
+    show (n : ℝ) + 1 - 2 * ((k : ℝ) + 1) = d3 by linarith]
+  change _ * (-(((k : ℝ) + 1) * _ * _) / (d2 * d3)) = d1 / n1k * _ * (-(n1k * _ * _) / (d1 * d2))
+  field_simp
+  linear_combination -((w : ℝ) - k) * ((n : ℝ) - w - k) * hm2
 
-/-- Boundary three-term recurrence for `hahnQNorm n w w` on the discrete grid `0 ≤ i ≤ w`
-(where `hahnA n w w = 0` and `binomPoly ℝ (w + 1)` vanishes). -/
-theorem hahnQNorm_three_term_eval_self {n w : ℕ} (hw1 : 1 ≤ w) (hw : 2 * w ≤ n)
+private theorem hahnQNorm_three_term_eval_self {n w : ℕ} (hw : 2 * w ≤ n)
     {i : ℕ} (hi : i ≤ w) :
     (i : ℝ) * (hahnQNorm n w w).eval (i : ℝ) =
       hahnB n w w * (hahnQNorm n w w).eval (i : ℝ) +
         hahnC n w w * (hahnQNorm n w (w - 1)).eval (i : ℝ) := by
+  rcases Nat.eq_zero_or_pos w with rfl | hw1
+  · simp [Nat.le_zero.mp hi, hahnB, hahnA]
   have hV_ne : binomPoly ℝ (w + 1) ≠ 0 := fun h0 =>
     Nat.factorial_ne_zero _ (by simpa [h0] using (leadingCoeff_binomPoly (K := ℝ) (w + 1)).symm)
   let P : Polynomial ℝ := X * hahnQNorm n w w -
@@ -857,7 +846,7 @@ private theorem sum_hahnWeight_mul_X_mul_hahnQNorm_eq_hahnC_mul_sq {n w k : ℕ}
         congrArg (eval (i : ℝ)) (hahnQNorm_three_term (Nat.succ_pos k) hlt hw)
     · have hkw : k + 1 = w := by omega
       simpa [← hkw] using
-        hahnQNorm_three_term_eval_self (by omega) hw (Nat.lt_succ_iff.mp (mem_range.mp hi))
+        hahnQNorm_three_term_eval_self hw (Nat.lt_succ_iff.mp (mem_range.mp hi))
   have h1 : ∑ i ∈ range (w + 1), hahnWeight n w i * ((i : ℝ) * (hahnQNorm n w k).eval (i : ℝ)) *
         (hahnQNorm n w (k + 1)).eval (i : ℝ) =
       hahnA n w (k + 1) * (∑ i ∈ range (w + 1), hahnWeight n w i * q2.eval (i : ℝ) *
@@ -895,8 +884,7 @@ theorem sum_hahnWeight_mul_hahnQNorm_sq {n w k : ℕ} (hk : k ≤ w) (hw : 2 * w
             hahnB n w k * (hahnQNorm n w k).eval (i : ℝ) +
             hahnC n w k * (hahnQNorm n w (k - 1)).eval (i : ℝ) := fun i => by
         rcases Nat.eq_zero_or_pos k with rfl | hkpos
-        · simpa [mrrw2_simps] using
-            congrArg (eval (i : ℝ)) (hahnQNorm_three_term_zero (by omega) hw)
+        · simpa using congrArg (eval (i : ℝ)) (hahnQNorm_three_term_zero (by omega) hw)
         · simpa using congrArg (eval (i : ℝ)) (hahnQNorm_three_term hkpos hk_lt hw)
       have hsq : hahnA n w k * ∑ i ∈ range (w + 1),
             hahnWeight n w i * ((hahnQNorm n w (k + 1)).eval (i : ℝ)) ^ 2 =
@@ -946,27 +934,27 @@ noncomputable def hahnFamily {n w : ℕ} (hw : 2 * w ≤ n) :
   dualWeight_mul_c := fun _ hk => hahnMult_succ_mul_hahnC hk hw
 
 /-- The polynomial sequence of `hahnFamily hw` is `hahnQNorm n w`. -/
-@[simp, scoped grind =, mrrw2_simps]
+@[simp]
 theorem hahnFamily_poly {n w : ℕ} (hw : 2 * w ≤ n) :
     (hahnFamily hw).poly = hahnQNorm n w := by rfl
 
 /-- The upper recurrence coefficient of `hahnFamily hw` is `hahnA n w`. -/
-@[simp, scoped grind =, mrrw2_simps]
+@[simp]
 theorem hahnFamily_a {n w : ℕ} (hw : 2 * w ≤ n) :
     (hahnFamily hw).a = hahnA n w := by rfl
 
 /-- The diagonal recurrence coefficient of `hahnFamily hw` is `hahnB n w`. -/
-@[simp, scoped grind =, mrrw2_simps]
+@[simp]
 theorem hahnFamily_b {n w : ℕ} (hw : 2 * w ≤ n) :
     (hahnFamily hw).b = hahnB n w := by rfl
 
 /-- The lower recurrence coefficient of `hahnFamily hw` is `hahnC n w`. -/
-@[simp, scoped grind =, mrrw2_simps]
+@[simp]
 theorem hahnFamily_c {n w : ℕ} (hw : 2 * w ≤ n) :
     (hahnFamily hw).c = hahnC n w := by rfl
 
 /-- The dual weight of `hahnFamily hw` is `hahnMult n`. -/
-@[simp, scoped grind =, mrrw2_simps]
+@[simp]
 theorem hahnFamily_dualWeight {n w : ℕ} (hw : 2 * w ≤ n) :
     (hahnFamily hw).dualWeight = hahnMult n := by rfl
 
@@ -977,7 +965,8 @@ theorem hahn_christoffel_darboux {n w t : ℕ} (ht : t < w) (hw : 2 * w ≤ n) (
           (hahnQNorm n w t).eval x * (hahnQNorm n w (t + 1)).eval a) =
       (a - x) * ∑ k ∈ range (t + 1),
         hahnMult n k * (hahnQNorm n w k).eval x * (hahnQNorm n w k).eval a := by
-  simpa only [mrrw2_simps] using (hahnFamily hw).christoffel_darboux ht x a
+  simpa only [hahnFamily_poly, hahnFamily_a, hahnFamily_dualWeight] using
+    (hahnFamily hw).christoffel_darboux ht x a
 
 end HahnPolynomials
 

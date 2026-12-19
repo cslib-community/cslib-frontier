@@ -91,12 +91,12 @@ multiplicity, all lying strictly in `(0, w)`. -/
 theorem hahnQNorm_roots_card_and_Ioo {n w k : ℕ} (hk : k ≤ w) (hw : 2 * w ≤ n) :
     (hahnQNorm n w k).roots.card = k ∧
       ∀ r ∈ (hahnQNorm n w k).roots, 0 < r ∧ r < (w : ℝ) := by
-  simpa only [mrrw2_simps] using (hahnFamily hw).roots_card_and_Ioo hk
+  simpa only [hahnFamily_poly] using (hahnFamily hw).roots_card_and_Ioo hk
 
 /-- All `k` roots of `hahnQNorm n w k` are simple whenever `k ≤ w` and `2 * w ≤ n`. -/
 theorem nodup_hahnQNorm_roots {n w k : ℕ} (hk : k ≤ w) (hw : 2 * w ≤ n) :
     (hahnQNorm n w k).roots.Nodup := by
-  simpa only [mrrw2_simps] using (hahnFamily hw).nodup_roots hk
+  simpa only [hahnFamily_poly] using (hahnFamily hw).nodup_roots hk
 
 /-- The smallest root `r₁(k)` of `hahnQNorm n w k` (defaulting to `0` when the root set is
 empty). -/
@@ -107,54 +107,58 @@ empty). -/
 `hahnQNorm n w k`. -/
 theorem hahnSmallestRoot_mem_roots {n w k : ℕ} (hk1 : 1 ≤ k) (hk : k ≤ w) (hw : 2 * w ≤ n) :
     hahnSmallestRoot n w k ∈ (hahnQNorm n w k).roots := by
-  simpa only [mrrw2_simps, hahnSmallestRoot] using (hahnFamily hw).smallestRoot_mem_roots hk1 hk
+  simpa only [hahnFamily_poly, hahnSmallestRoot] using (hahnFamily hw).smallestRoot_mem_roots hk1 hk
 
 /-- `hahnQNorm n w k` vanishes at `hahnSmallestRoot n w k` for `1 ≤ k ≤ w` and `2 * w ≤ n`. -/
 theorem hahnSmallestRoot_eval_eq_zero {n w k : ℕ} (hk1 : 1 ≤ k) (hk : k ≤ w) (hw : 2 * w ≤ n) :
     (hahnQNorm n w k).eval (hahnSmallestRoot n w k) = 0 := by
-  simpa only [mrrw2_simps, hahnSmallestRoot] using (hahnFamily hw).eval_smallestRoot_eq_zero hk1 hk
+  simpa only [hahnFamily_poly, hahnSmallestRoot] using
+    (hahnFamily hw).eval_smallestRoot_eq_zero hk1 hk
 
 /-- `hahnSmallestRoot n w k` is strictly positive for `1 ≤ k ≤ w` and `2 * w ≤ n`. -/
 theorem hahnSmallestRoot_pos {n w k : ℕ} (hk1 : 1 ≤ k) (hk : k ≤ w) (hw : 2 * w ≤ n) :
     0 < hahnSmallestRoot n w k := by
-  simpa only [mrrw2_simps, hahnSmallestRoot] using ((hahnFamily hw).smallestRoot_mem_Ioo hk1 hk).1
+  simpa only [hahnFamily_poly, hahnSmallestRoot] using
+    ((hahnFamily hw).smallestRoot_mem_Ioo hk1 hk).1
 
 /-- `hahnSmallestRoot n w k` is strictly less than `w` for `1 ≤ k ≤ w` and `2 * w ≤ n`. -/
 theorem hahnSmallestRoot_lt {n w k : ℕ} (hk1 : 1 ≤ k) (hk : k ≤ w) (hw : 2 * w ≤ n) :
     hahnSmallestRoot n w k < (w : ℝ) := by
-  simpa only [mrrw2_simps, hahnSmallestRoot] using ((hahnFamily hw).smallestRoot_mem_Ioo hk1 hk).2
+  simpa only [hahnFamily_poly, hahnSmallestRoot] using
+    ((hahnFamily hw).smallestRoot_mem_Ioo hk1 hk).2
 
 /-- Every real root of `hahnQNorm n w k` is at least `hahnSmallestRoot n w k`. -/
 theorem hahnSmallestRoot_le_of_isRoot {n w k : ℕ} (hk1 : 1 ≤ k) (hk : k ≤ w) (hw : 2 * w ≤ n)
     {x : ℝ} (hx : (hahnQNorm n w k).eval x = 0) :
     hahnSmallestRoot n w k ≤ x := by
-  simpa only [mrrw2_simps, hahnSmallestRoot] using
-    (hahnFamily hw).smallestRoot_le_of_isRoot hk1 hk (by simpa only [mrrw2_simps] using hx)
+  simpa only [hahnFamily_poly, hahnSmallestRoot] using
+    (hahnFamily hw).smallestRoot_le_of_isRoot hk1 hk (by simpa only [hahnFamily_poly] using hx)
 
 /-- `hahnQNorm n w k` is strictly positive strictly to the left of `hahnSmallestRoot n w k`. -/
 theorem hahnQNorm_pos_of_lt_smallestRoot {n w k : ℕ} (hk1 : 1 ≤ k) (hk : k ≤ w) (hw : 2 * w ≤ n)
     {x : ℝ} (hx : x < hahnSmallestRoot n w k) :
     0 < (hahnQNorm n w k).eval x := by
-  simpa only [mrrw2_simps] using
+  simpa only [hahnFamily_poly] using
     (hahnFamily hw).eval_pos_of_lt_smallestRoot hk1 hk
-      (by simpa only [mrrw2_simps, hahnSmallestRoot] using hx)
+      (by simpa only [hahnFamily_poly, hahnSmallestRoot] using hx)
 
 /-- `hahnQNorm n w (k + 1)` is strictly negative at `hahnSmallestRoot n w k`. -/
 theorem hahnQNorm_succ_eval_smallestRoot_neg {n w k : ℕ} (hk1 : 1 ≤ k) (hk : k < w)
     (hw : 2 * w ≤ n) :
     (hahnQNorm n w (k + 1)).eval (hahnSmallestRoot n w k) < 0 := by
-  simpa only [mrrw2_simps, hahnSmallestRoot] using (hahnFamily hw).succ_eval_smallestRoot_neg hk1 hk
+  simpa only [hahnFamily_poly, hahnSmallestRoot] using
+    (hahnFamily hw).succ_eval_smallestRoot_neg hk1 hk
 
 /-- Strict interlacing: `hahnSmallestRoot n w (k + 1) < hahnSmallestRoot n w k`. -/
 theorem hahnSmallestRoot_succ_lt {n w k : ℕ} (hk1 : 1 ≤ k) (hk : k < w) (hw : 2 * w ≤ n) :
     hahnSmallestRoot n w (k + 1) < hahnSmallestRoot n w k := by
-  simpa only [mrrw2_simps, hahnSmallestRoot] using (hahnFamily hw).smallestRoot_succ_lt hk1 hk
+  simpa only [hahnFamily_poly, hahnSmallestRoot] using (hahnFamily hw).smallestRoot_succ_lt hk1 hk
 
 /-- Monotonicity: `hahnSmallestRoot n w` is antitone on `[1, w]`. -/
 theorem hahnSmallestRoot_anti {n w : ℕ} {j k : ℕ} (hj1 : 1 ≤ j) (hjk : j ≤ k) (hk : k ≤ w)
     (hw : 2 * w ≤ n) :
     hahnSmallestRoot n w k ≤ hahnSmallestRoot n w j := by
-  simpa only [mrrw2_simps, hahnSmallestRoot] using (hahnFamily hw).smallestRoot_anti hj1 hjk hk
+  simpa only [hahnFamily_poly, hahnSmallestRoot] using (hahnFamily hw).smallestRoot_anti hj1 hjk hk
 
 /-- `hahnQNorm n w (k + 1)` is strictly negative on the open interval between consecutive smallest
 roots. -/
@@ -162,9 +166,9 @@ theorem hahnQNorm_neg_of_mem_Ioo_smallestRoot {n w k : ℕ} (hk1 : 1 ≤ k) (hk 
     (hw : 2 * w ≤ n) {x : ℝ}
     (hx : x ∈ Set.Ioo (hahnSmallestRoot n w (k + 1)) (hahnSmallestRoot n w k)) :
     (hahnQNorm n w (k + 1)).eval x < 0 := by
-  simpa only [mrrw2_simps] using
+  simpa only [hahnFamily_poly] using
     (hahnFamily hw).eval_neg_of_mem_Ioo_smallestRoot hk1 hk
-      (by simpa only [mrrw2_simps, hahnSmallestRoot] using hx)
+      (by simpa only [hahnFamily_poly, hahnSmallestRoot] using hx)
 
 /-- If `k * (n + 1 - k) ≤ w * (n - w)` (equivalently `(hahnQNorm n w k).eval 1 ≥ 0`), then all
 roots of `hahnQNorm n w k` are at least `1`. -/
@@ -180,9 +184,9 @@ theorem one_le_hahnSmallestRoot_of {n w k : ℕ} (hk1 : 1 ≤ k) (hk : k ≤ w) 
         Nat.cast_sub (by omega : w ≤ n), Nat.cast_add, Nat.cast_one] at h
     nlinarith [mul_nonneg (by cast_linarith : (0 : ℝ) ≤ (k : ℝ) - j)
       (by cast_linarith : (0 : ℝ) ≤ (n : ℝ) + 1 - k - j)]
-  simpa only [mrrw2_simps, hahnSmallestRoot] using
+  simpa only [hahnFamily_poly, hahnSmallestRoot] using
     (hahnFamily hw).one_le_smallestRoot_of_eval_one_nonneg hk1 hk
-      (by simpa only [mrrw2_simps] using heval1_nonneg)
+      (by simpa only [hahnFamily_poly] using heval1_nonneg)
 
 end HahnRoots
 
@@ -199,8 +203,8 @@ theorem hahn_rayleigh_bound {n w t : ℕ} (ht1 : 1 ≤ t) (ht : t ≤ w) (hw : 2
       ∑ j ∈ range t, hahnB n w j * (u j) ^ 2 -
         2 * ∑ j ∈ range (t - 1),
           Real.sqrt (hahnA n w j * hahnC n w (j + 1)) * (u j * u (j + 1)) := by
-  simpa only [mrrw2_simps, hahnSmallestRoot, hu, mul_one] using
-    (hahnFamily hw).rayleigh_bound ht1 ht u
+  simpa only [hahnFamily_poly, hahnFamily_a, hahnFamily_b, hahnFamily_c, hahnSmallestRoot, hu,
+    mul_one] using (hahnFamily hw).rayleigh_bound ht1 ht u
 
 private theorem hahnB_le_window_up {n w t k0 j : ℕ} (ht : t < w) (hw : 2 * w ≤ n)
     (hj_ge : k0 ≤ j) (hj_lt : j < t) :
@@ -327,7 +331,7 @@ end RayleighBound
 
 section FiniteMRRW2
 
-private lemma neg_hahnA_mul_hahnMult_le {n w t : ℕ} (ht1 : 1 ≤ t) (ht : t < w) (hw : 2 * w ≤ n) :
+private lemma neg_hahnA_mul_hahnMult_le {n w t : ℕ} (ht : t < w) (hw : 2 * w ≤ n) :
     (-hahnA n w t) * hahnMult n t ≤ (n : ℝ) * (n.choose t : ℝ) := by
   set d1 : ℝ := (n : ℝ) + 1 - 2 * (t : ℝ)
   set d2 : ℝ := (n : ℝ) - 2 * (t : ℝ)
@@ -337,7 +341,7 @@ private lemma neg_hahnA_mul_hahnMult_le {n w t : ℕ} (ht1 : 1 ≤ t) (ht : t < 
   have hn1t : 0 < n1t := by cast_linarith
   have hprod : (-hahnA n w t) * hahnMult n t =
       (n.choose t : ℝ) * (((w : ℝ) - t) * ((n : ℝ) - w - t) / d2) := by
-    rw [hahnA, neg_div, neg_neg, hahnMult_eq_choose ht1 (by omega : t ≤ n)]
+    rw [hahnA, neg_div, neg_neg, hahnMult_eq_choose (by omega : t ≤ n)]
     change (n1t * ((w : ℝ) - t) * ((n : ℝ) - w - t) / (d1 * d2)) * (d1 / n1t * _) = _
     field_simp
   have hfrac_le : ((w : ℝ) - t) * ((n : ℝ) - w - t) / d2 ≤ (n : ℝ) :=
@@ -347,9 +351,7 @@ private lemma neg_hahnA_mul_hahnMult_le {n w t : ℕ} (ht1 : 1 ≤ t) (ht : t < 
   rw [hprod, mul_comm (n : ℝ)]
   exact mul_le_mul_of_nonneg_left hfrac_le (Nat.cast_nonneg _)
 
-/-- Existence of the MRRW2 Christoffel–Darboux balancing point `a ∈ (1, r₁(n, w, t))` where
-`q_t(a) + q_{t + 1}(a) = 0` and `q_k(a) > 0` for every `k ≤ t`. -/
-theorem exists_hahn_balance_point {n w t : ℕ} (ht1 : 1 ≤ t) (ht : t < w) (hw : 2 * w ≤ n)
+private theorem exists_hahn_balance_point {n w t : ℕ} (ht1 : 1 ≤ t) (ht : t < w) (hw : 2 * w ≤ n)
     (hcond : (t + 1) * (n - t) ≤ w * (n - w)) :
     ∃ a : ℝ, 1 < a ∧ a < hahnSmallestRoot n w t ∧
       (hahnQNorm n w t).eval a + (hahnQNorm n w (t + 1)).eval a = 0 ∧
@@ -418,7 +420,8 @@ theorem mrrw2_cw_card_le {n w t : ℕ} (ht1 : 1 ≤ t) (ht : t < w) (hw : 2 * w 
   have hGQ_nonpos : ∀ u ∈ C, ∀ v ∈ C, u ≠ v → (G * Q).eval ((hammingDist u v / 2 : ℕ) : ℝ) ≤ 0 := by
     intro u hu v hv huv
     have hx2 : 2 * ((hammingDist u v / 2 : ℕ) : ℝ) = (hammingDist u v : ℝ) := by
-      exact_mod_cast (hammingDist_even_and_le_of_weight_eq (hCw u hu) (hCw v hv)).1
+      have := hammingDist_eq_two_mul_sub_card_inter_supportEquiv (hCw u hu) (hCw v hv)
+      exact_mod_cast (by omega : 2 * (hammingDist u v / 2) = hammingDist u v)
     set x : ℝ := ((hammingDist u v / 2 : ℕ) : ℝ)
     refine nonpos_of_mul_nonpos_right ?_
       (mul_pos (mul_pos (by grind : 0 < -hahnA n w t) hmt_pos) (hqa_pos t le_rfl))
@@ -435,8 +438,7 @@ theorem mrrw2_cw_card_le {n w t : ℕ} (ht1 : 1 ≤ t) (ht : t < w) (hw : 2 * w 
       · exact le_rfl)
     (hc0_eq ▸ hqa_pos t le_rfl) rfl rfl hGQ_nonpos
   have hG0 : G.eval 0 = 2 := by simp [hG_eval, one_add_one_eq_two]
-  have h0 := hCD_prod 0
-  rw [hG0, sub_zero] at h0
+  have h0 := by simpa [hG0] using hCD_prod 0
   rw [hG0, hc0_eq] at hlp
   have hdiv_eq : 2 * Q.eval 0 / (hahnQNorm n w t).eval a =
       4 * (-hahnA n w t) * hahnMult n t / a := by
@@ -444,7 +446,7 @@ theorem mrrw2_cw_card_le {n w t : ℕ} (ht1 : 1 ≤ t) (ht : t < w) (hw : 2 * w 
     linear_combination -2 * h0
   exact ((hdiv_eq ▸ hlp).trans (div_le_self (mul_nonneg (mul_nonneg (by norm_num)
     (by grind : 0 ≤ -hahnA n w t)) hmt_pos.le) ha1.le)).trans
-    (by linarith [neg_hahnA_mul_hahnMult_le ht1 ht hw])
+    (by linarith [neg_hahnA_mul_hahnMult_le ht hw])
 
 private theorem exists_translated_shell {n : ℕ} (w : ℕ) (D : ℕ → Prop)
     (C : Finset (Fin n → Bool)) (hC : ∀ x ∈ C, ∀ y ∈ C, x ≠ y → D (hammingDist x y)) :
@@ -492,14 +494,14 @@ theorem cw_card_le_of_hahnDualValue_nonpos {n w m d : ℕ} (hm : m ≤ w) (hw : 
     intro x hx y hy hxy
     have hd : d ≤ hammingDist x y := hSd x hx y hy hxy
     have hpos : 0 < hammingDist x y := hammingDist_pos.mpr hxy
-    have ⟨heven, hle⟩ := hammingDist_even_and_le_of_weight_eq (hSw x hx) (hSw y hy)
+    have hdist := hammingDist_eq_two_mul_sub_card_inter_supportEquiv (hSw x hx) (hSw y hy)
     have h := hsign (hammingDist x y / 2) (by omega) (by omega) (by omega)
     simpa only [P, eval_sum_hahnQNorm, hahnQNorm_eval_natCast, hahnDualValue, Rat.cast_zero,
       Rat.cast_sum, Rat.cast_mul, Rat.cast_div, Rat.cast_pow, Rat.cast_neg, Rat.cast_one,
       Rat.cast_natCast] using (Rat.cast_le (K := ℝ)).2 h
   have hb := cw_bitstring_delsarte_lp_bound hm hw S hSw (c := fun k => (c k : ℝ))
     (Nat.cast_pos.mpr hc) (fun _ _ => Nat.cast_nonneg _) rfl hP
-  simp only [mrrw2_simps, mul_one] at hb
+  simp only [eval_sum_hahnQNorm, hahnQNorm_eval_zero, mul_one] at hb
   apply (Nat.le_div_iff_mul_le hc).2
   exact_mod_cast (le_div_iff₀ (Nat.cast_pos.mpr hc)).mp hb
 

@@ -7,7 +7,9 @@ Authors: Contributors to cslib-frontier
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Data.Code.MRRW
 public import CslibFrontier.Foundations.Data.Code.MRRW2.Finite
+import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.Data.Nat.Choose.Entropy
 import CslibFrontier.Tactic.RealLog
 
@@ -18,6 +20,21 @@ This module derives the asymptotic second McEliece–Rodemich–Rumsey–Welch r
 `Cslib.Code.mrrw2Rate` from the finite Hahn-polynomial bound `Cslib.Code.mrrw2_code_card_le`,
 proves `Cslib.Code.eventually_rate_le_mrrw2`, and proves the strict separation
 `Cslib.Code.mrrw2Rate_lt_mrrw1Rate` below `Cslib.Code.mrrw1Rate` on `(0, 1 / 4]`.
+
+## Main definitions
+
+* `Cslib.Code.mrrw2Transform`: auxiliary binary entropy transform `g(x) = H((1 - √(1 - x)) / 2)`.
+* `Cslib.Code.mrrw2ParamRate`: two-parameter MRRW2 rate expression
+  `1 + g(u²) - g(u² + 2 δ u + 2 δ)`.
+* `Cslib.Code.mrrw2Rate`: the second MRRW asymptotic rate bound `R₂(δ)`.
+
+## Main results
+
+* `Cslib.Code.mrrw2Rate_le_mrrw1Rate`: `mrrw2Rate δ ≤ mrrw1Rate δ` for `δ ≤ 1 / 2`.
+* `Cslib.Code.eventually_rate_le_mrrw2Param`, `Cslib.Code.eventually_rate_le_mrrw2`: asymptotic
+  second MRRW rate upper bounds along families of binary codes.
+* `Cslib.Code.mrrw2Rate_lt_mrrw1Rate`: strict separation `mrrw2Rate δ < mrrw1Rate δ` on
+  `(0, 1 / 4]`.
 
 ## References
 
@@ -49,11 +66,11 @@ section AsymptoticMRRW2
 @[expose] noncomputable def mrrw2Rate (δ : ℝ) : ℝ :=
   sInf (mrrw2ParamRate δ '' Set.Icc 0 (1 - 2 * δ))
 
-@[simp, scoped grind =]
+@[simp]
 theorem mrrw2Transform_zero : mrrw2Transform 0 = 0 := by
   simp [mrrw2Transform]
 
-@[simp, scoped grind =]
+@[simp]
 theorem mrrw2Transform_one : mrrw2Transform 1 = 1 := by
   have hlog2 : Real.log 2 ≠ 0 := (Real.log_pos one_lt_two).ne'
   simp [mrrw2Transform, one_div, Real.binEntropy_two_inv, div_self hlog2]
@@ -112,7 +129,7 @@ theorem mrrw2Rate_nonneg {δ : ℝ} (hδ : δ ≤ 1 / 2) : 0 ≤ mrrw2Rate δ :=
   rintro _ ⟨u, -, rfl⟩
   grind
 
-@[simp, scoped grind =]
+@[simp]
 theorem mrrw2Rate_zero : mrrw2Rate 0 = 1 := by
   refine le_antisymm
     (csInf_le ⟨0, fun _ ⟨u, _, hu⟩ => hu ▸ by grind⟩ ⟨0, ⟨le_rfl, by norm_num⟩, by simp⟩)
@@ -180,27 +197,25 @@ private lemma tendsto_floor_sqrt_div_zero {σ : Type*} {l : Filter σ} {n : σ �
 private lemma tendsto_logb_quad_div_zero {σ : Type*} {l : Filter σ} {n : σ → ℕ}
     (hn : Tendsto n l atTop) :
     Tendsto (fun s => Real.logb 2 (4 * (n s : ℝ) * ((n s : ℝ) + 1)) / (n s : ℝ)) l (nhds 0) := by
-  have hlog2 : 0 < Real.log 2 := Real.log_pos one_lt_two
-  have hinv_n := tendsto_inv_atTop_zero.comp ((tendsto_natCast_atTop_atTop (R := ℝ)).comp hn)
-  have hinv_sq := tendsto_inv_atTop_zero.comp (tendsto_sqrt_natCast_atTop hn)
-  refine tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds
-    (by simpa using (((tendsto_const_nhds (x := Real.log 8)).mul hinv_n).add
-      ((tendsto_const_nhds (x := (4 : ℝ))).mul hinv_sq)).div_const (Real.log 2)) ?_ ?_
-  · filter_upwards [hn.eventually_ge_atTop 1] with s hs1
-    have hn_ge : (1 : ℝ) ≤ n s := by exact_mod_cast hs1
-    exact div_nonneg (Real.logb_nonneg one_lt_two (by nlinarith)) (by linarith)
-  · filter_upwards [hn.eventually_ge_atTop 1] with s hs1
-    have hn_ge : (1 : ℝ) ≤ n s := by exact_mod_cast hs1
-    have hn_pos : (0 : ℝ) < n s := by linarith
-    have hlog_le : Real.log (4 * (n s : ℝ) * ((n s : ℝ) + 1)) ≤
-        Real.log 8 + 4 * Real.sqrt (n s : ℝ) := by
-      have hlog_eq : Real.log (8 * (n s : ℝ) ^ 2) =
-          Real.log 8 + 4 * Real.log (Real.sqrt (n s : ℝ)) := by real_log
-      have h1 := Real.log_le_log (by positivity)
-        (by nlinarith : 4 * (n s : ℝ) * ((n s : ℝ) + 1) ≤ 8 * (n s : ℝ) ^ 2)
-      linarith [Real.log_le_sub_one_of_pos (Real.sqrt_pos.mpr hn_pos)]
-    rw [Real.logb, div_div, mul_comm (Real.log 2), ← sqrt_div_self hn_pos]
-    exact (div_le_div_of_nonneg_right hlog_le (by positivity)).trans_eq (by field_simp)
+  have hnR : Tendsto (fun s => (n s : ℝ)) l atTop := tendsto_natCast_atTop_atTop.comp hn
+  rw [Metric.tendsto_nhds]
+  intro ε hε
+  filter_upwards [hn.eventually_ge_atTop 1, hnR.eventually_gt_atTop (6 / ε),
+    hnR.eventually (Real.eventually_logb_le_mul_rpow one_lt_two one_pos
+      (by positivity : 0 < ε / 4))] with s hs1 hbig hlog
+  have hn_ge : (1 : ℝ) ≤ n s := Nat.one_le_cast.mpr hs1
+  have hnn : 0 ≤ Real.logb 2 (4 * (n s : ℝ) * ((n s : ℝ) + 1)) / (n s : ℝ) :=
+    div_nonneg (Real.logb_nonneg one_lt_two (by nlinarith)) (by linarith)
+  have hup : Real.logb 2 (4 * (n s : ℝ) * ((n s : ℝ) + 1)) ≤ 3 + 2 * Real.logb 2 (n s : ℝ) :=
+    (Real.logb_le_logb_of_le one_lt_two (by positivity)
+      (by nlinarith : 4 * (n s : ℝ) * ((n s : ℝ) + 1) ≤ (2 : ℝ) ^ 3 * (n s : ℝ) ^ 2)).trans_eq <| by
+      rw [Real.logb_mul (by positivity) (by positivity), Real.logb_pow, Real.logb_pow,
+        Real.logb_self_eq_one one_lt_two]
+      norm_num
+  rw [Real.rpow_one] at hlog
+  rw [Real.dist_eq, sub_zero, abs_of_nonneg hnn, div_lt_iff₀ (by linarith)]
+  have h6 : 6 < (n s : ℝ) * ε := (div_lt_iff₀ hε).mp hbig
+  linarith
 
 /-- Normalized Hahn window upper bound in fractional coordinates `(α, β, μ, ν, ρ)` representing
 `(w / n, t / n, m / n, 1 / n, 1 / m)`. -/
