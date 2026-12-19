@@ -2487,6 +2487,7 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PreparationInput
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PairedCompile
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedAffineRep
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceNetworkIndex
+public import CslibFrontier.Probability.ExactView
 public import CslibFrontier.Computability.Automata.Cellular.RegularSeparation
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MatchingDeletion
 public import CslibFrontier.Algorithms.PlantedClique.EigenvectorSharp
@@ -7614,6 +7615,7 @@ public import CslibFrontier.GameTheory.Mechanism.MyersonSatterthwaite
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordLeafProcessor
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 public import CslibFrontier.Crypto.Protocols.Threshold.DKGConcrete
+public import CslibFrontier.Probability.CountLaw
 public import CslibFrontier.Computability.Circuit.Monotone.MatchingDepth
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WordRAMTISP.Embedding
 public import CslibFrontier.Crypto.Primitives.UHF.CBCMAC
@@ -7889,6 +7891,7 @@ public import CslibFrontier.Foundations.RingTheory.ChristolFurstenberg.Furstenbe
 public import CslibFrontier.Computability.BlumComplexity.Fuel
 public import CslibFrontier.DataStructure.BTree.MinMax
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapInit.PowChoose
+public import CslibFrontier.Languages.Digital.StrongProbe
 public import CslibFrontier.Crypto.Protocols.PAKE.WPA3SAE.Dragonfly
 public import CslibFrontier.DataStructure.BTree.WordRAM.Insert
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
@@ -10330,6 +10333,7 @@ public import CslibFrontier.Computability.WordRAM.PointerMachine.Operations
 public import CslibFrontier.Crypto.Protocols.MPC.SPDZ2k
 public import CslibFrontier.Computability.Complexity.Problems.NAEThreeSAT
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkSlotBudget
+public import CslibFrontier.Languages.Digital.StableEncode
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Concrete
 public import CslibFrontier.Foundations.NumberTheory.CRTSign
 public import CslibFrontier.Crypto.Computational.Encryption.CCA.NonAdaptive
