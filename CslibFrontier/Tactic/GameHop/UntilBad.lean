@@ -682,7 +682,7 @@ private meta def dischargeWithUsing (goals : List MVarId) (usingStxs : Array Syn
                     let vTy ← inferType v
                     if ← withNewMCtxDepth (isDefEq curTy.bindingDomain! vTy) then
                       cur := mkApp cur v
-                let _ ← isDefEq (← inferType cur) gTy
+                unless ← isDefEq (← inferType cur) gTy do failure
                 instantiateMVars cur
             if let some pf := applied? then
               g.assign pf
@@ -780,13 +780,18 @@ private meta def tryStatefulUntilBad? (goal : MVarId) (info : ParsedGoal)
     | some stx => tryElabExpected? stx badPredTy
     | none => pure none
   let (badPred, wantFlip, iubPrf?, usedIdx?) ← match explicitBad?, iubProof?, boundBad? with
-    | some bE, some (_, fl, pf, idx), some (_, bFl) =>
-      -- If `bFl ≠ fl`, symmetrize `pf` so the bad-event probability matches `info.bound`.
-      let pf' ← if bFl == fl then pure pf
-        else if isProb then mkAppM ``ProbOracleComp.IdenticalUntilBad.symm #[pf]
-        else mkAppM ``OracleComp.IdenticalUntilBad.symm #[pf]
-      pure (bE, bFl, some pf', some idx)
-    | some bE, some (_, fl, pf, idx), none => pure (bE, fl, some pf, some idx)
+    | some bE, some (bU, fl, pf, idx), some (_, bFl) =>
+      if ← defEqInst bE bU then
+        -- If `bFl ≠ fl`, symmetrize `pf` so the bad-event probability matches `info.bound`.
+        let pf' ← if bFl == fl then pure pf
+          else if isProb then mkAppM ``ProbOracleComp.IdenticalUntilBad.symm #[pf]
+          else mkAppM ``OracleComp.IdenticalUntilBad.symm #[pf]
+        pure (bE, bFl, some pf', some idx)
+      else
+        pure (bE, bFl, none, none)
+    | some bE, some (bU, fl, pf, idx), none =>
+      if ← defEqInst bE bU then pure (bE, fl, some pf, some idx)
+      else pure (bE, false, none, none)
     | some bE, none, some (_, bFl) => pure (bE, bFl, none, none)
     | some bE, none, none => pure (bE, false, none, none)
     | none, some (bE, fl, pf, idx), some (_, bFl) =>
@@ -799,7 +804,8 @@ private meta def tryStatefulUntilBad? (goal : MVarId) (info : ParsedGoal)
     | none, none, none =>
       throwError "until_bad: could not infer the bad-state predicate `bad : {σ} → Prop`; \
         supply it via `until_bad bad` or pass an `IdenticalUntilBad` proof via `until_bad using h`"
-  -- Flip goal if needed.
+  -- Flip goal if needed (saving state so any unification mismatch rolls back cleanly).
+  let saved ← saveState
   let (curGoal, curInfo) ← if wantFlip then flipGoal goal info else pure (goal, info)
   let (fFirst, fSecond) := if wantFlip then (h₂, h₁) else (h₁, h₂)
   curGoal.withContext do
@@ -833,11 +839,15 @@ private meta def tryStatefulUntilBad? (goal : MVarId) (info : ParsedGoal)
         mkAppM ``Game.closeTo_runWith_of_identicalUntilBad #[iubTerm, prog, init]
       | .closeTo _, true, some next =>
         mkAppM ``Game.closeTo_runWith_bind_of_identicalUntilBad #[iubTerm, prog, init, next]
-      | _, _, _ => return none
+      | _, _, _ =>
+        saved.restore
+        return none
     let appTy ← inferType appPrf
     -- Instantiate trailing implicit `{B}` and create the `hB` subgoal without unfolding `CloseTo`.
     let (mvars, _, concl) ← forallMetaTelescope appTy
-    let _ ← isDefEq concl (← curGoal.getType)
+    unless ← isDefEq concl (← curGoal.getType) do
+      saved.restore
+      return none
     let fullApp := mkAppN appPrf mvars
     curGoal.assign fullApp
     -- The last mvar is `hB` (the bad-event probability bound).
@@ -912,6 +922,7 @@ private meta def tryStatelessUntilBad? (goal : MVarId) (info : ParsedGoal)
   let isBadTy ← mkArrow parts.T (← mkArrow listBool (mkConst ``Bool))
   let some stx := badStx? | return none
   let some isBad ← tryElabExpected? stx isBadTy | return none
+  let saved ← saveState
   let (curGoal, curInfo) ← if parts.flipped then flipGoal goal info else pure (goal, info)
   curGoal.withContext do
     let lemName := match curInfo.mode with
@@ -920,16 +931,19 @@ private meta def tryStatelessUntilBad? (goal : MVarId) (info : ParsedGoal)
       | .closeTo _ => ``Game.advantage_runStatelessOracle_bind_le_mul
     let lemConst ← mkConstWithFreshMVarLevels lemName
     let (mvars, _, concl) ← forallMetaTelescope (← inferType lemConst)
-    let _ ← isDefEq mvars[0]! parts.T
-    let _ ← isDefEq mvars[1]! parts.α
-    let _ ← isDefEq mvars[2]! parts.μ
-    let _ ← isDefEq mvars[3]! parts.o₁
-    let _ ← isDefEq mvars[4]! parts.o₂
-    let _ ← isDefEq mvars[5]! isBad
-    let _ ← isDefEq mvars[6]! parts.next
-    let _ ← isDefEq mvars[9]! curInfo.bound
-    let _ ← isDefEq mvars[10]! parts.prog
-    let _ ← isDefEq concl (← curGoal.getType)
+    let ok ← (isDefEq mvars[0]! parts.T) <&&>
+      (isDefEq mvars[1]! parts.α) <&&>
+      (isDefEq mvars[2]! parts.μ) <&&>
+      (isDefEq mvars[3]! parts.o₁) <&&>
+      (isDefEq mvars[4]! parts.o₂) <&&>
+      (isDefEq mvars[5]! isBad) <&&>
+      (isDefEq mvars[6]! parts.next) <&&>
+      (isDefEq mvars[9]! curInfo.bound) <&&>
+      (isDefEq mvars[10]! parts.prog) <&&>
+      (isDefEq concl (← curGoal.getType))
+    unless ok do
+      saved.restore
+      return none
     curGoal.assign (mkAppN lemConst mvars)
     -- Trailing 4 mvars are `[hq, hagree, hbad, hB]`.
     let n := mvars.size
@@ -1009,11 +1023,14 @@ private meta def tryMixtureUntilBad? (goal : MVarId) (info : ParsedGoal)
   -- Require at least one signal (`badStx?`, `boundBad?`, or `usingAgree?`) so we don't mistakenly
   -- swallow an outer shared prefix `μ.bind` before peeling down to a stateful oracle run!
   let (badSet, wantFlip, agreePrf?, usedIdx?) ← match explicitBad?, usingAgree?, boundBad? with
-    | some b, some (_, fl, pf, idx), _ => pure (b, fl, some pf, some idx)
+    | some b, some (bU, fl, pf, idx), _ =>
+      if ← defEqInst b bU then pure (b, fl, some pf, some idx)
+      else pure (b, false, none, none)
     | some b, none, _ => pure (b, false, none, none)
     | none, some (b, fl, pf, idx), _ => pure (b, fl, some pf, some idx)
     | none, none, some b => pure (b, false, none, none)
     | none, none, none => return none
+  let saved ← saveState
   let (curGoal, curInfo) ← if wantFlip then flipGoal goal info else pure (goal, info)
   let (f', g') := if wantFlip then (g, f) else (f, g)
   curGoal.withContext do
@@ -1028,7 +1045,9 @@ private meta def tryMixtureUntilBad? (goal : MVarId) (info : ParsedGoal)
         mkAppN (mkConst ``Game.closeTo_bind_of_eq_on_le)
           #[α, β, μL, f', g', badSet, curInfo.bound]
     let (mvars, _, concl) ← forallMetaTelescope (← inferType lemmaBase)
-    let _ ← isDefEq concl (← curGoal.getType)
+    unless ← isDefEq concl (← curGoal.getType) do
+      saved.restore
+      return none
     curGoal.assign (mkAppN lemmaBase mvars)
     let agreeG := mvars[0]!.mvarId!
     let hBG := mvars[1]!.mvarId!

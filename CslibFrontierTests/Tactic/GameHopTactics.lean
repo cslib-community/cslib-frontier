@@ -101,6 +101,46 @@ example {T α : Type} (μ : PMF T) (o₁ : T → List Bool → List Bool) (o₂ 
       (μ.bind fun τ => Game.runStatelessOracle (o₁ τ) prog (next τ)) ≤ (Q : ℝ≥0) * δ := by
   until_bad isBad using [hq, hagree, hbad]
 
+/-- Regression: reversed `using [hB, hagree]` after `PMF.bind` peeling must skip mismatched goals
+instead of assigning an ill-typed term, and partial `using hB` on peeled `ProbOracleComp.runWith`
+must leave the clean `IdenticalUntilBad` subgoal. -/
+example {Key α : Type} (keygen : PMF Key) (μ : Key → PMF α) (f g : Key → α → Game)
+    (bad : Key → Set α) (B : ℝ)
+    (hagree : ∀ k ∈ keygen.support, ∀ a ∈ (μ k).support, a ∉ bad k → f k a = g k a)
+    (hB : ∀ k ∈ keygen.support, Pr[μ k, bad k] ≤ B) :
+    (Game.advantage
+      (keygen.bind fun k => (μ k).bind (f k))
+      (keygen.bind fun k => (μ k).bind (g k)) : ℝ) ≤ B := by
+  until_bad (bad k) using [hB, hagree]
+
+example {Key Query State α : Type} {spec : Query → Type}
+    (keygen : PMF Key)
+    (h₁ h₂ : Key → (q : Query) → StateT State PMF (spec q))
+    (bad : State → Prop)
+    (hiub : ∀ k, OracleComp.IdenticalUntilBad (h₁ k) (h₂ k) bad)
+    (prog : ProbOracleComp spec α) (s : State) (next : Key → α × State → Game)
+    (B : ℝ≥0) (hB : ∀ k ∈ keygen.support,
+      Pr[ProbOracleComp.runWith (h₁ k) prog s, {x | bad x.2}] ≤ (B : ℝ)) :
+    Game.advantage
+      (keygen.bind fun k => (ProbOracleComp.runWith (h₁ k) prog s).bind (next k))
+      (keygen.bind fun k => (ProbOracleComp.runWith (h₂ k) prog s).bind (next k)) ≤ B := by
+  until_bad bad using hB
+  exact hiub k
+
+/-- Regression: an explicit `bad₁` is not silently overridden by a `using` proof mentioning a
+different bad predicate `bad₂`. -/
+example {Query State α : Type} {spec : Query → Type}
+    {h₁ h₂ : (q : Query) → StateT State PMF (spec q)} {bad₁ bad₂ : State → Prop}
+    (hiub₁ : OracleComp.IdenticalUntilBad h₁ h₂ bad₁)
+    (_hiub₂ : OracleComp.IdenticalUntilBad h₁ h₂ bad₂)
+    (prog : ProbOracleComp spec α) (s : State) (next : α × State → Game) :
+    (Game.advantage
+      ((ProbOracleComp.runWith h₁ prog s).bind next)
+      ((ProbOracleComp.runWith h₂ prog s).bind next) : ℝ) ≤
+      Pr[ProbOracleComp.runWith h₁ prog s, {x | bad₁ x.2}] := by
+  until_bad bad₁ using _hiub₂
+  exact hiub₁
+
 /--
 error: until_bad: expected a `Game.advantage`, `(Game.advantage : ℝ)`, `Encryption.advantage`, `Experiment.advantage`, `Game.succProbability`, or `CloseTo` goal
   1 ≤ 2
@@ -269,6 +309,21 @@ example {Msg Key Value Out Ω : Type} [BEq Key] [LawfulBEq Key]
         Prod.fst) ≤ (T : ℝ≥0) * ((H : ℝ≥0) * δ) := by
   ro_reprogram using [hs, hh, hδ]
 
+/-- Regression: reversed/unrelated `using [hwrong, hne]` after `PMF.bind` peeling must reject
+`hwrong` cleanly instead of assigning it to the side condition `q k ≠ target k`. -/
+example {Key : Type} (keygen : PMF Key) (q target : Key → Fin 3) (w : Key → Bool)
+    (cache : Cache (fun _ : Fin 3 => Bool))
+    (k : Key → Bool × Cache (fun _ : Fin 3 => Bool) → PMF Bool)
+    (_hwrong : ∀ _ : Key, True) (hne : ∀ key, q key ≠ target key) :
+    let dist := fun _ : Fin 3 => PMF.uniformOfFintype Bool
+    (keygen.bind fun key =>
+      (answer dist (q key) (Function.update cache (target key) (some (w key)))).bind (k key)) =
+    (keygen.bind fun key =>
+      (answer dist (q key) cache).bind fun p =>
+        k key (p.1, Function.update p.2 (target key) (some (w key)))) := by
+  intro dist
+  ro_reprogram using [_hwrong, hne]
+
 /--
 error: ro_reprogram: expected a `PMF` equality, `Game.advantage`, `(Game.advantage : ℝ)`, `Encryption.advantage`, `Experiment.advantage`, `Game.succProbability`, or `CloseTo` goal
   1 ≤ 2
@@ -345,6 +400,32 @@ example {α : Type} (H : ℕ → PMF α) (q : ℕ) (f : Fin q → ℝ≥0∞)
     (hstep : ∀ i : Fin q, CloseTo (H (i.val + 1)) (H i.val) (f i)) :
     CloseTo (H 0) (H q) (∑ i : Fin q, f i) := by
   hybrid_step using hstep
+
+/-- Regression: `Fin (q + 1) → Game` with `using hB` discharges the trailing sum bound, and
+`hybrid_step using hstep` rejects an `i`-dependent `f i` against an outer metavariable `?ε`
+without creating an ill-typed assignment. -/
+example {q : ℕ} (H : Fin (q + 1) → Game) (B : ℝ≥0)
+    (hB : ∑ i : Fin q, Game.advantage (H i.castSucc) (H i.succ) ≤ B) :
+    Game.advantage (H 0) (H (Fin.last q)) ≤ B := by
+  hybrid_step H using hB
+
+example (H : ℕ → Game) (q : ℕ) (f : Fin q → ℝ≥0) (M : ℝ≥0)
+    (hstep : ∀ i : Fin q, Game.advantage (H i.val) (H (i.val + 1)) ≤ f i)
+    (hmax : ∀ i : Fin q, f i ≤ M) :
+    ∃ ε : ℝ≥0, Game.advantage (H 0) (H q) ≤ (q : ℝ≥0) * ε := by
+  apply Exists.intro
+  · hybrid_step using hstep
+    intro i
+    exact (hstep i).trans (hmax i)
+
+/--
+error: hybrid_step: expected a `Fin (q + 1) → ...` family, got
+  Fin (q + 2) → Game
+-/
+#guard_msgs in
+example {q : ℕ} (H : Fin (q + 2) → Game) (B : ℝ≥0) :
+    Game.advantage (H 0) (H (Fin.last (q + 1))) ≤ B := by
+  hybrid_step H
 
 /--
 error: hybrid_step: could not infer hybrid family `H`; supply it via `hybrid_step H`

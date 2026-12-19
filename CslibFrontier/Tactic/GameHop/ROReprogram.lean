@@ -13,8 +13,8 @@ public import CslibFrontier.Languages.Probabilistic.Notation
 public import CslibFrontier.Languages.Probabilistic.RandomOracle.AnswerList
 public import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 public import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
-public import CslibFrontier.Languages.Probabilistic.RandomOracle.SinglePoint
 public import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Languages.Probabilistic.RandomOracle.SinglePoint
 import CslibFrontier.Probability.PMF.Event
 
 /-!
@@ -818,7 +818,7 @@ private meta def finishSubgoals (goals : List MVarId) (usingStxs : Array Syntax)
                     let vTy ← inferType v
                     if ← withNewMCtxDepth (isDefEq curTy.bindingDomain! vTy) then
                       cur := mkApp cur v
-                let _ ← isDefEq (← inferType cur) gTy
+                unless ← isDefEq (← inferType cur) gTy do failure
                 instantiateMVars cur
             if let some pf := applied? then
               g.assign pf
@@ -911,7 +911,7 @@ private meta def tryApplyCandidate? (goal : MVarId) (info : ParsedGoal) (lemName
           if !(← mv.mvarId!.isAssigned) && bis[i]!.isInstImplicit then
             let mvTy ← instantiateMVars (← inferType mv)
             if let some inst ← synthInstance? mvTy then
-              let _ ← isDefEq mv inst
+              unless ← isDefEq mv inst do failure
             else
               failure
         -- Collect remaining unassigned Prop subgoals, and verify no non-Prop data mvar is dangling
@@ -932,7 +932,7 @@ private meta def tryApplyCandidate? (goal : MVarId) (info : ParsedGoal) (lemName
           if !(← mv.mvarId!.isAssigned) && bis[i]!.isInstImplicit then
             let mvTy ← instantiateMVars (← inferType mv)
             if let some inst ← synthInstance? mvTy then
-              let _ ← isDefEq mv inst
+              unless ← isDefEq mv inst do failure
             else
               failure
         -- Reject candidate if any non-Prop data metavariable remains unassigned.
@@ -1154,7 +1154,7 @@ private meta def tryMemoizeConsMap? (goal : MVarId) (info : ParsedGoal)
         let (mvars, bis, concl) ← forallMetaTelescope (← inferType lemConst)
         -- `post` is parameter index 10 (`Query, Value, α, β, DecidableEq, dist, target, value,
         -- program, cache, post, B, hB`).
-        let _ ← isDefEq mvars[10]! post
+        unless ← isDefEq mvars[10]! post do failure
         let targetTy ← instantiateMVars (← curGoal.getType)
         unless ← isDefEq concl targetTy do failure
         curGoal.assign (mkAppN lemConst mvars)
@@ -1163,7 +1163,7 @@ private meta def tryMemoizeConsMap? (goal : MVarId) (info : ParsedGoal)
           if !(← mv.mvarId!.isAssigned) && bis[i]!.isInstImplicit then
             let mvTy ← instantiateMVars (← inferType mv)
             if let some inst ← synthInstance? mvTy then
-              let _ ← isDefEq mv inst
+              unless ← isDefEq mv inst do failure
             else failure
         let hBG := mvars[mvars.size - 1]!.mvarId!
         finishSubgoals [hBG] usingStxs peeledVars
@@ -1197,7 +1197,7 @@ private meta def tryZeroViaExactROEq? (goal : MVarId) (info : ParsedGoal)
       | .closeTo _ => mkNumeral (mkConst ``ENNReal) 0
       | .eqPMF _ => failure
     if B.isMVar then
-      let _ ← isDefEq B zeroExpr
+      if ← isDefEq B zeroExpr then pure ()
     let zeroLeTy ← mkAppM ``LE.le #[zeroExpr, B]
     let zM ← mkFreshExprSyntheticOpaqueMVar zeroLeTy `bound
     let zClosed ← tryAutoCloseSide zM.mvarId!

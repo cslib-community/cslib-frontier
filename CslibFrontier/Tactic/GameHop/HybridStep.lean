@@ -635,7 +635,7 @@ private meta def tryCloseStepGoalWith (stepGoal : MVarId) (uStx : Syntax) : Tact
           | .advNNReal, .advNNReal | .advReal, .advReal | .closeTo _, .closeTo _ => pure ()
           | _, _ => failure
           if innerInfo.bound.isMVar then
-            let _ ← isDefEq innerInfo.bound alignedBound
+            unless ← isDefEq innerInfo.bound alignedBound do failure
             innerGoal.assign aligned
           else if ← defEqInst alignedBound innerInfo.bound then
             innerGoal.assign aligned
@@ -781,9 +781,9 @@ private meta def tryHybridAverage? (goal : MVarId) (info : ParsedGoal)
           | .closeTo _ => failure
         let hGoalTy ← instantiateMVars (← inferType hGoal)
         if ← withNewMCtxDepth (isDefEq hGoalTy (← curGoal.getType)) then
-          let _ ← isDefEq hGoalTy (← curGoal.getType)
-          curGoal.assign hGoal
-          return some openGoals
+          if ← isDefEq hGoalTy (← curGoal.getType) then
+            curGoal.assign hGoal
+            return some openGoals
         -- Try pushing casts in `ℝ` (`NNReal.coe_mul`, `NNReal.coe_natCast`)
         if let .advReal := curInfo.mode then
           let avgRhs := mkApp (mkConst ``NNReal.toReal) (← inferType hAvg).getAppArgs[2]!
@@ -888,9 +888,14 @@ private meta def runHybridStep (spec? : Option (TSyntax ``hybridStepSpec))
             let nExpr := domW.getAppArgs[0]!.cleanupAnnotations
             if nExpr.isAppOfArity ``HAdd.hAdd 6 then
               let qFin := nExpr.getAppArgs[4]!
-              H? := some hRaw
-              isFinFamily := true
-              if q?.isNone then q? := some qFin
+              let rhsAdd := nExpr.getAppArgs[5]!
+              if ← defEqInst rhsAdd (mkNatLit 1) then
+                H? := some hRaw
+                isFinFamily := true
+                if q?.isNone then q? := some qFin
+              else
+                throwErrorAt hStx
+                  "hybrid_step: expected a `Fin (q + 1) → ...` family, got{indentExpr hTy}"
             else if nExpr.isAppOfArity ``Nat.succ 1 then
               H? := some hRaw
               isFinFamily := true
@@ -930,7 +935,17 @@ private meta def runHybridStep (spec? : Option (TSyntax ``hybridStepSpec))
         let bM ← mkFreshExprSyntheticOpaqueMVar boundProp `bound
         curGoal2.assign (← mkAppM ``le_trans #[hTele, bM])
         let mut remGoals := epGoals
-        let closed ← tryAutoCloseTrailingBound bM.mvarId! info2.mode
+        let mut closed ← tryAutoCloseTrailingBound bM.mvarId! info2.mode
+        if !closed then
+          for uStx in usingStxs do
+            if let some prf ← runCleanProbe? (fun e => pure (!e.hasSorry && !e.hasExprMVar)) do
+                let bTy ← instantiateMVars (← bM.mvarId!.getType)
+                let v ← Term.elabTermEnsuringType uStx (some bTy)
+                Term.synthesizeSyntheticMVarsNoPostponing
+                instantiateMVars v then
+              bM.mvarId!.assign prf
+              closed := true
+              break
         if !closed then
           let tyInst ← instantiateMVars (← bM.mvarId!.getType)
           remGoals := remGoals ++ [← bM.mvarId!.replaceTargetDefEq tyInst]
@@ -1031,8 +1046,8 @@ private meta def runHybridStep (spec? : Option (TSyntax ``hybridStepSpec))
           let (mvars, _, concl) ← forallMetaTelescope (← inferType appBase)
           let stepG := mvars[mvars.size - 1]!.mvarId!
           let prf := mkAppN appBase mvars
-          if !swapped && (← withNewMCtxDepth (isDefEq concl (← curGoal2.getType))) then
-            let _ ← isDefEq concl (← curGoal2.getType)
+          if !swapped && (← withNewMCtxDepth (isDefEq concl (← curGoal2.getType))) &&
+              (← isDefEq concl (← curGoal2.getType)) then
             curGoal2.assign prf
             stepGoals := [stepG]
           else
