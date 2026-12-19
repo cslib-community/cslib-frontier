@@ -11,11 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixSort.Complexity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.ListLength
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
 import CslibFrontier.Foundations.Data.List.KeyedFlatMap
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Tactic.Linarith
@@ -375,11 +372,6 @@ theorem gatherByIndex_eq {α : Type*} (b : ℕ) (default : α) (table : List α)
 
 private abbrev scaledPolyBox (base scale len width d : ℕ) : ℕ :=
   base + (scale + 1) * ((len + 1) * (width + 1) ^ d + 1)
-
-private theorem linearPolyBox_exp_le {ι : Type*} {E N W : ι → ℕ} {d₁ d₂ : ℕ} (hd : d₁ ≤ d₂) :
-    (fun q => linearPolyBox (E q) (N q) (W q) d₁) ≼
-      fun q => linearPolyBox (E q) (N q) (W q) d₂ :=
-  BigOLe.of_le fun _ => linearPolyBox_mono le_rfl le_rfl le_rfl hd
 
 private theorem scaledPolyBox_exp_le {ι : Type*} {E K N W : ι → ℕ} {d₁ d₂ : ℕ} (hd : d₁ ≤ d₂) :
     (fun q => scaledPolyBox (E q) (K q) (N q) (W q) d₁) ≼

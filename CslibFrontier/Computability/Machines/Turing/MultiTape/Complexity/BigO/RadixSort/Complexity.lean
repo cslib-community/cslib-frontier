@@ -11,11 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixSort.Core
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunProp
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Tactic.Linarith
@@ -400,7 +396,8 @@ theorem foldl_max_eq_listMax {α : Type*} (l : List α) (f : α → ℕ) (m : �
   | cons a rest ih =>
     simp only [List.foldl_cons, ih, listMax, List.map_cons, List.foldr_cons, Nat.max_assoc]
 
-private theorem linearPolyBox_exp_le {ι : Type*} {E N W : ι → ℕ} {d₁ d₂ : ℕ} (hd : d₁ ≤ d₂) :
+/-- Monotonicity of `linearPolyBox` in its polynomial exponent under `≼`. -/
+theorem linearPolyBox_exp_le {ι : Type*} {E N W : ι → ℕ} {d₁ d₂ : ℕ} (hd : d₁ ≤ d₂) :
     (fun q => linearPolyBox (E q) (N q) (W q) d₁) ≼
       fun q => linearPolyBox (E q) (N q) (W q) d₂ :=
   BigOLe.of_le fun _ => linearPolyBox_mono le_rfl le_rfl le_rfl hd
