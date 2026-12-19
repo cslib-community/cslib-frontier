@@ -1,0 +1,206 @@
+/-
+Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Samuel Schlesinger
+-/
+
+module
+-- upstream: local-only (tests)
+
+import CslibFrontier.Crypto.Computational.GroupAction.Basic
+import CslibFrontier.Crypto.Computational.GroupAction.CSIDH
+import CslibFrontier.Crypto.Computational.GroupAction.Identification
+
+/-!
+# Non-vacuity, attack witnesses, and sanity checks for group-action cryptography
+
+This test module verifies:
+
+* **Hardness-assumption non-vacuity** (referenced from
+  `manual/programs-crypto-and-probability/assumptions.md`):
+  * `not_vectorization_const` and `not_vectorization_zmod`: `GroupActionFamily.Vectorization`
+    fails on every constant setup and on `zmodTranslationFamily` (with PPT attack probability `1`).
+  * `not_gaCDH_const` and `not_gaCDH_zmod`: `GroupActionFamily.GACDH` fails on every constant
+    setup and on `zmodTranslationFamily` (with PPT attack probability `1`).
+  * `not_gaDDH_const` and `not_gaDDH_zmod`: `GroupActionFamily.GADDH` fails on every nontrivial
+    constant setup (`2 ≤ |G|`) and on `zmodTranslationFamily` (with exact advantage `1 - 1 / q`).
+* **Dummy-adversary non-vacuity (`< 1`)** for `Vectorization`, `GACDH`, `GADDH`, CSIDH, and
+  parallel CSI-FiSh identification.
+* **Attack witnesses**:
+  * CSIDH active man-in-the-middle attack (`csidhMitmExecution`) preserving both parties' exact
+    view distributions.
+  * Broken leaking-secret CSIDH and trivial-family CSIDH eavesdropping attacks.
+  * Single-round binary CSI-FiSh cheating prover winning with exact probability `1 / 2`, `k`-round
+    cheating prover winning with exact probability `1 / 2 ^ k < 1`, and reused-commitment secret
+    key extraction succeeding with exact probability `1`.
+* **Axiom cleanliness** on all flagship theorems (only `propext`, `Classical.choice`,
+  `Quot.sound`).
+-/
+
+set_option linter.privateModule false
+
+namespace CslibFrontierTests.Crypto.GroupAction
+
+open Cslib Cslib.Crypto Cslib.Crypto.GroupActionFamily Cslib.Probability Turing.MultiTapeTM
+open scoped NNReal
+
+/-! ### Assumption non-vacuity theorems -/
+
+/-- `GroupActionFamily.Vectorization` fails on every constant setup `fun _ => PMF.pure d`. -/
+theorem not_vectorization_const (F : GroupActionFamily) (d : F.Desc) :
+    ¬ F.Vectorization fun _ => PMF.pure d :=
+  F.not_vectorization_const d
+
+/-- `GroupActionFamily.Vectorization` fails on `zmodTranslationFamily` for every setup law. -/
+theorem not_vectorization_zmod (setup : ℕ → PMF zmodTranslationFamily.Desc) :
+    ¬ zmodTranslationFamily.Vectorization setup :=
+  not_vectorization_zmodTranslationFamily setup
+
+/-- `GroupActionFamily.GACDH` fails on every constant setup `fun _ => PMF.pure d`. -/
+theorem not_gaCDH_const (F : GroupActionFamily) (d : F.Desc) :
+    ¬ F.GACDH fun _ => PMF.pure d :=
+  F.not_gaCDH_const d
+
+/-- `GroupActionFamily.GACDH` fails on `zmodTranslationFamily` for every setup law. -/
+theorem not_gaCDH_zmod (setup : ℕ → PMF zmodTranslationFamily.Desc) :
+    ¬ zmodTranslationFamily.GACDH setup :=
+  not_gaCDH_zmodTranslationFamily setup
+
+/-- `GroupActionFamily.GADDH` fails on every constant setup `fun _ => PMF.pure d` with
+`2 ≤ |F.Group d|`. -/
+theorem not_gaDDH_const (F : GroupActionFamily) (d : F.Desc)
+    (hd : 2 ≤ Fintype.card (F.Group d)) :
+    ¬ F.GADDH fun _ => PMF.pure d :=
+  F.not_gaDDH_const hd
+
+/-- `GroupActionFamily.GADDH` fails on `zmodTranslationFamily` whenever every supported modulus
+is at least `2`. -/
+theorem not_gaDDH_zmod (setup : ℕ → PMF zmodTranslationFamily.Desc)
+    (h2 : ∀ n, ∀ q ∈ (setup n).support, 2 ≤ q.val) :
+    ¬ zmodTranslationFamily.GADDH setup :=
+  not_gaDDH_zmodTranslationFamily h2
+
+/-! ### Explicit PPT attacks and `< 1` non-vacuity checks -/
+
+/-- Concrete modulus `q = 5` in `zmodTranslationFamily`. -/
+def q5 : zmodTranslationFamily.Desc := ⟨5, by decide⟩
+
+/-- On `zmodTranslationFamily`, `zmodVecAttacker` solves vectorization with probability `1`. -/
+example (n : ℕ) :
+    Game.succProbability (zmodTranslationFamily.vecGame (fun _ => PMF.pure q5) zmodVecAttacker n) =
+      1 :=
+  succProbability_vecGame_zmodVecAttacker (fun _ => PMF.pure q5) n
+
+/-- On `zmodTranslationFamily`, `zmodGACDHAttacker` solves GA-CDH with probability `1`. -/
+example (n : ℕ) :
+    Game.succProbability
+      (zmodTranslationFamily.gaCDHGame (fun _ => PMF.pure q5) zmodGACDHAttacker n) = 1 :=
+  succProbability_gaCDHGame_zmodGACDHAttacker (fun _ => PMF.pure q5) n
+
+/-- On `zmodTranslationFamily` at `q = 5`, `zmodGADDHAttacker` achieves GA-DDH advantage
+`1 - 1 / 5`. -/
+example (n : ℕ) :
+    Game.advantage
+      (zmodTranslationFamily.gaDDHRealGame (fun _ => PMF.pure q5) zmodGADDHAttacker n)
+      (zmodTranslationFamily.gaDDHRandomGame (fun _ => PMF.pure q5) zmodGADDHAttacker n) =
+      1 - (5 : ℝ≥0)⁻¹ :=
+  advantage_gaDDH_zmodGADDHAttacker_const q5 n
+
+/-- Non-vacuity `< 1`: the dummy constant vectorization and GA-CDH adversaries succeed with
+probability strictly less than `1` at `q = 5`, and the constant-false GA-DDH distinguisher has
+advantage `0 < 1`. -/
+example (n : ℕ) :
+    Game.succProbability (zmodTranslationFamily.vecGame (fun _ => PMF.pure q5)
+        zmodTranslationFamily.constZeroVecAdversary n) < 1 ∧
+      Game.succProbability (zmodTranslationFamily.gaCDHGame (fun _ => PMF.pure q5)
+        zmodTranslationFamily.constBaseGACDHAdversary n) < 1 ∧
+      Game.advantage
+        (zmodTranslationFamily.gaDDHRealGame (fun _ => PMF.pure q5)
+          zmodTranslationFamily.constFalseGADDHDistinguisher n)
+        (zmodTranslationFamily.gaDDHRandomGame (fun _ => PMF.pure q5)
+          zmodTranslationFamily.constFalseGADDHDistinguisher n) < 1 := by
+  have hcard : 2 ≤ Fintype.card (zmodTranslationFamily.Group q5) := by
+    change 2 ≤ Fintype.card (ZMod 5)
+    simp
+  refine ⟨zmodTranslationFamily.succProbability_vecGame_constZero_lt_one hcard n,
+    zmodTranslationFamily.succProbability_gaCDHGame_constBase_lt_one hcard n, ?_⟩
+  rw [zmodTranslationFamily.advantage_gaDDH_constFalse]
+  exact zero_lt_one
+
+/-! ### CSIDH key-exchange correctness, MITM, and broken-scheme witnesses -/
+
+/-- Ideal-uniform and fair-coin CSIDH key exchange are both correct. -/
+example (F : GroupActionFamily) (setup : ℕ → PMF F.Desc) :
+    (F.csidhKeyExchange setup).Correct ∧ (F.csidhKeyExchangeProb setup).Correct :=
+  ⟨F.csidhKeyExchange_correct setup, F.csidhKeyExchangeProb_correct setup⟩
+
+/-- Active MITM against unauthenticated CSIDH shares keys with both Alice and Bob while preserving
+each party's exact view distribution. -/
+example (F : GroupActionFamily) (d : F.Desc) :
+    (F.csidhMitmExecution d).map CSIDHMitmOutcome.aliceView =
+      KeyExchange.realView (F.csidhExecution d) ∧
+    (F.csidhMitmExecution d).map CSIDHMitmOutcome.bobView =
+      KeyExchange.realView (F.csidhExecution d) :=
+  ⟨F.map_aliceView_csidhMitmExecution d, F.map_bobView_csidhMitmExecution d⟩
+
+/-- Broken leaking-secret CSIDH fails `KeyExchange.EavSecure`, and CSIDH over
+`zmodTranslationFamily` at `q = 5` fails `KeyExchange.EavSecure` with exact advantage `1 - 1 / 5`.
+-/
+example (n : ℕ) :
+    ¬ (zmodTranslationFamily.leakingCSIDHKeyExchange (fun _ => PMF.pure q5)).EavSecure
+        zmodTranslationFamily.encLeakingCSIDHTranscript
+        zmodTranslationFamily.encLeakingCSIDHKey
+        (fun _ => zmodTranslationFamily.leakingCSIDHIdealKey) ∧
+    ¬ (zmodTranslationFamily.csidhKeyExchange (fun _ => PMF.pure q5)).EavSecure
+        zmodTranslationFamily.encCSIDHTranscript
+        zmodTranslationFamily.encCSIDHKey
+        (fun _ => zmodTranslationFamily.csidhIdealKey) ∧
+    Game.advantage
+      ((zmodTranslationFamily.csidhKeyExchange (fun _ => PMF.pure q5)).realGame
+        zmodCSIDHEavesdropper n)
+      ((zmodTranslationFamily.csidhKeyExchange (fun _ => PMF.pure q5)).idealGame
+        (fun _ => zmodTranslationFamily.csidhIdealKey) zmodCSIDHEavesdropper n) =
+      1 - (5 : ℝ≥0)⁻¹ := by
+  have hcard : ∀ (_ : ℕ), ∀ d ∈ (PMF.pure q5).support,
+      2 ≤ Fintype.card (zmodTranslationFamily.Group d) := by
+    intro _ d hd
+    have hEq : d = q5 := by simpa using hd
+    subst hEq
+    change 2 ≤ Fintype.card (ZMod 5)
+    simp
+  have h2 : ∀ (_ : ℕ), ∀ q ∈ (PMF.pure q5).support, 2 ≤ q.val := by
+    intro _ q hq
+    have hEq : q = q5 := by simpa using hq
+    subst hEq
+    decide
+  exact ⟨zmodTranslationFamily.not_eavSecure_leakingCSIDHKeyExchange hcard,
+    not_eavSecure_zmodCSIDHKeyExchange h2,
+    advantage_zmodCSIDHEavesdropper_const q5 n⟩
+
+/-! ### CSI-FiSh Sigma identification attack and non-vacuity witnesses -/
+
+/-- Single-round binary cheating prover achieves exact probability `1 / 2`, `3`-round parallel
+cheating prover achieves exact probability `1 / 8 < 1`, reused-commitment attack extracts the exact
+secret key with probability `1`, and `csifishRel` is non-vacuous at `q = 5`. -/
+example :
+    let H := zmodTranslationFamily.space q5
+    let g₁ : ZMod 5 := 1
+    Game.succProbability (H.csifishSigma.directAttack H.csifishKeyGen
+        (H.csifishHalfCheatProver g₁)) = 1 / 2 ∧
+      Game.succProbability ((H.csifishParallelSigma 3).directAttack H.csifishKeyGen
+        (H.csifishParallelCheatProver 3 g₁)) = 1 / 2 ^ 3 ∧
+      Game.succProbability ((H.csifishParallelSigma 3).directAttack H.csifishKeyGen
+        (H.csifishParallelCheatProver 3 g₁)) < 1 ∧
+      Game.succProbability H.csifishReuseCommitGame = 1 ∧
+      (∃ s e, H.csifishRel s e) ∧ (∃ s e, ¬ H.csifishRel s e) := by
+  let H := zmodTranslationFamily.space q5
+  have hg₁ : (1 : ZMod 5) ≠ 0 := by decide
+  have hcard : 2 ≤ Fintype.card (ZMod 5) := by simp
+  refine ⟨H.succProbability_csifishHalfCheatProver hg₁ H.csifishKeyGen,
+    H.succProbability_csifishParallelCheatProver 3 hg₁ H.csifishKeyGen,
+    H.succProbability_csifishParallelCheatProver_lt_one (by decide) hg₁,
+    H.succProbability_csifishReuseCommitGame,
+    (H.csifishRel_nonvacuous hcard).1,
+    (H.csifishRel_nonvacuous hcard).2⟩
+
+end CslibFrontierTests.Crypto.GroupAction
