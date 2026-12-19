@@ -61,6 +61,7 @@ programs `FunctionOracleComp Op α` to typed oracles via `OracleCodec.adapt` and
   `Cslib.Probability.PolyCodec.exists_decodeReply_enc_length_le`: polynomial query- and capped-reply
   encoding-length bounds for polynomial-time `OracleCodec` coders and `PolyCodec` bundles.
 * `Cslib.Probability.IsOraclePPTOn.queryWord`,
+  `Cslib.Probability.IsOraclePPTOn.queryWord_const`,
   `Cslib.Probability.IsOraclePPTOn.functionOracle_state`,
   `Cslib.Probability.IsOraclePPTOn.run_functionOracle_open`: strict `IsOraclePPTOn` certificates for
   typed-to-word calls and open stateful `functionOracle` substitution.
@@ -407,6 +408,17 @@ theorem IsOraclePPTOn.queryWord {Op Q R α : Type} [DecidableEq Op] [Finite Op]
       (fun a => c.queryWord (replyCap a) decodeReply (q a)) := by
   exact (IsOraclePPTOn.query_take_with henc.fst' henc.snd' hcap).map_with
     (f := fun a w => decodeReply (q a) w) hdec
+
+/-- Specializes `IsOraclePPTOn.queryWord` to a constant reply cap `maxReply` and query-independent
+reply decoder `decR`. -/
+theorem IsOraclePPTOn.queryWord_const {Op Q R : Type} [DecidableEq Op] [Finite Op]
+    (c : OracleCodec Op Q fun _ => R) {opEncoding : Op ↪ List Bool}
+    {encQ : Q ↪ List Bool} {encR : R ↪ List Bool}
+    (hEncQ : ComputableInPolyTime c.encodeQuery encQ (encProd opEncoding encBits))
+    {decR : List Bool → R} (hDecR : ComputableInPolyTime decR encBits encR) (maxReply : ℕ) :
+    IsOraclePPTOn encQ encR (c.queryWord (fun _ => maxReply) (fun _ => decR)) :=
+  IsOraclePPTOn.queryWord c (opEncoding := opEncoding) hEncQ
+    (ComputableInPolyTime.const maxReply) (by realize_ppt)
 
 /-- Lifting a strict oracle-PPT typed stateful handler `typed : Caller → Q → StateT State
 (FunctionOracleComp External) R` through `c.functionOracle` produces a strict oracle-PPT word
