@@ -44,6 +44,8 @@ public section
 
 namespace Cslib.WordRAM.FourRussians
 
+attribute [local grind =] Cslib.WordRAM.Data.set_regs_self Cslib.WordRAM.Data.set_regs_of_ne
+
 /-! ## Computable Bank Specification (`BankSpec`) -/
 
 /-- Computable specification for constructing a bank of `qTab` Four-Russians prefix tables at
@@ -112,21 +114,10 @@ variable {qTab : ℕ} (B : BankSpec qTab)
   tableEnd := tabBase + B.tableWords Lc Lf
 
 /-- Layout of sub-table `t` in `B.bank tabBase w Lc Lf`. -/
-@[simp]
 theorem bank_layouts (tabBase w Lc Lf : ℕ) (t : Fin qTab) :
     (B.bank tabBase w Lc Lf).layouts t =
       ⟨tabBase + B.tableOffset Lc Lf t, 2 ^ (B.cap Lc Lf t + 1), B.cMax * (B.cap Lc Lf t + 1), w⟩ :=
   rfl
-
-/-- Capacity function of `B.bank tabBase w Lc Lf`. -/
-@[simp]
-theorem bank_caps (tabBase w Lc Lf : ℕ) :
-    (B.bank tabBase w Lc Lf).caps = B.cap Lc Lf := rfl
-
-/-- Operation family of `B.bank tabBase w Lc Lf`. -/
-@[simp]
-theorem bank_ops (tabBase w Lc Lf : ℕ) :
-    (B.bank tabBase w Lc Lf).ops = B.subOps := rfl
 
 /-- Table-region end address of `B.bank tabBase w Lc Lf`. -/
 @[simp]
@@ -209,22 +200,22 @@ theorem bank_ok (tabBase w Lc Lf : ℕ) (hfit : Fits w (tabBase + B.tableWords L
   have hct := hcap t
   have hc2 : 2 ≤ B.cMax := B.hc2
   have hle := B.tableOffset_add_le Lc Lf t
-  simp only [bank_layouts, bank_caps, bank_tableEnd, StorageBackend.wordAligned_ok]
+  simp only [bank, StorageBackend.wordAligned_ok]
   exact ⟨trivial, ⟨by nlinarith, hct, by omega⟩, trivial, by nlinarith⟩
 
 end BankSpec
 
-attribute [scoped grind =] BankSpec.extraWords BankSpec.buildScr BankSpec.bank_tableEnd
+attribute [scoped grind =] BankSpec.extraWords BankSpec.bank_tableEnd
 
 scoped grind_pattern BankSpec.tableOffset_add_le => B.tableOffset Lc Lf t
-scoped grind_pattern BankSpec.tableOffset_add_le_of_lt =>
-  B.tableOffset Lc Lf s, B.tableOffset Lc Lf t
 
 
 /-! ## Multi-Table Runtime Bank Constructor (`buildBankCode`) -/
 
 private theorem buildScr_lt {qTab : ℕ} (B : BankSpec qTab) {k : ℕ} (hk : k < 6) :
-    k < B.buildScr := by grind
+    k < B.buildScr := by
+  dsimp [BankSpec.buildScr]
+  omega
 
 /-- Compute sub-table `t`'s runtime capacity bound `B.cap Lc Lf t` into `rDst`. -/
 @[expose] def bankCapCode {qTab r : ℕ} (B : BankSpec qTab) (t : Fin qTab)
@@ -299,14 +290,10 @@ def buildBankPass1Code {qTab r : ℕ} (B : BankSpec qTab)
     dsimp [BankSpec.buildScr]
     omega)⟩
 
-/-- Index value of `bankEmb B t j`. -/
-@[simp, scoped grind =]
-theorem bankEmb_val {qTab : ℕ} (B : BankSpec qTab) (t : Fin qTab) (j : Fin (B.nRegs t + 16)) :
-    (bankEmb B t j).val = j.val := rfl
-
 /-- Embedding `bankEmb B t` from per-table registers into shared scratch registers is injective. -/
 theorem bankEmb_injective {qTab : ℕ} (B : BankSpec qTab) (t : Fin qTab) :
-    Function.Injective (bankEmb B t) := fun _ _ hab => Fin.ext (by grind)
+    Function.Injective (bankEmb B t) := fun _ _ hab =>
+  Fin.ext (by simpa only [bankEmb] using congrArg Fin.val hab)
 
 private def pass2SetupCode {qTab r : ℕ} (B : BankSpec qTab)
     (env : Fin (4 * qTab + 1) → Fin r) (scr : Fin B.buildScr → Fin r)
@@ -488,39 +475,37 @@ private theorem pass1TailCode_execBounded {qTab r w L Lc Lf m : ℕ}
   let z2 := z1.set s2 (2 ^ (B.cap Lc Lf ⟨m, hm⟩ + 1))
   let z3 := z2.set e0 off
   let z4 := z3.set e1 (2 ^ (B.cap Lc Lf ⟨m, hm⟩ + 1))
+  have hz4_keep : ∀ reg, s2 ≠ reg → s4 ≠ reg → e0 ≠ reg → e1 ≠ reg → z4.regs reg = z0.regs reg :=
+    fun reg h2r h4r he0r he1r => by update_simp
   let z5 := z4.set s5 B.cMax
   let z6 := z5.set s4 (B.cMax * (B.cap Lc Lf ⟨m, hm⟩ + 1))
   let z7 := z6.set e2 (B.cMax * (B.cap Lc Lf ⟨m, hm⟩ + 1))
   let z8 := z7.set e3 w
   let z9 := z8.set s0 (off + 2 ^ (B.cap Lc Lf ⟨m, hm⟩ + 1))
+  have hz9_keep : ∀ reg, s0 ≠ reg → s4 ≠ reg → s5 ≠ reg → e2 ≠ reg → e3 ≠ reg →
+      z9.regs reg = z4.regs reg := fun reg h0r h4r h5r he2r he3r => by update_simp
   have hstep : ∃ y, ExecWithin w (pass1TailCode B env rW scr ⟨m, hm⟩) z0 y 9 ∧ y = z9 := by
     wram_exec [pass1TailCode, hz0_s0, hz0_s1, hz0_s3, hz0_w, Nat.shiftLeft_eq, one_mul]
     rfl
   obtain ⟨_, hy, rfl⟩ := hstep
-  have ⟨h03, h53, h43, h23, he02, he03, he12, he13⟩ :
-      s0 ≠ s3 ∧ s5 ≠ s3 ∧ s4 ≠ s3 ∧ s2 ≠ s3 ∧ e0 ≠ e2 ∧ e0 ≠ e3 ∧ e1 ≠ e2 ∧ e1 ≠ e3 :=
-    ⟨hs _ _ (by decide), hs _ _ (by decide), h34.symm, h32.symm,
-      henv.ne (by simp), henv.ne (by simp), henv.ne (by simp), henv.ne (by simp)⟩
-  have ⟨he0s0, he0s4, he0s5, he1s0, he1s4, he1s5, he0s3, he1s3, he2s3, he3s3⟩ :
-      e0 ≠ s0 ∧ e0 ≠ s4 ∧ e0 ≠ s5 ∧ e1 ≠ s0 ∧ e1 ≠ s4 ∧ e1 ≠ s5 ∧
-      e0 ≠ s3 ∧ e1 ≠ s3 ∧ e2 ≠ s3 ∧ e3 ≠ s3 :=
-    ⟨hdis_es _ _, hdis_es _ _, hdis_es _ _, hdis_es _ _, hdis_es _ _, hdis_es _ _,
-      hdis_es _ _, hdis_es _ _, hdis_es _ _, hdis_es _ _⟩
-  clear hs hse hwe hws hdis_es hdis_ew hdis_sw henv hscr
-  have hz4_s3 : z4.regs s3 = 1 := by grind
   refine ⟨z9, ExecBounded.of_execWithin_regOnly (by
       simp [IsRegOnlyCode, IsRegOnlyOp, Op.bin, pass1TailCode]) hy,
-    rfl, by grind, by grind, by grind, by grind, by grind, by grind, fun reg hrs hre => by
-      have := hrs ⟨0, buildScr_lt B (by decide)⟩ (Or.inl rfl)
-      have := hrs ⟨2, buildScr_lt B (by decide)⟩ (Or.inr (Or.inl rfl))
-      have := hrs ⟨4, buildScr_lt B (by decide)⟩ (Or.inr (Or.inr (Or.inl rfl)))
-      have := hrs ⟨5, buildScr_lt B (by decide)⟩ (Or.inr (Or.inr (Or.inr rfl)))
-      have := hre 0
-      have := hre 1
-      have := hre 2
-      have := hre 3
-      have hz4_reg : z4.regs reg = z0.regs reg := by grind
-      grind⟩
+    rfl,
+    by update_simp,
+    (hz9_keep s3 (hs _ _ (by decide)) h34.symm (hs _ _ (by decide)) (hdis_es _ _)
+      (hdis_es _ _)).trans
+      ((hz4_keep s3 h32.symm h34.symm (hdis_es _ _) (hdis_es _ _)).trans hz0_s3),
+    (hz9_keep e0 (hdis_es _ _).symm (hdis_es _ _).symm (hdis_es _ _).symm
+      (henv.ne (by simp)) (henv.ne (by simp))).trans (by update_simp),
+    (hz9_keep e1 (hdis_es _ _).symm (hdis_es _ _).symm (hdis_es _ _).symm
+      (henv.ne (by simp)) (henv.ne (by simp))).trans (by update_simp),
+    by update_simp,
+    by update_simp,
+    fun reg hrs hre => (hz9_keep reg (hrs ⟨0, buildScr_lt B (by decide)⟩ (Or.inl rfl))
+      (hrs ⟨4, buildScr_lt B (by decide)⟩ (Or.inr (Or.inr (Or.inl rfl))))
+      (hrs ⟨5, buildScr_lt B (by decide)⟩ (Or.inr (Or.inr (Or.inr rfl)))) (hre 2) (hre 3)).trans
+      (hz4_keep reg (hrs ⟨2, buildScr_lt B (by decide)⟩ (Or.inr (Or.inl rfl)))
+        (hrs ⟨4, buildScr_lt B (by decide)⟩ (Or.inr (Or.inr (Or.inl rfl)))) (hre 0) (hre 1))⟩
 
 private theorem pass1_step_env_ok {qTab r w Lc Lf m : ℕ}
     (B : BankSpec qTab) (env : Fin (4 * qTab + 1) → Fin r) (scr : Fin B.buildScr → Fin r)
@@ -848,7 +833,7 @@ private theorem pass2_step_rep_mem {qTab : ℕ} (B : BankSpec qTab) {w tabBase L
       have hrep := hy_rep t' hlt k x₀ hk
       have hmem := hyI_mem (tabBase + B.tableOffset Lc Lf t' + prefixIndex k x₀.val)
       simp only [BankSpec.bank_layouts, StorageBackend.wordAligned_read] at hrep ⊢
-      grind
+      grind [B.tableOffset_add_le_of_lt Lc Lf (t := ⟨m, hm⟩) hlt]
     · obtain rfl : t' = ⟨m, hm⟩ := Fin.ext heq
       have := hyI_tab k x₀ hk
       simp only [BankSpec.bank_layouts, StorageBackend.wordAligned_read]

@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.WordRAM.Randomized.Bounded
 public import CslibFrontier.Computability.WordRAM.Randomized.Expected
 public import CslibFrontier.Computability.WordRAM.Trace
 import CslibFrontier.Computability.WordRAM.BoundedExecRename
+import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Tactic.SuppCases
 
@@ -62,29 +63,8 @@ open scoped ENNReal
 
 /-! ## §1. Embeddings, `shiftAddr` / `memInsert`, and Scratch Clear -/
 
-/-- Scoped `grind` projection for register reads after `Data.set`. -/
-@[scoped grind =]
-theorem data_set_regs_apply {r : ℕ} (d : Data r) (i j : Fin r) (v : ℕ) :
-    (d.set i v).regs j = if j = i then v else d.regs j := by
-  simp [Data.set, Function.update_apply]
-
-/-- Scoped `grind` projection for memory reads after `Data.set`. -/
-@[scoped grind =]
-theorem data_set_mem_apply {r : ℕ} (d : Data r) (i : Fin r) (v a : ℕ) :
-    (d.set i v).mem a = d.mem a := rfl
-
-/-- Scoped `grind` projection for register reads after `Data.write`. -/
-@[scoped grind =]
-theorem data_write_regs_apply {r : ℕ} (d : Data r) (a v : ℕ) (j : Fin r) :
-    (d.write a v).regs j = d.regs j := rfl
-
-/-- Scoped `grind` projection for memory reads after `Data.write`. -/
-@[scoped grind =]
-theorem data_write_mem_apply {r : ℕ} (d : Data r) (a b v : ℕ) :
-    (d.write a v).mem b = if b = a then v else d.mem b := by
-  simp [Data.write, Function.update_apply]
-
 attribute [scoped grind =] Fin.val_castAdd Fin.val_natAdd
+attribute [local grind =] Data.set_regs_self Data.set_regs_of_ne
 
 /-- Embed `Data r` into `Data (r + s)` with appended `extra` registers and identical memory. -/
 @[expose] def embedData {r s : ℕ} (extra : Fin s → ℕ) (x : Data r) : Data (r + s) :=
@@ -95,21 +75,15 @@ attribute [scoped grind =] Fin.val_castAdd Fin.val_natAdd
 theorem embedData_mem {r s : ℕ} (extra : Fin s → ℕ) (x : Data r) :
     (embedData extra x).mem = x.mem := rfl
 
-/-- `embedData` preserves original registers at `Fin.castAdd`. -/
 @[simp, scoped grind =]
 theorem embedData_regs_castAdd {r s : ℕ} (extra : Fin s → ℕ) (x : Data r) (i : Fin r) :
     (embedData extra x).regs (Fin.castAdd s i) = x.regs i := by simp [embedData]
 
-/-- `embedData` exposes the appended `extra` registers at `Fin.natAdd`. -/
-@[simp]
-theorem embedData_regs_natAdd {r s : ℕ} (extra : Fin s → ℕ) (x : Data r) (j : Fin s) :
+@[simp] theorem embedData_regs_natAdd {r s : ℕ} (extra : Fin s → ℕ) (x : Data r) (j : Fin s) :
     (embedData extra x).regs (Fin.natAdd r j) = extra j := by simp [embedData]
 
-/-- Projecting `embedData extra x` back along `Fin.castAdd` recovers `x`. -/
-@[simp]
-theorem comap_embedData {r s : ℕ} (extra : Fin s → ℕ) (x : Data r) :
-    (embedData extra x).comap (Fin.castAdd s) = x := by
-  ext i <;> simp [Data.comap, embedData]
+@[simp] theorem comap_embedData {r s : ℕ} (extra : Fin s → ℕ) (x : Data r) :
+    (embedData extra x).comap (Fin.castAdd s) = x := by ext i <;> simp [Data.comap, embedData]
 
 theorem embedData_injective {r s : ℕ} (extra : Fin s → ℕ) :
     Function.Injective (embedData (r := r) extra) := fun ⟨_, _⟩ ⟨_, _⟩ h =>
@@ -125,9 +99,7 @@ private theorem embedRegs_update_left {r s : ℕ} (extra : Fin s → ℕ) (regs 
   · grind [Fin.castAdd_injective]
   · exact ite_eq_right_iff.mpr (by grind)
 
-/-- `embedData` commutes with `Data.set` on original registers. -/
-@[simp]
-theorem embedData_set {r s : ℕ} (extra : Fin s → ℕ) (x : Data r) (i : Fin r) (v : ℕ) :
+@[simp] theorem embedData_set {r s : ℕ} (extra : Fin s → ℕ) (x : Data r) (i : Fin r) (v : ℕ) :
     embedData extra (x.set i v) = (embedData extra x).set (Fin.castAdd s i) v := by
   simp [embedData, Data.set, embedRegs_update_left]
 
@@ -150,12 +122,12 @@ theorem embedData_eq_of {r nAux : ℕ} (aux : Fin nAux → ℕ) {d : Data (r + n
   if a < base then a else a + len
 
 /-- `shiftAddr` leaves addresses below `base` unchanged. -/
-@[simp, scoped grind =]
+@[scoped grind =]
 theorem shiftAddr_lt {base len a : ℕ} (h : a < base) :
     shiftAddr base len a = a := by grind
 
 /-- `shiftAddr` shifts addresses at or above `base` up by `len`. -/
-@[simp, scoped grind =]
+@[scoped grind =]
 theorem shiftAddr_ge {base len a : ℕ} (h : base ≤ a) :
     shiftAddr base len a = a + len := by grind
 
@@ -172,27 +144,15 @@ theorem shiftAddr_injective (base len : ℕ) : Function.Injective (shiftAddr bas
 theorem memInsert_shiftAddr (base len : ℕ) (tabMem mem : ℕ → ℕ) (a : ℕ) :
     memInsert base len tabMem mem (shiftAddr base len a) = mem a := by grind
 
-/-- Reading `memInsert` below `base` returns `mem a`. -/
-@[scoped grind =]
-theorem memInsert_lt {base len a : ℕ} (tabMem mem : ℕ → ℕ) (ha : a < base) :
-    memInsert base len tabMem mem a = mem a := by grind
-
 /-- Reading `memInsert` inside `[base, base + len)` returns `tabMem a`. -/
 @[scoped grind =]
 theorem memInsert_tab {base len a : ℕ} (tabMem mem : ℕ → ℕ) (hlo : base ≤ a)
     (hhi : a < base + len) : memInsert base len tabMem mem a = tabMem a := by grind
 
-/-- Reading `memInsert` at or above `base + len` returns `mem (a - len)`. -/
-@[scoped grind =]
-theorem memInsert_ge {base len a : ℕ} (tabMem mem : ℕ → ℕ) (ha : base + len ≤ a) :
-    memInsert base len tabMem mem a = mem (a - len) := by grind
-
 theorem memInsert_injective (base len : ℕ) (tabMem : ℕ → ℕ) :
     Function.Injective (memInsert base len tabMem) := fun _ _ h =>
   funext fun a => by simpa only [memInsert_shiftAddr] using congrFun h (shiftAddr base len a)
 
-/-- Updating `memInsert` at `shiftAddr base len a` commutes with `memInsert`. -/
-@[simp]
 theorem memInsert_update_shiftAddr (base len : ℕ) (tabMem mem : ℕ → ℕ) (a v : ℕ) :
     Function.update (memInsert base len tabMem mem) (shiftAddr base len a) v =
       memInsert base len tabMem (Function.update mem a v) := by
@@ -209,23 +169,23 @@ def clearRangeCode {B : Basis} {N : ℕ} (base : ℕ) : (k : ℕ) → base + k �
 def clearScratchCode {B : Basis} (r nEnv : ℕ) (nScr : ℕ) : Code B (r + (nEnv + nScr)) :=
   clearRangeCode (r + nEnv) nScr (by omega)
 
-@[simp] theorem clearRangeCode_not_readsWidth {B : Basis} {N : ℕ} (base k : ℕ) (hk : base + k ≤ N) :
+theorem clearRangeCode_not_readsWidth {B : Basis} {N : ℕ} (base k : ℕ) (hk : base + k ≤ N) :
     ¬(clearRangeCode (B := B) base k hk).ReadsWidth := by
   induction k with
   | zero => exact id
   | succ _ ih => exact fun h => h.elim (ih _) id
 
-@[simp] theorem clearScratchCode_not_readsWidth {B : Basis} (r nEnv nScr : ℕ) :
+theorem clearScratchCode_not_readsWidth {B : Basis} (r nEnv nScr : ℕ) :
     ¬(clearScratchCode (B := B) r nEnv nScr).ReadsWidth :=
   clearRangeCode_not_readsWidth (r + nEnv) nScr (by omega)
 
-@[simp] theorem clearRangeCode_isRegOnly {B : Basis} {N : ℕ} (base k : ℕ) (hk : base + k ≤ N) :
+theorem clearRangeCode_isRegOnly {B : Basis} {N : ℕ} (base k : ℕ) (hk : base + k ≤ N) :
     IsRegOnlyCode (clearRangeCode (B := B) base k hk) := by
   induction k with
   | zero => exact trivial
   | succ _ ih => exact ⟨ih _, trivial⟩
 
-@[simp] theorem clearScratchCode_isRegOnly {B : Basis} (r nEnv nScr : ℕ) :
+theorem clearScratchCode_isRegOnly {B : Basis} (r nEnv nScr : ℕ) :
     IsRegOnlyCode (clearScratchCode (B := B) r nEnv nScr) :=
   clearRangeCode_isRegOnly (r + nEnv) nScr (by omega)
 
@@ -269,7 +229,7 @@ theorem clearScratchCode_execWithin {B : Basis} {r nEnv nScr w : ℕ}
   | .loop _ body | .loopUntil _ body => Code.AllOps P body
 
 /-- Every `Code` satisfies the trivial all-true `Code.AllOps` predicate. -/
-@[simp] theorem Code.allOps_true {B : Basis} {r : ℕ} (c : Code B r) :
+theorem Code.allOps_true {B : Basis} {r : ℕ} (c : Code B r) :
     Code.AllOps (fun _ => True) c := by induction c <;> simp_all [Code.AllOps]
 
 /-- `expandCode` preserves width-blindness (`¬ReadsWidth`) when `compileOp` does on every op. -/

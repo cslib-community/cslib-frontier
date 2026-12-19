@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.WordRAM.FourRussians.Lowering
 public import CslibFrontier.Computability.WordRAM.Function
 import CslibFrontier.Computability.WordRAM.FourRussians.BankLowering
 import CslibFrontier.Computability.WordRAM.InputArray
+import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Probability.PMF.Map
 
 /-!
@@ -54,6 +55,9 @@ open Cslib.WordRAM
 open Cslib.DataStructure Cslib.Probability
 open scoped ENNReal
 
+attribute [local grind =] Data.set_regs_of_eq Data.set_regs_of_ne
+  Data.write_mem_of_eq Data.write_mem_of_ne
+
 /-! ## §1. Layout-B Embedding & Mixed-Step Bridge -/
 
 /-- Project lowered Layout-B data back to caller registers `0..r-1` and `[0, M)` memory. -/
@@ -62,7 +66,7 @@ open scoped ENNReal
   mem a := if a < M then z.mem a else 0
 
 /-- `projMixed` reads caller register `i` via `Fin.castAdd`. -/
-@[simp, scoped grind =]
+@[scoped grind =]
 theorem projMixed_regs {r rAux : ℕ} (M : ℕ) (z : Data (r + (4 + rAux))) (i : Fin r) :
     (projMixed M z).regs i = z.regs (Fin.castAdd (4 + rAux) i) := rfl
 
@@ -77,7 +81,7 @@ theorem projMixed_mem {r rAux : ℕ} (M : ℕ) (z : Data (r + (4 + rAux))) (a : 
   mem a := if a < M then x.mem a else 0
 
 /-- `clipData` preserves all registers. -/
-@[simp, scoped grind =]
+@[scoped grind =]
 theorem clipData_regs {r : ℕ} (M : ℕ) (x : Data r) : (clipData M x).regs = x.regs := rfl
 
 /-- `clipData` preserves memory below `M` and zeroes addresses at or above `M`. -/
@@ -85,7 +89,7 @@ theorem clipData_regs {r : ℕ} (M : ℕ) (x : Data r) : (clipData M x).regs = x
 theorem clipData_mem {r : ℕ} (M : ℕ) (x : Data r) (a : ℕ) :
     (clipData M x).mem a = if a < M then x.mem a else 0 := rfl
 
-@[local simp, local grind =]
+@[local grind =]
 private theorem clipData_set {r M : ℕ} (x : Data r) (i : Fin r) (v : ℕ) :
     clipData M (x.set i v) = (clipData M x).set i v := rfl
 
@@ -389,7 +393,7 @@ private theorem mixedStep_alu_inr {F : MixedOpFamily} {ε : ℝ} {r w Lc Lf M : 
     funext fun j => by fin_cases j <;> exact mixedEmb_regs_caller _ _ _ _ _ _ _ _ _
   obtain ⟨y1, hy1, hy1m, hy1d, hy1r⟩ := L.execBounded (B.bank M w Lc Lf) mixedEnvReg i
     (Fin.castAdd _ (args (mixedArg0 i))) (Fin.castAdd _ (args (mixedArg1 i)))
-    (Fin.castAdd _ d) (mixedScrReg hm) (emb x) v rfl (funext fun t => by simp [B])
+    (Fin.castAdd _ d) (mixedScrReg hm) (emb x) v rfl (funext fun t => (L.subCap_eq Lc Lf t).symm)
     hok (memInsert_tabMem_rep hrep) haw (mixedScrReg_inj hm)
     (fun j => ⟨mixedScrReg_ne_castAdd hm j _, mixedScrReg_ne_castAdd hm j _,
       mixedScrReg_ne_castAdd hm j _, mixedScrReg_ne_env hm j⟩)
@@ -930,9 +934,8 @@ theorem elimMixed_execCodeDist (F : MixedOpFamily) {r : ℕ}
 @[expose] def liftParamsReg (r rAux : ℕ) (i : Fin (r + 4)) : Fin (r + (4 + rAux)) :=
   Fin.castLE (by omega) i
 
-/-- Index value of `liftParamsReg r rAux i`. -/
-@[simp, scoped grind =]
-theorem liftParamsReg_val (r rAux : ℕ) (i : Fin (r + 4)) :
+@[local grind =]
+private theorem liftParamsReg_val (r rAux : ℕ) (i : Fin (r + 4)) :
     (liftParamsReg r rAux i).val = i.val := rfl
 
 private theorem liftParamsReg_inj (r rAux : ℕ) :

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 import CslibFrontier.Computability.WordRAM.BoundedAllocation
 public import CslibFrontier.Computability.WordRAM.FourRussians.Expand
+import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Tactic.UpdateSimp
 
 /-!
@@ -45,6 +46,8 @@ public section
 namespace Cslib.WordRAM.FourRussians
 
 open Cslib.WordRAM
+
+attribute [local grind =] Data.set_regs_of_eq Data.set_regs_of_ne
 
 /-- Relocate `.load` and `.store` operations of `ofProgramCode p` by adding register `rScrBase`
 (`r_p + 3`), using `rAddr` (`r_p + 4`, kept `0` on entry and exit) as scratch address register. -/
@@ -163,7 +166,7 @@ private theorem relocEvalEmb_store_eq {r_p scrBase len : ℕ} {baseMem : ℕ →
   intro x₀ rAddr
   refine Data.ext (show ((x₀.set rAddr (scrBase + u.regs a)).set rAddr 0).regs = x₀.regs from
       congrArg Data.regs relocEvalEmb_reset_addr) (funext fun b => ?_)
-  dsimp only [x₀]
+  simp only [x₀, relocEvalEmb_mem, Data.set_mem, Data.write_mem, Function.update_apply]
   grind
 
 private theorem relocEvalOp_execBounded {r_p w L scrBase len : ℕ} (baseMem : ℕ → ℕ)

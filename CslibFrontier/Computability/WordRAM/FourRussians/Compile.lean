@@ -15,6 +15,7 @@ public import CslibFrontier.Computability.WordRAM.StoreFree
 import Cslib.Foundations.Data.Fin.Tuple
 import CslibFrontier.Computability.WordRAM.BoundedExecRename
 import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
+import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.Width
 
 /-!
@@ -133,9 +134,7 @@ theorem TableBank.env_layout {S : StorageBackend} {q : ℕ} (B : TableBank S q)
   simp only [TableBank.env, Fin.addCases_left]
   grind
 
-/-- `TableBank.env` stores `B.tableEnd` at the trailing index `4 * q`. -/
-@[simp]
-theorem TableBank.env_end {S : StorageBackend} {q : ℕ} (B : TableBank S q) :
+@[simp] theorem TableBank.env_end {S : StorageBackend} {q : ℕ} (B : TableBank S q) :
     B.env (Fin.natAdd (4 * q) 0) = B.tableEnd := by
   simp [TableBank.env, Fin.addCases_right]
 
@@ -283,8 +282,8 @@ def StorageBackend.wordAligned : StorageBackend where
 @[simp] theorem StorageBackend.wordAligned_words (n k w : ℕ) :
     StorageBackend.wordAligned.words n k w = n := by rfl
 /-- `StorageBackend.wordAligned` reads address `L.base + i`. -/
-@[simp] theorem StorageBackend.wordAligned_read (L : TableLayout) (mem : ℕ → ℕ)
-    (i : ℕ) : StorageBackend.wordAligned.read L mem i = mem (L.base + i) := by rfl
+@[simp] theorem StorageBackend.wordAligned_read (L : TableLayout) (mem : ℕ → ℕ) (i : ℕ) :
+    StorageBackend.wordAligned.read L mem i = mem (L.base + i) := by rfl
 /-- `StorageBackend.wordAligned` writes `v` at address `L.base + i`. -/
 @[simp] theorem StorageBackend.wordAligned_write (L : TableLayout) (mem : ℕ → ℕ) (i v : ℕ) :
     StorageBackend.wordAligned.write L mem i v = Function.update mem (L.base + i) v := by rfl
@@ -318,6 +317,8 @@ namespace Cslib.WordRAM.FourRussians
 open Cslib.WordRAM Cslib.WordRAM.Realization
 open Cslib.DataStructure Cslib.Probability
 open scoped ENNReal
+
+attribute [local grind =] Data.set_regs_self Data.set_regs_of_ne
 
 private theorem wordAligned_execBounded {r w : ℕ} (lay : Fin 4 → Fin r)
     (fr rk rx dst : Fin r) (scr : Fin 1 → Fin r) (L : TableLayout) (kMax k : ℕ)
@@ -947,16 +948,14 @@ def relocEmb {S : StorageBackend} {q r : ℕ} (E : LookupEmitter S)
     mem := memInsert base len tabMem x.mem }
 
 /-- `relocEmb` preserves original client registers at `Fin.castAdd`. -/
-@[simp]
-theorem relocEmb_regs_castAdd {S : StorageBackend} (E : LookupEmitter S) {q r : ℕ}
+@[simp] theorem relocEmb_regs_castAdd {S : StorageBackend} (E : LookupEmitter S) {q r : ℕ}
     (bank : TableBank S q) (base len : ℕ) (tabMem : ℕ → ℕ) (x : Data r) (i : Fin r) :
     (relocEmb E bank base len tabMem x).regs (Fin.castAdd (4 * q + 3 + max 1 E.nScr) i) =
       x.regs i := by
   simp [relocEmb, embedData]
 
 /-- `relocEmb` stores `bank.env`, `[base, len]`, and zeroed scratch at `Fin.natAdd`. -/
-@[simp]
-theorem relocEmb_regs_natAdd {S : StorageBackend} (E : LookupEmitter S) {q r : ℕ}
+@[simp] theorem relocEmb_regs_natAdd {S : StorageBackend} (E : LookupEmitter S) {q r : ℕ}
     (bank : TableBank S q) (base len : ℕ) (tabMem : ℕ → ℕ) (x : Data r)
     (u : Fin (4 * q + 3 + max 1 E.nScr)) :
     (relocEmb E bank base len tabMem x).regs (Fin.natAdd r u) =
@@ -964,8 +963,7 @@ theorem relocEmb_regs_natAdd {S : StorageBackend} (E : LookupEmitter S) {q r : �
   simp [relocEmb, TableBank.relocEnv]
 
 /-- `relocEmb` inserts `tabMem` over `[base, base + len)` into memory. -/
-@[simp]
-theorem relocEmb_mem {S : StorageBackend} (E : LookupEmitter S) {q r : ℕ}
+@[simp] theorem relocEmb_mem {S : StorageBackend} (E : LookupEmitter S) {q r : ℕ}
     (bank : TableBank S q) (base len : ℕ) (tabMem : ℕ → ℕ) (x : Data r) :
     (relocEmb E bank base len tabMem x).mem = memInsert base len tabMem x.mem := by rfl
 

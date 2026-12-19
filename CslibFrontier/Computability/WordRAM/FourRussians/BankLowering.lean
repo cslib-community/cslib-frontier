@@ -58,13 +58,6 @@ open Cslib.WordRAM
   hnw := fun t => (L.subOps_compatible t).2.choose_spec.choose_spec.1
   hrun := fun t k x => (L.subOps_compatible t).2.choose_spec.choose_spec.2 k x
 
-/-- `mixedBankSpec L` preserves the capacity function `L.subCap`. -/
-@[simp]
-theorem mixedBankSpec_cap {F : MixedOpFamily} {S : StorageBackend} {ε : ℝ}
-    (L : MixedLowering F S ε) (Lc Lf : ℕ) (t : Fin L.qTab) :
-    (mixedBankSpec L).cap Lc Lf t = L.subCap Lc Lf t :=
-  (L.subCap_eq Lc Lf t).symm
-
 /-- Bound both `extraWords` and `buildTime + extraBuild` by a uniform constant times
 `2 ^ ((L.cMax + 1) * Lc) + 2 ^ (ε * Lf)`. -/
 theorem sum_pow_bound_extra_build {F : MixedOpFamily} {ε : ℝ}
@@ -86,7 +79,9 @@ theorem sum_pow_bound_extra_build {F : MixedOpFamily} {ε : ℝ}
   have h1le : (1 : ℝ) ≤ X :=
     le_add_of_le_of_nonneg (one_le_pow₀ (by norm_num)) (by positivity)
   have hS : (Ssum : ℝ) ≤ (C : ℝ) * X := by
-    simpa [Ssum, B, X] using hsum Lc Lf
+    have hcap_eq : (fun t => B.cap Lc Lf t) = L.subCap Lc Lf :=
+      funext fun t => (L.subCap_eq Lc Lf t).symm
+    simpa only [Ssum, hcap_eq] using hsum Lc Lf
   have hbt : B.buildTime Lc Lf + extraBuild =
       B.buildCostConst * Ssum + (B.buildCostConst + extraBuild) :=
     Nat.add_assoc _ _ _

@@ -90,18 +90,6 @@ operations reads the word size. -/
     | inl g => exact B.interp_mono_of_not_readsWidth g hf hw h hv
     | inr _ => exact h
 
-/-- Width-read predicate on a base operation in `extendBitOps B ops caps?`. -/
-@[simp]
-theorem extendBitOps_readsWidth_inl (B : Basis) {q : ℕ} (ops : Fin q → BitOp)
-    (caps? : Fin q → Option ℕ) (f : B.Op) :
-    (extendBitOps B ops caps?).ReadsWidth (.inl f) ↔ B.ReadsWidth f := Iff.rfl
-
-/-- Appended `BitOp` operations in `extendBitOps B ops caps?` never read the word width. -/
-@[simp]
-theorem extendBitOps_readsWidth_inr (B : Basis) {q : ℕ} (ops : Fin q → BitOp)
-    (caps? : Fin q → Option ℕ) (i : Fin q) :
-    ¬(extendBitOps B ops caps?).ReadsWidth (.inr i) := id
-
 /-- Exact characterization of `extendBitOps` evaluation on an appended `BitOp` `.inr i`. -/
 theorem extendBitOps_interp_inr_eq_some {B : Basis} {q w : ℕ} {ops : Fin q → BitOp}
     {caps? : Fin q → Option ℕ} {i : Fin q} {args : Fin 2 → ℕ} {v : ℕ} :
@@ -172,7 +160,6 @@ changing its instruction structure or size. -/
       | .store a s => .store a s) id) id
 
 /-- `capBitOps` preserves register-only code. -/
-@[simp]
 theorem capBitOps_isRegOnly {B : Basis} {q r : ℕ} {ops : Fin q → BitOp} (kMax : ℕ)
     (c : Code (extendBitOps B ops (fun _ => none)) r) :
     IsRegOnlyCode (capBitOps kMax c) ↔ IsRegOnlyCode c := by
@@ -186,7 +173,6 @@ theorem capBitOps_isRegOnly {B : Basis} {q r : ℕ} {ops : Fin q → BitOp} (kMa
   | loop _ _ ih | loopUntil _ _ ih => exact ih
 
 /-- `capBitOps` preserves word-width reads. -/
-@[simp]
 theorem capBitOps_readsWidth {B : Basis} {q r : ℕ} {ops : Fin q → BitOp} (kMax : ℕ)
     (c : Code (extendBitOps B ops (fun _ => none)) r) :
     (capBitOps kMax c).ReadsWidth ↔ c.ReadsWidth := by
@@ -199,9 +185,7 @@ theorem capBitOps_readsWidth {B : Basis} {q r : ℕ} {ops : Fin q → BitOp} (kM
   | branch _ _ _ ih₁ ih₂ => exact or_congr ih₁ ih₂
   | loop _ _ ih | loopUntil _ _ ih => exact ih
 
-/-- `capBitOps` commutes with sequential composition. -/
-@[simp]
-theorem capBitOps_seq {B : Basis} {q r : ℕ} {ops : Fin q → BitOp} (kMax : ℕ)
+private theorem capBitOps_seq {B : Basis} {q r : ℕ} {ops : Fin q → BitOp} (kMax : ℕ)
     (c₁ c₂ : Code (extendBitOps B ops (fun _ => none)) r) :
     capBitOps kMax (.seq c₁ c₂) = .seq (capBitOps kMax c₁) (capBitOps kMax c₂) := rfl
 

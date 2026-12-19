@@ -52,6 +52,8 @@ namespace Cslib.WordRAM.FourRussians
 
 open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.DataStructure
 
+attribute [local grind =] Data.set_regs_of_eq Data.set_regs_of_ne
+
 private def clearMappedCode {N : ℕ} : {m : ℕ} → (Fin m → Fin N) → Code .standard N
   | 0, _ => .skip
   | m + 1, f =>
@@ -1043,19 +1045,16 @@ private theorem mixedFriendly_step_post {S : StorageBackend} (E : LookupEmitter 
   refine Data.ext (funext fun reg => ?_) (hym_c.trans hym_e)
   by_cases h : ∃ a, regMap a = reg
   · obtain ⟨a, rfl⟩ := h
-    have hdis := fun s => (hdis_RS a s).symm
-    rw [hc_pres _ hdis, Data.extend_regs_of_eq hreg_inj _ _ _ _ rfl]
-    have := hypres_e (regMap a)
-    have hEq := Data.extend_regs_of_eq hreg_inj z d₂' a (regMap a) rfl
-    grind [Function.Injective]
+    rw [hc_pres _ (fun s => (hdis_RS a s).symm), Data.extend_regs_of_eq hreg_inj _ _ _ _ rfl]
+    rcases eq_or_ne a d₀ with rfl | had
+    · simpa [Data.set] using hyd_e
+    · rw [hypres_e _ (hreg_inj.ne had) (fun s => (hdis_RS a s).symm),
+        Data.extend_regs_of_eq hreg_inj _ _ _ _ rfl, Data.set_regs, Function.update_of_ne had]
   · by_cases hs : ∃ s, scrE s = reg
     · obtain ⟨s, rfl⟩ := hs
       rw [hc_0 s, Data.extend_regs_of_forall_ne _ _ _ (fun a => hdis_RS a s)]
-      have := h2_0 s
-      have := hdis_RS srcLF s
-      have := hdis_RS srcXF s
-      dsimp only [d₂']
-      grind
+      wram_simp [d₂', scrE, fun a => (hdis_RS a s).symm, (hdis_RS srcXF s).symm,
+        (hdis_RS srcLF s).symm, h2_0 s]
     · rw [hc_pres reg (fun s hs' => hs ⟨s, hs'⟩),
         hypres_e reg (fun h' => h ⟨d₀, h'.symm⟩) (fun s hs' => hs ⟨s, hs'⟩),
         Data.extend_regs_of_forall_ne z _ _ (fun a ha => h ⟨a, ha⟩),
@@ -1080,11 +1079,9 @@ private theorem mixedFriendly_env_eq {S : StorageBackend} (E : LookupEmitter S)
   intro regMap d₂' emb
   have hdenv : ∀ v', (emb z).regs (env v') = d.regs (env v') := fun v' => by
     rw [Data.extend_regs_of_forall_ne z _ _ (fun a => (hdis ⟨a.val, by omega⟩).2.2.2 _)]
-    have := (hdis ⟨srcXF.val, by omega⟩).2.2.2 v'
-    have := (hdis ⟨srcLF.val, by omega⟩).2.2.2 v'
-    have := hpres12 v'
-    dsimp only [d₂', regMap]
-    grind
+    dsimp only [d₂', Data.set, regMap]
+    update_simp [(hdis ⟨srcXF.val, by omega⟩).2.2.2 v', (hdis ⟨srcLF.val, by omega⟩).2.2.2 v']
+    exact hpres12 v'
   refine ⟨hdenv, funext fun b => by
       rw [Function.comp_apply, hdenv, ← Function.comp_apply (f := d.regs) (g := env), henv,
         bank.env_layout], by

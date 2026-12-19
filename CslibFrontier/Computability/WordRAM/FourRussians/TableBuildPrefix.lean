@@ -40,6 +40,10 @@ public section
 
 namespace Cslib.WordRAM.FourRussians
 
+attribute [local grind =] Cslib.WordRAM.Data.set_regs_of_eq Cslib.WordRAM.Data.set_regs_of_ne
+  Cslib.WordRAM.Data.set_mem_apply Cslib.WordRAM.Data.write_regs_apply
+  Cslib.WordRAM.Data.write_mem_of_eq Cslib.WordRAM.Data.write_mem_of_ne
+
 /-! ## Single-Table Construction (`buildPrefixTableCode`) -/
 
 private abbrev rOut (r_p : ℕ) : Fin (r_p + 16) := Fin.natAdd r_p 2

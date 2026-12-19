@@ -63,6 +63,8 @@ public section
 
 namespace Cslib.WordRAM.FourRussians
 
+attribute [local grind =] Cslib.WordRAM.Data.set_regs_self Cslib.WordRAM.Data.set_regs_of_ne
+
 open Cslib.WordRAM Cslib.Probability
 open scoped ENNReal
 
@@ -447,6 +449,7 @@ theorem popcountBitOp_fullWordFriendly : FullWordFriendly popcountBitOp := by
     omega
   have hch_cap : ch ≤ L / r + 1 :=
     Nat.add_le_add_right (Nat.div_le_div_left (Nat.le_succ r) hr) 1
+  have hpc_le : popcountBitOp L x ≤ L := popcountBitOp_le L x
   have hL_fit : Fits w L := hLw.trans_lt Nat.lt_two_pow_self
   have hpow_fit : Fits w (1 <<< ch) := by
     rw [Nat.one_shiftLeft]
@@ -462,7 +465,7 @@ theorem popcountBitOp_fullWordFriendly : FullWordFriendly popcountBitOp := by
       rw [Nat.one_shiftLeft, Nat.and_two_pow_sub_one_eq_mod]
     have hqx : st.rem &&& ((1 <<< ch) - 1) < 2 ^ ch :=
       hmod_eq ▸ Nat.mod_lt _ (Nat.two_pow_pos ch)
-    refine ⟨⟨hch ▸ hpow_fit, (by grind : st.acc + ans ≤ L).trans_lt hL_fit⟩, rfl,
+    refine ⟨⟨hch ▸ hpow_fit, (by omega : st.acc + ans ≤ L).trans_lt hL_fit⟩, rfl,
       ⟨ch, st.rem >>> ch, st.acc + ans⟩, ch, st.rem &&& ((1 <<< ch) - 1),
       by simp only [StateTransitionSpec.clientResult_pure, hch], hch_cap, hqx, ?_, rfl, ?_, ?_⟩
     · exact (popcountBitOp_le ch ⟨_, hqx⟩).trans_lt (hch_lt.trans Nat.lt_two_pow_self)
@@ -475,7 +478,7 @@ theorem popcountBitOp_fullWordFriendly : FullWordFriendly popcountBitOp := by
     have hzero : st.rem = 0 := hrem.trans <| Nat.div_eq_of_lt <|
       x.isLt.trans_le (Nat.pow_le_pow_right two_pos (Nat.lt_mul_div_succ L (Nat.succ_pos r)).le)
     rw [hzero, Nat.bitIndices_zero, List.length_nil, Nat.add_zero] at hsum
-    exact ⟨(by grind : st.acc + ans ≤ L).trans_lt hL_fit, rfl, hsum⟩
+    exact ⟨(by omega : st.acc + ans ≤ L).trans_lt hL_fit, rfl, hsum⟩
 
 end
 
@@ -571,8 +574,9 @@ private theorem realizesBounded_arrayPopcountStep :
   · exact ⟨fun _ hm => Option.some.inj hm ▸ hkw, hv,
       (popcountBitOp_le k ⟨s.mem (i + 1), hv⟩).trans_lt (hkw.trans_lt Nat.lt_two_pow_self)⟩
   · rw [clientResult_bitOpProg, dite_eq_left_of_eq_true (eq_true hv)]
+    have hpc : popcountBitOp k ⟨s.mem (i + 1), hv⟩ ≤ k := popcountBitOp_le k ⟨s.mem (i + 1), hv⟩
     change Fits w (acc + popcountBitOp k ⟨s.mem (i + 1), hv⟩)
-    grind [Fits]
+    exact (Nat.add_le_add_left hpc acc).trans_lt hacc
 
 private theorem realizesBounded_arrayPopcountProg :
     RealizesBounded popWidthBasis arrayPopcountProg

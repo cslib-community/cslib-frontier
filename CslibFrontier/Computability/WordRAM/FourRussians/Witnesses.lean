@@ -80,8 +80,6 @@ theorem popcountBitOp_le (k : ℕ) (x : Fin (2 ^ k)) : popcountBitOp k x ≤ k :
   rw [popcountBitOp, ← Nat.mod_eq_of_lt x.isLt]
   exact popcount_mod_le k x.val
 
-scoped grind_pattern popcountBitOp_le => popcountBitOp k x
-
 private theorem popcount_mod_succ (k x : ℕ) :
     (x % 2 ^ (k + 1)).bitIndices.length =
       (x &&& 1) + ((x >>> 1) % 2 ^ k).bitIndices.length := by
@@ -208,11 +206,11 @@ theorem countZerosBitOp_lookupTableCompatible : LookupTableCompatible countZeros
     simp [Code.ReadsWidth, Op.ReadsWidth, Op.exactBin] at h
   refine LookupTableCompatible.of_exact (c := 4) code 2 hnw ?_
   intro k x
-  have hle : popcountBitOp k x ≤ k := by grind
+  have hle : popcountBitOp k x ≤ k := popcountBitOp_le k x
   have hsub : k - popcountBitOp k x < 2 ^ (4 * (k + 1)) := by
     have hk_lt : k < 2 ^ (4 * (k + 1)) :=
       Nat.lt_two_pow_self.trans_le (Nat.pow_le_pow_right two_pos (by omega))
-    grind
+    omega
   obtain ⟨y, hy, hy2, hy6⟩ := popcountCode_exec k x
   refine WP.exists_execWithin ?_
   wram_exec
