@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.HastadShrinkage.Internal.BadCases
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogbSqrt
 
 /-!
 # Expected Excess-Size Shrinkage Bound (Lemma 7.2)
@@ -19,7 +20,7 @@ induction, and the unified bound `E2_le_general` for `0 < p ≤ 1 / 5`.
 ## Main results
 
 - `Cslib.Circuits.Formula.Hastad.Internal.qParam_le_five_halves`: `qParam p ≤ (5 / 2) * p` for
-  `0 < p ≤ 1 / 5`.
+  `0 ≤ p ≤ 1 / 5`.
 - `Cslib.Circuits.Formula.Hastad.Internal.E2_le_general`: general expected excess-size upper bound
   for constant-free De Morgan formulas when `0 < p ≤ 1 / 5`.
 
@@ -34,6 +35,7 @@ public section
 namespace Cslib.Circuits.Formula.Hastad.Internal
 
 open Cslib.Circuits.Formula.Hastad
+open Cslib.ForMathlib.Real (one_le_logb_two logb_two_mul sqrt_le_mul_sqrt)
 
 variable {n : ℕ}
 
@@ -49,20 +51,18 @@ private theorem pow32_eq_sqrt_cube {x : ℝ} (hx : 0 ≤ x) : pow32 x = (Real.sq
 private theorem pow32_le_of_le_mul {a M : ℝ} (c d : ℝ) (hM : 0 ≤ M) (hc : 0 ≤ c) (hd : 0 ≤ d)
     (hcd : c ≤ d ^ 2) (h : a ≤ c * M) :
     pow32 a ≤ (c * d) * pow32 M := by
-  have hs : Real.sqrt a ≤ d * Real.sqrt M := sqrt_le_mul_sqrt hd hM (h.trans (by nlinarith))
+  have hs : Real.sqrt a ≤ d * Real.sqrt M := sqrt_le_mul_sqrt hd (h.trans (by nlinarith))
   calc pow32 a ≤ (c * M) * (d * Real.sqrt M) :=
         mul_le_mul h hs (Real.sqrt_nonneg _) (by positivity)
     _ = (c * d) * pow32 M := by ring
 
-private theorem sixty_cube_diff_ge {u v : ℝ} (hu0 : 0 ≤ u) (hv1 : 1 ≤ v)
-    (huv : u ^ 2 + 1 ≤ v ^ 2) (hcase : u = 0 ∨ 1 ≤ u) :
+private theorem sixty_cube_diff_ge {u v : ℝ} (hv1 : 1 ≤ v) (huv : u ^ 2 + 1 ≤ v ^ 2) :
     41 + 2 * u ≤ 60 * (v ^ 3 - u ^ 3) := by
-  rcases hcase with rfl | hu1
-  · nlinarith [hv1]
-  · have h1 : (v + u) * (25 + u) ≤ 30 * (v ^ 2 + v * u + u ^ 2) := by nlinarith [hu1, hv1]
-    have huv_le : u ≤ v := by nlinarith [hu0, hv1, huv]
-    have h2 := mul_le_mul_of_nonneg_left h1 (show 0 ≤ 2 * (v - u) by linarith)
-    nlinarith [huv, hu1, h2]
+  rcases le_or_gt u 0 with hu | hu
+  · nlinarith [hv1, sq_nonneg u, mul_nonpos_of_nonpos_of_nonneg hu (sq_nonneg u)]
+  · have h1 : (v + u) * (25 + u) ≤ 30 * (v ^ 2 + v * u + u ^ 2) := by nlinarith [hu, hv1]
+    have h2 := mul_le_mul_of_nonneg_left h1 (show 0 ≤ 2 * (v - u) by nlinarith [hu, hv1, huv])
+    nlinarith [huv, hu, h2]
 
 private theorem E2_and_le_log_three_halves {p : ℝ} (hp0 : 0 < p) (hp1 : p < 1)
     {ψ₁ ψ₂ : DMFormula n} (hψ₁ : ψ₁.NoConst) (hψ₂ : ψ₂.NoConst)
@@ -85,19 +85,14 @@ private theorem E2_and_le_log_three_halves {p : ℝ} (hp0 : 0 < p) (hp1 : p < 1)
   have hv1 : 1 ≤ v := by simpa [v] using Real.sqrt_le_sqrt hlog_ge1
   have huv : u ^ 2 + 1 ≤ v ^ 2 := by
     rw [Real.sq_sqrt hlog1_0, Real.sq_sqrt (by linarith)]
-    have := logb_two_mul hL1_pos
+    have := logb_two_mul hL1_pos.ne'
     linarith [Real.logb_le_logb_of_le one_lt_two (by positivity)
       (show 2 * (ψ₁.leafSize : ℝ) ≤ (ψ₁.and ψ₂).leafSize by
         linarith [Nat.cast_le (α := ℝ).mpr h12])]
-  have hcase : u = 0 ∨ 1 ≤ u := by
-    rcases eq_or_lt_of_le hψ₁.one_le_leafSize with h1 | hgt1
-    · exact Or.inl (by simp [u, ← h1])
-    · exact Or.inr (by simpa [u] using Real.sqrt_le_sqrt (one_le_logb_two
-        (Nat.ofNat_le_cast.mpr hgt1)))
   have hL1_term : 60 * (qParam p) ^ 2 * (ψ₁.leafSize : ℝ) * pow32 (Real.logb 2 ψ₁.leafSize) +
       41 * (qParam p) ^ 2 * (ψ₁.leafSize : ℝ) + 2 * (qParam p) ^ 2 * (ψ₁.leafSize : ℝ) * u ≤
       60 * (qParam p) ^ 2 * (ψ₁.leafSize : ℝ) * pow32 (Real.logb 2 (ψ₁.and ψ₂).leafSize) := by
-    have hcube := sixty_cube_diff_ge (Real.sqrt_nonneg _) hv1 huv hcase
+    have hcube := sixty_cube_diff_ge hv1 huv
     rw [pow32_eq_sqrt_cube hlog1_0, pow32_eq_sqrt_cube (by linarith)]
     linarith [mul_le_mul_of_nonneg_left hcube (by positivity : 0 ≤ (qParam p) ^ 2 * ψ₁.leafSize)]
   have hL2_term : 60 * (qParam p) ^ 2 * (ψ₂.leafSize : ℝ) * pow32 (Real.logb 2 ψ₂.leafSize) ≤
@@ -188,7 +183,7 @@ private theorem E2_and_le_large_q_both_small {p : ℝ} (hp0 : 0 < p) (hp15 : p �
     have h2L2 : ((ψ₁.and ψ₂).leafSize : ℝ) ≤ 2 * (ψ₂.leafSize : ℝ) := by
       rw [DMFormula.leafSize_and, Nat.cast_add]
       linarith [Nat.cast_le (α := ℝ).mpr h12]
-    have := logb_two_mul (Nat.cast_pos.mpr hψ₂.one_le_leafSize)
+    have := logb_two_mul (Nat.cast_pos.mpr hψ₂.one_le_leafSize).ne'
     linarith [Real.logb_le_logb_of_le one_lt_two (by linarith) h2L2]
   have h2_bound : (2 : ℝ) ≤ 32 * (qParam p) ^ 2 * ((ψ₁.and ψ₂).leafSize : ℝ) * pow32 M := by
     have hsq : 1 < (hastadThresh p (ψ₁.and ψ₂).leafSize) ^ 2 := by nlinarith
@@ -219,7 +214,7 @@ private theorem E2_and_le_large_q_one_small {p : ℝ} (hp0 : 0 < p) (hp15 : p �
   have hcomb := E2_and_le_small_q_left hp0 hp1 (φ₂ := ψ₂) hψ₁ hq1
   have hlog1 := logb_two_le_two_mul_logb_inv_q hp0 hp15 hψ₁.one_le_leafSize hq1
   have hsqrt1 : Real.sqrt (Real.logb 2 (ψ₁.leafSize : ℝ)) ≤ (3 / 2 : ℝ) * Real.sqrt M :=
-    sqrt_le_mul_sqrt (by norm_num) (by linarith) (by nlinarith)
+    sqrt_le_mul_sqrt (by norm_num) (by nlinarith)
   have hqL1_nn : 0 ≤ (qParam p) ^ 2 * (ψ₁.leafSize : ℝ) := by positivity
   have h60_le := mul_le_mul_of_nonneg_left (pow32_le_three_mul (by linarith) hlog1)
     (by positivity : 0 ≤ 60 * (qParam p) ^ 2 * (ψ₁.leafSize : ℝ))
@@ -274,8 +269,8 @@ private theorem E2_le_of_le_one_fifth {p : ℝ} (hp0 : 0 < p) (hp15 : p ≤ 1 / 
       show 0 ≤ (qParam p) ^ 2 * (φ.leafSize : ℝ) * pow32 (Real.logb 2 (1 / qParam p)) by positivity]
   · exact le_trans (E2_le_large_q hp0 hp15 hφ (not_le.mp hq)) (by linarith)
 
-/-- For `0 < p ≤ 1 / 5`, `qParam p ≤ (5 / 2) * p`. -/
-theorem qParam_le_five_halves {p : ℝ} (hp : 0 < p) (h : p ≤ 1 / 5) :
+/-- For `0 ≤ p ≤ 1 / 5`, `qParam p ≤ (5 / 2) * p`. -/
+theorem qParam_le_five_halves {p : ℝ} (hp : 0 ≤ p) (h : p ≤ 1 / 5) :
     qParam p ≤ (5 / 2 : ℝ) * p := by
   unfold qParam
   rw [div_le_iff₀ (by linarith)]
@@ -289,7 +284,7 @@ theorem E2_le_general {p : ℝ} (hp0 : 0 < p) (hp15 : p ≤ 1 / 5)
   intro M
   have hp1 : p < 1 := by linarith
   have hq0 : 0 < qParam p := div_pos (by linarith) (by linarith)
-  have hq := qParam_le_five_halves hp0 hp15
+  have hq := qParam_le_five_halves hp0.le hp15
   have hφr : (φ.leafSize : ℝ) ≤ L := Nat.cast_le.mpr hφL
   have hφpos : (0 : ℝ) < φ.leafSize := Nat.cast_pos.mpr hφ.one_le_leafSize
   have hM : 1 ≤ M := one_le_logb_two (le_max_left 2 _)
@@ -322,7 +317,7 @@ theorem E2_le_general {p : ℝ} (hp0 : 0 < p) (hp15 : p ≤ 1 / 5)
         have := mul_le_mul_of_nonneg_left hsqrt (by positivity : 0 ≤ 2 * qParam p)
         linarith [not_le.mp hsmall]
       have hlogq : Real.logb 2 (1 / qParam p) ≤ 2 * M := by
-        have := logb_two_mul hφpos
+        have := logb_two_mul hφpos.ne'
         linarith [Real.logb_le_logb_of_le one_lt_two (by positivity) hqLarge]
       exact ⟨_, hlogq, (E2_le_large_q hp0 hp15 hφ (not_le.mp hsmall)).trans
         (sub_le_self _ (by norm_num))⟩

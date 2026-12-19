@@ -7,7 +7,7 @@ Authors: Uladzislau Artsemyeu
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Boolean.Formula.HastadShrinkage.SizeTail
+import CslibFrontier.Computability.Circuit.Boolean.Formula.HastadShrinkage.SizeTail
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.HastadShrinkage.Internal.Common
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Nat.Choose.Cast
@@ -680,14 +680,12 @@ private theorem makeSigma_critVars2_eq {φ₁ φ₂ : DMFormula n} {j : φ₁.Le
     · exact ⟨hσ_k1, by simp [hlit1]⟩
     · exact ⟨hσ_k2, by simp [hlit2]⟩
 
-private theorem makeSigma_props {p : ℝ} (hp1 : p < 1) (hq_pos : 0 < qParam p)
-    {φ₁ φ₂ : DMFormula n} {j : φ₁.Leaf} {neg₂ : Bool}
+private theorem makeSigma_props {φ₁ φ₂ : DMFormula n} {j : φ₁.Leaf} {neg₂ : Bool}
     {π : PartialAssignment (Fin n)} {k₁ k₂ : Fin n}
     (ht : ⟨π, k₁, k₂⟩ ∈ Triples φ₁ φ₂ j neg₂) :
     makeSigma j π k₁ k₂ ∈ goodSigmas φ₁ φ₂ ∧
       critVars2 φ₂ (makeSigma j π k₁ k₂) = {k₁, k₂} ∧
-      update (makeSigma j π k₁ k₂) k₁ (some true) ∈ Aj φ₁ Finset.univ j ∧
-      rpWeight p (makeSigma j π k₁ k₂) = qParam p * rpWeight p π := by
+      update (makeSigma j π k₁ k₂) k₁ (some true) ∈ Aj φ₁ Finset.univ j := by
   rcases mem_sigma.mp ht with ⟨hπU, hk12⟩
   dsimp only [CritPairs] at hk12
   rcases mem_product.mp (mem_filter.mp hk12).1 with ⟨hk₁, hk₂⟩
@@ -729,24 +727,38 @@ private theorem makeSigma_props {p : ℝ} (hp1 : p < 1) (hq_pos : 0 < qParam p)
           two_le_leafSize_of_pair_subset_vars hk_ne
             (hmem_var k₁ hσ_k1 (hAj_f k₁ hp1_res.2.2))
             (hmem_var k₂ hσ_k2 (hAj_f k₂ hp2_res.2.2)))
-  have hw : rpWeight p σ = qParam p * rpWeight p π := by
-    have h1 := rpWeight_update_none hp1.ne hπk₁
-    have h2 := rpWeight_update_none hp1.ne (show update π k₁ none k₂ = some true by
-      simp [hk_ne.symm, hπk₂])
-    have h3 : rpWeight p (update (update π k₁ none) k₂ none) = qParam p * rpWeight p σ :=
-      rpWeight_eq_mul_update_some hp1.ne (by simpa [hjk₁, hjk₂] using hj_free) j.neg
-    exact mul_left_cancel₀ hq_pos.ne' (by rw [← h3, h2, h1])
   exact ⟨mem_filter.mpr ⟨hσ_case, by rw [hcrit_eq, Finset.card_pair hk_ne]⟩,
-    hcrit_eq, hp1_res.2.2, hw⟩
+    hcrit_eq, hp1_res.2.2⟩
 
-private theorem makeSigma_injOn {p : ℝ} (hp1 : p < 1) (hq_pos : 0 < qParam p)
-    {φ₁ φ₂ : DMFormula n} {j : φ₁.Leaf} {neg₂ : Bool} :
+private theorem makeSigma_rpWeight {p : ℝ} (hp0 : p ≠ 0) (hp1 : p ≠ 1)
+    {φ₁ φ₂ : DMFormula n} {j : φ₁.Leaf} {neg₂ : Bool}
+    {π : PartialAssignment (Fin n)} {k₁ k₂ : Fin n}
+    (ht : ⟨π, k₁, k₂⟩ ∈ Triples φ₁ φ₂ j neg₂) :
+    rpWeight p (makeSigma j π k₁ k₂) = qParam p * rpWeight p π := by
+  rcases mem_sigma.mp ht with ⟨hπU, hk12⟩
+  rcases mem_product.mp (mem_filter.mp hk12).1 with ⟨hk₁, hk₂⟩
+  have hk_ne : k₁ ≠ k₂ := ne_of_lt (mem_filter.mp hk12).2
+  have hπk₁ : π k₁ = some true := (mem_filter.mp hk₁).2.1
+  have hπk₂ : π k₂ = some true := (mem_filter.mp hk₂).2.1
+  have hj_free := eq_none_of_simplifyRestrict_eq_lit (mem_filter.mp (mem_filter.mp hπU).1).2.1
+  have hjk₁ : j.var ≠ k₁ := fun h => by simp [h, hπk₁] at hj_free
+  have hjk₂ : j.var ≠ k₂ := fun h => by simp [h, hπk₂] at hj_free
+  have h1 := rpWeight_update_none hp1 hπk₁
+  have h2 := rpWeight_update_none hp1 (show update π k₁ none k₂ = some true by
+    simp [hk_ne.symm, hπk₂])
+  have h3 : rpWeight p (update (update π k₁ none) k₂ none) =
+      qParam p * rpWeight p (makeSigma j π k₁ k₂) :=
+    rpWeight_eq_mul_update_some hp1 (by simpa [hjk₁, hjk₂] using hj_free) j.neg
+  have hq_ne : qParam p ≠ 0 := div_ne_zero (mul_ne_zero two_ne_zero hp0) (sub_ne_zero.mpr hp1.symm)
+  exact mul_left_cancel₀ hq_ne (by rw [← h3, h2, h1])
+
+private theorem makeSigma_injOn {φ₁ φ₂ : DMFormula n} {j : φ₁.Leaf} {neg₂ : Bool} :
     Set.InjOn (fun t : Σ _ : PartialAssignment (Fin n), Fin n × Fin n =>
         makeSigma j t.1 t.2.1 t.2.2) ↑(Triples φ₁ φ₂ j neg₂) := by
   rintro ⟨π₁, k₁, k₂⟩ ht₁ ⟨π₂, l₁, l₂⟩ ht₂ heq
   dsimp only at heq
   have hcrit12 : ({k₁, k₂} : Finset (Fin n)) = {l₁, l₂} := by
-    rw [← (makeSigma_props hp1 hq_pos ht₁).2.1, ← (makeSigma_props hp1 hq_pos ht₂).2.1, heq]
+    rw [← (makeSigma_props ht₁).2.1, ← (makeSigma_props ht₂).2.1, heq]
   have hlt1 : k₁ < k₂ := (mem_filter.mp (mem_sigma.mp ht₁).2).2
   have hlt2 : l₁ < l₂ := (mem_filter.mp (mem_sigma.mp ht₂).2).2
   have hpair_eq : k₁ = l₁ ∧ k₂ = l₂ := by
@@ -779,9 +791,9 @@ private theorem rpProb_case3j_large_le {p : ℝ} (hp0 : 0 < p) (hp1 : p < 1)
       rpProb p (case3j φ₁ φ₂ j) * rpProb p (Bj φ₁ Finset.univ j)) :
     2 * rpProb p (case3j φ₁ φ₂ j) ≤ rpProb p (Bj φ₁ Finset.univ j) *
       rpProb p ((goodSigmas φ₁ φ₂).filter fun σ => alphaCrit φ₂ σ ∈ Aj φ₁ Finset.univ j) := by
-  have hq_pos : 0 < qParam p := div_pos (by linarith) (by linarith)
   have hmb_pos : 0 < rpProb p (case3j φ₁ φ₂ j) * rpProb p (Bj φ₁ Finset.univ j) :=
-    lt_of_le_of_lt (mul_nonneg (by positivity) (rpProb_nonneg hp0.le hp1.le _)) hmb
+    lt_of_le_of_lt (mul_nonneg (mul_nonneg (by norm_num) (qParam_nonneg hp0.le hp1))
+      (rpProb_nonneg hp0.le hp1.le _)) hmb
   have hm_pos := pos_of_mul_pos_left hmb_pos (rpProb_nonneg hp0.le hp1.le _)
   have hb_pos := pos_of_mul_pos_right hmb_pos (rpProb_nonneg hp0.le hp1.le _)
   have hc_pos := lt_of_lt_of_le hm_pos (rpProb_mono hp0.le hp1.le (filter_subset _ _))
@@ -800,14 +812,14 @@ private theorem rpProb_case3j_large_le {p : ℝ} (hp0 : 0 < p) (hp1 : p < 1)
   have hS_sub : S ⊆ (goodSigmas φ₁ φ₂).filter fun σ => alphaCrit φ₂ σ ∈ Aj φ₁ Finset.univ j := by
     intro σ hσ
     rcases mem_image.mp hσ with ⟨⟨π, k₁, k₂⟩, ht, rfl⟩
-    obtain ⟨hGood, hcrit, hAj, _⟩ := makeSigma_props hp1 hq_pos ht
+    obtain ⟨hGood, hcrit, hAj⟩ := makeSigma_props ht
     have hlt : k₁ < k₂ := (mem_filter.mp (mem_sigma.mp ht).2).2
     exact mem_filter.mpr ⟨hGood, by
       simp [alphaCrit, hcrit, Finset.min'_insert, min_eq_left hlt.le, hAj]⟩
   have hS_prob : ∑ π ∈ UjSet φ₁ φ₂ j neg₂,
       qParam p * rpWeight p π * ((CritPairs φ₁ φ₂ j neg₂ π).card : ℝ) = rpProb p S := by
-    rw [sum_card_eq_sum_sigma, ← Triples, rpProb, Finset.sum_image (makeSigma_injOn hp1 hq_pos)]
-    exact Finset.sum_congr rfl fun ⟨π, k₁, k₂⟩ ht => (makeSigma_props hp1 hq_pos ht).2.2.2.symm
+    rw [sum_card_eq_sum_sigma, ← Triples, rpProb, Finset.sum_image makeSigma_injOn]
+    exact Finset.sum_congr rfl fun ⟨π, k₁, k₂⟩ ht => (makeSigma_rpWeight hp0.ne' hp1.ne ht).symm
   rw [hS_prob] at hpairs_lb
   exact hpairs_lb.trans (mul_le_mul_of_nonneg_left (rpProb_mono hp0.le hp1.le hS_sub) hb_pos.le)
 

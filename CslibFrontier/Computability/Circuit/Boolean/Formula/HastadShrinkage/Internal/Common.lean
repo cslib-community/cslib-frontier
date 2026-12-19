@@ -13,8 +13,8 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Base
 /-!
 # Shared Internal Helpers for Håstad's Shrinkage Proof
 
-Internal induction, small-`q` threshold, and real-logarithm helpers shared privately across
-`SizeTail`, `Internal.BadCases`, `Internal.ExcessSize`, and `HastadShrinkage`.
+Internal induction and small-`q` threshold helpers shared privately across `SizeTail`,
+`Internal.BadCases`, `Internal.ExcessSize`, and `HastadShrinkage`.
 
 ## Main definitions
 
@@ -27,10 +27,6 @@ Internal induction, small-`q` threshold, and real-logarithm helpers shared priva
   constant-free `DMFormula` leaf size for duality- and `and`-commutativity-invariant predicates.
 - `Cslib.Circuits.Formula.Hastad.Internal.hastadThresh_mono`: monotonicity of `hastadThresh` in
   the leaf count `L`.
-- `Cslib.Circuits.Formula.Hastad.Internal.one_le_logb_two`,
-  `Cslib.Circuits.Formula.Hastad.Internal.logb_two_mul`, and
-  `Cslib.Circuits.Formula.Hastad.Internal.sqrt_le_mul_sqrt`: elementary base-2 logarithm and
-  square-root scaling bounds.
 
 ## References
 
@@ -80,22 +76,6 @@ theorem dmFormula_noConst_ind_ordered {n : ℕ} {P : DMFormula n → Prop}
       rw [DMFormula.dual_or]
       exact step_and (DMFormula.noConst_dual.mpr hφ.1) (DMFormula.noConst_dual.mpr hφ.2)
         (by simp [DMFormula.leafSize])
-
-/-- For `2 ≤ x`, `1 ≤ log₂ x`. -/
-theorem one_le_logb_two {x : ℝ} (hx : 2 ≤ x) : 1 ≤ Real.logb 2 x := by
-  rw [Real.le_logb_iff_rpow_le one_lt_two (by linarith)]
-  simpa using hx
-
-/-- For positive `x`, `log₂ (2 * x) = 1 + log₂ x`. -/
-theorem logb_two_mul {x : ℝ} (hx : 0 < x) : Real.logb 2 (2 * x) = 1 + Real.logb 2 x := by
-  rw [Real.logb_mul two_ne_zero hx.ne', Real.logb_self_eq_one one_lt_two]
-
-/-- Square-root scaling: if `0 ≤ c`, `0 ≤ b`, and `a ≤ c ^ 2 * b`, then `√a ≤ c * √b`. -/
-theorem sqrt_le_mul_sqrt {a b c : ℝ} (hc : 0 ≤ c) (hb : 0 ≤ b) (h : a ≤ c ^ 2 * b) :
-    Real.sqrt a ≤ c * Real.sqrt b := by
-  refine Real.sqrt_le_iff.mpr ⟨by positivity, ?_⟩
-  rw [mul_pow, Real.sq_sqrt hb]
-  exact h
 
 /-- Monotonicity of `hastadThresh p L ≤ 1` in the leaf count `L`. -/
 theorem hastadThresh_mono {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p < 1) {M N : ℕ}

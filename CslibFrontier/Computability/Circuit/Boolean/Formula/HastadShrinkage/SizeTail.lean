@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.HastadShrinkage.Khrapchenko
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Computability.Circuit.Boolean.Formula.HastadShrinkage.Internal.Common
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogbSqrt
 
 /-!
 # Håstad's Conditional Size-Tail Estimate (Lemma 6.1)
@@ -40,6 +41,7 @@ public section
 namespace Cslib.Circuits.Formula.Hastad
 
 open Cslib.Circuits Cslib.Circuits.Boolean Cslib.BitString Finset Function
+open Cslib.ForMathlib.Real (one_le_logb_two logb_two_mul sqrt_le_mul_sqrt)
 open Internal
 
 variable {n : ℕ}
@@ -98,11 +100,11 @@ private theorem sqrt_log_step_bound {L₁ L₂ : ℕ} (h1 : 1 ≤ L₁) (h2 : 2 
   have hlog1 := Real.logb_nonneg one_lt_two (Nat.one_le_cast.mpr h1)
   have h12r : (L₁ : ℝ) ≤ L₂ := Nat.cast_le.mpr h12
   have hlog_lo : Real.logb 2 (L₁ : ℝ) + 1 ≤ Real.logb 2 ((L₁ : ℝ) + L₂) := by
-    have := logb_two_mul (Nat.cast_pos.mpr h1)
+    have := logb_two_mul (Nat.cast_pos.mpr h1).ne'
     linarith [Real.logb_le_logb_of_le one_lt_two (by positivity)
       (show 2 * (L₁ : ℝ) ≤ L₁ + L₂ by linarith)]
   have hlog_hi : Real.logb 2 ((L₁ : ℝ) + L₂) ≤ 4 * Real.logb 2 (L₂ : ℝ) := by
-    have := logb_two_mul (Nat.cast_pos.mpr (by omega : 0 < L₂))
+    have := logb_two_mul (Nat.cast_pos.mpr (by omega : 0 < L₂)).ne'
     linarith [Real.logb_le_logb_of_le one_lt_two (by positivity)
       (show (L₁ : ℝ) + L₂ ≤ 2 * L₂ by linarith)]
   set u := Real.sqrt (Real.logb 2 (L₁ : ℝ))
@@ -112,7 +114,7 @@ private theorem sqrt_log_step_bound {L₁ L₂ : ℕ} (h1 : 1 ≤ L₁) (h2 : 2 
   have huv : u ^ 2 + 1 ≤ v ^ 2 := by
     rw [Real.sq_sqrt hlog1, Real.sq_sqrt (by linarith)]
     exact hlog_lo
-  have hv_le_2w : v ≤ 2 * w := sqrt_le_mul_sqrt zero_le_two (by linarith) (by linarith)
+  have hv_le_2w : v ≤ 2 * w := sqrt_le_mul_sqrt zero_le_two (by linarith)
   have h1_step : 1 / (2 * v) ≤ v - u := by
     rw [div_le_iff₀ (by linarith)]
     nlinarith [Real.sqrt_nonneg (Real.logb 2 (L₁ : ℝ)), hv1, huv]
@@ -247,7 +249,7 @@ private theorem rpCondProb_cset_inter_sizeGe_le {p : ℝ} (hp0 : 0 < p) (hp1 : p
   simp only [rpCondProb, hΔ0, ↓reduceIte, div_mul_eq_mul_div]
   exact div_le_div_of_nonneg_right hprob_total (rpProb_nonneg hp0.le hp1.le _)
 
-private theorem rpCondProb_sizeGe_two_le_one_one {p : ℝ} (hp0 : 0 < p) (hp1 : p < 1)
+private theorem rpCondProb_sizeGe_two_le_one_one {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p < 1)
     {ψ₁ ψ₂ : DMFormula n} (hL1_1 : ψ₁.leafSize = 1) (hL2_1 : ψ₂.leafSize = 1)
     {Δ' : Finset (PartialAssignment (Fin n))} (hΔ' : IsFilter Δ')
     (hsplit_lit : rpCondProb p (Cset ψ₁ Finset.univ ∩ sizeGe (ψ₁.and ψ₂) 2) Δ' ≤
@@ -262,12 +264,12 @@ private theorem rpCondProb_sizeGe_two_le_one_one {p : ℝ} (hp0 : 0 < p) (hp1 : 
     exact ⟨by omega, hρ⟩
   have hC : rpCondProb p (Cset ψ₁ Finset.univ) Δ' ≤ qParam p / 2 := by
     rw [rpCondProb_Cset_univ]
-    simpa [hL1_1] using rpCondProb_leafSize_eq_one_le_half hp0.le hp1 (φ := ψ₁) hΔ'
+    simpa [hL1_1] using rpCondProb_leafSize_eq_one_le_half hp0 hp1 (φ := ψ₁) hΔ'
   have hsum_2 : (ψ₁.and ψ₂).leafSize = 2 := by simp [DMFormula.leafSize, hL1_1, hL2_1]
   calc rpCondProb p (sizeGe (ψ₁.and ψ₂) 2) Δ'
       ≤ rpCondProb p (Cset ψ₁ Finset.univ) Δ' * qParam p := by
-        simpa [hL2_1] using (rpCondProb_mono hp0.le hp1.le hsub2 Δ').trans hsplit_lit
-    _ ≤ (qParam p / 2) * qParam p := mul_le_mul_of_nonneg_right hC (qParam_nonneg hp0.le hp1)
+        simpa [hL2_1] using (rpCondProb_mono hp0 hp1.le hsub2 Δ').trans hsplit_lit
+    _ ≤ (qParam p / 2) * qParam p := mul_le_mul_of_nonneg_right hC (qParam_nonneg hp0 hp1)
     _ ≤ sizeGe2Rhs p (ψ₁.and ψ₂).leafSize := by
         simp only [sizeGe2Rhs, hsum_2, Nat.cast_ofNat, Real.logb_self_eq_one one_lt_two,
           Real.sqrt_one, mul_one]
@@ -285,7 +287,7 @@ private theorem sizeGe_and_two_subset (ψ₁ ψ₂ : DMFormula n) :
   · exact Or.inr ⟨h1, hρ⟩
   · exact Or.inl (Or.inl hgt1)
 
-private theorem rpCondProb_sizeGe_two_le_and_ge_two {p : ℝ} (hp0 : 0 < p) (hp1 : p < 1)
+private theorem rpCondProb_sizeGe_two_le_and_ge_two {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p < 1)
     {ψ₁ ψ₂ : DMFormula n} (hψ₁ : ψ₁.NoConst) (hψ₂ : ψ₂.NoConst)
     (h12 : ψ₁.leafSize ≤ ψ₂.leafSize) (hL2_ge2 : 2 ≤ ψ₂.leafSize)
     {Δ' : Finset (PartialAssignment (Fin n))} (hΔ' : IsFilter Δ')
@@ -301,29 +303,29 @@ private theorem rpCondProb_sizeGe_two_le_and_ge_two {p : ℝ} (hp0 : 0 < p) (hp1
   set w := Real.sqrt (Real.logb 2 (L₁ + L₂))
   set q := qParam p
   set b := rpCondProb p (Bset ψ₁ Finset.univ) Δ'
-  have hq0 : 0 ≤ q := qParam_nonneg hp0.le hp1
+  have hq0 : 0 ≤ q := qParam_nonneg hp0 hp1
   have hsum_ev : rpCondProb p (sizeGe (ψ₁.and ψ₂) 2) Δ' ≤
       rpCondProb p (sizeGe ψ₁ 2) Δ' + rpCondProb p (Bset ψ₁ Finset.univ ∩ sizeGe ψ₂ 2) Δ' +
         rpCondProb p (Cset ψ₁ Finset.univ ∩ sizeGe (ψ₁.and ψ₂) 2) Δ' := by
-    linarith [rpCondProb_mono hp0.le hp1.le (sizeGe_and_two_subset ψ₁ ψ₂) Δ',
-      rpCondProb_union_le hp0.le hp1.le (sizeGe ψ₁ 2 ∪ (Bset ψ₁ Finset.univ ∩ sizeGe ψ₂ 2))
+    linarith [rpCondProb_mono hp0 hp1.le (sizeGe_and_two_subset ψ₁ ψ₂) Δ',
+      rpCondProb_union_le hp0 hp1.le (sizeGe ψ₁ 2 ∪ (Bset ψ₁ Finset.univ ∩ sizeGe ψ₂ 2))
         (Cset ψ₁ Finset.univ ∩ sizeGe (ψ₁.and ψ₂) 2) Δ',
-      rpCondProb_union_le hp0.le hp1.le (sizeGe ψ₁ 2) (Bset ψ₁ Finset.univ ∩ sizeGe ψ₂ 2) Δ']
+      rpCondProb_union_le hp0 hp1.le (sizeGe ψ₁ 2) (Bset ψ₁ Finset.univ ∩ sizeGe ψ₂ 2) Δ']
   have hB : rpCondProb p (Bset ψ₁ Finset.univ ∩ sizeGe ψ₂ 2) Δ' ≤ b * (q ^ 2 * L₂ * v) := by
-    rw [Finset.inter_comm, rpCondProb_inter_eq_mul hp0.le hp1.le]
-    exact mul_le_mul_of_nonneg_left h2_ih (rpCondProb_nonneg hp0.le hp1.le _ _)
+    rw [Finset.inter_comm, rpCondProb_inter_eq_mul hp0 hp1.le]
+    exact mul_le_mul_of_nonneg_left h2_ih (rpCondProb_nonneg hp0 hp1.le _ _)
   have hC : rpCondProb p (Cset ψ₁ Finset.univ ∩ sizeGe (ψ₁.and ψ₂) 2) Δ' ≤
       q ^ 2 * Real.sqrt (L₁ * L₂) * Real.sqrt (1 - b) := by
-    have hkw := rpCondProb_leafSize_eq_one_le hp0.le hp1 (φ := ψ₁) hΔ'
+    have hkw := rpCondProb_leafSize_eq_one_le hp0 hp1 (φ := ψ₁) hΔ'
     rw [← rpCondProb_Cset_univ, ← rpCondProb_Aset_univ, ← rpCondProb_Bset_univ] at hkw
-    have hsum := rpCondProb_disjoint_add_le_one hp0.le hp1.le (Aset_disjoint_Bset ψ₁ Finset.univ) Δ'
+    have hsum := rpCondProb_disjoint_add_le_one hp0 hp1.le (Aset_disjoint_Bset ψ₁ Finset.univ) Δ'
     have hC_kw : rpCondProb p (Cset ψ₁ Finset.univ) Δ' ≤ q * Real.sqrt (L₁ * (1 - b)) :=
       hkw.trans (mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt (by
         rw [mul_assoc]
         exact mul_le_mul_of_nonneg_left
-          (by nlinarith [rpCondProb_nonneg hp0.le hp1.le (Aset ψ₁ Finset.univ) Δ',
-            rpCondProb_nonneg hp0.le hp1.le (Bset ψ₁ Finset.univ) Δ',
-            rpCondProb_le_one hp0.le hp1.le (Bset ψ₁ Finset.univ) Δ'])
+          (by nlinarith [rpCondProb_nonneg hp0 hp1.le (Aset ψ₁ Finset.univ) Δ',
+            rpCondProb_nonneg hp0 hp1.le (Bset ψ₁ Finset.univ) Δ',
+            rpCondProb_le_one hp0 hp1.le (Bset ψ₁ Finset.univ) Δ'])
           (Nat.cast_nonneg _))) hq0)
     calc _ ≤ (q * Real.sqrt (L₁ * (1 - b))) * (q * Real.sqrt L₂) :=
           hsplit_lit.trans (mul_le_mul_of_nonneg_right hC_kw (by positivity))
@@ -333,7 +335,7 @@ private theorem rpCondProb_sizeGe_two_le_and_ge_two {p : ℝ} (hp0 : 0 < p) (hp1
   have hquad := qParam_sqrt_quad_le (q := q) (Nat.cast_nonneg ψ₁.leafSize)
     (Nat.cast_nonneg ψ₂.leafSize)
     (lt_of_lt_of_le zero_lt_one (one_le_logb_two (Nat.ofNat_le_cast.mpr hL2_ge2)))
-    (sub_nonneg.mpr (rpCondProb_le_one hp0.le hp1.le (Bset ψ₁ Finset.univ) Δ'))
+    (sub_nonneg.mpr (rpCondProb_le_one hp0 hp1.le (Bset ψ₁ Finset.univ) Δ'))
   rw [show 1 - (1 - b) = b from by ring] at hquad
   have hL₁ := mul_le_mul_of_nonneg_left (show u + 1 / (4 * v) ≤ w by
     simpa only [u, v, w, L₁, L₂, Nat.cast_add] using
@@ -385,9 +387,9 @@ theorem rpCondProb_sizeGe_two_le {p : ℝ} (hp0 : 0 < p) (hp1 : p < 1)
     have hsplit := rpCondProb_cset_inter_sizeGe_le (ψ₁ := ψ₁) hp0 hp1 hΔ' hq2
       (fun {χ} hχnc hle {Δ''} hΔ'' hχq => ih χ hχnc (lt_of_le_of_lt hle hlt2) hΔ'' hχq)
     by_cases hL2_1 : ψ₂.leafSize = 1
-    · exact rpCondProb_sizeGe_two_le_one_one hp0 hp1 (by omega) hL2_1 hΔ' hsplit
+    · exact rpCondProb_sizeGe_two_le_one_one hp0.le hp1 (by omega) hL2_1 hΔ' hsplit
     · have hBfilt := isFilter_inter (isFilter_filter_simplifyRestrict_eq_const ψ₁ true) hΔ'
-      exact rpCondProb_sizeGe_two_le_and_ge_two hp0 hp1 hψ₁ hψ₂ h12 (by omega) hΔ'
+      exact rpCondProb_sizeGe_two_le_and_ge_two hp0.le hp1 hψ₁ hψ₂ h12 (by omega) hΔ'
         (ih ψ₁ hψ₁ hlt1 hΔ' hq1) (ih ψ₂ hψ₂ hlt2 hBfilt hq2) hsplit
 
 end Cslib.Circuits.Formula.Hastad

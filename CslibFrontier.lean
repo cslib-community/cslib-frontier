@@ -15181,6 +15181,7 @@ public import CslibFrontier.Foundations.Analysis.Brouwer.Simplex
 public import CslibFrontier.Algorithms.Reachability.MinIsolation.Generator.WeightDimensions
 public import CslibFrontier.DataStructure.DisjointSet.UnionFind
 public import CslibFrontier.Foundations.Data.Code.NearestDecoding
+public import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogbSqrt
 public import CslibFrontier.Foundations.Data.Nat.MasterTheorem
 public import CslibFrontier.Computability.Circuit.Arithmetic.BorderDeterminantal
 public import CslibFrontier.Computability.Complexity.Classes.Alternation.SavitchEndpoints

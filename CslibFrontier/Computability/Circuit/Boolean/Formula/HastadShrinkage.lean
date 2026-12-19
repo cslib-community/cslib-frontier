@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.HastadShrinkage.SizeTail
 import CslibFrontier.Computability.Circuit.Boolean.Formula.HastadShrinkage.Internal.ExcessSize
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogbSqrt
 
 /-!
 # Håstad's `p²` De Morgan Formula Shrinkage Theorem
@@ -59,6 +60,7 @@ public section
 namespace Cslib.Circuits.Formula.Hastad
 
 open Cslib.Circuits Cslib.Circuits.Boolean Cslib.BitString
+open Cslib.ForMathlib.Real (one_le_logb_two)
 open Internal
 
 variable {n : ℕ}
@@ -96,7 +98,7 @@ theorem expected_formulaSize_restrict_le {p : ℝ} (hp0 : 0 < p) (hp1 : p ≤ 1)
     · have hC : rpProb p (Cset φ Finset.univ) ≤ 2 * p * Real.sqrt (f.leafSize : ℝ) := by
         have h1 := rpCondProb_leafSize_eq_one_le_half hp0.le (by linarith) (φ := φ) isFilter_univ
         rw [rpCondProb_univ] at h1
-        have hm := mul_le_mul (qParam_le_five_halves hp0 hp15)
+        have hm := mul_le_mul (qParam_le_five_halves hp0.le hp15)
           (Real.sqrt_le_sqrt (Nat.cast_le.mpr hφ_le)) (Real.sqrt_nonneg _) (by positivity)
         linarith [mul_nonneg hp0.le (Real.sqrt_nonneg (f.leafSize : ℝ))]
       linarith [E2_le_general hp0 hp15 hnc hφ_le]
