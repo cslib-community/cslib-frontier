@@ -8,12 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.BranchingProgram.SavickyZakAndJuknaSemanticRead.SemanticReadOne
+import CslibFrontier.Foundations.Data.List.RowMajorFinRange
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.Field.ZMod
-import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Sum
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -127,12 +124,6 @@ private def szGraph (p : ℕ) (hp : 3 ≤ p) :
       dsimp only [szNextNode, szStepNode]
       split_ifs <;> simp only [szRank] <;> omega
 
-@[local simp]
-private theorem finRange_drop_cons {m a : ℕ} (ha : a < m) :
-    (List.finRange m).drop a = ⟨a, ha⟩ :: (List.finRange m).drop (a + 1) := by
-  rw [List.drop_eq_getElem_cons (by simp [ha])]
-  simp
-
 private def szTailSum {p : ℕ} (x : Fin (p - 1) → Bool) (a : ℕ) : ℕ :=
   ∑ i ∈ univ.filter (fun i : Fin (p - 1) => a ≤ i.val), if x i then i.val + 1 else 0
 
@@ -175,8 +166,6 @@ private theorem szStepNode_end_spec {p : ℕ} (hp : 3 ≤ p) (l : Fin (p - 2)) (
         BranchingProgram.Graph.evalNode_sink x hsink]
       simp only [szEvalMod, hr_b, and_self, ↓reduceDIte, j_fin]
     · rw [hst]
-      have hq1 := G.queryList_branch x hfinal
-      have hq2 := G.queryList_sink x hsink
       grind
 
 private theorem szGraph_scan_spec {p : ℕ} (hp : 3 ≤ p) :
@@ -208,7 +197,9 @@ private theorem szGraph_scan_spec {p : ℕ} (hp : 3 ≤ p) :
         rw [hnxt] at hev_step hq_step
         refine ⟨hev_step.trans (by simpa only [hmod_eq] using he_ih), tail, htail_len, ?_⟩
         rw [hq_step, hq_ih]
-        conv_rhs => rw [finRange_drop_cons (by omega : l.val + 1 < p - 1), List.cons_append]
+        conv_rhs =>
+          rw [Cslib.ForMathlib.List.drop_finRange_eq_cons (by omega : l.val + 1 < p - 1),
+            List.cons_append]
       · have hl_end : p - 1 ≤ l.val + 2 := by
           have := l.isLt
           omega
@@ -219,7 +210,8 @@ private theorem szGraph_scan_spec {p : ℕ} (hp : 3 ≤ p) :
         have htot_eq : (r.val + szTailSum x (l.val + 1)) % p = r'.val := by
           rw [← hmod_eq, hzero, add_zero, Nat.mod_eq_of_lt r'.isLt]
         have hdrop : (List.finRange (p - 1)).drop (l.val + 1) = [idx_l] := by
-          rw [finRange_drop_cons (by omega), List.drop_eq_nil_of_le (by simp [hl_end])]
+          rw [Cslib.ForMathlib.List.drop_finRange_eq_cons (by omega),
+            List.drop_eq_nil_of_le (by simp [hl_end])]
         obtain ⟨he_end, tail, htail_len, hq_end⟩ := szStepNode_end_spec hp l r' hl x
         refine ⟨htot_eq ▸ hev_step.trans he_end, tail, htail_len, ?_⟩
         rw [hq_step, hdrop, List.singleton_append]
@@ -250,7 +242,7 @@ private theorem savickyZak_upper_bound {p : ℕ} (hp : 3 ≤ p) :
     have hq_full : G.queryList x G.start = List.finRange (p - 1) ++ tail := by
       change G.queryList x .start0 = _
       rw [G.queryList_branch x hstart, hq_scan, ← List.cons_append,
-        ← finRange_drop_cons (by omega : 0 < p - 1), List.drop_zero]
+        ← Cslib.ForMathlib.List.drop_finRange_eq_cons (by omega : 0 < p - 1), List.drop_zero]
     rw [hqcnt x idx, hq_full, List.count_append]
     have hc1 := List.nodup_iff_count_le_one.mp (List.nodup_finRange (p - 1)) idx
     have hc2 : tail.count idx ≤ 1 := List.count_le_length.trans htail_len

@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.BranchingProgram.SavickyZakAndJuknaSemanticRead.SemanticReadOne
-import Mathlib.Data.Fintype.Option
-import Mathlib.Data.Fintype.Sum
+import CslibFrontier.Foundations.Data.List.RowMajorFinRange
 import Mathlib.Data.List.Intervals
 import Mathlib.Tactic.Linarith
 
@@ -168,7 +167,7 @@ theorem hamEntry_juknaCell {n : ℕ} (X : Fin (n * n) → Bool)
 /-- A finite sequence `v : Fin n → Fin n` whose transitions follow a deterministic step function
 `step : ℕ → Option ℕ`, remaining below `n - 1` before index `n - 1` and reaching `n - 1` at index
 `n - 1`, must visit `n` distinct vertices. -/
-theorem functional_path_injective {n : ℕ} (hn : 2 ≤ n) (step : ℕ → Option ℕ)
+theorem functional_path_injective {n : ℕ} (hn : 1 ≤ n) (step : ℕ → Option ℕ)
     {v : Fin n → Fin n}
     (hstep : ∀ k : ℕ, (hk : k < n - 1) →
       (v ⟨k, by omega⟩).val < n - 1 ∧
@@ -329,9 +328,8 @@ private def rowCellList {n : ℕ} (r c : ℕ) (hr : r < n) : List (Fin (n * n)) 
 @[local simp, local grind =]
 private theorem rowCellList_cons {n : ℕ} (r c : ℕ) (hr : r < n) (hc : c < n) :
     rowCellList r c hr = juknaCell r c hr hc :: rowCellList r (c + 1) hr := by
-  unfold rowCellList
-  rw [List.drop_eq_getElem_cons (by simp [hc])]
-  simp
+  rw [rowCellList, Cslib.ForMathlib.List.drop_finRange_eq_cons hc, List.map_cons]
+  rfl
 
 @[local simp, local grind =]
 private theorem rowCellList_eq_nil_of_ge {n : ℕ} (r c : ℕ) (hr : r < n) (hc : n ≤ c) :
@@ -591,7 +589,7 @@ private theorem juknaGraph_rows_flatMap_nodup {n : ℕ} (hn : 2 ≤ n) (X : Fin 
   have hrows_nodup : rows.Nodup := by
     rw [List.nodup_iff_injective_getElem]
     let v : Fin n → Fin n := fun i => rows[i.val]'(by omega)
-    have hv_inj := functional_path_injective hn (hamRowUnique n X) (v := v) hrel hend
+    have hv_inj := functional_path_injective (by omega) (hamRowUnique n X) (v := v) hrel hend
     intro i j hij
     exact Fin.ext (congrArg (Fin.val (n := n))
       (hv_inj (a₁ := ⟨i.val, by omega⟩) (a₂ := ⟨j.val, by omega⟩) hij))

@@ -7,11 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.BranchingProgram.ReadK
 public import CslibFrontier.Computability.BranchingProgram.TimeSpace
 import CslibFrontier.Tactic.FinsetCard
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Pi
 
 /-!
 # Semantic read-`k` predicates, ranked-graph query compilation, and the universal read-once bound
@@ -92,15 +89,6 @@ private theorem iterStep_succ_right {ι α : Type*} (P : BranchingProgram ι α)
     P.iterStep x (s + 1) v = P.oneStep x (P.iterStep x s v) := by
   simpa only [BranchingProgram.iterStep, Function.iterate_one] using P.iterStep_add x s 1 v
 
-@[local simp]
-private theorem iterStep_eq_self_of_sink {ι α : Type*} (P : BranchingProgram ι α) (x : ι → α)
-    {v : Fin P.size} {b : Bool} (h : P.stepOf v = .sink b) :
-    ∀ s : ℕ, P.iterStep x s v = v
-  | 0 => rfl
-  | s + 1 => by
-    rw [P.iterStep_succ, BranchingProgram.oneStep, h]
-    exact iterStep_eq_self_of_sink P x h s
-
 private theorem evalTime_iterStep_add {ι α : Type*} (P : BranchingProgram ι α) (x : ι → α) :
     ∀ s : ℕ, s ≤ P.evalTime x →
       P.nodes.evalTime x (P.iterStep x s P.start) + s = P.evalTime x
@@ -132,7 +120,7 @@ private theorem mem_queriesAt_iff_exists_step {ι α : Type*} [DecidableEq ι]
   | succ len ih =>
     unfold BranchingProgram.queriesAt
     cases hst : P.stepOf v with
-    | sink b => simp [hst]
+    | sink b => simp [P.iterStep_eq_self_of_sink x hst, hst]
     | branch j next =>
       simp only [mem_insert, ih (next (x j))]
       refine ⟨?_, ?_⟩

@@ -9,10 +9,7 @@ module
 
 public import CslibFrontier.Computability.BranchingProgram.SavickyZakAndJuknaSemanticRead.JuknaUpper
 import CslibFrontier.Tactic.FinsetCard
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Perm
 import Mathlib.Data.List.Intervals
-import Mathlib.Data.Set.Card
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -53,14 +50,14 @@ open scoped Classical in
 
 /-- Any `A`-coordinate rectangle containing `x₀` has size at most the product of its `A`-slice and
 `Aᶜ`-slice through `x₀`. -/
-theorem ncard_coordRect_le_slice_prod {n : ℕ} (A : Finset (Fin (n * n)))
-    {R' : Set (Fin (n * n) → Bool)} (hrect : IsCoordRect A R')
-    {x₀ : Fin (n * n) → Bool} (hx₀R : x₀ ∈ R') :
+theorem ncard_coordRect_le_slice_prod {m : ℕ} (A : Finset (Fin m))
+    {R' : Set (Fin m → Bool)} (hrect : IsCoordRect A R')
+    {x₀ : Fin m → Bool} (hx₀R : x₀ ∈ R') :
     R'.ncard ≤ (coordSlice x₀ R' A).card * (coordSlice x₀ R' Aᶜ).card := by
   classical
   obtain ⟨pA, pB, hR_eq, hpA, hpB⟩ := hrect
   have hx₀_ab : pA x₀ ∧ pB x₀ := by rwa [hR_eq] at hx₀R
-  let toPair (z : Fin (n * n) → Bool) : (Fin (n * n) → Bool) × (Fin (n * n) → Bool) :=
+  let toPair (z : Fin m → Bool) : (Fin m → Bool) × (Fin m → Bool) :=
     (fun i => if i ∈ A then z i else x₀ i, fun i => if i ∈ A then x₀ i else z i)
   have hmaps :
       toPair '' R' ⊆ (((coordSlice x₀ R' A ×ˢ coordSlice x₀ R' Aᶜ) : Finset _) : Set _) := by
@@ -444,7 +441,7 @@ private theorem flipLastZero_mem_range_permMatrixOf {n : ℕ} (hn : 2 ≤ n)
   obtain ⟨v, hv0, hv_end, hstep_v⟩ := hamFold_exists_path hn hfold_some
   let e_v : Equiv.Perm (Fin n) := Equiv.ofBijective v <|
     Finite.injective_iff_bijective.mp
-      (functional_path_injective hn (hamRowUnique n X) hstep_v hv_end)
+      (functional_path_injective (by omega) (hamRowUnique n X) hstep_v hv_end)
   let σ : Equiv.Perm (Fin n) := e_v.symm.trans ((shiftCyclePerm hn).trans e_v)
   have hσ_apply (t : Fin n) : σ (e_v t) = v (shiftCyclePerm hn t) := by
     change e_v (shiftCyclePerm hn (e_v.symm (e_v t))) = e_v (shiftCyclePerm hn t)
