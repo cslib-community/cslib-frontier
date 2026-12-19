@@ -311,55 +311,83 @@ tag := "cryptographers-playbook"
 %%%
 
 When formalizing a new cryptographic construction in `cslib-frontier`, keep four linked pillars
-attached to the *same* scheme definitions so that specifications, test vectors, security proofs,
-negative sanity checks, and Turing-machine complexity certificates can never drift apart:
+attached to the *same* scheme definitions so that byte-level specs, test vectors, security proofs,
+experiment regression checks, and Turing-machine complexity certificates can never drift apart:
 
-1. *Byte-level executable spec + `decide` test vectors* referencing the exact cipher constant.
+1. *Byte-level executable spec + `decide` test vectors* built on the library's byte boundary and
+   referencing the exact shared wire operation.
 2. *Canonical security game and game-hop reduction* using {name}`Game.advantage` (in `ℝ≥0`) and
    `Pr[e]` / `≈[ε]` (in `ℝ`, from `CslibFrontier.Languages.Probabilistic.Notation` and
    `CslibFrontier.Crypto.Game.Hop`).
-3. *Checked negative attack witness* achieving `Game.advantage ... = 1` on a broken variant of the
-   exact same scheme inside the exact same game, proving the security notion is non-vacuous.
-4. *Uniform strict-PPT lowering* via `ppt` for the scheme, reduction, and attacker, closing the
+3. *Checked negative regression check* achieving `Game.advantage ... = 1` on a broken variant inside
+   the exact same raw game, confirming that the experiment genuinely separates its two branches.
+4. *Uniform strict-PPT lowering* via `ppt` for the scheme, reduction, and test, closing the
    asymptotic {name}`Negligible` theorem.
 
-The self-contained template below walks through all four pillars on a single unified example—a
-PRG-backed byte-aligned XOR stream cipher (`Playbook`). Copy this skeleton and replace `xorPad`,
-`streamEnc`, and `lrGame` with your own primitive and experiment.
+The self-contained template below walks through all four pillars on one unified example
+(`Playbook`): a PRG-backed XOR stream cipher with a byte-level wrapper on the exact-length byte
+boundary in Pillar 1 and a bit-level security proof in Pillars 2 and 4. Be explicit about the exact
+security model before adapting this template: `lrGame` formalizes *one-time, single-challenge
+left-or-right indistinguishability*—at security parameter `n`, it samples one fresh `n`-bit seed,
+encrypts one of two deterministic polynomial-time message families `m₀, m₁ : ℕ → List Bool` of bit
+length `ℓ n` (not required to be byte-aligned), and gives that single ciphertext to a uniform
+strict-PPT distinguishing test (`IsPPT encBool`). For adaptive or multi-message security (such as
+IND-CPA with an encryption oracle), replace `lrGame` with an oracle-backed experiment like
+{name}`PseudorandomFunction.indcpa_prfCipher`. Once that model matches your target notion, copy this
+skeleton and replace `xorPad`, `streamEnc`, and `lrGame` with your own primitive and experiment.
 
 ## Pillar 1: Byte-Level Executable Spec and Checked Test Vector
 %%%
 tag := "playbook-spec-vectors"
 %%%
 
-Use {name}`Byte` (`Fin (2 ^ 8)`) and {name}`bytesToBitsBE` from
-`CslibFrontier.Crypto.Primitives.ByteString` to bridge human-readable byte strings and raw bit
-words. Define the byte-level entry point `encryptBytes` directly on top of the wire operation
-`xorPad`, and check a concrete hex test vector (plus round-trip decryption) directly on that exact
-constant with `decide`—never re-implementing the cipher inside the test:
+Use {name}`Byte` (`Fin (2 ^ 8)`), {name}`bytesToBitsBE`, and {name}`bitsToFixedBytesBE` (which
+reads big-endian 8-bit chunks via {name}`byteOfBitsBE` and satisfies the exact-length round trip
+{name}`bytesToBitsBE_bitsToFixedBytesBE`) from `CslibFrontier.Crypto.Primitives.ByteString` to
+bridge human-readable byte strings and raw bit words without reimplementing byte codecs. Build the
+byte-level entry point `encryptBytes` directly on top of the wire operation `xorPad` and enforce
+equal pad and message lengths explicitly (returning `none` on mismatched lengths instead of letting
+`List.zipWith` silently truncate to the shorter input). Prove bit-level agreement with `xorPad` via
+{name}`bytesToBitsBE_bitsToFixedBytesBE`, and check a concrete 3-byte hex test vector, its
+round-trip inverse, and a mismatched-length boundary case directly on `encryptBytes` with
+`decide`—never re-implementing the cipher inside the test:
 
 ```lean
 namespace Playbook
 
-/-- Wire-level XOR pad shared by encryption, decryption, and reductions. -/
+/-- Wire-level XOR pad shared by encryption, decryption, and reductions.
+Callers supply equal-length bit lists (`List.zipWith` truncates otherwise). -/
 def xorPad (pad msg : List Bool) : List Bool := List.zipWith xor pad msg
 
-/-- Pack big-endian 8-bit chunks back into bytes. -/
-def bitsToBytesBE : List Bool → List Byte
-  | b0 :: b1 :: b2 :: b3 :: b4 :: b5 :: b6 :: b7 :: rest =>
-      ⟨BitString.binaryValue [b0, b1, b2, b3, b4, b5, b6, b7],
-        BitString.binaryValue_lt_two_pow _⟩ :: bitsToBytesBE rest
-  | _ => []
+/-- Byte-level XOR cipher built on `xorPad` and `bitsToFixedBytesBE`,
+returning `none` when `pad` and `msg` have different byte lengths. -/
+def encryptBytes (pad msg : List Byte) : Option (List Byte) :=
+  if pad.length = msg.length then
+    some (bitsToFixedBytesBE msg.length
+      (xorPad (bytesToBitsBE pad) (bytesToBitsBE msg))).toList
+  else
+    none
 
-/-- Byte-level executable XOR cipher built directly on `xorPad`. -/
-def encryptBytes (pad msg : List Byte) : List Byte :=
-  bitsToBytesBE (xorPad (bytesToBitsBE pad) (bytesToBitsBE msg))
+/-- On equal-length byte inputs, `encryptBytes` agrees bit-for-bit with
+`xorPad`. -/
+theorem bytesToBitsBE_encryptBytes {pad msg out : List Byte}
+    (h : encryptBytes pad msg = some out) :
+    bytesToBitsBE out = xorPad (bytesToBitsBE pad) (bytesToBitsBE msg) := by
+  by_cases hlen : pad.length = msg.length
+  · simp only [encryptBytes, hlen, ↓reduceIte, Option.some.injEq] at h
+    subst h
+    exact bytesToBitsBE_bitsToFixedBytesBE msg.length _
+      (by simp [xorPad, hlen])
+  · simp [encryptBytes, hlen] at h
 
-/-- Hex test vector directly on `encryptBytes` (`"Hi!"` XOR key, + inverse). -/
+/-- Hex test vector on `encryptBytes` (`"Hi!"` XOR key, inverse, mismatch). -/
 example :
-    encryptBytes [0x3a, 0x0c, 0x70] [0x48, 0x69, 0x21] = [0x72, 0x65, 0x51] ∧
-    encryptBytes [0x3a, 0x0c, 0x70] [0x72, 0x65, 0x51] = [0x48, 0x69, 0x21] :=
-  by decide
+    encryptBytes [0x3a, 0x0c, 0x70] [0x48, 0x69, 0x21] =
+      some [0x72, 0x65, 0x51] ∧
+    encryptBytes [0x3a, 0x0c, 0x70] [0x72, 0x65, 0x51] =
+      some [0x48, 0x69, 0x21] ∧
+    encryptBytes [0x3a, 0x0c] [0x48, 0x69, 0x21] = none := by
+  decide
 ```
 
 ## Pillar 2: Canonical Security Game and Game-Hop Reduction
@@ -367,9 +395,12 @@ example :
 tag := "playbook-game-hop"
 %%%
 
-Next, wrap `xorPad` in the randomized stream cipher `streamEnc G` and the ideal one-time pad
-`otpEnc ℓ`, and parameterize one left-or-right experiment `lrGame` over any cipher `enc`. State
-advantages in `ℝ≥0` via {name}`Game.advantage` and chain hops in `ℝ` using `Pr[e]`, `≈[ε]`,
+Next, wrap `xorPad` in the bit-level randomized stream cipher `streamEnc G` and the ideal one-time
+pad `otpEnc ℓ`, and parameterize the single-challenge left-or-right experiment `lrGame` over any
+cipher `enc`: at security parameter `n`, it samples one fresh seed inside `enc n`, encrypts either
+`m₀ n` or `m₁ n`, and hands that single ciphertext to `D n`. Both the cipher and the concrete
+three-hop bound work for arbitrary bit lengths `ℓ n` (not only multiples of 8). State advantages in
+`ℝ≥0` via {name}`Game.advantage` and chain hops in `ℝ` using `Pr[e]`, `≈[ε]`,
 {name}`Game.approxEq_advantage`, and {name}`Game.advantage_le_of_approxEq`. Here the middle hop is
 an exact distributional equality from {name}`BitString.uniformList_map_zipWith_xor`, while the
 outer hops reduce to {name}`prgRealGame` and {name}`prgIdealGame` through the explicit
@@ -385,7 +416,7 @@ noncomputable def otpEnc (ℓ : ℕ → ℕ)
     (n : ℕ) (msg : List Bool) : ProbComp (List Bool) := do
   return xorPad (← BitString.sampleList (ℓ n)) msg
 
-/-- Left-or-right distinguishing game and explicit PRG reduction. -/
+/-- Single-challenge left-or-right game and explicit PRG reduction. -/
 noncomputable def lrGame (enc : ℕ → List Bool → ProbComp (List Bool))
     (D : Distinguisher) (m₀ m₁ : ℕ → List Bool)
     (b : Bool) (n : ℕ) : ProbComp Bool := do
@@ -430,19 +461,24 @@ theorem advantage_lrGame_streamEnc_le (G : List Bool → List Bool)
         simp [lrGame, streamEnc, prgRealGame, prgReduce, pmf_norm])
 ```
 
-## Pillar 3: Checked Negative Attack Witness
+## Pillar 3: Checked Experiment Regression Witness
 %%%
 tag := "playbook-negative-witness"
 %%%
 
-Before trusting a security theorem, break the scheme inside the *exact same* game to verify that
-the game is non-vacuous. Replacing the PRG pad with a fixed all-zero pad (`zeroPadEnc`) leaves
-`msg` unchanged under `xorPad`; testing equality against `"Hi!"` (`[0x48, 0x69, 0x21]`) accepts
-with probability `1` on `"Hi!"` and `0` on `"Bye"` (`[0x42, 0x79, 0x65]`), yielding exact
-advantage `1` and refuting {name}`Negligible` via {name}`not_negligible_const`:
+Before trusting a security theorem, run a negative regression check on the *exact same* raw
+experiment `lrGame` to confirm that it genuinely distinguishes its `false` and `true` branches.
+Replacing the PRG pad with a fixed all-zero pad (`zeroPadEnc`) turns `xorPad` into an identity test
+fixture; checking equality against the fixed 3-byte (24-bit) message `"Hi!"` (`[0x48, 0x69, 0x21]`)
+accepts with probability `1` on `"Hi!"` and `0` on `"Bye"` (`[0x42, 0x79, 0x65]`), yielding exact
+advantage `1` and refuting {name}`Negligible` via {name}`not_negligible_const`. Note the scope of
+this fixture: because {name}`PseudorandomGenerator.stretch` enforces `∀ n, n < ℓ n`, constant
+24-bit message families cannot satisfy the headline length premise `∀ n, (m n).length = ℓ n` for
+all `n`—this block is a concrete regression check of the raw `lrGame` experiment, while Pillar 4
+states the growing-length message families admitted by the PRG theorem:
 
 ```lean
-/-- Broken variant reusing an all-zero pad, plus a concrete attacker. -/
+/-- All-zero-pad identity test fixture for `lrGame`, plus a concrete test. -/
 def zeroPadEnc (_ : ℕ) (msg : List Bool) : ProbComp (List Bool) :=
   pure (xorPad (List.replicate msg.length false) msg)
 
@@ -451,8 +487,9 @@ def msgBye : ℕ → List Bool := fun _ => bytesToBitsBE [0x42, 0x79, 0x65]
 def eqTarget (t : List Bool) : Distinguisher := fun _ ct => pure (ct == t)
 def attack : Distinguisher := eqTarget (msgHi 0)
 
-/-- Non-vacuity witness: `zeroPadEnc` has `Pr[false] = 1`, `Pr[true] = 0`,
-and exact advantage `1` in `lrGame`. -/
+/-- Regression check of the raw `lrGame` experiment: on the fixed 24-bit
+identity fixture, `zeroPadEnc` gives `Pr[false] = 1`, `Pr[true] = 0`, and
+exact advantage `1`. -/
 theorem advantage_lrGame_zeroPadEnc (n : ℕ) :
     Pr[lrGame zeroPadEnc attack msgHi msgBye false n] = 1 ∧
     Pr[lrGame zeroPadEnc attack msgHi msgBye true n] = 0 ∧
@@ -469,7 +506,7 @@ theorem advantage_lrGame_zeroPadEnc (n : ℕ) :
         using congrArg PMF.pure (by decide)
   simp [heval, Game.advantage, Game.succProbability]
 
-/-- Constant advantage `1` is not negligible, refuting `zeroPadEnc`. -/
+/-- Constant advantage `1` is not negligible for the fixed 24-bit fixture. -/
 theorem not_negligible_zeroPadEnc :
     ¬ Negligible (fun n => Game.advantage
       (ProbComp.eval (lrGame zeroPadEnc attack msgHi msgBye false n))
@@ -484,12 +521,18 @@ tag := "playbook-ppt-lowering"
 %%%
 
 Finally, discharge the uniform strict-PPT certificates ({name}`IsPPTOn` and {name}`IsPPT`) for the
-honest encryption algorithm, the game-hop reduction, and the negative-witness attacker using `ppt`,
-then combine the concrete game-hop bound with {name}`PseudorandomGenerator.indistinguishable` and
-`negligible using` to obtain the headline asymptotic theorem:
+honest encryption algorithm `streamEnc G`, the game-hop reduction `prgReduce D m`, and Pillar 3's
+equality test `eqTarget t` using `ppt`. Combining the concrete three-hop bound with
+{name}`PseudorandomGenerator.indistinguishable` and `negligible using` then proves *one-time,
+single-challenge left-or-right indistinguishability* for `streamEnc G`: for every pair of
+deterministic polynomial-time message families `m₀, m₁ : ℕ → List Bool`
+(`ComputableInPolyTime _ encUnary encBits`) of exact bit length `ℓ n` (not required to be
+byte-aligned) and every uniform strict-PPT distinguishing test `D : Distinguisher`
+(`IsPPT encBool D`) given a single ciphertext encrypted under one fresh `n`-bit seed, the
+distinguishing advantage is {name}`Negligible`:
 
 ```lean
-/-- Uniform strict-PPT certificates for scheme, reduction, and attacker. -/
+/-- Uniform strict-PPT certificates for scheme, reduction, and equality test. -/
 theorem isPPTOn_streamEnc {G : List Bool → List Bool}
     (hG : ComputableInPolyTime G encBits encBits) :
     IsPPTOn (encProd encUnary encBits) encBits
@@ -504,7 +547,8 @@ theorem isPPT_prgReduce {D : Distinguisher} (hD : IsPPT encBool D)
 theorem isPPT_eqTarget (t : List Bool) : IsPPT encBool (eqTarget t) := by
   ppt [eqTarget]
 
-/-- Headline asymptotic security: join the game-hop bound with PPT lowering. -/
+/-- One-time single-challenge LR security against uniform strict-PPT tests
+for deterministic PPT message families of bit length `ℓ n`. -/
 theorem negligible_lrGame_streamEnc {G : List Bool → List Bool} {ℓ : ℕ → ℕ}
     (hG : PseudorandomGenerator G ℓ) {D : Distinguisher} (hD : IsPPT encBool D)
     {m₀ m₁ : ℕ → List Bool}
