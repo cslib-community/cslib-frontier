@@ -25,7 +25,7 @@ normalized/balanced indicators (`normInd`, `balInd`), Parseval, `k`-fold Planche
 regular Bohr correlation bounds, and smoothed Riesz weight properties.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Combinatorics.Additive.KelleyMeka
 
@@ -39,55 +39,56 @@ variable {n M : ℕ}
 /-! ### Uniform Measures and Normalized / Balanced Indicators -/
 
 /-- Uniform probability measure `μ_S(x) = 1_S(x) / |S|`. -/
-noncomputable def indProb (S : Finset (Vec n M)) (x : Vec n M) : ℝ :=
+@[expose] noncomputable def indProb (S : Finset (Vec n M)) (x : Vec n M) : ℝ :=
   if x ∈ S then 1 / (S.card : ℝ) else 0
 
 /-- Density-normalized indicator `a_A(x) = (dens A B)⁻¹ * 1_A(x)`. -/
-noncomputable def normInd (A B : Finset (Vec n M)) (x : Vec n M) : ℝ :=
+@[expose] noncomputable def normInd (A B : Finset (Vec n M)) (x : Vec n M) : ℝ :=
   (dens A B)⁻¹ * indSet A x
 
 /-- Balanced indicator `f_{A,B}(x) = normInd A B x - 1_B(x)`. -/
-noncomputable def balInd (A B : Finset (Vec n M)) (x : Vec n M) : ℝ :=
+@[expose] noncomputable def balInd (A B : Finset (Vec n M)) (x : Vec n M) : ℝ :=
   normInd A B x - indSet B x
 
 /-- `normInd` decomposes as `indSet B + balInd`. -/
 lemma normInd_eq_add_balInd (A B : Finset (Vec n M)) (x : Vec n M) :
-    normInd A B x = indSet B x + balInd A B x := by dsimp only [balInd]; ring
+    normInd A B x = indSet B x + balInd A B x := by
+  dsimp only [balInd]
+  ring
 
 /-- Value of `indProb S x` when `x ∈ S`. -/
-@[scoped grind =, km_simps]
 lemma indProb_of_mem {S : Finset (Vec n M)} {x : Vec n M} (hx : x ∈ S) :
-    indProb S x = 1 / (S.card : ℝ) := by simp [indProb, hx]
+    indProb S x = 1 / (S.card : ℝ) := by
+  simp [indProb, hx]
 
 /-- Value of `indProb S x` when `x ∉ S`. -/
-@[scoped grind =, km_simps]
 lemma indProb_of_notMem {S : Finset (Vec n M)} {x : Vec n M} (hx : x ∉ S) :
-    indProb S x = 0 := by simp [indProb, hx]
+    indProb S x = 0 := by
+  simp [indProb, hx]
 
 /-- `indProb` is pointwise nonnegative. -/
 lemma indProb_nonneg (S : Finset (Vec n M)) (x : Vec n M) : 0 ≤ indProb S x := by
-  dsimp only [indProb]; split_ifs <;> positivity
-
-scoped grind_pattern indProb_nonneg => indProb S x
+  dsimp only [indProb]
+  split_ifs <;> positivity
 
 /-- `normInd` is pointwise nonnegative. -/
 lemma normInd_nonneg (A B : Finset (Vec n M)) (x : Vec n M) : 0 ≤ normInd A B x :=
   mul_nonneg (inv_nonneg.mpr (dens_nonneg A B)) (indSet_nonneg A x)
 
-scoped grind_pattern normInd_nonneg => normInd A B x
-
 /-- Summing `indSet A v * f v` over a superset `B ⊇ A` restricts to `A`. -/
 lemma sum_indSet_mul_subset {A B : Finset (Vec n M)} (hsub : A ⊆ B) (f : Vec n M → ℝ) :
     ∑ v ∈ B, indSet A v * f v = ∑ v ∈ A, f v := by
   rw [sum_congr rfl fun v _ => show indSet A v * f v = if v ∈ A then f v else 0 by
-    dsimp only [indSet]; split_ifs <;> ring, sum_ite, filter_mem_eq_inter,
-    inter_eq_right.mpr hsub, sum_const_zero, add_zero]
+      dsimp only [indSet]
+      split_ifs <;> ring,
+    sum_ite, filter_mem_eq_inter, inter_eq_right.mpr hsub, sum_const_zero, add_zero]
 
 /-- `avg B (indSet A) = dens A B` when `A ⊆ B`. -/
 lemma avg_indSet_subset {A B : Finset (Vec n M)} (hsub : A ⊆ B) : avg B (indSet A) = dens A B := by
   rw [avg, show ∑ v ∈ B, indSet A v = (A.card : ℝ) by
-    simpa only [mul_one, sum_const, nsmul_eq_mul] using
-      sum_indSet_mul_subset hsub (fun _ => (1 : ℝ)), dens, one_div_mul_eq_div]
+      simpa only [mul_one, sum_const, nsmul_eq_mul] using
+        sum_indSet_mul_subset hsub (fun _ => (1 : ℝ)),
+    dens, one_div_mul_eq_div]
 
 /-- Weighting an `avg` over `B` by `normInd A B` gives the `avg` over `A ⊆ B`. -/
 lemma avg_mul_normInd {A B : Finset (Vec n M)} (hsub : A ⊆ B) (hA : A.Nonempty)
@@ -96,8 +97,11 @@ lemma avg_mul_normInd {A B : Finset (Vec n M)} (hsub : A ⊆ B) (hA : A.Nonempty
   have hB_pos : (0 : ℝ) < (B.card : ℝ) :=
     Nat.cast_pos.mpr (lt_of_lt_of_le hA.card_pos (card_le_card hsub))
   rw [avg, avg, show ∑ x ∈ B, f x * normInd A B x = (dens A B)⁻¹ * ∑ x ∈ A, f x by
-    rw [← sum_indSet_mul_subset hsub f, mul_sum]
-    exact sum_congr rfl fun _ _ => by dsimp only [normInd]; ring, dens]
+      rw [← sum_indSet_mul_subset hsub f, mul_sum]
+      exact sum_congr rfl fun _ _ => by
+        dsimp only [normInd]
+        ring,
+    dens]
   field_simp [hA_pos.ne', hB_pos.ne']
 
 /-- `L^q` average norm bound `≤ √2` for a scaled indicator `α⁻¹ * indSet A (g x)`. -/
@@ -109,9 +113,12 @@ lemma lp_norm_scaled_indSet_le_sqrt_two {ι : Type*} {S : Finset ι} {A : Finset
   have hq_pos : 0 < q := hpq.symm.pos
   have hsum_eq : avg S (fun x => (α⁻¹ * indSet A (g x)) ^ q) =
       (α⁻¹) ^ q * avg S (fun x => indSet A (g x)) := by
-    rw [← avg_mul_left]; refine avg_congr fun x _ => ?_
+    rw [← avg_mul_left]
+    refine avg_congr fun x _ => ?_
     rw [Real.mul_rpow (by positivity) (indSet_nonneg _ _)]
-    congr 1; dsimp only [indSet]; split_ifs
+    congr 1
+    dsimp only [indSet]
+    split_ifs
     exacts [Real.one_rpow q, Real.zero_rpow hq_pos.ne']
   exact (Real.rpow_le_rpow
     (avg_nonneg fun _ _ => Real.rpow_nonneg (mul_nonneg (by positivity) (indSet_nonneg _ _)) q)
@@ -127,30 +134,31 @@ variable [NeZero M]
 noncomputable abbrev char (γ x : Vec n M) : ℂ := Cslib.Fourier.zmodPiChar γ x
 
 private lemma char_comm (γ x : Vec n M) : char γ x = char x γ := by
-  simp only [char, Cslib.Fourier.zmodPiChar_apply]; exact congrArg ZMod.stdAddChar (innerG_comm γ x)
+  simp only [char, Cslib.Fourier.zmodPiChar_apply]
+  exact congrArg ZMod.stdAddChar (innerG_comm γ x)
 
 /-- Character evaluation at `0` on the left is `1`. -/
-@[simp, scoped grind =, km_simps]
+@[simp]
 lemma char_zero_left (x : Vec n M) : char 0 x = 1 := by
-  rw [char_comm]; exact (Cslib.Fourier.zmodPiChar x).map_zero_eq_one
+  rw [char_comm]
+  exact (Cslib.Fourier.zmodPiChar x).map_zero_eq_one
 
 /-- Multiplicativity of `char` in its right argument. -/
-@[simp, scoped grind =, km_simps]
+@[simp]
 lemma char_add_right (γ x y : Vec n M) : char γ (x + y) = char γ x * char γ y :=
   (Cslib.Fourier.zmodPiChar γ).map_add_eq_mul x y
 
 /-- Multiplicativity of `char` in its left argument. -/
-@[simp, scoped grind =, km_simps]
+@[simp]
 lemma char_add_left (γ δ x : Vec n M) : char (γ + δ) x = char γ x * char δ x :=
   Cslib.Fourier.zmodPiChar_add_left γ δ x
 
 /-- Negation on the left conjugates `char`. -/
-@[simp, scoped grind =, km_simps]
+@[simp]
 lemma char_neg_left (γ x : Vec n M) : char (-γ) x = starRingEnd ℂ (char γ x) :=
   Cslib.Fourier.zmodPiChar_neg_left γ x
 
 /-- Characters lie on the unit circle. -/
-@[scoped grind =, km_simps]
 lemma norm_char (γ x : Vec n M) : ‖char γ x‖ = 1 := (Cslib.Fourier.zmodPiChar γ).norm_apply x
 
 private lemma char_sum_right {ι : Type*} (s : Finset ι) (f : ι → Vec n M) (γ : Vec n M) :
@@ -160,7 +168,8 @@ private lemma char_sum_right {ι : Type*} (s : Finset ι) (f : ι → Vec n M) (
 /-- Character of a finite sum on the left equals the product of characters. -/
 lemma char_sum_left {ι : Type*} (s : Finset ι) (f : ι → Vec n M) (x : Vec n M) :
     char (∑ i ∈ s, f i) x = ∏ i ∈ s, char (f i) x := by
-  rw [char_comm, char_sum_right]; exact prod_congr rfl fun _ _ => char_comm _ _
+  rw [char_comm, char_sum_right]
+  exact prod_congr rfl fun _ _ => char_comm _ _
 
 /-- Subadditivity of `γ ↦ ‖1 - char γ x‖`. -/
 lemma norm_one_sub_char_add (γ₁ γ₂ x : Vec n M) :
@@ -170,7 +179,6 @@ lemma norm_one_sub_char_add (γ₁ γ₂ x : Vec n M) :
   exact (norm_add_le _ _).trans (by rw [norm_mul, norm_char, one_mul])
 
 /-- Negation invariance `‖1 - char (-γ) x‖ = ‖1 - char γ x‖`. -/
-@[scoped grind =]
 lemma norm_one_sub_char_neg (γ x : Vec n M) : ‖1 - char (-γ) x‖ = ‖1 - char γ x‖ := by
   rw [char_neg_left, show (1 : ℂ) - starRingEnd ℂ (char γ x) =
       starRingEnd ℂ (1 - char γ x) by rw [map_sub, map_one], RCLike.norm_conj]
@@ -184,12 +192,15 @@ lemma norm_one_sub_char_le (γ x : Vec n M) :
       ZMod.stdAddChar_coe]
   rw [show 2 * (Real.pi : ℂ) * Complex.I * (signedRep (innerG γ x) : ℂ) / (M : ℂ) =
         Complex.I * ((2 * Real.pi * (signedRep (innerG γ x) : ℝ) / (M : ℝ) : ℝ) : ℂ) by
-          push_cast; ring, norm_sub_rev]
+          push_cast
+          ring,
+    norm_sub_rev]
   refine Real.norm_exp_I_mul_ofReal_sub_one_le.trans ?_
   rw [Real.norm_eq_abs, torusNorm_eq_abs_signedRep, abs_div, abs_mul,
     abs_of_pos (by positivity : 0 < 2 * Real.pi),
     abs_of_pos (Nat.cast_pos.mpr (NeZero.pos M) : (0 : ℝ) < M)]
-  ring_nf; exact le_rfl
+  ring_nf
+  exact le_rfl
 
 /-- Finite-sum subadditivity of `γ ↦ ‖1 - char γ x‖`. -/
 lemma norm_one_sub_char_sum_le {ι : Type*} (S : Finset ι) (f : ι → Vec n M) (x : Vec n M) :
@@ -208,10 +219,10 @@ noncomputable def fourier (φ : Vec n M → ℝ) (γ : Vec n M) : ℂ :=
   ((M : ℂ) ^ n) * Cslib.Fourier.fourierCoeff (fun x => (φ x : ℂ)) (Cslib.Fourier.zmodPiChar γ)
 
 /-- Additive group convolution `(φ *_G ψ)(x) = ∑_y φ(y) ψ(x - y)`. -/
-def convG (φ ψ : Vec n M → ℝ) (x : Vec n M) : ℝ := ∑ y : Vec n M, φ y * ψ (x - y)
+@[expose] def convG (φ ψ : Vec n M → ℝ) (x : Vec n M) : ℝ := ∑ y : Vec n M, φ y * ψ (x - y)
 
 /-- Additive group correlation `(φ ∘_G ψ)(z) = ∑_y φ(y + z) ψ(y)`. -/
-def corrG (φ ψ : Vec n M → ℝ) (z : Vec n M) : ℝ := ∑ y : Vec n M, φ (y + z) * ψ y
+@[expose] def corrG (φ ψ : Vec n M → ℝ) (z : Vec n M) : ℝ := ∑ y : Vec n M, φ (y + z) * ψ y
 
 /-- Iterated group convolution power `μ^{*k}`. -/
 def convPow (μ : Vec n M → ℝ) : ℕ → (Vec n M → ℝ)
@@ -219,21 +230,24 @@ def convPow (μ : Vec n M → ℝ) : ℕ → (Vec n M → ℝ)
   | k + 1 => convG (convPow μ k) μ
 
 /-- Bohr-normalized correlation `(g ∘_B h)(z) = (1 / |B|) (g ∘_G h)(z)`. -/
-noncomputable def corrB (B : Finset (Vec n M)) (g h : Vec n M → ℝ) (z : Vec n M) : ℝ :=
+@[expose] noncomputable def corrB (B : Finset (Vec n M)) (g h : Vec n M → ℝ) (z : Vec n M) : ℝ :=
   (1 / (B.card : ℝ)) * corrG g h z
 
 /-- Bohr-normalized convolution `(g *_B h)(w) = (1 / |B|) (g *_G h)(w)`. -/
-noncomputable def convB (B : Finset (Vec n M)) (g h : Vec n M → ℝ) (w : Vec n M) : ℝ :=
+@[expose] noncomputable def convB (B : Finset (Vec n M)) (g h : Vec n M → ℝ) (w : Vec n M) : ℝ :=
   (1 / (B.card : ℝ)) * convG g h w
 
 /-- `convG` is commutative. -/
 lemma convG_comm (φ ψ : Vec n M → ℝ) (x : Vec n M) : convG φ ψ x = convG ψ φ x :=
   Fintype.sum_equiv (Equiv.subLeft x) _ _ fun y => by
-    change φ y * ψ (x - y) = ψ (x - y) * φ (x - (x - y)); rw [sub_sub_cancel, mul_comm]
+    change φ y * ψ (x - y) = ψ (x - y) * φ (x - (x - y))
+    rw [sub_sub_cancel, mul_comm]
 
 /-- `convB` is commutative. -/
 lemma convB_comm (B : Finset (Vec n M)) (f g : Vec n M → ℝ) (w : Vec n M) :
-    convB B f g w = convB B g f w := by dsimp only [convB]; rw [convG_comm]
+    convB B f g w = convB B g f w := by
+  dsimp only [convB]
+  rw [convG_comm]
 
 /-- `convG` preserves pointwise nonnegativity. -/
 lemma convG_nonneg {φ ψ : Vec n M → ℝ} (hφ : ∀ x, 0 ≤ φ x) (hψ : ∀ x, 0 ≤ ψ x) (x : Vec n M) :
@@ -245,10 +259,8 @@ lemma corrB_normInd_nonneg (B A : Finset (Vec n M)) (z : Vec n M) :
   mul_nonneg (by positivity) (sum_nonneg fun _ _ =>
     mul_nonneg (normInd_nonneg A B _) (normInd_nonneg A B _))
 
-scoped grind_pattern corrB_normInd_nonneg => corrB B (normInd A B) (normInd A B) z
-
 /-- `indProb S` sums to `1` over `Vec n M` when `S` is nonempty. -/
-@[simp, scoped grind =, km_simps]
+@[simp]
 lemma sum_indProb {S : Finset (Vec n M)} (hS : S.Nonempty) : ∑ x : Vec n M, indProb S x = 1 := by
   have hcard : (S.card : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hS.card_pos.ne'
   simp only [indProb, sum_ite, filter_univ_mem, sum_const, nsmul_eq_mul, mul_zero, add_zero,
@@ -263,12 +275,14 @@ lemma sum_normInd {A B : Finset (Vec n M)} (hB : B.Nonempty) (hα : 0 < dens A B
     ← mul_assoc, inv_mul_cancel₀ hα.ne', one_mul]
 
 /-- Total mass of `convG φ ψ` equals the product of total masses. -/
-@[simp, scoped grind =, km_simps]
+@[simp]
 lemma sum_convG (φ ψ : Vec n M → ℝ) :
     ∑ x : Vec n M, convG φ ψ x = (∑ y : Vec n M, φ y) * (∑ z : Vec n M, ψ z) := by
-  dsimp only [convG]; rw [sum_comm, sum_mul]
+  dsimp only [convG]
+  rw [sum_comm, sum_mul]
   refine sum_congr rfl fun y _ => ?_
-  rw [← mul_sum]; exact congrArg _ (Fintype.sum_equiv (Equiv.subRight y) _ _ fun _ => rfl)
+  rw [← mul_sum]
+  exact congrArg _ (Fintype.sum_equiv (Equiv.subRight y) _ _ fun _ => rfl)
 
 /-- Convolution with `indProb S` preserves `L^∞` bounds `|f| ≤ C`. -/
 lemma abs_convG_indProb_le {S : Finset (Vec n M)} (hS : S.Nonempty) {f : Vec n M → ℝ} {C : ℝ}
@@ -289,19 +303,23 @@ lemma fourier_eq_sum (φ : Vec n M → ℝ) (γ : Vec n M) :
 /-- Additivity of `fourier`. -/
 lemma fourier_add (φ ψ : Vec n M → ℝ) (γ : Vec n M) :
     fourier (fun x => φ x + ψ x) γ = fourier φ γ + fourier ψ γ := by
-  simp_rw [fourier_eq_sum]; rw [← sum_add_distrib]
-  exact sum_congr rfl fun _ _ => by push_cast; ring
+  simp_rw [fourier_eq_sum]
+  rw [← sum_add_distrib]
+  exact sum_congr rfl fun _ _ => by
+    push_cast
+    ring
 
 /-- Frequency negation conjugates `fourier` for real functions. -/
-@[simp, scoped grind =, km_simps]
+@[simp]
 lemma fourier_neg_freq (φ : Vec n M → ℝ) (γ : Vec n M) :
     fourier φ (-γ) = starRingEnd ℂ (fourier φ γ) := by
-  simp_rw [fourier_eq_sum]; rw [map_sum]
+  simp_rw [fourier_eq_sum]
+  rw [map_sum]
   exact sum_congr rfl fun _ _ => by
     rw [map_mul, Complex.conj_ofReal, char_neg_left, Complex.conj_conj]
 
 /-- Zero-frequency Fourier coefficient is the total sum. -/
-@[simp, scoped grind =, km_simps]
+@[simp]
 lemma fourier_zero (φ : Vec n M → ℝ) : fourier φ 0 = ((∑ x : Vec n M, φ x : ℝ) : ℂ) := by
   simp only [fourier_eq_sum, char_zero_left, map_one, mul_one, Complex.ofReal_sum]
 
@@ -311,7 +329,8 @@ lemma fourier_indProb (S : Finset (Vec n M)) (γ : Vec n M) :
   rw [fourier_eq_sum, mul_sum, sum_congr rfl fun x _ => show (indProb S x : ℂ) *
       starRingEnd ℂ (char γ x) =
         if x ∈ S then (1 / (S.card : ℂ)) * starRingEnd ℂ (char γ x) else 0 by
-    dsimp only [indProb]; split_ifs <;> simp]
+    dsimp only [indProb]
+    split_ifs <;> simp]
   simp only [sum_ite, filter_univ_mem, sum_const_zero, add_zero]
 
 /-- Conjugate of the Fourier transform of `indProb S`. -/
@@ -323,7 +342,8 @@ lemma conj_fourier_indProb (S : Finset (Vec n M)) (γ : Vec n M) :
 /-- Translation modulates `fourier` by `char γ a`. -/
 lemma fourier_translate (φ : Vec n M → ℝ) (a γ : Vec n M) :
     fourier (fun x => φ (x + a)) γ = char γ a * fourier φ γ := by
-  rw [fourier, fourier, Cslib.Fourier.fourierCoeff_translate (fun x => (φ x : ℂ)) a]; ring
+  rw [fourier, fourier, Cslib.Fourier.fourierCoeff_translate (fun x => (φ x : ℂ)) a]
+  ring
 
 /-- Fourier coefficients of `indProb S` have norm at most `1`. -/
 lemma norm_fourier_indProb_le_one {S : Finset (Vec n M)} (hS : S.Nonempty) (γ : Vec n M) :
@@ -333,23 +353,27 @@ lemma norm_fourier_indProb_le_one {S : Finset (Vec n M)} (hS : S.Nonempty) (γ :
   rw [norm_mul, Complex.norm_real, Real.norm_of_nonneg (indProb_nonneg S x),
     RCLike.norm_conj, norm_char, mul_one]
 
-scoped grind_pattern norm_fourier_indProb_le_one => ‖fourier (indProb S) γ‖
-
 /-- Convolution theorem for `fourier`. -/
-@[simp, scoped grind =, km_simps]
+@[simp]
 lemma fourier_convG (φ ψ : Vec n M → ℝ) (γ : Vec n M) :
     fourier (convG φ ψ) γ = fourier φ γ * fourier ψ γ := by
-  simp_rw [fourier_eq_sum]; dsimp only [convG]; rw [sum_mul]
-  simp_rw [Complex.ofReal_sum, sum_mul]; rw [sum_comm]
-  refine sum_congr rfl fun y _ => ?_; rw [mul_sum]
+  simp_rw [fourier_eq_sum]
+  dsimp only [convG]
+  rw [sum_mul]
+  simp_rw [Complex.ofReal_sum, sum_mul]
+  rw [sum_comm]
+  refine sum_congr rfl fun y _ => ?_
+  rw [mul_sum]
   refine Fintype.sum_equiv (Equiv.subRight y) _ _ fun x => ?_
   have hch : starRingEnd ℂ (char γ x) =
       starRingEnd ℂ (char γ y) * starRingEnd ℂ (char γ (x - y)) := by
     conv_lhs => rw [show x = y + (x - y) by abel, char_add_right, map_mul]
-  simp only [Equiv.subRight_apply]; rw [hch, Complex.ofReal_mul]; ring
+  simp only [Equiv.subRight_apply]
+  rw [hch, Complex.ofReal_mul]
+  ring
 
 /-- Fourier transform of iterated convolution power `convPow`. -/
-@[simp, scoped grind =, km_simps]
+@[simp]
 lemma fourier_convPow (μ : Vec n M → ℝ) (k : ℕ) (γ : Vec n M) :
     fourier (convPow μ k) γ = (fourier μ γ) ^ k := by
   induction k with
@@ -357,21 +381,28 @@ lemma fourier_convPow (μ : Vec n M → ℝ) (k : ℕ) (γ : Vec n M) :
   | succ k ih => rw [convPow, fourier_convG, ih, pow_succ]
 
 /-- Fourier transform of self-correlation `corrG φ φ`. -/
-@[simp, scoped grind =, km_simps]
+@[simp]
 lemma fourier_corrG_self (φ : Vec n M → ℝ) (γ : Vec n M) :
     fourier (corrG φ φ) γ = ((‖fourier φ γ‖ ^ 2 : ℝ) : ℂ) := by
-  simp_rw [fourier_eq_sum]; dsimp only [corrG]; simp_rw [Complex.ofReal_sum, sum_mul]; rw [sum_comm]
+  simp_rw [fourier_eq_sum]
+  dsimp only [corrG]
+  simp_rw [Complex.ofReal_sum, sum_mul]
+  rw [sum_comm]
   have hmul1 (y : Vec n M) : char γ y * starRingEnd ℂ (char γ y) = 1 := by
     rw [Complex.mul_conj, Complex.normSq_eq_norm_sq, norm_char, one_pow, Complex.ofReal_one]
   rw [show ∑ y : Vec n M, ∑ z : Vec n M, ((φ (y + z) * φ y : ℝ) : ℂ) * starRingEnd ℂ (char γ z) =
         (∑ u : Vec n M, (φ u : ℂ) * starRingEnd ℂ (char γ u)) *
           starRingEnd ℂ (∑ y : Vec n M, (φ y : ℂ) * starRingEnd ℂ (char γ y)) by
-      rw [map_sum, mul_sum]; refine sum_congr rfl fun y _ => ?_; rw [sum_mul]
+      rw [map_sum, mul_sum]
+      refine sum_congr rfl fun y _ => ?_
+      rw [sum_mul]
       refine Fintype.sum_equiv (Equiv.addLeft y) _ _ fun z => ?_
       have hch : starRingEnd ℂ (char γ z) = starRingEnd ℂ (char γ (y + z)) * char γ y := by
-        rw [char_add_right, map_mul]; linear_combination (starRingEnd ℂ (char γ z)) * (hmul1 y).symm
+        rw [char_add_right, map_mul]
+        linear_combination (starRingEnd ℂ (char γ z)) * (hmul1 y).symm
       simp only [Equiv.coe_addLeft]
-      rw [hch, map_mul, Complex.conj_ofReal, Complex.conj_conj, Complex.ofReal_mul]; ring,
+      rw [hch, map_mul, Complex.conj_ofReal, Complex.conj_conj, Complex.ofReal_mul]
+      ring,
     Complex.mul_conj, Complex.normSq_eq_norm_sq]
 
 /-- Parseval's identity for `fourier`. -/
@@ -381,14 +412,18 @@ lemma parseval (φ : Vec n M → ℝ) :
   have hp := Cslib.Fourier.sum_norm_sq_fourierCoeff_zmodPiChar (fun x => (φ x : ℂ))
   rw [Fintype.expect_eq_sum_div_card, TorusBohr.card_vec, Nat.cast_pow, eq_div_iff hM.ne'] at hp
   simp_rw [Complex.norm_real, Real.norm_eq_abs, sq_abs] at hp
-  rw [← hp, sum_mul, mul_sum]; refine sum_congr rfl fun γ _ => ?_
-  rw [fourier, norm_mul, norm_pow, Complex.norm_natCast, mul_pow]; field_simp [hM.ne']
+  rw [← hp, sum_mul, mul_sum]
+  refine sum_congr rfl fun γ _ => ?_
+  rw [fourier, norm_mul, norm_pow, Complex.norm_natCast, mul_pow]
+  field_simp [hM.ne']
 
 /-- Parseval identity specialized to a set indicator: `|G|⁻¹ ∑ |1_B̂(γ)|² = |B|`. -/
 lemma parseval_indSet (B : Finset (Vec n M)) :
     (1 / ((M : ℝ) ^ n)) * ∑ γ : Vec n M, ‖fourier (indSet B) γ‖ ^ 2 = (B.card : ℝ) := by
   rw [← parseval (indSet B), sum_congr rfl fun x _ => show indSet B x ^ 2 = indSet B x by
-    dsimp only [indSet]; split_ifs <;> norm_num, sum_indSet]
+      dsimp only [indSet]
+      split_ifs <;> norm_num,
+    sum_indSet]
 
 /-- Plancherel upper bound for a `k`-fold averaged self-correlation over `T^k × T^k`. -/
 lemma plancherel_kfold_corr (φ : Vec n M → ℝ) (T : Finset (Vec n M)) (k : ℕ) (z₀ : Vec n M) :
@@ -399,7 +434,8 @@ lemma plancherel_kfold_corr (φ : Vec n M → ℝ) (T : Finset (Vec n M)) (k : �
   have hinv (ψ : Vec n M → ℝ) (w : Vec n M) :
       (ψ w : ℂ) = (1 / ((M : ℂ) ^ n)) * ∑ γ : Vec n M, fourier ψ γ * char γ w := by
     have hM : (M : ℂ) ^ n ≠ 0 := pow_ne_zero n (Nat.cast_ne_zero.mpr (NeZero.ne M))
-    simp_rw [fourier, mul_assoc, ← mul_sum]; rw [← mul_assoc, one_div_mul_cancel hM, one_mul]
+    simp_rw [fourier, mul_assoc, ← mul_sum]
+    rw [← mul_assoc, one_div_mul_cancel hM, one_mul]
     exact (Cslib.Fourier.sum_fourierCoeff_mul_zmodPiChar (fun x => (ψ x : ℂ)) w).symm
   have hpiT (γ : Vec n M) :
       (1 / ((T.card : ℂ) ^ k)) * ∑ t ∈ piPow k T, char γ (∑ i : Fin k, t i) =
@@ -424,13 +460,21 @@ lemma plancherel_kfold_corr (φ : Vec n M → ℝ) (T : Finset (Vec n M)) (k : �
         (((1 / ((T.card : ℂ) ^ k)) * ∑ t ∈ piPow k T, char γ (∑ i : Fin k, t i)) *
           ((1 / ((T.card : ℂ) ^ k)) *
             ∑ t' ∈ piPow k T, starRingEnd ℂ (char γ (∑ i : Fin k, t' i))))
-    · simp only [avg, card_piPow_real]; push_cast
-      simp_rw [hinv, fourier_corrG_self, hsub, char_add_right]; push_cast; sum_ring
+    · simp only [avg, card_piPow_real]
+      push_cast
+      simp_rw [hinv, fourier_corrG_self, hsub, char_add_right]
+      push_cast
+      sum_ring
     · refine congrArg _ (sum_congr rfl fun γ _ => ?_)
       rw [hpiT, hpiT', ← mul_pow, mul_comm (starRingEnd ℂ _), Complex.mul_conj,
-        Complex.normSq_eq_norm_sq, pow_mul]; push_cast; ring
-  have hre := congrArg Complex.re hC; simp only [Complex.ofReal_re] at hre
-  rw [hre, show (1 / ((M : ℂ) ^ n)) = (((1 / ((M : ℝ) ^ n)) : ℝ) : ℂ) by push_cast; rfl,
+        Complex.normSq_eq_norm_sq, pow_mul]
+      push_cast
+      ring
+  have hre := congrArg Complex.re hC
+  simp only [Complex.ofReal_re] at hre
+  rw [hre, show (1 / ((M : ℂ) ^ n)) = (((1 / ((M : ℝ) ^ n)) : ℝ) : ℂ) by
+        push_cast
+        rfl,
     Complex.re_ofReal_mul, Complex.re_sum]
   refine mul_le_mul_of_nonneg_left (sum_le_sum fun γ _ => ?_) (by positivity)
   rw [mul_assoc, Complex.re_ofReal_mul, Complex.re_ofReal_mul, ← mul_assoc]
@@ -442,7 +486,8 @@ lemma plancherel_kfold_corr (φ : Vec n M → ℝ) (T : Finset (Vec n M)) (k : �
 /-- Because Bohr sets are symmetric (`-B = B`), `convB` with `indSet B` equals `corrB`. -/
 lemma convB_bohr_eq_corrB {Γ : Finset (Vec n M)} {ρ : ℝ} (g : Vec n M → ℝ) (w : Vec n M) :
     convB (bohr Γ ρ) g (indSet (bohr Γ ρ)) w = corrB (bohr Γ ρ) g (indSet (bohr Γ ρ)) w := by
-  dsimp only [convB, corrB, convG, corrG]; congr 1
+  dsimp only [convB, corrB, convG, corrG]
+  congr 1
   trans ∑ y : Vec n M, g y * indSet (bohr Γ ρ) (y - w)
   · refine sum_congr rfl fun y _ => congrArg _ ?_
     dsimp only [indSet]
@@ -457,14 +502,18 @@ lemma convB_normInd_decomp (B A : Finset (Vec n M)) (w : Vec n M) :
     convB B (normInd A B) (normInd A B) w =
       convB B (indSet B) (indSet B) w + convB B (balInd A B) (indSet B) w +
         convB B (indSet B) (balInd A B) w + convB B (balInd A B) (balInd A B) w := by
-  dsimp only [convB, convG]; simp_rw [normInd_eq_add_balInd A B]; sum_ring
+  dsimp only [convB, convG]
+  simp_rw [normInd_eq_add_balInd A B]
+  sum_ring
 
 /-- Four-term decomposition of `corrB B (normInd A B) (normInd A B)`. -/
 lemma corrB_normInd_decomp (B A : Finset (Vec n M)) (z : Vec n M) :
     corrB B (normInd A B) (normInd A B) z =
       corrB B (indSet B) (indSet B) z + corrB B (balInd A B) (indSet B) z +
         corrB B (indSet B) (balInd A B) z + corrB B (balInd A B) (balInd A B) z := by
-  dsimp only [corrB, corrG]; simp_rw [normInd_eq_add_balInd A B]; sum_ring
+  dsimp only [corrB, corrG]
+  simp_rw [normInd_eq_add_balInd A B]
+  sum_ring
 
 /-- Support, zero-sum, and `L^∞` bound properties of `balInd A B`. -/
 lemma balanced_ind_props {A B : Finset (Vec n M)} (hsub : A ⊆ B) (hB : B.Nonempty)
@@ -473,16 +522,19 @@ lemma balanced_ind_props {A B : Finset (Vec n M)} (hsub : A ⊆ B) (hB : B.Nonem
     (∑ x : Vec n M, balInd A B x = 0) ∧
     (∀ x, |balInd A B x| ≤ (dens A B)⁻¹) := by
   have h1 : (1 : ℝ) ≤ (dens A B)⁻¹ := (one_le_inv₀ hα_pos).mpr (dens_le_one hsub hB)
-  refine ⟨fun x hx => by
-      have hxA : x ∉ A := fun h => hx (hsub h); simp [balInd, normInd, indSet, hx, hxA], by
-      dsimp only [balInd]; rw [sum_sub_distrib, sum_normInd hB hα_pos, sum_indSet, sub_self],
-    fun x => ?_⟩
-  dsimp only [balInd, normInd, indSet]
-  by_cases hxA : x ∈ A
-  · simp only [hxA, hsub hxA, ite_true, mul_one]; rw [abs_of_nonneg (by linarith)]; linarith
-  · by_cases hxB : x ∈ B <;> simp only [hxA, hxB, ite_false, ite_true, mul_zero, zero_sub,
-      sub_self, abs_neg, abs_one, abs_zero]
-    exacts [h1, by positivity]
+  refine ⟨fun x hx => ?_, ?_, fun x => ?_⟩
+  · have hxA : x ∉ A := fun h => hx (hsub h)
+    simp [balInd, normInd, indSet, hx, hxA]
+  · dsimp only [balInd]
+    rw [sum_sub_distrib, sum_normInd hB hα_pos, sum_indSet, sub_self]
+  · dsimp only [balInd, normInd, indSet]
+    by_cases hxA : x ∈ A
+    · simp only [hxA, hsub hxA, ite_true, mul_one]
+      rw [abs_of_nonneg (by linarith)]
+      linarith
+    · by_cases hxB : x ∈ B <;> simp only [hxA, hxB, ite_false, ite_true, mul_zero, zero_sub,
+        sub_self, abs_neg, abs_one, abs_zero]
+      exacts [h1, by positivity]
 
 /-- `L^∞` bound `|convB B (balInd A B) (balInd A B) w| ≤ 2 * (dens A B)⁻¹`. -/
 lemma abs_convB_balanced_le {A B : Finset (Vec n M)} (hsub : A ⊆ B) (hB : B.Nonempty)
@@ -490,18 +542,24 @@ lemma abs_convB_balanced_le {A B : Finset (Vec n M)} (hsub : A ⊆ B) (hB : B.No
     |convB B (balInd A B) (balInd A B) w| ≤ 2 * (dens A B)⁻¹ := by
   have hB_pos : (0 : ℝ) < (B.card : ℝ) := Nat.cast_pos.mpr hB.card_pos
   have hf_bdd := (balanced_ind_props hsub hB hα_pos).right.right
-  have hf_l1 : ∑ x : Vec n M, |balInd A B x| ≤ 2 * (B.card : ℝ) :=
-    (sum_le_sum (g := fun x => normInd A B x + indSet B x) fun x _ => by
-      have := normInd_nonneg A B x; have := indSet_nonneg B x
-      dsimp only [balInd]; rw [abs_le]; constructor <;> linarith).trans_eq
-      (by rw [sum_add_distrib, sum_normInd hB hα_pos, sum_indSet]; ring)
+  have hf_l1 : ∑ x : Vec n M, |balInd A B x| ≤ 2 * (B.card : ℝ) := by
+    refine (sum_le_sum (g := fun x => normInd A B x + indSet B x) fun x _ => ?_).trans_eq ?_
+    · have := normInd_nonneg A B x
+      have := indSet_nonneg B x
+      dsimp only [balInd]
+      rw [abs_le]
+      constructor <;> linarith
+    · rw [sum_add_distrib, sum_normInd hB hα_pos, sum_indSet]
+      ring
   dsimp only [convB, convG]
   rw [abs_mul, abs_of_pos (by positivity : (0 : ℝ) < 1 / (B.card : ℝ))]
   calc (1 / (B.card : ℝ)) * |∑ x : Vec n M, balInd A B x * balInd A B (w - x)|
       ≤ (1 / (B.card : ℝ)) * ((∑ x : Vec n M, |balInd A B x|) * (dens A B)⁻¹) := by
-        rw [sum_mul]; refine mul_le_mul_of_nonneg_left
+        rw [sum_mul]
+        refine mul_le_mul_of_nonneg_left
           ((abs_sum_le_sum_abs _ _).trans (sum_le_sum fun x _ => by
-            rw [abs_mul]; exact mul_le_mul_of_nonneg_left (hf_bdd _) (abs_nonneg _)))
+            rw [abs_mul]
+            exact mul_le_mul_of_nonneg_left (hf_bdd _) (abs_nonneg _)))
           (by positivity)
     _ ≤ (1 / (B.card : ℝ)) * ((2 * (B.card : ℝ)) * (dens A B)⁻¹) := by gcongr
     _ = 2 * (dens A B)⁻¹ := by field_simp [hB_pos.ne']
@@ -515,16 +573,19 @@ lemma sum_sq_balanced_ind {A B : Finset (Vec n M)} (hsub : A ⊆ B) (hB : B.None
         ((dens A B)⁻¹ ^ 2 - 2 * (dens A B)⁻¹) * indSet A x + indSet B x by
       dsimp only [balInd, normInd, indSet]
       by_cases hxA : x ∈ A
-      · simp only [hxA, hsub hxA, ite_true]; ring
+      · simp only [hxA, hsub hxA, ite_true]
+        ring
       · by_cases hxB : x ∈ B <;> simp only [hxA, hxB, ite_false, ite_true] <;> ring,
     sum_add_distrib, ← mul_sum, sum_indSet, sum_indSet,
     show (A.card : ℝ) = dens A B * (B.card : ℝ) by rw [dens, div_mul_cancel₀ _ hB_pos.ne']]
-  field_simp [hα_pos.ne']; ring
+  field_simp [hα_pos.ne']
+  ring
 
 /-- Self-correlation of an indicator is at most `1`. -/
 lemma corrB_ind_le_one {B : Finset (Vec n M)} (hB : B.Nonempty) (z : Vec n M) :
     corrB B (indSet B) (indSet B) z ≤ 1 := by
-  dsimp only [corrB, corrG]; rw [one_div_mul_eq_div, div_le_one (Nat.cast_pos.mpr hB.card_pos)]
+  dsimp only [corrB, corrG]
+  rw [one_div_mul_eq_div, div_le_one (Nat.cast_pos.mpr hB.card_pos)]
   exact (sum_le_sum fun y _ => (mul_le_mul_of_nonneg_right (indSet_le_one _ _)
     (indSet_nonneg _ _)).trans_eq (one_mul _)).trans_eq (sum_indSet B)
 
@@ -539,14 +600,18 @@ lemma corrB_bal_cross_bounds {Γ A₂ : Finset (Vec n M)} {ρ₂ c : ℝ} (hreg�
     |corrB B₂ (balInd A₂ B₂) (indSet B₂) z| ≤ (dens A₂ B₂)⁻¹ * c ∧
     |corrB B₂ (indSet B₂) (balInd A₂ B₂) z| ≤ (dens A₂ B₂)⁻¹ * c := by
   classical
-  dsimp only; set B := bohr Γ ρ₂; set η := c / (200 * maxRank Γ); set f := balInd A₂ B
+  dsimp only
+  set B := bohr Γ ρ₂
+  set η := c / (200 * maxRank Γ)
+  set f := balInd A₂ B
   have hB_pos : (0 : ℝ) < (B.card : ℝ) := card_bohr_pos Γ hreg₂.left.le
   obtain ⟨hη0, hη1, h200, _⟩ := regularBohr_eta_bounds Γ hc0 hc2
   obtain ⟨hsupp, hzero, hbdd⟩ := balanced_ind_props hA₂_sub (bohr_nonempty Γ hreg₂.left.le) hα₂_pos
   have hdiff_card (w : Vec n M) (hw : w ∈ bohr Γ (η * ρ₂)) :
       ∑ x ∈ B, |indSet B (x - w) - 1| ≤ c * (B.card : ℝ) := by
     rw [sum_congr rfl fun x _ => show |indSet B (x - w) - 1| = if x - w ∉ B then (1 : ℝ) else 0 by
-      dsimp only [indSet]; by_cases h : x - w ∈ B <;> simp [h],
+        dsimp only [indSet]
+        by_cases h : x - w ∈ B <;> simp [h],
       sum_ite, sum_const, nsmul_eq_mul, mul_one, sum_const_zero, add_zero]
     exact (card_bohr_sdiff_shift_le hreg₂ hη0 hη1 hw).trans
       (mul_le_mul_of_nonneg_right h200 hB_pos.le)
@@ -555,18 +620,23 @@ lemma corrB_bal_cross_bounds {Γ A₂ : Finset (Vec n M)} {ρ₂ c : ℝ} (hreg�
     rw [show ∑ x : Vec n M, f x * indSet B (x - w) = ∑ x ∈ B, f x * (indSet B (x - w) - 1) by
         rw [← (show ∑ x : Vec n M, f x * (indSet B (x - w) - 1) =
             ∑ x : Vec n M, f x * indSet B (x - w) by
-          dsimp only [f]; simp_rw [mul_sub, mul_one, sum_sub_distrib, hzero, sub_zero])]
+          dsimp only [f]
+          simp_rw [mul_sub, mul_one, sum_sub_distrib, hzero, sub_zero])]
         exact (sum_subset (subset_univ B) fun x _ hxB => by
-          dsimp only [f]; rw [hsupp x hxB, zero_mul]).symm,
+          dsimp only [f]
+          rw [hsupp x hxB, zero_mul]).symm,
       abs_mul, abs_of_pos (by positivity : (0 : ℝ) < 1 / (B.card : ℝ))]
     calc (1 / (B.card : ℝ)) * |∑ x ∈ B, f x * (indSet B (x - w) - 1)|
         ≤ (1 / (B.card : ℝ)) * ((dens A₂ B)⁻¹ * ∑ x ∈ B, |indSet B (x - w) - 1|) := by
-          rw [mul_sum]; refine mul_le_mul_of_nonneg_left
+          rw [mul_sum]
+          refine mul_le_mul_of_nonneg_left
             ((abs_sum_le_sum_abs _ _).trans (sum_le_sum fun x _ => by
-              rw [abs_mul]; exact mul_le_mul_of_nonneg_right (hbdd x) (abs_nonneg _)))
+              rw [abs_mul]
+              exact mul_le_mul_of_nonneg_right (hbdd x) (abs_nonneg _)))
             (by positivity)
       _ ≤ (1 / (B.card : ℝ)) * ((dens A₂ B)⁻¹ * (c * (B.card : ℝ))) := by
-          gcongr; exact hdiff_card w hw
+          gcongr
+          exact hdiff_card w hw
       _ = (dens A₂ B)⁻¹ * c := by field_simp [hB_pos.ne']
   refine ⟨?_, ?_, ?_⟩
   · have hsum : corrG (indSet B) (indSet B) z =
@@ -578,7 +648,9 @@ lemma corrB_bal_cross_bounds {Γ A₂ : Finset (Vec n M)} {ρ₂ c : ℝ} (hreg�
           ∑ y ∈ B, (1 - |indSet B (y - (-z)) - 1|) by
             rw [sum_sub_distrib, sum_const, nsmul_eq_mul, mul_one]]
       refine sum_congr rfl fun y _ => ?_
-      rw [sub_neg_eq_add]; dsimp only [indSet]; by_cases h : y + z ∈ B <;> simp [h]
+      rw [sub_neg_eq_add]
+      dsimp only [indSet]
+      by_cases h : y + z ∈ B <;> simp [h]
     dsimp only [corrB]
     rw [hsum, show 1 - c = (1 / (B.card : ℝ)) * ((B.card : ℝ) - c * (B.card : ℝ)) by
       field_simp [hB_pos.ne']]
@@ -605,7 +677,9 @@ lemma smoothed_W_props {Γ_R : Finset (Vec n M)} {ρ_R' ρ_B1 : ℝ} (hρR' : 0 
     (∀ x, 0 ≤ W x) ∧ (∑ x : Vec n M, W x = 1) ∧ (∀ x ∈ R', W x = 1 / (Rp.card : ℝ)) ∧
     (∀ ξ : Vec n M, fourier W ξ = fourier (indProb Rp) ξ * (fourier (indProb B₁) ξ) ^ (2 * q)) := by
   dsimp only
-  set R' := bohr Γ_R ρ_R'; set B₁ := bohr Γ_R ρ_B1; set Rp := bohr Γ_R (ρ_R' + (2 * q : ℕ) * ρ_B1)
+  set R' := bohr Γ_R ρ_R'
+  set B₁ := bohr Γ_R ρ_B1
+  set Rp := bohr Γ_R (ρ_R' + (2 * q : ℕ) * ρ_B1)
   have hB₁_ne : B₁.Nonempty := bohr_nonempty Γ_R hρB1
   have hRp_ne : Rp.Nonempty := bohr_nonempty Γ_R (by positivity)
   have hcp (m : ℕ) : (∀ x, 0 ≤ convPow (indProb B₁) m x) ∧
@@ -613,10 +687,12 @@ lemma smoothed_W_props {Γ_R : Finset (Vec n M)} {ρ_R' ρ_B1 : ℝ} (hρR' : 0 
       (∀ x, x ∉ bohr Γ_R ((m : ℝ) * ρ_B1) → convPow (indProb B₁) m x = 0) := by
     induction m with
     | zero =>
-      refine ⟨fun x => by dsimp only [convPow]; split_ifs <;> norm_num,
-        by dsimp only [convPow]; rw [sum_eq_single 0] <;> simp +contextual,
-        fun x hx => by
-          simp [convPow, show x ≠ 0 from fun h0 => hx (h0 ▸ zero_mem_bohr Γ_R (by simp))]⟩
+      refine ⟨fun x => ?_, ?_, fun x hx => ?_⟩
+      · dsimp only [convPow]
+        split_ifs <;> norm_num
+      · dsimp only [convPow]
+        rw [sum_eq_single 0] <;> simp +contextual
+      · simp [convPow, show x ≠ 0 from fun h0 => hx (h0 ▸ zero_mem_bohr Γ_R (by simp))]
     | succ m ih =>
       rcases ih with ⟨hnn, hsum, hsupp⟩
       refine ⟨fun x => convG_nonneg hnn (indProb_nonneg B₁) x,
@@ -625,7 +701,8 @@ lemma smoothed_W_props {Γ_R : Finset (Vec n M)} {ρ_R' ρ_B1 : ℝ} (hρR' : 0 
       · rw [indProb_of_notMem (fun hm => hx (by
           have hadd := add_mem_bohr hy hm
           rwa [add_sub_cancel, show (m : ℝ) * ρ_B1 + ρ_B1 = ((m + 1 : ℕ) : ℝ) * ρ_B1 by
-            push_cast; ring] at hadd)), mul_zero]
+            push_cast
+            ring] at hadd)), mul_zero]
       · rw [hsupp y hy, zero_mul]
   obtain ⟨hcp_nn, hcp_sum, hcp_supp⟩ := hcp (2 * q)
   refine ⟨fun x => convG_nonneg (indProb_nonneg Rp) hcp_nn x,

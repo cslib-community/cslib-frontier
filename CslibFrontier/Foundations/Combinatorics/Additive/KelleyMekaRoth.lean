@@ -11,9 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Combinatorics.Additive.AP.Three.Defs
 
-import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Combinatorics.Additive.KelleyMekaRoth.Iteration
-import CslibFrontier.Foundations.Combinatorics.Additive.TorusBohrSet
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
@@ -34,7 +32,7 @@ and Mathlib's `rothNumberNat N` for all `N : ℕ`.
 ## Proof architecture
 
 Decomposed under `CslibFrontier.Foundations.Combinatorics.Additive.KelleyMekaRoth`:
-`Init` / `Core` (averages, `2`-dilation, regular Bohr bounds, `Lᵖ`/`log₂`), `Fourier` (characters,
+`Core` (averages, `2`-dilation, regular Bohr bounds, `Lᵖ`/`log₂`), `Fourier` (characters,
 convolutions, Parseval, `k`-fold Plancherel, balanced indicators, smoothed Riesz weights),
 `Alignment` (Lemma 2.2), `Sifting` (Lemmas 2.3–2.4), `AlmostPeriodicity` (Lemma 2.5),
 `LocalChang` (Lemma 2.6), and `Iteration` (Theorem 2.7).
@@ -80,16 +78,20 @@ theorem card_le_kelleyMeka_of_threeAPFree_pi {n M : ℕ} (hodd : Odd M)
       mul_one, mul_one]
     exact_mod_cast hcard_le.trans (by omega : 1 ≤ 2)
   · push Not at hdeg
-    have hM : 3 ≤ M := by obtain ⟨k, rfl⟩ := hodd; omega
+    have hM : 3 ≤ M := by
+      obtain ⟨k, rfl⟩ := hodd
+      omega
     rcases A.eq_empty_or_nonempty with rfl | hA
-    · rw [card_empty, Nat.cast_zero]; positivity
+    · rw [card_empty, Nat.cast_zero]
+      positivity
     have hM_pos : (0 : ℝ) < (M : ℝ) ^ n := pow_pos (Nat.cast_pos.mpr (by omega)) n
     have hA_pos : (0 : ℝ) < (A.card : ℝ) := Nat.cast_pos.mpr hA.card_pos
     have hA_le_G : (A.card : ℝ) ≤ (M : ℝ) ^ n := by
       exact_mod_cast (card_le_univ A).trans_eq (TorusBohr.card_vec n M)
     have h3_le_G : (3 : ℝ) ≤ (M : ℝ) ^ n := by
       exact_mod_cast le_trans hM (Nat.le_self_pow hdeg.left M)
-    set G : ℝ := (M : ℝ) ^ n; set L : ℝ := Real.logb 2 (2 * G / (A.card : ℝ))
+    set G : ℝ := (M : ℝ) ^ n
+    set L : ℝ := Real.logb 2 (2 * G / (A.card : ℝ))
     have hL_pos : 0 < L := lt_of_lt_of_le zero_lt_one (by
       rw [← Real.logb_self_eq_one one_lt_two]
       exact Real.logb_le_logb_of_le one_lt_two two_pos ((le_div_iff₀ hA_pos).mpr (by linarith)))
@@ -98,7 +100,9 @@ theorem card_le_kelleyMeka_of_threeAPFree_pi {n M : ℕ} (hodd : Odd M)
     have hL_gt : (2 : ℝ) ^ (-13 : ℤ) * (Real.logb 2 G) ^ ((1 : ℝ) / 9) < L := by
       refine lt_of_pow_lt_pow_left₀ 9 hL_pos.le ?_
       rw [mul_pow, show ((Real.logb 2 G) ^ ((1 : ℝ) / 9)) ^ 9 = Real.logb 2 G by
-        simpa only [Nat.cast_ofNat] using KelleyMeka.pow_rpow_inv hlogG_pos.le (p := 9) (by omega)]
+        rw [one_div]
+        simpa only [Nat.cast_ofNat] using
+          Real.rpow_inv_natCast_pow hlogG_pos.le (n := 9) (by omega)]
       have hmul := mul_lt_mul_of_pos_left (logb_card_lt_kelleyMeka_of_threeAPFree hodd hA hfree)
         (by positivity : (0 : ℝ) < ((2 : ℝ) ^ (-13 : ℤ)) ^ 9)
       rwa [← mul_assoc, show ((2 : ℝ) ^ (-13 : ℤ)) ^ 9 * (2 : ℝ) ^ 117 = 1 by norm_num, one_mul]
@@ -142,7 +146,9 @@ theorem card_le_kelleyMeka_of_threeAPFree {N : ℕ} {A : Finset ℕ}
       simp only [Nat.cast_one, Real.logb_one, Real.zero_rpow (by norm_num : ((1 : ℝ) / 9) ≠ 0),
         mul_zero, neg_zero, Real.rpow_zero, mul_one]
       cast_linarith [hA1]
-  · set M : ℕ := 2 * N - 1; have hodd : Odd M := ⟨N - 1, by omega⟩; have : NeZero M := ⟨by omega⟩
+  · set M : ℕ := 2 * N - 1
+    have hodd : Odd M := ⟨N - 1, by omega⟩
+    have : NeZero M := ⟨by omega⟩
     let castZ : ℕ → ZMod M := fun a => (a : ZMod M)
     have hinj : Set.InjOn castZ (A : Set ℕ) := fun a ha b hb hab => by
       have haM : a < M := lt_of_lt_of_le (mem_range.mp (hsub (mem_coe.mp ha))) (by omega)
@@ -154,7 +160,8 @@ theorem card_le_kelleyMeka_of_threeAPFree {N : ℕ} {A : Finset ℕ}
       rcases mem_image.mp (mem_coe.mp hx) with ⟨a, ha, rfl⟩
       rcases mem_image.mp (mem_coe.mp hy) with ⟨b, hb, rfl⟩
       rcases mem_image.mp (mem_coe.mp hz) with ⟨c, hc, rfl⟩
-      have haN := mem_range.mp (hsub ha); have hbN := mem_range.mp (hsub hb)
+      have haN := mem_range.mp (hsub ha)
+      have hbN := mem_range.mp (hsub hb)
       have hcN := mem_range.mp (hsub hc)
       have hval := congrArg ZMod.val (show ((a + c : ℕ) : ZMod M) = ((b + b : ℕ) : ZMod M) by
         simpa only [castZ, Nat.cast_add] using hap)
@@ -173,7 +180,8 @@ theorem card_le_kelleyMeka_of_threeAPFree {N : ℕ} {A : Finset ℕ}
             (2 : ℝ) ^ (-((2 : ℝ) ^ (-13 : ℤ) * (Real.logb 2 (M : ℝ)) ^ ((1 : ℝ) / 9))) := hzm
       _ ≤ 2 * (2 * (N : ℝ)) *
             (2 : ℝ) ^ (-((2 : ℝ) ^ (-13 : ℤ) * (Real.logb 2 (N : ℝ)) ^ ((1 : ℝ) / 9))) := by
-          gcongr; norm_num
+          gcongr
+          norm_num
       _ = 4 * (N : ℝ) *
             (2 : ℝ) ^ (-((2 : ℝ) ^ (-13 : ℤ) * (Real.logb 2 (N : ℝ)) ^ ((1 : ℝ) / 9))) := by ring
 
@@ -202,8 +210,10 @@ private example :
   have hexp : (2 : ℝ) ^ (-((2 : ℝ) ^ (-13 : ℤ) * (Real.logb 2 (N : ℝ)) ^ ((1 : ℝ) / 9))) =
       (1 / 16 : ℝ) := by
     rw [hrpow, show -((2 : ℝ) ^ (-13 : ℤ) * (2 : ℝ) ^ (15 : ℕ)) = ((-4 : ℤ) : ℝ) by norm_num,
-      Real.rpow_intCast]; norm_num
-  rw [hexp] at hbound; linarith
+      Real.rpow_intCast]
+    norm_num
+  rw [hexp] at hbound
+  linarith
 
 end Cslib.Combinatorics.Additive
 

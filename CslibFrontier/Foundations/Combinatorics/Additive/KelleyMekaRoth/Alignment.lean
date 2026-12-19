@@ -32,20 +32,26 @@ private lemma convB_threeAPFree_diag_le {A' B₂ : Finset (Vec n M)}
     (hfree' : ThreeAPFree (A' : Set (Vec n M))) {v : Vec n M} (hv : v ∈ A') :
     convB B₂ (normInd (A' ∩ B₂) B₂) (normInd (A' ∩ B₂) B₂) (twiceG v) ≤
       (dens (A' ∩ B₂) B₂)⁻¹ ^ 2 / (B₂.card : ℝ) := by
-  set A₂ := A' ∩ B₂; set α₂ := dens A₂ B₂; dsimp only [convB, convG, normInd]
+  set A₂ := A' ∩ B₂
+  set α₂ := dens A₂ B₂
+  dsimp only [convB, convG, normInd]
   have hsingle :
       ∑ y : Vec n M, (α₂⁻¹ * indSet A₂ y) * (α₂⁻¹ * indSet A₂ (twiceG v - y)) =
         α₂⁻¹ ^ 2 * (indSet A₂ v * indSet A₂ (twiceG v - v)) := by
-    rw [sum_eq_single v (fun y _ hyv => ?_) (fun h => (h (mem_univ v)).elim)]; · ring
+    rw [sum_eq_single v (fun y _ hyv => ?_) (fun h => (h (mem_univ v)).elim)]
+    · ring
     by_cases hy : y ∈ A₂
     · by_cases hy2 : twiceG v - y ∈ A₂
       · exact (hyv (hfree' (mem_coe.mpr (mem_inter.mp hy).left) (mem_coe.mpr hv)
-          (mem_coe.mpr (mem_inter.mp hy2).left) (by dsimp only [twiceG]; abel))).elim
+          (mem_coe.mpr (mem_inter.mp hy2).left) (by
+            dsimp only [twiceG]
+            abel))).elim
       · simp [indSet, hy2]
     · simp [indSet, hy]
   have hle1 : indSet A₂ v * indSet A₂ (twiceG v - v) ≤ 1 :=
-    (mul_le_mul_of_nonneg_right (indSet_le_one _ _) (indSet_nonneg _ _)).trans
-      (by rw [one_mul]; exact indSet_le_one _ _)
+    (mul_le_mul_of_nonneg_right (indSet_le_one _ _) (indSet_nonneg _ _)).trans (by
+      rw [one_mul]
+      exact indSet_le_one _ _)
   rw [hsingle, one_div_mul_eq_div]
   exact div_le_div_of_nonneg_right (mul_le_of_le_one_right (sq_nonneg _) hle1) (Nat.cast_nonneg _)
 
@@ -56,22 +62,28 @@ private lemma abs_convB_bal_gt_of_bohr {Γ A₂ : Finset (Vec n M)} {ρ₂ ρ₃
     {v : Vec n M} (hv : v ∈ bohr Γ ρ₃) :
     (59 / 64 : ℝ) - convB (bohr Γ ρ₂) (normInd A₂ (bohr Γ ρ₂)) (normInd A₂ (bohr Γ ρ₂)) (twiceG v) <
       |convB (bohr Γ ρ₂) (balInd A₂ (bohr Γ ρ₂)) (balInd A₂ (bohr Γ ρ₂)) (twiceG v)| := by
-  set B₂ := bohr Γ ρ₂; set α₂ := dens A₂ B₂
+  set B₂ := bohr Γ ρ₂
+  set α₂ := dens A₂ B₂
   have hα₂_pos : 0 < α₂ := lt_trans (by positivity) hα₂_gt78
   have h2v : twiceG v ∈ bohr Γ (((1 / 64 : ℝ) * α / (200 * maxRank Γ)) * ρ₂) :=
     bohr_mono Γ (by
       linarith only [hρ₃_hi, show ((1 / 64 : ℝ) * α / (200 * maxRank Γ)) * ρ₂ =
-        2 * (((2 : ℝ) ^ (-7 : ℤ) * α / (200 * maxRank Γ)) * ρ₂) by norm_num; ring])
+        2 * (((2 : ℝ) ^ (-7 : ℤ) * α / (200 * maxRank Γ)) * ρ₂) by
+          norm_num
+          ring])
       (add_mem_bohr hv hv)
   obtain ⟨hbb, hfb1, _⟩ := corrB_bal_cross_bounds hreg₂ (c := (1 / 64 : ℝ) * α) (by positivity)
     (by linarith only [hα_le1, hα_pos]) hA₂_sub hα₂_pos h2v
   have h1 : (63 / 64 : ℝ) ≤ convB B₂ (indSet B₂) (indSet B₂) (twiceG v) := by
-    rw [convB_bohr_eq_corrB]; linarith only [hbb, hα_le1]
+    rw [convB_bohr_eq_corrB]
+    linarith only [hbb, hα_le1]
   have h2 : |convB B₂ (balInd A₂ B₂) (indSet B₂) (twiceG v)| < 1 / 32 := by
     rw [convB_bohr_eq_corrB]
     exact hfb1.trans_lt (by
-      rw [← div_eq_inv_mul, div_lt_iff₀ hα₂_pos]; linarith only [hα₂_gt78, hα_pos])
-  have h3 : |convB B₂ (indSet B₂) (balInd A₂ B₂) (twiceG v)| < 1 / 32 := by rwa [convB_comm]
+      rw [← div_eq_inv_mul, div_lt_iff₀ hα₂_pos]
+      linarith only [hα₂_gt78, hα_pos])
+  have h3 : |convB B₂ (indSet B₂) (balInd A₂ B₂) (twiceG v)| < 1 / 32 := by
+    rwa [convB_comm]
   linarith only [h1, convB_normInd_decomp B₂ A₂ (twiceG v),
     neg_le_abs (convB B₂ (balInd A₂ B₂) (balInd A₂ B₂) (twiceG v)),
     (abs_lt.mp h2).left, (abs_lt.mp h3).left]
@@ -88,8 +100,13 @@ private lemma lemma_2_2_avg_phi {Γ A' : Finset (Vec n M)} {ρ₂ ρ₃ α : ℝ
     (13 / 16 : ℝ) * dens A₃ B₃ <
       avg B₃ fun v => indSet A₃ v * |convB B₂ (balInd A₂ B₂) (balInd A₂ B₂) (twiceG v)| := by
   classical
-  dsimp only; set B₂ := bohr Γ ρ₂; set B₃ := bohr Γ ρ₃
-  set A₂ := A' ∩ B₂; set A₃ := A' ∩ B₃; set α₂ := dens A₂ B₂; set α₃ := dens A₃ B₃
+  dsimp only
+  set B₂ := bohr Γ ρ₂
+  set B₃ := bohr Γ ρ₃
+  set A₂ := A' ∩ B₂
+  set A₃ := A' ∩ B₃
+  set α₂ := dens A₂ B₂
+  set α₃ := dens A₃ B₃
   have hB₂_pos := card_bohr_pos Γ hreg₂.left.le
   have hB₃_pos : (0 : ℝ) < (B₃.card : ℝ) := card_bohr_pos Γ hreg₃.left.le
   have hα₂_pos : 0 < α₂ := lt_trans (by positivity) hα₂_gt78
@@ -148,8 +165,12 @@ private lemma avg_shift_abs_convB_gt {Γ A' : Finset (Vec n M)} {ρ₂ ρ₃ ρ�
     {s₁ : Vec n M} (hs₁ : s₁ ∈ bohr Γ ρ₄) :
     (3 / 4 : ℝ) * dens (A' ∩ bohr Γ ρ₃) (bohr Γ ρ₃) <
       avg (bohr Γ ρ₃) fun u => indSet (A' ∩ bohr Γ ρ₃) (u + s₁) * |φ (twiceG s₁ + twiceG u)| := by
-  set B₂ := bohr Γ ρ₂; set B₃ := bohr Γ ρ₃
-  set A₂ := A' ∩ B₂; set A₃ := A' ∩ B₃; set α₂ := dens A₂ B₂; set α₃ := dens A₃ B₃
+  set B₂ := bohr Γ ρ₂
+  set B₃ := bohr Γ ρ₃
+  set A₂ := A' ∩ B₂
+  set A₃ := A' ∩ B₃
+  set α₂ := dens A₂ B₂
+  set α₃ := dens A₃ B₃
   have hB₃_pos : (0 : ℝ) < (B₃.card : ℝ) := card_bohr_pos Γ hreg₃.left.le
   have hα₂_pos : 0 < α₂ := lt_trans (by positivity) hα₂_gt78
   obtain ⟨hη₄_0, hη₄_le, h200dη₄, _⟩ := regularBohr_eta_bounds Γ (c := (2 : ℝ) ^ (-7 : ℤ) * α ^ 2)
@@ -159,7 +180,7 @@ private lemma avg_shift_abs_convB_gt {Γ A' : Finset (Vec n M)} {ρ₂ ρ₃ ρ�
       ∑ v : Vec n M, indSet B₃ (v - s₁) * (indSet A₃ v * |φ (twiceG v)|) := by
     trans ∑ u : Vec n M, indSet B₃ u * (indSet A₃ (u + s₁) * |φ (twiceG (u + s₁))|)
     · rw [← sum_indSet_mul_subset (subset_univ B₃)]
-      exact sum_congr rfl fun u _ => by simp only [km_simps, add_comm (twiceG s₁)]
+      exact sum_congr rfl fun u _ => by simp only [twiceG_add, add_comm (twiceG s₁)]
     · exact Fintype.sum_equiv (Equiv.addRight s₁) _ _ fun u => by
         change indSet B₃ u * (indSet A₃ (u + s₁) * |φ (twiceG (u + s₁))|) =
           indSet B₃ ((u + s₁) - s₁) * (indSet A₃ (u + s₁) * |φ (twiceG (u + s₁))|)
@@ -188,7 +209,9 @@ private lemma avg_shift_abs_convB_gt {Γ A' : Finset (Vec n M)} {ρ₂ ρ₃ ρ�
           (mul_le_mul_of_nonneg_left h200dη₄ (by positivity)))
     refine hdiv_le.trans_lt ?_
     rw [show 2 * α₂⁻¹ * ((2 : ℝ) ^ (-7 : ℤ) * α ^ 2) = (1 / 64 : ℝ) * α ^ 2 / α₂ by
-      norm_num [div_eq_mul_inv]; ring, div_lt_iff₀ hα₂_pos]
+        norm_num [div_eq_mul_inv]
+        ring,
+      div_lt_iff₀ hα₂_pos]
     have hprod := mul_lt_mul'' hα₃_gt78 hα₂_gt78 (by positivity) (by positivity)
     nlinarith only [hprod, sq_pos_of_pos hα_pos]
   linarith
@@ -207,8 +230,13 @@ private lemma lemma_2_2_shift_holder (hodd : Odd M) {Γ A' : Finset (Vec n M)} {
       avg (bohr (Γ.image halfG) ρ₃) fun r₂ =>
         (convB B₂ (balInd (A' ∩ B₂) B₂) (balInd (A' ∩ B₂) B₂) (r₁ + r₂)) ^ p₁ := by
   classical
-  dsimp only; set B₂ := bohr Γ ρ₂; set B₃ := bohr Γ ρ₃; set B₄ := bohr Γ ρ₄
-  set A₂ := A' ∩ B₂; set A₃ := A' ∩ B₃; set α₃ := dens A₃ B₃
+  dsimp only
+  set B₂ := bohr Γ ρ₂
+  set B₃ := bohr Γ ρ₃
+  set B₄ := bohr Γ ρ₄
+  set A₂ := A' ∩ B₂
+  set A₃ := A' ∩ B₃
+  set α₃ := dens A₃ B₃
   have hB₃_ne : B₃.Nonempty := bohr_nonempty Γ hreg₃.left.le
   have hB₄_ne : B₄.Nonempty := bohr_nonempty Γ hreg₄.left.le
   have hα₃_pos : 0 < α₃ := lt_trans (by positivity) hα₃_gt78
@@ -227,7 +255,9 @@ private lemma lemma_2_2_shift_holder (hodd : Odd M) {Γ A' : Finset (Vec n M)} {
     have h1 := mul_lt_mul_of_pos_left (avg_shift_abs_convB_gt hreg₃ hα_pos hα_le1 hρ₄_hi
       hα₂_gt78 hα₃_gt78 hφ_bdd havg_phi hs₁) (inv_pos.mpr hα₃_pos)
     rw [mul_comm (3 / 4 : ℝ) α₃, ← mul_assoc, inv_mul_cancel₀ hα₃_pos.ne', one_mul] at h1
-    exact h1.trans_eq (by rw [← avg_mul_left]; exact avg_congr fun _ _ => by ring)
+    exact h1.trans_eq (by
+      rw [← avg_mul_left]
+      exact avg_congr fun _ _ => by ring)
   have hpq := Real.HolderConjugate.conjExponent
     (by exact_mod_cast (by omega : 1 < p₁) : (1 : ℝ) < p₁)
   have hhold := avg_holder (B₄ ×ˢ B₃) (f := fun p => |φ (twiceG p.fst + twiceG p.snd)|)
@@ -247,14 +277,17 @@ private lemma lemma_2_2_shift_holder (hodd : Odd M) {Γ A' : Finset (Vec n M)} {
       (mul_le_mul_of_nonneg_left (lp_norm_scaled_indSet_le_sqrt_two hα₃_pos hα₃_le1 hpq havg_ind)
         (Real.rpow_nonneg hbase_nn _))
     have hsqrt2 : (1 / 2 : ℝ) * Real.sqrt 2 < 3 / 4 :=
-      lt_of_pow_lt_pow_left₀ 2 (by norm_num) (by rw [mul_pow, Real.sq_sqrt (by norm_num)]; norm_num)
+      lt_of_pow_lt_pow_left₀ 2 (by norm_num) (by
+        rw [mul_pow, Real.sq_sqrt (by norm_num)]
+        norm_num)
     exact lt_of_mul_lt_mul_right (hsqrt2.trans hhold') (Real.sqrt_pos.mpr (by norm_num)).le
   have hpow_gt : (1 / 2 : ℝ) ^ p₁ <
       avg (B₄ ×ˢ B₃) fun p => (φ (twiceG p.fst + twiceG p.snd)) ^ p₁ := by
     have hlt := pow_lt_pow_left₀ hLp_gt (by norm_num : (0 : ℝ) ≤ 1 / 2) (by omega : p₁ ≠ 0)
-    rw [pow_rpow_inv hbase_nn (by omega)] at hlt
+    rw [one_div (p₁ : ℝ), Real.rpow_inv_natCast_pow hbase_nn (by omega)] at hlt
     exact hlt.trans_eq (avg_congr fun p _ => by
-      rw [Real.rpow_natCast]; exact Even.pow_abs (even_two_mul _) _)
+      rw [Real.rpow_natCast]
+      exact Even.pow_abs (even_two_mul _) _)
   refine hpow_gt.trans_eq ?_
   rw [avg_product, ← image_twiceG_bohr hodd Γ ρ₄, ← image_twiceG_bohr hodd Γ ρ₃,
     avg_image _ (twiceG_injective hodd)]
@@ -285,14 +318,20 @@ public lemma lemma_2_2_alignment_and_holder (hodd : Odd M) {Γ A : Finset (Vec n
         avg (bohr (Γ.image halfG) ρ₃) fun r₂ =>
           (convB B₂ (balInd (A' ∩ B₂) B₂) (balInd (A' ∩ B₂) B₂) (r₁ + r₂)) ^ p₁) := by
   classical
-  dsimp only; set B₀ := bohr Γ ρ; set B₂ := bohr Γ ρ₂; set B₃ := bohr Γ ρ₃
-  set α := dens (A ∩ B₀) B₀; have hB₀_ne : B₀.Nonempty := bohr_nonempty Γ hreg.left.le
+  dsimp only
+  set B₀ := bohr Γ ρ
+  set B₂ := bohr Γ ρ₂
+  set B₃ := bohr Γ ρ₃
+  set α := dens (A ∩ B₀) B₀
+  have hB₀_ne : B₀.Nonempty := bohr_nonempty Γ hreg.left.le
   have hα_le1 : α ≤ 1 := dens_le_one inter_subset_right hB₀_ne
   by_cases hinc2 : ∃ x₀ ∈ B₀, (1 + (2 : ℝ) ^ (-22 : ℤ)) * α ≤ dens (A ∩ B₂.image (· + x₀)) B₂
   · exact Or.inl hinc2
   by_cases hinc3 : ∃ x₀ ∈ B₀, (1 + (2 : ℝ) ^ (-22 : ℤ)) * α ≤ dens (A ∩ B₃.image (· + x₀)) B₃
   · exact Or.inr (Or.inl hinc3)
-  right; right; push Not at hinc2 hinc3
+  right
+  right
+  push Not at hinc2 hinc3
   obtain ⟨hη₂_0, hη₂_le, h200dη₂, _⟩ := regularBohr_eta_bounds Γ (c := (2 : ℝ) ^ (-25 : ℤ) * α)
     (by positivity) (by nlinarith only [show (2 : ℝ) ^ (-25 : ℤ) ≤ 1 by norm_num, hα_pos, hα_le1])
   obtain ⟨_, _, _, hη₃_le1⟩ := regularBohr_eta_bounds Γ (c := (2 : ℝ) ^ (-7 : ℤ) * α)
@@ -312,13 +351,16 @@ public lemma lemma_2_2_alignment_and_holder (hodd : Odd M) {Γ A : Finset (Vec n
     (c := (2 - (2 : ℝ) ^ (-24 : ℤ)) * α) (by
       rw [avg_add, show (2 : ℝ) ^ (-24 : ℤ) = 2 * (2 : ℝ) ^ (-25 : ℤ) by norm_num]
       linarith only [havg2, havg3])
-  refine ⟨x₀, ?_⟩; set A' := A.image (· - x₀)
+  refine ⟨x₀, ?_⟩
+  set A' := A.image (· - x₀)
   have hα₂_hi : dens (A' ∩ B₂) B₂ < (1 + (2 : ℝ) ^ (-22 : ℤ)) * α := by
-    simp only [A', km_simps]; exact hinc2 x₀ hx₀B₀
+    simp only [A', dens_inter_image_sub]
+    exact hinc2 x₀ hx₀B₀
   have hα₃_hi : dens (A' ∩ B₃) B₃ < (1 + (2 : ℝ) ^ (-22 : ℤ)) * α := by
-    simp only [A', km_simps]; exact hinc3 x₀ hx₀B₀
+    simp only [A', dens_inter_image_sub]
+    exact hinc3 x₀ hx₀B₀
   have hx₀_ge' : (2 - (2 : ℝ) ^ (-24 : ℤ)) * α ≤ dens (A' ∩ B₂) B₂ + dens (A' ∩ B₃) B₃ := by
-    simpa only [A', km_simps] using hx₀_ge
+    simpa only [A', dens_inter_image_sub] using hx₀_ge
   have hconst_mul : ((2 : ℝ) ^ (-24 : ℤ) + (2 : ℝ) ^ (-22 : ℤ)) * α < (2 : ℝ) ^ (-21 : ℤ) * α :=
     mul_lt_mul_of_pos_right (by norm_num) hα_pos
   have hα₂_lo : (1 - (2 : ℝ) ^ (-21 : ℤ)) * α < dens (A' ∩ B₂) B₂ := by
