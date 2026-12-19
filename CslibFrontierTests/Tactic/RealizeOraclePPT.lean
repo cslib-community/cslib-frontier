@@ -566,4 +566,42 @@ example : IsOraclePPTOn (Operation := Unit) encBits encBits (fun w => pure w) :=
 @[local oracle_ppt]
 private theorem invalidOraclePptTarget : True := trivial
 
+/-! ### 7. Regression tests for metavariable and assignment guards -/
+
+/-- `tryFiniteCases` instantiates `tagEnc` when `htag` is certified polymorphically (e.g.
+`if b then ctor₁ else ctor₂`), avoiding leaked metavariables. -/
+example :
+    IsOraclePPTOn (Operation := Unit) encBool encBool (fun b =>
+      match (if b then TwoChannelOp.challenge else TwoChannelOp.verify) with
+      | .challenge => pure true
+      | .verify => pure false) := by
+  realize_oracle_ppt
+
+/-- `solveSubgoals` verifies `isDefEq (inferType enc) ty` before assigning an `opEncoding`
+parameter, so a rule with a non-`List Bool` embedding (`Bool ↪ ℕ`) backtracks cleanly without a
+kernel type mismatch. -/
+private noncomputable def badOpEncProg (b : Bool) : FunctionOracleComp Unit Bool :=
+  pure b
+
+section BadOpEncRule
+
+@[local oracle_ppt]
+private theorem badOpEncRule (opEncoding : Bool ↪ ℕ) :
+    IsOraclePPTOn (Operation := Unit) encBool encBool badOpEncProg := by
+  cases opEncoding true <;> exact ComputableInPolyTime.id'.isOraclePPTOn
+
+example : IsOraclePPTOn (Operation := Unit) encBool encBool badOpEncProg := by
+  fail_if_success realize_oracle_ppt
+  realize_oracle_ppt [badOpEncProg]
+
+end BadOpEncRule
+
+/-- `tryOracleSumElim` rejects an undetermined branch encoding (`encR : ℕ ↪ List Bool`) instead of
+leaking an unassigned metavariable into the kernel proof term. -/
+example :
+    IsOraclePPTOn (Operation := Unit) encBool encBool (fun b =>
+      Sum.elim (fun x => pure x) (fun (_ : ℕ) => pure false) (Sum.inl (β := ℕ) b)) := by
+  fail_if_success realize_oracle_ppt
+  exact ComputableInPolyTime.id'.isOraclePPTOn
+
 end CslibFrontierTests.Tactic.RealizeOraclePPT

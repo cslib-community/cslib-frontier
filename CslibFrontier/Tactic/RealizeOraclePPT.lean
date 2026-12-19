@@ -427,6 +427,14 @@ private theorem iterate_foldlMWithStep (fallback : Item)
     simp only [List.length_cons, OracleComp.iterate_succ_bind, foldlMWithStep, List.headD_cons,
       List.tail_cons, List.foldlM_cons, map_bind, bind_map_left, ih]
 
+/-- The input of a captured-input fold step: the outer input, then the accumulator, then the
+current item. Each `encProd` frames its first part, so this is
+`encProd input (encProd accEnc element)`. -/
+abbrev encFoldStepInput {α Acc Item : Type} (input : α ↪ List Bool)
+    (accEnc : Acc ↪ List Bool) (element : Item ↪ List Bool) :
+    α × Acc × Item ↪ List Bool :=
+  encProd input (encProd accEnc element)
+
 /-- Captured-input oracle `List.foldlM` with input-dependent polynomial state growth and no
 caller-supplied fallback element. -/
 theorem IsOraclePPTOn.foldlMWith_of_bounded_growth
@@ -434,7 +442,7 @@ theorem IsOraclePPTOn.foldlMWith_of_bounded_growth
     {step : α → Acc → Item → FunctionOracleComp Operation Acc} {growth : α → ℕ}
     (hlist : ComputableInPolyTime list input (encList element))
     (hinitial : ComputableInPolyTime initial input accEnc)
-    (hstep : IsOraclePPTOn (encProd input (encProd accEnc element)) accEnc
+    (hstep : IsOraclePPTOn (encFoldStepInput input accEnc element) accEnc
       (fun ⟨a, acc, x⟩ => step a acc x))
     (hpoly : PolyBounded (fun a => (input a).length) growth)
     (hgrowth : ∀ a acc item, ∀ next ∈ OracleComp.support (step a acc item),
@@ -446,7 +454,7 @@ theorem IsOraclePPTOn.foldlMWith_of_bounded_growth
     cases list a with | nil => rfl | cons x _ => exact isEmptyElim x
   · let encState := encProd (encList element) accEnc
     have hprep : ComputableInPolyTime (fun ⟨a, rem, acc⟩ => (a, acc, rem.headD fallback))
-        (encProd input encState) (encProd input (encProd accEnc element)) :=
+        (encProd input encState) (encFoldStepInput input accEnc element) :=
       (ComputableInPolyTime.fst input encState).prod
         ((by realize_ppt : ComputableInPolyTime (fun p : α × List Item × Acc => p.2.2)
             (encProd input encState) accEnc).prod
@@ -474,7 +482,7 @@ theorem IsOraclePPTOn.foldlMWith_of_finite [Finite Acc]
     {step : α → Acc → Item → FunctionOracleComp Operation Acc}
     (hlist : ComputableInPolyTime list input (encList element))
     (hinitial : ComputableInPolyTime initial input accEnc)
-    (hstep : IsOraclePPTOn (encProd input (encProd accEnc element)) accEnc
+    (hstep : IsOraclePPTOn (encFoldStepInput input accEnc element) accEnc
       (fun ⟨a, acc, x⟩ => step a acc x)) :
     IsOraclePPTOn input accEnc (fun a => (list a).foldlM (step a) (initial a)) := by
   let _ : Fintype Acc := Fintype.ofFinite Acc
@@ -489,7 +497,7 @@ theorem IsOraclePPTOn.finFoldlM_of_bounded_growth (n : ℕ)
     {indexEnc : Fin n ↪ List Bool} {initial : α → Acc}
     {step : α → Acc → Fin n → FunctionOracleComp Operation Acc} {growth : α → ℕ}
     (hinitial : ComputableInPolyTime initial input accEnc)
-    (hstep : IsOraclePPTOn (encProd input (encProd accEnc indexEnc)) accEnc
+    (hstep : IsOraclePPTOn (encFoldStepInput input accEnc indexEnc) accEnc
       (fun ⟨a, acc, i⟩ => step a acc i))
     (hpoly : PolyBounded (fun a => (input a).length) growth)
     (hgrowth : ∀ a acc i, ∀ next ∈ OracleComp.support (step a acc i),
@@ -505,7 +513,7 @@ theorem IsOraclePPTOn.finFoldlM_of_finite [Finite Acc] (n : ℕ)
     {indexEnc : Fin n ↪ List Bool} {initial : α → Acc}
     {step : α → Acc → Fin n → FunctionOracleComp Operation Acc}
     (hinitial : ComputableInPolyTime initial input accEnc)
-    (hstep : IsOraclePPTOn (encProd input (encProd accEnc indexEnc)) accEnc
+    (hstep : IsOraclePPTOn (encFoldStepInput input accEnc indexEnc) accEnc
       (fun ⟨a, acc, i⟩ => step a acc i)) :
     IsOraclePPTOn input accEnc (fun a => Fin.foldlM n (step a) (initial a)) :=
   (IsOraclePPTOn.foldlMWith_of_finite
@@ -529,11 +537,19 @@ variable {Op External Q R α β Caller State : Type}
 
 include hdecode hencodeReply
 
+/-- The input of a stateful typed oracle handler: the caller's input, then the decoded query,
+then the handler's state. Each `encProd` frames its first part, so this is
+`encProd input (encProd queryEncoding stateEncoding)`. -/
+abbrev encTypedHandlerCall {Caller Q State : Type} (input : Caller ↪ List Bool)
+    (queryEncoding : Q ↪ List Bool) (stateEncoding : State ↪ List Bool) :
+    Caller × Q × State ↪ List Bool :=
+  encProd input (encProd queryEncoding stateEncoding)
+
 /-- Default-free open stateful lifting of a typed oracle handler through
 `OracleCodec.functionOracle`, handling empty query types without a dummy fallback query. -/
 theorem IsOraclePPTOn.functionOracle_open [DecidableEq External]
     {typed : Caller → Q → StateT State (FunctionOracleComp External) R}
-    (htyped : IsOraclePPTOn (encProd input (encProd queryEncoding stateEncoding))
+    (htyped : IsOraclePPTOn (encTypedHandlerCall input queryEncoding stateEncoding)
       (encProd replyEncoding stateEncoding) (fun ⟨caller, q, state⟩ => typed caller q state)) :
     IsOraclePPTOn (encHandlerCall input opEncoding stateEncoding) (encProd encBits stateEncoding)
       (fun ⟨caller, request, state⟩ => c.functionOracle (typed caller) request state) := by
@@ -578,7 +594,7 @@ theorem IsOraclePPTOn.functionOracle_stateless [DecidableEq External]
 `OracleCodec.functionOracle`. -/
 theorem IsPPTOn.functionOracle_state
     {typed : Caller → Q → StateT State ProbComp R}
-    (htyped : IsPPTOn (encProd input (encProd queryEncoding stateEncoding))
+    (htyped : IsPPTOn (encTypedHandlerCall input queryEncoding stateEncoding)
       (encProd replyEncoding stateEncoding) (fun ⟨caller, q, state⟩ => typed caller q state)) :
     IsPPTOn (encHandlerCall input opEncoding stateEncoding) (encProd encBits stateEncoding)
       (fun ⟨caller, request, state⟩ => c.functionOracle (typed caller) request state) := by
@@ -843,8 +859,8 @@ initialize registerBuiltinAttribute {
 
 private def unfoldOracleWrappers (e : Expr) : MetaM Expr :=
   deltaExpand e fun n =>
-    n == ``IsOraclePPT || n == ``IsPPT ||
-    n == ``encHandlerCall || n == ``encStatelessHandlerCall
+    n == ``IsOraclePPT || n == ``IsPPT || n == ``encHandlerCall ||
+    n == ``encStatelessHandlerCall || n == ``encFoldStepInput || n == ``encTypedHandlerCall
 
 private def normNoZeta (e : Expr) : MetaM Expr := do
   let cfg : Simp.Config :=
@@ -926,30 +942,33 @@ private def hasMVarEncIn (ty : Expr) : MetaM Bool := do
 
 private def defaultOpEncoding (opTy : Expr) : MetaM Expr := do
   let opTy := (← whnfR (← instantiateMVars opTy)).consumeMData
-  if opTy.isConstOf ``Unit || opTy.isConstOf ``PUnit then return mkConst ``encUnit
+  if opTy == mkConst ``Unit || opTy == mkConst ``PUnit [Level.one] then return mkConst ``encUnit
   if opTy.isConstOf ``Bool then return mkConst ``encBool
   mkAppOptM ``encFinite #[opTy, ← synthInstance (← mkAppM ``Finite #[opTy])]
 
 private def solveSubgoals (recSolve : MVarId → MetaM Unit) (sgs : List MVarId) : MetaM Unit := do
   for sg in sgs do
     if ← sg.isAssigned then continue
-    let ty ← instantiateMVars (← sg.getType)
-    if !ty.hasExprMVar then
-      if (← isClass? ty).isSome then
-        match ← synthInstance? ty with
-        | some inst => sg.assign inst
-        | none => throwError "realize_oracle_ppt: missing instance{indentExpr ty}"
+    sg.withContext do
+      let ty ← instantiateMVars (← sg.getType)
+      if !ty.hasExprMVar then
+        if (← isClass? ty).isSome then
+          match ← synthInstance? ty with
+          | some inst => sg.assign inst
+          | none => throwError "realize_oracle_ppt: missing instance{indentExpr ty}"
   let mut encDeferred := #[]; let mut constDeferred := #[]
   let mut polyDeferred := #[]; let mut deferred := #[]
   for sg in sgs do
     if ← sg.isAssigned then continue
-    let ty ← instantiateMVars (← sg.getType)
-    if (← isClass? ty).isSome || !(← isProp ty) then
+    let ty ← sg.withContext do instantiateMVars (← sg.getType)
+    if ← sg.withContext do pure ((← isClass? ty).isSome || !(← isProp ty)) then
       let tagStr := match ← sg.getTag with | .str _ s => s | n => n.toString
       if tagStr == "operationEncoding" || tagStr == "opEncoding" ||
           tagStr == "indexEnc" || tagStr == "externalEncoding" then
         if ty.isAppOfArity ``Function.Embedding 2 then
-          let _ ← tryM do sg.assign (← defaultOpEncoding (ty.getArg! 0))
+          let _ ← tryM <| sg.withContext do
+            let enc ← defaultOpEncoding (ty.getArg! 0)
+            if ← isDefEq (← inferType enc) ty then sg.assign enc
       if !(← sg.isAssigned) then deferred := deferred.push sg
     else if ty.isAppOfArity ``PolyBounded 3 && ty.getAppArgs[2]!.hasExprMVar then
       polyDeferred := polyDeferred.push sg
@@ -960,9 +979,10 @@ private def solveSubgoals (recSolve : MVarId → MetaM Unit) (sgs : List MVarId)
     if !(← sg.isAssigned) then recSolve sg
   for dg in deferred do
     if ← dg.isAssigned then continue
-    let ty ← instantiateMVars (← dg.getType)
-    if let some inst ← synthInstance? ty then dg.assign inst
-    else throwError "realize_oracle_ppt: undetermined parameter{indentExpr ty}"
+    dg.withContext do
+      let ty ← instantiateMVars (← dg.getType)
+      if let some inst ← synthInstance? ty then dg.assign inst
+      else throwError "realize_oracle_ppt: undetermined parameter{indentExpr ty}"
 
 private def applyCertWithArg (goal : MVarId) (h : Expr) (spec : PredSpec)
     (recSolve : MVarId → MetaM Unit) : MetaM Unit := do
@@ -991,13 +1011,18 @@ private def applyCertWithArg (goal : MVarId) (h : Expr) (spec : PredSpec)
   let defEqOk ← if ← withReducible (isDefEq lhs rhs) then pure true
     else if hasBitStr lhs || hasBitStr rhs then isDefEq lhs rhs else pure false
   unless defEqOk do throwError "cert call mismatch"
+  let arg ← instantiateMVars arg
+  if arg.hasExprMVar then throwError "cert arg undetermined"
   let argGoalTy ← mkAppOptM ``ComputableInPolyTime
-    #[dom, certDom, ← instantiateMVars arg, target.getAppArgs[spec.encInIdx]!,
-      hty.getAppArgs[spec.encInIdx]!]
+    #[dom, certDom, arg, target.getAppArgs[spec.encInIdx]!, hty.getAppArgs[spec.encInIdx]!]
   if ← withNewMCtxDepth (isDefEq argGoalTy target) then throwError "no progress"
-  let argGoal ← mkFreshExprMVar argGoalTy
-  recSolve argGoal.mvarId!
-  let prf ← mkAppM spec.compRule #[h, ← instantiateMVars argGoal]
+  let argGoal ← solveMVar recSolve argGoalTy
+  if argGoal.hasExprMVar && !(← instantiateMVars target).hasExprMVar then
+    throwError "cert arg proof has unassigned metavariables"
+  let prf ← instantiateMVars (← mkAppM spec.compRule #[h, argGoal])
+  if prf.hasExprMVar && !(← instantiateMVars h).hasExprMVar &&
+      !(← instantiateMVars target).hasExprMVar then
+    throwError "cert proof has unassigned metavariables"
   unless ← isDefEq (← inferType prf) target do throwError "cert result mismatch"
   goal.assign prf
 
@@ -1381,15 +1406,22 @@ private def tryFiniteCases (goal : MVarId) (spec : PredSpec)
         let t ← instantiateMVars (← sub.mvarId.getType)
         replaceTargetIfDefEq sub.mvarId t (← flattenStructMatches (← normNoZeta t))
       recSolve gCase
-    let tagEnc ← instantiateMVars tagEnc; let htag ← instantiateMVars htag
-    let hbranch ← instantiateMVars hbranch
-    let prf ← if spec.pred == ``IsOraclePPTOn then
+    let mut tagEnc ← instantiateMVars tagEnc
+    if tagEnc.hasExprMVar then
+      let enc ← defaultOpEncoding opTy
+      unless ← isDefEq tagEnc enc do throwError "finite_cases: undetermined tag encoding"
+      tagEnc ← instantiateMVars tagEnc
+    if tagEnc.hasExprMVar then throwError "finite_cases: undetermined tag encoding"
+    let htag ← instantiateMVars htag; let hbranch ← instantiateMVars hbranch
+    let prf ← instantiateMVars <| ← if spec.pred == ``IsOraclePPTOn then
       mkAppOptM ``IsOraclePPTOn.finite_cases
         #[none, none, none, none, none, none, opTy, finInst, tagEnc, tagFn, branchFn, none,
           htag, hbranch]
     else
       mkAppOptM ``IsPPTOn.finite_cases
         #[none, none, opTy, finInst, none, none, tagEnc, tagFn, branchFn, htag, hbranch]
+    if prf.hasExprMVar && !(← instantiateMVars target).hasExprMVar then
+      throwError "finite_cases: unassigned metavariable"
     unless ← isDefEq (← inferType prf) target do throwError "finite_cases mismatch"
     goal.assign prf
 
@@ -1569,7 +1601,10 @@ private def tryFunctionOracle (goal : MVarId) (spec : PredSpec)
           #[opTy, args[0]!, qTy, rTy, callerTy, stTy, callerEnc, opEnc, qEnc, rEnc, stEnc, cExpr,
             hdec, hencRep, args[3]!, typedLam]
     let .forallE _ htTy _ _ := ← whnf (← inferType partialPrf) | throwError "expected ht"
-    let prf := mkApp partialPrf (← solveMVar recSolve htTy)
+    let prf ← instantiateMVars (mkApp partialPrf (← solveMVar recSolve htTy))
+    if (← instantiateMVars qEnc).hasExprMVar || (← instantiateMVars rEnc).hasExprMVar ||
+        (prf.hasExprMVar && !(← instantiateMVars target).hasExprMVar) then
+      throwError "functionOracle: unassigned metavariable"
     unless ← isDefEq (← inferType prf) target do throwError "functionOracle mismatch"
     goal.assign prf
 
@@ -1648,7 +1683,10 @@ private def tryOracleSumElim (goal : MVarId) (recSolve : MVarId → MetaM Unit) 
       outTy, decOp, ← mkAppM ``encProd #[encIn, ← instantiateMVars encL], encOut, onLeftFn])
     let hR ← solveMVar recSolve (← mkAppOptM ``IsOraclePPTOn #[op, ← mkAppM ``Prod #[dom, tyR],
       outTy, decOp, ← mkAppM ``encProd #[encIn, ← instantiateMVars encR], encOut, onRightFn])
-    let prf ← mkAppM ``IsOraclePPTOn.sumElim #[hs, hL, hR]
+    let prf ← instantiateMVars (← mkAppM ``IsOraclePPTOn.sumElim #[hs, hL, hR])
+    if (← instantiateMVars encL).hasExprMVar || (← instantiateMVars encR).hasExprMVar ||
+        (prf.hasExprMVar && !(← instantiateMVars target).hasExprMVar) then
+      throwError "sumElim: unassigned metavariable"
     unless ← isDefEq (← inferType prf) target do throwError "sumElim mismatch"
     goal.assign prf
 
@@ -1933,7 +1971,11 @@ def evalRealizeOraclePPT : Tactic := fun stx => do
   Cslib.Tactic.PolyTime.Internal.withPlainRuleCache <| Cslib.Tactic.withEncodingGuard do
     liftMetaTactic fun goal => do
       let hint ← IO.mkRef (none : Option String)
-      try proveGoal 64 hint goal; return []
+      try
+        proveGoal 64 hint goal
+        if (← instantiateMVars (mkMVar goal)).hasExprMVar then
+          throwError "realize_oracle_ppt: proof contains unassigned metavariables"
+        return []
       catch ex =>
         if let some msg ← hint.get then
           throwError "{ex.toMessageData}\nfirst failing subgoal:\n{msg}"
