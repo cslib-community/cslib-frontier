@@ -8,11 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
 public import CslibFrontier.MachineLearning.OnlineLearning.RelativeSmoothness
+public import Mathlib.Analysis.Calculus.Gradient.Basic
+public import Mathlib.Analysis.Convex.Basic
 public import Mathlib.Topology.EMetricSpace.Lipschitz
 import CslibFrontier.Foundations.Analysis.Calculus.LipschitzDeriv
-import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -22,17 +22,19 @@ import Mathlib.Tactic.Ring
 # Smooth convex optimization and gradient descent baselines
 
 Provides the core smoothness theory on a real inner product space `E` for first-order convex
-optimization ([Nesterov2004, §2.1]):
+optimization ([Nesterov2004, §2.1], locator not verified):
 
 * **Quadratic upper bound / `L`-smoothness (`IsLSmoothOn`)**:
   `f y ≤ f x + ⟪grad x, y - x⟫ + L / 2 * ‖y - x‖ ^ 2` for `x, y ∈ K`, unified directly with
   `Cslib.MachineLearning.OnlineLearning.OCO.IsRelativelySmoothOn` for the Euclidean Bregman
   generator `z ↦ ‖z‖ ^ 2 / 2` (`isLSmoothOn_iff_isRelativelySmoothOn`).
-* **Calculus descent lemmas**: bridges from global `HasGradientAt` + `LipschitzWith L grad`
-  (directly reusing `image_le_of_lipschitzWith_hasFDerivAt`) and from domain-restricted
-  `HasGradientWithinAt` + `LipschitzOnWith L grad K` on any convex set `K`.
+* **Calculus descent lemmas**: bridges from domain-restricted `HasGradientWithinAt` +
+  `LipschitzOnWith L grad K` on any convex set `K` and from global `HasGradientAt` +
+  `LipschitzWith L grad`, both derived directly from
+  `Cslib.ForMathlib.image_le_of_lipschitzOnWith_hasFDerivWithinAt`.
 * **Co-coercivity and Polyak–Łojasiewicz (PL) inequalities** ([Nesterov2004, Theorems 2.1.5 and
-  2.1.10]): `f x + ⟪grad x, y - x⟫ + 1 / (2 * L) * ‖grad y - grad x‖ ^ 2 ≤ f y`,
+  2.1.10], locator not verified):
+  `f x + ⟪grad x, y - x⟫ + 1 / (2 * L) * ‖grad y - grad x‖ ^ 2 ≤ f y`,
   `1 / L * ‖grad x - grad y‖ ^ 2 ≤ ⟪grad x - grad y, x - y⟫`, Lipschitz continuity of the gradient,
   and the `μ`-strong-convexity PL bound `f x - f y ≤ 1 / (2 * μ) * ‖grad x‖ ^ 2`.
 * **Gradient descent baselines (`gdIterate`)**: monotonic decrease, `O(L ‖x₀ - u‖² / (2 T))`
@@ -51,34 +53,39 @@ optimization ([Nesterov2004, §2.1]):
 
 * `Cslib.Algorithms.Optimization.FirstOrder.isLSmoothOn_iff_isRelativelySmoothOn`: equivalence with
   Euclidean relative smoothness.
-* `Cslib.Algorithms.Optimization.FirstOrder.isLSmoothOn_univ_of_hasGradientAt_lipschitzWith`,
-  `Cslib.Algorithms.Optimization.FirstOrder.isLSmoothOn_of_hasGradientWithinAt_lipschitzOnWith`:
-  descent lemmas from Lipschitz gradients on `Set.univ` and on arbitrary convex sets `K`.
+* `Cslib.Algorithms.Optimization.FirstOrder.isLSmoothOn_of_hasGradientWithinAt_lipschitzOnWith`,
+  `Cslib.Algorithms.Optimization.FirstOrder.isLSmoothOn_univ_of_hasGradientAt_lipschitzWith`:
+  descent lemmas from Lipschitz gradients on arbitrary convex sets `K` and on `Set.univ`.
 * `Cslib.Algorithms.Optimization.FirstOrder.IsLSmoothOn.descent_step_le`,
   `Cslib.Algorithms.Optimization.FirstOrder.IsLSmoothOn.descent_step_inv_le`: single-step gradient
   decrease inequalities.
 * `Cslib.Algorithms.Optimization.FirstOrder.IsLSmoothOn.cocoercive_value_le`,
   `Cslib.Algorithms.Optimization.FirstOrder.IsLSmoothOn.cocoercive_inner_le`,
   `Cslib.Algorithms.Optimization.FirstOrder.IsLSmoothOn.norm_grad_sub_le`: co-coercivity and
-  Lipschitz gradient converse for smooth convex functions ([Nesterov2004, Theorem 2.1.5]).
+  Lipschitz gradient converse for smooth convex functions ([Nesterov2004, Theorem 2.1.5], locator
+  not verified).
 * `Cslib.Algorithms.Optimization.FirstOrder.pl_ineq_of_strongConvex`,
   `Cslib.Algorithms.Optimization.FirstOrder.mu_le_L_of_strongConvex_isLSmooth`: Polyak–Łojasiewicz
   inequality and condition-number bound `μ ≤ L`.
 * `Cslib.Algorithms.Optimization.FirstOrder.gdIterate_convergence_le`,
   `Cslib.Algorithms.Optimization.FirstOrder.gdIterate_convergence_inv_le`: `O(1 / T)` smooth convex
-  gradient descent convergence ([Nesterov2004, Corollary 2.1.2]).
+  gradient descent convergence ([Nesterov2004, Corollary 2.1.2], locator not verified).
 * `Cslib.Algorithms.Optimization.FirstOrder.gdIterate_strongConvex_linear_rate`: `(1 - μ / L) ^ T`
   linear convergence of gradient descent for `μ`-strongly convex `L`-smooth objectives.
 
 ## References
 
-* [Y. Nesterov, *Introductory Lectures on Convex Optimization*][Nesterov2004], §2.1
+Exact section, theorem, and equation locators in this module have not been verified against the
+primary PDF (locator not verified).
+
+* [Y. Nesterov, *Introductory Lectures on Convex Optimization*][Nesterov2004], §2.1 (locator not
+  verified)
 -/
 
 public section
 
 open Set
-open scoped RealInnerProductSpace Topology
+open scoped RealInnerProductSpace
 
 namespace Cslib.Algorithms.Optimization.FirstOrder
 
@@ -89,8 +96,8 @@ variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
 /-! ### `L`-smoothness and Euclidean relative smoothness -/
 
 /-- A function `f : E → ℝ` with gradient map `grad : E → E` is **`L`-smooth on `K`**
-([Nesterov2004, §2.1.1]) if it satisfies the quadratic upper bound (descent inequality)
-`f y ≤ f x + ⟪grad x, y - x⟫ + L / 2 * ‖y - x‖ ^ 2` for all `x, y ∈ K`. -/
+([Nesterov2004, §2.1.1], locator not verified) if it satisfies the quadratic upper bound (descent
+inequality) `f y ≤ f x + ⟪grad x, y - x⟫ + L / 2 * ‖y - x‖ ^ 2` for all `x, y ∈ K`. -/
 @[expose] def IsLSmoothOn (K : Set E) (L : ℝ) (f : E → ℝ) (grad : E → E) : Prop :=
   ∀ x ∈ K, ∀ y ∈ K, f y ≤ f x + ⟪grad x, y - x⟫ + L / 2 * ‖y - x‖ ^ 2
 
@@ -168,70 +175,36 @@ theorem isLSmoothOn_sq_norm_half (K : Set E) (L : ℝ) (x₀ : E) :
 
 /-! ### Calculus descent lemmas from Lipschitz gradients -/
 
-/-- **Global descent lemma** ([Nesterov2004, Lemma 1.2.3]): in a real Hilbert space, if `f` has
-gradient `grad x` at every `x` and `grad` is `L`-Lipschitz, then `f` is `L`-smooth on `Set.univ`.
-Derived directly from `image_le_of_lipschitzWith_hasFDerivAt`. -/
-theorem isLSmoothOn_univ_of_hasGradientAt_lipschitzWith [CompleteSpace E]
-    {f : E → ℝ} {grad : E → E} {L : NNReal}
-    (hgrad : ∀ x, HasGradientAt f (grad x) x) (hlip : LipschitzWith L grad) :
-    IsLSmoothOn Set.univ L f grad := by
-  intro x _ y _
-  let f' : E → E →L[ℝ] ℝ := fun z => InnerProductSpace.toDual ℝ E (grad z)
-  have hf' : ∀ z, HasFDerivAt f (f' z) z := fun z => (hgrad z).hasFDerivAt
-  have hlip' : LipschitzWith L f' := by
-    refine LipschitzWith.of_dist_le_mul fun a b => ?_
-    have hto := (InnerProductSpace.toDual ℝ E).isometry.dist_eq (grad a) (grad b)
-    simpa only [f', hto] using hlip.dist_le_mul a b
-  simpa only [f', InnerProductSpace.toDual_apply_apply] using
-    image_le_of_lipschitzWith_hasFDerivAt hf' hlip' x y
-
 /-- **Convex-domain descent lemma**: in a real Hilbert space, if `K` is convex, `f` has gradient
 `grad x` within `K` at every `x ∈ K`, and `grad` is `L`-Lipschitz on `K`, then `f` is `L`-smooth
-on `K`. -/
+on `K`. Derived directly from `Cslib.ForMathlib.image_le_of_lipschitzOnWith_hasFDerivWithinAt`. -/
 theorem isLSmoothOn_of_hasGradientWithinAt_lipschitzOnWith [CompleteSpace E]
     {K : Set E} {f : E → ℝ} {grad : E → E} {L : NNReal} (hK : Convex ℝ K)
     (hgrad : ∀ x ∈ K, HasGradientWithinAt f (grad x) K x) (hlip : LipschitzOnWith L grad K) :
     IsLSmoothOn K L f grad := by
   intro x hx y hy
-  set h := y - x
-  set seg : ℝ → E := fun t => x + t • h
-  have hsegK : MapsTo seg (Icc (0 : ℝ) 1) K := fun t ht => by
-    convert hK hx hy (sub_nonneg.mpr ht.2) ht.1 (by ring) using 1
-    simp only [seg, h]
-    module
-  set φ : ℝ → ℝ := fun t => f (seg t) - t * ⟪grad x, h⟫
-  set φ' : ℝ → ℝ := fun t => ⟪grad (seg t), h⟫ - ⟪grad x, h⟫
-  have hφ : ∀ t ∈ Icc (0 : ℝ) 1, HasDerivWithinAt φ (φ' t) (Icc 0 1) t := fun t ht => by
-    have hseg_d : HasDerivWithinAt seg h (Icc (0 : ℝ) 1) t := by
-      simpa only [one_smul, seg, id_eq] using
-        (((hasDerivAt_id t).smul_const h).const_add x).hasDerivWithinAt
-    have hcomp := (hgrad (seg t) (hsegK ht)).hasFDerivWithinAt.comp_hasDerivWithinAt t hseg_d hsegK
-    simpa only [InnerProductSpace.toDual_apply_apply, Function.comp_def] using
-      hcomp.fun_sub (hasDerivAt_mul_const ⟪grad x, h⟫).hasDerivWithinAt
-  set B : ℝ → ℝ := fun t => f x + (L : ℝ) / 2 * ‖h‖ ^ 2 * t ^ 2
-  have hB : ∀ t : ℝ, HasDerivAt B ((L : ℝ) * ‖h‖ ^ 2 * t) t := fun t => by
-    convert ((hasDerivAt_pow 2 t).const_mul ((L : ℝ) / 2 * ‖h‖ ^ 2)).const_add (f x) using 1
-    ring
-  have hbound : ∀ t ∈ Ico (0 : ℝ) 1, φ' t ≤ (L : ℝ) * ‖h‖ ^ 2 * t := fun t ht => by
-    have htIcc : t ∈ Icc (0 : ℝ) 1 := ⟨ht.1, ht.2.le⟩
-    have hdist : ‖grad (seg t) - grad x‖ ≤ (L : ℝ) * (t * ‖h‖) := by
-      have hlip_t := hlip.dist_le_mul (seg t) (hsegK htIcc) x hx
-      simpa only [seg, dist_eq_norm, add_sub_cancel_left, norm_smul,
-        Real.norm_of_nonneg ht.1] using hlip_t
-    calc φ' t = ⟪grad (seg t) - grad x, h⟫ := by simp only [φ', inner_sub_left]
-      _ ≤ ‖grad (seg t) - grad x‖ * ‖h‖ := real_inner_le_norm _ _
-      _ ≤ (L : ℝ) * (t * ‖h‖) * ‖h‖ := by gcongr
-      _ = (L : ℝ) * ‖h‖ ^ 2 * t := by ring
-  have key := image_le_of_deriv_right_le_deriv_boundary
-    (fun t ht => (hφ t ht).continuousWithinAt)
-    (fun t ht => (hφ t ⟨ht.1, ht.2.le⟩).mono_of_mem_nhdsWithin
-      (Filter.mem_of_superset (Icc_mem_nhdsGE ht.2) (Icc_subset_Icc_left ht.1)))
-    (by simp [φ, B, seg])
-    (fun t _ => (hB t).continuousAt.continuousWithinAt)
-    (fun t _ => (hB t).hasDerivWithinAt)
-    hbound (right_mem_Icc.2 zero_le_one)
-  simp only [φ, B, seg, one_smul, one_mul, one_pow, mul_one, h, add_sub_cancel] at key
-  linarith
+  let f' : E → E →L[ℝ] ℝ := fun z => InnerProductSpace.toDual ℝ E (grad z)
+  have hf' : ∀ z ∈ K, HasFDerivWithinAt f (f' z) K z :=
+    fun z hz => (hgrad z hz).hasFDerivWithinAt
+  have hlip' : LipschitzOnWith L f' K := by
+    refine LipschitzOnWith.of_dist_le_mul fun a ha b hb => ?_
+    have hto := (InnerProductSpace.toDual ℝ E).isometry.dist_eq (grad a) (grad b)
+    simpa only [f', hto] using hlip.dist_le_mul a ha b hb
+  simpa only [f', InnerProductSpace.toDual_apply_apply] using
+    Cslib.ForMathlib.image_le_of_lipschitzOnWith_hasFDerivWithinAt hK hf' hlip' hx hy
+
+/-- **Global descent lemma** ([Nesterov2004, Lemma 1.2.3], locator not verified): in a real Hilbert
+space, if `f` has gradient `grad x` at every `x` and `grad` is `L`-Lipschitz, then `f` is
+`L`-smooth on `Set.univ`. Derived directly from `isLSmoothOn_of_hasGradientWithinAt_lipschitzOnWith`
+(via `Cslib.ForMathlib.image_le_of_lipschitzOnWith_hasFDerivWithinAt`). -/
+theorem isLSmoothOn_univ_of_hasGradientAt_lipschitzWith [CompleteSpace E]
+    {f : E → ℝ} {grad : E → E} {L : NNReal}
+    (hgrad : ∀ x, HasGradientAt f (grad x) x) (hlip : LipschitzWith L grad) :
+    IsLSmoothOn Set.univ L f grad :=
+  isLSmoothOn_of_hasGradientWithinAt_lipschitzOnWith convex_univ
+    (fun z _ => hasGradientWithinAt_iff_hasFDerivWithinAt.mpr
+      (hgrad z).hasFDerivAt.hasFDerivWithinAt)
+    hlip.lipschitzOnWith
 
 /-! ### Gradient-step decrease, co-coercivity, and Polyak–Łojasiewicz bounds -/
 
@@ -261,9 +234,10 @@ theorem descent_step_inv_le {K : Set E} {L : ℝ} {f : E → ℝ} {grad : E → 
   rw [heq] at h
   exact h
 
-/-- **Co-coercivity (value form)** ([Nesterov2004, Theorem 2.1.5, (2.1.7)]): if `f` is convex
-(satisfies the first-order subgradient inequality) and `L`-smooth on `Set.univ` with `0 < L`, then
-`f x + ⟪grad x, y - x⟫ + 1 / (2 * L) * ‖grad y - grad x‖ ^ 2 ≤ f y` for all `x, y : E`. -/
+/-- **Co-coercivity (value form)** ([Nesterov2004, Theorem 2.1.5, (2.1.7)], locator not verified):
+if `f` is convex (satisfies the first-order subgradient inequality) and `L`-smooth on `Set.univ`
+with `0 < L`, then `f x + ⟪grad x, y - x⟫ + 1 / (2 * L) * ‖grad y - grad x‖ ^ 2 ≤ f y` for all
+`x, y : E`. -/
 theorem cocoercive_value_le {L : ℝ} {f : E → ℝ} {grad : E → E}
     (hL : 0 < L) (hf : IsLSmoothOn Set.univ L f grad)
     (hconv : ∀ a b : E, f a + ⟪grad a, b - a⟫ ≤ f b) (x y : E) :
@@ -283,7 +257,7 @@ theorem cocoercive_value_le {L : ℝ} {f : E → ℝ} {grad : E → E}
   linarith
 
 /-- **Co-coercivity (inner-product / Baillon–Haddad form)** ([Nesterov2004, Theorem 2.1.5,
-(2.1.8)]): for a convex `L`-smooth function on `Set.univ` (`0 < L`),
+(2.1.8)], locator not verified): for a convex `L`-smooth function on `Set.univ` (`0 < L`),
 `1 / L * ‖grad x - grad y‖ ^ 2 ≤ ⟪grad x - grad y, x - y⟫`. -/
 theorem cocoercive_inner_le {L : ℝ} {f : E → ℝ} {grad : E → E}
     (hL : 0 < L) (hf : IsLSmoothOn Set.univ L f grad)
@@ -300,37 +274,53 @@ theorem cocoercive_inner_le {L : ℝ} {f : E → ℝ} {grad : E → E}
     ring
   linarith
 
-/-- **Lipschitz gradient converse** ([Nesterov2004, Theorem 2.1.5]): a convex `L`-smooth function on
-`Set.univ` (`0 < L`) has `L`-Lipschitz gradient `‖grad x - grad y‖ ≤ L * ‖x - y‖`. -/
+/-- **Lipschitz gradient converse** ([Nesterov2004, Theorem 2.1.5], locator not verified): a convex
+`L`-smooth function on `Set.univ` has `L`-Lipschitz gradient `‖grad x - grad y‖ ≤ L * ‖x - y‖`
+(valid for every `L : ℝ`, including `L = 0`). -/
 theorem norm_grad_sub_le {L : ℝ} {f : E → ℝ} {grad : E → E}
-    (hL : 0 < L) (hf : IsLSmoothOn Set.univ L f grad)
+    (hf : IsLSmoothOn Set.univ L f grad)
     (hconv : ∀ a b : E, f a + ⟪grad a, b - a⟫ ≤ f b) (x y : E) :
     ‖grad x - grad y‖ ≤ L * ‖x - y‖ := by
-  have hco := hf.cocoercive_inner_le hL hconv x y
-  have hcs := real_inner_le_norm (grad x - grad y) (x - y)
-  have hsq : ‖grad x - grad y‖ ^ 2 ≤ (L * ‖x - y‖) * ‖grad x - grad y‖ := by
-    have hmul := mul_le_mul_of_nonneg_left (hco.trans hcs) hL.le
-    rw [← mul_assoc, mul_one_div_cancel hL.ne', one_mul] at hmul
-    linarith
-  rcases (norm_nonneg (grad x - grad y)).eq_or_lt with h0 | hpos
-  · rw [← h0]
-    positivity
-  · nlinarith
-
-/-- **Gradient norm bound by optimality gap**: if `f` is `L`-smooth on `Set.univ` (`0 < L`) and
-`f u ≤ f (x - (1 / L) • grad x)` (for instance, `u` minimizes `f`), then
-`1 / (2 * L) * ‖grad x‖ ^ 2 ≤ f x - f u`. -/
-theorem norm_grad_sq_le_two_mul_L_sub {L : ℝ} {f : E → ℝ} {grad : E → E}
-    (hL : 0 < L) (hf : IsLSmoothOn Set.univ L f grad) {x u : E}
-    (hmin : f u ≤ f (x - (1 / L) • grad x)) :
-    1 / (2 * L) * ‖grad x‖ ^ 2 ≤ f x - f u := by
-  linarith [hf.descent_step_inv_le hL (mem_univ x) (mem_univ _)]
+  by_cases hxy : x = y
+  · subst hxy
+    simp
+  · have hdx : 0 < ‖x - y‖ := norm_pos_iff.mpr (sub_ne_zero.mpr hxy)
+    have hL0 : 0 ≤ L := by
+      have h1 := hconv x y
+      have h2 := hf x (mem_univ x) y (mem_univ y)
+      have hdy : 0 < ‖y - x‖ ^ 2 := by
+        rw [norm_sub_rev]
+        positivity
+      nlinarith
+    have hpos : ∀ {M : ℝ}, 0 < M → IsLSmoothOn Set.univ M f grad →
+        ‖grad x - grad y‖ ≤ M * ‖x - y‖ := by
+      intro M hM hMsm
+      have hco := hMsm.cocoercive_inner_le hM hconv x y
+      have hcs := real_inner_le_norm (grad x - grad y) (x - y)
+      have hsq : ‖grad x - grad y‖ ^ 2 ≤ (M * ‖x - y‖) * ‖grad x - grad y‖ := by
+        have hmul := mul_le_mul_of_nonneg_left (hco.trans hcs) hM.le
+        rw [← mul_assoc, mul_one_div_cancel hM.ne', one_mul] at hmul
+        linarith
+      rcases (norm_nonneg (grad x - grad y)).eq_or_lt with h0 | hgn
+      · rw [← h0]
+        positivity
+      · nlinarith
+    rcases hL0.eq_or_lt with rfl | hLpos
+    · rw [zero_mul]
+      by_contra hlt
+      push Not at hlt
+      have hε : 0 < ‖grad x - grad y‖ / (2 * ‖x - y‖) := by positivity
+      have hbd := hpos hε (hf.mono_const hε.le)
+      have heq : ‖grad x - grad y‖ / (2 * ‖x - y‖) * ‖x - y‖ = ‖grad x - grad y‖ / 2 := by
+        field_simp
+      linarith
+    · exact hpos hLpos hf
 
 end IsLSmoothOn
 
 /-- **Polyak–Łojasiewicz (PL) inequality for strongly convex functions** ([Nesterov2004, Theorem
-2.1.10]): if `f` satisfies the `μ`-strong convexity first-order bound (`0 < μ`) at `x` against `y`,
-then `f x - f y ≤ 1 / (2 * μ) * ‖grad x‖ ^ 2`. -/
+2.1.10], locator not verified): if `f` satisfies the `μ`-strong convexity first-order bound
+(`0 < μ`) at `x` against `y`, then `f x - f y ≤ 1 / (2 * μ) * ‖grad x‖ ^ 2`. -/
 theorem pl_ineq_of_strongConvex {μ : ℝ} {f : E → ℝ} {grad : E → E} {x y : E}
     (hμ : 0 < μ) (hsc : f x + ⟪grad x, y - x⟫ + μ / 2 * ‖y - x‖ ^ 2 ≤ f y) :
     f x - f y ≤ 1 / (2 * μ) * ‖grad x‖ ^ 2 := by
@@ -427,7 +417,7 @@ theorem gdIterate_convergence_le {L η : ℝ} {f : E → ℝ} {grad : E → E}
   field_simp
 
 /-- **Canonical `O(L ‖x₀ - u‖² / (2 T))` convergence of gradient descent with step size `1 / L`**
-([Nesterov2004, Corollary 2.1.2]): for `0 < L` and `0 < T`,
+([Nesterov2004, Corollary 2.1.2], locator not verified): for `0 < L` and `0 < T`,
 `f (gdIterate grad (1 / L) x₀ T) - f u ≤ L * ‖x₀ - u‖ ^ 2 / (2 * T)`. -/
 theorem gdIterate_convergence_inv_le {L : ℝ} {f : E → ℝ} {grad : E → E}
     (hL : 0 < L) (hf : IsLSmoothOn Set.univ L f grad)
@@ -441,39 +431,50 @@ theorem gdIterate_convergence_inv_le {L : ℝ} {f : E → ℝ} {grad : E → E}
   field_simp
 
 /-- **Linear convergence of gradient descent for `μ`-strongly convex `L`-smooth objectives**:
-with step size `0 < η ≤ 1 / L` (`0 < μ`, `μ * η ≤ 1`), each step contracts the suboptimality gap
-by `1 - μ * η`, giving `f (gdIterate grad η x₀ T) - f u ≤ (1 - μ * η) ^ T * (f x₀ - f u)`. -/
+with `0 ≤ μ`, `0 ≤ η`, and `η * L ≤ 1`, each step contracts the suboptimality gap by `1 - μ * η`,
+giving `f (gdIterate grad η x₀ T) - f u ≤ (1 - μ * η) ^ T * (f x₀ - f u)`. -/
 theorem gdIterate_strongConvex_rate_of_step {μ L η : ℝ} {f : E → ℝ} {grad : E → E}
-    (hμ : 0 < μ) (hη : 0 < η) (hηL : η * L ≤ 1) (hμη : μ * η ≤ 1)
+    (hμ : 0 ≤ μ) (hη : 0 ≤ η) (hηL : η * L ≤ 1)
     (hf : IsLSmoothOn Set.univ L f grad)
     (hsc : ∀ x y : E, f x + ⟪grad x, y - x⟫ + μ / 2 * ‖y - x‖ ^ 2 ≤ f y)
     (x₀ u : E) (T : ℕ) :
     f (gdIterate grad η x₀ T) - f u ≤ (1 - μ * η) ^ T * (f x₀ - f u) := by
-  induction T with
-  | zero => simp
-  | succ t ih =>
-    set x := gdIterate grad η x₀ t
-    have hstep := hf.descent_step_le (mem_univ x) (mem_univ (x - η • grad x))
-    have hcoeff : η / 2 ≤ η * (1 - L * η / 2) := by nlinarith
-    have hdec : f (x - η • grad x) ≤ f x - η / 2 * ‖grad x‖ ^ 2 := by
-      have hmul := mul_le_mul_of_nonneg_right hcoeff (sq_nonneg ‖grad x‖)
-      linarith
-    have hpl := pl_ineq_of_strongConvex hμ (hsc x u)
-    have hpl' : μ * η * (f x - f u) ≤ η / 2 * ‖grad x‖ ^ 2 := by
-      have hmul := mul_le_mul_of_nonneg_left hpl (mul_nonneg hμ.le hη.le)
-      have heq : μ * η * (1 / (2 * μ) * ‖grad x‖ ^ 2) = η / 2 * ‖grad x‖ ^ 2 := by
-        field_simp
-      linarith
-    have hcontr : f (gdIterate grad η x₀ (t + 1)) - f u ≤ (1 - μ * η) * (f x - f u) := by
-      rw [gdIterate_succ]
-      linarith
-    have hstep_ih := mul_le_mul_of_nonneg_left ih (sub_nonneg.mpr hμη)
-    calc f (gdIterate grad η x₀ (t + 1)) - f u
-        ≤ (1 - μ * η) * (f x - f u) := hcontr
-      _ ≤ (1 - μ * η) * ((1 - μ * η) ^ t * (f x₀ - f u)) := hstep_ih
-      _ = (1 - μ * η) ^ (t + 1) * (f x₀ - f u) := by
-          rw [pow_succ']
-          ring
+  by_cases hsub : Subsingleton E
+  · have h1 : gdIterate grad η x₀ T = u := Subsingleton.elim _ _
+    have h2 : x₀ = u := Subsingleton.elim _ _
+    rw [h1, h2, sub_self, mul_zero]
+  · have : Nontrivial E := not_subsingleton_iff_nontrivial.mp hsub
+    obtain ⟨a, b, hab⟩ := exists_pair_ne E
+    have hμL : μ ≤ L := mu_le_L_of_strongConvex_isLSmooth (mem_univ a) (mem_univ b) hab (hsc a b) hf
+    have hμη : μ * η ≤ 1 := by nlinarith
+    induction T with
+    | zero => simp
+    | succ t ih =>
+      set x := gdIterate grad η x₀ t
+      have hstep := hf.descent_step_le (mem_univ x) (mem_univ (x - η • grad x))
+      have hcoeff : η / 2 ≤ η * (1 - L * η / 2) := by nlinarith
+      have hdec : f (x - η • grad x) ≤ f x - η / 2 * ‖grad x‖ ^ 2 := by
+        have hmul := mul_le_mul_of_nonneg_right hcoeff (sq_nonneg ‖grad x‖)
+        linarith
+      have hpl' : μ * η * (f x - f u) ≤ η / 2 * ‖grad x‖ ^ 2 := by
+        rcases hμ.eq_or_lt with rfl | hμ_pos
+        · simp only [zero_mul]
+          positivity
+        · have hpl := pl_ineq_of_strongConvex hμ_pos (hsc x u)
+          have hmul := mul_le_mul_of_nonneg_left hpl (mul_nonneg hμ_pos.le hη)
+          have heq : μ * η * (1 / (2 * μ) * ‖grad x‖ ^ 2) = η / 2 * ‖grad x‖ ^ 2 := by
+            field_simp
+          linarith
+      have hcontr : f (gdIterate grad η x₀ (t + 1)) - f u ≤ (1 - μ * η) * (f x - f u) := by
+        rw [gdIterate_succ]
+        linarith
+      have hstep_ih := mul_le_mul_of_nonneg_left ih (sub_nonneg.mpr hμη)
+      calc f (gdIterate grad η x₀ (t + 1)) - f u
+          ≤ (1 - μ * η) * (f x - f u) := hcontr
+        _ ≤ (1 - μ * η) * ((1 - μ * η) ^ t * (f x₀ - f u)) := hstep_ih
+        _ = (1 - μ * η) ^ (t + 1) * (f x₀ - f u) := by
+            rw [pow_succ']
+            ring
 
 /-- **Canonical `(1 - μ / L) ^ T` linear convergence of gradient descent** with step size `1 / L`
 for `μ`-strongly convex `L`-smooth objectives (`0 < μ ≤ L`). -/
@@ -483,11 +484,8 @@ theorem gdIterate_strongConvex_linear_rate {μ L : ℝ} {f : E → ℝ} {grad : 
     (x₀ u : E) (T : ℕ) :
     f (gdIterate grad (1 / L) x₀ T) - f u ≤ (1 - μ / L) ^ T * (f x₀ - f u) := by
   have hL : 0 < L := hμ.trans_le hμL
-  have h := gdIterate_strongConvex_rate_of_step hμ (one_div_pos.mpr hL)
-    (by rw [one_div_mul_cancel hL.ne'])
-    (by
-      rw [mul_one_div]
-      exact (div_le_one hL).mpr hμL) hf hsc x₀ u T
+  have h := gdIterate_strongConvex_rate_of_step hμ.le (one_div_pos.mpr hL).le
+    (by rw [one_div_mul_cancel hL.ne']) hf hsc x₀ u T
   simpa only [mul_one_div] using h
 
 end Cslib.Algorithms.Optimization.FirstOrder
