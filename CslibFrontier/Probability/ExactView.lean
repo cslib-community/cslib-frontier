@@ -114,8 +114,7 @@ theorem ExactA.resample [Nonempty MA] [Nonempty PA] [Nonempty PB] {LA : Lens MA 
 omit [Fintype Ω₁] [Fintype R] in
 /-- The last step: with both masks rebuilt from a uniform coordinate and a uniform rest, the view
 has its fresh law. -/
-theorem sameLaw_rebuild [Nonempty K]
-    (LA : Lens MA K) (LB : Lens MB K) (V : MA → PA → MB → PB → γ) :
+theorem sameLaw_rebuild (LA : Lens MA K) (LB : Lens MB K) (V : MA → PA → MB → PB → γ) :
     SameLaw (fun w : ((K × K) × MB) × (MA × (PA × PB)) =>
         V (LA.set w.2.1 w.1.1.1) w.2.2.1 (LB.set w.1.2 w.1.1.2) w.2.2.2)
       (fun v : MA × PA × MB × PB => V v.1 v.2.1 v.2.2.1 v.2.2.2) := by
