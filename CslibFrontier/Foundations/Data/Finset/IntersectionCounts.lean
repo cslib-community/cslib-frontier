@@ -12,7 +12,6 @@ public import Mathlib.Data.Finset.Card
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Finset.Powerset
-import Mathlib.Data.Fintype.Pi
 
 /-!
 # Recovering subsets from intersection counts
