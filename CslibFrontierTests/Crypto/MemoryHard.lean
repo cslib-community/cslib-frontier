@@ -102,6 +102,22 @@ example : ¬ ParallelPebbleStep (completeDAG 4) {1, 2} {3} := by decide
 
 example : ¬ ParallelPebbleStep (completeDAG 4) ∅ {1} := by decide
 
+/-- A 1-vertex self-loop digraph is infeasible for `{()}`, returning `⊤` rather than junk `0`. -/
+private def selfLoop : Digraph Unit where
+  Adj _ _ := True
+
+example : graphCMC selfLoop {()} = ⊤ := by
+  rw [graphCMC_eq_top_iff]
+  rintro P ⟨hvalid, hfin⟩
+  have hnever : ∀ k ≤ P.length, () ∉ pebbleConfig P k := fun k => by
+    induction k with
+    | zero => intro _; exact Finset.notMem_empty ()
+    | succ k ih =>
+      intro hk hmem
+      have hnot := ih (by omega)
+      exact hnot ((hvalid k (by omega)).pred_mem_of_notMem hmem hnot trivial)
+  exact hnever P.length le_rfl (hfin (Finset.mem_singleton_self ()))
+
 /-! ### Concrete `pROM` parameter regime with error bound strictly below `1` -/
 
 /-- Joint satisfiability and nontrivial concrete regime on `K_4^→`: with `w = 32`, `q = 8`,
@@ -177,30 +193,17 @@ example : Pr[evalGame (completeOrderedDAG 4) {Fin.last 3} 32 lowStateAdversary] 
 
 -- Randomized adversary concrete regime bound with 4-bit private coins (`Fin 16`).
 example (A : RandomizedParallelROAdversary (completeOrderedDAG 4) {Fin.last 3} 32 (Fin 16))
-    (hR : ∀ c, (A.fix c).rounds ≤ 4)
-    (hS : ∀ c, (A.fix c).cumulativeState ≤ 33)
-    (hq : ∀ c, (A.fix c).IsQueryBounded 8) :
+    (hR : ∀ u, (A.fix u).rounds ≤ 4)
+    (hS : ∀ u, (A.fix u).cumulativeState ≤ 33)
+    (hq : ∀ u, (A.fix u).IsQueryBounded 8) :
     Pr[randomizedEvalGame (completeOrderedDAG 4) {Fin.last 3} 32 A] < 1 / 500 := by
-  have hcmc : 6 ≤ graphCMC (completeOrderedDAG 4).toDigraph {Fin.last 3} := by
+  have hcmc : ((6 : ℕ) : ℕ∞) ≤ graphCMC (completeOrderedDAG 4).toDigraph {Fin.last 3} := by
     rw [completeOrderedDAG_toDigraph]
     have hdr : IsDepthRobust (completeDAG 4) 1 3 := isDepthRobust_completeDAG (by decide)
-    simpa using graphCMC_ge_of_depthRobust (wellFounded_completeDAG 4) hdr
-      (reachesTarget_completeDAG_last 3)
-  have hst : 33 < 11 * graphCMC (completeOrderedDAG 4).toDigraph {Fin.last 3} := by omega
-  have hle := randomized_prom_evalGame_prob_le A hR hS hq
+    simpa using graphCMC_ge_of_depthRobust hdr (reachesTarget_completeDAG_last 3)
+  have hle := randomized_prom_evalGame_prob_le A hcmc hR hS hq
     (by decide : Fintype.card (Fin 4) * (8 + 1) ^ 2 ≤ 2 ^ 10)
-    (by decide : 11 + 11 + 10 ≤ 32) (by decide) hst
-  have hden :
-      ((11 * 6 - 33 : ℕ) : ℝ) * (2 : ℝ) ^ 11 ≤
-        ((11 * graphCMC (completeOrderedDAG 4).toDigraph {Fin.last 3} - 33 : ℕ) : ℝ) *
-          (2 : ℝ) ^ 11 := by
-    gcongr
-  have hstep :
-      (2 * 4 * 11 : ℝ) /
-          (((11 * graphCMC (completeOrderedDAG 4).toDigraph {Fin.last 3} - 33 : ℕ) : ℝ) *
-            (2 : ℝ) ^ 11) ≤
-        (2 * 4 * 11 : ℝ) / (((11 * 6 - 33 : ℕ) : ℝ) * (2 : ℝ) ^ 11) :=
-    div_le_div_of_nonneg_left (by positivity) (by norm_num) hden
+    (by decide : 11 + 11 + 10 ≤ 32) (by decide) (by decide : 33 < 11 * 6)
   have hcard : Fintype.card (Fin 4) = 4 := Fintype.card_fin 4
   have hbound :
       (2 * 4 * 11 : ℝ) / (((11 * 6 - 33 : ℕ) : ℝ) * (2 : ℝ) ^ 11) +

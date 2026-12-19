@@ -30,9 +30,9 @@ all carry pebbles in `C`.
 A parallel pebbling sequence `P : ParallelPebbleSeq V` is a list of post-round configurations
 `[P₁, …, Pₜ]` starting from the empty configuration `P₀ = ∅`. Its **cumulative memory
 complexity** (CMC) is `pebblingCMC P = ∑ i, |Pᵢ|`, and the cumulative memory complexity of a
-target set `T` on `G` is the minimum CMC over all valid parallel pebblings ending with `T ⊆ Pₜ`
-(`graphCMCENat` in `ℕ∞` for arbitrary digraphs, and `graphCMC` in `ℕ` with proved attainment on
-every finite DAG).
+target set `T` on `G` is `graphCMC G T : ℕ∞`, the infimum of `pebblingCMC P` over all valid
+parallel pebblings ending with `T ⊆ Pₜ` (returning `⊤` on infeasible or cyclic digraphs, and
+proved finite and attained on every finite acyclic DAG).
 
 ## Main definitions
 
@@ -44,9 +44,10 @@ every finite DAG).
 * `Cslib.Crypto.MemoryHard.ValidParallelPebbling`: a valid parallel pebbling ending with `T`.
 * `Cslib.Crypto.MemoryHard.VisitsTargets`: a valid parallel pebbling that pebbles every target in
   `T` at some round.
-* `Cslib.Crypto.MemoryHard.pebblingCMC`, `Cslib.Crypto.MemoryHard.graphCMCENat`,
-  `Cslib.Crypto.MemoryHard.graphCMC`: cumulative memory complexity of a pebbling and of a DAG.
-* `Cslib.Crypto.MemoryHard.IsDirectedPath`: a directed path of `d` vertices in `G`.
+* `Cslib.Crypto.MemoryHard.pebblingCMC`, `Cslib.Crypto.MemoryHard.graphCMC`: cumulative memory
+  complexity of a pebbling and of a digraph (in `ℕ∞`).
+* `Cslib.Crypto.MemoryHard.IsDirectedPath`: a directed walk of `d` vertices in `G` (simple on
+  acyclic digraphs).
 * `Cslib.Crypto.MemoryHard.starDigraph`: the directed star graph on `Fin (n + 1)`.
 
 ## Main results
@@ -59,7 +60,7 @@ every finite DAG).
   pebbling serializes into sequential black pebbling moves.
 * `Cslib.Crypto.MemoryHard.exists_validParallelPebbling_of_wellFounded`: every finite acyclic DAG
   admits a valid parallel pebbling of any target set `T` in at most `|V|` rounds and CMC at most
-  `|V|²`, so `graphCMC` is well-defined and attained.
+  `|V|²`, so `graphCMC` is finite and attained.
 * `Cslib.Crypto.MemoryHard.path_delay_le`: pebbling the end of an unpebbled directed path of `d`
   vertices takes at least `d` rounds.
 * `Cslib.Crypto.MemoryHard.graphCMC_pathDigraph`: exact CMC `n + 1` for pebbling `{n}` on
@@ -523,75 +524,48 @@ theorem exists_validParallelPebbling_of_wellFounded [Fintype V] {G : Digraph V}
 
 /-- The cumulative memory complexity of target set `T` on `G` in `ℕ∞`: the infimum of
 `pebblingCMC P` over all valid parallel pebblings ending with `T` pebbled, and `⊤` when no valid
-pebbling exists. -/
-noncomputable def graphCMCENat (G : Digraph V) (T : Finset V) : ℕ∞ :=
+pebbling exists (for example on a cyclic digraph). On every finite acyclic digraph,
+`exists_validParallelPebbling_of_wellFounded` guarantees finiteness and attainment. -/
+noncomputable def graphCMC (G : Digraph V) (T : Finset V) : ℕ∞ :=
   ⨅ P : {P : ParallelPebbleSeq V // ValidParallelPebbling G T P}, (pebblingCMC P.val : ℕ∞)
-
-/-- The cumulative memory complexity of target set `T` on `G` in `ℕ`: the least `c` achieved by a
-valid parallel pebbling of `T` (well-defined and attained whenever a valid pebbling exists, in
-particular on every finite DAG by `exists_validParallelPebbling_of_wellFounded`). -/
-noncomputable def graphCMC (G : Digraph V) (T : Finset V) : ℕ :=
-  sInf {c : ℕ | ∃ P : ParallelPebbleSeq V, ValidParallelPebbling G T P ∧ pebblingCMC P ≤ c}
-
-/-- Any valid parallel pebbling upper-bounds `graphCMCENat`. -/
-theorem graphCMCENat_le {G : Digraph V} {T : Finset V} {P : ParallelPebbleSeq V}
-    (h : ValidParallelPebbling G T P) : graphCMCENat G T ≤ pebblingCMC P :=
-  ENat.iInf_subtype_natCast_le (d := pebblingCMC) h
-
-/-- Lower bounds on `graphCMCENat` are equivalent to lower bounds on all valid pebblings. -/
-theorem le_graphCMCENat_iff {G : Digraph V} {T : Finset V} {k : ℕ∞} :
-    k ≤ graphCMCENat G T ↔ ∀ P, ValidParallelPebbling G T P → k ≤ pebblingCMC P :=
-  ENat.le_iInf_subtype_natCast_iff (d := pebblingCMC)
 
 /-- Any valid parallel pebbling upper-bounds `graphCMC`. -/
 theorem graphCMC_le {G : Digraph V} {T : Finset V} {P : ParallelPebbleSeq V}
     (h : ValidParallelPebbling G T P) : graphCMC G T ≤ pebblingCMC P :=
-  Nat.sInf_le_of_le (c := pebblingCMC) h
+  ENat.iInf_subtype_natCast_le (d := pebblingCMC) h
+
+/-- Lower bounds on `graphCMC` are equivalent to lower bounds on all valid parallel pebblings. -/
+theorem le_graphCMC_iff {G : Digraph V} {T : Finset V} {k : ℕ∞} :
+    k ≤ graphCMC G T ↔ ∀ P, ValidParallelPebbling G T P → k ≤ pebblingCMC P :=
+  ENat.le_iInf_subtype_natCast_iff (d := pebblingCMC)
+
+/-- `graphCMC G T = ⊤` exactly when no valid parallel pebbling of `T` exists. -/
+theorem graphCMC_eq_top_iff {G : Digraph V} {T : Finset V} :
+    graphCMC G T = ⊤ ↔ ∀ P, ¬ ValidParallelPebbling G T P := by
+  rw [← not_iff_not]
+  simpa only [graphCMC, not_forall, not_not] using
+    (ENat.iInf_subtype_natCast_ne_top_iff (P := ValidParallelPebbling G T) (d := pebblingCMC))
 
 /-- Whenever a valid parallel pebbling of `T` exists, some valid parallel pebbling attains
 `graphCMC G T`. -/
 theorem exists_validParallelPebbling_eq_graphCMC {G : Digraph V} {T : Finset V}
     (hex : ∃ P, ValidParallelPebbling G T P) :
-    ∃ P, ValidParallelPebbling G T P ∧ pebblingCMC P = graphCMC G T :=
-  Nat.exists_eq_sInf_of_exists pebblingCMC hex
-
-/-- Whenever a valid parallel pebbling of `T` exists, `graphCMCENat G T = graphCMC G T`. -/
-theorem graphCMCENat_eq_natCast_graphCMC {G : Digraph V} {T : Finset V}
-    (hex : ∃ P, ValidParallelPebbling G T P) :
-    graphCMCENat G T = graphCMC G T := by
-  obtain ⟨P, hP, hmin⟩ := exists_validParallelPebbling_eq_graphCMC hex
-  refine le_antisymm (hmin ▸ graphCMCENat_le hP) ?_
-  rw [le_graphCMCENat_iff]
-  intro Q hQ
-  exact ENat.natCast_le_natCast.mpr (graphCMC_le hQ)
-
-/-- Whenever a valid parallel pebbling of `T` exists, lower bounds on `graphCMC G T` are equivalent
-to lower bounds on every valid parallel pebbling of `T`. -/
-theorem le_graphCMC_iff_of_exists {G : Digraph V} {T : Finset V}
-    (hex : ∃ P, ValidParallelPebbling G T P) {k : ℕ} :
-    k ≤ graphCMC G T ↔ ∀ P, ValidParallelPebbling G T P → k ≤ pebblingCMC P :=
-  Nat.le_sInf_iff_of_exists (exists_validParallelPebbling_eq_graphCMC hex)
-
-/-- On a finite DAG, lower bounds on every valid parallel pebbling of `T` give lower bounds on
-`graphCMC G T`. -/
-theorem le_graphCMC_of_wellFounded [Finite V] {G : Digraph V} (hG : WellFounded G.Adj)
-    {T : Finset V} {k : ℕ} (h : ∀ P, ValidParallelPebbling G T P → k ≤ pebblingCMC P) :
-    k ≤ graphCMC G T := by
-  have : Fintype V := Fintype.ofFinite V
-  obtain ⟨P₀, hP₀, -, -⟩ := exists_validParallelPebbling_of_wellFounded hG T
-  exact (le_graphCMC_iff_of_exists ⟨P₀, hP₀⟩).mpr h
+    ∃ P, ValidParallelPebbling G T P ∧ (pebblingCMC P : ℕ∞) = graphCMC G T :=
+  ENat.exists_eq_iInf_subtype_natCast (d := pebblingCMC) hex
 
 /-- Exact `graphCMC` characterization from matching upper and lower bounds. -/
 theorem graphCMC_eq {G : Digraph V} {T : Finset V} {c : ℕ} {P : ParallelPebbleSeq V}
     (hP : ValidParallelPebbling G T P) (hPc : pebblingCMC P ≤ c)
     (hle : ∀ Q, ValidParallelPebbling G T Q → c ≤ pebblingCMC Q) :
     graphCMC G T = c :=
-  le_antisymm ((graphCMC_le hP).trans hPc) ((le_graphCMC_iff_of_exists ⟨P, hP⟩).mpr hle)
+  le_antisymm ((graphCMC_le hP).trans (ENat.natCast_le_natCast.mpr hPc))
+    (le_graphCMC_iff.mpr fun Q hQ => ENat.natCast_le_natCast.mpr (hle Q hQ))
 
 /-- Pebbling the empty target set has cumulative memory complexity `0`. -/
 @[simp] theorem graphCMC_empty (G : Digraph V) : graphCMC G ∅ = 0 :=
-  Nat.eq_zero_of_le_zero
-    (graphCMC_le (P := []) ⟨isValidParallelPebbling_nil G, Finset.empty_subset _⟩)
+  le_antisymm
+    (by simpa using graphCMC_le (P := []) ⟨isValidParallelPebbling_nil G, Finset.empty_subset _⟩)
+    bot_le
 
 end Sequences
 
@@ -601,7 +575,9 @@ section DirectedPaths
 
 variable {V : Type*}
 
-/-- A directed path of `d` vertices (`d - 1` edges) in `G`: `p 0 → p 1 → ⋯ → p (d - 1)`. -/
+/-- A directed walk of `d` vertices (`d - 1` edges) in `G`: `p 0 → p 1 → ⋯ → p (d - 1)`. On
+arbitrary digraphs vertices may repeat; on acyclic (well-founded) digraphs every such walk is a
+simple directed path (`IsDirectedPath.injective_of_wellFounded`). -/
 @[expose] def IsDirectedPath (G : Digraph V) {d : ℕ} (p : Fin d → V) : Prop :=
   ∀ (i : ℕ) (hi : i + 1 < d), G.Adj (p ⟨i, by omega⟩) (p ⟨i + 1, hi⟩)
 
@@ -742,7 +718,7 @@ private theorem validParallelPebbling_pathPebbling (n : ℕ) :
 
 /-- On `Cslib.Pebbling.pathDigraph`, the exact cumulative memory complexity of pebbling `{n}` is
 `n + 1`. -/
-theorem graphCMC_pathDigraph (n : ℕ) : graphCMC pathDigraph {n} = n + 1 := by
+theorem graphCMC_pathDigraph (n : ℕ) : graphCMC pathDigraph {n} = ((n + 1 : ℕ) : ℕ∞) := by
   have hcmc : pebblingCMC (pathPebbling n) ≤ n + 1 := by
     simp [pebblingCMC, pathPebbling, Function.comp_def]
   refine graphCMC_eq (validParallelPebbling_pathPebbling n) hcmc fun Q hQ => ?_
@@ -787,7 +763,7 @@ theorem wellFounded_starDigraph (n : ℕ) : WellFounded (starDigraph n).Adj :=
 /-- On `starDigraph n` (`n ≥ 1`), pebbling all `n` leaf sinks has exact linear CMC `n + 1`:
 pebble `{0}` in round 1 and all `n` leaves simultaneously in round 2. -/
 theorem graphCMC_starDigraph {n : ℕ} (hn : 1 ≤ n) :
-    graphCMC (starDigraph n) (Finset.univ.erase (0 : Fin (n + 1))) = n + 1 := by
+    graphCMC (starDigraph n) (Finset.univ.erase (0 : Fin (n + 1))) = ((n + 1 : ℕ) : ℕ∞) := by
   let leaves : Finset (Fin (n + 1)) := Finset.univ.erase 0
   have hleaves_card : leaves.card = n := by
     simp [leaves]

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Primitives.MemoryHard.Pebbling
 import CslibFrontier.Foundations.Data.Nat.LeastGreatest
+import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Sort
@@ -45,8 +46,6 @@ fail depth-robustness at `d ≥ 2` and have linear CMC.
 * `Cslib.Crypto.MemoryHard.IsSink`, `Cslib.Crypto.MemoryHard.sinks`: sink vertices of a digraph.
 * `Cslib.Crypto.MemoryHard.ReachesTarget`: every vertex has a directed path to some target in `T`.
 * `Cslib.Crypto.MemoryHard.completeDAG`: the complete DAG (transitive tournament) on `Fin n`.
-* `Cslib.Crypto.MemoryHard.completeDAGPebbling`: explicit optimal-order parallel pebbling of
-  `completeDAG (n + 1)`.
 
 ## Main results
 
@@ -87,7 +86,8 @@ section DepthRobust
 variable {V : Type*}
 
 /-- A digraph `G` is `(e, d)`-depth-robust if removing any subset `S` of at most `e` vertices
-leaves a directed path of `d` vertices (`d - 1` edges) disjoint from `S`. -/
+leaves a `d`-vertex directed walk (`IsDirectedPath`, which is a simple directed path on acyclic
+digraphs) disjoint from `S`. -/
 @[expose] def IsDepthRobust (G : Digraph V) (e d : ℕ) : Prop :=
   ∀ S : Finset V, S.card ≤ e → ∃ p : Fin d → V, IsDirectedPath G p ∧ ∀ i : Fin d, p i ∉ S
 
@@ -278,21 +278,21 @@ theorem pebblingCMC_ge_of_depthRobust {G : Digraph V} {T : Finset V} {e d : ℕ}
   obtain ⟨hdelay, -⟩ := path_delay_le hP.1 (by omega) p hp hat ht2 hnot_a hmem_t
   omega
 
-/-- **Alwen–Blocki Depth-Robustness → `graphCMC` Lower Bound**: on a finite acyclic `(e, d)`-depth-
-robust DAG `G`, pebbling any target set `T` reachable from all vertices requires
-`graphCMC G T ≥ (e + 1) * d`. -/
-theorem graphCMC_ge_of_depthRobust [Finite V] {G : Digraph V} (hG : WellFounded G.Adj)
-    {T : Finset V} {e d : ℕ} (hdr : IsDepthRobust G e d) (hreach : ReachesTarget G T) :
-    (e + 1) * d ≤ graphCMC G T :=
-  le_graphCMC_of_wellFounded hG fun _ hP =>
-    pebblingCMC_ge_of_depthRobust hdr hreach hP.visitsTargets
+/-- **Alwen–Blocki Depth-Robustness → `graphCMC` Lower Bound**: on any `(e, d)`-depth-robust
+digraph `G`, pebbling a target set `T` reachable from all vertices requires
+`graphCMC G T ≥ ((e + 1) * d : ℕ)` in `ℕ∞`. -/
+theorem graphCMC_ge_of_depthRobust {G : Digraph V} {T : Finset V} {e d : ℕ}
+    (hdr : IsDepthRobust G e d) (hreach : ReachesTarget G T) :
+    (((e + 1) * d : ℕ) : ℕ∞) ≤ graphCMC G T :=
+  le_graphCMC_iff.mpr fun _ hP =>
+    ENat.natCast_le_natCast.mpr (pebblingCMC_ge_of_depthRobust hdr hreach hP.visitsTargets)
 
 /-- On any finite acyclic `(e, d)`-depth-robust DAG `G`, pebbling all sinks of `G` requires
-`graphCMC G (sinks G) ≥ (e + 1) * d`. -/
+`graphCMC G (sinks G) ≥ ((e + 1) * d : ℕ)` in `ℕ∞`. -/
 theorem graphCMC_sinks_ge_of_depthRobust [Fintype V] {G : Digraph V} [DecidableRel G.Adj]
     (hG : WellFounded G.Adj) {e d : ℕ} (hdr : IsDepthRobust G e d) :
-    (e + 1) * d ≤ graphCMC G (sinks G) :=
-  graphCMC_ge_of_depthRobust hG hdr (reachesTarget_sinks_of_wellFounded hG)
+    (((e + 1) * d : ℕ) : ℕ∞) ≤ graphCMC G (sinks G) :=
+  graphCMC_ge_of_depthRobust hdr (reachesTarget_sinks_of_wellFounded hG)
 
 end CMCLowerBound
 
@@ -351,139 +351,97 @@ theorem isDepthRobust_completeDAG {n e d : ℕ} (h : e + d ≤ n) :
     exact (Finset.mem_sdiff.mp hmem).2
 
 /-- Explicit quadratic CMC lower bound on `completeDAG (n + 1)`:
-`(n + 1) ^ 2 / 4 ≤ graphCMC (completeDAG (n + 1)) {Fin.last n}`. -/
+`((n + 1) ^ 2 / 4 : ℕ) ≤ graphCMC (completeDAG (n + 1)) {Fin.last n}`. -/
 theorem graphCMC_completeDAG_ge_sq_div_four (n : ℕ) :
-    (n + 1) ^ 2 / 4 ≤ graphCMC (completeDAG (n + 1)) {Fin.last n} := by
+    (((n + 1) ^ 2 / 4 : ℕ) : ℕ∞) ≤ graphCMC (completeDAG (n + 1)) {Fin.last n} := by
   have hsharp :
-      ((n + 1) / 2 + 1) * ((n + 1) - (n + 1) / 2) ≤
+      ((((n + 1) / 2 + 1) * ((n + 1) - (n + 1) / 2) : ℕ) : ℕ∞) ≤
         graphCMC (completeDAG (n + 1)) {Fin.last n} :=
-    graphCMC_ge_of_depthRobust (wellFounded_completeDAG (n + 1))
+    graphCMC_ge_of_depthRobust
       (isDepthRobust_completeDAG (by omega)) (reachesTarget_completeDAG_last n)
-  refine le_trans ?_ hsharp
+  refine le_trans (ENat.natCast_le_natCast.mpr ?_) hsharp
   set m := n + 1
   set k := m / 2
   have hq : m = 2 * k + m % 2 := (Nat.div_add_mod m 2).symm
-  have hmod : m % 2 = 0 ∨ m % 2 = 1 := Nat.mod_two_eq_zero_or_one m
-  rcases hmod with h0 | h1
+  rcases Nat.mod_two_eq_zero_or_one m with h0 | h1
   · have hm : m = 2 * k := by omega
     have hhalf : m - k = k := by omega
-    rw [hhalf, sq, hm]
-    have h4 : 2 * k * (2 * k) = 4 * (k * k) := by ring
-    rw [h4, Nat.mul_div_cancel_left _ (by omega)]
+    rw [hhalf, sq, hm, show 2 * k * (2 * k) = 4 * (k * k) by ring,
+      Nat.mul_div_cancel_left _ (by omega)]
     exact Nat.mul_le_mul_right _ (Nat.le_succ _)
   · have hm : m = 2 * k + 1 := by omega
     have hhalf : m - k = k + 1 := by omega
-    rw [hhalf, sq, hm]
-    have h4 : (2 * k + 1) * (2 * k + 1) = 4 * ((k + 1) * k) + 1 := by ring
-    rw [h4]
-    have hdiv : (4 * ((k + 1) * k) + 1) / 4 = (k + 1) * k := by omega
-    rw [hdiv]
+    rw [hhalf, sq, hm, show (2 * k + 1) * (2 * k + 1) = 4 * ((k + 1) * k) + 1 by ring,
+      show (4 * ((k + 1) * k) + 1) / 4 = (k + 1) * k by omega]
     exact Nat.mul_le_mul_left _ (Nat.le_succ _)
 
 /-- Standard parallel pebbling of `completeDAG (n + 1)`: accumulate `{0}`, `{0, 1}`, …,
 `{0, …, n - 1}`, then place `{Fin.last n}` and drop the predecessors. -/
-@[expose] def completeDAGPebbling (n : ℕ) : ParallelPebbleSeq (Fin (n + 1)) :=
-  ((List.range n).map fun k => Finset.univ.filter fun v : Fin (n + 1) => v.val ≤ k) ++
-    [{Fin.last n}]
+private def completeDAGPebbling (n : ℕ) : ParallelPebbleSeq (Fin (n + 1)) :=
+  ((List.finRange n).map fun k => Finset.Iic k.castSucc) ++ [{Fin.last n}]
 
 /-- `completeDAGPebbling n` is a valid parallel pebbling of `{Fin.last n}` on
 `completeDAG (n + 1)`. -/
-theorem validParallelPebbling_completeDAGPebbling (n : ℕ) :
+private theorem validParallelPebbling_completeDAGPebbling (n : ℕ) :
     ValidParallelPebbling (completeDAG (n + 1)) {Fin.last n} (completeDAGPebbling n) := by
   let prefixSeq : ParallelPebbleSeq (Fin (n + 1)) :=
-    (List.range n).map fun k => Finset.univ.filter fun v : Fin (n + 1) => v.val ≤ k
+    (List.finRange n).map fun k => Finset.Iic k.castSucc
+  have hget : ∀ t (ht : t < n),
+      pebbleConfig prefixSeq (t + 1) = Finset.Iic (⟨t, by omega⟩ : Fin (n + 1)) := fun t ht => by
+    rw [pebbleConfig_succ_eq_getElem _ (by simp [prefixSeq, ht])]
+    simp [prefixSeq, Fin.castSucc]
   have hpref : IsValidParallelPebbling (completeDAG (n + 1)) prefixSeq := by
     intro t ht
-    rw [List.length_map, List.length_range] at ht
-    rw [pebbleConfig_succ_eq_getElem _ (by simp [prefixSeq]; omega)]
+    rw [List.length_map, List.length_finRange] at ht
+    rw [hget t ht]
     intro v hv
-    simp only [prefixSeq, List.getElem_map, List.getElem_range, Finset.mem_filter,
-      Finset.mem_univ, true_and] at hv
+    simp only [Finset.mem_Iic, Fin.le_def] at hv
+    right
+    intro u hu
+    rw [completeDAG_adj, Fin.lt_def] at hu
     cases t with
-    | zero =>
-      right
-      intro u hu
-      rw [completeDAG_adj, Fin.lt_def] at hu
-      omega
+    | zero => omega
     | succ k =>
-      right
-      intro u hu
-      rw [pebbleConfig_succ_eq_getElem _ (by simp [prefixSeq]; omega)]
-      simp only [prefixSeq, List.getElem_map, List.getElem_range, Finset.mem_filter,
-        Finset.mem_univ, true_and]
-      rw [completeDAG_adj, Fin.lt_def] at hu
+      rw [hget k (by omega)]
+      simp only [Finset.mem_Iic, Fin.le_def]
       omega
   have hlast : ParallelPebbleStep (completeDAG (n + 1)) (finalConfig prefixSeq) {Fin.last n} := by
     intro v hv
     rcases Finset.mem_singleton.mp hv with rfl
     right
     intro u hu
-    rw [completeDAG_adj, Fin.lt_def] at hu
-    simp only [Fin.val_last] at hu
+    rw [completeDAG_adj, Fin.lt_def, Fin.val_last] at hu
     cases n with
     | zero => omega
     | succ m =>
-      rw [finalConfig]
-      simp only [prefixSeq, List.length_map, List.length_range]
-      rw [pebbleConfig_succ_eq_getElem _ (by simp)]
-      simp only [List.getElem_map, List.getElem_range, Finset.mem_filter,
-        Finset.mem_univ, true_and]
+      rw [finalConfig, show prefixSeq.length = m + 1 by simp [prefixSeq], hget m (by omega)]
+      simp only [Finset.mem_Iic, Fin.le_def]
       omega
   exact ⟨hpref.concat hlast, by simp [completeDAGPebbling, finalConfig]⟩
 
 /-- The cumulative memory complexity of `completeDAGPebbling n` is `n * (n + 1) / 2 + 1`. -/
-theorem pebblingCMC_completeDAGPebbling (n : ℕ) :
+private theorem pebblingCMC_completeDAGPebbling (n : ℕ) :
     pebblingCMC (completeDAGPebbling n) = n * (n + 1) / 2 + 1 := by
-  let prefixSeq : ParallelPebbleSeq (Fin (n + 1)) :=
-    (List.range n).map fun k => Finset.univ.filter fun v : Fin (n + 1) => v.val ≤ k
-  have hcard : ∀ k < n,
-      (Finset.univ.filter fun v : Fin (n + 1) => v.val ≤ k).card = k + 1 := by
-    intro k hk
-    have hbij : (Finset.univ.filter fun v : Fin (n + 1) => v.val ≤ k).card =
-        (Finset.range (k + 1)).card := by
-      refine Finset.card_nbij Fin.val ?_ ?_ ?_
-      · intro v hv
-        simp only [Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and] at hv
-        exact Finset.mem_coe.mpr (Finset.mem_range.mpr (by omega))
-      · intro v₁ _ v₂ _ h
-        exact Fin.ext h
-      · intro m hm
-        have hlt : m < k + 1 := Finset.mem_range.mp (Finset.mem_coe.mp hm)
-        refine ⟨⟨m, by omega⟩, ?_, rfl⟩
-        simp only [Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and]
-        omega
-    rw [hbij, Finset.card_range]
-  have hpref_cmc : pebblingCMC prefixSeq = n * (n + 1) / 2 := by
-    rw [pebblingCMC_eq_sum_fin]
-    have hlen : prefixSeq.length = n := by simp [prefixSeq]
-    calc ∑ i : Fin prefixSeq.length, (prefixSeq[i]).card
-        = ∑ k ∈ Finset.range n, (k + 1) := by
-          refine Finset.sum_nbij (fun i : Fin prefixSeq.length => i.val) ?_ ?_ ?_ ?_
-          · intro i _
-            exact Finset.mem_range.mpr (by omega)
-          · intro i _ j _ hij
-            exact Fin.ext hij
-          · intro k hk
-            have hkn : k < n := Finset.mem_range.mp hk
-            exact ⟨⟨k, by omega⟩, Finset.mem_univ _, rfl⟩
-          · intro i _
-            have hilt : i.val < n := by omega
-            change (prefixSeq[i.val]).card = i.val + 1
-            simp only [prefixSeq, List.getElem_map, List.getElem_range]
-            exact hcard i.val hilt
-      _ = ∑ k ∈ Finset.range (n + 1), k := by
-          rw [Finset.sum_range_succ', add_zero]
-      _ = n * (n + 1) / 2 := by
-          rw [Finset.sum_range_id, Nat.add_sub_cancel, Nat.mul_comm]
-  rw [completeDAGPebbling, pebblingCMC_append, hpref_cmc]
-  simp
+  rw [completeDAGPebbling, pebblingCMC_append]
+  have hpref : pebblingCMC ((List.finRange n).map fun k : Fin n => Finset.Iic k.castSucc) =
+      n * (n + 1) / 2 := by
+    calc pebblingCMC ((List.finRange n).map fun k : Fin n => Finset.Iic k.castSucc)
+        = ∑ k : Fin n, (Finset.Iic k.castSucc).card := by
+            simp only [pebblingCMC, List.map_map, Function.comp_def]
+            exact (Fin.sum_univ_def _).symm
+      _ = ∑ k ∈ Finset.range n, (k + 1) := by
+            simp only [Fin.card_Iic, Fin.val_castSucc]
+            exact Fin.sum_univ_eq_sum_range (fun k => k + 1) n
+      _ = ∑ k ∈ Finset.range (n + 1), k := by rw [Finset.sum_range_succ', add_zero]
+      _ = n * (n + 1) / 2 := by rw [Finset.sum_range_id, Nat.add_sub_cancel, Nat.mul_comm]
+  simp [hpref]
 
 /-- Matching quadratic upper bound
-`graphCMC (completeDAG (n + 1)) {Fin.last n} ≤ n * (n + 1) / 2 + 1`. -/
+`graphCMC (completeDAG (n + 1)) {Fin.last n} ≤ (n * (n + 1) / 2 + 1 : ℕ)`. -/
 theorem graphCMC_completeDAG_le (n : ℕ) :
-    graphCMC (completeDAG (n + 1)) {Fin.last n} ≤ n * (n + 1) / 2 + 1 :=
+    graphCMC (completeDAG (n + 1)) {Fin.last n} ≤ ((n * (n + 1) / 2 + 1 : ℕ) : ℕ∞) :=
   (graphCMC_le (validParallelPebbling_completeDAGPebbling n)).trans_eq
-    (pebblingCMC_completeDAGPebbling n)
+    (congrArg Nat.cast (pebblingCMC_completeDAGPebbling n))
 
 /-! ## Failing instances: non-depth-robust graphs -/
 
