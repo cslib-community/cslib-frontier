@@ -7696,6 +7696,7 @@ public import CslibFrontier.Algorithms.Lean.Query.ThreeSum.LinearDecisionTree.Th
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.DegreeSearch
 public import CslibFrontier.Computability.Circuit.Frontier.Closure
 public import CslibFrontier.Algorithms.Lean.Query.Select.SecondMin.LowerBound
+public import CslibFrontier.Languages.Electrical.SampledNoise
 public import CslibFrontier.Foundations.Data.Code.MRRW2
 public import CslibFrontier.Crypto.Protocols.MPC.ABY3.Concrete
 public import CslibFrontier.Foundations.Geometry.Polygonal.PlateauShear
@@ -9187,6 +9188,7 @@ public import CslibFrontier.Computability.Complexity.Problems.XorChoice.EvenEdge
 public import CslibFrontier.DataStructure.KServer.LowerBound
 public import CslibFrontier.MachineLearning.StatisticalQuery.Simulation
 public import CslibFrontier.Computability.Complexity.Classes.FPAUS.SelfReducible
+public import CslibFrontier.Probability.Distinguishing.CovarianceFloor
 public import CslibFrontier.Computability.LogSpaceDerandomization.DetectedStage
 public import CslibFrontier.Foundations.Combinatorics.Matroid.NashWilliamsAndRadoTransversal
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryRefreshFamily
