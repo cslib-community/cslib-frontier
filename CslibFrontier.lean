@@ -6589,6 +6589,7 @@ public import CslibFrontier.GameTheory.Mechanism.GreedyKnapsack
 public import CslibFrontier.MachineLearning.PACLearning.GrowthFunction
 public import CslibFrontier.Crypto.Computational.PedersenCommitment
 public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.HasseWronskian
+public import CslibFrontier.Foundations.Logic.IntuitionisticHeytingGlivenkoKripkeAndModalS4.Kripke
 public import CslibFrontier.Computability.Circuit.Boolean.SemiCircuit.OfCircuit
 public import CslibFrontier.Computability.WordRAM.Realization.NatLog
 public import CslibFrontier.Computability.Pebbling.BlackWhiteSliding
@@ -10304,6 +10305,7 @@ public import CslibFrontier.Foundations.NumberTheory.CRTSign
 public import CslibFrontier.Crypto.Computational.Encryption.CCA.NonAdaptive
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.PigeonholeSeparation
 public import CslibFrontier.Foundations.RingTheory.Specialization
+public import CslibFrontier.Foundations.Logic.IntuitionisticHeytingGlivenkoKripkeAndModalS4.IPC
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Feldman.Asymptotic
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.LowerBound
 public import CslibFrontier.Algorithms.LinearAlgebra.BareissElimination
@@ -11652,6 +11654,7 @@ public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Calls
 public import CslibFrontier.Computability.Kolmogorov.ConditionalPartrec
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.OfflineOnline.HintlessPIR
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.GaussJordan
+public import CslibFrontier.Foundations.Logic.IntuitionisticHeytingGlivenkoKripkeAndModalS4.ModalS4
 public import CslibFrontier.Probability.StochasticBlockModel.Model
 public import CslibFrontier.Probability.PMF.WeightedCoupling
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.EdgeConnectivity
@@ -17817,6 +17820,7 @@ public import CslibFrontier.GameTheory.InterdomainRouting.PolicyConsistency
 public import CslibFrontier.Crypto.Protocols.UC.ObliviousTransfer
 public import CslibFrontier.Computability.Circuit.Boolean.Braverman.AlmostResilience
 public import CslibFrontier.Crypto.Protocols.MPC.PrefixView
+public import CslibFrontier.Foundations.Logic.IntuitionisticHeytingGlivenkoKripkeAndModalS4.Internal
 public import CslibFrontier.GameTheory.Mechanism.Approximation.Wrapper
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser.Reduction
 public import CslibFrontier.Computability.WordRAM.Realization.Basic
