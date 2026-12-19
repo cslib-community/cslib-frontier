@@ -15,7 +15,6 @@ public import CslibFrontier.Computability.Circuit.Encoding.Evaluation
 import CslibFrontier.Foundations.Data.Nat.Div
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Leaf truth-table gadgets and flat radix indexing for `LogCFL` balanced contraction
@@ -24,10 +23,10 @@ Shared low-level building blocks for
 `CslibFrontier.Computability.Circuit.Boolean.UniformNC.LogCFL.Contraction`:
 
 * Flat radix-`S` 4-tuple indexing (`quadIdx`, `quadU`, `quadV`, `quadX`, `quadY`) with
-  `@[simp, scoped grind =]` round-trips and `scoped grind_pattern` range bounds.
+  round-trip and range-bound lemmas.
 * Tag/arity `Unbounded.signature` gate constructors (`opOfTag`, `opNumOfTag`, `mkGate`) with
-  code-level depth and evaluation lemmas (`circuit_depth_eq_getD_evalCode`,
-  `wireDepthsCode_mkGate_le`, `evalCode_mkAnd2_iff`, `evalCode_mkOr_iff`).
+  code-level depth and evaluation lemmas (`wireDepthsCode_mkGate_le`, `evalCode_mkAnd2_iff`,
+  `evalCode_mkOr_iff`).
 * Semi-unbounded NNF 1-bit (`oneBitTagArity`, depth `≤ 1`) and 2-bit (`twoBitTagArity`,
   `twoBitWireAt`, 6 gates, depth `≤ 3`) truth-table gadgets.
 
@@ -48,8 +47,7 @@ Shared low-level building blocks for
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.BalancedContraction.circuit_depth_eq_getD_evalCode`,
-  `Cslib.Circuits.Boolean.BalancedContraction.wireDepthsCode_mkGate_le`,
+* `Cslib.Circuits.Boolean.BalancedContraction.wireDepthsCode_mkGate_le`,
   `Cslib.Circuits.Boolean.BalancedContraction.evalCode_mkAnd2_iff`,
   `Cslib.Circuits.Boolean.BalancedContraction.evalCode_mkOr_iff`
 * `Cslib.Circuits.Boolean.BalancedContraction.depth_oneBit_le`,
@@ -101,36 +99,27 @@ theorem quadV_lt {S q : ℕ} (hS : 0 < S) : quadV S q < S := Nat.mod_lt ((q / S)
 /-- `quadU S q` is strictly less than `S` whenever `q < (S * S) * (S * S)`. -/
 theorem quadU_lt {S q : ℕ} (hq : q < (S * S) * (S * S)) : quadU S q < S := by
   have h1 : q / S < (S * S) * S :=
-    Nat.div_lt_of_lt_mul (by rwa [show S * ((S * S) * S) = (S * S) * (S * S) by ring])
+    Nat.div_lt_of_lt_mul
+      (by rwa [show S * ((S * S) * S) = (S * S) * (S * S) by rw [Nat.mul_comm S, Nat.mul_assoc]])
   exact Nat.div_lt_of_lt_mul (Nat.div_lt_of_lt_mul (by simpa only [Nat.mul_comm] using h1))
 
-scoped grind_pattern quadIdx_lt => quadIdx S u v x y
-scoped grind_pattern quadY_lt => quadY S q
-scoped grind_pattern quadX_lt => quadX S q
-scoped grind_pattern quadV_lt => quadV S q
-scoped grind_pattern quadU_lt => quadU S q
-
 /-- `quadY` recovers `y` from `quadIdx S u v x y` when `y < S`. -/
-@[simp, scoped grind =]
 theorem quadY_quadIdx {S u v x y : ℕ} (hy : y < S) : quadY S (quadIdx S u v x y) = y :=
   Nat.mul_add_mod_of_lt hy
 
 /-- `quadX` recovers `x` from `quadIdx S u v x y` when `x, y < S`. -/
-@[simp, scoped grind =]
 theorem quadX_quadIdx {S u v x y : ℕ} (hx : x < S) (hy : y < S) :
     quadX S (quadIdx S u v x y) = x := by
   dsimp only [quadX, quadIdx]
   rw [Nat.mul_add_div_of_lt _ hy, Nat.mul_add_mod_of_lt hx]
 
 /-- `quadV` recovers `v` from `quadIdx S u v x y` when `v, x, y < S`. -/
-@[simp, scoped grind =]
 theorem quadV_quadIdx {S u v x y : ℕ} (hv : v < S) (hx : x < S) (hy : y < S) :
     quadV S (quadIdx S u v x y) = v := by
   dsimp only [quadV, quadIdx]
   rw [Nat.mul_add_div_of_lt _ hy, Nat.mul_add_div_of_lt _ hx, Nat.mul_add_mod_of_lt hv]
 
 /-- `quadU` recovers `u` from `quadIdx S u v x y` when `v, x, y < S`. -/
-@[simp, scoped grind =]
 theorem quadU_quadIdx {S u v x y : ℕ} (hv : v < S) (hx : x < S) (hy : y < S) :
     quadU S (quadIdx S u v x y) = u := by
   dsimp only [quadU, quadIdx]
@@ -155,23 +144,18 @@ theorem quadU_quadIdx {S u v x y : ℕ} (hv : v < S) (hx : x < S) (hy : y < S) :
 @[expose] def isSemiUnbNNFTag (n tag ar : ℕ) (w : ℕ → ℕ) : Prop :=
   (tag = 1 → ar ≤ 2) ∧ (tag = 0 → ar = 1 ∧ w 0 < n)
 
-/-- `opOfTag 0 ar` is `.not`. -/
-@[simp, scoped grind =] theorem opOfTag_zero (ar : ℕ) : opOfTag 0 ar = .not := rfl
+private theorem opOfTag_zero (ar : ℕ) : opOfTag 0 ar = .not := rfl
 
-/-- `opOfTag 1 ar` is `.and ar`. -/
-@[simp, scoped grind =] theorem opOfTag_one (ar : ℕ) : opOfTag 1 ar = .and ar := rfl
+private theorem opOfTag_one (ar : ℕ) : opOfTag 1 ar = .and ar := rfl
 
-/-- `opOfTag 2 ar` is `.or ar`. -/
-@[simp, scoped grind =] theorem opOfTag_two (ar : ℕ) : opOfTag 2 ar = .or ar := rfl
+private theorem opOfTag_two (ar : ℕ) : opOfTag 2 ar = .or ar := rfl
 
 /-- `Op.toNat` of `opOfTag tag ar` equals `opNumOfTag tag ar`. -/
-@[simp, scoped grind =]
 theorem toNat_opOfTag (tag ar : ℕ) : (opOfTag tag ar).toNat = opNumOfTag tag ar := by
   dsimp only [opOfTag, opNumOfTag]
   split_ifs <;> rfl
 
 /-- The arity of `opOfTag tag ar` is `ar` whenever `tag = 0 → ar = 1`. -/
-@[scoped grind =]
 theorem arity_opOfTag {tag ar : ℕ} (h : tag = 0 → ar = 1) : (opOfTag tag ar).arity = ar := by
   dsimp only [opOfTag]
   split_ifs with h0
@@ -191,24 +175,6 @@ theorem mkGate_wf {tag ar k : ℕ} {w : ℕ → ℕ} (h0 : tag = 0 → ar = 1)
     rcases hu with ⟨j, hj, rfl⟩
     exact hw j hj
 
-/-- The depth of a single-output circuit equals the output wire's entry in `evalCode` under
-`depthInterpretation 1`. -/
-theorem circuit_depth_eq_getD_evalCode {σ : Signature} {n : ℕ} (c : Circuit σ n 1) :
-    c.depth =
-      (evalCode (depthInterpretation (σ := σ) 1) 0 (List.replicate n 0) c.code.1).getD
-        (c.outputs 0).toNat 0 := by
-  rw [← Circuit.depthWith_one, Circuit.depthWith_eq_sup]
-  have hsup : (Finset.univ.sup fun j : Fin 1 => c.program.wireDepthsWith 1 (c.outputs j)) =
-      c.program.wireDepthsWith 1 (c.outputs 0) :=
-    le_antisymm (Finset.sup_le fun j _ => by rw [Fin.eq_zero j])
-      (Finset.le_sup (f := fun j : Fin 1 => c.program.wireDepthsWith 1 (c.outputs j))
-        (Finset.mem_univ 0))
-  rw [hsup, Circuit.code, Program.wireDepthsWith_one]
-  have hev := c.program.evalCode_code (depthInterpretation (σ := σ) 1) 0 (fun _ => 0)
-  rw [List.ofFn_const] at hev
-  rw [hev, ← List.ofFn_const, Wire.getD_append_toNat, ← Program.wireDepthsWith_one]
-  rfl
-
 private theorem wireDepthsCode_input {n w : ℕ} {gs : List (Unbounded.Op × List ℕ)} (hw : w < n) :
     (evalCode (depthInterpretation (σ := Unbounded.signature) 1) 0 (List.replicate n 0) gs).getD
       w 0 = 0 := by
@@ -219,19 +185,23 @@ private theorem wireDepthsCode_input {n w : ℕ} {gs : List (Unbounded.Op × Lis
 theorem wireDepthsCode_mkGate_le {n idx tag ar D : ℕ} {w : ℕ → ℕ}
     {gs : List (Unbounded.Op × List ℕ)}
     (hwf : Program.IsCodeFrom Unbounded.signature n 0 gs)
-    (hget : gs[idx]? = some (mkGate tag ar w)) (h0 : tag = 0 → ar = 1)
+    (hget : gs[idx]? = some (mkGate tag ar w))
     (hw : ∀ j < ar,
       (evalCode (depthInterpretation (σ := Unbounded.signature) 1) 0 (List.replicate n 0) gs).getD
         (w j) 0 ≤ D) :
     (evalCode (depthInterpretation (σ := Unbounded.signature) 1) 0 (List.replicate n 0) gs).getD
       (n + idx) 0 ≤ D + 1 := by
+  obtain ⟨hidx, hgs⟩ := List.getElem?_eq_some_iff.mp hget
+  have har : (opOfTag tag ar).arity = ar := by
+    have hlen := (hwf.getElem idx hidx).1
+    simpa only [hgs, mkGate, List.length_map, List.length_range] using hlen.symm
   have hg := getD_evalCode (depthInterpretation (σ := Unbounded.signature) 1) 0
     (List.replicate n 0) (by simpa only [List.length_replicate] using hwf) hget
   rw [List.length_replicate] at hg
   rw [hg]
   simp only [depthInterpretation, Fin.foldl_max_eq_max_sup, Nat.zero_max, Pi.one_apply]
   refine Nat.add_le_add_right (Finset.sup_le fun a _ => ?_) 1
-  have ha : a.val < ar := by simpa only [mkGate, arity_opOfTag h0] using a.isLt
+  have ha : a.val < ar := by simpa only [mkGate, har] using a.isLt
   simp only [mkGate, List.getElem?_map, List.getElem?_range ha, Option.map_some, Option.elim_some]
   exact hw a.val ha
 
@@ -349,7 +319,6 @@ theorem depth_oneBit_le {n q idx : ℕ} {f0 f1 : Bool} {gs : List (Unbounded.Op 
     (evalCode (depthInterpretation (σ := Unbounded.signature) 1) 0 (List.replicate n 0) gs).getD
       (n + idx) 0 ≤ 1 :=
   wireDepthsCode_mkGate_le (D := 0) hwf hget
-    (fun h0 => ((oneBitTagArity_nnf n q f0 f1).2 h0).1)
     fun _ hj => (wireDepthsCode_input (oneBit_wire_lt hj)).le
 
 /-- Exact truth-table evaluation of a 1-bit gadget gate. -/
@@ -401,29 +370,29 @@ computing the 2-bit truth table `(f00, f01, f10, f11)` on `(x[q1], x[q2])`. -/
   else if off = 4 then if wIdx = 0 then q1 else n + base + 1
   else if wIdx = 0 then n + base + 3 else n + base + 4
 
-@[local simp] private theorem twoBitTagArity_0 (n q1 q2 : ℕ) (f00 f01 f10 f11 : Bool) :
+private theorem twoBitTagArity_0 (n q1 q2 : ℕ) (f00 f01 f10 f11 : Bool) :
     twoBitTagArity n q1 q2 f00 f01 f10 f11 0 = oneBitTagArity n q2 f00 f01 := rfl
-@[local simp] private theorem twoBitTagArity_1 (n q1 q2 : ℕ) (f00 f01 f10 f11 : Bool) :
+private theorem twoBitTagArity_1 (n q1 q2 : ℕ) (f00 f01 f10 f11 : Bool) :
     twoBitTagArity n q1 q2 f00 f01 f10 f11 1 = oneBitTagArity n q2 f10 f11 := rfl
-@[local simp] private theorem twoBitTagArity_2 (n q1 q2 : ℕ) (f00 f01 f10 f11 : Bool) :
+private theorem twoBitTagArity_2 (n q1 q2 : ℕ) (f00 f01 f10 f11 : Bool) :
     twoBitTagArity n q1 q2 f00 f01 f10 f11 2 = if q1 < n then (0, 1) else (1, 0) := rfl
-@[local simp] private theorem twoBitTagArity_3 (n q1 q2 : ℕ) (f00 f01 f10 f11 : Bool) :
+private theorem twoBitTagArity_3 (n q1 q2 : ℕ) (f00 f01 f10 f11 : Bool) :
     twoBitTagArity n q1 q2 f00 f01 f10 f11 3 = (1, 2) := rfl
-@[local simp] private theorem twoBitTagArity_4 (n q1 q2 : ℕ) (f00 f01 f10 f11 : Bool) :
+private theorem twoBitTagArity_4 (n q1 q2 : ℕ) (f00 f01 f10 f11 : Bool) :
     twoBitTagArity n q1 q2 f00 f01 f10 f11 4 = if q1 < n then (1, 2) else (2, 0) := rfl
-@[local simp] private theorem twoBitTagArity_5 (n q1 q2 : ℕ) (f00 f01 f10 f11 : Bool) :
+private theorem twoBitTagArity_5 (n q1 q2 : ℕ) (f00 f01 f10 f11 : Bool) :
     twoBitTagArity n q1 q2 f00 f01 f10 f11 5 = (2, 2) := rfl
-@[local simp] private theorem twoBitWireAt_0 (n base q1 q2 : ℕ) :
+private theorem twoBitWireAt_0 (n base q1 q2 : ℕ) :
     twoBitWireAt n base q1 q2 0 = fun _ => q2 := rfl
-@[local simp] private theorem twoBitWireAt_1 (n base q1 q2 : ℕ) :
+private theorem twoBitWireAt_1 (n base q1 q2 : ℕ) :
     twoBitWireAt n base q1 q2 1 = fun _ => q2 := rfl
-@[local simp] private theorem twoBitWireAt_2 (n base q1 q2 wIdx : ℕ) :
+private theorem twoBitWireAt_2 (n base q1 q2 wIdx : ℕ) :
     twoBitWireAt n base q1 q2 2 wIdx = q1 := rfl
-@[local simp] private theorem twoBitWireAt_3 (n base q1 q2 wIdx : ℕ) :
+private theorem twoBitWireAt_3 (n base q1 q2 wIdx : ℕ) :
     twoBitWireAt n base q1 q2 3 wIdx = if wIdx = 0 then n + base + 2 else n + base := rfl
-@[local simp] private theorem twoBitWireAt_4 (n base q1 q2 wIdx : ℕ) :
+private theorem twoBitWireAt_4 (n base q1 q2 wIdx : ℕ) :
     twoBitWireAt n base q1 q2 4 wIdx = if wIdx = 0 then q1 else n + base + 1 := rfl
-@[local simp] private theorem twoBitWireAt_5 (n base q1 q2 wIdx : ℕ) :
+private theorem twoBitWireAt_5 (n base q1 q2 wIdx : ℕ) :
     twoBitWireAt n base q1 q2 5 wIdx = if wIdx = 0 then n + base + 3 else n + base + 4 := rfl
 
 /-- Every gate of the 2-bit gadget satisfies the semi-unbounded NNF invariant. -/
@@ -454,9 +423,9 @@ theorem twoBitTagArity_arity_le (n q1 q2 : ℕ) (f00 f01 f10 f11 : Bool) (off : 
   unfold twoBitTagArity
   split_ifs <;> first | exact (oneBitTagArity_arity_le ..).trans (by decide) | decide
 
-/-- Every incoming wire of gate `off < 6` in the 2-bit gadget precedes wire `n + (base + off)`. -/
+/-- Every incoming wire of gate `off` in the 2-bit gadget precedes wire `n + (base + off)`. -/
 theorem twoBit_wire_lt {n base q1 q2 off wIdx : ℕ} {f00 f01 f10 f11 : Bool}
-    (hoff : off < 6) (hw : wIdx < (twoBitTagArity n q1 q2 f00 f01 f10 f11 off).2) :
+    (hw : wIdx < (twoBitTagArity n q1 q2 f00 f01 f10 f11 off).2) :
     twoBitWireAt n base q1 q2 off wIdx < n + (base + off) := by
   match off with
   | 0 => exact (oneBit_wire_lt hw).trans_le (by omega)
@@ -472,8 +441,10 @@ theorem twoBit_wire_lt {n base q1 q2 off wIdx : ℕ} {f00 f01 f10 f11 : Bool}
     simp only [twoBitTagArity_4] at hw
     simp only [twoBitWireAt_4]
     grind
-  | 5 =>
-    simp only [twoBitWireAt_5]
+  | off + 5 =>
+    unfold twoBitWireAt
+    simp only [show off + 5 ≠ 0 by omega, show off + 5 ≠ 1 by omega, show off + 5 ≠ 2 by omega,
+      show off + 5 ≠ 3 by omega, show off + 5 ≠ 4 by omega, ↓reduceIte]
     split_ifs <;> omega
 
 /-- The output wire `n + (base + 5)` of the 6-gate 2-bit gadget has depth at most `3`. -/
@@ -489,35 +460,32 @@ theorem depth_twoBit_le {n base q1 q2 : ℕ} {f00 f01 f10 f11 : Bool}
   have h0 : wd.getD (n + (base + 0)) 0 ≤ 1 := depth_oneBit_le hwf (hget 0 (by decide))
   have h1 : wd.getD (n + (base + 1)) 0 ≤ 1 := depth_oneBit_le hwf (hget 1 (by decide))
   have h2 : wd.getD (n + (base + 2)) 0 ≤ 1 :=
-    wireDepthsCode_mkGate_le (D := 0) hwf (hget 2 (by decide))
-      (fun h => ((twoBitTagArity_nnf n base q1 q2 f00 f01 f10 f11 2).2 h).1) fun j hj => by
-        simp only [twoBitTagArity_2] at hj
-        simp only [twoBitWireAt_2]
-        split_ifs at hj with hq
-        · exact (wireDepthsCode_input hq).le
-        · omega
+    wireDepthsCode_mkGate_le (D := 0) hwf (hget 2 (by decide)) fun j hj => by
+      simp only [twoBitTagArity_2] at hj
+      simp only [twoBitWireAt_2]
+      split_ifs at hj with hq
+      · exact (wireDepthsCode_input hq).le
+      · omega
   have h3 : wd.getD (n + (base + 3)) 0 ≤ 2 :=
-    wireDepthsCode_mkGate_le (D := 1) hwf (hget 3 (by decide)) (fun h => by cases h) fun j _ => by
+    wireDepthsCode_mkGate_le (D := 1) hwf (hget 3 (by decide)) fun j _ => by
       simp only [twoBitWireAt_3]
       split_ifs
       · simpa only [Nat.add_assoc] using h2
       · simpa only [Nat.add_assoc, Nat.add_zero] using h0
   have h4 : wd.getD (n + (base + 4)) 0 ≤ 2 :=
-    wireDepthsCode_mkGate_le (D := 1) hwf (hget 4 (by decide))
-      (fun h => ((twoBitTagArity_nnf n base q1 q2 f00 f01 f10 f11 4).2 h).1) fun j hj => by
-        simp only [twoBitTagArity_4] at hj
-        simp only [twoBitWireAt_4]
-        split_ifs at hj with hq
-        · split_ifs
-          · exact (wireDepthsCode_input hq).le.trans (by decide)
-          · simpa only [Nat.add_assoc] using h1
-        · omega
-  exact wireDepthsCode_mkGate_le (D := 2) hwf (hget 5 (by decide)) (fun h => by cases h)
-    fun j _ => by
-      simp only [twoBitWireAt_5]
-      split_ifs
-      · simpa only [Nat.add_assoc] using h3
-      · simpa only [Nat.add_assoc] using h4
+    wireDepthsCode_mkGate_le (D := 1) hwf (hget 4 (by decide)) fun j hj => by
+      simp only [twoBitTagArity_4] at hj
+      simp only [twoBitWireAt_4]
+      split_ifs at hj with hq
+      · split_ifs
+        · exact (wireDepthsCode_input hq).le.trans (by decide)
+        · simpa only [Nat.add_assoc] using h1
+      · omega
+  exact wireDepthsCode_mkGate_le (D := 2) hwf (hget 5 (by decide)) fun j _ => by
+    simp only [twoBitWireAt_5]
+    split_ifs
+    · simpa only [Nat.add_assoc] using h3
+    · simpa only [Nat.add_assoc] using h4
 
 /-- Exact truth-table evaluation of the 6-gate 2-bit gadget at its output wire `n + (base + 5)`. -/
 theorem eval_twoBit {n base q1 q2 : ℕ} {f00 f01 f10 f11 : Bool} (x : BitString n)

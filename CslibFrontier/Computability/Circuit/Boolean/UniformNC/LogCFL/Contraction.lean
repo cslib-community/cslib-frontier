@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.BalancedCircuit
 public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.LogCFL.Gadgets
 
+import CslibFrontier.Computability.Circuit.Encoding.Layer
 import CslibFrontier.Foundations.Data.Nat.Div
 import Mathlib.Tactic.Linarith
 
@@ -18,8 +19,8 @@ import Mathlib.Tactic.Linarith
 # Balanced tree-contraction semi-unbounded circuit compiler
 
 Compiles an `R`-round balanced tree-contraction specification (`BalancedContraction.Spec`) on `n`
-input bits and `S ≥ 1` vertices into an explicit semi-unbounded negation-normal circuit
-`acCircuit` over `Unbounded.signature`. A single pair of index functions (`acOpTagArity`,
+input bits and `S` vertices (with `sp.start < S`) into an explicit semi-unbounded negation-normal
+circuit `acCircuit` over `Unbounded.signature`. A single pair of index functions (`acOpTagArity`,
 `acWireAt`) defines both the gate list of `acCircuit` and the slot-level accessors consumed by
 `CslibFrontier.Computability.Circuit.Boolean.UniformNC.LogCFL.Inclusions`.
 
@@ -45,7 +46,7 @@ input bits and `S ≥ 1` vertices into an explicit semi-unbounded negation-norma
   `Cslib.Circuits.Boolean.BalancedContraction.acSlot_bound`: gate count, output wire, per-line
   op/arity/wire specification, and unary-slot width bound.
 * `Cslib.Circuits.Boolean.BalancedContraction.depth_acCircuit_le`:
-  `(acCircuit n S R sp hS hstart).depth ≤ 2 * R + 5`.
+  `(acCircuit n S R sp hstart).depth ≤ 2 * R + 5`.
 * `Cslib.Circuits.Boolean.BalancedContraction.eval_acCircuit_eq_true_iff`: exact equivalence with
   `(balancedCircuit ...).Eval .output`.
 * `Cslib.Circuits.Boolean.BalancedContraction.isSemiUnboundedNNF_acCircuit`: semi-unbounded
@@ -57,7 +58,6 @@ public section
 namespace Cslib.Circuits.Boolean.BalancedContraction
 
 open Cslib.Circuits
-open scoped Cslib.Circuits.Boolean.BalancedContraction
 
 /-! ### Contraction specification and layout offsets -/
 
@@ -163,7 +163,8 @@ private theorem acQWire_succ (n S r u v x y : ℕ) :
     Nat.add_sub_cancel, Nat.add_assoc]
 
 private theorem mul_add_lt_mul {a b c d : ℕ} (ha : a < c) (hb : b < d) :
-    a * d + b < c * d := by nlinarith
+    a * d + b < c * d :=
+  Nat.mul_comm d a ▸ Nat.mul_add_lt_mul_of_lt_of_lt ha hb
 
 private theorem div_lt_offOrP {S a b : ℕ} (h : a < offOrP S * b) : a / b < offOrP S :=
   Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm])
@@ -328,9 +329,13 @@ theorem acSlot_bound (n S R : ℕ) (sp : Spec) (i : ℕ) :
   dsimp only [opNumOfTag, acMaxSlot]
   split_ifs <;> omega
 
-private theorem roundWireAt_lt {n S r rem wIdx : ℕ} (hS : 1 ≤ S)
+private theorem roundWireAt_lt {n S r rem wIdx : ℕ}
     (hrem : rem < acRoundSize S) (hw : wIdx < (roundOpTagArity S rem).2) :
     roundWireAt n S r rem wIdx < n + (baseSize S + r * acRoundSize S + rem) := by
+  have hS : 0 < S := Nat.pos_of_ne_zero fun h0 => by
+    subst h0
+    simp only [acRoundSize, offOrQ, offQR, offQL, offQC, offOrP, mul_zero, add_zero,
+      Nat.not_lt_zero] at hrem
   have hpW {u v : ℕ} (hu : u < S) (hv : v < S) :
       acPWire n S r u v < n + (baseSize S + r * acRoundSize S + rem) := by
     have := acPGateIdx_lt_round (r := r) hu hv
@@ -369,8 +374,9 @@ private theorem roundWireAt_lt {n S r rem wIdx : ℕ} (hS : 1 ≤ S)
       (show wIdx - (S * S + S) < S by omega)
     grind
 
-private theorem isCodeFrom_acGates {n S R : ℕ} {sp : Spec} (hS : 1 ≤ S) (hstart : sp.start < S) :
+private theorem isCodeFrom_acGates {n S R : ℕ} {sp : Spec} (hstart : sp.start < S) :
     Program.IsCodeFrom Unbounded.signature n 0 (acGates n S R sp) := by
+  have hS : 1 ≤ S := by omega
   refine Program.isCodeFrom_of_getElem fun i hi => ?_
   simp only [acGates, List.length_map, List.length_range] at hi
   simp only [acGates, List.getElem_map, List.getElem_range, Nat.add_zero]
@@ -380,14 +386,13 @@ private theorem isCodeFrom_acGates {n S R : ℕ} {sp : Spec} (hS : 1 ≤ S) (hst
   dsimp only at hw ⊢
   split_ifs at hw ⊢ with h1 h2 h3 hjS
   · exact (oneBit_wire_lt hw).trans_le (Nat.le_add_right n i)
-  · have hlt := twoBit_wire_lt (base := S * S + (i - S * S) / 6 * 6)
-      (Nat.mod_lt (i - S * S) (by decide)) hw
+  · have hlt := twoBit_wire_lt (base := S * S + (i - S * S) / 6 * 6) hw
     have := Nat.div_add_mod (i - S * S) 6
     omega
   · have hrs : 0 < acRoundSize S := by
       have := offOrP_pos hS
       grind
-    have hlt := roundWireAt_lt (n := n) (r := (i - baseSize S) / acRoundSize S) hS
+    have hlt := roundWireAt_lt (n := n) (r := (i - baseSize S) / acRoundSize S)
       (Nat.mod_lt _ hrs) hw
     have hdiv : (i - baseSize S) / acRoundSize S * acRoundSize S +
         (i - baseSize S) % acRoundSize S = i - baseSize S := by
@@ -398,32 +403,32 @@ private theorem isCodeFrom_acGates {n S R : ℕ} {sp : Spec} (hS : 1 ≤ S) (hst
   · grind
   · grind
 
-/-- The compiled semi-unbounded NNF balanced tree-contraction circuit on `n` input bits, `S ≥ 1`
-vertices, and `R` contraction rounds. -/
-def acCircuit (n S R : ℕ) (sp : Spec) (hS : 1 ≤ S) (hstart : sp.start < S) :
+/-- The compiled semi-unbounded NNF balanced tree-contraction circuit on `n` input bits, `S`
+vertices (with `sp.start < S`), and `R` contraction rounds. -/
+def acCircuit (n S R : ℕ) (sp : Spec) (hstart : sp.start < S) :
     Circuit Unbounded.signature n 1 :=
   (Circuit.ofCode n 1 (acGates n S R sp, [acOutWire n S R])).get <| by
     rw [Circuit.isSome_ofCode_iff]
-    refine ⟨isCodeFrom_acGates hS hstart, rfl, fun w hw => ?_⟩
+    refine ⟨isCodeFrom_acGates hstart, rfl, fun w hw => ?_⟩
     simp only [List.mem_singleton] at hw
     subst hw
     simp only [acGates, List.length_map, List.length_range]
     grind
 
-private theorem code_acCircuit (n S R : ℕ) (sp : Spec) (hS : 1 ≤ S) (hstart : sp.start < S) :
-    (acCircuit n S R sp hS hstart).code = (acGates n S R sp, [acOutWire n S R]) :=
+private theorem code_acCircuit (n S R : ℕ) (sp : Spec) (hstart : sp.start < S) :
+    (acCircuit n S R sp hstart).code = (acGates n S R sp, [acOutWire n S R]) :=
   Circuit.code_of_ofCode_eq_some (Option.some_get _).symm
 
 /-- `acCircuit` has exactly `acNumGates S R` gates. -/
-theorem size_acCircuit (n S R : ℕ) (sp : Spec) (hS : 1 ≤ S) (hstart : sp.start < S) :
-    (acCircuit n S R sp hS hstart).size = acNumGates S R := by
+theorem size_acCircuit (n S R : ℕ) (sp : Spec) (hstart : sp.start < S) :
+    (acCircuit n S R sp hstart).size = acNumGates S R := by
   rw [← Circuit.length_code_fst, code_acCircuit]
   simp only [acGates, List.length_map, List.length_range]
 
 /-- The output wire of `acCircuit` has wire number `acOutWire n S R`. -/
-theorem outputs_acCircuit (n S R : ℕ) (sp : Spec) (hS : 1 ≤ S) (hstart : sp.start < S) :
-    ((acCircuit n S R sp hS hstart).outputs 0).toNat = acOutWire n S R := by
-  have h := congrArg Prod.snd (code_acCircuit n S R sp hS hstart)
+theorem outputs_acCircuit (n S R : ℕ) (sp : Spec) (hstart : sp.start < S) :
+    ((acCircuit n S R sp hstart).outputs 0).toNat = acOutWire n S R := by
+  have h := congrArg Prod.snd (code_acCircuit n S R sp hstart)
   simp only [Circuit.code, List.ofFn_succ, List.ofFn_zero, Fin.isValue, List.cons.injEq,
     and_true] at h
   exact h
@@ -433,26 +438,26 @@ private theorem getElem?_acGates {n S R : ℕ} {sp : Spec} {i : ℕ} (hi : i < a
   simp only [acGates, List.getElem?_map, List.getElem?_range hi, Option.map_some]
 
 /-- Exact operation, arity, and wire-number specification for every gate line of `acCircuit`. -/
-theorem acCircuit_line_spec (n S R : ℕ) (sp : Spec) (hS : 1 ≤ S) (hstart : sp.start < S)
-    (g : Fin (acCircuit n S R sp hS hstart).size) :
+theorem acCircuit_line_spec (n S R : ℕ) (sp : Spec) (hstart : sp.start < S)
+    (g : Fin (acCircuit n S R sp hstart).size) :
     let p := acOpTagArity n S R sp g.val
-    ((acCircuit n S R sp hS hstart).program.lines g).op = opOfTag p.1 p.2 ∧
-    Unbounded.signature.Arity ((acCircuit n S R sp hS hstart).program.lines g).op = p.2 ∧
-    ∀ j : Fin (Unbounded.signature.Arity ((acCircuit n S R sp hS hstart).program.lines g).op),
-      (((acCircuit n S R sp hS hstart).program.lines g).wires j).toNat =
+    ((acCircuit n S R sp hstart).program.lines g).op = opOfTag p.1 p.2 ∧
+    Unbounded.signature.Arity ((acCircuit n S R sp hstart).program.lines g).op = p.2 ∧
+    ∀ j : Fin (Unbounded.signature.Arity ((acCircuit n S R sp hstart).program.lines g).op),
+      (((acCircuit n S R sp hstart).program.lines g).wires j).toNat =
         acWireAt n S R sp g.val j.val := by
-  have hline : ((acCircuit n S R sp hS hstart).program.lines g).code =
+  have hline : ((acCircuit n S R sp hstart).program.lines g).code =
       acGateCode n S R sp g.val := by
-    have hget : (acCircuit n S R sp hS hstart).code.1[g.val]? = some (acGateCode n S R sp g.val) :=
-      (congrArg Prod.fst (code_acCircuit n S R sp hS hstart)) ▸
-        getElem?_acGates (size_acCircuit n S R sp hS hstart ▸ g.isLt)
+    have hget : (acCircuit n S R sp hstart).code.1[g.val]? = some (acGateCode n S R sp g.val) :=
+      (congrArg Prod.fst (code_acCircuit n S R sp hstart)) ▸
+        getElem?_acGates (size_acCircuit n S R sp hstart ▸ g.isLt)
     rw [Circuit.code, Program.code_eq_ofFn_lines, List.getElem?_ofFn] at hget
     simp only [g.isLt, ↓reduceDIte, Option.some.injEq] at hget
     exact hget
-  have hop : ((acCircuit n S R sp hS hstart).program.lines g).op =
+  have hop : ((acCircuit n S R sp hstart).program.lines g).op =
       opOfTag (acOpTagArity n S R sp g.val).1 (acOpTagArity n S R sp g.val).2 :=
     congrArg Prod.fst hline
-  have har : Unbounded.signature.Arity ((acCircuit n S R sp hS hstart).program.lines g).op =
+  have har : Unbounded.signature.Arity ((acCircuit n S R sp hstart).program.lines g).op =
       (acOpTagArity n S R sp g.val).2 := by
     rw [hop]
     exact arity_opOfTag (fun h0 => ((acOpTagArity_nnf n S R sp g.val).2 h0).1)
@@ -465,15 +470,15 @@ theorem acCircuit_line_spec (n S R : ℕ) (sp : Spec) (hS : 1 ≤ S) (hstart : s
 
 /-- Every gate of `acCircuit` is semi-unbounded (`and` arity `≤ 2`) and in negation-normal form
 (`.not` gates read input wires directly). -/
-theorem isSemiUnboundedNNF_acCircuit (n S R : ℕ) (sp : Spec) (hS : 1 ≤ S) (hstart : sp.start < S)
-    (k : Fin (acCircuit n S R sp hS hstart).size) :
-    match ((acCircuit n S R sp hS hstart).program.lines k).op with
+theorem isSemiUnboundedNNF_acCircuit (n S R : ℕ) (sp : Spec) (hstart : sp.start < S)
+    (k : Fin (acCircuit n S R sp hstart).size) :
+    match ((acCircuit n S R sp hstart).program.lines k).op with
     | .and m => m ≤ 2
-    | .not => ∀ a, ∃ i : Fin n, ((acCircuit n S R sp hS hstart).program.lines k).wires a = .input i
+    | .not => ∀ a, ∃ i : Fin n, ((acCircuit n S R sp hstart).program.lines k).wires a = .input i
     | .or _ => True := by
-  obtain ⟨hop, _, hwire⟩ := acCircuit_line_spec n S R sp hS hstart k
+  obtain ⟨hop, _, hwire⟩ := acCircuit_line_spec n S R sp hstart k
   obtain ⟨hAnd, hNot⟩ := acOpTagArity_nnf n S R sp k.val
-  generalize ((acCircuit n S R sp hS hstart).program.lines k) = line at hop hwire ⊢
+  generalize ((acCircuit n S R sp hstart).program.lines k) = line at hop hwire ⊢
   rcases line with ⟨op, wires⟩
   dsimp only at hop hwire ⊢
   cases op with
@@ -552,11 +557,12 @@ private theorem getElem?_acGates_round {n S R r rem : ℕ} {sp : Spec}
     Nat.mul_add_div_of_lt _ hrem, Nat.mul_add_mod_of_lt hrem]
 
 private theorem getElem?_acGates_andP {n S R : ℕ} {sp : Spec} {r u v j : ℕ}
-    (hS : 1 ≤ S) (hr : r < R) (hu : u < S) (hv : v < S) (hj : j < S * S) :
+    (hr : r < R) (hu : u < S) (hv : v < S) (hj : j < S * S) :
     (acGates n S R sp)[baseSize S + r * acRoundSize S + ((u * S + v) * (S * S) + j)]? =
       some (mkGate 1 2 fun wIdx =>
         if wIdx = 0 then acQWire n S r u v (j / S) (j % S)
         else acPWire n S r (j / S) (j % S)) := by
+  have hS : 0 < S := by omega
   have hrem : (u * S + v) * (S * S) + j < offOrP S := mul_add_lt_mul (mul_add_lt_mul hu hv) hj
   have hqeq : (u * S + v) * (S * S) + j = quadIdx S u v (j / S) (j % S) := by
     have hdiv := Nat.div_add_mod j S
@@ -673,17 +679,18 @@ private theorem getElem?_acGates_out {n S R : ℕ} {sp : Spec} :
 
 /-! ### Depth bound (`≤ 2 * R + 5`) -/
 
-private theorem depth_acRound_le {n S R : ℕ} {sp : Spec} (hS : 1 ≤ S) (hstart : sp.start < S) :
+private theorem depth_acRound_le {n S R : ℕ} {sp : Spec} (hstart : sp.start < S) :
     let wd := evalCode (depthInterpretation (σ := Unbounded.signature) 1) 0
       (List.replicate n 0) (acGates n S R sp)
     ∀ r ≤ R,
       (∀ u < S, ∀ v < S, wd.getD (acPWire n S r u v) 0 ≤ 2 * r + 3) ∧
       (∀ u < S, ∀ v < S, ∀ x < S, ∀ y < S, wd.getD (acQWire n S r u v x y) 0 ≤ 2 * r + 3) := by
   intro wd r hr
-  have hwf := isCodeFrom_acGates (n := n) (R := R) (sp := sp) hS hstart
+  have hS : 0 < S := by omega
+  have hwf := isCodeFrom_acGates (n := n) (R := R) (sp := sp) hstart
   have hand2 {idx D : ℕ} {w : ℕ → ℕ} (hg : (acGates n S R sp)[idx]? = some (mkGate 1 2 w))
       (h0 : wd.getD (w 0) 0 ≤ D) (h1 : wd.getD (w 1) 0 ≤ D) : wd.getD (n + idx) 0 ≤ D + 1 :=
-    wireDepthsCode_mkGate_le hwf hg (fun h => by cases h) fun j hj => by
+    wireDepthsCode_mkGate_le hwf hg fun j hj => by
       rcases j with _ | _ | j
       · exact h0
       · exact h1
@@ -698,13 +705,13 @@ private theorem depth_acRound_le {n S R : ℕ} {sp : Spec} (hS : 1 ≤ S) (hstar
     refine ⟨fun u hu v hv => ?_, fun u hu v hv x hx y hy => ?_⟩
     · rw [acPWire_succ]
       exact (wireDepthsCode_mkGate_le (D := 2 * r + 4) hwf (getElem?_acGates_orP hr hu hv)
-        (fun h => by cases h) fun j hj => by
-          simpa only [Nat.add_assoc] using hand2 (getElem?_acGates_andP hS hr hu hv hj)
+        fun j hj => by
+          simpa only [Nat.add_assoc] using hand2 (getElem?_acGates_andP hr hu hv hj)
             (ihQ u hu v hv (j / S) (Nat.div_lt_of_lt_mul hj) (j % S) (Nat.mod_lt _ hS))
             (ihP (j / S) (Nat.div_lt_of_lt_mul hj) (j % S) (Nat.mod_lt _ hS))).trans (by omega)
     · rw [acQWire_succ]
       exact (wireDepthsCode_mkGate_le (D := 2 * r + 4) hwf (getElem?_acGates_orQ hr hu hv hx hy)
-        (fun h => by cases h) fun j hj => by
+        fun j hj => by
           split_ifs with hj1 hj2
           · simpa only [Nat.add_assoc] using hand2 (getElem?_acGates_andQC hr hu hv hx hy hj1)
               (ihQ u hu v hv (j / S) (Nat.div_lt_of_lt_mul hj1) (j % S) (Nat.mod_lt _ hS))
@@ -718,24 +725,23 @@ private theorem depth_acRound_le {n S R : ℕ} {sp : Spec} (hS : 1 ≤ S) (hstar
         (by omega)
 
 /-- `acCircuit` has depth at most `2 * R + 5`. -/
-theorem depth_acCircuit_le (n S R : ℕ) (sp : Spec) (hS : 1 ≤ S) (hstart : sp.start < S) :
-    (acCircuit n S R sp hS hstart).depth ≤ 2 * R + 5 := by
-  rw [circuit_depth_eq_getD_evalCode, outputs_acCircuit,
-    congrArg Prod.fst (code_acCircuit n S R sp hS hstart)]
-  have hwf := isCodeFrom_acGates (n := n) (R := R) (sp := sp) hS hstart
-  have hP := (depth_acRound_le (n := n) (sp := sp) hS hstart R le_rfl).1
-  have hout := wireDepthsCode_mkGate_le (D := 2 * R + 4) hwf getElem?_acGates_out
-    (fun h => by cases h) fun v hv => by
-      have hget := getElem?_acGates_andAcc (n := n) (R := R) (sp := sp) hv
-      cases hacc : sp.accept v
-      · simp only [hacc, Bool.false_eq_true, ↓reduceIte] at hget
-        simpa only [Nat.add_assoc] using
-          wireDepthsCode_mkGate_le (D := 2 * R + 3) hwf hget (fun h => by cases h)
-            fun _ hj => by omega
-      · simp only [hacc, ↓reduceIte] at hget
-        simpa only [Nat.add_assoc] using
-          wireDepthsCode_mkGate_le (D := 2 * R + 3) hwf hget (fun h => by cases h) fun _ _ =>
-            hP sp.start hstart v hv
+theorem depth_acCircuit_le (n S R : ℕ) (sp : Spec) (hstart : sp.start < S) :
+    (acCircuit n S R sp hstart).depth ≤ 2 * R + 5 := by
+  rw [← Circuit.depthWith_one, Circuit.depthWith_le_iff]
+  intro j
+  rw [Fin.eq_zero j, ← Circuit.getD_evalCode_depthInterpretation, outputs_acCircuit,
+    congrArg Prod.fst (code_acCircuit n S R sp hstart)]
+  have hwf := isCodeFrom_acGates (n := n) (R := R) (sp := sp) hstart
+  have hP := (depth_acRound_le (n := n) (sp := sp) hstart R le_rfl).1
+  have hout := wireDepthsCode_mkGate_le (D := 2 * R + 4) hwf getElem?_acGates_out fun v hv => by
+    have hget := getElem?_acGates_andAcc (n := n) (R := R) (sp := sp) hv
+    cases hacc : sp.accept v
+    · simp only [hacc, Bool.false_eq_true, ↓reduceIte] at hget
+      simpa only [Nat.add_assoc] using
+        wireDepthsCode_mkGate_le (D := 2 * R + 3) hwf hget fun _ hj => by omega
+    · simp only [hacc, ↓reduceIte] at hget
+      simpa only [Nat.add_assoc] using
+        wireDepthsCode_mkGate_le (D := 2 * R + 3) hwf hget fun _ _ => hP sp.start hstart v hv
   simpa only [acOutWire, Nat.add_assoc] using hout
 
 /-! ### Exact equivalence with `balancedCircuit` -/
@@ -856,7 +862,7 @@ private theorem exists_lt_add3_iff {m1 m2 m3 : ℕ} {P : ℕ → Prop} :
     · exact ⟨m1 + j, by omega, h⟩
     · exact ⟨m1 + m2 + j, by omega, h⟩
 
-private theorem eval_acRoundQ_iff {n S R r : ℕ} {sp : Spec} (hS : 1 ≤ S) (hstart : sp.start < S)
+private theorem eval_acRoundQ_iff {n S R r : ℕ} {sp : Spec} (hstart : sp.start < S)
     (x : BitString n) {stay : Fin S → Fin S → Prop} {pp : Fin S → Fin S → Fin S → Fin S → Prop}
     (hr : r + 1 < R + 1)
     (ihP : ∀ u v : Fin S,
@@ -874,7 +880,8 @@ private theorem eval_acRoundQ_iff {n S R r : ℕ} {sp : Spec} (hS : 1 ≤ S) (hs
         (acQWire n S (r + 1) u.val v.val a.val b.val) false = true ↔
       (balancedCircuit (⟨sp.start, hstart⟩ : Fin S) (fun v => sp.accept v.val = true)
         stay pp R).Eval (.orQ ⟨r + 1, hr⟩ u v a b) := by
-  have hwf := isCodeFrom_acGates (n := n) (R := R) (sp := sp) hS hstart
+  have hS : 1 ≤ S := by omega
+  have hwf := isCodeFrom_acGates (n := n) (R := R) (sp := sp) hstart
   have hrl : r < R := Nat.lt_of_succ_lt_succ hr
   rw [acQWire_succ,
     evalCode_mkOr_iff x hwf (getElem?_acGates_orQ hrl u.isLt v.isLt a.isLt b.isLt),
@@ -896,7 +903,7 @@ private theorem eval_acRoundQ_iff {n S R r : ℕ} {sp : Spec} (hS : 1 ≤ S) (hs
       evalCode_mkAnd2_iff x hwf (getElem?_acGates_andQR hrl u.isLt v.isLt a.isLt b.isLt hw)
 
 /-- Exact Boolean equivalence between `acCircuit` and `balancedCircuit`. -/
-theorem eval_acCircuit_eq_true_iff (n S R : ℕ) (sp : Spec) (hS : 1 ≤ S)
+theorem eval_acCircuit_eq_true_iff (n S R : ℕ) (sp : Spec)
     (hstart : sp.start < S) (x : BitString n)
     (stay : Fin S → Fin S → Prop) (pp : Fin S → Fin S → Fin S → Fin S → Prop)
     (hP0 : ∀ u v : Fin S,
@@ -913,12 +920,13 @@ theorem eval_acCircuit_eq_true_iff (n S R : ℕ) (sp : Spec) (hS : 1 ≤ S)
             then sp.qTruth u.val v.val a.val b.val false true
             else sp.qTruth u.val v.val a.val b.val false false)) = true ↔
         (u = a ∧ v = b) ∨ pp u a b v) :
-    (acCircuit n S R sp hS hstart).eval Unbounded.interpretation x 0 = true ↔
+    (acCircuit n S R sp hstart).eval Unbounded.interpretation x 0 = true ↔
       (balancedCircuit (⟨sp.start, hstart⟩ : Fin S) (fun v => sp.accept v.val = true)
         stay pp R).Eval .output := by
+  have hS : 1 ≤ S := by omega
   let B := balancedCircuit (⟨sp.start, hstart⟩ : Fin S) (fun v => sp.accept v.val = true) stay pp R
   set ev := evalCode Unbounded.interpretation false (List.ofFn x) (acGates n S R sp)
-  have hwf := isCodeFrom_acGates (n := n) (R := R) (sp := sp) hS hstart
+  have hwf := isCodeFrom_acGates (n := n) (R := R) (sp := sp) hstart
   have hround : ∀ r (hr : r < R + 1),
       (∀ u v : Fin S,
         ev.getD (acPWire n S r u.val v.val) false = true ↔ B.Eval (.orP ⟨r, hr⟩ u v)) ∧
@@ -940,16 +948,16 @@ theorem eval_acCircuit_eq_true_iff (n S R : ℕ) (sp : Spec) (hS : 1 ≤ S)
     | succ r ih =>
       obtain ⟨ihP, ihQ⟩ := ih (by omega)
       have hrl : r < R := by omega
-      refine ⟨fun u v => ?_, eval_acRoundQ_iff hS hstart x hr ihP ihQ⟩
+      refine ⟨fun u v => ?_, eval_acRoundQ_iff hstart x hr ihP ihQ⟩
       rw [acPWire_succ, evalCode_mkOr_iff x hwf (getElem?_acGates_orP hrl u.isLt v.isLt),
         balancedCircuit_eval_orP_succ hr]
       refine exists_pair_lt_sq_iff hS fun j hj => ?_
       simpa only [ev, B, Nat.add_assoc, ↓reduceIte, Nat.one_ne_zero,
         ihQ u v ⟨j / S, Nat.div_lt_of_lt_mul hj⟩ ⟨j % S, Nat.mod_lt _ hS⟩,
         ihP ⟨j / S, Nat.div_lt_of_lt_mul hj⟩ ⟨j % S, Nat.mod_lt _ hS⟩] using
-        evalCode_mkAnd2_iff x hwf (getElem?_acGates_andP hS hrl u.isLt v.isLt hj)
+        evalCode_mkAnd2_iff x hwf (getElem?_acGates_andP hrl u.isLt v.isLt hj)
   rw [Circuit.eval_eq_getD _ Unbounded.interpretation false x 0, outputs_acCircuit,
-    congrArg Prod.fst (code_acCircuit n S R sp hS hstart),
+    congrArg Prod.fst (code_acCircuit n S R sp hstart),
     show acOutWire n S R = n + (acOutOffset S R + S) by grind,
     evalCode_mkOr_iff x hwf getElem?_acGates_out, balancedCircuit_eval_output_iff]
   refine exists_fin_lt_iff fun v hv => ?_

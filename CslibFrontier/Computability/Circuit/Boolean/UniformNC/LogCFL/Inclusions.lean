@@ -10,11 +10,12 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.DepthClasses
 public import CslibFrontier.Computability.Circuit.Boolean.UniformNC
-public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.NondeterministicLogSpace
 public import CslibFrontier.Computability.Complexity.Classes.LogCFL
+public import CslibFrontier.Computability.Complexity.Classes.P
 
 import CslibFrontier.Computability.Circuit.Boolean.UniformFanIn
 import CslibFrontier.Computability.Circuit.Boolean.UniformNC.LogCFL.Contraction
+import CslibFrontier.Computability.Circuit.Boolean.UniformNC.NondeterministicLogSpace
 import CslibFrontier.Computability.Circuit.Encoding.LogSpace
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.Space
 import CslibFrontier.Computability.Machines.AuxPDA.SurfaceRadix
@@ -280,7 +281,7 @@ private theorem acWireAt_inSpace {n S R i wIdx : α → ℕ} {sp : ℕ → Spec}
   space [acWireAt, roundWireAt, baseSize]
 
 private theorem isLogspaceUniform_acCircuit (S R : ℕ → ℕ) (sp : ℕ → Spec)
-    (hS : ∀ n, 1 ≤ S n) (hstart : ∀ n, (sp n).start < S n)
+    (hstart : ∀ n, (sp n).start < S n)
     (hS_poly : PolynomiallyBounded S) (hR_poly : PolynomiallyBounded R)
     (hS_sp : ∀ {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ} {nFn : α → ℕ},
       ComputableInSpaceWithOutput nFn encIn encNat Bs →
@@ -291,7 +292,7 @@ private theorem isLogspaceUniform_acCircuit (S R : ℕ → ℕ) (sp : ℕ → Sp
     (hsp_sp : ∀ {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ} {nFn : α → ℕ},
       ComputableInSpaceWithOutput nFn encIn encNat Bs → SpecInSpace sp nFn encIn Bs) :
     Circuit.IsLogspaceUniform Unbounded.encOp
-      (fun n => acCircuit n (S n) (R n) (sp n) (hS n) (hstart n)) := by
+      (fun n => acCircuit n (S n) (R n) (sp n) (hstart n)) := by
   have hS2 : PolynomiallyBounded fun n => S n * S n := hS_poly.mul hS_poly
   have h4 : PolynomiallyBounded fun n => offOrP (S n) := hS2.mul hS2
   have hOrQ : PolynomiallyBounded fun n => offOrQ (S n) :=
@@ -319,8 +320,8 @@ private theorem isLogspaceUniform_acCircuit (S R : ℕ → ℕ) (sp : ℕ → Sp
       (encProd (encProd encNat encNat) encNat) encNat b3 := by space
   have hw3 : ComputableInSpaceWithOutput (fun p : (ℕ × ℕ) × ℕ => p.2)
       (encProd (encProd encNat encNat) encNat) encNat b3 := by space
-  have hspec (n : ℕ) (g : Fin (acCircuit n (S n) (R n) (sp n) (hS n) (hstart n)).size) :=
-    acCircuit_line_spec n (S n) (R n) (sp n) (hS n) (hstart n) g
+  have hspec (n : ℕ) (g : Fin (acCircuit n (S n) (R n) (sp n) (hstart n)).size) :=
+    acCircuit_line_spec n (S n) (R n) (sp n) (hstart n) g
   exact Circuit.computableInLogSpace_encCircuit_of_unaryOp_slots
     (σ := Unbounded.signature) Unbounded.encOp _
     (fun n => acNumGates (S n) (R n)) (fun n => acMaxSlot (S n)) (fun n => acOutWire n (S n) (R n))
@@ -441,12 +442,11 @@ theorem BalancedContraction.exists_logSpace_semiUnbounded_of_mem_LogCFL
   let R (n : ℕ) := roundsForSize (4 * tFn n + 3)
   let sp (n : ℕ) := auxPDASpec M' n (sFn n)
   obtain ⟨Kr, hKr⟩ := rounds_le_mul_log At Dt
-  have hS_pos (n : ℕ) : 1 ≤ S n := surfBound_pos k _ _ n (sFn n)
   have hstart (n : ℕ) : (sp n).start < S n := startSurfID_lt M' n (sFn n)
   have hR_poly : PolynomiallyBounded R :=
     (show PolynomiallyBounded fun n => Kr * (n + 1) by fun_prop).mono_of_le fun n =>
       (hKr n).trans (Nat.mul_le_mul_left Kr (Nat.succ_le_succ (Nat.log_le_self 2 n)))
-  have hgen := isLogspaceUniform_acCircuit S R sp hS_pos hstart
+  have hgen := isLogspaceUniform_acCircuit S R sp hstart
     (polynomiallyBounded_surfBound k (Fintype.card (Option State)) (Fintype.card StackSym) cs)
     hR_poly
     (fun hn => surfBound_inSpace k (Fintype.card (Option State)) (Fintype.card StackSym) cs hn)
@@ -456,21 +456,21 @@ theorem BalancedContraction.exists_logSpace_semiUnbounded_of_mem_LogCFL
           encIn encNat Bs)
       space [R, tFn, roundsForSize])
     (fun hn => auxPDASpec_inSpace M' cs hn)
-  refine ⟨fun n => acCircuit n (S n) (R n) (sp n) (hS_pos n) (hstart n), hgen, 2 * Kr + 5, fun n =>
+  refine ⟨fun n => acCircuit n (S n) (R n) (sp n) (hstart n), hgen, 2 * Kr + 5, fun n =>
     ⟨fun k => isSemiUnboundedNNF_acCircuit .., fun x => ?_, ?_⟩⟩
   · funext j
     rw [Fin.eq_zero j]
     obtain ⟨hs', ht', hacc⟩ := hdec (List.ofFn x)
-    change (acCircuit n (S n) (R n) (sp n) (hS_pos n) (hstart n)).eval Unbounded.interpretation
+    change (acCircuit n (S n) (R n) (sp n) (hstart n)).eval Unbounded.interpretation
       x 0 = L.slice n x
     rw [Bool.eq_iff_iff, Language.slice_eq_true_iff,
-      eval_acCircuit_eq_true_iff _ _ _ _ _ _ x _ _
+      eval_acCircuit_eq_true_iff _ _ _ _ _ x _ _
         (auxPDASpec_hP0 M' n (sFn n) x) (auxPDASpec_hQ0 M' n (sFn n) x)]
     exact (auxPDA_balancedCircuit_iff M x
       (by simpa only [encBits_apply, List.length_ofFn, sFn] using hs')
       (ht'.mono (by simpa only [encBits_apply, List.length_ofFn, tFn] using htLe (List.ofFn x)))
       ).trans hacc.symm
-  · have hd := depth_acCircuit_le n (S n) (R n) (sp n) (hS_pos n) (hstart n)
+  · have hd := depth_acCircuit_le n (S n) (R n) (sp n) (hstart n)
     have hr := hKr n
     nlinarith [Nat.succ_pos (Nat.log 2 n)]
 

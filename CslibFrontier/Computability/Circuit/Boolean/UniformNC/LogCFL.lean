@@ -23,7 +23,7 @@ characterization [Sudborough1978]) from the three focused submodules under
   gadgets.
 * `LogCFL.Contraction`: single-source-of-truth balanced tree-contraction semi-unbounded NNF
   circuit compiler (`acCircuit`), depth `≤ 2 * R + 5`, exact `balancedCircuit` equivalence, and
-  `IsSemiUnboundedNNF`.
+  `isSemiUnboundedNNF_acCircuit`.
 * `LogCFL.Inclusions`: deterministic logspace uniformity via
   `Circuit.computableInLogSpace_encCircuit_of_unaryOp_slots`, `AuxPDA` instantiation, and the
   main complexity inclusions (`BalancedContraction.exists_logSpace_semiUnbounded_of_mem_LogCFL`,
