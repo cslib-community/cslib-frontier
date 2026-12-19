@@ -79,8 +79,11 @@ decides it within time `c₁ * (Nat.log2 |enc a| + 1) + c₂` and at most `alt` 
   random-access time.
 * `Cslib.Complexity.DetRun`, `Cslib.Complexity.DetExRun`, `Cslib.Complexity.GuessRun`:
   deterministic phase and coin-guessing run combinators.
-* `Cslib.Complexity.tapeBits`, `Cslib.Complexity.updateCmp`, `Cslib.Complexity.foldCmp`:
-  little-endian tape encodings and streaming comparison.
+* `Cslib.Complexity.tapeBits`, `Cslib.Complexity.updateCmp`, `Cslib.Complexity.foldCmp`,
+  `Cslib.Complexity.subBit`, `Cslib.Complexity.subBorrow`, `Cslib.Complexity.subAcc`,
+  `Cslib.Complexity.incAcc`: little-endian tape encodings, streaming comparison, and binary
+  arithmetic accumulators.
+* `Cslib.Complexity.alt_or_of_eq`: single-mode alternation disjunction helper.
 * `Cslib.Complexity.FindMaxSt`, `Cslib.Complexity.FindMaxSpec`:
   shared `O(log n)` input-length discovery prefix.
 
@@ -3188,6 +3191,155 @@ theorem foldCmp_eq_compare (u v k : ℕ) :
         compareOfLessAndEq] <;>
       split_ifs <;> first | rfl | omega
 
+/-- Difference bit for binary subtraction with borrow. -/
+@[expose] def subBit (bu bn borrow : Bool) : Bool := bu ^^ bn ^^ borrow
+
+/-- Output borrow bit for binary subtraction. -/
+@[expose] def subBorrow (bu bn borrow : Bool) : Bool :=
+  (!bu && bn) || (!(bu ^^ bn) && borrow)
+
+/-- `k`-bit ripple-borrow subtraction accumulator `(value, borrow)`. -/
+@[expose] def subAcc (u n : ℕ) : ℕ → ℕ × Bool
+  | 0 => (0, false)
+  | k + 1 =>
+    let (val, bw) := subAcc u n k
+    (val + (subBit (u.testBit k) (n.testBit k) bw).toNat * 2 ^ k,
+      subBorrow (u.testBit k) (n.testBit k) bw)
+
+/-- Base equation for `subAcc`. -/
+theorem subAcc_zero (u n : ℕ) : subAcc u n 0 = (0, false) := rfl
+
+/-- Step equation for `subAcc`. -/
+theorem subAcc_succ (u n k : ℕ) :
+    subAcc u n (k + 1) =
+      let (val, bw) := subAcc u n k
+      (val + (subBit (u.testBit k) (n.testBit k) bw).toNat * 2 ^ k,
+        subBorrow (u.testBit k) (n.testBit k) bw) := rfl
+
+/-- Invariant for the `k`-bit ripple-borrow subtraction accumulator `subAcc`. -/
+theorem subAcc_spec (u n k : ℕ) :
+    (subAcc u n k).1 < 2 ^ k ∧
+    (subAcc u n k).1 + n % 2 ^ k = u % 2 ^ k + (subAcc u n k).2.toNat * 2 ^ k ∧
+    ∀ i < k, (subAcc u n k).1.testBit i =
+      subBit (u.testBit i) (n.testBit i) (subAcc u n i).2 := by
+  induction k with
+  | zero =>
+    refine ⟨by simp only [subAcc, pow_zero, Nat.zero_lt_one], ?_,
+      fun _ h => absurd h (Nat.not_lt_zero _)⟩
+    simp only [subAcc, pow_zero, Nat.mod_one, Bool.toNat_false, zero_mul, add_zero]
+  | succ k ih =>
+    obtain ⟨hlt, heq, hbit⟩ := ih
+    dsimp only [subAcc]
+    have hstep : ∀ bu bn bw : Bool,
+        (subBit bu bn bw).toNat + bn.toNat + bw.toNat =
+          bu.toNat + 2 * (subBorrow bu bn bw).toNat := by
+      intro bu bn bw
+      cases bu <;> cases bn <;> cases bw <;> rfl
+    have hbit_k : ∀ (x : ℕ) (b : Bool), x < 2 ^ k →
+        (x + b.toNat * 2 ^ k).testBit k = b ∧
+        ∀ i < k, (x + b.toNat * 2 ^ k).testBit i = x.testBit i := by
+      intro x b hx
+      refine ⟨?_, fun i hi => ?_⟩
+      · rw [Nat.add_comm, Nat.mul_comm _ (2 ^ k), Nat.testBit_two_pow_mul_add _ hx]
+        simp only [lt_irrefl, ↓reduceIte, Nat.sub_self]
+        cases b <;> rfl
+      · rw [Nat.add_comm, Nat.mul_comm _ (2 ^ k), Nat.testBit_two_pow_mul_add _ hx]
+        simp only [hi, ↓reduceIte]
+    refine ⟨?_, ?_, fun i hi => ?_⟩
+    · have h2 := (subBit (u.testBit k) (n.testBit k) (subAcc u n k).2).toNat_le
+      rw [Nat.pow_succ']
+      nlinarith
+    · rw [@Nat.mod_pow_succ u 2 k, @Nat.mod_pow_succ n 2 k, Nat.pow_succ']
+      simp only [← Nat.toNat_testBit]
+      have hs := hstep (u.testBit k) (n.testBit k) (subAcc u n k).2
+      nlinarith
+    · rcases Nat.lt_succ_iff_lt_or_eq.mp hi with hik | rfl
+      · rw [(hbit_k _ _ hlt).2 i hik, hbit i hik]
+      · exact (hbit_k _ _ hlt).1
+
+/-- `subAcc u n W` equals `u - n` when `n ≤ u < 2 ^ W`. -/
+theorem subAcc_eq_sub {u n W : ℕ} (hu : u < 2 ^ W) (hn : n ≤ u) :
+    (subAcc u n W).1 = u - n := by
+  obtain ⟨hlt, heq, _⟩ := subAcc_spec u n W
+  rw [Nat.mod_eq_of_lt hu, Nat.mod_eq_of_lt (lt_of_le_of_lt hn hu)] at heq
+  have hbw : (subAcc u n W).2 = false := by
+    by_contra h
+    have ht : (subAcc u n W).2 = true := Bool.eq_true_of_not_eq_false h
+    rw [ht, Bool.toNat_true, one_mul] at heq
+    omega
+  rw [hbw, Bool.toNat_false, zero_mul, add_zero] at heq
+  omega
+
+/-- Bit `i < k` of `(subAcc u n k).1` agrees with step `i + 1`. -/
+theorem subAcc_testBit_lt {u n k i : ℕ} (hi : i < k) :
+    (subAcc u n k).1.testBit i = (subAcc u n (i + 1)).1.testBit i := by
+  rw [(subAcc_spec u n k).2.2 i hi, (subAcc_spec u n (i + 1)).2.2 i (Nat.lt_succ_self i)]
+
+/-- `k`-bit ripple-carry increment accumulator `(value, carry)`. -/
+@[expose] def incAcc (v : ℕ) : ℕ → ℕ × Bool
+  | 0 => (0, true)
+  | k + 1 =>
+    let (val, c) := incAcc v k
+    (val + (v.testBit k ^^ c).toNat * 2 ^ k, v.testBit k && c)
+
+/-- Base equation for `incAcc`. -/
+theorem incAcc_zero (v : ℕ) : incAcc v 0 = (0, true) := rfl
+
+/-- Step equation for `incAcc`. -/
+theorem incAcc_succ (v k : ℕ) :
+    incAcc v (k + 1) =
+      let (val, c) := incAcc v k
+      (val + (v.testBit k ^^ c).toNat * 2 ^ k, v.testBit k && c) := rfl
+
+private theorem incAcc_spec (v k : ℕ) :
+    (incAcc v k).1 < 2 ^ k ∧
+    (incAcc v k).1 + (incAcc v k).2.toNat * 2 ^ k = v % 2 ^ k + 1 := by
+  induction k with
+  | zero => simp only [incAcc, pow_zero, Nat.zero_lt_one, Bool.toNat_true, one_mul,
+      Nat.mod_one, zero_add, and_self]
+  | succ k ih =>
+    obtain ⟨hlt, heq⟩ := ih
+    dsimp only [incAcc]
+    have hstep : ∀ b c : Bool, (b ^^ c).toNat + 2 * (b && c).toNat = b.toNat + c.toNat := by
+      intro b c
+      cases b <;> cases c <;> rfl
+    have hb2 := (v.testBit k ^^ (incAcc v k).2).toNat_le
+    refine ⟨?_, ?_⟩
+    · rw [Nat.pow_succ']
+      nlinarith
+    · rw [@Nat.mod_pow_succ v 2 k, Nat.pow_succ']
+      simp only [← Nat.toNat_testBit]
+      have hs := hstep (v.testBit k) (incAcc v k).2
+      nlinarith
+
+/-- Bit `i < k` of `(incAcc v k).1` equals `v.testBit i ^^ (incAcc v i).2`. -/
+theorem incAcc_testBit {v k i : ℕ} (hi : i < k) :
+    (incAcc v k).1.testBit i = (v.testBit i ^^ (incAcc v i).2) := by
+  induction k generalizing i with
+  | zero => omega
+  | succ k ih =>
+    dsimp only [incAcc]
+    have hlt := (incAcc_spec v k).1
+    rw [Nat.add_comm, Nat.mul_comm _ (2 ^ k), Nat.testBit_two_pow_mul_add _ hlt]
+    split_ifs with hik
+    · exact ih hik
+    · obtain rfl : i = k := by omega
+      simp only [Nat.sub_self]
+      cases (v.testBit i ^^ (incAcc v i).2) <;> rfl
+
+/-- `incAcc v W` equals `v + 1` when `v + 1 < 2 ^ W`. -/
+theorem incAcc_eq_succ {v W : ℕ} (hv : v + 1 < 2 ^ W) :
+    (incAcc v W).1 = v + 1 := by
+  obtain ⟨hlt, heq⟩ := incAcc_spec v W
+  rw [Nat.mod_eq_of_lt (by omega)] at heq
+  have hc : (incAcc v W).2 = false := by
+    by_contra h
+    have ht : (incAcc v W).2 = true := Bool.eq_true_of_not_eq_false h
+    rw [ht, Bool.toNat_true, one_mul] at heq
+    omega
+  rw [hc, Bool.toNat_false, zero_mul, add_zero] at heq
+  exact heq
+
 private theorem list_split_two {α : Type*} (l : List α) {n m : ℕ} (h : l.length = n + m) :
     ∃ l₁ l₂, l = l₁ ++ l₂ ∧ l₁.length = n ∧ l₂.length = m :=
   ⟨l.take n, l.drop n, (List.take_append_drop n l).symm, by
@@ -3315,6 +3467,12 @@ theorem DetRun.iterate_down {k : ℕ} {State : Type} (isUniv : Bool)
       rw [h1, h2]
       exact hstep (r - 1 - i) (by omega))
   simpa only [Nat.sub_zero, Nat.sub_self] using h
+
+/-- Alternation-mode disjunction helper for single-mode phase transitions. -/
+theorem alt_or_of_eq {k : ℕ} {State : Type} {M : RandomAccessAltMachine k State}
+    {q : State} {b : Bool} (h : M.kind q = if b then .universal else .existential) :
+    M.kind q = .existential ∨ M.kind q = .universal := by
+  cases b <;> simp only [h, Bool.false_eq_true, ↓reduceIte, or_true, true_or]
 
 /-- Halted deterministic run deciding `P` within `T` steps. -/
 theorem DetRun.finish_halt {k : ℕ} {State : Type} {isUniv : Bool}
