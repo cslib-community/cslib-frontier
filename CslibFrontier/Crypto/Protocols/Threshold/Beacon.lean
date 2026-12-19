@@ -27,25 +27,23 @@ import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
-# Threshold Randomness Beacons (`drand`-Style Threshold BLS) and Threshold VRFs
+# Threshold Randomness Beacons (`drand`-Style Threshold BLS) and VRF Bridge
 
 This module defines an **original** unified game-based interface for unbiasable distributed
-randomness beacons (`ThresholdBeacon`) and threshold Verifiable Random Functions (`ThresholdVRF`),
-instantiates a `drand`-style threshold BLS beacon (`blsBeacon`, `blsBeaconToVRF`,
-`pairingBLSBeacon`) directly on `CslibFrontier.Crypto.Protocols.Threshold.BLS`,
-`Threshold.BLSSecurity`, and `CslibFrontier.Crypto.Primitives.VRF`, proves asymptotic
-unpredictability under `PrimeOrderGroupFamily.CoCDH` via an explicit uniform strict oracle-PPT
-reduction, and supplies checked last-revealer bias attack witnesses (`Game.succProbability = 1`,
-`Game.advantage = 1`, and rushing-abort bias `3 / 4` vs `1 / 2`) alongside `< 1` non-vacuity
+randomness beacons (`ThresholdBeacon`), instantiates a `drand`-style threshold BLS beacon
+(`blsBeacon`, `blsBeaconToVRF`, `pairingBLSBeacon`) directly on
+`CslibFrontier.Crypto.Protocols.Threshold.BLS`, `Threshold.BLSSecurity`, and
+`CslibFrontier.Crypto.Primitives.VRF`, proves asymptotic unpredictability under
+`PrimeOrderGroupFamily.CoCDH` via an explicit uniform strict oracle-PPT reduction, and supplies
+checked last-revealer bias attack witnesses (`Game.succProbability = 1`, `Game.advantage = 1`, and
+rushing-abort bias `3 / 4` vs `1 / 2`) alongside inline non-vacuity and freshness-boundary
 witnesses.
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.Threshold.Beacon.KeySetup`,
-  `Cslib.Crypto.Protocols.Threshold.Beacon.ThresholdBeacon`,
-  `Cslib.Crypto.Protocols.Threshold.Beacon.ThresholdVRF`,
-  `Cslib.Crypto.Protocols.Threshold.Beacon.ThresholdVRF.toVRF`: documented key-setup,
-  threshold-beacon, and threshold-VRF interfaces bridging to `Cslib.Crypto.VRF`.
+  `Cslib.Crypto.Protocols.Threshold.Beacon.ThresholdBeacon`: documented key-setup and
+  threshold-beacon interfaces.
 * `Cslib.Crypto.Protocols.Threshold.Beacon.ThresholdBeacon.Authorized`,
   `Cslib.Crypto.Protocols.Threshold.Beacon.ThresholdBeacon.Complete`,
   `Cslib.Crypto.Protocols.Threshold.Beacon.ThresholdBeacon.Unique`,
@@ -58,20 +56,16 @@ witnesses.
   uniqueness, unbiasability/steering games, and typed adaptive unpredictability game.
 * `Cslib.Crypto.Protocols.Threshold.Beacon.blsBeacon`,
   `Cslib.Crypto.Protocols.Threshold.Beacon.blsBeaconToVRF`,
-  `Cslib.Crypto.Protocols.Threshold.Beacon.blsThresholdVRF`,
   `Cslib.Crypto.Protocols.Threshold.Beacon.pairingBLSBeacon`: `drand`-style threshold BLS beacon
-  and VRF bridge over bilinear pairings.
+  and `Cslib.Crypto.VRF` bridge over bilinear pairings.
 * `Cslib.Crypto.Protocols.Threshold.Beacon.BeaconOracleOp`,
   `Cslib.Crypto.Protocols.Threshold.Beacon.WordBeaconPredictor`,
   `Cslib.Crypto.Protocols.Threshold.Beacon.wordBLSBeaconOracle`,
   `Cslib.Crypto.Protocols.Threshold.Beacon.blsBeaconUnpredictabilityGame`,
   `Cslib.Crypto.Protocols.Threshold.Beacon.BLSBeaconUnpredictable`,
-  `Cslib.Crypto.Protocols.Threshold.Beacon.beaconPredictorToThreshBLSForger`,
-  `Cslib.Crypto.Protocols.Threshold.Beacon.constZeroBeaconPredictor`,
-  `Cslib.Crypto.Protocols.Threshold.Beacon.queriedRoundBeaconPredictor`: word-level `drand`-style
-  threshold BLS beacon unpredictability game, explicit uniform strict oracle-PPT reduction to
-  `Threshold.BLS.wordThreshBLSEufCmaGame`, and checked `IsOraclePPT` non-vacuity and
-  freshness-boundary witnesses.
+  `Cslib.Crypto.Protocols.Threshold.Beacon.beaconPredictorToThreshBLSForger`: word-level
+  `drand`-style threshold BLS beacon unpredictability game and explicit uniform strict oracle-PPT
+  reduction to `Threshold.BLS.wordThreshBLSEufCmaGame`.
 * `Cslib.Crypto.Protocols.Threshold.Beacon.xorBeacon`,
   `Cslib.Crypto.Protocols.Threshold.Beacon.lastRevealerGrindingAttacker`,
   `Cslib.Crypto.Protocols.Threshold.Beacon.abortableXorBeacon`,
@@ -96,19 +90,15 @@ witnesses.
   `Cslib.Crypto.Protocols.Threshold.Beacon.blsBeaconToVRF_completeOn`,
   `Cslib.Crypto.Protocols.Threshold.Beacon.blsBeaconToVRF_stronglyUniqueOn`,
   `Cslib.Crypto.Protocols.Threshold.Beacon.blsBeacon_combine_eq_vrf_eval`,
-  `Cslib.Crypto.Protocols.Threshold.Beacon.blsBeacon_blindZeroPredictor_succProbability_eq`,
-  `Cslib.Crypto.Protocols.Threshold.Beacon.blsBeacon_dlogPredictor_succProbability_eq_one`,
-  `Cslib.Crypto.Protocols.Threshold.Beacon.blsBeacon_queriedRoundPredictor_succProbability_eq_zero`:
-  completeness, unconditional uniqueness, zero bias, VRF bridge, `< 1` blind-guessing non-vacuity,
-  `= 1` broken-group DL attack, and `= 0` freshness-boundary witness for `blsBeacon`.
+  `Cslib.Crypto.Protocols.Threshold.Beacon.blsBeacon_dlogPredictor_succProbability_eq_one`:
+  completeness, unconditional uniqueness, zero bias, VRF bridge, and `= 1` broken-group DL attack
+  for `blsBeacon`.
 * `Cslib.Crypto.Protocols.Threshold.Beacon.isOraclePPT_beaconPredictorToThreshBLSForger`,
   `Cslib.Crypto.Protocols.Threshold.Beacon.blsBeaconUnpredictabilityGame_eq_threshBLSEufCmaGame`,
-  `Cslib.Crypto.Protocols.Threshold.Beacon.CoCDH.blsBeaconUnpredictable`,
-  `Cslib.Crypto.Protocols.Threshold.Beacon.blsBeaconUnpredictabilityGame_queriedRound_eq_zero`:
-  uniform strict oracle-PPT certificate, zero-loss game identity, asymptotic threshold BLS beacon
-  unpredictability under `PrimeOrderGroupFamily.CoCDH` (reusing
-  `Threshold.BLS.CoCDH.staticThreshBLSEUFCMA` with zero new hardness assumptions), and
-  freshness-boundary rejection witness (`= 0`).
+  `Cslib.Crypto.Protocols.Threshold.Beacon.CoCDH.blsBeaconUnpredictable`: uniform strict oracle-PPT
+  certificate, zero-loss game identity, and asymptotic threshold BLS beacon unpredictability under
+  `PrimeOrderGroupFamily.CoCDH` (reusing `Threshold.BLS.CoCDH.staticThreshBLSEUFCMA` with zero new
+  hardness assumptions).
 * `Cslib.Crypto.Protocols.Threshold.Beacon.xorBeacon_grinding_succProbability_eq_one`,
   `Cslib.Crypto.Protocols.Threshold.Beacon.xorBeacon_grinding_steeringAdvantage_eq_one`,
   `Cslib.Crypto.Protocols.Threshold.Beacon.xorBeacon_grinding_biasAdvantage_balanced`,
@@ -119,12 +109,12 @@ witnesses.
 
 ## Scope
 
-This module provides an **original** unified threshold-beacon / threshold-VRF formalization.
-Asymptotic unpredictability (`CoCDH.blsBeaconUnpredictable`) inherits the scoped static-corruption,
-trusted-Feldman-dealing, deterministic-schedule, per-round-freshness ROM model of
-`CslibFrontier.Crypto.Protocols.Threshold.BLSSecurity` (`CoCDH.staticThreshBLSEUFCMA`). All
-standalone probabilities are stated as `Pr[e] : ℝ` and all advantages in `ℝ≥0` via
-`Game.advantage` / `Game.succProbability`.
+This module provides an **original** unified threshold-beacon formalization and `Cslib.Crypto.VRF`
+bridge. Asymptotic unpredictability (`CoCDH.blsBeaconUnpredictable`) inherits the scoped
+static-corruption, trusted-Feldman-dealing, deterministic-schedule, per-round-freshness ROM model
+of `CslibFrontier.Crypto.Protocols.Threshold.BLSSecurity` (`CoCDH.staticThreshBLSEUFCMA`, tracked
+in `#5684`). All standalone probabilities are stated as `Pr[e] : ℝ` and all advantages in `ℝ≥0`
+via `Game.advantage` / `Game.succProbability`.
 
 ## References
 
@@ -348,45 +338,6 @@ outputs a valid `(r*, π*)` for an unqueried round `r* ∉ queried`. -/
 
 end TypedUnpredictability
 
-/-! #### `ThresholdVRF` bridge to `Cslib.Crypto.VRF` -/
-
-/-- A **Threshold VRF** extends `ThresholdBeacon` with a centralized master key generator, master
-evaluation, and Boolean verifier compatible with `Cslib.Crypto.VRF`. -/
-structure ThresholdVRF (Party PK VK MasterSK SK Round Partial Proof Output : Type)
-    extends ThresholdBeacon Party PK VK SK Round Partial Proof Output where
-  /-- Master key generator producing `(pk, msk)` for the single-key VRF interface. -/
-  masterKeyGen : ProbComp (PK × MasterSK)
-  /-- Centralized master VRF evaluation on `(msk, r)` producing `(output, proof)`. -/
-  masterEval : MasterSK → Round → Output × Proof
-  /-- Decidable Boolean VRF verification matching `verifyOutput` and `extractOutput`. -/
-  verifyBool : PK → Round → Output → Proof → Bool
-
-/-- Project a `ThresholdVRF` to the canonical single-key `Cslib.Crypto.VRF` interface. -/
-@[expose] def ThresholdVRF.toVRF {Party PK VK MasterSK SK Round Partial Proof Output : Type}
-    (tvrf : ThresholdVRF Party PK VK MasterSK SK Round Partial Proof Output) :
-    Cslib.Crypto.VRF PK MasterSK Round Output Proof where
-  keyGen := tvrf.masterKeyGen
-  eval := tvrf.masterEval
-  verify := tvrf.verifyBool
-
-/-- `toVRF.keyGen` is `tvrf.masterKeyGen`. -/
-@[simp, scoped grind =]
-theorem ThresholdVRF.toVRF_keyGen {Party PK VK MasterSK SK Round Partial Proof Output : Type}
-    (tvrf : ThresholdVRF Party PK VK MasterSK SK Round Partial Proof Output) :
-    tvrf.toVRF.keyGen = tvrf.masterKeyGen := rfl
-
-/-- `toVRF.eval` is `tvrf.masterEval`. -/
-@[simp, scoped grind =]
-theorem ThresholdVRF.toVRF_eval {Party PK VK MasterSK SK Round Partial Proof Output : Type}
-    (tvrf : ThresholdVRF Party PK VK MasterSK SK Round Partial Proof Output) :
-    tvrf.toVRF.eval = tvrf.masterEval := rfl
-
-/-- `toVRF.verify` is `tvrf.verifyBool`. -/
-@[simp, scoped grind =]
-theorem ThresholdVRF.toVRF_verify {Party PK VK MasterSK SK Round Partial Proof Output : Type}
-    (tvrf : ThresholdVRF Party PK VK MasterSK SK Round Partial Proof Output) :
-    tvrf.toVRF.verify = tvrf.verifyBool := rfl
-
 end Interface
 
 /-! ### 2. `drand`-Style Threshold BLS Beacon and VRF Bridge -/
@@ -521,7 +472,7 @@ variable {F G₀ G₁ Gₜ Round Output : Type} [Field F] [Fintype F]
   [AddCommGroup G₁] [Module F G₁]
   [AddCommGroup Gₜ] [Module F Gₜ]
 
-/-- Canonical single-key `Cslib.Crypto.VRF` underlying `blsThresholdVRF` and `blsBeacon`. -/
+/-- Canonical single-key `Cslib.Crypto.VRF` underlying `blsBeacon`. -/
 @[expose] noncomputable def blsBeaconToVRF [DecidableEq Gₜ] [DecidableEq Output]
     (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₁ : G₁)
     (hash : Round → G₀) (extract : G₀ → Output) :
@@ -571,18 +522,6 @@ variable {F Party G₀ G₁ Gₜ Round Output : Type} [Field F] [Fintype F] [Fin
   [AddCommGroup G₁] [Module F G₁]
   [AddCommGroup Gₜ] [Module F Gₜ]
 
-/-- **Threshold VRF packaging of `blsBeacon`**: equips `blsBeacon` with the master key generator,
-master evaluation, and decidable pairing verifier of `blsBeaconToVRF`, so `.toVRF` coincides
-definitionally with `blsBeaconToVRF`. -/
-@[expose] noncomputable def blsThresholdVRF [DecidableEq Gₜ] [DecidableEq Output]
-    (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₁ : G₁) (params : Shamir.Params F Party)
-    (hash : Round → G₀) (extract : G₀ → Output) :
-    ThresholdVRF Party G₁ G₁ F F Round G₀ G₀ Output where
-  toThresholdBeacon := blsBeacon pair g₁ params hash extract
-  masterKeyGen := (blsBeaconToVRF pair g₁ hash extract).keyGen
-  masterEval := (blsBeaconToVRF pair g₁ hash extract).eval
-  verifyBool := (blsBeaconToVRF pair g₁ hash extract).verify
-
 /-- **Threshold-to-VRF agreement**: combining honest partial evaluations of `blsBeacon` over any
 authorized coalition `S` produces the exact same `(output, proof)` as `blsBeaconToVRF.eval α r`. -/
 theorem blsBeacon_combine_eq_vrf_eval [DecidableEq Gₜ] [DecidableEq Output]
@@ -599,30 +538,24 @@ theorem blsBeacon_combine_eq_vrf_eval [DecidableEq Gₜ] [DecidableEq Output]
       α • hash r := BLS.aggregateSig_honest params tail α hS (hash r)
   simp [blsBeacon, blsBeaconToVRF, hπ]
 
-/-- Blind guessing predictor making zero oracle queries and outputting `(rStar, 0)`. -/
-@[expose] def blindZeroPredictor {Party G₁ F Round G₀ : Type} [Zero G₀] (I : Finset Party)
-    (rStar : Round) :
-    TypedPredictor Party G₁ G₁ F Round G₀ G₀ I :=
-  fun _ _ _ => pure (rStar, 0)
-
-/-- **Non-vacuity (`< 1`) witness in `unpredictabilityGame`**: when `pair (hash rStar) g₁ ≠ 0`,
-`blindZeroPredictor` succeeds in `(blsBeacon ...).unpredictabilityGame` with exact probability
-`1 / |F| < 1`. -/
-theorem blsBeacon_blindZeroPredictor_succProbability_eq [DecidableEq Party] [DecidableEq Round]
+/-! Non-vacuity (`< 1`) witness in `ThresholdBeacon.unpredictabilityGame`: when
+`pair (hash rStar) g₁ ≠ 0`, a blind predictor outputting `(rStar, 0)` succeeds with exact
+probability `1 / |F| < 1`. -/
+private example [DecidableEq Party] [DecidableEq Round]
     (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₁ : G₁) (params : Shamir.Params F Party)
     (hash : Round → G₀) (extract : G₀ → Output) (I : Finset Party) (rStar : Round)
     (hnondeg : pair (hash rStar) g₁ ≠ 0) :
-    Game.succProbability
-        ((blsBeacon pair g₁ params hash extract).unpredictabilityGame I
-          (blindZeroPredictor I rStar)) = (Fintype.card F : ℝ≥0)⁻¹ ∧
-      Game.succProbability
-        ((blsBeacon pair g₁ params hash extract).unpredictabilityGame I
-          (blindZeroPredictor I rStar)) < 1 := by
+    let A : TypedPredictor Party G₁ G₁ F Round G₀ G₀ I := fun _ _ _ => pure (rStar, 0)
+    Game.succProbability ((blsBeacon pair g₁ params hash extract).unpredictabilityGame I A) =
+        (Fintype.card F : ℝ≥0)⁻¹ ∧
+      Game.succProbability ((blsBeacon pair g₁ params hash extract).unpredictabilityGame I A) <
+        1 := by
   classical
-  have hgame : (blsBeacon pair g₁ params hash extract).unpredictabilityGame I
-        (blindZeroPredictor I rStar) =
+  intro A
+  have hgame : (blsBeacon pair g₁ params hash extract).unpredictabilityGame I A =
       (PMF.uniformOfFintype F).bind fun α => PMF.pure (decide (0 = α)) := by
-    unfold ThresholdBeacon.unpredictabilityGame blsBeacon blindZeroPredictor
+    unfold ThresholdBeacon.unpredictabilityGame blsBeacon
+    dsimp only [A]
     simp only [ProbOracleComp.runState_pure, StateT.run_pure, ProbComp.eval_pure,
       PMF.bind_map, PMF.pure_map]
     change PMF.map (fun p : F × Shamir.Randomness params =>
@@ -639,8 +572,8 @@ theorem blsBeacon_blindZeroPredictor_succProbability_eq [DecidableEq Party] [Dec
     simp only [List.not_mem_nil, not_false_eq_true, and_true, hiff, PMF.map, Function.comp_def,
       PMF.bind_const]
   have hnn : Game.succProbability
-      ((blsBeacon pair g₁ params hash extract).unpredictabilityGame I
-        (blindZeroPredictor I rStar)) = (Fintype.card F : ℝ≥0)⁻¹ := by
+      ((blsBeacon pair g₁ params hash extract).unpredictabilityGame I A) =
+      (Fintype.card F : ℝ≥0)⁻¹ := by
     rw [hgame, Game.succProbability, Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true]
     simp
   have hcard : (1 : ℝ≥0) < (Fintype.card F : ℝ≥0) := by
@@ -679,30 +612,24 @@ theorem blsBeacon_dlogPredictor_succProbability_eq_one [DecidableEq Party] [Deci
   rw [hgame]
   exact ⟨by simp [Game.succProbability], by simp⟩
 
-/-- Freshness-boundary typed predictor: queries honest party `iHonest` on round `rStar` via
-`unpredictabilityOracle` and then submits `(rStar, inv pk • hash rStar)`, exercising both oracle
-query logging and `rStar ∉ queried` freshness rejection. -/
-@[expose] def blsQueriedRoundPredictor {Party G₁ F Round G₀ : Type} [SMul F G₀]
-    (inv : G₁ → F) (hash : Round → G₀) (I : Finset Party) (iHonest : Party) (rStar : Round) :
-    TypedPredictor Party G₁ G₁ F Round G₀ G₀ I :=
-  fun pk _ _ => do
-    let _ ← ProbOracleComp.query (iHonest, rStar)
-    return (rStar, inv pk • hash rStar)
-
-/-- **Checked freshness-boundary witness (`= 0`) on `ThresholdBeacon.unpredictabilityGame`**:
-even with a valid proof `inv pk • hash rStar`, querying an honest party `iHonest ∉ I` on `rStar`
-causes `unpredictabilityGame` to reject with exact `Game.succProbability = 0`. -/
-theorem blsBeacon_queriedRoundPredictor_succProbability_eq_zero [DecidableEq Party]
-    [DecidableEq Round] (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₁ : G₁) (params : Shamir.Params F Party)
+/-! Freshness-boundary witness (`= 0`) on `ThresholdBeacon.unpredictabilityGame`: even with a valid
+proof `inv pk • hash rStar`, querying an honest party `iHonest ∉ I` on `rStar` logs `rStar` and
+forces `unpredictabilityGame` to reject with exact `Game.succProbability = 0`. -/
+private example [DecidableEq Party] [DecidableEq Round]
+    (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₁ : G₁) (params : Shamir.Params F Party)
     (hash : Round → G₀) (extract : G₀ → Output) (inv : G₁ → F) {I : Finset Party}
     {iHonest : Party} (hHonest : iHonest ∉ I) (rStar : Round) :
-    Game.succProbability
-        ((blsBeacon pair g₁ params hash extract).unpredictabilityGame I
-          (blsQueriedRoundPredictor inv hash I iHonest rStar)) = 0 := by
-  have hgame : (blsBeacon pair g₁ params hash extract).unpredictabilityGame I
-        (blsQueriedRoundPredictor inv hash I iHonest rStar) = PMF.pure false := by
+    let A : TypedPredictor Party G₁ G₁ F Round G₀ G₀ I := fun pk _ _ => do
+      let _ ← ProbOracleComp.query (iHonest, rStar)
+      return (rStar, inv pk • hash rStar)
+    Game.succProbability ((blsBeacon pair g₁ params hash extract).unpredictabilityGame I A) =
+      0 := by
+  intro A
+  have hgame : (blsBeacon pair g₁ params hash extract).unpredictabilityGame I A =
+      PMF.pure false := by
     classical
-    unfold ThresholdBeacon.unpredictabilityGame blsBeacon blsQueriedRoundPredictor
+    unfold ThresholdBeacon.unpredictabilityGame blsBeacon
+    dsimp only [A]
     simp only [ProbOracleComp.runState, runWith_norm, pmf_norm,
       ThresholdBeacon.unpredictabilityOracle, hHonest, ↓reduceIte, List.mem_cons, true_or,
       not_true_eq_false, and_false, decide_false]
@@ -974,60 +901,40 @@ theorem CoCDH.blsBeaconUnpredictable (P : DecodablePairingGroupFamily)
   exact hneg.congr fun n => by
     rw [blsBeaconUnpredictabilityGame_eq_threshBLSEufCmaGame P cfg A n]
 
-/-- Non-vacuity witness for `WordBeaconPredictor.IsOraclePPT`: a predictor that reads its public
-input (its first commitment word) and outputs `(0, commits.headD [])`. -/
-@[expose] def constZeroBeaconPredictor (P : PairingGroupFamily) : WordBeaconPredictor P :=
-  fun _ _ commits _ => pure (0, commits.headD [])
-
-/-- `constZeroBeaconPredictor` is uniformly strict oracle-PPT. -/
-theorem isOraclePPT_constZeroBeaconPredictor (P : PairingGroupFamily) :
-    (constZeroBeaconPredictor P).IsOraclePPT := by
-  unfold WordBeaconPredictor.IsOraclePPT constZeroBeaconPredictor
-  realize_ppt
-
-/-- **Freshness-boundary oracle-PPT predictor**: queries `BeaconOracleOp.partialEval` on honest
-party `honestParty` for round `roundStar` and then outputs `(roundStar, [])`, exercising both
-`.partialEval` query logging and `!queried.contains roundStar` rejection. -/
-@[expose] def queriedRoundBeaconPredictor (P : PairingGroupFamily)
-    (honestParty roundStar : ℕ) : WordBeaconPredictor P :=
-  fun _ _ _ _ => do
-    let _ ← List.take 0 <$>
-      ProbOracleComp.query
-        (BeaconOracleOp.partialEval, encProd encNat encNat (honestParty, roundStar))
-    return (roundStar, [])
-
-/-- `queriedRoundBeaconPredictor` is uniformly strict oracle-PPT. -/
-theorem isOraclePPT_queriedRoundBeaconPredictor (P : PairingGroupFamily)
-    (honestParty roundStar : ℕ) :
-    (queriedRoundBeaconPredictor P honestParty roundStar).IsOraclePPT := by
-  unfold WordBeaconPredictor.IsOraclePPT queriedRoundBeaconPredictor
-  realize_ppt
-
-/-- **Checked freshness-boundary witness (`= 0`) on `blsBeaconUnpredictabilityGame`**: when
+/-! Freshness-boundary oracle-PPT witness (`= 0`) on `blsBeaconUnpredictabilityGame`: when
 `honestParty < cfg.numParties n` and `honestParty ∉ cfg.corrupt n`, querying `.partialEval` on
-`(honestParty, roundStar)` logs `roundStar` and forces `blsBeaconUnpredictabilityGame` to reject
-with exact `Game.succProbability = 0`. -/
-theorem blsBeaconUnpredictabilityGame_queriedRound_eq_zero (P : DecodablePairingGroupFamily)
+`(honestParty, roundStar)` is uniformly strict oracle-PPT, logs `roundStar`, and forces
+`blsBeaconUnpredictabilityGame` to reject with exact `Game.succProbability = 0`. -/
+private example (P : DecodablePairingGroupFamily)
     (cfg : BLS.ThreshBLSSchedule P.toPairingGroupFamily)
     [∀ n, Fintype (P.G₀.Carrier (cfg.description n))]
     (honestParty roundStar n : ℕ)
     (hlt : honestParty < cfg.numParties n) (hnot : honestParty ∉ cfg.corrupt n) :
-    Game.succProbability
-        (blsBeaconUnpredictabilityGame P cfg
-          (queriedRoundBeaconPredictor P.toPairingGroupFamily honestParty roundStar) n) = 0 := by
+    let A : WordBeaconPredictor P.toPairingGroupFamily := fun _ _ _ _ => do
+      let _ ← List.take 0 <$>
+        ProbOracleComp.query
+          (BeaconOracleOp.partialEval, encProd encNat encNat (honestParty, roundStar))
+      return (roundStar, [])
+    A.IsOraclePPT ∧
+      Game.succProbability (blsBeaconUnpredictabilityGame P cfg A n) = 0 := by
+  intro A
+  have hA : A.IsOraclePPT := by
+    unfold WordBeaconPredictor.IsOraclePPT
+    dsimp only [A]
+    realize_ppt
   have hcontains : (cfg.corrupt n).contains honestParty = false := by
     simp [List.contains_eq_mem, hnot]
   have hdec : (Decoder.nat.pair Decoder.nat).decode
       (encProd encNat encNat (honestParty, roundStar)) = (honestParty, roundStar) :=
     (Decoder.nat.pair Decoder.nat).decode_enc (honestParty, roundStar)
-  have hgame : blsBeaconUnpredictabilityGame P cfg
-        (queriedRoundBeaconPredictor P.toPairingGroupFamily honestParty roundStar) n =
-      PMF.pure false := by
-    unfold blsBeaconUnpredictabilityGame queriedRoundBeaconPredictor
+  have hgame : blsBeaconUnpredictabilityGame P cfg A n = PMF.pure false := by
+    unfold blsBeaconUnpredictabilityGame
+    dsimp only [A]
     simp only [runWith_norm, wordBLSBeaconOracle, hdec, hlt, ↓reduceDIte, hcontains,
       Bool.false_eq_true, ↓reduceIte, pmf_norm, List.contains_cons, beq_self_eq_true,
       Bool.true_or, Bool.not_true, Bool.and_false]
     simp only [PMF.map, Function.comp_def, PMF.bind_const]
+  refine ⟨hA, ?_⟩
   rw [hgame]
   simp [Game.succProbability]
 
@@ -1148,10 +1055,7 @@ theorem xorBeacon_grinding_succProbability_eq_one (iStar : Party) (r : Round) (P
               ∑ j ∈ Finset.univ.erase iStar, z j :=
             Finset.sum_congr rfl fun j hj => by simp [Finset.ne_of_mem_erase hj]
           rw [hsub]
-          refine (Finset.sum_bij (fun j _ => j.val) (fun j _ => Finset.mem_erase.mpr ⟨j.property,
-              Finset.mem_univ _⟩) (fun _ _ _ _ h => Subtype.ext h)
-            (fun b hb => ⟨⟨b, (Finset.mem_erase.mp hb).1⟩, Finset.mem_univ _, rfl⟩)
-            (fun _ _ => rfl)).symm
+          exact Finset.sum_subtype (Finset.univ.erase iStar) (fun _ => by simp) z
         rw [her, sub_add_cancel]
       rw [ite_eq_left_of_eq_true _ _ (eq_true hver), hsum, htarget]
     simp_rw [hfun]
@@ -1178,14 +1082,8 @@ theorem xorBeacon_grinding_steeringAdvantage_eq_one (iStar : Party) (r : Round) 
   rw [hmap, Game.succProbability_not, Game.failProbability_eq] at h0_not
   have h0 : Game.succProbability ((xorBeacon (G := G) (Round := Round) iStar).beaconBiasGame
       Finset.univ r P (lastRevealerGrindingAttacker iStar y₀)) = 0 := by
-    have hle := Game.succProbability_le_one
-      ((xorBeacon (G := G) (Round := Round) iStar).beaconBiasGame Finset.univ r P
-        (lastRevealerGrindingAttacker iStar y₀))
-    apply NNReal.coe_injective
-    have hc := congrArg (fun x : ℝ≥0 => (x : ℝ)) h0_not
-    rw [NNReal.coe_sub hle, NNReal.coe_one] at hc
-    rw [NNReal.coe_zero]
-    linarith
+    have hadd := (tsub_eq_iff_eq_add_of_le (Game.succProbability_le_one _)).mp h0_not
+    simpa using hadd.symm
   apply NNReal.coe_injective
   rw [ThresholdBeacon.beaconSteeringAdvantage, Game.coe_advantage, h1, h0]
   norm_num

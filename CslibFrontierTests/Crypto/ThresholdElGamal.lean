@@ -767,7 +767,8 @@ private theorem zmod7_neg_inv_val (α : ZMod 7) (hα : α ≠ 0) :
   · exact absurd rfl hα
   all_goals decide
 
-private theorem primeDecodablePedersenBreaker_realize (n : ℕ) (d : primeDecodableFields.Desc) :
+private theorem primeDecodablePedersenBreaker_realize (n : ℕ)
+    (d : primeDecodableFields.Desc) (hd : d ∈ (PMF.pure d7).support) :
     letI : Fact (primeDecodableFields.order d).Prime := ⟨primeDecodableFields.prime_order d⟩
     ∀ α : ZMod (primeDecodableFields.order d),
       (primeDecodablePedersenBreaker n d (α • primeDecodableFields.generator d)).map
@@ -776,31 +777,27 @@ private theorem primeDecodablePedersenBreaker_realize (n : ℕ) (d : primeDecoda
             (toPedersenEquivocation e)) =
         ProbComp.eval (primeDecodablePedersenWordBreaker n
           (d, primeDecodableFields.encode d (α • primeDecodableFields.generator d))) := by
+  have hd7 : d = d7 := by simpa [PMF.support_pure] using hd
+  subst hd7
   intro α
-  let _ : Fact (primeDecodableFields.order d).Prime := ⟨primeDecodableFields.prime_order d⟩
-  have : Fact (1 < primeDecodableFields.order d) := ⟨(primeDecodableFields.prime_order d).one_lt⟩
-  have h1 : (1 : ZMod (primeDecodableFields.order d)).val = 1 :=
-    ZMod.val_one (primeDecodableFields.order d)
-  by_cases hd7 : d.val = 7
-  · have hd : d = d7 := Subtype.ext hd7
-    subst hd
-    by_cases hα : α = 0
-    · subst hα
-      have h0 : ofBits ([] : List Bool) = 0 := rfl
-      simp [primeDecodablePedersenBreaker, primeDecodablePedersenWordBreaker, h0,
-        Shamir.Pedersen.encodeEquivocation, toPedersenEquivocation, pedParams1, h1,
-        primeDecodableFields, CslibFrontierTests.Crypto.PrimeFieldGroups.primeFields]
-    · have hinv := zmod7_neg_inv_val α hα
-      have hα_bits : ofBits α.val.bits = α.val := Decoder.nat.decode_enc α.val
-      simp [primeDecodablePedersenBreaker, primeDecodablePedersenWordBreaker,
-        pedersenTrapdoorEquivocator, hα, hα_bits, hinv, Shamir.Pedersen.commit,
-        Shamir.Feldman.commit, Shamir.Pedersen.encodeEquivocation,
-        toPedersenEquivocation, pedParams1, h1, primeDecodableFields,
-        CslibFrontierTests.Crypto.PrimeFieldGroups.primeFields, d7]
-      rfl
-  · simp [primeDecodablePedersenBreaker, primeDecodablePedersenWordBreaker, hd7,
+  let _ : Fact (primeDecodableFields.order d7).Prime := ⟨primeDecodableFields.prime_order d7⟩
+  have : Fact (1 < primeDecodableFields.order d7) := ⟨(primeDecodableFields.prime_order d7).one_lt⟩
+  have h1 : (1 : ZMod (primeDecodableFields.order d7)).val = 1 :=
+    ZMod.val_one (primeDecodableFields.order d7)
+  by_cases hα : α = 0
+  · subst hα
+    have h0 : ofBits ([] : List Bool) = 0 := rfl
+    simp [primeDecodablePedersenBreaker, primeDecodablePedersenWordBreaker, h0,
       Shamir.Pedersen.encodeEquivocation, toPedersenEquivocation, pedParams1, h1,
       primeDecodableFields, CslibFrontierTests.Crypto.PrimeFieldGroups.primeFields]
+  · have hinv := zmod7_neg_inv_val α hα
+    have hα_bits : ofBits α.val.bits = α.val := Decoder.nat.decode_enc α.val
+    simp [primeDecodablePedersenBreaker, primeDecodablePedersenWordBreaker,
+      pedersenTrapdoorEquivocator, hα, hα_bits, hinv, Shamir.Pedersen.commit,
+      Shamir.Feldman.commit, Shamir.Pedersen.encodeEquivocation,
+      toPedersenEquivocation, pedParams1, h1, primeDecodableFields,
+      CslibFrontierTests.Crypto.PrimeFieldGroups.primeFields, d7]
+    rfl
 
 /-- Independent broken-group falsification of `pedersenVSSFamilyEquivocationGame` on
 `primeDecodableFields` at `d7`: `primeDecodablePedersenBreaker` is realized by the `IsPPTOn`
@@ -859,11 +856,11 @@ example :
       rfl
     rw [← h7]
     exact ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) hbind
-  refine ⟨isPPTOn_primeDecodablePedersenWordBreaker,
+  refine ⟨isPPTOn_primeDecodablePedersenWordBreaker, fun n =>
     succProbability_pedersenVSSFamilyEquivocationGame_le_bindingGame
       primeDecodableFields.toPrimeOrderGroupFamily (fun _ => PMF.pure d7) pedParams1
-      primeDecodablePedersenBreaker primeDecodablePedersenWordBreaker
-      primeDecodablePedersenBreaker_realize,
+      primeDecodablePedersenBreaker primeDecodablePedersenWordBreaker n
+      (primeDecodablePedersenBreaker_realize n),
     not_negligible_of_eventually_ge (c := (7 : ℝ≥0)⁻¹) (by norm_num)
       (Filter.Eventually.of_forall hge)⟩
 
