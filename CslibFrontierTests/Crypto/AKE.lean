@@ -8,35 +8,26 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Protocols.AKE.BR93
-import CslibFrontier.Crypto.Protocols.AKE.ECK
-import CslibFrontier.Crypto.Protocols.AKE.MSKE
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
-# Regression and witness tests for Authenticated and Multi-Stage Key Exchange
+# Regression and witness tests for Bellare–Rogaway 1993 (BR93) Authenticated Key Exchange
 
-Exercises the session/partnering/freshness infrastructure (`Session.lean`), the Bellare–Rogaway 1993
-game and signed-DH / unauthenticated-DH theorems (`BR93.lean`), the CK/eCK freshness hierarchy and
-`splitDH` security theorems (`ECK.lean`), and the Fischlin–Günther multi-stage freshness and
-`twoStageSignedDH` security theorems (`MSKE.lean`).
+Exercises the shared session/partnering/freshness infrastructure (`Session.lean`) and the
+Bellare–Rogaway 1993 game, unauthenticated-DH active MITM attack, and signed-DH security theorems
+(`BR93.lean`) from an external `module` without `import all`.
 
 Includes:
-* concrete session partnering, uniqueness, key confirmation, and forward-secrecy witnesses;
+* concrete session partnering and timeless `BR93Fresh` positive and negative witnesses;
 * a concrete **negative attack witness** showing `unauthDH` on `schnorrDecodableGroups` (`d23`) has
   active MITM advantage `= 1` under the PPT adversary `unauthDHMitmAdv` and is not `BR93Secure`;
-* concrete **active falsifiability / freshness witnesses** for both `ECK` (dual-static weak-PFS
-  attack achieving exact advantage `10 / 11 ≥ 1 / 2` and `¬ ECKSecure`) and `MSKE` (post-acceptance
-  dual-corruption + complementary-stage reveal attack achieving exact advantage `10 / 11 ≥ 1 / 2`
-  and `¬ MSKESecure`) on `schnorrDecodableGroups` (`d23`);
-* concrete correctness and `< 1` non-vacuity witnesses for `signedDH`, `splitDH`, and
-  `twoStageSignedDH` on `d23`;
-* checked eCK freshness separation witnesses (KCI, ephemeral-key leakage, dual-static compromise,
-  and unpartnered peer static corruption);
-* checked MSKE post-acceptance forward-secrecy and cross-stage key-independence witnesses.
+* concrete correctness (`ArePartners` and matching DH keys) and zero-query `< 1` non-vacuity
+  witnesses for `signedDH` on `d23`;
+* external-`module` usability checks for `BR93State.testFresh_iff_br93Fresh`, the three certified
+  reductions (`signedDHToEUFCMAA`, `signedDHToEUFCMAB`, `signedDHToDDH`),
+  `br93Advantage_signedDH_le`, and `br93Secure_signedDH`.
 -/
 
 -- This regression module checks ordinary imports and exports no test fixtures.
@@ -73,7 +64,7 @@ private noncomputable def trivialWordSig : WordSignatureScheme where
   verify_polyTime := by polytime
   verify_sign := fun _ _ _ _ _ _ _ => rfl
 
-/-! ### 1. Session partnering, key confirmation, and generic freshness -/
+/-! ### 1. Session partnering and timeless BR93 freshness -/
 
 /-- Concrete finished initiator session for Alice (`0`) talking to Bob (`1`). -/
 private def aliceSess : SessionState ℕ (List Bool) (List Bool) where
@@ -84,7 +75,6 @@ private def aliceSess : SessionState ℕ (List Bool) (List Bool) where
   sent := [[true]]
   received := [[false]]
   sessionKey := some [true, false]
-  confirmed := true
 
 /-- Concrete finished responder session for Bob (`1`) partnering `aliceSess`. -/
 private def bobSess : SessionState ℕ (List Bool) (List Bool) where
@@ -95,59 +85,29 @@ private def bobSess : SessionState ℕ (List Bool) (List Bool) where
   sent := [[false]]
   received := [[true]]
   sessionKey := some [true, false]
-  confirmed := true
 
 private theorem alice_bob_partners : ArePartners aliceSess bobSess :=
   ⟨rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl⟩⟩
 
--- Symmetry, session-ID agreement, `SameSessionId` equivalence, and key confirmation.
+-- Symmetry of `ArePartners` and `MatchingConversations`.
+example : ArePartners bobSess aliceSess ∧ MatchingConversations bobSess aliceSess :=
+  ⟨alice_bob_partners.symm, alice_bob_partners.matching.symm⟩
+
+-- Freshness under the empty compromise log and failure under reveal / corrupt.
 example :
-    ArePartners bobSess aliceSess ∧
-    SameSessionId aliceSess bobSess ∧
-    SameSessionId bobSess aliceSess ∧
-    SameSessionId aliceSess aliceSess ∧
-    KeyConfirmed aliceSess bobSess :=
-  ⟨alice_bob_partners.symm, alice_bob_partners.sessionId_eq,
-   SameSessionId.symm alice_bob_partners.sessionId_eq,
-   SameSessionId.refl aliceSess,
-   ⟨alice_bob_partners, rfl, rfl, rfl, rfl⟩⟩
+    BR93Fresh {} [aliceSess, bobSess] aliceSess ∧
+    ¬ BR93Fresh { revealed := [⟨aliceSess.handle⟩] } [aliceSess, bobSess] aliceSess ∧
+    ¬ BR93Fresh { corrupted := [⟨1⟩] } [aliceSess, bobSess] aliceSess := by
+  refine ⟨⟨rfl, by simp [CompromiseRecord.isRevealed], fun _ _ _ => by
+      simp [CompromiseRecord.isRevealed], by simp [CompromiseRecord.isCorrupted],
+      by simp [CompromiseRecord.isCorrupted]⟩,
+    fun h => h.not_revealed_self ⟨⟨aliceSess.handle⟩, by simp, rfl⟩,
+    fun h => h.not_corrupted_peer ⟨⟨1⟩, by simp, rfl⟩⟩
 
-example (s : SessionState ℕ (List Bool) (List Bool))
-    (hs : s ∈ [aliceSess, bobSess]) (hpart : ArePartners aliceSess s) : s = bobSess := by
-  have huniq : UniqueSessionIds [aliceSess, bobSess] := by
-    intro s₁ hs₁ s₂ hs₂ _ _ hrole _
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hs₁ hs₂
-    rcases hs₁ with rfl | rfl <;> rcases hs₂ with rfl | rfl
-    · rfl
-    · exact absurd hrole (by decide)
-    · exact absurd hrole (by decide)
-    · rfl
-  exact ArePartners.unique huniq hs (by simp) hpart alice_bob_partners
+/-! ### 2. BR93 active MITM attack witness on `unauthDH` and `signedDH` non-vacuity -/
 
--- Freshness under the empty record and failure under reveal / corrupt.
-example :
-    BR93Fresh CompromiseRecord.empty [aliceSess, bobSess] aliceSess ∧
-    ¬ BR93Fresh (CompromiseRecord.empty.recordReveal aliceSess.handle 1)
-        [aliceSess, bobSess] aliceSess ∧
-    ¬ BR93Fresh (CompromiseRecord.empty.recordCorrupt 1 1)
-        [aliceSess, bobSess] aliceSess := by
-  refine ⟨BR93Fresh.of_empty rfl,
-    fun h => h.not_revealed_self (by simp),
-    fun h => h.not_corrupted_peer (by simp [aliceSess])⟩
-
--- Post-acceptance corruption preserves `ForwardSecretFresh`.
-example :
-    ForwardSecretFresh
-      ((CompromiseRecord.empty.recordCorrupt 0 5).recordCorrupt 1 6)
-      [aliceSess, bobSess] 2 aliceSess := by
-  have h0 : ForwardSecretFresh CompromiseRecord.empty [aliceSess, bobSess] 2 aliceSess :=
-    (BR93Fresh.of_empty rfl).forwardSecretFresh 2
-  exact (h0.post_accept_corrupt 0 (by omega)).post_accept_corrupt 1 (by omega)
-
-/-! ### 2. BR93: active MITM attack witness on `unauthDH` and `signedDH` non-vacuity -/
-
--- Negative attack witness: `unauthDH` on `d23` is broken with advantage `= 1` by the PPT
--- active MITM adversary `unauthDHMitmAdv`.
+-- Negative attack witness: `unauthDH` on `d23` is broken with exact advantage `= 1` by the PPT
+-- active MITM adversary `unauthDHMitmAdv` and is not `BR93Secure`.
 example (n : ℕ) :
     br93Advantage (unauthDH schnorrF) setup23 unauthDHMitmAdv n = 1 ∧
     IsOraclePPT encBool unauthDHMitmAdv ∧
@@ -156,7 +116,8 @@ example (n : ℕ) :
    isOraclePPT_unauthDHMitmAdv,
    not_br93Secure_unauthDH schnorrF setup23⟩
 
--- Positive correctness of `signedDH` on `d23`: both sides accept with matching DH keys.
+-- Positive correctness of `signedDH` on `d23`: both sides accept with matching DH keys and
+-- partnering session states (`ArePartners`).
 example (n : ℕ) {pkA skA pkB skB eph msg1 msg2 : List Bool} {optKeyB : Option (List Bool)}
     (hkA : (pkA, skA) ∈ (ProbComp.eval (trivialWordSig.keyGen n)).support)
     (hkB : (pkB, skB) ∈ (ProbComp.eval (trivialWordSig.keyGen n)).support)
@@ -167,7 +128,7 @@ example (n : ℕ) {pkA skA pkB skB eph msg1 msg2 : List Bool} {optKeyB : Option 
         ((signedDH schnorrF trivialWordSig).respondFlow n d23 skB pkA pkB msg1)).support) :
     (signedDH schnorrF trivialWordSig).finishFlow n d23 skA pkA pkB eph msg1 msg2 = optKeyB ∧
     optKeyB.isSome = true := by
-  obtain ⟨a, b, _, _, hkeyB, hfin, _⟩ :=
+  obtain ⟨_, _, _, _, hkeyB, hfin, _⟩ :=
     signedDH_correct schnorrF trivialWordSig n d23 hkA hkB h1 h2
   exact ⟨hfin, by simp [hkeyB]⟩
 
@@ -184,374 +145,62 @@ example (n : ℕ) :
   rw [hzero]
   exact zero_lt_one
 
-/-! ### 3. CK / eCK freshness separation and `splitDH` witnesses -/
+/-! ### 3. External-module usability checks (without `import all`) -/
 
--- KCI separation: corrupting Alice preserves `ECKFresh` while falsifying `BR93Fresh` and `CKFresh`.
-example :
-    let recKCI := CompromiseRecord.empty.recordCorrupt 0 1
-    ECKFresh recKCI [aliceSess, bobSess] aliceSess ∧
-    ¬ BR93Fresh recKCI [aliceSess, bobSess] aliceSess ∧
-    ¬ CKFresh recKCI [aliceSess, bobSess] aliceSess := by
-  have h0 : ECKFresh CompromiseRecord.empty [aliceSess, bobSess] aliceSess :=
-    ECKFresh.of_empty rfl
-  have h := h0.kci_preserved (by decide) (by simp) 1
-  exact ⟨h.1, h.2, fun hck => h.2 hck.br93Fresh⟩
+-- Bridge between challenger `testCheck` freshness and `Session.BR93Fresh`.
+example {pkA pkB : List Bool} (hne : pkA ≠ pkB)
+    (s : BR93State) (role : Role) (idx : ℕ) (slot : BR93Slot)
+    (hget : s.getSlot role idx = some slot) :
+    (!(s.corruptedAlice || s.corruptedBob) &&
+      slot.phase == .finished && !slot.revealed && !s.hasPartnerRevealed role slot) = true ↔
+      BR93Fresh (s.toCompromiseRecord pkA pkB) (s.toSessionTable pkA pkB)
+        (slot.toSessionState pkA pkB role idx) :=
+  s.testFresh_iff_br93Fresh hne role idx slot hget
 
--- Ephemeral-key leakage separation: revealing Alice's ephemeral state preserves `ECKFresh` while
--- falsifying `CKFresh`.
-example :
-    let recEph := CompromiseRecord.empty.recordEphemeralReveal aliceSess.handle 1
-    ECKFresh recEph [aliceSess, bobSess] aliceSess ∧
-    ¬ CKFresh recEph [aliceSess, bobSess] aliceSess := by
-  have h0 : ECKFresh CompromiseRecord.empty [aliceSess, bobSess] aliceSess :=
-    ECKFresh.of_empty rfl
-  exact h0.ephemeral_reveal_preserved
-    (by simp)
-    (fun p hp hpart => by
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
-      rcases hp with rfl | rfl
-      · exact (hpart.role_ne rfl).elim
-      · simp [aliceSess, bobSess])
-    1
+-- Headline concrete advantage bound, certified reductions, and asymptotic security theorem.
+example (F : PrimeOrderGroupFamily) (S : WordSignatureScheme)
+    (setupComp : ℕ → ProbComp F.Desc) (sigBound : ℕ → ℕ → ℕ) (qBound : ℕ → ℕ)
+    (adversary : BR93Adversary)
+    (hsetup : IsPPTOn encUnary F.encDesc setupComp)
+    (hsigPoly : ComputableInPolyTime (fun p : ℕ × ℕ => sigBound p.1 p.2)
+      (encProd encUnary encUnary) encUnary)
+    (hqPoly : ComputableInPolyTime qBound encUnary encUnary)
+    (hadv : IsOraclePPT encBool adversary)
+    (hDDH : F.DDH fun m => ProbComp.eval (setupComp m))
+    (hSig : S.EUFCMA) :
+    IsOraclePPT (encProd encBits encBits)
+      (signedDHToEUFCMAA F S setupComp sigBound false adversary) ∧
+    IsOraclePPT (encProd encBits encBits)
+      (signedDHToEUFCMAB F S setupComp sigBound false adversary) ∧
+    (signedDHToDDH F S qBound adversary).IsPPT ∧
+    BR93Secure (signedDH F S) (fun m => ProbComp.eval (setupComp m)) :=
+  ⟨isOraclePPT_signedDHToEUFCMAA F S setupComp sigBound false adversary hsetup hsigPoly hadv,
+   isOraclePPT_signedDHToEUFCMAB F S setupComp sigBound false adversary hsetup hsigPoly hadv,
+   isPPT_signedDHToDDH F S qBound adversary hqPoly hadv,
+   br93Secure_signedDH F S setupComp hsetup hDDH hSig⟩
 
--- Dual-static compromise on partnered sessions: corrupting BOTH Alice and Bob preserves `ECKFresh`
--- while falsifying `BR93Fresh`.
-example :
-    let recDual := (CompromiseRecord.empty.recordCorrupt 0 1).recordCorrupt 1 2
-    ECKFresh recDual [aliceSess, bobSess] aliceSess ∧
-    ¬ BR93Fresh recDual [aliceSess, bobSess] aliceSess := by
-  have h0 : ECKFresh CompromiseRecord.empty [aliceSess, bobSess] aliceSess :=
-    ECKFresh.of_empty rfl
-  exact h0.dual_static_preserved
-    ⟨bobSess, by simp, alice_bob_partners⟩ (by simp) (fun _ _ _ => by simp) 1 2
-
--- Unpartnered peer static corruption breaks `ECKFresh`.
-example :
-    ¬ ECKFresh (CompromiseRecord.empty.recordCorrupt 1 1) [aliceSess] aliceSess :=
-  ECKFresh.not_of_unpartnered_peer_corrupt
-    (s := aliceSess)
-    (fun ⟨p, hp, hpart⟩ => by
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
-      subst hp
-      exact hpart.role_ne rfl)
-    1
-
--- Positive correctness of `splitDH` on `d23`.
-example (n : ℕ) {pkA skA pkB skB ephA shareA ephB shareB keyB keyA : List Bool} {okB okA : Bool}
-    (hKA : (pkA, skA) ∈
-      (ProbComp.eval ((splitDH schnorrDecodableGroups).staticKeyGen n d23)).support)
-    (hKB : (pkB, skB) ∈
-      (ProbComp.eval ((splitDH schnorrDecodableGroups).staticKeyGen n d23)).support)
-    (hI : (ephA, shareA) ∈
-      (ProbComp.eval ((splitDH schnorrDecodableGroups).init n d23 pkA pkB)).support)
-    (hR : (ephB, shareB, keyB, okB) ∈
-      (ProbComp.eval ((splitDH schnorrDecodableGroups).respond n d23 pkA pkB skB shareA)).support)
-    (hF : (keyA, okA) ∈
-      (ProbComp.eval
-        ((splitDH schnorrDecodableGroups).finish n d23 pkA pkB skA ephA shareB)).support) :
-    okB = true ∧ okA = true ∧ keyA = keyB :=
-  splitDH_correct schnorrDecodableGroups n d23 hKA hKB hI hR hF
-
-/-- Zero-query eCK adversary outputting `false`, witnessing non-vacuity (`advantage = 0 < 1`). -/
-private def zeroECKAdv : ECKAdversary := fun _ _ => pure false
-
-example (n : ℕ) :
-    eckAdvantage schnorrF (splitDH schnorrDecodableGroups) setup23 zeroECKAdv n < 1 := by
-  have hzero :
-      eckAdvantage schnorrF (splitDH schnorrDecodableGroups) setup23 zeroECKAdv n = 0 := by
-    have hEq :
-        eckRealGame schnorrF (splitDH schnorrDecodableGroups) setup23 zeroECKAdv n =
-        eckIdealGame schnorrF (splitDH schnorrDecodableGroups) setup23 zeroECKAdv n := by
-      simp [eckRealGame, eckIdealGame, eckGame, zeroECKAdv]
-    simp [eckAdvantage, hEq]
-  rw [hzero]
-  exact zero_lt_one
-
-/-- Uniform `ZMod (schnorrF.order d)`-indexed ideal key law mapping `0 ↦ []` and nonzero elements
-to `[true]`, giving hit probability `1 / 11` on `d23`. -/
-private noncomputable def constIdealKey (d : schnorrF.Desc) : PMF (List Bool) :=
-  (PMF.uniformOfFintype (ZMod (schnorrF.order d))).map fun c => if c = 0 then [] else [true]
-
-private theorem constIdealKey_hit_d23 :
-    ((constIdealKey d23).map fun k =>
-      (List.take 2 (encSilentOption encBits (some k)) ==
-        encSilentOption encBits (some []))) true = (1 : ENNReal) / 11 := by
-  rw [constIdealKey, PMF.map_comp, PMF.map_apply]
-  have h0 : ∀ c : ZMod (schnorrF.order d23),
-      (List.take 2 (encSilentOption encBits (some (if c = 0 then [] else [true]))) ==
-        encSilentOption encBits (some [])) = decide (c = 0) := by
-    intro c
-    by_cases hc : c = 0 <;> simp [hc, encSilentOption_some, encBits]
-  simp_rw [Function.comp_def, h0]
-  rw [tsum_eq_single (0 : ZMod (schnorrF.order d23))]
-  · have hcard : Fintype.card (ZMod (schnorrF.order d23)) = 11 := by
-      change Fintype.card (ZMod 11) = 11
-      exact ZMod.card 11
-    simp [PMF.uniformOfFintype_apply, hcard]
-  · intro c hc
-    simp [hc]
-
-private theorem advantage_pure_true_of_hit_one_eleventh (G : Game)
-    (hG : G true = (1 : ENNReal) / 11) :
-    Game.advantage (PMF.pure true) G = (10 : ℝ≥0) / 11 := by
-  apply NNReal.eq
-  rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability,
-    PMF.pure_apply_self, hG]
-  norm_num
-
-/-- Insecure constant-key eCK protocol outputting `[]` against `constIdealKey`. -/
-private noncomputable def constKeyECK : ECKProtocol schnorrF.Desc where
-  staticKeyGen _ _ := pure ([], [])
-  init _ _ _ _ := pure ([], [])
-  respond _ _ _ _ _ _ := pure ([], [], [], true)
-  finish _ _ _ _ _ _ _ := pure ([], true)
-  idealKey := constIdealKey
-
-/-- Active 6-query eCK adversary exercising slot 3 (weak-PFS dual static corruption) before `test`.
--/
-private def eckWeakPfsAttackAdv : ECKAdversary := fun _ _ => do
-  let _ ← List.take 0 <$> ProbOracleComp.query (.sendInit, [])
-  let _ ← List.take 0 <$> ProbOracleComp.query (.sendRespond, [])
-  let _ ← List.take 0 <$> ProbOracleComp.query (.sendFinish, [])
-  let _ ← List.take 0 <$> ProbOracleComp.query (.corrupt, encRole .left)
-  let _ ← List.take 0 <$> ProbOracleComp.query (.corrupt, encRole .right)
-  let chall ← List.take 2 <$> ProbOracleComp.query (.test, encRole .left)
-  return (chall == encSilentOption encBits (some []))
-
-private theorem isOraclePPT_eckWeakPfsAttackAdv : IsOraclePPT encBool eckWeakPfsAttackAdv := by
-  realize_ppt [eckWeakPfsAttackAdv]
-
-private theorem eckAdvantage_constKeyECK (n : ℕ) :
-    eckAdvantage schnorrF constKeyECK setup23 eckWeakPfsAttackAdv n = (10 : ℝ≥0) / 11 := by
-  have hReal : eckRealGame schnorrF constKeyECK setup23 eckWeakPfsAttackAdv n = PMF.pure true := by
-    simp only [eckRealGame, eckGame, setup23, constKeyECK, eckWeakPfsAttackAdv,
-      ProbComp.eval_pure, PMF.pure_bind, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
-      ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, pmf_norm, eckChallenger,
-      eckFreshBool, decRole_encRole, Prod.map]
-    simp [encSilentOption_some, encBits]
-  have hIdeal : (eckIdealGame schnorrF constKeyECK setup23 eckWeakPfsAttackAdv n) true =
-      (1 : ENNReal) / 11 := by
-    have hEq : eckIdealGame schnorrF constKeyECK setup23 eckWeakPfsAttackAdv n =
-        (constIdealKey d23).map fun k =>
-          (List.take 2 (encSilentOption encBits (some k)) ==
-            encSilentOption encBits (some [])) := by
-      simp only [eckIdealGame, eckGame, setup23, constKeyECK, eckWeakPfsAttackAdv,
-        ProbComp.eval_pure, PMF.pure_bind, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
-        ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, pmf_norm, eckChallenger,
-        eckFreshBool, decRole_encRole, Prod.map]
-      simp [PMF.map, Function.comp_def]
-    rw [hEq]
-    exact constIdealKey_hit_d23
-  rw [eckAdvantage, hReal]
-  exact advantage_pure_true_of_hit_one_eleventh _ hIdeal
-
--- Negative falsifiability & active weak-PFS witness: `constKeyECK` is broken with exact advantage
--- `10 / 11 ≥ 1 / 2` under slot-3 dual static corruption and is not `ECKSecure`.
-example (n : ℕ) :
-    eckAdvantage schnorrF constKeyECK setup23 eckWeakPfsAttackAdv n = (10 : ℝ≥0) / 11 ∧
-    (1 : ℝ≥0) / 2 ≤ eckAdvantage schnorrF constKeyECK setup23 eckWeakPfsAttackAdv n ∧
-    IsOraclePPT encBool eckWeakPfsAttackAdv ∧
-    ¬ ECKSecure schnorrF constKeyECK setup23 := by
-  refine ⟨eckAdvantage_constKeyECK n,
-    by rw [eckAdvantage_constKeyECK]; exact_mod_cast (by norm_num : (1 : ℝ) / 2 ≤ 10 / 11),
-    isOraclePPT_eckWeakPfsAttackAdv, ?_⟩
-  intro hsec
-  exact not_negligible_const (c := (10 : ℝ≥0) / 11) (by norm_num)
-    ((hsec eckWeakPfsAttackAdv isOraclePPT_eckWeakPfsAttackAdv).congr eckAdvantage_constKeyECK)
-
-/-! ### 4. MSKE forward-secrecy, stage-key independence, and `twoStageSignedDH` witnesses -/
-
-/-- Concrete 2-stage initiator session for Alice (`0`) talking to Bob (`1`). -/
-private def aliceMulti : StageSessionState ℕ (List Bool) (List Bool) 2 where
-  handle := ⟨0, 0⟩
-  peer := 1
-  role := .left
-  stagePhase := fun _ => .finished
-  stageSent := fun i => if i = 0 then [[true]] else [[true, true]]
-  stageReceived := fun i => if i = 0 then [[false]] else [[false, false]]
-  stageKey := fun i => if i = 0 then some [true, false] else some [false, true]
-  acceptedAt := fun i => if i = 0 then some 2 else some 4
-
-/-- Concrete 2-stage responder session for Bob (`1`) partnering `aliceMulti` at both stages. -/
-private def bobMulti : StageSessionState ℕ (List Bool) (List Bool) 2 where
-  handle := ⟨1, 0⟩
-  peer := 0
-  role := .right
-  stagePhase := fun _ => .finished
-  stageSent := fun i => if i = 0 then [[false]] else [[false, false]]
-  stageReceived := fun i => if i = 0 then [[true]] else [[true, true]]
-  stageKey := fun i => if i = 0 then some [true, false] else some [false, true]
-  acceptedAt := fun i => if i = 0 then some 2 else some 4
-
-private theorem alice_bob_stagePartners (i : Fin 2) : StagePartners aliceMulti bobMulti i := by
-  fin_cases i <;> exact ⟨rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl⟩⟩
-
--- Forward secrecy: corrupting BOTH Alice and Bob at time `5` (strictly after acceptance at times
--- `2` and `4`) preserves `MSKEFresh` at both stages while breaking timeless `BR93Fresh`.
-example :
-    let recPost :=
-      ((StageCompromiseRecord.empty (Party := ℕ) (numStages := 2)).recordCorrupt 0 5).recordCorrupt
-        1 5
-    MSKEFresh recPost [aliceMulti, bobMulti] aliceMulti 0 2 ∧
-    MSKEFresh recPost [aliceMulti, bobMulti] aliceMulti 1 4 ∧
-    ¬ BR93Fresh (recPost.toCompromiseAtStage 0)
-        ([aliceMulti, bobMulti].map (·.atStage 0)) (aliceMulti.atStage 0) := by
-  let rec0 : StageCompromiseRecord ℕ 2 := StageCompromiseRecord.empty
-  let recPost := (rec0.recordCorrupt 0 5).recordCorrupt 1 5
-  have h0 : MSKEFresh rec0 [aliceMulti, bobMulti] aliceMulti 0 2 :=
-    MSKEFresh.of_empty [aliceMulti, bobMulti] aliceMulti 0 2 rfl rfl
-  have h1 : MSKEFresh rec0 [aliceMulti, bobMulti] aliceMulti 1 4 :=
-    MSKEFresh.of_empty [aliceMulti, bobMulti] aliceMulti 1 4 rfl rfl
-  have hf0 : MSKEFresh recPost [aliceMulti, bobMulti] aliceMulti 0 2 :=
-    h0.forwardSecret_post_accept (by simp) (alice_bob_stagePartners 0) rfl
-      (by simp [rec0]) (by simp [rec0]) (by omega)
-  have hf1 : MSKEFresh recPost [aliceMulti, bobMulti] aliceMulti 1 4 :=
-    h1.forwardSecret_post_accept (by simp) (alice_bob_stagePartners 1) rfl
-      (by simp [rec0]) (by simp [rec0]) (by omega)
-  have hnotBR : ¬ BR93Fresh (recPost.toCompromiseAtStage 0)
-      ([aliceMulti, bobMulti].map (·.atStage 0)) (aliceMulti.atStage 0) :=
-    not_br93Fresh_of_post_accept_corrupt (rec0.recordCorrupt 0 5)
-      [aliceMulti, bobMulti] aliceMulti 0 5
-  exact ⟨hf0, hf1, hnotBR⟩
-
--- Stage-key independence: revealing stage `1` of both Alice and Bob preserves `MSKEFresh` at stage
--- `0`, and revealing stage `0` preserves `MSKEFresh` at stage `1`.
-example :
-    let recRev1 :=
-      ((StageCompromiseRecord.empty (Party := ℕ) (numStages := 2)).recordStageReveal
-        aliceMulti.handle 1 3).recordStageReveal bobMulti.handle 1 4
-    let recRev0 :=
-      ((StageCompromiseRecord.empty (Party := ℕ) (numStages := 2)).recordStageReveal
-        aliceMulti.handle 0 3).recordStageReveal bobMulti.handle 0 4
-    MSKEFresh recRev1 [aliceMulti, bobMulti] aliceMulti 0 2 ∧
-    MSKEFresh recRev0 [aliceMulti, bobMulti] aliceMulti 1 4 := by
-  have h0 : MSKEFresh StageCompromiseRecord.empty [aliceMulti, bobMulti] aliceMulti 0 2 :=
-    MSKEFresh.of_empty [aliceMulti, bobMulti] aliceMulti 0 2 rfl rfl
-  have h1 : MSKEFresh StageCompromiseRecord.empty [aliceMulti, bobMulti] aliceMulti 1 4 :=
-    MSKEFresh.of_empty [aliceMulti, bobMulti] aliceMulti 1 4 rfl rfl
-  exact
-    ⟨(h0.stage_key_independence (step := 3) aliceMulti.handle (by decide)).stage_key_independence
-        (step := 4) bobMulti.handle (by decide),
-     (h1.stage_key_independence (step := 3) aliceMulti.handle (by decide)).stage_key_independence
-        (step := 4) bobMulti.handle (by decide)⟩
-
--- Positive correctness of `twoStageSignedDH` on `d23` (both stages accept and agree on keys).
-example (n : ℕ) {pkA skA pkB skB ephA0 msgA0 msgB0 keyB0 keyA0 ephA1 msgA1 msgB1 keyB1
-    keyA1 : List Bool} {okB0 okA0 okB1 okA1 : Bool}
-    (hKA : (pkA, skA) ∈
-      (ProbComp.eval ((twoStageSignedDH schnorrF trivialWordSig).longTermKeyGen n)).support)
-    (hKB : (pkB, skB) ∈
-      (ProbComp.eval ((twoStageSignedDH schnorrF trivialWordSig).longTermKeyGen n)).support)
-    (hI0 : (ephA0, msgA0) ∈
-      (ProbComp.eval
-        ((twoStageSignedDH schnorrF trivialWordSig).stage0Init n d23 pkA pkB skA)).support)
-    (hR0 : (msgB0, keyB0, okB0) ∈
-      (ProbComp.eval
-        ((twoStageSignedDH schnorrF trivialWordSig).stage0Respond n d23 pkA pkB skB msgA0)).support)
-    (hF0 : (keyA0, okA0) ∈
-      (ProbComp.eval
-        ((twoStageSignedDH schnorrF trivialWordSig).stage0Finish n d23 pkA pkB skA
-          ephA0 msgA0 msgB0)).support)
-    (hI1 : (ephA1, msgA1) ∈
-      (ProbComp.eval
-        ((twoStageSignedDH schnorrF trivialWordSig).stage1Init n d23 pkA pkB skA
-          msgA0 msgB0)).support)
-    (hR1 : (msgB1, keyB1, okB1) ∈
-      (ProbComp.eval
-        ((twoStageSignedDH schnorrF trivialWordSig).stage1Respond n d23 pkA pkB skB
-          msgA0 msgB0 msgA1)).support)
-    (hF1 : (keyA1, okA1) ∈
-      (ProbComp.eval
-        ((twoStageSignedDH schnorrF trivialWordSig).stage1Finish n d23 pkA pkB skA
-          msgA0 msgB0 ephA1 msgA1 msgB1)).support) :
-    okB0 = true ∧ okA0 = true ∧ keyA0 = keyB0 ∧ okB1 = true ∧ okA1 = true ∧ keyA1 = keyB1 :=
-  twoStageSignedDH_correct schnorrF trivialWordSig n d23 hKA hKB hI0 hR0 hF0 hI1 hR1 hF1
-
-/-- Zero-query MSKE adversary outputting `false`, witnessing non-vacuity (`advantage = 0 < 1`). -/
-private def zeroMSKEAdv : MSKEAdversary := fun _ _ => pure false
-
-example (n : ℕ) :
-    mskeAdvantage (twoStageSignedDH schnorrF trivialWordSig) setup23 zeroMSKEAdv n < 1 := by
-  have hzero :
-      mskeAdvantage (twoStageSignedDH schnorrF trivialWordSig) setup23 zeroMSKEAdv n = 0 := by
-    have hEq : mskeRealGame (twoStageSignedDH schnorrF trivialWordSig) setup23 zeroMSKEAdv n =
-        mskeIdealGame (twoStageSignedDH schnorrF trivialWordSig) setup23 zeroMSKEAdv n := by
-      simp [mskeRealGame, mskeIdealGame, mskeGame, zeroMSKEAdv]
-    simp [mskeAdvantage, hEq]
-  rw [hzero]
-  exact zero_lt_one
-
-/-- Insecure constant-key 2-stage MSKE protocol outputting `[]` in both stages against
-`constIdealKey`. -/
-private noncomputable def constKeyMSKE : MSKEProtocol schnorrF where
-  longTermKeyGen _ := pure ([], [])
-  stage0Init _ _ _ _ _ := pure ([], [])
-  stage0Respond _ _ _ _ _ _ := pure ([], [], true)
-  stage0Finish _ _ _ _ _ _ _ _ := pure ([], true)
-  stage1Init _ _ _ _ _ _ _ := pure ([], [])
-  stage1Respond _ _ _ _ _ _ _ _ := pure ([], [], true)
-  stage1Finish _ _ _ _ _ _ _ _ _ _ := pure ([], true)
-  idealKey := constIdealKey
-
-/-- Active 11-query MSKE adversary completing Stage 0 and Stage 1, issuing post-acceptance dual
-long-term `corrupt` queries and revealing the complementary Stage 1 keys on both sides, then
-challenging Stage 0 via `testStage`. -/
-private def mskeForwardSecretAttackAdv : MSKEAdversary := fun _ _ => do
-  let _ ← List.take 0 <$> ProbOracleComp.query (.sendStage0Init, [])
-  let _ ← List.take 0 <$> ProbOracleComp.query (.sendStage0Respond, [])
-  let _ ← List.take 0 <$> ProbOracleComp.query (.sendStage0Finish, [])
-  let _ ← List.take 0 <$> ProbOracleComp.query (.sendStage1Init, [])
-  let _ ← List.take 0 <$> ProbOracleComp.query (.sendStage1Respond, [])
-  let _ ← List.take 0 <$> ProbOracleComp.query (.sendStage1Finish, [])
-  let _ ← List.take 0 <$> ProbOracleComp.query (.corrupt, encRole .left)
-  let _ ← List.take 0 <$> ProbOracleComp.query (.corrupt, encRole .right)
-  let _ ← List.take 0 <$> ProbOracleComp.query (.revealStage, encMSKEStageQuery ⟨.left, 1⟩)
-  let _ ← List.take 0 <$> ProbOracleComp.query (.revealStage, encMSKEStageQuery ⟨.right, 1⟩)
-  let chall ← List.take 2 <$> ProbOracleComp.query (.testStage, encMSKEStageQuery ⟨.left, 0⟩)
-  return (chall == encSilentOption encBits (some []))
-
-private theorem isOraclePPT_mskeForwardSecretAttackAdv :
-    IsOraclePPT encBool mskeForwardSecretAttackAdv := by
-  realize_ppt [mskeForwardSecretAttackAdv]
-
-private theorem mskeAdvantage_constKeyMSKE (n : ℕ) :
-    mskeAdvantage constKeyMSKE setup23 mskeForwardSecretAttackAdv n = (10 : ℝ≥0) / 11 := by
-  have hReal : mskeRealGame constKeyMSKE setup23 mskeForwardSecretAttackAdv n = PMF.pure true := by
-    simp only [mskeRealGame, mskeGame, setup23, constKeyMSKE, mskeForwardSecretAttackAdv,
-      ProbComp.eval_pure, PMF.pure_bind, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
-      ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, pmf_norm, mskeChallenger,
-      mskeFreshBool, decRole_encRole, decMSKEStageQuery.decode_enc, Prod.map]
-    simp [encSilentOption_some, encBits]
-  have hIdeal : (mskeIdealGame constKeyMSKE setup23 mskeForwardSecretAttackAdv n) true =
-      (1 : ENNReal) / 11 := by
-    have hEq : mskeIdealGame constKeyMSKE setup23 mskeForwardSecretAttackAdv n =
-        (constIdealKey d23).map fun k =>
-          (List.take 2 (encSilentOption encBits (some k)) ==
-            encSilentOption encBits (some [])) := by
-      simp only [mskeIdealGame, mskeGame, setup23, constKeyMSKE, mskeForwardSecretAttackAdv,
-        ProbComp.eval_pure, PMF.pure_bind, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
-        ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, pmf_norm, mskeChallenger,
-        mskeFreshBool, decRole_encRole, decMSKEStageQuery.decode_enc, Prod.map]
-      simp [PMF.map, Function.comp_def]
-    rw [hEq]
-    exact constIdealKey_hit_d23
-  rw [mskeAdvantage, hReal]
-  exact advantage_pure_true_of_hit_one_eleventh _ hIdeal
-
--- Negative falsifiability & active forward-secrecy / stage-independence witness: `constKeyMSKE`
--- is broken with exact advantage `10 / 11 ≥ 1 / 2` despite post-acceptance dual corruption and
--- Stage 1 key reveals, and is not `MSKESecure`.
-example (n : ℕ) :
-    mskeAdvantage constKeyMSKE setup23 mskeForwardSecretAttackAdv n = (10 : ℝ≥0) / 11 ∧
-    (1 : ℝ≥0) / 2 ≤ mskeAdvantage constKeyMSKE setup23 mskeForwardSecretAttackAdv n ∧
-    IsOraclePPT encBool mskeForwardSecretAttackAdv ∧
-    ¬ MSKESecure constKeyMSKE setup23 := by
-  refine ⟨mskeAdvantage_constKeyMSKE n,
-    by rw [mskeAdvantage_constKeyMSKE]; exact_mod_cast (by norm_num : (1 : ℝ) / 2 ≤ 10 / 11),
-    isOraclePPT_mskeForwardSecretAttackAdv, ?_⟩
-  intro hsec
-  exact not_negligible_const (c := (10 : ℝ≥0) / 11) (by norm_num)
-    ((hsec mskeForwardSecretAttackAdv isOraclePPT_mskeForwardSecretAttackAdv).congr
-      mskeAdvantage_constKeyMSKE)
+example (F : PrimeOrderGroupFamily) (S : WordSignatureScheme)
+    (setupComp : ℕ → ProbComp F.Desc) (sigBound : ℕ → ℕ → ℕ) (qBound : ℕ → ℕ)
+    (adversary : BR93Adversary) (n : ℕ)
+    (hsigBound : ∀ keys ∈ (ProbComp.eval (S.keyGen n)).support, ∀ msg sig,
+      sig ∈ (ProbComp.eval (S.sign keys.2 msg)).support → sig.length ≤ sigBound n msg.length)
+    (hQ : (adversary n []).IsQueryBounded (qBound n)) :
+    br93Advantage (signedDH F S) (fun m => ProbComp.eval (setupComp m)) adversary n ≤
+      Game.succProbability (ProbComp.eval (S.eufCmaGame
+        (signedDHToEUFCMAA F S setupComp sigBound false adversary) n)) +
+      Game.succProbability (ProbComp.eval (S.eufCmaGame
+        (signedDHToEUFCMAB F S setupComp sigBound false adversary) n)) +
+      Game.succProbability (ProbComp.eval (S.eufCmaGame
+        (signedDHToEUFCMAA F S setupComp sigBound true adversary) n)) +
+      Game.succProbability (ProbComp.eval (S.eufCmaGame
+        (signedDHToEUFCMAB F S setupComp sigBound true adversary) n)) +
+      (dyadicSize (qBound n) : ℝ≥0) ^ 2 *
+        Game.advantage
+          (F.ddhRealGame (fun m => ProbComp.eval (setupComp m))
+            (signedDHToDDH F S qBound adversary) n)
+          (F.ddhRandomGame (fun m => ProbComp.eval (setupComp m))
+            (signedDHToDDH F S qBound adversary) n) +
+      (4 * (dyadicSize (qBound n) : ℝ≥0) ^ 2 + 2) / 2 ^ n :=
+  br93Advantage_signedDH_le F S setupComp sigBound qBound adversary n hsigBound hQ
 
 end CslibFrontierTests.Crypto.AKE

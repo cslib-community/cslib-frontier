@@ -27,8 +27,8 @@ Defines the active multi-session Bellare–Rogaway 1993 (BR93) authenticated key
 experiment, the unauthenticated ephemeral Diffie–Hellman protocol (`unauthDH`) together with an
 explicit 3-query `IsOraclePPT` active MITM adversary achieving exact advantage `1`, and the
 two-message signed ephemeral Diffie–Hellman protocol (`signedDH`) with its honest correctness and
-`KeyConfirmed` theorem. Re-exported by `CslibFrontier.Crypto.Protocols.AKE.BR93`, which establishes
-the concrete and asymptotic BR93 security theorems for `signedDH`.
+session-partnering theorem. Re-exported by `CslibFrontier.Crypto.Protocols.AKE.BR93`, which
+establishes the concrete and asymptotic BR93 security theorems for `signedDH`.
 
 Mathematical background context: M. Bellare and P. Rogaway, *Entity Authentication and Key
 Distribution*, CRYPTO 1993; compare the two-world real-vs-ideal AKE framework of
@@ -46,20 +46,21 @@ Distribution*, CRYPTO 1993; compare the two-world real-vs-ideal AKE framework of
   ideal BR93 games, `ℝ≥0` distinguishing advantage, and asymptotic BR93 security.
 * `Cslib.Crypto.Protocols.AKE.unauthDH`, `Cslib.Crypto.Protocols.AKE.unauthDHMitmAdv`:
   unauthenticated ephemeral DH and active MITM distinguisher.
-* `Cslib.Crypto.Protocols.AKE.SignedDHAuthPayload`, `Cslib.Crypto.Protocols.AKE.SignedDHWireMsg`,
-  `Cslib.Crypto.Protocols.AKE.signedDH`: signed ephemeral Diffie–Hellman protocol.
+* `Cslib.Crypto.Protocols.AKE.SignedDHAuthPayload`, `Cslib.Crypto.Protocols.AKE.signedDH`:
+  two-message signed ephemeral Diffie–Hellman protocol.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.AKE.BR93Slot.matchesPartner_iff_arePartners`: connects challenger
   partner matching to `Session.ArePartners`.
-* `Cslib.Crypto.Protocols.AKE.unauthDH_correct`,
-  `Cslib.Crypto.Protocols.AKE.br93Advantage_unauthDHMitmAdv`,
+* `Cslib.Crypto.Protocols.AKE.BR93State.testFresh_iff_br93Fresh`: bridges the challenger's
+  `.test` freshness check directly to `Session.BR93Fresh`.
+* `Cslib.Crypto.Protocols.AKE.br93Advantage_unauthDHMitmAdv`,
   `Cslib.Crypto.Protocols.AKE.isOraclePPT_unauthDHMitmAdv`,
-  `Cslib.Crypto.Protocols.AKE.not_br93Secure_unauthDH`: honest correctness and exact advantage-`1`
-  active MITM break of unauthenticated ephemeral DH.
-* `Cslib.Crypto.Protocols.AKE.signedDH_correct`: honest correctness and `KeyConfirmed` agreement
-  of `signedDH`.
+  `Cslib.Crypto.Protocols.AKE.not_br93Secure_unauthDH`: exact advantage-`1` active MITM break of
+  unauthenticated ephemeral DH.
+* `Cslib.Crypto.Protocols.AKE.signedDH_correct`: honest correctness, shared-key equality, and
+  `ArePartners` agreement of `signedDH`.
 
 ## References
 
@@ -74,7 +75,7 @@ namespace Cslib.Crypto.Protocols.AKE
 open Cslib Cslib.Crypto Cslib.Crypto.AKE Cslib.Probability Turing.MultiTapeTM
 open scoped ENNReal NNReal Cslib.Probability.PMF
 
-/-! ### Protocol syntax and framed wire/request records -/
+/-! ### Protocol syntax and framed request records -/
 
 /-- A two-message two-party authenticated key exchange protocol over a `PrimeOrderGroupFamily`. -/
 structure TwoPartyAKE (F : PrimeOrderGroupFamily) where
@@ -94,20 +95,6 @@ structure TwoPartyAKE (F : PrimeOrderGroupFamily) where
   flowShare : List Bool → List Bool
   /-- Ideal session key distribution at public group parameters `d`. -/
   idealKey : (d : F.Desc) → PMF (List Bool)
-
-/-- Public system parameters handed to a BR93 adversary: group description and both long-term
-public keys. -/
-structure BR93Public (F : PrimeOrderGroupFamily) where
-  /-- Public prime-order group parameters. -/
-  groupParameters : F.Desc
-  /-- Initiator (Alice) long-term public key. -/
-  pkAlice : List Bool
-  /-- Responder (Bob) long-term public key. -/
-  pkBob : List Bool
-
-/-- Framing encoding of `BR93Public` via `enc_structure`. -/
-enc_structure encBR93Public (F : PrimeOrderGroupFamily) : BR93Public F where
-  groupParameters : F.encDesc, pkAlice : encBits, pkBob : encBits
 
 /-- Request payload for `BR93Op.sendFinish`: target initiator session index and incoming second
 flow message. -/
@@ -136,19 +123,6 @@ structure BR93SessionRef where
 dec_structure encBR93SessionRef decBR93SessionRef : BR93SessionRef where
   role : decRole, sessionIdx : Decoder.nat
 
-/-- Reply payload returned by `BR93Op.sendRespond`: responder wire message and acceptance flag. -/
-@[ext]
-structure BR93RespondReply where
-  /-- Outgoing responder wire message `msg2` (`[]` on rejection). -/
-  message : List Bool
-  /-- Whether the responder accepted and derived a session key. -/
-  accepted : Bool
-  deriving DecidableEq, Repr
-
-/-- Framing encoding and total decoder for `BR93RespondReply`. -/
-dec_structure encBR93RespondReply decBR93RespondReply : BR93RespondReply where
-  message : Decoder.bits, accepted : Decoder.bool
-
 /-- Oracle operations exposed to an active BR93 adversary. -/
 inductive BR93Op where
   /-- Retrieve the encoded public parameters `(d, pkA, pkB)`. -/
@@ -175,7 +149,7 @@ instance : FinEnum BR93Op :=
 input `[]`, with oracle access to `BR93Op`. -/
 abbrev BR93Adversary : Type := ℕ → List Bool → FunctionOracleComp BR93Op Bool
 
-/-! ### Challenger session slots, state, and partner bridge to `Session.lean` -/
+/-! ### Challenger session slots, state, and partner/freshness bridges to `Session.lean` -/
 
 /-- State of one initiator or responder session stored by the BR93 challenger. -/
 @[ext]
@@ -217,8 +191,7 @@ namespace BR93Slot
       phase := slot.phase
       sent := [slot.share1]
       received := if slot.phase = .finished then [slot.share2] else []
-      sessionKey := if slot.phase = .finished then some slot.sessionKey else none
-      confirmed := slot.phase == .finished }
+      sessionKey := if slot.phase = .finished then some slot.sessionKey else none }
   | .right =>
     { handle := ⟨pkB, idx⟩
       peer := pkA
@@ -226,8 +199,7 @@ namespace BR93Slot
       phase := slot.phase
       sent := if slot.phase = .finished then [slot.share2] else []
       received := [slot.share1]
-      sessionKey := if slot.phase = .finished then some slot.sessionKey else none
-      confirmed := slot.phase == .finished }
+      sessionKey := if slot.phase = .finished then some slot.sessionKey else none }
 
 /-- Boolean partner check between an initiator slot `a` and responder slot `b`: both finished
 with identical canonical shares `(share1, share2)`. -/
@@ -276,9 +248,13 @@ enc_structure encBR93State : BR93State where
 
 namespace BR93State
 
+/-- Session list for `role` (`s.alice` for `.left`, `s.bob` for `.right`). -/
+@[expose] def slots (s : BR93State) (role : Role) : List BR93Slot :=
+  if role == .left then s.alice else s.bob
+
 /-- Look up the session slot at `(role, idx)`. -/
 @[expose] def getSlot (s : BR93State) (role : Role) (idx : ℕ) : Option BR93Slot :=
-  if role == .left then s.alice[idx]? else s.bob[idx]?
+  (s.slots role)[idx]?
 
 /-- Update the session slot at `(role, idx)`. -/
 @[expose] def setSlot (s : BR93State) (role : Role) (idx : ℕ) (slot : BR93Slot) : BR93State :=
@@ -310,6 +286,238 @@ flow sending `slot.share1`. -/
   if role == .left then s.bob.any fun b => slot.matchesPartner b
   else s.alice.any fun a => a.share1 == slot.share1
 
+/-- Update initiator slot `idx` upon finishing with `(msg2, share2, key)`. -/
+@[expose] def finishSlot (s : BR93State) (idx : ℕ) (slot : BR93Slot)
+    (msg2 share2 key : List Bool) : BR93State :=
+  { s with
+    alice := s.alice.set idx
+      { slot with msg2 := msg2, share2 := share2, phase := .finished, sessionKey := key } }
+
+/-- Pure deterministic handler for `BR93Op.reveal`. -/
+@[expose] def revealStep (s : BR93State) (req : List Bool) : List Bool × BR93State :=
+  let r := decBR93SessionRef.decode req
+  match s.getSlot r.role r.sessionIdx with
+  | none => ([], s)
+  | some slot =>
+    if slot.phase == .finished && !s.isTestedOrPartner r.role r.sessionIdx slot then
+      (slot.sessionKey, s.setSlot r.role r.sessionIdx { slot with revealed := true })
+    else
+      ([], s)
+
+/-- Pure deterministic handler for `BR93Op.corrupt`, returning secret keys iff `leakSK = true`. -/
+@[expose] def corruptStep (s : BR93State) (leakSK : Bool) (skA skB req : List Bool) :
+    List Bool × BR93State :=
+  let role := decRole.decode req
+  if s.tested then
+    ([], s)
+  else if role == .left then
+    (if leakSK then skA else [], { s with corruptedAlice := true })
+  else
+    (if leakSK then skB else [], { s with corruptedBob := true })
+
+/-- Pure freshness check and state update for `BR93Op.test`: returns `some (slot, s')` when the
+queried session is eligible for a fresh `Test` query, and `none` otherwise. -/
+@[expose] def testCheck (s : BR93State) (req : List Bool) : Option (BR93Slot × BR93State) :=
+  let r := decBR93SessionRef.decode req
+  if s.tested || s.corruptedAlice || s.corruptedBob then
+    none
+  else
+    match s.getSlot r.role r.sessionIdx with
+    | none => none
+    | some slot =>
+      if slot.phase == .finished && !slot.revealed && !s.hasPartnerRevealed r.role slot then
+        some (slot, { s with tested := true, testRole := r.role, testIdx := r.sessionIdx })
+      else
+        none
+
+/-- Unpack a successful `BR93State.testCheck` into its freshness invariants and updated state. -/
+theorem spec_of_testCheck_eq_some {s : BR93State} {req : List Bool} {slot : BR93Slot}
+    {s' : BR93State} (htc : s.testCheck req = some (slot, s')) :
+    let r := decBR93SessionRef.decode req
+    s.tested = false ∧ s.corruptedAlice = false ∧ s.corruptedBob = false ∧
+    s.getSlot r.role r.sessionIdx = some slot ∧ slot.phase = .finished ∧ slot.revealed = false ∧
+    s.hasPartnerRevealed r.role slot = false ∧
+    s' = { s with tested := true, testRole := r.role, testIdx := r.sessionIdx } := by
+  simp only [testCheck] at htc
+  by_cases hguard : (s.tested || s.corruptedAlice || s.corruptedBob) = true
+  · simp [hguard] at htc
+  · rw [ite_eq_right hguard] at htc
+    cases hget : s.getSlot (decBR93SessionRef.decode req).role
+        (decBR93SessionRef.decode req).sessionIdx with
+    | none => simp [hget] at htc
+    | some sl =>
+      simp only [hget] at htc
+      by_cases hfr : (sl.phase == .finished && !sl.revealed &&
+          !s.hasPartnerRevealed (decBR93SessionRef.decode req).role sl) = true
+      · rw [ite_eq_left hfr] at htc
+        cases htc
+        simp only [Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true'] at hfr
+        exact ⟨by grind, by grind, by grind, hget, hfr.1.1, hfr.1.2, hfr.2, rfl⟩
+      · simp [hfr] at htc
+
+/-- Project all initiator and responder slots of `s` into a flat `SessionState` list. -/
+@[expose] def toSessionTable (pkA pkB : List Bool) (s : BR93State) :
+    List (SessionState (List Bool) (List Bool) (List Bool)) :=
+  (s.alice.zipIdx.map fun p => p.1.toSessionState pkA pkB .left p.2) ++
+  (s.bob.zipIdx.map fun p => p.1.toSessionState pkA pkB .right p.2)
+
+/-- Project the corruption and per-slot reveal flags of `s` into a `CompromiseRecord`. -/
+@[expose] def toCompromiseRecord (pkA pkB : List Bool) (s : BR93State) :
+    CompromiseRecord (List Bool) where
+  corrupted := (if s.corruptedAlice then [⟨pkA⟩] else []) ++
+    (if s.corruptedBob then [⟨pkB⟩] else [])
+  revealed :=
+    ((s.alice.zipIdx.filter fun p => p.1.revealed).map fun p => ⟨⟨pkA, p.2⟩⟩) ++
+    ((s.bob.zipIdx.filter fun p => p.1.revealed).map fun p => ⟨⟨pkB, p.2⟩⟩)
+
+/-- Helper connecting `toCompromiseRecord.isRevealed` to the slot's `revealed` bit when
+`pkA ≠ pkB`. -/
+private theorem isRevealed_toCompromiseRecord_iff {pkA pkB : List Bool} (hne : pkA ≠ pkB)
+    (s : BR93State) (role : Role) (idx : ℕ) (slot : BR93Slot)
+    (hget : s.getSlot role idx = some slot) :
+    (s.toCompromiseRecord pkA pkB).isRevealed
+      (slot.toSessionState pkA pkB role idx).handle ↔ slot.revealed = true := by
+  have hmemZip (l : List BR93Slot) (h : l[idx]? = some slot) :
+      (∃ p ∈ l.zipIdx, p.1.revealed = true ∧ p.2 = idx) ↔ slot.revealed = true := by
+    constructor
+    · rintro ⟨⟨sl, j⟩, hmem, hrev, rfl⟩
+      rw [List.mem_iff_getElem] at hmem
+      rcases hmem with ⟨k, hk, heq⟩
+      simp only [List.length_zipIdx] at hk
+      simp only [List.getElem_zipIdx, Nat.zero_add, Prod.mk.injEq] at heq
+      rcases heq with ⟨rfl, rfl⟩
+      have hEq := Option.some.inj ((List.getElem?_eq_getElem hk).symm.trans h)
+      exact hEq ▸ hrev
+    · intro hrev
+      obtain ⟨hlt, hget'⟩ := List.getElem?_eq_some_iff.mp h
+      refine ⟨(slot, idx), ?_, hrev, rfl⟩
+      rw [List.mem_iff_getElem]
+      exact ⟨idx, by simp [hlt], by simp [hget']⟩
+  cases role with
+  | left =>
+    simp only [getSlot, slots, beq_self_eq_true, ↓reduceIte] at hget
+    simp only [CompromiseRecord.isRevealed, toCompromiseRecord, BR93Slot.toSessionState,
+      List.mem_append, List.mem_map, List.mem_filter]
+    constructor
+    · rintro ⟨_, (⟨p, ⟨hp, hrev⟩, rfl⟩ | ⟨p, ⟨_, _⟩, rfl⟩), heq⟩
+      · simp only [SessionHandle.mk.injEq] at heq
+        exact (hmemZip s.alice hget).mp ⟨p, hp, hrev, heq.2⟩
+      · simp only [SessionHandle.mk.injEq] at heq
+        exact (hne heq.1.symm).elim
+    · intro hrev
+      obtain ⟨p, hp, hpr, hp2⟩ := (hmemZip s.alice hget).mpr hrev
+      exact ⟨⟨⟨pkA, p.2⟩⟩, Or.inl ⟨p, ⟨hp, hpr⟩, rfl⟩, by simp [hp2]⟩
+  | right =>
+    simp only [getSlot, slots, show (Role.right == .left) = false from rfl,
+      Bool.false_eq_true, ↓reduceIte] at hget
+    simp only [CompromiseRecord.isRevealed, toCompromiseRecord, BR93Slot.toSessionState,
+      List.mem_append, List.mem_map, List.mem_filter]
+    constructor
+    · rintro ⟨_, (⟨p, ⟨_, _⟩, rfl⟩ | ⟨p, ⟨hp, hrev⟩, rfl⟩), heq⟩
+      · simp only [SessionHandle.mk.injEq] at heq
+        exact (hne heq.1).elim
+      · simp only [SessionHandle.mk.injEq] at heq
+        exact (hmemZip s.bob hget).mp ⟨p, hp, hrev, heq.2⟩
+    · intro hrev
+      obtain ⟨p, hp, hpr, hp2⟩ := (hmemZip s.bob hget).mpr hrev
+      exact ⟨⟨⟨pkB, p.2⟩⟩, Or.inr ⟨p, ⟨hp, hpr⟩, rfl⟩, by simp [hp2]⟩
+
+/-- **Freshness bridge**: for distinct long-term public keys `pkA ≠ pkB` and any stored slot
+`s.getSlot role idx = some slot`, the BR93 challenger's Boolean freshness guard in `testCheck`
+holds if and only if the projected session satisfies `Session.BR93Fresh`. -/
+theorem testFresh_iff_br93Fresh {pkA pkB : List Bool} (hne : pkA ≠ pkB)
+    (s : BR93State) (role : Role) (idx : ℕ) (slot : BR93Slot)
+    (hget : s.getSlot role idx = some slot) :
+    (!(s.corruptedAlice || s.corruptedBob) &&
+      slot.phase == .finished && !slot.revealed && !s.hasPartnerRevealed role slot) = true ↔
+      BR93Fresh (s.toCompromiseRecord pkA pkB) (s.toSessionTable pkA pkB)
+        (slot.toSessionState pkA pkB role idx) := by
+  have hCorrA : (s.toCompromiseRecord pkA pkB).isCorrupted pkA ↔ s.corruptedAlice = true := by
+    simp only [CompromiseRecord.isCorrupted, toCompromiseRecord, List.mem_append]
+    cases s.corruptedAlice <;> cases s.corruptedBob <;> simp [hne.symm]
+  have hCorrB : (s.toCompromiseRecord pkA pkB).isCorrupted pkB ↔ s.corruptedBob = true := by
+    simp only [CompromiseRecord.isCorrupted, toCompromiseRecord, List.mem_append]
+    cases s.corruptedAlice <;> cases s.corruptedBob <;> simp [hne]
+  have hRevSelf := isRevealed_toCompromiseRecord_iff hne s role idx slot hget
+  have hZipGet (l : List BR93Slot) (p : BR93Slot × ℕ) (hp : p ∈ l.zipIdx) :
+      l[p.2]? = some p.1 := by
+    rw [List.mem_iff_getElem] at hp
+    rcases hp with ⟨k, hk, heq⟩
+    simp only [List.length_zipIdx] at hk
+    simp only [List.getElem_zipIdx, Nat.zero_add] at heq
+    cases heq
+    exact List.getElem?_eq_getElem hk
+  have hPartIff : (!s.hasPartnerRevealed role slot) = true ↔
+      ∀ p ∈ s.toSessionTable pkA pkB,
+        ArePartners (slot.toSessionState pkA pkB role idx) p →
+          ¬ (s.toCompromiseRecord pkA pkB).isRevealed p.handle := by
+    cases role with
+    | left =>
+      simp only [hasPartnerRevealed, beq_self_eq_true, ↓reduceIte, Bool.not_eq_true',
+        List.any_eq_false, Bool.and_eq_true, not_and, toSessionTable, List.mem_append,
+        List.mem_map]
+      constructor
+      · rintro h p (⟨q, hq, rfl⟩ | ⟨q, hq, rfl⟩) hpart
+        · exact absurd hpart.matching.role_eq (by simp [BR93Slot.toSessionState])
+        · have hgetB : s.getSlot .right q.2 = some q.1 := hZipGet s.bob q hq
+          rw [isRevealed_toCompromiseRecord_iff hne s .right q.2 q.1 hgetB]
+          exact h q.1 (List.mem_of_getElem? hgetB)
+            ((BR93Slot.matchesPartner_iff_arePartners pkA pkB idx q.2 slot q.1).mpr hpart)
+      · intro h b hb hm hrev
+        rw [List.mem_iff_getElem] at hb
+        rcases hb with ⟨j, hj, rfl⟩
+        have hgetB : s.getSlot .right j = some s.bob[j] := List.getElem?_eq_getElem hj
+        have hmemZ : (s.bob[j], j) ∈ s.bob.zipIdx := by
+          rw [List.mem_iff_getElem]
+          exact ⟨j, by simp [hj], by simp⟩
+        exact h _ (Or.inr ⟨(s.bob[j], j), hmemZ, rfl⟩)
+          ((BR93Slot.matchesPartner_iff_arePartners pkA pkB idx j slot s.bob[j]).mp hm)
+          ((isRevealed_toCompromiseRecord_iff hne s .right j s.bob[j] hgetB).mpr hrev)
+    | right =>
+      simp only [hasPartnerRevealed, show (Role.right == .left) = false from rfl,
+        Bool.false_eq_true, ↓reduceIte, Bool.not_eq_true', List.any_eq_false, Bool.and_eq_true,
+        not_and, toSessionTable, List.mem_append, List.mem_map]
+      constructor
+      · rintro h p (⟨q, hq, rfl⟩ | ⟨q, hq, rfl⟩) hpart
+        · have hgetA : s.getSlot .left q.2 = some q.1 := hZipGet s.alice q hq
+          rw [isRevealed_toCompromiseRecord_iff hne s .left q.2 q.1 hgetA]
+          exact h q.1 (List.mem_of_getElem? hgetA)
+            ((BR93Slot.matchesPartner_iff_arePartners pkA pkB q.2 idx q.1 slot).mpr hpart.symm)
+        · exact absurd hpart.matching.role_eq (by simp [BR93Slot.toSessionState])
+      · intro h a ha hm hrev
+        rw [List.mem_iff_getElem] at ha
+        rcases ha with ⟨i, hi, rfl⟩
+        have hgetA : s.getSlot .left i = some s.alice[i] := List.getElem?_eq_getElem hi
+        have hmemZ : (s.alice[i], i) ∈ s.alice.zipIdx := by
+          rw [List.mem_iff_getElem]
+          exact ⟨i, by simp [hi], by simp⟩
+        exact h _ (Or.inl ⟨(s.alice[i], i), hmemZ, rfl⟩)
+          (((BR93Slot.matchesPartner_iff_arePartners pkA pkB i idx s.alice[i] slot).mp hm).symm)
+          ((isRevealed_toCompromiseRecord_iff hne s .left i s.alice[i] hgetA).mpr hrev)
+  simp only [Bool.and_eq_true, Bool.not_eq_true', Bool.or_eq_false_iff, beq_iff_eq]
+  constructor
+  · rintro ⟨⟨⟨⟨hca, hcb⟩, hfin⟩, hrev⟩, hpr⟩
+    refine ⟨by cases role <;> exact hfin,
+      fun hr => by simp [hRevSelf.mp hr] at hrev,
+      hPartIff.mp (by simp [hpr]), ?_, ?_⟩
+    · cases role <;> simp [BR93Slot.toSessionState, hCorrA, hCorrB, hca, hcb]
+    · cases role <;> simp [BR93Slot.toSessionState, hCorrA, hCorrB, hca, hcb]
+  · intro h
+    have hca : s.corruptedAlice = false := by
+      cases role with
+      | left => exact Bool.eq_false_iff.mpr fun hc => h.not_corrupted_owner (hCorrA.mpr hc)
+      | right => exact Bool.eq_false_iff.mpr fun hc => h.not_corrupted_peer (hCorrA.mpr hc)
+    have hcb : s.corruptedBob = false := by
+      cases role with
+      | left => exact Bool.eq_false_iff.mpr fun hc => h.not_corrupted_peer (hCorrB.mpr hc)
+      | right => exact Bool.eq_false_iff.mpr fun hc => h.not_corrupted_owner (hCorrB.mpr hc)
+    have hfin : slot.phase = .finished := by cases role <;> exact h.finished
+    have hrev : slot.revealed = false :=
+      Bool.eq_false_iff.mpr fun hr => h.not_revealed_self (hRevSelf.mpr hr)
+    have hpr : s.hasPartnerRevealed role slot = false := by
+      simpa using hPartIff.mpr h.not_revealed_partner
+    exact ⟨⟨⟨⟨hca, hcb⟩, hfin⟩, hrev⟩, hpr⟩
+
 end BR93State
 
 /-! ### BR93 challenger, games, advantage, and security predicate -/
@@ -321,7 +529,7 @@ experiments at fixed parameters `(d, pkA, skA, pkB, skB)`. -/
     BR93Op × List Bool → StateT BR93State PMF (List Bool) :=
   fun (op, req) s =>
     match op with
-    | .getParams => PMF.pure (encBR93Public F ⟨d, pkA, pkB⟩, s)
+    | .getParams => PMF.pure (encAKEPublic F.Desc F.encDesc ⟨d, pkA, pkB⟩, s)
     | .sendInit =>
       (ProbComp.eval (P.initFlow n d skA pkA pkB)).map fun res =>
         let slot : BR93Slot :=
@@ -330,11 +538,11 @@ experiments at fixed parameters `(d, pkA, skA, pkB, skB)`. -/
     | .sendRespond =>
       (ProbComp.eval (P.respondFlow n d skB pkA pkB req)).map fun res =>
         match res.2 with
-        | none => (encBR93RespondReply ⟨res.1, false⟩, s)
+        | none => (encRespondReply ⟨res.1, false⟩, s)
         | some key =>
           let slot : BR93Slot :=
             ⟨[], req, res.1, P.flowShare req, P.flowShare res.1, .finished, key, false⟩
-          (encBR93RespondReply ⟨res.1, true⟩, { s with bob := s.bob ++ [slot] })
+          (encRespondReply ⟨res.1, true⟩, { s with bob := s.bob ++ [slot] })
     | .sendFinish =>
       let f := decBR93FinishReq.decode req
       match s.alice[f.sessionIdx]? with
@@ -344,51 +552,22 @@ experiments at fixed parameters `(d, pkA, skA, pkB, skB)`. -/
           match P.finishFlow n d skA pkA pkB slot.ephState slot.msg1 f.message with
           | none => PMF.pure (encBool false, s)
           | some key =>
-            let slot' : BR93Slot :=
-              { slot with
-                msg2 := f.message
-                share2 := P.flowShare f.message
-                phase := .finished
-                sessionKey := key }
-            PMF.pure (encBool true, { s with alice := s.alice.set f.sessionIdx slot' })
+            PMF.pure (encBool true,
+              s.finishSlot f.sessionIdx slot f.message (P.flowShare f.message) key)
         else
           PMF.pure (encBool false, s)
-    | .reveal =>
-      let r := decBR93SessionRef.decode req
-      match s.getSlot r.role r.sessionIdx with
-      | none => PMF.pure ([], s)
-      | some slot =>
-        if slot.phase == .finished && !s.isTestedOrPartner r.role r.sessionIdx slot then
-          PMF.pure (slot.sessionKey, s.setSlot r.role r.sessionIdx { slot with revealed := true })
-        else
-          PMF.pure ([], s)
-    | .corrupt =>
-      let role := decRole.decode req
-      if s.tested then
-        PMF.pure ([], s)
-      else
-        match role with
-        | .left => PMF.pure (skA, { s with corruptedAlice := true })
-        | .right => PMF.pure (skB, { s with corruptedBob := true })
+    | .reveal => PMF.pure (s.revealStep req)
+    | .corrupt => PMF.pure (s.corruptStep true skA skB req)
     | .test =>
-      let r := decBR93SessionRef.decode req
-      if s.tested || s.corruptedAlice || s.corruptedBob then
-        PMF.pure ([], s)
-      else
-        match s.getSlot r.role r.sessionIdx with
-        | none => PMF.pure ([], s)
-        | some slot =>
-          if slot.phase == .finished && !slot.revealed && !s.hasPartnerRevealed r.role slot then
-            let s' : BR93State :=
-              { s with tested := true, testRole := r.role, testIdx := r.sessionIdx }
-            if !ideal then
-              PMF.pure (encSilentOption encBits (some slot.sessionKey), s')
-            else if s.isAuthenticated r.role slot then
-              (P.idealKey d).map fun k => (encSilentOption encBits (some k), s')
-            else
-              PMF.pure (encSilentOption encBits none, s')
-          else
-            PMF.pure ([], s)
+      match s.testCheck req with
+      | none => PMF.pure ([], s)
+      | some (slot, s') =>
+        if !ideal then
+          PMF.pure (encSilentOption encBits (some slot.sessionKey), s')
+        else if s.isAuthenticated s'.testRole slot then
+          (P.idealKey d).map fun k => (encSilentOption encBits (some k), s')
+        else
+          PMF.pure (encSilentOption encBits none, s')
 
 /-- Execute `adversary` at security parameter `n` in the BR93 game (`ideal = false` for real,
 `ideal = true` for ideal). -/
@@ -441,37 +620,6 @@ sends `a • g`, Bob sends `b • g`, and each derives `(a * b) • g` with no a
   idealKey d :=
     (PMF.uniformOfFintype (ZMod (F.order d))).map fun c => F.encode d (c • F.generator d)
 
-/-- Honest execution of `unauthDH` derives equal keys `F.encode d ((a * b) • g)` and yields
-`KeyConfirmed` partnered `SessionState`s. -/
-theorem unauthDH_correct (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
-    {eph msg1 msg2 : List Bool} {optKeyB : Option (List Bool)}
-    (h1 : (eph, msg1) ∈ (ProbComp.eval ((unauthDH F).initFlow n d [] [] [])).support)
-    (h2 : (msg2, optKeyB) ∈ (ProbComp.eval ((unauthDH F).respondFlow n d [] [] [] msg1)).support) :
-    ∃ a b : ℕ,
-      msg1 = F.encode d ((a : ZMod (F.order d)) • F.generator d) ∧
-      msg2 = F.encode d ((b : ZMod (F.order d)) • F.generator d) ∧
-      optKeyB = some (F.encode d (((a : ZMod (F.order d)) * (b : ZMod (F.order d))) •
-        F.generator d)) ∧
-      (unauthDH F).finishFlow n d [] [] [] eph msg1 msg2 = optKeyB ∧
-      KeyConfirmed
-        (BR93Slot.toSessionState [] [] .left 0
-          ⟨eph, msg1, msg2, msg1, msg2, .finished,
-            F.encode d (((a : ZMod (F.order d)) * (b : ZMod (F.order d))) • F.generator d), false⟩)
-        (BR93Slot.toSessionState [] [] .right 0
-          ⟨[], msg1, msg2, msg1, msg2, .finished,
-            F.encode d (((a : ZMod (F.order d)) * (b : ZMod (F.order d))) • F.generator d),
-            false⟩) := by
-  supp_cases h1 [unauthDH] with ⟨a, _, rfl, rfl⟩
-  supp_cases h2 [unauthDH] with ⟨b, _, rfl, rfl⟩
-  have hof : ofBits (encNat a) = a := Decoder.nat.decode_enc a
-  refine ⟨a, b, ?_, ?_, ?_, ?_, ?_⟩
-  · simp [F.smul_encode]
-  · simp [F.smul_encode]
-  · simp [F.smul_encode, smul_smul, mul_comm]
-  · simp only [unauthDH, hof, F.smul_encode, smul_smul, mul_comm]
-  · refine ⟨(BR93Slot.matchesPartner_iff_arePartners [] [] 0 0 _ _).mp
-      (by simp [BR93Slot.matchesPartner]), rfl, rfl, rfl, rfl⟩
-
 /-- Explicit 3-query active MITM adversary against `unauthDH`: starts initiator session `0`,
 injects an unauthenticated forged reply directly into `sendFinish` (with no responder session
 present), calls `test` on session `0`, and accepts iff a key is returned (`!reply.isEmpty`). -/
@@ -485,34 +633,22 @@ present), calls `test` on session `0`, and accepts iff a key is returned (`!repl
 theorem isOraclePPT_unauthDHMitmAdv : IsOraclePPT encBool unauthDHMitmAdv := by
   realize_ppt [unauthDHMitmAdv]
 
-/-- `unauthDHMitmAdv` makes at most `3` oracle queries on every input. -/
-theorem isQueryBounded_unauthDHMitmAdv (n : ℕ) (aux : List Bool) :
-    (unauthDHMitmAdv n aux).IsQueryBounded 3 := by
-  unfold unauthDHMitmAdv
-  rw [bind_map_left, show (3 : ℕ) = 1 + (1 + (1 + 0)) by rfl]
-  refine (ProbOracleComp.IsQueryBounded.query _).bind fun _ => ?_
-  rw [bind_map_left]
-  refine (ProbOracleComp.IsQueryBounded.query _).bind fun _ => ?_
-  rw [bind_map_left]
-  exact (ProbOracleComp.IsQueryBounded.query _).bind fun _ => OracleComp.IsCostBounded.pure _ 0
-
 /-- Evaluating `unauthDHMitmAdv` against `unauthDH` yields `PMF.pure true` in `br93RealGame` and
 `PMF.pure false` in `br93IdealGame`. -/
-theorem eval_br93Game_unauthDHMitmAdv (F : PrimeOrderGroupFamily)
+private theorem eval_br93Game_unauthDHMitmAdv (F : PrimeOrderGroupFamily)
     (setup : ℕ → PMF F.Desc) (ideal : Bool) (n : ℕ) :
     br93Game (unauthDH F) setup ideal unauthDHMitmAdv n = PMF.pure (!ideal) := by
   simp only [br93Game, unauthDH, unauthDHMitmAdv, ProbComp.eval_pure, PMF.pure_bind]
   rw [← PMF.bind_const (setup n) (PMF.pure (!ideal))]
   refine congrArg (PMF.bind (setup n)) (funext fun d => ?_)
   simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
-    ProbOracleComp.runWith_pure, pmf_norm, br93Challenger,
-    decBR93FinishReq.decode_enc, decBR93SessionRef.decode_enc, BR93State.getSlot,
-    BR93State.hasPartnerRevealed, BR93State.isAuthenticated, List.nil_append, Prod.map]
+    ProbOracleComp.runWith_pure, pmf_norm, br93Challenger, BR93State.finishSlot,
+    BR93State.testCheck, decBR93FinishReq.decode_enc, decBR93SessionRef.decode_enc,
+    BR93State.getSlot, BR93State.slots, BR93State.hasPartnerRevealed, BR93State.isAuthenticated,
+    List.nil_append, Prod.map]
   cases ideal with
-  | false =>
-    simp [encSilentOption_some, PMF.bind_const]
-  | true =>
-    simp [encSilentOption_none, PMF.bind_const]
+  | false => simp [encSilentOption_some, PMF.bind_const]
+  | true => simp [encSilentOption_none, PMF.bind_const]
 
 /-- **Exact advantage-`1` active MITM attack on `unauthDH`**: `unauthDHMitmAdv` distinguishes real
 and ideal BR93 games of `unauthDH` with advantage `1` at every security parameter `n`. -/
@@ -552,19 +688,6 @@ enc_inductive encSignedDHAuthPayload : SignedDHAuthPayload where
 
 attribute [nolint defsWithUnderscore] encSignedDHAuthPayload_toSum encSignedDHAuthPayload_elim
 
-/-- Wire message of `signedDH`: an encoded group share paired with a signature word. -/
-@[ext]
-structure SignedDHWireMsg where
-  /-- Encoded ephemeral Diffie–Hellman public share. -/
-  share : List Bool
-  /-- Signature authenticating the share and peer identities. -/
-  sig : List Bool
-  deriving DecidableEq, Repr
-
-/-- Framing encoding and total decoder for `SignedDHWireMsg`. -/
-dec_structure encSignedDHWireMsg decSignedDHWireMsg : SignedDHWireMsg where
-  share : Decoder.bits, sig : Decoder.bits
-
 /-- Two-message signed ephemeral Diffie–Hellman protocol over `F` and `S`: Alice signs
 `(.init pkA pkB X)`, Bob verifies and signs `(.respond pkA pkB X Y)`, and both derive
 `F.encode d ((a * b) • g)`. -/
@@ -575,31 +698,31 @@ dec_structure encSignedDHWireMsg decSignedDHWireMsg : SignedDHWireMsg where
     let a ← F.sampleExp n d
     let shareX := F.smul (d, a, F.encode d (F.generator d))
     let sigA ← S.sign skA (encSignedDHAuthPayload (.init pkA pkB shareX))
-    return (encNat a, encSignedDHWireMsg ⟨shareX, sigA⟩)
+    return (encNat a, encSignedShareMsg ⟨shareX, sigA⟩)
   respondFlow n d skB pkA pkB msg1 :=
-    let w := decSignedDHWireMsg.decode msg1
-    if encSignedDHWireMsg w == msg1 &&
+    let w := decSignedShareMsg.decode msg1
+    if encSignedShareMsg w == msg1 &&
         S.verify pkA (encSignedDHAuthPayload (.init pkA pkB w.share)) w.sig then do
       let b ← F.sampleExp n d
       let shareY := F.smul (d, b, F.encode d (F.generator d))
       let sigB ← S.sign skB (encSignedDHAuthPayload (.respond pkA pkB w.share shareY))
-      return (encSignedDHWireMsg ⟨shareY, sigB⟩, some (F.smul (d, b, w.share)))
+      return (encSignedShareMsg ⟨shareY, sigB⟩, some (F.smul (d, b, w.share)))
     else
       pure ([], none)
   finishFlow _ d _ pkA pkB ephState msg1 msg2 :=
-    let w1 := decSignedDHWireMsg.decode msg1
-    let w2 := decSignedDHWireMsg.decode msg2
-    if encSignedDHWireMsg w2 == msg2 &&
+    let w1 := decSignedShareMsg.decode msg1
+    let w2 := decSignedShareMsg.decode msg2
+    if encSignedShareMsg w2 == msg2 &&
         S.verify pkB (encSignedDHAuthPayload (.respond pkA pkB w1.share w2.share)) w2.sig then
       some (F.smul (d, ofBits ephState, w2.share))
     else
       none
-  flowShare m := (decSignedDHWireMsg.decode m).share
+  flowShare m := (decSignedShareMsg.decode m).share
   idealKey d :=
     (PMF.uniformOfFintype (ZMod (F.order d))).map fun c => F.encode d (c • F.generator d)
 
 /-- Honest execution of `signedDH F S` accepts on both sides, derives equal keys
-`F.encode d ((a * b) • g)`, and produces `KeyConfirmed` partnered `SessionState`s. -/
+`F.encode d ((a * b) • g)`, and produces partnered `SessionState`s (`ArePartners`). -/
 theorem signedDH_correct (F : PrimeOrderGroupFamily) (S : WordSignatureScheme) (n : ℕ)
     (d : F.Desc) {pkA skA pkB skB eph msg1 msg2 : List Bool} {optKeyB : Option (List Bool)}
     (hkA : (pkA, skA) ∈ (ProbComp.eval (S.keyGen n)).support)
@@ -613,7 +736,7 @@ theorem signedDH_correct (F : PrimeOrderGroupFamily) (S : WordSignatureScheme) (
       optKeyB = some (F.encode d (((a : ZMod (F.order d)) * (b : ZMod (F.order d))) •
         F.generator d)) ∧
       (signedDH F S).finishFlow n d skA pkA pkB eph msg1 msg2 = optKeyB ∧
-      KeyConfirmed
+      ArePartners
         (BR93Slot.toSessionState pkA pkB .left 0
           ⟨eph, msg1, msg2, (signedDH F S).flowShare msg1, (signedDH F S).flowShare msg2,
             .finished,
@@ -628,7 +751,7 @@ theorem signedDH_correct (F : PrimeOrderGroupFamily) (S : WordSignatureScheme) (
       (encSignedDHAuthPayload (.init pkA pkB (F.smul (d, a, F.encode d (F.generator d)))))
       sigA = true :=
     S.verify_sign n pkA skA hkA _ sigA hsigA
-  simp only [signedDH, decSignedDHWireMsg.decode_enc, beq_self_eq_true, hverA, Bool.and_self,
+  simp only [signedDH, decSignedShareMsg.decode_enc, beq_self_eq_true, hverA, Bool.and_self,
     ↓reduceIte] at h2
   supp_cases h2 with ⟨b, _, sigB, hsigB, rfl, rfl⟩
   have hverB : S.verify pkB
@@ -639,12 +762,12 @@ theorem signedDH_correct (F : PrimeOrderGroupFamily) (S : WordSignatureScheme) (
   have hof : ofBits (encNat a) = a := Decoder.nat.decode_enc a
   simp only [F.smul_encode] at hverB
   refine ⟨a, b, ?_, ?_, ?_, ?_, ?_⟩
-  · simp only [signedDH, decSignedDHWireMsg.decode_enc, F.smul_encode]
-  · simp only [signedDH, decSignedDHWireMsg.decode_enc, F.smul_encode]
+  · simp only [signedDH, decSignedShareMsg.decode_enc, F.smul_encode]
+  · simp only [signedDH, decSignedShareMsg.decode_enc, F.smul_encode]
   · simp only [F.smul_encode, smul_smul, mul_comm]
-  · simp only [signedDH, decSignedDHWireMsg.decode_enc, beq_self_eq_true, hof,
+  · simp only [signedDH, decSignedShareMsg.decode_enc, beq_self_eq_true, hof,
       F.smul_encode, hverB, Bool.and_self, ↓reduceIte, smul_smul, mul_comm]
-  · refine ⟨(BR93Slot.matchesPartner_iff_arePartners pkA pkB 0 0 _ _).mp ?_, rfl, rfl, rfl, rfl⟩
-    simp [BR93Slot.matchesPartner]
+  · exact (BR93Slot.matchesPartner_iff_arePartners pkA pkB 0 0 _ _).mp
+      (by simp [BR93Slot.matchesPartner])
 
 end Cslib.Crypto.Protocols.AKE

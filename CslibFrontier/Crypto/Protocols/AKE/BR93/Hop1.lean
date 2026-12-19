@@ -8,15 +8,17 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.AKE.BR93.Defs
-import CslibFrontier.Crypto.Protocols.AKE.Coupling
-import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Crypto.Game.Linear
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Terminal
+import CslibFrontier.Languages.Probabilistic.Presample
 import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # BR93 hybrid scaffolding and Hop 1 (`Corrupt`-before-`Test` elimination)
 
-Provides the parameterized BR93 hybrid challenger `simBR93Challenger`, Hop 1
-(`br93Advantage_signedDH_eq_sim`), and the exact-vs-`sampleExp` ideal key bound
+Internal hybrid module defining the parameterized BR93 challenger `simBR93Challenger`, proving
+Hop 1 (`br93Advantage_signedDH_eq_sim`), and proving the exact-vs-`sampleExp` ideal-key bound
 (`advantage_simBR93Game_idealExact_idealSampleExp_le`) used by the EUF-CMA and DDH hops of
 `CslibFrontier.Crypto.Protocols.AKE.BR93`.
 -/
@@ -28,132 +30,7 @@ namespace Cslib.Crypto.Protocols.AKE
 open Cslib Cslib.Crypto Cslib.Crypto.AKE Cslib.Probability Turing.MultiTapeTM
 open scoped ENNReal NNReal Cslib.Probability.PMF
 
-/-! ### Stateful oracle helpers and Hop 1 (`Corrupt`-before-`Test` elimination) -/
-
-private theorem map_fst_true_eq_add_bad {S : Type} (μ : PMF (Bool × S)) (bad : S → Bool) :
-    (μ.map Prod.fst) true =
-      (μ.map fun p => p.1 && !bad p.2) true + (μ.map fun p => p.1 && bad p.2) true := by
-  rw [PMF.map_apply, PMF.map_apply, PMF.map_apply, ← tsum_add]
-  refine tsum_congr fun ⟨b, s⟩ => ?_
-  cases b <;> cases bad s <;> simp
-
-private theorem advantage_map_fst_eq_mask_bad {S : Type} (μ₁ μ₂ : PMF (Bool × S))
-    (bad : S → Bool)
-    (hbad : (μ₁.map fun p => p.1 && bad p.2) true = (μ₂.map fun p => p.1 && bad p.2) true) :
-    Game.advantage (μ₁.map Prod.fst) (μ₂.map Prod.fst) =
-      Game.advantage (μ₁.map fun p => p.1 && !bad p.2) (μ₂.map fun p => p.1 && !bad p.2) := by
-  apply NNReal.eq
-  rw [Game.coe_advantage, Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability,
-    Game.coe_succProbability, Game.coe_succProbability,
-    map_fst_true_eq_add_bad μ₁ bad, map_fst_true_eq_add_bad μ₂ bad,
-    ENNReal.toReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _),
-    ENNReal.toReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _), hbad]
-  ring_nf
-
-private theorem runWith_map_bad_eq_pure_false {Query State : Type} {spec : Query → Type}
-    (h : (q : Query) → StateT State PMF (spec q)) (inv : State → Prop) (bad : State → Bool)
-    (hinv_false : ∀ s, inv s → bad s = false)
-    (hinv_pres : ∀ q s, inv s → ∀ a s', (a, s') ∈ (h q s).support → inv s')
-    (prog : ProbOracleComp spec Bool) (s : State) (hs : inv s) :
-    (ProbOracleComp.runWith h prog s).map (fun p => p.1 && bad p.2) = PMF.pure false := by
-  rw [← PMF.bind_const (ProbOracleComp.runWith h prog s) (PMF.pure false), PMF.map]
-  refine PMF.bind_congr_on_support _ _ _ fun ⟨b, s'⟩ hm => ?_
-  simp [hinv_false s' (ProbOracleComp.runWith_invariant h inv hinv_pres prog s hs b s' hm)]
-
-private theorem runWith_map_not_bad_eq {Query State : Type} {spec : Query → Type}
-    (h₁ h₂ : (q : Query) → StateT State PMF (spec q)) (bad : State → Bool)
-    (hpres₁ : ∀ q s, bad s = true → ∀ a s', (a, s') ∈ (h₁ q s).support → bad s' = true)
-    (hpres₂ : ∀ q s, bad s = true → ∀ a s', (a, s') ∈ (h₂ q s).support → bad s' = true)
-    (hstep : ∀ q s, bad s = false →
-      h₁ q s = h₂ q s ∨
-        (∀ a s', (a, s') ∈ (h₁ q s).support → bad s' = true) ∧
-        (∀ a s', (a, s') ∈ (h₂ q s).support → bad s' = true))
-    (prog : ProbOracleComp spec Bool) (s : State) :
-    (ProbOracleComp.runWith h₁ prog s).map (fun p => p.1 && !bad p.2) =
-      (ProbOracleComp.runWith h₂ prog s).map (fun p => p.1 && !bad p.2) := by
-  have hkill (h : (q : Query) → StateT State PMF (spec q))
-      (hp : ∀ q s, bad s = true → ∀ a s', (a, s') ∈ (h q s).support → bad s' = true)
-      {q : Query} {f : spec q → ProbOracleComp spec Bool} {μ : PMF (spec q × State)}
-      (hm : ∀ a s', (a, s') ∈ μ.support → bad s' = true) :
-      (μ.bind fun p => (ProbOracleComp.runWith h (f p.1) p.2).map fun x => x.1 && !bad x.2) =
-        PMF.pure false :=
-    (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun ⟨a, s'⟩ hmem =>
-      runWith_map_bad_eq_pure_false h (fun t => bad t = true) (fun t => !bad t)
-        (fun t ht => by simp [ht]) hp (f a) s' (hm a s' hmem)).trans (PMF.bind_const _ _)
-  induction prog using OracleComp.induction generalizing s with
-  | pure b => simp [ProbOracleComp.runWith_pure]
-  | query_bind q cont ih =>
-    cases q with
-    | inl k =>
-      simp only [PFunctor.FreeM.bind_eq_bind, ProbOracleComp.runWith_eq_run_interpret]
-      simp only [interp_norm, pmf_norm]
-      simp only [← ProbOracleComp.runWith_eq_run_interpret]
-      exact congrArg (PMF.bind _) (funext fun r => ih r s)
-    | inr req =>
-      simp only [PFunctor.FreeM.bind_eq_bind, ProbOracleComp.runWith_eq_run_interpret]
-      simp only [interp_norm, pmf_norm]
-      simp only [← ProbOracleComp.runWith_eq_run_interpret]
-      dsimp only [StateT.run]
-      cases hb : bad s with
-      | true => rw [hkill h₁ hpres₁ (hpres₁ req s hb), hkill h₂ hpres₂ (hpres₂ req s hb)]
-      | false =>
-        rcases hstep req s hb with heq | ⟨hb₁, hb₂⟩
-        · rw [heq]
-          exact congrArg (PMF.bind _) (funext fun ⟨a, s'⟩ => ih a s')
-        · rw [hkill h₁ hpres₁ hb₁, hkill h₂ hpres₂ hb₂]
-
-private theorem runWith_map_bad_agree_of_disjoint {Query State : Type} {spec : Query → Type}
-    (h₁ h₂ : (q : Query) → StateT State PMF (spec q)) (bad safe : State → Bool)
-    (hbad_eq : ∀ q s, bad s = true → h₁ q s = h₂ q s)
-    (hsafe_pres₁ : ∀ q s, safe s = true ∧ bad s = false →
-      ∀ a s', (a, s') ∈ (h₁ q s).support → safe s' = true ∧ bad s' = false)
-    (hsafe_pres₂ : ∀ q s, safe s = true ∧ bad s = false →
-      ∀ a s', (a, s') ∈ (h₂ q s).support → safe s' = true ∧ bad s' = false)
-    (hneither : ∀ q s, bad s = false → safe s = false →
-      h₁ q s = h₂ q s ∨
-        (∀ a s', (a, s') ∈ (h₁ q s).support → safe s' = true ∧ bad s' = false) ∧
-        (∀ a s', (a, s') ∈ (h₂ q s).support → safe s' = true ∧ bad s' = false))
-    (prog : ProbOracleComp spec Bool) (s : State) :
-    (ProbOracleComp.runWith h₁ prog s).map (fun p => p.1 && bad p.2) =
-      (ProbOracleComp.runWith h₂ prog s).map (fun p => p.1 && bad p.2) := by
-  have hkill (h : (q : Query) → StateT State PMF (spec q))
-      (hp : ∀ q s, safe s = true ∧ bad s = false →
-        ∀ a s', (a, s') ∈ (h q s).support → safe s' = true ∧ bad s' = false)
-      {q : Query} {f : spec q → ProbOracleComp spec Bool} {μ : PMF (spec q × State)}
-      (hm : ∀ a s', (a, s') ∈ μ.support → safe s' = true ∧ bad s' = false) :
-      (μ.bind fun p => (ProbOracleComp.runWith h (f p.1) p.2).map fun x => x.1 && bad x.2) =
-        PMF.pure false :=
-    (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun ⟨a, s'⟩ hmem =>
-      runWith_map_bad_eq_pure_false h (fun t => safe t = true ∧ bad t = false) bad
-        (fun _ ht => ht.2) hp (f a) s' (hm a s' hmem)).trans (PMF.bind_const _ _)
-  induction prog using OracleComp.induction generalizing s with
-  | pure b => simp [ProbOracleComp.runWith_pure]
-  | query_bind q cont ih =>
-    cases q with
-    | inl k =>
-      simp only [PFunctor.FreeM.bind_eq_bind, ProbOracleComp.runWith_eq_run_interpret]
-      simp only [interp_norm, pmf_norm]
-      simp only [← ProbOracleComp.runWith_eq_run_interpret]
-      exact congrArg (PMF.bind _) (funext fun r => ih r s)
-    | inr req =>
-      simp only [PFunctor.FreeM.bind_eq_bind, ProbOracleComp.runWith_eq_run_interpret]
-      simp only [interp_norm, pmf_norm]
-      simp only [← ProbOracleComp.runWith_eq_run_interpret]
-      dsimp only [StateT.run]
-      cases hb : bad s with
-      | true =>
-        rw [hbad_eq req s hb]
-        exact congrArg (PMF.bind _) (funext fun ⟨a, s'⟩ => ih a s')
-      | false =>
-        cases hs : safe s with
-        | true =>
-          rw [hkill h₁ hsafe_pres₁ (hsafe_pres₁ req s ⟨hs, hb⟩),
-            hkill h₂ hsafe_pres₂ (hsafe_pres₂ req s ⟨hs, hb⟩)]
-        | false =>
-          rcases hneither req s hb hs with heq | ⟨hs1, hs2⟩
-          · rw [heq]
-            exact congrArg (PMF.bind _) (funext fun ⟨a, s'⟩ => ih a s')
-          · rw [hkill h₁ hsafe_pres₁ hs1, hkill h₂ hsafe_pres₂ hs2]
+/-! ### Parameterized hybrid BR93 challenger -/
 
 /-- Unified BR93 challenger for `signedDH F S`, parameterized by whether `.corrupt` returns secret
 keys (`leakSK`), whether forged Alice/Bob shares are rejected (`rejectForgeA`, `rejectForgeB`),
@@ -164,92 +41,62 @@ and the `.test` ideal key distribution (`none` for real session key). -/
     BR93Op × List Bool → StateT BR93State PMF (List Bool) :=
   fun (op, req) s =>
     match op with
-    | .getParams => PMF.pure (encBR93Public F ⟨d, pkA, pkB⟩, s)
+    | .getParams => PMF.pure (encAKEPublic F.Desc F.encDesc ⟨d, pkA, pkB⟩, s)
     | .sendInit =>
       (ProbComp.eval ((signedDH F S).initFlow n d skA pkA pkB)).map fun res =>
         let slot : BR93Slot :=
           ⟨res.1, res.2, [], (signedDH F S).flowShare res.2, [], .running, [], false⟩
         (res.2, { s with alice := s.alice ++ [slot] })
     | .sendRespond =>
-      let w := decSignedDHWireMsg.decode req
-      if encSignedDHWireMsg w == req &&
+      let w := decSignedShareMsg.decode req
+      if encSignedShareMsg w == req &&
           S.verify pkA (encSignedDHAuthPayload (.init pkA pkB w.share)) w.sig then
         if rejectForgeA && !(s.alice.any fun a => a.share1 == w.share) then
-          PMF.pure (encBR93RespondReply ⟨[], false⟩, s)
+          PMF.pure (encRespondReply ⟨[], false⟩, s)
         else
           (ProbComp.eval (F.sampleExp n d)).bind fun b =>
             let shareY := F.smul (d, b, F.encode d (F.generator d))
             let payload := encSignedDHAuthPayload (.respond pkA pkB w.share shareY)
             (ProbComp.eval (S.sign skB payload)).map fun sigB =>
-              let msg2 := encSignedDHWireMsg ⟨shareY, sigB⟩
+              let msg2 := encSignedShareMsg ⟨shareY, sigB⟩
               let key := F.smul (d, b, w.share)
               let slot : BR93Slot := ⟨[], req, msg2, w.share, shareY, .finished, key, false⟩
-              (encBR93RespondReply ⟨msg2, true⟩, { s with bob := s.bob ++ [slot] })
+              (encRespondReply ⟨msg2, true⟩, { s with bob := s.bob ++ [slot] })
       else
-        PMF.pure (encBR93RespondReply ⟨[], false⟩, s)
+        PMF.pure (encRespondReply ⟨[], false⟩, s)
     | .sendFinish =>
       let f := decBR93FinishReq.decode req
       match s.alice[f.sessionIdx]? with
       | none => PMF.pure (encBool false, s)
       | some slot =>
         if slot.phase == .running then
-          let w1 := decSignedDHWireMsg.decode slot.msg1
-          let w2 := decSignedDHWireMsg.decode f.message
-          if encSignedDHWireMsg w2 == f.message &&
+          let w1 := decSignedShareMsg.decode slot.msg1
+          let w2 := decSignedShareMsg.decode f.message
+          if encSignedShareMsg w2 == f.message &&
               S.verify pkB (encSignedDHAuthPayload (.respond pkA pkB w1.share w2.share)) w2.sig then
             if rejectForgeB &&
                 !(s.bob.any fun b => b.share1 == w1.share && b.share2 == w2.share) then
               PMF.pure (encBool false, s)
             else
               let key := F.smul (d, ofBits slot.ephState, w2.share)
-              let slot' : BR93Slot :=
-                { slot with
-                  msg2 := f.message
-                  share2 := w2.share
-                  phase := .finished
-                  sessionKey := key }
-              PMF.pure (encBool true, { s with alice := s.alice.set f.sessionIdx slot' })
+              PMF.pure (encBool true, s.finishSlot f.sessionIdx slot f.message w2.share key)
           else
             PMF.pure (encBool false, s)
         else
           PMF.pure (encBool false, s)
-    | .reveal =>
-      let r := decBR93SessionRef.decode req
-      match s.getSlot r.role r.sessionIdx with
-      | none => PMF.pure ([], s)
-      | some slot =>
-        if slot.phase == .finished && !s.isTestedOrPartner r.role r.sessionIdx slot then
-          PMF.pure (slot.sessionKey, s.setSlot r.role r.sessionIdx { slot with revealed := true })
-        else
-          PMF.pure ([], s)
-    | .corrupt =>
-      let role := decRole.decode req
-      if s.tested then
-        PMF.pure ([], s)
-      else
-        match role with
-        | .left => PMF.pure (if leakSK then skA else [], { s with corruptedAlice := true })
-        | .right => PMF.pure (if leakSK then skB else [], { s with corruptedBob := true })
+    | .reveal => PMF.pure (s.revealStep req)
+    | .corrupt => PMF.pure (s.corruptStep leakSK skA skB req)
     | .test =>
-      let r := decBR93SessionRef.decode req
-      if s.tested || s.corruptedAlice || s.corruptedBob then
-        PMF.pure ([], s)
-      else
-        match s.getSlot r.role r.sessionIdx with
-        | none => PMF.pure ([], s)
-        | some slot =>
-          if slot.phase == .finished && !slot.revealed && !s.hasPartnerRevealed r.role slot then
-            let s' : BR93State :=
-              { s with tested := true, testRole := r.role, testIdx := r.sessionIdx }
-            match idealDraw with
-            | none => PMF.pure (encSilentOption encBits (some slot.sessionKey), s')
-            | some dK =>
-              if s.isAuthenticated r.role slot then
-                dK.map fun k => (encSilentOption encBits (some k), s')
-              else
-                PMF.pure (encSilentOption encBits none, s')
+      match s.testCheck req with
+      | none => PMF.pure ([], s)
+      | some (slot, s') =>
+        match idealDraw with
+        | none => PMF.pure (encSilentOption encBits (some slot.sessionKey), s')
+        | some dK =>
+          if s.isAuthenticated s'.testRole slot then
+            dK.map fun k => (encSilentOption encBits (some k), s')
           else
-            PMF.pure ([], s)
+            PMF.pure (encSilentOption encBits none, s')
 
 /-- Distribution of `c • g` when `c` is drawn from `F.sampleExp n d`. -/
 @[expose] noncomputable def sampleExpKeyLaw (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) :
@@ -270,6 +117,8 @@ and ideal test-key distribution. -/
             false rejectForgeA rejectForgeB (idealDraw d))
           (adversary n []) {}).map fun p => p.1 && !(p.2.corruptedAlice || p.2.corruptedBob)
 
+/-! ### Flag evolution and Hop 1 (`Corrupt`-before-`Test` elimination) -/
+
 private theorem br93Challenger_signedDH_eq_sim (F : PrimeOrderGroupFamily) (S : WordSignatureScheme)
     (n : ℕ) (d : F.Desc) (pkA skA pkB skB : List Bool) (ideal : Bool)
     (q : BR93Op × List Bool) (s : BR93State) :
@@ -278,28 +127,23 @@ private theorem br93Challenger_signedDH_eq_sim (F : PrimeOrderGroupFamily) (S : 
         (if ideal then some ((signedDH F S).idealKey d) else none) q s := by
   rcases q with ⟨op, req⟩
   cases op with
-  | getParams | sendInit | reveal => rfl
+  | getParams | sendInit | reveal | corrupt => rfl
   | sendRespond =>
     simp only [br93Challenger, simBR93Challenger, signedDH, Bool.false_and, Bool.false_eq_true,
       ↓reduceIte]
-    split_ifs
-    · simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map,
-        decSignedDHWireMsg.decode_enc]
-      rfl
-    · simp [ProbComp.eval_pure]
+    split_ifs <;> simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.map, PMF.bind_bind,
+      PMF.pure_bind, Function.comp_def, decSignedShareMsg.decode_enc]
   | sendFinish =>
     simp only [br93Challenger, simBR93Challenger, signedDH, Bool.false_and, Bool.false_eq_true,
       ↓reduceIte]
     cases s.alice[(decBR93FinishReq.decode req).sessionIdx]? with
     | none => rfl
-    | some slot =>
+    | some _ =>
       dsimp only
       split_ifs <;> rfl
-  | corrupt =>
-    simp only [br93Challenger, simBR93Challenger, ↓reduceIte]
-    rfl
   | test =>
-    cases ideal <;> (simp [br93Challenger, simBR93Challenger]; rfl)
+    cases ideal <;> simp only [br93Challenger, simBR93Challenger, Bool.false_eq_true, ↓reduceIte,
+      Bool.not_false, Bool.not_true] <;> cases s.testCheck req <;> rfl
 
 /-- Single structural flag lemma for `simBR93Challenger`: only `.corrupt` (when `!s.tested`)
 modifies corruption flags and only `.test` (when `!s.tested && !corrupted`) sets `tested`. -/
@@ -316,95 +160,72 @@ private theorem mem_support_simBR93Challenger_flags (F : PrimeOrderGroupFamily)
     (op = .test ∧ s.tested = false ∧ (s.corruptedAlice || s.corruptedBob) = false ∧
       s'.tested = true ∧ s'.corruptedAlice = false ∧ s'.corruptedBob = false) := by
   cases op with
-  | getParams =>
-    simp only [simBR93Challenger, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-    rcases hm with ⟨_, rfl⟩; exact Or.inl ⟨rfl, rfl, rfl⟩
-  | sendInit =>
-    simp only [simBR93Challenger, PMF.mem_support_map_iff, Prod.mk.injEq] at hm
-    rcases hm with ⟨_, _, _, rfl⟩; exact Or.inl ⟨rfl, rfl, rfl⟩
+  | getParams | sendInit =>
+    supp_cases hm [simBR93Challenger]
+    exact Or.inl ⟨rfl, rfl, rfl⟩
   | sendRespond =>
     simp only [simBR93Challenger] at hm
-    split_ifs at hm
-    · simp only [PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-      rcases hm with ⟨_, rfl⟩; exact Or.inl ⟨rfl, rfl, rfl⟩
-    · simp only [PMF.mem_support_bind_iff, PMF.mem_support_map_iff, Prod.mk.injEq] at hm
-      rcases hm with ⟨_, _, _, _, _, rfl⟩; exact Or.inl ⟨rfl, rfl, rfl⟩
-    · simp only [PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-      rcases hm with ⟨_, rfl⟩; exact Or.inl ⟨rfl, rfl, rfl⟩
+    split_ifs at hm <;> supp_cases hm <;> exact Or.inl ⟨rfl, rfl, rfl⟩
   | sendFinish =>
     simp only [simBR93Challenger] at hm
     cases hget : s.alice[(decBR93FinishReq.decode req).sessionIdx]? with
     | none =>
-      simp only [hget, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-      rcases hm with ⟨_, rfl⟩; exact Or.inl ⟨rfl, rfl, rfl⟩
+      simp only [hget] at hm
+      supp_cases hm
+      exact Or.inl ⟨rfl, rfl, rfl⟩
     | some slot =>
       simp only [hget] at hm
-      split_ifs at hm <;>
-        (simp only [PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-         rcases hm with ⟨_, rfl⟩; exact Or.inl ⟨rfl, rfl, rfl⟩)
+      split_ifs at hm <;> supp_cases hm <;> exact Or.inl ⟨rfl, rfl, rfl⟩
   | reveal =>
-    simp only [simBR93Challenger] at hm
+    simp only [simBR93Challenger, PMF.mem_support_pure_iff] at hm
+    have hs' : s' = (s.revealStep req).2 := congrArg Prod.snd hm
+    simp only [BR93State.revealStep] at hs'
     cases hget : s.getSlot (decBR93SessionRef.decode req).role
         (decBR93SessionRef.decode req).sessionIdx with
     | none =>
-      simp only [hget, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-      rcases hm with ⟨_, rfl⟩; exact Or.inl ⟨rfl, rfl, rfl⟩
+      simp only [hget] at hs'
+      subst hs'
+      exact Or.inl ⟨rfl, rfl, rfl⟩
     | some slot =>
-      simp only [hget] at hm
-      split_ifs at hm
-      · simp only [PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-        rcases hm with ⟨_, rfl⟩
+      simp only [hget] at hs'
+      split_ifs at hs'
+      · subst hs'
         cases (decBR93SessionRef.decode req).role <;> exact Or.inl ⟨rfl, rfl, rfl⟩
-      · simp only [PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-        rcases hm with ⟨_, rfl⟩; exact Or.inl ⟨rfl, rfl, rfl⟩
+      · subst hs'
+        exact Or.inl ⟨rfl, rfl, rfl⟩
   | corrupt =>
-    simp only [simBR93Challenger] at hm
-    by_cases ht : s.tested = true
-    · rw [ite_eq_left ht] at hm
-      simp only [PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-      rcases hm with ⟨_, rfl⟩; exact Or.inl ⟨rfl, rfl, rfl⟩
-    · rw [ite_eq_right ht] at hm
-      have htf : s.tested = false := Bool.eq_false_iff.mpr ht
-      cases hrole : decRole.decode req <;>
-        (simp only [hrole, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-         rcases hm with ⟨_, rfl⟩; exact Or.inr (Or.inl ⟨rfl, htf, htf, by simp⟩))
+    simp only [simBR93Challenger, PMF.mem_support_pure_iff] at hm
+    have hs' := congrArg Prod.snd hm
+    simp only [BR93State.corruptStep] at hs'
+    cases ht : s.tested with
+    | true =>
+      simp only [ht, ↓reduceIte] at hs'
+      subst hs'
+      exact Or.inl ⟨rfl, rfl, ht⟩
+    | false =>
+      simp only [ht, Bool.false_eq_true, ↓reduceIte] at hs'
+      split_ifs at hs' <;> subst hs' <;> exact Or.inr (Or.inl ⟨rfl, rfl, rfl, by simp⟩)
   | test =>
     simp only [simBR93Challenger] at hm
-    by_cases hguard : (s.tested || s.corruptedAlice || s.corruptedBob) = true
-    · rw [ite_eq_left hguard] at hm
-      simp only [PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-      rcases hm with ⟨_, rfl⟩; exact Or.inl ⟨rfl, rfl, rfl⟩
-    · rw [ite_eq_right hguard] at hm
-      have htf : s.tested = false := by cases h1 : s.tested <;> simp_all
-      have hca : s.corruptedAlice = false := by cases h1 : s.corruptedAlice <;> simp_all
-      have hcb : s.corruptedBob = false := by cases h1 : s.corruptedBob <;> simp_all
-      cases hget : s.getSlot (decBR93SessionRef.decode req).role
-          (decBR93SessionRef.decode req).sessionIdx with
-      | none =>
-        simp only [hget, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-        rcases hm with ⟨_, rfl⟩; exact Or.inl ⟨rfl, rfl, rfl⟩
-      | some slot =>
-        simp only [hget] at hm
-        by_cases hfresh : (slot.phase == .finished && !slot.revealed &&
-            !s.hasPartnerRevealed (decBR93SessionRef.decode req).role slot) = true
-        · rw [ite_eq_left hfresh] at hm
-          cases idealDraw with
-          | none =>
-            simp only [PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-            rcases hm with ⟨_, rfl⟩
-            exact Or.inr (Or.inr ⟨rfl, htf, by simp [hca, hcb], rfl, hca, hcb⟩)
-          | some dK =>
-            dsimp only at hm
-            split_ifs at hm
-            · simp only [PMF.mem_support_map_iff, Prod.mk.injEq] at hm
-              rcases hm with ⟨_, _, _, rfl⟩
-              exact Or.inr (Or.inr ⟨rfl, htf, by simp [hca, hcb], rfl, hca, hcb⟩)
-            · simp only [PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-              rcases hm with ⟨_, rfl⟩
-              exact Or.inr (Or.inr ⟨rfl, htf, by simp [hca, hcb], rfl, hca, hcb⟩)
-        · rw [ite_eq_right hfresh] at hm
-          simp only [PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-          rcases hm with ⟨_, rfl⟩; exact Or.inl ⟨rfl, rfl, rfl⟩
+    cases htc : s.testCheck req with
+    | none =>
+      simp only [htc] at hm
+      supp_cases hm
+      exact Or.inl ⟨rfl, rfl, rfl⟩
+    | some p =>
+      rcases p with ⟨slot, s''⟩
+      simp only [htc] at hm
+      have hts' : s' = s'' := by
+        cases idealDraw with
+        | none =>
+          supp_cases hm
+          rfl
+        | some dK =>
+          dsimp only at hm
+          split_ifs at hm <;> supp_cases hm <;> rfl
+      subst hts'
+      obtain ⟨htf, hca, hcb, _, _, _, _, rfl⟩ := BR93State.spec_of_testCheck_eq_some htc
+      exact Or.inr (Or.inr ⟨rfl, htf, by simp [hca, hcb], rfl, hca, hcb⟩)
 
 /-- **Hop 1 (`Corrupt`-before-`Test` elimination):** `br93Advantage` of `signedDH F S` equals
 the advantage of `simBR93Game` (which suppresses `skA`/`skB` on `.corrupt` and masks corrupted
@@ -417,115 +238,85 @@ theorem br93Advantage_signedDH_eq_sim (F : PrimeOrderGroupFamily) (S : WordSigna
         (simBR93Game F S setup false false
           (fun d => some ((signedDH F S).idealKey d)) adversary n) := by
   let bad : BR93State → Bool := fun s => s.corruptedAlice || s.corruptedBob
+  let ch (d : F.Desc) (pkA skA pkB skB : List Bool) (leak : Bool) (dK : Option (PMF (List Bool))) :=
+    simBR93Challenger F S n d pkA skA pkB skB leak false false dK
   have hfixed (d : F.Desc) (pkA skA pkB skB : List Bool) :
-      let c (leak : Bool) (dK : Option (PMF (List Bool))) :=
-        simBR93Challenger F S n d pkA skA pkB skB leak false false dK
-      let dI := some ((signedDH F S).idealKey d)
-      ((ProbOracleComp.runWith (c true none) (adversary n []) {}).map
+      ((ProbOracleComp.runWith (ch d pkA skA pkB skB true none) (adversary n []) {}).map
           fun p => p.1 && bad p.2) true =
-        ((ProbOracleComp.runWith (c true dI) (adversary n []) {}).map
-          fun p => p.1 && bad p.2) true ∧
-      (∀ dK, (ProbOracleComp.runWith (c true dK) (adversary n []) {}).map
+        ((ProbOracleComp.runWith (ch d pkA skA pkB skB true (some ((signedDH F S).idealKey d)))
+          (adversary n []) {}).map fun p => p.1 && bad p.2) true ∧
+      (∀ dK, (ProbOracleComp.runWith (ch d pkA skA pkB skB true dK) (adversary n []) {}).map
           (fun p => p.1 && !bad p.2) =
-        (ProbOracleComp.runWith (c false dK) (adversary n []) {}).map
+        (ProbOracleComp.runWith (ch d pkA skA pkB skB false dK) (adversary n []) {}).map
           (fun p => p.1 && !bad p.2)) := by
-    intro c dI
-    have hpresC (leak : Bool) (dK : Option (PMF (List Bool))) (q : BR93Op × List Bool)
-        (s : BR93State) (hc : bad s = true) (a : List Bool) (s' : BR93State)
-        (hm : (a, s') ∈ (c leak dK q s).support) : bad s' = true := by
+    have hpresC (leak : Bool) dK q s (hc : bad s = true) a s'
+        (hm : (a, s') ∈ (ch d pkA skA pkB skB leak dK q s).support) : bad s' = true := by
       rcases mem_support_simBR93Challenger_flags F S n d pkA skA pkB skB leak false false dK hm with
-        ⟨h1, h2, _⟩ | ⟨_, _, _, h1⟩ | ⟨_, _, h1, _⟩
-      · simpa only [bad, h1, h2] using hc
-      · exact h1
-      · simp [bad, h1] at hc
-    have hpresT (dK : Option (PMF (List Bool))) (q : BR93Op × List Bool) (s : BR93State)
-        (ht : s.tested = true ∧ bad s = false) (a : List Bool) (s' : BR93State)
-        (hm : (a, s') ∈ (c true dK q s).support) : s'.tested = true ∧ bad s' = false := by
+        ⟨_, _, _⟩ | ⟨_, _, _, _⟩ | ⟨_, _, _, _⟩ <;> simp_all [bad]
+    have hpresT dK q s (ht : s.tested = true ∧ bad s = false) a s'
+        (hm : (a, s') ∈ (ch d pkA skA pkB skB true dK q s).support) :
+        s'.tested = true ∧ bad s' = false := by
       rcases mem_support_simBR93Challenger_flags F S n d pkA skA pkB skB true false false dK hm with
-        ⟨h1, h2, h3⟩ | ⟨_, h1, _⟩ | ⟨_, h1, _⟩
-      · exact ⟨h3.trans ht.1, by simpa only [bad, h1, h2] using ht.2⟩
-      · simp [ht.1] at h1
-      · simp [ht.1] at h1
-    refine ⟨?_, fun dK => ?_⟩
-    · refine congrArg (fun p : PMF Bool => p true)
-        (runWith_map_bad_agree_of_disjoint (c true none) (c true dI) bad (fun s => s.tested)
-          (fun ⟨op, req⟩ s hc => by
-            cases op with
-            | test =>
-              have hco : (s.tested || s.corruptedAlice || s.corruptedBob) = true := by
-                rw [Bool.or_assoc]; exact Bool.or_eq_true_iff.mpr (Or.inr hc)
-              simp [c, simBR93Challenger, hco]
-            | _ => rfl)
-          (hpresT none) (hpresT dI)
-          (fun ⟨op, req⟩ s hb ht => by
-            cases op with
-            | test =>
-              have hco : (s.tested || s.corruptedAlice || s.corruptedBob) = false := by
-                rw [Bool.or_assoc, ht, Bool.false_or]; exact hb
-              cases hget : s.getSlot (decBR93SessionRef.decode req).role
-                  (decBR93SessionRef.decode req).sessionIdx with
-              | none => left; simp [c, simBR93Challenger, hco, hget]
-              | some slot =>
-                by_cases hfr : (slot.phase == .finished && !slot.revealed &&
-                    !s.hasPartnerRevealed (decBR93SessionRef.decode req).role slot) = true
-                · refine Or.inr ⟨fun a s' hm => ?_, fun a s' hm => ?_⟩
-                  · simp only [c, simBR93Challenger, hco, Bool.false_eq_true, ↓reduceIte, hget, hfr,
-                      PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-                    rcases hm with ⟨_, rfl⟩; exact ⟨rfl, hb⟩
-                  · simp only [c, simBR93Challenger, hco, Bool.false_eq_true, ↓reduceIte, hget, hfr,
-                      dI] at hm
-                    split_ifs at hm
-                    · simp only [PMF.mem_support_map_iff, Prod.mk.injEq] at hm
-                      rcases hm with ⟨_, _, _, rfl⟩; exact ⟨rfl, hb⟩
-                    · simp only [PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-                      rcases hm with ⟨_, rfl⟩; exact ⟨rfl, hb⟩
-                · left; simp [c, simBR93Challenger, hco, hget, hfr]
-            | _ => exact Or.inl rfl)
-          (adversary n []) {})
-    · refine runWith_map_not_bad_eq (c true dK) (c false dK) bad (hpresC true dK) (hpresC false dK)
-        (fun ⟨op, req⟩ s _ => by
-          cases op with
-          | corrupt =>
-            by_cases ht : s.tested = true
-            · exact Or.inl (by simp [c, simBR93Challenger, ht])
-            · refine Or.inr ⟨fun a s' hm => ?_, fun a s' hm => ?_⟩ <;>
-              · simp only [c, simBR93Challenger, ite_eq_right ht] at hm
-                cases hrole : decRole.decode req <;>
-                  (simp only [hrole, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-                   rcases hm with ⟨_, rfl⟩; simp [bad])
-          | _ => exact Or.inl rfl)
-        (adversary n []) {}
-  let μ (ideal : Bool) : PMF (Bool × BR93State) :=
-    (setup n).bind fun d =>
-      (ProbComp.eval (S.keyGen n)).bind fun keysA =>
-        (ProbComp.eval (S.keyGen n)).bind fun keysB =>
-          ProbOracleComp.runWith
-            (simBR93Challenger F S n d keysA.1 keysA.2 keysB.1 keysB.2 true false false
-              (if ideal then some ((signedDH F S).idealKey d) else none))
-            (adversary n []) {}
-  have hgame (ideal : Bool) :
-      br93Game (signedDH F S) setup ideal adversary n = (μ ideal).map Prod.fst := by
-    simp only [br93Game, signedDH, μ, PMF.map_bind]
-    refine congrArg (PMF.bind _) (funext fun d => congrArg (PMF.bind _) (funext fun keysA =>
-      congrArg (PMF.bind _) (funext fun keysB => congrArg (PMF.map Prod.fst) ?_)))
-    exact congrArg (fun h => ProbOracleComp.runWith h (adversary n []) {})
-      (funext fun q => funext fun s =>
-        br93Challenger_signedDH_eq_sim F S n d keysA.1 keysA.2 keysB.1 keysB.2 ideal q s)
-  have hbad_eq : ((μ false).map fun p => p.1 && bad p.2) true =
-      ((μ true).map fun p => p.1 && bad p.2) true := by
-    simp only [μ, PMF.map_bind, PMF.bind_apply, Bool.false_eq_true, ↓reduceIte]
-    exact tsum_congr fun d => congrArg _ (tsum_congr fun keysA => congrArg _
-      (tsum_congr fun keysB => congrArg _ (hfixed d keysA.1 keysA.2 keysB.1 keysB.2).1))
-  have hsim (ideal : Bool) : (μ ideal).map (fun p => p.1 && !bad p.2) =
-      simBR93Game F S setup false false
-        (fun d => if ideal then some ((signedDH F S).idealKey d) else none) adversary n := by
-    simp only [μ, simBR93Game, PMF.map_bind]
-    exact congrArg (PMF.bind _) (funext fun d => congrArg (PMF.bind _) (funext fun keysA =>
-      congrArg (PMF.bind _) (funext fun keysB =>
-        (hfixed d keysA.1 keysA.2 keysB.1 keysB.2).2 _)))
+        ⟨_, _, _⟩ | ⟨_, _, _⟩ | ⟨_, _, _⟩ <;> simp_all [bad]
+    refine ⟨congrArg (fun p : PMF Bool => p true) ?_, fun dK => ?_⟩
+    · refine ProbOracleComp.runWith_map_eq_of_inv_dead (ch d pkA skA pkB skB true none)
+        (ch d pkA skA pkB skB true (some ((signedDH F S).idealKey d)))
+        (fun s => s.tested = false ∨ bad s = true) (fun s => s.tested = true ∧ bad s = false)
+        (fun p => p.1 && bad p.2) (fun _ _ ⟨_, hb⟩ => by simp [hb]) (hpresT none) (hpresT _)
+        (fun ⟨op, req⟩ s _ => ?_) (adversary n []) {} (Or.inl rfl)
+      cases op with
+      | test =>
+        cases htc : s.testCheck req with
+        | none => exact Or.inl ⟨by simp [ch, simBR93Challenger, htc],
+            fun _ s' _ => by cases s'.tested <;> cases bad s' <;> simp⟩
+        | some p =>
+          obtain ⟨_, hca, hcb, _, _, _, _, hs'⟩ := BR93State.spec_of_testCheck_eq_some htc
+          refine Or.inr ⟨fun a s' hm => ?_, fun a s' hm => ?_⟩
+          · supp_cases hm [ch, simBR93Challenger, htc]
+            exact ⟨by simp [hs'], by simp [bad, hs', hca, hcb]⟩
+          · simp only [ch, simBR93Challenger, htc] at hm
+            split_ifs at hm <;> supp_cases hm <;>
+              exact ⟨by simp [hs'], by simp [bad, hs', hca, hcb]⟩
+      | _ => exact Or.inl ⟨rfl, fun _ s' _ => by cases s'.tested <;> cases bad s' <;> simp⟩
+    · refine ProbOracleComp.runWith_map_eq_of_inv_dead (ch d pkA skA pkB skB true dK)
+        (ch d pkA skA pkB skB false dK) (fun s => bad s = false) (fun s => bad s = true)
+        (fun p => p.1 && !bad p.2) (fun _ _ hb => by simp [hb]) (hpresC true dK) (hpresC false dK)
+        (fun ⟨op, req⟩ s _ => ?_) (adversary n []) {} rfl
+      cases op with
+      | corrupt =>
+        cases ht : s.tested with
+        | true => exact Or.inl ⟨by simp [ch, simBR93Challenger, BR93State.corruptStep, ht],
+            fun _ s' _ => by cases bad s' <;> simp⟩
+        | false =>
+          refine Or.inr ⟨fun a s' hm => ?_, fun a s' hm => ?_⟩ <;>
+            simp only [ch, simBR93Challenger, BR93State.corruptStep, ht, Bool.false_eq_true,
+              ↓reduceIte, PMF.mem_support_pure_iff] at hm <;>
+            (have hs' := congrArg Prod.snd hm
+             split_ifs at hs' <;> subst hs' <;> simp [bad])
+      | _ => exact Or.inl ⟨rfl, fun _ s' _ => by cases bad s' <;> simp⟩
+  let μ (ideal : Bool) : PMF (Bool × BR93State) := (setup n).bind fun d =>
+    (ProbComp.eval (S.keyGen n)).bind fun kA => (ProbComp.eval (S.keyGen n)).bind fun kB =>
+      ProbOracleComp.runWith (ch d kA.1 kA.2 kB.1 kB.2 true
+        (if ideal then some ((signedDH F S).idealKey d) else none)) (adversary n []) {}
+  have hgame (ideal : Bool) : br93Game (signedDH F S) setup ideal adversary n =
+      (μ ideal).map Prod.fst := by
+    have hch (d pkA skA pkB skB) : br93Challenger (signedDH F S) n d pkA skA pkB skB ideal =
+        ch d pkA skA pkB skB true (if ideal then some ((signedDH F S).idealKey d) else none) :=
+      funext fun q => funext fun s =>
+        br93Challenger_signedDH_eq_sim F S n d pkA skA pkB skB ideal q s
+    simp only [br93Game, μ, PMF.map_bind, hch]
+    rfl
   rw [br93Advantage, br93RealGame, br93IdealGame, hgame false, hgame true,
-    advantage_map_fst_eq_mask_bad (μ false) (μ true) bad hbad_eq, hsim false, hsim true]
-  simp only [Bool.false_eq_true, ↓reduceIte]
+    Game.advantage_map_fst_eq_mask_bad (μ false) (μ true) bad (by
+      simp only [μ, PMF.map_bind, PMF.bind_apply, Bool.false_eq_true, ↓reduceIte]
+      exact tsum_congr fun d => congrArg _ (tsum_congr fun kA => congrArg _
+        (tsum_congr fun kB => congrArg _ (hfixed d kA.1 kA.2 kB.1 kB.2).1)))]
+  simp only [μ, simBR93Game, PMF.map_bind, Bool.false_eq_true, ↓reduceIte]
+  exact congrArg₂ Game.advantage
+    (congrArg _ (funext fun d => congrArg _ (funext fun kA => congrArg _ (funext fun kB =>
+      (hfixed d kA.1 kA.2 kB.1 kB.2).2 none))))
+    (congrArg _ (funext fun d => congrArg _ (funext fun kA => congrArg _ (funext fun kB =>
+      (hfixed d kA.1 kA.2 kB.1 kB.2).2 _))))
 
 /-- Replacing the exact uniform `idealKey d` draw on `.test` by `sampleExpKeyLaw F n d` changes
 `simBR93Game` by at most `1 / 2 ^ n`. -/
@@ -546,7 +337,7 @@ theorem advantage_simBR93Game_idealExact_idealSampleExp_le
       (ht : s.tested = true) : hParam d₁ q s = hParam d₂ q s := by
     rcases q with ⟨op, req⟩
     cases op with
-    | test => simp only [hParam, simBR93Challenger, ht, Bool.true_or, ↓reduceIte]
+    | test => simp [hParam, simBR93Challenger, BR93State.testCheck, ht]
     | _ => rfl
   have hpres (dC : PMF (ZMod (F.order d))) (q : BR93Op × List Bool) (s : BR93State)
       (ht : s.tested = true) (a : List Bool) (s' : BR93State)
@@ -563,66 +354,38 @@ theorem advantage_simBR93Game_idealExact_idealSampleExp_le
       (hParam dC q s = dC.bind (fun c => hParam (PMF.pure c) q s) ∧
         ∀ c a s', (a, s') ∈ (hParam (PMF.pure c) q s).support → s'.tested = true) := by
     rcases q with ⟨op, req⟩
-    by_cases hop : op = .test
-    · subst hop
-      have htf : s.tested = false := Bool.eq_false_iff.mpr ht
-      by_cases hc : (s.corruptedAlice || s.corruptedBob) = true
-      · have hco : (s.tested || s.corruptedAlice || s.corruptedBob) = true := by
-          rw [Bool.or_assoc]; exact Bool.or_eq_true_iff.mpr (Or.inr hc)
-        refine Or.inl ⟨fun _ _ => by simp only [hParam, simBR93Challenger, hco, ↓reduceIte],
-          fun a s' hm => ?_⟩
-        simp only [hParam, simBR93Challenger, hco, ↓reduceIte,
-          PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-        rcases hm with ⟨_, rfl⟩; exact ht
-      · have hcf : (s.corruptedAlice || s.corruptedBob) = false := Bool.eq_false_iff.mpr hc
-        have hco : (s.tested || s.corruptedAlice || s.corruptedBob) = false := by
-          rw [Bool.or_assoc, htf, Bool.false_or]; exact hcf
-        cases hget : s.getSlot (decBR93SessionRef.decode req).role
-            (decBR93SessionRef.decode req).sessionIdx with
-        | none =>
-          refine Or.inl ⟨fun _ _ => by
-            simp only [hParam, simBR93Challenger, hco, Bool.false_eq_true, ↓reduceIte, hget],
-            fun a s' hm => ?_⟩
-          simp only [hParam, simBR93Challenger, hco, Bool.false_eq_true, ↓reduceIte, hget,
-            PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-          rcases hm with ⟨_, rfl⟩; exact ht
-        | some slot =>
-          by_cases hfr : (slot.phase == .finished && !slot.revealed &&
-              !s.hasPartnerRevealed (decBR93SessionRef.decode req).role slot) = true
-          · refine Or.inr ⟨?_, fun c a s' hm => ?_⟩
-            · simp only [hParam, simBR93Challenger, hco, Bool.false_eq_true, ↓reduceIte, hget, hfr,
-                PMF.pure_map]
-              split_ifs
-              · rw [PMF.map_comp]; rfl
-              · exact (PMF.bind_const dC _).symm
-            · simp only [hParam, simBR93Challenger, hco, Bool.false_eq_true, ↓reduceIte, hget, hfr,
-                PMF.pure_map] at hm
-              split_ifs at hm <;>
-                (simp only [PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-                 rcases hm with ⟨_, rfl⟩; rfl)
-          · refine Or.inl ⟨fun _ _ => by
-              simp only [hParam, simBR93Challenger, hco, Bool.false_eq_true, ↓reduceIte, hget,
-                ite_eq_right hfr],
-              fun a s' hm => ?_⟩
-            simp only [hParam, simBR93Challenger, hco, Bool.false_eq_true, ↓reduceIte, hget,
-              ite_eq_right hfr, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-            rcases hm with ⟨_, rfl⟩; exact ht
-    · refine Or.inl ⟨fun _ _ => by cases op <;> first | exact (hop rfl).elim | rfl,
-        fun a s' hm => ?_⟩
+    cases op with
+    | test =>
+      cases htc : s.testCheck req with
+      | none =>
+        refine Or.inl ⟨fun _ _ => by simp [hParam, simBR93Challenger, htc], fun a s' hm => ?_⟩
+        supp_cases hm [hParam, simBR93Challenger, htc]
+        exact ht
+      | some p =>
+        rcases p with ⟨slot, s''⟩
+        obtain ⟨_, _, _, _, _, _, _, rfl⟩ := BR93State.spec_of_testCheck_eq_some htc
+        refine Or.inr ⟨?_, fun c a s' hm => ?_⟩
+        · simp only [hParam, simBR93Challenger, htc, PMF.pure_map]
+          split_ifs
+          · rw [PMF.map_comp]
+            rfl
+          · exact (PMF.bind_const dC _).symm
+        · simp only [hParam, simBR93Challenger, htc, PMF.pure_map] at hm
+          split_ifs at hm <;> supp_cases hm <;> rfl
+    | _ =>
+      refine Or.inl ⟨fun _ _ => rfl, fun a s' hm => ?_⟩
       rcases mem_support_simBR93Challenger_flags F S n d keysA.1 keysA.2 keysB.1 keysB.2 false
           rejA rejB _ hm with ⟨_, _, h3⟩ | ⟨_, _, h3, _⟩ | ⟨h1, _⟩
       · exact h3.symm ▸ ht
       · exact h3.symm ▸ (by decide)
-      · exact (hop h1).elim
-  have hUnifEq : (signedDH F S).idealKey d =
-      (PMF.uniformOfFintype (ZMod (F.order d))).map fun c => F.encode d (c • F.generator d) := rfl
+      · cases h1
   have hSampleEq : sampleExpKeyLaw F n d =
       ((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod (F.order d))).map
         fun c => F.encode d (c • F.generator d) := by
     simp only [sampleExpKeyLaw, PMF.map_comp, Function.comp_def, F.smul_encode]
-  have hL := runWith_presample_once hParam (PMF.uniformOfFintype (ZMod (F.order d)))
+  have hL := ProbOracleComp.runWith_presample_once hParam (PMF.uniformOfFintype (ZMod (F.order d)))
     (fun s => s.tested = true) hdone_eq hpres (hstep _) (adversary n []) {} (by decide)
-  have hR := (runWith_presample_once hParam
+  have hR := (ProbOracleComp.runWith_presample_once hParam
     ((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod (F.order d)))
     (fun s => s.tested = true) hdone_eq hpres (hstep _) (adversary n []) {} (by decide)).trans
     (PMF.bind_map _ _ _)
@@ -631,7 +394,191 @@ theorem advantage_simBR93Game_idealExact_idealSampleExp_le
     (ProbOracleComp.runWith (hParam (PMF.pure c)) (adversary n []) {}).map
       fun p => p.1 && !(p.2.corruptedAlice || p.2.corruptedBob)
   rw [Game.advantage_comm, ← PMF.map_bind, ← PMF.map_bind, ← hL, ← hR] at hAdv
-  simpa only [hParam, ← hUnifEq, ← hSampleEq] using hAdv
+  simpa only [hParam, signedDH, ← hSampleEq] using hAdv
 
+/-! ### Shared `BR93State` slot-preservation lemmas -/
+
+/-- `BR93State.finishSlot` preserves `alice.length`, `bob`, all state flags, and every initiator
+slot's `msg1`, `share1`, and `revealed` fields. -/
+theorem BR93State.finishSlot_preserves {s : BR93State} {idx : ℕ} {slot : BR93Slot}
+    (hget : s.alice[idx]? = some slot) (msg2 share2 key : List Bool) :
+    let s' := s.finishSlot idx slot msg2 share2 key
+    s'.alice.length = s.alice.length ∧ s'.bob = s.bob ∧
+    s'.tested = s.tested ∧ s'.testRole = s.testRole ∧ s'.testIdx = s.testIdx ∧
+    ∀ k (hk : k < s.alice.length),
+      let hk' : k < s'.alice.length := by simpa [s', BR93State.finishSlot] using hk
+      s'.alice[k].msg1 = s.alice[k].msg1 ∧ s'.alice[k].share1 = s.alice[k].share1 ∧
+      s'.alice[k].revealed = s.alice[k].revealed ∧
+      (k ≠ idx → s'.alice[k] = s.alice[k]) ∧
+      (k = idx → s'.alice[k] = { slot with
+        msg2 := msg2, share2 := share2, phase := .finished, sessionKey := key }) := by
+  intro s'
+  refine ⟨by simp [s', BR93State.finishSlot], rfl, rfl, rfl, rfl, fun k hk => ?_⟩
+  by_cases hki : k = idx
+  · subst hki
+    have hEq := Option.some.inj ((List.getElem?_eq_getElem hk).symm.trans hget)
+    simp [s', BR93State.finishSlot, hEq]
+  · simp [s', BR93State.finishSlot, List.getElem_set_ne (Ne.symm hki), hki]
+
+/-- `BR93State.revealStep` either leaves `s` unchanged or sets `revealed := true` on a finished
+non-tested, non-partner slot. -/
+theorem BR93State.revealStep_eq_or_set (s : BR93State) (req : List Bool) :
+    (s.revealStep req).2 = s ∨
+      let r := decBR93SessionRef.decode req
+      ∃ slot, s.getSlot r.role r.sessionIdx = some slot ∧ slot.phase = .finished ∧
+        s.isTestedOrPartner r.role r.sessionIdx slot = false ∧
+        (s.revealStep req).2 = s.setSlot r.role r.sessionIdx { slot with revealed := true } := by
+  simp only [BR93State.revealStep]
+  cases hget : s.getSlot (decBR93SessionRef.decode req).role
+      (decBR93SessionRef.decode req).sessionIdx with
+  | none => exact Or.inl rfl
+  | some slot =>
+    dsimp only
+    split_ifs with hcond
+    · simp only [Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true'] at hcond
+      exact Or.inr ⟨slot, rfl, hcond.1, hcond.2, rfl⟩
+    · exact Or.inl rfl
+
+/-- Updating `revealed := true` on an existing slot preserves table lengths, flags, all
+non-`revealed` fields of every slot, and monotonicity of `revealed`. -/
+theorem BR93State.setSlot_revealed_preserves {s : BR93State} {role : Role} {idx : ℕ}
+    {slot : BR93Slot} (hget : s.getSlot role idx = some slot) :
+    let s' := s.setSlot role idx { slot with revealed := true }
+    s'.alice.length = s.alice.length ∧ s'.bob.length = s.bob.length ∧
+    s'.tested = s.tested ∧ s'.testRole = s.testRole ∧ s'.testIdx = s.testIdx ∧
+    (∀ k (hk : k < s.alice.length), ∃ hk' : k < s'.alice.length,
+      s'.alice[k].msg1 = s.alice[k].msg1 ∧ s'.alice[k].share1 = s.alice[k].share1 ∧
+      s'.alice[k].share2 = s.alice[k].share2 ∧ s'.alice[k].phase = s.alice[k].phase ∧
+      (s.alice[k].revealed = true → s'.alice[k].revealed = true)) ∧
+    (∀ k (hk : k < s.bob.length), ∃ hk' : k < s'.bob.length,
+      s'.bob[k].share1 = s.bob[k].share1 ∧ s'.bob[k].share2 = s.bob[k].share2 ∧
+      s'.bob[k].phase = s.bob[k].phase ∧
+      (s.bob[k].revealed = true → s'.bob[k].revealed = true)) := by
+  intro s'
+  have hList (l : List BR93Slot) (h : l[idx]? = some slot) (k : ℕ) (hk : k < l.length) :
+      ∃ hk' : k < (l.set idx { slot with revealed := true }).length,
+        (l.set idx { slot with revealed := true })[k].msg1 = l[k].msg1 ∧
+        (l.set idx { slot with revealed := true })[k].share1 = l[k].share1 ∧
+        (l.set idx { slot with revealed := true })[k].share2 = l[k].share2 ∧
+        (l.set idx { slot with revealed := true })[k].phase = l[k].phase ∧
+        (l[k].revealed = true → (l.set idx { slot with revealed := true })[k].revealed = true) := by
+    refine ⟨by simpa using hk, ?_⟩
+    by_cases hki : k = idx
+    · subst hki
+      have hEq := Option.some.inj ((List.getElem?_eq_getElem hk).symm.trans h)
+      simp [hEq]
+    · simp [List.getElem_set_ne (Ne.symm hki)]
+  cases role with
+  | left =>
+    simp only [BR93State.getSlot, BR93State.slots, beq_self_eq_true, ↓reduceIte] at hget
+    change (s.alice.set idx { slot with revealed := true }).length = s.alice.length ∧ _
+    exact ⟨by simp, rfl, rfl, rfl, rfl, hList s.alice hget, fun k hk => ⟨hk, rfl, rfl, rfl, id⟩⟩
+  | right =>
+    simp only [BR93State.getSlot, BR93State.slots, show (Role.right == .left) = false from rfl,
+      Bool.false_eq_true, ↓reduceIte] at hget
+    change s.alice.length = s.alice.length ∧
+      (s.bob.set idx { slot with revealed := true }).length = s.bob.length ∧ _
+    refine ⟨rfl, by simp, rfl, rfl, rfl, fun k hk => ⟨hk, rfl, rfl, rfl, rfl, id⟩, fun k hk => ?_⟩
+    obtain ⟨hk', _, hs1, hs2, hph, hrev⟩ := hList s.bob hget k hk
+    exact ⟨hk', hs1, hs2, hph, hrev⟩
+
+/-- Every supported step of `simBR93Challenger` preserves existing initiator `share1` values,
+existing responder `(share1, share2)` pairs, and the initiator `msg1.share = share1` invariant. -/
+theorem simBR93Challenger_shares_mono (F : PrimeOrderGroupFamily) (S : WordSignatureScheme)
+    (n : ℕ) (d : F.Desc) (pkA skA pkB skB : List Bool) (leakSK rejA rejB : Bool)
+    (idealDraw : Option (PMF (List Bool))) {q : BR93Op × List Bool} {s : BR93State}
+    {a : List Bool} {s' : BR93State}
+    (hm : (a, s') ∈
+      (simBR93Challenger F S n d pkA skA pkB skB leakSK rejA rejB idealDraw q s).support) :
+    (∀ x ∈ s.alice, ∃ y ∈ s'.alice, y.share1 = x.share1) ∧
+    (∀ x ∈ s.bob, ∃ y ∈ s'.bob, y.share1 = x.share1 ∧ y.share2 = x.share2) ∧
+    ((∀ x ∈ s.alice, (decSignedShareMsg.decode x.msg1).share = x.share1) →
+      ∀ x ∈ s'.alice, (decSignedShareMsg.decode x.msg1).share = x.share1) := by
+  have hRefl (h : s' = s) : (∀ x ∈ s.alice, ∃ y ∈ s'.alice, y.share1 = x.share1) ∧
+      (∀ x ∈ s.bob, ∃ y ∈ s'.bob, y.share1 = x.share1 ∧ y.share2 = x.share2) ∧
+      ((∀ x ∈ s.alice, (decSignedShareMsg.decode x.msg1).share = x.share1) →
+        ∀ x ∈ s'.alice, (decSignedShareMsg.decode x.msg1).share = x.share1) :=
+    h ▸ ⟨fun x hx => ⟨x, hx, rfl⟩, fun x hx => ⟨x, hx, rfl, rfl⟩, id⟩
+  rcases q with ⟨op, req⟩
+  cases op with
+  | getParams =>
+    supp_cases hm [simBR93Challenger]
+    exact hRefl rfl
+  | sendInit =>
+    supp_cases hm [simBR93Challenger, signedDH]
+    refine ⟨fun x hx => ⟨x, List.mem_append_left _ hx, rfl⟩, fun x hx => ⟨x, hx, rfl, rfl⟩,
+      fun h x hx => ?_⟩
+    rcases List.mem_append.mp hx with hx | hx
+    · exact h x hx
+    · rw [List.mem_singleton.mp hx]
+  | sendRespond =>
+    simp only [simBR93Challenger] at hm
+    split_ifs at hm <;> supp_cases hm
+    · exact hRefl rfl
+    · exact ⟨fun x hx => ⟨x, hx, rfl⟩, fun x hx => ⟨x, List.mem_append_left _ hx, rfl, rfl⟩, id⟩
+    · exact hRefl rfl
+  | sendFinish =>
+    simp only [simBR93Challenger] at hm
+    cases hget : s.alice[(decBR93FinishReq.decode req).sessionIdx]? with
+    | none =>
+      simp only [hget] at hm
+      supp_cases hm
+      exact hRefl rfl
+    | some slot =>
+      simp only [hget] at hm
+      split_ifs at hm <;> supp_cases hm
+      · exact hRefl rfl
+      · obtain ⟨hlen, hbob, _, _, _, hAt⟩ := BR93State.finishSlot_preserves hget _ _ _
+        refine ⟨fun x hx => ?_, fun x hx => ⟨x, hbob.symm ▸ hx, rfl, rfl⟩, fun h x hx => ?_⟩
+        · rcases List.mem_iff_getElem.mp hx with ⟨k, hk, rfl⟩
+          exact ⟨_, List.getElem_mem (hlen.symm ▸ hk), (hAt k hk).2.1⟩
+        · rcases List.mem_iff_getElem.mp hx with ⟨k, hk, rfl⟩
+          rw [(hAt k (hlen ▸ hk)).1, (hAt k (hlen ▸ hk)).2.1]
+          exact h _ (List.getElem_mem (hlen ▸ hk))
+      · exact hRefl rfl
+      · exact hRefl rfl
+  | reveal =>
+    simp only [simBR93Challenger, PMF.mem_support_pure_iff] at hm
+    have hs' : s' = (s.revealStep req).2 := congrArg Prod.snd hm
+    rcases s.revealStep_eq_or_set req with heq | ⟨slot, hget, _, _, heq⟩
+    · exact hRefl (hs'.trans heq)
+    · rw [hs'.trans heq]
+      obtain ⟨hAl, hBl, _, _, _, hA, hB⟩ := BR93State.setSlot_revealed_preserves hget
+      refine ⟨fun x hx => ?_, fun x hx => ?_, fun h x hx => ?_⟩
+      · rcases List.mem_iff_getElem.mp hx with ⟨k, hk, rfl⟩
+        obtain ⟨hk', _, hs1, _, _, _⟩ := hA k hk
+        exact ⟨_, List.getElem_mem hk', hs1⟩
+      · rcases List.mem_iff_getElem.mp hx with ⟨k, hk, rfl⟩
+        obtain ⟨hk', hs1, hs2, _, _⟩ := hB k hk
+        exact ⟨_, List.getElem_mem hk', hs1, hs2⟩
+      · rcases List.mem_iff_getElem.mp hx with ⟨k, hk, rfl⟩
+        obtain ⟨_, hm1, hs1, _, _, _⟩ := hA k (hAl ▸ hk)
+        rw [hm1, hs1]
+        exact h _ (List.getElem_mem (hAl ▸ hk))
+  | corrupt =>
+    simp only [simBR93Challenger, PMF.mem_support_pure_iff] at hm
+    have hs' := congrArg Prod.snd hm
+    simp only [BR93State.corruptStep] at hs'
+    split_ifs at hs' <;> subst hs' <;> exact ⟨fun x hx => ⟨x, hx, rfl⟩,
+      fun x hx => ⟨x, hx, rfl, rfl⟩, id⟩
+  | test =>
+    simp only [simBR93Challenger] at hm
+    cases htc : s.testCheck req with
+    | none =>
+      simp only [htc] at hm
+      supp_cases hm
+      exact hRefl rfl
+    | some p =>
+      rcases p with ⟨_, _⟩
+      simp only [htc] at hm
+      obtain ⟨_, _, _, _, _, _, _, rfl⟩ := BR93State.spec_of_testCheck_eq_some htc
+      cases idealDraw with
+      | none =>
+        supp_cases hm
+        exact ⟨fun x hx => ⟨x, hx, rfl⟩, fun x hx => ⟨x, hx, rfl, rfl⟩, id⟩
+      | some dK =>
+        dsimp only at hm
+        split_ifs at hm <;> supp_cases hm <;> exact ⟨fun x hx => ⟨x, hx, rfl⟩,
+          fun x hx => ⟨x, hx, rfl, rfl⟩, id⟩
 
 end Cslib.Crypto.Protocols.AKE
