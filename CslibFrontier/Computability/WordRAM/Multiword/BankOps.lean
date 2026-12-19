@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.WordRAM.Multiword.Bank
 public import CslibFrontier.Computability.WordRAM.Multiword.Bitwise
 import CslibFrontier.Computability.WordRAM.Multiword.Mul
 import CslibFrontier.Computability.WordRAM.Multiword.Transfer
-import CslibFrontier.Computability.WordRAM.SymbolicExec
 
 /-!
 # Checked operations on multiword register banks

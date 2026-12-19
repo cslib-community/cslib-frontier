@@ -61,11 +61,11 @@ theorem radix_eq_one_of_lt_two {w : ℕ} (hw : w < 2) : radix w = 1 := by
 theorem radix_pos (w : ℕ) : 0 < radix w :=
   Nat.two_pow_pos _
 
+scoped grind_pattern radix_pos => radix w
+
 /-- For word sizes at least two, the half-word radix exceeds one. -/
 theorem one_lt_radix {w : ℕ} (hw : 2 ≤ w) : 1 < radix w :=
   Nat.one_lt_two_pow (by omega)
-
-scoped grind_pattern radix_pos => radix w
 
 /-- The square of the half-word radix is at most `2 ^ w`. -/
 theorem radix_sq_le (w : ℕ) : radix w ^ 2 ≤ 2 ^ w := by

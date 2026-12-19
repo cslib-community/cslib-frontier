@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Multiword.Exact.Core
 import CslibFrontier.Computability.WordRAM.ExactNotation
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Tactic.StrideOmega
 
 /-!

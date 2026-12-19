@@ -240,7 +240,7 @@ private theorem exec_mulRows {w : ℕ} (as bs ds os : List (Fin (r + 4)))
   induction as generalizing ds os x with
   | nil =>
     obtain rfl := List.eq_nil_of_length_eq_zero hos
-    refine ⟨x, ?_, by simpa using hd, by simp, ⟨rfl, fun _ _ _ _ => rfl⟩⟩
+    refine ⟨x, ?_, by simpa using hd, by simp, Frame.refl x _⟩
     dsimp only [mulRows]
     exact Cslib.Program.ExecWithin.skip
   | cons a as ih =>

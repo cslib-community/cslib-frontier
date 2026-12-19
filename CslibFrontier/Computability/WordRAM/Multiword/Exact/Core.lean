@@ -10,9 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.BoundedExec
 public import CslibFrontier.Computability.WordRAM.Multiword.Mul
-public import CslibFrontier.Computability.WordRAM.SymbolicExec.Init
 import CslibFrontier.Computability.WordRAM.ExactNotation
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 
 /-!
 # Shared core primitives for runtime-width exact multiword arithmetic

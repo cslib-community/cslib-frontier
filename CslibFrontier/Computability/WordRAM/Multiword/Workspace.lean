@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Multiword.Digits
+public import CslibFrontier.Computability.WordRAM.SymbolicExec
 public import CslibFrontier.Tactic.WramOmega.Init
-import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Tactic.FinIndex
 
 /-!
@@ -62,12 +62,7 @@ abbrev zero : Fin (r + 4) := ⟨3, by omega⟩
 @[expose, wram_arith, scoped grind =]
 def IsDigit (i : Fin (r + 4)) : Prop := 4 ≤ i.val
 
-/-- Reading register `j` after setting register `i` to `v`. -/
-@[scoped grind =] theorem set_regs_apply {n : ℕ} (x : Data n) (i j : Fin n) (v : ℕ) :
-    (x.set i v).regs j = if j = i then v else x.regs j :=
-  Function.update_apply x.regs i v j
-
-attribute [scoped grind =] Data.set_mem
+attribute [scoped grind =] Data.set_regs_self Data.set_regs_of_ne Data.set_mem
 
 /-- Digit registers are disjoint from the four reserved workspace registers. -/
 theorem digit_ne {i : Fin (r + 4)} (hi : IsDigit i) :
@@ -93,7 +88,7 @@ scoped grind_pattern Frame.mem_eq => Frame x y ds
 scoped grind_pattern Frame.regs_eq => Frame x y ds, y.regs i
 
 /-- Leaving the machine state unchanged satisfies any routine frame. -/
-@[simp] theorem Frame.refl (x : Data (r + 4)) (ds : List (Fin (r + 4))) : Frame x x ds :=
+theorem Frame.refl (x : Data (r + 4)) (ds : List (Fin (r + 4))) : Frame x x ds :=
   ⟨rfl, fun _ _ _ _ => rfl⟩
 
 /-- Enlarging the destination set weakens the preservation requirement. -/
