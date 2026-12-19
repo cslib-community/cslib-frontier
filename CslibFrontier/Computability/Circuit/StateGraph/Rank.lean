@@ -102,7 +102,7 @@ theorem strictMono : StrictMono (fun a : StateVertex I w S => r a.carrier) := by
 /-- A strict gate cannot skip an intermediate vertex. Otherwise replaying it there would
 give the same endpoint, leaving no rank increase to reach that intermediate vertex. -/
 theorem covBy_of_gate {a b : StateVertex I w S} (op : σ.Op)
-    (args : Fin (σ.Arity op) → U) (ha : ∀ i, args i ∈ a) (hp : 0 < w op)
+    (args : Fin (σ.Arity op) → U) (ha : ∀ i, args i ∈ a)
     (hn : I op args ∉ a) (he : freeClosure I w (insert (I op args) a.carrier) = b.carrier) :
     a ⋖ b := by
   have hb : insert (I op args) a.carrier ⊆ b.carrier := he ▸ (freeClosure I w).le_closure _
@@ -122,6 +122,8 @@ theorem covBy_of_gate {a b : StateVertex I w S} (op : σ.Op)
         ((freeClosure I w).isClosed_iff.2 b.closed)
     · rw [← he]
       exact (freeClosure I w).monotone (Set.insert_subset_insert hac.le)
+  have hp : 0 < w op := Nat.pos_of_ne_zero fun hw =>
+    hn (((freeClosure I w).isClosed_iff.2 a.closed) op args ha hw)
   have h₁ := hr a.closed op args ha hp hn
   have h₂ := hr c.closed op args (fun i => hac.le (ha i)) hp hxc
   rw [he] at h₁
@@ -175,11 +177,11 @@ theorem submodular (a b : StateVertex I w S) :
 /-- Upper semimodularity follows from replaying a cover over a larger state. -/
 theorem isUpperModularLattice : IsUpperModularLattice (StateVertex I w S) where
   covBy_sup_of_inf_covBy {a b} h := by
-    obtain ⟨op, args, ha, hp, hn, he⟩ := StateVertex.exists_gate_of_covBy h
+    obtain ⟨op, args, ha, _, _, he⟩ := StateVertex.exists_gate_of_covBy h
     have hle : (a ⊓ b).carrier ⊆ b.carrier := inf_le_right (a := a)
     have hm : insert (I op args) (a ⊓ b).carrier ⊆ a.carrier :=
       he ▸ (freeClosure I w).le_closure _
-    refine hr.covBy_of_gate op args (fun i => hle (ha i)) hp ?_ ?_
+    refine hr.covBy_of_gate op args (fun i => hle (ha i)) ?_ ?_
     · intro hx
       have hab : a ≤ b := by
         change a.carrier ⊆ b.carrier
