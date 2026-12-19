@@ -296,12 +296,12 @@ private theorem derive_row_local {n r : ℕ} (hr : r < n + 1) (st : PHPProof n) 
         exact ⟨e3.mem (e2.mem hm1), e3.mem hm2, by simpa [occ] using hm3⟩
   exact ⟨st', e, fun j => hall j.val j.isLt j rfl⟩
 
-private theorem derive_suffix_mono_row {n r t₀ K : ℕ} (hr : r < n + 1) (ht₀ : t₀ < n)
-    (hK : K ≤ n + 1) (st : PHPProof n)
+private theorem derive_suffix_mono_row {n r t₀ : ℕ} (hr : r < n + 1) (ht₀ : t₀ < n)
+    (st : PHPProof n)
     (hab : .or [(occ n r (Nat.le_of_lt hr) ⟨t₀, ht₀⟩).neg, occ n (r + 1) hr ⟨t₀, ht₀⟩] ∈ st.lines)
     (hprev : ∀ k ≤ n, monoClause hr (t₀ + 1) k ∈ st.lines) :
-    ∃ st' : PHPProof n, st.Extends st' (K * (120 * phpRowB n)) ∧
-      ∀ k < K, monoClause hr t₀ k ∈ st'.lines := by
+    ∃ st' : PHPProof n, st.Extends st' ((n + 1) * (120 * phpRowB n)) ∧
+      ∀ k ≤ n, monoClause hr t₀ k ∈ st'.lines := by
   have ha_eq : occRowFrom n r (Nat.le_of_lt hr) t₀ =
       occ n r (Nat.le_of_lt hr) ⟨t₀, ht₀⟩ :: occRowFrom n r (Nat.le_of_lt hr) (t₀ + 1) :=
     occRowFrom_cons _ ht₀
@@ -309,26 +309,27 @@ private theorem derive_suffix_mono_row {n r t₀ K : ℕ} (hr : r < n + 1) (ht�
       occ n (r + 1) hr ⟨t₀, ht₀⟩ :: occRowFrom n (r + 1) hr (t₀ + 1) :=
     occRowFrom_cons hr ht₀
   have hB_ge := stepB_occ_le hr ht₀ (ctx := []) (by simp)
-  exact DepthProof.foldRangeMem (monoClause hr t₀) (120 * phpRowB n) K st fun k hk s hs _ => by
-    cases k with
-    | zero =>
-      obtain ⟨s1, e1, hm1⟩ := step_atLeastZero s (depth1_occRowFrom n (r + 1) hr t₀)
-      have hd0 : (monoClause hr t₀ 0).depth ≤ 3 :=
-        depth_or_pair_le_three
-          (depth_neg_le (TCFormula.depth_atLeast_le (depth1_occRowFrom n r _ t₀)))
-          (TCFormula.depth_atLeast_le (depth1_occRowFrom n (r + 1) hr t₀))
-      obtain ⟨s2, e2, hm2⟩ := step_weaken s1 hm1 (fun _ hx => by simp_all) hd0
-      refine ⟨s2, (e1.trans e2).mono ?_, hm2⟩
-      simp only [ha_eq, hb_eq, stepB, subSize_or_cons, subSize_or_nil, TCFormula.subSize_neg,
-        subSize_atLeast_cons] at hB_ge ⊢
-      omega
-    | succ k' =>
-      obtain ⟨s1, e1, hm1⟩ := step_atLeast_cons_mono s (ctx := []) (hs hab)
-        (hs (hprev (k' + 1) (by omega))) (hs (hprev k' (by omega)))
-        (depth_occ_le _ _ _ _) (depth_occ_le _ _ _ _)
-        (depth1_occRowFrom n r _ (t₀ + 1)) (depth1_occRowFrom n (r + 1) hr (t₀ + 1))
-      exact ⟨s1, e1.mono (Nat.mul_le_mul_left 120 hB_ge), by
-        simpa only [monoClause, ha_eq, hb_eq] using hm1⟩
+  obtain ⟨st', e, hm⟩ := DepthProof.foldRangeMem (monoClause hr t₀) (120 * phpRowB n) (n + 1) st
+    fun k hk s hs _ => by
+      cases k with
+      | zero =>
+        obtain ⟨s1, e1, hm1⟩ := step_atLeastZero s (depth1_occRowFrom n (r + 1) hr t₀)
+        have hd0 : (monoClause hr t₀ 0).depth ≤ 3 :=
+          depth_or_pair_le_three
+            (depth_neg_le (TCFormula.depth_atLeast_le (depth1_occRowFrom n r _ t₀)))
+            (TCFormula.depth_atLeast_le (depth1_occRowFrom n (r + 1) hr t₀))
+        obtain ⟨s2, e2, hm2⟩ := step_weaken s1 hm1 (fun _ hx => by simp_all) hd0
+        refine ⟨s2, (e1.trans e2).mono ?_, hm2⟩
+        simp only [ha_eq, hb_eq, stepB, subSize_or_cons, subSize_or_nil, TCFormula.subSize_neg,
+          subSize_atLeast_eq_or] at hB_ge ⊢
+        omega
+      | succ k' =>
+        obtain ⟨s1, e1, hm1⟩ := step_atLeast_cons_mono s (ctx := []) (hs hab)
+          (hs (hprev (k' + 1) (by omega))) (hs (hprev k' (by omega)))
+          (depth_occ_le _ _ _ _) (depth_occ_le _ _ _ _)
+        exact ⟨s1, e1.mono (Nat.mul_le_mul_left 120 hB_ge), by
+          simpa only [monoClause, ha_eq, hb_eq] using hm1⟩
+  exact ⟨st', e, fun k hk => hm k (Nat.lt_succ_of_le hk)⟩
 
 /-- Suffix monotonicity table for pigeon `r`: derives `monoClause hr t k` for all `t, k ≤ n`. -/
 private theorem derive_suffix_mono {n r : ℕ} (hr : r < n + 1) (st : PHPProof n)
@@ -362,17 +363,16 @@ private theorem derive_suffix_mono {n r : ℕ} (hr : r < n + 1) (st : PHPProof n
       | succ len' =>
         have ht₀ : n - (len' + 1) < n := by omega
         have hsucc : n - (len' + 1) + 1 = n - len' := by omega
-        obtain ⟨s1, e1, hm1⟩ := derive_suffix_mono_row hr ht₀ le_rfl s (hs (himp ⟨_, ht₀⟩))
+        exact derive_suffix_mono_row hr ht₀ s (hs (himp ⟨_, ht₀⟩))
           (fun k hk => hsucc ▸ hprev len' (Nat.lt_succ_self _) k hk)
-        exact ⟨s1, e1, fun k hk => hm1 k (Nat.lt_succ_of_le hk)⟩
   exact ⟨st', e, fun t ht k hk => (show n - (n - t) = t by omega) ▸ hall (n - t) (by omega) k hk⟩
 
-private theorem derive_shift_row {n r t₀ K : ℕ} (hr : r < n + 1) (ht₀ : t₀ < n) (hK : K ≤ n + 1)
+private theorem derive_shift_row {n r t₀ : ℕ} (hr : r < n + 1) (ht₀ : t₀ < n)
     (st : PHPProof n) (hloc : LocalRow hr ⟨t₀, ht₀⟩ st.lines)
     (hmono : ∀ k ≤ n, monoClause hr (t₀ + 1) k ∈ st.lines)
     (hprev : ∀ k ≤ n, shiftClause hr (t₀ + 1) k ∈ st.lines) :
-    ∃ st' : PHPProof n, st.Extends st' (K * (240 * phpRowB n)) ∧
-      ∀ k < K, shiftClause hr t₀ k ∈ st'.lines := by
+    ∃ st' : PHPProof n, st.Extends st' ((n + 1) * (240 * phpRowB n)) ∧
+      ∀ k ≤ n, shiftClause hr t₀ k ∈ st'.lines := by
   let pLit : TCFormula (Fin (n + 1) × Fin n) := .lit (⟨r, hr⟩, ⟨t₀, ht₀⟩) true
   have ha_eq := occRowFrom_cons (n := n) (Nat.le_of_lt hr) ht₀
   have hb_eq := occRowFrom_cons (n := n) hr ht₀
@@ -383,28 +383,28 @@ private theorem derive_shift_row {n r t₀ K : ℕ} (hr : r < n + 1) (ht₀ : t�
     rw [subSize_or_cons]
     simp only [pLit, TCFormula.subSize_lit]
     omega)
-  exact DepthProof.foldRangeMem (shiftClause hr t₀) (240 * phpRowB n) K st fun k hk s hs _ => by
-    cases k with
-    | zero =>
-      obtain ⟨sFin, eFin, hmFin⟩ := step_shift_zero s
-        (a := occ n r (Nat.le_of_lt hr) ⟨t₀, ht₀⟩) (b := occ n (r + 1) hr ⟨t₀, ht₀⟩)
-        (pLit := pLit) (hs (by simpa [pLit] using hloc.2.2)) (hs (hmono 0 (Nat.zero_le n)))
-        (hs (by simpa only [shiftClause, hps_eq] using hprev 0 (Nat.zero_le n)))
-        (TCFormula.subSize_lit _ _) (depth_occ_le _ _ _ _) (depth_occ_le _ _ _ _)
-        (depth1_occRowFrom n r _ (t₀ + 1)) (depth1_occRowFrom n (r + 1) hr (t₀ + 1))
-      exact ⟨sFin, eFin.mono (Nat.mul_le_mul_left 240 hB_ge), by
-        simpa only [shiftClause, ha_eq, hb_eq] using hmFin⟩
-    | succ k' =>
-      obtain ⟨sFin, eFin, hmFin⟩ := step_shift_succ s k'
-        (a := occ n r (Nat.le_of_lt hr) ⟨t₀, ht₀⟩) (b := occ n (r + 1) hr ⟨t₀, ht₀⟩)
-        (pLit := pLit) (hs (by simpa [pLit] using hloc.1)) (hs hloc.2.1)
-        (hs (by simpa [pLit] using hloc.2.2)) (hs (hmono (k' + 1) (by omega)))
-        (hs (by simpa only [shiftClause, hps_eq] using hprev (k' + 1) (by omega)))
-        (hs (by simpa only [shiftClause, hps_eq] using hprev k' (by omega)))
-        (TCFormula.subSize_lit _ _) (depth_occ_le _ _ _ _) (depth_occ_le _ _ _ _)
-        (depth1_occRowFrom n r _ (t₀ + 1)) (depth1_occRowFrom n (r + 1) hr (t₀ + 1))
-      exact ⟨sFin, eFin.mono (Nat.mul_le_mul_left 240 hB_ge), by
-        simpa only [shiftClause, ha_eq, hb_eq] using hmFin⟩
+  obtain ⟨st', e, hm⟩ := DepthProof.foldRangeMem (shiftClause hr t₀) (240 * phpRowB n) (n + 1) st
+    fun k hk s hs _ => by
+      cases k with
+      | zero =>
+        obtain ⟨sFin, eFin, hmFin⟩ := step_shift_zero s
+          (a := occ n r (Nat.le_of_lt hr) ⟨t₀, ht₀⟩) (b := occ n (r + 1) hr ⟨t₀, ht₀⟩)
+          (pLit := pLit) (hs (by simpa [pLit] using hloc.2.2))
+          (hs (by simpa only [shiftClause, hps_eq] using hprev 0 (Nat.zero_le n)))
+          (depth_occ_le _ _ _ _) (depth_occ_le _ _ _ _)
+        exact ⟨sFin, eFin.mono (Nat.mul_le_mul_left 240 hB_ge), by
+          simpa only [shiftClause, ha_eq, hb_eq] using hmFin⟩
+      | succ k' =>
+        obtain ⟨sFin, eFin, hmFin⟩ := step_shift_succ s k'
+          (a := occ n r (Nat.le_of_lt hr) ⟨t₀, ht₀⟩) (b := occ n (r + 1) hr ⟨t₀, ht₀⟩)
+          (pLit := pLit) (hs (by simpa [pLit] using hloc.1)) (hs hloc.2.1)
+          (hs (by simpa [pLit] using hloc.2.2)) (hs (hmono (k' + 1) (by omega)))
+          (hs (by simpa only [shiftClause, hps_eq] using hprev (k' + 1) (by omega)))
+          (hs (by simpa only [shiftClause, hps_eq] using hprev k' (by omega)))
+          (depth_occ_le _ _ _ _) (depth_occ_le _ _ _ _)
+        exact ⟨sFin, eFin.mono (Nat.mul_le_mul_left 240 hB_ge), by
+          simpa only [shiftClause, ha_eq, hb_eq] using hmFin⟩
+  exact ⟨st', e, fun k hk => hm k (Nat.lt_succ_of_le hk)⟩
 
 /-- Base row `t = n` of the shifted-threshold table for pigeon `r < n + 1`. -/
 private theorem derive_shift_base_row {n r : ℕ} (hr : r < n + 1) (st : PHPProof n) :
@@ -450,11 +450,10 @@ private theorem derive_level_step {n r : ℕ} (hr : r < n + 1) (st : PHPProof n)
     fun len hlen s hs hprev => by
       have ht₀ : n - (len + 1) < n := by omega
       have hsucc : n - (len + 1) + 1 = n - len := by omega
-      obtain ⟨s', e', hm'⟩ := derive_shift_row hr ht₀ le_rfl s
+      exact derive_shift_row hr ht₀ s
         ((hloc ⟨_, ht₀⟩).mono (e2.subset.trans (e3.subset.trans hs)))
         (fun k hk => hs (e3.mem (hmono (n - (len + 1) + 1) (by omega) k hk)))
         (fun k hk => hsucc ▸ hprev k hk)
-      exact ⟨s', e', fun k hk => hm' k (Nat.lt_succ_of_le hk)⟩
   have hH_final : .or [(TCFormula.atLeast r (occRowFrom n r (Nat.le_of_lt hr) 0)).neg,
       .atLeast (r + 1) (occRowFrom n (r + 1) hr 0)] ∈ st4.lines := by
     simpa [shiftClause, pigeonPrefix] using h4 r (Nat.le_of_lt_succ hr)
@@ -472,10 +471,10 @@ private theorem derive_level_step {n r : ℕ} (hr : r < n + 1) (st : PHPProof n)
   simp only [subSize_or_cons, subSize_or_nil, subSize_atLeast_eq_or] at hsz_a hsz_b ⊢
   omega
 
-private theorem derive_top_contradiction_row {n len K : ℕ} (hlen : len + 1 ≤ n) (hK : K ≤ n + 2)
+private theorem derive_top_contradiction_row {n len : ℕ} (hlen : len + 1 ≤ n)
     (st : PHPProof n) (hprev : ∀ k, len < k → k ≤ n + 1 → topNegClause n (n - len) k ∈ st.lines) :
-    ∃ st' : PHPProof n, st.Extends st' (K * (24 * phpRowB n)) ∧
-      ∀ k, len + 1 < k → k < K → topNegClause n (n - (len + 1)) k ∈ st'.lines := by
+    ∃ st' : PHPProof n, st.Extends st' ((n + 2) * (24 * phpRowB n)) ∧
+      ∀ k, len + 1 < k → k ≤ n + 1 → topNegClause n (n - (len + 1)) k ∈ st'.lines := by
   have ht₀ : n - (len + 1) < n := by omega
   have ht₀_succ : n - (len + 1) + 1 = n - len := by omega
   have ha_eq := occRowFrom_cons (n := n) (r := n + 1) le_rfl ht₀
@@ -487,17 +486,16 @@ private theorem derive_top_contradiction_row {n len K : ℕ} (hlen : len + 1 ≤
   let P : ℕ → List (TCFormula (Fin (n + 1) × Fin n)) → Prop :=
     fun k L => len + 1 < k → topNegClause n (n - (len + 1)) k ∈ L
   obtain ⟨st', e, hall⟩ := DepthProof.foldRange P (fun hsub hp hk => hsub (hp hk))
-    (24 * phpRowB n) K st fun k hk s hs _ => by
+    (24 * phpRowB n) (n + 2) st fun k hk s hs _ => by
       by_cases hgt : len + 1 < k
       · obtain ⟨k', rfl⟩ : ∃ k', k = k' + 1 := ⟨k - 1, by omega⟩
         obtain ⟨s', e', hm'⟩ := step_top_contradiction_cons s k'
           (hs (ht₀_succ.symm ▸ hprev (k' + 1) (by omega) (by omega)))
           (hs (ht₀_succ.symm ▸ hprev k' (by omega) (by omega)))
-          (depth_occ_le _ _ _ _) (depth1_occRowFrom n (n + 1) le_rfl (n - (len + 1) + 1))
-          (by dsimp only [phpRowB]; omega) hsz_aas
-        exact ⟨s', e', fun _ => by simpa only [topNegClause, ha_eq] using hm'⟩
+          (depth_occ_le n (n + 1) le_rfl ⟨_, ht₀⟩)
+        exact ⟨s', e'.mono (by omega), fun _ => by simpa only [topNegClause, ha_eq] using hm'⟩
       · exact ⟨s, (DepthProof.Extends.refl s).mono (Nat.zero_le _), fun h => absurd h hgt⟩
-  exact ⟨st', e, fun k h1 h2 => hall k h2 h1⟩
+  exact ⟨st', e, fun k h1 h2 => hall k (Nat.lt_succ_of_le h2) h1⟩
 
 /-- Derive `¬Th_{n + 1}(occRowFrom n (n + 1) le_rfl 0)` (threshold exceeds list length `n`)
 in depth `≤ 3` and size `O(n^4)`. -/
@@ -516,9 +514,8 @@ private theorem derive_top_contradiction (n : ℕ) (st : PHPProof n) :
   let I : ℕ → List (TCFormula (Fin (n + 1) × Fin n)) → Prop :=
     fun len L => ∀ k, len < k → k ≤ n + 1 → topNegClause n (n - len) k ∈ L
   obtain ⟨st', e1, hall⟩ := DepthProof.foldChain I ((n + 2) * (24 * phpRowB n)) n st0
-    (fun k hk1 hk2 => h0 k (Nat.lt_succ_of_le hk2) hk1) fun len hlen s _ hprev => by
-      obtain ⟨s', e', hm'⟩ := derive_top_contradiction_row hlen le_rfl s hprev
-      exact ⟨s', e', fun k hk1 hk2 => hm' k hk1 (Nat.lt_succ_of_le hk2)⟩
+    (fun k hk1 hk2 => h0 k (Nat.lt_succ_of_le hk2) hk1) fun len hlen s _ hprev =>
+      derive_top_contradiction_row hlen s hprev
   refine ⟨st', (e0.trans e1).mono ?_, by simpa using hall (n + 1) (Nat.lt_succ_self n) le_rfl⟩
   have h0_le : (n + 2) * 2 ≤ (n + 2) * (24 * phpRowB n) :=
     Nat.mul_le_mul_left (n + 2) (by dsimp only [phpRowB]; omega)

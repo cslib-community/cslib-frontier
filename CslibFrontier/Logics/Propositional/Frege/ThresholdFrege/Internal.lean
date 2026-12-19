@@ -43,11 +43,6 @@ structure DepthProof (Γ : List (TCFormula V)) (d : ℕ) where
 @[expose] def DepthProof.empty {Γ : List (TCFormula V)} {d : ℕ} : DepthProof Γ d :=
   ⟨[], .nil, fun _ h => by cases h⟩
 
-/-- Push one depth-bounded formula onto a `DepthProof`. -/
-@[expose] def DepthProof.push {Γ : List (TCFormula V)} {d : ℕ} (st : DepthProof Γ d)
-    (f : TCFormula V) (hp : IsProof Γ (f :: st.lines)) (hd : f.depth ≤ d) : DepthProof Γ d :=
-  ⟨f :: st.lines, hp, fun g hg => (List.mem_cons.mp hg).elim (fun h => h ▸ hd) (st.depth_le g)⟩
-
 /-- Monotonic extension of a `DepthProof`, bounding the added tree-node size by `budget`. -/
 structure DepthProof.Extends {Γ : List (TCFormula V)} {d : ℕ}
     (s t : DepthProof Γ d) (budget : ℕ) : Prop where
@@ -80,34 +75,8 @@ theorem DepthProof.Extends.mono {Γ : List (TCFormula V)} {d : ℕ}
 theorem DepthProof.stepPush {Γ : List (TCFormula V)} {d : ℕ} (st : DepthProof Γ d)
     {f : TCFormula V} (hp : IsProof Γ (f :: st.lines)) (hd : f.depth ≤ d) :
     ∃ st' : DepthProof Γ d, st.Extends st' f.subSize ∧ f ∈ st'.lines :=
-  ⟨st.push f hp hd, ⟨List.subset_cons_self _ _, by simp [DepthProof.push, Nat.add_comm]⟩,
-    List.mem_cons_self⟩
-
-/-- Accumulate a monotone family `P k` for `k = 0, …, K - 1` with per-step budget `stepBudget`. -/
-theorem DepthProof.foldRange {Γ : List (TCFormula V)} {d : ℕ}
-    (P : ℕ → List (TCFormula V) → Prop)
-    (hmono : ∀ {k L₁ L₂}, L₁ ⊆ L₂ → P k L₁ → P k L₂)
-    (stepBudget K : ℕ) (st : DepthProof Γ d)
-    (hstep : ∀ k < K, ∀ s : DepthProof Γ d, st.lines ⊆ s.lines → (∀ j < k, P j s.lines) →
-      ∃ s' : DepthProof Γ d, s.Extends s' stepBudget ∧ P k s'.lines) :
-    ∃ st' : DepthProof Γ d, st.Extends st' (K * stepBudget) ∧ ∀ k < K, P k st'.lines := by
-  induction K with
-  | zero => exact ⟨st, by simpa using DepthProof.Extends.refl st, fun _ h => by omega⟩
-  | succ K ih =>
-    obtain ⟨s₁, e₁, h₁⟩ := ih fun k hk => hstep k (Nat.lt_succ_of_lt hk)
-    obtain ⟨s₂, e₂, h₂⟩ := hstep K (Nat.lt_succ_self K) s₁ e₁.subset h₁
-    refine ⟨s₂, (e₁.trans e₂).mono (by rw [Nat.succ_mul]), fun k hk => ?_⟩
-    rcases Nat.lt_succ_iff_lt_or_eq.mp hk with hlt | rfl
-    · exact hmono e₂.subset (h₁ k hlt)
-    · exact h₂
-
-/-- Specialization of `DepthProof.foldRange` accumulating lines `f 0, …, f (K - 1)`. -/
-theorem DepthProof.foldRangeMem {Γ : List (TCFormula V)} {d : ℕ}
-    (f : ℕ → TCFormula V) (stepBudget K : ℕ) (st : DepthProof Γ d)
-    (hstep : ∀ k < K, ∀ s : DepthProof Γ d, st.lines ⊆ s.lines → (∀ j < k, f j ∈ s.lines) →
-      ∃ s' : DepthProof Γ d, s.Extends s' stepBudget ∧ f k ∈ s'.lines) :
-    ∃ st' : DepthProof Γ d, st.Extends st' (K * stepBudget) ∧ ∀ k < K, f k ∈ st'.lines :=
-  foldRange (fun k L => f k ∈ L) (fun hsub hm => hsub hm) stepBudget K st hstep
+  ⟨⟨f :: st.lines, hp, fun g hg => (List.mem_cons.mp hg).elim (fun h => h ▸ hd) (st.depth_le g)⟩,
+    ⟨List.subset_cons_self _ _, by simp [Nat.add_comm]⟩, List.mem_cons_self⟩
 
 /-- Thread an invariant `I r` from `r = 0` to `r = N` with per-step budget `stepBudget`. -/
 theorem DepthProof.foldChain {Γ : List (TCFormula V)} {d : ℕ}
@@ -123,6 +92,29 @@ theorem DepthProof.foldChain {Γ : List (TCFormula V)} {d : ℕ}
     obtain ⟨s₂, e₂, h₂⟩ := hstep N (Nat.lt_succ_self N) s₁ e₁.subset h₁
     exact ⟨s₂, (e₁.trans e₂).mono (by rw [Nat.succ_mul]), h₂⟩
 
+/-- Accumulate a monotone family `P k` for `k = 0, …, K - 1` with per-step budget `stepBudget`. -/
+theorem DepthProof.foldRange {Γ : List (TCFormula V)} {d : ℕ}
+    (P : ℕ → List (TCFormula V) → Prop)
+    (hmono : ∀ {k L₁ L₂}, L₁ ⊆ L₂ → P k L₁ → P k L₂)
+    (stepBudget K : ℕ) (st : DepthProof Γ d)
+    (hstep : ∀ k < K, ∀ s : DepthProof Γ d, st.lines ⊆ s.lines → (∀ j < k, P j s.lines) →
+      ∃ s' : DepthProof Γ d, s.Extends s' stepBudget ∧ P k s'.lines) :
+    ∃ st' : DepthProof Γ d, st.Extends st' (K * stepBudget) ∧ ∀ k < K, P k st'.lines :=
+  foldChain (fun m L => ∀ j < m, P j L) stepBudget K st (fun _ h => by omega)
+    fun k hk s hs hprev => by
+      obtain ⟨s', e', hk'⟩ := hstep k hk s hs hprev
+      exact ⟨s', e', fun j hj =>
+        (Nat.lt_succ_iff_lt_or_eq.mp hj).elim (fun hlt => hmono e'.subset (hprev j hlt))
+          (fun heq => heq ▸ hk')⟩
+
+/-- Specialization of `DepthProof.foldRange` accumulating lines `f 0, …, f (K - 1)`. -/
+theorem DepthProof.foldRangeMem {Γ : List (TCFormula V)} {d : ℕ}
+    (f : ℕ → TCFormula V) (stepBudget K : ℕ) (st : DepthProof Γ d)
+    (hstep : ∀ k < K, ∀ s : DepthProof Γ d, st.lines ⊆ s.lines → (∀ j < k, f j ∈ s.lines) →
+      ∃ s' : DepthProof Γ d, s.Extends s' stepBudget ∧ f k ∈ s'.lines) :
+    ∃ st' : DepthProof Γ d, st.Extends st' (K * stepBudget) ∧ ∀ k < K, f k ∈ st'.lines :=
+  foldRange (fun k L => f k ∈ L) (fun hsub hm => hsub hm) stepBudget K st hstep
+
 private theorem DepthProof.mem_or_depth_le {Γ : List (TCFormula V)} {d : ℕ}
     {st : DepthProof Γ d} {fs : List (TCFormula V)} {x : TCFormula V}
     (hmem : .or fs ∈ st.lines) (hx : x ∈ fs) : x.depth + 1 ≤ d :=
@@ -132,6 +124,26 @@ private theorem DepthProof.mem_or_depth_le {Γ : List (TCFormula V)} {d : ℕ}
 
 /-- Every formula in `fs` has connective depth at most `1`. -/
 abbrev Depth1 (fs : List (TCFormula V)) : Prop := ∀ x ∈ fs, x.depth ≤ 1
+
+private theorem depth1_of_depth_atLeast_le_two {k : ℕ} {fs : List (TCFormula V)}
+    (h : (TCFormula.atLeast k fs).depth ≤ 2) : Depth1 fs := fun x hx => by
+  have heq : (TCFormula.atLeast k fs).depth = (TCFormula.or fs).depth := by
+    cases fs <;> simp
+  have hlt := TCFormula.depth_lt_of_mem_or hx
+  omega
+
+private theorem DepthProof.mem_or_atLeast_depth1 {Γ : List (TCFormula V)}
+    {st : DepthProof Γ 3} {gs fs : List (TCFormula V)} {k : ℕ}
+    (hmem : .or gs ∈ st.lines) (hx : .atLeast k fs ∈ gs) : Depth1 fs :=
+  depth1_of_depth_atLeast_le_two (k := k) (by have := st.mem_or_depth_le hmem hx; omega)
+
+private theorem DepthProof.mem_or_neg_atLeast_depth1 {Γ : List (TCFormula V)}
+    {st : DepthProof Γ 3} {gs fs : List (TCFormula V)} {k : ℕ}
+    (hmem : .or gs ∈ st.lines) (hx : (TCFormula.atLeast k fs).neg ∈ gs) : Depth1 fs :=
+  depth1_of_depth_atLeast_le_two (k := k) (by
+    have := st.mem_or_depth_le hmem hx
+    rw [TCFormula.depth_neg] at this
+    omega)
 
 /-- Depth bound preserved by negation. -/
 theorem depth_neg_le {f : TCFormula V} {d : ℕ} (h : f.depth ≤ d) : f.neg.depth ≤ d :=
@@ -194,11 +206,6 @@ private theorem subSize_or_append_singleton (ls : List (TCFormula V)) (u : TCFor
 theorem subSize_atLeast_eq_or (m : ℕ) (fs : List (TCFormula V)) :
     (TCFormula.atLeast m fs).subSize = (TCFormula.or fs).subSize := by
   simp only [TCFormula.subSize_atLeast, TCFormula.subSize_or]
-
-/-- Syntax-tree size of `atLeast m (a :: as)`. -/
-theorem subSize_atLeast_cons (m : ℕ) (a : TCFormula V) (as : List (TCFormula V)) :
-    (TCFormula.atLeast m (a :: as)).subSize = a.subSize + (TCFormula.or as).subSize := by
-  rw [subSize_atLeast_eq_or, subSize_or_cons]
 
 /-- Combined local size budget for a cons-step relating `(a :: as)` and `(b :: bs)` in context
 `ctx`. -/
@@ -291,44 +298,51 @@ private theorem step_atLeastConsElimTail (st : DepthProof Γ 3) (k : ℕ)
     (depth_or_triple_le_three (depth_neg_le (depth_atLeast_cons_le ha hfs))
       (TCFormula.depth_atLeast_le hfs) (TCFormula.depth_atLeast_le hfs))
 
-/-- Cut `c` out of `.or fs₁` and `.or fs₂`, deriving `.or target` in 4 lines with automatic depth
-extraction from `st`. -/
+/-- Cut `c` out of `.or fs₁` and `.or fs₂`, deriving `.or target` in at most 4 lines with
+automatic depth extraction from `st`. -/
 theorem step_cut_sub {d : ℕ} (st : DepthProof Γ d) (c : TCFormula V)
     (target : List (TCFormula V)) {fs₁ fs₂ : List (TCFormula V)}
     (h1 : .or fs₁ ∈ st.lines) (h2 : .or fs₂ ∈ st.lines)
-    (hc : c ∈ fs₁ := by simp)
     (hsub1 : ∀ x ∈ fs₁, x = c ∨ x ∈ target := by grind)
     (hsub2 : ∀ x ∈ fs₂, x = c.neg ∨ x ∈ target := by grind)
     (ht : ∀ x ∈ target, x ∈ fs₁ ∨ x ∈ fs₂ := by grind) :
     ∃ st' : DepthProof Γ d,
       st.Extends st' (2 * c.subSize + 5 * (TCFormula.or target).subSize) ∧
       .or target ∈ st'.lines := by
-  have hc_dep : c.depth + 1 ≤ d := st.mem_or_depth_le h1 hc
+  classical
   have ht_dep : ∀ x ∈ target, x.depth + 1 ≤ d := fun x hx =>
     (ht x hx).elim (st.mem_or_depth_le h1) (st.mem_or_depth_le h2)
   have hd_t : (TCFormula.or target).depth ≤ d := depth_or_le_of_add_one_le ht_dep
-  have hd_c : (TCFormula.or (c :: target)).depth ≤ d :=
-    depth_or_le_of_add_one_le fun x hx => (List.mem_cons.mp hx).elim (· ▸ hc_dep) (ht_dep x)
-  have hd_nc : (TCFormula.or (c.neg :: target)).depth ≤ d :=
-    depth_or_le_of_add_one_le fun x hx =>
-      (List.mem_cons.mp hx).elim (fun h => h ▸ by rw [TCFormula.depth_neg]; exact hc_dep) (ht_dep x)
-  have hd_tt : (TCFormula.or (target ++ target)).depth ≤ d :=
-    depth_or_le_of_add_one_le fun x hx => (List.mem_append.mp hx).elim (ht_dep x) (ht_dep x)
-  obtain ⟨st₁, e₁, hm₁⟩ := step_weaken st h1 (fun x hx =>
-    (hsub1 x hx).elim (· ▸ List.mem_cons_self) (List.mem_cons_of_mem _)) hd_c
-  obtain ⟨st₂, e₂, hm₂⟩ := step_weaken st₁ (e₁.mem h2) (fun x hx =>
-    (hsub2 x hx).elim (· ▸ List.mem_cons_self) (List.mem_cons_of_mem _)) hd_nc
-  obtain ⟨st₃, e₃, hm₃⟩ := st₂.stepPush (st₂.proof.cut (e₂.mem hm₁) hm₂) hd_tt
-  obtain ⟨st₄, e₄, hm₄⟩ := step_weaken st₃ hm₃ (fun _ hx => (List.mem_append.mp hx).elim id id) hd_t
-  refine ⟨st₄, ((e₁.trans e₂).trans e₃ |>.trans e₄).mono ?_, hm₄⟩
-  have hsz_c := subSize_or_cons c target
-  have hsz_nc : (TCFormula.or (c.neg :: target)).subSize =
-      c.subSize + (TCFormula.or target).subSize := by
-    rw [subSize_or_cons, TCFormula.subSize_neg]
-  have hsz_tt : (TCFormula.or (target ++ target)).subSize ≤ 2 * (TCFormula.or target).subSize := by
-    simp only [TCFormula.subSize_or, List.map_append, List.sum_append]
+  by_cases hc : c ∈ fs₁
+  · have hc_dep : c.depth + 1 ≤ d := st.mem_or_depth_le h1 hc
+    have hd_c : (TCFormula.or (c :: target)).depth ≤ d :=
+      depth_or_le_of_add_one_le fun x hx => (List.mem_cons.mp hx).elim (· ▸ hc_dep) (ht_dep x)
+    have hd_nc : (TCFormula.or (c.neg :: target)).depth ≤ d :=
+      depth_or_le_of_add_one_le fun x hx =>
+        (List.mem_cons.mp hx).elim (fun h => h ▸ by rw [TCFormula.depth_neg]; exact hc_dep)
+          (ht_dep x)
+    have hd_tt : (TCFormula.or (target ++ target)).depth ≤ d :=
+      depth_or_le_of_add_one_le fun x hx => (List.mem_append.mp hx).elim (ht_dep x) (ht_dep x)
+    obtain ⟨st₁, e₁, hm₁⟩ := step_weaken st h1 (fun x hx =>
+      (hsub1 x hx).elim (· ▸ List.mem_cons_self) (List.mem_cons_of_mem _)) hd_c
+    obtain ⟨st₂, e₂, hm₂⟩ := step_weaken st₁ (e₁.mem h2) (fun x hx =>
+      (hsub2 x hx).elim (· ▸ List.mem_cons_self) (List.mem_cons_of_mem _)) hd_nc
+    obtain ⟨st₃, e₃, hm₃⟩ := st₂.stepPush (st₂.proof.cut (e₂.mem hm₁) hm₂) hd_tt
+    obtain ⟨st₄, e₄, hm₄⟩ := step_weaken st₃ hm₃
+      (fun _ hx => (List.mem_append.mp hx).elim id id) hd_t
+    refine ⟨st₄, ((e₁.trans e₂).trans e₃ |>.trans e₄).mono ?_, hm₄⟩
+    have hsz_c := subSize_or_cons c target
+    have hsz_nc : (TCFormula.or (c.neg :: target)).subSize =
+        c.subSize + (TCFormula.or target).subSize := by
+      rw [subSize_or_cons, TCFormula.subSize_neg]
+    have hsz_tt :
+        (TCFormula.or (target ++ target)).subSize ≤ 2 * (TCFormula.or target).subSize := by
+      simp only [TCFormula.subSize_or, List.map_append, List.sum_append]
+      omega
     omega
-  omega
+  · obtain ⟨st₁, e₁, hm₁⟩ := step_weaken st h1 (fun x hx =>
+      (hsub1 x hx).elim (fun h => absurd (h ▸ hx) hc) id) hd_t
+    exact ⟨st₁, e₁.mono (by omega), hm₁⟩
 
 private theorem step_unmerge_swap (st : DepthProof Γ 3) {u : TCFormula V}
     (hmem : .or (gs ++ [u]) ∈ st.lines) (hgs : Depth1 gs) (hu : u.depth ≤ 2) :
@@ -392,11 +406,14 @@ theorem step_atLeast_cons_mono (st : DepthProof Γ 3) {k l : ℕ}
     (hab : .or [a.neg, b] ∈ st.lines)
     (h_hi : .or ((TCFormula.atLeast (k + 1) as).neg :: .atLeast (l + 1) bs :: ctx) ∈ st.lines)
     (h_lo : .or ((TCFormula.atLeast k as).neg :: .atLeast l bs :: ctx) ∈ st.lines)
-    (ha_dep : a.depth ≤ 1) (hb_dep : b.depth ≤ 1) (has_dep : Depth1 as) (hbs_dep : Depth1 bs) :
+    (ha_dep : a.depth ≤ 1) (hb_dep : b.depth ≤ 1) :
     ∃ st' : DepthProof Γ 3,
       st.Extends st' (120 * stepB a b as bs ctx) ∧
       .or ((TCFormula.atLeast (k + 1) (a :: as)).neg ::
         .atLeast (l + 1) (b :: bs) :: ctx) ∈ st'.lines := by
+  have has_dep : Depth1 as := st.mem_or_neg_atLeast_depth1 h_hi List.mem_cons_self
+  have hbs_dep : Depth1 bs :=
+    st.mem_or_atLeast_depth1 h_hi (List.mem_cons_of_mem _ List.mem_cons_self)
   obtain ⟨s1, e1, hIR⟩ := step_atLeastConsIntroRight st l hb_dep hbs_dep
   obtain ⟨s2, e2, hEH⟩ := step_atLeastConsElimHead s1 k ha_dep has_dep
   obtain ⟨s3, e3, hIL⟩ := step_atLeastConsIntroLeft s2 l hb_dep hbs_dep
@@ -439,58 +456,43 @@ theorem step_atLeast_cons_mono (st : DepthProof Γ 3) {k l : ℕ}
     subSize_atLeast_eq_or] at hBpos ⊢
   omega
 
-private theorem step_pLit_atLeast_cons (st : DepthProof Γ 3) (m : ℕ)
-    (h_p_b : .or [pLit.neg, b] ∈ st.lines)
-    (h_mono : .or [(TCFormula.atLeast m as).neg, .atLeast m bs] ∈ st.lines)
-    (hp_sz : pLit.subSize = 1) (hb_dep : b.depth ≤ 1) (hbs_dep : Depth1 bs) :
-    ∃ st' : DepthProof Γ 3,
-      st.Extends st' (28 * stepB a b as bs (pLit :: ps)) ∧
-      .or [pLit.neg, (TCFormula.atLeast m as).neg, .atLeast (m + 1) (b :: bs)] ∈ st'.lines := by
-  obtain ⟨s1, e1, hIL⟩ := step_atLeastConsIntroLeft st m hb_dep hbs_dep
-  obtain ⟨s2, e2, hm1⟩ := step_cut_sub s1 b
-    [pLit.neg, (TCFormula.atLeast m bs).neg, .atLeast (m + 1) (b :: bs)] (e1.mem h_p_b) hIL
-  obtain ⟨s3, e3, hm2⟩ := step_cut_sub s2 (.atLeast m bs)
-    [pLit.neg, (TCFormula.atLeast m as).neg, .atLeast (m + 1) (b :: bs)]
-    (e2.mem (e1.mem h_mono)) hm1
-  refine ⟨s3, ((e1.trans e2).trans e3).mono ?_, hm2⟩
-  have hBpos := four_le_stepB a b as bs (pLit :: ps)
-  simp only [stepB, subSize_or_cons, subSize_or_nil, TCFormula.subSize_neg,
-    subSize_atLeast_eq_or, hp_sz] at hBpos ⊢
-  omega
-
 /-- Shifted-threshold cons step at threshold `k = 0`. -/
 theorem step_shift_zero (st : DepthProof Γ 3)
     (h_p_b : .or [pLit.neg, b] ∈ st.lines)
-    (h_mono : .or [(TCFormula.atLeast 0 as).neg, .atLeast 0 bs] ∈ st.lines)
     (hH0 : .or ((TCFormula.atLeast 0 as).neg :: .atLeast 1 bs :: (ps ++ [pLit])) ∈ st.lines)
-    (hp_sz : pLit.subSize = 1) (ha_dep : a.depth ≤ 1) (hb_dep : b.depth ≤ 1)
-    (has_dep : Depth1 as) (hbs_dep : Depth1 bs) :
+    (ha_dep : a.depth ≤ 1) (hb_dep : b.depth ≤ 1) :
     ∃ st' : DepthProof Γ 3,
       st.Extends st' (240 * stepB a b as bs (pLit :: ps)) ∧
       .or ((TCFormula.atLeast 0 (a :: as)).neg :: .atLeast 1 (b :: bs) :: ps) ∈ st'.lines := by
-  obtain ⟨sC, eC, hmU2⟩ := step_pLit_atLeast_cons st 0 (a := a) (ps := ps)
-    h_p_b h_mono hp_sz hb_dep hbs_dep
-  obtain ⟨sT1, eT1, hZ⟩ := step_atLeastZero sC has_dep
-  obtain ⟨sT2, eT2, hmUT⟩ := step_cut_sub sT1 (.atLeast 0 as)
-    [pLit.neg, .atLeast 1 (b :: bs)] hZ (eT1.mem hmU2)
-  obtain ⟨sF1, eF1, hmUF1⟩ := step_cut_sub sT2 (.atLeast 0 as)
-    (.atLeast 1 bs :: pLit :: ps) (eT2.mem hZ) (eT2.mem (eT1.mem (eC.mem hH0)))
+  have has_dep : Depth1 as := st.mem_or_neg_atLeast_depth1 hH0 List.mem_cons_self
+  have hbs_dep : Depth1 bs :=
+    st.mem_or_atLeast_depth1 hH0 (List.mem_cons_of_mem _ List.mem_cons_self)
+  obtain ⟨s1, e1, hIL⟩ := step_atLeastConsIntroLeft st 0 hb_dep hbs_dep
+  obtain ⟨s2, e2, hm1⟩ := step_cut_sub s1 b
+    [pLit.neg, (TCFormula.atLeast 0 bs).neg, .atLeast 1 (b :: bs)] (e1.mem h_p_b) hIL
+  obtain ⟨s3, e3, hZb⟩ := step_atLeastZero s2 hbs_dep
+  obtain ⟨s4, e4, hmUT⟩ := step_cut_sub s3 (.atLeast 0 bs)
+    [pLit.neg, .atLeast 1 (b :: bs)] hZb (e3.mem hm1)
+  have e04 := ((e1.trans e2).trans e3).trans e4
+  obtain ⟨sZ, eZ, hZa⟩ := step_atLeastZero s4 has_dep
+  obtain ⟨sF1, eF1, hmUF1⟩ := step_cut_sub sZ (.atLeast 0 as)
+    (.atLeast 1 bs :: pLit :: ps) hZa (eZ.mem (e04.mem hH0))
   obtain ⟨sF2, eF2, hIR0⟩ := step_atLeastConsIntroRight sF1 0 hb_dep hbs_dep
   obtain ⟨sF3, eF3, hmUF⟩ := step_cut_sub sF2 (.atLeast 1 bs)
     (.atLeast 1 (b :: bs) :: pLit :: ps) (eF2.mem hmUF1) hIR0
   obtain ⟨sPre, ePre, hmPre⟩ := step_cut_sub sF3 pLit
-    (.atLeast 1 (b :: bs) :: ps) hmUF (eF3.mem (eF2.mem (eF1.mem hmUT)))
+    (.atLeast 1 (b :: bs) :: ps) hmUF (eF3.mem (eF2.mem (eF1.mem (eZ.mem hmUT))))
   have hdFin : (TCFormula.or ((TCFormula.atLeast 0 (a :: as)).neg ::
       .atLeast 1 (b :: bs) :: ps)).depth ≤ 3 :=
     depth_or_le_of_add_one_le fun x hx => (List.mem_cons.mp hx).elim
       (fun h => h ▸ Nat.succ_le_succ (depth_neg_le (depth_atLeast_cons_le ha_dep has_dep)))
       (sPre.mem_or_depth_le hmPre)
   obtain ⟨sFin, eFin, hmFin⟩ := step_weaken sPre hmPre (fun _ => List.mem_cons_of_mem _) hdFin
-  have eAll := (((((eC.trans eT1).trans eT2).trans eF1).trans eF2).trans eF3).trans ePre
+  have eAll := ((((e04.trans eZ).trans eF1).trans eF2).trans eF3).trans ePre
   refine ⟨sFin, (eAll.trans eFin).mono ?_, hmFin⟩
   have hBpos := four_le_stepB a b as bs (pLit :: ps)
   simp only [stepB, subSize_or_cons, subSize_or_nil, TCFormula.subSize_neg,
-    subSize_atLeast_eq_or, hp_sz] at hBpos ⊢
+    subSize_atLeast_eq_or] at hBpos ⊢
   omega
 
 /-- Shifted-threshold cons step at threshold `k = k' + 1`. -/
@@ -502,14 +504,21 @@ theorem step_shift_succ (st : DepthProof Γ 3) (k' : ℕ)
       st.lines)
     (hH_lo : .or ((TCFormula.atLeast k' as).neg :: .atLeast (k' + 1) bs :: (ps ++ [pLit])) ∈
       st.lines)
-    (hp_sz : pLit.subSize = 1) (ha_dep : a.depth ≤ 1) (hb_dep : b.depth ≤ 1)
-    (has_dep : Depth1 as) (hbs_dep : Depth1 bs) :
+    (ha_dep : a.depth ≤ 1) (hb_dep : b.depth ≤ 1) :
     ∃ st' : DepthProof Γ 3,
       st.Extends st' (240 * stepB a b as bs (pLit :: ps)) ∧
       .or ((TCFormula.atLeast (k' + 1) (a :: as)).neg ::
         .atLeast (k' + 2) (b :: bs) :: ps) ∈ st'.lines := by
-  obtain ⟨sC, eC, hmU2⟩ := step_pLit_atLeast_cons st (k' + 1) (a := a) (ps := ps)
-    h_p_b h_mono hp_sz hb_dep hbs_dep
+  have has_dep : Depth1 as := st.mem_or_neg_atLeast_depth1 hH_hi List.mem_cons_self
+  have hbs_dep : Depth1 bs :=
+    st.mem_or_atLeast_depth1 hH_hi (List.mem_cons_of_mem _ List.mem_cons_self)
+  obtain ⟨s1, e1, hIL⟩ := step_atLeastConsIntroLeft st (k' + 1) hb_dep hbs_dep
+  obtain ⟨s2, e2, hm1⟩ := step_cut_sub s1 b
+    [pLit.neg, (TCFormula.atLeast (k' + 1) bs).neg, .atLeast (k' + 2) (b :: bs)] (e1.mem h_p_b) hIL
+  obtain ⟨sC, e3, hmU2⟩ := step_cut_sub s2 (.atLeast (k' + 1) bs)
+    [pLit.neg, (TCFormula.atLeast (k' + 1) as).neg, .atLeast (k' + 2) (b :: bs)]
+    (e2.mem (e1.mem h_mono)) hm1
+  have eC := (e1.trans e2).trans e3
   obtain ⟨sT1, eT1, hEH⟩ := step_atLeastConsElimHead sC k' ha_dep has_dep
   obtain ⟨sT2, eT2, hmUT1⟩ := step_cut_sub sT1 a
     [pLit.neg, (TCFormula.atLeast (k' + 1) (a :: as)).neg, .atLeast (k' + 1) as]
@@ -523,32 +532,33 @@ theorem step_shift_succ (st : DepthProof Γ 3) (k' : ℕ)
   obtain ⟨sF2, eF2, hm_lo⟩ := step_weaken_sub sF1 (eF1.mem (e0T.mem hH_lo))
     (gs := (TCFormula.atLeast k' as).neg :: .atLeast (k' + 1) bs :: pLit :: ps)
   obtain ⟨sF3, eF3, hmUF⟩ := step_atLeast_cons_mono sF2 (ctx := pLit :: ps)
-    (eF2.mem (eF1.mem (e0T.mem h_a_b))) (eF2.mem hm_hi) hm_lo ha_dep hb_dep has_dep hbs_dep
+    (eF2.mem (eF1.mem (e0T.mem h_a_b))) (eF2.mem hm_hi) hm_lo ha_dep hb_dep
   obtain ⟨sFin, eFin, hmFin⟩ := step_cut_sub sF3 pLit
     ((TCFormula.atLeast (k' + 1) (a :: as)).neg :: .atLeast (k' + 2) (b :: bs) :: ps)
     hmUF (eF3.mem (eF2.mem (eF1.mem hmUT)))
   refine ⟨sFin, ((((e0T.trans eF1).trans eF2).trans eF3).trans eFin).mono ?_, hmFin⟩
   have hBpos := four_le_stepB a b as bs (pLit :: ps)
   simp only [stepB, subSize_or_cons, subSize_or_nil, TCFormula.subSize_neg,
-    subSize_atLeast_eq_or, hp_sz] at hBpos ⊢
+    subSize_atLeast_eq_or] at hBpos ⊢
   omega
 
 /-- One cons step for proving `¬Th_{k'+1}(a :: as)` from `¬Th_{k'+1}(as)` and `¬Th_{k'}(as)`. -/
 theorem step_top_contradiction_cons (st : DepthProof Γ 3) (k' : ℕ)
     (h_hi : .or [(TCFormula.atLeast (k' + 1) as).neg] ∈ st.lines)
     (h_lo : .or [(TCFormula.atLeast k' as).neg] ∈ st.lines)
-    (ha_dep : a.depth ≤ 1) (has_dep : Depth1 as)
-    {B : ℕ} (hB6 : 6 ≤ B) (hsz_aas : (TCFormula.or (a :: as)).subSize ≤ B) :
+    (ha_dep : a.depth ≤ 1) :
     ∃ st' : DepthProof Γ 3,
-      st.Extends st' (24 * B) ∧ .or [(TCFormula.atLeast (k' + 1) (a :: as)).neg] ∈ st'.lines := by
+      st.Extends st' (22 * (TCFormula.or (a :: as)).subSize) ∧
+      .or [(TCFormula.atLeast (k' + 1) (a :: as)).neg] ∈ st'.lines := by
+  have has_dep : Depth1 as := st.mem_or_neg_atLeast_depth1 h_hi List.mem_cons_self
   obtain ⟨sC, eC, hET⟩ := step_atLeastConsElimTail st k' ha_dep has_dep
   obtain ⟨sD, eD, hmU1⟩ := step_cut_sub sC (.atLeast (k' + 1) as)
     [(TCFormula.atLeast (k' + 1) (a :: as)).neg, .atLeast k' as] hET (eC.mem h_hi)
   obtain ⟨sE, eE, hmU2⟩ := step_cut_sub sD (.atLeast k' as)
     [(TCFormula.atLeast (k' + 1) (a :: as)).neg] hmU1 (eD.mem (eC.mem h_lo))
   refine ⟨sE, ((eC.trans eD).trans eE).mono ?_, hmU2⟩
-  simp only [subSize_or_cons, subSize_or_nil, TCFormula.subSize_neg,
-    subSize_atLeast_eq_or] at hsz_aas ⊢
+  have ha_pos := a.subSize_pos
+  simp only [subSize_or_cons, subSize_or_nil, TCFormula.subSize_neg, subSize_atLeast_eq_or]
   omega
 
 end ThresholdSteps

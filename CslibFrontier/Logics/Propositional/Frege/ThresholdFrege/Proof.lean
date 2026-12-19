@@ -21,6 +21,27 @@ axiom schemata for `TCFormula.atLeast`, and proves soundness, exact depth- and s
 embedding of `PHP.DMFrege`, depth-`1` linear-line simulation of Resolution, and depth-`1`
 refutational completeness on CNFs.
 
+## Model, resource conventions, and source attribution
+
+* **Proof system (`TC0Frege.IsProof` / `TC0Frege.rules`):** One-sided Tait-style disjunction
+  calculus over ordered-input `TCFormula`s with pushed-down negation, extending
+  `PHP.DMFrege.IsProof` (`excludedMiddle`, `weaken`, `orMerge`, `orUnmerge`, `andIntro`, `cut`)
+  with six one-sided recursive threshold axiom schemata (`atLeastZero`, `atLeastNil`,
+  `atLeastConsIntroRight`, `atLeastConsIntroLeft`, `atLeastConsElimHead`, `atLeastConsElimTail`).
+  `TC0Frege.IsProof` is defined directly as
+  `Cslib.Logic.PL.LineProof (TC0Frege.rules V) {f | f ∈ Γ} L`, supplying soundness
+  (`TC0Frege.IsProof.eval`), linear-line depth-`1` simulation of Resolution via
+  `CNF.IsProof.dmFrege` (`CNF.IsProof.tc0frege`), and depth-`1` completeness on unsatisfiable CNFs
+  (`CNF.exists_tc0frege_refutation_iff_not_satisfiable`).
+* **Resource conventions:** `TCFormula.subSize` counts syntax-tree nodes treating each indexed
+  threshold gate `atLeast k fs` as a single symbol, `TC0Frege.proofSize` sums `TCFormula.subSize`
+  over all lines of a proof, and `TCFormula.depth` counts nesting of non-empty connectives.
+* **Source attribution:** The threshold-Frege calculus and its recursive threshold axiomatization
+  are inspired by [Bonet, Pitassi, and Raz][BonetPitassiRaz2000] (§2, Definitions 2.1–2.2,
+  pp. 1944–1945), which defines a two-sided calculus with unordered multiset gate inputs, separate
+  negation and binary parity (`⊕_0`, `⊕_1`) connectives, and left/right threshold inference rules
+  rather than this one-sided Tait-style presentation.
+
 ## Main definitions
 
 * `Cslib.Logic.PL.TC0Frege.IsRule`, `Cslib.Logic.PL.TC0Frege.rules`,
@@ -221,12 +242,12 @@ single symbol) of a `TC0Frege` proof. -/
 @[expose] def proofSize (L : List (TCFormula V)) : ℕ :=
   (L.map TCFormula.subSize).sum
 
-@[simp, scoped grind =] theorem proofSize_nil : proofSize ([] : List (TCFormula V)) = 0 := rfl
+@[simp] theorem proofSize_nil : proofSize ([] : List (TCFormula V)) = 0 := rfl
 
-@[simp, scoped grind =] theorem proofSize_cons (f : TCFormula V) (L : List (TCFormula V)) :
+@[simp] theorem proofSize_cons (f : TCFormula V) (L : List (TCFormula V)) :
     proofSize (f :: L) = f.subSize + proofSize L := rfl
 
-@[simp, scoped grind =] theorem proofSize_append (L₁ L₂ : List (TCFormula V)) :
+@[simp] theorem proofSize_append (L₁ L₂ : List (TCFormula V)) :
     proofSize (L₁ ++ L₂) = proofSize L₁ + proofSize L₂ := by
   simp [proofSize, List.map_append, List.sum_append]
 

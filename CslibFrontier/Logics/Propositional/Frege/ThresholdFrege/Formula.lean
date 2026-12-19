@@ -155,28 +155,25 @@ def subSize : TCFormula V → ℕ
   | .and fs => 1 + (fs.attach.map fun ⟨f, _⟩ => f.subSize).sum
   | .atLeast _ fs => 1 + (fs.attach.map fun ⟨f, _⟩ => f.subSize).sum
 
-@[simp, scoped grind =] theorem subSize_lit (v : V) (pos : Bool) :
-    (TCFormula.lit v pos).subSize = 1 := by
+@[simp] theorem subSize_lit (v : V) (pos : Bool) : (TCFormula.lit v pos).subSize = 1 := by
   rw [subSize]
 
-@[simp, scoped grind =] theorem subSize_or (fs : List (TCFormula V)) :
+@[simp] theorem subSize_or (fs : List (TCFormula V)) :
     (TCFormula.or fs).subSize = 1 + (fs.map subSize).sum := by
   rw [subSize, map_attach_eq_map]
 
-@[simp, scoped grind =] theorem subSize_and (fs : List (TCFormula V)) :
+@[simp] theorem subSize_and (fs : List (TCFormula V)) :
     (TCFormula.and fs).subSize = 1 + (fs.map subSize).sum := by
   rw [subSize, map_attach_eq_map]
 
-@[simp, scoped grind =] theorem subSize_atLeast (k : ℕ) (fs : List (TCFormula V)) :
+@[simp] theorem subSize_atLeast (k : ℕ) (fs : List (TCFormula V)) :
     (TCFormula.atLeast k fs).subSize = 1 + (fs.map subSize).sum := by
   rw [subSize, map_attach_eq_map]
 
 theorem subSize_pos (f : TCFormula V) : 0 < f.subSize := by
   cases f <;> simp [Nat.add_pos_left]
 
-scoped grind_pattern subSize_pos => f.subSize
-
-@[simp, scoped grind =] theorem subSize_neg : ∀ f : TCFormula V, f.neg.subSize = f.subSize
+@[simp] theorem subSize_neg : ∀ f : TCFormula V, f.neg.subSize = f.subSize
   | .lit _ _ => by simp
   | .or fs | .and fs | .atLeast _ fs => by
     simp only [neg_or, neg_and, neg_atLeast, subSize_or, subSize_and, subSize_atLeast, List.map_map]
@@ -192,19 +189,16 @@ def depth : TCFormula V → ℕ
   | .atLeast _ [] => 0
   | .atLeast _ (f :: fs) => 1 + ((f :: fs).attach.map fun ⟨g, _⟩ => g.depth).foldr max 0
 
-@[simp, scoped grind =] theorem depth_lit (v : V) (pos : Bool) :
-    (TCFormula.lit v pos).depth = 0 := by
+@[simp] theorem depth_lit (v : V) (pos : Bool) : (TCFormula.lit v pos).depth = 0 := by
   rw [depth]
 
-@[simp, scoped grind =] theorem depth_or_nil :
-    (TCFormula.or ([] : List (TCFormula V))).depth = 0 := by
+@[simp] theorem depth_or_nil : (TCFormula.or ([] : List (TCFormula V))).depth = 0 := by
   rw [depth]
 
-@[simp, scoped grind =] theorem depth_and_nil :
-    (TCFormula.and ([] : List (TCFormula V))).depth = 0 := by
+@[simp] theorem depth_and_nil : (TCFormula.and ([] : List (TCFormula V))).depth = 0 := by
   rw [depth]
 
-@[simp, scoped grind =] theorem depth_atLeast_nil (k : ℕ) :
+@[simp] theorem depth_atLeast_nil (k : ℕ) :
     (TCFormula.atLeast k ([] : List (TCFormula V))).depth = 0 := by
   rw [depth]
 
@@ -259,7 +253,7 @@ theorem depth_lt_of_mem_or {f : TCFormula V} {fs : List (TCFormula V)} (h : f �
     rw [depth_or_cons, Nat.add_comm]
     exact Nat.lt_succ_of_le (foldr_max_le_iff.mp le_rfl f h)
 
-@[simp, scoped grind =] theorem depth_neg : ∀ f : TCFormula V, f.neg.depth = f.depth
+@[simp] theorem depth_neg : ∀ f : TCFormula V, f.neg.depth = f.depth
   | .lit _ _ | .or [] | .and [] | .atLeast _ [] => by simp
   | .or (g :: gs) | .and (g :: gs) | .atLeast _ (g :: gs) => by
     simp only [neg_or, neg_and, neg_atLeast, List.map_cons, depth_and_cons, depth_or_cons,
@@ -275,19 +269,16 @@ def ofDM : DMFormula V → TCFormula V
   | .or fs => .or (fs.attach.map fun ⟨f, _⟩ => ofDM f)
   | .and fs => .and (fs.attach.map fun ⟨f, _⟩ => ofDM f)
 
-@[simp, scoped grind =] theorem ofDM_lit (v : V) (pos : Bool) :
-    ofDM (.lit v pos) = .lit v pos := by
+@[simp] theorem ofDM_lit (v : V) (pos : Bool) : ofDM (.lit v pos) = .lit v pos := by
   rw [ofDM]
 
-@[simp, scoped grind =] theorem ofDM_or (fs : List (DMFormula V)) :
-    ofDM (.or fs) = .or (fs.map ofDM) := by
+@[simp] theorem ofDM_or (fs : List (DMFormula V)) : ofDM (.or fs) = .or (fs.map ofDM) := by
   rw [ofDM, map_attach_eq_map]
 
-@[simp, scoped grind =] theorem ofDM_and (fs : List (DMFormula V)) :
-    ofDM (.and fs) = .and (fs.map ofDM) := by
+@[simp] theorem ofDM_and (fs : List (DMFormula V)) : ofDM (.and fs) = .and (fs.map ofDM) := by
   rw [ofDM, map_attach_eq_map]
 
-@[simp, scoped grind =] theorem ofDM_neg : ∀ f : DMFormula V, ofDM f.neg = (ofDM f).neg
+@[simp] theorem ofDM_neg : ∀ f : DMFormula V, ofDM f.neg = (ofDM f).neg
   | .lit _ _ => by simp
   | .or fs | .and fs => by
     simp only [DMFormula.neg_or, DMFormula.neg_and, ofDM_and, ofDM_or, neg_or, neg_and,
@@ -295,8 +286,7 @@ def ofDM : DMFormula V → TCFormula V
     congr 1
     exact List.map_congr_left fun g _ => ofDM_neg g
 
-@[simp, scoped grind =] theorem eval_ofDM (σ : V → Bool) :
-    ∀ f : DMFormula V, (ofDM f).eval σ = f.eval σ
+@[simp] theorem eval_ofDM (σ : V → Bool) : ∀ f : DMFormula V, (ofDM f).eval σ = f.eval σ
   | .lit _ _ => by simp
   | .or fs => by
     rw [ofDM_or, eval_or, DMFormula.eval_or, List.any_map, Bool.eq_iff_iff]
@@ -307,7 +297,7 @@ def ofDM : DMFormula V → TCFormula V
     simp only [List.all_eq_true, Function.comp_apply]
     exact forall_congr' fun g => imp_congr_right fun _ => by rw [eval_ofDM σ g]
 
-@[simp, scoped grind =] theorem subSize_ofDM : ∀ f : DMFormula V, (ofDM f).subSize = f.subSize
+@[simp] theorem subSize_ofDM : ∀ f : DMFormula V, (ofDM f).subSize = f.subSize
   | .lit _ _ => by simp
   | .or fs | .and fs => by
     simp only [ofDM_or, ofDM_and, subSize_or, subSize_and, DMFormula.subSize_or,
@@ -324,7 +314,7 @@ private theorem foldr_map_ofDM_eq {fs : List (DMFormula V)}
     (DMFormula.listDepth_le_iff.mpr fun h hh => by
       exact ih h hh ▸ foldr_max_le_iff.mp le_rfl _ (List.mem_map_of_mem hh))
 
-@[simp, scoped grind =] theorem depth_ofDM : ∀ f : DMFormula V, (ofDM f).depth = f.depth
+@[simp] theorem depth_ofDM : ∀ f : DMFormula V, (ofDM f).depth = f.depth
   | .lit _ _ | .or [] | .and [] => by simp
   | .or (g :: gs) => by
     rw [ofDM_or, List.map_cons, depth_or_cons, DMFormula.depth_or_cons, ← List.map_cons]
@@ -342,7 +332,7 @@ theorem ofClause_eq_or (c : Clause V) :
     ofClause c = .or (c.map fun l => .lit l.1 l.2) := by
   simp [ofClause, DMFormula.ofClause, List.map_map, Function.comp_def]
 
-@[simp, scoped grind =] theorem eval_ofClause (σ : V → Bool) (c : Clause V) :
+@[simp] theorem eval_ofClause (σ : V → Bool) (c : Clause V) :
     (ofClause c).eval σ = c.eval σ := by
   rw [ofClause, eval_ofDM, DMFormula.eval_ofClause]
 
