@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Crypto.Computational.TwinDH.Strong
 public import Mathlib.Data.FinEnum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm

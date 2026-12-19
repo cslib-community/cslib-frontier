@@ -13,7 +13,6 @@ import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Probability.PMF.BindCompare
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.RealizeOraclePPT
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Weak pseudorandom functions

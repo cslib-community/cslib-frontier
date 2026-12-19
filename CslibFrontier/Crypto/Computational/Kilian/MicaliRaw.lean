@@ -1072,7 +1072,7 @@ private theorem isOraclePPTOn_merkleVerifyWord :
   have hloop := isOraclePPTOn_merkleWordLoop
   have hguard := computableInPolyTime_merkleWordGuard
   simp only [merkleVerifyWord, hiff]
-  realize_oracle_ppt
+  realize_ppt
 
 private theorem isOraclePPTOn_kilianCheckWord
     {V : PCPVerifier α} (hV : V.PolyTime enc) {c : ℕ}
@@ -1106,10 +1106,8 @@ private theorem computableInPolyTime_kilianStructValid
       (fun p : α × List Bool × List (List Bool) × KilianResponse =>
         kilianStructValid V p.1 p.2.1 p.2.2.1 p.2.2.2)
       (encProd enc (encProd encBits (encProd (encList encBits) encKilianResponse))) encBool := by
-  have _ := computableInPolyTime_kilianDepth (enc := enc) hV hcoins
-  realize_oracle_ppt [kilianStructValid]
-
-attribute [local oracle_ppt] computableInPolyTime_micaliHasRootPrefix
+  have hdepth := computableInPolyTime_kilianDepth (enc := enc) hV hcoins
+  realize_ppt [kilianStructValid]
 
 /-- `micaliVerifyRawWordCore` is strict oracle PPT in its full input `(inp, rawProof)`. -/
 theorem isOraclePPTOn_micaliVerifyRawWordCore
@@ -1117,14 +1115,15 @@ theorem isOraclePPTOn_micaliVerifyRawWordCore
     (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1)) :
     IsOraclePPTOn (encProd (encMicaliRawInput enc) encBits) encBool
       (micaliVerifyRawWordCore V enc c) := by
-  have _ : ComputableInPolyTime
+  have hhas := computableInPolyTime_micaliHasRootPrefix
+  have hrawCap : ComputableInPolyTime
       (fun p : List Bool × α × List (List Bool) => kilianRawProverCap V p.1 p.2.1 p.2.2)
       (encProd encBits (encProd enc (encList encBits))) encUnary :=
     (computableInPolyTime_kilianRawProverCap hV hcoins).comp'
       (g := fun p : List Bool × α × List (List Bool) => ⟨p.1, p.2.1, p.2.2⟩) (by realize_ppt)
-  have _ := computableInPolyTime_kilianStructValid hV hcoins
-  have _ := isOraclePPTOn_kilianVerifyWord hV hcoins
-  realize_oracle_ppt [micaliVerifyRawWordCore, micaliFSReplyCap]
+  have hstruct := computableInPolyTime_kilianStructValid hV hcoins
+  have hver := isOraclePPTOn_kilianVerifyWord hV hcoins
+  realize_ppt [micaliVerifyRawWordCore, micaliFSReplyCap]
 
 private theorem isQueryBounded_iterate_merkleWordStep (σ n : ℕ)
     (st : List (List Bool) × List Bool × ℕ) :

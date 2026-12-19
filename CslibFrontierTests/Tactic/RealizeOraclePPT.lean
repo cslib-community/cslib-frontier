@@ -14,16 +14,14 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.C
 # Tests for `CslibFrontier.Tactic.RealizeOraclePPT`
 
 Behavioral and regression tests for `@[oracle_ppt]` and `realize_oracle_ppt`:
-1. Scoped `@[oracle_ppt]` registration, unused-hint rejection, and `#guard_msgs` diagnostic
-   checks.
+1. Scoped `@[oracle_ppt]` registration, compound `&&`/`||`/`!`/`++` lowering over `@[oracle_ppt]`
+   rules, unused-hint rejection, and `#guard_msgs` diagnostic checks.
 2. Unopened `dec_structure` constructors/projections, irrefutable match flattening, and
    `let`-sharing AST verification.
-3. Multi-channel `finite_cases` dispatch with open `OracleComp.interpret`,
-   `ProbOracleComp.simulate`, and closed `ProbOracleComp.run`, plus polymorphic `tagEnc`
-   instantiation.
-4. Bounded oracle loops (`OracleComp.replicate`, `List.mapM`, and `List.foldlM` with automatic
-   growth side-obligation discharge).
-5. Metavariable and assignment guards (`badOpEncRule` and `tryOracleSumElim`).
+3. Multi-channel `IsOraclePPTOn.finite_cases` dispatch with open `OracleComp.interpret` and
+   closed `ProbOracleComp.run`, plus polymorphic `tagEnc` instantiation.
+4. Bounded oracle loops (`OracleComp.replicate` and `List.mapM`).
+5. Metavariable and assignment guard regressions (`badOpEncRule`).
 -/
 
 set_option linter.privateModule false
@@ -52,6 +50,22 @@ private theorem computableInPolyTime_padTag :
     ComputableInPolyTime padTag encBits encBits := by
   realize_oracle_ppt [padTag]
 
+private def tagNonEmpty (w : List Bool) : Bool :=
+  !w.isEmpty
+
+@[scoped oracle_ppt]
+private theorem computableInPolyTime_tagNonEmpty :
+    ComputableInPolyTime tagNonEmpty encBits encBool := by
+  realize_oracle_ppt [tagNonEmpty]
+
+private def singletonTag (w : List Bool) : List (List Bool) :=
+  [w]
+
+@[scoped oracle_ppt]
+private theorem computableInPolyTime_singletonTag :
+    ComputableInPolyTime singletonTag encBits (encList encBits) := by
+  realize_oracle_ppt [singletonTag]
+
 end CustomOracleRules
 
 example :
@@ -68,6 +82,16 @@ example :
     IsOraclePPTOn (encProd encUnary encBits) encBits (fun p => do
       let a ← CustomOracleRules.taggedQuery p.1 (CustomOracleRules.padTag p.2)
       CustomOracleRules.taggedQuery p.1 a) := by
+  realize_oracle_ppt
+
+example :
+    ComputableInPolyTime
+      (fun p : List Bool × List Bool =>
+        (!CustomOracleRules.tagNonEmpty p.1 && CustomOracleRules.tagNonEmpty p.2 ||
+          CustomOracleRules.tagNonEmpty p.1,
+         CustomOracleRules.padTag p.1 ++ CustomOracleRules.padTag p.2,
+         CustomOracleRules.singletonTag p.1 ++ CustomOracleRules.singletonTag p.2))
+      (encProd encBits encBits) (encProd encBool (encProd encBits (encList encBits))) := by
   realize_oracle_ppt
 
 end OpenScopedCustom
@@ -152,11 +176,9 @@ private noncomputable def twoChannelHandler (n : ℕ) (req : TwoChannelOp × Lis
   | (.challenge, w) => List.take n <$> ProbOracleComp.query ((), true :: w)
   | (.verify, w) => (w ++ ·) <$> ProbOracleComp.sample (BitString.sampleList n)
 
-private noncomputable def closedTwoChannelHandler (n : ℕ) (req : TwoChannelOp × List Bool) :
+private noncomputable def closedBoolHandler (n : ℕ) (req : Bool × List Bool) :
     ProbComp (List Bool) :=
-  match req with
-  | (.challenge, _) => BitString.sampleList n
-  | (.verify, w) => pure (false :: w)
+  if req.1 then BitString.sampleList n else pure (false :: req.2)
 
 example (A : ℕ → FunctionOracleComp TwoChannelOp Bool)
     (hA : IsOraclePPTOn encUnary encBool A) :
@@ -167,12 +189,12 @@ example (A : ℕ → FunctionOracleComp TwoChannelOp Bool)
         (A n)) := by
   realize_oracle_ppt [twoChannelHandler]
 
-example (A : ℕ → FunctionOracleComp TwoChannelOp Bool)
+example (A : ℕ → FunctionOracleComp Bool Bool)
     (hA : IsOraclePPTOn encUnary encBool A) :
-    IsPPTOn encUnary encBool (fun n => (A n).run (closedTwoChannelHandler n)) := by
-  realize_oracle_ppt [closedTwoChannelHandler]
+    IsPPTOn encUnary encBool (fun n => (A n).run (closedBoolHandler n)) := by
+  realize_oracle_ppt [closedBoolHandler]
 
-/-! ### 4. Bounded oracle loops (`replicate`, `mapM`, `foldlM`) -/
+/-! ### 4. Bounded oracle loops (`replicate`, `mapM`) -/
 
 example :
     IsOraclePPTOn encUnary (encProd (encList encBits) encBits) (fun n => do
@@ -183,15 +205,8 @@ example :
   realize_oracle_ppt
 
 example :
-    IsOraclePPTOn (encProd encUnary (encList encBits)) (encProd (encList encBits) encBool)
-      (fun p => do
-        let mapped ← p.2.mapM fun q => List.take p.1 <$> ProbOracleComp.query ((), q)
-        let folded ← p.2.foldlM
-          (fun acc q => do
-            let ans ← List.take p.1 <$> ProbOracleComp.query ((), acc :: q)
-            return acc ^^ !ans.isEmpty)
-          false
-        return (mapped, folded)) := by
+    IsOraclePPTOn (encProd encUnary (encList encBits)) (encList encBits)
+      (fun p => p.2.mapM fun q => List.take p.1 <$> ProbOracleComp.query ((), q)) := by
   realize_oracle_ppt
 
 /-! ### 5. Metavariable and assignment guard regressions -/
@@ -218,11 +233,5 @@ example : IsOraclePPTOn (Operation := Unit) encBool encBool badOpEncProg := by
   realize_oracle_ppt [badOpEncProg]
 
 end BadOpEncRule
-
-example :
-    IsOraclePPTOn (Operation := Unit) encBool encBool (fun b =>
-      Sum.elim (fun x => pure x) (fun (_ : ℕ) => pure false) (Sum.inl (β := ℕ) b)) := by
-  fail_if_success realize_oracle_ppt
-  exact ComputableInPolyTime.id'.isOraclePPTOn
 
 end CslibFrontierTests.Tactic.RealizeOraclePPT

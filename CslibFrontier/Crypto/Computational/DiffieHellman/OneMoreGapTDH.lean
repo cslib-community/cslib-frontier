@@ -272,7 +272,7 @@ Boolean reply via `Decoder.bool`. -/
 
 /-- `queryChallenge` is uniform strict oracle-PPT whenever `lenBound` is computable in unary
 polynomial time. -/
-@[fun_prop, local oracle_ppt]
+@[fun_prop]
 theorem isOraclePPTOn_queryChallenge {α : Type} {input : α ↪ List Bool} {lenBound : α → ℕ}
     (hlen : ComputableInPolyTime lenBound input encUnary) :
     IsOraclePPTOn input encBits (fun a => queryChallenge (lenBound a)) :=

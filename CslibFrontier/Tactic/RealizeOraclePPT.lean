@@ -9,16 +9,11 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-public import CslibFrontier.Computability.Probabilistic.Finite
-public import CslibFrontier.Computability.Probabilistic.Fold
 public import CslibFrontier.Computability.Probabilistic.Oracle.Repeat
 public import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 public import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 public import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-public import CslibFrontier.Tactic.EncLen
 public import CslibFrontier.Tactic.RealizePPT
-public import CslibFrontier.Tactic.SuppCases
 public meta import CslibFrontier.Tactic.Realize.PPTCommon
 public meta import Lean.Elab.Tactic
 
@@ -30,11 +25,10 @@ tactic `realize_oracle_ppt` for lowering `IsOraclePPT`, `IsOraclePPTOn`, `IsPPT`
 `ComputableInPolyTime` goals across:
 
 * scoped `@[oracle_ppt]` caller certificates (`local`/`scoped`/global),
-* multi-channel handlers on finite nullary inductives (`IsOraclePPTOn.finite_cases` /
-  `IsPPTOn.finite_cases`),
+* multi-channel oracle handlers on finite nullary inductives (`IsOraclePPTOn.finite_cases`),
 * stateless open and closed oracle substitution (`OracleComp.interpret`, `ProbOracleComp.simulate`,
   and `ProbOracleComp.run`),
-* bounded oracle loops (`OracleComp.replicate`, `List.mapM`, `List.foldlM`), and
+* bounded oracle loops (`OracleComp.replicate`, `List.mapM`), and
 * framed `enc_structure`/`dec_structure` records in unopened namespaces plus `let`-sharing.
 
 Pure deterministic and closed-PPT subgoals delegate to `realize_ppt`, sharing core meta utilities
@@ -125,7 +119,7 @@ initialize registerBuiltinAttribute {
 private def unfoldOracleWrappers (e : Expr) : MetaM Expr :=
   deltaExpand e fun n =>
     n == ``IsOraclePPT || n == ``IsPPT || n == ``encHandlerCall ||
-    n == ``encStatelessHandlerCall || n == ``encFoldStepInput
+    n == ``encStatelessHandlerCall
 
 private def defaultOpEncoding (opTy : Expr) : MetaM Expr := do
   let opTy := (← whnfR (← instantiateMVars opTy)).consumeMData
@@ -161,8 +155,6 @@ private def solveSubgoals (recSolve : MVarId → MetaM Unit) (sgs : List MVarId)
         | none => throwError "realize_oracle_ppt: missing instance{indentExpr ty}"
   let mut encDeferred := #[]
   let mut constDeferred := #[]
-  let mut sideDeferred := #[]
-  let mut polyDeferred := #[]
   let mut deferred := #[]
   for sg in sgs do
     if ← sg.isAssigned then continue
@@ -176,16 +168,11 @@ private def solveSubgoals (recSolve : MVarId → MetaM Unit) (sgs : List MVarId)
             let enc ← defaultOpEncoding (ty.getArg! 0)
             if ← isDefEq (← inferType enc) ty then sg.assign enc
       if !(← sg.isAssigned) then deferred := deferred.push sg
-    else if ty.isAppOfArity ``PolyBounded 3 && ty.getAppArgs[2]!.hasExprMVar then
-      polyDeferred := polyDeferred.push sg
-    else if !(ty.isAppOfArity ``IsOraclePPTOn 7 || ty.isAppOfArity ``IsPPTOn 5 ||
-        ty.isAppOfArity ``ComputableInPolyTime 5) then
-      sideDeferred := sideDeferred.push sg
     else if ← sg.withContext (hasMVarEncIn ty) then encDeferred := encDeferred.push sg
     else if ← sg.withContext (isConstCompWithMVarOut ty) then
       constDeferred := constDeferred.push sg
     else recSolve sg
-  for sg in constDeferred ++ encDeferred ++ sideDeferred ++ polyDeferred do
+  for sg in constDeferred ++ encDeferred do
     if !(← sg.isAssigned) then recSolve sg
   for dg in deferred do
     if ← dg.isAssigned then continue
@@ -221,60 +208,12 @@ private def tryRulesOn (recSolve : MVarId → MetaM Unit) (spec : PredSpec)
     (g : MVarId) (rs : Array Name) : MetaM Bool :=
   rs.anyM (tryRuleOn recSolve spec g)
 
-private def runSideTactic (goal : MVarId) (act : TacticM Unit) : MetaM Bool := do
-  let saved ← saveState
-  try
-    let rem ← (Lean.Elab.Tactic.run goal <| Term.withoutErrToSorry <| withoutRecover act).run'
-    if rem.isEmpty then return true
-    saved.restore; return false
-  catch ex =>
-    if ex.isInterrupt || ex.isRuntime then throw ex
-    saved.restore; return false
-
 private def tryRealizePPT (goal : MVarId) : MetaM Bool := do
   if ← goal.withContext (hasMVarEncIn (← goal.getType)) then return false
-  runSideTactic goal (evalTactic (← `(tactic| realize_ppt)))
-
-private def dischargeSideObligation (goal : MVarId) : MetaM Bool := do
-  if ← goal.isAssigned then return true
-  Cslib.Tactic.withoutEncodingGuard do
-    if ← goal.withContext do
-        pure ((← instantiateMVars (← goal.getType)).isAppOf ``PolyBounded) then
-      if ← runSideTactic goal (evalTactic (← `(tactic|
-          first | assumption | exact PolyBounded.const 0 | growth_poly))) then
-        return true
-    if ← tryMeta do
-        let (_, g) ← goal.intros
-        g.withContext do
-          for decl in ← getLCtx do
-            if decl.isImplementationDetail || decl.isLet then continue
-            if ← tryMeta do
-                for sg in ← g.apply decl.toExpr do
-                  unless (← sg.isAssigned) || (← runSideTactic sg
-                      (evalTactic (← `(tactic| first | assumption | rfl | omega)))) do
-                    throwError "hyp subgoal failed"
-              then return
-          throwError "no hyp applied"
-      then return true
-    runSideTactic goal do
-      evalTactic (← `(tactic| intros))
-      for _ in [0:3] do
-        let stepped ← withMainContext do
-          for decl in ← getLCtx do
-            if decl.isImplementationDetail then continue
-            let ty ← instantiateMVars decl.type
-            if ty.isAppOf ``Membership.mem && (ty.find? fun
-                | .const n _ => n == ``OracleComp.support || n == ``PMF.support
-                | _ => false).isSome then
-              replaceMainGoal [← (← getMainGoal).rename decl.fvarId `hsupp]
-              let id := mkIdent `hsupp
-              try evalTactic (← `(tactic| supp_cases $id)); return true
-              catch ex => if ex.isInterrupt then throw ex
-              return false
-          return false
-        if !stepped then break
-      evalTactic (← `(tactic|
-        all_goals first | assumption | exact Nat.le_add_right _ _ | enc_len | omega))
+  tryMeta do
+    let rem ← (Lean.Elab.Tactic.run goal <| Term.withoutErrToSorry <| withoutRecover <|
+      evalTactic (← `(tactic| realize_ppt))).run'
+    unless rem.isEmpty do throwError "realize_ppt left open goals"
 
 private def isNullaryFiniteInductive (ty : Expr) : MetaM (Option Expr) := do
   let ty := (← whnfR ty).consumeMData
@@ -288,15 +227,15 @@ private def isNullaryFiniteInductive (ty : Expr) : MetaM (Option Expr) := do
   synthInstance? (← mkAppM ``Finite #[ty])
 
 /-- Split a multi-branch `match` or `casesOn` on a finite nullary inductive via
-`IsOraclePPTOn.finite_cases` or `IsPPTOn.finite_cases` and certify each constructor branch. -/
-private def tryFiniteCases (goal : MVarId) (spec : PredSpec)
-    (recSolve : MVarId → MetaM Unit) : MetaM Bool := goal.withContext do
+`IsOraclePPTOn.finite_cases` and certify each constructor branch. -/
+private def tryFiniteCases (goal : MVarId) (recSolve : MVarId → MetaM Unit) : MetaM Bool :=
+  goal.withContext do
   let target := (← instantiateMVars (← goal.getType)).consumeMData
-  unless target.isAppOfArity spec.pred spec.arity do return false
+  unless target.isAppOfArity ``IsOraclePPTOn 7 do return false
   let args := target.getAppArgs
-  let dom := args[spec.domIdx]!
-  let encIn := args[spec.encInIdx]!
-  let prog ← Core.betaReduce (← etaExpand args[spec.progIdx]!)
+  let dom := args[oraclePPTSpec.domIdx]!
+  let encIn := args[oraclePPTSpec.encInIdx]!
+  let prog ← Core.betaReduce (← etaExpand args[oraclePPTSpec.progIdx]!)
   tryMeta do
     let some (opTy, finInst, tagFn, branchFn) ← lambdaTelescope prog fun xs b => do
         unless xs.size == 1 do return none
@@ -338,7 +277,7 @@ private def tryFiniteCases (goal : MVarId) (spec : PredSpec)
     recSolve htag.mvarId!
     let hbranch ← mkFreshExprMVar (← withLocalDeclD `op opTy fun op => do
       mkForallFVars #[op] (mkAppN target.getAppFn
-        (args.set! spec.progIdx (← Core.betaReduce (mkApp branchFn op)))))
+        (args.set! oraclePPTSpec.progIdx (← Core.betaReduce (mkApp branchFn op)))))
     let (opFv, gBody) ← hbranch.mvarId!.intro1
     for sub in ← gBody.cases opFv do
       let gCase ← sub.mvarId.withContext do
@@ -353,13 +292,9 @@ private def tryFiniteCases (goal : MVarId) (spec : PredSpec)
     if tagEnc.hasExprMVar then throwError "finite_cases: undetermined tag encoding"
     let htag ← instantiateMVars htag
     let hbranch ← instantiateMVars hbranch
-    let prf ← instantiateMVars <| ← if spec.pred == ``IsOraclePPTOn then
-      mkAppOptM ``IsOraclePPTOn.finite_cases
-        #[none, none, none, none, none, none, opTy, finInst, tagEnc, tagFn, branchFn, none,
-          htag, hbranch]
-    else
-      mkAppOptM ``IsPPTOn.finite_cases
-        #[none, none, opTy, finInst, none, none, tagEnc, tagFn, branchFn, htag, hbranch]
+    let prf ← instantiateMVars <| ← mkAppOptM ``IsOraclePPTOn.finite_cases
+      #[none, none, none, none, none, none, opTy, finInst, tagEnc, tagFn, branchFn, none,
+        htag, hbranch]
     if prf.hasExprMVar && !(← instantiateMVars target).hasExprMVar then
       throwError "finite_cases: unassigned metavariable"
     unless ← isDefEq (← inferType prf) target do throwError "finite_cases mismatch"
@@ -444,6 +379,8 @@ private def applyStatelessSubRule (goal : MVarId) (target : Expr) (ruleName : Na
         if let some inst ← synthInstance? ty then mv.assign inst
   recSolve mvars[n - 1]!.mvarId!
   let prf ← instantiateMVars (mkAppN ruleConst mvars)
+  if prf.hasExprMVar && !(← instantiateMVars target).hasExprMVar then
+    throwError "stateless sub: unassigned metavariable"
   unless ← isDefEq (← inferType prf) target do throwError "stateless sub mismatch"
   goal.assign prf
 
@@ -534,11 +471,10 @@ private def polyTimeDispatch : Array (Name × Array Name) := #[
   (``HDiv.hDiv, #[``ComputableInPolyTime.binary_div']),
   (``HMod.hMod, #[``ComputableInPolyTime.binary_mod']),
   (``BEq.beq, #[``ComputableInPolyTime.beq]),
-  (``Bool.not, #[``ComputableInPolyTime.bool_not]),
-  (``Bool.and, #[``ComputableInPolyTime.bool_and']),
-  (``Bool.or, #[``ComputableInPolyTime.bool_or']),
+  (``and, #[``ComputableInPolyTime.bool_and']),
+  (``or, #[``ComputableInPolyTime.bool_or']),
   (``List.cons, #[``ComputableInPolyTime.cons', ``ComputableInPolyTime.bitsCons]),
-  (``HAppend.hAppend, #[``ComputableInPolyTime.bitsAppend, ``ComputableInPolyTime.listAppend]),
+  (``HAppend.hAppend, #[``ComputableInPolyTime.bitsAppend, ``ComputableInPolyTime.listAppend']),
   (``ite, #[``ComputableInPolyTime.ite, ``ComputableInPolyTime.ite_decide]),
   (``Option.elim, #[``ComputableInPolyTime.optionElimWithInput]),
   (``Option.map, #[``ComputableInPolyTime.optionMapWithInput]),
@@ -554,6 +490,11 @@ private def provePolyTimeGoal (goal : MVarId) (hint : IO.Ref (Option String))
   let body ← lambdaTelescope prog fun _ b => pure b.consumeMData
   if ← tryLocalCall goal polyTimeSpec recSolve unfoldOracleWrappers (checkOut := true) then return
   if ← tryOraclePPTRules goal polyTimeSpec recSolve then return
+  if body.isAppOf ``not then
+    if ← tryMeta do
+        applyCertWithArg goal (mkConst ``ComputableInPolyTime.bool_not)
+          polyTimeSpec recSolve unfoldOracleWrappers (checkOut := true)
+    then return
   if body.isAppOf ``xor then
     if ← tryMeta do
         applyCertWithArg goal (mkConst ``ComputableInPolyTime.bool_xor)
@@ -598,11 +539,10 @@ private def provePPTGoal (goal : MVarId) (hint : IO.Ref (Option String))
       (``ite, #[``IsPPTOn.cond, ``IsPPTOn.ite]),
       (``Option.elim, #[``IsPPTOn.optionElim]),
       (``Sum.elim, #[``Cslib.Tactic.RealizePPT.Internal.pptSumElim]),
-      (``OracleComp.replicate, #[``IsPPTOn.replicate_bool, ``IsPPTOn.replicate]),
+      (``OracleComp.replicate, #[``IsPPTOn.replicate]),
       (``Bind.bind, #[``IsPPTOn.bind_with]),
       (``Functor.map, #[``IsPPTOn.map_with])] do
     if body.isAppOf h then if ← tryRules rs then return
-  if ← tryFiniteCases goal pptSpec recSolve then return
   if ← tryFunPropHead goal pptSpec recSolve (solveSubgoals recSolve) unfoldOracleWrappers
       (checkOut := true) then return
   if ← tryRealizePPT goal then return
@@ -629,11 +569,8 @@ private def proveOraclePPTGoal (goal : MVarId) (hint : IO.Ref (Option String))
       #[``IsOraclePPTOn.replicate_bool, ``IsOraclePPTOn.replicate]
       else #[``IsOraclePPTOn.replicate, ``IsOraclePPTOn.replicate_bool]
     if ← tryRules rules then return
-  if body.isAppOf ``Sum.elim then
-    if ← tryOracleSumElim goal recSolve then return
   for (h, rs) in #[
       (``List.mapM, #[``IsOraclePPTOn.mapM_query_take, ``IsOraclePPTOn.mapMWith]),
-      (``List.foldlM, #[``IsOraclePPTOn.foldlMWith_of_bounded_growth]),
       (``Pure.pure, #[``ComputableInPolyTime.isOraclePPTOn]),
       (``ProbOracleComp.sample, #[``IsPPTOn.isOraclePPTOn]),
       (``ite, #[``IsOraclePPTOn.cond, ``IsOraclePPTOn.ite]),
@@ -641,7 +578,7 @@ private def proveOraclePPTGoal (goal : MVarId) (hint : IO.Ref (Option String))
       (``Bind.bind, #[``IsOraclePPTOn.bind_with]),
       (``Functor.map, #[``IsOraclePPTOn.map_with])] do
     if body.isAppOf h then if ← tryRules rs then return
-  if ← tryFiniteCases goal oraclePPTSpec recSolve then return
+  if ← tryFiniteCases goal recSolve then return
   if ← tryFunPropHead goal oraclePPTSpec recSolve (solveSubgoals recSolve) unfoldOracleWrappers
       (checkOut := true) then return
   if ← tryRealizePPT goal then return
@@ -664,15 +601,14 @@ private partial def proveGoal (depth : Nat) (hint : IO.Ref (Option String))
       if target.isAppOfArity ``IsPPTOn 5 then provePPTGoal goal hint recSolve; return
       if target.isAppOfArity ``ComputableInPolyTime 5 then
         provePolyTimeGoal goal hint recSolve; return
-      if ← dischargeSideObligation goal then return
       recordFailOn hint target
       throwError "realize_oracle_ppt: unsupported goal{indentExpr target}"
 
 /-- Syntax-directed oracle-PPT certificate lowering tactic.
 Automates `IsOraclePPT`, `IsOraclePPTOn`, `IsPPT`, `IsPPTOn`, and `ComputableInPolyTime` goals
 across stateless open/closed oracle substitution (`OracleComp.interpret`, `ProbOracleComp.simulate`,
-`ProbOracleComp.run`), finite-inductive multi-channel handlers (`finite_cases`), bounded oracle
-loops (`OracleComp.replicate`, `List.mapM`, `List.foldlM`), framed `enc_structure`/`dec_structure`
+`ProbOracleComp.run`), finite-inductive multi-channel handlers (`IsOraclePPTOn.finite_cases`),
+bounded oracle loops (`OracleComp.replicate`, `List.mapM`), framed `enc_structure`/`dec_structure`
 records, and custom `@[oracle_ppt]` lemmas, delegating pure and closed PPT subgoals to
 `realize_ppt`. -/
 syntax (name := realizeOraclePptTactic) "realize_oracle_ppt" (" [" ident,* "]")? : tactic
