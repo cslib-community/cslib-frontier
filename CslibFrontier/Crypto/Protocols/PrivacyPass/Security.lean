@@ -1074,13 +1074,13 @@ negative control for the single-request issuance blindness model (blinded reques
 alone, without issuer responses, DLEQ verification, or redeemed `Token` observation; full
 malicious-issuer RFC 9578 VOPRF unlinkability is tracked in `#18278`). Removing scalar blinding
 breaks request blindness completely — `unblindedDistinguisher (H1 ti₀)` distinguishes `p₀` from
-`p₁` with exact advantage `1` whenever `H1 ti₀ ≠ H1 ti₁` (and both are nonzero). -/
+`p₁` with exact advantage `1` whenever `H1 ti₀ ≠ H1 ti₁` (with `H1 ti₀ ≠ 0`). -/
 theorem unblinded_requestBlindness_advantage_eq_one {G : Type} [Zero G] [DecidableEq G]
     (H1 : List Byte → G) (tokenKeyId : List Byte) (p₀ p₁ : TokenMintParams)
     {ti₀ ti₁ : List Byte}
     (hti₀ : tokenInput ⟨tokenTypeVOPRF, p₀.nonce, p₀.challengeDigest, tokenKeyId⟩ = some ti₀)
     (hti₁ : tokenInput ⟨tokenTypeVOPRF, p₁.nonce, p₁.challengeDigest, tokenKeyId⟩ = some ti₁)
-    (hH₀ : H1 ti₀ ≠ 0) (hH₁ : H1 ti₁ ≠ 0) (hne : H1 ti₀ ≠ H1 ti₁) :
+    (hH₀ : H1 ti₀ ≠ 0) (hne : H1 ti₀ ≠ H1 ti₁) :
     Game.advantage
       (unblindedRequestBlindnessGame H1 tokenKeyId p₀ (unblindedDistinguisher (H1 ti₀)))
       (unblindedRequestBlindnessGame H1 tokenKeyId p₁ (unblindedDistinguisher (H1 ti₀))) = 1 := by
@@ -1090,9 +1090,12 @@ theorem unblinded_requestBlindness_advantage_eq_one {G : Type} [Zero G] [Decidab
       hti₀, hH₀, Option.bind_eq_bind, Option.bind_some, ↓reduceIte, decide_true]
   have h1 : unblindedRequestBlindnessGame H1 tokenKeyId p₁ (unblindedDistinguisher (H1 ti₀)) =
       PMF.pure false := by
-    simp only [unblindedRequestBlindnessGame, unblindedTokenRequest, unblindedDistinguisher,
-      hti₁, hH₁, Option.bind_eq_bind, Option.bind_some, ↓reduceIte,
-      decide_eq_false_iff_not.mpr hne.symm]
+    by_cases hH₁ : H1 ti₁ = 0
+    · simp only [unblindedRequestBlindnessGame, unblindedTokenRequest, unblindedDistinguisher,
+        hti₁, hH₁, Option.bind_eq_bind, Option.bind_some, ↓reduceIte]
+    · simp only [unblindedRequestBlindnessGame, unblindedTokenRequest, unblindedDistinguisher,
+        hti₁, hH₁, Option.bind_eq_bind, Option.bind_some, ↓reduceIte,
+        decide_eq_false_iff_not.mpr hne.symm]
   rw [h0, h1, Game.advantage_pure_false]
   simp [Game.succProbability]
 
@@ -1131,6 +1134,6 @@ private example :
   refine ⟨@requestBlindness_advantage_eq_zero 7 hprime (ZMod 7) _ _ _ 1 hg H1 kid p₀ p₁
     ti₀ ti₁ hti₀ hti₁ hH₀_ne hH₁_ne (unblindedDistinguisher 1), ?_⟩
   simpa only [hH₀] using
-    unblinded_requestBlindness_advantage_eq_one H1 kid p₀ p₁ hti₀ hti₁ hH₀_ne hH₁_ne hne
+    unblinded_requestBlindness_advantage_eq_one H1 kid p₀ p₁ hti₀ hti₁ hH₀_ne hne
 
 end Cslib.Crypto.Protocols.PrivacyPass
