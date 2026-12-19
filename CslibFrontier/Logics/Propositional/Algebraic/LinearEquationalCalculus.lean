@@ -25,8 +25,6 @@ privately imported player-swap and CNF interpolation bridge `LinearEquationalCal
   `IsSemanticRefutation.exists_monotone_circuit_of_monotoneCommComplexityRight_le`) and its
   Cutting Planes `ℬ`-side client (`CuttingPlanes.ecomplexity_memLeft_holds_le`,
   `CuttingPlanes.ecomplexity_searchRight_holds_le`,
-  `CuttingPlanes.IsProof.exists_monotone_circuit_right`,
-  `CuttingPlanes.IsProof.exists_monotone_circuit_right_of_abs_coeff_le`,
   `CuttingPlanes.exists_separates_of_isProof_cliqueColoring_right`)
   [Krajíček, Definition 4.3, Theorem 5.1 & Theorem 6.4][Krajicek1997].
 * `LinearEquationalCalculus.Resolution`: Krajíček Theorem 6.1 Resolution feasible interpolation

@@ -182,44 +182,6 @@ theorem CuttingPlanes.ecomplexity_searchRight_holds_le {n : ℕ} {Y Z : Type*} [
         have := hneg i
         omega) B A)
 
-/-- **Krajíček's `ℬ`-side monotone Cutting Planes interpolation (separate coefficient bounds)**
-[Krajíček, Theorem 6.4][Krajicek1997]: if the shared variables occur in `Γ_B` with **nonpositive**
-coefficients only (`≤ 0`, bounded by `M₀`) and the `Z`-private coefficients in `ls` are bounded by
-`M`, then a monotone circuit of size at most `(|ls| · 2 ^ (2 t) + 1) · 2 ^ (2 t + 1)` separates
-`Γ_A` from `Γ_B`. -/
-theorem CuttingPlanes.IsProof.exists_monotone_circuit_right {n M₀ M t : ℕ} {Y Z : Type*}
-    [Finite Y] [Fintype Z] {ΓA : Set (Ineq (Fin n ⊕ Y))} {ΓB : Set (Ineq (Fin n ⊕ Z))}
-    {ls : List (Ineq (Fin n ⊕ (Y ⊕ Z)))}
-    (h : CuttingPlanes.IsProof (Ineq.relabel (Sum.map id Sum.inl) '' ΓA ∪
-      Ineq.relabel (Sum.map id Sum.inr) '' ΓB) ls) (hc : Ineq.contra ∈ ls)
-    (hneg : ∀ E ∈ ΓB, ∀ i, E.coeff (.inl i) ≤ 0)
-    (hM₀ : ∀ E ∈ ΓB, ∀ i, |E.coeff (.inl i)| ≤ M₀)
-    (hM : ∀ I ∈ ls, ∀ z, |I.coeff (.inr (.inr z))| ≤ M)
-    (ht₁ : Nat.clog 2 (2 * M * Fintype.card Z + 1) + 1 ≤ t)
-    (ht₃ : Nat.clog 2 n * (Nat.clog 2 (2 * M₀ * n + 1) + 1) ≤ t) :
-    ∃ C : Circuit Monotone.signature n 1,
-      C.size ≤ (ls.length * 2 ^ (2 * t) + 1) * 2 ^ (2 * t + 1) ∧
-      (∀ u q, (∀ E ∈ ΓA, E.Holds (Sum.elim u q)) → C.eval Monotone.interpretation u 0 = true) ∧
-      ∀ v r, (∀ E ∈ ΓB, E.Holds (Sum.elim v r)) → C.eval Monotone.interpretation v 0 = false :=
-  h.exists_monotone_circuit_of_nonpos hc hneg hM₀ hM ht₁ ht₃
-
-/-- **Krajíček's `ℬ`-side monotone Cutting Planes interpolation (global coefficient bound `M`)**
-[Krajíček, Theorem 6.4][Krajicek1997]. -/
-theorem CuttingPlanes.IsProof.exists_monotone_circuit_right_of_abs_coeff_le {n M t : ℕ}
-    {Y Z : Type*} [Finite Y] [Fintype Z] {ΓA : Set (Ineq (Fin n ⊕ Y))}
-    {ΓB : Set (Ineq (Fin n ⊕ Z))} {ls : List (Ineq (Fin n ⊕ (Y ⊕ Z)))}
-    (h : CuttingPlanes.IsProof (Ineq.relabel (Sum.map id Sum.inl) '' ΓA ∪
-      Ineq.relabel (Sum.map id Sum.inr) '' ΓB) ls) (hc : Ineq.contra ∈ ls)
-    (hneg : ∀ E ∈ ΓB, ∀ i, E.coeff (.inl i) ≤ 0)
-    (hM : ∀ I ∈ ls, ∀ w, |I.coeff w| ≤ M)
-    (ht₁ : Nat.clog 2 (2 * M * Fintype.card Z + 1) + 1 ≤ t)
-    (ht₃ : Nat.clog 2 n * (Nat.clog 2 (2 * M * n + 1) + 1) ≤ t) :
-    ∃ C : Circuit Monotone.signature n 1,
-      C.size ≤ (ls.length * 2 ^ (2 * t) + 1) * 2 ^ (2 * t + 1) ∧
-      (∀ u q, (∀ E ∈ ΓA, E.Holds (Sum.elim u q)) → C.eval Monotone.interpretation u 0 = true) ∧
-      ∀ v r, (∀ E ∈ ΓB, E.Holds (Sum.elim v r)) → C.eval Monotone.interpretation v 0 = false :=
-  h.exists_monotone_circuit_of_nonpos_of_abs_coeff_le hc hneg hM ht₁ ht₃
-
 /-- **`ℬ`-side monotone Cutting Planes interpolation on `CNF.cliqueColoring`** using the negative
 edge occurrences in `CNF.coloring n r` (`CNF.eq_false_of_mem_coloring`): bounds only the coloring
 private-variable coefficients `z` in `ls`. -/
@@ -248,7 +210,7 @@ theorem CuttingPlanes.exists_separates_of_isProof_cliqueColoring_right {n k r M 
       simp [Clause.toIneq, sum_apply]
     rw [hcoeff, Finset.sum_congr rfl hterm, Finset.sum_ite_eq']
     split_ifs <;> decide
-  obtain ⟨C, hsize, hU, hV⟩ := h.exists_monotone_circuit_right (t := t) hc
+  obtain ⟨C, hsize, hU, hV⟩ := h.exists_monotone_circuit_of_nonpos (t := t) hc
     (fun _ ⟨_, hc', hE⟩ i => hE ▸ (hcoeff_neg hc' i).1)
     (fun _ ⟨_, hc', hE⟩ i => hE ▸ (hcoeff_neg hc' i).2)
     hM (by simpa [Fintype.card_prod] using ht₁) (by simpa [one_mul] using ht₃)
