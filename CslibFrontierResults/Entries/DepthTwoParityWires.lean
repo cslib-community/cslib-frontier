@@ -7,60 +7,67 @@ Authors: Alexej Hörner
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
-import CslibFrontier.Computability.Circuit.Boolean.Threshold.EdgeSlicing.ParityTight
+import CslibFrontier.Computability.Circuit.Boolean.Threshold.DepthTwoParityWires
 
 /-! # Collected result: depth-two threshold circuits for parity need `Ω(n² / log n)` wires -/
 
 register_result "depth-two-threshold-parity-skip-wire-elimination" where
-  title := "Paturi–Saks skip-wire elimination: depth-two parity circuits slice the cube"
+  title := "Skip-wire elimination: depth-two parity circuits slice the cube"
   topic := "circuit complexity"
   sources := [
     { paper := ZhouLi2026,
       theorem := "Lemma C.1 (Depth-2 Skip-Wire Elimination)",
       locator := "Appendix C, p. 19 (arXiv:2612.00239v3)" },
     { paper := PaturiSaks1994,
-      theorem := "Lemma 1",
-      locator := unverified }
+      theorem := "Lemmas 1–2 and the remark on Problem 1",
+      locator := "Information and Computation 112(2):257–272 (1994), §4, pp. 262–263" }
   ]
   theorems := [
-    Cslib.EdgeSlicing.D2.le_readers,
-    Cslib.EdgeSlicing.D2.inputWires_ge
+    Cslib.Circuits.Boolean.WeightedThreshold.D2.exists_slices_of_flip
   ]
   review := .recorded
   reviewNote := "Awaiting an independent non-author source check. Checked by the author against \
-    ZhouLi2026 Lemma C.1 only; the original PaturiSaks1994 Lemma 1 was not compared; not human \
-    review."
+    ZhouLi2026 Lemma C.1; the PaturiSaks1994 locator follows the outside review of PR #17838 \
+    and was not compared by the author; not human review."
   scope := "For a depth-two threshold circuit on N + 1 bits with arbitrary real bottom weights and \
     thresholds, arbitrary real skip wires from the inputs to the output and arbitrary real output \
-    weights (Cslib.EdgeSlicing.D2), whose output flips whenever one input bit flips (so it \
-    computes parity or its negation), proves N ≤ (20 · Nat.log 3 N + 8) · (2 · r_i) for every \
-    input i, where r_i is the number of bottom gates reading i with nonzero weight, and hence \
-    (N + 1) · N ≤ 2 · (20 · Nat.log 3 N + 8) · W_in for the number W_in of input wires into the \
-    bottom layer. The source states the reduction to edge slicing, r_i ≥ S(N) / 2; combined here \
-    with WangZhang2026 Theorem 1.1 (2) for S(N). Gates fire at ≥ threshold."
+    weights (WeightedThreshold.D2), whose output flips whenever one input bit flips (so it \
+    computes parity or its negation), constructs for every input i a family of 2 · r_i affine \
+    forms on Fin N → Bool that slices every edge of the cube (Cslib.BitString.EdgeSlicing.Slices), \
+    where r_i is the number of bottom gates reading i with nonzero weight; the source states this \
+    as r_i ≥ S(N) / 2. Gates fire at ≥ threshold. PaturiSaks1994 works with integer weights and \
+    layered circuits; the real-weight version with skip wires is the one of ZhouLi2026."
 
 register_result "depth-two-threshold-parity-wire-count" where
   title := "Depth-two threshold circuits for parity need (N + 1)N / (2(20⌊log₃ N⌋ + 8)) wires"
   topic := "circuit complexity"
   sources := [
     { paper := ZhouLi2026,
-      theorem := "Lemma C.1 combined with WangZhang2026 Theorem 1.1 (2)",
-      locator := "Appendix C, p. 19 (arXiv:2612.00239v3)" }
+      theorem := "Lemma C.1 (Depth-2 Skip-Wire Elimination)",
+      locator := "Appendix C, p. 19 (arXiv:2612.00239v3)" },
+    { paper := PaturiSaks1994,
+      theorem := "Lemmas 1–2 and the remark on Problem 1",
+      locator := "Information and Computation 112(2):257–272 (1994), §4, pp. 262–263" },
+    { paper := WangZhang2026,
+      theorem := "Theorem 1.1, inequality (2)",
+      locator := "§1.1, p. 2 (arXiv:2612.20555v1)" }
   ]
   theorems := [
     Cslib.Circuits.Boolean.WeightedThreshold.mul_le_wireCount_of_computes_parity_of_depth_le_two
   ]
   corollaries := [
-    Cslib.Circuits.Boolean.WeightedThreshold.parity_depth_two_wireCount_tight
+    Cslib.Circuits.Boolean.WeightedThreshold.D2.inputWires_ge,
+    Cslib.Circuits.Boolean.ImpagliazzoPaturiSaks.mul_le_wires_of_parity
   ]
   review := .recorded
   reviewNote := "Awaiting an independent non-author source check. No source states this bound \
-    with these constants; it is the one-line combination of the two cited results. Not human \
-    review."
+    with these constants; it combines the skip-wire elimination (ZhouLi2026 Lemma C.1, \
+    PaturiSaks1994 §4) with WangZhang2026 Theorem 1.1 (2). Not human review."
   scope := "Every c : Circuit WeightedThreshold.signature (N + 1) 1 with c.depth ≤ 2 computing \
-    parity (N + 1) has (N + 1) · N ≤ 2 · (20 · Nat.log 3 N + 8) · c.wireCount. Together with \
-    the existing Paturi–Saks construction exists_goldenRatio_parity_circuit at depth two \
-    (wireCount ≤ 132 (N + 1)²), parity_depth_two_wireCount_tight shows that the minimal wire \
-    count of depth-two threshold circuits for parity is n² up to a logarithmic factor. This \
-    strengthens le_of_computes_parity_of_depth_le_two (n ≤ 6K² for n · K wires, about n^(3/2) \
-    wires)."
+    parity (N + 1) has (N + 1) · N ≤ 2 · (20 · Nat.log 3 N + 8) · c.wireCount; the same bound \
+    holds for the input wires of a WeightedThreshold.D2 circuit whose output flips with every \
+    input bit (D2.inputWires_ge) and for a gate of level at most two of a leveled circuit \
+    (ImpagliazzoPaturiSaks.mul_le_wires_of_parity). This strengthens \
+    le_of_computes_parity_of_depth_le_two (n ≤ 6K² for n · K wires, about n^(3/2) wires); the \
+    existing construction exists_goldenRatio_parity_circuit at depth two uses O(n²) wires, so \
+    the bound is tight up to the logarithmic factor."
