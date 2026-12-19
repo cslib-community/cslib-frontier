@@ -313,7 +313,7 @@ private theorem bmStepCost_sum_le {p M : ℕ} [Fact p.Prime] {s : ℕ → ZMod p
       omega
     · have hNlt : N < 2 * d := by
         by_contra hge
-        exact hΔ (bmRun_map_range_connDisc_eq_zero hs0 hN_lt (by omega))
+        exact hΔ (bmRun_map_range_connDisc_eq_zero hs0 hN_lt.le (by omega))
       simp only [hΔ, ↓reduceIte, hNlt]
       by_cases hjump : 2 * (bmRun (bmSeq M s) N).len ≤ N
       · simp only [hjump, ↓reduceIte]

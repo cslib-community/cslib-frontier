@@ -46,7 +46,7 @@ public section
 namespace Cslib.Algorithms.WordRAM.SparseLinearAlgebra.Internal
 
 open Cslib.WordRAM Matrix Polynomial
-open Cslib.LinearRecurringSeq (revPoly revPoly_coeff revPoly_zero revPoly_monic revPoly_succ)
+open Cslib.LinearRecurringSeq (revPoly revPoly_coeff revPoly_monic revPoly_succ)
 open Cslib.Algorithms.WordRAM.SparseLinearAlgebra
 
 /-! ## 1. Reversed polynomial copy (`revCopyCode`) -/
@@ -631,7 +631,7 @@ theorem hornerRevCode_exec {w : ℕ} (S : SparseModPSystem) [Fact S.modulus.Prim
   wram_loop_count P limit (K + 1) cost (13 * CSR.m S.dim S.rows + 21 * S.dim + 25)
   · refine ⟨fun i => ?_, Modifies.mono Finset.subset_union_left hmod0⟩
     rw [hcop i.val i.isLt, hv₀ i]
-    simp [revPoly_zero, hC0]
+    simp [hC0]
   · intro j hj_lt r m hj ⟨hj_lo, hv_out, hzm⟩
     have hj_le_K : j ≤ K := by omega
     have hcsr_z : HoldsCSR S m := holdsCSR_frame hcsr hF_csr hzm
