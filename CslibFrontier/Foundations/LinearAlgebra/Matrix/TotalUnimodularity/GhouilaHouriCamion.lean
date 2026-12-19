@@ -310,11 +310,11 @@ private theorem gomory_camion_det_two :
         exact (abs_eq (by norm_num)).mp (by simpa [h] using habs_det)
 
 private theorem gomory_camion_adjugate_pm {k : ℕ} (M : Matrix (Fin k) (Fin k) ℤ)
-    (hk2 : 2 ≤ k) (hdet2 : M.det = 2 ∨ M.det = -2)
+    (hdet2 : M.det = 2 ∨ M.det = -2)
     (hproper : ∀ (t : ℕ), t < k → ∀ (r c : Fin t → Fin k),
       Function.Injective r → Function.Injective c → IsTriSign (M.submatrix r c).det)
     (i₀ j₀ : Fin k) : M.adjugate i₀ j₀ = 1 ∨ M.adjugate i₀ j₀ = -1 := by
-  obtain ⟨k', rfl⟩ : ∃ k', k = k' + 1 := ⟨k - 1, by omega⟩
+  obtain ⟨k', rfl⟩ : ∃ k', k = k' + 1 := ⟨k - 1, (Nat.sub_add_cancel (Fin.pos i₀)).symm⟩
   have hadj_tri : ∀ i j, IsTriSign (M.adjugate i j) :=
     adjugate_entry_triSign M (hproper k' (Nat.lt_succ_self k'))
   by_cases h0 : M.adjugate i₀ j₀ = 0
@@ -389,7 +389,7 @@ theorem gomory_camion_minimal_nonTU_structure {k : ℕ} (M : Matrix (Fin k) (Fin
     ¬ ((4 : ℤ) ∣ ∑ i : Fin k, ∑ j : Fin k, M i j) := by
   obtain ⟨hk2, hdet2⟩ := gomory_camion_det_two k M hent hdet hproper
   have hadj_pm : ∀ i j, M.adjugate i j = 1 ∨ M.adjugate i j = -1 :=
-    gomory_camion_adjugate_pm M hk2 hdet2 hproper
+    gomory_camion_adjugate_pm M hdet2 hproper
   have hex_ne (x : Fin k) : ∃ y : Fin k, y ≠ x :=
     ⟨if x.val = 0 then ⟨1, by omega⟩ else ⟨0, by omega⟩, fun h => by
       have hv := congrArg Fin.val h

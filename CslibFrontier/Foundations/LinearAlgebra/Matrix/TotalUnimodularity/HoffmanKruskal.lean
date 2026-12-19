@@ -114,54 +114,6 @@ private theorem exists_nonsing_tight_submatrix {κ : Type*} {n : ℕ}
   rw [h0, abs_zero, abs_eq_zero] at habs
   exact habs
 
-private theorem isVertex_of_midpoint_extreme {κ : Type*} [Fintype κ] {n : ℕ}
-    {M : Matrix κ (Fin n) ℚ} {b : κ → ℚ} {x : Fin n → ℚ}
-    (hx : M.mulVec x ≤ b)
-    (hext : ∀ y z : Fin n → ℚ, M.mulVec y ≤ b → M.mulVec z ≤ b →
-      (∀ j : Fin n, x j = (1 / 2 : ℚ) * (y j + z j)) → y = x ∧ z = x) :
-    _root_.Matrix.IsVertex M b x := by
-  classical
-  rw [_root_.Matrix.isVertex_iff]
-  refine ⟨hx, fun d hd_ker => ?_⟩
-  by_contra hd_ne
-  let slack : Finset κ := Finset.univ \ _root_.Matrix.tightRows M b x
-  let ε : ℚ :=
-    if hS : slack.Nonempty then
-      slack.inf' hS fun i => (b i - M.mulVec x i) / (|M.mulVec d i| + 1)
-    else 1
-  have hε_pos : 0 < ε := by
-    dsimp only [ε]
-    split_ifs with hS
-    · refine (Finset.lt_inf'_iff hS).mpr fun i hi => ?_
-      have hne : M.mulVec x i ≠ b i := fun h =>
-        (Finset.mem_sdiff.mp hi).2 (_root_.Matrix.mem_tightRows.mpr h)
-      exact div_pos (sub_pos.mpr (lt_of_le_of_ne (hx i) hne))
-        (by linarith [abs_nonneg (M.mulVec d i)])
-    · exact one_pos
-  have hbound (i : κ) : ε * |M.mulVec d i| ≤ b i - M.mulVec x i := by
-    by_cases hiT : i ∈ _root_.Matrix.tightRows M b x
-    · simp [hd_ker i hiT, _root_.Matrix.mem_tightRows.mp hiT]
-    · have hiS : i ∈ slack := Finset.mem_sdiff.mpr ⟨Finset.mem_univ i, hiT⟩
-      have hε_le : ε ≤ (b i - M.mulVec x i) / (|M.mulVec d i| + 1) :=
-        (dite_eq_left (⟨i, hiS⟩ : slack.Nonempty)).trans_le (Finset.inf'_le _ hiS)
-      have hden : 0 < |M.mulVec d i| + 1 := by linarith [abs_nonneg (M.mulVec d i)]
-      linarith [(le_div_iff₀ hden).mp hε_le, hε_pos]
-  have hy : M.mulVec (x + ε • d) ≤ b := fun i => by
-    rw [Matrix.mulVec_add, Matrix.mulVec_smul, Pi.add_apply, Pi.smul_apply, smul_eq_mul]
-    linarith [hbound i, mul_le_mul_of_nonneg_left (le_abs_self (M.mulVec d i)) hε_pos.le]
-  have hz : M.mulVec (x - ε • d) ≤ b := fun i => by
-    rw [Matrix.mulVec_sub, Matrix.mulVec_smul, Pi.sub_apply, Pi.smul_apply, smul_eq_mul]
-    linarith [hbound i, mul_le_mul_of_nonneg_left (neg_le_abs (M.mulVec d i)) hε_pos.le]
-  have hmid : ∀ j, x j = (1 / 2 : ℚ) * ((x + ε • d) j + (x - ε • d) j) := fun j => by
-    simp only [Pi.add_apply, Pi.sub_apply, Pi.smul_apply, smul_eq_mul]
-    ring
-  have hyx := (hext _ _ hy hz hmid).1
-  apply hd_ne
-  funext j
-  have hcj := congrFun hyx j
-  simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul] at hcj
-  exact (mul_eq_zero.mp (by linarith : ε * d j = 0)).resolve_left hε_pos.ne'
-
 private theorem isVertex_integral_of_tu {κ : Type*} [Fintype κ] {n : ℕ}
     {M : Matrix κ (Fin n) ℤ} (hM : _root_.Matrix.IsTotallyUnimodular M)
     {rhs : κ → ℤ} {x : Fin n → ℚ}
@@ -191,57 +143,6 @@ private theorem isVertex_integral_of_tu {κ : Type*} [Fintype κ] {n : ℕ}
       push_cast
       ring
     _ = ((B.det * B.cramer (rhs ∘ r) j : ℤ) : ℚ) := by rw [← hj, Int.cast_mul]
-
-private theorem exists_isVertex_of_bounded {κ : Type*} [Fintype κ] {n : ℕ}
-    (M : Matrix κ (Fin n) ℚ) (b : κ → ℚ) (u : Fin n → ℚ)
-    (hbd : ∀ y : Fin n → ℚ, M.mulVec y ≤ b → ∀ j : Fin n, y j ≤ u j)
-    {x : Fin n → ℚ} (hx : M.mulVec x ≤ b) :
-    ∃ x' : Fin n → ℚ, _root_.Matrix.IsVertex M b x' := by
-  classical
-  by_cases hv : _root_.Matrix.IsVertex M b x
-  · exact ⟨x, hv⟩
-  have hker : ∃ d : Fin n → ℚ, d ≠ 0 ∧ ∀ i ∈ _root_.Matrix.tightRows M b x, M.mulVec d i = 0 := by
-    rw [_root_.Matrix.isVertex_iff] at hv
-    push Not at hv
-    obtain ⟨d, hd_ker, hd_ne⟩ := hv hx
-    exact ⟨d, hd_ne, hd_ker⟩
-  obtain ⟨d₀, hd₀_ne, hd₀_ker⟩ := hker
-  obtain ⟨j₀, hj₀⟩ := Function.ne_iff.mp hd₀_ne
-  obtain ⟨d, hd_ker, hdj₀⟩ :
-      ∃ d : Fin n → ℚ, (∀ i ∈ _root_.Matrix.tightRows M b x, M.mulVec d i = 0) ∧ 0 < d j₀ := by
-    rcases lt_or_gt_of_ne hj₀ with hneg | hpos
-    · exact ⟨-d₀, fun i hi => by simp [Matrix.mulVec_neg, hd₀_ker i hi], neg_pos.mpr hneg⟩
-    · exact ⟨d₀, hd₀_ker, hpos⟩
-  have hex_pos : ∃ c : κ, 0 < M.mulVec d c := by
-    by_contra hall_le
-    push Not at hall_le
-    let t_big : ℚ := (u j₀ - x j₀ + 1) / d j₀
-    have ht_pos : 0 < t_big := div_pos (by linarith [hbd x hx j₀]) hdj₀
-    have hfeas : M.mulVec (x + t_big • d) ≤ b := fun i => by
-      rw [Matrix.mulVec_add, Matrix.mulVec_smul, Pi.add_apply, Pi.smul_apply, smul_eq_mul]
-      linarith [hx i, mul_nonpos_of_nonneg_of_nonpos ht_pos.le (hall_le i)]
-    have hub := hbd (x + t_big • d) hfeas j₀
-    simp only [t_big, Pi.add_apply, Pi.smul_apply, smul_eq_mul, div_mul_cancel₀ _ hdj₀.ne'] at hub
-    linarith
-  obtain ⟨c, hc⟩ := hex_pos
-  obtain ⟨t, c', hc', hx₁, htight⟩ := _root_.Matrix.exists_tight_add_smul hx hc
-  have hT_sub : _root_.Matrix.tightRows M b x ⊆ _root_.Matrix.tightRows M b (x + t • d) := by
-    intro i hi
-    rw [_root_.Matrix.mem_tightRows] at hi ⊢
-    simp [Matrix.mulVec_add, Matrix.mulVec_smul, hi, hd_ker i (_root_.Matrix.mem_tightRows.mpr hi)]
-  have hc'_not : c' ∉ _root_.Matrix.tightRows M b x := fun h => hc'.ne' (hd_ker c' h)
-  have hcard_lt :
-      Fintype.card κ - (_root_.Matrix.tightRows M b (x + t • d)).card <
-        Fintype.card κ - (_root_.Matrix.tightRows M b x).card := by
-    have hlt : (_root_.Matrix.tightRows M b x).card <
-        (_root_.Matrix.tightRows M b (x + t • d)).card :=
-      Finset.card_lt_card ⟨hT_sub, fun hsub =>
-        hc'_not (hsub (_root_.Matrix.mem_tightRows.mpr htight))⟩
-    have hle : (_root_.Matrix.tightRows M b (x + t • d)).card ≤ Fintype.card κ :=
-      Finset.card_le_univ _
-    omega
-  exact exists_isVertex_of_bounded M b u hbd hx₁
-termination_by Fintype.card κ - (_root_.Matrix.tightRows M b x).card
 
 private abbrev BoxRowIdx (m n : ℕ) : Type := (Fin m ⊕ Fin m) ⊕ (Fin n ⊕ Fin n)
 
@@ -422,9 +323,10 @@ theorem hoffman_kruskal_integral_polyhedra_iff {m n : ℕ} (A : Matrix (Fin m) (
       ∀ (l u : Fin n → ℤ) (c d : Fin m → ℤ) (x : Fin n → ℚ),
         IsBoxPolyhedronExtremePt A l u c d x → IsIntegralVec x := by
     intro hTU l u c d x hext
-    have hv := isVertex_of_midpoint_extreme ((boxSys_le_iff A l u c d x).mpr hext.1)
-      fun y z hy hz hmid => hext.2 y z ((boxSys_le_iff A l u c d y).mp hy)
-        ((boxSys_le_iff A l u c d z).mp hz) hmid
+    have hv := Cslib.ForMathlib.Matrix.isVertex_of_midpoint_extreme
+      ((boxSys_le_iff A l u c d x).mpr hext.1)
+      fun y z hy hz hmid => (hext.2 y z ((boxSys_le_iff A l u c d y).mp hy)
+        ((boxSys_le_iff A l u c d z).mp hz) fun j => (congrFun hmid j).symm).1
     exact isVertex_integral_of_tu (boxSysMat_tu hTU) hv
   have hstd_of_box :
       (∀ (l u : Fin n → ℤ) (c d : Fin m → ℤ) (x : Fin n → ℚ),
@@ -441,10 +343,11 @@ theorem hoffman_kruskal_integral_polyhedra_iff {m n : ℕ} (A : Matrix (Fin m) (
   refine ⟨⟨fun hTU => hstd_of_box (hbox_fwd hTU), std_poly_extreme_to_tu A⟩,
     ⟨hbox_fwd, fun hbox => std_poly_extreme_to_tu A (hstd_of_box hbox)⟩, ?_⟩
   intro hTU l u c d ⟨x₀, hx₀⟩
-  obtain ⟨x_ext, hv⟩ := exists_isVertex_of_bounded
-    ((boxSysMat A).map (Int.cast : ℤ → ℚ)) (fun i => (boxSysRhs l u c d i : ℚ))
-    (fun j => (u j : ℚ))
-    (fun y hy j => (((boxSys_le_iff A l u c d y).mp hy).1 j).2)
+  obtain ⟨x_ext, hv⟩ := Cslib.ForMathlib.Matrix.exists_isVertex_of_mulVec_eq_zero
+    (A := (boxSysMat A).map (Int.cast : ℤ → ℚ)) (b := fun i => (boxSysRhs l u c d i : ℚ))
+    (fun v hv => funext fun j => by
+      simpa [boxSysMat, Matrix.mulVec, dotProduct, Matrix.one_apply] using
+        congrFun hv (.inr (.inl j)))
     ((boxSys_le_iff A l u c d x₀).mpr hx₀)
   choose z hz using isVertex_integral_of_tu (boxSysMat_tu hTU) hv
   refine ⟨z, ?_⟩

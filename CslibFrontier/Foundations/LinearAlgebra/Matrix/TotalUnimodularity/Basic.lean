@@ -226,24 +226,24 @@ instance instDecidableIsTotallyUnimodular {m n : ℕ} (A : Matrix (Fin m) (Fin n
     else if j = j₀ then -p * A i j₀
     else A i j - p * A i j₀ * A i₀ j
 
-@[local simp, local grind =]
+@[local simp]
 private theorem tuPivot_self {m n : ℕ} (A : Matrix (Fin m) (Fin n) ℤ) (i₀ : Fin m) (j₀ : Fin n) :
     tuPivot A i₀ j₀ i₀ j₀ = A i₀ j₀ := by
   simp only [tuPivot, and_self, ↓reduceIte]
 
-@[local simp, local grind =]
+@[local simp]
 private theorem tuPivot_row_ne {m n : ℕ} (A : Matrix (Fin m) (Fin n) ℤ)
     (i₀ : Fin m) (j₀ : Fin n) {j : Fin n} (hj : j ≠ j₀) :
     tuPivot A i₀ j₀ i₀ j = A i₀ j₀ * A i₀ j := by
   simp only [tuPivot, hj, and_false, ↓reduceIte]
 
-@[local simp, local grind =]
+@[local simp]
 private theorem tuPivot_col_ne {m n : ℕ} (A : Matrix (Fin m) (Fin n) ℤ)
     (i₀ : Fin m) (j₀ : Fin n) {i : Fin m} (hi : i ≠ i₀) :
     tuPivot A i₀ j₀ i j₀ = -A i₀ j₀ * A i j₀ := by
   simp only [tuPivot, hi, false_and, ↓reduceIte]
 
-@[local simp, local grind =]
+@[local simp]
 private theorem tuPivot_ne_ne {m n : ℕ} (A : Matrix (Fin m) (Fin n) ℤ)
     (i₀ : Fin m) (j₀ : Fin n) {i : Fin m} {j : Fin n} (hi : i ≠ i₀) (hj : j ≠ j₀) :
     tuPivot A i₀ j₀ i j = A i j - A i₀ j₀ * A i j₀ * A i₀ j := by
@@ -413,24 +413,21 @@ private theorem isTotallyUnimodular_tuPivot_of_tu {m n : ℕ} (A : Matrix (Fin m
     | zero => exact Fin.elim0 b
     | succ k' =>
       let sr : Fin (k' + 1) → ℤ := fun x => if c x = j₀ then -1 else 1
-      let sc : Fin (k' + 1) → ℤ := fun y => if r y = i₀ then -1 else 1
       have hAT_tu : IsTotallyUnimodular A.transpose :=
         (isTotallyUnimodular_iff_mathlib_priv _).mpr
           ((isTotallyUnimodular_iff_mathlib_priv A).mp hTU).transpose
       have hsub_tr : B.transpose.submatrix c r =
-          Matrix.of fun x y => sr x * (tuPivot A.transpose j₀ i₀).submatrix c r x y * sc y := by
+          Matrix.of fun x y => sr x * (tuPivot A.transpose j₀ i₀).submatrix c r x y * 1 := by
         ext x y
-        by_cases hj : c x = j₀ <;> by_cases hi : r y = i₀ <;>
-          simp [B, sr, sc, hi, hj, Matrix.transpose_apply]
+        by_cases hj : c x = j₀ <;>
+          simp [B, sr, hri y, hj, Matrix.transpose_apply]
         ring
       rw [← Matrix.det_transpose, Matrix.transpose_submatrix, hsub_tr]
       exact isTriSign_det_scale
         (fun x => by
           dsimp only [sr]
           split_ifs <;> grind)
-        (fun y => by
-          dsimp only [sc]
-          split_ifs <;> grind)
+        (fun _ => Or.inr (Or.inr rfl))
         (tuPivot_row_only_minor A.transpose j₀ i₀ hp hAT_tu hc hr b hb hri)
   · push Not at hri hcj
     have hp_abs : |A i₀ j₀| = 1 := by rcases hp with h | h <;> simp [h]
