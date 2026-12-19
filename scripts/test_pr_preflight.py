@@ -1084,6 +1084,78 @@ class ConsolidatedPreflightFeatureTests(TempRepoTestCase):
         self.assertEqual(len(payload["highlights"]["standalone_proofs_over_100"]), 1)
         self.assertEqual(len(payload["highlights"]["private_split_chains_over_100"]), 1)
 
+    def test_proof_lengths_preserves_secondary_notices_with_mid_and_untracked(self) -> None:
+        combined_stdout = (
+            "### Compression-pass target (> 100 lines, advisory)\n\n"
+            "1 added or lengthened proofs over 100 lines.\n\n"
+            "- 102 lines: `Cslib.Demo.crossed100` (CslibFrontier/Demo.lean:15) "
+            "[file proof lines: 99 -> 102, +3]\n\n"
+            "### Long-proof notice (advisory)\n\n"
+            "1 added or lengthened proofs over 60 lines.\n\n"
+            "- 75 lines: `Cslib.Demo.midThm` (CslibFrontier/Demo.lean:140)\n\n"
+            "### Long unnamed example proofs (advisory)\n\n"
+            "1 added or lengthened unnamed `example` proof(s) over 60 lines.\n\n"
+            "- 68 lines: `example` (CslibFrontier/Demo.lean:240)\n\n"
+            "### Semicolon-packing notice (advisory)\n\n"
+            "1 added or modified proof(s) use sequential `;`-packing.\n\n"
+            "- 48 lines (~72 unpacked, packed `;`: 24; crosses >60): "
+            "`Cslib.Demo.packedThm` (CslibFrontier/Demo.lean:320)\n\n"
+            "### Per-file proof-body summary (advisory)\n\n"
+            "Net proof-body lines across 1 changed file(s): 0 -> 210 (+210); "
+            "1 file(s) adding > 150 lines.\n\n"
+            "| File | Proof lines (before -> after) | Delta |\n"
+            "|---|---|---|\n"
+            "| `CslibFrontier/Demo.lean` | 0 -> 210 | +210 |\n"
+        )
+        spec = pf.RepoCheckSpec(
+            name="proof-lengths",
+            cmd=(sys.executable, "-c", f"print({combined_stdout!r})"),
+            advisory=True,
+            extra_advisories=("Untracked Lean file(s) ignored; run `git add -N`.",),
+        )
+        res = pf._run_repo_check(ROOT, spec)
+        self.assertEqual(res.status, "WARN")
+        for expected in (
+            "1 standalone >100L",
+            "1 proof(s) 61-100L",
+            "1 semicolon-packed proof(s)",
+            "1 long unnamed example(s)",
+            "per-file proof-body summary",
+            "untracked Lean file(s) ignored",
+        ):
+            self.assertIn(expected, res.summary)
+        joined = "\n".join(res.details)
+        for marker in (
+            "[>100L standalone]",
+            "[61-100L]",
+            "[semicolon-packing]",
+            "[long-example]",
+            "[per-file summary]",
+            "git add -N",
+        ):
+            self.assertIn(marker, joined)
+
+        # Also verify secondary notices survive when Long-proof notice is 0 and untracked exists.
+        zero_plus_semi = (
+            "### Long-proof notice (advisory)\n\n"
+            "0 added or lengthened proofs over 60 lines.\n\n"
+            "### Semicolon-packing notice (advisory)\n\n"
+            "- 45 lines (~70 unpacked, packed `;`: 25; crosses >60): "
+            "`Cslib.Demo.onlyPacked` (CslibFrontier/Demo.lean:10)\n"
+        )
+        spec2 = pf.RepoCheckSpec(
+            name="proof-lengths",
+            cmd=(sys.executable, "-c", f"print({zero_plus_semi!r})"),
+            advisory=True,
+            extra_advisories=("Untracked Lean file(s) ignored; run `git add -N`.",),
+        )
+        res2 = pf._run_repo_check(ROOT, spec2)
+        self.assertEqual(res2.status, "WARN")
+        self.assertIn("1 semicolon-packed proof(s)", res2.summary)
+        self.assertIn("untracked Lean file(s) ignored", res2.summary)
+        self.assertTrue(any("[semicolon-packing]" in d for d in res2.details))
+        self.assertTrue(any("git add -N" in d for d in res2.details))
+
     def test_entries_split_advisory_and_strict_mode(self) -> None:
         self._git("checkout", "-b", "feat/mixed-entries")
         self._write(
@@ -1137,33 +1209,73 @@ class ConsolidatedPreflightFeatureTests(TempRepoTestCase):
         self._git("checkout", "-b", "feat/pr-names")
         self._write(
             "scripts/check_pr_names.py",
-            "#!/usr/bin/env python3\nimport sys\n"
-            "assert '--strict' in sys.argv and '--file' in sys.argv\n"
-            "print('All 1 backticked names are declared.')\n",
+            "#!/usr/bin/env python3\nimport sys\nfrom pathlib import Path\n"
+            "assert '--strict' not in sys.argv and '--file' in sys.argv\n"
+            "body = Path(sys.argv[sys.argv.index('--file') + 1]).read_text()\n"
+            "if 'bogus_thm' in body:\n"
+            "    print('### PR description names (advisory)\\n\\n"
+            "Checked 2 backticked names against `abc`; 1 is not declared there:\\n\\n"
+            "- `bogus_thm`: not found in any source file\\n')\n"
+            "elif 'removed_thm' in body:\n"
+            "    print('### PR description names (advisory)\\n\\n"
+            "Checked 1 backticked names against `abc`; 1 is not declared there:\\n\\n"
+            "- `removed_thm`: declared at the base `abc`, not at the head "
+            "(removed or renamed here)\\n')\n"
+            "else:\n"
+            "    print('### PR description names (advisory)\\n\\n"
+            "All 1 backticked names in the description are declared at `abc`.\\n')\n",
         )
         self._write("notes.md", "Mentions `demo`.\n")
         self._commit("chore: stub check_pr_names")
 
-        proc = subprocess.run(
+        # 1. Without `.lake/packages`, pr-names skips cleanly (fast, no false FAIL).
+        proc_skip = subprocess.run(
             [
-                sys.executable,
-                "-B",
-                str(SCRIPT),
-                "--root",
-                str(self.repo),
-                "--base",
-                "main",
-                "--body-file",
-                "-",
-                "--json",
+                sys.executable, "-B", str(SCRIPT),
+                "--root", str(self.repo), "--base", "main", "--body-file", "-", "--json",
             ],
-            input="Updates `notes.md`.\n",
-            capture_output=True,
-            text=True,
+            input="Updates `notes.md` and mentions `bogus_thm`.\n",
+            capture_output=True, text=True,
         )
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        checks = self._check_map(json.loads(proc.stdout))
-        self.assertEqual(checks["pr-names"]["status"], "PASS")
+        self.assertEqual(proc_skip.returncode, 0, proc_skip.stdout + proc_skip.stderr)
+        skip_check = self._check_map(json.loads(proc_skip.stdout))["pr-names"]
+        self.assertEqual(skip_check["status"], "SKIP")
+        self.assertIn(".lake/packages", skip_check["summary"])
+
+        # 2. With `.lake/packages`, runs as advisory check: PASS on clean & removed-only,
+        #    WARN in default mode on unexplained names, FAIL under --strict.
+        (self.repo / ".lake/packages").mkdir(parents=True)
+        for text, expected_status in (
+            ("Updates `notes.md`.\n", "PASS"),
+            ("Removes `removed_thm` in `notes.md`.\n", "PASS"),
+        ):
+            proc = subprocess.run(
+                [
+                    sys.executable, "-B", str(SCRIPT),
+                    "--root", str(self.repo), "--base", "main", "--body-file", "-", "--json",
+                ],
+                input=text, capture_output=True, text=True,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            self.assertEqual(
+                self._check_map(json.loads(proc.stdout))["pr-names"]["status"],
+                expected_status,
+            )
+
+        body_bad = self._write("../bad_names.md", "Mentions `bogus_thm` in `notes.md`.\n")
+        for extra_flags, exp_rc, exp_passed in (([], 0, True), (["--strict"], 1, False)):
+            proc_bad = subprocess.run(
+                [
+                    sys.executable, "-B", str(SCRIPT),
+                    "--root", str(self.repo), "--base", "main",
+                    "--body-file", str(body_bad), "--json", *extra_flags,
+                ],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(proc_bad.returncode, exp_rc, proc_bad.stdout + proc_bad.stderr)
+            payload_bad = json.loads(proc_bad.stdout)
+            self.assertEqual(payload_bad["passed"], exp_passed)
+            self.assertEqual(self._check_map(payload_bad)["pr-names"]["status"], "WARN")
 
     def test_with_lean_freshness_gating_and_skip_classification(self) -> None:
         self._git("checkout", "-b", "feat/with-lean")
@@ -1242,8 +1354,9 @@ class ConsolidatedPreflightFeatureTests(TempRepoTestCase):
         ):
             self.assertIsNone(specs_fresh[fl_name].skip_reason, fl_name)
 
-        # 4. Untracked Lean file without fresh .olean triggers freshness skip.
-        self._write("CslibFrontier/Untracked.lean", "module\n")
+        # 4. Untracked Lean file without fresh .olean (or with stale .olean.server sidecar)
+        #    triggers freshness skip.
+        untracked_lean = self._write("CslibFrontier/Untracked.lean", "module\n")
         snap_untracked = pf.collect_diff_snapshot(self.repo, "main")
         specs_untracked = {
             s.name: s for s in pf.plan_repo_checks(self.repo, snap_untracked, with_lean=True)
@@ -1251,13 +1364,47 @@ class ConsolidatedPreflightFeatureTests(TempRepoTestCase):
         self.assertIn("untracked", specs_untracked["parallel-defs"].skip_reason or "")
         self.assertTrue(specs_untracked["proof-lengths"].extra_advisories)
 
-        # 5. Advisory script reporting `skipped:` is classified as SKIP, not PASS.
+        u_olean = self.repo / ".lake/build/lib/lean/CslibFrontier/Untracked.olean"
+        u_server = Path(f"{u_olean}.server")
+        u_private = Path(f"{u_olean}.private")
+        u_olean.write_bytes(b"ok")
+        u_server.write_bytes(b"stale")
+        u_private.write_bytes(b"ok")
+        u_fresh = untracked_lean.stat().st_mtime + 10
+        u_old = untracked_lean.stat().st_mtime - 60
+        os.utime(u_olean, (u_fresh, u_fresh))
+        os.utime(u_server, (u_old, u_old))
+        os.utime(u_private, (u_fresh, u_fresh))
+        specs_sidecar = {
+            s.name: s for s in pf.plan_repo_checks(self.repo, snap_untracked, with_lean=True)
+        }
+        self.assertIn("untracked", specs_sidecar["parallel-defs"].skip_reason or "")
+        os.utime(u_server, (u_fresh, u_fresh))
+        specs_sidecar_ok = {
+            s.name: s for s in pf.plan_repo_checks(self.repo, snap_untracked, with_lean=True)
+        }
+        self.assertIsNone(specs_sidecar_ok["parallel-defs"].skip_reason)
+
+        # 5. Anchored skip detection distinguishes real skip banners from stray `skipped:` text,
+        #    and disclaimer adjusts when with_lean=True.
         skip_spec = pf.RepoCheckSpec(
             name="parallel-theorems",
             cmd=(sys.executable, "-c", "print('Duplicate-statement notice skipped: stale.')"),
             advisory=True,
         )
         self.assertEqual(pf._run_repo_check(ROOT, skip_spec).status, "SKIP")
+        finding_with_word = pf.RepoCheckSpec(
+            name="frontier-lint-tactics",
+            cmd=(sys.executable, "-c", "print('### Finding\\n- note: skipped: 1 line')"),
+            advisory=True,
+        )
+        self.assertEqual(pf._run_repo_check(ROOT, finding_with_word).status, "WARN")
+        md_lean = pf.render_markdown(snap, [], 0.1, with_lean=True)
+        self.assertIn("freshness-gated compiled checks", md_lean)
+        js_lean = pf.render_json_payload(snap, [], 0.1, with_lean=True)
+        self.assertEqual(js_lean["disclaimer"], pf.PREFLIGHT_WITH_LEAN_DISCLAIMER)
+        js_src = pf.render_json_payload(snap, [], 0.1, with_lean=False)
+        self.assertEqual(js_src["disclaimer"], pf.PREFLIGHT_DISCLAIMER)
 
     def test_module_opacity_policy_faithful_and_diff_scoped(self) -> None:
         # Base file already has a pre-existing opaque def.
@@ -1353,6 +1500,94 @@ class ConsolidatedPreflightFeatureTests(TempRepoTestCase):
             self.assertIn(bad_name, joined, f"missed expected finding {bad_name}")
         # Neutral policy wording (no blanket @[expose] nudge).
         self.assertIn("policy/build-and-files.md", joined)
+
+    def test_module_opacity_edge_cases_and_no_crash(self) -> None:
+        # 1. Unterminated comment/string never crashes scan_module_opacity or check_module_opacity.
+        broken = "module\n/- unclosed comment\n"
+        broken_findings = pf.scan_module_opacity(broken, "CslibFrontier/Broken.lean")
+        self.assertEqual(len(broken_findings), 1)
+        self.assertIn("unterminated comment or string", broken_findings[0])
+
+        self._git("checkout", "-b", "feat/opacity-edges")
+        self._write("CslibFrontier/Broken.lean", broken)
+        self._write(
+            "CslibFrontier/Edges.lean",
+            "module\n"
+            "public section\n"
+            "namespace Cslib.Edges\n"
+            # Type ascriptions in return type & parenthesized terms in hypothesis must not
+            # shadow defs as local binders.
+            "def mkConst (a : Nat) : Nat := a\n"
+            "theorem mkConst_spec (a : Nat) : (mkConst a : Nat) = a := rfl\n"
+            "def stepVal (s : Nat) : Nat := s + 1\n"
+            "theorem stepVal_pos (s : Nat) (h : 0 < (stepVal s)) : 0 < stepVal s := h\n"
+            "def isGood (x : Nat) : Prop := x > 0\n"
+            "theorem not_isGood (x : Nat) (h : ¬ (isGood x)) : ¬ isGood x := h\n"
+            # Polymorphic def taking `(α : Type)` is NOT a Type-valued handle.
+            "def polyVal (α : Type) (x : α) : α := x\n"
+            "def polyUse (α : Type) (x : α) : α := polyVal α x\n"
+            "def polyArrow : (α : Type) → α → α := fun _ x => x\n"
+            "def polyArrowUse : (α : Type) → α → α := fun α x => polyArrow α x\n"
+            # True Type-valued family handle IS exempted when used by a public op.
+            "def HandleFam : Nat → Type := fun _ => Nat\n"
+            "def HandleFam.zero : HandleFam 0 := 0\n"
+            "theorem HandleFam.zero_eq : HandleFam.zero = 0 := rfl\n"
+            # Child-namespace theorem referencing parent-namespace def unqualified.
+            "def parentDef (n : Nat) : Nat := n\n"
+            "namespace Child\n"
+            "theorem parentDef_eq (n : Nat) : parentDef n = n := rfl\n"
+            "end Child\n"
+            # Parent-namespace theorem referencing child-namespace def via relative qualified name.
+            "namespace Claim\n"
+            "def outcome (n : Nat) : Bool := n == 0\n"
+            "end Claim\n"
+            "theorem outcome_zero : Claim.outcome 0 = true := rfl\n"
+            # Sibling-namespace theorem referencing sibling def via relative qualified name.
+            "namespace Proto\n"
+            "def grolmusz (n : Nat) : Nat := n\n"
+            "end Proto\n"
+            "namespace Grol\n"
+            "theorem run_grol : Proto.grolmusz 1 = 1 := rfl\n"
+            "end Grol\n"
+            # Dotted theorem name opens its own parent namespace.
+            "def Basis.bal0 (n : Nat) : Nat := n\n"
+            "theorem Basis.bal0_zero : bal0 0 = 0 := rfl\n"
+            # Indented `open ... in theorem` breaks out of previous declaration body.
+            "def openInDef (n : Nat) : Nat := n\n"
+            "theorem prevBody : True := trivial\n"
+            "  open Nat in theorem openInDef_eq (n : Nat) : openInDef n = n := rfl\n"
+            "end Cslib.Edges\n"
+            "end\n",
+        )
+        self._commit("feat: opacity parser edge cases")
+
+        rc, payload = self._run_cli("--check-module-opacity")
+        # Broken.lean fails conflict-and-forbidden-markers (exit 1) while module-opacity
+        # handles the unterminated comment cleanly as a WARN without crashing.
+        self.assertEqual(rc, 1, json.dumps(payload, indent=2))
+        cmap = self._check_map(payload)
+        self.assertEqual(cmap["conflict-and-forbidden-markers"]["status"], "FAIL")
+        op = cmap["module-opacity"]
+        self.assertEqual(op["status"], "WARN")
+        joined = "\n".join(op["details"])
+        self.assertIn("CslibFrontier/Broken.lean", joined)
+        self.assertIn("unterminated comment or string", joined)
+        # Polymorphic non-Type-valued defs MUST be flagged even though other defs mention them.
+        self.assertIn("`Cslib.Edges.polyVal`", joined)
+        self.assertIn("`Cslib.Edges.polyArrow`", joined)
+        # None of the valid public-API patterns may be falsely flagged.
+        for ok_name in (
+            "mkConst",
+            "stepVal",
+            "isGood",
+            "HandleFam",
+            "parentDef",
+            "outcome",
+            "grolmusz",
+            "bal0",
+            "openInDef",
+        ):
+            self.assertNotIn(ok_name, joined, f"unexpected false positive for {ok_name}")
 
 
 if __name__ == "__main__":

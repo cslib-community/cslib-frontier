@@ -16,8 +16,8 @@ Run BEFORE `git push` / `gh pr create` to verify:
    (catching mis-pushed branches immediately).
 2. `Quality pass:` (`Q1`–`Q5`) completeness on library PRs via `scripts/check_quality_pass.py`
    (covering uncommitted and untracked working-tree library files as well as committed diffs),
-   plus strict PR-body declaration name validation via `scripts/check_pr_names.py --strict` when
-   `--body-file` is passed.
+   plus advisory PR-body declaration name validation via `scripts/check_pr_names.py` when
+   `--body-file` is passed and `.lake/packages` is present (promoted to `FAIL` under `--strict`).
 3. Scope coherence & stacked-chain limits: flags unrelated top-level `CslibFrontier/` areas
    with no direct cross-area `CslibFrontier.<Area>` import from any changed file, prints a
    non-blocking note when a PR mixes `CslibFrontier/` library edits with
@@ -63,6 +63,7 @@ from collections import defaultdict, deque
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict, dataclass
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -102,6 +103,10 @@ REPO_CHECK_TIMEOUT_S = 120
 PREFLIGHT_DISCLAIMER = (
     "Source-only preflight complements (never replaces) `lake build`, `lake lint`, "
     "`scripts/check.sh`, and full CI."
+)
+PREFLIGHT_WITH_LEAN_DISCLAIMER = (
+    "Local preflight (including freshness-gated compiled checks) complements "
+    "(never replaces) `lake build`, `lake lint`, `scripts/check.sh`, and full CI."
 )
 
 # Generic conventional-commit scopes that do not name a specific directory or Lean module path.
@@ -239,11 +244,19 @@ _OPACITY_BODY_KW_RE = re.compile(
     r"^(?:example|syntax|macro_rules|macro|elab_rules|elab|run_cmd|run_elab|run_meta|"
     r"builtin_initialize|initialize|notation|infixl|infixr|infix|prefix|postfix)(?![\w'!?])"
 )
-_BINDER_GROUP_RE = re.compile(r"[\(\{⦃]\s*([A-Za-z_][\w'!?]*(?:\s+[A-Za-z_][\w'!?]*)*)\s*:")
-_QUANT_BINDER_RE = re.compile(
-    r"(?:∀|∃|forall|fun|λ)\s+([A-Za-z_][\w'!?]*(?:\s+[A-Za-z_][\w'!?]*)*)\s*(?::|,|=>|↦)"
+_DECL_HEAD_KW_RE = re.compile(
+    r"(?<![\w'!?])(?:class[ \t]+inductive|theorem|lemma|def|abbrev|instance|"
+    r"structure|class|inductive)(?![\w'!?])\s*"
 )
-_TYPE_RET_RE = re.compile(r":\s*(?:Type|Sort)\b")
+_DECL_IDENT_RE = re.compile(r"(?:[^ \t\n:(\[{⦃⟨«]|«[^»\n]*»)+(?:\.\{[^}]*\})?")
+_SIMPLE_BINDER_RE = re.compile(r"^(?:[A-Za-z_][\w'!?]*|«[^»\n]*»)$")
+_QUANT_KW_RE = re.compile(r"(?<![\w'!?])(?:∀|∃|forall|fun|λ)(?![\w'!?])")
+_TYPE_CODOMAIN_RE = re.compile(r"^(?:Type|Sort)(?![\w'!?])")
+_ADVISORY_SKIP_LINE_RE = re.compile(
+    r"(?mi)^(?:(?:repeated-proof-block|parallel-definition|duplicate-statement|"
+    r"tactic adoption and hygiene)\s+notice|unused private and pure-lemma imports)\s+skipped:"
+)
+_PR_NAMES_ALL_OK_RE = re.compile(r"(?m)^all \d+ backticked names\b.*declared\b")
 
 
 class PreflightError(Exception):
@@ -1390,18 +1403,157 @@ def _parse_opacity_attr_flags(body: str) -> tuple[bool, bool, bool]:
     return has_exp, has_no_exp, has_simps
 
 
-_UNANNOT_BINDER_RE = re.compile(
-    r"[\(\{⦃]\s*([A-Za-z_][\w'!?]*(?:\s+[A-Za-z_][\w'!?]*)*)\s*[\)\}⦄]"
-)
-_DECL_HEAD_NAME_RE = re.compile(
-    r"(?<![\w'!?])(?:theorem|lemma)\s+(?:[^ \t\n:(\[{⦃«]|«[^»\n]*»)+(?:\.\{[^}]*\})?"
-)
+def _strip_decl_head(sig: str) -> str:
+    """Strip the leading declaration keyword and optional declared name from `sig`."""
+    m = _DECL_HEAD_KW_RE.search(sig)
+    if not m:
+        return sig
+    rest = sig[m.end() :]
+    if rest and rest[0] not in ":([{⦃⟨":
+        nm = _DECL_IDENT_RE.match(rest)
+        if nm:
+            rest = rest[nm.end() :]
+    return rest
 
 
-def _split_sig_binders_and_types(sig: str) -> tuple[set[str], str]:
-    """Extract local binder names and return binder types + return type (without decl name)."""
-    head_m = _DECL_HEAD_NAME_RE.search(sig)
-    sig_body = sig[head_m.end() :] if head_m else sig
+def _parse_hdr_binders(hdr: str, *, stop_on_rel: bool = False) -> tuple[set[str], str]:
+    """Parse depth-0 binder groups before `:` so binder names are tracked without
+    corrupting nested parenthesized terms such as `(h : 0 < (step s))`."""
+    binders: set[str] = set()
+    kept_parts: list[str] = []
+    n, i = len(hdr), 0
+    while i < n:
+        ch = hdr[i]
+        if ch.isspace():
+            kept_parts.append(ch)
+            i += 1
+            continue
+        if ch in "({⦃[":
+            start, depth = i, 1
+            i += 1
+            while i < n and depth > 0:
+                c = hdr[i]
+                if c in "([{⟨⦃":
+                    depth += 1
+                elif c in ")]}⟩⦄":
+                    depth -= 1
+                i += 1
+            inner = hdr[start + 1 : i - 1] if depth == 0 else hdr[start + 1 :]
+            in_depth, cpos, eqpos, m_len, j = 0, -1, -1, len(inner), 0
+            while j < m_len:
+                c = inner[j]
+                if c in "([{⟨⦃":
+                    in_depth += 1
+                elif c in ")]}⟩⦄":
+                    in_depth = max(0, in_depth - 1)
+                elif in_depth == 0 and c == ":":
+                    if j + 1 < m_len and inner[j + 1] == "=":
+                        if eqpos < 0:
+                            eqpos = j
+                        break
+                    cpos = j
+                    break
+                j += 1
+            if cpos >= 0:
+                lhs_toks = inner[:cpos].split()
+                if lhs_toks and all(_SIMPLE_BINDER_RE.match(t) for t in lhs_toks):
+                    binders.update(t.strip("«»") for t in lhs_toks)
+                    kept_parts.append(" " + inner[cpos + 1 :] + " ")
+                else:
+                    kept_parts.append(" " + inner + " ")
+            elif eqpos >= 0 and ch != "[":
+                lhs_toks = inner[:eqpos].split()
+                if lhs_toks and all(_SIMPLE_BINDER_RE.match(t) for t in lhs_toks):
+                    binders.update(t.strip("«»") for t in lhs_toks)
+                    kept_parts.append(" " + inner[eqpos + 2 :] + " ")
+                else:
+                    kept_parts.append(" " + inner + " ")
+            elif ch != "[":
+                toks = inner.split()
+                if toks and all(_SIMPLE_BINDER_RE.match(t) for t in toks):
+                    binders.update(t.strip("«»") for t in toks)
+                else:
+                    kept_parts.append(" " + inner + " ")
+            else:
+                kept_parts.append(" " + inner + " ")
+            continue
+        start = i
+        while i < n and not hdr[i].isspace() and hdr[i] not in "({⦃[,:":
+            i += 1
+        if i == start:
+            if stop_on_rel:
+                kept_parts.append(hdr[start:])
+                break
+            kept_parts.append(hdr[i])
+            i += 1
+            continue
+        tok = hdr[start:i]
+        if tok == "extends":
+            kept_parts.append(hdr[start:])
+            break
+        if _SIMPLE_BINDER_RE.match(tok):
+            binders.add(tok.strip("«»"))
+        else:
+            if stop_on_rel:
+                kept_parts.append(hdr[start:])
+                break
+            kept_parts.append(tok)
+    return binders, "".join(kept_parts)
+
+
+def _extract_quant_binders(ret: str) -> set[str]:
+    """Extract binder names directly bound by quantifiers/lambdas in return type `ret`."""
+    binders: set[str] = set()
+    n = len(ret)
+    for m in _QUANT_KW_RE.finditer(ret):
+        i, depth, end = m.end(), 0, n
+        while i < n:
+            ch = ret[i]
+            if ch in "([{⟨⦃":
+                depth += 1
+            elif ch in ")]}⟩⦄":
+                if depth == 0:
+                    end = i
+                    break
+                depth -= 1
+            elif depth == 0:
+                if ch in (",", "↦"):
+                    end = i
+                    break
+                if ch == "=" and i + 1 < n and ret[i + 1] == ">":
+                    end = i
+                    break
+            i += 1
+        qb, _ = _parse_hdr_binders(ret[m.end() : end], stop_on_rel=True)
+        binders.update(qb)
+    return binders
+
+
+def _is_type_valued_return(ret: str) -> bool:
+    """Whether the final codomain of a declaration's return type is `Type ...` or `Sort ...`."""
+    if not ret.strip():
+        return False
+    depth, last_start, n, i = 0, 0, len(ret), 0
+    while i < n:
+        ch = ret[i]
+        if ch in "([{⟨⦃":
+            depth += 1
+        elif ch in ")]}⟩⦄":
+            depth = max(0, depth - 1)
+        elif depth == 0:
+            if ch in ("→", ","):
+                last_start = i + 1
+            elif ch == "-" and i + 1 < n and ret[i + 1] == ">":
+                last_start = i + 2
+                i += 1
+        i += 1
+    return bool(_TYPE_CODOMAIN_RE.match(ret[last_start:].lstrip()))
+
+
+def _split_sig_binders_and_types(sig: str) -> tuple[set[str], str, str]:
+    """Extract depth-0 binder names, searchable type text (without decl head/binder names),
+    and the explicit return type after the top-level `:` (empty if omitted)."""
+    sig_body = _strip_decl_head(sig)
     depth, colon_pos, n = 0, -1, len(sig_body)
     for i, ch in enumerate(sig_body):
         if ch in "([{⟨⦃":
@@ -1414,32 +1566,96 @@ def _split_sig_binders_and_types(sig: str) -> tuple[set[str], str]:
             colon_pos = i
             break
     hdr = sig_body[:colon_pos] if colon_pos >= 0 else sig_body
-    ret = sig_body[colon_pos + 1 :] if colon_pos >= 0 else sig_body
-    binders: set[str] = set()
-    for m in _BINDER_GROUP_RE.finditer(sig_body):
-        binders.update(m.group(1).split())
-    for m in _UNANNOT_BINDER_RE.finditer(hdr):
-        binders.update(m.group(1).split())
-    for m in _QUANT_BINDER_RE.finditer(ret):
-        binders.update(m.group(1).split())
-    # Strip binder-name prefixes (`(x y :` -> `(`) so binder *types* stay searchable while
-    # binder *names* never cause false matches.
-    stripped_hdr = _BINDER_GROUP_RE.sub(lambda m: m.group(0)[0] + " ", hdr)
-    return binders, stripped_hdr + " " + ret
+    ret = sig_body[colon_pos + 1 :] if colon_pos >= 0 else ""
+    binders, stripped_hdr = _parse_hdr_binders(hdr)
+    binders.update(_extract_quant_binders(ret))
+    return binders, stripped_hdr + " " + ret, ret
 
 
-def scan_module_opacity(
-    text: str, rel_path: str, *, target_lines: set[int] | None = None
+_OPACITY_OPEN_RE = re.compile(r"^open(?![\w'!?])[ \t]+(.+)$")
+
+
+def _sig_references_def(
+    fqn_parts: list[str],
+    fqn_parent: str,
+    leaf: str,
+    tns_list: tuple[str, ...],
+    opened: frozenset[str],
+    binders: set[str],
+    type_text: str,
+    leaf_re: re.Pattern[str],
+    dot_leaf_re: re.Pattern[str],
+    owner_re: re.Pattern[str] | None,
+    qual_res: list[re.Pattern[str]],
+) -> bool:
+    """Whether a declaration signature in namespaces `tns_list` (with `opened` namespaces)
+    references `fqn_parts`."""
+    fqn_ns_parts = fqn_parts[:-1]
+    has_dot = bool(dot_leaf_re.search(type_text))
+    if has_dot and owner_re is not None and owner_re.search(type_text):
+        return True
+    for tns in tns_list:
+        tns_parts = tns.split(".") if tns else []
+        common = 0
+        while (
+            common < len(fqn_ns_parts)
+            and common < len(tns_parts)
+            and fqn_ns_parts[common] == tns_parts[common]
+        ):
+            common += 1
+        # Qualified full or relative names (e.g. `Claim.outcome`, `Protocol.grolmusz`) are never
+        # shadowed by a local binder of the same leaf name.
+        max_q = min(common + 1, len(fqn_ns_parts))
+        for j in range(max_q):
+            if qual_res[j].search(type_text):
+                return True
+        # Unqualified `leaf` is visible in `fqn_parent` and any child namespace of `fqn_parent`.
+        if common == len(fqn_ns_parts):
+            if leaf not in binders and leaf_re.search(type_text):
+                return True
+        # Dot notation `.leaf` is allowed within the same, parent, or child namespace.
+        if has_dot and (
+            tns == fqn_parent
+            or (bool(fqn_parent) and tns.startswith(fqn_parent + "."))
+            or (bool(tns) and fqn_parent.startswith(tns + "."))
+        ):
+            return True
+    if fqn_parent and leaf not in binders and leaf_re.search(type_text):
+        for ons in opened:
+            if ons == fqn_parent:
+                return True
+            if fqn_parent.startswith(ons + "."):
+                rem = fqn_parent[len(ons) + 1 :]
+                if re.search(rf"(?<![\w'!?]){re.escape(rem)}\.{re.escape(leaf)}(?![\w'!?])",
+                             type_text):
+                    return True
+    return False
+
+
+def _parse_open_namespaces(arg: str, current_ns: str) -> set[str]:
+    """Extract opened namespace full names from a Lean `open ...` line (excluding `open scoped`)."""
+    s = arg.strip()
+    if not s or re.match(r"^scoped(?![\w'!?])", s):
+        return set()
+    # Stop at `in`, `hiding`, `renaming`, or `(` (selective open list).
+    s = re.split(r"(?<![\w'!?])(?:in|hiding|renaming)(?![\w'!?])|\(", s, maxsplit=1)[0]
+    ns_parts = current_ns.split(".") if current_ns else []
+    opened: set[str] = set()
+    for tok in s.split():
+        if not re.match(r"^[A-Za-z_][\w'!?]*(?:\.[A-Za-z_][\w'!?]*)*$", tok):
+            continue
+        clean = tok.removeprefix("_root_.")
+        opened.add(clean)
+        if not tok.startswith("_root_.") and ns_parts:
+            for k in range(len(ns_parts), 0, -1):
+                opened.add(".".join(ns_parts[:k]) + "." + clean)
+    return opened
+
+
+def _scan_module_opacity_syntax(
+    syn: str, rel_path: str, *, target_lines: set[int] | None = None
 ) -> list[str]:
-    """Return advisory diagnostics for public non-`@[expose]` `def`s in a `module` file that
-    have no public theorem (or handle operation) referencing them (`policy/build-and-files.md`).
-
-    When `target_lines` is given, only `def`s whose declaration line is in `target_lines` are
-    reported, keeping audits strictly scoped to newly added/modified declarations.
-    """
-    _, syn = masks(text)
-    if not _MODULE_HEADER_RE.match(syn):
-        return []
+    """Scan comment/string-masked `module` syntax for opaque public `def`s lacking public API."""
     lines = syn.splitlines(keepends=True)
     offs: list[int] = []
     pos_acc = 0
@@ -1447,16 +1663,18 @@ def scan_module_opacity(
         offs.append(pos_acc)
         pos_acc += len(ln)
 
-    # Scope tuple: (label, is_ns, is_public, is_exposed, is_meta)
-    scopes: list[tuple[str, bool, bool, bool, bool]] = [("", False, False, False, False)]
+    # Scope tuple: (label, is_ns, is_public, is_exposed, is_meta, opened_ns)
+    scopes: list[tuple[str, bool, bool, bool, bool, set[str]]] = [
+        ("", False, False, False, False, set())
+    ]
     defs: list[tuple[str, str, str, str, int, bool, bool, bool, bool, bool]] = []
-    pub_thms: list[tuple[str, str, set[str], str]] = []
-    pub_ops: list[tuple[str, str, str]] = []
+    pub_thms: list[tuple[str, tuple[str, ...], frozenset[str], set[str], str]] = []
+    pub_ops: list[tuple[str, tuple[str, ...], frozenset[str], set[str], str]] = []
 
     body_indent: int | None = None
     p_exp = p_no_exp = p_simps = False
     p_mods: set[str] = set()
-    p_decl: tuple[str, bool, bool, bool, bool, str, int, int] | None = None
+    p_decl: tuple[str, bool, bool, bool, bool, str, frozenset[str], int, int] | None = None
     attr_depth, attr_buf, attr_indent = 0, [], 0
 
     def extract_sig(start_off: int) -> str:
@@ -1468,6 +1686,12 @@ def scan_module_opacity(
             eq = window.find(":=")
             return window[:eq] if eq >= 0 else window[:512]
 
+    def current_opened() -> frozenset[str]:
+        acc: set[str] = set()
+        for s in scopes:
+            acc.update(s[5])
+        return frozenset(acc)
+
     def record(
         kind: str,
         after: str,
@@ -1476,6 +1700,7 @@ def scan_module_opacity(
         is_meta: bool,
         has_simps: bool,
         ns: str,
+        opened: frozenset[str],
         lineno: int,
         decl_off: int,
     ) -> None:
@@ -1491,24 +1716,29 @@ def scan_module_opacity(
             if raw.startswith("_root_.")
             else (f"{ns}.{raw}" if ns else raw)
         )
+        fqn_parent = fqn.rsplit(".", 1)[0] if "." in fqn else ""
+        tns_list = (fqn_parent,) if fqn_parent == ns else (fqn_parent, ns)
         if kind == "def":
             sig = extract_sig(decl_off)
-            is_type_def = bool(_TYPE_RET_RE.search(sig))
+            binders, type_text, ret = _split_sig_binders_and_types(sig)
+            is_type_def = _is_type_valued_return(ret)
             defs.append(
                 (raw, leaf, fqn, ns, lineno, is_pub, is_exp, is_meta, has_simps, is_type_def)
             )
             if is_pub and not is_meta:
-                pub_ops.append((fqn, ns, sig))
+                pub_ops.append((fqn, tns_list, opened, binders, type_text))
         elif kind in ("theorem", "lemma") and is_pub and not is_meta:
             sig = extract_sig(decl_off)
-            binders, type_text = _split_sig_binders_and_types(sig)
-            pub_thms.append((fqn, ns, binders, type_text))
+            binders, type_text, _ = _split_sig_binders_and_types(sig)
+            pub_thms.append((fqn, tns_list, opened, binders, type_text))
         elif (
             kind in ("abbrev", "instance", "structure", "class", "inductive")
             and is_pub
             and not is_meta
         ):
-            pub_ops.append((fqn, ns, extract_sig(decl_off)))
+            sig = extract_sig(decl_off)
+            binders, type_text, _ = _split_sig_binders_and_types(sig)
+            pub_ops.append((fqn, tns_list, opened, binders, type_text))
 
     for idx, raw_nl in enumerate(lines):
         lineno = idx + 1
@@ -1539,13 +1769,7 @@ def scan_module_opacity(
                 continue
             if body_indent is not None:
                 if indent > body_indent:
-                    head_m = ccf._CMD_HEAD.match(st)
-                    is_unambig = (
-                        bool(head_m and head_m.group(1) in ccf._UNAMBIGUOUS_COMMAND_HEADS)
-                        or st.startswith("@[")
-                        or bool(_OPACITY_MOD_RE.match(st))
-                    )
-                    if not is_unambig:
+                    if not (ccf._starts_unambiguous_command(st) or _OPACITY_MOD_RE.match(st)):
                         continue
                 elif indent == body_indent and (
                     st.startswith("|") or st == "where" or st.startswith("where ")
@@ -1554,9 +1778,14 @@ def scan_module_opacity(
                 body_indent = None
             rest = st
 
+        inline_opened: set[str] = set()
         while rest:
+            om_in = _OPACITY_OPEN_RE.match(rest)
             ai = cpn._strip_in_prefixes(rest)
             if ai != rest:
+                if om_in:
+                    cur_ns = ".".join(s[0] for s in scopes if s[1])
+                    inline_opened.update(_parse_open_namespaces(om_in.group(1), cur_ns))
                 rest = ai
                 continue
             if rest.startswith("@["):
@@ -1586,11 +1815,17 @@ def scan_module_opacity(
         modifiers = p_mods | mods
         p_mods.clear()
 
+        if om := _OPACITY_OPEN_RE.match(tail):
+            cur_ns = ".".join(s[0] for s in scopes if s[1])
+            scopes[-1][5].update(_parse_open_namespaces(om.group(1), cur_ns))
+            p_exp = p_no_exp = p_simps = False
+            continue
+
         if sm := _OPACITY_SCOPE_KW_RE.match(tail):
             kw, arg = sm.group(1), (sm.group(2) or "").strip()
             nm = _OPACITY_SCOPE_NAME_RE.match(arg) if arg else None
             lbl = nm.group(0) if nm else ""
-            _, _, opub, oexp, ometa = scopes[-1]
+            _, _, opub, oexp, ometa, _ = scopes[-1]
             npub = (
                 False
                 if ("private" in modifiers or "local" in modifiers)
@@ -1603,12 +1838,12 @@ def scan_module_opacity(
             p_exp = p_no_exp = p_simps = False
             if kw == "namespace" and lbl:
                 for part in cpn._split_scope_name(lbl):
-                    scopes.append((part, True, npub, nexp, nmeta))
+                    scopes.append((part, True, npub, nexp, nmeta, set()))
             elif kw == "section":
                 for part in cpn._split_scope_name(lbl) if lbl else [""]:
-                    scopes.append((part, False, npub, nexp, nmeta))
+                    scopes.append((part, False, npub, nexp, nmeta, set()))
             elif kw == "mutual":
-                scopes.append(("", False, npub, nexp, nmeta))
+                scopes.append(("", False, npub, nexp, nmeta, set()))
             elif kw == "end":
                 if not lbl:
                     if len(scopes) > 1:
@@ -1625,7 +1860,7 @@ def scan_module_opacity(
         if dm := _OPACITY_DECL_KW_RE.match(tail):
             kind = " ".join(dm.group(1).split())
             after = (dm.group(2) or "").strip()
-            _, _, opub, oexp, ometa = scopes[-1]
+            _, _, opub, oexp, ometa, _ = scopes[-1]
             is_pub = (
                 "private" not in modifiers
                 and "local" not in modifiers
@@ -1636,12 +1871,13 @@ def scan_module_opacity(
             h_simps = p_simps
             p_exp = p_no_exp = p_simps = False
             ns = ".".join(s[0] for s in scopes if s[1])
+            opened = current_opened() | frozenset(inline_opened)
             body_indent = indent
             doff = offs[idx] + indent
             if not after:
-                p_decl = (kind, is_pub, is_exp, is_meta, h_simps, ns, lineno, doff)
+                p_decl = (kind, is_pub, is_exp, is_meta, h_simps, ns, opened, lineno, doff)
             else:
-                record(kind, after, is_pub, is_exp, is_meta, h_simps, ns, lineno, doff)
+                record(kind, after, is_pub, is_exp, is_meta, h_simps, ns, opened, lineno, doff)
             continue
 
         if _OPACITY_BODY_KW_RE.match(tail):
@@ -1649,37 +1885,57 @@ def scan_module_opacity(
         p_exp = p_no_exp = p_simps = False
 
     findings: list[str] = []
-    for raw, leaf, fqn, ns, lineno, is_pub, is_exp, is_meta, h_simps, is_type_def in defs:
+    for _, leaf, fqn, _, lineno, is_pub, is_exp, is_meta, h_simps, is_type_def in defs:
         if not is_pub or is_exp or is_meta or h_simps:
             continue
         if target_lines is not None and lineno not in target_lines:
             continue
-        clean_raw = raw.strip("«»")
-        fqn_parent = fqn.rsplit(".", 1)[0] if "." in fqn else ""
-        fqn_re = re.compile(rf"(?<![\w'!?]){re.escape(fqn)}(?![\w'!?])")
-        short_re = re.compile(rf"(?<![\w'!?]){re.escape(clean_raw)}(?![\w'!?])")
+        fqn_parts = [p.strip("«»") for p in cpn._split_scope_name(fqn)]
+        fqn_parent = ".".join(fqn_parts[:-1])
         leaf_re = re.compile(rf"(?<![\w'!?]){re.escape(leaf)}(?![\w'!?])")
         dot_leaf_re = re.compile(rf"\.{re.escape(leaf)}(?![\w'!?])")
+        owner_re = (
+            re.compile(rf"(?<![\w'!?]){re.escape(fqn_parts[-2])}(?![\w'!?])")
+            if len(fqn_parts) >= 2
+            else None
+        )
+        qual_res = [
+            re.compile(rf"(?<![\w'!?]){re.escape('.'.join(fqn_parts[j:]))}(?![\w'!?])")
+            for j in range(len(fqn_parts) - 1)
+        ]
         has_api = False
-        for _, tns, binders, type_text in pub_thms:
-            if fqn_re.search(type_text):
+        for _, tns_list, topened, binders, type_text in pub_thms:
+            if _sig_references_def(
+                fqn_parts,
+                fqn_parent,
+                leaf,
+                tns_list,
+                topened,
+                binders,
+                type_text,
+                leaf_re,
+                dot_leaf_re,
+                owner_re,
+                qual_res,
+            ):
                 has_api = True
                 break
-            if tns == ns or (fqn_parent and tns == fqn_parent):
-                if dot_leaf_re.search(type_text):
-                    has_api = True
-                    break
-                if leaf not in binders and (
-                    short_re.search(type_text) or leaf_re.search(type_text)
-                ):
-                    has_api = True
-                    break
         if not has_api and is_type_def:
-            for ofqn, ons, osig in pub_ops:
+            for ofqn, ons_list, oopened, obinders, otype_text in pub_ops:
                 if ofqn == fqn:
                     continue
-                if fqn_re.search(osig) or (
-                    (ons == ns or (fqn_parent and ons == fqn_parent)) and leaf_re.search(osig)
+                if _sig_references_def(
+                    fqn_parts,
+                    fqn_parent,
+                    leaf,
+                    ons_list,
+                    oopened,
+                    obinders,
+                    otype_text,
+                    leaf_re,
+                    dot_leaf_re,
+                    owner_re,
+                    qual_res,
                 ):
                     has_api = True
                     break
@@ -1691,6 +1947,26 @@ def scan_module_opacity(
                 "policy/build-and-files.md)"
             )
     return findings
+
+
+def scan_module_opacity(
+    text: str, rel_path: str, *, target_lines: set[int] | None = None
+) -> list[str]:
+    """Return advisory diagnostics for public non-`@[expose]` `def`s in a `module` file that
+    have no public theorem (or handle operation) referencing them (`policy/build-and-files.md`).
+
+    When `target_lines` is given, only `def`s whose declaration line is in `target_lines` are
+    reported, keeping audits strictly scoped to newly added/modified declarations.
+    """
+    try:
+        _, syn = masks(text)
+    except ValueError as exc:
+        return [
+            f"{rel_path}: skipped module opacity scan due to unterminated comment or string ({exc})"
+        ]
+    if not _MODULE_HEADER_RE.match(syn):
+        return []
+    return _scan_module_opacity_syntax(syn, rel_path, target_lines=target_lines)
 
 
 def check_module_opacity(root: Path, snap: DiffSnapshot) -> CheckResult:
@@ -1715,11 +1991,17 @@ def check_module_opacity(root: Path, snap: DiffSnapshot) -> CheckResult:
         text = _read_snapshot_text(root, snap, rel)
         if text is None:
             continue
-        _, syn = masks(text)
+        try:
+            _, syn = masks(text)
+        except ValueError as exc:
+            findings.append(
+                f"{rel}: skipped module opacity scan due to unterminated comment or string ({exc})"
+            )
+            continue
         if not _MODULE_HEADER_RE.match(syn):
             continue
         module_files += 1
-        findings.extend(scan_module_opacity(text, rel, target_lines=target))
+        findings.extend(_scan_module_opacity_syntax(syn, rel, target_lines=target))
 
     dt = time.monotonic() - t0
     if findings:
@@ -1786,6 +2068,10 @@ def _lean_outputs_skip_reason(
         rel = Path(rel_str)
         olean = lib_dir / rel.with_suffix(".olean")
         required = [olean]
+        server = Path(f"{olean}.server")
+        private = Path(f"{olean}.private")
+        if os.path.lexists(server) or os.path.lexists(private):
+            required.extend((server, private))
         if need_ilean:
             required.append(lib_dir / rel.with_suffix(".ilean"))
         if any(not p.is_file() or p.stat().st_mtime_ns < src_mtime for p in required):
@@ -1798,25 +2084,48 @@ def _lean_outputs_skip_reason(
     return None
 
 
-def parse_proof_lengths_highlights(stdout: str) -> dict[str, list[dict[str, Any]]]:
-    """Extract >100L standalone proofs and >100L single-use private split chains from
+def parse_proof_lengths_highlights(stdout: str) -> dict[str, list[Any]]:
+    """Extract >100L standalone proofs, >100L single-use private split chains, and secondary
+    notices (semicolon packing, long unnamed examples, per-file summaries) from
     `scripts/proof_lengths.py --base ...` output."""
     standalone_over_100: list[dict[str, Any]] = []
     standalone_61_to_100: list[dict[str, Any]] = []
     splits_over_100: list[dict[str, Any]] = []
     splits_61_to_100: list[dict[str, Any]] = []
+    semicolon_packed: list[str] = []
+    long_examples: list[str] = []
+    per_file_summary: list[str] = []
+    seen_standalone: set[tuple[str, str]] = set()
     section = ""
     for raw in stdout.splitlines():
         line = raw.strip()
+        if not line:
+            continue
         if line.startswith("### "):
             section = line.lower()
             continue
+        if section.startswith("### per-file proof-body summary"):
+            if line.startswith("|---") or line.startswith("| File |"):
+                continue
+            if line.startswith("| ") and line.endswith(" |"):
+                cells = [c.strip() for c in line.strip("|").split("|")]
+                if len(cells) >= 3:
+                    per_file_summary.append(f"{cells[0]}: {cells[1]} ({cells[2]})")
+            elif line.startswith("Net proof-body lines") or line.startswith("Note:"):
+                per_file_summary.append(line)
+            continue
         if not line.startswith("- "):
             continue
-        if section.startswith("### long-proof notice"):
+        if section.startswith("### long-proof notice") or section.startswith(
+            "### compression-pass target"
+        ):
             m = _LONG_PROOF_BULLET_RE.match(line)
             if m:
                 n = int(m.group(1))
+                key = (m.group(3), m.group(2))
+                if key in seen_standalone:
+                    continue
+                seen_standalone.add(key)
                 entry = {"lines": n, "name": m.group(2), "location": m.group(3)}
                 target = (
                     standalone_over_100
@@ -1841,11 +2150,18 @@ def parse_proof_lengths_highlights(stdout: str) -> dict[str, list[dict[str, Any]
                     else splits_61_to_100
                 )
                 target.append(entry)
+        elif section.startswith("### semicolon-packing notice"):
+            semicolon_packed.append(line[2:].strip())
+        elif section.startswith("### long unnamed example"):
+            long_examples.append(line[2:].strip())
     return {
         "standalone_over_100": standalone_over_100,
         "standalone_61_to_100": standalone_61_to_100,
         "private_splits_over_100": splits_over_100,
         "private_splits_61_to_100": splits_61_to_100,
+        "semicolon_packed": semicolon_packed,
+        "long_examples": long_examples,
+        "per_file_summary": per_file_summary,
     }
 
 
@@ -2025,10 +2341,20 @@ def plan_repo_checks(
     if all_checks or changed_manual:
         add("operator-manual", "check_operator_manual.py", [])
     if body_file_path is not None:
+        pr_names_skip = (
+            None
+            if is_commit_mode or (root / ".lake/packages").is_dir()
+            else (
+                "no .lake/packages; external Mathlib/Cslib name resolution requires "
+                ".lake/packages"
+            )
+        )
         add(
             "pr-names",
             "check_pr_names.py",
-            ["--file", str(body_file_path), "--base", base_arg, "--strict"],
+            ["--file", str(body_file_path), "--base", base_arg],
+            advisory=True,
+            skip_reason=pr_names_skip,
         )
 
     if with_lean:
@@ -2119,12 +2445,19 @@ def _advisory_is_skipped(name: str, output: str) -> bool:
         "frontier-lint-tactics",
         "frontier-lint-pure-imports",
     ):
-        return "skipped:" in output.lower()
+        return bool(_ADVISORY_SKIP_LINE_RE.search(output))
     return False
 
 
 def _advisory_has_findings(name: str, output: str) -> bool:
     low = output.lower()
+    if name == "pr-names":
+        if _PR_NAMES_ALL_OK_RE.search(low):
+            return False
+        bullets = [ln.strip() for ln in output.splitlines() if ln.strip().startswith("- `")]
+        if bullets:
+            return any(": declared at the base `" not in b for b in bullets)
+        return True
     if name == "hub-impact":
         return bool(_HUB_IMPACT_HIT_RE.search(low)) or not _HUB_IMPACT_CLEAN_RE.search(low)
     if name == "proof-lengths":
@@ -2227,15 +2560,19 @@ def _format_proof_lengths_result(
     extra_advisories: tuple[str, ...],
     dt: float,
 ) -> CheckResult:
-    """Format `proof-lengths` output with explicit >100L standalone & private-split highlights."""
+    """Format `proof-lengths` output with explicit >100L standalone & private-split highlights
+    while preserving secondary notices (semicolon packing, long examples, per-file summary)."""
     hl = parse_proof_lengths_highlights(stdout)
     over_100 = hl["standalone_over_100"]
     splits_100 = hl["private_splits_over_100"]
     mid_long = hl["standalone_61_to_100"]
     mid_splits = hl["private_splits_61_to_100"]
+    semi_packed = hl["semicolon_packed"]
+    long_ex = hl["long_examples"]
+    per_file = hl["per_file_summary"]
 
-    has_findings = _advisory_has_findings("proof-lengths", combined) or bool(extra_advisories)
-    if not has_findings:
+    has_pl_findings = _advisory_has_findings("proof-lengths", combined)
+    if not has_pl_findings and not extra_advisories:
         return CheckResult(
             name="proof-lengths",
             status="PASS",
@@ -2262,9 +2599,12 @@ def _format_proof_lengths_result(
             f"[61-100L private-split] {item['location']}: `{item['name']}` "
             f"({item['body_lines']}L caller, {item['combined_lines']}L combined)"
         )
-    highlighted.extend(extra_advisories)
-    if not highlighted:
-        highlighted.extend(detail_lines)
+    for item in semi_packed:
+        highlighted.append(f"[semicolon-packing] {item}")
+    for item in long_ex:
+        highlighted.append(f"[long-example] {item}")
+    for item in per_file:
+        highlighted.append(f"[per-file summary] {item}")
 
     parts: list[str] = []
     if over_100:
@@ -2275,6 +2615,17 @@ def _format_proof_lengths_result(
         parts.append(f"{len(mid_long)} proof(s) 61-100L")
     if mid_splits:
         parts.append(f"{len(mid_splits)} private-split 61-100L")
+    if semi_packed:
+        parts.append(f"{len(semi_packed)} semicolon-packed proof(s)")
+    if long_ex:
+        parts.append(f"{len(long_ex)} long unnamed example(s)")
+    if per_file:
+        parts.append("per-file proof-body summary")
+
+    if has_pl_findings and not highlighted:
+        highlighted.extend(detail_lines)
+        parts.append(_advisory_summary_line("proof-lengths", stdout))
+    highlighted.extend(extra_advisories)
     if extra_advisories:
         parts.append("untracked Lean file(s) ignored")
     summary_body = ", ".join(parts) if parts else _advisory_summary_line("proof-lengths", stdout)
@@ -2429,10 +2780,12 @@ def render_markdown(
     elapsed_s: float,
     *,
     strict: bool = False,
+    with_lean: bool = False,
 ) -> str:
     passed = _evaluate_passed(results, strict=strict)
     verdict = "PASS" if passed else "FAIL"
     strict_tag = ", strict" if strict else ""
+    disclaimer = PREFLIGHT_WITH_LEAN_DISCLAIMER if with_lean else PREFLIGHT_DISCLAIMER
     counts = {
         k: sum(1 for r in results if r.status == k)
         for k in ("PASS", "WARN", "FAIL", "SKIP")
@@ -2482,7 +2835,7 @@ def render_markdown(
             for item in r.details[:12]:
                 lines.append(f"  - {' '.join(item.splitlines())}")
 
-    lines.extend(["", f"_{PREFLIGHT_DISCLAIMER}_"])
+    lines.extend(["", f"_{disclaimer}_"])
     return "\n".join(lines) + "\n"
 
 
@@ -2492,8 +2845,10 @@ def render_json_payload(
     elapsed_s: float,
     *,
     strict: bool = False,
+    with_lean: bool = False,
 ) -> dict[str, Any]:
     passed = _evaluate_passed(results, strict=strict)
+    disclaimer = PREFLIGHT_WITH_LEAN_DISCLAIMER if with_lean else PREFLIGHT_DISCLAIMER
     return {
         "schema_version": SCHEMA_VERSION,
         "passed": passed,
@@ -2518,7 +2873,7 @@ def render_json_payload(
             "skip": sum(1 for r in results if r.status == "SKIP"),
         },
         "highlights": _collect_highlights(results),
-        "disclaimer": PREFLIGHT_DISCLAIMER,
+        "disclaimer": disclaimer,
         "checks": [r.to_dict() for r in results],
     }
 
@@ -2730,13 +3085,17 @@ def main(argv: list[str] | None = None) -> int:
         elapsed = time.monotonic() - t_start
         rendered = (
             json.dumps(
-                render_json_payload(snap, results, elapsed, strict=args.strict),
+                render_json_payload(
+                    snap, results, elapsed, strict=args.strict, with_lean=args.with_lean
+                ),
                 indent=2,
                 sort_keys=True,
             )
             + "\n"
             if args.json
-            else render_markdown(snap, results, elapsed, strict=args.strict)
+            else render_markdown(
+                snap, results, elapsed, strict=args.strict, with_lean=args.with_lean
+            )
         )
         if args.output is not None:
             try:
