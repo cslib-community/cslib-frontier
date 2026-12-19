@@ -32,9 +32,11 @@ Exercise 28.5, p. 716):
 * `CslibFrontier.GameTheory.Mechanism.SponsoredSearch.FirstPrice.Bernstein`: Bernstein interim CTR
   polynomial (`interimCtrPoly`) and its analytic continuity, bounds, and monotonicity theory.
 * `CslibFrontier.GameTheory.Mechanism.SponsoredSearch.FirstPrice.Bayesian`: symmetric i.i.d.
-  Bayes–Nash equilibrium (`gfpEquilibriumBid`), uniqueness, ex-post optimality, Bayesian
-  non-truthfulness, single-slot coincidence with `SingleParameter.FirstPrice.mechanism`, and
-  revenue equivalence with Myerson's DSIC slot auction and VCG (§28.3.2).
+  bidding (`gfpEquilibriumBid`), interim optimality inequalities
+  (`interimOptimal_gfpEquilibriumBid`), uniqueness among strictly increasing symmetric strategies
+  satisfying them, ex-post optimality, Bayesian non-truthfulness, single-slot coincidence with
+  `SingleParameter.FirstPrice.mechanism`, and revenue equivalence with Myerson's DSIC slot auction
+  and VCG (§28.3.2). Integrability of deviations is separate.
 
 No running-time claim is made.
 

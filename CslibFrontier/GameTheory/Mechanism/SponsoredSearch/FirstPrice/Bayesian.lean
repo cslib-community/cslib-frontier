@@ -11,16 +11,16 @@ public import CslibFrontier.GameTheory.Mechanism.Bayesian
 public import CslibFrontier.GameTheory.Mechanism.FirstPrice
 public import CslibFrontier.GameTheory.Mechanism.LinearValuation
 public import CslibFrontier.GameTheory.Mechanism.SponsoredSearch.FirstPrice.Bernstein
-public import CslibFrontier.GameTheory.Mechanism.SponsoredSearch.VCG
 public import CslibFrontier.GameTheory.Mechanism.VCG
 import CslibFrontier.Foundations.MeasureTheory.Integral.DyadicThresholds
 import CslibFrontier.Foundations.MeasureTheory.Integral.IntervalPrimitive
 import CslibFrontier.Foundations.MeasureTheory.Integral.PiUpdate
+import CslibFrontier.GameTheory.Mechanism.SponsoredSearch.VCG
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 import Mathlib.Tactic.Ring
 
 /-!
-# Symmetric i.i.d. Bayes–Nash equilibrium and revenue equivalence for multi-slot GFP
+# Symmetric i.i.d. interim optimality and revenue equivalence for multi-slot GFP
 
 Bayesian analysis of `gfpMechanism μ` for `n` i.i.d. bidders with density positive on `(0, h)`
 ([LahaiePennockSaberiVohra2007], §28.3.2, p. 705).
@@ -38,7 +38,9 @@ Bayesian analysis of `gfpMechanism μ` for `n` i.i.d. bidders with density posit
   `interimAllocation_gfp_of_strictMonoOn_ge`: exact interim CTR against strictly increasing rivals.
 * `Cslib.GameTheory.SponsoredSearch.interimOptimal_gfpEquilibriumBid`,
   `eq_gfpEquilibriumBid_of_interimOptimal`, `gfpEquilibriumBid_isOptimal`,
-  `not_interimOptimal_gfp_id`: equilibrium, uniqueness, ex-post efficiency, and non-truthfulness.
+  `not_interimOptimal_gfp_id`: interim optimality inequalities, uniqueness among strictly
+  increasing symmetric strategies satisfying them, ex-post efficiency, and Bayesian
+  non-truthfulness (§28.3.2, p. 705). Integrability of deviations is separate.
 * `Cslib.GameTheory.SponsoredSearch.integral_sum_payment_gfpEquilibriumBid_eq_myerson`,
   `integral_sum_payment_gfpEquilibriumBid_eq_vcg`: revenue equivalence with Myerson and VCG.
 
