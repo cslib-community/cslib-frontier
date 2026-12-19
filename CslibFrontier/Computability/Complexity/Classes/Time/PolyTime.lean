@@ -143,4 +143,8 @@ theorem mem_BPP_iff_exists_mem_BPTIME {α : Type} {enc : α ↪ List Bool} {A : 
   simp only [← ofSet_mem_PromiseBPP, ← ofSet_mem_PromiseBPTIME]
   exact mem_PromiseBPP_iff_exists_mem_PromiseBPTIME
 
+private example (Q : PromiseProblem (List Bool)) :
+    Q ∈ PromiseBPP encBits ↔ ∃ k, Q ∈ PromiseBPTIME encBits (· ^ k) :=
+  mem_PromiseBPP_iff_exists_mem_PromiseBPTIME
+
 end Cslib.Complexity

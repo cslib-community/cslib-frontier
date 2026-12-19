@@ -165,4 +165,14 @@ theorem PromiseBPTIME_pow_mul_subset_of_subset {a b k : ℕ} (ha : 1 ≤ a) (hab
   · rw [Function.comp_apply, Nat.mul_comm a k, pow_mul]
     exact Nat.add_one_pow_le_two_pow_mul_add a _
 
+private example (h : PromiseBPTIME encBits (fun n => (n + 1) ^ 2) ⊆
+      PromiseBPTIME encBits fun n => (n + 1) ^ 1) :
+    PromiseBPTIME encBits ((fun n => (n + 1) ^ 2) ∘ fun n => 2 * n + 1) ⊆
+      PromiseBPTIME encBits ((fun n => (n + 1) ^ 1) ∘ fun n => 2 * n + 1) ∧
+    PromiseBPTIME encBits (fun n => (n + 1) ^ (2 * 3)) ⊆
+      PromiseBPTIME encBits fun n => (n + 1) ^ (1 * 3) :=
+  ⟨PromiseBPTIME_comp_subset_of_subset (fun _ _ hmn => Nat.pow_le_pow_left (by omega) 2)
+      (fun n => by nlinarith) (fun n => by simp) (by fun_prop) (fun n => by omega) h,
+    PromiseBPTIME_pow_mul_subset_of_subset le_rfl (by omega) (by omega) h⟩
+
 end Cslib.Complexity

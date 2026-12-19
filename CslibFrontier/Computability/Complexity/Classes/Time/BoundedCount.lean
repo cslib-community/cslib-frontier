@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.B
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.GenericRAM.Native.BooleanFold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List -- shake: keep
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Exponential
@@ -222,5 +223,30 @@ theorem exists_computableInO_minority_acceptCount {β : Type} {encB : β ↪ Lis
     have hc : Sc (acceptCount f x L, 2 ^ L) ≤ Ccs * (16 * X) :=
       (hCcs _).trans (Nat.mul_le_mul_left _ h3)
     nlinarith
+
+private example :
+    ∃ K, ComputableInOWithOutput
+      (fun x : List Bool => acceptCount (fun _ : List Bool × List Bool => true) x x.length)
+      encBits encNat
+      (fun x => 2 ^ (K * (x.length + x.length)))
+      (fun x => 2 ^ (K * (x.length + x.length))) :=
+  exists_computableInO_acceptCount
+    (hf := ComputableInOWithOutput.const (encIn := encProd encBits encBits) (encMid := encBool)
+      true)
+    (hTf := PolyBounded.self) (hSf := PolyBounded.self)
+    (hℓ := by fun_prop)
+
+private example :
+    ∃ K, ComputableInOWithOutput
+      (fun x : List Bool =>
+        decide (2 * acceptCount (fun _ : List Bool × List Bool => false) x x.length < 2 ^ x.length))
+      encBits encBool
+      (fun x => 2 ^ (K * (x.length + x.length)))
+      (fun x => 2 ^ (K * (x.length + x.length))) :=
+  exists_computableInO_minority_acceptCount
+    (hf := ComputableInOWithOutput.const (encIn := encProd encBits encBits) (encMid := encBool)
+      false)
+    (hTf := PolyBounded.self) (hSf := PolyBounded.self)
+    (hℓ := by fun_prop)
 
 end Cslib.Complexity

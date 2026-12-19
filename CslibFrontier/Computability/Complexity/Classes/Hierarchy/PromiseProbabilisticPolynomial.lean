@@ -104,4 +104,15 @@ theorem PromiseBPTIME_pow_ssubset_PromiseBPP {a : ℕ} (ha : 1 ≤ a) :
   (PromiseBPTIME_pow_ssubset_PromiseBPTIME_pow ha (Nat.lt_succ_self a)).trans_subset
     (PromiseBPTIME_pow_subset_PromiseBPP encBits (a + 1))
 
+private example :
+    PromiseBPTIME encBits (fun n => n ^ 1) ⊂ PromiseBPTIME encBits fun n => n ^ 2 :=
+  PromiseBPTIME_pow_ssubset_PromiseBPTIME_pow (by omega) (by omega)
+
+private example :
+    PromiseBPTIME encBits (fun n => n ^ 2) ⊂ PromiseBPTIME encBits fun n => n ^ 3 :=
+  PromiseBPTIME_pow_ssubset_PromiseBPTIME_pow (by omega) (by omega)
+
+private example : PromiseBPTIME encBits (fun n => n ^ 3) ⊂ PromiseBPP encBits :=
+  PromiseBPTIME_pow_ssubset_PromiseBPP (by omega)
+
 end Cslib.Complexity
