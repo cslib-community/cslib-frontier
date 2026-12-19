@@ -17,9 +17,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.BitCount
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.BitsGetElem
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Equality
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.MapRange
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Tabulation
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Foundations.Data.Nat.Bitwise.CommonPrefix
@@ -580,16 +580,6 @@ private theorem list_sum_mod_two_pow_succ (l : List ℕ) (k : ℕ) :
       ih, Nat.mod_two_pow_succ_testBit]
     cases a.testBit k <;> simp <;> ring
 
-private theorem list_sum_le_length_mul {l : List ℕ} {B : ℕ} (h : ∀ x ∈ l, x ≤ B) :
-    l.sum ≤ l.length * B := by
-  induction l with
-  | nil => simp
-  | cons a l ih =>
-    simp only [List.sum_cons, List.length_cons, Nat.succ_mul]
-    have ha := h a (List.mem_cons_self ..)
-    have ht := ih fun x hx => h x (List.mem_cons_of_mem _ hx)
-    omega
-
 private theorem list_sum_carry_and_bit (l : List ℕ) (k : ℕ) :
     let c : ℕ := (l.map (· % 2 ^ k)).sum / 2 ^ k
     let col : ℕ := (l.map fun x => if x.testBit k then (1 : ℕ) else 0).sum
@@ -707,7 +697,7 @@ private theorem msfWeightList_sum_lt (inst : WeightedGraphWeightBound) :
     simpa only [msfWeightList, List.length_map, List.length_range] using
       edges_length_le_weightBound inst
   calc (msfWeightList inst).sum ≤ (msfWeightList inst).length * 2 ^ L0 :=
-        list_sum_le_length_mul hbound
+        (List.sum_le_length_nsmul _ _ hbound).trans_eq (smul_eq_mul ..)
     _ ≤ L0 * 2 ^ L0 := Nat.mul_le_mul_right _ hlen_le
     _ < 2 ^ L0 * 2 ^ L0 := Nat.mul_lt_mul_of_pos_right Nat.lt_two_pow_self (Nat.two_pow_pos L0)
     _ = 2 ^ (2 * L0) := by rw [← pow_add, two_mul]
@@ -767,9 +757,9 @@ private theorem computableInLogSpace_msfWeightLe :
         have hsum : ((msfWeightList inst).map (· % 2 ^ j)).sum ≤
             2 ^ j * (msfWeightList inst).length := by
           rw [Nat.mul_comm, ← List.length_map (· % 2 ^ j)]
-          exact list_sum_le_length_mul fun x hx => by
+          exact (List.sum_le_length_nsmul _ (2 ^ j) fun x hx => by
             obtain ⟨a, _, rfl⟩ := List.mem_map.mp hx
-            exact (Nat.mod_lt a (Nat.two_pow_pos j)).le
+            exact (Nat.mod_lt a (Nat.two_pow_pos j)).le).trans_eq (smul_eq_mul ..)
         exact (Nat.div_le_of_le_mul hsum).trans <| by
           simpa only [msfWeightList, List.length_map, List.length_range] using
             edges_length_le_weightBound inst
@@ -826,67 +816,44 @@ private theorem computableInLogSpace_decodeNat :
     simp [decodeNat, h, henc]
   · simp [decodeNat, h]
 
+private def natLogSpaceDecoder : Decoder encNat where
+  decode := decodeNat
+  decode_enc := decodeNat_encNat
+  computable := computableInLogSpace_decodeNat.computableInPolyTime.exists_degree
+
+private def rawEdgeDecoder : Decoder encRawWeightedEdge :=
+  (natLogSpaceDecoder.pair (natLogSpaceDecoder.pair natLogSpaceDecoder)).map
+    (fun (u, v, wt) => ⟨u, v, wt⟩) (fun e => (e.u, e.v, e.weight))
+    (fun _ => rfl) (fun _ => rfl)
+
+private def tripleDecoder : Decoder (encProd encNat (encProd encWeightedEdgeList encNat)) :=
+  natLogSpaceDecoder.pair (rawEdgeDecoder.list.pair natLogSpaceDecoder)
+
+private theorem tripleDecoder_logSpace :
+    ComputableInLogSpace tripleDecoder.decode encBits
+      (encProd encNat (encProd encWeightedEdgeList encNat)) := by
+  have hn : ComputableInLogSpace natLogSpaceDecoder.decode encBits encNat :=
+    computableInLogSpace_decodeNat
+  have he : ComputableInLogSpace rawEdgeDecoder.decode encBits encRawWeightedEdge :=
+    (Decoder.pair_logSpace hn (Decoder.pair_logSpace hn hn)).congr fun _ => rfl
+  exact Decoder.pair_logSpace hn (Decoder.pair_logSpace (Decoder.list_logSpace he) hn)
+
 private theorem image_mem_L_of_decoder {α : Type} {enc : α ↪ List Bool} {A : Set α}
-    {d : List Bool → α} (hd_inv : ∀ a, d (enc a) = a)
-    (hd_log : ComputableInLogSpace d encBits enc) (hA : A ∈ L enc) :
+    (D : Decoder enc) (hd_log : ComputableInLogSpace D.decode encBits enc) (hA : A ∈ L enc) :
     (enc '' A : Set (List Bool)) ∈ L encBits := by
   obtain ⟨f, hf, hAf⟩ := hA
-  have hre : ComputableInLogSpace (fun w => enc (d w)) encBits encBits := hd_log.congr fun _ => rfl
+  have hre : ComputableInLogSpace (fun w => enc (D.decode w)) encBits encBits :=
+    hd_log.congr fun _ => rfl
   have heq := ComputableInLogSpace.equal hre ComputableInLogSpace.id
-  have hf' : ComputableInLogSpace (fun w => f (d w)) encBits encBool := hf.comp hd_log
-  refine ⟨fun w => decide (enc (d w) = w) && f (d w), by logspace, fun w => ?_⟩
+  have hf' : ComputableInLogSpace (fun w => f (D.decode w)) encBits encBool := hf.comp hd_log
+  refine ⟨fun w => decide (enc (D.decode w) = w) && f (D.decode w), by logspace, fun w => ?_⟩
   simp only [Bool.and_eq_true, decide_eq_true_eq]
   constructor
   · rintro ⟨a, ha, rfl⟩
-    rw [hd_inv]
+    rw [D.decode_enc]
     exact ⟨rfl, (hAf a).mp ha⟩
   · rintro ⟨heq, hfw⟩
-    exact ⟨d w, (hAf _).mpr hfw, heq⟩
-
-private theorem logSpace_decoder_pair {α β : Type} {e₁ : α ↪ List Bool} {e₂ : β ↪ List Bool}
-    {d₁ : List Bool → α} {d₂ : List Bool → β}
-    (h₁ : ∀ a, d₁ (e₁ a) = a) (hl₁ : ComputableInLogSpace d₁ encBits e₁)
-    (h₂ : ∀ b, d₂ (e₂ b) = b) (hl₂ : ComputableInLogSpace d₂ encBits e₂) :
-    ∃ d : List Bool → α × β, (∀ p, d (encProd e₁ e₂ p) = p) ∧
-      ComputableInLogSpace d encBits (encProd e₁ e₂) :=
-  ⟨fun w => (d₁ (undelimit w), d₂ (dropDelimited w)),
-    fun ⟨a, b⟩ => by simp [encProd_apply, h₁, h₂],
-    (hl₁.comp' ComputableInLogSpace.undelimit).pair
-      (hl₂.comp' (ComputableInLogSpace.of_dropDelimited fun _ => rfl))⟩
-
-private theorem logSpace_decoder_list {α : Type} {e : α ↪ List Bool} {d : List Bool → α}
-    (h : ∀ a, d (e a) = a) (hl : ComputableInLogSpace d encBits e) :
-    ∃ dl : List Bool → List α, (∀ xs, dl (encList e xs) = xs) ∧
-      ComputableInLogSpace dl encBits (encList e) :=
-  ⟨fun w => (frames w).map d,
-    fun xs => by simp [frames_encList, Function.comp_def, h],
-    (framesT.computableInLogSpace fun w => (framesT_run w).symm).mapWithInput
-      (f := fun _ => d) (hl.comp' (ComputableInLogSpace.snd encBits encBits))⟩
-
-private theorem logSpace_decoder_map {α β : Type} {e₁ : α ↪ List Bool} (e₂ : β ↪ List Bool)
-    {d : List Bool → α} (hd : ∀ a, d (e₁ a) = a) (hl : ComputableInLogSpace d encBits e₁)
-    (toB : α → β) (toA : β → α) (hinv : ∀ b, toB (toA b) = b)
-    (henc : ∀ b, e₂ b = e₁ (toA b)) (henc' : ∀ a, e₂ (toB a) = e₁ a) :
-    ∃ d' : List Bool → β, (∀ b, d' (e₂ b) = b) ∧ ComputableInLogSpace d' encBits e₂ :=
-  ⟨fun w => toB (d w), fun b => by
-    dsimp only
-    rw [henc, hd, hinv], hl.congr fun w => henc' (d w)⟩
-
-private theorem exists_logSpace_decoder_triple :
-    ∃ d : List Bool → ℕ × List RawWeightedEdge × ℕ,
-      (∀ t, d (encProd encNat (encProd encWeightedEdgeList encNat) t) = t) ∧
-      ComputableInLogSpace d encBits (encProd encNat (encProd encWeightedEdgeList encNat)) := by
-  obtain ⟨dVW, hVW, hlVW⟩ := logSpace_decoder_pair decodeNat_encNat computableInLogSpace_decodeNat
-    decodeNat_encNat computableInLogSpace_decodeNat
-  obtain ⟨dUVW, hUVW, hlUVW⟩ := logSpace_decoder_pair decodeNat_encNat
-    computableInLogSpace_decodeNat hVW hlVW
-  obtain ⟨dEdge, hEdge, hlEdge⟩ := logSpace_decoder_map encRawWeightedEdge hUVW hlUVW
-    (fun (u, v, wt) => RawWeightedEdge.mk u v wt) (fun e => (e.u, e.v, e.weight))
-    (fun ⟨_, _, _⟩ => rfl) (fun _ => rfl) (fun ⟨_, _, _⟩ => rfl)
-  obtain ⟨dEdges, hEdges, hlEdges⟩ := logSpace_decoder_list hEdge hlEdge
-  obtain ⟨dEN, hEN, hlEN⟩ := logSpace_decoder_pair hEdges hlEdges decodeNat_encNat
-    computableInLogSpace_decodeNat
-  exact logSpace_decoder_pair decodeNat_encNat computableInLogSpace_decodeNat hEN hlEN
+    exact ⟨D.decode w, (hAf _).mpr hfw, heq⟩
 
 /-! ### Public `FL` Search, `L` Decision, and `LogspaceUniformNC 2` Membership Theorems -/
 
@@ -936,26 +903,20 @@ private theorem L_subset_LogspaceUniformNC_two : L encBits ⊆ LogspaceUniformNC
 [Borodin1977]. -/
 theorem MinSpanningForestEdgeMem_image_mem_LUniformNC_two :
     (encWeightedGraphEdgeQuery '' MinSpanningForestEdgeMem : Language Bool) ∈
-      LogspaceUniformNC 2 := by
-  obtain ⟨d, hd, hld⟩ := exists_logSpace_decoder_triple
-  obtain ⟨dq, hdq, hldq⟩ := logSpace_decoder_map encWeightedGraphEdgeQuery hd hld
-    (fun (n, es, i) => WeightedGraphEdgeQuery.mk n es i)
-    (fun q => (q.numVerts, q.edges, q.queryIdx))
-    (fun ⟨_, _, _⟩ => rfl) (fun _ => rfl) (fun ⟨_, _, _⟩ => rfl)
-  exact L_subset_LogspaceUniformNC_two
-    (image_mem_L_of_decoder hdq hldq MinSpanningForestEdgeMem_mem_L)
+      LogspaceUniformNC 2 :=
+  L_subset_LogspaceUniformNC_two <| image_mem_L_of_decoder
+    (tripleDecoder.map (fun (n, es, i) => ⟨n, es, i⟩) (fun q => (q.numVerts, q.edges, q.queryIdx))
+      (fun _ => rfl) (fun _ => rfl))
+    (tripleDecoder_logSpace.congr fun _ => rfl) MinSpanningForestEdgeMem_mem_L
 
 /-- **`L`-uniform `NC²` decision membership for encoded MSF total-weight threshold** [Reingold2008]
 [Borodin1977]. -/
 theorem MinSpanningForestWeightLe_image_mem_LUniformNC_two :
     (encWeightedGraphWeightBound '' MinSpanningForestWeightLe : Language Bool) ∈
-      LogspaceUniformNC 2 := by
-  obtain ⟨d, hd, hld⟩ := exists_logSpace_decoder_triple
-  obtain ⟨db, hdb, hldb⟩ := logSpace_decoder_map encWeightedGraphWeightBound hd hld
-    (fun (n, es, b) => WeightedGraphWeightBound.mk n es b)
-    (fun q => (q.numVerts, q.edges, q.weightBound))
-    (fun ⟨_, _, _⟩ => rfl) (fun _ => rfl) (fun ⟨_, _, _⟩ => rfl)
-  exact L_subset_LogspaceUniformNC_two
-    (image_mem_L_of_decoder hdb hldb MinSpanningForestWeightLe_mem_L)
+      LogspaceUniformNC 2 :=
+  L_subset_LogspaceUniformNC_two <| image_mem_L_of_decoder
+    (tripleDecoder.map (fun (n, es, b) => ⟨n, es, b⟩)
+      (fun q => (q.numVerts, q.edges, q.weightBound)) (fun _ => rfl) (fun _ => rfl))
+    (tripleDecoder_logSpace.congr fun _ => rfl) MinSpanningForestWeightLe_mem_L
 
 end Cslib.Circuits.Boolean.ParallelMSF
