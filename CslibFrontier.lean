@@ -7534,6 +7534,7 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.CutRank
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Forest.BlossomData
 public import CslibFrontier.Computability.Complexity.Classes.QIP.Purification
 public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.Defs
+public import CslibFrontier.Computability.PropertyTesting.Monotonicity.NearSqrtLowerBound.Indistinguishability
 public import CslibFrontier.GameTheory.Mechanism.Revenue
 public import CslibFrontier.Computability.Complexity.CookLevin.RunFeatures
 public import CslibFrontier.Algorithms.LatticeReduction.Potential
@@ -10588,6 +10589,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.PTFIntegerWeight.Boundar
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.AndreevTruncatedCircuit
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Word.TypingPolyTime
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.Consolidate
+public import CslibFrontier.Computability.PropertyTesting.Monotonicity.NearSqrtLowerBound.LowerBound
 public import CslibFrontier.Crypto.Computational.TCRSignature
 public import CslibFrontier.Computability.Complexity.ProofSystem.Razborov
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sigma
@@ -16635,6 +16637,7 @@ public import CslibFrontier.Logics.Propositional.PseudoBoolean.CompileCuttingPla
 public import CslibFrontier.Crypto.Computational.OneWay.CondEPPRG
 public import CslibFrontier.Crypto.Computational.Basic
 public import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.Formula
+public import CslibFrontier.Computability.PropertyTesting.Monotonicity.NearSqrtLowerBound.Outcome
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.HybridWrap
 public import CslibFrontier.Crypto.Protocols.MPC.OTCombiner.Sender
 public import CslibFrontier.Foundations.BooleanAnalysis.Hypercontractivity.LpNorm
