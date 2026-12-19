@@ -17,6 +17,7 @@ import CslibFrontier.Crypto.Protocols.UC.GlobalSetup
 import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.Authenticated
 import CslibFrontier.Crypto.Protocols.UC.Impossibility.Commitment
 import CslibFrontier.Crypto.Protocols.UC.JointState
+import CslibFrontier.Languages.Probabilistic.SupportEval
 
 open Verso.Genre Manual
 open Verso.Genre.Manual.InlineLean
@@ -60,6 +61,7 @@ import CslibFrontier.Crypto.Protocols.UC.GlobalSetup
 import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.Authenticated
 import CslibFrontier.Crypto.Protocols.UC.Impossibility.Commitment
 import CslibFrontier.Crypto.Protocols.UC.JointState
+import CslibFrontier.Languages.Probabilistic.SupportEval
 
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Probability
 open Cslib.Crypto.Protocols.UC.APAKE Cslib.Crypto.Protocols.UC.PAKEtoAPAKE
@@ -266,33 +268,33 @@ The table below summarizes the exact assumptions, proved composition scope, and 
 boundaries across all four tiers:
 
 ```
-+-----------------------+------------------------+---------------------------+
-| Tier / Predicate      | Participant Bounds     | Setup, Corruption & Scope |
-+-----------------------+------------------------+---------------------------+
-| 1. Statistical UC     | PolyBounded call/draw  | Local setups (compose,    |
-| Realizes / Emulates   | counts only; local     | composeHetFamily, multi,  |
-| RealizesWithin        | compute unbounded for  | depth-1 composeDyn);      |
-|                       | A, S, Z; arbitrary z   | static C (+ snapshot      |
-|                       |                        | AdaptiveEmulates); dummy  |
-|                       |                        | equiv & joint-state comp. |
-+-----------------------+------------------------+---------------------------+
-| 2. Global-setup GUC   | PolyBounded call/draw  | Shared non-programmable   |
-| GlobalSetup/GlobalExec| counts; A, S, Z, and   | GlobalSetup (gRO,         |
-| GRealizes             | parties all query G    | ObservableRO.obsResource);|
-| AuthEmulatesWithin    | directly               | static C; GRealizes.comp  |
-|                       |                        | & non-prog. separations.  |
-+-----------------------+------------------------+---------------------------+
-| 3. Strict-PPT UC      | Uniform multi-tape TM  | Local setups over total   |
-| Computational.        | IsPPT for A, S, Z      | WordPort codecs; static C;|
-| EmulatesOn            | (Protocol.IsPPT sep.); | profile reply caps        |
-| (over WordInterface)  | PPT aux sampler        | (AdversaryCap/ProtocolCap)|
-|                       |                        | & single-child comp.      |
-+-----------------------+------------------------+---------------------------+
-| 4. Canetti ITM Model  | PPT push-activated     | Unbounded dynamic ITIs,   |
-| [Canetti2020]         | ITMs (A, S, Z, pi);    | push scheduling, adaptive |
-| (external reference)  | non-uniform advice z   | worktape corruptions,     |
-|                       |                        | general dummy-adv equiv.  |
-+-----------------------+------------------------+---------------------------+
++-----------------------+------------------------+----------------------------+
+| Tier / Predicate      | Participant Bounds     | Setup, Corruption & Scope  |
++-----------------------+------------------------+----------------------------+
+| 1. Statistical UC     | PolyBounded call/draw  | Local setups (compose,     |
+| Realizes / Emulates   | counts only; local     | composeHetFamily, multi,   |
+| RealizesWithin        | compute unbounded for  | depth-1 composeDyn);       |
+|                       | A, S, Z; arbitrary z   | static C (+ snapshot       |
+|                       |                        | AdaptiveEmulates); dummy   |
+|                       |                        | equiv & joint-state comp.  |
++-----------------------+------------------------+----------------------------+
+| 2. Global-setup GUC   | PolyBounded call/draw  | Shared non-programmable    |
+| GlobalSetup/GlobalExec| counts; A, S, Z, and   | GlobalSetup (gRO,          |
+| GRealizes             | parties all query G    | ObservableRO.obsResource); |
+| AuthEmulatesWithin    | directly               | static C; GRealizes.compose|
+|                       |                        | & non-prog. separations.   |
++-----------------------+------------------------+----------------------------+
+| 3. Strict-PPT UC      | Uniform multi-tape TM  | Local setups over total    |
+| Computational.        | IsPPT for A, S, Z      | WordPort codecs; static C; |
+| EmulatesOn            | (Protocol.IsPPT sep.); | profile reply caps         |
+| (over WordInterface)  | PPT aux sampler        | (AdversaryCap/ProtocolCap) |
+|                       |                        | & single-child comp.       |
++-----------------------+------------------------+----------------------------+
+| 4. Canetti ITM Model  | PPT push-activated     | Unbounded dynamic ITIs,    |
+| [Canetti2020]         | ITMs (A, S, Z, pi);    | push scheduling, adaptive  |
+| (external reference)  | non-uniform advice z   | worktape corruptions,      |
+|                       |                        | general dummy-adv equiv.   |
++-----------------------+------------------------+----------------------------+
 ```
 
 Keep four open equivalence gaps in view when reading theorems across tiers:
@@ -331,16 +333,6 @@ against {name}`fsmt`, every network query sees only the message-free flags of {n
 ```lean -show
 private def stripSmtMsg (s : SmtState) : SmtState :=
   { s with msg := s.msg.map fun _ => [] }
-
-private theorem probComp_eval_support_finite {α : Type} (p : ProbComp α) :
-    p.eval.support.Finite := by
-  rw [ProbComp.support_eval]
-  induction p using OracleComp.induction with
-  | pure a => simp [OracleComp.support]
-  | query_bind k cont ih =>
-    rw [OracleComp.support, OracleComp.supportWith_freeMBind,
-      OracleComp.supportWith_query]
-    simpa only [Set.biUnion_univ] using Set.finite_iUnion ih
 
 private def leakyReplyProg (z : List Bool) :
     ProbOracleComp
@@ -480,7 +472,7 @@ theorem leakyChannelProto_advantage_eq_one
   let pIdeal :=
     (execMachine (fsmt (fun _ _ => true)).toProtocol S κ ∅).run
       (leakyReplyProg [])
-  have hfin := probComp_eval_support_finite pIdeal
+  have hfin := ProbComp.eval_support_finite pIdeal
   let f : ℕ → RoutedNetR (List Bool) (Option (List Bool)) :=
     fun n => .inr (some (List.replicate n false))
   have hinj : Function.Injective f := by

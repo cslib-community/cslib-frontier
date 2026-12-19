@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.ImpossibilityBase
+import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
 
@@ -170,7 +171,10 @@ theorem eval_globalExec_fapake_goro_offlineCheck_le
           { uid := ⟨[]⟩, salt := salt, pw := pw } st).eval :=
       Machine.closeEval_sample _
     erw [h2, obsQuery_miss (h := hnone), ProbComp.eval_map, PMF.map_comp, ProbComp.eval_uniform]
-    exact uniformOfFintype_ofFn_eq_le outBits rw
+    refine (Probability.PMF.uniformOfFintype_bind_pure_apply_true_le
+      (E := fun v : Fin outBits → Bool => decide (List.ofFn v = rw)) fun v₁ hv₁ v₂ hv₂ =>
+        List.ofFn_injective ((of_decide_eq_true hv₁).trans (of_decide_eq_true hv₂).symm)).trans_eq
+      (by simp [one_div])
 
 /-- Quantitative lower bound on the `goroSetup` (`ObservableRO.obsResource`) distinguishing
 advantage of `goroOfflineCheckEnv`: `1 ≤ gAdvantage + pS.eval κ / 2 ^ κ + 1 / 2 ^ outBits`. -/
@@ -188,7 +192,9 @@ theorem gAdvantage_pakeToApakeGORO_offlineCheck_ge
         (fapakeUniform keyLen).toGlobalProtocol (gDummyAdversary 2 _ _ _) S {0}
         (goroOfflineCheckEnv outBits) κ z +
       ((pS.eval κ : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ κ + (1 : ℝ≥0) / (2 : ℝ≥0) ^ outBits :=
-  one_le_advantage_add_div_pow
+  gAdvantage_of_offlineCheck_le (goroSetup outBits)
+    (pakeToApakeGOROProtocol outBits allowEnvCompromise saltLen keyLen kcLen) keyLen
+    (fun q => (.environment, .hash () q)) (fun _ => List.ofFn) S
     (eval_globalExec_pakeToApakeGORO_offlineCheck outBits allowEnvCompromise saltLen keyLen kcLen
       κ z)
     (by
