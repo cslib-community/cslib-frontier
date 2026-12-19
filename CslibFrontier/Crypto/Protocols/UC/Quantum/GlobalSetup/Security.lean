@@ -15,7 +15,8 @@ public import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.Authenticate
 `AuthEmulatesWithin` adapts the classical `Cslib.Crypto.Protocols.UC.GlobalPort.AuthEmulatesWithin`
 to quantum machines. For each corruption set, the execution grants the adversary its
 own origin and the reserved positions owned by corrupted parties. The environment
-retains the origins outside the reservation. Both executions use the same setup.
+can use those origins as well as its own origin and positions outside the reservation.
+Both executions use the same setup.
 
 The bounds count calls. They allow arbitrary local computation and place no polynomial
 bound on the number of private wires.
@@ -44,8 +45,15 @@ Each device operation, private sample and port call costs one unit. -/
 /-- Emulation under the shared setup `G` with reserved positions `D`.
 The same simulator must work for every static corruption set, environment, initial
 advice state, security parameter and auxiliary input. Its overhead is bounded by `g`.
-The error `ε` can depend on the adversary and environment budgets. -/
-@[expose] def AuthEmulatesWithin (D : Set I) (owner : I → Option (Fin n))
+The error `ε` can depend on the adversary and environment budgets.
+
+This notion is novel to this library. It combines the static, call-bounded quantum
+game QEmulatesWithin with the classical caller permissions. Each call must embed
+its loan into the caller's finite register. An infinite loan would make the port
+uncallable and could hide a difference between the two protocols. -/
+-- As in QEmulatesWithin, the Finite instances restrict the domain of the game.
+@[expose, nolint unusedArguments]
+def AuthEmulatesWithin (D : Set I) (owner : I → Option (Fin n))
     [∀ k p, Finite (LS k p)] [∀ k q, Finite (L₁ k q)] [∀ k q, Finite (L₂ k q)]
     (LG : ℕ → Q → Type) [∀ k q, Finite (LG k q)]
     (G : QGlobalSetup (fun k => Stamped I (LG k)) (Stamped I B))
