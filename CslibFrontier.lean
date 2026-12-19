@@ -13637,6 +13637,7 @@ public import CslibFrontier.Computability.Machines.AuxPDA.PrefixQuery
 public import CslibFrontier.Computability.Complexity.Classes.Oracle
 public import CslibFrontier.Computability.Communication.Asymmetric.CellProbe
 public import CslibFrontier.Foundations.Algebra.Polynomial.SignLabelPolynomial
+public import CslibFrontier.Computability.Complexity.Classes.Space.HopcroftPaulValiant.Internal.Evaluator
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsTriple
 public import CslibFrontier.Computability.Complexity.Classes.Space.Savitch
 public import CslibFrontier.Computability.QueryComplexity.Quantum.SimonSearch
@@ -16216,6 +16217,7 @@ public import CslibFrontier.Crypto.Protocols.SSP.Basic
 public import CslibFrontier.Computability.WordRAM.Realization.Wire
 public import CslibFrontier.Computability.WordRAM.Realization.BackendFrame
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Nice
+public import CslibFrontier.Computability.Complexity.Classes.Space.HopcroftPaulValiant.Parameters
 public import CslibFrontier.Crypto.Computational.WatersSig.Security
 public import CslibFrontier.Foundations.BooleanAnalysis.SparseIncidence
 public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.MultiSwitchingHastadTal
@@ -17539,6 +17541,7 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposit
 public import CslibFrontier.Computability.QueryComplexity.Quantum.Progress
 public import CslibFrontier.Computability.Complexity.Classes.FPAUS.FPRAS
 public import CslibFrontier.Algorithms.Lean.MaxFlow.RealFlow
+public import CslibFrontier.Computability.Complexity.Classes.Space.HopcroftPaulValiant.Internal.DescendingEval
 public import CslibFrontier.Computability.Circuit.Rational.LaurentReduction
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.TotallyRegular
 public import CslibFrontier.Crypto.Primitives.Garbling.RerandomizableAsymptotic
