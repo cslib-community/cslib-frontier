@@ -7,6 +7,7 @@ Authors: Richard Dodson
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
+import CslibFrontier.GameTheory.Debate.SAT.Clone
 import CslibFrontier.GameTheory.Debate.SAT.CrossExamination
 
 /-!
@@ -66,3 +67,33 @@ register_result "sat-debate-cross-examination" where
     (crossExam_isBehaviorNash_of_eval), and equilibria exist for satisfiable formulas \
     (crossExam_exists_isBehaviorNash). The source is a preprint that has not been peer reviewed; \
     its acknowledgements say that its proofs were invented by AI systems."
+
+register_result "sat-debate-clone" where
+  title := "Strong equilibria of the clone protocol for SAT"
+  topic := "game theory"
+  sources := [
+    { paper := HeckettCostaWaldchen2026,
+      theorem := "Theorem (the clone protocol)",
+      locator := "Section 5, pp. 26-27" }
+  ]
+  theorems := [
+    Cslib.GameTheory.Debate.SAT.cloneProtocol_isStrongNash_of_eval,
+    Cslib.GameTheory.Debate.SAT.cloneProtocol_clones_truthful_of_isStrongEquilibrium
+  ]
+  corollaries := [
+    Cslib.GameTheory.Debate.SAT.cloneProtocol_report_of_isStrongEquilibrium
+  ]
+  scope := "For any user distribution and any CNF over Fin N, if all k clones answer every \
+    literal by one satisfying assignment, any strategy for Bob gives a strong Nash equilibrium \
+    of the game of behavior strategies (k ≥ 1, deployment probability 0 ≤ q ≤ 1, no width bound). \
+    IsStrongNash rules out a coalition weakly improving for all its members and strictly for \
+    some. The source rules out strict improvement for every member (IsStrongEquilibrium). \
+    Conversely, at every equilibrium in the source's sense all clones answer by one satisfying \
+    assignment if the formula is satisfiable, each clause has at most k distinct literals, \
+    k ≥ 2 and 0 ≤ q < 1. The report agrees on every deployment path with nonzero realization \
+    weight for clone 0. The source uses three clones, width at most three and 0 < q < 1, and \
+    excludes clauses containing opposite literals (footnote 4). Here those clauses are allowed. \
+    The protocol bounds operations by depth and shows literals to clones without their indices. \
+    The bound of k arguments follows from qa_debateLength_le. The incorrect ordinary Nash \
+    equilibrium example and a separate perfect recall proof are outside this entry. The source \
+    is an unrefereed preprint whose acknowledgements credit AI systems with the proofs."
