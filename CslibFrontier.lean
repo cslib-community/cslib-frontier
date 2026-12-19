@@ -11252,6 +11252,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeB
 public import CslibFrontier.Computability.Communication.FoolingSet
 public import CslibFrontier.Foundations.Data.MvPolynomial.SparseShift
 public import CslibFrontier.Algorithms.WordRAM.Hungarian
+public import CslibFrontier.Algorithms.Lean.Simplex.HirschLowerBound
 public import CslibFrontier.Logics.Propositional.CNF.LRATRelabel
 public import CslibFrontier.Computability.Circuit.Monotone.Clique.Closure.Negative
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps
@@ -11720,6 +11721,7 @@ public import CslibFrontier.Crypto.Computational.MerkleTree.Binding
 public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.DepthPreservingBFNW
 public import CslibFrontier.DataStructure.BPlusTree.Erase.Basic
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression
+public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Main
 public import CslibFrontier.Computability.PCP.Approximation.KCenter
 public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.FlagLaw
 public import CslibFrontier.Crypto.Computational.Encryption.ECB.Concrete

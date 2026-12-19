@@ -9673,6 +9673,16 @@ Bibliography key `OpenAI2026HamiltonianPermanent`.
 [PairSweepInit.lean](../CslibFrontier/Computability/WordRAM/Trace/PairSweepInit.lean) constructs the indexed pair endpoints for an ordered list of wire consumers with an exact instruction count.
 The program supplies the pair-listing step in [the wiring construction](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/gap.tex#L162-L178).
 
+<a id="openai-hirsch26"></a>
+## openai-hirsch26
+
+OpenAI.
+*Superpolynomial graph diameter of simple polytopes*, Theorems 1.1 and 1.2.
+AI-authored, unrefereed preprint dated 24 November 2026.
+Bibliography key `OpenAI2026Hirsch`; Apache-2.0 Lean 4 source revision `3344da59991ed94f9ba711217b29c1d760badfa6` ([`lean/docs/380.md`](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/lean/docs/380.md), [`lean/OAI/Geometry/Hirsch/Main.lean`](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/lean/OAI/Geometry/Hirsch/Main.lean)).
+Ported directly onto `Cslib.Polyhedra` (`RationalHPolytope`, `InequalitySystem`, `faceGraph`) in [Hirsch.lean](../CslibFrontier/Foundations/Geometry/Polyhedra/Hirsch.lean), [Hirsch/FiniteScale.lean](../CslibFrontier/Foundations/Geometry/Polyhedra/Hirsch/FiniteScale.lean) (`finiteScale`, `capped`), and [Hirsch/Main.lean](../CslibFrontier/Foundations/Geometry/Polyhedra/Hirsch/Main.lean) (`main`, `theorem_1_1`, `superpolynomial_graph_diameter`, `graph_diameter_beats_polynomials`, `not_polynomialHirsch`, `theorem_1_2`), closing [#9001](https://github.com/cslib-community/cslib-frontier/issues/9001).
+[Simplex/HirschLowerBound.lean](../CslibFrontier/Algorithms/Lean/Simplex/HirschLowerBound.lean) bridges `main_regular` (`moves = 1`) via exact rational affine reduction (`PolytopeLP`) onto `Cslib.Algorithms.Lean.Simplex` (`Dictionary`, `slackDictionary`, `runWith`, `blandStep`, `dantzigStep`), proving `universal_simplex_pivot_lower_bound`, `bland_superpolynomial_lower_bound`, and `dantzig_superpolynomial_lower_bound`.
+
 <a id="openai-job-stream26"></a>
 ## openai-job-stream26
 

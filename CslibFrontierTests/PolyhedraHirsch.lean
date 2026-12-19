@@ -4,11 +4,13 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: OpenAI, Andrew Barnes
 -/
 
+import CslibFrontier.Algorithms.Lean.Simplex.HirschLowerBound
 import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Admissibility
 import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Crossing
 import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Excess
 import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.FiniteScale
 import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Iteration
+import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Main
 import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Product
 import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Readings
 import Mathlib.Combinatorics.SimpleGraph.Diam
@@ -424,5 +426,37 @@ example :
   obtain ⟨height, hseed⟩ := hev.exists
   exact ⟨hdel, Hirsch.Layer.numericalLayers, Hirsch.scheduler, Hirsch.finiteScale,
     base, gamma, height, hbase, hgamma, hseed 1 le_rfl⟩
+
+/-! ### Unconditional Hirsch disproof and concrete simplex bridge on the unit square -/
+
+/-- Unconditional disproof of the polynomial Hirsch conjecture, Theorem 1.1 (`main`,
+`theorem_1_1`, `superpolynomial_graph_diameter`, `graph_diameter_beats_polynomials`), and
+Theorem 1.2 (`theorem_1_2`). -/
+example :
+    ¬ Hirsch.PolynomialHirsch ∧ Hirsch.MainTheorem ∧ Hirsch.ExcessTheorem ∧
+      ∃ poly : RationalHPolytope, IsSimple poly.body ∧ (faceGraph poly.body 1).Connected ∧
+        (poly.facetCount : ℝ) ^ (3 : ℕ) < (faceGraph poly.body 1).diam := by
+  obtain ⟨F, hF, -, hbeat⟩ := Hirsch.graph_diameter_beats_polynomials
+  obtain ⟨n, ⟨hs, hc, hfac⟩, hgt⟩ := (hF.and (hbeat (Polynomial.X ^ 3))).exists
+  refine ⟨Hirsch.not_polynomialHirsch, Hirsch.main, Hirsch.theorem_1_2, F n, hs, hc, ?_⟩
+  simpa [hfac] using hgt
+
+/-- Concrete check of `PolytopeLP.exists_of_regular` on the unit square anchored at `bottom`:
+it yields a standard-form LP with `dim = 2`, `ineqs = 2` (`2 + 2 = 4` facets), strictly positive
+right-hand side, and edge-distance bound `2 ≤ k` for every feasible pivot chain reaching `top`. -/
+example :
+    ∃ P : Cslib.Algorithms.Lean.Simplex.PolytopeLP square isRegular bottom,
+      P.ineqs = 2 ∧ (∀ i, 0 < P.b i) ∧
+      ∀ (c : Fin square.dimension → ℚ) (k : ℕ) (D' : Cslib.Algorithms.Lean.Simplex.Dictionary _ ℚ)
+        (hch : (P.toStandardLP c).dict.PivotChain D' k) (hf : D'.Feasible),
+        P.vertexOf D' hch.equivalent hf = top → 2 ≤ k := by
+  obtain ⟨P⟩ := Cslib.Algorithms.Lean.Simplex.PolytopeLP.exists_of_regular square isRegular bottom
+  refine ⟨P, ?_, P.b_pos, fun c k D' hch hf htop => ?_⟩
+  · have h := P.dim_add_ineqs
+    rw [square_dimension, square_facetCount] at h
+    omega
+  · have hdist := P.dist_le_of_pivotChain (.refl _) (P.toStandardLP c).dict_feasible hch hf
+    rw [P.vertexOf_dict, htop, dist_bottom_top] at hdist
+    exact hdist
 
 end CslibFrontierTests.PolyhedraHirsch
