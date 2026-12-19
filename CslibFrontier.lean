@@ -9412,6 +9412,7 @@ public import CslibFrontier.Foundations.Data.Nat.Min
 public import CslibFrontier.Logics.FirstOrder.Raw.Interpret
 public import CslibFrontier.Computability.Complexity.Classes.AWPP.WPP
 public import CslibFrontier.Computability.Circuit.Arithmetic.BorderConstantDepthLowerBound
+public import CslibFrontier.Foundations.Analysis.Complex.PerronFormula.PerronFormula
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.RoutedOracle.Run
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.SubdivisionEdges
 public import CslibFrontier.Crypto.Computational.PuncturablePRF.Concrete
@@ -14469,6 +14470,7 @@ public import CslibFrontier.Probability.JohnsonLindenstrauss.Packing
 public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.AdditiveDefs
 public import CslibFrontier.Computability.Distributed.ConcurrentObjects.Linearizability.History
 public import CslibFrontier.Foundations.Probability.Gaussian.Periodization
+public import CslibFrontier.Foundations.Analysis.Complex.PerronFormula.RectangleResidues
 public import CslibFrontier.Crypto.Computational.DiffieHellman.PowerTable
 public import CslibFrontier.Logics.Propositional.Pigeonhole.Functional
 public import CslibFrontier.Foundations.Probability.Gaussian.OrnsteinUhlenbeck
@@ -15644,6 +15646,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Tabulate
 public import CslibFrontier.DataStructure.FenwickTree.Basic
 public import CslibFrontier.Computability.Complexity.Problems.ThreeExactCoverRegular.Kernel
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.DecisionTree.Basic
+public import CslibFrontier.Foundations.Analysis.Complex.PerronFormula.Rectangle
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.ParallelNP
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.GateReplyCorrect
 public import CslibFrontier.Foundations.Algebra.Polynomial.DyadicSignProduct
@@ -18207,6 +18210,7 @@ public import CslibFrontier.Computability.WordRAM.WordSize.AddressSpace.Common
 public import CslibFrontier.Computability.BranchingProgram.PolyLength
 public import CslibFrontier.MachineLearning.Rademacher.Generalization
 public import CslibFrontier.Crypto.Computational.SchnorrSignature.ForkPass
+public import CslibFrontier.Foundations.Analysis.Complex.PerronFormula
 public import CslibFrontier.Foundations.Quantum.Walk.SzegedyWalk
 public import CslibFrontier.Foundations.NumberTheory.Mertens
 public import CslibFrontier.Algorithms.LinearAlgebra.ParamGainCertificate

@@ -10201,6 +10201,16 @@ In [IndivisibleMatching.lean](../CslibFrontier/GameTheory/PredictionMarket/Indiv
 In [BayesianNetworkMarket.lean](../CslibFrontier/GameTheory/PredictionMarket/BayesianNetworkMarket.lean), §26.3 (p. 658) and §26.3.2 (pp. 661–662) formalize the `2 ^ m` complete-market security lower bound (`complete_market_card_ge`), Bayesian network DAG factorizations (`BayesNetDAG`, `BNCPT`, `BNCPT.sum_jointProb_eq_one`, `BNCPT.sum_jointProb_event_eq`), exact `∑ k, 2 ^ |pa(k)| ≤ m * 2 ^ D` compact security counts, CARA Arrow–Debreu equilibrium optimality and Pareto optimality (`caraEqAllocation_paretoOptimal`), operational completeness of moralized family-clique markets (`cara_bnFamily_operationallyComplete`) and moral-DAG conditional markets (`cara_bnCond_operationallyComplete_of_isMoral`), and the 3-node collider sharpness counterexample (`collider_caraEq_notMem_bnCondSpan`).
 In [BooleanAggregation.lean](../CslibFrontier/GameTheory/PredictionMarket/BooleanAggregation.lean), initial common knowledge is taken to be the positive-probability support `priorSupport P = {y | 0 < P y}` so that every conditional expectation on `Sʳ` has strictly positive conditioning mass, and `commonKnowledge f P x r` indexes the common-knowledge set `Sʳ` after `r` rounds of trading so that `Sⁿ = S^∞` and `roundPrice f P Sⁿ x = f x` after at most `n` rounds.
 
+<a id="perron1908"></a>
+## perron1908
+
+Oskar Perron.
+"Zur Theorie der Dirichletschen Reihen."
+*Journal für die reine und angewandte Mathematik* 134, 95–143, 1908 (bibliography key `Perron1908`).
+GDZ scan http://resolver.sub.uni-goettingen.de/purl?PPN243919689_0134|LOG_0008 (`PPN243919689_0134` / `LOG_0008`, 50 PDF pages, printed pp. 95–143 on PDF pp. 2–50, 3,799,355 B, SHA-256 `2870f800d242b9ed616f1b3d0cd88307ae755bd0a160ed7e1a8aaa22be24ba59`).
+Checked firsthand against the GDZ PDF on 2026-12-18 UTC across pp. 95–101 and pp. 113–131 (PDF pp. 2–8 and 20–38): §4 (pp. 114–122, PDF pp. 21–29) states and proves the Hilfssatz (pp. 114–116) via Cauchy rectangle contour integration on corners `a - i h_1`, `b - i h_1`, `b + i h_2`, `a + i h_2` in eq. (19) (p. 115, PDF p. 22) to obtain eq. (22) (p. 116, PDF p. 23) for `e^(-λ z) / (z - γ)`, and deduces term-by-term vertical integration in the Theorem on pp. 121–122 (PDF pp. 28–29); §5 (pp. 122–131, PDF pp. 29–38) records eq. (32) and eq. (33) (p. 122, PDF p. 29) for `(2πi)^(-1) ∫ e^(λ z) / z dz = 1` (`λ > 0`, `a > 0`), eq. (38) (p. 124, PDF p. 31) for the Dirichlet series coefficient formula, and the p. 131 (PDF p. 38) remark on `∫ f(z) / z^μ dz` for `μ ≥ 1`.
+Cited in [PerronFormula.lean](../CslibFrontier/Foundations/Analysis/Complex/PerronFormula/PerronFormula.lean) (`Perron.formulaLeOne` and `Perron.formulaGtOne` prove the smoothed-kernel variant with weight `x ^ s / (s * (s + 1))`, rather than the unsmoothed `x ^ s / s` kernel of eqs. (22), (32)–(33), and (38), giving `0` for `0 < x ≤ 1` and `1 - 1 / x` for `1 < x` when `0 < σ`), and [RectangleResidues.lean](../CslibFrontier/Foundations/Analysis/Complex/PerronFormula/RectangleResidues.lean).
+
 <a id="perron1927"></a>
 ## perron1927
 
