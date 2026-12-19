@@ -1498,6 +1498,7 @@ public import CslibFrontier.Crypto.Protocols.TreeSpecialSound.ExpectedRuns
 public import CslibFrontier.Foundations.Data.MvPolynomial.PDerivConst
 public import CslibFrontier.Algorithms.Lean.Simplex.Bland
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PairedPolyTime
+public import CslibFrontier.Crypto.Primitives.ByteString.Xor
 public import CslibFrontier.Foundations.BooleanAnalysis.CertificateAccuracy
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpEpochTickProg.Internal.CheckOk
 public import CslibFrontier.Foundations.Data.Code.Linear

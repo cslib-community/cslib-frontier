@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Primitives.ByteString
+public import CslibFrontier.Crypto.Primitives.ByteString.Xor
 public import CslibFrontier.Crypto.Primitives.BlockCipher.AES.SBox
 
 /-!
@@ -130,7 +131,7 @@ theorem mul_xor_left (a₁ a₂ b : ℕ) : mul (a₁ ^^^ a₂) b = mul a₁ b ^^
 
 /-! ### Inverse S-box (FIPS 197 Section 5.3.2 and Table 6) -/
 
-/-- The inverse affine transformation of FIPS 197 Eq. (5.4). -/
+/-- The inverse affine transformation of FIPS 197 Section 5.3.2. -/
 def invAffine (b : ℕ) : ℕ :=
   rotr b 2 ^^^ rotr b 5 ^^^ rotr b 7 ^^^ 0x05
 
@@ -290,15 +291,15 @@ def AESState.toFixedBytes (s : AESState) : FixedBytes 16 := fun i =>
 
 /-- Bytewise XOR of two 4-byte AES words. -/
 def xorWord (u v : AESWord) : AESWord :=
-  { b0 := ⟨u.b0.val ^^^ v.b0.val, Nat.xor_lt_two_pow u.b0.isLt v.b0.isLt⟩
-    b1 := ⟨u.b1.val ^^^ v.b1.val, Nat.xor_lt_two_pow u.b1.isLt v.b1.isLt⟩
-    b2 := ⟨u.b2.val ^^^ v.b2.val, Nat.xor_lt_two_pow u.b2.isLt v.b2.isLt⟩
-    b3 := ⟨u.b3.val ^^^ v.b3.val, Nat.xor_lt_two_pow u.b3.isLt v.b3.isLt⟩ }
+  { b0 := xorByte u.b0 v.b0
+    b1 := xorByte u.b1 v.b1
+    b2 := xorByte u.b2 v.b2
+    b3 := xorByte u.b3 v.b3 }
 
 @[local simp, local grind =]
 private theorem xorWord_cancel_right (u v : AESWord) : xorWord (xorWord u v) v = u := by
   cases u; cases v
-  ext <;> simp [xorWord, Nat.xor_assoc]
+  simp [xorWord]
 
 /-- Cyclic one-byte upward rotation of a 4-byte word (`RotWord`, FIPS 197 Section 5.2). -/
 def rotWord (w : AESWord) : AESWord :=
@@ -510,91 +511,45 @@ private theorem mix_invMix_row {a b c d : ℕ} (ha : a < 256) (hb : b < 256)
   rw [hrearrange, mix_invMix_diag ha, mix_invMix_off1 hb, mix_invMix_off2 hc, mix_invMix_off3 hd]
   simp
 
+private theorem mixColumn_rotWord (w : AESWord) :
+    mixColumn (rotWord w) = rotWord (mixColumn w) := by
+  cases w
+  ext <;> simp only [mixColumn, rotWord] <;> ac_rfl
+
+private theorem invMixColumn_rotWord (w : AESWord) :
+    invMixColumn (rotWord w) = rotWord (invMixColumn w) := by
+  cases w
+  ext <;> simp only [invMixColumn, rotWord] <;> ac_rfl
+
+private theorem invMixColumn_mixColumn_b0 (w : AESWord) :
+    (invMixColumn (mixColumn w)).b0 = w.b0 :=
+  Fin.ext (invMix_mix_row w.b0.isLt w.b1.isLt w.b2.isLt w.b3.isLt)
+
+private theorem mixColumn_invMixColumn_b0 (w : AESWord) :
+    (mixColumn (invMixColumn w)).b0 = w.b0 :=
+  Fin.ext (mix_invMix_row w.b0.isLt w.b1.isLt w.b2.isLt w.b3.isLt)
+
 /-- `invMixColumn` inverts `mixColumn` on every 4-byte column. -/
 @[simp, scoped grind =] theorem invMixColumn_mixColumn (w : AESWord) :
     invMixColumn (mixColumn w) = w := by
-  cases w with | mk b0 b1 b2 b3 =>
-    ext <;> simp only [invMixColumn, mixColumn]
-    · exact invMix_mix_row b0.isLt b1.isLt b2.isLt b3.isLt
-    · have hc :
-          mul (mul b0.val 2 ^^^ mul b1.val 3 ^^^ b2.val ^^^ b3.val) 0x09 ^^^
-            mul (b0.val ^^^ mul b1.val 2 ^^^ mul b2.val 3 ^^^ b3.val) 0x0e ^^^
-            mul (b0.val ^^^ b1.val ^^^ mul b2.val 2 ^^^ mul b3.val 3) 0x0b ^^^
-            mul (mul b0.val 3 ^^^ b1.val ^^^ b2.val ^^^ mul b3.val 2) 0x0d =
-          mul (mul b1.val 2 ^^^ mul b2.val 3 ^^^ b3.val ^^^ b0.val) 0x0e ^^^
-            mul (b1.val ^^^ mul b2.val 2 ^^^ mul b3.val 3 ^^^ b0.val) 0x0b ^^^
-            mul (b1.val ^^^ b2.val ^^^ mul b3.val 2 ^^^ mul b0.val 3) 0x0d ^^^
-            mul (mul b1.val 3 ^^^ b2.val ^^^ b3.val ^^^ mul b0.val 2) 0x09 := by
-        simp only [mul_xor_left]; ac_rfl
-      rw [hc]
-      exact invMix_mix_row b1.isLt b2.isLt b3.isLt b0.isLt
-    · have hc :
-          mul (mul b0.val 2 ^^^ mul b1.val 3 ^^^ b2.val ^^^ b3.val) 0x0d ^^^
-            mul (b0.val ^^^ mul b1.val 2 ^^^ mul b2.val 3 ^^^ b3.val) 0x09 ^^^
-            mul (b0.val ^^^ b1.val ^^^ mul b2.val 2 ^^^ mul b3.val 3) 0x0e ^^^
-            mul (mul b0.val 3 ^^^ b1.val ^^^ b2.val ^^^ mul b3.val 2) 0x0b =
-          mul (mul b2.val 2 ^^^ mul b3.val 3 ^^^ b0.val ^^^ b1.val) 0x0e ^^^
-            mul (b2.val ^^^ mul b3.val 2 ^^^ mul b0.val 3 ^^^ b1.val) 0x0b ^^^
-            mul (b2.val ^^^ b3.val ^^^ mul b0.val 2 ^^^ mul b1.val 3) 0x0d ^^^
-            mul (mul b2.val 3 ^^^ b3.val ^^^ b0.val ^^^ mul b1.val 2) 0x09 := by
-        simp only [mul_xor_left]; ac_rfl
-      rw [hc]
-      exact invMix_mix_row b2.isLt b3.isLt b0.isLt b1.isLt
-    · have hc :
-          mul (mul b0.val 2 ^^^ mul b1.val 3 ^^^ b2.val ^^^ b3.val) 0x0b ^^^
-            mul (b0.val ^^^ mul b1.val 2 ^^^ mul b2.val 3 ^^^ b3.val) 0x0d ^^^
-            mul (b0.val ^^^ b1.val ^^^ mul b2.val 2 ^^^ mul b3.val 3) 0x09 ^^^
-            mul (mul b0.val 3 ^^^ b1.val ^^^ b2.val ^^^ mul b3.val 2) 0x0e =
-          mul (mul b3.val 2 ^^^ mul b0.val 3 ^^^ b1.val ^^^ b2.val) 0x0e ^^^
-            mul (b3.val ^^^ mul b0.val 2 ^^^ mul b1.val 3 ^^^ b2.val) 0x0b ^^^
-            mul (b3.val ^^^ b0.val ^^^ mul b1.val 2 ^^^ mul b2.val 3) 0x0d ^^^
-            mul (mul b3.val 3 ^^^ b0.val ^^^ b1.val ^^^ mul b2.val 2) 0x09 := by
-        simp only [mul_xor_left]; ac_rfl
-      rw [hc]
-      exact invMix_mix_row b3.isLt b0.isLt b1.isLt b2.isLt
+  have h0 := invMixColumn_mixColumn_b0 w
+  have h1 := invMixColumn_mixColumn_b0 (rotWord w)
+  have h2 := invMixColumn_mixColumn_b0 (rotWord (rotWord w))
+  have h3 := invMixColumn_mixColumn_b0 (rotWord (rotWord (rotWord w)))
+  simp only [mixColumn_rotWord, invMixColumn_rotWord] at h1 h2 h3
+  simp only [rotWord] at h1 h2 h3
+  exact AESWord.ext h0 h1 h2 h3
 
 /-- `mixColumn` inverts `invMixColumn` on every 4-byte column. -/
 @[simp, scoped grind =] theorem mixColumn_invMixColumn (w : AESWord) :
     mixColumn (invMixColumn w) = w := by
-  cases w with | mk b0 b1 b2 b3 =>
-    ext <;> simp only [invMixColumn, mixColumn]
-    · exact mix_invMix_row b0.isLt b1.isLt b2.isLt b3.isLt
-    · have hc :
-          (mul b0.val 0x0e ^^^ mul b1.val 0x0b ^^^ mul b2.val 0x0d ^^^ mul b3.val 0x09) ^^^
-            mul (mul b0.val 0x09 ^^^ mul b1.val 0x0e ^^^ mul b2.val 0x0b ^^^ mul b3.val 0x0d) 2 ^^^
-            mul (mul b0.val 0x0d ^^^ mul b1.val 0x09 ^^^ mul b2.val 0x0e ^^^ mul b3.val 0x0b) 3 ^^^
-            (mul b0.val 0x0b ^^^ mul b1.val 0x0d ^^^ mul b2.val 0x09 ^^^ mul b3.val 0x0e) =
-          mul (mul b1.val 0x0e ^^^ mul b2.val 0x0b ^^^ mul b3.val 0x0d ^^^ mul b0.val 0x09) 2 ^^^
-            mul (mul b1.val 0x09 ^^^ mul b2.val 0x0e ^^^ mul b3.val 0x0b ^^^ mul b0.val 0x0d) 3 ^^^
-            (mul b1.val 0x0d ^^^ mul b2.val 0x09 ^^^ mul b3.val 0x0e ^^^ mul b0.val 0x0b) ^^^
-            (mul b1.val 0x0b ^^^ mul b2.val 0x0d ^^^ mul b3.val 0x09 ^^^ mul b0.val 0x0e) := by
-        simp only [mul_xor_left]; ac_rfl
-      rw [hc]
-      exact mix_invMix_row b1.isLt b2.isLt b3.isLt b0.isLt
-    · have hc :
-          (mul b0.val 0x0e ^^^ mul b1.val 0x0b ^^^ mul b2.val 0x0d ^^^ mul b3.val 0x09) ^^^
-            (mul b0.val 0x09 ^^^ mul b1.val 0x0e ^^^ mul b2.val 0x0b ^^^ mul b3.val 0x0d) ^^^
-            mul (mul b0.val 0x0d ^^^ mul b1.val 0x09 ^^^ mul b2.val 0x0e ^^^ mul b3.val 0x0b) 2 ^^^
-            mul (mul b0.val 0x0b ^^^ mul b1.val 0x0d ^^^ mul b2.val 0x09 ^^^ mul b3.val 0x0e) 3 =
-          mul (mul b2.val 0x0e ^^^ mul b3.val 0x0b ^^^ mul b0.val 0x0d ^^^ mul b1.val 0x09) 2 ^^^
-            mul (mul b2.val 0x09 ^^^ mul b3.val 0x0e ^^^ mul b0.val 0x0b ^^^ mul b1.val 0x0d) 3 ^^^
-            (mul b2.val 0x0d ^^^ mul b3.val 0x09 ^^^ mul b0.val 0x0e ^^^ mul b1.val 0x0b) ^^^
-            (mul b2.val 0x0b ^^^ mul b3.val 0x0d ^^^ mul b0.val 0x09 ^^^ mul b1.val 0x0e) := by
-        simp only [mul_xor_left]; ac_rfl
-      rw [hc]
-      exact mix_invMix_row b2.isLt b3.isLt b0.isLt b1.isLt
-    · have hc :
-          mul (mul b0.val 0x0e ^^^ mul b1.val 0x0b ^^^ mul b2.val 0x0d ^^^ mul b3.val 0x09) 3 ^^^
-            (mul b0.val 0x09 ^^^ mul b1.val 0x0e ^^^ mul b2.val 0x0b ^^^ mul b3.val 0x0d) ^^^
-            (mul b0.val 0x0d ^^^ mul b1.val 0x09 ^^^ mul b2.val 0x0e ^^^ mul b3.val 0x0b) ^^^
-            mul (mul b0.val 0x0b ^^^ mul b1.val 0x0d ^^^ mul b2.val 0x09 ^^^ mul b3.val 0x0e) 2 =
-          mul (mul b3.val 0x0e ^^^ mul b0.val 0x0b ^^^ mul b1.val 0x0d ^^^ mul b2.val 0x09) 2 ^^^
-            mul (mul b3.val 0x09 ^^^ mul b0.val 0x0e ^^^ mul b1.val 0x0b ^^^ mul b2.val 0x0d) 3 ^^^
-            (mul b3.val 0x0d ^^^ mul b0.val 0x09 ^^^ mul b1.val 0x0e ^^^ mul b2.val 0x0b) ^^^
-            (mul b3.val 0x0b ^^^ mul b0.val 0x0d ^^^ mul b1.val 0x09 ^^^ mul b2.val 0x0e) := by
-        simp only [mul_xor_left]; ac_rfl
-      rw [hc]
-      exact mix_invMix_row b3.isLt b0.isLt b1.isLt b2.isLt
+  have h0 := mixColumn_invMixColumn_b0 w
+  have h1 := mixColumn_invMixColumn_b0 (rotWord w)
+  have h2 := mixColumn_invMixColumn_b0 (rotWord (rotWord w))
+  have h3 := mixColumn_invMixColumn_b0 (rotWord (rotWord (rotWord w)))
+  simp only [mixColumn_rotWord, invMixColumn_rotWord] at h1 h2 h3
+  simp only [rotWord] at h1 h2 h3
+  exact AESWord.ext h0 h1 h2 h3
 
 /-- `MixColumns` transformation across all four columns (FIPS 197 Section 5.1.3). -/
 def mixColumns (s : AESState) : AESState :=

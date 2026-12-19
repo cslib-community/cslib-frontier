@@ -7,8 +7,6 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test)
 
-import CslibFrontier.Crypto.Primitives.StreamCipher.ChaCha20
-import CslibFrontier.Crypto.Primitives.MAC.Poly1305
 import CslibFrontier.Crypto.Primitives.AEAD.ChaCha20Poly1305
 import CslibFrontier.Crypto.Primitives.BlockCipher.AES.Cipher
 
@@ -25,8 +23,12 @@ definitions of ChaCha20, Poly1305, ChaCha20-Poly1305 AEAD, AES-128, and AES-256:
   rejection)
 * FIPS 197 Appendix B and Appendix C.1 (AES-128 encryption and decryption)
 * FIPS 197 Appendix C.3 (AES-256 encryption and decryption)
+* Boundary checks (cross-checked against OpenSSL) covering empty messages, empty AAD,
+  64-byte-aligned ChaCha20 inputs, and 16-byte-aligned Poly1305 and ChaCha20-Poly1305 AEAD inputs
+  (including `pad16`'s `len % 16 = 0 → []` branch)
 -/
 
+-- This module checks the exported symmetric-primitive API and exports no test fixtures.
 set_option linter.privateModule false
 
 namespace Cslib.Crypto.SymmetricVectors.Tests
@@ -266,6 +268,104 @@ theorem fips197_c3_aes256Encrypt :
 theorem fips197_c3_aes256Decrypt :
     (aes256Decrypt fips197_c3_key (ofBytes fips197_c3_ciphertext)).toList =
       fips197_c_plaintext := by
+  decide +kernel
+
+/-! ### Empty-message, empty-AAD, and exact-block-alignment boundary checks -/
+
+private def seqBytes (start len : ℕ) : List Byte :=
+  (List.range len).map fun i => ⟨(start + i) % 256, Nat.mod_lt _ (by decide)⟩
+
+private def chacha20_64byte_expected : List Byte :=
+  [0x10, 0xf0, 0xe5, 0xe7, 0xd5, 0x3e, 0x5f, 0x12, 0x58, 0x06, 0xd7, 0x14,
+   0xaf, 0x2d, 0x7f, 0xcb, 0xd7, 0xc0, 0xe6, 0xd4, 0x27, 0xd5, 0x7e, 0x14,
+   0x1c, 0x3b, 0xb0, 0x81, 0xdf, 0xc9, 0x72, 0x51, 0xf2, 0xa3, 0x46, 0x65,
+   0x23, 0xba, 0x8c, 0x2e, 0x3c, 0xeb, 0xfd, 0x2e, 0xf5, 0xa6, 0x2c, 0x8d,
+   0x85, 0x23, 0xae, 0xe2, 0xea, 0x23, 0x78, 0x8e, 0xf3, 0xe9, 0xb9, 0xd3,
+   0x9e, 0x6d, 0x02, 0x71]
+
+theorem boundary_chacha20Encrypt_empty :
+    chacha20Encrypt rfc8439_232_key 1 rfc8439_232_nonce [] = [] := by
+  decide
+
+theorem boundary_chacha20Encrypt_64byte_aligned :
+    chacha20Encrypt rfc8439_232_key 1 rfc8439_232_nonce (seqBytes 0 64) =
+      chacha20_64byte_expected := by
+  decide +kernel
+
+private def poly1305_empty_expected : List Byte :=
+  [0x01, 0x03, 0x80, 0x8a, 0xfb, 0x0d, 0xb2, 0xfd,
+   0x4a, 0xbf, 0xf6, 0xaf, 0x41, 0x49, 0xf5, 0x1b]
+
+private def poly1305_16byte_expected : List Byte :=
+  [0xa1, 0x8a, 0x0d, 0xe2, 0xba, 0x29, 0x91, 0x28,
+   0x30, 0x3a, 0x39, 0x8e, 0x28, 0xbd, 0xe4, 0xf0]
+
+theorem boundary_poly1305Mac_empty :
+    (poly1305Mac rfc8439_252_key []).toList = poly1305_empty_expected := by
+  decide
+
+theorem boundary_poly1305Mac_16byte_aligned :
+    (poly1305Mac rfc8439_252_key (seqBytes 0 16)).toList = poly1305_16byte_expected := by
+  decide
+
+private def aead_empty_empty_tag : List Byte :=
+  [0xa0, 0x78, 0x4d, 0x7a, 0x47, 0x16, 0xf3, 0xfe,
+   0xb4, 0xf6, 0x4e, 0x7f, 0x4b, 0x39, 0xbf, 0x04]
+
+private def aead_empty_pt_tag : List Byte :=
+  [0xe6, 0x22, 0xe5, 0x64, 0x7a, 0x38, 0xd9, 0x67,
+   0xa7, 0xec, 0xbc, 0xb4, 0x6c, 0x7f, 0x67, 0x5c]
+
+private def aead_16byte_ciphertext : List Byte :=
+  [0x9f, 0x7a, 0xeb, 0x5e, 0x05, 0xf8, 0x46, 0xbd,
+   0x1d, 0xeb, 0x85, 0xf0, 0x3a, 0x8c, 0x04, 0xa1]
+
+private def aead_16byte_16byte_tag : List Byte :=
+  [0xf6, 0xc1, 0x56, 0xa4, 0xa1, 0x81, 0x86, 0x68,
+   0x9e, 0x5e, 0xe9, 0x6c, 0x5c, 0xdc, 0x7b, 0x89]
+
+private def aead_16byte_empty_aad_tag : List Byte :=
+  [0x83, 0x51, 0x90, 0x7c, 0x91, 0xde, 0xbb, 0xdc,
+   0x2f, 0xcb, 0x4c, 0x3b, 0x47, 0x96, 0xd5, 0x3d]
+
+theorem boundary_pad16_aligned :
+    pad16 [] = [] ∧ pad16 (seqBytes 0 16) = [] := by
+  decide
+
+theorem boundary_aead_seal_empty_plaintext_empty_aad :
+    let sealed := chacha20Poly1305Seal rfc8439_282_key rfc8439_282_nonce [] []
+    sealed.ciphertext = [] ∧ sealed.tag.toList = aead_empty_empty_tag := by
+  decide +kernel
+
+theorem boundary_aead_open_empty_plaintext_empty_aad :
+    chacha20Poly1305Open rfc8439_282_key rfc8439_282_nonce []
+      { ciphertext := [], tag := ofBytes aead_empty_empty_tag } = some [] := by
+  decide +kernel
+
+theorem boundary_aead_seal_empty_plaintext :
+    let sealed := chacha20Poly1305Seal rfc8439_282_key rfc8439_282_nonce rfc8439_282_aad []
+    sealed.ciphertext = [] ∧ sealed.tag.toList = aead_empty_pt_tag := by
+  decide +kernel
+
+theorem boundary_aead_seal_16byte_aligned :
+    let sealed :=
+      chacha20Poly1305Seal rfc8439_282_key rfc8439_282_nonce (seqBytes 0xa0 16) (seqBytes 0 16)
+    sealed.ciphertext = aead_16byte_ciphertext ∧
+      sealed.tag.toList = aead_16byte_16byte_tag := by
+  decide +kernel
+
+theorem boundary_aead_open_16byte_aligned :
+    chacha20Poly1305Open rfc8439_282_key rfc8439_282_nonce (seqBytes 0xa0 16)
+      { ciphertext := aead_16byte_ciphertext, tag := ofBytes aead_16byte_16byte_tag } =
+      some (seqBytes 0 16) := by
+  decide +kernel
+
+theorem boundary_aead_seal_open_empty_aad :
+    let sealed := chacha20Poly1305Seal rfc8439_282_key rfc8439_282_nonce [] (seqBytes 0 16)
+    sealed.ciphertext = aead_16byte_ciphertext ∧
+      sealed.tag.toList = aead_16byte_empty_aad_tag ∧
+      chacha20Poly1305Open rfc8439_282_key rfc8439_282_nonce [] sealed =
+        some (seqBytes 0 16) := by
   decide +kernel
 
 end Cslib.Crypto.SymmetricVectors.Tests

@@ -29,7 +29,6 @@ information-theoretic ε-almost-Δ-universal security bound for Poly1305.
 ## Main definitions
 
 * `Cslib.Crypto.Poly1305.poly1305Prime`: the prime modulus `2 ^ 130 - 5`.
-* `Cslib.Crypto.Poly1305.bytesToNatLE`: little-endian natural-number decoding for byte lists.
 * `Cslib.Crypto.Poly1305.clampR`: RFC 8439 Section 2.5 clamping of the 16-byte `r` key half.
 * `Cslib.Crypto.Poly1305.poly1305TagNat`: the Poly1305 tag integer in `[0, 2 ^ 128)`.
 * `Cslib.Crypto.Poly1305.poly1305Mac`: the 16-byte Poly1305 authentication tag.
@@ -38,7 +37,7 @@ information-theoretic ε-almost-Δ-universal security bound for Poly1305.
 ## Main results
 
 * `Cslib.Crypto.Poly1305.clampR_idempotent`: clamping `r` is idempotent.
-* `Cslib.Crypto.Poly1305.bytesToNatLE_clampR_lt`: every clamped `r` decodes strictly below
+* `Cslib.Crypto.Poly1305.fixedBytesToNatLE_clampR_lt`: every clamped `r` decodes strictly below
   `2 ^ 124`.
 * `Cslib.Crypto.Poly1305.poly1305Mac_nil`: the Poly1305 tag of the empty message is the key pad
   `keyS key`.
@@ -62,63 +61,6 @@ open Cslib.Crypto
 
 /-- The Poly1305 prime modulus `2 ^ 130 - 5` (RFC 8439 Section 2.5). -/
 def poly1305Prime : ℕ := 2 ^ 130 - 5
-
-/-- Decode a byte list as a little-endian unsigned integer. -/
-def bytesToNatLE : List Byte → ℕ
-  | [] => 0
-  | b :: bs => b.val + 256 * bytesToNatLE bs
-
-/-- The empty byte list decodes to `0`. -/
-@[simp, scoped grind =] theorem bytesToNatLE_nil : bytesToNatLE [] = 0 := rfl
-
-/-- Prepending a least-significant byte shifts the tail by `256`. -/
-@[simp, scoped grind =] theorem bytesToNatLE_cons (b : Byte) (bs : List Byte) :
-    bytesToNatLE (b :: bs) = b.val + 256 * bytesToNatLE bs := rfl
-
-/-- Any `k`-byte list decodes strictly below `256 ^ k`. -/
-theorem bytesToNatLE_lt_pow (bs : List Byte) : bytesToNatLE bs < 256 ^ bs.length := by
-  induction bs with
-  | nil => decide
-  | cons b bs ih =>
-    have hb : b.val < 256 := b.isLt
-    have hpow : 256 ^ (bs.length + 1) = 256 * 256 ^ bs.length := by
-      rw [Nat.pow_succ, Nat.mul_comm]
-    rw [bytesToNatLE_cons, List.length_cons, hpow]
-    have hmul : 256 * (bytesToNatLE bs + 1) ≤ 256 * 256 ^ bs.length :=
-      Nat.mul_le_mul_left 256 ih
-    omega
-
-scoped grind_pattern bytesToNatLE_lt_pow => bytesToNatLE bs
-
-/-- Little-endian decoding splits across list concatenation. -/
-@[scoped grind =] theorem bytesToNatLE_append (xs ys : List Byte) :
-    bytesToNatLE (xs ++ ys) = bytesToNatLE xs + 256 ^ xs.length * bytesToNatLE ys := by
-  induction xs with
-  | nil => simp
-  | cons b bs ih =>
-    have hpow : 256 ^ (bs.length + 1) = 256 * 256 ^ bs.length := by
-      rw [Nat.pow_succ, Nat.mul_comm]
-    simp only [List.cons_append, bytesToNatLE_cons, ih, List.length_cons, hpow]
-    rw [Nat.mul_add, ← Nat.mul_assoc]
-    omega
-
-/-- `bytesToNatLE` on `b.toList` agrees with `Cslib.Crypto.fixedBytesToNatLE b`. -/
-@[simp, scoped grind =] theorem bytesToNatLE_toList {k : ℕ} (b : FixedBytes k) :
-    bytesToNatLE b.toList = fixedBytesToNatLE b := by
-  induction k with
-  | zero => simp [FixedBytes.toList, fixedBytesToNatLE]
-  | succ k ih =>
-    rw [FixedBytes.toList, List.ofFn_succ, bytesToNatLE_cons]
-    have htail : bytesToNatLE (List.ofFn fun i : Fin k => b i.succ) =
-        fixedBytesToNatLE (fun i : Fin k => b i.succ) := ih (fun i => b i.succ)
-    rw [htail, fixedBytesToNatLE, fixedBytesToNatLE, Fin.sum_univ_succ]
-    simp only [Fin.val_zero, Nat.mul_zero, Nat.pow_zero, Nat.mul_one, Fin.val_succ,
-      Finset.mul_sum]
-    congr 1
-    refine Finset.sum_congr rfl fun i _ => ?_
-    have hpow : 2 ^ (8 * (i.val + 1)) = 2 ^ (8 * i.val) * 256 := by
-      rw [Nat.mul_add, Nat.mul_one, Nat.pow_add]
-    rw [hpow, ← Nat.mul_assoc, Nat.mul_comm 256, Nat.mul_assoc, Nat.mul_comm (2 ^ (8 * i.val)) 256]
 
 /-- The first 16 bytes `r` of a 32-byte Poly1305 one-time key. -/
 def keyR (key : FixedBytes 32) : FixedBytes 16 :=
@@ -153,8 +95,9 @@ theorem clampR_top_lt (r : FixedBytes 16) : (clampR r ⟨15, by decide⟩).val <
 scoped grind_pattern clampR_top_lt => clampR r ⟨15, _⟩
 
 /-- Every clamped 16-byte Poly1305 key half `r` decodes strictly below `2 ^ 124`. -/
-theorem bytesToNatLE_clampR_lt (r : FixedBytes 16) :
-    bytesToNatLE (clampR r).toList < 2 ^ 124 := by
+theorem fixedBytesToNatLE_clampR_lt (r : FixedBytes 16) :
+    fixedBytesToNatLE (clampR r) < 2 ^ 124 := by
+  rw [← bytesToNatLE_toList]
   have hlen : (clampR r).toList.length = 16 := FixedBytes.length_toList _
   have hsplit : (clampR r).toList =
       (clampR r).toList.take 15 ++ [clampR r ⟨15, by decide⟩] := by
@@ -174,7 +117,7 @@ theorem bytesToNatLE_clampR_lt (r : FixedBytes 16) :
     Nat.mul_le_mul_left _ htop
   omega
 
-scoped grind_pattern bytesToNatLE_clampR_lt => bytesToNatLE (clampR r).toList
+scoped grind_pattern fixedBytesToNatLE_clampR_lt => fixedBytesToNatLE (clampR r)
 
 /-- Structurally recursive Poly1305 block accumulation loop modulo `2 ^ 130 - 5`. -/
 def poly1305Loop (r : ℕ) : ℕ → ℕ → List Byte → ℕ
