@@ -9,14 +9,10 @@ module
 
 public import CslibFrontier.Crypto.Protocols.CompositeSig.Combiner
 import CslibFrontier.Crypto.Game.Linear
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Composite Signature Non-Separability (Anti-Stripping) and Missing-Prefix Counterexample
@@ -88,7 +84,8 @@ breaks non-separability even when both component schemes are secure:
   Infrastructure*, [RFC 10073](https://www.rfc-editor.org/rfc/rfc10073), November 2026,
   Sections 2.2, 9.2.3, and 9.4.
 * N. Bindel, U. Herath, M. McKague, D. Stebila, *Transitioning to a Quantum-Resistant Public Key
-  Infrastructure*, PQCrypto 2017 (non-separability definitions for hybrid signatures).
+  Infrastructure*, PQCrypto 2017 (non-separability definitions for hybrid signatures; locator not
+  verified).
 -/
 
 @[expose] public section
@@ -444,6 +441,112 @@ theorem isOraclePPT_freshStripToRightForger
 
 /-! ### Positive non-separability bounds and asymptotic theorems -/
 
+/-- Pointwise anti-stripping helper: when `tag` is composite-prefixed and `mStar` is not, `mStar`
+cannot appear in `queried.map (framedRep tag H hk)`. -/
+private theorem strip_pointwise_le (htag : isCompositePrefixedBits tag = true) (ver : Bool)
+    {hk mStar : List Bool} {queried : List (List Bool)} :
+    Game.succProbability (PMF.pure (!isCompositePrefixedBits mStar && ver)) ≤
+      Game.succProbability (PMF.pure
+        (!(queried.map (framedRep tag H hk)).contains mStar && ver)) := by
+  cases hpre : isCompositePrefixedBits mStar
+  · have hnot : (queried.map (framedRep tag H hk)).contains mStar = false :=
+      Bool.eq_false_iff.mpr fun hmem => by
+        obtain ⟨m, _, heq⟩ := List.mem_map.mp (List.contains_iff_mem.mp hmem)
+        exact Bool.false_ne_true
+          (hpre.symm.trans (heq ▸ isCompositePrefixedBits_append_of_eq_true htag))
+    rw [hnot]
+  · simp [Game.succProbability]
+
+/-- Pointwise cross-algorithm / cross-context helper using `domainTagBits_append_inj`. -/
+private theorem crossAlg_pointwise_le {alg₁ alg₂ : Algorithm} {ctx₁ ctx₂ : List Byte}
+    (hc₁ : ctx₁.length ≤ 255) (hc₂ : ctx₂.length ≤ 255)
+    (hne : (alg₁, ctx₁) ≠ (alg₂, ctx₂)) (ver : Bool)
+    {hk dStar : List Bool} {queried : List (List Bool)} :
+    Game.succProbability (PMF.pure ver) ≤
+      Game.succProbability (PMF.pure
+        (!(queried.map (framedRep (domainTagBits alg₁ ctx₁) H hk)).contains
+          (domainTagBits alg₂ ctx₂ ++ dStar) && ver)) := by
+  have hnot : (queried.map (framedRep (domainTagBits alg₁ ctx₁) H hk)).contains
+      (domainTagBits alg₂ ctx₂ ++ dStar) = false :=
+    Bool.eq_false_iff.mpr fun hmem => by
+      obtain ⟨m, _, heq⟩ := List.mem_map.mp (List.contains_iff_mem.mp hmem)
+      obtain ⟨halg, hctx, _⟩ := domainTagBits_append_inj hc₁ hc₂ heq
+      exact hne (Prod.ext halg hctx)
+  simp only [hnot, Bool.not_false, Bool.true_and, le_rfl]
+
+/-- Shared lifting of a pointwise inequality over the canonical composite-oracle trace to
+`Game.succProbability`. -/
+private theorem succProbability_trace_mono
+    (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (adversary : Forger) (n : ℕ) {g₁ g₂ : ProbComp Bool}
+    {p₁ p₂ : (List Bool × List Bool) → (List Bool × List Bool) → List Bool →
+      ((List Bool × List Bool) × List (List Bool)) → Bool}
+    (hg₁ : ProbComp.eval g₁ =
+      (ProbComp.eval (S₁.keyGen n)).bind fun k₁ =>
+        (ProbComp.eval (S₂.keyGen n)).bind fun k₂ =>
+          (BitString.uniformList n).bind fun hk =>
+            (ProbComp.eval (ProbOracleComp.runState
+              (adversary n (encCompositePK ⟨k₁.1, k₂.1, hk⟩))
+              ((compositeScheme S₁ S₂ H tag hH).signingOracle (encCompositeSK ⟨k₁.2, k₂.2, hk⟩))
+              [])).bind fun tr => PMF.pure (p₁ k₁ k₂ hk tr))
+    (hg₂ : ProbComp.eval g₂ =
+      (ProbComp.eval (S₁.keyGen n)).bind fun k₁ =>
+        (ProbComp.eval (S₂.keyGen n)).bind fun k₂ =>
+          (BitString.uniformList n).bind fun hk =>
+            (ProbComp.eval (ProbOracleComp.runState
+              (adversary n (encCompositePK ⟨k₁.1, k₂.1, hk⟩))
+              ((compositeScheme S₁ S₂ H tag hH).signingOracle (encCompositeSK ⟨k₁.2, k₂.2, hk⟩))
+              [])).bind fun tr => PMF.pure (p₂ k₁ k₂ hk tr))
+    (hp : ∀ k₁ k₂ hk tr,
+      Game.succProbability (PMF.pure (p₁ k₁ k₂ hk tr)) ≤
+        Game.succProbability (PMF.pure (p₂ k₁ k₂ hk tr))) :
+    Game.succProbability (ProbComp.eval g₁) ≤ Game.succProbability (ProbComp.eval g₂) := by
+  rw [hg₁, hg₂]
+  exact Game.succProbability_bind_mono_on_support _ fun k₁ _ =>
+    Game.succProbability_bind_mono_on_support _ fun k₂ _ =>
+      Game.succProbability_bind_mono_on_support _ fun hk _ =>
+        Game.succProbability_bind_mono_on_support _ fun tr _ => hp k₁ k₂ hk tr
+
+/-- Shared lifting of a 2-term fresh-extraction bound over the canonical composite-oracle trace. -/
+private theorem succProbability_fresh_bound
+    (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (adversary : Forger) (n : ℕ) {g₁ g₂ : ProbComp Bool}
+    {ver : (List Bool × List Bool) → (List Bool × List Bool) → List Bool →
+      (List Bool × List Bool) → Bool}
+    (hg₁ : ProbComp.eval g₁ =
+      (ProbComp.eval (S₁.keyGen n)).bind fun k₁ =>
+        (ProbComp.eval (S₂.keyGen n)).bind fun k₂ =>
+          (BitString.uniformList n).bind fun hk =>
+            (ProbComp.eval (ProbOracleComp.runState
+              (adversary n (encCompositePK ⟨k₁.1, k₂.1, hk⟩))
+              ((compositeScheme S₁ S₂ H tag hH).signingOracle (encCompositeSK ⟨k₁.2, k₂.2, hk⟩))
+              [])).bind fun ⟨out, queried⟩ =>
+                PMF.pure (!queried.contains out.1 && ver k₁ k₂ hk out))
+    (hg₂ : ProbComp.eval g₂ =
+      (ProbComp.eval (S₁.keyGen n)).bind fun k₁ =>
+        (ProbComp.eval (S₂.keyGen n)).bind fun k₂ =>
+          (BitString.uniformList n).bind fun hk =>
+            (ProbComp.eval (ProbOracleComp.runState
+              (adversary n (encCompositePK ⟨k₁.1, k₂.1, hk⟩))
+              ((compositeScheme S₁ S₂ H tag hH).signingOracle (encCompositeSK ⟨k₁.2, k₂.2, hk⟩))
+              [])).bind fun ⟨out, queried⟩ =>
+                PMF.pure (!(queried.map (framedRep tag H hk)).contains (framedRep tag H hk out.1) &&
+                  ver k₁ k₂ hk out)) :
+    Game.succProbability (ProbComp.eval g₁) ≤
+      Game.succProbability (ProbComp.eval g₂) +
+      Game.succProbability (ProbComp.eval
+        (collisionGame H (fun _ _ => true)
+          (eufCollisionFinder S₁ S₂ H tag hH adversary) n)) := by
+  rw [hg₁, hg₂, eval_eufCollisionFinder S₁ S₂ H tag hH adversary n]
+  exact Game.succProbability_bind_le_add_on_support _ fun k₁ _ =>
+    Game.succProbability_bind_le_add_on_support _ fun k₂ _ =>
+      Game.succProbability_bind_le_add_on_support _ fun hk _ =>
+        Game.succProbability_bind_le_add_on_support _ fun ⟨⟨mStar, σ⟩, queried⟩ _ => by
+          simpa only [Bool.and_true] using euf_pointwise_le H tag (ver k₁ k₂ hk (mStar, σ)) true
+            (n := n) (hk := hk) (mStar := mStar) (sig := σ) (queried := queried)
+
 /-- **Concrete left anti-stripping reduction:** whenever `tag` carries the RFC 10073 composite
 prefix, winning `stripLeftGame` is tightly bounded (loss `1`) by `stripToLeftForger` winning
 `S₁.eufCmaGame`. -/
@@ -457,58 +560,13 @@ theorem succProbability_stripLeftGame_le
         sig.length ≤ bound n msg.length) :
     Game.succProbability (ProbComp.eval (stripLeftGame S₁ S₂ H tag hH adversary n)) ≤
       Game.succProbability (ProbComp.eval
-        (S₁.eufCmaGame (stripToLeftForger S₂ H tag bound adversary) n)) := by
-  have hgame : ProbComp.eval (stripLeftGame S₁ S₂ H tag hH adversary n) =
-      (ProbComp.eval (S₁.keyGen n)).bind fun k₁ =>
-        (ProbComp.eval (S₂.keyGen n)).bind fun k₂ =>
-          (BitString.uniformList n).bind fun hk =>
-            (ProbComp.eval ((OracleComp.interpret
-              (OracleComp.sumHandler (fun j => StateT.lift (ProbComp.unifFin j))
-                ((compositeScheme S₁ S₂ H tag hH).signingOracle (encCompositeSK ⟨k₁.2, k₂.2, hk⟩)))
-              (adversary n (encCompositePK ⟨k₁.1, k₂.1, hk⟩))).run [])).bind
-                fun ⟨⟨mStar, σ₁⟩, _⟩ =>
-                  PMF.pure (!isCompositePrefixedBits mStar && S₁.verify k₁.1 mStar σ₁) := by
-    simp only [stripLeftGame, compositeScheme, compositeKeyGen, compositePKDecoder.decode_enc,
-      BitString.eval_sampleList, pmf_norm]
-  have hred : ProbComp.eval (S₁.eufCmaGame (stripToLeftForger S₂ H tag bound adversary) n) =
-      (ProbComp.eval (S₁.keyGen n)).bind fun k₁ =>
-        (ProbComp.eval (S₂.keyGen n)).bind fun k₂ =>
-          (BitString.uniformList n).bind fun hk =>
-            (ProbComp.eval ((OracleComp.interpret
-              (OracleComp.sumHandler (fun j => StateT.lift (ProbComp.unifFin j))
-                ((compositeScheme S₁ S₂ H tag hH).signingOracle (encCompositeSK ⟨k₁.2, k₂.2, hk⟩)))
-              (adversary n (encCompositePK ⟨k₁.1, k₂.1, hk⟩))).run [])).bind
-                fun ⟨⟨mStar, σ₁⟩, queried⟩ =>
-                  PMF.pure (!(queried.map (framedRep tag H hk)).contains mStar &&
-                    S₁.verify k₁.1 mStar σ₁) := by
-    simp only [WordSignatureScheme.eufCmaGame, stripToLeftForger, runLeftSim,
-      ProbOracleComp.eval_run_interpret, OracleComp.interpret_bind, StateT.run_bind,
-      ProbOracleComp.run_interpret_sample, OracleComp.interpret_pure, StateT.run_pure,
-      BitString.eval_sampleList, pmf_norm]
-    refine PMF.bind_congr_on_support _ _ _ fun k₁ hk₁ => ?_
-    refine PMF.bind_congr_on_support _ _ _ fun k₂ _ => ?_
-    refine PMF.bind_congr_on_support _ _ _ fun hk _ => ?_
-    have hsim := eval_run_leftSigningHandler S₁ S₂ H tag hH (sk₂ := k₂.2) (hk := hk)
-      (hbound k₁ hk₁) (adversary n (encCompositePK ⟨k₁.1, k₂.1, hk⟩))
-    rw [ProbOracleComp.runWith_eq_run_interpret, runLeftSim, ProbOracleComp.runState] at hsim
-    rw [hsim, PMF.bind_map, ← ProbOracleComp.eval_run_interpret]
-    rfl
-  rw [hgame, hred]
-  refine Game.succProbability_bind_mono_on_support _ fun k₁ _ =>
-    Game.succProbability_bind_mono_on_support _ fun k₂ _ =>
-      Game.succProbability_bind_mono_on_support _ fun hk _ =>
-        Game.succProbability_bind_mono_on_support _ fun ⟨⟨mStar, σ₁⟩, queried⟩ _ => ?_
-  dsimp only
-  cases hpre : isCompositePrefixedBits mStar
-  · have hnot : (queried.map (framedRep tag H hk)).contains mStar = false :=
-      Bool.eq_false_iff.mpr fun hmem => by
-        obtain ⟨m, _, heq⟩ := List.mem_map.mp (List.contains_iff_mem.mp hmem)
-        have htrue : isCompositePrefixedBits mStar = true := by
-          rw [← heq, framedRep]
-          exact isCompositePrefixedBits_append_of_eq_true htag
-        exact Bool.false_ne_true (hpre.symm.trans htrue)
-    rw [hnot]
-  · simp [Game.succProbability]
+        (S₁.eufCmaGame (stripToLeftForger S₂ H tag bound adversary) n)) :=
+  succProbability_trace_mono S₁ S₂ H tag hH adversary n
+    (by
+      simp only [stripLeftGame, compositeScheme, compositeKeyGen, compositePKDecoder.decode_enc,
+        ProbOracleComp.runState, StateT.run, BitString.eval_sampleList, pmf_norm])
+    (eval_eufCmaGame_leftSim S₁ S₂ H tag hH adversary (fun _ out => out) n hbound)
+    fun _ _ _ _ => strip_pointwise_le H tag htag _
 
 /-- **Concrete right anti-stripping reduction:** symmetric to `succProbability_stripLeftGame_le`. -/
 theorem succProbability_stripRightGame_le
@@ -521,59 +579,13 @@ theorem succProbability_stripRightGame_le
         sig.length ≤ bound n msg.length) :
     Game.succProbability (ProbComp.eval (stripRightGame S₁ S₂ H tag hH adversary n)) ≤
       Game.succProbability (ProbComp.eval
-        (S₂.eufCmaGame (stripToRightForger S₁ H tag bound adversary) n)) := by
-  have hgame : ProbComp.eval (stripRightGame S₁ S₂ H tag hH adversary n) =
-      (ProbComp.eval (S₁.keyGen n)).bind fun k₁ =>
-        (ProbComp.eval (S₂.keyGen n)).bind fun k₂ =>
-          (BitString.uniformList n).bind fun hk =>
-            (ProbComp.eval ((OracleComp.interpret
-              (OracleComp.sumHandler (fun j => StateT.lift (ProbComp.unifFin j))
-                ((compositeScheme S₁ S₂ H tag hH).signingOracle (encCompositeSK ⟨k₁.2, k₂.2, hk⟩)))
-              (adversary n (encCompositePK ⟨k₁.1, k₂.1, hk⟩))).run [])).bind
-                fun ⟨⟨mStar, σ₂⟩, _⟩ =>
-                  PMF.pure (!isCompositePrefixedBits mStar && S₂.verify k₂.1 mStar σ₂) := by
-    simp only [stripRightGame, compositeScheme, compositeKeyGen, compositePKDecoder.decode_enc,
-      BitString.eval_sampleList, pmf_norm]
-  have hred : ProbComp.eval (S₂.eufCmaGame (stripToRightForger S₁ H tag bound adversary) n) =
-      (ProbComp.eval (S₁.keyGen n)).bind fun k₁ =>
-        (ProbComp.eval (S₂.keyGen n)).bind fun k₂ =>
-          (BitString.uniformList n).bind fun hk =>
-            (ProbComp.eval ((OracleComp.interpret
-              (OracleComp.sumHandler (fun j => StateT.lift (ProbComp.unifFin j))
-                ((compositeScheme S₁ S₂ H tag hH).signingOracle (encCompositeSK ⟨k₁.2, k₂.2, hk⟩)))
-              (adversary n (encCompositePK ⟨k₁.1, k₂.1, hk⟩))).run [])).bind
-                fun ⟨⟨mStar, σ₂⟩, queried⟩ =>
-                  PMF.pure (!(queried.map (framedRep tag H hk)).contains mStar &&
-                    S₂.verify k₂.1 mStar σ₂) := by
-    simp only [WordSignatureScheme.eufCmaGame, stripToRightForger, runRightSim,
-      ProbOracleComp.eval_run_interpret, OracleComp.interpret_bind, StateT.run_bind,
-      ProbOracleComp.run_interpret_sample, OracleComp.interpret_pure, StateT.run_pure,
-      BitString.eval_sampleList, pmf_norm]
-    rw [PMF.bind_comm]
-    refine PMF.bind_congr_on_support _ _ _ fun k₁ _ => ?_
-    refine PMF.bind_congr_on_support _ _ _ fun k₂ hk₂ => ?_
-    refine PMF.bind_congr_on_support _ _ _ fun hk _ => ?_
-    have hsim := eval_run_rightSigningHandler S₁ S₂ H tag hH (sk₁ := k₁.2) (hk := hk)
-      (hbound k₂ hk₂) (adversary n (encCompositePK ⟨k₁.1, k₂.1, hk⟩))
-    rw [ProbOracleComp.runWith_eq_run_interpret, runRightSim, ProbOracleComp.runState] at hsim
-    rw [hsim, PMF.bind_map, ← ProbOracleComp.eval_run_interpret]
-    rfl
-  rw [hgame, hred]
-  refine Game.succProbability_bind_mono_on_support _ fun k₁ _ =>
-    Game.succProbability_bind_mono_on_support _ fun k₂ _ =>
-      Game.succProbability_bind_mono_on_support _ fun hk _ =>
-        Game.succProbability_bind_mono_on_support _ fun ⟨⟨mStar, σ₂⟩, queried⟩ _ => ?_
-  dsimp only
-  cases hpre : isCompositePrefixedBits mStar
-  · have hnot : (queried.map (framedRep tag H hk)).contains mStar = false :=
-      Bool.eq_false_iff.mpr fun hmem => by
-        obtain ⟨m, _, heq⟩ := List.mem_map.mp (List.contains_iff_mem.mp hmem)
-        have htrue : isCompositePrefixedBits mStar = true := by
-          rw [← heq, framedRep]
-          exact isCompositePrefixedBits_append_of_eq_true htag
-        exact Bool.false_ne_true (hpre.symm.trans htrue)
-    rw [hnot]
-  · simp [Game.succProbability]
+        (S₂.eufCmaGame (stripToRightForger S₁ H tag bound adversary) n)) :=
+  succProbability_trace_mono S₁ S₂ H tag hH adversary n
+    (by
+      simp only [stripRightGame, compositeScheme, compositeKeyGen, compositePKDecoder.decode_enc,
+        ProbOracleComp.runState, StateT.run, BitString.eval_sampleList, pmf_norm])
+    (eval_eufCmaGame_rightSim S₁ S₂ H tag hH adversary (fun _ out => out) n hbound)
+    fun _ _ _ _ => strip_pointwise_le H tag htag _
 
 /-- **Weak non-separability for `S₁` (RFC 10073 §9.2.3):** prefixing the framed message with the
 RFC 10073 domain prefix guarantees standalone anti-stripping whenever `S₁` is `EUFCMA`. -/
@@ -644,57 +656,22 @@ theorem crossAlgNonSeparableLeft_of_eufCma {alg₁ alg₂ : Algorithm} {ctx₁ c
       Game.succProbability (ProbComp.eval
           (crossAlgStripLeftGame S₁ S₂ H alg₁ alg₂ ctx₁ ctx₂ hH adversary n)) ≤
         Game.succProbability (ProbComp.eval
-          (S₁.eufCmaGame (crossAlgStripToLeftForger S₂ H tag₁ tag₂ bound adversary) n)) := by
-    have hgame : ProbComp.eval
-          (crossAlgStripLeftGame S₁ S₂ H alg₁ alg₂ ctx₁ ctx₂ hH adversary n) =
-        (ProbComp.eval (S₁.keyGen n)).bind fun k₁ =>
-          (ProbComp.eval (S₂.keyGen n)).bind fun k₂ =>
-            (BitString.uniformList n).bind fun hk =>
-              (ProbComp.eval ((OracleComp.interpret
-                (OracleComp.sumHandler (fun j => StateT.lift (ProbComp.unifFin j))
-                  ((compositeScheme S₁ S₂ H tag₁ hH).signingOracle
-                    (encCompositeSK ⟨k₁.2, k₂.2, hk⟩)))
-                (adversary n (encCompositePK ⟨k₁.1, k₂.1, hk⟩))).run [])).bind
-                  fun ⟨⟨dStar, σ₁⟩, _⟩ =>
-                    PMF.pure (S₁.verify k₁.1 (tag₂ ++ dStar) σ₁) := by
-      simp only [crossAlgStripLeftGame, compositeScheme, compositeKeyGen,
-        compositePKDecoder.decode_enc, BitString.eval_sampleList, pmf_norm, tag₁, tag₂]
-    have hred : ProbComp.eval
-          (S₁.eufCmaGame (crossAlgStripToLeftForger S₂ H tag₁ tag₂ bound adversary) n) =
-        (ProbComp.eval (S₁.keyGen n)).bind fun k₁ =>
-          (ProbComp.eval (S₂.keyGen n)).bind fun k₂ =>
-            (BitString.uniformList n).bind fun hk =>
-              (ProbComp.eval ((OracleComp.interpret
-                (OracleComp.sumHandler (fun j => StateT.lift (ProbComp.unifFin j))
-                  ((compositeScheme S₁ S₂ H tag₁ hH).signingOracle
-                    (encCompositeSK ⟨k₁.2, k₂.2, hk⟩)))
-                (adversary n (encCompositePK ⟨k₁.1, k₂.1, hk⟩))).run [])).bind
-                  fun ⟨⟨dStar, σ₁⟩, queried⟩ =>
-                    PMF.pure (!(queried.map (framedRep tag₁ H hk)).contains (tag₂ ++ dStar) &&
-                      S₁.verify k₁.1 (tag₂ ++ dStar) σ₁) := by
-      simp only [WordSignatureScheme.eufCmaGame, crossAlgStripToLeftForger, stripToLeftForger,
-        runLeftSim, ProbOracleComp.eval_run_interpret, OracleComp.interpret_bind, StateT.run_bind,
-        ProbOracleComp.run_interpret_sample, OracleComp.interpret_pure, StateT.run_pure,
-        BitString.eval_sampleList, pmf_norm]
-      refine PMF.bind_congr_on_support _ _ _ fun k₁ hk₁ => ?_
-      refine PMF.bind_congr_on_support _ _ _ fun k₂ _ => ?_
-      refine PMF.bind_congr_on_support _ _ _ fun hk _ => ?_
-      have hsim := eval_run_leftSigningHandler S₁ S₂ H tag₁ hH (sk₂ := k₂.2) (hk := hk)
-        (hbound n k₁ hk₁) (adversary n (encCompositePK ⟨k₁.1, k₂.1, hk⟩))
-      rw [ProbOracleComp.runWith_eq_run_interpret, runLeftSim, ProbOracleComp.runState] at hsim
-      rw [hsim, PMF.bind_map, ← ProbOracleComp.eval_run_interpret]
-      rfl
-    rw [hgame, hred]
-    refine Game.succProbability_bind_mono_on_support _ fun k₁ _ =>
-      Game.succProbability_bind_mono_on_support _ fun k₂ _ =>
-        Game.succProbability_bind_mono_on_support _ fun hk _ =>
-          Game.succProbability_bind_mono_on_support _ fun ⟨⟨dStar, σ₁⟩, queried⟩ _ => ?_
-    have hnot : (queried.map (framedRep tag₁ H hk)).contains (tag₂ ++ dStar) = false :=
-      Bool.eq_false_iff.mpr fun hmem => by
-        obtain ⟨m, _, heq⟩ := List.mem_map.mp (List.contains_iff_mem.mp hmem)
-        obtain ⟨halg, hctx, _⟩ := domainTagBits_append_inj hc₁ hc₂ heq
-        exact hne (Prod.ext halg hctx)
-    simp only [hnot, Bool.not_false, Bool.true_and, le_rfl]
+          (S₁.eufCmaGame (crossAlgStripToLeftForger S₂ H tag₁ tag₂ bound adversary) n)) :=
+    succProbability_trace_mono S₁ S₂ H tag₁ hH adversary n
+      (p₁ := fun k₁ _ _ tr => S₁.verify k₁.1 (tag₂ ++ tr.1.1) tr.1.2)
+      (p₂ := fun k₁ _ hk tr =>
+        !(tr.2.map (framedRep tag₁ H hk)).contains (tag₂ ++ tr.1.1) &&
+          S₁.verify k₁.1 (tag₂ ++ tr.1.1) tr.1.2)
+      (by
+        simp only [crossAlgStripLeftGame, compositeScheme, compositeKeyGen,
+          compositePKDecoder.decode_enc, ProbOracleComp.runState, StateT.run,
+          BitString.eval_sampleList, pmf_norm, tag₁, tag₂])
+      (by
+        unfold crossAlgStripToLeftForger stripToLeftForger
+        simp only [bind_assoc, pure_bind]
+        exact eval_eufCmaGame_leftSim S₁ S₂ H tag₁ hH adversary
+          (fun _ out => (tag₂ ++ out.1, out.2)) n (hbound n))
+      fun _ _ _ _ => crossAlg_pointwise_le H hc₁ hc₂ hne _
   negligible using hle
 
 /-- **Cross-algorithm / cross-context right non-separability (RFC 10073 §9.4):** symmetric to
@@ -717,83 +694,23 @@ theorem crossAlgNonSeparableRight_of_eufCma {alg₁ alg₂ : Algorithm} {ctx₁ 
       Game.succProbability (ProbComp.eval
           (crossAlgStripRightGame S₁ S₂ H alg₁ alg₂ ctx₁ ctx₂ hH adversary n)) ≤
         Game.succProbability (ProbComp.eval
-          (S₂.eufCmaGame (crossAlgStripToRightForger S₁ H tag₁ tag₂ bound adversary) n)) := by
-    have hgame : ProbComp.eval
-          (crossAlgStripRightGame S₁ S₂ H alg₁ alg₂ ctx₁ ctx₂ hH adversary n) =
-        (ProbComp.eval (S₁.keyGen n)).bind fun k₁ =>
-          (ProbComp.eval (S₂.keyGen n)).bind fun k₂ =>
-            (BitString.uniformList n).bind fun hk =>
-              (ProbComp.eval ((OracleComp.interpret
-                (OracleComp.sumHandler (fun j => StateT.lift (ProbComp.unifFin j))
-                  ((compositeScheme S₁ S₂ H tag₁ hH).signingOracle
-                    (encCompositeSK ⟨k₁.2, k₂.2, hk⟩)))
-                (adversary n (encCompositePK ⟨k₁.1, k₂.1, hk⟩))).run [])).bind
-                  fun ⟨⟨dStar, σ₂⟩, _⟩ =>
-                    PMF.pure (S₂.verify k₂.1 (tag₂ ++ dStar) σ₂) := by
-      simp only [crossAlgStripRightGame, compositeScheme, compositeKeyGen,
-        compositePKDecoder.decode_enc, BitString.eval_sampleList, pmf_norm, tag₁, tag₂]
-    have hred : ProbComp.eval
-          (S₂.eufCmaGame (crossAlgStripToRightForger S₁ H tag₁ tag₂ bound adversary) n) =
-        (ProbComp.eval (S₁.keyGen n)).bind fun k₁ =>
-          (ProbComp.eval (S₂.keyGen n)).bind fun k₂ =>
-            (BitString.uniformList n).bind fun hk =>
-              (ProbComp.eval ((OracleComp.interpret
-                (OracleComp.sumHandler (fun j => StateT.lift (ProbComp.unifFin j))
-                  ((compositeScheme S₁ S₂ H tag₁ hH).signingOracle
-                    (encCompositeSK ⟨k₁.2, k₂.2, hk⟩)))
-                (adversary n (encCompositePK ⟨k₁.1, k₂.1, hk⟩))).run [])).bind
-                  fun ⟨⟨dStar, σ₂⟩, queried⟩ =>
-                    PMF.pure (!(queried.map (framedRep tag₁ H hk)).contains (tag₂ ++ dStar) &&
-                      S₂.verify k₂.1 (tag₂ ++ dStar) σ₂) := by
-      simp only [WordSignatureScheme.eufCmaGame, crossAlgStripToRightForger, stripToRightForger,
-        runRightSim, ProbOracleComp.eval_run_interpret, OracleComp.interpret_bind, StateT.run_bind,
-        ProbOracleComp.run_interpret_sample, OracleComp.interpret_pure, StateT.run_pure,
-        BitString.eval_sampleList, pmf_norm]
-      rw [PMF.bind_comm]
-      refine PMF.bind_congr_on_support _ _ _ fun k₁ _ => ?_
-      refine PMF.bind_congr_on_support _ _ _ fun k₂ hk₂ => ?_
-      refine PMF.bind_congr_on_support _ _ _ fun hk _ => ?_
-      have hsim := eval_run_rightSigningHandler S₁ S₂ H tag₁ hH (sk₁ := k₁.2) (hk := hk)
-        (hbound n k₂ hk₂) (adversary n (encCompositePK ⟨k₁.1, k₂.1, hk⟩))
-      rw [ProbOracleComp.runWith_eq_run_interpret, runRightSim, ProbOracleComp.runState] at hsim
-      rw [hsim, PMF.bind_map, ← ProbOracleComp.eval_run_interpret]
-      rfl
-    rw [hgame, hred]
-    refine Game.succProbability_bind_mono_on_support _ fun k₁ _ =>
-      Game.succProbability_bind_mono_on_support _ fun k₂ _ =>
-        Game.succProbability_bind_mono_on_support _ fun hk _ =>
-          Game.succProbability_bind_mono_on_support _ fun ⟨⟨dStar, σ₂⟩, queried⟩ _ => ?_
-    have hnot : (queried.map (framedRep tag₁ H hk)).contains (tag₂ ++ dStar) = false :=
-      Bool.eq_false_iff.mpr fun hmem => by
-        obtain ⟨m, _, heq⟩ := List.mem_map.mp (List.contains_iff_mem.mp hmem)
-        obtain ⟨halg, hctx, _⟩ := domainTagBits_append_inj hc₁ hc₂ heq
-        exact hne (Prod.ext halg hctx)
-    simp only [hnot, Bool.not_false, Bool.true_and, le_rfl]
+          (S₂.eufCmaGame (crossAlgStripToRightForger S₁ H tag₁ tag₂ bound adversary) n)) :=
+    succProbability_trace_mono S₁ S₂ H tag₁ hH adversary n
+      (p₁ := fun _ k₂ _ tr => S₂.verify k₂.1 (tag₂ ++ tr.1.1) tr.1.2)
+      (p₂ := fun _ k₂ hk tr =>
+        !(tr.2.map (framedRep tag₁ H hk)).contains (tag₂ ++ tr.1.1) &&
+          S₂.verify k₂.1 (tag₂ ++ tr.1.1) tr.1.2)
+      (by
+        simp only [crossAlgStripRightGame, compositeScheme, compositeKeyGen,
+          compositePKDecoder.decode_enc, ProbOracleComp.runState, StateT.run,
+          BitString.eval_sampleList, pmf_norm, tag₁, tag₂])
+      (by
+        unfold crossAlgStripToRightForger stripToRightForger
+        simp only [bind_assoc, pure_bind]
+        exact eval_eufCmaGame_rightSim S₁ S₂ H tag₁ hH adversary
+          (fun _ out => (tag₂ ++ out.1, out.2)) n (hbound n))
+      fun _ _ _ _ => crossAlg_pointwise_le H hc₁ hc₂ hne _
   negligible using hle
-
-/-- Pointwise helper for fresh-message component extraction. -/
-private theorem fresh_pointwise_le (ver : Bool) {n : ℕ} {hk mStar sig : List Bool}
-    {queried : List (List Bool)} :
-    Game.succProbability (PMF.pure (!queried.contains mStar && ver)) ≤
-      Game.succProbability (PMF.pure
-        (!(queried.map (framedRep tag H hk)).contains (framedRep tag H hk mStar) && ver)) +
-      Game.succProbability (PMF.pure (isCollision H (fun _ _ => true) n hk
-        (HashAndSign.collisionOf H hk ((mStar, sig), queried)).1
-        (HashAndSign.collisionOf H hk ((mStar, sig), queried)).2)) := by
-  cases hwin : (!queried.contains mStar && ver)
-  · simp [Game.succProbability]
-  · obtain ⟨hfresh, hver⟩ := Bool.and_eq_true_iff.mp hwin
-    cases hfind : (queried.find? fun m => H hk m == H hk mStar).isSome
-    · have hnot : (queried.map (framedRep tag H hk)).contains (framedRep tag H hk mStar) = false :=
-        Bool.eq_false_iff.mpr fun hmem => by
-          obtain ⟨m, hm, hcoll⟩ := List.mem_map.mp (List.contains_iff_mem.mp hmem)
-          have hH : H hk m = H hk mStar := (framedRep_eq_iff tag H hk m mStar).mp hcoll
-          exact Bool.false_ne_true
-            (hfind.symm.trans (List.find?_isSome.mpr ⟨m, hm, beq_iff_eq.mpr hH⟩))
-      simp only [hnot, hver, Bool.not_false, Bool.and_self]
-      exact le_add_right le_rfl
-    · rw [HashAndSign.isCollision_collisionOf_of_isSome H hfresh hfind]
-      exact le_add_left le_rfl
 
 /-- **Fresh-message left component extraction security:** under `S₁.EUFCMA` and
 `CollisionResistant H`, no oracle-PPT adversary can extract a valid `S₁` signature on
@@ -816,59 +733,17 @@ theorem freshNonSeparableLeft_of_eufCma_crhf
           (S₁.eufCmaGame (freshStripToLeftForger S₂ H tag bound adversary) n)) +
         Game.succProbability (ProbComp.eval
           (collisionGame H (fun _ _ => true)
-            (eufCollisionFinder S₁ S₂ H tag hH adversary) n)) := by
-    let runDist (k₁ k₂ : List Bool × List Bool) (hk : List Bool) :=
-      ProbComp.eval ((OracleComp.interpret
-        (OracleComp.sumHandler (fun j => StateT.lift (ProbComp.unifFin j))
-          ((compositeScheme S₁ S₂ H tag hH).signingOracle (encCompositeSK ⟨k₁.2, k₂.2, hk⟩)))
-        (adversary n (encCompositePK ⟨k₁.1, k₂.1, hk⟩))).run [])
-    have hgame : ProbComp.eval (freshStripLeftGame S₁ S₂ H tag hH adversary n) =
-        (ProbComp.eval (S₁.keyGen n)).bind fun k₁ =>
-          (ProbComp.eval (S₂.keyGen n)).bind fun k₂ =>
-            (BitString.uniformList n).bind fun hk =>
-              (runDist k₁ k₂ hk).bind fun ⟨⟨mStar, σ₁⟩, queried⟩ =>
-                PMF.pure (!queried.contains mStar &&
-                  S₁.verify k₁.1 (framedRep tag H hk mStar) σ₁) := by
-      simp only [freshStripLeftGame, compositeScheme, compositeKeyGen,
-        compositePKDecoder.decode_enc, BitString.eval_sampleList, pmf_norm, runDist]
-    have hred : ProbComp.eval
-          (S₁.eufCmaGame (freshStripToLeftForger S₂ H tag bound adversary) n) =
-        (ProbComp.eval (S₁.keyGen n)).bind fun k₁ =>
-          (ProbComp.eval (S₂.keyGen n)).bind fun k₂ =>
-            (BitString.uniformList n).bind fun hk =>
-              (runDist k₁ k₂ hk).bind fun ⟨⟨mStar, σ₁⟩, queried⟩ =>
-                PMF.pure (!(queried.map (framedRep tag H hk)).contains (framedRep tag H hk mStar) &&
-                  S₁.verify k₁.1 (framedRep tag H hk mStar) σ₁) := by
-      simp only [WordSignatureScheme.eufCmaGame, freshStripToLeftForger, runLeftSim,
-        ProbOracleComp.eval_run_interpret, OracleComp.interpret_bind, StateT.run_bind,
-        ProbOracleComp.run_interpret_sample, OracleComp.interpret_pure, StateT.run_pure,
-        BitString.eval_sampleList, pmf_norm, runDist]
-      refine PMF.bind_congr_on_support _ _ _ fun k₁ hk₁ => ?_
-      refine PMF.bind_congr_on_support _ _ _ fun k₂ _ => ?_
-      refine PMF.bind_congr_on_support _ _ _ fun hk _ => ?_
-      have hsim := eval_run_leftSigningHandler S₁ S₂ H tag hH (sk₂ := k₂.2) (hk := hk)
-        (hbound n k₁ hk₁) (adversary n (encCompositePK ⟨k₁.1, k₂.1, hk⟩))
-      rw [ProbOracleComp.runWith_eq_run_interpret, runLeftSim, ProbOracleComp.runState] at hsim
-      rw [hsim, PMF.bind_map, ← ProbOracleComp.eval_run_interpret]
-      rfl
-    have hcolEq : ProbComp.eval (collisionGame H (fun _ _ => true)
-          (eufCollisionFinder S₁ S₂ H tag hH adversary) n) =
-        (ProbComp.eval (S₁.keyGen n)).bind fun k₁ =>
-          (ProbComp.eval (S₂.keyGen n)).bind fun k₂ =>
-            (BitString.uniformList n).bind fun hk =>
-              (runDist k₁ k₂ hk).bind fun out =>
-                PMF.pure (isCollision H (fun _ _ => true) n hk
-                  (HashAndSign.collisionOf H hk out).1 (HashAndSign.collisionOf H hk out).2) := by
-      simp only [collisionGame, eufCollisionFinder, BitString.eval_sampleList, pmf_norm, runDist]
-      rw [PMF.bind_comm]
-      refine PMF.bind_congr_on_support _ _ _ fun k₁ _ => ?_
-      rw [PMF.bind_comm]
-    rw [hgame, hred, hcolEq]
-    refine Game.succProbability_bind_le_add_on_support _ fun k₁ _ =>
-      Game.succProbability_bind_le_add_on_support _ fun k₂ _ =>
-        Game.succProbability_bind_le_add_on_support _ fun hk _ =>
-          Game.succProbability_bind_le_add_on_support _ fun ⟨⟨mStar, σ₁⟩, queried⟩ _ =>
-            fresh_pointwise_le H tag _
+            (eufCollisionFinder S₁ S₂ H tag hH adversary) n)) :=
+    succProbability_fresh_bound S₁ S₂ H tag hH adversary n
+      (ver := fun k₁ _ hk out => S₁.verify k₁.1 (framedRep tag H hk out.1) out.2)
+      (by
+        simp only [freshStripLeftGame, compositeScheme, compositeKeyGen,
+          compositePKDecoder.decode_enc, ProbOracleComp.runState, StateT.run,
+          BitString.eval_sampleList, pmf_norm])
+      (by
+        unfold freshStripToLeftForger
+        exact eval_eufCmaGame_leftSim S₁ S₂ H tag hH adversary
+          (fun hk out => (framedRep tag H hk out.1, out.2)) n (hbound n))
   negligible using hle
 
 /-- **Fresh-message right component extraction security:** symmetric to
@@ -891,60 +766,17 @@ theorem freshNonSeparableRight_of_eufCma_crhf
           (S₂.eufCmaGame (freshStripToRightForger S₁ H tag bound adversary) n)) +
         Game.succProbability (ProbComp.eval
           (collisionGame H (fun _ _ => true)
-            (eufCollisionFinder S₁ S₂ H tag hH adversary) n)) := by
-    let runDist (k₁ k₂ : List Bool × List Bool) (hk : List Bool) :=
-      ProbComp.eval ((OracleComp.interpret
-        (OracleComp.sumHandler (fun j => StateT.lift (ProbComp.unifFin j))
-          ((compositeScheme S₁ S₂ H tag hH).signingOracle (encCompositeSK ⟨k₁.2, k₂.2, hk⟩)))
-        (adversary n (encCompositePK ⟨k₁.1, k₂.1, hk⟩))).run [])
-    have hgame : ProbComp.eval (freshStripRightGame S₁ S₂ H tag hH adversary n) =
-        (ProbComp.eval (S₁.keyGen n)).bind fun k₁ =>
-          (ProbComp.eval (S₂.keyGen n)).bind fun k₂ =>
-            (BitString.uniformList n).bind fun hk =>
-              (runDist k₁ k₂ hk).bind fun ⟨⟨mStar, σ₂⟩, queried⟩ =>
-                PMF.pure (!queried.contains mStar &&
-                  S₂.verify k₂.1 (framedRep tag H hk mStar) σ₂) := by
-      simp only [freshStripRightGame, compositeScheme, compositeKeyGen,
-        compositePKDecoder.decode_enc, BitString.eval_sampleList, pmf_norm, runDist]
-    have hred : ProbComp.eval
-          (S₂.eufCmaGame (freshStripToRightForger S₁ H tag bound adversary) n) =
-        (ProbComp.eval (S₁.keyGen n)).bind fun k₁ =>
-          (ProbComp.eval (S₂.keyGen n)).bind fun k₂ =>
-            (BitString.uniformList n).bind fun hk =>
-              (runDist k₁ k₂ hk).bind fun ⟨⟨mStar, σ₂⟩, queried⟩ =>
-                PMF.pure (!(queried.map (framedRep tag H hk)).contains (framedRep tag H hk mStar) &&
-                  S₂.verify k₂.1 (framedRep tag H hk mStar) σ₂) := by
-      simp only [WordSignatureScheme.eufCmaGame, freshStripToRightForger, runRightSim,
-        ProbOracleComp.eval_run_interpret, OracleComp.interpret_bind, StateT.run_bind,
-        ProbOracleComp.run_interpret_sample, OracleComp.interpret_pure, StateT.run_pure,
-        BitString.eval_sampleList, pmf_norm, runDist]
-      rw [PMF.bind_comm]
-      refine PMF.bind_congr_on_support _ _ _ fun k₁ _ => ?_
-      refine PMF.bind_congr_on_support _ _ _ fun k₂ hk₂ => ?_
-      refine PMF.bind_congr_on_support _ _ _ fun hk _ => ?_
-      have hsim := eval_run_rightSigningHandler S₁ S₂ H tag hH (sk₁ := k₁.2) (hk := hk)
-        (hbound n k₂ hk₂) (adversary n (encCompositePK ⟨k₁.1, k₂.1, hk⟩))
-      rw [ProbOracleComp.runWith_eq_run_interpret, runRightSim, ProbOracleComp.runState] at hsim
-      rw [hsim, PMF.bind_map, ← ProbOracleComp.eval_run_interpret]
-      rfl
-    have hcolEq : ProbComp.eval (collisionGame H (fun _ _ => true)
-          (eufCollisionFinder S₁ S₂ H tag hH adversary) n) =
-        (ProbComp.eval (S₁.keyGen n)).bind fun k₁ =>
-          (ProbComp.eval (S₂.keyGen n)).bind fun k₂ =>
-            (BitString.uniformList n).bind fun hk =>
-              (runDist k₁ k₂ hk).bind fun out =>
-                PMF.pure (isCollision H (fun _ _ => true) n hk
-                  (HashAndSign.collisionOf H hk out).1 (HashAndSign.collisionOf H hk out).2) := by
-      simp only [collisionGame, eufCollisionFinder, BitString.eval_sampleList, pmf_norm, runDist]
-      rw [PMF.bind_comm]
-      refine PMF.bind_congr_on_support _ _ _ fun k₁ _ => ?_
-      rw [PMF.bind_comm]
-    rw [hgame, hred, hcolEq]
-    refine Game.succProbability_bind_le_add_on_support _ fun k₁ _ =>
-      Game.succProbability_bind_le_add_on_support _ fun k₂ _ =>
-        Game.succProbability_bind_le_add_on_support _ fun hk _ =>
-          Game.succProbability_bind_le_add_on_support _ fun ⟨⟨mStar, σ₂⟩, queried⟩ _ =>
-            fresh_pointwise_le H tag _
+            (eufCollisionFinder S₁ S₂ H tag hH adversary) n)) :=
+    succProbability_fresh_bound S₁ S₂ H tag hH adversary n
+      (ver := fun _ k₂ hk out => S₂.verify k₂.1 (framedRep tag H hk out.1) out.2)
+      (by
+        simp only [freshStripRightGame, compositeScheme, compositeKeyGen,
+          compositePKDecoder.decode_enc, ProbOracleComp.runState, StateT.run,
+          BitString.eval_sampleList, pmf_norm])
+      (by
+        unfold freshStripToRightForger
+        exact eval_eufCmaGame_rightSim S₁ S₂ H tag hH adversary
+          (fun hk out => (framedRep tag H hk out.1, out.2)) n (hbound n))
   negligible using hle
 
 end Reductions
@@ -996,6 +828,79 @@ theorem isOraclePPT_prefixOmissionRightStripper {replyBound : ℕ → ℕ}
     IsOraclePPT (encProd encBits encBits) (prefixOmissionRightStripper replyBound) := by
   realize_ppt [prefixOmissionRightStripper]
 
+/-- Shared probability-1 evaluation for missing-prefix stripping on either component. -/
+private theorem succProbability_stripGame_unprefixed_eq_one (S₁ S₂ : WordSignatureScheme)
+    (isLeft : Bool) {replyBound : ℕ → ℕ} (n : ℕ)
+    (hreply : ∀ keys ∈ (ProbComp.eval ((unprefixedCompositeScheme S₁ S₂).keyGen n)).support,
+      ∀ sig, sig ∈ (ProbComp.eval ((unprefixedCompositeScheme S₁ S₂).sign keys.2 [])).support →
+        sig.length ≤ replyBound n) :
+    Game.succProbability (ProbComp.eval
+      (if isLeft then
+        stripLeftGame S₁ S₂ rawMsgHash [] computableInPolyTime_rawMsgHash
+          (prefixOmissionLeftStripper replyBound) n
+      else
+        stripRightGame S₁ S₂ rawMsgHash [] computableInPolyTime_rawMsgHash
+          (prefixOmissionRightStripper replyBound) n)) = 1 := by
+  have heval : ProbComp.eval
+      (if isLeft then
+        stripLeftGame S₁ S₂ rawMsgHash [] computableInPolyTime_rawMsgHash
+          (prefixOmissionLeftStripper replyBound) n
+      else
+        stripRightGame S₁ S₂ rawMsgHash [] computableInPolyTime_rawMsgHash
+          (prefixOmissionRightStripper replyBound) n) = PMF.pure true := by
+    have hstep : ∀ (f : (List Bool × List Bool) → (List Bool × List Bool) → List Bool → List Bool →
+        List Bool → Bool),
+        (∀ k₁ ∈ (ProbComp.eval (S₁.keyGen n)).support,
+          ∀ k₂ ∈ (ProbComp.eval (S₂.keyGen n)).support,
+          ∀ hk ∈ (BitString.uniformList n).support,
+          ∀ σ₁ ∈ (ProbComp.eval (S₁.sign k₁.2 [])).support,
+          ∀ σ₂ ∈ (ProbComp.eval (S₂.sign k₂.2 [])).support,
+            f k₁ k₂ hk σ₁ σ₂ = true) →
+        ((ProbComp.eval (S₁.keyGen n)).bind fun k₁ =>
+          (ProbComp.eval (S₂.keyGen n)).bind fun k₂ =>
+            (BitString.uniformList n).bind fun hk =>
+              (ProbComp.eval (S₁.sign k₁.2 [])).bind fun σ₁ =>
+                (ProbComp.eval (S₂.sign k₂.2 [])).bind fun σ₂ =>
+                  PMF.pure (f k₁ k₂ hk σ₁ σ₂)) = PMF.pure true := fun f hf =>
+      PMF.bind_eq_pure_of_forall_mem_support fun k₁ hk₁ =>
+        PMF.bind_eq_pure_of_forall_mem_support fun k₂ hk₂ =>
+          PMF.bind_eq_pure_of_forall_mem_support fun hk hhk =>
+            PMF.bind_eq_pure_of_forall_mem_support fun σ₁ hσ₁ =>
+              PMF.bind_eq_pure_of_forall_mem_support fun σ₂ hσ₂ => by
+                rw [hf k₁ hk₁ k₂ hk₂ hk hhk σ₁ hσ₁ σ₂ hσ₂]
+    have htake : ∀ {pk₁ sk₁ pk₂ sk₂ hk σ₁ σ₂},
+        (pk₁, sk₁) ∈ (ProbComp.eval (S₁.keyGen n)).support →
+        (pk₂, sk₂) ∈ (ProbComp.eval (S₂.keyGen n)).support →
+        hk ∈ (BitString.uniformList n).support →
+        σ₁ ∈ (ProbComp.eval (S₁.sign sk₁ [])).support →
+        σ₂ ∈ (ProbComp.eval (S₂.sign sk₂ [])).support →
+        List.take (replyBound n) (encCompositeSig ⟨σ₁, σ₂⟩) = encCompositeSig ⟨σ₁, σ₂⟩ := by
+      intro pk₁ sk₁ pk₂ sk₂ hk σ₁ σ₂ hk₁ hk₂ hhk hσ₁ hσ₂
+      refine List.take_of_length_le
+        (hreply (encCompositePK ⟨pk₁, pk₂, hk⟩, encCompositeSK ⟨sk₁, sk₂, hk⟩) ?_
+          (encCompositeSig ⟨σ₁, σ₂⟩) ?_)
+      · simp only [unprefixedCompositeScheme, compositeScheme, compositeKeyGen,
+          BitString.eval_sampleList, pmf_norm, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
+        exact ⟨(pk₁, sk₁), hk₁, (pk₂, sk₂), hk₂, hk, hhk, rfl⟩
+      · simp only [unprefixedCompositeScheme, compositeScheme, compositeSign_enc, framedRep,
+          rawMsgHash, List.nil_append, pmf_norm, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
+        exact ⟨σ₁, hσ₁, σ₂, hσ₂, rfl⟩
+    cases isLeft <;> (
+      simp only [Bool.false_eq_true, ↓reduceIte, stripLeftGame, stripRightGame,
+        prefixOmissionLeftStripper, prefixOmissionRightStripper, compositeScheme, compositeKeyGen,
+        OracleComp.interpret_bind, OracleComp.interpret_map, ProbOracleComp.interpret_query,
+        OracleComp.interpret_pure, StateT.run_bind, StateT.run_map, StateT.run_pure]
+      simp only [StateT.run, WordSignatureScheme.signingOracle, SignatureScheme.signingOracleOf,
+        SignatureScheme.signingOracleOn, compositeSign_enc, compositePKDecoder.decode_enc,
+        framedRep, rawMsgHash, List.nil_append, isCompositePrefixedBits_nil, Bool.not_false,
+        Bool.true_and, ↓reduceIte, BitString.eval_sampleList, pmf_norm]
+      refine hstep _ fun ⟨pk₁, sk₁⟩ hk₁ ⟨pk₂, sk₂⟩ hk₂ hk hhk σ₁ hσ₁ σ₂ hσ₂ => ?_
+      rw [htake hk₁ hk₂ hhk hσ₁ hσ₂, compositeSigDecoder.decode_enc]
+      first | exact S₁.verify_sign n pk₁ sk₁ hk₁ [] σ₁ hσ₁
+            | exact S₂.verify_sign n pk₂ sk₂ hk₂ [] σ₂ hσ₂)
+  rw [heval]
+  simp [Game.succProbability]
+
 /-- **Defensive missing-domain-prefix counterexample (left component):** omitting the RFC 10073
 composite prefix (`tag = []`, `H = rawMsgHash`) allows `prefixOmissionLeftStripper` to strip a
 composite signature into a valid standalone `S₁` signature with exact probability `1`, for every
@@ -1007,55 +912,42 @@ theorem succProbability_stripLeftGame_unprefixed_eq_one (S₁ S₂ : WordSignatu
         sig.length ≤ replyBound n) :
     Game.succProbability (ProbComp.eval
       (stripLeftGame S₁ S₂ rawMsgHash [] computableInPolyTime_rawMsgHash
-        (prefixOmissionLeftStripper replyBound) n)) = 1 := by
-  have heval : ProbComp.eval
-      (stripLeftGame S₁ S₂ rawMsgHash [] computableInPolyTime_rawMsgHash
-        (prefixOmissionLeftStripper replyBound) n) = PMF.pure true := by
-    simp only [stripLeftGame, prefixOmissionLeftStripper, compositeScheme, compositeKeyGen,
-      OracleComp.interpret_bind, OracleComp.interpret_map, ProbOracleComp.interpret_query,
-      OracleComp.interpret_pure, StateT.run_bind, StateT.run_map, StateT.run_pure]
-    simp only [StateT.run, WordSignatureScheme.signingOracle, SignatureScheme.signingOracleOf,
-      SignatureScheme.signingOracleOn, compositeSign_enc, compositePKDecoder.decode_enc,
-      framedRep, rawMsgHash, List.nil_append, isCompositePrefixedBits_nil, Bool.not_false,
-      Bool.true_and, ↓reduceIte, BitString.eval_sampleList, pmf_norm]
-    refine PMF.bind_eq_pure_of_forall_mem_support fun ⟨pk₁, sk₁⟩ hk₁ => ?_
-    refine PMF.bind_eq_pure_of_forall_mem_support fun ⟨pk₂, sk₂⟩ hk₂ => ?_
-    refine PMF.bind_eq_pure_of_forall_mem_support fun hk hhk => ?_
-    have hkeys : (encCompositePK ⟨pk₁, pk₂, hk⟩, encCompositeSK ⟨sk₁, sk₂, hk⟩) ∈
-        (ProbComp.eval ((unprefixedCompositeScheme S₁ S₂).keyGen n)).support := by
-      simp only [unprefixedCompositeScheme, compositeScheme, compositeKeyGen,
-        BitString.eval_sampleList, pmf_norm, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
-      exact ⟨(pk₁, sk₁), hk₁, (pk₂, sk₂), hk₂, hk, hhk, rfl⟩
-    refine PMF.bind_eq_pure_of_forall_mem_support fun σ₁ hσ₁ => ?_
-    refine PMF.bind_eq_pure_of_forall_mem_support fun σ₂ hσ₂ => ?_
-    have hsig : encCompositeSig ⟨σ₁, σ₂⟩ ∈
-        (ProbComp.eval ((unprefixedCompositeScheme S₁ S₂).sign
-          (encCompositeSK ⟨sk₁, sk₂, hk⟩) [])).support := by
-      simp only [unprefixedCompositeScheme, compositeScheme, compositeSign_enc, framedRep,
-        rawMsgHash, List.nil_append, pmf_norm, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
-      exact ⟨σ₁, hσ₁, σ₂, hσ₂, rfl⟩
-    rw [List.take_of_length_le (hreply _ hkeys _ hsig), compositeSigDecoder.decode_enc]
-    simp [S₁.verify_sign n pk₁ sk₁ hk₁ [] σ₁ hσ₁]
-  rw [heval]
-  simp [Game.succProbability]
+        (prefixOmissionLeftStripper replyBound) n)) = 1 :=
+  succProbability_stripGame_unprefixed_eq_one S₁ S₂ true n hreply
 
-/-- **Missing-domain-prefix breaks left non-separability unconditionally:** for *every* `S₁, S₂`
-(even if both are `EUFCMA`/`SUFCMA`), omitting the composite domain prefix violates
-`WeakNonSeparableLeft`. -/
-theorem not_weakNonSeparableLeft_unprefixed (S₁ S₂ : WordSignatureScheme) :
-    ¬ WeakNonSeparableLeft S₁ S₂ rawMsgHash [] computableInPolyTime_rawMsgHash := by
+/-- Shared asymptotic refutation of missing-prefix non-separability on either component. -/
+private theorem not_weakNonSeparable_unprefixed (S₁ S₂ : WordSignatureScheme) (isLeft : Bool) :
+    ¬ (if isLeft then
+        WeakNonSeparableLeft S₁ S₂ rawMsgHash [] computableInPolyTime_rawMsgHash
+      else
+        WeakNonSeparableRight S₁ S₂ rawMsgHash [] computableInPolyTime_rawMsgHash) := by
   intro hNS
   obtain ⟨bound, hboundPoly, hbound⟩ :=
     (unprefixedCompositeScheme S₁ S₂).toSignatureScheme.exists_sign_length_bound
   have hreplyPoly : ComputableInPolyTime (fun n => bound n 0) encUnary encUnary := by
     realize_ppt
-  have hneg := hNS.negligible_succProbability (prefixOmissionLeftStripper (fun n => bound n 0))
-    (isOraclePPT_prefixOmissionLeftStripper hreplyPoly)
-  have hconst : Negligible (fun _ => (1 : ℝ≥0)) := by
-    negligible using fun n =>
-      (succProbability_stripLeftGame_unprefixed_eq_one S₁ S₂ (replyBound := fun n => bound n 0) n
-        (fun keys hk sig hs => hbound n keys hk [] sig hs)).ge
-  exact not_negligible_const one_ne_zero hconst
+  cases isLeft
+  · have hneg := hNS.negligible_succProbability (prefixOmissionRightStripper (fun n => bound n 0))
+      (isOraclePPT_prefixOmissionRightStripper hreplyPoly)
+    have hconst : Negligible (fun _ => (1 : ℝ≥0)) := by
+      negligible using fun n =>
+        (succProbability_stripGame_unprefixed_eq_one S₁ S₂ false (replyBound := fun n => bound n 0)
+          n (fun keys hk sig hs => hbound n keys hk [] sig hs)).ge
+    exact not_negligible_const one_ne_zero hconst
+  · have hneg := hNS.negligible_succProbability (prefixOmissionLeftStripper (fun n => bound n 0))
+      (isOraclePPT_prefixOmissionLeftStripper hreplyPoly)
+    have hconst : Negligible (fun _ => (1 : ℝ≥0)) := by
+      negligible using fun n =>
+        (succProbability_stripGame_unprefixed_eq_one S₁ S₂ true (replyBound := fun n => bound n 0)
+          n (fun keys hk sig hs => hbound n keys hk [] sig hs)).ge
+    exact not_negligible_const one_ne_zero hconst
+
+/-- **Missing-domain-prefix breaks left non-separability unconditionally:** for *every* `S₁, S₂`
+(even if both are `EUFCMA`/`SUFCMA`), omitting the composite domain prefix violates
+`WeakNonSeparableLeft`. -/
+theorem not_weakNonSeparableLeft_unprefixed (S₁ S₂ : WordSignatureScheme) :
+    ¬ WeakNonSeparableLeft S₁ S₂ rawMsgHash [] computableInPolyTime_rawMsgHash :=
+  not_weakNonSeparable_unprefixed S₁ S₂ true
 
 /-- **Defensive missing-domain-prefix counterexample (right component):** symmetric probability-1
 stripping attack targeting `S₂`. -/
@@ -1066,53 +958,13 @@ theorem succProbability_stripRightGame_unprefixed_eq_one (S₁ S₂ : WordSignat
         sig.length ≤ replyBound n) :
     Game.succProbability (ProbComp.eval
       (stripRightGame S₁ S₂ rawMsgHash [] computableInPolyTime_rawMsgHash
-        (prefixOmissionRightStripper replyBound) n)) = 1 := by
-  have heval : ProbComp.eval
-      (stripRightGame S₁ S₂ rawMsgHash [] computableInPolyTime_rawMsgHash
-        (prefixOmissionRightStripper replyBound) n) = PMF.pure true := by
-    simp only [stripRightGame, prefixOmissionRightStripper, compositeScheme, compositeKeyGen,
-      OracleComp.interpret_bind, OracleComp.interpret_map, ProbOracleComp.interpret_query,
-      OracleComp.interpret_pure, StateT.run_bind, StateT.run_map, StateT.run_pure]
-    simp only [StateT.run, WordSignatureScheme.signingOracle, SignatureScheme.signingOracleOf,
-      SignatureScheme.signingOracleOn, compositeSign_enc, compositePKDecoder.decode_enc,
-      framedRep, rawMsgHash, List.nil_append, isCompositePrefixedBits_nil, Bool.not_false,
-      Bool.true_and, ↓reduceIte, BitString.eval_sampleList, pmf_norm]
-    refine PMF.bind_eq_pure_of_forall_mem_support fun ⟨pk₁, sk₁⟩ hk₁ => ?_
-    refine PMF.bind_eq_pure_of_forall_mem_support fun ⟨pk₂, sk₂⟩ hk₂ => ?_
-    refine PMF.bind_eq_pure_of_forall_mem_support fun hk hhk => ?_
-    have hkeys : (encCompositePK ⟨pk₁, pk₂, hk⟩, encCompositeSK ⟨sk₁, sk₂, hk⟩) ∈
-        (ProbComp.eval ((unprefixedCompositeScheme S₁ S₂).keyGen n)).support := by
-      simp only [unprefixedCompositeScheme, compositeScheme, compositeKeyGen,
-        BitString.eval_sampleList, pmf_norm, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
-      exact ⟨(pk₁, sk₁), hk₁, (pk₂, sk₂), hk₂, hk, hhk, rfl⟩
-    refine PMF.bind_eq_pure_of_forall_mem_support fun σ₁ hσ₁ => ?_
-    refine PMF.bind_eq_pure_of_forall_mem_support fun σ₂ hσ₂ => ?_
-    have hsig : encCompositeSig ⟨σ₁, σ₂⟩ ∈
-        (ProbComp.eval ((unprefixedCompositeScheme S₁ S₂).sign
-          (encCompositeSK ⟨sk₁, sk₂, hk⟩) [])).support := by
-      simp only [unprefixedCompositeScheme, compositeScheme, compositeSign_enc, framedRep,
-        rawMsgHash, List.nil_append, pmf_norm, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
-      exact ⟨σ₁, hσ₁, σ₂, hσ₂, rfl⟩
-    rw [List.take_of_length_le (hreply _ hkeys _ hsig), compositeSigDecoder.decode_enc]
-    simp [S₂.verify_sign n pk₂ sk₂ hk₂ [] σ₂ hσ₂]
-  rw [heval]
-  simp [Game.succProbability]
+        (prefixOmissionRightStripper replyBound) n)) = 1 :=
+  succProbability_stripGame_unprefixed_eq_one S₁ S₂ false n hreply
 
 /-- **Missing-domain-prefix breaks right non-separability unconditionally.** -/
 theorem not_weakNonSeparableRight_unprefixed (S₁ S₂ : WordSignatureScheme) :
-    ¬ WeakNonSeparableRight S₁ S₂ rawMsgHash [] computableInPolyTime_rawMsgHash := by
-  intro hNS
-  obtain ⟨bound, hboundPoly, hbound⟩ :=
-    (unprefixedCompositeScheme S₁ S₂).toSignatureScheme.exists_sign_length_bound
-  have hreplyPoly : ComputableInPolyTime (fun n => bound n 0) encUnary encUnary := by
-    realize_ppt
-  have hneg := hNS.negligible_succProbability (prefixOmissionRightStripper (fun n => bound n 0))
-    (isOraclePPT_prefixOmissionRightStripper hreplyPoly)
-  have hconst : Negligible (fun _ => (1 : ℝ≥0)) := by
-    negligible using fun n =>
-      (succProbability_stripRightGame_unprefixed_eq_one S₁ S₂ (replyBound := fun n => bound n 0) n
-        (fun keys hk sig hs => hbound n keys hk [] sig hs)).ge
-  exact not_negligible_const one_ne_zero hconst
+    ¬ WeakNonSeparableRight S₁ S₂ rawMsgHash [] computableInPolyTime_rawMsgHash :=
+  not_weakNonSeparable_unprefixed S₁ S₂ false
 
 end MissingPrefixCounterexample
 

@@ -13,7 +13,6 @@ public import CslibFrontier.Crypto.Primitives.ByteString.Ascii
 public import CslibFrontier.Crypto.Primitives.Curves.Ed25519
 public import CslibFrontier.Crypto.Primitives.Hash.Keccak
 public import CslibFrontier.Crypto.Primitives.Hash.SHA2
-import CslibFrontier.Foundations.Data.List.Append
 
 /-!
 # LAMPS Composite ML-DSA Specification (RFC 10073 / RFC 10082)
@@ -47,7 +46,8 @@ Composite ML-DSA for X.509 PKI ([RFC 10073](https://www.rfc-editor.org/rfc/rfc10
 * `Cslib.Crypto.CompositeSig.PreHash`, `Cslib.Crypto.CompositeSig.PreHash.eval`: standardized
   pre-hash functions (`SHA-256`, `SHA-512`, `SHAKE256/64`).
 * `Cslib.Crypto.CompositeSig.Algorithm`: all 18 RFC 10073 / RFC 10082 Composite ML-DSA
-  identifiers with OID arc, ASCII label, FIPS 204 level, pre-hash function, and ML-DSA byte sizes.
+  identifiers with OID arc, ASCII label, FIPS 204 level, pre-hash function, Ed25519 predicate
+  `Algorithm.isEd25519`, and ML-DSA byte sizes.
 * `Cslib.Crypto.CompositeSig.messageRepresentativeFromDigest`,
   `Cslib.Crypto.CompositeSig.messageRepresentative`,
   `Cslib.Crypto.CompositeSig.cmsMessageRepresentative`: composite message representative `M'`.
@@ -77,8 +77,6 @@ Composite ML-DSA for X.509 PKI ([RFC 10073](https://www.rfc-editor.org/rfc/rfc10
   `Cslib.Crypto.CompositeSig.deserializeSignatureValue_serializeSignatureValue`: exact round-trip
   laws for Section 4 serialization.
 * `Cslib.Crypto.CompositeSig.verify_signEd25519Component`: Ed25519 component correctness over `M'`.
-* `Cslib.Crypto.CompositeSig.verifyMLDSAEd25519_eq_some_true_iff`: conjunction characterization of
-  RFC 10073 Section 3.3 verification.
 
 ## References
 
@@ -264,6 +262,12 @@ RFC 10082, Section 3.4 Table 1). -/
   | .mlDSA44ECDSAP256SHA256 => .sha256
   | .mlDSA87Ed448SHAKE256 => .shake256_64
   | _ => .sha512
+
+/-- Returns `true` iff `alg` is one of the two RFC 10073 Composite ML-DSA + Ed25519 algorithms
+(`id-MLDSA44-Ed25519-SHA512` or `id-MLDSA65-Ed25519-SHA512`). -/
+@[expose] def isEd25519 : Algorithm → Bool
+  | .mlDSA44Ed25519SHA512 | .mlDSA65Ed25519SHA512 => true
+  | _ => false
 
 /-- Fixed byte width of the ML-DSA public key component (RFC 10073, Section 4 Table 1). -/
 @[expose] def mldsaPubKeyBytes (alg : Algorithm) : ℕ :=
@@ -531,16 +535,19 @@ if the input is shorter than the fixed ML-DSA signature length. -/
 
 /-- Compute the Ed25519 component signature over the RFC 10073 message representative `M'`
 (`RFC 10073`, Section 3.2 Step 4 for `id-MLDSA44-Ed25519-SHA512` and `id-MLDSA65-Ed25519-SHA512`).
-Returns `none` if `ctx.length > 255`. -/
+Returns `none` if `alg` is not an Ed25519 composite algorithm (`!alg.isEd25519`) or if
+`ctx.length > 255`. -/
 @[expose] def signEd25519Component (alg : Algorithm) (tradSK msg ctx : List Byte) :
     Option (List Byte) := do
-  let m' ← messageRepresentative alg ctx msg
-  return Ed25519.sign tradSK m'
+  if !alg.isEd25519 then none
+  else
+    let m' ← messageRepresentative alg ctx msg
+    return Ed25519.sign tradSK m'
 
-/-- Every Ed25519 component signature produced by `signEd25519Component` verifies under
-`Ed25519.keygen tradSK` on the RFC 10073 message representative `M'`. -/
+/-- Every Ed25519 component signature produced by `signEd25519Component` for an Ed25519 composite
+algorithm verifies under `Ed25519.keygen tradSK` on the RFC 10073 message representative `M'`. -/
 theorem verify_signEd25519Component (alg : Algorithm) (tradSK msg ctx : List Byte)
-    (hctx : ctx.length ≤ 255) :
+    (halg : alg.isEd25519 = true) (hctx : ctx.length ≤ 255) :
     ∃ m' tradSig,
       messageRepresentative alg ctx msg = some m' ∧
       signEd25519Component alg tradSK msg ctx = some tradSig ∧
@@ -552,26 +559,29 @@ theorem verify_signEd25519Component (alg : Algorithm) (tradSK msg ctx : List Byt
         alg.preHash.eval msg),
     ?_, ?_, Ed25519.verify_sign tradSK _⟩
   · simp [messageRepresentative, hctx]
-  · simp [signEd25519Component, messageRepresentative, hctx]
+  · simp [signEd25519Component, halg, messageRepresentative, hctx]
 
 /-- RFC 10073 Section 3.3 verification for Composite ML-DSA paired with Ed25519
-(`id-MLDSA44-Ed25519-SHA512` and `id-MLDSA65-Ed25519-SHA512`). Returns `none` on `ctx.length > 255`
-or FIPS 204 XOF stream exhaustion, `some false` on malformed serialization or component rejection,
-and `some true` iff both `MLDSA.FIPS204.verify` (with `mldsa_ctx = alg.label`) and
-`Ed25519.verify` accept `M'`. -/
+(`id-MLDSA44-Ed25519-SHA512` and `id-MLDSA65-Ed25519-SHA512`). Returns `none` if `!alg.isEd25519`,
+`ctx.length > 255`, or FIPS 204 XOF stream exhaustion occurs, `some false` on malformed
+serialization or component rejection, and `some true` iff both `MLDSA.FIPS204.verify` (with
+`mldsa_ctx = alg.label`) and `Ed25519.verify` accept `M'`. -/
 @[expose] def verifyMLDSAEd25519 (alg : Algorithm) (pk msg sig ctx : List Byte) : Option Bool := do
-  let m' ← messageRepresentative alg ctx msg
-  let some (mldsaPK, tradPK) := deserializePublicKey alg pk | return false
-  let some (mldsaSig, tradSig) := deserializeSignatureValue alg sig | return false
-  let mldsaOk ← MLDSA.FIPS204.verify alg.mldsaLevel mldsaPK (Keccak.bytesToBitsLE m')
-    alg.label mldsaSig
-  return mldsaOk && Ed25519.verify tradPK m' tradSig
+  if !alg.isEd25519 then none
+  else
+    let m' ← messageRepresentative alg ctx msg
+    let some (mldsaPK, tradPK) := deserializePublicKey alg pk | return false
+    let some (mldsaSig, tradSig) := deserializeSignatureValue alg sig | return false
+    let mldsaOk ← MLDSA.FIPS204.verify alg.mldsaLevel mldsaPK (Keccak.bytesToBitsLE m')
+      alg.label mldsaSig
+    return mldsaOk && Ed25519.verify tradPK m' tradSig
 
-/-- Conjunction characterization of `verifyMLDSAEd25519`: acceptance requires valid framing `M'`,
-valid public-key and signature splitting, FIPS 204 ML-DSA acceptance under `mldsa_ctx = alg.label`,
-and RFC 8032 Ed25519 acceptance on `M'`. -/
+/-- Conjunction characterization of `verifyMLDSAEd25519`: acceptance requires an Ed25519 composite
+algorithm, valid framing `M'`, valid public-key and signature splitting, FIPS 204 ML-DSA acceptance
+under `mldsa_ctx = alg.label`, and RFC 8032 Ed25519 acceptance on `M'`. -/
 theorem verifyMLDSAEd25519_eq_some_true_iff (alg : Algorithm) (pk msg sig ctx : List Byte) :
     verifyMLDSAEd25519 alg pk msg sig ctx = some true ↔
+      alg.isEd25519 = true ∧
       ∃ m' mldsaPK tradPK mldsaSig tradSig,
         messageRepresentative alg ctx msg = some m' ∧
         deserializePublicKey alg pk = some (mldsaPK, tradPK) ∧
@@ -580,24 +590,28 @@ theorem verifyMLDSAEd25519_eq_some_true_iff (alg : Algorithm) (pk msg sig ctx : 
           alg.label mldsaSig = some true ∧
         Ed25519.verify tradPK m' tradSig = true := by
   unfold verifyMLDSAEd25519
-  cases hm : messageRepresentative alg ctx msg with
-  | none => simp
-  | some m' =>
-    simp only [Option.bind_eq_bind, Option.bind_some]
-    cases hpk : deserializePublicKey alg pk with
+  cases hed : alg.isEd25519 with
+  | false => simp
+  | true =>
+    simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, true_and]
+    cases hm : messageRepresentative alg ctx msg with
     | none => simp
-    | some pkPair =>
-      rcases pkPair with ⟨mldsaPK, tradPK⟩
-      simp only
-      cases hsig : deserializeSignatureValue alg sig with
+    | some m' =>
+      simp only [Option.bind_eq_bind, Option.bind_some]
+      cases hpk : deserializePublicKey alg pk with
       | none => simp
-      | some sigPair =>
-        rcases sigPair with ⟨mldsaSig, tradSig⟩
+      | some pkPair =>
+        rcases pkPair with ⟨mldsaPK, tradPK⟩
         simp only
-        cases hv : MLDSA.FIPS204.verify alg.mldsaLevel mldsaPK (Keccak.bytesToBitsLE m')
-            alg.label mldsaSig with
-        | none => simp [hv]
-        | some b =>
-          cases b <;> simp [hv]
+        cases hsig : deserializeSignatureValue alg sig with
+        | none => simp
+        | some sigPair =>
+          rcases sigPair with ⟨mldsaSig, tradSig⟩
+          simp only
+          cases hv : MLDSA.FIPS204.verify alg.mldsaLevel mldsaPK (Keccak.bytesToBitsLE m')
+              alg.label mldsaSig with
+          | none => simp [hv]
+          | some b =>
+            cases b <;> simp [hv]
 
 end Cslib.Crypto.CompositeSig

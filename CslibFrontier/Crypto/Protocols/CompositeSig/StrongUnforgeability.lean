@@ -9,11 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Computational.Signature.VerificationQueries
 public import CslibFrontier.Crypto.Protocols.CompositeSig.Combiner
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Crypto.Game.Linear
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.Negligible
@@ -212,58 +209,25 @@ private theorem eval_run_leftSigningHandler_pair
     (hbound : ∀ msg sig, sig ∈ (ProbComp.eval (S₁.sign sk₁ msg)).support →
       sig.length ≤ bound n msg.length)
     {α : Type} (program : FunctionOracleComp Unit α) :
-    (OracleComp.interpret
-      (OracleComp.sumHandler (fun j => StateT.lift (ProbComp.unifOracle j))
-        (fun q state => ProbComp.eval (S₁.signingPairOracle sk₁ q state)))
-      ((OracleComp.interpret
-        (OracleComp.sumHandler
-          (fun j => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin j)))
-          (leftSigningHandler S₂ H tag sk₂ hk n bound))
-        program).run ())).run [] =
-      (ProbComp.eval ((OracleComp.interpret
-        (OracleComp.sumHandler (fun j => StateT.lift (ProbComp.unifFin j))
-          ((compositeScheme S₁ S₂ H tag hH).signingPairOracle (encCompositeSK ⟨sk₁, sk₂, hk⟩)))
-        program).run [])).map (fun r =>
+    ProbOracleComp.runWith (fun q state => ProbComp.eval (S₁.signingPairOracle sk₁ q state))
+      (runLeftSim S₂ H tag sk₂ hk n bound program) [] =
+      (ProbComp.eval (ProbOracleComp.runState program
+        ((compositeScheme S₁ S₂ H tag hH).signingPairOracle (encCompositeSK ⟨sk₁, sk₂, hk⟩))
+        [])).map (fun r =>
           ((r.1, ()), r.2.map fun p =>
             (framedRep tag H hk p.1, (compositeSigDecoder.decode p.2).pqSig))) := by
-  rw [ProbOracleComp.eval_run_interpret, ProbOracleComp.run_interpret_run_interpret]
-  let proj : List (List Bool × List Bool) → List (List Bool × List Bool) :=
-    List.map fun p => (framedRep tag H hk p.1, (compositeSigDecoder.decode p.2).pqSig)
-  have hsim := ProbOracleComp.run_interpret_map_state
-    (oracle := fun (q : Unit × List Bool) (pairs : List (List Bool × List Bool)) => ProbComp.eval
-      ((compositeScheme S₁ S₂ H tag hH).signingPairOracle (encCompositeSK ⟨sk₁, sk₂, hk⟩) q pairs))
-    (oracle' := fun (q : Unit × List Bool) (state : Unit × List (List Bool × List Bool)) =>
-      ((OracleComp.interpret
-        (OracleComp.sumHandler (fun j => StateT.lift (ProbComp.unifOracle j))
-          (fun q state => ProbComp.eval (S₁.signingPairOracle sk₁ q state)))
-        ((leftSigningHandler S₂ H tag sk₂ hk n bound q).run state.1)).run state.2).map
-          (fun ⟨⟨a, b⟩, c⟩ => (a, b, c)))
-    (represent := fun pairs => ((), proj pairs))
-    (step := by
-      rintro ⟨⟨⟩, msg⟩ pairs
-      change PMF.map (fun x => (x.1, (), proj x.2))
-          (ProbComp.eval ((compositeScheme S₁ S₂ H tag hH).signingPairOracle
-            (encCompositeSK ⟨sk₁, sk₂, hk⟩) ((), msg) pairs)) =
-        PMF.map (fun ⟨⟨a, b⟩, c⟩ => (a, b, c))
-          ((OracleComp.interpret
-            (OracleComp.sumHandler (fun j => StateT.lift (ProbComp.unifOracle j))
-              (fun q state => ProbComp.eval (S₁.signingPairOracle sk₁ q state)))
-            (do
-              let σ₁ ← List.take (bound n (framedRep tag H hk msg).length) <$>
-                ProbOracleComp.query ((), framedRep tag H hk msg)
-              let σ₂ ← ProbOracleComp.sample (S₂.sign sk₂ (framedRep tag H hk msg))
-              return (encCompositeSig ⟨σ₁, σ₂⟩, ()))).run (proj pairs))
-      simp only [OracleComp.interpret_bind, OracleComp.interpret_map,
-        ProbOracleComp.interpret_query, OracleComp.interpret_pure,
-        StateT.run_bind, StateT.run_map, StateT.run_pure, ProbOracleComp.run_interpret_sample]
-      simp only [StateT.run, WordSignatureScheme.signingPairOracle, compositeScheme,
-        compositeSign_enc, proj, List.map_cons, compositeSigDecoder.decode_enc, pmf_norm]
-      refine PMF.bind_congr_on_support _ _ _ fun σ₁ hσ₁ => ?_
-      rw [List.take_of_length_le (hbound _ σ₁ hσ₁)])
-    program []
-  rw [show ((), proj []) = ((), []) from rfl] at hsim
-  rw [← hsim, PMF.map_comp]
-  rfl
+  refine eval_run_unitHandler_sim _ _ _
+    (List.map fun (p : List Bool × List Bool) =>
+      (framedRep tag H hk p.1, (compositeSigDecoder.decode p.2).pqSig)) []
+    (fun msg pairs => ?_) program
+  simp only [ProbOracleComp.runWith_eq_run_interpret, leftSigningHandler,
+    OracleComp.interpret_bind, OracleComp.interpret_map, ProbOracleComp.interpret_query,
+    OracleComp.interpret_pure, StateT.run_bind, StateT.run_map, StateT.run_pure,
+    ProbOracleComp.run_interpret_sample]
+  simp only [StateT.run, WordSignatureScheme.signingPairOracle,
+    compositeScheme, compositeSign_enc, List.map_cons, compositeSigDecoder.decode_enc, pmf_norm]
+  refine PMF.bind_congr_on_support _ _ _ fun σ₁ hσ₁ => ?_
+  rw [List.take_of_length_le (hbound _ σ₁ hσ₁)]
 
 /-- Symmetric pair-logging simulation lemma for `rightSigningHandler` against
 `S₂.signingPairOracle sk₂`. -/
@@ -274,59 +238,26 @@ private theorem eval_run_rightSigningHandler_pair
     (hbound : ∀ msg sig, sig ∈ (ProbComp.eval (S₂.sign sk₂ msg)).support →
       sig.length ≤ bound n msg.length)
     {α : Type} (program : FunctionOracleComp Unit α) :
-    (OracleComp.interpret
-      (OracleComp.sumHandler (fun j => StateT.lift (ProbComp.unifOracle j))
-        (fun q state => ProbComp.eval (S₂.signingPairOracle sk₂ q state)))
-      ((OracleComp.interpret
-        (OracleComp.sumHandler
-          (fun j => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin j)))
-          (rightSigningHandler S₁ H tag sk₁ hk n bound))
-        program).run ())).run [] =
-      (ProbComp.eval ((OracleComp.interpret
-        (OracleComp.sumHandler (fun j => StateT.lift (ProbComp.unifFin j))
-          ((compositeScheme S₁ S₂ H tag hH).signingPairOracle (encCompositeSK ⟨sk₁, sk₂, hk⟩)))
-        program).run [])).map (fun r =>
+    ProbOracleComp.runWith (fun q state => ProbComp.eval (S₂.signingPairOracle sk₂ q state))
+      (runRightSim S₁ H tag sk₁ hk n bound program) [] =
+      (ProbComp.eval (ProbOracleComp.runState program
+        ((compositeScheme S₁ S₂ H tag hH).signingPairOracle (encCompositeSK ⟨sk₁, sk₂, hk⟩))
+        [])).map (fun r =>
           ((r.1, ()), r.2.map fun p =>
             (framedRep tag H hk p.1, (compositeSigDecoder.decode p.2).tradSig))) := by
-  rw [ProbOracleComp.eval_run_interpret, ProbOracleComp.run_interpret_run_interpret]
-  let proj : List (List Bool × List Bool) → List (List Bool × List Bool) :=
-    List.map fun p => (framedRep tag H hk p.1, (compositeSigDecoder.decode p.2).tradSig)
-  have hsim := ProbOracleComp.run_interpret_map_state
-    (oracle := fun (q : Unit × List Bool) (pairs : List (List Bool × List Bool)) => ProbComp.eval
-      ((compositeScheme S₁ S₂ H tag hH).signingPairOracle (encCompositeSK ⟨sk₁, sk₂, hk⟩) q pairs))
-    (oracle' := fun (q : Unit × List Bool) (state : Unit × List (List Bool × List Bool)) =>
-      ((OracleComp.interpret
-        (OracleComp.sumHandler (fun j => StateT.lift (ProbComp.unifOracle j))
-          (fun q state => ProbComp.eval (S₂.signingPairOracle sk₂ q state)))
-        ((rightSigningHandler S₁ H tag sk₁ hk n bound q).run state.1)).run state.2).map
-          (fun ⟨⟨a, b⟩, c⟩ => (a, b, c)))
-    (represent := fun pairs => ((), proj pairs))
-    (step := by
-      rintro ⟨⟨⟩, msg⟩ pairs
-      change PMF.map (fun x => (x.1, (), proj x.2))
-          (ProbComp.eval ((compositeScheme S₁ S₂ H tag hH).signingPairOracle
-            (encCompositeSK ⟨sk₁, sk₂, hk⟩) ((), msg) pairs)) =
-        PMF.map (fun ⟨⟨a, b⟩, c⟩ => (a, b, c))
-          ((OracleComp.interpret
-            (OracleComp.sumHandler (fun j => StateT.lift (ProbComp.unifOracle j))
-              (fun q state => ProbComp.eval (S₂.signingPairOracle sk₂ q state)))
-            (do
-              let σ₁ ← ProbOracleComp.sample (S₁.sign sk₁ (framedRep tag H hk msg))
-              let σ₂ ← List.take (bound n (framedRep tag H hk msg).length) <$>
-                ProbOracleComp.query ((), framedRep tag H hk msg)
-              return (encCompositeSig ⟨σ₁, σ₂⟩, ()))).run (proj pairs))
-      simp only [OracleComp.interpret_bind, OracleComp.interpret_map,
-        ProbOracleComp.interpret_query, OracleComp.interpret_pure,
-        StateT.run_bind, StateT.run_map, StateT.run_pure, ProbOracleComp.run_interpret_sample]
-      simp only [StateT.run, WordSignatureScheme.signingPairOracle, compositeScheme,
-        compositeSign_enc, proj, List.map_cons, compositeSigDecoder.decode_enc, pmf_norm]
-      refine PMF.bind_congr_on_support _ _ _ fun σ₁ _ => ?_
-      refine PMF.bind_congr_on_support _ _ _ fun σ₂ hσ₂ => ?_
-      rw [List.take_of_length_le (hbound _ σ₂ hσ₂)])
-    program []
-  rw [show ((), proj []) = ((), []) from rfl] at hsim
-  rw [← hsim, PMF.map_comp]
-  rfl
+  refine eval_run_unitHandler_sim _ _ _
+    (List.map fun (p : List Bool × List Bool) =>
+      (framedRep tag H hk p.1, (compositeSigDecoder.decode p.2).tradSig)) []
+    (fun msg pairs => ?_) program
+  simp only [ProbOracleComp.runWith_eq_run_interpret, rightSigningHandler,
+    OracleComp.interpret_bind, OracleComp.interpret_map, ProbOracleComp.interpret_query,
+    OracleComp.interpret_pure, StateT.run_bind, StateT.run_map, StateT.run_pure,
+    ProbOracleComp.run_interpret_sample]
+  simp only [StateT.run, WordSignatureScheme.signingPairOracle,
+    compositeScheme, compositeSign_enc, List.map_cons, compositeSigDecoder.decode_enc, pmf_norm]
+  refine PMF.bind_congr_on_support _ _ _ fun σ₁ _ =>
+    PMF.bind_congr_on_support _ _ _ fun σ₂ hσ₂ => ?_
+  rw [List.take_of_length_le (hbound _ σ₂ hσ₂)]
 
 /-! ### Three-way union bound helpers and concrete SUF-CMA reductions -/
 
@@ -347,10 +278,10 @@ private theorem succProbability_bind_le_add3_on_support {α : Type*} (μ : PMF �
   by_cases ha : μ a = 0
   · simp [ha]
   · rw [← mul_add, ← mul_add]
-    gcongr
     have h' := ENNReal.coe_le_coe.mpr (h a ((PMF.mem_support_iff μ a).mpr ha))
-    simpa only [ENNReal.coe_add, Game.succProbability,
-      ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)] using h'
+    simp only [ENNReal.coe_add, Game.succProbability,
+      ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)] at h'
+    exact mul_le_mul_of_nonneg_left h' zero_le
 
 /-- Pointwise 3-way case split when either component has deterministic signing. -/
 private theorem suf_pointwise_le_of_det {n : ℕ}
@@ -386,26 +317,15 @@ private theorem suf_pointwise_le_of_det {n : ℕ}
       !pairs.contains (mStar, sig))
   · simp [Game.succProbability]
   · obtain ⟨hver, hfresh⟩ := Bool.and_eq_true_iff.mp hwin
-    rw [compositeVerify_enc] at hver
-    obtain ⟨hcanAndV₁, hv₂⟩ := Bool.and_eq_true_iff.mp hver
-    obtain ⟨hcanB, hv₁⟩ := Bool.and_eq_true_iff.mp hcanAndV₁
-    have hcan : sig = encCompositeSig sigRec := beq_iff_eq.mp hcanB
+    simp only [compositeVerify_enc, Bool.and_eq_true, beq_iff_eq] at hver
+    obtain ⟨⟨hcan, hv₁⟩, hv₂⟩ := hver
     have hnotmem : (mStar, sig) ∉ pairs := fun hmem => by
-      rw [List.contains_iff_mem.mpr hmem] at hfresh
-      cases hfresh
+      simp [hmem] at hfresh
     by_cases h1 : pairs₁.contains (m', sigRec.pqSig) = false
-    · have hterm : (S₁.verify pk₁ m' sigRec.pqSig &&
-          !pairs₁.contains (m', sigRec.pqSig)) = true := by
-        rw [show S₁.verify pk₁ m' sigRec.pqSig = true from hv₁, h1]
-        rfl
-      rw [hterm]
+    · rw [show S₁.verify pk₁ m' sigRec.pqSig = true from hv₁, h1]
       exact le_add_right (le_add_right le_rfl)
     · by_cases h2 : pairs₂.contains (m', sigRec.tradSig) = false
-      · have hterm : (S₂.verify pk₂ m' sigRec.tradSig &&
-            !pairs₂.contains (m', sigRec.tradSig)) = true := by
-          rw [show S₂.verify pk₂ m' sigRec.tradSig = true from hv₂, h2]
-          rfl
-        rw [hterm]
+      · rw [show S₂.verify pk₂ m' sigRec.tradSig = true from hv₂, h2]
         exact le_add_right (le_add_left le_rfl)
       · obtain ⟨⟨m₁, s₁⟩, hp₁, heq₁⟩ :=
           List.mem_map.mp (List.contains_iff_mem.mp (Bool.eq_true_of_not_eq_false h1))
@@ -413,31 +333,26 @@ private theorem suf_pointwise_le_of_det {n : ℕ}
           List.mem_map.mp (List.contains_iff_mem.mp (Bool.eq_true_of_not_eq_false h2))
         obtain ⟨hrep₁, hσ₁eq⟩ := Prod.mk.inj heq₁
         obtain ⟨hrep₂, hσ₂eq⟩ := Prod.mk.inj heq₂
-        dsimp only at hrep₁ hrep₂ hσ₁eq hσ₂eq
         obtain ⟨a₁, b₁, hs₁eq, ha₁supp, hb₁supp⟩ := hinv (m₁, s₁) hp₁
         obtain ⟨a₂, b₂, hs₂eq, ha₂supp, hb₂supp⟩ := hinv (m₂, s₂) hp₂
-        dsimp only at hs₁eq hs₂eq ha₁supp hb₁supp ha₂supp hb₂supp
+        dsimp only at hrep₁ hrep₂ hσ₁eq hσ₂eq hs₁eq hs₂eq ha₁supp hb₁supp ha₂supp hb₂supp
         have ha₁ : a₁ = sigRec.pqSig := by
-          rw [hs₁eq, compositeSigDecoder.decode_enc] at hσ₁eq; exact hσ₁eq
+          simpa only [hs₁eq, compositeSigDecoder.decode_enc] using hσ₁eq
         have hb₂ : b₂ = sigRec.tradSig := by
-          rw [hs₂eq, compositeSigDecoder.decode_enc] at hσ₂eq; exact hσ₂eq
+          simpa only [hs₂eq, compositeSigDecoder.decode_enc] using hσ₂eq
         have hfind : (pairs.find? fun p => (p.1 != mStar) && (H hk p.1 == H hk mStar)).isSome =
             true := by
           rcases hdet with hdet₂ | hdet₁
-          · have hm₁ne : m₁ ≠ mStar := fun hm₁eq => by
+          · have hm₁ne : m₁ ≠ mStar := fun hm₁eq => hnotmem <| by
               subst hm₁eq
-              rw [hrep₂] at hb₂supp
-              have hs₁ : s₁ = sig := by
-                rw [hs₁eq, ha₁, hdet₂ sk₂ m' b₁ b₂ hb₁supp hb₂supp, hb₂, ← hcan]
-              exact hnotmem (hs₁ ▸ hp₁)
+              have hb : b₁ = b₂ := hdet₂ sk₂ m' b₁ b₂ hb₁supp (hrep₂ ▸ hb₂supp)
+              rwa [show s₁ = sig by rw [hs₁eq, ha₁, hb, hb₂, ← hcan]] at hp₁
             exact List.find?_isSome.mpr
               ⟨(m₁, s₁), hp₁, by simp [hm₁ne, (framedRep_eq_iff tag H hk m₁ mStar).mp hrep₁]⟩
-          · have hm₂ne : m₂ ≠ mStar := fun hm₂eq => by
+          · have hm₂ne : m₂ ≠ mStar := fun hm₂eq => hnotmem <| by
               subst hm₂eq
-              rw [hrep₁] at ha₁supp
-              have hs₂ : s₂ = sig := by
-                rw [hs₂eq, hdet₁ sk₁ m' a₂ a₁ ha₂supp ha₁supp, ha₁, hb₂, ← hcan]
-              exact hnotmem (hs₂ ▸ hp₂)
+              have ha : a₂ = a₁ := hdet₁ sk₁ m' a₂ a₁ ha₂supp (hrep₁ ▸ ha₁supp)
+              rwa [show s₂ = sig by rw [hs₂eq, ha, ha₁, hb₂, ← hcan]] at hp₂
             exact List.find?_isSome.mpr
               ⟨(m₂, s₂), hp₂, by simp [hm₂ne, (framedRep_eq_iff tag H hk m₂ mStar).mp hrep₂]⟩
         rw [isCollision_sufCollisionOf_of_isSome H hfind]
@@ -497,31 +412,66 @@ private theorem eval_suf_left_right_col_common
   refine ⟨?_, ?_, ?_, ?_⟩
   · simp only [WordSignatureScheme.sufCmaGame, compositeScheme, compositeKeyGen,
       BitString.eval_sampleList, pmf_norm]
-  · simp only [WordSignatureScheme.sufCmaGame, leftForger, runLeftSim,
+  · simp only [WordSignatureScheme.sufCmaGame, leftForger,
       ProbOracleComp.eval_run_interpret, OracleComp.interpret_bind, StateT.run_bind,
       ProbOracleComp.run_interpret_sample, OracleComp.interpret_pure, StateT.run_pure,
       BitString.eval_sampleList, pmf_norm]
-    refine PMF.bind_congr_on_support _ _ _ fun k₁ hk₁ => ?_
-    refine PMF.bind_congr_on_support _ _ _ fun k₂ _ => ?_
-    refine PMF.bind_congr_on_support _ _ _ fun hk _ => ?_
-    rw [eval_run_leftSigningHandler_pair S₁ S₂ H tag hH (hbound₁ k₁ hk₁), PMF.bind_map,
-      ProbOracleComp.eval_run_interpret]
+    refine PMF.bind_congr_on_support _ _ _ fun k₁ hk₁ =>
+      PMF.bind_congr_on_support _ _ _ fun k₂ _ =>
+        PMF.bind_congr_on_support _ _ _ fun hk _ => ?_
+    have hsim := eval_run_leftSigningHandler_pair S₁ S₂ H tag hH (sk₂ := k₂.2) (hk := hk)
+      (hbound₁ k₁ hk₁) (adversary n (encCompositePK ⟨k₁.1, k₂.1, hk⟩))
+    rw [ProbOracleComp.runWith_eq_run_interpret] at hsim
+    rw [hsim, PMF.bind_map, ← ProbOracleComp.eval_run_interpret]
     rfl
-  · simp only [WordSignatureScheme.sufCmaGame, rightForger, runRightSim,
+  · simp only [WordSignatureScheme.sufCmaGame, rightForger,
       ProbOracleComp.eval_run_interpret, OracleComp.interpret_bind, StateT.run_bind,
       ProbOracleComp.run_interpret_sample, OracleComp.interpret_pure, StateT.run_pure,
       BitString.eval_sampleList, pmf_norm]
     rw [PMF.bind_comm]
-    refine PMF.bind_congr_on_support _ _ _ fun k₁ _ => ?_
-    refine PMF.bind_congr_on_support _ _ _ fun k₂ hk₂ => ?_
-    refine PMF.bind_congr_on_support _ _ _ fun hk _ => ?_
-    rw [eval_run_rightSigningHandler_pair S₁ S₂ H tag hH (hbound₂ k₂ hk₂), PMF.bind_map,
-      ProbOracleComp.eval_run_interpret]
+    refine PMF.bind_congr_on_support _ _ _ fun k₁ _ =>
+      PMF.bind_congr_on_support _ _ _ fun k₂ hk₂ =>
+        PMF.bind_congr_on_support _ _ _ fun hk _ => ?_
+    have hsim := eval_run_rightSigningHandler_pair S₁ S₂ H tag hH (sk₁ := k₁.2) (hk := hk)
+      (hbound₂ k₂ hk₂) (adversary n (encCompositePK ⟨k₁.1, k₂.1, hk⟩))
+    rw [ProbOracleComp.runWith_eq_run_interpret] at hsim
+    rw [hsim, PMF.bind_map, ← ProbOracleComp.eval_run_interpret]
     rfl
   · simp only [collisionGame, sufCollisionFinder, BitString.eval_sampleList, pmf_norm]
     rw [PMF.bind_comm]
     refine PMF.bind_congr_on_support _ _ _ fun k₁ _ => ?_
     rw [PMF.bind_comm]
+
+/-- Shared concrete composite SUF-CMA bound whenever either component has deterministic signing. -/
+private theorem succProbability_sufCmaGame_le_of_det
+    (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (hdet : IsDeterministicSign S₂ ∨ IsDeterministicSign S₁)
+    {bound₁ bound₂ : ℕ → ℕ → ℕ} (adversary : Forger) (n : ℕ)
+    (hbound₁ : ∀ keys ∈ (ProbComp.eval (S₁.keyGen n)).support,
+      ∀ msg sig, sig ∈ (ProbComp.eval (S₁.sign keys.2 msg)).support →
+        sig.length ≤ bound₁ n msg.length)
+    (hbound₂ : ∀ keys ∈ (ProbComp.eval (S₂.keyGen n)).support,
+      ∀ msg sig, sig ∈ (ProbComp.eval (S₂.sign keys.2 msg)).support →
+        sig.length ≤ bound₂ n msg.length) :
+    Game.succProbability (ProbComp.eval
+        ((compositeScheme S₁ S₂ H tag hH).sufCmaGame adversary n)) ≤
+      Game.succProbability (ProbComp.eval
+        (S₁.sufCmaGame (leftForger S₂ H tag bound₁ adversary) n)) +
+      Game.succProbability (ProbComp.eval
+        (S₂.sufCmaGame (rightForger S₁ H tag bound₂ adversary) n)) +
+      Game.succProbability (ProbComp.eval
+        (collisionGame H (fun _ _ => true)
+          (sufCollisionFinder S₁ S₂ H tag hH adversary) n)) := by
+  obtain ⟨hgame, hleft, hright, hcol⟩ :=
+    eval_suf_left_right_col_common S₁ S₂ H tag hH adversary n hbound₁ hbound₂
+  rw [hgame, hleft, hright, hcol]
+  refine succProbability_bind_le_add3_on_support _ fun k₁ _ =>
+    succProbability_bind_le_add3_on_support _ fun k₂ _ =>
+      succProbability_bind_le_add3_on_support _ fun hk _ =>
+        succProbability_bind_le_add3_on_support _ fun ⟨⟨mStar, sig⟩, pairs⟩ hout =>
+          suf_pointwise_le_of_det S₁ S₂ H tag hdet
+            (mem_support_run_composite_signingPairOracle S₁ S₂ H tag hH _ hout)
 
 /-- **Concrete composite SUF-CMA reduction when `S₂` is deterministic** (RFC 10073, Sections 9.2.2
 and 10.4 — e.g. `ML-DSA` paired with deterministic `Ed25519`): winning the composite `sufCmaGame`
@@ -546,16 +496,8 @@ theorem succProbability_sufCmaGame_le_detRight
         (S₂.sufCmaGame (rightForger S₁ H tag bound₂ adversary) n)) +
       Game.succProbability (ProbComp.eval
         (collisionGame H (fun _ _ => true)
-          (sufCollisionFinder S₁ S₂ H tag hH adversary) n)) := by
-  obtain ⟨hgame, hleft, hright, hcol⟩ :=
-    eval_suf_left_right_col_common S₁ S₂ H tag hH adversary n hbound₁ hbound₂
-  rw [hgame, hleft, hright, hcol]
-  refine succProbability_bind_le_add3_on_support _ fun k₁ _ =>
-    succProbability_bind_le_add3_on_support _ fun k₂ _ =>
-      succProbability_bind_le_add3_on_support _ fun hk _ =>
-        succProbability_bind_le_add3_on_support _ fun ⟨⟨mStar, sig⟩, pairs⟩ hout =>
-          suf_pointwise_le_of_det S₁ S₂ H tag (Or.inl hdet₂)
-            (mem_support_run_composite_signingPairOracle S₁ S₂ H tag hH _ hout)
+          (sufCollisionFinder S₁ S₂ H tag hH adversary) n)) :=
+  succProbability_sufCmaGame_le_of_det S₁ S₂ H tag hH (Or.inl hdet₂) adversary n hbound₁ hbound₂
 
 /-- **Concrete composite SUF-CMA reduction when `S₁` is deterministic** (e.g. deterministic ML-DSA
 paired with a strongly unforgeable classical component). -/
@@ -578,61 +520,8 @@ theorem succProbability_sufCmaGame_le_detLeft
         (S₂.sufCmaGame (rightForger S₁ H tag bound₂ adversary) n)) +
       Game.succProbability (ProbComp.eval
         (collisionGame H (fun _ _ => true)
-          (sufCollisionFinder S₁ S₂ H tag hH adversary) n)) := by
-  obtain ⟨hgame, hleft, hright, hcol⟩ :=
-    eval_suf_left_right_col_common S₁ S₂ H tag hH adversary n hbound₁ hbound₂
-  rw [hgame, hleft, hright, hcol]
-  refine succProbability_bind_le_add3_on_support _ fun k₁ _ =>
-    succProbability_bind_le_add3_on_support _ fun k₂ _ =>
-      succProbability_bind_le_add3_on_support _ fun hk _ =>
-        succProbability_bind_le_add3_on_support _ fun ⟨⟨mStar, sig⟩, pairs⟩ hout =>
-          suf_pointwise_le_of_det S₁ S₂ H tag (Or.inr hdet₁)
-            (mem_support_run_composite_signingPairOracle S₁ S₂ H tag hH _ hout)
-
-/-- **Asymptotic composite SUF-CMA (deterministic right component):** if both `S₁` and `S₂` are
-`SUFCMA`, `H` is collision-resistant, and `S₂` has deterministic signing (RFC 10073, Sections 9.2.2
-and 10.4), then `compositeScheme S₁ S₂ H tag hH` is `SUFCMA`. -/
-theorem sufCma_of_detRight
-    (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encProd encBits encBits) encBits)
-    (hS₁ : S₁.SUFCMA) (hS₂ : S₂.SUFCMA) (hCR : CollisionResistant H)
-    (hdet₂ : IsDeterministicSign S₂) :
-    (compositeScheme S₁ S₂ H tag hH).SUFCMA := by
-  obtain ⟨bound₁, hbound₁Poly, hbound₁⟩ := S₁.toSignatureScheme.exists_sign_length_bound
-  obtain ⟨bound₂, hbound₂Poly, hbound₂⟩ := S₂.toSignatureScheme.exists_sign_length_bound
-  apply WordSignatureScheme.SUFCMA.of_negligible
-  intro adversary hadversary
-  have h₁ := hS₁.negligible (leftForger S₂ H tag bound₁ adversary)
-    (isOraclePPT_leftForger S₂ H tag hH hbound₁Poly hadversary)
-  have h₂ := hS₂.negligible (rightForger S₁ H tag bound₂ adversary)
-    (isOraclePPT_rightForger S₁ H tag hH hbound₂Poly hadversary)
-  have hcol := hCR.negligible (sufCollisionFinder S₁ S₂ H tag hH adversary)
-    (isPPT_sufCollisionFinder S₁ S₂ H tag hH hadversary)
-  negligible using fun n =>
-    succProbability_sufCmaGame_le_detRight S₁ S₂ H tag hH hdet₂ adversary n
-      (hbound₁ n) (hbound₂ n)
-
-/-- **Asymptotic composite SUF-CMA (deterministic left component):** symmetric to
-`sufCma_of_detRight` when `S₁` has deterministic signing. -/
-theorem sufCma_of_detLeft
-    (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encProd encBits encBits) encBits)
-    (hS₁ : S₁.SUFCMA) (hS₂ : S₂.SUFCMA) (hCR : CollisionResistant H)
-    (hdet₁ : IsDeterministicSign S₁) :
-    (compositeScheme S₁ S₂ H tag hH).SUFCMA := by
-  obtain ⟨bound₁, hbound₁Poly, hbound₁⟩ := S₁.toSignatureScheme.exists_sign_length_bound
-  obtain ⟨bound₂, hbound₂Poly, hbound₂⟩ := S₂.toSignatureScheme.exists_sign_length_bound
-  apply WordSignatureScheme.SUFCMA.of_negligible
-  intro adversary hadversary
-  have h₁ := hS₁.negligible (leftForger S₂ H tag bound₁ adversary)
-    (isOraclePPT_leftForger S₂ H tag hH hbound₁Poly hadversary)
-  have h₂ := hS₂.negligible (rightForger S₁ H tag bound₂ adversary)
-    (isOraclePPT_rightForger S₁ H tag hH hbound₂Poly hadversary)
-  have hcol := hCR.negligible (sufCollisionFinder S₁ S₂ H tag hH adversary)
-    (isPPT_sufCollisionFinder S₁ S₂ H tag hH hadversary)
-  negligible using fun n =>
-    succProbability_sufCmaGame_le_detLeft S₁ S₂ H tag hH hdet₁ adversary n
-      (hbound₁ n) (hbound₂ n)
+          (sufCollisionFinder S₁ S₂ H tag hH adversary) n)) :=
+  succProbability_sufCmaGame_le_of_det S₁ S₂ H tag hH (Or.inr hdet₁) adversary n hbound₁ hbound₂
 
 /-- **Combined RFC 10073 §9.2.2 / §10.4 SUF-CMA theorem:** `compositeScheme` is `SUFCMA` when both
 components are `SUFCMA`, `H` is collision-resistant, and at least one component has deterministic
@@ -642,9 +531,41 @@ theorem sufCma_of_both_and_one_det
       (encProd encBits encBits) encBits)
     (hS₁ : S₁.SUFCMA) (hS₂ : S₂.SUFCMA) (hCR : CollisionResistant H)
     (hdet : IsDeterministicSign S₁ ∨ IsDeterministicSign S₂) :
+    (compositeScheme S₁ S₂ H tag hH).SUFCMA := by
+  obtain ⟨bound₁, hbound₁Poly, hbound₁⟩ := S₁.toSignatureScheme.exists_sign_length_bound
+  obtain ⟨bound₂, hbound₂Poly, hbound₂⟩ := S₂.toSignatureScheme.exists_sign_length_bound
+  apply WordSignatureScheme.SUFCMA.of_negligible
+  intro adversary hadversary
+  have h₁ := hS₁.negligible (leftForger S₂ H tag bound₁ adversary)
+    (isOraclePPT_leftForger S₂ H tag hH hbound₁Poly hadversary)
+  have h₂ := hS₂.negligible (rightForger S₁ H tag bound₂ adversary)
+    (isOraclePPT_rightForger S₁ H tag hH hbound₂Poly hadversary)
+  have hcol := hCR.negligible (sufCollisionFinder S₁ S₂ H tag hH adversary)
+    (isPPT_sufCollisionFinder S₁ S₂ H tag hH hadversary)
+  negligible using fun n =>
+    succProbability_sufCmaGame_le_of_det S₁ S₂ H tag hH hdet.symm adversary n
+      (hbound₁ n) (hbound₂ n)
+
+/-- **Asymptotic composite SUF-CMA (deterministic right component):** if both `S₁` and `S₂` are
+`SUFCMA`, `H` is collision-resistant, and `S₂` has deterministic signing (RFC 10073, Sections 9.2.2
+and 10.4), then `compositeScheme S₁ S₂ H tag hH` is `SUFCMA`. -/
+theorem sufCma_of_detRight
+    (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (hS₁ : S₁.SUFCMA) (hS₂ : S₂.SUFCMA) (hCR : CollisionResistant H)
+    (hdet₂ : IsDeterministicSign S₂) :
     (compositeScheme S₁ S₂ H tag hH).SUFCMA :=
-  hdet.elim (sufCma_of_detLeft S₁ S₂ H tag hH hS₁ hS₂ hCR)
-    (sufCma_of_detRight S₁ S₂ H tag hH hS₁ hS₂ hCR)
+  sufCma_of_both_and_one_det S₁ S₂ H tag hH hS₁ hS₂ hCR (Or.inr hdet₂)
+
+/-- **Asymptotic composite SUF-CMA (deterministic left component):** symmetric to
+`sufCma_of_detRight` when `S₁` has deterministic signing. -/
+theorem sufCma_of_detLeft
+    (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (hS₁ : S₁.SUFCMA) (hS₂ : S₂.SUFCMA) (hCR : CollisionResistant H)
+    (hdet₁ : IsDeterministicSign S₁) :
+    (compositeScheme S₁ S₂ H tag hH).SUFCMA :=
+  sufCma_of_both_and_one_det S₁ S₂ H tag hH hS₁ hS₂ hCR (Or.inl hdet₁)
 
 end PositiveSUF
 
@@ -878,21 +799,11 @@ private theorem le_mixAndMatch_inner
       compositeSigDecoder.decode_enc, compositeVerify_enc_sig]
     have hv₁ : S₁.verify pk₁ m' σ₁ = true := S₁.verify_sign n pk₁ sk₁ hk₁ m' σ₁ hσ₁
     have hv₂ : S₂.verify pk₂ m' τ₂ = true := S₂.verify_sign n pk₂ sk₂ hk₂ m' τ₂ hτ₂
-    have hinj₁ : encCompositeSig ⟨τ₁, τ₂⟩ = encCompositeSig ⟨σ₁, τ₂⟩ ↔ τ₁ = σ₁ :=
-      ⟨fun h => by
-        have hd := congrArg (fun x => (compositeSigDecoder.decode x).pqSig) h
-        rw [compositeSigDecoder.decode_enc, compositeSigDecoder.decode_enc] at hd
-        exact hd, fun h => by rw [h]⟩
-    have hinj₂ : encCompositeSig ⟨σ₁, σ₂⟩ = encCompositeSig ⟨σ₁, τ₂⟩ ↔ σ₂ = τ₂ :=
-      ⟨fun h => by
-        have hd := congrArg (fun x => (compositeSigDecoder.decode x).tradSig) h
-        rw [compositeSigDecoder.decode_enc, compositeSigDecoder.decode_enc] at hd
-        exact hd, fun h => by rw [h]⟩
     rw [show S₁.verify pk₁ (framedRep tag H hk []) σ₁ = true from hv₁,
       show S₂.verify pk₂ (framedRep tag H hk []) τ₂ = true from hv₂]
     simp only [Bool.and_self, Bool.true_and, List.contains_eq_mem, List.mem_cons,
-      List.not_mem_nil, or_false, Prod.mk.injEq, true_and, eq_comm (a := encCompositeSig ⟨σ₁, τ₂⟩),
-      hinj₁, hinj₂]
+      List.not_mem_nil, or_false, Prod.mk.injEq, true_and, encCompositeSig.injective.eq_iff,
+      CompositeSigVal.mk.injEq]
     by_cases h1 : σ₁ = τ₁ <;> by_cases h2 : σ₂ = τ₂ <;> simp [h1, h2, eq_comm]
   rw [heqDist, bind_and_apply_true, ENNReal.coe_mul]
   have h1 : (p₁ : ℝ≥0∞) ≤ (((ProbComp.eval (S₁.sign sk₁ m')).bind fun σ₁ =>
@@ -932,18 +843,9 @@ theorem le_succProbability_sufCmaGame_mixAndMatch
     OracleComp.interpret_pure, StateT.run_bind, StateT.run_map, StateT.run_pure]
   simp only [StateT.run, WordSignatureScheme.signingPairOracle, compositeSign_enc,
     BitString.eval_sampleList, pmf_norm]
-  have hconst_bind {α : Type} (μ : PMF α) (f : α → Game) (c : ℝ≥0∞)
-      (h : ∀ a ∈ μ.support, c ≤ f a true) : c ≤ (μ.bind f) true := by
-    calc c = ∑' a, μ a * c := by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-      _ ≤ ∑' a, μ a * f a true := tsum_le_tsum fun a => by
-          by_cases ha : μ a = 0
-          · simp [ha]
-          · gcongr
-            exact h a ((PMF.mem_support_iff μ a).mpr ha)
-      _ = (μ.bind f) true := (PMF.bind_apply _ _ _).symm
-  exact hconst_bind _ _ _ fun ⟨pk₁, sk₁⟩ hk₁ =>
-    hconst_bind _ _ _ fun ⟨pk₂, sk₂⟩ hk₂ =>
-      hconst_bind _ _ _ fun hk hhk =>
+  exact PMF.le_bind_apply_on_support _ fun ⟨pk₁, sk₁⟩ hk₁ =>
+    PMF.le_bind_apply_on_support _ fun ⟨pk₂, sk₂⟩ hk₂ =>
+      PMF.le_bind_apply_on_support _ fun hk hhk =>
         le_mixAndMatch_inner S₁ S₂ H tag hH hk₁ hk₂ hhk hreply
           (hp₁ pk₁ sk₁ hk₁ hk (BitString.length_of_mem_support_uniformList hhk))
           (hp₂ pk₂ sk₂ hk₂ hk (BitString.length_of_mem_support_uniformList hhk))

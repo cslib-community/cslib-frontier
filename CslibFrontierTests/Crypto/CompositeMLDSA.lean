@@ -28,7 +28,8 @@ Exercises `CslibFrontier.Crypto.Protocols.CompositeSig` as a downstream `module`
    * RFC 10073 Appendix E `id-MLDSA44-Ed25519-SHA512` Ed25519 key derivation, composite component
      signing (`signEd25519Component`), verification (`Ed25519.verify`), cross-context rejection, and
      raw-message stripping rejection on `"The quick brown fox jumps over the lazy dog."`.
-   * RFC 10073 Section 4 public-key and signature serialization/deserialization length guards.
+   * RFC 10073 Section 4 public-key, private-key, and signature serialization/deserialization
+     length guards and Ed25519 algorithm-guard / `verifyMLDSAEd25519` boundary checks.
 2. **Concrete non-vacuity witnesses for all reductions, counterexamples, and ROM bridge:**
    * Concrete `WordSignatureScheme` instantiations (`detEchoScheme`, `coinFlipScheme`,
      `altKeyScheme`) witnessing joint satisfiability of `IsDeterministicSign`, `signDistinctProb`,
@@ -203,7 +204,7 @@ theorem rfc10073_appE_ed25519_verify_and_domain_sep :
   decide +kernel
 
 /-- RFC 10073 Section 4 serialization/deserialization guards for `id-MLDSA44-Ed25519-SHA512`
-and `id-MLDSA65-Ed25519-SHA512`. -/
+and `id-MLDSA65-Ed25519-SHA512`, including private-key 32-byte seed splitting. -/
 theorem rfc10073_serialization_guards :
     deserializePublicKey .mlDSA44Ed25519SHA512 (List.replicate 1311 0) = none ∧
     deserializeSignatureValue .mlDSA44Ed25519SHA512 (List.replicate 2419 0) = none ∧
@@ -211,7 +212,21 @@ theorem rfc10073_serialization_guards :
       (serializePublicKey (List.replicate 1952 0) rfc10073AppEEd25519Pk)).isSome = true ∧
     (deserializeSignatureValue .mlDSA65Ed25519SHA512
       (serializeSignatureValue (List.replicate 3309 0) rfc10073AppEEd25519SigEmpty)).isSome =
-      true := by
+      true ∧
+    deserializePrivateKey (List.replicate 31 0) = none ∧
+    deserializePrivateKey (serializePrivateKey (List.replicate 32 0x42) rfc10073AppEEd25519Sk) =
+      some (List.replicate 32 0x42, rfc10073AppEEd25519Sk) := by
+  decide +kernel
+
+/-- Algorithm-family and boundary checks for `signEd25519Component` and `verifyMLDSAEd25519`:
+non-Ed25519 algorithms and oversized contexts return `none`, and malformed key/signature lengths
+return `some false`. -/
+theorem rfc10073_ed25519_algorithm_and_verify_guards :
+    signEd25519Component .mlDSA44ECDSAP256SHA256 rfc10073AppEEd25519Sk rfc10073AppEMsg [] = none ∧
+    verifyMLDSAEd25519 .mlDSA44ECDSAP256SHA256 [] rfc10073AppEMsg [] [] = none ∧
+    verifyMLDSAEd25519 .mlDSA65Ed25519SHA512 [] rfc10073AppEMsg [] (List.replicate 256 0) = none ∧
+    verifyMLDSAEd25519 .mlDSA65Ed25519SHA512 (List.replicate 10 0) rfc10073AppEMsg
+      (List.replicate 10 0) [] = some false := by
   decide +kernel
 
 /-! ### Concrete non-vacuity witnesses for L2/L3 reductions and counterexamples -/
@@ -358,17 +373,6 @@ theorem nonvacuity_compositeROMScheme_schnorr_correct :
       (Function.Embedding.refl (ZMod 7)) (1 : ZMod 7))
     (SigmaProtocol.schnorrROMScheme_correct (M := List Byte)
       (Function.Embedding.refl (ZMod 7)) (1 : ZMod 7))
-
-/-- **Hierarchy check (`BuffDEO` implies `BuffCEO`):** `eval_ceoGame_eq_deoGame` and
-`isOraclePPT_ceoToDeoAdversary` lift `BuffDEO` directly to `BuffCEO`. -/
-theorem buffDEO_implies_buffCEO {S₁ S₂ : WordSignatureScheme}
-    {H : List Bool → List Bool → List Bool} {tag : List Bool}
-    (hDEO : BuffDEO S₁ S₂ H tag) : BuffCEO S₁ S₂ H tag := by
-  apply Game.Indistinguishable.of_negligible_succProbability
-  intro adversary hadversary
-  have hneg := hDEO.negligible_succProbability (ceoToDeoAdversary adversary)
-    (isOraclePPT_ceoToDeoAdversary hadversary)
-  simpa only [eval_ceoGame_eq_deoGame] using hneg
 
 /-! ### Negative non-vacuity witnesses for all security games -/
 

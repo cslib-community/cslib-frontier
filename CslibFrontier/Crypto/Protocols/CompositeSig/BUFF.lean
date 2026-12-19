@@ -8,16 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.CompositeSig.Combiner
-public import CslibFrontier.Languages.Probabilistic.RandomOracle
-public import CslibFrontier.Languages.Probabilistic.UntilBad
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
-import CslibFrontier.Computability.Probabilistic.Oracle.QueryBounds
 import CslibFrontier.Crypto.Game.Linear
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.RandomOracle
+import CslibFrontier.Languages.Probabilistic.UntilBad
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.EncLen
@@ -29,7 +25,7 @@ import CslibFrontier.Tactic.SuppCases
 # BUFF Security Properties (`CEO`, `DEO`, `MBS`, `NR`) for Composite Signatures
 
 Formalizes the public-key-bound BUFF transform (Cremers, Düzlü, Fiedler, Fischlin, and Janson,
-IEEE S&P 2021) applied on top of our LAMPS Composite ML-DSA combiner
+IEEE S&P 2021; locator not verified) applied on top of our LAMPS Composite ML-DSA combiner
 ([RFC 10073](https://www.rfc-editor.org/rfc/rfc10073), Section 9.3), together with a defensive
 counterexample proving that omitting public-key binding breaks exclusive ownership (`CEO`/`DEO`):
 
@@ -41,17 +37,21 @@ counterexample proving that omitting public-key binding breaks exclusive ownersh
 * **Exclusive Ownership (`BuffCEO`, `BuffDEO`) and Message-Bound Signatures (`BuffMBS`):**
   tight loss-1 concrete and asymptotic reductions to `CollisionResistant H` (`buff_ceo_of_crhf`,
   `buff_deo_of_crhf`, `buff_mbs_of_crhf`) via explicit uniform strict PPT collision finders
-  (`ceoToCollisionFinder`, `deoToCollisionFinder`, `mbsToCollisionFinder`), plus the exact
-  CEO-to-DEO game equivalence `eval_ceoGame_eq_deoGame`.
-* **Non-Resignability in the Random Oracle Model (`BuffNRROM`):** exact concrete query-bounded
-  upper bound `((Q + 1 : ℕ) : ℝ≥0) * ((1 / 2 : ℝ≥0) ^ n)` (`succProbability_nrRomGame_le`) via an
-  `OracleComp.IdenticalUntilBad` decoupling hop and
-  `BitString.toOuterMeasure_uniformList_finset_le`, yielding unconditional asymptotic `BuffNRROM`
-  against all uniform strict oracle-PPT adversaries (`buff_nr_rom`).
+  (`ceoToCollisionFinder`, `deoToCollisionFinder`, `mbsToCollisionFinder`). Here `deoGame`/`BuffDEO`
+  is a universal/strong exclusive-ownership variant (`UEO = CEO ∧ DEO`, novel to this library) that
+  omits the `msg₁ ≠ msg₂` side condition of standard DEO, yielding the direct implication
+  `buffDEO_implies_buffCEO` via `eval_ceoGame_eq_deoGame`.
+* **Non-Resignability in the Random Oracle Model (`BuffNRROM`):** specializes non-resignability to
+  a uniformly random hidden message `mStar ← {0, 1}^n` with no auxiliary leakage `aux` and no
+  signing oracle; proves the concrete query-bounded upper bound
+  `((2 * Q + 1 : ℕ) : ℝ≥0) * ((1 / 2 : ℝ≥0) ^ n)` (`succProbability_nrRomGame_le`) via
+  `OracleComp.IdenticalUntilBad.bind_apply_le` and `PMF.tsum_mul_le_card_mul_add`, yielding
+  unconditional asymptotic `BuffNRROM` against all uniform strict oracle-PPT adversaries
+  (`buff_nr_rom`).
 * **Defensive counterexample (`not_plainCeo_of_altKey`):** omitting public-key binding from the
-  pre-hash (`plainCeoGame`, hashing only `msg`) lets a 1-query oracle-PPT attacker
-  (`unpkBoundCeoAttacker`) break `CEO` with exact probability `1` whenever a component admits an
-  efficient alternate accepting public key `altPK₁ pk₁ ≠ pk₁`.
+  pre-hash (`plainCeoGame`, hashing only `msg` while checking canonical alternate public keys) lets
+  a 1-query oracle-PPT attacker (`unpkBoundCeoAttacker`) break `CEO` with exact probability `1`
+  whenever a component admits an efficient alternate accepting public key `altPK₁ pk₁ ≠ pk₁`.
 
 ## Main definitions
 
@@ -72,20 +72,20 @@ counterexample proving that omitting public-key binding breaks exclusive ownersh
 * `Cslib.Crypto.CompositeSig.succProbability_ceoGame_le`, `buff_ceo_of_crhf`: Conservative
   Exclusive Ownership under `CollisionResistant H`.
 * `Cslib.Crypto.CompositeSig.succProbability_deoGame_le`, `buff_deo_of_crhf`,
-  `eval_ceoGame_eq_deoGame`: Destructive Exclusive Ownership under `CollisionResistant H` and exact
-  CEO-to-DEO game equivalence.
+  `eval_ceoGame_eq_deoGame`, `buffDEO_implies_buffCEO`: universal/strong Exclusive Ownership under
+  `CollisionResistant H` and direct implication to `BuffCEO`.
 * `Cslib.Crypto.CompositeSig.succProbability_mbsGame_le`, `buff_mbs_of_crhf`: malicious-key
   Message-Bound Signatures under `CollisionResistant H`.
-* `Cslib.Crypto.CompositeSig.succProbability_nrRomGame_le`, `buff_nr_rom`: Non-Resignability in
-  the Random Oracle Model with concrete bound `(Q + 1) / 2 ^ n`.
+* `Cslib.Crypto.CompositeSig.succProbability_nrRomGame_le`, `buff_nr_rom`: uniform-message
+  Non-Resignability in the Random Oracle Model with concrete bound `(2 * Q + 1) / 2 ^ n`.
 * `Cslib.Crypto.CompositeSig.succProbability_plainCeoGame_unpkBound_eq_one`,
   `not_plainCeo_of_altKey`: missing-PK-binding CEO counterexample.
 
 ## References
 
 * C. Cremers, S. Düzlü, R. Fiedler, M. Fischlin, C. Janson, *BUFFing Signature Schemes Beyond
-  Unforgeability and the Case of Post-Quantum Signatures*, IEEE S&P 2021, Section III
-  (BUFF transform and Theorem 3.1).
+  Unforgeability and the Case of Post-Quantum Signatures*, IEEE S&P 2021 (BUFF transform and
+  CEO/DEO/MBS/NR definitions; locator not verified).
 * M. Ounsworth, J. Gray, M. Pala, J. Klaußner, S. Fluhrer,
   *Composite Module-Lattice-Based Digital Signature Algorithm (ML-DSA) for Use in X.509 Public Key
   Infrastructure*, [RFC 10073](https://www.rfc-editor.org/rfc/rfc10073), November 2026,
@@ -400,10 +400,10 @@ abbrev BuffDeoAdversary := ℕ → List Bool → FunctionOracleComp Unit BuffDeo
 /-- Non-oracle PPT adversary for the strong malicious-key `MBS` game. -/
 abbrev BuffMbsAdversary := ℕ → List Bool → ProbComp BuffMbsOutput
 
-/-- **Conservative Exclusive Ownership (`CEO`) game** (Cremers et al., IEEE S&P 2021): sample
-`hk ← {0, 1}^n` and honest `(pk₁, sk₁) ← buffKeyGen n`, give `adversary` `(pk₁, hk)` and oracle
-access to `buffSigningOracle hk sk₁`, and accept iff `altPK ≠ pk₁` and `sig` verifies `msg` under
-both `pk₁` and `altPK`. -/
+/-- **Conservative Exclusive Ownership (`CEO`) game** (Cremers et al., IEEE S&P 2021; locator not
+verified): sample `hk ← {0, 1}^n` and honest `(pk₁, sk₁) ← buffKeyGen n`, give `adversary`
+`(pk₁, hk)` and oracle access to `buffSigningOracle hk sk₁`, and accept iff `altPK ≠ pk₁` and
+`sig` verifies `msg` under both `pk₁` and `altPK`. -/
 noncomputable def ceoGame (adversary : BuffCeoAdversary) (n : ℕ) : ProbComp Bool := do
   let hk ← BitString.sampleList n
   let (pk₁, sk₁) ← buffKeyGen S₁ S₂ n
@@ -423,10 +423,12 @@ def BuffCEO : Prop :=
     (fun _ _ => PMF.pure false)
     (IsOraclePPT encBuffCeoOutput)
 
-/-- **Destructive Exclusive Ownership (`DEO`) game** (Cremers et al., IEEE S&P 2021): sample
-`hk ← {0, 1}^n` and honest `(pk₁, sk₁) ← buffKeyGen n`, give `adversary` `(pk₁, hk)` and signing
-oracle access, and accept iff `altPK ≠ pk₁` and `sig` verifies `msg₁` under `pk₁` and `msg₂`
-under `altPK` (allowing `msg₁ ≠ msg₂`). -/
+/-- **Universal / Strong Destructive Exclusive Ownership (`DEO` / `UEO`) game** (novel to this
+library; strengthens Cremers et al.'s `DEO`, IEEE S&P 2021, locator not verified, by omitting
+`msg₁ ≠ msg₂` so it captures `UEO = CEO ∧ DEO`): sample `hk ← {0, 1}^n` and honest
+`(pk₁, sk₁) ← buffKeyGen n`, give `adversary` `(pk₁, hk)` and signing oracle access, and accept iff
+`altPK ≠ pk₁` and `sig` verifies `msg₁` under `pk₁` and `msg₂` under `altPK` (allowing both
+`msg₁ = msg₂` and `msg₁ ≠ msg₂`). -/
 noncomputable def deoGame (adversary : BuffDeoAdversary) (n : ℕ) : ProbComp Bool := do
   let hk ← BitString.sampleList n
   let (pk₁, sk₁) ← buffKeyGen S₁ S₂ n
@@ -438,16 +440,19 @@ noncomputable def deoGame (adversary : BuffDeoAdversary) (n : ℕ) : ProbComp Bo
     buffVerify S₁ S₂ H tag hk pk₁ out.msg₁ out.sig &&
     buffVerify S₁ S₂ H tag hk out.altPK out.msg₂ out.sig
 
-/-- Destructive Exclusive Ownership (`BuffDEO`) security predicate. -/
+/-- Universal / strong Exclusive Ownership (`BuffDEO`, novel to this library): omits `msg₁ ≠ msg₂`
+relative to Cremers et al.'s `DEO` (capturing `UEO = CEO ∧ DEO`), so `BuffDEO` is strictly
+stronger than standard `DEO` and directly implies `BuffCEO` (`buffDEO_implies_buffCEO`). -/
 def BuffDEO : Prop :=
   Game.Indistinguishable
     (fun adversary n => ProbComp.eval (deoGame S₁ S₂ H tag adversary n))
     (fun _ _ => PMF.pure false)
     (IsOraclePPT encBuffDeoOutput)
 
-/-- **Strong malicious-key Message-Bound Signatures (`MBS`) game** (Cremers et al., IEEE S&P 2021):
-sample `hk ← {0, 1}^n`, run `adversary n hk`, and accept iff `msg₁ ≠ msg₂` and `sig` verifies both
-`(pk₁, msg₁)` and `(pk₂, msg₂)` under `hk` (even for adversary-chosen keys `pk₁, pk₂`). -/
+/-- **Strong malicious-key Message-Bound Signatures (`MBS`) game** (Cremers et al., IEEE S&P 2021;
+locator not verified): sample `hk ← {0, 1}^n`, run `adversary n hk`, and accept iff `msg₁ ≠ msg₂`
+and `sig` verifies both `(pk₁, msg₁)` and `(pk₂, msg₂)` under `hk` (even for adversary-chosen keys
+`pk₁, pk₂`). -/
 noncomputable def mbsGame (adversary : BuffMbsAdversary) (n : ℕ) : ProbComp Bool := do
   let hk ← BitString.sampleList n
   let out ← adversary n hk
@@ -558,7 +563,8 @@ theorem succProbability_ceoGame_le (adversary : BuffCeoAdversary) (n : ℕ) :
           bne_iff_ne.mp hd (buffInput_injective heq).1.symm
 
 /-- **Asymptotic `BuffCEO` theorem:** the BUFF composite transform achieves Conservative Exclusive
-Ownership whenever `H` is collision-resistant (Cremers et al., IEEE S&P 2021, Theorem 3.1). -/
+Ownership whenever `H` is collision-resistant (Cremers et al., IEEE S&P 2021; locator not
+verified). -/
 theorem buff_ceo_of_crhf
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
       (encProd encBits encBits) encBits)
@@ -583,8 +589,9 @@ theorem succProbability_deoGame_le (adversary : BuffDeoAdversary) (n : ℕ) :
         buff_collision_pointwise_le S₁ S₂ H tag fun hd heq =>
           bne_iff_ne.mp hd (buffInput_injective heq).1.symm
 
-/-- **Asymptotic `BuffDEO` theorem:** the BUFF composite transform achieves Destructive Exclusive
-Ownership whenever `H` is collision-resistant (Cremers et al., IEEE S&P 2021, Theorem 3.1). -/
+/-- **Asymptotic `BuffDEO` theorem:** the BUFF composite transform achieves universal/strong
+Exclusive Ownership (`UEO = CEO ∧ DEO`, omitting `msg₁ ≠ msg₂`) whenever `H` is
+collision-resistant (Cremers et al., IEEE S&P 2021; locator not verified). -/
 theorem buff_deo_of_crhf
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
       (encProd encBits encBits) encBits)
@@ -616,6 +623,16 @@ theorem eval_ceoGame_eq_deoGame (adversary : BuffCeoAdversary) (n : ℕ) :
   simp only [ceoGame, deoGame, ceoToDeoAdversary, OracleComp.interpret_bind,
     OracleComp.interpret_pure, StateT.run_bind, StateT.run_pure, pmf_norm]
 
+/-- Structural hierarchy helper: because `deoGame` omits `msg₁ ≠ msg₂` (`UEO = CEO ∧ DEO`),
+`eval_ceoGame_eq_deoGame` and `isOraclePPT_ceoToDeoAdversary` lift `BuffDEO` directly to
+`BuffCEO`. -/
+theorem buffDEO_implies_buffCEO (hDEO : BuffDEO S₁ S₂ H tag) : BuffCEO S₁ S₂ H tag := by
+  apply Game.Indistinguishable.of_negligible_succProbability
+  intro adversary hadversary
+  have hneg := hDEO.negligible_succProbability (ceoToDeoAdversary adversary)
+    (isOraclePPT_ceoToDeoAdversary hadversary)
+  simpa only [eval_ceoGame_eq_deoGame] using hneg
+
 /-- **Concrete `MBS` reduction (loss 1):** winning the malicious-key `mbsGame` directly yields a
 collision for `H` via `mbsToCollisionFinder`. -/
 theorem succProbability_mbsGame_le (adversary : BuffMbsAdversary) (n : ℕ) :
@@ -629,8 +646,8 @@ theorem succProbability_mbsGame_le (adversary : BuffMbsAdversary) (n : ℕ) :
         bne_iff_ne.mp hd (buffInput_injective heq).2
 
 /-- **Asymptotic `BuffMBS` theorem:** the BUFF composite transform achieves malicious-key
-Message-Bound Signatures whenever `H` is collision-resistant (Cremers et al., IEEE S&P 2021,
-Theorem 3.1). -/
+Message-Bound Signatures whenever `H` is collision-resistant (Cremers et al., IEEE S&P 2021;
+locator not verified). -/
 theorem buff_mbs_of_crhf (hCR : CollisionResistant H) : BuffMBS S₁ S₂ H tag := by
   apply Game.Indistinguishable.of_negligible_succProbability
   intro adversary hadversary
@@ -659,10 +676,12 @@ noncomputable def nrRoOracle (n : ℕ) (request : Unit × List Bool) :
       let digest ← BitString.sampleList n
       return (digest, (request.2, digest) :: cache)
 
-/-- **BUFF Non-Resignability (`NR`) game in the Random Oracle Model** (Cremers et al., IEEE S&P
-2021): sample `(pk, sk) ← buffKeyGen n`, hidden uniform message `mStar ← {0, 1}^n`, and random
-oracle value `hStar ← {0, 1}^n` at `qStar = buffInput pk mStar`; sign `tag ++ hStar` with both
-components to form `sigStar`; run `adversary` on `(pk, sigStar)` with RO access initialized to
+/-- **Uniform-message BUFF Non-Resignability (`NR`) game in the Random Oracle Model** (specializes
+Cremers et al.'s `NR`, IEEE S&P 2021, locator not verified, to a uniformly random hidden `n`-bit
+message `mStar ← {0, 1}^n` with no auxiliary leakage `aux` and no signing oracle): sample
+`(pk, sk) ← buffKeyGen n`, hidden uniform message `mStar ← {0, 1}^n`, and random oracle value
+`hStar ← {0, 1}^n` at `qStar = buffInput pk mStar`; sign `tag ++ hStar` with both components to
+form `sigStar`; run `adversary` on `(pk, sigStar)` with RO access initialized to
 `[(qStar, hStar)]`; and accept iff `pk' ≠ pk` and `buffVerifyWithDigest` accepts `(pk', h', sig')`
 where `h'` is returned by the same RO on `buffInput pk' mStar`. -/
 noncomputable def nrRomGame (S₁ S₂ : WordSignatureScheme) (tag : List Bool)
@@ -681,8 +700,8 @@ noncomputable def nrRomGame (S₁ S₂ : WordSignatureScheme) (tag : List Bool)
   let (h', _) ← (nrRoOracle n ((), buffInput pk' mStar)).run cache
   return (pk' != pk) && buffVerifyWithDigest S₁ S₂ tag pk' h' sig'
 
-/-- Random-Oracle BUFF Non-Resignability (`BuffNRROM`) against all uniform strict oracle-PPT
-adversaries. -/
+/-- Random-Oracle BUFF Non-Resignability (`BuffNRROM`) in the uniform-message, no-auxiliary-leakage,
+no-signing-oracle specialization against all uniform strict oracle-PPT adversaries. -/
 def BuffNRROM (S₁ S₂ : WordSignatureScheme) (tag : List Bool) : Prop :=
   Game.Indistinguishable
     (fun adversary n => ProbComp.eval (nrRomGame S₁ S₂ tag adversary n))
@@ -739,10 +758,9 @@ private theorem run_plantedRoPMF_map_eq_nrRoPMF (n : ℕ) (qStar hStar : List Bo
       (fun ⟨a, cache, _⟩ => (a, cache ++ [(qStar, hStar)])) =
     (OracleComp.interpret
       (OracleComp.sumHandler (fun j => StateT.lift (ProbComp.unifOracle j))
-        (nrRoPMF n)) program).run [(qStar, hStar)] := by
-  have hsim := ProbOracleComp.run_interpret_map_state_of_invariant
-    (oracle := plantedRoPMF n qStar hStar)
-    (oracle' := nrRoPMF n)
+        (nrRoPMF n)) program).run [(qStar, hStar)] :=
+  ProbOracleComp.run_interpret_map_state_of_invariant
+    (oracle := plantedRoPMF n qStar hStar) (oracle' := nrRoPMF n)
     (invariant := fun st : List (List Bool × List Bool) × Bool => st.1.lookup qStar = none)
     (represent := fun st => st.1 ++ [(qStar, hStar)])
     (preserve := by
@@ -751,28 +769,27 @@ private theorem run_plantedRoPMF_map_eq_nrRoPMF (n : ℕ) (qStar hStar : List Bo
       split_ifs at hmem with hq
       · simp only [PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
         exact hmem.2.1 ▸ hnone
-      · simp only [PMF.mem_support_map_iff] at hmem
-        obtain ⟨⟨d, c'⟩, hc', heq⟩ := hmem
+      · obtain ⟨⟨d, c'⟩, hc', heq⟩ := (PMF.mem_support_map_iff _ _ _).mp hmem
         obtain ⟨_, rfl, _⟩ := Prod.mk.inj heq
-        rcases (RandomOracle.mem_support_memoize_iff _ q cache (d, c')).mp hc' with
+        rcases (RandomOracle.mem_support_memoize_iff _ q cache (d, cache')).mp hc' with
           ⟨_, hce⟩ | ⟨_, _, hce⟩
-        · exact hce ▸ hnone
-        · rw [hce]
+        · dsimp only at hce
+          exact hce ▸ hnone
+        · dsimp only at hce
+          rw [hce]
           simp [List.lookup, beq_false_of_ne (Ne.symm hq), hnone])
     (step := by
       rintro ⟨⟨⟩, q⟩ ⟨cache, hit⟩ hnone
       unfold plantedRoPMF nrRoPMF memoize
       rw [lookup_append_singleton]
       split_ifs with hq
-      · subst hq
-        simp [hnone, pmf_norm]
+      · subst hq; simp [hnone, pmf_norm]
       · cases hlook : cache.lookup q with
         | some d => simp [hlook, pmf_norm]
         | none =>
           simp only [hlook, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map_bind,
             PMF.pure_map, List.cons_append])
     program ([], false) rfl
-  exact hsim
 
 /-- `plantedRoPMF` and `unplantedRoPMF` are identical until `hit = true`. -/
 private theorem identicalUntilBad_planted_unplanted (n : ℕ) (qStar hStar : List Bool) :
@@ -829,9 +846,8 @@ private theorem run_unplantedRoPMF_eq_map_nrRoPMF (n : ℕ) (qStar : List Bool)
       (OracleComp.sumHandler (fun j => StateT.lift (ProbComp.unifOracle j))
         (nrRoPMF n)) program).run []).map
       (fun ⟨a, cache⟩ => (a, cache, (cache.lookup qStar).isSome)) := by
-  have hsim := ProbOracleComp.run_interpret_map_state
-    (oracle := nrRoPMF n)
-    (oracle' := unplantedRoPMF n qStar)
+  simpa using (ProbOracleComp.run_interpret_map_state
+    (oracle := nrRoPMF n) (oracle' := unplantedRoPMF n qStar)
     (represent := fun cache : List (List Bool × List Bool) =>
       (cache, (cache.lookup qStar).isSome))
     (step := by
@@ -839,24 +855,17 @@ private theorem run_unplantedRoPMF_eq_map_nrRoPMF (n : ℕ) (qStar : List Bool)
       unfold unplantedRoPMF nrRoPMF memoize
       cases hlook : cache.lookup q with
       | some d =>
-        have hhit : ((cache.lookup qStar).isSome || decide (q = qStar)) =
-            (cache.lookup qStar).isSome := by
-          by_cases hq : q = qStar
-          · subst hq; simp [hlook]
-          · simp [hq]
-        simp [hlook, hhit, pmf_norm]
+        by_cases hq : q = qStar
+        · subst hq; simp [hlook, pmf_norm]
+        · simp [hlook, hq, pmf_norm]
       | none =>
         simp only [hlook, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map_bind,
           PMF.pure_map]
         refine PMF.bind_congr_on_support _ _ _ fun d _ => ?_
-        have hhit : (((q, d) :: cache).lookup qStar).isSome =
-            ((cache.lookup qStar).isSome || decide (q = qStar)) := by
-          by_cases hq : q = qStar
-          · subst hq; simp [List.lookup]
-          · simp [List.lookup, beq_false_of_ne (Ne.symm hq), hq]
-        rw [hhit])
-    program []
-  simpa using hsim.symm
+        by_cases hq : q = qStar
+        · subst hq; simp [List.lookup]
+        · simp [List.lookup, beq_false_of_ne (Ne.symm hq), hq])
+    program []).symm
 
 /-- Any `Q`-query program interpreted against `nrRoPMF n` grows the cache by at most `Q`. -/
 private theorem cache_length_le_of_isQueryBounded (n : ℕ) {α : Type}
@@ -901,139 +910,81 @@ private theorem cache_length_le_of_isQueryBounded (n : ℕ) {α : Type}
     have hrest := ih d t' (ht' d) c₁ res cache' hcont
     omega
 
-/-- Pointwise inner probability bound after decoupling `mStar` from the adversary's RO cache:
-averaging over uniform `mStar ← {0, 1}^n`, the combined bad-or-win probability is at most
-`(cache.length + 1) / 2 ^ n`. -/
-private theorem nr_decoupled_inner_bound (S₁ S₂ : WordSignatureScheme) (tag : List Bool)
+/-- Final verification continuation in `nrRomGame` given cache, planted `(pk, mStar) ↦ hStar`,
+and adversary output `(pk', sig')`. -/
+private noncomputable def nrWinPMF (S₁ S₂ : WordSignatureScheme) (tag : List Bool)
+    (n : ℕ) (pk hStar pk' sig' : List Bool) (cache : List (List Bool × List Bool))
+    (mStar : List Bool) : PMF Bool :=
+  (nrRoPMF n ((), buffInput pk' mStar) (cache ++ [(buffInput pk mStar, hStar)])).bind
+    fun ⟨h', _⟩ => PMF.pure ((pk' != pk) && buffVerifyWithDigest S₁ S₂ tag pk' h' sig')
+
+/-- Pointwise inner probability bounds after decoupling `mStar` from the adversary's RO cache:
+averaging over uniform `mStar ← {0, 1}^n`, the verification continuation wins with probability at
+most `(cache.length + 1) / 2 ^ n`, and the planted-query hit event occurs with probability at most
+`cache.length / 2 ^ n`. -/
+private theorem nr_decoupled_bounds (S₁ S₂ : WordSignatureScheme) (tag : List Bool)
     (n : ℕ) (pk pk' sig' hStar : List Bool) (cache : List (List Bool × List Bool)) :
     ((BitString.uniformList n).bind fun mStar =>
-      let qStar := buffInput pk mStar
-      let winPMF : PMF Bool :=
-        (nrRoPMF n ((), buffInput pk' mStar) (cache ++ [(qStar, hStar)])).bind fun ⟨h', _⟩ =>
-          PMF.pure ((pk' != pk) && buffVerifyWithDigest S₁ S₂ tag pk' h' sig')
-      PMF.pure ((cache.lookup qStar).isSome) >>= fun b =>
-        if b then PMF.pure true else winPMF) true ≤
-    ((cache.length + 1 : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ n) := by
+      nrWinPMF S₁ S₂ tag n pk hStar pk' sig' cache mStar) true ≤
+      ((cache.length + 1 : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ n) ∧
+    ((BitString.uniformList n).bind fun mStar =>
+      PMF.pure (cache.lookup (buffInput pk mStar)).isSome) true ≤
+      (cache.length : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ n) := by
   classical
   let candMsgs : Finset (List Bool) := (cache.map fun e => dropDelimited e.1).toFinset
-  have hcand_card : (candMsgs.card : ℝ≥0∞) ≤ (cache.length : ℝ≥0∞) := by
+  have hcard : (candMsgs.card : ℝ≥0∞) ≤ (cache.length : ℝ≥0∞) := by
     exact_mod_cast (List.toFinset_card_le _).trans (by simp)
-  have hlookup_mem : ∀ (k m : List Bool), (cache.lookup (buffInput k m)).isSome = true →
-      m ∈ candMsgs := by
-    intro k m hsome
-    obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp hsome
-    have hmem : (buffInput k m, v) ∈ cache := by
+  have hnone : ∀ {k m}, m ∉ candMsgs → cache.lookup (buffInput k m) = none := fun {k m} hm =>
+    Option.eq_none_iff_forall_ne_some.mpr fun v hv => hm <| by
       obtain ⟨before, after, hlist, _⟩ := List.lookup_eq_some_iff.mp hv
-      simp [hlist]
-    rw [List.mem_toFinset]
-    exact List.mem_map.mpr ⟨(buffInput k m, v), hmem, dropDelimited_buffInput k m⟩
-  simp only [PMF.bind_apply, PMF.monad_bind_eq_bind, PMF.pure_bind]
-  calc ∑' mStar, BitString.uniformList n mStar *
-        (if (cache.lookup (buffInput pk mStar)).isSome = true then PMF.pure true
-          else (nrRoPMF n ((), buffInput pk' mStar)
-            (cache ++ [(buffInput pk mStar, hStar)])).bind fun ⟨h', _⟩ =>
-              PMF.pure ((pk' != pk) && buffVerifyWithDigest S₁ S₂ tag pk' h' sig')) true
-      ≤ ∑' mStar, (Set.indicator (candMsgs : Set (List Bool)) (BitString.uniformList n) mStar +
-          BitString.uniformList n mStar * ((1 : ℝ≥0∞) / 2 ^ n)) := by
-        refine tsum_le_tsum fun mStar => ?_
-        by_cases hm : mStar ∈ candMsgs
-        · rw [Set.indicator_of_mem hm]
-          calc BitString.uniformList n mStar * _ ≤ BitString.uniformList n mStar * 1 :=
-                mul_le_mul_of_nonneg_left (PMF.coe_le_one _ _) zero_le
-            _ = BitString.uniformList n mStar := mul_one _
-            _ ≤ _ := le_self_add
-        · rw [Set.indicator_of_notMem hm, zero_add]
-          gcongr
-          have hqStar : cache.lookup (buffInput pk mStar) = none := by
-            cases h : cache.lookup (buffInput pk mStar) with
-            | none => rfl
-            | some v => exact absurd (hlookup_mem pk mStar (by simp [h])) hm
-          have hq' : cache.lookup (buffInput pk' mStar) = none := by
-            cases h : cache.lookup (buffInput pk' mStar) with
-            | none => rfl
-            | some v => exact absurd (hlookup_mem pk' mStar (by simp [h])) hm
-          simp only [hqStar, Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
-          by_cases hpk : pk' = pk
-          · subst hpk; simp
-          · have hqNe : buffInput pk' mStar ≠ buffInput pk mStar := fun heq =>
-              hpk (buffInput_injective heq).1
-            have hlook : (cache ++ [(buffInput pk mStar, hStar)]).lookup (buffInput pk' mStar) =
-                none := by
-              simp [lookup_append_singleton, hq', hqNe]
-            simp only [nrRoPMF, memoize_of_none _ _ _ hlook,
-              PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind]
-            calc ((BitString.uniformList n).bind fun h' =>
-                    PMF.pure ((pk' != pk) && buffVerifyWithDigest S₁ S₂ tag pk' h' sig')) true
-                ≤ ((BitString.uniformList n).bind fun h' =>
-                    PMF.pure (decide ((buffSigDecoder.decode sig').transcriptTag = h'))) true := by
-                  simp only [PMF.bind_apply]
-                  refine tsum_le_tsum fun h' => ?_
-                  gcongr
+      exact List.mem_toFinset.mpr
+        (List.mem_map.mpr ⟨(buffInput k m, v), by simp [hlist], dropDelimited_buffInput k m⟩)
+  refine ⟨?_, ?_⟩
+  · rw [PMF.bind_apply]
+    refine (PMF.tsum_mul_le_card_mul_add (BitString.uniformList n)
+      (BitString.uniformList_apply_le n) candMsgs (B := (1 : ℝ≥0∞) / 2 ^ n) fun mStar => ?_).trans
+      ?_
+    · split_ifs with hm
+      · exact (PMF.coe_le_one _ _).trans le_self_add
+      · rw [zero_add]
+        by_cases hpk : pk' = pk
+        · subst hpk; simp [nrWinPMF]
+        · have hqNe : buffInput pk' mStar ≠ buffInput pk mStar := fun h =>
+            hpk (buffInput_injective h).1
+          have hlook : (cache ++ [(buffInput pk mStar, hStar)]).lookup (buffInput pk' mStar) =
+              none := by
+            simp [lookup_append_singleton, hnone hm, hqNe]
+          simp only [nrWinPMF, nrRoPMF, memoize_of_none _ _ _ hlook,
+            PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind]
+          calc ((BitString.uniformList n).bind fun h' =>
+                  PMF.pure ((pk' != pk) && buffVerifyWithDigest S₁ S₂ tag pk' h' sig')) true
+              ≤ ((BitString.uniformList n).bind fun h' =>
+                  PMF.pure (decide ((buffSigDecoder.decode sig').transcriptTag = h'))) true :=
+                PMF.bind_apply_mono_on_support _ true fun h' _ => by
                   cases hv : ((pk' != pk) && buffVerifyWithDigest S₁ S₂ tag pk' h' sig')
-                  · simp
-                  · obtain ⟨_, hbv⟩ := Bool.and_eq_true_iff.mp hv
-                    simp [transcriptTag_eq_of_buffVerifyWithDigest S₁ S₂ tag hbv]
-              _ = BitString.uniformList n (buffSigDecoder.decode sig').transcriptTag := by
+                  · simp only [PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, zero_le]
+                  · simp only [transcriptTag_eq_of_buffVerifyWithDigest S₁ S₂ tag
+                      (Bool.and_eq_true_iff.mp hv).2, decide_true, le_rfl]
+            _ = BitString.uniformList n (buffSigDecoder.decode sig').transcriptTag := by
                   simp only [PMF.bind_apply, PMF.pure_apply]
                   rw [tsum_eq_single (buffSigDecoder.decode sig').transcriptTag]
                   · simp
                   · intro b hb; simp [Ne.symm hb]
-              _ ≤ (1 : ℝ≥0∞) / 2 ^ n := BitString.uniformList_apply_le n _
-    _ = (BitString.uniformList n).toOuterMeasure (candMsgs : Set (List Bool)) +
-          ((1 : ℝ≥0∞) / 2 ^ n) := by
-        rw [tsum_add, PMF.toOuterMeasure_apply, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-    _ ≤ (candMsgs.card : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ n) + 1 * ((1 : ℝ≥0∞) / 2 ^ n) := by
-        rw [one_mul]
-        gcongr
-        exact BitString.toOuterMeasure_uniformList_finset_le n candMsgs
-    _ ≤ ((cache.length + 1 : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ n) := by
-        rw [Nat.cast_add, Nat.cast_one, add_mul]
-        gcongr
-
-/-- Combined good-branch / bad-event difference bound from `IdenticalUntilBad`: avoids
-double-counting the bad event against the good continuation. -/
-private theorem identicalUntilBad_bind_le_ite {ι σ α : Type} {spec : ι → Type}
-    {first second : (q : ι) → StateT σ PMF (spec q)} {bad : σ → Prop} [DecidablePred bad]
-    (h : OracleComp.IdenticalUntilBad first second bad) (program : OracleComp spec α)
-    (s : σ) (next : α × σ → PMF Bool) :
-    ((OracleComp.interpret first program).run s).bind next true ≤
-      ((OracleComp.interpret second program).run s).bind
-        (fun x => if bad x.2 then PMF.pure true else next x) true := by
-  simp only [PMF.bind_apply]
-  calc ∑' x, (OracleComp.interpret first program).run s x * next x true
-      ≤ ∑' x, (Set.indicator {y : α × σ | bad y.2}
-          ((OracleComp.interpret first program).run s) x +
-          Set.indicator {y : α × σ | ¬bad y.2}
-          (fun y => (OracleComp.interpret first program).run s y * next y true) x) := by
-        refine tsum_le_tsum fun x => ?_
-        by_cases hx : bad x.2
-        · have hx₁ : x ∈ {y : α × σ | bad y.2} := hx
-          have hx₂ : x ∉ {y : α × σ | ¬bad y.2} := not_not.mpr hx
-          rw [Set.indicator_of_mem hx₁, Set.indicator_of_notMem hx₂, add_zero]
-          exact mul_le_of_le_one_right zero_le (PMF.coe_le_one _ _)
-        · have hx₁ : x ∉ {y : α × σ | bad y.2} := hx
-          have hx₂ : x ∈ {y : α × σ | ¬bad y.2} := hx
-          rw [Set.indicator_of_notMem hx₁, Set.indicator_of_mem hx₂, zero_add]
-    _ = ((OracleComp.interpret first program).run s).toOuterMeasure {y | bad y.2} +
-          ∑' x, Set.indicator {y : α × σ | ¬bad y.2}
-            (fun y => (OracleComp.interpret second program).run s y * next y true) x := by
-        rw [tsum_add, PMF.toOuterMeasure_apply]
-        congr 1
-        refine tsum_congr fun x => ?_
-        by_cases hx : bad x.2
-        · simp [hx]
-        · have hx₂ : x ∈ {y : α × σ | ¬bad y.2} := hx
-          rw [Set.indicator_of_mem hx₂, Set.indicator_of_mem hx₂, show x = (x.1, x.2) from rfl,
-            h.run_apply program s x.1 x.2 hx]
-    _ = ∑' x, (OracleComp.interpret second program).run s x *
-          (if bad x.2 then PMF.pure true else next x) true := by
-        rw [h.bad_eq program s, PMF.toOuterMeasure_apply, ← tsum_add]
-        refine tsum_congr fun x => ?_
-        by_cases hx : bad x.2 <;> simp [hx]
+            _ ≤ (1 : ℝ≥0∞) / 2 ^ n := BitString.uniformList_apply_le n _
+    · rw [Nat.cast_add, Nat.cast_one, add_mul, one_mul]
+      gcongr
+  · rw [PMF.bind_apply]
+    refine (PMF.tsum_mul_le_card_mul_add (BitString.uniformList n)
+      (BitString.uniformList_apply_le n) candMsgs (B := 0) fun mStar => ?_).trans ?_
+    · split_ifs with hm
+      · exact (PMF.coe_le_one _ _).trans le_self_add
+      · simp [hnone hm]
+    · rw [add_zero]
+      gcongr
 
 /-- **Concrete BUFF Non-Resignability bound in the ROM:** for every adversary whose calls on
 supported `(pk, sigStar)` inputs are `Q`-query-bounded, `nrRomGame` succeeds with probability at
-most `((Q + 1 : ℕ) : ℝ≥0) * ((1 / 2 : ℝ≥0) ^ n)`. -/
+most `((2 * Q + 1 : ℕ) : ℝ≥0) * ((1 / 2 : ℝ≥0) ^ n)`. -/
 theorem succProbability_nrRomGame_le (S₁ S₂ : WordSignatureScheme) (tag : List Bool)
     (adversary : NRAdversary) (n Q : ℕ)
     (hQ : ∀ pk sk, (pk, sk) ∈ (ProbComp.eval (buffKeyGen S₁ S₂ n)).support →
@@ -1045,95 +996,66 @@ theorem succProbability_nrRomGame_le (S₁ S₂ : WordSignatureScheme) (tag : Li
           (adversary n (encProd encBits encBits
             (pk, encBuffSig ⟨encCompositeSig ⟨σ₁, σ₂⟩, hStar⟩))).IsQueryBounded Q) :
     Game.succProbability (ProbComp.eval (nrRomGame S₁ S₂ tag adversary n)) ≤
-      ((Q + 1 : ℕ) : ℝ≥0) * ((1 / 2 : ℝ≥0) ^ n) := by
+      ((2 * Q + 1 : ℕ) : ℝ≥0) * ((1 / 2 : ℝ≥0) ^ n) := by
   rw [Game.succProbability_le_iff_apply_true_le]
-  have hcast : (((((Q + 1 : ℕ) : ℝ≥0) * ((1 / 2 : ℝ≥0) ^ n)) : ℝ≥0) : ℝ≥0∞) =
-      ((Q + 1 : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ n) := by
-    simp [ENNReal.coe_mul, ENNReal.coe_pow, one_div]
+  have hcast : (((((2 * Q + 1 : ℕ) : ℝ≥0) * ((1 / 2 : ℝ≥0) ^ n)) : ℝ≥0) : ℝ≥0∞) =
+      ((Q + 1 : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ n) + (Q : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ n) := by
+    rw [← add_mul, ENNReal.coe_mul, show ((((1 / 2 : ℝ≥0) ^ n) : ℝ≥0) : ℝ≥0∞) =
+      (1 : ℝ≥0∞) / 2 ^ n by simp [ENNReal.coe_pow, one_div]]
+    congr 1
+    push_cast
+    ring
   rw [hcast]
   simp only [nrRomGame, ProbOracleComp.eval_run_interpret, BitString.eval_sampleList, pmf_norm]
   simp only [StateT.run, eval_nrRoOracle]
-  have hconst_bind {α : Type} (μ : PMF α) (f : α → Game) (c : ℝ≥0∞)
-      (h : ∀ a ∈ μ.support, f a true ≤ c) : (μ.bind f) true ≤ c := by
-    calc (μ.bind f) true = ∑' a, μ a * f a true := PMF.bind_apply _ _ _
-      _ ≤ ∑' a, μ a * c := tsum_le_tsum fun a => by
-          by_cases ha : μ a = 0
-          · simp [ha]
-          · gcongr
-            exact h a ((PMF.mem_support_iff μ a).mpr ha)
-      _ = c := by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-  refine hconst_bind _ _ _ fun ⟨pk, sk⟩ hkeys => ?_
+  refine PMF.bind_apply_le_on_support _ fun ⟨pk, sk⟩ hkeys => ?_
   rw [PMF.bind_comm]
-  refine hconst_bind _ _ _ fun hStar hhStar => ?_
+  refine PMF.bind_apply_le_on_support _ fun hStar hhStar => ?_
   rw [PMF.bind_comm]
-  refine hconst_bind _ _ _ fun σ₁ hσ₁ => ?_
+  refine PMF.bind_apply_le_on_support _ fun σ₁ hσ₁ => ?_
   rw [PMF.bind_comm]
-  refine hconst_bind _ _ _ fun σ₂ hσ₂ => ?_
-  set sigStar := encBuffSig ⟨encCompositeSig ⟨σ₁, σ₂⟩, hStar⟩
-  set prog := adversary n (encProd encBits encBits (pk, sigStar))
+  refine PMF.bind_apply_le_on_support _ fun σ₂ hσ₂ => ?_
+  set prog := adversary n (encProd encBits encBits
+    (pk, encBuffSig ⟨encCompositeSig ⟨σ₁, σ₂⟩, hStar⟩))
   have hprogQ : prog.IsQueryBounded Q :=
     hQ pk sk hkeys hStar (BitString.length_of_mem_support_uniformList hhStar) σ₁ hσ₁ σ₂ hσ₂
+  set runEmpty := (OracleComp.interpret
+    (OracleComp.sumHandler (fun j => StateT.lift (ProbComp.unifOracle j)) (nrRoPMF n)) prog).run []
   have hstep : ∀ mStar,
       (((OracleComp.interpret
           (OracleComp.sumHandler (fun j => StateT.lift (ProbComp.unifOracle j)) (nrRoPMF n))
           prog).run [(buffInput pk mStar, hStar)]).bind fun ⟨⟨pk', sig'⟩, cache⟩ =>
         (nrRoPMF n ((), buffInput pk' mStar) cache).bind fun ⟨h', _⟩ =>
           PMF.pure ((pk' != pk) && buffVerifyWithDigest S₁ S₂ tag pk' h' sig')) true ≤
-      (((OracleComp.interpret
-          (OracleComp.sumHandler (fun j => StateT.lift (ProbComp.unifOracle j)) (nrRoPMF n))
-          prog).run []).bind fun ⟨⟨pk', sig'⟩, cache⟩ =>
-        let qStar := buffInput pk mStar
-        let winPMF : PMF Bool :=
-          (nrRoPMF n ((), buffInput pk' mStar) (cache ++ [(qStar, hStar)])).bind fun ⟨h', _⟩ =>
-            PMF.pure ((pk' != pk) && buffVerifyWithDigest S₁ S₂ tag pk' h' sig')
-        PMF.pure ((cache.lookup qStar).isSome) >>= fun b =>
-          if b then PMF.pure true else winPMF) true := by
-    intro mStar
+      (runEmpty.bind fun ⟨⟨pk', sig'⟩, cache⟩ =>
+        nrWinPMF S₁ S₂ tag n pk hStar pk' sig' cache mStar) true +
+      (runEmpty.bind fun ⟨_, cache⟩ =>
+        PMF.pure (cache.lookup (buffInput pk mStar)).isSome) true := fun mStar => by
     set qStar := buffInput pk mStar
     rw [← run_plantedRoPMF_map_eq_nrRoPMF n qStar hStar prog, PMF.bind_map]
-    let next : ((List Bool × List Bool) × (List (List Bool × List Bool) × Bool)) → PMF Bool :=
-      fun ⟨⟨pk', sig'⟩, cache, _⟩ =>
-        (nrRoPMF n ((), buffInput pk' mStar) (cache ++ [(qStar, hStar)])).bind fun ⟨h', _⟩ =>
-          PMF.pure ((pk' != pk) && buffVerifyWithDigest S₁ S₂ tag pk' h' sig')
-    have hdiff := identicalUntilBad_bind_le_ite (identicalUntilBad_planted_unplanted n qStar hStar)
-      prog ([], false) next
-    rw [run_unplantedRoPMF_eq_map_nrRoPMF n qStar prog, PMF.bind_map] at hdiff
-    simpa only [Function.comp_def, PMF.monad_bind_eq_bind, PMF.pure_bind] using hdiff
-  calc ((BitString.uniformList n).bind fun mStar =>
-          ((OracleComp.interpret
-            (OracleComp.sumHandler (fun j => StateT.lift (ProbComp.unifOracle j)) (nrRoPMF n))
-            prog).run [(buffInput pk mStar, hStar)]).bind fun ⟨⟨pk', sig'⟩, cache⟩ =>
-          (nrRoPMF n ((), buffInput pk' mStar) cache).bind fun ⟨h', _⟩ =>
-            PMF.pure ((pk' != pk) && buffVerifyWithDigest S₁ S₂ tag pk' h' sig')) true
-      ≤ ((BitString.uniformList n).bind fun mStar =>
-          ((OracleComp.interpret
-            (OracleComp.sumHandler (fun j => StateT.lift (ProbComp.unifOracle j)) (nrRoPMF n))
-            prog).run []).bind fun ⟨⟨pk', sig'⟩, cache⟩ =>
-          let qStar := buffInput pk mStar
-          let winPMF : PMF Bool :=
-            (nrRoPMF n ((), buffInput pk' mStar) (cache ++ [(qStar, hStar)])).bind fun ⟨h', _⟩ =>
-              PMF.pure ((pk' != pk) && buffVerifyWithDigest S₁ S₂ tag pk' h' sig')
-          PMF.pure ((cache.lookup qStar).isSome) >>= fun b =>
-            if b then PMF.pure true else winPMF) true := by
-        simp only [PMF.bind_apply]
-        exact tsum_le_tsum fun mStar => mul_le_mul_of_nonneg_left (hstep mStar) zero_le
-    _ = (((OracleComp.interpret
-            (OracleComp.sumHandler (fun j => StateT.lift (ProbComp.unifOracle j)) (nrRoPMF n))
-            prog).run []).bind fun ⟨⟨pk', sig'⟩, cache⟩ =>
-          (BitString.uniformList n).bind fun mStar =>
-            let qStar := buffInput pk mStar
-            let winPMF : PMF Bool :=
-              (nrRoPMF n ((), buffInput pk' mStar) (cache ++ [(qStar, hStar)])).bind fun ⟨h', _⟩ =>
-                PMF.pure ((pk' != pk) && buffVerifyWithDigest S₁ S₂ tag pk' h' sig')
-            PMF.pure ((cache.lookup qStar).isSome) >>= fun b =>
-              if b then PMF.pure true else winPMF) true := by
-        rw [PMF.bind_comm]
-    _ ≤ ((Q + 1 : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ n) := by
-        refine hconst_bind _ _ _ fun ⟨⟨pk', sig'⟩, cache⟩ hmem => ?_
-        have hlen : cache.length ≤ Q := by
-          simpa using cache_length_le_of_isQueryBounded n prog Q hprogQ [] (pk', sig') cache hmem
-        exact (nr_decoupled_inner_bound S₁ S₂ tag n pk pk' sig' hStar cache).trans
-          (mul_le_mul_of_nonneg_right (by exact_mod_cast Nat.add_le_add_right hlen 1) zero_le)
+    have hdiff := (identicalUntilBad_planted_unplanted n qStar hStar).bind_apply_le prog ([], false)
+      (fun ⟨⟨pk', sig'⟩, cache, _⟩ => nrWinPMF S₁ S₂ tag n pk hStar pk' sig' cache mStar) true
+    rw [(identicalUntilBad_planted_unplanted n qStar hStar).bad_eq prog ([], false),
+      run_unplantedRoPMF_eq_map_nrRoPMF n qStar prog, PMF.bind_map] at hdiff
+    refine hdiff.trans_eq (congrArg _ ?_)
+    rw [PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply, PMF.bind_apply]
+    refine tsum_congr fun ⟨a, cache⟩ => ?_
+    change Set.indicator {x | (x.2.lookup qStar).isSome = true} runEmpty (a, cache) = _
+    cases h : (cache.lookup qStar).isSome <;> simp [Set.indicator, h]
+  have hlen : ∀ {res cache}, (res, cache) ∈ runEmpty.support → cache.length ≤ Q :=
+    fun {res cache} h => by
+      simpa using cache_length_le_of_isQueryBounded n prog Q hprogQ [] res cache h
+  refine (PMF.bind_apply_le_add_on_support (BitString.uniformList n) true
+    fun mStar _ => hstep mStar).trans ?_
+  rw [PMF.bind_comm (BitString.uniformList n) runEmpty,
+    PMF.bind_comm (BitString.uniformList n) runEmpty]
+  refine add_le_add
+    (PMF.bind_apply_le_on_support runEmpty fun ⟨⟨pk', sig'⟩, cache⟩ hmem =>
+      (nr_decoupled_bounds S₁ S₂ tag n pk pk' sig' hStar cache).1.trans
+        (mul_le_mul_of_nonneg_right (by exact_mod_cast Nat.add_le_add_right (hlen hmem) 1) zero_le))
+    (PMF.bind_apply_le_on_support runEmpty fun ⟨⟨pk', sig'⟩, cache⟩ hmem =>
+      (nr_decoupled_bounds S₁ S₂ tag n pk pk' sig' hStar cache).2.trans
+        (mul_le_mul_of_nonneg_right (by exact_mod_cast hlen hmem) zero_le))
 
 /-- Polynomial length bound on the auxiliary input `(pk, sigStar)` handed to `NRAdversary`. -/
 private theorem exists_nr_aux_length_bound (S₁ S₂ : WordSignatureScheme) (tag : List Bool) :
@@ -1156,48 +1078,40 @@ private theorem exists_nr_aux_length_bound (S₁ S₂ : WordSignatureScheme) (ta
   refine ⟨L, by dsimp only [L, s₁Cap, s₂Cap, skCap]; fun_prop, ?_⟩
   intro n pk sk hkeys hStar hhStar σ₁ hσ₁ σ₂ hσ₂
   have hkeysLen := hK n (pk, sk) hkeys
-  have hpkLen : pk.length ≤ skCap n := by
-    have : pk.length ≤ (encProd encBits encBits (pk, sk)).length := by enc_len
-    exact this.trans (by simpa [skCap] using hkeysLen)
-  have hskLen : sk.length ≤ skCap n := by
-    have : sk.length ≤ (encProd encBits encBits (pk, sk)).length := by enc_len
-    exact this.trans (by simpa [skCap] using hkeysLen)
-  have hpqSK : (buffSKDecoder.decode sk).pqSK.length ≤ skCap n := by
-    have : (buffSKDecoder.decode sk).pqSK.length ≤ sk.length := by
-      supp_cases hkeys [buffKeyGen] with ⟨⟨pk₁, sk₁⟩, _, ⟨pk₂, sk₂⟩, _, hpair⟩
-      obtain ⟨rfl, rfl⟩ := hpair
-      rw [buffSKDecoder.decode_enc]
-      enc_len [encBuffSK_apply]
-    exact this.trans hskLen
-  have htradSK : (buffSKDecoder.decode sk).tradSK.length ≤ skCap n := by
-    have : (buffSKDecoder.decode sk).tradSK.length ≤ sk.length := by
-      supp_cases hkeys [buffKeyGen] with ⟨⟨pk₁, sk₁⟩, _, ⟨pk₂, sk₂⟩, _, hpair⟩
-      obtain ⟨rfl, rfl⟩ := hpair
-      rw [buffSKDecoder.decode_enc]
-      enc_len [encBuffSK_apply]
-    exact this.trans hskLen
-  have hσ₁Len : σ₁.length ≤ s₁Cap n := by
-    have hraw := h₁ ((buffSKDecoder.decode sk).pqSK, tag ++ hStar) σ₁ hσ₁
-    have hdom :
-        (encProd encBits encBits ((buffSKDecoder.decode sk).pqSK, tag ++ hStar)).length + 1 ≤
-        2 * skCap n + tag.length + n + 4 := by
-      have : (tag ++ hStar).length = tag.length + n := by simp [hhStar]
-      enc_len
-    exact hraw.trans (Nat.mul_le_mul_left c₁ (Nat.pow_le_pow_left hdom d₁))
-  have hσ₂Len : σ₂.length ≤ s₂Cap n := by
-    have hraw := h₂ ((buffSKDecoder.decode sk).tradSK, tag ++ hStar) σ₂ hσ₂
-    have hdom :
-        (encProd encBits encBits ((buffSKDecoder.decode sk).tradSK, tag ++ hStar)).length + 1 ≤
-        2 * skCap n + tag.length + n + 4 := by
-      have : (tag ++ hStar).length = tag.length + n := by simp [hhStar]
-      enc_len
-    exact hraw.trans (Nat.mul_le_mul_left c₂ (Nat.pow_le_pow_left hdom d₂))
+  supp_cases hkeys [buffKeyGen] with ⟨⟨pk₁, sk₁⟩, _, ⟨pk₂, sk₂⟩, _, hpair⟩
+  obtain ⟨rfl, rfl⟩ := hpair
+  have hpkLen : (encBuffPK ⟨pk₁, pk₂⟩).length ≤ skCap n :=
+    (show (encBuffPK ⟨pk₁, pk₂⟩).length ≤
+        (encProd encBits encBits (encBuffPK ⟨pk₁, pk₂⟩, encBuffSK ⟨sk₁, sk₂, pk₁, pk₂⟩)).length by
+      enc_len).trans (by simpa [skCap] using hkeysLen)
+  have hskLen : (encBuffSK ⟨sk₁, sk₂, pk₁, pk₂⟩).length ≤ skCap n :=
+    (show (encBuffSK ⟨sk₁, sk₂, pk₁, pk₂⟩).length ≤
+        (encProd encBits encBits (encBuffPK ⟨pk₁, pk₂⟩, encBuffSK ⟨sk₁, sk₂, pk₁, pk₂⟩)).length by
+      enc_len).trans (by simpa [skCap] using hkeysLen)
+  rw [buffSKDecoder.decode_enc] at hσ₁ hσ₂
+  have hsk₁ : sk₁.length ≤ skCap n :=
+    (show sk₁.length ≤ (encBuffSK ⟨sk₁, sk₂, pk₁, pk₂⟩).length by enc_len [encBuffSK_apply]).trans
+      hskLen
+  have hsk₂ : sk₂.length ≤ skCap n :=
+    (show sk₂.length ≤ (encBuffSK ⟨sk₁, sk₂, pk₁, pk₂⟩).length by enc_len [encBuffSK_apply]).trans
+      hskLen
+  have hdom : ∀ {k : List Bool}, k.length ≤ skCap n →
+      (encProd encBits encBits (k, tag ++ hStar)).length + 1 ≤
+        2 * skCap n + tag.length + n + 4 := fun {k} hk => by
+    have : (tag ++ hStar).length = tag.length + n := by simp [hhStar]
+    enc_len
+  have hσ₁Len : σ₁.length ≤ s₁Cap n :=
+    (h₁ (sk₁, tag ++ hStar) σ₁ hσ₁).trans
+      (Nat.mul_le_mul_left c₁ (Nat.pow_le_pow_left (hdom hsk₁) d₁))
+  have hσ₂Len : σ₂.length ≤ s₂Cap n :=
+    (h₂ (sk₂, tag ++ hStar) σ₂ hσ₂).trans
+      (Nat.mul_le_mul_left c₂ (Nat.pow_le_pow_left (hdom hsk₂) d₂))
   dsimp only [L]
   enc_len [encBuffSig_apply, encCompositeSig_apply]
 
-/-- **Asymptotic BUFF Non-Resignability (`BuffNRROM`):** in the Random Oracle Model, the BUFF
-composite signature transform is non-resignable against all uniform strict oracle-PPT
-adversaries. -/
+/-- **Asymptotic BUFF Non-Resignability (`BuffNRROM`):** in the uniform-message,
+no-auxiliary-leakage, no-signing-oracle Random Oracle Model specialization, the BUFF composite
+signature transform is non-resignable against all uniform strict oracle-PPT adversaries. -/
 theorem buff_nr_rom (S₁ S₂ : WordSignatureScheme) (tag : List Bool) :
     BuffNRROM S₁ S₂ tag := by
   obtain ⟨L, hLpoly, hL⟩ := exists_nr_aux_length_bound S₁ S₂ tag
@@ -1205,14 +1119,14 @@ theorem buff_nr_rom (S₁ S₂ : WordSignatureScheme) (tag : List Bool) :
   intro adversary hadversary
   obtain ⟨cQ, dQ, hQb⟩ := hadversary.on.query_bounds
   let Q (n : ℕ) : ℕ := cQ * (2 * n + L n + 4) ^ dQ
-  have hQpoly : PolynomiallyBounded (fun n => Q n + 1) := by
+  have hQpoly : PolynomiallyBounded (fun n => 2 * Q n + 1) := by
     dsimp only [Q]
     fun_prop
-  have hneg : Negligible (fun n => ((Q n + 1 : ℕ) : ℝ≥0) * ((1 / 2 : ℝ≥0) ^ n)) :=
+  have hneg : Negligible (fun n => ((2 * Q n + 1 : ℕ) : ℝ≥0) * ((1 / 2 : ℝ≥0) ^ n)) :=
     (negligible_geometric (by norm_num : (1 / 2 : ℝ≥0) < 1)).polynomiallyBounded_mul hQpoly
   have hbound (n : ℕ) :
       Game.succProbability (ProbComp.eval (nrRomGame S₁ S₂ tag adversary n)) ≤
-        ((Q n + 1 : ℕ) : ℝ≥0) * ((1 / 2 : ℝ≥0) ^ n) := by
+        ((2 * Q n + 1 : ℕ) : ℝ≥0) * ((1 / 2 : ℝ≥0) ^ n) := by
     refine succProbability_nrRomGame_le S₁ S₂ tag adversary n (Q n) ?_
     intro pk sk hkeys hStar hhStar σ₁ hσ₁ σ₂ hσ₂
     have hlen := hL n pk sk hkeys hStar hhStar σ₁ hσ₁ σ₂ hσ₂
@@ -1238,8 +1152,9 @@ section MissingPKBindingCounterexample
 variable (S₁ S₂ : WordSignatureScheme) (H : List Bool → List Bool → List Bool) (tag : List Bool)
 
 /-- **Plain (un-key-bound) `CEO` game:** the honest composite scheme hashes only `msg` (omitting
-`pk`), and the adversary wins by producing `(msg, sig, altPK)` with `altPK ≠ pk₁` verifying under
-both `pk₁` and `altPK` with the same `hk`. -/
+`pk`), and the adversary wins by producing `(msg, sig, altPK)` where `altPK` is a canonically
+encoded `BuffPK` distinct from `pkCore` (equivalently `altRec ≠ ⟨pk₁, pk₂⟩`) verifying under both
+`⟨pk₁, pk₂⟩` and `altRec` with the same `hk`. -/
 noncomputable def plainCeoGame
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
       (encProd encBits encBits) encBits)
@@ -1253,7 +1168,7 @@ noncomputable def plainCeoGame
       ((compositeScheme S₁ S₂ H tag hH).signingOracle (encCompositeSK ⟨sk₁, sk₂, hk⟩)))
     (adversary n (encProd encBits encBits (pkCore, hk)))).run []
   let altRec := buffPKDecoder.decode out.altPK
-  return (out.altPK != pkCore) &&
+  return (out.altPK == encBuffPK altRec) && (out.altPK != pkCore) &&
     compositeVerify S₁ S₂ H tag (encCompositePK ⟨pk₁, pk₂, hk⟩) out.msg out.sig &&
     compositeVerify S₁ S₂ H tag (encCompositePK ⟨altRec.pqPK, altRec.tradPK, hk⟩) out.msg out.sig
 
@@ -1302,9 +1217,6 @@ theorem succProbability_plainCeoGame_unpkBound_eq_one
         sig.length ≤ replyBound n) :
     Game.succProbability (ProbComp.eval
       (plainCeoGame S₁ S₂ H tag hH (unpkBoundCeoAttacker replyBound altPK₁) n)) = 1 := by
-  have hbind_pure {α β : Type} (μ : PMF α) (f : α → PMF β) (b : β)
-      (h : ∀ a ∈ μ.support, f a = PMF.pure b) : μ.bind f = PMF.pure b := by
-    rw [PMF.bind_congr_on_support μ f (fun _ => PMF.pure b) h, PMF.bind_const]
   have heval : ProbComp.eval
       (plainCeoGame S₁ S₂ H tag hH (unpkBoundCeoAttacker replyBound altPK₁) n) = PMF.pure true := by
     simp only [plainCeoGame, unpkBoundCeoAttacker, compositeScheme, OracleComp.interpret_bind,
@@ -1312,17 +1224,18 @@ theorem succProbability_plainCeoGame_unpkBound_eq_one
       StateT.run_bind, StateT.run_map, StateT.run_pure]
     simp only [StateT.run, WordSignatureScheme.signingOracle, SignatureScheme.signingOracleOf,
       SignatureScheme.signingOracleOn, compositeSign_enc, undelimit_encProd_encBits,
-      buffPKDecoder.decode_enc, ↓reduceIte, BitString.eval_sampleList, pmf_norm]
-    refine hbind_pure _ _ _ fun hk hhk => ?_
-    refine hbind_pure _ _ _ fun ⟨pk₁, sk₁⟩ hk₁ => ?_
-    refine hbind_pure _ _ _ fun ⟨pk₂, sk₂⟩ hk₂ => ?_
+      buffPKDecoder.decode_enc, beq_self_eq_true, Bool.true_and, ↓reduceIte,
+      BitString.eval_sampleList, pmf_norm]
+    refine PMF.bind_eq_pure_of_forall_mem_support fun hk hhk => ?_
+    refine PMF.bind_eq_pure_of_forall_mem_support fun ⟨pk₁, sk₁⟩ hk₁ => ?_
+    refine PMF.bind_eq_pure_of_forall_mem_support fun ⟨pk₂, sk₂⟩ hk₂ => ?_
     have hkeys : (encCompositePK ⟨pk₁, pk₂, hk⟩, encCompositeSK ⟨sk₁, sk₂, hk⟩) ∈
         (ProbComp.eval ((compositeScheme S₁ S₂ H tag hH).keyGen n)).support := by
       simp only [compositeScheme, compositeKeyGen, BitString.eval_sampleList, pmf_norm,
         PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
       exact ⟨(pk₁, sk₁), hk₁, (pk₂, sk₂), hk₂, hk, hhk, rfl⟩
-    refine hbind_pure _ _ _ fun σ₁ hσ₁ => ?_
-    refine hbind_pure _ _ _ fun σ₂ hσ₂ => ?_
+    refine PMF.bind_eq_pure_of_forall_mem_support fun σ₁ hσ₁ => ?_
+    refine PMF.bind_eq_pure_of_forall_mem_support fun σ₂ hσ₂ => ?_
     have hsig : encCompositeSig ⟨σ₁, σ₂⟩ ∈
         (ProbComp.eval ((compositeScheme S₁ S₂ H tag hH).sign
           (encCompositeSK ⟨sk₁, sk₂, hk⟩) [])).support := by
@@ -1337,10 +1250,8 @@ theorem succProbability_plainCeoGame_unpkBound_eq_one
     have hv₁' : S₁.verify (altPK₁ pk₁) (framedRep tag H hk []) σ₁ = true := halt_ver _ _ hv₁
     have hv₂ : S₂.verify pk₂ (framedRep tag H hk []) σ₂ = true :=
       S₂.verify_sign n pk₂ sk₂ hk₂ _ σ₂ hσ₂
-    have hpkNe : encBuffPK ⟨altPK₁ pk₁, pk₂⟩ ≠ encBuffPK ⟨pk₁, pk₂⟩ := fun heq => by
-      have hd := congrArg (fun x => (buffPKDecoder.decode x).pqPK) heq
-      rw [buffPKDecoder.decode_enc, buffPKDecoder.decode_enc] at hd
-      exact hne₁ hd
+    have hpkNe : encBuffPK ⟨altPK₁ pk₁, pk₂⟩ ≠ encBuffPK ⟨pk₁, pk₂⟩ := fun heq =>
+      hne₁ (congrArg BuffPK.pqPK (encBuffPK.injective heq))
     rw [bne_iff_ne.mpr hpkNe]
     simp [hv₁, hv₁', hv₂]
   rw [heval]
