@@ -10778,6 +10778,7 @@ public import CslibFrontier.Algorithms.Lean.PessimisticEstimator
 public import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Generation
 public import CslibFrontier.GameTheory.Mechanism.MultiUnit
 public import CslibFrontier.GameTheory.ResourceAllocation.SSVCG
+public import CslibFrontier.Tactic.RealizeOraclePPT
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationReduction
 public import CslibFrontier.Crypto.Game.StageControl
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.MintPresent.ACT.Scheme
