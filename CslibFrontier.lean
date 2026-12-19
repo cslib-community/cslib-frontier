@@ -502,6 +502,7 @@ public import CslibFrontier.Computability.Complexity.Problems.CSP.Basic
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.RowBandwidth
 public import CslibFrontier.Probability.MarkovChain.HittingTime
 public import CslibFrontier.Computability.Distributed.RingElection.Anonymous
+public import CslibFrontier.Crypto.Protocols.HPKE.Spec
 public import CslibFrontier.Computability.Circuit.Boolean.Layered.Compile.PolyTime
 public import CslibFrontier.Computability.Circuit.Rectifier.NormGraph
 public import CslibFrontier.Foundations.NumberTheory.PrimeCollisionWindow
@@ -4195,6 +4196,7 @@ public import CslibFrontier.Computability.Complexity.Problems.STCON.Completeness
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSearch
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.ZPPNP
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Geodesic
+public import CslibFrontier.Crypto.Protocols.HPKE.BaseSecurity
 public import CslibFrontier.GameTheory.Cooperative.Scarf
 public import CslibFrontier.Crypto.Primitives.Garbling.WRK17.Protocol
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.RetainedIndex
@@ -5598,6 +5600,7 @@ public import CslibFrontier.Foundations.RingTheory.DedekindDomainsUniqueIdealFac
 public import CslibFrontier.Crypto.Protocols.UC.HybridFunctionalityConcrete
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.State
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.DoubleCounting
+public import CslibFrontier.Crypto.Protocols.HPKE.Security
 public import CslibFrontier.Computability.Complexity.Classes.P.Slices
 public import CslibFrontier.Crypto.Protocols.DesignatedVerifierSig.Concrete
 public import CslibFrontier.Computability.PCP.Approximation.UniqueGames.Propagation.Visit
@@ -8728,6 +8731,7 @@ public import CslibFrontier.Computability.Complexity.Classes.QIP
 public import CslibFrontier.Languages.LambdaCalculus.LocallyNameless.Stlc.Strengthening
 public import CslibFrontier.Computability.TreeEval.Reader.Cert.Step
 public import CslibFrontier.Computability.Circuit.Boolean.PrefixLocal.IndexUpper
+public import CslibFrontier.Crypto.Protocols.HPKE.AuthSecurity
 public import CslibFrontier.Algorithms.LinearAlgebra.RatLTIInterconnection
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Numbered
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.SnapshotProbeConc
