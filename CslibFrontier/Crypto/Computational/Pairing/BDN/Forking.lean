@@ -367,7 +367,7 @@ forger won without aborting and `H₀(m*) = r • v₀` with `r ≠ 0`, otherwis
 @[expose] def forkProgram (A : Forger P d) (u₀ : P.G₀.Carrier d) (u₁ : P.G₁.Carrier d)
     (v₀ : P.G₀.Carrier d) {K : ℕ} (s : A.Coins × (Fin K → ForkRaw P d)) :
     OracleComp (ForkSpec P d) (Option ℕ × ForkOut P d) :=
-  (fun res => forkFinish u₁ v₀ (res.1, res.2.1)) <$>
+  (fun ⟨out, st, _⟩ => forkFinish u₁ v₀ (out, st)) <$>
     forkCoreRun u₁ (List.ofFn fun t => forkProgEntry u₀ v₀ (s.2 t)) (bdnRun A u₁ s.1)
 
 /-- Extract `(α * β) • g₀` from two forked `ForkOut` outputs. -/
