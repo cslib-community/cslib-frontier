@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.LinkableRingSig.Anonymity.Defs
 public import CslibFrontier.Crypto.Computational.LinkableRingSig.Anonymity.Internal.Sim
 import CslibFrontier.Crypto.Computational.LinkableRingSig.Unforgeability.IdealSign
 import CslibFrontier.Crypto.Computational.LinkableRingSig.Unforgeability.IdealSignCache
+import CslibFrontier.Foundations.Data.List.LookupBEq
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
 
@@ -91,8 +92,9 @@ private theorem exists_lsagAnonGuessBounds (setup : ℕ → PMF F.Desc) {chalBit
             chal.ring chal.msg idx s.val.bits) tbl).support →
         F.LSAGAnonGuessBounds adv n (Q2 n) (rm2 n) stWord sigRes.1 := by
   have ⟨cd, kd, hd⟩ := hdesc
-  obtain ⟨elemB, ordB, heB, hoB, helem, hord, hcb⟩ :=
-    F.exists_setupEncodeBounds setup hchal hdesc
+  obtain ⟨elemB, ordB, heB, hoB, helem, hord⟩ :=
+    F.exists_setupEncodeBounds setup hdesc
+  have hcb := hchal.polynomiallyBounded
   obtain ⟨cS, dS, hsOut⟩ := F.isOraclePPTOn_lsagSignWord.length_le
   let signInB : ℕ → ℕ := fun n =>
     16 * (n + cd * (n + 1) ^ kd + chalBits n + elemB n + outLen1 n + ordB n + 4)
@@ -191,7 +193,8 @@ private theorem lsagAnonPhase2_closeTo_ideal {n : ℕ} {d : F.Desc} {ringSize ch
     | none => exact (CloseTo.refl _).mono zero_le
     | some p =>
       rcases p with ⟨pk', skWord⟩
-      obtain ⟨j, _, rfl⟩ := (list_ofFn_pair_findSome _ _ _).2 (pk', skWord) hfind
+      obtain ⟨j, hj⟩ := List.mem_ofFn.mp (List.mem_of_find?_eq_some hfind)
+      rcases Prod.mk.inj hj with ⟨_, rfl⟩
       refine CloseTo.bind_right _ fun sigRes hsig => ?_
       have htbl2 : sigRes.2.length ≤ Q1 * max 1 rm1 + max 1 out1 :=
         (F.table_length_runWith_lsagSignWord_le hsig).trans
@@ -252,16 +255,16 @@ private theorem lsagAnonChallenge_closeTo_ideal {n : ℕ} {d : F.Desc} {ringSize
     have hpkCont : pkList.contains
         (res1.1.1.ring.getD (if bit then res1.1.1.idx1 else res1.1.1.idx0) []) = true := by
       cases bit <;> simp_all
-    obtain ⟨⟨pk', skWord⟩, hfind, hpkEq'⟩ := (list_ofFn_pair_findSome _ _ _).1 hpkCont
-    obtain ⟨j, hpk_eq, rfl⟩ := (list_ofFn_pair_findSome _ _ _).2 (pk', skWord) hfind
-    have hpk_eq' : res1.1.1.ring.getD (if bit then res1.1.1.idx1 else res1.1.1.idx0) [] =
-        F.encode d (sks j • F.generator d) := hpkEq'.symm.trans hpk_eq
+    obtain ⟨⟨pk', skWord⟩, hmem, hfind, hpkEq'⟩ :=
+      List.find?_of_mem_map (List.contains_iff_mem.mp hpkCont)
+    obtain ⟨j, hj⟩ := List.mem_ofFn.mp hmem
+    rcases Prod.mk.inj hj with ⟨rfl, rfl⟩
     rw [hfind]
     have hpre' := hpreIdx
     simp only [lsagSignPrecheck, Bool.and_eq_true, decide_eq_true_eq] at hpre'
     let π : Fin res1.1.1.ring.length := ⟨_, hpre'.1.2⟩
     have hc := closeTo_bind_lsagSignWord_lsagSignIdeal F (n := n) (m := chalBits n)
-      (beta • F.generator d) (sks j) res1.1.1.ring res1.1.1.msg π hpk_eq' hpreIdx res1.2.table
+      (beta • F.generator d) (sks j) res1.1.1.ring res1.1.1.msg π hpkEq'.symm hpreIdx res1.2.table
       (fun sig table => (ProbOracleComp.runWith
         (F.lsagRestrictedIdealROHandler d (chalBits n) hWord pkList beta
           (fun k => k == res1.1.1.ring.getD res1.1.1.idx0 [] ||
@@ -279,7 +282,7 @@ private theorem lsagAnonChallenge_closeTo_ideal {n : ℕ} {d : F.Desc} {ringSize
     have hki : F.encode d (sks j • (beta • F.generator d)) =
         F.smul (d, beta.val, res1.1.1.ring.getD
           (if bit then res1.1.1.idx1 else res1.1.1.idx0) []) := by
-      rw [hpk_eq', F.smul_encode, ZMod.natCast_zmod_val, smul_smul, mul_comm, ← smul_smul]
+      rw [← hpkEq', F.smul_encode, ZMod.natCast_zmod_val, smul_smul, mul_comm, ← smul_smul]
     rw [hki] at hc
     simpa only [PMF.bind_bind] using hc.mono (by
       dsimp only [errC]

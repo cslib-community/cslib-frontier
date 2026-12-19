@@ -23,8 +23,8 @@ This internal module provides the shared two-stage anonymity game continuations
 (`lsagAnonRunTail`, `lsagAnonIdealTail`), the idealized anonymity game
 (`lsagAnonIdealInner`, `lsagAnonIdealGame`), the single-secret Multi-DDH distinguisher
 (`lsagAnonHashSim`, `lsagAnonSimHandler`, `lsagAnonToMultiDDH`) with its uniform strict-PPT
-certificate (`isPPT_lsagAnonToMultiDDH`), and shared query/encoding-length and pair-lookup
-utilities reused across the real-to-ideal and Multi-DDH proof modules.
+certificate (`isPPT_lsagAnonToMultiDDH`), and shared query and encoding-length utilities
+reused across the real-to-ideal and Multi-DDH proof modules.
 
 ## Main definitions
 
@@ -51,9 +51,6 @@ utilities reused across the real-to-ideal and Multi-DDH proof modules.
   `Cslib.Crypto.DecodablePrimeOrderGroupFamily.exists_guessBounds_of_sigLen`,
   `Cslib.Crypto.DecodablePrimeOrderGroupFamily.exists_setupEncodeBounds`:
   shared polynomial query and encoding-length bounds for Phase 1 and Phase 2.
-* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.list_ofFn_pair_findSome`,
-  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.find?_fst_isSome_eq_contains`:
-  shared pair-list lookup bridges for encoded public-key tables.
 -/
 
 public section
@@ -430,32 +427,7 @@ theorem isPPT_lsagAnonToMultiDDH {chalBits : ℕ → ℕ}
   dsimp only [lsagAnonToMultiDDH, tailFn, p2Run]
   simp only [hforb]
 
-/-! ### Shared pair-lookup and polynomial query/encoding-length bounds -/
-
-/-- Existence of a matching first-component entry in a pair list equals membership in the mapped
-first-component list. -/
-theorem find?_fst_isSome_eq_contains (l : List (List Bool × List Bool)) (pk : List Bool) :
-    (l.find? fun p => p.1 == pk).isSome = (l.map Prod.fst).contains pk := by
-  apply Bool.eq_iff_iff.mpr
-  simp only [List.find?_isSome, List.contains_iff_mem, List.mem_map, beq_iff_eq]
-
-/-- Lookup correspondence for a pair list constructed via `List.ofFn`. -/
-theorem list_ofFn_pair_findSome {L : ℕ} (f g : Fin L → List Bool) (pk : List Bool) :
-    let pairs := List.ofFn fun i : Fin L => (f i, g i)
-    ((pairs.map Prod.fst).contains pk = true →
-      ∃ kv, pairs.find? (fun p => p.1 == pk) = some kv ∧ kv.1 = pk) ∧
-    (∀ kv, pairs.find? (fun p => p.1 == pk) = some kv →
-      ∃ j : Fin L, kv.1 = f j ∧ kv.2 = g j) := by
-  intro pairs
-  refine ⟨fun hcont => ?_, fun kv hfind => ?_⟩
-  · have his : (pairs.find? fun p => p.1 == pk).isSome = true := by
-      rw [find?_fst_isSome_eq_contains]
-      exact hcont
-    obtain ⟨kv, hkv⟩ := Option.isSome_iff_exists.mp his
-    have hbeq := List.find?_some (p := fun p : List Bool × List Bool => p.1 == pk) hkv
-    exact ⟨kv, hkv, beq_iff_eq.mp hbeq⟩
-  · obtain ⟨j, hj⟩ := List.mem_ofFn.mp (List.mem_of_find?_eq_some hfind)
-    exact ⟨j, congrArg Prod.fst hj.symm, congrArg Prod.snd hj.symm⟩
+/-! ### Shared polynomial query and encoding-length bounds -/
 
 /-- Component length bounds extracted from an encoded Phase 1 output `(chal, st)`. -/
 theorem lsagAnonChallenge_lens {chal : WordLSAGAnonChallenge} {st : List Bool} {B : ℕ}
@@ -561,21 +533,19 @@ theorem exists_guessBounds_of_sigLen {outLen1 sigLenB : ℕ → ℕ}
     (hReq q.2).trans (Nat.mul_le_mul_left _
       (Nat.pow_le_pow_left (Nat.add_le_add_right (hq.trans hQle) 1) _))⟩
 
-/-- Polynomial bounds on group-element encodings, scalar bit-words, and `chalBits` over `setup`. -/
-theorem exists_setupEncodeBounds (setup : ℕ → PMF F.Desc) {chalBits : ℕ → ℕ}
-    (hchal : ComputableInPolyTime chalBits encUnary encUnary)
+/-- Polynomial bounds on group-element encodings and scalar bit-words over `setup`. -/
+theorem exists_setupEncodeBounds (setup : ℕ → PMF F.Desc)
     (hdesc : ∃ c k, ∀ n, ∀ d ∈ (setup n).support, (F.encDesc d).length ≤ c * (n + 1) ^ k) :
     ∃ elemB ordB : ℕ → ℕ, PolynomiallyBounded elemB ∧ PolynomiallyBounded ordB ∧
       (∀ n, ∀ d ∈ (setup n).support, ∀ x : F.Carrier d, (F.encode d x).length ≤ elemB n) ∧
-      (∀ n, ∀ d ∈ (setup n).support, ∀ s : ZMod (F.order d), s.val.bits.length ≤ ordB n) ∧
-      PolynomiallyBounded chalBits := by
+      (∀ n, ∀ d ∈ (setup n).support, ∀ s : ZMod (F.order d), s.val.bits.length ≤ ordB n) := by
   have ⟨cd, kd, hd⟩ := hdesc
   obtain ⟨ce, ke, he⟩ := F.toPrimeOrderGroupFamily.exists_length_encode_le
   obtain ⟨co, ko, ho⟩ :=
     F.toPrimeOrderGroupFamily.computableInPolyTime_order.polyBounded_length.exists_le
   let elemB : ℕ → ℕ := fun n => ce * (cd * (n + 1) ^ kd + 1) ^ ke
   let ordB : ℕ → ℕ := fun n => co * (cd * (n + 1) ^ kd + 1) ^ ko
-  refine ⟨elemB, ordB, ?_, ?_, ?_, ?_, hchal.polynomiallyBounded⟩
+  refine ⟨elemB, ordB, ?_, ?_, ?_, ?_⟩
   · dsimp [elemB]
     fun_prop
   · dsimp [ordB]

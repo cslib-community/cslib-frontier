@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.DiffieHellman.MultiDDH
 public import CslibFrontier.Crypto.Computational.LinkableRingSig.Anonymity.Defs
 public import CslibFrontier.Crypto.Computational.LinkableRingSig.Anonymity.Internal.Sim
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Foundations.Data.List.LookupBEq
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
 import CslibFrontier.Probability.PMF.Bool
@@ -113,6 +114,11 @@ private theorem eval_lsagAnonToMultiDDH (chalBits : ℕ → ℕ)
       ProbOracleComp.eval_run_interpret_eq_runWith]
   · simp only [hc, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure]
 
+private theorem find?_fst_isSome_eq_contains (l : List (List Bool × List Bool)) (pk : List Bool) :
+    (l.find? fun p => p.1 == pk).isSome = (l.map Prod.fst).contains pk := by
+  apply Bool.eq_iff_iff.mpr
+  simp only [List.find?_isSome, List.contains_iff_mem, List.mem_map, beq_iff_eq]
+
 private theorem lsagAnonSimHandler_closeTo_ideal {n m ringMax : ℕ} {d : F.Desc}
     {hWord : List Bool} {pkKeyImgs : List (List Bool × List Bool)}
     {beta : ZMod (F.order d)} (forbid : List Bool → Bool)
@@ -181,7 +187,8 @@ private theorem exists_lsagAnonDDHGuessBounds (setup : ℕ → PMF F.Desc) {chal
           (F.encode d v) (F.encode d ki) chal.ring chal.msg tbl)).support →
         F.LSAGAnonGuessBounds adv n (Q2 n) (rm2 n) stWord sigRes.1 := by
   have ⟨cd, kd, hd⟩ := hdesc
-  obtain ⟨elemB, _, heB, _, helem, _, hcb⟩ := F.exists_setupEncodeBounds setup hchal hdesc
+  obtain ⟨elemB, _, heB, _, helem, _⟩ := F.exists_setupEncodeBounds setup hdesc
+  have hcb := hchal.polynomiallyBounded
   obtain ⟨cS, dS, hsOut⟩ := F.length_lsagSampleIdealSign_sig_le
   let signInB : ℕ → ℕ := fun n =>
     16 * (n + cd * (n + 1) ^ kd + chalBits n + 2 * elemB n + outLen1 n + 6)
@@ -217,13 +224,16 @@ private theorem lsagAnonDDHReal_opt_eq {L : ℕ} {d : F.Desc}
     opt.isSome = true ∧ (opt.getD ([], [])).2 = F.smul (d, b.val, pk) ∧
       ∃ j : Fin L, F.smul (d, b.val, pk) = F.encode d ((b * sks j) • F.generator d) := by
   intro pkKeyImgs opt
-  obtain ⟨kv, hkv, hpk_eq⟩ := (list_ofFn_pair_findSome _ _ pk).1 hcont
-  obtain ⟨j, hj1, hj2⟩ := (list_ofFn_pair_findSome _ _ pk).2 kv hkv
+  obtain ⟨kv, hmem, hkv, hpk_eq⟩ := List.find?_of_mem_map (List.contains_iff_mem.mp hcont)
+  obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hmem
+  dsimp only at hpk_eq
   refine ⟨?_, ?_, j, ?_⟩
-  · rw [show opt = some kv from hkv]
+  · rw [show opt = some _ from hkv]
     rfl
-  · rw [show opt = some kv from hkv, Option.getD_some, hj2, ← hj1, hpk_eq]
-  · rw [← hpk_eq, hj1, F.smul_encode, ZMod.natCast_zmod_val, smul_smul]
+  · rw [show opt = some _ from hkv, Option.getD_some]
+    dsimp only
+    rw [hpk_eq]
+  · rw [← hpk_eq, F.smul_encode, ZMod.natCast_zmod_val, smul_smul]
 
 private theorem lsagAnonDDHReal_phase2_closeTo {n Q2 rm2 out1 : ℕ} {d : F.Desc}
     {ringSize chalBits : ℕ → ℕ} (b : ZMod (F.order d)) (sks : Fin (ringSize n) → ZMod (F.order d))
@@ -380,26 +390,24 @@ theorem advantage_multiDDHReal_lsagAnonToMultiDDH_ideal (setup : ℕ → PMF F.D
     fun_prop
   simp only [PrimeOrderGroupFamily.singleSecretMultiDDHRealGame, lsagAnonIdealGame,
     PrimeOrderGroupFamily.multiDDHRealTupleLaw, PMF.monad_bind_eq_bind]
-  refine (CloseTo.bind_right_tsum (setup n)
-    (err := fun _ => (((num n : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞)) fun d hdn => ?_).mono ?_
-  · peel_binds b
-    rw [PMF.bind_map, ← Probability.PMF.iid_uniformOfFintype]
-    peel_binds sks
-    dsimp only [Function.comp_def]
-    rw [eval_lsagAnonToMultiDDH, List.map_ofFn]
-    have hmapEq : (List.ofFn ((fun p : F.Carrier d × F.Carrier d =>
-        (F.encode d p.1, F.encode d p.2)) ∘ fun i : Fin (ringSize n) =>
-          (sks i • F.generator d, (b * sks i) • F.generator d))) =
-        List.ofFn fun i : Fin (ringSize n) =>
-          (F.encode d (sks i • F.generator d),
-            F.smul (d, b.val, F.encode d (sks i • F.generator d))) := by
-      refine congrArg List.ofFn (funext fun i => Prod.ext rfl ?_)
-      simp only [Function.comp_def, F.smul_encode, ZMod.natCast_zmod_val, smul_smul]
-    rw [hmapEq]
-    exact (F.closeTo_ddhReal_lsagAnonToDDH_inner b sks adv bit (hChoose n d hdn b sks)
-      fun v ki chal stWord tbl sigRes hc hs =>
-        hGuess n d hdn v ki chal stWord tbl sigRes hc hs).mono le_rfl
-  · rw [ENNReal.tsum_mul_right, (setup n).tsum_coe, one_mul]
+  refine CloseTo.bind_right _ fun d hdn => ?_
+  peel_binds b
+  rw [PMF.bind_map, ← Probability.PMF.iid_uniformOfFintype]
+  peel_binds sks
+  dsimp only [Function.comp_def]
+  rw [eval_lsagAnonToMultiDDH, List.map_ofFn]
+  have hmapEq : (List.ofFn ((fun p : F.Carrier d × F.Carrier d =>
+      (F.encode d p.1, F.encode d p.2)) ∘ fun i : Fin (ringSize n) =>
+        (sks i • F.generator d, (b * sks i) • F.generator d))) =
+      List.ofFn fun i : Fin (ringSize n) =>
+        (F.encode d (sks i • F.generator d),
+          F.smul (d, b.val, F.encode d (sks i • F.generator d))) := by
+    refine congrArg List.ofFn (funext fun i => Prod.ext rfl ?_)
+    simp only [Function.comp_def, F.smul_encode, ZMod.natCast_zmod_val, smul_smul]
+  rw [hmapEq]
+  exact F.closeTo_ddhReal_lsagAnonToDDH_inner b sks adv bit (hChoose n d hdn b sks)
+    fun v ki chal stWord tbl sigRes hc hs =>
+      hGuess n d hdn v ki chal stWord tbl sigRes hc hs
 
 /-! ### Random Multi-DDH experiment anonymity invariance -/
 
@@ -714,11 +722,7 @@ private theorem lsagAnonDDHRandBody_swap_inner {L : ℕ} {d : F.Desc}
       (fun i => F.encode d (xVec i • F.generator d)) pk0 hmem0
     obtain ⟨j1, _, hj1, hfind1⟩ := list_map_pair_find? (List.finRange L)
       (fun i => F.encode d (xVec i • F.generator d)) pk1 hmem1
-    let sw : (Fin L → ZMod (F.order d)) ≃ (Fin L → ZMod (F.order d)) :=
-      { toFun := fun y => y ∘ Equiv.swap j0 j1
-        invFun := fun y => y ∘ Equiv.swap j0 j1
-        left_inv := fun y => funext fun i => by simp
-        right_inv := fun y => funext fun i => by simp }
+    let sw := Equiv.arrowCongr (Equiv.swap j0 j1) (Equiv.refl (ZMod (F.order d)))
     rw [← sw.tsum_eq]
     exact tsum_congr fun yVec => F.lsagAnonDDHRandBody_swap_term chalBits adv n b xVec yVec res1
       j0 j1 hj0 hj1 hfind0 hfind1 hval hn0 hn1
