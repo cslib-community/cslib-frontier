@@ -61,8 +61,9 @@ register_result "zhandry-compressed-standard-oracle-equivalence" where
     executions for finite additive ranges equipped with a symmetric orthonormal character basis \
     (`QromRange Y`, e.g., `BitString` or `ZMod`), adversary output-distribution invariance, \
     database support size `≤ t`, and per-query transition and bad-database projection norm bounds. \
-    Originating compressed-oracle framework: Zhandry CRYPTO 2019 (paywalled / ePrint 2018/276 \
-    gated; kept in `scope` as historical credit). Specializes `CFHL2021` Theorem 5.17 to \
+    Originating compressed-oracle framework: Zhandry CRYPTO 2019 (ePrint 2018/276, Section 3 \
+    Lemma 4, pp. 12–16, and Section 4.3 Theorem 3, p. 19, for `{0,1}^m → {0,1}^n` XOR oracles; \
+    kept in `scope` as historical credit). Specializes `CFHL2021` Theorem 5.17 to \
     sequential single-query (`k = 1`) `QuantumOracleAlg` adversaries (purely unitary with fixed \
     query count, table-independent step isometries, and a single final computational-basis \
     measurement; no intermediate measurements, parallel queries, or oracle-dependent quantum \
@@ -88,9 +89,10 @@ register_result "zhandry-compressed-oracle-multi-slot-recording-lemma" where
   scope := "Lifts the single-slot compression involution `localDecomp` on `Option Y` directly to \
     the multi-slot database register `OracleDB ι Y = ι → Option Y` (unitarily equivalent to \
     `CFHL2021` Section 4.3's `Comp` on `ℂ[Ȳ]`; originating framework: Zhandry CRYPTO 2019, \
-    paywalled / ePrint 2018/276 gated, kept in `scope` as historical credit), proving involutivity \
-    and commutativity of `decompAll` with adversary operators and adversary-register projections, \
-    the dual single-slot recording lemma, and the single-slot (`ℓ = 1`) mismatch recording bound \
+    ePrint 2018/276 Section 3 pp. 13–15 and Section 3.1 Lemma 5 p. 16 / Appendix B.3 pp. 33–35, \
+    kept in `scope` as historical credit), proving involutivity and commutativity of `decompAll` \
+    with adversary operators and adversary-register projections, the dual single-slot recording \
+    lemma, and the single-slot (`ℓ = 1`) mismatch recording bound \
     `‖P_{D (slotOf a) ≠ some (valOf a)} (decompAll φ)‖ ≤ √(2 / |Y|) * ‖φ‖` (direct mismatch \
     amplitude bound on `{D (slotOf a) = some (valOf a)}`-supported states rather than `CFHL2021` \
     Lemma 4.1's `ℓ`-slot projection-difference bound `√(ℓ / |Y|)`)."
@@ -115,8 +117,9 @@ register_result "qrom-collision-resistance-cubic-bound" where
     with probability at most `6 * (q * √q + 2)² / |Y| ≤ (12 * q³ + 48) / |Y|`. Avoids the `+1` \
     readout query and achieves tighter explicit constants than `CFHL2021` Theorem 5.29 (`k = 1`, \
     `(2(q + 1)e √(10(q + 1)/|Y|) + √(2/|Y|))²`); originating compressed-oracle bound: Zhandry \
-    CRYPTO 2019 (paywalled / ePrint 2018/276 gated, kept in `scope` as historical credit); \
-    matching `O(|Y|^{1/3})` quantum collision-finding algorithm: Brassard–Høyer–Tapp 1998."
+    CRYPTO 2019 (ePrint 2018/276, Section 4.2 Theorem 2 and Corollary 2, pp. 18–19; kept in \
+    `scope` as historical credit); matching `O(|Y|^{1/3})` quantum collision-finding algorithm: \
+    Brassard–Høyer–Tapp 1998."
   review := .recorded
 
 register_result "qrom-multi-target-preimage-quadratic-bound" where
@@ -140,8 +143,9 @@ register_result "qrom-multi-target-preimage-quadratic-bound" where
     with probability at most `(q * √(6 * |T|) + √(2 * |T|))² / |Y| ≤ (12 * q² + 4) * |T| / |Y|`. \
     Specializes `CFHL2021` Example 5.18 (`(q √(10 k / |Y|) + 1 / √|Y|)²`) to sequential `k = 1` \
     queries while generalizing from single-target `|T| = 1` to arbitrary finite `T : Finset Y` \
-    with tighter explicit constants; originating bound: Zhandry CRYPTO 2019 (paywalled / ePrint \
-    2018/276 gated, kept in `scope` as historical credit)."
+    with tighter explicit constants; originating bound: Zhandry CRYPTO 2019 (ePrint 2018/276, \
+    Section 4.1 Theorem 1 and Corollary 1, pp. 17–18, single-target `0^n` with `+1` final query; \
+    kept in `scope` as historical credit)."
   review := .recorded
 
 register_result "qrom-merkle-tree-position-binding-bound" where
@@ -170,8 +174,11 @@ register_result "qrom-fiat-shamir-rbr-multi-round-soundness" where
   title := "Single-channel multi-round Fiat–Shamir QROM soundness from RBR soundness"
   topic := "cryptography"
   sources := [
-    { paper := CMS2019, theorem := unverified, locator := unverified },
-    { paper := Zhandry2019, theorem := unverified, locator := unverified }
+    { paper := CMS2019,
+      theorem :=
+        "Lemmas 5.7, 5.9, and 5.10 (lifting lemma) and Theorem 8.6(1) (IP special case)",
+      locator := "ePrint 2019/834 (Jan 14, 2020), Section 1.2 (p. 3), Section 5.1 (pp. 22–23), \
+        and Sections 8.3–8.5.1 (pp. 39–40, 42–43)" }
   ]
   theorems := [
     norm_projDB_ipFsBadDB_le,
@@ -181,41 +188,66 @@ register_result "qrom-fiat-shamir-rbr-multi-round-soundness" where
   scope := "Proves adaptive single-channel QROM soundness (`6 * (q + r)² * ε + 2 * r / |Chal|`) \
     for the transcript-chained Fiat–Shamir transform of message-carrying `r`-round public-coin \
     interactive proofs satisfying round-by-round soundness with a single uniform per-round escape \
-    bound `ε : ℝ≥0` (definition background: Canetti–Chen–Holmgren–Lombardi–Rothblum–Rothblum–Wichs \
-    2019), given an explicit character-basis witness `(R_FS : QromRange Chal)` and finite-domain \
-    left-inverse query encoding `hfs_inv`, against purely unitary sequential fixed-query \
-    `QuantumOracleAlg` adversaries (`‖A.init‖ ≤ 1`, `A.queries ≤ q`) with a single final \
-    measurement (no intermediate measurements, parallel queries, or oracle-dependent quantum \
-    advice). Neither `CMS2019` nor `Zhandry2019` could be inspected firsthand (Springer LNCS \
-    paywalled / IACR ePrint gated), so exact theorem numbers, constant factors, and uniform vs. \
-    round-indexed `ε` correspondence against `CMS2019` remain unverified."
+    bound `ε : ℝ≥0` (matching `CMS2019` Definitions 8.3–8.4, pp. 39–40, and Section 5.1 Lemmas \
+    5.7, 5.9, and 5.10, pp. 22–23, constant `6`; RBR definition background: Canetti–Chen–\
+    Holmgren–Lombardi–Rothblum–Rothblum–Wichs 2019; underlying compressed-oracle technique: \
+    Zhandry 2019, ePrint 2018/276, Lemma 4 pp. 15–16 and Lemma 5 p. 16), given an explicit \
+    character-basis witness `(R_FS : QromRange Chal)` and finite-domain left-inverse query \
+    encoding `hfs_inv`, against purely unitary sequential fixed-query `QuantumOracleAlg` \
+    adversaries (`‖A.init‖ ≤ 1`, `A.queries ≤ q`, matching `CMS2019` §3.2 p. 14) with a single \
+    final measurement (no intermediate measurements, parallel queries, or oracle-dependent \
+    quantum advice). Verified deviations from `CMS2019` (`ePrint 2019/834`; paywalled TCC 2019 \
+    LNCS 11892 PDF not directly inspected): proves stronger adaptive soundness (`stmt a ∉ lang`) \
+    vs. `CMS2019` §3.3 & Theorem 8.6(1)'s non-adaptive fixed `x ∉ L(R)`; hashes full transcript \
+    prefixes `(stmt, msgPrefix msgs j, prevChals chals j)` directly under `fsEnc`/`fsDecode` \
+    rather than fixed-width `2λ → λ` BCS hash chaining, eliminating Merkle trees and `t³ / 2^λ` \
+    collision terms; allows arbitrary finite additive `Chal` with `QromRange Chal` instead of \
+    `{0,1}^λ`; bounds the `r` verifier readout mismatches additively (`+ 2 * r / |Chal|`) rather \
+    than `CMS2019` Lemma 4.9's square-root sum; and `PublicCoinIP` carries only `decide` (no \
+    separate honest prover / completeness theorem)."
   review := .recorded
 
 register_result "qrom-bcs-transform-soundness" where
   title := "Adaptive two-channel QROM soundness of the BCS transform from RBR soundness"
   topic := "cryptography"
   sources := [
-    { paper := CMS2019, theorem := unverified, locator := unverified },
-    { paper := Zhandry2019, theorem := unverified, locator := unverified }
+    { paper := CMS2019,
+      theorem := "Theorem 8.6(1) (Soundness)",
+      locator := "ePrint 2019/834 (Jan 14, 2020), Sections 8.2–8.5.1 (pp. 38–40, 42–43) and \
+        Section 5 (Lemmas 5.9, 5.10, and 5.13, pp. 22–25)" }
   ]
   theorems := [
     bcs_qrom_soundness,
     bcs_qrom_soundness_expanded
   ]
-  scope := "Lifts `IOPRoundByRoundSoundness` (with uniform per-round escape rate `ε`) of an \
-    `r`-round, depth-`d` `PublicCoinIOP` to adaptive two-channel QROM soundness of its Merkle-tree \
-    plus Fiat–Shamir BCS compilation (classical BCS transform background: Ben-Sasson–Chiesa–\
-    Spooner 2016) against `TwoChannelQromAlg` adversaries (`‖A.init‖ ≤ 1`) with fixed \
-    deterministic channel-interleaving schedules `A.sched` (single final measurement, no \
-    intermediate measurements or parallel queries), given an explicit `(R_FS : QromRange Chal)`, \
-    finite-domain partial left-inverse encodings (`hdec`, `hmt_leaf`, `hmt_node`, `hfs_inv`), and \
-    verifier query cap `hK` (`q_V = K * (d + 1)`, `Q_MT' = Q_MT + q_V`, `Q_FS' = Q_FS + r`). \
-    Proves `(Q_MT' * √(6 * (3 * Q_MT' + r * Q_FS') / 2^σ) + Q_FS' * √(6 * ε))² + 2 * r / |Chal| + \
-    2 * q_V / 2^σ` and its expanded polynomial form; neither `CMS2019` nor `Zhandry2019` could be \
-    inspected firsthand (paywalled / ePrint gated), so exact theorem-number, channel-model, and \
-    constant correspondence with `CMS2019` remain unverified. General probabilistic and \
+  scope := "Lifts standard `IOPRoundByRoundSoundness` (with uniform per-round escape rate `ε`, \
+    matching `CMS2019` Definitions 8.3–8.4, pp. 39–40) of an `r`-round, depth-`d` \
+    `PublicCoinIOP` to adaptive two-channel QROM soundness of `bcsVerify` (classical BCS \
+    background: Ben-Sasson–Chiesa–Spooner 2016; underlying compressed-oracle technique: Zhandry \
+    2019, ePrint 2018/276, Lemma 4 pp. 15–16 and Lemma 5 p. 16), where `chainedFS` hashes \
+    `(x, rootPrefix, prefixChallenges)` including prior challenges (matching `CMS2019` §8.2 and \
+    avoiding the strong RBR soundness requirement of Remark 8.2 & §8.6, pp. 39, 45–46), against \
+    `TwoChannelQromAlg` adversaries (`‖A.init‖ ≤ 1`) with fixed deterministic channel schedules \
+    `A.sched` (single final measurement, no intermediate measurements or parallel queries), \
+    given explicit `(R_FS : QromRange Chal)`, partial left-inverses (`hdec`, `hmt_leaf`, \
+    `hmt_node`, `hfs_inv`), and verifier query cap `hK` (`q_V = K * (d + 1)`, matching `CMS2019` \
+    Proposition 8.11's `O(q log ℓ)` overhead; `Q_MT' = Q_MT + q_V`, `Q_FS' = Q_FS + r`). Proves \
+    `(Q_MT' * √(6 * (3 * Q_MT' + r * Q_FS') / 2^σ) + Q_FS' * √(6 * ε))² + 2 * r / |Chal| + \
+    2 * q_V / 2^σ` and its expanded polynomial form `12 * Q_FS'² * ε + 12 * Q_MT'² * \
+    (3 * Q_MT' + r * Q_FS') / 2^σ + 2 * r / |Chal| + 2 * q_V / 2^σ`. Verified deviations from \
+    `CMS2019` (`ePrint 2019/834`; paywalled TCC 2019 LNCS 11892 PDF not directly inspected): \
+    stronger adaptive soundness (`stmt a ∉ lang`) vs. `CMS2019` §3.3 & Theorem 8.6(1)'s \
+    non-adaptive fixed `x ∉ L(R)`; two independent channels `(H_MT, H_FS)` with fixed schedule \
+    `A.sched` (equivalent to a single `t`-query oracle up to factor `≤ 2` by padding) and \
+    arbitrary finite `[AddCommGroup Chal]` + `QromRange Chal` vs. `CMS2019` §8.2's single \
+    `2λ → λ` oracle (`|Chal| = 2^λ`); prover-first `r`-round IOP hashing full prefixes vs. \
+    `CMS2019` §§8.1–8.2's verifier-first `k`-round IOP (`k + 1` verifier messages) with \
+    fixed-width `σ_j = h(m_j, rt_j)` hash chain; explicit bound with `r * Q_FS'` cross-term vs. \
+    `CMS2019` Theorem 8.6(1)'s asymptotic `O(t² ε + t³ / 2^λ)` (`6(t² ε + 4 t³ / 2^λ)` in \
+    §8.5.1, p. 43); and registers Part 1 (Soundness) only—excluding `CMS2019` Theorem 8.6(2) \
+    knowledge soundness and Theorem 8.6(3) zero knowledge (general probabilistic and \
     state-restoration QROM knowledge soundness of BCS remain open in #6042 and #5293, so \
-    `bcs_qrom_deterministic_rbr_knowledge_soundness[_expanded]` are excluded here."
+    `bcs_qrom_deterministic_rbr_knowledge_soundness[_expanded]` are excluded here)."
   review := .recorded
 
 register_result "qrom-adaptive-two-stage-and-multi-proof-reprogramming" where
