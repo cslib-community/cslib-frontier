@@ -12,6 +12,8 @@ public import CslibFrontier.Computability.Probabilistic.PPT
 public import CslibFrontier.Crypto.Computational.SIS.Ajtai
 public import CslibFrontier.Crypto.Computational.SIS.Basic
 public import Mathlib.Data.Nat.Prime.Defs
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary -- shake: keep
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log -- shake: keep
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Decode
 import CslibFrontier.Computability.Probabilistic.Sampling.BitString
@@ -113,7 +115,10 @@ theorem ISISInput.words_injective {P : SISParams} :
   obtain ⟨rfl, hA, ht⟩ := h
   rw [SIS.encodeMatrix_injective hA, SIS.encodeResidueVec_injective ht]
 
-/-- Canonical binary encoding of a family-level ISIS input `P.ISISInput`. -/
+/-- Encoding of a family-level ISIS input `P.ISISInput`: delimited unary security parameter
+`secParam` (`encUnary`) followed by delimited encoded matrix `SIS.encodeMatrix matrix` and encoded
+target syndrome `SIS.encodeResidueVec target` (`encProd encUnary (encProd encBits encBits)`, in
+order `secParam`, `matrix`, `target`; see `encISISInput_apply`). -/
 @[expose] def encISISInput (P : SISParams) : P.ISISInput ↪ List Bool :=
   (⟨ISISInput.words, ISISInput.words_injective⟩ : P.ISISInput ↪ _).trans
     (encProd encUnary (encProd encBits encBits))
@@ -569,22 +574,25 @@ private theorem computableInPolyTime_insertColRows :
   realize_ppt [insertColRows]
 
 /-- **Family-level exact fair-coin uniform strict PPT witness for `sisToIsisSolver`**: when
-`P.q` is prime and binary polynomial-time, `P.m κ + 1 = 2 ^ a κ`, `γ κ = 2 ^ b κ`, and
-`P.m, a, b` are unary polynomial-time, `sisToIsisSolver` preserves uniform strict PPT over the
-infinite input domain `P.ISISInput` using independent fair-coin draws (`a κ` bits for `j`, one sign
-bit, and `b κ` magnitude bits), explicit binary decoding, and square-and-multiply modular inversion
-`powMod`. -/
+`P.q` is prime and binary polynomial-time, `P.m κ + 1 = 2 ^ a κ`, `γ κ = 2 ^ b κ`, and `P.m, b`
+are unary polynomial-time (with `a = Nat.log 2 (P.m + 1)` and `0 < γ` derived from `hm, hγ`),
+`sisToIsisSolver` preserves uniform strict PPT over the infinite input domain `P.ISISInput` using
+independent fair-coin draws (`a κ` bits for `j`, one sign bit, and `b κ` magnitude bits), explicit
+binary decoding, and square-and-multiply modular inversion `powMod`. -/
 theorem isPPT_sisToIsisSolver {P : SISParams} {γ a b : ℕ → ℕ}
-    (hprime : ∀ κ, Nat.Prime (P.q κ)) (hγ0 : ∀ κ, 0 < γ κ) (hγq : ∀ κ, γ κ < P.q κ)
+    (hprime : ∀ κ, Nat.Prime (P.q κ)) (hγq : ∀ κ, γ κ < P.q κ)
     (hm : ∀ κ, P.m κ + 1 = 2 ^ a κ) (hγ : ∀ κ, γ κ = 2 ^ b κ)
     (hq : ComputableInPolyTime P.q encUnary encNat)
     (hm_poly : ComputableInPolyTime P.m encUnary encUnary)
-    (ha : ComputableInPolyTime a encUnary encUnary)
     (hb : ComputableInPolyTime b encUnary encUnary)
     {B_sis : P.succCols.Solver} (hB : B_sis.IsPPT) :
     SISParams.ISISSolver.IsPPT (P := P)
       (fun κ => sisToIsisSolver (P.q κ) (P.n κ) (P.m κ) (γ κ)
-        (hprime κ) (hγ0 κ) (hγq κ) (B_sis κ)) := by
+        (hprime κ) (hγ κ ▸ Nat.two_pow_pos (b κ)) (hγq κ) (B_sis κ)) := by
+  have ha : ComputableInPolyTime a encUnary encUnary :=
+    (funext fun κ => by simp [hm κ, Nat.log_pow] : (fun κ => Nat.log 2 (P.m κ + 1)) = a) ▸
+      ComputableInPolyTime.unary_log_two.comp
+        (ComputableInPolyTime.unary_add' hm_poly (ComputableInPolyTime.const 1))
   have hsec : ComputableInPolyTime (fun x : P.ISISInput => x.secParam) P.encISISInput encUnary :=
     (ComputableInPolyTime.fst encUnary _).comp
       (ComputableInPolyTime.of_eq (f := SISParams.ISISInput.words) fun _ => rfl)
@@ -623,8 +631,7 @@ theorem isPPT_sisToIsisSolver {P : SISParams} {γ a b : ℕ → ℕ}
       (fun p : (P.ISISInput × List Bool) × Bool => b p.1.1.secParam) encJS encUnary
     ).uniformBitString.keep_input.bind (((hB.preprocess hbuild).keep_input).map hrem)))
   refine hprog.congr fun x => ?_
-  have : Nonempty {z : ℤ // z ∈ nonzeroInterval (γ x.secParam)} :=
-    (nonzeroInterval_nonempty (hγ0 x.secParam)).coe_sort
+  have : Nonempty _ := (nonzeroInterval_nonempty (hγ x.secParam ▸ Nat.two_pow_pos _)).coe_sort
   simp only [sisToIsisSolver, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_uniform,
     PMF.bind_map, PMF.map_bind, PMF.map_comp, encBitString_apply, Function.comp_def]
   relabel_uniform (bitStringFinEquiv (hm x.secParam))
@@ -877,13 +884,76 @@ private example :
       fun _ => by simp [B_sis, ProbComp.eval_pure]
   refine ⟨by norm_num, ?_,
     isPPT_sisToIsisSolver (P := P) (γ := fun _ => 1) (a := fun _ => 1) (b := fun _ => 0)
-      (fun _ => by dsimp [P]; decide) (fun _ => by decide) (fun _ => by dsimp [P]; decide)
+      (fun _ => by dsimp [P]; decide) (fun _ => by dsimp [P]; decide)
       (fun _ => rfl) (fun _ => rfl) (ComputableInPolyTime.const 5)
-      (ComputableInPolyTime.const 1) (ComputableInPolyTime.const 1)
-      (ComputableInPolyTime.const 0) hB⟩
+      (ComputableInPolyTime.const 1) (ComputableInPolyTime.const 0) hB⟩
   rw [hsis] at h2
   norm_num at h2
   exact h2
+
+/-- Non-constant, input-reading cross-parameter witness for `SISParams.ISISSolver.IsPPT` across
+growing dimensions `n κ = m κ = κ + 1`: reads both row `0` of `A` and the target vector `t`,
+distinguishes inputs varying in either `A` or `t` at `κ = 1`, and lifts via
+`isPPT_isisToSisSolver` to a growing-dimension `SISParams.Solver.IsPPT`. -/
+private example :
+    let P : SISParams :=
+      { n := fun κ => κ + 1, m := fun κ => κ + 1, q := fun _ => 5, β := fun _ => 4,
+        hq := fun _ => ⟨by decide⟩ }
+    let A_isis : P.ISISSolver := fun κ A t =>
+      pure fun i => (((A ⟨0, Nat.succ_pos κ⟩ i).val + (t i).val : ℕ) : ℤ)
+    A_isis.IsPPT ∧
+      SISParams.Solver.IsPPT (P := P.succCols) (fun κ => isisToSisSolver (A_isis κ)) ∧
+      (A_isis 1 (Matrix.of ![![1, 0], ![0, 0]]) ![1, 2]).eval ≠
+        (A_isis 1 (Matrix.of ![![2, 0], ![0, 0]]) ![1, 2]).eval ∧
+      (A_isis 1 (Matrix.of ![![0, 0], ![0, 0]]) ![1, 2]).eval ≠
+        (A_isis 1 (Matrix.of ![![0, 0], ![0, 0]]) ![3, 2]).eval := by
+  intro P A_isis
+  have hpair : ComputableInPolyTime
+      (fun x : P.ISISInput =>
+        (List.ofFn fun i => List.ofFn fun j => (x.matrix i j).val,
+          List.ofFn fun i => (x.target i).val))
+      P.encISISInput (encProd (encList (encList encNat)) (encList encNat)) :=
+    (ComputableInPolyTime.snd encUnary _).comp (ComputableInPolyTime.of_eq
+      (f := fun x : P.ISISInput => (x.secParam,
+        List.ofFn fun i => List.ofFn fun j => (x.matrix i j).val,
+        List.ofFn fun i => (x.target i).val)) fun _ => rfl)
+  have hrows := (ComputableInPolyTime.fst (encList (encList encNat)) (encList encNat)).comp hpair
+  have htvals := (ComputableInPolyTime.snd (encList (encList encNat)) (encList encNat)).comp hpair
+  have hcomp : ComputableInPolyTime
+      (fun x : P.ISISInput =>
+        ((List.ofFn fun i => List.ofFn fun j => (x.matrix i j).val).headD []).zip
+          (List.ofFn fun i => (x.target i).val) |>.map fun p => ((p.1 + p.2 : ℕ) : ℤ))
+      P.encISISInput (encList encIntBin) := by
+    realize_ppt
+  have hA : A_isis.IsPPT := hcomp.encoding_comp.isPPTOn.congr fun x => by
+    rcases x with ⟨κ, A, t⟩
+    simp only [A_isis, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map, SIS.encodeVec]
+    refine congrArg (fun l => PMF.pure (encList encIntBin l)) ?_
+    rw [List.ofFn_succ (f := fun i => List.ofFn fun j => (A i j).val), List.headD_cons]
+    refine List.ext_getElem (by simp) fun i hi _ => ?_
+    simp only [List.getElem_map, List.getElem_zip, List.getElem_ofFn]
+    rfl
+  refine ⟨hA, isPPT_isisToSisSolver (ComputableInPolyTime.const 5) hA, ?_, ?_⟩
+  · intro h
+    have h1 := congrArg (fun μ => μ (fun i =>
+      (((Matrix.of ![![(1 : ZMod 5), 0], ![0, 0]] ⟨0, Nat.succ_pos 1⟩ i).val +
+        (![(1 : ZMod 5), 2] i).val : ℕ) : ℤ))) h
+    simp only [A_isis, ProbComp.eval_pure, PMF.pure_apply, ↓reduceIte] at h1
+    split_ifs at h1 with heq
+    · have h0 := congrFun heq 0
+      revert h0
+      decide
+    · exact absurd h1 one_ne_zero
+  · intro h
+    have h1 := congrArg (fun μ => μ (fun i =>
+      (((Matrix.of ![![(0 : ZMod 5), 0], ![0, 0]] ⟨0, Nat.succ_pos 1⟩ i).val +
+        (![(1 : ZMod 5), 2] i).val : ℕ) : ℤ))) h
+    simp only [A_isis, ProbComp.eval_pure, PMF.pure_apply, ↓reduceIte] at h1
+    split_ifs at h1 with heq
+    · have h0 := congrFun heq 0
+      revert h0
+      decide
+    · exact absurd h1 one_ne_zero
 
 end SIS
 

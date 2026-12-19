@@ -270,11 +270,13 @@ theorem falcon_qrom_keyConditioned_unconditional_le
     (keyGenPK : PMF (Polynomial P)) (Good : Set (Polynomial P))
     (hgood : ∃ pk ∈ Good, pk ∈ keyGenPK.support)
     (A : Polynomial P → QuantumOracleAlg ι (Polynomial P) W)
-    (hinit : ∀ h, ‖(A h).init‖ ≤ 1) {q : ℕ} (hq : ∀ h, (A h).queries ≤ q)
+    (hinit : ∀ h, ‖(A h).init‖ ≤ 1) {q : ℕ}
+    (hq : ∀ h ∈ Good, h ∈ keyGenPK.support → (A h).queries ≤ q)
     (outX : Polynomial P → ι × Polynomial P × W → ι)
     (outSig : Polynomial P → ι × Polynomial P × W → IntegerPolynomial P)
     (ν : Polynomial P → PMF (Polynomial P)) {δ : ℝ≥0}
-    (hδ : ∀ h, CloseTo (ν h) (PMF.uniformOfFintype (Polynomial P)) δ) :
+    (hδ : ∀ h ∈ Good, h ∈ keyGenPK.support →
+      CloseTo (ν h) (PMF.uniformOfFintype (Polynomial P)) δ) :
     let simGame (h : Polynomial P) : Game :=
       trapdoorMRSimGame addStep (A h) (hinit h) (outX h) (outSig h)
         (fun _ c s₂ => verify P h c s₂) (ν h)
@@ -310,12 +312,21 @@ theorem falcon_qrom_keyConditioned_unconditional_le
             ((((2 * q + 1 : ℕ) : ℝ) ^ 2) *
               ((simGame h true).toReal + (δ : ℝ)) +
               4 * ((q + 1 : ℕ) : ℝ) * Real.sqrt (δ : ℝ)) :=
-          sum_le_sum fun h _ => mul_le_mul_of_nonneg_left (by
-            simpa only [Game.coe_succProbability, NNReal.coe_add, NNReal.coe_mul, NNReal.coe_pow,
-              NNReal.coe_natCast, NNReal.coe_ofNat, Real.coe_sqrt] using
-              NNReal.coe_le_coe.mpr (mrRealGame_le_trapdoorMRSimGame (A h) (hinit h) (hq h)
-                (outX h) (outSig h) (fun _ c s₂ => verify P h c s₂) (ν h) (hδ h)))
-            ENNReal.toReal_nonneg
+          sum_le_sum fun h _ => by
+            by_cases hh : h ∈ Good ∧ h ∈ keyGenPK.support
+            · exact mul_le_mul_of_nonneg_left (by
+                simpa only [Game.coe_succProbability, NNReal.coe_add, NNReal.coe_mul,
+                  NNReal.coe_pow, NNReal.coe_natCast, NNReal.coe_ofNat, Real.coe_sqrt] using
+                  NNReal.coe_le_coe.mpr (mrRealGame_le_trapdoorMRSimGame (A h) (hinit h)
+                    (hq h hh.1 hh.2) (outX h) (outSig h) (fun _ c s₂ => verify P h c s₂)
+                    (ν h) (hδ h hh.1 hh.2))) ENNReal.toReal_nonneg
+            · have hzero : (keyGenPK.filter Good hgood) h = 0 := by
+                rw [PMF.filter_apply]
+                by_cases hG : h ∈ Good
+                · have hS : keyGenPK h = 0 := by_contra fun hne => hh ⟨hG, hne⟩
+                  simp [Set.indicator_of_mem hG, hS]
+                · simp [Set.indicator_of_notMem hG]
+              simp only [hzero, ENNReal.toReal_zero, zero_mul, le_refl]
       _ = _ := by
           simp_rw [mul_add, Finset.sum_add_distrib, ← Finset.sum_mul,
             Cslib.Probability.PMF.sum_toReal, one_mul, Finset.mul_sum]
