@@ -477,7 +477,7 @@ theorem exists_common_zeros_exact_katz_valuation (F : Type u) [Field F] [Fintype
       ¬ q ^ (μ + 1) ∣ Set.ncard {x : Fin n → K | ∀ i : Fin r, eval x (P_K i) = 0} by
     obtain ⟨P_K, hdeg_K, h1, hdvd, hndvd⟩ := hK
     refine ⟨fun i => (P_K i).map e.symm.toRingHom,
-      fun i => (totalDegree_map_ringEquiv e.symm (P_K i)).le.trans (hdeg_K i), ?_⟩
+      fun i => (MvPolynomial.totalDegree_map_le _ _).trans (hdeg_K i), ?_⟩
     dsimp only
     rw [← common_zeros_congr_ringEquiv e.symm P_K, hcard]
     exact ⟨h1, hdvd, hndvd⟩

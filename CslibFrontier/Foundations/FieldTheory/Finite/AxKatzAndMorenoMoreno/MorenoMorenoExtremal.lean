@@ -15,6 +15,7 @@ public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Nat.Prime.Defs
 public import Mathlib.Data.Set.Card
 import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
+import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.Nat.DigitSum
 import CslibFrontier.Foundations.FieldTheory.Finite.AxKatzAndMorenoMoreno.Divisibility
 import CslibFrontier.Foundations.FieldTheory.Finite.AxKatzAndMorenoMoreno.Internal
@@ -416,7 +417,7 @@ theorem exists_norm_katz_beats_morenoMoreno (F : Type u) [Field F] [Fintype F]
   let P_K : MvPolynomial (Fin 3) K := MvPolynomial.rename (Fin.castAdd 1) N_2
   let P : MvPolynomial (Fin 3) F := P_K.map e.symm.toRingHom
   have hdeg_le2 : P.totalDegree ≤ 2 :=
-    (totalDegree_map_ringEquiv e.symm P_K).le.trans
+    (MvPolynomial.totalDegree_map_le _ _).trans
       ((MvPolynomial.totalDegree_rename_le _ _).trans hN2_deg)
   have hncard : Set.ncard {x : Fin 3 → F | eval x P = 0} = p ^ f := by
     have hcongr := common_zeros_congr_ringEquiv e.symm (fun _ : Fin 1 => P_K)

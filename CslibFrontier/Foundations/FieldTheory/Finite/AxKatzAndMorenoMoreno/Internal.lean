@@ -70,7 +70,6 @@ equivalence counting lemmas, and homogeneous finite-field norm forms strictly wi
 * `Cslib.FieldTheory.Finite.ncard_setOf_eq_one`,
   `Cslib.FieldTheory.Finite.ncard_setOf_congr_equiv`,
   `Cslib.FieldTheory.Finite.common_zeros_congr_ringEquiv`,
-  `Cslib.FieldTheory.Finite.totalDegree_map_ringEquiv`,
   `Cslib.FieldTheory.Finite.ncard_common_zeros_castAdd`,
   `Cslib.FieldTheory.Finite.card_zero_add_card_sub_one_mul_eq_pow`: finite-set counting and
   ring-isomorphism invariance lemmas.
@@ -501,14 +500,6 @@ theorem common_zeros_congr_ringEquiv {F K : Type*} [CommSemiring F] [CommSemirin
     (MvPolynomial.map_eval e.toRingHom x (P i)).symm
   change eval x (P i) = 0 ↔ eval (e ∘ x) ((P i).map e.toRingHom) = 0
   rw [hev, map_eq_zero_iff e e.injective]
-
-/-- Ring-isomorphism invariance of `MvPolynomial.totalDegree`. -/
-theorem totalDegree_map_ringEquiv {F K : Type*} [CommSemiring F] [CommSemiring K]
-    (e : F ≃+* K) {σ : Type*} (P : MvPolynomial σ F) :
-    (P.map e.toRingHom).totalDegree = P.totalDegree := by
-  classical
-  simp only [MvPolynomial.totalDegree,
-    MvPolynomial.support_map_of_injective (f := e.toRingHom) P e.injective]
 
 /-- Adjoining `k` dummy variables multiplies the common-zero count by `|K| ^ k`. -/
 theorem ncard_common_zeros_castAdd {K : Type*} [CommSemiring K] [Fintype K]
