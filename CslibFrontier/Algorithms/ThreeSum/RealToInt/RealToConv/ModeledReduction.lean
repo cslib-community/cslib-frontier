@@ -13,7 +13,6 @@ public import CslibFrontier.Algorithms.ThreeSum.RealToInt.RealToConv.ScaleSepara
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Data.Finset.Markov
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 

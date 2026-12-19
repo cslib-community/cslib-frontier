@@ -11,7 +11,6 @@ public import CslibFrontier.Algorithms.Lean.Query.ThreeSum.LinearDecisionTree.Co
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Symmetric-to-Canonical Real Convolution 3SUM Bridges
