@@ -45,8 +45,8 @@ assert_not_exists Complex
 
 namespace Cslib.Combinatorics.Additive
 
-open Finset ZeroSumCore
-open scoped BigOperators Pointwise ZeroSumCore
+open Finset ZeroSumCore Cslib.ForMathlib.Fin
+open scoped BigOperators Pointwise Cslib.ForMathlib.Fin
 
 universe u
 
@@ -234,7 +234,7 @@ private theorem exists_subset_of_mem_choiceSums {α : Type*} [DecidableEq α] {p
         ⟨T', List.mem_cons_of_mem _ hT'L, hiT'⟩,
       by rw [sum_insert haNotI, hIsum, hvy]⟩
 
-private theorem exists_choice_list_prime_ge_five {p : ℕ} (hp : p.Prime) (hp5 : 5 ≤ p)
+private theorem exists_choice_list_prime_ge_five {p : ℕ} (hp5 : 5 ≤ p)
     {α : Type*} (S : Finset α) (hS : #S = 2 * p - 2) (s : α → ZMod p)
     (hmult_le : ∀ v : ZMod p, #(S.filter fun i => s i = v) ≤ p - 1)
     (himg3 : 3 ≤ #(S.image s)) :
@@ -242,10 +242,8 @@ private theorem exists_choice_list_prime_ge_five {p : ℕ} (hp : p.Prime) (hp5 :
       (∀ T ∈ L, T ⊆ S ∧ T.Nonempty) ∧
       p ≤ 1 + (L.map fun T => #(T.image s) - 1).sum := by
   classical
-  have : Fact p.Prime := ⟨hp⟩
   let Big := (S.image s).filter fun v => p - 2 ≤ #(S.filter fun i => s i = v)
-  have hBig_le : #Big ≤ 2 := by
-    by_contra hgt
+  have hBig_le : #Big ≤ 2 := by_contra fun hgt => by
     have hge : #Big * (p - 2) ≤ ∑ v ∈ Big, #(S.filter fun i => s i = v) := by
       rw [← smul_eq_mul, ← sum_const]
       exact sum_le_sum fun v hv => (mem_filter.mp hv).2
@@ -266,35 +264,23 @@ private theorem exists_choice_list_prime_ge_five {p : ℕ} (hp : p.Prime) (hp5 :
   have hS₁card : #S₁ = 2 * p - 5 := by
     dsimp only [S₁]
     finset_card
-  have hdrop : ∀ v : ZMod p, p - 2 ≤ #(S.filter fun i => s i = v) →
-      #(S₁.filter fun i => s i = v) + 1 ≤ #(S.filter fun i => s i = v) := fun v hv => by
-    obtain ⟨y, hy⟩ := card_pos.mp (by omega : 0 < #(S.filter fun i => s i = v))
-    obtain ⟨x₀, hx₀T₀, hsx₀⟩ := hT₀mem v <| mem_union_left W <|
-      mem_filter.mpr ⟨mem_image.mpr ⟨y, (mem_filter.mp hy).1, (mem_filter.mp hy).2⟩, hv⟩
-    exact hsx₀ ▸ card_fiber_drop_of_notMem sdiff_subset s (hT₀sub hx₀T₀)
-      fun hm => (mem_sdiff.mp hm).2 hx₀T₀
   have hS₁mult_le : ∀ v : ZMod p, #(S₁.filter fun i => s i = v) ≤ p - 2 := fun v => by
     by_cases hv : p - 2 ≤ #(S.filter fun i => s i = v)
-    · have := hdrop v hv
+    · obtain ⟨y, hy⟩ := card_pos.mp (by omega : 0 < #(S.filter fun i => s i = v))
+      obtain ⟨x₀, hx₀T₀, hsx₀⟩ := hT₀mem v <| mem_union_left W <|
+        mem_filter.mpr ⟨mem_image.mpr ⟨y, (mem_filter.mp hy).1, (mem_filter.mp hy).2⟩, hv⟩
+      have hdrop : #(S₁.filter fun i => s i = v) + 1 ≤ #(S.filter fun i => s i = v) :=
+        hsx₀ ▸ card_fiber_drop_of_notMem sdiff_subset s (hT₀sub hx₀T₀)
+          fun hm => (mem_sdiff.mp hm).2 hx₀T₀
       have := hmult_le v
       omega
     · exact (card_le_card (filter_subset_filter _ sdiff_subset)).trans (by omega)
   have huniq : ∀ {v₁ v₂ : ZMod p}, #(S₁.filter fun i => s i = v₁) = p - 2 →
-      #(S₁.filter fun i => s i = v₂) = p - 2 → v₁ = v₂ := fun {v₁ v₂} h1 h2 => by
-    by_contra hne
-    have hEq : ∀ v, #(S₁.filter fun i => s i = v) = p - 2 → #(S.filter fun i => s i = v) = p - 1 :=
-      fun v hv => by
-        have hle : #(S₁.filter fun i => s i = v) ≤ #(S.filter fun i => s i = v) :=
-          card_le_card (filter_subset_filter _ sdiff_subset)
-        have := hdrop v (by omega)
-        have := hmult_le v
-        omega
-    have hcov := cover_of_two_fibers (by omega) hS (Ne.isUnit (sub_ne_zero.mpr (Ne.symm hne)))
-      (hEq v₁ h1) (hEq v₂ h2)
-    have := (card_le_card (image_subset_iff.mpr fun x hx => by
-      simp only [mem_insert, mem_singleton]
-      exact hcov x hx)).trans card_le_two
-    omega
+      #(S₁.filter fun i => s i = v₂) = p - 2 → v₁ = v₂ := fun {v₁ v₂} h1 h2 =>
+    by_contra fun hne => by
+      have h2f := sum_card_fibers_le S₁ s {v₁, v₂}
+      rw [sum_pair hne] at h2f
+      omega
   obtain ⟨w, hwS₁, hwmax⟩ :=
     S₁.exists_max_image (fun i => #(S₁.filter fun j => s j = s i)) (card_pos.mp (by omega))
   let S₂ := S₁.erase w
@@ -308,9 +294,8 @@ private theorem exists_choice_list_prime_ge_five {p : ℕ} (hp : p.Prime) (hp5 :
     · have hle_S₁ := hS₁mult_le v
       have hne_max : #(S₁.filter fun i => s i = v) ≠ p - 2 := fun hEq => by
         obtain ⟨x, hx⟩ := card_pos.mp (by omega : 0 < #(S₁.filter fun i => s i = v))
-        have hwx := hwmax x (mem_filter.mp hx).1
-        rw [(mem_filter.mp hx).2, hEq] at hwx
-        exact hvw (huniq hEq (le_antisymm (hS₁mult_le (s w)) hwx))
+        have hwx := (mem_filter.mp hx).2 ▸ hwmax x (mem_filter.mp hx).1
+        exact hvw (huniq hEq (le_antisymm (hS₁mult_le (s w)) (hEq ▸ hwx)))
       exact (card_le_card (filter_subset_filter _ (erase_subset w S₁))).trans (by omega)
   have hS₂card : #(S₁.erase w) = 2 * (p - 3) := by finset_card
   obtain ⟨L', hL'len, hL'disj, hL'⟩ :=
@@ -322,8 +307,7 @@ private theorem exists_choice_list_prime_ge_five {p : ℕ} (hp : p.Prime) (hp5 :
       disjoint_sdiff.mono_right ((hL' T hT).1.trans (erase_subset w S₁)), hL'disj⟩,
     fun T hT => (List.mem_cons.mp hT).elim (fun h => h ▸ ⟨hT₀sub, card_pos.mp (by omega)⟩) fun h =>
       ⟨((hL' T h).1.trans (erase_subset w S₁)).trans sdiff_subset,
-        (card_pos.mp ((hL' T h).2 ▸ Nat.zero_lt_two)).of_image⟩,
-    by
+        (card_pos.mp ((hL' T h).2 ▸ Nat.zero_lt_two)).of_image⟩, by
       rw [List.map_cons, List.sum_cons, hT₀img, hVcard,
         List.map_congr_left (g := fun _ => 1) fun T hT => by rw [(hL' T hT).2],
         List.map_const', List.sum_replicate, smul_eq_mul, mul_one, hL'len]
@@ -375,7 +359,7 @@ private theorem inverse_egz_finset_prime {p : ℕ} (hp : p.Prime) {α : Type*}
               hVcard]
             omega⟩
       · have hne4 : p ≠ 4 := fun h => absurd (h ▸ hp) (by decide)
-        exact exists_choice_list_prime_ge_five hp (by omega) S hS s hmult_le himg3
+        exact exists_choice_list_prime_ge_five (by omega) S hS s hmult_le himg3
     obtain ⟨L, hLlen, hLdisj, hLsub, hLsum⟩ := hpair_list
     have hcard_ge := card_choiceSums_ge hp s L fun T hT => (hLsub T hT).2
     have hcard_eq : #(choiceSums s L) = Fintype.card (ZMod p) := by
@@ -724,10 +708,10 @@ private theorem MulEGZCtx.block_mono {I : Finset α} (hI : I ∈ C.𝒜) :
       · push Not at hex0 hex1
         exact C.block_no_third_val hI hz hnot.1 hnot.2 hex0 hex1
   let I₁ := I.filter fun i => C.π (C.s' i) = 1
-  have hsum1 : ∑ i ∈ I, C.π (C.s' i) = (#I₁ : ZMod p) :=
-    sum_eq_card_filter_of_ite I (C.π ∘ C.s') (fun i => C.π (C.s' i) = 1) fun i hi =>
-      (hall01 i hi).elim (fun h0 => by simp only [Function.comp_apply, h0, zero_ne_one, ↓reduceIte])
-        (fun h1 => by simp only [Function.comp_apply, h1, ↓reduceIte])
+  have hsum1 : ∑ i ∈ I, C.π (C.s' i) = (#I₁ : ZMod p) := by
+    rw [sum_congr rfl fun i hi => show C.π (C.s' i) = if C.π (C.s' i) = 1 then 1 else 0 from
+      (hall01 i hi).elim (fun h0 => by simp only [h0, zero_ne_one, ↓reduceIte])
+        (fun h1 => by simp only [h1, ↓reduceIte]), sum_boole]
   have hI₁dvd : p ∣ #I₁ := (ZMod.natCast_eq_zero_iff #I₁ p).mp (hsum1.symm.trans (C.h𝒜 I hI).2.2)
   have hI₁le : #I₁ ≤ p := (card_le_card (filter_subset _ _)).trans_eq (C.h𝒜 I hI).2.1
   rcases eq_zero_or_eq_of_dvd_of_lt hI₁dvd (by omega) with h0 | hp_eq
@@ -1087,7 +1071,7 @@ theorem inverse_davenport_zmod_iff {n : ℕ} (hn : 2 ≤ n) (s : Fin (n - 1) →
   have : Nontrivial (ZMod n) := ZMod.nontrivial_iff.mpr (by omega)
   constructor
   · intro hno
-    let t : Fin (2 * n - 2) → ZMod n := zeroPad (n - 1) (2 * n - 2) s
+    let t : Fin (2 * n - 2) → ZMod n := zeroPad (2 * n - 2) s
     have hpad_card : #(univ.filter fun i : Fin (2 * n - 2) => n - 1 ≤ i.val) = n - 1 := by
       rw [Cslib.ForMathlib.Fin.card_filter_le_val]
       omega

@@ -51,7 +51,7 @@ public section
 
 namespace Cslib.Combinatorics.Additive
 
-open Finset ZeroSumCore
+open Finset ZeroSumCore Cslib.ForMathlib.Fin
 open scoped BigOperators
 
 universe u
@@ -289,12 +289,12 @@ private theorem card_zeroSumIn_eq {G : Type*} [AddCommMonoid G] [DecidableEq G]
       exact (e.symm j).property
   rw [heq, card_image_of_injective _ (map_injective emb)]
 
-/-- Splitting `zeroSumSubsetsOfCard k` of `zeroPad r (r + 1) s₀` by membership of the last index. -/
+/-- Splitting `zeroSumSubsetsOfCard k` of `zeroPad (r + 1) s₀` by membership of the last index. -/
 private theorem card_zeroSumSubsetsOfCard_zeroPad_succ {G : Type*} [AddCommMonoid G]
     [DecidableEq G] {r k : ℕ} (hk : 1 ≤ k) (s₀ : Fin r → G) :
-    #(zeroSumSubsetsOfCard k (zeroPad r (r + 1) s₀)) =
+    #(zeroSumSubsetsOfCard k (zeroPad (r + 1) s₀)) =
       #(zeroSumSubsetsOfCard k s₀) + #(zeroSumSubsetsOfCard (k - 1) s₀) := by
-  let s' := zeroPad r (r + 1) s₀
+  let s' := zeroPad (r + 1) s₀
   let lastIdx : Fin (r + 1) := ⟨r, Nat.lt_succ_self r⟩
   let emb : Fin r ↪ Fin (r + 1) := Fin.castSuccEmb
   have hs'last : s' lastIdx = 0 := by simp [s', lastIdx]
@@ -378,9 +378,9 @@ private theorem chevalley_congruence_3p_sub_three {p m : ℕ} [Fact p.Prime] (hp
   let e : W ≃ Fin r := Fintype.equivFinOfCardEq (by rw [Fintype.card_coe, hW])
   let s₀ : Fin r → ZMod p × ZMod p := fun j => s (e.symm j).val
   have hcw := chevalley_congruence_3p_sub hp (r := r + 1) (by omega) (by omega)
-    (zeroPad r (r + 1) s₀) univ (by simp only [card_univ, Fintype.card_fin])
-  change (1 : ZMod p) - (#(zeroSumSubsetsOfCard p (zeroPad r (r + 1) s₀)) : ZMod p) +
-    (#(zeroSumSubsetsOfCard (2 * p) (zeroPad r (r + 1) s₀)) : ZMod p) = 0 at hcw
+    (zeroPad (r + 1) s₀) univ (by simp only [card_univ, Fintype.card_fin])
+  change (1 : ZMod p) - (#(zeroSumSubsetsOfCard p (zeroPad (r + 1) s₀)) : ZMod p) +
+    (#(zeroSumSubsetsOfCard (2 * p) (zeroPad (r + 1) s₀)) : ZMod p) = 0 at hcw
   rw [card_zeroSumSubsetsOfCard_zeroPad_succ (by omega : 1 ≤ p) s₀,
     card_zeroSumSubsetsOfCard_zeroPad_succ (by omega : 1 ≤ 2 * p) s₀,
     ← card_zeroSumIn_eq s W e p, ← card_zeroSumIn_eq s W e (p - 1),
@@ -725,17 +725,21 @@ private theorem sum_kemnitzWitness_ne_zero {m n : ℕ} (hm : 1 ≤ m) (hn : 2 �
     rw [filter_true, hI, hlo, hhi] at h
     omega
   intro hsum
-  rw [Prod.ext_iff, Prod.fst_sum, Prod.snd_sum, Prod.fst_zero, Prod.snd_zero,
-    sum_eq_card_filter_of_ite I (fun i => (kemnitzWitness m n i).1) (fun i => 2 * n - 2 ≤ i.val)
-      (fun i _ => by
+  have hfst : ∑ i ∈ I, (kemnitzWitness m n i).1 =
+      (#(I.filter fun i => 2 * n - 2 ≤ i.val) : ZMod m) := by
+    rw [sum_congr rfl fun i _ =>
+      show (kemnitzWitness m n i).1 = if 2 * n - 2 ≤ i.val then 1 else 0 by
         simp only [kemnitzWitness]
-        split_ifs <;> first | rfl | omega),
-    hhi,
-    sum_eq_card_filter_of_ite I (fun i => (kemnitzWitness m n i).2)
-      (fun i => (n - 1 ≤ i.val ∧ i.val < 2 * n - 2) ∨ 2 * n - 2 + (m - 1) ≤ i.val)
-      (fun i _ => by
+        split_ifs <;> first | rfl | omega, sum_boole]
+  have hsnd : ∑ i ∈ I, (kemnitzWitness m n i).2 =
+      (#(I.filter fun i => (n - 1 ≤ i.val ∧ i.val < 2 * n - 2) ∨
+        2 * n - 2 + (m - 1) ≤ i.val) : ZMod n) := by
+    rw [sum_congr rfl fun i _ =>
+      show (kemnitzWitness m n i).2 =
+          if (n - 1 ≤ i.val ∧ i.val < 2 * n - 2) ∨ 2 * n - 2 + (m - 1) ≤ i.val then 1 else 0 by
         simp only [kemnitzWitness]
-        split_ifs <;> first | rfl | omega),
+        split_ifs <;> first | rfl | omega, sum_boole]
+  rw [Prod.ext_iff, Prod.fst_sum, Prod.snd_sum, Prod.fst_zero, Prod.snd_zero, hfst, hhi, hsnd,
     hsplit (fun _ => Iff.rfl) (fun _ _ _ => by omega),
     ZMod.natCast_eq_zero_iff, ZMod.natCast_eq_zero_iff] at hsum
   change m ∣ #I₁₀ + #I₁₁ ∧ n ∣ #I₀₁ + #I₁₁ at hsum
@@ -763,7 +767,7 @@ theorem exists_no_kemnitz_zero_sum {n : ℕ} (hn : 2 ≤ n) :
 most `n` (paired with the matching `3 * n - 3` lower bound `exists_no_short_zero_sum_zmod_prod`). -/
 theorem short_zero_sum_zmod_prod {n : ℕ} (hn : 1 ≤ n) (s : Fin (3 * n - 2) → ZMod n × ZMod n) :
     ∃ I : Finset (Fin (3 * n - 2)), I.Nonempty ∧ #I ≤ n ∧ ∑ i ∈ I, s i = 0 := by
-  obtain ⟨J, hJcard, hJsum⟩ := reiher_kemnitz hn (zeroPad (3 * n - 2) (4 * n - 3) s)
+  obtain ⟨J, hJcard, hJsum⟩ := reiher_kemnitz hn (zeroPad (4 * n - 3) s)
   obtain ⟨I, hIne, hIle, hIsum⟩ :=
     exists_subset_of_zeroPad (m := 3 * n - 2) (N := 4 * n - 3) (by omega) s J (by omega)
   exact ⟨I, hIne, hIle.trans_eq hJcard, hIsum.trans hJsum⟩

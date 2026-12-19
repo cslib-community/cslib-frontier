@@ -386,16 +386,15 @@ theorem olson_pGroup_davenport_sharp {p r : ℕ} [Fact p.Prime] (e : Fin r → �
       exact mem_image.mpr ⟨b, mem_univ b, by rw [← hy, eqv.apply_symm_apply]⟩
     exact (card_le_card hsub).trans (card_image_le.trans_eq (by rw [card_univ, Fintype.card_fin]))
   have hcoord : (∑ j ∈ I, s j) i₀ = (#I₀ : ZMod (p ^ e i₀)) := by
-    rw [Finset.sum_apply]
-    refine sum_eq_card_filter_of_ite I (fun j => s j i₀)
-      (fun j => (eqv.symm j).1 = i₀) fun j _ => ?_
-    change (Pi.single (eqv.symm j).1 (1 : ZMod (p ^ e (eqv.symm j).1)) :
-      ∀ k : Fin r, ZMod (p ^ e k)) i₀ = _
-    rcases eqv.symm j with ⟨a, _⟩
-    by_cases ha : a = i₀
-    · subst ha
-      simp only [↓reduceIte, Pi.single_eq_same]
-    · simp only [ha, ↓reduceIte, Pi.single_eq_of_ne (Ne.symm ha)]
+    rw [Finset.sum_apply, sum_congr rfl fun j _ =>
+      show s j i₀ = if (eqv.symm j).1 = i₀ then 1 else 0 by
+        change (Pi.single (eqv.symm j).1 (1 : ZMod (p ^ e (eqv.symm j).1)) :
+          ∀ k : Fin r, ZMod (p ^ e k)) i₀ = _
+        rcases eqv.symm j with ⟨a, _⟩
+        by_cases ha : a = i₀
+        · subst ha
+          simp only [↓reduceIte, Pi.single_eq_same]
+        · simp only [ha, ↓reduceIte, Pi.single_eq_of_ne (Ne.symm ha)], sum_boole]
   have hzero : (#I₀ : ZMod (p ^ e i₀)) = 0 := by rw [← hcoord, hsum, Pi.zero_apply]
   have hpow_pos : 1 ≤ p ^ e i₀ := Nat.one_le_pow (e i₀) p hp.pos
   have := Nat.eq_zero_of_dvd_of_lt ((ZMod.natCast_eq_zero_iff #I₀ _).mp hzero) (by omega)
@@ -567,14 +566,14 @@ theorem olson_rankTwo_davenport_sharp {m n : ℕ} (hm : 1 ≤ m) (hn : 1 ≤ n) 
       simp only [I₂, mem_filter, not_lt]] at h
   have hIpos : 1 ≤ #I := card_pos.mpr hIne
   rw [Prod.ext_iff, Prod.fst_sum, Prod.snd_sum, Prod.fst_zero, Prod.snd_zero] at hsum
-  have hfst : ∑ i ∈ I, (s i).1 = (#I₁ : ZMod m) :=
-    sum_eq_card_filter_of_ite I (fun i => (s i).1) (fun i => i.val < m - 1) fun i _ => by
+  have hfst : ∑ i ∈ I, (s i).1 = (#I₁ : ZMod m) := by
+    rw [sum_congr rfl fun i _ => show (s i).1 = if i.val < m - 1 then 1 else 0 by
       simp only [s]
-      split_ifs <;> rfl
-  have hsnd : ∑ i ∈ I, (s i).2 = (#I₂ : ZMod n) :=
-    sum_eq_card_filter_of_ite I (fun i => (s i).2) (fun i => m - 1 ≤ i.val) fun i _ => by
+      split_ifs <;> rfl, sum_boole]
+  have hsnd : ∑ i ∈ I, (s i).2 = (#I₂ : ZMod n) := by
+    rw [sum_congr rfl fun i _ => show (s i).2 = if m - 1 ≤ i.val then 1 else 0 by
       simp only [s]
-      split_ifs <;> first | rfl | omega
+      split_ifs <;> first | rfl | omega, sum_boole]
   rw [hfst, hsnd, ZMod.natCast_eq_zero_iff, ZMod.natCast_eq_zero_iff] at hsum
   have := Nat.eq_zero_of_dvd_of_lt hsum.1 (by omega)
   have := Nat.eq_zero_of_dvd_of_lt hsum.2 (by omega)

@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Data.Fin.ZeroPad
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Data.Finset.Union
@@ -24,7 +25,8 @@ import Mathlib.Algebra.BigOperators.Ring.Finset
 Internal Layer-A helpers shared across `InverseEGZ`, `ReiherKemnitz`, and `OlsonDavenport`:
 disjoint block extraction (`extract_disjoint_blocks`, `card_biUnion_const`), multiplicative `ZMod`
 and `ZMod × ZMod` block lifting (`zmod_mul_sum_biUnion_eq_zero`, `zmod_prod_sum_biUnion_eq_zero`),
-`Fin N` subsequence transfer (`lift_fin_subsequence`), and zero-padding (`zeroPad`).
+`Fin N` subsequence transfer (`lift_fin_subsequence`), and subset restriction over
+`Cslib.ForMathlib.Fin.zeroPad` (`exists_subset_of_zeroPad`).
 -/
 
 assert_not_exists Real
@@ -34,7 +36,7 @@ public section
 
 namespace Cslib.Combinatorics.Additive.ZeroSumCore
 
-open Finset
+open Finset Cslib.ForMathlib.Fin
 open scoped BigOperators
 
 /-- A nonempty finset disjoint from every member of `𝒜` does not belong to `𝒜`. -/
@@ -165,13 +167,6 @@ theorem eq_zero_or_eq_of_dvd_of_lt {m x : ℕ} (hdvd : m ∣ x) (hlt : x < 2 * m
   · have : 2 * m ≤ m * (q + 1 + 1) := mul_comm 2 m ▸ Nat.mul_le_mul_left m (by omega)
     omega
 
-/-- Sum of a `{0, 1}`-valued indicator over `I` equals `#(I.filter P)` cast into `R`. -/
-theorem sum_eq_card_filter_of_ite {α R : Type*} [Semiring R]
-    (I : Finset α) (g : α → R) (P : α → Prop) [DecidablePred P]
-    (hg : ∀ i ∈ I, g i = if P i then 1 else 0) :
-    ∑ i ∈ I, g i = (#(I.filter P) : R) := by
-  rw [sum_congr rfl hg, sum_ite, sum_const_zero, add_zero, sum_const, nsmul_eq_mul, mul_one]
-
 /-- Transfer a `Fin N`-indexed subsequence property `P #J (∑ j ∈ J, t j)` back to any `Finset` of
 cardinality at least `N`. -/
 theorem lift_fin_subsequence {α G : Type*} [AddCommMonoid G] {N : ℕ}
@@ -188,27 +183,11 @@ theorem lift_fin_subsequence {α G : Type*} [AddCommMonoid G] {N : ℕ}
     image_subset_iff.mpr fun j _ => hTsub (e.symm j).property, ?_⟩
   rwa [card_image_of_injective _ hinj, sum_image fun _ _ _ _ h => hinj h]
 
-/-- Zero-padded extension of `s : Fin m → G` to `Fin N`. -/
-@[expose] def zeroPad {G : Type*} [Zero G] (m N : ℕ) (s : Fin m → G) : Fin N → G :=
-  fun i => if h : i.val < m then s ⟨i.val, h⟩ else 0
-
-/-- Evaluating `zeroPad` on an index below `m` recovers the original entry. -/
-@[simp, scoped grind =]
-theorem zeroPad_of_lt {G : Type*} [Zero G] {m N : ℕ} (s : Fin m → G) {i : Fin N}
-    (h : i.val < m) : zeroPad m N s i = s ⟨i.val, h⟩ := by
-  simp only [zeroPad, h, ↓reduceDIte]
-
-/-- Evaluating `zeroPad` on an index at or above `m` gives `0`. -/
-@[simp, scoped grind =]
-theorem zeroPad_of_not_lt {G : Type*} [Zero G] {m N : ℕ} (s : Fin m → G) {i : Fin N}
-    (h : ¬ i.val < m) : zeroPad m N s i = 0 := by
-  simp only [zeroPad, h, ↓reduceDIte]
-
 /-- Restricting any `J ⊆ Fin N` of size `> N - m` to `{i < m}` gives a nonempty subset of `Fin m`
 with the same sequence sum under `zeroPad`. -/
 theorem exists_subset_of_zeroPad {G : Type*} [AddCommMonoid G] {m N : ℕ} (hmN : m ≤ N)
     (s : Fin m → G) (J : Finset (Fin N)) (hJ : N - m < #J) :
-    ∃ I : Finset (Fin m), I.Nonempty ∧ #I ≤ #J ∧ ∑ i ∈ I, s i = ∑ j ∈ J, zeroPad m N s j := by
+    ∃ I : Finset (Fin m), I.Nonempty ∧ #I ≤ #J ∧ ∑ i ∈ I, s i = ∑ j ∈ J, zeroPad N s j := by
   let emb : Fin m ↪ Fin N := Fin.castLEEmb hmN
   let I : Finset (Fin m) := J.preimage emb emb.injective.injOn
   have hmap : I.map emb = J.filter fun j => j.val < m := by

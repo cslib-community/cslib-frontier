@@ -7,6 +7,7 @@ Authors: Edward Lockhart
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Data.Fin.ZeroPad
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Complex.Circle
 
@@ -34,8 +35,6 @@ theorem complexRootPowTwo_pow_eq_neg_one (k : ℕ) :
     exact mul_div_cancel₀ _ hne
   rw [hmul, Complex.exp_pi_mul_I]
 
-/-- Zero-extend a finite vector `v : Fin n → α` to length `N`. -/
-@[expose] def zeroPad {α : Type*} [Zero α] {n : ℕ} (N : ℕ) (v : Fin n → α) (i : Fin N) : α :=
-  if h : i.val < n then v ⟨i.val, h⟩ else 0
+export Cslib.ForMathlib.Fin (zeroPad)
 
 end Cslib.Query
