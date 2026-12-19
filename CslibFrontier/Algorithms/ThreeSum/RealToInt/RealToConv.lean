@@ -12,6 +12,7 @@ public import CslibFrontier.Algorithms.ThreeSum.RealToInt.FreimanCompression
 public import CslibFrontier.Algorithms.ThreeSum.RealToInt.LinearHash
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.Fintype.Pi
+import CslibFrontier.Foundations.Data.Finset.Markov
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Linarith
@@ -60,6 +61,8 @@ real-RAM or Word-RAM machine step count is asserted here.
   `Cslib.Algorithms.ThreeSum.RealToInt.HasSymmRealConv`: symmetric `[-M, M]` convolution 3SUM.
 * `Cslib.Algorithms.ThreeSum.RealToInt.symmThreeConvToOneArray`: explicit reduction to
   `Cslib.Query.ThreeSum.HasRealConvolution` of length `16 * M + 4`.
+* `Cslib.Algorithms.ThreeSum.RealToInt.oneArrayToSymmConv`: explicit reverse reduction from
+  canonical length-`N` `HasRealConvolution` to `HasSymmRealConv (3 * N + 2)`.
 * `Cslib.Algorithms.ThreeSum.RealToInt.RealModeling`: `(g, s, c)`-modeling (Definition 4.2).
 * `Cslib.Algorithms.ThreeSum.RealToInt.greedyStarts`,
   `Cslib.Algorithms.ThreeSum.RealToInt.ModeledDecomp`: Lemma 4.3 scale separation.
@@ -70,8 +73,9 @@ real-RAM or Word-RAM machine step count is asserted here.
 ## Main results
 
 * `Cslib.Algorithms.ThreeSum.RealToInt.hasThreeArrayConvolution_iff_hasRealConvolution`,
-  `Cslib.Algorithms.ThreeSum.RealToInt.hasSymmThreeRealConv_iff_hasRealConvolution`: exact
-  equivalences with canonical `Cslib.Query.ThreeSum.HasRealConvolution`.
+  `Cslib.Algorithms.ThreeSum.RealToInt.hasSymmThreeRealConv_iff_hasRealConvolution`,
+  `Cslib.Algorithms.ThreeSum.RealToInt.hasRealConvolution_iff_hasSymmRealConv`: bidirectional
+  exact equivalences with canonical `Cslib.Query.ThreeSum.HasRealConvolution`.
 * `Cslib.Algorithms.ThreeSum.RealToInt.card_greedyStarts_mul_le`: `|S| * t ≤ 5 * |E|`.
 * `Cslib.Algorithms.ThreeSum.RealToInt.exists_minWidth_window`: minimum-width `s`-element window.
 * `Cslib.Algorithms.ThreeSum.RealToInt.exists_modeled_decomp`: Lemma 4.3 scale separation.
@@ -145,26 +149,20 @@ private theorem markov_joint_hit_and_bound {Ω : Type*} [Fintype Ω]
   set Overflow := Finset.univ.filter fun ω : Ω => 2 * C0 * B < val ω * t
   set Both := Finset.univ.filter fun ω : Ω => P ω ∧ val ω * t ≤ 2 * C0 * B
   have hover : (2 * C0 * B) * #Overflow ≤ B * Fintype.card Ω := by
-    calc (2 * C0 * B) * #Overflow = ∑ _ω ∈ Overflow, (2 * C0 * B) := by
-          simp only [Finset.sum_const, smul_eq_mul, mul_comm]
-      _ ≤ ∑ ω ∈ Overflow, val ω * t :=
-          Finset.sum_le_sum fun ω hω => Nat.le_of_lt (mem_filter.mp hω).2
-      _ ≤ ∑ ω : Ω, val ω * t := Finset.sum_le_sum_of_subset (subset_univ _)
-      _ = t * ∑ ω : Ω, val ω := by
-          rw [Finset.mul_sum]; exact Finset.sum_congr rfl fun _ _ => mul_comm _ _
-      _ ≤ B * Fintype.card Ω := hexp
+    have hm := Finset.mul_card_filter_le_sum (Finset.univ : Finset Ω)
+      (fun ω => 2 * C0 * B < val ω * t) (fun ω => val ω * t) (fun _ _ h => Nat.le_of_lt h)
+    have hsum : ∑ ω : Ω, val ω * t = t * ∑ ω : Ω, val ω := by
+      rw [Finset.mul_sum]; exact Finset.sum_congr rfl fun _ _ => mul_comm _ _
+    exact hm.trans (hsum.symm ▸ hexp)
   have hover2 : 2 * C0 * #Overflow ≤ Fintype.card Ω := by
-    have hrew : (2 * C0 * B) * #Overflow = B * (2 * C0 * #Overflow) := by ring
-    rw [hrew] at hover
-    exact Nat.le_of_mul_le_mul_left hover hB
+    have hrew : B * (2 * C0 * #Overflow) = (2 * C0 * B) * #Overflow := by ring
+    exact Nat.le_of_mul_le_mul_left (hrew ▸ hover) hB
   have hsub : Hit ⊆ Both ∪ Overflow := fun ω hω => by
     by_cases hle : val ω * t ≤ 2 * C0 * B
     · exact mem_union_left _ (mem_filter.mpr ⟨mem_univ _, (mem_filter.mp hω).2, hle⟩)
     · exact mem_union_right _ (mem_filter.mpr ⟨mem_univ _, Nat.lt_of_not_ge hle⟩)
   have hcard_le : #Hit ≤ #Both + #Overflow := (card_le_card hsub).trans (card_union_le _ _)
-  have h1 : 2 * Fintype.card Ω ≤ 2 * C0 * #Hit := by nlinarith
-  have h2 : 2 * C0 * #Hit ≤ 2 * C0 * #Both + 2 * C0 * #Overflow := by nlinarith
-  linarith
+  nlinarith
 
 /-! ### Finite-set Real 3SUM and symmetric-to-canonical convolution bridges -/
 
@@ -504,6 +502,86 @@ canonical one-array `Cslib.Query.ThreeSum.HasRealConvolution`. -/
 theorem hasSymmRealConv_iff_hasRealConvolution (M : ℕ) (v : ℤ → Option ℝ) :
     HasSymmRealConv M v ↔ HasRealConvolution (symmThreeConvToOneArray M v v v) :=
   hasSymmThreeRealConv_iff_hasRealConvolution M v v v
+
+/-- Explicit reduction from canonical length-`N` one-array `HasRealConvolution` to symmetric
+one-sequence `HasSymmRealConv (3 * N + 2)`: encodes `i ∈ [0, N)` at positive index `i + (N + 1)`
+with value `x i + 10 * S`, and `k ∈ [0, N)` at negative index `-(k + 2 * (N + 1))` with value
+`-x k - 20 * S`, where `S = (∑ i, |x i|) + 1`. -/
+@[expose] def oneArrayToSymmConv {N : ℕ} (x : Fin N → ℝ) (idx : ℤ) : Option ℝ :=
+  let S : ℝ := (∑ i : Fin N, |x i|) + 1
+  if h1 : (N + 1 : ℤ) ≤ idx ∧ idx < 2 * N + 1 then
+    some (x ⟨(idx - (N + 1)).toNat, by omega⟩ + 10 * S)
+  else if h2 : -(3 * (N : ℤ) + 1) ≤ idx ∧ idx ≤ -(2 * (N : ℤ) + 2) then
+    some (-x ⟨(-idx - 2 * (N + 1)).toNat, by omega⟩ - 20 * S)
+  else none
+
+/-- Exact equivalence between canonical length-`N` one-array
+`Cslib.Query.ThreeSum.HasRealConvolution` and symmetric one-sequence
+`HasSymmRealConv (3 * N + 2) (oneArrayToSymmConv x)`. Connects Stage 1 (`RealToConv.lean`)
+directly into Stage 2 (`ConvToInt.lean`). -/
+theorem hasRealConvolution_iff_hasSymmRealConv {N : ℕ} (x : Fin N → ℝ) :
+    HasRealConvolution x ↔ HasSymmRealConv (3 * N + 2) (oneArrayToSymmConv x) := by
+  set S : ℝ := (∑ i : Fin N, |x i|) + 1
+  have hS_pos : 0 < S := by
+    have : 0 ≤ ∑ i : Fin N, |x i| := Finset.sum_nonneg fun i _ => abs_nonneg _
+    linarith
+  have hx_lt : ∀ i : Fin N, |x i| < S := fun i => by
+    have hle : |x i| ≤ ∑ j : Fin N, |x j| :=
+      Finset.single_le_sum (fun j _ => abs_nonneg (x j)) (mem_univ i)
+    linarith
+  constructor
+  · rintro ⟨i, j, hij, hsum⟩
+    have hpos : ∀ t : Fin N, oneArrayToSymmConv x ((t.val : ℤ) + (N + 1)) = some (x t + 10 * S) :=
+      fun t => by
+        unfold oneArrayToSymmConv; dsimp only
+        rw [dite_eq_left
+          (by omega : (N + 1 : ℤ) ≤ t.val + (N + 1) ∧ (t.val : ℤ) + (N + 1) < 2 * N + 1)]
+        have ht : (⟨((t.val : ℤ) + (N + 1) - (N + 1)).toNat, by omega⟩ : Fin N) = t :=
+          Fin.ext (by dsimp only; omega)
+        rw [ht]
+    refine ⟨(i.val : ℤ) + (N + 1), mem_Icc.mpr ⟨by omega, by omega⟩,
+      (j.val : ℤ) + (N + 1), mem_Icc.mpr ⟨by omega, by omega⟩,
+      -(((i.val + j.val : ℕ) : ℤ) + 2 * (N + 1)), mem_Icc.mpr ⟨by omega, by omega⟩,
+      by push_cast; ring, x i + 10 * S, x j + 10 * S, -x ⟨i.val + j.val, hij⟩ - 20 * S,
+      hpos i, hpos j, ?_, by linarith⟩
+    unfold oneArrayToSymmConv; dsimp only
+    rw [dite_eq_right (by omega), dite_eq_left (by omega)]
+    have hk : (⟨(-(-(((i.val + j.val : ℕ) : ℤ) + 2 * (N + 1))) - 2 * (N + 1)).toNat,
+        by omega⟩ : Fin N) = ⟨i.val + j.val, hij⟩ := Fin.ext (by dsimp only; omega)
+    rw [hk]
+  · rintro ⟨p, _, q, _, r, _, hpqr, vp, vq, vr, hp, hq, hr, hv⟩
+    have classify : ∀ (idx : ℤ) (v : ℝ), oneArrayToSymmConv x idx = some v →
+        (∃ i : Fin N, idx = (i.val : ℤ) + (N + 1) ∧ v = x i + 10 * S ∧ 9 * S < v ∧ v < 11 * S) ∨
+        (∃ k : Fin N, idx = -((k.val : ℤ) + 2 * (N + 1)) ∧ v = -x k - 20 * S ∧
+          -21 * S < v ∧ v < -19 * S) := by
+      intro idx v h
+      unfold oneArrayToSymmConv at h; dsimp only at h
+      split_ifs at h with h1 h2
+      · obtain ⟨rfl⟩ := Option.some.inj h
+        set i : Fin N := ⟨(idx - (N + 1)).toNat, by omega⟩
+        have hb := abs_lt.mp (hx_lt i)
+        exact Or.inl ⟨i, by dsimp only [i]; omega, rfl, by linarith, by linarith⟩
+      · obtain ⟨rfl⟩ := Option.some.inj h
+        set k : Fin N := ⟨(-idx - 2 * (N + 1)).toNat, by omega⟩
+        have hb := abs_lt.mp (hx_lt k)
+        exact Or.inr ⟨k, by dsimp only [k]; omega, rfl, by linarith, by linarith⟩
+    have mkSol : ∀ (i j k : Fin N),
+        ((i.val : ℤ) + (N + 1)) + ((j.val : ℤ) + (N + 1)) + -((k.val : ℤ) + 2 * (N + 1)) = 0 →
+        (x i + 10 * S) + (x j + 10 * S) + (-x k - 20 * S) = 0 → HasRealConvolution x := by
+      intro i j k hidx hval
+      have hij : i.val + j.val = k.val := by omega
+      exact ⟨i, j, hij ▸ k.isLt, by
+        have hk : (⟨i.val + j.val, hij ▸ k.isLt⟩ : Fin N) = k := Fin.ext hij
+        rw [hk]; linarith⟩
+    rcases classify p vp hp with ⟨ip, rfl, rfl, _, _⟩ | ⟨kp, rfl, rfl, _, _⟩ <;>
+    rcases classify q vq hq with ⟨iq, rfl, rfl, _, _⟩ | ⟨kq, rfl, rfl, _, _⟩ <;>
+    rcases classify r vr hr with ⟨ir, rfl, rfl, _, _⟩ | ⟨kr, rfl, rfl, _, _⟩
+    · linarith
+    · exact mkSol ip iq kr hpqr hv
+    · exact mkSol ip ir kq (by linarith) (by linarith)
+    · linarith
+    · exact mkSol iq ir kp (by linarith) (by linarith)
+    all_goals linarith
 
 /-! ### Definition 4.2: Modeled Real 3SUM instances -/
 
@@ -1048,12 +1126,14 @@ structure ModeledDecomp (n tLow R B M s : ℕ) (A : Finset ℝ) where
   /-- Modeled instance count bound `instances.length * M ≤ B * #A`. -/
   instances_length_le : instances.length * M ≤ B * #A
 
-/-- Case 2.1 peel step (`#Ak1 ≤ M`): fold all pairs in `Ak1 ×ˢ Ak1` into `directPairs`. -/
-private theorem ModeledDecomp.exists_peelStep_small {n tLow R B M s tCur tNext : ℕ}
-    {A : Finset ℝ} {Δ : ℝ} (hΔ : 0 ≤ Δ) (hR : 1 ≤ R)
-    (hA : #A ≤ n) (hth_eq : tCur = R * tNext)
+/-- Unified Lemma 4.3 peel step: eliminates `Ak = denseCoverSet A Δ tCur`, folds Case-1 pairs into
+`directPairs`, and handles `Ak1 = denseCoverSet A Δ tNext` either via Case 2.1 (`#Ak1 ≤ M`,
+direct pairs `Ak1 ×ˢ Ak1`) or via Case 2.2 (`M < #Ak1`, emitting greedy-modeled `Ak1`). -/
+private theorem ModeledDecomp.exists_peelStep {n tLow R B M s tCur tNext : ℕ}
+    {A : Finset ℝ} {Δ : ℝ} (hΔ : 0 ≤ Δ) (htLow : 1 ≤ tLow) (hR : 1 ≤ R)
+    (hA : #A ≤ n) (hth_eq : tCur = R * tNext) (htNext_ge : tLow ≤ tNext)
+    (hwin : ∀ x : ℝ, #{a ∈ A | x ≤ a ∧ a ≤ x + Δ} ≤ s)
     (hk_ratio : #(denseCoverSet A Δ tNext) ≤ B * #(denseCoverSet A Δ tCur))
-    (hSmall : #(denseCoverSet A Δ tNext) ≤ M)
     (decRem : ModeledDecomp n tLow R B M s (A \ denseCoverSet A Δ tCur)) :
     Nonempty (ModeledDecomp n tLow R B M s A) := by
   classical
@@ -1068,47 +1148,42 @@ private theorem ModeledDecomp.exists_peelStep_small {n tLow R B M s tCur tNext :
   have hAk1_sub : Ak1 ⊆ A := denseCoverSet_subset A Δ tNext
   have hrem_add : #(A \ Ak) + #Ak = #A := Finset.card_sdiff_add_card_eq_card hAk_sub
   have hth_le : tNext ≤ tCur := hth_eq ▸ Nat.le_mul_of_pos_left _ (by omega)
-  have hc1_budget : R * (#A * #Sk * tNext) ≤ 5 * n * #Ak := by
+  have hc1_le : R * (#A * #Sk * tNext + decRem.case1Budget) ≤ 5 * n * #A := by
     have hSk := card_greedyStarts_mul_le (A := A) hΔ tCur
-    calc R * (#A * #Sk * tNext) = #A * (#Sk * (R * tNext)) := by ring
-      _ = #A * (#Sk * tCur) := by rw [← hth_eq]
-      _ ≤ n * (5 * #Ak) := Nat.mul_le_mul hA hSk
-      _ = 5 * n * #Ak := by ring
-  refine ⟨{
-    directPairs := c1Pairs ∪ (Ak1 ×ˢ Ak1) ∪ decRem.directPairs
-    case1Budget := #A * #Sk * tNext + decRem.case1Budget
-    case21Budget := #Ak1 ^ 2 + decRem.case21Budget
-    instances := decRem.instances.map liftInst
-    threeSum_iff := ⟨by
-      rintro ⟨a, ha, b, hb, c, hc, hsum⟩
+    have h1 : R * (#A * #Sk * tNext) ≤ 5 * n * #Ak := by
+      calc R * (#A * #Sk * tNext) = #A * (#Sk * (R * tNext)) := by ring
+        _ = #A * (#Sk * tCur) := by rw [← hth_eq]
+        _ ≤ n * (5 * #Ak) := Nat.mul_le_mul hA hSk
+        _ = 5 * n * #Ak := by ring
+    have hrem := decRem.case1Budget_le
+    have hmul : 5 * n * #Ak + 5 * n * #(A \ Ak) = 5 * n * #A := by
+      rw [← mul_add, add_comm, hrem_add]
+    rw [mul_add]; omega
+  have hback : ∀ (dp : Finset (ℝ × ℝ)) (insts : List (ModeledInstance (5 * n / tLow) s 5 A)),
+      ((∃ p ∈ dp, p.1 ∈ A ∧ p.2 ∈ A ∧ -(p.1 + p.2) ∈ A) ∨
+        ∃ inst ∈ insts, HasFinsetThreeSum inst.subset) → HasFinsetThreeSum A := by
+    rintro _ _ (⟨⟨u, v⟩, _, hu, hv, hw⟩ | ⟨inst, _, u, hu, v, hv, w, hw, huvw⟩)
+    · exact ⟨u, hu, v, hv, -(u + v), hw, by ring⟩
+    · exact ⟨u, inst.subset_le hu, v, inst.subset_le hv, w, inst.subset_le hw, huvw⟩
+  have hc1_card : #c1Pairs ≤ #A * #Sk * tNext := card_case1Candidates_le A Sk Δ tNext
+  have hdp_rem := decRem.directPairs_card_le
+  by_cases hSmall : #Ak1 ≤ M
+  · refine ⟨⟨c1Pairs ∪ (Ak1 ×ˢ Ak1) ∪ decRem.directPairs,
+      #A * #Sk * tNext + decRem.case1Budget, #Ak1 ^ 2 + decRem.case21Budget,
+      decRem.instances.map liftInst, ⟨?_, hback _ _⟩, ?_, hc1_le, ?_, ?_⟩⟩
+    · rintro ⟨a, ha, b, hb, c, hc, hsum⟩
       rcases scale_peel_threeSum_cases hΔ hth_le ha hb hc hsum with
         ⟨p, hp, h1, h2, h3⟩ | ⟨u, hu, v, hv, w, hw, huvw⟩ | hrem
       · exact Or.inl ⟨p, mem_union_left _ (mem_union_left _ hp), h1, h2, h3⟩
-      · refine Or.inl ⟨(u, v),
-          mem_union_left _ (mem_union_right _ (mem_product.mpr ⟨hu, hv⟩)),
+      · exact Or.inl ⟨(u, v), mem_union_left _ (mem_union_right _ (mem_product.mpr ⟨hu, hv⟩)),
           hAk1_sub hu, hAk1_sub hv, by rw [show -(u + v) = w by linarith]; exact hAk1_sub hw⟩
       · rcases decRem.threeSum_iff.mp hrem with ⟨p, hp, h1, h2, h3⟩ | ⟨inst, hinst, hs⟩
-        · exact Or.inl ⟨p, mem_union_right _ hp,
-            sdiff_subset h1, sdiff_subset h2, sdiff_subset h3⟩
-        · exact Or.inr ⟨liftInst inst, List.mem_map_of_mem hinst, hs⟩,
-      by rintro (⟨⟨u, v⟩, _, hu, hv, hw⟩ | ⟨inst, _, u, hu, v, hv, w, hw, huvw⟩)
-         · exact ⟨u, hu, v, hv, -(u + v), hw, by ring⟩
-         · exact ⟨u, inst.subset_le hu, v, inst.subset_le hv, w, inst.subset_le hw, huvw⟩⟩
-    directPairs_card_le := by
-      have h1 : #(c1Pairs ∪ (Ak1 ×ˢ Ak1) ∪ decRem.directPairs) ≤
+        · exact Or.inl ⟨p, mem_union_right _ hp, sdiff_subset h1, sdiff_subset h2, sdiff_subset h3⟩
+        · exact Or.inr ⟨liftInst inst, List.mem_map_of_mem hinst, hs⟩
+    · have h1 : #(c1Pairs ∪ (Ak1 ×ˢ Ak1) ∪ decRem.directPairs) ≤
           #c1Pairs + #(Ak1 ×ˢ Ak1) + #decRem.directPairs := by finset_card
-      rw [card_product, ← sq] at h1
-      have h2 : #c1Pairs ≤ #A * #Sk * tNext := card_case1Candidates_le A Sk Δ tNext
-      have h3 := decRem.directPairs_card_le
-      omega
-    case1Budget_le := by
-      rw [mul_add]
-      have hrem := decRem.case1Budget_le
-      have hmul : 5 * n * #Ak + 5 * n * #(A \ Ak) = 5 * n * #A := by
-        rw [← mul_add, add_comm, hrem_add]
-      omega
-    case21Budget_le := by
-      have hsq : #Ak1 ^ 2 ≤ M * B * #Ak := by
+      rw [card_product, ← sq] at h1; omega
+    · have hsq : #Ak1 ^ 2 ≤ M * B * #Ak := by
         calc #Ak1 ^ 2 = #Ak1 * #Ak1 := sq _
           _ ≤ M * (B * #Ak) := Nat.mul_le_mul hSmall hk_ratio
           _ = M * B * #Ak := by ring
@@ -1116,77 +1191,29 @@ private theorem ModeledDecomp.exists_peelStep_small {n tLow R B M s tCur tNext :
       have hmul : M * B * #Ak + M * B * #(A \ Ak) = M * B * #A := by
         rw [← mul_add, add_comm, hrem_add]
       omega
-    instances_length_le := by
-      rw [List.length_map]
+    · rw [List.length_map]
       exact decRem.instances_length_le.trans (Nat.mul_le_mul_left B (by omega))
-  }⟩
-
-/-- Case 2.2 peel step (`M < #Ak1`): emit `Ak1` with its greedy modeling and eliminate `Ak`. -/
-private theorem ModeledDecomp.exists_peelStep_large {n tLow R B M s tCur tNext : ℕ}
-    {A : Finset ℝ} {Δ : ℝ} (hΔ : 0 ≤ Δ) (htLow : 1 ≤ tLow) (hR : 1 ≤ R)
-    (hA : #A ≤ n) (hth_eq : tCur = R * tNext) (htNext_ge : tLow ≤ tNext)
-    (hwin : ∀ x : ℝ, #{a ∈ A | x ≤ a ∧ a ≤ x + Δ} ≤ s)
-    (hk_ratio : #(denseCoverSet A Δ tNext) ≤ B * #(denseCoverSet A Δ tCur))
-    (hLarge : M < #(denseCoverSet A Δ tNext))
-    (decRem : ModeledDecomp n tLow R B M s (A \ denseCoverSet A Δ tCur)) :
-    Nonempty (ModeledDecomp n tLow R B M s A) := by
-  classical
-  set Ak := denseCoverSet A Δ tCur
-  set Ak1 := denseCoverSet A Δ tNext
-  set Sk := greedyStarts Ak Δ
-  set c1Pairs := case1Candidates A Sk Δ tNext
-  obtain ⟨mod1⟩ := exists_greedyModeling hΔ htLow htNext_ge hA hwin
-  let newInst : ModeledInstance (5 * n / tLow) s 5 A := ⟨Ak1, denseCoverSet_subset A Δ tNext, mod1⟩
-  let liftInst : ModeledInstance (5 * n / tLow) s 5 (A \ Ak) →
-      ModeledInstance (5 * n / tLow) s 5 A :=
-    fun inst => ⟨inst.subset, inst.subset_le.trans sdiff_subset, inst.modeling⟩
-  have hAk_sub : Ak ⊆ A := denseCoverSet_subset A Δ tCur
-  have hrem_add : #(A \ Ak) + #Ak = #A := Finset.card_sdiff_add_card_eq_card hAk_sub
-  have hth_le : tNext ≤ tCur := hth_eq ▸ Nat.le_mul_of_pos_left _ (by omega)
-  have hc1_budget : R * (#A * #Sk * tNext) ≤ 5 * n * #Ak := by
-    have hSk := card_greedyStarts_mul_le (A := A) hΔ tCur
-    calc R * (#A * #Sk * tNext) = #A * (#Sk * (R * tNext)) := by ring
-      _ = #A * (#Sk * tCur) := by rw [← hth_eq]
-      _ ≤ n * (5 * #Ak) := Nat.mul_le_mul hA hSk
-      _ = 5 * n * #Ak := by ring
-  refine ⟨{
-    directPairs := c1Pairs ∪ decRem.directPairs
-    case1Budget := #A * #Sk * tNext + decRem.case1Budget
-    case21Budget := decRem.case21Budget
-    instances := newInst :: decRem.instances.map liftInst
-    threeSum_iff := ⟨by
-      rintro ⟨a, ha, b, hb, c, hc, hsum⟩
+  · obtain ⟨mod1⟩ := exists_greedyModeling hΔ htLow htNext_ge hA hwin
+    let newInst : ModeledInstance (5 * n / tLow) s 5 A := ⟨Ak1, hAk1_sub, mod1⟩
+    refine ⟨⟨c1Pairs ∪ decRem.directPairs, #A * #Sk * tNext + decRem.case1Budget,
+      decRem.case21Budget, newInst :: decRem.instances.map liftInst,
+      ⟨?_, hback _ _⟩, ?_, hc1_le, ?_, ?_⟩⟩
+    · rintro ⟨a, ha, b, hb, c, hc, hsum⟩
       rcases scale_peel_threeSum_cases hΔ hth_le ha hb hc hsum with
         ⟨p, hp, h1, h2, h3⟩ | h2 | hrem
       · exact Or.inl ⟨p, mem_union_left _ hp, h1, h2, h3⟩
       · exact Or.inr ⟨newInst, List.mem_cons_self, h2⟩
       · rcases decRem.threeSum_iff.mp hrem with ⟨p, hp, h1, h2, h3⟩ | ⟨inst, hinst, hs⟩
-        · exact Or.inl ⟨p, mem_union_right _ hp,
-            sdiff_subset h1, sdiff_subset h2, sdiff_subset h3⟩
-        · exact Or.inr ⟨liftInst inst, List.mem_cons_of_mem _ (List.mem_map_of_mem hinst), hs⟩,
-      by rintro (⟨⟨u, v⟩, _, hu, hv, hw⟩ | ⟨inst, _, u, hu, v, hv, w, hw, huvw⟩)
-         · exact ⟨u, hu, v, hv, -(u + v), hw, by ring⟩
-         · exact ⟨u, inst.subset_le hu, v, inst.subset_le hv, w, inst.subset_le hw, huvw⟩⟩
-    directPairs_card_le := by
-      have h1 := card_union_le c1Pairs decRem.directPairs
-      have h2 : #c1Pairs ≤ #A * #Sk * tNext := card_case1Candidates_le A Sk Δ tNext
-      have h3 := decRem.directPairs_card_le
-      omega
-    case1Budget_le := by
-      rw [mul_add]
-      have hrem := decRem.case1Budget_le
-      have hmul : 5 * n * #Ak + 5 * n * #(A \ Ak) = 5 * n * #A := by
-        rw [← mul_add, add_comm, hrem_add]
-      omega
-    case21Budget_le :=
-      decRem.case21Budget_le.trans (Nat.add_le_add_right (Nat.mul_le_mul_left (M * B) (by omega)) _)
-    instances_length_le := by
-      rw [List.length_cons, List.length_map, Nat.add_mul, one_mul]
+        · exact Or.inl ⟨p, mem_union_right _ hp, sdiff_subset h1, sdiff_subset h2, sdiff_subset h3⟩
+        · exact Or.inr ⟨liftInst inst, List.mem_cons_of_mem _ (List.mem_map_of_mem hinst), hs⟩
+    · have h1 := card_union_le c1Pairs decRem.directPairs; omega
+    · exact decRem.case21Budget_le.trans
+        (Nat.add_le_add_right (Nat.mul_le_mul_left (M * B) (by omega)) _)
+    · rw [List.length_cons, List.length_map, Nat.add_mul, one_mul]
       have hM_le : M ≤ B * #Ak := by omega
       have hrem := decRem.instances_length_le
       have hmul : B * #Ak + B * #(A \ Ak) = B * #A := by rw [← mul_add, add_comm, hrem_add]
       omega
-  }⟩
 
 /-- Pigeonhole step in Lemma 4.3: among `L` geometric threshold levels with `n ≤ B ^ L` and
 `1 ≤ f 0`, there exists `k < L` with `f (k + 1) ≤ B * f k`. -/
@@ -1273,10 +1300,7 @@ theorem exists_modeled_decomp {n tLow R L B M s : ℕ}
         have := Finset.card_sdiff_add_card_eq_card hAk_sub; omega
       obtain ⟨decRem⟩ := ih #(A \ denseCoverSet A Δ (thresh k)) hrem_lt
         (by finset_card) rfl
-      by_cases hSmall : #(denseCoverSet A Δ (thresh (k + 1))) ≤ M
-      · exact decRem.exists_peelStep_small hΔ hR hA hth_eq hk_ratio hSmall
-      · exact decRem.exists_peelStep_large hΔ htLow hR hA hth_eq hth1_ge hwin hk_ratio
-          (Nat.lt_of_not_ge hSmall)
+      exact decRem.exists_peelStep hΔ htLow hR hA hth_eq hth1_ge hwin hk_ratio
 
 /-! ### Composed Popular-to-Linear Hash (shared by §4 Lemma 4.4 and §5 Lemmas 5.7–5.8) -/
 
@@ -1297,10 +1321,9 @@ abbrev ComposedPopHash.Seed {Δ : ℝ} {c m : ℕ} {P : Finset ℝ}
     (↥P → ↥(shiftSet3 m))
 
 noncomputable instance ComposedPopHash.instFintypeSeed {Δ : ℝ} {c m : ℕ} {P : Finset ℝ}
-    (H : ComposedPopHash Δ c m P) : Fintype H.Seed := by
-  have : NeZero H.linFam.prime := H.linFam.instNeZero
-  unfold ComposedPopHash.Seed
-  infer_instance
+    (H : ComposedPopHash Δ c m P) : Fintype H.Seed :=
+  letI : NeZero H.linFam.prime := H.linFam.instNeZero
+  inferInstance
 
 instance ComposedPopHash.instNonemptySeed {Δ : ℝ} {c m : ℕ} {P : Finset ℝ}
     (H : ComposedPopHash Δ c m P) : Nonempty H.Seed :=
@@ -1645,19 +1668,6 @@ private theorem unpopular_pairs_bound {g s c K : ℕ} {A : Finset ℝ}
   set X := A.image mod.phi
   set T := (X ×ˢ U ×ˢ X).filter fun (x, y, z) => |x + y + z| ≤ mod.delta
   have hT_card : #T = approxThreeSumCount mod.delta X U X := rfl
-  have hT_sq : K * (#T) ^ 2 ≤ 9 * c * g ^ 4 := by
-    have h1 := approxThreeSumCount_sq_le_energy mod.delta_nonneg mod.image_spaced (A := X) (B := U)
-    have h2 : K * (#T) ^ 2 ≤ 9 * c * #X * (K * approxEnergy mod.delta X U) := by
-      have hm := Nat.mul_le_mul_left K h1
-      rw [← hT_card] at hm
-      calc K * (#T) ^ 2 ≤ K * (9 * c * #X * approxEnergy mod.delta X U) := hm
-        _ = 9 * c * #X * (K * approxEnergy mod.delta X U) := by ring
-    have h3 : 9 * c * #X * (K * approxEnergy mod.delta X U) ≤ 9 * c * g ^ 4 := by
-      calc 9 * c * #X * (K * approxEnergy mod.delta X U)
-          ≤ 9 * c * #X * (#X ^ 3) := Nat.mul_le_mul_left _ hE
-        _ = 9 * c * #X ^ 4 := by ring
-        _ ≤ 9 * c * g ^ 4 := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left mod.image_card_le 4)
-    exact h2.trans h3
   set unpopPairs : Finset (ℝ × ℝ) :=
     T.biUnion fun (x, y, _) =>
       (A.filter fun a => mod.phi a = x) ×ˢ (A.filter fun b => mod.phi b = y)
@@ -1670,18 +1680,31 @@ private theorem unpopular_pairs_bound {g s c K : ℕ} {A : Finset ℝ}
           by_cases htX2 : t.2.1 ∈ X
           · exact Nat.mul_le_mul (mod.fiber_card_le _ htX1) (mod.fiber_card_le _ htX2)
           · have hemp : (A.filter fun b => mod.phi b = t.2.1) = ∅ := by
-              ext b; simp only [mem_filter, notMem_empty, iff_false]
-              rintro ⟨hbA, hfb⟩; exact htX2 (hfb ▸ mem_image_of_mem _ hbA)
-            rw [hemp, card_empty, mul_zero]; exact Nat.zero_le _
+              ext b
+              simp only [mem_filter, notMem_empty, iff_false]
+              rintro ⟨hbA, hfb⟩
+              exact htX2 (hfb ▸ mem_image_of_mem _ hbA)
+            rw [hemp, card_empty, mul_zero]
+            exact Nat.zero_le _
       _ = #T * s ^ 2 := by simp only [Finset.sum_const, smul_eq_mul]
   refine ⟨unpopPairs, ?_, ?_⟩
-  · calc K * (#unpopPairs) ^ 2
+  · have hT_sq : K * (#T) ^ 2 ≤ 9 * c * g ^ 4 := by
+      have h1 := Nat.mul_le_mul_left K
+        (approxThreeSumCount_sq_le_energy mod.delta_nonneg mod.image_spaced (A := X) (B := U))
+      calc K * (#T) ^ 2 ≤ 9 * c * #X * (K * approxEnergy mod.delta X U) := by
+            rw [hT_card]
+            linarith
+        _ ≤ 9 * c * #X * (#X ^ 3) := Nat.mul_le_mul_left _ hE
+        _ = 9 * c * #X ^ 4 := by ring
+        _ ≤ 9 * c * g ^ 4 := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left mod.image_card_le 4)
+    calc K * (#unpopPairs) ^ 2
         ≤ K * (#T * s ^ 2) ^ 2 := Nat.mul_le_mul_left K (Nat.pow_le_pow_left hU_card 2)
       _ = (K * (#T) ^ 2) * s ^ 4 := by ring
       _ ≤ (9 * c * g ^ 4) * s ^ 4 := Nat.mul_le_mul_right _ hT_sq
-      _ = 9 * (c * s ^ 4 * g ^ 4) := by ring
-      _ ≤ 81 * (c * s ^ 4 * g ^ 4) := Nat.mul_le_mul_right _ (by decide)
-      _ = 81 * c * s ^ 4 * g ^ 4 := by ring
+      _ ≤ 81 * c * s ^ 4 * g ^ 4 := by
+          rw [show (9 * c * g ^ 4) * s ^ 4 = 9 * (c * s ^ 4 * g ^ 4) by ring,
+            show 81 * c * s ^ 4 * g ^ 4 = 81 * (c * s ^ 4 * g ^ 4) by ring]
+          exact Nat.mul_le_mul_right _ (by decide)
   · intro a ha b hb c' hc' hsum hunpop
     have happrox : |mod.phi a + mod.phi b + mod.phi c'| ≤ mod.delta :=
       mod.threeSum_approx a ha b hb c' hc' hsum
@@ -1694,7 +1717,8 @@ private theorem unpopular_pairs_bound {g s c K : ℕ} {A : Finset ℝ}
           mem_product.mpr ⟨hvU, mem_image_of_mem _ hw⟩⟩, happ⟩,
         mem_product.mpr ⟨mem_filter.mpr ⟨hu, rfl⟩, mem_filter.mpr ⟨hv, rfl⟩⟩⟩, hu, hv, ?_⟩
       have : -(u + v) = w := by linarith
-      rw [this]; exact hw
+      rw [this]
+      exact hw
     rcases hunpop with haU | hbU | hcU
     · exact hmem_of b hb a ha c' hc' (by linarith) haU (by
         simpa only [show mod.phi b + mod.phi a + mod.phi c' =
@@ -1935,29 +1959,19 @@ theorem realToConv_exponent_transfer {ε : ℝ} (hε0 : 0 < ε) (hε1 : ε ≤ 1
   dsimp only
   have hn0 : 0 ≤ n := by linarith
   have hpos : 0 < ε ^ 2 / 5000 := by positivity
-  have h1 : 2 - 4 * (ε / 100) * (ε / 100) / 2 ≤ 2 - ε ^ 2 / 5000 := by linarith
-  have h2 : 2 - ε / 100 ≤ 2 - ε ^ 2 / 5000 := by nlinarith
-  have h3 : 3 * (ε / 100) + (1 - 4 * (ε / 100) / 2) * 2 ≤ 2 - ε ^ 2 / 5000 := by nlinarith
-  have h4 : 3 * (ε / 100) + 4 * (ε / 100) * 2 + (1 - 4 * (ε / 100) / 2) * (2 - ε / 8) ≤
-      2 - ε ^ 2 / 5000 := by nlinarith
-  have h5 : 3 * (ε / 100) + 4 * (ε / 100) * 3 + (1 - 4 * (ε / 100) / 2) * (2 - ε + 4 * (ε / 8)) ≤
-      2 - ε ^ 2 / 5000 := by nlinarith
-  have h6 : 3 * (ε / 100) + 4 * (ε / 100) * 3 + (1 - 4 * (ε / 100) / 2) * (1 + 4 * (ε / 8)) ≤
-      2 - ε ^ 2 / 5000 := by nlinarith
-  have collapse : ∀ (a b c : ℝ),
-      n ^ a * (n ^ b) ^ c = n ^ (a + b * c) := fun a b c => by
+  have collapse : ∀ (a b c : ℝ), n ^ a * (n ^ b) ^ c = n ^ (a + b * c) := fun a b c => by
     rw [← Real.rpow_mul hn0, ← Real.rpow_add (by linarith : 0 < n)]
   have collapse3 : ∀ (a b c d e : ℝ),
       n ^ a * ((n ^ b) ^ c * (n ^ d) ^ e) = n ^ (a + b * c + d * e) := fun a b c d e => by
     rw [← Real.rpow_mul hn0, ← Real.rpow_mul hn0,
       ← Real.rpow_add (by linarith : 0 < n), ← Real.rpow_add (by linarith : 0 < n), add_assoc]
   refine ⟨hpos,
-    Real.rpow_le_rpow_of_exponent_le hn h1,
-    Real.rpow_le_rpow_of_exponent_le hn h2, ?_, ?_, ?_, ?_⟩
-  · rw [collapse]; exact Real.rpow_le_rpow_of_exponent_le hn h3
-  · rw [collapse3]; exact Real.rpow_le_rpow_of_exponent_le hn h4
-  · rw [collapse3]; exact Real.rpow_le_rpow_of_exponent_le hn h5
-  · rw [collapse3]; exact Real.rpow_le_rpow_of_exponent_le hn h6
+    Real.rpow_le_rpow_of_exponent_le hn (by linarith),
+    Real.rpow_le_rpow_of_exponent_le hn (by nlinarith),
+    by rw [collapse]; exact Real.rpow_le_rpow_of_exponent_le hn (by nlinarith),
+    by rw [collapse3]; exact Real.rpow_le_rpow_of_exponent_le hn (by nlinarith),
+    by rw [collapse3]; exact Real.rpow_le_rpow_of_exponent_le hn (by nlinarith),
+    by rw [collapse3]; exact Real.rpow_le_rpow_of_exponent_le hn (by nlinarith)⟩
 
 /-! ### Inline Non-Vacuity Examples -/
 

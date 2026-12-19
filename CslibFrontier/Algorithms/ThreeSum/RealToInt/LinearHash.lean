@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.Order.Group.Abs
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Fintype.Prod
-public import Mathlib.Data.Nat.Prime.Infinite
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.FieldTheory.Finite.Basic
@@ -234,52 +233,17 @@ theorem linearHash_triple_sub_mem_shiftSet3 {p m : ℕ} [NeZero p]
     (seed : ZMod p × ZMod p) (x y z : ℤ) :
     linearHash p m seed x + linearHash p m seed y + linearHash p m seed z -
       linearHash p m seed (x + y + z) ∈ shiftSet3 m := by
-  have hp : 0 < p := Nat.pos_of_ne_zero (NeZero.ne p)
-  set zx : ZMod p := seed.1 * (x : ZMod p) + seed.2
-  set zy : ZMod p := seed.1 * (y : ZMod p) + seed.2
-  set zz : ZMod p := seed.1 * (z : ZMod p) + seed.2
-  set zs : ZMod p := seed.1 * ((x + y + z : ℤ) : ZMod p) + seed.2
-  set z0 : ZMod p := seed.1 * ((0 : ℤ) : ZMod p) + seed.2
-  have hz_eq : zx + zy + zz = zs + 2 * z0 := by
-    simp only [zx, zy, zz, zs, z0, Int.cast_add, Int.cast_zero, mul_zero, zero_add]
-    ring
-  have hdvd : (p : ℤ) ∣ (zx.val : ℤ) + zy.val + zz.val - zs.val - 2 * z0.val := by
-    apply dvd_of_zmod_intCast_eq_zero
-    push_cast
-    simp only [ZMod.natCast_zmod_val, hz_eq]
-    ring
-  obtain ⟨k, hk⟩ := hdvd
-  have hxlt : zx.val < p := ZMod.val_lt zx
-  have hylt : zy.val < p := ZMod.val_lt zy
-  have hzlt : zz.val < p := ZMod.val_lt zz
-  have hslt : zs.val < p := ZMod.val_lt zs
-  have h0lt : z0.val < p := ZMod.val_lt z0
-  have hk_range : -2 ≤ k ∧ k ≤ 2 := by
-    constructor <;> nlinarith
-  have b1 := mul_div_bracket p m zx.val hp
-  have b2 := mul_div_bracket p m zy.val hp
-  have b3 := mul_div_bracket p m zz.val hp
-  have b4 := mul_div_bracket p m zs.val hp
-  have b5 := mul_div_bracket p m z0.val hp
-  set S : ℤ := linearHash p m seed x + linearHash p m seed y + linearHash p m seed z -
-      linearHash p m seed (x + y + z)
-  have hS_eq : S = (((zx.val * m) / p : ℕ) : ℤ) + (((zy.val * m) / p : ℕ) : ℤ) +
-      (((zz.val * m) / p : ℕ) : ℤ) - (((zs.val * m) / p : ℕ) : ℤ) -
-      2 * (((z0.val * m) / p : ℕ) : ℤ) := by
-    simp only [S, linearHash, rawLinearHash, zx, zy, zz, zs, z0]
-    ring
-  have hdiff : (p : ℤ) * (S - k * (m : ℤ)) < 3 * (p : ℤ) ∧
-      -(3 * (p : ℤ)) < (p : ℤ) * (S - k * (m : ℤ)) := by
-    have hmul : ((zx.val : ℤ) + zy.val + zz.val - zs.val - 2 * z0.val) * (m : ℤ) =
-        (p : ℤ) * (k * (m : ℤ)) := by
-      rw [hk]; ring
-    rw [hS_eq]
-    constructor <;> nlinarith
-  have hδ : -2 ≤ S - k * (m : ℤ) ∧ S - k * (m : ℤ) ≤ 2 := by
-    constructor <;> nlinarith
+  obtain ⟨⟨k₁, δ₁⟩, h₁, heq₁⟩ := mem_image.mp (linearHash_add_sub_mem_shiftSet2 seed x y)
+  obtain ⟨⟨k₂, δ₂⟩, h₂, heq₂⟩ := mem_image.mp (linearHash_add_sub_mem_shiftSet2 seed (x + y) z)
+  obtain ⟨hk₁, hδ₁⟩ := mem_product.mp h₁
+  obtain ⟨hk₂, hδ₂⟩ := mem_product.mp h₂
+  rw [mem_band1_iff] at hk₁ hδ₁ hk₂ hδ₂
   unfold shiftSet3
-  exact mem_image.mpr ⟨(k, S - k * (m : ℤ)),
-    mem_product.mpr ⟨mem_band2_iff.mpr hk_range, mem_band2_iff.mpr hδ⟩, by ring⟩
+  refine mem_image.mpr ⟨(k₁ + k₂, δ₁ + δ₂),
+    mem_product.mpr ⟨mem_band2_iff.mpr ⟨by omega, by omega⟩,
+      mem_band2_iff.mpr ⟨by omega, by omega⟩⟩, ?_⟩
+  dsimp only at heq₁ heq₂ ⊢
+  linarith
 
 /-- Specialization of ternary almost-additivity to zero-sum triples `x + y + z = 0`. -/
 private theorem linearHash_triple_mem_shiftSet3_of_sum_zero {p m : ℕ} [NeZero p]
@@ -733,7 +697,7 @@ instance LinearHashFamily.instNeZero {U m : ℕ} (F : LinearHashFamily U m) :
 
 /-- **Existence of an almost-additive pairwise-independent linear hash family**
 ([FischerPolakSchmidt2026], Lemma 3.11, p. 19; [Dietzfelbinger1996]):
-for every universe bound `U : ℕ` and target range `m : ℕ` (`1 ≤ m`), there exists a prime
+for every universe bound `U : ℕ` and target range `m : ℕ`, there exists a prime
 modulus `p` yielding a `LinearHashFamily U m`. -/
 theorem exists_linearHashFamily (U m : ℕ) : Nonempty (LinearHashFamily U m) := by
   obtain ⟨p, hp_ge, hp_prime⟩ := Nat.exists_infinite_primes (max (4 * U + 1) m)

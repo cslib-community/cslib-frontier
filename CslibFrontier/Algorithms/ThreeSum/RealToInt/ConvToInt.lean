@@ -7,8 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.ThreeSum.RealToInt.ListingToDecision
 public import CslibFrontier.Algorithms.ThreeSum.RealToInt.RealToConv
+import CslibFrontier.Foundations.Data.List.Finset
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Tactic.Linarith
@@ -41,7 +41,7 @@ listing-to-decision reduction in `ListingToDecision.lean`):
    `conv_pop_hash_to_int_listing`, `type1_to_int_listing`, and `type2_to_int_listing` reuse
    `ComposedPopHash` (from `RealToConv.lean`) to achieve `1 / (2 * 27 * 25 ^ 3)` simultaneous
    completeness and zero false positives outside `±Δ`, bounding integer solutions by
-   `T₁ < N / K` (Type 1) and `T₂ ≤ 9 * (2 * n + 1) ^ 2 / √L` (Type 2).
+   `T₁ < N / K` (Type 1) and `T₂ ≤ 3 * (2 * n + 1) ^ 2 / √L` (Type 2).
 4. **Type 3 Fredman's trick for convolutions (Lemmas 5.9–5.10, §5.5, pp. 30–32):**
    `card_fiveTuples_slice_sq_le` and `card_fiveTuples_le` bound 5-tuples by
    `3 * (2 * n + 1) ^ 4 / √M`, `type3_fredman_completeness` proves `4 * L * hitCount ≥ (#P) ^ 2`,
@@ -77,6 +77,7 @@ machine step count is asserted here.
   `Cslib.Algorithms.ThreeSum.RealToInt.type3_fredman_completeness`,
   `Cslib.Algorithms.ThreeSum.RealToInt.type3_fredman_expected_work`: Lemmas 5.9 & 5.10.
 * `Cslib.Algorithms.ThreeSum.RealToInt.peeling_rounds_sq_le`,
+  `Cslib.Algorithms.ThreeSum.RealToInt.conv3Sum_peeling_round`,
   `Cslib.Algorithms.ThreeSum.RealToInt.convToInt_exponent_transfer`: Theorem 5.1.
 
 ## References
@@ -155,13 +156,14 @@ private theorem int_coeff_zero_of_embed_bound {n : ℕ} {a : ℤ → Option ℝ}
     exact this
   linarith
 
-private theorem embedVal_injOn {n : ℕ} {a : ℤ → Option ℝ} {Δ W : ℝ}
-    (hΔ : 0 ≤ Δ) (hW : seqEmbedScale n a Δ ≤ W) :
-    Set.InjOn (embedVal W a) (activeDom n a) := by
-  intro i hi j hj heq
-  have hi0 := (mem_filter.mp hi).1; have hj0 := (mem_filter.mp hj).1
-  have h1 := abs_getD_lt_div20 (a := a) (Δ := Δ) hi0
-  have h2 := abs_getD_lt_div20 (a := a) (Δ := Δ) hj0
+/-- Shared injectivity/spacing step: two active indices whose embedded values lie within `2 * Δ`
+must coincide. -/
+private theorem eq_of_embedVal_sub_le {n : ℕ} {a : ℤ → Option ℝ} {Δ W : ℝ}
+    (hΔ : 0 ≤ Δ) (hW : seqEmbedScale n a Δ ≤ W) {i j : ℤ}
+    (hi : i ∈ activeDom n a) (hj : j ∈ activeDom n a)
+    (hdist : |embedVal W a i - embedVal W a j| ≤ 2 * Δ) : i = j := by
+  have h1 := abs_getD_lt_div20 (a := a) (Δ := Δ) (mem_filter.mp hi).1
+  have h2 := abs_getD_lt_div20 (a := a) (Δ := Δ) (mem_filter.mp hj).1
   have hr : |(a i).getD 0 - (a j).getD 0| < 5 * (seqEmbedScale n a Δ / 20 - max Δ 0) := by
     have := abs_sub ((a i).getD 0) ((a j).getD 0)
     linarith [abs_nonneg ((a i).getD 0), abs_nonneg ((a j).getD 0)]
@@ -169,9 +171,14 @@ private theorem embedVal_injOn {n : ℕ} {a : ℤ → Option ℝ} {Δ W : ℝ}
     have : ((i - j : ℤ) : ℝ) * W + ((a i).getD 0 - (a j).getD 0) =
         embedVal W a i - embedVal W a j := by
       unfold embedVal; push_cast; ring
-    rw [this, heq, sub_self, abs_zero]; linarith
+    rwa [this]
   have hk0 := int_coeff_zero_of_embed_bound hΔ hW hr hbd
   omega
+
+private theorem embedVal_injOn {n : ℕ} {a : ℤ → Option ℝ} {Δ W : ℝ}
+    (hΔ : 0 ≤ Δ) (hW : seqEmbedScale n a Δ ≤ W) :
+    Set.InjOn (embedVal W a) (activeDom n a) := fun _ hi _ hj heq =>
+  eq_of_embedVal_sub_le hΔ hW hi hj (by rw [heq, sub_self, abs_zero]; linarith)
 
 private theorem indexedSet_isSpaced {n : ℕ} {a : ℤ → Option ℝ} {Δ W : ℝ}
     (hΔ : 0 ≤ Δ) (hW : seqEmbedScale n a Δ ≤ W) :
@@ -183,18 +190,7 @@ private theorem indexedSet_isSpaced {n : ℕ} {a : ℤ → Option ℝ} {Δ W : �
     intro y hy
     obtain ⟨hyI, hdist⟩ := mem_filter.mp hy
     obtain ⟨j, hj, rfl⟩ := mem_image.mp hyI
-    have h1 := abs_getD_lt_div20 (a := a) (Δ := Δ) (mem_filter.mp hi).1
-    have h2 := abs_getD_lt_div20 (a := a) (Δ := Δ) (mem_filter.mp hj).1
-    have hr : |(a i).getD 0 - (a j).getD 0| < 5 * (seqEmbedScale n a Δ / 20 - max Δ 0) := by
-      have := abs_sub ((a i).getD 0) ((a j).getD 0)
-      linarith [abs_nonneg ((a i).getD 0)]
-    have hbd : |((i - j : ℤ) : ℝ) * W + ((a i).getD 0 - (a j).getD 0)| ≤ 2 * Δ := by
-      have : ((i - j : ℤ) : ℝ) * W + ((a i).getD 0 - (a j).getD 0) =
-          embedVal W a i - embedVal W a j := by
-        unfold embedVal; push_cast; ring
-      rwa [this]
-    have hij : i = j := by have := int_coeff_zero_of_embed_bound hΔ hW hr hbd; omega
-    exact mem_singleton.mpr (by rw [hij])
+    exact mem_singleton.mpr (by rw [eq_of_embedVal_sub_le hΔ hW hi hj hdist])
   exact (card_le_card hsub).trans_eq (card_singleton _)
 
 theorem embed_threeSum_iff {n : ℕ} {a : ℤ → Option ℝ} {Δ W δ : ℝ}
@@ -652,6 +648,25 @@ theorem card_nonPop_approxConv_le {n L M : ℕ} {a : ℤ → Option ℝ} {Δ W :
     i + j + k = 0 ∧ |(a i).getD 0 + (a j).getD 0 + (a k).getD 0| ≤ 2 * Δ
   let rot1 (t : ℤ × ℤ × ℤ) : ℤ × ℤ × ℤ := (t.2.1, t.1, t.2.2)
   let rot2 (t : ℤ × ℤ × ℤ) : ℤ × ℤ × ℤ := (t.1, t.2.2, t.2.1)
+  have rot_cover : ∀ (D E : Finset ℤ) {i j k : ℤ}, i ∈ D → j ∈ D → k ∈ D →
+      i + j + k = 0 → |(a i).getD 0 + (a j).getD 0 + (a k).getD 0| ≤ 2 * Δ →
+      (i ∈ E ∨ j ∈ E ∨ k ∈ E) →
+      let T := (D ×ˢ E ×ˢ D).filter fun (u, v, w) =>
+        u + v + w = 0 ∧ |(a u).getD 0 + (a v).getD 0 + (a w).getD 0| ≤ 2 * Δ
+      (i, j, k) ∈ T ∪ T.image rot1 ∪ T.image rot2 := by
+    intro D E i j k hi hj hk hijk habs hE
+    dsimp only
+    rcases hE with hiE | hjE | hkE
+    · exact mem_union_left _ (mem_union_right _ (mem_image.mpr ⟨(j, i, k),
+        mem_filter.mpr ⟨mem_product.mpr ⟨hj, mem_product.mpr ⟨hiE, hk⟩⟩, by dsimp only; omega, by
+          dsimp only; simpa only [show (a j).getD 0 + (a i).getD 0 + (a k).getD 0 =
+            (a i).getD 0 + (a j).getD 0 + (a k).getD 0 by ring] using habs⟩, rfl⟩))
+    · exact mem_union_left _ (mem_union_left _ (mem_filter.mpr
+        ⟨mem_product.mpr ⟨hi, mem_product.mpr ⟨hjE, hk⟩⟩, hijk, habs⟩))
+    · exact mem_union_right _ (mem_image.mpr ⟨(i, k, j),
+        mem_filter.mpr ⟨mem_product.mpr ⟨hi, mem_product.mpr ⟨hkE, hj⟩⟩, by dsimp only; omega, by
+          dsimp only; simpa only [show (a i).getD 0 + (a k).getD 0 + (a j).getD 0 =
+            (a i).getD 0 + (a j).getD 0 + (a k).getD 0 by ring] using habs⟩, rfl⟩)
   have hsub : ((approxConvTriples n a (2 * Δ)).filter fun (i, j, k) =>
       ¬(i ∈ d.P ∧ j ∈ d.P ∧ k ∈ d.P)) ⊆
       TU ∪ TU.image rot1 ∪ TU.image rot2 ∪ (TQ ∪ TQ.image rot1 ∪ TQ.image rot2) := by
@@ -661,20 +676,8 @@ theorem card_nonPop_approxConv_le {n L M : ℕ} {a : ℤ → Option ℝ} {Δ W :
     obtain ⟨hp, hijk⟩ := mem_filter.mp hvalid
     obtain ⟨hi, hjk⟩ := mem_product.mp hp; obtain ⟨hj, hk⟩ := mem_product.mp hjk
     by_cases hU : i ∈ d.U ∨ j ∈ d.U ∨ k ∈ d.U
-    · apply mem_union_left
-      rcases hU with hiU | hjU | hkU
-      · exact mem_union_left _ (mem_union_right _ (mem_image.mpr ⟨(j, i, k),
-          mem_filter.mpr ⟨mem_product.mpr ⟨hj, mem_product.mpr ⟨hiU, hk⟩⟩, by omega, by
-            simpa only [show (a j).getD 0 + (a i).getD 0 + (a k).getD 0 =
-              (a i).getD 0 + (a j).getD 0 + (a k).getD 0 by ring] using habs⟩, rfl⟩))
-      · exact mem_union_left _ (mem_union_left _ (mem_filter.mpr
-          ⟨mem_product.mpr ⟨hi, mem_product.mpr ⟨hjU, hk⟩⟩, hijk, habs⟩))
-      · exact mem_union_right _ (mem_image.mpr ⟨(i, k, j),
-          mem_filter.mpr ⟨mem_product.mpr ⟨hi, mem_product.mpr ⟨hkU, hj⟩⟩, by omega, by
-            simpa only [show (a i).getD 0 + (a k).getD 0 + (a j).getD 0 =
-              (a i).getD 0 + (a j).getD 0 + (a k).getD 0 by ring] using habs⟩, rfl⟩)
-    · apply mem_union_right
-      push Not at hU
+    · exact mem_union_left _ (rot_cover (activeDom n a) d.U hi hj hk hijk habs hU)
+    · push Not at hU
       have inS : ∀ x ∈ activeDom n a, x ∉ d.U → x ∈ d.P ∪ d.Q := fun x hx hnu => by
         rw [← d.union_eq] at hx
         exact (mem_union.mp hx).elim id (fun hu => absurd hu hnu)
@@ -684,17 +687,7 @@ theorem card_nonPop_approxConv_le {n L M : ℕ} {a : ℤ → Option ℝ} {Δ W :
         exact hnotP ⟨(mem_union.mp hiS).elim id (fun h => absurd h hnq.1),
           (mem_union.mp hjS).elim id (fun h => absurd h hnq.2.1),
           (mem_union.mp hkS).elim id (fun h => absurd h hnq.2.2)⟩
-      rcases hQ with hiQ | hjQ | hkQ
-      · exact mem_union_left _ (mem_union_right _ (mem_image.mpr ⟨(j, i, k),
-          mem_filter.mpr ⟨mem_product.mpr ⟨hjS, mem_product.mpr ⟨hiQ, hkS⟩⟩, by omega, by
-            simpa only [show (a j).getD 0 + (a i).getD 0 + (a k).getD 0 =
-              (a i).getD 0 + (a j).getD 0 + (a k).getD 0 by ring] using habs⟩, rfl⟩))
-      · exact mem_union_left _ (mem_union_left _ (mem_filter.mpr
-          ⟨mem_product.mpr ⟨hiS, mem_product.mpr ⟨hjQ, hkS⟩⟩, hijk, habs⟩))
-      · exact mem_union_right _ (mem_image.mpr ⟨(i, k, j),
-          mem_filter.mpr ⟨mem_product.mpr ⟨hiS, mem_product.mpr ⟨hkQ, hjS⟩⟩, by omega, by
-            simpa only [show (a i).getD 0 + (a k).getD 0 + (a j).getD 0 =
-              (a i).getD 0 + (a j).getD 0 + (a k).getD 0 by ring] using habs⟩, rfl⟩)
+      exact mem_union_right _ (rot_cover (d.P ∪ d.Q) d.Q hiS hjS hkS hijk habs hQ)
   set Trest := (approxConvTriples n a (2 * Δ)).filter fun (i, j, k) =>
     ¬(i ∈ d.P ∧ j ∈ d.P ∧ k ∈ d.P)
   set U3 := TU ∪ TU.image rot1 ∪ TU.image rot2
@@ -721,10 +714,17 @@ theorem popular_card_lower_bound {n K L M : ℕ} {a : ℤ → Option ℝ} {Δ W 
     (d : ConvPQUDecomp n L M a Δ W) :
     (n + 1) ^ 2 ≤ 2 * K * (#d.P) ^ 2 := by
   classical
-  set A := activeDom n a; set S := d.P ∪ d.Q
-  have hS_sub : S ⊆ A := by dsimp only [A, S]; rw [← d.union_eq]; exact subset_union_left
+  set A := activeDom n a
+  set S := d.P ∪ d.Q
+  have hS_sub : S ⊆ A := by
+    dsimp only [A, S]
+    rw [← d.union_eq]
+    exact subset_union_left
   have hQ_sub : d.Q ⊆ A := (subset_union_right : d.Q ⊆ S).trans hS_sub
-  have hU_sub : d.U ⊆ A := by dsimp only [A]; rw [← d.union_eq]; exact subset_union_right
+  have hU_sub : d.U ⊆ A := by
+    dsimp only [A]
+    rw [← d.union_eq]
+    exact subset_union_right
   have hA_card : #A ≤ 2 * n + 1 := card_activeDom_le n a
   have hE_U : L * approxEnergy (2 * Δ) (A.image (embedVal W a)) (d.U.image (embedVal W a)) ≤
       (#A) ^ 3 :=
@@ -733,26 +733,23 @@ theorem popular_card_lower_bound {n K L M : ℕ} {a : ℤ → Option ℝ} {Δ W 
     i + j + k = 0 ∧ |(a i).getD 0 + (a j).getD 0 + (a k).getD 0| ≤ 2 * Δ
   set TQ := (S ×ˢ d.Q ×ˢ S).filter fun (i, j, k) =>
     i + j + k = 0 ∧ |(a i).getD 0 + (a j).getD 0 + (a k).getD 0| ≤ 2 * Δ
-  have hTU_sq : L * (#TU) ^ 2 ≤ 9 * (2 * n + 1) ^ 4 := by
-    have h1 := card_approxConv_box_sq_le hΔ hW Subset.rfl hU_sub Subset.rfl
-    have h2 : L * (#TU) ^ 2 ≤ 9 * #A * (L * approxEnergy (2 * Δ) (A.image (embedVal W a))
-        (d.U.image (embedVal W a))) := by
-      calc L * (#TU) ^ 2 ≤ L * (9 * #A * _) := Nat.mul_le_mul_left L h1
-        _ = 9 * #A * (L * _) := by ring
-    exact h2.trans ((Nat.mul_le_mul_left _ hE_U).trans (by
-      calc 9 * #A * (#A) ^ 3 = 9 * (#A) ^ 4 := by ring
-        _ ≤ 9 * (2 * n + 1) ^ 4 := Nat.mul_le_mul_left 9 (Nat.pow_le_pow_left hA_card 4)))
-  have hTQ_sq : L * (#TQ) ^ 2 ≤ 9 * (2 * n + 1) ^ 4 := by
-    have h1 := card_approxConv_box_sq_le hΔ hW hS_sub hQ_sub hS_sub
-    have h2 : L * (#TQ) ^ 2 ≤ 9 * #S * (L * approxEnergy (2 * Δ) (S.image (embedVal W a))
-        (d.Q.image (embedVal W a))) := by
-      calc L * (#TQ) ^ 2 ≤ L * (9 * #S * _) := Nat.mul_le_mul_left L h1
-        _ = 9 * #S * (L * _) := by ring
-    exact h2.trans ((Nat.mul_le_mul_left _ d.energy_Q).trans (by
-      have hS_le : #S ≤ 2 * n + 1 := (card_le_card hS_sub).trans hA_card
-      calc 9 * #S * (#A) ^ 3 ≤ 9 * (2 * n + 1) * (2 * n + 1) ^ 3 :=
-            Nat.mul_le_mul (Nat.mul_le_mul_left 9 hS_le) (Nat.pow_le_pow_left hA_card 3)
-        _ = 9 * (2 * n + 1) ^ 4 := by ring))
+  have box_sq_le : ∀ {D E : Finset ℤ} (_hD : D ⊆ A) (_hE : E ⊆ A),
+      L * approxEnergy (2 * Δ) (D.image (embedVal W a)) (E.image (embedVal W a)) ≤ (#A) ^ 3 →
+      L * (#((D ×ˢ E ×ˢ D).filter fun (i, j, k) =>
+        i + j + k = 0 ∧ |(a i).getD 0 + (a j).getD 0 + (a k).getD 0| ≤ 2 * Δ)) ^ 2 ≤
+        9 * (2 * n + 1) ^ 4 := fun {D E} hD hE hEn => by
+    have h1 := card_approxConv_box_sq_le hΔ hW hD hE hD
+    have hD_le : #D ≤ 2 * n + 1 := (card_le_card hD).trans hA_card
+    calc L * _ ≤ 9 * #D * (L * approxEnergy (2 * Δ) (D.image (embedVal W a))
+            (E.image (embedVal W a))) := by
+          have := Nat.mul_le_mul_left L h1
+          linarith
+      _ ≤ 9 * #D * (#A) ^ 3 := Nat.mul_le_mul_left _ hEn
+      _ ≤ 9 * (2 * n + 1) * (2 * n + 1) ^ 3 :=
+          Nat.mul_le_mul (Nat.mul_le_mul_left 9 hD_le) (Nat.pow_le_pow_left hA_card 3)
+      _ = 9 * (2 * n + 1) ^ 4 := by ring
+  have hTU_sq : L * (#TU) ^ 2 ≤ 9 * (2 * n + 1) ^ 4 := box_sq_le Subset.rfl hU_sub hE_U
+  have hTQ_sq : L * (#TQ) ^ 2 ≤ 9 * (2 * n + 1) ^ 4 := box_sq_le hS_sub hQ_sub d.energy_Q
   set T1 := (approxConvTriples n a (2 * Δ)).filter fun (i, j, k) => i ∈ d.P ∧ j ∈ d.P ∧ k ∈ d.P
   set Trest := (approxConvTriples n a (2 * Δ)).filter fun (i, j, k) =>
     ¬(i ∈ d.P ∧ j ∈ d.P ∧ k ∈ d.P)
@@ -760,7 +757,8 @@ theorem popular_card_lower_bound {n K L M : ℕ} {a : ℤ → Option ℝ} {Δ W 
   have hTrest_sq : L * (#Trest) ^ 2 ≤ 324 * (2 * n + 1) ^ 4 := by
     have hcs : (#Trest) ^ 2 ≤ 18 * (#TU) ^ 2 + 18 * (#TQ) ^ 2 := by
       have hdiff : (0 : ℤ) ≤ ((#TU : ℤ) - #TQ) ^ 2 := sq_nonneg _
-      zify at hTrest_le ⊢; nlinarith
+      zify at hTrest_le ⊢
+      nlinarith
     calc L * (#Trest) ^ 2 ≤ 18 * (L * (#TU) ^ 2) + 18 * (L * (#TQ) ^ 2) := by nlinarith
       _ ≤ 18 * (9 * (2 * n + 1) ^ 4) + 18 * (9 * (2 * n + 1) ^ 4) := by nlinarith
       _ = 324 * (2 * n + 1) ^ 4 := by ring
@@ -785,7 +783,8 @@ theorem popular_card_lower_bound {n K L M : ℕ} {a : ℤ → Option ℝ} {Δ W 
       (fun t ht => mem_product.mpr ⟨(mem_filter.mp ht).2.1, (mem_filter.mp ht).2.2.1⟩) ?_).trans
       (by rw [card_product, sq])
     rintro ⟨i₁, j₁, k₁⟩ h₁ ⟨i₂, j₂, k₂⟩ h₂ h
-    simp only [Prod.mk.injEq] at h; obtain ⟨rfl, rfl⟩ := h
+    simp only [Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
     have hs1 : i₁ + j₁ + k₁ = 0 := (mem_filter.mp (mem_filter.mp (mem_filter.mp h₁).1).1).2
     have hs2 : i₁ + j₁ + k₂ = 0 := (mem_filter.mp (mem_filter.mp (mem_filter.mp h₂).1).1).2
     have hk : k₁ = k₂ := by omega
@@ -1285,8 +1284,8 @@ theorem peeling_rounds_sq_le {n K : ℕ} {rounds : List (Finset ℤ)}
     (hlb : ∀ P ∈ rounds, (n + 1) ^ 2 ≤ 2 * K * (#P) ^ 2) :
     rounds.length ^ 2 ≤ 8 * K := by
   have hsum_le : (rounds.map Finset.card).sum ≤ 2 * n + 1 := by
-    rw [← card_foldr_union_of_pairwise hpw, ← card_idxDom n]
-    exact card_le_card (foldr_union_subset hsub)
+    rw [← Finset.card_foldr_union_of_pairwise hpw, ← card_idxDom n]
+    exact card_le_card (Finset.foldr_union_subset hsub)
   have hreal_lb : ∀ P ∈ rounds, ((n + 1 : ℝ)) ≤ Real.sqrt (2 * (K : ℝ)) * (#P : ℝ) := fun P hP => by
     have h1 : ((n + 1 : ℝ)) ^ 2 ≤ (Real.sqrt (2 * (K : ℝ)) * (#P : ℝ)) ^ 2 := by
       rw [mul_pow, Real.sq_sqrt (by positivity)]
@@ -1319,6 +1318,130 @@ theorem peeling_rounds_sq_le {n K : ℕ} {rounds : List (Finset ℤ)}
   have hpos : (0 : ℝ) < (n + 1 : ℝ) ^ 2 := by positivity
   have hfin : (rounds.length : ℝ) ^ 2 ≤ 8 * (K : ℝ) := by nlinarith
   exact_mod_cast hfin
+
+/-- **Composed Stage-2 Peeling Round** ([FischerPolakSchmidt2026], §5.3–§5.6, Theorem 5.1,
+pp. 26–32): given a sequence `a` on `[-n, n]` and threshold `Δ > 0` satisfying Lemma 5.3's
+bracket with `L ≤ M` and `20736 * K ^ 2 ≤ L`, constructs a `ConvPQUDecomp` `d`, Type-1 and Type-2
+`ComposedPopHash` families `H₁, H₂`, and the peeled remainder `a_rem` deleting `d.P` such that:
+1. **Progress (Lemma 5.6):** `(n + 1) ^ 2 ≤ 2 * K * (#d.P) ^ 2` (bounding peeling rounds via
+   `peeling_rounds_sq_le`).
+2. **Soundness of peeling:** `HasSymmRealConv n a_rem → HasSymmRealConv n a`.
+3. **Type-3 expected work (Lemma 5.9):** `M * (∑ gh, #fredmanCandidates)^2 ≤ 9 * (2n + 1)^8`.
+4. **Complete 4-type cover:** every exact solution in `HasSymmRealConv n a` is captured by Type 1
+   (`H₁` integer 3SUM listing with `< N / K` solutions), Type 2 (`H₂` integer 3SUM listing with
+   `≤ 3 * (2n + 1)^2 / √L` solutions), Type 3 (`fredmanCandidates` on `≥ (#d.P)^2 / (4L)` shifts),
+   or Type 4 (`HasSymmRealConv n a_rem` on `d.Q ∪ d.U`, disjoint from `d.P`). -/
+theorem conv3Sum_peeling_round {n K L M : ℕ} {a : ℤ → Option ℝ} {Δ : ℝ}
+    (hΔ : 0 ≤ Δ) (hLM : L ≤ M) (hLK : 20736 * K ^ 2 ≤ L)
+    (hΔ_lt : K * #(approxConvTriples n a Δ) < #(convIdxTriples n))
+    (h2Δ : #(convIdxTriples n) ≤ K * #(approxConvTriples n a (2 * Δ))) :
+    let W := seqEmbedScale n a Δ
+    let m := 2 * (27 * 25 ^ 3) * 50 * (2 * n + 1) ^ 3 + 1
+    ∃ (d : ConvPQUDecomp n L M a Δ W)
+      (H₁ : ComposedPopHash (Δ / 100) 1 m (d.P.image (embedVal W a)))
+      (H₂ : ComposedPopHash (Δ / 100) 1 m ((d.P ∪ d.Q).image (embedVal W a))),
+      let a_rem : ℤ → Option ℝ := fun i => if i ∈ d.P then none else a i
+      (n + 1) ^ 2 ≤ 2 * K * (#d.P) ^ 2 ∧
+      Disjoint d.P (activeDom n a_rem) ∧
+      (HasSymmRealConv n a_rem → HasSymmRealConv n a) ∧
+      M * (∑ gh ∈ idxDom (2 * n) ×ˢ idxDom (2 * n),
+        #(fredmanCandidates n a d.U Δ gh.1 gh.2)) ^ 2 ≤ 9 * (2 * n + 1) ^ 8 ∧
+      (HasSymmRealConv n a →
+        (∃ i ∈ d.P, ∃ j ∈ d.P, ∃ k ∈ d.P,
+          i + j + k = 0 ∧ (a i).getD 0 + (a j).getD 0 + (a k).getD 0 = 0 ∧
+          Fintype.card H₁.Seed ≤ (2 * 27 * 25 ^ 3) *
+            #(Finset.univ.filter fun ω : H₁.Seed =>
+              H₁.eval ω (embedVal W a i) + H₁.eval ω (embedVal W a j) +
+                H₁.eval ω (embedVal W a k) = 0 ∧
+              K * #((d.P ×ˢ d.P ×ˢ d.P).filter fun (u, v, w) =>
+                H₁.eval ω (embedVal W a u) + H₁.eval ω (embedVal W a v) +
+                  H₁.eval ω (embedVal W a w) = 0) < #(convIdxTriples n))) ∨
+        (∃ i ∈ d.P ∪ d.Q, ∃ j ∈ d.Q, ∃ k ∈ d.P ∪ d.Q,
+          i + j + k = 0 ∧ (a i).getD 0 + (a j).getD 0 + (a k).getD 0 = 0 ∧
+          Fintype.card H₂.Seed ≤ (2 * 27 * 25 ^ 3) *
+            #(Finset.univ.filter fun ω : H₂.Seed =>
+              H₂.eval ω (embedVal W a i) + H₂.eval ω (embedVal W a j) +
+                H₂.eval ω (embedVal W a k) = 0 ∧
+              L * (#(((d.P ∪ d.Q) ×ˢ d.Q ×ˢ (d.P ∪ d.Q)).filter fun (u, v, w) =>
+                H₂.eval ω (embedVal W a u) + H₂.eval ω (embedVal W a v) +
+                  H₂.eval ω (embedVal W a w) = 0)) ^ 2 ≤ 9 * (2 * n + 1) ^ 4)) ∨
+        (∃ i ∈ d.P, ∃ j ∈ d.U, ∃ k ∈ activeDom n a,
+          i + j + k = 0 ∧ (a i).getD 0 + (a j).getD 0 + (a k).getD 0 = 0 ∧
+          (#d.P) ^ 2 ≤ 4 * L *
+            #((idxDom (2 * n) ×ˢ idxDom (2 * n)).filter fun (g, h) =>
+              (j, k) ∈ fredmanCandidates n a d.U Δ g h)) ∨
+        HasSymmRealConv n a_rem) := by
+  classical
+  set W := seqEmbedScale n a Δ
+  set m := 2 * (27 * 25 ^ 3) * 50 * (2 * n + 1) ^ 3 + 1
+  obtain ⟨d⟩ := exists_conv_PQU_decomp (L := L) (M := M) hΔ (le_refl W)
+  have hP_sub : d.P ⊆ activeDom n a :=
+    (subset_union_left.trans subset_union_left).trans d.union_eq.subset
+  have hPQ_sub : d.P ∪ d.Q ⊆ activeDom n a := d.union_eq ▸ subset_union_left
+  have hA_le : #(activeDom n a) ≤ 2 * n + 1 := card_activeDom_le n a
+  have hm1 : 2 * (27 * 25 ^ 3) * 50 * (#d.P) ^ 3 + 1 ≤ m :=
+    Nat.add_le_add_right (Nat.mul_le_mul_left _
+      (Nat.pow_le_pow_left ((card_le_card hP_sub).trans hA_le) 3)) 1
+  have hm2 : 2 * (27 * 25 ^ 3) * 50 * (#(d.P ∪ d.Q)) ^ 3 + 1 ≤ m :=
+    Nat.add_le_add_right (Nat.mul_le_mul_left _
+      (Nat.pow_le_pow_left ((card_le_card hPQ_sub).trans hA_le) 3)) 1
+  obtain ⟨H₁, hH₁⟩ := type1_to_int_listing hΔ (le_refl W) hΔ_lt d hm1
+  obtain ⟨H₂, hH₂⟩ := type2_to_int_listing hΔ (le_refl W) d hm2
+  refine ⟨d, H₁, H₂, popular_card_lower_bound hΔ (le_refl W) hLM hLK h2Δ d, ?_, ?_,
+    type3_fredman_expected_work hΔ (le_refl W) d, ?_⟩
+  · rw [Finset.disjoint_left]
+    intro i hiP hiR
+    have hne := (mem_filter.mp hiR).2
+    simp only [hiP, ↓reduceIte, Option.isSome_none] at hne
+    exact Bool.false_ne_true hne
+  · rintro ⟨i, hi, j, hj, k, hk, hijk, vi, vj, vk, hvi, hvj, hvk, hv⟩
+    have pull : ∀ {u : ℤ} {v : ℝ}, (if u ∈ d.P then none else a u) = some v → a u = some v := by
+      intro u v h; split_ifs at h; exact h
+    exact ⟨i, hi, j, hj, k, hk, hijk, vi, vj, vk, pull hvi, pull hvj, pull hvk, hv⟩
+  · rintro ⟨i, hi, j, hj, k, hk, hijk, vi, vj, vk, hvi, hvj, hvk, hv⟩
+    have hiA : i ∈ activeDom n a := mem_filter.mpr ⟨hi, by simp [hvi]⟩
+    have hjA : j ∈ activeDom n a := mem_filter.mpr ⟨hj, by simp [hvj]⟩
+    have hkA : k ∈ activeDom n a := mem_filter.mpr ⟨hk, by simp [hvk]⟩
+    have hget : (a i).getD 0 + (a j).getD 0 + (a k).getD 0 = 0 := by
+      simp only [hvi, hvj, hvk, Option.getD_some]; exact hv
+    have inPQ : ∀ x ∈ activeDom n a, x ∉ d.U → x ∈ d.P ∪ d.Q := fun x hx hnu => by
+      rw [← d.union_eq] at hx; exact (mem_union.mp hx).elim id (fun h => absurd h hnu)
+    rcases conv_four_type_cover d hiA hjA hkA with
+      ⟨hiP, hjP, hkP⟩ | ⟨_, hQ, hiU, hjU, hkU⟩ | ⟨hP, hU⟩ | ⟨hiQU, hjQU, hkQU⟩
+    · exact Or.inl ⟨i, hiP, j, hjP, k, hkP, hijk, hget, hH₁ i hiP j hjP k hkP hijk hget⟩
+    · have hiS := inPQ i hiA hiU; have hjS := inPQ j hjA hjU; have hkS := inPQ k hkA hkU
+      refine Or.inr (Or.inl ?_)
+      rcases hQ with hiQ | hjQ | hkQ
+      · exact ⟨j, hjS, i, hiQ, k, hkS, by omega, by linarith,
+          hH₂ j hjS i hiQ k hkS (by omega) (by linarith)⟩
+      · exact ⟨i, hiS, j, hjQ, k, hkS, hijk, hget, hH₂ i hiS j hjQ k hkS hijk hget⟩
+      · exact ⟨i, hiS, k, hkQ, j, hjS, by omega, by linarith,
+          hH₂ i hiS k hkQ j hjS (by omega) (by linarith)⟩
+    · have disjPU : ∀ x, x ∈ d.P → x ∈ d.U → False := fun x hxP hxU =>
+        Finset.disjoint_left.mp d.disj_PQU (mem_union_left _ hxP) hxU
+      refine Or.inr (Or.inr (Or.inl ?_))
+      rcases hP with hiP | hjP | hkP <;> rcases hU with hiU | hjU | hkU
+      · exact (disjPU i hiP hiU).elim
+      · exact ⟨i, hiP, j, hjU, k, hkA, hijk, hget,
+          type3_fredman_completeness hΔ (le_refl W) d hiP hjU hkA hijk hget⟩
+      · exact ⟨i, hiP, k, hkU, j, hjA, by omega, by linarith,
+          type3_fredman_completeness hΔ (le_refl W) d hiP hkU hjA (by omega) (by linarith)⟩
+      · exact ⟨j, hjP, i, hiU, k, hkA, by omega, by linarith,
+          type3_fredman_completeness hΔ (le_refl W) d hjP hiU hkA (by omega) (by linarith)⟩
+      · exact (disjPU j hjP hjU).elim
+      · exact ⟨j, hjP, k, hkU, i, hiA, by omega, by linarith,
+          type3_fredman_completeness hΔ (le_refl W) d hjP hkU hiA (by omega) (by linarith)⟩
+      · exact ⟨k, hkP, i, hiU, j, hjA, by omega, by linarith,
+          type3_fredman_completeness hΔ (le_refl W) d hkP hiU hjA (by omega) (by linarith)⟩
+      · exact ⟨k, hkP, j, hjU, i, hiA, by omega, by linarith,
+          type3_fredman_completeness hΔ (le_refl W) d hkP hjU hiA (by omega) (by linarith)⟩
+      · exact (disjPU k hkP hkU).elim
+    · have notP : ∀ x ∈ d.Q ∪ d.U, x ∉ d.P := fun x hx hxP => by
+        rcases mem_union.mp hx with hxQ | hxU
+        · exact Finset.disjoint_left.mp d.disj_PQ hxP hxQ
+        · exact Finset.disjoint_left.mp d.disj_PQU (mem_union_left _ hxP) hxU
+      exact Or.inr (Or.inr (Or.inr ⟨i, hi, j, hj, k, hk, hijk, vi, vj, vk,
+        by simp [notP i hiQU, hvi], by simp [notP j hjQU, hvj], by simp [notP k hkQU, hvk], hv⟩))
 
 /-- Parameter collapse identity for Theorem 5.1:
 for `K = n ^ (ε / (40 * D))`, `L = K ^ (4 / ε)`, `M = L ^ 2 * K ^ 4`, we have
