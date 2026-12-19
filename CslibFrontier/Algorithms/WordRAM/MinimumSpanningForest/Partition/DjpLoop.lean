@@ -297,7 +297,7 @@ theorem partDjpLoop_spec {w n : ℕ} (L : PartLayout w n) (s₀ : Memory.State)
         obtain ⟨hsafe_s, hv_s, hfr_s, hmod_s, W', hpot_s, hrank_s⟩ :=
           partDjpStep_spec L s₀ dead0 inCur0 edgeState0 cid ic0 nc0 tLen0 u
             hcsr₀ hin₀ hdead₀ hedge₀ hincur₀_ne hcid_fit hsimp a' s' W hne
-        exact ⟨hsafe_s, hv_s, ⟨⟨_, _⟩, W'⟩, ⟨rfl, rfl⟩, by simpa using hpot_s,
+        exact ⟨hsafe_s, hv_s, ⟨⟨_, _⟩, W'⟩, ⟨rfl, rfl⟩, by rwa [add_zero],
           ⟨le_of_eq hfr_s.symm, fun x _ hx => hmod_s x hx⟩, hrank_s⟩)
       (2 * m + 1) ⟨⟨⟨1, 0, 1, tLen0, h₀⟩, s₁⟩, W₀⟩ ⟨1, 0, 1, tLen0, h₀⟩ s₁ ⟨rfl, rfl⟩
       (by grind [djpRank, W₀.hsh, W₀.hic_le])
