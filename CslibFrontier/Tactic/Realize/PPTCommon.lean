@@ -13,9 +13,7 @@ public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Computability.Probabilistic.PPT.Cases
 public import CslibFrontier.Tactic.OptionMatch
 public import CslibFrontier.Tactic.PPT
-public import CslibFrontier.Tactic.PolyTime
 public import CslibFrontier.Tactic.SumMatch
-public meta import Lean.Elab.Tactic
 
 /-!
 # Shared meta-level utilities for `realize_ppt` and `realize_oracle_ppt`
