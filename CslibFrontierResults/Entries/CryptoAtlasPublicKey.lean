@@ -53,8 +53,8 @@ register_result "schnorr-signature-rom-euf-cma" where
   topic := "cryptography"
   sources := [
     { paper := BonehShoup2023,
-      theorem := "Theorem 19.7",
-      locator := "v0.6, Section 19.2.2, printed p. 764 (PDF p. 778)" }
+      theorem := "Theorem 19.7 and Lemma 19.8 (eq. (19.10))",
+      locator := "v0.6, Section 19.2.2, printed pp. 764, 768–769 (PDF pp. 778, 782–783)" }
   ]
   theorems := [
     succProbability_eufCmaGame_schnorrWordROMScheme_sampled_le,
@@ -71,7 +71,7 @@ register_result "schnorr-signature-rom-euf-cma" where
     (random setups are not covered). Concrete bound \
     succProbability_eufCmaGame_schnorrWordROMScheme_sampled_le bounds any (Qs, Qro)-call-bounded \
     forger when 2 ^ m ≤ F.order d via Bellare–Neven (2006) Lemma 1 / Pointcheval–Stern (2000) \
-    forking (Boneh–Shoup v0.6, Lemma 19.8, printed p. 768)."
+    forking (Boneh–Shoup v0.6, Lemma 19.8 and eq. (19.10), printed pp. 768–769)."
 
 end
 
@@ -80,8 +80,8 @@ register_result "rabin-inversion-factoring-equivalence" where
   topic := "cryptography"
   sources := [
     { paper := GoldwasserBellare2008,
-      theorem := "Theorems 2.38 and 2.47",
-      locator := "Sections 2.3.4–2.3.5, pp. 29–33" },
+      theorem := "Theorem 2.38 (with Lemma 2.43 and Proposition 2.44)",
+      locator := "Section 2.3.4, pp. 29–32 (Blum moduli after Definition 2.45, p. 32)" },
     { paper := Rabin1979,
       theorem := "Theorems 1–2",
       locator := "MIT/LCS/TR-212, Section 4, printed pp. 11–14 (PDF pp. 15–18)" }
@@ -89,20 +89,19 @@ register_result "rabin-inversion-factoring-equivalence" where
   theorems := [
     Cslib.Crypto.rabinOneWay_of_factoringHard,
     Cslib.Crypto.factoringHard_of_rabinOneWay,
-    Cslib.Crypto.rabinOneWay_iff_factoringHard,
-    Cslib.Crypto.QuadraticResiduosityHard.factoringHard
+    Cslib.Crypto.rabinOneWay_iff_factoringHard
   ]
   review := .recorded
   scope := "For any arbitrary Blum modulus generator gen : BlumGen (N = p * q with distinct \
     primes p ≡ q ≡ 3 mod 4; generator-parameterized Blum factoring follows \
     Hofheinz–Kiltz–Shoup 2013 Definition 3 and Section 6), constructs certified uniform \
     strict-PPT reductions rabinToFactor and factorToRabin proving RabinOneWay gen ↔ \
-    FactoringHard gen, and derives FactoringHard gen from QuadraticResiduosityHard setup \
-    assuming the modulus-law matching hypothesis hmod : ∀ n, (setup n).map ModulusDesc.modulus \
-    = (gen n).map BlumDesc.modulus. Uses a library-original dyadic all-residue 2 * N.bits.length-\
-    bit preimage sampling variant in rabinInversionGame and rabinToFactor (avoiding modular \
-    rejection-sampling error), yielding the concrete factor-3 reduction bound \
-    Pr[rabinInversionGame] ≤ 3 * Pr[factoringGame]."
+    FactoringHard gen. RabinOneWay formalizes all-root inversion of x ^ 2 % N (matching \
+    Goldwasser–Bellare Section 2.3.4's SQUARE_n rather than Section 2.3.5's Blum–Williams Q_n \
+    one-way trapdoor permutation property of Theorem 2.47, which is not included), using a \
+    library-original dyadic all-residue 2 * N.bits.length-bit preimage sampling variant in \
+    rabinInversionGame and rabinToFactor (avoiding modular rejection-sampling error) that yields \
+    the concrete factor-3 reduction bound Pr[rabinInversionGame] ≤ 3 * Pr[factoringGame]."
 
 register_result "elgamal-multi-user-adaptive-ind-cpa" where
   title := "Tight adaptive multi-user, multi-challenge ElGamal IND-CPA security under DDH"
