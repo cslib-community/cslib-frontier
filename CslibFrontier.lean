@@ -18939,6 +18939,7 @@ public import CslibFrontier.GameTheory.Bimatrix.FNP
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnVertexTerms
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.Tree
 public import CslibFrontier.Algorithms.Lean.EditDistance.Basic
+public import CslibFrontier.Languages.Digital.ConeMask
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplayMotion
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ScheduleReadSearchSpace
 public import CslibFrontier.Computability.Complexity.Classes.PCP.ZeroRandomness
