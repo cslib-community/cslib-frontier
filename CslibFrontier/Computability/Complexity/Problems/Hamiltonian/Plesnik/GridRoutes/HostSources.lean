@@ -623,7 +623,6 @@ inductive GridSourceRoute (F : Formula n) : ℕ → Route → Prop
       (localRoute : ComplementTileSourceRoute F v u route) :
       GridSourceRoute F (tileVertexLabel F before u.val) route
 
-@[local simp]
 private theorem gridLabel_parity (k : ℕ) : (k % 2 == 1).toNat = k % 2 := by
   by_cases h : k % 2 = 1
   · simp [h]
