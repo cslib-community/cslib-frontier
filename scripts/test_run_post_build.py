@@ -14,7 +14,7 @@ import sys
 import tempfile
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, call, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from scripts.ci import run_post_build as runner  # noqa: E402
@@ -658,6 +658,25 @@ class SchedulerTests(unittest.TestCase):
         child_pid = int(pid_file.read_text(encoding="utf-8").strip())
         with self.assertRaises(ProcessLookupError):
             os.kill(child_pid, 0)
+
+    @unittest.skipUnless(os.name == "posix", "needs POSIX process groups")
+    def test_exiting_group_can_deny_a_probe_before_disappearing(self) -> None:
+        proc = Mock(pid=123)
+        proc.poll.side_effect = [None, -signal.SIGTERM]
+        responses = [None, PermissionError(), ProcessLookupError()]
+        with patch.object(os, "killpg", side_effect=responses) as kill:
+            runner._terminate_process_group(proc)
+        self.assertEqual(kill.call_args_list, [call(123, signal.SIGTERM), call(123, 0), call(123, 0)])
+
+    @unittest.skipUnless(os.name == "posix", "needs POSIX process groups")
+    def test_denied_probe_does_not_mask_signal_errors_or_extend_grace(self) -> None:
+        denied = PermissionError("cannot kill group")
+        with patch.object(time, "monotonic", side_effect=[0, 1, 2]), \
+             patch.object(os, "killpg", side_effect=[None, PermissionError(), denied]) as kill:
+            with self.assertRaisesRegex(PermissionError, "cannot kill group"):
+                runner._terminate_process_group(Mock(pid=123))
+        self.assertEqual(kill.call_args_list,
+                         [call(123, signal.SIGTERM), call(123, 0), call(123, signal.SIGKILL)])
 
     @unittest.skipUnless(os.name == "posix", "needs POSIX process groups")
     def test_cleanup_closes_pipe_held_by_grandchild_after_leader_exits(self) -> None:

@@ -27,18 +27,19 @@ See [the module-system guidance](../CONTRIBUTING.md#public-surface-under-the-mod
 ## Validation sequence
 
 ```bash
-lake build --wfail --iofail
+lake build --wfail --iofail @cslib-frontier CslibFrontierResults
 lake exe mk_all --check
 lake test --wfail --iofail
-lake lint
-lake exe lint-style
+lake lint && lake lint -- CslibFrontierResults.Registry
+python3 -B scripts/lint_style.py
 lake exe checkInitImports
 ```
 
 `scripts/check.sh` runs every locally reproducible step of CI's `source-checks` and `lean-checks`
 jobs, whose results feed the required `ci-checks` aggregator (`lean-checks` and `full_check.py`
-pass `CslibFrontierTests`, `lake test`'s library driver, directly to `lake build --wfail --iofail`
-so ready test modules overlap with library compilation). `scripts/full_check.py` lists the
+pass `CslibFrontierResults` and `CslibFrontierTests`, `lake test`'s library driver, directly to
+`lake build --wfail --iofail` alongside `@cslib-frontier` so ready registry and test modules
+overlap with library compilation). `scripts/full_check.py` lists the
 steps and records why the remaining ones stay CI-only. The manual checks catch source and link
 drift in the maintained manual pages.
 For Lean, dependency or build changes, all of these must pass on the final source revision before
@@ -122,9 +123,13 @@ author-review requirement still applies to every accepted format), and the `Guid
 (`scripts/ci/select_guide.py`) skips `.lake` restoration and compilation when a PR touches nothing
 in `CslibFrontierGuide`'s transitive import closure. Merge groups and pushes to `main` run no
 declaration linting; the `Daily lint` workflow (`.github/workflows/daily-lint.yml`) runs
-whole-library `lake lint` on `main` once a day, so non-local linters check the combined library
-environment, and opens an issue when it fails. Manual runs of `Lean Action CI` still run
-whole-library `lake lint`. The whole-library advisory security-premise, reduction-witness and
+whole-library `lake lint` plus `lake lint -- CslibFrontierResults.Registry` on `main` once a day,
+so non-local linters check the combined library environment and `CslibFrontierResults.Registry`
+(declaration-free `CslibFrontierResults/Entries*` modules are excluded from `batteries/runLinter`
+and instead checked by `lake build CslibFrontierResults`, `scripts/results_registry.py --compiled`,
+and `scripts/lint_style.py`), and opens an issue when it fails. Manual runs of `Lean Action CI`
+still run both `lake lint` commands, and PR `scripts/quick_check.py --lint-only` includes
+`CslibFrontierResults.Registry` whenever it is affected or scoped linting falls back. The whole-library advisory security-premise, reduction-witness and
 named-assumption reports run once a day in `Daily lint`, after its lint and without affecting its
 result (PRs check changed modules). Merge groups build the same targets with Lake's
 `--fail-fast`, so the first failed module ends the build and a breaking entry is ejected sooner;
@@ -144,8 +149,9 @@ global axiom test leaf (`CslibFrontierTests.Axioms`) to full CI. It lists deferr
 modes can plan a library edit alongside ordinary prose or additions to the bibliography. Documentation-only
 checks need not invoke quick mode.
 
-`lake exe mk_all` regenerates `CslibFrontier.lean` after adding a file. Lake builds `CslibFrontierTests/`
-from a glob, so there is no aggregator to update; see
+`lake exe mk_all` regenerates `CslibFrontier.lean` after adding a library file. Lake builds
+`CslibFrontierResults/` and `CslibFrontierTests/` from `.submodules` globs (`roots = []`), so
+neither has an aggregator to update; see
 [What belongs in CslibFrontierTests](#what-belongs-in-cslibfrontiertests) for which tests belong
 there.
 Newly added test files under `CslibFrontierTests/` must use
@@ -389,8 +395,9 @@ changes in breakage always update the issue while identical failures stay quiet.
   procedure for a pin bump.
 
 **What reaches `bump/next` is trusted by `main`.** The daily run on the branch publishes its
-build outputs to a bucket of its own, and the first build of `main` after a bump lands reads
-them, so that it is not a cold build (`scripts/cache/README.md`, "The bump/next bucket"). Lean
+build outputs to a bucket of its own, and pin-changing same-repo PRs into `main`, their
+merge-queue builds, and the first build of `main` after a bump lands read them, so that they are
+not cold builds (`scripts/cache/README.md`, "The bump/next bucket"). Lean
 does not re-check an imported `.olean` file. An output is reused only for a module whose input
 hash matches, so source that was never reviewed cannot enter `main` this way; but Lean code runs
 at build time, so a change on `bump/next` can make its CI publish outputs that do not come from
@@ -407,7 +414,7 @@ A separate daily read-only canary (`.github/workflows/mathlib-canary.yml`, logic
 `leanprover-community/mathlib4` `master` on the standard unbilled `ubuntu-24.04` runner (isolated
 from the `main` and merge-group runner pool). It runs in a temporary detached worktree with
 GitHub tokens scrubbed from Lake's environment, restores Mathlib's build cache, builds
-`@cslib-frontier`, and never commits or pushes. Results are tracked in one issue titled
+`@cslib-frontier` and `CslibFrontierResults`, and never commits or pushes. Results are tracked in one issue titled
 "ci: mathlib tip canary" (reporting the failing module count and top failing modules with first
 errors, deduplicated by failure fingerprint and closed automatically when green), giving advance
 notice of Mathlib breaking changes before they reach `cslib`.
@@ -470,22 +477,34 @@ diff.
 
 ### Landing a pin bump
 
-A pin bump invalidates every build cache, so each hosted build of it is cold, each catch-up push
-restarts its PR check, and `main` keeps moving under it. Land it in one sitting instead:
+A pin bump invalidates `main`'s build caches, so each catch-up push restarts its PR check and
+`main` keeps moving under it. Reuse the bump bucket and freeze the queue *before* the final
+catch-up merge so the bump lands cleanly in one sitting:
 
-1. **Review as usual.** The bump needs a non-author `**APPROVE**` at its head
-   ([review cycle](review.md#review-cycle)). Nothing below replaces review.
+1. **Use a same-repo branch into `main` so CI restores the bump bucket.** Pin-changing same-repo
+   PRs into `main` (as well as their merge-queue builds and the first `main` push) automatically
+   restore build outputs published by `bump/next` from `BUMP_CACHE_BUCKET` when normal caches miss
+   (`scripts/cache/README.md`, "The bump/next bucket"). All pull requests stay on the ordinary PR
+   runner (`PR_BUILD_RUNNER` / `ubuntu-24.04`) rather than routing to `BUMP_BUILD_RUNNER`, because
+   GitHub Actions compares strings case-insensitively (whereas GitHub refs distinguish case and the
+   `bump/*` ruleset does not restrict branch creation) and no server-side runner restriction
+   enforces exact `bump/next` branch identity on `pull_request` jobs.
 2. **Check it locally while it waits.** `python3 scripts/validate_bump.py <PR> <head>` merges the
    head into current `main` in a worktree of its own, runs `scripts/check.sh` there and reports
    the commit of `main`, the head and the tree it checked. It changes nothing on GitHub. Use it
    to learn whether the head still builds after `main` moved, and which fix it needs first,
    without a catch-up push; quote its report in the PR when it is the evidence for a decision.
    It is a local candidate tree, not the merge the queue builds.
-3. **Freeze the queue** when the head is approved and its hosted check has passed:
+3. **Freeze the queue *before* the final catch-up merge** once repairs and review feedback are
+   settled:
    `python3 scripts/queue_freeze.py start <PR> --owner <id> --until <time> --reason "<text>"`
-   ([Queue freeze](review.md#queue-freeze)). From then on the bump does not chase `main`.
-4. **Queue it at the front:** `python3 scripts/queue_pr.py <PR> <head> --jump`. Every merge to
-   `main` goes through the queue, a pin bump included; do not call a merge endpoint.
+   ([Queue freeze](review.md#queue-freeze)). Freezing before the final catch-up merge stops `main`
+   from moving underneath the final merge, local validation (`validate_bump.py`), hosted CI, and
+   non-author review (`**APPROVE**` at the final head; [review cycle](review.md#review-cycle) —
+   nothing here replaces review).
+4. **Queue it at the front:** once the final head is approved and its hosted check has passed,
+   run `python3 scripts/queue_pr.py <PR> <head> --jump`. Every merge to `main` goes through the
+   queue, a pin bump included; do not call a merge endpoint.
 5. **Other PRs repair afterwards.** A PR that breaks under the new pins is fixed by its author
    after the bump lands, by merging `main`. During the freeze, admit only a fix that the bump's
    own build needs on `main` first (`queue_freeze.py admit`), preferably one that builds under

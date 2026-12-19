@@ -5,6 +5,10 @@ on:
     branches:
       - main
   pull_request:
+    # Include `ready_for_review` so drafts run `lean-checks` as soon as they are marked ready.
+    # Omit `edited` and `labeled` so unrelated description edits or labels (e.g. `queue-freeze`)
+    # do not trigger `cancel-in-progress` against an active PR build.
+    types: [opened, synchronize, reopened, ready_for_review]
   merge_group:
   workflow_dispatch:
 
@@ -52,7 +56,9 @@ jobs:
       - id: cold-cache
         if: >-
           steps.select.outputs.lean == 'true' &&
-          (github.event_name == 'pull_request' && github.base_ref != 'bump/next' ||
+          (github.event_name == 'pull_request' && github.base_ref != 'bump/next' &&
+             (!github.event.pull_request.draft ||
+              contains(github.event.pull_request.labels.*.name, 'run-ci')) ||
            github.event_name == 'merge_group') &&
           vars.DISABLE_COLD_CACHE_GATE != 'true' && vars.DISABLE_COLD_CACHE_GATE != '1' &&
           vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1'
@@ -259,14 +265,17 @@ jobs:
   # group waits as long as the merge queue's check timeout allows, counted from the creation of
   # this run; the script reads the timeout from the rules of `main`. Set DISABLE_COLD_CACHE_GATE to
   # `1` or `true` to skip the job. A pull request into `bump/next` is on pins for which `main`
-  # saves no snapshot, so it is not held; a stacked pull request into any other branch waits like
-  # one into `main`, because it follows `main`'s pins and can use the snapshot once it is saved.
+  # saves no snapshot, so it is not held; a non-draft stacked pull request into any other branch
+  # also waits in case it can use a new snapshot. Drafts skip both jobs unless labeled `run-ci`
+  # (adding the label after a push takes effect on the next push or close/reopen, not a re-run).
   cold-cache-gate:
     needs: select-checks
     if: >-
       needs.select-checks.outputs.lean == 'true' &&
       needs.select-checks.outputs.cold_cache != 'false' &&
-      (github.event_name == 'pull_request' && github.base_ref != 'bump/next' ||
+      (github.event_name == 'pull_request' && github.base_ref != 'bump/next' &&
+         (!github.event.pull_request.draft ||
+          contains(github.event.pull_request.labels.*.name, 'run-ci')) ||
        github.event_name == 'merge_group') &&
       vars.DISABLE_COLD_CACHE_GATE != 'true' && vars.DISABLE_COLD_CACHE_GATE != '1' &&
       vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1'
@@ -291,7 +300,18 @@ jobs:
 
   lean-checks:
     needs: [select-checks, cold-cache-gate]
-    if: ${{ !cancelled() && needs.select-checks.result == 'success' && needs.select-checks.outputs.lean == 'true' }}
+    # Draft PRs skip `lean-checks` unless labeled `run-ci`; non-draft stacked PRs keep running so
+    # stacked-chain reviews retain `lean-advisory-notices` (policy/review.md#stacked-chains).
+    # `source-checks` and `pr-notices` still run on drafts, and `ci-checks` stays fail-closed until
+    # `lean-checks` succeeds (triggered by `ready_for_review`, or a new push / close-and-reopen
+    # after adding `run-ci`; manual re-runs replay the original event payload).
+    if: >-
+      ${{ !cancelled() &&
+          needs.select-checks.result == 'success' &&
+          needs.select-checks.outputs.lean == 'true' &&
+          (github.event_name != 'pull_request' ||
+           !github.event.pull_request.draft ||
+           contains(github.event.pull_request.labels.*.name, 'run-ci')) }}
     # Pushes to `main` run on MAIN_BUILD_RUNNER, merge groups on MERGE_GROUP_RUNNER, pull requests
     # from branches of this repository on PR_BUILD_RUNNER, and `workflow_dispatch` runs on
     # `refs/heads/bump/next` on BUMP_BUILD_RUNNER when set; larger runners are billed even in
@@ -544,19 +564,34 @@ jobs:
         timeout-minutes: 10
         # A run on `bump/next`, or a pull request into it, asks the bump bucket first: its
         # ancestors on the new pins were built there (scripts/cache/README.md, "The bump/next
-        # bucket"). Every other run asks the configured origins alone. A pull request into
-        # `main` asks for the first-parent chain of its base before its other ancestors (#13693).
+        # bucket"). Main and same-repo stacked PRs check the base ancestry first (#13693).
+        # This also enables the miss output consumed by publication recovery below.
         env:
-          COMPLEXITYLIB_CACHE_BASE_FIRST: ${{ github.event_name == 'pull_request' && github.base_ref == 'main' }}
+          COMPLEXITYLIB_CACHE_BASE_FIRST: >-
+            ${{ github.event_name == 'pull_request' && github.base_ref != 'bump/next' &&
+                (github.base_ref == 'main' || github.event.pull_request.head.repo.full_name == github.repository) }}
           COMPLEXITYLIB_CACHE_EXTRA_URLS: ${{ vars.BUMP_CACHE_BUCKET != '' && (github.ref == 'refs/heads/bump/next' || github.event_name == 'pull_request' && github.base_ref == 'bump/next') && format('https://storage.googleapis.com/{0}', vars.BUMP_CACHE_BUCKET) || '' }}
-        run: scripts/cache/get-missing.sh
-      # Only a cold hosted PR whose ordinary mirrors all missed needs this last resort.
-      # Keep GH_TOKEN out of the network cache reader. A normal miss leaves the build unchanged.
+        run: |
+          status=0
+          scripts/cache/get-missing.sh || status=$?
+          echo "exit-status=$status" >> "$GITHUB_OUTPUT"
+          exit "$status"
+      - name: Stop after an unconfirmed remote-cache shutdown
+        if: steps.remote-cache.outputs.exit-status == '125'
+        run: |
+          echo "::error title=Unconfirmed cache process shutdown::The remote-cache download may still be running; rerun the job."
+          exit 125
+      # Only a cold hosted PR whose ordinary mirrors missed or failed (excluding exit 125 above)
+      # needs this last resort. Keep GH_TOKEN out of the network cache reader.
       - name: Recover a cold PR from the main publication
         id: pr-publication
         if: >-
-          github.event_name == 'pull_request' && github.base_ref == 'main' &&
-          runner.environment == 'github-hosted' && steps.remote-cache.outputs.miss == 'true' &&
+          github.event_name == 'pull_request' && github.base_ref != 'bump/next' &&
+          (github.base_ref == 'main' || github.event.pull_request.head.repo.full_name == github.repository) &&
+          runner.environment == 'github-hosted' &&
+          (steps.remote-cache.outputs.miss == 'true' ||
+           (steps.remote-cache.outcome == 'failure' &&
+            steps.remote-cache.outputs.exit-status != '125')) &&
           vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1' &&
           vars.DISABLE_BUILD_HANDOFF != 'true' && vars.DISABLE_BUILD_HANDOFF != '1' &&
           vars.DISABLE_PR_BUILD_HANDOFF != 'true' && vars.DISABLE_PR_BUILD_HANDOFF != '1'
@@ -566,43 +601,72 @@ jobs:
           DISABLE_BUILD_HANDOFF: ${{ vars.DISABLE_BUILD_HANDOFF }}
           DISABLE_PR_BUILD_HANDOFF: ${{ vars.DISABLE_PR_BUILD_HANDOFF }}
         run: python3 -B scripts/cache_handoff.py restore --pr-publication
-      # The first build of `main` on new pins has no snapshot, and the commit that landed the bump
-      # is a new revision, so none of its ancestors has outputs on those pins anywhere. CI on
-      # `bump/next` built nearly the same sources on the same pins and published them to the bump
-      # bucket, so this step asks that bucket for the newest commits of `bump/next` whose
-      # toolchain and lockfile are exactly this checkout's, and downloads the outputs `.lake`
-      # lacks. Lake reuses one only for a module whose input hash matches; everything else is
-      # compiled below. It runs only when no build snapshot matched these pins and no handoff was
-      # installed, so at most the first builds after a bump read the bucket. A miss, a closed
-      # bucket (403), a malformed mapping or a timeout whose processes were confirmed stopped
-      # costs time and nothing else: the script exits 0 for all of them. It exits 125 only when
-      # it could not confirm that its downloader stopped; as for the ancestor handoff above,
-      # the step records its exit status and the next step fails the job on 125, so that no
-      # build starts beside a cache writer that may still be running. Any other failure of this
-      # optional step, such as its own timeout, still lets the job continue.
+      # A pin-bump pull request targeting `main`, its merge-queue build, and the first build of
+      # `main` on new pins have no snapshot or handoff on those pins, and none of their ancestors
+      # has outputs on those pins at the main origins. CI on `bump/next` built nearly the same
+      # sources on the same pins and published them to the bump bucket, so this step asks that
+      # bucket for the newest commits of `bump/next` whose toolchain and lockfile are exactly this
+      # checkout's, and downloads the outputs `.lake` lacks. Lake reuses one only for a module
+      # whose input hash matches; everything else is compiled below. On `main` pushes it runs only
+      # when no build snapshot matched these pins and no handoff was installed; on same-repo
+      # `pull_request` targeting `main` and `merge_group` it runs only when `.lake/packages`,
+      # build snapshots, and handoffs all missed AND `scripts/cache/restore.py --require-pin-change`
+      # confirms `lean-toolchain` or `lake-manifest.json` changed relative to the base commit
+      # (failing closed when the base or `git diff` is unavailable), so non-bump PRs and merge
+      # groups never touch the bump bucket. Fork PRs are excluded explicitly by `head.repo.full_name`
+      # (and receive no repository variables). A miss, a closed bucket (403), a malformed mapping or
+      # a timeout whose processes were confirmed stopped costs time and nothing else: the script
+      # exits 0 for all of them. It exits 125 only when it could not confirm that its downloader
+      # stopped; as for the ancestor handoff above, the step records its exit status and the next
+      # step fails the job on 125, so that no build starts beside a cache writer that may still be
+      # running. Any other failure of this optional step, such as its own timeout, still lets the
+      # job continue.
       # Set the repository variable DISABLE_BUMP_CACHE_ON_MAIN to `1` or `true` to skip this
-      # lookup without a commit. That stops later builds from asking the bump bucket and
-      # nothing more: outputs that an earlier successful build of `main` reused from it are by
-      # then in `main`'s `.lake/build` snapshot and in what that build published to the main GCS
-      # and MIT origins, and later builds can still load them from there. Removing those takes
-      # the recovery procedure in tools/cache-origin/SECURITY.md.
+      # lookup without a commit (on `main`, merge groups, and bump PRs into `main`). That stops
+      # later builds from asking the bump bucket and nothing more: outputs that an earlier
+      # successful build of `main` reused from it are by then in `main`'s `.lake/build` snapshot
+      # and in what that build published to the main GCS and MIT origins, and later builds can
+      # still load them from there. Removing those takes the recovery procedure in
+      # tools/cache-origin/SECURITY.md.
       - name: Restore build outputs published by bump/next
         id: bump-cache
         if: >-
-          github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+          ((github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+            steps.lake-cache.outputs.cache-matched-key == '' &&
+            steps.main-handoff.outputs.restored != 'true') ||
+           (github.event_name == 'pull_request' && github.base_ref == 'main' &&
+            github.event.pull_request.head.repo.full_name == github.repository &&
+            steps.packages-cache.outputs.cache-hit != 'true' &&
+            steps.lake-cache.outputs.cache-matched-key == '' &&
+            steps.lake-cache-fallback.outputs.cache-matched-key == '' &&
+            steps.pr-handoff.outputs.restored != 'true') ||
+           (github.event_name == 'merge_group' &&
+            steps.packages-cache.outputs.cache-hit != 'true' &&
+            steps.lake-volume.outputs.hit != 'true' &&
+            steps.lake-cache.outputs.cache-matched-key == '' &&
+            steps.lake-cache-fallback.outputs.cache-matched-key == '' &&
+            steps.ancestor-handoff.outputs.restored != 'true')) &&
           vars.BUMP_CACHE_BUCKET != '' &&
           vars.DISABLE_BUMP_CACHE_ON_MAIN != 'true' && vars.DISABLE_BUMP_CACHE_ON_MAIN != '1' &&
-          vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1' &&
-          steps.lake-cache.outputs.cache-matched-key == '' &&
-          steps.main-handoff.outputs.restored != 'true'
+          vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1'
         continue-on-error: true
         timeout-minutes: 13
         env:
           BUMP_CACHE_BUCKET: ${{ vars.BUMP_CACHE_BUCKET }}
           COMPLEXITYLIB_CACHE_ORIGIN_TIMEOUT: "540"
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
         run: |
+          args=(--missing --checkout "$PWD" --origin "https://storage.googleapis.com/$BUMP_CACHE_BUCKET" --from-branch bump/next)
+          if [ "$GITHUB_EVENT_NAME" != push ]; then
+            BASE=
+            if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+              BASE=$(git cat-file -p HEAD 2>/dev/null | sed -n 's/^parent //p' | head -n 1 || true)
+            fi
+            BASE=${BASE:-$RECORDED_BASE}
+            args+=(--require-pin-change="$BASE")
+          fi
           status=0
-          python3 -B scripts/cache/restore.py --missing --checkout "$PWD" --origin "https://storage.googleapis.com/$BUMP_CACHE_BUCKET" --from-branch bump/next || status=$?
+          python3 -B scripts/cache/restore.py "${args[@]}" || status=$?
           echo "exit-status=$status" >> "$GITHUB_OUTPUT"
           exit "$status"
       - name: Stop after an unconfirmed bump-cache shutdown
@@ -610,6 +674,27 @@ jobs:
         run: |
           echo "::error title=Unconfirmed cache process shutdown::The bump-cache download may still be running; rerun the job."
           exit 125
+      # Preserve the main-targeting bump path on package misses. Upper layers can still
+      # carry pre-bump pins and miss *both* caches (#17412, #17413).
+      - name: Fail fast on total PR cache miss
+        if: >-
+          github.event_name == 'pull_request' && github.base_ref != 'bump/next' &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          runner.environment == 'github-hosted' &&
+          (github.base_ref != 'main' || steps.packages-cache.outputs.cache-hit == 'true') &&
+          steps.pr-handoff.outputs.restored != 'true' &&
+          (steps.remote-cache.outputs.miss == 'true' || steps.remote-cache.outcome == 'failure') &&
+          vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1' &&
+          vars.ALLOW_COLD_PR_BUILD != 'true' && vars.ALLOW_COLD_PR_BUILD != '1'
+        run: |
+          if [ -d .lake/build/lib/lean/CslibFrontier ] || { [ -n "${LAKE_CACHE_DIR:-}" ] && [ -d "$LAKE_CACHE_DIR" ]; }; then
+            exit 0
+          fi
+          base=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1 || true)
+          echo "Base $GITHUB_BASE_REF ($base), checkout pins:"
+          sha256sum lean-toolchain lake-manifest.json || true
+          echo "::error title=PR build cache unavailable::No Frontier outputs or compatible main publication restored. Check the lower branch's pins before retrying a stack. Retry after recovery or set ALLOW_COLD_PR_BUILD=true for an intentional cold build."
+          exit 1
       # Build the library, the `CslibFrontierTests` library test driver, and the Lean helper
       # executables in one Lake DAG so ready test modules backfill idle cores while long-pole
       # library stragglers finish. Pull requests, pushes and manual runs build every target, so
@@ -617,7 +702,7 @@ jobs:
       - name: "lake build"
         id: build
         if: github.event_name != 'merge_group'
-        run: lake build --wfail --iofail @cslib-frontier CslibFrontierTests @/mk_all @/checkInitImports @/frontier_lint @mathlib/lint-style
+        run: lake build --wfail --iofail @cslib-frontier CslibFrontierResults CslibFrontierTests @/mk_all @/checkInitImports @/frontier_lint @mathlib/lint-style
       # A merge group builds the same targets with `--fail-fast`: after the first failed module
       # (an error, or a warning under `--wfail`), Lake lets running jobs finish but schedules no
       # new ones, and the step fails. Any failure ejects the group's entry, so building the rest
@@ -626,7 +711,7 @@ jobs:
       - name: "lake build (merge group, fail fast)"
         id: build-fail-fast
         if: github.event_name == 'merge_group'
-        run: lake build --wfail --iofail --fail-fast @cslib-frontier CslibFrontierTests @/mk_all @/checkInitImports @/frontier_lint @mathlib/lint-style
+        run: lake build --wfail --iofail --fail-fast @cslib-frontier CslibFrontierResults CslibFrontierTests @/mk_all @/checkInitImports @/frontier_lint @mathlib/lint-style
       # On pull requests, lint only the affected library modules and their local importing clients
       # (#5163), falling back to whole-library `lake lint` on deletions/renames, config/linter edits,
       # ambiguous imports, or wide changes above quick_check.py's thresholds. Merge groups and pushes
@@ -645,7 +730,10 @@ jobs:
           python3 -B scripts/quick_check.py --lint-only --base "$BASE"
       - name: "lake lint"
         if: github.event_name == 'workflow_dispatch'
-        run: lake lint
+        run: |
+          set -e
+          lake lint
+          lake lint -- CslibFrontierResults.Registry
       # Advisory only: public definitions that a pull request adds or changes and that share a
       # large anonymized subterm with an existing definition, or only rename one (AGENTS.md, "New
       # statements and definitions"), and theorems it adds or changes whose statement the library
@@ -778,6 +866,7 @@ jobs:
           python3 -B -m unittest scripts/test_parallel_defs.py
           python3 -B -m unittest scripts/test_check_init_imports.py
           python3 -B -m unittest scripts/test_frontier_lint.py
+          python3 -B -m unittest scripts/test_lint_style.py
       # Independent read-only post-build audits over the compiled `.olean`/`.ilean` outputs:
       # tidy statement ratchet (#862), security premise advisory report (#5293), reduction witness
       # ratchet (#5293, #9550), named assumptions whole-library check (#5578), result registry
@@ -807,10 +896,10 @@ jobs:
         run: |
           test -x .lake/build/bin/mk_all
           python3 -B -m unittest discover -s scripts -p 'test_mk_all.py'
-      - name: "lake exe lint-style"
+      - name: "lint-style"
         run: |
           set -e
-          lake exe lint-style
+          python3 -B scripts/lint_style.py --no-build
       # Stage after every required Lean-side check. Source validation runs independently; the
       # required `ci-checks` aggregator below keeps a source-failing merge group from landing.
       # Skip publishing when `.lake/packages` did not come from the Actions cache: a run that
@@ -985,10 +1074,18 @@ jobs:
           EXPECTED_LEAN: ${{ github.event_name == 'pull_request' && needs.select-checks.outputs.lean == 'false' && 'skipped' || 'success' }}
           SOURCE_RESULT: ${{ needs.source-checks.result }}
           LEAN_RESULT: ${{ needs.lean-checks.result }}
+          PR_DRAFT: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft || 'false' }}
         run: |
           test "$SELECTION_RESULT" = success
           test "$SOURCE_RESULT" = success
-          test "$LEAN_RESULT" = "$EXPECTED_LEAN"
+          if [ "$LEAN_RESULT" != "$EXPECTED_LEAN" ]; then
+            if [ "${PR_DRAFT:-false}" = true ] && [ "$LEAN_RESULT" = skipped ]; then
+              echo "::notice title=lean-checks deferred for draft PR::lean-checks is skipped on draft PRs without the run-ci label, so ci-checks stays red until Lean validation runs. Mark the PR ready for review, or add the run-ci label and push (or close/reopen; a manual re-run replays the original event payload)."
+            else
+              echo "::error title=Lean validation result mismatch::Expected lean-checks=$EXPECTED_LEAN, got $LEAN_RESULT."
+            fi
+            exit 1
+          fi
 
   publish-gcs-cache:
     needs: ci-checks

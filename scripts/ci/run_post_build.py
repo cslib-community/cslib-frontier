@@ -485,7 +485,12 @@ def _terminate_process_group(proc: subprocess.Popen[str]) -> None:
         deadline = time.monotonic() + 2
         while time.monotonic() < deadline:
             proc.poll()
-            os.killpg(proc.pid, 0)
+            try:
+                os.killpg(proc.pid, 0)
+            except PermissionError:
+                # Darwin can deny a probe while the group exits. Retry within the same
+                # grace period and let errors delivering TERM or KILL propagate.
+                pass
             time.sleep(0.05)
         os.killpg(proc.pid, signal.SIGKILL)
     except ProcessLookupError:
