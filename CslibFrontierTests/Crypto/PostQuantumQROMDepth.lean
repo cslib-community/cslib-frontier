@@ -674,7 +674,11 @@ example :
       (foQromIdealGame (mcElieceFOScheme repetitionCode3 (by decide) Bool) idUnitStep A) : ℝ) ≤
       4 * (A.queryBound : ℝ) / Real.sqrt ((2 : ℝ) ^ (1 : ℕ)) +
         2 * Real.sqrt ((A.queryBound : ℝ) * (
-          ((mcEliecePKE repetitionCode3 (by decide)).cpaAdvantage B_cpa : ℝ) +
+          (Experiment.advantage
+              ((mcEliecePKE repetitionCode3 (by decide)).toPKE.cpaExperiment
+                (fun _ _ _ => true) B_cpa false)
+              ((mcEliecePKE repetitionCode3 (by decide)).toPKE.cpaExperiment
+                (fun _ _ _ => true) B_cpa true) : ℝ) +
             4 * (A.queryBound : ℝ) / ((2 : ℝ) ^ (1 : ℕ)) + (2 ^ 8 : ℝ)⁻¹)) :=
   mcEliece_foQrom_advantage_le_cpa repetitionCode3 (by decide) 8
     idUnitStep (zeroQueryFOAdv (FOQromQuery.hashG 0))
@@ -701,8 +705,10 @@ example :
       4 * (A.queryBound : ℝ) / Real.sqrt ((2 : ℝ) ^ P.k) +
         8 * (A.queryBound : ℝ) * Real.sqrt (pkeFullNoiseFailureProbability P) +
         2 * Real.sqrt ((A.queryBound : ℝ) * (
-          2 * ((twoDQCSDAdvantage P hqcToyEncode B_cpa : ℝ) +
-               (threeDQCSDAdvantage P hqcToyEncode B_cpa : ℝ)) +
+          2 * ((Game.advantage (twoRealGame P hqcToyEncode B_cpa)
+                 (twoUniformGame P hqcToyEncode B_cpa) : ℝ) +
+               (Game.advantage (threeRealGame P hqcToyEncode B_cpa)
+                 (threeUniformGame P hqcToyEncode B_cpa) : ℝ)) +
           4 * (A.queryBound : ℝ) / ((2 : ℝ) ^ P.k) + (2 ^ 8 : ℝ)⁻¹)) :=
   hqc_foQrom_advantage_le hqcToyParams hqcToyEncode hqcToyDecode
     decoderCorrects_hqcToy rfl 8 idUnitStep
@@ -720,8 +726,10 @@ example :
       (foQromIdealGame (hqcFOScheme P hqcToyEncode hqcToyDecode Bool) idUnitStep A) : ℝ) ≤
       4 * (A.queryBound : ℝ) / Real.sqrt ((2 : ℝ) ^ P.k) +
         2 * Real.sqrt ((A.queryBound : ℝ) * (
-          2 * ((twoDQCSDAdvantage P hqcToyEncode B_cpa : ℝ) +
-               (threeDQCSDAdvantage P hqcToyEncode B_cpa : ℝ)) +
+          2 * ((Game.advantage (twoRealGame P hqcToyEncode B_cpa)
+                 (twoUniformGame P hqcToyEncode B_cpa) : ℝ) +
+               (Game.advantage (threeRealGame P hqcToyEncode B_cpa)
+                 (threeUniformGame P hqcToyEncode B_cpa) : ℝ)) +
           4 * (A.queryBound : ℝ) / ((2 : ℝ) ^ P.k) + (2 ^ 8 : ℝ)⁻¹)) :=
   hqc_foQrom_advantage_le_zero_dfr hqcToyParams hqcToyEncode hqcToyDecode
     decoderCorrects_hqcToy rfl (by decide) 8 idUnitStep

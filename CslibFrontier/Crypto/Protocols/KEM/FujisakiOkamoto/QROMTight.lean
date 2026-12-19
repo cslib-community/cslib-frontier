@@ -463,7 +463,8 @@ theorem foQromFindProb_le_keylessCpaGame_advantage [DecidableEq M] [DecidableEq 
 /-- Generic `TwoStage` IND-CPA bridge: any `TwoStage` adversary `B` whose stage 1 draws
 `(m₀, m₁) ← S.sampleMsg` and remembers `(pk, m₁)`, and whose stage 2 accepts with probability
 in `[foQromKeylessFindProbAt - ε, foQromKeylessFindProbAt]`, upper-bounds `foQromFindProb S step A`
-by `S.pke.cpaAdvantage B + 4 · q / |M| + ε`. -/
+by `Experiment.advantage (S.pke.toPKE.cpaExperiment (fun _ _ _ => true) B false)
+(S.pke.toPKE.cpaExperiment (fun _ _ _ => true) B true) + 4 · q / |M| + ε`. -/
 theorem foQromFindProb_le_cpaAdvantage_of_approx [DecidableEq M] [DecidableEq CT]
     [Fintype PK] [Fintype SK] [Fintype R] [Fintype K] [Nonempty M]
     (S : Scheme PK SK M R CT K)
@@ -482,7 +483,10 @@ theorem foQromFindProb_le_cpaAdvantage_of_approx [DecidableEq M] [DecidableEq CT
       ((ProbComp.eval (B.guess (pk, m1) cStar)) true).toReal ≤
         foQromKeylessFindProbAt S step A pk m1 cStar) :
     foQromFindProb S step A ≤
-      (S.pke.cpaAdvantage B : ℝ) + 4 * (A.queryBound : ℝ) / (Fintype.card M : ℝ) + ε := by
+      (Experiment.advantage
+          (S.pke.toPKE.cpaExperiment (fun _ _ _ => true) B false)
+          (S.pke.toPKE.cpaExperiment (fun _ _ _ => true) B true) : ℝ) +
+        4 * (A.queryBound : ℝ) / (Fintype.card M : ℝ) + ε := by
   have heval (b : Bool) :
       ((ProbComp.eval (S.pke.toPKE.cpaExperiment (fun _ _ _ => true) B b)) true).toReal =
         ∑ keys : PK × SK, (ProbComp.eval S.pke.keyGen keys).toReal *
@@ -537,8 +541,10 @@ theorem foQromFindProb_le_cpaAdvantage_of_approx [DecidableEq M] [DecidableEq CT
   have hadv :
       ((ProbComp.eval (S.pke.toPKE.cpaExperiment (fun _ _ _ => true) B true)) true).toReal -
         ((ProbComp.eval (S.pke.toPKE.cpaExperiment (fun _ _ _ => true) B false)) true).toReal ≤
-        (S.pke.cpaAdvantage B : ℝ) := by
-    rw [ExplicitCoinPKE.cpaAdvantage, Experiment.advantage, Game.advantage_comm,
+        (Experiment.advantage
+          (S.pke.toPKE.cpaExperiment (fun _ _ _ => true) B false)
+          (S.pke.toPKE.cpaExperiment (fun _ _ _ => true) B true) : ℝ) := by
+    rw [Experiment.advantage, Game.advantage_comm,
       Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability]
     exact le_abs_self _
   linarith
@@ -618,7 +624,8 @@ theorem foQromCpaAdversary_guess_bounds [DecidableEq M] [DecidableEq CT] [Fintyp
 
 /-- Dyadic two-stage IND-CPA bridge for the `noncomputable`, computationally unbounded
 `foQromCpaAdversary d`: upper-bounds `foQromFindProb S step A` by
-`S.pke.cpaAdvantage (foQromCpaAdversary d S step A) + 4 · q / |M| + 2⁻ᵈ`. -/
+the two-world IND-CPA `Experiment.advantage` of `foQromCpaAdversary d S step A` plus
+`4 · q / |M| + 2⁻ᵈ`. -/
 theorem foQromFindProb_le_cpaAdvantage_dyadic [DecidableEq M] [DecidableEq CT]
     [Fintype PK] [Fintype SK] [Fintype R] [Fintype K] [Nonempty M]
     (d : ℕ) (S : Scheme PK SK M R CT K)
@@ -626,7 +633,10 @@ theorem foQromFindProb_le_cpaAdvantage_dyadic [DecidableEq M] [DecidableEq CT]
     (step : FOQromResp R K → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (A : FOQromAdversary PK M CT V W K) :
     foQromFindProb S step A ≤
-      (S.pke.cpaAdvantage (foQromCpaAdversary d S step A) : ℝ) +
+      (Experiment.advantage
+          (S.pke.toPKE.cpaExperiment (fun _ _ _ => true) (foQromCpaAdversary d S step A) false)
+          (S.pke.toPKE.cpaExperiment (fun _ _ _ => true) (foQromCpaAdversary d S step A) true) :
+          ℝ) +
         4 * (A.queryBound : ℝ) / (Fintype.card M : ℝ) + (2 ^ d : ℝ)⁻¹ :=
   foQromFindProb_le_cpaAdvantage_of_approx S hmsg step A (foQromCpaAdversary d S step A)
     ((2 ^ d : ℝ)⁻¹) (fun _ => rfl)

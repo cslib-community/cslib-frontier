@@ -214,7 +214,9 @@ theorem mcEliece_foQrom_advantage_le_cpa {k r n : ℕ} (code : FiniteCode k r n)
       (foQromIdealGame (mcElieceFOScheme code ht K) step A) : ℝ) ≤
       4 * (A.queryBound : ℝ) / Real.sqrt ((2 : ℝ) ^ k) +
         2 * Real.sqrt ((A.queryBound : ℝ) * (
-          ((mcEliecePKE code ht).cpaAdvantage B_cpa : ℝ) +
+          (Experiment.advantage
+              ((mcEliecePKE code ht).toPKE.cpaExperiment (fun _ _ _ => true) B_cpa false)
+              ((mcEliecePKE code ht).toPKE.cpaExperiment (fun _ _ _ => true) B_cpa true) : ℝ) +
             4 * (A.queryBound : ℝ) / ((2 : ℝ) ^ k) + (2 ^ d : ℝ)⁻¹)) := by
   intro B_cpa
   have hfo := mcEliece_foQrom_advantage_le_semiclassical code ht step A

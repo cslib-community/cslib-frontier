@@ -1127,7 +1127,7 @@ private theorem falconSalted_o2h_le {τ : ℕ} {Salt Msg V W : Type*}
             (falconForgeAcc P h outX outZ H)) ≤
         measureProb ((A y).run step H) (falconForgeAcc P h outX outZ H) +
           2 * (q : ℝ) / Real.sqrt (Fintype.card Salt) := by
-    have hb := o2h_salted_embedded_hiding (saltedEmb msgs) step (A y) (hinit y) H
+    have hb := o2h_salted_embedded_hiding (saltedEmb msgs) step (A y) (hinit y).le H
       (fun s => reprogSalted msgs s H y)
       (fun s _ hne => reprogSalted_of_ne msgs s H y hne) (falconForgeAcc P h outX outZ H)
     rw [expect_eq_sum_div_card, card_univ, div_eq_inv_mul, mul_sum]

@@ -53,9 +53,9 @@ IND-CCA bound (`CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.QROMTight`), 
 * `Cslib.Crypto.HQC.hqc_foQrom_advantage_le_semiclassical`: concrete FO-QROM IND-CCA bridge in
   terms of `pkeFullNoiseFailureProbability P` and `foQromFindProb`.
 * `Cslib.Crypto.HQC.hqc_foQrom_advantage_le`: concrete algebraic FO-QROM IND-CCA bridge step in
-  canonical `Game.advantage` (`ℝ≥0`) spelling combining `twoDQCSDAdvantage`, `threeDQCSDAdvantage`
-  on the unbounded `foQromCpaAdversary`, `pkeFullNoiseFailureProbability P`, and the semi-classical
-  O2H bound.
+  canonical `Game.advantage` (`ℝ≥0`) spelling combining the `2-DQCSD-P` and `3-DQCSD-PT` game
+  advantages on the unbounded `foQromCpaAdversary`, `pkeFullNoiseFailureProbability P`, and the
+  semi-classical O2H bound.
 * `Cslib.Crypto.HQC.pkeDeltaCorrect_zero_of_weight_bound`,
   `Cslib.Crypto.HQC.hqc_foQrom_advantage_le_zero_dfr`: zero-failure (`δ = 0`) specialization when
   `2 * P.omega * P.omegaR + P.omegaE ≤ P.delta`.
@@ -164,17 +164,28 @@ private theorem hqc_foQromFindProb_le (P : PKEParams) [NeZero P.n]
     (A : FOQromAdversary (PKEPublicKey P) (PKEMessage P) (PKECiphertext P) V W K) :
     let B_cpa := foQromCpaAdversary d (hqcFOScheme P encode decode K) step A
     foQromFindProb (hqcFOScheme P encode decode K) step A ≤
-      2 * ((twoDQCSDAdvantage P encode B_cpa : ℝ) + (threeDQCSDAdvantage P encode B_cpa : ℝ)) +
+      2 * ((Game.advantage (twoRealGame P encode B_cpa) (twoUniformGame P encode B_cpa) : ℝ) +
+            (Game.advantage (threeRealGame P encode B_cpa)
+              (threeUniformGame P encode B_cpa) : ℝ)) +
         4 * (A.queryBound : ℝ) / ((2 : ℝ) ^ P.k) + (2 ^ d : ℝ)⁻¹ := by
   intro B_cpa
   have hcpa_find := foQromFindProb_le_cpaAdvantage_dyadic d (hqcFOScheme P encode decode K)
     (by simp [hqcFOScheme]) step A
-  have hdqcsd : ((toExplicitCoinPKE P encode decode).cpaAdvantage B_cpa : ℝ) ≤
-      2 * ((twoDQCSDAdvantage P encode B_cpa : ℝ) + (threeDQCSDAdvantage P encode B_cpa : ℝ)) := by
+  have hdqcsd :
+      (Experiment.advantage
+          ((toExplicitCoinPKE P encode decode).toPKE.cpaExperiment (fun _ _ _ => true) B_cpa false)
+          ((toExplicitCoinPKE P encode decode).toPKE.cpaExperiment (fun _ _ _ => true) B_cpa true) :
+          ℝ) ≤
+      2 * ((Game.advantage (twoRealGame P encode B_cpa) (twoUniformGame P encode B_cpa) : ℝ) +
+            (Game.advantage (threeRealGame P encode B_cpa)
+              (threeUniformGame P encode B_cpa) : ℝ)) := by
     exact_mod_cast cpaAdvantage_toExplicitCoinPKE_idealCore_le P encode decode B_cpa hweight
   rw [card_hqcMsg] at hcpa_find
   change foQromFindProb (hqcFOScheme P encode decode K) step A ≤
-    ((toExplicitCoinPKE P encode decode).cpaAdvantage B_cpa : ℝ) +
+    (Experiment.advantage
+        ((toExplicitCoinPKE P encode decode).toPKE.cpaExperiment (fun _ _ _ => true) B_cpa false)
+        ((toExplicitCoinPKE P encode decode).toPKE.cpaExperiment (fun _ _ _ => true) B_cpa true) :
+        ℝ) +
       4 * (A.queryBound : ℝ) / ((2 : ℝ) ^ P.k) + (2 ^ d : ℝ)⁻¹ at hcpa_find
   linarith
 
@@ -185,8 +196,9 @@ ideal-core step, tracking `#5293`, `#4987`, `#5280`, `#5281`, `#5290`): for any 
 quantum IND-CCA adversary `A` with coherent `(G, H, Decaps_≠c*)` access, bounds the canonical
 `Game.advantage` between the real and ideal `FO-notbot` experiments over the ideal HQC-PKE core in
 terms of fallback hiding, `pkeFullNoiseFailureProbability P`, and the semi-classical O2H bound
-driven by `twoDQCSDAdvantage` and `threeDQCSDAdvantage` of the `noncomputable`, computationally
-unbounded `B_cpa := foQromCpaAdversary d (hqcFOScheme P encode decode K) step A`. -/
+driven by the `2-DQCSD-P` (`twoRealGame`/`twoUniformGame`) and `3-DQCSD-PT`
+(`threeRealGame`/`threeUniformGame`) advantages of the `noncomputable`, computationally unbounded
+`B_cpa := foQromCpaAdversary d (hqcFOScheme P encode decode K) step A`. -/
 theorem hqc_foQrom_advantage_le (P : PKEParams) [NeZero P.n]
     (encode : PKEMessage P → Codeword P) (decode : Codeword P → PKEMessage P)
     (hcorrect : DecoderCorrects P encode decode) (hweight : P.omegaE = P.omegaR)
@@ -201,8 +213,9 @@ theorem hqc_foQrom_advantage_le (P : PKEParams) [NeZero P.n]
       4 * (A.queryBound : ℝ) / Real.sqrt ((2 : ℝ) ^ P.k) +
         8 * (A.queryBound : ℝ) * Real.sqrt (pkeFullNoiseFailureProbability P) +
         2 * Real.sqrt ((A.queryBound : ℝ) * (
-          2 * ((twoDQCSDAdvantage P encode B_cpa : ℝ) +
-               (threeDQCSDAdvantage P encode B_cpa : ℝ)) +
+          2 * ((Game.advantage (twoRealGame P encode B_cpa) (twoUniformGame P encode B_cpa) : ℝ) +
+               (Game.advantage (threeRealGame P encode B_cpa)
+                 (threeUniformGame P encode B_cpa) : ℝ)) +
           4 * (A.queryBound : ℝ) / ((2 : ℝ) ^ P.k) + (2 ^ d : ℝ)⁻¹)) := by
   intro B_cpa
   have hfo := hqc_foQrom_advantage_le_semiclassical P encode decode hcorrect step A
@@ -248,8 +261,9 @@ theorem hqc_foQrom_advantage_le_zero_dfr (P : PKEParams) [NeZero P.n]
       (foQromIdealGame (hqcFOScheme P encode decode K) step A) : ℝ) ≤
       4 * (A.queryBound : ℝ) / Real.sqrt ((2 : ℝ) ^ P.k) +
         2 * Real.sqrt ((A.queryBound : ℝ) * (
-          2 * ((twoDQCSDAdvantage P encode B_cpa : ℝ) +
-               (threeDQCSDAdvantage P encode B_cpa : ℝ)) +
+          2 * ((Game.advantage (twoRealGame P encode B_cpa) (twoUniformGame P encode B_cpa) : ℝ) +
+               (Game.advantage (threeRealGame P encode B_cpa)
+                 (threeUniformGame P encode B_cpa) : ℝ)) +
           4 * (A.queryBound : ℝ) / ((2 : ℝ) ^ P.k) + (2 ^ d : ℝ)⁻¹)) := by
   intro B_cpa
   have hfo := advantage_foQrom_le_semiclassical (hqcFOScheme P encode decode K)

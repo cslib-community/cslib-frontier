@@ -152,7 +152,10 @@ theorem mlkem_foQrom_advantage_le (P : Params) [NeZero P.q] {T B : ℕ}
   have hfo := mlkem_foQrom_advantage_le_semiclassical P hTB hB step A
   have hcpa_find := foQromFindProb_le_cpaAdvantage_dyadic d (mlkemFOScheme P K)
     (by simp [mlkemFOScheme]) step A
-  have hmlwe : ((toExplicitCoinPKE P).cpaAdvantage B_cpa : ℝ) ≤
+  have hmlwe :
+      (Experiment.advantage
+          ((toExplicitCoinPKE P).toPKE.cpaExperiment (fun _ _ _ => true) B_cpa false)
+          ((toExplicitCoinPKE P).toPKE.cpaExperiment (fun _ _ _ => true) B_cpa true) : ℝ) ≤
       ((ModuleLWE.advantage (ProbComp.eval (sampleVecCBD P.k P.n P.q P.η₁))
           (ProbComp.eval (sampleVecCBD P.k P.n P.q P.η₁))
           (mlweKeyReduction P B_cpa false) : ℝ) +
@@ -182,7 +185,9 @@ theorem mlkem_foQrom_advantage_le (P : Params) [NeZero P.q] {T B : ℕ}
       4 * (A.queryBound : ℝ) / ((2 : ℝ) ^ P.n) + (2 ^ d : ℝ)⁻¹ := by
     rw [card_mlkemMsg] at hcpa_find
     change foQromFindProb (mlkemFOScheme P K) step A ≤
-      ((toExplicitCoinPKE P).cpaAdvantage B_cpa : ℝ) +
+      (Experiment.advantage
+          ((toExplicitCoinPKE P).toPKE.cpaExperiment (fun _ _ _ => true) B_cpa false)
+          ((toExplicitCoinPKE P).toPKE.cpaExperiment (fun _ _ _ => true) B_cpa true) : ℝ) +
         4 * (A.queryBound : ℝ) / ((2 : ℝ) ^ P.n) + (2 ^ d : ℝ)⁻¹ at hcpa_find
     linarith
   refine hfo.trans ?_

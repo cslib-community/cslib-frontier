@@ -122,7 +122,8 @@ theorem advantage_quantumGame_le_of_semiclassical_o2h [Fintype Ω]
         ∑ ω : Ω, (μ ω).toReal * semiClassicalFindProb step (A (z ω)) (H ω) (S ω)) := by
   rw [Game.coe_advantage, coe_succProbability_bind_quantumRunGame step μ G z A acc hinit,
     coe_succProbability_bind_quantumRunGame step μ H z A acc hinit]
-  exact o2h_semiclassical_standard step μ G H S z A acc q hq hinit hagree
+  exact o2h_semiclassical_standard step μ G H S z A acc q hq
+    (fun ω hω => (hinit ω hω).le) hagree
 
 /-- **Standard O2H lifted to canonical `Game.advantage` (`ℝ≥0`)**:
 reprogramming `H ω` to `G ω` on `S ω` changes the distinguishing advantage of `q`-query
@@ -142,6 +143,7 @@ theorem advantage_quantumGame_le_of_standard_o2h [Fintype Ω]
         Real.sqrt (∑ ω : Ω, (μ ω).toReal * extractProb step (A (z ω)) (H ω) (S ω)) := by
   rw [Game.coe_advantage, coe_succProbability_bind_quantumRunGame step μ G z A acc hinit,
     coe_succProbability_bind_quantumRunGame step μ H z A acc hinit]
-  exact o2h_standard step μ G H S z A acc q hq hinit hagree
+  exact o2h_standard step μ G H S z A acc q hq
+    (fun ω hω => (hinit ω hω).le) hagree
 
 end Cslib.Crypto.QROM
