@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup
-public import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.Init
-import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.Reindex
+import CslibFrontier.Crypto.Protocols.UC.Quantum.MachineEquivalence
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Closed
 import CslibFrontier.Crypto.Protocols.UC.Machine.Simulate
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.Simulate
 
 /-!
 # Recovering local quantum UC from global execution
@@ -91,15 +91,15 @@ theorem link_lift (LR R : ιR → Type)
     (id_map _).symm ?_ Z
   rintro (op | ⟨p | a, w⟩) s
   · exact (Machine.runFrom_query _ _ _).trans
-      ((GlobalPort.simulate_map_query (extra LR R) (.inl _) (·, s)).symm.trans (id_map _).symm)
+      ((ProbOracleComp.simulate_map_query (extra LR R) (.inl _) (·, s)).symm.trans (id_map _).symm)
   · exact (Machine.runFrom_query _ _ _).trans
-      ((GlobalPort.simulate_wireMap_map_query (resolve w) (extra LR R)
+      ((simulate_wireMap_map_query (resolve w) (extra LR R)
         (QMachine.gLiftAdversary_handle_party (extend LR R A) p s)
         (QMachine.liftRight_handle_inl LP _ A p s) rfl).trans (id_map _).symm)
   · refine (Machine.runFrom_query _ _ _).trans (Eq.trans ?_ (id_map _).symm)
     refine (ProbOracleComp.simulate_simulate _ _ _).trans
       (Eq.trans ?_ (ProbOracleComp.simulate_simulate _ _ _).symm)
-    exact GlobalPort.simulate_simulate_congr _ _ _ _ ((A.handle a).run s) fun
+    exact ProbOracleComp.simulate_simulate_congr _ _ _ _ ((A.handle a).run s) fun
       | .inl _ | .inr ⟨_, _⟩ =>
           (ProbOracleComp.simulate_query _ _).trans
             ((ProbOracleComp.simulate_query _ _).trans
@@ -124,7 +124,7 @@ private theorem empty_link
     id (wireMap Function.Embedding.inl) (id_map _).symm ?_ Z).trans
     (congrArg (ProbOracleComp.simulate (wireMap Function.Embedding.inl)) (Machine.link_id Z))
   rintro (op | ⟨g, _⟩) s
-  · exact ((GlobalPort.simulate_map_query (wireMap Function.Embedding.inl) (.inl op)
+  · exact ((ProbOracleComp.simulate_map_query (wireMap Function.Embedding.inl) (.inl op)
       (·, s)).symm.trans (id_map _).symm)
   · exact g.elim
 

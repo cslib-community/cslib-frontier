@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup
-public import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.Init
 import CslibFrontier.Crypto.Protocols.UC.Machine.Simulate
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.Simulate
 
 /-!
 # Composing two adversaries with a shared setup
@@ -48,12 +48,12 @@ this port lend the caller's wires to the setup without invoking the machine. -/
         (.inr ⟨.inr i, Function.Embedding.inr⟩))
 
 /-- Left-port calls on `passRight` delegate directly to the underlying machine. -/
-@[simp, scoped grind =, guc_simps] theorem passRight_handle_inl
+@[simp] theorem passRight_handle_inl
     (M : QMachine O (Sum.elim LL LR) (L ⊕ₒ R) LE E) (q : ιE) :
     M.passRight.handle (.inl q) = M.handle q := rfl
 
 /-- Right-port calls on `passRight` forward the query to the setup with unchanged state. -/
-@[simp, scoped grind =, guc_simps] theorem passRight_handle_inr
+@[simp] theorem passRight_handle_inr
     (M : QMachine O (Sum.elim LL LR) (L ⊕ₒ R) LE E) (i : ιR) (s : M.passRight.State) :
     (M.passRight.handle (.inr i)).run s = (fun a => (a, s)) <$>
       ProbOracleComp.query (spec := QPorts (O ⊕ Sum.elim LE LR (.inr i)) (Sum.elim LL LR) (L ⊕ₒ R))
@@ -72,11 +72,9 @@ private theorem wireMap_liftNetImportsWithG {V V' β : Type} (g : V ↪ V')
         (ProbOracleComp.simulate (liftNetImportsWithG (LP := LP) (Out := Out)) p) =
       ProbOracleComp.simulate (liftNetImportsWithG (LP := LP) (Out := Out))
         (ProbOracleComp.simulate (wireMap g) p) :=
-  (ProbOracleComp.simulate_simulate _ _ p).trans ((congrArg (ProbOracleComp.simulate · p)
-    (funext fun
-      | .inl _ | .inr ⟨.inl _, _⟩ | .inr ⟨.inr _, _⟩ =>
-          (ProbOracleComp.simulate_query _ _).trans (ProbOracleComp.simulate_query _ _).symm)).trans
-    (ProbOracleComp.simulate_simulate _ _ p).symm)
+  ProbOracleComp.simulate_simulate_congr _ _ _ _ p fun
+    | .inl _ | .inr ⟨.inl _, _⟩ | .inr ⟨.inr _, _⟩ =>
+        (ProbOracleComp.simulate_query _ _).trans (ProbOracleComp.simulate_query _ _).symm
 
 private theorem gLiftAdversary_below_runFrom {Lw V β : Type}
     (D : QMachine OD (Sum.elim LN₂ LG) (netSpec NetQ₂ NetR₂ ⊕ₒ GSpec) LN₁
@@ -89,8 +87,7 @@ private theorem gLiftAdversary_below_runFrom {Lw V β : Type}
   (Machine.runFrom_simulate_left ((D.gLiftAdversary (LP := LP) (Out := Out)).below OA ρ)
     (D.passRight.below OA ρ) _root_.id liftNetImportsWithG liftNetImportsWithG (fun
       | .inl _, _ => (Machine.runFrom_query _ _ _).trans ((below_handle_inl _ _ _ _ _).trans
-          ((congrArg ((·, _) <$> ·) (ProbOracleComp.simulate_query _ _)).symm.trans
-            ((ProbOracleComp.simulate_map _ _ _).symm.trans (id_map _).symm)))
+          ((ProbOracleComp.simulate_map_query _ _ _).symm.trans (id_map _).symm))
       | .inr ⟨.inl _, _⟩, _ => (Machine.runFrom_query _ _ _).trans
           ((wireMap_liftNetImportsWithG _ _).trans (id_map _).symm)
       | .inr ⟨.inr _, _⟩, _ => (Machine.runFrom_query _ _ _).trans rfl) X s).trans (id_map _)
@@ -127,8 +124,7 @@ theorem gLiftAdversary_comp
           | have hD := gLiftAdversary_handle_setup (LP := LP) (Out := Out) D i s.2
     refine Eq.symm ((congrArg _ (congrArg _ ((below_handle_inr (D.gLiftAdversary (LP := LP)
       (Out := Out)) OA _ _ Function.Embedding.inr s.2).trans ((congrArg _ hD).trans
-        ((ProbOracleComp.simulate_map _ _ _).trans
-          (congrArg _ (ProbOracleComp.simulate_query _ _))))))).trans ?_)
+        (ProbOracleComp.simulate_map_query _ _ _))))).trans ?_)
     exact (Functor.map_map _ _ _).trans (Functor.map_map _ _ _)
 
 end Cslib.Crypto.Protocols.UC.Quantum.QMachine

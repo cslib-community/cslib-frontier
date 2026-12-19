@@ -66,7 +66,7 @@ theorem subtree_child_subset (p : SessionPath Root Label) (i : Label) :
   subtree_subset ⟨rfl, [i], rfl⟩
 
 /-- Distinct names alone do not suffice. Neither may be an ancestor of the other. -/
-@[scoped grind =] theorem disjoint_subtree_iff :
+theorem disjoint_subtree_iff :
     Disjoint (subtree p) (subtree q) ↔ p ∉ subtree q ∧ q ∉ subtree p := by
   refine ⟨fun h => ⟨Set.disjoint_left.mp h (mem_subtree p),
     Set.disjoint_left.mp h.symm (mem_subtree q)⟩,

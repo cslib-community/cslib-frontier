@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.MachineEquivalence
-public import CslibFrontier.Crypto.Protocols.UC.Quantum.Composition.Init
 import CslibFrontier.Crypto.Protocols.UC.Machine.Simulate
 
 /-!
@@ -97,14 +96,14 @@ end Transport
 variable {D O : Type}
 
 /-- Exchange the register placement of the inner machine. -/
-@[simp, scoped grind =, quc_comp_simps] theorem innerWires_trans_sumComm {L : Type} :
+@[simp] theorem innerWires_trans_sumComm {L : Type} :
     (innerWires (Function.Embedding.refl ((D ⊕ O) ⊕ L)) Function.Embedding.inr).trans
       (Equiv.sumCongr (Equiv.sumComm D O) (Equiv.refl L)).toEmbedding = compWires := by
   ext x
   cases x <;> rfl
 
 /-- Exchange the register placement of the outer machine. -/
-@[simp, scoped grind =, quc_comp_simps] theorem compWires_trans_sumComm {L : Type} :
+@[simp] theorem compWires_trans_sumComm {L : Type} :
     compWires.trans (Equiv.sumCongr (Equiv.sumComm D O) (Equiv.refl L)).toEmbedding =
       innerWires (Function.Embedding.refl ((O ⊕ D) ⊕ L)) Function.Embedding.inr := by
   ext x
@@ -156,7 +155,8 @@ theorem swap_forward_live {α : Type} (j : ιE₁) (f : E₁ j → γ) (g : α �
       (M₂.below O (Function.Embedding.refl _)).runFrom r₂ b := by
   rw [hr₁, hr₂, Machine.runFrom_map, Machine.runFrom_query, below_handle_inr, h₁,
     Machine.runFrom_map, h₂]
-  simp only [ProbOracleComp.simulate_map, simulate_wireMap_wireMap, quc_comp_simps, Functor.map_map]
+  simp only [ProbOracleComp.simulate_map, simulate_wireMap_wireMap, innerWires_trans_sumComm,
+    Functor.map_map]
   rfl
 
 /-- Swap step when the outer wrapper relays a child query `k` to the simulator `M₂` whose
@@ -180,7 +180,8 @@ theorem swap_forward_child (k : ιE₂) (g : E₂ k → γ)
           (Sum.inr (Sigma.mk k Function.Embedding.inr))) b := by
   rw [hr₁, Machine.runFrom_map, h₁, Machine.runFrom_map, Machine.runFrom_query, below_handle_inr,
     h₂]
-  simp only [ProbOracleComp.simulate_map, simulate_wireMap_wireMap, quc_comp_simps, Functor.map_map]
+  simp only [ProbOracleComp.simulate_map, simulate_wireMap_wireMap, compWires_trans_sumComm,
+    Functor.map_map]
   rfl
 
 end Swap

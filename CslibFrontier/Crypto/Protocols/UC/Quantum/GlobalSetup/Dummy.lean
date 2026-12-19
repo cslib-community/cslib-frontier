@@ -68,7 +68,7 @@ abbrev front
       (.inr ⟨.inl q, Function.Embedding.inr⟩)) }
 
 /-- Stamping the dummy gives the forwarder on the entire authenticated interface. -/
-@[guc_simps] theorem outer_dummy (κ : ℕ) (C : Finset (Fin n)) :
+theorem outer_dummy (κ : ℕ) (C : Finset (Fin n)) :
     outer (dummy D owner LG B LP LN (Out := Out) (NR := NR)) C κ =
       QMachine.forward (Sum.elim (Sum.elim (LP κ) (Sum.elim (LP κ) (LN κ))) (Stamped I (LG κ)))
         (execSpec n In Out (RoutedNetQ n In NQ) (RoutedNetR Out NR) ⊕ₒ Stamped I B) :=
@@ -83,7 +83,7 @@ abbrev front
           (congrArg (· >>= _) (ProbOracleComp.simulate_query _ _))))
 
 /-- The dummy gives the environment direct access to the routed protocol and the setup. -/
-@[guc_simps] theorem exec_dummy [∀ κ, Wires (O κ)]
+theorem exec_dummy [∀ κ, Wires (O κ)]
     (G : QGlobalSetup (fun κ => Stamped I (LG κ)) (Stamped I B))
     (π : QGlobalProtocol n In Out NQ NR (fun κ => Inside D (LG κ)) (Inside D B) O LP LN)
     (C : Finset (Fin n)) (Z : QGlobalEnvironment n In Out (RoutedNetQ n In NQ) (RoutedNetR Out NR)
@@ -137,7 +137,7 @@ private theorem exec_compSim_run [∀ κ, Wires (O κ)]
 
 /-- The simulator attached to the adversary gives the same output law as the simulator
 alone against the environment that runs the adversary. -/
-@[guc_simps] theorem exec_compSim [∀ κ, Wires (O κ)]
+theorem exec_compSim [∀ κ, Wires (O κ)]
     (G : QGlobalSetup (fun κ => Stamped I (LG κ)) (Stamped I B))
     (φ : QGlobalProtocol n In Out IQ IR (fun κ => Inside D (LG κ)) (Inside D B) O LP LI)
     (C : Finset (Fin n))
@@ -150,7 +150,7 @@ alone against the environment that runs the adversary. -/
     (QMachine.run_comp_assoc (outer S C κ) (front φ C κ) (G κ) _ _).symm
 
 /-- Attaching the forwarding adversary preserves the core simulator's execution. -/
-@[guc_simps] theorem exec_compSim_dummy [∀ κ, Wires (O κ)]
+theorem exec_compSim_dummy [∀ κ, Wires (O κ)]
     (G : QGlobalSetup (fun κ => Stamped I (LG κ)) (Stamped I B))
     (φ : QGlobalProtocol n In Out IQ IR (fun κ => Inside D (LG κ)) (Inside D B) O LP LI)
     (C : Finset (Fin n))

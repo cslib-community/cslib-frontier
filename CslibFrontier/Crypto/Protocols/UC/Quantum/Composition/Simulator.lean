@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.ImportedCalls
-public import CslibFrontier.Crypto.Protocols.UC.Quantum.Composition.Init
 import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
 
 /-!
@@ -74,13 +73,13 @@ variable {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Type
           (RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR₂)))) (.inr ⟨.inr (.inr j), e⟩)
 
 /-- `liftChild` leaves local quantum operations unchanged. -/
-@[simp, scoped grind =, quc_comp_simps] theorem liftChild_inl {V : Type}
+@[simp] theorem liftChild_inl {V : Type}
     (LP : Fin n × In → Type) (LN : NetQ → Type) (Out NetR : Type) (op : QOp V) :
     liftChild (L₂ := L₂) (SubOut := SubOut) (NR₂ := NR₂) LP LN Out NetR (.inl op) =
       ProbOracleComp.query (Sum.inl op) := rfl
 
 /-- `liftChild` embeds child network queries on the right-right branch with `subReply`. -/
-@[simp, scoped grind =, quc_comp_simps] theorem liftChild_inr {V : Type}
+@[simp] theorem liftChild_inr {V : Type}
     (LP : Fin n × In → Type) (LN : NetQ → Type) (Out NetR : Type)
     (j : RoutedNetQ n SubIn NQ₂) (e : L₂ j ↪ V) :
     liftChild (L₂ := L₂) (SubOut := SubOut) (NR₂ := NR₂) LP LN Out NetR (.inr ⟨j, e⟩) =
@@ -115,7 +114,7 @@ variable {S : QMachine D L₂ (netSpec (RoutedNetQ n SubIn NQ₂) (RoutedNetR Su
     L₁ (netSpec (RoutedNetQ n SubIn NQ₁) (RoutedNetR SubOut NR₁))}
 
 /-- `qHybridSimMachine` relays outer party queries with `outerReply`. -/
-@[quc_comp_simps] theorem qHybridSimMachine_handle_party (p : Fin n × In)
+theorem qHybridSimMachine_handle_party (p : Fin n × In)
     (b : (qHybridSimMachine LP LN Out NetR S).State) :
     ((qHybridSimMachine LP LN Out NetR S).handle (.inl p)).run b =
       (fun r => (outerReply r, b)) <$> ProbOracleComp.query
@@ -123,7 +122,7 @@ variable {S : QMachine D L₂ (netSpec (RoutedNetQ n SubIn NQ₂) (RoutedNetR Su
   (StateT.run_lift _ _).trans ((bind_pure_comp _ _).trans (Functor.map_map _ _ _))
 
 /-- `qHybridSimMachine` relays outer network queries with `outerReply`. -/
-@[quc_comp_simps] theorem qHybridSimMachine_handle_net (q : NetQ)
+theorem qHybridSimMachine_handle_net (q : NetQ)
     (b : (qHybridSimMachine LP LN Out NetR S).State) :
     ((qHybridSimMachine LP LN Out NetR S).handle (.inr (.inl q))).run b =
       (fun r => (outerReply r, b)) <$> ProbOracleComp.query
@@ -131,7 +130,7 @@ variable {S : QMachine D L₂ (netSpec (RoutedNetQ n SubIn NQ₂) (RoutedNetR Su
   (StateT.run_lift _ _).trans ((bind_pure_comp _ _).trans (Functor.map_map _ _ _))
 
 /-- `qHybridSimMachine` runs the child simulator under `liftChild` on child network queries. -/
-@[quc_comp_simps] theorem qHybridSimMachine_handle_child (j : RoutedNetQ n SubIn NQ₁)
+theorem qHybridSimMachine_handle_child (j : RoutedNetQ n SubIn NQ₁)
     (b : (qHybridSimMachine LP LN Out NetR S).State) :
     ((qHybridSimMachine LP LN Out NetR S).handle (.inr (.inr j))).run b =
       (fun x => (Sum.inr (Sum.inr x.1), x.2)) <$>

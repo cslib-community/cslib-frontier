@@ -36,20 +36,18 @@ open Classical in
 variable {Q : Type} {b : ℕ}
 
 /-- No setup query can occur. -/
-@[simp, scoped grind =] theorem forwardBound_empty (Q : Type) [IsEmpty Q] (b : ℕ) :
+@[simp] theorem forwardBound_empty (Q : Type) [IsEmpty Q] (b : ℕ) :
     forwardBound Q b = b := by
   simp [forwardBound]
 
 /-- A live setup needs a single call on the forwarding branch. -/
-@[simp, scoped grind =] theorem forwardBound_live (Q : Type) [Nonempty Q] (b : ℕ) :
+@[simp] theorem forwardBound_live (Q : Type) [Nonempty Q] (b : ℕ) :
     forwardBound Q b = max b 1 := by simp [forwardBound]
 
 /-- The private branch always has its original budget. -/
 theorem le_forwardBound (Q : Type) (b : ℕ) : b ≤ forwardBound Q b := by
   unfold forwardBound
   split <;> simp
-
-scoped grind_pattern le_forwardBound => forwardBound Q b
 
 /-- A request on the forwarded port witnesses the one-call allowance. -/
 theorem one_le_forwardBound (q : Q) (b : ℕ) : 1 ≤ forwardBound Q b := by
@@ -76,8 +74,6 @@ theorem simBound_le_of_le {t : ℕ} (a : ℕ) (h : forwardBound Q b ≤ t) :
 theorem simBound_le (Q : Type) (b a : ℕ) :
     simBound Q b a ≤ a * (b + 2) + (b + 1) :=
   simBound_le_of_le a (forwardBound_le_succ Q b)
-
-scoped grind_pattern simBound_le => simBound Q b a
 
 /-- Exposing only the setup branch preserves every positive private call budget. -/
 theorem passRight_bound {J K : Type} {I : J → Type} {E : K → Type} {B : Q → Type}

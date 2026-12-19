@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.Authenticated
+import CslibFrontier.Crypto.Protocols.UC.Quantum.MachineEquivalence
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.Simulate
 
 /-!
 # Absorbing an adversary with authenticated setup access
@@ -59,14 +61,14 @@ private theorem link_bindAdv (f : Q → R)
     (((bindAdv B L f A).gLiftAdversary (LP := LP) (In := In) (Out := Out)).host W)
     ((A.gLiftAdversary (LP := LP) (In := In) (Out := Out)).host W) id
     (onRight (B := B) (L := L) _ _ f)
-    (fun _ st => (simulate_map_query (onRight (B := B) (L := L) (Sum.elim LP LN)
+    (fun _ st => (ProbOracleComp.simulate_map_query (onRight (B := B) (L := L) (Sum.elim LP LN)
       (protocolSpec n In Out NQ NR) f) (.inl _) (·, st)).symm.trans (id_map _).symm)
     (fun
       | .inl p, w, st => (simulate_wireMap_map_query (resolve w) (onRight (B := B) (L := L) _ _ f)
           (QMachine.gLiftAdversary_handle_party (bindAdv B L f A) p st)
           (QMachine.gLiftAdversary_handle_party A p st) rfl).trans (id_map _).symm
       | .inr a, w, st => ((congrArg (ProbOracleComp.simulate (wireMap (resolve w)))
-          (simulate_simulate_congr liftNetImportsWithG (onRight _ _ f)
+          (ProbOracleComp.simulate_simulate_congr liftNetImportsWithG (onRight _ _ f)
             (onRight _ _ f) liftNetImportsWithG ((A.handle a).run st) fun
               | .inl _ | .inr ⟨.inl _, _⟩ | .inr ⟨.inr _, _⟩ =>
                   (ProbOracleComp.simulate_query _ _).trans

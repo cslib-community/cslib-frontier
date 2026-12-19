@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.Authenticate
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.MachineEquivalence
 import CslibFrontier.Crypto.Protocols.UC.Quantum.Composition.Transport
 import CslibFrontier.Crypto.Protocols.UC.Machine.Simulate
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.Simulate
 
 /-!
 # Exchanging a child simulator and an outer protocol with a shared setup
@@ -86,23 +87,24 @@ private theorem below_sim (C : Finset (Fin n))
   simp only [ProbOracleComp.simulate_simulate]
   refine Machine.runFrom_simulate_of_forward _ _ _ _ ?_ p
   rintro (op | ⟨j | u, e⟩)
-  · simp only [raiseChild, guc_simps, ProbOracleComp.simulate_query]
+  · simp only [raiseChild, GlobalPort.onRight_inl, ProbOracleComp.simulate_query]
     exact (Machine.runFrom_query _ _ _).trans (congrArg ((·, a) <$> ·)
       ((ProbOracleComp.simulate_query _ _).trans
         (ProbOracleComp.simulate_query (wireMap compWires) (.inl op)))).symm
   · dsimp only [Sum.elim] at e
-    simp only [raiseChild, guc_simps, ProbOracleComp.simulate_map, ProbOracleComp.simulate_query]
+    simp only [raiseChild, GlobalPort.onRight_inr_inl, ProbOracleComp.simulate_map,
+      ProbOracleComp.simulate_query]
     exact (Machine.runFrom_map _ _ _ _).trans ((congrArg _ ((Machine.runFrom_query _ _ _).trans
       ((below_handle_inr _ _ _ _ _ _).trans
-        (GlobalPort.simulate_map_query (wireMap (innerWires _ e)) _ _)))).trans
+        (ProbOracleComp.simulate_map_query (wireMap (innerWires _ e)) _ _)))).trans
       ((Functor.map_map _ _ _).trans (congrArg ((·, a) <$> ·)
         ((ProbOracleComp.simulate_query _ _).trans (ProbOracleComp.simulate_query _ _))).symm))
   · dsimp only [Sum.elim] at e
-    simp only [raiseChild, guc_simps, ProbOracleComp.simulate_query]
+    simp only [raiseChild, GlobalPort.onRight_inr_inr, ProbOracleComp.simulate_query]
     exact (Machine.runFrom_query _ _ _).trans
       (((congrArg (ProbOracleComp.simulate (wireMap (innerWires _ e)))
         (passRight_handle_inr ((wrap L₂ NR₂ LG B f M).routeCorrupt C) (g u) a)).trans
-      (GlobalPort.simulate_map_query (wireMap _) _ (·, a))).trans (congrArg ((·, a) <$> ·)
+      (ProbOracleComp.simulate_map_query (wireMap _) _ (·, a))).trans (congrArg ((·, a) <$> ·)
         ((ProbOracleComp.simulate_query _ _).trans (ProbOracleComp.simulate_query _ _))).symm)
 
 /-- Equality of the open programs. The only changes are the private register
@@ -141,7 +143,7 @@ private theorem exchange_handle (C : Finset (Fin n))
         (Sum.inr (Sigma.mk (Sum.inl (Sum.inr j₂)) Function.Embedding.inr)) :=
     (congrArg _ ((StateT.run_lift _ _).trans
         ((bind_pure_comp _ _).trans (Functor.map_map _ _ _)))).trans
-      (GlobalPort.simulate_map_query (liftNetImportsWithG (LP := LP) (Out := Out)) _ _)
+      (ProbOracleComp.simulate_map_query (liftNetImportsWithG (LP := LP) (Out := Out)) _ _)
   rcases q with (⟨i, x⟩ | ⟨i, x⟩ | q | j) | u
   · by_cases hi : i ∈ C
     · exact swap_forward_pure P₂ S' (.inl (.inl (i, x))) id rfl

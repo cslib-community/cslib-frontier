@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.Authenticated
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.Classical
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.Simulate
 
 /-!
 # Classical agreement for authenticated setup calls
@@ -42,7 +43,7 @@ private theorem component_lift {V α : Type} (p : ProbOracleComp (Inside D B) α
     ProbOracleComp.simulate (liftC (V := V) (L := fun _ => Empty))
       (ProbOracleComp.simulate (fun i =>
         ProbOracleComp.query (spec := Stamped I B) (inside D i)) p) :=
-  simulate_simulate_congr _ _ _ _ p fun _ =>
+  ProbOracleComp.simulate_simulate_congr _ _ _ _ p fun _ =>
     (ProbOracleComp.simulate_query _ _).trans (ProbOracleComp.simulate_query _ _).symm
 
 private theorem stamp_lift {V J α : Type} {E K : J → Type} [∀ i, IsEmpty (K i)]
@@ -52,7 +53,7 @@ private theorem stamp_lift {V J α : Type} {E K : J → Type} [∀ i, IsEmpty (K
       (L := fun _ => Empty) (R := E) P) (ProbOracleComp.simulate liftC p) =
     ProbOracleComp.simulate (liftC (V := V) (L := Sum.elim K (Stamped I (fun _ : Q => Empty))))
       (UC.GlobalPort.rename (B := Stamped I B) E (install P) p) :=
-  simulate_simulate_congr _ _ _ _ p fun
+  ProbOracleComp.simulate_simulate_congr _ _ _ _ p fun
     | .inl _ | .inr _ =>
         (ProbOracleComp.simulate_query _ _).trans (ProbOracleComp.simulate_query _ _).symm
 

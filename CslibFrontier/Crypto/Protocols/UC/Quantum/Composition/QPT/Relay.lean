@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Quantum.Composition.Simulator
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentInterface
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Lowering
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentLiftLower
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.Simulate
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -118,7 +119,7 @@ private theorem project_decode (hz : child.replyDecoder.decode [] = .inl none) (
 /-- Lowering a child program after `liftChild` gives exactly the program obtained by lowering
 on the child port and simulating its queries with `relay`. The empty word must decode to
 rejection because `subReply` rejects a reply on either outer branch. -/
-@[quc_comp_simps] theorem lower_child {V α : Type} (lp : ∀ k x, LP k x ≃ Fin (cp k x))
+theorem lower_child {V α : Type} (lp : ∀ k x, LP k x ≃ Fin (cp k x))
     (ln : ∀ k x, LN k x ≃ Fin (cn k x)) (lc : ∀ k x, L k x ≃ Fin (c k x))
     (hz : child.replyDecoder.decode [] = .inl none) (k : ℕ) (pos : WirePos V) (cap : ℕ)
     (prog : ProbOracleComp (QPorts V (L k)
@@ -128,9 +129,7 @@ rejection because `subReply` rejects a reply on either outer branch. -/
         (ProbOracleComp.simulate (liftChild (LP k) (LN k) Out NetR) prog) =
       ProbOracleComp.simulate (relay cap)
         (qLowerWith (WordInterface.net child) (lc k) pos cap prog) := by
-  refine (ProbOracleComp.simulate_simulate _ _ prog).trans
-    ((congrArg (fun handler => ProbOracleComp.simulate handler prog) (funext fun q => ?_)).trans
-      (ProbOracleComp.simulate_simulate _ _ prog).symm)
+  refine ProbOracleComp.simulate_simulate_congr _ _ _ _ prog fun q => ?_
   rcases q with op | ⟨r, e⟩
   · simp only [liftChild_inl, qLowerQuery, ProbOracleComp.simulate_query]
     exact (simulate_lowerOp_of_remap (relay cap)

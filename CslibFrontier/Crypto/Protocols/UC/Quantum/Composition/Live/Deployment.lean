@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Composition.Live.Machines
-public import CslibFrontier.Crypto.Protocols.UC.Quantum.Composition.Init
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.Dummy
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.Simulate
 
 /-!
 # Composing quantum protocols with authenticated setup calls
@@ -54,7 +54,7 @@ variable {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Type
   {D H U T : Type}
 
 /-- Translating setup calls after wrapping is equivalent to composing the request maps. -/
-@[quc_comp_simps] theorem bindRight_wrap (L₂ : RoutedNetQ n SubIn NQ₂ → Type) (NR₂ : Type)
+theorem bindRight_wrap (L₂ : RoutedNetQ n SubIn NQ₂ → Type) (NR₂ : Type)
     (LG B : G → Type) (r : H → G) (t : U → H)
     (M : QMachine O (Sum.elim LS (fun u => LG (r (t u))))
       (partySpec n SubIn SubOut ⊕ₒ (fun u => B (r (t u)))) (Sum.elim LP LN)
@@ -71,7 +71,7 @@ variable {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Type
         (congrArg (fun h => ProbOracleComp.simulate h _) (funext fun
           | .inl _ | .inr ⟨.inl _, _⟩ | .inr ⟨.inr _, _⟩ => ProbOracleComp.simulate_query _ _))))
   · exact (ProbOracleComp.simulate_bind _ _ _).trans
-      (congrArg (· >>= _) (simulate_map_query _ _ _))
+      (congrArg (· >>= _) (ProbOracleComp.simulate_map_query _ _ _))
 
 private theorem bindRight_controller (LP : Fin n × In → Type) (LN : NetQ → Type) (Out NetR : Type)
     (LG B : G → Type) (r : H → G) (t : T → H)
@@ -87,10 +87,10 @@ private theorem bindRight_controller (LP : Fin n × In → Type) (LN : NetQ → 
       ((ProbOracleComp.simulate_simulate _ _ _).trans
         (congrArg (fun h => ProbOracleComp.simulate h _) (funext fun
           | .inl _ | .inr ⟨.inr _, _⟩ => ProbOracleComp.simulate_query _ _
-          | .inr ⟨.inl _, _⟩ => simulate_map_query _ _ _))))
+          | .inr ⟨.inl _, _⟩ => ProbOracleComp.simulate_map_query _ _ _))))
   all_goals
     exact (ProbOracleComp.simulate_bind _ _ _).trans
-      (congrArg (· >>= _) (simulate_map_query _ _ _))
+      (congrArg (· >>= _) (ProbOracleComp.simulate_map_query _ _ _))
 
 private theorem bindPort_routeCorrupt (LG B : G → Type) (r : H → G)
     (M : QMachine O (fun i => LG (r i)) (fun i => B (r i)) (Sum.elim LP LN)
@@ -142,7 +142,7 @@ abbrev Hybrid (E : Set I) (LG : ℕ → Q → Type) (B : Q → Type)
     (Inside (access (D ∪ E) owner C) B) (accessUnionMap D E owner C) (S.machine k C)
 
 /-- Routing the lifted simulator stamps its original requests in the child’s scope. -/
-@[quc_comp_simps] theorem routeAccess_lifted (E : Set I) (LP : ℕ → Fin n × In → Type)
+theorem routeAccess_lifted (E : Set I) (LP : ℕ → Fin n × In → Type)
     (LN : ℕ → NetQ → Type)
     (Out NetR : Type) (S : ScopedAdv n D owner SubIn SubOut NQ₂ NR₂ (RoutedNetQ n SubIn NQ₁)
       (RoutedNetR SubOut NR₁) LG B LS L₂ (fun k => Sum.elim (LS k) (L₁ k)))
@@ -154,7 +154,7 @@ abbrev Hybrid (E : Set I) (LG : ℕ → Q → Type) (B : Q → Type)
     (install (access (D ∪ E) owner C)) (accessUnionMap D E owner C) (S.machine k C)
 
 /-- The routed composite uses the original caller positions of both components. -/
-@[quc_comp_simps] theorem front_deploy (ρ : Hybrid E LG B LP LN LS O Out NetR SubOut)
+theorem front_deploy (ρ : Hybrid E LG B LP LN LS O Out NetR SubOut)
     (π : QGlobalProtocol n SubIn SubOut NQ₁ NR₁ (fun k => Inside D (LG k)) (Inside D B) O₁ LS L₁)
     (C : Finset (Fin n)) (k : ℕ) :
     front (deploy ρ π) C k =

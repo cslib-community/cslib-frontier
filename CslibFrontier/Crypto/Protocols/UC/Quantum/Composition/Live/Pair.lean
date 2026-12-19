@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Composition.Live.Deployment
 import CslibFrontier.Crypto.Protocols.UC.Quantum.Composition.Live.Exchange
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.Simulate
 
 /-!
 # Paired executions for quantum subroutine replacement
@@ -54,11 +55,11 @@ private theorem link_bindRight {W α : Type} (r : H → G)
   refine GlobalPort.link_simulate_onRight (LG := LG) (B := B) (LJ := LK) (A := E) r
     (((GlobalPort.bindRight LG B r M).passRight).host W) (M.passRight.host W) id
     (GlobalPort.onRight (B := B) (L := LG) LJ A r)
-    (fun _ st => (GlobalPort.simulate_map_query (GlobalPort.onRight (B := B) (L := LG) LJ A r)
+    (fun _ st => (ProbOracleComp.simulate_map_query (GlobalPort.onRight (B := B) (L := LG) LJ A r)
       (.inl _) (·, st)).symm.trans (id_map _).symm)
     (fun j w st => (GlobalPort.onRight_wireMap (B := B) (L := LG) (E := A) (K := LJ) r _
       ((M.handle j).run st)).trans (id_map _).symm)
-    (fun g w st => (GlobalPort.simulate_wireMap_map_query (resolve w)
+    (fun g w st => (simulate_wireMap_map_query (resolve w)
       (GlobalPort.onRight (B := B) (L := LG) LJ A r)
       (passRight_handle_inr (GlobalPort.bindRight LG B r M) (r g) st)
       (passRight_handle_inr M g st) rfl).trans (id_map _).symm) (id_map _).symm Z
@@ -135,7 +136,7 @@ theorem exec_deploy_dummy (hd : Disjoint D E)
     GlobalPort.exec G (deploy ρ π) (dummy (D ∪ E) owner LG B LP
       (fun k => Sum.elim (LN k) (Sum.elim (LS k) (L₁ k)))) C Z k z =
     GlobalPort.exec G π (dummy D owner LG B LS L₁) C (absorbHybrid hd ρ C Z) k z := by
-  simp only [guc_simps, quc_comp_simps, bindEnv_absorbHybrid]
+  simp only [GlobalPort.exec_dummy, front_deploy, bindEnv_absorbHybrid]
   exact (QMachine.run_comp_assoc _ _ _ _ _).trans (QMachine.run_comp _ _ _ _)
 
 /-- Moving the outer protocol into the environment leaves the child simulator in place. -/
@@ -153,7 +154,8 @@ theorem exec_deploy_lifted (hd : Disjoint D E)
     (k : ℕ) (z : List Bool) :
     GlobalPort.exec G (deploy ρ φ) (lifted E LP LN Out NetR S) C Z k z =
     GlobalPort.exec G φ S C (absorbHybrid hd ρ C Z) k z := by
-  simp only [GlobalPort.exec, qgExec, qgExecMachine, quc_comp_simps, bindEnv_absorbHybrid]
+  simp only [GlobalPort.exec, qgExec, qgExecMachine, routeAccess_lifted, front_deploy,
+    bindEnv_absorbHybrid]
   refine (QMachine.run_comp_assoc _ _ _ _ _).trans ((QMachine.run_comp _ _ _ _).trans
     ((QMachine.run_comp_assoc _ _ _ _ _).trans ((QMachine.run_comp _ _ _ _).symm.trans
       ((QMachine.run_comp_assoc _ _ _ _ _).symm.trans ?_))))

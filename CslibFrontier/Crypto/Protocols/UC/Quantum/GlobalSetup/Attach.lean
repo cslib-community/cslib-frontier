@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.Authenticated
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.Forwarding
+import CslibFrontier.Crypto.Protocols.UC.Quantum.MachineEquivalence
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.Simulate
 
 /-!
 # Attaching a scoped simulator
@@ -55,7 +57,8 @@ private theorem below_stamp (S : QMachine OS (Sum.elim LB (Inside P LG))
   refine (runFrom_simulate_onRight (LG := Stamped I LG) (B := Stamped I G) (LJ := LN)
     (A := netSpec N NReply) (install P) ((stampMachine S).passRight.below OA f)
     (S.passRight.below OA f) id (stamp P)
-    (fun _ st => (simulate_map_query (stamp P) (.inl _) (·, st)).symm.trans (id_map _).symm)
+    (fun _ st => (ProbOracleComp.simulate_map_query (stamp P) (.inl _) (·, st)).symm.trans
+      (id_map _).symm)
     (fun j w st => (Quantum.GlobalPort.onRight_wireMap (B := Stamped I G) (L := Stamped I LG)
       (E := netSpec BQ BReply) (K := LB) (install P) (innerWires f w)
       ((S.handle j).run st)).trans (id_map _).symm)
@@ -97,7 +100,7 @@ setup calls go directly to the setup, alongside requests made by the simulator. 
 
 /-- Exact machine equality, including initial state and every scoped setup
 request. Setup forwarding keeps the stamp installed by the caller. -/
-@[guc_simps] theorem routeAccess_compSim (k : ℕ) (C : Finset (Fin n)) :
+theorem routeAccess_compSim (k : ℕ) (C : Finset (Fin n)) :
     (routeAccess (compSim A S)) k C =
       ((routeAccess A) k C).comp ((routeAccess S) k C).passRight :=
   stampMachine_comp (A.machine k C) (S.machine k C)

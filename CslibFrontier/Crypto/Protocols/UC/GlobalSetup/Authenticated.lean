@@ -182,7 +182,7 @@ theorem routeAccess_queriesSatisfy (A : ScopedAdv D owner AQ AR NQ NR B)
 
 /-- A reserved position is available to the context exactly when it can be delegated
 to the adversary. This includes the case of an unowned functionality position. -/
-@[scoped grind =] theorem outside_iff_access {i : I} (hi : i ∈ D) (owner : I → Option (Fin n))
+theorem outside_iff_access {i : I} (hi : i ∈ D) (owner : I → Option (Fin n))
     (C : Finset (Fin n)) :
     Caller.component i ∈ outside D owner C ↔ Caller.component i ∈ access D owner C :=
   ⟨fun h => ⟨hi, h hi⟩, fun h _ => h.2⟩
@@ -271,7 +271,7 @@ theorem AuthEmulatesWithin.trans {ψ : GlobalProtocol n X Y NQ NR (Inside D B)}
 
 /-- Routing the dummy adversary through `routeAccess` leaves it unchanged, since the relay makes
 no direct global setup calls. -/
-@[guc_simps] theorem routeAccess_gDummyAdversary (D : Set I) (owner : I → Option (Fin n)) :
+theorem routeAccess_gDummyAdversary (D : Set I) (owner : I → Option (Fin n)) :
     routeAccess (D := D) (owner := owner) (B := B)
         (fun κ C => gDummyAdversary n U V (Inside (access D owner C) B) κ C) =
       gDummyAdversary n U V (Stamped I B) := by
@@ -287,7 +287,7 @@ theorem AuthEmulatesWithin.dummy {g : Polynomial ℕ}
     (fun κ C => gDummyAdversary n _ _ (Inside (access D owner C) B) κ C) 1
     (fun κ C => gDummyAdversary_polyBounded n _ _ (Inside (access D owner C) B) κ C)
   exact ⟨pD, hg, S, hS, fun C Z pZ hZ κ z => by
-    simpa only [guc_simps] using hadv C Z pZ hZ κ z⟩
+    simpa only [routeAccess_gDummyAdversary] using hadv C Z pZ hZ κ z⟩
 
 /-- Every origin permitted to the adversary or simulator is also available to the surrounding
 computation. -/
@@ -304,7 +304,7 @@ its origin or payload. -/
 /-- Installing caller identities commutes with absorbing the adversary into the environment.
 The environment has a larger set of permissions. The inclusion changes only the permission
 proof, even when the adversary calls on behalf of a corrupted party. -/
-@[guc_simps] theorem gAbsorbAdversary_install (A : ScopedAdv D owner AQ AR U V B)
+theorem gAbsorbAdversary_install (A : ScopedAdv D owner AQ AR U V B)
     (C : Finset (Fin n))
     (Z : GlobalEnvironment n X Y AQ AR (Inside (outside D owner C) B)) :
     gAbsorbAdversary C (routeAccess.atSet A C)
@@ -320,7 +320,7 @@ proof, even when the adversary calls on behalf of a corrupted party. -/
     (gAbsorbAdversary_bind (B := Stamped I B) (install (outside D owner C)) C _ Z)
 
 /-- `routeAccess` commutes with assembling `gCompSim` at a fixed corruption set `C`. -/
-@[guc_simps] theorem routeAccess_atSet_gCompSim
+theorem routeAccess_atSet_gCompSim
     (S : ScopedAdv D owner X Y U V B)
     (A : ScopedAdv D owner AQ AR X Y B)
     (C : Finset (Fin n)) :
@@ -392,7 +392,7 @@ theorem access_subset_union (D E : Set I) (owner : I → Option (Fin n)) (C : Fi
   Prod.map (Set.inclusion (access_subset_union D E owner C)) id
 
 /-- `routeAccess` commutes with extending a child simulator from `D` to `D ∪ E` via `gHybridSim`. -/
-@[guc_simps] theorem routeAccess_atSet_gHybridSim (D E : Set I) (owner : I → Option (Fin n))
+theorem routeAccess_atSet_gHybridSim (D E : Set I) (owner : I → Option (Fin n))
     (S : ScopedAdv D owner (RoutedNetQ n X U) (RoutedNetR Y V)
       (RoutedNetQ n X U') (RoutedNetR Y V') B)
     (C : Finset (Fin n)) :

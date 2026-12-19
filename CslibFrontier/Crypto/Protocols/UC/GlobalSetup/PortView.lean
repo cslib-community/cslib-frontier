@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.GlobalSetup
-public import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.Init
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 import CslibFrontier.Crypto.Protocols.UC.Machine.Simulate
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
@@ -55,11 +54,11 @@ variable {Q R : Type} {B : R → Type} {ι : Type} {L : ι → Type}
   | .inr q => ProbOracleComp.query (spec := L ⊕ₒ B) (.inr (f q))
 
 /-- Left-port queries pass through `onRight` unchanged. -/
-@[simp, scoped grind =, guc_simps] theorem onRight_inl (L : ι → Type) (f : Q → R) (i : ι) :
+@[simp] theorem onRight_inl (L : ι → Type) (f : Q → R) (i : ι) :
     onRight (B := B) L f (.inl i) = ProbOracleComp.query (spec := L ⊕ₒ B) (.inl i) := rfl
 
 /-- Right-port global queries are translated along `f` by `onRight`. -/
-@[simp, scoped grind =, guc_simps] theorem onRight_inr (L : ι → Type) (f : Q → R) (q : Q) :
+@[simp] theorem onRight_inr (L : ι → Type) (f : Q → R) (q : Q) :
     onRight (B := B) L f (.inr q) = ProbOracleComp.query (spec := L ⊕ₒ B) (.inr (f q)) := rfl
 
 /-- Translate the shared-setup calls of a program, preserving its other port and private samples. -/
@@ -112,8 +111,8 @@ private theorem onRight_step :
     ∀ q s, big.runFrom (onRight (B := B) E f q) (e s) =
       Prod.map id e <$> ProbOracleComp.simulate τ ((small.handle q).run s) := by
   rintro (i | q) s
-  · simpa only [guc_simps, Machine.runFrom_query] using hinl i s
-  · simpa only [guc_simps, Machine.runFrom_query] using hinr q s
+  · simpa only [onRight_inl, Machine.runFrom_query] using hinl i s
+  · simpa only [onRight_inr, Machine.runFrom_query] using hinr q s
 
 include hinl hinr in
 private theorem runFrom_simulate_onRight
@@ -161,7 +160,7 @@ private theorem lift_rename (f : Q → R) {α : Type}
 
 /-- Absorbing the outer protocol before binding its global port yields exactly the same
 program as binding both its calls and the environment's calls before absorption. -/
-@[guc_simps] theorem gAbsorbHybrid_bind (f : Q → R) (C : Finset (Fin n))
+theorem gAbsorbHybrid_bind (f : Q → R) (C : Finset (Fin n))
     (ρ : GlobalHybridProtocol n In Out NQ NR X Y (fun x => B (f x)))
     (Z : GlobalEnvironment n In Out (RoutedNetQ n In (NQ ⊕ RoutedNetQ n X U))
       (RoutedNetR Out (NR ⊕ RoutedNetR Y V)) (fun x => B (f x))) :
@@ -201,7 +200,7 @@ program as binding both its calls and the environment's calls before absorption.
   handle q := fun s => rename (B := B) _ f (((A κ C).handle q).run s) }
 
 /-- The environment obtained by absorbing a real adversary still has its original global view. -/
-@[guc_simps] theorem gAbsorbAdversary_bind {AQ AR : Type} (f : Q → R) (C : Finset (Fin n))
+theorem gAbsorbAdversary_bind {AQ AR : Type} (f : Q → R) (C : Finset (Fin n))
     (A : GlobalAdversary n AQ AR U V (fun q => B (f q)))
     (Z : GlobalEnvironment n In Out AQ AR (fun q => B (f q))) :
     gAbsorbAdversary C (bindAdv (B := B) f A) (bindEnv (B := B) f Z) =
@@ -226,14 +225,14 @@ private theorem rename_comp {P α : Type} (L : ι → Type) (f : Q → R) (g : P
   exact congrArg (ProbOracleComp.simulate · p) (funext fun | .inl _ | .inr _ => by simp)
 
 /-- Nesting two environment views stamps requests with the composed map. -/
-@[simp, scoped grind =, guc_simps] theorem bindEnv_comp {P AQ AR : Type} (f : Q → R) (g : P → Q)
+@[simp] theorem bindEnv_comp {P AQ AR : Type} (f : Q → R) (g : P → Q)
     (Z : GlobalEnvironment n In Out AQ AR (fun p => B (f (g p)))) :
     bindEnv (B := B) f (bindEnv (B := fun x => B (f x)) g Z) =
       bindEnv (B := B) (f ∘ g) Z :=
   funext fun κ => funext fun z => rename_comp (B := B) _ f g (Z κ z)
 
 /-- Binding an environment along `id` leaves it unchanged. -/
-@[simp, scoped grind =, guc_simps] theorem bindEnv_id {AQ AR : Type}
+@[simp] theorem bindEnv_id {AQ AR : Type}
     (Z : GlobalEnvironment n In Out AQ AR B) :
     bindEnv (B := B) id Z = Z :=
   funext fun κ => funext fun z => by
@@ -316,7 +315,7 @@ theorem bindAdv_polyBounded {AQ AR BQ BR : Type} (f : Q → R)
   fun κ C => bindAdv_isBounded f (hA κ C)
 
 /-- Two consecutive adversary bindings act by the composite request map. -/
-@[simp, scoped grind =, guc_simps] theorem bindAdv_comp {AQ AR : Type} {I J K : Type} {D : K → Type}
+@[simp] theorem bindAdv_comp {AQ AR : Type} {I J K : Type} {D : K → Type}
     (f : J → K) (g : I → J) (A : GlobalAdversary n AQ AR U V (fun i => D (f (g i)))) :
     bindAdv (B := D) f (bindAdv (B := fun j => D (f j)) g A) =
       bindAdv (B := D) (f ∘ g) A :=
@@ -324,7 +323,7 @@ theorem bindAdv_polyBounded {AQ AR BQ BR : Type} (f : Q → R)
     rename_comp (B := D) _ f g (((A κ C).handle q).run s))
 
 /-- Two consecutive hybrid bindings act by the composite request map. -/
-@[simp, scoped grind =, guc_simps] theorem bindOuter_comp {I J K : Type} {D : K → Type}
+@[simp] theorem bindOuter_comp {I J K : Type} {D : K → Type}
     (f : J → K) (g : I → J)
     (ρ : GlobalHybridProtocol n In Out NQ NR X Y (fun i => D (f (g i)))) :
     bindOuter (B := D) f (bindOuter (B := fun j => D (f j)) g ρ) =
@@ -333,7 +332,7 @@ theorem bindAdv_polyBounded {AQ AR BQ BR : Type} (f : Q → R)
     rename_comp (B := D) _ f g (((ρ κ C).handle q).run s))
 
 /-- A dummy adversary only relays network calls, so any global binding has the same effect. -/
-@[simp, scoped grind =, guc_simps] theorem bindAdv_dummy (f : Q → R) :
+@[simp] theorem bindAdv_dummy (f : Q → R) :
     bindAdv (B := B) f (gDummyAdversary n U V (fun q => B (f q))) =
       gDummyAdversary n U V B := by
   funext κ C
@@ -343,7 +342,7 @@ theorem bindAdv_polyBounded {AQ AR BQ BR : Type} (f : Q → R)
 
 /-- A black-box simulator can be assembled entirely in the client view. In particular, direct
 calls made by the adversary pass through the same binding as calls by the simulator. -/
-@[guc_simps] theorem bindAdv_gCompSim {AQ AR : Type} (f : Q → R)
+theorem bindAdv_gCompSim {AQ AR : Type} (f : Q → R)
     (D : GlobalAdversary n X Y U V (fun q => B (f q)))
     (A : GlobalAdversary n AQ AR X Y (fun q => B (f q))) :
     bindAdv (B := B) f (gCompSim D A) =
@@ -363,7 +362,7 @@ calls made by the adversary pass through the same binding as calls by the simula
   exact (Functor.map_map _ _ _).symm.trans (congrArg (Equiv.prodAssoc _ _ _ <$> ·) he.symm)
 
 /-- Binding commutes with extending a subroutine simulator to the composite network. -/
-@[guc_simps] theorem bindAdv_gHybridSim {U' V' : Type} (f : Q → R)
+theorem bindAdv_gHybridSim {U' V' : Type} (f : Q → R)
     (D : GlobalAdversary n (RoutedNetQ n X U) (RoutedNetR Y V)
       (RoutedNetQ n X U') (RoutedNetR Y V') (fun q => B (f q))) :
     bindAdv (B := B) f (gHybridSim (In := In) (Out := Out) (NetQ := NQ) (NetR := NR) D) =
@@ -386,7 +385,7 @@ calls made by the adversary pass through the same binding as calls by the simula
         first | exact fun _ => ProbOracleComp.simulate_map .. | exact fun _ => rfl
 
 /-- Restrict a protocol to a view and then install the view in a larger setup. -/
-@[simp, scoped grind =, guc_simps] theorem bindTarget_comp {P : Type} (f : Q → R) (g : P → Q)
+@[simp] theorem bindTarget_comp {P : Type} (f : Q → R) (g : P → Q)
     (π : GlobalProtocol n X Y U V (fun p => B (f (g p)))) :
     bindTarget (B := B) f (bindTarget (B := fun q => B (f q)) g π) =
       bindTarget (B := B) (f ∘ g) π := by
@@ -395,7 +394,7 @@ calls made by the adversary pass through the same binding as calls by the simula
     ProbOracleComp.simulate_query, Function.comp_def]
 
 /-- Binding a protocol along `id` leaves it unchanged. -/
-@[simp, scoped grind =, guc_simps] theorem bindTarget_id (π : GlobalProtocol n X Y U V B) :
+@[simp] theorem bindTarget_id (π : GlobalProtocol n X Y U V B) :
     bindTarget (B := B) id π = π := by
   funext κ C
   simp only [bindTarget, id_eq, ProbOracleComp.simulate_query_self]
@@ -403,7 +402,7 @@ calls made by the adversary pass through the same binding as calls by the simula
 
 /-- An ideal functionality makes no direct global setup calls, so binding its view leaves
 `IdealFunctionality.toGlobalProtocol` unchanged. -/
-@[simp, scoped grind =, guc_simps] theorem bindTarget_toGlobalProtocol (f : Q → R)
+@[simp] theorem bindTarget_toGlobalProtocol (f : Q → R)
     (F : IdealFunctionality n X Y U V) :
     bindTarget (B := B) f (F.toGlobalProtocol (GSpec := fun x => B (f x))) =
       F.toGlobalProtocol (GSpec := B) := by
@@ -454,7 +453,7 @@ theorem link_bindTarget {α : Type} (f : Q → R)
 
 /-- A common view can be applied to a whole composite or separately to the outer machine
 and the routed subroutine. Both components still access the same setup. -/
-@[guc_simps] theorem bindTarget_gCompose (f : Q → R)
+theorem bindTarget_gCompose (f : Q → R)
     (ρ : GlobalHybridProtocol n In Out NQ NR X Y (fun q => B (f q)))
     (π : GlobalProtocol n X Y U V (fun q => B (f q))) :
     bindTarget (B := B) f (gCompose ρ π) =

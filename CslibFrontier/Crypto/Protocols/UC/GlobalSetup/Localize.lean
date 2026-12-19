@@ -201,17 +201,11 @@ theorem globalExec_extend (G : GlobalSetup GSpec)
   rw [Machine.run_comp, Machine.link_comp, Ambient.lift, Ambient.share, corruptRouter_comp,
     Machine.run_comp, Machine.run_comp]
 
-private theorem sample_closeProgram_empty (p : ProbOracleComp OracleSpec.empty α) :
-    ProbOracleComp.sample (spec := OracleSpec.empty) (Machine.closeProgram p) = p := by
-  rw [← Machine.simulate_closed (fun e : Empty => e.elim),
-    show (fun e : Empty => (e.elim : ProbOracleComp OracleSpec.empty (OracleSpec.empty e))) =
-      ProbOracleComp.query from funext fun e => e.elim, ProbOracleComp.simulate_query_self]
-
 private theorem runFrom_simulate_empty (M : Machine OracleSpec.empty GSpec)
     (p : ProbOracleComp OracleSpec.empty α) (s : M.State) :
     M.runFrom (ProbOracleComp.simulate (spec := OracleSpec.empty) (spec' := GSpec)
       (fun e => e.elim) p) s = (fun a => (a, s)) <$> p := by
-  rw [Machine.simulate_closed, Machine.runFrom_sample, sample_closeProgram_empty]
+  rw [Machine.simulate_closed, Machine.runFrom_sample, Machine.sample_closeProgram]
 
 private theorem routeCorrupt_toGlobalProtocol_handle (φ : Protocol n In Out NetQ NetR)
     (C : Finset (Fin n)) (κ : ℕ) (q : (Fin n × In) ⊕ RoutedNetQ n In NetQ) (s : (φ κ C).State) :
