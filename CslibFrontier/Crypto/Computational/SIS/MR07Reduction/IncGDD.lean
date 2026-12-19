@@ -37,6 +37,7 @@ import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Foundations.Probability.Gaussian.MassBounds
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.UniformNat.Support
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.StatisticalDistance.Product
@@ -741,11 +742,6 @@ private theorem sublatticeQuotToList_spec {n : ℕ} {B S : Matrix (Fin n) (Fin n
 
 /-! ### 6. Unconditional Support, Exact Law Bridge & `CloseTo` Bound for `singleIncGDDCall` -/
 
-private theorem mem_support_sampleModNat_lt {w M k : ℕ} (hM : 0 < M)
-    (hk : k ∈ (ProbComp.eval (sampleModNat w M)).support) : k < M := by
-  supp_cases hk [sampleModNat] with ⟨n, _, rfl⟩
-  exact Nat.mod_lt n hM
-
 private theorem closeTo_eval_sampleModNat_fin (extraBits M : ℕ) [NeZero M] :
     CloseTo
       ((ProbComp.eval (sampleModNat (Nat.clog 2 M + extraBits) M)).map
@@ -1012,9 +1008,9 @@ private theorem eval_singleIncGDDCall_map_listToEuclidean_eq_idealIncGDDStep
   refine PMF.bind_congr_on_support _ _ _ fun j hj =>
     PMF.bind_congr_on_support _ _ _ fun sgn _ =>
       PMF.bind_congr_on_support _ _ _ fun idx hidx => ?_
-  have hj_mod : j % P.m inp.secParam = j := Nat.mod_eq_of_lt (mem_support_sampleModNat_lt hm hj)
+  have hj_mod : j % P.m inp.secParam = j := Nat.mod_eq_of_lt (lt_of_mem_support_sampleModNat hm hj)
   have hidx_mod : idx % P.β inp.secParam = idx :=
-    Nat.mod_eq_of_lt (mem_support_sampleModNat_lt hβ hidx)
+    Nat.mod_eq_of_lt (lt_of_mem_support_sampleModNat hβ hidx)
   have hpi_grid :
       (PMF.piFin fun i : Fin (P.m inp.secParam) => ProbComp.eval (sampleGridGaussian
         ⟨P.n inp.secParam, P.q inp.secParam, inp.basisB,
