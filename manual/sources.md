@@ -418,7 +418,7 @@ It does not formalize the source's heuristic replacement of the vector-compressi
 Paulo Sérgio Almeida, Ali Shoker, and Carlos Baquero.
 "Delta state replicated data types."
 *Journal of Parallel and Distributed Computing* 111, 162–173, 2018 (bibliography key `AlmeidaShokerBaquero2018`). https://doi.org/10.1016/j.jpdc.2017.08.003 ; open preprint arXiv:1603.01529v1, https://arxiv.org/pdf/1603.01529v1.pdf (SHA-256 `66bb3f347363ce3a8d3b29dfe3c788fdb3903284184639c4b9868dc2faa1998e`).
-Checked firsthand against arXiv:1603.01529v1 on 2026-12-19 UTC: §4 (Definitions 1–3, §4.1 delta-state decomposition `m(X) = X ⊔ mᵟ(X)`, §4.2 Figure 2 `GCounter` delta-mutator), §5 (Proposition 1 convergence and Algorithm 1 basic anti-entropy), §6 (Definitions 4–6 delta-intervals and causal delta-merging condition, Proposition 2 CRDT/δ-CRDT correspondence, Corollary 1 causal consistency, and Algorithm 2), and §7.4 (Figure 12 dot-store causal lattice and Figure 14 `MVRegister`).
+Checked firsthand against arXiv:1603.01529v1 on 2026-12-19 UTC: §4 (Definitions 1–3, §4.1 delta-state decomposition `m(X) = X ⊔ m_delta(X)`, §4.2 Figure 2 `GCounter` delta-mutator), §5 (Proposition 1 convergence and Algorithm 1 basic anti-entropy), §6 (Definitions 4–6 delta-intervals and causal delta-merging condition, Proposition 2 CRDT/δ-CRDT correspondence, Corollary 1 causal consistency, and Algorithm 2), and §7.4 (Figure 12 dot-store causal lattice and Figure 14 `MVRegister`).
 Journal pagination comes from Crossref DOI metadata; internal section and definition locators follow arXiv:1603.01529v1.
 Cited in [CRDT/DeltaCRDT.lean](../CslibFrontier/Computability/Distributed/CRDT/DeltaCRDT.lean) and [CRDT/Registers.lean](../CslibFrontier/Computability/Distributed/CRDT/Registers.lean).
 
