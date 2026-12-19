@@ -10,12 +10,13 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.McEliece.Goppa.Basic
 public import CslibFrontier.Foundations.Data.Code.Basic
-public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
+public import Mathlib.Algebra.Field.ZMod
+public import Mathlib.FieldTheory.Perfect
+public import Mathlib.RingTheory.AdjoinRoot
 import CslibFrontier.Foundations.Data.Code.Linear
 import CslibFrontier.Foundations.Data.Code.SyndromeDecoding
-import CslibFrontier.Foundations.Data.ZMod.Two
-import Mathlib.FieldTheory.Separable
-import Mathlib.FieldTheory.Perfect
+import Mathlib.Algebra.CharP.Algebra
+import Mathlib.Algebra.Polynomial.SpecificDegree
 
 /-!
 # Binary Goppa Code Distance Doubling (`d_min ≥ 2t + 1`) and Defensive Counterexamples
@@ -36,22 +37,21 @@ of both the decoding radius and the square-freeness hypothesis:
    nonzero codeword `c ∈ goppaCode P`, `P.poly ^ 2 ∣ derivative (errorLocator P c)` and
    `derivative (errorLocator P c) ≠ 0`, yielding
    `2 * P.poly.natDegree ≤ (derivative (errorLocator P c)).natDegree < hammingNorm c`,
-   i.e., `2 * P.poly.natDegree + 1 ≤ hammingNorm c`. Over any finite characteristic-`2` field
-   (including `BinaryField m`), `Squarefree P.poly` and `Irreducible P.poly` both imply
+   i.e., `2 * P.poly.natDegree + 1 ≤ hammingNorm c`. Over any perfect characteristic-`2` field
+   (including every finite field `𝔽_{2^m}`), `Squarefree P.poly` and `Irreducible P.poly` both imply
    `P.poly.Separable`.
 3. **Unique bounded-distance syndrome decoding (`goppaSyndrome_injOn_ball`)**: distinct binary
    errors of Hamming weight `≤ P.poly.natDegree` have distinct Goppa syndromes.
 4. **Defensive counterexample 1 — non-square-free binary Goppa code (`nonSquarefreeGoppaParams`,
-   `minDist_nonSquarefreeGoppaCode_lt_two_mul_add_one`)**: over `BinaryField 2` (`𝔽₄`), with
+   `minDist_nonSquarefreeGoppaCode_lt_two_mul_add_one`)**: over `GF4 = 𝔽₂[X] / (X^2 + X + 1)`, with
    support `L = ![1, α, α + 1]` and `g(X) = X^2` (`t = 2`, not square-free), the all-ones word
    `![1, 1, 1]` lies in `Γ(L, X^2)` and has weight `3 < 5 = 2t + 1`, showing that
    square-freeness / separability is load-bearing for distance doubling.
 5. **Defensive counterexample 2 — weight-`(t + 1)` syndrome ambiguity
-   (`exists_syndrome_collision_of_codeword_weight`,
-   `irreducibleGoppa3_weight_two_syndrome_collision`)**: on any binary linear code with a codeword
-   of weight `2t + 1` (instantiated on the irreducible binary Goppa code `Γ(![1, α, α + 1], X)`
-   over `BinaryField 2` with `t = 1`, `d_min = 3`), there exist distinct errors of weights `t` and
-   `t + 1` sharing the same syndrome, so no decoder can uniquely decode weight `t + 1`.
+   (`irreducibleGoppa3_weight_two_syndrome_collision`)**: on the irreducible binary Goppa code
+   `Γ(![1, α, α + 1], X)` over `GF4` (`t = 1`, `d_min = 3`), the concrete distinct error vectors
+   `e₁ = ![1, 0, 0]` (weight `1 = t`) and `e₂ = ![0, 1, 1]` (weight `2 = t + 1`) share the exact
+   same Goppa syndrome, refuting unique syndrome decoding at weight `t + 1`.
 
 ## Main results
 
@@ -66,8 +66,8 @@ of both the decoding radius and the square-freeness hypothesis:
   to weight `deg(g)`.
 * `Cslib.Crypto.Protocols.McEliece.Goppa.minDist_nonSquarefreeGoppaCode_lt_two_mul_add_one`:
   concrete non-square-free counterexample refuting `d_min ≥ 2t + 1`.
-* `Cslib.Crypto.Protocols.McEliece.Goppa.exists_syndrome_collision_of_codeword_weight`,
-  `.irreducibleGoppa3_weight_two_syndrome_collision`: weight-`(t + 1)` ambiguity witnesses.
+* `Cslib.Crypto.Protocols.McEliece.Goppa.irreducibleGoppa3_weight_two_syndrome_collision`:
+  concrete weight-`(t + 1)` syndrome-collision witness on `irreducibleGoppa3Params`.
 
 ## References
 
@@ -177,17 +177,17 @@ theorem le_minDist_goppaCode_of_separable (P : GoppaParams F n) (hsep : P.poly.S
   intro c hc hne
   exact Nat.cast_le.mpr (two_mul_natDegree_add_one_le_hammingNorm_of_separable P hsep hc hne)
 
-/-- **Binary Goppa distance doubling for square-free polynomials over finite fields `𝔽_{2^m}`**:
-every finite field is perfect, so `Squarefree P.poly` implies `P.poly.Separable` and
-`d_min(Γ(L, g)) ≥ 2 * deg(g) + 1`. -/
-theorem le_minDist_goppaCode_of_squarefree [Finite F] (P : GoppaParams F n)
+/-- **Binary Goppa distance doubling for square-free polynomials over perfect characteristic-`2`
+fields** (including every finite field `𝔽_{2^m}`): `Squarefree P.poly` implies `P.poly.Separable`
+and `d_min(Γ(L, g)) ≥ 2 * deg(g) + 1`. -/
+theorem le_minDist_goppaCode_of_squarefree [PerfectField F] (P : GoppaParams F n)
     (hsq : Squarefree P.poly) :
     ((2 * P.poly.natDegree + 1 : ℕ) : ℕ∞) ≤ minDist (goppaCode P : Set (Fin n → ZMod 2)) :=
   le_minDist_goppaCode_of_separable P (PerfectField.separable_iff_squarefree.mpr hsq)
 
 /-- **Binary irreducible Goppa code distance doubling theorem (`d_min(Γ(L, g)) ≥ 2t + 1`)** over
-any finite field `𝔽_{2^m}` (`[Finite F] [CharP F 2]`). -/
-theorem le_minDist_goppaCode_of_irreducible [Finite F] (P : GoppaParams F n)
+any perfect characteristic-`2` field (including every finite field `𝔽_{2^m}`). -/
+theorem le_minDist_goppaCode_of_irreducible [PerfectField F] (P : GoppaParams F n)
     (hirr : Irreducible P.poly) :
     ((2 * P.poly.natDegree + 1 : ℕ) : ℕ∞) ≤ minDist (goppaCode P : Set (Fin n → ZMod 2)) :=
   le_minDist_goppaCode_of_squarefree P hirr.squarefree
@@ -212,62 +212,50 @@ end DistanceBounds
 
 section Counterexamples
 
-/-- The root `α` of `X^2 + X + 1` in `𝔽₄ = BinaryField 2`. -/
-@[expose] noncomputable def gf4Alpha : BinaryField 2 :=
-  AdjoinRoot.root (leastIrreducible 2)
+/-- Explicit modulus `X^2 + X + 1 ∈ 𝔽₂[X]` defining `GF4`. -/
+@[expose] noncomputable def gf4Modulus : (ZMod 2)[X] :=
+  X ^ 2 + X + 1
 
-private theorem leastIrreducible_two :
-    leastIrreducible 2 = (X ^ 2 + X + 1 : (ZMod 2)[X]) := by
-  obtain ⟨m, hm4, hm8, hcode, _⟩ := exists_code_leastIrreducible (p := 2) (by decide)
-  have hirr := irreducible_leastIrreducible 2
-  have hnoRoot : ∀ x : ZMod 2, (leastIrreducible 2).eval x ≠ 0 := by
-    intro x hx
-    have hdeg := natDegree_leastIrreducible (p := 2) (by decide)
-    have hlin : (X - C x) ∣ leastIrreducible 2 := Polynomial.dvd_iff_isRoot.mpr hx
-    obtain ⟨q, hq⟩ := hlin
-    rcases hirr.isUnit_or_isUnit hq with h1 | h2
-    · have := Polynomial.natDegree_eq_zero_of_isUnit h1
-      rw [Polynomial.natDegree_X_sub_C] at this
-      omega
-    · have hq0 := Polynomial.natDegree_eq_zero_of_isUnit h2
-      have hqne : q ≠ 0 := h2.ne_zero
-      have hlinne : (X - C x : (ZMod 2)[X]) ≠ 0 := (Polynomial.monic_X_sub_C x).ne_zero
-      have hdm : (leastIrreducible 2).natDegree = (X - C x).natDegree + q.natDegree := by
-        rw [hq, Polynomial.natDegree_mul hlinne hqne]
-      rw [hdeg, Polynomial.natDegree_X_sub_C, hq0] at hdm
-      omega
-  have hm7 : m = 7 := by
-    have hcases : m = 4 ∨ m = 5 ∨ m = 6 ∨ m = 7 := by omega
-    rcases hcases with rfl | rfl | rfl | rfl
-    · exfalso
-      apply hnoRoot 0
-      rw [hcode, show polyOfCode 4 = X ^ 2 by
-        rw [show (4 : ℕ) = 2 * 2 by decide, polyOfCode_two_mul, polyOfCode_two]
-        ring]
-      simp
-    · exfalso
-      apply hnoRoot 1
-      rw [hcode, show polyOfCode 5 = 1 + X ^ 2 by
-        rw [show (5 : ℕ) = 2 * 2 + 1 by decide, polyOfCode_two_mul_add_one, polyOfCode_two]
-        ring]
-      simp [CharTwo.add_self_eq_zero]
-    · exfalso
-      apply hnoRoot 0
-      rw [hcode, show polyOfCode 6 = X * (1 + X) by
-        rw [show (6 : ℕ) = 2 * 3 by decide, polyOfCode_two_mul, polyOfCode_three]]
-      simp
-    · rfl
-  rw [hcode, hm7, show (7 : ℕ) = 2 * 3 + 1 by decide, polyOfCode_two_mul_add_one, polyOfCode_three]
-  ring
+private theorem natDegree_gf4Modulus : gf4Modulus.natDegree = 2 := by
+  rw [gf4Modulus]
+  compute_degree!
+
+private theorem monic_gf4Modulus : gf4Modulus.Monic := by
+  rw [gf4Modulus, add_assoc]
+  exact (Polynomial.monic_X_pow 2).add_of_left (by compute_degree!)
+
+private theorem irreducible_gf4Modulus : Irreducible gf4Modulus := by
+  refine Polynomial.irreducible_of_degree_le_three_of_not_isRoot (p := gf4Modulus) ?_ ?_
+  · rw [natDegree_gf4Modulus]
+    decide
+  · intro x hx
+    rw [Polynomial.IsRoot, gf4Modulus] at hx
+    simp only [Polynomial.eval_add, Polynomial.eval_pow, Polynomial.eval_X, Polynomial.eval_one]
+      at hx
+    fin_cases x <;> exact absurd hx (by decide)
+
+/-- Explicit 4-element field `𝔽₄ = 𝔽₂[X] / (X^2 + X + 1)` used by the Goppa sharpness
+counterexamples. -/
+abbrev GF4 : Type := AdjoinRoot gf4Modulus
+
+instance : Fact (Irreducible gf4Modulus) := ⟨irreducible_gf4Modulus⟩
+
+instance : CharP GF4 2 :=
+  charP_of_injective_algebraMap (algebraMap (ZMod 2) GF4).injective 2
+
+instance : PerfectField GF4 := by
+  have : Finite GF4 :=
+    Finite.of_equiv _ (AdjoinRoot.powerBasisAux' monic_gf4Modulus).equivFun.toEquiv.symm
+  infer_instance
+
+private noncomputable def gf4Alpha : GF4 :=
+  AdjoinRoot.root gf4Modulus
 
 private theorem gf4Alpha_sq_add : gf4Alpha ^ 2 + gf4Alpha + 1 = 0 := by
-  have h := congrArg (Polynomial.eval₂ (algebraMap (ZMod 2) (BinaryField 2)) gf4Alpha)
-    leastIrreducible_two
-  have hroot : Polynomial.eval₂ (algebraMap (ZMod 2) (BinaryField 2)) gf4Alpha
-      (leastIrreducible 2) = 0 := AdjoinRoot.eval₂_root (leastIrreducible 2)
-  rw [hroot] at h
-  simpa only [Polynomial.eval₂_add, Polynomial.eval₂_pow, Polynomial.eval₂_X,
-    Polynomial.eval₂_one] using h.symm
+  have hroot := AdjoinRoot.eval₂_root gf4Modulus
+  rw [gf4Modulus, Polynomial.eval₂_add, Polynomial.eval₂_add, Polynomial.eval₂_pow,
+    Polynomial.eval₂_X, Polynomial.eval₂_one] at hroot
+  exact hroot
 
 private theorem gf4Alpha_ne_zero : gf4Alpha ≠ 0 := by
   intro h
@@ -282,9 +270,8 @@ private theorem gf4Alpha_ne_one : gf4Alpha ≠ 1 := by
   rw [h, one_pow, CharTwo.add_self_eq_zero, zero_add] at h0
   exact one_ne_zero h0
 
-private theorem gf4Alpha_add_one_ne_zero : gf4Alpha + 1 ≠ 0 := by
-  intro h
-  exact gf4Alpha_ne_one ((CharTwo.add_eq_zero.mp h))
+private theorem gf4Alpha_add_one_ne_zero : gf4Alpha + 1 ≠ 0 := fun h =>
+  gf4Alpha_ne_one (CharTwo.add_eq_zero.mp h)
 
 private theorem gf4Alpha_mul_add_one : gf4Alpha * (gf4Alpha + 1) = 1 := by
   have h0 := gf4Alpha_sq_add
@@ -307,13 +294,12 @@ private theorem gf4Alpha_add_one_ne_one : gf4Alpha + 1 ≠ 1 := by
 
 private theorem gf4Alpha_ne_add_one : gf4Alpha ≠ gf4Alpha + 1 := by
   intro h
-  have h0 : (0 : BinaryField 2) = 1 := by
+  have h0 : (0 : GF4) = 1 := by
     have := congrArg (gf4Alpha + ·) h
     simpa only [← add_assoc, CharTwo.add_self_eq_zero, zero_add] using this
   exact one_ne_zero h0.symm
 
-/-- Distinct support `L = ![1, α, α + 1]` consisting of the three nonzero elements of `𝔽₄`. -/
-@[expose] noncomputable def gf4NonzeroSupport : Fin 3 ↪ BinaryField 2 where
+private noncomputable def gf4NonzeroSupport : Fin 3 ↪ GF4 where
   toFun := ![1, gf4Alpha, gf4Alpha + 1]
   inj' i j h := by
     fin_cases i <;> fin_cases j
@@ -331,28 +317,28 @@ private theorem gf4NonzeroSupport_zero : gf4NonzeroSupport 0 = 1 := rfl
 private theorem gf4NonzeroSupport_one : gf4NonzeroSupport 1 = gf4Alpha := rfl
 private theorem gf4NonzeroSupport_two : gf4NonzeroSupport 2 = gf4Alpha + 1 := rfl
 
-/-- **Non-square-free binary Goppa code witness**: over `BinaryField 2` (`𝔽₄`), support
-`L = ![1, α, α + 1]` and `g(X) = X^2` (`t = 2`). -/
-@[expose] noncomputable def nonSquarefreeGoppaParams : GoppaParams (BinaryField 2) 3 where
+/-- **Non-square-free binary Goppa code witness**: over `GF4`, support `L = ![1, α, α + 1]` and
+`g(X) = X^2` (`t = 2`). -/
+noncomputable def nonSquarefreeGoppaParams : GoppaParams GF4 3 where
   support := gf4NonzeroSupport
   poly := X ^ 2
   poly_ne_zero := pow_ne_zero 2 Polynomial.X_ne_zero
   eval_ne_zero i := by
     fin_cases i
-    · change ((X ^ 2 : (BinaryField 2)[X]).eval (gf4NonzeroSupport 0)) ≠ 0
+    · change ((X ^ 2 : GF4[X]).eval (gf4NonzeroSupport 0)) ≠ 0
       rw [gf4NonzeroSupport_zero, Polynomial.eval_pow, Polynomial.eval_X, one_pow]
       exact one_ne_zero
-    · change ((X ^ 2 : (BinaryField 2)[X]).eval (gf4NonzeroSupport 1)) ≠ 0
+    · change ((X ^ 2 : GF4[X]).eval (gf4NonzeroSupport 1)) ≠ 0
       rw [gf4NonzeroSupport_one, Polynomial.eval_pow, Polynomial.eval_X]
       exact pow_ne_zero 2 gf4Alpha_ne_zero
-    · change ((X ^ 2 : (BinaryField 2)[X]).eval (gf4NonzeroSupport 2)) ≠ 0
+    · change ((X ^ 2 : GF4[X]).eval (gf4NonzeroSupport 2)) ≠ 0
       rw [gf4NonzeroSupport_two, Polynomial.eval_pow, Polynomial.eval_X]
       exact pow_ne_zero 2 gf4Alpha_add_one_ne_zero
 
 /-- `nonSquarefreeGoppaParams.poly = X^2` is not square-free. -/
 theorem not_squarefree_nonSquarefreeGoppaParams : ¬ Squarefree nonSquarefreeGoppaParams.poly := by
   intro hsq
-  have hunit : IsUnit (X : (BinaryField 2)[X]) := hsq X (by
+  have hunit : IsUnit (X : GF4[X]) := hsq X (by
     change X * X ∣ X ^ 2
     rw [sq])
   have h0 := Polynomial.natDegree_eq_zero_of_isUnit hunit
@@ -374,8 +360,7 @@ private theorem divByMonic_X_sq_sub_C {F : Type*} [Field F] (a : F) :
     exact h1.trans h2.symm
   exact mul_left_cancel₀ hmonic.ne_zero heq
 
-/-- The all-ones word `![1, 1, 1]` of Hamming weight `3` belongs to `Γ(L, X^2)` over `𝔽₄`. -/
-theorem allOnes_mem_nonSquarefreeGoppaCode :
+private theorem allOnes_mem_nonSquarefreeGoppaCode :
     (fun _ : Fin 3 => (1 : ZMod 2)) ∈ goppaCode nonSquarefreeGoppaParams := by
   rw [mem_goppaCode]
   unfold goppaSyndrome invLinearMod
@@ -406,19 +391,19 @@ theorem allOnes_mem_nonSquarefreeGoppaCode :
     have hmul2 : (gf4Alpha + 1) * (gf4Alpha + 1) = gf4Alpha := by rw [← sq, hsq1]
     rw [hmul1, hmul2]
     calc
-      (1 : BinaryField 2) + (gf4Alpha + 1) + gf4Alpha
+      (1 : GF4) + (gf4Alpha + 1) + gf4Alpha
           = (1 + 1) + (gf4Alpha + gf4Alpha) := by ring
       _ = 0 := by rw [CharTwo.add_self_eq_zero, CharTwo.add_self_eq_zero, add_zero]
   · subst hk1
     simp only [↓reduceIte, one_ne_zero, mul_one, add_zero]
     calc
-      (1 : BinaryField 2) + gf4Alpha + (gf4Alpha + 1)
+      (1 : GF4) + gf4Alpha + (gf4Alpha + 1)
           = (1 + 1) + (gf4Alpha + gf4Alpha) := by ring
       _ = 0 := by rw [CharTwo.add_self_eq_zero, CharTwo.add_self_eq_zero, add_zero]
   · simp only [hk0, hk1, ↓reduceIte, mul_zero, add_zero]
 
 /-- **Defensive counterexample (square-freeness is load-bearing)**: for `g(X) = X^2` (`t = 2`)
-over `BinaryField 2`, `d_min(Γ(L, X^2)) ≤ 3 < 5 = 2 * deg(g) + 1`. -/
+over `GF4`, `d_min(Γ(L, X^2)) ≤ 3 < 5 = 2 * deg(g) + 1`. -/
 theorem minDist_nonSquarefreeGoppaCode_lt_two_mul_add_one :
     minDist (goppaCode nonSquarefreeGoppaParams : Set (Fin 3 → ZMod 2)) <
       ((2 * nonSquarefreeGoppaParams.poly.natDegree + 1 : ℕ) : ℕ∞) := by
@@ -430,34 +415,39 @@ theorem minDist_nonSquarefreeGoppaCode_lt_two_mul_add_one :
     allOnes_mem_nonSquarefreeGoppaCode (goppaCode nonSquarefreeGoppaParams).zero_mem hne
   have hwt : hammingDist (fun _ : Fin 3 => (1 : ZMod 2)) 0 = 3 := by decide
   have hdeg : nonSquarefreeGoppaParams.poly.natDegree = 2 := by
-    change (X ^ 2 : (BinaryField 2)[X]).natDegree = 2
+    change (X ^ 2 : GF4[X]).natDegree = 2
     exact Polynomial.natDegree_X_pow 2
   rw [hwt] at hle
   rw [hdeg]
   exact lt_of_le_of_lt hle (by decide)
 
-/-- **Irreducible binary Goppa code witness**: over `BinaryField 2` (`𝔽₄`), support
-`L = ![1, α, α + 1]` and monic irreducible `g(X) = X` (`t = 1`), giving the `[3, 1, 3]` binary
-irreducible Goppa code. -/
-@[expose] noncomputable def irreducibleGoppa3Params : GoppaParams (BinaryField 2) 3 where
+/-- **Irreducible binary Goppa code witness**: over `GF4`, support `L = ![1, α, α + 1]` and monic
+irreducible `g(X) = X` (`t = 1`), giving the `[3, 1, 3]` binary irreducible Goppa code. -/
+noncomputable def irreducibleGoppa3Params : GoppaParams GF4 3 where
   support := gf4NonzeroSupport
   poly := X
   poly_ne_zero := Polynomial.X_ne_zero
   eval_ne_zero i := by
     fin_cases i
-    · change ((X : (BinaryField 2)[X]).eval (gf4NonzeroSupport 0)) ≠ 0
+    · change ((X : GF4[X]).eval (gf4NonzeroSupport 0)) ≠ 0
       rw [gf4NonzeroSupport_zero, Polynomial.eval_X]
       exact one_ne_zero
-    · change ((X : (BinaryField 2)[X]).eval (gf4NonzeroSupport 1)) ≠ 0
+    · change ((X : GF4[X]).eval (gf4NonzeroSupport 1)) ≠ 0
       rw [gf4NonzeroSupport_one, Polynomial.eval_X]
       exact gf4Alpha_ne_zero
-    · change ((X : (BinaryField 2)[X]).eval (gf4NonzeroSupport 2)) ≠ 0
+    · change ((X : GF4[X]).eval (gf4NonzeroSupport 2)) ≠ 0
       rw [gf4NonzeroSupport_two, Polynomial.eval_X]
       exact gf4Alpha_add_one_ne_zero
 
-/-- `irreducibleGoppa3Params.poly = X` is irreducible over `BinaryField 2`. -/
-theorem irreducible_irreducibleGoppa3Params : Irreducible irreducibleGoppa3Params.poly :=
-  Polynomial.irreducible_X
+/-- The Goppa polynomial of `irreducibleGoppa3Params` is `X`. -/
+@[simp]
+theorem irreducibleGoppa3Params_poly : irreducibleGoppa3Params.poly = X := by
+  simp only [irreducibleGoppa3Params]
+
+/-- `irreducibleGoppa3Params.poly = X` is irreducible over `GF4`. -/
+theorem irreducible_irreducibleGoppa3Params : Irreducible irreducibleGoppa3Params.poly := by
+  rw [irreducibleGoppa3Params_poly]
+  exact Polynomial.irreducible_X
 
 private theorem divByMonic_X_sub_C {F : Type*} [Field F] (a : F) :
     (X : F[X]) /ₘ (X - C a) = 1 := by
@@ -469,8 +459,7 @@ private theorem divByMonic_X_sub_C {F : Type*} [Field F] (a : F) :
     exact eq_sub_of_add_eq' hmod
   exact mul_left_cancel₀ hmonic.ne_zero heq
 
-/-- The all-ones word `![1, 1, 1]` of weight `3 = 2 * 1 + 1` lies in `Γ(L, X)`. -/
-theorem allOnes_mem_irreducibleGoppa3Code :
+private theorem allOnes_mem_irreducibleGoppa3Code :
     (fun _ : Fin 3 => (1 : ZMod 2)) ∈ goppaCode irreducibleGoppa3Params := by
   rw [mem_goppaCode]
   unfold goppaSyndrome invLinearMod
@@ -480,79 +469,27 @@ theorem allOnes_mem_irreducibleGoppa3Code :
   simp only [mul_one, map_one, one_mul, Polynomial.eval_X, CharTwo.neg_eq, inv_one, gf4Alpha_inv,
     gf4Alpha_add_one_inv]
   rw [← Polynomial.C_1, ← map_add, ← map_add]
-  have hsum : (1 : BinaryField 2) + (gf4Alpha + 1) + gf4Alpha = 0 := by
+  have hsum : (1 : GF4) + (gf4Alpha + 1) + gf4Alpha = 0 := by
     calc
-      (1 : BinaryField 2) + (gf4Alpha + 1) + gf4Alpha
+      (1 : GF4) + (gf4Alpha + 1) + gf4Alpha
           = (1 + 1) + (gf4Alpha + gf4Alpha) := by ring
       _ = 0 := by rw [CharTwo.add_self_eq_zero, CharTwo.add_self_eq_zero, add_zero]
   rw [hsum, map_zero]
-
-/-- **General weight-`(t + 1)` syndrome collision theorem**: whenever a binary code `C` contains a
-codeword `c` of Hamming weight `2 * t + 1`, splitting its support into a subset of size `t` and its
-complement of size `t + 1` produces distinct error vectors `e₁, e₂` of weights `t` and `t + 1` with
-`e₁ - e₂ ∈ C`, so no bounded-distance syndrome decoder can uniquely decode weight `t + 1`. -/
-theorem exists_syndrome_collision_of_codeword_weight {n t : ℕ}
-    {C : Submodule (ZMod 2) (Fin n → ZMod 2)} {c : Fin n → ZMod 2}
-    (hc : c ∈ C) (hwt : hammingNorm c = 2 * t + 1) :
-    ∃ e₁ e₂ : Fin n → ZMod 2, e₁ ≠ e₂ ∧ hammingNorm e₁ = t ∧ hammingNorm e₂ = t + 1 ∧
-      e₁ - e₂ ∈ C := by
-  let S := Finset.univ.filter (fun i : Fin n => c i ≠ 0)
-  have hcard : S.card = 2 * t + 1 := hwt
-  have hle : t ≤ S.card := by omega
-  obtain ⟨A, hAS, hAcard⟩ := Finset.exists_subset_card_eq hle
-  let e₁ : Fin n → ZMod 2 := fun i => if i ∈ A then 1 else 0
-  let e₂ : Fin n → ZMod 2 := fun i => if i ∈ S \ A then 1 else 0
-  have he1_wt : hammingNorm e₁ = t := by
-    have hfilt : Finset.univ.filter (fun i : Fin n => e₁ i ≠ 0) = A := by
-      ext i
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, e₁]
-      by_cases hi : i ∈ A <;> simp [hi]
-    rw [hammingNorm, hfilt, hAcard]
-  have he2_wt : hammingNorm e₂ = t + 1 := by
-    have hfilt : Finset.univ.filter (fun i : Fin n => e₂ i ≠ 0) = S \ A := by
-      ext i
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, e₂]
-      by_cases hi : i ∈ S \ A <;> simp [hi]
-    rw [hammingNorm, hfilt, Finset.card_sdiff, Finset.inter_eq_left.mpr hAS, hcard, hAcard]
-    omega
-  have hdiff : e₁ - e₂ = c := by
-    ext i
-    have hsub : e₁ i - e₂ i = e₁ i + e₂ i := CharTwo.sub_eq_add _ _
-    rw [Pi.sub_apply, hsub]
-    by_cases hiA : i ∈ A
-    · have hiS : i ∈ S := hAS hiA
-      have hci : c i = 1 := ZMod.eq_one_of_ne_zero (Finset.mem_filter.mp hiS).2
-      have hnot : i ∉ S \ A := fun h => (Finset.mem_sdiff.mp h).2 hiA
-      simp only [e₁, e₂, hiA, hnot, ↓reduceIte, add_zero, hci]
-    · by_cases hiS : i ∈ S
-      · have hci : c i = 1 := ZMod.eq_one_of_ne_zero (Finset.mem_filter.mp hiS).2
-        have hmem : i ∈ S \ A := Finset.mem_sdiff.mpr ⟨hiS, hiA⟩
-        simp only [e₁, e₂, hiA, hmem, ↓reduceIte, zero_add, hci]
-      · have hci : c i = 0 := not_not.mp (by
-          intro hne
-          exact hiS (Finset.mem_filter.mpr ⟨Finset.mem_univ i, hne⟩))
-        have hnot : i ∉ S \ A := fun h => hiS (Finset.mem_sdiff.mp h).1
-        simp only [e₁, e₂, hiA, hnot, ↓reduceIte, add_zero, hci]
-  have hne : e₁ ≠ e₂ := fun heq => by
-    have := congrArg hammingNorm heq
-    omega
-  exact ⟨e₁, e₂, hne, he1_wt, he2_wt, hdiff.symm ▸ hc⟩
 
 /-- **Concrete weight-`(t + 1)` ambiguity witness on `irreducibleGoppa3Params`** (`t = 1`):
 `e₁ = ![1, 0, 0]` (weight `1 = t`) and `e₂ = ![0, 1, 1]` (weight `2 = t + 1`) are distinct yet
 share the exact same Goppa syndrome, refuting unique syndrome decoding at weight `t + 1`. -/
 theorem irreducibleGoppa3_weight_two_syndrome_collision :
-    ∃ e₁ e₂ : Fin 3 → ZMod 2, e₁ ≠ e₂ ∧ hammingNorm e₁ = 1 ∧ hammingNorm e₂ = 2 ∧
-      goppaSyndrome irreducibleGoppa3Params e₁ = goppaSyndrome irreducibleGoppa3Params e₂ := by
-  obtain ⟨e₁, e₂, hne, hw1, hw2, hmem⟩ :=
-    exists_syndrome_collision_of_codeword_weight (t := 1) allOnes_mem_irreducibleGoppa3Code
-      (by decide)
-  refine ⟨e₁, e₂, hne, hw1, hw2, ?_⟩
-  have hsub : e₁ - e₂ = e₁ + e₂ := by
-    ext i
-    exact CharTwo.sub_eq_add _ _
-  rw [mem_goppaCode, hsub, goppaSyndrome_add] at hmem
-  exact CharTwo.add_eq_zero.mp hmem
+    (![1, 0, 0] : Fin 3 → ZMod 2) ≠ ![0, 1, 1] ∧
+    hammingNorm (![1, 0, 0] : Fin 3 → ZMod 2) = 1 ∧
+    hammingNorm (![0, 1, 1] : Fin 3 → ZMod 2) = 2 ∧
+    goppaSyndrome irreducibleGoppa3Params ![1, 0, 0] =
+      goppaSyndrome irreducibleGoppa3Params ![0, 1, 1] := by
+  refine ⟨by decide, by decide, by decide, ?_⟩
+  have hsum : (![1, 0, 0] : Fin 3 → ZMod 2) + ![0, 1, 1] = fun _ => 1 := by decide
+  have h0 := (mem_goppaCode irreducibleGoppa3Params _).mp allOnes_mem_irreducibleGoppa3Code
+  rw [← hsum, goppaSyndrome_add] at h0
+  exact CharTwo.add_eq_zero.mp h0
 
 end Counterexamples
 

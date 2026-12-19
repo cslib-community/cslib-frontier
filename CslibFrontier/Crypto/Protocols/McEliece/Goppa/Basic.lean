@@ -14,9 +14,6 @@ public import Mathlib.Algebra.Polynomial.Div
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.Foundations.Data.ZMod.Two
-import Mathlib.Algebra.CharP.Basic
-import Mathlib.Algebra.Polynomial.Degree.Operations
-import Mathlib.Data.ZMod.Defs
 
 /-!
 # Binary Goppa Codes: Algebraic Definition and Syndrome-Derivative Identity
@@ -244,8 +241,7 @@ theorem mem_goppaCode_iff_dvd (P : GoppaParams F n) (c : Fin n → ZMod 2) :
     c ∈ goppaCode P ↔ P.poly ∣ goppaSyndrome P c :=
   (poly_dvd_goppaSyndrome_iff P c).symm
 
-/-- Rewriting `goppaSyndrome P c` as the sum over the nonzero support `{i | c i ≠ 0}`. -/
-theorem goppaSyndrome_eq_sum_filter (P : GoppaParams F n) (c : Fin n → ZMod 2) :
+private theorem goppaSyndrome_eq_sum_filter (P : GoppaParams F n) (c : Fin n → ZMod 2) :
     goppaSyndrome P c =
       ∑ i ∈ Finset.univ.filter (fun i : Fin n => c i ≠ 0), invLinearMod P i := by
   unfold goppaSyndrome
@@ -318,17 +314,14 @@ private theorem derivative_prod_X_sub_C {ι : Type*} [DecidableEq ι] (s : Finse
     rw [Finset.erase_insert_of_ne hne, Finset.prod_insert ha']
 
 omit [CharP F 2] in
-/-- Product-rule expansion of the formal derivative of `errorLocator P c`. -/
-theorem derivative_errorLocator_eq_sum (P : GoppaParams F n) (c : Fin n → ZMod 2) :
+private theorem derivative_errorLocator_eq_sum (P : GoppaParams F n) (c : Fin n → ZMod 2) :
     derivative (errorLocator P c) =
       ∑ i ∈ Finset.univ.filter (fun i : Fin n => c i ≠ 0),
         ∏ j ∈ (Finset.univ.filter (fun i : Fin n => c i ≠ 0)).erase i, (X - C (P.support j)) :=
   derivative_prod_X_sub_C _ _
 
 omit [CharP F 2] in
-/-- Because `P.support` is injective, the formal derivative of `errorLocator P c` does not vanish
-at any support point `P.support i` with `c i ≠ 0`. -/
-theorem eval_derivative_errorLocator_ne_zero (P : GoppaParams F n) {c : Fin n → ZMod 2}
+private theorem eval_derivative_errorLocator_ne_zero (P : GoppaParams F n) {c : Fin n → ZMod 2}
     {i : Fin n} (hi : c i ≠ 0) :
     (derivative (errorLocator P c)).eval (P.support i) ≠ 0 := by
   set S := Finset.univ.filter (fun k : Fin n => c k ≠ 0)

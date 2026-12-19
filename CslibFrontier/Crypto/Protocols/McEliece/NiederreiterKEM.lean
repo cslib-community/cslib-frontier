@@ -11,48 +11,48 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.QROMTight
 public import CslibFrontier.Crypto.Protocols.McEliece.Goppa.FiniteCode
 public import CslibFrontier.Crypto.Protocols.McEliece.QROMINDCCA
-public import CslibFrontier.Crypto.Protocols.McEliece.WordEquivalence
-import CslibFrontier.Foundations.Data.ZMod.Two
+import CslibFrontier.Foundations.Data.Code.HammingBound
 import CslibFrontier.Tactic.SuppCases
-import Mathlib.Data.Finset.Powerset
+import Mathlib.Tactic.NormNum
 
 /-!
-# Classic McEliece Niederreiter KEM: Zero-Failure `FO-notbot` QROM IND-CCA2 & Parameter Sanity
+# Concrete Semi-Classical FO-QROM IND-CCA Bridge Step for Finite Niederreiter (`δ = 0`)
 
-This module formalizes the **Classic McEliece Niederreiter KEM** built via the implicit-rejection
-Fujisaki--Okamoto transform `FO-notbot` over deterministic syndrome encryption `e ↦ H' *ᵥ e`
-(where `e : McElieceError n code.t` is a uniform fixed-weight-`t` binary error vector and
-`H' = M * H * P` is a masked parity-check matrix):
+This module records a **concrete finite, uncertified query-complexity bridge step** wrapping any
+fixed dual binary code package `code : FiniteCode k r n` (`code.t ≤ n`) into the deterministic
+zero-failure Niederreiter `ExplicitCoinPKE` (`e ↦ H' *ᵥ e` over `McElieceError n code.t`) and
+applying the semi-classical O2H `FO-notbot` QROM IND-CCA bound from
+`CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.QROMTight`, after
+[HofheinzHoevelmannsKiltz2017] and [AHU2019]:
 
-1. **Deterministic Niederreiter `ExplicitCoinPKE` (`niederreiterPKE`, `niederreiterFOScheme`)**:
-   instantiates `ExplicitCoinPKE` with singleton coin space `Unit` (since syndrome encryption
-   `e ↦ syndrome pk e.val` is deterministic) and message space `McElieceError n code.t`, whose
-   exact cardinality is `Nat.choose n code.t` (`card_mcElieceError`).
-2. **Exact zero-failure correctness (`deltaCorrect_niederreiterPKE_zero`)**: every supported masked
-   key pair `(M * H * P, (M, P))` and fixed-weight error `e` decrypts deterministically to `some e`
-   via `niederreiterDecrypt_isSyndromeDecoder`, giving `ExplicitCoinPKE.DeltaCorrect 0`.
-3. **Exact QROM IND-CCA2 bound (`niederreiter_foQrom_advantage_le_semiclassical`,
-   `niederreiter_foQrom_advantage_le_keylessCpa`)**: applies
+1. **Exact message-space cardinality (`card_mcElieceError`)**: `Fintype.card (McElieceError n t) =
+   n.choose t` (via `Cslib.Code.card_filter_hammingDist_eq_choose_mul_pow`).
+2. **Deterministic Niederreiter `ExplicitCoinPKE` and `δ = 0` correctness (`niederreiterPKE`,
+   `niederreiterFOScheme`, `deltaCorrect_niederreiterPKE_zero`)**: every supported masked key pair
+   `(M * H * P, (M, P))` and fixed-weight error `e : McElieceError n code.t` decrypts
+   deterministically to `some e` via `niederreiterDecrypt_isSyndromeDecoder`, giving
+   `ExplicitCoinPKE.DeltaCorrect 0`.
+3. **Concrete finite FO-QROM IND-CCA bridge steps (`niederreiter_foQrom_advantage_le_semiclassical`,
+   `niederreiter_foQrom_advantage_le_keylessCpa`, `goppaNiederreiterFOScheme`,
+   `goppaNiederreiter_foQrom_advantage_le_semiclassical`)**: applies
    `FujisakiOkamoto.QROM.advantage_foQrom_le_semiclassical` with `δ = 0`, yielding
    `Adv^{FO-QROM}(A) ≤ 4 * q / √(n.choose t) + 2 * √(q * foQromFindProb)` with zero
    decryption-failure penalty, and instantiates it directly on any binary irreducible Goppa code
-   (`goppaNiederreiterFOScheme`, `goppaNiederreiter_foQrom_advantage_le_semiclassical`).
-4. **Link to `McEliece.WordEquivalence` (`wordParams_niederreiter_owcpa_and_foQrom`)**: pairs the
-   certified strict-PPT word-level OW-CPA equivalence (`WordMcElieceOWCPA ↔ WordNiederreiterOWCPA`)
-   from `CslibFrontier.Crypto.Protocols.McEliece.WordEquivalence` with the per-parameter
-   zero-failure FO-QROM IND-CCA2 bound on `niederreiterFOScheme (params.code κ)`.
-5. **Classic McEliece parameter sanity (`ClassicMcElieceParams`, `mceliece348864`,
-   `mceliece460896`, `mceliece6688128`)**: kernel-checked arithmetic invariants (`n ≤ 2^m`,
-   `m * t < n`, `2 * t + 1 ≤ n`, byte alignment, rate `> 1/2`) for the three Classic McEliece
-   Round 4 parameter sets (primary-source table locator not independently verified here).
+   `(L, g)` over a perfect characteristic-`2` field.
+4. **Defensive attack witnesses (`niederreiter_unmasked_inversion`,
+   `niederreiterPKE_indCpa_advantage_one`)**: an unmasked parity-check matrix `pk = code.H` is
+   deterministically inverted by `code.synDecode` on every weight-`t` error, and deterministic
+   `niederreiterPKE` has IND-CPA advantage `1` whenever two distinct weight-`t` errors exist
+   (confirming that FO randomization is load-bearing for IND-CCA security).
 
 ## Scope and model notes
 
-* **Intermediate concrete finite QROM bridge step** (tracking `#5293`): as in
+* **Intermediate uncertified bridge step** (tracking `#5293`, `#4987`, `#5280`): as in
   `CslibFrontier.Crypto.Protocols.McEliece.QROMINDCCA`, `niederreiterPKE` masks a fixed
-  `FiniteCode` with `(M, P)` rather
-  than sampling a fresh secret Goppa code per key, and `FOQromAdversary` is a query-bounded
-  sequential unitary QROM algorithm with no quantum-circuit runtime certificate.
+  `FiniteCode` with `(M, P)` rather than sampling a fresh secret Goppa code per key; `A` is a
+  query-bounded sequential unitary QROM algorithm with no quantum-circuit or PPT runtime
+  certificate; and no asymptotic syndrome-decoding or Goppa-indistinguishability hardness
+  assumption is invoked.
 
 ## Main definitions
 
@@ -63,8 +63,6 @@ Fujisaki--Okamoto transform `FO-notbot` over deterministic syndrome encryption `
   `niederreiterPKE`.
 * `Cslib.Crypto.Protocols.McEliece.goppaNiederreiterFOScheme`: `niederreiterFOScheme` instantiated
   directly from any binary irreducible Goppa code `(L, g)`.
-* `Cslib.Crypto.Protocols.McEliece.ClassicMcElieceParams`, `.mceliece348864`, `.mceliece460896`,
-  `.mceliece6688128`: verified Classic McEliece parameter records.
 
 ## Main results
 
@@ -72,11 +70,12 @@ Fujisaki--Okamoto transform `FO-notbot` over deterministic syndrome encryption `
   `Fintype.card (McElieceError n t) = n.choose t`.
 * `Cslib.Crypto.Protocols.McEliece.deltaCorrect_niederreiterPKE_zero`: exact `DeltaCorrect 0`.
 * `Cslib.Crypto.Protocols.McEliece.niederreiter_foQrom_advantage_le_semiclassical`,
-  `.niederreiter_foQrom_advantage_le_keylessCpa`: zero-failure FO-QROM IND-CCA2 bounds.
+  `.niederreiter_foQrom_advantage_le_keylessCpa`: concrete finite zero-failure FO-QROM IND-CCA
+  bridge steps.
 * `Cslib.Crypto.Protocols.McEliece.goppaNiederreiter_foQrom_advantage_le_semiclassical`:
-  binary irreducible Goppa Niederreiter FO-QROM IND-CCA2 instantiation.
-* `Cslib.Crypto.Protocols.McEliece.wordParams_niederreiter_owcpa_and_foQrom`: combined
-  `WordEquivalence` OW-CPA equivalence and per-parameter FO-QROM IND-CCA2 bridge.
+  concrete finite binary irreducible Goppa Niederreiter FO-QROM bridge step.
+* `Cslib.Crypto.Protocols.McEliece.niederreiter_unmasked_inversion`,
+  `.niederreiterPKE_indCpa_advantage_one`: unmasked-syndrome and deterministic-PKE attack witnesses.
 
 ## References
 
@@ -84,8 +83,6 @@ Fujisaki--Okamoto transform `FO-notbot` over deterministic syndrome encryption `
   Transformation*][HofheinzHoevelmannsKiltz2017], §§3.1–3.2.2.
 * After [A. Ambainis, M. Hamburg, D. Unruh, *Quantum Security Proofs Using Semi-classical
   Oracles*][AHU2019], CRYPTO 2019.
-* [Y.-X. Li, R. H. Deng, X.-M. Wang, *On the Equivalence of McEliece's and Niederreiter's
-  Public-Key Cryptosystems*][LiDengWang1994] (locator not verified).
 -/
 
 public section
@@ -93,48 +90,19 @@ public section
 namespace Cslib.Crypto.Protocols.McEliece
 
 open Cslib.Quantum Cslib.Crypto Cslib.Crypto.Protocols Cslib.Crypto.Protocols.FujisakiOkamoto
-open Cslib.Crypto.Protocols.FujisakiOkamoto.QROM Cslib.Probability
+open Cslib.Crypto.Protocols.FujisakiOkamoto.QROM Cslib.Crypto.QROM Cslib.Probability
 open Cslib.Crypto.Protocols.McEliece.Goppa
 open scoped NNReal
 
 /-! ### 1. Exact cardinality of fixed-weight binary error vectors -/
 
-/-- Exact equivalence between fixed-weight-`t` binary vectors `McElieceError n t` and
-`t`-element subsets of `Fin n`. -/
-private def mcElieceErrorEquivPowersetCard (n t : ℕ) :
-    McElieceError n t ≃ {s : Finset (Fin n) // s ∈ (Finset.univ : Finset (Fin n)).powersetCard t}
-    where
-  toFun e :=
-    ⟨Finset.univ.filter (fun i : Fin n => e.val i ≠ 0),
-      Finset.mem_powersetCard.mpr ⟨Finset.subset_univ _, e.property⟩⟩
-  invFun s :=
-    ⟨fun i => if i ∈ s.val then 1 else 0, by
-      have hfilt : Finset.univ.filter (fun i : Fin n =>
-          (if i ∈ s.val then (1 : ZMod 2) else 0) ≠ 0) = s.val := by
-        ext i
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-        by_cases hi : i ∈ s.val <;> simp [hi]
-      rw [hammingNorm, hfilt]
-      exact (Finset.mem_powersetCard.mp s.property).right⟩
-  left_inv e := by
-    apply Subtype.ext
-    ext i
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-    by_cases h : e.val i = 0
-    · simp only [h, ne_eq, not_true_eq_false, ↓reduceIte]
-    · simp only [h, ne_eq, not_false_eq_true, ↓reduceIte]
-      exact (ZMod.eq_one_of_ne_zero h).symm
-  right_inv s := by
-    apply Subtype.ext
-    ext i
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-    by_cases hi : i ∈ s.val <;> simp [hi]
-
 /-- The message space `McElieceError n t` has exact cardinality `n.choose t`. -/
 @[simp]
 theorem card_mcElieceError (n t : ℕ) : Fintype.card (McElieceError n t) = n.choose t := by
-  rw [Fintype.card_congr (mcElieceErrorEquivPowersetCard n t), Fintype.card_coe,
-    Finset.card_powersetCard, Finset.card_univ, Fintype.card_fin]
+  have h := Cslib.Code.card_filter_hammingDist_eq_choose_mul_pow
+    (β := fun _ : Fin n => ZMod 2) (q := 2) (fun _ => ZMod.card 2) 0 t
+  simp only [hammingDist_zero_left, Fintype.card_fin, Nat.add_one_sub_one, one_pow, mul_one] at h
+  rw [Fintype.card_subtype, h]
 
 /-! ### 2. Deterministic Niederreiter `ExplicitCoinPKE` and `FO-notbot` KEM -/
 
@@ -162,7 +130,7 @@ syndrome `Cslib.Code.syndrome pk e.val`, and decryption verifies exact weight `c
     (niederreiterDecrypt sk.fst.val sk.snd code.synDecode s).bind fun e =>
       if h : hammingNorm e = code.t then some ⟨e, h⟩ else none
 
-/-- Implicit-rejection `FO-notbot` KEM over `niederreiterPKE code ht` with uniform weight-`t`
+/-- Implicit-rejection `FO-notbot` KEM over `niederreiterPKE code` with uniform weight-`t`
 messages `McElieceError n code.t` and uniform shared keys `K`. -/
 @[expose] noncomputable def niederreiterFOScheme {k r n : ℕ} (code : FiniteCode k r n)
     (ht : code.t ≤ n) (K : Type) [Fintype K] [Nonempty K] :
@@ -174,7 +142,7 @@ messages `McElieceError n code.t` and uniform shared keys `K`. -/
     ProbComp.uniform (McElieceError n code.t)
   sampleKey := ProbComp.uniform K
 
-/-- **Perfect (`δ = 0`) correctness of `niederreiterPKE`**: every supported masked parity-check key
+/-- Perfect (`δ = 0`) correctness of `niederreiterPKE`: every supported masked parity-check key
 pair `(M * H * P, (M, P))` and weight-`t` plaintext `e` decrypts deterministically to `some e`,
 giving `ExplicitCoinPKE.DeltaCorrect 0`. -/
 theorem deltaCorrect_niederreiterPKE_zero {k r n : ℕ} (code : FiniteCode k r n)
@@ -190,9 +158,10 @@ theorem deltaCorrect_niederreiterPKE_zero {k r n : ℕ} (code : FiniteCode k r n
   have hdec := niederreiterDecrypt_isSyndromeDecoder (P := sk.snd) hM code.hsyn e.val e.property.le
   rw [hdec, Option.bind_some, dite_eq_left e.property]
 
-/-- **Classic McEliece Niederreiter FO-QROM IND-CCA2 bound (zero decryption-failure penalty)**:
-for any `code : FiniteCode k r n` (`code.t ≤ n`), any `q`-query quantum IND-CCA2 adversary `A`
-with coherent `(G, H, Decaps_≠c*)` oracle access satisfies
+/-- Concrete finite Niederreiter FO-QROM IND-CCA bridge step (zero decryption-failure loss;
+uncertified fixed-code query-complexity step, after [HofheinzHoevelmannsKiltz2017] and [AHU2019];
+tracking `#5293`): for any `code : FiniteCode k r n` (`code.t ≤ n`), any `q`-query quantum
+IND-CCA adversary `A` with coherent `(G, H, Decaps_≠c*)` oracle access satisfies
 `Adv^{FO-QROM}(A) ≤ 4 * q / √(n.choose code.t) + 2 * √(q * foQromFindProb)`. -/
 theorem niederreiter_foQrom_advantage_le_semiclassical {k r n : ℕ} (code : FiniteCode k r n)
     (ht : code.t ≤ n) {K V W : Type} [Fintype K] [Nonempty K] [Fintype V] [Fintype W]
@@ -210,8 +179,8 @@ theorem niederreiter_foQrom_advantage_le_semiclassical {k r n : ℕ} (code : Fin
     (deltaCorrect_niederreiterPKE_zero code ht) step A
   simpa only [card_mcElieceError, Real.sqrt_zero, mul_zero, add_zero] using hbound
 
-/-- **Classic McEliece Niederreiter FO-QROM IND-CCA2 bound via exact keyless IND-CPA game**
-(`δ = 0`, zero discretization loss). -/
+/-- Concrete finite Niederreiter FO-QROM IND-CCA bridge step via the exact keyless IND-CPA game
+(`δ = 0`, zero discretization loss; uncertified fixed-code step, tracking `#5293`). -/
 theorem niederreiter_foQrom_advantage_le_keylessCpa {k r n : ℕ} (code : FiniteCode k r n)
     (ht : code.t ≤ n) {K V W : Type} [Fintype K] [Nonempty K] [Fintype V] [Fintype W]
     (step : FOQromResp Unit K → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
@@ -233,21 +202,22 @@ theorem niederreiter_foQrom_advantage_le_keylessCpa {k r n : ℕ} (code : Finite
   refine hfo.trans ?_
   gcongr
 
-/-! ### 3. Binary irreducible Goppa instantiation and `WordEquivalence` OW-CPA link -/
+/-! ### 3. Binary irreducible Goppa instantiation -/
 
 /-- Implicit-rejection `FO-notbot` Niederreiter KEM instantiated directly from a binary
-irreducible Goppa code `(L, g)` over a finite characteristic-`2` field `F`. -/
-@[expose] noncomputable def goppaNiederreiterFOScheme {F : Type*} [Field F] [Finite F]
+irreducible Goppa code `(L, g)` over a perfect characteristic-`2` field `F`. -/
+@[expose] noncomputable def goppaNiederreiterFOScheme {F : Type*} [Field F] [PerfectField F]
     [CharP F 2] {n : ℕ} (P : GoppaParams F n) (hirr : Irreducible P.poly)
     (ht : P.poly.natDegree ≤ n) (K : Type) [Fintype K] [Nonempty K] :
     FujisakiOkamoto.Scheme (NiederreiterPK (goppaCodim P) n) (NiederreiterSK (goppaCodim P) n)
       (McElieceError n P.poly.natDegree) Unit (Fin (goppaCodim P) → ZMod 2) K :=
   niederreiterFOScheme (goppaFiniteCodeOfIrreducible P hirr) ht K
 
-/-- **Binary irreducible Goppa Niederreiter FO-QROM IND-CCA2 bound (`δ = 0`)**: every binary
-irreducible Goppa code `(L, g)` yields a zero-failure Niederreiter `FO-notbot` KEM satisfying
-the tight semi-classical QROM IND-CCA2 bound. -/
-theorem goppaNiederreiter_foQrom_advantage_le_semiclassical {F : Type*} [Field F] [Finite F]
+/-- Concrete finite binary irreducible Goppa Niederreiter FO-QROM IND-CCA bridge step (`δ = 0`;
+uncertified fixed-code query-complexity step, tracking `#5293`): every binary irreducible Goppa
+code `(L, g)` over a perfect characteristic-`2` field yields a zero-failure `FO-notbot` KEM
+satisfying the semi-classical QROM bound. -/
+theorem goppaNiederreiter_foQrom_advantage_le_semiclassical {F : Type*} [Field F] [PerfectField F]
     [CharP F 2] {n : ℕ} (P : GoppaParams F n) (hirr : Irreducible P.poly)
     (ht : P.poly.natDegree ≤ n) {K V W : Type} [Fintype K] [Nonempty K] [Fintype V] [Fintype W]
     (step : FOQromResp Unit K → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
@@ -261,154 +231,136 @@ theorem goppaNiederreiter_foQrom_advantage_le_semiclassical {F : Type*} [Field F
           foQromFindProb (goppaNiederreiterFOScheme P hirr ht K) step A) :=
   niederreiter_foQrom_advantage_le_semiclassical (goppaFiniteCodeOfIrreducible P hirr) ht step A
 
-/-- **Combined OW-CPA equivalence and per-parameter FO-QROM IND-CCA2 bridge**: for any
-`params : WordCodeParams` whose code radius satisfies `(params.code κ).t ≤ params.blockLen κ`,
-word-level McEliece and Niederreiter OW-CPA security are equivalent (`WordEquivalence`) and the
-finite Niederreiter `FO-notbot` KEM at every parameter `κ` satisfies the zero-failure QROM
-IND-CCA2 bound. -/
-theorem wordParams_niederreiter_owcpa_and_foQrom (params : WordCodeParams) (κ : ℕ)
-    (ht : (params.code κ).t ≤ params.blockLen κ)
-    {K V W : Type} [Fintype K] [Nonempty K] [Fintype V] [Fintype W]
-    (step : FOQromResp Unit K → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
-    (A : FOQromAdversary (NiederreiterPK (params.codim κ) (params.blockLen κ))
-      (McElieceError (params.blockLen κ) (params.code κ).t)
-      (Fin (params.codim κ) → ZMod 2) V W K) :
-    (WordMcElieceOWCPA params ↔ WordNiederreiterOWCPA params) ∧
-      (Game.advantage
-        (foQromRealGame (niederreiterFOScheme (params.code κ) ht K) step A)
-        (foQromIdealGame (niederreiterFOScheme (params.code κ) ht K) step A) : ℝ) ≤
-        4 * (A.queryBound : ℝ) / Real.sqrt ((params.blockLen κ).choose (params.code κ).t : ℝ) +
-          2 * Real.sqrt ((A.queryBound : ℝ) *
-            foQromFindProb (niederreiterFOScheme (params.code κ) ht K) step A) :=
-  ⟨wordMcElieceOWCPA_iff_wordNiederreiterOWCPA params,
-    niederreiter_foQrom_advantage_le_semiclassical (params.code κ) ht step A⟩
+/-! ### 4. Defensive attack witnesses (unmasked syndrome & deterministic PKE) -/
 
-/-! ### 4. Classic McEliece parameter sets and kernel-checked sanity invariants -/
+/-- **Defensive unmasked-syndrome attack witness**: if the parity-check matrix is published without
+scrambling or permutation (`M = 1, P = 1`), `code.synDecode` deterministically recovers every
+weight-`t` plaintext `e` from its public syndrome `Cslib.Code.syndrome code.H e.val`. -/
+theorem niederreiter_unmasked_inversion {k r n : ℕ} (code : FiniteCode k r n)
+    (e : McElieceError n code.t) :
+    code.synDecode (Cslib.Code.syndrome (niederreiterPubKey 1 code.H 1) e.val) = some e.val := by
+  have hpub : niederreiterPubKey (1 : Matrix (Fin r) (Fin r) (ZMod 2)) code.H 1 = code.H := by
+    simp [niederreiterPubKey]
+  rw [hpub]
+  exact code.hsyn e.val e.property.le
 
-/-- Parameter record for a binary irreducible Goppa Classic McEliece Niederreiter KEM instance
-over `𝔽_{2^m}` with support size `n` and Goppa polynomial degree `t`. -/
-structure ClassicMcElieceParams where
-  /-- Extension degree `m` of the binary field `𝔽_{2^m}`. -/
-  m : ℕ
-  /-- Code block length `n`. -/
-  n : ℕ
-  /-- Irreducible Goppa polynomial degree / error weight `t`. -/
-  t : ℕ
-  /-- Positive field extension degree. -/
-  m_pos : 0 < m
-  /-- Positive error weight. -/
-  t_pos : 0 < t
-  /-- Evaluation support fits inside `𝔽_{2^m}`. -/
-  n_le_pow : n ≤ 2 ^ m
-  /-- Co-dimension `m * t` is strictly smaller than block length `n`, giving positive dimension. -/
-  mt_lt_n : m * t < n
-  /-- Binary Goppa distance lower bound `2 * t + 1` fits inside `n`. -/
-  dist_le_n : 2 * t + 1 ≤ n
+/-- **Defensive deterministic-PKE IND-CPA attack witness**: because `niederreiterPKE code` encrypts
+deterministically (`Coins = Unit`) and `Cslib.Code.syndrome pk` is injective on weight-`t` errors
+for every supported key `(pk, sk)`, any two distinct messages `e₀ ≠ e₁` are distinguished in the
+IND-CPA experiment with exact `Experiment.advantage = 1` (showing FO randomization is
+load-bearing). -/
+theorem niederreiterPKE_indCpa_advantage_one {k r n : ℕ} (code : FiniteCode k r n)
+    (e₀ e₁ : McElieceError n code.t) (hne : e₀ ≠ e₁) :
+    let B : TwoStage (NiederreiterPK r n) (MessagePair (McElieceError n code.t))
+        (Fin r → ZMod 2) Bool (NiederreiterPK r n) :=
+      { choose pk := pure (⟨e₀, e₁⟩, pk)
+        guess pk s := pure (decide (s = Cslib.Code.syndrome pk e₁.val)) }
+    Experiment.advantage
+      ((niederreiterPKE code).toPKE.cpaExperiment (fun _ _ _ => true) B false)
+      ((niederreiterPKE code).toPKE.cpaExperiment (fun _ _ _ => true) B true) = 1 := by
+  intro B
+  have hsyn_ne : ∀ sk : NiederreiterSK r n,
+      Cslib.Code.syndrome (niederreiterPubKey sk.fst.val code.H sk.snd) e₀.val ≠
+        Cslib.Code.syndrome (niederreiterPubKey sk.fst.val code.H sk.snd) e₁.val := by
+    intro sk h
+    apply hne
+    have hM : IsUnit sk.fst.val.det := (Matrix.isUnit_iff_isUnit_det sk.fst.val).mp sk.fst.isUnit
+    have h0 := niederreiterDecrypt_isSyndromeDecoder (P := sk.snd) hM code.hsyn e₀.val
+      e₀.property.le
+    have h1 := niederreiterDecrypt_isSyndromeDecoder (P := sk.snd) hM code.hsyn e₁.val
+      e₁.property.le
+    rw [h] at h0
+    exact Subtype.ext (Option.some.inj (h0.symm.trans h1))
+  have htrue : Pr[(niederreiterPKE code).toPKE.cpaExperiment (fun _ _ _ => true) B true] = 1 := by
+    simp only [PKE.cpaExperiment, lrExperiment, ExplicitCoinPKE.toPKE, ExplicitCoinPKE.encrypt,
+      niederreiterPKE, B, MessagePair.select, cond_eq_ite, ↓reduceIte, ProbComp.eval_bind,
+      ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, Cslib.Probability.PMF.bind_apply_toReal,
+      decide_true, PMF.pure_apply_self, ENNReal.toReal_one, mul_one,
+      Cslib.Probability.PMF.sum_toReal]
+  have hfalse :
+      Pr[(niederreiterPKE code).toPKE.cpaExperiment (fun _ _ _ => true) B false] = 0 := by
+    simp only [PKE.cpaExperiment, lrExperiment, ExplicitCoinPKE.toPKE, ExplicitCoinPKE.encrypt,
+      niederreiterPKE, B, MessagePair.select, cond_eq_ite, Bool.false_eq_true, ↓reduceIte,
+      ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind,
+      Cslib.Probability.PMF.bind_apply_toReal]
+    refine Finset.sum_eq_zero fun sk _ => ?_
+    have hdec : decide (Cslib.Code.syndrome (niederreiterPubKey sk.fst.val code.H sk.snd) e₀.val =
+        Cslib.Code.syndrome (niederreiterPubKey sk.fst.val code.H sk.snd) e₁.val) = false :=
+      decide_eq_false (hsyn_ne sk)
+    rw [hdec, PMF.pure_apply_of_ne _ _ (by decide), ENNReal.toReal_zero, mul_zero]
+  apply NNReal.coe_injective
+  rw [Experiment.advantage, Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability,
+    htrue, hfalse]
+  norm_num
 
-namespace ClassicMcElieceParams
+/-! ### 5. Inline full-RHS `< 1` non-vacuity witness -/
 
-/-- Maximum Goppa co-dimension `r = m * t`. -/
-@[expose] def codim (P : ClassicMcElieceParams) : ℕ := P.m * P.t
+private def trivIdCode8 : FiniteCode 0 8 8 where
+  G := Matrix.of fun i _ => Fin.elim0 i
+  H := 1
+  t := 2
+  decode _ := some Fin.elim0
+  synDecode s := some s
+  orth := by
+    ext i _
+    exact Fin.elim0 i
+  rankH := by
+    rw [Matrix.rank_one, Fintype.card_fin]
+  dim_add := rfl
+  hdec m _ _ := by
+    change some Fin.elim0 = some m
+    congr 1
+    funext i
+    exact Fin.elim0 i
+  hsyn e _ := by
+    rw [Cslib.Code.syndrome_eq, Matrix.one_mulVec]
 
-/-- Guaranteed minimum Goppa code dimension `k = n - m * t`. -/
-@[expose] def dim (P : ClassicMcElieceParams) : ℕ := P.n - P.codim
-
-/-- Binary Goppa distance doubling lower bound `2 * t + 1`. -/
-@[expose] def minDistLower (P : ClassicMcElieceParams) : ℕ := 2 * P.t + 1
-
-@[simp, scoped grind =]
-theorem dim_add_codim (P : ClassicMcElieceParams) : P.dim + P.codim = P.n :=
-  Nat.sub_add_cancel P.mt_lt_n.le
-
-/-- Every Classic McEliece parameter record has positive information dimension `0 < P.dim`. -/
-theorem dim_pos (P : ClassicMcElieceParams) : 0 < P.dim := by
-  have h := P.mt_lt_n
-  unfold dim codim
-  omega
-
-scoped grind_pattern dim_pos => P.dim
-
-/-- Error weight `t` fits strictly inside block length `n`. -/
-theorem t_lt_n (P : ClassicMcElieceParams) : P.t < P.n := by
-  have h := P.dist_le_n
-  omega
-
-scoped grind_pattern t_lt_n => P.t
-
-end ClassicMcElieceParams
-
-/-- Classic McEliece parameter set `mceliece348864` (`m = 12, n = 3488, t = 64, k = 2720`). -/
-@[expose] def mceliece348864 : ClassicMcElieceParams where
-  m := 12
-  n := 3488
-  t := 64
-  m_pos := by decide
-  t_pos := by decide
-  n_le_pow := by decide
-  mt_lt_n := by decide
-  dist_le_n := by decide
-
-/-- Classic McEliece parameter set `mceliece460896` (`m = 13, n = 4608, t = 96, k = 3360`). -/
-@[expose] def mceliece460896 : ClassicMcElieceParams where
-  m := 13
-  n := 4608
-  t := 96
-  m_pos := by decide
-  t_pos := by decide
-  n_le_pow := by decide
-  mt_lt_n := by decide
-  dist_le_n := by decide
-
-/-- Classic McEliece parameter set `mceliece6688128` (`m = 13, n = 6688, t = 128, k = 5024`). -/
-@[expose] def mceliece6688128 : ClassicMcElieceParams where
-  m := 13
-  n := 6688
-  t := 128
-  m_pos := by decide
-  t_pos := by decide
-  n_le_pow := by decide
-  mt_lt_n := by decide
-  dist_le_n := by decide
-
-private theorem irreducibleGoppa3Params_deg_le :
-    irreducibleGoppa3Params.poly.natDegree ≤ 3 := by
-  change (Polynomial.X : Polynomial (BinaryField 2)).natDegree ≤ 3
-  rw [Polynomial.natDegree_X]
-  decide
-
-/-- Inline `q = 1` non-vacuity check instantiating
-`goppaNiederreiter_foQrom_advantage_le_semiclassical` on the concrete binary irreducible Goppa
-code `irreducibleGoppa3Params` (`n = 3, t = 1`). -/
+/-- Inline `q = 1` non-vacuity witness for `niederreiter_foQrom_advantage_le_semiclassical`: on
+`trivIdCode8` (`n = 8, t = 2`, `8.choose 2 = 28`) with a `1`-query adversary querying only
+`FOQromQuery.decaps 0` (so `foQromFindProb = 0`), the full QROM RHS equals `4 / √28 < 1`. -/
 private example :
+    let S := niederreiterFOScheme trivIdCode8 (by decide) Bool
     let step : FOQromResp Unit Bool → (EuclideanSpace ℂ Unit ≃ₗᵢ[ℂ] EuclideanSpace ℂ Unit) :=
       fun _ => LinearIsometryEquiv.refl ℂ (EuclideanSpace ℂ Unit)
-    let A : FOQromAdversary (NiederreiterPK (goppaCodim irreducibleGoppa3Params) 3)
-        (McElieceError 3 irreducibleGoppa3Params.poly.natDegree)
-        (Fin (goppaCodim irreducibleGoppa3Params) → ZMod 2) Unit Unit Bool :=
+    let A : FOQromAdversary (NiederreiterPK 8 8) (McElieceError 8 trivIdCode8.t) (Fin 8 → ZMod 2)
+        Unit Unit Bool :=
       { alg := fun _ =>
           { queries := 1
-            init := ket (FOQromQuery.hashG
-              (Classical.choice (nonempty_mcElieceError irreducibleGoppa3Params_deg_le)), (), ())
+            init := ket (FOQromQuery.decaps (0 : Fin 8 → ZMod 2), (), ())
             unitary := fun _ => LinearIsometry.id }
         acc := fun _ => ∅
         queryBound := 1
         queries_le := fun _ => le_rfl
         norm_init := fun _ => norm_ket _ }
-    (Game.advantage
-      (foQromRealGame
-        (goppaNiederreiterFOScheme irreducibleGoppa3Params irreducible_irreducibleGoppa3Params
-          irreducibleGoppa3Params_deg_le Bool) step A)
-      (foQromIdealGame
-        (goppaNiederreiterFOScheme irreducibleGoppa3Params irreducible_irreducibleGoppa3Params
-          irreducibleGoppa3Params_deg_le Bool) step A) : ℝ) ≤
-      4 * (1 : ℝ) / Real.sqrt ((3 : ℕ).choose irreducibleGoppa3Params.poly.natDegree : ℝ) +
-        2 * Real.sqrt ((1 : ℝ) *
-          foQromFindProb
-            (goppaNiederreiterFOScheme irreducibleGoppa3Params irreducible_irreducibleGoppa3Params
-              irreducibleGoppa3Params_deg_le Bool) step A) := by
-  intro step A
-  simpa only [A, Nat.cast_one] using
-    goppaNiederreiter_foQrom_advantage_le_semiclassical irreducibleGoppa3Params
-      irreducible_irreducibleGoppa3Params irreducibleGoppa3Params_deg_le step A
+    let rhs :=
+      4 * (A.queryBound : ℝ) / Real.sqrt ((8 : ℕ).choose trivIdCode8.t : ℝ) +
+        2 * Real.sqrt ((A.queryBound : ℝ) * foQromFindProb S step A)
+    (Game.advantage (foQromRealGame S step A) (foQromIdealGame S step A) : ℝ) ≤ rhs ∧
+      rhs = 4 / Real.sqrt 28 ∧ rhs < 1 := by
+  intro S step A rhs
+  have hle := niederreiter_foQrom_advantage_le_semiclassical trivIdCode8 (by decide) step A
+  have hsc (ch : KEM.Challenge (NiederreiterPK 8 8) (Fin 8 → ZMod 2) Bool)
+      (O : FOQromQuery (McElieceError 8 trivIdCode8.t) (Fin 8 → ZMod 2) → FOQromResp Unit Bool)
+      (e : McElieceError 8 trivIdCode8.t) :
+      semiClassicalFindProb step (A.alg ch) O (foTargetSet e) = 0 := by
+    rw [semiClassicalFindProb, Finset.range_one, Finset.sum_singleton]
+    dsimp only [A, runPunctured, LinearIsometry.id_apply]
+    rw [norm_sq_setQueryProj_eq_measureProb, measureProb_ket]
+    simp
+  have hfind : foQromFindProb S step A = 0 := by
+    unfold foQromFindProb foQromKeylessFindProbAt
+    simp_rw [hsc]
+    simp only [mul_zero, Finset.sum_const_zero]
+  have hchoose : (8 : ℕ).choose trivIdCode8.t = 28 := by decide
+  have hrhs : rhs = 4 / Real.sqrt 28 := by
+    dsimp only [rhs]
+    rw [hfind, hchoose]
+    dsimp only [A]
+    simp only [Nat.cast_one, Nat.cast_ofNat, mul_one, mul_zero, Real.sqrt_zero, add_zero]
+  have hlt : 4 / Real.sqrt 28 < 1 := by
+    rw [div_lt_one (Real.sqrt_pos.mpr (by norm_num))]
+    rw [show (4 : ℝ) = Real.sqrt (4 ^ 2) by rw [Real.sqrt_sq (by norm_num)]]
+    exact Real.sqrt_lt_sqrt (by norm_num) (by norm_num)
+  exact ⟨hle, hrhs, hrhs ▸ hlt⟩
 
 end Cslib.Crypto.Protocols.McEliece

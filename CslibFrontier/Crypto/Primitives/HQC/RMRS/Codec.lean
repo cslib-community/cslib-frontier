@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Primitives.HQC.ReedSolomonGenerator
 public import CslibFrontier.Foundations.Data.Code.DuplicatedReedMuller
-import Mathlib.Logic.Equiv.Fin.Basic
 
 /-!
 # Concatenated RMRS Codec for HQC
@@ -21,10 +20,10 @@ Reed--Muller code `RM(1, 7)` (`CslibFrontier.Foundations.Data.Code.DuplicatedRee
 concatenated RMRS encoder `rmrsEncode` and hard-decision concatenated decoder `rmrsDecode` for the
 three parameter sets `HQC-1` (`hqc1`), `HQC-3` (`hqc3`), and `HQC-5` (`hqc5`) of [HQC2026].
 
-Each outer byte in `BinaryField 8` is mapped canonically through `GF256.equivBinaryField`,
-`BitString.equivFin 8`, and `Code.rmMessageByteEquiv` to an `RMMessage` (`byteFieldEquivRMMessage`),
-matching the least-significant-bit-first byte layout of [HQC2026], §2.1 and §3.5.3. Outer message
-bits are grouped into `k₁` bytes (`16, 24, 32` bytes = `128, 192, 256` bits), systematically
+Each outer byte in `BinaryField 8` is mapped canonically through `BinaryField.equivBits` and
+`Code.rmMessageByteEquiv` to an `RMMessage` (`byteFieldEquivRMMessage`), matching the
+least-significant-bit-first byte layout of [HQC2026], §2.1 and §3.5.3. Outer message bits are
+grouped into `k₁` bytes (`16, 24, 32` bytes = `128, 192, 256` bits), systematically
 Reed--Solomon encoded into `n₁ = k₁ + 2 t₁` bytes (`46, 56, 90` bytes), and each outer byte is
 inner-encoded by `drmEncode μ` with multiplicity `μ ∈ {3, 5, 5}` (`384, 640, 640` bits per block),
 producing binary codewords of lengths `17664`, `35840`, and `57600` bits.
@@ -37,8 +36,9 @@ the systematic message bytes above the `2 t₁` parity positions.
 ## Main definitions
 
 * `Cslib.Crypto.HQC.RMRS.multiplicity`, `outerBlockLen`, `innerBlockBits`, `messageBits`,
-  `codewordBits`, `truncationLen`, `ringLen`, `innerThreshold`, `innerRadius`, `guaranteedRadius`:
-  concatenated RMRS code dimensions and decoding thresholds for `HQCReedSolomonInstance`.
+  `codewordBits`, `truncationLen`, `ringLen`, `innerThreshold`, `guaranteedRadius`,
+  `concatenatedMinDistBound`: concatenated RMRS code dimensions and decoding thresholds for
+  `HQCReedSolomonInstance`.
 * `Cslib.Crypto.HQC.RMRS.byteFieldEquivRMMessage`: canonical byte-layout equivalence
   `BinaryField 8 ≃ Code.RMMessage`.
 * `Cslib.Crypto.HQC.RMRS.messageBitsEquiv`: equivalence between flat message bits
@@ -113,11 +113,6 @@ abbrev codewordBits (p : HQCReedSolomonInstance) : ℕ :=
 @[expose] def innerThreshold (p : HQCReedSolomonInstance) : ℕ :=
   32 * multiplicity p
 
-/-- Guaranteed inner-block unique decoding radius `32 * μ - 1` (`95` for HQC-1, `159` for HQC-3
-and HQC-5). -/
-@[expose] def innerRadius (p : HQCReedSolomonInstance) : ℕ :=
-  innerThreshold p - 1
-
 /-- Exact guaranteed total binary error-correction radius of hard-decision concatenated RMRS
 decoding: `(32 * μ) * (t₁ + 1) - 1` (`1535` for HQC-1, `2719` for HQC-3, `4799` for HQC-5).
 Any binary error vector of weight at most `guaranteedRadius p` corrupts at most `t₁` inner blocks
@@ -129,54 +124,15 @@ to weight `≥ 32 * μ`. -/
 @[expose] def concatenatedMinDistBound (p : HQCReedSolomonInstance) : ℕ :=
   (2 * p.capacity + 1) * (64 * multiplicity p)
 
-/-! ### Tier-1 / Tier-2 / Tier-3 parameter automation API -/
-
-@[simp, scoped grind =]
-theorem multiplicity_hqc1 : multiplicity .hqc1 = 3 := rfl
-
-@[simp, scoped grind =]
-theorem multiplicity_hqc3 : multiplicity .hqc3 = 5 := rfl
-
-@[simp, scoped grind =]
-theorem multiplicity_hqc5 : multiplicity .hqc5 = 5 := rfl
-
-@[scoped grind =]
-theorem ringLen_sub_truncationLen (p : HQCReedSolomonInstance) :
-    ringLen p - truncationLen p = codewordBits p :=
-  Nat.add_sub_cancel _ _
-
-@[scoped grind =]
-theorem innerThreshold_eq (p : HQCReedSolomonInstance) :
-    innerThreshold p = 32 * multiplicity p := rfl
-
-@[scoped grind =]
-theorem innerRadius_add_one (p : HQCReedSolomonInstance) :
-    innerRadius p + 1 = innerThreshold p := by
-  cases p <;> decide
-
-@[scoped grind =]
+/-- Exact threshold-product form of `guaranteedRadius p + 1`. -/
 theorem guaranteedRadius_add_one (p : HQCReedSolomonInstance) :
     guaranteedRadius p + 1 = innerThreshold p * (p.capacity + 1) := by
   cases p <;> decide
-
-/-- Every HQC parameter set has positive inner duplication multiplicity. -/
-theorem multiplicity_pos (p : HQCReedSolomonInstance) : 0 < multiplicity p := by
-  cases p <;> decide
-
-scoped grind_pattern multiplicity_pos => multiplicity p
-
-/-- Every HQC parameter set has positive inner decoding threshold. -/
-theorem innerThreshold_pos (p : HQCReedSolomonInstance) : 0 < innerThreshold p := by
-  cases p <;> decide
-
-scoped grind_pattern innerThreshold_pos => innerThreshold p
 
 /-- Every HQC parameter set has `truncationLen p < ringLen p`. -/
 theorem truncationLen_lt_ringLen (p : HQCReedSolomonInstance) :
     truncationLen p < ringLen p := by
   cases p <;> decide
-
-scoped grind_pattern truncationLen_lt_ringLen => truncationLen p
 
 /-! ### Canonical byte, message, and codeword index equivalences -/
 
@@ -184,28 +140,25 @@ scoped grind_pattern truncationLen_lt_ringLen => truncationLen p
 matching the least-significant-bit-first polynomial-basis byte layout of [HQC2026], §2.1 and
 §3.5.3. -/
 @[expose] noncomputable def byteFieldEquivRMMessage : BinaryField 8 ≃ Code.RMMessage :=
-  GF256.equivBinaryField.trans ((BitString.equivFin 8).symm.trans Code.rmMessageByteEquiv.symm)
-
-/-- Canonical equivalence between a byte in `BinaryField 8` and an `8`-bit string. -/
-@[expose] noncomputable def byteFieldEquivBitString : BinaryField 8 ≃ BitString 8 :=
-  GF256.equivBinaryField.trans (BitString.equivFin 8).symm
+  (BinaryField.equivBits (w := 8) (by decide)).toEquiv.trans Code.rmMessageByteEquiv.symm
 
 /-- Canonical equivalence between flat message bit strings `BitString (messageBits p)` and
 outer Reed--Solomon message byte vectors `Fin p.messageLength → BinaryField 8`. -/
 @[expose] noncomputable def messageBitsEquiv (p : HQCReedSolomonInstance) :
     BitString (messageBits p) ≃ (Fin p.messageLength → BinaryField 8) where
-  toFun m i := byteFieldEquivBitString.symm fun b => m (finProdFinEquiv (i, b))
+  toFun m i := (BinaryField.equivBits (w := 8) (by decide)).symm fun b =>
+    m (finProdFinEquiv (i, b))
   invFun v idx :=
     let pair := finProdFinEquiv.symm idx
-    byteFieldEquivBitString (v pair.1) pair.2
+    BinaryField.equivBits (w := 8) (by decide) (v pair.1) pair.2
   left_inv m := by
     funext idx
-    simp only [Equiv.apply_symm_apply, Prod.mk.eta]
+    simp only [AddEquiv.apply_symm_apply, Prod.mk.eta, Equiv.apply_symm_apply]
   right_inv v := by
     funext i
-    apply byteFieldEquivBitString.injective
+    apply (BinaryField.equivBits (w := 8) (by decide)).injective
     funext b
-    simp only [Equiv.symm_apply_apply]
+    simp only [AddEquiv.apply_symm_apply, Equiv.symm_apply_apply]
 
 /-- Canonical coordinate equivalence between block-indexed duplicated Reed--Muller coordinates
 `Fin (outerBlockLen p) × (Fin (multiplicity p) × Code.RMPoint)` and flat codeword coordinates

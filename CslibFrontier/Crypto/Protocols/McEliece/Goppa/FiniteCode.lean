@@ -11,10 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.McEliece.FiniteOW
 public import CslibFrontier.Crypto.Protocols.McEliece.Goppa.Distance
 public import Mathlib.LinearAlgebra.Dimension.Finrank
-import CslibFrontier.Foundations.Data.Code.ParityCheck
-import Mathlib.LinearAlgebra.Dimension.Constructions
-import Mathlib.LinearAlgebra.Matrix.ToLin
-import Mathlib.LinearAlgebra.Quotient.Basic
 
 /-!
 # `McEliece.FiniteCode` Construction from Binary Goppa Codes
@@ -341,16 +337,16 @@ with decoding radius `t = P.poly.natDegree`. -/
   hdec := isBoundedDecoder_goppaDecode P hsep
   hsyn := isSyndromeDecoder_goppaSynDecode P hsep
 
-/-- Genuine `McEliece.FiniteCode` instance from any square-free binary Goppa code over a finite
-characteristic-`2` field `𝔽_{2^m}`. -/
-@[expose] noncomputable def goppaFiniteCodeOfSquarefree [Finite F]
+/-- Genuine `McEliece.FiniteCode` instance from any square-free binary Goppa code over a perfect
+characteristic-`2` field (including every finite field `𝔽_{2^m}`). -/
+@[expose] noncomputable def goppaFiniteCodeOfSquarefree [PerfectField F]
     (P : GoppaParams F n) (hsq : Squarefree P.poly) :
     FiniteCode (goppaDim P) (goppaCodim P) n :=
   goppaFiniteCode P (PerfectField.separable_iff_squarefree.mpr hsq)
 
-/-- Genuine `McEliece.FiniteCode` instance from any irreducible binary Goppa code over a finite
-characteristic-`2` field `𝔽_{2^m}`. -/
-@[expose] noncomputable def goppaFiniteCodeOfIrreducible [Finite F]
+/-- Genuine `McEliece.FiniteCode` instance from any irreducible binary Goppa code over a perfect
+characteristic-`2` field (including every finite field `𝔽_{2^m}`). -/
+@[expose] noncomputable def goppaFiniteCodeOfIrreducible [PerfectField F]
     (P : GoppaParams F n) (hirr : Irreducible P.poly) :
     FiniteCode (goppaDim P) (goppaCodim P) n :=
   goppaFiniteCodeOfSquarefree P hirr.squarefree
@@ -366,7 +362,7 @@ end GoppaMatrices
 section ConcreteWitness
 
 /-- Concrete `McEliece.FiniteCode` instance built from the binary irreducible Goppa code
-`irreducibleGoppa3Params` (`L = ![1, α, α + 1]`, `g = X` over `BinaryField 2`, `t = 1`). -/
+`irreducibleGoppa3Params` (`L = ![1, α, α + 1]`, `g = X` over `GF4`, `t = 1`). -/
 @[expose] noncomputable def irreducibleGoppa3FiniteCode :
     FiniteCode (goppaDim irreducibleGoppa3Params) (goppaCodim irreducibleGoppa3Params) 3 :=
   goppaFiniteCodeOfIrreducible irreducibleGoppa3Params irreducible_irreducibleGoppa3Params
@@ -379,7 +375,9 @@ theorem not_isSyndromeDecoder_irreducibleGoppa3_two :
       IsSyndromeDecoder irreducibleGoppa3FiniteCode.H
         (irreducibleGoppa3FiniteCode.t + 1) dec := by
   rintro ⟨dec, hdec⟩
-  obtain ⟨e₁, e₂, hne, hw1, hw2, hsyn_eq⟩ := irreducibleGoppa3_weight_two_syndrome_collision
+  obtain ⟨hne, hw1, hw2, hsyn_eq⟩ := irreducibleGoppa3_weight_two_syndrome_collision
+  set e₁ : Fin 3 → ZMod 2 := ![1, 0, 0]
+  set e₂ : Fin 3 → ZMod 2 := ![0, 1, 1]
   have hmem : e₁ - e₂ ∈ parityCheckCode irreducibleGoppa3FiniteCode.H := by
     change e₁ - e₂ ∈ parityCheckCode (goppaParityMatrix irreducibleGoppa3Params)
     rw [parityCheckCode_goppaParityMatrix, mem_goppaCode]
@@ -392,7 +390,9 @@ theorem not_isSyndromeDecoder_irreducibleGoppa3_two :
     rw [mem_parityCheckCode, Matrix.mulVec_sub, sub_eq_zero] at hmem
     rw [Cslib.Code.syndrome_eq, Cslib.Code.syndrome_eq]
     exact hmem
-  have ht : irreducibleGoppa3FiniteCode.t = 1 := Polynomial.natDegree_X
+  have ht : irreducibleGoppa3FiniteCode.t = 1 := by
+    rw [irreducibleGoppa3FiniteCode, goppaFiniteCodeOfIrreducible, goppaFiniteCodeOfSquarefree,
+      goppaFiniteCode_t, irreducibleGoppa3Params_poly, Polynomial.natDegree_X]
   have h1 := hdec e₁ (by omega)
   have h2 := hdec e₂ (by omega)
   rw [hH_eq] at h1

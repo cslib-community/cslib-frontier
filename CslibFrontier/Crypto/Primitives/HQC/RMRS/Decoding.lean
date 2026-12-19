@@ -9,16 +9,13 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Primitives.HQC.RMRS.Codec
-public import CslibFrontier.Crypto.Primitives.HQC.QROMINDCCA
-import CslibFrontier.Foundations.Data.Code.Concatenation
-import CslibFrontier.Foundations.Data.Code.SystematicCyclic
 
 /-!
-# Concatenated RMRS Error-Correction Radius and HQC-PKE/QROM Wiring
+# Concatenated RMRS Error-Correction Radius and Minimum Distance
 
-This module proves the exact hard-decision error-correction theorems for the concatenated HQC RMRS
-codec (`CslibFrontier.Crypto.Primitives.HQC.RMRS.Codec`) and wires `rmrsEncode`/`rmrsDecode`
-directly into `HQC.PKE`, `HQC.Correctness`, and `HQC.QROMINDCCA`.
+This module proves the exact hard-decision error-correction theorems and minimum-distance product
+lower bound for the concatenated HQC RMRS codec
+(`CslibFrontier.Crypto.Primitives.HQC.RMRS.Codec`).
 
 ## Mathematical structure
 
@@ -38,25 +35,18 @@ directly into `HQC.PKE`, `HQC.Correctness`, and `HQC.QROMINDCCA`.
    `HQCReedSolomonInstance.minDist_range`, `Code.sixtyFour_mul_le_hammingDist_drmEncode`, and
    `Code.le_minDist_image_concat` yields minimum distance at least `(2 t₁ + 1) * (64 μ)`
    (`5952`, `10560`, `18880`).
-5. **HQC-PKE, `δ`-correctness, and FO-QROM IND-CCA wiring**: any `PKEParams` whose dimensions
-   match `p` and whose decoding radius satisfies `P.delta ≤ guaranteedRadius p` satisfies
-   `DecoderCorrects P`, `DeltaCorrect (pkeFullNoiseFailureProbability P)`, and the semi-classical
-   FO-QROM IND-CCA bound `hqc_foQrom_advantage_le_semiclassical` with the real RMRS codec.
 
 ## Main results
 
 * `Cslib.Crypto.HQC.RMRS.outerDecode_encode_of_hammingDist_le`: outer Reed--Solomon recovery.
 * `Cslib.Crypto.HQC.RMRS.rmrsDecode_add_eq_of_badBlocks_le`: block-count concatenated decoding.
 * `Cslib.Crypto.HQC.RMRS.rmrsDecode_add_eq_of_weight_le`: exact guaranteed binary weight radius.
+* `Cslib.Crypto.HQC.RMRS.rmrsDecode_leftInverse`: noiseless left-inverse property.
 * `Cslib.Crypto.HQC.RMRS.le_minDist_range_rmrsEncode`: concatenated minimum distance lower bound.
-* `Cslib.Crypto.HQC.RMRS.decoderCorrects_rmrsPke`: `DecoderCorrects` for `HQC.PKE`.
-* `Cslib.Crypto.HQC.RMRS.deltaCorrect_rmrsPke_fullNoiseFailureProbability`: `DeltaCorrect` bridge.
-* `Cslib.Crypto.HQC.RMRS.rmrs_hqc_foQrom_advantage_le_semiclassical`: real-codec FO-QROM IND-CCA
-  bridge step (uncertified query-complexity step, same scope as `HQC.QROMINDCCA`).
 
 ## References
 
-* [HQC specification, version 5.1][HQC2026], §3.5.2–§3.5.3, §3.6, §6.2.2.
+* [HQC specification, version 5.1][HQC2026], §3.5.2–§3.5.3.
 * [G. D. Forney, *Concatenated Codes*][Forney1966].
 -/
 
@@ -64,9 +54,7 @@ public section
 
 namespace Cslib.Crypto.HQC.RMRS
 
-open BitString Code Finset Cslib.Quantum Cslib.Crypto Cslib.Crypto.Protocols
-open Cslib.Crypto.Protocols.FujisakiOkamoto Cslib.Crypto.Protocols.FujisakiOkamoto.QROM
-open scoped NNReal Cslib.Crypto.HQC.FiniteInstances
+open BitString Code Finset
 
 /-! ### Outer and concatenated decoding correctness -/
 
@@ -82,9 +70,7 @@ theorem outerDecode_encode_of_hammingDist_le (p : HQCReedSolomonInstance)
   rw [p.bmForneyDecode_encode m rx h]
   exact SystematicCyclic.encode_systematic _ m le_rfl i
 
-/-- Inner `drmDecode` recovers the `i`-th outer byte whenever the `i`-th inner block error weight
-is strictly below `innerThreshold p = 32 * μ`. -/
-theorem innerDecodeBlocks_add_eq_of_weight_lt (p : HQCReedSolomonInstance)
+private theorem innerDecodeBlocks_add_eq_of_weight_lt (p : HQCReedSolomonInstance)
     (m : BitString (messageBits p)) (e : BitString (codewordBits p))
     (i : Fin (outerBlockLen p)) (hi : weight (blockSlice p e i) < innerThreshold p) :
     innerDecodeBlocks p (rmrsEncode p m + e) i = p.encode (messageBitsEquiv p m) i := by
@@ -96,10 +82,7 @@ theorem innerDecodeBlocks_add_eq_of_weight_lt (p : HQCReedSolomonInstance)
   rw [drmDecode_add_eq_of_two_mul_weight_lt (outerRMCodeword p m i) (blockSlice p e i) htwo]
   exact byteFieldEquivRMMessage.symm_apply_apply _
 
-/-- Contrapositive of inner recovery: if the `i`-th decoded outer byte disagrees with the
-transmitted Reed--Solomon byte, then the `i`-th inner block suffered at least `innerThreshold p`
-bit flips. -/
-theorem innerThreshold_le_weight_of_innerDecode_ne (p : HQCReedSolomonInstance)
+private theorem innerThreshold_le_weight_of_innerDecode_ne (p : HQCReedSolomonInstance)
     (m : BitString (messageBits p)) (e : BitString (codewordBits p))
     (i : Fin (outerBlockLen p))
     (hne : innerDecodeBlocks p (rmrsEncode p m + e) i ≠ p.encode (messageBitsEquiv p m) i) :
@@ -125,9 +108,7 @@ theorem rmrsDecode_add_eq_of_badBlocks_le (p : HQCReedSolomonInstance)
   rw [outerDecode_encode_of_hammingDist_le p (messageBitsEquiv p m) _ hdist]
   exact (messageBitsEquiv p).symm_apply_apply m
 
-/-- Double counting on failing inner blocks: `innerThreshold p` times the number of blocks with
-error weight `≥ innerThreshold p` cannot exceed the total binary Hamming weight `weight e`. -/
-theorem innerThreshold_mul_badBlocks_le_weight (p : HQCReedSolomonInstance)
+private theorem innerThreshold_mul_badBlocks_le_weight (p : HQCReedSolomonInstance)
     (e : BitString (codewordBits p)) :
     innerThreshold p * (Finset.univ.filter fun i : Fin (outerBlockLen p) =>
         innerThreshold p ≤ weight (blockSlice p e i)).card ≤ weight e := by
@@ -168,136 +149,44 @@ theorem rmrsDecode_leftInverse (p : HQCReedSolomonInstance) :
     simp only [weight_eq_hammingNorm, hammingNorm_zero, Nat.zero_le]
   simpa only [add_zero] using rmrsDecode_add_eq_of_weight_le p m 0 h0
 
-/-- **Concatenated minimum distance lower bound** [Forney1966]: the binary RMRS code has minimum
-distance at least `(2 t₁ + 1) * (64 μ)` (`5952` for HQC-1, `10560` for HQC-3, `18880` for HQC-5). -/
+/-- **Concatenated minimum distance lower bound** [Forney1966]: combining
+`HQCReedSolomonInstance.minDist_range`, `Code.sixtyFour_mul_le_hammingDist_drmEncode`, and
+`Code.le_minDist_image_concat`, the binary RMRS code has minimum distance at least
+`(2 t₁ + 1) * (64 μ)` (`5952` for HQC-1, `10560` for HQC-3, `18880` for HQC-5). -/
 theorem le_minDist_range_rmrsEncode (p : HQCReedSolomonInstance) :
     ((concatenatedMinDistBound p : ℕ) : ℕ∞) ≤ minDist (Set.range (rmrsEncode p)) := by
-  refine Code.le_minDist_iff.mpr ?_
-  rintro _ ⟨m₁, rfl⟩ _ ⟨m₂, rfl⟩ hne
-  have hmne : messageBitsEquiv p m₁ ≠ messageBitsEquiv p m₂ := fun h =>
-    hne (congrArg (rmrsEncode p) ((messageBitsEquiv p).injective h))
-  have houter_ne : p.encode (messageBitsEquiv p m₁) ≠ p.encode (messageBitsEquiv p m₂) := by
-    intro h
-    apply hmne
-    funext i
-    have hi := congrFun h ⟨i.val + 2 * p.capacity, by omega⟩
-    unfold HQCReedSolomonInstance.encode at hi
-    rwa [SystematicCyclic.encode_systematic _ _ le_rfl i,
-      SystematicCyclic.encode_systematic _ _ le_rfl i] at hi
-  have houter_dist : 2 * p.capacity + 1 ≤
-      hammingDist (p.encode (messageBitsEquiv p m₁)) (p.encode (messageBitsEquiv p m₂)) := by
+  have houter : ((2 * p.capacity + 1 : ℕ) : ℕ∞) ≤ minDist (Set.range (outerRMCodeword p)) := by
+    refine Code.le_minDist_iff.mpr ?_
+    rintro _ ⟨m₁, rfl⟩ _ ⟨m₂, rfl⟩ hne
+    have hne_rs : p.encode (messageBitsEquiv p m₁) ≠ p.encode (messageBitsEquiv p m₂) := fun h =>
+      hne (funext fun i => congrArg byteFieldEquivRMMessage (congrFun h i))
     have hmd := Code.minDist_le_hammingDist
       (Set.mem_range_self (messageBitsEquiv p m₁))
-      (Set.mem_range_self (messageBitsEquiv p m₂)) houter_ne
+      (Set.mem_range_self (messageBitsEquiv p m₂)) hne_rs
     rw [p.minDist_range] at hmd
-    exact Nat.cast_le.mp hmd
-  have hrm_dist : hammingDist (outerRMCodeword p m₁) (outerRMCodeword p m₂) =
-      hammingDist (p.encode (messageBitsEquiv p m₁)) (p.encode (messageBitsEquiv p m₂)) := by
-    simp only [hammingDist, outerRMCodeword]
-    congr 1
-    ext i
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, ne_eq,
-      EmbeddingLike.apply_eq_iff_eq]
-  have hconcat_le : (64 * multiplicity p) * hammingDist (outerRMCodeword p m₁)
-      (outerRMCodeword p m₂) ≤ hammingDist (rmrsEncode p m₁) (rmrsEncode p m₂) := by
-    have hmul := Code.mul_hammingDist_le_hammingDist_concat
-      (fun a b hab => Code.sixtyFour_mul_le_hammingDist_drmEncode (multiplicity p) hab)
-      (outerRMCodeword p m₁) (outerRMCodeword p m₂)
-    rw [Code.hammingDist_concat] at hmul
-    rw [hammingDist_eq_sum_blockSlice]
-    simpa only [blockSlice_rmrsEncode] using hmul
-  have hprod : concatenatedMinDistBound p ≤ hammingDist (rmrsEncode p m₁) (rmrsEncode p m₂) := by
-    unfold concatenatedMinDistBound
-    rw [hrm_dist] at hconcat_le
-    calc
-      (2 * p.capacity + 1) * (64 * multiplicity p)
-          = (64 * multiplicity p) * (2 * p.capacity + 1) := Nat.mul_comm _ _
-      _ ≤ (64 * multiplicity p) * hammingDist (p.encode (messageBitsEquiv p m₁))
-            (p.encode (messageBitsEquiv p m₂)) := Nat.mul_le_mul_left _ houter_dist
-      _ ≤ hammingDist (rmrsEncode p m₁) (rmrsEncode p m₂) := hconcat_le
-  exact Nat.cast_le.mpr hprod
-
-/-! ### Wiring RMRS into `HQC.PKE`, `HQC.Correctness`, and `HQC.QROMINDCCA` -/
-
-/-- Transport a bit string along a provable length equality. -/
-@[expose] def castBitString {m n : ℕ} (h : m = n) (w : BitString m) : BitString n :=
-  w ∘ Fin.cast h.symm
-
-@[simp, scoped grind =]
-theorem castBitString_add {m n : ℕ} (h : m = n) (w₁ w₂ : BitString m) :
-    castBitString h (w₁ + w₂) = castBitString h w₁ + castBitString h w₂ := rfl
-
-@[simp, scoped grind =]
-theorem castBitString_symm_cancel {m n : ℕ} (h : m = n) (w : BitString m) :
-    castBitString h.symm (castBitString h w) = w := by
-  subst h
-  rfl
-
-@[simp, scoped grind =]
-theorem weight_castBitString {m n : ℕ} (h : m = n) (w : BitString m) :
-    weight (castBitString h w) = weight w := by
-  subst h
-  rfl
-
-/-- Length-adapted RMRS encoder targeting any `PKEParams` with `P.k = messageBits p` and
-`P.codeLen = codewordBits p`. -/
-@[expose] noncomputable def rmrsPkeEncode (p : HQCReedSolomonInstance) (P : PKEParams)
-    (hk : P.k = messageBits p) (hc : P.codeLen = codewordBits p) :
-    PKEMessage P → Codeword P :=
-  fun m => castBitString hc.symm (rmrsEncode p (castBitString hk m))
-
-/-- Length-adapted RMRS decoder targeting any `PKEParams` with `P.k = messageBits p` and
-`P.codeLen = codewordBits p`. -/
-@[expose] noncomputable def rmrsPkeDecode (p : HQCReedSolomonInstance) (P : PKEParams)
-    (hk : P.k = messageBits p) (hc : P.codeLen = codewordBits p) :
-    Codeword P → PKEMessage P :=
-  fun w => castBitString hk.symm (rmrsDecode p (castBitString hc w))
-
-/-- **HQC-PKE `DecoderCorrects` theorem for the concatenated RMRS codec**: any `PKEParams` matching
-the RMRS message/codeword lengths with decoding radius `P.delta ≤ guaranteedRadius p` satisfies
-`DecoderCorrects P`. -/
-theorem decoderCorrects_rmrsPke (p : HQCReedSolomonInstance) (P : PKEParams)
-    (hk : P.k = messageBits p) (hc : P.codeLen = codewordBits p)
-    (hdelta : P.delta ≤ guaranteedRadius p) :
-    DecoderCorrects P (rmrsPkeEncode p P hk hc) (rmrsPkeDecode p P hk hc) := by
-  intro m e he
-  unfold rmrsPkeDecode rmrsPkeEncode
-  rw [castBitString_add, castBitString_symm_cancel]
-  have hwt : weight (castBitString hc e) ≤ guaranteedRadius p := by
-    rw [weight_castBitString]
-    exact he.trans hdelta
-  rw [rmrsDecode_add_eq_of_weight_le p (castBitString hk m) (castBitString hc e) hwt,
-    castBitString_symm_cancel]
-
-/-- **Ideal HQC-PKE `δ`-correctness wired to the real concatenated RMRS codec**: the explicit-coin
-HQC-PKE scheme using `rmrsPkeEncode`/`rmrsPkeDecode` is
-`pkeFullNoiseFailureProbability P`-correct. -/
-theorem deltaCorrect_rmrsPke_fullNoiseFailureProbability (p : HQCReedSolomonInstance)
-    (P : PKEParams) (hk : P.k = messageBits p) (hc : P.codeLen = codewordBits p)
-    (hdelta : P.delta ≤ guaranteedRadius p) :
-    (toExplicitCoinPKE P (rmrsPkeEncode p P hk hc) (rmrsPkeDecode p P hk hc)).DeltaCorrect
-      (pkeFullNoiseFailureProbability P) :=
-  pkeDeltaCorrect_fullNoiseFailureProbability P _ _ (decoderCorrects_rmrsPke p P hk hc hdelta)
-
-/-- **FO-QROM IND-CCA bridge wired to the real concatenated RMRS codec** (concrete finite
-semi-classical O2H query-complexity step, same model boundary as `HQC.QROMINDCCA`): replaces any
-toy stub encoder/decoder with `rmrsPkeEncode`/`rmrsPkeDecode` for `HQC-1`, `HQC-3`, or `HQC-5`. -/
-theorem rmrs_hqc_foQrom_advantage_le_semiclassical (p : HQCReedSolomonInstance)
-    (P : PKEParams) (hk : P.k = messageBits p) (hc : P.codeLen = codewordBits p)
-    (hdelta : P.delta ≤ guaranteedRadius p)
-    {K V W : Type} [Fintype K] [Nonempty K] [Fintype V] [Fintype W]
-    (step : FOQromResp (PKECoins P) K → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
-    (A : FOQromAdversary (PKEPublicKey P) (PKEMessage P) (PKECiphertext P) V W K) :
-    (Game.advantage
-      (foQromRealGame
-        (hqcFOScheme P (rmrsPkeEncode p P hk hc) (rmrsPkeDecode p P hk hc) K) step A)
-      (foQromIdealGame
-        (hqcFOScheme P (rmrsPkeEncode p P hk hc) (rmrsPkeDecode p P hk hc) K) step A) : ℝ) ≤
-      4 * (A.queryBound : ℝ) / Real.sqrt ((2 : ℝ) ^ P.k) +
-        8 * (A.queryBound : ℝ) * Real.sqrt (pkeFullNoiseFailureProbability P) +
-        2 * Real.sqrt ((A.queryBound : ℝ) *
-          foQromFindProb
-            (hqcFOScheme P (rmrsPkeEncode p P hk hc) (rmrsPkeDecode p P hk hc) K) step A) :=
-  hqc_foQrom_advantage_le_semiclassical P _ _ (decoderCorrects_rmrsPke p P hk hc hdelta) step A
+    have hdist : hammingDist (outerRMCodeword p m₁) (outerRMCodeword p m₂) =
+        hammingDist (p.encode (messageBitsEquiv p m₁)) (p.encode (messageBitsEquiv p m₂)) := by
+      simp only [hammingDist, outerRMCodeword]
+      congr 1
+      ext i
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, ne_eq,
+        EmbeddingLike.apply_eq_iff_eq]
+    simpa only [hdist] using hmd
+  have hconcat := Code.le_minDist_image_concat houter
+    (fun a b hab => Code.sixtyFour_mul_le_hammingDist_drmEncode (multiplicity p) hab)
+  refine Code.le_minDist_iff.mpr ?_
+  rintro _ ⟨m₁, rfl⟩ _ ⟨m₂, rfl⟩ hne
+  have hne_c : Code.concat (drmEncode (multiplicity p)) (outerRMCodeword p m₁) ≠
+      Code.concat (drmEncode (multiplicity p)) (outerRMCodeword p m₂) := fun h =>
+    hne (funext fun idx => congrFun h ((codewordIndexEquiv p).symm idx))
+  have hle := Code.le_minDist_iff.mp hconcat
+    _ ⟨outerRMCodeword p m₁, Set.mem_range_self m₁, rfl⟩
+    _ ⟨outerRMCodeword p m₂, Set.mem_range_self m₂, rfl⟩ hne_c
+  have hdist : hammingDist (rmrsEncode p m₁) (rmrsEncode p m₂) =
+      hammingDist (Code.concat (drmEncode (multiplicity p)) (outerRMCodeword p m₁))
+        (Code.concat (drmEncode (multiplicity p)) (outerRMCodeword p m₂)) := by
+    rw [hammingDist_eq_sum_blockSlice, Code.hammingDist_concat]
+    simp only [blockSlice_rmrsEncode]
+  simpa only [concatenatedMinDistBound, hdist] using hle
 
 end Cslib.Crypto.HQC.RMRS
