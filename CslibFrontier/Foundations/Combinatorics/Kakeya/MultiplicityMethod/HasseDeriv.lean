@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.MvPolynomial.Shift
 public import Mathlib.Data.Finsupp.Antidiagonal
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
+import CslibFrontier.Foundations.Data.MvPolynomial.TranslatedMonomial
 
 /-!
 # Characteristic-Free Multivariate Hasse Derivatives
@@ -101,106 +102,11 @@ theorem mvHasseDeriv_mul [DecidableEq σ] (α : σ →₀ ℕ) (P Q : MvPolynomi
   rw [mvHasseDeriv, map_mul, MvPolynomial.coeff_mul]
   rfl
 
-private theorem support_subset_add_left (α β : σ →₀ ℕ) : α.support ⊆ (α + β).support :=
-  fun _ hi => by
-    simp only [Finsupp.mem_support_iff, add_apply] at hi ⊢
-    omega
-
 private theorem prod_choose_subset {α : σ →₀ ℕ} {s : Finset σ}
     (hs : α.support ⊆ s) (f : σ → ℕ) :
     ∏ i ∈ α.support, Nat.choose (f i) (α i) = ∏ i ∈ s, Nat.choose (f i) (α i) :=
   Finset.prod_subset hs fun i _ hi => by
     rw [Finsupp.notMem_support_iff.mp hi, Nat.choose_zero_right]
-
-private theorem prod_choose_pascal [DecidableEq σ] (j : σ) (γ α : σ →₀ ℕ) :
-    (if j ∈ α.support then ∏ i ∈ (α - Finsupp.single j 1).support,
-        Nat.choose (γ i + (α - Finsupp.single j 1 : σ →₀ ℕ) i)
-          ((α - Finsupp.single j 1 : σ →₀ ℕ) i) else 0) +
-      (if j ∈ γ.support then ∏ i ∈ α.support,
-        Nat.choose ((γ - Finsupp.single j 1 : σ →₀ ℕ) i + α i) (α i) else 0) =
-    if j ∈ (γ + α).support then ∏ i ∈ α.support, Nat.choose (γ i + α i) (α i) else 0 := by
-  set s := insert j α.support
-  set Q := ∏ i ∈ s.erase j, Nat.choose (γ i + α i) (α i)
-  have hfac (β δ : σ →₀ ℕ) (hβ : β.support ⊆ s) (h : ∀ i ∈ s.erase j, δ i = γ i ∧ β i = α i) :
-      ∏ i ∈ β.support, Nat.choose (δ i + β i) (β i) = Nat.choose (δ j + β j) (β j) * Q := by
-    rw [prod_choose_subset hβ, ← Finset.mul_prod_erase s _ (Finset.mem_insert_self j _)]
-    exact congrArg _ (Finset.prod_congr rfl fun i hi => by rw [(h i hi).1, (h i hi).2])
-  have h1 := hfac α γ (Finset.subset_insert j _) fun _ _ => ⟨rfl, rfl⟩
-  have h2 := hfac (α - Finsupp.single j 1) γ (fun i hi =>
-      Finset.mem_insert_of_mem (Finsupp.mem_support_iff.mpr fun h0 => by
-        simp [Finsupp.mem_support_iff, h0] at hi))
-    fun i hi => ⟨rfl, by simp [Finsupp.single_eq_of_ne (Finset.ne_of_mem_erase hi)]⟩
-  have h3 := hfac α (γ - Finsupp.single j 1) (Finset.subset_insert j _)
-    fun i hi => ⟨by simp [Finsupp.single_eq_of_ne (Finset.ne_of_mem_erase hi)], rfl⟩
-  rw [h1, h2, h3]
-  rcases hαj : α j with _ | a <;> rcases hγj : γ j with _ | g
-  · simp [Finsupp.mem_support_iff, hαj, hγj]
-  · simp [Finsupp.mem_support_iff, hαj, hγj]
-  · simp [Finsupp.mem_support_iff, hαj, hγj]
-  · simp only [Finsupp.mem_support_iff, add_apply, Finsupp.tsub_apply, Finsupp.single_eq_same,
-      hαj, hγj, ne_eq, Nat.add_one_ne_zero, not_false_eq_true, ↓reduceIte, Nat.add_sub_cancel,
-      ← add_mul]
-    rw [ite_eq_left (by omega : ¬ g + 1 + (a + 1) = 0),
-      show g + 1 + a = g + a + 1 by omega, show g + (a + 1) = g + a + 1 by omega,
-      show g + 1 + (a + 1) = g + a + 1 + 1 by omega]
-    exact congrArg (· * Q) (Nat.choose_succ_succ (g + a + 1) a).symm
-
-private theorem add_tsub_single_comm {j : σ} {γ α : σ →₀ ℕ} (h : α j ≠ 0) :
-    γ + (α - Finsupp.single j 1) = γ + α - Finsupp.single j 1 := by
-  classical
-  ext i
-  by_cases hi : i = j
-  · subst hi
-    simp only [add_apply, Finsupp.tsub_apply, Finsupp.single_eq_same]
-    omega
-  · simp [Finsupp.single_eq_of_ne hi]
-
-/-- Coefficient formula for `mvHasseDeriv`. -/
-theorem coeff_mvHasseDeriv (α γ : σ →₀ ℕ) (P : MvPolynomial σ R) :
-    (mvHasseDeriv α P).coeff γ =
-      ((∏ i ∈ α.support, Nat.choose (γ i + α i) (α i) : ℕ) : R) * P.coeff (γ + α) := by
-  classical
-  induction P using MvPolynomial.induction_on generalizing α γ with
-  | C r =>
-    have hC : mvHasseDeriv α (MvPolynomial.C r) = if α = 0 then MvPolynomial.C r else 0 := by
-      simp [mvHasseDeriv, MvPolynomial.shift, IsScalarTower.algebraMap_apply R (MvPolynomial σ R),
-        MvPolynomial.algebraMap_eq, MvPolynomial.coeff_C]
-    rw [hC, MvPolynomial.coeff_C]
-    by_cases hα : α = 0
-    · subst hα
-      simp [MvPolynomial.coeff_C]
-    · rw [ite_eq_right hα, ite_eq_right fun h => hα (add_eq_zero.mp h).2,
-        AddMonoidAlgebra.coeff_zero, zero_apply, mul_zero]
-  | add p q hp hq =>
-    rw [mvHasseDeriv_add, AddMonoidAlgebra.coeff_add, add_apply, AddMonoidAlgebra.coeff_add,
-      add_apply, hp, hq, mul_add]
-  | mul_X p j hp =>
-    have hstep : mvHasseDeriv α (p * MvPolynomial.X j) =
-        (if j ∈ α.support then mvHasseDeriv (α - Finsupp.single j 1) p else 0) +
-          mvHasseDeriv α p * MvPolynomial.X j := by
-      rw [mvHasseDeriv, map_mul, MvPolynomial.shift_X, mul_add, AddMonoidAlgebra.coeff_add,
-        add_apply, MvPolynomial.coeff_mul_X', mul_comm _ (MvPolynomial.C _),
-        MvPolynomial.coeff_C_mul, mul_comm]
-      rfl
-    rw [hstep, AddMonoidAlgebra.coeff_add, add_apply, MvPolynomial.coeff_mul_X',
-      MvPolynomial.coeff_mul_X']
-    have h1 : (if j ∈ α.support then mvHasseDeriv (α - Finsupp.single j 1) p else 0).coeff γ =
-        ((if j ∈ α.support then ∏ i ∈ (α - Finsupp.single j 1).support,
-            Nat.choose (γ i + (α - Finsupp.single j 1 : σ →₀ ℕ) i)
-              ((α - Finsupp.single j 1 : σ →₀ ℕ) i) else 0
-          : ℕ) : R) * p.coeff (γ + α - Finsupp.single j 1) := by
-      split_ifs with h
-      · rw [hp, add_tsub_single_comm (Finsupp.mem_support_iff.mp h)]
-      · simp
-    have h2 : (if j ∈ γ.support then (mvHasseDeriv α p).coeff (γ - Finsupp.single j 1) else 0) =
-        ((if j ∈ γ.support then ∏ i ∈ α.support,
-            Nat.choose ((γ - Finsupp.single j 1 : σ →₀ ℕ) i + α i) (α i) else 0
-          : ℕ) : R) * p.coeff (γ + α - Finsupp.single j 1) := by
-      split_ifs with h
-      · rw [hp, add_comm, add_tsub_single_comm (Finsupp.mem_support_iff.mp h), add_comm α γ]
-      · simp
-    rw [h1, h2, ← add_mul, ← Nat.cast_add, prod_choose_pascal]
-    split_ifs <;> simp
 
 /-- Explicit monomial formula for `mvHasseDeriv`. -/
 theorem mvHasseDeriv_monomial (α β : σ →₀ ℕ) (r : R) :
@@ -208,25 +114,72 @@ theorem mvHasseDeriv_monomial (α β : σ →₀ ℕ) (r : R) :
       MvPolynomial.monomial (β - α)
         (((∏ i ∈ α.support, Nat.choose (β i) (α i) : ℕ) : R) * r) := by
   classical
-  ext γ
-  rw [coeff_mvHasseDeriv, MvPolynomial.coeff_monomial, MvPolynomial.coeff_monomial]
-  by_cases h : β = γ + α
-  · subst h
-    simp [add_tsub_cancel_right]
-  · rw [ite_eq_right (Ne.symm h), mul_zero]
-    split_ifs with hsub
-    · obtain ⟨i, hi⟩ : ∃ i, β i < α i := by
-        by_contra hall
-        push Not at hall
-        exact h (Finsupp.ext fun i => by
-          have := congrArg (fun f : σ →₀ ℕ => f i) hsub
-          simp only [Finsupp.tsub_apply, add_apply] at this ⊢
-          have := hall i
-          omega)
-      have hzero : ∏ j ∈ α.support, Nat.choose (β j) (α j) = 0 :=
-        Finset.prod_eq_zero (Finsupp.mem_support_iff.mpr (by omega)) (Nat.choose_eq_zero_of_lt hi)
-      rw [hzero, Nat.cast_zero, zero_mul]
-    · rfl
+  have hshift : MvPolynomial.shift (fun i => (MvPolynomial.X i : MvPolynomial σ R))
+        (MvPolynomial.monomial β r) =
+      MvPolynomial.C (MvPolynomial.C r) *
+        ∏ i ∈ β.support, (MvPolynomial.X i + MvPolynomial.C (MvPolynomial.X i)) ^ β i := by
+    rw [MvPolynomial.monomial_eq, map_mul, Finsupp.prod, map_prod]
+    congr 1
+    · simp [MvPolynomial.shift, IsScalarTower.algebraMap_apply R (MvPolynomial σ R),
+        MvPolynomial.algebraMap_eq]
+    · exact Finset.prod_congr rfl fun i _ => by rw [map_pow, MvPolynomial.shift_X]
+  rw [mvHasseDeriv, hshift, MvPolynomial.coeff_C_mul, MvPolynomial.coeff_prod_X_add_C_pow]
+  split_ifs with hsub
+  · rw [Finset.prod_mul_distrib, ← Nat.cast_prod, ← prod_choose_subset hsub,
+      ← MvPolynomial.C_eq_natCast, mul_comm _ (MvPolynomial.C _), ← mul_assoc,
+      mul_comm (MvPolynomial.C r), ← map_mul, MvPolynomial.monomial_eq, Finsupp.prod]
+    congr 1
+    simp_rw [← Finsupp.tsub_apply]
+    exact (Finset.prod_subset (Finsupp.support_mono (tsub_le_self : β - α ≤ β)) fun i _ hi => by
+      rw [Finsupp.notMem_support_iff.mp hi, pow_zero]).symm
+  · obtain ⟨i, hi, hni⟩ := Finset.not_subset.mp hsub
+    have hlt : β i < α i := by
+      have := Finsupp.mem_support_iff.mp hi
+      have := Finsupp.notMem_support_iff.mp hni
+      omega
+    rw [Finset.prod_eq_zero hi (Nat.choose_eq_zero_of_lt hlt), Nat.cast_zero, zero_mul,
+      map_zero, mul_zero]
+
+/-- Coefficient formula for `mvHasseDeriv`. -/
+theorem coeff_mvHasseDeriv (α γ : σ →₀ ℕ) (P : MvPolynomial σ R) :
+    (mvHasseDeriv α P).coeff γ =
+      ((∏ i ∈ α.support, Nat.choose (γ i + α i) (α i) : ℕ) : R) * P.coeff (γ + α) := by
+  classical
+  have hsum : mvHasseDeriv α P =
+      ∑ β ∈ P.support, mvHasseDeriv α (MvPolynomial.monomial β (P.coeff β)) := by
+    conv_lhs => rw [P.as_sum]
+    rw [mvHasseDeriv, map_sum, MvPolynomial.coeff_sum]
+    rfl
+  rw [hsum, MvPolynomial.coeff_sum]
+  simp_rw [mvHasseDeriv_monomial, MvPolynomial.coeff_monomial]
+  have hcongr : ∑ β ∈ P.support,
+        (if γ = β - α then ((∏ i ∈ α.support, Nat.choose (β i) (α i) : ℕ) : R) * P.coeff β
+          else 0) =
+      ∑ β ∈ P.support,
+        if β = γ + α then
+          ((∏ i ∈ α.support, Nat.choose (γ i + α i) (α i) : ℕ) : R) * P.coeff β
+        else 0 := Finset.sum_congr rfl fun β _ => by
+    by_cases hβ : β = γ + α
+    · subst hβ
+      simp [add_tsub_cancel_right]
+    · rw [ite_eq_right hβ]
+      split_ifs with hsub
+      · obtain ⟨i, hi⟩ : ∃ i, β i < α i := by
+          by_contra hall
+          push Not at hall
+          exact hβ (Finsupp.ext fun i => by
+            have h1 := congrArg (fun f : σ →₀ ℕ => f i) hsub
+            simp only [Finsupp.tsub_apply, add_apply] at h1 ⊢
+            have := hall i
+            omega)
+        have hzero : ∏ j ∈ α.support, Nat.choose (β j) (α j) = 0 :=
+          Finset.prod_eq_zero (Finsupp.mem_support_iff.mpr (by omega)) (Nat.choose_eq_zero_of_lt hi)
+        rw [hzero, Nat.cast_zero, zero_mul]
+      · rfl
+  rw [hcongr, Finset.sum_ite_eq']
+  split_ifs with hmem
+  · rfl
+  · rw [MvPolynomial.notMem_support_iff.mp hmem, mul_zero]
 
 /-- Degree bound for `mvHasseDeriv`: differentiating by `α` drops total degree by at least
 `α.sum (fun _ k => k)`. -/
@@ -262,8 +215,8 @@ theorem mvHasseDeriv_mvHasseDeriv (β α : σ →₀ ℕ) (P : MvPolynomial σ R
   congr 1
   rw [← Nat.cast_mul, ← Nat.cast_mul]
   congr 1
-  rw [prod_choose_subset (add_comm α β ▸ support_subset_add_left β α),
-    prod_choose_subset (support_subset_add_left α β),
+  rw [prod_choose_subset (Finsupp.support_mono le_add_self),
+    prod_choose_subset (Finsupp.support_mono le_self_add),
     ← Finset.prod_mul_distrib, ← Finset.prod_mul_distrib]
   refine Finset.prod_congr rfl fun i _ => ?_
   rw [add_apply, add_apply, mul_comm (Nat.choose (γ i + β i) (β i))]
@@ -280,7 +233,7 @@ theorem shift_mvHasseDeriv (a : σ → R) (α : σ →₀ ℕ) (P : MvPolynomial
     map_mul, MvPolynomial.eval_C, coeff_mvHasseDeriv, coeff_shift_eq_eval_mvHasseDeriv,
     add_comm γ α]
   congr 2
-  rw [prod_choose_subset (support_subset_add_left α γ)]
+  rw [prod_choose_subset (Finsupp.support_mono le_self_add)]
   exact Finset.prod_congr rfl fun i _ => by rw [add_comm]
 
 /-- The `(D - |α|)`-homogeneous component of `mvHasseDeriv α P` equals `mvHasseDeriv α` of the

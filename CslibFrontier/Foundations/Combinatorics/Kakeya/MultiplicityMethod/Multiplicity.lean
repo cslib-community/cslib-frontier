@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.Kakeya.MultiplicityMethod.HasseDeriv
 public import Mathlib.Algebra.Polynomial.Roots
+import CslibFrontier.Foundations.Algebra.BigOperators.PiFinset
 import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.MvPolynomial.AffineTaylor
 import CslibFrontier.Foundations.Data.MvPolynomial.LastVariable
@@ -299,20 +300,6 @@ private theorem totalDegree_leadingCoeff_lastVariableEquiv_add_le {R : Type*} [C
     have hd_le : d ≤ P.totalDegree := (Nat.le_add_left d _).trans (hsup δ' hδ')
     omega
 
-private theorem sum_piFinset_snoc_split {R : Type*} {m : ℕ} (S : Finset R)
-    (f : (Fin (m + 1) → R) → ℕ) :
-    ∑ a ∈ Fintype.piFinset (fun _ : Fin (m + 1) => S), f a =
-      ∑ a' ∈ Fintype.piFinset (fun _ : Fin m => S), ∑ b ∈ S, f (Fin.snoc a' b) := by
-  rw [← Finset.sum_product']
-  refine Finset.sum_equiv
-    ⟨fun a => (Fin.init a, a (Fin.last m)), fun p => Fin.snoc p.1 p.2, Fin.snoc_init_self,
-      fun p => Prod.ext (Fin.init_snoc (α := fun _ => R) p.2 p.1)
-        (Fin.snoc_last (α := fun _ => R) p.2 p.1)⟩
-    (fun a => by
-      simp only [Finset.mem_product, Fintype.mem_piFinset, Fin.forall_fin_succ']
-      rfl)
-    (fun a _ => congrArg f (Fin.snoc_init_self a).symm)
-
 private theorem sum_vanishingMult_fiber_le {R : Type*} [CommRing R] [IsDomain R] {m : ℕ}
     {P : MvPolynomial (Fin (m + 1)) R}
     (hlead_ne : (MvPolynomial.lastVariableEquiv R m P).leadingCoeff ≠ 0)
@@ -394,7 +381,7 @@ theorem sum_vanishingMult_piFinset_le {R : Type*} [CommRing R] [IsDomain R]
             Nat.mul_le_mul_left _ (ih hm hlead_ne)
           _ = q.leadingCoeff.totalDegree * S.card ^ m := by
             rw [mul_left_comm, ← pow_succ', Nat.sub_add_cancel hm]
-    rw [sum_piFinset_snoc_split, Nat.add_sub_cancel]
+    rw [Fin.sum_piFinset_const_snoc, Finset.sum_comm, Nat.add_sub_cancel]
     calc
       ∑ a' ∈ Fintype.piFinset (fun _ : Fin m => S), ∑ b ∈ S, vanishingMult P (Fin.snoc a' b)
           ≤ ∑ a' ∈ Fintype.piFinset (fun _ : Fin m => S),
