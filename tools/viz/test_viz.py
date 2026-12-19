@@ -1041,7 +1041,7 @@ class RepoMetadataAndTrust(unittest.TestCase):
                 "  original := true\n"
                 "  sources := []\n"
                 "  theorems := [Cslib.Circuits.orig]\n"
-                '  scope := "BooleanCircuit bound."\n'
+                '  scope := "Mentions review := .humanReviewed in prose."\n'
             )
             reg = rm.scan_registry_sources(repo)
             self.assertEqual(set(reg), {"dh-kem", "orig-thm"})
@@ -1049,6 +1049,7 @@ class RepoMetadataAndTrust(unittest.TestCase):
             self.assertEqual(dh["title"], "DH-KEM is IND-CCA secure")
             self.assertEqual(dh["registry_file"], "CslibFrontierResults/Entries/Sample.lean")
             self.assertEqual(dh["registry_line"], 4)
+            self.assertEqual(reg["orig-thm"]["review_status"], "recorded")
             self.assertEqual(dh["review_status"], "external_agent_reviewed")
             self.assertEqual(dh["review_note"], "Checked by external reviewer")
             self.assertEqual(dh["corollaries"], ["Cslib.Crypto.dhKEM_cor"])
@@ -1058,6 +1059,7 @@ class RepoMetadataAndTrust(unittest.TestCase):
             mixed = [*srcs, ["Earlier", "Theorem 1", "unverified"]]
             self.assertEqual(rm.classify_review(dh, mixed), "external_agent")
             self.assertFalse(rm.locators_complete(mixed))
+            self.assertFalse(rm.locators_complete([["KL20", "not verified", "p. 123"]]))
             self.assertEqual(rm.classify_review({"review_status": "agent_reviewed"}, srcs), "agent")
             self.assertEqual(rm.classify_review({"review_status": "human_reviewed"}, srcs), "human")
             self.assertEqual(rm.classify_review({"review_status": "recorded"}, srcs), "recorded_located")
