@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.LinkableRingSig.Unforgeability.Defs
-public import CslibFrontier.Languages.Probabilistic.QueryCount
 import CslibFrontier.Computability.Interactive.Security.Repeat
 import CslibFrontier.Foundations.Data.List.LookupUpdate
 import CslibFrontier.Probability.PMF.Uniform
@@ -19,7 +18,7 @@ import CslibFrontier.Tactic.PMFSwap
 # Functional Random-Oracle Caches and Signing Loop for Word-Level LSAG
 
 This module defines the functional random-oracle cache representation (`LSAGFuncState`,
-`IsBoundedCache`), Layer-A query-bounded invariant and `CloseTo` transfer lemmas, coin-sampling
+`IsBoundedCache`), coin-sampling
 closeness (`closeTo_lsagSignSampleCoins`), and the functional/deterministic signing loops
 (`lsagSignWithCoinsFunc`, `lsagSignDetLoop`, `rotateChal`) shared by the ideal-signing closeness
 proofs in `IdealSignSim` and `IdealSign`.
@@ -30,13 +29,11 @@ proofs in `IdealSignSim` and `IdealSign`.
   `IsBoundedCache`, `lsagInsertFunc`, `lsagHashStepFunc`: functional cache view of
   `LSAGOracleState` and lazy RO updates.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.LSAGSignCtx`, `LSAGSimCoins`, `lsagSimCoinsPMF`,
-  `lsagSignFuncStep`, `lsagSignFuncLoop`, `lsagSignWithCoinsFunc`, `lsagSignDetLoop`,
+  `lsagSignFuncLoop`, `lsagSignWithCoinsFunc`, `lsagSignDetLoop`,
   `rotateChal`: functional and pre-sampled signing loops.
 
 ## Main results
 
-* `runWith_queryBounded_invariant`, `closeTo_bind_of_map_eq`: generic Layer-A `runWith` invariant
-  and representation-factoring transfer lemmas.
 * `closeTo_lsagSignSampleCoins`, `lsagSignWord_toFunc`, `lsagSignFuncLoop_eq_iid`,
   `bind_rotateChal_eq_iid`: real coin-sampling closeness and functional-loop reductions.
 -/
@@ -65,7 +62,7 @@ structure LSAGFuncState where
 @[expose] def lsagStateToFunc (st : LSAGOracleState) : LSAGFuncState :=
   ⟨fun x => st.table.lookup x, st.signedPairs, st.signedHonestKeys⟩
 
-/-! ### Bounded functional caches and generic Layer-A `runWith` / `CloseTo` helpers -/
+/-! ### Bounded functional caches and lookup-table projection helpers -/
 
 /-- Bounded functional random-oracle cache predicate: supported keys lie in a list of length
 at most `bound`. -/
@@ -92,65 +89,6 @@ theorem isBoundedCache_of_table_length_le (table : List (List Bool × List Bool)
     IsBoundedCache table.length (fun y => table.lookup y) :=
   ⟨table.map Prod.fst, by simp, fun _ hx => List.lookup_eq_none_iff.mpr fun p hp =>
     bne_iff_ne.mpr fun h => hx (h ▸ List.mem_map.mpr ⟨p, hp, rfl⟩)⟩
-
-/-- Generic step-additive invariant induction over a query-bounded `FunctionOracleComp`. -/
-theorem runWith_queryBounded_invariant {α σ : Type} {k stepMax : ℕ}
-    {oracle : Bool × List Bool → StateT σ PMF (List Bool)}
-    {P : Bool × List Bool → Prop} {Inv : ℕ → σ → Prop}
-    (hmono : ∀ {b₁ b₂ s}, b₁ ≤ b₂ → Inv b₁ s → Inv b₂ s)
-    (hstep : ∀ {b s q a s'}, Inv b s → P q → (a, s') ∈ (oracle q s).support →
-      Inv (b + stepMax) s')
-    {p : FunctionOracleComp Bool α} (hp : p.IsQueryBounded k) (hq : p.QueriesSatisfy P)
-    {b : ℕ} {s : σ} (hInv : Inv b s) {a : α} {s' : σ}
-    (hmem : (a, s') ∈ (ProbOracleComp.runWith oracle p s).support) :
-    Inv (b + k * stepMax) s' := by
-  induction hp generalizing b s with
-  | pure x n =>
-    rw [ProbOracleComp.runWith_pure, PMF.support_pure] at hmem
-    obtain ⟨_, rfl⟩ := Prod.mk.inj hmem
-    exact hmono (Nat.le_add_right b _) hInv
-  | liftBind q cont n _ ih =>
-    cases q with
-    | inl r =>
-      have hq' := (OracleComp.QueriesSatisfy.liftBind_iff.mp hq).2
-      change (a, s') ∈ (ProbOracleComp.runWith _
-        (ProbOracleComp.sample (ProbComp.unifFin r) >>= cont) s).support at hmem
-      rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-        PMF.bind_map, PMF.mem_support_bind_iff] at hmem
-      rcases hmem with ⟨ans, _, hmem⟩
-      simpa only [Sum.elim_inl, Nat.zero_mul, Nat.add_zero] using ih ans (hq' ans) hInv hmem
-    | inr req =>
-      obtain ⟨hreq, hcontQ⟩ := OracleComp.QueriesSatisfy.liftBind_iff.mp hq
-      change (a, s') ∈ (ProbOracleComp.runWith _
-        (ProbOracleComp.query (spec := fun _ : Bool × List Bool => List Bool) req >>= cont)
-        s).support at hmem
-      rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-        PMF.mem_support_bind_iff] at hmem
-      rcases hmem with ⟨⟨ans, s₁⟩, hst, hrest⟩
-      have hih := ih ans (hcontQ ans) (hstep hInv hreq hst) hrest
-      have hsum : b + stepMax + n * stepMax = b + (n + 1) * stepMax := by ring
-      simpa only [Sum.elim_inr, ← hsum, Nat.add_comm 1 n] using hih
-
-/-- Transfer `CloseTo` across a `repr`-invariant continuation by factoring through `repr`. -/
-theorem closeTo_bind_of_map_eq {α β σ₁ σ₂ : Type} [Nonempty σ₁]
-    {μ₁ μ₂ : PMF (α × σ₁)} {ν : PMF (α × σ₂)}
-    (repr : σ₁ → σ₂) {ε : ℝ≥0}
-    (hclose : CloseTo (μ₁.map (Prod.map id repr)) ν ε)
-    (hmap : μ₂.map (Prod.map id repr) = ν)
-    (cont : α × σ₁ → PMF β)
-    (hinv : ∀ a s₁ s₂, repr s₁ = repr s₂ → cont (a, s₁) = cont (a, s₂)) :
-    CloseTo (μ₁.bind cont) (μ₂.bind cont) ε := by
-  classical
-  let pick : σ₂ → σ₁ := Function.extend repr id (fun _ => Classical.arbitrary σ₁)
-  have hpick : ∀ a s, cont (a, s) = cont (a, pick (repr s)) := by
-    intro a s
-    have hEx : ∃ s' : σ₁, repr s' = repr s := ⟨s, rfl⟩
-    refine hinv a s (pick (repr s)) ?_
-    simp only [pick, Function.extend, dite_eq_left hEx]
-    exact hEx.choose_spec.symm
-  have hbind := hclose.bind_left (fun p : α × σ₂ => cont (p.1, pick p.2))
-  rw [PMF.bind_map, ← hmap, PMF.bind_map] at hbind
-  simpa only [Function.comp_def, Prod.map, id_eq, ← hpick] using hbind
 
 /-- Insert entries into a functional cache whenever absent. -/
 @[expose] def lsagInsertFunc :
@@ -299,7 +237,7 @@ abbrev LSAGSimCoins (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) (k m : ℕ
       (PMF.iid (PMF.uniformOfFintype (BitString m)) k).map fun cIdeal => (u, sVec, cIdeal)
 
 /-- Functional-cache execution of a deterministic signing loop step. -/
-@[expose] noncomputable def lsagSignFuncStep {F : DecodablePrimeOrderGroupFamily}
+private noncomputable def lsagSignFuncStep {F : DecodablePrimeOrderGroupFamily}
     (ctx : LSAGSignCtx F)
     (signerIdx : ℕ) (sWords : List (List Bool)) (state : ℕ × List Bool × List Bool) :
     StateT (List Bool → Option (List Bool)) PMF (ℕ × List Bool × List Bool) :=
@@ -314,7 +252,7 @@ abbrev LSAGSimCoins (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) (k m : ℕ
       ((t + 1, ans.take ctx.m, c0Next), cache')
 
 /-- Recursive functional-cache execution of `lsagSignLoop` matching `OracleComp.iterate`. -/
-@[expose] noncomputable def lsagSignFuncLoop {F : DecodablePrimeOrderGroupFamily}
+noncomputable def lsagSignFuncLoop {F : DecodablePrimeOrderGroupFamily}
     (ctx : LSAGSignCtx F) (signerIdx : ℕ) (sWords : List (List Bool)) :
     ℕ → ℕ × List Bool × List Bool → (List Bool → Option (List Bool)) →
       PMF ((ℕ × List Bool × List Bool) × (List Bool → Option (List Bool)))

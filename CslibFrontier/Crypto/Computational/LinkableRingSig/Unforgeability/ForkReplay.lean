@@ -8,13 +8,15 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.LinkableRingSig.Unforgeability.ForkProg
-public import CslibFrontier.Crypto.Computational.LinkableRingSig.Unforgeability.IdealSign
+public import CslibFrontier.Crypto.Computational.LinkableRingSig.Unforgeability.IdealGame
 import CslibFrontier.Crypto.Computational.LinkableRingSig.Unforgeability.ForkExtract
+import CslibFrontier.Crypto.Computational.LinkableRingSig.Unforgeability.ForkExtractor
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.Substitution
 import CslibFrontier.Computability.Probabilistic.QueryBounds
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Bank-Replay Equivalence, Saved-Coin Guards, and Two-Pass Correspondence for Word-Level LSAG
@@ -131,28 +133,15 @@ private theorem lsagTypedForkStepWithBank_used (ctx : WordLSAGForkContext F) (y 
       ((F.lsagTypedForkStepWithBank ctx y m q).run st)).support) :
     st'.used = st.used + 1 := by
   rcases q with ⟨_ | _, word⟩
-  · dsimp only [lsagTypedForkStepWithBank, StateT.run] at hmem
+  all_goals
+    dsimp only [lsagTypedForkStepWithBank, StateT.run] at hmem
     simp only [Bool.false_eq_true, ↓reduceIte] at hmem
-    split_ifs at hmem <;>
-      simp only [OracleComp.interpret_pure, PMF.monad_pure_eq_pure, PMF.mem_support_pure_iff,
-        Prod.mk.injEq] at hmem <;>
-      cases hmem.2 <;> rfl
-  · dsimp only [lsagTypedForkStepWithBank, StateT.run] at hmem
-    simp only [↓reduceIte] at hmem
-    cases hlu : st.table.find? (fun e => e.point == word) with
-    | some e =>
-      rw [hlu] at hmem
-      simp only [OracleComp.interpret_pure, PMF.monad_pure_eq_pure, PMF.mem_support_pure_iff,
-        Prod.mk.injEq] at hmem
-      cases hmem.2
-      rfl
-    | none =>
-      rw [hlu] at hmem
-      simp only [OracleComp.interpret_bind, OracleComp.interpret_query, OracleComp.interpret_pure,
-        PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.mem_support_bind_iff,
-        PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-      rcases hmem with ⟨_, _, _, rfl⟩
-      rfl
+    try split_ifs at hmem
+    try split at hmem
+  all_goals
+    simp only [interp_norm] at hmem
+    supp_cases hmem
+    rfl
 
 private theorem lsag_idealRO_eq_bankReplay_aux
     (ctx : WordLSAGForkContext F) {m ringMax Q_adv : ℕ} (beta : ZMod (F.order ctx.desc))

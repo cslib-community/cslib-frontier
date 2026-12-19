@@ -7,7 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Computational.LinkableRingSig.Unforgeability.ForkExtractor
+public import CslibFrontier.Crypto.Computational.LinkableRingSig.Unforgeability.ForkBanks
 import Mathlib.Data.List.GetD
 
 /-!

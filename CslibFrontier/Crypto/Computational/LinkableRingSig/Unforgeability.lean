@@ -17,36 +17,38 @@ import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.StatisticalDistance.Product
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Word-level LSAG unforgeability and linkability in the random-oracle model
 
 This module formalizes an **unregistered intermediate step** toward Liu, Wei, and Wong (*Linkable
 Spontaneous Anonymous Group Signature for Ad Hoc Groups*, ACISP 2004, tracked in `#5293`, `#640`),
-re-exporting the word-level ROM definitions, ideal-signing simulation, and native two-pass forking
-extractor from:
+re-exporting the word-level ROM definitions, adaptive ideal-signing closeness, standalone PPT
+ideal sampler, and length bounds from:
 
 * `CslibFrontier.Crypto.Computational.LinkableRingSig.Unforgeability.Defs`: shared ROM handlers,
   ideal signing, and EUF-CMA / witnessed `t`-linkability security games.
-* `CslibFrontier.Crypto.Computational.LinkableRingSig.Unforgeability.IdealSignCache`,
-  `IdealSignSim`, and `IdealSign`: functional RO caches, single-signature collision bounds,
-  adaptive ideal-signing closeness (`closeTo_lsagGenericGame_ideal`), and game-equivalence
-  adapters.
-* `CslibFrontier.Crypto.Computational.LinkableRingSig.Unforgeability.ForkMachine`,
-  `ForkVerify`, and `ForkExtractor`: deterministic fork-replay machine, verification/walk/target
-  pipeline, strict-PPT extractor (`lsagGenericDLAdversary`), standalone PPT ideal sampler
-  (`lsagSampleIdealSign`), and public-input length bounds.
+* `CslibFrontier.Crypto.Computational.LinkableRingSig.Unforgeability.IdealSign`: adaptive
+  ideal-signing closeness (`closeTo_bind_lsagRestrictedWordROHandler_ideal`) and key-generation
+  closeness (`closeTo_lsagKeysGen_ideal`), backed by private proof modules `IdealSignCache`,
+  `IdealSignSim`, and `IdealGame`.
+* `CslibFrontier.Crypto.Computational.LinkableRingSig.Unforgeability.ForkExtractor`: standalone
+  strict-PPT ideal signing sampler (`lsagSampleIdealSign`) and public request/input length
+  bounds, backed by private proof modules `ForkMachine`, `ForkVerify`, and `ForkBanks`.
 * `CslibFrontier.Crypto.Computational.LinkableRingSig.Unforgeability.ForkWalk`, `ForkProg`,
   `ForkExtract`, and `ForkReplay` (proof-side): verification-walk invariants, typed forking
   program (`lsagTypedForkProg`), `runWithAnswers` correspondence, two-equation discrete-logarithm
   extraction, and simulation-bank equivalence.
 
-This top-level module completes the unified game-to-fork reduction over `LSAGGameSpec` and
-proves both non-asymptotic bounds (`lsagEufCmaGame_succProb_le`,
-`lsagLinkabilityGame_succProb_le`) and asymptotic security under `DiscreteLog`
-(`DiscreteLog.lsagFixedBaseHonestRingEufCmaSecure`,
+This top-level module defines the strict-PPT two-pass discrete-logarithm extractor
+(`lsagGenericDLAdversary`, `isPPTOn_lsagGenericDLAdversary`), completes the unified game-to-fork
+reduction over `LSAGGameSpec`, and proves both non-asymptotic bounds
+(`lsagEufCmaGame_succProb_le`, `lsagLinkabilityGame_succProb_le`) and asymptotic security under
+`DiscreteLog` (`DiscreteLog.lsagFixedBaseHonestRingEufCmaSecure`,
 `DiscreteLog.lsagFixedBaseWitnessedLinkableSecure`).
 -/
 
@@ -54,11 +56,107 @@ public section
 
 namespace Cslib.Crypto
 
-open scoped NNReal ENNReal
+open scoped NNReal ENNReal DecodablePrimeOrderGroupFamily
 open Cslib.Encoding Cslib.Probability
-open _root_.Turing.MultiTapeTM (ComputableInPolyTime Decoder encUnary ofBits)
+open _root_.Turing.MultiTapeTM (ComputableInPolyTime Decoder encNat encUnary ofBits)
+
+/-- Pre-sampled key/index/coin-tape record drawn in the first stage of `lsagGenericDLAdversary`. -/
+@[ext]
+private structure LSAGSampledKeys where
+  /-- Guessed honest-key embedding position `iTarget`. -/
+  iTarget : ℕ
+  /-- Tag-base exponent `β`. -/
+  beta : ℕ
+  /-- Sampled honest key exponents. -/
+  sks : List ℕ
+  /-- Saved random coin tape for the adversary machine. -/
+  tape : List Bool
+  deriving DecidableEq
+
+/-- Framed word encoding of `LSAGSampledKeys`. -/
+private enc_structure encLSAGSampledKeys : LSAGSampledKeys where
+  iTarget : encUnary, beta : encNat, sks : (encList encNat), tape : encBits
+
+/-- Pre-sampled simulation banks, answer tapes, and fork-index guesses drawn in the second stage
+of `lsagGenericDLAdversary`. -/
+@[ext]
+private structure LSAGSampledBanks where
+  /-- Pre-sampled `Sign` simulation banks. -/
+  simBanks : List WordLSAGSignBank
+  /-- First-pass external `Hash` answer tape. -/
+  answers : List (List Bool)
+  /-- Second-pass replacement external `Hash` answer tape. -/
+  answers' : List (List Bool)
+  /-- Guessed ring step `k*`. -/
+  kStarGuess : ℕ
+  /-- Guessed query index `pos((k* + 1) % L)`. -/
+  qNextGuess : ℕ
+  deriving DecidableEq
+
+/-- Framed word encoding of `LSAGSampledBanks`. -/
+private enc_structure encLSAGSampledBanks : LSAGSampledBanks where
+  simBanks : (encList encWordLSAGSignBank), answers : (encList encBits),
+  answers' : (encList encBits), kStarGuess : encUnary, qNextGuess : encUnary
 
 namespace DecodablePrimeOrderGroupFamily
+
+/-- Sample target index, tag-base exponent, honest key exponents, and adversary coin tape. -/
+private noncomputable def lsagSampleKeys (F : DecodablePrimeOrderGroupFamily)
+    (ringSize coinBudget : ℕ → ℕ) (n : ℕ) (d : F.Desc) : ProbComp LSAGSampledKeys := do
+  let iTarget ← ProbComp.sampleDyadicIndex (ringSize n)
+  let beta ← F.sampleExp n d
+  let sks ← OracleComp.replicate (ringSize n) (F.sampleExp n d)
+  (fun tape => (⟨iTarget, beta, sks, tape⟩ : LSAGSampledKeys)) <$>
+    BitString.sampleList (coinBudget n)
+
+/-- Sample simulation banks, two external `Hash` answer tapes, and fork-index guesses. -/
+private noncomputable def lsagSampleBanks (F : DecodablePrimeOrderGroupFamily)
+    (chalBits Q_adv ringMax maxVerify Q_fork : ℕ → ℕ)
+    (n : ℕ) (d : F.Desc) : ProbComp LSAGSampledBanks := do
+  let simBanks ← OracleComp.replicate (Q_adv n)
+    (F.lsagSampleBank n d (chalBits n) (ringMax n))
+  let answers ← OracleComp.replicate (Q_fork n) (BitString.sampleList (chalBits n))
+  let answers' ← OracleComp.replicate (Q_fork n) (BitString.sampleList (chalBits n))
+  let kStarGuess ← ProbComp.sampleDyadicIndex (maxVerify n)
+  (fun qNextGuess => (⟨simBanks, answers, answers', kStarGuess, qNextGuess⟩ : LSAGSampledBanks)) <$>
+    ProbComp.sampleDyadicIndex (Q_fork n)
+
+/-- Generic two-pass forking discrete-logarithm extractor targeting EUF-CMA (`isLink = false`) or
+`t`-linkability (`isLink = true`) adversaries over explicit step and query budgets. -/
+noncomputable def lsagGenericDLAdversary (F : DecodablePrimeOrderGroupFamily)
+    (isLink : Bool) (ringSize chalBits Q_adv ringMax maxVerify Q_fork coinBudget : ℕ → ℕ)
+    {k : ℕ} {Control : Type}
+    (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c dm pubC pubD : ℕ)
+    (n : ℕ) (du : F.Desc × List Bool) : ProbComp (List Bool) := do
+  let keys ← F.lsagSampleKeys ringSize coinBudget n du.1
+  let banks ← F.lsagSampleBanks chalBits Q_adv ringMax maxVerify Q_fork n du.1
+  F.lsagTwoForkPasses isLink machine c dm pubC pubD
+    (F.lsagBuildForkContext n du.1 (chalBits n) du.2
+      keys.beta keys.iTarget (maxVerify n) banks.kStarGuess banks.qNextGuess keys.sks)
+    keys.tape banks.simBanks banks.answers banks.answers'
+
+/-- `lsagGenericDLAdversary` is uniform strict PPT (`IsPPTOn`) on `F.encDiscreteLogInput`
+whenever all ring, challenge, query, verification, and coin-budget schedules are polynomial-time
+computable. -/
+theorem isPPTOn_lsagGenericDLAdversary (F : DecodablePrimeOrderGroupFamily)
+    (isLink : Bool) {ringSize chalBits Q_adv ringMax maxVerify Q_fork coinBudget : ℕ → ℕ}
+    (hring : ComputableInPolyTime ringSize encUnary encUnary)
+    (hchal : ComputableInPolyTime chalBits encUnary encUnary)
+    (hQadv : ComputableInPolyTime Q_adv encUnary encUnary)
+    (hrmax : ComputableInPolyTime ringMax encUnary encUnary)
+    (hmver : ComputableInPolyTime maxVerify encUnary encUnary)
+    (hQfork : ComputableInPolyTime Q_fork encUnary encUnary)
+    (hcoins : ComputableInPolyTime coinBudget encUnary encUnary)
+    {k : ℕ} {Control : Type} [Finite Control]
+    (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c dm pubC pubD : ℕ) :
+    IsPPTOn F.toPrimeOrderGroupFamily.encDiscreteLogInput encBits
+      (fun x => F.lsagGenericDLAdversary isLink ringSize chalBits Q_adv ringMax maxVerify
+        Q_fork coinBudget machine c dm pubC pubD x.1 x.2) := by
+  have _ := F.isPPTOn_lsagSampleBank
+  have _ := F.isPPTOn_lsagGenericForkPass isLink machine c dm pubC pubD
+  have _ := @Cslib.Probability.isPPTOn_sampleDyadicIndex
+  realize_ppt [lsagGenericDLAdversary, lsagSampleKeys, lsagSampleBanks, lsagTwoForkPasses,
+    lsagBuildForkContext]
 
 variable (F : DecodablePrimeOrderGroupFamily)
 
@@ -181,8 +279,7 @@ private noncomputable def lsagLinkabilitySpec : F.LSAGGameSpec where
   acceptBool := fun d pkList out st ok => F.lsagLinkabilityAcceptOk d pkList out st ok
   acceptFunc := fun d pkList out st ver =>
     F.lsagLinkabilityAcceptFunc d pkList out st (ver.all id)
-  haccFunc := fun d pkList out st ver =>
-    F.lsagLinkabilityAcceptOk_eq_func d pkList out st (ver.all id)
+  haccFunc := fun _ _ _ _ _ => rfl
   haccEq := fun _ _ _ _ _ => rfl
   hverEq := fun _ _ _ _ _ => rfl
   hselAcc := fun ctx out st hfmt hacc => by
@@ -991,9 +1088,8 @@ private theorem lsag_realGame_succProb_arith
           ((pDL : ℝ) + ((1 + ringSizeN + Q_adv * ringMax : ℕ) : ℝ) / 2 ^ n))) := by
   have hKmul := mul_le_mul_of_nonneg_left htr
     (by positivity : (0 : ℝ) ≤ (dyadicSize Q_adv * dyadicSize Q_fork : ℕ))
-  rw [ENNReal.toReal_div, ENNReal.coe_toReal, ENNReal.toReal_natCast, ENNReal.toReal_mul,
-    ENNReal.toReal_natCast, ENNReal.toReal_add ENNReal.coe_ne_top ENNReal.coe_ne_top,
-    ENNReal.coe_toReal, ENNReal.coe_toReal, ENNReal.toReal_zero, add_zero, Nat.cast_mul,
+  ennreal_to_real at hKmul
+  rw [add_zero, Nat.cast_mul,
     mul_div_cancel₀ _ (mul_ne_zero
       (Nat.cast_ne_zero.mpr (Probability.dyadicSize_pos Q_adv).ne')
       (Nat.cast_ne_zero.mpr (Probability.dyadicSize_pos Q_fork).ne')),

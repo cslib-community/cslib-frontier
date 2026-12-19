@@ -7,36 +7,28 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Computational.LinkableRingSig.Unforgeability.ForkVerify
-import CslibFrontier.Computability.Interactive.Security.Repeat
+public import CslibFrontier.Crypto.Computational.LinkableRingSig.Unforgeability.Defs
+import CslibFrontier.Crypto.Computational.LinkableRingSig.Unforgeability.ForkBanks
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
-import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
-# Native Two-Pass Forking Extractor and PPT Ideal Sampler for Word-Level LSAG
+# Standalone PPT Ideal Signing Sampler and Length Bounds for Word-Level LSAG
 
-This module assembles the pre-sampled simulation-bank samplers (`lsagSampleBank`,
-`lsagIdealSignBankPMF`), fork-context builder (`lsagBuildForkContext`), strict-PPT two-pass
-discrete-logarithm extractor (`lsagGenericDLAdversary`), standalone PPT ideal signing sampler
-(`lsagSampleIdealSign`), and common public-input and verification length bounds on top of
-`ForkMachine` and `ForkVerify`.
+This module defines the standalone strict-PPT ideal signing sampler (`lsagSampleIdealSign`) and
+its framed parameter/input records (`LSAGSampleIdealSignParams`, `LSAGSampleIdealSignIn`), proves
+its strict-PPT realization, ideal-signing closeness, and output length bounds, and establishes the
+public request-ring and public-input length bounds re-exported by `Unforgeability`.
 
 ## Main definitions
 
-* `Cslib.Crypto.LSAGSampledKeys`, `LSAGSampledBanks`: staged sampling records for
-  `lsagGenericDLAdversary`.
-* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.lsagGenericDLAdversary`: unified two-pass forking
-  discrete-logarithm extractor targeting both EUF-CMA (`isLink = false`) and `t`-linkability
-  (`isLink = true`).
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.lsagSampleIdealSign`,
   `LSAGSampleIdealSignParams`, `LSAGSampleIdealSignIn`: strict-PPT ideal signing sampler and its
   framed encodings.
 
 ## Main results
 
-* `isPPTOn_lsagGenericDLAdversary`: uniform strict-PPT certificate for `lsagGenericDLAdversary`.
 * `isPPTOn_lsagSampleIdealSign`, `closeTo_lsagSampleIdealSign_ideal`,
   `length_lsagSampleIdealSign_table_le`, `length_lsagSampleIdealSign_sig_le`: strict-PPT
   realization, ideal closeness, and table/signature length bounds for `lsagSampleIdealSign`.
@@ -51,240 +43,13 @@ namespace Cslib.Crypto
 open Probability Turing.MultiTapeTM OracleComp
 open scoped ENNReal NNReal Cslib.Probability.PMF DecodablePrimeOrderGroupFamily
 
-/-! ### Staged sampling records for the two-pass extractor -/
-
-/-- Pre-sampled key/index/coin-tape record drawn in the first stage of `lsagGenericDLAdversary`. -/
-@[ext]
-structure LSAGSampledKeys where
-  /-- Guessed honest-key embedding position `iTarget`. -/
-  iTarget : ℕ
-  /-- Tag-base exponent `β`. -/
-  beta : ℕ
-  /-- Sampled honest key exponents. -/
-  sks : List ℕ
-  /-- Saved random coin tape for the adversary machine. -/
-  tape : List Bool
-  deriving DecidableEq
-
-/-- Framed word encoding of `LSAGSampledKeys`. -/
-private enc_structure encLSAGSampledKeys : LSAGSampledKeys where
-  iTarget : encUnary, beta : encNat, sks : (encList encNat), tape : encBits
-
-/-- Pre-sampled simulation banks, answer tapes, and fork-index guesses drawn in the second stage
-of `lsagGenericDLAdversary`. -/
-@[ext]
-structure LSAGSampledBanks where
-  /-- Pre-sampled `Sign` simulation banks. -/
-  simBanks : List WordLSAGSignBank
-  /-- First-pass external `Hash` answer tape. -/
-  answers : List (List Bool)
-  /-- Second-pass replacement external `Hash` answer tape. -/
-  answers' : List (List Bool)
-  /-- Guessed ring step `k*`. -/
-  kStarGuess : ℕ
-  /-- Guessed query index `pos((k* + 1) % L)`. -/
-  qNextGuess : ℕ
-  deriving DecidableEq
-
-/-- Framed word encoding of `LSAGSampledBanks`. -/
-private enc_structure encLSAGSampledBanks : LSAGSampledBanks where
-  simBanks : (encList encWordLSAGSignBank), answers : (encList encBits),
-  answers' : (encList encBits), kStarGuess : encUnary, qNextGuess : encUnary
-
 namespace DecodablePrimeOrderGroupFamily
-
-/-! ### Simulation bank samplers, context builder, and generic DL adversary -/
-
-/-- Sample one `WordLSAGSignBank` with `ringMax` scalar words and `ringMax` `m`-bit words. -/
-@[expose] noncomputable def lsagSampleBank {F : DecodablePrimeOrderGroupFamily}
-    (n : ℕ) (d : F.Desc) (m ringMax : ℕ) : ProbComp WordLSAGSignBank := do
-  let sWords ← OracleComp.replicate ringMax
-    ((fun x => (x % F.order d).bits) <$> F.sampleExp n d)
-  (fun cWords => (⟨sWords, cWords⟩ : WordLSAGSignBank)) <$>
-    OracleComp.replicate ringMax (BitString.sampleList m)
-
-/-- Ideal distribution matching `lsagSampleBank`, using uniform `ZMod (F.order d)` scalars. -/
-@[expose] noncomputable def lsagIdealSignBankPMF (F : DecodablePrimeOrderGroupFamily)
-    (d : F.Desc) (m ringMax : ℕ) : PMF WordLSAGSignBank := do
-  let sVec ← PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) ringMax
-  let cVec ← PMF.iid (PMF.uniformOfFintype (BitString m)) ringMax
-  return ⟨List.ofFn fun i => (sVec i).val.bits, List.ofFn fun i => List.ofFn (cVec i)⟩
-
-private theorem eval_replicate_sampleExp_words (F : DecodablePrimeOrderGroupFamily)
-    (n : ℕ) (d : F.Desc) (k : ℕ) :
-    ProbComp.eval (OracleComp.replicate k ((fun x => (x % F.order d).bits) <$> F.sampleExp n d)) =
-      PMF.map (fun v : Fin k → ZMod (F.order d) => List.ofFn fun i => (v i).val.bits)
-        (PMF.iid ((F.sampleExp n d).eval.map (Nat.cast : ℕ → ZMod (F.order d))) k) := by
-  rw [ProbComp.eval_replicate_iid, ProbComp.eval_map, PMF.iid_map, PMF.iid_map,
-    PMF.map_comp, PMF.map_comp]
-  congr 1 with v
-  simp [ZMod.val_natCast]
-
-/-- `lsagSampleBank` is within `ringMax / 2 ^ n` statistical distance of `lsagIdealSignBankPMF`. -/
-theorem closeTo_lsagSampleBank_ideal (F : DecodablePrimeOrderGroupFamily)
-    (n : ℕ) (d : F.Desc) (m ringMax : ℕ) :
-    CloseTo (F.lsagSampleBank n d m ringMax).eval (F.lsagIdealSignBankPMF d m ringMax)
-      (((ringMax : ℕ) : ℝ≥0) * (1 / 2 ^ n : ℝ≥0) : ℝ≥0) := by
-  have hsiid := ((F.closeTo_uniform_sampleExp n d).symm.iid ringMax).bind_left
-    fun sVec : Fin ringMax → ZMod (F.order d) =>
-      (PMF.iid (PMF.uniformOfFintype (BitString m)) ringMax).bind fun cVec =>
-        PMF.pure (⟨List.ofFn fun i => (sVec i).val.bits,
-          List.ofFn fun i => List.ofFn (cVec i)⟩ : WordLSAGSignBank)
-  rw [ENNReal.coe_mul, ENNReal.coe_natCast]
-  simpa only [lsagSampleBank, lsagIdealSignBankPMF, ProbComp.eval_bind,
-    eval_replicate_sampleExp_words, ProbComp.eval_map, ProbComp.eval_replicate_sampleList,
-    pmf_norm, PMF.iid_uniformOfFintype, ← PMF.bind_pure_comp,
-    List.map_ofFn, Function.comp_def] using hsiid
-
-private theorem lsagIdealSignBank_unenc_eq_lsagSignIdeal (F : DecodablePrimeOrderGroupFamily)
-    (d : F.Desc) (m ringMax : ℕ) (hWord keyImage : List Bool) (ring : List (List Bool))
-    (msg : List Bool) (table : List WordLSAGForkEntry)
-    (hpos : 0 < ring.length) (hle : ring.length ≤ ringMax) :
-    (F.lsagIdealSignBankPMF d m ringMax).map (fun bank =>
-      let entries := F.lsagIdealEntries d hWord keyImage ring msg bank.sWords bank.cWords
-      (⟨keyImage, bank.cWords.getD 0 [], bank.sWords.take ring.length⟩,
-        lsagInsertForkTable entries table |>.map fun e => (e.point, e.ans))) =
-    F.lsagSignIdeal d m hWord keyImage ring msg (table.map fun e => (e.point, e.ans)) := by
-  unfold lsagIdealSignBankPMF lsagSignIdeal lsagSignIdealWithCoins
-  simp only [pmf_norm]
-  rw [← Probability.PMF.iid_map_castLE (PMF.uniformOfFintype (ZMod (F.order d))) hle, PMF.bind_map]
-  refine congrArg (PMF.bind _) (funext fun sVec => ?_)
-  dsimp only [Function.comp_def]
-  rw [← Probability.PMF.iid_map_castLE (PMF.uniformOfFintype (BitString m)) hle, PMF.bind_map]
-  refine congrArg (PMF.bind _) (funext fun cVec => ?_)
-  have hsTake : (List.ofFn fun i : Fin ringMax => (sVec i).val.bits).take ring.length =
-      List.ofFn fun i : Fin ring.length => (sVec (Fin.castLE hle i)).val.bits :=
-    List.ext_getElem (by simp [hle]) fun i hi1 _ => by simp
-  have hc0 : (List.ofFn fun i : Fin ringMax => List.ofFn (cVec i)).getD 0 [] =
-      (List.ofFn fun i : Fin ring.length => List.ofFn (cVec (Fin.castLE hle i))).getD 0 [] := by
-    simp [List.getD_eq_getElem?_getD, hpos, hpos.trans_le hle]
-  have hent : F.lsagIdealEntries d hWord keyImage ring msg
-      (List.ofFn fun i : Fin ringMax => (sVec i).val.bits)
-      (List.ofFn fun i : Fin ringMax => List.ofFn (cVec i)) =
-      F.lsagIdealEntries d hWord keyImage ring msg
-      (List.ofFn fun i : Fin ring.length => (sVec (Fin.castLE hle i)).val.bits)
-      (List.ofFn fun i : Fin ring.length => List.ofFn (cVec (Fin.castLE hle i))) := by
-    refine List.map_congr_left fun t ht => ?_
-    have ht' : t < ring.length := List.mem_range.mp ht
-    have hm : (t + 1) % ring.length < ring.length := Nat.mod_lt _ hpos
-    simp [List.getD_eq_getElem?_getD, ht', hm, ht'.trans_le hle, hm.trans_le hle]
-  have hsLen : (List.ofFn fun i : Fin ring.length =>
-      (sVec (Fin.castLE hle i)).val.bits).take ring.length =
-      List.ofFn fun i : Fin ring.length => (sVec (Fin.castLE hle i)).val.bits := by simp
-  dsimp only [Function.comp_def]
-  rw [lsagInsertForkTable_eraseTags, hsTake, hsLen, hc0, hent]
-
-/-- Ideal bank sampling followed by encoded-signature and tag-erased fork-table insertion
-reproduces `lsagSignIdeal`. -/
-theorem lsagIdealSignBank_eq_lsagSignIdeal (F : DecodablePrimeOrderGroupFamily)
-    (d : F.Desc) (m ringMax : ℕ) (hWord keyImage : List Bool) (ring : List (List Bool))
-    (msg : List Bool) (table : List WordLSAGForkEntry)
-    (hpos : 0 < ring.length) (hle : ring.length ≤ ringMax) :
-    (F.lsagIdealSignBankPMF d m ringMax).map (fun bank =>
-      let entries := F.lsagIdealEntries d hWord keyImage ring msg bank.sWords bank.cWords
-      (encWordLSAGSig ⟨keyImage, bank.cWords.getD 0 [], bank.sWords.take ring.length⟩,
-        lsagInsertForkTable entries table |>.map fun e => (e.point, e.ans))) =
-    (F.lsagSignIdeal d m hWord keyImage ring msg (table.map fun e => (e.point, e.ans))).map
-      (fun r => (encWordLSAGSig r.1, r.2)) := by
-  have h := F.lsagIdealSignBank_unenc_eq_lsagSignIdeal d m ringMax hWord keyImage ring msg
-    table hpos hle
-  simpa only [PMF.map_comp, Function.comp_def] using
-    congrArg (PMF.map fun r : WordLSAGSig × List (List Bool × List Bool) =>
-      (encWordLSAGSig r.1, r.2)) h
-
-private theorem isPPTOn_lsagSampleBank {F : DecodablePrimeOrderGroupFamily} :
-    IsPPTOn (encProd encUnary (encProd F.encDesc (encProd encUnary encUnary)))
-      encWordLSAGSignBank (fun (n, d, m, ringMax) => F.lsagSampleBank n d m ringMax) := by
-  realize_ppt [lsagSampleBank]
-
-/-- Build a `WordLSAGForkContext` embedding the discrete-log challenge `uWord` at `iTarget`. -/
-@[expose] def lsagBuildForkContext (F : DecodablePrimeOrderGroupFamily)
-    (n : ℕ) (d : F.Desc) (m : ℕ) (uWord : List Bool)
-    (beta iTarget maxVer kStarGuess qNextGuess : ℕ) (sks : List ℕ) :
-    WordLSAGForkContext F :=
-  let pkList₀ := sks.map fun s => F.smul (d, s, F.encode d (F.generator d))
-  let pkList := if iTarget < sks.length then
-      pkList₀.take iTarget ++ uWord :: pkList₀.drop (iTarget + 1)
-    else pkList₀
-  ⟨n, d, m, F.smul (d, beta, F.encode d (F.generator d)), pkList,
-    beta, maxVer, kStarGuess, qNextGuess⟩
-
-/-- Sample target index, tag-base exponent, honest key exponents, and adversary coin tape. -/
-@[expose] noncomputable def lsagSampleKeys (F : DecodablePrimeOrderGroupFamily)
-    (ringSize coinBudget : ℕ → ℕ) (n : ℕ) (d : F.Desc) : ProbComp LSAGSampledKeys := do
-  let iTarget ← ProbComp.sampleDyadicIndex (ringSize n)
-  let beta ← F.sampleExp n d
-  let sks ← OracleComp.replicate (ringSize n) (F.sampleExp n d)
-  (fun tape => (⟨iTarget, beta, sks, tape⟩ : LSAGSampledKeys)) <$>
-    BitString.sampleList (coinBudget n)
-
-/-- Sample simulation banks, two external `Hash` answer tapes, and fork-index guesses. -/
-@[expose] noncomputable def lsagSampleBanks (F : DecodablePrimeOrderGroupFamily)
-    (chalBits Q_adv ringMax maxVerify Q_fork : ℕ → ℕ)
-    (n : ℕ) (d : F.Desc) : ProbComp LSAGSampledBanks := do
-  let simBanks ← OracleComp.replicate (Q_adv n)
-    (F.lsagSampleBank n d (chalBits n) (ringMax n))
-  let answers ← OracleComp.replicate (Q_fork n) (BitString.sampleList (chalBits n))
-  let answers' ← OracleComp.replicate (Q_fork n) (BitString.sampleList (chalBits n))
-  let kStarGuess ← ProbComp.sampleDyadicIndex (maxVerify n)
-  (fun qNextGuess => (⟨simBanks, answers, answers', kStarGuess, qNextGuess⟩ : LSAGSampledBanks)) <$>
-    ProbComp.sampleDyadicIndex (Q_fork n)
-
-/-- Run two correlated native forking passes sharing `(ctx, tape, simBanks)` and splicing `answers'`
-at `pass1.forkCode - 1`, returning the extracted discrete-log witness word. -/
-@[expose] noncomputable def lsagTwoForkPasses (F : DecodablePrimeOrderGroupFamily)
-    (isLink : Bool) {k : ℕ} {Control : Type}
-    (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c dm pubC pubD : ℕ)
-    (ctx : WordLSAGForkContext F) (tape : List Bool)
-    (simBanks : List WordLSAGSignBank) (answers answers' : List (List Bool)) :
-    ProbComp (List Bool) := do
-  let pass1 ← F.lsagGenericForkPass isLink machine c dm pubC pubD ⟨ctx, tape, ⟨simBanks, answers⟩⟩
-  let answers2 := answers.take (pass1.forkCode - 1) ++ answers'.drop (pass1.forkCode - 1)
-  (fun pass2 => F.lsagForkOutput ctx.desc pass1 pass2) <$>
-    F.lsagGenericForkPass isLink machine c dm pubC pubD ⟨ctx, tape, ⟨simBanks, answers2⟩⟩
-
-/-- Generic two-pass forking discrete-logarithm extractor targeting EUF-CMA (`isLink = false`) or
-`t`-linkability (`isLink = true`) adversaries over explicit step and query budgets. -/
-@[expose] noncomputable def lsagGenericDLAdversary (F : DecodablePrimeOrderGroupFamily)
-    (isLink : Bool) (ringSize chalBits Q_adv ringMax maxVerify Q_fork coinBudget : ℕ → ℕ)
-    {k : ℕ} {Control : Type}
-    (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c dm pubC pubD : ℕ)
-    (n : ℕ) (du : F.Desc × List Bool) : ProbComp (List Bool) := do
-  let keys ← F.lsagSampleKeys ringSize coinBudget n du.1
-  let banks ← F.lsagSampleBanks chalBits Q_adv ringMax maxVerify Q_fork n du.1
-  F.lsagTwoForkPasses isLink machine c dm pubC pubD
-    (F.lsagBuildForkContext n du.1 (chalBits n) du.2
-      keys.beta keys.iTarget (maxVerify n) banks.kStarGuess banks.qNextGuess keys.sks)
-    keys.tape banks.simBanks banks.answers banks.answers'
-
-/-- `lsagGenericDLAdversary` is uniform strict PPT (`IsPPTOn`) on `F.encDiscreteLogInput`
-whenever all ring, challenge, query, verification, and coin-budget schedules are polynomial-time
-computable. -/
-theorem isPPTOn_lsagGenericDLAdversary (F : DecodablePrimeOrderGroupFamily)
-    (isLink : Bool) {ringSize chalBits Q_adv ringMax maxVerify Q_fork coinBudget : ℕ → ℕ}
-    (hring : ComputableInPolyTime ringSize encUnary encUnary)
-    (hchal : ComputableInPolyTime chalBits encUnary encUnary)
-    (hQadv : ComputableInPolyTime Q_adv encUnary encUnary)
-    (hrmax : ComputableInPolyTime ringMax encUnary encUnary)
-    (hmver : ComputableInPolyTime maxVerify encUnary encUnary)
-    (hQfork : ComputableInPolyTime Q_fork encUnary encUnary)
-    (hcoins : ComputableInPolyTime coinBudget encUnary encUnary)
-    {k : ℕ} {Control : Type} [Finite Control]
-    (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c dm pubC pubD : ℕ) :
-    IsPPTOn F.toPrimeOrderGroupFamily.encDiscreteLogInput encBits
-      (fun x => F.lsagGenericDLAdversary isLink ringSize chalBits Q_adv ringMax maxVerify
-        Q_fork coinBudget machine c dm pubC pubD x.1 x.2) := by
-  have _ := F.isPPTOn_lsagSampleBank
-  have _ := F.isPPTOn_lsagGenericForkPass isLink machine c dm pubC pubD
-  have _ := @Cslib.Probability.isPPTOn_sampleDyadicIndex
-  realize_ppt [lsagGenericDLAdversary, lsagSampleKeys, lsagSampleBanks, lsagTwoForkPasses,
-    lsagBuildForkContext]
 
 /-! ### Standalone strict-PPT ideal signing sampler (`lsagSampleIdealSign`) -/
 
 /-- Sampled ideal LSAG signing using `lsagSampleBank` and `lsagSignIdealWithCoins` in `ProbComp`,
 returning a simulated word signature and updated random-oracle table. -/
-@[expose] noncomputable def lsagSampleIdealSign (F : DecodablePrimeOrderGroupFamily)
+noncomputable def lsagSampleIdealSign (F : DecodablePrimeOrderGroupFamily)
     (n : ℕ) (d : F.Desc) (m : ℕ) (hWord keyImage : List Bool) (ring : List (List Bool))
     (msg : List Bool) (table : List (List Bool × List Bool)) :
     ProbComp (WordLSAGSig × List (List Bool × List Bool)) := do
@@ -406,7 +171,7 @@ private theorem lsagInsertFreshTable_len_le (entries table : List (List Bool × 
     refine (ih _).trans ?_
     split
     · omega
-    · simp [encList_cons, length_delimit]; omega
+    · enc_len
 
 private theorem lsagSampleIdealSign_nat_bound {ce de cb db w bl el : ℕ}
     (hw : 1 ≤ w) (hbl : bl ≤ cb * (12 * w) ^ db)
@@ -519,7 +284,7 @@ theorem length_lsagSampleIdealSign_sig_le (F : DecodablePrimeOrderGroupFamily) :
   simpa only [mul_pow, ← mul_assoc] using
     h2.trans (h1.trans (Nat.mul_le_mul_left cs (Nat.pow_le_pow_left h3 ds)))
 
-/-! ### Request, verification, argmax, and public-input length bounds -/
+/-! ### Request and public-input length bounds -/
 
 /-- Polynomial upper bound on the decoded signing-request ring length as a function of the query
 word length. -/
@@ -538,86 +303,6 @@ theorem length_decoderWordLSAGSignReq_ring_le :
       ((decoderWordLSAGSignReq.decode w).ring,
         (decoderWordLSAGSignReq.decode w).msg, (decoderWordLSAGSignReq.decode w).signerIdx)
   exact h1.trans (h2.trans (by simpa only [encBits_apply] using hle w _ (by simp)))
-
-/-- Total verification ring length of a singleton forgery list is bounded by its encoding length. -/
-theorem lsagTotalVerifyLen_le_encForge (fg : WordLSAGForge) :
-    lsagTotalVerifyLen [fg] ≤ (encWordLSAGForge fg).length := by
-  have h1 : lsagTotalVerifyLen [fg] = fg.ring.length := by simp [lsagTotalVerifyLen]
-  have h2 := length_le_length_encList encBits fg.ring
-  have h3 : (encList encBits fg.ring).length ≤ (encWordLSAGForge fg).length := by
-    rw [encWordLSAGForge_apply]
-    exact length_le_encProd_left (encList encBits) (encProd encBits encWordLSAGSig)
-      (fg.ring, fg.msg, fg.sig)
-  exact h1 ▸ h2.trans h3
-
-/-- Total verification ring length of a linkability output is bounded by its encoding length. -/
-theorem lsagTotalVerifyLen_le_encLinkOut (out : WordLSAGLinkOut) :
-    lsagTotalVerifyLen out.sigs ≤ (encWordLSAGLinkOut out).length := by
-  have h1 : lsagTotalVerifyLen out.sigs ≤ (encList encWordLSAGForge out.sigs).length := by
-    rw [lsagTotalVerifyLen_eq_sum]
-    refine (List.sum_le_sum fun fg _ => ?_).trans
-      (sum_length_le_length_encList encWordLSAGForge out.sigs)
-    simpa [lsagTotalVerifyLen] using lsagTotalVerifyLen_le_encForge fg
-  have h2 : (encList encWordLSAGForge out.sigs).length ≤ (encWordLSAGLinkOut out).length := by
-    rw [encWordLSAGLinkOut_apply]
-    exact length_le_encProd_right (encList (encProd encBits encBits)) (encList encWordLSAGForge)
-      (out.corruptKeys, out.sigs)
-  exact h1.trans h2
-
-/-- `lsagArgmaxTag tags` is strictly less than `tags.length` whenever `tags` is nonempty. -/
-theorem lsagArgmaxTag_lt {tags : List ℕ} (ht : 0 < tags.length) :
-    lsagArgmaxTag tags < tags.length := by
-  have hfold : ∀ (xs : List ℕ) (best : ℕ × ℕ),
-      (∀ x ∈ xs, x < tags.length) → best.1 < tags.length →
-      (xs.foldl (fun (best : ℕ × ℕ) (t : ℕ) =>
-        let v := tags.getD t 0
-        if best.2 < v then (t, v) else best) best).1 < tags.length := by
-    intro xs
-    induction xs with
-    | nil => intro best _ hbest; exact hbest
-    | cons x rest ih =>
-      intro best hxs hbest
-      refine ih _ (fun y hy => hxs y (List.mem_cons_of_mem _ hy)) ?_
-      dsimp only
-      split_ifs
-      · exact hxs x (List.mem_cons_self ..)
-      · exact hbest
-  exact hfold (List.range tags.length) (0, 0) (fun x hx => List.mem_range.mp hx) ht
-
-/-- Any real-setup public input `(n, d, hWord, kp.map Prod.fst)` obeys any length bound `pubBound`
-that holds uniformly over ideal group-element public inputs. -/
-theorem encWordLSAGPublicInput_real_length_le_of_ideal
-    (F : DecodablePrimeOrderGroupFamily) {n ringLen pubBound : ℕ} {d : F.Desc}
-    (hlenIdeal : ∀ (beta : ZMod (F.order d)) (sks : Fin ringLen → ZMod (F.order d)),
-      (encProd encUnary (encWordLSAGPublicInput F)
-        (n, ⟨d, F.encode d (beta • F.generator d),
-          List.ofFn fun i => F.encode d (sks i • F.generator d)⟩)).length ≤ pubBound)
-    {hWord : List Bool} (hh : hWord ∈ (ProbComp.eval (F.lsagTagBaseGen n d)).support)
-    {kp : List (List Bool × List Bool)}
-    (hkp : kp ∈ (ProbComp.eval (F.lsagKeysGen ringLen n d)).support) :
-    (encProd encUnary (encWordLSAGPublicInput F)
-      (n, ⟨d, hWord, kp.map Prod.fst⟩)).length ≤ pubBound := by
-  rw [lsagTagBaseGen, ProbComp.eval_bind, PMF.mem_support_bind_iff] at hh
-  obtain ⟨βRaw, _, hβeq⟩ := hh
-  rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hβeq
-  subst hβeq
-  rw [F.smul_encode]
-  have hmem := (ProbComp.mem_support_replicate_iff ringLen (F.schnorrSigKeyGen n d) kp).mp hkp
-  have hlen := hmem.1
-  have hex : ∀ i : Fin ringLen, ∃ α : ZMod (F.order d),
-      (kp[i.val]'(by omega)).1 = F.encode d (α • F.generator d) := fun i => by
-    have hi := hmem.2 (kp[i.val]'(by omega)) (List.getElem_mem (by omega))
-    rw [PrimeOrderGroupFamily.eval_schnorrSigKeyGen, PMF.mem_support_map_iff] at hi
-    obtain ⟨α, _, hα⟩ := hi
-    exact ⟨α, congrArg Prod.fst hα.symm⟩
-  choose sks hsks using hex
-  have hpkList : kp.map Prod.fst =
-      List.ofFn fun i : Fin ringLen => F.encode d (sks i • F.generator d) :=
-    List.ext_getElem (by simp [hlen]) fun i hi _ => by
-      have hi' : i < ringLen := by simpa [hlen] using hi
-      simpa [List.getElem_map, List.getElem_ofFn] using hsks ⟨i, hi'⟩
-  rw [hpkList]
-  exact hlenIdeal (βRaw : ZMod (F.order d)) sks
 
 private theorem exists_length_encWordLSAGPublicInput_ideal_le
     (F : DecodablePrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc)

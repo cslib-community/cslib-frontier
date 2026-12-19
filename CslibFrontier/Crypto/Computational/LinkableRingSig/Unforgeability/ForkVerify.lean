@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.LinkableRingSig.Unforgeability.ForkMachine
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
@@ -237,6 +238,14 @@ private enc_structure encLSAGVerStepPar (F : DecodablePrimeOrderGroupFamily) :
   desc : F.encDesc, chalBits : encUnary, tagBase : encBits,
   fg : encWordLSAGForge, answers : (encList encBits)
 
+@[local fun_prop]
+private theorem computableInPolyTime_getElem?_bits {α : Type} {enc : α ↪ List Bool}
+    {xs : α → List (List Bool)} {i : α → ℕ}
+    (hxs : ComputableInPolyTime xs enc (encList encBits))
+    (hi : ComputableInPolyTime i enc encUnary) :
+    ComputableInPolyTime (fun x => (xs x)[i x]?) enc (encOption encBits) :=
+  ComputableInPolyTime.getElem? hxs hi
+
 private theorem computableInPolyTime_lsagVerifyStepDet (F : DecodablePrimeOrderGroupFamily) :
     ComputableInPolyTime
       (fun ((p, acc), t) =>
@@ -382,12 +391,7 @@ private theorem polyBounded_lsagVerifySz {α : Type} (L : α → ℕ) (hL : Poly
     PolyBounded L fun x =>
       2 * (2 * L x * (2 * (L x + 2 * (C * (2 * L x + 3) ^ D + 5 * L x + 4)) + 1)) +
         curMul * L x + extra := by
-  have hB : PolyBounded L (fun x => C * (2 * L x + 3) ^ D) :=
-    (PolyBounded.const C).mul (((PolyBounded.const 2).mul hL |>.add (.const 3)).pow D)
-  exact ((((PolyBounded.const 2).mul (((PolyBounded.const 2).mul hL).mul (((PolyBounded.const 2).mul
-    (hL.add ((PolyBounded.const 2).mul
-      (hB.add (((PolyBounded.const 5).mul hL).add (.const 4)))))).add (.const 1)))).add
-    ((PolyBounded.const curMul).mul hL)).add (.const extra))
+  growth_poly
 
 @[local fun_prop]
 private theorem computableInPolyTime_lsagVerifyOneAcc (F : DecodablePrimeOrderGroupFamily) :
@@ -642,12 +646,8 @@ private theorem computableInPolyTime_lsagWalkFold_struct (F : DecodablePrimeOrde
   let L := fun x : LSAGWalkIn F => (encLSAGWalkIn F x).length
   have hL : PolyBounded L L := PolyBounded.self
   have hsz : PolyBounded L fun x =>
-      4 * (2 * L x) + 1 + 2 * (L x * (2 * L x + 1)) + 1 + L x * (2 * (2 * L x) + 1) + 4 :=
-    (((((PolyBounded.const 4).mul ((PolyBounded.const 2).mul hL)).add (.const 1)).add
-      (((PolyBounded.const 2).mul (hL.mul (((PolyBounded.const 2).mul hL).add (.const 1)))).add
-        (.const 1))).add
-      ((hL.mul (((PolyBounded.const 2).mul ((PolyBounded.const 2).mul hL)).add (.const 1))).add
-        (.const 4)))
+      4 * (2 * L x) + 1 + 2 * (L x * (2 * L x + 1)) + 1 + L x * (2 * (2 * L x) + 1) + 4 := by
+    growth_poly
   exact (ComputableInPolyTime.foldlWith_spec
     (encP := encLSAGWalkIn F) (encL := encList encUnary)
     (encB := encLSAGWalkAcc) (encA := encUnary)
@@ -709,7 +709,9 @@ private theorem computableInPolyTime_lsagArgmaxTag :
   let L := fun tags : List ℕ => (encList encUnary tags).length
   let sz := fun tags : List ℕ => 2 * L tags + 1 + L tags
   have hL : PolyBounded L L := PolyBounded.self
-  have hsz : PolyBounded L sz := (((PolyBounded.const 2).mul hL).add (.const 1)).add hL
+  have hsz : PolyBounded L sz := by
+    dsimp only [sz]
+    growth_poly
   exact (ComputableInPolyTime.foldlWith_spec
     (encP := encList encUnary) (encL := encList encUnary)
     (encB := encProd encUnary encUnary) (encA := encUnary)

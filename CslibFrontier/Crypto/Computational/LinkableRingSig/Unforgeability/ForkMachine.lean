@@ -290,7 +290,7 @@ private theorem lsagInsertForkTable_len_le (entries : List (List Bool × List Bo
     unfold lsagInsertForkEntry
     split_ifs
     · omega
-    · simp only [encList_cons, length_delimit, List.length_append]; omega
+    · enc_len
 
 @[local fun_prop]
 private theorem computableInPolyTime_lsagInsertForkEntry :
@@ -364,9 +364,8 @@ theorem computableInPolyTime_lsagIdealEntries_comp {F : DecodablePrimeOrderGroup
       enc (encList (encProd encBits encBits)) := by
   realize_ppt [lsagIdealEntries]
 
-/-- Compositional polynomial-time bridge for list indexing `xs[idx]?`. -/
-@[scoped fun_prop]
-theorem computableInPolyTime_getElem?_bits {α : Type} {enc : α ↪ List Bool}
+@[local fun_prop]
+private theorem computableInPolyTime_getElem?_bits {α : Type} {enc : α ↪ List Bool}
     {xs : α → List (List Bool)} {i : α → ℕ}
     (hxs : ComputableInPolyTime xs enc (encList encBits))
     (hi : ComputableInPolyTime i enc encUnary) :
