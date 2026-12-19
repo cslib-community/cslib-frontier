@@ -166,4 +166,25 @@ theorem BPTIME_ssubset_BPTIME_two_pow {T : ℕ → ℕ} (hT : TimeConstructible 
     BPTIME encBits T ⊂ BPTIME encBits fun n => 2 ^ T n :=
   (CountingSimulation.BPTIME_ssubset_DTIME_two_pow hT hTn).trans_subset DTIME_subset_BPTIME
 
+private example :
+    PromiseBPTIME encBits (fun n => (n + 1) ^ 0) ⊂
+      PromiseBPTIME encBits fun n => (n + 1) ^ 14 :=
+  PromiseBPTIME_succ_pow_ssubset_PromiseBPTIME_succ_pow_of_le (by omega)
+
+private example :
+    PromiseBPTIME encBits (fun n => n ^ 1) ⊂ PromiseBPTIME encBits fun n => n ^ 20 := by
+  simpa only [PromiseBPTIME_succ_pow_eq] using
+    PromiseBPTIME_succ_pow_ssubset_PromiseBPTIME_succ_pow_of_le (d := 1) (e := 20) (by omega)
+
+private example :
+    promiseLazyDiagonal 1 ∈ PromiseBPTIME encBits (fun n => (n + 1) ^ 20) ∧
+      (promiseLazyDiagonal 1).restrict {y | 10 ≤ y.length} ∉
+        PromiseBPTIME encBits fun n => (n + 1) ^ 1 :=
+  ⟨promiseLazyDiagonal_mem_PromiseBPTIME 1,
+    promiseLazyDiagonal_restrict_notMem_PromiseBPTIME 1 10⟩
+
+private example :
+    BPTIME encBits (fun n => n + 1 + 1) ⊂ BPTIME encBits fun n => 2 ^ (n + 1 + 1) :=
+  BPTIME_ssubset_BPTIME_two_pow timeConstructible_succ.succ fun n => by omega
+
 end Cslib.Complexity
