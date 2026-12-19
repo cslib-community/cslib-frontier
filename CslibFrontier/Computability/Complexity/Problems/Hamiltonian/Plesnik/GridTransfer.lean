@@ -22,10 +22,12 @@ import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.SplitDrawing
 /-!
 # Grid embeddings and planar SH bounds for the Plesník reduction
 
-The directed CNF reduction for [Plesnik1979] and its undirected vertex split have planar
-orthogonal drawings with both dimensions linear in the clause count. The bounds are
-for the same numbered graphs used by the Hamiltonian reduction. The quadratic number
-of vertices yields the power-exponential lower bounds under SH.
+The directed CNF construction after [Plesnik1979] and its undirected vertex split have
+planar orthogonal drawings with both dimensions linear in the clause count. The quadratic
+number of vertices yields power-exponential lower bounds under SH for the listed graphs.
+
+The listed-graph promise hardness is an intermediate step toward the cited simple-digraph
+result. That result requires certifying distinct arcs in every directed compiler output.
 -/
 
 public section
@@ -115,9 +117,10 @@ listed-graph encoding. The Boolean chooses the undirected interpretation. -/
   no := {G | G ∉ (if undirected then HamCycle else DirHamCycle) ∧ AdmissibleGraph undirected G}
   disjoint := Set.disjoint_left.mpr fun _ yes no => no.1 yes.1
 
-/-- Both planar Hamiltonicity problems are NP-hard with all outputs respecting
-the planar degree promise of [Plesnik1979] or its undirected split. -/
-theorem planarHamiltonian_npHard (undirected : Bool) :
+/-- Intermediate hardness result for the planar degree promise on listed graphs.
+The promise admits repeated arcs. The simple-digraph result of [Plesnik1979] requires a
+separate certificate that the directed reduction always lands among simple digraphs. -/
+theorem planarHamiltonian_npHard_listedGraphs (undirected : Bool) :
     PromiseProblem.NPHard encGraph (planarHamiltonian undirected) := by
   let f (φ : CNF ℕ) := if undirected then (reduce φ).split else reduce φ
   have time : ComputableInPolyTime f encCNF encGraph := by
