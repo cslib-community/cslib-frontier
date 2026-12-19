@@ -10,6 +10,8 @@ public import CslibFrontier.Computability.Circuit.Boolean.MarkovFischer
 import CslibFrontier.Computability.Circuit.Boolean.WindowColoring
 import CslibFrontier.Foundations.Combinatorics.FiniteCover.Basic
 import CslibFrontier.Foundations.Data.Nat.Log
+import CslibFrontier.Foundations.Data.Nat.Power
+import Mathlib.Algebra.Order.Ring.Pow
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -23,11 +25,10 @@ The circuit pays for each shared child once. Duality handles high weights.
 
 ## Main results
 
-* `exists_sparseBand` gives a polynomial gate bound under two explicit power inequalities.
-* `exists_loglogBand` specializes it to a growing number of layers near either endpoint.
-* `Color.exists_coloredBand` shares a state for every set of deleted colors. Its
-  size bound is exponential in d times the logarithm of twice the upper weight divided by d.
-* `Color.exists_logBand` gives a polynomial bound for all windows ending at most at log₂ n.
+* `exists_sparseBand` gives a polynomial gate bound from a single power inequality
+  involving the window width and its distance from the nearer endpoint.
+* `Color.exists_coloredBand` shares a state for every set of deleted colors.
+* `Color.exists_logBand` gives a polynomial bound for lower windows ending at most at log₂ n.
 
 These are original bounds extending the single-coordinate recursion of [Kardes2026,
 Lemma 5.1, p. 10]. The source counts the number of layers, here `d + 1`. Its general
@@ -463,11 +464,114 @@ theorem mask_size (n b : ℕ) :
   ring_nf
   omega
 
-/-- Polynomial bound on the lower side. These hypotheses allow growing width,
-e.g. d = ceil(log log n) - 1 and a + d + 1 ≤ n ^ (1 / d) for large n. -/
+private theorem log_factor_power {d : ℕ} (hd : 2 ≤ d) (edge : (d + 1) ^ d ≤ n)
+    (hsmall : d = 2 → 10 ≤ n) : (2 * (Nat.clog 2 n + 1)) ^ d ≤ n ^ 2 := by
+  let L := Nat.clog 2 n
+  let q := L / d
+  have hdiv : d * q + L % d = L := Nat.div_add_mod L d
+  have hmod := Nat.mod_lt L (by omega : 0 < d)
+  have hL : L + 1 ≤ d * (q + 1) := by
+    rw [Nat.mul_succ]
+    omega
+  change (2 * (L + 1)) ^ d ≤ n ^ 2
+  by_cases hq : 3 ≤ q
+  · have hqpow := Nat.mul_le_mul_left 2 (Nat.add_two_le_two_pow (show 2 ≤ q - 1 by omega))
+    rw [show q - 1 + 2 = q + 1 by omega, ← pow_succ', show q - 1 + 1 = q by omega] at hqpow
+    have hbern := pow_add_mul_le_add_pow (a := d) (b := 1) (Nat.zero_le _)
+      (Nat.zero_le _) d
+    have hpow : d * d ^ (d - 1) = d ^ d := by
+      rw [← pow_succ', show d - 1 + 1 = d by omega]
+    simp only [Nat.cast_id, mul_one, hpow, ← two_mul] at hbern
+    have hlog := Nat.pow_clog_le_mul (by decide : 1 < 2)
+      (ne_of_gt ((Nat.pow_pos (by omega : 0 < d + 1)).trans_le edge))
+    have hqd : q * d ≤ L := by
+      rw [Nat.mul_comm]
+      omega
+    have hfactor : 2 * (L + 1) ≤ d * 2 ^ q := calc
+      _ ≤ 2 * (d * (q + 1)) := Nat.mul_le_mul_left 2 hL
+      _ = d * (2 * (q + 1)) := by ring
+      _ ≤ _ := Nat.mul_le_mul_left d hqpow
+    calc
+      _ ≤ (d * 2 ^ q) ^ d := Nat.pow_le_pow_left hfactor _
+      _ = d ^ d * 2 ^ (q * d) := by rw [mul_pow, pow_mul]
+      _ ≤ d ^ d * (2 * n) :=
+        Nat.mul_le_mul_left _ ((Nat.pow_le_pow_right (by decide) hqd).trans hlog)
+      _ = (2 * d ^ d) * n := by ring
+      _ ≤ n ^ 2 := by simpa only [pow_two] using
+        Nat.mul_le_mul_right n (hbern.trans edge)
+  have hL' : L + 1 ≤ 3 * d := hL.trans
+    ((Nat.mul_le_mul_left d (show q + 1 ≤ 3 by omega)).trans_eq (Nat.mul_comm _ _))
+  by_cases h4 : 4 ≤ d
+  · have hbase : 2 * (L + 1) ≤ (d + 1) ^ 2 := by
+      nlinarith only [hL', Nat.mul_le_mul_left d h4]
+    exact (Nat.pow_le_pow_left hbase d).trans (by
+      rw [← pow_mul, Nat.mul_comm 2 d, pow_mul]
+      exact Nat.pow_le_pow_left edge 2)
+  rcases (show d = 2 ∨ d = 3 by omega) with rfl | rfl
+  · have hn := hsmall rfl
+    have hbase : 2 * (L + 1) ≤ n := by
+      by_cases h12 : 12 ≤ n
+      · omega
+      · have : L ≤ 4 := (Nat.clog_le_iff_le_pow (by decide)).mpr (by omega)
+        omega
+    exact Nat.pow_le_pow_left hbase 2
+  · have hn : 64 ≤ n := edge
+    by_cases h7 : L ≤ 7
+    · exact (Nat.pow_le_pow_left (show 2 * (L + 1) ≤ 16 by omega) 3).trans
+        (Nat.pow_le_pow_left hn 2)
+    · have hn' : 128 < n := (Nat.lt_clog_iff_pow_lt (by decide)).mp
+        (show 7 < L by omega)
+      exact (Nat.pow_le_pow_left (show 2 * (L + 1) ≤ 18 by omega) 3).trans
+        ((by decide : 18 ^ 3 ≤ 128 ^ 2).trans (Nat.pow_le_pow_left hn'.le 2))
+
+private theorem mask_power {d : ℕ} (hd : d ≤ b) (edge : (b + 1) ^ d ≤ n) :
+    (countMasks n b + 1) ^ d ≤ n ^ 4 := by
+  have hn : 0 < n := (Nat.pow_pos (by omega : 0 < b + 1)).trans_le edge
+  rcases (show d = 0 ∨ d = 1 ∨ 2 ≤ d by omega) with rfl | rfl | hd2
+  · rw [pow_zero]
+    exact Nat.one_le_pow _ _ (by omega)
+  · simp only [pow_one] at edge ⊢
+    have h3 (h : 4 ≤ n) : 3 * (Nat.clog 2 n + 1) ≤ n ^ 2 := by
+      have hlog : Nat.clog 2 n ≤ n := Nat.clog_le_of_le_pow Nat.lt_two_pow_self.le
+      nlinarith only [h, hlog, Nat.mul_le_mul_left n h]
+    by_cases h : 4 ≤ n
+    · calc
+        _ ≤ 3 * (b + 1) ^ 2 * (Nat.clog 2 n + 1) := mask_size n b
+        _ = (b + 1) ^ 2 * (3 * (Nat.clog 2 n + 1)) := by ring
+        _ ≤ n ^ 2 * n ^ 2 := Nat.mul_le_mul (Nat.pow_le_pow_left edge 2) (h3 h)
+        _ = n ^ 4 := by ring
+    · have hmask : countMasks n b ≤ countMasks n (n - 1) := by
+        unfold countMasks
+        gcongr <;> omega
+      rcases (show n = 2 ∨ n = 3 by omega) with rfl | rfl <;>
+        exact (Nat.add_le_add_right hmask 1).trans (by decide)
+  have hs := (Nat.pow_le_pow_left (Nat.succ_le_succ hd) d).trans edge
+  by_cases h9 : d = 2 ∧ n < 10
+  · obtain ⟨h, hn'⟩ := h9
+    have hn9 : n = 9 := by
+      rw [h] at hs
+      norm_num at hs
+      omega
+    rw [hn9, h] at edge ⊢
+    have hb : b ≤ 2 := by
+      have h := (Nat.pow_le_pow_iff_left (by decide : 2 ≠ 0)).mp
+        (edge.trans (by decide : 9 ≤ 3 ^ 2))
+      omega
+    have hmask : countMasks 9 b ≤ countMasks 9 2 := by
+      unfold countMasks
+      gcongr
+    exact (Nat.pow_le_pow_left (Nat.add_le_add_right hmask 1) 2).trans (by decide)
+  have hf := log_factor_power hd2 hs (fun h => by omega)
+  have hbase : countMasks n b + 1 ≤ (b + 1) ^ 2 * (2 * (Nat.clog 2 n + 1)) := by
+    unfold countMasks
+    nlinarith only [show 2 ≤ b by omega, Nat.zero_le (b ^ 2)]
+  refine (Nat.pow_le_pow_left hbase _).trans ?_
+  rw [mul_pow, ← pow_mul, Nat.mul_comm 2 d, pow_mul, show n ^ 4 = n ^ 2 * n ^ 2 by ring]
+  exact Nat.mul_le_mul (Nat.pow_le_pow_left edge 2) hf
+
+/-- Polynomial bound on the lower side of the cube. -/
 theorem polynomial_low (c : Circuit signature n 1) (hc : Monotone (fn c))
-    (a d : ℕ) (hn : 3 ≤ n) (hb : a + d ≤ n)
-    (edge : (a + d + 1) ^ d ≤ n) (growth : (Nat.clog 2 n + 1) ^ d ≤ n) :
+    (a d : ℕ) (hb : a + d ≤ n) (edge : (a + d + 1) ^ d ≤ n) :
     Small (n ^ 4 * overhead n (3 * (n + 1) ^ 3) c.size) (cut a (a + d) (fn c)) := by
   obtain ⟨D, hD⟩ := isolated n (a + d)
   have sep : Separates (a + d) D := by
@@ -480,24 +584,14 @@ theorem polynomial_low (c : Circuit signature n 1) (hc : Monotone (fn c))
       simp [erase, hj, Bool.not_eq_true _ |>.mp hp]
     · simp [erase, hj]
   have l : Nat.clog 2 n ≤ n := Nat.clog_le_of_le_pow Nat.lt_two_pow_self.le
-  have p : 2 ≤ Nat.clog 2 n := by
-    have he := Nat.le_pow_clog (by decide : 1 < 2) n
-    by_contra! h
-    have h' := he.trans (Nat.pow_le_pow_right (by decide) (show Nat.clog 2 n ≤ 1 by omega))
-    norm_num at h'
-    omega
   have cm : countMasks n (a + d) ≤ 3 * (n + 1) ^ 3 := by
     refine le_trans (Nat.le_succ _) ((mask_size n (a + d)).trans ?_)
     rw [show 3 * (n + 1) ^ 3 = 3 * (n + 1) ^ 2 * (n + 1) by ring]
     gcongr
-  have power : (countMasks n (a + d) + 1) ^ d ≤ n ^ 4 := by
-    apply (Nat.pow_le_pow_left (mask_size n (a + d)) d).trans
-    rw [mul_pow, mul_pow, ← pow_mul, Nat.mul_comm 2 d, pow_mul,
-        show n ^ 4 = 3 ^ 0 * n * n ^ 2 * n by ring, pow_zero, one_mul]
-    have h3 := (Nat.pow_le_pow_left (show 3 ≤ Nat.clog 2 n + 1 by omega) d).trans growth
-    exact Nat.mul_le_mul (Nat.mul_le_mul h3 (Nat.pow_le_pow_left edge 2)) growth
+  have power := mask_power (Nat.le_add_left d a) edge
+  have hn : 0 < n := (Nat.pow_pos (by omega : 0 < a + d + 1)).trans_le edge
   exact (maskedWindow c hc D a d hb sep).mono
-    ((recurrence _ _ _ _).trans (Nat.mul_le_mul power (work_le (by omega) cm _)))
+    ((recurrence _ _ _ _).trans (Nat.mul_le_mul power (work_le hn cm _)))
 
 private def flipGate : signature.Hom signature where
   toFun
@@ -550,12 +644,11 @@ theorem Small.dual {f : BitString n → Bool} (h : Small s f) :
 /-- The mask bound applies at either end of the cube. Here d is the
 difference between the upper and lower weights (window length minus one). -/
 theorem polynomial_edges (c : Circuit signature n 1) (hc : Monotone (fn c))
-    (a d : ℕ) (hn : 3 ≤ n) (hb : a + d ≤ n)
-    (edge : (min (a + d) (n - a) + 1) ^ d ≤ n) (growth : (Nat.clog 2 n + 1) ^ d ≤ n) :
+    (a d : ℕ) (hb : a + d ≤ n) (edge : (min (a + d) (n - a) + 1) ^ d ≤ n) :
     Small (n ^ 4 * overhead n (3 * (n + 1) ^ 3) c.size) (cut a (a + d) (fn c)) := by
   by_cases e : a + d ≤ n - a
   · rw [min_eq_left e] at edge
-    exact polynomial_low c hc a d hn hb edge growth
+    exact polynomial_low c hc a d hb edge
   rw [min_eq_right (by omega)] at edge
   have hm : Monotone (fn (c.mapOp flipGate)) := by
     intro x y he
@@ -571,8 +664,7 @@ theorem polynomial_edges (c : Circuit signature n 1) (hc : Monotone (fn c))
     cases u <;> cases v <;> simp_all
   let l := n - (a + d)
   have he : l + d = n - a := by unfold l; omega
-  have lo := polynomial_low (c.mapOp flipGate) hm l d hn (by omega)
-    (by rw [he]; exact edge) growth
+  have lo := polynomial_low (c.mapOp flipGate) hm l d (by omega) (by rwa [he])
   have eq : (fun x => !(cut l (l + d) (fn (c.mapOp flipGate)) (flip x))) =
       cut a (a + d) (fn c) := by
     funext x
@@ -585,85 +677,66 @@ theorem polynomial_edges (c : Circuit signature n 1) (hc : Monotone (fn c))
     split_ifs <;> first | rfl | exact Bool.not_not _ | omega
   exact eq ▸ lo.dual
 
-private theorem square_bound (t : ℕ) (ht : 7 ≤ t) : (t + 1) * (t - 1) ≤ 2 ^ (t - 1) := by
-  induction t, ht using Nat.le_induction with
-  | base => decide
-  | succ t ht ih =>
-    rw [show t + 1 - 1 = t - 1 + 1 by omega, pow_succ]
-    have h : t - 1 + 1 = t := by omega
-    nlinarith [congrArg (fun w : ℕ => (t + 1) * w) h]
-
-private theorem growth_bound (hn : 2 ^ 64 < n) {d : ℕ}
-    (hd : d + 1 ≤ Nat.clog 2 (Nat.clog 2 n)) :
-    (Nat.clog 2 n + 1) ^ d ≤ n := by
-  let L := Nat.clog 2 n
-  let t := Nat.clog 2 L
-  change d + 1 ≤ t at hd
-  have hL : 64 < L := lt_of_not_ge (fun h => hn.not_ge ((Nat.clog_le_iff_le_pow
-    (by decide : 1 < 2)).mp h))
-  have ht : 7 ≤ t := by
-    by_contra! h
-    have low : Nat.clog 2 L ≤ 6 := by omega
-    have := (Nat.clog_le_iff_le_pow (by decide : 1 < 2)).mp low
-    omega
-  have ht' : 2 ^ (t - 1) < L := Nat.pow_pred_clog_lt_self 2 (by omega)
-  have he : (t + 1) * d ≤ L - 1 := by
-    have h := (Nat.mul_le_mul_left (t + 1) (show d ≤ t - 1 by omega)).trans (square_bound t ht)
-    omega
-  have e : L + 1 ≤ 2 ^ (t + 1) := by
-    have h : L ≤ 2 ^ t := Nat.le_pow_clog (by decide) _
-    rw [pow_succ]
-    omega
-  calc
-    _ ≤ (2 ^ (t + 1)) ^ d := Nat.pow_le_pow_left e _
-    _ = 2 ^ ((t + 1) * d) := (pow_mul _ _ _).symm
-    _ ≤ 2 ^ (L - 1) := Nat.pow_le_pow_right (by decide) he
-    _ ≤ n := (Nat.pow_pred_clog_lt_self 2 (by omega : 1 < n)).le
-
 private theorem overhead_bound (n s : ℕ) :
     overhead n (3 * (n + 1) ^ 3) s ≤ 128 * (n + 1) ^ 4 + 4 * s := by
   unfold overhead
   dsimp only
   nlinarith [Nat.zero_le (n ^ 3), Nat.zero_le (n ^ 4)]
 
-/-- At either end of the cube, two power inequalities suffice for polynomial
-size. The result counts every gate, including constants, and uses no NOT gates.
-The output is false below `a` and true above `a + d`. -/
+/-- At either end of the cube, the window width and distance from that end give
+a polynomial total gate bound. The output is false below `a` and true above `a + d`.
+The circuit counts all gates, including constants, and uses no NOT gates. -/
 public theorem exists_sparseBand (c : Circuit signature n 1)
     (hc : Monotone fun x => c.eval interpretation x 0)
-    (a d : ℕ) (hn : 3 ≤ n) (hb : a + d ≤ n)
-    (edge : (min (a + d) (n - a) + 1) ^ d ≤ n) (growth : (Nat.clog 2 n + 1) ^ d ≤ n) :
+    (a d : ℕ) (edge : (min (a + d) (n - a) + 1) ^ d ≤ n) :
     ∃ C : Circuit signature n 1, C.size ≤ n ^ 4 * (128 * (n + 1) ^ 4 + 4 * c.size) ∧
       C.program.cost notCost = 0 ∧
       ∀ x, C.eval interpretation x 0 =
         bandEval false true a (a + d + 1) (fun y => c.eval interpretation y 0) x := by
-  exact (polynomial_edges c hc a d hn hb edge growth).mono
-    (Nat.mul_le_mul_left _ (overhead_bound _ _))
+  change Small _ (cut a (a + d) (fn c))
+  have hn : 0 < n :=
+    (Nat.pow_pos (by omega : 0 < min (a + d) (n - a) + 1)).trans_le edge
+  by_cases ha : a ≤ n
+  · let w := min d (n - a)
+    have hwd : w ≤ d := min_le_left _ _
+    have hw : w ≤ n - a := min_le_right _ _
+    have hedge : (min (a + w) (n - a) + 1) ^ w ≤ n :=
+      (Nat.pow_le_pow_left (Nat.succ_le_succ (min_le_min_right _ (Nat.add_le_add_left hwd a)))
+        w).trans ((Nat.pow_le_pow_right (by omega) hwd).trans edge)
+    have hcut : cut a (a + w) (fn c) = cut a (a + d) (fn c) := by
+      by_cases h : d ≤ n - a
+      · simp only [w, min_eq_left h]
+      have hsum : a + w = n := by
+        change a + min d (n - a) = n
+        rw [min_eq_right (by omega : n - a ≤ d)]
+        omega
+      funext x
+      have hx := weight_le_length x
+      simp only [cut, bandEval, hsum, show weight x < n + 1 by omega,
+        show weight x < a + d + 1 by omega, ↓reduceIte]
+    rw [← hcut]
+    exact (polynomial_edges c hc a w (by omega) hedge).mono
+      (Nat.mul_le_mul_left _ (overhead_bound _ _))
+  have hcut : cut a (a + d) (fn c) = fun _ => false := by
+    funext x
+    exact bandEval_of_weight_lt false true _ ((weight_le_length x).trans_lt (by omega))
+  rw [hcut]
+  exact (const false).mono (Nat.mul_pos (Nat.pow_pos hn) (by positivity))
 
-/-- A window of up to `⌈log₂ ⌈log₂ n⌉⌉` layers, with an explicit permitted
-distance from the nearer endpoint. -/
-public theorem exists_loglogBand (c : Circuit signature n 1)
-    (hc : Monotone fun x => c.eval interpretation x 0)
-    (a d : ℕ) (hn : 2 ^ 64 < n) (hb : a + d ≤ n)
-    (len : d + 1 ≤ Nat.clog 2 (Nat.clog 2 n))
-    (near : min (a + d) (n - a) + 1 ≤ 2 ^ (Nat.log 2 n / (d + 1))) :
-    ∃ C : Circuit signature n 1, C.size ≤ n ^ 4 * (128 * (n + 1) ^ 4 + 4 * c.size) ∧
-      C.program.cost notCost = 0 ∧
-      ∀ x, C.eval interpretation x 0 =
-        bandEval false true a (a + d + 1) (fun y => c.eval interpretation y 0) x := by
-  refine exists_sparseBand c hc a d (by omega) hb ?_ (growth_bound hn len)
-  apply (Nat.pow_le_pow_left near d).trans
-  rw [← pow_mul]
-  apply Nat.pow_le_of_le_log (by omega : n ≠ 0)
-  exact (Nat.mul_le_mul_left _ (Nat.le_succ d)).trans (Nat.div_mul_le_self _ _)
-
--- Three layers, with the circuit reading a genuine input.
-example :
+-- Four layers on a genuine input, including a width excluded by the old logarithmic guard.
+private example :
     ∃ C : Circuit signature 64 1, C.program.cost notCost = 0 ∧
-      ∀ x, C.eval interpretation x 0 = bandEval false true 1 4 (fun y => y 0) x := by
+      ∀ x, C.eval interpretation x 0 = bandEval false true 0 4 (fun y => y 0) x := by
   let c : Circuit signature 64 1 := Circuit.wiring signature (fun _ => 0)
-  obtain ⟨C, _, h, e⟩ := exists_sparseBand c (fun _ _ he => he 0) 1 2
-    (by decide) (by decide) (by decide) (by decide)
+  obtain ⟨C, _, h, e⟩ := exists_sparseBand c (fun _ _ he => he 0) 0 3 (by decide)
+  exact ⟨C, h, e⟩
+
+-- A small cube with the upper endpoint outside its range.
+private example :
+    ∃ C : Circuit signature 2 1, C.program.cost notCost = 0 ∧
+      ∀ x, C.eval interpretation x 0 = bandEval false true 2 4 (fun y => y 0) x := by
+  let c : Circuit signature 2 1 := Circuit.wiring signature (fun _ => 0)
+  obtain ⟨C, _, h, e⟩ := exists_sparseBand c (fun _ _ he => he 0) 2 1 (by decide)
   exact ⟨C, h, e⟩
 
 /-! ### One-sided colorings
