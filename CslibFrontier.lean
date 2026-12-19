@@ -5028,6 +5028,7 @@ public import CslibFrontier.Foundations.Data.Code.ListDecoding.CertificateBound
 public import CslibFrontier.DataStructure.DynamicGraph.WordRAM.DecrementalSSSPAndMatching.NeimanSolomon.InsertEdge
 public import CslibFrontier.DataStructure.SplayTree.Geometry.MarkedTrace
 public import CslibFrontier.Foundations.NumberTheory.AKS.SmallR
+public import CslibFrontier.Crypto.Primitives.Curves.Ristretto255.Group
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Square
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.Node.Semantics
 public import CslibFrontier.Computability.Complexity.Classes.Space.PolyLogSeparation
@@ -8889,6 +8890,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpre
 public import CslibFrontier.Computability.Machines.Turing.TM2.SingleTapeSpace
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.RawController
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.CoeffNormBound
+public import CslibFrontier.Crypto.Primitives.Curves.Ed25519.Group
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.SliceSelfImprovement
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
 public import CslibFrontier.Computability.WordRAM.Trace.PairSweep

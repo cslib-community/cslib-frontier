@@ -7,8 +7,6 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test)
 
-import CslibFrontier.Crypto.Primitives.Curves.Curve25519
-import CslibFrontier.Crypto.Primitives.Curves.Ed25519
 import CslibFrontier.Crypto.Primitives.Curves.Ristretto255
 -- Kernel reduction of unexposed `SHA2.sha512Bytes` for `decide +kernel` Ed25519 test vectors.
 import all CslibFrontier.Crypto.Primitives.Hash.SHA2
@@ -171,6 +169,9 @@ example : Ed25519.verify rfc8032Test1Pk [] rfc8032Test1SigTampered = false := by
   decide +kernel
 
 example : Ed25519.verify rfc8032Test1Pk [0x01] rfc8032Test1Sig = false := by
+  decide +kernel
+
+example : Ed25519.decodePoint (encodeLittleEndian 32 (1 + 2 ^ 255)) = none := by
   decide +kernel
 
 /-! ### RFC 9496 Appendix A.1 and A.2 ristretto255 test vectors -/

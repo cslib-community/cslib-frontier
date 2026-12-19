@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Primitives.ByteString
 public import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.Montgomery
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Foundations.NumberTheory.Primality.Pratt
-import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.NormNum
@@ -272,6 +271,17 @@ scoped grind_pattern fpInv_lt => fpInv a
 @[simp, scoped grind =] theorem natCast_fpPow (a e : ℕ) :
     ((fpPow a e : ℕ) : Fp25519) = (a : Fp25519) ^ e := by
   simp only [fpPow, Nat.powMod_def, ZMod.natCast_mod, Nat.cast_pow]
+
+/-- If `Nat.powMod a ((p25519 - 1) / 2) p25519 = p25519 - 1`, then
+`(a : Fp25519) ^ ((p25519 - 1) / 2) = -1`. -/
+theorem euler_neg_one_of_powMod {a : ℕ}
+    (h : Nat.powMod a ((p25519 - 1) / 2) p25519 = p25519 - 1) :
+    (a : Fp25519) ^ ((p25519 - 1) / 2) = -1 := by
+  have h1 : ((Nat.powMod a ((p25519 - 1) / 2) p25519 : ℕ) : Fp25519) =
+      ((p25519 - 1 : ℕ) : Fp25519) := congrArg Nat.cast h
+  rw [Nat.powMod_def, ZMod.natCast_mod, Nat.cast_pow,
+    Nat.cast_sub (by decide : 1 ≤ p25519), ZMod.natCast_self, Nat.cast_one, zero_sub] at h1
+  exact h1
 
 /-- Casting `fpInv a` to `Fp25519` equals `(a : Fp25519)⁻¹` for every `a : ℕ` (including `0`). -/
 @[simp, scoped grind =] theorem natCast_fpInv (a : ℕ) :
@@ -750,13 +760,6 @@ at infinity `0` to `0`. -/
   | 0 => X ≠ 0 ∧ Z = 0
   | .some u _ _ => Z ≠ 0 ∧ X = u * Z
 
-/-- `RepresentsU` is invariant under negation of the curve point. -/
-theorem representsU_neg {X Z : Fp25519} {P : curve25519.toWeierstrass.toAffine.Point} :
-    RepresentsU X Z (-P) ↔ RepresentsU X Z P := by
-  cases P with
-  | zero => rfl
-  | some u v h => rfl
-
 /-- If `(X : Z)` represents `Q`, then `X * Z⁻¹ = uCoord Q`. -/
 theorem mul_inv_eq_uCoord_of_representsU {X Z : Fp25519}
     {Q : curve25519.toWeierstrass.toAffine.Point} (h : RepresentsU X Z Q) :
@@ -768,11 +771,13 @@ theorem mul_inv_eq_uCoord_of_representsU {X Z : Fp25519}
   | some u v hns =>
     rw [uCoord_some, h.2, mul_inv_cancel_right₀ h.1]
 
-private lemma toWeierstrass_negY (u v : Fp25519) :
+/-- Negation on `curve25519.toWeierstrass.toAffine` acts as `(u, v) ↦ (u, -v)`. -/
+theorem toWeierstrass_negY (u v : Fp25519) :
     curve25519.toWeierstrass.toAffine.negY u v = -v := by
   simp [Affine.negY, toWeierstrass_eq_ofCubic]
 
-private lemma toWeierstrass_equation_iff (u v : Fp25519) :
+/-- Affine equation of `curve25519.toWeierstrass`: `v² = u³ + A u² + u`. -/
+theorem toWeierstrass_equation_iff (u v : Fp25519) :
     curve25519.toWeierstrass.toAffine.Equation u v ↔
       v ^ 2 = u ^ 3 + (montgomeryA : Fp25519) * u ^ 2 + u := by
   rw [← curve25519.equation_iff_toWeierstrass u v]
@@ -1067,46 +1072,27 @@ private lemma ladderStep_preserves_invariant {u₁ v₁ : Fp25519}
     ladderInvariant (Affine.Point.some u₁ v₁ h₁) (2 * m + kt.toNat)
       (ladderStep u₁.val st kt) := by
   set P₁ := Affine.Point.some u₁ v₁ h₁
+  have hcswap : cswapState (st.swap != kt) st = cswapState kt (cswapState st.swap st) := by
+    cases st.swap <;> cases kt <;> rfl
   rcases hinv with ⟨hR0, hR1⟩
   have hcast_u1 : ((u₁.val : ℕ) : Fp25519) = u₁ := ZMod.natCast_zmod_val u₁
-  cases hsw : st.swap <;> cases kt
-  · simp only [ladderInvariant, cswapState, hsw, Bool.false_eq_true, ↓reduceIte] at hR0 hR1 ⊢
-    simp only [ladderStep, hsw, bne_self_eq_false, cswapState, Bool.false_eq_true, ↓reduceIte,
-      Bool.toNat_false, add_zero, natCast_fpMul, natCast_fpSq, natCast_fpAdd, natCast_fpSub,
-      hcast_u1]
-    refine ⟨?_, ?_⟩
-    · rw [two_mul, add_nsmul]
-      exact ladderDouble_represents hR0
-    · rw [show 2 * m + 1 = m + (m + 1) by omega, add_nsmul]
-      exact ladderDiffAdd_represents h₁ hu₁ hR0 hR1 (Or.inl (by
-        rw [add_nsmul, one_nsmul, add_sub_cancel_left]))
-  · simp only [ladderInvariant, cswapState, hsw, Bool.false_eq_true, ↓reduceIte] at hR0 hR1 ⊢
-    simp only [ladderStep, hsw, bne_iff_ne, ne_eq, Bool.false_eq_true, not_false_eq_true,
-      cswapState, ↓reduceIte, Bool.toNat_true, natCast_fpMul, natCast_fpSq,
-      natCast_fpAdd, natCast_fpSub, hcast_u1]
-    refine ⟨?_, ?_⟩
-    · rw [show 2 * m + 1 = (m + 1) + m by omega, add_nsmul]
-      exact ladderDiffAdd_represents h₁ hu₁ hR1 hR0 (Or.inr (by
-        rw [add_nsmul, one_nsmul, sub_add_cancel_left]))
-    · rw [show 2 * m + 1 + 1 = (m + 1) + (m + 1) by omega, add_nsmul]
-      exact ladderDouble_represents hR1
-  · simp only [ladderInvariant, cswapState, hsw, ↓reduceIte] at hR0 hR1 ⊢
-    simp only [ladderStep, hsw, bne_iff_ne, ne_eq, Bool.true_eq_false, not_false_eq_true,
-      cswapState, ↓reduceIte, Bool.false_eq_true, Bool.toNat_false, add_zero,
+  dsimp only [ladderInvariant, ladderStep]
+  rw [hcswap]
+  cases kt
+  · simp only [cswapState, Bool.false_eq_true, ↓reduceIte, Bool.toNat_false, add_zero,
       natCast_fpMul, natCast_fpSq, natCast_fpAdd, natCast_fpSub, hcast_u1]
     refine ⟨?_, ?_⟩
     · rw [two_mul, add_nsmul]
       exact ladderDouble_represents hR0
     · rw [show 2 * m + 1 = m + (m + 1) by omega, add_nsmul]
-      exact ladderDiffAdd_represents h₁ hu₁ hR0 hR1 (Or.inl (by
-        rw [add_nsmul, one_nsmul, add_sub_cancel_left]))
-  · simp only [ladderInvariant, cswapState, hsw, ↓reduceIte] at hR0 hR1 ⊢
-    simp only [ladderStep, hsw, bne_self_eq_false, cswapState, Bool.false_eq_true, ↓reduceIte,
-      Bool.toNat_true, natCast_fpMul, natCast_fpSq, natCast_fpAdd, natCast_fpSub, hcast_u1]
+      exact ladderDiffAdd_represents h₁ hu₁ hR0 hR1
+        (Or.inl (by rw [add_nsmul, one_nsmul, add_sub_cancel_left]))
+  · simp only [cswapState, ↓reduceIte, Bool.toNat_true, natCast_fpMul, natCast_fpSq,
+      natCast_fpAdd, natCast_fpSub, hcast_u1]
     refine ⟨?_, ?_⟩
     · rw [show 2 * m + 1 = (m + 1) + m by omega, add_nsmul]
-      exact ladderDiffAdd_represents h₁ hu₁ hR1 hR0 (Or.inr (by
-        rw [add_nsmul, one_nsmul, sub_add_cancel_left]))
+      exact ladderDiffAdd_represents h₁ hu₁ hR1 hR0
+        (Or.inr (by rw [add_nsmul, one_nsmul, sub_add_cancel_left]))
     · rw [show 2 * m + 1 + 1 = (m + 1) + (m + 1) by omega, add_nsmul]
       exact ladderDouble_represents hR1
 
