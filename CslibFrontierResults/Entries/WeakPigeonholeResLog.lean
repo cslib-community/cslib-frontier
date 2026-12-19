@@ -31,10 +31,15 @@ register_result "weak-pigeonhole-sparse-boundary-expander" where
   corollaries := [
     Cslib.Logic.PL.SemanticPC.prob_forall_edge_of_finset
   ]
-  review := .recorded
-  reviewNote := "Recorded from ECCC TR26-316 (10 November 2026 preprint, not peer reviewed); \
-    independent outside-authoring-fleet primary-source comparison against the PDF is pending in \
-    https://github.com/cslib-community/cslib-frontier/pull/18417."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent primary-source check by codex-source-18417 (under \
+    edemaine) against the official 10 November 2026 ECCC TR26-316 PDF (Section 7.2 p. 52 and \
+    Appendix D p. 73): full reading passed at efc869535efdff2310a3cef7db39dbe80b570f9c in \
+    https://github.com/cslib-community/cslib-frontier/pull/18417#issuecomment-7865771020 and \
+    carried forward with source delta PASS at 6a3200edb48e7ca498c03dadbc30f48745ca6877 \
+    (2026-12-19) in \
+    https://github.com/cslib-community/cslib-frontier/pull/18417#pullrequestreview-6425414828. \
+    Agent review is not human review. TR26-316 is a preprint that is not peer reviewed."
   scope := "Random bipartite graphs bipartiteRandomGraph (2 * n) n p between 2 n pigeons and n \
     holes where each edge is included independently with probability p = Δ / n. For every n ≥ 2 \
     and 24 ln (2 n) ≤ Δ ≤ n, the probability of failing IsSparseBoundaryExpander G Δ — left \
@@ -62,10 +67,16 @@ register_result "graph-pigeonhole-sigma-pi-sigma-pi-size" where
     Cslib.Logic.PL.PC.isStandard_nDivisionIdeal,
     Cslib.Logic.PL.CNF.not_satisfiable_graphPigeonhole
   ]
-  review := .recorded
-  reviewNote := "Recorded from ECCC TR26-316 (10 November 2026 preprint, not peer reviewed); \
-    independent outside-authoring-fleet primary-source comparison against the PDF is pending in \
-    https://github.com/cslib-community/cslib-frontier/pull/18417."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent primary-source check by codex-source-18417 (under \
+    edemaine) against the official 10 November 2026 ECCC TR26-316 PDF (Section 7.2, Theorem 7.5, \
+    pp. 53–54): initial reading at efc869535efdff2310a3cef7db39dbe80b570f9c in \
+    https://github.com/cslib-community/cslib-frontier/pull/18417#issuecomment-7865771020, \
+    followed by source delta PASS at 6a3200edb48e7ca498c03dadbc30f48745ca6877 (2026-12-19) \
+    verifying the printed p. 53 linear-base denominator w Δ (C₀ Δ) ^ w and p. 54/p. 59 \
+    square-base distinction in \
+    https://github.com/cslib-community/cslib-frontier/pull/18417#pullrequestreview-6425414828. \
+    Agent review is not human review. TR26-316 is a preprint that is not peer reviewed."
   scope := "Over ZMod 2. For a bipartite graph G between 2 n pigeons and n holes, \
     CNF.graphPigeonhole G encodes PHP(G) on the edge variables {e : Fin (2 * n) × Fin n // \
     G e.1 e.2 = true}. Whenever IsSparseBoundaryExpander G Δ holds with 24 ln (2 n) ≤ Δ ≤ n / 512 \
@@ -105,12 +116,15 @@ register_result "weak-pigeonhole-sigma-pi-sigma-pi-size" where
     Cslib.Logic.PL.SemanticPC.isSemanticRefutation_restrictSigmaPiSigmaPi,
     Cslib.Logic.PL.CNF.eval_pigeonhole_extendByFalse
   ]
-  review := .recorded
-  reviewNote := "Recorded from ECCC TR26-316 (10 November 2026 preprint, not peer reviewed); \
-    independent outside-authoring-fleet primary-source comparison against the PDF (in particular \
-    Theorem 7.14's circuit-DAG size measure vs. max (topProductTerms π).ncard \
-    (bottomMonomials π).ncard) is pending in \
-    https://github.com/cslib-community/cslib-frontier/pull/18417."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent primary-source check by codex-source-18417 (under \
+    edemaine) against the official 10 November 2026 ECCC TR26-316 PDF (Section 7.4, Lemma 7.13 \
+    and Theorem 7.14, pp. 58–59): initial reading at efc869535efdff2310a3cef7db39dbe80b570f9c in \
+    https://github.com/cslib-community/cslib-frontier/pull/18417#issuecomment-7865771020, \
+    followed by source delta PASS at 6a3200edb48e7ca498c03dadbc30f48745ca6877 (2026-12-19) \
+    verifying the top-product/bottom-monomial count vs. circuit-DAG size and p. 59 comparison in \
+    https://github.com/cslib-community/cslib-frontier/pull/18417#pullrequestreview-6425414828. \
+    Agent review is not human review. TR26-316 is a preprint that is not peer reviewed."
   scope := "Over ZMod 2, on the complete weak unary pigeonhole principle CNF.pigeonhole (2 * n) n. \
     Matching SigmaPiSigmaPiSize.lean, lines are recorded by the functions computed by their bottom \
     gates rather than as circuit DAG syntax trees, and size is measured by \
@@ -127,8 +141,8 @@ register_result "weak-pigeonhole-sigma-pi-sigma-pi-size" where
     max (topProductTerms π).ncard (bottomMonomials π).ncard for every fixed 0 < γ < 1 and all \
     sufficiently large n, strictly covering p. 59's 0 < γ < 1 / 2 because Theorem 7.14 on p. 59 \
     invokes the p. 54 square-base estimate w Δ (C₀ Δ ^ 2) ^ w, whereas our explicit Theorem 7.5 \
-    achieves the linear-base bound 2048 w (4096 Δ) ^ w (matching the printed p. 53 statement and \
-    dropping the outer Δ factor)."
+    achieves the linear-base exponent denominator 2048 w (4096 Δ) ^ w (matching the printed p. 53 \
+    statement and dropping the outer Δ factor)."
 
 register_result "weak-pigeonhole-res-log-size" where
   title := "Alekseev et al.: simulation of Res(log) by semantic ΣΠΣΠ-PC and quasi-polynomial \
@@ -149,11 +163,16 @@ register_result "weak-pigeonhole-res-log-size" where
   corollaries := [
     Cslib.Logic.PL.SemanticPC.toSemanticResSRefutation_of_resSIsProof
   ]
-  review := .recorded
-  reviewNote := "Recorded from ECCC TR26-316 (10 November 2026 preprint, not peer reviewed); \
-    independent outside-authoring-fleet primary-source comparison against the PDF (in particular \
-    Proposition 7.15's 3 * S ^ 2 bridge and DNF.symbolSize convention) is pending in \
-    https://github.com/cslib-community/cslib-frontier/pull/18417."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent primary-source check by codex-source-18417 (under \
+    edemaine) against the official 10 November 2026 ECCC TR26-316 PDF (Section 7.4, Proposition \
+    7.15 and Corollary 7.16, pp. 60–61): full reading passed at \
+    efc869535efdff2310a3cef7db39dbe80b570f9c in \
+    https://github.com/cslib-community/cslib-frontier/pull/18417#issuecomment-7865771020 and \
+    carried forward with source delta PASS at 6a3200edb48e7ca498c03dadbc30f48745ca6877 \
+    (2026-12-19) in \
+    https://github.com/cslib-community/cslib-frontier/pull/18417#pullrequestreview-6425414828. \
+    Agent review is not human review. TR26-316 is a preprint that is not peer reviewed."
   scope := "Over ZMod 2. A semantic Res(s) refutation IsSemanticResSRefutation s φ D of a CNF φ \
     consists of L DNF lines whose terms have list length at most s, forming an \
     IsSemanticRefutation from the clauses of φ; syntactic ResSIsProof refutations translate to \
