@@ -14,6 +14,7 @@ import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import Mathlib.Algebra.Ring.GeomSum
 import Mathlib.Data.Fin.SuccPred
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Int.NatAbs
@@ -95,7 +96,7 @@ theorem van_der_waerden_ap {k r : ℕ} (hk : 1 ≤ k) (hr : 1 ≤ r)
   let a : ℕ := ∑ i ∈ univ \ W, (f i).val
   let d : ℕ := W.card
   have hsum' : ∀ j : Fin k, (∑ i : Fin N, (L j i).val) = a + j.val * d := fun j => by
-    simpa only [a, d, Nat.mul_comm] using hsum Fin.val j
+    simpa only [a, d, smul_eq_mul, Nat.mul_comm] using hsum Fin.val j
   have hb : ∀ j : Fin k, a + j.val * d < shelahVDW k r := fun j =>
     (hsum' j) ▸ (φ (L j)).isLt
   refine ⟨col, a, d, hb, hWne.card_pos, fun j => ?_⟩
@@ -132,8 +133,8 @@ theorem gallai_witt_multidim {m r : ℕ} (hr : 1 ≤ r) (F : Finset (Fin m → �
   let a : Fin m → ℕ := fun j => ∑ i ∈ univ \ W, (e (f i)).val j
   let d : ℕ := W.card
   have hsum' : ∀ (t : Fin k) (j : Fin m),
-      (∑ i : Fin H, (e (L t i)).val j) = a j + d * (e t).val j := fun t j =>
-    hsum (fun u => (e u).val j) t
+      (∑ i : Fin H, (e (L t i)).val j) = a j + d * (e t).val j := fun t j => by
+    simpa only [a, d, smul_eq_mul] using hsum (fun u => (e u).val j) t
   have hb : ∀ v ∈ F, ∀ j : Fin m, a j + d * v j < N := fun v hv j => by
     let t := e.symm ⟨v, hv⟩
     have het : (e t).val = v := by simp [t]
@@ -200,33 +201,21 @@ private theorem nat_of_monoMPC {N r : ℕ} {col : Fin N → Fin r} {col₀ : Fin
   exact ⟨by simpa using hpos, by simpa using hub, by simpa using hcol⟩
 
 private theorem deuberBoundStep_pos {m' p c : ℕ} {prev : ℕ → ℕ}
-    (hc : 1 ≤ c) (hprev : ∀ r, 1 ≤ r → 1 ≤ prev r) :
-    ∀ r, 1 ≤ r → 1 ≤ deuberBoundStep m' p c prev r
-  | 0, hr => by omega
-  | 1, _ => Nat.mul_pos (by omega) (Nat.pow_pos (Nat.succ_pos p))
-  | r' + 2, _ => by
+    (hc : 1 ≤ c) (hprev : ∀ r, 1 ≤ prev r) :
+    ∀ r, 1 ≤ deuberBoundStep m' p c prev r
+  | 0 => le_rfl
+  | 1 => Nat.mul_pos (by omega) (Nat.pow_pos (Nat.succ_pos p))
+  | r' + 2 => by
     unfold deuberBoundStep
-    refine Nat.mul_pos (Nat.mul_pos hc (hprev (r' + 2) (by omega))) ?_
+    refine Nat.mul_pos (Nat.mul_pos hc (hprev (r' + 2))) ?_
     unfold shelahVDW
     omega
 
-private theorem deuberBound_pos (m : ℕ) {p c r : ℕ} (hc : 1 ≤ c) (hr : 1 ≤ r) :
+private theorem deuberBound_pos (m : ℕ) {p c r : ℕ} (hc : 1 ≤ c) :
     1 ≤ deuberBound m p c r := by
   induction m generalizing r with
   | zero => simp [deuberBound]
-  | succ m' ih => exact deuberBoundStep_pos hc (fun _ hr' => ih hr') r hr
-
-private theorem geom_sum_tail (p : ℕ) :
-    ∀ (k : ℕ), p * ∑ j : Fin k, (p + 1) ^ j.val + 1 = (p + 1) ^ k
-  | 0 => by simp
-  | k + 1 => by
-    rw [Fin.sum_univ_castSucc, mul_add]
-    simp only [Fin.val_castSucc, Fin.val_last]
-    have ih := geom_sum_tail p k
-    have h1 : p * (p + 1) ^ k + (p + 1) ^ k = (p + 1) ^ (k + 1) := by
-      rw [pow_succ]
-      ring
-    omega
+  | succ m' ih => exact deuberBoundStep_pos hc (fun _ => ih) r
 
 private theorem deuber_mpc_one_color_tail (m' p : ℕ) (i : Fin (m' + 2))
     (lam : Fin (m' + 2) → ℤ) (hzero : ∀ j : Fin (m' + 2), j ≤ i → lam j = 0)
@@ -235,16 +224,20 @@ private theorem deuber_mpc_one_color_tail (m' p : ℕ) (i : Fin (m' + 2))
     (∑ j : Fin (m' + 2), lam j * (x j : ℤ)).natAbs ≤ x i - 1 := by
   intro x
   have htail_sum : (∑ j ∈ univ.filter (fun j : Fin (m' + 2) => i < j), x j) =
-      ∑ t : Fin (m' + 1 - i.val), (p + 1) ^ t.val :=
+      ∑ t ∈ range (m' + 1 - i.val), (p + 1) ^ t :=
     Finset.sum_bij
-      (fun j hj => ⟨m' + 1 - j.val, by
+      (fun j _ => m' + 1 - j.val)
+      (fun j hj => mem_range.mpr (by
         have := (mem_filter.mp hj).2
-        fin_index⟩)
-      (fun _ _ => mem_univ _)
+        fin_index))
       (fun j₁ _ j₂ _ h => by fin_index)
-      (fun t _ => ⟨⟨m' + 1 - t.val, by omega⟩, by
-        simp only [mem_filter, mem_univ, true_and, Fin.lt_def]
-        omega, by fin_index⟩)
+      (fun t ht =>
+        have ht' := mem_range.mp ht
+        ⟨⟨m' + 1 - t, by omega⟩, by
+          simp only [mem_filter, mem_univ, true_and, Fin.lt_def]
+          omega, by
+          dsimp only
+          omega⟩)
       (fun _ _ => rfl)
   have hsplit : (∑ j : Fin (m' + 2), lam j * (x j : ℤ)) =
       ∑ j ∈ univ.filter (fun j : Fin (m' + 2) => i < j), lam j * (x j : ℤ) := by
@@ -263,8 +256,8 @@ private theorem deuber_mpc_one_color_tail (m' p : ℕ) (i : Fin (m' + 2))
           exact Nat.mul_le_mul_right (x j) (hlam j)
     _ = p * ∑ j ∈ univ.filter (fun j : Fin (m' + 2) => i < j), x j := (Finset.mul_sum _ _ _).symm
     _ = x i - 1 := by
-        have hg := geom_sum_tail p (m' + 1 - i.val)
-        rw [htail_sum]
+        have hg := geom_sum_mul_add p (m' + 1 - i.val)
+        rw [htail_sum, mul_comm]
         dsimp only [x]
         omega
 
@@ -377,7 +370,7 @@ private theorem deuber_ap_product_coloring {m' p c r'' : ℕ} (hc : 1 ≤ c)
   let Q := L.factorial
   let W := shelahVDW (2 * K * Q + 1) ((r'' + 2) ^ L)
   have hN_eq : N = c * L * W := rfl
-  have hL_pos : 1 ≤ L := deuberBound_pos m' hc (by omega)
+  have hL_pos : 1 ≤ L := deuberBound_pos m' hc
   let eCol : (Fin L → Fin (r'' + 2)) ≃ Fin ((r'' + 2) ^ L) :=
     Fintype.equivFinOfCardEq (by simp)
   let prodCol : Fin W → Fin ((r'' + 2) ^ L) := fun u =>
@@ -613,7 +606,7 @@ private theorem folkman_rado_sanders {m r : ℕ} (hm : 1 ≤ m) (hr : 1 ≤ r) :
   cases m with
   | zero => omega
   | succ m' =>
-    refine ⟨deuberBound m' 1 1 r, deuberBound_pos m' le_rfl hr, fun col => ?_⟩
+    refine ⟨deuberBound m' 1 1 r, deuberBound_pos m' le_rfl, fun col => ?_⟩
     obtain ⟨col₀, x, hx_pos, hx_mpc⟩ := deuber_mpc_monochromatic m' le_rfl le_rfl hr col
     have hx_anti : StrictAnti x := fun i j hij => by
       let lam : Fin (m' + 1) → ℤ := fun k => if k = j then -1 else 0

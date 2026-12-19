@@ -14,7 +14,6 @@ public import Mathlib.Data.Fintype.Fin
 
 import CslibFrontier.Tactic.FinIndex
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Algebra.Group.Action.Defs
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fin.Tuple.Basic
 import Mathlib.Data.Fintype.BigOperators
@@ -68,19 +67,19 @@ nonempty active wildcard set `W ⊆ Fin N` (`L a i = a` on `W`) and fixed backgr
   ∃ (W : Finset (Fin N)) (f : Fin N → Fin k),
     W.Nonempty ∧ ∀ (a : Fin k) (i : Fin N), L a i = if i ∈ W then a else f i
 
-/-- Evaluating an additive coordinate weight `g : Fin k → ℕ` along a combinatorial line decomposes
-into a constant background sum plus a positive multiple `W.card` of `g a`. -/
-theorem IsCombLine.sum_comp {N k : ℕ} {L : Fin k → Fin N → Fin k} (hL : IsCombLine L) :
+/-- Evaluating an additive coordinate weight `g : Fin k → M` along a combinatorial line decomposes
+into a constant background sum plus `W.card • g a`. -/
+theorem IsCombLine.sum_comp.{u} {N k : ℕ} {L : Fin k → Fin N → Fin k} (hL : IsCombLine L) :
     ∃ (W : Finset (Fin N)) (f : Fin N → Fin k),
       W.Nonempty ∧
-      ∀ (g : Fin k → ℕ) (a : Fin k),
-        (∑ i : Fin N, g (L a i)) = (∑ i ∈ univ \ W, g (f i)) + W.card * g a := by
+      ∀ {M : Type u} [AddCommMonoid M] (g : Fin k → M) (a : Fin k),
+        (∑ i : Fin N, g (L a i)) = (∑ i ∈ univ \ W, g (f i)) + W.card • g a := by
   rcases hL with ⟨W, f, hWne, hL⟩
   refine ⟨W, f, hWne, fun g a => ?_⟩
-  rw [← Finset.sum_add_sum_compl W fun i => g (L a i), Nat.add_comm]
+  rw [← Finset.sum_add_sum_compl W fun i => g (L a i), add_comm]
   congr 1
   · exact Finset.sum_congr rfl fun i hi => by rw [hL a i, ite_eq_right (mem_sdiff.mp hi).2]
-  · rw [Finset.sum_congr rfl fun i hi => by rw [hL a i, ite_eq_left hi], sum_const, smul_eq_mul]
+  · rw [Finset.sum_congr rfl fun i hi => by rw [hL a i, ite_eq_left hi], sum_const]
 
 /-- Backward cumulative block lengths in Shelah's cube-string step from alphabet size `k` to
 `k + 1`, defined by pure structural primitive recursion ([Shelah1988]). -/
@@ -140,7 +139,6 @@ private theorem joinVec_cast_castAdd {a b N : ℕ} {α : Type*} (h : a + b = N)
     joinVec h u v (Fin.cast h (Fin.castAdd b i)) = u i := by
   simp [joinVec]
 
-@[local simp]
 private theorem joinVec_cast_natAdd {a b N : ℕ} {α : Type*} (h : a + b = N)
     (u : Fin a → α) (v : Fin b → α) (j : Fin b) :
     joinVec h u v (Fin.cast h (Fin.natAdd a j)) = v j := by
@@ -184,7 +182,7 @@ private theorem evalCube_joinVec {m p n p1 α : ℕ} (h : p + n = p1)
   · rw [evalCube, joinVec_of_ge h _ _ hlt, joinVec_of_ge h _ _ hlt]
     rfl
 
-private theorem joinVec_elim0 {a b N : ℕ} {α : Type*} (h : a + b = N) (hb : b = 0)
+private theorem joinVec_elim0 {a b N : ℕ} {α : Type*} (h : a + b = N)
     (ha : a = N) (u : Fin a → α) (v : Fin b → α) :
     joinVec h u v = u ∘ Fin.cast ha.symm := by
   funext i
@@ -198,7 +196,7 @@ private theorem evalCube_blockRole_last {m n α : ℕ} {a b : Fin (n + 1)}
   dsimp only [evalCube, blockRole]
   split_ifs <;> simp
 
-private theorem evalCube_blockRole_prev {m n α : ℕ} {a b : Fin (n + 1)} (hab : a.val < b.val)
+private theorem evalCube_blockRole_prev {m n α : ℕ} {a b : Fin (n + 1)} (hab : a.val ≤ b.val)
     (prevSym lastSym : Fin α) (γ : Fin (m + 1) → Fin α) :
     evalCube (blockRole a b prevSym lastSym) (Function.update γ (Fin.last m) prevSym) =
       fun idx => if idx.val < b.val then prevSym else lastSym := by
@@ -265,7 +263,7 @@ private theorem shelah_cube_step_pigeonhole {k' r m p p1 s N : ℕ}
   · exact ⟨a₀, b₀, hlt, fun γ t => congrFun hprof (γ, t)⟩
   · exact ⟨b₀, a₀, hgt, fun γ t => congrFun hprof.symm (γ, t)⟩
 
-private theorem shelah_cube_induction {k' r M : ℕ} (hk' : 1 ≤ k')
+private theorem shelah_cube_induction {k' r M : ℕ}
     (c : (Fin (shelahSuffixSum k' r M M) → Fin (k' + 1)) → Fin r) :
     let N := shelahSuffixSum k' r M M
     let suf (m : ℕ) := shelahSuffixSum k' r M (M - m)
@@ -320,7 +318,7 @@ private theorem shelah_cube_induction {k' r M : ℕ} (hk' : 1 ≤ k')
             γ ∘ Fin.castSucc := fun sym =>
           funext fun v => by exact Function.update_of_ne (Fin.castSucc_ne_last v) sym γ
         rw [hpref_eq' lastSym, hpref_eq' prevSym,
-          evalCube_blockRole_last, evalCube_blockRole_prev hab]
+          evalCube_blockRole_last, evalCube_blockRole_prev hab.le]
         exact hprof (γ ∘ Fin.castSucc) u
       · have hpref_upd : ∀ sym, Function.update γ t₀.castSucc sym ∘ Fin.castSucc =
             Function.update (γ ∘ Fin.castSucc) t₀ sym := fun sym =>
@@ -374,7 +372,7 @@ theorem hales_jewett_combLine {k r : ℕ} (hk : 1 ≤ k) (hr : 1 ≤ r) :
       set M := shelahHJ k' r
       set N := shelahHJ (k' + 1) r
       refine ⟨shelahSuffixSum_pos k' r M M hr hMpos, fun c => ?_⟩
-      obtain ⟨role₀, hsurj₀, hGins₀⟩ := shelah_cube_induction hk1 c M le_rfl
+      obtain ⟨role₀, hsurj₀, hGins₀⟩ := shelah_cube_induction c M le_rfl
       have hsufM : shelahSuffixSum k' r M (M - M) = 0 := by simp [shelahSuffixSum]
       have hprefM : N - shelahSuffixSum k' r M (M - M) = N := by omega
       let role : Fin N → Fin M ⊕ Fin (k' + 1) := role₀ ∘ Fin.cast hprefM.symm
@@ -386,8 +384,8 @@ theorem hales_jewett_combLine {k r : ℕ} (hk : 1 ≤ k) (hr : 1 ≤ r) :
             c (evalCube role (Function.update γ t ⟨k' - 1, by omega⟩)) := fun t γ => by
         have hstep := hGins₀ t γ (fun i => Fin.elim0 (hsufM ▸ i))
         dsimp only at hstep
-        exact (congrArg c (joinVec_elim0 _ hsufM hprefM _ _)).symm.trans
-          (hstep.trans (congrArg c (joinVec_elim0 _ hsufM hprefM _ _)))
+        exact (congrArg c (joinVec_elim0 _ hprefM _ _)).symm.trans
+          (hstep.trans (congrArg c (joinVec_elim0 _ hprefM _ _)))
       obtain ⟨col, L₀, ⟨S, f₀, hSne, hL₀⟩, hmono₀⟩ :=
         ih_c fun w => c (evalCube role fun t => (w t).castSucc)
       refine ⟨col, fun a => evalCube role fun t => if t ∈ S then a else (f₀ t).castSucc,
@@ -439,7 +437,8 @@ theorem hales_jewett_exact_sharpness :
     have h0 := hsum Fin.val 0
     have h1 := hsum Fin.val 1
     have hpos : 0 < W.card := hWne.card_pos
-    simp only [Fin.val_zero, Fin.val_one, Nat.mul_zero, Nat.mul_one, add_zero] at h0 h1
+    simp only [Fin.val_zero, Fin.val_one, Nat.nsmul_eq_mul, Nat.mul_zero, Nat.mul_one,
+      Nat.add_zero] at h0 h1
     dsimp only at hval
     omega
 

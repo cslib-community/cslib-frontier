@@ -148,12 +148,7 @@ private theorem rat_clear_den_cast {D : ℕ} {q : ℚ} (hdvd : q.den ∣ D) :
     ((((D / q.den : ℕ) : ℤ) * q.num : ℤ) : ℚ) = (D : ℚ) * q := by
   have hmul : ((D / q.den : ℕ) : ℚ) * (q.den : ℚ) = (D : ℚ) := by
     exact_mod_cast Nat.div_mul_cancel hdvd
-  have hnum : q * (q.den : ℚ) = (q.num : ℚ) := by
-    conv_lhs =>
-      arg 1
-      rw [← Rat.num_div_den q]
-    exact div_mul_cancel₀ _ (Nat.cast_ne_zero.mpr q.den_nz)
-  rw [Int.cast_mul, Int.cast_natCast, ← hnum, ← hmul]
+  rw [Int.cast_mul, Int.cast_natCast, ← Rat.mul_den_eq_num q, ← hmul]
   ring
 
 private theorem exists_int_orth_of_not_mem_span {s t : ℕ} (A : Matrix (Fin s) (Fin t) ℤ)
@@ -256,7 +251,7 @@ private theorem rado_ordPart_of_exponents {t : ℕ} (e : Fin t → ℕ) :
     exact ⟨eIso.symm ⟨e j, mem_image_of_mem e (mem_univ j)⟩, by simp [P, val]⟩
   exact ⟨⟨q, ⟨P, hPne, hPdisj, hPcov⟩⟩, val, fun _ _ h => eIso.strictMono h, fun _ _ => by simp [P]⟩
 
-private theorem rado_prime_divides_block_sum {s t p d : ℕ} (hp : p.Prime)
+private theorem rado_prime_divides_block_sum {s t p d : ℕ} (hp : p ≠ 0)
     {A : Matrix (Fin s) (Fin t) ℤ} {x e m : Fin t → ℕ}
     (hx_eq : ∀ j, x j = p ^ e j * m j) (hm_mod : ∀ j, m j % p = d)
     (hAx : A.mulVec (fun j => (x j : ℤ)) = 0)
@@ -302,7 +297,7 @@ private theorem rado_prime_divides_block_sum {s t p d : ℕ} (hp : p.Prime)
       ring
   rw [hfactor, pow_succ] at hdvd_u0
   have hp_dvd_m : (p : ℤ) ∣ ∑ j ∈ P u₀, coeff j * (m j : ℤ) :=
-    (mul_dvd_mul_iff_left (pow_ne_zero (val u₀) (Nat.cast_ne_zero.mpr hp.ne_zero))).mp hdvd_u0
+    (mul_dvd_mul_iff_left (pow_ne_zero (val u₀) (Nat.cast_ne_zero.mpr hp))).mp hdvd_u0
   have hp_dvd_diff : (p : ℤ) ∣
       (∑ j ∈ P u₀, coeff j * (m j : ℤ)) - (d : ℤ) * ∑ j ∈ P u₀, coeff j := by
     rw [show (∑ j ∈ P u₀, coeff j * (m j : ℤ)) - (d : ℤ) * ∑ j ∈ P u₀, coeff j =
@@ -314,16 +309,7 @@ private theorem rado_prime_divides_block_sum {s t p d : ℕ} (hp : p.Prime)
         omega⟩ _
   have hp_dvd_dS : (p : ℤ) ∣ (d : ℤ) * ∑ j ∈ P u₀, coeff j := by
     simpa only [sub_sub_cancel] using dvd_sub hp_dvd_m hp_dvd_diff
-  refine Int.ofNat_dvd.mp ?_
-  rw [Nat.cast_mul]
-  rcases Int.natAbs_eq (∑ j ∈ P u₀, coeff j) with hS | hS
-  · exact hS ▸ hp_dvd_dS
-  · have hneg : (d : ℤ) * ((∑ j ∈ P u₀, coeff j).natAbs : ℤ) =
-        -((d : ℤ) * ∑ j ∈ P u₀, coeff j) := by
-      conv_rhs => rw [hS]
-      ring
-    rw [hneg]
-    exact dvd_neg.mpr hp_dvd_dS
+  simpa only [Int.natAbs_mul, Int.natAbs_natCast] using Int.natCast_dvd.mp hp_dvd_dS
 
 /-- Rado's prime-adic obstruction lemma ([Rado1933]): if `A` (`1 ≤ t`) fails
 `SatisfiesRadoColumns A`, there exists a single prime `p` whose `(p - 1)`-coloring
@@ -345,7 +331,7 @@ theorem exists_prime_radoColoring_no_mono_solution {s t : ℕ} (ht : 1 ≤ t)
   have hd_bounds := lastNonzeroBaseDigit_bounds hp (hx_pos j₀)
   choose e m _ _ hx_eq hdig using fun j => prime_strip hp (x j) (hx_pos j)
   obtain ⟨π, val, hval_mono, hP_iff⟩ := rado_ordPart_of_exponents e
-  have hp_dvd := rado_prime_divides_block_sum hp hx_eq
+  have hp_dvd := rado_prime_divides_block_sum hp.ne_zero hx_eq
     (fun j => (hdig j).symm.trans (hall_eq j j₀)) hAx π val hval_mono hP_iff
     (uWit π) (αWit π) (hα_kill π)
   rcases hp.dvd_mul.mp hp_dvd with hd_dvd | hS_dvd
