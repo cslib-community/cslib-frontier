@@ -122,7 +122,8 @@ theorem integral_sq_sub_div_gaussProd (a c : ι → ℝ) {w : ℝ≥0} (hw : w �
     field_simp [(gaussProd_pos c hw y).ne']; ring
   have h1 : Integrable fun y => gaussProd a w y * gaussProd a w y / gaussProd c w y := by
     simp only [gaussProd_mul_div a a c hw]; exact (integrable_gaussProd _ _).const_mul _
-  have h2 := h1.sub ((integrable_gaussProd a w).const_mul 2)
+  have h2 : Integrable fun y => gaussProd a w y * gaussProd a w y / gaussProd c w y -
+      2 * gaussProd a w y := h1.sub ((integrable_gaussProd a w).const_mul 2)
   simp only [e]
   refine ⟨h2.add (integrable_gaussProd c w), ?_⟩
   rw [integral_add h2 (integrable_gaussProd c w), integral_sub h1
