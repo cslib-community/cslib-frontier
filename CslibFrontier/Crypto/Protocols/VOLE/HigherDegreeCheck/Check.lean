@@ -17,9 +17,7 @@ import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Probability.LinearCombination
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
-import CslibFrontier.Probability.PMF.TotalProbability
 import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
@@ -41,8 +39,8 @@ full-view simulation for honest and adaptive receivers, and single-shot / batche
 * Univariate root-counting and challenge-embedding soundness (`card_filter_qsCheck_le`,
   `toOuterMeasure_qsCheck_le_of_embedding`, `toOuterMeasure_qsCheck_le`), scalar-power batching
   (`toOuterMeasure_qsHomogScalarBatch_le`, error `t / |F| + d / |C|`), and independent-weight
-  batching (`toOuterMeasure_uniform_linearBatch_le`, `toOuterMeasure_qsHomogLinearBatch_le`,
-  `toOuterMeasure_qsMaskedCheckValue_le`, error `1 / |F| + (1 - 1 / |F|) * (d / |C|)`).
+  batching (`toOuterMeasure_qsHomogLinearBatch_le`, `toOuterMeasure_qsMaskedCheckValue_le`, error
+  `1 / |F| + (1 - 1 / |F|) * (d / |C|)`).
 
 ## Main definitions
 
@@ -68,7 +66,6 @@ full-view simulation for honest and adaptive receivers, and single-shot / batche
 * `Cslib.Crypto.Protocols.VOLE.card_filter_qsCheck_le`,
   `Cslib.Crypto.Protocols.VOLE.toOuterMeasure_qsCheck_le_of_embedding`,
   `Cslib.Crypto.Protocols.VOLE.toOuterMeasure_qsCheck_le`,
-  `Cslib.Crypto.Protocols.VOLE.toOuterMeasure_uniform_linearBatch_le`,
   `Cslib.Crypto.Protocols.VOLE.toOuterMeasure_qsHomogScalarBatch_le`,
   `Cslib.Crypto.Protocols.VOLE.toOuterMeasure_qsHomogLinearBatch_le`,
   `Cslib.Crypto.Protocols.VOLE.toOuterMeasure_qsMaskedCheckValue_le`: degree-`d`
@@ -352,7 +349,6 @@ private def qsMaskedPrefixEquiv (d : ℕ) (w : Fin n → F) (delta : F) :
     · simp
 
 omit [Fintype ι] [Fintype F] [DecidableEq F] [DecidableEq ι] in
-@[local simp]
 private theorem receiverView_qsMaskedPrefixEquiv_symm (d : ℕ) (w : Fin n → F) (delta : F)
     (q : Fin (n + (d - 1)) → F) (d_corr : Fin n → F) (b : Fin (d - 1) → F) :
     (voleSample ((qsMaskedPrefixEquiv d w delta).symm (q, d_corr, b)).1
@@ -361,7 +357,6 @@ private theorem receiverView_qsMaskedPrefixEquiv_symm (d : ℕ) (w : Fin n → F
     (congrArg Prod.fst ((qsMaskedPrefixEquiv d w delta).apply_symm_apply (q, d_corr, b)))
 
 omit [Fintype ι] [Fintype F] [DecidableEq F] [DecidableEq ι] in
-@[local simp]
 private theorem commit_qsMaskedPrefixEquiv_symm (d : ℕ) (w : Fin n → F) (delta : F)
     (q : Fin (n + (d - 1)) → F) (d_corr : Fin n → F) (b : Fin (d - 1) → F) :
     voleCommitWitness w
@@ -705,29 +700,6 @@ private theorem toOuterMeasure_qsHomogSum_bind_le [DecidableEq F] {C ι : Type}
   exact (MeasureTheory.measure_mono fun c hc => of_decide_eq_true hc).trans
     (toOuterMeasure_qsCheck_le_of_embedding ι_C hdeg_b hne_b reply)
 
-/-- Independent-weight random linear combination soundness split: if some coordinate of `coeff` is
-nonzero and `kernel r` accepts with probability at most `ε` whenever `∑ i, r i * coeff i ≠ 0`, then
-under uniform `r : ι → F` acceptance has probability at most `|F|⁻¹ + (1 - |F|⁻¹) * ε`. -/
-theorem toOuterMeasure_uniform_linearBatch_le [Fintype F]
-    {ι : Type} [Fintype ι] [DecidableEq ι]
-    (coeff : ι → F) (hfalse : ∃ i₀, coeff i₀ ≠ 0)
-    (kernel : (ι → F) → PMF Bool) {ε : ℝ≥0∞}
-    (hnoncancel : ∀ r : ι → F, ∑ i, r i * coeff i ≠ 0 →
-      (kernel r).toOuterMeasure {true} ≤ ε) :
-    ((PMF.uniformOfFintype (ι → F)).bind kernel).toOuterMeasure {true} ≤
-      (Fintype.card F : ℝ≥0∞)⁻¹ + (1 - (Fintype.card F : ℝ≥0∞)⁻¹) * ε := by
-  obtain ⟨i₀, hi₀⟩ := hfalse
-  let cancel : Set (ι → F) := {r | ∑ i, r i * coeff i = 0}
-  have hcancel : (PMF.uniformOfFintype (ι → F)).toOuterMeasure cancel =
-      (Fintype.card F : ℝ≥0∞)⁻¹ := by
-    simpa only [cancel, one_div] using toOuterMeasure_uniform_linearComb_eq_zero (d := coeff) hi₀
-  have hcompl := PMF.toOuterMeasure_compl_le_one_sub
-    (PMF.uniformOfFintype (ι → F)) cancel hcancel.ge
-  refine (PMF.toOuterMeasure_bind_le_mul_add_mul (PMF.uniformOfFintype (ι → F)) kernel cancel {true}
-    (fun r _ _ => PMF.toOuterMeasure_le_one _ _) (fun r _ hr => hnoncancel r hr)).trans ?_
-  rw [hcancel, mul_one]
-  gcongr
-
 /-- Scalar-batched arbitrary-degree QuickSilver soundness: given `t` degree-`≤ d` multivariate
 constraints `constraints`, scalar challenge `chi ← uniformOfFintype F`, adaptive reply
 `a chi`, and hidden key `c ← uniformOfFintype C` via `ι : C ↪ F`, any false witness passes with
@@ -778,7 +750,7 @@ theorem toOuterMeasure_qsHomogLinearBatch_le [Fintype F] [DecidableEq F] {C ι :
       (Fintype.card F : ℝ≥0∞)⁻¹ +
         (1 - (Fintype.card F : ℝ≥0∞)⁻¹) * ((d : ℝ≥0∞) / (Fintype.card C : ℝ≥0∞)) :=
   toOuterMeasure_uniform_linearBatch_le (fun i => MvPolynomial.eval w (constraints i)) hfalse _
-    fun r hr => toOuterMeasure_qsHomogSum_bind_le ι_C constraints hdeg w v r hr (a r)
+    {true} fun r hr => toOuterMeasure_qsHomogSum_bind_le ι_C constraints hdeg w v r hr (a r)
 
 /-- Single-shot independent-weight soundness of `qsMaskedCheckValue`: for any fixed sender VOLE
 vectors `(u, v)` and correction `d_corr : Fin n → F` whose effective committed witness

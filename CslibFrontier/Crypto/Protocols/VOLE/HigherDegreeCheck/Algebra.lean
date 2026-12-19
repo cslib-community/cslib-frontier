@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.VOLE.Basic
 public import Mathlib.Algebra.Polynomial.Degree.Defs
 public import Mathlib.Algebra.Polynomial.Eval.Defs
+import CslibFrontier.Foundations.Algebra.Polynomial.Degree
 import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.TotalDegree
 
@@ -94,39 +95,6 @@ private theorem coeff_qsWirePoly_eq_one {n : ℕ} (w v : Fin n → R) (i : Fin n
     (qsWirePoly w v i).natDegree ≤ 1 ∧ (qsWirePoly w v i).coeff 1 = w i :=
   ⟨by nat_degree [qsWirePoly], by simp [qsWirePoly]⟩
 
-private theorem natDegree_mul_le_and_coeff {p q : Polynomial R} {kp kq : ℕ}
-    (hp : p.natDegree ≤ kp) (hq : q.natDegree ≤ kq) :
-    (p * q).natDegree ≤ kp + kq ∧ (p * q).coeff (kp + kq) = p.coeff kp * q.coeff kq := by
-  refine ⟨Polynomial.natDegree_mul_le.trans (Nat.add_le_add hp hq), ?_⟩
-  rw [Polynomial.coeff_mul, Finset.sum_eq_single (kp, kq)]
-  · intro ⟨a, b⟩ hab hne
-    rw [Finset.mem_antidiagonal] at hab
-    by_cases ha : kp < a
-    · rw [Polynomial.coeff_eq_zero_of_natDegree_lt (hp.trans_lt ha), zero_mul]
-    · rw [Polynomial.coeff_eq_zero_of_natDegree_lt (hq.trans_lt (by grind)), mul_zero]
-  · simp
-
-private theorem natDegree_pow_le_and_coeff_one {p : Polynomial R} (hp : p.natDegree ≤ 1) (e : ℕ) :
-    (p ^ e).natDegree ≤ e ∧ (p ^ e).coeff e = (p.coeff 1) ^ e := by
-  induction e with
-  | zero => simp
-  | succ e ih =>
-    rw [pow_succ, pow_succ]
-    exact (natDegree_mul_le_and_coeff ih.1 hp).imp id fun h => by rw [h, ih.2]
-
-private theorem natDegree_prod_le_and_coeff {ι : Type} (s : Finset ι)
-    (f : ι → Polynomial R) (k : ι → ℕ) (hf : ∀ i ∈ s, (f i).natDegree ≤ k i) :
-    (∏ i ∈ s, f i).natDegree ≤ ∑ i ∈ s, k i ∧
-      (∏ i ∈ s, f i).coeff (∑ i ∈ s, k i) = ∏ i ∈ s, (f i).coeff (k i) := by
-  classical
-  induction s using Finset.induction with
-  | empty => simp
-  | insert i s hi ih =>
-    obtain ⟨hdeg, hcoeff⟩ := ih fun j hj => hf j (Finset.mem_insert_of_mem hj)
-    rw [Finset.prod_insert hi, Finset.sum_insert hi, Finset.prod_insert hi]
-    exact (natDegree_mul_le_and_coeff (hf i (Finset.mem_insert_self i s)) hdeg).imp id
-      fun h => by rw [h, hcoeff]
-
 /-- Homogenizing a multivariate polynomial `F_poly` of total degree at most `d` over `Fin n` on
 authenticated wire polynomials `v i + w i * X` multiplies each monomial `m` of degree `deg ≤ d`
 by `X ^ (d - deg)`. -/
@@ -174,20 +142,22 @@ private theorem natDegree_and_coeff_qsHomogPoly {n : ℕ} (d : ℕ) (F_poly : Mv
     have hm_le : (m.sum fun _ e => e) ≤ d := hm_deg.trans hdeg
     have hm_sum : (∑ i : Fin n, m i) = m.sum fun _ e => e :=
       (Finsupp.sum_fintype m (fun _ e => e) fun _ => rfl).symm
-    have hpow (i : Fin n) :=
-      natDegree_pow_le_and_coeff_one (coeff_qsWirePoly_eq_one w v i).1 (m i)
-    have hprod := natDegree_prod_le_and_coeff Finset.univ
-      (fun i => qsWirePoly w v i ^ m i) (fun i => m i) fun i _ => (hpow i).1
+    have hwire (i : Fin n) := coeff_qsWirePoly_eq_one w v i
+    have hprod := Cslib.ForMathlib.Polynomial.natDegree_prod_le_and_coeff_sum Finset.univ
+      (fun i => qsWirePoly w v i ^ m i) (fun i => m i) fun i _ =>
+        (Polynomial.natDegree_pow_le_of_le (m i) (hwire i).1).trans_eq (mul_one _)
     rw [hm_sum] at hprod
     have hleft : (Polynomial.C (F_poly.coeff m) *
         Polynomial.X ^ (d - m.sum fun _ e => e)).natDegree ≤ d - m.sum fun _ e => e := by
       nat_degree
-    have hmul := natDegree_mul_le_and_coeff hleft hprod.1
+    have hmul := Cslib.ForMathlib.Polynomial.natDegree_mul_le_and_coeff hleft hprod.1
     rw [Nat.sub_add_cancel hm_le] at hmul
     refine ⟨hmul.1, ?_⟩
     simp only [hmul.2, Polynomial.coeff_C_mul, Polynomial.coeff_X_pow_self, mul_one, hprod.2]
     congr 1
-    exact Finset.prod_congr rfl fun i _ => by rw [(hpow i).2, (coeff_qsWirePoly_eq_one w v i).2]
+    refine Finset.prod_congr rfl fun i _ => ?_
+    simpa only [mul_one, (hwire i).2] using
+      Polynomial.coeff_pow_of_natDegree_le (m := m i) (hwire i).1
   refine ⟨Polynomial.natDegree_sum_le_of_forall_le _ _ fun m hm => (hterm m hm).1, ?_⟩
   rw [qsHomogPoly, Polynomial.finsetSum_coeff, MvPolynomial.eval_eq']
   exact Finset.sum_congr rfl fun m hm => (hterm m hm).2

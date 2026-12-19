@@ -9,9 +9,10 @@ module
 
 public import CslibFrontier.Crypto.Protocols.VOLE.HigherDegreeCheck.Algebra
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
-public import CslibFrontier.Languages.Probabilistic.RandomOracle
+public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Crypto.Protocols.VOLE.HigherDegreeCheck.Check
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
+import CslibFrontier.Probability.LinearCombination
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Tactic.PMFSwap
@@ -364,7 +365,7 @@ private theorem actV1_qs_inner_le {C : Type}
         (1 - (Fintype.card F : ℝ≥0∞)⁻¹) * (ε_zk + (d : ℝ≥0∞) / (Fintype.card C : ℝ≥0∞)) := by
   classical
   by_cases hs : ∃ j, (P j).coeff d ≠ 0
-  · refine toOuterMeasure_uniform_linearBatch_le (fun j => (P j).coeff d) hs _ fun l hl => ?_
+  · refine toOuterMeasure_uniform_linearBatch_le (fun j => (P j).coeff d) hs _ {true} fun l hl => ?_
     have hl' : (foldedConstraint P l).coeff d ≠ 0 := by
       simpa only [coeff_foldedConstraint] using hl
     refine (PMF.toOuterMeasure_bind_failure_le distK _
