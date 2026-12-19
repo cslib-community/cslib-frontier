@@ -12,25 +12,23 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Fi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Probabilistic.Oracle
+public import CslibFrontier.Computability.Probabilistic.Oracle.Codec
 public import CslibFrontier.Crypto.Protocols.Handshake.NoiseXX
 public import CslibFrontier.Crypto.Protocols.Handshake.TLS13Core
-public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Strict-PPT Efficiency Certificates for TLS 1.3 and Noise XX Reductions
 
-Fixed-parameter strict-PPT (`IsPPTOn`) and strict oracle-PPT (`IsOraclePPTOn`) efficiency
-certificates for every explicit security reduction defined in
-`CslibFrontier.Crypto.Protocols.Handshake.TLS13Core` and
+Fixed-parameter strict-PPT (`IsPPTOn`) and strict oracle-PPT (`IsOraclePPTOn`, lowered to word
+oracles via `Cslib.OracleCodec.toWord`) efficiency certificates for every explicit security
+reduction defined in `CslibFrontier.Crypto.Protocols.Handshake.TLS13Core` and
 `CslibFrontier.Crypto.Protocols.Handshake.NoiseXX`, together with concrete power-of-2 non-vacuity
 witnesses (`G = ZMod 2`, `K = Bool`) verifying joint satisfiability of the encoding and sampling
 hypotheses.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.Handshake.simWordOracle`: single-channel word-oracle simulation adapter
-  for typed `ProbOracleComp` reductions.
 * `Cslib.Crypto.Protocols.Handshake.TLS13EncCtx`: fixed-parameter encoding and PPT primitive
   context for TLS 1.3 reductions.
 * `Cslib.Crypto.Protocols.Handshake.NoiseXXEncCtx`: fixed-parameter encoding and PPT primitive
@@ -60,16 +58,16 @@ namespace Cslib.Crypto.Protocols.Handshake
 
 open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
 
-/-! ### 1. Word-oracle simulation adapter and structure/inductive encodings -/
+/-! ### 1. Structure/inductive encodings and word-oracle query helper -/
 
-/-- Simulate a typed oracle program on a single-channel word oracle by encoding queries with
-`encQ`, capping replies at `maxReply` bits, and decoding replies with `decR`. -/
-@[expose] def simWordOracle {Q R α : Type} (encQ : Q → List Bool) (decR : List Bool → R)
-    (maxReply : ℕ) (prog : ProbOracleComp (fun _ : Q => R) α) : FunctionOracleComp Unit α :=
-  ProbOracleComp.simulate
-    (fun q => decR <$> (List.take maxReply <$>
-      ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), encQ q)))
-    prog
+private theorem isOraclePPTOn_queryWord_const {Op Q R : Type} [DecidableEq Op] [Finite Op]
+    (c : OracleCodec Op Q fun _ => R) {opEncoding : Op ↪ List Bool}
+    {encQ : Q ↪ List Bool} {encR : R ↪ List Bool}
+    (hEncQ : ComputableInPolyTime c.encodeQuery encQ (encProd opEncoding encBits))
+    {decR : List Bool → R} (hDecR : ComputableInPolyTime decR encBits encR) (maxReply : ℕ) :
+    IsOraclePPTOn encQ encR (c.queryWord (fun _ => maxReply) (fun _ => decR)) :=
+  IsOraclePPTOn.queryWord c (opEncoding := opEncoding) hEncQ
+    (ComputableInPolyTime.const maxReply) (by realize_ppt)
 
 section Encodings
 
@@ -127,10 +125,10 @@ enc_structure encTLS13MatchedInput (encG : G ↪ List Bool) (encR : R ↪ List B
 
 /-- Polynomial-time encoding of `TLS13Scheme.TLS13BindMACState`. -/
 enc_structure encTLS13BindMACState (encG : G ↪ List Bool) (encR : R ↪ List Bool)
-    (encSig : Sig ↪ List Bool) (encPK : PK ↪ List Bool) (encSt₁ : St₁ ↪ List Bool) :
-    TLS13Scheme.TLS13BindMACState G R Aux Sig PK St₁ where
-  pk : encPK, ch : (encTLS13ClientHello encG encR), sh : (encTLS13ServerHello encG encR),
-  sig : encSig, st₁ : encSt₁, matchedCH : encBool
+    (encSig : Sig ↪ List Bool) (encSt₁ : St₁ ↪ List Bool) :
+    TLS13Scheme.TLS13BindMACState G R Sig St₁ where
+  ch : (encTLS13ClientHello encG encR), sh : (encTLS13ServerHello encG encR),
+  sig : encSig, st₁ : encSt₁
 
 /-- Polynomial-time encoding of `NoiseXXMsg1`. -/
 enc_structure encNoiseXXMsg1 (encG : G ↪ List Bool) :
@@ -262,7 +260,7 @@ private structure TLS13StageArgs (G R K PK SK : Type) where
   rS : R
   shareC : G
   shareS : G
-  sHTS : K
+  fk : K
   dHS : K
 
 private enc_structure encTLS13StageArgs
@@ -270,24 +268,24 @@ private enc_structure encTLS13StageArgs
     (encK : K ↪ List Bool) (encPK : PK ↪ List Bool) (encSK : SK ↪ List Bool) :
     TLS13StageArgs G R K PK SK where
   pk : encPK, sk : encSK, rC : encR, rS : encR,
-  shareC : encG, shareS : encG, sHTS : encK, dHS : encK
+  shareC : encG, shareS : encG, fk : encK, dHS : encK
 
 variable {q : ℕ} [NeZero q]
   [AddCommGroup G] [Module (ZMod q) G] [Fintype R] [Nonempty R] [Fintype K] [Nonempty K]
   {S : TLS13Scheme G q R Aux K D PK SK Sig} (ctx : TLS13EncCtx S St₁ St₂)
 
 /-- ClientHello encoding shorthand for `ctx`. -/
-abbrev encCH := encTLS13ClientHello ctx.encG ctx.encR
+abbrev TLS13EncCtx.encCH := encTLS13ClientHello ctx.encG ctx.encR
 /-- ServerFlight encoding shorthand for `ctx`. -/
-abbrev encFl := encTLS13ServerFlight ctx.encG ctx.encR ctx.encAux ctx.encSig ctx.encK
+abbrev TLS13EncCtx.encFl := encTLS13ServerFlight ctx.encG ctx.encR ctx.encAux ctx.encSig ctx.encK
 /-- MatchedInput encoding shorthand for `ctx`. -/
-abbrev encMI :=
+abbrev TLS13EncCtx.encMI :=
   encTLS13MatchedInput ctx.encG ctx.encR ctx.encAux ctx.encSig ctx.encK ctx.encSK ctx.encSt₂
 /-- BindMACState encoding shorthand for `ctx`. -/
-abbrev encMS :=
-  encTLS13BindMACState (Aux := Aux) ctx.encG ctx.encR ctx.encSig ctx.encPK ctx.encSt₁
+abbrev TLS13EncCtx.encMS :=
+  encTLS13BindMACState ctx.encG ctx.encR ctx.encSig ctx.encSt₁
 /-- Forward-secrecy adversary phase-3 input encoding for `ctx`. -/
-abbrev encFSPhase3In :=
+abbrev TLS13EncCtx.encFSPhase3In :=
   encProd ctx.encSt₂ (encProd ctx.encSK (encOption (encProd ctx.encK ctx.encK)))
 /-- Stage-arguments encoding shorthand for `ctx`. -/
 private abbrev encStage :=
@@ -301,8 +299,8 @@ private theorem computable_tls13Smul :
 /-- **Strict-PPT certificate for `tls13FSCont`**. -/
 theorem isPPTOn_tls13FSCont [DecidableEq K]
     (A : TLS13Scheme.TLS13FSAdversary G R Aux Sig K PK SK St₁ St₂)
-    (hP3 : IsPPTOn (encFSPhase3In ctx) encBool (fun (st₂, sk, out) => A.phase3 st₂ sk out)) :
-    IsPPTOn (encMI ctx) encBool (S.tls13FSCont A) := by
+    (hP3 : IsPPTOn ctx.encFSPhase3In encBool (fun (st₂, sk, out) => A.phase3 st₂ sk out)) :
+    IsPPTOn ctx.encMI encBool (S.tls13FSCont A) := by
   have := ctx.hExtractZero
   have := ctx.hExpand
   have := ctx.hFinHash
@@ -314,8 +312,8 @@ theorem isPPTOn_tls13FSCont [DecidableEq K]
 /-- **Strict-PPT certificate for `tls13FSIdealCont`**. -/
 theorem isPPTOn_tls13FSIdealCont [DecidableEq K]
     (A : TLS13Scheme.TLS13FSAdversary G R Aux Sig K PK SK St₁ St₂)
-    (hP3 : IsPPTOn (encFSPhase3In ctx) encBool (fun (st₂, sk, out) => A.phase3 st₂ sk out)) :
-    IsPPTOn (encMI ctx) encBool (S.tls13FSIdealCont A) := by
+    (hP3 : IsPPTOn ctx.encFSPhase3In encBool (fun (st₂, sk, out) => A.phase3 st₂ sk out)) :
+    IsPPTOn ctx.encMI encBool (S.tls13FSIdealCont A) := by
   have := ctx.hUnifK
   have := ctx.hFinHash
   have := ctx.hMac
@@ -324,46 +322,115 @@ theorem isPPTOn_tls13FSIdealCont [DecidableEq K]
 
 /-- **Strict-PPT certificate for `tls13BindCont`**. -/
 theorem isPPTOn_tls13BindCont [DecidableEq K] [DecidableEq D] :
-    IsPPTOn (encMI ctx) encBool S.tls13BindCont := by
+    IsPPTOn ctx.encMI encBool S.tls13BindCont := by
   have := ctx.hFinHash
   have := ctx.hMac
   unfold TLS13Scheme.tls13BindCont
+  realize_ppt
+
+private def tls13RunMatchedInputArgs
+    [DecidableEq G] [DecidableEq R] [DecidableEq Aux]
+    (S : TLS13Scheme G q R Aux K D PK SK Sig)
+    (M : TLS13Scheme.TLS13Mitm G R Aux Sig K PK St₁ St₂)
+    (a : TLS13StageArgs G R K PK SK) :
+    ProbComp (Option (TLS13Scheme.TLS13MatchedInput G R Aux Sig K SK St₂)) :=
+  S.tls13RunMatchedInput M a.pk a.sk a.rC a.rS a.shareC a.shareS a.fk a.dHS
+
+private def tls13MkMatchedOpt
+    [DecidableEq G] [DecidableEq R] [DecidableEq Aux]
+    (S : TLS13Scheme G q R Aux K D PK SK Sig)
+    (x : TLS13StageArgs G R K PK SK × TLS13CVTranscript G R Aux ×
+      TLS13FullTranscript G R Aux Sig K × TLS13ServerFlight G R Aux Sig K × St₂) :
+    Option (TLS13Scheme.TLS13MatchedInput G R Aux Sig K SK St₂) :=
+  let (a, tCV_S, tFull_S, flightC, st₂) := x
+  let tCV_C : TLS13CVTranscript G R Aux := ⟨⟨a.rC, a.shareC⟩, flightC.sh, flightC.ee, flightC.cert⟩
+  if tCV_C ≠ tCV_S then none
+  else
+    let tFin_C : TLS13FinTranscript G R Aux Sig := ⟨tCV_C, flightC.certVerify⟩
+    some ⟨st₂, a.sk, tFull_S, ⟨tFin_C, flightC.finished⟩,
+      S.sigVerify a.pk (S.cvSignMsg tCV_C) flightC.certVerify, a.fk, a.dHS⟩
+
+private theorem isPPTOn_tls13RunMatchedInput
+    [DecidableEq G] [DecidableEq R] [DecidableEq Aux]
+    (M : TLS13Scheme.TLS13Mitm G R Aux Sig K PK St₁ St₂)
+    (hP1 : IsPPTOn (encProd ctx.encPK ctx.encCH) (encProd ctx.encCH ctx.encSt₁)
+      (fun (pk, ch) => M.phase1 pk ch))
+    (hP2 : IsPPTOn (encProd ctx.encSt₁ ctx.encFl) (encProd ctx.encFl ctx.encSt₂)
+      (fun (st₁, fl) => M.phase2 st₁ fl)) :
+    IsPPTOn (encStage ctx) (encOption ctx.encMI)
+      (tls13RunMatchedInputArgs S M) := by
+  have := ctx.hCVSignMsg
+  have := ctx.hFinHash
+  have := ctx.hMac
+  have := ctx.hSigSign
+  have := ctx.hSigVerify
+  have hMkOpt : ComputableInPolyTime (tls13MkMatchedOpt S)
+      (encProd (encStage ctx)
+        (encProd (encTLS13CVTranscript ctx.encG ctx.encR ctx.encAux)
+          (encProd (encTLS13FullTranscript ctx.encG ctx.encR ctx.encAux ctx.encSig ctx.encK)
+            (encProd ctx.encFl ctx.encSt₂))))
+      (encOption ctx.encMI) := by
+    unfold tls13MkMatchedOpt
+    realize_ppt
+  have heq : tls13RunMatchedInputArgs S M = (fun a => do
+      let ch : TLS13ClientHello G R := ⟨a.rC, a.shareC⟩
+      let (ch', st₁) ← M.phase1 a.pk ch
+      if ch' ≠ ch then pure none
+      else
+        let sh : TLS13ServerHello G R := ⟨a.rS, a.shareS⟩
+        let tCV_S : TLS13CVTranscript G R Aux := ⟨ch, sh, S.serverEE, S.serverCert⟩
+        let sig ← S.sigSign a.sk (S.cvSignMsg tCV_S)
+        let tFin_S : TLS13FinTranscript G R Aux Sig := ⟨tCV_S, sig⟩
+        let fin := S.mac a.fk (S.finHash tFin_S)
+        let tFull_S : TLS13FullTranscript G R Aux Sig K := ⟨tFin_S, fin⟩
+        let (flightC, st₂) ← M.phase2 st₁ ⟨sh, S.serverEE, S.serverCert, sig, fin⟩
+        pure (tls13MkMatchedOpt S (a, tCV_S, tFull_S, flightC, st₂))) := by
+    funext a
+    simp only [tls13RunMatchedInputArgs, TLS13Scheme.tls13RunMatchedInput, tls13MkMatchedOpt]
+    refine congrArg (Bind.bind _) (funext fun p₁ => ?_)
+    split_ifs
+    · rfl
+    · refine congrArg (Bind.bind _) (funext fun sig =>
+        congrArg (Bind.bind _) (funext fun p₂ => ?_))
+      split_ifs <;> rfl
+  rw [heq]
   realize_ppt
 
 private theorem isPPTOn_tls13RunMatchedStage_env
     [DecidableEq G] [DecidableEq R] [DecidableEq Aux]
     {Env : Type} (encEnv : Env ↪ List Bool)
     (M : TLS13Scheme.TLS13Mitm G R Aux Sig K PK St₁ St₂)
-    (hP1 : IsPPTOn (encProd ctx.encPK (encCH ctx)) (encProd (encCH ctx) ctx.encSt₁)
+    (hP1 : IsPPTOn (encProd ctx.encPK ctx.encCH) (encProd ctx.encCH ctx.encSt₁)
       (fun (pk, ch) => M.phase1 pk ch))
-    (hP2 : IsPPTOn (encProd ctx.encSt₁ (encFl ctx)) (encProd (encFl ctx) ctx.encSt₂)
+    (hP2 : IsPPTOn (encProd ctx.encSt₁ ctx.encFl) (encProd ctx.encFl ctx.encSt₂)
       (fun (st₁, fl) => M.phase2 st₁ fl))
     (cont : Env → TLS13Scheme.TLS13MatchedInput G R Aux Sig K SK St₂ → Experiment)
-    (hCont : IsPPTOn (encProd encEnv (encMI ctx)) encBool (fun (e, inp) => cont e inp)) :
+    (hCont : IsPPTOn (encProd encEnv ctx.encMI) encBool (fun (e, inp) => cont e inp)) :
     IsPPTOn (encProd encEnv (encStage ctx)) encBool
       (fun (e, a) => S.tls13RunMatchedStage M (cont e)
-        a.pk a.sk a.rC a.rS a.shareC a.shareS a.sHTS a.dHS) := by
-  have := ctx.hExpand
-  have := ctx.hCVSignMsg
-  have := ctx.hFinHash
-  have := ctx.hMac
-  have := ctx.hSigSign
-  have := ctx.hSigVerify
-  unfold TLS13Scheme.tls13RunMatchedStage
+        a.pk a.sk a.rC a.rS a.shareC a.shareS a.fk a.dHS) := by
+  have := isPPTOn_tls13RunMatchedInput ctx M hP1 hP2
+  have heq : (fun (e, a) => S.tls13RunMatchedStage M (cont e)
+        a.pk a.sk a.rC a.rS a.shareC a.shareS a.fk a.dHS) =
+      (fun (e, a) => do
+        match ← tls13RunMatchedInputArgs S M a with
+        | none => return false
+        | some inp => cont e inp) := rfl
+  rw [heq]
   realize_ppt
 
 private theorem isPPTOn_tls13RunMatchedStage
     [DecidableEq G] [DecidableEq R] [DecidableEq Aux]
     (M : TLS13Scheme.TLS13Mitm G R Aux Sig K PK St₁ St₂)
-    (hP1 : IsPPTOn (encProd ctx.encPK (encCH ctx)) (encProd (encCH ctx) ctx.encSt₁)
+    (hP1 : IsPPTOn (encProd ctx.encPK ctx.encCH) (encProd ctx.encCH ctx.encSt₁)
       (fun (pk, ch) => M.phase1 pk ch))
-    (hP2 : IsPPTOn (encProd ctx.encSt₁ (encFl ctx)) (encProd (encFl ctx) ctx.encSt₂)
+    (hP2 : IsPPTOn (encProd ctx.encSt₁ ctx.encFl) (encProd ctx.encFl ctx.encSt₂)
       (fun (st₁, fl) => M.phase2 st₁ fl))
     (cont : TLS13Scheme.TLS13MatchedInput G R Aux Sig K SK St₂ → Experiment)
-    (hCont : IsPPTOn (encMI ctx) encBool cont) :
+    (hCont : IsPPTOn ctx.encMI encBool cont) :
     IsPPTOn (encStage ctx) encBool
       (fun a => S.tls13RunMatchedStage M cont
-        a.pk a.sk a.rC a.rS a.shareC a.shareS a.sHTS a.dHS) := by
+        a.pk a.sk a.rC a.rS a.shareC a.shareS a.fk a.dHS) := by
   have hEnv := isPPTOn_tls13RunMatchedStage_env ctx encUnit M hP1 hP2 (fun _ => cont)
     (by realize_ppt)
   realize_ppt
@@ -372,12 +439,12 @@ private theorem isPPTOn_tls13RunMatchedStage
 theorem isPPTOn_tls13ToDDH
     [DecidableEq G] [DecidableEq R] [DecidableEq Aux]
     (M : TLS13Scheme.TLS13Mitm G R Aux Sig K PK St₁ St₂)
-    (hP1 : IsPPTOn (encProd ctx.encPK (encCH ctx)) (encProd (encCH ctx) ctx.encSt₁)
+    (hP1 : IsPPTOn (encProd ctx.encPK ctx.encCH) (encProd ctx.encCH ctx.encSt₁)
       (fun (pk, ch) => M.phase1 pk ch))
-    (hP2 : IsPPTOn (encProd ctx.encSt₁ (encFl ctx)) (encProd (encFl ctx) ctx.encSt₂)
+    (hP2 : IsPPTOn (encProd ctx.encSt₁ ctx.encFl) (encProd ctx.encFl ctx.encSt₂)
       (fun (st₁, fl) => M.phase2 st₁ fl))
     (cont : TLS13Scheme.TLS13MatchedInput G R Aux Sig K SK St₂ → Experiment)
-    (hCont : IsPPTOn (encMI ctx) encBool cont) :
+    (hCont : IsPPTOn ctx.encMI encBool cont) :
     IsPPTOn (encDDHTriple ctx.encG) encBool
       (fun (X, Y, Z) => S.tls13ToDDH M cont X Y Z) := by
   have := ctx.hSigKeyGen
@@ -392,9 +459,11 @@ theorem isPPTOn_tls13ToDDH
       let rS ← $ᵗ R
       let hs := S.extractDH S.derivedEarly Z
       let thHs := S.hsHash ⟨rC, X⟩ ⟨rS, Y⟩
+      let sHTS := S.expand hs .sHsTraffic thHs
       let a : TLS13StageArgs G R K PK SK :=
-        ⟨pk, sk, rC, rS, X, Y, S.expand hs .sHsTraffic thHs, S.expand hs .derived S.emptyHash⟩
-      S.tls13RunMatchedStage M cont a.pk a.sk a.rC a.rS a.shareC a.shareS a.sHTS a.dHS) := rfl
+        ⟨pk, sk, rC, rS, X, Y, S.expand sHTS .finished S.emptyHash,
+          S.expand hs .derived S.emptyHash⟩
+      S.tls13RunMatchedStage M cont a.pk a.sk a.rC a.rS a.shareC a.shareS a.fk a.dHS) := rfl
   rw [heq]
   realize_ppt
 
@@ -402,12 +471,12 @@ theorem isPPTOn_tls13ToDDH
 theorem isPPTOn_tls13ToHsExtractKDF
     [DecidableEq G] [DecidableEq R] [DecidableEq Aux]
     (M : TLS13Scheme.TLS13Mitm G R Aux Sig K PK St₁ St₂)
-    (hP1 : IsPPTOn (encProd ctx.encPK (encCH ctx)) (encProd (encCH ctx) ctx.encSt₁)
+    (hP1 : IsPPTOn (encProd ctx.encPK ctx.encCH) (encProd ctx.encCH ctx.encSt₁)
       (fun (pk, ch) => M.phase1 pk ch))
-    (hP2 : IsPPTOn (encProd ctx.encSt₁ (encFl ctx)) (encProd (encFl ctx) ctx.encSt₂)
+    (hP2 : IsPPTOn (encProd ctx.encSt₁ ctx.encFl) (encProd ctx.encFl ctx.encSt₂)
       (fun (st₁, fl) => M.phase2 st₁ fl))
     (cont : TLS13Scheme.TLS13MatchedInput G R Aux Sig K SK St₂ → Experiment)
-    (hCont : IsPPTOn (encMI ctx) encBool cont) :
+    (hCont : IsPPTOn ctx.encMI encBool cont) :
     IsPPTOn ctx.encK encBool (S.tls13ToHsExtractKDF M cont) := by
   have := ctx.hSigKeyGen
   have := ctx.hUnifExp
@@ -425,33 +494,40 @@ theorem isPPTOn_tls13ToHsExtractKDF
       let X := x • S.g
       let Y := y • S.g
       let thHs := S.hsHash ⟨rC, X⟩ ⟨rS, Y⟩
+      let sHTS := S.expand hs .sHsTraffic thHs
       let a : TLS13StageArgs G R K PK SK :=
-        ⟨pk, sk, rC, rS, X, Y, S.expand hs .sHsTraffic thHs, S.expand hs .derived S.emptyHash⟩
-      S.tls13RunMatchedStage M cont a.pk a.sk a.rC a.rS a.shareC a.shareS a.sHTS a.dHS) := rfl
+        ⟨pk, sk, rC, rS, X, Y, S.expand sHTS .finished S.emptyHash,
+          S.expand hs .derived S.emptyHash⟩
+      S.tls13RunMatchedStage M cont a.pk a.sk a.rC a.rS a.shareC a.shareS a.fk a.dHS) := rfl
   rw [heq]
   realize_ppt
 
-/-- **Strict oracle-PPT certificate for `tls13ToHsExpandPRF`**. -/
+/-- **Strict oracle-PPT certificate for `tls13ToHsExpandPRF`** via `Cslib.OracleCodec.toWord`. -/
 theorem isOraclePPTOn_tls13ToHsExpandPRF
     [DecidableEq G] [DecidableEq R] [DecidableEq Aux]
     (M : TLS13Scheme.TLS13Mitm G R Aux Sig K PK St₁ St₂)
-    (hP1 : IsPPTOn (encProd ctx.encPK (encCH ctx)) (encProd (encCH ctx) ctx.encSt₁)
+    (hP1 : IsPPTOn (encProd ctx.encPK ctx.encCH) (encProd ctx.encCH ctx.encSt₁)
       (fun (pk, ch) => M.phase1 pk ch))
-    (hP2 : IsPPTOn (encProd ctx.encSt₁ (encFl ctx)) (encProd (encFl ctx) ctx.encSt₂)
+    (hP2 : IsPPTOn (encProd ctx.encSt₁ ctx.encFl) (encProd ctx.encFl ctx.encSt₂)
       (fun (st₁, fl) => M.phase2 st₁ fl))
     (cont : TLS13Scheme.TLS13MatchedInput G R Aux Sig K SK St₂ → Experiment)
-    (hCont : IsPPTOn (encMI ctx) encBool cont)
+    (hCont : IsPPTOn ctx.encMI encBool cont)
+    {Op : Type} [DecidableEq Op] [Finite Op] (opEncoding : Op ↪ List Bool)
+    (c : OracleCodec Op (TLS13Label × D) fun _ => K)
+    (hEncQ : ComputableInPolyTime c.encodeQuery
+      (encProd encTLS13Label ctx.encD) (encProd opEncoding encBits))
     (decK : List Bool → K) (hDecK : ComputableInPolyTime decK encBits ctx.encK) (maxReply : ℕ) :
     IsOraclePPTOn encUnit encBool (fun _ =>
-      simWordOracle (encProd encTLS13Label ctx.encD) decK maxReply
-        (S.tls13ToHsExpandPRF M cont)) := by
+      c.toWord (fun _ => maxReply) (fun _ => decK) (S.tls13ToHsExpandPRF M cont)) := by
   have := ctx.hSigKeyGen
   have := ctx.hUnifExp
   have := ctx.hUnifR
   have := computable_tls13Smul ctx
   have := ctx.hHsHash
+  have := ctx.hExpand
+  have := isOraclePPTOn_queryWord_const c hEncQ hDecK maxReply
   have hStage := isPPTOn_tls13RunMatchedStage ctx M hP1 hP2 cont hCont
-  have heq : (fun _ : Unit => simWordOracle (encProd encTLS13Label ctx.encD) decK maxReply
+  have heq : (fun _ : Unit => c.toWord (fun _ => maxReply) (fun _ => decK)
         (S.tls13ToHsExpandPRF M cont)) = (fun _ => do
       let (pk, sk) ← ProbOracleComp.sample S.sigKeyGen
       let x ← ProbOracleComp.sample ($ᵗ ZMod q)
@@ -461,18 +537,15 @@ theorem isOraclePPTOn_tls13ToHsExpandPRF
       let X := x • S.g
       let Y := y • S.g
       let thHs := S.hsHash ⟨rC, X⟩ ⟨rS, Y⟩
-      let sHTS ← decK <$> (List.take maxReply <$>
-        ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-          ((), encProd encTLS13Label ctx.encD (.sHsTraffic, thHs)))
-      let dHS ← decK <$> (List.take maxReply <$>
-        ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-          ((), encProd encTLS13Label ctx.encD (.derived, S.emptyHash)))
-      let a : TLS13StageArgs G R K PK SK := ⟨pk, sk, rC, rS, X, Y, sHTS, dHS⟩
+      let sHTS ← c.queryWord (fun _ => maxReply) (fun _ => decK) (.sHsTraffic, thHs)
+      let dHS ← c.queryWord (fun _ => maxReply) (fun _ => decK) (.derived, S.emptyHash)
+      let a : TLS13StageArgs G R K PK SK :=
+        ⟨pk, sk, rC, rS, X, Y, S.expand sHTS .finished S.emptyHash, dHS⟩
       ProbOracleComp.sample (S.tls13RunMatchedStage M cont
-        a.pk a.sk a.rC a.rS a.shareC a.shareS a.sHTS a.dHS)) := by
+        a.pk a.sk a.rC a.rS a.shareC a.shareS a.fk a.dHS)) := by
     funext _
-    simp only [simWordOracle, TLS13Scheme.tls13ToHsExpandPRF, ProbOracleComp.simulate_bind,
-      ProbOracleComp.simulate_sample, ProbOracleComp.simulate_query]
+    simp only [TLS13Scheme.tls13ToHsExpandPRF, OracleCodec.toWord_bind,
+      OracleCodec.toWord_sample, OracleCodec.toWord_query]
   rw [heq]
   realize_ppt
 
@@ -480,11 +553,11 @@ theorem isOraclePPTOn_tls13ToHsExpandPRF
 theorem isPPTOn_tls13FSToMsExtractKDF
     [DecidableEq G] [DecidableEq R] [DecidableEq Aux] [DecidableEq K]
     (A : TLS13Scheme.TLS13FSAdversary G R Aux Sig K PK SK St₁ St₂)
-    (hP1 : IsPPTOn (encProd ctx.encPK (encCH ctx)) (encProd (encCH ctx) ctx.encSt₁)
+    (hP1 : IsPPTOn (encProd ctx.encPK ctx.encCH) (encProd ctx.encCH ctx.encSt₁)
       (fun (pk, ch) => A.phase1 pk ch))
-    (hP2 : IsPPTOn (encProd ctx.encSt₁ (encFl ctx)) (encProd (encFl ctx) ctx.encSt₂)
+    (hP2 : IsPPTOn (encProd ctx.encSt₁ ctx.encFl) (encProd ctx.encFl ctx.encSt₂)
       (fun (st₁, fl) => A.phase2 st₁ fl))
-    (hP3 : IsPPTOn (encFSPhase3In ctx) encBool (fun (st₂, sk, out) => A.phase3 st₂ sk out)) :
+    (hP3 : IsPPTOn ctx.encFSPhase3In encBool (fun (st₂, sk, out) => A.phase3 st₂ sk out)) :
     IsPPTOn ctx.encK encBool (S.tls13FSToMsExtractKDF A) := by
   have := ctx.hSigKeyGen
   have := ctx.hUnifExp
@@ -504,7 +577,7 @@ theorem isPPTOn_tls13FSToMsExtractKDF
           (some (S.expand ms .cApTraffic thAp, S.expand ms .sApTraffic thAp))
       else
         A.phase3 inp.state inp.sk none
-  have hCont : IsPPTOn (encProd ctx.encK (encMI ctx)) encBool (fun (ms, inp) => cont ms inp) := by
+  have hCont : IsPPTOn (encProd ctx.encK ctx.encMI) encBool (fun (ms, inp) => cont ms inp) := by
     dsimp only [cont]
     realize_ppt
   have hStage := isPPTOn_tls13RunMatchedStage_env ctx ctx.encK A.toTLS13Mitm hP1 hP2 cont hCont
@@ -516,38 +589,40 @@ theorem isPPTOn_tls13FSToMsExtractKDF
       let rS ← $ᵗ R
       let sHTS ← $ᵗ K
       let a : TLS13StageArgs G R K PK SK :=
-        ⟨pk, sk, rC, rS, x • S.g, y • S.g, sHTS, S.earlySecret⟩
+        ⟨pk, sk, rC, rS, x • S.g, y • S.g, S.expand sHTS .finished S.emptyHash, S.earlySecret⟩
       S.tls13RunMatchedStage A.toTLS13Mitm (cont ms)
-        a.pk a.sk a.rC a.rS a.shareC a.shareS a.sHTS a.dHS) := rfl
+        a.pk a.sk a.rC a.rS a.shareC a.shareS a.fk a.dHS) := rfl
   rw [heq]
   realize_ppt
 
-/-- **Strict oracle-PPT certificate for `tls13FSToApExpandPRF`**. -/
+/-- **Strict oracle-PPT certificate for `tls13FSToApExpandPRF`** via `Cslib.OracleCodec.toWord`. -/
 theorem isOraclePPTOn_tls13FSToApExpandPRF
     [DecidableEq G] [DecidableEq R] [DecidableEq Aux] [DecidableEq K]
     (A : TLS13Scheme.TLS13FSAdversary G R Aux Sig K PK SK St₁ St₂)
-    (hP1 : IsPPTOn (encProd ctx.encPK (encCH ctx)) (encProd (encCH ctx) ctx.encSt₁)
+    (hP1 : IsPPTOn (encProd ctx.encPK ctx.encCH) (encProd ctx.encCH ctx.encSt₁)
       (fun (pk, ch) => A.phase1 pk ch))
-    (hP2 : IsPPTOn (encProd ctx.encSt₁ (encFl ctx)) (encProd (encFl ctx) ctx.encSt₂)
+    (hP2 : IsPPTOn (encProd ctx.encSt₁ ctx.encFl) (encProd ctx.encFl ctx.encSt₂)
       (fun (st₁, fl) => A.phase2 st₁ fl))
-    (hP3 : IsPPTOn (encFSPhase3In ctx) encBool (fun (st₂, sk, out) => A.phase3 st₂ sk out))
+    (hP3 : IsPPTOn ctx.encFSPhase3In encBool (fun (st₂, sk, out) => A.phase3 st₂ sk out))
+    {Op : Type} [DecidableEq Op] [Finite Op] (opEncoding : Op ↪ List Bool)
+    (c : OracleCodec Op (TLS13Label × D) fun _ => K)
+    (hEncQ : ComputableInPolyTime c.encodeQuery
+      (encProd encTLS13Label ctx.encD) (encProd opEncoding encBits))
     (decK : List Bool → K) (hDecK : ComputableInPolyTime decK encBits ctx.encK) (maxReply : ℕ) :
     IsOraclePPTOn encUnit encBool (fun _ =>
-      simWordOracle (encProd encTLS13Label ctx.encD) decK maxReply
-        (S.tls13FSToApExpandPRF A)) := by
+      c.toWord (fun _ => maxReply) (fun _ => decK) (S.tls13FSToApExpandPRF A)) := by
   have := ctx.hSigKeyGen
   have := ctx.hUnifExp
   have := ctx.hUnifR
   have := ctx.hUnifK
   have := computable_tls13Smul ctx
   have := ctx.hExpand
-  have := ctx.hCVSignMsg
   have := ctx.hFinHash
   have := ctx.hApHash
   have := ctx.hMac
-  have := ctx.hSigSign
-  have := ctx.hSigVerify
-  have heq : (fun _ : Unit => simWordOracle (encProd encTLS13Label ctx.encD) decK maxReply
+  have := isOraclePPTOn_queryWord_const c hEncQ hDecK maxReply
+  have := isPPTOn_tls13RunMatchedInput ctx A.toTLS13Mitm hP1 hP2
+  have heq : (fun _ : Unit => c.toWord (fun _ => maxReply) (fun _ => decK)
         (S.tls13FSToApExpandPRF A)) = (fun _ => do
       let (pk, sk) ← ProbOracleComp.sample S.sigKeyGen
       let x ← ProbOracleComp.sample ($ᵗ ZMod q)
@@ -555,56 +630,51 @@ theorem isOraclePPTOn_tls13FSToApExpandPRF
       let rC ← ProbOracleComp.sample ($ᵗ R)
       let rS ← ProbOracleComp.sample ($ᵗ R)
       let sHTS ← ProbOracleComp.sample ($ᵗ K)
-      let ch : TLS13ClientHello G R := ⟨rC, x • S.g⟩
-      let (ch', st₁) ← ProbOracleComp.sample (A.phase1 pk ch)
-      if ch' ≠ ch then
-        return false
-      else
-        let sh : TLS13ServerHello G R := ⟨rS, y • S.g⟩
-        let tCV_S : TLS13CVTranscript G R Aux := ⟨ch, sh, S.serverEE, S.serverCert⟩
-        let sig ← ProbOracleComp.sample (S.sigSign sk (S.cvSignMsg tCV_S))
-        let tFin_S : TLS13FinTranscript G R Aux Sig := ⟨tCV_S, sig⟩
-        let fk := S.expand sHTS .finished S.emptyHash
-        let fin := S.mac fk (S.finHash tFin_S)
-        let flightS : TLS13ServerFlight G R Aux Sig K := ⟨sh, S.serverEE, S.serverCert, sig, fin⟩
-        let (flightC, st₂) ← ProbOracleComp.sample (A.phase2 st₁ flightS)
-        let tCV_C : TLS13CVTranscript G R Aux := ⟨ch, flightC.sh, flightC.ee, flightC.cert⟩
-        if tCV_C ≠ tCV_S then
-          return false
+      let a : TLS13StageArgs G R K PK SK :=
+        ⟨pk, sk, rC, rS, x • S.g, y • S.g, S.expand sHTS .finished S.emptyHash, S.earlySecret⟩
+      match ← ProbOracleComp.sample (tls13RunMatchedInputArgs S A.toTLS13Mitm a) with
+      | none => return false
+      | some inp =>
+        if inp.sigValid && decide (inp.clientTranscript.finished =
+            S.mac inp.finishedKey (S.finHash inp.clientTranscript.fin)) then
+          let thAp := S.apHash inp.clientTranscript
+          let kc ← c.queryWord (fun _ => maxReply) (fun _ => decK) (.cApTraffic, thAp)
+          let ks ← c.queryWord (fun _ => maxReply) (fun _ => decK) (.sApTraffic, thAp)
+          ProbOracleComp.sample (A.phase3 inp.state inp.sk (some (kc, ks)))
         else
-          let tFin_C : TLS13FinTranscript G R Aux Sig := ⟨tCV_C, flightC.certVerify⟩
-          let tFull_C : TLS13FullTranscript G R Aux Sig K := ⟨tFin_C, flightC.finished⟩
-          let ok := S.sigVerify pk (S.cvSignMsg tCV_C) flightC.certVerify &&
-            decide (flightC.finished = S.mac fk (S.finHash tFin_C))
-          if ok then
-            let thAp := S.apHash tFull_C
-            let kc ← decK <$> (List.take maxReply <$>
-              ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-                ((), encProd encTLS13Label ctx.encD (.cApTraffic, thAp)))
-            let ks ← decK <$> (List.take maxReply <$>
-              ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-                ((), encProd encTLS13Label ctx.encD (.sApTraffic, thAp)))
-            ProbOracleComp.sample (A.phase3 st₂ sk (some (kc, ks)))
-          else
-            ProbOracleComp.sample (A.phase3 st₂ sk none)) := by
+          ProbOracleComp.sample (A.phase3 inp.state inp.sk none)) := by
     funext _
-    simp only [simWordOracle, TLS13Scheme.tls13FSToApExpandPRF, ProbOracleComp.simulate_bind,
-      ProbOracleComp.simulate_sample, ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure,
-      apply_ite (ProbOracleComp.simulate _)]
+    simp only [TLS13Scheme.tls13FSToApExpandPRF, OracleCodec.toWord_bind,
+      OracleCodec.toWord_sample]
+    refine congrArg (Bind.bind _) (funext fun _ =>
+      congrArg (Bind.bind _) (funext fun _ =>
+        congrArg (Bind.bind _) (funext fun _ =>
+          congrArg (Bind.bind _) (funext fun _ =>
+            congrArg (Bind.bind _) (funext fun _ =>
+              congrArg (Bind.bind _) (funext fun _ =>
+                congrArg (Bind.bind _) (funext fun inp => ?_)))))))
+    cases inp with
+    | none => rfl
+    | some inp =>
+      simp only [apply_ite (c.toWord _ _), OracleCodec.toWord_bind, OracleCodec.toWord_query,
+        OracleCodec.toWord_sample]
   rw [heq]
   realize_ppt
 
-/-- **Strict oracle-PPT certificate for `tls13ToSigForger`**. -/
+/-- **Strict oracle-PPT certificate for `tls13ToSigForger`** via `Cslib.OracleCodec.toWord`. -/
 theorem isOraclePPTOn_tls13ToSigForger
     (M : TLS13Scheme.TLS13Mitm G R Aux Sig K PK St₁ St₂)
-    (hP1 : IsPPTOn (encProd ctx.encPK (encCH ctx)) (encProd (encCH ctx) ctx.encSt₁)
+    (hP1 : IsPPTOn (encProd ctx.encPK ctx.encCH) (encProd ctx.encCH ctx.encSt₁)
       (fun (pk, ch) => M.phase1 pk ch))
-    (hP2 : IsPPTOn (encProd ctx.encSt₁ (encFl ctx)) (encProd (encFl ctx) ctx.encSt₂)
+    (hP2 : IsPPTOn (encProd ctx.encSt₁ ctx.encFl) (encProd ctx.encFl ctx.encSt₂)
       (fun (st₁, fl) => M.phase2 st₁ fl))
+    {Op : Type} [DecidableEq Op] [Finite Op] (opEncoding : Op ↪ List Bool)
+    (c : OracleCodec Op (List Byte) fun _ => Sig)
+    (hEncQ : ComputableInPolyTime c.encodeQuery encByteList (encProd opEncoding encBits))
     (decSig : List Bool → Sig)
     (hDecSig : ComputableInPolyTime decSig encBits ctx.encSig) (maxReply : ℕ) :
     IsOraclePPTOn ctx.encPK (encProd encByteList ctx.encSig) (fun pk =>
-      simWordOracle encByteList decSig maxReply (S.tls13ToSigForger M pk)) := by
+      c.toWord (fun _ => maxReply) (fun _ => decSig) (S.tls13ToSigForger M pk)) := by
   have := ctx.hUnifExp
   have := ctx.hUnifR
   have := computable_tls13Smul ctx
@@ -615,8 +685,9 @@ theorem isOraclePPTOn_tls13ToSigForger
   have := ctx.hCVSignMsg
   have := ctx.hFinHash
   have := ctx.hMac
+  have := isOraclePPTOn_queryWord_const c hEncQ hDecSig maxReply
   have heq : (fun pk : PK =>
-        simWordOracle encByteList decSig maxReply (S.tls13ToSigForger M pk)) =
+        c.toWord (fun _ => maxReply) (fun _ => decSig) (S.tls13ToSigForger M pk)) =
       (fun pk => do
         let x ← ProbOracleComp.sample ($ᵗ ZMod q)
         let y ← ProbOracleComp.sample ($ᵗ ZMod q)
@@ -626,9 +697,7 @@ theorem isOraclePPTOn_tls13ToSigForger
         let (ch', st₁) ← ProbOracleComp.sample (M.phase1 pk ch)
         let sh : TLS13ServerHello G R := ⟨rS, y • S.g⟩
         let tCV_S : TLS13CVTranscript G R Aux := ⟨ch', sh, S.serverEE, S.serverCert⟩
-        let sig ← decSig <$> (List.take maxReply <$>
-          ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-            ((), encByteList (S.cvSignMsg tCV_S)))
+        let sig ← c.queryWord (fun _ => maxReply) (fun _ => decSig) (S.cvSignMsg tCV_S)
         let tFin_S : TLS13FinTranscript G R Aux Sig := ⟨tCV_S, sig⟩
         let hs := S.extractDH S.derivedEarly (y • ch'.ephemeralShare)
         let sHTS := S.expand hs .sHsTraffic (S.hsHash ch' sh)
@@ -639,8 +708,8 @@ theorem isOraclePPTOn_tls13ToSigForger
         let tCV_C : TLS13CVTranscript G R Aux := ⟨ch, flightC.sh, flightC.ee, flightC.cert⟩
         return (S.cvSignMsg tCV_C, flightC.certVerify)) := by
     funext pk
-    simp only [simWordOracle, TLS13Scheme.tls13ToSigForger, ProbOracleComp.simulate_bind,
-      ProbOracleComp.simulate_sample, ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure]
+    simp only [TLS13Scheme.tls13ToSigForger, OracleCodec.toWord_bind,
+      OracleCodec.toWord_sample, OracleCodec.toWord_query, OracleCodec.toWord_pure]
   rw [heq]
   unfold TLS13Scheme.clientInit
   realize_ppt
@@ -659,8 +728,8 @@ private noncomputable def serverRespondPair (S : TLS13Scheme G q R Aux K D PK SK
   return (⟨sh, S.serverEE, S.serverCert, sig, fin⟩, ⟨tFin, fin⟩)
 
 private theorem isPPTOn_serverRespondPair :
-    IsPPTOn (encProd ctx.encSK (encProd ctx.encR (encProd ctx.encExp (encCH ctx))))
-      (encProd (encFl ctx)
+    IsPPTOn (encProd ctx.encSK (encProd ctx.encR (encProd ctx.encExp ctx.encCH)))
+      (encProd ctx.encFl
         (encTLS13FullTranscript ctx.encG ctx.encR ctx.encAux ctx.encSig ctx.encK))
       (fun (sk, rS, y, ch') => serverRespondPair S sk rS y ch') := by
   have := computable_tls13Smul ctx
@@ -678,9 +747,9 @@ private theorem isPPTOn_serverRespondPair :
 /-- **Strict-PPT certificate for `tls13ToCVCRHF`**. -/
 theorem isPPTOn_tls13ToCVCRHF
     (M : TLS13Scheme.TLS13Mitm G R Aux Sig K PK St₁ St₂)
-    (hP1 : IsPPTOn (encProd ctx.encPK (encCH ctx)) (encProd (encCH ctx) ctx.encSt₁)
+    (hP1 : IsPPTOn (encProd ctx.encPK ctx.encCH) (encProd ctx.encCH ctx.encSt₁)
       (fun (pk, ch) => M.phase1 pk ch))
-    (hP2 : IsPPTOn (encProd ctx.encSt₁ (encFl ctx)) (encProd (encFl ctx) ctx.encSt₂)
+    (hP2 : IsPPTOn (encProd ctx.encSt₁ ctx.encFl) (encProd ctx.encFl ctx.encSt₂)
       (fun (st₁, fl) => M.phase2 st₁ fl)) :
     IsPPTOn encUnit (encProd encByteList encByteList)
       (fun _ => S.tls13ToCVCRHF M) := by
@@ -712,9 +781,9 @@ theorem isPPTOn_tls13ToCVCRHF
 theorem isPPTOn_tls13ToBindCRHF
     [DecidableEq G] [DecidableEq R] [DecidableEq Aux]
     (M : TLS13Scheme.TLS13Mitm G R Aux Sig K PK St₁ St₂)
-    (hP1 : IsPPTOn (encProd ctx.encPK (encCH ctx)) (encProd (encCH ctx) ctx.encSt₁)
+    (hP1 : IsPPTOn (encProd ctx.encPK ctx.encCH) (encProd ctx.encCH ctx.encSt₁)
       (fun (pk, ch) => M.phase1 pk ch))
-    (hP2 : IsPPTOn (encProd ctx.encSt₁ (encFl ctx)) (encProd (encFl ctx) ctx.encSt₂)
+    (hP2 : IsPPTOn (encProd ctx.encSt₁ ctx.encFl) (encProd ctx.encFl ctx.encSt₂)
       (fun (st₁, fl) => M.phase2 st₁ fl)) :
     IsPPTOn encUnit (encProd encByteList encByteList)
       (fun _ => S.tls13ToBindCRHF M) := by
@@ -752,30 +821,36 @@ theorem isPPTOn_tls13ToBindCRHF
 theorem isPPTOn_tls13BindToFkKDF
     [DecidableEq G] [DecidableEq R] [DecidableEq Aux] [DecidableEq K] [DecidableEq D]
     (M : TLS13Scheme.TLS13Mitm G R Aux Sig K PK St₁ St₂)
-    (hP1 : IsPPTOn (encProd ctx.encPK (encCH ctx)) (encProd (encCH ctx) ctx.encSt₁)
+    (hP1 : IsPPTOn (encProd ctx.encPK ctx.encCH) (encProd ctx.encCH ctx.encSt₁)
       (fun (pk, ch) => M.phase1 pk ch))
-    (hP2 : IsPPTOn (encProd ctx.encSt₁ (encFl ctx)) (encProd (encFl ctx) ctx.encSt₂)
+    (hP2 : IsPPTOn (encProd ctx.encSt₁ ctx.encFl) (encProd ctx.encFl ctx.encSt₂)
       (fun (st₁, fl) => M.phase2 st₁ fl)) :
     IsPPTOn ctx.encK encBool (S.tls13BindToFkKDF M) := by
   have := ctx.hSigKeyGen
   have := ctx.hUnifExp
   have := ctx.hUnifR
   have := computable_tls13Smul ctx
-  have := ctx.hCVSignMsg
-  have := ctx.hFinHash
-  have := ctx.hMac
-  have := ctx.hSigSign
-  have := ctx.hSigVerify
-  unfold TLS13Scheme.tls13BindToFkKDF
+  have hStage := isPPTOn_tls13RunMatchedStage ctx M hP1 hP2 S.tls13BindCont
+    (isPPTOn_tls13BindCont ctx)
+  have heq : S.tls13BindToFkKDF M = (fun fk => do
+      let (pk, sk) ← S.sigKeyGen
+      let x ← $ᵗ ZMod q
+      let y ← $ᵗ ZMod q
+      let rC ← $ᵗ R
+      let rS ← $ᵗ R
+      let a : TLS13StageArgs G R K PK SK :=
+        ⟨pk, sk, rC, rS, x • S.g, y • S.g, fk, S.earlySecret⟩
+      S.tls13RunMatchedStage M S.tls13BindCont
+        a.pk a.sk a.rC a.rS a.shareC a.shareS a.fk a.dHS) := rfl
+  rw [heq]
   realize_ppt
 
 /-- **Strict-PPT certificate for `tls13BindToMACChoose`**. -/
 theorem isPPTOn_tls13BindToMACChoose
-    [DecidableEq G] [DecidableEq R]
     (M : TLS13Scheme.TLS13Mitm G R Aux Sig K PK St₁ St₂)
-    (hP1 : IsPPTOn (encProd ctx.encPK (encCH ctx)) (encProd (encCH ctx) ctx.encSt₁)
+    (hP1 : IsPPTOn (encProd ctx.encPK ctx.encCH) (encProd ctx.encCH ctx.encSt₁)
       (fun (pk, ch) => M.phase1 pk ch)) :
-    IsPPTOn encUnit (encProd ctx.encD (encMS ctx)) (fun _ => S.tls13BindToMACChoose M) := by
+    IsPPTOn encUnit (encProd ctx.encD ctx.encMS) (fun _ => S.tls13BindToMACChoose M) := by
   have := ctx.hSigKeyGen
   have := ctx.hUnifExp
   have := ctx.hUnifR
@@ -789,9 +864,9 @@ theorem isPPTOn_tls13BindToMACChoose
 /-- **Strict-PPT certificate for `tls13BindToMACGuess`**. -/
 theorem isPPTOn_tls13BindToMACGuess
     (M : TLS13Scheme.TLS13Mitm G R Aux Sig K PK St₁ St₂)
-    (hP2 : IsPPTOn (encProd ctx.encSt₁ (encFl ctx)) (encProd (encFl ctx) ctx.encSt₂)
+    (hP2 : IsPPTOn (encProd ctx.encSt₁ ctx.encFl) (encProd ctx.encFl ctx.encSt₂)
       (fun (st₁, fl) => M.phase2 st₁ fl)) :
-    IsPPTOn (encProd (encMS ctx) ctx.encK) (encProd ctx.encD ctx.encK)
+    IsPPTOn (encProd ctx.encMS ctx.encK) (encProd ctx.encD ctx.encK)
       (fun (st, tag) => S.tls13BindToMACGuess M st tag) := by
   have := ctx.hFinHash
   unfold TLS13Scheme.tls13BindToMACGuess
@@ -866,13 +941,13 @@ variable {q : ℕ} [NeZero q]
   {S : NoiseXXScheme G q K D CTStatic CTEmpty} (ctx : NoiseXXEncCtx S St₁)
 
 /-- Forward-secrecy view encoding shorthand for `ctx`. -/
-abbrev encFS :=
+abbrev NoiseXXEncCtx.encFS :=
   encNoiseXXFSView ctx.encExp ctx.encG ctx.encK ctx.encD ctx.encS ctx.encE
 private abbrev encTr := encNoiseXXTranscript ctx.encG ctx.encS ctx.encE
 /-- Noise message-2 encoding shorthand for `ctx`. -/
-abbrev encM2 := encNoiseXXMsg2 ctx.encG ctx.encS ctx.encE
+abbrev NoiseXXEncCtx.encM2 := encNoiseXXMsg2 ctx.encG ctx.encS ctx.encE
 /-- Noise message-3 encoding shorthand for `ctx`. -/
-abbrev encM3 := encNoiseXXMsg3 ctx.encS ctx.encE
+abbrev NoiseXXEncCtx.encM3 := encNoiseXXMsg3 ctx.encS ctx.encE
 
 private theorem computable_noiseSmul :
     ComputableInPolyTime (fun x : ZMod q => x • S.g) ctx.encExp ctx.encG := by
@@ -1054,7 +1129,7 @@ private theorem computable_resp1FromScalar :
     ComputableInPolyTime
       (fun (sR, eA, eRPub) => S.resp1FromScalar sR eA eRPub)
       (encProd ctx.encExp (encProd ctx.encExp ctx.encG))
-      (encProd (encM2 ctx) (encProd (encNoiseSymmetricState ctx.encK ctx.encD) ctx.encK)) := by
+      (encProd ctx.encM2 (encProd (encNoiseSymmetricState ctx.encK ctx.encD) ctx.encK)) := by
   have := computable_noiseSmul ctx
   have := ctx.hSmul2
   have := ctx.hHkdf2
@@ -1071,7 +1146,7 @@ private theorem computable_resp1FromScalar :
 /-- **Strict-PPT certificate for `noiseXXFSToDDH`**. -/
 theorem isPPTOn_noiseXXFSToDDH
     (A : NoiseXXScheme.NoiseXXFSAdversary G q K D CTStatic CTEmpty)
-    (hA : IsPPTOn (encFS ctx) encBool A) :
+    (hA : IsPPTOn ctx.encFS encBool A) :
     IsPPTOn (encDDHTriple ctx.encG) encBool
       (fun (X, Y, Z) => S.noiseXXFSToDDH A X Y Z) := by
   have := ctx.hUnifExp
@@ -1084,7 +1159,7 @@ theorem isPPTOn_noiseXXFSToDDH
 /-- **Strict-PPT certificate for `noiseXXFSToEeKDF`**. -/
 theorem isPPTOn_noiseXXFSToEeKDF
     (A : NoiseXXScheme.NoiseXXFSAdversary G q K D CTStatic CTEmpty)
-    (hA : IsPPTOn (encFS ctx) encBool A) :
+    (hA : IsPPTOn ctx.encFS encBool A) :
     IsPPTOn (encProd ctx.encK ctx.encK) encBool (S.noiseXXFSToEeKDF A) := by
   have := ctx.hUnifExp
   have := computable_noiseSmul ctx
@@ -1092,51 +1167,59 @@ theorem isPPTOn_noiseXXFSToEeKDF
   unfold NoiseXXScheme.noiseXXFSToEeKDF
   realize_ppt
 
-/-- **Strict oracle-PPT certificate for `noiseXXFSToEsPRF`**. -/
+/-- **Strict oracle-PPT certificate for `noiseXXFSToEsPRF`** via `Cslib.OracleCodec.toWord`. -/
 theorem isOraclePPTOn_noiseXXFSToEsPRF
     (A : NoiseXXScheme.NoiseXXFSAdversary G q K D CTStatic CTEmpty)
-    (hA : IsPPTOn (encFS ctx) encBool A)
+    (hA : IsPPTOn ctx.encFS encBool A)
+    {Op : Type} [DecidableEq Op] [Finite Op] (opEncoding : Op ↪ List Bool)
+    (c : OracleCodec Op G fun _ => K × K)
+    (hEncQ : ComputableInPolyTime c.encodeQuery ctx.encG (encProd opEncoding encBits))
     (decKK : List Bool → K × K)
     (hDecKK : ComputableInPolyTime decKK encBits (encProd ctx.encK ctx.encK)) (maxReply : ℕ) :
     IsOraclePPTOn encUnit encBool (fun _ =>
-      simWordOracle ctx.encG decKK maxReply (S.noiseXXFSToEsPRF A)) := by
+      c.toWord (fun _ => maxReply) (fun _ => decKK) (S.noiseXXFSToEsPRF A)) := by
   have := ctx.hUnifExp
   have := ctx.hUnifK
   have := computable_noiseSmul ctx
   have := ctx.hSmul2
   have := computable_buildFromES ctx
-  have heq : (fun _ : Unit => simWordOracle ctx.encG decKK maxReply (S.noiseXXFSToEsPRF A)) =
+  have := isOraclePPTOn_queryWord_const c hEncQ hDecKK maxReply
+  have heq : (fun _ : Unit =>
+        c.toWord (fun _ => maxReply) (fun _ => decKK) (S.noiseXXFSToEsPRF A)) =
       (fun _ => do
         let sI ← ProbOracleComp.sample ($ᵗ ZMod q)
         let sR ← ProbOracleComp.sample ($ᵗ ZMod q)
         let eI ← ProbOracleComp.sample ($ᵗ ZMod q)
         let eR ← ProbOracleComp.sample ($ᵗ ZMod q)
         let kEE ← ProbOracleComp.sample ($ᵗ K)
-        let (ckES, kES) ← decKK <$> (List.take maxReply <$>
-          ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-            ((), ctx.encG (sR • (eI • S.g))))
+        let (ckES, kES) ← c.queryWord (fun _ => maxReply) (fun _ => decKK) (sR • (eI • S.g))
         let (tr, h, keys) := S.buildFromES sI sR (eI • S.g) (eR • S.g) kEE ckES kES
         ProbOracleComp.sample (A ⟨sI, sR, tr, h, keys⟩)) := by
     funext _
-    simp only [simWordOracle, NoiseXXScheme.noiseXXFSToEsPRF, ProbOracleComp.simulate_bind,
-      ProbOracleComp.simulate_sample, ProbOracleComp.simulate_query]
+    simp only [NoiseXXScheme.noiseXXFSToEsPRF, OracleCodec.toWord_bind,
+      OracleCodec.toWord_sample, OracleCodec.toWord_query]
   rw [heq]
   realize_ppt
 
-/-- **Strict oracle-PPT certificate for `noiseXXFSToSePRF`**. -/
+/-- **Strict oracle-PPT certificate for `noiseXXFSToSePRF`** via `Cslib.OracleCodec.toWord`. -/
 theorem isOraclePPTOn_noiseXXFSToSePRF
     (A : NoiseXXScheme.NoiseXXFSAdversary G q K D CTStatic CTEmpty)
-    (hA : IsPPTOn (encFS ctx) encBool A)
+    (hA : IsPPTOn ctx.encFS encBool A)
+    {Op : Type} [DecidableEq Op] [Finite Op] (opEncoding : Op ↪ List Bool)
+    (c : OracleCodec Op G fun _ => K × K)
+    (hEncQ : ComputableInPolyTime c.encodeQuery ctx.encG (encProd opEncoding encBits))
     (decKK : List Bool → K × K)
     (hDecKK : ComputableInPolyTime decKK encBits (encProd ctx.encK ctx.encK)) (maxReply : ℕ) :
     IsOraclePPTOn encUnit encBool (fun _ =>
-      simWordOracle ctx.encG decKK maxReply (S.noiseXXFSToSePRF A)) := by
+      c.toWord (fun _ => maxReply) (fun _ => decKK) (S.noiseXXFSToSePRF A)) := by
   have := ctx.hUnifExp
   have := ctx.hUnifK
   have := computable_noiseSmul ctx
   have := ctx.hSmul2
   have := computable_buildFromSE ctx
-  have heq : (fun _ : Unit => simWordOracle ctx.encG decKK maxReply (S.noiseXXFSToSePRF A)) =
+  have := isOraclePPTOn_queryWord_const c hEncQ hDecKK maxReply
+  have heq : (fun _ : Unit =>
+        c.toWord (fun _ => maxReply) (fun _ => decKK) (S.noiseXXFSToSePRF A)) =
       (fun _ => do
         let sI ← ProbOracleComp.sample ($ᵗ ZMod q)
         let sR ← ProbOracleComp.sample ($ᵗ ZMod q)
@@ -1144,21 +1227,19 @@ theorem isOraclePPTOn_noiseXXFSToSePRF
         let eR ← ProbOracleComp.sample ($ᵗ ZMod q)
         let kEE ← ProbOracleComp.sample ($ᵗ K)
         let kES ← ProbOracleComp.sample ($ᵗ K)
-        let (ckSE, kSE) ← decKK <$> (List.take maxReply <$>
-          ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-            ((), ctx.encG (sI • (eR • S.g))))
+        let (ckSE, kSE) ← c.queryWord (fun _ => maxReply) (fun _ => decKK) (sI • (eR • S.g))
         let (tr, h, keys) := S.buildFromSE sI sR (eI • S.g) (eR • S.g) kEE kES ckSE kSE
         ProbOracleComp.sample (A ⟨sI, sR, tr, h, keys⟩)) := by
     funext _
-    simp only [simWordOracle, NoiseXXScheme.noiseXXFSToSePRF, ProbOracleComp.simulate_bind,
-      ProbOracleComp.simulate_sample, ProbOracleComp.simulate_query]
+    simp only [NoiseXXScheme.noiseXXFSToSePRF, OracleCodec.toWord_bind,
+      OracleCodec.toWord_sample, OracleCodec.toWord_query]
   rw [heq]
   realize_ppt
 
 /-- **Strict-PPT certificate for `noiseXXFSToSplitKDF`**. -/
 theorem isPPTOn_noiseXXFSToSplitKDF
     (A : NoiseXXScheme.NoiseXXFSAdversary G q K D CTStatic CTEmpty)
-    (hA : IsPPTOn (encFS ctx) encBool A) :
+    (hA : IsPPTOn ctx.encFS encBool A) :
     IsPPTOn (encProd ctx.encK ctx.encK) encBool (S.noiseXXFSToSplitKDF A) := by
   have := ctx.hUnifExp
   have := ctx.hUnifK
@@ -1170,7 +1251,7 @@ theorem isPPTOn_noiseXXFSToSplitKDF
 /-- **Strict-PPT certificate for `noiseXXFSIdealToDDH`**. -/
 theorem isPPTOn_noiseXXFSIdealToDDH
     (A : NoiseXXScheme.NoiseXXFSAdversary G q K D CTStatic CTEmpty)
-    (hA : IsPPTOn (encFS ctx) encBool A) :
+    (hA : IsPPTOn ctx.encFS encBool A) :
     IsPPTOn (encDDHTriple ctx.encG) encBool
       (fun (X, Y, Z) => S.noiseXXFSIdealToDDH A X Y Z) := by
   have := ctx.hUnifExp
@@ -1184,7 +1265,7 @@ theorem isPPTOn_noiseXXFSIdealToDDH
 /-- **Strict-PPT certificate for `noiseXXFSIdealToEeKDF`**. -/
 theorem isPPTOn_noiseXXFSIdealToEeKDF
     (A : NoiseXXScheme.NoiseXXFSAdversary G q K D CTStatic CTEmpty)
-    (hA : IsPPTOn (encFS ctx) encBool A) :
+    (hA : IsPPTOn ctx.encFS encBool A) :
     IsPPTOn (encProd ctx.encK ctx.encK) encBool (S.noiseXXFSIdealToEeKDF A) := by
   have := ctx.hUnifExp
   have := isPPTOn_noiseUnifKK ctx
@@ -1193,56 +1274,62 @@ theorem isPPTOn_noiseXXFSIdealToEeKDF
   unfold NoiseXXScheme.noiseXXFSIdealToEeKDF
   realize_ppt
 
-/-- **Strict oracle-PPT certificate for `noiseXXFSIdealToEsPRF`**. -/
+/-- **Strict oracle-PPT certificate for `noiseXXFSIdealToEsPRF`** via `Cslib.OracleCodec.toWord`. -/
 theorem isOraclePPTOn_noiseXXFSIdealToEsPRF
     (A : NoiseXXScheme.NoiseXXFSAdversary G q K D CTStatic CTEmpty)
-    (hA : IsPPTOn (encFS ctx) encBool A)
+    (hA : IsPPTOn ctx.encFS encBool A)
+    {Op : Type} [DecidableEq Op] [Finite Op] (opEncoding : Op ↪ List Bool)
+    (c : OracleCodec Op G fun _ => K × K)
+    (hEncQ : ComputableInPolyTime c.encodeQuery ctx.encG (encProd opEncoding encBits))
     (decKK : List Bool → K × K)
     (hDecKK : ComputableInPolyTime decKK encBits (encProd ctx.encK ctx.encK)) (maxReply : ℕ) :
     IsOraclePPTOn encUnit encBool (fun _ =>
-      simWordOracle ctx.encG decKK maxReply (S.noiseXXFSIdealToEsPRF A)) := by
+      c.toWord (fun _ => maxReply) (fun _ => decKK) (S.noiseXXFSIdealToEsPRF A)) := by
   have := ctx.hUnifExp
   have := ctx.hUnifK
   have := isPPTOn_noiseUnifKK ctx
   have := computable_noiseSmul ctx
   have := ctx.hSmul2
   have := computable_buildFromES ctx
+  have := isOraclePPTOn_queryWord_const c hEncQ hDecKK maxReply
   have heq : (fun _ : Unit =>
-        simWordOracle ctx.encG decKK maxReply (S.noiseXXFSIdealToEsPRF A)) =
+        c.toWord (fun _ => maxReply) (fun _ => decKK) (S.noiseXXFSIdealToEsPRF A)) =
       (fun _ => do
         let sI ← ProbOracleComp.sample ($ᵗ ZMod q)
         let sR ← ProbOracleComp.sample ($ᵗ ZMod q)
         let eI ← ProbOracleComp.sample ($ᵗ ZMod q)
         let eR ← ProbOracleComp.sample ($ᵗ ZMod q)
         let kEE ← ProbOracleComp.sample ($ᵗ K)
-        let (ckES, kES) ← decKK <$> (List.take maxReply <$>
-          ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-            ((), ctx.encG (sR • (eI • S.g))))
+        let (ckES, kES) ← c.queryWord (fun _ => maxReply) (fun _ => decKK) (sR • (eI • S.g))
         let (tr, h, _) := S.buildFromES sI sR (eI • S.g) (eR • S.g) kEE ckES kES
         let kRand ← ProbOracleComp.sample ($ᵗ (K × K))
         ProbOracleComp.sample (A ⟨sI, sR, tr, h, kRand⟩)) := by
     funext _
-    simp only [simWordOracle, NoiseXXScheme.noiseXXFSIdealToEsPRF, ProbOracleComp.simulate_bind,
-      ProbOracleComp.simulate_sample, ProbOracleComp.simulate_query]
+    simp only [NoiseXXScheme.noiseXXFSIdealToEsPRF, OracleCodec.toWord_bind,
+      OracleCodec.toWord_sample, OracleCodec.toWord_query]
   rw [heq]
   realize_ppt
 
-/-- **Strict oracle-PPT certificate for `noiseXXFSIdealToSePRF`**. -/
+/-- **Strict oracle-PPT certificate for `noiseXXFSIdealToSePRF`** via `Cslib.OracleCodec.toWord`. -/
 theorem isOraclePPTOn_noiseXXFSIdealToSePRF
     (A : NoiseXXScheme.NoiseXXFSAdversary G q K D CTStatic CTEmpty)
-    (hA : IsPPTOn (encFS ctx) encBool A)
+    (hA : IsPPTOn ctx.encFS encBool A)
+    {Op : Type} [DecidableEq Op] [Finite Op] (opEncoding : Op ↪ List Bool)
+    (c : OracleCodec Op G fun _ => K × K)
+    (hEncQ : ComputableInPolyTime c.encodeQuery ctx.encG (encProd opEncoding encBits))
     (decKK : List Bool → K × K)
     (hDecKK : ComputableInPolyTime decKK encBits (encProd ctx.encK ctx.encK)) (maxReply : ℕ) :
     IsOraclePPTOn encUnit encBool (fun _ =>
-      simWordOracle ctx.encG decKK maxReply (S.noiseXXFSIdealToSePRF A)) := by
+      c.toWord (fun _ => maxReply) (fun _ => decKK) (S.noiseXXFSIdealToSePRF A)) := by
   have := ctx.hUnifExp
   have := ctx.hUnifK
   have := isPPTOn_noiseUnifKK ctx
   have := computable_noiseSmul ctx
   have := ctx.hSmul2
   have := computable_buildFromSE ctx
+  have := isOraclePPTOn_queryWord_const c hEncQ hDecKK maxReply
   have heq : (fun _ : Unit =>
-        simWordOracle ctx.encG decKK maxReply (S.noiseXXFSIdealToSePRF A)) =
+        c.toWord (fun _ => maxReply) (fun _ => decKK) (S.noiseXXFSIdealToSePRF A)) =
       (fun _ => do
         let sI ← ProbOracleComp.sample ($ᵗ ZMod q)
         let sR ← ProbOracleComp.sample ($ᵗ ZMod q)
@@ -1250,15 +1337,13 @@ theorem isOraclePPTOn_noiseXXFSIdealToSePRF
         let eR ← ProbOracleComp.sample ($ᵗ ZMod q)
         let kEE ← ProbOracleComp.sample ($ᵗ K)
         let kES ← ProbOracleComp.sample ($ᵗ K)
-        let (ckSE, kSE) ← decKK <$> (List.take maxReply <$>
-          ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-            ((), ctx.encG (sI • (eR • S.g))))
+        let (ckSE, kSE) ← c.queryWord (fun _ => maxReply) (fun _ => decKK) (sI • (eR • S.g))
         let (tr, h, _) := S.buildFromSE sI sR (eI • S.g) (eR • S.g) kEE kES ckSE kSE
         let kRand ← ProbOracleComp.sample ($ᵗ (K × K))
         ProbOracleComp.sample (A ⟨sI, sR, tr, h, kRand⟩)) := by
     funext _
-    simp only [simWordOracle, NoiseXXScheme.noiseXXFSIdealToSePRF, ProbOracleComp.simulate_bind,
-      ProbOracleComp.simulate_sample, ProbOracleComp.simulate_query]
+    simp only [NoiseXXScheme.noiseXXFSIdealToSePRF, OracleCodec.toWord_bind,
+      OracleCodec.toWord_sample, OracleCodec.toWord_query]
   rw [heq]
   realize_ppt
 
@@ -1267,7 +1352,7 @@ theorem isPPTOn_noiseXXKCIToDDH [DecidableEq G]
     (A : NoiseXXScheme.NoiseXXKCIAdversary G q CTStatic CTEmpty St₁)
     (hP1 : IsPPTOn (encProd ctx.encG ctx.encExp) (encProd ctx.encExp ctx.encSt₁)
       (fun (sI, sR) => A.phase1 sI sR))
-    (hP2 : IsPPTOn (encProd ctx.encSt₁ (encM2 ctx)) (encM3 ctx)
+    (hP2 : IsPPTOn (encProd ctx.encSt₁ ctx.encM2) ctx.encM3
       (fun (st₁, m₂) => A.phase2 st₁ m₂)) :
     IsPPTOn (encDDHTriple ctx.encG) encBool
       (fun (X, Y, Z) => S.noiseXXKCIToDDH A X Y Z) := by
@@ -1280,25 +1365,29 @@ theorem isPPTOn_noiseXXKCIToDDH [DecidableEq G]
   unfold NoiseXXScheme.noiseXXKCIToDDH NoiseXXScheme.mixKey NoiseXXScheme.mixHash
   realize_ppt
 
-/-- **Strict oracle-PPT certificate for `noiseXXKCIToDualPRF`**. -/
+/-- **Strict oracle-PPT certificate for `noiseXXKCIToDualPRF`** via `Cslib.OracleCodec.toWord`. -/
 theorem isOraclePPTOn_noiseXXKCIToDualPRF [DecidableEq G]
     (A : NoiseXXScheme.NoiseXXKCIAdversary G q CTStatic CTEmpty St₁)
     (hP1 : IsPPTOn (encProd ctx.encG ctx.encExp) (encProd ctx.encExp ctx.encSt₁)
       (fun (sI, sR) => A.phase1 sI sR))
-    (hP2 : IsPPTOn (encProd ctx.encSt₁ (encM2 ctx)) (encM3 ctx)
+    (hP2 : IsPPTOn (encProd ctx.encSt₁ ctx.encM2) ctx.encM3
       (fun (st₁, m₂) => A.phase2 st₁ m₂))
+    {Op : Type} [DecidableEq Op] [Finite Op] (opEncoding : Op ↪ List Bool)
+    (c : OracleCodec Op K fun _ => K × K)
+    (hEncQ : ComputableInPolyTime c.encodeQuery ctx.encK (encProd opEncoding encBits))
     (decKK : List Bool → K × K)
     (hDecKK : ComputableInPolyTime decKK encBits (encProd ctx.encK ctx.encK)) (maxReply : ℕ) :
     IsOraclePPTOn encUnit encBool (fun _ =>
-      simWordOracle ctx.encK decKK maxReply (S.noiseXXKCIToDualPRF A)) := by
+      c.toWord (fun _ => maxReply) (fun _ => decKK) (S.noiseXXKCIToDualPRF A)) := by
   have := ctx.hUnifExp
   have := computable_noiseSmul ctx
   have := ctx.hMixHashS
   have := ctx.hDecStatic
   have := ctx.hDecEmpty
   have := computable_resp1FromScalar ctx
+  have := isOraclePPTOn_queryWord_const c hEncQ hDecKK maxReply
   have heq : (fun _ : Unit =>
-        simWordOracle ctx.encK decKK maxReply (S.noiseXXKCIToDualPRF A)) =
+        c.toWord (fun _ => maxReply) (fun _ => decKK) (S.noiseXXKCIToDualPRF A)) =
       (fun _ => do
         let sI ← ProbOracleComp.sample ($ᵗ ZMod q)
         let sR ← ProbOracleComp.sample ($ᵗ ZMod q)
@@ -1313,13 +1402,11 @@ theorem isOraclePPTOn_noiseXXKCIToDualPRF [DecidableEq G]
             return false
           else
             let st₇ := S.mixHash st₆ (S.encodeCTStatic msg₃.encStatic)
-            let (_, kSE) ← decKK <$> (List.take maxReply <$>
-              ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-                ((), ctx.encK st₇.chainingKey))
+            let (_, kSE) ← c.queryWord (fun _ => maxReply) (fun _ => decKK) st₇.chainingKey
             return (S.aeadEmpty.decrypt kSE 0 st₇.handshakeHash msg₃.encPayload).isSome) := by
     funext _
-    simp only [simWordOracle, NoiseXXScheme.noiseXXKCIToDualPRF, ProbOracleComp.simulate_bind,
-      ProbOracleComp.simulate_sample]
+    simp only [NoiseXXScheme.noiseXXKCIToDualPRF, OracleCodec.toWord_bind,
+      OracleCodec.toWord_sample]
     refine congrArg (Bind.bind _) (funext fun _ =>
       congrArg (Bind.bind _) (funext fun _ =>
         congrArg (Bind.bind _) (funext fun _ =>
@@ -1327,8 +1414,8 @@ theorem isOraclePPTOn_noiseXXKCIToDualPRF [DecidableEq G]
             congrArg (Bind.bind _) (funext fun msg₃ => ?_)))))
     cases S.aeadStatic.decrypt _ _ _ msg₃.encStatic
     · rfl
-    · simp only [apply_ite (ProbOracleComp.simulate _), ProbOracleComp.simulate_bind,
-        ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure]
+    · simp only [apply_ite (c.toWord _ _), OracleCodec.toWord_bind,
+        OracleCodec.toWord_query, OracleCodec.toWord_pure]
   rw [heq]
   unfold NoiseXXScheme.mixHash
   realize_ppt
@@ -1338,7 +1425,7 @@ theorem isPPTOn_noiseXXKCIToAEADForge
     (A : NoiseXXScheme.NoiseXXKCIAdversary G q CTStatic CTEmpty St₁)
     (hP1 : IsPPTOn (encProd ctx.encG ctx.encExp) (encProd ctx.encExp ctx.encSt₁)
       (fun (sI, sR) => A.phase1 sI sR))
-    (hP2 : IsPPTOn (encProd ctx.encSt₁ (encM2 ctx)) (encM3 ctx)
+    (hP2 : IsPPTOn (encProd ctx.encSt₁ ctx.encM2) ctx.encM3
       (fun (st₁, m₂) => A.phase2 st₁ m₂)) :
     IsPPTOn encUnit (encProd ctx.encD ctx.encE) (fun _ => S.noiseXXKCIToAEADForge A) := by
   have := ctx.hUnifExp
@@ -1465,80 +1552,141 @@ private theorem tls13ZMod2_encodeFin_eq :
   simp [TLS13WireFormat.encodeFinTranscript, frameHandshakeMessageBytes, frameHandshakeMessage,
     TLS13HandshakeType.toByte, tls13ZMod2Scheme, hi1]
 
-/-- Concrete power-of-2 non-vacuity witness instantiating both `TLS13EncCtx` and `NoiseXXEncCtx`
-and verifying direct strict-PPT reduction certificates on `G = ZMod 2`, `K = Bool`. -/
-private example :
-    ∃ (ctxT : TLS13EncCtx tls13ZMod2Scheme Unit Unit)
-      (ctxN : NoiseXXEncCtx noiseZMod2Scheme Unit),
-      IsPPTOn (encDDHTriple ctxT.encG) encBool
-        (fun (X, Y, Z) => tls13ZMod2Scheme.tls13ToDDH
-          ⟨fun _ ch => pure (ch, ()), fun _ fl => pure (fl, ())⟩
-          tls13ZMod2Scheme.tls13BindCont X Y Z) ∧
-      IsPPTOn (encDDHTriple ctxN.encG) encBool
-        (fun (X, Y, Z) => noiseZMod2Scheme.noiseXXFSToDDH (fun _ => pure false) X Y Z) := by
-  have hi1 : i2osp 3 1 = some [0, 0, 1] := by decide
-  have hi2 : i2osp 3 2 = some [0, 0, 2] := by decide
-  have hHs : (fun (ch, sh) => tls13ZMod2Scheme.hsHash ch sh) = fun _ => false := by
-    funext ⟨ch, sh⟩
-    simp [tls13ZMod2Scheme, TLS13Scheme.hsHash, TLS13WireFormat.encodeHsTranscript,
-      frameHandshakeMessageBytes, frameHandshakeMessage, hi2]
-  have hCVMsg : tls13ZMod2Scheme.cvSignMsg = fun _ => certVerifyInput [0] := by
-    funext t
-    rw [TLS13Scheme.cvSignMsg, TLS13Scheme.cvHash, tls13ZMod2_encodeCV_eq]
-    simp [tls13ZMod2Scheme]
-  have hFin : tls13ZMod2Scheme.finHash = fun _ => true := by
-    funext t
-    rw [TLS13Scheme.finHash, tls13ZMod2_encodeFin_eq, tls13ZMod2_encodeCV_eq]
-    simp [tls13ZMod2Scheme]
-  have hAp : tls13ZMod2Scheme.apHash = fun _ => false := by
-    funext t
-    rw [TLS13Scheme.apHash, TLS13WireFormat.encodeFullTranscript, tls13ZMod2_encodeFin_eq,
-      tls13ZMod2_encodeCV_eq]
-    simp [tls13ZMod2Scheme, frameHandshakeMessageBytes, frameHandshakeMessage, hi1]
-  have hEncCV : ComputableInPolyTime tls13ZMod2Scheme.wire.encodeCVTranscript
-      (encTLS13CVTranscript encZMod2 encBool encUnit) encByteList := by
+private def tls13ZMod2Ctx : TLS13EncCtx tls13ZMod2Scheme Unit Unit where
+  encG := encZMod2
+  encExp := encZMod2
+  encR := encBool
+  encAux := encUnit
+  encK := encBool
+  encD := encBool
+  encPK := encUnit
+  encSK := encUnit
+  encSig := encBool
+  encSt₁ := encUnit
+  encSt₂ := encUnit
+  hUnifExp := isPPTOn_uniform_zmod2
+  hUnifR := isPPTOn_uniform_bool encUnit
+  hUnifK := isPPTOn_uniform_bool encUnit
+  hSmul2 := by realize_ppt
+  hExtractDH := by realize_ppt
+  hExtractZero := by realize_ppt
+  hExpand := by realize_ppt
+  hHsHash := by
+    have hi2 : i2osp 3 2 = some [0, 0, 2] := by decide
+    have hHs : (fun (ch, sh) => tls13ZMod2Scheme.hsHash ch sh) = fun _ => false := by
+      funext ⟨ch, sh⟩
+      simp [tls13ZMod2Scheme, TLS13Scheme.hsHash, TLS13WireFormat.encodeHsTranscript,
+        frameHandshakeMessageBytes, frameHandshakeMessage, hi2]
+    rw [hHs]
+    realize_ppt
+  hCVSignMsg := by
+    have hCVMsg : tls13ZMod2Scheme.cvSignMsg = fun _ => certVerifyInput [0] := by
+      funext t
+      rw [TLS13Scheme.cvSignMsg, TLS13Scheme.cvHash, tls13ZMod2_encodeCV_eq]
+      simp [tls13ZMod2Scheme]
+    rw [hCVMsg]
+    realize_ppt
+  hFinHash := by
+    have hFin : tls13ZMod2Scheme.finHash = fun _ => true := by
+      funext t
+      rw [TLS13Scheme.finHash, tls13ZMod2_encodeFin_eq, tls13ZMod2_encodeCV_eq]
+      simp [tls13ZMod2Scheme]
+    rw [hFin]
+    realize_ppt
+  hApHash := by
+    have hi1 : i2osp 3 1 = some [0, 0, 1] := by decide
+    have hAp : tls13ZMod2Scheme.apHash = fun _ => false := by
+      funext t
+      rw [TLS13Scheme.apHash, TLS13WireFormat.encodeFullTranscript, tls13ZMod2_encodeFin_eq,
+        tls13ZMod2_encodeCV_eq]
+      simp [tls13ZMod2Scheme, frameHandshakeMessageBytes, frameHandshakeMessage, hi1]
+    rw [hAp]
+    realize_ppt
+  hEncodeCV := by
     rw [tls13ZMod2_encodeCV_eq]
     realize_ppt
-  have hEncFin : ComputableInPolyTime tls13ZMod2Scheme.wire.encodeFinTranscript
-      (encTLS13FinTranscript encZMod2 encBool encUnit encBool) encByteList := by
-    rw [tls13ZMod2_encodeFin_eq]
+  hEncodeFin := by
+    rw [tls13ZMod2_encodeFin_eq, tls13ZMod2_encodeCV_eq]
     realize_ppt
-  let ctxT : TLS13EncCtx tls13ZMod2Scheme Unit Unit :=
-    { encG := encZMod2, encExp := encZMod2, encR := encBool, encAux := encUnit, encK := encBool,
-      encD := encBool, encPK := encUnit, encSK := encUnit, encSig := encBool, encSt₁ := encUnit,
-      encSt₂ := encUnit,
-      hUnifExp := isPPTOn_uniform_zmod2, hUnifR := isPPTOn_uniform_bool encUnit,
-      hUnifK := isPPTOn_uniform_bool encUnit,
-      hSmul2 := by realize_ppt, hExtractDH := by realize_ppt,
-      hExtractZero := by realize_ppt, hExpand := by realize_ppt,
-      hHsHash := by rw [hHs]; realize_ppt,
-      hCVSignMsg := by rw [hCVMsg]; realize_ppt,
-      hFinHash := by rw [hFin]; realize_ppt,
-      hApHash := by rw [hAp]; realize_ppt,
-      hEncodeCV := hEncCV, hEncodeFin := hEncFin, hMac := by realize_ppt,
-      hSigKeyGen := by realize_ppt [tls13ZMod2Scheme],
-      hSigSign := by realize_ppt [tls13ZMod2Scheme],
-      hSigVerify := by realize_ppt [tls13ZMod2Scheme] }
-  let ctxN : NoiseXXEncCtx noiseZMod2Scheme Unit :=
-    { encG := encZMod2, encExp := encZMod2, encK := encBool, encD := encBool, encS := encBool,
-      encE := encBool, encSt₁ := encUnit,
-      hUnifExp := isPPTOn_uniform_zmod2, hUnifK := isPPTOn_uniform_bool encUnit,
-      hSmul2 := by realize_ppt, hHkdf2 := by realize_ppt,
-      hSplitOp := by realize_ppt, hMixHashG := by realize_ppt, hMixHashS := by realize_ppt,
-      hMixHashE := by realize_ppt,
-      hEncStatic := by realize_ppt [noiseZMod2Scheme],
-      hDecStatic := by realize_ppt [noiseZMod2Scheme],
-      hEncEmpty := by realize_ppt [noiseZMod2Scheme],
-      hDecEmpty := by
-        have heq : (fun (k, n, ad, ct) => (noiseZMod2Scheme.aeadEmpty.decrypt k n ad ct).isSome) =
-            fun (k, n, ad, ct) => decide (ct = xor k (xor (decide (n = 1)) ad)) := by
-          funext ⟨k, n, ad, ct⟩
-          simp only [noiseZMod2Scheme]
-          split_ifs with h <;> simp [h]
-        rw [heq]
-        realize_ppt }
-  exact ⟨ctxT, ctxN,
-    isPPTOn_tls13ToDDH ctxT _ (by realize_ppt) (by realize_ppt) _ (isPPTOn_tls13BindCont ctxT),
-    isPPTOn_noiseXXFSToDDH ctxN _ (by realize_ppt)⟩
+  hMac := by realize_ppt
+  hSigKeyGen := by realize_ppt [tls13ZMod2Scheme]
+  hSigSign := by realize_ppt [tls13ZMod2Scheme]
+  hSigVerify := by realize_ppt [tls13ZMod2Scheme]
+
+private def noiseZMod2Ctx : NoiseXXEncCtx noiseZMod2Scheme Unit where
+  encG := encZMod2
+  encExp := encZMod2
+  encK := encBool
+  encD := encBool
+  encS := encBool
+  encE := encBool
+  encSt₁ := encUnit
+  hUnifExp := isPPTOn_uniform_zmod2
+  hUnifK := isPPTOn_uniform_bool encUnit
+  hSmul2 := by realize_ppt
+  hHkdf2 := by realize_ppt
+  hSplitOp := by realize_ppt
+  hMixHashG := by realize_ppt
+  hMixHashS := by realize_ppt
+  hMixHashE := by realize_ppt
+  hEncStatic := by realize_ppt [noiseZMod2Scheme]
+  hDecStatic := by realize_ppt [noiseZMod2Scheme]
+  hEncEmpty := by realize_ppt [noiseZMod2Scheme]
+  hDecEmpty := by
+    have heq : (fun (k, n, ad, ct) => (noiseZMod2Scheme.aeadEmpty.decrypt k n ad ct).isSome) =
+        fun (k, n, ad, ct) => decide (ct = xor k (xor (decide (n = 1)) ad)) := by
+      funext ⟨k, n, ad, ct⟩
+      simp only [noiseZMod2Scheme]
+      split_ifs with h <;> simp [h]
+    rw [heq]
+    realize_ppt
+
+private def zmod2PairCodec : OracleCodec Unit (ZMod 2) fun _ => Bool × Bool where
+  encodeQuery x := ((), [decide (x = 1)])
+  decodeQuery req := match req.2 with
+    | [b] => some (if b then 1 else 0)
+    | _ => none
+  decodeQuery_eq_some_iff := by
+    rintro ⟨⟨⟩, w⟩ x
+    cases w with
+    | nil => simp
+    | cons b t =>
+      cases t with
+      | nil =>
+        fin_cases x <;> cases b <;> decide
+      | cons _ _ => simp
+  encodeReply _ := ⟨fun p => [p.1, p.2], fun a b h => by
+    cases a
+    cases b
+    simpa using h⟩
+
+private def decBoolPair (w : List Bool) : Bool × Bool :=
+  (w.getD 0 false, w.getD 1 false)
+
+/-- Concrete power-of-2 non-vacuity witness instantiating `TLS13EncCtx`, `NoiseXXEncCtx`, and
+`OracleCodec.toWord` + `OracleCodec.run_functionOracle_toWord` on `G = ZMod 2`, `K = Bool`. -/
+private example :
+    IsPPTOn (encDDHTriple tls13ZMod2Ctx.encG) encBool
+      (fun (X, Y, Z) => tls13ZMod2Scheme.tls13ToDDH
+        ⟨fun _ ch => pure (ch, ()), fun _ fl => pure (fl, ())⟩
+        tls13ZMod2Scheme.tls13BindCont X Y Z) ∧
+    IsPPTOn (encDDHTriple noiseZMod2Ctx.encG) encBool
+      (fun (X, Y, Z) => noiseZMod2Scheme.noiseXXFSToDDH (fun _ => pure false) X Y Z) ∧
+    IsOraclePPTOn encUnit encBool (fun _ =>
+      zmod2PairCodec.toWord (fun _ => 2) (fun _ => decBoolPair)
+        (noiseZMod2Scheme.noiseXXFSToEsPRF (fun _ => pure false))) ∧
+    ∀ oracle : ZMod 2 → ProbComp (Bool × Bool),
+      ProbComp.eval ((zmod2PairCodec.toWord (fun _ => 2) (fun _ => decBoolPair)
+        (noiseZMod2Scheme.noiseXXFSToEsPRF (fun _ => pure false))).run
+        (zmod2PairCodec.functionOracle oracle)) =
+      ProbComp.eval ((noiseZMod2Scheme.noiseXXFSToEsPRF (fun _ => pure false)).run oracle) := by
+  refine ⟨
+    isPPTOn_tls13ToDDH tls13ZMod2Ctx _ (by realize_ppt) (by realize_ppt) _
+      (isPPTOn_tls13BindCont tls13ZMod2Ctx),
+    isPPTOn_noiseXXFSToDDH noiseZMod2Ctx _ (by realize_ppt),
+    isOraclePPTOn_noiseXXFSToEsPRF noiseZMod2Ctx _ (by realize_ppt) encUnit zmod2PairCodec
+      (by realize_ppt [zmod2PairCodec]) decBoolPair (by realize_ppt [decBoolPair]) 2,
+    fun oracle => zmod2PairCodec.run_functionOracle_toWord oracle
+      (fun _ _ _ => le_rfl) (fun _ ⟨_, _⟩ => rfl) _⟩
 
 end Cslib.Crypto.Protocols.Handshake
