@@ -25,8 +25,9 @@ Core protocol and transcript framing layer for the unified multi-round Fiat–Sh
   and multi-round `(k₀, …, k_{r-1})`-tree special soundness via `TreeSpecialSound.TranscriptTree`.
 * **Section 2**: self-delimiting prefix-free length-delimited byte framing over `List Byte`,
   IETF/CFRG duplex-sponge transcript state machine (`DuplexSponge` with `init`, `absorb`,
-  `squeeze`, `ratchet`) over `Cslib.Crypto.Sponge`, framing injectivity, and sponge collision
-  reduction (`badEvent_of_bitDuplexHash_eq`).
+  `absorbList`, `squeeze`, `ratchet`) over `Cslib.Crypto.Sponge`, framing and session injectivity
+  (`encodeTranscriptFrame_injective`, `encodeDuplexSession_injective`), and direct duplex-sponge
+  collision reduction (`DuplexSponge.badEvent_of_squeeze_eq`).
 
 ## Main definitions
 
@@ -34,8 +35,8 @@ Core protocol and transcript framing layer for the unified multi-round Fiat–Sh
   `SigmaEmbedState`, `ofSigmaProtocol`, `roundSpec`, `allMsgsToFin`, `allChalsToFin`,
   `MultiRoundProtocol.TreeSpecialSoundness`, `ofSigmaTreeExtract`.
 * `encodeVarNat`, `frameBytes`, `frameBytesList`, `SpongeOpTag`, `TranscriptOp`, `encodeOp`,
-  `encodeInitHeader`, `TranscriptFrame`, `encodeTranscriptFrame`, `DuplexSponge`, `SqueezeResult`,
-  `bitDuplexHash`.
+  `encodeInitHeader`, `TranscriptFrame`, `encodeTranscriptFrame`, `encodeDuplexSession`,
+  `DuplexSponge`, `SqueezeResult`, `byteToRateBlock`, `bytesToRateBlocks`.
 
 ## Main results
 
@@ -43,13 +44,15 @@ Core protocol and transcript framing layer for the unified multi-round Fiat–Sh
   `ofSigmaProtocol_treeSpecialSoundness_iff`.
 * `encodeVarNat_prefix_free`, `frameBytes_prefix_free`, `frameBytesList_prefix_free`,
   `encodeOp_prefix_free`, `encodeInitHeader_prefix_free`, `encodeTranscriptFrame_prefix_free`,
-  `encodeTranscriptFrame_injective`, `DuplexSponge.ratchet_eq_of_capacity_eq`,
-  `DuplexSponge.init_absorb_toPair`, `badEvent_of_bitDuplexHash_eq`.
+  `encodeTranscriptFrame_injective`, `encodeDuplexSession_injective`,
+  `DuplexSponge.squeeze_outputs_eq_hashBlocks`, `DuplexSponge.badEvent_of_squeeze_eq`,
+  `bytesToRateBlocks_injective`.
 
 ## References
 
 * [FiatShamir1986]; [AFK2022] (locator not verified);
-  [BertoniDaemenPeetersVanAssche2008] (locator not verified); [BonehShoup2023], Section 19.4.
+  [BertoniDaemenPeetersVanAssche2008] (locator not verified);
+  [BonehShoup2023], Section 19.4 (locator not verified).
 -/
 
 public section
@@ -444,15 +447,48 @@ theorem encodeTranscriptFrame_injective : Function.Injective encodeTranscriptFra
   (encodeTranscriptFrame_prefix_free (rest₁ := []) (rest₂ := [])
     (by simpa only [List.append_nil] using h)).1
 
-private theorem bytesToBitsBE_inj : Function.Injective bytesToBitsBE := fun X Y h => by
-  have hlen : X.length = Y.length := by
-    have := congrArg List.length h
-    simp only [length_bytesToBitsBE] at this
-    omega
-  rcases lt_trichotomy X Y with hlt | rfl | hgt
-  · exact absurd ((bytesToBitsBE_lt_iff_lt hlen).mpr hlt) (h ▸ lt_irrefl _)
-  · rfl
-  · exact absurd ((bytesToBitsBE_lt_iff_lt hlen.symm).mpr hgt) (h ▸ lt_irrefl _)
+/-- Full byte stream of an initialize, multi-absorb, and squeeze duplex-sponge session. -/
+@[expose] def encodeDuplexSession (iv protocolId statement : List Byte)
+    (msgs : List (List Byte × List Byte)) (label : List Byte) (n : ℕ) : List Byte :=
+  encodeInitHeader iv protocolId statement ++
+    (msgs.flatMap fun mp => encodeOp (.absorb mp.1 mp.2)) ++ encodeOp (.squeeze label n)
+
+private theorem flatMap_absorb_squeeze_inj :
+    ∀ {msgs₁ msgs₂ : List (List Byte × List Byte)} {lbl₁ lbl₂ : List Byte} {n₁ n₂ : ℕ},
+      (msgs₁.flatMap fun mp => encodeOp (.absorb mp.1 mp.2)) ++ encodeOp (.squeeze lbl₁ n₁) =
+        (msgs₂.flatMap fun mp => encodeOp (.absorb mp.1 mp.2)) ++ encodeOp (.squeeze lbl₂ n₂) →
+      msgs₁ = msgs₂ ∧ lbl₁ = lbl₂ ∧ n₁ = n₂
+  | [], [], _, _, _, _, h => by
+    have hop := (encodeOp_prefix_free (rest₁ := []) (rest₂ := [])
+      (by simpa only [List.flatMap_nil, List.nil_append, List.append_nil] using h)).1
+    cases hop
+    exact ⟨rfl, rfl, rfl⟩
+  | [], _ :: _, _, _, _, _, h => by
+    simp only [List.flatMap_nil, List.nil_append, List.flatMap_cons, encodeOp, List.cons_append,
+      List.cons.injEq] at h
+    exact absurd h.1 (by decide)
+  | _ :: _, [], _, _, _, _, h => by
+    simp only [List.flatMap_nil, List.nil_append, List.flatMap_cons, encodeOp, List.cons_append,
+      List.cons.injEq] at h
+    exact absurd h.1 (by decide)
+  | (l₁, p₁) :: r₁, (l₂, p₂) :: r₂, _, _, _, _, h => by
+    simp only [List.flatMap_cons, List.append_assoc] at h
+    obtain ⟨hop, htail⟩ := encodeOp_prefix_free h
+    cases hop
+    obtain ⟨rfl, rfl, rfl⟩ := flatMap_absorb_squeeze_inj htail
+    exact ⟨rfl, rfl, rfl⟩
+
+/-- **Duplex-sponge session framing injectivity**: distinct `(iv, protocolId, statement, msgs,
+label, n)` sessions serialize to distinct byte streams. -/
+theorem encodeDuplexSession_injective {iv₁ pid₁ stmt₁ iv₂ pid₂ stmt₂ lbl₁ lbl₂ : List Byte}
+    {msgs₁ msgs₂ : List (List Byte × List Byte)} {n₁ n₂ : ℕ}
+    (h : encodeDuplexSession iv₁ pid₁ stmt₁ msgs₁ lbl₁ n₁ =
+      encodeDuplexSession iv₂ pid₂ stmt₂ msgs₂ lbl₂ n₂) :
+    iv₁ = iv₂ ∧ pid₁ = pid₂ ∧ stmt₁ = stmt₂ ∧ msgs₁ = msgs₂ ∧ lbl₁ = lbl₂ ∧ n₁ = n₂ := by
+  simp only [encodeDuplexSession, List.append_assoc] at h
+  obtain ⟨rfl, rfl, rfl, htail⟩ := encodeInitHeader_prefix_free h
+  obtain ⟨rfl, rfl, rfl⟩ := flatMap_absorb_squeeze_inj htail
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-! ### Duplex-Sponge Transcript State Machine over `Cslib.Crypto.Sponge` -/
 
@@ -491,14 +527,21 @@ variable (toRateBlocks : List Byte → List R)
 @[expose] def absorb (st : DuplexSponge R C) (label payload : List Byte) : DuplexSponge R C :=
   ofPair ((toRateBlocks (encodeOp (.absorb label payload))).foldl (Sponge.absorbStep P) st.toPair)
 
+/-- Absorb a sequence of `(label, payload)` pairs sequentially into the duplex sponge. -/
+@[expose] def absorbList (st : DuplexSponge R C) (msgs : List (List Byte × List Byte)) :
+    DuplexSponge R C :=
+  msgs.foldl (fun acc mp => absorb P toRateBlocks acc mp.1 mp.2) st
+
 /-- Squeeze `n` challenge outputs under `label`, advancing `P^[n]`. -/
 @[expose] def squeeze (out : R × C → O) (st : DuplexSponge R C) (label : List Byte) (n : ℕ) :
     SqueezeResult O R C :=
   let pre := (toRateBlocks (encodeOp (.squeeze label n))).foldl (Sponge.absorbStep P) st.toPair
   ⟨Sponge.squeeze P out n pre, ofPair (P^[n] pre)⟩
 
-/-- Ratchet the sponge state: zero the rate register and apply `P (0, st.capacity)`. -/
-@[expose] def ratchet (st : DuplexSponge R C) : DuplexSponge R C := ofPair (P (0, st.capacity))
+/-- Ratchet the sponge state: zero the rate register and absorb the domain-separated
+`encodeOp .ratchet` tag, erasing the pre-ratchet rate for forward secrecy. -/
+@[expose] def ratchet (st : DuplexSponge R C) : DuplexSponge R C :=
+  ofPair ((toRateBlocks (encodeOp .ratchet)).foldl (Sponge.absorbStep P) (0, st.capacity))
 
 /-- `init` matches `Cslib.Crypto.Sponge.absorb` on the encoded initialization header blocks. -/
 @[simp, scoped grind =] theorem init_toPair [Zero C] (iv protocolId statement : List Byte) :
@@ -510,22 +553,37 @@ variable (toRateBlocks : List Byte → List R)
     (absorb P toRateBlocks st label payload).toPair =
       (toRateBlocks (encodeOp (.absorb label payload))).foldl (Sponge.absorbStep P) st.toPair := rfl
 
-/-- `ratchet` zeroes the rate register and applies `P`. -/
+/-- Absorbing an empty list leaves the sponge state unchanged. -/
+@[simp, scoped grind =] theorem absorbList_nil (st : DuplexSponge R C) :
+    absorbList P toRateBlocks st [] = st := rfl
+
+/-- Absorbing a cons list absorbs the head pair and then the tail. -/
+@[simp, scoped grind =] theorem absorbList_cons (st : DuplexSponge R C)
+    (mp : List Byte × List Byte) (rest : List (List Byte × List Byte)) :
+    absorbList P toRateBlocks st (mp :: rest) =
+      absorbList P toRateBlocks (absorb P toRateBlocks st mp.1 mp.2) rest := rfl
+
+/-- `ratchet` zeroes the rate register and absorbs the domain-separated ratchet tag. -/
 @[simp, scoped grind =] theorem ratchet_toPair (st : DuplexSponge R C) :
-    (ratchet P st).toPair = P (0, st.capacity) := rfl
+    (ratchet P toRateBlocks st).toPair =
+      (toRateBlocks (encodeOp .ratchet)).foldl (Sponge.absorbStep P) (0, st.capacity) := rfl
 
 /-- `ratchet` depends exclusively on the capacity register, erasing the pre-ratchet rate. -/
 theorem ratchet_eq_of_capacity_eq {st₁ st₂ : DuplexSponge R C}
-    (hcap : st₁.capacity = st₂.capacity) : ratchet P st₁ = ratchet P st₂ := by
+    (hcap : st₁.capacity = st₂.capacity) :
+    ratchet P toRateBlocks st₁ = ratchet P toRateBlocks st₂ := by
   simp only [ratchet, hcap]
 
-/-- Initializing and absorbing a labeled message equals `Sponge.absorb` on concatenated blocks. -/
-theorem init_absorb_toPair [Zero C] (iv protocolId statement label payload : List Byte) :
-    (absorb P toRateBlocks (init P toRateBlocks iv protocolId statement) label payload).toPair =
-      Sponge.absorb P
-        (toRateBlocks (encodeInitHeader iv protocolId statement) ++
-          toRateBlocks (encodeOp (.absorb label payload))) := by
-  rw [absorb_toPair, init_toPair, Sponge.absorb_append]
+/-- Absorbing a sequence of labeled messages folds `Sponge.absorbStep P` over the flattened block
+stream. -/
+theorem absorbList_toPair (st : DuplexSponge R C) (msgs : List (List Byte × List Byte)) :
+    (absorbList P toRateBlocks st msgs).toPair =
+      (msgs.flatMap fun mp => toRateBlocks (encodeOp (.absorb mp.1 mp.2))).foldl
+        (Sponge.absorbStep P) st.toPair := by
+  induction msgs generalizing st with
+  | nil => rfl
+  | cons mp rest ih =>
+    simp only [absorbList_cons, List.flatMap_cons, List.foldl_append, ih, absorb_toPair]
 
 /-- `squeeze` outputs exactly `n` blocks. -/
 @[simp, scoped grind =] theorem length_squeeze_outputs (out : R × C → O)
@@ -533,29 +591,106 @@ theorem init_absorb_toPair [Zero C] (iv protocolId statement label payload : Lis
     (squeeze P toRateBlocks out st label n).outputs.length = n :=
   Sponge.length_squeeze P out n _
 
-end DuplexSponge
+/-- Running `init`, `absorbList`, and `squeeze` with a concatenation-preserving block encoder
+produces the exact `Sponge.hashBlocks` output of `encodeDuplexSession`. -/
+theorem squeeze_outputs_eq_hashBlocks [Zero C]
+    (hmap : ∀ a b, toRateBlocks (a ++ b) = toRateBlocks a ++ toRateBlocks b)
+    (out : R × C → O) (iv protocolId statement : List Byte)
+    (msgs : List (List Byte × List Byte)) (label : List Byte) (n : ℕ) :
+    (squeeze P toRateBlocks out
+        (absorbList P toRateBlocks (init P toRateBlocks iv protocolId statement) msgs)
+        label n).outputs =
+      Sponge.hashBlocks P out n
+        (toRateBlocks (encodeDuplexSession iv protocolId statement msgs label n)) := by
+  have hflat : toRateBlocks (msgs.flatMap fun mp => encodeOp (.absorb mp.1 mp.2)) =
+      msgs.flatMap fun mp => toRateBlocks (encodeOp (.absorb mp.1 mp.2)) := by
+    induction msgs with
+    | nil =>
+      have hlen := congrArg List.length (hmap [] [])
+      simp only [List.append_nil, List.length_append] at hlen
+      simp only [List.flatMap_nil]
+      exact List.eq_nil_of_length_eq_zero (by omega)
+    | cons mp rest ih => simp only [List.flatMap_cons, hmap, ih]
+  simp only [squeeze, absorbList_toPair, init_toPair, Sponge.hashBlocks, encodeDuplexSession, hmap,
+    hflat, Sponge.absorb_append]
 
-/-- Concrete bit-level sponge hash of a `TranscriptFrame` via `Cslib.Crypto.Sponge.hash`. -/
-@[expose] def bitDuplexHash {r c : ℕ} {O : Type*}
-    (P : BitString r × BitString c → BitString r × BitString c)
-    (out : BitString r × BitString c → O) (k : ℕ) (tf : TranscriptFrame) : List O :=
-  Sponge.hash P out k (bytesToBitsBE (encodeTranscriptFrame tf))
-
-/-- **Sponge collision reduction**: a `bitDuplexHash` collision triggers sponge bad event
-E1, E2, or E3. -/
-theorem badEvent_of_bitDuplexHash_eq {r c : ℕ} {O : Type*} (hr : 0 < r)
-    (P : BitString r × BitString c → BitString r × BitString c)
-    (out : BitString r × BitString c → O) (k : ℕ) {tf₁ tf₂ : TranscriptFrame} (hne : tf₁ ≠ tf₂)
-    (h : bitDuplexHash P out (k + 1) tf₁ = bitDuplexHash P out (k + 1) tf₂) :
-    let b₁ :=
-      BitString.toBlocks r (BitString.pad10star r (bytesToBitsBE (encodeTranscriptFrame tf₁)))
-    let b₂ :=
-      BitString.toBlocks r (BitString.pad10star r (bytesToBitsBE (encodeTranscriptFrame tf₂)))
+/-- **Duplex-sponge collision reduction**: under any concatenation-preserving injective rate-block
+encoder, equal `DuplexSponge.squeeze` outputs on two distinct sessions `(iv, protocolId, statement,
+msgs, label)` trigger sponge bad event E1 (`ImageCollision P out`), E2 (`ZeroCapacity P`), or
+E3 (`ImageCollision P Prod.snd`) among the evaluated permutation inputs. -/
+theorem badEvent_of_squeeze_eq [Zero C]
+    (hmap : ∀ a b, toRateBlocks (a ++ b) = toRateBlocks a ++ toRateBlocks b)
+    (hinj : Function.Injective toRateBlocks)
+    (out : R × C → O) (k : ℕ)
+    {iv₁ pid₁ stmt₁ iv₂ pid₂ stmt₂ lbl₁ lbl₂ : List Byte}
+    {msgs₁ msgs₂ : List (List Byte × List Byte)}
+    (hne : (iv₁, pid₁, stmt₁, msgs₁, lbl₁) ≠ (iv₂, pid₂, stmt₂, msgs₂, lbl₂))
+    (h : (squeeze P toRateBlocks out
+          (absorbList P toRateBlocks (init P toRateBlocks iv₁ pid₁ stmt₁) msgs₁)
+          lbl₁ (k + 1)).outputs =
+        (squeeze P toRateBlocks out
+          (absorbList P toRateBlocks (init P toRateBlocks iv₂ pid₂ stmt₂) msgs₂)
+          lbl₂ (k + 1)).outputs) :
+    let b₁ := toRateBlocks (encodeDuplexSession iv₁ pid₁ stmt₁ msgs₁ lbl₁ (k + 1))
+    let b₂ := toRateBlocks (encodeDuplexSession iv₂ pid₂ stmt₂ msgs₂ lbl₂ (k + 1))
     Sponge.ImageCollision P out (fun x => Sponge.IsInput P b₁ x ∨ Sponge.IsInput P b₂ x) ∨
       Sponge.ZeroCapacity P (fun x => Sponge.IsInput P b₁ x ∨ Sponge.IsInput P b₂ x) ∨
-      Sponge.ImageCollision P Prod.snd (fun x => Sponge.IsInput P b₁ x ∨ Sponge.IsInput P b₂ x) :=
-  Sponge.badEvent_of_hash_eq hr P out k
-    (bytesToBitsBE_inj.ne (encodeTranscriptFrame_injective.ne hne)) h
+      Sponge.ImageCollision P Prod.snd
+        (fun x => Sponge.IsInput P b₁ x ∨ Sponge.IsInput P b₂ x) := by
+  have hnil : toRateBlocks [] = [] := by
+    have hlen := congrArg List.length (hmap [] [])
+    simp only [List.append_nil, List.length_append] at hlen
+    exact List.eq_nil_of_length_eq_zero (by omega)
+  have hne_sess : encodeDuplexSession iv₁ pid₁ stmt₁ msgs₁ lbl₁ (k + 1) ≠
+      encodeDuplexSession iv₂ pid₂ stmt₂ msgs₂ lbl₂ (k + 1) := fun heq => by
+    obtain ⟨rfl, rfl, rfl, rfl, rfl, _⟩ := encodeDuplexSession_injective heq
+    exact hne rfl
+  have hne_nil (iv pid stmt : List Byte) (msgs : List (List Byte × List Byte)) (lbl : List Byte) :
+      toRateBlocks (encodeDuplexSession iv pid stmt msgs lbl (k + 1)) ≠ [] := fun h0 => by
+    have := hinj (h0.trans hnil.symm)
+    simp only [encodeDuplexSession, encodeInitHeader, List.cons_append] at this
+    exact List.cons_ne_nil _ _ this
+  rw [squeeze_outputs_eq_hashBlocks P toRateBlocks hmap,
+    squeeze_outputs_eq_hashBlocks P toRateBlocks hmap] at h
+  refine Sponge.badEvent_of_out_eq P out (hne_nil _ _ _ _ _) (hne_nil _ _ _ _ _)
+    (hinj.ne hne_sess) ?_
+  simpa only [Sponge.hashBlocks_succ, List.head?_cons, Option.some.injEq] using
+    congrArg List.head? h
+
+end DuplexSponge
+
+/-- Embed one byte into an `r`-bit sponge rate block by placing its big-endian bits in positions
+`0..7` and zero-padding any remaining bits (injective whenever `8 ≤ r`). -/
+@[expose] def byteToRateBlock (r : ℕ) (b : Byte) : BitString r :=
+  fun i =>
+    if h : i.val < 8 then
+      (byteBitsBE b)[i.val]'(by
+        rw [byteBitsBE, BitString.length_binaryWord b.isLt]
+        exact h)
+    else false
+
+/-- Encode a byte string as `r`-bit sponge rate blocks, one byte per block. -/
+@[expose] def bytesToRateBlocks (r : ℕ) (bs : List Byte) : List (BitString r) :=
+  bs.map (byteToRateBlock r)
+
+/-- `bytesToRateBlocks` preserves list concatenation. -/
+@[simp, scoped grind =] theorem bytesToRateBlocks_append (r : ℕ) (a b : List Byte) :
+    bytesToRateBlocks r (a ++ b) = bytesToRateBlocks r a ++ bytesToRateBlocks r b :=
+  List.map_append
+
+/-- `bytesToRateBlocks` is injective on byte strings for every rate `r ≥ 8`. -/
+theorem bytesToRateBlocks_injective {r : ℕ} (hr : 8 ≤ r) :
+    Function.Injective (bytesToRateBlocks r) := by
+  refine List.map_injective_iff.mpr fun b₁ b₂ h => ?_
+  have hbits : byteBitsBE b₁ = byteBitsBE b₂ :=
+    List.ext_getElem
+      (by simp only [byteBitsBE, BitString.length_binaryWord b₁.isLt,
+        BitString.length_binaryWord b₂.isLt])
+      fun i hi _ => by
+        simp only [byteBitsBE, BitString.length_binaryWord b₁.isLt] at hi
+        simpa only [byteToRateBlock, hi, ↓reduceDIte] using
+          congrFun h (⟨i, Nat.lt_of_lt_of_le hi hr⟩ : Fin r)
+  simpa only [byteOfBitsBE_byteBitsBE] using congrArg byteOfBitsBE hbits
 
 end FramingAndSponge
 

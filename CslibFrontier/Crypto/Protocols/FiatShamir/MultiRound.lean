@@ -15,19 +15,18 @@ public import CslibFrontier.Crypto.Protocols.Signature.RandomOracle
 public import CslibFrontier.Crypto.Quantum.QROM.FiatShamirQrom
 public import CslibFrontier.Languages.Probabilistic.Notation
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
+public import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
-import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
+import CslibFrontier.Languages.Probabilistic.UntilBad.ChooseTwo
 import CslibFrontier.Languages.Probabilistic.UntilBad.TwoCost
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.SuppCases
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -52,22 +51,28 @@ built on `CslibFrontier.Crypto.Protocols.FiatShamir.MultiRound.Core`:
 ## Main definitions
 
 * `SRQuery`, `SRSpec`, `srHandler`, `SRTranscriptUnlocked`, `srSoundnessGame`,
-  `StateRestorationSound`, `RoundByRoundSound`, `HasAcceptingSubtree`, `maxArityPred`.
-* `FSQuery`, `FSSpec`, `fsQueryToBytes`, `fsChallengesPrefix`, `fsChallengesProg`, `fsVerifyROM`,
-  `fsProveRounds`, `fsProveROM`, `fsSoundnessGame`, `ValidFSChain`, `WellFormedFSQuery`,
-  `fsToSRHandler`, `fsToSRProver`.
+  `srSoundnessGameProb`, `StateRestorationSound`, `RoundByRoundSound`, `HasAcceptingSubtree`,
+  `maxArityPred`.
+* `FSQuery`, `FSSpec`, `fsQueryToBytes`, `fsQueryDuplexMsgs`, `fsQueryDuplexSqueeze`,
+  `fsChallengesPrefix`, `fsChallengesProg`, `fsVerifyROM`, `fsProveRounds`, `fsProveROM`,
+  `fsSoundnessGame`, `ValidFSChain`, `WellFormedFSQuery`, `FSSRState`, `fsToSRHandler`,
+  `fsToSRProver`, `fsMemHandler`, `fsCoupledHandler`.
 * `extractInlPairs`, `MultiRoundProtocol.toPublicCoinIP`, `WeakFSQuery`, `WeakFSSpec`,
   `weakFSChallengesPrefix`, `weakFSVerifyROM`, `weakFSSoundnessGame`, `subgroupSchnorr`,
   `weakFSAttackProver`.
 
 ## Main results
 
-* `stateRestorationSound_of_roundByRound`, `roundByRoundSound_of_treeSpecialSoundness`,
-  `roundByRoundSound_ofSigmaProtocol`, `stateRestorationSound_ofSigmaProtocol`.
-* `fsQueryToBytes_injective`, `isQueryBounded_fsChallengesProg`, `fsNIZK_complete`,
-  `isQueryBounded_fsToSRProver`, `fsSoundnessGame_le_of_stateRestoration`,
-  `fsSoundnessGame_le_of_stateRestoration_of_le_one`, `fsSoundnessGame_le_of_roundByRound`,
-  `fsSoundnessGame_le_of_treeSpecialSoundness`, `fsSoundnessGame_ofSigmaProtocol_le`.
+* `stateRestorationSound_of_roundByRound`, `srSoundnessGameProb_le_of_stateRestoration`,
+  `roundByRoundSound_of_treeSpecialSoundness`, `roundByRoundSound_ofSigmaProtocol`,
+  `stateRestorationSound_ofSigmaProtocol`.
+* `fsQueryToBytes_injective`, `badEvent_of_fsQuery_duplexSqueeze_eq`,
+  `isQueryBounded_fsChallengesProg`, `fsNIZK_complete`, `isQueryBounded_fsToSRProver`,
+  `run_interpret_fsMemHandler_map_fs`, `runWith_srHandler_fsToSRHandler`,
+  `identicalUntilBad_fsHandlers`, `fsSoundnessGame_le_fsToSRProver`,
+  `fsSoundnessGame_le_of_stateRestoration`, `fsSoundnessGame_le_of_stateRestoration_of_le_one`,
+  `fsSoundnessGame_le_of_roundByRound`, `fsSoundnessGame_le_of_treeSpecialSoundness`,
+  `fsSoundnessGame_ofSigmaProtocol_le`.
 * `ipFSVerify_ofSigmaProtocol_eq`, `qrom_soundness_of_roundByRound`,
   `ofSigmaProtocol_qrom_soundness`.
 * `subgroupRel_nontrivial`, `isQueryBounded_weakFSAttackProver`,
@@ -76,15 +81,22 @@ built on `CslibFrontier.Crypto.Protocols.FiatShamir.MultiRound.Core`:
 
 ## Scope and model notes
 
-ROM bounds are query-bounded over `OracleComp`; the QROM hook inherits the sequential unitary
-single-query model of `FiatShamirQrom`. Downstream multi-round protocols and sponge-transcript
-Fiat–Shamir instances consume this interface under #18076.
+ROM bounds are query-bounded over `OracleComp`; `stateRestorationSound_of_roundByRound` is a
+plain-IP adaptation of the registered `BCS.stateRestorationSoundness_of_roundByRound`
+(`CslibFrontierResults.Entries.BCSStateRestoration`) rather than a separate registered cited
+headline. The QROM hook inherits the sequential unitary single-query `uniformROGame` model of
+`FiatShamirQrom`. Downstream multi-round protocols and sponge-transcript Fiat–Shamir instances
+consume this interface under #18076.
 
 ## References
 
-* [FiatShamir1986]; [BenSassonChiesaSpooner2016]; [CanettiCHLRRW2019] (locator not verified);
-  [ChiesaYogev2024], Version 1.2 (2026-03-25), Definitions 23.2.1–23.2.2 and Theorem 31.2.1;
-  [BonehShoup2023], Sections 19.4 and 20.3; [CMS2019] (locator not verified).
+* [FiatShamir1986]; [BenSassonChiesaSpooner2016] (locator not verified);
+  [CanettiCHLRRW2019] (locator not verified);
+  cf. [ChiesaYogev2024], Definitions 23.2.1–23.2.2, Definition 31.1.1, and Theorem 31.2.1
+  (locator not verified; plain-IP specialization of the registered BCS formalization in
+  `CslibFrontierResults.Entries.BCSStateRestoration`);
+  [BonehShoup2023], Sections 19.4 and 20.3 (locator not verified);
+  [CMS2019] (locator not verified).
 -/
 
 public section
@@ -145,8 +157,21 @@ open Classical in
       decide (x ∉ lang ∧ SRTranscriptUnlocked unlocked x tr ∧
         P.verify x tr.msgs tr.chals tr.resp = true)
 
-/-- **BCS State-Restoration Soundness** ([BenSassonChiesaSpooner2016]; [ChiesaYogev2024],
-Definition 23.2.2) with error budget `ε_sr : ℕ → ℝ≥0`. -/
+open Classical in
+/-- Randomized state-restoration soundness game for a `ProbOracleComp` prover `P_SR`. -/
+@[expose] noncomputable def srSoundnessGameProb [Fintype Chal] [Nonempty Chal]
+    (P : MultiRoundProtocol k Witness Statement Msg Chal Resp) (lang : Set Statement)
+    (P_SR : ProbOracleComp (SRSpec Statement Msg Chal)
+      (Statement × MultiRoundTranscript k Msg Chal Resp)) : Game :=
+  (ProbOracleComp.runWith (srHandler k Statement Msg Chal) P_SR []).map
+    fun ((x, tr), unlocked) =>
+      decide (x ∉ lang ∧ SRTranscriptUnlocked unlocked x tr ∧
+        P.verify x tr.msgs tr.chals tr.resp = true)
+
+/-- Plain-IP adaptive state-restoration soundness with error budget `ε_sr : ℕ → ℝ≥0` (adaptive
+plain-IP specialization over deterministic `OracleComp` provers of
+`BCS.IOPStateRestorationSoundness`, cf. [BenSassonChiesaSpooner2016] and [ChiesaYogev2024],
+Definition 23.2.2, locator not verified). -/
 @[expose] def StateRestorationSound [Fintype Chal] [Nonempty Chal]
     (P : MultiRoundProtocol k Witness Statement Msg Chal Resp) (lang : Set Statement)
     (ε_sr : ℕ → ℝ≥0) : Prop :=
@@ -155,9 +180,31 @@ Definition 23.2.2) with error budget `ε_sr : ℕ → ℝ≥0`. -/
       (Statement × MultiRoundTranscript k Msg Chal Resp)),
     P_SR.IsQueryBounded Q → Game.succProbability (srSoundnessGame P lang P_SR) ≤ ε_sr Q
 
-/-- **Round-by-Round Soundness** ([CanettiCHLRRW2019]; [ChiesaYogev2024], Definition 31.1.1) with
-state predicate `State : Statement → List (Msg × Chal) → Prop` (false on doomed prefixes, true on
-escaped prefixes) and per-round escape probability at most `ε_rbr`. -/
+/-- Coin fixing transfers `StateRestorationSound` from deterministic `OracleComp` provers to
+randomized `ProbOracleComp` provers with identical query budget `Q`. -/
+theorem srSoundnessGameProb_le_of_stateRestoration [Fintype Chal] [Nonempty Chal]
+    {P : MultiRoundProtocol k Witness Statement Msg Chal Resp} {lang : Set Statement}
+    {ε_sr : ℕ → ℝ≥0} (hsr : StateRestorationSound P lang ε_sr) {Q : ℕ}
+    {P_SR : ProbOracleComp (SRSpec Statement Msg Chal)
+      (Statement × MultiRoundTranscript k Msg Chal Resp)}
+    (hQ : ProbOracleComp.IsQueryBounded P_SR Q) :
+    Game.succProbability (srSoundnessGameProb P lang P_SR) ≤ ε_sr Q := by
+  classical
+  have henn : srSoundnessGameProb P lang P_SR true ≤ (ε_sr Q : ENNReal) := by
+    rw [srSoundnessGameProb, ← ProbOracleComp.coinLaw_bind_runWith_fixCoins, PMF.map_bind,
+      ← PMF.toOuterMeasure_apply_singleton]
+    refine Probability.PMF.toOuterMeasure_bind_le _ _ _ fun ω => ?_
+    rw [PMF.toOuterMeasure_apply_singleton]
+    have hcast := ENNReal.coe_le_coe.mpr
+      (hsr Q (ProbOracleComp.fixCoins P_SR ω) (ProbOracleComp.isQueryBounded_fixCoins hQ ω))
+    rwa [Game.succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _), srSoundnessGame,
+      ← OracleComp.runWith_eq_run_interpret] at hcast
+  ennreal_to_nnreal [Game.succProbability] using henn
+
+/-- Plain-IP round-by-round soundness with state predicate `State : Statement → List (Msg × Chal) →
+Prop` (false on doomed prefixes, true on escaped prefixes) and per-round escape probability at most
+`ε_rbr` (plain-IP counterpart of `BCS.IOPRoundByRoundSoundness`, cf. [CanettiCHLRRW2019] and
+[ChiesaYogev2024], Definition 31.1.1, locator not verified). -/
 structure RoundByRoundSound [Fintype Chal] [Nonempty Chal]
     (P : MultiRoundProtocol k Witness Statement Msg Chal Resp)
     (lang : Set Statement) (State : Statement → List (Msg × Chal) → Prop) (ε_rbr : ℝ≥0) : Prop where
@@ -212,9 +259,11 @@ private theorem toOuterMeasure_srBad_le [Fintype Chal] [Nonempty Chal]
   · simpa only [Probability.PMF.monad_pure_eq_pure, PMF.toOuterMeasure_pure_apply,
       Set.mem_ofPred_eq, ite_eq_right hnot] using zero_le
 
-/-- **Round-by-round soundness implies state-restoration soundness** ([ChiesaYogev2024],
-Theorem 31.2.1): `RoundByRoundSound P lang State ε_rbr` implies `StateRestorationSound` with
-`Q`-query error at most `Q * ε_rbr`. -/
+/-- Plain-IP adaptation of the registered `BCS.stateRestorationSoundness_of_roundByRound`
+(`CslibFrontierResults.Entries.BCSStateRestoration`; cf. [ChiesaYogev2024], Theorem 31.2.1,
+locator not verified — not registered as a separate cited headline here):
+`RoundByRoundSound P lang State ε_rbr` implies `StateRestorationSound` with `Q`-query error at
+most `Q * ε_rbr`. -/
 theorem stateRestorationSound_of_roundByRound [Fintype Chal] [Nonempty Chal]
     {P : MultiRoundProtocol k Witness Statement Msg Chal Resp} {lang : Set Statement}
     {State : Statement → List (Msg × Chal) → Prop} {ε_rbr : ℝ≥0}
@@ -284,13 +333,39 @@ private theorem prefixThen_append_singleton {α : Type} {rem : ℕ} (xs : List �
         Fin.succ ⟨j.val - (xs.length + 1), by omega⟩ from
         Fin.ext (show j.val - xs.length = (j.val - (xs.length + 1)) + 1 by omega), Fin.cases_succ]
 
+private theorem prefixThen_map_append_singleton {α β : Type} {rem : ℕ}
+    (pref : List α) (proj : α → β) (a : α) (hrem : pref.length + (rem + 1) = k)
+    (hrem' : (pref ++ [a]).length + rem = k) (f : Fin rem → β) :
+    prefixThen (k := k) ((pref ++ [a]).map proj) (by rw [List.length_map]; exact hrem') f =
+      prefixThen (k := k) (pref.map proj) (by rw [List.length_map]; exact hrem)
+        (Fin.cases (proj a) f) := by
+  rw [← prefixThen_append_singleton (k := k) (pref.map proj) (proj a)
+    (by rw [List.length_map]; exact hrem) f]
+  congr 1
+  simp only [List.map_append, List.map_singleton]
+
+private theorem prefixThen_map_zero {α β : Type} (pref : List α) (proj : α → β)
+    (hrem : pref.length + 0 = k) (f : Fin 0 → β) :
+    prefixThen (k := k) (pref.map proj) (by rw [List.length_map]; exact hrem) f =
+      fun j : Fin k => proj (pref[j.val]'(by omega)) :=
+  funext fun j => by
+    simp only [prefixThen, List.length_map, show j.val < pref.length by omega, ↓reduceDIte,
+      List.getElem_map]
+
+private theorem prefixThen_nil {α : Type} (hrem : ([] : List α).length + k = k) (f : Fin k → α) :
+    prefixThen (k := k) [] hrem f = f :=
+  funext fun _ => by
+    simp only [prefixThen, List.length_nil, Nat.not_lt_zero, ↓reduceDIte, Nat.sub_zero]
+
 private def verifyPref (P : MultiRoundProtocol k Witness Statement Msg Chal Resp) (y : Statement)
     {rem : ℕ} (pref : List (Msg × Chal)) (hrem : pref.length + rem = k)
     (ms : TreeSpecialSound.AllMsgs (List.replicate rem (roundSpec Msg Chal)))
     (cs : TreeSpecialSound.AllChals (List.replicate rem (roundSpec Msg Chal))) (r : Resp) : Bool :=
   P.verify y
-    (prefixThen (pref.map Prod.fst) (by rw [List.length_map]; exact hrem) (allMsgsToFin ms))
-    (prefixThen (pref.map Prod.snd) (by rw [List.length_map]; exact hrem) (allChalsToFin cs)) r
+    (prefixThen (k := k) (pref.map Prod.fst) (by rw [List.length_map]; exact hrem)
+      (allMsgsToFin ms))
+    (prefixThen (k := k) (pref.map Prod.snd) (by rw [List.length_map]; exact hrem)
+      (allChalsToFin cs)) r
 
 private theorem verifyPref_append_singleton
     (P : MultiRoundProtocol k Witness Statement Msg Chal Resp) (y : Statement)
@@ -300,21 +375,9 @@ private theorem verifyPref_append_singleton
     verifyPref P y (pref ++ [(m, c)]) hrem' =
       fun ms cs r => verifyPref P y pref hrem (m, ms) (c, cs) r :=
   funext fun ms => funext fun cs => funext fun r => by
-    have hfst : (pref.map Prod.fst).length + (rem + 1) = k := by rw [List.length_map]; exact hrem
-    have hsnd : (pref.map Prod.snd).length + (rem + 1) = k := by rw [List.length_map]; exact hrem
-    have h1 : prefixThen ((pref ++ [(m, c)]).map Prod.fst)
-        (by rw [List.length_map]; exact hrem') (allMsgsToFin ms) =
-        prefixThen (pref.map Prod.fst) hfst (Fin.cases m (allMsgsToFin ms)) := by
-      rw [← prefixThen_append_singleton (pref.map Prod.fst) m hfst (allMsgsToFin ms)]
-      congr 1
-      simp only [List.map_append, List.map_singleton]
-    have h2 : prefixThen ((pref ++ [(m, c)]).map Prod.snd)
-        (by rw [List.length_map]; exact hrem') (allChalsToFin cs) =
-        prefixThen (pref.map Prod.snd) hsnd (Fin.cases c (allChalsToFin cs)) := by
-      rw [← prefixThen_append_singleton (pref.map Prod.snd) c hsnd (allChalsToFin cs)]
-      congr 1
-      simp only [List.map_append, List.map_singleton]
-    simp only [verifyPref, allMsgsToFin, allChalsToFin, h1, h2]
+    dsimp only [verifyPref, allMsgsToFin, allChalsToFin]
+    rw [prefixThen_map_append_singleton pref Prod.fst (m, c) hrem hrem' (allMsgsToFin ms),
+      prefixThen_map_append_singleton pref Prod.snd (m, c) hrem hrem' (allChalsToFin cs)]
 
 private theorem exists_transcriptTree_of_hasAcceptingSubtree
     {P : MultiRoundProtocol k Witness Statement Msg Chal Resp} {ks : Fin k → ℕ} {y : Statement} :
@@ -332,17 +395,8 @@ private theorem exists_transcriptTree_of_hasAcceptingSubtree
     have hdrop : (List.ofFn ks).drop pref.length = [] := by
       simp only [List.drop_eq_nil_iff, List.length_ofFn, hlen, le_rfl]
     refine ⟨[], hdrop.symm, TreeSpecialSound.TranscriptTree.leaf resp, ?_⟩
-    have h1 : prefixThen (k := k) (pref.map Prod.fst) (by rw [List.length_map]; exact hrem)
-        (allMsgsToFin (k := 0) (Chal := Chal) PUnit.unit) =
-        fun j : Fin k => (pref[j.val]'(by omega)).1 :=
-      funext fun j => by
-        simp only [prefixThen, List.length_map, hlen, j.isLt, ↓reduceDIte, List.getElem_map]
-    have h2 : prefixThen (k := k) (pref.map Prod.snd) (by rw [List.length_map]; exact hrem)
-        (allChalsToFin (k := 0) (Msg := Msg) PUnit.unit) =
-        fun j : Fin k => (pref[j.val]'(by omega)).2 :=
-      funext fun j => by
-        simp only [prefixThen, List.length_map, hlen, j.isLt, ↓reduceDIte, List.getElem_map]
-    simpa only [TreeSpecialSound.TranscriptTree.AllAccept, verifyPref, h1, h2] using hacc
+    simpa only [TreeSpecialSound.TranscriptTree.AllAccept, verifyPref,
+      prefixThen_map_zero pref Prod.fst hrem, prefixThen_map_zero pref Prod.snd hrem] using hacc
   | rem + 1, pref, hrem, hsub => by
     classical
     have hlt : pref.length < k := by omega
@@ -391,18 +445,9 @@ theorem roundByRoundSound_of_treeSpecialSoundness
     subst hks'
     have hpred : verifyPref P y [] (by simp only [List.length_nil, Nat.zero_add]) =
         fun ms cs r => P.verify y (allMsgsToFin ms) (allChalsToFin cs) r :=
-      funext fun ms => funext fun cs => funext fun r => by
-        have h1 : prefixThen (([] : List (Msg × Chal)).map Prod.fst)
-            (by simp only [List.map_nil, List.length_nil, Nat.zero_add]) (allMsgsToFin ms) =
-            allMsgsToFin ms := funext fun j => by
-          simp only [prefixThen, List.map_nil, List.length_nil, Nat.not_lt_zero, ↓reduceDIte,
-            Nat.sub_zero]
-        have h2 : prefixThen (([] : List (Msg × Chal)).map Prod.snd)
-            (by simp only [List.map_nil, List.length_nil, Nat.zero_add]) (allChalsToFin cs) =
-            allChalsToFin cs := funext fun j => by
-          simp only [prefixThen, List.map_nil, List.length_nil, Nat.not_lt_zero, ↓reduceDIte,
-            Nat.sub_zero]
-        simp only [verifyPref, h1, h2]
+      funext fun _ => funext fun _ => funext fun _ => by
+        dsimp only [verifyPref, List.map]
+        rw [prefixThen_nil (k := k), prefixThen_nil (k := k)]
     exact hy ⟨extract y t, htss y t (hpred ▸ ht)⟩
   step_escape_le y _ pref m hlt hdom := by
     classical
@@ -493,6 +538,67 @@ theorem fsQueryToBytes_injective (iv protocolId : List Byte)
     (List.map_injective_iff.mpr encChal.injective
       (frameBytesList_prefix_free (rest₁ := []) (rest₂ := [])
         (by simpa only [List.append_nil] using hchals)).1)
+
+/-- Labeled message sequence encoding a multi-round Fiat–Shamir query `(msgs, prevChals)` for
+absorption into `DuplexSponge`, with tag `[0]` for prover messages and `[1]` for prior challenges.
+-/
+@[expose] def fsQueryDuplexMsgs (encMsg : Msg ↪ List Byte) (encChal : Chal ↪ List Byte)
+    (q : FSQuery Statement Msg Chal) : List (List Byte × List Byte) :=
+  q.msgs.map (fun m => ([⟨0, by decide⟩], encMsg m)) ++
+    q.prevChals.map (fun c => ([⟨1, by decide⟩], encChal c))
+
+/-- Evaluate a multi-round Fiat–Shamir query through `DuplexSponge` (`init` → `absorbList` →
+`squeeze`) using `bytesToRateBlocks`. -/
+@[expose] def fsQueryDuplexSqueeze {r c : ℕ} {O : Type}
+    (P : BitString r × BitString c → BitString r × BitString c)
+    (out : BitString r × BitString c → O) (iv protocolId label : List Byte) (n : ℕ)
+    (encStmt : Statement ↪ List Byte) (encMsg : Msg ↪ List Byte) (encChal : Chal ↪ List Byte)
+    (q : FSQuery Statement Msg Chal) : SqueezeResult O (BitString r) (BitString c) :=
+  DuplexSponge.squeeze P (bytesToRateBlocks r) out
+    (DuplexSponge.absorbList P (bytesToRateBlocks r)
+      (DuplexSponge.init P (bytesToRateBlocks r) iv protocolId (encStmt q.stmt))
+      (fsQueryDuplexMsgs encMsg encChal q))
+    label n
+
+/-- **Duplex-sponge Fiat–Shamir query collision reduction**: equal `fsQueryDuplexSqueeze` outputs
+on two distinct multi-round `FSQuery`s (at rate `r ≥ 8`) trigger sponge bad event E1, E2, or E3
+among the evaluated permutation inputs. -/
+theorem badEvent_of_fsQuery_duplexSqueeze_eq {r c : ℕ} {O : Type} (hr : 8 ≤ r)
+    (P : BitString r × BitString c → BitString r × BitString c)
+    (out : BitString r × BitString c → O) (iv protocolId label : List Byte) (n : ℕ)
+    (encStmt : Statement ↪ List Byte) (encMsg : Msg ↪ List Byte) (encChal : Chal ↪ List Byte)
+    {q₁ q₂ : FSQuery Statement Msg Chal} (hne : q₁ ≠ q₂)
+    (h : (fsQueryDuplexSqueeze P out iv protocolId label (n + 1)
+          encStmt encMsg encChal q₁).outputs =
+        (fsQueryDuplexSqueeze P out iv protocolId label (n + 1)
+          encStmt encMsg encChal q₂).outputs) :
+    let b₁ := bytesToRateBlocks r
+      (encodeDuplexSession iv protocolId (encStmt q₁.stmt)
+        (fsQueryDuplexMsgs encMsg encChal q₁) label (n + 1))
+    let b₂ := bytesToRateBlocks r
+      (encodeDuplexSession iv protocolId (encStmt q₂.stmt)
+        (fsQueryDuplexMsgs encMsg encChal q₂) label (n + 1))
+    Sponge.ImageCollision P out (fun x => Sponge.IsInput P b₁ x ∨ Sponge.IsInput P b₂ x) ∨
+      Sponge.ZeroCapacity P (fun x => Sponge.IsInput P b₁ x ∨ Sponge.IsInput P b₂ x) ∨
+      Sponge.ImageCollision P Prod.snd
+        (fun x => Sponge.IsInput P b₁ x ∨ Sponge.IsInput P b₂ x) := by
+  refine DuplexSponge.badEvent_of_squeeze_eq P (bytesToRateBlocks r)
+    (bytesToRateBlocks_append r) (bytesToRateBlocks_injective hr) out n ?_ h
+  intro heq
+  simp only [Prod.mk.injEq] at heq
+  obtain ⟨_, _, hstmt, hmsgs, _⟩ := heq
+  have hfilt0 := congrArg (List.filter fun p : List Byte × List Byte => p.1 == [⟨0, by decide⟩])
+    hmsgs
+  have hfilt1 := congrArg (List.filter fun p : List Byte × List Byte => p.1 == [⟨1, by decide⟩])
+    hmsgs
+  simp only [fsQueryDuplexMsgs, List.filter_append, List.filter_map, Function.comp_def,
+    beq_self_eq_true, List.filter_true, show ([⟨1, by decide⟩] == ([⟨0, by decide⟩] : List Byte)) =
+      false by decide,
+    show ([⟨0, by decide⟩] == ([⟨1, by decide⟩] : List Byte)) = false by decide,
+    List.filter_false, List.map_nil, List.append_nil, List.nil_append] at hfilt0 hfilt1
+  exact hne (FSQuery.ext (encStmt.injective hstmt)
+    (List.map_injective_iff.mpr (fun _ _ hp => encMsg.injective (Prod.mk.inj hp).2) hfilt0)
+    (List.map_injective_iff.mpr (fun _ _ hp => encChal.injective (Prod.mk.inj hp).2) hfilt1))
 
 /-- Recursively derive the first `m ≤ k` Fiat–Shamir challenges for `(x, msgs)`. -/
 @[expose] def fsChallengesPrefix (x : Statement) (msgs : Fin k → Msg) :
@@ -712,9 +818,13 @@ structure WellFormedFSQuery (k : ℕ) (tr : List (FSQuery Statement Msg Chal × 
   /-- Strictly earlier Fiat–Shamir queries in the chain are already recorded in `tr`. -/
   valid_prefix : ValidFSChain tr q.stmt q.msgs.dropLast q.prevChals
 
+/-- Coupled state tracking the lazy Fiat–Shamir random-oracle trace `fs` alongside the
+state-restoration unlocked prefix list `unlocked`. -/
 @[ext]
-private structure FSSRState (Statement Msg Chal : Type) where
+structure FSSRState (Statement Msg Chal : Type) where
+  /-- Recorded Fiat–Shamir random-oracle query-answer pairs. -/
   fs : List (FSQuery Statement Msg Chal × Chal)
+  /-- State-restoration transcript prefixes unlocked by prior queries. -/
   unlocked : List (Statement × List (Msg × Chal))
 
 private def FSCoupledInv (k : ℕ) (s : FSSRState Statement Msg Chal) : Prop :=
@@ -730,16 +840,11 @@ private def fsOutOfOrderTargets (k : ℕ) (tr : List (FSQuery Statement Msg Chal
 private theorem fsOutOfOrderTargets_eq_nil_of_le_one {k : ℕ} (hk : k ≤ 1)
     (tr : List (FSQuery Statement Msg Chal × Chal)) (q : FSQuery Statement Msg Chal) :
     fsOutOfOrderTargets k tr q = [] := by
-  induction tr with
-  | nil => rfl
-  | cons e rest ih =>
-    rcases e with ⟨q', _⟩
-    rw [fsOutOfOrderTargets, List.filterMap_cons]
-    dsimp only
-    split_ifs with h
-    · rw [List.getElem?_eq_none (by omega : q'.prevChals.length ≤ q.msgs.length - 1)]
-      exact ih
-    · exact ih
+  refine List.filterMap_eq_nil_iff.mpr fun ⟨q', _⟩ _ => ?_
+  dsimp only
+  split_ifs with h
+  · exact List.getElem?_eq_none (by omega)
+  · rfl
 
 private theorem fsCoupledInv_empty :
     FSCoupledInv k (FSSRState.mk ([] : List (FSQuery Statement Msg Chal × Chal)) []) :=
@@ -775,12 +880,8 @@ private theorem validFSChain_prefix_in_old {tr : List (FSQuery Statement Msg Cha
       have hq_len : q.msgs.length = i + 1 := by
         simpa only [List.length_take, Nat.min_eq_left (Nat.le_of_lt hi)] using
           (congrArg (fun p => p.msgs.length) hq_eq).symm
-      have hcond : (ms.take (i + 2)).length ≤ k ∧
-          (cs.take (i + 1)).length + 1 = (ms.take (i + 2)).length := by
-        simp only [List.length_take]
-        omega
       dsimp only
-      rw [ite_eq_left hcond, hq_len, Nat.add_sub_cancel,
+      rw [ite_eq_left (by simp only [List.length_take]; omega), hq_len, Nat.add_sub_cancel,
         List.getElem?_eq_getElem (by simp only [List.length_take]; omega), List.getElem_take, hc_eq]
   · exact hold
 
@@ -789,11 +890,9 @@ private theorem fsCoupledInv_step {s : FSSRState Statement Msg Chal} (hinv : FSC
     FSCoupledInv k ⟨(q, c) :: s.fs, fsNextUnlocked k s q c⟩ := by
   classical
   intro x ms cs hms_le hchain
-  cases hms_eq : ms with
-  | nil => exact Or.inl rfl
-  | cons _ _ =>
-    rw [← hms_eq]
-    have hms_pos : 0 < ms.length := by rw [hms_eq]; exact Nat.zero_lt_succ _
+  by_cases hnil : ms = []
+  · exact Or.inl hnil
+  · have hms_pos : 0 < ms.length := List.length_pos_of_ne_nil hnil
     have hprev := validFSChain_prefix_in_old hnoHit hms_le hchain
     obtain ⟨hlen_mc, hmem⟩ := hchain
     rcases List.mem_cons.mp (hmem (ms.length - 1) (Nat.sub_lt hms_pos Nat.one_pos)) with
@@ -801,7 +900,6 @@ private theorem fsCoupledInv_step {s : FSSRState Statement Msg Chal} (hinv : FSC
     · obtain ⟨hq_eq, hc_eq⟩ := Prod.mk.inj heq
       rw [Nat.sub_add_cancel hms_pos, List.take_length] at hq_eq
       subst hq_eq
-      have hlen_c : cs.length = ms.length := hlen_mc.symm
       have hwf : WellFormedFSQuery k s.fs ⟨x, ms, cs.take (ms.length - 1)⟩ := by
         refine ⟨hms_pos, hms_le, by simp only [List.length_take]; omega,
           ⟨by simp only [List.length_dropLast, List.length_take]; omega, fun i hi => ?_⟩⟩
@@ -813,28 +911,19 @@ private theorem fsCoupledInv_step {s : FSSRState Statement Msg Chal} (hinv : FSC
       right
       simp only [fsNextUnlocked, hwf, ↓reduceDIte]
       have hzip : ms.dropLast.zip (cs.take (ms.length - 1)) ++
-          [(ms.getLast (List.ne_nil_of_length_pos hms_pos), c)] = ms.zip cs := by
-        have hlen_l : (ms.dropLast.zip (cs.take (ms.length - 1))).length = ms.length - 1 := by
-          simp only [List.length_zip, List.length_dropLast, List.length_take]
-          omega
-        refine List.ext_getElem (by simp only [List.length_append, hlen_l, List.length_singleton,
-          List.length_zip, hlen_c, min_self]; omega) fun i hi _ => ?_
-        simp only [List.length_append, hlen_l, List.length_singleton] at hi
-        by_cases hlt : i < ms.length - 1
-        · simp only [List.getElem_append_left (hlen_l ▸ hlt), List.getElem_zip,
-            List.getElem_dropLast, List.getElem_take]
-        · obtain rfl : i = ms.length - 1 := by omega
-          simp only [List.getElem_append_right hlen_l.le, hlen_l, Nat.sub_self,
-            List.getElem_singleton, List.getElem_zip, List.getLast_eq_getElem, hc_eq]
+          [(ms.getLast hnil, c)] = ms.zip cs := by
+        conv_rhs =>
+          rw [← List.dropLast_append_getLast hnil, ← List.take_length (l := cs), ← hlen_mc,
+            ← Nat.sub_add_cancel hms_pos, List.take_succ_eq_append_getElem (by omega), hc_eq]
+        rw [List.zip_append (by simp only [List.length_dropLast, List.length_take]; omega)]
+        rfl
       rw [hzip]
       exact List.mem_cons_self
     · have hvalid_old : ValidFSChain s.fs x ms cs := ⟨hlen_mc, fun i hi =>
         if hlt : i + 1 < ms.length then hprev i hlt else (show i = ms.length - 1 by omega) ▸ hold⟩
       refine (hinv x ms cs hms_le hvalid_old).imp_right fun hunl => ?_
       dsimp only [fsNextUnlocked]
-      split_ifs
-      · exact List.mem_cons_of_mem _ hunl
-      · exact hunl
+      split_ifs <;> first | exact List.mem_cons_of_mem _ hunl | exact hunl
 
 section ReductionAnalysis
 
@@ -890,19 +979,6 @@ theorem isQueryBounded_fsToSRProver (hA : A.IsQueryBounded Q) :
     (OracleComp.IsCostBounded.run_interpret (isQueryBounded_fsToSRHandler (k := k))
       (isQueryBounded_fsExec hA) [])
 
-private theorem mem_of_lookup_eq_some {α β : Type} [BEq α] [LawfulBEq α] {a : α} {b : β} :
-    ∀ {l : List (α × β)}, l.lookup a = some b → (a, b) ∈ l
-  | [], h => by cases h
-  | (k', v') :: tl, h => by
-    simp only [List.lookup_cons] at h
-    cases hbeq : (a == k')
-    · rw [hbeq] at h
-      exact List.mem_cons_of_mem _ (mem_of_lookup_eq_some h)
-    · rw [hbeq] at h
-      obtain rfl := beq_iff_eq.mp hbeq
-      obtain rfl := Option.some.inj h
-      exact List.mem_cons_self
-
 private noncomputable def fsSRStepWith (k : ℕ)
     (fsWellFormed : Statement → List (Msg × Chal) → Msg →
       List (Statement × List (Msg × Chal)) → PMF (Chal × List (Statement × List (Msg × Chal))))
@@ -921,12 +997,16 @@ private noncomputable def fsSRStepWith (k : ℕ)
     res.map fun (c, unlocked') =>
       (c, ⟨(q, c) :: s.fs, unlocked'⟩, badPre || decide (c ∈ fsOutOfOrderTargets k s.fs q))
 
-private noncomputable def fsMemHandler (k : ℕ) (q : FSQuery Statement Msg Chal) :
+/-- Flag-instrumented lazy random-oracle handler tracking `FSSRState` and raising `FlagBad` on
+out-of-order Fiat–Shamir chain guesses. -/
+noncomputable def fsMemHandler (k : ℕ) (q : FSQuery Statement Msg Chal) :
     StateT (FSSRState Statement Msg Chal × Bool) PMF Chal :=
   withBadFlag (fsSRStepWith k fun x pref msg unl =>
     (PMF.uniformOfFintype Chal).map fun c => (c, (x, pref ++ [(msg, c)]) :: unl)) q
 
-private noncomputable def fsCoupledHandler (k : ℕ) (q : FSQuery Statement Msg Chal) :
+/-- Flag-instrumented coupled handler answering well-formed Fiat–Shamir queries via `srHandler` and
+raising `FlagBad` identically to `fsMemHandler` on out-of-order chain guesses. -/
+noncomputable def fsCoupledHandler (k : ℕ) (q : FSQuery Statement Msg Chal) :
     StateT (FSSRState Statement Msg Chal × Bool) PMF Chal :=
   withBadFlag (fsSRStepWith k fun x pref msg unl =>
     srHandler k Statement Msg Chal ⟨x, pref, msg⟩ unl) q
@@ -943,7 +1023,9 @@ private theorem fsMemHandler_none_eq {s : FSSRState Statement Msg Chal}
   rw [hl]
   split_ifs <;> simp only [PMF.map_comp, Function.comp_def, Prod.map, id_eq]
 
-private theorem run_interpret_fsMemHandler_map_fs {γ : Type}
+/-- Projecting `fsMemHandler` onto its `fs` trace recovers the lazy random oracle
+`ROMSignature.oracle Chal`. -/
+theorem run_interpret_fsMemHandler_map_fs {γ : Type}
     (prog : OracleComp (FSSpec Statement Msg Chal) γ)
     (s : FSSRState Statement Msg Chal) (flag : Bool) :
     ((OracleComp.interpret (fsMemHandler k) prog).run (s, flag)).map
@@ -961,7 +1043,9 @@ private theorem run_interpret_fsMemHandler_map_fs {γ : Type}
     simp only [PMF.map_comp, Function.comp_def, pmf_norm]
     rfl
 
-private theorem runWith_srHandler_fsToSRHandler {γ : Type}
+/-- Running the reduction handler `fsToSRHandler` against `srHandler` coincides with the unflagged
+marginal of `fsCoupledHandler`. -/
+theorem runWith_srHandler_fsToSRHandler {γ : Type}
     (prog : OracleComp (FSSpec Statement Msg Chal) γ)
     (s : FSSRState Statement Msg Chal) (flag : Bool) :
     (ProbOracleComp.runWith (srHandler k Statement Msg Chal)
@@ -971,132 +1055,106 @@ private theorem runWith_srHandler_fsToSRHandler {γ : Type}
         (Prod.map id Prod.fst) := by
   classical
   unfold fsCoupledHandler
-  rw [OracleComp.run_interpret_withBadFlag_map_fst _ _ (fun _ _ => rfl)]
-  induction prog using OracleComp.induction generalizing s with
-  | pure a =>
-    simp only [ProbOracleComp.runWith, OracleComp.run_interpret_pure,
-      OracleComp.runWith_pure, pmf_norm]
-  | query_bind q cont ih =>
-    simp only [PFunctor.FreeM.bind_eq_bind, OracleComp.run_interpret_bind,
-      OracleComp.run_interpret_query, Probability.PMF.monad_bind_eq_bind]
-    rw [ProbOracleComp.runWith_bind, PMF.map_bind]
-    have hstep :
-        (ProbOracleComp.runWith (srHandler k Statement Msg Chal)
-          ((fsToSRHandler k q).run s.fs) s.unlocked).map
-          (fun ((c, tr'), unl') => (c, FSSRState.mk tr' unl')) =
-        (fsSRStepWith k (fun x pref msg unl =>
-          srHandler k Statement Msg Chal ⟨x, pref, msg⟩ unl) q s).map (Prod.map id Prod.fst) := by
-      dsimp only [fsToSRHandler, fsSRStepWith, StateT.run]
-      cases h : s.fs.lookup q with
-      | some c =>
-        simp only [ProbOracleComp.runWith, OracleComp.runWith_pure, pmf_norm, PMF.pure_map,
-          Prod.map, id_eq]
-      | none =>
-        split_ifs
-        · rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
-          simp only [ProbOracleComp.runWith_pure, pmf_norm, PMF.map_bind, PMF.pure_map,
-            PMF.map_comp, Function.comp_def, Prod.map, id_eq]
-          rfl
-        · rw [ProbOracleComp.runWith_eq_run_interpret, OracleComp.run_interpret_bind,
-            ProbOracleComp.run_interpret_sample, ProbComp.eval_uniform]
-          simp only [pmf_norm, ← ProbOracleComp.runWith_eq_run_interpret,
-            ProbOracleComp.runWith_pure, PMF.map_bind, PMF.pure_map,
-            PMF.map_comp, Function.comp_def, Prod.map]
-          rfl
-    rw [← hstep, PMF.bind_map]
-    exact congrArg (PMF.bind _) (funext fun ((c, tr'), unl') => ih c ⟨tr', unl'⟩)
+  rw [OracleComp.run_interpret_withBadFlag_map_fst _ _ (fun _ _ => rfl),
+    ProbOracleComp.runWith_eq_run_interpret, OracleComp.run_interpret_run_interpret,
+    _root_.PMF.monad_map_eq_map, PMF.map_comp]
+  refine OracleComp.run_interpret_map_state _ _ (fun (tr, unl) => FSSRState.mk tr unl)
+    (fun q ⟨tr, unl⟩ => ?_) prog (s.fs, s.unlocked)
+  simp only [Function.comp_def, _root_.PMF.monad_map_eq_map, PMF.map_comp,
+    ← ProbOracleComp.runWith_eq_run_interpret]
+  dsimp only [fsToSRHandler, fsSRStepWith, StateT.run]
+  cases tr.lookup q with
+  | some c => simp only [ProbOracleComp.runWith_pure, pmf_norm, Prod.map, id_eq]
+  | none =>
+    split_ifs
+    · rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
+      simp only [ProbOracleComp.runWith_pure, pmf_norm, PMF.map_bind, Prod.map, id_eq]
+      rfl
+    · rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, ProbComp.eval_uniform]
+      simp only [ProbOracleComp.runWith_pure, pmf_norm, PMF.map_bind, Prod.map]
+      rfl
 
-private theorem identicalUntilBad_fsHandlers :
+/-- `fsMemHandler` and `fsCoupledHandler` are `OracleComp.IdenticalUntilBad` with respect to
+`FlagBad`. -/
+theorem identicalUntilBad_fsHandlers :
     OracleComp.IdenticalUntilBad
       (fsMemHandler (Statement := Statement) (Msg := Msg) (Chal := Chal) k)
       (fsCoupledHandler k) FlagBad := by
   classical
   refine OracleComp.identicalUntilBad_withBadFlag _ _ fun q s a s' => ?_
   dsimp only [fsSRStepWith]
-  cases h : s.fs.lookup q with
+  cases s.fs.lookup q with
   | some _ => rfl
   | none =>
     split_ifs with hwf
     · by_cases hinv : FSCoupledInv k s
-      · have hpref_len : (q.msgs.dropLast.zip q.prevChals).length < k := by
-          simp only [List.length_zip, List.length_dropLast]
-          have := hwf.msgs_le
-          have := hwf.prev_len
-          omega
+      · have hpref_len : (q.msgs.dropLast.zip q.prevChals).length < k :=
+          List.length_zip.trans_lt ((Nat.min_le_right _ _).trans_lt
+            (Nat.lt_of_lt_of_le (Nat.lt_of_succ_le hwf.prev_len.le) hwf.msgs_le))
         have hpref_unl : q.msgs.dropLast.zip q.prevChals = [] ∨
             (q.stmt, q.msgs.dropLast.zip q.prevChals) ∈ s.unlocked :=
           (hinv q.stmt q.msgs.dropLast q.prevChals
-            (by rw [List.length_dropLast]; have := hwf.msgs_le; omega) hwf.valid_prefix).imp_left
-            fun hnil => by simp only [hnil, List.zip_nil_left]
+            (List.length_dropLast.trans_le
+              (Nat.sub_le_of_le_add (hwf.msgs_le.trans (Nat.le_succ _))))
+            hwf.valid_prefix).imp_left fun hnil => by simp only [hnil, List.zip_nil_left]
         simp only [srHandler, hpref_len, hpref_unl, and_self, ↓reduceIte]
-      · have hzero : ∀ (res : PMF (Chal × List (Statement × List (Msg × Chal)))),
-            (res.map fun (c, unl') =>
-              (c, (FSSRState.mk ((q, c) :: s.fs) unl',
-                true || decide (c ∈ fsOutOfOrderTargets k s.fs q)))) (a, (s', false)) = 0 := by
-          intro res
-          rw [PMF.apply_eq_zero_iff]
-          intro hmem
-          obtain ⟨_, _, hEq⟩ := (PMF.mem_support_map_iff _ _ _).mp hmem
-          exact Bool.false_ne_true.symm (congrArg (fun (_, (_, fl)) => fl) hEq)
-        simp only [hinv, decide_false, Bool.not_false, hzero]
+      · simp only [hinv, decide_false, Bool.not_false, Bool.true_or, PMF.map_apply, Prod.mk.injEq,
+          Bool.false_eq_true, and_false, ↓reduceIte, tsum_zero]
     · rfl
 
 private theorem fsMemHandler_support_step {q : FSQuery Statement Msg Chal}
     {s s' : FSSRState Statement Msg Chal} {fl fl' : Bool} {c : Chal}
     (hmem : (c, (s', fl')) ∈ (fsMemHandler k q (s, fl)).support) :
     (q, c) ∈ s'.fs ∧ (∀ e ∈ s.fs, e ∈ s'.fs) ∧ s'.fs.length ≤ s.fs.length + 1 ∧
-      (fl = false → fl' = false → FSCoupledInv k s → FSCoupledInv k s') := by
+      (fl' = false → FSCoupledInv k s') := by
   classical
   cases hl : s.fs.lookup q with
   | some _ =>
     simp only [fsMemHandler, withBadFlag, fsSRStepWith, hl] at hmem
     supp_cases hmem
-    exact ⟨mem_of_lookup_eq_some hl, fun _ he => he, Nat.le_succ _, fun _ _ h => h⟩
+    obtain ⟨_, _, hcons, _⟩ := List.lookup_eq_some_iff.mp hl
+    exact ⟨hcons ▸ List.mem_append_right _ List.mem_cons_self, fun _ he => he, Nat.le_succ _,
+      fun hfl => by
+        simp only [Bool.or_eq_false_iff, Bool.not_eq_false', decide_eq_true_eq] at hfl
+        exact hfl.2⟩
   | none =>
     rw [fsMemHandler_none_eq hl fl] at hmem
     obtain ⟨c', _, hEq⟩ := (PMF.mem_support_map_iff _ _ _).mp hmem
-    obtain ⟨rfl, hst⟩ := Prod.mk.inj hEq
-    obtain ⟨hs', hfl'⟩ := Prod.mk.inj hst
-    refine ⟨hs' ▸ List.mem_cons_self, fun _ he => hs' ▸ List.mem_cons_of_mem _ he,
-      by rw [← hs', List.length_cons], fun h0 h1 hinv => ?_⟩
-    subst h0
-    simp only [hinv, decide_true, Bool.not_true, Bool.false_or, h1,
-      decide_eq_false_iff_not] at hfl'
-    exact hs' ▸ fsCoupledInv_step hinv hfl'
+    obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj hEq
+    refine ⟨List.mem_cons_self, fun _ he => List.mem_cons_of_mem _ he,
+      by simp only [List.length_cons, le_rfl], fun hfl => ?_⟩
+    simp only [Bool.or_eq_false_iff, Bool.not_eq_false', decide_eq_true_eq,
+      decide_eq_false_iff_not] at hfl
+    exact fsCoupledInv_step hfl.2.1 hfl.2.2
 
 private theorem toOuterMeasure_fsMemHandler_bad_le {γ : Type}
     {prog : OracleComp (FSSpec Statement Msg Chal) γ} {n : ℕ} (hn : prog.IsQueryBounded n) :
     ((OracleComp.interpret (fsMemHandler k) prog).run (FSSRState.mk [] [], false)).toOuterMeasure
         {x | FlagBad x.2} ≤
       (if k ≤ 1 then 0
-        else ((n * n : ℕ) : ENNReal) * ((1 : ENNReal) / Fintype.card Chal)) := by
+        else ((n.choose 2 : ℕ) : ENNReal) * ((1 : ENNReal) / Fintype.card Chal)) := by
   classical
   let Bad (p : FSSRState Statement Msg Chal × Bool) : Prop := p.2 = true ∨ ¬ FSCoupledInv k p.1
   let u : ENNReal := if k ≤ 1 then 0 else (1 : ENNReal) / Fintype.card Chal
-  have hbound := OracleComp.toOuterMeasure_bad_le (handler := fsMemHandler k) (bad := Bad)
-    (fun _ => 1) (fun (st, _) => (st.fs.length : ENNReal) * u) u
-    (fun q ⟨s, fl⟩ hnot => by
-      obtain ⟨rfl, hinv⟩ : fl = false ∧ FSCoupledInv k s :=
-        ⟨Bool.eq_false_iff.mpr fun ht => hnot (Or.inl ht), not_not.mp fun hn' => hnot (Or.inr hn')⟩
-      simp only [Nat.cast_one, one_mul]
+  have hb := OracleComp.toOuterMeasure_bad_choose_two_le (handler := fsMemHandler k) (bad := Bad)
+    (fun p => p.1.fs.length) u (fun q ⟨s, fl⟩ hnot => by
+      obtain ⟨rfl, hinv⟩ : fl = false ∧ FSCoupledInv k s := by
+        simpa only [Bad, not_or, Bool.not_eq_true, not_not] using hnot
       cases hl : s.fs.lookup q with
-      | some c =>
-        simp only [fsMemHandler, withBadFlag, fsSRStepWith, hl, hinv, decide_true, Bool.not_true,
-          Bool.false_or, PMF.pure_map, Prod.map, id_eq, PMF.toOuterMeasure_pure_apply,
-          Set.mem_ofPred_eq, Bad, Bool.false_eq_true, false_or, not_true_eq_false, ↓reduceIte,
-          zero_le]
+      | some _ =>
+        simp only [fsMemHandler, withBadFlag_false, fsSRStepWith, hl, hinv, decide_true,
+          Bool.not_true, PMF.toOuterMeasure_pure_apply, Set.mem_ofPred_eq, Bad, Bool.false_eq_true,
+          false_or, not_true_eq_false, ↓reduceIte, zero_le]
       | none =>
         rw [fsMemHandler_none_eq hl false, PMF.toOuterMeasure_map_apply]
-        have hsub : (fun c => (c, (FSSRState.mk ((q, c) :: s.fs) (fsNextUnlocked k s q c),
-            false || (!(decide (FSCoupledInv k s)) ||
-              decide (c ∈ fsOutOfOrderTargets k s.fs q))))) ⁻¹'
-              {x | Bad x.2} ⊆ {c | c ∈ fsOutOfOrderTargets k s.fs q} := fun c hc => by
-          by_contra hno
-          rcases hc with ht | hni
-          · simp only [hinv, decide_true, Bool.not_true, Bool.false_or] at ht
-            exact hno (decide_eq_true_eq.mp ht)
-          · exact hni (fsCoupledInv_step hinv hno)
-        refine ((PMF.uniformOfFintype Chal).toOuterMeasure.mono hsub).trans ?_
+        refine ((PMF.uniformOfFintype Chal).toOuterMeasure.mono
+          (s₂ := {c | c ∈ fsOutOfOrderTargets k s.fs q}) fun c hc => by
+            change c ∈ fsOutOfOrderTargets k s.fs q
+            by_contra hno
+            exact hc.elim
+              (fun ht => hno (by simpa only [hinv, decide_true, Bool.not_true, Bool.false_or,
+                decide_eq_true_eq] using ht))
+              (· (fsCoupledInv_step hinv hno))).trans ?_
         by_cases hk : k ≤ 1
         · simp only [fsOutOfOrderTargets_eq_nil_of_le_one hk, List.not_mem_nil, Set.ofPred_false,
             MeasureTheory.OuterMeasure.empty, zero_le]
@@ -1104,20 +1162,11 @@ private theorem toOuterMeasure_fsMemHandler_bad_le {γ : Type}
           exact (Probability.PMF.toOuterMeasure_uniformOfFintype_mem_list_le _).trans
             (mul_le_mul_of_nonneg_right
               (Nat.cast_le.mpr (List.length_filterMap_le _ s.fs)) zero_le))
-    (fun _ ⟨s, _⟩ _ ⟨_, ⟨s', _⟩⟩ hmem _ => by
-      obtain ⟨_, _, hlen, _⟩ := fsMemHandler_support_step hmem
-      calc (s'.fs.length : ENNReal) * u ≤ ((s.fs.length + 1 : ℕ) : ENNReal) * u :=
-            mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hlen) zero_le
-        _ = (s.fs.length : ENNReal) * u + u := by
-            simp only [Nat.cast_add, Nat.cast_one, add_mul, one_mul])
-    hn hn (s := (FSSRState.mk [] [], false))
-    (by simp only [Bad, not_or, not_not]; exact ⟨Bool.false_ne_true, fsCoupledInv_empty⟩)
-  refine (((OracleComp.interpret (fsMemHandler k) prog).run
-      (FSSRState.mk [] [], false)).toOuterMeasure.mono fun _ hx => Or.inl hx).trans
-    (hbound.trans ?_)
+    (fun _ _ _ _ hm _ => (fsMemHandler_support_step hm).2.2.1) hn (s := (FSSRState.mk [] [], false))
+    (not_or.mpr ⟨Bool.false_ne_true, not_not.mpr fsCoupledInv_empty⟩)
+  refine (MeasureTheory.OuterMeasure.mono _ fun _ => Or.inl).trans (hb.trans ?_)
   by_cases hk : k ≤ 1 <;>
-    simp only [u, hk, ↓reduceIte, List.length_nil, Nat.cast_zero, zero_mul, zero_add,
-      mul_zero, Nat.cast_mul, mul_assoc, le_rfl]
+    simp only [u, hk, ↓reduceIte, List.length_nil, mul_zero, zero_add, le_rfl]
 
 private theorem validFSChain_of_mem_support_fsChallengesPrefix
     {x : Statement} {msgs : Fin k → Msg} :
@@ -1174,162 +1223,108 @@ private theorem unlocked_of_good_fsMemRun
     SRTranscriptUnlocked s'.unlocked x tr := by
   have hinv_final : FSCoupledInv k s' :=
     OracleComp.run_interpret_invariant (fsMemHandler k) (fun p => p.2 = false → FSCoupledInv k p.1)
-      (fun q ⟨s, fl⟩ hpre _ ⟨_, _⟩ hstep hfl'' => by
-        subst hfl''
-        have hfl0 : fl = false := Bool.eq_false_iff.mpr fun ht =>
-          Bool.false_ne_true ((OracleComp.isFlagMonotone_withBadFlag _).absorb q (s, true) rfl
-            _ (ht ▸ hstep))
-        obtain ⟨_, _, _, hpres⟩ := fsMemHandler_support_step hstep
-        exact hpres hfl0 rfl (hpre hfl0))
+      (fun _ _ _ _ _ hstep hfl => (fsMemHandler_support_step hstep).2.2.2 hfl)
       (fsExec A) (⟨[], []⟩, false) (fun _ => fsCoupledInv_empty) (x, tr) (s', false) hmem rfl
   supp_cases hmem [fsExec, fsChallengesProg, OracleComp.run_interpret_bind,
-    OracleComp.run_interpret_pure] with ⟨⟨⟨x₀, prf⟩, ⟨s₁, fl₁⟩⟩, _, ⟨chFn, ⟨s₂, fl₂⟩⟩, hcs, heq⟩
-  dsimp only at hcs heq
-  obtain ⟨⟨rfl, rfl⟩, hst⟩ := heq
-  obtain ⟨rfl, rfl⟩ := hst
-  obtain ⟨⟨cs, ⟨s₃, fl₃⟩⟩, hcsList, heq_cs⟩ := hcs
-  obtain ⟨rfl, hst2⟩ := Prod.mk.inj heq_cs
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj hst2
+    OracleComp.run_interpret_pure] with
+    ⟨⟨⟨_, prf⟩, ⟨s₁, fl₁⟩⟩, _, ⟨_, ⟨_, _⟩⟩, ⟨⟨cs, ⟨_, _⟩⟩, hcsList, heq_cs⟩, heq⟩
+  simp only [Prod.mk.injEq] at heq heq_cs
+  obtain ⟨⟨rfl, rfl⟩, rfl, rfl⟩ := heq
+  obtain ⟨rfl, rfl, rfl⟩ := heq_cs
   obtain ⟨hval, _⟩ :=
     validFSChain_of_mem_support_fsChallengesPrefix k le_rfl s₁ s' fl₁ false cs hcsList
   rw [List.take_of_length_le (by simp only [List.length_ofFn, le_rfl])] at hval
-  have hlen_cs : cs.length = k := by
-    obtain ⟨hl, _⟩ := hval
-    simpa only [List.length_ofFn] using hl.symm
+  have hlen_cs : cs.length = k := by simpa only [List.length_ofFn] using hval.1.symm
   have hzip : (List.ofFn prf.msgs).zip cs =
-      (MultiRoundTranscript.mk prf.msgs
-        (fun j : Fin k => cs.getD j.val (Classical.choice ‹Nonempty Chal›))
-        prf.resp).roundPairs :=
-    List.ext_getElem
-      (by simp only [MultiRoundTranscript.roundPairs, List.length_zip, List.length_ofFn, hlen_cs,
-        min_self])
+      List.ofFn fun j : Fin k => (prf.msgs j, cs.getD j.val (Classical.choice ‹Nonempty Chal›)) :=
+    List.ext_getElem (by simp only [List.length_zip, List.length_ofFn, hlen_cs, min_self])
       fun i hi _ => by
-        simp only [List.length_zip, List.length_ofFn, hlen_cs, min_self] at hi
-        simp only [MultiRoundTranscript.roundPairs, List.getElem_zip, List.getElem_ofFn,
-          List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (hlen_cs.symm ▸ hi),
-          Option.getD_some]
+        have hik : i < cs.length := (List.length_zip.symm ▸ hi).trans_le (Nat.min_le_right _ _)
+        simp only [List.getElem_zip, List.getElem_ofFn, List.getD_eq_getElem?_getD,
+          List.getElem?_eq_getElem hik, Option.getD_some]
   exact (hinv_final x (List.ofFn prf.msgs) cs (by simp only [List.length_ofFn, le_rfl]) hval).imp
-    (fun hnil => by rw [← hzip, hnil, List.zip_nil_left]) (fun hu => by rwa [← hzip])
+    (fun hnil => by rw [MultiRoundTranscript.roundPairs, ← hzip, hnil, List.zip_nil_left])
+    (fun hu => by rwa [MultiRoundTranscript.roundPairs, ← hzip])
 
-open Classical in
-private theorem coupled_srWin_le {ε_sr : ℕ → ℝ≥0}
-    (hsr : StateRestorationSound P lang ε_sr) (hA : A.IsQueryBounded Q) :
-    (((OracleComp.interpret (fsCoupledHandler k) (fsExec A)).run (FSSRState.mk [] [], false)).map
-      fun ((x, tr), (s', _)) =>
-        decide (x ∉ lang ∧ SRTranscriptUnlocked s'.unlocked x tr ∧
-          P.verify x tr.msgs tr.chals tr.resp = true)) true ≤ (ε_sr (Q + k) : ENNReal) := by
-  have hmap_eq : (ProbOracleComp.runWith (srHandler k Statement Msg Chal) (fsToSRProver k A) []).map
-      (fun ((x, tr), unl) => decide (x ∉ lang ∧ SRTranscriptUnlocked unl x tr ∧
-        P.verify x tr.msgs tr.chals tr.resp = true)) =
-      ((OracleComp.interpret (fsCoupledHandler k) (fsExec A)).run (FSSRState.mk [] [], false)).map
-        (fun ((x, tr), (s', _)) => decide (x ∉ lang ∧ SRTranscriptUnlocked s'.unlocked x tr ∧
-          P.verify x tr.msgs tr.chals tr.resp = true)) := by
-    rw [fsToSRProver, ProbOracleComp.runWith_map, PMF.map_comp]
-    simpa only [PMF.map_comp, Function.comp_def, Prod.map, id_eq] using
-      congrArg (PMF.map fun ((x, tr), (s' : FSSRState Statement Msg Chal)) =>
-        decide (x ∉ lang ∧ SRTranscriptUnlocked s'.unlocked x tr ∧
-          P.verify x tr.msgs tr.chals tr.resp = true))
-        (runWith_srHandler_fsToSRHandler (k := k) (fsExec A) ⟨[], []⟩ false)
-  rw [← hmap_eq, ← ProbOracleComp.coinLaw_bind_runWith_fixCoins, PMF.map_bind,
-    ← PMF.toOuterMeasure_apply_singleton]
-  refine Probability.PMF.toOuterMeasure_bind_le _ _ _ fun ω => ?_
-  rw [PMF.toOuterMeasure_apply_singleton]
-  have hcast := ENNReal.coe_le_coe.mpr (hsr (Q + k) (ProbOracleComp.fixCoins (fsToSRProver k A) ω)
-    (ProbOracleComp.isQueryBounded_fixCoins (isQueryBounded_fsToSRProver hA) ω))
-  rwa [Game.succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _), srSoundnessGame,
-    ← OracleComp.runWith_eq_run_interpret] at hcast
+private def srWinEvent (P : MultiRoundProtocol k Witness Statement Msg Chal Resp)
+    (lang : Set Statement) (x : Statement) (tr : MultiRoundTranscript k Msg Chal Resp)
+    (unlocked : List (Statement × List (Msg × Chal))) : Prop :=
+  x ∉ lang ∧ SRTranscriptUnlocked unlocked x tr ∧ P.verify x tr.msgs tr.chals tr.resp = true
 
-private theorem fsSoundnessGame_ennreal_le {ε_sr : ℕ → ℝ≥0}
-    (hsr : StateRestorationSound P lang ε_sr) (hA : A.IsQueryBounded Q) :
-    fsSoundnessGame P lang A true ≤
-      (ε_sr (Q + k) : ENNReal) +
+/-- **Explicit reduction advantage bound for `fsToSRProver`**: the winning probability of an
+adaptive `Q`-query Fiat–Shamir ROM prover `A` in `fsSoundnessGame` is at most the state-restoration
+winning probability of `fsToSRProver k A` in `srSoundnessGameProb` plus the out-of-order collision
+error `(Q + k).choose 2 / |Chal|` (or `0` when `k ≤ 1`). -/
+theorem fsSoundnessGame_le_fsToSRProver (hA : A.IsQueryBounded Q) :
+    Game.succProbability (fsSoundnessGame P lang A) ≤
+      Game.succProbability (srSoundnessGameProb P lang (fsToSRProver k A)) +
         (if k ≤ 1 then 0
-          else (((Q + k) * (Q + k) : ℕ) : ENNReal) * ((1 : ENNReal) / Fintype.card Chal)) := by
+          else (((Q + k).choose 2 : ℕ) : ℝ≥0) / (Fintype.card Chal : ℝ≥0)) := by
   classical
   let μMem := (OracleComp.interpret (fsMemHandler k) (fsExec A)).run (FSSRState.mk [] [], false)
   let μCoup :=
     (OracleComp.interpret (fsCoupledHandler k) (fsExec A)).run (FSSRState.mk [] [], false)
-  let winPred : (Statement × MultiRoundTranscript k Msg Chal Resp) ×
-      (FSSRState Statement Msg Chal × Bool) → Bool :=
-    fun ((x, tr), _) => decide (x ∉ lang ∧ P.verify x tr.msgs tr.chals tr.resp = true)
-  let winGood : (Statement × MultiRoundTranscript k Msg Chal Resp) ×
-      (FSSRState Statement Msg Chal × Bool) → Bool :=
-    fun z => decide (¬ FlagBad z.2 ∧ winPred z = true)
-  let srWin : (Statement × MultiRoundTranscript k Msg Chal Resp) ×
-      (FSSRState Statement Msg Chal × Bool) → Bool :=
-    fun ((x, tr), (s', _)) =>
-      decide (x ∉ lang ∧ SRTranscriptUnlocked s'.unlocked x tr ∧
-        P.verify x tr.msgs tr.chals tr.resp = true)
-  have hgame : fsSoundnessGame P lang A true = (μMem.map winPred) true := by
-    simpa only [fsSoundnessGame, μMem, winPred, PMF.map_comp, Function.comp_def] using
-      (congrArg (fun p => (p.map fun ((x, tr), _) =>
-          decide (x ∉ lang ∧ P.verify x tr.msgs tr.chals tr.resp = true)) true)
-        (run_interpret_fsMemHandler_map_fs (k := k) (fsExec A) ⟨[], []⟩ false)).symm
-  have hsplit : (μMem.map winPred) true ≤
-      (μMem.map winGood) true + μMem.toOuterMeasure {z | FlagBad z.2} := by
-    rw [← PMF.toOuterMeasure_apply_singleton, ← PMF.toOuterMeasure_apply_singleton,
-      PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_map_apply]
-    exact (μMem.toOuterMeasure.mono (s₂ := (winGood ⁻¹' {true}) ∪ {z | FlagBad z.2}) fun z hz =>
-      if hb : FlagBad z.2 then Or.inr hb else Or.inl (decide_eq_true ⟨hb, hz⟩)).trans
-      (MeasureTheory.measure_union_le (μ := μMem.toOuterMeasure) _ _)
-  have hgood_eq : (μMem.map winGood) true = (μCoup.map winGood) true := by
-    simp only [PMF.map_apply]
-    refine tsum_congr fun ⟨out, st⟩ => ?_
-    by_cases hwin : true = winGood (out, st)
-    · simp only [hwin, ↓reduceIte]
-      exact identicalUntilBad_fsHandlers.run_apply (fsExec A) (⟨[], []⟩, false) out st
-        (decide_eq_true_eq.mp hwin.symm).1
-    · simp only [hwin, ↓reduceIte]
-  have hcoupl_le : (μCoup.map winGood) true ≤ (ε_sr (Q + k) : ENNReal) := by
-    refine ((Probability.PMF.map_apply_le_toOuterMeasure μCoup winGood true
-        (s := {z | srWin z = true}) fun ⟨⟨x, tr⟩, ⟨s', fl'⟩⟩ hmem hwin => ?_).trans
-      (Probability.PMF.map_apply_eq_toOuterMeasure μCoup srWin true).symm.le).trans
-      (coupled_srWin_le hsr hA)
-    obtain ⟨hnotBad, hpred⟩ := decide_eq_true_eq.mp hwin
-    obtain rfl : fl' = false := Bool.eq_false_iff.mpr hnotBad
-    have hmem_mem : ((x, tr), (s', false)) ∈ μMem.support := by
-      rw [PMF.mem_support_iff] at hmem ⊢
-      rwa [identicalUntilBad_fsHandlers.run_apply (fsExec A) (⟨[], []⟩, false) (x, tr) (s', false)
-        hnotBad]
-    obtain ⟨hnl, hacc⟩ := decide_eq_true_eq.mp hpred
-    exact decide_eq_true ⟨hnl, unlocked_of_good_fsMemRun hmem_mem, hacc⟩
-  rw [hgame]
-  exact hsplit.trans (add_le_add (hgood_eq ▸ hcoupl_le)
+  let Out := (Statement × MultiRoundTranscript k Msg Chal Resp) ×
+    (FSSRState Statement Msg Chal × Bool)
+  let winSet : Set Out := {z | z.1.1 ∉ lang ∧
+    P.verify z.1.1 z.1.2.msgs z.1.2.chals z.1.2.resp = true}
+  let srSet : Set Out := {z | srWinEvent P lang z.1.1 z.1.2 z.2.1.unlocked}
+  have hgame : fsSoundnessGame P lang A true = μMem.toOuterMeasure winSet := by
+    rw [fsSoundnessGame, ← run_interpret_fsMemHandler_map_fs (k := k) (fsExec A) ⟨[], []⟩ false,
+      PMF.map_comp]
+    simpa only [Function.comp_def] using Probability.PMF.map_decide_apply_true μMem _
+  have hsr : srSoundnessGameProb P lang (fsToSRProver k A) true = μCoup.toOuterMeasure srSet := by
+    rw [srSoundnessGameProb, Probability.PMF.map_decide_apply_true]
+    simpa only [srSet, srWinEvent, fsToSRProver, ProbOracleComp.runWith_map,
+      PMF.toOuterMeasure_map_apply, Set.preimage_ofPred_eq, Prod.map, id_eq] using
+      congrArg (PMF.toOuterMeasure · {p | srWinEvent P lang p.1.1 p.1.2 p.2.unlocked})
+        (runWith_srHandler_fsToSRHandler (k := k) (fsExec A) ⟨[], []⟩ false)
+  have hhop : μMem.toOuterMeasure winSet ≤
+      μCoup.toOuterMeasure srSet + μMem.toOuterMeasure {z | FlagBad z.2} := by
+    refine (μMem.toOuterMeasure_mono (t := (srSet \ {z | FlagBad z.2}) ∪ {z | FlagBad z.2})
+      fun ⟨out, ⟨s', fl'⟩⟩ ⟨hw, hm⟩ => match fl' with
+        | false => Or.inl ⟨⟨hw.1, unlocked_of_good_fsMemRun hm, hw.2⟩, Bool.false_ne_true⟩
+        | true => Or.inr rfl).trans
+      ((MeasureTheory.measure_union_le _ _).trans (add_le_add ?_ le_rfl))
+    rw [PMF.toOuterMeasure_apply, PMF.toOuterMeasure_apply]
+    refine tsum_le_tsum fun ⟨out, st⟩ => ?_
+    by_cases h : (out, st) ∈ srSet \ {z | FlagBad z.2}
+    · rw [Set.indicator_of_mem h, Set.indicator_of_mem h.1,
+        identicalUntilBad_fsHandlers.run_apply (fsExec A) (⟨[], []⟩, false) out st h.2]
+    · rw [Set.indicator_of_notMem h]
+      exact zero_le
+  have henn := (hgame ▸ hhop).trans (add_le_add hsr.symm.le
     (toOuterMeasure_fsMemHandler_bad_le (isQueryBounded_fsExec hA)))
+  have : NeZero (Fintype.card Chal) := ⟨Fintype.card_ne_zero⟩
+  by_cases hk : k ≤ 1 <;> simp only [hk, ↓reduceIte, add_zero, mul_one_div] at henn ⊢ <;>
+    ennreal_to_nnreal [Game.succProbability] using henn
 
 /-- **Multi-Round Fiat–Shamir ROM Soundness from BCS State-Restoration Soundness**:
 any adaptive `Q`-query ROM prover breaks a state-restoration sound `k`-round protocol with
-probability at most `ε_sr (Q + k) + (Q + k)² / |Chal|`. -/
+probability at most `ε_sr (Q + k) + (Q + k).choose 2 / |Chal|`. -/
 theorem fsSoundnessGame_le_of_stateRestoration {ε_sr : ℕ → ℝ≥0}
     (hsr : StateRestorationSound P lang ε_sr) (hA : A.IsQueryBounded Q) :
     Game.succProbability (fsSoundnessGame P lang A) ≤
-      ε_sr (Q + k) + (((Q + k) * (Q + k) : ℕ) : ℝ≥0) / (Fintype.card Chal : ℝ≥0) := by
-  have hle : (if k ≤ 1 then (0 : ENNReal)
-        else (((Q + k) * (Q + k) : ℕ) : ENNReal) * ((1 : ENNReal) / Fintype.card Chal)) ≤
-      (((Q + k) * (Q + k) : ℕ) : ENNReal) * ((1 : ENNReal) / Fintype.card Chal) := by
-    by_cases hk : k ≤ 1
-    · simp only [hk, ↓reduceIte, zero_le]
-    · simp only [hk, ↓reduceIte, le_rfl]
-  have henn := (fsSoundnessGame_ennreal_le hsr hA).trans (add_le_add le_rfl hle)
-  rw [mul_one_div] at henn
-  have : NeZero (Fintype.card Chal) := ⟨Fintype.card_ne_zero⟩
-  ennreal_to_nnreal [Game.succProbability] using henn
+      ε_sr (Q + k) + (((Q + k).choose 2 : ℕ) : ℝ≥0) / (Fintype.card Chal : ℝ≥0) :=
+  (fsSoundnessGame_le_fsToSRProver hA).trans (add_le_add
+    (srSoundnessGameProb_le_of_stateRestoration hsr (isQueryBounded_fsToSRProver hA))
+    (by split_ifs <;> [exact zero_le; exact le_rfl]))
 
 /-- **Exact Single-Round (`k ≤ 1`) Fiat–Shamir ROM Soundness**: when `k ≤ 1`, out-of-order
 chain collisions vanish identically, yielding `≤ ε_sr (Q + k)`. -/
 theorem fsSoundnessGame_le_of_stateRestoration_of_le_one (hk : k ≤ 1) {ε_sr : ℕ → ℝ≥0}
     (hsr : StateRestorationSound P lang ε_sr) (hA : A.IsQueryBounded Q) :
     Game.succProbability (fsSoundnessGame P lang A) ≤ ε_sr (Q + k) := by
-  have henn := fsSoundnessGame_ennreal_le hsr hA
-  simp only [hk, ↓reduceIte, add_zero] at henn
-  ennreal_to_nnreal [Game.succProbability] using henn
+  have h := fsSoundnessGame_le_fsToSRProver (P := P) (lang := lang) hA
+  simp only [hk, ↓reduceIte, add_zero] at h
+  exact h.trans (srSoundnessGameProb_le_of_stateRestoration hsr (isQueryBounded_fsToSRProver hA))
 
 /-- **Multi-Round Fiat–Shamir ROM Soundness from Round-by-Round Soundness**. -/
 theorem fsSoundnessGame_le_of_roundByRound {State : Statement → List (Msg × Chal) → Prop}
     {ε_rbr : ℝ≥0} (hrbr : RoundByRoundSound P lang State ε_rbr) (hA : A.IsQueryBounded Q) :
     Game.succProbability (fsSoundnessGame P lang A) ≤
       ((Q + k : ℕ) : ℝ≥0) * ε_rbr +
-        (((Q + k) * (Q + k) : ℕ) : ℝ≥0) / (Fintype.card Chal : ℝ≥0) :=
+        (((Q + k).choose 2 : ℕ) : ℝ≥0) / (Fintype.card Chal : ℝ≥0) :=
   fsSoundnessGame_le_of_stateRestoration (stateRestorationSound_of_roundByRound hrbr) hA
 
 /-- **Multi-Round Fiat–Shamir ROM Soundness from Tree Special Soundness**. -/
@@ -1341,7 +1336,7 @@ theorem fsSoundnessGame_le_of_treeSpecialSoundness {W : Type} {R : W → Stateme
     (htss : P.TreeSpecialSoundness R ks extract) (hA : A.IsQueryBounded Q) :
     Game.succProbability (fsSoundnessGame P (language R) A) ≤
       ((Q + k : ℕ) : ℝ≥0) * ((maxArityPred ks : ℝ≥0) / (Fintype.card Chal : ℝ≥0)) +
-        (((Q + k) * (Q + k) : ℕ) : ℝ≥0) / (Fintype.card Chal : ℝ≥0) :=
+        (((Q + k).choose 2 : ℕ) : ℝ≥0) / (Fintype.card Chal : ℝ≥0) :=
   fsSoundnessGame_le_of_roundByRound (roundByRoundSound_of_treeSpecialSoundness htss) hA
 
 end ReductionAnalysis
@@ -1372,17 +1367,19 @@ section QROMHook
   | (.inl m, c) :: rest => (extractInlPairs rest).map ((m, c) :: ·)
   | (.inr _, _) :: _ => none
 
-private theorem extractInlPairs_append {Msg Resp Chal : Type}
-    (xs ys : List ((Msg ⊕ Resp) × Chal)) :
-    extractInlPairs (xs ++ ys) =
-      (extractInlPairs xs).bind fun a => (extractInlPairs ys).map (a ++ ·) := by
+private theorem extractInlPairs_append_singleton {Msg Resp Chal : Type}
+    (xs : List ((Msg ⊕ Resp) × Chal)) (m : Msg ⊕ Resp) (c : Chal) :
+    extractInlPairs (xs ++ [(m, c)]) =
+      match extractInlPairs xs, m with
+      | some a, .inl msg => some (a ++ [(msg, c)])
+      | _, _ => none := by
   induction xs with
-  | nil => simp only [List.nil_append, extractInlPairs, Option.bind_some, Option.map_id']
+  | nil => cases m <;> rfl
   | cons p rest ih =>
-    rcases p with ⟨m | r, c⟩
+    rcases p with ⟨m' | r, c'⟩
     · simp only [List.cons_append, extractInlPairs, ih]
-      cases extractInlPairs rest <;> cases extractInlPairs ys <;> rfl
-    · simp only [List.cons_append, extractInlPairs, Option.bind_none]
+      cases extractInlPairs rest <;> cases m <;> rfl
+    · rfl
 
 private theorem length_of_extractInlPairs_eq_some {Msg Resp Chal : Type} :
     ∀ {pref : List ((Msg ⊕ Resp) × Chal)} {out : List (Msg × Chal)},
@@ -1441,48 +1438,37 @@ private theorem toQrom_bad_card_le [Fintype Chal] [Nonempty Chal]
         ¬ toQromDoomed k lang State x (pref ++ [(m, c)])).card : ℝ) ≤
       (ε_rbr : ℝ) * (Fintype.card Chal : ℝ) := by
   obtain ⟨hx, hdom⟩ := hdom
-  have hempty : (∀ c : Chal, toQromDoomed k lang State x (pref ++ [(m, c)])) →
-      ((Finset.univ.filter fun c : Chal =>
-        ¬ toQromDoomed k lang State x (pref ++ [(m, c)])).card : ℝ) ≤
-      (ε_rbr : ℝ) * (Fintype.card Chal : ℝ) := fun hQ => by
-    rw [Finset.filter_eq_empty_iff.mpr fun c _ => not_not.mpr (hQ c), Finset.card_empty,
-      Nat.cast_zero]
-    positivity
-  by_cases hlt : pref.length < k
-  · simp only [Nat.le_of_lt hlt, ↓reduceIte] at hdom
-    cases hex : extractInlPairs pref with
-    | none =>
-      refine hempty fun c => ⟨hx, ?_⟩
-      simp only [List.length_append, List.length_singleton, show pref.length + 1 ≤ k by omega,
-        ↓reduceIte, extractInlPairs_append, hex, Option.bind_none]
-    | some base =>
-      rw [hex] at hdom
-      cases m with
-      | inr r =>
-        refine hempty fun c => ⟨hx, ?_⟩
-        simp only [List.length_append, List.length_singleton, show pref.length + 1 ≤ k by omega,
-          ↓reduceIte, extractInlPairs_append, hex, extractInlPairs, Option.bind_some,
-          Option.map_none]
-      | inl msg =>
-        have hreal := hrbr.step_escape_le x hx base msg
-          (by rw [length_of_extractInlPairs_eq_some hex]; exact hlt) hdom
-        rw [PMF.toOuterMeasure_uniformOfFintype_toReal] at hreal
-        have hfil : (Finset.univ.filter fun c : Chal =>
-              ¬ toQromDoomed k lang State x (pref ++ [(.inl msg, c)])) =
-            Finset.univ.filter fun c : Chal => c ∈ {c | State x (base ++ [(msg, c)])} := by
-          ext c
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and, Set.mem_ofPred_eq, toQromDoomed,
-            hx, not_false_eq_true, List.length_append, List.length_singleton,
-            show pref.length + 1 ≤ k by omega, ↓reduceIte, extractInlPairs_append, hex,
-            extractInlPairs, Option.map_some, Option.bind_some, not_not]
-        rw [hfil]
-        exact (div_le_iff₀ (Nat.cast_pos.mpr Fintype.card_pos)).mp hreal
-  · have heq : pref.length = k := by omega
-    refine hempty fun c => ⟨hx, ?_⟩
-    simp only [List.length_append, List.length_singleton, heq,
-      Nat.not_le.mpr (Nat.lt_succ_self k), ↓reduceIte,
-      show (pref ++ [(m, c)]).take k = pref by simpa only [heq] using List.take_left (l₁ := pref)]
-    simpa only [heq, le_rfl, ↓reduceIte] using hdom
+  by_cases hstep : ∃ (hlt : pref.length < k) (base : List (Msg × Chal)) (msg : Msg),
+      extractInlPairs pref = some base ∧ m = .inl msg
+  · rcases hstep with ⟨hlt, base, msg, hex, rfl⟩
+    simp only [Nat.le_of_lt hlt, ↓reduceIte, hex] at hdom
+    have hreal := hrbr.step_escape_le x hx base msg
+      (by rw [length_of_extractInlPairs_eq_some hex]; exact hlt) hdom
+    rw [PMF.toOuterMeasure_uniformOfFintype_toReal] at hreal
+    convert (div_le_iff₀ (Nat.cast_pos.mpr Fintype.card_pos)).mp hreal using 3
+    ext c
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Set.mem_ofPred_eq, toQromDoomed, hx,
+      not_false_eq_true, List.length_append, List.length_singleton,
+      show pref.length + 1 ≤ k by omega, ↓reduceIte, extractInlPairs_append_singleton, hex, not_not]
+  · suffices hstay : ∀ c : Chal, toQromDoomed k lang State x (pref ++ [(m, c)]) by
+      rw [Finset.filter_eq_empty_iff.mpr fun c _ => not_not.mpr (hstay c), Finset.card_empty,
+        Nat.cast_zero]
+      positivity
+    intro c
+    refine ⟨hx, ?_⟩
+    by_cases hlt : pref.length < k
+    · simp only [List.length_append, List.length_singleton, show pref.length + 1 ≤ k by omega,
+        ↓reduceIte, extractInlPairs_append_singleton]
+      cases hex : extractInlPairs pref <;> cases m
+      · trivial
+      · trivial
+      · exact False.elim (hstep ⟨hlt, _, _, hex, rfl⟩)
+      · trivial
+    · have heq : pref.length = k := by omega
+      simp only [List.length_append, List.length_singleton, heq,
+        Nat.not_le.mpr (Nat.lt_succ_self k), ↓reduceIte,
+        show (pref ++ [(m, c)]).take k = pref by simpa only [heq] using List.take_left (l₁ := pref)]
+      simpa only [heq, le_rfl, ↓reduceIte] using hdom
 
 open Classical in
 /-- **Multi-Round QROM Soundness Hook**: connects any `RoundByRoundSound` `MultiRoundProtocol`
@@ -1501,17 +1487,17 @@ theorem qrom_soundness_of_roundByRound {k : ℕ}
       fsDecode (fsEnc (stmt a, QROM.msgPrefix (msgs a) j, QROM.prevChals chals j)) =
         (stmt a, QROM.msgPrefix (msgs a) j, QROM.prevChals chals j))
     (A : QROM.QuantumOracleAlg ι_FS Chal W) (hinit : ‖A.init‖ ≤ 1) (q : ℕ) (hq : A.queries ≤ q) :
-    (𝔼 H : ι_FS → Chal, Quantum.measureProb (A.run Quantum.addStep H)
-        (Finset.univ.filter fun a => stmt a ∉ lang ∧
-          QROM.ipFSVerify P.toPublicCoinIP (H ∘ fsEnc) (stmt a) (msgs a) = true)) ≤
-      6 * ((q + (k + 1) : ℕ) : ℝ) ^ 2 * (ε_rbr : ℝ) +
-        2 * ((k + 1 : ℕ) : ℝ) / (Fintype.card Chal : ℝ) := by
+    Game.succProbability (QROM.uniformROGame Quantum.addStep A hinit fun H =>
+        Finset.univ.filter fun a => stmt a ∉ lang ∧
+          QROM.ipFSVerify P.toPublicCoinIP (H ∘ fsEnc) (stmt a) (msgs a) = true) ≤
+      6 * ((q + (k + 1) : ℕ) : ℝ≥0) ^ 2 * ε_rbr +
+        2 * ((k + 1 : ℕ) : ℝ≥0) / (Fintype.card Chal : ℝ≥0) := by
   have : Nonempty Chal := ⟨0⟩
   have hrbrQ : QROM.IPRoundByRoundSoundness P.toPublicCoinIP lang (toQromDoomed k lang State)
       (fun x pref m c => toQromDoomed k lang State x (pref ++ [(m, c)])) :=
     { init_doomed := fun x hx => ⟨hx, by
-        simp only [List.length_nil, Nat.zero_le, ↓reduceIte, extractInlPairs]
-        exact hrbr.init_doomed x hx⟩
+        simpa only [List.length_nil, Nat.zero_le, ↓reduceIte, extractInlPairs] using
+          hrbr.init_doomed x hx⟩
       step_doomed := fun _ _ _ _ _ _ hg => hg
       reject_of_doomed := fun x ms cs ⟨_, hdom⟩ => by
         dsimp only [MultiRoundProtocol.toPublicCoinIP]
@@ -1532,7 +1518,7 @@ theorem qrom_soundness_of_roundByRound {k : ℕ}
                   simp only [List.getElem_ofFn, Prod.mk.eta]
               exact hrbr.reject_of_doomed x _ _ resp (hp.symm ▸ hdom)
             · rfl }
-  exact QROM.fiat_shamir_rbr_qrom_soundness R_FS hrbrQ (NNReal.coe_nonneg ε_rbr)
+  exact QROM.fiat_shamir_rbr_qrom_soundness R_FS hrbrQ
     (toQrom_bad_card_le hrbr) stmt msgs fsDecode fsEnc hfs_inv A hinit q hq
 
 open Classical in
@@ -1551,15 +1537,14 @@ theorem ofSigmaProtocol_qrom_soundness {X Y T C Z W_wit ι_FS W : Type}
       fsDecode (fsEnc (stmt a, QROM.msgPrefix (msgs a) j, QROM.prevChals chals j)) =
         (stmt a, QROM.msgPrefix (msgs a) j, QROM.prevChals chals j))
     (A : QROM.QuantumOracleAlg ι_FS C W) (hinit : ‖A.init‖ ≤ 1) (q : ℕ) (hq : A.queries ≤ q) :
-    (𝔼 H : ι_FS → C, Quantum.measureProb (A.run Quantum.addStep H)
-        (Finset.univ.filter fun a => stmt a ∉ language R ∧
+    Game.succProbability (QROM.uniformROGame Quantum.addStep A hinit fun H =>
+        Finset.univ.filter fun a => stmt a ∉ language R ∧
           QROM.ipFSVerify (ofSigmaProtocol P).toPublicCoinIP (H ∘ fsEnc) (stmt a) (msgs a) =
-            true)) ≤
-      6 * ((q + 2 : ℕ) : ℝ) ^ 2 * ((1 : ℝ) / (Fintype.card C : ℝ)) +
-        2 * (2 : ℝ) / (Fintype.card C : ℝ) := by
+            true) ≤
+      6 * ((q + 2 : ℕ) : ℝ≥0) ^ 2 * ((1 : ℝ≥0) / (Fintype.card C : ℝ≥0)) +
+        2 * (2 : ℝ≥0) / (Fintype.card C : ℝ≥0) := by
   have : Nonempty C := ⟨0⟩
-  simpa only [NNReal.coe_div, NNReal.coe_one, NNReal.coe_natCast, Nat.reduceAdd,
-      Nat.cast_ofNat] using
+  simpa only [Nat.reduceAdd, Nat.cast_ofNat] using
     qrom_soundness_of_roundByRound R_FS (roundByRoundSound_ofSigmaProtocol hsound)
       stmt msgs fsDecode fsEnc hfs_inv A hinit q hq
 
@@ -1612,8 +1597,7 @@ open Classical in
     pure (decide (x ∉ lang ∧ acc = true))
   ((OracleComp.interpret (ROMSignature.oracle Chal) prog).run []).map Prod.fst
 
-/-- Prime fact for `ZMod 101` used in our concrete witnesses. -/
-instance factPrime101 : Fact (Nat.Prime 101) := ⟨by decide⟩
+private local instance factPrime101 : Fact (Nat.Prime 101) := ⟨by decide⟩
 
 /-- Canonical injection of nonzero field elements `(ZMod 101)ˣ` into `ZMod 101`. -/
 @[expose] def unit101Emb : (ZMod 101)ˣ ↪ ZMod 101 := ⟨Units.val, fun _ _ h => Units.ext h⟩
@@ -1655,14 +1639,11 @@ theorem isQueryBounded_weakFSAttackProver : weakFSAttackProver.IsQueryBounded 1 
 /-- **Checked Weak Fiat–Shamir Attack Witness (`weakFiatShamir_missingStatement_advantage_one`)**:
 omitting the public statement from the Fiat–Shamir hash lets the `1`-query prover
 `weakFSAttackProver` forge an accepting proof on a provably false statement outside
-`language subgroupRel` with **exact advantage `1`** and **exact probability `1`**. -/
+`language subgroupRel` with **exact success probability `1`**. -/
 theorem weakFiatShamir_missingStatement_advantage_one :
-    Game.advantage
-        (weakFSSoundnessGame (ofSigmaProtocol subgroupSchnorr) (language subgroupRel)
-          weakFSAttackProver)
-        (PMF.pure false) = 1 ∧
-      Pr[weakFSSoundnessGame (ofSigmaProtocol subgroupSchnorr) (language subgroupRel)
-        weakFSAttackProver] = 1 := by
+    Game.succProbability
+      (weakFSSoundnessGame (ofSigmaProtocol subgroupSchnorr) (language subgroupRel)
+        weakFSAttackProver) = 1 := by
   classical
   have hpure : weakFSSoundnessGame (ofSigmaProtocol subgroupSchnorr) (language subgroupRel)
       weakFSAttackProver = PMF.pure true := by
@@ -1697,9 +1678,7 @@ theorem weakFiatShamir_missingStatement_advantage_one :
       change (0 : ZMod 101) = 1 + -(↑c * ↑c⁻¹)
       rw [Units.mul_inv, add_neg_cancel]
     simp only [hch, hfalse, not_false_eq_true, hacc, and_self, decide_true]
-  rw [hpure, Game.advantage_pure_false]
-  exact ⟨by simp only [Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one],
-    by simp only [PMF.pure_apply_self, ENNReal.toReal_one]⟩
+  simp only [hpure, Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one]
 
 private theorem card_units_zmod101 : Fintype.card (ZMod 101)ˣ = 100 := by
   rw [ZMod.card_units_eq_totient, Nat.totient_prime factPrime101.out]
@@ -1768,8 +1747,6 @@ private example :
 
 -- Non-vacuity 2: framing injectivity, op domain separation, `FSQuery` encoding, and `DuplexSponge`.
 private example :
-    let toBlk : List Byte → List (BitString 8) :=
-      fun bs => BitString.toBlocks 8 (BitString.pad10star 8 (bytesToBitsBE bs))
     let st₁ : DuplexSponge (BitString 8) (BitString 8) := ⟨fun _ => true, fun _ => false⟩
     let st₂ : DuplexSponge (BitString 8) (BitString 8) := ⟨fun _ => false, fun _ => false⟩
     encodeTranscriptFrame ⟨[0x01], [0x46, 0x53], [0x0a], [[0x0b]]⟩ ≠
@@ -1779,13 +1756,11 @@ private example :
           (Function.Embedding.refl _) ⟨[0x0a], [[0x0b]], []⟩ ≠
         fsQueryToBytes [0x01] [0x46] (Function.Embedding.refl _) (Function.Embedding.refl _)
           (Function.Embedding.refl _) ⟨[0x0a, 0x0b], [], []⟩ ∧
-      DuplexSponge.ratchet id st₁ = DuplexSponge.ratchet id st₂ ∧
-      (DuplexSponge.absorb (C := BitString 8) id toBlk
-        (DuplexSponge.init (C := BitString 8) id toBlk [0x01] [0x02] [0x03])
-        [0x04] [0x05]).toPair =
-        Sponge.absorb (C := BitString 8) id (toBlk (encodeInitHeader [0x01] [0x02] [0x03]) ++
-          toBlk (encodeOp (.absorb [0x04] [0x05]))) ∧
-      (DuplexSponge.squeeze id toBlk Prod.fst st₁ [0x01] 2).outputs.length = 2 := by
+      DuplexSponge.ratchet id (bytesToRateBlocks 8) st₁ =
+        DuplexSponge.ratchet id (bytesToRateBlocks 8) st₂ ∧
+      (fsQueryDuplexSqueeze (r := 8) (c := 8) id Prod.fst [0x01] [0x02] [0x03] 2
+        (Function.Embedding.refl _) (Function.Embedding.refl _) (Function.Embedding.refl _)
+        ⟨[0x0a], [[0x0b]], []⟩).outputs.length = 2 := by
   refine ⟨encodeTranscriptFrame_injective.ne (fun h => by
       have := congrArg TranscriptFrame.roundMessages h
       cases this),
@@ -1796,12 +1771,11 @@ private example :
     (fsQueryToBytes_injective _ _ _ _ _).ne (fun h => by
       have := congrArg FSQuery.msgs h
       cases this),
-    DuplexSponge.ratchet_eq_of_capacity_eq id rfl,
-    DuplexSponge.init_absorb_toPair (C := BitString 8) _ _ _ _ _ _ _,
+    DuplexSponge.ratchet_eq_of_capacity_eq id (bytesToRateBlocks 8) rfl,
     DuplexSponge.length_squeeze_outputs _ _ _ _ _ _⟩
 
 open Classical in
--- Non-vacuity 3: QROM verification bridge and concrete QROM bound (`58 / 101 < 1`).
+-- Non-vacuity 3: QROM verification bridge and `ℝ≥0` `uniformROGame` bound (`58 / 101 < 1`).
 private example (ι_FS W : Type) [Fintype ι_FS] [DecidableEq ι_FS] [Fintype W]
     (stmt : ι_FS × ZMod 101 × W → ZMod 101 × ZMod 101)
     (msgs : ι_FS × ZMod 101 × W → Fin 2 → (ZMod 101 × ZMod 101) ⊕ ZMod 101)
@@ -1816,10 +1790,10 @@ private example (ι_FS W : Type) [Fintype ι_FS] [DecidableEq ι_FS] [Fintype W]
     let P := SigmaProtocol.schnorr (Function.Embedding.refl (ZMod 101)) subgroupGen
     (∀ f x t z, QROM.ipFSVerify (ofSigmaProtocol P).toPublicCoinIP f x ![Sum.inl t, Sum.inr z] =
         P.verify x t (f (x, [Sum.inl t], [])) z) ∧
-      (𝔼 H : ι_FS → ZMod 101, Quantum.measureProb (A.run Quantum.addStep H)
-        (Finset.univ.filter fun a => stmt a ∉ language subgroupRel ∧
+      Game.succProbability (QROM.uniformROGame Quantum.addStep A hinit fun H =>
+        Finset.univ.filter fun a => stmt a ∉ language subgroupRel ∧
           QROM.ipFSVerify (ofSigmaProtocol P).toPublicCoinIP (H ∘ fsEnc) (stmt a) (msgs a) =
-            true)) ≤ (58 : ℝ) / 101 ∧ ((58 : ℝ) / 101 < 1) := by
+            true) ≤ (58 : ℝ≥0) / 101 ∧ ((58 : ℝ≥0) / 101 < 1) := by
   refine ⟨fun f x t z => ipFSVerify_ofSigmaProtocol_eq _ f x t z, ?_, by norm_num⟩
   have hsound :
       (SigmaProtocol.schnorr (Function.Embedding.refl (ZMod 101)) subgroupGen).SpecialSoundness
@@ -1828,9 +1802,9 @@ private example (ι_FS W : Type) [Fintype ι_FS] [DecidableEq ι_FS] [Fintype W]
       (g := subgroupGen)
   have h := ofSigmaProtocol_qrom_soundness (QROM.zModQromRange 101) hsound
     stmt msgs fsDecode fsEnc hinv A hinit 1 hq
-  have hcard : (Fintype.card (ZMod 101) : ℝ) = 101 := by rw [ZMod.card]; norm_num
+  have hcard : (Fintype.card (ZMod 101) : ℝ≥0) = 101 := by rw [ZMod.card]; norm_num
   rw [hcard] at h
-  linarith
+  exact h.trans (by norm_num)
 
 end WeakFiatShamirWitness
 
