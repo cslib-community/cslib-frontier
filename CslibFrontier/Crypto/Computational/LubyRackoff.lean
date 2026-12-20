@@ -55,14 +55,17 @@ bidirectional adapter `strongLubyRackoffAdversary`, four PRF channels and the fi
 * `Cslib.Crypto.lubyRackoffEncrypt`, `Cslib.Crypto.lubyRackoffDecrypt`,
   `Cslib.Crypto.lubyRackoffCipher`: the three-round Luby–Rackoff block cipher.
 * `Cslib.Crypto.feistelRoundQuery`, `Cslib.Crypto.feistelNetworkQuery`,
-  `Cslib.Crypto.feistelNetworkInvQuery`: Feistel rounds whose round functions are read from PRF
-  channels.
-* `Cslib.Crypto.lubyRackoffQuery`, `Cslib.Crypto.lubyRackoffAdversary`: the reduction to the
-  three-key PRF games.
+  `Cslib.Crypto.feistelNetworkInvQuery`, `Cslib.Crypto.lubyRackoffQuery`,
+  `Cslib.Crypto.strongLubyRackoffQuery`: word-level Feistel query helpers reading round functions
+  from PRF channels (truncating replies).
+* `Cslib.Crypto.lubyRackoffAdversary`: the three-key PRF reduction wrapping
+  `Cslib.Crypto.LubyRackoff.feistel3MultiKeyAdversary` through `pairCodec` (normalizing oracle
+  replies via `BitString.ofList`).
 * `Cslib.Crypto.lubyRackoff4Encrypt`, `Cslib.Crypto.lubyRackoff4Decrypt`,
   `Cslib.Crypto.lubyRackoff4Cipher`: the four-round cipher.
-* `Cslib.Crypto.strongLubyRackoffQuery`, `Cslib.Crypto.strongLubyRackoffAdversary`: the
-  bidirectional reduction to the four-key PRF games.
+* `Cslib.Crypto.strongLubyRackoffAdversary`: the bidirectional four-key PRF reduction wrapping
+  `Cslib.Crypto.LubyRackoff.feistel4StrongMultiKeyAdversary` through `strongPermCodec`
+  (normalizing oracle replies via `BitString.ofList`).
 * `Cslib.Crypto.pairCodec`, `Cslib.Crypto.strongPermCodec`: block queries on pairs of `n`-bit
   halves, forward and in both directions, on the word channels.
 
@@ -418,14 +421,10 @@ private theorem runWith_feistel3MultiKeyAdversary_eq_pad (adversary : OracleDist
       LubyRackoff.feistel3ChannelQuery, ProbOracleComp.runWith_map, ProbOracleComp.runWith_bind,
       ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, PMF.map_bind, PMF.bind_map,
       PMF.pure_map, Prod.map, id_eq, Function.comp_def]
-    have hof2 (x y : BitString n) :
-        List.ofFn (BitString.ofList (2 * n) (List.ofFn x ++ List.ofFn y)) =
-          List.ofFn x ++ List.ofFn y :=
-      BitString.ofFn_ofList (by simp [two_mul])
     conv_rhs => rw [hjoin]
     simp only [runWith_feistelRoundQueryPad, PMF.bind_bind, PMF.map, PMF.pure_bind,
       Function.comp_def]
-    simp only [joinBlock, hof2]
+    simp only [BitString.ofFn_ofList (length_joinBlock _)]
   · simp [hblock]
 
 /-- Direct strict oracle-PPT certificate for `LubyRackoff.feistel3MultiKeyAdversary` adapted to
@@ -570,17 +569,16 @@ private theorem interpret_adapt_lubyRackoffAdversary (adversary : OracleDistingu
   congr 2 with ⟨i, x⟩ : 1
   simp [randomFunctionOracle, PMF.monad_map_eq_map]
 
-/-- **The word reduction for three rounds is the finite one.** For a length-preserving family
-and every table `T` on `n`-bit strings, presented on the word channel as
-`randomFunctionOracle n T`, the `j`-th hybrid reduction of the three-key adapter
-`lubyRackoffAdversary adversary` has the law of the finite reduction
-`LubyRackoff.feistel3Reduction` of `PRF.atLevel family n` on the adversary adapted along
-`pairCodec n`, run against `T`. As for `interpret_prfMultiReduction_eq_multiKeyReduction`, both
-PRF games run the word reduction against such a table: `prfIdealGame` against a uniform one,
-`prfRealGame` against `PRF.atLevel family n key` for a uniform key. -/
+/-- **The word reduction for three rounds is the finite one.** For every family and every table
+`T` on `n`-bit strings, presented on the word channel as `randomFunctionOracle n T`, the `j`-th
+hybrid reduction of the three-key adapter `lubyRackoffAdversary adversary` has the law of the
+finite reduction `LubyRackoff.feistel3Reduction` of `PRF.atLevel family n` on the adversary
+adapted along `pairCodec n`, run against `T`. As for
+`interpret_prfMultiReduction_eq_multiKeyReduction`, both PRF games run the word reduction against
+such a table: `prfIdealGame` against a uniform one, `prfRealGame` against `PRF.atLevel family n key`
+for a uniform key. -/
 theorem interpret_prfMultiReduction_lubyRackoffAdversary
     {family : List Bool → List Bool → List Bool}
-    (hlength : ∀ key query, query.length = key.length → (family key query).length = key.length)
     (j n : ℕ) (adversary : OracleDistinguisher) (T : BitString n → BitString n) :
     OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle
         (fun request : Unit × List Bool => PMF.pure (randomFunctionOracle n T request.2)))
@@ -588,7 +586,7 @@ theorem interpret_prfMultiReduction_lubyRackoffAdversary
       OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle fun x => PMF.pure (T x))
         (LubyRackoff.feistel3Reduction (PRF.atLevel family n) j
           ((pairCodec n).adapt (adversary n []))) := by
-  rw [interpret_prfMultiReduction_eq_multiKeyReduction hlength, LubyRackoff.feistel3Reduction,
+  rw [interpret_prfMultiReduction_eq_multiKeyReduction, LubyRackoff.feistel3Reduction,
     PRF.interpret_multiKeyReduction_eq_bind, PRF.interpret_multiKeyReduction_eq_bind]
   congr 1 with keys : 1
   congr 1 with tables : 1
@@ -804,35 +802,17 @@ private theorem runWith_feistel4StrongMultiKeyAdversary_eq_pad
   by_cases hblock : block.length = 2 * n
   · rcases hsb : splitBlock n block with ⟨a, b⟩
     have hjoin : block = joinBlock (a, b) := by rw [← hsb, joinBlock_splitBlock hblock]
-    have hof2 (x y : BitString n) :
-        List.ofFn (BitString.ofList (2 * n) (List.ofFn x ++ List.ofFn y)) =
-          List.ofFn x ++ List.ofFn y :=
-      BitString.ofFn_ofList (by simp [two_mul])
-    cases inverse
-    · simp only [hblock, ↓reduceIte, Bool.false_eq_true, Option.map_some, Equiv.symm_symm,
-        Function.Embedding.trans_apply, Function.Embedding.refl_apply, blockEquiv,
-        Equiv.coe_fn_symm_mk, Equiv.coe_fn_mk, Function.Embedding.coeFn_mk,
-        BitString.ofFn_ofList hblock, hsb, RandomPermutation.PermQuery.equivBoolProd,
-        RandomPermutation.PermQuery.ofBoolProd, LubyRackoff.feistel4StrongChannelQuery,
-        ProbOracleComp.runWith_map, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-        ProbOracleComp.runWith_pure, PMF.map_bind, PMF.bind_map, PMF.pure_map, Prod.map, id_eq,
-        Function.comp_def]
-      conv_rhs => rw [hjoin]
-      simp only [runWith_feistelRoundQueryPad, PMF.bind_bind, PMF.map, PMF.pure_bind,
-        Function.comp_def]
-      simp only [joinBlock, hof2]
-    · simp only [hblock, ↓reduceIte, Option.map_some, Equiv.symm_symm,
-        Function.Embedding.trans_apply, Function.Embedding.refl_apply, blockEquiv,
-        Equiv.coe_fn_symm_mk, Equiv.coe_fn_mk, Function.Embedding.coeFn_mk,
-        BitString.ofFn_ofList hblock, hsb, RandomPermutation.PermQuery.equivBoolProd,
-        RandomPermutation.PermQuery.ofBoolProd, LubyRackoff.feistel4StrongChannelQuery,
-        ProbOracleComp.runWith_map, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-        ProbOracleComp.runWith_pure, PMF.map_bind, PMF.bind_map, PMF.pure_map, Prod.map, id_eq,
-        Function.comp_def]
-      conv_rhs => rw [hjoin]
-      simp only [runWith_feistelInvRoundQueryPad, PMF.bind_bind, PMF.map, PMF.pure_bind,
-        Function.comp_def]
-      simp only [joinBlock, hof2]
+    simp only [hblock, ↓reduceIte, Option.map_some, Equiv.symm_symm, blockEquiv,
+      Equiv.coe_fn_mk, BitString.ofFn_ofList hblock, hsb, RandomPermutation.PermQuery.equivBoolProd]
+    conv_rhs => rw [hjoin]
+    cases inverse <;>
+      simp only [Bool.false_eq_true, ↓reduceIte, RandomPermutation.PermQuery.ofBoolProd,
+        LubyRackoff.feistel4StrongChannelQuery, ProbOracleComp.runWith_map,
+        ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
+        Prod.map, id_eq, Function.comp_def, Function.Embedding.trans_apply,
+        Function.Embedding.refl_apply, Equiv.coe_fn_symm_mk, Function.Embedding.coeFn_mk,
+        runWith_feistelRoundQueryPad, runWith_feistelInvRoundQueryPad, PMF.bind_bind, PMF.map,
+        PMF.pure_bind, BitString.ofFn_ofList (length_joinBlock _)]
   · simp [hblock]
 
 /-- Direct strict oracle-PPT certificate for `LubyRackoff.feistel4StrongMultiKeyAdversary`
@@ -1004,17 +984,16 @@ private theorem interpret_adapt_strongLubyRackoffAdversary (adversary : StrongPR
   congr 2 with ⟨i, x⟩ : 1
   simp [randomFunctionOracle, PMF.monad_map_eq_map]
 
-/-- **The word reduction for four rounds is the finite one.** For a length-preserving family
-and every table `T` on `n`-bit strings, presented on the word channel as
-`randomFunctionOracle n T`, the `j`-th hybrid reduction of the bidirectional adapter
-`strongLubyRackoffAdversary adversary` has the law of the finite reduction
-`LubyRackoff.feistel4StrongReduction` of `PRF.atLevel family n` on the adversary adapted along
-`strongPermCodec n`, run against `T`. As for `interpret_prfMultiReduction_eq_multiKeyReduction`,
-both PRF games run the word reduction against such a table: `prfIdealGame` against a uniform one,
-`prfRealGame` against `PRF.atLevel family n key` for a uniform key. -/
+/-- **The word reduction for four rounds is the finite one.** For every family and every table `T`
+on `n`-bit strings, presented on the word channel as `randomFunctionOracle n T`, the `j`-th hybrid
+reduction of the bidirectional adapter `strongLubyRackoffAdversary adversary` has the law of the
+finite reduction `LubyRackoff.feistel4StrongReduction` of `PRF.atLevel family n` on the adversary
+adapted along `strongPermCodec n`, run against `T`. As for
+`interpret_prfMultiReduction_eq_multiKeyReduction`, both PRF games run the word reduction against
+such a table: `prfIdealGame` against a uniform one, `prfRealGame` against `PRF.atLevel family n key`
+for a uniform key. -/
 theorem interpret_prfMultiReduction_strongLubyRackoffAdversary
     {family : List Bool → List Bool → List Bool}
-    (hlength : ∀ key query, query.length = key.length → (family key query).length = key.length)
     (j n : ℕ) (adversary : StrongPRPDistinguisher) (T : BitString n → BitString n) :
     OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle
         (fun request : Unit × List Bool => PMF.pure (randomFunctionOracle n T request.2)))
@@ -1022,7 +1001,7 @@ theorem interpret_prfMultiReduction_strongLubyRackoffAdversary
       OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle fun x => PMF.pure (T x))
         (LubyRackoff.feistel4StrongReduction (PRF.atLevel family n) j
           ((strongPermCodec n).adapt (adversary n []))) := by
-  rw [interpret_prfMultiReduction_eq_multiKeyReduction hlength,
+  rw [interpret_prfMultiReduction_eq_multiKeyReduction,
     LubyRackoff.feistel4StrongReduction, PRF.interpret_multiKeyReduction_eq_bind,
     PRF.interpret_multiKeyReduction_eq_bind]
   congr 1 with keys : 1

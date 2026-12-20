@@ -780,10 +780,6 @@ private theorem isOraclePPT_cbcReduction {blockLen L : ℕ → ℕ}
       cbcQueryProgram, ProbOracleComp.runWith_sample_bind, BitString.eval_sampleList,
       BitString.uniformList, ProbComp.eval_uniform, PMF.map_bind, PMF.bind_map, Function.comp_def]
     refine congrArg ((PMF.uniformOfFintype (BitString (blockLen n))).bind ·) (funext fun iv => ?_)
-    have hlenEq : (undelimit request.2).length = (dropDelimited request.2).length := by
-      simpa [blockPairValid] using ((Bool.and_eq_true _ _).mp hvalid).1
-    have hselLen : (if bit then dropDelimited request.2 else undelimit request.2).length =
-        (undelimit request.2).length := by cases bit <;> simp [hlenEq]
     by_cases hcap : (undelimit request.2).length / blockLen n ≤ L n
     · have hsel := blockModeSelect_toBlocks bit hvalid hcap
       simp only [hcap, ↓reduceIte, hsel, cbcBodyQueriesPad, cbcBodyQueriesWith,
@@ -798,11 +794,8 @@ private theorem isOraclePPT_cbcReduction {blockLen L : ℕ → ℕ}
       simpa only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_simulate, PMF.map_comp,
         PMF.map, PMF.bind_bind, PMF.pure_bind, Prod.map, id_eq, Function.comp_def,
         List.nil_append] using hchain.symm
-    · have hsel : blockModeSelect (L n) bit
-          (BitString.toBlocks (blockLen n) (undelimit request.2),
-            BitString.toBlocks (blockLen n) (dropDelimited request.2)) = [] := by
-        simp [blockModeSelect, BitString.length_toBlocks, hcap]
-      simp [hcap, hsel, cbcChainQueries, ProbOracleComp.runWith_pure]
+    · simp [hcap, blockModeSelect, BitString.length_toBlocks, cbcChainQueries,
+        ProbOracleComp.runWith_pure]
   · simp [hvalid]
 
 open scoped NNReal in

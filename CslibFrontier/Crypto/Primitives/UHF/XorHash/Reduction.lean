@@ -7,13 +7,13 @@ Authors: Samuel Schlesinger, Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.ListCollision
 public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction
 public import CslibFrontier.Crypto.Primitives.UHF.Computational
 public import CslibFrontier.Crypto.Primitives.UHF.XorHash.PRF
 public import CslibFrontier.Foundations.Data.BitString.List.Operations
 public import CslibFrontier.Crypto.Primitives.UHF.XorHash.Word
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.ListCollision
 import CslibFrontier.Computability.Probabilistic.Fold
 import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Languages.Probabilistic.Oracle.Vector
@@ -417,6 +417,19 @@ theorem run_xorHashWordQueries_of_blockWidth {ℓ blockWidth width : ℕ}
   rw [decodeXorHashWord_map_ofFn hm] at hrun
   simpa only [xorHashWordQueries, List.take_take, Nat.min_self, xorHashWordFromTable] using hrun
 
+private lemma xorHashTaggedOracle_eq_table {ℓ blockWidth width : ℕ}
+    (table : List Bool → BitString width) (oracle : List Bool → List Bool)
+    (h : ∀ (b : BitString blockWidth) (i : Fin ℓ),
+      oracle (xorHashTaggedWord ℓ (List.ofFn b) i.val) =
+        List.ofFn (table (xorHashTaggedWord ℓ (List.ofFn b) i.val))) :
+    (fun p : BitString blockWidth × Fin ℓ =>
+        (pure (BitString.ofList width
+          (oracle (xorHashTaggedWord ℓ (List.ofFn p.1) p.2.val))) :
+          ProbComp (BitString width))) =
+      fun p => pure (table (xorHashTaggedWord ℓ (List.ofFn p.1) p.2.val)) := by
+  funext ⟨b, i⟩
+  rw [h b i, BitString.ofList_ofFn]
+
 /-- With fixed-width matching replies on valid requests, the word reduction checks the
 same event as the bounded-block collision game. -/
 theorem run_xorHashWordCollisionReduction (ℓ blockWidth width : ℕ → ℕ)
@@ -435,26 +448,19 @@ theorem run_xorHashWordCollisionReduction (ℓ blockWidth width : ℕ → ℕ)
             xorHashWordFromTable (ℓ n) (blockWidth n) table guess.second)) := by
   simp only [xorHashWordCollisionReduction, xorHashCollisionReduction, ProbOracleComp.run_simulate,
     ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbOracleComp.run_map,
-    ProbOracleComp.run_query, map_pure, bind_assoc]
-  have horacle : (fun p : BitString (blockWidth n) × Fin (ℓ n) =>
-      (pure (BitString.ofList (width n)
-        (oracle (xorHashTaggedWord (ℓ n) (List.ofFn p.1) p.2.val))) :
-        ProbComp (BitString (width n)))) =
-      fun p => pure (table (xorHashTaggedWord (ℓ n) (List.ofFn p.1) p.2.val)) := by
-    funext ⟨b, i⟩
-    rw [h b i, BitString.ofList_ofFn]
+    ProbOracleComp.run_query, map_pure, bind_assoc, xorHashTaggedOracle_eq_table table oracle h]
   refine bind_congr fun guess => ?_
   by_cases hfirst : xorHashWordValid (ℓ n) (blockWidth n) guess.first = true
   · by_cases hsecond : xorHashWordValid (ℓ n) (blockWidth n) guess.second = true
-    · simp only [hfirst, hsecond, Bool.and_self, ↓reduceIte, pure_bind, horacle, run_xorHashQueries,
+    · simp only [hfirst, hsecond, Bool.and_self, ↓reduceIte, pure_bind, run_xorHashQueries,
         ProbOracleComp.run_pure, xorHashWordFromTable]
       congr 1
       rw [decide_eq_decide]
       simp only [true_and]
       exact and_congr_left' ⟨fun hne heq => hne (congrArg (decodeXorHashWord _ _) heq),
         fun hne heq => hne (eq_of_decodeXorHashWord_eq hfirst hsecond heq)⟩
-    · simp [hfirst, hsecond, horacle, run_xorHashQueries]
-  · simp [hfirst, horacle, run_xorHashQueries]
+    · simp [hfirst, hsecond, run_xorHashQueries]
+  · simp [hfirst, run_xorHashQueries]
 
 private theorem run_xorHashWordMultiQueryReduction (ℓ blockWidth width Q : ℕ → ℕ)
     (A : ℕ × ℕ → ProbComp (List (List (List Bool)))) (n : ℕ)
@@ -469,17 +475,11 @@ private theorem run_xorHashWordMultiQueryReduction (ℓ blockWidth width Q : ℕ
         return decide (∃ m ∈ ms, ∃ m' ∈ ms, m ≠ m' ∧
           xorHashWordFromTable (ℓ n) (blockWidth n) table m =
             xorHashWordFromTable (ℓ n) (blockWidth n) table m')) := by
-  have horacle : (fun p : BitString (blockWidth n) × Fin (ℓ n) =>
-      (pure (BitString.ofList (width n)
-        (oracle (xorHashTaggedWord (ℓ n) (List.ofFn p.1) p.2.val))) :
-        ProbComp (BitString (width n)))) =
-      fun p => pure (table (xorHashTaggedWord (ℓ n) (List.ofFn p.1) p.2.val)) := by
-    funext ⟨b, i⟩
-    rw [h b i, BitString.ofList_ofFn]
   simp only [xorHashWordMultiQueryReduction, xorHashMultiQueryReduction,
     ProbOracleComp.run_simulate, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
-    ProbOracleComp.run_map, ProbOracleComp.run_query, map_pure, horacle, ProbOracleComp.run_mapM,
-    run_xorHashQueries, List.mapM_pure, ProbOracleComp.run_pure, bind_map_left, pure_bind]
+    ProbOracleComp.run_map, ProbOracleComp.run_query, map_pure,
+    xorHashTaggedOracle_eq_table table oracle h, ProbOracleComp.run_mapM, run_xorHashQueries,
+    List.mapM_pure, ProbOracleComp.run_pure, bind_map_left, pure_bind]
   refine bind_congr fun gs => ?_
   set ms := (gs.take (Q n)).filter (xorHashWordValid (ℓ n) (blockWidth n))
   have htake : (ms.map (decodeXorHashWord (ℓ n) (blockWidth n))).take (Q n) =

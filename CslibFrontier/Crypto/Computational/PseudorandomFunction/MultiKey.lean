@@ -322,11 +322,8 @@ private theorem prfMultiChannelHandler_bounds
   · obtain ⟨hch, hlen⟩ := hvalid
     rw [ProbOracleComp.support_sample, ProbComp.eval_memoize, BitString.eval_sampleList] at hresult
     obtain ⟨hreply, hcache', hgrowth⟩ := memoize_call_size_le encMultiKeyRequest encBits
-      (fun _ => BitString.uniformList outWidth) request cache outWidth
-      (by simpa only [encBits_apply] using hcache)
-      (fun word hw => by
-        simpa only [encBits_apply] using (BitString.length_of_mem_support_uniformList hw).le)
-      result hresult
+      (fun _ => BitString.uniformList outWidth) request cache outWidth hcache
+      (fun _ hw => (BitString.length_of_mem_support_uniformList hw).le) result hresult
     refine ⟨hcache', hreply, ?_⟩
     enc_len [encMultiKeyCache, encMultiKeyRequest] at hgrowth ⊢
   · simp only [OracleComp.mem_supportWith_map_iff] at hresult
@@ -358,66 +355,37 @@ private theorem runWith_prfMultiReductionWithIndex_eq_word
   let keyMap : Fin count × BitString inWidth ↪ ℕ × List Bool :=
     ⟨fun p => (p.1.val, List.ofFn p.2), fun x y h =>
       Prod.ext (Fin.ext (congrArg Prod.fst h)) (List.ofFn_injective (congrArg Prod.snd h))⟩
-  let repCache (c : PRF.MultiKeyCache count (BitString inWidth) (BitString outWidth)) :
-      MultiKeyWordCache :=
-    c.map fun entry => (keyMap entry.1, List.ofFn entry.2)
-  let oTyped : Unit × List Bool →
-      StateT (PRF.MultiKeyCache count (BitString inWidth) (BitString outWidth) × State) PMF
-        (List Bool) := fun req =>
-    ProbOracleComp.runWith
-      (fun q st =>
-        (ProbOracleComp.runWith
-          (fun x => ProbOracleComp.runWith oracle
-            (BitString.ofList outWidth <$> ProbOracleComp.query ((), List.ofFn x)))
-          ((PRF.multiKeyHandler (atWidths family keyWidth inWidth outWidth) selected
-            (fun i => BitString.ofList keyWidth (BitString.listRow keyWidth i.val keys)) q).run
-            st.1) st.2).map fun p => (p.1.1, p.1.2, p.2))
-      (if h : (decodeMultiKeyRequest req.2).1 < count ∧
-          (decodeMultiKeyRequest req.2).2.length = inWidth then
-         List.ofFn <$> ProbOracleComp.query
-           (⟨(decodeMultiKeyRequest req.2).1, h.1⟩,
-            BitString.ofList inWidth (decodeMultiKeyRequest req.2).2)
-       else pure [])
-  have hsim := ProbOracleComp.runWith_map_state oTyped
-    (fun req st =>
-      (ProbOracleComp.runWith oracle
-        (StateT.run (prfMultiChannelHandler family keyWidth inWidth outWidth count selected keys
-          (decodeMultiKeyRequest req.2)) st.1) st.2).map fun p => (p.1.1, p.1.2, p.2))
-    (fun st : PRF.MultiKeyCache count (BitString inWidth) (BitString outWidth) × State =>
-      (repCache st.1, st.2))
-    (fun req ⟨cache, s⟩ => by
-      dsimp only [oTyped, StateT.run, prfMultiChannelHandler]
-      by_cases hv : (decodeMultiKeyRequest req.2).1 < count ∧
-          (decodeMultiKeyRequest req.2).2.length = inWidth
-      · simp only [hv, and_self, ↓reduceDIte, ↓reduceIte, ProbOracleComp.runWith_map,
-          ProbOracleComp.runWith_query, PRF.multiKeyHandler]
-        split_ifs with hlt heq
-        · simp only [ProbOracleComp.runWith_sample, ProbComp.eval_memoize, ProbComp.eval_uniform,
-            BitString.eval_sampleList, PMF.map_comp, Prod.map_apply, id_eq, Function.comp_def]
-          have hmem := memoize_map (m := PMF) keyMap List.ofFn
-            (fun _ => PMF.uniformOfFintype (BitString outWidth))
-            (fun _ => BitString.uniformList outWidth) (fun _ => rfl)
-            (⟨(decodeMultiKeyRequest req.2).1, hv.1⟩,
-              BitString.ofList inWidth (decodeMultiKeyRequest req.2).2) cache
-          have hkey : keyMap (⟨(decodeMultiKeyRequest req.2).1, hv.1⟩,
-              BitString.ofList inWidth (decodeMultiKeyRequest req.2).2) =
-              decodeMultiKeyRequest req.2 := by
-            dsimp only [keyMap]
-            exact Prod.ext rfl (BitString.ofFn_ofList hv.2)
-          rw [hkey] at hmem
-          have hmem' := congrArg (PMF.map fun p => (p.1, p.2, s)) hmem
-          simpa only [repCache, PMF.monad_map_eq_map, PMF.map_comp, Function.comp_def] using hmem'
-        · simp only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
-            BitString.ofFn_ofList hv.2, PMF.map_comp, Prod.map_fst, Prod.map_snd, id_eq,
-            Function.comp_def, BitString.listRow_zero, BitString.ofList_take]
-        · simp only [ProbOracleComp.runWith_pure, PMF.pure_map, atWidths,
-            BitString.ofFn_ofList (BitString.length_listRow _ _ _),
-            BitString.ofFn_ofList hv.2, BitString.listRow_zero, Prod.map_apply, id_eq]
-      · simp only [hv, ↓reduceDIte, ↓reduceIte, ProbOracleComp.runWith_pure, PMF.pure_map])
-    program ([], state)
-  have hmap := congrArg (PMF.map fun p => (p.1, p.2.2)) hsim
-  simpa only [PMF.map_comp, Function.comp_def, repCache, List.map_nil, Prod.map_apply, id_eq] using
-    hmap
+  let rep (st : PRF.MultiKeyCache count (BitString inWidth) (BitString outWidth) × State) :
+      MultiKeyWordCache × State :=
+    (st.1.map fun entry => (keyMap entry.1, List.ofFn entry.2), st.2)
+  rw [show (Prod.map Prod.fst id ∘ fun x : Bool × _ => ((x.1, x.2.1), x.2.2)) =
+      (fun p => (p.1, p.2.2)) ∘ Prod.map id rep from rfl, ← PMF.map_comp]
+  refine congrArg (PMF.map fun p => (p.1, p.2.2))
+    (ProbOracleComp.runWith_map_state _ _ rep (fun req ⟨cache, s⟩ => ?_) program ([], state))
+  dsimp only [rep, StateT.run, prfMultiChannelHandler]
+  by_cases hv : (decodeMultiKeyRequest req.2).1 < count ∧
+      (decodeMultiKeyRequest req.2).2.length = inWidth
+  · simp only [hv, and_self, ↓reduceDIte, ↓reduceIte, ProbOracleComp.runWith_map,
+      ProbOracleComp.runWith_query, PRF.multiKeyHandler]
+    split_ifs with hlt heq
+    · set d := decodeMultiKeyRequest req.2
+      simp only [ProbOracleComp.runWith_sample, ProbComp.eval_memoize, ProbComp.eval_uniform,
+        BitString.eval_sampleList, PMF.map_comp, Prod.map_apply, id_eq, Function.comp_def]
+      have hmem := memoize_map (m := PMF) keyMap List.ofFn
+        (fun _ => PMF.uniformOfFintype (BitString outWidth))
+        (fun _ => BitString.uniformList outWidth) (fun _ => rfl)
+        (⟨d.1, hv.1⟩, BitString.ofList inWidth d.2) cache
+      rw [show keyMap (⟨d.1, hv.1⟩, BitString.ofList inWidth d.2) = d from
+        Prod.ext rfl (BitString.ofFn_ofList hv.2)] at hmem
+      simpa only [PMF.monad_map_eq_map, PMF.map_comp, Function.comp_def] using
+        congrArg (PMF.map fun p => (p.1, p.2, s)) hmem
+    · simp only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
+        BitString.ofFn_ofList hv.2, PMF.map_comp, Prod.map_fst, Prod.map_snd, id_eq,
+        Function.comp_def, BitString.listRow_zero, BitString.ofList_take]
+    · simp only [ProbOracleComp.runWith_pure, PMF.pure_map, atWidths,
+        BitString.ofFn_ofList (BitString.length_listRow _ _ _),
+        BitString.ofFn_ofList hv.2, BitString.listRow_zero, Prod.map_apply, id_eq]
+  · simp only [hv, ↓reduceDIte, ↓reduceIte, ProbOracleComp.runWith_pure, PMF.pure_map]
 
 /-- The fixed-index hybrid reduction is strict oracle PPT on any encoded input type `α`, with
 unary-encoded widths and channel count and a binary-encoded challenge index `selected`. -/
@@ -470,11 +438,10 @@ theorem isOraclePPTOn_prfMultiReductionWithIndex {α : Type} {input : α ↪ Lis
       (prepare := fun p : α × List Bool =>
         (p.1, ⟨keyWidth p.1, inWidth p.1, outWidth p.1, count p.1, selected p.1, p.2⟩))
       (by realize_ppt))
-  have hword : IsOraclePPTOn input encBool (fun a =>
-      prfMultiReductionWordBody family (keyWidth a) (inWidth a) (outWidth a) (count a)
-        (selected a) (program a)) := by
-    realize_ppt [prfMultiReductionWordBody]
-  exact hword.congr fun a _ oracle state =>
+  refine (by realize_ppt [prfMultiReductionWordBody] :
+      IsOraclePPTOn input encBool fun a =>
+        prfMultiReductionWordBody family (keyWidth a) (inWidth a) (outWidth a) (count a)
+          (selected a) (program a)).congr fun a _ oracle state =>
     (runWith_prfMultiReductionWithIndex_eq_word family (keyWidth a) (inWidth a) (outWidth a)
       (count a) (selected a) (program a) oracle state).symm
 
@@ -850,15 +817,13 @@ private theorem adaptMultiKeyProgram_encodeFin (n : ℕ) (program : FunctionOrac
     exact List.take_of_length_le List.length_ofFn.le
   · simp [hq]
 
-/-- **The word hybrid reduction is the finite one.** For a length-preserving family and every
-table `T` on `n`-bit strings, presented on the word channel as `randomFunctionOracle n T`, the
-`j`-th word reduction on `adversary n []` has the law of the finite hybrid reduction
-`PRF.multiKeyReduction` of `PRF.atLevel family n` on the adapted adversary, run against `T`. Both
-PRF games run the word reduction against such a table: `prfIdealGame` against a uniform one, and
-`prfRealGame` against `PRF.atLevel family n key` for a uniform key, whose function oracle is
-`prfOracle family n key`. -/
+/-- **The word hybrid reduction is the finite one.** For every family and every table `T` on
+`n`-bit strings, presented on the word channel as `randomFunctionOracle n T`, the `j`-th word
+reduction on `adversary n []` has the law of the finite hybrid reduction `PRF.multiKeyReduction` of
+`PRF.atLevel family n` on the adapted adversary, run against `T`. Both PRF games run the word
+reduction against such a table: `prfIdealGame` against a uniform one, and `prfRealGame` against
+`PRF.atLevel family n key` for a uniform key, whose function oracle is `prfOracle family n key`. -/
 theorem interpret_prfMultiReduction_eq_multiKeyReduction
-    (_hlength : ∀ key query, query.length = key.length → (family key query).length = key.length)
     (j n : ℕ) (adversary : MultiKeyDistinguisher t) (T : BitString n → BitString n) :
     OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle
         (fun request : Unit × List Bool => PMF.pure (randomFunctionOracle n T request.2)))

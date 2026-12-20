@@ -468,15 +468,9 @@ private theorem runWith_ctrMaskQueriesFrom_eq_pad {n : ℕ} {State : Type}
       (funext fun ⟨y, s⟩ => ?_)
     dsimp only [Prod.map_apply, id_eq]
     rw [BitString.listRow_zero, BitString.ofList_take]
-    have hlen : (ksAcc ++ List.ofFn (BitString.ofList n y)).length =
-        (pre ++ List.ofFn b).length := by simp [hpre]
     have ih := runWith_ctrMaskQueriesFrom_eq_pad oracle iv bs (i + 1)
-      (pre ++ List.ofFn b) (ksAcc ++ List.ofFn (BitString.ofList n y)) hlen s
-    have hzip : List.zipWith xor (ksAcc ++ List.ofFn (BitString.ofList n y))
-        (pre ++ List.ofFn b) =
-        List.zipWith xor ksAcc pre ++ List.ofFn (BitString.ofList n y + b) := by
-      rw [List.zipWith_append hpre, ← BitString.ofFn_add]
-    rw [hzip] at ih
+      (pre ++ List.ofFn b) (ksAcc ++ List.ofFn (BitString.ofList n y)) (by simp [hpre]) s
+    rw [List.zipWith_append hpre, ← BitString.ofFn_add] at ih
     simpa only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_bind,
       ProbOracleComp.runWith_pure, PMF.map_bind, PMF.pure_map, PMF.map, PMF.pure_bind, Prod.map,
       id_eq, List.zipWith_cons_cons, List.flatMap_cons, List.append_assoc, Function.comp_def]
@@ -512,21 +506,20 @@ private theorem isOraclePPT_ctrReduction {L : ℕ → ℕ}
     ProbOracleComp.runWith_simulate]
   congr 2 with request s : 2
   unfold blockModeWordQuery
+  set m0 := undelimit request.2
+  set m1 := dropDelimited request.2
   dsimp only
-  by_cases hvalid : blockPairValid n (undelimit request.2) (dropDelimited request.2) = true
+  by_cases hvalid : blockPairValid n m0 m1 = true
   · simp only [hvalid, ↓reduceIte, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
       blockModeQueryProgram, ProbOracleComp.runWith_sample_bind, BitString.eval_sampleList,
       BitString.uniformList, ProbComp.eval_uniform, PMF.map_bind, PMF.bind_map, Function.comp_def]
     refine congrArg ((PMF.uniformOfFintype (BitString n)).bind ·) (funext fun iv => ?_)
-    have hlenEq : (undelimit request.2).length = (dropDelimited request.2).length := by
-      simpa [blockPairValid] using ((Bool.and_eq_true _ _).mp hvalid).1
-    have hmod : (if bit then dropDelimited request.2 else undelimit request.2).length % n = 0 := by
-      have hm0 : (undelimit request.2).length % n = 0 := by
-        simpa [blockPairValid] using ((Bool.and_eq_true _ _).mp hvalid).2
-      cases bit <;> simp [← hlenEq, hm0]
-    by_cases hcap : (undelimit request.2).length / n ≤ L n
+    have ⟨hlenEq, hm0⟩ : m0.length = m1.length ∧ m0.length % n = 0 := by
+      simpa [blockPairValid] using hvalid
+    have hmod : (if bit then m1 else m0).length % n = 0 := by cases bit <;> simp [← hlenEq, hm0]
+    by_cases hcap : m0.length / n ≤ L n
     · have hsel := blockModeSelect_toBlocks bit hvalid hcap
-      set msg := if bit then dropDelimited request.2 else undelimit request.2
+      set msg := if bit then m1 else m0
       simp only [hcap, ↓reduceIte, hsel, BitString.length_toBlocks, ctrKeystreamQueriesPad,
         ctrKeystreamQueriesWith, ProbOracleComp.runWith_map, ProbOracleComp.runWith_bind,
         ProbOracleComp.runWith_pure, PMF.map_bind, PMF.pure_map, PMF.map_comp, Prod.map, id_eq,
@@ -538,11 +531,8 @@ private theorem isOraclePPT_ctrReduction {L : ℕ → ℕ}
       simpa only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_simulate, PMF.map_comp,
         PMF.map, PMF.bind_bind, PMF.pure_bind, Prod.map, id_eq, List.nil_append,
         List.zipWith_nil_left, Function.comp_def] using hks.symm
-    · have hsel : blockModeSelect (L n) bit
-          (BitString.toBlocks n (undelimit request.2),
-            BitString.toBlocks n (dropDelimited request.2)) = [] := by
-        simp [blockModeSelect, BitString.length_toBlocks, hcap]
-      simp [hcap, hsel, ctrMaskQueriesFrom, ProbOracleComp.runWith_pure]
+    · simp [hcap, blockModeSelect, BitString.length_toBlocks, ctrMaskQueriesFrom,
+        ProbOracleComp.runWith_pure]
   · simp [hvalid]
 
 /-- **Counter mode is CPA-secure for a pseudorandom function** ([BonehShoup2023], Section 5.4.2,
