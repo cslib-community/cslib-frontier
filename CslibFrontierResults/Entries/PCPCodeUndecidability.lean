@@ -10,7 +10,7 @@ import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Languages.Code.PCPCode
 
 /-!
-# Collected results: being a code is undecidable via PCP
+# Collected results: code undecidability for PCP-indexed languages (reduction step)
 -/
 
 register_result "pcp-code-undecidability" where

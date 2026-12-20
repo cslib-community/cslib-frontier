@@ -10,7 +10,7 @@ import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Languages.Code.PCPCode
 
 /-!
-# Collected results: prefix, suffix, bifix, 4-ps and infix codes are undecidable via PCP
+# Collected results: PCP-indexed prefix, suffix, bifix, 4-ps and infix undecidability steps
 -/
 
 register_result "pcp-prefix-suffix-code-undecidability" where
