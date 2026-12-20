@@ -31,7 +31,14 @@ register_result "string-context-galois-connection-sestier-closure" where
   corollaries := [
     Cslib.Language.contexts_sestierClosure
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Independent agent primary-source check by codex-edemaine at commit \
+    eeda74e609 (carried forward to 07c96ca066 in \
+    https://github.com/cslib-community/cslib-frontier/pull/18920#issuecomment-7878698881) \
+    against Marcus1997 (first edition, softcover reprint, Vol. 2, Ch. 5, printed \
+    pp. 218–219 and 222; scan SHA-256 cf68ad2a…0242bd); \
+    https://github.com/cslib-community/cslib-frontier/pull/18920#issuecomment-7877977656; agent \
+    review, not human review."
   scope := "For a fixed language L, contexts L X is the set of contexts (u, v) accepting all \
     strings of X, and strings L Y is the set of strings accepted by all contexts of Y; these \
     are Mathlib's upperPolar and lowerPolar for the relation 'c accepts x in L'. Proves that \
@@ -64,7 +71,14 @@ register_result "kunze-and-grammatical-categories-vs-sestier-closure" where
     Cslib.Language.exists_eq_grammaticalCategory_iff,
     Cslib.Language.Dominates.trans
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Independent agent primary-source check by codex-edemaine at commit \
+    eeda74e609 (carried forward to 07c96ca066 in \
+    https://github.com/cslib-community/cslib-frontier/pull/18920#issuecomment-7878698881) \
+    against Marcus1997 (first edition, softcover reprint, Vol. 2, Ch. 5, printed \
+    pp. 219–222; scan SHA-256 cf68ad2a…0242bd); \
+    https://github.com/cslib-community/cslib-frontier/pull/18920#issuecomment-7877977656; agent \
+    review, not human review."
   scope := "Formalizes Dobrushin's domination (every context accepting x accepts y), \
     distributional classes, Marcus's grammatical category G(X) (X plus the strings dominated \
     by some string of X; Marcus says 'by any string', read here as 'by some string') and \
