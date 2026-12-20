@@ -119,12 +119,12 @@ private theorem VP_step {s : EState} {G : ℕ → Option PBConstr} (h : InvCore 
   rw [byteArray_get!_setPair v (hv.1 ▸ ht) (hv.1 ▸ xor_one_lt.2 ht)]
   by_cases h1 : ℓ = s.asg.trail[i] ^^^ 1
   · subst h1
-    simp [hntx, hnt]
+    simp [hntx, hnt, Nat.xor_assoc]
   · by_cases h2 : ℓ = s.asg.trail[i]
     · subst h2
       simp [h1, hnt, hntx]
     · rw [hv.2 ℓ hℓ, List.take_add_one, List.getElem?_eq_getElem (by simpa using hi)]
-      simp [h1, h2, show ℓ ^^^ 1 ≠ s.asg.trail[i] by grind]
+      simp [h1, h2, show ℓ ^^^ 1 ≠ s.asg.trail[i] from fun e => h1 (by simp [← e, Nat.xor_assoc])]
 
 private theorem SP_step {s : EState} {G : ℕ → Option PBConstr} (h : InvCore s G) {i : ℕ}
     (hi : i < s.asg.trail.size) {sl : Array ℤ} (hs : SP s G sl (min s.qhead (i + 1))) :

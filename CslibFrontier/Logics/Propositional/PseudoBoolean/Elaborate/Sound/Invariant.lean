@@ -56,7 +56,7 @@ theorem byteArray_get!_setPair (b : ByteArray) {i j : ℕ} (hi : i < b.size) (hj
 /-- An array lookup after `Array.setIfInBounds` (covering `Array.set!` via
 `Array.set!_eq_setIfInBounds`). -/
 @[scoped simp, scoped grind =]
-theorem getElem!_setIfInBounds {α : Type} [Inhabited α] (a : Array α) (i j : ℕ) (v : α) :
+theorem getElem!_setIfInBounds {α : Type*} [Inhabited α] (a : Array α) (i j : ℕ) (v : α) :
     (a.setIfInBounds i v)[j]! = if i = j ∧ i < a.size then v else a[j]! := by
   simp only [Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?, Array.getElem?_setIfInBounds]
   split_ifs <;> grind
@@ -65,14 +65,14 @@ attribute [scoped grind =] Array.set!_eq_setIfInBounds
 
 /-- An array lookup after `Array.push`. -/
 @[scoped simp, scoped grind =]
-theorem getElem!_push {α : Type} [Inhabited α] (a : Array α) (x : α) (i : ℕ) :
+theorem getElem!_push {α : Type*} [Inhabited α] (a : Array α) (x : α) (i : ℕ) :
     (a.push x)[i]! = if i = a.size then x else a[i]! := by
   simp only [Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?, Array.getElem?_push]
   split <;> rfl
 
 /-- An array lookup after `Array.modify`. -/
 @[scoped simp, scoped grind =]
-theorem getElem!_modify {α : Type} [Inhabited α] (a : Array α) (i j : ℕ) (f : α → α) :
+theorem getElem!_modify {α : Type*} [Inhabited α] (a : Array α) (i j : ℕ) (f : α → α) :
     (a.modify i f)[j]! = if i = j ∧ i < a.size then f a[j]! else a[j]! := by
   simp only [Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?, Array.getElem?_modify]
   by_cases h1 : i = j
@@ -81,8 +81,8 @@ theorem getElem!_modify {α : Type} [Inhabited α] (a : Array α) (i j : ℕ) (f
   · simp [h1]
 
 /-- An array lookup after `Array.swapIfInBounds`. -/
-@[scoped simp, scoped grind =]
-theorem getElem!_swapIfInBounds {α : Type} [Inhabited α] (a : Array α) (i j k : ℕ) :
+@[scoped grind =]
+theorem getElem!_swapIfInBounds {α : Type*} [Inhabited α] (a : Array α) (i j k : ℕ) :
     (a.swapIfInBounds i j)[k]! =
       if i < a.size ∧ j < a.size then
         if k = i then a[j]! else if k = j then a[i]! else a[k]!
@@ -105,13 +105,8 @@ private theorem xor_one_ne (ℓ : ℕ) : ℓ ^^^ 1 ≠ ℓ := fun h => by
   have := xor_one_mod_two ℓ
   omega
 
-/-- Flipping the polarity bit twice returns the original literal code. -/
-@[scoped simp, scoped grind =]
-theorem xor_one_cancel (ℓ : ℕ) : (ℓ ^^^ 1) ^^^ 1 = ℓ := by
-  simp [Nat.xor_assoc]
-
 /-- Flipping the polarity bit of a literal code preserves the `2 * n` variable bound. -/
-@[scoped simp, scoped grind =]
+@[scoped grind =]
 theorem xor_one_lt {ℓ n : ℕ} : ℓ ^^^ 1 < 2 * n ↔ ℓ < 2 * n := by
   have : (ℓ ^^^ 1) / 2 = ℓ / 2 := by simp [Nat.xor_div_two]
   omega
@@ -737,11 +732,12 @@ theorem AsgOk.assign {n : ℕ} {a : Asg} (h : AsgOk n a) {ℓ r : ℕ} (hℓ : �
     · subst h1
       have hnt : ℓ ^^^ 1 ∉ trail.push ℓ := fun h' =>
         (Array.mem_push.1 h').elim hz2 (xor_one_ne ℓ)
-      simp [hnt]
+      simp [hnt, Nat.xor_assoc]
     · by_cases h2 : m = ℓ
       · subst h2
         simp [h1]
-      · simpa [h1, h2, show m ^^^ 1 ≠ ℓ by grind] using hve m hm
+      · simpa [h1, h2, show m ^^^ 1 ≠ ℓ from fun e => h1 (by simp [← e, Nat.xor_assoc])] using
+          hve m hm
   · intro k hk
     by_cases hk' : k < trail.size
     · simp [Array.getElem_push_lt hk',

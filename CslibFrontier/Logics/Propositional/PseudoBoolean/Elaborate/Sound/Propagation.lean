@@ -792,7 +792,7 @@ private theorem propLoop_inv {G : ℕ → Option PBConstr} :
             Array.mem_def.2 ((asgExt_iff.1 hP.prog.ext).1.subset
               (Array.mem_def.1 (Array.getElem_mem hq)))
           rw [hP.prog.ok.value_eq _ hf]
-          simp [htqb, show s.asg.trail[s.qhead] ^^^ 1 ∉ (hotAsg H1).trail from
+          simp [htqb, Nat.xor_assoc, show s.asg.trail[s.qhead] ^^^ 1 ∉ (hotAsg H1).trail from
             not_both hP.prog.ok hm, hm]
         have hW := watchLoop_spec h hfw (slack := H1.slack) hP.prog.ok hff
         generalize watchLoop s.cpos s.alive (s.asg.trail[s.qhead]! ^^^ 1)
