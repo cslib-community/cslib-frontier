@@ -33,10 +33,11 @@ alphabet includes the blank.
 
 The block code, which maps the blank to an all-blank block, is that of the Isabelle/HOL entry
 [Multitape Alphabet Reduction][SalamonWehar2026]. That entry also covers nondeterministic
-machines, on tapes that are infinite in one direction with a left-end marker, and reads and
-writes one tape at a time, at `(6k + 1) ⌈log₂ |Γ|⌉` steps per step. Here the tapes are infinite
-in both directions, the binary input is read unencoded and all heads move together, so a step
-costs `3 ⌈log₂ |Γ|⌉` steps for any number of tapes. [Arora and Barak, Claim 1.8][AroraBarak07]
+machines, on `k` tapes (the input included) that are infinite in one direction with a left-end
+marker. It processes one tape at a time, so a step takes `k (5w + 2) + 2` steps for
+`w = ⌈log₂ |Γ|⌉`, within `(6k + 1) w`. Here the tapes are infinite in both directions, the binary
+input is read unencoded and all heads move together, so a step takes `3w` steps for any number
+of tapes. [Arora and Barak, Claim 1.8][AroraBarak07]
 state the same reduction, over `{0, 1, □, ▷}` within `4 ⌈log |Γ|⌉ T`.
 
 ## Main definitions
