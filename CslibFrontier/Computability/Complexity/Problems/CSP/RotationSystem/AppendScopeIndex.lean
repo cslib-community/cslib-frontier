@@ -64,8 +64,9 @@ theorem incidenceEdgeIndex_appendScopeOccurrenceEquiv_inr {Rel V : Type} [Decida
       F.occurrences.length + j.val := by
   have h := incidenceEdgeIndex_appendOfFnOccurrenceEquiv_inr F r scope.get j
   unfold incidenceEdgeIndex at h ⊢
-  rw [record_appendOfFnOccurrenceEquiv_inr] at h
+  rw [record_appendOfFnOccurrenceEquiv_inr,
+    show List.ofFn scope.get = scope from List.ofFn_getElem] at h
   rw [record_appendScopeOccurrenceEquiv_inr]
-  simpa only [show List.ofFn scope.get = scope from List.ofFn_getElem, List.get_eq_getElem] using h
+  exact h
 
 end Cslib.Complexity.CSP
