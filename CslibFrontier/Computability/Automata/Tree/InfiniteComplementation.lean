@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Automata.Tree.Infinite
 public import CslibFrontier.Init
 public import Mathlib.Logic.Equiv.Fin.Basic
 import CslibFrontier.Computability.Automata.Omega.InfiniteParityGameDeterminacy
-import CslibFrontier.Computability.Automata.Omega.LAR
 import CslibFrontier.Computability.Automata.Omega.PitermanDeterminization
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.List.FoldMax

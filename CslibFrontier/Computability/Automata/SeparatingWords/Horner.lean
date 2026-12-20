@@ -21,8 +21,6 @@ import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.NumberTheory.Bertrand
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Universal-Start DFA Word Separation, Horner Automata, and Lower Bound

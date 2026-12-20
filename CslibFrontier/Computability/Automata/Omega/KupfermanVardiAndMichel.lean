@@ -19,7 +19,6 @@ public import Mathlib.Data.Nat.Factorial.Basic
 public import Mathlib.GroupTheory.Perm.Basic
 import CslibFrontier.Computability.Automata.NA.Map
 import CslibFrontier.Computability.Automata.Omega.Konig
-import Mathlib.Data.Finset.Card
 import Mathlib.Data.Finset.Lattice.Fold
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Perm
