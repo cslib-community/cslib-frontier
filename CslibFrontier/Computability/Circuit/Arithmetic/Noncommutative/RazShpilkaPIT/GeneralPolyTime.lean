@@ -128,10 +128,9 @@ enc_structure encGeneralNoncommABPPairData (p : ℕ) : GeneralNoncommABPPairData
 
 attribute [local fun_prop] zmod_add_polyTime zmod_sub_polyTime zmod_mul_polyTime
   zmod_neg_polyTime polytime_getElem?_getD razShpilkaDataIsZero_polyTime
-  generalLayerWidthsNat_polyTime
 
 attribute [local aesop safe apply (rule_sets := [PolyTime])]
-  encNoncommABPData_mk_polyTime encGeneralNoncommABPData_mk_polyTime
+  encNoncommABPDataWith_mk_polyTime encGeneralNoncommABPData_mk_polyTime
   encGeneralNoncommABPPairData_mk_polyTime razShpilkaDataIsZero_comp_polyTime
 
 /-! ### Semantics and strict upper-triangularity well-formedness -/
@@ -321,10 +320,10 @@ private def generalLayerDataMat (p : ℕ) [Fact p.Prime] (inner d k : ℕ)
 /-- Concrete degree-`d` layered homogenization (`1 ≤ d`) from precomputed `stepMats` and
 `lastMats`. -/
 private def generalToLayeredData (p : ℕ) [Fact p.Prime] (n inner d : ℕ)
-    (stepMats lastMats : List (List (List (ZMod p)))) : NoncommABPData p where
+    (stepMats lastMats : List (List (List (ZMod p)))) : NoncommABPData (ZMod p) where
   numVars := n
   degree := d
-  widths := generalLayerWidthsNat inner d
+  widths := (List.range (d + 1)).map fun k => if (k == 0) || (k == d) then 1 else inner
   weights := (List.range d).map fun k =>
     (List.range n).map fun x =>
       generalLayerDataMat p inner d k (stepMats.getD x []) (lastMats.getD x [])
@@ -393,15 +392,37 @@ private theorem constClosureData_eq {m : ℕ} {M : List (List (ZMod p))}
     ∀ (t : ℕ) (i j : Fin m),
       (((List.range t).foldl (constClosureStep p m M) (matZeroData p m)).getD i.val []).getD
           j.val 0 =
-        (∑ r ∈ Finset.range t, C ^ r) i j :=
-  hornerMatrixClosure_entry (fun T (i j : Fin m) => (T.getD i.val []).getD j.val 0)
-    (matZeroData p m) (constClosureStep p m M) C (fun _ _ => matZeroData_entry) fun T _ i j => by
-      dsimp only [constClosureStep]
-      rw [matAddData_entry _ _ i.isLt j.isLt, matIdData_entry i.isLt j.isLt,
-        matMulData_entry _ _ i.isLt j.isLt]
-      simp only [Fin.val_eq_val]
-      congr 1
-      exact Finset.sum_congr rfl fun k _ => by rw [hC i k]
+        (∑ r ∈ Finset.range t, C ^ r) i j := by
+  intro t
+  induction t with
+  | zero =>
+    intro i j
+    rw [List.range_zero, List.foldl_nil, Finset.range_zero, Finset.sum_empty, matZeroData_entry]
+    rfl
+  | succ t ih =>
+    intro i j
+    rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil,
+      Finset.sum_range_succ', pow_zero, Matrix.add_apply, Matrix.one_apply,
+      add_comm ((∑ k ∈ Finset.range t, C ^ (k + 1)) i j)]
+    dsimp only [constClosureStep]
+    rw [matAddData_entry _ _ i.isLt j.isLt, matIdData_entry i.isLt j.isLt,
+      matMulData_entry _ _ i.isLt j.isLt]
+    congr 1
+    · by_cases hij : i = j
+      · subst hij
+        simp
+      · simp [hij, Fin.val_ne_of_ne hij]
+    · have hmul : (∑ k : Fin m,
+          (M.getD i.val []).getD k.val 0 *
+            (((List.range t).foldl (constClosureStep p m M)
+                (matZeroData p m)).getD k.val []).getD j.val 0) =
+          (C * ∑ r ∈ Finset.range t, C ^ r) i j := by
+        rw [Matrix.mul_apply]
+        refine Finset.sum_congr rfl fun k _ => ?_
+        rw [hC i k, ih k j]
+      rw [hmul, Matrix.mul_sum, Matrix.sum_apply, Matrix.sum_apply]
+      refine Finset.sum_congr rfl fun r _ => ?_
+      rw [← pow_succ']
 
 private theorem constClosureData_apply {G : GeneralNoncommABPData p} (hG : G.WellFormed)
     (i j : Fin (G.toGeneralNoncommABP.inner + 2)) :
@@ -448,23 +469,23 @@ private theorem lastMats_apply {G : GeneralNoncommABPData p} (hG : G.WellFormed)
   refine Finset.sum_congr rfl fun k _ => ?_
   rw [stepMats_apply hG x i k, constClosureData_apply hG k j]
 
-private theorem generalToLayeredData_wellFormed (n inner d : ℕ)
+private theorem generalToLayeredData_wellFormed (n inner : ℕ) {d : ℕ} (hd : 1 ≤ d)
     (stepMats lastMats : List (List (List (ZMod p)))) :
     (generalToLayeredData p n inner d stepMats lastMats).WellFormed := by
-  refine ⟨by simp [generalToLayeredData, generalLayerWidthsNat], ?_, ?_,
-    by simp [generalToLayeredData], ?_⟩
+  refine ⟨by simp [generalToLayeredData], ?_, ?_, by simp [generalToLayeredData], ?_⟩
   · dsimp only [generalToLayeredData]
-    rw [generalLayerWidthsNat_getD inner d 0 (Nat.zero_le d)]
+    rw [getD_range_map_lt _ _ (Nat.zero_lt_of_lt (by omega : 0 < d + 1))]
     simp
   · dsimp only [generalToLayeredData]
-    rw [generalLayerWidthsNat_getD inner d d le_rfl]
+    rw [getD_range_map_lt _ _ (Nat.lt_succ_self d)]
     simp
   · intro k hk
     dsimp only [generalToLayeredData] at hk ⊢
     rw [getD_range_map_lt _ _ hk]
     refine ⟨by simp, fun M hM => ?_⟩
     obtain ⟨x, _, rfl⟩ := List.mem_map.mp hM
-    rw [generalLayerWidthsNat_getD inner d k hk.le, generalLayerWidthsNat_getD inner d (k + 1) hk]
+    rw [getD_range_map_lt _ _ (by omega : k < d + 1),
+      getD_range_map_lt _ _ (by omega : k + 1 < d + 1)]
     dsimp only [generalLayerDataMat]
     by_cases hd1 : d = 1
     · have hk0 : k = 0 := by omega
@@ -473,24 +494,32 @@ private theorem generalToLayeredData_wellFormed (n inner d : ℕ)
     · have hbd1 : (d == 1) = false := beq_false_of_ne hd1
       by_cases hk0 : k = 0
       · subst hk0
-        simp [hbd1, Ne.symm hd1]
+        simp [hbd1, beq_false_of_ne (by omega : 0 ≠ d), beq_false_of_ne (Ne.symm hd1)]
       · have hbk0 : (k == 0) = false := beq_false_of_ne hk0
-        have hkd : k ≠ d := by omega
+        have hkd : (k == d) = false := beq_false_of_ne (by omega)
         by_cases hk1d : k + 1 = d
-        · simp [hbd1, hbk0, hk0, hkd, hk1d]
-        · simp [hbd1, hbk0, hk0, hkd, hk1d, beq_false_of_ne hk1d]
+        · simp [hbd1, hbk0, hkd, hk1d]
+        · simp [hbd1, hbk0, hkd, beq_false_of_ne hk1d]
 
 private theorem generalToLayeredData_width_eq (G : GeneralNoncommABPData p)
     (stepMats lastMats : List (List (List (ZMod p)))) {d : ℕ} (hd : 1 ≤ d) (k : ℕ) (hk : k ≤ d) :
     (generalToLayeredData p G.numVars G.inner d stepMats lastMats).toNoncommABP.width k =
       (G.toGeneralNoncommABP.toNoncommABP d hd).width k := by
   set D := generalToLayeredData p G.numVars G.inner d stepMats lastMats
-  rw [D.width_toNoncommABP_eq (generalToLayeredData_wellFormed _ _ _ _ _) k]
+  rw [D.width_toNoncommABP_eq (generalToLayeredData_wellFormed _ _ hd _ _) k]
   dsimp only [D, generalToLayeredData]
-  rw [generalLayerWidthsNat_getD G.inner d k hk]
+  rw [getD_range_map_lt _ _ (by omega : k < d + 1)]
   match d, hd with
   | 1, _ => rcases (by omega : k = 0 ∨ k = 1) with rfl | rfl <;> rfl
-  | m + 2, _ => rfl
+  | m + 2, _ =>
+    by_cases h0 : k = 0
+    · subst h0
+      rfl
+    · by_cases hm : k = m + 2
+      · subst hm
+        simp [GeneralNoncommABP.toNoncommABP]
+      · simp [GeneralNoncommABP.toNoncommABP, GeneralNoncommABPData.toGeneralNoncommABP,
+          h0, hm, beq_false_of_ne h0, beq_false_of_ne hm]
 
 private theorem generalToLayeredData_weight_eq_ge_two {G : GeneralNoncommABPData p}
     (hG : G.WellFormed) (m : ℕ) (hd : 1 ≤ m + 2)
@@ -599,7 +628,7 @@ theorem razShpilkaGeneralDataIsZero_eq_true_iff (G : GeneralNoncommABPData p) :
     refine ⟨⟨hG, ?_⟩, fun m hm => ?_⟩
     · exact (constClosureData_apply hG 0 (Fin.last (G.toGeneralNoncommABP.inner + 1))).trans hzero.1
     · rw [razShpilkaDataIsZero_eq_true_iff]
-      refine ⟨generalToLayeredData_wellFormed _ _ _ _ _, ?_⟩
+      refine ⟨generalToLayeredData_wellFormed _ _ (by omega) _ _, ?_⟩
       rw [polynomial_generalToLayeredData hG (d := m + 1) (by omega)]
       exact hzero.2 m hm
 

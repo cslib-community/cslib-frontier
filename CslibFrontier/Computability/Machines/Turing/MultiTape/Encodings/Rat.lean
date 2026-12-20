@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 public import Mathlib.Data.Rat.Init
 import CslibFrontier.Foundations.Data.Nat.BinarySize
@@ -25,6 +26,8 @@ import Mathlib.Data.Rat.Lemmas
 
 * `Turing.MultiTapeTM.encRatData`: framed pair encoding of `(ℤ × ℕ)` used for rationals.
 * `Turing.MultiTapeTM.encRat`: binary encoding of `ℚ` via `(q.num, q.den)`.
+* `Turing.MultiTapeTM.encRatMatrixRows`: binary encoding of a rational matrix `List (List ℚ)`
+  as a framed list of row lists via `encRat`.
 
 ## Main results
 
@@ -59,6 +62,10 @@ abbrev encRatData : ℤ × ℕ ↪ List Bool :=
 
 @[simp]
 theorem encRat_apply (q : ℚ) : encRat q = encRatData (q.num, q.den) := rfl
+
+/-- Binary encoding of a rational matrix row list `List (List ℚ)` via `encRat`. -/
+abbrev encRatMatrixRows : List (List ℚ) ↪ List Bool :=
+  encList (encList encRat)
 
 /-- Exact encoded bit length of `encRat q`. -/
 theorem length_encRat (q : ℚ) :

@@ -63,14 +63,4 @@ public theorem getD_nat_le_length_encList_unary (l : List ℕ) (i : ℕ) :
     (by simp only [encUnary_apply, List.length_replicate])
   simpa only [encUnary_apply, List.length_replicate] using h
 
-/-- Flattening a framed list of lists does not increase its encoded length. -/
-public theorem length_encList_flatten_le {α : Type*} (enc : α ↪ List Bool) (ll : List (List α)) :
-    (encList enc ll.flatten).length ≤ (encList (encList enc) ll).length := by
-  induction ll with
-  | nil => simp
-  | cons l ls ih =>
-    rw [List.flatten_cons, encList_append, encList_cons, List.length_append, List.length_append,
-      length_delimit]
-    exact Nat.add_le_add (Nat.le_succ_of_le (Nat.le_mul_of_pos_left _ (Nat.succ_pos 1))) ih
-
 end Turing.MultiTapeTM

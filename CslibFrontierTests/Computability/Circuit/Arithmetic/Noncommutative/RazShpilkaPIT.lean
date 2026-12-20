@@ -9,15 +9,14 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.RazShpilkaPIT
 public import Mathlib.Algebra.Field.ZMod
-import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.RazShpilkaPIT.RatModPolyTime
 
 /-!
 # Strict-`module` tests for `Noncommutative.RazShpilkaPIT`
 
 Exercises `basisReduce`, layered `NoncommABP` PIT/equivalence and Nisan-optimal minimization,
 non-commutative formula PIT/equivalence (including non-commutativity `x₀ x₁ ≠ x₁ x₀`), `ZMod 2`
-`P`-membership theorems, layered rational `ℚ` `P`-membership theorems, and composite-modulus
-`RatModPolyTime` matrix operations through the public API only.
+`P`-membership theorems, and layered rational `ℚ` `P`-membership theorems (including degree-`0`
+acceptance and malformed-record rejection through the deciders) through the public API only.
 -/
 
 public section
@@ -105,22 +104,26 @@ theorem test_basisReduce :
   have h1 : (1 : ZMod 2) ≠ 0 := by decide
   have hstep1 : basisReduceStep (K := ZMod 2) 2 ⟨[], []⟩ ([1, 0], 0) =
       ⟨[⟨0, 0, [1, 0], [1]⟩], [[1]]⟩ := by
-    simp [basisReduceStep, reduceOneRow, List.range_succ, h1]
+    simp [basisReduceStep, basisReduceStepWith, fieldBasisOps, reduceOneRowWith,
+      List.range_succ, h1]
   have hstep2 : basisReduceStep (K := ZMod 2) 2 ⟨[⟨0, 0, [1, 0], [1]⟩], [[1]]⟩ ([0, 1], 1) =
       ⟨[⟨0, 0, [1, 0], [1]⟩, ⟨1, 1, [0, 1], [0, 1]⟩], [[1], [0, 1]]⟩ := by
-    simp [basisReduceStep, reduceOneRow, vecSubScale, vecAddScale, List.range_succ, List.find?, h1]
+    simp [basisReduceStep, basisReduceStepWith, fieldBasisOps, reduceOneRowWith,
+      reduceOneRowStepWith, vecSubScaleWith, vecAddScaleWith, List.range_succ, List.find?, h1]
   have hstep3 : basisReduceStep (K := ZMod 2) 2
       ⟨[⟨0, 0, [1, 0], [1]⟩, ⟨1, 1, [0, 1], [0, 1]⟩], [[1], [0, 1]]⟩ ([1, 1], 2) =
       ⟨[⟨0, 0, [1, 0], [1]⟩, ⟨1, 1, [0, 1], [0, 1]⟩], [[1], [0, 1], [1, 1]]⟩ := by
-    simp [basisReduceStep, reduceOneRow, vecSubScale, vecAddScale, List.range_succ, List.find?]
+    simp [basisReduceStep, basisReduceStepWith, fieldBasisOps, reduceOneRowWith,
+      reduceOneRowStepWith, vecSubScaleWith, vecAddScaleWith, List.range_succ, List.find?]
   have hfold : ([([1, 0], 0), ([0, 1], 1), ([1, 1], 2)] : List (List (ZMod 2) × ℕ)).foldl
       (basisReduceStep 2) ⟨[], []⟩ =
       ⟨[⟨0, 0, [1, 0], [1]⟩, ⟨1, 1, [0, 1], [0, 1]⟩], [[1], [0, 1], [1, 1]]⟩ := by
     rw [List.foldl_cons, hstep1, List.foldl_cons, hstep2, List.foldl_cons, hstep3, List.foldl_nil]
   have hzip : ([[(1 : ZMod 2), 0], [0, 1], [1, 1]]).zipIdx =
       [([1, 0], 0), ([0, 1], 1), ([1, 1], 2)] := rfl
-  rw [basisReduce, hzip, hfold]
-  rfl
+  rw [basisReduce, basisReduceWith, hzip]
+  exact congrArg (fun st : BasisState (ZMod 2) => (st.basis.map BasisVec.rowIdx, st.rowCoords))
+    hfold
 
 /-- Concrete Raz–Shpilka PIT and equivalence checks on layered `NoncommABP`s over `ZMod 2`. -/
 theorem test_layered_pit_and_equiv :
@@ -201,7 +204,7 @@ theorem test_mem_P_zmod2 :
       rw [← abpX0X1_poly, ← NoncommABPData.polynomial_toNoncommABP_ofNoncommABP]
       exact h.2)
 
-private def ratZeroABP : NoncommABPRatData where
+private def ratZeroABP : NoncommABPData ℚ where
   numVars := 2
   degree := 2
   widths := [1, 2, 1]
@@ -209,17 +212,29 @@ private def ratZeroABP : NoncommABPRatData where
     [ [ [[(1 : ℚ) / 2, -1 / 2]], [[0, 0]] ],
       [ [[0], [0]], [[1], [1]] ] ]
 
-private def ratX0X1ABP : NoncommABPRatData where
+private def ratX0X1ABP : NoncommABPData ℚ where
   numVars := 2
   degree := 2
   widths := [1, 1, 1]
   weights := [ [ [[(1 : ℚ) / 2]], [[0]] ], [ [[0]], [[1]] ] ]
 
-private def ratX1X0ABP : NoncommABPRatData where
+private def ratX1X0ABP : NoncommABPData ℚ where
   numVars := 2
   degree := 2
   widths := [1, 1, 1]
   weights := [ [ [[0]], [[(1 : ℚ) / 2]] ], [ [[1]], [[0]] ] ]
+
+private def ratDeg0ABP : NoncommABPData ℚ where
+  numVars := 2
+  degree := 0
+  widths := [1]
+  weights := []
+
+private def ratMalformedABP : NoncommABPData ℚ where
+  numVars := 2
+  degree := 1
+  widths := [2, 1]
+  weights := []
 
 private theorem ratZeroABP_wellFormed : ratZeroABP.WellFormed :=
   ⟨rfl, rfl, rfl, rfl, fun k hk => by
@@ -255,7 +270,8 @@ private theorem ratX0X1_poly :
   have hw0 : A.width 0 = 1 := rfl
   rw [NoncommABP.polynomial, sum_fin_one hw2, NoncommABP.pre_succ, sum_fin_one hw1,
     NoncommABP.pre_succ, sum_fin_one hw0, NoncommABP.pre_zero, one_mul]
-  dsimp only [A, NoncommABP.edge, NoncommABPRatData.toNoncommABP, Matrix.of_apply]
+  dsimp only [A, NoncommABP.edge, NoncommABPData.toNoncommABP, NoncommABPData.toNoncommABPWith,
+    id_eq, Matrix.of_apply]
   simp [ratX0X1ABP, Fin.sum_univ_two]
 
 private theorem ratX1X0_poly :
@@ -268,7 +284,8 @@ private theorem ratX1X0_poly :
   have hw0 : A.width 0 = 1 := rfl
   rw [NoncommABP.polynomial, sum_fin_one hw2, NoncommABP.pre_succ, sum_fin_one hw1,
     NoncommABP.pre_succ, sum_fin_one hw0, NoncommABP.pre_zero, one_mul]
-  dsimp only [A, NoncommABP.edge, NoncommABPRatData.toNoncommABP, Matrix.of_apply]
+  dsimp only [A, NoncommABP.edge, NoncommABPData.toNoncommABP, NoncommABPData.toNoncommABPWith,
+    id_eq, Matrix.of_apply]
   simp [ratX1X0ABP, Fin.sum_univ_two]
 
 private theorem ratZeroABP_poly : ratZeroABP.toNoncommABP.polynomial = 0 := by
@@ -282,7 +299,8 @@ private theorem ratZeroABP_poly : ratZeroABP.toNoncommABP.polynomial = 0 := by
     NoncommABP.pre_zero, one_mul, one_mul]
   suffices hcancel : (1 / 2 : ℚ) • (ι ℚ (0 : Fin 2) * ι ℚ 1) +
       (-1 / 2 : ℚ) • (ι ℚ (0 : Fin 2) * ι ℚ 1) = 0 by
-    dsimp only [A, NoncommABP.edge, NoncommABPRatData.toNoncommABP, Matrix.of_apply]
+    dsimp only [A, NoncommABP.edge, NoncommABPData.toNoncommABP, NoncommABPData.toNoncommABPWith,
+      id_eq, Matrix.of_apply]
     simpa [ratZeroABP, Fin.sum_univ_two] using hcancel
   rw [← add_smul]
   norm_num
@@ -308,8 +326,8 @@ private theorem half_x0x1_ne_half_x1x0 :
     mul_one, zero_mul, smul_eq_mul, mul_one, smul_zero] at hc
   norm_num at hc
 
-private theorem layered_pair_not_mem_of_eq {P : NoncommABPRatPairData}
-    {L R : NoncommABPRatData} (hL : P.lhs = L) (hR : P.rhs = R)
+private theorem layered_pair_not_mem_of_eq {P : NoncommABPPairData ℚ}
+    {L R : NoncommABPData ℚ} (hL : P.lhs = L) (hR : P.rhs = R)
     (hne : ¬ HEq L.toNoncommABP.polynomial R.toNoncommABP.polynomial) :
     P ∉ NoncommABPEquivRat := by
   intro h
@@ -321,27 +339,19 @@ private theorem layered_pair_not_mem_of_eq {P : NoncommABPRatPairData}
     rfl
   exact hne (h1.trans ((heq_of_eq h.2.2).trans h3))
 
--- Serialized layered rational ABP PIT/equivalence witnesses, `d = 0` boundary, and `P` membership,
--- plus composite-modulus `p = 4` witnesses for `matMulNat_entry`, `constClosureNat_entry`, and
--- `constClosureNat_entry_lt`.
+-- Serialized layered rational ABP PIT/equivalence witnesses (degree 2 cancellation and
+-- non-commutativity) and `P` membership.
 example :
     (∃ A, A ∈ NoncommABPPITRat) ∧
       (∃ A, A.WellFormed ∧ A ∉ NoncommABPPITRat) ∧
       (∃ P, P ∈ NoncommABPEquivRat) ∧
       (∃ P, P.lhs.WellFormed ∧ P.rhs.WellFormed ∧ P ∉ NoncommABPEquivRat) ∧
       NoncommABPPITRat ∈ Cslib.Complexity.P encNoncommABPRatData ∧
-      NoncommABPEquivRat ∈ Cslib.Complexity.P encNoncommABPRatPairData ∧
-      (((matMulNat 4 2 [[1, 2], [0, 3]] [[2, 1], [3, 0]]).getD 0 []).getD 0 0 : ZMod 4) =
-        ∑ k : Fin 2, (([[1, 2], [0, 3]].getD 0 []).getD k.val 0 : ZMod 4) *
-          (([[2, 1], [3, 0]].getD k.val []).getD 0 0 : ZMod 4) ∧
-      (((constClosureNat 4 2 [[0, 3], [0, 0]]).getD 0 []).getD 1 0 : ZMod 4) =
-        (∑ r ∈ Finset.range 2, (Matrix.of fun i j : Fin 2 =>
-          (([[0, 3], [0, 0]].getD i.val []).getD j.val 0 : ZMod 4)) ^ r) 0 1 ∧
-      ((constClosureNat 4 2 [[0, 3], [0, 0]]).getD 0 []).getD 1 0 < 4 := by
-  let zeroPair : NoncommABPRatPairData :=
+      NoncommABPEquivRat ∈ Cslib.Complexity.P encNoncommABPRatPairData := by
+  let zeroPair : NoncommABPPairData ℚ :=
     ⟨2, 2, [1, 2, 1], ratZeroABP.weights, [1, 1, 1],
       [ [ [[(0 : ℚ)]], [[0]] ], [ [[0]], [[0]] ] ]⟩
-  let negLayeredPair : NoncommABPRatPairData :=
+  let negLayeredPair : NoncommABPPairData ℚ :=
     ⟨2, 2, [1, 1, 1], ratX0X1ABP.weights, [1, 1, 1], ratX1X0ABP.weights⟩
   have hpairZ : zeroPair ∈ NoncommABPEquivRat := by
     refine ⟨ratZeroABP_wellFormed, ⟨rfl, rfl, rfl, rfl, fun k hk => by
@@ -356,8 +366,8 @@ example :
       have hw2 : B.width 2 = 1 := rfl
       have hw1 : B.width 1 = 1 := rfl
       rw [NoncommABP.polynomial, sum_fin_one hw2, NoncommABP.pre_succ, sum_fin_one hw1]
-      dsimp only [B, NoncommABP.edge, NoncommABPRatPairData.rhs, NoncommABPRatData.toNoncommABP,
-        Matrix.of_apply]
+      dsimp only [B, NoncommABP.edge, NoncommABPPairData.rhs, NoncommABPData.toNoncommABP,
+        NoncommABPData.toNoncommABPWith, id_eq, Matrix.of_apply]
       simp [zeroPair]
     exact ratZeroABP_poly.trans hB.symm
   have hnegLayered : negLayeredPair ∉ NoncommABPEquivRat :=
@@ -372,13 +382,41 @@ example :
     ⟨ratX0X1ABP, ratX0X1ABP_wellFormed, fun h => half_x0x1_ne_zero ?_⟩,
     ⟨zeroPair, hpairZ⟩,
     ⟨negLayeredPair, ratX0X1ABP_wellFormed, ratX1X0ABP_wellFormed, hnegLayered⟩,
-    noncommABPPITRat_mem_P, noncommABPEquivRat_mem_P,
-    matMulNat_entry (p := 4) _ _ (by omega) (by omega),
-    constClosureNat_entry (p := 4) (fun _ _ => rfl) 0 1,
-    constClosureNat_entry_lt (by omega : 0 < 4) _ (by omega) (by omega)⟩
+    noncommABPPITRat_mem_P, noncommABPEquivRat_mem_P⟩
   have h2 : NoncommABP.polynomial (K := ℚ) (X := Fin 2) (d := 2)
       ratX0X1ABP.toNoncommABP = 0 := h.2
   rw [ratX0X1_poly] at h2
   exact h2
+
+-- Degree-0 acceptance/rejection and malformed-record rejection through the rational deciders.
+example :
+    razShpilkaRatDataEquiv ⟨2, 0, [1], [], [1], []⟩ = true ∧
+      razShpilkaRatDataIsZero ratDeg0ABP = false ∧
+      razShpilkaRatDataIsZero ratMalformedABP = false ∧
+      razShpilkaRatDataEquiv ⟨2, 1, [2, 1], [], [1, 1], [[[[0]], [[0]]]]⟩ = false := by
+  let deg0Pair : NoncommABPPairData ℚ := ⟨2, 0, [1], [], [1], []⟩
+  let malformedPair : NoncommABPPairData ℚ := ⟨2, 1, [2, 1], [], [1, 1], [[[[0]], [[0]]]]⟩
+  have hdeg0_equiv : razShpilkaRatDataEquiv deg0Pair = true := by
+    rw [razShpilkaRatDataEquiv_eq_true_iff]
+    exact ⟨⟨rfl, rfl, rfl, rfl, fun k hk => absurd hk (Nat.not_lt_zero k)⟩,
+      ⟨rfl, rfl, rfl, rfl, fun k hk => absurd hk (Nat.not_lt_zero k)⟩, rfl⟩
+  have hdeg0_pit : razShpilkaRatDataIsZero ratDeg0ABP = false := by
+    rw [Bool.eq_false_iff, ne_eq, razShpilkaRatDataIsZero_eq_true_iff]
+    intro h
+    have h1 : ratDeg0ABP.toNoncommABP.polynomial = 1 := by
+      rw [NoncommABP.polynomial_eq_pre_deg]
+      exact ratDeg0ABP.toNoncommABP.pre_zero _
+    have hc := congrArg (coeff (1 : FreeMonoid (Fin ratDeg0ABP.numVars))) (h1.symm.trans h.2)
+    rw [FreeAlgebra.coeff_one, Finsupp.single_eq_same, map_zero] at hc
+    exact one_ne_zero hc
+  have hmal_pit : razShpilkaRatDataIsZero ratMalformedABP = false := by
+    rw [Bool.eq_false_iff, ne_eq, razShpilkaRatDataIsZero_eq_true_iff]
+    intro h
+    exact absurd h.1.width_zero (by decide)
+  have hmal_equiv : razShpilkaRatDataEquiv malformedPair = false := by
+    rw [Bool.eq_false_iff, ne_eq, razShpilkaRatDataEquiv_eq_true_iff]
+    intro h
+    exact absurd h.1.width_zero (by decide)
+  exact ⟨hdeg0_equiv, hdeg0_pit, hmal_pit, hmal_equiv⟩
 
 end CslibFrontierTests.Computability.Circuit.Arithmetic.Noncommutative.RazShpilkaPIT

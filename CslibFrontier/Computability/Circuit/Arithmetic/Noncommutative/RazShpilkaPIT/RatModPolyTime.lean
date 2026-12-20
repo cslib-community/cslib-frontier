@@ -15,32 +15,31 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import Mathlib.Algebra.Field.ZMod
 import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.RazShpilkaPIT.LayeredPolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat.Mod
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.ComponentBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.Rat.ClearDenom
 import CslibFrontier.Foundations.NumberTheory.PrimeAvoidance
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
+import Mathlib.Data.List.GetD
 
 /-!
-# Shared denominator clearing, modular arithmetic, and Raz–Shpilka engine for `ℚ`
+# Shared denominator clearing, prime avoidance, and runtime-modulus Raz–Shpilka engine
 
-This module provides the shared denominator-clearing, prime-avoidance, and runtime-modulus
-`ℕ`-modular primitives backing deterministic polynomial-time rational non-commutative PIT and
+This module provides the denominator-clearing, prime-avoidance, and runtime-modulus `ℕ`-modular
+layered engine backing deterministic polynomial-time rational non-commutative ABP PIT and
 equivalence over `ℚ`:
 
-* **Rational modular reduction and denominator clearing**: `ratToZMod`, `cleared_rat_facts`,
-  `natCast_cleared_eq_mul_ratToZMod`, `ratModNat`, `natCast_ratModNat`, `ratDenCoprimeMod_polyTime`,
-  `ratModNat_polyTime`, `listDenProd`, `clearInt`, `clearInt_spec`, `intFreeAlgebraMap`,
-  `coeff_intFreeAlgebraMap`, `rat_pit_iff_of_clearing_witness`, and `rat_all_primes_eq_true_iff`.
-* **Runtime-`p` modular basis reduction and layered/general PIT helpers**: `razShpilkaNatIsZero`,
-  `matMulNat`, `constClosureNat`, and `generalLayerWeightsNat`, operating on unary integers
-  `< max p 1` with `ComputableInPolyTime` certificates and exact `ZMod p` correspondence
-  (sharing `hornerMatrixClosure_entry` and `generalLayerWidthsNat` from
-  `RazShpilkaPIT.LayeredPolyTime`).
+* **Denominator clearing and prime avoidance**: `ratToZMod`, `listDenProd`, `listDenProd_pos`,
+  `not_dvd_listDenProd_iff`, `listDenProd_le_two_pow`, `clearInt`, `clearInt_spec`,
+  `entryList_clearing_setup`, `intFreeAlgebraMap`, `intFreeAlgebraMap_algebraMap`,
+  `intFreeAlgebraMap_ι`, `coeff_intFreeAlgebraMap`, `rat_pit_iff_of_clearing_witness`, and
+  `rat_all_primes_eq_true_iff`.
+* **Runtime-`p` modular layered Raz–Shpilka engine**: `razShpilkaNatIsZero`,
+  `razShpilkaNatIsZero_eq`, and `razShpilkaNatIsZero_polyTime`, specializing
+  `RazShpilkaPIT.Layered`'s `basisReduceWith` via `BinaryGcd.modInv` and
+  `Complexity.PolyTime.Rat.Mod` on unary residues `< max p 1`.
 -/
 
 public section
@@ -49,7 +48,7 @@ namespace Cslib.Circuits.Arithmetic
 
 open Cslib.Circuits FreeAlgebra Turing.MultiTapeTM
 
-/-! ### Part 1: Modular reduction, denominator clearing, and prime-avoidance helpers -/
+/-! ### Part 1: Denominator clearing and prime-avoidance helpers -/
 
 section ModularRat
 
@@ -58,14 +57,12 @@ coprime to a prime `p`. -/
 @[expose] def ratToZMod (p : ℕ) (q : ℚ) : ZMod p :=
   (q.num : ZMod p) * (q.den : ZMod p)⁻¹
 
-/-- For prime `p`, a rational denominator not divisible by `p` is nonzero in `ZMod p`. -/
 private theorem den_ne_zero_zmod {p : ℕ} [Fact p.Prime] {q : ℚ} (h : ¬ p ∣ q.den) :
     (q.den : ZMod p) ≠ 0 := by
   rwa [Ne, ZMod.natCast_eq_zero_iff]
 
-/-- If `(D : ℚ) * q = z` for a positive integer `D` and `z : ℤ`, then `q = 0 ↔ z = 0` and
-`q.den ∣ D`. -/
-theorem cleared_rat_facts {D : ℕ} (hD : 0 < D) {z : ℤ} {q : ℚ} (hq : (D : ℚ) * q = (z : ℚ)) :
+private theorem cleared_rat_facts {D : ℕ} (hD : 0 < D) {z : ℤ} {q : ℚ}
+    (hq : (D : ℚ) * q = (z : ℚ)) :
     (q = 0 ↔ z = 0) ∧ q.den ∣ D := by
   have hiff : q = 0 ↔ z = 0 := by
     have hD0 : (D : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr hD.ne'
@@ -84,8 +81,7 @@ theorem cleared_rat_facts {D : ℕ} (hD : 0 < D) {z : ℤ} {q : ℚ} (hq : (D : 
     simpa only [Int.natAbs_mul, Int.natAbs_natCast] using congrArg Int.natAbs hqnum
   exact ⟨hiff, q.reduced.symm.dvd_of_dvd_mul_right ⟨z.natAbs, by rw [hnat, mul_comm]⟩⟩
 
-/-- Relating cleared integer `(S : ℤ)`-scaled rational `m` and `ratToZMod p q` when `¬ p ∣ S`. -/
-theorem natCast_cleared_eq_mul_ratToZMod {p S : ℕ} [Fact p.Prime] {m : ℤ} {q : ℚ}
+private theorem natCast_cleared_eq_mul_ratToZMod {p S : ℕ} [Fact p.Prime] {m : ℤ} {q : ℚ}
     (hpS : ¬ p ∣ S) (hm : (S : ℚ) * q = (m : ℚ)) :
     (m : ZMod p) = (S : ZMod p) * ratToZMod p q := by
   have hS : 0 < S := Nat.pos_of_ne_zero fun h => hpS (h ▸ dvd_zero p)
@@ -99,70 +95,6 @@ theorem natCast_cleared_eq_mul_ratToZMod {p S : ℕ} [Fact p.Prime] {m : ℤ} {q
   rw [ratToZMod, ← mul_assoc]
   exact (eq_mul_inv_iff_mul_eq₀ hpden).mpr hz.symm
 
-/-- Modular inverse on unary `ℕ` by linear search in `List.range p`. -/
-private def natModInv (p a : ℕ) : ℕ :=
-  ((List.range p).find? fun x => a * x % p == 1 % p).getD 0
-
-/-- Modular reduction of a rational `q : ℚ` to a canonical representative
-in `{0, …, max p 1 - 1}`. -/
-def ratModNat (p : ℕ) (q : ℚ) : ℕ :=
-  let m := max p 1
-  ((q.num % (m : ℤ)).toNat * natModInv m (q.den % m)) % m
-
-/-- `ratModNat p 0 = 0`. -/
-theorem ratModNat_zero (p : ℕ) : ratModNat p 0 = 0 := by
-  simp [ratModNat]
-
-/-- Every `natModInv (max p 1) a` is at most `p`. -/
-private theorem natModInv_max_le (p a : ℕ) : natModInv (max p 1) a ≤ p := by
-  dsimp only [natModInv]
-  cases hf : (List.range (max p 1)).find? (fun x => a * x % max p 1 == 1 % max p 1) with
-  | none => simp
-  | some x =>
-    have hx : x < max p 1 := List.mem_range.mp (List.mem_of_find?_eq_some hf)
-    simp only [Option.getD_some]
-    omega
-
-/-- For prime `p` not dividing `a`, `natModInv p a` casts to `(a : ZMod p)⁻¹`. -/
-private theorem natCast_natModInv {p : ℕ} [Fact p.Prime] {a : ℕ} (ha : a % p ≠ 0) :
-    (natModInv p a : ZMod p) = (a : ZMod p)⁻¹ := by
-  have haz : (a : ZMod p) ≠ 0 := by
-    rwa [Ne, ZMod.natCast_eq_zero_iff, Nat.dvd_iff_mod_eq_zero]
-  let invVal := ((a : ZMod p)⁻¹).val
-  have hinv_eq : a * invVal % p = 1 % p := by
-    dsimp only [invVal]
-    rw [← ZMod.natCast_eq_natCast_iff', Nat.cast_mul, Nat.cast_one,
-      ZMod.natCast_zmod_val, mul_inv_cancel₀ haz]
-  have hsome : ∃ x, (List.range p).find? (fun y => a * y % p == 1 % p) = some x := by
-    by_contra hnone
-    cases hf : (List.range p).find? (fun y => a * y % p == 1 % p) with
-    | some x => exact hnone ⟨x, hf⟩
-    | none =>
-      have hbad := List.find?_eq_none.mp hf invVal (List.mem_range.mpr (ZMod.val_lt _))
-      simp [hinv_eq] at hbad
-  obtain ⟨x, hx⟩ := hsome
-  have heq_mod : a * x % p = 1 % p := by simpa only [beq_iff_eq] using List.find?_some hx
-  have hmul : (a : ZMod p) * (x : ZMod p) = 1 := by
-    have hz : ((a * x : ℕ) : ZMod p) = ((1 : ℕ) : ZMod p) :=
-      (ZMod.natCast_eq_natCast_iff' _ _ _).mpr heq_mod
-    simpa only [Nat.cast_mul, Nat.cast_one] using hz
-  rw [show natModInv p a = x by simp [natModInv, hx]]
-  exact mul_left_cancel₀ haz (hmul.trans (mul_inv_cancel₀ haz).symm)
-
-/-- For prime `p` not dividing `q.den`, `ratModNat p q` casts to `ratToZMod p q` in `ZMod p`. -/
-theorem natCast_ratModNat {p : ℕ} [Fact p.Prime] {q : ℚ} (hden : q.den % p ≠ 0) :
-    (ratModNat p q : ZMod p) = ratToZMod p q := by
-  have hp1 : max p 1 = p := Nat.max_eq_left (Fact.out : p.Prime).one_lt.le
-  dsimp only [ratModNat]
-  rw [hp1, ZMod.natCast_mod, Nat.cast_mul,
-    natCast_natModInv (a := q.den % p) (by simpa [Nat.mod_mod] using hden)]
-  have hmod_nn : 0 ≤ q.num % (p : ℤ) :=
-    Int.emod_nonneg _ (Int.natCast_ne_zero.mpr (Fact.out : p.Prime).ne_zero)
-  have hnum_cast : (((q.num % (p : ℤ)).toNat : ℕ) : ZMod p) = (q.num : ZMod p) := by
-    rw [← Int.cast_natCast, Int.toNat_of_nonneg hmod_nn, ZMod.intCast_mod]
-  rw [hnum_cast]
-  simp [ratToZMod, ZMod.natCast_mod]
-
 /-- Product of reduced denominators of a list of rationals. -/
 @[expose] def listDenProd : List ℚ → ℕ
   | [] => 1
@@ -173,21 +105,21 @@ theorem listDenProd_pos : ∀ qs : List ℚ, 0 < listDenProd qs
   | [] => Nat.one_pos
   | q :: qs => Nat.mul_pos q.pos (listDenProd_pos qs)
 
-/-- Every entry's denominator divides `listDenProd qs`. -/
-theorem den_dvd_listDenProd : ∀ {qs : List ℚ} {q : ℚ}, q ∈ qs → q.den ∣ listDenProd qs
+private theorem den_dvd_listDenProd : ∀ {qs : List ℚ} {q : ℚ}, q ∈ qs → q.den ∣ listDenProd qs
   | _ :: qs, q, hq => by
     rcases List.mem_cons.mp hq with rfl | h
     · exact dvd_mul_right _ _
     · exact dvd_mul_of_dvd_right (den_dvd_listDenProd h) _
 
-/-- A prime `p` avoids `listDenProd qs` iff it divides no entry's denominator. -/
+/-- A prime `p` avoids `listDenProd qs` iff every entry's denominator is coprime to `p`. -/
 theorem not_dvd_listDenProd_iff {p : ℕ} [Fact p.Prime] :
-    ∀ qs : List ℚ, ¬ p ∣ listDenProd qs ↔ ∀ q ∈ qs, q.den % p ≠ 0
+    ∀ qs : List ℚ, ¬ p ∣ listDenProd qs ↔ ∀ q ∈ qs, Nat.Coprime q.den p
   | [] => by simp [listDenProd, (Fact.out : p.Prime).not_dvd_one]
   | q :: qs => by
-    rw [listDenProd, (Fact.out : p.Prime).dvd_mul, not_or, not_dvd_listDenProd_iff qs,
-      Nat.dvd_iff_mod_eq_zero]
-    simp only [List.mem_cons, forall_eq_or_imp, ne_eq]
+    have hprime : p.Prime := Fact.out
+    rw [listDenProd, hprime.dvd_mul, not_or, not_dvd_listDenProd_iff qs,
+      ← hprime.coprime_iff_not_dvd, Nat.coprime_comm]
+    simp only [List.mem_cons, forall_eq_or_imp]
 
 /-- Bit-length bound on `listDenProd qs` when every entry encodes within `B` bits. -/
 theorem listDenProd_le_two_pow {B : ℕ} :
@@ -226,36 +158,33 @@ theorem entryList_clearing_setup {entries : List ℚ} {L : ℕ}
   ⟨listDenProd_pos entries, fun _ hq => den_dvd_listDenProd hq,
     fun _ hq => num_den_le_of_length_encRat_le (hq_len _ hq)⟩
 
-/-- Canonical ring homomorphism `FreeAlgebra ℤ X →+* FreeAlgebra R X` mapping `ι ℤ x ↦ ι R x`. -/
+/-- Canonical ring homomorphism `FreeAlgebra ℤ X →+* FreeAlgebra R X` casting word coefficients
+from `ℤ` to `R` via `FreeAlgebra.equivMonoidAlgebraFreeMonoid` and `MonoidAlgebra.mapRingHom`. -/
 @[expose] noncomputable def intFreeAlgebraMap (R : Type*) [CommRing R] {X : Type*} :
     FreeAlgebra ℤ X →+* FreeAlgebra R X :=
-  (FreeAlgebra.lift ℤ (ι R)).toRingHom
+  (FreeAlgebra.equivMonoidAlgebraFreeMonoid.symm.toRingHom.comp
+    (MonoidAlgebra.mapRingHom (FreeMonoid X) (Int.castRingHom R))).comp
+    FreeAlgebra.equivMonoidAlgebraFreeMonoid.toRingHom
 
 /-- `intFreeAlgebraMap R` maps integer scalars to `algebraMap R _ (z : R)`. -/
 theorem intFreeAlgebraMap_algebraMap {R : Type*} [CommRing R] {X : Type*} (z : ℤ) :
     intFreeAlgebraMap R (algebraMap ℤ (FreeAlgebra ℤ X) z) =
       algebraMap R (FreeAlgebra R X) (z : R) := by
-  rw [intFreeAlgebraMap, AlgHom.toRingHom_eq_coe, RingHom.coe_coe, AlgHom.commutes,
-    eq_intCast, map_intCast]
+  rw [eq_intCast, map_intCast, map_intCast]
 
 /-- `intFreeAlgebraMap R` casts every word coefficient from `ℤ` to `R`. -/
 theorem coeff_intFreeAlgebraMap {R : Type*} [CommRing R] {X : Type*}
     (w : FreeMonoid X) (a : FreeAlgebra ℤ X) :
     coeff w (intFreeAlgebraMap R a) = ((coeff w a : ℤ) : R) := by
-  induction a using FreeAlgebra.induction generalizing w with
-  | grade0 z =>
-    rw [intFreeAlgebraMap_algebraMap, Algebra.algebraMap_eq_smul_one,
-      Algebra.algebraMap_eq_smul_one, map_smul, map_smul, coeff_one, coeff_one]
-    by_cases hw : (1 : FreeMonoid X) = w <;> simp [hw]
-  | grade1 x =>
-    rw [show intFreeAlgebraMap R (ι ℤ x) = ι R x from FreeAlgebra.lift_ι_apply _ _,
-      coeff_ι, coeff_ι]
-    by_cases hw : FreeMonoid.of x = w <;> simp [hw]
-  | mul a b iha ihb =>
-    rw [map_mul, FreeAlgebra.coeff_mul, FreeAlgebra.coeff_mul, Int.cast_sum]
-    exact Finset.sum_congr rfl fun i _ => by rw [Int.cast_mul, iha, ihb]
-  | add a b iha ihb =>
-    rw [map_add, map_add, map_add, Int.cast_add, iha, ihb]
+  simp [intFreeAlgebraMap, FreeAlgebra.coeff_def]
+
+/-- `intFreeAlgebraMap R` maps each generator `ι ℤ x` to `ι R x`. -/
+theorem intFreeAlgebraMap_ι {R : Type*} [CommRing R] {X : Type*} (x : X) :
+    intFreeAlgebraMap R (ι ℤ x) = ι R x := by
+  apply FreeAlgebra.ext_coeff
+  intro w
+  rw [coeff_intFreeAlgebraMap, coeff_ι, coeff_ι]
+  by_cases hw : FreeMonoid.of x = w <;> simp [hw]
 
 private theorem natCast_int_ne_zero {p : ℕ} [Fact p.Prime] {z : ℤ} (hz : ¬ p ∣ z.natAbs) :
     (z : ZMod p) ≠ 0 := fun h =>
@@ -330,81 +259,6 @@ theorem rat_all_primes_eq_true_iff (bound : ℕ) (checkCop testMod : ℕ → Boo
       · exact Or.inl (Or.inr (Bool.eq_false_iff.mpr hcop))
     · exact Or.inl (Or.inl hpr)
 
-section ModularRatPolyTime
-
-open ComputableInPolyTime
-
-private theorem natModInv_polyTime :
-    ComputableInPolyTime (fun x : ℕ × ℕ => natModInv x.1 x.2)
-      (encProd encUnary encUnary) encUnary := by
-  unfold natModInv
-  polytime
-
-private theorem natModInv_polyTime' {α : Type} {encIn : α ↪ List Bool} {p a : α → ℕ}
-    (hp : ComputableInPolyTime p encIn encUnary)
-    (ha : ComputableInPolyTime a encIn encUnary) :
-    ComputableInPolyTime (fun x => natModInv (p x) (a x)) encIn encUnary :=
-  natModInv_polyTime.comp (hp.prod ha)
-
-/-- Polynomial-time divisibility check `q.den % p != 0` with unary `p` and binary rational `q`. -/
-theorem ratDenCoprimeMod_polyTime {α : Type} {encIn : α ↪ List Bool} {p : α → ℕ}
-    {q : α → ℚ} (hp : ComputableInPolyTime p encIn encUnary)
-    (hq : ComputableInPolyTime q encIn encRat) :
-    ComputableInPolyTime (fun x => (q x).den % p x != 0) encIn encBool := by
-  have hp_bin : ComputableInPolyTime p encIn encNat := unary_to_binary.comp hp
-  have hmod : ComputableInPolyTime (fun x => (q x).den % p x) encIn encNat :=
-    binary_mod' (rat_den.comp hq) hp_bin
-  exact ComputableInPolyTime.bne hmod (const 0)
-
-/-- Polynomial-time row denominator-coprimality check against a runtime unary modulus `p`. -/
-theorem rowDenCoprime_polyTime {α : Type} {encIn : α ↪ List Bool}
-    {p : α → ℕ} {row : α → List ℚ}
-    (hp : ComputableInPolyTime p encIn encUnary)
-    (hrow : ComputableInPolyTime row encIn (encList encRat)) :
-    ComputableInPolyTime (fun z => (row z).all fun q => q.den % p z != 0) encIn encBool :=
-  allWithInput hrow (ratDenCoprimeMod_polyTime (hp.comp (fst encIn encRat)) (snd encIn encRat))
-
-/-- Polynomial-time matrix denominator-coprimality check against a runtime unary modulus `p`. -/
-theorem matDenCoprime_polyTime {α : Type} {encIn : α ↪ List Bool}
-    {p : α → ℕ} {mat : α → List (List ℚ)}
-    (hp : ComputableInPolyTime p encIn encUnary)
-    (hmat : ComputableInPolyTime mat encIn (encList (encList encRat))) :
-    ComputableInPolyTime
-      (fun z => (mat z).all fun row => row.all fun q => q.den % p z != 0) encIn encBool :=
-  allWithInput hmat (rowDenCoprime_polyTime (hp.comp (fst _ _)) (snd _ _))
-
-/-- Polynomial-time reduction `ratModNat p q` from unary `p` and binary rational `q` to unary. -/
-theorem ratModNat_polyTime {α : Type} {encIn : α ↪ List Bool} {p : α → ℕ} {q : α → ℚ}
-    (hp : ComputableInPolyTime p encIn encUnary)
-    (hq : ComputableInPolyTime q encIn encRat) :
-    ComputableInPolyTime (fun x => ratModNat (p x) (q x)) encIn encUnary := by
-  have hp_max : ComputableInPolyTime (fun x => max (p x) 1) encIn encUnary :=
-    unary_max.comp (hp.prod (const 1))
-  have hm_bin : ComputableInPolyTime (fun x => (max (p x) 1 : ℕ)) encIn encNat :=
-    unary_to_binary.comp hp_max
-  have hm_pos : ∀ x, (0 : ℕ) < max (p x) 1 := fun x => by omega
-  have hnum_bin : ComputableInPolyTime
-      (fun x => ((q x).num % ((max (p x) 1 : ℕ) : ℤ)).toNat) encIn encNat :=
-    intBin_emodNat' (rat_num.comp hq) hm_bin
-  have hnum_un : ComputableInPolyTime
-      (fun x => ((q x).num % ((max (p x) 1 : ℕ) : ℤ)).toNat) encIn encUnary := by
-    refine binary_to_unary_bounded hnum_bin hp_max fun x => ?_
-    have hm_zpos : (0 : ℤ) < max (p x) 1 := Int.natCast_pos.mpr (hm_pos x)
-    have hlt := Int.emod_lt_of_pos (q x).num hm_zpos
-    omega
-  have hden_bin : ComputableInPolyTime (fun x => (q x).den % max (p x) 1) encIn encNat :=
-    binary_mod' (rat_den.comp hq) hm_bin
-  have hden_un : ComputableInPolyTime (fun x => (q x).den % max (p x) 1) encIn encUnary :=
-    binary_to_unary_bounded hden_bin hp_max fun x => (Nat.mod_lt _ (hm_pos x)).le
-  have hmul : ComputableInPolyTime
-      (fun x => ((q x).num % ((max (p x) 1 : ℕ) : ℤ)).toNat *
-        natModInv (max (p x) 1) ((q x).den % max (p x) 1))
-      encIn encUnary :=
-    unary_mul' hnum_un (natModInv_polyTime' hp_max hden_un)
-  exact unary_mod' hmul hp_max
-
-end ModularRatPolyTime
-
 end ModularRat
 
 /-! ### Part 2: Runtime-prime `ℕ`-modular Raz–Shpilka layered engine -/
@@ -421,6 +275,10 @@ private def natModNeg (p a : ℕ) : ℕ := (max p 1 - a % max p 1) % max p 1
 
 private theorem mod_max_le (p a : ℕ) : a % max p 1 ≤ p := by
   have h := Nat.mod_lt a (by omega : 0 < max p 1)
+  omega
+
+private theorem modInv_max_le (p a : ℕ) : BinaryGcd.modInv a (max p 1) ≤ p := by
+  have h := BinaryGcd.modInv_lt (a := a) (by omega : 0 < max p 1)
   omega
 
 private theorem natModSub_le (p a b : ℕ) : natModSub p a b ≤ p := mod_max_le p _
@@ -484,41 +342,18 @@ private example (b : BasisVec ℕ) (st : BasisState ℕ) :
 attribute [local aesop safe apply (rule_sets := [PolyTime])]
   encBasisVecNat_mk_polyTime encBasisStateNat_mk_polyTime
 
-private def vecSubScaleNat (p m : ℕ) (u : List ℕ) (α : ℕ) (w : List ℕ) : List ℕ :=
-  (List.range m).map fun col => natModSub p (u.getD col 0) (natModMul p α (w.getD col 0))
-
-private def vecAddScaleNat (p r : ℕ) (u : List ℕ) (α : ℕ) (w : List ℕ) : List ℕ :=
-  (List.range r).map fun a => natModAdd p (u.getD a 0) (natModMul p α (w.getD a 0))
-
-private def reduceOneRowNatStep (p m r : ℕ) (acc : List ℕ × List ℕ) (b : BasisVec ℕ) :
-    List ℕ × List ℕ :=
-  let α := acc.1.getD b.pivCol 0
-  (vecSubScaleNat p m acc.1 α b.normRow, vecAddScaleNat p r acc.2 α b.invCoord)
-
-private def reduceOneRowNat (p m : ℕ) (basis : List (BasisVec ℕ)) (v : List ℕ) :
-    List ℕ × List ℕ :=
-  basis.foldl (reduceOneRowNatStep p m basis.length)
-    ((List.range m).map fun col => v.getD col 0 % max p 1, List.replicate basis.length 0)
-
-private def basisReduceNatStep (p m : ℕ) (st : BasisState ℕ) (vp : List ℕ × ℕ) :
-    BasisState ℕ :=
-  let q := max p 1
-  let r := st.basis.length
-  let res := reduceOneRowNat p m st.basis vp.1
-  let cur := res.1
-  let coord := res.2
-  ((List.range m).find? fun col => decide (cur.getD col 0 % q ≠ 0)).elim
-    ⟨st.basis, st.rowCoords ++ [coord]⟩
-    fun pcol =>
-      let inv := natModInv q (cur.getD pcol 0 % q)
-      let normRow := cur.map fun x => natModMul p inv x
-      let invCoord := coord.map (fun x => natModNeg p (natModMul p inv x)) ++ [inv]
-      let unitCoord := List.replicate r 0 ++ [1 % q]
-      ⟨st.basis ++ [⟨pcol, vp.2, normRow, invCoord⟩], st.rowCoords ++ [unitCoord]⟩
-
-private def basisReduceNat (p m : ℕ) (rows : List (List ℕ)) : List ℕ × List (List ℕ) :=
-  let st := rows.zipIdx.foldl (basisReduceNatStep p m) ⟨[], []⟩
-  (st.basis.map BasisVec.rowIdx, st.rowCoords)
+/-- Runtime-modulus `ℕ` operations for `RazShpilkaPIT.Layered.basisReduceWith`, using
+`BinaryGcd.modInv` for pivot inversion. -/
+private def natModBasisOps (p : ℕ) : BasisOps ℕ where
+  zero := 0
+  one := 1 % max p 1
+  norm x := x % max p 1
+  add := natModAdd p
+  sub := natModSub p
+  mul := natModMul p
+  neg := natModNeg p
+  inv x := BinaryGcd.modInv x (max p 1)
+  isNonzero x := decide (x % max p 1 ≠ 0)
 
 private def transEntryNat (p : ℕ) (widths : List ℕ) (weights : List (List (List (List ℕ))))
     (k : ℕ) (C : List (List ℕ)) (j a x : ℕ) : ℕ :=
@@ -538,7 +373,7 @@ private def razShpilkaNatTransitionRows (p numVars : ℕ) (widths : List ℕ)
 private def razShpilkaNatStep (p numVars : ℕ) (widths : List ℕ)
     (weights : List (List (List (List ℕ)))) (st : List ℕ × List (List ℕ)) (k : ℕ) :
     List ℕ × List (List ℕ) :=
-  basisReduceNat p (st.1.length * numVars)
+  basisReduceWith (natModBasisOps p) (st.1.length * numVars)
     (razShpilkaNatTransitionRows p numVars widths weights k st.1.length st.2)
 
 /-- Runtime-`p` modular layered Raz–Shpilka zero checker on serialized `ℕ` weights modulo
@@ -551,122 +386,34 @@ def razShpilkaNatIsZero (p numVars degree : ℕ) (widths : List ℕ)
 
 /-! #### Equivalence between `ℕ`-modular reduction and `ZMod p` `razShpilkaIsZero` -/
 
-private def natRowToZMod (p : ℕ) (r : List ℕ) : List (ZMod p) :=
-  r.map Nat.cast
-
-private def basisVecNatToZMod (p : ℕ) (b : BasisVec ℕ) : BasisVec (ZMod p) :=
-  ⟨b.pivCol, b.rowIdx, natRowToZMod p b.normRow, natRowToZMod p b.invCoord⟩
-
-private def basisStateNatToZMod (p : ℕ) (st : BasisState ℕ) : BasisState (ZMod p) :=
-  ⟨st.basis.map (basisVecNatToZMod p), st.rowCoords.map (natRowToZMod p)⟩
-
-private theorem getD_natRowToZMod (p : ℕ) (r : List ℕ) (i : ℕ) :
-    (natRowToZMod p r).getD i 0 = ((r.getD i 0 : ℕ) : ZMod p) := by
-  dsimp only [natRowToZMod]
-  by_cases hi : i < r.length
-  · simp [List.getD_eq_getElem?_getD, hi]
-  · simp [List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.le_of_not_lt hi)]
-
-private theorem getD_map_natRowToZMod (p : ℕ) (rs : List (List ℕ)) (i j : ℕ) :
-    ((rs.map (natRowToZMod p)).getD i []).getD j 0 = (((rs.getD i []).getD j 0 : ℕ) : ZMod p) := by
-  by_cases hi : i < rs.length
-  · simp only [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_eq_getElem hi,
-      Option.map_some, Option.getD_some]
-    exact getD_natRowToZMod p rs[i] j
-  · simp [List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.le_of_not_lt hi)]
-
-private theorem natRowToZMod_map {p : ℕ} (f : ℕ → ℕ) (g : ZMod p → ZMod p)
-    (hfg : ∀ x, (f x : ZMod p) = g (x : ZMod p)) (l : List ℕ) :
-    natRowToZMod p (l.map f) = (natRowToZMod p l).map g := by
-  simp [natRowToZMod, List.map_map, Function.comp_def, hfg]
-
-private theorem natRowToZMod_vecSubScale {p : ℕ} [Fact p.Prime] (m : ℕ) (u : List ℕ) (α : ℕ)
-    (w : List ℕ) :
-    natRowToZMod p (vecSubScaleNat p m u α w) =
-      vecSubScale m (natRowToZMod p u) (α : ZMod p) (natRowToZMod p w) := by
-  rw [natRowToZMod, vecSubScaleNat, vecSubScale, List.map_map]
-  exact List.map_congr_left fun col _ => by
-    simp only [Function.comp_apply, natCast_natModSub, natCast_natModMul, getD_natRowToZMod]
-
-private theorem natRowToZMod_vecAddScale {p : ℕ} [Fact p.Prime] (r : ℕ) (u : List ℕ) (α : ℕ)
-    (w : List ℕ) :
-    natRowToZMod p (vecAddScaleNat p r u α w) =
-      vecAddScale r (natRowToZMod p u) (α : ZMod p) (natRowToZMod p w) := by
-  rw [natRowToZMod, vecAddScaleNat, vecAddScale, List.map_map]
-  exact List.map_congr_left fun a _ => by
-    simp only [Function.comp_apply, natCast_natModAdd, natCast_natModMul, getD_natRowToZMod]
-
-private theorem reduceOneRowNat_eq {p : ℕ} [Fact p.Prime] (m : ℕ) (basis : List (BasisVec ℕ))
-    (v : List ℕ) :
-    let res := reduceOneRowNat p m basis v
-    (natRowToZMod p res.1, natRowToZMod p res.2) =
-      reduceOneRow (K := ZMod p) m (basis.map (basisVecNatToZMod p)) (natRowToZMod p v) := by
-  dsimp only [reduceOneRowNat, reduceOneRow]
-  rw [List.length_map, List.foldl_map]
-  have hinit : (natRowToZMod p ((List.range m).map fun col => v.getD col 0 % max p 1),
-      natRowToZMod p (List.replicate basis.length 0)) =
-      ((List.range m).map fun col => (natRowToZMod p v).getD col 0,
-        List.replicate basis.length (0 : ZMod p)) :=
-    Prod.ext ((List.map_map ..).trans <| List.map_congr_left fun col _ => by
-      simp only [Function.comp_apply, Nat.max_eq_left (Fact.out : p.Prime).one_lt.le,
-        ZMod.natCast_mod, ← getD_natRowToZMod]) (by simp [natRowToZMod, List.map_replicate])
-  rw [← hinit]
-  exact (List.foldl_hom (fun acc : List ℕ × List ℕ => (natRowToZMod p acc.1, natRowToZMod p acc.2))
-    fun acc b => by
-      simp only [reduceOneRowNatStep, basisVecNatToZMod, getD_natRowToZMod,
-        natRowToZMod_vecSubScale, natRowToZMod_vecAddScale]).symm
-
-private theorem basisReduceNatStep_eq {p : ℕ} [Fact p.Prime] (m : ℕ) (st : BasisState ℕ)
-    (vp : List ℕ × ℕ) :
-    basisStateNatToZMod p (basisReduceNatStep p m st vp) =
-      basisReduceStep (K := ZMod p) m (basisStateNatToZMod p st) (natRowToZMod p vp.1, vp.2) := by
-  have hp1 : max p 1 = p := Nat.max_eq_left (Fact.out : p.Prime).one_lt.le
-  dsimp only [basisReduceNatStep, basisReduceStep, basisStateNatToZMod]
-  set res := reduceOneRowNat p m st.basis vp.1
-  set zres := reduceOneRow m (st.basis.map (basisVecNatToZMod p)) (natRowToZMod p vp.1)
-  obtain ⟨hres1, hres2⟩ : natRowToZMod p res.1 = zres.1 ∧ natRowToZMod p res.2 = zres.2 :=
-    Prod.mk.inj (reduceOneRowNat_eq (p := p) m st.basis vp.1)
-  have hfind : (List.range m).find? (fun col => decide (res.1.getD col 0 % max p 1 ≠ 0)) =
-      (List.range m).find? (fun col => decide (zres.1.getD col 0 ≠ 0)) :=
-    congrArg (fun f => (List.range m).find? f) (funext fun col => decide_eq_decide.mpr (by
-      rw [hp1, ← hres1, getD_natRowToZMod, ne_eq, ne_eq, ZMod.natCast_eq_zero_iff,
-        Nat.dvd_iff_mod_eq_zero]))
-  rw [hfind]
-  cases hf : (List.range m).find? (fun col => decide (zres.1.getD col 0 ≠ 0)) with
-  | none => simp [Option.elim, hres2]
-  | some pcol =>
-    have hinv_z : (natModInv (max p 1) (res.1.getD pcol 0 % max p 1) : ZMod p) =
-        (zres.1.getD pcol 0)⁻¹ := by
-      have hp_nz : (res.1.getD pcol 0 % p) % p ≠ 0 := by
-        simpa only [decide_eq_true_eq, ← hres1, getD_natRowToZMod, ne_eq,
-          ZMod.natCast_eq_zero_iff, Nat.dvd_iff_mod_eq_zero, Nat.mod_mod] using List.find?_some hf
-      rw [hp1, natCast_natModInv hp_nz, ← hres1, getD_natRowToZMod, ZMod.natCast_mod]
-    simp only [Option.elim, List.map_append, List.map_singleton, List.length_map]
-    refine congrArg₂ BasisState.mk (congrArg (st.basis.map (basisVecNatToZMod p) ++ [·]) ?_) ?_
-    · refine congrArg₂ (BasisVec.mk pcol vp.2) ?_ ?_
-      · rw [← hres1]
-        exact natRowToZMod_map _ _ (fun x => by rw [natCast_natModMul, hinv_z, hres1]) res.1
-      · rw [natRowToZMod, List.map_append, List.map_singleton, ← hres2]
-        exact congrArg₂ List.append
-          (natRowToZMod_map _ _ (fun x => by rw [natCast_natModNeg, natCast_natModMul, hinv_z])
-            res.2) (congrArg List.singleton hinv_z)
-    · exact congrArg (st.rowCoords.map (natRowToZMod p) ++ [·]) (by
-        simp [natRowToZMod, List.map_replicate, hp1, Nat.mod_eq_of_lt (Fact.out : p.Prime).one_lt])
-
 private theorem basisReduceNat_eq {p : ℕ} [Fact p.Prime] (m : ℕ) (rows : List (List ℕ)) :
-    let out := basisReduceNat p m rows
-    let zout := basisReduce (K := ZMod p) m (rows.map (natRowToZMod p))
-    out.1 = zout.1 ∧ out.2.map (natRowToZMod p) = zout.2 := by
-  dsimp only [basisReduceNat, basisReduce]
-  rw [show (rows.map (natRowToZMod p)).zipIdx =
-      rows.zipIdx.map fun vp => (natRowToZMod p vp.1, vp.2) by
-    induction rows using List.reverseRecOn <;> simp_all [List.zipIdx_append], List.foldl_map]
-  have hres := (List.foldl_hom (basisStateNatToZMod p) (g₁ := basisReduceNatStep p m)
-    (g₂ := fun zst vp => basisReduceStep m zst (natRowToZMod p vp.1, vp.2))
-    (fun st vp => (basisReduceNatStep_eq m st vp).symm) (init := ⟨[], []⟩) (l := rows.zipIdx)).symm
-  refine ⟨?_, congrArg BasisState.rowCoords hres⟩
-  simpa [basisStateNatToZMod, basisVecNatToZMod, List.map_map, Function.comp_def] using
-    congrArg (List.map BasisVec.rowIdx ∘ BasisState.basis) hres
+    let out := basisReduceWith (natModBasisOps p) m rows
+    let zout := basisReduce (K := ZMod p) m (rows.map (List.map Nat.cast))
+    out.1 = zout.1 ∧ out.2.map (List.map Nat.cast) = zout.2 := by
+  have hp : p.Prime := Fact.out
+  have hp1 : max p 1 = p := Nat.max_eq_left hp.one_lt.le
+  exact basisReduceWith_map (ops₁ := natModBasisOps p) (ops₂ := fieldBasisOps (ZMod p))
+    (Nat.cast : ℕ → ZMod p)
+    (by simp [natModBasisOps, fieldBasisOps])
+    (by simp [natModBasisOps, fieldBasisOps, hp1, Nat.mod_eq_of_lt hp.one_lt])
+    (fun x => by simp [natModBasisOps, fieldBasisOps, hp1, ZMod.natCast_mod])
+    (fun x y => natCast_natModAdd x y)
+    (fun x y => natCast_natModSub x y)
+    (fun x y => natCast_natModMul x y)
+    (fun x => natCast_natModNeg x)
+    (fun x hx => by
+      have hndvd : ¬ p ∣ x := by
+        rw [Nat.dvd_iff_mod_eq_zero]
+        simpa [natModBasisOps, hp1] using hx
+      dsimp only [natModBasisOps, fieldBasisOps]
+      rw [hp1]
+      exact BinaryGcd.natCast_modInv_eq_inv hp.pos (hp.coprime_iff_not_dvd.mpr hndvd).symm)
+    (fun x => by
+      dsimp only [natModBasisOps, fieldBasisOps]
+      rw [hp1]
+      exact decide_eq_decide.mpr (by rw [ne_eq, ne_eq, ZMod.natCast_eq_zero_iff,
+        Nat.dvd_iff_mod_eq_zero]))
+    m rows
 
 /-- `razShpilkaNatIsZero` matches `razShpilkaIsZero A` for any `NoncommABP (ZMod p) (Fin numVars)
 degree` whose widths and weights match `widths` and `weights` mod `p`. -/
@@ -682,11 +429,11 @@ theorem razShpilkaNatIsZero_eq {p numVars degree : ℕ} [Fact p.Prime] (widths :
   have hfold : ∀ t ≤ degree,
       let out := (List.range t).foldl step ([0], [[1 % max p 1]])
       let zout := (List.range t).foldl (razShpilkaStep A) ([0], [[1]])
-      out.1 = zout.1 ∧ out.2.map (natRowToZMod p) = zout.2 := by
+      out.1 = zout.1 ∧ out.2.map (List.map Nat.cast) = zout.2 := by
     intro t ht
     induction t with
     | zero =>
-      simp [Nat.max_eq_left (Fact.out : p.Prime).one_lt.le, natRowToZMod,
+      simp [Nat.max_eq_left (Fact.out : p.Prime).one_lt.le,
         Nat.mod_eq_of_lt (Fact.out : p.Prime).one_lt]
     | succ t ih =>
       simp only [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
@@ -694,7 +441,7 @@ theorem razShpilkaNatIsZero_eq {p numVars degree : ℕ} [Fact p.Prime] (widths :
       set st := (List.range t).foldl step ([0], [[1 % max p 1]])
       set zst := (List.range t).foldl (razShpilkaStep A) ([0], [[1]])
       have hrows : (razShpilkaNatTransitionRows p numVars widths weights t st.1.length st.2).map
-          (natRowToZMod p) = razShpilkaTransitionRows A t zst.1.length zst.2 := by
+          (List.map Nat.cast) = razShpilkaTransitionRows A t zst.1.length zst.2 := by
         simp only [razShpilkaNatTransitionRows, razShpilkaTransitionRows,
           List.map_map, h1, ← hw (t + 1) ht]
         refine List.map_congr_left fun j hj => (List.map_flatMap ..).trans <|
@@ -714,7 +461,9 @@ theorem razShpilkaNatIsZero_eq {p numVars degree : ℕ} [Fact p.Prime] (widths :
         rw [sum_range_eq_foldl_zmod]
         exact Finset.sum_congr rfl fun l hl => by
           have hl_lt : l < A.width t := Finset.mem_range.mp hl
-          simp only [g, hl_lt, ↓reduceDIte, ← h2, getD_map_natRowToZMod,
+          simp only [g, hl_lt, ↓reduceDIte, ← h2,
+            show ([] : List (ZMod p)) = [].map Nat.cast from rfl, List.getD_map,
+            show (0 : ZMod p) = ((0 : ℕ) : ZMod p) from Nat.cast_zero.symm, List.getD_map,
             hwt t ht ⟨x, hx_lt⟩ ⟨l, hl_lt⟩ ⟨j, hj_lt⟩]
       have hbr := basisReduceNat_eq (p := p) (st.1.length * numVars)
         (razShpilkaNatTransitionRows p numVars widths weights t st.1.length st.2)
@@ -726,7 +475,7 @@ section NatModPolyTime
 
 open ComputableInPolyTime
 
-attribute [local fun_prop] polytime_getElem?_getD natModInv_polyTime'
+attribute [local fun_prop] polytime_getElem?_getD
 
 @[local fun_prop]
 private theorem natModAdd_polyTime {α : Type} {encIn : α ↪ List Bool} {p a b : α → ℕ}
@@ -734,8 +483,7 @@ private theorem natModAdd_polyTime {α : Type} {encIn : α ↪ List Bool} {p a b
     (ha : ComputableInPolyTime a encIn encUnary)
     (hb : ComputableInPolyTime b encIn encUnary) :
     ComputableInPolyTime (fun x => natModAdd (p x) (a x) (b x)) encIn encUnary := by
-  have hp_max := unary_max.comp (hp.prod (const 1))
-  exact unary_mod' (unary_add' ha hb) hp_max
+  polytime [natModAdd]
 
 @[local fun_prop]
 private theorem natModMul_polyTime {α : Type} {encIn : α ↪ List Bool} {p a b : α → ℕ}
@@ -743,16 +491,14 @@ private theorem natModMul_polyTime {α : Type} {encIn : α ↪ List Bool} {p a b
     (ha : ComputableInPolyTime a encIn encUnary)
     (hb : ComputableInPolyTime b encIn encUnary) :
     ComputableInPolyTime (fun x => natModMul (p x) (a x) (b x)) encIn encUnary := by
-  have hp_max := unary_max.comp (hp.prod (const 1))
-  exact unary_mod' (unary_mul' ha hb) hp_max
+  polytime [natModMul]
 
 @[local fun_prop]
 private theorem natModNeg_polyTime {α : Type} {encIn : α ↪ List Bool} {p a : α → ℕ}
     (hp : ComputableInPolyTime p encIn encUnary)
     (ha : ComputableInPolyTime a encIn encUnary) :
     ComputableInPolyTime (fun x => natModNeg (p x) (a x)) encIn encUnary := by
-  have hp_max := unary_max.comp (hp.prod (const 1))
-  exact unary_mod' (unary_sub' hp_max (unary_mod' ha hp_max)) hp_max
+  polytime [natModNeg]
 
 @[local fun_prop]
 private theorem natModSub_polyTime {α : Type} {encIn : α ↪ List Bool} {p a b : α → ℕ}
@@ -760,32 +506,33 @@ private theorem natModSub_polyTime {α : Type} {encIn : α ↪ List Bool} {p a b
     (ha : ComputableInPolyTime a encIn encUnary)
     (hb : ComputableInPolyTime b encIn encUnary) :
     ComputableInPolyTime (fun x => natModSub (p x) (a x) (b x)) encIn encUnary := by
-  have hp_max := unary_max.comp (hp.prod (const 1))
-  exact unary_mod' (unary_add' (unary_mod' ha hp_max) (unary_sub' hp_max (unary_mod' hb hp_max)))
-    hp_max
+  polytime [natModSub]
 
-private theorem vecSubScaleNat_props (p m : ℕ) (u : List ℕ) (α : ℕ) (w : List ℕ) :
-    (vecSubScaleNat p m u α w).length = m ∧ ∀ x ∈ vecSubScaleNat p m u α w, x ≤ p := by
-  refine ⟨by simp [vecSubScaleNat], fun x hx => ?_⟩
+private theorem vecSubScaleNat_props (p m : ℕ) (u : List ℕ) (c : ℕ) (w : List ℕ) :
+    (vecSubScaleWith (natModBasisOps p) m u c w).length = m ∧
+      ∀ x ∈ vecSubScaleWith (natModBasisOps p) m u c w, x ≤ p := by
+  refine ⟨by simp [vecSubScaleWith], fun x hx => ?_⟩
   obtain ⟨col, _, rfl⟩ := List.mem_map.mp hx
   exact natModSub_le p _ _
 
-private theorem vecAddScaleNat_props (p r : ℕ) (u : List ℕ) (α : ℕ) (w : List ℕ) :
-    (vecAddScaleNat p r u α w).length = r ∧ ∀ x ∈ vecAddScaleNat p r u α w, x ≤ p := by
-  refine ⟨by simp [vecAddScaleNat], fun x hx => ?_⟩
+private theorem vecAddScaleNat_props (p r : ℕ) (u : List ℕ) (c : ℕ) (w : List ℕ) :
+    (vecAddScaleWith (natModBasisOps p) r u c w).length = r ∧
+      ∀ x ∈ vecAddScaleWith (natModBasisOps p) r u c w, x ≤ p := by
+  refine ⟨by simp [vecAddScaleWith], fun x hx => ?_⟩
   obtain ⟨a, _, rfl⟩ := List.mem_map.mp hx
   exact natModAdd_le p _ _
 
 private theorem reduceOneRowNat_spec :
     ComputableInPolyTime
-      (fun q : ((ℕ × ℕ) × List (BasisVec ℕ)) × List ℕ => reduceOneRowNat q.1.1.1 q.1.1.2 q.1.2 q.2)
+      (fun q : ((ℕ × ℕ) × List (BasisVec ℕ)) × List ℕ =>
+        reduceOneRowWith (natModBasisOps q.1.1.1) q.1.1.2 q.1.2 q.2)
       (encProd (encProd (encProd encUnary encUnary) (encList encBasisVecNat)) (encList encUnary))
       (encProd (encList encUnary) (encList encUnary)) ∧
     ∀ p m basis v,
-      (reduceOneRowNat p m basis v).1.length = m ∧
-      (reduceOneRowNat p m basis v).2.length = basis.length ∧
-      (∀ x ∈ (reduceOneRowNat p m basis v).1, x ≤ p) ∧
-      (∀ x ∈ (reduceOneRowNat p m basis v).2, x ≤ p) := by
+      (reduceOneRowWith (natModBasisOps p) m basis v).1.length = m ∧
+      (reduceOneRowWith (natModBasisOps p) m basis v).2.length = basis.length ∧
+      (∀ x ∈ (reduceOneRowWith (natModBasisOps p) m basis v).1, x ≤ p) ∧
+      (∀ x ∈ (reduceOneRowWith (natModBasisOps p) m basis v).2, x ≤ p) := by
   let encIn := encProd (encProd (encProd encUnary encUnary) (encList encBasisVecNat))
     (encList encUnary)
   let inv : ((ℕ × ℕ) × List (BasisVec ℕ)) × List ℕ → List (BasisVec ℕ) →
@@ -795,11 +542,11 @@ private theorem reduceOneRowNat_spec :
       (∀ x ∈ acc.1, x ≤ p) ∧ (∀ x ∈ acc.2, x ≤ p)
   have hstep_pt : ComputableInPolyTime
       (fun x : ((ℕ × ℕ × ℕ) × (List ℕ × List ℕ)) × BasisVec ℕ =>
-        reduceOneRowNatStep x.1.1.1 x.1.1.2.1 x.1.1.2.2 x.1.2 x.2)
+        reduceOneRowStepWith (natModBasisOps x.1.1.1) x.1.1.2.1 x.1.1.2.2 x.1.2 x.2)
       (encProd (encProd (encProd encUnary (encProd encUnary encUnary))
         (encProd (encList encUnary) (encList encUnary))) encBasisVecNat)
       (encProd (encList encUnary) (encList encUnary)) := by
-    polytime [reduceOneRowNatStep, vecSubScaleNat, vecAddScaleNat]
+    polytime [reduceOneRowStepWith, vecSubScaleWith, vecAddScaleWith, natModBasisOps]
   have hres := ComputableInPolyTime.foldlWith_spec
     (encIn := encIn) (encP := encProd encUnary (encProd encUnary encUnary))
     (encA := encBasisVecNat) (encB := encProd (encList encUnary) (encList encUnary))
@@ -808,7 +555,7 @@ private theorem reduceOneRowNat_spec :
     (list := fun q => q.1.2)
     (init := fun ⟨⟨⟨p, m⟩, basis⟩, v⟩ =>
       ((List.range m).map fun col => v.getD col 0 % max p 1, List.replicate basis.length 0))
-    (step := fun ⟨p, m, r⟩ acc b => reduceOneRowNatStep p m r acc b)
+    (step := fun ⟨p, m, r⟩ acc b => reduceOneRowStepWith (natModBasisOps p) m r acc b)
     (by polytime) (by polytime) (by polytime) hstep_pt inv
     (fun ⟨⟨⟨p, m⟩, basis⟩, v⟩ => by
       refine ⟨by simp, by simp, fun x hx => ?_, fun x hx => ?_⟩
@@ -834,10 +581,10 @@ private theorem reduceOneRowNat_spec :
   exact ⟨hres.1, fun p m basis v => hres.2 (((p, m), basis), v)⟩
 
 private theorem reduceOneRowNat_props (p m : ℕ) (basis : List (BasisVec ℕ)) (v : List ℕ) :
-    (reduceOneRowNat p m basis v).1.length = m ∧
-    (reduceOneRowNat p m basis v).2.length = basis.length ∧
-    (∀ x ∈ (reduceOneRowNat p m basis v).1, x ≤ p) ∧
-    (∀ x ∈ (reduceOneRowNat p m basis v).2, x ≤ p) :=
+    (reduceOneRowWith (natModBasisOps p) m basis v).1.length = m ∧
+    (reduceOneRowWith (natModBasisOps p) m basis v).2.length = basis.length ∧
+    (∀ x ∈ (reduceOneRowWith (natModBasisOps p) m basis v).1, x ≤ p) ∧
+    (∀ x ∈ (reduceOneRowWith (natModBasisOps p) m basis v).2, x ≤ p) :=
   reduceOneRowNat_spec.2 p m basis v
 
 @[local fun_prop]
@@ -847,7 +594,7 @@ private theorem reduceOneRowNat_polyTime {α : Type} {encIn : α ↪ List Bool}
     (hm : ComputableInPolyTime m encIn encUnary)
     (hb : ComputableInPolyTime basis encIn (encList encBasisVecNat))
     (hv : ComputableInPolyTime v encIn (encList encUnary)) :
-    ComputableInPolyTime (fun x => reduceOneRowNat (p x) (m x) (basis x) (v x))
+    ComputableInPolyTime (fun x => reduceOneRowWith (natModBasisOps (p x)) (m x) (basis x) (v x))
       encIn (encProd (encList encUnary) (encList encUnary)) :=
   reduceOneRowNat_spec.1.comp (((hp.prod hm).prod hb).prod hv)
 
@@ -863,7 +610,8 @@ private structure BasisReduceNatInv (q : (ℕ × ℕ) × List (List ℕ))
 private theorem basisReduceNatStep_preserves (q : (ℕ × ℕ) × List (List ℕ))
     (consumed : List (List ℕ × ℕ)) (st : BasisState ℕ) (vp : List ℕ × ℕ)
     (hpref : consumed ++ [vp] <+: q.2.zipIdx) (hinv : BasisReduceNatInv q consumed st) :
-    BasisReduceNatInv q (consumed ++ [vp]) (basisReduceNatStep q.1.1 q.1.2 st vp) := by
+    BasisReduceNatInv q (consumed ++ [vp])
+      (basisReduceStepWith (natModBasisOps q.1.1) q.1.2 st vp) := by
   have hj_lt : vp.2 < q.2.length := List.snd_lt_of_mem_zipIdx (hpref.subset (by simp))
   obtain ⟨hr1, hr2, _, hr4⟩ := reduceOneRowNat_props q.1.1 q.1.2 st.basis vp.1
   have hb_old : ∀ b ∈ st.basis, b.pivCol ≤ q.1.2 ∧ b.rowIdx ≤ q.2.length ∧
@@ -874,10 +622,11 @@ private theorem basisReduceNatStep_preserves (q : (ℕ × ℕ) × List (List ℕ
   have hrc_old : ∀ c ∈ st.rowCoords, c.length ≤ (consumed ++ [vp]).length ∧ ∀ x ∈ c, x ≤ q.1.1 :=
     fun c hc => ⟨(hinv.rc_props c hc).1.trans (by simp), (hinv.rc_props c hc).2⟩
   have hlen := hinv.basis_len
-  dsimp only [basisReduceNatStep]
+  dsimp only [basisReduceStepWith]
+  set res := reduceOneRowWith (natModBasisOps q.1.1) q.1.2 st.basis vp.1
+  dsimp only [natModBasisOps]
   cases hf : (List.range q.1.2).find?
-      (fun col => decide ((reduceOneRowNat q.1.1 q.1.2 st.basis vp.1).1.getD col 0 %
-        max q.1.1 1 ≠ 0)) with
+      (fun col => decide (res.1.getD col 0 % max q.1.1 1 ≠ 0)) with
   | none =>
     refine ⟨hlen.trans (by simp), hb_old, by simp [hinv.rc_len], fun c hc => ?_⟩
     rcases List.mem_append.mp hc with hc | hc
@@ -897,7 +646,7 @@ private theorem basisReduceNatStep_preserves (q : (ℕ × ℕ) × List (List ℕ
         · simp only [List.mem_append, List.mem_map, List.mem_singleton]
           rintro _ (⟨_, _, rfl⟩ | rfl)
           · exact natModNeg_le q.1.1 _
-          · exact natModInv_max_le q.1.1 _
+          · exact modInv_max_le q.1.1 _
     · rcases List.mem_append.mp hc with hc | hc
       · exact hrc_old c hc
       · rcases List.mem_singleton.mp hc with rfl
@@ -940,22 +689,23 @@ private theorem length_encBasisStateNat_of_inv (q : (ℕ × ℕ) × List (List �
 
 private theorem basisReduceNat_spec :
     ComputableInPolyTime
-      (fun q : (ℕ × ℕ) × List (List ℕ) => basisReduceNat q.1.1 q.1.2 q.2)
+      (fun q : (ℕ × ℕ) × List (List ℕ) => basisReduceWith (natModBasisOps q.1.1) q.1.2 q.2)
       (encProd (encProd encUnary encUnary) (encList (encList encUnary)))
       (encProd (encList encUnary) (encList (encList encUnary))) ∧
     ∀ p m rows,
-      (basisReduceNat p m rows).1.length ≤ rows.length ∧
-      (∀ i ∈ (basisReduceNat p m rows).1, i ≤ rows.length) ∧
-      (basisReduceNat p m rows).2.length = rows.length ∧
-      (∀ c ∈ (basisReduceNat p m rows).2, c.length ≤ rows.length ∧ ∀ x ∈ c, x ≤ p) := by
+      (basisReduceWith (natModBasisOps p) m rows).1.length ≤ rows.length ∧
+      (∀ i ∈ (basisReduceWith (natModBasisOps p) m rows).1, i ≤ rows.length) ∧
+      (basisReduceWith (natModBasisOps p) m rows).2.length = rows.length ∧
+      (∀ c ∈ (basisReduceWith (natModBasisOps p) m rows).2,
+        c.length ≤ rows.length ∧ ∀ x ∈ c, x ≤ p) := by
   let encIn := encProd (encProd encUnary encUnary) (encList (encList encUnary))
   have hstep_pt : ComputableInPolyTime
       (fun x : ((ℕ × ℕ) × BasisState ℕ) × (List ℕ × ℕ) =>
-        basisReduceNatStep x.1.1.1 x.1.1.2 x.1.2 x.2)
+        basisReduceStepWith (natModBasisOps x.1.1.1) x.1.1.2 x.1.2 x.2)
       (encProd (encProd (encProd encUnary encUnary) encBasisStateNat)
         (encProd (encList encUnary) encUnary))
       encBasisStateNat := by
-    unfold basisReduceNatStep
+    unfold basisReduceStepWith natModBasisOps
     exact ComputableInPolyTime.optionElimWithInput (encB := encUnary)
       (by polytime) (by polytime) (by polytime)
   have hres := ComputableInPolyTime.foldlWith_spec
@@ -964,7 +714,7 @@ private theorem basisReduceNat_spec :
     (encL := encList (encProd (encList encUnary) encUnary))
     (par := Prod.fst) (list := fun q => q.2.zipIdx)
     (init := fun _ => (⟨[], []⟩ : BasisState ℕ))
-    (step := fun par st vp => basisReduceNatStep par.1 par.2 st vp)
+    (step := fun par st vp => basisReduceStepWith (natModBasisOps par.1) par.2 st vp)
     (by polytime) (by polytime) (by polytime) hstep_pt
     BasisReduceNatInv (fun _ => ⟨by simp, by simp, rfl, by simp⟩)
     basisReduceNatStep_preserves
@@ -975,9 +725,9 @@ private theorem basisReduceNat_spec :
       (encBasisStateNat_rowCoords_polyTime hres.1), fun p m rows => ?_⟩
   obtain ⟨hlen_b, hprops_b, hlen_r, hprops_r⟩ := hres.2 ((p, m), rows)
   simp only [List.length_zipIdx] at hlen_b hlen_r hprops_r
-  refine ⟨by simpa [basisReduceNat] using hlen_b, ?_, by simpa [basisReduceNat] using hlen_r,
+  refine ⟨by simpa [basisReduceWith] using hlen_b, ?_, by simpa [basisReduceWith] using hlen_r,
     hprops_r⟩
-  simp only [basisReduceNat, List.mem_map]
+  simp only [basisReduceWith, List.mem_map]
   rintro _ ⟨b, hb, rfl⟩
   exact (hprops_b b hb).2.1
 
@@ -986,7 +736,7 @@ private theorem basisReduceNat_polyTime {α : Type} {encIn : α ↪ List Bool}
     (hp : ComputableInPolyTime p encIn encUnary)
     (hm : ComputableInPolyTime m encIn encUnary)
     (hrows : ComputableInPolyTime rows encIn (encList (encList encUnary))) :
-    ComputableInPolyTime (fun x => basisReduceNat (p x) (m x) (rows x))
+    ComputableInPolyTime (fun x => basisReduceWith (natModBasisOps (p x)) (m x) (rows x))
       encIn (encProd (encList encUnary) (encList (encList encUnary))) := by
   have hc := basisReduceNat_spec.1.comp ((hp.prod hm).prod hrows)
   exact hc.of_enc_eq fun _ => rfl
@@ -1144,291 +894,5 @@ theorem razShpilkaNatIsZero_polyTime {α : Type} {encIn : α ↪ List Bool}
 end NatModPolyTime
 
 end NatModEngine
-
-/-! ### Part 3: Runtime-modulus `ℕ`-modular matrix operations and general-ABP reduction helpers -/
-
-section NatModMatrixOps
-
-private def matZeroNat (m : ℕ) : List (List ℕ) :=
-  List.replicate m (List.replicate m 0)
-
-private def matIdNat (p m : ℕ) : List (List ℕ) :=
-  (List.range m).map fun i => (List.range m).map fun j => if i == j then 1 % max p 1 else 0
-
-private def matAddNat (p m : ℕ) (A B : List (List ℕ)) : List (List ℕ) :=
-  (List.range m).map fun i => (List.range m).map fun j =>
-    natModAdd p ((A.getD i []).getD j 0) ((B.getD i []).getD j 0)
-
-private def matMulEntryNat (p m : ℕ) (A B : List (List ℕ)) (i j : ℕ) : ℕ :=
-  (List.range m).foldl
-    (fun acc k => natModAdd p acc (natModMul p ((A.getD i []).getD k 0) ((B.getD k []).getD j 0)))
-    0
-
-/-- Runtime-`p` modular matrix multiplication on `m × m` unary `ℕ` matrices. -/
-def matMulNat (p m : ℕ) (A B : List (List ℕ)) : List (List ℕ) :=
-  (List.range m).map fun i => (List.range m).map fun j => matMulEntryNat p m A B i j
-
-private def constClosureStepNat (p m : ℕ) (C T : List (List ℕ)) (_ : ℕ) : List (List ℕ) :=
-  matAddNat p m (matIdNat p m) (matMulNat p m C T)
-
-/-- Runtime-`p` modular constant-path closure `I + C + … + C^(m - 1)` on an `m × m` matrix
-(for `m = 0`, returns the empty `0 × 0` matrix `[]`). -/
-def constClosureNat (p m : ℕ) (C : List (List ℕ)) : List (List ℕ) :=
-  (List.range m).foldl (constClosureStepNat p m C) (matZeroNat m)
-
-private def generalLayerMatNat (inner d k : ℕ) (stepM lastM : List (List ℕ)) :
-    List (List ℕ) :=
-  if d == 1 then [[(lastM.getD 0 []).getD (inner + 1) 0]]
-  else if k == 0 then [(List.range inner).map fun j => (stepM.getD 0 []).getD (j + 1) 0]
-  else if k + 1 == d then
-    (List.range inner).map fun i => [(lastM.getD (i + 1) []).getD (inner + 1) 0]
-  else
-    (List.range inner).map fun i =>
-      (List.range inner).map fun j => (stepM.getD (i + 1) []).getD (j + 1) 0
-
-/-- Homogenized degree-`d` layer transition tables built from `stepMats` and `lastMats`. -/
-def generalLayerWeightsNat (n inner d : ℕ)
-    (stepMats lastMats : List (List (List ℕ))) : List (List (List (List ℕ))) :=
-  (List.range d).map fun k =>
-    (List.range n).map fun x =>
-      generalLayerMatNat inner d k (stepMats.getD x []) (lastMats.getD x [])
-
-private theorem matZeroNat_entry {m i j : ℕ} :
-    ((matZeroNat m).getD i []).getD j 0 = 0 := by
-  dsimp only [matZeroNat]
-  by_cases hi : i < m <;> by_cases hj : j < m <;>
-    simp [List.getD_eq_getElem?_getD, hi, hj]
-
-private theorem matAddNat_entry {p m : ℕ} [NeZero p] (A B : List (List ℕ))
-    {i j : ℕ} (hi : i < m) (hj : j < m) :
-    (((matAddNat p m A B).getD i []).getD j 0 : ZMod p) =
-      ((A.getD i []).getD j 0 : ZMod p) + ((B.getD i []).getD j 0 : ZMod p) := by
-  dsimp only [matAddNat]
-  rw [List.getD_map_range _ _ hi, List.getD_map_range _ _ hj, natCast_natModAdd]
-
-private theorem matIdNat_entry {p m i j : ℕ} [NeZero p] (hi : i < m) (hj : j < m) :
-    (((matIdNat p m).getD i []).getD j 0 : ZMod p) = if i = j then 1 else 0 := by
-  dsimp only [matIdNat]
-  rw [List.getD_map_range _ _ hi, List.getD_map_range _ _ hj]
-  by_cases hij : i = j
-  · simp [hij, Nat.max_eq_left (NeZero.one_le (n := p)), ZMod.natCast_mod]
-  · simp [hij]
-
-/-- Entrywise correspondence between `matMulNat` and matrix multiplication over `ZMod p` for any
-nonzero modulus `[NeZero p]`. -/
-theorem matMulNat_entry {p m : ℕ} [NeZero p] (A B : List (List ℕ))
-    {i j : ℕ} (hi : i < m) (hj : j < m) :
-    (((matMulNat p m A B).getD i []).getD j 0 : ZMod p) =
-      ∑ k : Fin m, ((A.getD i []).getD k.val 0 : ZMod p) *
-        ((B.getD k.val []).getD j 0 : ZMod p) := by
-  dsimp only [matMulNat, matMulEntryNat]
-  rw [List.getD_map_range _ _ hi, List.getD_map_range _ _ hj, natCast_foldl_natModAdd,
-    Nat.cast_zero]
-  simp_rw [natCast_natModMul]
-  rw [sum_range_eq_foldl_zmod]
-  exact (Fin.sum_univ_eq_sum_range _ m).symm
-
-/-- Entrywise correspondence between `constClosureNat p m Cnat` and `∑ r ∈ range m, C ^ r` for any
-nonzero modulus `[NeZero p]`. -/
-theorem constClosureNat_entry {p m : ℕ} [NeZero p] {Cnat : List (List ℕ)}
-    {C : Matrix (Fin m) (Fin m) (ZMod p)}
-    (hC : ∀ u v : Fin m, ((Cnat.getD u.val []).getD v.val 0 : ZMod p) = C u v)
-    (i j : Fin m) :
-    (((constClosureNat p m Cnat).getD i.val []).getD j.val 0 : ZMod p) =
-      (∑ r ∈ Finset.range m, C ^ r) i j :=
-  hornerMatrixClosure_entry (fun T (u v : Fin m) => (((T.getD u.val []).getD v.val 0 : ℕ) : ZMod p))
-    (matZeroNat m) (constClosureStepNat p m Cnat) C
-    (fun _ _ => by rw [matZeroNat_entry, Nat.cast_zero])
-    (fun T _ u v => by
-      dsimp only [constClosureStepNat]
-      rw [matAddNat_entry _ _ u.isLt v.isLt, matIdNat_entry u.isLt v.isLt,
-        matMulNat_entry _ _ u.isLt v.isLt]
-      simp only [Fin.val_eq_val]
-      congr 1
-      exact Finset.sum_congr rfl fun k _ => by rw [hC u k])
-    m i j
-
-/-- Every in-bounds entry of `constClosureNat p m Cnat` is strictly below any positive `p`. -/
-theorem constClosureNat_entry_lt {p m : ℕ} (hp : 0 < p) (Cnat : List (List ℕ))
-    {i j : ℕ} (hi : i < m) (hj : j < m) :
-    ((constClosureNat p m Cnat).getD i []).getD j 0 < p := by
-  obtain ⟨m', rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : m ≠ 0)
-  dsimp only [constClosureNat]
-  rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil,
-    constClosureStepNat, matAddNat, List.getD_map_range _ _ hi, List.getD_map_range _ _ hj]
-  exact (Nat.mod_lt _ (by omega : 0 < max p 1)).trans_eq (Nat.max_eq_left hp)
-
-/-- Entry lookup for `generalLayerWeightsNat`. -/
-theorem generalLayerWeightsNat_entry {n inner d k x l j : ℕ}
-    (stepMats lastMats : List (List (List ℕ))) (hk : k < d) (hx : x < n)
-    (hl : l < if k = 0 ∨ k = d then 1 else inner)
-    (hj : j < if k + 1 = 0 ∨ k + 1 = d then 1 else inner) :
-    ((((generalLayerWeightsNat n inner d stepMats lastMats).getD k []).getD x []).getD l []).getD j
-        0 =
-      if d = 1 then ((lastMats.getD x []).getD 0 []).getD (inner + 1) 0
-      else if k = 0 then ((stepMats.getD x []).getD 0 []).getD (j + 1) 0
-      else if k + 1 = d then ((lastMats.getD x []).getD (l + 1) []).getD (inner + 1) 0
-      else ((stepMats.getD x []).getD (l + 1) []).getD (j + 1) 0 := by
-  dsimp only [generalLayerWeightsNat]
-  rw [List.getD_map_range _ _ hk, List.getD_map_range _ _ hx]
-  dsimp only [generalLayerMatNat]
-  by_cases hd1 : d = 1
-  · subst hd1
-    have hk0 : k = 0 := Nat.lt_one_iff.mp hk
-    subst hk0
-    have hl0 : l = 0 := Nat.lt_one_iff.mp (by simpa using hl)
-    have hj0 : j = 0 := Nat.lt_one_iff.mp (by simpa using hj)
-    simp [hl0, hj0]
-  · have hbd1 : (d == 1) = false := beq_false_of_ne hd1
-    by_cases hk0 : k = 0
-    · subst hk0
-      have hl0 : l = 0 := Nat.lt_one_iff.mp (by simpa using hl)
-      have hj' : j < inner := by simpa [hd1, Ne.symm hd1] using hj
-      simp only [hbd1, Bool.false_eq_true, ↓reduceIte, beq_self_eq_true, hl0,
-        List.getD_cons_zero]
-      rw [List.getD_map_range _ _ hj']
-      simp [hd1]
-    · have hbk0 : (k == 0) = false := beq_false_of_ne hk0
-      by_cases hkd : k + 1 = d
-      · have hk_ne_d : k ≠ d := by omega
-        have hl' : l < inner := by simpa [hk0, hk_ne_d] using hl
-        have hj0 : j = 0 := Nat.lt_one_iff.mp (by simpa [hkd] using hj)
-        simp only [hbd1, hbk0, Bool.false_eq_true, ↓reduceIte, hkd, beq_self_eq_true]
-        rw [List.getD_map_range _ _ hl', hj0, List.getD_cons_zero]
-        simp [hd1, hk0]
-      · have hbkd : (k + 1 == d) = false := beq_false_of_ne hkd
-        have hk_ne_d : k ≠ d := by omega
-        have hl' : l < inner := by simpa [hk0, hk_ne_d] using hl
-        have hj' : j < inner := by simpa [hkd] using hj
-        simp only [hbd1, hbk0, hbkd, Bool.false_eq_true, ↓reduceIte]
-        rw [List.getD_map_range _ _ hl', List.getD_map_range _ _ hj']
-        simp [hd1, hk0, hkd]
-
-section NatModMatrixPolyTime
-
-open ComputableInPolyTime
-
-attribute [local fun_prop] polytime_getElem?_getD natModAdd_polyTime natModMul_polyTime
-
-@[local fun_prop]
-private theorem matIdNat_polyTime {α : Type} {encIn : α ↪ List Bool} {p m : α → ℕ}
-    (hp : ComputableInPolyTime p encIn encUnary)
-    (hm : ComputableInPolyTime m encIn encUnary) :
-    ComputableInPolyTime (fun z => matIdNat (p z) (m z)) encIn encUnaryMat := by
-  polytime [matIdNat]
-
-@[local fun_prop]
-private theorem matMulEntryNat_polyTime {α : Type} {encIn : α ↪ List Bool} {p m : α → ℕ}
-    {A B : α → List (List ℕ)} {i j : α → ℕ}
-    (hp : ComputableInPolyTime p encIn encUnary)
-    (hm : ComputableInPolyTime m encIn encUnary)
-    (hA : ComputableInPolyTime A encIn encUnaryMat)
-    (hB : ComputableInPolyTime B encIn encUnaryMat)
-    (hi : ComputableInPolyTime i encIn encUnary)
-    (hj : ComputableInPolyTime j encIn encUnary) :
-    ComputableInPolyTime (fun z => matMulEntryNat (p z) (m z) (A z) (B z) (i z) (j z))
-      encIn encUnary := by
-  let encPar := encProd (encProd encUnaryMat encUnaryMat) (encProd encUnary encUnary)
-  let term : ℕ → (List (List ℕ) × List (List ℕ)) × ℕ × ℕ → ℕ → ℕ :=
-    fun p par k => natModMul p ((par.1.1.getD par.2.1 []).getD k 0)
-      ((par.1.2.getD k []).getD par.2.2 0)
-  have hterm : ComputableInPolyTime (fun q => term q.1.1 q.1.2 q.2)
-      (encProd (encProd encUnary encPar) encUnary) encUnary := by
-    dsimp only [term]
-    polytime
-  dsimp only [matMulEntryNat]
-  exact (foldl_natModAdd_polyTime term hp ((hA.prod hB).prod (hi.prod hj))
-    (ComputableInPolyTime.range.comp hm) hterm).of_enc_eq
-      fun _ => by dsimp only [term, Function.comp_apply]
-
-/-- Polynomial-time computability of `matMulNat`. -/
-@[local fun_prop]
-theorem matMulNat_polyTime {α : Type} {encIn : α ↪ List Bool} {p m : α → ℕ}
-    {A B : α → List (List ℕ)}
-    (hp : ComputableInPolyTime p encIn encUnary)
-    (hm : ComputableInPolyTime m encIn encUnary)
-    (hA : ComputableInPolyTime A encIn encUnaryMat)
-    (hB : ComputableInPolyTime B encIn encUnaryMat) :
-    ComputableInPolyTime (fun z => matMulNat (p z) (m z) (A z) (B z)) encIn encUnaryMat := by
-  polytime [matMulNat]
-
-/-- Polynomial-time computability of `constClosureNat`. -/
-@[local fun_prop]
-theorem constClosureNat_polyTime {α : Type} {encIn : α ↪ List Bool} {p m : α → ℕ}
-    {C : α → List (List ℕ)}
-    (hp : ComputableInPolyTime p encIn encUnary)
-    (hm : ComputableInPolyTime m encIn encUnary)
-    (hC : ComputableInPolyTime C encIn encUnaryMat) :
-    ComputableInPolyTime (fun z => constClosureNat (p z) (m z) (C z)) encIn encUnaryMat := by
-  let encPar := encProd (encProd encUnary encUnary) encUnaryMat
-  let encMat := encUnaryMat
-  let encTop := encProd encPar encUnary
-  let inv : ((ℕ × ℕ) × List (List ℕ)) × ℕ → List (List ℕ) → Prop := fun q T =>
-    T.length ≤ q.1.1.2 ∧ ∀ r ∈ T, r.length ≤ q.1.1.2 ∧ ∀ y ∈ r, y ≤ q.1.1.1
-  have hfold : ComputableInPolyTime
-      (fun q : ((ℕ × ℕ) × List (List ℕ)) × ℕ =>
-        (List.range q.2).foldl (constClosureStepNat q.1.1.1 q.1.1.2 q.1.2)
-          (matZeroNat q.1.1.2))
-      encTop encMat := by
-    refine ComputableInPolyTime.foldlWith_inv (encIn := encTop) (encP := encPar)
-      (encA := encUnary) (encB := encMat) (encL := encList encUnary)
-      (par := Prod.fst) (list := fun q => List.range q.2)
-      (init := fun q => matZeroNat q.1.1.2)
-      (step := fun par T k => constClosureStepNat par.1.1 par.1.2 par.2 T k)
-      (by polytime) (by polytime) (by polytime [matZeroNat])
-      (by polytime [constClosureStepNat, matAddNat]) inv ?_ ?_
-      (PolyBounded.of_forall_le 8 3 fun _ => le_rfl) ?_
-    · intro q
-      refine ⟨by simp [matZeroNat], fun r hr => ?_⟩
-      obtain ⟨_, rfl⟩ := List.mem_replicate.mp hr
-      refine ⟨by simp, fun y hy => ?_⟩
-      obtain ⟨_, rfl⟩ := List.mem_replicate.mp hy
-      exact Nat.zero_le _
-    · intro q T k _ _
-      refine ⟨by simp [constClosureStepNat, matAddNat], fun r hr => ?_⟩
-      dsimp only [constClosureStepNat, matAddNat] at hr
-      obtain ⟨_, _, rfl⟩ := List.mem_map.mp hr
-      refine ⟨by simp, fun y hy => ?_⟩
-      obtain ⟨_, _, rfl⟩ := List.mem_map.mp hy
-      exact natModAdd_le _ _ _
-    · intro q T hinv
-      set L := (encTop q).length
-      have hp_le : q.1.1.1 ≤ L := by enc_len [L, encTop, encPar]
-      have hm_le : q.1.1.2 ≤ L := by enc_len [L, encTop, encPar]
-      have hlen := length_encList_le_mul (encList encUnary) (hinv.1.trans hm_le) fun r hr =>
-        length_encList_unary_le ((hinv.2 r hr).1.trans hm_le)
-          fun y hy => ((hinv.2 r hr).2 y hy).trans hp_le
-      nlinarith
-  exact (hfold.comp ((hp.prod hm).prod hC |>.prod hm)).of_enc_eq fun _ => rfl
-
-@[local fun_prop]
-private theorem generalLayerMatNat_polyTime {α : Type} {encIn : α ↪ List Bool} {inner d k : α → ℕ}
-    {stepM lastM : α → List (List ℕ)}
-    (hi : ComputableInPolyTime inner encIn encUnary)
-    (hd : ComputableInPolyTime d encIn encUnary)
-    (hk : ComputableInPolyTime k encIn encUnary)
-    (hs : ComputableInPolyTime stepM encIn encUnaryMat)
-    (hl : ComputableInPolyTime lastM encIn encUnaryMat) :
-    ComputableInPolyTime (fun z => generalLayerMatNat (inner z) (d z) (k z) (stepM z) (lastM z))
-      encIn encUnaryMat := by
-  polytime [generalLayerMatNat]
-
-/-- Polynomial-time computability of `generalLayerWeightsNat`. -/
-@[local fun_prop]
-theorem generalLayerWeightsNat_polyTime {α : Type} {encIn : α ↪ List Bool} {n inner d : α → ℕ}
-    {stepMats lastMats : α → List (List (List ℕ))}
-    (hn : ComputableInPolyTime n encIn encUnary)
-    (hi : ComputableInPolyTime inner encIn encUnary)
-    (hd : ComputableInPolyTime d encIn encUnary)
-    (hs : ComputableInPolyTime stepMats encIn (encList encUnaryMat))
-    (hl : ComputableInPolyTime lastMats encIn (encList encUnaryMat)) :
-    ComputableInPolyTime
-      (fun z => generalLayerWeightsNat (n z) (inner z) (d z) (stepMats z) (lastMats z))
-      encIn (encList (encList encUnaryMat)) := by
-  polytime [generalLayerWeightsNat]
-
-end NatModMatrixPolyTime
-
-end NatModMatrixOps
 
 end Cslib.Circuits.Arithmetic
