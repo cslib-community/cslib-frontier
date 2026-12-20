@@ -44,11 +44,18 @@ and Attiya, Burckhardt, Gotsman, Morrison, Yang, and Zawirski
 
 ## Model scope relative to primary sources
 
-* This module formalizes the causal-tree / ordered-sibling semantics of `RGA` (equivalent to the
-  linked-list splice loop of [ShapiroPreguicaBaqueroZawirski2011R], Specification 19, under
-  causally monotone timestamps `parent = some p → p < id`). In-place linked-list array complexity
-  bounds and strong list-specification optimality lower bounds from
-  [AttiyaBurckhardtGotsmanMorrisonYangZawirski2016] are not formalized here.
+* This module formalizes the causal-tree / ordered-sibling semantics of `RGA` (`RGAState`, matching
+  the timestamp-ordered tree / TI-tree representation in
+  [AttiyaBurckhardtGotsmanMorrisonYangZawirski2016], §§4.1–4.2, Definition 12). Equivalence between
+  this causal-tree DFS and [ShapiroPreguicaBaqueroZawirski2011R], Specification 19's linked-list
+  splice loop is **not formalized here** (proved in the full version of
+  [AttiyaBurckhardtGotsmanMorrisonYangZawirski2016], Appendix A.1, Proposition 17).
+* Likewise, the Strong List Specification (Definition 7), full RGA specification correctness
+  (Theorem 1), TI-tree stability (Lemma 3), and space/time optimality lower bounds of
+  [AttiyaBurckhardtGotsmanMorrisonYangZawirski2016] are not formalized here; this module proves
+  op-based convergence (`rga_cmrdt_strong_convergence`), direct parent-before-child order
+  (`rga_preserves_causal_insert_order`), same-parent descending-ID sibling tie-breaking
+  (`rga_concurrent_siblings_order`), and tombstone idempotence/persistence on a `WellFormed` tree.
 
 ## Main definitions
 

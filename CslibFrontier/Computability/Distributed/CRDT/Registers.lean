@@ -40,6 +40,11 @@ and Almeida, Shoker, and Baquero [AlmeidaShokerBaquero2018], §7.4, Figure 14):
 * `LWWRegister` assumes `[LinearOrder V]` purely to make `SemilatticeSup` total when two malformed
   writes share an identical `(timestamp, replica)` pair; Shapiro et al. Specification 8 assumes
   timestamps are globally unique across writes.
+* `LWWElementSet` compacts [ShapiroPreguicaBaqueroZawirski2011R], §3.3.3, Figure 12's pair-sets
+  `(A, R)` of `(element, timestamp)` entries into pointwise maximum add/remove timestamps
+  `α → WithBot (LWWStamp T P)`, and provides remove-biased membership (`memRemBias`, cf.
+  [AlmeidaShokerBaquero2018], §7.2, p. 16) alongside RR-7506 §3.3.3's add-biased lookup
+  (`memAddBias`).
 * `MVRegister` uses the dot-store plus version-vector representation (equivalent to
   [AlmeidaShokerBaquero2018], Figure 14, with causal context compressed to a per-replica version
   vector `P → ℕ`) rather than tagging each value with a full version vector as in Specification 10.
@@ -243,7 +248,7 @@ inductive LWWElementSetOp (T P α : Type*) where
   deriving @[expose] DecidableEq
 
 /-- State-based Last-Writer-Wins Element Set (`LWW-Element-Set`,
-[ShapiroPreguicaBaqueroZawirski2011R], §3.3.3, Figure 12, pp. 24–25): maps each element `x : α`
+[ShapiroPreguicaBaqueroZawirski2011R], §3.3.3, Figure 12, p. 24): maps each element `x : α`
 to its highest observed add-timestamp `addTs x` and highest observed remove-timestamp `remTs x`
 in `WithBot (LWWStamp T P)`. -/
 @[ext]

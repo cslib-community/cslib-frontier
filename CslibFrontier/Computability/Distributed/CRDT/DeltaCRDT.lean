@@ -21,21 +21,25 @@ shipping over `Cslib.LTS`, causal consistency under the causal delta-merging con
 prefix delta-intervals), a paired non-causal single-delta counterexample, and concrete compact
 `δ`-mutators for existing counter and set CRDTs (toward #18800 / #7502, after Almeida, Shoker, and
 Baquero [AlmeidaShokerBaquero2018], §§4–6, Definitions 1–6, Propositions 1–2, Corollary 1, and
-Algorithms 1–2).
+Algorithm 1).
 
 ## Model scope relative to primary sources
 
 * `DeltaMutator` formalizes the delta-state decomposition equation `s ⊔ delta op s = C.update op s`
-  ([AlmeidaShokerBaquero2018], §4.1, Definition 1) relative to any `C : CvRDT S Op Q`.
-* `DeltaMutator.deltaGossipLTS` models asynchronous delta-interval shipping (`[a, b)` slices of an
-  append-only per-replica delta buffer) with packet reordering, duplication, and drops (combining
-  the basic anti-entropy dissemination of Algorithm 1 with the explicit delta-intervals of
-  Definition 4). Buffer garbage collection and volatile crash-recovery of Algorithm 2 (§6.1) are
-  not modeled here.
-* `DeltaMutator.replica_eq_evalHistory` and `DeltaMutator.deltaInterval_causal_consistency`
-  establish full-state `CvRDT.evalHistory` equivalence and causal closure under the causal
-  delta-merging condition (`CausalDeltaMergingTrace`, Definition 6 / Proposition 2) and for
-  contiguous prefix delta-intervals (`IsPrefixDeltaTrace`).
+  ([AlmeidaShokerBaquero2018], §4, Definition 1 & §4.1) relative to any `C : CvRDT S Op Q`.
+* `DeltaMutator.deltaGossipLTS` (`DeltaGossipState`) models Definitions 4–5 over an append-only
+  per-replica delta buffer (`[a, b)` delta-interval slices) with asynchronous packet reordering,
+  duplication, and drops, plus an external causal-merging guard. Algorithm 2's acknowledgment map
+  `A_i`, `(ack, n)` messages, `d ⋢ X_i` send filter, Proposition 3, buffer garbage collection, and
+  volatile crash-recovery (§6.1) are not modeled here.
+* `CausalDeltaMergingStep` and `DeltaMutator.CausalDeltaMergingTrace` enforce ghost update-ID set
+  inclusion (`deltaIntervalHist (s.deltaBuf pkt.src) 0 pkt.group.start ⊆ s.history pkt.dest`),
+  which is a strictly stronger ghost-history sufficient condition than [AlmeidaShokerBaquero2018],
+  §6, Definition 6's lattice-state inequality `X_i ⊒ X_j^a`: `IsCausallyClosed` on ghost update IDs
+  depends on this stronger guard. `DeltaMutator.replica_eq_evalHistory` and
+  `DeltaMutator.deltaInterval_causal_consistency` (under `IsPrefixDeltaAction`) prove ghost-history
+  causal closure and concrete-state equality with `evalHistory C.init s.postState (s.history p)`
+  rather than Proposition 2's existential full-state `CvRDT.gossipLTS` trace simulation verbatim.
 
 ## Main definitions
 
@@ -59,10 +63,10 @@ Algorithms 1–2).
 * `Cslib.Distributed.CRDT.DeltaMutator.replica_eq_evalHistory_delta`,
   `Cslib.Distributed.CRDT.DeltaMutator.strong_convergence`: unconditional delta-state `SEC` over
   `deltaGossipLTS` under arbitrary reordering, duplication, and loss (Proposition 1).
-* `Cslib.Distributed.CRDT.DeltaMutator.replica_eq_evalHistory`: under causal delta-merging
-  (`CausalDeltaMergingTrace`), every replica's state equals full-state
-  `evalHistory C.init s.postState (s.history p)` and its history is causally closed (Proposition 2
-  / Corollary 1).
+* `Cslib.Distributed.CRDT.DeltaMutator.replica_eq_evalHistory`: under the ghost-history causal
+  delta-merging guard (`CausalDeltaMergingTrace`), every replica's ghost history is causally closed
+  and its state equals `evalHistory C.init s.postState (s.history p)` (a ghost-history analogue of
+  Proposition 2 / Corollary 1).
 * `Cslib.Distributed.CRDT.DeltaMutator.deltaInterval_causal_consistency`: contiguous prefix
   delta-interval shipping (`[0, b)`) preserves causal closure and full-state equivalence at every
   replica.
@@ -87,8 +91,8 @@ open Cslib
 /-! ### `DeltaMutator`: Delta-State Decomposition of a `CvRDT` -/
 
 /-- A delta-mutator decomposition of a state-based `CvRDT S Op Q` ([AlmeidaShokerBaquero2018],
-§4.1, Definition 1): each operation `op` produces a compact delta-state `delta op s : S` whose join
-with `s` equals the full update `C.update op s`. -/
+§4, Definition 1 & §4.1): each operation `op` produces a compact delta-state `delta op s : S` whose
+join with `s` equals the full update `C.update op s`. -/
 structure DeltaMutator {S Op Q : Type*} [SemilatticeSup S] (C : CvRDT S Op Q) where
   /-- Delta-mutator `mᵟ : Op → S → S` returning a compact delta-state in `S`. -/
   delta : Op → S → S
@@ -308,8 +312,10 @@ structure DeltaGossipPacket (P UId S : Type*) where
   ghostHist : Finset UId
   deriving @[expose] DecidableEq
 
-/-- Global configuration of an asynchronous `δ`-CRDT anti-entropy gossip network
-([AlmeidaShokerBaquero2018], Algorithms 1–2). -/
+/-- Global configuration of an asynchronous `δ`-CRDT anti-entropy gossip network modeling
+[AlmeidaShokerBaquero2018], Definitions 4–5 (delta buffers and delta-intervals with an external
+causal-merging guard; Algorithm 2's acknowledgment map `A_i`, `(ack, n)` messages, `d ⋢ X_i`
+filter, buffer GC, and crash recovery are not modeled). -/
 @[ext]
 structure DeltaGossipState (P UId S : Type*) where
   /-- Current semilattice state at each replica. -/
@@ -345,9 +351,11 @@ inductive DeltaGossipAction (P UId Op S : Type*) where
   | drop (pkt : DeltaGossipPacket P UId S)
   deriving @[expose] DecidableEq
 
-/-- Causal delta-merging step guard ([AlmeidaShokerBaquero2018], Definition 6): merging a
-delta-interval `Δ^{a, b}` from `pkt.src` into `pkt.dest` requires `pkt.dest` to already reflect
-`pkt.src`'s causal prefix `[0, a)`. -/
+/-- Ghost-history causal delta-merging step guard (a strictly stronger ghost update-ID set
+inclusion sufficient condition than [AlmeidaShokerBaquero2018], §6, Definition 6's lattice-state
+inequality `X_i ⊒ X_j^a`): merging delta-interval `Δ^{a, b}` from `pkt.src` into `pkt.dest`
+requires `pkt.dest`'s ghost history to contain `pkt.src`'s prefix `[0, a)`
+(`deltaIntervalHist (s.deltaBuf pkt.src) 0 pkt.group.start ⊆ s.history pkt.dest`). -/
 @[expose]
 def CausalDeltaMergingStep {P UId Op S : Type*} [DecidableEq UId]
     (s : DeltaGossipState P UId S) : DeltaGossipAction P UId Op S → Prop
@@ -487,7 +495,8 @@ theorem DeltaMutator.deltaGossipLTS_mTr_iff (D : DeltaMutator C) (G : Digraph P)
        fun ⟨⟨hen, hv⟩, h⟩ => .stepL ⟨hen, rfl⟩ ((ih _).mpr ⟨hv, h⟩)⟩
 
 /-- Trace-level predicate asserting that every merge step along `xl` starting from `s₀` obeys
-Almeida–Shoker–Baquero's causal delta-merging condition (`CausalDeltaMergingStep`). -/
+the ghost-history causal delta-merging guard (`CausalDeltaMergingStep`, strictly stronger than
+[AlmeidaShokerBaquero2018], §6, Definition 6's lattice-state inequality). -/
 @[expose]
 def DeltaMutator.CausalDeltaMergingTrace (D : DeltaMutator C) :
     DeltaGossipState P UId S → List (DeltaGossipAction P UId Op S) → Prop
@@ -801,10 +810,11 @@ private theorem causalPrefixClosed_mTr (D : DeltaMutator C) {G : Digraph P}
     rcases htr with ⟨hen, rfl⟩
     exact ih (deltaGossipInv_step D hinv₀ hen) (causalPrefixClosed_step D hinv₀ hc₀ hen hcm.1) hcm.2
 
-/-- Delta-to-full-state equivalence under the causal delta-merging condition
-([AlmeidaShokerBaquero2018], §6, Proposition 2 & Corollary 1): whenever an execution of
-`D.deltaGossipLTS G` obeys `D.CausalDeltaMergingTrace`, every replica's observed history is
-causally closed (`IsCausallyClosed`) and its concrete state equals full-state
+/-- Ghost-history delta-to-full-state `evalHistory` equality under `CausalDeltaMergingTrace`
+(a ghost-history analogue of [AlmeidaShokerBaquero2018], §6, Proposition 2 & Corollary 1 rather
+than an existential full-state `CvRDT.gossipLTS` trace simulation): whenever an execution of
+`D.deltaGossipLTS G` obeys the stronger ghost-ID guard `D.CausalDeltaMergingTrace`, every
+replica's ghost history is causally closed (`IsCausallyClosed`) and its concrete state equals
 `evalHistory C.init s.postState (s.history p)`. -/
 theorem DeltaMutator.replica_eq_evalHistory (D : DeltaMutator C) {G : Digraph P}
     {xl : List (DeltaGossipAction P UId Op S)} {s : DeltaGossipState P UId S}
