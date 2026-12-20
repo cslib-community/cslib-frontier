@@ -14,6 +14,7 @@ public import Mathlib.Data.Fintype.Powerset
 import CslibFrontier.Foundations.Data.BitString.Agree
 import CslibFrontier.Foundations.Data.Nat.Choose
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
+import Mathlib.Tactic.Linarith -- shake: keep
 import Mathlib.Tactic.Ring
 import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
 
