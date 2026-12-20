@@ -397,7 +397,11 @@
         links.push(`<a href="${esc(b.url)}" target="_blank" rel="noopener">Paper ↗</a>`);
       }
       if (bibKey) links.push(`<a href="${esc(V.apiRef(bibKey))}"><code>[${esc(bibKey)}]</code></a>`);
-      if (b.line && meta.repoUrl) links.push(`<a href="${esc(V.source("references.bib", b.line))}">bib#L${int(b.line)}</a>`);
+      if (b.line && meta.repoUrl) {
+        const bibFile = b.file || "references.bib";
+        const bibLabel = bibFile === "references.bib" ? `bib#L${int(b.line)}` : `${bibFile}#L${int(b.line)}`;
+        links.push(`<a href="${esc(V.source(bibFile, b.line))}">${esc(bibLabel)}</a>`);
+      }
     } else if (bibKey) {
       links.push(`<a href="${esc(V.apiRef(bibKey))}"><code>[${esc(bibKey)}]</code></a>`);
       if (meta.repoUrl) links.push(`<a href="${esc(V.source("references.bib"))}">references.bib</a>`);
@@ -632,6 +636,22 @@
       }
     }
   }
+
+  window.__csfCiteContext = () => {
+    if (state.sel == null || !R[state.sel]) return null;
+    const r = R[state.sel];
+    const src = r.module
+      ? V.source(V.modPath(r.module) + ".lean")
+      : (r.registry_file ? V.source(r.registry_file, r.registry_line || undefined) : "");
+    return {
+      label: "This formalization",
+      title: r.title,
+      keySuffix: r.id || r.title,
+      hash: "r=" + encodeURIComponent(r.id),
+      sourceUrl: src && /^https?:\/\//i.test(src) ? src : "",
+      disclaimer: "Cites the Lean formalization in cslib-frontier (see Cited sources below for primary papers).",
+    };
+  };
 
   applyHash(true);
   window.addEventListener("hashchange", () => applyHash(false));
