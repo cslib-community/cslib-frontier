@@ -47,8 +47,8 @@ register_result "odonnell-unique-large-fourier-coeff" where
   scope := "For any ±1-valued Boolean function f : (ι → Bool) → Bool over a finite coordinate \
     type ι, if |f̂(S)| > 1/2 and |f̂(T)| > 1/2 then S = T. In contrast, for any nonempty ι there \
     exists a real-valued function f with ‖f‖₂ = 1 (Parseval sum 1) having two distinct Fourier \
-    coefficients both strictly exceeding 1/2 (indeed equal to 1/√2), showing that the Boolean \
-    codomain cannot be relaxed to ‖f‖₂ = 1."
+    coefficients strictly exceeding 1/2 (witnessed in the proof by two coefficients of 1/√2), \
+    showing that the Boolean codomain cannot be relaxed to ‖f‖₂ = 1."
 
 register_result "odonnell-random-boolean-fourier-moments" where
   title := "Mean and variance of a Fourier coefficient of a uniformly random Boolean function"
@@ -77,6 +77,8 @@ register_result "odonnell-boolean-dual-odd-even" where
     Cslib.BitString.fourierCoeff_dual,
     Cslib.BitString.fourierCoeff_oddPart,
     Cslib.BitString.fourierCoeff_evenPart,
+    Cslib.BitString.oddPart_eq_sum_fourierCoeff,
+    Cslib.BitString.evenPart_eq_sum_fourierCoeff,
     Cslib.BitString.oddPart_add_evenPart,
     Cslib.BitString.dual_eq_self_iff_eq_oddPart,
     Cslib.BitString.comp_not_eq_self_iff_eq_evenPart
@@ -103,9 +105,9 @@ register_result "odonnell-zero-one-multilinear-rep" where
   scope := "On the 0/1 cube over a finite coordinate type ι: (b) the monomial expansion \
     f(x) = ∑_S c_S ∏_{i ∈ S} x_i is unique, and the multilinear extension equals the subset \
     Möbius expansion ∑_S subsetMobius f S · ∏_{i ∈ S} x_i; (c) for 0/1-valued functions the \
-    integer Möbius coefficients satisfy |c_S| ≤ 2^(|S| - 1) for S ≠ ∅ (and |c_∅| ≤ 1); (d) \
-    evaluating the multilinear 0/1 polynomial at (1 - y)/2 equals (1 - F(y))/2 where F is the \
-    ±1 Fourier polynomial, with each monomial ∏_{i ∈ S} (1 - y_i)/2 expanding cleanly."
+    integer Möbius coefficients satisfy |c_S| ≤ 2^|S| (hence lie in [-2^n, 2^n]); (d) the \
+    multilinear 0/1 polynomial q satisfies q(x) = 1/2 - (1/2) p(1 - 2x) where p is the ±1 \
+    Fourier polynomial."
 
 register_result "odonnell-fourier-degree-invariance" where
   title := "Invariance of Fourier degree under nonzero affine maps and span characterization"
@@ -137,17 +139,18 @@ register_result "odonnell-walsh-hadamard-matrix" where
     Cslib.BitString.inv_two_pow_mul_sylvesterHadamard_mulVec,
     Cslib.BitString.fourierCoeff_fourierCoeff
   ]
-  scope := "Connects Fourier coefficients on BitString n to Matrix.sylvesterHadamard n via the \
-    LSB-first equivalence BitString.equivFin: (a)–(b) the (x, y) entry is χ_y(x) and \
-    2^(-n) H_n · f gives the Fourier spectrum f̂; (d) Fourier inversion satisfies \
-    (f̂)^ = 2^(-n) f. Part (c) is registered separately as odonnell-fast-walsh-hadamard-transform."
+  scope := "Connects Fourier coefficients on BitString n to Matrix.sylvesterHadamard n (the \
+    2^n × 2^n Sylvester-Hadamard matrix H_{2^n}) via the LSB-first equivalence \
+    BitString.equivFin: (a)–(b) the (x, y) entry is χ_y(x) and 2^(-n) H_{2^n} · f gives the \
+    Fourier spectrum f̂; (d) Fourier inversion satisfies (f̂)^ = 2^(-n) f. Part (c) is registered \
+    separately as odonnell-fast-walsh-hadamard-transform."
 
 register_result "odonnell-fast-walsh-hadamard-transform" where
   title := "Fast Walsh-Hadamard Transform in n 2^n additions"
   topic := "analysis of Boolean functions"
   sources := [
     { paper := ODonnell2014, theorem := "Exercise 1.12(c)",
-      locator := "arXiv:2105.10386v1, §1.7, printed p. 36" }
+      locator := "arXiv:2105.10386v1, §1.7, printed pp. 36–37" }
   ]
   theorems := [
     Cslib.Query.eval_fwht,
@@ -155,8 +158,8 @@ register_result "odonnell-fast-walsh-hadamard-transform" where
     Cslib.Query.countQueries_fwht
   ]
   scope := "In the exact arithmetic query model FreeM (ArithQuery α), the divide-and-conquer \
-    Fast Walsh-Hadamard Transform fwht computes the Sylvester-Hadamard product H_n · a for any \
-    commutative ring α using exactly n · 2^n additions/subtractions and 0 multiplications \
+    Fast Walsh-Hadamard Transform fwht computes the Sylvester-Hadamard product H_{2^n} · a for \
+    any commutative ring α using exactly n · 2^n additions/subtractions and 0 multiplications \
     (cost_fwht and countQueries_fwht)."
 
 register_result "odonnell-sign-variance-identities" where
@@ -172,8 +175,8 @@ register_result "odonnell-sign-variance-identities" where
     Cslib.Probability.PMF.variance_eq_expect_abs_sub
   ]
   scope := "For any finite distribution D: (a) Var[f] = (1/2) E_{x,y∼D}[(f(x) - f(y))²] for \
-    every real f; (b)–(c) when f takes values in {-1, 1}, Var[f] = 2 Pr_{x,y∼D}[f(x) ≠ f(y)] = \
-    E_{x,y∼D}[|f(x) - f(y)|], written with independent draws x, y ∼ D."
+    every real f; (b) when f takes values in {-1, 1}, Var[f] = 2 Pr_{x,y∼D}[f(x) ≠ f(y)] for \
+    independent x, y ∼ D; (c) Var[f] = E_{x∼D}[|f(x) - E_D[f]|]."
 
 register_result "odonnell-degree-two-four-junta" where
   title := "Every degree-2 Boolean function is a 4-junta, and 4 is sharp"
@@ -246,6 +249,6 @@ register_result "odonnell-fourier-canonical-form" where
   scope := "Over any finite linearly ordered coordinate type ι, iterative lexicographic \
     maximization of degree-k Fourier coefficient vectors (k = 1, …, |ι|) produces a nonempty \
     surviving set P_n on which every symmetry yields the same function (part (b)), defining a \
-    canonical form under coordinate permutations (part (c)) and under signed coordinate \
-    permutations (part (e)). Part (d)'s Õ(2^n) runtime bound under distinct degree-1 \
-    coefficients is not formalized."
+    canonical form under coordinate permutations (part (c)) and extending parts (b)–(c) to \
+    signed coordinate permutations (part (e)). Part (a) for signed permutations and part (d)'s \
+    Õ(2^n) runtime bound under distinct degree-1 coefficients are not formalized."

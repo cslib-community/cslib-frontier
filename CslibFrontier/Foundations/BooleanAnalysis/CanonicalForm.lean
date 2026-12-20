@@ -113,7 +113,8 @@ noncomputable def levelSets (ι : Type*) [Fintype ι] [LinearOrder ι] (k : ℕ)
   haveI : Std.Total r := ⟨fun S T => le_total _ _⟩
   (univ.filter fun S : Finset ι => #S = k).sort r
 
-private theorem mem_levelSets_iff (k : ℕ) (S : Finset ι) :
+/-- A subset `S` belongs to `levelSets ι k` if and only if its cardinality is `k`. -/
+theorem mem_levelSets_iff (k : ℕ) (S : Finset ι) :
     S ∈ levelSets ι k ↔ #S = k := by
   simp [levelSets]
 
@@ -257,6 +258,23 @@ algorithm [O'Donnell, Exercise 1.30][ODonnell2014]. -/
 noncomputable def canonicalSet (f : (ι → Bool) → ℝ) (k : ℕ) : Finset (Equiv.Perm ι) :=
   filterProfile permAct f k
 
+/-- At step `0`, every coordinate permutation belongs to `P_0`. -/
+@[simp]
+theorem mem_canonicalSet_zero (f : (ι → Bool) → ℝ) (π : Equiv.Perm ι) :
+    π ∈ canonicalSet f 0 :=
+  mem_univ π
+
+/-- At step `k + 1`, `P_{k+1}` retains the permutations in `P_k` maximizing the degree-`k + 1`
+Fourier profile in lexicographic order. -/
+theorem mem_canonicalSet_succ_iff (f : (ι → Bool) → ℝ) (k : ℕ) (π : Equiv.Perm ι) :
+    π ∈ canonicalSet f (k + 1) ↔
+      π ∈ canonicalSet f k ∧
+        ∀ σ ∈ canonicalSet f k,
+          levelFourierProfile (permAct σ f) (k + 1) ≤
+            levelFourierProfile (permAct π f) (k + 1) := by
+  classical
+  simp only [canonicalSet, filterProfile, mem_filter]
+
 /-- The set `P_k` is nonempty at every step `k`. -/
 theorem canonicalSet_nonempty (f : (ι → Bool) → ℝ) (k : ℕ) : (canonicalSet f k).Nonempty :=
   filterProfile_nonempty permAct f k
@@ -324,6 +342,24 @@ form algorithm [O'Donnell, Exercise 1.30(e)][ODonnell2014]. -/
 noncomputable def signedCanonicalSet (f : (ι → Bool) → ℝ) (k : ℕ) :
     Finset (Equiv.Perm ι × (ι → Bool)) :=
   filterProfile signedPermAct f k
+
+/-- At step `0`, every signed coordinate permutation belongs to `P_0`. -/
+@[simp]
+theorem mem_signedCanonicalSet_zero (f : (ι → Bool) → ℝ) (g : Equiv.Perm ι × (ι → Bool)) :
+    g ∈ signedCanonicalSet f 0 :=
+  mem_univ g
+
+/-- At step `k + 1`, `P_{k+1}` retains the signed permutations in `P_k` maximizing the
+degree-`k + 1` Fourier profile in lexicographic order. -/
+theorem mem_signedCanonicalSet_succ_iff (f : (ι → Bool) → ℝ) (k : ℕ)
+    (g : Equiv.Perm ι × (ι → Bool)) :
+    g ∈ signedCanonicalSet f (k + 1) ↔
+      g ∈ signedCanonicalSet f k ∧
+        ∀ h ∈ signedCanonicalSet f k,
+          levelFourierProfile (signedPermAct h f) (k + 1) ≤
+            levelFourierProfile (signedPermAct g f) (k + 1) := by
+  classical
+  simp only [signedCanonicalSet, filterProfile, mem_filter]
 
 /-- The signed canonical set `P_k` is nonempty at every step `k`. -/
 theorem signedCanonicalSet_nonempty (f : (ι → Bool) → ℝ) (k : ℕ) :
