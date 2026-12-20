@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.Strategic.Nash
 import CslibFrontier.Tactic.SumRing
+import Mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -261,8 +262,7 @@ profile. -/
 private theorem exists_productWeight_pos {p : ∀ i, S i → ℝ}
     (hp : ∀ i, IsMixedStrategy (p i)) : ∃ s : ∀ i, S i, 0 < productWeight p s :=
   ⟨fun i => (hp i).exists_pos.choose,
-    productWeight_def p _ ▸ Finset.prod_induction _ (fun x : ℝ => 0 < x)
-      (fun _ _ => mul_pos) zero_lt_one fun i _ => (hp i).exists_pos.choose_spec⟩
+    productWeight_def p _ ▸ Finset.prod_pos fun i _ => (hp i).exists_pos.choose_spec⟩
 
 omit [Fintype ι] [∀ i, Fintype (S i)] in
 /-- Strategy `a` of player `i` is **`ε`-strictly dominated by a mixed strategy** `q`

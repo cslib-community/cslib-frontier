@@ -13,13 +13,8 @@ public import Mathlib.Analysis.Convex.Function
 import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Comp
-import Mathlib.Analysis.Calculus.Deriv.Mul
-import Mathlib.Analysis.Calculus.LocalExtr.Basic
 import Mathlib.Analysis.Convex.Deriv
-import Mathlib.Order.Filter.AtTopBot.Archimedean
 import CslibFrontier.Foundations.Data.Finset.Update
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.NormNum

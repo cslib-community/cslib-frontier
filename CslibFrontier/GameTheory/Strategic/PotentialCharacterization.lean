@@ -332,8 +332,10 @@ private theorem fourCycleZero_of_simpleClosed_four {G : CostGame ι S}
   set B := update (update s i yᵢ) j xⱼ
   set C := update (update s i yᵢ) j yⱼ
   set D := update (update s i xᵢ) j yⱼ
-  rcases eq_or_ne xᵢ yᵢ with rfl | hxi; · ring
-  rcases eq_or_ne xⱼ yⱼ with rfl | hxj; · ring
+  rcases eq_or_ne xᵢ yᵢ with rfl | hxi
+  · ring
+  rcases eq_or_ne xⱼ yⱼ with rfl | hxj
+  · ring
   have hne (u v : ∀ k, S k) (k : ι) (h : u k ≠ v k) : u ≠ v := fun e => h (congrFun e k)
   let γ : UnilateralPath ι S :=
     { start := A
@@ -518,8 +520,8 @@ theorem IsWeightedPotential.expectedCost_update_sub {G : CostGame ι S} {w : ι 
     G.expectedCost (update p i q) i - G.expectedCost p i =
       w i * (mixedPotential Φ (update p i q) - mixedPotential Φ p) := by
   let C : CostGame ι S := ⟨fun _ s => Φ s⟩
-  rw [mixedPotential_def, ← C.expectedCost_def _ i, G.expectedCost_update p (hp i) hq,
-    C.expectedCost_update p (hp i) hq]
+  rw [mixedPotential_def, ← C.expectedCost_def _ i, G.expectedCost_update p (hp i),
+    C.expectedCost_update p (hp i)]
   simp only [C, mixedPotential_def, expectedCost_def, deviationCost_def]
   rw [← one_mul (∑ s, productWeight p s * G.cost i s), ← one_mul (∑ s, productWeight p s * Φ s),
     ← hq, sum_mul, sum_mul, ← sum_sub_distrib, ← sum_sub_distrib, mul_sum]

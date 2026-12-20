@@ -230,7 +230,7 @@ theorem ratioCoord_toUnit (t : ℝ) : ratioCoord (toUnit t) (1 - toUnit t) = t :
 theorem toUnit_ratioCoord {u : ℝ} (h0 : 0 < u) (h1 : u < 1) :
     toUnit (ratioCoord u (1 - u)) = u := by
   rw [toUnit, ratioInv_ratioCoord h0 (sub_pos.2 h1)]
-  have : 1 - u ≠ 0 := by linarith
+  have := (sub_pos.2 h1).ne'
   field_simp
   ring
 

@@ -14,7 +14,6 @@ import CslibFrontier.GameTheory.Bimatrix.Existence
 import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Simplex
-import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
@@ -138,7 +137,7 @@ cost by more than `ε` either. -/
 theorem IsApproxMixedNash.expectedCost_le_update {ε : ℝ} {p : ∀ i, S i → ℝ}
     (h : G.IsApproxMixedNash ε p) (i : ι) {q : S i → ℝ} (hq : IsMixedStrategy q) :
     G.expectedCost p i ≤ G.expectedCost (update p i q) i + ε := by
-  rw [G.expectedCost_update p (h.1 i).sum_eq_one hq.sum_eq_one,
+  rw [G.expectedCost_update p (h.1 i).sum_eq_one,
     ← one_mul (G.expectedCost p i), ← hq.sum_eq_one, sum_mul, ← one_mul ε, ← hq.sum_eq_one,
     sum_mul, ← sum_add_distrib]
   exact sum_le_sum fun b _ => by

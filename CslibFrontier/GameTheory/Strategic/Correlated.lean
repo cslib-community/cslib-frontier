@@ -11,8 +11,6 @@ public import CslibFrontier.GameTheory.Strategic.Nash
 public import Mathlib.Analysis.Convex.Basic
 public import Mathlib.Geometry.Convex.Set
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
-import Mathlib.Algebra.BigOperators.Finsupp.Basic
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 

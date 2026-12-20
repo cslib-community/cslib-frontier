@@ -174,7 +174,10 @@ theorem horner_eq (F : MvPolynomial (Fin n) ℝ) (x : Fin n → ℝ) (l : Fin n)
     refine sum_congr (filter_congr fun f _ => ⟨fun ⟨⟨h1, h2⟩, h3⟩ =>
       ⟨add_single_le h1 ((h1 l).lt_of_ne (Ne.symm h3)), fun i hi => (h2 i hi).trans (hs i hi).symm⟩,
       fun ⟨h1, h2⟩ => ⟨⟨fun i => le_trans (by simp) (h1 i), fun i hi => (h2 i hi).trans (hs i hi)⟩,
-        by have := h1 l; simp at this; omega⟩⟩) fun f hf => ?_
+        by
+          have := h1 l
+          simp only [add_apply, Finsupp.single_eq_same] at this
+          omega⟩⟩) fun f hf => ?_
     have hfe : (f - e) l ≠ 0 := by
       have := (mem_filter.1 hf).2.1 l
       simp only [add_apply, Finsupp.tsub_apply, Finsupp.single_eq_same] at this ⊢

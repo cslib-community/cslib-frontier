@@ -108,15 +108,27 @@ theorem sum_mul_deviationCost_eq_expectedCost (p : ∀ i, S i → ℝ) {i : ι}
     (hp : ∑ a, p i a = 1) : ∑ a, p i a * G.deviationCost p i a = G.expectedCost p i := by
   rw [sum_mul_deviationCost G p hp, expectedCost_def]
 
-/-- Updating player `i`'s mixed strategy to `q` (with total mass `1`) changes player `i`'s
-expected cost to the average of its deviation-cost vector against `q`. -/
-theorem expectedCost_update (p : ∀ i, S i → ℝ) {i : ι} (hp : ∑ a, p i a = 1)
-    {q : S i → ℝ} (hq : ∑ a, q a = 1) :
+/-- Updating player `i`'s mixed strategy to `q` changes player `i`'s expected cost to the average
+of its deviation-cost vector against `q`. -/
+theorem expectedCost_update (p : ∀ i, S i → ℝ) {i : ι} (hp : ∑ a, p i a = 1) {q : S i → ℝ} :
     G.expectedCost (update p i q) i = ∑ a, q a * G.deviationCost p i a := by
-  rw [← G.sum_mul_deviationCost_eq_expectedCost (update p i q)
-    (by simpa only [update_self] using hq)]
-  exact sum_congr rfl fun a _ => by
-    rw [update_self, G.deviationCost_update_self p (hq.trans hp.symm)]
+  have he : Involutive (fun x : S i × ∀ j, S j => (x.2 i, update x.2 i x.1)) :=
+    fun ⟨a, s⟩ => Prod.ext (update_self i a s) (by simp only [update_idem, update_eq_self])
+  have hwt (a : S i) (s : ∀ j, S j) :
+      q a * productWeight p s = p i (s i) * productWeight (update p i q) (update s i a) := by
+    rw [productWeight_def, productWeight_def,
+      ← mul_prod_erase univ (fun j => p j (s j)) (mem_univ i),
+      ← mul_prod_erase univ (fun j => update p i q j (update s i a j)) (mem_univ i),
+      update_self, update_self, mul_left_comm]
+    exact congrArg (fun x => p i (s i) * (q a * x)) (prod_congr rfl fun j hj => by
+      rw [update_of_ne (ne_of_mem_erase hj), update_of_ne (ne_of_mem_erase hj)])
+  symm
+  simp_rw [deviationCost_def, mul_sum, ← Fintype.sum_prod_type']
+  rw [Fintype.sum_equiv he.toPerm _
+    (fun x => p i x.1 * (productWeight (update p i q) x.2 * G.cost i x.2)) fun x => by
+      dsimp only [Involutive.toPerm, Equiv.coe_fn_mk]
+      rw [← mul_assoc, ← mul_assoc, hwt]]
+  simp only [Fintype.sum_prod_type, ← mul_sum, ← sum_mul, hp, one_mul, expectedCost_def]
 
 /-- A **mixed Nash equilibrium** ([Roughgarden2013CS364A], Lecture 13, Definition 3.2): every
 player uses a mixed strategy, and no player can lower its expected cost by deviating to a pure
@@ -251,7 +263,7 @@ either. -/
 theorem IsMixedNash.expectedCost_le_update {p : ∀ i, S i → ℝ} (h : G.IsMixedNash p) (i : ι)
     {q : S i → ℝ} (hq : IsMixedStrategy q) :
     G.expectedCost p i ≤ G.expectedCost (update p i q) i := by
-  rw [G.expectedCost_update p (h.1 i).sum_eq_one hq.sum_eq_one,
+  rw [G.expectedCost_update p (h.1 i).sum_eq_one,
     ← one_mul (G.expectedCost p i), ← hq.sum_eq_one, sum_mul]
   exact sum_le_sum fun b _ => mul_le_mul_of_nonneg_left (h.2 i b) (hq.nonneg b)
 
