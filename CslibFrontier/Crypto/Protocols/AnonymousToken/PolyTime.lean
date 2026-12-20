@@ -1680,7 +1680,7 @@ theorem isPPTOn_commitmentBindingReductionWord {sigBound : ℕ → ℕ → ℕ}
 
 /-- `commitmentBindingReductionWord` has the exact `PMF` law of
 `Conservation.commitmentBindingReduction` at `(com n ck)` and `pairScheme S tag n`, provided
-`sigBound` bounds signature lengths of `S` at parameter `n` and `tag` is injective. -/
+`sigBound` bounds signature lengths of `S` at parameter `n`. -/
 theorem eval_commitmentBindingReductionWord_eq {K : Type} (S : WordSignatureScheme)
     (sigBound : ℕ → ℕ → ℕ) (n : ℕ)
     (hbound : ∀ pk sk, (pk, sk) ∈ (ProbComp.eval (S.keyGen n)).support →
@@ -1688,12 +1688,10 @@ theorem eval_commitmentBindingReductionWord_eq {K : Type} (S : WordSignatureSche
         sig.length ≤ sigBound n msg.length)
     (com : ℕ → List Bool → List Bool → List Bool → ℕ → List Bool → List Bool)
     (tag : List Bool → ℕ → List Bool)
-    (htag : Function.Injective (fun p : List Bool × ℕ => tag p.1 p.2))
     (A : WordExtractedAdversary) (ck : List Bool) (k : K) :
     ProbComp.eval (commitmentBindingReductionWord sigBound com tag S A n ck) =
       ProbComp.eval (Conservation.commitmentBindingReduction (com n ck)
         (pairScheme S tag n) (A.toTyped n ck) k) := by
-  have _ := htag
   simp only [commitmentBindingReductionWord, Conservation.commitmentBindingReduction_eq,
     bindingReduction, runExtracted, pairScheme, ProbComp.eval_map, ProbComp.eval_bind,
     ProbComp.eval_pure, ProbOracleComp.runLog, ProbOracleComp.eval_runState]
@@ -1931,7 +1929,7 @@ theorem extractedConservationWordGame_succProbability_le
     simp only [Crypto.Commitment.Scheme.bindingExperiment, wordNoteCommitmentScheme,
       noteCollisionFinder, noteCollisionToPair, ProbComp.eval_bind, ProbComp.eval_map,
       ProbComp.eval_pure, PMF.pure_bind, ← eval_commitmentBindingReductionWord_eq S sigBound
-        n hbound (wordNoteCom H) wordTag wordTag_injective A ck ck, PMF.bind_map,
+        n hbound (wordNoteCom H) wordTag A ck ck, PMF.bind_map,
       Function.comp_def]
     refine Cslib.Probability.PMF.map_true_mono _ fun col _ hcol => ?_
     simp only [Crypto.Commitment.Scheme.isBindingCollision, Bool.and_eq_true, decide_eq_true_eq]

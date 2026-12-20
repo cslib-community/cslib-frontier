@@ -8,14 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.ROBridgePolyTime.DraftCore
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Crypto.Protocols.AnonymousToken.IssuerBridgePolyTime
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
 import CslibFrontier.Languages.Probabilistic.Oracle.SimulateState
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
-import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 
@@ -239,7 +237,6 @@ theorem eval_runWith_romDraftToExtracted_eq {State : Type}
         (List Bool)) → State → PMF (draftReply (List Bool) q × State))
     (extInv : ℕ → State → Prop) (extSt : State)
     (hExtInit : extInv 0 extSt)
-    (_hExtMono : ∀ k s, extInv k s → extInv (k + 1) s)
     (hExtAgree : ∀ k ctx hint s ans s', k < Q → extInv k s →
       (encProd encBits encBits (ctx, hint)).length ≤ argDecBound →
       (ans, s') ∈ (oracle (.agreeIssue ctx hint) s).support →
@@ -267,20 +264,19 @@ theorem eval_runWith_romDraftToExtracted_eq {State : Type}
   let inner := extractedDraftAdversaryOfROM (wordExpandBit sdLen rowLen expand n)
     (wordConsDecWitBit rowLen decWit n) (wordChalToIdxBit d chalLen chalToIdx n)
     (wordVOLECheckRelBit d rowLen chalLen encWordROMDraftStmt checkRel n ck) (bound n) Atyped pk
-  let truncOracle : (q : DraftQuery (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)
-      (List Bool)) → StateT State PMF (draftReply (List Bool) q) :=
+  let truncOracle : (q : DraftQuery _ _ _ _ _ _) → StateT State PMF (draftReply (List Bool) q) :=
     fun q s => (oracle q s).map (Prod.map
       (fun ans => decodeDraftReply q (List.take (replyBound n) (encDraftReplyFor q ans))) id)
   trans ProbOracleComp.runWith truncOracle inner extSt
   · simp only [WordDraftAdversary.toTyped, extractedDraftAdversaryWordOfROM,
       wordPairDecoder.decode_enc, runWith_norm]
-    refine congrArg (fun o => ProbOracleComp.runWith o inner extSt)
-      (funext fun q => funext fun s => ?_)
-    simp only [truncOracle, runWith_norm, pmf_norm, PMF.map_comp, Function.comp_def, Prod.map,
-      id_eq]
-    have hq := draftQueryDecoder.decode_enc q
-    generalize draftQueryDecoder.decode (encDraftQuery q) = q' at hq ⊢
-    exact hq ▸ rfl
+    refine congrArg (fun o => ProbOracleComp.runWith o inner extSt) (funext fun q => funext fun s =>
+      by
+        simp only [truncOracle, runWith_norm, pmf_norm, PMF.map_comp, Function.comp_def, Prod.map,
+          id_eq]
+        have hq := draftQueryDecoder.decode_enc q
+        generalize draftQueryDecoder.decode (encDraftQuery q) = q' at hq ⊢
+        exact hq ▸ rfl)
   suffices hEq : ProbOracleComp.runWith truncOracle inner extSt =
       ProbOracleComp.runWith oracle inner extSt by
     simpa only [inner, Atyped, extractedDraftAdversaryOfROM, romDraftAdversaryToTypedBounded,
@@ -290,10 +286,9 @@ theorem eval_runWith_romDraftToExtracted_eq {State : Type}
       (fun _ => (hAqb.simulate fun ⟨op, _⟩ => by
         cases op <;> simp only [romDraftWordToTypedHandler, romWordToTypedHandler_sign,
           romWordToTypedHandler_leaf, romWordToTypedHandler_fs] <;>
-          exact (ProbOracleComp.isCostBounded_query (fun _ => 1) _).bind
-            fun _ => .pure _ 0).of_le fun q => by
-            rcases q with _ | (q | _) <;>
-              first | (cases q <;> simp [romDraftAllQueryCost]) | simp) pk
+          exact (ProbOracleComp.isCostBounded_query (fun _ => 1) _).bind fun _ => .pure _ 0).of_le
+        fun q => by rcases q with _ | (q | _) <;>
+          first | (cases q <;> simp [romDraftAllQueryCost]) | simp) pk
   let qOk : DraftQuery (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) →
       Prop
     | .agreeIssue ctx hint => (encProd encBits encBits (ctx, hint)).length ≤ argDecBound
@@ -314,57 +309,46 @@ theorem eval_runWith_romDraftToExtracted_eq {State : Type}
         simp only [romDraftWordToTypedHandler, romWordToTypedHandler_sign]
         refine (ProbOracleComp.QueriesSatisfy.query ?_).bind fun _ => .pure _
         cases hq : wordROMDraftQueryDecoder.decode arg <;>
-          dsimp only [wordROMDraftQueryToTyped, Sum.elim_inl, pSign, qOk]
-        · rw [hq, length_encWordROMDraftQuery_agreeIssue] at hqdec
-          omega
-        · rw [hq, length_encWordROMDraftQuery_issue] at hqdec
-          enc_len [encWordROMDraftIssueRequest_apply] at hqdec ⊢
-        · rw [hq, length_encWordROMDraftQuery_spend] at hqdec
-          enc_len [encWordROMDraftSpendRequest_apply] at hqdec ⊢
-      | leaf =>
-        simp only [romDraftWordToTypedHandler, romWordToTypedHandler_leaf]
-        exact (ProbOracleComp.QueriesSatisfy.query trivial).bind fun _ => .pure _
-      | fs =>
-        simp only [romDraftWordToTypedHandler, romWordToTypedHandler_fs]
+          simp only [hq, wordROMDraftQueryToTyped, Sum.elim_inl, pSign, qOk,
+            length_encWordROMDraftQuery_agreeIssue, length_encWordROMDraftQuery_issue,
+            length_encWordROMDraftQuery_spend] at hqdec ⊢ <;>
+          enc_len [encWordROMDraftIssueRequest_apply, encWordROMDraftSpendRequest_apply] at hqdec ⊢
+      | leaf | fs =>
+        simp only [romDraftWordToTypedHandler, romWordToTypedHandler_leaf,
+          romWordToTypedHandler_fs]
         exact (ProbOracleComp.QueriesSatisfy.query trivial).bind fun _ => .pure _
   have hQL : inner.QueriesSatisfy qOk := by
     dsimp only [inner, extractedDraftAdversaryOfROM]
     rw [← bind_pure_comp]
     refine (ProbOracleComp.QueriesSatisfy.simulateState hAtypedSat
-      (consDraftToExtractedInner _ _ _ _ _ pk) ?_ (([], []), ⟨[], [], []⟩)).bind fun x => .pure x.1
-    intro q hq ⟨roSt, sh⟩
+      (consDraftToExtractedInner _ _ _ _ _ pk) (fun q hq ⟨roSt, sh⟩ => ?_)
+      (([], []), ⟨[], [], []⟩)).bind fun x => .pure x.1
     rcases q with (⟨ctx, hint⟩ | req | req) | qRO <;>
       simp only [consDraftToExtractedInner, StateT.run]
     · exact (ProbOracleComp.QueriesSatisfy.query (p := qOk) hq).bind
-        (fun | none => .pure _ | some _ => .pure _)
-    · rcases sh.pending[req.ticket]? with _ | agreed <;> try exact .pure _
+        fun | none => .pure _ | some _ => .pure _
+    on_goal 3 => exact (ProbOracleComp.QueriesSatisfy.sample _).bind fun _ => .pure _
+    on_goal 1 =>
+      rcases sh.pending[req.ticket]? with _ | agreed <;> try exact .pure _
       dsimp only
+    all_goals
       split_ifs <;> try exact .pure _
-      refine (ProbOracleComp.QueriesSatisfy.sample _).bind fun vRes => ?_
-      split_ifs <;> try exact .pure _
+      refine (ProbOracleComp.QueriesSatisfy.sample _).bind fun ⟨ok, _⟩ => ?_
+      cases ok <;> try exact .pure _
       cases Protocols.VOLE.extractWitnessFromTrace _ _ roSt.1 req.proof <;>
         first
-        | exact .pure _
-        | exact (ProbOracleComp.QueriesSatisfy.query (p := qOk) hq).bind
-            (fun | none => .pure _ | some _ => .pure _)
-    · split_ifs <;> try exact .pure _
-      refine (ProbOracleComp.QueriesSatisfy.sample _).bind fun vRes => ?_
-      split_ifs <;> try exact .pure _
-      cases Protocols.VOLE.extractWitnessFromTrace _ _ roSt.1 req.proof <;>
-        first
-        | exact .pure _
-        | exact (ProbOracleComp.QueriesSatisfy.query (p := qOk) hq).bind
-            (fun | none => .pure _ | some _ => .pure _)
-    · exact (ProbOracleComp.QueriesSatisfy.sample _).bind fun _ => .pure _
+          | exact .pure _
+          | exact (ProbOracleComp.QueriesSatisfy.query (p := qOk) hq).bind
+              fun | none => .pure _ | some _ => .pure _
   simpa only [Prod.map_id, PMF.map_id, id_eq] using
     (ProbOracleComp.runWith_map_state_of_budget_invariant oracle truncOracle id extInv qOk Q
       (fun k q s hk hq hs => by
         have hStep : ∀ ans s', (ans, s') ∈ (oracle q s).support →
             extInv (k + 1) s' ∧ (encDraftReplyFor q ans).length ≤ replyBound n :=
-          match q with
-          | .agreeIssue ctx hint => fun ans s' => hExtAgree k ctx hint s ans s' hk hs hq
-          | .issue ireq => fun ans s' => hExtIssue k ireq s ans s' hk hs hq
-          | .spend sreq => fun ans s' => hExtSpend k sreq s ans s' hk hs hq
+          fun ans s' => match q with
+          | .agreeIssue ctx hint => hExtAgree k ctx hint s ans s' hk hs hq
+          | .issue ireq => hExtIssue k ireq s ans s' hk hs hq
+          | .spend sreq => hExtSpend k sreq s ans s' hk hs hq
         refine ⟨?_, fun ans s' hm => (hStep ans s' hm).1⟩
         simp only [truncOracle, PMF.map, Function.comp_def]
         refine PMF.bind_congr_on_support _ _ _ fun ⟨ans, s'⟩ hm => ?_
@@ -525,7 +509,6 @@ theorem romUnextractedDraftConservationWordGame_succProbability_le_negligible_ad
     (fun k ist => (encP ist.policyState).length ≤ (encP pst₀).length + k * pStep n ∧
       ist.pending.length ≤ k)
     ⟨pst₀, [], [], []⟩ ⟨by simp, by simp⟩
-    (fun k _ ⟨h1, h2⟩ => ⟨by nlinarith [Nat.succ_mul k (pStep n)], by omega⟩)
     (fun k _ _ _ _ _ hk ⟨h1, h2⟩ => (hS k _ hk h1 h2).1 _ _ _ _ _ _)
     (fun k _ _ _ _ hk ⟨h1, h2⟩ => (hS k _ hk h1 h2).2.1 _ _ _ _ _)
     (fun k _ _ _ _ hk ⟨h1, h2⟩ => (hS k _ hk h1 h2).2.2 _ _ _ _ _)).symm
