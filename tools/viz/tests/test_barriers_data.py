@@ -150,6 +150,42 @@ class BarriersDataUnitTests(unittest.TestCase):
                 {"id": "rlm-stability", "title": "Oracle inequality of regularized ERM", "topic": "statistical learning", "module": "MachineLearning.RLM"}
             )
         )
+        # Specific non-barrier false-positive regressions must remain excluded.
+        for non_id in (
+            "cakepb-clique-encode-correct",
+            "buss-hay-pnplog-eq-pnpparallel",
+            "depth-preserving-bfnw-capp",
+            "middle-slice-mod-two",
+            "cai-furer-immerman-linear-width",
+        ):
+            self.assertIsNone(
+                bd.classify_barrier_pillar(
+                    {"id": non_id, "title": "non-barrier", "topic": "circuit complexity", "module": "Foo"}
+                ),
+                f"{non_id} should not be classified as a barrier",
+            )
+
+    def test_infer_separations_precision(self) -> None:
+        self.assertIn(
+            "P vs NP",
+            bd.infer_separations("algebrization", "aaronson-wigderson-algebrization-p-eq-np"),
+        )
+        self.assertIn(
+            "P vs NP",
+            bd.infer_separations("relativization", "bennett-gill-random-oracle-separations"),
+        )
+        self.assertNotIn(
+            "BPP / MA / IP",
+            bd.infer_separations("circuit_proof", "stabbing-planes-bounded-weight-depth-lb IP-lifted Tseitin"),
+        )
+        self.assertNotIn(
+            "Proof Complexity (Res / CP / PC / Frege / SoS)",
+            bd.infer_separations("algebrization", "aaronson-wigderson-merlin-arthur-upper-bounds univariate polynomial interpolation"),
+        )
+        self.assertNotIn(
+            "P vs NP",
+            bd.infer_separations("relativization", "aaronson-kuperberg-unitary-oracle-collapse Baker–Gill–Solovay-style quantum"),
+        )
 
     def test_build_and_write_barriers_page_all_four_pillars_and_xss_escape(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -173,6 +209,11 @@ class BarriersDataUnitTests(unittest.TestCase):
             self.assertEqual(by_p["algebrization"], 1)
             self.assertEqual(by_p["circuit_proof"], 1)
             self.assertEqual(len(payload["matrix"]), len(bd.SEPARATION_ROWS))
+            # Unregistered landmark module must NOT be mislabeled `"original"`.
+            mod_entries = [b for b in payload["barriers"] if not b["result_id"]]
+            self.assertTrue(mod_entries)
+            self.assertTrue(all(b["review"] == "unregistered" for b in mod_entries))
+            self.assertIn("unregistered", payload["reviews"])
 
 
 class BarriersFrontendAndWiringTests(unittest.TestCase):
@@ -203,6 +244,15 @@ class BarriersRealRepoSmokeTests(unittest.TestCase):
         self.assertGreater(by_p["algebrization"], 0)
         self.assertGreater(by_p["circuit_proof"], 10)
         self.assertGreater(data["summary"]["total_theorems"], 50)
+        # Every registered barrier must resolve a module, every pillar must have live escapes,
+        # and P vs NP × Algebrization must be non-zero.
+        missing_mods = [b["id"] for b in data["barriers"] if not b["module"]]
+        self.assertEqual(missing_mods, [], f"barriers missing module: {missing_mods[:5]}")
+        for p in data["pillars"]:
+            self.assertGreater(len(p["escapes"]), 0, f"pillar {p['key']} has 0 escapes")
+        p_vs_np = next(row for row in data["matrix"] if row["separation"] == "P vs NP")
+        self.assertGreater(p_vs_np["counts"]["algebrization"], 0)
+        self.assertTrue(all(b["review"] != "original" for b in data["barriers"] if not b["result_id"]))
 
 
 if __name__ == "__main__":

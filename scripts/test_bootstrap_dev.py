@@ -93,6 +93,55 @@ class BootstrapDevUnitTests(unittest.TestCase):
                 self.assertEqual(fail.status, "fail")
                 self.assertIn("build error", fail.detail)
 
+    def test_toolchain_missing_and_unparseable_do_not_false_pass(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            repo = Path(tmpdir)
+            with mock.patch.object(bd.shutil, "which", side_effect=lambda t: f"/usr/bin/{t}"):
+                with mock.patch.object(
+                    bd, "_run_cmd", return_value=(0, "Lean (version 4.37.0)\n", "", 0.01)
+                ):
+                    items_missing = bd.check_toolchain(repo)
+            tc_missing = next(i for i in items_missing if i.name == "lean-toolchain")
+            self.assertEqual(tc_missing.status, "fail")
+
+            (repo / "lean-toolchain").write_text("leanprover/lean4:v4.37.0\n", encoding="utf-8")
+            with mock.patch.object(bd.shutil, "which", side_effect=lambda t: f"/usr/bin/{t}"):
+                with mock.patch.object(
+                    bd, "_run_cmd", return_value=(0, "unexpected banner\n", "", 0.01)
+                ):
+                    items_bad = bd.check_toolchain(repo)
+            tc_bad = next(i for i in items_bad if i.name == "lean-toolchain")
+            self.assertEqual(tc_bad.status, "warn")
+
+    def test_hydrate_cache_warns_when_zero_oleans_or_nonzero_fetch_stamp(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            repo = Path(tmpdir)
+            ensure = repo / "scripts/cache/ensure.sh"
+            ensure.parent.mkdir(parents=True)
+            ensure.write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
+            with mock.patch.object(bd, "_run_cmd", return_value=(0, "ok", "", 1.0)):
+                cold = bd.hydrate_cache(repo, refresh=False, skip=False)
+            self.assertEqual(cold.status, "warn")
+            self.assertIn("0 `.olean`", cold.detail)
+
+            olean = repo / ".lake/build/lib/lean/CslibFrontier/Init.olean"
+            olean.parent.mkdir(parents=True)
+            olean.write_bytes(b"stub")
+            stamp = repo / ".lake/cache-bootstrap/attempt.json"
+            stamp.parent.mkdir(parents=True)
+            stamp.write_text(json.dumps({"fetch_exit_code": 1}), encoding="utf-8")
+            with mock.patch.object(bd, "_run_cmd", return_value=(0, "ok", "", 1.0)):
+                miss = bd.hydrate_cache(repo, refresh=False, skip=False)
+            self.assertEqual(miss.status, "warn")
+            self.assertIn("fetch_exit_code=1", miss.detail)
+
+    def test_strict_markdown_header_matches_fail_exit_and_rejects_nan_budget(self) -> None:
+        rep = bd.BootstrapReport(checks=[bd.CheckItem("git-branch", "warn", "on main")])
+        self.assertIn("**PASS**", bd.render_markdown(rep, strict=False))
+        self.assertIn("**FAIL**", bd.render_markdown(rep, strict=True))
+        with self.assertRaises(SystemExit):
+            bd.main(["--budget", "nan"])
+
     def test_cli_check_only_json_and_exit_codes(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             repo = Path(tmpdir)
@@ -102,7 +151,9 @@ class BootstrapDevUnitTests(unittest.TestCase):
                 if cmd[:2] == ["lean", "--version"]:
                     return 0, "Lean (version 4.37.0, linux)\n", "", 0.02
                 if cmd[:2] == ["git", "rev-parse"]:
-                    return 0, str(repo) + "\n", "", 0.01
+                    return 0, str(repo.resolve()) + "\n", "", 0.01
+                if cmd[:2] == ["git", "remote"]:
+                    return 0, "https://github.com/cslib-community/cslib-frontier.git\n", "", 0.01
                 if cmd[:2] == ["git", "symbolic-ref"]:
                     return 0, "feat/demo\n", "", 0.01
                 if cmd[:2] == ["git", "status"]:

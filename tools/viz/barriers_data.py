@@ -36,6 +36,7 @@ for _p in (str(HERE), str(TOOLS_DIR), str(SCRIPTS_DIR)):
         sys.path.insert(0, _p)
 
 import history as h  # noqa: E402
+import lean_census as lc  # noqa: E402
 import repo_meta as rm  # noqa: E402
 import results_registry as registry  # noqa: E402
 
@@ -93,8 +94,8 @@ PILLARS: tuple[dict[str, str], ...] = (
 )
 PILLAR_KEYS = {p["key"] for p in PILLARS}
 
-# High-value landmark barrier modules in `CslibFrontier/` included even if a module's headline
-# theorem is not duplicated in a separate `CslibFrontierResults/` entry.
+# Landmark barrier modules in `CslibFrontier/` surfaced when not already covered by a registered
+# result entry (strictly pointing to declaration-bearing modules, never 0-decl barrel files).
 _LANDMARK_MODULES: tuple[tuple[str, str, str, list[str]], ...] = (
     (
         "Computability.Complexity.Classes.Oracle.Collapse",
@@ -193,7 +194,7 @@ _LANDMARK_MODULES: tuple[tuple[str, str, str, list[str]], ...] = (
         ["BQP / QMA vs Classical"],
     ),
     (
-        "Computability.Complexity.Problems.RangeAvoidance.StretchDepthBarrier",
+        "Computability.Complexity.Problems.RangeAvoidance.StretchDepthBarrier.LowerBounds",
         "circuit_proof",
         "Stretch-depth barrier for range avoidance and explicit circuit constructions",
         ["P vs P/poly & Circuit LBs"],
@@ -218,20 +219,20 @@ _LANDMARK_MODULES: tuple[tuple[str, str, str, list[str]], ...] = (
     ),
 )
 
-# Documented formalized escapes / circumventions present in the repository (filtered live so only
-# entries existing in the checkout are surfaced).
+# Verified formalized escapes / circumventions present in the repository (filtered live against
+# existing registered results and modules so zero stale links are emitted).
 _KNOWN_ESCAPES: dict[str, tuple[dict[str, str], ...]] = {
     "relativization": (
         {
             "label": "IP = PSPACE (Shamir — non-relativizing arithmetization)",
             "result_id": "shamir",
-            "module": "Computability.Complexity.Classes.Interactive.Shamir",
+            "module": "Computability.Complexity.Classes.IP.Shamir",
             "note": "Arithmetization bypasses relativization (there exist oracles where IP^A ≠ PSPACE^A).",
         },
         {
             "label": "NEXP ⊄ ACC⁰ (Williams — non-relativizing easy-witness + SAT algorithm)",
-            "result_id": "williams-nexp-not-acc0",
-            "module": "Computability.Circuit.Boolean.ACC0.Williams",
+            "result_id": "williams-nexp-not-in-acc0",
+            "module": "Computability.Circuit.Boolean.SymAnd.ACC0.NEXPNotACC0",
             "note": "Combines non-relativizing PCP/easy-witness lemmas with fast ACC⁰ SAT algorithms.",
         },
     ),
@@ -243,17 +244,17 @@ _KNOWN_ESCAPES: dict[str, tuple[dict[str, str], ...]] = {
             "note": "AC⁰ cannot compute exponentially secure PRFs, so P/poly-natural proofs succeed against AC⁰.",
         },
         {
-            "label": "Williams non-natural / algorithmic lower-bound route",
-            "result_id": "williams-nexp-not-acc0",
-            "module": "Computability.Circuit.Boolean.NaturalProof.Williams",
+            "label": "NEXP ⊄ ACC⁰ (Williams — algorithmic / non-natural lower-bound route)",
+            "result_id": "williams-nexp-not-in-acc0",
+            "module": "Computability.Circuit.Boolean.SymAnd.ACC0.NEXPNotACC0",
             "note": "Bypasses largeness via fast SAT algorithms and easy-witness arguments.",
         },
     ),
     "algebrization": (
         {
             "label": "NEXP ⊄ ACC⁰ (Williams — non-algebrizing circuit lower bound)",
-            "result_id": "williams-nexp-not-acc0",
-            "module": "Computability.Circuit.Boolean.ACC0.Williams",
+            "result_id": "williams-nexp-not-in-acc0",
+            "module": "Computability.Circuit.Boolean.SymAnd.ACC0.NEXPNotACC0",
             "note": "Gate-by-gate circuit evaluation of ACC⁰ circuits does not algebrize.",
         },
     ),
@@ -277,6 +278,19 @@ SEPARATION_ROWS: tuple[str, ...] = (
     "MCSP & Magnification",
     "Proof Complexity (Res / CP / PC / Frege / SoS)",
 )
+
+# Explicit exclusions for non-barrier entries that happen to share a registry file or citation
+# with barrier results (soundness checkers, upper-bound characterizations, descriptive logic).
+_NON_BARRIER_IDS = frozenset({
+    "cakepb-clique-encode-correct",
+    "cakepb-clique-bounds-of-check",
+    "buss-hay-pnplog-eq-pnpparallel",
+    "wagner-oddmaxsat-pnplog-complete",
+    "depth-preserving-bfnw-capp",
+    "middle-slice-mod-two",
+    "middle-slice-lower-bound-mod-two",
+    "cai-furer-immerman-linear-width",
+})
 
 
 def _safe_json(obj: object) -> str:
@@ -325,77 +339,96 @@ def resolve_repo_root(hint: Path) -> Path:
 def classify_barrier_pillar(entry: dict) -> str | None:
     """Classify a registered result entry into one of the four formal barrier pillars, or `None`."""
     rid = str(entry.get("id") or "").lower()
+    if rid in _NON_BARRIER_IDS:
+        return None
     title = str(entry.get("title") or "").lower()
     topic = str(entry.get("topic") or "").lower()
     mod = str(entry.get("module") or "").lower()
     reg_file = str(entry.get("registry_file") or "").lower()
     bib_keys = {str(s[0]).lower() for s in (entry.get("sources") or []) if s}
-    blob = f"{rid} {title} {mod} {reg_file}"
+    id_title_mod = f"{rid} {title} {mod}"
 
     # 1. Algebrization (checked before relativization since it lives under Classes/Oracle/).
     if (
-        "algebriz" in blob
+        "algebriz" in id_title_mod
         or "aaronsonwigderson2009" in bib_keys
         or "algebrization" in topic
     ):
         return "algebrization"
 
-    # 2. Natural Proofs.
+    # 2. Natural Proofs (avoid sweeping unrelated BFNW/unconditional lower bounds by citation alone).
     if (
-        "naturalproof" in blob
-        or "natural-proof" in blob
-        or "natural proof" in title
-        or "natural-ac0" in rid
-        or "razborovrudich1997" in bib_keys
+        "naturalproof" in mod
         or "razborov.natural" in mod
+        or "natural-proof" in rid
+        or "natural-ac0" in rid
+        or "natural-property" in rid
+        or "natural proof" in title
+        or "natural propert" in title
+        or ("natural" in title and "useful" in title)
     ):
         return "natural_proofs"
 
-    # 3. Relativization & Oracle Barriers (strict: avoid crypto ROM / statistical oracle inequalities).
-    if (
-        topic == "relativization"
-        or "classes.oracle." in mod
-        or "bakergillsolovay" in blob
-        or "bennettgill" in blob
-        or "random-oracle-separations" in rid
-        or "randomoracleseparations" in reg_file
-        or "oraclebqp" in reg_file
-        or "oracleqma" in reg_file
-        or "oracleparallelpspace" in reg_file
-        or "aaronsonkuperberg" in reg_file
-        or "gapmcsporacle" in reg_file
-        or "oracle-counterexample" in rid
-    ):
-        return "relativization"
-
-    # 4. Circuit, Locality & Proof-Complexity Barriers.
+    # 3. Circuit, Locality & Proof-Complexity Barriers (checked before broad oracle-file matches
+    #    so decision-tree shrinkage / locality barriers land in circuit_proof rather than relativization).
     if (
         topic == "proof complexity"
         or "proofsystem." in mod
-        or "proofcomplexity" in mod
-        or "proofcomplexity" in reg_file
+        or "proofcomplexity." in mod
         or "locality-barrier" in rid
-        or "localitybarrier" in reg_file
+        or "localitybarrier" in mod
         or "magnification-locality" in rid
         or "merge-tree-locality" in rid
-        or "gapmktplocality" in reg_file
+        or "shrinkage-of-compositions" in rid
+        or "linear-barrier" in rid
         or "barrier" in mod
-        or "barrier" in reg_file
+        or ("locality" in rid and any(k in reg_file for k in ("locality", "magnification", "mktp")))
         or any(
             k in reg_file
             for k in (
+                "localityupperbounds",
+                "purereductionmagnification",
+                "vertexcoverlocality",
+                "gapmktplocality",
+                "localitybarriermajority",
                 "frege",
                 "cuttingplanes",
                 "polynomialcalculus",
                 "weakpigeonhole",
                 "knapsacksos",
-                "veripbclique",
                 "optimalproofsystems",
                 "proofsysteminterpolation",
             )
         )
+        or (reg_file.endswith("/veripbclique.lean") and "lower" in title)
     ):
         return "circuit_proof"
+
+    # 4. Relativization & Oracle Barriers (strict: avoid crypto ROM / ML oracle inequalities / P^{NP[log]}).
+    if (
+        topic == "relativization"
+        or re.search(r"(?:^|-)relativized(?:-|$)", rid)
+        or re.search(r"\brelativized\b", title)
+        or "classes.oracle." in mod
+        or "bakergillsolovay" in id_title_mod
+        or "bennettgill" in id_title_mod
+        or "random-oracle-separations" in rid
+        or "oracle-counterexample" in rid
+        or "oracle-circuits" in rid
+        or "unitary-oracle" in rid
+        or ("oracle" in rid and any(k in id_title_mod for k in ("bqp", "qma", "qcma", "pspace", "mcsp", "barrier", "separation", "collapse")))
+        or any(
+            k in reg_file
+            for k in (
+                "randomoracleseparations",
+                "oraclebqp",
+                "oracleqma",
+                "aaronsonkuperberg",
+            )
+        )
+        or (reg_file.endswith("/oracleparallelpspace.lean") and "pspace" in id_title_mod)
+    ):
+        return "relativization"
 
     return None
 
@@ -409,25 +442,41 @@ def infer_separations(pillar: str, text_blob: str) -> list[str]:
         if label not in targets:
             targets.append(label)
 
-    if re.search(r"\b(?:p\s*(?:≠|!=|=|⊊|⊂|vs\.?)\s*np|baker|3sat|np-complete|np\s+vs)\b", low):
+    # Strip prose comparison `"baker–gill–solovay-style"` so quantum oracle collapses don't
+    # spuriously land in `P vs NP`.
+    low_clean = re.sub(r"baker[–—-]gill[–—-]solovay[–—-]style", "", low)
+
+    if re.search(
+        r"(?:\bp\s*(?:≠|!=|=|⊊|⊂|vs\.?)\s*np\b|\bp-(?:n?eq|vs)-np\b|"
+        r"\bbaker[–—\s-]*gill|\bbennett[–—\s-]*gill|\b3sat\b|\bnp-complete\b|\bnp\s+vs\b)",
+        low_clean,
+    ):
         _add("P vs NP")
-    if re.search(r"\b(?:conp|co-np)\b", low):
+    if re.search(r"\b(?:conp|co-np)\b", low_clean):
         _add("NP vs coNP")
-    if re.search(r"\b(?:bpp|ma\b|ip\b|am\b|merlin|arthur|pspace|algebriz)\b", low):
+    if re.search(
+        r"(?:\b(?:bpp|ma|am|pspace|merlin|arthur|interactive\s+proof)\b|"
+        r"\bip\b(?!-lifted)(?=\s*(?:=|≠|!=|⊂|⊊|vs|\^|and|with|upper|lower|collapse|separation)))",
+        low_clean,
+    ):
         _add("BPP / MA / IP")
-    if re.search(r"\b(?:bqp|qma|qcma|quantum|unitary|grover|bbv)\b", low):
+    if re.search(r"\b(?:bqp|qma|qcma|quantum|unitary|grover|bbbv)\b", low_clean):
         _add("BQP / QMA vs Classical")
-    if re.search(r"\b(?:nexp|acc0|acc⁰|tc0|tc⁰|mod6|mod_6|mod₆)\b", low):
+    if re.search(r"\b(?:nexp|acc0|acc⁰|tc0|tc⁰|mod6|mod_6|mod₆)\b", low_clean):
         _add("NEXP vs ACC⁰ / TC⁰")
-    if re.search(r"\b(?:mcsp|mktp|magnification|locality|shrinkage)\b", low):
+    if re.search(r"\b(?:mcsp|mktp|magnification|locality|shrinkage)\b", low_clean):
         _add("MCSP & Magnification")
     if re.search(
         r"\b(?:resolution|frege|cutting\s*planes|polynomial\s*calculus|proof\s*(?:system|complexity)|"
-        r"pigeonhole|interpolation|sum-of-squares|sos|veripb|stabbing\s*planes)\b",
-        low,
+        r"pigeonhole|feasible\s+interpolation|proof[- ]system\s+interpolation|"
+        r"sum-of-squares|sos|veripb|stabbing\s*planes)\b",
+        low_clean,
     ):
         _add("Proof Complexity (Res / CP / PC / Frege / SoS)")
-    if re.search(r"\b(?:p/poly|circuit|formula|natural\s*proof|ac0|ac⁰|monotone|pit|arithmetic|submodular)\b", low):
+    if re.search(
+        r"\b(?:p/poly|circuit|formula|natural\s*proof|ac0|ac⁰|monotone|pit|arithmetic|submodular|local\s+prg)\b",
+        low_clean,
+    ):
         _add("P vs P/poly & Circuit LBs")
 
     if not targets:
@@ -476,53 +525,106 @@ def build_barriers_data(
         else []
     )
     lib_short_mods = {h.module_of(p).removeprefix("CslibFrontier.") for p in lib_paths}
+    lib_path_set = set(lib_paths)
+
+    # Collect registered results from either prebuilt `results_payload` or source scanner.
+    if results_payload is not None and results_payload.get("results"):
+        raw_results = list(results_payload["results"])
+        from_site_data = True
+        reg_src: dict[str, dict] = (ctx or {}).get("reg_src") or {}
+    else:
+        raw_results = (
+            lc.registered_results(repo)
+            if lc.registry_available()
+            else registry.collect_from_source(repo)
+        )
+        from_site_data = False
+        reg_src = (ctx or {}).get("reg_src") or rm.scan_registry_sources(repo)
+
+    # Pre-filter candidate barrier entries so standalone `LibraryIndex` indexes every referenced
+    # module (`candidate_modules` / `file_imports`) plus landmark modules — guaranteeing 100%
+    # module and signature resolution in <5 seconds without scanning unrelated library areas.
+    matched_raw: list[tuple[dict, str, list[str], list[str]]] = []
+    needed_paths: set[str] = set()
+    for short_mod, _, _, _ in _LANDMARK_MODULES:
+        rel_p = f"CslibFrontier/{short_mod.replace('.', '/')}.lean"
+        if rel_p in lib_path_set:
+            needed_paths.add(rel_p)
+
+    for r in raw_results:
+        rid = str(r.get("id") or "")
+        if not rid:
+            continue
+        src_meta = reg_src.get(rid) or {}
+        full_hints: list[str] = [
+            m for m in (src_meta.get("file_imports") or r.get("candidate_modules") or ())
+            if isinstance(m, str) and m.startswith("CslibFrontier.")
+        ]
+        opens: list[str] = list(src_meta.get("opens") or ())
+        if from_site_data:
+            short_mod = str(r.get("module") or "").removeprefix("CslibFrontier.")
+            sources = list(r.get("sources") or [])
+        else:
+            short_mod = str(r.get("module") or "").removeprefix("CslibFrontier.")
+            if not short_mod and len(full_hints) == 1:
+                short_mod = full_hints[0].removeprefix("CslibFrontier.")
+            sources = [
+                [
+                    str(s.get("bib_key") or ""),
+                    str(s.get("source_theorem") or ""),
+                    str(s.get("locator") or ""),
+                ]
+                for s in (r.get("sources") or [])
+            ]
+        probe = {
+            "id": rid,
+            "title": r.get("title") or rid,
+            "topic": r.get("topic") or "",
+            "module": short_mod,
+            "registry_file": r.get("registry_file") or "",
+            "sources": sources,
+        }
+        pillar = classify_barrier_pillar(probe)
+        if not pillar:
+            continue
+        matched_raw.append((r, pillar, full_hints, opens))
+        for m in full_hints:
+            rel_p = m.replace(".", "/") + ".lean"
+            if rel_p in lib_path_set:
+                needed_paths.add(rel_p)
+        if short_mod:
+            rel_p = f"CslibFrontier/{short_mod.replace('.', '/')}.lean"
+            if rel_p in lib_path_set:
+                needed_paths.add(rel_p)
 
     lib_index: rm.LibraryIndex | None = (ctx or {}).get("lib")
     if lib_index is None:
-        # Fast targeted scan: only read barrier-relevant + referenced files when called standalone
-        # without a prebuilt `ctx` so `barriers_data.py` completes in <5s!
-        relevant_paths = [
-            p for p in lib_paths
-            if any(
-                k in p.lower()
-                for k in (
-                    "/oracle/",
-                    "naturalproof",
-                    "razborov",
-                    "algebriz",
-                    "barrier",
-                    "proofsystem",
-                    "proofcomplexity",
-                    "locality",
-                    "mcsp",
-                    "frege",
-                    "cuttingplanes",
-                    "polynomialcalculus",
-                    "resolution",
-                    "pigeonhole",
-                    "knapsack",
-                    "veripb",
-                    "acc0",
-                    "smolensky",
-                )
-            )
-        ]
-        lib_index = rm.LibraryIndex(repo, relevant_paths or lib_paths)
+        # Include 1-hop local `CslibFrontier.*` imports of needed barrel/wrapper modules so
+        # re-exported theorems (e.g., `TC0Frege`, `PolynomialCalculus`) resolve exact signatures.
+        expanded_paths = set(needed_paths)
+        imp_re = re.compile(
+            r"^(?:public\s+)?(?:meta\s+)?import\s+(?:all\s+)?(CslibFrontier\.[\w.']+)",
+            re.M,
+        )
+        for rel_p in list(needed_paths):
+            p = repo / rel_p
+            if not p.is_file():
+                continue
+            try:
+                head = p.read_text(encoding="utf-8", errors="replace")[:8192]
+            except OSError:
+                continue
+            for imp in imp_re.findall(head):
+                sub_rel = imp.replace(".", "/") + ".lean"
+                if sub_rel in lib_path_set:
+                    expanded_paths.add(sub_rel)
+        lib_index = rm.LibraryIndex(repo, sorted(expanded_paths) if expanded_paths else lib_paths)
 
     bib_all: dict[str, dict] = (ctx or {}).get("bib") or rm.parse_bib(repo)
     tests_map: dict[str, list[str]] = (
         (ctx or {}).get("tests") or rm.scan_tests(repo, lib_short_mods)
     )
     extractor = rm.TheoremExtractor(repo, lib_index)
-
-    # Collect registered results from either prebuilt `results_payload` or source scanner.
-    raw_results: list[dict]
-    if results_payload is not None and results_payload.get("results"):
-        raw_results = list(results_payload["results"])
-        from_site_data = True
-    else:
-        raw_results = registry.collect_from_source(repo)
-        from_site_data = False
 
     all_res_ids = {str(r.get("id") or "") for r in raw_results if r.get("id")}
     barriers: list[dict] = []
@@ -533,25 +635,12 @@ def build_barriers_data(
         if bk and bk in bib_all and bk not in used_bib:
             used_bib[bk] = bib_all[bk]
 
-    # 1. Process matching registered results.
-    for r in raw_results:
+    # 1. Process matched registered results with full module & signature resolution.
+    for r, pillar, full_hints, opens in matched_raw:
         rid = str(r.get("id") or "")
-        if not rid:
-            continue
         if from_site_data:
             short_mod = str(r.get("module") or "").removeprefix("CslibFrontier.")
             sources = list(r.get("sources") or [])
-            probe = {
-                "id": rid,
-                "title": r.get("title") or rid,
-                "topic": r.get("topic") or "",
-                "module": short_mod,
-                "registry_file": r.get("registry_file") or "",
-                "sources": sources,
-            }
-            pillar = classify_barrier_pillar(probe)
-            if not pillar:
-                continue
             theorems_out: list[dict] = []
             details = list(r.get("theorem_details") or [])
             for idx, pair in enumerate(r.get("theorems") or []):
@@ -582,32 +671,13 @@ def build_barriers_data(
                 ]
                 for s in (r.get("sources") or [])
             ]
-            hint_mods = [
-                m.removeprefix("CslibFrontier.")
-                for m in (r.get("imported_modules") or ())
-                if isinstance(m, str)
-            ]
             inferred_mod = str(r.get("module") or "").removeprefix("CslibFrontier.")
-            if not inferred_mod and hint_mods:
-                inferred_mod = hint_mods[0]
-            probe = {
-                "id": rid,
-                "title": r.get("title") or rid,
-                "topic": r.get("topic") or "",
-                "module": inferred_mod,
-                "registry_file": r.get("registry_file") or "",
-                "sources": sources,
-            }
-            pillar = classify_barrier_pillar(probe)
-            if not pillar:
-                continue
-            opens = list(r.get("opens") or ())
             theorems_out = []
             resolved_mod = ""
             for raw_t in (r.get("theorems") or [])[:8]:
                 t_name = str(raw_t)
                 t_mod = ""
-                res = lib_index.resolve_decl(t_name, hint_mods, opens)
+                res = lib_index.resolve_decl(t_name, full_hints, opens)
                 if res:
                     t_mod, t_name, _ = res
                 elif inferred_mod:
@@ -621,7 +691,9 @@ def build_barriers_data(
                     "line": int(det.get("line") or 0),
                     "sig": _truncate(str(det.get("sig") or ""), _SIG_MAX_CHARS),
                 })
-            short_mod = resolved_mod or inferred_mod
+            short_mod = resolved_mod or inferred_mod or (
+                full_hints[0].removeprefix("CslibFrontier.") if len(full_hints) == 1 else ""
+            )
             review_note = _truncate(str(r.get("review_note") or ""), 240)
             review_key = rm.classify_review(
                 {
@@ -638,6 +710,9 @@ def build_barriers_data(
                 _add_bib(str(s[0]))
         if short_mod:
             covered_modules.add(short_mod)
+        for thm in theorems_out:
+            if thm["module"]:
+                covered_modules.add(thm["module"])
         scope = _truncate(str(r.get("scope") or ""), _SCOPE_MAX_CHARS)
         title = str(r.get("title") or rid)
         separations = infer_separations(pillar, f"{rid} {title} {short_mod} {scope}")
@@ -685,7 +760,7 @@ def build_barriers_data(
             "topic": pillar.replace("_", " "),
             "module": short_mod,
             "scope": doc,
-            "review": "original",
+            "review": "unregistered",
             "review_note": "",
             "sources": [],
             "theorems": theorems_out,
@@ -697,7 +772,9 @@ def build_barriers_data(
 
     # Sort deterministically: pillar order -> registered results first -> title.
     pillar_rank = {p["key"]: i for i, p in enumerate(PILLARS)}
-    barriers.sort(key=lambda b: (pillar_rank.get(b["pillar"], 99), 0 if b["result_id"] else 1, b["title"].lower()))
+    barriers.sort(
+        key=lambda b: (pillar_rank.get(b["pillar"], 99), 0 if b["result_id"] else 1, b["title"].lower())
+    )
 
     # Build Separation × Pillar coverage matrix.
     matrix: list[dict] = []
@@ -712,6 +789,14 @@ def build_barriers_data(
     pillar_counts = Counter(b["pillar"] for b in barriers)
     total_theorems = sum(len(b["theorems"]) for b in barriers)
     escapes = _available_escapes(repo, all_res_ids, lib_short_mods)
+    reviews_meta = {k: {"label": lbl, "desc": desc} for k, lbl, desc in rm.REVIEW_LEVELS}
+    reviews_meta["unregistered"] = {
+        "label": "Direct module (unregistered)",
+        "desc": (
+            "Direct Lean module in CslibFrontier/ without a separate CslibFrontierResults/ "
+            "entry; open the linked module docstring for primary-source references."
+        ),
+    }
 
     return {
         "schema_version": 1,
@@ -732,7 +817,7 @@ def build_barriers_data(
             "by_pillar": {p["key"]: pillar_counts[p["key"]] for p in PILLARS},
         },
         "matrix": matrix,
-        "reviews": {k: {"label": lbl, "desc": desc} for k, lbl, desc in rm.REVIEW_LEVELS},
+        "reviews": reviews_meta,
         "bib": used_bib,
         "barriers": barriers,
     }

@@ -44,7 +44,7 @@
 
   function pillarDot(key) {
     const p = PILLAR_BY_KEY.get(key);
-    const accent = p ? `var(${p.accent})` : "var(--other)";
+    const accent = p && /^--[a-z0-9-]+$/i.test(p.accent || "") ? `var(${esc(p.accent)})` : "var(--other)";
     return `<span class="bar-dot" style="background:${accent}"></span>`;
   }
 
@@ -267,10 +267,12 @@
     renderAll(true);
   };
 
+  const KNOWN_SEPS = new Set((B.matrix || []).map((row) => row.separation));
+
   function applyHash() {
     const h = V.getHash();
     state.pillar = h.pillar && PILLAR_BY_KEY.has(h.pillar) ? h.pillar : "";
-    state.sep = h.sep || "";
+    state.sep = h.sep && KNOWN_SEPS.has(h.sep) ? h.sep : "";
     state.q = h.q || "";
     state.sel = h.sel && BY_ID.has(h.sel) ? BY_ID.get(h.sel) : null;
     pillarSel.value = state.pillar;

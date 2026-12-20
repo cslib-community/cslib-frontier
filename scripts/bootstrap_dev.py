@@ -32,6 +32,7 @@ from __future__ import annotations
 import argparse
 from dataclasses import asdict, dataclass, field
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -102,7 +103,12 @@ def _run_cmd(
     except FileNotFoundError as exc:
         return 127, "", str(exc), time.monotonic() - t0
     except subprocess.TimeoutExpired as exc:
-        return 124, (exc.stdout or ""), f"timed out after {timeout:.0f}s", time.monotonic() - t0
+        out_raw = exc.stdout
+        if isinstance(out_raw, bytes):
+            out_str = out_raw.decode("utf-8", errors="replace")
+        else:
+            out_str = out_raw or ""
+        return 124, out_str, f"timed out after {timeout:.0f}s", time.monotonic() - t0
     except OSError as exc:
         return 126, "", str(exc), time.monotonic() - t0
 
@@ -176,7 +182,27 @@ def check_toolchain(root: Path) -> list[CheckItem]:
 
     first_line = (out.strip().splitlines() or [""])[0]
     actual_tag = extract_lean_version_tag(first_line)
-    if expected_tag and actual_tag and expected_tag != actual_tag:
+    if not expected:
+        items.append(
+            CheckItem(
+                "lean-toolchain",
+                "fail",
+                f"Missing `lean-toolchain` file in checkout (active Lean: {first_line or 'unknown'})",
+                duration_s=dur,
+                remediation="Run from a complete `cslib-frontier` repository checkout containing `lean-toolchain`.",
+            )
+        )
+    elif not actual_tag:
+        items.append(
+            CheckItem(
+                "lean-toolchain",
+                "warn",
+                f"Could not parse Lean version tag from `{first_line}` (expected `{expected}`)",
+                duration_s=dur,
+                remediation=f"Verify `lean --version` matches `lean-toolchain` (`{expected}`).",
+            )
+        )
+    elif expected_tag and expected_tag != actual_tag:
         items.append(
             CheckItem(
                 "lean-toolchain",
@@ -191,7 +217,7 @@ def check_toolchain(root: Path) -> list[CheckItem]:
             CheckItem(
                 "lean-toolchain",
                 "pass",
-                f"{first_line} (matches `{expected or 'unknown'}`)",
+                f"{first_line} (matches `{expected}`)",
                 duration_s=dur,
             )
         )
@@ -271,6 +297,33 @@ def check_git_hygiene(root: Path) -> list[CheckItem]:
             )
         ]
 
+    top_path = Path(top.strip()).resolve() if top.strip() else None
+    if top_path is not None and top_path != root.resolve():
+        items.append(
+            CheckItem(
+                "git-root",
+                "warn",
+                f"`--root` ({root}) is inside git repository root `{top_path}`",
+                remediation=f"Pass `--root {top_path}` or run from the repository top-level directory.",
+            )
+        )
+    else:
+        items.append(CheckItem("git-root", "pass", f"Git repository root verified ({top_path or root})"))
+
+    rc_rem, rem_out, _, _ = _run_cmd(["git", "remote", "get-url", "origin"], cwd=root, timeout=5.0)
+    origin_url = rem_out.strip()
+    if rc_rem != 0 or not origin_url:
+        items.append(
+            CheckItem(
+                "git-origin",
+                "warn",
+                "Git remote `origin` is not configured",
+                remediation="Configure `origin` (`git remote add origin https://github.com/cslib-community/cslib-frontier.git`).",
+            )
+        )
+    else:
+        items.append(CheckItem("git-origin", "pass", f"origin remote configured ({origin_url})"))
+
     _, br_out, _, _ = _run_cmd(["git", "symbolic-ref", "--short", "-q", "HEAD"], cwd=root, timeout=10.0)
     branch = br_out.strip() or "(detached)"
     if branch == "main":
@@ -332,19 +385,41 @@ def hydrate_cache(root: Path, *, refresh: bool = False, skip: bool = False) -> C
     cmd = ["bash", str(ensure), "--checkout", str(root)]
     if refresh:
         cmd.append("--refresh")
-    rc, out, err, dur = _run_cmd(cmd, cwd=root, timeout=600.0)
+    # Exceed `scripts/cache/ensure.sh`'s supervisor budget (~820s) so ensure.sh shuts down cleanly.
+    rc, out, err, dur = _run_cmd(cmd, cwd=root, timeout=900.0)
     olean_dir = root / ".lake/build/lib/lean"
     olean_count = sum(1 for _ in olean_dir.rglob("*.olean")) if olean_dir.is_dir() else 0
-    if rc == 0:
-        detail = f"`scripts/cache/ensure.sh` completed in {dur:.1f}s ({olean_count:,} `.olean` files present)"
-        return CheckItem("cache-hydrate", "pass", detail, duration_s=dur)
-    return CheckItem(
-        "cache-hydrate",
-        "warn",
-        f"`scripts/cache/ensure.sh` exited {rc} after {dur:.1f}s: {(err or out).strip()[:160]}",
-        duration_s=dur,
-        remediation="Retry with `scripts/cache/ensure.sh --refresh` or check network access to cache mirrors.",
-    )
+    fetch_rc: int | None = None
+    stamp = root / ".lake/cache-bootstrap/attempt.json"
+    if stamp.is_file():
+        try:
+            fetch_rc = json.loads(stamp.read_text(encoding="utf-8")).get("fetch_exit_code")
+        except (OSError, ValueError, TypeError):
+            fetch_rc = None
+
+    if rc != 0:
+        return CheckItem(
+            "cache-hydrate",
+            "warn",
+            f"`scripts/cache/ensure.sh` exited {rc} after {dur:.1f}s: {(err or out).strip()[:160]}",
+            duration_s=dur,
+            remediation="Retry with `scripts/cache/ensure.sh --refresh` or check network access to cache mirrors.",
+        )
+    if (fetch_rc is not None and fetch_rc != 0) or olean_count == 0:
+        reason = (
+            f"fetch_exit_code={fetch_rc}"
+            if (fetch_rc is not None and fetch_rc != 0)
+            else "0 `.olean` artifacts present after cache attempt"
+        )
+        return CheckItem(
+            "cache-hydrate",
+            "warn",
+            f"`scripts/cache/ensure.sh` finished in {dur:.1f}s without confirming warm cache ({reason})",
+            duration_s=dur,
+            remediation="Retry with `scripts/cache/ensure.sh --refresh` or expect a colder initial build.",
+        )
+    detail = f"`scripts/cache/ensure.sh` completed in {dur:.1f}s ({olean_count:,} `.olean` files present)"
+    return CheckItem("cache-hydrate", "pass", detail, duration_s=dur)
 
 
 def verify_warm_build(
@@ -423,8 +498,9 @@ def run_bootstrap(
     )
 
 
-def render_markdown(report: BootstrapReport) -> str:
-    verdict = "PASS" if report.passed else "FAIL"
+def render_markdown(report: BootstrapReport, *, strict: bool = False) -> str:
+    ok = report.strict_passed if strict else report.passed
+    verdict = "PASS" if ok else "FAIL"
     n_pass = sum(1 for c in report.checks if c.status == "pass")
     n_warn = sum(1 for c in report.checks if c.status == "warn")
     n_fail = sum(1 for c in report.checks if c.status == "fail")
@@ -498,8 +574,8 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     ap = build_parser()
     args = ap.parse_args(argv)
-    if args.budget <= 0:
-        ap.error("--budget must be positive")
+    if not math.isfinite(args.budget) or args.budget <= 0:
+        ap.error("--budget must be a finite positive number")
     if not args.root.is_dir():
         print(f"bootstrap_dev: --root is not a directory: {args.root}", file=sys.stderr)
         return 2
@@ -519,7 +595,7 @@ def main(argv: list[str] | None = None) -> int:
         payload["strict_passed"] = report.strict_passed
         sys.stdout.write(json.dumps(payload, indent=2, sort_keys=True) + "\n")
     else:
-        sys.stdout.write(render_markdown(report))
+        sys.stdout.write(render_markdown(report, strict=args.strict))
 
     ok = report.strict_passed if args.strict else report.passed
     return 0 if ok else 1

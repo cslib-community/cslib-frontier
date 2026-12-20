@@ -15,7 +15,8 @@ python3 scripts/bootstrap_dev.py
 ```
 
 The script checks `git`, Python 3.11+, `elan`, `lake`, and `lean` against `lean-toolchain`, audits
-open-file limits and `LEAN_NUM_THREADS` on high-core hosts, invokes `scripts/cache/ensure.sh` to
+open-file limits and `LEAN_NUM_THREADS` on high-core hosts (set `export LEAN_NUM_THREADS=4` first
+on shared machines before passing heavy `--target` builds), invokes `scripts/cache/ensure.sh` to
 hydrate optional `.ltar` build caches, and times `lake build CslibFrontier.Init` against a
 60-second warm-build budget. Pass `--check-only` for instant offline diagnostics, `--refresh-cache`
 to retry cache restoration immediately, or `--target CslibFrontierTests.NPCompleteness` to warm a
