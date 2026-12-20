@@ -49,30 +49,6 @@
     return /^https?:\/\//i.test(url || "") ? url : "";
   }
 
-  async function copyLeanSnippet(btn, mod, full) {
-    const text = `import ${mod}\n#check @${full}\n#print axioms ${full}\n`;
-    const orig = btn.dataset.origText || btn.textContent;
-    btn.dataset.origText = orig;
-    try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(text);
-      } else {
-        const ta = document.createElement("textarea");
-        ta.value = text;
-        ta.style.position = "fixed";
-        ta.style.opacity = "0";
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand("copy");
-        ta.remove();
-      }
-      btn.textContent = "Copied!";
-    } catch (_e) {
-      btn.textContent = "Copy failed";
-    }
-    setTimeout(() => { btn.textContent = orig; }, 1400);
-  }
-
   function bodyDot(bodyKey) {
     const col = BODY_COLOR[bodyKey] || "var(--other)";
     return `<span class="key" style="background:${col}"></span>`;
@@ -800,7 +776,7 @@
         const shortM = mod ? mod.replace(/^CslibFrontier\./, "") : "";
         const modRel = mod ? mod.replace(/\./g, "/") + ".lean" : "";
         const sigEntry = mod ? DECL_SIGS[`${mod}:${fullName}`] : null;
-        const sigLine = (sigEntry && sigEntry[0]) || line || 0;
+        const sigLine = line || (sigEntry && sigEntry[0]) || 0;
         const sig = sigEntry ? sigEntry[1] : "";
         const doc = sigEntry && sigEntry.length > 2 ? sigEntry[2] : "";
         const pg = shortM ? PLAYGROUNDS[shortM] : null;
@@ -811,7 +787,7 @@
           mod ? `<a href="${esc(V.apiDecl(mod, fullName))}">API</a>` : "",
           shortM ? `<a href="modules.html#m=${encodeURIComponent(shortM)}">Module</a>` : "",
           modRel ? `<a href="${esc(V.source(modRel, sigLine || undefined))}">${sigLine ? `#L${int(sigLine)}` : "Source"}</a>` : "",
-          pg ? `<a href="${esc(V.siteUrl("playground/#lab=" + encodeURIComponent(pg[0])))}">Playground</a>` : "",
+          pg ? `<a href="${esc(V.siteUrl("playground/index.html#lab=" + encodeURIComponent(pg[0])))}">Playground</a>` : "",
           mod ? `<button type="button" class="ed-copy-btn" data-copy-mod="${esc(mod)}" data-copy-decl="${esc(fullName)}" title="Copy Lean #check and #print axioms snippet">Copy #check</button>` : "",
         ].filter(Boolean).join("");
         if (sig) {
@@ -881,7 +857,7 @@
 
     detailEl.innerHTML = html;
     detailEl.querySelectorAll("button.ed-copy-btn").forEach((btn) => {
-      btn.onclick = () => copyLeanSnippet(btn, btn.dataset.copyMod, btn.dataset.copyDecl);
+      btn.onclick = () => V.copyLeanSnippet(btn, btn.dataset.copyMod, btn.dataset.copyDecl);
     });
     listEl.querySelectorAll("tbody tr").forEach((tr) => tr.setAttribute("aria-selected", String(+tr.dataset.i === i)));
     if (updateUrl) pushHash();

@@ -631,7 +631,9 @@ a.tile-link:hover .tile-go { opacity: 1; color: var(--link); transform: translat
   flex-wrap: wrap; margin-bottom: 4px;
 }
 .stmt-name { font-weight: 600; overflow-wrap: anywhere; }
-.stmt-actions { display: inline-flex; gap: 10px; font-size: 12px; white-space: nowrap; }
+.stmt-actions {
+  display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 12px;
+}
 .stmt-doc {
   font-size: 13px; color: var(--ink2); margin: 4px 0 6px; line-height: 1.45;
   white-space: pre-line; max-width: 78ch;

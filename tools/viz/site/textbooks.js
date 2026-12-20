@@ -61,30 +61,6 @@
   };
   const safeHref = (url) => esc(String(url || ""));
 
-  async function copyLeanSnippet(btn, mod, full) {
-    const text = `import ${mod}\n#check @${full}\n#print axioms ${full}\n`;
-    const orig = btn.dataset.origText || btn.textContent;
-    btn.dataset.origText = orig;
-    try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(text);
-      } else {
-        const ta = document.createElement("textarea");
-        ta.value = text;
-        ta.style.position = "fixed";
-        ta.style.opacity = "0";
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand("copy");
-        ta.remove();
-      }
-      btn.textContent = "Copied!";
-    } catch (_e) {
-      btn.textContent = "Copy failed";
-    }
-    setTimeout(() => { btn.textContent = orig; }, 1400);
-  }
-
   const resultTitle = new Map(((data.results && data.results.results) || []).map((r) => [r.id, r.title]));
   const dates = (data.daily && data.daily.dates) || [];
 
@@ -994,6 +970,25 @@
         return;
       }
 
+      const sigStore = new Map();
+      let nextSigId = 0;
+      const renderSigCard = (item) => {
+        const [line, sig] = item.sigInfo;
+        const modRel = item.mod.replace(/\./g, "/") + ".lean";
+        const pg = PLAYGROUNDS[item.shortM];
+        const acts = [
+          `<a href="${safeHref(V.apiDecl(item.mod, item.full))}">API</a>`,
+          `<a href="${safeHref("modules.html#m=" + encodeURIComponent(item.shortM))}">Module</a>`,
+          `<a href="${safeHref(V.source(modRel, line || undefined))}">Source${line ? ` #L${int(line)}` : ""}</a>`,
+          pg ? `<a href="${safeHref(V.siteUrl("playground/index.html#lab=" + encodeURIComponent(pg[0])))}">Playground</a>` : "",
+          `<button type="button" class="ed-copy-btn" data-copy-mod="${esc(item.mod)}" data-copy-decl="${esc(item.full)}" title="Copy Lean #check and #print axioms snippet">Copy #check</button>`,
+        ].filter(Boolean).join("");
+        return `<div class="stmt-card">` +
+          `<div class="stmt-head"><a class="stmt-name" href="${safeHref(V.apiDecl(item.mod, item.full))}"><code>${esc(item.full)}</code></a><span class="stmt-actions">${acts}</span></div>` +
+          `<pre class="stmt-code">${highlightLean(sig)}</pre>` +
+          `</div>`;
+      };
+
       const bodyHtml = visible.map((r) => {
         const chObj = book.chapterByKey.get(r.chKey);
         const chTag = st.ch == null && r.chKey
@@ -1028,15 +1023,12 @@
         const seenResolved = new Set();
         const rowMods = [];
         const seenMods = new Set();
-        const rowOwnNames = new Set(r.theorems);
         const resolveDecl = (t) => {
           const hit = DECL_LINKS[`${book.key}:${r.id}:${t}`] || DECL_LINKS[t];
           if (!hit || !hit[0]) return null;
           const [mod, full] = hit;
           const fullName = full || t;
           const shortM = mod.replace(/^CslibFrontier\./, "");
-          rowOwnNames.add(fullName);
-          rowOwnNames.add(fullName.split(".").pop());
           if (!seenMods.has(shortM)) {
             seenMods.add(shortM);
             rowMods.push(shortM);
@@ -1082,24 +1074,13 @@
           if (pg && !seenLabs.has(pg[0])) {
             seenLabs.add(pg[0]);
             edPills.push(
-              `<a class="bk-ed-pill bk-ed-pg" href="${safeHref(V.siteUrl("playground/#lab=" + encodeURIComponent(pg[0])))}"` +
+              `<a class="bk-ed-pill bk-ed-pg" href="${safeHref(V.siteUrl("playground/index.html#lab=" + encodeURIComponent(pg[0])))}"` +
               `${tipAttr(`Open interactive ${pg[1]} playground mirroring ${shortM}`)}>` +
               `▶ Playground: ${esc(pg[1])}</a>`
             );
           }
         });
-        const rowCes = [];
-        const seenCe = new Set();
-        rowMods.forEach((shortM) => {
-          (COUNTEREXAMPLES[shortM] || []).forEach(([ceName, ceMod, ceLine]) => {
-            const ceLeaf = ceName.split(".").pop();
-            if (rowOwnNames.has(ceName) || rowOwnNames.has(ceLeaf)) return;
-            const ck = `${ceMod}:${ceName}`;
-            if (seenCe.has(ck)) return;
-            seenCe.add(ck);
-            rowCes.push([ceName, ceMod, ceLine]);
-          });
-        });
+        const rowCes = COUNTEREXAMPLES[`${book.key}:${r.id}`] || [];
         rowCes.slice(0, 2).forEach(([ceName, ceMod, ceLine]) => {
           const ceLeaf = ceName.split(".").pop();
           edPills.push(
@@ -1116,25 +1097,15 @@
         const edLinksHtml = edPills.length ? `<div class="bk-ed-links">${edPills.join("")}</div>` : "";
 
         const sigItems = resolvedRows.filter((item) => item.sigInfo && item.sigInfo[1]);
-        const sigHtml = sigItems.length
-          ? `<details class="bk-sig-details"><summary>Lean signature${sigItems.length > 1 ? `s (${int(sigItems.length)})` : ""}</summary>` +
-            `<div class="stmt-list">` + sigItems.map((item) => {
-              const [line, sig] = item.sigInfo;
-              const modRel = item.mod.replace(/\./g, "/") + ".lean";
-              const pg = PLAYGROUNDS[item.shortM];
-              const acts = [
-                `<a href="${safeHref(V.apiDecl(item.mod, item.full))}">API</a>`,
-                `<a href="${safeHref("modules.html#m=" + encodeURIComponent(item.shortM))}">Module</a>`,
-                `<a href="${safeHref(V.source(modRel, line || undefined))}">Source${line ? ` #L${int(line)}` : ""}</a>`,
-                pg ? `<a href="${safeHref(V.siteUrl("playground/#lab=" + encodeURIComponent(pg[0])))}">Playground</a>` : "",
-                `<button type="button" class="ed-copy-btn" data-copy-mod="${esc(item.mod)}" data-copy-decl="${esc(item.full)}" title="Copy Lean #check and #print axioms snippet">Copy #check</button>`,
-              ].filter(Boolean).join("");
-              return `<div class="stmt-card">` +
-                `<div class="stmt-head"><a class="stmt-name" href="${safeHref(V.apiDecl(item.mod, item.full))}"><code>${esc(item.full)}</code></a><span class="stmt-actions">${acts}</span></div>` +
-                `<pre class="stmt-code">${highlightLean(sig)}</pre>` +
-                `</div>`;
-            }).join("") + `</div></details>`
-          : "";
+        let sigHtml = "";
+        if (sigItems.length) {
+          const sigId = String(nextSigId++);
+          sigStore.set(sigId, sigItems);
+          sigHtml =
+            `<details class="bk-sig-details" data-sig-id="${sigId}">` +
+            `<summary>Lean signature${sigItems.length > 1 ? `s (${int(sigItems.length)})` : ""}</summary>` +
+            `<div class="stmt-list"></div></details>`;
+        }
 
         let ratHtml = "";
         if (nr) {
@@ -1167,8 +1138,18 @@
           renderTable();
         };
       }
-      rowsEl.querySelectorAll("button.ed-copy-btn").forEach((btn) => {
-        btn.onclick = () => copyLeanSnippet(btn, btn.dataset.copyMod, btn.dataset.copyDecl);
+      rowsEl.querySelectorAll("details.bk-sig-details").forEach((det) => {
+        det.addEventListener("toggle", () => {
+          if (!det.open || det.dataset.rendered) return;
+          const items = sigStore.get(det.dataset.sigId) || [];
+          const list = det.querySelector(".stmt-list");
+          if (!list) return;
+          list.innerHTML = items.map(renderSigCard).join("");
+          list.querySelectorAll("button.ed-copy-btn").forEach((btn) => {
+            btn.onclick = () => V.copyLeanSnippet(btn, btn.dataset.copyMod, btn.dataset.copyDecl);
+          });
+          det.dataset.rendered = "1";
+        });
       });
     }
 

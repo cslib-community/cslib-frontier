@@ -5,15 +5,12 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
-import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
-from unittest import mock
 
 VIZ_DIR = Path(__file__).resolve().parent
 REPO_ROOT = VIZ_DIR.parents[1]
@@ -22,14 +19,13 @@ if str(VIZ_DIR) not in sys.path:
 
 import audits  # noqa: E402
 import editions  # noqa: E402
-import history as h  # noqa: E402
 import repo_meta as rm  # noqa: E402
 import site_data as sd  # noqa: E402
 import standards  # noqa: E402
 
 
 class EditionsHelperTests(unittest.TestCase):
-    def test_counterexample_index_zero_false_positives(self):
+    def test_counterexample_index_endpoint_selection_and_module_comment_header(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             repo = Path(tmpdir)
             (repo / "CslibFrontier/Crypto/KEM/FO").mkdir(parents=True)
@@ -56,12 +52,17 @@ class EditionsHelperTests(unittest.TestCase):
                 "end Cslib.Crypto.FO\n",
                 encoding="utf-8",
             )
-            # Dedicated sibling necessity module importing Transform + Util.Nat.
+            # Dedicated sibling necessity module with `module -- shake: keep-all` header and
+            # helper lemmas above the headline endpoint theorem (no `necessity` in leaf names).
             (repo / "CslibFrontier/Crypto/KEM/FO/SpreadNecessity.lean").write_text(
-                "import CslibFrontier.Crypto.KEM.FO.Transform\n"
+                "module -- shake: keep-all\n"
+                "public import CslibFrontier.Crypto.KEM.FO.Transform\n"
                 "import CslibFrontier.Util.Nat\n"
                 "namespace Cslib.Crypto.FO\n"
-                "theorem spread_necessity_counterexample : True := trivial\n"
+                "theorem helper_a : True := trivial\n"
+                "theorem helper_b : True := trivial\n"
+                "theorem helper_c : True := trivial\n"
+                "theorem fo_probe_decaps_attack : True := trivial\n"
                 "end Cslib.Crypto.FO\n",
                 encoding="utf-8",
             )
@@ -81,11 +82,16 @@ class EditionsHelperTests(unittest.TestCase):
             lib = rm.LibraryIndex(repo, lib_paths)
             ce = editions.counterexample_index(repo, lib)
 
-            # Transform gets SpreadNecessity via direct sibling import.
+            # Transform gets SpreadNecessity via `module -- shake: keep-all` + direct sibling import,
+            # preferring the bottom endpoint theorem over top-of-file helper_a.
             self.assertIn("Crypto.KEM.FO.Transform", ce)
             self.assertEqual(
                 ce["Crypto.KEM.FO.Transform"][0][:2],
-                ["Cslib.Crypto.FO.spread_necessity_counterexample", "Crypto.KEM.FO.SpreadNecessity"],
+                ["Cslib.Crypto.FO.fo_probe_decaps_attack", "Crypto.KEM.FO.SpreadNecessity"],
+            )
+            self.assertNotIn(
+                "Cslib.Crypto.FO.helper_a",
+                [entry[0] for entry in ce["Crypto.KEM.FO.Transform"]],
             )
             # Utility across subsystems and unimported sibling are NOT linked.
             self.assertNotIn("Util.Nat", ce)
@@ -106,7 +112,76 @@ class EditionsHelperTests(unittest.TestCase):
                 [],
             )
 
-    def test_extract_decl_sigs_and_truncation(self):
+    def test_textbook_row_counterexamples_declaration_precision(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            repo = Path(tmpdir)
+            (repo / "CslibFrontier/GameTheory/Reputation").mkdir(parents=True)
+            (repo / "CslibFrontier/Crypto/Computational/OneWay").mkdir(parents=True)
+
+            # Multi-topic module: PageRank + MaxFlow + MaxFlow counterexample.
+            (repo / "CslibFrontier/GameTheory/Reputation/Sybilproof.lean").write_text(
+                "namespace Cslib.Rep\n"
+                "def pageRank (n : Nat) : Nat := n\n"
+                "def maxFlowRep (n : Nat) : Nat := n\n"
+                "theorem maxFlowRep_maxFlowCounterexample : maxFlowRep 0 = 0 := rfl\n"
+                "end Cslib.Rep\n",
+                encoding="utf-8",
+            )
+            # Foundational OneWay module + sibling IterateCounterexample.
+            (repo / "CslibFrontier/Crypto/Computational/OneWay.lean").write_text(
+                "namespace Cslib.Crypto\n"
+                "def OneWay (f : Nat → Nat) : Prop := True\n"
+                "theorem iterate_ceil_rpow (f : Nat → Nat) : OneWay f := trivial\n"
+                "theorem exists_lengthPreserving (f : Nat → Nat) : OneWay f := trivial\n"
+                "end Cslib.Crypto\n",
+                encoding="utf-8",
+            )
+            (repo / "CslibFrontier/Crypto/Computational/OneWay/IterateCounterexample.lean").write_text(
+                "import CslibFrontier.Crypto.Computational.OneWay\n"
+                "namespace Cslib.Crypto\n"
+                "theorem helper_collapse : True := trivial\n"
+                "theorem exists_oneWay_not_oneWay_iterate_ceil_rpow : ∃ f, OneWay f := ⟨id, trivial⟩\n"
+                "end Cslib.Crypto\n",
+                encoding="utf-8",
+            )
+
+            lib_paths = sorted(
+                p.relative_to(repo).as_posix()
+                for p in (repo / "CslibFrontier").rglob("*.lean")
+            )
+            lib = rm.LibraryIndex(repo, lib_paths)
+            ce_idx = editions.counterexample_index(repo, lib)
+
+            rows_meta = [
+                ("nrtv:27.2", "Theorem", {"pageRank"},
+                 [("GameTheory.Reputation.Sybilproof", "Cslib.Rep.pageRank")]),
+                ("nrtv:27.8", "Theorem", {"maxFlowRep"},
+                 [("GameTheory.Reputation.Sybilproof", "Cslib.Rep.maxFlowRep")]),
+                ("ab:10.1", "Definition", {"OneWay"},
+                 [("Crypto.Computational.OneWay", "Cslib.Crypto.OneWay")]),
+                ("ab:Ex.10.3", "Exercise", {"iterate_ceil_rpow"},
+                 [("Crypto.Computational.OneWay", "Cslib.Crypto.iterate_ceil_rpow")]),
+                ("goldreich:Ex.7.1", "Exercise", {"exists_lengthPreserving"},
+                 [("Crypto.Computational.OneWay", "Cslib.Crypto.exists_lengthPreserving")]),
+            ]
+            row_ces = editions.textbook_row_counterexamples(repo, lib, ce_idx, rows_meta)
+            # Only the exact matching theorem/exercise rows receive counterexamples.
+            self.assertIn("nrtv:27.8", row_ces)
+            self.assertEqual(
+                row_ces["nrtv:27.8"][0][0],
+                "Cslib.Rep.maxFlowRep_maxFlowCounterexample",
+            )
+            self.assertIn("ab:Ex.10.3", row_ces)
+            self.assertEqual(
+                row_ces["ab:Ex.10.3"][0][0],
+                "Cslib.Crypto.exists_oneWay_not_oneWay_iterate_ceil_rpow",
+            )
+            # Zero false positives on PageRank, OneWay Definition, and unrelated exercise.
+            self.assertNotIn("nrtv:27.2", row_ces)
+            self.assertNotIn("ab:10.1", row_ces)
+            self.assertNotIn("goldreich:Ex.7.1", row_ces)
+
+    def test_extract_decl_sigs_inline_attrs_eq_compiler_and_match_types(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             repo = Path(tmpdir)
             (repo / "CslibFrontier/Algorithms/Graph").mkdir(parents=True)
@@ -115,35 +190,151 @@ class EditionsHelperTests(unittest.TestCase):
                 "/-- BFS computes shortest-path distances. -/\n"
                 "theorem bfs_shortest (n : Nat) : n = n := by\n"
                 "  rfl\n"
+                "\n"
+                "/-- Inline simp attribute on theorem header. -/\n"
+                "@[simp, scoped grind =] theorem mlkem_len (n : Nat) :\n"
+                "    n + 0 = n := by\n"
+                "  rfl\n"
+                "\n"
+                "/-- **`AvgP`**: distributional class. -/\n"
+                "@[expose] def AvgP : Nat := 0\n"
+                "\n"
+                "/-- **`HeurP`**: next multi-line\n"
+                "docstring that must NOT bleed into AvgP. -/\n"
+                "@[expose] def HeurP : Nat := 1\n"
+                "\n"
+                "/-- Equation-compiler recursive definition. -/\n"
+                "@[expose] def i2osp : Nat → Nat → Option (List Nat)\n"
+                "  | 0, n => if n = 0 then some [] else none\n"
+                "  | k + 1, n => i2osp k n\n"
+                "\n"
+                "/-- Theorem whose return type contains `match ... with`. -/\n"
+                "theorem twoPhase_spec (b : Bool) :\n"
+                "    match b with\n"
+                "    | true => 0 = 0\n"
+                "    | false => 1 = 1 := by\n"
+                "  cases b <;> rfl\n"
+                "\n"
+                "/-- Continuation line starting with absolute-value bar. -/\n"
+                "theorem abs_bound (x : Nat) :\n"
+                "    |x| = |x| := by\n"
+                "  rfl\n"
                 "end Cslib.Graph\n",
                 encoding="utf-8",
             )
             lib = rm.LibraryIndex(repo, ["CslibFrontier/Algorithms/Graph/BFS.lean"])
+            mod = "CslibFrontier.Algorithms.Graph.BFS"
+            pairs = [
+                (mod, "Cslib.Graph.bfs_shortest"),
+                (mod, "Cslib.Graph.mlkem_len"),
+                (mod, "Cslib.Graph.AvgP"),
+                (mod, "Cslib.Graph.HeurP"),
+                (mod, "Cslib.Graph.i2osp"),
+                (mod, "Cslib.Graph.twoPhase_spec"),
+                (mod, "Cslib.Graph.abs_bound"),
+            ]
             sigs = editions.extract_decl_sigs(
-                repo,
-                lib,
-                [("CslibFrontier.Algorithms.Graph.BFS", "Cslib.Graph.bfs_shortest")],
-                max_sig_chars=200,
-                include_doc=True,
+                repo, lib, pairs, max_sig_chars=300, include_doc=True,
             )
-            key = "CslibFrontier.Algorithms.Graph.BFS:Cslib.Graph.bfs_shortest"
-            self.assertIn(key, sigs)
-            line, sig, doc = sigs[key]
+
+            # Standard theorem
+            line, sig, doc = sigs[f"{mod}:Cslib.Graph.bfs_shortest"]
             self.assertEqual(line, 3)
             self.assertIn("theorem bfs_shortest (n : Nat) : n = n", sig)
             self.assertEqual(doc, "BFS computes shortest-path distances.")
 
+            # Inline @[simp, scoped grind =] theorem: exact line 7, no proof leak, no next-decl bleed
+            line, sig, doc = sigs[f"{mod}:Cslib.Graph.mlkem_len"]
+            self.assertEqual(line, 7)
+            self.assertEqual(sig, "@[simp, scoped grind =] theorem mlkem_len (n : Nat) :\n    n + 0 = n")
+            self.assertEqual(doc, "Inline simp attribute on theorem header.")
+
+            # Single-line @[expose] def followed by multi-line docstring + HeurP: zero bleed
+            line, sig, doc = sigs[f"{mod}:Cslib.Graph.AvgP"]
+            self.assertEqual(line, 12)
+            self.assertEqual(sig, "@[expose] def AvgP : Nat")
+            self.assertNotIn("HeurP", sig)
+            self.assertIn("AvgP", doc)
+
+            # Equation-compiler def stops before `| 0, n =>`
+            line, sig, _ = sigs[f"{mod}:Cslib.Graph.i2osp"]
+            self.assertEqual(line, 19)
+            self.assertEqual(sig, "@[expose] def i2osp : Nat → Nat → Option (List Nat)")
+            self.assertNotIn("=>", sig)
+
+            # `match ... with` inside return type is preserved intact
+            line, sig, _ = sigs[f"{mod}:Cslib.Graph.twoPhase_spec"]
+            self.assertEqual(line, 24)
+            self.assertIn("match b with", sig)
+            self.assertIn("| true => 0 = 0", sig)
+            self.assertIn("| false => 1 = 1", sig)
+            self.assertNotIn("cases b", sig)
+
+            # Continuation line starting with `|x|` is preserved intact
+            line, sig, _ = sigs[f"{mod}:Cslib.Graph.abs_bound"]
+            self.assertEqual(line, 31)
+            self.assertIn("|x| = |x|", sig)
+            self.assertNotIn("rfl", sig)
+
+            # Truncation strictly obeys max_sig_chars
             short = editions.extract_decl_sigs(
                 repo,
                 lib,
-                [("CslibFrontier.Algorithms.Graph.BFS", "Cslib.Graph.bfs_shortest")],
+                [(mod, "Cslib.Graph.bfs_shortest")],
                 max_sig_chars=24,
                 include_doc=False,
             )
+            key = f"{mod}:Cslib.Graph.bfs_shortest"
             self.assertEqual(len(short[key]), 2)
             self.assertTrue(short[key][1].endswith("…"))
             self.assertLessEqual(len(short[key][1]), 24)
             self.assertEqual(editions.extract_decl_sigs(repo, None, [(key, key)]), {})
+
+    def test_live_repo_signature_regressions_fixed(self):
+        """Spot-check previously failing live-repo declarations (inline attrs + eq compiler)."""
+        targets = [
+            (
+                "CslibFrontier/Crypto/Computational/SIS/MLKEM/CiphertextEncoding.lean",
+                "Cslib.Crypto.MLKEM.ciphertextByteLength_mlkem768",
+                81,
+                "ciphertextByteLength_mlkem768",
+                ("rfl", "mlkem1024"),
+            ),
+            (
+                "CslibFrontier/Computability/Complexity/Classes/AverageCase/Distributional.lean",
+                "Cslib.Complexity.AvgP",
+                145,
+                "def AvgP",
+                ("HeurP",),
+            ),
+            (
+                "CslibFrontier/Crypto/Primitives/ByteString/BigEndian.lean",
+                "Cslib.Crypto.i2osp",
+                64,
+                "def i2osp",
+                ("=>", "os2ip"),
+            ),
+            (
+                "CslibFrontier/Algorithms/Lean/Simplex/TwoPhase.lean",
+                "Cslib.Algorithms.Lean.Simplex.twoPhase_spec",
+                578,
+                "| .optimal x y =>",
+                ("unfold twoPhase",),
+            ),
+        ]
+        paths = [t[0] for t in targets if (REPO_ROOT / t[0]).is_file()]
+        if len(paths) != len(targets):
+            self.skipTest("Live target files not present")
+        lib = rm.LibraryIndex(REPO_ROOT, paths)
+        ex = rm.TheoremExtractor(REPO_ROOT, lib)
+        for rel, full_name, expected_line, must_contain, must_not_contain in targets:
+            full_mod = rel.removesuffix(".lean").replace("/", ".")
+            info = ex.extract(full_name, full_mod)
+            self.assertEqual(info.get("line"), expected_line, f"Line mismatch for {full_name}")
+            sig = info.get("sig") or ""
+            self.assertIn(must_contain, sig, f"Missing expected header in {full_name}: {sig!r}")
+            for bad in must_not_contain:
+                self.assertNotIn(bad, sig, f"Unexpected bleed {bad!r} in {full_name}: {sig!r}")
 
     def test_playground_modules_live_repo_verified(self):
         pg = editions.playground_modules(REPO_ROOT)
@@ -183,19 +374,21 @@ class EditionsHelperTests(unittest.TestCase):
             (repo / "CslibFrontier/Languages/SQL/JoinSize.lean").write_text(
                 "namespace Cslib.SQL\n"
                 "/-- Exact bag equijoin cardinality. -/\n"
-                "theorem joinSize_eq (n : Nat) : n = n := rfl\n"
-                "theorem joinSize_null_counterexample : True := trivial\n"
+                "def joinSize (n : Nat) : Nat := n\n"
+                "theorem joinSize_eq (n : Nat) : joinSize n = n := rfl\n"
+                "theorem joinSize_null_counterexample : joinSize 0 = 0 := rfl\n"
                 "end Cslib.SQL\n",
                 encoding="utf-8",
             )
             (repo / "CslibFrontier/Crypto/Protocols/OPRF/Spec.lean").write_text(
                 "namespace Cslib.Crypto.OPRF\n"
                 "/-- Honest OPRF correctness. -/\n"
-                "theorem oprf_correct (n : Nat) : n = n := rfl\n"
+                "@[simp] theorem oprf_correct (n : Nat) : n = n := rfl\n"
                 "end Cslib.Crypto.OPRF\n",
                 encoding="utf-8",
             )
             (repo / "CslibFrontier/Crypto/Protocols/OPRF/DomainSepNecessity.lean").write_text(
+                "module -- shake: keep-all\n"
                 "import CslibFrontier.Crypto.Protocols.OPRF.Spec\n"
                 "namespace Cslib.Crypto.OPRF\n"
                 "theorem oprf_omitted_dst_counterexample : True := trivial\n"
@@ -241,23 +434,27 @@ class EditionsHelperTests(unittest.TestCase):
                 {"libkin": ch_titles},
                 ctx=ctx,
             )
+            # Context caching populated on first call
+            self.assertIn("playgrounds", ctx)
+            self.assertIn("counterexamples", ctx)
             self.assertEqual(
                 tb["decl_links"]["joinSize_eq"],
                 ["CslibFrontier.Languages.SQL.JoinSize", "Cslib.SQL.joinSize_eq"],
             )
             sig_key = "CslibFrontier.Languages.SQL.JoinSize:Cslib.SQL.joinSize_eq"
             self.assertIn(sig_key, tb["decl_sigs"])
-            self.assertIn("theorem joinSize_eq (n : Nat) : n = n", tb["decl_sigs"][sig_key][1])
+            self.assertIn("theorem joinSize_eq (n : Nat) : joinSize n = n", tb["decl_sigs"][sig_key][1])
             self.assertEqual(tb["playgrounds"]["Languages.SQL.JoinSize"], ["sql", "3-Valued Bag SQL"])
+            # Row-keyed counterexamples avoid cross-topic pollution.
+            row_key = f"libkin:{rows[0].id}"
             self.assertEqual(
-                tb["counterexamples"]["Languages.SQL.JoinSize"][0][:2],
+                tb["counterexamples"][row_key][0][:2],
                 ["Cslib.SQL.joinSize_null_counterexample", "Languages.SQL.JoinSize"],
             )
 
-            # Standards payload
+            # Standards payload (reuses ctx cache and preserves inline-attr exact line 3)
             sp = standards.build_payload(repo, results_payload={"results": []}, ctx=ctx)
             std = sp["standards"][0]
-            # Existing 4-tuple decl contract preserved.
             self.assertEqual(
                 std["decls"],
                 [["oprf_correct", "CslibFrontier.Crypto.Protocols.OPRF.Spec",
@@ -265,7 +462,11 @@ class EditionsHelperTests(unittest.TestCase):
             )
             std_sig_key = "CslibFrontier.Crypto.Protocols.OPRF.Spec:Cslib.Crypto.OPRF.oprf_correct"
             self.assertIn(std_sig_key, sp["decl_sigs"])
-            self.assertIn("theorem oprf_correct (n : Nat) : n = n", sp["decl_sigs"][std_sig_key][1])
+            self.assertEqual(sp["decl_sigs"][std_sig_key][0], 3)
+            self.assertEqual(
+                sp["decl_sigs"][std_sig_key][1],
+                "@[simp] theorem oprf_correct (n : Nat) : n = n",
+            )
             self.assertEqual(sp["decl_sigs"][std_sig_key][2], "Honest OPRF correctness.")
             self.assertEqual(
                 std["counterexamples"][0][:2],
@@ -274,19 +475,35 @@ class EditionsHelperTests(unittest.TestCase):
             )
 
     def test_frontend_js_contracts_and_optional_node_syntax(self):
+        viz_js = (VIZ_DIR / "site" / "viz.js").read_text(encoding="utf-8")
         tb_js = (VIZ_DIR / "site" / "textbooks.js").read_text(encoding="utf-8")
         std_js = (VIZ_DIR / "site" / "standards.js").read_text(encoding="utf-8")
 
+        # Shared timer-safe clipboard helper lives once in viz.js (not duplicated).
+        self.assertIn("async function copyLeanSnippet", viz_js)
+        self.assertIn("clearTimeout(btn._copyTimer)", viz_js)
+        self.assertIn('const ok = document.execCommand("copy")', viz_js)
+        self.assertNotIn("function copyLeanSnippet", tb_js)
+        self.assertNotIn("function copyLeanSnippet", std_js)
+
         for name, js in (("textbooks.js", tb_js), ("standards.js", std_js)):
             self.assertIn("highlightLean", js, f"{name} must use V.highlightLean")
+            self.assertIn("V.copyLeanSnippet", js, f"{name} must call shared V.copyLeanSnippet")
             self.assertIn("modules.html#m=", js, f"{name} must link to Module Explorer")
             self.assertIn('replace(/^CslibFrontier\\./, "")', js, f"{name} must strip CslibFrontier. prefix")
-            self.assertIn("playground/#lab=", js, f"{name} must support verified playground deep links")
+            self.assertIn(
+                "playground/index.html#lab=",
+                js,
+                f"{name} must emit file://-compatible playground deep links",
+            )
             self.assertIn("ed-copy-btn", js, f"{name} must provide copyable #check / #print axioms")
+
+        # Textbooks lazy-renders <details> signature cards on toggle.
+        self.assertIn('addEventListener("toggle"', tb_js)
 
         node = shutil.which("node")
         if node:
-            for js_name in ("textbooks.js", "standards.js"):
+            for js_name in ("viz.js", "textbooks.js", "standards.js"):
                 res = subprocess.run(
                     [node, "--check", str(VIZ_DIR / "site" / js_name)],
                     capture_output=True,

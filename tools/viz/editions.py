@@ -10,10 +10,11 @@ Provides three shared, deterministic, source-only enrichments reused by both exp
    duplicating Lean signature parsing.
 2. **Verified interactive playground deep-links (`playground_modules`)**: inspects
    `tools/playground/build.py` and `tools/playground/site/*.js` directly so every emitted
-   `../playground/#lab=...` link corresponds to a real sandbox mirroring that exact module.
-3. **Zero-false-positive necessity / counterexample companions (`counterexample_index`)**: links
-   same-module `counterexample`/`necessity` theorems and dedicated sibling `*Counterexample*.lean`
-   / `*Necessity*.lean` modules that directly import the target module within the same subsystem.
+   `../playground/index.html#lab=...` link corresponds to a real sandbox mirroring that exact module.
+3. **High-precision necessity / counterexample companions (`counterexample_index`,
+   `textbook_row_counterexamples`)**: links same-module `counterexample`/`necessity` theorems and
+   dedicated sibling `*Counterexample*.lean` / `*Necessity*.lean` endpoint theorems, scoped to
+   declaration-matched textbook rows and protocol-module standard entries.
 """
 
 from __future__ import annotations
@@ -29,8 +30,20 @@ import repo_meta as rm
 _IMPORT_LINE_RE = re.compile(
     r"^[ \t]*(?:(?:public|private|meta)\s+)*import\s+(?:all\s+)?(CslibFrontier\.[A-Za-z0-9_.]+)\b"
 )
+_HEADER_MOD_PRELUDE_RE = re.compile(r"^(?:module|prelude)\b")
+_IDENT_RE = re.compile(r"[A-Za-z][A-Za-z0-9_']*")
 _CE_NEEDLES = ("counterexample", "necessity")
+_CE_STEM_STRIP_RE = re.compile(r"(?:counterexamples?|necessity)$", re.IGNORECASE)
 _MAX_CE_PER_MODULE = 6
+_NON_THEOREM_ROW_KINDS = frozenset({"Definition", "Notation", "Remark", "Overview"})
+_GENERIC_TOKENS = frozenset({
+    "theorem", "lemma", "def", "abbrev", "exists", "forall", "prop", "type", "true", "false",
+    "counterexample", "counterexamples", "necessity", "proof", "basic", "defs", "spec", "main",
+    "graph", "function", "functions", "length", "fixed", "output", "input", "bound", "bounds",
+    "strict", "linear", "finite", "infinite", "simple", "general", "standard", "local", "global",
+    "symmetric", "nontrivial", "problem", "complete", "oracle", "random", "public", "private",
+    "scheme", "cipher", "value", "property", "regular", "preserve", "preserving", "family",
+})
 
 
 def _is_ce_token(text: str) -> bool:
@@ -61,7 +74,7 @@ def _direct_frontier_imports(path: Path) -> list[str]:
             if block_depth < 0:
                 block_depth = 0
             continue
-        if s == "module" or s.startswith("prelude"):
+        if _HEADER_MOD_PRELUDE_RE.match(s):
             continue
         m = _IMPORT_LINE_RE.match(raw)
         if m:
@@ -155,6 +168,18 @@ def playground_modules(repo: Path) -> dict[str, list[str]]:
     return out
 
 
+def cached_playgrounds(repo: Path, ctx: dict | None) -> dict[str, list[str]]:
+    """Return `playground_modules(repo)`, caching on `ctx` when provided."""
+    if ctx is not None:
+        cached = ctx.get("playgrounds")
+        if cached is not None:
+            return cached
+        res = playground_modules(repo)
+        ctx["playgrounds"] = res
+        return res
+    return playground_modules(repo)
+
+
 def counterexample_index(
     repo: Path,
     lib_meta: rm.LibraryIndex | None,
@@ -166,12 +191,14 @@ def counterexample_index(
        `counterexample` or `necessity`.
     2. Dedicated sibling `*Counterexample*.lean` or `*Necessity*.lean` modules under
        `CslibFrontier/` that live in the same subsystem namespace (depth >= 2) and directly
-       import the target module.
+       import the target module. When leaf names do not repeat `counterexample`/`necessity`,
+       selects the endpoint theorems at the bottom of the file (`mod_thms[-3:][::-1]`) rather
+       than top-of-file helper lemmas.
     """
     if lib_meta is None:
         return {}
 
-    by_mod: dict[str, list[tuple[str, str, int]]] = defaultdict(list)
+    by_mod: dict[str, list[tuple[str, str, int, int]]] = defaultdict(list)
     thms_by_short_mod: dict[str, list[tuple[str, int]]] = defaultdict(list)
 
     for full_name, (full_mod, kind, line) in lib_meta.decl_map.items():
@@ -181,7 +208,7 @@ def counterexample_index(
         thms_by_short_mod[short_mod].append((full_name, int(line)))
         leaf = full_name.rsplit(".", 1)[-1]
         if _is_ce_token(leaf):
-            by_mod[short_mod].append((full_name, short_mod, int(line)))
+            by_mod[short_mod].append((full_name, short_mod, int(line), 0))
 
     frontier_dir = repo / "CslibFrontier"
     if frontier_dir.is_dir():
@@ -196,21 +223,24 @@ def counterexample_index(
             ce_parent = ".".join(parts[:-1])
             mod_thms = sorted(thms_by_short_mod.get(ce_short, ()), key=lambda t: (t[1], t[0]))
             ce_thms = [t for t in mod_thms if _is_ce_token(t[0].rsplit(".", 1)[-1])]
-            picked = (ce_thms or mod_thms)[:3]
+            picked = ce_thms[:3] if ce_thms else list(reversed(mod_thms[-3:]))
             if not picked:
                 continue
             for target_short in _direct_frontier_imports(path):
                 if target_short == ce_short:
                     continue
                 if target_short == ce_parent or target_short.startswith(ce_parent + "."):
-                    for fn, ln in picked:
-                        by_mod[target_short].append((fn, ce_short, ln))
+                    for rank, (fn, ln) in enumerate(picked):
+                        by_mod[target_short].append((fn, ce_short, ln, rank))
 
     out: dict[str, list[list]] = {}
     for short_mod, entries in sorted(by_mod.items()):
         dedup: list[list] = []
         seen: set[tuple[str, str]] = set()
-        for fn, ce_mod, ln in sorted(entries, key=lambda x: (x[1] != short_mod, x[1], x[2], x[0])):
+        for fn, ce_mod, ln, _rank in sorted(
+            entries,
+            key=lambda x: (x[1] != short_mod, x[1], x[3], x[2], x[0]),
+        ):
             key = (fn, ce_mod)
             if key in seen:
                 continue
@@ -220,6 +250,131 @@ def counterexample_index(
                 break
         if dedup:
             out[short_mod] = dedup
+    return out
+
+
+def cached_counterexamples(
+    repo: Path,
+    lib_meta: rm.LibraryIndex | None,
+    ctx: dict | None,
+) -> dict[str, list[list]]:
+    """Return `counterexample_index(repo, lib_meta)`, caching on `ctx` when provided."""
+    if ctx is not None:
+        cached = ctx.get("counterexamples")
+        if cached is not None:
+            return cached
+        res = counterexample_index(repo, lib_meta)
+        ctx["counterexamples"] = res
+        return res
+    return counterexample_index(repo, lib_meta)
+
+
+def _specific_parts(leaf: str, *, exclude: set[str] | None = None) -> set[str]:
+    """Return non-generic lowercase `_`-separated segments of length >= 5 from a Lean leaf name."""
+    skip = exclude or set()
+    parts: set[str] = set()
+    for seg in leaf.split("_"):
+        low = seg.lower()
+        if len(low) >= 5 and low not in _GENERIC_TOKENS and low not in skip:
+            parts.add(low)
+    return parts
+
+
+def _ce_matches_decl(
+    ce_fn: str,
+    ce_mod: str,
+    ce_sig: str,
+    target_short_mod: str,
+    decl_full_name: str,
+) -> bool:
+    """True when counterexample `(ce_fn, ce_mod)` specifically targets `decl_full_name`.
+
+    Prevents module-wide false positives where a multi-topic file (e.g. PageRank + MaxFlow) or
+    foundational definition module (e.g. `OneWay`) leaks a specific counterexample onto unrelated
+    textbook items.
+    """
+    decl_leaf = decl_full_name.rsplit(".", 1)[-1]
+    decl_low = decl_leaf.lower()
+    ce_leaf = ce_fn.rsplit(".", 1)[-1]
+    ce_leaf_parts = _specific_parts(ce_leaf)
+    ce_sig_idents = {m.group(0).lower() for m in _IDENT_RE.finditer(ce_sig)}
+
+    if ce_mod != target_short_mod:
+        # Dedicated sibling *Counterexample* / *Necessity* module.
+        mod_stem = target_short_mod.rsplit(".", 1)[-1].lower()
+        ce_stem = ce_mod.rsplit(".", 1)[-1]
+        focus = _CE_STEM_STRIP_RE.sub("", ce_stem).lower()
+        if len(focus) >= 4:
+            if focus in decl_low:
+                return True
+            decl_parts = _specific_parts(decl_leaf, exclude={mod_stem})
+            return bool(decl_parts & ce_leaf_parts & ce_sig_idents)
+        # Generic sibling filename (`Counterexamples.lean` / `Necessity.lean`).
+        if decl_low != mod_stem and len(decl_low) >= 5 and decl_low in ce_sig_idents:
+            return True
+        decl_parts = _specific_parts(decl_leaf, exclude={mod_stem})
+        return bool(decl_parts & (ce_leaf_parts | ce_sig_idents))
+
+    # Same-module counterexample theorem: require direct identifier reference in signature or
+    # shared non-generic identifier segment confirmed by the counterexample signature.
+    if len(decl_low) >= 5 and decl_low not in _GENERIC_TOKENS and decl_low in ce_sig_idents:
+        return True
+    decl_parts = _specific_parts(decl_leaf)
+    return bool(decl_parts & ce_leaf_parts & ce_sig_idents)
+
+
+def textbook_row_counterexamples(
+    repo: Path,
+    lib_meta: rm.LibraryIndex | None,
+    ce_index: dict[str, list[list]],
+    rows_meta: Iterable[tuple[str, str, set[str], list[tuple[str, str]]]],
+    *,
+    limit: int = _MAX_CE_PER_MODULE,
+) -> dict[str, list[list]]:
+    """Map textbook `f"{book_key}:{row_id}"` -> declaration-matched companion counterexamples.
+
+    Each item in `rows_meta` is `(row_key, row_kind, own_names, resolved_decls)` where
+    `resolved_decls` is a sequence of `(short_mod, full_name)`. Skips non-theorem rows
+    (`Definition`, `Notation`, `Remark`, `Overview`) and requires direct declaration-level match.
+    """
+    if lib_meta is None or not ce_index:
+        return {}
+    extractor = rm.TheoremExtractor(repo, lib_meta)
+    sig_cache: dict[tuple[str, str], str] = {}
+
+    def _ce_sig(ce_mod: str, ce_fn: str) -> str:
+        key = (ce_mod, ce_fn)
+        if key not in sig_cache:
+            info = extractor.extract(ce_fn, f"CslibFrontier.{ce_mod}")
+            sig_cache[key] = info.get("sig") or ""
+        return sig_cache[key]
+
+    out: dict[str, list[list]] = {}
+    for row_key, row_kind, own_names, resolved_decls in rows_meta:
+        if row_kind in _NON_THEOREM_ROW_KINDS:
+            continue
+        matched: list[list] = []
+        seen: set[tuple[str, str]] = set()
+        for short_mod, full_name in resolved_decls:
+            candidates = ce_index.get(short_mod)
+            if not candidates:
+                continue
+            for ce_fn, ce_mod, ce_line in candidates:
+                ce_leaf = ce_fn.rsplit(".", 1)[-1]
+                if ce_fn in own_names or ce_leaf in own_names:
+                    continue
+                ck = (ce_fn, ce_mod)
+                if ck in seen:
+                    continue
+                if _ce_matches_decl(ce_fn, ce_mod, _ce_sig(ce_mod, ce_fn), short_mod, full_name):
+                    seen.add(ck)
+                    matched.append([ce_fn, ce_mod, ce_line])
+                    if len(matched) >= limit:
+                        break
+            if len(matched) >= limit:
+                break
+        if matched:
+            out[row_key] = matched
     return out
 
 

@@ -497,8 +497,8 @@ def build_payload(
     raw_assumptions_by_id: dict[str, list[str]] = {}
     bodies_meta: list[dict] = []
     review_guides: dict[str, list[dict]] = {}
-    ce_index = editions.counterexample_index(repo, lib_meta)
-    all_playgrounds = editions.playground_modules(repo)
+    ce_index = editions.cached_counterexamples(repo, lib_meta, ctx)
+    all_playgrounds = editions.cached_playgrounds(repo, ctx)
     sig_pairs: set[tuple[str, str]] = set()
     referenced_short_mods: set[str] = set()
 
