@@ -969,13 +969,13 @@ private theorem add_smul_mem_preimputations [Fintype A] {G : CooperativeGame A} 
   simpa only [preimputations, Set.mem_ofPred_eq, Pi.add_apply, Pi.smul_apply, smul_eq_mul,
     Finset.sum_add_distrib, ← Finset.mul_sum, hd, mul_zero, add_zero] using hx
 
-/-- Farkas balanced-cover criterion for a nonempty family `ℬ` of nonempty coalitions with
-tight-singleton index set `I`: if no zero-sum direction `d` nonnegative on `I` and on every
-coalition sum in `ℬ` can have a strictly positive sum over `ℬ`, then `ℬ` admits strictly positive
-weights `w` on `ℬ` and nonnegative `I`-supported singleton weights `u` covering every agent to `1`.
--/
-theorem exists_positive_balanced_of_forall_sum_nonpos [Fintype A] [DecidableEq A]
-    (ℬ : Finset (Finset A)) (hℬ : ℬ.Nonempty) (hℬ_ne : ∀ S ∈ ℬ, S.Nonempty) (I : Finset A)
+/-- Farkas balanced-cover criterion for a coalition family `ℬ` containing at least one nonempty
+coalition with tight-singleton index set `I`: if no zero-sum direction `d` nonnegative on `I` and on
+every coalition sum in `ℬ` can have a strictly positive sum over `ℬ`, then `ℬ` admits strictly
+positive weights `w` on `ℬ` and nonnegative `I`-supported singleton weights `u` covering every agent
+to `1`. -/
+private theorem exists_positive_balanced_of_forall_sum_nonpos [Fintype A] [DecidableEq A]
+    (ℬ : Finset (Finset A)) (hℬ : ∃ S ∈ ℬ, S.Nonempty) (I : Finset A)
     (h_no_pos : ∀ d : A → ℝ, (∑ j : A, d j = 0) → (∀ j ∈ I, 0 ≤ d j) →
       (∀ S ∈ ℬ, 0 ≤ ∑ j ∈ S, d j) → ∑ S ∈ ℬ, ∑ j ∈ S, d j ≤ 0) :
     ∃ (w : Finset A → ℝ) (u : A → ℝ),
@@ -1028,8 +1028,7 @@ theorem exists_positive_balanced_of_forall_sum_nonpos [Fintype A] [DecidableEq A
     rw [hsum_I, hsum_ℬ] at hyj
     linarith
   have hc : 0 < c := by
-    obtain ⟨S, hS⟩ := hℬ
-    obtain ⟨j, hj⟩ := hℬ_ne S hS
+    obtain ⟨S, hS, j, hj⟩ := hℬ
     have hpos : 0 < obj j := Finset.sum_pos' (fun _ _ => by positivity) ⟨S, hS, by simp [hj]⟩
     linarith [heq_row j, hu_nn j,
       (Finset.sum_nonneg fun S _ => hw_nn S : 0 ≤ ∑ S with j ∈ S, w S)]
@@ -1056,8 +1055,8 @@ private theorem kohlberg_forward [Fintype A] [DecidableEq A] (G : CooperativeGam
   classical
   set ℬ := G.upperLevel x t
   have hℬ_sub : ∀ S ∈ ℬ, S ∈ properNonemptyCoalitions A := fun S hS => (Finset.mem_filter.1 hS).1
-  refine exists_positive_balanced_of_forall_sum_nonpos ℬ hℬ
-    (fun S hS => (mem_properNonemptyCoalitions.1 (hℬ_sub S hS)).1) I
+  refine exists_positive_balanced_of_forall_sum_nonpos ℬ
+    (hℬ.imp fun S hS => ⟨hS, (mem_properNonemptyCoalitions.1 (hℬ_sub S hS)).1⟩) I
     fun d hd_sum hd_I hd_ℬ => Finset.sum_nonpos fun S₀ hS₀ => le_of_not_gt fun hd_pos => ?_
   have hgap : ∀ᶠ ε : ℝ in 𝓝[>] 0, ∀ S ∈ properNonemptyCoalitions A \ ℬ,
       G.excess S (x + ε • d) < t := by
