@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.Ready
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Subtree Indexing Geometry and Layout Disjointness (`SubtreeSample.LoopGeom`)
@@ -21,9 +22,6 @@ hash-seed slices toward `#5349` ([LiLiangYuZhou2024], Section 5.5, Algorithm 4).
 
 ## Main definitions
 
-* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample.subtreeCount`,
-  `subtreeBase`: contiguous level-`j` node count (`2 ^ cumBranchFrom P ℓ₀ j`) and base index for
-  a level-`ℓ₀` subtree.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample.seedLevelBaseOff`,
   `seedNodeBitOff`, `extractAllSeeds`: destination seed bit offsets (`useAlt` mirrors a Word-RAM
   register flag: `0` selects the primary seed region and nonzero selects the alternate seed region)
@@ -37,9 +35,8 @@ hash-seed slices toward `#5349` ([LiLiangYuZhou2024], Section 5.5, Algorithm 4).
 * `extractAllSeeds_eq_of_treeMemRep`: at `useAlt = 0`, `extractAllSeeds` recovers `st.seeds` from
   `TreeMemRep`.
 * `seedNodeBitOff_bounds`, `seedNodeBitOff_disjoint`, `seedRegion_le_waitRegion`,
-  `workRadixArr_le_forest`, `forestBitOff_lt_layoutTotalBits`: offset monotonicity chains,
-  seed-slice containment, and pairwise disjointness of node hash-seed slices across all
-  `0 ≤ ℓ ≤ depth`.
+  `workRadixArr_le_forest`: offset monotonicity chains, seed-slice containment, and pairwise
+  disjointness of node hash-seed slices across all `0 ≤ ℓ ≤ depth`.
 * `canonical_idBits_le_descFieldBits`, `canonical_workMax_lt_two_pow_ptrBits`,
   `nHigh_le_workMax`, `branchFactor_le_workBucketCntLen`, `canonical_descFieldBits_bounds`,
   `canonical_ptrBits_bounds`: parameter and bit-width bounds across `TreeSchedule` and
@@ -55,6 +52,7 @@ public section
 
 namespace Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample
 
+open Cslib.Tactic
 open Cslib.WordRAM
 open Cslib.DataStructure.Dictionary
 open Cslib.DataStructure.Dictionary.SubconstantRedundancy
@@ -63,16 +61,6 @@ open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RouterEvalProg
 
 /-! ## Section 1: `InSubtree` Arithmetic & Seed Slice Offsets -/
-
-/-- Number of level-`j` nodes in any level-`ℓ₀` subtree (`2 ^ cumBranchFrom P ℓ₀ j`). Uses
-truncated natural subtraction (yielding `1` when `j < ℓ₀`), and downstream lemmas require `ℓ₀ ≤ j`.
--/
-@[expose] def subtreeCount (P : TreeSchedule) (ℓ₀ j : ℕ) : ℕ :=
-  2 ^ cumBranchFrom P ℓ₀ j
-
-/-- First level-`j` node index belonging to the subtree rooted at `(ℓ₀, u₀)`. -/
-@[expose] def subtreeBase (P : TreeSchedule) (ℓ₀ u₀ j : ℕ) : ℕ :=
-  u₀ * subtreeCount P ℓ₀ j
 
 /-- Destination bit offset for the level-`j` seed slice (`useAlt : ℕ` mirrors a Word-RAM register
 flag: `0` selects primary `seedBaseOffOf`, nonzero selects alternate `altSeedBaseOffOf`). -/
@@ -114,18 +102,6 @@ theorem extractAllSeeds_eq_of_treeMemRep {U V n R p_min q_min p_max q_max w base
     rw [ite_eq_left rfl]
     exact (hrep.nodeSeedsRep ℓ (Nat.pos_of_ne_zero h0) hℓ u).symm
 
-private theorem subtreeCount_refl (P : TreeSchedule) (ℓ₀ : ℕ) : subtreeCount P ℓ₀ ℓ₀ = 1 := by
-  simp only [subtreeCount, cumBranchFrom, Nat.sub_self, pow_zero]
-
-private theorem subtreeCount_pos (P : TreeSchedule) (ℓ₀ j : ℕ) : 0 < subtreeCount P ℓ₀ j :=
-  Nat.two_pow_pos _
-
-/-- The level-`j` interval `[subtreeBase, subtreeBase + subtreeCount)` fits in `P.numNodes j`. -/
-theorem subtreeBase_add_count_le (P : TreeSchedule) {ℓ₀ j : ℕ} (h : ℓ₀ ≤ j)
-    (u₀ : Fin (P.numNodes ℓ₀)) :
-    subtreeBase P ℓ₀ u₀.val j + subtreeCount P ℓ₀ j ≤ P.numNodes j :=
-  mul_two_pow_cumBranchFrom_add_le P h u₀
-
 /-- Arithmetic characterization of `P.InSubtree ℓ₀ u₀ j v` as the contiguous node-index range
 `[subtreeBase P ℓ₀ u₀.val j, subtreeBase P ℓ₀ u₀.val j + subtreeCount P ℓ₀ j)`. -/
 theorem inSubtree_iff_range (P : TreeSchedule) {ℓ₀ j : ℕ} (u₀ : Fin (P.numNodes ℓ₀))
@@ -134,50 +110,28 @@ theorem inSubtree_iff_range (P : TreeSchedule) {ℓ₀ j : ℕ} (u₀ : Fin (P.n
       ℓ₀ ≤ j ∧
       subtreeBase P ℓ₀ u₀.val j ≤ v.val ∧
       v.val < subtreeBase P ℓ₀ u₀.val j + subtreeCount P ℓ₀ j := by
+  have heqv (h : ℓ₀ ≤ j) : P.ancestorAt h v = u₀ ↔
+      u₀.val * subtreeCount P ℓ₀ j ≤ v.val ∧
+      v.val < u₀.val * subtreeCount P ℓ₀ j + subtreeCount P ℓ₀ j := by
+    have hcpos : 0 < subtreeCount P ℓ₀ j := Nat.two_pow_pos _
+    rw [Fin.ext_iff, P.ancestorAt_val h v]
+    change v.val / subtreeCount P ℓ₀ j = u₀.val ↔ _
+    rw [Nat.div_eq_iff hcpos]
+    exact and_congr_right fun _ => by omega
   dsimp only [TreeSchedule.InSubtree, subtreeBase]
-  constructor
-  · rintro ⟨h, hanc⟩
-    have hq := congrArg Fin.val hanc
-    rw [P.ancestorAt_val h v] at hq
-    change v.val / subtreeCount P ℓ₀ j = u₀.val at hq
-    have hcpos := subtreeCount_pos P ℓ₀ j
-    have hmul : subtreeCount P ℓ₀ j * (v.val / subtreeCount P ℓ₀ j) +
-        v.val % subtreeCount P ℓ₀ j = v.val := Nat.div_add_mod v.val (subtreeCount P ℓ₀ j)
-    have hmod := Nat.mod_lt v.val hcpos
-    rw [hq, Nat.mul_comm] at hmul
-    exact ⟨h, by omega, by omega⟩
-  · rintro ⟨h, hlo, hhi⟩
-    refine ⟨h, Fin.ext ?_⟩
-    rw [P.ancestorAt_val h v]
-    change v.val / subtreeCount P ℓ₀ j = u₀.val
-    have hcpos := subtreeCount_pos P ℓ₀ j
-    have h1 : u₀.val ≤ v.val / subtreeCount P ℓ₀ j :=
-      (Nat.le_div_iff_mul_le hcpos).mpr hlo
-    have h2 : v.val / subtreeCount P ℓ₀ j < u₀.val + 1 :=
-      Nat.div_lt_of_lt_mul (by
-        rw [Nat.mul_comm, Nat.add_mul, Nat.one_mul]
-        exact hhi)
-    omega
+  exact ⟨fun ⟨h, ha⟩ => ⟨h, (heqv h).mp ha⟩,
+    fun ⟨h, hlo, hhi⟩ => ⟨h, (heqv h).mpr ⟨hlo, hhi⟩⟩⟩
 
 /-- Total floor capacity across a subtree (`subtreeCount P ℓ₀ j * P.nFloor j`) is bounded by
 `P.nFloor ℓ₀`. -/
 theorem subtreeCount_mul_nFloor_le (P : TreeSchedule) {ℓ₀ j : ℕ}
     (hℓ₀ : ℓ₀ ≤ j) (hjd : j ≤ P.depth) :
     subtreeCount P ℓ₀ j * P.nFloor j ≤ P.nFloor ℓ₀ := by
-  induction j with
-  | zero =>
-    obtain rfl := Nat.eq_zero_of_le_zero hℓ₀
-    rw [subtreeCount_refl, one_mul]
-  | succ m ih =>
-    rcases Nat.eq_or_lt_of_le hℓ₀ with rfl | hlt
-    · rw [subtreeCount_refl, one_mul]
-    · have hm : ℓ₀ ≤ m := by omega
-      have hsucc : subtreeCount P ℓ₀ (m + 1) = subtreeCount P ℓ₀ m * 2 ^ P.branchBits m := by
-        dsimp only [subtreeCount]
-        rw [cumBranchFrom_succ P hm, Nat.pow_add]
-      rw [hsucc, Nat.mul_assoc]
-      exact (Nat.mul_le_mul_left _ (P.nFloor_step_le m hjd)).trans
-        (ih hm (Nat.le_of_succ_le hjd))
+  have hmul : P.numNodes ℓ₀ * (subtreeCount P ℓ₀ j * P.nFloor j) ≤ P.numNodes ℓ₀ * P.nFloor ℓ₀ := by
+    dsimp only [subtreeCount]
+    rw [← Nat.mul_assoc, ← numNodes_eq_mul_two_pow_cumBranchFrom P hℓ₀]
+    exact P.numNodes_mul_nFloor_antitone hℓ₀ hjd
+  exact Nat.le_of_mul_le_mul_left hmul (P.numNodes_pos ℓ₀)
 
 /-! ## Section 2: Seed & Workspace Region Containment and Disjointness -/
 
@@ -190,9 +144,9 @@ theorem seedNodeBitOff_bounds (P : TreeSchedule) (useAlt : ℕ) {ℓ : ℕ} (h�
     seedNodeBitOff P useAlt ℓ u + P.nodeHashSeedBits ℓ ≤
       (if useAlt = 0 then altSeedRegionOffOf P else waitRegionOffOf P) := by
   have hslice := levelSeedSliceBits_eq P hℓ
-  have hum : (u + 1) * P.nodeHashSeedBits ℓ ≤ P.numNodes ℓ * P.nodeHashSeedBits ℓ :=
-    Nat.mul_le_mul_right _ hu
-  rw [Nat.add_mul, Nat.one_mul] at hum
+  have hum : u * P.nodeHashSeedBits ℓ + P.nodeHashSeedBits ℓ ≤
+      P.numNodes ℓ * P.nodeHashSeedBits ℓ :=
+    StrideOmega.mul_add_le_of_lt hu
   have ⟨hA, hB⟩ := seedBaseOffOf_add_levelSeedSliceBits_le P ℓ
   rw [hslice] at hA hB
   by_cases ha : useAlt = 0
@@ -221,9 +175,8 @@ theorem seedNodeBitOff_disjoint (P : TreeSchedule) (useAlt : ℕ)
       rw [← Finset.sum_range_succ]
       exact Finset.sum_le_sum_of_subset (Finset.range_mono hab)
     have hm : ua * P.nodeHashSeedBits a + P.nodeHashSeedBits a ≤
-        P.numNodes a * P.nodeHashSeedBits a := by
-      rw [← Nat.add_one_mul]
-      exact Nat.mul_le_mul_right _ hua
+        P.numNodes a * P.nodeHashSeedBits a :=
+      StrideOmega.mul_add_le_of_lt hua
     dsimp only [seedNodeBitOff, seedLevelBaseOff]
     split_ifs <;> dsimp only [seedBaseOffOf, altSeedBaseOffOf] <;> omega
   rcases lt_trichotomy ℓ₁ ℓ₂ with hlt | rfl | hgt
@@ -232,14 +185,10 @@ theorem seedNodeBitOff_disjoint (P : TreeSchedule) (useAlt : ℕ)
     dsimp only [seedNodeBitOff]
     rcases lt_or_gt_of_ne hne_u with h | h
     · left
-      have hm : (u₁ + 1) * P.nodeHashSeedBits ℓ₁ ≤ u₂ * P.nodeHashSeedBits ℓ₁ :=
-        Nat.mul_le_mul_right _ h
-      rw [Nat.add_mul, Nat.one_mul] at hm
+      have hm := StrideOmega.mul_add_le_of_lt (s := P.nodeHashSeedBits ℓ₁) h
       omega
     · right
-      have hm : (u₂ + 1) * P.nodeHashSeedBits ℓ₁ ≤ u₁ * P.nodeHashSeedBits ℓ₁ :=
-        Nat.mul_le_mul_right _ h
-      rw [Nat.add_mul, Nat.one_mul] at hm
+      have hm := StrideOmega.mul_add_le_of_lt (s := P.nodeHashSeedBits ℓ₁) h
       omega
   · exact Or.inr (hmono hgt hℓ₁ u₂ hu₂ u₁)
 
@@ -263,13 +212,6 @@ theorem workRadixArr_le_forest (P : TreeSchedule) :
   dsimp only [forestBitOffOf, workRKeysOffOf, workRootOverflowSlotsOffOf,
     workRootOverflowCntOffOf, workBridgeSeedOffOf, workRootPrefOffOf, workBucketCntOffOf,
     workSubtreeItemsOffOf, workRadixCntOffOf, workRadixTmpOffOf]
-  omega
-
-/-- `forestBitOffOf` sits strictly below `layoutTotalBits h`. -/
-theorem forestBitOff_lt_layoutTotalBits {U V n R p_min q_min p_max q_max : ℕ}
-    (h : ValidRegime U V n R p_min q_min p_max q_max) :
-    forestBitOffOf (canonicalSchedule h) < layoutTotalBits h := by
-  dsimp only [layoutTotalBits, leafSlotsBaseOffOf, payloadBaseOffOf]
   omega
 
 /-! ## Section 3: `TreeSchedule` & Canonical Bit-Width Bounds -/
@@ -307,40 +249,24 @@ theorem canonical_workMax_lt_two_pow_ptrBits {U V n R p_min q_min p_max q_max : 
     (h : ValidRegime U V n R p_min q_min p_max q_max) :
     workMaxSubtreeItems (canonicalSchedule h) < 2 ^ ptrBitsOf (canonicalSchedule h) := by
   let P := canonicalSchedule h
-  have h1d : 1 ≤ P.depth := Nat.one_le_of_lt P.two_le_depth
-  have hd1 : P.delta 1 < P.nFloor 1 := P.delta_lt_nFloor 1 le_rfl h1d
+  have h6d : 6 * P.delta 1 ≤ P.nFloor 1 :=
+    canonicalSchedule_six_mul_delta_le_nFloor h (Nat.one_le_of_lt P.two_le_depth)
   have hnh1 := P.nHigh_one
-  have hwm : workMaxSubtreeItems P ≤ 4 * P.nFloor 1 := by
+  have hwm : workMaxSubtreeItems P ≤ 2 * P.nFloor 1 := by
     dsimp only [workMaxSubtreeItems]
     omega
-  set r := redundancyRatio n R
-  set k := treeDepth U r
-  have hkd : P.depth = k := canonicalSchedule_depth h
-  have h1k : 1 ≤ k := hkd ▸ h1d
-  obtain ⟨hT_pos, hT_le⟩ := canonical_target_bounds h
-  have hnf1_hi : P.nFloor 1 ≤ 2 * (Nat.log 2 U) ^ 9 := by
-    have hnf_eq : P.nFloor 1 = nFloor n U r k 1 := canonicalSchedule_nFloor_eq h 1
-    have hhi := (targetSize_le_nFloor_and_lt (hT_pos 1 h1k) (hT_le 1 h1k)).2
-    have hts : targetSize n U r k 1 = (Nat.log 2 U) ^ 9 := by
-      have he := targetSize_eq_levelScale_pow (n := n) (U := U) (r := r) (k := k) (ℓ := 1) le_rfl
-      dsimp only [levelScale] at he
-      have h1lt : 1 < k := hkd ▸ P.two_le_depth
-      rw [ite_eq_left h1lt] at he
-      simpa only [show Nat.iterLog 1 U = Nat.log 2 U from rfl] using he
-    rw [hnf_eq, ← hts]
-    exact hhi.le
-  have h18 := h.two_pow_eighteen_mul_log_univ_pow_le
-  have hcap : P.cap = n := canonicalSchedule_cap h
-  have hwm_cap : workMaxSubtreeItems P ≤ P.cap := by
-    rw [hcap]
-    have h1 : workMaxSubtreeItems P ≤ 8 * (Nat.log 2 U) ^ 9 := by omega
-    have h2 : 8 * (Nat.log 2 U) ^ 9 ≤ 2 ^ 18 * (Nat.log 2 U) ^ 9 :=
-      Nat.mul_le_mul_right _ (by decide)
-    exact h1.trans (h2.trans h18)
+  have hb0 : 2 ≤ 2 ^ P.branchBits 0 := by
+    have hpos := P.branchBits_pos 0 (Nat.zero_lt_two.trans_le P.two_le_depth)
+    exact (by decide : 2 ≤ 2 ^ 1).trans (Nat.pow_le_pow_right Nat.two_pos hpos)
+  have hwm_cap : workMaxSubtreeItems P ≤ P.cap := calc
+    workMaxSubtreeItems P ≤ 2 * P.nFloor 1 := hwm
+    _ ≤ 2 ^ P.branchBits 0 * P.nFloor 1 := Nat.mul_le_mul_right _ hb0
+    _ ≤ P.nFloor 0 := P.nFloor_step_le 0 (Nat.zero_lt_two.trans_le P.two_le_depth)
+    _ = P.cap := P.nFloor_zero
   have hpow : P.cap + 2 ≤ 2 ^ ptrBitsOf P := by
     dsimp only [ptrBitsOf]
     exact Nat.le_pow_clog Nat.one_lt_two _
-  exact lt_of_le_of_lt hwm_cap (lt_of_lt_of_le (Nat.lt_add_of_pos_right (by decide : 0 < 2)) hpow)
+  exact hwm_cap.trans_lt (by omega : P.cap < 2 ^ ptrBitsOf P)
 
 /-- Level-`ℓ` upper threshold `nHigh ℓ` (`1 ≤ ℓ ≤ P.depth`) is bounded by
 `workMaxSubtreeItems P`. -/
@@ -352,7 +278,7 @@ theorem nHigh_le_workMax (P : TreeSchedule) {ℓ : ℕ} (h1 : 1 ≤ ℓ) (hℓ :
   · have hnh := P.nHigh_le_two_mul_nFloor hℓ
     have hnf2 : 2 * P.nFloor ℓ ≤ P.nFloor 1 := by
       have hbb : 1 ≤ P.branchBits 1 := P.branchBits_pos 1 (by omega : 1 < P.depth)
-      have hcb_ge : P.cumBranchBits 2 ≤ P.cumBranchBits ℓ := cumBranchBits_mono P (by omega)
+      have hcb_ge : P.cumBranchBits 2 ≤ P.cumBranchBits ℓ := P.cumBranchBits_mono (by omega)
       have hcb2 : P.cumBranchBits 2 = P.cumBranchBits 1 + P.branchBits 1 := rfl
       have hpos : 2 ≤ subtreeCount P 1 ℓ := by
         dsimp only [subtreeCount, cumBranchFrom]
@@ -382,9 +308,9 @@ theorem branchFactor_le_workBucketCntLen (P : TreeSchedule) {ℓ : ℕ} (hℓ : 
       _ ≤ workMaxSubtreeItems P := by omega
       _ ≤ workBucketCntLenOf P := le_max_right _ _
 
-/-- `1 ≤ descFieldBits P ≤ w` whenever `Fits w U`. -/
+/-- `1 ≤ descFieldBits P ≤ w` whenever `U ≤ 2 ^ w`. -/
 theorem canonical_descFieldBits_bounds {U V n R p_min q_min p_max q_max w : ℕ}
-    (h : ValidRegime U V n R p_min q_min p_max q_max) (hfitU : Fits w U) :
+    (h : ValidRegime U V n R p_min q_min p_max q_max) (hU : U ≤ 2 ^ w) :
     1 ≤ descFieldBits (canonicalSchedule h) ∧ descFieldBits (canonicalSchedule h) ≤ w := by
   have hU1 : 1 < U := by
     have := h.two_le_n
@@ -394,28 +320,26 @@ theorem canonical_descFieldBits_bounds {U V n R p_min q_min p_max q_max w : ℕ}
   dsimp only [descFieldBits]
   rw [huniv]
   exact ⟨(Nat.lt_clog_iff_pow_lt Nat.one_lt_two).mpr (by simpa only [pow_one] using hU1),
-    Nat.clog_le_of_le_pow (le_of_lt hfitU)⟩
+    Nat.clog_le_of_le_pow hU⟩
 
-/-- `1 ≤ ptrBitsOf P ≤ w` whenever `Fits w U`. -/
+/-- `1 ≤ ptrBitsOf P ≤ w` whenever `U ≤ 2 ^ w`. -/
 theorem canonical_ptrBits_bounds {U V n R p_min q_min p_max q_max w : ℕ}
-    (h : ValidRegime U V n R p_min q_min p_max q_max) (hfitU : Fits w U) :
+    (h : ValidRegime U V n R p_min q_min p_max q_max) (hU : U ≤ 2 ^ w) :
     1 ≤ ptrBitsOf (canonicalSchedule h) ∧ ptrBitsOf (canonicalSchedule h) ≤ w := by
-  have hU := h.two_mul_n_le_univ
+  have hU_n := h.two_mul_n_le_univ
   have hn := h.two_le_n
   have hcap : (canonicalSchedule h).cap = n := canonicalSchedule_cap h
   dsimp only [ptrBitsOf]
   rw [hcap]
-  refine ⟨(Nat.lt_clog_iff_pow_lt Nat.one_lt_two).mpr (by omega),
-    Nat.clog_le_of_le_pow (by
-      dsimp only [Fits] at hfitU
-      omega)⟩
+  exact ⟨(Nat.lt_clog_iff_pow_lt Nat.one_lt_two).mpr (by omega),
+    Nat.clog_le_of_le_pow (by omega)⟩
 
 /-! ## Section 4: Non-Vacuity Witness -/
 
 private example :
     ∃ (U V n R w : ℕ) (h : ValidRegime U V n R 1 1 1 1),
       let P := canonicalSchedule h
-      Fits w U ∧
+      U ≤ 2 ^ w ∧
       1 ≤ descFieldBits P ∧ descFieldBits P ≤ w ∧
       1 ≤ ptrBitsOf P ∧ ptrBitsOf P ≤ w ∧
       forestBitOffOf P < layoutTotalBits h ∧
@@ -426,7 +350,7 @@ private example :
       seedNodeBitOff P 0 0 0 + P.nodeHashSeedBits 0 ≤ altSeedRegionOffOf P ∧
       P.InSubtree 1 ⟨0, P.numNodes_pos 1⟩ 1 ⟨0, P.numNodes_pos 1⟩ := by
   let L := thresholdLogN 1 1
-  let w := 2 * L + 1
+  let w := 2 * L
   have hL4 : 4 ≤ L := ValidRegime.four_le_thresholdLogN 1 1
   have hU_eq : (2 ^ L) ^ (1 + 1) = (2 ^ (2 * L)) ^ 1 :=
     (Nat.pow_mul 2 L 2).symm.trans
@@ -436,12 +360,11 @@ private example :
       le_rfl, by
         rw [Nat.log_pow Nat.one_lt_two L]
         exact Nat.le_mul_of_pos_right _ (by omega)⟩
-  have hfitU : Fits w (2 ^ (2 * L)) := Nat.pow_lt_pow_right Nat.one_lt_two (Nat.lt_succ_self _)
   let P := canonicalSchedule h
   have h1d : 1 ≤ P.depth := Nat.one_le_of_lt P.two_le_depth
-  refine ⟨2 ^ (2 * L), 2, 2 ^ L, 2 ^ L, w, h, hfitU,
-    (canonical_descFieldBits_bounds h hfitU).1, (canonical_descFieldBits_bounds h hfitU).2,
-    (canonical_ptrBits_bounds h hfitU).1, (canonical_ptrBits_bounds h hfitU).2,
+  refine ⟨2 ^ (2 * L), 2, 2 ^ L, 2 ^ L, w, h, le_rfl,
+    (canonical_descFieldBits_bounds h le_rfl).1, (canonical_descFieldBits_bounds h le_rfl).2,
+    (canonical_ptrBits_bounds h le_rfl).1, (canonical_ptrBits_bounds h le_rfl).2,
     forestBitOff_lt_layoutTotalBits h, canonical_workMax_lt_two_pow_ptrBits h,
     nHigh_le_workMax P le_rfl h1d,
     branchFactor_le_workBucketCntLen P (Nat.lt_of_lt_of_le (by decide : 0 < 2) P.two_le_depth),
@@ -454,6 +377,6 @@ private example :
       omega,
     by
       dsimp only [subtreeBase]
-      exact Nat.add_pos_right _ (subtreeCount_pos _ _ _)⟩
+      exact Nat.add_pos_right _ (Nat.two_pow_pos _)⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample

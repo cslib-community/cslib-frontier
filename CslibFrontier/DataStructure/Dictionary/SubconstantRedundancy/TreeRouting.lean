@@ -245,12 +245,9 @@ theorem childNodeEquiv_parent_branch (ℓ : ℕ) (u : Fin (P.numNodes (ℓ + 1))
 /-- Value formula for `P.parentNode ℓ v` as floor division by `2 ^ P.branchBits ℓ`. -/
 theorem parentNode_val (ℓ : ℕ) (v : Fin (P.numNodes (ℓ + 1))) :
     (P.parentNode ℓ v).val = v.val / 2 ^ P.branchBits ℓ := by
-  have heq := congrArg Fin.val (P.childNodeEquiv_parent_branch ℓ v)
-  rw [P.val_childNodeEquiv, Nat.shiftLeft_eq] at heq
-  have hlt := (P.childBranch ℓ v).isLt
-  have hpos : 0 < 2 ^ P.branchBits ℓ := Nat.two_pow_pos _
-  rw [← heq, Nat.mul_comm _ (2 ^ P.branchBits ℓ), Nat.mul_add_div hpos,
-    Nat.div_eq_of_lt hlt, add_zero]
+  dsimp only [parentNode, childNodeEquiv]
+  rw [Equiv.symm_trans_apply, finProdFinEquiv_symm_apply]
+  rfl
 
 @[simp, scoped grind =]
 theorem parentNode_childNodeEquiv (ℓ : ℕ) (p : Fin (P.numNodes ℓ))
@@ -308,11 +305,7 @@ theorem ancestorAt_val :
     · subst heq
       rw [P.ancestorAt_refl, Nat.sub_self, pow_zero, Nat.div_one]
     · have hle : ℓ₀ ≤ j := by omega
-      have hcb : P.cumBranchBits ℓ₀ ≤ P.cumBranchBits j := by
-        clear h v heq
-        induction j, hle using Nat.le_induction with
-        | base => exact le_rfl
-        | succ _ _ ih => exact ih.trans (Nat.le_add_right _ _)
+      have hcb : P.cumBranchBits ℓ₀ ≤ P.cumBranchBits j := P.cumBranchBits_mono hle
       have hpow : 2 ^ (P.cumBranchBits (j + 1) - P.cumBranchBits ℓ₀) =
           2 ^ (P.cumBranchBits j - P.cumBranchBits ℓ₀) * 2 ^ P.branchBits j := by
         change 2 ^ (P.cumBranchBits j + P.branchBits j - P.cumBranchBits ℓ₀) = _

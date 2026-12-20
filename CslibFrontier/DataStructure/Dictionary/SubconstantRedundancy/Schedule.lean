@@ -359,6 +359,15 @@ def cumBranchBits (P : TreeSchedule) : ℕ → ℕ
   | 0 => 0
   | ℓ + 1 => cumBranchBits P ℓ + P.branchBits ℓ
 
+/-- Monotonicity of `TreeSchedule.cumBranchBits`. -/
+theorem cumBranchBits_mono {a b : ℕ} (h : a ≤ b) :
+    P.cumBranchBits a ≤ P.cumBranchBits b := by
+  obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le h
+  clear h
+  induction d with
+  | zero => exact le_rfl
+  | succ d ih => exact ih.trans (Nat.le_add_right _ (P.branchBits (a + d)))
+
 /-- Total number of level-`ℓ` nodes `N_ℓ = 2 ^ S_ℓ` across the forest. -/
 @[expose]
 def numNodes (ℓ : ℕ) : ℕ :=
@@ -482,14 +491,25 @@ def tableCap (ℓ : ℕ) : ℕ :=
   else if ℓ < P.depth then P.nLow ℓ - P.branchFactor ℓ * P.nLow (ℓ + 1)
   else P.nLow P.depth
 
+/-- Product of node count and floor load is antitone along `i ≤ j ≤ depth`. -/
+theorem numNodes_mul_nFloor_antitone {i j : ℕ} (hij : i ≤ j) (hj : j ≤ P.depth) :
+    P.numNodes j * P.nFloor j ≤ P.numNodes i * P.nFloor i := by
+  induction j with
+  | zero =>
+    obtain rfl := Nat.eq_zero_of_le_zero hij
+    exact le_rfl
+  | succ m ih =>
+    rcases Nat.eq_or_lt_of_le hij with rfl | hlt
+    · exact le_rfl
+    · rw [P.numNodes_succ, branchFactor, Nat.mul_assoc]
+      exact (Nat.mul_le_mul_left _ (P.nFloor_step_le m hj)).trans
+        (ih (Nat.le_of_lt_succ hlt) (Nat.le_of_succ_le hj))
+
 /-- Product of node count and floor load at any level `ℓ ≤ depth` is at most `cap`. -/
-theorem numNodes_mul_nFloor_le_cap :
-    ∀ {ℓ : ℕ}, ℓ ≤ P.depth → P.numNodes ℓ * P.nFloor ℓ ≤ P.cap
-  | 0, _ => by simp only [numNodes_zero, one_mul, nFloor_zero, le_rfl]
-  | ℓ + 1, hℓ1 => by
-    rw [P.numNodes_succ, branchFactor, Nat.mul_assoc]
-    exact (Nat.mul_le_mul_left _ (P.nFloor_step_le ℓ (Nat.lt_of_succ_le hℓ1))).trans
-      (numNodes_mul_nFloor_le_cap (Nat.le_of_succ_le hℓ1))
+theorem numNodes_mul_nFloor_le_cap {ℓ : ℕ} (hℓ : ℓ ≤ P.depth) :
+    P.numNodes ℓ * P.nFloor ℓ ≤ P.cap :=
+  (P.numNodes_mul_nFloor_antitone (Nat.zero_le _) hℓ).trans_eq
+    (by simp only [numNodes_zero, one_mul, nFloor_zero])
 
 /-- Every level `ℓ ≤ depth` has `P.numNodes ℓ ≤ P.cap`. -/
 theorem numNodes_le_cap {ℓ : ℕ} (hℓ : ℓ ≤ P.depth) : P.numNodes ℓ ≤ P.cap :=
