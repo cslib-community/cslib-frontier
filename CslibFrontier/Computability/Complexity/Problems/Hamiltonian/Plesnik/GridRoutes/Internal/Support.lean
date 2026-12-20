@@ -421,6 +421,45 @@ theorem relayLane_position (F : Formula n) (j : Fin (columns F))
   (gridVertexPositions_relay F _ exit).trans
     (congrArg some (relayStationPoint_atLane F j lane exit))
 
+theorem clauseArm_label_lt (literal : Fin 3) (exit : Bool) :
+    (ThreeOr.site literal).val + exit.toNat < 24 := by
+  have : (ThreeOr.site literal).val < 23 := (by decide : ∀ i, (ThreeOr.site i).val < 23) literal
+  have : exit.toNat ≤ 1 := by cases exit <;> decide
+  omega
+
+theorem placedClause_arm_position (c : ℕ) (literal : Fin 3) (exit : Bool) :
+    ThreeOr.capGraph.drawingPosition (placedClause c)
+        ((ThreeOr.site literal).val + exit.toNat) =
+      (-1, (laneHeight (3 * c + literal.val) exit : ℤ)) := by
+  rw [placedClause, ThreeOr.capDrawing_planar.1.drawingPosition_translate _
+    (ThreeOr.capGraph_vertices.symm ▸ List.mem_range.mpr (clauseArm_label_lt literal exit))]
+  have pin : ThreeOr.capGraph.drawingPosition ThreeOr.capDrawing
+      ((ThreeOr.site literal).val + exit.toNat) = ThreeOr.capPin literal exit := by
+    cases exit
+    · exact ThreeOr.capPin_position literal false
+    · exact ThreeOr.capPin_position literal true
+  rw [pin]
+  cases exit <;> simp [ThreeOr.capPin, laneHeight, Prod.mk_add_mk] <;> omega
+
+theorem placedClause_terminal_lookup (c : ℕ) (exit : Bool) :
+    (placedClause c).positions[if exit then 17 else 0]? =
+      some (-1, (laneHeight (3 * c + (if exit then 2 else 0)) exit : ℤ)) := by
+  cases exit <;>
+    simp only [Bool.false_eq_true, ite_false, ite_true, placedClause,
+      Graph.OrthogonalDrawing.translate, List.getElem?_map, ThreeOr.capDrawing_entry,
+      ThreeOr.capDrawing_exit, Option.map_some, Prod.mk_add_mk, laneHeight]
+  all_goals
+    congr 2
+    push_cast
+    omega
+
+theorem clauseTerminal_position (F : Formula n) (c : Fin F.length) (exit : Bool) :
+    (gridVertexPositions F)[24 * c.val + (if exit then 17 else 0)]? =
+      some (-1, (laneHeight (3 * c.val + (if exit then 2 else 0)) exit : ℤ)) := by
+  cases exit
+  · exact (gridVertexPositions_clause F c 0).trans (placedClause_terminal_lookup c.val false)
+  · exact (gridVertexPositions_clause F c 17).trans (placedClause_terminal_lookup c.val true)
+
 theorem fanPatch_mem (F : Formula n) (lane : Fin (grouped F).length) :
     fanPatch F lane ∈ placedPatches F := by
   obtain ⟨_, _, plan, _, _⟩ := placedPatches_split_fan F lane

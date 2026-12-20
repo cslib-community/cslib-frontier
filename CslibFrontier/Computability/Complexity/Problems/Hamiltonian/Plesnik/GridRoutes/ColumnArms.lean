@@ -351,25 +351,14 @@ private theorem gridVertexPositions_clause_pin (F : Formula n) (c : Fin F.length
     let source := Numbering.branchNumber (m := F.length) (r := (relayNames F).length) (n := n)
       (.literal c literal)
     (gridVertexPositions F)[source + exit.toNat]? = (clauseArm c.val literal exit).head? := by
-  let k := (ThreeOr.site literal).val + exit.toNat
-  have hk : k < 24 := by
-    have : (ThreeOr.site literal).val < 23 := (by decide : ∀ i, (ThreeOr.site i).val < 23) literal
-    have : exit.toNat ≤ 1 := by cases exit <;> decide
-    omega
+  have hk := clauseArm_label_lt literal exit
   change (gridVertexPositions F)[24 * c.val + (ThreeOr.site literal).val + exit.toNat]? = _
   rw [Nat.add_assoc]
-  refine (gridVertexPositions_clause F c ⟨k, hk⟩).trans ?_
-  change (placedClause c.val).positions[k]? = _
+  refine (gridVertexPositions_clause F c ⟨_, hk⟩).trans ?_
+  change (placedClause c.val).positions[(ThreeOr.site literal).val + exit.toNat]? = _
   rw [drawing_getElem?_eq_drawingPosition (placedClause_planar c.val) ThreeOr.capGraph_vertices hk,
-    placedClause, ThreeOr.capDrawing_planar.1.drawingPosition_translate _
-      (by rwa [ThreeOr.capGraph_vertices, List.mem_range])]
-  have pin : ThreeOr.capGraph.drawingPosition ThreeOr.capDrawing k =
-      ThreeOr.capPin literal exit := by
-    cases exit
-    · exact ThreeOr.capPin_position literal false
-    · exact ThreeOr.capPin_position literal true
-  rw [pin]
-  cases exit <;> simp [ThreeOr.capPin, laneHeight, clauseArm, Prod.mk_add_mk] <;> omega
+    placedClause_arm_position]
+  rfl
 
 /-- The arm between a clause cap and its first-column tile draws the entry or
 exit arc of that literal's bypass slot in the numbered graph. Its support is

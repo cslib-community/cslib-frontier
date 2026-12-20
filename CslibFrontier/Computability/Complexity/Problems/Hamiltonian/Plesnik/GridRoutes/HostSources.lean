@@ -66,25 +66,6 @@ theorem clauseCapRoute_draws_arc (F : Formula n) (c : Fin F.length)
   rw [position u, position v]
   exact ⟨mem_directedGraph_clause_cap_arc F c arc, orthogonal, simple, start, finish, trace⟩
 
-private theorem placedClause_terminal_lookup (c : ℕ) (exit : Bool) :
-    (placedClause c).positions[if exit then 17 else 0]? =
-      some (-1, (laneHeight (3 * c + (if exit then 2 else 0)) exit : ℤ)) := by
-  cases exit <;>
-    simp only [Bool.false_eq_true, ite_false, ite_true, placedClause,
-      Graph.OrthogonalDrawing.translate, List.getElem?_map, ThreeOr.capDrawing_entry,
-      ThreeOr.capDrawing_exit, Option.map_some, Prod.mk_add_mk, laneHeight]
-  all_goals
-    congr 2
-    push_cast
-    omega
-
-private theorem clauseTerminal_position (F : Formula n) (c : Fin F.length) (exit : Bool) :
-    (gridVertexPositions F)[24 * c.val + (if exit then 17 else 0)]? =
-      some (-1, (laneHeight (3 * c.val + (if exit then 2 else 0)) exit : ℤ)) := by
-  cases exit
-  · exact (gridVertexPositions_clause F c 0).trans (placedClause_terminal_lookup c.val false)
-  · exact (gridVertexPositions_clause F c 17).trans (placedClause_terminal_lookup c.val true)
-
 private theorem capRoute_contact_at_vertex (c : ℕ) (i : Fin ThreeOr.capGraph.edges.length)
     {label : ℕ} {a : Point} (hlabel : label < 24)
     (pos : ThreeOr.capGraph.drawingPosition (placedClause c) label = a) :
@@ -115,24 +96,9 @@ theorem capRoute_contact_at_arm (c : ℕ) (i : Fin ThreeOr.capGraph.edges.length
     (literal : Fin 3) (upper : Bool) :
     let r := (Graph.OrthogonalDrawing.sourceRoute ThreeOr.capGraph (placedClause c) i.val).reverse
     let a : Point := (-1, laneHeight (3 * c + literal.val) upper)
-    realPoint a ∈ support r → r.head? = some a ∨ r.getLast? = some a := by
-  let k := (ThreeOr.site literal).val + upper.toNat
-  have hk : k < 24 := by
-    have : (ThreeOr.site literal).val < 23 := (by decide : ∀ l, (ThreeOr.site l).val < 23) literal
-    have : upper.toNat ≤ 1 := by cases upper <;> decide
-    omega
-  have pos : ThreeOr.capGraph.drawingPosition (placedClause c) k =
-      (-1, (laneHeight (3 * c + literal.val) upper : ℤ)) := by
-    rw [placedClause, ThreeOr.capDrawing_planar.1.drawingPosition_translate _
-      (ThreeOr.capGraph_vertices.symm ▸ List.mem_range.mpr hk)]
-    have pin : ThreeOr.capGraph.drawingPosition ThreeOr.capDrawing k =
-        ThreeOr.capPin literal upper := by
-      cases upper
-      · exact ThreeOr.capPin_position literal false
-      · exact ThreeOr.capPin_position literal true
-    rw [pin]
-    cases upper <;> simp [ThreeOr.capPin, laneHeight, Prod.mk_add_mk] <;> omega
-  exact capRoute_contact_at_vertex c i hk pos
+    realPoint a ∈ support r → r.head? = some a ∨ r.getLast? = some a :=
+  capRoute_contact_at_vertex c i (clauseArm_label_lt literal upper)
+    (placedClause_arm_position c literal upper)
 
 private theorem mem_directedGraph_clauseExit (F : Formula n) (c : Fin F.length) :
     (24 * c.val + 17, 24 * (c.val + 1)) ∈ (directedGraph F).edges := by

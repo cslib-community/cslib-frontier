@@ -279,6 +279,36 @@ def fanRelayLinkRoute (F : Formula n) (lane : Fin (grouped F).length) (exit : Bo
   let stub := if exit then (tile.exitArc port).route else (tile.entryArc port).route
   if exit then stub ++ jog.reverse.tail else jog ++ stub.tail
 
+private theorem fanRelayLinkRoute_extend (F : Formula n) (lane : Fin (grouped F).length)
+    (exit : Bool) :
+    let tile := fanPatch F lane
+    let port := fanRelayPort F lane
+    let stub := if exit then (tile.exitArc port).route else (tile.entryArc port).route
+    let route := fanRelayLinkRoute F lane exit
+    let relay := relayId F (lastCol F) (grouped F)[lane.val]
+    IsOrthogonal route ∧ support route = support (fanRoute F lane !exit) ∪ support stub ∧
+      route.head? = (if exit then stub.head? else some (relayStationPoint F relay exit)) ∧
+      route.getLast? = (if exit then some (relayStationPoint F relay exit) else stub.getLast?) ∧
+      IsSimple route := by
+  let tile := fanPatch F lane
+  let port := fanRelayPort F lane
+  let jog := fanRoute F lane !exit
+  let relay := relayId F (lastCol F) (grouped F)[lane.val]
+  have starts : jog.head? = some (relayStationPoint F relay exit) := by
+    simpa only [Bool.not_not] using fanRoute_head F lane !exit
+  have terminal : jog.getLast? = some (jog.getLastD (0, 0)) := by
+    have nonempty := List.ne_nil_of_mem (List.mem_of_mem_head? starts)
+    rw [List.getLastD_eq_getLast?, List.getLast?_eq_some_getLast nonempty, Option.getD_some]
+  have ⟨orthogonal, supportEq, start, finish, simple⟩ := extend_tile_port tile port exit jog
+    (jog.getLastD (0, 0)) terminal (fanRoute_valid F lane !exit) (by
+      cases exit
+      · exact fanPatch_terminal_position F lane 0
+      · exact fanPatch_terminal_position F lane 1)
+  rw [starts] at start finish
+  exact ⟨orthogonal, supportEq, start, finish, simple fun arc _ hp hq =>
+    let ⟨_, hr, eq⟩ := arc.supporting_route
+    (fanRoute_tile_contact F lane lane (!exit) hr hp (eq ▸ hq)).2⟩
+
 /-- The tile-side endpoint of a final-relay fan connector is the internal endpoint of its
 relay boundary arc. -/
 theorem fanRelayLinkRoute_internal_end (F : Formula n) (lane : Fin (grouped F).length)
@@ -287,16 +317,10 @@ theorem fanRelayLinkRoute_internal_end (F : Formula n) (lane : Fin (grouped F).l
       else (fanRelayLinkRoute F lane exit).getLast?) =
       (if exit then ((fanPatch F lane).exitArc (fanRelayPort F lane)).route.head?
         else ((fanPatch F lane).entryArc (fanRelayPort F lane)).route.getLast?) := by
+  obtain ⟨_, _, start, finish, _⟩ := fanRelayLinkRoute_extend F lane exit
   cases exit
-  · have ne := List.ne_nil_of_mem (List.mem_of_mem_head? (fanRoute_head F lane true))
-    have hLast : (fanRoute F lane true).getLast? =
-        some ((fanRoute F lane true).getLastD (0, 0)) := by
-      rw [List.getLastD_eq_getLast?, List.getLast?_eq_some_getLast ne, Option.getD_some]
-    exact last_join hLast (((fanPatch F lane).entryArc (fanRelayPort F lane)).start.trans
-      (congrArg some (fanPatch_terminal_position F lane 0)))
-  · exact List.head?_append_of_ne_nil _
-      (List.ne_nil_of_mem (List.mem_of_mem_head?
-        ((fanPatch F lane).exitArc (fanRelayPort F lane)).start))
+  · exact finish
+  · exact start
 
 private theorem fanRelayLinkRoute_numbered_arc (F : Formula n)
     (lane : Fin (grouped F).length) (exit : Bool) :
@@ -317,24 +341,10 @@ private theorem fanRelayLinkRoute_numbered_arc (F : Formula n)
           ((numbering F).encode
             (out.graph.dest (out.original (Base.vertex (.relay relay))) false)).val =
               internal) := by
+  obtain ⟨orthogonal, supportEq, start, finish, simpProof⟩ := fanRelayLinkRoute_extend F lane exit
   let tile := fanPatch F lane
   let port := fanRelayPort F lane
-  let jog := fanRoute F lane !exit
   let relay := relayId F (lastCol F) (grouped F)[lane.val]
-  have starts : jog.head? = some (relayStationPoint F relay exit) := by
-    simpa only [Bool.not_not] using fanRoute_head F lane !exit
-  have terminal : jog.getLast? = some (jog.getLastD (0, 0)) := by
-    have nonempty := List.ne_nil_of_mem (List.mem_of_mem_head? starts)
-    rw [List.getLastD_eq_getLast?, List.getLast?_eq_some_getLast nonempty, Option.getD_some]
-  have ⟨orthogonal, supportEq, start, finish, simple⟩ := extend_tile_port tile port exit jog
-    (jog.getLastD (0, 0)) terminal (fanRoute_valid F lane !exit) (by
-      cases exit
-      · exact fanPatch_terminal_position F lane 0
-      · exact fanPatch_terminal_position F lane 1)
-  rw [starts] at start finish
-  have simpProof := simple fun arc _ hp hq =>
-    let ⟨_, hr, eq⟩ := arc.supporting_route
-    (fanRoute_tile_contact F lane lane (!exit) hr hp (eq ▸ hq)).2
   have tag := fanRelayPort_tag F lane
   have pin := gridVertexPositions_relay F relay exit
   refine ⟨orthogonal, simpProof, supportEq, ?_⟩

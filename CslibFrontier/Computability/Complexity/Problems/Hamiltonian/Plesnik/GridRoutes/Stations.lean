@@ -373,11 +373,7 @@ theorem hostReturn_draws_arc (F : Formula n) :
     | nil =>
       simpa [relay_count] using gridVertexPositions_rail ([] : Formula n) ⟨0, by omega⟩ false
     | cons c cs =>
-      refine (gridVertexPositions_clause (c :: cs) ⟨0, by simp⟩ 0).trans ?_
-      change (placedClause 0).positions[0]? = _
-      rw [placedClause, Graph.OrthogonalDrawing.translate, List.getElem?_map,
-        ThreeOr.capDrawing_entry]
-      rfl
+      simpa [laneHeight] using clauseTerminal_position (c :: cs) ⟨0, by simp⟩ false
 
 /-- The layout routes out of one signed station, indexed by whether the source is its exit. -/
 inductive SignedVariableSourceRoute (F : Formula n) (v : Fin (n + 1)) (positive : Bool) :

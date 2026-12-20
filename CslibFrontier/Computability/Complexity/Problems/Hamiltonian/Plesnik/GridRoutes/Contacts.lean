@@ -371,25 +371,24 @@ theorem GridVariableConnector.contact_relayConnector {F : Formula n} {r t : Rout
   rw [outer] at atEnd
   exact ⟨lane, upper, point, endpoint, atEnd⟩
 
-private theorem placedPatches_port_contact_internal (F : Formula n)
+private theorem placedPatches_arc_contact_internal (F : Formula n)
     {other tile : PlacedPatch (Name F)}
     (installed : other ∈ placedPatches F) (mem : tile ∈ placedPatches F)
-    (port : Fin other.instruction.portCount) (exit : Bool) {u v : ℕ}
+    {x y : ℕ} (stub : other.Arc x y) (exit : Bool)
+    (boundary : (if exit then y else x) < patchTerminalCount other.instruction) {u v : ℕ}
     (arc : tile.Arc (patchTerminalCount tile.instruction + u)
       (patchTerminalCount tile.instruction + v))
     {p : ℝ × ℝ} (hq : p ∈ support arc.route) {r : Route}
     (ends : (if exit then r.head? else r.getLast?) =
-      (if exit then (other.exitArc port).route.head? else (other.entryArc port).route.getLast?))
-    (hit : p ∈ if exit then support (other.exitArc port).route
-      else support (other.entryArc port).route) :
+      (if exit then stub.route.head? else stub.route.getLast?))
+    (hit : p ∈ support stub.route) :
     SharedRouteEndpoint r arc.route p := by
+  obtain ⟨q, point, atStub, atArc⟩ :=
+    placedPatches_stub_contact_internal F installed mem stub exit boundary arc hit hq
+  refine ⟨q, point, ?_, atArc⟩
   cases exit
-  · obtain ⟨q, point, atStub, atArc⟩ := placedPatches_stub_contact_internal F installed
-      mem (other.entryArc port) false (patchTerminal_lt port false) arc hit hq
-    exact ⟨q, point, Or.inr (ends.trans atStub), atArc⟩
-  · obtain ⟨q, point, atStub, atArc⟩ := placedPatches_stub_contact_internal F installed
-      mem (other.exitArc port) true (patchTerminal_lt port true) arc hit hq
-    exact ⟨q, point, Or.inl (ends.trans atStub), atArc⟩
+  · exact Or.inr (ends.trans atStub)
+  · exact Or.inl (ends.trans atStub)
 
 private theorem complementArc_rail_label {F : Formula n} (v : Fin (n + 1))
     {u w : ℕ} (arc : (complementPatch F v).Arc u w) {p : ℝ × ℝ}
@@ -445,25 +444,6 @@ private theorem fanRoute_disjoint_internal {F : Formula n} (lane : Fin (grouped 
       (arc_incident_of_terminal arc (fanRelayPort F lane) (!upper) landing (point ▸ hq))
   · linarith only [complementArc_support_ge_rail F w arc hq, fanRoute_x_le F lane upper hp]
 
-private theorem fanVar_contact_internal (F : Formula n) (lane : Fin (grouped F).length)
-    (exit : Bool) {tile : PlacedPatch (Name F)} (mem : tile ∈ placedPatches F) {u v : ℕ}
-    (arc : tile.Arc (patchTerminalCount tile.instruction + u)
-      (patchTerminalCount tile.instruction + v))
-    {r : Route} {p : ℝ × ℝ} (hq : p ∈ support arc.route)
-    (hit : p ∈ support (if exit then (fanVariableExitArc F lane).route
-      else (fanVariableEntryArc F lane).route))
-    (atEnd : (if exit then r.head? else r.getLast?) =
-      some (Graph.drawingPosition ExclusiveOr.slabGraph (placedFanTile F lane)
-        (if exit then 8 else 11))) :
-    SharedRouteEndpoint r arc.route p := by
-  cases exit
-  · obtain ⟨q, pt, atS, atA⟩ := placedPatches_stub_contact_internal F (fanPatch_mem F lane) mem
-      (fanVariableEntryArc F lane) false (show 2 < 4 by decide) arc hit hq
-    exact ⟨q, pt, Or.inr (atEnd.trans ((fanVariableEntryArc F lane).finish.symm.trans atS)), atA⟩
-  · obtain ⟨q, pt, atS, atA⟩ := placedPatches_stub_contact_internal F (fanPatch_mem F lane) mem
-      (fanVariableExitArc F lane) true (show 3 < 4 by decide) arc hit hq
-    exact ⟨q, pt, Or.inl (atEnd.trans ((fanVariableExitArc F lane).start.symm.trans atS)), atA⟩
-
 /-- A variable connector and a wholly internal tile arc can meet only at
 a common internal endpoint. -/
 theorem GridVariableConnector.contact_internal {F : Formula n} {r : Route}
@@ -473,9 +453,21 @@ theorem GridVariableConnector.contact_internal {F : Formula n} {r : Route}
       (patchTerminalCount tile.instruction + v))
     {p : ℝ × ℝ} (hp : p ∈ support r) (hq : p ∈ support arc.route) :
     SharedRouteEndpoint r arc.route p := by
+  have fromStub {other : PlacedPatch (Name F)} (installed : other ∈ placedPatches F)
+      {x y : ℕ} (stub : other.Arc x y) (exit : Bool)
+      (boundary : (if exit then y else x) < patchTerminalCount other.instruction) :=
+    placedPatches_arc_contact_internal F installed mem stub exit boundary arc hq (r := r)
   have fromPort {other : PlacedPatch (Name F)} (installed : other ∈ placedPatches F)
-      (port : Fin other.instruction.portCount) (exit : Bool) :=
-    placedPatches_port_contact_internal F installed mem port exit arc hq (r := r)
+      (port : Fin other.instruction.portCount) (exit : Bool)
+      (ends : (if exit then r.head? else r.getLast?) =
+        (if exit then (other.exitArc port).route.head?
+          else (other.entryArc port).route.getLast?))
+      (hit : p ∈ support (if exit then (other.exitArc port).route
+        else (other.entryArc port).route)) :=
+    fromStub installed (portArc other port exit) exit
+      (by cases exit <;> exact patchTerminal_lt port _)
+      (ends.trans (by cases exit <;> simp only [portArc_route, ite_true, ite_false,
+        Bool.false_eq_true])) (portArc_route _ _ _ ▸ hit)
   have railPair {a b : Point} (ha : (a.1 : ℝ) = 288 * (F.length : ℝ) + 92)
       (hb : (b.1 : ℝ) = 288 * (F.length : ℝ) + 92) (hit : p ∈ support [a, b]) : False :=
     Set.disjoint_left.mp (rail_disjoint_internal
@@ -485,13 +477,15 @@ theorem GridVariableConnector.contact_internal {F : Formula n} {r : Route}
     rcases ((fanRelayLinkRoute_draws_arc F lane exit).2.2.1 ▸ hp) with jog | stub
     · exact (Set.disjoint_left.mp (fanRoute_disjoint_internal lane (!exit) mem arc) jog hq).elim
     · exact fromPort (fanPatch_mem F lane) (fanRelayPort F lane) exit
-        (fanRelayLinkRoute_internal_end F lane exit) (by cases exit <;> exact stub)
+        (fanRelayLinkRoute_internal_end F lane exit) stub
   | fanNext a b adjacent _ =>
     have ends := fanTileLinkRoute_valid F a b adjacent
     rcases (fanTileLinkRoute_support F a b ▸ hp) with (atA | rail) | atB
-    · exact fanVar_contact_internal F a true mem arc hq atA ends.1
+    · exact fromStub (fanPatch_mem F a) (fanVariableExitArc F a) true (show 3 < 4 by decide)
+        (ends.1.trans (fanVariableExitArc F a).start.symm) atA
     · exact (railPair (fanRail_realX F a true) (fanRail_realX F b false) rail).elim
-    · exact fanVar_contact_internal F b false mem arc hq atB ends.2.1
+    · exact fromStub (fanPatch_mem F b) (fanVariableEntryArc F b) false (show 2 < 4 by decide)
+        (ends.2.1.trans (fanVariableEntryArc F b).finish.symm) atB
   | fanStation lane exit atEnd =>
     rcases (stationFanLinkRoute_support F lane exit ▸ hp) with rail | stub
     · rw [stationFanConnector_points] at rail
@@ -499,13 +493,15 @@ theorem GridVariableConnector.contact_internal {F : Formula n} {r : Route}
       · exact (railPair (variableRail_realX F _ false) (fanRail_realX F lane false) rail).elim
       · exact (railPair (fanRail_realX F lane true) (variableRail_realX F _ true) rail).elim
     · cases exit
-      · exact fanVar_contact_internal F lane false mem arc hq stub
-          (stationFanLinkRoute_entry_valid F lane atEnd).2.1
-      · exact fanVar_contact_internal F lane true mem arc hq stub
-          (stationFanLinkRoute_exit_valid F lane atEnd).1
+      · exact fromStub (fanPatch_mem F lane) (fanVariableEntryArc F lane) false
+          (show 2 < 4 by decide) ((stationFanLinkRoute_entry_valid F lane atEnd).2.1.trans
+            (fanVariableEntryArc F lane).finish.symm) stub
+      · exact fromStub (fanPatch_mem F lane) (fanVariableExitArc F lane) true
+          (show 3 < 4 by decide) ((stationFanLinkRoute_exit_valid F lane atEnd).1.trans
+            (fanVariableExitArc F lane).start.symm) stub
   | complement w positive exit =>
     exact fromPort (complementPatch_mem F w) (complementPort F w positive) exit
-      (by cases exit <;> rfl) (by cases exit <;> exact hp)
+      (by cases exit <;> rfl) hp
   | emptyStation _ _ _ =>
     exact (railPair (variableRail_realX F _ false) (variableRail_realX F _ true) hp).elim
   | variableBridge _ _ _ =>
