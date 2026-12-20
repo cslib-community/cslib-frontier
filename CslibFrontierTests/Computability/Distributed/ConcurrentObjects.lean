@@ -32,9 +32,10 @@ Michael–Scott lock-free FIFO queue (checked as a `module` client with ordinary
   concurrently pushed value before `push` emits its response, and
   `treiberFreshNode_isLinearizable` / `treiberFreshNode_isLockFree` over both concrete `ℕ` and
   non-`DecidableEq` function values `ℕ → ℕ`;
-* multi-step interleaved traces of `msQueueSystem` exercising enqueue tail-lag helping (line E13),
-  dequeue tail-lag helping (line D10) with early dequeue, `msQueue_tail_reachable_and_lag_le_one`,
-  `msQueue_isLinearizable`, and `msQueue_isLockFree`;
+* multi-step interleaved traces of `msQueueFreshNodeSystem` exercising enqueue tail-lag helping
+  (line E13), dequeue tail-lag helping (line D10) with early dequeue,
+  `msQueueFreshNode_tail_reachable_and_lag_le_one`, `msQueueFreshNode_isLinearizable`, and
+  `msQueueFreshNode_isLockFree`;
 * concrete `decide`-checked inspection of the explicit ABA counterexample `treiberAbaState`
   alongside replaying the same 2-thread ABA schedule on `treiberTaggedSystem` (FIFO and LIFO reuse)
   and higher-order (`ℕ → ℕ`, non-`DecidableEq`) instantiations. -/
@@ -492,16 +493,16 @@ theorem treiber_higherOrder_lockFree_and_linearizable :
   have hlf := treiberFreshNode_isLockFree (Fin 4) (ℕ → ℕ)
   exact ⟨hlf, hlf.isObstructionFree, treiberFreshNode_isLinearizable (runTreiberTrace_reachable _)⟩
 
-/-! ### 6. Michael–Scott Queue & Treiber Stack ABA / Tagged-Pointer Traces -/
+/-! ### 5. Michael–Scott Queue & Treiber Stack ABA / Tagged-Pointer Traces -/
 
-/-- Executable schedule action for `msQueueSystem`. -/
+/-- Executable schedule action for `msQueueFreshNodeSystem`. -/
 inductive MSAction (P V : Type) where
   | invokeEnq (p : P) (v : V)
   | invokeDeq (p : P)
   | step (p : P)
 
 def applyMSAction {P V : Type} [DecidableEq P]
-    (s : MSQueueState P V) : MSAction P V → MSQueueState P V
+    (s : MSQueueFreshNodeState P V) : MSAction P V → MSQueueFreshNodeState P V
   | .invokeEnq p v =>
     match s.threads p with
     | .idle =>
@@ -519,15 +520,16 @@ def applyMSAction {P V : Type} [DecidableEq P]
   | .step p =>
     match s.threads p with
     | .idle => s
-    | _ => (msQueueStep s p).1
+    | _ => (msQueueFreshNodeStep s p).1
 
 def runMSTrace {P V : Type} [DecidableEq P]
-    (acts : List (MSAction P V)) : MSQueueState P V :=
-  acts.foldl applyMSAction (msQueueInit P V)
+    (acts : List (MSAction P V)) : MSQueueFreshNodeState P V :=
+  acts.foldl applyMSAction (msQueueFreshNodeInit P V)
 
 theorem applyMSAction_reachable {P V : Type} [DecidableEq P]
-    {s : MSQueueState P V} (hs : (msQueueSystem P V).Reachable s) (act : MSAction P V) :
-    (msQueueSystem P V).Reachable (applyMSAction s act) := by
+    {s : MSQueueFreshNodeState P V} (hs : (msQueueFreshNodeSystem P V).Reachable s)
+    (act : MSAction P V) :
+    (msQueueFreshNodeSystem P V).Reachable (applyMSAction s act) := by
   cases act with
   | invokeEnq p v =>
     cases htp : s.threads p <;> simp only [applyMSAction, htp]
@@ -541,13 +543,13 @@ theorem applyMSAction_reachable {P V : Type} [DecidableEq P]
     cases htp : s.threads p <;> simp only [applyMSAction, htp]
     · exact hs
     all_goals
-      exact hs.step (lbl := .exec p (msQueueStep s p).2)
-        ⟨(by dsimp only [msQueueSystem]; rw [htp]; intro h; nomatch h), rfl⟩
+      exact hs.step (lbl := .exec p (msQueueFreshNodeStep s p).2)
+        ⟨(by dsimp only [msQueueFreshNodeSystem]; rw [htp]; intro h; nomatch h), rfl⟩
 
 theorem runMSTrace_reachable {P V : Type} [DecidableEq P] (acts : List (MSAction P V)) :
-    (msQueueSystem P V).Reachable (runMSTrace acts) := by
-  suffices ∀ s, (msQueueSystem P V).Reachable s →
-      (msQueueSystem P V).Reachable (acts.foldl applyMSAction s) from
+    (msQueueFreshNodeSystem P V).Reachable (runMSTrace acts) := by
+  suffices ∀ s, (msQueueFreshNodeSystem P V).Reachable s →
+      (msQueueFreshNodeSystem P V).Reachable (acts.foldl applyMSAction s) from
     this _ (ProgressSystem.Reachable.init _)
   intro s hs
   induction acts generalizing s with
@@ -660,8 +662,8 @@ theorem msEnqHelp_invariants_and_linearizable :
       ∃ k, spine[k]? = some (runMSTrace msEnqLagPrefix).tail ∧
         (k + 1 = spine.length ∨ k + 2 = spine.length)) ∧
     IsLinearizable (fun _ : Unit => queueSeqSpec ℕ) (runMSTrace msEnqHelpActions).history :=
-  ⟨msQueue_tail_reachable_and_lag_le_one (runMSTrace_reachable msEnqLagPrefix),
-   msQueue_isLinearizable (runMSTrace_reachable msEnqHelpActions)⟩
+  ⟨msQueueFreshNode_tail_reachable_and_lag_le_one (runMSTrace_reachable msEnqLagPrefix),
+   msQueueFreshNode_isLinearizable (runMSTrace_reachable msEnqHelpActions)⟩
 
 /-- Dequeue tail-lag helping trace: from `msEnqLagPrefix` (`head = tail = 0`, `0.next = some 1`),
 `true` invokes `deq`, observes `head = tail = 0` with `0.next = some 1`, helps advance `tail` to
@@ -685,7 +687,7 @@ theorem msDeqHelp_early_deq_history :
 
 theorem msDeqHelp_isLinearizable :
     IsLinearizable (fun _ : Unit => queueSeqSpec ℕ) (runMSTrace msDeqHelpActions).history :=
-  msQueue_isLinearizable (runMSTrace_reachable msDeqHelpActions)
+  msQueueFreshNode_isLinearizable (runMSTrace_reachable msDeqHelpActions)
 
 /-- Inspect the exact observable ABA corruption in `treiberAbaState`: `2` pushed once and popped
 twice, `1` pushed once and popped twice (resurrected from freed address `0`), `3` pushed and lost
@@ -742,10 +744,11 @@ theorem treiberTaggedRecovery_linearizable_and_lockFree :
    treiberTagged_isLockFree Bool ℕ _,
    treiberTagged_isLockFree Bool ℕ _⟩
 
-/-- Higher-order (`ℕ → ℕ`, non-`DecidableEq`) instantiations of `msQueue_isLockFree`,
-`msQueue_isLinearizable`, `treiberTagged_isLockFree`, and `treiberTagged_isLinearizable`. -/
+/-- Higher-order (`ℕ → ℕ`, non-`DecidableEq`) instantiations of `msQueueFreshNode_isLockFree`,
+`msQueueFreshNode_isLinearizable`, `treiberTagged_isLockFree`, and
+`treiberTagged_isLinearizable`. -/
 theorem msQueue_and_treiberTagged_higherOrder :
-    (msQueueSystem (Fin 4) (ℕ → ℕ)).IsLockFree ∧
+    (msQueueFreshNodeSystem (Fin 4) (ℕ → ℕ)).IsLockFree ∧
     IsLinearizable (fun _ : Unit => queueSeqSpec (ℕ → ℕ))
       (runMSTrace [.invokeEnq (0 : Fin 4) Nat.succ, .step 0, .step 0, .step 0, .step 0,
         .step 0, .step 0]).history ∧
@@ -753,8 +756,8 @@ theorem msQueue_and_treiberTagged_higherOrder :
     IsLinearizable (fun _ : Unit => stackSeqSpec (ℕ → ℕ))
       (runTaggedTrace (fun _ => some 0)
         [.invokePush (0 : Fin 4) Nat.succ, .step 0, .step 0, .step 0, .step 0]).history :=
-  ⟨msQueue_isLockFree (Fin 4) (ℕ → ℕ),
-   msQueue_isLinearizable (runMSTrace_reachable _),
+  ⟨msQueueFreshNode_isLockFree (Fin 4) (ℕ → ℕ),
+   msQueueFreshNode_isLinearizable (runMSTrace_reachable _),
    treiberTagged_isLockFree (Fin 4) (ℕ → ℕ) _,
    treiberTagged_isLinearizable (runTaggedTrace_reachable _ _)⟩
 

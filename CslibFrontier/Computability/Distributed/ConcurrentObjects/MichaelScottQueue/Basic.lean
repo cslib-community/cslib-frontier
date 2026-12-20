@@ -17,8 +17,8 @@ Sequential FIFO queue specification (`QueueOp`, `QueueResp`, `queueStep`, `queue
 fine-grained operational semantics of the Michael–Scott lock-free concurrent queue
 ([MichaelScott1996], §2, Fig. 1, pp. 269–270) in an append-only fresh-node pool model, and the
 inductive structural reachability & `≤ 1`-step tail-lag invariant
-(`msQueueStructInv_of_reachable`, `msQueue_tail_reachable_and_lag_le_one`; [MichaelScott1996],
-§2 & §3.1, pp. 269–271).
+(`msQueueFreshNodeStructInv_of_reachable`, `msQueueFreshNode_tail_reachable_and_lag_le_one`;
+[MichaelScott1996], §2 & §3.1, pp. 269–271).
 
 ## Model scope and deviations
 
@@ -27,11 +27,11 @@ non-blocking queue algorithm of [MichaelScott1996] (Fig. 1, lines E1–E17 and D
 models the sentinel dummy node at `head`, two-step enqueue (`tail.next` CAS followed by best-effort
 `tail` swing), cooperative tail-lag helping by both enqueuers (line E13) and dequeuers (line D10),
 and dequeue `head` CAS (line D13). Two model simplifications relative to Fig. 1 remain:
-* `msQueueStep` fuses lines `E6+E7` (reading `tail.next` and checking `tail == Q->Tail`) inside
-  `.enqReadNext` and lines `D4+D5` (reading `head.next` and checking `head == Q->Head`) inside
-  `.deqReadNext` into single atomic steps; in the append-only fresh-node pool, `.next` fields are
-  write-once (`none → some _`) and `head`/`tail` advance monotonically, so each fused transition is
-  trace-equivalent to the two separate reads.
+* `msQueueFreshNodeStep` fuses lines `E6+E7` (reading `tail.next` and checking `tail == Q->Tail`)
+  inside `.enqReadNext` and lines `D4+D5` (reading `head.next` and checking `head == Q->Head`)
+  inside `.deqReadNext` into single atomic steps; in the append-only fresh-node pool, `.next`
+  fields are write-once (`none → some _`) and `head`/`tail` advance monotonically, so each fused
+  transition is trace-equivalent to the two separate reads.
 * Nodes are allocated from an append-only fresh-node heap without reclamation, leaving explicit
   node reclamation (`free(head.ptr)` at line D19) and per-pointer modification counters
   (`pointer_t = {ptr, count}`) open under #18802 / #7501 (the ABA counterexample and version-tagged
@@ -46,11 +46,11 @@ and dequeue `head` CAS (line D13). Two model simplifications relative to Fig. 1 
   `List V`.
 * `Cslib.Distributed.ConcurrentObjects.QueueNode`,
   `Cslib.Distributed.ConcurrentObjects.MSPhase`,
-  `Cslib.Distributed.ConcurrentObjects.MSQueueState`,
-  `Cslib.Distributed.ConcurrentObjects.msQueueInit`,
-  `Cslib.Distributed.ConcurrentObjects.msQueueInvoke`,
-  `Cslib.Distributed.ConcurrentObjects.msQueueStep`,
-  `Cslib.Distributed.ConcurrentObjects.msQueueSystem`: fine-grained operational machine and
+  `Cslib.Distributed.ConcurrentObjects.MSQueueFreshNodeState`,
+  `Cslib.Distributed.ConcurrentObjects.msQueueFreshNodeInit`,
+  `Cslib.Distributed.ConcurrentObjects.msQueueFreshNodeInvoke`,
+  `Cslib.Distributed.ConcurrentObjects.msQueueFreshNodeStep`,
+  `Cslib.Distributed.ConcurrentObjects.msQueueFreshNodeSystem`: fine-grained operational machine and
   `ProgressSystem` instance for the Michael–Scott lock-free queue.
 * `Cslib.Distributed.ConcurrentObjects.MSQueueChain`,
   `Cslib.Distributed.ConcurrentObjects.MSQueueStructWitness`: linked-list reachability predicate
@@ -59,13 +59,13 @@ and dequeue `head` CAS (line D13). Two model simplifications relative to Fig. 1 
 
 ## Main results
 
-* `Cslib.Distributed.ConcurrentObjects.msQueueStructInv_of_reachable`: every reachable
+* `Cslib.Distributed.ConcurrentObjects.msQueueFreshNodeStructInv_of_reachable`: every reachable
   Michael–Scott queue configuration preserves the append-only linked chain, unique unlinked-node
   ownership, per-thread pointer bounds, and `≤ 1`-step tail lag.
-* `Cslib.Distributed.ConcurrentObjects.msQueue_tail_reachable_and_lag_le_one`: in every reachable
-  configuration, `head` reaches a duplicate-free linked list terminating at `none`, and `tail` is
-  always either the last node or its immediate predecessor in that list ([MichaelScott1996], §2,
-  p. 269 & §3.1, properties 1–5, pp. 269–271).
+* `Cslib.Distributed.ConcurrentObjects.msQueueFreshNode_tail_reachable_and_lag_le_one`: in every
+  reachable configuration, `head` reaches a duplicate-free linked list terminating at `none`, and
+  `tail` is always either the last node or its immediate predecessor in that list
+  ([MichaelScott1996], §2, p. 269 & §3.1, properties 1–5, pp. 269–271).
 
 ## References
 
@@ -194,7 +194,7 @@ inductive MSPhase (V : Type u) where
 /-- Global configuration of the Michael–Scott lock-free queue in the append-only fresh-node
 model. -/
 @[ext]
-structure MSQueueState (P V : Type u) where
+structure MSQueueFreshNodeState (P V : Type u) where
   /-- Append-only heap of queue nodes; index `0` is the initial sentinel dummy node. -/
   heap : List (QueueNode V)
   /-- Shared pointer to the current sentinel dummy node at the front of the linked list. -/
@@ -209,18 +209,18 @@ structure MSQueueState (P V : Type u) where
 /-- Initial empty configuration of the Michael–Scott queue with sentinel dummy node at index `0`
 ([MichaelScott1996], Fig. 1 `initialize`, p. 270). -/
 @[expose]
-def msQueueInit (P V : Type u) : MSQueueState P V where
+def msQueueFreshNodeInit (P V : Type u) : MSQueueFreshNodeState P V where
   heap := [⟨none, none⟩]
   head := 0
   tail := 0
   threads := fun _ => .idle
   history := []
 
-/-- `msQueueInvoke s p s'` holds when idle process `p` invokes either `enq v` or `deq`, appending
-the corresponding invocation event to `s.history`. -/
+/-- `msQueueFreshNodeInvoke s p s'` holds when idle process `p` invokes either `enq v` or `deq`,
+appending the corresponding invocation event to `s.history`. -/
 @[expose]
-def msQueueInvoke {P V : Type u} [DecidableEq P]
-    (s : MSQueueState P V) (p : P) (s' : MSQueueState P V) : Prop :=
+def msQueueFreshNodeInvoke {P V : Type u} [DecidableEq P]
+    (s : MSQueueFreshNodeState P V) (p : P) (s' : MSQueueFreshNodeState P V) : Prop :=
   s.threads p = .idle ∧
     ((∃ v : V,
         s' = { s with
@@ -233,8 +233,8 @@ def msQueueInvoke {P V : Type u} [DecidableEq P]
 /-- Execute one fine-grained step of active process `p` in the Michael–Scott lock-free queue,
 returning `(nextState, completed)`. -/
 @[expose]
-def msQueueStep {P V : Type u} [DecidableEq P]
-    (s : MSQueueState P V) (p : P) : MSQueueState P V × Bool :=
+def msQueueFreshNodeStep {P V : Type u} [DecidableEq P]
+    (s : MSQueueFreshNodeState P V) (p : P) : MSQueueFreshNodeState P V × Bool :=
   match s.threads p with
   | .idle => (s, false)
   | .enqAlloc v =>
@@ -317,21 +317,21 @@ def msQueueStep {P V : Type u} [DecidableEq P]
         history := s.history ++ [.resp p () resp] }, true)
 
 /-- Stepping process `p` leaves every other process `q ≠ p`'s local phase unchanged. -/
-theorem msQueueStep_threads_of_ne {P V : Type u} [DecidableEq P]
-    (s : MSQueueState P V) {p q : P} (hqp : q ≠ p) :
-    (msQueueStep s p).1.threads q = s.threads q := by
-  unfold msQueueStep
+theorem msQueueFreshNodeStep_threads_of_ne {P V : Type u} [DecidableEq P]
+    (s : MSQueueFreshNodeState P V) {p q : P} (hqp : q ≠ p) :
+    (msQueueFreshNodeStep s p).1.threads q = s.threads q := by
+  unfold msQueueFreshNodeStep
   split <;> (try split) <;> (try split) <;> (try split) <;>
     simp only [Function.update_of_ne hqp]
 
 /-- `ProgressSystem` of the Michael–Scott lock-free queue in the append-only fresh-node model. -/
 @[expose]
-def msQueueSystem (P V : Type u) [DecidableEq P] : ProgressSystem P where
-  State := MSQueueState P V
-  init := msQueueInit P V
+def msQueueFreshNodeSystem (P V : Type u) [DecidableEq P] : ProgressSystem P where
+  State := MSQueueFreshNodeState P V
+  init := msQueueFreshNodeInit P V
   Active s p := s.threads p ≠ .idle
-  Invoke := msQueueInvoke
-  step := msQueueStep
+  Invoke := msQueueFreshNodeInvoke
+  step := msQueueFreshNodeStep
   invoke_only_idle := by
     rintro s p _ ⟨hp, _⟩ hact
     exact hact hp
@@ -345,9 +345,9 @@ def msQueueSystem (P V : Type u) [DecidableEq P] : ProgressSystem P where
     intro s p hact hfalse
     cases htp : s.threads p with
     | idle => exact absurd htp hact
-    | returning resp => simp only [msQueueStep, htp, Bool.true_eq_false] at hfalse
+    | returning resp => simp only [msQueueFreshNodeStep, htp, Bool.true_eq_false] at hfalse
     | _ =>
-      simp only [msQueueStep, htp]
+      simp only [msQueueFreshNodeStep, htp]
       (try split) <;> (try split) <;> (try split) <;>
         simp only [ne_eq, Function.update_self, reduceCtorEq, not_false_eq_true]
   idle_after_step_true := by
@@ -355,15 +355,15 @@ def msQueueSystem (P V : Type u) [DecidableEq P] : ProgressSystem P where
     cases htp : s.threads p with
     | idle => exact absurd htp hact
     | returning resp =>
-      simp only [msQueueStep, htp, ne_eq, Function.update_self, not_true_eq_false,
+      simp only [msQueueFreshNodeStep, htp, ne_eq, Function.update_self, not_true_eq_false,
         not_false_eq_true]
     | _ =>
-      simp only [msQueueStep, htp] at htrue
+      simp only [msQueueFreshNodeStep, htp] at htrue
       (try split at htrue) <;> (try split at htrue) <;> (try split at htrue) <;>
         simp only [Bool.false_eq_true] at htrue
   step_frame_active := by
     intro s p q _ hqp
-    simp only [ne_eq, msQueueStep_threads_of_ne s hqp]
+    simp only [ne_eq, msQueueFreshNodeStep_threads_of_ne s hqp]
 
 /-! ### Linked-list reachability predicate `MSQueueChain` -/
 
@@ -533,14 +533,24 @@ theorem congr_heap {heap₁ heap₂ : List (QueueNode V)} {start : ℕ} {spine :
       exact ⟨rfl, (List.getElem?_eq_some_iff.mp hnd₂).1, nd, hnd₂, hnx,
         ih hrest fun i hi => heq i (List.mem_cons_of_mem _ hi)⟩
 
-/-- Linking a fresh unlinked node `node` (`node ∉ spine`, `heap[node]? = some ⟨some v, none⟩`)
-onto the last node `last` of `spine` extends `MSQueueChain` to `spine ++ [node]`. -/
+/-- Every valid chain is duplicate-free (repeating a node would violate suffix uniqueness). -/
+theorem nodup {heap : List (QueueNode V)} {start : ℕ} {spine : List ℕ}
+    (h : MSQueueChain heap start spine) : spine.Nodup :=
+  List.nodup_iff_injective_getElem.mpr fun ⟨i, hi⟩ ⟨j, hj⟩ heq => Fin.ext <| show i = j by
+    have heq' : spine[i] = spine[j] := heq
+    have hdrop := congrArg List.length ((h.drop hi).unique (heq'.symm ▸ h.drop hj))
+    simp only [List.length_drop] at hdrop
+    omega
+
+/-- Linking a fresh unlinked node `node` (`node ∉ spine`, `heap[node]? = some ndNode`,
+`ndNode.next = none`) onto the last node `last` of `spine` extends `MSQueueChain` to
+`spine ++ [node]`. -/
 theorem append_last {heap : List (QueueNode V)} {start last node : ℕ} {spine : List ℕ}
-    {nd : QueueNode V} {v : V}
-    (h : MSQueueChain heap start spine) (hnodup : spine.Nodup)
+    {nd ndNode : QueueNode V}
+    (h : MSQueueChain heap start spine)
     (hlast : spine[spine.length - 1]? = some last)
     (hnd : heap[last]? = some nd) (hnode_not : node ∉ spine)
-    (hnode_eq : heap[node]? = some ⟨some v, none⟩) :
+    (hnode_eq : heap[node]? = some ndNode) (hnode_nx : ndNode.next = none) :
     MSQueueChain (heap.set last ⟨nd.val, some node⟩) start (spine ++ [node]) := by
   have hnode_lt : node < heap.length := (List.getElem?_eq_some_iff.mp hnode_eq).1
   induction spine generalizing start with
@@ -548,22 +558,22 @@ theorem append_last {heap : List (QueueNode V)} {start last node : ℕ} {spine :
   | cons hd tl ih =>
     cases tl with
     | nil =>
-      obtain ⟨rfl, hlt, nd', hnd', _⟩ := h
+      obtain ⟨rfl, hlt, _, _, _⟩ := h
       have hhd_last : start = last := Option.some.inj hlast
       subst hhd_last
       have hne_node : start ≠ node := fun heq => hnode_not (heq ▸ List.mem_cons_self)
       refine ⟨rfl, by simpa using hlt, ⟨nd.val, some node⟩, List.getElem?_set_self hlt, rfl,
-        rfl, by simpa using hnode_lt, ⟨some v, none⟩,
-        (List.getElem?_set_ne hne_node).trans hnode_eq, rfl⟩
+        rfl, by simpa using hnode_lt, ndNode,
+        (List.getElem?_set_ne hne_node).trans hnode_eq, hnode_nx⟩
     | cons nxt rest =>
+      have hd_notin : hd ∉ nxt :: rest := (List.nodup_cons.mp h.nodup).1
       obtain ⟨rfl, hlt, nd', hnd', hnx', hrest⟩ := h
-      obtain ⟨hd_notin, hnodup_tl⟩ := List.nodup_cons.mp hnodup
       have hlast_tl : (nxt :: rest)[(nxt :: rest).length - 1]? = some last := by
         simpa only [List.length_cons, Nat.add_sub_cancel, List.getElem?_cons_succ] using hlast
       have hlast_mem : last ∈ nxt :: rest := List.mem_of_getElem? hlast_tl
       have hne_hd : last ≠ start := fun heq => hd_notin (heq ▸ hlast_mem)
       exact ⟨rfl, by simpa using hlt, nd', (List.getElem?_set_ne hne_hd).trans hnd', hnx',
-        ih hrest hnodup_tl hlast_tl (fun hm => hnode_not (List.mem_cons_of_mem _ hm))⟩
+        ih hrest hlast_tl (fun hm => hnode_not (List.mem_cons_of_mem _ hm))⟩
 
 end MSQueueChain
 
@@ -612,7 +622,7 @@ def MSThreadPtrsOk {V : Type u} (heap : List (QueueNode V)) (fullChain : List �
 monotone linked chain `fullChain` from initial dummy node `0`, indices `headIdx ≤ tailIdx`,
 `≤ 1`-step tail lag (`fullChain.length ≤ tailIdx + 2`), exclusive unlinked-node ownership, and
 per-thread pointer validity. -/
-structure MSQueueStructWitness {P V : Type u} (s : MSQueueState P V)
+structure MSQueueStructWitness {P V : Type u} (s : MSQueueFreshNodeState P V)
     (fullChain : List ℕ) (headIdx tailIdx : ℕ) : Prop where
   /-- `fullChain` is the complete `.next`-chain starting at initial dummy node `0`. -/
   chain : MSQueueChain s.heap 0 fullChain
@@ -643,20 +653,20 @@ structure MSQueueStructWitness {P V : Type u} (s : MSQueueState P V)
   thread_ptrs : ∀ p, MSThreadPtrsOk s.heap fullChain headIdx tailIdx (s.threads p)
 
 /-- Transport `w.thread_ptrs p` along a phase equation `s.threads p = ph`. -/
-theorem MSQueueStructWitness.ptrs_of_eq {P V : Type u} {s : MSQueueState P V}
+theorem MSQueueStructWitness.ptrs_of_eq {P V : Type u} {s : MSQueueFreshNodeState P V}
     {fc : List ℕ} {hi ti : ℕ} (w : MSQueueStructWitness s fc hi ti) {p : P} {ph : MSPhase V}
     (htp : s.threads p = ph) : MSThreadPtrsOk s.heap fc hi ti ph :=
   htp ▸ w.thread_ptrs p
 
 /-- Two positions in `fullChain` holding the same node index must coincide by acyclicity. -/
-theorem MSQueueStructWitness.index_unique {P V : Type u} {s : MSQueueState P V}
+theorem MSQueueStructWitness.index_unique {P V : Type u} {s : MSQueueFreshNodeState P V}
     {fc : List ℕ} {hi ti : ℕ} (w : MSQueueStructWitness s fc hi ti)
     {k₁ k₂ x : ℕ} (h₁ : fc[k₁]? = some x) (h₂ : fc[k₂]? = some x) : k₁ = k₂ :=
   (List.Nodup.getElem_inj_iff w.nodup).mp
     ((List.getElem?_eq_some_iff.mp h₁).2.trans (List.getElem?_eq_some_iff.mp h₂).2.symm)
 
 /-- Adjacent entries of `fullChain` are distinct by acyclicity. -/
-theorem MSQueueStructWitness.ne_of_adj {P V : Type u} {s : MSQueueState P V}
+theorem MSQueueStructWitness.ne_of_adj {P V : Type u} {s : MSQueueFreshNodeState P V}
     {fc : List ℕ} {hi ti : ℕ} (w : MSQueueStructWitness s fc hi ti)
     {k a b : ℕ} (ha : fc[k]? = some a) (hb : fc[k + 1]? = some b) : b ≠ a := fun h => by
   have hk := w.index_unique hb (h ▸ ha)
@@ -664,7 +674,8 @@ theorem MSQueueStructWitness.ne_of_adj {P V : Type u} {s : MSQueueState P V}
 
 /-- If `fc[idx]? = some a` and node `a` links to `some m` in `s.heap`, then `m` sits at `idx + 1`
 in `fc`. -/
-private theorem MSQueueStructWitness.next_index_of_some {P V : Type u} {s : MSQueueState P V}
+private theorem MSQueueStructWitness.next_index_of_some {P V : Type u}
+    {s : MSQueueFreshNodeState P V}
     {fc : List ℕ} {hi ti : ℕ} (w : MSQueueStructWitness s fc hi ti)
     {idx a m : ℕ} (hfc : fc[idx]? = some a) (hnx : (s.heap[a]?).bind QueueNode.next = some m) :
     idx + 1 < fc.length ∧ fc[idx + 1]? = some m := by
@@ -686,7 +697,7 @@ private theorem MSQueueStructWitness.next_index_of_some {P V : Type u} {s : MSQu
 
 /-- If a thread in `.enqCASNext v node t` observes `s.heap[t]? = some nd` with `nd.next = none`,
 then `t` is the last node of `fullChain` and `tail` has zero lag (`ti = fc.length - 1`). -/
-theorem MSQueueStructWitness.enqCASNext_at_last {P V : Type u} {s : MSQueueState P V}
+theorem MSQueueStructWitness.enqCASNext_at_last {P V : Type u} {s : MSQueueFreshNodeState P V}
     {fc : List ℕ} {hi ti : ℕ} (w : MSQueueStructWitness s fc hi ti)
     {p : P} {v : V} {node t : ℕ} {nd : QueueNode V}
     (htp : s.threads p = .enqCASNext v node t)
@@ -704,7 +715,7 @@ theorem MSQueueStructWitness.enqCASNext_at_last {P V : Type u} {s : MSQueueState
   exact ⟨by have := w.tail_lt; omega, hk_last ▸ hfc_k⟩
 
 /-- Any valid `.next`-chain starting at `s.head` equals `fc.drop hi`. -/
-theorem MSQueueStructWitness.spine_eq_drop {P V : Type u} {s : MSQueueState P V}
+theorem MSQueueStructWitness.spine_eq_drop {P V : Type u} {s : MSQueueFreshNodeState P V}
     {fc : List ℕ} {hi ti : ℕ} (w : MSQueueStructWitness s fc hi ti)
     {spine : List ℕ} (hch : MSQueueChain s.heap s.head spine) : spine = fc.drop hi := by
   have hhi_lt : hi < fc.length := Nat.lt_of_le_of_lt w.head_le_tail w.tail_lt
@@ -745,7 +756,7 @@ private theorem msThreadPtrsOk_mono {V : Type u}
 
 /-- Update `head`, `tail`, `threads p`, and `history` (preserving `heap` and `fullChain`). -/
 private theorem MSQueueStructWitness.update_same_heap {P V : Type u} [DecidableEq P]
-    {s : MSQueueState P V} {fc : List ℕ} {hi ti : ℕ}
+    {s : MSQueueFreshNodeState P V} {fc : List ℕ} {hi ti : ℕ}
     (w : MSQueueStructWitness s fc hi ti) {p : P} {ph : MSPhase V}
     {hi' ti' : ℕ} {head' tail' : ℕ} {hist' : History P (fun _ : Unit => QueueOp V)
       (fun _ : Unit => QueueResp V)}
@@ -778,7 +789,7 @@ private theorem MSQueueStructWitness.update_same_heap {P V : Type u} [DecidableE
 /-- Update only `s.threads p := ph` (preserving `heap`, `head`, `tail`, `history`, `fc`, `hi`,
 `ti`). -/
 private theorem MSQueueStructWitness.update_threads {P V : Type u} [DecidableEq P]
-    {s : MSQueueState P V} {fc : List ℕ} {hi ti : ℕ}
+    {s : MSQueueFreshNodeState P V} {fc : List ℕ} {hi ti : ℕ}
     (w : MSQueueStructWitness s fc hi ti) {p : P} (ph : MSPhase V)
     (hown : ∀ n, ph.OwnsNode n → (s.threads p).OwnsNode n)
     (hval : ∀ v n, ph.OwnsVal v n → (s.threads p).OwnsVal v n)
@@ -801,7 +812,7 @@ private theorem MSPhase.ownsNode_update {P V : Type u} [DecidableEq P]
 /-- Shared witness constructor for heap-modifying steps (`enqAlloc` and successful `enqCASNext`)
 that preserve `(head, tail, history, hi, ti)` and extend `fc` monotonically. -/
 private theorem MSQueueStructWitness.lift_heap {P V : Type u} [DecidableEq P]
-    {s : MSQueueState P V} {fc fc' : List ℕ} {hi ti : ℕ}
+    {s : MSQueueFreshNodeState P V} {fc fc' : List ℕ} {hi ti : ℕ}
     (w : MSQueueStructWitness s fc hi ti) {heap' : List (QueueNode V)} {p : P} (ph : MSPhase V)
     (hch' : MSQueueChain heap' 0 fc') (hnodup' : fc'.Nodup)
     (hnonInit' : ∀ k, 0 < k → (hk : k < fc'.length) →
@@ -838,7 +849,7 @@ private theorem MSQueueStructWitness.lift_heap {P V : Type u} [DecidableEq P]
           (Nat.le_refl _) hval_pres)⟩
 
 private theorem structWitness_alloc {P V : Type u} [DecidableEq P]
-    {s : MSQueueState P V} {fc : List ℕ} {hi ti : ℕ}
+    {s : MSQueueFreshNodeState P V} {fc : List ℕ} {hi ti : ℕ}
     (w : MSQueueStructWitness s fc hi ti) {p : P} {v : V} :
     MSQueueStructWitness
       { s with
@@ -859,7 +870,7 @@ private theorem structWitness_alloc {P V : Type u} [DecidableEq P]
     trivial (fun m _ nx hm hnd => ⟨nx, (List.getElem?_append_left (w.chain.mem_lt m hm)).trans hnd⟩)
 
 private theorem structWitness_enqCASNext_succ {P V : Type u} [DecidableEq P]
-    {s : MSQueueState P V} {fc : List ℕ} {hi ti : ℕ}
+    {s : MSQueueFreshNodeState P V} {fc : List ℕ} {hi ti : ℕ}
     (w : MSQueueStructWitness s fc hi ti) {p : P} {v : V} {node t : ℕ} {nd : QueueNode V}
     (htp : s.threads p = .enqCASNext v node t)
     (hnd : s.heap[t]? = some nd) (hnx : nd.next = none) :
@@ -881,7 +892,7 @@ private theorem structWitness_enqCASNext_succ {P V : Type u} [DecidableEq P]
           Option.some.inj (hnd.symm.trans hm)]⟩)
       fun hmt => ⟨nx, (List.getElem?_set_ne hmt).trans hm⟩
   exact w.lift_heap (.enqSwingTail t node)
-    (w.chain.append_last w.nodup hlast_eq hnd hnode_not hp_val)
+    (w.chain.append_last hlast_eq hnd hnode_not hp_val rfl)
     (List.nodup_append.mpr ⟨w.nodup, List.nodup_singleton _, fun x hx y hy h =>
       hnode_not (List.mem_singleton.mp hy ▸ h.symm ▸ hx)⟩)
     (fun j hj0 hjl => (lt_or_ge j fc.length).elim
@@ -904,7 +915,7 @@ private theorem structWitness_enqCASNext_succ {P V : Type u} [DecidableEq P]
     (fun _ _ _ _ => hset_val)
 
 private theorem structWitness_advance_tail {P V : Type u} [DecidableEq P]
-    {s : MSQueueState P V} {fc : List ℕ} {hi ti : ℕ}
+    {s : MSQueueFreshNodeState P V} {fc : List ℕ} {hi ti : ℕ}
     (w : MSQueueStructWitness s fc hi ti) {p : P} {t m : ℕ} (ph : MSPhase V)
     (hpair : ∃ k ≤ ti, fc[k]? = some t ∧ fc[k + 1]? = some m)
     (hown : ∀ n, ph.OwnsNode n → (s.threads p).OwnsNode n)
@@ -927,11 +938,11 @@ private theorem structWitness_advance_tail {P V : Type u} [DecidableEq P]
     exact ⟨fc, hi, ti, w.update_threads ph hown hval (hptrs ti (Nat.le_refl _))⟩
 
 private theorem structWitness_enqReadNext {P V : Type u} [DecidableEq P]
-    {s : MSQueueState P V} {fc : List ℕ} {hi ti : ℕ}
+    {s : MSQueueFreshNodeState P V} {fc : List ℕ} {hi ti : ℕ}
     (w : MSQueueStructWitness s fc hi ti) {p : P} {v : V} {node t : ℕ}
     (htp : s.threads p = .enqReadNext v node t) :
-    ∃ fc' hi' ti', MSQueueStructWitness (msQueueStep s p).1 fc' hi' ti' := by
-  simp only [msQueueStep, htp]
+    ∃ fc' hi' ti', MSQueueStructWitness (msQueueFreshNodeStep s p).1 fc' hi' ti' := by
+  simp only [msQueueFreshNodeStep, htp]
   split_ifs with hst
   · cases hnx : (s.heap[t]?).bind QueueNode.next with
     | none =>
@@ -947,7 +958,7 @@ private theorem structWitness_enqReadNext {P V : Type u} [DecidableEq P]
 
 /-- Update only `s.threads p := ph` when `ph` owns no nodes (returns the existential witness). -/
 private theorem MSQueueStructWitness.no_own_step {P V : Type u} [DecidableEq P]
-    {s : MSQueueState P V} {fc : List ℕ} {hi ti : ℕ}
+    {s : MSQueueFreshNodeState P V} {fc : List ℕ} {hi ti : ℕ}
     (w : MSQueueStructWitness s fc hi ti) {p : P} (ph : MSPhase V)
     (hptrs : MSThreadPtrsOk s.heap fc hi ti ph)
     (hno_own : ∀ n, ¬ ph.OwnsNode n := by exact nofun)
@@ -958,11 +969,11 @@ private theorem MSQueueStructWitness.no_own_step {P V : Type u} [DecidableEq P]
     (fun v n h => absurd h (hno_val v n)) hptrs⟩
 
 private theorem structWitness_deqReadNext {P V : Type u} [DecidableEq P]
-    {s : MSQueueState P V} {fc : List ℕ} {hi ti : ℕ}
+    {s : MSQueueFreshNodeState P V} {fc : List ℕ} {hi ti : ℕ}
     (w : MSQueueStructWitness s fc hi ti) {p : P} {h t : ℕ}
     (htp : s.threads p = .deqReadNext h t) :
-    ∃ fc' hi' ti', MSQueueStructWitness (msQueueStep s p).1 fc' hi' ti' := by
-  simp only [msQueueStep, htp]
+    ∃ fc' hi' ti', MSQueueStructWitness (msQueueFreshNodeStep s p).1 fc' hi' ti' := by
+  simp only [msQueueFreshNodeStep, htp]
   split
   · rename_i hsh
     obtain ⟨kh, kt, _, hkh_kt, hkt_ti, hfch, hfct⟩ := w.ptrs_of_eq htp
@@ -981,11 +992,11 @@ private theorem structWitness_deqReadNext {P V : Type u} [DecidableEq P]
   · exact w.no_own_step .deqReadHead trivial
 
 private theorem structWitness_deqReadVal {P V : Type u} [DecidableEq P]
-    {s : MSQueueState P V} {fc : List ℕ} {hi ti : ℕ}
+    {s : MSQueueFreshNodeState P V} {fc : List ℕ} {hi ti : ℕ}
     (w : MSQueueStructWitness s fc hi ti) {p : P} {h m : ℕ}
     (htp : s.threads p = .deqReadVal h m) :
-    ∃ fc' hi' ti', MSQueueStructWitness (msQueueStep s p).1 fc' hi' ti' := by
-  simp only [msQueueStep, htp]
+    ∃ fc' hi' ti', MSQueueStructWitness (msQueueFreshNodeStep s p).1 fc' hi' ti' := by
+  simp only [msQueueFreshNodeStep, htp]
   obtain ⟨k, hk, hk1, hfch, hfcm⟩ := w.ptrs_of_eq htp
   cases hval : (s.heap[m]?).bind QueueNode.val with
   | none => exact w.no_own_step .deqReadHead trivial
@@ -994,19 +1005,19 @@ private theorem structWitness_deqReadVal {P V : Type u} [DecidableEq P]
     exact w.no_own_step (.deqCASHead h m v) ⟨k, hk, hk1, hfch, hfcm, nd.next, by rwa [← hnd_v]⟩
 
 private theorem structWitness_exec {P V : Type u} [DecidableEq P]
-    {s : MSQueueState P V} {fc : List ℕ} {hi ti : ℕ}
+    {s : MSQueueFreshNodeState P V} {fc : List ℕ} {hi ti : ℕ}
     (w : MSQueueStructWitness s fc hi ti) {p : P} (hact : s.threads p ≠ .idle) :
-    ∃ fc' hi' ti', MSQueueStructWitness (msQueueStep s p).1 fc' hi' ti' := by
+    ∃ fc' hi' ti', MSQueueStructWitness (msQueueFreshNodeStep s p).1 fc' hi' ti' := by
   cases htp : s.threads p with
   | idle => exact absurd htp hact
-  | enqAlloc _ => simp only [msQueueStep, htp]; exact ⟨fc, hi, ti, structWitness_alloc w⟩
+  | enqAlloc _ => simp only [msQueueFreshNodeStep, htp]; exact ⟨fc, hi, ti, structWitness_alloc w⟩
   | enqReadTail v node =>
-    simp only [msQueueStep, htp]
+    simp only [msQueueFreshNodeStep, htp]
     exact ⟨fc, hi, ti, w.update_threads (.enqReadNext v node s.tail)
       (fun _ h => htp.symm ▸ h) (fun _ _ h => htp.symm ▸ h) ⟨ti, Nat.le_refl _, w.tail_eq⟩⟩
   | enqReadNext _ _ _ => exact structWitness_enqReadNext w htp
   | enqCASNext v node t =>
-    simp only [msQueueStep, htp]
+    simp only [msQueueFreshNodeStep, htp]
     cases hnd : s.heap[t]? with
     | none => exact ⟨fc, hi, ti, w.update_threads (.enqReadTail v node)
         (fun _ h => htp.symm ▸ h) (fun _ _ h => htp.symm ▸ h) trivial⟩
@@ -1017,25 +1028,25 @@ private theorem structWitness_exec {P V : Type u} [DecidableEq P]
       · exact ⟨fc, hi, ti, w.update_threads (.enqReadTail v node)
           (fun _ h => htp.symm ▸ h) (fun _ _ h => htp.symm ▸ h) trivial⟩
   | enqHelpTail v node _ _ =>
-    simp only [msQueueStep, htp]
+    simp only [msQueueFreshNodeStep, htp]
     exact structWitness_advance_tail w (.enqReadTail v node) (w.ptrs_of_eq htp)
       (fun n h => (congrArg (·.OwnsNode n) htp).mpr h)
       (fun wv n h => (congrArg (·.OwnsVal wv n) htp).mpr h) (fun _ _ => trivial)
   | enqSwingTail _ _ | deqHelpTail _ _ =>
-    simp only [msQueueStep, htp]
+    simp only [msQueueFreshNodeStep, htp]
     exact structWitness_advance_tail w _ (w.ptrs_of_eq htp) nofun nofun (fun _ _ => trivial)
   | deqReadHead =>
-    simp only [msQueueStep, htp]
+    simp only [msQueueFreshNodeStep, htp]
     exact w.no_own_step (.deqReadTail s.head) ⟨hi, Nat.le_refl _, w.head_eq⟩
   | deqReadTail h =>
-    simp only [msQueueStep, htp]
+    simp only [msQueueFreshNodeStep, htp]
     obtain ⟨kh, hkh, hfch⟩ := w.ptrs_of_eq htp
     exact w.no_own_step (.deqReadNext h s.tail)
       ⟨kh, ti, hkh, hkh.trans w.head_le_tail, Nat.le_refl _, hfch, w.tail_eq⟩
   | deqReadNext _ _ => exact structWitness_deqReadNext w htp
   | deqReadVal _ _ => exact structWitness_deqReadVal w htp
   | deqCASHead _ _ _ =>
-    simp only [msQueueStep, htp]
+    simp only [msQueueFreshNodeStep, htp]
     split
     · rename_i hsh
       obtain ⟨k, _, hk1, hfch, hfcm, _⟩ := w.ptrs_of_eq htp
@@ -1045,16 +1056,16 @@ private theorem structWitness_exec {P V : Type u} [DecidableEq P]
         w.tail_lt w.tail_lag hfcm w.tail_eq nofun nofun trivial⟩
     · exact w.no_own_step .deqReadHead trivial
   | returning _ =>
-    simp only [msQueueStep, htp]
+    simp only [msQueueFreshNodeStep, htp]
     exact ⟨fc, hi, ti, w.update_same_heap (Nat.le_refl _) (Nat.le_refl _) w.head_le_tail
       w.tail_lt w.tail_lag w.head_eq w.tail_eq nofun nofun trivial⟩
 
 end StructInvProof
 
-/-- Every reachable configuration of `msQueueSystem P V` admits a full structural witness
+/-- Every reachable configuration of `msQueueFreshNodeSystem P V` admits a full structural witness
 `MSQueueStructWitness s fullChain headIdx tailIdx`. -/
-theorem msQueueStructInv_of_reachable {P V : Type u} [DecidableEq P]
-    {s : MSQueueState P V} (hs : (msQueueSystem P V).Reachable s) :
+theorem msQueueFreshNodeStructInv_of_reachable {P V : Type u} [DecidableEq P]
+    {s : MSQueueFreshNodeState P V} (hs : (msQueueFreshNodeSystem P V).Reachable s) :
     ∃ fullChain headIdx tailIdx, MSQueueStructWitness s fullChain headIdx tailIdx := by
   refine ProgressSystem.Reachable.induction
     (motive := fun st => ∃ fc hi ti, MSQueueStructWitness st fc hi ti) ?_ ?_ hs
@@ -1070,19 +1081,19 @@ theorem msQueueStructInv_of_reachable {P V : Type u} [DecidableEq P]
     | exec p _ => exact (Prod.mk.inj htr.2).1 ▸ structWitness_exec w htr.1
 
 /-- Fresh-node (ABA-free) intermediate formalization step toward [MichaelScott1996] (§2, p. 269 &
-§3.1, properties 1–5, pp. 269–271): in every reachable configuration `s` of `msQueueSystem P V`
-(append-only fresh-node pool, leaving node reclamation `free(head.ptr)` at D19 and per-pointer
-modification counters `pointer_t = {ptr, count}` open under #18802 / #7501), traversing `.next`
-links from `s.head` visits a duplicate-free linked list `spine` terminating at `none`, and
-`s.tail` sits at an index `k` of `spine` that is either the last node (`k + 1 = spine.length`) or
-its immediate predecessor (`k + 2 = spine.length`). -/
-theorem msQueue_tail_reachable_and_lag_le_one {P V : Type u} [DecidableEq P]
-    {s : MSQueueState P V} (hs : (msQueueSystem P V).Reachable s) :
+§3.1, properties 1–5, pp. 269–271): in every reachable configuration `s` of
+`msQueueFreshNodeSystem P V` (append-only fresh-node pool, leaving node reclamation
+`free(head.ptr)` at D19 and per-pointer modification counters `pointer_t = {ptr, count}` open
+under #18802 / #7501), traversing `.next` links from `s.head` visits a duplicate-free linked list
+`spine` terminating at `none`, and `s.tail` sits at an index `k` of `spine` that is either the last
+node (`k + 1 = spine.length`) or its immediate predecessor (`k + 2 = spine.length`). -/
+theorem msQueueFreshNode_tail_reachable_and_lag_le_one {P V : Type u} [DecidableEq P]
+    {s : MSQueueFreshNodeState P V} (hs : (msQueueFreshNodeSystem P V).Reachable s) :
     ∃ spine : List ℕ,
       MSQueueChain s.heap s.head spine ∧
       spine.Nodup ∧
       ∃ k, spine[k]? = some s.tail ∧ (k + 1 = spine.length ∨ k + 2 = spine.length) := by
-  obtain ⟨fc, hi, ti, w⟩ := msQueueStructInv_of_reachable hs
+  obtain ⟨fc, hi, ti, w⟩ := msQueueFreshNodeStructInv_of_reachable hs
   have hhi_lt : hi < fc.length := Nat.lt_of_le_of_lt w.head_le_tail w.tail_lt
   have hhd_eq : fc[hi] = s.head := (List.getElem?_eq_some_iff.mp w.head_eq).2
   refine ⟨fc.drop hi, hhd_eq ▸ w.chain.drop hhi_lt, w.nodup.drop, ti - hi, ?_, ?_⟩

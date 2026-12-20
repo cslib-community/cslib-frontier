@@ -20,13 +20,14 @@ three focused topic modules:
 
 * `MichaelScottQueue.Basic`: sequential FIFO queue specification (`QueueOp`, `QueueResp`,
   `queueStep`, `queueSeqSpec`), fine-grained operational machine (`QueueNode`, `MSPhase`,
-  `MSQueueState`, `msQueueStep`, `msQueueSystem`; fusing `E6+E7` in `enqReadNext` and `D4+D5` in
-  `deqReadNext`), linked-list reachability (`MSQueueChain`), and the fresh-node structural
-  reachability & `≤ 1`-step tail-lag invariant (`msQueue_tail_reachable_and_lag_le_one`).
+  `MSQueueFreshNodeState`, `msQueueFreshNodeStep`, `msQueueFreshNodeSystem`; fusing `E6+E7` in
+  `enqReadNext` and `D4+D5` in `deqReadNext`), linked-list reachability (`MSQueueChain`), and the
+  fresh-node structural reachability & `≤ 1`-step tail-lag invariant
+  (`msQueueFreshNode_tail_reachable_and_lag_le_one`).
 * `MichaelScottQueue.LockFree`: fresh-node lock-freedom over finitely many processes
-  (`msQueue_isLockFree`).
+  (`msQueueFreshNode_isLockFree`).
 * `MichaelScottQueue.Linearizability`: forward-simulation proof of fresh-node Herlihy–Wing
-  linearizability for every reachable configuration (`msQueue_isLinearizable`).
+  linearizability for every reachable configuration (`msQueueFreshNode_isLinearizable`).
 
 Explicit node reclamation (`free(head.ptr)` at line D19) and per-pointer modification counters
 (`pointer_t = {ptr, count}`) remain open under #18802 / #7501; ABA under address reuse and its

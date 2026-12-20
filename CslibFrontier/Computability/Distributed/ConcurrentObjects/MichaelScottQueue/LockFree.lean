@@ -14,9 +14,9 @@ import CslibFrontier.Computability.Distributed.ConcurrentObjects.Progress.Hierar
 # Lock-Freedom of the Michael–Scott Queue (Fresh-Node Step)
 
 Fresh-node (ABA-free) intermediate formalization step toward [MichaelScott1996] (§3.3, pp. 271–272)
-showing that `msQueueSystem P V` satisfies `ProgressSystem.IsLockFree` over finitely many processes
-(`msQueue_isLockFree`), leaving explicit node reclamation (`free(head.ptr)` at D19) and per-pointer
-modification counters (`pointer_t = {ptr, count}`) open under #18802 / #7501.
+showing that `msQueueFreshNodeSystem P V` satisfies `ProgressSystem.IsLockFree` over finitely many
+processes (`msQueueFreshNode_isLockFree`), leaving explicit node reclamation (`free(head.ptr)` at
+D19) and per-pointer modification counters (`pointer_t = {ptr, count}`) open under #18802 / #7501.
 
 The proof instantiates `ProgressSystem.isLockFree_of_eventually_frozen_shared` in two stages:
 1. Every step changing `head` (successful dequeue `CAS`, line D13) or increasing the count of
@@ -25,15 +25,15 @@ The proof instantiates `ProgressSystem.isLockFree_of_eventually_frozen_shared` i
    completing; hence `(head, linkedCount)` eventually freezes by
    `ProgressSystem.eventually_frozen_of_committed`.
 2. Once `(head, linkedCount)` is frozen, the `≤ 1`-step tail-lag invariant
-   (`msQueueStructInv_of_reachable`) implies `tail` can advance at most once before landing on the
-   last node (`next = none`), where no further `tail` `CAS` can succeed; once `(head, tail,
-   linkedCount)` is frozen, every active process strictly decreases a bounded natural-number phase
-   rank on each non-completing step.
+   (`msQueueFreshNodeStructInv_of_reachable`) implies `tail` can advance at most once before
+   landing on the last node (`next = none`), where no further `tail` `CAS` can succeed; once
+   `(head, tail, linkedCount)` is frozen, every active process strictly decreases a bounded
+   natural-number phase rank on each non-completing step.
 
 ## Main results
 
-* `Cslib.Distributed.ConcurrentObjects.msQueue_isLockFree`: `msQueueSystem P V` is lock-free over
-  finitely many processes (`[Finite P]`).
+* `Cslib.Distributed.ConcurrentObjects.msQueueFreshNode_isLockFree`: `msQueueFreshNodeSystem P V`
+  is lock-free over finitely many processes (`[Finite P]`).
 
 ## References
 
@@ -92,10 +92,10 @@ private structure MSSharedProj where
   linked : ℕ
   deriving DecidableEq
 
-private def msPrimary {P V : Type u} (s : MSQueueState P V) : MSPrimaryProj :=
+private def msPrimary {P V : Type u} (s : MSQueueFreshNodeState P V) : MSPrimaryProj :=
   ⟨s.head, linkedCount s.heap⟩
 
-private def msShared {P V : Type u} (s : MSQueueState P V) : MSSharedProj :=
+private def msShared {P V : Type u} (s : MSQueueFreshNodeState P V) : MSSharedProj :=
   ⟨s.head, s.tail, linkedCount s.heap⟩
 
 /-- Process `p` has already linearized its current enqueue or dequeue and cannot execute another
@@ -122,57 +122,60 @@ private def MSPhase.rank {V : Type u} (sHead sTail : ℕ) (tailNext : Option ℕ
   | .deqReadHead => 5
 
 private theorem msQueueStep_committed_of_primary_ne {P V : Type u} [DecidableEq P]
-    {s : MSQueueState P V} {p : P} (hne : msPrimary (msQueueStep s p).1 ≠ msPrimary s) :
-    ((msQueueStep s p).1.threads p).IsCommitted := by
+    {s : MSQueueFreshNodeState P V} {p : P}
+    (hne : msPrimary (msQueueFreshNodeStep s p).1 ≠ msPrimary s) :
+    ((msQueueFreshNodeStep s p).1.threads p).IsCommitted := by
   cases htp : s.threads p with
   | enqCASNext _ _ t =>
-    simp only [msQueueStep, htp, msPrimary] at hne ⊢
+    simp only [msQueueFreshNodeStep, htp, msPrimary] at hne ⊢
     cases hnd : s.heap[t]? <;> simp only [hnd] at hne ⊢
     · exact absurd rfl hne
     · split at hne <;> simp_all [Function.update_self, MSPhase.IsCommitted]
   | deqCASHead h _ _ =>
-    simp only [msQueueStep, htp, msPrimary] at hne ⊢
+    simp only [msQueueFreshNodeStep, htp, msPrimary] at hne ⊢
     split at hne <;> simp_all [Function.update_self, MSPhase.IsCommitted]
   | _ =>
-    simp only [msQueueStep, htp, msPrimary, linkedCount_append_none] at hne
+    simp only [msQueueFreshNodeStep, htp, msPrimary, linkedCount_append_none] at hne
     (try split at hne) <;> (try split at hne) <;> (try split at hne) <;> exact absurd rfl hne
 
 private theorem msQueueStep_committed_preserves {P V : Type u} [DecidableEq P]
-    {s : MSQueueState P V} {p : P} (hfalse : (msQueueStep s p).2 = false)
+    {s : MSQueueFreshNodeState P V} {p : P} (hfalse : (msQueueFreshNodeStep s p).2 = false)
     (hcomm : (s.threads p).IsCommitted) :
-    ((msQueueStep s p).1.threads p).IsCommitted ∧ msPrimary (msQueueStep s p).1 = msPrimary s := by
+    ((msQueueFreshNodeStep s p).1.threads p).IsCommitted ∧
+      msPrimary (msQueueFreshNodeStep s p).1 = msPrimary s := by
   cases htp : s.threads p with
   | enqSwingTail t node =>
-    simp only [msQueueStep, htp, Function.update_self, MSPhase.IsCommitted, msPrimary, and_self]
-  | returning resp => simp only [msQueueStep, htp, Bool.true_eq_false] at hfalse
+    simp only [msQueueFreshNodeStep, htp, Function.update_self, MSPhase.IsCommitted, msPrimary,
+      and_self]
+  | returning resp => simp only [msQueueFreshNodeStep, htp, Bool.true_eq_false] at hfalse
   | _ => simp only [htp, MSPhase.IsCommitted] at hcomm
 
 private theorem msQueueStep_getElem?_of_primary_eq {P V : Type u} [DecidableEq P]
-    {s : MSQueueState P V} {p : P} {idx : ℕ}
-    (hprim : msPrimary (msQueueStep s p).1 = msPrimary s) (hlt : idx < s.heap.length) :
-    (msQueueStep s p).1.heap[idx]? = s.heap[idx]? := by
+    {s : MSQueueFreshNodeState P V} {p : P} {idx : ℕ}
+    (hprim : msPrimary (msQueueFreshNodeStep s p).1 = msPrimary s) (hlt : idx < s.heap.length) :
+    (msQueueFreshNodeStep s p).1.heap[idx]? = s.heap[idx]? := by
   cases htp : s.threads p with
   | enqAlloc v =>
-    simp only [msQueueStep, htp]
+    simp only [msQueueFreshNodeStep, htp]
     exact List.getElem?_append_left hlt
   | enqCASNext v node t =>
     cases hnd : s.heap[t]? with
-    | none => simp only [msQueueStep, htp, hnd]
+    | none => simp only [msQueueFreshNodeStep, htp, hnd]
     | some nd =>
       by_cases hnx : nd.next = none
       · have hlc := congrArg MSPrimaryProj.linked hprim
-        simp only [msQueueStep, htp, hnd, hnx, ↓reduceIte, msPrimary,
+        simp only [msQueueFreshNodeStep, htp, hnd, hnx, ↓reduceIte, msPrimary,
           linkedCount_set_some hnd hnx] at hlc
         omega
-      · simp only [msQueueStep, htp, hnd, hnx, ↓reduceIte]
+      · simp only [msQueueFreshNodeStep, htp, hnd, hnx, ↓reduceIte]
   | enqReadNext _ _ _ | deqReadNext _ _ | deqReadVal _ _ | deqCASHead _ _ _ =>
-    simp only [msQueueStep, htp]
+    simp only [msQueueFreshNodeStep, htp]
     split <;> (try split) <;> (try split) <;> rfl
-  | _ => simp only [msQueueStep, htp]
+  | _ => simp only [msQueueFreshNodeStep, htp]
 
 /-- If `(t, m)` is an adjacent pair in `fullChain` with `s.tail = t`, then `s.tail` has a non-`none`
 next pointer (`some m`) and `m` is the last node with `next = none`. -/
-private theorem MSQueueStructWitness.tail_adj_info {P V : Type u} {s : MSQueueState P V}
+private theorem MSQueueStructWitness.tail_adj_info {P V : Type u} {s : MSQueueFreshNodeState P V}
     {fc : List ℕ} {hi ti : ℕ} (w : MSQueueStructWitness s fc hi ti) {t m : ℕ}
     (hpair : ∃ k ≤ ti, fc[k]? = some t ∧ fc[k + 1]? = some m) (hst : s.tail = t) :
     (∃ nd, s.heap[m]? = some nd ∧ nd.next = none) ∧
@@ -191,51 +194,53 @@ private theorem MSQueueStructWitness.tail_adj_info {P V : Type u} {s : MSQueueSt
   exact ⟨⟨nd, hfc_m ▸ hnd, hnx⟩, ⟨nd', hfct ▸ hnd', hm' ▸ hnx'⟩⟩
 
 private theorem msQueueStep_tail_change_last_none {P V : Type u} [DecidableEq P]
-    {s : MSQueueState P V} {p : P} (hs : (msQueueSystem P V).Reachable s)
-    (hne : (msQueueStep s p).1.tail ≠ s.tail) :
-    ∃ nd, (msQueueStep s p).1.heap[(msQueueStep s p).1.tail]? = some nd ∧ nd.next = none := by
-  obtain ⟨_, _, _, w⟩ := msQueueStructInv_of_reachable hs
+    {s : MSQueueFreshNodeState P V} {p : P} (hs : (msQueueFreshNodeSystem P V).Reachable s)
+    (hne : (msQueueFreshNodeStep s p).1.tail ≠ s.tail) :
+    ∃ nd, (msQueueFreshNodeStep s p).1.heap[(msQueueFreshNodeStep s p).1.tail]? = some nd ∧
+      nd.next = none := by
+  obtain ⟨_, _, _, w⟩ := msQueueFreshNodeStructInv_of_reachable hs
   cases htp : s.threads p with
   | enqHelpTail _ _ t m | enqSwingTail t m | deqHelpTail t m =>
     by_cases hst : s.tail = t
-    · simp only [msQueueStep, htp, hst, ↓reduceIte]
+    · simp only [msQueueFreshNodeStep, htp, hst, ↓reduceIte]
       exact (w.tail_adj_info (w.ptrs_of_eq htp) hst).1
-    · simp only [msQueueStep, htp, hst, ↓reduceIte, ne_eq, not_true_eq_false] at hne
+    · simp only [msQueueFreshNodeStep, htp, hst, ↓reduceIte, ne_eq, not_true_eq_false] at hne
   | _ =>
-    simp only [msQueueStep, htp] at hne
+    simp only [msQueueFreshNodeStep, htp] at hne
     (try split at hne) <;> (try split at hne) <;> (try split at hne) <;>
       simp only [ne_eq, not_true_eq_false] at hne
 
 private theorem msQueueStep_tail_eq_of_last_none {P V : Type u} [DecidableEq P]
-    {s : MSQueueState P V} {p : P} (hs : (msQueueSystem P V).Reachable s) {nd : QueueNode V}
+    {s : MSQueueFreshNodeState P V} {p : P} (hs : (msQueueFreshNodeSystem P V).Reachable s)
+    {nd : QueueNode V}
     (hnd : s.heap[s.tail]? = some nd) (hnx : nd.next = none) :
-    (msQueueStep s p).1.tail = s.tail := by
-  obtain ⟨_, _, _, w⟩ := msQueueStructInv_of_reachable hs
+    (msQueueFreshNodeStep s p).1.tail = s.tail := by
+  obtain ⟨_, _, _, w⟩ := msQueueFreshNodeStructInv_of_reachable hs
   cases htp : s.threads p with
   | enqHelpTail _ _ t m | enqSwingTail t m | deqHelpTail t m =>
     by_cases hst : s.tail = t
     · obtain ⟨nd', hnd', hnx'⟩ := (w.tail_adj_info (w.ptrs_of_eq htp) hst).2
       rw [← Option.some.inj (hnd.symm.trans hnd'), hnx] at hnx'
       nomatch hnx'
-    · simp only [msQueueStep, htp, hst, ↓reduceIte]
+    · simp only [msQueueFreshNodeStep, htp, hst, ↓reduceIte]
   | enqReadNext _ _ _ | enqCASNext _ _ _ | deqReadNext _ _ | deqReadVal _ _ | deqCASHead _ _ _ =>
-    simp only [msQueueStep, htp]
+    simp only [msQueueFreshNodeStep, htp]
     split <;> (try split) <;> (try split) <;> rfl
-  | _ => simp only [msQueueStep, htp]
+  | _ => simp only [msQueueFreshNodeStep, htp]
 
 private theorem msQueue_shared_eventually_frozen {P V : Type u} [DecidableEq P] [Finite P]
-    (exec : (msQueueSystem P V).InfiniteExec) (N₁ : ℕ)
+    (exec : (msQueueFreshNodeSystem P V).InfiniteExec) (N₁ : ℕ)
     (honly : ∀ n ≥ N₁, (exec.labels n).isExec = true ∧ (exec.labels n).isCompleted = false) :
     ∃ N₃ ≥ N₁, ∀ n ≥ N₃, msShared (exec.states (n + 1)) = msShared (exec.states n) := by
   obtain ⟨N₂, hN₂, hprim⟩ := ProgressSystem.eventually_frozen_of_committed exec honly msPrimary
     (fun s p => (s.threads p).IsCommitted)
     (fun _ _ _ hne => msQueueStep_committed_of_primary_ne hne)
     (fun {s p q} _ _ _ hqp hcomm => by
-      change ((msQueueStep s p).1.threads q).IsCommitted
-      rwa [msQueueStep_threads_of_ne s hqp])
+      change ((msQueueFreshNodeStep s p).1.threads q).IsCommitted
+      rwa [msQueueFreshNodeStep_threads_of_ne s hqp])
     (fun _ _ hfalse hcomm => msQueueStep_committed_preserves hfalse hcomm)
   have hstep_at (n : ℕ) (hn : n ≥ N₂) :
-      ∃ p, (msQueueStep (exec.states n) p).1 = exec.states (n + 1) := by
+      ∃ p, (msQueueFreshNodeStep (exec.states n) p).1 = exec.states (n + 1) := by
     have htr := exec.valid n
     cases hlbl : exec.labels n with
     | invoke _ => have := (honly n (hN₂.trans hn)).1; simp [hlbl] at this
@@ -262,27 +267,27 @@ private theorem msQueue_shared_eventually_frozen {P V : Type u} [DecidableEq P] 
       (congrArg MSPrimaryProj.linked (hprim n (by omega)))⟩
 
 private theorem msQueueStep_shared_eq_tailNext {P V : Type u} [DecidableEq P]
-    {s : MSQueueState P V} {p : P} (hs : (msQueueSystem P V).Reachable s)
-    (hsh : msShared (msQueueStep s p).1 = msShared s) :
-    (msQueueStep s p).1.head = s.head ∧ (msQueueStep s p).1.tail = s.tail ∧
-      (msQueueStep s p).1.heap[(msQueueStep s p).1.tail]? = s.heap[s.tail]? := by
-  obtain ⟨_, _, _, w⟩ := msQueueStructInv_of_reachable hs
-  have hprim : msPrimary (msQueueStep s p).1 = msPrimary s :=
+    {s : MSQueueFreshNodeState P V} {p : P} (hs : (msQueueFreshNodeSystem P V).Reachable s)
+    (hsh : msShared (msQueueFreshNodeStep s p).1 = msShared s) :
+    (msQueueFreshNodeStep s p).1.head = s.head ∧ (msQueueFreshNodeStep s p).1.tail = s.tail ∧
+      (msQueueFreshNodeStep s p).1.heap[(msQueueFreshNodeStep s p).1.tail]? = s.heap[s.tail]? := by
+  obtain ⟨_, _, _, w⟩ := msQueueFreshNodeStructInv_of_reachable hs
+  have hprim : msPrimary (msQueueFreshNodeStep s p).1 = msPrimary s :=
     MSPrimaryProj.ext (congrArg MSSharedProj.head hsh) (congrArg MSSharedProj.linked hsh)
-  have htl : (msQueueStep s p).1.tail = s.tail := congrArg MSSharedProj.tail hsh
+  have htl : (msQueueFreshNodeStep s p).1.tail = s.tail := congrArg MSSharedProj.tail hsh
   exact ⟨congrArg MSSharedProj.head hsh, htl, by
     rw [htl]
     exact msQueueStep_getElem?_of_primary_eq hprim
       (w.chain.mem_lt s.tail (List.mem_of_getElem? w.tail_eq))⟩
 
 private theorem msQueueStep_rank_lt_deqReadNext {P V : Type u} [DecidableEq P]
-    {s : MSQueueState P V} {fc : List ℕ} {hi ti : ℕ}
+    {s : MSQueueFreshNodeState P V} {fc : List ℕ} {hi ti : ℕ}
     (w : MSQueueStructWitness s fc hi ti) {p : P} {h t : ℕ}
     (htp : s.threads p = .deqReadNext h t) :
     MSPhase.rank s.head s.tail ((s.heap[s.tail]?).bind QueueNode.next)
-        ((msQueueStep s p).1.threads p) <
+        ((msQueueFreshNodeStep s p).1.threads p) <
       MSPhase.rank s.head s.tail ((s.heap[s.tail]?).bind QueueNode.next) (s.threads p) := by
-  simp only [msQueueStep, htp]
+  simp only [msQueueFreshNodeStep, htp]
   split
   · rename_i hsh_eq
     cases hnx : (s.heap[h]?).bind QueueNode.next with
@@ -304,24 +309,25 @@ private theorem msQueueStep_rank_lt_deqReadNext {P V : Type u} [DecidableEq P]
   · simp [MSPhase.rank, Ne.symm ‹s.head ≠ h›]
 
 private theorem msQueueStep_rank_lt {P V : Type u} [DecidableEq P]
-    {s : MSQueueState P V} {p : P} (hs : (msQueueSystem P V).Reachable s)
-    (hact : s.threads p ≠ .idle) (hfalse : (msQueueStep s p).2 = false)
-    (hsh : msShared (msQueueStep s p).1 = msShared s) :
-    MSPhase.rank (msQueueStep s p).1.head (msQueueStep s p).1.tail
-        (((msQueueStep s p).1.heap[(msQueueStep s p).1.tail]?).bind QueueNode.next)
-        ((msQueueStep s p).1.threads p) <
+    {s : MSQueueFreshNodeState P V} {p : P} (hs : (msQueueFreshNodeSystem P V).Reachable s)
+    (hact : s.threads p ≠ .idle) (hfalse : (msQueueFreshNodeStep s p).2 = false)
+    (hsh : msShared (msQueueFreshNodeStep s p).1 = msShared s) :
+    MSPhase.rank (msQueueFreshNodeStep s p).1.head (msQueueFreshNodeStep s p).1.tail
+        (((msQueueFreshNodeStep s p).1.heap[(msQueueFreshNodeStep s p).1.tail]?).bind
+          QueueNode.next)
+        ((msQueueFreshNodeStep s p).1.threads p) <
       MSPhase.rank s.head s.tail ((s.heap[s.tail]?).bind QueueNode.next) (s.threads p) := by
-  obtain ⟨fc, hi, ti, w⟩ := msQueueStructInv_of_reachable hs
+  obtain ⟨fc, hi, ti, w⟩ := msQueueFreshNodeStructInv_of_reachable hs
   obtain ⟨hhd_eq, htl_eq, hget_eq⟩ := msQueueStep_shared_eq_tailNext hs hsh
   rw [hget_eq, hhd_eq, htl_eq]
   cases htp : s.threads p with
   | idle => exact absurd htp hact
-  | returning _ => simp only [msQueueStep, htp, Bool.true_eq_false] at hfalse
+  | returning _ => simp only [msQueueFreshNodeStep, htp, Bool.true_eq_false] at hfalse
   | enqAlloc _ | enqReadTail _ _ | enqSwingTail _ _ | deqReadHead | deqReadTail _ =>
-    simp only [msQueueStep, htp, Function.update_self, MSPhase.rank, and_true]
+    simp only [msQueueFreshNodeStep, htp, Function.update_self, MSPhase.rank, and_true]
     (try split_ifs) <;> omega
   | enqReadNext _ _ t =>
-    simp only [msQueueStep, htp]
+    simp only [msQueueFreshNodeStep, htp]
     by_cases hst : s.tail = t
     · simp only [hst, ↓reduceIte]
       cases (s.heap[t]?).bind QueueNode.next <;>
@@ -330,9 +336,9 @@ private theorem msQueueStep_rank_lt {P V : Type u} [DecidableEq P]
     · simp only [hst, ↓reduceIte, Function.update_self, MSPhase.rank, Ne.symm hst]
       omega
   | enqCASNext _ _ t =>
-    have hlc : linkedCount (msQueueStep s p).1.heap = linkedCount s.heap :=
+    have hlc : linkedCount (msQueueFreshNodeStep s p).1.heap = linkedCount s.heap :=
       congrArg MSSharedProj.linked hsh
-    simp only [msQueueStep, htp] at hlc ⊢
+    simp only [msQueueFreshNodeStep, htp] at hlc ⊢
     cases hnd : s.heap[t]? with
     | none =>
       let ⟨_, _, hfck⟩ := w.ptrs_of_eq htp
@@ -348,40 +354,43 @@ private theorem msQueueStep_rank_lt {P V : Type u} [DecidableEq P]
   | enqHelpTail _ _ t _ | deqHelpTail t _ =>
     by_cases hst : s.tail = t
     · obtain ⟨_, _, hfck, hfck1⟩ := w.ptrs_of_eq htp
-      exact absurd (by simpa [msQueueStep, htp, hst] using htl_eq) (w.ne_of_adj hfck hfck1)
-    · simp only [msQueueStep, htp, Function.update_self, MSPhase.rank, Ne.symm hst, ↓reduceIte]
+      exact absurd (by simpa [msQueueFreshNodeStep, htp, hst] using htl_eq) (w.ne_of_adj hfck hfck1)
+    · simp only [msQueueFreshNodeStep, htp, Function.update_self, MSPhase.rank, Ne.symm hst,
+        ↓reduceIte]
       omega
   | deqReadNext _ _ => exact htp ▸ msQueueStep_rank_lt_deqReadNext w htp
   | deqReadVal _ m =>
     obtain ⟨k, _, hk1, _, hfcm⟩ := w.ptrs_of_eq htp
     obtain ⟨_, _, hnd_v⟩ := w.nonInit_val (k + 1) (Nat.succ_pos k) (by have := w.tail_lt; omega)
     rw [(List.getElem?_eq_some_iff.mp hfcm).2] at hnd_v
-    simp only [msQueueStep, htp, hnd_v, Option.bind_some, Function.update_self, MSPhase.rank]
+    simp only [msQueueFreshNodeStep, htp, hnd_v, Option.bind_some, Function.update_self,
+      MSPhase.rank]
     split_ifs <;> omega
   | deqCASHead h _ _ =>
     by_cases hsh_eq : s.head = h
     · obtain ⟨_, _, _, hfch, hfcm, _⟩ := w.ptrs_of_eq htp
-      exact absurd (by simpa [msQueueStep, htp, hsh_eq] using hhd_eq) (w.ne_of_adj hfch hfcm)
-    · simp only [msQueueStep, htp, hsh_eq, ↓reduceIte, Function.update_self, MSPhase.rank,
+      exact absurd (by simpa [msQueueFreshNodeStep, htp, hsh_eq] using hhd_eq)
+        (w.ne_of_adj hfch hfcm)
+    · simp only [msQueueFreshNodeStep, htp, hsh_eq, ↓reduceIte, Function.update_self, MSPhase.rank,
         Ne.symm hsh_eq]
       omega
 
 end LockFreeProof
 
 /-- Fresh-node (ABA-free) intermediate formalization step toward [MichaelScott1996] (§3.3,
-pp. 271–272): `msQueueSystem P V` is lock-free over finitely many processes (`[Finite P]`), leaving
-explicit node reclamation (`free(head.ptr)` at D19) and per-pointer modification counters
+pp. 271–272): `msQueueFreshNodeSystem P V` is lock-free over finitely many processes (`[Finite P]`),
+leaving explicit node reclamation (`free(head.ptr)` at D19) and per-pointer modification counters
 (`pointer_t = {ptr, count}`) open under #18802 / #7501. -/
-theorem msQueue_isLockFree (P V : Type u) [DecidableEq P] [Finite P] :
-    (msQueueSystem P V).IsLockFree :=
-  ProgressSystem.isLockFree_of_eventually_frozen_shared (sys := msQueueSystem P V)
+theorem msQueueFreshNode_isLockFree (P V : Type u) [DecidableEq P] [Finite P] :
+    (msQueueFreshNodeSystem P V).IsLockFree :=
+  ProgressSystem.isLockFree_of_eventually_frozen_shared (sys := msQueueFreshNodeSystem P V)
     (shared := msShared)
     (rank := fun s p =>
       MSPhase.rank s.head s.tail ((s.heap[s.tail]?).bind QueueNode.next) (s.threads p))
     msQueue_shared_eventually_frozen (fun hs hact hf hsh => msQueueStep_rank_lt hs hact hf hsh)
     fun {s p q} hs _ _ hsh hqp => by
       obtain ⟨hhd, htl, hget⟩ := msQueueStep_shared_eq_tailNext hs hsh
-      dsimp only [msQueueSystem]
-      rw [hget, hhd, htl, msQueueStep_threads_of_ne s hqp]
+      dsimp only [msQueueFreshNodeSystem]
+      rw [hget, hhd, htl, msQueueFreshNodeStep_threads_of_ne s hqp]
 
 end Cslib.Distributed.ConcurrentObjects
