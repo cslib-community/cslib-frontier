@@ -72,6 +72,12 @@ and source-checked `CslibFrontierResults/` registration are tracked in #6861, #1
 * `Cslib.Crypto.LWE.Trapdoor.gpvMPTrapdoorIdeal_samplePre_closeTo_cosetGaussian`: decomposed
   closeness bound into quantization error `(2 * bound + 1) ^ m / N`, truncation tail, and `SampleD`
   smoothing error `1 - ((1 - ε) / (1 + ε)) ^ m`.
+* `Cslib.Crypto.LWE.Trapdoor.gpvCastVector_mpInvertSyndrome_vecMul`,
+  `Cslib.Crypto.LWE.Trapdoor.gpvMPBasisNormSqBound`,
+  `Cslib.Crypto.LWE.Trapdoor.norm_sq_gpvMPFullBasis_vecs_le`,
+  `Cslib.Crypto.LWE.Trapdoor.norm_gramSchmidt_gpvMPFullBasis_le_sqrt_bound`,
+  `Cslib.Crypto.LWE.Trapdoor.gpvMP_smoothingParameter_div_le`: public syndrome-inversion identity
+  and uniform Euclidean / Gram–Schmidt norm and smoothing-width bounds for `gpvMPFullBasis`.
 
 ## References
 
@@ -488,7 +494,9 @@ theorem gpvMPFullBasis_vecs {n mbar w : ℕ}
   fun i => invertSyndrome w Hinv R u
     ((finSumFinEquiv.symm.trans (Equiv.sumCongr (Equiv.refl _) finProdFinEquiv.symm)) i)
 
-private theorem gpvCastVector_mpInvertSyndrome_vecMul {n mbar w : ℕ}
+/-- Deterministic MP12 syndrome inversion satisfies `castVector w t ᵥ* A = u` for every tagged
+public matrix `A = gpvMPToDualRegevMatrix (taggedMatrix w Abar R H)` with `H * Hinv = 1`. -/
+theorem gpvCastVector_mpInvertSyndrome_vecMul {n mbar w : ℕ}
     (Abar : Matrix (Fin n) (Fin mbar) (ZMod (2 ^ w)))
     (R : Matrix (Fin mbar) (Fin n × Fin w) ℤ)
     {H Hinv : Matrix (Fin n) (Fin n) (ZMod (2 ^ w))} (hH : H * Hinv = 1)
@@ -1073,5 +1081,138 @@ theorem gpvMPTrapdoorIdeal_samplePre_closeTo_cosetGaussian (n mbar w η_R bound 
     using [hquant, hfilt, hcos]
 
 end BoundedAndTrapdoor
+
+/-! ### Uniform Euclidean and Gram–Schmidt norm bounds for `gpvMPFullBasis` -/
+
+section MPBasisNorms
+
+/-- Uniform squared Euclidean norm bound for `gpvMPFullBasis` when `|R j p| ≤ η_R`. -/
+@[expose] def gpvMPBasisNormSqBound (n mbar w η_R : ℕ) : ℝ :=
+  max (9 * (mbar : ℝ) * (η_R : ℝ) ^ 2 + 5)
+    ((mbar : ℝ) * (1 + (n : ℝ) * (w : ℝ) * (η_R : ℝ)) ^ 2 + (n : ℝ) * (w : ℝ))
+
+private theorem sum_natAbs_gadgetBasis_col_le_three (n w : ℕ) (q : Fin n × Fin w) :
+    ∑ p : Fin n × Fin w, (gadgetBasis w p q).natAbs ≤ 3 := by
+  have h1 : (∑ p : Fin n × Fin w, if p.1 = q.1 ∧ p.2.val = q.2.val + 1 then 1 else 0) ≤ 1 := by
+    by_cases hw : q.2.val + 1 < w
+    · exact (Finset.sum_eq_single (q.1, ⟨q.2.val + 1, hw⟩) (fun p _ hp =>
+        ite_eq_right fun ⟨h1, h2⟩ =>
+        hp (Prod.ext h1 (Fin.ext h2))) fun h => (h (Finset.mem_univ _)).elim).trans_le (by simp)
+    · exact (Finset.sum_eq_zero fun p _ => ite_eq_right fun ⟨_, h2⟩ =>
+        hw (h2 ▸ p.2.isLt)).trans_le zero_le_one
+  have hsum := (Finset.sum_le_sum (s := Finset.univ) (f := fun p : Fin n × Fin w =>
+      (gadgetBasis w p q).natAbs) (g := fun p => (if p = q then 2 else 0) +
+        (if p.1 = q.1 ∧ p.2.val = q.2.val + 1 then 1 else 0)) fun p _ => by
+    by_cases hp1 : p.1 = q.1
+    · simp only [gadgetBasis_apply, hp1, ↓reduceIte, scalarBasis]
+      by_cases hp2 : p.2.val = q.2.val
+      · simp [Prod.ext hp1 (Fin.ext hp2)]
+      · have hpq : p ≠ q := fun h => hp2 (congrArg (fun x => x.2.val) h)
+        by_cases hsucc : p.2.val = q.2.val + 1
+        · simp [hsucc, hpq]
+        · simp [hp2, hsucc, hpq]
+    · simp only [gadgetBasis_apply, hp1, ↓reduceIte, Int.natAbs_zero, false_and, add_zero,
+        show p ≠ q from fun h => hp1 (congrArg Prod.fst h), le_refl]).trans_eq
+      Finset.sum_add_distrib
+  simp only [Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte] at hsum
+  omega
+
+private theorem leftCol_top_sq_le {n mbar w η_R : ℕ}
+    (R : Matrix (Fin mbar) (Fin n × Fin w) ℤ) (hR : ∀ j p, (R j p).natAbs ≤ η_R)
+    (j : Fin mbar) (q : Fin n × Fin w) :
+    (((extendedGadgetBasis w R (Sum.inl j) q : ℤ) : ℝ) ^ 2) ≤ 9 * (η_R : ℝ) ^ 2 := by
+  rw [extendedGadgetBasis_eq_fromRows, Matrix.fromRows_apply_inl, Matrix.mul_apply,
+    ← sq_abs, ← Int.cast_abs, Int.abs_eq_natAbs, Int.cast_natCast]
+  have hnat : (∑ p : Fin n × Fin w, R j p * gadgetBasis w p q).natAbs ≤ 3 * η_R :=
+    (Int.natAbs_sum_le Finset.univ _).trans <| (Finset.sum_le_sum fun p _ =>
+      (Int.natAbs_mul _ _).symm ▸ Nat.mul_le_mul_right _ (hR j p)).trans <|
+      (Finset.mul_sum Finset.univ _ η_R).symm.le.trans ((Nat.mul_le_mul_left η_R
+        (sum_natAbs_gadgetBasis_col_le_three n w q)).trans_eq (Nat.mul_comm _ _))
+  refine (pow_le_pow_left₀ (Nat.cast_nonneg _) ((Nat.cast_le (α := ℝ)).mpr hnat) 2).trans_eq ?_
+  push_cast
+  ring
+
+private theorem rightCol_top_sq_le {n mbar w η_R : ℕ}
+    (R : Matrix (Fin mbar) (Fin n × Fin w) ℤ)
+    (W : Matrix (Fin n × Fin w) (Fin mbar) ℤ) (hR : ∀ j p, (R j p).natAbs ≤ η_R)
+    (hW : ∀ p k, (W p k).natAbs ≤ 1) (j j₀ : Fin mbar) :
+    ((((1 + R * W : Matrix (Fin mbar) (Fin mbar) ℤ) j j₀ : ℤ) : ℝ) ^ 2) ≤
+      (1 + (n : ℝ) * (w : ℝ) * (η_R : ℝ)) ^ 2 := by
+  have h1 : ((1 : Matrix (Fin mbar) (Fin mbar) ℤ) j j₀).natAbs ≤ 1 := by
+    by_cases hjj : j = j₀
+    · simp [Matrix.one_apply, hjj]
+    · simp [hjj]
+  have hmul : ((R * W) j j₀).natAbs ≤ n * w * η_R := by
+    rw [Matrix.mul_apply]
+    exact (Int.natAbs_sum_le Finset.univ _).trans <| (Finset.sum_le_sum fun p _ =>
+      (Int.natAbs_mul _ _).symm ▸ Nat.mul_le_mul (hR j p) (hW p j₀)).trans_eq (by simp [mul_comm])
+  rw [← sq_abs, ← Int.cast_abs, Int.abs_eq_natAbs]
+  exact pow_le_pow_left₀ (Nat.cast_nonneg _)
+    (by exact_mod_cast (Int.natAbs_add_le _ _).trans (Nat.add_le_add h1 hmul)) 2
+
+private theorem norm_sq_gpvIntToEuclid {m : ℕ} (v : Fin m → ℤ) :
+    ‖gpvIntToEuclid v‖ ^ 2 = ∑ i : Fin m, (v i : ℝ) ^ 2 := by
+  rw [EuclideanSpace.norm_sq_eq]
+  exact Finset.sum_congr rfl fun i _ => by simp [gpvIntToEuclid, Real.norm_eq_abs, sq_abs]
+
+/-- Uniform squared Euclidean norm bound for every vector in `gpvMPFullBasis`. -/
+theorem norm_sq_gpvMPFullBasis_vecs_le {n mbar w η_R : ℕ}
+    (Abar : Matrix (Fin n) (Fin mbar) (ZMod (2 ^ w)))
+    (R : Matrix (Fin mbar) (Fin n × Fin w) ℤ) (hR : ∀ j p, (R j p).natAbs ≤ η_R)
+    {H Hinv : Matrix (Fin n) (Fin n) (ZMod (2 ^ w))} (hH : H * Hinv = 1)
+    (k : Fin (mbar + n * w)) :
+    ‖(gpvMPFullBasis Abar R hH).vecs k‖ ^ 2 ≤ gpvMPBasisNormSqBound n mbar w η_R := by
+  let W := gadgetDecompMatrix w (-(Hinv * Abar))
+  let M := (extendedGadgetBasis w R).fromCols ((1 + R * W).fromRows W)
+  let eRow : Fin (mbar + n * w) ≃ Fin mbar ⊕ (Fin n × Fin w) :=
+    finSumFinEquiv.symm.trans ((Equiv.refl (Fin mbar)).sumCongr finProdFinEquiv.symm)
+  let eCol : Fin (mbar + n * w) ≃ (Fin n × Fin w) ⊕ Fin mbar := (finCongr (Nat.add_comm _ _)).trans
+    (finSumFinEquiv.symm.trans (finProdFinEquiv.symm.sumCongr (Equiv.refl (Fin mbar))))
+  rw [gpvMPFullBasis_vecs, norm_sq_gpvIntToEuclid]
+  change ∑ i, ((M (eRow i) (eCol k) : ℤ) : ℝ) ^ 2 ≤ _
+  rw [Fintype.sum_equiv eRow _ (fun r => ((M r (eCol k) : ℤ) : ℝ) ^ 2) (fun _ => rfl),
+    Fintype.sum_sum_type]
+  rcases eCol k with q | j₀
+  · refine le_max_of_le_left (add_le_add ((Finset.sum_le_sum fun j _ =>
+        leftCol_top_sq_le R hR j q).trans_eq (by simp [mul_comm, mul_left_comm])) ?_)
+    simpa only [M, Matrix.fromCols_apply_inl, extendedGadgetBasis_eq_fromRows,
+      Matrix.fromRows_apply_inr] using
+      (by exact_mod_cast sum_sq_gadgetBasis_col_le_five (ι := Fin n) w q :
+        ∑ p : Fin n × Fin w, ((gadgetBasis w p q : ℤ) : ℝ) ^ 2 ≤ 5)
+  · refine le_max_of_le_right (add_le_add ((Finset.sum_le_sum fun j _ =>
+        rightCol_top_sq_le R W hR (natAbs_gadgetDecompMatrix_le_one w _) j j₀).trans_eq
+        (by simp)) ((Finset.sum_le_sum (g := fun _ => (1 : ℝ)) fun p _ => ?_).trans_eq
+        (by simp [Fintype.card_prod, Fintype.card_fin])))
+    rw [← sq_abs, ← Int.cast_abs, Int.abs_eq_natAbs]
+    exact (pow_le_pow_left₀ (Nat.cast_nonneg _)
+      (by exact_mod_cast natAbs_gadgetDecompMatrix_le_one w _ p j₀) 2).trans_eq (one_pow 2)
+
+/-- Uniform Gram–Schmidt norm bound for `gpvMPFullBasis` via `gpvMPBasisNormSqBound`. -/
+theorem norm_gramSchmidt_gpvMPFullBasis_le_sqrt_bound {n mbar w η_R : ℕ}
+    (Abar : Matrix (Fin n) (Fin mbar) (ZMod (2 ^ w)))
+    (R : Matrix (Fin mbar) (Fin n × Fin w) ℤ) (hR : ∀ j p, (R j p).natAbs ≤ η_R)
+    {H Hinv : Matrix (Fin n) (Fin n) (ZMod (2 ^ w))} (hH : H * Hinv = 1)
+    (k : Fin (mbar + n * w)) :
+    ‖gramSchmidt ℝ (gpvMPFullBasis Abar R hH).vecs k‖ ≤
+      Real.sqrt (gpvMPBasisNormSqBound n mbar w η_R) :=
+  (InnerProductSpace.norm_gramSchmidt_le ℝ (gpvMPFullBasis Abar R hH).vecs k).trans
+    (Real.le_sqrt_of_sq_le (norm_sq_gpvMPFullBasis_vecs_le Abar R hR hH k))
+
+/-- Parameter-only discharge of the Gram–Schmidt `hη` hypothesis for `gpvMPFullBasis`. -/
+theorem gpvMP_smoothingParameter_div_le {n mbar w η_R : ℕ}
+    (Abar : Matrix (Fin n) (Fin mbar) (ZMod (2 ^ w)))
+    (R : Matrix (Fin mbar) (Fin n × Fin w) ℤ) (hR : ∀ j p, (R j p).natAbs ≤ η_R)
+    {H Hinv : Matrix (Fin n) (Fin n) (ZMod (2 ^ w))} (hH : H * Hinv = 1)
+    {s ε : ℝ} (hsη : Real.sqrt (gpvMPBasisNormSqBound n mbar w η_R) *
+      ZLattice.smoothingParameter ZLattice.intLatticeReal ε ≤ s) (k : Fin (mbar + n * w)) :
+    ZLattice.smoothingParameter ZLattice.intLatticeReal ε ≤
+      s / ‖gramSchmidt ℝ (gpvMPFullBasis Abar R hH).vecs k‖ := by
+  rw [le_div_iff₀ (norm_pos_iff.mpr
+    (gramSchmidt_ne_zero k (gpvMPFullBasis Abar R hH).linearIndependent)), mul_comm]
+  exact (mul_le_mul_of_nonneg_right
+    (norm_gramSchmidt_gpvMPFullBasis_le_sqrt_bound Abar R hR hH k)
+    (ZLattice.smoothingParameter_nonneg _ _)).trans hsη
+
+end MPBasisNorms
 
 end Cslib.Crypto.LWE.Trapdoor

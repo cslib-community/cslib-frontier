@@ -382,7 +382,10 @@ private theorem sampleD_denom_mem_Icc (B : Fin n → E) (hB : LinearIndependent 
       _ = (∏ i : Fin n, s / ‖gramSchmidt ℝ B i‖) * (1 + ε) ^ n := by
           rw [Finset.prod_mul_distrib, Finset.prod_const, Finset.card_univ, Fintype.card_fin]
 
-private theorem gaussianMass_proj_mem_Icc (B : Fin n → E) (hB : LinearIndependent ℝ B)
+/-- Two-sided Gaussian-mass sandwich on `Submodule.span ℤ (Set.range B)` at the Gram–Schmidt
+projection `gramSchmidtProj B c`, valid whenever every coordinate width `s / ‖bᵢ*‖` exceeds
+`η_ε(ℤ)`. -/
+theorem gaussianMass_proj_mem_Icc (B : Fin n → E) (hB : LinearIndependent ℝ B)
     [DiscreteTopology (Submodule.span ℤ (Set.range B))]
     (s : ℝ) (hs : 0 < s) (ε : ℝ) (hε0 : 0 < ε) (hε1 : ε < 1)
     (hη : ∀ i : Fin n, ZLattice.smoothingParameter ZLattice.intLatticeReal ε ≤
