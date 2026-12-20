@@ -15,7 +15,6 @@ import CslibFrontier.Foundations.Data.Nat.CeilDiv
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatLog
-import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.IntervalCases
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity

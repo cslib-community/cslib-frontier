@@ -15,7 +15,6 @@ import CslibFrontier.Algorithms.Lean.Query.ThreeSum.LinearDecisionTree.Staircase
 import CslibFrontier.Foundations.Data.Fin.CardFilter
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatLog
-import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
