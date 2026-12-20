@@ -18,7 +18,7 @@ gives the two records per consumer expected by the linker.
 
 ## Main definitions
 
-* `linkOrder` splits a link index into a consumer and a pair number.
+* `PairSweep.rawCoordinates` at arity two splits a link index into a consumer and a pair number.
 * `endpointOrder` flattens the pair number and side into a port number.
 * `packedDiagram` wires the matched ports in that order.
 
@@ -36,21 +36,9 @@ open PairSweep
 open Turing.MultiTapeTM Turing.MultiTapeTM.Universal
 open scoped Nat
 
-/-- Split the link index into the consumer and its first or second pair. -/
-def linkOrder (count : ℕ) : Fin (2 * count) ≃ Fin count × Fin 2 :=
-  (finCongr (Nat.mul_comm 2 count)).trans finProdFinEquiv.symm
-
-private theorem linkOrder_val (count : ℕ) (i : Fin (2 * count)) :
-    2 * (linkOrder count i).1.val + (linkOrder count i).2.val = i.val := by
-  have he : finProdFinEquiv (linkOrder count i) = (finCongr (Nat.mul_comm 2 count)) i :=
-    Equiv.apply_symm_apply finProdFinEquiv _
-  have hv := congrArg Fin.val he
-  simp only [finProdFinEquiv_apply_val, Fin.val_cast, finCongr_apply] at hv
-  omega
-
 /-- Index the four sweep ports by link and side. -/
 def endpointOrder (count : ℕ) : Fin (2 * count) × Fin 2 ≃ Fin count × Fin 4 :=
-  ((Equiv.prodCongr (linkOrder count) (Equiv.refl (Fin 2))).trans
+  ((Equiv.prodCongr (rawCoordinates 2 count) (Equiv.refl (Fin 2))).trans
     (Equiv.prodAssoc (Fin count) (Fin 2) (Fin 2))).trans
     (Equiv.prodCongr (Equiv.refl (Fin count)) finProdFinEquiv)
 
@@ -58,11 +46,12 @@ def endpointOrder (count : ℕ) : Fin (2 * count) × Fin 2 ≃ Fin count × Fin 
 theorem endpointOrder_address (count : ℕ) (u : Fin (2 * count) × Fin 2) :
     8 * (endpointOrder count u).1.val + 2 * (endpointOrder count u).2.val =
       4 * u.1.val + 2 * u.2.val := by
-  have hi := linkOrder_val count u.1
-  change 8 * (linkOrder count u.1).1.val +
-      2 * (finProdFinEquiv ((linkOrder count u.1).2, u.2)).val = _
+  have hi := rawCoordinates_val 2 count u.1
+  change 8 * (rawCoordinates 2 count u.1).1.val +
+      2 * (finProdFinEquiv ((rawCoordinates 2 count u.1).2, u.2)).val = _
   rw [finProdFinEquiv_apply_val]
-  change 8 * (linkOrder count u.1).1.val + 2 * (u.2.val + 2 * (linkOrder count u.1).2.val) = _
+  change 8 * (rawCoordinates 2 count u.1).1.val +
+      2 * (u.2.val + 2 * (rawCoordinates 2 count u.1).2.val) = _
   omega
 
 /-- The linker diagram of the matched packed ports with the supplied literal bits. -/
@@ -82,7 +71,7 @@ theorem packedDiagram_endpoint (L : PairSweep.Layout) (m : ℕ → ℕ) (h : Con
     (literal : Slot ((L.wireCount + L.count) ⌈/⌉ (n / 24)) n → Bool)
     (i : Fin L.count) (pair side : Fin 2) :
     (packedDiagram L m h program n hn hhead literal).endpoint
-        ((linkOrder L.count).symm (i, pair), side) =
+        ((rawCoordinates 2 L.count).symm (i, pair), side) =
       matchedPackedPorts L m h program n hn hhead (i, finProdFinEquiv (pair, side)) := by
   simp [packedDiagram, endpointOrder]
 
