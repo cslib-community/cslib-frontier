@@ -6039,7 +6039,6 @@ public import CslibFrontier.Foundations.BooleanAnalysis.OddForm
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.Password
 public import CslibFrontier.Computability.Complexity.Classes.P
 public import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization.Generator
-public import CslibFrontier.Computability.PolyTime.FieldOps.BivariateCoeffs
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamBatch
 public import CslibFrontier.Algorithms.Lean.KMP.Automaton
 public import CslibFrontier.Probability.OptimalStopping.Basic
