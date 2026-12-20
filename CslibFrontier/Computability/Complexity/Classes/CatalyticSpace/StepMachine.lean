@@ -420,10 +420,6 @@ structure CatalyticStepCfg (σ : Type*) (w : List Bool) : Type _ where
         catTape := if flip then flipCell c.catTape c.catPos else c.catTape
         catPos := c.catPos + cdir.toInt }
 
-/-- `M.macroStep w c` is definitionally `c.stepWith w M.step`. -/
-theorem CatalyticStepMachine.macroStep_eq_stepWith {σ : Type*} (M : CatalyticStepMachine σ)
-    (w : List Bool) (c : CatalyticStepCfg σ w) : M.macroStep w c = c.stepWith w M.step := rfl
-
 /-! ### Compositional `MultiTapeTM` compiler for `CatalyticStepMachine` -/
 
 /-- `inputSymAt` agrees with `Turing.inputSymbolAt` (and hence `Turing.inputAt`). -/

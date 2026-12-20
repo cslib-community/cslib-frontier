@@ -48,14 +48,14 @@ open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeMachine
 /-! ### Matrix-power reachability and shortest-path pumping -/
 
 /-- Zero-step reachability in a natural-valued adjacency matrix `C`. -/
-theorem matPow_pos_zero {K : ℕ} (C : Matrix (Fin K) (Fin K) ℕ) (u v : Fin K) :
+private theorem matPow_pos_zero {K : ℕ} (C : Matrix (Fin K) (Fin K) ℕ) (u v : Fin K) :
     0 < (C ^ 0) u v ↔ u = v := by
   by_cases h : u = v
   · subst h; simp
   · simp [h]
 
 /-- One-step decomposition of positive entries in `C ^ (r + 1)`. -/
-theorem matPow_pos_succ {K : ℕ} (C : Matrix (Fin K) (Fin K) ℕ) (r : ℕ) (u v : Fin K) :
+private theorem matPow_pos_succ {K : ℕ} (C : Matrix (Fin K) (Fin K) ℕ) (r : ℕ) (u v : Fin K) :
     0 < (C ^ (r + 1)) u v ↔ ∃ w : Fin K, 0 < (C ^ r) u w ∧ 0 < C w v := by
   rw [pow_succ, Matrix.mul_apply, Finset.sum_pos_iff_of_nonneg (fun _ _ => Nat.zero_le _)]
   simp only [Finset.mem_univ, true_and]
@@ -448,21 +448,5 @@ theorem rowSum_eq_two_of_valid_reach {k : ℕ} {State : Type} [Fintype State]
   subst hsEq; subst hσ
   obtain ⟨r, _, hpos⟩ := (mem_reachFinset_iff _ iStart t u).mp hu
   exact rowSum_eq_two_of_valid M eS hval hsmall htStart heqStart hcntStart r u hpos
-
-/-- Extending a prefix sum over `v : Fin K` with `v.val < j` by the `j`-th term. -/
-theorem sum_fin_ite_lt_succ {K : ℕ} (f : Fin K → ℕ) {j : ℕ} (hj : j < K) :
-    (∑ v : Fin K, if v.val < j then f v else 0) + f ⟨j, hj⟩ =
-      ∑ v : Fin K, if v.val < j + 1 then f v else 0 := by
-  have hsplit (v : Fin K) : (if v.val < j + 1 then f v else 0) =
-      (if v.val < j then f v else 0) + (if v = ⟨j, hj⟩ then f v else 0) := by
-    by_cases h1 : v.val < j
-    · have hne : v ≠ ⟨j, hj⟩ := fun h => by subst h; simp at h1
-      simp [h1, show v.val < j + 1 by omega, hne]
-    · by_cases h2 : v = ⟨j, hj⟩
-      · subst h2; simp
-      · have h3 : ¬ v.val < j + 1 := fun h => h2 (Fin.ext (by dsimp only; omega))
-        simp [h1, h2, h3]
-  simp_rw [hsplit, Finset.sum_add_distrib]
-  simp only [Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
 
 end Cslib.Complexity.CatalyticStep

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.CNL
 import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.ImmermanSzelepcsenyiCore
+import CslibFrontier.Foundations.Data.Fin.Prefix
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -27,11 +28,11 @@ space-constructibility assumption on `s` or `c`),
 Building on the nondeterministic extended KMPS harness and path/row-sum/escape subroutines in
 `ImmermanSzelepcsenyiCore.lean`, this file proves:
 
-1. **Inductive counting loops (`is_inner_sound`, `is_inner_complete`, `is_vLoop`)**:
+1. **Inductive counting loops (`is_inner_loop`, `is_vLoop`)**:
    Given `rCur = |reachFinset C iStart t|`, universally soundly and existentially completely
    computes `rNext = |reachFinset C iStart (t + 1)|` in `O(1)` scalar registers (`O(s)` clean
    space, `O(c)` catalytic space).
-2. **Final verification (`is_final_sound`, `is_final_complete`) & full solver (`is_solve_mode36`)**:
+2. **Final verification (`is_final_loop`) & full solver (`is_solve_mode36`)**:
    Given `rCur = |reachFinset C iStart K|`, verifies for every reachable vertex `u` that
    `∑ v, C u v = 2` (no escape from the `s'`-window) and `ptmTreeAcceptVec u = 0` (`a ∉ Aᶜ`).
 3. **Outer `s'`-enumeration driver (`is_genSLoop`) & compilation (`coCNSPACE_subset_CNSPACE`)**:
@@ -120,7 +121,7 @@ private theorem seen_succ_le_filter {K : ℕ} (R : Finset (Fin K)) {u seen : ℕ
     (hu : u < K) (huR : (⟨u, hu⟩ : Fin K) ∈ R)
     (hle : seen ≤ (R.filter fun x : Fin K => x.val < u).card) :
     seen + 1 ≤ (R.filter fun x : Fin K => x.val < u + 1).card := by
-  rw [card_filter_lt_succ R hu]
+  rw [Fin.card_filter_val_lt_succ hu R]
   simp only [huR, ↓reduceIte]
   omega
 
@@ -128,7 +129,7 @@ private theorem seen_eq_filter_of_succ {K : ℕ} (R : Finset (Fin K)) {u seen : 
     (hu : u < K) (huR : (⟨u, hu⟩ : Fin K) ∈ R)
     (heq : seen + 1 = (R.filter fun x : Fin K => x.val < u + 1).card) :
     seen = (R.filter fun x : Fin K => x.val < u).card := by
-  rw [card_filter_lt_succ R hu] at heq
+  rw [Fin.card_filter_val_lt_succ hu R] at heq
   simp only [huR, ↓reduceIte] at heq
   omega
 
@@ -247,7 +248,7 @@ private theorem is_uLoop_branch_complete {k : ℕ} {State : Type} [Fintype State
   have hKB : p.kThr ≤ B := by have := ctx.hp.two_kThr_le_B; omega
   have h64 := ctx.hp.sixtyfour_le_B
   let uFin : Fin p.kThr := ⟨u, huLt⟩
-  have hcard := card_filter_lt_succ R huLt
+  have hcard := Fin.card_filter_val_lt_succ huLt R
   by_cases huR : uFin ∈ R
   · let st28 := { st with head := { st.head with mode := 28 } }
     let exT : ISExtra := { ex with wCur := iStart.val, wStep := 0 }
@@ -395,149 +396,140 @@ private theorem is_inner_exit25 {k : ℕ} {State : Type} [Fintype State]
   exact ⟨is_step_det ctx hsol hstep inv.hal.hB inv.hal.hEx inv.hal.hcp rfl rfl (.done hPost),
     _, hPost, .single false (is_step_eq false hsol (hstep false))⟩
 
-/-- Universal soundness and termination of the `mode 26` inner `u`-loop from position `u` with
-`u + rem = K`: given `rCur = |R_t|`, every branch either aborts (`tBit = true, ans = false`) or
-returns to `mode 25` via `ISPost25`. -/
-private theorem is_inner_sound {k : ℕ} {State : Type} [Fintype State]
+/-- Bundled `mode 26` loop-state equalities for the Phase-1 inner `u`-loop. -/
+private structure ISInnerInv {k : ℕ} {State : Type} [Fintype State]
+    {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
+    {w cat : List Bool} {s' c B L cTot : ℕ} {p : KMPSParams} {actOff : ℕ}
+    (ctx : ISCtx M eS w cat s' c B L cTot p actOff) (st36 : KMPSState) (iStart v : Fin p.kThr)
+    (t rN u : ℕ) (st : KMPSState) (ex : ISExtra) : Prop where
+  inv : ISStateInv ctx st36 iStart 26 st ex
+  hph : ex.phase = 1
+  ht : ex.t = t
+  hrCur : ex.rCur = (reachFinset (ptmTreeSub M eS w s' c (catSlice cat actOff c) p.kThr)
+    iStart t).card
+  hrNext : ex.rNext = rN
+  hv : ex.v = v.val
+  hu : ex.u = u
+
+/-- Combined universal soundness and existential completeness of the `mode 26` inner `u`-loop from
+position `u` with `u + rem = K`. -/
+private theorem is_inner_loop {k : ℕ} {State : Type} [Fintype State]
     {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
     {w cat : List Bool} {s' c B L : ℕ} {p : KMPSParams} {actOff : ℕ}
     (ctx : ISCtx M eS w cat s' c B L (kmpsGenCatFactor k (Fintype.card State) * (c + 1)) p actOff)
     (st36 : KMPSState) (iStart v : Fin p.kThr) (t : ℕ) (ht : t < p.kThr)
     (rN : ℕ) (hrN : rN ≤ v.val) (rem u : ℕ) (hu : u + rem = p.kThr)
     (st : KMPSState) (ex : ISExtra) (hin : st.head.inPos < w.length + 2)
-    (inv : ISStateInv ctx st36 iStart 26 st ex) (hph : ex.phase = 1) (htEx : ex.t = t)
-    (hrCur : ex.rCur = (reachFinset (ptmTreeSub M eS w s' c (catSlice cat actOff c) p.kThr)
-      iStart t).card) (hrNext : ex.rNext = rN) (hv : ex.v = v.val) (huEx : ex.u = u)
+    (hI : ISInnerInv ctx st36 iStart v t rN u st ex)
     (hseLe : ex.seen ≤ ((reachFinset (ptmTreeSub M eS w s' c (catSlice cat actOff c) p.kThr)
       iStart t).filter fun x : Fin p.kThr => x.val < u).card)
     (hfSound : ex.found = true →
-      ∃ x ∈ reachFinset (ptmTreeSub M eS w s' c (catSlice cat actOff c) p.kThr) iStart t,
-        x.val < u ∧ (x = v ∨ 0 < ptmTreeSub M eS w s' c (catSlice cat actOff c) p.kThr x v))
+      ∃ x : Fin p.kThr, x.val < u ∧
+        x ∈ reachFinset (ptmTreeSub M eS w s' c (catSlice cat actOff c) p.kThr) iStart t ∧
+        (x = v ∨ 0 < ptmTreeSub M eS w s' c (catSlice cat actOff c) p.kThr x v))
     (hfComp : ex.seen = ((reachFinset (ptmTreeSub M eS w s' c (catSlice cat actOff c) p.kThr)
         iStart t).filter fun x : Fin p.kThr => x.val < u).card →
-      (∃ x ∈ reachFinset (ptmTreeSub M eS w s' c (catSlice cat actOff c) p.kThr) iStart t,
-        x.val < u ∧ (x = v ∨ 0 < ptmTreeSub M eS w s' c (catSlice cat actOff c) p.kThr x v)) →
+      (∃ x : Fin p.kThr, x.val < u ∧
+        x ∈ reachFinset (ptmTreeSub M eS w s' c (catSlice cat actOff c) p.kThr) iStart t ∧
+        (x = v ∨ 0 < ptmTreeSub M eS w s' c (catSlice cat actOff c) p.kThr x v)) →
       ex.found = true) :
     let cTot := kmpsGenCatFactor k (Fintype.card State) * (c + 1)
     let C := ptmTreeSub M eS w s' c (catSlice cat actOff c) p.kThr
+    let Post := ISPost25 ctx st36 iStart t
+      (rN + if v ∈ reachFinset C iStart (t + 1) then 1 else 0) (v.val + 1)
     NondetReaches (encProd eKMPSState eISExtra) (isMach M eS) w L cTot
-      (fun cfg => Exit51 ctx st36 (fun tb a => tb = true ∧ a = false) cfg ∨
-        ISPost25 ctx st36 iStart t
-          (rN + if v ∈ reachFinset C iStart (t + 1) then 1 else 0) (v.val + 1) cfg)
-      (extCfg w st ex hin cat) := by
-  intro cTot C
+      (fun cfg => Exit51 ctx st36 (fun tb a => tb = true ∧ a = false) cfg ∨ Post cfg)
+      (extCfg w st ex hin cat) ∧
+    (ex.seen = ((reachFinset C iStart t).filter fun x : Fin p.kThr => x.val < u).card →
+      ∃ c2, Post c2 ∧ NondetExists (isMach M eS) w (extCfg w st ex hin cat) c2) := by
+  intro cTot C Post
   let R := reachFinset C iStart t
+  let P (x : Fin p.kThr) : Prop := x ∈ R ∧ (x = v ∨ 0 < C x v)
   have hKB : p.kThr ≤ B := by have := ctx.hp.two_kThr_le_B; omega
-  induction rem generalizing u st ex with
-  | zero =>
-    have huK : u = p.kThr := by omega
-    by_cases hseEq : ex.seen = ex.rCur
-    · have hfilt : R.filter (fun x : Fin p.kThr => x.val < u) = R :=
-        Finset.filter_true_of_mem fun x _ => huK ▸ x.isLt
-      have hfIff : ex.found = true ↔ v ∈ reachFinset C iStart (t + 1) := by
-        rw [mem_reachFinset_succ_iff]
-        exact ⟨fun h => (hfSound h).imp fun _ hx => ⟨hx.1, hx.2.2⟩,
-          fun ⟨x, hxR, hxv⟩ => hfComp (by rw [hfilt, hseEq, hrCur]) ⟨x, hxR, huK ▸ x.isLt, hxv⟩⟩
-      exact (is_inner_exit25 ctx st36 iStart v t rN hrN st ex hin inv hph htEx hrCur hrNext hv
-        (huEx.trans huK) hseEq hfIff).1.weaken fun _ => .inr
-    · exact (exit51_of_step ctx false true inv.hsb inv.hal.hi inv.hal.hc inv.hal.hcp inv.hal.hB
-        inv.hal.hEx (by simp [isKMPSExtSolverMode, inv.hal.hi, inv.hal.hc, inv.hal.hm]) ⟨rfl, rfl⟩
-        (fun b => by simp [isSolveStep_mode26, inv.hal.hm, inv.hal.hp, huEx, huK, hseEq])).1.weaken
-        fun _ => .inl
-  | succ rem ih =>
-    have huLt : u < p.kThr := by omega
-    let uFin : Fin p.kThr := ⟨u, huLt⟩
-    refine is_uLoop_branch_sound ctx st36 iStart t ht.le huLt st ex hin inv htEx huEx (.inl hph)
-      hseLe (fun _ => .inl) (by simp [isKMPSExtSolverMode, inv.hal.hi, inv.hal.hc, inv.hal.hm])
-      (by simp [isSolveStep_mode26, inv.hal.hm, inv.hal.hp, huEx, huLt])
-      (by simp [isSolveStep_mode26, inv.hal.hm, inv.hal.hp, huEx, huLt, inv.his])
-      (ih (u + 1) (by omega) st _ hin
-        (inv.withEx { inv.hal.hEx with u := (Nat.succ_le_of_lt huLt).trans hKB })
-        hph htEx hrCur hrNext hv rfl
-        (hseLe.trans ((card_filter_lt_succ R huLt) ▸ Nat.le_add_right _ _))
-        (fun hf => (hfSound hf).imp fun _ hx => ⟨hx.1, Nat.lt_succ_of_lt hx.2.1, hx.2.2⟩)
-        (fun hseEq ⟨x, hxR, hxu, hxv⟩ =>
-          let hsp := skip_seen_eq_prefix R huLt hseLe hseEq
-          hfComp hsp.2.1 ⟨x, hxR, hsp.2.2 x hxR hxu, hxv⟩))
-      fun in1 cat1 gv1 gb1 qt1 q1 tr1 hin1 inv1 huR hseNext hseB => ?_
-    obtain ⟨in2, cat2, q2, tr2, ex2, hin2, inv2, hph2, ht2, hrC2, hrN2, hv2, hu2, hse2, hf2,
-      hrTo, _⟩ := is_inner_check_vertex ctx st36 iStart v t huLt _ _ hin1 inv1 hph htEx hv huEx
-        rfl rfl hseB
-    refine hrTo.bind fun _ hEq => hEq ▸ ih (u + 1) (by omega) _ ex2 hin2 inv2 hph2 ht2
-      (hrC2.trans hrCur) (hrN2.trans hrNext) hv2 hu2 (hse2.symm ▸ hseNext) ?_ ?_
-    · intro hf
-      rw [hf2, Bool.or_eq_true, decide_eq_true_eq] at hf
-      rcases hf with hf' | huv | hpos
-      · exact (hfSound hf').imp fun _ hx => ⟨hx.1, Nat.lt_succ_of_lt hx.2.1, hx.2.2⟩
-      · exact ⟨uFin, huR, by simp [uFin], .inl (Fin.ext huv)⟩
-      · exact ⟨uFin, huR, by simp [uFin], .inr hpos⟩
-    · intro hseEq ⟨x, hxR, hxu, hxv⟩
-      rw [hf2, Bool.or_eq_true, decide_eq_true_eq]
-      by_cases hlt : x.val < u
-      · exact .inl (hfComp (seen_eq_filter_of_succ R huLt huR (hse2 ▸ hseEq)) ⟨x, hxR, hlt, hxv⟩)
-      · exact .inr (((Fin.ext (Nat.le_antisymm (Nat.lt_succ_iff.mp hxu) (Nat.not_lt.mp hlt)) :
-          x = uFin) ▸ hxv).imp (congrArg Fin.val) id)
-
-/-- Existential completeness of the `mode 26` inner `u`-loop from position `u` with
-`u + rem = K`: reaches `ISPost25` along a valid path witness. -/
-private theorem is_inner_complete {k : ℕ} {State : Type} [Fintype State]
-    {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
-    {w cat : List Bool} {s' c B L : ℕ} {p : KMPSParams} {actOff : ℕ}
-    (ctx : ISCtx M eS w cat s' c B L (kmpsGenCatFactor k (Fintype.card State) * (c + 1)) p actOff)
-    (st36 : KMPSState) (iStart v : Fin p.kThr) (t : ℕ) (ht : t < p.kThr)
-    (rN : ℕ) (hrN : rN ≤ v.val) (rem u : ℕ) (hu : u + rem = p.kThr)
-    (st : KMPSState) (ex : ISExtra) (hin : st.head.inPos < w.length + 2)
-    (inv : ISStateInv ctx st36 iStart 26 st ex) (hph : ex.phase = 1) (htEx : ex.t = t)
-    (hrCur : ex.rCur = (reachFinset (ptmTreeSub M eS w s' c (catSlice cat actOff c) p.kThr)
-      iStart t).card) (hrNext : ex.rNext = rN) (hv : ex.v = v.val) (huEx : ex.u = u)
-    (hseEq : ex.seen = ((reachFinset (ptmTreeSub M eS w s' c (catSlice cat actOff c) p.kThr)
-      iStart t).filter fun x : Fin p.kThr => x.val < u).card)
-    (hfEq : ex.found = true ↔
-      ∃ x ∈ reachFinset (ptmTreeSub M eS w s' c (catSlice cat actOff c) p.kThr) iStart t,
-        x.val < u ∧ (x = v ∨ 0 < ptmTreeSub M eS w s' c (catSlice cat actOff c) p.kThr x v)) :
-    let C := ptmTreeSub M eS w s' c (catSlice cat actOff c) p.kThr
-    ∃ c2, ISPost25 ctx st36 iStart t
-      (rN + if v ∈ reachFinset C iStart (t + 1) then 1 else 0) (v.val + 1) c2 ∧
-      NondetExists (isMach M eS) w (extCfg w st ex hin cat) c2 := by
-  intro C
-  let R := reachFinset C iStart t
   induction rem generalizing u st ex with
   | zero =>
     have huK : u = p.kThr := by omega
     have hfilt : R.filter (fun x : Fin p.kThr => x.val < u) = R :=
       Finset.filter_true_of_mem fun x _ => huK ▸ x.isLt
-    have hfIff : ex.found = true ↔ v ∈ reachFinset C iStart (t + 1) := by
-      rw [hfEq, mem_reachFinset_succ_iff]
-      exact ⟨fun ⟨x, hx, _, h⟩ => ⟨x, hx, h⟩, fun ⟨x, hx, h⟩ => ⟨x, hx, huK ▸ x.isLt, h⟩⟩
-    exact (is_inner_exit25 ctx st36 iStart v t rN hrN st ex hin inv hph htEx hrCur hrNext hv
-      (huEx.trans huK) (by rw [hseEq, hfilt, hrCur]) hfIff).2
+    have hExit (hseEq : ex.seen = ex.rCur) :=
+      is_inner_exit25 ctx st36 iStart v t rN hrN st ex hin hI.inv hI.hph hI.ht hI.hrCur hI.hrNext
+        hI.hv (hI.hu.trans huK) hseEq (by
+          rw [mem_reachFinset_succ_iff]
+          exact ⟨fun h => (hfSound h).imp fun _ hx => hx.2,
+            fun ⟨x, hxR, hxv⟩ =>
+              hfComp (by rw [hfilt, hseEq, hI.hrCur]) ⟨x, huK ▸ x.isLt, hxR, hxv⟩⟩)
+    refine ⟨?_, fun hseEq => (hExit (by rw [hseEq, hfilt, hI.hrCur])).2⟩
+    by_cases hseEq : ex.seen = ex.rCur
+    · exact (hExit hseEq).1.weaken fun _ => .inr
+    · exact (exit51_of_step ctx false true hI.inv.hsb hI.inv.hal.hi hI.inv.hal.hc hI.inv.hal.hcp
+        hI.inv.hal.hB hI.inv.hal.hEx (by simp [isKMPSExtSolverMode, hI.inv.hal.hi, hI.inv.hal.hc,
+          hI.inv.hal.hm]) ⟨rfl, rfl⟩
+        (fun b => by simp [isSolveStep_mode26, hI.inv.hal.hm, hI.inv.hal.hp, hI.hu, huK,
+          hseEq])).1.weaken fun _ => .inl
   | succ rem ih =>
     have huLt : u < p.kThr := by omega
-    let uFin : Fin p.kThr := ⟨u, huLt⟩
-    refine is_uLoop_branch_complete ctx st36 iStart t ht.le huLt st ex hin inv htEx hseEq
-      (by simp [isKMPSExtSolverMode, inv.hal.hi, inv.hal.hc, inv.hal.hm])
-      (by simp [isSolveStep_mode26, inv.hal.hm, inv.hal.hp, huEx, huLt])
-      (by simp [isSolveStep_mode26, inv.hal.hm, inv.hal.hp, huEx, huLt, inv.his])
-      (fun huR invF hseNext => ih (u + 1) (by omega) st _ hin invF hph htEx hrCur hrNext hv rfl
-        hseNext (hfEq.trans ⟨fun ⟨x, hx, hlt, h⟩ => ⟨x, hx, Nat.lt_succ_of_lt hlt, h⟩,
-          fun ⟨x, hx, hlt, h⟩ => ⟨x, hx, by
-            by_contra hge
-            exact huR ((Fin.ext (Nat.le_antisymm (Nat.lt_succ_iff.mp hlt) (Nat.not_lt.mp hge)) :
-              x = ⟨u, huLt⟩) ▸ hx), h⟩⟩))
-      fun huR in1 cat1 gv1 gb1 qt1 q1 tr1 hin1 inv1 hseNext hseB => ?_
-    obtain ⟨in2, cat2, q2, tr2, ex2, hin2, inv2, hph2, ht2, hrC2, hrN2, hv2, hu2, hse2, hf2,
-      _, hrEx⟩ := is_inner_check_vertex ctx st36 iStart v t huLt _ _ hin1 inv1 hph htEx hv huEx
-        rfl rfl hseB
-    obtain ⟨c2, hPost, hrRest⟩ := ih (u + 1) (by omega) _ ex2 hin2 inv2 hph2 ht2
-      (hrC2.trans hrCur) (hrN2.trans hrNext) hv2 hu2 (hse2.symm ▸ hseNext) (by
-        rw [hf2, Bool.or_eq_true, decide_eq_true_eq, hfEq]
-        refine ⟨fun h => h.elim (fun ⟨x, hx, hlt, hx'⟩ => ⟨x, hx, Nat.lt_succ_of_lt hlt, hx'⟩)
-          (fun h' => ⟨uFin, huR, by simp [uFin], h'.imp Fin.ext id⟩), fun ⟨x, hx, hlt, hx'⟩ => ?_⟩
-        by_cases hlt' : x.val < u
-        · exact .inl ⟨x, hx, hlt', hx'⟩
-        · exact .inr (((Fin.ext (Nat.le_antisymm (Nat.lt_succ_iff.mp hlt) (Nat.not_lt.mp hlt')) :
-            x = uFin) ▸ hx').imp (congrArg Fin.val) id))
-    exact ⟨c2, hPost, hrEx.trans hrRest⟩
+    have hsol : isKMPSExtSolverMode st = true := by
+      simp [isKMPSExtSolverMode, hI.inv.hal.hi, hI.inv.hal.hc, hI.inv.hal.hm]
+    have hstF : isSolveStep ⟨(st, ex), inputSymAt w ⟨st.head.inPos, hin⟩,
+        catalyticTape cat (st.head.catPos : ℤ)⟩ false =
+        .cont (st, { ex with u := u + 1 }) .stay false .stay := by
+      simp [isSolveStep_mode26, hI.inv.hal.hm, hI.inv.hal.hp, hI.hu, huLt]
+    have hstT : isSolveStep ⟨(st, ex), inputSymAt w ⟨st.head.inPos, hin⟩,
+        catalyticTape cat (st.head.catPos : ℤ)⟩ true =
+        .cont ({ st with head := { st.head with mode := 28 } },
+          { ex with wCur := iStart.val, wStep := 0 }) .stay false .stay := by
+      simp [isSolveStep_mode26, hI.inv.hal.hm, hI.inv.hal.hp, hI.hu, huLt, hI.inv.his]
+    have hSkipS : ex.found = true → ∃ x : Fin p.kThr, x.val < u + 1 ∧ P x :=
+      fun hf => (hfSound hf).imp fun _ hx => ⟨Nat.lt_succ_of_lt hx.1, hx.2⟩
+    have hSkipC : ex.seen = (R.filter fun x : Fin p.kThr => x.val < u + 1).card →
+        (∃ x : Fin p.kThr, x.val < u + 1 ∧ P x) → ex.found = true := fun hseEq ⟨x, hxu, hxR, hxv⟩ =>
+      let hsp := skip_seen_eq_prefix R huLt hseLe hseEq
+      hfComp hsp.2.1 ⟨x, hsp.2.2 x hxR hxu, hxR, hxv⟩
+    have hStepS (ex2 : ISExtra)
+        (hf2 : ex2.found = (ex.found || decide (u = v.val ∨ 0 < C ⟨u, huLt⟩ v)))
+        (huR : (⟨u, huLt⟩ : Fin p.kThr) ∈ R) :
+        ex2.found = true → ∃ x : Fin p.kThr, x.val < u + 1 ∧ P x := by
+      rw [hf2, Bool.or_eq_true, decide_eq_true_eq, Fin.exists_val_lt_succ huLt]
+      exact fun h => h.elim (fun hf => .inl (hfSound hf)) (fun h' => .inr ⟨huR, h'.imp Fin.ext id⟩)
+    have hStepC (ex2 : ISExtra) (hse2 : ex2.seen = ex.seen + 1)
+        (hf2 : ex2.found = (ex.found || decide (u = v.val ∨ 0 < C ⟨u, huLt⟩ v)))
+        (huR : (⟨u, huLt⟩ : Fin p.kThr) ∈ R) :
+        ex2.seen = (R.filter fun x : Fin p.kThr => x.val < u + 1).card →
+        (∃ x : Fin p.kThr, x.val < u + 1 ∧ P x) → ex2.found = true := fun hseEq hex => by
+      rw [hf2, Bool.or_eq_true, decide_eq_true_eq]
+      exact ((Fin.exists_val_lt_succ huLt).mp hex).elim
+        (fun h => .inl (hfComp (seen_eq_filter_of_succ R huLt huR (hse2 ▸ hseEq)) h))
+        (fun ⟨_, hxv⟩ => .inr (hxv.imp (congrArg Fin.val) id))
+    constructor
+    · refine is_uLoop_branch_sound ctx st36 iStart t ht.le huLt st ex hin hI.inv hI.ht hI.hu
+        (.inl hI.hph) hseLe (fun _ => .inl) hsol hstF hstT
+        (ih (u + 1) (by omega) st { ex with u := u + 1 } hin
+          ⟨hI.inv.withEx { hI.inv.hal.hEx with u := (Nat.succ_le_of_lt huLt).trans hKB },
+            hI.hph, hI.ht, hI.hrCur, hI.hrNext, hI.hv, rfl⟩
+          (hseLe.trans
+            ((Fin.card_filter_val_lt_succ huLt R) ▸ Nat.le_add_right _ _)) hSkipS hSkipC).1
+        fun in1 cat1 gv1 gb1 qt1 q1 tr1 hin1 inv1 huR hseNext hseB => ?_
+      obtain ⟨in2, cat2, q2, tr2, ex2, hin2, inv2, hph2, ht2, hrC2, hrN2, hv2, hu2, hse2, hf2,
+        hrTo, _⟩ := is_inner_check_vertex ctx st36 iStart v t huLt _ _ hin1 inv1 hI.hph hI.ht
+          hI.hv hI.hu rfl rfl hseB
+      exact hrTo.bind fun _ hEq => hEq ▸ (ih (u + 1) (by omega) _ ex2 hin2
+        ⟨inv2, hph2, ht2, hrC2.trans hI.hrCur, hrN2.trans hI.hrNext, hv2, hu2⟩
+        (hse2.symm ▸ hseNext) (hStepS ex2 hf2 huR) (hStepC ex2 hse2 hf2 huR)).1
+    · intro hseEq
+      refine is_uLoop_branch_complete ctx st36 iStart t ht.le huLt st ex hin hI.inv hI.ht hseEq
+        hsol hstF hstT
+        (fun _ invF hseNext => (ih (u + 1) (by omega) st _ hin
+          ⟨invF, hI.hph, hI.ht, hI.hrCur, hI.hrNext, hI.hv, rfl⟩
+          hseNext.le hSkipS hSkipC).2 hseNext)
+        fun huR in1 cat1 gv1 gb1 qt1 q1 tr1 hin1 inv1 hseNext hseB => ?_
+      obtain ⟨in2, cat2, q2, tr2, ex2, hin2, inv2, hph2, ht2, hrC2, hrN2, hv2, hu2, hse2, hf2,
+        _, hrEx⟩ := is_inner_check_vertex ctx st36 iStart v t huLt _ _ hin1 inv1 hI.hph hI.ht
+          hI.hv hI.hu rfl rfl hseB
+      obtain ⟨c2, hPost, hrRest⟩ := (ih (u + 1) (by omega) _ ex2 hin2
+        ⟨inv2, hph2, ht2, hrC2.trans hI.hrCur, hrN2.trans hI.hrNext, hv2, hu2⟩
+        (hse2.symm ▸ hseNext).le (hStepS ex2 hf2 huR) (hStepC ex2 hse2 hf2 huR)).2
+        (hse2.symm ▸ hseNext)
+      exact ⟨c2, hPost, hrEx.trans hrRest⟩
 
 /-- Universal soundness and existential completeness of one outer `t`-stage (`v` to `K` at
 `mode 25` with `v + rem = K`), computing `|R_{t+1}|` from `|R_t|`. -/
@@ -585,31 +577,32 @@ private theorem is_vLoop {k : ℕ} {State : Type} [Fintype State]
       _, hPost, .single false (is_step_eq false hsol (hstep false))⟩
   | succ rem ih =>
     have hvLt : v < p.kThr := by omega
-    let vFin : Fin p.kThr := ⟨v, hvLt⟩
-    have hcard := card_filter_lt_succ R1 hvLt
-    have hrNle : ex.rNext ≤ v := hrN ▸ card_filter_lt_le R1 v
+    have hcard := Fin.card_filter_val_lt_succ hvLt R1
+    have hrNle : ex.rNext ≤ v := hrN ▸ (Finset.card_le_card
+      (Finset.filter_subset_filter _ (Finset.subset_univ _))).trans
+      (by rw [Fin.card_filter_val_lt]; exact Nat.min_le_right _ _)
     let st26 := { st with head := { st.head with mode := 26 } }
     let ex26 : ISExtra := { ex with u := 0, seen := 0, found := false }
-    have inv26 : ISStateInv ctx st36 iStart 26 st26 ex26 :=
-      inv.withMode (by omega) { inv.hal.hEx with u := Nat.zero_le _, seen := Nat.zero_le _ }
     have hsol : isKMPSExtSolverMode st = true := by
       simp [isKMPSExtSolverMode, inv.hal.hi, inv.hal.hc, inv.hal.hm]
     have hstep : ∀ b, isSolveStep ⟨(st, ex), inputSymAt w ⟨st.head.inPos, hin⟩,
         catalyticTape cat (st.head.catPos : ℤ)⟩ b = .cont (st26, ex26) .stay false .stay :=
       fun b => by
         simp [isSolveStep_mode25, inv.hal.hm, inv.hal.hp, htEx, ht, hvEx, hvLt, st26, ex26]
+    obtain ⟨hInTo, hInEx⟩ := is_inner_loop ctx st36 iStart ⟨v, hvLt⟩ t ht ex.rNext hrNle p.kThr 0
+      (Nat.zero_add _) st26 ex26 hin
+      ⟨inv.withMode (by omega) { inv.hal.hEx with u := Nat.zero_le _, seen := Nat.zero_le _ },
+        hph, htEx, hrCur, rfl, hvEx, rfl⟩ (by simp [ex26]) (by simp [ex26])
+      (fun _ ⟨x, hx, _⟩ => by omega)
     constructor
     · refine is_step_det ctx hsol hstep inv.hal.hB inv.hal.hEx inv.hal.hcp rfl rfl
-        ((is_inner_sound ctx st36 iStart vFin t ht ex.rNext hrNle p.kThr 0 (Nat.zero_add _)
-          st26 ex26 hin inv26 hph htEx hrCur rfl hvEx rfl (by simp [ex26]) (by simp [ex26])
-          (fun _ ⟨x, _, hx, _⟩ => by omega)).bind fun cfg hres => ?_)
+        (hInTo.bind fun cfg hres => ?_)
       rcases hres with hAb | ⟨st2, ex2, hin2, rfl, inv2, hph2, ht2, hrC2, hrN2, hv2⟩
       · exact .done (.inl hAb)
       · exact (ih (v + 1) (by omega) st2 ex2 hin2 inv2 hph2 ht2 hrC2
           (by rw [hrN2, hrN, ← hcard]) hv2).1
     · obtain ⟨_, ⟨st2, ex2, hin2, rfl, inv2, hph2, ht2, hrC2, hrN2, hv2⟩, hrIn⟩ :=
-        is_inner_complete ctx st36 iStart vFin t ht ex.rNext hrNle p.kThr 0 (Nat.zero_add _)
-          st26 ex26 hin inv26 hph htEx hrCur rfl hvEx rfl (by simp [ex26]) (by simp [ex26])
+        hInEx (by simp [ex26])
       obtain ⟨c2, hPost2, hrRest⟩ := (ih (v + 1) (by omega) st2 ex2 hin2 inv2 hph2 ht2 hrC2
         (by rw [hrN2, hrN, ← hcard]) hv2).2
       exact ⟨c2, hPost2,
@@ -716,39 +709,50 @@ private theorem is_final_check_vertex {k : ℕ} {State : Type} [Fintype State]
               simp [ex2, hrs2])).1.weaken fun _ => .inl),
       fun ⟨h2, _⟩ => absurd h2 hrs2⟩
 
-/-- Universal soundness and termination of the final verification loop (`mode 32`) from cutoff `u`
-with `u + rem = K`: exits via `Exit51` with `tBit = true`, and `ans = true` implies every
-`u ∈ reachFinset C iStart K` has full row sum `2` and `e u = 0`. -/
-private theorem is_final_sound {k : ℕ} {State : Type} [Fintype State]
+/-- Bundled `mode 32` loop-state equalities for the Phase-2 final verification loop. -/
+private structure ISFinalInv {k : ℕ} {State : Type} [Fintype State]
+    {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
+    {w cat : List Bool} {s' c B L cTot : ℕ} {p : KMPSParams} {actOff : ℕ}
+    (ctx : ISCtx M eS w cat s' c B L cTot p actOff) (st36 : KMPSState) (iStart : Fin p.kThr)
+    (u : ℕ) (st : KMPSState) (ex : ISExtra) : Prop where
+  inv : ISStateInv ctx st36 iStart 32 st ex
+  hph : ex.phase = 2
+  ht : ex.t = p.kThr
+  hrCur : ex.rCur = (reachFinset (ptmTreeSub M eS w s' c (catSlice cat actOff c) p.kThr)
+    iStart p.kThr).card
+  hu : ex.u = u
+
+/-- Combined universal soundness and existential completeness of the final verification loop
+(`mode 32`) from cutoff `u` with `u + rem = K`. -/
+private theorem is_final_loop {k : ℕ} {State : Type} [Fintype State]
     {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
     {w cat : List Bool} {s' c B L : ℕ} {p : KMPSParams} {actOff : ℕ}
     (ctx : ISCtx M eS w cat s' c B L (kmpsGenCatFactor k (Fintype.card State) * (c + 1)) p actOff)
     (st36 : KMPSState) (iStart : Fin p.kThr) (rem u : ℕ) (hu : u + rem = p.kThr)
     (st : KMPSState) (ex : ISExtra) (hin : st.head.inPos < w.length + 2)
-    (inv : ISStateInv ctx st36 iStart 32 st ex) (hph : ex.phase = 2) (htEx : ex.t = p.kThr)
-    (hrCur : ex.rCur = (reachFinset (ptmTreeSub M eS w s' c (catSlice cat actOff c) p.kThr)
-      iStart p.kThr).card) (huEx : ex.u = u)
+    (hF : ISFinalInv ctx st36 iStart u st ex)
     (hseLe : ex.seen ≤ ((reachFinset (ptmTreeSub M eS w s' c (catSlice cat actOff c) p.kThr)
       iStart p.kThr).filter fun x : Fin p.kThr => x.val < u).card)
     (hok : ex.seen = ((reachFinset (ptmTreeSub M eS w s' c (catSlice cat actOff c) p.kThr)
         iStart p.kThr).filter fun x : Fin p.kThr => x.val < u).card →
-      ∀ x ∈ reachFinset (ptmTreeSub M eS w s' c (catSlice cat actOff c) p.kThr) iStart p.kThr,
-        x.val < u →
+      ∀ x : Fin p.kThr, x.val < u →
+        x ∈ reachFinset (ptmTreeSub M eS w s' c (catSlice cat actOff c) p.kThr) iStart p.kThr →
           (∑ v : Fin p.kThr, ptmTreeSub M eS w s' c (catSlice cat actOff c) p.kThr x v = 2) ∧
           ptmTreeAcceptVec M eS w s' c (catSlice cat actOff c) p.kThr x = 0) :
     let cTot := kmpsGenCatFactor k (Fintype.card State) * (c + 1)
     let C := ptmTreeSub M eS w s' c (catSlice cat actOff c) p.kThr
     let e := ptmTreeAcceptVec M eS w s' c (catSlice cat actOff c) p.kThr
+    let Good : Prop := ∀ x ∈ reachFinset C iStart p.kThr, (∑ v : Fin p.kThr, C x v = 2) ∧ e x = 0
     NondetReaches (encProd eKMPSState eISExtra) (isMach M eS) w L cTot
-      (Exit51 ctx st36 fun tb a => tb = true ∧
-        (a = true → ∀ x ∈ reachFinset C iStart p.kThr, (∑ v : Fin p.kThr, C x v = 2) ∧ e x = 0))
-      (extCfg w st ex hin cat) := by
-  intro cTot C e
+      (Exit51 ctx st36 fun tb a => tb = true ∧ (a = true → Good)) (extCfg w st ex hin cat) ∧
+    (Good → ex.seen = ((reachFinset C iStart p.kThr).filter fun x : Fin p.kThr => x.val < u).card →
+      ∃ c51, Exit51 ctx st36 (fun tb a => tb = true ∧ a = true) c51 ∧
+        NondetExists (isMach M eS) w (extCfg w st ex hin cat) c51) := by
+  intro cTot C e Good
   let R := reachFinset C iStart p.kThr
   have hKB : p.kThr ≤ B := by have := ctx.hp.two_kThr_le_B; omega
   have hAbMono : ∀ cfg, Exit51 ctx st36 (fun tb a => tb = true ∧ a = false) cfg →
-      Exit51 ctx st36 (fun tb a => tb = true ∧
-        (a = true → ∀ x ∈ R, (∑ v : Fin p.kThr, C x v = 2) ∧ e x = 0)) cfg :=
+      Exit51 ctx st36 (fun tb a => tb = true ∧ (a = true → Good)) cfg :=
     fun _ h => h.mono fun _ _ ⟨htb, ha⟩ => ⟨htb, fun hT => by cases ha ▸ hT⟩
   induction rem generalizing u st ex with
   | zero =>
@@ -756,88 +760,74 @@ private theorem is_final_sound {k : ℕ} {State : Type} [Fintype State]
     have hfilt : R.filter (fun x : Fin p.kThr => x.val < u) = R :=
       Finset.filter_true_of_mem fun x _ => huK ▸ x.isLt
     have hsol : isKMPSExtSolverMode st = true := by
-      simp [isKMPSExtSolverMode, inv.hal.hi, inv.hal.hc, inv.hal.hm]
+      simp [isKMPSExtSolverMode, hF.inv.hal.hi, hF.inv.hal.hc, hF.inv.hal.hm]
+    have hAcc (hseEq : ex.seen = ex.rCur) :=
+      exit51_of_step ctx (hin := hin) true true hF.inv.hsb hF.inv.hal.hi hF.inv.hal.hc
+        hF.inv.hal.hcp
+        hF.inv.hal.hB hF.inv.hal.hEx hsol (P := fun tb a => tb = true ∧ a = true) ⟨rfl, rfl⟩
+        (fun b => by simp [isSolveStep_mode32, hF.inv.hal.hm, hF.inv.hal.hp, hF.hu, huK, hseEq])
+    refine ⟨?_, fun _ hseEq => (hAcc (by rw [hseEq, hfilt, hF.hrCur])).2⟩
     by_cases hseEq : ex.seen = ex.rCur
-    · exact (exit51_of_step ctx true true inv.hsb inv.hal.hi inv.hal.hc inv.hal.hcp inv.hal.hB
-        inv.hal.hEx hsol
-        ⟨rfl, fun _ x hx => hok (by rw [hfilt, hseEq, hrCur]) x hx (huK ▸ x.isLt)⟩
-        (fun b => by simp [isSolveStep_mode32, inv.hal.hm, inv.hal.hp, huEx, huK, hseEq])).1
-    · exact (exit51_of_step ctx false true inv.hsb inv.hal.hi inv.hal.hc inv.hal.hcp inv.hal.hB
-        inv.hal.hEx hsol (P := fun tb a => tb = true ∧ a = false) ⟨rfl, rfl⟩
-        (fun b => by simp [isSolveStep_mode32, inv.hal.hm, inv.hal.hp, huEx, huK, hseEq])).1.weaken
-        hAbMono
+    · exact (hAcc hseEq).1.weaken fun _ h => h.mono fun _ _ ⟨htb, _⟩ =>
+        ⟨htb, fun _ x hx => hok (by rw [hfilt, hseEq, hF.hrCur]) x (huK ▸ x.isLt) hx⟩
+    · exact (exit51_of_step ctx false true hF.inv.hsb hF.inv.hal.hi hF.inv.hal.hc hF.inv.hal.hcp
+        hF.inv.hal.hB hF.inv.hal.hEx hsol (P := fun tb a => tb = true ∧ a = false) ⟨rfl, rfl⟩
+        (fun b => by simp [isSolveStep_mode32, hF.inv.hal.hm, hF.inv.hal.hp, hF.hu, huK,
+          hseEq])).1.weaken hAbMono
   | succ rem ih =>
     have huLt : u < p.kThr := by omega
-    let uFin : Fin p.kThr := ⟨u, huLt⟩
-    refine is_uLoop_branch_sound ctx st36 iStart p.kThr le_rfl huLt st ex hin inv htEx huEx
-      (.inr hph) hseLe hAbMono (by simp [isKMPSExtSolverMode, inv.hal.hi, inv.hal.hc, inv.hal.hm])
-      (by simp [isSolveStep_mode32, inv.hal.hm, inv.hal.hp, huEx, huLt])
-      (by simp [isSolveStep_mode32, inv.hal.hm, inv.hal.hp, huEx, huLt, inv.his])
-      (ih (u + 1) (by omega) st _ hin
-        (inv.withEx { inv.hal.hEx with u := (Nat.succ_le_of_lt huLt).trans hKB })
-        hph htEx hrCur rfl (hseLe.trans ((card_filter_lt_succ R huLt) ▸ Nat.le_add_right _ _))
-        (fun hseEq x hxR hxu =>
-          let hsp := skip_seen_eq_prefix R huLt hseLe hseEq
-          hok hsp.2.1 x hxR (hsp.2.2 x hxR hxu)))
-      fun in1 cat1 gv1 gb1 qt1 q1 tr1 hin1 inv1 huR hseNext hseB => ?_
-    refine (is_final_check_vertex ctx st36 iStart huLt _ _ hin1 inv1 hph htEx huEx rfl rfl
-      hseB).1.bind fun cfg hres => ?_
-    rcases hres with hAb | ⟨in2, cat2, q2, tr2, ex2, hin2, rfl, inv2, hrs2, he0, hph2, ht2, hrC2,
-      hu2, hse2⟩
-    · exact .done (hAbMono _ hAb)
-    · exact ih (u + 1) (by omega) _ ex2 hin2 inv2 hph2 ht2 (hrC2.trans hrCur) hu2
-        (hse2.symm ▸ hseNext) fun hseEq x hxR hxu => by
-          by_cases hlt : x.val < u
-          · exact hok (seen_eq_filter_of_succ R huLt huR (hse2 ▸ hseEq)) x hxR hlt
-          · exact (Fin.ext (Nat.le_antisymm (Nat.lt_succ_iff.mp hxu) (Nat.not_lt.mp hlt)) :
-              x = uFin) ▸ ⟨hrs2, he0⟩
-
-/-- Existential completeness of the final verification loop (`mode 32`) from cutoff `u` with
-`u + rem = K`: whenever every `x ∈ reachFinset C iStart K` has full row sum `2` and `e x = 0`,
-there exists a nondeterministic path reaching `Exit51 (tBit = true ∧ ans = true)`. -/
-private theorem is_final_complete {k : ℕ} {State : Type} [Fintype State]
-    {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
-    {w cat : List Bool} {s' c B L : ℕ} {p : KMPSParams} {actOff : ℕ}
-    (ctx : ISCtx M eS w cat s' c B L (kmpsGenCatFactor k (Fintype.card State) * (c + 1)) p actOff)
-    (st36 : KMPSState) (iStart : Fin p.kThr)
-    (hGood : ∀ x ∈ reachFinset (ptmTreeSub M eS w s' c (catSlice cat actOff c) p.kThr)
-        iStart p.kThr,
-      (∑ v : Fin p.kThr, ptmTreeSub M eS w s' c (catSlice cat actOff c) p.kThr x v = 2) ∧
-      ptmTreeAcceptVec M eS w s' c (catSlice cat actOff c) p.kThr x = 0)
-    (rem u : ℕ) (hu : u + rem = p.kThr)
-    (st : KMPSState) (ex : ISExtra) (hin : st.head.inPos < w.length + 2)
-    (inv : ISStateInv ctx st36 iStart 32 st ex) (hph : ex.phase = 2) (htEx : ex.t = p.kThr)
-    (hrCur : ex.rCur = (reachFinset (ptmTreeSub M eS w s' c (catSlice cat actOff c) p.kThr)
-      iStart p.kThr).card) (huEx : ex.u = u)
-    (hseEq : ex.seen = ((reachFinset (ptmTreeSub M eS w s' c (catSlice cat actOff c) p.kThr)
-      iStart p.kThr).filter fun x : Fin p.kThr => x.val < u).card) :
-    ∃ c51, Exit51 ctx st36 (fun tb a => tb = true ∧ a = true) c51 ∧
-      NondetExists (isMach M eS) w (extCfg w st ex hin cat) c51 := by
-  let R := reachFinset (ptmTreeSub M eS w s' c (catSlice cat actOff c) p.kThr) iStart p.kThr
-  induction rem generalizing u st ex with
-  | zero =>
-    have huK : u = p.kThr := by omega
-    have hfilt : R.filter (fun x : Fin p.kThr => x.val < u) = R :=
-      Finset.filter_true_of_mem fun x _ => huK ▸ x.isLt
-    exact (exit51_of_step ctx true true inv.hsb inv.hal.hi inv.hal.hc inv.hal.hcp inv.hal.hB
-      inv.hal.hEx (by simp [isKMPSExtSolverMode, inv.hal.hi, inv.hal.hc, inv.hal.hm]) ⟨rfl, rfl⟩
-      (fun b => by
-        simp [isSolveStep_mode32, inv.hal.hm, inv.hal.hp, huEx, huK,
-          show ex.seen = ex.rCur by rw [hseEq, hfilt, hrCur]])).2
-  | succ rem ih =>
-    have huLt : u < p.kThr := by omega
-    refine is_uLoop_branch_complete ctx st36 iStart p.kThr le_rfl huLt st ex hin inv htEx hseEq
-      (by simp [isKMPSExtSolverMode, inv.hal.hi, inv.hal.hc, inv.hal.hm])
-      (by simp [isSolveStep_mode32, inv.hal.hm, inv.hal.hp, huEx, huLt])
-      (by simp [isSolveStep_mode32, inv.hal.hm, inv.hal.hp, huEx, huLt, inv.his])
-      (fun _ invF hseNext => ih (u + 1) (by omega) st _ hin invF hph htEx hrCur rfl hseNext)
-      fun huR in1 cat1 gv1 gb1 qt1 q1 tr1 hin1 inv1 hseNext hseB => ?_
-    obtain ⟨_, ⟨in2, cat2, q2, tr2, ex2, hin2, rfl, inv2, _, _, hph2, ht2, hrC2, hu2, hse2⟩,
-      hrChk⟩ := (is_final_check_vertex ctx st36 iStart huLt _ _ hin1 inv1 hph htEx huEx rfl rfl
-        hseB).2 (hGood ⟨u, huLt⟩ huR)
-    obtain ⟨c51, h51, hrRest⟩ :=
-      ih (u + 1) (by omega) _ ex2 hin2 inv2 hph2 ht2 (hrC2.trans hrCur) hu2 (hse2.symm ▸ hseNext)
-    exact ⟨c51, h51, hrChk.trans hrRest⟩
+    have hsol : isKMPSExtSolverMode st = true := by
+      simp [isKMPSExtSolverMode, hF.inv.hal.hi, hF.inv.hal.hc, hF.inv.hal.hm]
+    have hstF : isSolveStep ⟨(st, ex), inputSymAt w ⟨st.head.inPos, hin⟩,
+        catalyticTape cat (st.head.catPos : ℤ)⟩ false =
+        .cont (st, { ex with u := u + 1 }) .stay false .stay := by
+      simp [isSolveStep_mode32, hF.inv.hal.hm, hF.inv.hal.hp, hF.hu, huLt]
+    have hstT : isSolveStep ⟨(st, ex), inputSymAt w ⟨st.head.inPos, hin⟩,
+        catalyticTape cat (st.head.catPos : ℤ)⟩ true =
+        .cont ({ st with head := { st.head with mode := 28 } },
+          { ex with wCur := iStart.val, wStep := 0 }) .stay false .stay := by
+      simp [isSolveStep_mode32, hF.inv.hal.hm, hF.inv.hal.hp, hF.hu, huLt, hF.inv.his]
+    have hSkipOk : ex.seen = (R.filter fun x : Fin p.kThr => x.val < u + 1).card →
+        ∀ x : Fin p.kThr, x.val < u + 1 → x ∈ R → (∑ v : Fin p.kThr, C x v = 2) ∧ e x = 0 :=
+      fun hseEq x hxu hxR =>
+        let hsp := skip_seen_eq_prefix R huLt hseLe hseEq
+        hok hsp.2.1 x (hsp.2.2 x hxR hxu) hxR
+    have hStepOk (ex2 : ISExtra) (hse2 : ex2.seen = ex.seen + 1)
+        (huR : (⟨u, huLt⟩ : Fin p.kThr) ∈ R)
+        (hrs2 : ∑ v : Fin p.kThr, C ⟨u, huLt⟩ v = 2) (he0 : e ⟨u, huLt⟩ = 0) :
+        ex2.seen = (R.filter fun x : Fin p.kThr => x.val < u + 1).card →
+        ∀ x : Fin p.kThr, x.val < u + 1 → x ∈ R → (∑ v : Fin p.kThr, C x v = 2) ∧ e x = 0 :=
+      fun hseEq => (Fin.forall_val_lt_succ huLt).mpr
+        ⟨hok (seen_eq_filter_of_succ R huLt huR (hse2 ▸ hseEq)), fun _ => ⟨hrs2, he0⟩⟩
+    constructor
+    · refine is_uLoop_branch_sound ctx st36 iStart p.kThr le_rfl huLt st ex hin hF.inv hF.ht hF.hu
+        (.inr hF.hph) hseLe hAbMono hsol hstF hstT
+        (ih (u + 1) (by omega) st { ex with u := u + 1 } hin
+          ⟨hF.inv.withEx { hF.inv.hal.hEx with u := (Nat.succ_le_of_lt huLt).trans hKB },
+            hF.hph, hF.ht, hF.hrCur, rfl⟩
+          (hseLe.trans ((Fin.card_filter_val_lt_succ huLt R) ▸ Nat.le_add_right _ _)) hSkipOk).1
+        fun in1 cat1 gv1 gb1 qt1 q1 tr1 hin1 inv1 huR hseNext hseB => ?_
+      refine (is_final_check_vertex ctx st36 iStart huLt _ _ hin1 inv1 hF.hph hF.ht hF.hu rfl rfl
+        hseB).1.bind fun cfg hres => ?_
+      rcases hres with hAb | ⟨in2, cat2, q2, tr2, ex2, hin2, rfl, inv2, hrs2, he0, hph2, ht2, hrC2,
+        hu2, hse2⟩
+      · exact .done (hAbMono _ hAb)
+      · exact (ih (u + 1) (by omega) _ ex2 hin2 ⟨inv2, hph2, ht2, hrC2.trans hF.hrCur, hu2⟩
+          (hse2.symm ▸ hseNext) (hStepOk ex2 hse2 huR hrs2 he0)).1
+    · intro hG hseEq
+      refine is_uLoop_branch_complete ctx st36 iStart p.kThr le_rfl huLt st ex hin hF.inv hF.ht
+        hseEq
+        hsol hstF hstT
+        (fun _ invF hseNext => (ih (u + 1) (by omega) st _ hin
+          ⟨invF, hF.hph, hF.ht, hF.hrCur, rfl⟩ hseNext.le hSkipOk).2 hG hseNext)
+        fun huR in1 cat1 gv1 gb1 qt1 q1 tr1 hin1 inv1 hseNext hseB => ?_
+      obtain ⟨_, ⟨in2, cat2, q2, tr2, ex2, hin2, rfl, inv2, hrs2, he0, hph2, ht2, hrC2, hu2, hse2⟩,
+        hrChk⟩ := (is_final_check_vertex ctx st36 iStart huLt _ _ hin1 inv1 hF.hph hF.ht hF.hu rfl
+          rfl hseB).2 (hG ⟨u, huLt⟩ huR)
+      obtain ⟨c51, h51, hrRest⟩ := (ih (u + 1) (by omega) _ ex2 hin2
+        ⟨inv2, hph2, ht2, hrC2.trans hF.hrCur, hu2⟩ (hse2.symm ▸ hseNext).le
+        (hStepOk ex2 hse2 huR hrs2 he0)).2 hG (hse2.symm ▸ hseNext)
+      exact ⟨c51, h51, hrChk.trans hrRest⟩
 
 /-! ### Complete small-tree solver (`mode 36 → 51`) -/
 
@@ -910,12 +900,11 @@ private theorem is_solve_mode36 {k : ℕ} {State : Type} [Fintype State]
         fun b => by
           rw [isSolveStep_mode25 invM.hal.hm]
           simp [invM.hal.hp, htM, st32, ex32]
-      exact ⟨is_step_det ctx hsolM hst invM.hal.hB invM.hal.hEx invM.hal.hcp rfl rfl
-          (is_final_sound ctx st36 iStart p.kThr 0 (Nat.zero_add _) st32 ex32 hinM inv32 rfl htM
-            hrCM rfl (by simp [ex32]) (fun _ x _ hx => by omega)),
+      obtain ⟨hFinTo, hFinEx⟩ := is_final_loop ctx st36 iStart p.kThr 0 (Nat.zero_add _) st32 ex32
+        hinM ⟨inv32, rfl, htM, hrCM, rfl⟩ (by simp [ex32]) (fun _ x hx _ => by omega)
+      exact ⟨is_step_det ctx hsolM hst invM.hal.hB invM.hal.hEx invM.hal.hcp rfl rfl hFinTo,
         fun hG =>
-          let ⟨c51, h51, hr51⟩ := is_final_complete ctx st36 iStart hG p.kThr 0 (Nat.zero_add _)
-            st32 ex32 hinM inv32 rfl htM hrCM rfl (by simp [ex32])
+          let ⟨c51, h51, hr51⟩ := hFinEx hG (by simp [ex32])
           ⟨c51, h51, (NondetExists.single false (is_step_eq false hsolM (hst false))).trans hr51⟩⟩
     | succ rem ih =>
       intro t ht stM exM hinM invM hphM htM hrCM hrNM hvM
@@ -1209,6 +1198,10 @@ private theorem is_genSStage {α : Type} {enc : α ↪ List Bool} {k : ℕ} {Sta
   have hτEnc := encodeCatTape_catalyticTape_ofFn (catSlice catMid st33.comp.actOff cn)
   have hoffB33 := hex33.trans (by simpa only [← hp33] using hpOk.extraBase_le_B)
   have hoffC33 := hex33.trans (by simpa only [← hp33] using hpOk.extraBase_le_cTot)
+  have hFinish := fun {in51 cat51 ans' tr51 q51 sr51 pw51 rp51} hin51 =>
+    is_genSStage_finish (A := A) (in51 := in51) (cat51 := cat51) (ans' := ans') (tr51 := tr51)
+      (q51 := q51) (sr51 := sr51) (pw51 := pw51) (rp51 := rp51) ntm eS a τ catMid st2 st33 hin51
+      hs' hB hL hcont
   rcases reaches_genLocateInit hgen st33 hlenM (hp33.symm ▸ hpOk.toKMPSCoreParamsOk) hm33
       hoffB33 hoffC33 hsm33 hvalMid hB33 hin33 hi33 hcp33 hc33 with
     ⟨iStart, tStart, in36, cat36, tr36, hin36, hcat36, htStart, heqStart, hcntStart, hrLoc,
@@ -1234,8 +1227,7 @@ private theorem is_genSStage {α : Type} {enc : α ↪ List Bool} {k : ℕ} {Sta
         ⟨rfl, rfl, rfl, rfl, rfl, hcat36, hB36, isInitExtra_bounded B⟩
     refine ⟨hrPreTo.bind fun _ hEq => hEq ▸ hSolTo.bind fun cfg h51 => ?_, fun haA => ?_⟩
     · obtain ⟨in51, cat51, ans', tb', tr51, q51, hin51, hcat51, ⟨hEsc, hAns⟩, rfl, hB51⟩ := h51
-      exact (is_genSStage_finish ntm eS a τ catMid st2 st33 hin51 hs' hB hL hcont
-        hcat51 (fun hsEq => by
+      exact (hFinish hin51 hcat51 (fun hsEq => by
           cases tb' with
           | true => rfl
           | false =>
@@ -1255,8 +1247,7 @@ private theorem is_genSStage {α : Type} {enc : α ↪ List Bool} {k : ℕ} {Sta
           hrSol htbSn haOk
         obtain ⟨rfl, rfl⟩ := hEq tb1 a1 hP
         obtain ⟨cE, h1, h2, hrF⟩ :=
-          (is_genSStage_finish ntm eS a τ catMid st2 st33 hin51 hs' hB hL hcont
-            hcat51 htbSn hB51 (fun _ => haA) hNext).2 haOk haA
+          (hFinish hin51 hcat51 htbSn hB51 (fun _ => haA) hNext).2 haOk haA
         exact ⟨cE, h1, h2, (hrPreEx.trans hrSol).trans hrF⟩
       by_cases hnoEsc : ∀ u ∈ reachFinset C iStart st36.params.kThr,
           ∑ v : Fin st36.params.kThr, C u v = 2
@@ -1272,8 +1263,7 @@ private theorem is_genSStage {α : Type} {enc : α ↪ List Bool} {k : ℕ} {Sta
           (fun hsEq => absurd (hnoEscAtSn hsEq huR) hne2) (fun h => by cases h)
   · obtain ⟨hrPreTo, hrPreEx⟩ := is_lift_gen hL ((hrPar.trans hrComp).trans hrEsc)
     obtain ⟨hFTo, hFEx⟩ :=
-      is_genSStage_finish ntm eS a τ catMid st2 st33 hin51 hs' hB hL hcont
-        hcat51 (fun hsEq => absurd hsEq hne) hB51 (fun h => by cases h) hNext
+      hFinish hin51 hcat51 (fun hsEq => absurd hsEq hne) hB51 (fun h => by cases h) hNext
     exact ⟨hrPreTo.bind fun _ hEq => hEq ▸ hFTo,
       fun haA => let ⟨cE, h1, h2, hrF⟩ := hFEx (fun h => by cases h) haA
         ⟨cE, h1, h2, hrPreEx.trans hrF⟩⟩

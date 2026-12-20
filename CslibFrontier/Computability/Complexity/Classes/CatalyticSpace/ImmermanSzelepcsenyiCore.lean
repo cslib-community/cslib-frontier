@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.KMPS
 public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.NondetStepMachine
 public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.TreeReach
 import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.KMPSQuery
+import CslibFrontier.Foundations.Data.Fin.Prefix
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
 import Mathlib.Tactic.Linarith
@@ -1354,8 +1355,8 @@ theorem is_rowSum {k : ℕ} {State : Type} [Fintype State]
       let st31' := st.atMode 31 in27 cat27 q27 tr27
       have hsum : (∑ v : Fin p.kThr, if v.val < j then C u v else 0) + q27.val =
           ∑ v : Fin p.kThr, if v.val < j + 1 then C u v else 0 := by
-        rw [hval27]
-        exact sum_fin_ite_lt_succ (fun v => C u v) (by omega)
+        simpa [Finset.sum_filter, hval27] using
+          (Fin.sum_filter_val_lt_succ (by omega : j < p.kThr) (fun _ => True) (fun v => C u v)).symm
       let ex2 : ISExtra :=
         { ex with
           v := j + 1,
@@ -1468,40 +1469,7 @@ theorem is_escape_branch {k : ℕ} {State : Type} [Fintype State]
     obtain ⟨c51, h51, hrExit⟩ := (hRowExit u in1 cat1 gv1 gb1 qt1 q1 tr1 hin1 hcat1 hB1 hEx1).2
     exact ⟨c51, h51.mono fun _ _ ⟨htb, ha⟩ => ⟨by simpa [hlt2] using htb, ha⟩, hrP.trans hrExit⟩
 
-/-! ### Finset prefix-filter cardinality helpers for Immerman–Szelepcsényi -/
-
-/-- Prefix-filter cardinality recurrence on `Fin K`: advancing the cutoff from `u` to `u + 1`
-adds `1` if `⟨u, hu⟩ ∈ R` and `0` otherwise. -/
-theorem card_filter_lt_succ {K : ℕ} (R : Finset (Fin K)) {u : ℕ} (hu : u < K) :
-    (R.filter fun x : Fin K => x.val < u + 1).card =
-      (R.filter fun x : Fin K => x.val < u).card +
-        if (⟨u, hu⟩ : Fin K) ∈ R then 1 else 0 := by
-  let uFin : Fin K := ⟨u, hu⟩
-  by_cases hmem : uFin ∈ R
-  · have hEq : R.filter (fun x : Fin K => x.val < u + 1) =
-        insert uFin (R.filter fun x : Fin K => x.val < u) := by
-      ext x; simp only [Finset.mem_filter, Finset.mem_insert]
-      constructor
-      · rintro ⟨hx, hlt⟩
-        by_cases hxu : x.val = u
-        · exact Or.inl (Fin.ext hxu)
-        · exact Or.inr ⟨hx, by omega⟩
-      · rintro (rfl | ⟨hx, hlt⟩)
-        · exact ⟨hmem, by simp [uFin]⟩
-        · exact ⟨hx, by omega⟩
-    rw [hEq, Finset.card_insert_of_notMem (by simp [uFin])]
-    change _ + 1 = _ + if uFin ∈ R then 1 else 0
-    simp only [hmem, ↓reduceIte]
-  · have hEq : R.filter (fun x : Fin K => x.val < u + 1) =
-        R.filter (fun x : Fin K => x.val < u) := by
-      ext x; simp only [Finset.mem_filter]
-      exact ⟨fun ⟨hx, hlt⟩ => ⟨hx, by
-        by_contra hge
-        have : x = uFin := Fin.ext (by dsimp only [uFin]; omega)
-        exact hmem (this ▸ hx)⟩, fun ⟨hx, hlt⟩ => ⟨hx, by omega⟩⟩
-    rw [hEq]
-    change _ = _ + if uFin ∈ R then 1 else 0
-    simp only [hmem, ↓reduceIte, add_zero]
+/-! ### Finset prefix-filter helper for Immerman–Szelepcsényi -/
 
 /-- When `seen ≤ |{x ∈ R | x < u}|` and `seen = |{x ∈ R | x < u + 1}|`, vertex `⟨u, hu⟩` cannot
 belong to `R`, so every `x ∈ R` with `x < u + 1` actually satisfies `x < u` and `seen` matches the
@@ -1511,29 +1479,12 @@ theorem skip_seen_eq_prefix {K : ℕ} (R : Finset (Fin K)) {u seen : ℕ} (hu : 
     (heq : seen = (R.filter fun x : Fin K => x.val < u + 1).card) :
     (⟨u, hu⟩ : Fin K) ∉ R ∧ seen = (R.filter fun x : Fin K => x.val < u).card ∧
       ∀ x ∈ R, x.val < u + 1 → x.val < u := by
-  have hcard := card_filter_lt_succ R hu
+  have hcard := Fin.card_filter_val_lt_succ hu R
   have hnot : (⟨u, hu⟩ : Fin K) ∉ R := fun hmem => by
     simp only [hmem, ↓reduceIte] at hcard; omega
   simp only [hnot, ↓reduceIte, add_zero] at hcard
   refine ⟨hnot, by omega, fun x hx hlt => ?_⟩
   by_contra hge
   exact hnot ((show x = ⟨u, hu⟩ from Fin.ext (by change x.val = u; omega)) ▸ hx)
-
-/-- Upper bound `|{x ∈ R | x < v}| ≤ v` for any `R : Finset (Fin K)`. -/
-theorem card_filter_lt_le {K : ℕ} (R : Finset (Fin K)) (v : ℕ) :
-    (R.filter fun x : Fin K => x.val < v).card ≤ v := by
-  have hsub : (R.filter fun x : Fin K => x.val < v) ⊆
-      (Finset.univ.filter fun x : Fin K => x.val < v) :=
-    Finset.filter_subset_filter _ (Finset.subset_univ _)
-  calc (R.filter fun x : Fin K => x.val < v).card
-    _ ≤ (Finset.univ.filter fun x : Fin K => x.val < v).card := Finset.card_le_card hsub
-    _ ≤ (Finset.range v).card :=
-      Finset.card_le_card_of_injOn Fin.val
-        (fun x hx => by
-          simp only [Finset.coe_filter, Set.mem_ofPred_eq, Finset.mem_univ, true_and,
-            Finset.coe_range, Set.mem_Iio] at hx ⊢
-          exact hx)
-        (fun _ _ _ _ h => Fin.ext h)
-    _ = v := Finset.card_range v
 
 end Cslib.Complexity.CatalyticStep
