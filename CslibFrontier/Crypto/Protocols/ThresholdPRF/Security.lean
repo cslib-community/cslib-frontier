@@ -134,6 +134,8 @@ and `hcorrupt`):
   certificate for `thresholdPRFToDDHWord`.
 * `Cslib.Crypto.Protocols.ThresholdPRF.advantage_thresholdPRFWordRealGame_idealGame_le`:
   concrete per-parameter advantage reduction bound to `PrimeOrderGroupFamily.DDH`.
+* `Cslib.Crypto.Protocols.ThresholdPRF.exists_query_poly_bound`: polynomial total-query bound
+  for `ThresholdPRFWordAdversary.IsOraclePPT` adversaries evaluated on valid threshold-PRF inputs.
 * `Cslib.Crypto.Protocols.ThresholdPRF.DDH.indistinguishable_thresholdPRFWord`: asymptotic
   word-level ROM threshold DDH-PRF pseudorandomness under `PrimeOrderGroupFamily.DDH`.
 
@@ -1202,11 +1204,12 @@ theorem advantage_thresholdPRFWordRealGame_idealGame_le (setup : ℕ → PMF F.D
           exact ⟨_, rfl⟩))).trans (add_le_add_right (hε d d_mem) _)
   have hhop1 : Game.advantage exactReal (F.ddhRealGame setup D n) ≤ 1 / 2 ^ n + ε := by
     rw [Game.advantage_comm]
-    simp only [PrimeOrderGroupFamily.ddhRealGame, Game.withSetup, ← F.ddhRealTupleLaw_bind_eq,
+    simp only [PrimeOrderGroupFamily.ddhRealGame_eq, Game.withSetup, ← F.ddhRealTupleLaw_bind_eq,
       pmf_norm]
     exact hsample F.ddhRealTupleLaw
   have hhop3 : Game.advantage (F.ddhRandomGame setup D n) exactRand ≤ 1 / 2 ^ n + ε := by
-    simp only [PrimeOrderGroupFamily.ddhRandomGame, Game.withSetup, ← F.ddhRandomTupleLaw_bind_eq,
+    simp only [PrimeOrderGroupFamily.ddhRandomGame_eq,
+      Game.withSetup, ← F.ddhRandomTupleLaw_bind_eq,
       pmf_norm]
     exact hsample F.ddhRandomTupleLaw
   have hhop4 : Game.advantage exactRand
@@ -1221,7 +1224,9 @@ theorem advantage_thresholdPRFWordRealGame_idealGame_le (setup : ℕ → PMF F.D
             hlen hnz hnodup
   game_trans using [hreal_eq, hhop1, le_rfl, hhop3, hhop4]
 
-private theorem exists_query_poly_bound {parties corrupt : F.Desc → List ℕ}
+/-- Polynomial query bound on `ThresholdPRFWordAdversary.IsOraclePPT` adversaries evaluated on
+valid threshold-PRF inputs. -/
+theorem exists_query_poly_bound {parties corrupt : F.Desc → List ℕ}
     (hparties : ComputableInPolyTime parties F.encDesc (encList encNat))
     (hcorrupt : ComputableInPolyTime corrupt F.encDesc (encList encNat))
     {A : ThresholdPRFWordAdversary F} (hA : A.IsOraclePPT) :

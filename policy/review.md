@@ -534,8 +534,11 @@ write access.
   passes is rebuilt on top of it; one that then conflicts with it or fails under it leaves the
   queue, and its author repairs and requeues it after the landing. That cost to the displaced
   entries is the accepted price of the landing.
-- **Keep it short.** Freeze when the head is approved and ready to land, not while it is still
-  in review, and release it as soon as the landing succeeds or is abandoned.
+- **Keep it short.** For an ordinary landing, freeze when the head is approved and ready to
+  land; for a pin bump, freeze right before the final catch-up merge (once repairs and review
+  feedback are settled) so `main` does not move underneath the final build and sign-off
+  ([Landing a pin bump](build-and-files.md#landing-a-pin-bump)). Release the freeze as soon as
+  the landing succeeds or is abandoned.
 
 ### Restacks
 
@@ -543,7 +546,7 @@ Merge `main` into a PR only when it conflicts with `main`, needs a change on `ma
 lower stacked PR has landed. The merge queue tests every PR on top of the current `main`, and `main`
 does not require branches to be up to date, so refreshing an approved PR only replaces the approved
 head. After the merge, regenerate the import aggregates with `lake exe mk_all`, or let the opt-in
-[`leanagg` driver](../CONTRIBUTING.md#proposing-and-contributing-work) merge them and then check them
+[`leanagg` driver](../CONTRIBUTING.md#optional-git-merge-drivers) merge them and then check them
 with `lake exe mk_all --check`, since the driver sees only the aggregates and not the merged tree;
 never trust a `merge=union` result, which keeps deleted imports and can misorder added ones.
 

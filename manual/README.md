@@ -21,22 +21,27 @@ resource bound: the encoding and cost convention are part of the theorem.
 | Build, inspect and change a first client | [Get started](workflows/getting-started.md) |
 | Use the library in another Lean project | [Add a pinned dependency](workflows/getting-started.md#use-cslib-frontier-from-your-own-project) |
 | State a model and resource contract | [Choose a model](workflows/choosing-models.md) |
+| Look up the canonical definition, starter test, or `simp`/`grind` set for a domain | [Canonical spines](canonical-spines.md) |
+| Browse verified headline results and golden-path refactoring exemplars | [Crown jewels and golden-path exemplars](canonical-spines.md#crown-jewels-and-golden-path-exemplars) |
 | Compose deterministic certificates or prove P/NP membership | [Deterministic workflows](workflows/deterministic-workflows.md) |
 | Write randomized or oracle programs and prove efficiency | [Probabilistic workflows](workflows/probabilistic-workflows.md) |
 | Audit a UC security claim, its TCB and model deviations | [Audit a UC security claim](workflows/uc-tcb-audit.md) |
 | Locate a theorem and check its assumptions | [Find results](workflows/finding-results.md) |
 | Understand a failed proof or build | [Troubleshoot](workflows/troubleshooting.md) |
 | Prepare, validate and review a change | [Contribute and review](workflows/contributing.md) |
+| Run the one-page pre-push and cold-review quality gate | [Preflight checklist](preflight-checklist.md) |
 | Look up a command or term | [Commands and vocabulary](COMMANDS.md) |
 | Coordinate implementation and review | [Participant and reviewer procedures](workflows/agent-operations.md) |
 | Direct agents as their human operator | [Agent Operator's Manual](AGENT_OPERATORS.md) |
 
 ## Library map
 
-The [reference chapters](index.md) and [model map](model-map.md) are frozen snapshots from
-November 2026. For current declarations, search the [API reference](https://www.cslib.io/cslib-frontier/search.html)
-or open the [Lean source](../CslibFrontier/). The [results inventory](../results/README.md) lists
-selected theorems and their sources. The [guide](https://www.cslib.io/cslib-frontier/guide/) walks
+For a starting-point index of canonical definitions, starter tests, and registered `simp` /
+`scoped grind` sets, see [Canonical spines](canonical-spines.md) (the Lean source and docstrings
+remain authoritative when they move ahead). The [reference chapters](index.md) and
+[model map](model-map.md) are frozen snapshots from November 2026. For current declarations, search
+the [API reference](https://www.cslib.io/cslib-frontier/search.html) or open the
+[Lean source](../CslibFrontier/). The [results inventory](../results/README.md) lists selected theorems and their sources. The [guide](https://www.cslib.io/cslib-frontier/guide/) walks
 through checked examples, and the [codebase views](https://www.cslib.io/cslib-frontier/viz/) show
 how the modules depend on each other and how the library has grown.
 

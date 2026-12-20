@@ -48,15 +48,16 @@ averaging step.
 ## Main definitions
 
 * `Cslib.Crypto.PRF.MultiKeyAdversary`: an adaptive test with private coins and `t` channels.
-* `Cslib.Crypto.PRF.multiKeyRealExperiment`, `Cslib.Crypto.PRF.multiKeyIdealExperiment`,
-  `Cslib.Crypto.PRF.multiKeyAdvantage`: the multi-key experiments and their advantage.
+* `Cslib.Crypto.PRF.multiKeyRealExperiment`, `Cslib.Crypto.PRF.multiKeyIdealExperiment`:
+  the real and ideal multi-key experiments.
 * `Cslib.Crypto.PRF.MultiKeyCache`, `Cslib.Crypto.PRF.multiKeyHandler`,
   `Cslib.Crypto.PRF.multiKeyReduction`: the hybrid reductions and their lazily sampled channels.
 
 ## Main results
 
-* `Cslib.Crypto.PRF.isQueryBounded_multiKeyReduction`: a reduction makes at most as many queries
-  as the multi-key adversary.
+* `Cslib.Crypto.PRF.isQueryBounded_multiKeyReduction`,
+  `Cslib.Crypto.PRF.isQueryBounded_multiKeyReduction_of_channel`: a reduction makes at most as many
+  queries as the adversary (and in fact at most as many as the adversary makes to channel `j`).
 * `Cslib.Crypto.PRF.interpret_multiKeyReduction_eq_bind`: against a fixed function, a reduction
   runs the adversary with eager uniform tables in place of its lazily sampled channels.
 * `Cslib.Crypto.PRF.multiKeyAdvantage_le_sum`: the multi-key advantage is at most the sum of the
@@ -75,7 +76,6 @@ public section
 namespace Cslib.Crypto.PRF
 
 open Probability
-open scoped NNReal
 
 variable {Key D R : Type} {t : ℕ}
 
@@ -96,12 +96,6 @@ query `(i, x)` with `tables i x`. -/
     [Nonempty R] (A : MultiKeyAdversary t D R) : ProbComp Bool := do
   let tables ← ProbComp.uniform (Fin t → D → R)
   A.run fun (i, x) => pure (tables i x)
-
-/-- The multi-key distinguishing advantage of `A` against `F`. -/
-noncomputable abbrev multiKeyAdvantage [Fintype Key] [Nonempty Key] [Fintype D] [DecidableEq D]
-    [Fintype R] [Nonempty R] (F : Key → D → R) (A : MultiKeyAdversary t D R) : ℝ≥0 :=
-  Game.advantage (ProbComp.eval (multiKeyRealExperiment F A))
-    (ProbComp.eval (multiKeyIdealExperiment A))
 
 /-- The cache of a hybrid reduction: the replies of its lazily sampled channels so far. -/
 abbrev MultiKeyCache (t : ℕ) (D R : Type) := List ((Fin t × D) × R)
@@ -127,6 +121,27 @@ noncomputable def multiKeyReduction [Fintype Key] [Nonempty Key] [DecidableEq D]
   Prod.fst <$> (OracleComp.interpret
     (OracleComp.sumHandler (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
       (multiKeyHandler F j keys)) A).run []
+
+/-- A hybrid reduction forwards only channel `j` to the external PRF oracle: if `A` makes at most
+`Q` queries to channel `j` (with arbitrary queries to other channels), then
+`multiKeyReduction F j A` makes at most `Q` external PRF queries. -/
+theorem isQueryBounded_multiKeyReduction_of_channel [Fintype Key] [Nonempty Key] [DecidableEq D]
+    [Fintype R] [Nonempty R] (F : Key → D → R) (j : ℕ) {A : MultiKeyAdversary t D R} {Q : ℕ}
+    (hQ : OracleComp.IsCostBounded
+      (Sum.elim (fun _ => 0) fun q : Fin t × D => if q.1.val = j then 1 else 0) A Q) :
+    (multiKeyReduction F j A).IsQueryBounded Q := by
+  refine ProbOracleComp.isCostBounded_sample_bind fun keys =>
+    ProbOracleComp.IsCostBounded.run_interpret_map_fst (fun ⟨i, x⟩ cache => ?_) hQ []
+  simp only [StateT.run, multiKeyHandler]
+  by_cases hlt : i.val < j
+  · simp only [hlt, ↓reduceIte, Nat.ne_of_lt hlt]
+    exact ProbOracleComp.IsQueryBounded.sample _
+  · by_cases heq : i.val = j
+    · simp only [heq, Nat.lt_irrefl, ↓reduceIte]
+      exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+        (ProbOracleComp.IsQueryBounded.query (spec := fun _ : D => R) x)
+    · simp only [hlt, heq, ↓reduceIte]
+      exact OracleComp.IsCostBounded.pure _ 0
 
 /-- A hybrid reduction makes at most as many queries as the multi-key adversary: each request
 makes at most one query, and private samples make none. -/
@@ -300,8 +315,10 @@ multi-key advantage of `A` is at most the sum of the PRF advantages of the `t` h
 modeled. The asymptotic word-level statement, for a constant number of keys, is
 `Cslib.Crypto.PseudorandomFunction.multiKey_constantCount`. -/
 theorem multiKeyAdvantage_le_sum (F : Key → D → R) (A : MultiKeyAdversary t D R) :
-    multiKeyAdvantage F A ≤ ∑ j ∈ Finset.range t, advantage F (multiKeyReduction F j A) := by
-  rw [multiKeyAdvantage, eval_multiKeyRealExperiment F A, eval_multiKeyIdealExperiment F A]
+    Game.advantage (ProbComp.eval (multiKeyRealExperiment F A))
+        (ProbComp.eval (multiKeyIdealExperiment A)) ≤
+      ∑ j ∈ Finset.range t, advantage F (multiKeyReduction F j A) := by
+  rw [eval_multiKeyRealExperiment F A, eval_multiKeyIdealExperiment F A]
   exact (Game.advantage_hybrid_le_sum (fun j => hybrid F j A) t).trans <| Finset.sum_le_sum fun j
     hj => le_of_eq <| by
       rw [advantage, eval_realExperiment_multiKeyReduction F (Finset.mem_range.mp hj),
