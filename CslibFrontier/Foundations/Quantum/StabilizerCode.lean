@@ -11,9 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Quantum.CSSCode
 public import CslibFrontier.Foundations.Quantum.StabilizerNullity
 import CslibFrontier.Foundations.Data.BitString.Weight
-import Mathlib.Algebra.Field.ZMod
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.LinearAlgebra.Dual.Lemmas
 import Mathlib.Tactic.Ring
 
 /-!

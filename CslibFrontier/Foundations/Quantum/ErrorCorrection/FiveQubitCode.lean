@@ -13,7 +13,6 @@ public import CslibFrontier.Foundations.Quantum.ErrorCorrection.QuantumSingleton
 public import CslibFrontier.Foundations.Quantum.ErrorCorrection.EastinKnill
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Data.Fin.Tuple.Basic
 
 /-!
 # Stabilizer codes and sharpness witnesses for QECC limits

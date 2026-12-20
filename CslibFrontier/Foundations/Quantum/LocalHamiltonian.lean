@@ -11,9 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Quantum.DensityMatrix
 public import CslibFrontier.Foundations.Quantum.PauliTwirl
 public import CslibFrontier.Computability.Circuit.Quantum.Basic
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.UnitaryGroup
+import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Analysis.Real.Sqrt
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NoncommRing
 import Mathlib.Tactic.NormNum
@@ -209,24 +208,12 @@ eigenspace of every check. -/
     rw [IsHermitian, conjTranspose_mul, conjTranspose_mul, conjTranspose_conjTranspose,
       (H.isHermitian j).eq, Matrix.mul_assoc]
   sq_eq_one j := by
-    have hU1 : U.val * U.valᴴ = 1 := by
-      simpa only [star_eq_conjTranspose] using mem_unitaryGroup_iff.mp U.property
-    have hU2 : U.valᴴ * U.val = 1 := by
-      simpa only [star_eq_conjTranspose] using mem_unitaryGroup_iff'.mp U.property
+    have hU1 : U.val * U.valᴴ = 1 := Unitary.coe_mul_star_self U
+    have hU2 : U.valᴴ * U.val = 1 := Unitary.coe_star_mul_self U
     calc U.val * H.checks j * U.valᴴ * (U.val * H.checks j * U.valᴴ)
         = U.val * H.checks j * (U.valᴴ * U.val) * H.checks j * U.valᴴ := by noncomm_ring
       _ = U.val * (H.checks j * H.checks j) * U.valᴴ := by rw [hU2, Matrix.mul_one]; noncomm_ring
       _ = 1 := by rw [H.sq_eq_one j, Matrix.mul_one, hU1]
-
-private theorem unitary_conjTranspose_mul {ι : Type*} [Fintype ι] [DecidableEq ι]
-    (U : unitaryGroup ι ℂ) : U.valᴴ * U.val = 1 := by
-  simpa only [star_eq_conjTranspose] using mem_unitaryGroup_iff'.mp U.property
-
-private theorem unitary_conj_mul {ι : Type*} [Fintype ι] [DecidableEq ι]
-    (U : unitaryGroup ι ℂ) (A B : Matrix ι ι ℂ) :
-    (U.val * A * U.valᴴ) * (U.val * B * U.valᴴ) = U.val * (A * B) * U.valᴴ := by
-  simp only [Matrix.mul_assoc]
-  rw [← Matrix.mul_assoc U.valᴴ, unitary_conjTranspose_mul, Matrix.one_mul]
 
 /-- The energy is the average of the per-check defects. -/
 theorem energy_eq_avg_checkDefect (H : CheckHamiltonian n m)
@@ -259,8 +246,7 @@ theorem energy_le_one (H : CheckHamiltonian n m)
 /-- Conjugating a check Hamiltonian conjugates its normalized operator. -/
 theorem operator_conjugate (H : CheckHamiltonian n m) (U : unitaryGroup (Fin n → Bool) ℂ) :
     (H.conjugate U).operator = U.val * H.operator * U.valᴴ := by
-  have hU1 : U.val * U.valᴴ = 1 := by
-    simpa only [star_eq_conjTranspose] using mem_unitaryGroup_iff.mp U.property
+  have hU1 : U.val * U.valᴴ = 1 := Unitary.coe_mul_star_self U
   simp only [operator, conjugate, Matrix.mul_smul, Matrix.smul_mul, Finset.mul_sum, Finset.sum_mul,
     Matrix.mul_sub, Matrix.sub_mul, Matrix.mul_one, hU1]
 
@@ -268,21 +254,27 @@ theorem operator_conjugate (H : CheckHamiltonian n m) (U : unitaryGroup (Fin n �
 theorem energy_conj_unitary (H : CheckHamiltonian n m) (U : unitaryGroup (Fin n → Bool) ℂ)
     (ρ : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) :
     (H.conjugate U).energy (U.val * ρ * U.valᴴ) = H.energy ρ := by
-  rw [energy, energy, operator_conjugate, unitary_conj_mul, Matrix.trace_mul_cycle,
-    unitary_conjTranspose_mul, Matrix.one_mul]
+  have hU : U.valᴴ * U.val = 1 := Unitary.coe_star_mul_self U
+  rw [energy, energy, operator_conjugate, Matrix.mul_assoc (U.val * H.operator),
+    ← Matrix.mul_assoc U.valᴴ, ← Matrix.mul_assoc U.valᴴ, hU, Matrix.one_mul,
+    ← Matrix.mul_assoc, Matrix.trace_mul_cycle, ← Matrix.mul_assoc, hU, Matrix.one_mul]
 
 /-- Unitary conjugation preserves commutativity of checks. -/
 theorem IsCommuting.conjugate {H : CheckHamiltonian n m} (hC : H.IsCommuting)
     (U : unitaryGroup (Fin n → Bool) ℂ) : (H.conjugate U).IsCommuting := fun i j => by
-  simp only [CheckHamiltonian.conjugate, unitary_conj_mul, hC i j]
+  have hU : U.valᴴ * U.val = 1 := Unitary.coe_star_mul_self U
+  simp only [CheckHamiltonian.conjugate, Matrix.mul_assoc]
+  rw [← Matrix.mul_assoc U.valᴴ, hU, Matrix.one_mul, ← Matrix.mul_assoc U.valᴴ, hU, Matrix.one_mul,
+    ← Matrix.mul_assoc (H.checks i), hC i j, Matrix.mul_assoc]
 
 /-- Unitary conjugation preserves frustration-freeness. -/
 theorem IsFrustrationFree.conjugate {H : CheckHamiltonian n m} (hFF : H.IsFrustrationFree)
     (U : unitaryGroup (Fin n → Bool) ℂ) : (H.conjugate U).IsFrustrationFree := by
   rcases hFF with ⟨ψ, hψ_norm, hψ_eig⟩
+  have hU : U.valᴴ * U.val = 1 := Unitary.coe_star_mul_self U
   refine ⟨unitaryEquiv U ψ, by rw [(unitaryEquiv U).norm_map, hψ_norm], fun j => ?_⟩
   simp only [CheckHamiltonian.conjugate, unitaryEquiv_apply, Matrix.mulVec_mulVec, Matrix.mul_assoc,
-    unitary_conjTranspose_mul, Matrix.mul_one]
+    hU, Matrix.mul_one]
   rw [← Matrix.mulVec_mulVec, hψ_eig j]
 
 /-- A pure state `ψ` fixed by every check `H.checks j *ᵥ ψ.ofLp = ψ.ofLp` has zero expectation
@@ -314,10 +306,10 @@ theorem ext {H₁ H₂ : CheckHamiltonian n m} (h : H₁.checks = H₂.checks) :
 theorem conjugate_star_cancel (H : CheckHamiltonian n m) (U : unitaryGroup (Fin n → Bool) ℂ) :
     (H.conjugate U).conjugate (star U) = H := by
   refine CheckHamiltonian.ext (funext fun i => ?_)
+  have hU : U.valᴴ * U.val = 1 := Unitary.coe_star_mul_self U
   have hcoe : (star U).val = U.valᴴ := star_eq_conjTranspose U.val
-  simp only [conjugate, hcoe, conjTranspose_conjTranspose, Matrix.mul_assoc,
-    unitary_conjTranspose_mul, Matrix.mul_one]
-  rw [← Matrix.mul_assoc, unitary_conjTranspose_mul, Matrix.one_mul]
+  simp only [conjugate, hcoe, conjTranspose_conjTranspose, Matrix.mul_assoc, hU, Matrix.mul_one]
+  rw [← Matrix.mul_assoc, hU, Matrix.one_mul]
 
 end CheckHamiltonian
 
@@ -543,12 +535,6 @@ theorem toricSub1_ne_self {L : ℕ} (hL : 2 ≤ L) (x : Fin L) : toricSub1 x ≠
 @[expose] def vertEdge (L : ℕ) (x y : Fin L) : Fin (2 * L * L) :=
   ⟨L * L + x.val * L + y.val, by nlinarith [x.isLt, y.isLt]⟩
 
-private theorem fin_mul_add_div {L : ℕ} (x y : Fin L) : (x.val * L + y.val) / L = x.val := by
-  rw [Nat.mul_comm, Nat.mul_add_div (Nat.zero_lt_of_lt x.isLt), Nat.div_eq_of_lt y.isLt, add_zero]
-
-private theorem fin_mul_add_mod {L : ℕ} (x y : Fin L) : (x.val * L + y.val) % L = y.val := by
-  rw [Nat.mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt y.isLt]
-
 /-- Horizontal and vertical torus edges are disjoint. -/
 theorem horizEdge_ne_vertEdge {L : ℕ} (x y x' y' : Fin L) :
     horizEdge L x y ≠ vertEdge L x' y' := by
@@ -558,10 +544,9 @@ theorem horizEdge_ne_vertEdge {L : ℕ} (x y x' y' : Fin L) :
 
 /-- `horizEdge L` is injective in both coordinates. -/
 theorem horizEdge_inj {L : ℕ} {x y x' y' : Fin L}
-    (h : horizEdge L x y = horizEdge L x' y') : x = x' ∧ y = y' := by
-  have hv : x.val * L + y.val = x'.val * L + y'.val := congrArg Fin.val h
-  exact ⟨Fin.ext (by rw [← fin_mul_add_div x y, hv, fin_mul_add_div]),
-    Fin.ext (by rw [← fin_mul_add_mod x y, hv, fin_mul_add_mod])⟩
+    (h : horizEdge L x y = horizEdge L x' y') : x = x' ∧ y = y' :=
+  let ⟨hx, hy⟩ := Nat.mul_add_inj_right y.isLt y'.isLt (congrArg Fin.val h)
+  ⟨Fin.ext hx, Fin.ext hy⟩
 
 /-- `vertEdge L` is injective in both coordinates. -/
 theorem vertEdge_inj {L : ℕ} {x y x' y' : Fin L}
@@ -570,8 +555,8 @@ theorem vertEdge_inj {L : ℕ} {x y x' y' : Fin L}
     have := congrArg Fin.val h
     dsimp only [vertEdge] at this
     omega
-  exact ⟨Fin.ext (by rw [← fin_mul_add_div x y, hv, fin_mul_add_div]),
-    Fin.ext (by rw [← fin_mul_add_mod x y, hv, fin_mul_add_mod])⟩
+  let ⟨hx, hy⟩ := Nat.mul_add_inj_right y.isLt y'.isLt hv
+  exact ⟨Fin.ext hx, Fin.ext hy⟩
 
 private theorem horizEdge_eq_iff {L : ℕ} {x y x' y' : Fin L} :
     horizEdge L x y = horizEdge L x' y' ↔ x = x' ∧ y = y' :=
@@ -682,8 +667,8 @@ theorem toricHamiltonian_checks_star (L : ℕ) (x y : Fin L) :
     (toricHamiltonian L).checks (starCheckIdx L x y) =
       pauliXPow (supportVec (toricStarSupport L x y)) := by
   have hlt : x.val * L + y.val < L * L := by nlinarith [x.isLt, y.isLt]
-  simp only [toricHamiltonian, starCheckIdx, hlt, ↓reduceDIte, fin_mul_add_div, fin_mul_add_mod,
-    Fin.eta]
+  simp only [toricHamiltonian, starCheckIdx, hlt, ↓reduceDIte,
+    Nat.mul_add_div_fin x.val y, Nat.mul_add_mod_of_lt y.isLt, Fin.eta]
 
 /-- Plaquette checks of `toricHamiltonian L` are `Z`-type Pauli strings on
 `toricPlaquetteSupport L x y`. -/
@@ -692,8 +677,8 @@ theorem toricHamiltonian_checks_plaquette (L : ℕ) (x y : Fin L) :
       pauliZPow (supportVec (toricPlaquetteSupport L x y)) := by
   have hge : ¬ L * L + x.val * L + y.val < L * L := by omega
   have hsub : L * L + x.val * L + y.val - L * L = x.val * L + y.val := by omega
-  simp only [toricHamiltonian, plaquetteCheckIdx, hge, ↓reduceDIte, hsub, fin_mul_add_div,
-    fin_mul_add_mod, Fin.eta]
+  simp only [toricHamiltonian, plaquetteCheckIdx, hge, ↓reduceDIte, hsub,
+    Nat.mul_add_div_fin x.val y, Nat.mul_add_mod_of_lt y.isLt, Fin.eta]
 
 private theorem toricCheck_cases (L : ℕ) (j : Fin (2 * L * L)) :
     (∃ x y : Fin L, j = starCheckIdx L x y) ∨ (∃ x y : Fin L, j = plaquetteCheckIdx L x y) := by

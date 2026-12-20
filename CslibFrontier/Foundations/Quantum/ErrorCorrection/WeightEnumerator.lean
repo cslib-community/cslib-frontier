@@ -12,7 +12,6 @@ public import CslibFrontier.Foundations.Algebra.Polynomial.Krawtchouk
 public import CslibFrontier.Foundations.Quantum.ErrorCorrection.KnillLaflamme
 public import CslibFrontier.Foundations.Quantum.ErrorCorrection.QuantumSingleton
 import CslibFrontier.Tactic.SumRing
-import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 
 /-!
 # Shor-Laflamme quantum weight enumerators and subset-level Weyl-Heisenberg duality
@@ -103,7 +102,7 @@ private theorem exp_two_pi_I_mul_div_ne_one {q m : ℕ} (hm0 : 0 < m) (hmq : m <
   have hq0 : (q : ℂ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
   have hmul : (m : ℂ) = (k : ℂ) * q :=
     mul_left_cancel₀ hpi (by linear_combination (div_eq_iff hq0).mp hk)
-  have hint : (m : ℤ) = k * q := by exact_mod_cast hmul
+  have hm_int : (m : ℤ) = k * q := by exact_mod_cast hmul
   have hdvd : (q : ℤ) ≤ m := Int.le_of_dvd (by omega) ⟨k, by linarith⟩
   omega
 

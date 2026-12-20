@@ -13,14 +13,10 @@ public import CslibFrontier.Foundations.Quantum.LocalSupport
 public import Mathlib.Analysis.Calculus.Deriv.Basic
 public import Mathlib.Analysis.CStarAlgebra.Matrix
 public import Mathlib.Analysis.Normed.Algebra.Exponential
-import Mathlib.Analysis.Calculus.Deriv.Add
-import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
-import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
-import Mathlib.Topology.Order.Compact
 
 /-!
 # Lieb-Robinson commutator bound and local-evolution truncation

@@ -13,7 +13,6 @@ public import CslibFrontier.Foundations.Quantum.Pauli
 public import CslibFrontier.Foundations.Quantum.PerturbationProjection
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.UnitaryGroup
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Analysis.Matrix.PosDef
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity

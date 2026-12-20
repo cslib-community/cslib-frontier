@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Quantum.StabilizerCode
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Tactic.FinsetCard
-import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -421,13 +420,6 @@ private lemma card_interval_fin_le_of {L a b k : ℕ} (h : b - a ≤ k) :
     (Finset.univ.filter fun x : Fin L => a ≤ x.val ∧ x.val < b).card ≤ k :=
   (card_interval_fin_le a b).trans h
 
-private lemma card_le_mul_of_subset_biUnion {α β : Type*} [DecidableEq β]
-    {s : Finset β} {t : Finset α} {f : α → Finset β} {c : ℕ}
-    (hsub : s ⊆ t.biUnion f) (hcard : ∀ a ∈ t, (f a).card ≤ c) :
-    s.card ≤ t.card * c :=
-  ((Finset.card_le_card hsub).trans Finset.card_biUnion_le).trans <|
-    (Finset.sum_le_sum hcard).trans_eq (by rw [Finset.sum_const, smul_eq_mul])
-
 /-! ### 4. Bravyi–Terhal (2009) distance bound `d ≤ 2 * ρ * (r + 1) * L ^ (D - 1)` -/
 
 private def btSlabStart (L w k j : ℕ) : ℕ :=
@@ -668,9 +660,10 @@ private lemma card_sliceBox_step_sites_le {D L r ℓ t : ℕ} (i0 : Fin D) (ht :
         · subst hi
           omega
         · exact hxr i hi
-    have h := card_le_mul_of_subset_biUnion hsub fun j _ =>
-      card_filter_coords_one_special_le j _ _
-        (card_toric_extBd_1d_le _ r) (card_toric_nbhd_1d_le ℓ r)
+    have h := (Finset.card_le_card hsub).trans <|
+      Finset.card_biUnion_le_card_mul _ _ _ fun j _ =>
+        card_filter_coords_one_special_le j _ _
+          (card_toric_extBd_1d_le _ r) (card_toric_nbhd_1d_le ℓ r)
     rw [Finset.card_univ, Fintype.card_fin] at h
     exact h.trans_eq (by ring)
   calc (St ∪ extBdSites).card ≤ St.card + extBdSites.card := Finset.card_union_le _ _
@@ -940,11 +933,9 @@ private lemma toricCellA_sep {D L P m r : ℕ} (hm : m = L / P) (hPL : P ≤ L) 
 /-- Total cardinality of all `m` 1D cell walls is at most `m * w`. -/
 theorem card_toricWallAll_le {L P m w : ℕ} :
     (Finset.univ.biUnion (toricWall1D L P m w)).card ≤ m * w := by
-  have h := card_le_mul_of_subset_biUnion (t := (Finset.univ : Finset (Fin m)))
-    (f := toricWall1D L P m w) (c := w) Subset.rfl fun u _ => by
-      dsimp only [toricWall1D]
-      exact card_interval_fin_le_of (by omega)
-  simpa only [Finset.card_univ, Fintype.card_fin] using h
+  simpa only [Finset.card_univ, Fintype.card_fin] using
+    Finset.card_biUnion_le_card_mul Finset.univ (toricWall1D L P m w) w fun u _ =>
+      card_interval_fin_le_of (by omega)
 
 /-- Any site outside the union of core cells `toricCellA` lies in some coordinate's 1D wall. -/
 theorem exists_toricWall1D_of_notMem_cellA {D L P m w : ℕ} (hm : m = L / P) (hPL : P ≤ L)
@@ -1081,10 +1072,11 @@ private lemma card_bpt_skeleton_le {D L P m w : ℕ} (hm : m = L / P) (hPL : P �
       simp only [L1, L2, Finset.mem_biUnion, Finset.mem_univ, true_and, Finset.mem_union,
         Finset.mem_filter]
       exact ⟨u, by omega⟩
-    have h := card_le_mul_of_subset_biUnion (c := 3 * w) hsub fun u _ =>
-      (Finset.card_union_le (L1 u) (L2 u)).trans <|
-        (Nat.add_le_add (card_interval_fin_le_of (k := w) (by omega))
-          (card_interval_fin_le_of (k := 2 * w) (by omega))).trans (by omega)
+    have h := (Finset.card_le_card hsub).trans <|
+      Finset.card_biUnion_le_card_mul _ _ (3 * w) fun u _ =>
+        (Finset.card_union_le (L1 u) (L2 u)).trans <|
+          (Nat.add_le_add (card_interval_fin_le_of (k := w) (by omega))
+            (card_interval_fin_le_of (k := 2 * w) (by omega))).trans (by omega)
     rw [Finset.card_univ, Fintype.card_fin] at h
     exact h.trans_eq (by ring)
   have hC_sub : (Finset.univ.biUnion (toricCellA D L P m w) ∪
@@ -1108,9 +1100,10 @@ private lemma card_bpt_skeleton_le {D L P m w : ℕ} (hm : m = L / P) (hPL : P �
       ⟨(i, j), Finset.mem_offDiag.mpr ⟨Finset.mem_univ _, Finset.mem_univ _, hji.symm⟩,
         Finset.mem_filter.mpr ⟨Finset.mem_univ _,
           Finset.mem_biUnion.mpr ⟨ui, Finset.mem_univ _, hiw⟩, hjn⟩⟩
-  have h := card_le_mul_of_subset_biUnion hC_sub fun p hp =>
-    (card_filter_two_coords_le (Finset.mem_offDiag.mp hp).2.2 wallAll notInnerAll).trans
-      (Nat.mul_le_mul_right _ (Nat.mul_le_mul card_toricWallAll_le hnotInner_card))
+  have h := (Finset.card_le_card hC_sub).trans <|
+    Finset.card_biUnion_le_card_mul _ _ _ fun p hp =>
+      (card_filter_two_coords_le (Finset.mem_offDiag.mp hp).2.2 wallAll notInnerAll).trans
+        (Nat.mul_le_mul_right _ (Nat.mul_le_mul card_toricWallAll_le hnotInner_card))
   rw [Finset.offDiag_card, Finset.card_univ, Fintype.card_fin,
     show D * D - D = D * (D - 1) by rw [Nat.mul_sub_left_distrib, mul_one]] at h
   exact h.trans_eq (by ring)

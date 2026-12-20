@@ -13,7 +13,6 @@ public import CslibFrontier.Foundations.Quantum.HadamardTransform
 public import CslibFrontier.Foundations.Quantum.LocalHamiltonian
 public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.Foundations.Data.BitString.Hamming
-import CslibFrontier.Foundations.Data.BitString.Weight
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
