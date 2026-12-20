@@ -16,10 +16,9 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundan
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafSpillover
 public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.Foundations.Data.Nat.Radix
 import CslibFrontier.Foundations.Data.Nat.RadixUpdate
 import CslibFrontier.Tactic.Realize
-import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.StrideOmega.Facts
 
 /-!
 # Leaf Minimap Lookup, Query, and Overwrite on the Word RAM

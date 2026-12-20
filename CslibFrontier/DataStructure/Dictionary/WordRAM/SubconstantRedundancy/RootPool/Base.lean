@@ -11,7 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Bitstream
 import CslibFrontier.Tactic.Realize
-import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.StrideOmega.Facts
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -375,7 +375,8 @@ private theorem rootPool_tUsed_le {V : ℕ} {e : RootPoolEnv} {counts : ℕ → 
   simpa only [Fintype.card_fin, Fintype.card_prod, ← Nat.mul_assoc,
     Nat.mul_comm e.numRoots 2] using hcard
 
-private theorem lt_div_max_succ {x q K B : ℕ} (hx : x ≤ q) (hK : 1 ≤ K) (hB : q * K ≤ B) :
+/-- Bound `x < B / max K 1 + 1` from `x ≤ q`, `1 ≤ K`, and `q * K ≤ B`. -/
+theorem lt_div_max_succ {x q K B : ℕ} (hx : x ≤ q) (hK : 1 ≤ K) (hB : q * K ≤ B) :
     x < B / max K 1 + 1 :=
   (max_eq_left hK).symm ▸ Nat.lt_succ_of_le
     ((Nat.le_div_iff_mul_le hK).mpr ((Nat.mul_le_mul_right K hx).trans hB))

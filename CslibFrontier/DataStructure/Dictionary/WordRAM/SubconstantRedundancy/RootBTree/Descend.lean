@@ -133,20 +133,6 @@ private theorem writeHeader_preserves {nSlice : ℕ} {e : BTreeSliceEnv} {mem : 
     congr 1 <;> exact readBitsAt_writeBitsAt_of_disjoint hw (Or.inl (by omega)) _ _
   · rfl
 
-private theorem writeBitsAt_ft_bind {totalBits nSlice c₂ bitPos width val : ℕ} {e : BTreeSliceEnv}
-    {s : Memory.State} {α : Type} {k : Unit → Memory.Prog α} {Q : α → Memory.State → Prop}
-    (hv : BTreeEnvValid e.w totalBits nSlice e s) (hkw : width ≤ e.w) (hpos : bitPos < totalBits)
-    (hwf : Memory.WellFormed e.w s)
-    (hk : let t : Memory.State :=
-        { mem := writeBitsAt e.streamBase bitPos width e.w s.mem val, frontier := s.frontier }
-      BTreeEnvValid e.w totalBits nSlice e t → Memory.WellFormed e.w t →
-      Memory.FramedTriple e.w t (k ()) c₂ (e.writeRegion totalBits) Q) :
-    Memory.FramedTriple e.w s
-      (writeBitsAtGenProg (⟨e.streamBase, bitPos, width, e.w⟩, val) >>= k)
-      (4 + c₂) (e.writeRegion totalBits) Q :=
-  (writeBitsAtGenProg_framedTriple_unit hkw hpos hwf hv.frontier_le).call_eq Set.Subset.rfl
-    (hk (hv.of_frontier le_rfl) (hwf.writeBitsAt hkw val))
-
 private def writeBTreeAllocGenProg : BTreeSliceEnv × ℕ → Memory.Prog Unit
   | (e, newAlloc) =>
     writeBitsAtGenProg (⟨e.streamBase, e.sliceBitOff, e.valLaneBits, e.w⟩, newAlloc)
@@ -247,16 +233,20 @@ theorem ensureRootSliceGenProg_framedTriple {w totalBits nSlice : ℕ} {e : BTre
       e.sliceBitOff e.valLaneBits 1 hv.w_pos le_rfl (by omega)
     obtain ⟨hnd2, hdj2⟩ := writeHeader_preserves (e := e) (nSlice := nSlice)
       (e.sliceBitOff + e.valLaneBits) e.valLaneBits 0 hv.w_pos (Nat.le_add_right _ _) (by omega)
-    refine writeBitsAt_ft_bind (c₂ := 16) hv hv.valLaneBits_le ho0 hwf fun hv1 hwf1 =>
-      writeBitsAt_ft_bind (c₂ := 12) hv1 hv.valLaneBits_le ho1 hwf1 fun hv2 hwf2 =>
-        (writeBTreeNodeGenProg_framedTriple hv2 hwf2 hv.nSlice_pos (nd := ⟨1, 0, 0⟩)
-          (Nat.one_lt_two_pow (Nat.ne_of_gt hv.nodeMetaBits_pos)) (Nat.two_pow_pos _)
-          (Nat.two_pow_pos _)).mono le_rfl fun _ t₃ ⟨hwf₃, hfr₃, hsl₃, hdj₃, hmem₃⟩ =>
-          ⟨hwf₃, hfr₃, ?_, fun off width hd =>
-            (hdj₃ _ _ (disjoint_slice_imp_disjoint_node hv.nSlice_pos hd)).trans
-              ((hdj2 off width hd).trans (hdj1 off width hd)),
-            fun a ha => (hmem₃ a ha).trans ((writeBitsAt_outside hv.w_pos ho1 _ _ ha).trans
-              (writeBitsAt_outside hv.w_pos ho0 _ _ ha))⟩
+    refine writeBitsAt_ft_bind (c₂ := 16) hv.valLaneBits_le ho0 hwf hv.frontier_le fun hwf1 =>
+      writeBitsAt_ft_bind (c₂ := 12) hv.valLaneBits_le ho1 hwf1 hv.frontier_le fun hwf2 => ?_
+    have hv2 : BTreeEnvValid e.w totalBits nSlice e
+        { mem := writeBitsAt e.streamBase (e.sliceBitOff + e.valLaneBits) e.valLaneBits e.w
+            (writeBitsAt e.streamBase e.sliceBitOff e.valLaneBits e.w s.mem 1) 0,
+          frontier := s.frontier } := hv.of_frontier le_rfl
+    refine (writeBTreeNodeGenProg_framedTriple hv2 hwf2 hv.nSlice_pos (nd := ⟨1, 0, 0⟩)
+      (Nat.one_lt_two_pow (Nat.ne_of_gt hv.nodeMetaBits_pos)) (Nat.two_pow_pos _)
+      (Nat.two_pow_pos _)).mono le_rfl fun _ t₃ ⟨hwf₃, hfr₃, hsl₃, hdj₃, hmem₃⟩ =>
+        ⟨hwf₃, hfr₃, ?_, fun off width hd =>
+          (hdj₃ _ _ (disjoint_slice_imp_disjoint_node hv.nSlice_pos hd)).trans
+            ((hdj2 off width hd).trans (hdj1 off width hd)),
+          fun a ha => (hmem₃ a ha).trans ((writeBitsAt_outside hv.w_pos ho1 _ _ ha).trans
+            (writeBitsAt_outside hv.w_pos ho0 _ _ ha))⟩
     rw [hsl₃, ensureRootSlice, ite_eq_left ha0]
     exact BTreeSlice.ext
       ((readBitsAt_writeBitsAt_of_disjoint hv.w_pos (Or.inr le_rfl) _ _).trans

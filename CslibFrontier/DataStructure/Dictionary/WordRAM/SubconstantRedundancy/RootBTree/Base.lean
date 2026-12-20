@@ -12,7 +12,6 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSwarProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Bitstream
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
-import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Bitstream-Backed SWAR B+-Tree Base Operations on the Word RAM
@@ -485,7 +484,9 @@ private def writeBTreeNodeMem (e : BTreeSliceEnv) (mem : ℕ → ℕ) (v : ℕ) 
   let m2 := writeBitsAt e.streamBase (btreeNodeKeysOff e v) (btreeKeysBits e) e.w m1 nd.keysWord
   writeBitsAt e.streamBase (btreeNodeValsOff e v) (btreeValsBits e) e.w m2 nd.valsWord
 
-private theorem writeBitsAt_ft_bind {totalBits c₂ bitPos width val : ℕ} {e : BTreeSliceEnv}
+/-- Compose a `writeBitsAtGenProg` step into a `Memory.FramedTriple` continuation over
+`e.writeRegion totalBits`, propagating `Memory.WellFormed`. -/
+theorem writeBitsAt_ft_bind {totalBits c₂ bitPos width val : ℕ} {e : BTreeSliceEnv}
     {s : Memory.State} {α : Type} {k : Unit → Memory.Prog α} {Q : α → Memory.State → Prop}
     (hkw : width ≤ e.w) (hpos : bitPos < totalBits) (hwf : Memory.WellFormed e.w s)
     (hfr : e.streamBase + packedWords totalBits 1 e.w ≤ s.frontier)

@@ -108,24 +108,6 @@ private def encDfsLevelState : DfsLevelState ↪ (Fin 6 → ℕ) :=
 
 private instance : WordEncoding DfsLevelState := ⟨6, encDfsLevelState⟩
 
-private theorem bindWirePure {ε δ β α : Type} [WordEncoding ε] [WordEncoding δ]
-    [WordEncoding β] [WordEncoding α] {fn : ε → δ} {g : δ → β}
-    {safeP : ℕ → δ → Memory.State → Prop} (w : Wire fn)
-    (hP : Realizes .exact (fun d => (pure (g d) : Memory.Prog β))
-      WordEncoding.encode WordEncoding.encode safeP (fun _ _ => 0))
-    {q : ε × β → Memory.Prog α} {safeQ : ℕ → ε × β → Memory.State → Prop}
-    (hQ : Realizes .exact q WordEncoding.encode WordEncoding.encode safeQ (fun _ _ => 0)) :
-    Realizes .exact (fun e => q (e, g (fn e))) WordEncoding.encode WordEncoding.encode
-      (fun w e s => safeP w (fn e) s ∧ safeQ w (e, g (fn e)) s) (fun _ _ => 0) :=
-  ((w.realizes hP).bind₀_of_run hQ (fun e _ => g (fn e)) (fun _ s => s)
-    (fun _ _ => rfl) (fun _ _ => rfl)).congr fun _ => rfl
-
-private theorem realizes_sub2 :
-    Realizes .exact (fun t : ℕ × ℕ => (pure (t.1 - t.2) : Memory.Prog ℕ))
-      WordEncoding.encode WordEncoding.encode (fun _ t _ => t.2 ≤ t.1) (fun _ _ => 0) := by
-  realize
-  exact h
-
 private theorem realizes_hitPack :
     Realizes .exact
       (fun t : ((ℕ × ℕ) × (ℕ × ℕ)) × (ℕ × ℕ) =>
@@ -205,9 +187,8 @@ private def DfsLevelStepPre (w : ℕ) : DfsEnv × DfsLevelState → Memory.State
 /-- Uniform `Realizes .exact` certificate for `dfsLevelStepGenProg`. -/
 private theorem realizes_dfsLevelStepGen :
     Realizes .exact dfsLevelStepGenProg WordEncoding.encode WordEncoding.encode
-      DfsLevelStepPre (fun _ _ => 0) := by
-  let wE (k : Fin 23) (f : DfsEnv → ℕ) (h : ∀ e, encDfsEnv e k = f e) : Wire f :=
-    ⟨fun _ => k, fun e _ => (h e).symm⟩
+      DfsLevelStepPre (fun _ _ => 0) :=
+  let wE {f} (k) (h : ∀ e, encDfsEnv e k = f e) : Wire f := ⟨fun _ => k, fun e _ => (h e).symm⟩
   let wS : Wire (fun x : DfsEnv × DfsLevelState => x.2.toTuple) :=
     (⟨id, fun _ _ => rfl⟩ : Wire DfsLevelState.toTuple).comp Wire.snd
   let wED : Wire (fun x : ((DfsEnv × DfsLevelState) × LevelDesc) × ℕ => (x.1.1.1, x.1.2)) :=
@@ -231,41 +212,42 @@ private theorem realizes_dfsLevelStepGen :
       ((c.node, c.id), c.quot)).comp Wire.snd
      ((wJV.projFst.liftFst.prod wC.projFst.projFst).prod
        (wC.projFst.projSnd.prod wC.projSnd)).realizes realizes_missState)
-  let wSB1 := (wE 1 (·.sc.streamBase) encDfsEnv_coord_1).liftFst (β := DfsLevelState)
+  let wSB1 := (wE 1 encDfsEnv_coord_1).liftFst (β := DfsLevelState)
+  let wCb : Wire (fun x : (DfsEnv × DfsLevelState) × LevelDesc => x.2.cumBranchBits) :=
+    (⟨fun _ => 0, fun d _ => (encLevelDesc_coord_0 d).symm⟩ : Wire (·.cumBranchBits)).liftSnd
+  let hSub := (Wire.pureSub wCb (wE 10 encDfsEnv_coord_10).liftFst.liftFst).consequence_valid
+    (safe' := fun _ d _ => d.1.1.cumBranchBits3 ≤ d.2.cumBranchBits)
+    fun _ d _ hwords _ _ hle => ⟨hle, wCb.encode_word d ▸ hwords (wCb.ix 0)⟩
   let hAct := (((⟨id, fun _ _ => rfl⟩ : Wire fun t : (((ℕ × ℕ) × ℕ) × ℕ) × ℕ =>
       (⟨t.1.1.1.1, t.1.1.1.2, t.1.1.2, t.1.2, t.2⟩ : LevelDescLoc)).comp
-    ((((wSB1.prod (wE 8 (·.descBaseOff) encDfsEnv_coord_8).liftFst).prod
-      (wE 9 (·.descFieldBits) encDfsEnv_coord_9).liftFst).prod
-      (wE 0 (·.sc.w) encDfsEnv_coord_0).liftFst).prod wS.projFst.projFst.projFst)).realizes
-    realizes_readLevelDescGen).bind₀ (bindWirePure ((⟨fun _ => 0,
-      fun d _ => (encLevelDesc_coord_0 d).symm⟩ : Wire (·.cumBranchBits)).liftSnd.prod
-      (wE 10 (·.cumBranchBits3) encDfsEnv_coord_10).liftFst.liftFst) realizes_sub2
-      (Wire.branchLt wJV.projFst ((wE 7 (·.depth) encDfsEnv_coord_7).comp wED.projFst)
+    ((((wSB1.prod (wE 8 encDfsEnv_coord_8).liftFst).prod (wE 9 encDfsEnv_coord_9).liftFst).prod
+      (wE 0 encDfsEnv_coord_0).liftFst).prod wS.projFst.projFst.projFst)).realizes
+      realizes_readLevelDescGen).bind₀ ((hSub.bind₀_of_run
+      (Wire.branchLt wJV.projFst ((wE 7 encDfsEnv_coord_7).comp wED.projFst)
         ((wPr2.realizes realizes_dfsInnerProbe).bind₀
           (Wire.branchEqConst Wire.snd 1 (Wire.fst.realizes hHit) (Wire.fst.realizes hAdv)))
         ((wPr2.realizes realizes_dfsLeafProbe).bind₀ (Wire.branchEqConst Wire.snd 1
           (Wire.fst.realizes hHit)
-          (Wire.fst.realizes ((wJV.prod wIR).realizes realizes_missState))))))
-  refine ((Wire.branchEqConst wS.projFst.projFst.projSnd 0 hAct
+          (Wire.fst.realizes ((wJV.prod wIR).realizes realizes_missState)))))
+      (fun d _ => d.2.cumBranchBits - d.1.1.cumBranchBits3) (fun _ s => s)
+      (fun _ _ => rfl) (fun _ _ => rfl)).congr fun _ => rfl)
+  ((Wire.branchEqConst wS.projFst.projFst.projSnd 0 hAct
       (((Realizes.read WordEncoding.encode (wSB1.ix 0)).congr
         fun e => congrArg Memory.read (wSB1.encode_word e)).bind₀
         (Wire.snd.liftFst.realizes realizes_passState))).congr fun ⟨_, _⟩ => rfl).consequence
-    (fun w ⟨e, st⟩ s _ _ ⟨hw2, _, hj1, h0_imp⟩ => ?_) fun _ _ => le_rfl
-  refine ⟨Nat.two_pow_pos w, Decidable.byCases (p := st.hitTag = 0) (fun hht => by
-      rw [ite_eq_left hht]
-      obtain ⟨hj2, hld, hcb_le, hcb_lt, hpack, hin_imp, hlf_imp⟩ := h0_imp hht
-      refine ⟨hld, hcb_le, (readLevelDesc_state_and_cost _ s).1.symm ▸ ?_⟩
-      have hhit : _ ∧ _ ∧ _ ∧ _ := ⟨hj2, hj1, hcb_lt.trans Nat.lt_two_pow_self, hpack⟩
-      exact Decidable.byCases (p := st.j < e.depth) (fun hlt => by
-        rw [ite_eq_left hlt]
-        refine ⟨(hin_imp hlt).1, Nat.one_lt_two_pow (by omega), ?_⟩
-        dsimp only
-        rw [clientState_dfsInnerProbeProg]
-        exact Decidable.byCases (fun h => (ite_eq_left h).symm ▸ hhit) fun h =>
-          (ite_eq_right h).symm ▸ ⟨(hin_imp hlt).2, hj1⟩) fun hlt =>
-        (ite_eq_right hlt).symm ▸ ⟨hlf_imp hlt, Nat.one_lt_two_pow (by omega), Decidable.byCases
-          (fun h => (ite_eq_left h).symm ▸ hhit) fun h => (ite_eq_right h).symm ▸ hj1⟩)
-    fun hht => (ite_eq_right hht).symm ▸ ⟨trivial, hj1⟩⟩
+    (fun w ⟨e, st⟩ s _ _ ⟨hw2, _, hj1, h0_imp⟩ =>
+      have h1 : Fits w 1 := Nat.one_lt_two_pow (by omega)
+      ⟨Nat.two_pow_pos w, if hht : st.hitTag = 0 then (ite_eq_left hht).symm ▸
+        let ⟨hj2, hld, hcb_le, hcb_lt, hpack, hin_imp, hlf_imp⟩ := h0_imp hht
+        let hhit : _ ∧ _ ∧ _ ∧ _ := ⟨hj2, hj1, hcb_lt.trans Nat.lt_two_pow_self, hpack⟩
+        ⟨hld, hcb_le, (readLevelDesc_state_and_cost _ s).1.symm ▸
+          if hlt : st.j < e.depth then (ite_eq_left hlt).symm ▸
+            ⟨(hin_imp hlt).1, h1, clientState_dfsInnerProbeProg .. ▸
+              Decidable.byCases (fun h => (ite_eq_left h).symm ▸ hhit) fun h =>
+                (ite_eq_right h).symm ▸ ⟨(hin_imp hlt).2, hj1⟩⟩
+          else (ite_eq_right hlt).symm ▸ ⟨hlf_imp hlt, h1, Decidable.byCases
+              (fun h => (ite_eq_left h).symm ▸ hhit) fun h => (ite_eq_right h).symm ▸ hj1⟩⟩
+        else (ite_eq_right hht).symm ▸ ⟨trivial, hj1⟩⟩) fun _ _ => le_rfl
 
 /-- Bounded iteration of `dfsLevelStepGenProg` across `fuel` tree levels. -/
 private def dfsLevelLoopProg : (DfsEnv × DfsLevelState) × ℕ → Memory.Prog DfsLevelState :=

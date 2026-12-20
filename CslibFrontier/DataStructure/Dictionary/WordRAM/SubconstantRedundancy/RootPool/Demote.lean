@@ -64,11 +64,6 @@ private theorem slab_slot_lt {s K off B : ℕ} (hsK : (s + 1) * K ≤ B) (hoff :
     s * K + off < B :=
   (Nat.add_lt_add_left hoff _).trans_le (Nat.add_one_mul s K ▸ hsK)
 
-private theorem lt_div_max_succ {x K B : ℕ} (hK : 1 ≤ K) (hB : (x + 1) * K ≤ B) :
-    x < B / max K 1 + 1 :=
-  (max_eq_left hK).symm ▸
-    (Nat.lt_of_succ_le ((Nat.le_div_iff_mul_le hK).mpr hB)).trans (Nat.lt_succ_self _)
-
 private def wSlab : Wire RootPoolEnv.slabSize :=
   ⟨fun _ => 7, fun e _ => (encRootPoolEnv_coord_7 e).symm⟩
 
@@ -263,8 +258,8 @@ private theorem demote_slab_dir_range {e : RootPoolEnv} (hs : 1 ≤ e.slabSize) 
     dirRootSlabOff e ≤ dirRootSlabIdx e u j ∧ dirRootSlabIdx e u j < dirRootTailPosOff e ∧
     dirRootSlabOff e ≤ dirSlabOwnerRootIdx e sb ∧ dirSlabOwnerRootIdx e sb < dirRootTailPosOff e ∧
     dirRootSlabOff e ≤ dirSlabOwnerOrdIdx e sb ∧ dirSlabOwnerOrdIdx e sb < dirRootTailPosOff e := by
-  have hsbm : sb < maxPoolSlabs e := lt_div_max_succ hs hsb
-  have hjm : j < maxRootSlabs e := lt_div_max_succ hs hj
+  have hsbm : sb < maxPoolSlabs e := lt_div_max_succ (Nat.le_succ sb) hs hsb
+  have hjm : j < maxRootSlabs e := lt_div_max_succ (Nat.le_succ j) hs hj
   wram_omega [slab_slot_lt (Nat.mul_le_mul_right (maxRootSlabs e) hu) hjm]
 
 private theorem demote_hdr_dir_bounds {e : RootPoolEnv} {u : ℕ} (hu : u < e.numRoots) :
@@ -278,8 +273,8 @@ private theorem demote_hdr_write_bounds {e : RootPoolEnv} {u₁ : ℕ} (qPrev sT
     dirSlabCntIdx u₁ < poolDirFields e ∧ dirSUsedIdx < poolDirFields e ∧
       qPrev < 2 ^ e.ptrBits ∧ sTop < 2 ^ e.ptrBits := by
   exact ⟨dir_slabCnt_lt_poolDirFields hu, by wram_omega,
-    (lt_div_max_succ hslab hq_bd).trans_le hptr.maxRootSlabs_le,
-    (lt_div_max_succ hslab hsK).trans_le hptr.maxPoolSlabs_le⟩
+    (lt_div_max_succ (Nat.le_succ qPrev) hslab hq_bd).trans_le hptr.maxRootSlabs_le,
+    (lt_div_max_succ (Nat.le_succ sTop) hslab hsK).trans_le hptr.maxPoolSlabs_le⟩
 
 private theorem demote_post_hdr_setup {V u₁ qPrev sTop : ℕ} {e : RootPoolEnv}
     {counts : ℕ → ℕ} {vals : ℕ → ℕ → ℕ} {mem₀ mem₁ mem₂ mem₃ : ℕ → ℕ}

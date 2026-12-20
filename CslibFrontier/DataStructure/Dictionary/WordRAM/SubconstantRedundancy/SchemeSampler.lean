@@ -15,10 +15,10 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundan
 import CslibFrontier.Computability.WordRAM.Realization.RandomLoop
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Tactic.UniformRelabel
-import CslibFrontier.Tactic.Realize
+import CslibFrontier.Probability.PMF.Subsingleton
 import CslibFrontier.Tactic.RealizeRand
-import Mathlib.GroupTheory.Perm.Option
+import CslibFrontier.Tactic.StrideOmega.Facts
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Fisher–Yates Uniform Matching-Scheme Sampler over a Bitstream on the Word RAM
@@ -70,22 +70,13 @@ open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Bitstream Csli
 
 private local instance (priority := high) {α : Type*} : Nonempty (Equiv.Perm α) := ⟨1⟩
 
-private theorem add_mul_add_le {base a b s : ℕ} (h : a < b) :
-    base + a * s + s ≤ base + b * s :=
-  (Nat.add_assoc ..).symm ▸
-    Nat.add_le_add_left ((Nat.succ_mul a s).symm.trans_le (Nat.mul_le_mul_right s h)) _
-
 private theorem slot_lt {base a b s total : ℕ} (hab : a < b) (hs : 0 < s)
     (hbd : base + b * s ≤ total) : base + a * s < total :=
-  Nat.lt_of_lt_of_le (Nat.lt_add_of_pos_right hs) ((add_mul_add_le hab).trans hbd)
+  (Nat.add_lt_add_left ((Nat.lt_add_of_pos_right hs).trans_le
+    (Cslib.Tactic.StrideOmega.mul_add_le_of_lt hab)) base).trans_le hbd
 
 private theorem add_succ_mul (o j L : ℕ) : o + (j + 1) * L = o + L + j * L := by
   rw [Nat.succ_mul, Nat.add_comm (j * L), Nat.add_assoc]
-
-private theorem pmf_eq_of_subsingleton {α : Type*} [Subsingleton α] (p q : PMF α) : p = q :=
-  PMF.ext fun a =>
-    ((tsum_eq_single a fun _ h => (h (Subsingleton.elim _ _)).elim).symm.trans p.tsum_coe).trans
-      ((tsum_eq_single a fun _ h => (h (Subsingleton.elim _ _)).elim).symm.trans q.tsum_coe).symm
 
 private def fyStepEquiv (m : ℕ) :
     Fin (m + 1) × Equiv.Perm (Fin m) ≃ Equiv.Perm (Fin (m + 1)) :=
@@ -236,7 +227,11 @@ private theorem fySwapMem_isPermSlice {w permBitOff i : ℕ} {senv : FySchemeEnv
     split_ifs with h
     · exact h ▸ readBitsAt_writeBitsAt_self _ _ _ _ _ hv
     · exact readBitsAt_writeBitsAt_of_disjoint hw
-        ((Nat.lt_or_gt_of_ne (Ne.symm h)).imp add_mul_add_le add_mul_add_le) _ _
+        ((Nat.lt_or_gt_of_ne (Ne.symm h)).imp
+          (fun h => Nat.add_assoc .. ▸
+            Nat.add_le_add_left (Cslib.Tactic.StrideOmega.mul_add_le_of_lt h) _)
+          (fun h => Nat.add_assoc .. ▸
+            Nat.add_le_add_left (Cslib.Tactic.StrideOmega.mul_add_le_of_lt h) _)) _ _
   dsimp only [fySwapMem]
   rw [fyStepEquiv_apply]
   cases c using Fin.lastCases with
@@ -262,7 +257,10 @@ private theorem fySwapMem_disjoint {w permBitOff i : ℕ} {senv : FySchemeEnv} {
       readBitsAt senv.streamBase pos k w mem := by
   have hwr {idx : ℕ} (hidx : idx < i + 1) (m : ℕ → ℕ) (v : ℕ) :=
     readBitsAt_writeBitsAt_of_disjoint (base := senv.streamBase) (bitPos' := pos) (k' := k) hw
-      (hpos.elim (fun h => .inr (by omega)) fun h => .inl ((add_mul_add_le hidx).trans h)) m v
+      (hpos.elim (fun h => .inr (by omega)) fun h => .inl
+        (((Nat.add_assoc permBitOff _ _).symm ▸
+          Nat.add_le_add_left (Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := senv.elemBits) hidx)
+            permBitOff).trans h)) m v
   dsimp only [fySwapMem]
   split_ifs
   · exact (hwr c.isLt _ _).trans (hwr (Nat.lt_succ_self i) _ _)
@@ -444,7 +442,7 @@ private theorem samplePerm_law {w permBitOff m : ℕ} {senv : FySchemeEnv}
       fun (_, s') => extractPerm senv.streamBase permBitOff senv.elemBits w m s'.mem) =
       PMF.uniformOfFintype (Equiv.Perm (Fin m)) := by
   induction m with
-  | zero => exact pmf_eq_of_subsingleton _ _
+  | zero => exact Cslib.Probability.PMF.eq_of_subsingleton _ _
   | succ m ih =>
     rw [samplePermLoop_succ_right, RandomizedSpec.run_bind, PMF.map_bind]
     refine (PMF.bind_congr_on_support _ _
@@ -570,7 +568,10 @@ theorem sampleSchemeLoop_support {w totalBits fuel off₀ : ℕ} {senv : FySchem
       rw [Nat.add_zero] at hsl₁
       refine ⟨hb_eq.trans (add_succ_mul off₀ m _).symm, hfr_eq.trans hfr₁, hwf',
         fun a ha => (hout₂ a ha).trans (hout₁ a ha), hdisj, fun hpow => Fin.cases ?_ fun j => ?_⟩
-      · have hslice_eq (k : Fin senv.permLen) := hbits₂ _ _ (Or.inl (add_mul_add_le k.isLt))
+      · have hslice_eq (k : Fin senv.permLen) := hbits₂ _ _ (Or.inl
+          ((Nat.add_assoc off₀ _ _).symm ▸
+            Nat.add_le_add_left
+              (Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := senv.elemBits) k.isLt) off₀))
         simp only [Fin.val_zero, zero_mul, add_zero]
         rw [extractPerm_congr hslice_eq]
         exact fun k => (hslice_eq k).trans (hsl₁ 1 hpow (fun j => Fin.elim0 j) k)
@@ -586,12 +587,16 @@ theorem realizesRand_sampleSchemeLoopGen :
   (RealizesRand.iterate WordEncoding.encode WordEncoding.encode (loop := sampleSchemeLoop)
     (fun _ _ => rfl) (fun _ _ _ => rfl)
     (fun ((senv, _), _) _ => senv.permLen * 13 + 3) (fun ((senv, _), _) _ => senv.permLen)
-    realizesRand_sampleSchemeStepGen).consequence fun _ _ _ _ hwf₀
+    realizesRand_sampleSchemeStepGen).consequence fun _ ⟨⟨senv, off₀⟩, _⟩ _ _ hwf₀
       ⟨tb, hw_eq, heb, hebw, hbd, hfit, hfr⟩ =>
     ⟨fun _ hj _ _ hsup =>
       let ⟨hb, hfr_eq, _⟩ := (sampleSchemeLoop_support hw_eq heb hebw hwf₀
         ((Nat.add_le_add_left (Nat.mul_le_mul_right _ hj.le) _).trans hbd) hfr).2 _ _ hsup
-      ⟨⟨tb, hw_eq, heb, hebw, hb ▸ (add_mul_add_le hj).trans hbd, hfit, hfr_eq.symm ▸ hfr⟩,
+      ⟨⟨tb, hw_eq, heb, hebw, hb ▸ ((Nat.add_assoc off₀ _ _).symm ▸
+          Nat.add_le_add_left
+            (Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := senv.permLen * senv.elemBits) hj)
+            off₀).trans hbd,
+        hfit, hfr_eq.symm ▸ hfr⟩,
         le_rfl, le_rfl⟩,
      le_rfl, le_rfl⟩
 
@@ -605,7 +610,7 @@ theorem sampleScheme_law {w U' off₀ : ℕ} {senv : FySchemeEnv} {s₀ : Memory
           senv.elemBits w senv.permLen s'.mem) =
       PMF.uniformOfFintype (Fin U' → Equiv.Perm (Fin senv.permLen)) := by
   induction U' generalizing off₀ s₀ with
-  | zero => exact pmf_eq_of_subsingleton _ _
+  | zero => exact Cslib.Probability.PMF.eq_of_subsingleton _ _
   | succ m ih =>
     rw [sampleSchemeLoop_succ, RandomizedSpec.run_bind, PMF.map_bind]
     refine (PMF.bind_congr_on_support _ _
@@ -620,7 +625,9 @@ theorem sampleScheme_law {w U' off₀ : ℕ} {senv : FySchemeEnv} {s₀ : Memory
       refine PMF.map_congr_on_support _ _ _ fun ⟨_, _⟩ hs2 => funext (Fin.cases ?_ fun j => ?_)
       · simpa only [Function.comp_apply, Fin.cons_zero, Fin.val_zero, zero_mul, add_zero] using
           extractPerm_congr fun k =>
-            sampleSchemeLoop_disjoint hw_eq hw hs2 (Or.inl (add_mul_add_le k.isLt))
+            sampleSchemeLoop_disjoint hw_eq hw hs2 (Or.inl
+              (Nat.add_assoc .. ▸
+                Nat.add_le_add_left (Cslib.Tactic.StrideOmega.mul_add_le_of_lt k.isLt) _))
       · simp only [Function.comp_apply, Fin.cons_succ, Fin.val_succ, add_succ_mul off₀ j.val]
 
 /-- Exact `DynamicMatching.schemePMF U' n'` uniformity when `senv.permLen = U' + n'`. -/

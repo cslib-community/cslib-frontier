@@ -14,7 +14,7 @@ import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.Wire
 import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg
 import CslibFrontier.Tactic.Realize
-import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.StrideOmega.Facts
 
 /-!
 # Bulk Leaf `Minimap` Builder on the Word RAM
@@ -216,10 +216,6 @@ theorem leafBuildDict_dom_card {U' Q V n' : ℕ} (S : Finset (Fin U')) (hS : S.c
 private def leafQvFin {Q V : ℕ} (p : Fin Q × Fin V) : Fin (Q * V) :=
   ⟨p.1.val * V + p.2.val,
     Nat.mul_comm p.1.val V ▸ Nat.mul_add_lt_mul_of_lt_of_lt p.1.isLt p.2.isLt⟩
-
-private theorem disj_sub {a b c d a' b' : ℕ}
-    (h : b ≤ c ∨ d ≤ a) (ha : a ≤ a') (hb : b' ≤ b) : b' ≤ c ∨ d ≤ a' :=
-  h.imp (le_trans hb) (le_trans · ha)
 
 private theorem slot_end_le (env : LeafMinimapBuildEnv) {b : ℕ} (hb : b < env.sub.mm.nLeaf) :
     env.loc.slotsBitOff + b * env.sp.memBits + env.sp.memBits ≤ env.slotsEndBit := by
@@ -619,7 +615,7 @@ private theorem slot_step_preserves_state {w totalBits Q V qvLen : ℕ} {env : L
     hmod.mem_eq_of_not_mem (hfr_t ▸ hrad_sort.work_lt a ha)
       (Set.disjoint_left.mp hsub_lay.stream_disj ha)
   refine ⟨hrad_sort.of_frontier hfr_t, htab_sort.congr fun _ _ hlo hhi =>
-      hsub_lay.mm_w.symm ▸ hbits_t _ _ (disj_sub hlay.slots_tables_disj.symm hlo hhi),
+      hsub_lay.mm_w.symm ▸ hbits_t _ _ (hlay.slots_tables_disj.symm.imp hhi.trans (·.trans hlo)),
     fun j => (readPacked_congr hw (fun a ha => hwk a (.inl (.inl (.inl (.inl (by
       simpa only [RadixSortEnv.keysReg, RadixSortEnv.reg, hrad_sort.w_eq, Set.mem_Ico]
         using ha)))))) (lt_of_lt_of_eq j.isLt hsub_lay.nLeaf_eq.symm)).trans (hsorted j),
@@ -630,10 +626,12 @@ private theorem slot_step_preserves_state {w totalBits Q V qvLen : ℕ} {env : L
       fun hv0 => readPacked_congr hw (fun a ha => hwk a (.inl (.inl (.inr (by
         simpa only [RadixSortEnv.valsReg, RadixSortEnv.reg, ite_eq_left hv0, hrad_sort.w_eq,
           Set.mem_Ico] using ha))))) (lt_of_lt_of_eq hj hsub_lay.nLeaf_eq.symm), hsub_lay.mm_w]
-  exact ⟨hjl, (hbits_t _ env.qBits (disj_sub hlay.slots_qv_disj.symm (Nat.le_add_right _ _)
-      ((Nat.le_add_right _ _).trans (qv_entry_end_le env hjl)))).trans (hsub_lay.mm_w ▸ hqj),
-    (hbits_t _ env.vBits (disj_sub hlay.slots_qv_disj.symm ((Nat.le_add_right _ _).trans
-      (Nat.le_add_right _ _)) (qv_entry_end_le env hjl))).trans (hsub_lay.mm_w ▸ hvj)⟩
+  exact ⟨hjl, (hbits_t _ env.qBits (hlay.slots_qv_disj.symm.imp
+      ((Nat.le_add_right _ _).trans (qv_entry_end_le env hjl)).trans
+      (·.trans (Nat.le_add_right _ _)))).trans (hsub_lay.mm_w ▸ hqj),
+    (hbits_t _ env.vBits (hlay.slots_qv_disj.symm.imp (qv_entry_end_le env hjl).trans
+      (·.trans ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _))))).trans
+      (hsub_lay.mm_w ▸ hvj)⟩
 
 private theorem leafSlotLoop_framed {w totalBits Q V qvLen : ℕ} {env : LeafMinimapBuildEnv}
     {l : MinimapReplaceLayout}
@@ -707,15 +705,16 @@ private theorem leafSlotLoop_framed {w totalBits Q V qvLen : ℕ} {env : LeafMin
       rw [ht₀, hres]
       exact hft2.mono le_rfl fun _ _ ⟨hacc', hfr', hwf', hbits', hpres', hslot'⟩ =>
         ⟨hacc'.trans hps_succ.symm, hfr'.trans hfr_t, hwf', fun off width hdisj =>
-          (hbits' off width (disj_sub hdisj.symm (Nat.le_add_right _ _)
-            (slot_end_le env (bOf ⟨r, hr⟩).isLt)).symm).trans (hbits_t off width hdisj),
+          (hbits' off width (hdisj.imp (·.trans (Nat.le_add_right _ _))
+            (slot_end_le env (bOf ⟨r, hr⟩).isLt).trans)).trans (hbits_t off width hdisj),
           fun j hj1 hjn => (eq_or_lt_of_le (Nat.lt_succ_iff.mp hj1)).elim (fun h => h ▸ hslot')
             fun hlt => (hpres' _ fun hv => hlt.ne (congrArg Fin.val ((S.orderEmbOfFin hS).injective
               (congrArg Subtype.val ((DynamicMatching.matching scheme S hS.le).injective
                 (Fin.ext hv)))))).trans (hslots_t j hlt hjn)⟩)
     fun _ _ ⟨hacc, hfr_slot, hwf_slot, hbits_slot, hslots_fin⟩ _ => ⟨hacc.trans hps_fin, hfr_slot,
       hwf_slot, htab_sort.congr fun _ _ hlo hhi => hsub_lay.mm_w.symm ▸ hbits_slot _ _
-        (disj_sub hlay.slots_tables_disj.symm hlo hhi), hbits_slot, fun r => hslots_fin _ r.isLt _⟩
+        (hlay.slots_tables_disj.symm.imp hhi.trans (·.trans hlo)), hbits_slot,
+      fun r => hslots_fin _ r.isLt _⟩
 
 private def leafWriteHdrProg : LeafMinimapBuildEnv × (ℕ × ℕ) → Memory.Prog Unit
   | (env, (subIdx, spillAcc)) => do
@@ -803,7 +802,7 @@ private theorem leafWriteHdr_ft {w totalBits Q V qvLen : ℕ} {env : LeafMinimap
       hfr_slot).frame_mono fun _ ha => by simpa only [LeafBuildEnv.streamReg, hew] using ha).mono
     le_rfl fun _ _ hs₁ => hs₁ ▸ ⟨hwf_slot.writeBitsAt (hew ▸ htab_slot.hdrBits_le_w) hdrVal, rfl,
       htab_slot.congr fun _ _ h1 h2 => hew.symm ▸ readBitsAt_writeBitsAt_of_disjoint hw
-        (disj_sub hlay.hdr_tables_disj.symm h1 h2).symm sSlot.mem _,
+        (hlay.hdr_tables_disj.imp (·.trans h1) h2.trans) sSlot.mem _,
       readBitsAt_writeBitsAt_self _ _ _ _ _ hhdr_lt_pow,
       fun _ _ hdisj => congrArg (fun p => p.1 + p.2 * 2 ^ w)
         (readLeafSlot_writeBitsAt_of_disjoint hw hdisj sSlot.mem),
@@ -949,9 +948,9 @@ private theorem minimapBuildLeaf_safe_and_ft {w totalBits Q V qvLen : ℕ}
   rw [hsp_eq]
   exact hft_wh.mono le_rfl fun _ _ ⟨hwf₁, hfr₁, htab₁, hhdr₁, hslot₁, hbits₁⟩ =>
     ⟨hwf₁, hfr₁.trans (hfr_sl.trans hfr_sort), htab₁, hhdr₁,
-      fun r => (hslot₁ _ _ (disj_sub hv₀.hdr_slots_disj.symm (Nat.le_add_right _ _)
+      fun r => (hslot₁ _ _ (hv₀.hdr_slots_disj.imp (·.trans (Nat.le_add_right _ _))
         (slot_end_le env (DynamicMatching.matching scheme S hS.le
-          ⟨S.orderEmbOfFin hS r, S.orderEmbOfFin_mem hS r⟩).isLt)).symm).trans (hslots_sl r),
+          ⟨S.orderEmbOfFin hS r, S.orderEmbOfFin_mem hS r⟩).isLt).trans)).trans (hslots_sl r),
       fun off width hbd h1 h2 => (hbits₁ off width h2).trans ((hbits_sl off width h1).trans
         (readBitsAt_congr_of_add_le (lt_of_lt_of_le (by decide) hv₀.w_ge) hbd fun a ha1 ha2 =>
           hstream_sort a ⟨ha1, by simpa only [hv₀.sub_valid.mm_w] using ha2⟩))⟩

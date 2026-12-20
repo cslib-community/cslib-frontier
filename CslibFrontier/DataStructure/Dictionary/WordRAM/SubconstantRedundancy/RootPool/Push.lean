@@ -258,10 +258,6 @@ def poolPushBackGenProg : RootPoolEnv × (ℕ × (ℕ × ℕ)) → Memory.Prog U
       (∑ u ∈ range e.numRoots, counts u) + 1 ≤ e.poolCap ∧
       val < V
 
-private theorem lt_div_max_succ {j K B : ℕ} (hK : 1 ≤ K) (hB : j * K ≤ B) :
-    j < B / max K 1 + 1 :=
-  (max_eq_left hK).symm ▸ Nat.lt_succ_of_le ((Nat.le_div_iff_mul_le hK).mpr hB)
-
 private theorem dirRootSlabIdx_lt_sor {e : RootPoolEnv} {u j : ℕ} (hu : u < e.numRoots)
     (hj : j < maxRootSlabs e) : dirRootSlabIdx e u j < dirSlabOwnerRootOff e := by
   wram_omega [(Nat.add_lt_add_left hj _).trans_le (Nat.add_one_mul u _ ▸ Nat.mul_le_mul_right _ hu)]
@@ -391,13 +387,12 @@ theorem RootPoolRep.preserveSlabs_of_tailOp {V : ℕ} {e : RootPoolEnv}
     hd1_oth _ (dir_slabCnt_lt_rtOff hu).2 (dir_slabCnt_lt_rtOff hu).1
   by_cases hslab : 1 ≤ e.slabSize
   · have hmps : readDirField e mem₀ dirSUsedIdx < maxPoolSlabs e :=
-      lt_div_max_succ hslab ((Nat.le_add_right _ _).trans (hrep.st_eq.trans_le hrep.sum_le))
+      lt_div_max_succ le_rfl hslab ((Nat.le_add_right _ _).trans (hrep.st_eq.trans_le hrep.sum_le))
     have h_slabs := hrep.preserveOldSlabs (vals' := vals') rfl
       (fun u hu j hj => hd1_q u hu ▸ hj) hsu1.symm.le
       (fun u hu j hj =>
-        have := dirRootSlabIdx_lt_sor hu (lt_div_max_succ hslab
-          ((Nat.mul_le_mul_right _ hj.le).trans
-            ((hrep.root_bounds u hu).2.1.trans (hrep.root_bounds u hu).1)))
+        have := dirRootSlabIdx_lt_sor hu (lt_div_max_succ hj.le hslab
+          ((hrep.root_bounds u hu).2.1.trans (hrep.root_bounds u hu).1))
         hd1_oth _ (by wram_omega) (by wram_omega))
       (fun _ _ => hd1_oth _ (by wram_omega) (by wram_omega))
       (fun _ _ => hd1_oth _ (by wram_omega) (by wram_omega))
@@ -551,8 +546,8 @@ private theorem promote_old_dir_eq {V u₁ : ℕ} {e : RootPoolEnv}
     (∀ s < readDirField e mem₀ dirSUsedIdx,
       readDirField e mem₂ (dirSlabOwnerOrdIdx e s) =
         readDirField e mem₀ (dirSlabOwnerOrdIdx e s)) := by
-  have hq_lt := lt_div_max_succ hv_hslab ((Nat.mul_le_mul_right _ (Nat.le_succ _)).trans hqK1)
-  have hs_lt := lt_div_max_succ hv_hslab
+  have hq_lt := lt_div_max_succ (Nat.le_succ _) hv_hslab hqK1
+  have hs_lt := lt_div_max_succ le_rfl hv_hslab
     ((Nat.le_add_right _ _).trans (hrep.st_eq.trans_le hrep.sum_le))
   have hd {x} (hx : _) :=
     let ⟨h1, h2, h3, h4, h5, h6, h7⟩ := ne6_of_chain Nat.zero_lt_one
@@ -567,9 +562,8 @@ private theorem promote_old_dir_eq {V u₁ : ℕ} {e : RootPoolEnv}
     fun u hu_lt j hj => ?_,
     fun s hs => hd (Or.inr (Or.inr (Or.inl ⟨Nat.le_add_right _ _, Nat.add_lt_add_left hs _⟩))),
     fun s hs => hd (Or.inr (Or.inr (Or.inr ⟨Nat.le_add_right _ _, Nat.add_lt_add_left hs _⟩)))⟩
-  have hjm := lt_div_max_succ hv_hslab
-    ((Nat.mul_le_mul_right _ hj.le).trans
-      ((hrep.root_bounds u hu_lt).2.1.trans (hrep.root_bounds u hu_lt).1))
+  have hjm := lt_div_max_succ hj.le hv_hslab
+    ((hrep.root_bounds u hu_lt).2.1.trans (hrep.root_bounds u hu_lt).1)
   refine hd (Or.inr (Or.inl ⟨(Nat.le_add_right _ _).trans (Nat.le_add_right _ _),
     dirRootSlabIdx_lt_sor hu_lt hjm, fun heq => ?_⟩))
   have heq' : u * maxRootSlabs e + j =

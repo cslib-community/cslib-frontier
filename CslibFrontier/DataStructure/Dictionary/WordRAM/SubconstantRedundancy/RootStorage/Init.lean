@@ -78,24 +78,8 @@ open Finset
 
 /-! ## Section 1: Region-Frame Preservation Lemmas -/
 
-private theorem rootOff_le (fe : RootForestEnv) :
-    fe.forestBitOff ≤ rootPoolOff fe ∧
-    rootSlicesOff fe ≤ fe.forestBitOff + rootForestBits fe ∧
-    rootKeyArrOff fe ≤ fe.forestBitOff + rootForestBits fe ∧
-    rootQuotArrOff fe ≤ fe.forestBitOff + rootForestBits fe ∧
-    rootPoolOff fe ≤ fe.forestBitOff + rootForestBits fe ∧
-    rootPoolValOff fe + poolValBits (rootPoolEnv fe) = fe.forestBitOff + rootForestBits fe :=
-  let l := Nat.le_add_right
-  have heq : rootPoolValOff fe + poolValBits (rootPoolEnv fe) =
-      fe.forestBitOff + rootForestBits fe := by
-    simp only [rootPoolValOff, rootPoolOff, rootQuotArrOff, rootKeyArrOff, rootSlicesOff,
-      rootForestBits, rootForestMetaBits, poolValBits, rootPoolEnv, Nat.add_assoc]
-  have hp := (l _ _).trans ((l _ _).trans heq.le)
-  have hq := (l _ _).trans hp
-  have hk := (l _ _).trans hq
-  ⟨(l _ _).trans ((l _ _).trans ((l _ _).trans (l _ _))), (l _ _).trans hk, hk, hq, hp, heq⟩
-
-private theorem rootPool_frame_of_ge {V : ℕ} {fe : RootForestEnv} {mem mem' : ℕ → ℕ}
+/-- Bitstream invariance at offsets `≥ rootPoolOff fe` preserves `RootPoolRep` and `rootPoolPot`. -/
+theorem rootPool_frame_of_ge {V : ℕ} {fe : RootForestEnv} {mem mem' : ℕ → ℕ}
     (heq : ∀ off width, rootPoolOff fe ≤ off →
       readBitsAt fe.streamBase off width fe.w mem' =
         readBitsAt fe.streamBase off width fe.w mem) :
@@ -107,6 +91,42 @@ private theorem rootPool_frame_of_ge {V : ℕ} {fe : RootForestEnv} {mem mem' : 
       (fun _ _ => heq _ _ ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _))),
     fun _ => Finset.sum_congr rfl fun _ _ =>
       congrArg (rootSlabPot _ _) (heq _ _ (Nat.le_add_right _ _))⟩
+
+/-- Disjoint writes inside the key/quotient arrays `[rootKeyArrOff fe, rootPoolOff fe)` preserve
+`rootCountsOf`, headers (`count` and `insCount`), all B+-tree slices, `RootPoolRep`, and
+`rootPoolPot`. -/
+theorem rootKeyQuot_frame {w V : ℕ} {fe : RootForestEnv} {mem₁ mem₂ : ℕ → ℕ}
+    (hew : w = fe.w)
+    (hdisj : ∀ off width, (off + width ≤ rootKeyArrOff fe ∨ rootPoolOff fe ≤ off) →
+      readBitsAt fe.streamBase off width w mem₂ = readBitsAt fe.streamBase off width w mem₁) :
+    rootCountsOf fe mem₂ = rootCountsOf fe mem₁ ∧
+    (∀ u < fe.numRoots,
+      readRootCount fe mem₂ u = readRootCount fe mem₁ u ∧
+      readRootInsCount fe mem₂ u = readRootInsCount fe mem₁ u) ∧
+    (∀ u < fe.numRoots,
+      extractBTreeSlice (rootSliceEnv fe u) fe.nSlice mem₂ =
+        extractBTreeSlice (rootSliceEnv fe u) fe.nSlice mem₁) ∧
+    (∀ counts vals, RootPoolRep V (rootPoolEnv fe) counts vals mem₁ →
+      RootPoolRep V (rootPoolEnv fe) counts vals mem₂) ∧
+    (∀ counts, rootPoolPot (rootPoolEnv fe) counts mem₂ =
+      rootPoolPot (rootPoolEnv fe) counts mem₁) := by
+  subst hew
+  let l := Nat.le_add_right
+  have hp := fun o k (h : o + k ≤ rootKeyArrOff fe) => hdisj o k (Or.inl h)
+  have hpf := rootPool_frame_of_ge (V := V) fun o k h => hdisj o k (Or.inr h)
+  exact ⟨rootCountsOf_congr fun _ _ _ h => hp _ _ (h.trans (l _ _)),
+    fun u hu =>
+      ⟨hp _ _ ((Nat.add_assoc fe.forestBitOff _ _ ▸ Nat.add_le_add_left
+          (Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := fe.ptrBits)
+            (by omega : 2 * u < 2 * fe.numRoots)) fe.forestBitOff).trans (l _ _)),
+        hp _ _ ((Nat.add_assoc fe.forestBitOff _ _ ▸ Nat.add_le_add_left
+          (Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := fe.ptrBits)
+            (by omega : 2 * u + 1 < 2 * fe.numRoots)) fe.forestBitOff).trans (l _ _))⟩,
+    fun u hu => extractBTreeSlice_congr fun _ _ _ h => hp _ _ (h.trans
+      (Nat.add_assoc (rootSlicesOff fe) _ _ ▸ Nat.add_le_add_left
+        (Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := oneSliceBits fe) hu)
+        (rootSlicesOff fe))),
+    hpf.1, hpf.2⟩
 
 /-- Disjoint writes inside root slice `u₁` preserve headers, keys, quotients, `rootMapOf`,
 other slices, `RootPoolRep`, and `rootPoolPot`. -/
@@ -246,8 +266,11 @@ theorem rootKeyQuotSlot_bounds {w totalBits V u₁ idx : ℕ} {fe : RootForestEn
     Nat.add_assoc _ _ _ ▸ Nat.add_le_add_left (Cslib.Tactic.StrideOmega.mul_add_le_of_lt hl) _
   have hq : rootQuotSlotOff fe u₁ idx + fe.quot1Bits ≤ rootPoolOff fe :=
     Nat.add_assoc _ _ _ ▸ Nat.add_le_add_left (Cslib.Tactic.StrideOmega.mul_add_le_of_lt hl) _
-  have hk' := (hk.trans (rootOff_le fe).2.2.2.1).trans_lt hv.forestEnd_lt_totalBits
-  have hq' := (hq.trans (rootOff_le fe).2.2.2.2.1).trans_lt hv.forestEnd_lt_totalBits
+  let ⟨_, _, _, hqp, hppv, hsum, _⟩ := rootOff_le fe
+  have hp_end : rootPoolOff fe ≤ fe.forestBitOff + rootForestBits fe :=
+    hppv.trans ((l _ _).trans hsum.le)
+  have hk' := (hk.trans (hqp.trans hp_end)).trans_lt hv.forestEnd_lt_totalBits
+  have hq' := (hq.trans hp_end).trans_lt hv.forestEnd_lt_totalBits
   have hw := Nat.lt_of_lt_of_le (Nat.zero_lt_succ 95) hv.w_ge
   ⟨⟨hk, hk'⟩, ⟨hq, hq'⟩,
     ⟨totalBits, hv.w_eq.symm, hw, (l _ 8).trans hv.nodeMetaBits_le,
@@ -327,8 +350,10 @@ private theorem rootHdr_facts {w totalBits V hidx : ℕ} {fe : RootForestEnv}
     Fits w (fe.forestBitOff + hidx * fe.ptrBits) ∧ Fits w hidx :=
   have hle : fe.forestBitOff + hidx * fe.ptrBits + fe.ptrBits ≤ rootSlicesOff fe :=
     Nat.add_assoc _ _ _ ▸ Nat.add_le_add_left (Cslib.Tactic.StrideOmega.mul_add_le_of_lt hhidx) _
+  let ⟨_, hsk, hkq, hqp, hppv, hsum, _⟩ := rootOff_le fe
   have htot := Nat.lt_of_le_of_lt (Nat.le_add_right _ _)
-    ((hle.trans (rootOff_le fe).2.1).trans_lt hv.forestEnd_lt_totalBits)
+    ((hle.trans (hsk.trans (hkq.trans (hqp.trans (hppv.trans
+      ((Nat.le_add_right _ _).trans hsum.le)))))).trans_lt hv.forestEnd_lt_totalBits)
   have hfit := htot.trans_le hv.totalBits_le_pow
   ⟨hle, htot, ⟨totalBits, hv.w_eq.symm, Nat.lt_of_lt_of_le (Nat.zero_lt_succ 95) hv.w_ge,
     hv.ptrBits_le, htot, hv.frontier_le⟩, hfit,
@@ -509,14 +534,16 @@ private theorem rootPopOneStep_framedTriple {w totalBits V u₁ k : ℕ} {fe : R
       · by_cases hu' : u < fe.numRoots <;>
           simp only [Function.update_of_ne h, rootCountsOf, hu', ↓reduceIte]
         exact hrcO u hu' h
+  obtain ⟨hfs, hsk, hkq, hqp, hppv, hsum, _⟩ := rootOff_le fe
   refine Memory.FramedTriple.pure (c := 0) ⟨rfl, hwfB, hfrB.trans hfrA, ?_, hrcB, hri u₁ hu,
     (hH.1 u₁ hu).trans (hP.2.2.1 u₁ hu), hcntB ▸ hH.2.2.1 _ _ hpoolA, hrcO,
     fun u hu' _ => hri u hu', fun u hu' _ => (hH.1 u hu').trans (hP.2.2.1 u hu'),
     fun u hu' i hi' => ⟨(hH.2.1 u hu' i).1.trans (hP.2.2.2 u hu' i hi').1,
       (hH.2.1 u hu' i).2.trans (hP.2.2.2 u hu' i hi').2⟩,
-    fun _ _ hd => (hdisB _ _ (hd.imp id (rootOff_le fe).2.1.trans)).trans
-      (hdisA _ _ (hd.imp (·.trans (rootOff_le fe).1)
-        fun h => Or.inr ((rootOff_le fe).2.2.2.2.2.symm ▸ h)))⟩
+    fun _ _ hd => (hdisB _ _ (hd.imp id (hsk.trans (hkq.trans (hqp.trans (hppv.trans
+        ((Nat.le_add_right _ _).trans hsum.le))))).trans)).trans
+      (hdisA _ _ (hd.imp (·.trans (hfs.trans (hsk.trans (hkq.trans hqp))))
+        fun h => Or.inr (hsum.symm ▸ h)))⟩
   rw [memoryCost_bind', memoryCost_bind', writeRootHdrGenProg, memoryCost_writeBitsAtGenProg,
     memoryCost_pure, Nat.add_zero, hcntB, hH.2.2.2 _]
   rw [Nat.add_sub_cancel] at hpotA
@@ -632,6 +659,8 @@ private theorem rootClearOne_prefix {w totalBits V u₁ : ℕ} {fe : RootForestE
   have hcnt2 : rootCountsOf fe s2.mem = rootCountsOf fe s.mem := funext fun u => by
     by_cases hu' : u < fe.numRoots <;> simp only [rootCountsOf, hu', ↓reduceIte]
     exact hrc2 u hu'
+  obtain ⟨_, hsk, hkq, hqp, hppv, hsum, _⟩ := rootOff_le fe
+  have hk_end := hkq.trans (hqp.trans (hppv.trans ((Nat.le_add_right _ _).trans hsum.le)))
   refine (readRootHdr_framedTriple ((hv.of_frontier hfr1.ge).of_frontier hfr2.ge)
     (by omega)).mono le_rfl fun _ _ ⟨hr3, hs3⟩ => hs3 ▸ ⟨hr3.trans (hrc2 u₁ hu), hwf2,
     hfr2.trans hfr1, (congrArg BTreeSlice.alloc (hH.1 u₁ hu)).trans ha1, hri2, hrc2 u₁ hu,
@@ -641,11 +670,11 @@ private theorem rootClearOne_prefix {w totalBits V u₁ : ℕ} {fe : RootForestE
     fun u hu' h => (hH.1 u hu').trans (hR.2.2.2.2.1 u hu' h),
     fun u hu' i hi' => ⟨(hH.2.1 u hu' i).1.trans (hR.2.2.1 u hu' i hi').1,
       (hH.2.1 u hu' i).2.trans (hR.2.2.1 u hu' i hi').2⟩,
-    fun _ _ hd => (hdis2 _ _ (hd.imp id (rootOff_le fe).2.1.trans)).trans (hdis1 _ _ (hd.imp
+    fun _ _ hd => (hdis2 _ _ (hd.imp id (hsk.trans hk_end).trans)).trans (hdis1 _ _ (hd.imp
       (·.trans ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)))
       (((Nat.add_assoc (rootSlicesOff fe) _ _ ▸ Nat.add_le_add_left
         (Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := oneSliceBits fe) hu)
-        (rootSlicesOff fe)).trans (rootOff_le fe).2.2.1).trans ·)))⟩
+        (rootSlicesOff fe)).trans hk_end).trans ·)))⟩
 
 /-- Uniform parameter-free `Realizes .exact` certificate for `rootClearOneGenProg`. -/
 theorem realizes_rootClearOneGen :
@@ -966,6 +995,7 @@ theorem rootInitAllGenProg_framedTriple {U V n R p_min q_min p_max q_max w total
       List.find?_nil]
   have hpf := rootPool_frame_of_ge (V := V) fun _ _ hlo =>
     hv.w_eq ▸ hdis2 _ _ (Or.inr (((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)).trans hlo))
+  obtain ⟨hfs, hsk, hkq, hqp, hppv, hsum, _⟩ := rootOff_le fe
   refine ⟨hwf2, hfr2.trans hfr1, by
       simp only [rootForestPot, hcnt2, (hpf.2 _).trans hpot1,
         Finset.sum_eq_zero fun u hm => (hz2 u (mem_range.mp hm)).2.1, Nat.mul_zero, Nat.add_zero],
@@ -976,10 +1006,11 @@ theorem rootInitAllGenProg_framedTriple {U V n R p_min q_min p_max q_max w total
       fun u hu => (hz2 u hu).2.1.symm ▸ Or.inl ⟨(hz2 u hu).2.2, hz0 u hu⟩⟩,
       fun u₁ _ => by simp only [emptyTbls, StorageTable.query_empty, hz0 u₁.val (hfe ▸ u₁.isLt),
         Option.map_none]⟩,
-    fun _ _ hd => (hdis2 _ _ (hd.imp id (rootOff_le fe).2.2.1.trans)).trans ?_⟩
+    fun _ _ hd => (hdis2 _ _ (hd.imp id
+      (hkq.trans (hqp.trans (hppv.trans ((Nat.le_add_right _ _).trans hsum.le)))).trans)).trans ?_⟩
   rw [poolDirBits, poolDirFields_rootPoolEnv hv.slabSize_ge] at hdis1
-  exact hdis1 _ _ (hd.imp (·.trans (rootOff_le fe).1)
-    fun h => (Nat.le_add_right _ _).trans ((rootOff_le fe).2.2.2.2.2.symm ▸ h))
+  exact hdis1 _ _ (hd.imp (·.trans (hfs.trans (hsk.trans (hkq.trans hqp))))
+    fun h => (Nat.le_add_right _ _).trans (hsum.symm ▸ h))
 
 /-! ## Section 5: Closed Non-Vacuity Witness -/
 

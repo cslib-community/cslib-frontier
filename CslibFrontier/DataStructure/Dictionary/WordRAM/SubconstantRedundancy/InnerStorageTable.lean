@@ -116,8 +116,6 @@ instance : WordEncoding InnerTableEnv := ⟨8, encInnerTableEnv⟩
 @[expose] def innerPayloadBits (e : InnerTableEnv) : ℕ :=
   e.cap * innerSlotBits e
 
-attribute [wram_arith] innerMetaBits innerSlotBits innerPayloadBits
-
 /-- Pure representation invariant for `StorageTableMeta` stored as a single SWAR word `metaWord`
 at `e.metaBitOff` (`0` for `none`, `k.val + 1` for `some k`). -/
 structure InnerTableMetaRep (e : InnerTableEnv)

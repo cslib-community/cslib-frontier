@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapInit.BaseSubtables.Env
 import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.Computability.WordRAM.Realization.Wire
 import CslibFrontier.Foundations.Data.Finset.OrderGlue
 import CslibFrontier.Tactic.StrideOmega.Facts
 
@@ -159,17 +158,6 @@ private theorem ite_of {P Q R : Prop} [Decidable P] (ht : P → Q) (hf : ¬P →
     if P then Q else R :=
   if h : P then (ite_eq_left h).symm ▸ ht h else (ite_eq_right h).symm ▸ hf h
 
-private theorem bindNat {ε α : Type} [WordEncoding ε] [WordEncoding α]
-    {f : ε → ℕ} {safeP : ℕ → ε → Memory.State → Prop}
-    (hP : Realizes .exact (fun e => (pure (f e) : Memory.Prog ℕ))
-      WordEncoding.encode WordEncoding.encode safeP (fun _ _ => 0))
-    {q : ε × ℕ → Memory.Prog α} {safeQ : ℕ → ε × ℕ → Memory.State → Prop}
-    (hQ : Realizes .exact q WordEncoding.encode WordEncoding.encode safeQ (fun _ _ => 0)) :
-    Realizes .exact (fun e => q (e, f e)) WordEncoding.encode WordEncoding.encode
-      (fun w e s => safeP w e s ∧ safeQ w (e, f e) s) (fun _ _ => 0) :=
-  (hP.bind₀_of_run hQ (fun e _ => f e) (fun _ s => s) (fun _ _ => rfl) (fun _ _ => rfl)).congr
-    fun _ => rfl
-
 private theorem bindRO {ε β α : Type} [WordEncoding ε] [WordEncoding β] [WordEncoding α]
     {p : ε → Memory.Prog β} {sp : ℕ → ε → Memory.State → Prop}
     (hp : Realizes .exact p WordEncoding.encode WordEncoding.encode sp (fun _ _ => 0))
@@ -191,52 +179,6 @@ private theorem seqUnit {ε α : Type} [WordEncoding ε] [WordEncoding α]
       (fun w e s => sp w e s ∧ sq w e ((Memory.spec 0).clientState s (p e))) (fun _ _ => 0) :=
   (hp.bind₀ (Wire.fst.realizes hq)).congr fun _ => rfl
 
-private theorem realizes_actBit {ε α : Type} [WordEncoding ε] [WordEncoding α]
-    {env : ε → MinimapBaseSubEnv} {idx : ε → ℕ} (wE : Wire env) (wI : Wire idx)
-    {p : BitAccess → Memory.Prog α} {safe : ℕ → BitAccess → Memory.State → Prop}
-    (hp : Realizes .exact p WordEncoding.encode WordEncoding.encode safe (fun _ _ => 0)) :
-    Realizes .exact
-      (fun e => p ⟨(env e).mm.streamBase, (env e).actOff + idx e, 1, (env e).mm.w⟩)
-      WordEncoding.encode WordEncoding.encode
-      (fun w e s => Fits w ((env e).actOff + idx e) ∧ Fits w 1 ∧
-        safe w ⟨(env e).mm.streamBase, (env e).actOff + idx e, 1, (env e).mm.w⟩ s)
-      (fun _ _ => 0) :=
-  bindNat (Wire.pureAdd (wActOff.comp wE) wI) (bindNat (Wire.pureConst 1)
-    (hp.reindex
-      (fun e : (ε × ℕ) × ℕ => ⟨(env e.1.1).mm.streamBase, e.1.2, e.2, (env e.1.1).mm.w⟩)
-      WordEncoding.encode
-      (fun | ⟨0, _⟩ => (wB.comp wE).liftFst.liftFst.ix 0 | ⟨1, _⟩ => Wire.fst.projSnd.ix 0
-           | ⟨2, _⟩ => Wire.snd.ix 0 | ⟨3, _⟩ => (wW.comp wE).liftFst.liftFst.ix 0)
-      fun e => fun | ⟨0, _⟩ => (wB.comp wE).liftFst.liftFst.encode_eq e 0
-                   | ⟨1, _⟩ => Wire.fst.projSnd.encode_eq e 0
-                   | ⟨2, _⟩ => Wire.snd.encode_eq e 0
-                   | ⟨3, _⟩ => (wW.comp wE).liftFst.liftFst.encode_eq e 0))
-
-private theorem realizes_strided2Read {ε : Type} [WordEncoding ε]
-    {base off i stride j width wb : ε → ℕ}
-    (wB : Wire base) (wO : Wire off) (wI : Wire i) (wS : Wire stride) (wJ : Wire j)
-    (wK : Wire width) (wW : Wire wb) :
-    Realizes .exact
-      (fun e => readBitsAtGenProg ⟨base e, off e + (i e * stride e + j e) * width e, width e, wb e⟩)
-      WordEncoding.encode WordEncoding.encode
-      (fun w e s => Fits w (i e) ∧ Fits w (stride e) ∧ Fits w (i e * stride e + j e) ∧
-        Fits w (width e) ∧ Fits w (off e + (i e * stride e + j e) * width e) ∧
-        BitAccessPre w ⟨base e, off e + (i e * stride e + j e) * width e, width e, wb e⟩ s)
-      (fun _ _ => 0) :=
-  ((bindNat (Wire.pureMulAdd wI wS wJ) (bindNat (Wire.pureMulAdd Wire.snd wK.liftFst wO.liftFst)
-      (realizes_readBitsAtGen.reindex
-        (fun e : (ε × ℕ) × ℕ => ⟨base e.1.1, e.2, width e.1.1, wb e.1.1⟩) WordEncoding.encode
-        (fun | ⟨0, _⟩ => wB.liftFst.liftFst.ix 0 | ⟨1, _⟩ => Wire.snd.ix 0
-             | ⟨2, _⟩ => wK.liftFst.liftFst.ix 0 | ⟨3, _⟩ => wW.liftFst.liftFst.ix 0)
-        fun e => fun | ⟨0, _⟩ => wB.liftFst.liftFst.encode_eq e 0
-                     | ⟨1, _⟩ => Wire.snd.encode_eq e 0
-                     | ⟨2, _⟩ => wK.liftFst.liftFst.encode_eq e 0
-                     | ⟨3, _⟩ => wW.liftFst.liftFst.encode_eq e 0)))
-    |>.congr fun _ =>
-      congrArg readBitsAtGenProg (congrArg (BitAccess.mk _ · _ _) (Nat.add_comm _ _)))
-    |>.consequence_valid fun _ e _ _ _ _ ⟨h1, h2, h3, h4, h5, h6⟩ =>
-      ⟨⟨h1, h2, h3⟩, ⟨h3, h4, Nat.add_comm (off e) _ ▸ h5⟩, Nat.add_comm (off e) _ ▸ h6⟩
-
 private theorem realizes_strided1Write {ε : Type} [WordEncoding ε]
     {base off idx width wb val : ε → ℕ} (wB : Wire base) (wO : Wire off) (wI : Wire idx)
     (wK : Wire width) (wW : Wire wb) (wV : Wire val) :
@@ -245,7 +187,7 @@ private theorem realizes_strided1Write {ε : Type} [WordEncoding ε]
       WordEncoding.encode WordEncoding.encode
       (fun w e s => Fits w (idx e) ∧ Fits w (width e) ∧ Fits w (off e + idx e * width e) ∧
         BitAccessPre w ⟨base e, off e + idx e * width e, width e, wb e⟩ s) (fun _ _ => 0) :=
-  ((bindNat (Wire.pureMulAdd wI wK wO) (realizes_writeBitsAtGen.reindex
+  ((bindPure (Wire.pureMulAdd wI wK wO) (realizes_writeBitsAtGen.reindex
     (fun e : ε × ℕ => (⟨base e.1, e.2, width e.1, wb e.1⟩, val e.1)) WordEncoding.encode
     (fun | ⟨0, _⟩ => wB.liftFst.ix 0 | ⟨1, _⟩ => Wire.snd.ix 0 | ⟨2, _⟩ => wK.liftFst.ix 0
          | ⟨3, _⟩ => wW.liftFst.ix 0 | ⟨4, _⟩ => wV.liftFst.ix 0)
@@ -281,10 +223,6 @@ private theorem ft_post {α : Type} {w c : ℕ} {S : Set ℕ} {p : Memory.Prog �
     {Q : α → Memory.State → Prop} {s : Memory.State} (h : Memory.FramedTriple w s p c S Q) :
     Q ((Memory.spec 0).clientResult s p) ((Memory.spec 0).clientState s p) :=
   (framedTriple_iff_realization.mp h).2.2.2
-
-private theorem disj_sub {a b c d lo hi : ℕ} (h : DisjointIntervals a b c d)
-    (hlo : a ≤ lo) (hhi : hi ≤ b) : hi ≤ c ∨ d ≤ lo :=
-  h.imp hhi.trans fun hd => hd.trans hlo
 
 private theorem base_choose_entry_lt {env : MinimapBaseSubEnv} {X fr u remK : ℕ}
     (hv : env.Valid X fr) (hu : u < env.mm.uLeaf + 1) (hrem : remK < env.mm.nLeaf + 1) :
@@ -356,7 +294,7 @@ private def ClearActOnlyStepPre (w : ℕ) : MinimapBaseSubEnv × ℕ → Memory.
 private theorem realizes_clearActOnlyBody :
     Realizes .exact clearActOnlyBodyProg WordEncoding.encode WordEncoding.encode
       ClearActOnlyStepPre (fun _ _ => 0) :=
-  ((realizes_actBit Wire.fst Wire.snd
+  ((realizes_bit1Access (wB.comp Wire.fst) (wActOff.comp Wire.fst) Wire.snd (wW.comp Wire.fst)
     (Wire.appConst Wire.id 0 realizes_writeBitsAtGen)).congr fun ⟨_, _⟩ => rfl).consequence_valid
     fun _ ⟨env, _⟩ _ _ _ _ ⟨_, hew, hv, hu⟩ =>
       have ⟨h1, h2, h3⟩ := hv.bit1Access_ok (env.act_entry_lt (hu.trans_le (Nat.le_add_right _ _)))
@@ -400,7 +338,7 @@ private def TransClearBufBodyPre (w : ℕ) : MinimapBaseSubEnv × ℕ → Memory
 private theorem realizes_transClearBufBody :
     Realizes .exact transClearBufBodyProg WordEncoding.encode WordEncoding.encode
       TransClearBufBodyPre (fun _ _ => 0) :=
-  ((bindNat (Wire.pureConst 0) (realizes_strided1Write wB.liftFst.liftFst wBufOff.liftFst.liftFst
+  ((bindPure (Wire.pureConst 0) (realizes_strided1Write wB.liftFst.liftFst wBufOff.liftFst.liftFst
     Wire.fst.projSnd wSlot.liftFst.liftFst wW.liftFst.liftFst Wire.snd)).congr
     fun ⟨_, _⟩ => rfl).consequence_valid fun _ ⟨env, _⟩ _ _ _ _ ⟨_, hew, hv, hr⟩ =>
     have hpos := (hv.buf_entry_lt hr).trans_le env.writeEndBit_le_endBit
@@ -472,12 +410,12 @@ theorem realizes_readTransElem :
   ((Wire.branchEq Wire.snd
       (Wire.comp ⟨fun _ => 1, fun e _ => (encTransReplaceArgs_coord_1 e).symm⟩ wA)
       (Wire.comp ⟨fun _ => 2, fun e _ => (encTransReplaceArgs_coord_2 e).symm⟩ wA).pureWire
-    (realizes_strided2Read (wB.comp wE)
+    (realizes_stridedAccess (wB.comp wE)
       (Wire.comp ⟨_, fun e _ => ((encMinimapBaseSubEnv_scan e _).trans
         ((encMinimapScanEnv_elem e.scan _).trans (encMinimapElemEnv_elemOff e.scan.elem 0))).symm⟩
         wE)
       (Wire.comp ⟨fun _ => 0, fun e _ => (encTransReplaceArgs_coord_0 e).symm⟩ wA)
-      (wN.comp wE) Wire.snd (wIdB.comp wE) (wW.comp wE))).congr
+      (wN.comp wE) Wire.snd (wIdB.comp wE) (wW.comp wE) realizes_readBitsAtGen)).congr
     fun ⟨⟨_, _⟩, _⟩ => rfl).consequence_valid fun _ ⟨⟨_, _⟩, _⟩ _ _ _ _
     ⟨_, hew, hv, hsub, hr, _⟩ => hew ▸ ite_of (fun _ => trivial) fun _ =>
       hv.stridedAccess_ok (hsub.trans hv.chooseUn_lt_pow_w)
@@ -563,27 +501,28 @@ private theorem realizes_rankActStep :
   let wRK : Wire (fun x : T => x.1.2.2.1) := Wire.fst.projSnd.projSnd.projFst
   let wRA : Wire (fun x : T => x.1.2.2.2.1) := Wire.fst.projSnd.projSnd.projSnd.projFst
   let wRX : Wire (fun x : T => x.1.2.2.2.2) := Wire.fst.projSnd.projSnd.projSnd.projSnd
-  have hReadCh := bindNat (Wire.pureSub (wU.comp wE) Wire.snd)
-    (bindNat (Wire.addConst (wN.comp wE).liftFst 1)
-      (realizes_strided2Read (wB.comp wE).liftFst.liftFst
+  have hReadCh := bindPure (Wire.pureSub (wU.comp wE) Wire.snd)
+    (bindPure (Wire.addConst (wN.comp wE).liftFst 1)
+      (realizes_stridedAccess (wB.comp wE).liftFst.liftFst
         ((Wire.comp ⟨_, fun e _ => ((encMinimapBaseSubEnv_scan e _).trans
           ((encMinimapScanEnv_elem e.scan _).trans ((encMinimapElemEnv_base e.scan.elem _).trans
             (encMinimapInitEnv_chooseOff e.scan.elem.base 0)))).symm⟩ wE)).liftFst.liftFst
         Wire.fst.projSnd Wire.snd wRK.liftFst.liftFst
         ((repW 0 encMinimapReplaceLayout_coord_0).comp wE).liftFst.liftFst
-        (wW.comp wE).liftFst.liftFst))
+        (wW.comp wE).liftFst.liftFst realizes_readBitsAtGen))
   let w0 : Wire (fun x : (((T × ℕ) × ℕ) × ℕ) × ℕ => x.1.1.1.1) :=
     Wire.fst.liftFst.liftFst.liftFst
-  have hAfterCh := bindNat (Wire.pureAdd wRA.liftFst Wire.snd)
-    (bindNat (Wire.pureConst 1) (bindNat (Wire.pureSub wRK.liftFst.liftFst.liftFst Wire.snd)
-      (bindNat ((Wire.branchEq (wIdx.comp w0) (Wire.fst.projFst.projSnd.comp w0)
+  have hAfterCh := bindPure (Wire.pureAdd wRA.liftFst Wire.snd)
+    (bindPure (Wire.pureConst 1) (bindPure (Wire.pureSub wRK.liftFst.liftFst.liftFst Wire.snd)
+      (bindPure ((Wire.branchEq (wIdx.comp w0) (Wire.fst.projFst.projSnd.comp w0)
           (Wire.pureSub ((wN.comp wE).comp w0) (wRK.comp w0)) (wRX.comp w0).pureWire).congr
         fun _ => (apply_ite pure ..).symm)
         ((Wire.snd.comp w0).liftFst.prod (Wire.fst.projSnd.prod
           (Wire.fst.liftFst.liftFst.projSnd.prod Wire.snd))).pureWire)))
-  exact ((bindNat (Wire.addConst (Wire.snd.projFst :
+  exact ((bindPure (Wire.addConst (Wire.snd.projFst :
       Wire (fun x : (MinimapBaseSubEnv × ℕ) × RankActState => x.2.1)) 1)
-    (bindRO (realizes_actBit wE wIdx realizes_readBitsAtGen)
+    (bindRO (realizes_bit1Access (wB.comp wE) (wActOff.comp wE) wIdx (wW.comp wE)
+        realizes_readBitsAtGen)
       (Wire.branchEqConst Wire.snd 1
         (Wire.fst.realizes (bindRO hReadCh hAfterCh
           (fun _ _ => clientResult_readBitsAtGenProg ..)
@@ -779,7 +718,7 @@ private theorem setupSPrimeAct_act_ft {X subIdx : ℕ} {env : MinimapBaseSubEnv}
   obtain ⟨hwf2, hfr2, hb2, hd2⟩ := ft_post h2
   have hd12 o w' d := (hd2 o w' (d.imp (·.trans (Nat.le_add_right _ _)) id)).trans (hd1 o w' (du d))
   have helem2 := preserve_elem_of_disj hv helem fun _ _ h1 h2 =>
-    hd12 _ _ (disj_sub hv.elem_act_disjoint h1 h2)
+    hd12 _ _ (hv.elem_act_disjoint.imp h2.trans (·.trans h1))
   have hu2 u hu := (hd2 (env.actOff + u) 1 (.inl (Nat.add_le_add_left hu _))).trans (hu1 u hu)
   have h3 := setActBallsProg_ft ((hfr2.trans hfr1).symm ▸ hv.toScanValid) hwf2 hsub helem2 hu2
   obtain ⟨hwf3, hfr3, ha3, hd3⟩ := ft_post h3
@@ -844,7 +783,7 @@ theorem setupSPrimeActProg_ft {X subIdx : ℕ} {env : MinimapBaseSubEnv}
   intro S xOld S'
   obtain ⟨_, ⟨hwf5, hfr5s, ha5, hb5, hd5⟩, hseq⟩ := setupSPrimeAct_act_ft hv hwf hsub helem
   have hrk := (rankActLoopProg_ft (S' := S') (hxNew := mem_insert_self _ _) (hfr5s.symm ▸ hv)
-    (hch.congr fun _ _ h1 h2 => hd5 _ _ (disj_sub hv.choose_act_disjoint h1 h2)) ha5).2
+    (hch.congr fun _ _ h1 h2 => hd5 _ _ (hv.choose_act_disjoint.imp h2.trans (·.trans h1))) ha5).2
   exact (hseq (Memory.FramedTriple.call (c₂ := 0) hrk (Set.empty_subset _)
     fun _ _ ⟨ht, hr1, hr2⟩ _ => ht ▸ Memory.FramedTriple.pure
       ⟨hwf5, hfr5s, hr1, hr2, ha5, hb5, hd5⟩)).mono (by omega) fun _ _ h => h
@@ -857,11 +796,11 @@ theorem realizes_setupSPrimeAct :
   ((seqUnit (wE.realizes realizes_clearActOnly)
     (seqUnit ((wBaseScan.comp wE).realizes realizes_setActBins)
       (seqUnit (((wBaseScan.comp wE).prod Wire.fst.projSnd).realizes realizes_setActBalls)
-        (seqUnit (realizes_actBit wE Wire.snd.projFst
+        (seqUnit (realizes_bit1Access (wB.comp wE) (wActOff.comp wE) Wire.snd.projFst (wW.comp wE)
             (Wire.appConst Wire.id 0 realizes_writeBitsAtGen))
-          (seqUnit (realizes_actBit wE Wire.snd.projSnd
+          (seqUnit (realizes_bit1Access (wB.comp wE) (wActOff.comp wE) Wire.snd.projSnd (wW.comp wE)
               (Wire.appConst Wire.id 1 realizes_writeBitsAtGen))
-            (bindNat (Wire.pureConst 0)
+            (bindPure (Wire.pureConst 0)
               (((((wE.liftFst.prod Wire.fst.projSnd.projSnd).prod (Wire.snd.prod
                 ((wN.comp wE).liftFst.prod (Wire.snd.prod Wire.snd)))).prod
                 (wU.comp wE).liftFst).realizes realizes_rankActLoop).bind₀
@@ -875,7 +814,8 @@ theorem realizes_setupSPrimeAct :
       have hrk := (rankActLoopProg_ft
         (S' := ⟨insert ⟨xNew, hx⟩ _, sPrime_card_eq _ ⟨rOld, hro⟩ hxNew⟩)
         (hxNew := mem_insert_self _ _) (hfr5s.symm ▸ hv)
-        (hch.congr fun _ _ h1 h2 => hd5 _ _ (disj_sub hv.choose_act_disjoint h1 h2)) ha5).1
+        (hch.congr fun _ _ h1 h2 => hd5 _ _
+          (hv.choose_act_disjoint.imp h2.trans (·.trans h1))) ha5).1
       have ⟨ho1, ho2, ho3⟩ := (hfr3.symm ▸ hv).bit1Access_ok
         (env.act_entry_lt (((hv.subsetOf hsub).val.orderEmbOfFin _ ⟨rOld, hro⟩).isLt.trans_le
           (Nat.le_add_right _ _)))
@@ -968,19 +908,19 @@ private theorem realizes_transMatchStep :
   let wE1 : Wire (fun x : T × ℕ => x.1.1.1) := wE.liftFst
   let wE3 : Wire (fun x : ((T × ℕ) × ℕ) × ℕ => x.1.1.1.1.1) := wE1.liftFst.liftFst
   let wM3 : Wire (fun x : ((T × ℕ) × ℕ) × ℕ => x.1.1.1.1.2) := wM.liftFst.liftFst.liftFst
-  have hReadPa := bindNat (Wire.addConst (wIdB.comp wE1).liftFst 1)
-    (realizes_strided2Read (wB.comp wE1).liftFst.liftFst
+  have hReadPa := bindPure (Wire.addConst (wIdB.comp wE1).liftFst 1)
+    (realizes_stridedAccess (wB.comp wE1).liftFst.liftFst
       (Wire.comp ⟨_, fun e _ => ((encMinimapBaseSubEnv_scan e _).trans
         (encMinimapScanEnv_schemeOff e.scan 0)).symm⟩ wE1).liftFst.liftFst
       (wRnd.comp wM.liftFst).liftFst.liftFst Wire.fst.projSnd Wire.fst.liftFst.projSnd Wire.snd
-      (wW.comp wE1).liftFst.liftFst)
-  have hAct1 := bindNat (Wire.pureAdd (wU.comp wE1) (wN.comp wE1))
+      (wW.comp wE1).liftFst.liftFst realizes_readBitsAtGen)
+  have hAct1 := bindPure (Wire.pureAdd (wU.comp wE1) (wN.comp wE1))
     (bindRO hReadPa (Wire.branchLt Wire.snd Wire.fst.projSnd
       (bindRO (((wBaseScan.comp wE3).prod ((wRnd.comp wM3).prod Wire.snd)).realizes
           realizes_scanCircleNext)
         ((Wire.branchLe (wU.comp wE3.liftFst) Wire.snd
           (Wire.branchLt Wire.snd Wire.fst.liftFst.projSnd
-            (bindNat (Wire.pureSub Wire.snd (wU.comp wE3.liftFst)) (Wire.addConst Wire.snd 1))
+            (bindPure (Wire.pureSub Wire.snd (wU.comp wE3.liftFst)) (Wire.addConst Wire.snd 1))
             (Wire.pureConst 0)) (Wire.pureConst 0)).congr fun _ => (ite_and ..).symm.trans
           ((ite_congr rfl (fun _ => congrArg pure (Nat.add_comm _ 1)) fun _ => rfl).trans
             (apply_ite pure ..).symm))
@@ -999,7 +939,8 @@ private theorem realizes_transMatchStep :
         | rfl | exact (StateTransitionSpec.clientState_bind ..).trans clientState_scanCircleNextProg
   exact ((bindRO (((wE.prod (Wire.comp ⟨_, fun e i => (encTransMatchArgs_replace e i).symm⟩
       wM)).prod Wire.snd).realizes realizes_readTransElem)
-    (bindRO (realizes_actBit wE1 Wire.snd realizes_readBitsAtGen) hVal
+    (bindRO (realizes_bit1Access (wB.comp wE1) (wActOff.comp wE1) Wire.snd (wW.comp wE1)
+        realizes_readBitsAtGen) hVal
       (fun _ _ => clientResult_readBitsAtGenProg ..) (fun _ _ => clientState_readBitsAtGenProg ..))
     (fun _ _ => rfl) (fun _ _ => clientState_readTransElem ..)).congr (fun ⟨⟨_, _⟩, _⟩ => by
       dsimp only [transMatchStepProg]
@@ -1068,9 +1009,10 @@ theorem clientResult_transMatchStep (d : MinimapBaseSubEnv × TransMatchArgs)
     (k : ℕ) (t : Memory.State) :
     (Memory.spec 0).clientResult t (transMatchStepProg (d, k)) = k + 1 := by
   rcases d with ⟨_, _⟩
-  simp only [transMatchStepProg, StateTransitionSpec.clientResult_bind]
-  split <;> simp only [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_pure]
-  split <;> simp only [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_pure]
+  dsimp only [transMatchStepProg]
+  repeat
+    (first | rw [StateTransitionSpec.clientResult_bind] |
+      rw [StateTransitionSpec.clientResult_pure] | split_ifs)
 
 /-- `Memory.FramedTriple` specification for `transMatchLoopProg`, recording round matches for all
 balls of `S'` into `buf[0..nLeaf)` in cost `(4 * (uLeaf + nLeaf) + 16) * nLeaf` within
@@ -1136,7 +1078,8 @@ theorem transMatchLoopProg_ft {X subIdx roundIdx : ℕ} {env : MinimapBaseSubEnv
           exact lt_of_le_of_lt (show 1 + b.val ≤ 2 * env.mm.nLeaf + 1 from by omega)
             hv.two_nLeaf_lt_slotBits)
       have hact {z} (hz : z < env.mm.uLeaf + env.mm.nLeaf) := hdt (env.actOff + z) 1
-        (disj_sub hv.act_buf_disjoint (Nat.le_add_right _ _) (Nat.add_le_add_left hz _))
+        (hv.act_buf_disjoint.imp (Nat.add_le_add_left hz _).trans
+          (·.trans (Nat.le_add_right _ _)))
       have hA_t (u : Fin env.mm.uLeaf) :=
         (hact (u.isLt.trans_le (Nat.le_add_right _ _))).trans (hA u)
       have hB_t (b : Fin env.mm.nLeaf) := (Nat.add_assoc env.actOff env.mm.uLeaf b.val ▸
@@ -1155,7 +1098,7 @@ theorem transMatchLoopProg_ft {X subIdx roundIdx : ℕ} {env : MinimapBaseSubEnv
         (Memory.FramedTriple.call_eq (c₂ := 2 + (2 + (4 * (env.mm.uLeaf + env.mm.nLeaf) + 4)))
           ((readTransElemProg_ft (args := args.replace) hvt hsub hk
             (preserve_elem_of_disj hv helem fun _ _ h1 h2 =>
-              hdt _ _ (disj_sub hv.elem_buf_disjoint h1 h2))).mono le_rfl
+              hdt _ _ (hv.elem_buf_disjoint.imp h2.trans (·.trans h1)))).mono le_rfl
             fun _ _ h => ⟨h.1.trans ((ite_congr (propext (@Fin.ext_iff _ ⟨k, hk⟩ rOld).symm)
               (fun _ => rfl) fun _ => rfl).trans ((apply_ite Fin.val ..).symm.trans
                 (congrArg Fin.val (sPrimeElemEquiv_apply_val S rOld hxNew ⟨k, hk⟩)).symm)), h.2⟩)
@@ -1167,7 +1110,7 @@ theorem transMatchLoopProg_ft {X subIdx roundIdx : ℕ} {env : MinimapBaseSubEnv
       by_cases haA : a ∈ A
       · obtain ⟨hpa_eq, hpa_lt, _, hspec⟩ := scanCircle_at_round hrnd
           (env.preserve_scheme_of_disj hsch fun _ _ h1 h2 =>
-            hdt _ _ (disj_sub hv.scheme_buf_disjoint h1 h2)) hA_t hB_t haA
+            hdt _ _ (hv.scheme_buf_disjoint.imp h2.trans (·.trans h1))) hA_t hB_t haA
         rw [ite_eq_left haA, ite_eq_left rfl]
         refine readBitsAtGenProg_framedTriple_bind (c₂ := 4 * (env.mm.uLeaf + env.mm.nLeaf) + 4)
           hv.w_pos _ _ _ (env.scheme_entry_lt hrnd (a.isLt.trans_le (Nat.le_add_right _ _)))

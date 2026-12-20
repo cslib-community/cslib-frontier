@@ -88,15 +88,20 @@ theorem rootCount_le_tc {U V n R p_min q_min p_max q_max : ℕ}
     readRootCount fe mem u ≤ fe.tableCap1 := by
   simpa only [rootCountsOf, ite_eq_left hu, rootPoolEnv] using (hcore.pool.root_bounds u hu).1
 
-private theorem rootOff_le (fe : RootForestEnv) :
-    fe.forestBitOff ≤ rootQuotArrOff fe ∧ rootSlicesOff fe ≤ rootQuotArrOff fe ∧
-    rootQuotArrOff fe ≤ rootPoolValOff fe ∧ rootPoolOff fe ≤ rootPoolValOff fe ∧
-    fe.forestBitOff ≤ rootPoolValOff fe ∧ rootHdrBits fe ≤ rootPoolValOff fe ∧
+/-- Offset ordering and total-width identity across the contiguous sections of `RootForestEnv`
+(header, slices, keys, quotients, pool directory, and pool values). -/
+theorem rootOff_le (fe : RootForestEnv) :
+    fe.forestBitOff ≤ rootSlicesOff fe ∧
+    rootSlicesOff fe ≤ rootKeyArrOff fe ∧
+    rootKeyArrOff fe ≤ rootQuotArrOff fe ∧
+    rootQuotArrOff fe ≤ rootPoolOff fe ∧
+    rootPoolOff fe ≤ rootPoolValOff fe ∧
+    rootPoolValOff fe + poolValBits (rootPoolEnv fe) = fe.forestBitOff + rootForestBits fe ∧
+    rootHdrBits fe ≤ rootPoolValOff fe ∧
     fe.numRoots * oneSliceBits fe ≤ rootPoolValOff fe ∧
     fe.numRoots * fe.tableCap1 * fe.fpBits ≤ rootPoolValOff fe ∧
     rootPoolDirFieldsOf fe * fe.ptrBits ≤ rootPoolValOff fe ∧
-    2 + fe.numRoots ≤ rootPoolDirFieldsOf fe ∧
-    rootPoolValOff fe + poolValBits (rootPoolEnv fe) = fe.forestBitOff + rootForestBits fe := by
+    2 + fe.numRoots ≤ rootPoolDirFieldsOf fe := by
   dsimp only [rootPoolValOff, rootPoolOff, rootQuotArrOff, rootKeyArrOff, rootSlicesOff,
     rootHdrBits, rootForestBits, rootForestMetaBits, rootPoolDirFieldsOf, poolValBits, rootPoolEnv]
   omega
@@ -262,7 +267,7 @@ theorem rootForestEnvValid_arith {w totalBits V : ℕ} {fe : RootForestEnv}
     2 ^ fe.valLaneBits ≤ 2 ^ fe.w ∧
     V ≤ 2 ^ fe.valBits := by
   rcases hv.w_eq with rfl
-  obtain ⟨_, _, _, _, _, _, hsl_pv, hk_pv, hdf_pv, _, hsum⟩ := rootOff_le fe
+  obtain ⟨_, _, _, _, _, hsum, _, hsl_pv, hk_pv, hdf_pv, _⟩ := rootOff_le fe
   have hfb := hv.forestEnd_lt_totalBits.trans_le hv.totalBits_le_pow
   have hpv : rootPoolValOff fe < 2 ^ fe.w := (Nat.le_add_right _ _).trans_lt (hsum ▸ hfb)
   have ht := Nat.mul_pos Nat.two_pos (Nat.lt_of_lt_of_le (by decide : 0 < 8) hv.tMin_ge)
@@ -297,7 +302,7 @@ theorem rootForest_subterms_lt_pow {w totalBits V : ℕ} {fe : RootForestEnv}
     fe.ptrBits < 2 ^ fe.w ∧ fe.quot1Bits < 2 ^ fe.w ∧ fe.nSlice < 2 ^ fe.w := by
   obtain ⟨hw_lt, hosb_lt, hdf_lt, _, hfb_lt, hptr_le, _, hvl_le, _⟩ := rootForestEnvValid_arith hv
   rcases hv.w_eq with rfl
-  obtain ⟨_, _, _, _, _, hhdr_pv, _, _, _, _, hsum⟩ := rootOff_le fe
+  obtain ⟨_, _, _, _, _, hsum, hhdr_pv, _, _, _, _⟩ := rootOff_le fe
   have hpv : rootPoolValOff fe < 2 ^ fe.w := (Nat.le_add_right _ _).trans_lt (hsum ▸ hfb_lt)
   have h2tv : 2 * fe.tMin * fe.valLaneBits < 2 ^ fe.w := hv.two_valsBits_lt.trans hw_lt
   exact ⟨hpv, (Nat.le_mul_of_pos_right _ hv.ptrBits_pos).trans_lt (hhdr_pv.trans_lt hpv), hosb_lt,
@@ -405,8 +410,11 @@ private def writeRootQuotGenProg : RootForestEnv × (ℕ × (ℕ × ℕ)) → Me
     let pos ← rootQuotSlotOffProg (fe, (u₁, idx))
     writeBitsAtGenProg (⟨fe.streamBase, pos, fe.quot1Bits, fe.w⟩, q)
 
-private def RootLocalSlotPre (w : ℕ) : RootForestEnv × (ℕ × ℕ) → Memory.State → Prop
-  | (fe, (u₁, idx)), s =>
+/-- Admissibility domain for accessing slot `(u₁, idx)` (`u₁ < fe.numRoots`, `idx < fe.tableCap1`)
+inside `RootForestEnv`. -/
+@[expose] def RootLocalSlotPre (w : ℕ) (d : RootForestEnv × (ℕ × ℕ)) (s : Memory.State) : Prop :=
+  match d with
+  | (fe, (u₁, idx)) =>
     ∃ totalBits V, RootForestEnvValid w totalBits V fe s ∧ u₁ < fe.numRoots ∧ idx < fe.tableCap1
 
 private def WriteRootQuotPre (w : ℕ) : RootForestEnv × (ℕ × (ℕ × ℕ)) → Memory.State → Prop
@@ -422,7 +430,7 @@ private theorem rootQuotSlotOff_lt_totalBits {w totalBits V u₁ idx : ℕ} {fe 
   have hle : rootQuotSlotOff fe u₁ idx + fe.quot1Bits ≤ rootPoolOff fe :=
     Nat.add_assoc _ _ _ ▸ Nat.add_le_add_left (Cslib.Tactic.StrideOmega.mul_add_le_of_lt
       ((Nat.add_lt_add_left hidx _).trans_le (Cslib.Tactic.StrideOmega.mul_add_le_of_lt hu))) _
-  obtain ⟨_, _, _, hp_pv, _, _, _, _, _, _, hsum⟩ := rootOff_le fe
+  obtain ⟨_, _, _, _, hp_pv, hsum, _, _, _, _, _⟩ := rootOff_le fe
   exact ⟨(hle.trans (hp_pv.trans (Nat.le_add_right _ _))).trans_lt
     (hsum ▸ hv.forestEnd_lt_totalBits), hle⟩
 
@@ -694,14 +702,15 @@ private theorem rootOverwrite_hit_rep {U V n R p_min q_min p_max q_max idx : ℕ
     RootStorageRep h fe (Function.update rootsTbl u₁ ((rootsTbl u₁).overwrite k qv hk_in))
       mem₂ := by
   have hu : u₁.val < fe.numRoots := hcore.fe_eq ▸ u₁.isLt
+  obtain ⟨_, hs_k, hk_q, _⟩ := rootOff_le fe
   have hcnt2 : rootCountsOf fe mem₂ = rootCountsOf fe mem₀ :=
-    rootCountsOf_congr fun _ _ _ hhi => hpre _ _ (hhi.trans (rootOff_le fe).2.1)
+    rootCountsOf_congr fun _ _ _ hhi => hpre _ _ (hhi.trans (hs_k.trans hk_q))
   have hcnt_eq := fun u' (hu' : u' < fe.numRoots) =>
     show readRootCount fe mem₂ u' = readRootCount fe mem₀ u' by
       simpa only [rootCountsOf, ite_eq_left hu'] using congrFun hcnt2 u'
   have hins : ∀ u' < fe.numRoots, readRootInsCount fe mem₂ u' = readRootInsCount fe mem₀ u' :=
     fun _ hu' => rootHdr_read_congr (Nat.lt_of_succ_le (Nat.mul_le_mul_left 2 hu'))
-      fun _ _ _ hhi => hpre _ _ (hhi.trans (rootOff_le fe).2.1)
+      fun _ _ _ hhi => hpre _ _ (hhi.trans (hs_k.trans hk_q))
   have hkey_eq := fun u' (hu' : u' < fe.numRoots) i (hi : i < readRootCount fe mem₀ u') =>
     rootArr_read_congr hu' (hi.trans_le (rootCount_le_tc hcore hu')) fun _ _ _ => hpre _ _
   have hmap_eq : ∀ u' < fe.numRoots, rootMapOf fe mem₂ u' = rootMapOf fe mem₀ u' := fun u' hu' =>
@@ -801,7 +810,11 @@ theorem rootOverwriteGenProg_framedTriple {U V n R p_min q_min p_max q_max w tot
       (rootPool_mem_congr hcore.pool fun _ _ h => hdis1 _ _ (Or.inr h)) hu
       (lt_rootCountsOf hu hidx_cnt) (qv.2.isLt.trans_eq (canonicalSchedule_valBound h))).wellFormed
       hwf1).mono le_rfl fun _ t ⟨⟨hfr2, hpool2, hdis2⟩, hwf2⟩ => ?_
-    obtain ⟨hfo_q, hsl_q, hq_pv, hp_pv, hfo_pv, _, _, _, _, h2n_df, hsum⟩ := rootOff_le fe
+    obtain ⟨hfo_s, hs_k, hk_q, hq_p, hp_pv, hsum, _, _, _, _, h2n_df⟩ := rootOff_le fe
+    have hsl_q := hs_k.trans hk_q
+    have hfo_q := hfo_s.trans hsl_q
+    have hq_pv := hq_p.trans hp_pv
+    have hfo_pv := hfo_q.trans hq_pv
     have hpre := fun off width (hhi : off + width ≤ rootQuotArrOff fe) =>
       (hdis2 off width (Or.inl (hhi.trans hq_pv))).trans (hdis1 off width (Or.inl hhi))
     have hq21 := fun u' (hu' : u' < fe.numRoots) idx' (hidx' : idx' < fe.tableCap1) =>
