@@ -31,6 +31,7 @@ if _TOOLS_DIR not in sys.path:
 _SCRIPTS_DIR = str(Path(__file__).resolve().parents[2] / "scripts")
 if _SCRIPTS_DIR not in sys.path:
     sys.path.append(_SCRIPTS_DIR)
+import bib_loader  # noqa: E402
 import results_registry as registry  # noqa: E402
 from _md_links import search_md_link as _search_md_link_base  # noqa: E402
 from _md_links import strip_md_links as _strip_md_links_base  # noqa: E402
@@ -146,8 +147,6 @@ _PMOD_RE = re.compile(r"\\pmod(?![A-Za-z])\s*(?:\{([^{}]*)\}|([A-Za-z0-9]))")
 _SUB_CMD_RE = re.compile(r"\\textsubscript\s*\{([^{}]*)\}")
 _SUP_CMD_RE = re.compile(r"\\textsuperscript\s*\{([^{}]*)\}")
 _CTRL_WORD_RE = re.compile(r"\\([A-Za-z]+)(?![A-Za-z])")
-_BIB_ENTRY_RE = re.compile(r"^@([A-Za-z]+)\s*\{\s*([^,\s]+)\s*,", re.MULTILINE)
-_BIB_FIELD_HEAD_RE = re.compile(r"([A-Za-z_][\w-]*)\s*=\s*")
 _URL_IN_TEXT_RE = re.compile(r"https?://[^\s,}<>\"')]+")
 _ARXIV_IN_TEXT_RE = re.compile(
     r"\barXiv:(\d{4}\.\d{4,5}(?:v\d+)?|[a-z-]+/\d{7}(?:v\d+)?)\b", re.IGNORECASE
@@ -336,81 +335,20 @@ def _format_authors(raw: str) -> str:
     return f"{cleaned[0][1]}, {cleaned[1][1]}, {cleaned[2][1]} et al."
 
 
-def _parse_bib_fields(body: str) -> dict[str, str]:
-    fields: dict[str, str] = {}
-    i, n = 0, len(body)
-    while i < n:
-        while i < n and body[i] in " \t\r\n,":
-            i += 1
-        if i >= n or body[i] == "}":
-            break
-        m = _BIB_FIELD_HEAD_RE.match(body, i)
-        if not m:
-            nl = body.find("\n", i)
-            if nl < 0:
-                break
-            i = nl + 1
-            continue
-        fname = m.group(1).lower()
-        i = m.end()
-        if i >= n:
-            break
-        if body[i] == "{":
-            depth = 1
-            i += 1
-            start = i
-            while i < n and depth > 0:
-                if body[i] == "{":
-                    depth += 1
-                elif body[i] == "}":
-                    depth -= 1
-                i += 1
-            val = body[start:i - 1] if depth == 0 else body[start:i]
-        elif body[i] == '"':
-            i += 1
-            start = i
-            escaped = False
-            while i < n:
-                ch = body[i]
-                if escaped:
-                    escaped = False
-                elif ch == "\\":
-                    escaped = True
-                elif ch == '"':
-                    break
-                i += 1
-            val = body[start:i]
-            if i < n:
-                i += 1
-        else:
-            start = i
-            while i < n and body[i] not in ",}\r\n":
-                i += 1
-            val = body[start:i].strip()
-        fields[fname] = val
-    return fields
-
-
 def parse_bib(repo: Path) -> dict[str, dict]:
-    """Parse `references.bib` into formatted citation records keyed by BibTeX key."""
-    bib_path = repo / "references.bib"
-    if not bib_path.is_file():
+    """Parse `references.bib` and optional `bib/*.bib` shards into formatted citation records.
+
+    Loads `references.bib` (if present) followed by `bib/*.bib` in deterministic filename order,
+    rejects duplicate case-folded keys across files, records each entry's `file` and `line`, and
+    returns entries sorted deterministically by case-folded BibTeX key.
+    """
+    raw_entries = bib_loader.iter_raw_entries(repo, reject_duplicates=True, errors="replace")
+    if not raw_entries:
         return {}
-    text = bib_path.read_text(encoding="utf-8", errors="replace")
-    # Precompute line offsets for O(log N) line lookups.
     out: dict[str, dict] = {}
-    matches = list(_BIB_ENTRY_RE.finditer(text))
-    line_no = 1
-    prev_pos = 0
-    for idx, m in enumerate(matches):
-        etype = m.group(1).lower()
-        if etype in ("comment", "preamble", "string"):
-            continue
-        key = m.group(2)
-        line_no += text.count("\n", prev_pos, m.start())
-        prev_pos = m.start()
-        end_pos = matches[idx + 1].start() if idx + 1 < len(matches) else len(text)
-        fields = _parse_bib_fields(text[m.end():end_pos])
+    for raw in raw_entries:
+        key, rel, line_no = raw.key, raw.source_file, raw.line
+        fields = bib_loader.parse_bib_fields(raw.body)
         authors = _format_authors(fields.get("author") or fields.get("editor") or "")
         title = clean_tex(fields.get("title", ""))
         year = clean_tex(fields.get("year", ""))
@@ -450,6 +388,7 @@ def parse_bib(repo: Path) -> dict[str, dict]:
             if um:
                 url = um.group(0).rstrip(".;:")
         rec: dict = {
+            "file": rel,
             "line": line_no,
             "authors": authors,
             "title": title,
@@ -469,7 +408,7 @@ def parse_bib(repo: Path) -> dict[str, dict]:
         if note:
             rec["note"] = note
         out[key] = rec
-    return out
+    return {k: out[k] for k in sorted(out, key=lambda k: (k.casefold(), k))}
 
 
 # --------------------------------------------------------------------------------------------
