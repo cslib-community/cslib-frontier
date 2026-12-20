@@ -138,6 +138,23 @@ Ben Adida.
 *Proceedings of the 17th USENIX Security Symposium (USENIX Security 2008)*, 335–348, USENIX Association, 2008 (bibliography key `Adida2008`). https://www.usenix.org/conference/17th-usenix-security-symposium/helios-web-based-open-audit-voting . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal section or theorem locators are attributed here.
 Cited in [VerifiableVoting.lean](../CslibFrontier/Crypto/Protocols/Voting/VerifiableVoting.lean) for Helios-style homomorphic ElGamal tallying, ballot-validity verification, and receipt-freeness boundaries.
 
+<a id="adya1999"></a>
+## adya1999
+
+Atul Adya.
+*Weak Consistency: A Generalized Theory and Optimistic Implementations for Distributed Transactions*.
+PhD thesis, Massachusetts Institute of Technology, 1999 (MIT/LCS/TR-786; bibliography key `Adya1999`).
+Bibliographic metadata only (`references.bib`); the primary text was not inspected locally and no internal section or theorem locators are attributed here.
+Cited at paper level by [Transactions/History.lean](../CslibFrontier/Computability/Distributed/Transactions/History.lean), [Transactions/AdyaDSG.lean](../CslibFrontier/Computability/Distributed/Transactions/AdyaDSG.lean), and [Transactions/Anomalies.lean](../CslibFrontier/Computability/Distributed/Transactions/Anomalies.lean).
+
+<a id="adyaliskovoneil2000"></a>
+## adyaliskovoneil2000
+
+Atul Adya, Barbara Liskov and Patrick O'Neil.
+"Generalized Isolation Level Definitions."
+*Proceedings of the 16th International Conference on Data Engineering (ICDE 2000)*, 67–78, IEEE Computer Society, 2000 (bibliography key `AdyaLiskovONeil2000`). https://doi.org/10.1109/ICDE.2000.839388 . Bibliographic metadata only (`references.bib`); the primary text was not inspected locally and no internal section or theorem locators are attributed here.
+Cited at paper level by [Transactions/History.lean](../CslibFrontier/Computability/Distributed/Transactions/History.lean) and [Transactions/AdyaDSG.lean](../CslibFrontier/Computability/Distributed/Transactions/AdyaDSG.lean).
+
 <a id="afekattiyadolevgafnimerrittshavit1993"></a>
 ## afekattiyadolevgafnimerrittshavit1993
 
@@ -1438,6 +1455,16 @@ Advances in Cryptology — EUROCRYPT '92, Lecture Notes in Computer Science 658,
 The primary text was not inspected, and no theorem number is claimed.
 `CslibFrontier/Crypto/Protocols/UC/Constructions/UCAdaptiveOTPChannel` formalizes an original library construction of an erasing Diffie–Hellman one-time-pad channel in this repository's call-bounded snapshot adaptive UC model rather than a cited theorem of this paper.
 
+<a id="beckner1975"></a>
+## beckner1975
+
+William Beckner.
+"Inequalities in Fourier Analysis on $R^n$."
+*Proceedings of the National Academy of Sciences* 72(2), 638–641, February 1975 (bibliography key `Beckner1975`).
+DOI: [10.1073/pnas.72.2.638](https://doi.org/10.1073/pnas.72.2.638).
+Checked firsthand on 2026-12-18 UTC and re-verified on 2026-12-19 UTC against the [published PNAS PDF](https://www.pnas.org/doi/pdf/10.1073/pnas.72.2.638) (pp. 638–641, SHA-256 `799d119dbd5f124abe454322485b11675de401cb9e3601cbee7187b9e561e464`): Theorem 1 (p. 638, eqs. [5]–[6], sharp Hausdorff–Young inequality on $\mathbb{R}^n$ with sharp constant $A_p^n$, written $(A_p)^n$ in eq. [5], where $A_p = [p^{1/p} / (p')^{1/p'}]^{1/2}$ in eq. [6] is the one-dimensional factor for $1 < p \le 2$ and $1/p + 1/p' = 1$), Theorem 2 (p. 638, eqs. [7]–[8], contraction of the Mehler kernel operator $T_\omega : L^p(d\mu) \to L^{p'}(d\mu)$ for $\omega = i \sqrt{p - 1}$), Lemma 1 (p. 639, eq. [9], complex two-point inequality on two-point Bernoulli space), and Lemma 2 (p. 639, full $L^p \to L^q$ product-kernel operator contraction $T_1 T_2$ for bounded factors with $p \le q$, using Minkowski's integral inequality in footnote $\dagger$ citing E. M. Stein 1970, p. 271).
+Cited in [BecknerTwoPoint.lean](../CslibFrontier/Foundations/Analysis/Fourier/BecknerTwoPoint.lean) and [MinkowskiIntegral.lean](../CslibFrontier/Foundations/MeasureTheory/Integral/MinkowskiIntegral.lean) for Lemma 1 (`norm_add_mul_I_sqrt_twoPoint_le` and `eLpNorm_twoPointOp_le`) and Lemma 2 (`eLpNorm_kernelOp_prod_le`, implemented as a single-input product-kernel estimate with bound `C₁ * C₂` under documented Fubini, measurability, and integrability assumptions rather than the full operator contraction for bounded factors).
+
 <a id="beeckenmittmannsaxena2013"></a>
 ## beeckenmittmannsaxena2013
 
@@ -1598,6 +1625,14 @@ Samuel W. Bent and John W. John.
 *Proceedings of the Seventeenth Annual ACM Symposium on Theory of Computing (STOC '85)*, 213–216, ACM, 1985. https://doi.org/10.1145/22145.22168 . Bibliographic metadata from secondary records, checked on 2026-11-29.
 The primary text was not inspected.
 Cited in [Algorithms/Lean/Query/Select/LowerBound.lean](../CslibFrontier/Algorithms/Lean/Query/Select/LowerBound.lean) solely as the open `2n - o(n)` median-selection lower bound remaining under `#3279`.
+
+<a id="berensonetal1995"></a>
+## berensonetal1995
+
+Hal Berenson, Phil Bernstein, Jim Gray, Jim Melton, Elizabeth O'Neil and Patrick O'Neil.
+"A Critique of ANSI SQL Isolation Levels."
+*Proceedings of the 1995 ACM SIGMOD International Conference on Management of Data*, 1–10, ACM, 1995 (bibliography key `BerensonEtAl1995`). https://doi.org/10.1145/223784.223785 . Bibliographic metadata only (`references.bib`); the primary text was not inspected locally and no internal section or theorem locators are attributed here.
+Cited at paper level by [Transactions/AdyaDSG.lean](../CslibFrontier/Computability/Distributed/Transactions/AdyaDSG.lean) and [Transactions/Anomalies.lean](../CslibFrontier/Computability/Distributed/Transactions/Anomalies.lean).
 
 <a id="berge57"></a>
 ## berge57
@@ -2849,6 +2884,14 @@ In [Induction.lean](../CslibFrontier/Logics/Propositional/Algebraic/Induction.le
 Because the paper defines Nullstellensatz degree as multiplier degree `maxᵢ deg(Qᵢ)` (§2, pp. 3–4) while `Cslib.Logic.PL.NS.degree` measures `maxᵢ (deg(Pᵢ) + deg(Qᵢ))`, `NS.refutableInDegree_inductionCNF` strengthens Theorem 1 directly on `(CNF.inductionCNF n).toBoolPolys R` (without Boolean axioms) over every commutative ring `R` to `NS.degree ≤ Nat.log 2 (n + 1) + 1` for every `n : ℕ` by telescoping Bennett's reversible path-pebbling strategy (`CslibFrontier/Computability/Pebbling/ReversiblePath.lean`).
 For Theorem 4, `NS.not_refutableInDegree_inductionCNF` formalizes only the `IND_{n+1}` lower bound (not `NEARPHP_N`) over every nontrivial commutative ring `R` as `¬ NS.RefutableInDegree … (Nat.log 2 (n + 1))` for every `n : ℕ`, proved via Bennett's reversible path-pebbling lower bound (`ReversiblePath.lean`) and a characteristic-free Nullstellensatz design rather than Buss–Pitassi's `NEARPHP_N` / block-respecting designs (§§4.2–6); since `NS.degree ≤ m + 2`, this implies `m ≥ ⌊log₂(n + 1)⌋ - 1` for every `n : ℕ`, matching or strengthening Theorem 4 everywhere.
 Combining both directions, `NS.refutableInDegree_inductionCNF_iff` pins static NS refutability in degree `d` to `n + 1 < 2 ^ d` for every `n, d : ℕ`, contrasting with width-`2` / `(2 * n + 3)`-line resolution refutations (`CNF.refutableInWidth_inductionCNF`, `CNF.refutableInSize_inductionCNF`), degree-`2` / `4 * (n + 1)`-size Boolean-axiom-free PC refutations (`PC.refutableInDegree_inductionCNF`, `PC.refutableInSize_inductionCNF`, exact threshold `2 ≤ d` for `n ≥ 1` in `PC.refutableInDegree_inductionCNF_iff`), degree-`3` PCR refutations (`PC.refutableInDegree_inductionCNF_toPCRPolys`), and the unconditional unbounded separation (`exists_inductionCNF_degree_separation`).
+
+<a id="cahillrohmfekete2009"></a>
+## cahillrohmfekete2009
+
+Michael J. Cahill, Uwe Röhm and Alan D. Fekete.
+"Serializable Isolation for Snapshot Databases."
+*ACM Transactions on Database Systems* 34(4), 20:1–20:42, ACM, 2009 (bibliography key `CahillRohmFekete2009`). https://doi.org/10.1145/1620585.1620587 . Bibliographic metadata only (`references.bib`); the primary text was not inspected locally and no internal section or theorem locators are attributed here.
+Cited at paper level by [Transactions/Protocols.lean](../CslibFrontier/Computability/Distributed/Transactions/Protocols.lean).
 
 <a id="cai89"></a>
 ## cai89
@@ -4641,6 +4684,14 @@ Uriel Feige, Prabhakar Raghavan, David Peleg and Eli Upfal.
 "Computing with Noisy Information."
 *SIAM Journal on Computing* 23(5), 1001–1018, 1994 (bibliography key `FeigeRaghavanPelegUpfal1994`). https://doi.org/10.1137/S0097539791195877 . Bibliographic metadata only; the full text was not inspected locally and no internal section or theorem numbers are attributed here.
 Cited at paper level by [NoisyUniversalRelationAndEIRS.lean](../CslibFrontier/Computability/Circuit/Boolean/NoisyUniversalRelationAndEIRS.lean).
+
+<a id="feketeetal2005"></a>
+## feketeetal2005
+
+Alan Fekete, Dimitrios Liarokapis, Elizabeth O'Neil, Patrick O'Neil and Dennis Shasha.
+"Making Snapshot Isolation Serializable."
+*ACM Transactions on Database Systems* 30(2), 492–528, ACM, 2005 (bibliography key `FeketeEtAl2005`). https://doi.org/10.1145/1071610.1071615 . Bibliographic metadata only (`references.bib`); the primary text was not inspected locally and no internal section or theorem locators are attributed here.
+Cited at paper level by [Transactions/AdyaDSG.lean](../CslibFrontier/Computability/Distributed/Transactions/AdyaDSG.lean), [Transactions/Anomalies.lean](../CslibFrontier/Computability/Distributed/Transactions/Anomalies.lean), and [Transactions/Protocols.lean](../CslibFrontier/Computability/Distributed/Transactions/Protocols.lean).
 
 <a id="feldmangrigorescureyzinvempalaxiao2017"></a>
 ## feldmangrigorescureyzinvempalaxiao2017
@@ -9032,6 +9083,14 @@ Or Meir.
 *Computational Complexity* 29(1), article 4, 2020 (bibliography key `Meir2020`). https://doi.org/10.1007/s00037-020-00194-8 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem numbers are attributed here.
 Cited in [XorPeriodAndMuxSensitivityKRW.lean](../CslibFrontier/Computability/Communication/XorPeriodAndMuxSensitivityKRW.lean) for the multiplexor KRW relation `KWMuxCompose`.
 
+<a id="mellin1910"></a>
+## mellin1910
+
+Hjalmar Mellin.
+"Abriß einer einheitlichen Theorie der Gamma- und der hypergeometrischen Funktionen."
+*Mathematische Annalen* 68, 305–337, 1910 (bibliography key `Mellin1910`). https://gdz.sub.uni-goettingen.de/download/pdf/PPN235181684_0068/LOG_0032.pdf . Checked against the GDZ digitized scan (`PPN235181684_0068/LOG_0032`, 34 PDF pages, SHA-256 `e8b057b1d7b263e860183b6b0c52594761d6e69f44aadc899e5d15b1a255df11`) for section 7 eqs. (42)–(43) (printed p. 317, PDF p. 14), section 8 Satz I–II eqs. (44)–(54) (printed pp. 318–321, PDF pp. 15–18), and section 8 Satz I'–II' eqs. (55)–(63) (printed pp. 321–323, PDF pp. 18–20, with eqs. (62)–(63) on printed p. 323, PDF p. 20).
+Cited in [BilateralInversion.lean](../CslibFrontier/Foundations/Analysis/LaplaceTransform/BilateralInversion.lean) as background for the unregistered `L^1` and Dini-type Mellin-variable vertical-line inversion step (`laplaceInvCpowTrunc_tendsto_of_integrable_local_quotient`), adapted from Mellin's eq. (63) (printed p. 323, PDF p. 20) `Phi(t) = (2 pi i)^{-1} int t^{-z} dz int_0^infty Phi(u) u^{z-1} du` (writing `u` for Mellin's inner integration variable `x`) under the exponential substitutions `u = exp (-y)` and `t = x⁻¹ = exp (-log x)` (so Mellin's kernel `t^{-z}` becomes `x^z` and the inverted value `Phi(t)` is `f (log x)`), replacing Mellin's strip analyticity with the decay `|F(s + i tau)| = e^{-theta |tau|} f(s, tau)` of Satz I eq. (45) and sector holomorphy with boundedness of `|u^a Phi(u)|` on `-theta <= arg u <= theta` in Satz I' eq. (55) by global weighted `L^1` integrability and local interval-integrability of the weighted Dini difference quotient around `log x` (so this Lean declaration is not registered as a formalization of Mellin's analytic-strip theorem).
+
 <a id="menger27"></a>
 ## menger27
 
@@ -10751,8 +10810,8 @@ In [BooleanAggregation.lean](../CslibFrontier/GameTheory/PredictionMarket/Boolea
 
 Oskar Perron.
 "Zur Theorie der Dirichletschen Reihen."
-*Journal für die reine und angewandte Mathematik* 134, 95–143, 1908 (bibliography key `Perron1908`). http://resolver.sub.uni-goettingen.de/purl?PID=PPN243919689_0134|LOG_0008 . Checked against the GDZ digitized scan (`PPN243919689_0134/LOG_0008`, 50 PDF pages, SHA-256 `2870f800d242b9ed616f1b3d0cd88307ae755bd0a160ed7e1a8aaa22be24ba59`) for section 5 eqs. (34)–(38) (printed pp. 122–124, PDF pp. 29–31), specifically eq. (35) on printed p. 122 (PDF p. 29) for the symmetric principal-value vertical-line limit `lim_{h -> infty} int_{a-ih}^{a+ih}`.
-Cited in [DirichletSincKernel.lean](../CslibFrontier/Foundations/Analysis/LaplaceTransform/DirichletSincKernel.lean) (`fourierInvTrunc`, `fourierInvTrunc_tendsto_of_integrable_local_quotient`) solely for the symmetric principal-value vertical-line truncation convention on `(-T)..T`; Perron's eq. (38) Dirichlet-series partial-sum evaluation `(2 pi i)^{-1} int f(z) e^{wz} z^{-1} dz` (for `lambda_n = log n` and `w = log x`, termwise `(x / n)^s / s`) lies beyond these unregistered continuous `L^1` and Dini-type inversion steps.
+*Journal für die reine und angewandte Mathematik* 134, 95–143, 1908 (bibliography key `Perron1908`). https://gdz.sub.uni-goettingen.de/download/pdf/PPN243919689_0134/LOG_0008.pdf . Checked against the GDZ digitized scan (`PPN243919689_0134/LOG_0008`, 50 PDF pages, SHA-256 `2870f800d242b9ed616f1b3d0cd88307ae755bd0a160ed7e1a8aaa22be24ba59`) for section 5 eqs. (34)–(38) (printed pp. 122–124, PDF pp. 29–31), specifically eq. (35) on printed p. 122 (PDF p. 29) for the symmetric principal-value vertical-line limit `lim_{h -> infty} int_{a-ih}^{a+ih}`.
+Cited in [DirichletSincKernel.lean](../CslibFrontier/Foundations/Analysis/LaplaceTransform/DirichletSincKernel.lean) (`fourierInvTrunc`, `fourierInvTrunc_tendsto_of_integrable_local_quotient`) and [BilateralInversion.lean](../CslibFrontier/Foundations/Analysis/LaplaceTransform/BilateralInversion.lean) (`laplaceInvCpowTrunc`, `laplaceInvCpowTrunc_tendsto_of_integrable_local_quotient`) solely for the symmetric principal-value vertical-line truncation convention on `(-T)..T`; Perron's eq. (38) Dirichlet-series partial-sum evaluation `(2 pi i)^{-1} int f(z) e^{wz} z^{-1} dz` (for `lambda_n = log n` and `w = log x`, termwise `(x / n)^s / s`) lies beyond these unregistered continuous `L^1` and Dini-type inversion steps.
 
 <a id="perron1927"></a>
 ## perron1927
