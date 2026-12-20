@@ -359,7 +359,11 @@ theorem prodDensity_eq_sum (μ : ι → ℝ) (x : ι → Bool) :
   exact sum_congr rfl fun S _ => by rw [fourierCoeff_prodDensity]
 
 /-- `prodDensity μ` has uniform expectation `1` for every `μ : ι → ℝ`. -/
-theorem expect_prodDensity [DecidableEq ι] (μ : ι → ℝ) : 𝔼 x, prodDensity μ x = 1 := by
+theorem expect_prodDensity [inst : Fintype (ι → Bool)] (μ : ι → ℝ) :
+    𝔼 x, prodDensity μ x = 1 := by
+  classical
+  have h : inst = Pi.instFintype := Subsingleton.elim _ _
+  subst h
   rw [← fourierCoeff_empty, fourierCoeff_prodDensity, prod_empty]
 
 /-- Real Fourier degree of the constant-mean product density `prodDensity (fun _ => ρ)`

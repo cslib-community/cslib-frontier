@@ -42,6 +42,10 @@ register_result "odonnell-standard-fourier-expansions" where
     Cslib.BitString.fourierCoeff_signVal_completeQuadratic_odd_eq_zero,
     Cslib.BitString.abs_fourierCoeff_signVal_completeQuadratic_odd
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet six-point agent source check by rev-comm-18751 \
+    (under SamuelSchlesinger) against O'Donnell (arXiv:2105.10386v1, §1.7, pp. 33–34, Fig. 1.2): \
+    https://github.com/cslib-community/cslib-frontier/pull/18751#issuecomment-7874991198"
   scope := "Covers all remaining subparts of Exercise 1.1 alongside the existing point indicator \
     (c, Fourier.lean), point-density formula fourierCoeff_density_pure (d, Density.lean, \
     odonnell-point-density-fourier), inner product mod 2 (g, InnerProduct.lean), and odd majority \
@@ -77,6 +81,10 @@ register_result "odonnell-standard-fourier-degrees" where
     Cslib.BitString.totalDegree_signVal_majority,
     Cslib.BitString.totalDegree_signVal_completeQuadratic
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet six-point agent source check by rev-comm-18751 \
+    (under SamuelSchlesinger) against O'Donnell (arXiv:2105.10386v1, §1.7, p. 36): \
+    https://github.com/cslib-community/cslib-frontier/pull/18751#issuecomment-7874991198"
   scope := "Computes the exact real Fourier degree totalDegree for every family and function in \
     Exercise 1.1, distinguishing full degree n from nontrivial degree (< n): edge density (n - 1), \
     constant-mean product density at ρ = 0 (0), Equ_n for odd n (n - 1), NAE_n for odd n ≥ 3 \
