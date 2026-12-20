@@ -28,10 +28,8 @@ counting them is the method of Nechiporuk.
 
 ## Main definitions
 
-* `Cslib.BitString.PartialAssignment`: partial assignments of the coordinates `ι`,
-  `Cslib.BitString.PartialAssignment.empty` the one fixing nothing, and
-  `Cslib.BitString.PartialAssignment.ofOptionList` reading a partial assignment on `Fin m` from a
-  list of optional bits.
+* `Cslib.BitString.PartialAssignment`: partial assignments of the coordinates `ι`, and
+  `Cslib.BitString.PartialAssignment.empty` the one fixing nothing.
 * `Cslib.BitString.PartialAssignment.fill`: complete an input by the fixed coordinates.
 * `Cslib.BitString.PartialAssignment.Agrees`: an input agrees with a partial assignment.
 * `Cslib.BitString.PartialAssignment.free`, `Cslib.BitString.PartialAssignment.support`: the free
@@ -87,17 +85,6 @@ def empty : PartialAssignment ι :=
 
 /-- The partial assignment fixing nothing leaves every coordinate free. -/
 @[simp] theorem empty_apply (i : ι) : (empty : PartialAssignment ι) i = none :=
-  rfl
-
-/-- The partial assignment on `Fin m` read from a list `ρ : List (Option Bool)` (entries beyond
-`ρ.length` are left free). -/
-def ofOptionList {m : ℕ} (ρ : List (Option Bool)) : PartialAssignment (Fin m) :=
-  fun i => ρ.getD i.val none
-
-/-- Coordinate evaluation of `PartialAssignment.ofOptionList`. -/
-@[simp, scoped grind =]
-theorem ofOptionList_apply {m : ℕ} (ρ : List (Option Bool)) (i : Fin m) :
-    (ofOptionList (m := m) ρ) i = ρ.getD i.val none :=
   rfl
 
 /-- Complete `x` by the coordinates fixed by `ρ`. -/

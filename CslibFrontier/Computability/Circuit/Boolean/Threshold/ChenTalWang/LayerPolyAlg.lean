@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ChenTalWang.
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ChenTalWang.WindowPolynomial
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.CombinatorialLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
@@ -229,6 +230,14 @@ private theorem eval_filter_append {m : ℕ} (x : BitString m) (s : ℕ)
   have h : layerPolyCoord (l₁ ++ l₂) s = (layerPolyCoord l₁ s).add (layerPolyCoord l₂ s) := by
     simp [layerPolyCoord, F2Poly.add, List.filter_append]
   rw [h, F2Poly.eval_add]
+
+private theorem xor_evalMonomial_sublistsOfLen {m : ℕ} (x : BitString m) (k : ℕ) (xs : List ℕ) :
+    ((sublistsOfLen k xs).map (F2Poly.evalMonomial x)).foldl xor false =
+      chooseMod2 (xs.countP fun i => if h : i < m then x ⟨i, h⟩ else false) k := by
+  rw [foldl_xor_eq_countP_mod2, List.countP_map, chooseMod2_eq]
+  change decide ((sublistsOfLen k xs).countP
+    (fun s => s.all fun i => if h : i < m then x ⟨i, h⟩ else false) % 2 = 1) = _
+  rw [countP_all_sublistsOfLen]
 
 private theorem eval_flatMap_sublists {m : ℕ} (x : BitString m) (L mon : List ℕ) (ds : List ℕ) :
     (⟨ds.flatMap fun d => (sublistsOfLen d L).map (· ++ mon)⟩ : F2Poly).eval x =

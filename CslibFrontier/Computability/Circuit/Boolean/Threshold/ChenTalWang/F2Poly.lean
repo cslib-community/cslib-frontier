@@ -9,7 +9,11 @@ module
 
 public import CslibFrontier.Init
 public import Cslib.Foundations.Data.BitString
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.CombinatorialLists
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.BitString
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Bool
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
@@ -42,8 +46,6 @@ over `𝔽₂`, together with explicit, deterministic multi-tape Turing machine 
   `chooseMod2 n k = decide (n.choose k % 2 = 1)`.
 * `Cslib.Circuits.Boolean.ChenTalWang.evalChooseBasisF2_chooseInterpolantF2`: exactness of
   `chooseInterpolantF2` on `[a, a + t)`.
-* `Cslib.Circuits.Boolean.ChenTalWang.xor_evalMonomial_sublistsOfLen`: exact XOR evaluation of
-  `F2Poly.evalMonomial` over `sublistsOfLen`.
 * `Cslib.Circuits.Boolean.ChenTalWang.computableInPolyTime_chooseMod2`,
   `Cslib.Circuits.Boolean.ChenTalWang.computableInPolyTime_chooseInterpolantF2`: native
   `MultiTapeTM` polynomial-time certificates.
@@ -58,7 +60,7 @@ public section
 
 namespace Cslib.Circuits.Boolean.ChenTalWang
 
-open Finset Cslib.BitString Turing.MultiTapeTM ComputableInPolyTime
+open Cslib.BitString Turing.MultiTapeTM ComputableInPolyTime
 
 /-! ### 1. Explicit `𝔽₂`-polynomials as monomial lists -/
 
@@ -82,7 +84,7 @@ evaluate to `false`. -/
 
 /-- Maximum monomial length. -/
 @[expose] def degree (p : F2Poly) : ℕ :=
-  listMax List.length p.terms
+  (p.terms.map List.length).foldr max 0
 
 /-- Addition (XOR) of two `F2Poly`s by term concatenation. -/
 @[expose] def add (p q : F2Poly) : F2Poly := ⟨p.terms ++ q.terms⟩
@@ -421,14 +423,5 @@ theorem computableInPolyTime_chooseInterpolantF2 :
     refine List.ext_getElem (by simp) fun i _ h2 => ?_
     have hi : i < tailCoeffs.length := by simpa using h2
     simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi]
-
-/-- XOR of `F2Poly.evalMonomial x` over `sublistsOfLen k xs` equals `chooseMod2` of `xs.countP`. -/
-theorem xor_evalMonomial_sublistsOfLen {m : ℕ} (x : BitString m) (k : ℕ) (xs : List ℕ) :
-    ((sublistsOfLen k xs).map (F2Poly.evalMonomial x)).foldl xor false =
-      chooseMod2 (xs.countP fun i => if h : i < m then x ⟨i, h⟩ else false) k := by
-  rw [foldl_xor_eq_countP_mod2, List.countP_map, chooseMod2_eq]
-  change decide ((sublistsOfLen k xs).countP
-    (fun s => s.all fun i => if h : i < m then x ⟨i, h⟩ else false) % 2 = 1) = _
-  rw [countP_all_sublistsOfLen]
 
 end Cslib.Circuits.Boolean.ChenTalWang
