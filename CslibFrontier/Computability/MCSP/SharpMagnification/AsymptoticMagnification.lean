@@ -109,7 +109,8 @@ open scoped NNReal
 section CLYPaddingAndFraming
 
 /-- Exact CLY22 padded input length `m(n) = (⌊log₂ n⌋ / (2 * c)) ^ 5` used for magnification
-against `SizeAtTop[2 ^ (c * m ^ (1/5))]` (CLY22 Theorems 4.1 and 4.5, pp. 27, 30). -/
+against `SizeAtTop[2 ^ (c * m ^ (1/5))]` (CLY22 Theorems 4.1 and 4.5, CCC 2022 LIPIcs Vol. 234
+pp. 23:25, 23:28 / ECCC TR22-086 pp. 27, 30). -/
 def clyPaddedLen (c n : ℕ) : ℕ :=
   (Nat.log 2 n / (2 * c)) ^ 5
 
@@ -745,7 +746,13 @@ If `L` cannot be computed for all sufficiently large `n` by probabilistic `B₂`
 `2 * n + n / (16 * Nat.log 2 (Nat.log 2 n))` with one-sided error `(2 ^ s n : ℝ)⁻¹`, then there
 exists `d` such that
 `¬ (NTIME encBits (fun m => (m + PT m + 1) ^ d) ⊆`
-`Boolean.SizeAtTop (fun m => 2 ^ (c * Nat.nthRoot 5 m)))`. -/
+`Boolean.SizeAtTop (fun m => 2 ^ (c * Nat.nthRoot 5 m)))`.
+
+Note: this statement specializes `exists_probB2_of_hashedSlice_complexity_le`'s sharper
+`s(n)`-dependent bound `2 * n + 2 * clyModerateWidth n * (61440 * s n) + 1 + (sizeD + 2)` to the
+uniform worst-case threshold `2 * n + n / (16 * Nat.log 2 (Nat.log 2 n))` matching CLY22 Theorems
+1.2, 1.3, and 4.5, yielding a stronger hardness hypothesis (weaker magnification) whenever
+`s(n) = o(log² n / log log n)`. -/
 theorem asymptotic_sparse_NTIME_magnification_theorem41 {c : ℕ} (hc : 1 ≤ c)
     {T s P PT : ℕ → ℕ} {SP : List Bool → ℕ} {L : Set (List Bool)}
     (hL : L ∈ NTIME encBits T)

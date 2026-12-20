@@ -59,8 +59,8 @@ Explicit binary-seeded expander-walk linear `B₂` hash construction after Chen,
 ## References
 
 * L. Chen, J. Li, and T. Yang, *Extremely Efficient Constructions of Hash Functions, with
-  Applications to Hardness Magnification and PRFs*, CCC 2022 (LIPIcs Vol. 234, ECCC TR22-086),
-  Construction 4 and Lemma 3.5 (pp. 21–22).
+  Applications to Hardness Magnification and PRFs*, CCC 2022 (LIPIcs Vol. 234, §3.3, p. 23:20;
+  ECCC TR22-086, §3.3, pp. 21–22), Construction 4 and Lemma 3.5.
 -/
 
 public section
@@ -748,11 +748,12 @@ theorem ofList_expwHashEval_eq_eval_exp {n ℓ : ℕ} (hℓ : 1 ≤ ℓ)
       ((explicitExpanderWalkHashB2Exp n ℓ hℓ).circuit s).eval fullInterpretation x :=
   ofList_expwHashEval_eq_eval hℓ s x
 
-/-- Uniform explicit expander-walk linear `B₂` hash family (after Chen–Li–Yang, CCC 2022 / ECCC
-TR22-086, Construction 4 and Lemma 3.5): for any output-length schedule `ℓ : ℕ → ℕ` with
-`∀ᶠ n, 1 ≤ ℓ n`, `explicitExpanderWalkHashB2Exp` provides an explicitly binary-seeded
-`ExplicitHashB2` family of circuit size `n * ℓ n + 1`, collision probability `exp (-ℓ n / 20480)`,
-seed length `O(log n + ℓ n)`, and uniform polynomial-time evaluation via `expwHashEval`. -/
+/-- Uniform explicit expander-walk `B₂` hash family (after Chen–Li–Yang, CCC 2022 LIPIcs Vol. 234
+§3.3 p. 23:20 / ECCC TR22-086 §3.3 pp. 21–22, Construction 4 and Lemma 3.5): for any output-length
+schedule `ℓ : ℕ → ℕ` with `∀ᶠ n, 1 ≤ ℓ n`, `explicitExpanderWalkHashB2Exp` provides an explicitly
+binary-seeded `ExplicitHashB2` family of circuit size `n * ℓ n + 1`, collision probability
+`exp (-ℓ n / 20480)`, seed length `O(log n + ℓ n)`, and uniform polynomial-time evaluation via
+`expwHashEval` (`𝔽₂`-linearity of the parity rows is not asserted in the theorem type). -/
 theorem explicitExpanderWalkHashB2_asymptotic_step {ℓ : ℕ → ℕ}
     (hℓ : ∀ᶠ n in Filter.atTop, 1 ≤ ℓ n) :
     ComputableInPolyTime
