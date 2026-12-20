@@ -7,7 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Computability.Distributed.ByzantineQuorum.PBFT.Safety
+public import CslibFrontier.Computability.Distributed.ByzantineQuorum.PBFT.Model
+import CslibFrontier.Computability.Distributed.ByzantineQuorum.PBFT.Safety
 
 /-!
 # Hypothesis-Tightness Counterexamples: PBFT Byzantine Quorum Safety
@@ -15,8 +16,7 @@ public import CslibFrontier.Computability.Distributed.ByzantineQuorum.PBFT.Safet
 Kernel-checked necessity counterexamples showing that dropping each structural hypothesis of the
 flagship PBFT safety theorems in
 `CslibFrontier.Computability.Distributed.ByzantineQuorum.PBFT.Safety` (while keeping all remaining
-hypotheses intact) breaks safety on concrete finite reachable executions, together with one
-sharpness finding.
+hypotheses intact) breaks safety on concrete finite executions.
 
 ## Mapping from flagship theorems to counterexamples
 
@@ -28,16 +28,17 @@ sharpness finding.
   * Drop `hst : PBFTReachable primary f F st`: `pbft_preparedCert_drop_reachable` (`Fin 4`,
     `f = 1`, `F = ∅`, synthetic conflicting network state).
 * `committedLocal_preserves_higher_prepared_idealAuth`:
-  * Drop `hn : 3 * f < Fintype.card P`: `pbft_committedLocal_drop_quorum_bound` (`Fin 3`, `f = 1`,
-    `F = {2}`, 10-step cross-view trace where honest `0` commits `some false` in view `0` and
-    `some true` prepares in view `1`).
   * Drop `hF : F.card ≤ f`: `pbft_committedLocal_drop_fault_bound` (`Fin 4`, `f = 1`, `F = {0, 1}`,
     10-step trace where honest `2` commits `some false` in view `0` while `some true` prepares).
+  * Drop `hst : PBFTReachable primary f F st`: `pbft_committedLocal_drop_reachable` (`Fin 4`,
+    `f = 1`, `F = ∅`, synthetic state where honest `0` locally commits `some false` while
+    `some true` holds a valid prepared certificate in view `0`).
   * Drop `v ≤ v'`: `pbft_committedLocal_drop_view_le` (`Fin 4`, `f = 1`, `F = {0}`, view-`0`
     uncommitted prepared certificate overridden by a view-`1` commit).
-  * Sharpness finding for `hi₀ : i₀ ∉ F`:
-    `pbft_committedLocal_preserves_higher_prepared_without_honest` proves `hi₀` is genuinely
-    redundant because `PBFTReachable` keeps `(st.replicas i).committed = ∅` for every `i ∈ F`.
+  * Note: dropping `hn : 3 * f < Fintype.card P` is already covered by `exists_pbft_splitBrain_fin3`
+    in `PBFT/Liveness.lean` and `fin3_splitBrain_divergent_smr_states` in
+    `CslibFrontierTests/Computability/Distributed/ByzantineQuorum.lean` and is omitted here to avoid
+    duplication.
 -/
 
 set_option linter.privateModule false
@@ -129,38 +130,35 @@ theorem pbft_preparedCert_drop_reachable :
   have heq := preparedCert_unique_idealAuth (by decide) (by decide) hreach hc₁ hc₂ rfl rfl
   exact absurd heq (by decide)
 
-/-- Necessity of `hn : 3 * f < Fintype.card P` in
-`committedLocal_preserves_higher_prepared_idealAuth`: on `Fin 3` with `f = 1` and `F = {2}`, a
-10-step cross-view reachable execution lets honest `0` commit `(0, 0, some false)` while view `1`
-produces a valid prepared certificate for `some true` at slot `0`. -/
-theorem pbft_committedLocal_drop_quorum_bound :
-    ∃ (primary : ℕ → Fin 3) (F : Finset (Fin 3)) (st : PBFTState (Fin 3) Bool)
-      (i₀ : Fin 3) (v v' s : ℕ) (val : Option Bool) (c' : PreparedCert (Fin 3) Bool),
-      F.card ≤ 1 ∧ PBFTReachable primary 1 F st ∧ i₀ ∉ F ∧
+/-- Necessity of `hst : PBFTReachable primary f F st` in
+`committedLocal_preserves_higher_prepared_idealAuth`: on `Fin 4` with `f = 1` and `F = ∅` (both
+quorum and fault bounds hold), a synthetic unreachable state can combine a local commit of
+`some false` at honest replica `0` with a valid prepared certificate for `some true` in view `0`. -/
+theorem pbft_committedLocal_drop_reachable :
+    ∃ (primary : ℕ → Fin 4) (F : Finset (Fin 4)) (st : PBFTState (Fin 4) Bool)
+      (i₀ : Fin 4) (v v' s : ℕ) (val : Option Bool) (c' : PreparedCert (Fin 4) Bool),
+      3 * 1 < Fintype.card (Fin 4) ∧ F.card ≤ 1 ∧ i₀ ∉ F ∧
       CommittedLocal st i₀ v s val ∧ v ≤ v' ∧ c'.ValidIn primary 1 st.network ∧
-      c'.view = v' ∧ c'.slot = s ∧ ¬ (3 * 1 < Fintype.card (Fin 3)) ∧ c'.val ≠ val := by
-  let primary := rrPrimary 3 (by decide)
-  let F : Finset (Fin 3) := {2}
-  let c₀ : PreparedCert (Fin 3) Bool := ⟨0, 0, some false, {2}⟩
-  let vset₁ : Finset (ViewChangeMsg (Fin 3) Bool) := {⟨1, 1, ∅⟩, ⟨1, 2, ∅⟩}
-  let c₁ : PreparedCert (Fin 3) Bool := ⟨1, 0, some true, {2}⟩
-  let acts : List (PBFTAction (Fin 3) Bool) :=
-    [ PBFTAction.propose 0 0 (some false)
-    , PBFTAction.byzSend (PBFTMsg.prepare 0 0 (some false) 2)
-    , PBFTAction.completePrepare 0 c₀
-    , PBFTAction.byzSend (PBFTMsg.commit 0 0 (some false) 2)
-    , PBFTAction.completeCommit 0 c₀ {0, 2}
-    , PBFTAction.startViewChange 1 1
-    , PBFTAction.byzSend (PBFTMsg.viewChange ⟨1, 2, ∅⟩)
-    , PBFTAction.formNewView 1 vset₁
-    , PBFTAction.propose 1 0 (some true)
-    , PBFTAction.byzSend (PBFTMsg.prepare 1 0 (some true) 2) ]
-  let st := acts.foldl (pbftStep primary 1 F) (initPBFTState (Fin 3) Bool)
-  refine ⟨primary, F, st, 0, 0, 1, 0, some false, c₁, by decide,
-    PBFTReachable.init.foldl_steps acts, by decide, ?_, by omega, ?_, rfl, rfl, by decide,
-    by decide⟩
-  · decide
-  · decide
+      c'.view = v' ∧ c'.slot = s ∧ ¬ PBFTReachable primary 1 F st ∧ c'.val ≠ val := by
+  let primary := rrPrimary 4 (by decide)
+  let F : Finset (Fin 4) := ∅
+  let net : Finset (PBFTMsg (Fin 4) Bool) :=
+    { PBFTMsg.prePrepare 0 0 (some true)
+    , PBFTMsg.prepare 0 0 (some true) 1
+    , PBFTMsg.prepare 0 0 (some true) 2 }
+  let r₀ : ReplicaState (Fin 4) Bool :=
+    { (initPBFTState (Fin 4) Bool).replicas 0 with committed := {⟨0, 0, some false⟩} }
+  let st : PBFTState (Fin 4) Bool :=
+    ⟨net, Function.update (initPBFTState (Fin 4) Bool).replicas 0 r₀⟩
+  let c' : PreparedCert (Fin 4) Bool := ⟨0, 0, some true, {1, 2}⟩
+  have hcom : CommittedLocal st 0 0 0 (some false) := by decide
+  have hc' : c'.ValidIn primary 1 st.network := by decide
+  refine ⟨primary, F, st, 0, 0, 0, 0, some false, c', by decide, by decide, by decide, hcom,
+    le_rfl, hc', rfl, rfl, ?_, by decide⟩
+  intro hreach
+  have heq := committedLocal_preserves_higher_prepared_idealAuth (by decide) (by decide) hreach
+    (by decide) hcom le_rfl hc' rfl rfl
+  exact absurd heq (by decide)
 
 /-- Necessity of `hF : F.card ≤ f` in `committedLocal_preserves_higher_prepared_idealAuth`: on
 `Fin 4` with `f = 1` (`3 * 1 < 4`) and two faulty replicas `F = {0, 1}`, honest replica `2 ∉ F`
@@ -230,87 +228,5 @@ theorem pbft_committedLocal_drop_view_le :
     PBFTReachable.init.foldl_steps acts, by decide, ?_, ?_, rfl, rfl, by omega, by decide⟩
   · decide
   · decide
-
-private lemma faulty_committed_empty {P V : Type*} [Fintype P] [DecidableEq P] [DecidableEq V]
-    {primary : ℕ → P} {f : ℕ} {F : Finset P} {st : PBFTState P V}
-    (hst : PBFTReachable primary f F st) :
-    ∀ i ∈ F, (st.replicas i).committed = ∅ := by
-  induction hst with
-  | init => intro _ _; rfl
-  | step act _ ih =>
-    intro i hiF
-    cases act with
-    | propose v s val =>
-      dsimp only [pbftStep]
-      split_ifs with hg
-      · dsimp only
-        rw [Function.update_of_ne (by rintro rfl; exact hg.1 hiF)]
-        exact ih i hiF
-      · exact ih i hiF
-    | acceptPrePrepare j v s val =>
-      dsimp only [pbftStep]
-      split_ifs with hg
-      · dsimp only
-        rw [Function.update_of_ne (by rintro rfl; exact hg.1 hiF)]
-        exact ih i hiF
-      · exact ih i hiF
-    | completePrepare j c =>
-      dsimp only [pbftStep]
-      split_ifs with hg
-      · dsimp only
-        rw [Function.update_of_ne (by rintro rfl; exact hg.1 hiF)]
-        exact ih i hiF
-      · exact ih i hiF
-    | completeCommit j c committers =>
-      dsimp only [pbftStep]
-      split_ifs with hg
-      · dsimp only
-        rw [Function.update_of_ne (by rintro rfl; exact hg.1 hiF)]
-        exact ih i hiF
-      · exact ih i hiF
-    | startViewChange j v' =>
-      dsimp only [pbftStep]
-      split_ifs with hg
-      · dsimp only
-        rw [Function.update_of_ne (by rintro rfl; exact hg.1 hiF)]
-        exact ih i hiF
-      · exact ih i hiF
-    | formNewView v' vset =>
-      dsimp only [pbftStep]
-      cases computeOset vset with
-      | none => exact ih i hiF
-      | some oset =>
-        dsimp only
-        split_ifs with hg
-        · dsimp only
-          rw [Function.update_of_ne (by rintro rfl; exact hg.1 hiF)]
-          exact ih i hiF
-        · exact ih i hiF
-    | enterNewView j v' vset oset =>
-      dsimp only [pbftStep]
-      split_ifs with hg
-      · dsimp only
-        rw [Function.update_of_ne (by rintro rfl; exact hg.1 hiF)]
-        exact ih i hiF
-      · exact ih i hiF
-    | byzSend m =>
-      dsimp only [pbftStep]
-      split_ifs <;> exact ih i hiF
-
-/-- Sharpness finding: `hi₀ : i₀ ∉ F` in `committedLocal_preserves_higher_prepared_idealAuth` is
-genuinely redundant, because `pbftStep` only mutates `replicas j` when `j ∉ F`, so every
-`PBFTReachable` state keeps `(st.replicas i).committed = ∅` for `i ∈ F`. -/
-theorem pbft_committedLocal_preserves_higher_prepared_without_honest
-    {P V : Type*} [Fintype P] [DecidableEq P] [DecidableEq V]
-    {primary : ℕ → P} {f : ℕ} {F : Finset P} (hn : 3 * f < Fintype.card P) (hF : F.card ≤ f)
-    {st : PBFTState P V} (hst : PBFTReachable primary f F st)
-    {i₀ : P} {v s : ℕ} {val : Option V} (hcom : CommittedLocal st i₀ v s val) :
-    ∀ {v' : ℕ}, v ≤ v' → ∀ {c' : PreparedCert P V},
-      c'.ValidIn primary f st.network → c'.view = v' → c'.slot = s → c'.val = val := by
-  have hi₀ : i₀ ∉ F := fun hiF => by
-    have hemp := faulty_committed_empty hst i₀ hiF
-    simp only [CommittedLocal, hemp, Finset.notMem_empty] at hcom
-  intro v' hv' c' hc' hcv hcs
-  exact committedLocal_preserves_higher_prepared_idealAuth hn hF hst hi₀ hcom hv' hc' hcv hcs
 
 end CslibFrontierTests.HypothesisTightness

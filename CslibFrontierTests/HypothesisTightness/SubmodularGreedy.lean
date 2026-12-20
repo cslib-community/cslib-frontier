@@ -4,16 +4,11 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
-module
+-- module: exempt (reduces non-exposed knapsackGreedy on concrete finite witnesses)
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Algorithms.Lean.Submodular.Greedy
-public import CslibFrontier.Algorithms.Lean.Submodular.KnapsackGreedy
--- `knapsackGreedy` and `densityGreedyLoop` are not `@[expose]`, so `import all` is needed to
--- evaluate `knapsackGreedy` on concrete finite witnesses.
-import all CslibFrontier.Algorithms.Lean.Submodular.KnapsackGreedy
-import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Data.Fin.VecNotation
+import CslibFrontier.Algorithms.Lean.Submodular.Greedy
+import CslibFrontier.Algorithms.Lean.Submodular.KnapsackGreedy
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 
@@ -23,7 +18,7 @@ import Mathlib.Tactic.NormNum
 Kernel-checked necessity counterexamples showing that dropping each structural hypothesis of the
 flagship submodular maximization theorems in `CslibFrontier.Algorithms.Lean.Submodular.Greedy` and
 `CslibFrontier.Algorithms.Lean.Submodular.KnapsackGreedy` (while preserving all remaining
-hypotheses) strictly violates the approximation bound, together with one sharpness finding.
+hypotheses) strictly violates the approximation bound.
 
 ## Mapping from flagship theorems to counterexamples
 
@@ -35,9 +30,6 @@ hypotheses) strictly violates the approximation bound, together with one sharpne
   * Drop `hOPT_sub : OPT ⊆ xs.toFinset`: `submodularGreedy_drop_opt_subset` (`xs = []`,
     `OPT = {0}`).
   * Drop `hOPT_card : OPT.card ≤ k`: `submodularGreedy_drop_opt_card` (`|OPT| = 2 > 1 = k`).
-  * Sharpness finding for `hk : 0 < k` in `one_sub_pow_mul_le_submodularGreedy`:
-    `one_sub_pow_mul_le_submodularGreedy_of_zero` proves the `k = 0` case still holds under Lean's
-    `1 / 0 = 0` and `x ^ 0 = 1` conventions (so `hk` is formally redundant).
 * `half_one_sub_exp_neg_one_mul_le_knapsackGreedy`:
   * Drop `hf : IsSubmodular f`: `knapsackGreedy_drop_isSubmodular` (3-element threshold synergy).
   * Drop `hmono : Monotone f`: `knapsackGreedy_drop_monotone` (5-element nonnegative directed cut).
@@ -48,18 +40,36 @@ hypotheses) strictly violates the approximation bound, together with one sharpne
   * Drop `hOPT_feas : modularSum w OPT ≤ B`: `knapsackGreedy_drop_opt_feas` (`w 0 = 2 > 1 = B`).
 -/
 
-set_option linter.privateModule false
-
-public section
-
 namespace CslibFrontierTests.HypothesisTightness
 
 open Cslib.Algorithms.Lean.Submodular
 
 private lemma exp_neg_one_lt_half : Real.exp (-1) < 1 / 2 := by
   rw [Real.exp_neg, one_div]
-  exact inv_lt_inv₀ (Real.exp_pos 1) (by norm_num) |>.mpr
-    (lt_trans (by norm_num) Real.exp_one_gt_d9)
+  refine (inv_lt_inv₀ (Real.exp_pos 1) (by norm_num)).mpr ?_
+  linarith [Real.add_one_lt_exp (one_ne_zero : (1 : ℝ) ≠ 0)]
+
+/-- Local argmax-scan combinator definitionally equal to `knapsackGreedy`'s internal scan on
+concrete finite candidate lists, avoiding `import all`. -/
+private def scanStep {ι γ β : Type*} [LT β] [DecidableLT β]
+    (step : ι → γ × β) (score : γ → β → β) (best : γ) (bestVal : β) : List ι → γ × β
+  | [] => (best, bestVal)
+  | x :: xs =>
+    let p := step x
+    if score best bestVal < score p.1 p.2 then scanStep step score p.1 p.2 xs
+    else scanStep step score best bestVal xs
+
+/-- Advances one accepted round of `knapsackGreedy`'s internal density-greedy loop using
+definitional equality on the argmax scan, without requiring `import all`. -/
+private lemma congr_ite_loop {α β : Type*} [DecidableEq α]
+    (F : Finset α → β → β → List α → Finset α × β) {P : Prop} [Decidable P]
+    {elseBranch : Finset α × β} (hP : P)
+    {p q : α × β} (hp : p = q) {S : Finset α} {wS : β} {rem : List α} (rem' : List α)
+    (hrem : rem.filter (· ≠ q.1) = rem') {res : Finset α × β}
+    (h : F (insert q.1 S) q.2 wS rem' = res) :
+    (if P then F (insert p.1 S) p.2 wS (rem.filter (· ≠ p.1)) else elseBranch) = res := by
+  rw [ite_eq_left hP, hp, hrem]
+  exact h
 
 /-- Monotone supermodular synergy on `Fin 3`: element `0` gives `1` alone, while `{1, 2}` yields a
 complementary bonus of `10` only when both `1` and `2` are selected. -/
@@ -251,17 +261,6 @@ theorem submodularGreedy_drop_opt_card :
     rw [hopt, h0]
     linarith [exp_neg_one_lt_half]
 
-/-- Sharpness finding: `hk : 0 < k` in `one_sub_pow_mul_le_submodularGreedy` is formally redundant
-under Lean's totalized division `1 / 0 = 0` and `x ^ 0 = 1`, since at `k = 0` we have `OPT = ∅`
-and `(1 - (1 - 1 / 0) ^ 0) * f ∅ = 0 ≤ f ∅ = f (submodularGreedy f xs 0)`. -/
-theorem one_sub_pow_mul_le_submodularGreedy_of_zero {α β : Type*} [DecidableEq α]
-    [Field β] [LinearOrder β]
-    {f : Finset α → β} (hf0 : 0 ≤ f ∅) (xs : List α) {OPT : Finset α} (hOPT_card : OPT.card ≤ 0) :
-    (1 - (1 - 1 / ((0 : ℕ) : β)) ^ 0) * f OPT ≤ f (submodularGreedy f xs 0) := by
-  rw [Finset.card_eq_zero.mp (Nat.le_zero.mp hOPT_card), submodularGreedy_zero, pow_zero, sub_self,
-    zero_mul]
-  exact hf0
-
 /-! ### Knapsack-constrained greedy (`KnapsackGreedy.lean`) -/
 
 /-- Necessity of `hf : IsSubmodular f` in `half_one_sub_exp_neg_one_mul_le_knapsackGreedy`: on
@@ -273,43 +272,49 @@ theorem knapsackGreedy_drop_isSubmodular :
       ¬ IsSubmodular f ∧
       ¬ (((1 - Real.exp (-1)) / 2) * f OPT ≤ f (knapsackGreedy f w B xs)) := by
   let w : Fin 3 → ℝ := fun _ => 1
+  have hfeas : modularSum w {1, 2} ≤ 2 := by
+    simp only [modularSum, w, Finset.sum_pair (by decide : (1 : Fin 3) ≠ 2)]
+    norm_num
   refine ⟨supermodSyn, w, 2, [0, 1, 2], {1, 2}, monotone_supermodSyn,
     by simp only [supermodSyn, Finset.notMem_empty, and_false, ↓reduceIte, add_zero, le_refl],
-    fun _ _ => zero_lt_one, by decide,
-    by simp only [modularSum, w, Finset.sum_pair (by decide : (1 : Fin 3) ≠ 2)]; norm_num,
-    not_isSubmodular_supermodSyn, ?_⟩
-  have hnodup : ([0, 1, 2] : List (Fin 3)).eraseDups = [0, 1, 2] := by decide
-  have hfilt : ([0, 1, 2] : List (Fin 3)).filter (fun x => decide (w x ≤ 2)) = [0, 1, 2] := by
+    fun _ _ => zero_lt_one, by decide, hfeas, not_isSubmodular_supermodSyn, ?_⟩
+  have hfilt : ([0, 1, 2] : List (Fin 3)).eraseDups.filter (fun x => decide (w x ≤ 2)) =
+      [0, 1, 2] := by
+    rw [show ([0, 1, 2] : List (Fin 3)).eraseDups = [0, 1, 2] by decide]
     simp only [w, List.filter_cons, List.filter_nil]
     norm_num
-  have hsing : scanMax (fun S => (S, supermodSyn S)) (fun _ v => v) {0} (supermodSyn {0})
-      ([1, 2].map ({·})) = ({0}, 1) := by
-    simp only [List.map_cons, List.map_nil, scanMax, supermodSyn, Finset.mem_singleton]
-    norm_num
-  have hgrd : densityGreedyLoop supermodSyn w 2 3 ∅ (supermodSyn ∅) 0 [0, 1, 2] = ({1, 0}, 1) := by
-    rw [densityGreedyLoop]
-    simp only [bestDensity, scanMax, supermodSyn, w, Finset.notMem_empty, Finset.mem_insert]
-    norm_num
-    rw [densityGreedyLoop]
-    simp only [bestDensity, scanMax, supermodSyn, Finset.mem_insert, Finset.mem_singleton]
-    norm_num
-    rw [densityGreedyLoop]
-    simp only [bestDensity, scanMax, supermodSyn, Finset.mem_insert, Finset.mem_singleton]
-    norm_num
-    rw [densityGreedyLoop]
-  have hknap : supermodSyn (knapsackGreedy supermodSyn w 2 [0, 1, 2]) = 1 := by
+  have hknap : knapsackGreedy supermodSyn w 2 [0, 1, 2] = {0} := by
     unfold knapsackGreedy
-    rw [hnodup]
-    dsimp only
     rw [hfilt]
-    simp only [List.length_cons, List.length_nil, hsing, hgrd]
-    norm_num
-    simp only [supermodSyn, Finset.mem_singleton]
-    norm_num
-  have hopt : supermodSyn {1, 2} = 10 := by
-    simp only [supermodSyn, Finset.mem_insert, Finset.mem_singleton]
-    norm_num
-  rw [hknap, hopt]
+    dsimp only [List.length_cons, List.length_nil]
+    refine (show ∀ s g : Finset (Fin 3) × ℝ, s = ({0}, 1) → g = ({1, 0}, 1) →
+        (if s.2 < g.2 then g.1 else s.1) = {0} from fun s g hs hg => by
+      rw [hs, hg]
+      norm_num) _ _ ?_ ?_
+    · change scanStep (fun S => (S, supermodSyn S)) (fun _ v => v) {0} (supermodSyn {0})
+        ([1, 2].map ({·})) = ({0}, 1)
+      simp only [List.map_cons, List.map_nil, scanStep, supermodSyn, Finset.mem_singleton]
+      norm_num
+    · let step S v c cs := scanStep (fun x => (x, supermodSyn (insert x S)))
+        (fun x u => (u - v) / w x) c (supermodSyn (insert c S)) cs
+      have ⟨hp1, hp2⟩ : step ∅ (supermodSyn ∅) 0 [1, 2] = (0, 1) ∧
+          step {0} 1 1 [2] = (1, 1) := by
+        simp only [step, scanStep, supermodSyn, w, Finset.notMem_empty, Finset.mem_insert,
+          Finset.mem_singleton]
+        norm_num
+      conv_lhs => whnf
+      change (if _ then _ else _) = _
+      refine congr_ite_loop _ (by norm_num [w]) hp1 [1, 2] (by decide) ?_
+      conv_lhs => whnf
+      change (if _ then _ else _) = _
+      refine congr_ite_loop _ (by norm_num [w]) hp2 [2] (by decide) ?_
+      conv_lhs => whnf
+      change (if _ then _ else _) = _
+      rw [ite_eq_right (by norm_num [w])]
+      rfl
+  rw [hknap]
+  simp only [supermodSyn, Finset.mem_insert, Finset.mem_singleton]
+  norm_num
   linarith [exp_neg_one_lt_half]
 
 /-- Necessity of `hmono : Monotone f` in `half_one_sub_exp_neg_one_mul_le_knapsackGreedy`: on
@@ -333,95 +338,57 @@ theorem knapsackGreedy_drop_monotone :
     rfl
   refine ⟨f, w, 5, [0, 1, 2, 3, 4], {0, 1, 2, 3},
     isSubmodular_sum Finset.univ (fun (i : Fin 4) _ => isSubmodular_directedCut i.castSucc 4),
-    by rw [hf_eq]; simp only [Finset.notMem_empty, false_and, ↓reduceIte]; norm_num,
-    fun _ _ => zero_lt_one, by decide,
-    by simp only [modularSum, w, Finset.sum_const, nsmul_eq_mul, mul_one]; norm_num, ?_, ?_⟩
+    by simp only [f, directedCut, Finset.notMem_empty, false_and, ↓reduceIte,
+      Finset.sum_const_zero, le_refl],
+    fun _ _ => zero_lt_one, by decide, by norm_num [modularSum, w], ?_, ?_⟩
   · intro hm
     have hle := hm (show ({0} : Finset (Fin 5)) ⊆ {0, 4} by decide)
     rw [hf_eq, hf_eq] at hle
     simp only [Finset.mem_singleton, Finset.mem_insert] at hle
     norm_num at hle
-  · have hnodup : ([0, 1, 2, 3, 4] : List (Fin 5)).eraseDups = [0, 1, 2, 3, 4] := by decide
-    have hfilt : ([0, 1, 2, 3, 4] : List (Fin 5)).filter (fun x => decide (w x ≤ 5)) =
+  · have hfilt : ([0, 1, 2, 3, 4] : List (Fin 5)).eraseDups.filter (fun x => decide (w x ≤ 5)) =
         [0, 1, 2, 3, 4] := by
-      simp only [w, List.filter_cons, List.filter_nil]; norm_num
-    have hsing : scanMax (fun S => (S, f S)) (fun _ v => v) {0} (f {0})
-        ([1, 2, 3, 4].map ({·})) = ({0}, 1) := by
-      simp only [List.map_cons, List.map_nil, scanMax, hf_eq, Finset.mem_singleton]
+      rw [show ([0, 1, 2, 3, 4] : List (Fin 5)).eraseDups = [0, 1, 2, 3, 4] by decide]
+      simp only [w, List.filter_cons, List.filter_nil]
       norm_num
-    have hgrd_all : ∀ (fuel : ℕ) (S : Finset (Fin 5)) (valS wS : ℝ) (rem : List (Fin 5)),
-        fuel = rem.length → rem.Nodup → wS + (rem.length : ℝ) ≤ 5 →
-        (densityGreedyLoop f w 5 fuel S valS wS rem).1 = S ∪ rem.toFinset := by
-      intro fuel
-      induction fuel with
-      | zero =>
-        intro S valS wS rem hfuel _ _
-        obtain rfl : rem = [] := List.eq_nil_of_length_eq_zero hfuel.symm
-        simp only [densityGreedyLoop, List.toFinset_nil, Finset.union_empty]
-      | succ fuel ih =>
-        intro S valS wS rem hfuel hnd hwS
-        cases rem with
-        | nil => cases hfuel
-        | cons c₀ cs =>
-          have hmem := (bestDensity_spec f w S valS c₀ cs).1
-          have hfit : wS + w (bestDensity f w S valS c₀ cs).1 ≤ 5 := by
-            simp only [List.length_cons, Nat.cast_add, Nat.cast_one] at hwS
-            simp only [w]; linarith
-          rw [densityGreedyLoop]
-          dsimp only
-          rw [ite_eq_left hfit]
-          set p := bestDensity f w S valS c₀ cs
-          set rem' := (c₀ :: cs).filter (· ≠ p.1)
-          have hlen' : rem'.length = fuel := by
-            have h1 : rem'.length = (c₀ :: cs).length - 1 := length_filter_ne_of_nodup hnd hmem
-            simp only [List.length_cons] at hfuel h1
-            omega
-          have hcs : fuel = cs.length := by
-            simp only [List.length_cons] at hfuel
-            omega
-          have hwS' : wS + w p.1 + (rem'.length : ℝ) ≤ 5 := by
-            rw [hlen', hcs]
-            simp only [List.length_cons, Nat.cast_add, Nat.cast_one] at hwS
-            simp only [w]
-            linarith
-          rw [ih (insert p.1 S) p.2 (wS + w p.1) rem' hlen'.symm (hnd.filter _) hwS']
-          ext x
-          simp only [Finset.mem_union, Finset.mem_insert, List.mem_toFinset, rem', List.mem_filter,
-            decide_eq_true_eq]
-          constructor
-          · rintro ((rfl | hx) | ⟨hx, _⟩)
-            · exact Or.inr hmem
-            · exact Or.inl hx
-            · exact Or.inr hx
-          · rintro (hx | hx)
-            · exact Or.inl (Or.inr hx)
-            · by_cases hxp : x = p.1
-              · exact Or.inl (Or.inl hxp)
-              · exact Or.inr ⟨hx, hxp⟩
-    have hgrd_set : (densityGreedyLoop f w 5 5 ∅ (f ∅) 0 [0, 1, 2, 3, 4]).1 =
-        ([0, 1, 2, 3, 4] : List (Fin 5)).toFinset := by
-      simpa only [Finset.empty_union] using
-        hgrd_all 5 ∅ (f ∅) 0 [0, 1, 2, 3, 4] rfl (by decide) (by norm_num)
-    have hgrd_val : (densityGreedyLoop f w 5 5 ∅ (f ∅) 0 [0, 1, 2, 3, 4]).2 = 0 := by
-      rw [(densityGreedyLoop_spec f w 5 5).2.2.1 rfl, hgrd_set, hf_eq]
-      have h4 : (4 : Fin 5) ∈ ([0, 1, 2, 3, 4] : List (Fin 5)).toFinset := by decide
-      simp only [h4, not_true_eq_false, and_false, ↓reduceIte]
-      norm_num
-    have hknap : f (knapsackGreedy f w 5 [0, 1, 2, 3, 4]) = 1 := by
+    have hknap : knapsackGreedy f w 5 [0, 1, 2, 3, 4] = {0} := by
       unfold knapsackGreedy
-      rw [hnodup]
-      dsimp only
       rw [hfilt]
-      simp only [List.length_cons, List.length_nil, hsing, hgrd_val]
-      norm_num
-      rw [hf_eq]
-      simp only [Finset.mem_singleton]
-      norm_num
-    have hopt : f {0, 1, 2, 3} = 4 := by
-      rw [hf_eq]
-      simp only [Finset.mem_insert, Finset.mem_singleton]
-      norm_num
-    rw [hknap, hopt]
+      dsimp only [List.length_cons, List.length_nil]
+      refine (show ∀ s g : Finset (Fin 5) × ℝ, s = ({0}, 1) → g = ({4, 3, 2, 1, 0}, 0) →
+          (if s.2 < g.2 then g.1 else s.1) = {0} from fun s g hs hg => by
+        rw [hs, hg]
+        norm_num) _ _ ?_ ?_
+      · change scanStep (fun S => (S, f S)) (fun _ v => v) {0} (f {0})
+          ([1, 2, 3, 4].map ({·})) = ({0}, 1)
+        simp only [List.map_cons, List.map_nil, scanStep, hf_eq, Finset.mem_singleton]
+        norm_num
+      · let step S v c cs := scanStep (fun x => (x, f (insert x S)))
+          (fun x u => (u - v) / w x) c (f (insert c S)) cs
+        have ⟨hp1, hp2, hp3, hp4, hp5⟩ : step ∅ (f ∅) 0 [1, 2, 3, 4] = (0, 1) ∧
+            step {0} 1 1 [2, 3, 4] = (1, 2) ∧ step {1, 0} 2 2 [3, 4] = (2, 3) ∧
+            step {2, 1, 0} 3 3 [4] = (3, 4) ∧ step {3, 2, 1, 0} 4 4 [] = (4, 0) := by
+          simp only [step, scanStep, hf_eq, w, Finset.notMem_empty, Finset.mem_insert,
+            Finset.mem_singleton]
+          norm_num
+        conv_lhs => whnf
+        change (if _ then _ else _) = _
+        refine congr_ite_loop _ (by norm_num [w]) hp1 [1, 2, 3, 4] (by decide) ?_
+        conv_lhs => whnf
+        change (if _ then _ else _) = _
+        refine congr_ite_loop _ (by norm_num [w]) hp2 [2, 3, 4] (by decide) ?_
+        conv_lhs => whnf
+        change (if _ then _ else _) = _
+        refine congr_ite_loop _ (by norm_num [w]) hp3 [3, 4] (by decide) ?_
+        conv_lhs => whnf
+        change (if _ then _ else _) = _
+        refine congr_ite_loop _ (by norm_num [w]) hp4 [4] (by decide) ?_
+        conv_lhs => whnf
+        change (if _ then _ else _) = _
+        refine congr_ite_loop _ (by norm_num [w]) hp5 [] (by decide) rfl
+    rw [hknap, hf_eq, hf_eq]
+    simp only [Finset.mem_insert, Finset.mem_singleton]
+    norm_num
     linarith [exp_neg_one_lt_half]
 
 /-- Necessity of `hf0 : 0 ≤ f ∅` in `half_one_sub_exp_neg_one_mul_le_knapsackGreedy`: constant
@@ -433,7 +400,7 @@ theorem knapsackGreedy_drop_empty_nonneg :
       modularSum w OPT ≤ B ∧ ¬ (0 ≤ f ∅) ∧
       ¬ (((1 - Real.exp (-1)) / 2) * f OPT ≤ f (knapsackGreedy f w B xs)) := by
   refine ⟨fun _ => -1, fun _ => 1, 0, [], ∅, fun _ _ => le_rfl, fun _ _ _ => le_rfl,
-    (by intro _ hx; cases hx), Finset.empty_subset _, by simp only [modularSum_empty, le_refl],
+    (fun _ hx => nomatch hx), Finset.empty_subset _, by simp only [modularSum_empty, le_refl],
     by norm_num, ?_⟩
   rw [knapsackGreedy_nil]
   linarith [Real.exp_pos (-1)]
@@ -450,31 +417,36 @@ theorem knapsackGreedy_drop_weight_pos :
   let v : Fin 2 → ℝ := fun i => if i = 1 then 1 else 0
   let w : Fin 2 → ℝ := fun i => if i = 0 then -1 else 2
   let f : Finset (Fin 2) → ℝ := modularSum v
+  have hfeas : modularSum w {0, 1} ≤ 1 := by
+    simp only [modularSum, w, Finset.sum_pair (by decide : (0 : Fin 2) ≠ 1)]
+    norm_num
   refine ⟨f, w, 1, [0, 1], {0, 1}, isSubmodular_modularSum v,
     monotone_modularSum (fun i => by fin_cases i <;> norm_num [v]),
-    by simp only [f, modularSum_empty, le_refl], by decide,
-    by simp only [modularSum, w, Finset.sum_pair (by decide : (0 : Fin 2) ≠ 1)]; norm_num,
+    by simp only [f, modularSum_empty, le_refl], by decide, hfeas,
     fun hw => by
       have h0 := hw 0 List.mem_cons_self
       simp only [w, ↓reduceIte] at h0
       linarith, ?_⟩
-  have hnodup : ([0, 1] : List (Fin 2)).eraseDups = [0, 1] := by decide
-  have hfilt : ([0, 1] : List (Fin 2)).filter (fun x => decide (w x ≤ 1)) = [0] := by
+  have hfilt : ([0, 1] : List (Fin 2)).eraseDups.filter (fun x => decide (w x ≤ 1)) = [0] := by
+    rw [show ([0, 1] : List (Fin 2)).eraseDups = [0, 1] by decide]
     simp only [w, List.filter_cons, List.filter_nil]
     norm_num
-  have hknap : f (knapsackGreedy f w 1 [0, 1]) = 0 := by
+  have hknap : knapsackGreedy f w 1 [0, 1] = {0} := by
     unfold knapsackGreedy
-    rw [hnodup]
-    dsimp only
     rw [hfilt]
-    simp only [List.map_nil, List.length_singleton, scanMax, densityGreedyLoop, bestDensity, w,
-      ↓reduceIte, f, modularSum, Finset.sum_insert, Finset.notMem_empty, not_false_eq_true,
-      Finset.sum_empty, v]
+    dsimp only [List.length_singleton, List.map_nil]
+    change (if f {0} < (if (0 : ℝ) + w 0 ≤ 1 then ({0}, f {0}) else (∅, f ∅)).2
+      then (if (0 : ℝ) + w 0 ≤ 1 then ({0}, f {0}) else (∅, f ∅)).1 else {0}) = {0}
+    simp only [w, ↓reduceIte]
+    norm_num
+  have hval : f (knapsackGreedy f w 1 [0, 1]) = 0 := by
+    rw [hknap]
+    simp only [f, modularSum, Finset.sum_singleton, v]
     norm_num
   have hopt : f {0, 1} = 1 := by
     simp only [f, modularSum, v, Finset.sum_pair (by decide : (0 : Fin 2) ≠ 1)]
     norm_num
-  rw [hknap, hopt]
+  rw [hval, hopt]
   linarith [exp_neg_one_lt_half]
 
 /-- Necessity of `hOPT_sub : OPT ⊆ xs.toFinset` in
@@ -488,7 +460,7 @@ theorem knapsackGreedy_drop_opt_subset :
   let f : Finset (Fin 1) → ℝ := modularSum (fun _ => 1)
   refine ⟨f, fun _ => 1, 1, [], {0}, isSubmodular_modularSum _,
     monotone_modularSum (fun _ => zero_le_one), by simp only [f, modularSum_empty, le_refl],
-    (by intro _ hx; cases hx), by simp only [modularSum, Finset.sum_singleton, le_refl], by decide,
+    (fun _ hx => nomatch hx), by simp only [modularSum, Finset.sum_singleton, le_refl], by decide,
     ?_⟩
   rw [knapsackGreedy_nil]
   simp only [f, modularSum, Finset.sum_empty, Finset.sum_singleton]
@@ -505,9 +477,12 @@ theorem knapsackGreedy_drop_opt_feas :
       ¬ (((1 - Real.exp (-1)) / 2) * f OPT ≤ f (knapsackGreedy f w B xs)) := by
   let f : Finset (Fin 1) → ℝ := modularSum (fun _ => 1)
   let w : Fin 1 → ℝ := fun _ => 2
+  have hnot_feas : ¬ (modularSum w {0} ≤ 1) := by
+    simp only [modularSum, w, Finset.sum_singleton]
+    norm_num
   refine ⟨f, w, 1, [0], {0}, isSubmodular_modularSum _, monotone_modularSum (fun _ => zero_le_one),
     by simp only [f, modularSum_empty, le_refl], fun _ _ => by norm_num [w], by decide,
-    by simp only [modularSum, w, Finset.sum_singleton]; norm_num, ?_⟩
+    hnot_feas, ?_⟩
   have hsub : knapsackGreedy f w 1 [0] ⊆ ({0} : Finset (Fin 1)) := by
     have h := knapsackGreedy_subset_toFinset f w 1 [0]
     rwa [show ([0] : List (Fin 1)).toFinset = {0} by decide] at h

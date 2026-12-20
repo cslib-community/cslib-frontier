@@ -10,8 +10,7 @@ module
 public import CslibFrontier.GameTheory.Contract.CombinatorialAgency
 public import CslibFrontier.GameTheory.NetworkFormation.FairConnection
 public import CslibFrontier.GameTheory.ResourceAllocation.KellyMechanism
-import Mathlib.Analysis.Calculus.Deriv.Pow
-import Mathlib.Data.Fin.VecNotation
+import Mathlib.Analysis.Calculus.FDeriv.Add
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -27,14 +26,12 @@ flagship theorems in:
 * `CslibFrontier.GameTheory.ResourceAllocation.KellyMechanism`
 * `CslibFrontier.GameTheory.Contract.CombinatorialAgency`
 
-strictly breaks the conclusion while keeping every remaining hypothesis intact, together with one
-sharpness finding.
+strictly breaks the conclusion while keeping every remaining hypothesis intact.
 
 ## Mapping from flagship theorems to counterexamples
 
 * `FairConnectionGame` (`socialCost_le_potential`, `potential_le_harmonic_mul_socialCost`,
-  `exists_isPureNash`, `exists_isPureNash_socialCost_le_harmonic_mul`,
-  `socialCost_le_card_mul_of_isPureNash`):
+  `exists_isPureNash_socialCost_le_harmonic_mul`, `socialCost_le_card_mul_of_isPureNash`):
   * Drop `hc : ∀ e, 0 ≤ G.edgeCost e`:
     `fairConnection_drop_edgeCost_nonneg_potential_and_bounds` (2 players, 1 negative-cost arc)
     breaks `socialCost_le_potential`, `exists_isPureNash_socialCost_le_harmonic_mul`, and
@@ -43,27 +40,22 @@ sharpness finding.
     `potential_le_harmonic_mul_socialCost`.
   * Drop `hs : G.toCostGame.IsPureNash s`: `fairConnection_drop_isPureNash` (1 player, 2 parallel
     positive-cost arcs).
-  * Drop `hconn : G.TerminalsConnected`: `fairConnection_drop_terminalsConnected`
-    (1 player, 0 arcs).
+  * Note: dropping `hconn : G.TerminalsConnected` is already tested via `reverseArcGame` in
+    `CslibFrontierTests/NetworkFormationNRTV.lean` and is omitted here.
 * `KellyGame.IsNashEquilibrium.three_fourths_welfare_le`:
   * Drop `hU0 : ∀ i, 0 ≤ G.utility i 0`: `kelly_drop_utility_zero_nonneg` (`U_i(x) = x - 1`).
   * Drop `hne : G.IsNashEquilibrium w`: `kelly_drop_isNashEquilibrium` (2-user `twoTierLinearGame`).
-  * Drop `hU : ∀ i, IsAdmissibleUtility (G.utility i)`: `kelly_drop_isAdmissibleUtility` (convex
-    smooth strictly increasing `U_i(x) = x ^ 2` with exact symmetric Nash equilibrium
-    `w = (1/4, 1/4)`).
   * Drop `hx : G.IsFeasibleAllocation x`: `kelly_drop_isFeasibleAllocation`
     (`twoToOneLinearGame 2`).
-  * Sharpness finding for `hC : 0 < G.capacity`:
-    `kelly_three_fourths_welfare_le_without_capacity_pos` proves `hC` is genuinely redundant
-    (`C < 0` contradicts `hx`; `C = 0` forces `x = 0 = allocation w` where `3/4 * W ≤ W` by `hU0`).
-* `CombinatorialAgency` (`isStrongEquilibrium_optContract`, `isStrongNash_optContract`,
-  `optPayment_le_of_limitedLiability`):
+  * Note: dropping `hU : ∀ i, IsAdmissibleUtility (G.utility i)` is already tested via
+    `nonConcaveGame` in `CslibFrontierTests/KellyResourceAllocationNRTV.lean` and is omitted here.
+* `CombinatorialAgency` (`isStrongEquilibrium_optContract`, `optPayment_le_of_limitedLiability`):
   * Drop `ht : IsStrictlyMonotone t`: `optContract_strongEquilibrium_drop_isStrictlyMonotone`
     (2 agents, `[0, 1]`-valued technology with positive marginal contributions at `a`).
   * Drop `hc : ∀ i, 0 ≤ c i`: `optContract_strongEquilibrium_drop_cost_nonneg`
     (1 agent, `c = -1`).
-  * Drop `hc : ∀ i, 0 < c i` in `isStrongNash_optContract`: `optContract_strongNash_drop_cost_pos`
-    (2 agents, `c = (1, 0)`).
+  * Note: dropping `hc : ∀ i, 0 < c i` in `isStrongNash_optContract` is already tested in
+    `CslibFrontierTests/GameTheory/CombinatorialAgency.lean` and is omitted here.
   * Drop each of `hΔ`, `ht0`, `ht1`, `hp`, `hq`, `hnash` in `optPayment_le_of_limitedLiability`:
     `optPayment_limitedLiability_drop_marginalContrib_pos`,
     `optPayment_limitedLiability_drop_prob_nonneg`,
@@ -146,7 +138,8 @@ theorem fairConnection_drop_edgeCost_nonneg_potential_and_bounds :
   refine ⟨G, s, fun _ => ⟨[()], hp_path⟩,
     fun i p => by rw [hprof_eq (Function.update s i p)],
     fun hc => by linarith [hc ()], ?_, ?_, ?_⟩
-  · rw [hsc, hpot]; norm_num
+  · rw [hsc, hpot]
+    norm_num
   · rintro ⟨t, -, hle⟩
     have ht := hle t
     rw [hprof_eq t, hsc, hH2] at ht
@@ -178,7 +171,8 @@ theorem fairConnection_drop_edgeCost_nonneg_harmonic_upper :
       unfold FairConnectionGame.formedEdges FairConnectionGame.pathEdges
         FairConnectionGame.Path.arcs
       have hval : ∀ i : Fin 2, (s i).val = if i = 0 then [false] else [true] := fun i => by
-        dsimp only [s]; split_ifs <;> rfl
+        dsimp only [s]
+        split_ifs <;> rfl
       simp only [hval]
       decide
     rw [hfe, Finset.sum_pair (by decide : false ≠ true)]
@@ -186,7 +180,8 @@ theorem fairConnection_drop_edgeCost_nonneg_harmonic_upper :
   have hpot : G.potential s = -1 := by
     rw [G.potential_eq, Fintype.sum_bool]
     have hval : ∀ i : Fin 2, (s i).val = if i = 0 then [false] else [true] := fun i => by
-      dsimp only [s]; split_ifs <;> rfl
+      dsimp only [s]
+      split_ifs <;> rfl
     have hlT : G.edgeLoad s true = 1 := by
       unfold FairConnectionGame.edgeLoad FairConnectionGame.pathEdges FairConnectionGame.Path.arcs
       simp only [hval]
@@ -258,29 +253,6 @@ theorem fairConnection_drop_isPureNash :
   · rw [hsc, hsc', Fintype.card_unique]
     norm_num
 
-/-- Necessity of `hconn : G.TerminalsConnected` in `FairConnectionGame.exists_isPureNash` and
-`exists_isPureNash_socialCost_le_harmonic_mul`: on a 1-player edgeless network (`source = false`,
-`sink = true`), edge costs are vacuously nonnegative, yet no strategy profile exists. -/
-theorem fairConnection_drop_terminalsConnected :
-    ∃ G : FairConnectionGame Unit Bool Empty,
-      (∀ e, 0 ≤ G.edgeCost e) ∧ ¬ G.TerminalsConnected ∧ ¬ (∃ s, G.toCostGame.IsPureNash s) := by
-  let G : FairConnectionGame Unit Bool Empty :=
-    { src := Empty.elim
-      tgt := Empty.elim
-      edgeCost := Empty.elim
-      source := fun _ => false
-      sink := fun _ => true }
-  have hnoPath : IsEmpty (G.Path ()) := ⟨fun p => by
-    cases h : p.val with
-    | nil =>
-      have := p.property.2.2.2.1 h
-      simp only [G] at this
-      exact nomatch this
-    | cons e _ => exact Empty.elim e⟩
-  refine ⟨G, fun e => Empty.elim e, fun hconn => ?_, fun ⟨s, _⟩ => hnoPath.false (s ())⟩
-  obtain ⟨q, hq⟩ := hconn ()
-  exact hnoPath.false ⟨q, hq⟩
-
 /-! ### Kelly proportional allocation mechanism (`KellyMechanism.lean`) -/
 
 /-- Necessity of `hU0 : ∀ i, 0 ≤ G.utility i 0` in
@@ -298,8 +270,11 @@ theorem kelly_drop_utility_zero_nonneg :
   let x : Fin 2 → ℝ := fun _ => 1 / 2
   have hU : ∀ i : Fin 2, IsAdmissibleUtility (G.utility i) := fun _ =>
     { concaveOn := ⟨convex_Ici 0, fun _ _ _ _ _ _ _ _ hab => by
-        simp only [G, smul_eq_mul]; nlinarith⟩
-      strictMonoOn := fun _ _ _ _ hlt => by simp only [G]; linarith
+        simp only [G, smul_eq_mul]
+        nlinarith⟩
+      strictMonoOn := fun _ _ _ _ hlt => by
+        simp only [G]
+        linarith
       differentiableOn := (differentiable_id.sub (differentiable_const 1)).differentiableOn }
   have hne : G.IsNashEquilibrium w := by
     refine ⟨fun _ => by norm_num [w], fun i t ht => ?_⟩
@@ -311,7 +286,9 @@ theorem kelly_drop_utility_zero_nonneg :
       · simp only [Fin.sum_univ_two, Function.update_self, Function.update_of_ne, Fin.isValue,
           Fin.mk_one, ne_eq, zero_ne_one, not_false_eq_true, w]
         ring
-    have hsum_w : ∑ j : Fin 2, w j = 1 / 2 := by simp only [Fin.sum_univ_two, w]; norm_num
+    have hsum_w : ∑ j : Fin 2, w j = 1 / 2 := by
+      simp only [Fin.sum_univ_two, w]
+      norm_num
     simp only [KellyGame.payoff, KellyGame.allocation, G, Function.update_self, hsum_upd, hsum_w,
       one_mul]
     rw [show w i = 1 / 4 from rfl]
@@ -322,9 +299,13 @@ theorem kelly_drop_utility_zero_nonneg :
       ring
     linarith
   refine ⟨G, w, x, zero_lt_one, hU, hne,
-    ⟨fun _ => by norm_num [x], by simp only [Fin.sum_univ_two, x, G]; norm_num⟩,
+    ⟨fun _ => by norm_num [x], by
+      simp only [Fin.sum_univ_two, x, G]
+      norm_num⟩,
     fun h0 => by linarith [h0 0], ?_⟩
-  have hwx : G.welfare x = -1 := by simp only [KellyGame.welfare, Fin.sum_univ_two, G, x]; norm_num
+  have hwx : G.welfare x = -1 := by
+    simp only [KellyGame.welfare, Fin.sum_univ_two, G, x]
+    norm_num
   have hww : G.welfare (G.allocation w) = -1 := by
     simp only [KellyGame.welfare, KellyGame.allocation, Fin.sum_univ_two, G, w]
     norm_num
@@ -346,7 +327,9 @@ theorem kelly_drop_isNashEquilibrium :
   refine ⟨G, w, x, zero_lt_one, KellyGame.twoTierLinearGame_admissible 0 (by norm_num) zero_lt_one,
     fun i => by simp only [G, KellyGame.twoTierLinearGame, mul_zero, le_refl],
     ⟨fun i => by fin_cases i <;> norm_num [x],
-      by simp only [Fin.sum_univ_two, x, G, KellyGame.twoTierLinearGame]; norm_num⟩,
+      by
+        simp only [Fin.sum_univ_two, x, G, KellyGame.twoTierLinearGame]
+        norm_num⟩,
     ?_, ?_⟩
   · intro hne
     have hdev := hne.2 0 1 zero_le_one
@@ -355,65 +338,11 @@ theorem kelly_drop_isNashEquilibrium :
       w] at hdev
     norm_num at hdev
   · have hwx : G.welfare x = 10 := by
-      simp only [KellyGame.welfare, Fin.sum_univ_two, G, KellyGame.twoTierLinearGame, x]; norm_num
+      simp only [KellyGame.welfare, Fin.sum_univ_two, G, KellyGame.twoTierLinearGame, x]
+      norm_num
     have hww : G.welfare (G.allocation w) = 1 := by
       simp only [KellyGame.welfare, KellyGame.allocation, Fin.sum_univ_two, G,
         KellyGame.twoTierLinearGame, w]
-      norm_num
-    rw [hwx, hww]
-    norm_num
-
-/-- Necessity of `hU : ∀ i, IsAdmissibleUtility (G.utility i)` (specifically concavity) in
-`KellyGame.IsNashEquilibrium.three_fourths_welfare_le`: on `Fin 2` with smooth strictly increasing
-convex utilities `U_i(x) = x ^ 2` (`U_i(0) = 0`), `w = (1/4, 1/4)` is an exact Nash equilibrium via
-`(t / (t + 1/4)) ^ 2 - t = -t * (t - 1/4) ^ 2 / (t + 1/4) ^ 2 ≤ 0`, yet achieves welfare
-`1/2 < 3/4 = 3/4 * welfare (1, 0)`. -/
-theorem kelly_drop_isAdmissibleUtility :
-    ∃ (G : KellyGame (Fin 2)) (w x : Fin 2 → ℝ),
-      0 < G.capacity ∧ (∀ i, StrictMonoOn (G.utility i) (Set.Ici 0)) ∧
-      (∀ i, DifferentiableOn ℝ (G.utility i) (Set.Ici 0)) ∧
-      (∀ i, 0 ≤ G.utility i 0) ∧ G.IsNashEquilibrium w ∧ G.IsFeasibleAllocation x ∧
-      ¬ (∀ i, IsAdmissibleUtility (G.utility i)) ∧
-      ¬ (3 / 4 * G.welfare x ≤ G.welfare (G.allocation w)) := by
-  let G : KellyGame (Fin 2) := { capacity := 1, utility := fun _ x => x ^ 2 }
-  let w : Fin 2 → ℝ := fun _ => 1 / 4
-  let x : Fin 2 → ℝ := fun i => if i = 0 then 1 else 0
-  have hne : G.IsNashEquilibrium w := by
-    refine ⟨fun _ => by norm_num [w], fun i t ht => ?_⟩
-    have hden : 0 < t + 1 / 4 := by linarith
-    have hsum_upd : ∑ j : Fin 2, Function.update w i t j = t + 1 / 4 := by
-      fin_cases i
-      · simp only [Fin.sum_univ_two, Function.update_self, Function.update_of_ne, Fin.isValue,
-          Fin.zero_eta, ne_eq, one_ne_zero, not_false_eq_true, w]
-      · simp only [Fin.sum_univ_two, Function.update_self, Function.update_of_ne, Fin.isValue,
-          Fin.mk_one, ne_eq, zero_ne_one, not_false_eq_true, w]
-        ring
-    have hsum_w : ∑ j : Fin 2, w j = 1 / 2 := by simp only [Fin.sum_univ_two, w]; norm_num
-    simp only [KellyGame.payoff, KellyGame.allocation, G, Function.update_self, hsum_upd, hsum_w,
-      one_mul]
-    rw [show w i = 1 / 4 from rfl]
-    have hid : (t / (t + 1 / 4)) ^ 2 - t = -(t * (t - 1 / 4) ^ 2 / (t + 1 / 4) ^ 2) := by
-      field_simp [hden.ne']
-      ring
-    have hnonpos : (t / (t + 1 / 4)) ^ 2 - t ≤ 0 := by
-      rw [hid]
-      exact neg_nonpos.mpr (div_nonneg (mul_nonneg ht (sq_nonneg _)) (sq_nonneg _))
-    linarith [show ((1 / 4 : ℝ) / (1 / 2)) ^ 2 - 1 / 4 = 0 by norm_num]
-  refine ⟨G, w, x, zero_lt_one,
-    fun _ a ha b hb hab => by simp only [G]; nlinarith [Set.mem_Ici.mp ha, Set.mem_Ici.mp hb],
-    fun _ => (differentiable_id.pow 2).differentiableOn,
-    fun _ => by simp only [G]; norm_num, hne,
-    ⟨fun i => by fin_cases i <;> norm_num [x], by simp only [Fin.sum_univ_two, x, G]; norm_num⟩,
-    ?_, ?_⟩
-  · intro hU
-    have hconv := (hU 0).concaveOn.2 (Set.mem_Ici.mpr (le_refl (0 : ℝ)))
-      (Set.mem_Ici.mpr zero_le_one) (by norm_num : (0 : ℝ) ≤ 1 / 2)
-      (by norm_num : (0 : ℝ) ≤ 1 / 2) (by norm_num)
-    simp only [G, smul_eq_mul] at hconv
-    norm_num at hconv
-  · have hwx : G.welfare x = 1 := by simp only [KellyGame.welfare, Fin.sum_univ_two, G, x]; norm_num
-    have hww : G.welfare (G.allocation w) = 1 / 2 := by
-      simp only [KellyGame.welfare, KellyGame.allocation, Fin.sum_univ_two, G, w]
       norm_num
     rw [hwx, hww]
     norm_num
@@ -443,30 +372,6 @@ theorem kelly_drop_isFeasibleAllocation :
   rw [hwx, hw_ne]
   norm_num
 
-/-- Sharpness finding: `hC : 0 < G.capacity` in
-`KellyGame.IsNashEquilibrium.three_fourths_welfare_le` is genuinely redundant. If `G.capacity < 0`,
-no allocation is feasible (`0 ≤ ∑ i, x i ≤ G.capacity < 0`); if `G.capacity = 0`, feasibility forces
-`x = 0 = G.allocation w`, and `hU0` yields `0 ≤ G.welfare x` hence `3/4 * W ≤ W`. -/
-theorem kelly_three_fourths_welfare_le_without_capacity_pos {ι : Type*} [Fintype ι] [DecidableEq ι]
-    {G : KellyGame ι} (hU : ∀ i, IsAdmissibleUtility (G.utility i))
-    (hU0 : ∀ i, 0 ≤ G.utility i 0) {w : ι → ℝ} (hne : G.IsNashEquilibrium w)
-    {x : ι → ℝ} (hx : G.IsFeasibleAllocation x) :
-    3 / 4 * G.welfare x ≤ G.welfare (G.allocation w) := by
-  rcases lt_trichotomy 0 G.capacity with hpos | hzero | hneg
-  · exact hne.three_fourths_welfare_le hpos hU hU0 hx
-  · have hsum_x : ∑ i, x i = 0 :=
-      le_antisymm (hzero ▸ hx.2) (Finset.sum_nonneg fun i _ => hx.1 i)
-    have hx0 : ∀ i, x i = 0 := fun i =>
-      (Finset.sum_eq_zero_iff_of_nonneg fun j _ => hx.1 j).mp hsum_x i (Finset.mem_univ i)
-    have halloc0 : ∀ i, G.allocation w i = 0 := fun i => by
-      simp only [KellyGame.allocation, ← hzero, zero_mul, zero_div]
-    have hweq : G.welfare (G.allocation w) = G.welfare x :=
-      Finset.sum_congr rfl fun i _ => by rw [halloc0 i, hx0 i]
-    have hw_nn : 0 ≤ G.welfare x := Finset.sum_nonneg fun i _ => by rw [hx0 i]; exact hU0 i
-    linarith
-  · have hsum_nn : 0 ≤ ∑ i, x i := Finset.sum_nonneg fun i _ => hx.1 i
-    linarith [hx.2]
-
 /-! ### Combinatorial agency (`CombinatorialAgency.lean`) -/
 
 /-- Necessity of `ht : IsStrictlyMonotone t` in `isStrongEquilibrium_optContract`: on 2 agents with
@@ -488,10 +393,14 @@ theorem optContract_strongEquilibrium_drop_isStrictlyMonotone :
         Bool.and_true, Bool.and_false, Bool.or_true, Bool.or_false, ↓reduceIte,
         Bool.false_eq_true] <;>
       norm_num
-  refine ⟨t, c, a, fun _ => zero_le_one, fun i => by rw [hΔ i]; norm_num, ?_, ?_⟩
+  refine ⟨t, c, a, fun _ => zero_le_one, fun i => by
+    rw [hΔ i]
+    norm_num, ?_, ?_⟩
   · intro hst
     have hlt := hst (a := fun _ => false) (b := a) (fun _ h => nomatch h)
-      (fun h => by have := congrFun h 0; exact nomatch this)
+      (fun h => by
+        have := congrFun h 0
+        exact nomatch this)
     simp only [t, a, Bool.false_and, Bool.false_or, Bool.true_and, ↓reduceIte,
       Bool.false_eq_true] at hlt
     norm_num at hlt
@@ -521,8 +430,11 @@ theorem optContract_strongEquilibrium_drop_cost_nonneg :
     intro s₁ s₂ hle hne
     cases h1 : s₁ () <;> cases h2 : s₂ ()
     · exact absurd (funext fun () => h1.trans h2.symm) hne
-    · simp only [t, h1, h2, Bool.false_eq_true, ↓reduceIte]; norm_num
-    · exact absurd (hle () h1) (by rw [h2]; decide)
+    · simp only [t, h1, h2, Bool.false_eq_true, ↓reduceIte]
+      norm_num
+    · exact absurd (hle () h1) (by
+        rw [h2]
+        decide)
     · exact absurd (funext fun () => h1.trans h2.symm) hne
   refine ⟨t, c, a, ht, fun hc => by linarith [hc ()], fun hse => hse Finset.univ (fun _ => true) ?_⟩
   refine ⟨Finset.univ_nonempty, fun i _ => ?_⟩
@@ -532,52 +444,6 @@ theorem optContract_strongEquilibrium_drop_cost_nonneg :
   rw [hpw, contractCostGame_cost, contractCostGame_cost, optContract_of_false _ _ rfl]
   simp only [a, c, t, ↓reduceIte, Bool.false_eq_true]
   norm_num
-
-/-- Necessity of `hc : ∀ i, 0 < c i` in `isStrongNash_optContract` (even with `∀ i, 0 ≤ c i`): on 2
-agents with additive strictly monotone `t` and `c = (1, 0)`, at `a = (true, false)` the grand
-coalition weakly improves agent `1` (cost `0 → 0`) and strictly improves agent `0` (`0 → -1`). -/
-theorem optContract_strongNash_drop_cost_pos :
-    ∃ (t : (Fin 2 → Bool) → ℝ) (c : Fin 2 → ℝ) (a : Fin 2 → Bool),
-      IsStrictlyMonotone t ∧ (∀ i, 0 ≤ c i) ∧ ¬ (∀ i, 0 < c i) ∧
-      ¬ (contractCostGame t c (optContract t c a)).IsStrongNash a := by
-  let t : (Fin 2 → Bool) → ℝ := fun s => (if s 0 then 1 / 2 else 0) + (if s 1 then 1 / 2 else 0)
-  let c : Fin 2 → ℝ := fun i => if i = 0 then 1 else 0
-  let a : Fin 2 → Bool := fun i => decide (i = 0)
-  have ht : IsStrictlyMonotone t := by
-    rw [isStrictlyMonotone_iff_marginalContrib_pos]
-    intro i s
-    fin_cases i <;>
-      simp only [marginalContrib_eq, t, Function.update_self, Function.update_of_ne, Fin.isValue,
-        Fin.zero_eta, Fin.mk_one, ne_eq, zero_ne_one, one_ne_zero, not_false_eq_true, ↓reduceIte,
-        Bool.false_eq_true] <;>
-      linarith
-  refine ⟨t, c, a, ht, fun i => by fin_cases i <;> norm_num [c],
-    fun hc => by
-      have h1 := hc 1
-      simp only [c, Fin.isValue, one_ne_zero, ↓reduceIte] at h1
-      linarith,
-    fun hsn => hsn Finset.univ (fun _ => true) ?_⟩
-  have hpw : (Finset.univ : Finset (Fin 2)).piecewise (fun _ => true) a = fun _ => true :=
-    funext fun j => by simp only [Finset.piecewise, Finset.mem_univ, ↓reduceIte]
-  have hΔ0 : marginalContrib t 0 a = 1 / 2 := by
-    simp only [marginalContrib_eq, t, a, Function.update_self,
-      Function.update_of_ne (by decide : (1 : Fin 2) ≠ 0), ↓reduceIte, Bool.false_eq_true]
-    norm_num
-  have hcost0 : (contractCostGame t c (optContract t c a)).cost 0 (fun _ => true) <
-      (contractCostGame t c (optContract t c a)).cost 0 a := by
-    rw [contractCostGame_cost, contractCostGame_cost, optContract_of_true _ _ (by decide), hΔ0]
-    simp only [t, c, a, ↓reduceIte, decide_true]
-    norm_num
-  have hcost1 : (contractCostGame t c (optContract t c a)).cost 1 (fun _ => true) ≤
-      (contractCostGame t c (optContract t c a)).cost 1 a := by
-    rw [contractCostGame_cost, contractCostGame_cost, optContract_of_false _ _ (by decide)]
-    simp only [t, c, a, Fin.isValue, one_ne_zero, decide_false, Bool.false_eq_true, ↓reduceIte,
-      zero_mul, sub_zero, le_refl]
-  refine ⟨fun i _ => ?_, ⟨0, Finset.mem_univ _, by rwa [hpw]⟩⟩
-  rw [hpw]
-  fin_cases i
-  · exact hcost0.le
-  · exact hcost1
 
 /-- Necessity of `hΔ : ∀ i, 0 < marginalContrib t i a` in `optPayment_le_of_limitedLiability`:
 with decreasing `t` (`t T = 1/2`, `t F = 1`, `Δ = -1/2`), `a = T`, `c = -1`, and `(p, q) = (0, 0)`,
@@ -622,7 +488,10 @@ theorem optPayment_limitedLiability_drop_prob_nonneg :
   have hΔ : marginalContrib t () a = 1 := by
     simp only [marginalContrib_eq, t, Function.update_self, ↓reduceIte, Bool.false_eq_true]
     norm_num
-  refine ⟨t, c, a, fun _ => 2, fun _ => 0, fun () => by rw [hΔ]; norm_num, by norm_num [t, a],
+  refine ⟨t, c, a, fun _ => 2, fun _ => 0, fun () => by
+      rw [hΔ]
+      norm_num,
+    by norm_num [t, a],
     fun _ => by norm_num, fun _ => le_rfl,
     fun () b => by cases b <;> simp only [t, a, c, Function.update_self, ↓reduceIte,
       Bool.false_eq_true] <;> norm_num,
@@ -648,7 +517,10 @@ theorem optPayment_limitedLiability_drop_prob_le_one :
   have hΔ : marginalContrib t () a = 1 := by
     simp only [marginalContrib_eq, t, Function.update_self, ↓reduceIte, Bool.false_eq_true]
     norm_num
-  refine ⟨t, c, a, fun _ => 0, fun _ => 1, fun () => by rw [hΔ]; norm_num, by norm_num [t, a],
+  refine ⟨t, c, a, fun _ => 0, fun _ => 1, fun () => by
+      rw [hΔ]
+      norm_num,
+    by norm_num [t, a],
     fun _ => le_rfl, fun _ => zero_le_one,
     fun () b => by cases b <;> simp only [t, a, c, Function.update_self, ↓reduceIte,
       Bool.false_eq_true] <;> norm_num,
@@ -674,7 +546,10 @@ theorem optPayment_limitedLiability_drop_p_nonneg :
   have hΔ : marginalContrib t () a = 1 / 2 := by
     simp only [marginalContrib_eq, t, Function.update_self, ↓reduceIte, Bool.false_eq_true]
     norm_num
-  refine ⟨t, c, a, fun _ => -1, fun _ => 0, fun () => by rw [hΔ]; norm_num, by norm_num [t, a],
+  refine ⟨t, c, a, fun _ => -1, fun _ => 0, fun () => by
+      rw [hΔ]
+      norm_num,
+    by norm_num [t, a],
     by norm_num [t, a], fun _ => le_rfl,
     fun () b => by cases b <;> simp only [t, a, c, Function.update_self, ↓reduceIte,
       Bool.false_eq_true] <;> norm_num,
@@ -700,7 +575,10 @@ theorem optPayment_limitedLiability_drop_q_nonneg :
   have hΔ : marginalContrib t () a = 1 / 2 := by
     simp only [marginalContrib_eq, t, Function.update_self, ↓reduceIte, Bool.false_eq_true]
     norm_num
-  refine ⟨t, c, a, fun _ => 0, fun _ => -2, fun () => by rw [hΔ]; norm_num, by norm_num [t, a],
+  refine ⟨t, c, a, fun _ => 0, fun _ => -2, fun () => by
+      rw [hΔ]
+      norm_num,
+    by norm_num [t, a],
     by norm_num [t, a], fun _ => le_rfl,
     fun () b => by cases b <;> simp only [t, a, c, Function.update_self, ↓reduceIte,
       Bool.false_eq_true] <;> norm_num,
@@ -725,7 +603,10 @@ theorem optPayment_limitedLiability_drop_nash :
   have hΔ : marginalContrib t () a = 1 := by
     simp only [marginalContrib_eq, t, Function.update_self, ↓reduceIte, Bool.false_eq_true]
     norm_num
-  refine ⟨t, c, a, fun _ => 0, fun _ => 0, fun () => by rw [hΔ]; norm_num, by norm_num [t, a],
+  refine ⟨t, c, a, fun _ => 0, fun _ => 0, fun () => by
+      rw [hΔ]
+      norm_num,
+    by norm_num [t, a],
     by norm_num [t, a], fun _ => le_rfl, fun _ => le_rfl, ?_, ?_⟩
   · intro hnash
     have hdev := hnash () false
