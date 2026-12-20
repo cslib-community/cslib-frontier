@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Promise.Basic
 public import CslibFrontier.Probability.StatisticalDistance.XOR
 
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
+import CslibFrontier.Foundations.Data.BitString.Parity.Complete
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.EventCalculus
@@ -23,7 +24,6 @@ import CslibFrontier.Probability.StatisticalDistance.Event
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -182,9 +182,7 @@ theorem bindingProb_xorMix_le [Fintype C] (p₀ p₁ : _root_.PMF C) {k : ℕ} (
     bindingProb (PMF.xorMix p₀ p₁ k c) (PMF.xorMix p₀ p₁ k (!c)) ≤ 1 - (1 - q) ^ k := by
   classical
   have hne : ({b : BitString k | parity k b = c} : Finset (BitString k)).Nonempty :=
-    Finset.card_pos.mp <| by
-      rw [parity, card_filter_parityOn_eq ⟨⟨0, Nat.pos_of_ne_zero hk⟩, Finset.mem_univ _⟩ c]
-      positivity
+    BitString.parity_fiber_nonempty (Nat.pos_of_ne_zero hk) c
   let μ := PMF.xorMix p₀ p₁ k c
   let ν := PMF.xorMix p₀ p₁ k (!c)
   have hsub (b : BitString k) (hb : parity k b = c) :
@@ -410,8 +408,6 @@ theorem length_greedyPhase1_le (m : ℕ) (pq : ℝ × ℝ) :
     · simp only [List.length_cons]
       exact Nat.succ_le_succ (Nat.succ_le_succ (ih _))
 
-scoped grind_pattern length_greedyPhase1_le => (greedyPhase1 m pq).length
-
 /-- Phase-1 invariant: after `m` pairs of greedy steps, either `max p' q' ≤ 1/5` or the gap has
 grown by `(13/12)^m`. -/
 theorem greedyPhase1_spec (m : ℕ) {p q : ℝ} (hp0 : 0 ≤ p) (hq0 : 0 ≤ q) (hsum : p + q < 1) :
@@ -444,7 +440,6 @@ def phase2Ops : ℕ → List ComOp
   | 0 => []
   | r + 1 => .share :: .rep :: phase2Ops r
 
-@[simp, scoped grind =]
 theorem length_phase2Ops (r : ℕ) : (phase2Ops r).length = 2 * r := by
   induction r with
   | zero => rfl
@@ -536,7 +531,9 @@ theorem amplifyCommitment_exists {p q g η : ℝ} (hp0 : 0 ≤ p) (hq0 : 0 ≤ q
         (by linarith)).trans (by
           simpa only [div_one] using Real.exp_neg_le_div_of_log one_pos (by positivity) le_rfl)
     linarith
-  refine ⟨greedyPhase1 m (p, q) ++ phase2Ops r, by grind, ?_⟩
+  refine ⟨greedyPhase1 m (p, q) ++ phase2Ops r,
+    by simpa only [List.length_append, length_phase2Ops] using
+      Nat.add_le_add_right (length_greedyPhase1_le m (p, q)) _, ?_⟩
   simp only [comOpStepList_append]
   exact ⟨hphase2.2.1.trans hdecay, hphase2.2.2.2.trans hdecay,
     hphase2.2.1.trans (phase2_bound_le r), hphase2.2.2.2.trans (phase2_bound_le r)⟩

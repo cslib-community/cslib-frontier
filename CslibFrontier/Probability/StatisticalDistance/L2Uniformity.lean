@@ -13,7 +13,6 @@ import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # L₂-to-L₁ near-uniformity criterion

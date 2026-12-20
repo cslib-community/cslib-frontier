@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Foundations.Data.BitString.Parity
 public import CslibFrontier.Probability.Product
 public import Cslib.Probability.StatisticalDistance
+import CslibFrontier.Foundations.Data.BitString.Parity.Complete
+import CslibFrontier.Foundations.Data.BitString.Sign.Parity
 import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Tactic.Positivity
 
@@ -70,19 +72,14 @@ private theorem card_selectors {k : ℕ} (hk : k ≠ 0) (c : Bool) :
   rw [parity, card_filter_parityOn_eq ⟨⟨0, Nat.pos_of_ne_zero hk⟩, mem_univ _⟩ c,
     Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat]
 
-private theorem selectors_nonempty {k : ℕ} (hk : k ≠ 0) (c : Bool) :
-    ({b : BitString k | parity k b = c} : Finset (BitString k)).Nonempty := by
-  rw [← Finset.card_pos, ← Nat.cast_pos (α := ℝ), card_selectors hk]
-  positivity
-
 /-- For `k ≠ 0`, an outcome belongs to the support of `xorMix p₀ p₁ k c` iff it lies in the
 coordinatewise support of some selector of parity `c`. -/
 theorem mem_support_xorMix_iff (p₀ p₁ : PMF α) {k : ℕ} (hk : k ≠ 0) (c : Bool) (x : Fin k → α) :
     x ∈ (xorMix p₀ p₁ k c).support ↔
       ∃ b : BitString k, parity k b = c ∧ ∀ i, x i ∈ (bif b i then p₁ else p₀).support := by
-  simp only [xorMix, dite_eq_left (selectors_nonempty hk c), PMF.mem_support_bind_iff,
-    PMF.mem_support_uniformOfFinset_iff, Finset.mem_filter, Finset.mem_univ, true_and,
-    mem_support_pi_iff]
+  simp only [xorMix, dite_eq_left (BitString.parity_fiber_nonempty (Nat.pos_of_ne_zero hk) c),
+    PMF.mem_support_bind_iff, PMF.mem_support_uniformOfFinset_iff, Finset.mem_filter,
+    Finset.mem_univ, true_and, mem_support_pi_iff]
 
 /-- **Masses of the XOR construction**: for `k ≥ 1`, the average over the selectors of parity `c`
 of the product of the selected masses. -/
@@ -91,24 +88,12 @@ theorem toReal_xorMix (p₀ p₁ : PMF α) {k : ℕ} (hk : k ≠ 0) (c : Bool) (
       (∑ b : BitString k, if parity k b = c then
         ∏ i, ((bif b i then p₁ else p₀) (x i)).toReal else 0) / 2 ^ (k - 1) := by
   classical
-  rw [xorMix, dite_eq_left (selectors_nonempty hk c), bind_apply_toReal, Finset.sum_div]
+  rw [xorMix, dite_eq_left (BitString.parity_fiber_nonempty (Nat.pos_of_ne_zero hk) c),
+    bind_apply_toReal, Finset.sum_div]
   refine Finset.sum_congr rfl fun b _ => ?_
   simp only [PMF.uniformOfFinset_apply_toReal, pi_apply, ENNReal.toReal_prod,
     Finset.mem_filter, Finset.mem_univ, true_and, card_selectors hk, inv_mul_eq_div,
     ite_mul, zero_mul, ite_div, zero_div]
-
-/-- The sign `(-1) ^ (number of true bits)` as a product over the coordinates. -/
-private theorem prod_sign {k : ℕ} (b : BitString k) :
-    (∏ i, (bif b i then (-1 : ℝ) else 1)) = if parity k b = true then -1 else 1 := by
-  suffices ∀ s : Finset (Fin k),
-      (∏ i ∈ s, (bif b i then (-1 : ℝ) else 1)) = if parityOn s b = true then -1 else 1 from
-    this univ
-  intro s
-  induction s using Finset.induction_on with
-  | empty => simp
-  | insert i s hi ih =>
-    rw [Finset.prod_insert hi, ih, parityOn_insert hi]
-    cases b i <;> cases parityOn s b <;> norm_num
 
 /-- **The masses differ by a product**: for `k ≥ 1` the masses of the XOR construction for
 `c = false` and `c = true` at `x` differ by `∏ i, (p₀ (x i) - p₁ (x i)) / 2 ^ (k - 1)`. -/
@@ -119,15 +104,14 @@ theorem toReal_xorMix_sub (p₀ p₁ : PMF α) {k : ℕ} (hk : k ≠ 0) (x : Fin
   rw [toReal_xorMix p₀ p₁ hk, toReal_xorMix p₀ p₁ hk, ← sub_div, ← Finset.sum_sub_distrib]
   congr 1
   have hexp : (∏ i, ((p₀ (x i)).toReal - (p₁ (x i)).toReal)) =
-      ∏ i, ∑ c : Bool, (bif c then (-1 : ℝ) else 1) *
-        ((bif c then p₁ else p₀) (x i)).toReal :=
+      ∏ i, ∑ c : Bool, BitString.signVal c * ((bif c then p₁ else p₀) (x i)).toReal :=
     Finset.prod_congr rfl fun i _ => by
       rw [Fintype.sum_bool]
-      simp only [Bool.cond_true, Bool.cond_false]
+      simp only [BitString.signVal_true, BitString.signVal_false, Bool.cond_true, Bool.cond_false]
       ring
   rw [hexp, Finset.prod_univ_sum, Fintype.piFinset_univ]
   refine Finset.sum_congr rfl fun b _ => ?_
-  rw [Finset.prod_mul_distrib, prod_sign]
+  rw [Finset.prod_mul_distrib, ← BitString.signVal_parityOn, ← parity]
   cases parity k b <;> simp
 
 /-- **XOR Lemma** [SahaiVadhan2003, Lemma 3.5]: for `k ≥ 1` coordinates, the XOR construction raises
