@@ -1,33 +1,44 @@
 """Regressions for scheduling expensive CI on the exact validation diff."""
 
+import ast
 from contextlib import chdir
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
 
-from scripts.ci import select_checks
+from scripts.ci import run_python_tests, select_checks
 
 
 class SelectionTests(unittest.TestCase):
     def test_event_and_paths(self):
         classify = select_checks.classify
         for path in ("policy/review.md", "results/arora-barak.md", "ROADMAP.md",
+                     "CITATION.cff", "NOTICE", "LICENSE", "CLAUDE.md",
                      "CslibFrontier/Crypto/AGENTS.md",
-                     "CslibFrontier/Crypto/Protocols/UC/AGENTS.md"):
-            self.assertEqual(classify("pull_request", [path]), (False, False, False))
-            self.assertEqual(classify("merge_group", [path]), (True, False, False))
+                     "CslibFrontier/Crypto/Protocols/UC/AGENTS.md",
+                     "manual/README.md", "manual/workflows/contributing.md",
+                     "manual/AGENT_OPERATORS.md", "manual/sources.md",
+                     "manual/sources/crypto.md",
+                     "scripts/cslib_check.py", "scripts/test_cslib_check.py",
+                     "scripts/pr_coach.py", "scripts/test_pr_coach.py",
+                     "scripts/check_quality_pass.py", "scripts/test_check_quality_pass.py",
+                     "scripts/check_timem.py"):
+            with self.subTest(skip_pr=path):
+                self.assertEqual(classify("pull_request", [path]), (False, False, False))
+                self.assertEqual(classify("merge_group", [path]), (True, False, False))
         for path in ("CslibFrontier/Algorithms/Example.lean", "CslibFrontierTests/A.lean",
                      "CslibFrontierTests/KiCad/NetlistSubckt.lean",
                      "CslibFrontierResults/Entries/FGLSS.lean", "CslibFrontierResults.lean",
                      "CslibFrontier.lean", "references.bib",
-                     "manual/programs-crypto-and-probability/assumptions.md",
-                     "manual/workflows/contributing.md", "manual/AGENT_OPERATORS.md"):
-            self.assertEqual(classify("pull_request", ["README.md", path]), (True, False, False))
-            self.assertEqual(classify("merge_group", ["README.md", path]), (True, False, False))
+                     "manual/programs-crypto-and-probability/assumptions.md"):
+            with self.subTest(lean_only=path):
+                self.assertEqual(classify("pull_request", ["README.md", path]), (True, False, False))
+                self.assertEqual(classify("merge_group", ["README.md", path]), (True, False, False))
         self.assertEqual(classify("pull_request", ["manual/README.md", "tools/cache-origin/main.go"]),
                          (True, True, True))
         self.assertEqual(classify("pull_request", ["CslibFrontierResults/Registry.lean"]),
@@ -37,7 +48,10 @@ class SelectionTests(unittest.TestCase):
                 self.assertEqual(classify(event, [f"scripts/{tool}.lean"]), (True, True, True))
         for path in ("lakefile.toml", "lake-manifest.json", "lean-toolchain",
                      "tools/cache-origin/main.go", "scripts/test_cache_dashboard_frontend.cjs",
-                     "scripts/check_hygiene.py", "scripts/check_timem.py",
+                     "scripts/check_hygiene.py", "scripts/check_sig_unchanged.py",
+                     "scripts/check_hardness_assumptions.py", "scripts/check_changed_files.py",
+                     "scripts/lean_source.py", "scripts/bib_loader.py",
+                     "scripts/unknown_new_helper.py",
                      "manual/data/build_latex.py", "manual/data/notes.md",
                      "manual/workflows/data/models-excerpts.json",
                      "guide/Guide/Example.lean", ".github/workflows/lean_action_ci.yml",
@@ -45,8 +59,9 @@ class SelectionTests(unittest.TestCase):
                      "CslibFrontier/AGENTS.md",
                      "CslibFrontier/Crypto/notes.md",
                      "CslibFrontier/../AGENTS.md"):
-            self.assertEqual(classify("pull_request", ["README.md", path]), (True, True, True))
-            self.assertEqual(classify("merge_group", ["README.md", path]), (True, True, True))
+            with self.subTest(fail_closed=path):
+                self.assertEqual(classify("pull_request", ["README.md", path]), (True, True, True))
+                self.assertEqual(classify("merge_group", ["README.md", path]), (True, True, True))
         for path in ("CslibFrontier/Crypto/AGENTS.md",
                      "CslibFrontier/Crypto/Protocols/UC/AGENTS.md"):
             self.assertTrue(select_checks.is_subtree_agents_md(path))
@@ -57,6 +72,126 @@ class SelectionTests(unittest.TestCase):
         for event in ("push", "workflow_dispatch", "other"):
             self.assertEqual(classify(event, ["README.md"]), (True, True, True))
         self.assertEqual(classify("pull_request", []), (True, True, True))
+
+    def test_source_only_scripts_disjoint_from_lean_and_origin_jobs(self):
+        """AST + YAML closure invariant: allowlisted source-only scripts are never executed
+        or transitively imported by `lean-checks` or `cache-origin-checks`, exist on disk,
+        and any allowlisted `test_*.py` module is discovered by `source-checks`."""
+        repo = Path(__file__).resolve().parents[1]
+        scripts_dir = repo / "scripts"
+        py_scripts = {
+            f"scripts/{p.relative_to(scripts_dir).as_posix()}"
+            for p in scripts_dir.rglob("*.py")
+            if "__pycache__" not in p.parts
+        }
+
+        allowlisted = select_checks._SOURCE_ONLY_SCRIPT_PATHS
+        self.assertTrue(allowlisted, "expected non-empty _SOURCE_ONLY_SCRIPT_PATHS")
+        for rel in sorted(allowlisted):
+            self.assertTrue(rel.startswith("scripts/") and rel.endswith(".py"), rel)
+            self.assertEqual(rel.count("/"), 1, f"must be top-level scripts/*.py: {rel}")
+            self.assertNotIn("..", rel)
+            self.assertIn(rel, py_scripts, f"stale path in _SOURCE_ONLY_SCRIPT_PATHS: {rel}")
+            self.assertTrue(select_checks.source_only_script_path(rel), rel)
+            self.assertEqual(select_checks.classify("pull_request", [rel]), (False, False, False))
+            self.assertEqual(select_checks.classify("merge_group", [rel]), (True, False, False))
+            self.assertEqual(select_checks.classify("push", [rel]), (True, True, True))
+
+        wf = (repo / ".github/workflows/lean_action_ci.yml").read_text(encoding="utf-8")
+        jobs = re.split(r"(?m)^  ([a-z0-9_-]+):\s*$", wf)
+        job_map = {jobs[i]: jobs[i + 1] for i in range(1, len(jobs), 2)}
+
+        def extract_yaml_scripts(yaml_text: str) -> set[str]:
+            found: set[str] = set()
+            for line in yaml_text.splitlines():
+                if line.lstrip().startswith("#"):
+                    continue
+                for m in re.finditer(r"scripts/(?:[A-Za-z0-9_]+/)*[A-Za-z0-9_]+\.py", line):
+                    if m.group(0) in py_scripts:
+                        found.add(m.group(0))
+                for m in re.finditer(r"\bscripts\.([A-Za-z0-9_.]+)", line):
+                    parts = m.group(1).split(".")
+                    for k in range(len(parts), 0, -1):
+                        cand = "scripts/" + "/".join(parts[:k]) + ".py"
+                        if cand in py_scripts:
+                            found.add(cand)
+                            break
+                for m in re.finditer(r"\b(test_[A-Za-z0-9_]+)\b", line):
+                    cand = f"scripts/{m.group(1)}.py"
+                    if cand in py_scripts:
+                        found.add(cand)
+            return found
+
+        rpb_tree = ast.parse((repo / "scripts/ci/run_post_build.py").read_text(encoding="utf-8"))
+        rpb_scripts = {
+            node.value
+            for node in ast.walk(rpb_tree)
+            if isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+            and node.value in py_scripts
+        }
+
+        mod_to_path: dict[str, str] = {}
+        for p in py_scripts:
+            rel_mod = p[len("scripts/"):-3]
+            mod_to_path[rel_mod.replace("/", ".")] = p
+            mod_to_path["scripts." + rel_mod.replace("/", ".")] = p
+            if "/" not in rel_mod:
+                mod_to_path[rel_mod] = p
+            elif rel_mod.startswith("cache/"):
+                mod_to_path[rel_mod[len("cache/"):]] = p
+            elif rel_mod.startswith("ci/"):
+                mod_to_path[rel_mod[len("ci/"):]] = p
+
+        seeds = (
+            extract_yaml_scripts(job_map["lean-checks"])
+            | extract_yaml_scripts(job_map["cache-origin-checks"])
+            | rpb_scripts
+        )
+        seen = set(seeds)
+        stack = list(seeds)
+        while stack:
+            cur = stack.pop()
+            tree = ast.parse((repo / cur).read_text(encoding="utf-8"))
+            imports: set[str] = set()
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import):
+                    for alias in node.names:
+                        imports.add(alias.name)
+                elif isinstance(node, ast.ImportFrom) and node.module:
+                    imports.add(node.module)
+                    for alias in node.names:
+                        imports.add(f"{node.module}.{alias.name}")
+                elif (cur != "scripts/ci/select_checks.py"
+                      and isinstance(node, ast.Constant)
+                      and isinstance(node.value, str)
+                      and node.value in py_scripts
+                      and node.value not in seen):
+                    seen.add(node.value)
+                    stack.append(node.value)
+            for imp in imports:
+                for key in (imp, imp.rsplit(".", 1)[0]):
+                    target = mod_to_path.get(key)
+                    if target and target not in seen:
+                        seen.add(target)
+                        stack.append(target)
+
+        overlap = sorted(allowlisted & seen)
+        self.assertEqual(
+            overlap, [],
+            f"_SOURCE_ONLY_SCRIPT_PATHS overlaps lean-checks/cache-origin-checks closure: {overlap}",
+        )
+
+        # Every allowlisted test_*.py must be discovered by `source-checks` (`run_python_tests.py`).
+        discovered = {
+            f"scripts/{p.relative_to(scripts_dir).as_posix()}"
+            for _, p in run_python_tests.discover_modules(scripts_dir)
+        }
+        allowlisted_tests = {p for p in allowlisted if Path(p).name.startswith("test_")}
+        self.assertTrue(
+            allowlisted_tests <= discovered,
+            f"un-discovered tests in _SOURCE_ONLY_SCRIPT_PATHS: {sorted(allowlisted_tests - discovered)}",
+        )
 
     def test_web_only_paths(self):
         classify = select_checks.classify
@@ -94,8 +229,13 @@ class SelectionTests(unittest.TestCase):
                 self.assertTrue(select_checks.web_only_path(path))
                 self.assertEqual(classify("pull_request", [path]), (False, False, False))
                 self.assertEqual(classify("merge_group", [path]), (True, False, False))
-        # Mixed prose + web stays lean-skipped on pull_request and runs lean on merge_group.
-        mixed = ["README.md", "policy/review.md", "tools/viz/site/atlas.js", "scripts/site_shell.py"]
+        # Mixed prose + manual + web + source-only script stays lean-skipped on pull_request
+        # and runs lean on merge_group.
+        mixed = [
+            "README.md", "policy/review.md", "manual/workflows/contributing.md",
+            "tools/viz/site/atlas.js", "scripts/site_shell.py",
+            "scripts/cslib_check.py", "scripts/test_cslib_check.py",
+        ]
         self.assertEqual(classify("pull_request", mixed), (False, False, False))
         self.assertEqual(classify("merge_group", mixed), (True, False, False))
         # Mixed web + Lean library module runs Lean while still skipping origin and tooling.
