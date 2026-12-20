@@ -784,4 +784,17 @@ example (S : WordSignatureScheme)
     (fun n => (Equiv.refl (Fin (n + 2))).toEmbedding) (fun _ => 1) slotWordFinPoly
     slotWordFinPoly_eq hOneMore n 1 wordCollisionAttack (withinAllQueries_wordCollisionAttack n)
 
+-- Direct `IsOraclePPTOn` certification of `RandomTarget.reduceRedemptions` on the polynomial
+-- challenge family `N n = n + 2`, `budget n = n + 1`.
+example :
+    IsOraclePPTOn (encWordTargetsSlice (fun n => n + 2)) (encPreimageClaimSlice (fun n => n + 2))
+      (fun x =>
+        (fun cs => (⟨x.n, cs⟩ : PreimageClaimSlice (fun n => n + 2))) <$>
+          ProbOracleComp.simulate (fun msg => ProbOracleComp.query ((), msg))
+            (reduceRedemptions (Equiv.refl (Fin (x.n + 2))).toEmbedding (x.n + 1)
+              (wordCollisionAttack.toTyped (decFinPoly x.n) (x.n + 2) x.n) x.pk x.targets)) :=
+  isOraclePPTOn_reduceRedemptions (fun n => n + 2) (fun n => Fin (n + 2)) encFinPoly decFinPoly
+    (fun n => (Equiv.refl (Fin (n + 2))).toEmbedding) budget_plus_one_polyTime
+    computableInPolyTime_slotWordFinPoly slotWordFinPoly_eq isOraclePPT_wordCollisionAttack
+
 end CslibFrontierTests.Crypto.AnonymousTokenRandomTargetPolyTime
