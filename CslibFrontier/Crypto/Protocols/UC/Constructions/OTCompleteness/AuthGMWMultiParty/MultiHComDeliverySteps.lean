@@ -18,7 +18,7 @@ import CslibFrontier.Tactic.UpdateSimp
 This module discharges the deterministic outer `MultiHComNetQ` delivery and honest opening steps
 for `Machine.closeTo_eval_run_of_kernel` (`deliverCommit`, `execOpen`, and `deliverOpen`). The
 adaptive Markov halving step (`sampleChallenge`) and top-level dispatch sit in
-`MultiHComChallengeSteps`.
+`MultiHComChallengeSteps`; top-level UC assembly remains open under `#1212`.
 
 ## Main results
 
@@ -44,42 +44,6 @@ open scoped ENNReal
 
 /-! ### Private shared state-congruence and ideal-update helpers -/
 
-private theorem realMaskBit_congr_owner {n : ℕ} (κ c : ℕ) {s₁ s₂ : MultiHComSimState n}
-    {sF₁ sF₂ : MultiHComState n} {ω : MaskCoins n κ c} {ck : CheckKey n}
-    (hmc : s₁.maskCommitted ck = s₂.maskCommitted ck)
-    (hch : s₁.pub.challenge ck = s₂.pub.challenge ck)
-    (hre : s₁.pub.response ck = s₂.pub.response ck)
-    (hbits : (sF₁.bank ck.sender).bits ck.id = (sF₂.bank ck.sender).bits ck.id) :
-    realMaskBit κ c s₁ sF₁ ω ck = realMaskBit κ c s₂ sF₂ ω ck := by
-  dsimp only [realMaskBit]
-  simp only [hmc, hch, hre]
-  split_ifs <;> simp [hbits]
-
-private theorem realBits_congr_owner {n : ℕ} (κ c : ℕ) {s₁ s₂ : MultiHComSimState n}
-    {sF₁ sF₂ : MultiHComState n} {ω : MaskCoins n κ c} {owner : Fin n}
-    (hdc : ∀ id, s₁.dataCommitted (owner, id) = s₂.dataCommitted (owner, id))
-    (hmc : ∀ id k t, s₁.maskCommitted ⟨owner, id, k, t⟩ = s₂.maskCommitted ⟨owner, id, k, t⟩)
-    (hch : ∀ id k t, s₁.pub.challenge ⟨owner, id, k, t⟩ = s₂.pub.challenge ⟨owner, id, k, t⟩)
-    (hre : ∀ id k t, s₁.pub.response ⟨owner, id, k, t⟩ = s₂.pub.response ⟨owner, id, k, t⟩)
-    (hbits : (sF₁.bank owner).bits = (sF₂.bank owner).bits) (slot : ℕ) :
-    realBits κ c s₁ sF₁ ω owner slot = realBits κ c s₂ sF₂ ω owner slot := by
-  dsimp only [realBits]
-  by_cases hrem : slot % (n * (κ + 1) + 1) = 0
-  · simp only [hrem, ↓reduceIte, hdc, hbits]
-  · simp only [hrem, ↓reduceIte]
-    split_ifs with hk
-    · next h1 h2 =>
-      exact congrArg some (realMaskBit_congr_owner κ c (hmc _ _ _) (hch _ _ _) (hre _ _ _)
-        (congrFun hbits _))
-    · next h1 h2 =>
-      rw [hmc _ _ _] at h1
-      exact absurd h1 h2
-    · next h1 h2 =>
-      rw [← hmc _ _ _] at h2
-      exact absurd h2 h1
-    · rfl
-    · rfl
-
 private theorem bank_update_congr_eq {n : ℕ} {sF sF' : MultiHComState n} {sender : Fin n}
     {b : MultiHComBank n} (hF : ∀ j, sF'.bank j = if j = sender then b else sF.bank j)
     {α : Type*} (f : MultiHComBank n → α) (hf : f b = f (sF.bank sender)) (j : Fin n) :
@@ -89,13 +53,6 @@ private theorem bank_update_congr_eq {n : ℕ} {sF sF' : MultiHComState n} {send
   · subst hjs
     exact hf
   · rfl
-
-private theorem bank_update_field_eq {n : ℕ} {sF sF' : MultiHComState n} {sender : Fin n}
-    {b : MultiHComBank n} (hF : ∀ j, sF'.bank j = if j = sender then b else sF.bank j)
-    {α : Type*} (f : MultiHComBank n → α) (j : Fin n) :
-    f (sF'.bank j) = if j = sender then f b else f (sF.bank j) := by
-  rw [hF j]
-  split_ifs <;> rfl
 
 private theorem triple_pair_sync {n : ℕ} {α : Type} [DecidableEq α]
     {r sender r' j : Fin n} {x x' : α}
@@ -144,8 +101,7 @@ private theorem mkRealParty_notMem_ext {n : ℕ} (κ c : ℕ) (C : Finset (Fin n
     (hdc'.trans (funext fun id' => by rw [hdc]))
     (hmc'.trans (funext fun ⟨id', k', t'⟩ => by rw [hmc]))
     (hmb'.trans (funext fun ⟨id', k', t'⟩ =>
-      realMaskBit_congr_owner κ c (by rw [hmc]) (by rw [hpub]) (by rw [hpub])
-        (congrFun hbits.symm _)))
+      realMaskBit_congr (by rw [hmc]) (by rw [hpub]) (by rw [hpub]) (congrFun hbits.symm _)))
     (funext hos) (funext fun ⟨j', id'⟩ => hcd j' id') (funext fun ⟨j', ids'⟩ => hop j' ids')
     (hab'.trans (funext fun j' => (hab j').symm))
 
@@ -189,24 +145,6 @@ private theorem mkRealParty_updParty_eq {n : ℕ} (κ c : ℕ) (C : Finset (Fin 
         hab (fun ids' => by simp only [mkRealParty, hj, ↓reduceIte, hos j hj hju ids'])
         (fun j' id' => by simp only [mkRealParty, hj, ↓reduceIte, hcd j hj hju j' id'])
         (fun j' ids' => by simp only [mkRealParty, hj, ↓reduceIte, hop j hj hju j' ids'])
-
-private theorem mkRealHm_congr_of_bank_bits {n : ℕ} (κ c : ℕ) (C : Finset (Fin n))
-    {s s' : MultiHComSimState n} {sF sF' : MultiHComState n}
-    (hdc : s'.dataCommitted = s.dataCommitted) (hmc : s'.maskCommitted = s.maskCommitted)
-    (hpub : s'.pub = s.pub) (hhm : s'.hm = s.hm)
-    (hbo : ∀ owner ∉ C, (sF'.bank owner).bits = (sF.bank owner).bits) (ω : MaskCoins n κ c) :
-    mkRealHm κ c C s' sF' ω = mkRealHm κ c C s sF ω := by
-  funext e
-  dsimp only [mkRealHm]
-  refine congrArg HCom2State.mk (funext fun role => ?_)
-  dsimp only [mkRealBank]
-  rw [hhm]
-  split_ifs with ho
-  · rfl
-  · congr 1
-    funext slot
-    exact realBits_congr_owner κ c (fun id => by rw [hdc]) (fun id k t => by rw [hmc])
-      (fun id k t => by rw [hpub]) (fun id k t => by rw [hpub]) (hbo _ ho) slot
 
 private theorem mkRealMultiHCom_updReceiver_bank {n : ℕ} (κ c : ℕ) (C : Finset (Fin n))
     {s s' : MultiHComSimState n} {sF sF' : MultiHComState n} (ω : MaskCoins n κ c)
@@ -256,8 +194,11 @@ private theorem mkRealMultiHCom_updReceiver_bank {n : ℕ} (κ c : ℕ) (C : Fin
         simp only [↓reduceIte, hodOther j hjr ids']
       · simp only [hjs, ↓reduceIte])
     hlb hor hdc' hmc' hmb' hab')
-    (mkRealHm_congr_of_bank_bits κ c C hdc hmc hpub hhm
-      (fun o _ => bank_update_congr_eq hbank MultiHComBank.bits hbits o) ω).symm))
+    (mkRealHm_congr hhm fun o _ sl =>
+      have hbo := bank_update_congr_eq hbank MultiHComBank.bits hbits o
+      realBits_congr (fun _ => by rw [hdc]) (fun _ _ _ => by rw [hmc]) hbo
+        (fun _ _ _ => realMaskBit_congr (by rw [hmc]) (by rw [hpub]) (by rw [hpub])
+          (congrFun hbo _)) sl).symm))
 
 private theorem mkRealMultiHCom_corrupt_bank_eq {n : ℕ} (κ c : ℕ) (C : Finset (Fin n))
     {s : MultiHComSimState n} {sF sF' : MultiHComState n} {sender : Fin n} (hs : sender ∈ C)
@@ -275,7 +216,9 @@ private theorem mkRealMultiHCom_corrupt_bank_eq {n : ℕ} (κ c : ℕ) (C : Fins
     congrArg MultiHComBank.bits (hne o fun h => ho (h ▸ hs))
   dsimp only [mkRealMultiHCom]
   refine Prod.ext (MultiHComHybridState.ext (funext fun j => ?_) rfl)
-    (mkRealHm_congr_of_bank_bits κ c C rfl rfl rfl rfl hbo ω)
+    (mkRealHm_congr rfl fun o ho sl =>
+      realBits_congr (fun _ => rfl) (fun _ _ _ => rfl) (hbo o ho)
+        (fun _ _ _ => realMaskBit_congr rfl rfl rfl (congrFun (hbo o ho) _)) sl)
   by_cases hj : j ∈ C
   · dsimp only [mkRealParty]
     rw [ite_eq_left hj, ite_eq_left hj]
@@ -358,8 +301,9 @@ private theorem inv_of_corrupt_bank_update {n : ℕ} {κ c : ℕ} {C : Finset (F
       rw [hne j hj]
       exact hInv.openSent j ids hj hos
     honBits := fun e role hrole slot => by
-      rw [realBits_congr_owner κ c (fun _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ => rfl)
-        (fun _ _ _ => rfl) (congrArg MultiHComBank.bits (hne _ hrole)) slot]
+      have hbo := congrArg MultiHComBank.bits (hne _ hrole)
+      rw [realBits_congr (fun _ => rfl) (fun _ _ _ => rfl) hbo
+        (fun _ _ _ => realMaskBit_congr rfl rfl rfl (congrFun hbo _)) slot]
       exact hInv.honBits e role hrole slot
     honOpened := fun e role hrole slots v hw => by
       rw [hne _ hrole]
@@ -441,9 +385,10 @@ private theorem inv_of_backdoor_del_update {n : ℕ} {κ c : ℕ} {C : Finset (F
       rw [hoEq j, hdc]
       exact hInv.openSent j ids hj (hos ▸ hos')
     honBits := fun e role hrole slot => by
-      rw [hhm, realBits_congr_owner κ c (s₁ := s') (s₂ := s) (sF₁ := sF') (sF₂ := sF)
-        (fun _ => by rw [hdc]) (fun _ _ _ => by rw [hmc]) (fun _ _ _ => by rw [hpub])
-        (fun _ _ _ => by rw [hpub]) (hbEq _) slot]
+      rw [hhm, realBits_congr (s₁ := s') (s₂ := s) (sF₁ := sF') (sF₂ := sF)
+        (fun _ => by rw [hdc]) (fun _ _ _ => by rw [hmc]) (hbEq _)
+        (fun _ _ _ => realMaskBit_congr (by rw [hmc]) (by rw [hpub]) (by rw [hpub])
+          (congrFun (hbEq _) _)) slot]
       exact hInv.honBits e role hrole slot
     honOpened := fun e role hrole slots v hw => by
       rw [hpub, hos, hoEq _]
@@ -483,9 +428,23 @@ theorem closeTo_step_multiHCom_outer_deliverCommit {n : ℕ} {β : Type} (cap : 
           (multiHComSim n cap) κ C).handle
           (.inr (.inr (.outer (.deliverCommit r sender id))))).run (s, sF))).bind k₂)
       (multiHComTotalBudget κ (cap κ) C (s, sF)) := by
-  by_cases hact : r ∉ C ∧ r ≠ sender ∧ id < cap κ ∧ s.aborted sender = false ∧
-      s.comDelivered (r, sender, id) = false ∧ canDeliverCommit κ s.pub sender id = true
-  · rcases hact with ⟨hr, hne, hid, hab, hcd, hcan⟩
+  let condI := r ∉ C && id < cap κ && !s.aborted sender && !s.comDelivered (r, sender, id) &&
+    canDeliverCommit κ s.pub sender id
+  have hcondEq : ∀ sF0, MultiHComInv κ (cap κ) C s sF0 → ∀ ω,
+      (r ∉ C && r ≠ sender && id < cap κ &&
+        !(mkRealParty κ (cap κ) C s sF0 ω r).aborted sender &&
+        !(mkRealParty κ (cap κ) C s sF0 ω r).comDelivered (sender, id) &&
+        canDeliverCommit κ s.pub sender id) = (decide (r ≠ sender) && condI) := fun sF0 hI0 ω => by
+    by_cases hr : r ∈ C
+    · simp [condI, hr]
+    · simp [condI, mkRealParty, hr, ← hI0.abortedSync sender, ← hI0.comDelSync r sender id hr,
+        Bool.and_assoc]
+  by_cases hact : r ≠ sender ∧ condI = true
+  · rcases hact with ⟨hne, hcondI⟩
+    have ⟨⟨⟨⟨hr, hid⟩, hab⟩, hcd⟩, hcan⟩ :
+        (((r ∉ C ∧ id < cap κ) ∧ s.aborted sender = false) ∧ s.comDelivered (r, sender, id) = false)
+          ∧ canDeliverCommit κ s.pub sender id = true := by
+      simpa only [condI, Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] using hcondI
     have hall := (canDeliverCommit_eq_true_iff κ s.pub sender id).mp hcan
     have hsome : (pairSubBit s.hm sender r hne.symm (multiHComDataSlot n κ id)).isSome = true :=
       (hInv.ackMaskInv ⟨r, ⟨sender, id, r, 0⟩⟩ hr hne
@@ -506,31 +465,29 @@ theorem closeTo_step_multiHCom_outer_deliverCommit {n : ℕ} {β : Type} (cap : 
             by_contra hdiff
             have hH : (Finset.univ \ C).Nonempty :=
               ⟨r₀, Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, hr₀⟩⟩
-            have hh0 : firstHonest C hH ∉ C := (Finset.mem_sdiff.mp (Finset.min'_mem _ hH)).2
-            have hh0s : firstHonest C hH ≠ sender := fun he => hh0 (he ▸ hs)
+            have hh0s : firstHonest C hH ≠ sender :=
+              fun he => (show firstHonest C hH ∉ C from
+                (Finset.mem_sdiff.mp (Finset.min'_mem _ hH)).2) (he ▸ hs)
             have halive : alive κ C s sender id := fun _ t ht ⟨ch, hch, k₁, k₂, hk₁, hk₂, hne₁,
                 hne₂, a₁, a₂, r₁, r₂, ha₁, ha₂, hr₁, hr₂, hneq⟩ => by
-              obtain ⟨_, ch₁, z₁, hch₁, hz₁, _, hop₁⟩ := hInv.verCheckInv
-                ⟨k₁, ⟨sender, id, firstHonest C hH, t⟩⟩ hk₁ hne₁.symm
-                (hall k₁ hne₁.symm (firstHonest C hH) hh0s t ht).2
-              obtain ⟨_, ch₂, z₂, hch₂, hz₂, _, hop₂⟩ := hInv.verCheckInv
-                ⟨k₂, ⟨sender, id, firstHonest C hH, t⟩⟩ hk₂ hne₂.symm
-                (hall k₂ hne₂.symm (firstHonest C hH) hh0s t ht).2
-              rw [Option.some.inj (hch₁.symm.trans hch), Option.some.inj (hz₁.symm.trans hz₂)]
-                at hop₁
-              rw [Option.some.inj (hch₂.symm.trans hch)] at hop₂
-              have hv1 := (hInv.hmCorruptOpen _ _
-                (by simpa only [pairEmb_findPair_self hne₁] using hs) _ _ hop₁).2
-              have hv2 := (hInv.hmCorruptOpen _ _
-                (by simpa only [pairEmb_findPair_self hne₂] using hs) _ _ hop₂).2
-              dsimp only [pairSubBit] at ha₁ ha₂ hr₁ hr₂
-              have h1 : z₂ = (r₁ ^^ (ch && a₁)) := by
-                cases ch <;> cases a₁ <;> cases r₁ <;>
-                  simpa [multiHComCheckIds, xorBits, ha₁, hr₁] using hv1
-              have h2 : z₂ = (r₂ ^^ (ch && a₂)) := by
-                cases ch <;> cases a₂ <;> cases r₂ <;>
-                  simpa [multiHComCheckIds, xorBits, ha₂, hr₂] using hv2
-              exact hneq (h1.symm.trans h2)
+              have hvalOf : ∀ k (hk : k ∉ C) (hnek : sender ≠ k) a r',
+                  pairSubBit s.hm sender k hnek (multiHComDataSlot n κ id) = some a →
+                  pairSubBit s.hm sender k hnek
+                    (multiHComMaskSlot κ id (firstHonest C hH) t) = some r' →
+                  ∃ z, s.pub.response ⟨sender, id, firstHonest C hH, t⟩ = some z ∧
+                    z = (r' ^^ (ch && a)) := fun k hk hnek a r' ha hr' => by
+                obtain ⟨_, ch', z, hch', hz, _, hop⟩ := hInv.verCheckInv
+                  ⟨k, ⟨sender, id, firstHonest C hH, t⟩⟩ hk hnek.symm
+                  (hall k hnek.symm (firstHonest C hH) hh0s t ht).2
+                rw [Option.some.inj (hch'.symm.trans hch)] at hop
+                have hv := (hInv.hmCorruptOpen _ _
+                  (by simpa only [pairEmb_findPair_self hnek] using hs) _ _ hop).2
+                dsimp only [pairSubBit] at ha hr'
+                exact ⟨z, hz, by cases ch <;> cases a <;> cases r' <;>
+                  simpa [multiHComCheckIds, xorBits, ha, hr'] using hv⟩
+              obtain ⟨z₁, hz₁, h1⟩ := hvalOf k₁ hk₁ hne₁ a₁ r₁ ha₁ hr₁
+              obtain ⟨z₂, hz₂, h2⟩ := hvalOf k₂ hk₂ hne₂ a₂ r₂ ha₂ hr₂
+              exact hneq ((Option.some.inj (hz₁.symm.trans hz₂) ▸ h1).symm.trans h2)
             have hkpos := hInv.noBadEquiv sender hs id hid
               ⟨r₀, r, hr₀, hr, hne₀, hne.symm, b₀, bw, hb₀, hbw, hdiff⟩ halive
             simp only [kRem, dite_eq_left hH] at hkpos
@@ -547,11 +504,8 @@ theorem closeTo_step_multiHCom_outer_deliverCommit {n : ℕ} {β : Type} (cap : 
           have hbank : ∀ j, sF1.bank j = if j = sender then
               { sF.bank sender with bits := Function.update (sF.bank sender).bits id (some bw) }
             else sF.bank j := fun j => by
-            dsimp only [sF1]
-            rw [ite_eq_left hs]
-            dsimp only [MultiHComState.stepInput]
-            simp only [hcap, hcur, Option.isNone_none]
-            by_cases h : j = sender <;> simp [h]
+            simp only [sF1, hs, ↓reduceIte, MultiHComState.stepInput, hcap, hcur,
+              Option.isNone_none, decide_true, Bool.and_self, Function.update_apply]
           have hnb : ((sF.bank sender).bits id).isNone = true := by simp [hcur]
           refine ⟨inv_of_corrupt_bank_update hInv hs hbank rfl rfl rfl rfl
               (fun ids v hv => by
@@ -598,7 +552,7 @@ theorem closeTo_step_multiHCom_outer_deliverCommit {n : ℕ} {β : Type} (cap : 
       else sF1.bank j := fun j => by
       dsimp only [sF2, MultiHComState.stepBackdoor]
       rw [ite_eq_left (by simp [hne, hab1, hbit1])]
-      by_cases h : j = sender <;> simp [h]
+      exact Function.update_apply _ _ _ _
     have hInv2 : MultiHComInv κ (cap κ) C s' sF2 :=
       inv_of_backdoor_del_update hInv1 rfl rfl rfl rfl rfl rfl hbank2 rfl rfl rfl rfl
         (fun r' id' hc => by
@@ -608,7 +562,7 @@ theorem closeTo_step_multiHCom_outer_deliverCommit {n : ℕ} {β : Type} (cap : 
           · exact hInv1.idealComDel sender r' id' (by simpa [hp] using hc))
         (hInv1.idealOpenDel sender)
         (fun r' j id' hr' => by
-          rw [bank_update_field_eq hbank2 MultiHComBank.comDelivered j]
+          rw [hbank2 j, apply_ite MultiHComBank.comDelivered]
           exact triple_pair_sync s.comDelivered (fun k => (sF1.bank k).comDelivered)
             (hInv1.comDelSync r' j id' hr'))
         (fun r' j ids hr' => by
@@ -623,53 +577,29 @@ theorem closeTo_step_multiHCom_outer_deliverCommit {n : ℕ} {β : Type} (cap : 
       (r := .ack) (s' := s') (sF' := sF2) (fun ω => ?_) ?_ hInv2
       (le_of_eq (totalBudget_congr_corrupt rfl fun _ _ _ => rfl)) hk
     · rw [← hmk1 ω]
-      have hcondR : (r ∉ C && r ≠ sender && id < cap κ &&
-          !(mkRealParty κ (cap κ) C s sF1 ω r).aborted sender &&
-          !(mkRealParty κ (cap κ) C s sF1 ω r).comDelivered (sender, id) &&
-          canDeliverCommit κ s.pub sender id) = true := by
-        simp [mkRealParty, hr, hne, hid, ← hInv1.abortedSync sender, hab,
-          ← hInv1.comDelSync r sender id hr, hcd, hcan]
       dsimp only [multiHComRealNetStep, mkRealMultiHCom]
-      rw [ite_eq_left hcondR]
+      rw [hcondEq sF1 hInv1 ω, ite_eq_left (by simp [hne, hcondI])]
       exact mkRealMultiHCom_updReceiver_bank κ (cap κ) C ω hr _ (sF' := sF2) rfl rfl rfl rfl rfl
         hbank2 rfl rfl rfl
         (fun j' id' => by
           simp only [mkRealParty, hr, ↓reduceIte, hbank2 j']
-          by_cases hjs : j' = sender
-          · subst hjs
-            by_cases hid' : id' = id
-            · simp [hid']
-            · have h1 : (j', id') ≠ (j', id) := fun h => hid' (Prod.mk.inj h).2
-              have h2 : (id', r) ≠ (id, r) := fun h => hid' (Prod.mk.inj h).1
-              simp only [↓reduceIte]
-              update_simp
-          · simp [hjs])
+          by_cases hjs : j' = sender <;> simp [hjs, Function.update_apply])
         (fun j' ids' => by
           simp only [mkRealParty, hr, ↓reduceIte,
             bank_update_congr_eq hbank2 MultiHComBank.openDelivered rfl j',
             bank_update_congr_eq hbank2 MultiHComBank.opened rfl j'])
         (fun j hjr id' => Function.update_of_ne (fun h => hjr (Prod.mk.inj h).2) _ _)
         (fun _ _ _ => rfl)
-    · have hcondI : (r ∉ C && id < cap κ && !s.aborted sender && !s.comDelivered (r, sender, id) &&
-          canDeliverCommit κ s.pub sender id) = true := by simp [hr, hid, hab, hcd, hcan]
-      dsimp only [multiHComIdealNetStep]
+    · dsimp only [multiHComIdealNetStep]
       rw [dite_eq_left hne, ite_eq_left hcondI]
       by_cases hs : sender ∈ C <;> simp [s', sF2, sF1, hs, hbw]
   · refine closeTo_step_outer_of_det cap κ C (.deliverCommit r sender id)
       (r := .ack) (s' := s) (sF' := sF) (fun ω => ?_) ?_ hInv le_rfl hk
     · dsimp only [multiHComRealNetStep, mkRealMultiHCom]
-      by_cases hr : r ∈ C
-      · simp [hr]
-      · rw [ite_eq_right fun h => by
-          simp only [mkRealParty, hr, ↓reduceIte, ← hInv.abortedSync sender,
-            ← hInv.comDelSync r sender id hr, Bool.and_eq_true, decide_eq_true_eq,
-            Bool.not_eq_true'] at h
-          exact hact ⟨hr, h.1.1.1.1.2, h.1.1.1.2, h.1.1.2, h.1.2, h.2⟩]
+      rw [hcondEq sF hInv ω, ite_eq_right fun h => hact (by simpa using h)]
     · dsimp only [multiHComIdealNetStep]
       by_cases hne : r ≠ sender
-      · rw [dite_eq_left hne, ite_eq_right fun h => by
-          simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at h
-          exact hact ⟨h.1.1.1.1, hne, h.1.1.1.2, h.1.1.2, h.1.2, h.2⟩]
+      · rw [dite_eq_left hne, ite_eq_right fun h => hact ⟨hne, h⟩]
       · rw [dite_eq_right hne]
 
 /-! ### Honest opening execution step (`execOpen`) -/
@@ -711,19 +641,17 @@ theorem closeTo_step_multiHCom_outer_execOpen {n : ℕ} {β : Type} (cap : ℕ �
         { s with openSent := Function.update s.openSent (sender, ids) true }
       let s' : MultiHComSimState n := { s1 with hm := setOpenedAllPeers sender mapped v s.hm }
       have hInv' : MultiHComInv κ (cap κ) C s' sF :=
-        inv_setOpenedAllPeers hInv hs rfl rfl rfl rfl rfl rfl rfl rfl
+        inv_setOpenedAllPeers hInv hs s.pub.response
+          (Function.update s.openSent (sender, ids) true)
           (fun _ _ h => h)
-          (fun p hp => by by_cases he : p = (sender, ids) <;> simp [s1, he, hp])
+          (fun j ids' _ hp => by by_cases he : (j, ids') = (sender, ids) <;> simp [he, hp])
           hInv.respHon
           (fun j ids' hj hos => by
             by_cases hp : (j, ids') = (sender, ids)
             · cases hp
               exact ⟨by rw [hop]; rfl, hall⟩
-            · exact hInv.openSent j ids' hj (by simpa [s1, hp] using hos))
-          (Or.inr ⟨ids, by simp [s1], hop, rfl⟩)
-          (fun vk hv hne hve ch _ _ _ _ => multiHComCheckIds_ne_map_dataSlot vk.check.challenger
-            (decide_eq_true_eq.mp (Bool.and_eq_true_iff.mp (hInv.verCheckInv vk hv hne hve).1).2)
-            ch ids)
+            · exact hInv.openSent j ids' hj (by simpa [hp] using hos))
+          (Or.inr ⟨ids, by simp, hop, rfl⟩)
       refine closeTo_step_outer_of_det cap κ C (.execOpen sender ids)
         (r := .ack) (s' := s') (sF' := sF) (fun ω => ?_)
         (by
@@ -769,21 +697,14 @@ theorem closeTo_step_multiHCom_outer_execOpen {n : ℕ} {β : Type} (cap : ℕ �
     · dsimp only [multiHComRealNetStep, mkRealMultiHCom]
       by_cases hs : sender ∈ C
       · simp [hs]
-      · have hcond : (sender ∉ C && (mkRealParty κ (cap κ) C s sF ω sender).openReq ids &&
-            !(mkRealParty κ (cap κ) C s sF ω sender).openSent ids &&
-            ids.all (mkRealParty κ (cap κ) C s sF ω sender).dataCommitted) = false :=
-          Bool.eq_false_iff.mpr fun h => by
-            simp only [mkRealParty, hs, ↓reduceIte, Bool.and_eq_true, decide_eq_true_eq,
-              Bool.not_eq_true'] at h
-            exact hact ⟨hs, h.1.2, h.2⟩
-        rw [ite_eq_right (Bool.eq_false_iff.mp hcond)]
+      · rw [ite_eq_right fun h => by
+          simp only [mkRealParty, hs, ↓reduceIte, Bool.and_eq_true, decide_eq_true_eq,
+            Bool.not_eq_true'] at h
+          exact hact ⟨hs, h.1.2, h.2⟩]
     · dsimp only [multiHComIdealNetStep]
-      have hcondI : (sender ∉ C && !s.openSent (sender, ids) &&
-          ids.all (fun id => s.dataCommitted (sender, id))) = false :=
-        Bool.eq_false_iff.mpr fun h => by
-          simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at h
-          exact hact ⟨h.1.1, h.1.2, h.2⟩
-      rw [ite_eq_right (Bool.eq_false_iff.mp hcondI)]
+      rw [ite_eq_right fun h => by
+        simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at h
+        exact hact ⟨h.1.1, h.1.2, h.2⟩]
 
 /-! ### Opening delivery step (`deliverOpen`) -/
 
@@ -817,27 +738,41 @@ theorem closeTo_step_multiHCom_outer_deliverOpen {n : ℕ} {β : Type} (cap : �
           (.inr (.inr (.outer (.deliverOpen r sender ids))))).run (s, sF))).bind k₂)
       (multiHComTotalBudget κ (cap κ) C (s, sF)) := by
   by_cases hne : r ≠ sender
-  · by_cases hact : r ∉ C ∧ s.aborted sender = false ∧ s.openDelivered (r, sender, ids) = false ∧
-        ids.all (fun id => s.comDelivered (r, sender, id)) = true
-    · rcases hact with ⟨hr, hab, hod, hcom⟩
+  · let condI := r ∉ C && !s.aborted sender && !s.openDelivered (r, sender, ids) &&
+      ids.all (fun id => s.comDelivered (r, sender, id))
+    have hcondEq : ∀ sF0, MultiHComInv κ (cap κ) C s sF0 → ∀ ω,
+        (r ∉ C && !(mkRealParty κ (cap κ) C s sF0 ω r).aborted sender &&
+          ((mkRealParty κ (cap κ) C s sF0 ω r).opened (sender, ids)).isNone &&
+          ids.all (fun id => (mkRealParty κ (cap κ) C s sF0 ω r).comDelivered (sender, id))) =
+          condI := fun sF0 hI0 ω => by
+      by_cases hr : r ∈ C
+      · simp [condI, hr]
+      · have hodEq : ((mkRealParty κ (cap κ) C s sF0 ω r).opened (sender, ids)).isNone =
+            !s.openDelivered (r, sender, ids) := by
+          simp only [mkRealParty, hr, ↓reduceIte, ← hI0.openDelSync r sender ids hr]
+          cases hod0 : s.openDelivered (r, sender, ids) with
+          | false => rfl
+          | true =>
+            obtain ⟨w, hw⟩ := Option.isSome_iff_exists.mp
+              (hI0.idealOpenDel sender r ids ((hI0.openDelSync r sender ids hr).symm.trans hod0))
+            simp [hw]
+        rw [hodEq]
+        simp only [condI, mkRealParty, hr, ↓reduceIte, ← hI0.abortedSync sender,
+          fun id => (hI0.comDelSync r sender id hr).symm]
+    by_cases hcondI : condI = true
+    · have ⟨⟨⟨hr, hab⟩, _⟩, hcom⟩ :
+          ((r ∉ C ∧ s.aborted sender = false) ∧ s.openDelivered (r, sender, ids) = false) ∧
+            ids.all (fun id => s.comDelivered (r, sender, id)) = true := by
+        simpa only [condI, Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] using hcondI
       let mapped := ids.map (multiHComDataSlot n κ)
-      have hodF : (sF.bank sender).openDelivered (ids, r) = false :=
-        (hInv.openDelSync r sender ids hr).symm.trans hod
-      have hcomF : ids.all (fun id => (sF.bank sender).comDelivered (id, r)) = true := by
-        simpa [fun id => hInv.comDelSync r sender id hr] using hcom
-      have hcondI : (r ∉ C && !s.aborted sender && !s.openDelivered (r, sender, ids) &&
-          ids.all fun id => s.comDelivered (r, sender, id)) = true := by simp [hr, hab, hod, hcom]
       cases hex : extractPairOpened mapped
           (pairSubQueryReply s.hm r sender hne (.queryOpen mapped)) with
       | none =>
         refine closeTo_step_outer_of_det cap κ C (.deliverOpen r sender ids)
           (r := .ack) (s' := s) (sF' := sF) (fun ω => by
-            have hcondR : (r ∉ C && !(mkRealParty κ (cap κ) C s sF ω r).aborted sender &&
-                ((mkRealParty κ (cap κ) C s sF ω r).opened (sender, ids)).isNone &&
-                ids.all fun id => (mkRealParty κ (cap κ) C s sF ω r).comDelivered (sender, id)) =
-                true := by simp [mkRealParty, hr, ← hInv.abortedSync sender, hab, hodF, hcomF]
             dsimp only [multiHComRealNetStep, mkRealMultiHCom]
-            rw [dite_eq_left hne, ite_eq_left hcondR, pairSubQueryReply_mkRealHm, hex])
+            rw [dite_eq_left hne, hcondEq sF hInv ω, ite_eq_left hcondI,
+              pairSubQueryReply_mkRealHm, hex])
           (by
             dsimp only [multiHComIdealNetStep]
             rw [dite_eq_left hne, ite_eq_left hcondI, hex]) hInv le_rfl hk
@@ -867,8 +802,8 @@ theorem closeTo_step_multiHCom_outer_deliverOpen {n : ℕ} {β : Type} (cap : �
                 { sF.bank sender with
                   opened := Function.update (sF.bank sender).opened ids (some v) }
               else sF.bank j := fun j => by
-              simp only [sF1, hs, ↓reduceIte, MultiHComState.stepInput, hall, hxor]
-              by_cases h : j = sender <;> simp [h]
+              simp only [sF1, hs, ↓reduceIte, MultiHComState.stepInput, hall, hxor,
+                Function.update_apply]
             refine ⟨inv_of_corrupt_bank_update hInv hs hbank rfl rfl rfl rfl
                 (fun ids' w hw => by
                   by_cases hids : ids' = ids
@@ -909,7 +844,7 @@ theorem closeTo_step_multiHCom_outer_deliverOpen {n : ℕ} {β : Type} (cap : �
           else sF1.bank j := fun j => by
           dsimp only [sF2, MultiHComState.stepBackdoor]
           rw [ite_eq_left (by simp [hne, hab1, hop1])]
-          by_cases h : j = sender <;> simp [h]
+          exact Function.update_apply _ _ _ _
         have hInv2 : MultiHComInv κ (cap κ) C s' sF2 :=
           inv_of_backdoor_del_update hInv1 rfl rfl rfl rfl rfl rfl hbank2 rfl rfl rfl rfl
             (hInv1.idealComDel sender)
@@ -922,7 +857,7 @@ theorem closeTo_step_multiHCom_outer_deliverOpen {n : ℕ} {β : Type} (cap : �
               rw [bank_update_congr_eq hbank2 MultiHComBank.comDelivered rfl j]
               exact hInv1.comDelSync r' j id' hr')
             (fun r' j ids' hr' => by
-              rw [bank_update_field_eq hbank2 MultiHComBank.openDelivered j]
+              rw [hbank2 j, apply_ite MultiHComBank.openDelivered]
               exact triple_pair_sync s.openDelivered (fun k => (sF1.bank k).openDelivered)
                 (hInv1.openDelSync r' j ids' hr'))
             (fun hs => hInv1.corruptComMatch sender hs)
@@ -930,16 +865,9 @@ theorem closeTo_step_multiHCom_outer_deliverOpen {n : ℕ} {β : Type} (cap : �
           (r := .ack) (s' := s') (sF' := sF2) (fun ω => ?_) ?_ hInv2
           (le_of_eq (totalBudget_congr_corrupt rfl fun _ _ _ => rfl)) hk
         · rw [← hmk1 ω]
-          have hcondR : (r ∉ C && !(mkRealParty κ (cap κ) C s sF1 ω r).aborted sender &&
-              ((mkRealParty κ (cap κ) C s sF1 ω r).opened (sender, ids)).isNone &&
-              ids.all fun id => (mkRealParty κ (cap κ) C s sF1 ω r).comDelivered (sender, id)) =
-              true := by
-            simp [mkRealParty, hr, ← hInv1.abortedSync sender, hab,
-              (hInv1.openDelSync r sender ids hr).symm.trans hod,
-              show ids.all (fun id => (sF1.bank sender).comDelivered (id, r)) = true by
-                simpa [fun id => hInv1.comDelSync r sender id hr] using hcom]
           dsimp only [multiHComRealNetStep, mkRealMultiHCom]
-          rw [dite_eq_left hne, ite_eq_left hcondR, pairSubQueryReply_mkRealHm, hex]
+          rw [dite_eq_left hne, hcondEq sF1 hInv1 ω, ite_eq_left hcondI,
+            pairSubQueryReply_mkRealHm, hex]
           exact mkRealMultiHCom_updReceiver_bank κ (cap κ) C ω hr _ (sF' := sF2) rfl rfl rfl rfl
             rfl hbank2 rfl rfl rfl
             (fun j' id' => by
@@ -947,17 +875,10 @@ theorem closeTo_step_multiHCom_outer_deliverOpen {n : ℕ} {β : Type} (cap : �
                 bank_update_congr_eq hbank2 MultiHComBank.comDelivered rfl j'])
             (fun j' ids' => by
               simp only [mkRealParty, hr, ↓reduceIte, hbank2 j']
-              by_cases hp : (j', ids') = (sender, ids)
-              · cases hp
-                simp [hop1]
-              · by_cases hjs : j' = sender
-                · subst hjs
-                  have hids' : ids' ≠ ids := fun h => hp (Prod.ext rfl h)
-                  have h2 : (ids', r) ≠ (ids, r) := fun h => hids' (Prod.mk.inj h).1
-                  simp only [↓reduceIte]
-                  update_simp
-                · simp only [hjs, ↓reduceIte]
-                  update_simp)
+              by_cases hjs : j' = sender
+              · subst hjs
+                by_cases hids' : ids' = ids <;> simp [hids', hop1]
+              · simp [hjs])
             (fun _ _ _ => rfl)
             (fun j hjr ids' => Function.update_of_ne (fun h => hjr (Prod.mk.inj h).2) _ _)
         · dsimp only [multiHComIdealNetStep]
@@ -966,30 +887,13 @@ theorem closeTo_step_multiHCom_outer_deliverOpen {n : ℕ} {β : Type} (cap : �
           rw [hex]
           by_cases hs : sender ∈ C <;> simp [s', sF2, sF1, hs]
     · refine closeTo_step_outer_of_det cap κ C (.deliverOpen r sender ids)
-        (r := .ack) (s' := s) (sF' := sF) (fun ω => ?_) ?_ hInv le_rfl hk
-      · dsimp only [multiHComRealNetStep, mkRealMultiHCom]
-        rw [dite_eq_left hne]
-        by_cases hr : r ∈ C
-        · simp [hr]
-        · have hodEq : ((mkRealParty κ (cap κ) C s sF ω r).opened (sender, ids)).isNone =
-              !s.openDelivered (r, sender, ids) := by
-            simp only [mkRealParty, hr, ↓reduceIte, ← hInv.openDelSync r sender ids hr]
-            cases hod0 : s.openDelivered (r, sender, ids) with
-            | false => rfl
-            | true =>
-              obtain ⟨w, hw⟩ := Option.isSome_iff_exists.mp
-                (hInv.idealOpenDel sender r ids
-                  ((hInv.openDelSync r sender ids hr).symm.trans hod0))
-              simp [hw]
-          rw [ite_eq_right fun h => by
-            simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-            exact hact ⟨hr, by simpa [mkRealParty, hr, ← hInv.abortedSync sender] using h.1.1.2,
-              by simpa [hodEq] using h.1.2,
-              by simpa [mkRealParty, hr, fun id => hInv.comDelSync r sender id hr] using h.2⟩]
-      · dsimp only [multiHComIdealNetStep]
-        rw [dite_eq_left hne, ite_eq_right fun h => by
-          simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at h
-          exact hact ⟨h.1.1.1, h.1.1.2, h.1.2, h.2⟩]
+        (r := .ack) (s' := s) (sF' := sF)
+        (fun ω => by
+          dsimp only [multiHComRealNetStep, mkRealMultiHCom]
+          rw [dite_eq_left hne, hcondEq sF hInv ω, ite_eq_right hcondI])
+        (by
+          dsimp only [multiHComIdealNetStep]
+          rw [dite_eq_left hne, ite_eq_right hcondI]) hInv le_rfl hk
   · refine closeTo_step_outer_of_det cap κ C (.deliverOpen r sender ids)
       (r := .ack) (s' := s) (sF' := sF)
       (fun ω => by
