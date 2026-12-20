@@ -42,7 +42,8 @@ theorem bucketRank_lt (key : Fin n × Bool) : bucketRank key < 2 * n := by
   unfold bucketRank
   split <;> omega
 
-private theorem bucketRank_injective : Function.Injective (@bucketRank n) := by
+/-- Station ranks distinguish signed variables. -/
+theorem bucketRank_injective : Function.Injective (@bucketRank n) := by
   rintro ⟨a, u⟩ ⟨b, v⟩ hab
   change 2 * a.val + (if u then 0 else 1) = 2 * b.val + (if v then 0 else 1) at hab
   cases u <;> cases v <;> simp only [Bool.false_eq_true, ite_false, ite_true] at hab
@@ -639,15 +640,17 @@ private theorem fanRail_support (F : Formula n) (a b : Fin (grouped F).length) (
   rw [fanRail, support_pair, Orthogonal.segment] at hp
   simpa [fanRailPoint, variableRailPoint, realPoint, mem_vertical, hheight'] using hp
 
-private theorem placedFanTile_east_contact (F : Formula n) (lane : Fin (grouped F).length)
+/-- A placed fan tile touches the variable rail only at its two designated ports. -/
+theorem placedFanTile_rail_contact (F : Formula n) (lane : Fin (grouped F).length)
     {r : Route} (hr : r ∈ (placedFanTile F lane).routes) {p : ℝ × ℝ}
-    (hp : p ∈ support r) (hx : p.1 = (fanRight F : ℝ) + 45) :
+    (hp : p ∈ support r) (hx : p.1 = ((variableRailPoint F 0 false).1 : ℝ)) :
     ∃ upper, p = realPoint (fanRailPoint F lane upper) := by
+  have hx' : p.1 = (fanRight F : ℝ) + 45 := by simpa [variableRailPoint] using hx
   simp only [placedFanTile, Graph.OrthogonalDrawing.translate] at hr
   obtain ⟨r₀, hr₀, rfl⟩ := List.mem_map.mp hr
   obtain ⟨q, hq, rfl⟩ := support_translate (fanTileOrigin F lane) r₀ ▸ hp
   have hqx : q.1 = 45 := by
-    simp only [Prod.fst_add, realPoint, fanTileOrigin] at hx
+    simp only [Prod.fst_add, realPoint, fanTileOrigin] at hx'
     linarith
   have hy := (fanSlab_support hr₀ hq).2
   have hv : q ∈ Orthogonal.segment (45, 0) (45, 19) := by
@@ -697,7 +700,7 @@ theorem fanRail_tile_contact (F : Formula n) (a b i : Fin (grouped F).length)
         omega
       · exact Or.inr hib
       · linarith [fanTile_separated F b i hbi]
-  obtain ⟨u, hu⟩ := placedFanTile_east_contact F i hr hq hx
+  obtain ⟨u, hu⟩ := placedFanTile_rail_contact F i hr hq (by simpa [variableRailPoint] using hx)
   have hy : p.2 = (fanHeight F i u : ℝ) := congrArg Prod.snd hu
   rcases hi with rfl | rfl
   · apply Or.inl
@@ -796,6 +799,29 @@ theorem variableBridge_disjoint (F : Formula n) {a b : ℕ} (hab : a < b) :
   exact (not_lt_of_ge ((variableBridge_support F b hb).2.1.trans
     (variableBridge_support F a ha).2.2)) horder'
 
+/-- A bridge touches a closed station band only at the exit of its lower station
+or the entry of its upper station. -/
+private theorem variableBridge_stationBand_contact (F : Formula n) (rank station : ℕ)
+    {p : ℝ × ℝ} (hp : p ∈ support (variableBridge F rank))
+    (lo : ((variableRailPoint F station false).2 : ℝ) ≤ p.2)
+    (hi : p.2 ≤ ((variableRailPoint F station true).2 : ℝ)) :
+    (station = rank ∧ p = realPoint (variableRailPoint F station true)) ∨
+      (station = rank + 1 ∧ p = realPoint (variableRailPoint F station false)) := by
+  obtain ⟨x, start, finish⟩ := variableBridge_support F rank hp
+  have lower : rank ≤ station := by
+    by_contra! earlier
+    have separated := variableRailPoint_lt F earlier true true
+    cast_linarith only [separated, hi, start]
+  have upper : station ≤ rank + 1 := by
+    by_contra! later
+    have separated := variableRailPoint_lt F later false false
+    cast_linarith only [separated, lo, finish]
+  have atLine (exit : Bool) : p.1 = (realPoint (variableRailPoint F station exit)).1 := by
+    simpa [variableRailPoint, realPoint] using x
+  rcases (show station = rank ∨ station = rank + 1 by omega) with rfl | rfl
+  · exact Or.inl ⟨rfl, Prod.ext (atLine true) (hi.antisymm start)⟩
+  · exact Or.inr ⟨rfl, Prod.ext (atLine false) (finish.antisymm lo)⟩
+
 /-- A bridge between signed variable stations misses every occurrence tile. -/
 theorem variableBridge_disjoint_tile (F : Formula n) (rank : ℕ)
     (lane : Fin (grouped F).length) {r : Route} (hr : r ∈ (placedFanTile F lane).routes) :
@@ -803,7 +829,8 @@ theorem variableBridge_disjoint_tile (F : Formula n) (rank : ℕ)
   apply Set.disjoint_left.mpr
   intro p hp hq
   obtain ⟨hx, hlo, hhi⟩ := variableBridge_support F rank hp
-  obtain ⟨upper, heq⟩ := placedFanTile_east_contact F lane hr hq hx
+  obtain ⟨upper, heq⟩ := placedFanTile_rail_contact F lane hr hq
+    (by simpa [variableRailPoint] using hx)
   have hy : p.2 = (fanHeight F lane upper : ℝ) := congrArg Prod.snd heq
   let k := bucketRank (target F (grouped F)[lane.val])
   have window := fanHeight_between_station_ends F lane upper
@@ -932,7 +959,7 @@ theorem stationFanConnector_tile_contact (F : Formula n)
       (if exit then (stationFanConnector F lane exit).headD (0, 0)
         else (stationFanConnector F lane exit).getLastD (0, 0)) := by
   obtain ⟨hx, hlo, hhi⟩ := stationFanConnector_support F lane exit hp
-  obtain ⟨v, heq⟩ := placedFanTile_east_contact F i hr hq hx
+  obtain ⟨v, heq⟩ := placedFanTile_rail_contact F i hr hq (by simpa [variableRailPoint] using hx)
   have hy : p.2 = (fanHeight F i v : ℝ) := congrArg Prod.snd heq
   have hwindow := fanHeight_between_station_ends F i v
   change (variableRailPoint F (laneRank F i) false).2 < (fanHeight F i v : ℤ) ∧
@@ -1001,6 +1028,36 @@ theorem variableComplement_planar (F : Formula n) (v : Fin (n + 1)) :
     Graph.IsPlanarOrthogonalDrawing ExclusiveOr.slabGraph (variableComplement F v) :=
   ExclusiveOr.complementDrawing_planar (variableRailPoint_room F _)
     (variableRailPoint_order F _).2 (variableRailPoint_order F _).1
+
+/-- A variable bridge and an extreme fan connector can meet only at the fan's
+station terminal, which is also a bridge endpoint. -/
+theorem variableBridge_stationFanConnector_contact (F : Formula n) (rank : ℕ)
+    (lane : Fin (grouped F).length) (exit : Bool) {p : ℝ × ℝ}
+    (hp : p ∈ support (variableBridge F rank))
+    (hq : p ∈ support (stationFanConnector F lane exit)) :
+    let station := bucketRank (target F (grouped F)[lane.val])
+    p = realPoint (variableRailPoint F station exit) ∧
+      (if exit then station = rank else station = rank + 1) := by
+  let station := bucketRank (target F (grouped F)[lane.val])
+  obtain ⟨_, lower, upper⟩ := stationFanConnector_support F lane exit hq
+  have height := fanHeight_between_station_ends F lane exit
+  cases exit
+  · change ((variableRailPoint F station false).2 : ℝ) ≤ p.2 at lower
+    change p.2 ≤ (fanHeight F lane false : ℝ) at upper
+    have strict : p.2 < ((variableRailPoint F station true).2 : ℝ) := by
+      cast_linarith only [height.2, upper]
+    rcases variableBridge_stationBand_contact F rank station hp lower strict.le
+      with ⟨_, point⟩ | ⟨index, point⟩
+    · exact (strict.ne (congrArg Prod.snd point)).elim
+    · exact ⟨point, index⟩
+  · change (fanHeight F lane true : ℝ) ≤ p.2 at lower
+    change p.2 ≤ ((variableRailPoint F station true).2 : ℝ) at upper
+    have strict : ((variableRailPoint F station false).2 : ℝ) < p.2 := by
+      cast_linarith only [height.1, lower]
+    rcases variableBridge_stationBand_contact F rank station hp strict.le upper
+      with ⟨index, point⟩ | ⟨_, point⟩
+    · exact ⟨point, index⟩
+    · exact (strict.ne' (congrArg Prod.snd point)).elim
 
 /-- The complement tile only uses space between the entry and exit of its station pair. -/
 theorem variableComplement_bounds (F : Formula n) (v : Fin (n + 1))
@@ -1156,7 +1213,8 @@ theorem emptyStationRoute_point_bounds (F : Formula n) (rank : Fin (2 * n + 2))
   · exact variableRailPoint_bounds F rank.val false (by omega)
   · exact variableRailPoint_bounds F rank.val true (by omega)
 
-private theorem emptyStationRoute_support (F : Formula n) (rank : ℕ)
+/-- The unused station slot stays on the rail between its two station terminals. -/
+theorem emptyStationRoute_support (F : Formula n) (rank : ℕ)
     {p : ℝ × ℝ} (hp : p ∈ support (emptyStationRoute F rank)) :
     p.1 = ((variableRailPoint F rank false).1 : ℝ) ∧
       ((variableRailPoint F rank false).2 : ℝ) ≤ p.2 ∧
@@ -1168,6 +1226,28 @@ private theorem emptyStationRoute_support (F : Formula n) (rank : ℕ)
     (((variableRailPoint F rank false).1 : ℝ), ((variableRailPoint F rank false).2 : ℝ))
     (((variableRailPoint F rank false).1 : ℝ), ((variableRailPoint F rank true).2 : ℝ)) at hp
   simpa only [mem_vertical, Set.uIcc_of_le hle, Set.mem_Icc] using hp
+
+/-- Contacts between a variable bridge and an unused station slot are endpoints
+of both segments. -/
+theorem variableBridge_emptyStation_contact (F : Formula n) (rank station : ℕ)
+    {p : ℝ × ℝ} (hp : p ∈ support (variableBridge F rank))
+    (hq : p ∈ support (emptyStationRoute F station)) :
+    (p = realPoint (variableRailPoint F station true) ∧ station = rank) ∨
+      (p = realPoint (variableRailPoint F station false) ∧ station = rank + 1) := by
+  obtain ⟨_, lower, upper⟩ := emptyStationRoute_support F station hq
+  exact (variableBridge_stationBand_contact F rank station hp lower upper).imp
+    And.comm.mp And.comm.mp
+
+private theorem stationTerminal_mem_band (F : Formula n) {rank other : ℕ} (exit : Bool)
+    (lo : ((variableRailPoint F rank false).2 : ℝ) ≤ (variableRailPoint F other exit).2)
+    (hi : ((variableRailPoint F other exit).2 : ℝ) ≤ (variableRailPoint F rank true).2) :
+    other = rank := by
+  rcases lt_trichotomy other rank with lt | eq | gt
+  · have sep := variableRailPoint_lt F lt exit false
+    cast_linarith only [sep, lo]
+  · exact eq
+  · have sep := variableRailPoint_lt F gt true exit
+    cast_linarith only [sep, hi]
 
 /-- An empty station's occurrence slot meets a complement tile only at that station's ports. -/
 theorem emptyStationRoute_complement_contact (F : Formula n) (rank : ℕ) (v : Fin (n + 1))
@@ -1182,11 +1262,7 @@ theorem emptyStationRoute_complement_contact (F : Formula n) (rank : ℕ) (v : F
     ((variableRailPoint F k exit).2 : ℝ) at hlo
   change ((variableRailPoint F k exit).2 : ℝ) ≤
     ((variableRailPoint F rank true).2 : ℝ) at hhi
-  have hk : k = rank := by
-    rcases lt_trichotomy k rank with h | h | h
-    · exact ((variableRailPoint_lt F h exit false).not_ge (by exact_mod_cast hlo)).elim
-    · exact h
-    · exact ((variableRailPoint_lt F h true exit).not_ge (by exact_mod_cast hhi)).elim
+  have hk := stationTerminal_mem_band F exit hlo hhi
   change realPoint (variableRailPoint F k exit) = _ ∨ realPoint (variableRailPoint F k exit) = _
   rw [hk]
   cases exit <;> simp
@@ -1198,8 +1274,7 @@ theorem emptyStationRoute_disjoint_fanTile (F : Formula n) (rank : ℕ)
     Disjoint (support (emptyStationRoute F rank)) (support r) := by
   refine Set.disjoint_left.mpr fun p hp hq => ?_
   obtain ⟨hx, hlo, hhi⟩ := emptyStationRoute_support F rank hp
-  have hx' : p.1 = (fanRight F : ℝ) + 45 := by simpa [variableRailPoint] using hx
-  obtain ⟨upper, heq⟩ := placedFanTile_east_contact F lane hr hq hx'
+  obtain ⟨upper, heq⟩ := placedFanTile_rail_contact F lane hr hq hx
   have hy : p.2 = (fanHeight F lane upper : ℝ) := congrArg Prod.snd heq
   let k := bucketRank (target F (grouped F)[lane.val])
   obtain ⟨hmin, hmax⟩ := fanHeight_between_station_ends F lane upper
@@ -1236,7 +1311,8 @@ theorem variableComplement_disjoint_fanTile (F : Formula n) (v : Fin (n + 1))
     le_antisymm (placedFanTile_band F lane hs hq).1.2
       (hxRail ▸ (variableComplement_bounds F v hr hp).1.1)
   obtain ⟨sign, exit, heq⟩ := variableComplement_rail_contact F v hr hp (hx.trans hxRail.symm)
-  obtain ⟨upper, hfan⟩ := placedFanTile_east_contact F lane hs hq hx
+  obtain ⟨upper, hfan⟩ := placedFanTile_rail_contact F lane hs hq
+    (by simpa [variableRailPoint] using hx)
   have hy := congrArg Prod.snd (hfan.symm.trans heq)
   change ((fanHeight F lane upper : ℤ) : ℝ) =
     ((variableRailPoint F (2 * v.val + sign.toNat) exit).2 : ℝ) at hy
@@ -1765,6 +1841,94 @@ theorem hostReturn_disjoint_stationFanConnector (F : Formula n)
   all_goals
     exact hostReturn_outside F hp hF hx0 (by cast_linarith only [bottom, win.1, hlo])
       (by cast_linarith only [top, win.2, hhi])
+
+/-- Both station terminals lie in the reserve, excluding its lower boundary. -/
+theorem variableRailPoint_between_reserves (F : Formula n) (rank : ℕ) (exit : Bool) :
+    (variableBaseHeight F rank : ℤ) < (variableRailPoint F rank exit).2 ∧
+      (variableRailPoint F rank exit).2 ≤ (variableBaseHeight F (rank + 1) : ℤ) := by
+  have step := variableBaseHeight_succ F rank
+  cases exit <;> simp only [variableRailPoint, Bool.false_eq_true, ite_false, ite_true] <;> omega
+
+/-- The placed tile occupies the height band reserved for its signed variable. -/
+theorem placedFanTile_stationBand (F : Formula n) (lane : Fin (grouped F).length)
+    {r : Route} (hr : r ∈ (placedFanTile F lane).routes) {p : ℝ × ℝ}
+    (hp : p ∈ support r) :
+    let rank := bucketRank (target F (grouped F)[lane.val])
+    ((variableRailPoint F rank false).2 : ℝ) ≤ p.2 ∧
+      p.2 ≤ (variableBaseHeight F (rank + 1) : ℝ) := by
+  obtain ⟨lower, upper⟩ := placedFanTile_between_variables F lane hr hp
+  refine ⟨?_, upper⟩
+  change ((variableBaseHeight F (bucketRank (target F (grouped F)[lane.val])) + 8 : ℕ) : ℝ) ≤ p.2
+  cast_linarith only [lower]
+
+/-- The rail between ordered fan lanes of one station stays strictly between
+that station's entry and exit vertices. -/
+theorem fanRail_stationBand (F : Formula n) (a b : Fin (grouped F).length)
+    (lt : a < b) (same : target F (grouped F)[a.val] = target F (grouped F)[b.val])
+    {p : ℝ × ℝ} (hp : p ∈ support (fanRail F a b)) :
+    let rank := bucketRank (target F (grouped F)[a.val])
+    ((variableRailPoint F rank false).2 : ℝ) < p.2 ∧
+      p.2 < ((variableRailPoint F rank true).2 : ℝ) := by
+  obtain ⟨_, lower, upper⟩ := fanRail_support F a b lt hp
+  have below := (fanHeight_between_station_ends F a true).1
+  have above := (fanHeight_between_station_ends F b false).2
+  rw [← same] at above
+  exact ⟨by cast_linarith only [below, lower], by cast_linarith only [above, upper]⟩
+
+/-- A fan connector leaving or approaching its station stays inside that station's
+closed height interval. -/
+theorem stationFanConnector_stationBand (F : Formula n) (lane : Fin (grouped F).length)
+    (exit : Bool) {p : ℝ × ℝ} (hp : p ∈ support (stationFanConnector F lane exit)) :
+    let rank := bucketRank (target F (grouped F)[lane.val])
+    ((variableRailPoint F rank false).2 : ℝ) ≤ p.2 ∧
+      p.2 ≤ ((variableRailPoint F rank true).2 : ℝ) := by
+  obtain ⟨_, lower, upper⟩ := stationFanConnector_support F lane exit hp
+  have height := fanHeight_between_station_ends F lane exit
+  cases exit
+  · change p.2 ≤ (fanHeight F lane false : ℝ) at upper
+    exact ⟨lower, by cast_linarith only [height.2, upper]⟩
+  · change (fanHeight F lane true : ℝ) ≤ p.2 at lower
+    exact ⟨by cast_linarith only [height.1, lower], upper⟩
+
+/-- A fan rail between two tiles misses all complement tiles. -/
+theorem fanRail_disjoint_complement (F : Formula n) (a b : Fin (grouped F).length)
+    (lt : a < b) (same : target F (grouped F)[a.val] = target F (grouped F)[b.val])
+    (v : Fin (n + 1))
+    {s : Route} (hr : s ∈ (variableComplement F v).routes) :
+    Disjoint (support (fanRail F a b)) (support s) := by
+  refine Set.disjoint_left.mpr fun p hp hq => ?_
+  have x := (fanRail_support F a b lt hp).1
+  obtain ⟨sign, exit, rfl⟩ := variableComplement_rail_contact F v hr hq
+    (by simpa [variableRailPoint] using x)
+  obtain ⟨lower, upper⟩ := fanRail_stationBand F a b lt same hp
+  have rank := stationTerminal_mem_band F exit lower.le upper.le
+  rw [rank] at lower upper
+  cases exit
+  · exact (lt_irrefl _ lower)
+  · exact (lt_irrefl _ upper)
+
+/-- A station-to-fan segment meets a complement tile only at the station terminal
+from which the segment leaves or to which it returns. -/
+theorem stationFanConnector_complement_contact (F : Formula n) (lane : Fin (grouped F).length)
+    (exit : Bool) (v : Fin (n + 1)) {s : Route} (hr : s ∈ (variableComplement F v).routes)
+    {p : ℝ × ℝ} (hp : p ∈ support (stationFanConnector F lane exit)) (hq : p ∈ support s) :
+    p = realPoint (variableRailPoint F (bucketRank (target F (grouped F)[lane.val])) exit) := by
+  obtain ⟨x, lo, hi⟩ := stationFanConnector_support F lane exit hp
+  obtain ⟨sign, out, rfl⟩ := variableComplement_rail_contact F v hr hq
+    (by simpa [variableRailPoint] using x)
+  obtain ⟨lower, upper⟩ := stationFanConnector_stationBand F lane exit hp
+  have rank := stationTerminal_mem_band F out lower upper
+  have heights := fanHeight_between_station_ends F lane exit
+  rw [rank] at lo hi ⊢
+  cases out <;> cases exit
+  · rfl
+  · change (fanHeight F lane true : ℝ) ≤
+      ((variableRailPoint F (bucketRank (target F (grouped F)[lane.val])) false).2 : ℝ) at lo
+    cast_linarith only [lo, heights.1]
+  · change ((variableRailPoint F (bucketRank (target F (grouped F)[lane.val])) true).2 : ℝ) ≤
+      (fanHeight F lane false : ℝ) at hi
+    cast_linarith only [hi, heights.2]
+  · rfl
 
 -- Both signs of variable zero are absent, but each still reserves one lane.
 private example :
