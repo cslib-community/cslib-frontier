@@ -138,6 +138,23 @@ Ben Adida.
 *Proceedings of the 17th USENIX Security Symposium (USENIX Security 2008)*, 335–348, USENIX Association, 2008 (bibliography key `Adida2008`). https://www.usenix.org/conference/17th-usenix-security-symposium/helios-web-based-open-audit-voting . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal section or theorem locators are attributed here.
 Cited in [VerifiableVoting.lean](../CslibFrontier/Crypto/Protocols/Voting/VerifiableVoting.lean) for Helios-style homomorphic ElGamal tallying, ballot-validity verification, and receipt-freeness boundaries.
 
+<a id="adya1999"></a>
+## adya1999
+
+Atul Adya.
+*Weak Consistency: A Generalized Theory and Optimistic Implementations for Distributed Transactions*.
+PhD thesis, Massachusetts Institute of Technology, 1999 (MIT/LCS/TR-786; bibliography key `Adya1999`).
+Bibliographic metadata only (`references.bib`); the primary text was not inspected locally and no internal section or theorem locators are attributed here.
+Cited at paper level by [Transactions/History.lean](../CslibFrontier/Computability/Distributed/Transactions/History.lean), [Transactions/AdyaDSG.lean](../CslibFrontier/Computability/Distributed/Transactions/AdyaDSG.lean), and [Transactions/Anomalies.lean](../CslibFrontier/Computability/Distributed/Transactions/Anomalies.lean).
+
+<a id="adyaliskovoneil2000"></a>
+## adyaliskovoneil2000
+
+Atul Adya, Barbara Liskov and Patrick O'Neil.
+"Generalized Isolation Level Definitions."
+*Proceedings of the 16th International Conference on Data Engineering (ICDE 2000)*, 67–78, IEEE Computer Society, 2000 (bibliography key `AdyaLiskovONeil2000`). https://doi.org/10.1109/ICDE.2000.839388 . Bibliographic metadata only (`references.bib`); the primary text was not inspected locally and no internal section or theorem locators are attributed here.
+Cited at paper level by [Transactions/History.lean](../CslibFrontier/Computability/Distributed/Transactions/History.lean) and [Transactions/AdyaDSG.lean](../CslibFrontier/Computability/Distributed/Transactions/AdyaDSG.lean).
+
 <a id="afekattiyadolevgafnimerrittshavit1993"></a>
 ## afekattiyadolevgafnimerrittshavit1993
 
@@ -1599,6 +1616,14 @@ Samuel W. Bent and John W. John.
 The primary text was not inspected.
 Cited in [Algorithms/Lean/Query/Select/LowerBound.lean](../CslibFrontier/Algorithms/Lean/Query/Select/LowerBound.lean) solely as the open `2n - o(n)` median-selection lower bound remaining under `#3279`.
 
+<a id="berensonetal1995"></a>
+## berensonetal1995
+
+Hal Berenson, Phil Bernstein, Jim Gray, Jim Melton, Elizabeth O'Neil and Patrick O'Neil.
+"A Critique of ANSI SQL Isolation Levels."
+*Proceedings of the 1995 ACM SIGMOD International Conference on Management of Data*, 1–10, ACM, 1995 (bibliography key `BerensonEtAl1995`). https://doi.org/10.1145/223784.223785 . Bibliographic metadata only (`references.bib`); the primary text was not inspected locally and no internal section or theorem locators are attributed here.
+Cited at paper level by [Transactions/AdyaDSG.lean](../CslibFrontier/Computability/Distributed/Transactions/AdyaDSG.lean) and [Transactions/Anomalies.lean](../CslibFrontier/Computability/Distributed/Transactions/Anomalies.lean).
+
 <a id="berge57"></a>
 ## berge57
 
@@ -2849,6 +2874,14 @@ In [Induction.lean](../CslibFrontier/Logics/Propositional/Algebraic/Induction.le
 Because the paper defines Nullstellensatz degree as multiplier degree `maxᵢ deg(Qᵢ)` (§2, pp. 3–4) while `Cslib.Logic.PL.NS.degree` measures `maxᵢ (deg(Pᵢ) + deg(Qᵢ))`, `NS.refutableInDegree_inductionCNF` strengthens Theorem 1 directly on `(CNF.inductionCNF n).toBoolPolys R` (without Boolean axioms) over every commutative ring `R` to `NS.degree ≤ Nat.log 2 (n + 1) + 1` for every `n : ℕ` by telescoping Bennett's reversible path-pebbling strategy (`CslibFrontier/Computability/Pebbling/ReversiblePath.lean`).
 For Theorem 4, `NS.not_refutableInDegree_inductionCNF` formalizes only the `IND_{n+1}` lower bound (not `NEARPHP_N`) over every nontrivial commutative ring `R` as `¬ NS.RefutableInDegree … (Nat.log 2 (n + 1))` for every `n : ℕ`, proved via Bennett's reversible path-pebbling lower bound (`ReversiblePath.lean`) and a characteristic-free Nullstellensatz design rather than Buss–Pitassi's `NEARPHP_N` / block-respecting designs (§§4.2–6); since `NS.degree ≤ m + 2`, this implies `m ≥ ⌊log₂(n + 1)⌋ - 1` for every `n : ℕ`, matching or strengthening Theorem 4 everywhere.
 Combining both directions, `NS.refutableInDegree_inductionCNF_iff` pins static NS refutability in degree `d` to `n + 1 < 2 ^ d` for every `n, d : ℕ`, contrasting with width-`2` / `(2 * n + 3)`-line resolution refutations (`CNF.refutableInWidth_inductionCNF`, `CNF.refutableInSize_inductionCNF`), degree-`2` / `4 * (n + 1)`-size Boolean-axiom-free PC refutations (`PC.refutableInDegree_inductionCNF`, `PC.refutableInSize_inductionCNF`, exact threshold `2 ≤ d` for `n ≥ 1` in `PC.refutableInDegree_inductionCNF_iff`), degree-`3` PCR refutations (`PC.refutableInDegree_inductionCNF_toPCRPolys`), and the unconditional unbounded separation (`exists_inductionCNF_degree_separation`).
+
+<a id="cahillrohmfekete2009"></a>
+## cahillrohmfekete2009
+
+Michael J. Cahill, Uwe Röhm and Alan D. Fekete.
+"Serializable Isolation for Snapshot Databases."
+*ACM Transactions on Database Systems* 34(4), 20:1–20:42, ACM, 2009 (bibliography key `CahillRohmFekete2009`). https://doi.org/10.1145/1620585.1620587 . Bibliographic metadata only (`references.bib`); the primary text was not inspected locally and no internal section or theorem locators are attributed here.
+Cited at paper level by [Transactions/Protocols.lean](../CslibFrontier/Computability/Distributed/Transactions/Protocols.lean).
 
 <a id="cai89"></a>
 ## cai89
@@ -4641,6 +4674,14 @@ Uriel Feige, Prabhakar Raghavan, David Peleg and Eli Upfal.
 "Computing with Noisy Information."
 *SIAM Journal on Computing* 23(5), 1001–1018, 1994 (bibliography key `FeigeRaghavanPelegUpfal1994`). https://doi.org/10.1137/S0097539791195877 . Bibliographic metadata only; the full text was not inspected locally and no internal section or theorem numbers are attributed here.
 Cited at paper level by [NoisyUniversalRelationAndEIRS.lean](../CslibFrontier/Computability/Circuit/Boolean/NoisyUniversalRelationAndEIRS.lean).
+
+<a id="feketeetal2005"></a>
+## feketeetal2005
+
+Alan Fekete, Dimitrios Liarokapis, Elizabeth O'Neil, Patrick O'Neil and Dennis Shasha.
+"Making Snapshot Isolation Serializable."
+*ACM Transactions on Database Systems* 30(2), 492–528, ACM, 2005 (bibliography key `FeketeEtAl2005`). https://doi.org/10.1145/1071610.1071615 . Bibliographic metadata only (`references.bib`); the primary text was not inspected locally and no internal section or theorem locators are attributed here.
+Cited at paper level by [Transactions/AdyaDSG.lean](../CslibFrontier/Computability/Distributed/Transactions/AdyaDSG.lean), [Transactions/Anomalies.lean](../CslibFrontier/Computability/Distributed/Transactions/Anomalies.lean), and [Transactions/Protocols.lean](../CslibFrontier/Computability/Distributed/Transactions/Protocols.lean).
 
 <a id="feldmangrigorescureyzinvempalaxiao2017"></a>
 ## feldmangrigorescureyzinvempalaxiao2017
@@ -7843,6 +7884,25 @@ Cited in [KRWUniversal.lean](../CslibFrontier/Computability/Communication/KRWUni
 Dexter C. Kozen.
 *The Design and Analysis of Algorithms*.
 Texts and Monographs in Computer Science, Springer-Verlag, 1992 (bibliography key `Kozen1992`). https://doi.org/10.1007/978-1-4612-4400-4 . Lectures 10–11 ("Union-Find" and "Analysis of Union-Find", pp. 48–57); the book text was not inspected directly in this pass (scope and chapter numbers taken from the bibliographic/table-of-contents record).
+
+<a id="krahn1925"></a>
+## krahn1925
+
+Edgar Krahn.
+"Über eine von Rayleigh formulierte Minimaleigenschaft des Kreises."
+*Mathematische Annalen* 94, 97–100, 1925 (bibliography key `Krahn1925`).
+Open-access GDZ scan http://resolver.sub.uni-goettingen.de/purl?PPN235181684_0094 (5 PDF pp., printed pp. 97–100, SHA-256 `0c6fe24d616e0399c963a41fe922c4428d27bd8b3397a4e55b205f7f64d9688c`).
+Checked firsthand against the GDZ PDF on 2026-12-19 UTC: Theorem (p. 97, eqs. (1)–(3)) states the planar (`n = 2`) Dirichlet first-eigenvalue minimality of the disk among piecewise-analytic equal-area domains, and eq. (17) (p. 100) derives the strict inequality for non-circular domains (higher dimensions `n >= 3` appear in Krahn's 1926 sequel [#krahn1926](#krahn1926)).
+Cited by [FaberKrahn.lean](../CslibFrontier/Foundations/Analysis/Sobolev/FaberKrahn.lean) (via [PolarizationHeatKernel.lean](../CslibFrontier/Foundations/Analysis/Sobolev/PolarizationHeatKernel.lean)) for `faber_krahn_dirichletFirstEig` (`faber_krahn_rayleigh_le`, `faber_krahn_dirichletFirstEig_of_open`), which extends uniformly across all `n : Nat` (including `n = 0, 1`) and arbitrary sets `Omega` with nonempty interior under the `C_c^infty` Rayleigh-quotient infimum `dirichletFirstEig`.
+
+<a id="krahn1926"></a>
+## krahn1926
+
+Edgar Krahn.
+"Über Minimaleigenschaften der Kugel in drei und mehr Dimensionen."
+*Acta et Commentationes Universitatis Dorpatensis (Tartuensis)* A IX, 1–44, 1926 (bibliography key `Krahn1926`). https://ojs.utlib.ee/index.php/tyt/article/view/29446 (monograph pp. 1–44, issue pagination pp. 5–48).
+Section 3 (monograph pp. 39–43) states Dirichlet first-eigenvalue minimality of the `n`-ball for dimensions `n >= 3` among equal-volume domains bounded by piecewise-analytic hypersurfaces, with strict inequality for non-spherical domains (p. 43).
+Cited alongside [#krahn1925](#krahn1925) in [FaberKrahn.lean](../CslibFrontier/Foundations/Analysis/Sobolev/FaberKrahn.lean) and [Entries/FaberKrahn.lean](../CslibFrontierResults/Entries/FaberKrahn.lean).
 
 <a id="krajicek1998"></a>
 ## krajicek1998
