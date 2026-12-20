@@ -14,7 +14,7 @@ import CslibFrontier.Computability.PCP.TwoProverGame.RotationStrategy
 import CslibFrontier.Foundations.Analysis.InnerProductSpace.PiL2
 import CslibFrontier.Foundations.Data.ZMod.Neighbors
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Kronecker
-import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
 

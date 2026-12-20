@@ -35,11 +35,6 @@ private theorem inductionLossTerm_nonneg {ε δ γ r : ℝ}
   unfold inductionLossTerm
   positivity
 
-private theorem le_rpow_of_le_one {x : ℝ} (p : ℝ) (hx₀ : 0 ≤ x) (hx₁ : x ≤ 1)
-    (hp₀ : 0 ≤ p := by norm_num) (hp₁ : p ≤ 1 := by norm_num) : x ≤ x ^ p := by
-  simpa only [Real.rpow_one] using
-    Real.rpow_le_rpow_of_exponent_ge' hx₀ hx₁ (y := 1) (z := p) hp₀ hp₁
-
 private theorem sqrt_le_scaled {x m u u2 c b : ℝ}
     (hm : 1 ≤ m) (hu : 0 ≤ u) (hb : 0 ≤ b) (hx : x ≤ c * m * u2)
     (hbc : c ≤ b ^ 2 := by norm_num) (hsq : u2 = u ^ 2 := by ring) :
@@ -69,7 +64,7 @@ theorem slicePastingError_le (m : ℝ) (k : ℕ) (q ε δ γ r σ θ : ℝ)
   have hs32 : s ^ (1 / 32 : ℝ) = t ^ 4 :=
     (congrArg (s ^ ·) (by norm_num : (1 / 32 : ℝ) = 1 / 128 * (4 : ℕ))).trans <|
       (Real.rpow_mul hs.1 _ _).trans (Real.rpow_natCast t 4)
-  have hs4 : s ≤ t ^ 4 := hs32 ▸ le_rpow_of_le_one (1 / 32) hs.1 hs.2
+  have hs4 : s ≤ t ^ 4 := hs32 ▸ Real.self_le_rpow_of_le_one hs.1 hs.2 (by norm_num)
   have ht42 : t ^ 4 ≤ t ^ 2 := pow_le_pow_of_le_one ht₀ ht₁ (by norm_num)
   have ht21 : t ^ 2 ≤ t := by nlinarith
   have hsum : t ≤ inductionLossTerm ε δ γ r := by
@@ -141,8 +136,9 @@ theorem baseError_le_dimensionInductionError {m ε δ γ r : ℝ} {k : ℕ}
   rcases hε, hδ with ⟨⟨hε₀, hε₁⟩, ⟨hδ₀, hδ₁⟩⟩
   have hlin : 8 * m * ε + 2 * δ ≤ (8 * m + 2) * inductionLossTerm ε δ γ r := by
     unfold inductionLossTerm
-    nlinarith only [hm, hε₀, hδ₀, le_rpow_of_le_one (1 / 128) hε₀ hε₁,
-      le_rpow_of_le_one (1 / 128) hδ₀ hδ₁,
+    nlinarith only [hm, hε₀, hδ₀,
+      Real.self_le_rpow_of_le_one hε₀ hε₁ (by norm_num : (1 / 128 : ℝ) ≤ 1),
+      Real.self_le_rpow_of_le_one hδ₀ hδ₁ (by norm_num : (1 / 128 : ℝ) ≤ 1),
       Real.rpow_nonneg hγ (1 / 128 : ℝ), Real.rpow_nonneg hr (1 / 128 : ℝ)]
   have h1 : 1 ≤ m ^ 2 * (k : ℝ) ^ 2 :=
     one_le_mul_of_one_le_of_one_le (one_le_pow₀ hm) (one_le_pow₀ (Nat.one_le_cast.mpr hk))
@@ -226,8 +222,9 @@ theorem one_le_dimensionInductionError_of_large_ratio {m ε δ γ r : ℝ} {k : 
     1 ≤ dimensionInductionError m k ε δ γ r := by
   have hR : 1 / (400 * (k : ℝ)) ≤ inductionLossTerm ε δ γ r := by
     unfold inductionLossTerm
-    linarith [(le_rpow_of_le_one (1 / 128) (by positivity) ((div_le_one (by positivity)).2
-      (by linarith [Nat.one_le_cast (α := ℝ).mpr hk]))).trans
+    linarith [(Real.self_le_rpow_of_le_one (by positivity) ((div_le_one (by positivity)).2
+      (by linarith [Nat.one_le_cast (α := ℝ).mpr hk]))
+      (by norm_num : (1 / 128 : ℝ) ≤ 1)).trans
       (Real.rpow_le_rpow (by positivity) hr (by norm_num)),
       show 0 ≤ ε ^ (1 / 128 : ℝ) + δ ^ (1 / 128 : ℝ) + γ ^ (1 / 128 : ℝ) by positivity]
   unfold dimensionInductionError
