@@ -39,7 +39,6 @@ def GoodNodeInv (n nCur lCur : ℕ) (node : FormulaNode) : Prop :=
     (∀ u ∈ node.vars, u < n) ∧ (∀ i : Fin n, H.occ i ≠ 0 → i.val ∈ node.vars)
 
 private theorem satCountOnVars_rename {n : ℕ} {vars : List ℕ} (H : DMFormula n)
-    (hnd : vars.Nodup) (hlt : ∀ u ∈ vars, u < n)
     (hvars : ∀ i : Fin n, H.occ i ≠ 0 → i.val ∈ vars) :
     satCountOnVars (List.range vars.length) (renameNnfToks vars (nnfToTokens H)) =
       satCountOnVars vars (nnfToTokens H) := by
@@ -65,7 +64,7 @@ private theorem satCountOnVars_rename {n : ℕ} {vars : List ℕ} (H : DMFormula
       show renameTok vars =
         (fun t => if t.tag = 0 || t.tag = 1 then ⟨t.tag, vars.idxOf t.varIdx⟩ else t) from rfl,
       nnfToTokens_rename_eq σ H vars.idxOf (fun i hi => by simp [σ, hvars i hi]), h1,
-      satCountOnVars_eq_sum_bitString vars H hnd hlt hvars]
+      satCountOnVars_eq_sum_bitString vars H]
     refine Finset.sum_congr rfl fun z _ => congrArg (fun b => if b = true then 1 else 0) <|
       (eval_nnfRename σ H z).trans <| dependsOn_nnf_of_occ_zero
         (S := Finset.univ.filter fun i : Fin n => i.val ∈ vars)
@@ -155,10 +154,10 @@ theorem talFinalStage_eq {n lT m bKey : ℕ} {stT : RoundState}
     ((perm_radixSortLSB bKey keyed).map (fun p : KeyTok =>
       satCountOnVars (List.range m) p.2)).sum_eq, List.map_map, ← hlv_sum]
   exact congrArg (stT.bad + ·) <| congrArg List.sum <| List.map_congr_left fun q hq => by
-    obtain ⟨_, H, htok, _, _, hlen, hnd, hlt, hvars⟩ := hlv_inv q hq
-    dsimp only [Function.comp_apply] at htok hlen hnd hlt hvars ⊢
+    obtain ⟨_, H, htok, _, _, hlen, _, _, hvars⟩ := hlv_inv q hq
+    dsimp only [Function.comp_apply] at htok hlen hvars ⊢
     rw [htok, ← hlen]
-    exact satCountOnVars_rename H hnd hlt hvars
+    exact satCountOnVars_rename H hvars
 
 /-- Cardinality bound on the deduplicated unique formula list `talFinalUniq`: at most
 `(2 * m + 5) ^ (2 * lT + 1)` distinct formulas of leaf size `≤ lT` on `Fin m`. -/

@@ -114,12 +114,6 @@ private theorem BigOLe.encProd_list_linearPolyBox {ι α β : Type}
     (((BigOLe.width_linearPolyBox hf hd).const_mul 2).add
       ((BigOLe.encList_linearPolyBox encB hgLen hgMem hd).add (BigOLe.const 1 _)))
 
-private theorem BoxInO.weaken_N {ι α : Type} {encIn : ι ↪ List Bool} {encOut : α ↪ List Bool}
-    {E N₁ N₂ W : ι → ℕ} {d : ℕ} {f : ι → α} (hf : BoxInO f encIn encOut E N₁ W d)
-    (hN : ∀ x, N₁ x ≤ N₂ x) : BoxInO f encIn encOut E N₂ W d :=
-  let h := BigOLe.of_le fun x => linearPolyBox_mono le_rfl (hN x) le_rfl le_rfl
-  hf.weaken h h
-
 private theorem liftExp {ι α : Type} {encIn : ι ↪ List Bool} {encOut : α ↪ List Bool}
     {E N W : ι → ℕ} {d₁ : ℕ} (d₂ : ℕ) {f : ι → α} (hf : BoxInO f encIn encOut E N W d₁)
     (hd : d₁ ≤ d₂) : BoxInO f encIn encOut E N W d₂ :=
@@ -1122,7 +1116,7 @@ theorem computableInO_talFinalStage :
           listMax (fun r => (encFormulaNode r).length) p.state.good + (encNat p.state.bad).length
         (encFinalIn p).length + (L_len + U_len * 2 ^ p.m + 1) * (S + 1) ^ D) := by
   obtain ⟨inv⟩ := talFinalStage_size_invs
-  obtain ⟨_, co_uniq_raw⟩ := computableInO_talFinalUniq inv
+  obtain ⟨dU, co_uniq_raw⟩ := computableInO_talFinalUniq inv
   let N (p : FinalIn) :=
     p.state.good.length * 2 ^ (p.state.nCur - p.m) +
       (talFinalUniq p.m p.bKey p.state).length * 2 ^ p.m
@@ -1139,9 +1133,12 @@ theorem computableInO_talFinalStage :
       (((length_dedupSorted_le (finalSorted p)).trans_eq (finalSorted_length p)).trans
         (finalLeaves_len p)).trans (Nat.le_add_right _ _)
   have hm_P : FinalIn.m ≼ P := BigOLe.of_le_pow hD1 fun _ => by dsimp only [finalWidth]; omega
+  let hN := BigOLe.of_le fun p => linearPolyBox_mono
+    (e₁ := (encFinalIn p).length) (n₂ := N p) (w₁ := P p) (d₁ := dU)
+    le_rfl (Nat.le_add_right _ _) le_rfl le_rfl
   obtain ⟨_, co_wU⟩ := computableInO_streamMapWith_box
     (toBox0 (N := N) (W := P) encFinalIn_m_inO)
-    (co_uniq_raw.weaken_N (N₂ := N) fun _ => Nat.le_add_right _ _) pt_attM
+    (co_uniq_raw.weaken hN hN) pt_attM
     (BigOLe.of_le_pow hD1 fun _ => by dsimp only [finalWidth]; enc_len [encUnary_apply])
     huniq_N ⟨inv.cU, inv.uniq_el⟩
   obtain ⟨_, co_mBin⟩ := box_unary_to_bin (toBox0 (N := N) (W := P) encFinalIn_m_inO) hm_P

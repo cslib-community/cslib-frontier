@@ -269,7 +269,7 @@ private theorem reassembleMacroTree_vars_in_J {n k : ℕ} (hk : 1 ≤ k)
 private theorem sum_satCountOnVars_reassemble {n k cap : ℕ} (hk : 1 ≤ k)
     (hcap : (2 * (2 * k) + 5) ^ (2 * (2 * k) + 1) ≤ cap)
     (H : DMFormula n) (vL J fv : List ℕ)
-    (hvL_nd : vL.Nodup) (hvL_lt : ∀ u ∈ vL, u < n)
+    (hvL_nd : vL.Nodup)
     (hH_vars : ∀ i : Fin n, H.occ i ≠ 0 → i.val ∈ vL)
     (hJ_nd : J.Nodup) (hfv_nd : fv.Nodup) (hdisj : ∀ u, u ∈ J → u ∉ fv)
     (hor : ∀ u, u ∈ J ∨ u ∈ fv ↔ u ∈ vL) :
@@ -279,21 +279,18 @@ private theorem sum_satCountOnVars_reassemble {n k cap : ℕ} (hk : 1 ≤ k)
             (assocOfFixList fv (List.ofFn z)) (macroTreeToTokens (nnfDecomp k H))) =
       satCountOnVars vL (nnfToTokens H) := by
   obtain ⟨hMsz, hMev, _, _⟩ := nnfDecomp_spec hk H
-  have hJ_lt : ∀ u ∈ J, u < n := fun u hu => hvL_lt u ((hor u).1 (Or.inl hu))
-  have hfvJ_nd := List.nodup_append.2 ⟨hfv_nd, hJ_nd, fun a ha b hb heq => hdisj b hb (heq ▸ ha)⟩
-  have hfvJ_lt (u : ℕ) (hu : u ∈ fv ++ J) := hvL_lt u ((hor u).1 (List.mem_append.1 hu).symm)
   have hfvJ_vars (i : Fin n) (hi : H.occ i ≠ 0) :=
     List.mem_append.2 ((hor i.val).2 (hH_vars i hi)).symm
-  rw [satCountOnVars_eq_of_eval_eq hvL_nd hfvJ_nd hvL_lt hfvJ_lt
+  rw [satCountOnVars_eq_of_eval_eq
         (by rw [List.length_append, Nat.add_comm]
             exact (length_add_of_partition hJ_nd hfv_nd hvL_nd hdisj hor).symm)
         hH_vars hfvJ_vars (fun _ => rfl),
-      ← satCountOnVars_append_eq_sum fv J H hfvJ_nd hfvJ_lt hfvJ_vars]
+      ← satCountOnVars_append_eq_sum fv J H]
   refine Finset.sum_congr rfl fun z _ => ?_
   obtain ⟨Hz, hHz_tok, hHz_ev, _, _, hHz_vars⟩ := reassembleMacroTree_spec hcap
     (partialOfFixList n fv z) (assocOfFixList fv (List.ofFn z)) (find?_assocOfFixList z)
     (nnfDecomp k H) hMsz
-  exact hHz_tok ▸ satCountOnVars_eq_of_eval_eq hJ_nd hJ_nd hJ_lt hJ_lt rfl
+  exact hHz_tok ▸ satCountOnVars_eq_of_eval_eq rfl
     (reassembleMacroTree_vars_in_J hk H Hz vL J fv hH_vars hor z hHz_vars)
     (fun i hi => ((hor i.val).2 (hH_vars i fun h0 => hi (Nat.le_zero.1
       ((occ_nnfRestrict_le _ i H).trans h0.le)))).resolve_right fun hm =>
@@ -453,7 +450,7 @@ private theorem decompAndChoose_fixBranch_reassemble_spec {q C_nat n n' lCur dMa
     (nnfDecomp_spec hk1 H').1
   refine ⟨by simpa only [out, hdec_eq, List.length_map, ← hfv_fCnt] using hfb_len,
     fun q hq => ?_, (hout_sum satCountOnVars).trans (hln1 ▸ hH'tok ▸
-      sum_satCountOnVars_reassemble hk1 hcap H' vL J fv hvL_nd hvL_lt hH'vars hJ_nd
+      sum_satCountOnVars_reassemble hk1 hcap H' vL J fv hvL_nd hH'vars hJ_nd
         hfv_nd hJ_disj hJ_or), ?_⟩
   · obtain ⟨fn, hfn, rfl⟩ := List.mem_map.1 hq
     obtain ⟨z, rfl⟩ := hfb_mem fn (hdec_eq ▸ hfv_fCnt.symm ▸ hfn)
@@ -525,7 +522,7 @@ private theorem heavyStage_spec {n nCur lCur : ℕ} {goodNodes : List FormulaNod
       show hCnt = sp.heavyVars.length from hh_len.symm]
     refine ⟨by rw [List.length_map, hhb_len], fun ln hln => ?_, by
       rw [List.map_map]
-      exact hhb_sum.trans (htok ▸ satCountOnVars_eq_of_eval_eq hhv_nd hnd_v hhv_lt hlt
+      exact hhb_sum.trans (htok ▸ satCountOnVars_eq_of_eval_eq
         ((List.length_append ..).trans (by omega)) hhv_vars hvars fun _ => rfl)⟩
     obtain ⟨q, hq', rfl⟩ := List.mem_map.1 hln
     obtain ⟨_, hq2, H', h1, _, h3, h4, h5⟩ := hhb_mem q hq'

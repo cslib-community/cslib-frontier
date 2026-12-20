@@ -1507,12 +1507,6 @@ private theorem compExpScaled_nil_eq_rpWeight {n v cap a : ℕ}
       congr 3
       exact Fin.ext (hus_nd.idxOf_getElem j.val j.isLt).symm).symm
 
-private theorem idxOf_inj_of_mem {b : List ℕ} {x y : ℕ} (hx : x ∈ b) (hy : y ∈ b)
-    (h : b.idxOf x = b.idxOf y) : x = y := by
-  rw [← List.getElem_idxOf (List.idxOf_lt_length_of_mem hx),
-    ← List.getElem_idxOf (List.idxOf_lt_length_of_mem hy)]
-  simp only [h]
-
 /-- **End-of-scan identity for `compExpScaled`**: when every variable in `us` is decided in `dec`
 (`rawJ = free`, `rawFix = fixed`),
 `(compExpScaled v table a dec (nnfToTokens G) : ℝ) = 2 ^ ((a + 1) * v) * 𝔼_{z}[L(G ↾ z)]`. -/
@@ -1574,9 +1568,8 @@ private theorem compExpScaled_final_eq_expect {n v cap a : ℕ}
   let emb : {j // j ∈ Sfix} ↪ Fin rawFix.length :=
     ⟨fun ⟨j, hj⟩ =>
         ⟨rawFix.idxOf us[j.val], List.idxOf_lt_length_of_mem (by simpa [Sfix] using hj)⟩,
-      fun ⟨_, hj₁⟩ ⟨_, hj₂⟩ h => Subtype.ext <| List.nodup_iff_injective_getElem.1 hus_nd <|
-        idxOf_inj_of_mem (by simpa [Sfix] using hj₁) (by simpa [Sfix] using hj₂)
-          (congrArg Fin.val h)⟩
+      fun ⟨_, hj₁⟩ ⟨_, _⟩ h => Subtype.ext <| List.nodup_iff_injective_getElem.1 hus_nd <|
+        (List.idxOf_inj (by simpa [Sfix] using hj₁)).mp (congrArg Fin.val h)⟩
   rw [compExpScaled_eq_sum_pi hcap dec G hGv, hsum_lift, ← Fintype.expect_comp_embedding emb]
   refine congrArg _ <| Finset.expect_congr rfl fun z _ =>
     congrArg (Nat.cast ∘ Boolean.formulaSize) <| funext fun x => dependsOn_nnf_of_occ_zero
@@ -1641,13 +1634,6 @@ private theorem binomTailScaled_init_le_exp {a n' mLo : ℕ} (hn' : 1 ≤ n')
     field_simp] at hhoef
   exact mul_le_mul_of_nonneg_left (hsub.trans hhoef) (by positivity)
 
-private def idxOfEmb {a b : List ℕ} (ha : a.Nodup) (hsub : ∀ u ∈ a, u ∈ b) :
-    Fin a.length ↪ Fin b.length :=
-  ⟨fun r => ⟨b.idxOf a[r.val], List.idxOf_lt_length_of_mem (hsub _ (List.getElem_mem r.isLt))⟩,
-   fun r₁ r₂ h => List.nodup_iff_injective_getElem.1 ha <|
-     idxOf_inj_of_mem (hsub _ (List.getElem_mem r₁.isLt)) (hsub _ (List.getElem_mem r₂.isLt))
-       (congrArg Fin.val h)⟩
-
 /-- Trimming `rawJ` down to `J = rawJ.take mLo` only expands the fixed-variable list from
 `rawFix` to `fixVars`, which can only decrease the expected `formulaSize` over the fixed
 assignment. -/
@@ -1657,10 +1643,16 @@ private theorem expect_formulaSize_mono_fixList {n : ℕ} (G : DMFormula n)
         (Boolean.formulaSize (G.eval ∘ (partialOfFixList n fixVars z).fill) : ℝ) ≤
       𝔼 w : BitString rawFix.length,
         (Boolean.formulaSize (G.eval ∘ (partialOfFixList n rawFix w).fill) : ℝ) := by
-  rw [← Fintype.expect_comp_embedding (idxOfEmb hraw_nd hsub)]
+  let emb : Fin rawFix.length ↪ Fin fixVars.length :=
+    ⟨fun r =>
+        ⟨fixVars.idxOf rawFix[r.val],
+          List.idxOf_lt_length_of_mem (hsub _ (List.getElem_mem r.isLt))⟩,
+      fun r₁ _ h => List.nodup_iff_injective_getElem.1 hraw_nd <|
+        (List.idxOf_inj (hsub _ (List.getElem_mem r₁.isLt))).mp (congrArg Fin.val h)⟩
+  rw [← Fintype.expect_comp_embedding emb]
   refine Finset.expect_le_expect fun z _ => Nat.cast_le.2 ?_
   have hext : (partialOfFixList n fixVars z).Extends
-      (partialOfFixList n rawFix (z ∘ idxOfEmb hraw_nd hsub)) := fun i b hi => by
+      (partialOfFixList n rawFix (z ∘ emb)) := fun i b hi => by
     unfold partialOfFixList at hi ⊢
     split_ifs at hi with hraw
     rw [dite_eq_left (hsub i.val hraw), ← hi]
@@ -1668,7 +1660,7 @@ private theorem expect_formulaSize_mono_fixList {n : ℕ} (G : DMFormula n)
     exact Fin.ext (congrArg (fixVars.idxOf ·)
       (List.getElem_idxOf (List.idxOf_lt_length_of_mem hraw))).symm
   rw [show G.eval ∘ (partialOfFixList n fixVars z).fill =
-      (G.eval ∘ (partialOfFixList n rawFix (z ∘ idxOfEmb hraw_nd hsub)).fill) ∘
+      (G.eval ∘ (partialOfFixList n rawFix (z ∘ emb)).fill) ∘
         (partialOfFixList n fixVars z).fill from funext fun x => congrArg G.eval
     (PartialAssignment.agrees_iff_fill_eq.1 fun i b hi =>
       PartialAssignment.fill_of_eq_some (hext i b hi) x).symm]

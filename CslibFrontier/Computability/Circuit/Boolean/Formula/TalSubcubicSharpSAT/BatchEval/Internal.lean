@@ -97,17 +97,24 @@ theorem restrictNnfToks_single_cons_spec {n : ℕ} {v : ℕ} {vs : List ℕ}
       congrArg H.eval <| funext fun j => by
         by_cases hj : j = vi <;> simp [hj, PartialAssignment.fill, ρ, vi]⟩
 
-/-- `2 ^ (n - vars.length) * satCountOnVars vars (nnfToTokens H)` equals `#SAT(H)`. -/
-theorem two_pow_mul_satCountOnVars {n : ℕ} :
+private theorem restrictNnfToks_single_eq {n : ℕ} (v : ℕ) (b : Bool) (H : DMFormula n) :
+    restrictNnfToks [(v, b)] (nnfToTokens H) =
+      nnfToTokens (nnfSimplify (nnfRestrict (fun i => if i.val = v then some b else none) H)) :=
+  restrictNnfToks_eq _ [(v, b)] (fun i => by
+    simp only [List.find?_cons, List.find?_nil]
+    by_cases hi : i.val = v
+    · simp [hi]
+    · simp [hi, Ne.symm hi]) H
+
+private theorem two_pow_n_mul_satCountOnVars {n : ℕ} :
     ∀ (vars : List ℕ) (H : DMFormula n),
-      vars.Nodup → (∀ u ∈ vars, u < n) →
       (∀ i : Fin n, H.occ i ≠ 0 → i.val ∈ vars) →
-      2 ^ (n - vars.length) * satCountOnVars vars (nnfToTokens H) =
-        #{x : BitString n | H.eval x = true} := by
+      2 ^ n * satCountOnVars vars (nnfToTokens H) =
+        2 ^ vars.length * #{x : BitString n | H.eval x = true} := by
   intro vars
   induction vars with
   | nil =>
-    intro H _ _ hvars
+    intro H hvars
     have hconst (x : BitString n) : H.eval x = evalNnfToks [] (nnfToTokens H) :=
       (dependsOn_nnf_of_occ_zero (S := ∅)
         (fun i _ => by_contra fun h0 => List.not_mem_nil (hvars i h0))
@@ -115,105 +122,131 @@ theorem two_pow_mul_satCountOnVars {n : ℕ} :
         (evalNnfToks_eq H (fun _ => false) [] (fun _ => rfl)).symm
     cases hc : evalNnfToks [] (nnfToTokens H) <;> simp [satCountOnVars, hconst, hc, BitString]
   | cons v vs ih =>
-    intro H hnd hlt hvars
-    have hvlen := List.length_le_of_nodup_lt hnd hlt
-    rw [List.nodup_cons] at hnd
-    let vi : Fin n := ⟨v, hlt v (List.mem_cons_self ..)⟩
+    intro H hvars
+    let ρ (b : Bool) : PartialAssignment (Fin n) := fun i => if i.val = v then some b else none
     have hbranch (b : Bool) :
-        2 * 2 ^ (n - (v :: vs).length) *
-            satCountOnVars vs (restrictNnfToks [(v, b)] (nnfToTokens H)) =
-          #{x : BitString n | H.eval (Function.update x vi b) = true} := by
-      obtain ⟨htok, _, _, _, hHb_vars, hHb_ev⟩ := restrictNnfToks_single_cons_spec vi.isLt b H hvars
-      rw [← pow_succ', show n - (v :: vs).length + 1 = n - vs.length by
-          rw [List.length_cons] at hvlen ⊢
-          omega,
-        htok, ih _ hnd.2 (fun u hu => hlt u (List.mem_cons_of_mem _ hu)) hHb_vars]
-      exact congrArg Finset.card (Finset.filter_congr fun x _ => by simp [hHb_ev, vi])
-    have hadd := sum_update_false_add_update_true vi
-      (fun x : BitString n => if H.eval x = true then 1 else 0)
-    simp only [Finset.sum_add_distrib, ← Finset.card_filter] at hadd
-    refine Nat.eq_of_mul_eq_mul_left (by decide : 0 < 2) ?_
-    simp only [satCountOnVars]
-    linarith [hbranch false, hbranch true, hadd]
+        2 ^ n * satCountOnVars vs (restrictNnfToks [(v, b)] (nnfToTokens H)) =
+          2 ^ vs.length * #{x : BitString n | H.eval ((ρ b).fill x) = true} := by
+      rw [restrictNnfToks_single_eq, ih _ fun i hi =>
+        (List.mem_cons.1 (hvars i fun h0 => hi <| Nat.le_zero.1 <|
+          ((occ_nnfSimplify_le i _).trans (occ_nnfRestrict_le _ i H)).trans h0.le)).resolve_left
+          fun h => hi <| Nat.le_zero.1 <| (occ_nnfSimplify_le i _).trans <| by
+            rw [occ_nnfRestrict_eq_zero (ρ b) (by simp [ρ, h])]]
+      exact congrArg (2 ^ vs.length * ·) <| congrArg Finset.card <|
+        Finset.filter_congr fun x _ => by simp [eval_nnfSimplify, eval_nnfRestrict, ρ]
+    have hsum : #{x : BitString n | H.eval ((ρ false).fill x) = true} +
+        #{x : BitString n | H.eval ((ρ true).fill x) = true} =
+        2 * #{x : BitString n | H.eval x = true} := by
+      by_cases hvlt : v < n
+      · let vi : Fin n := ⟨v, hvlt⟩
+        have hupd (b : Bool) (x : BitString n) : (ρ b).fill x = Function.update x vi b :=
+          funext fun j => by
+            by_cases hj : j = vi
+            · subst hj; simp [ρ, PartialAssignment.fill, vi]
+            · simp [ρ, PartialAssignment.fill, hj, show j.val ≠ v from fun h => hj (Fin.ext h)]
+        have hadd := sum_update_false_add_update_true vi
+          (fun x : BitString n => if H.eval x = true then 1 else 0)
+        simp only [Finset.sum_add_distrib, ← Finset.card_filter, ← hupd] at hadd
+        exact hadd.trans (two_mul _).symm
+      · have hfill (b : Bool) (x : BitString n) : (ρ b).fill x = x :=
+          funext fun j => by
+            simp [ρ, PartialAssignment.fill, show j.val ≠ v from fun h => hvlt (h ▸ j.isLt)]
+        simp only [hfill]
+        omega
+    rw [satCountOnVars, mul_add, hbranch false, hbranch true, ← mul_add, hsum, List.length_cons,
+      pow_succ]
+    ring
+
+/-- `2 ^ (n - vars.length) * satCountOnVars vars (nnfToTokens H)` equals `#SAT(H)`. -/
+theorem two_pow_mul_satCountOnVars {n : ℕ} :
+    ∀ (vars : List ℕ) (H : DMFormula n),
+      vars.Nodup → (∀ u ∈ vars, u < n) →
+      (∀ i : Fin n, H.occ i ≠ 0 → i.val ∈ vars) →
+      2 ^ (n - vars.length) * satCountOnVars vars (nnfToTokens H) =
+        #{x : BitString n | H.eval x = true} := fun vars H hnd hlt hvars =>
+  Nat.eq_of_mul_eq_mul_left (Nat.two_pow_pos vars.length) <| by
+    rw [← mul_assoc, ← pow_add, Nat.add_sub_of_le (List.length_le_of_nodup_lt hnd hlt)]
+    exact two_pow_n_mul_satCountOnVars vars H hvars
 
 /-- Equal-length active variable lists containing all occurring variables of two semantically
 equivalent formulas yield the same `satCountOnVars`. -/
 theorem satCountOnVars_eq_of_eval_eq {n : ℕ} {vars₁ vars₂ : List ℕ} {H₁ H₂ : DMFormula n}
-    (hnd₁ : vars₁.Nodup) (hnd₂ : vars₂.Nodup)
-    (hlt₁ : ∀ u ∈ vars₁, u < n) (hlt₂ : ∀ u ∈ vars₂, u < n)
     (hlen : vars₁.length = vars₂.length)
     (hv₁ : ∀ i : Fin n, H₁.occ i ≠ 0 → i.val ∈ vars₁)
     (hv₂ : ∀ i : Fin n, H₂.occ i ≠ 0 → i.val ∈ vars₂)
     (hev : ∀ x : BitString n, H₁.eval x = H₂.eval x) :
     satCountOnVars vars₁ (nnfToTokens H₁) = satCountOnVars vars₂ (nnfToTokens H₂) :=
-  Nat.eq_of_mul_eq_mul_left (Nat.two_pow_pos (n - vars₂.length)) <|
-    (hlen ▸ two_pow_mul_satCountOnVars vars₁ H₁ hnd₁ hlt₁ hv₁).trans <|
-      (congrArg Finset.card (Finset.filter_congr fun x _ => by simp [hev x])).trans
-        (two_pow_mul_satCountOnVars vars₂ H₂ hnd₂ hlt₂ hv₂).symm
+  Nat.eq_of_mul_eq_mul_left (Nat.two_pow_pos n) <|
+    (two_pow_n_mul_satCountOnVars vars₁ H₁ hv₁).trans <|
+      (congrArg₂ (· * ·) (congrArg (2 ^ ·) hlen)
+        (congrArg Finset.card (Finset.filter_congr fun x _ => by simp [hev x]))).trans
+        (two_pow_n_mul_satCountOnVars vars₂ H₂ hv₂).symm
+
+/-- Direct bit-string sum representation of `satCountOnVars`. -/
+theorem satCountOnVars_eq_sum_bitString {n : ℕ} (vars : List ℕ) (H : DMFormula n) :
+    satCountOnVars vars (nnfToTokens H) =
+      ∑ z : BitString vars.length,
+        if H.eval ((partialOfFixList n vars z).fill fun _ => false) then 1 else 0 := by
+  induction vars generalizing H with
+  | nil =>
+    rw [satCountOnVars, evalNnfToks_eq H (fun _ => false) [] (fun _ => rfl)]
+    exact ((Fintype.sum_unique (ι := Fin 0 → Bool) _).trans <|
+      congrArg (fun b => if b = true then 1 else 0) <| congrArg H.eval <|
+        funext fun _ => by simp [PartialAssignment.fill, partialOfFixList]).symm
+  | cons v vs ih =>
+    have hbr (b : Bool) :
+        satCountOnVars vs (restrictNnfToks [(v, b)] (nnfToTokens H)) =
+          ∑ w : BitString vs.length,
+            if H.eval ((partialOfFixList n (v :: vs) (Fin.cons b w)).fill fun _ => false)
+            then 1 else 0 := by
+      rw [restrictNnfToks_single_eq, ih]
+      refine Finset.sum_congr rfl fun w _ => congrArg (fun c => if c = true then 1 else 0) <|
+        (eval_nnfSimplify _ _).trans <| (eval_nnfRestrict _ H _).trans <| congrArg H.eval <|
+          funext fun i => by
+            by_cases hi : i.val = v
+            · simp [PartialAssignment.fill, partialOfFixList, hi]
+            · simp only [PartialAssignment.fill, partialOfFixList, hi, ↓reduceIte,
+                List.mem_cons, false_or]
+              split_ifs <;> simp [List.idxOf_cons_ne _ (Ne.symm hi), Fin.cons]
+    rw [satCountOnVars, hbr false, hbr true]
+    refine (((Fin.consEquiv fun _ : Fin (vs.length + 1) => Bool).sum_comp _).symm.trans ?_).symm
+    rw [Fintype.sum_prod_type, Fintype.sum_bool, add_comm]
+    rfl
 
 /-- Splitting an active variable list as `fv ++ J` decomposes `satCountOnVars` into a sum over all
 assignments `z : BitString fv.length` to `fv`. -/
-theorem satCountOnVars_append_eq_sum {n : ℕ} (fv J : List ℕ) (H : DMFormula n)
-    (hnd : (fv ++ J).Nodup) (hlt : ∀ u ∈ fv ++ J, u < n)
-    (hvars : ∀ i : Fin n, H.occ i ≠ 0 → i.val ∈ fv ++ J) :
+theorem satCountOnVars_append_eq_sum {n : ℕ} (fv J : List ℕ) (H : DMFormula n) :
     ∑ z : BitString fv.length,
         satCountOnVars J (nnfToTokens (nnfRestrict (partialOfFixList n fv z) H)) =
       satCountOnVars (fv ++ J) (nnfToTokens H) := by
-  have hres {l : List ℕ} {G : DMFormula n} (z : BitString l.length)
-      (hG : ∀ i : Fin n, G.occ i ≠ 0 → i.val ∈ l ++ J) :
-      ∀ i : Fin n, (nnfRestrict (partialOfFixList n l z) G).occ i ≠ 0 → i.val ∈ J := fun i hi =>
-    (List.mem_append.1 (hG i fun h0 => hi (Nat.le_zero.1 ((occ_nnfRestrict_le _ i G).trans h0.le))))
-      |>.resolve_left fun hmem =>
-        hi (occ_nnfRestrict_eq_zero _ (by simp [partialOfFixList, hmem]) G)
-  induction fv generalizing H with
-  | nil =>
-    exact (Fintype.sum_unique (ι := Fin 0 → Bool) fun z =>
-      satCountOnVars J (nnfToTokens (nnfRestrict (partialOfFixList n [] z) H))).trans <|
-      satCountOnVars_eq_of_eval_eq hnd hnd hlt hlt rfl (hres (l := []) default hvars) hvars
-        fun x => (eval_nnfRestrict _ H x).trans <|
-          congrArg H.eval <| funext fun _ => by simp [PartialAssignment.fill, partialOfFixList]
-  | cons v vs ih =>
-    simp only [List.cons_append, List.nodup_cons] at hnd
-    have hvlt : v < n := hlt v (List.mem_cons_self ..)
-    have hndJ := (List.nodup_append.1 hnd.2).2.1
-    have hltJ (u : ℕ) (hu : u ∈ J) : u < n :=
-      hlt u (List.mem_cons_of_mem _ (List.mem_append_right _ hu))
-    have hbr (b : Bool) :
-        ∑ w : BitString vs.length,
-            satCountOnVars J
-              (nnfToTokens (nnfRestrict (partialOfFixList n (v :: vs) (Fin.cons b w)) H)) =
-          satCountOnVars (vs ++ J) (restrictNnfToks [(v, b)] (nnfToTokens H)) := by
-      obtain ⟨htok, _, _, _, hHb_vars, hHb_ev⟩ := restrictNnfToks_single_cons_spec hvlt b H hvars
-      rw [htok, ← ih _ hnd.2 (fun u hu => hlt u (List.mem_cons_of_mem _ hu)) hHb_vars]
-      refine Finset.sum_congr rfl fun w _ =>
-        satCountOnVars_eq_of_eval_eq hndJ hndJ hltJ hltJ rfl (hres (Fin.cons b w) hvars)
-          (hres w hHb_vars) fun x => (eval_nnfRestrict ..).trans <| (congrArg H.eval <|
-            funext fun j => by
-              by_cases hj : j = ⟨v, hvlt⟩
-              · subst hj
-                simp [PartialAssignment.fill, partialOfFixList]
-              · have hjv : j.val ≠ v := fun h => hj (Fin.ext h)
-                simp only [PartialAssignment.fill, partialOfFixList, Function.update, hj,
-                  ↓reduceDIte, List.mem_cons, hjv, false_or]
-                split_ifs <;> simp [List.idxOf_cons_ne _ hjv.symm, Fin.cons]).trans
-            ((hHb_ev _).symm.trans (eval_nnfRestrict ..).symm)
-    refine ((Fin.consEquiv fun _ : Fin (vs.length + 1) => Bool).sum_comp _).symm.trans ?_
-    rw [Fintype.sum_prod_type, Fintype.sum_bool, add_comm]
-    simpa only [Fin.consEquiv_apply, List.cons_append, satCountOnVars] using
-      congrArg₂ (· + ·) (hbr false) (hbr true)
-
-/-- Direct bit-string sum representation of `satCountOnVars`. -/
-theorem satCountOnVars_eq_sum_bitString {n : ℕ} (vars : List ℕ) (H : DMFormula n)
-    (hnd : vars.Nodup) (hlt : ∀ u ∈ vars, u < n)
-    (hvars : ∀ i : Fin n, H.occ i ≠ 0 → i.val ∈ vars) :
-    satCountOnVars vars (nnfToTokens H) =
-      ∑ z : BitString vars.length,
-        if H.eval ((partialOfFixList n vars z).fill fun _ => false) then 1 else 0 :=
-  ((List.append_nil vars ▸ satCountOnVars_append_eq_sum vars [] H
-    (by simpa using hnd) (by simpa using hlt) (by simpa using hvars)).symm).trans <|
-    Finset.sum_congr rfl fun z _ => by
-      simp only [satCountOnVars, evalNnfToks_eq _ (fun _ => false) [] (fun _ => rfl),
-        eval_nnfRestrict]
+  simp_rw [satCountOnVars_eq_sum_bitString, eval_nnfRestrict]
+  let e : BitString fv.length × BitString J.length ≃ BitString (fv ++ J).length :=
+    { toFun := fun p k =>
+        if h : k.val < fv.length then p.1 ⟨k.val, h⟩
+        else p.2 ⟨k.val - fv.length, by
+          have := k.isLt; have := List.length_append (as := fv) (bs := J); omega⟩
+      invFun := fun u =>
+        (fun i => u ⟨i.val, by rw [List.length_append]; omega⟩,
+         fun j => u ⟨fv.length + j.val, by rw [List.length_append]; omega⟩)
+      left_inv := fun ⟨z, w⟩ => Prod.ext
+        (funext fun i => by simp [i.isLt])
+        (funext fun j => by simp)
+      right_inv := fun u => funext fun k => by
+        dsimp only
+        split_ifs with h
+        · rfl
+        · exact congrArg u (Fin.ext (by dsimp only; omega)) }
+  rw [← Fintype.sum_prod_type']
+  refine Fintype.sum_equiv e _ _ fun ⟨z, w⟩ => congrArg (fun c => if c = true then 1 else 0) <|
+    congrArg H.eval <| funext fun i => by
+      by_cases hfv : i.val ∈ fv
+      · have hidx := List.idxOf_lt_length_of_mem hfv
+        simp [PartialAssignment.fill, partialOfFixList, hfv, List.mem_append_left J hfv,
+          List.idxOf_append_of_mem hfv, e, hidx]
+      · by_cases hJ : i.val ∈ J
+        · simp [PartialAssignment.fill, partialOfFixList, hfv, hJ, List.mem_append_right fv hJ,
+            List.idxOf_append_of_notMem hfv, e]
+        · simp [PartialAssignment.fill, partialOfFixList, hfv, hJ]
 
 /-- Initial `satCountOnVars` of a compiled De Morgan formula equals its exact `#SAT` count. -/
 theorem satCountOnVars_init_eq (x : Σ n, Formula signature n) :
