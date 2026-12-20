@@ -19,10 +19,10 @@ import tomllib
 
 try:
     from check_progress import run_logged
-    from ci.select_checks import is_subtree_agents_md, prose_path
+    from ci.select_checks import is_bib_path, is_subtree_agents_md, prose_path
 except ModuleNotFoundError:
     from scripts.check_progress import run_logged
-    from scripts.ci.select_checks import is_subtree_agents_md, prose_path
+    from scripts.ci.select_checks import is_bib_path, is_subtree_agents_md, prose_path
 
 
 class FullCheck(Exception):
@@ -64,6 +64,9 @@ RATCHET_ROOT = "CslibFrontier/"
 
 # `lake lint` runs this driver; quick mode passes it flags that only Batteries' runLinter accepts.
 LINT_DRIVER = "batteries/runLinter"
+# Non-default modules that define declarations and stay covered by `batteries/runLinter`
+# alongside `defaultTargets` (`lake lint -- CslibFrontierResults.Registry` in CI/full checks).
+EXTRA_LINT_MODULES = ("CslibFrontierResults.Registry",)
 
 # Non-Lean paths under `scripts/` or `.github/` that `batteries/runLinter` reads directly;
 # changes to them must still fall back to whole-library `lake lint`.
@@ -389,7 +392,8 @@ def lint_scope(root: Path, aggregates: set[str], affected: set[str],
     if not isinstance(defaults, list) or any(not isinstance(name, str) for name in defaults):
         raise FullCheck("invalid default targets")
     listed = {module for module in affected - aggregates
-              if any(module.startswith(name + ".") for name in defaults)}
+              if any(module.startswith(name + ".") for name in defaults)
+              or module in EXTRA_LINT_MODULES}
     package = lambda module: module.split(".")[0]
     above = {module: {consumer for consumer in reverse[module]
                       if consumer in listed and package(consumer) == package(module)}
@@ -409,7 +413,7 @@ def lint_scope(root: Path, aggregates: set[str], affected: set[str],
 def mixed_prose(path: str) -> bool:
     # The shell preflight checks manual pages. The assumptions inventory also has a whole-library
     # compiled checker, so leave changes to it on the full route.
-    return (prose_path(path) or path == "references.bib"
+    return (prose_path(path) or is_bib_path(path)
             or (re.fullmatch(r"manual/(?:[a-z][a-z0-9-]*/)?[A-Za-z0-9_-]+\.md", path) is not None
                 and path != "manual/programs-crypto-and-probability/assumptions.md"))
 
@@ -771,7 +775,8 @@ def _git_changed_entries(root: Path, base: str) -> tuple[list[tuple[str, str]], 
 
 def _is_metadata_prose(path: str) -> bool:
     return (
-        path in {"references.bib", "ROADMAP.md", "AGENTS.md"}
+        is_bib_path(path)
+        or path in {"ROADMAP.md", "AGENTS.md"}
         or path.startswith("roadmap/")
         or is_subtree_agents_md(path)
     )
@@ -854,12 +859,19 @@ def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
         (label, [base if part == "{base}" else part for part in command])
         for path, (label, command) in POST_BUILD_DATA_CHECKS.items() if path in changed_paths
     ]
-    if "references.bib" in prose and not lint_only:
+    status_by_path = {path: status for status, path in changes}
+    bib_prose = sorted(p for p in prose if is_bib_path(p))
+    if bib_prose and not lint_only:
         # Removed or edited entries can break existing compiled inventories. Limit the local
-        # route to inserting lines, the common case when a paper is cited for the first time.
-        new_lines = iter((root / "references.bib").read_text().splitlines())
-        if not all(line in new_lines for line in git(root, "show", f"{base}:references.bib").splitlines()):
-            raise FullCheck("existing bibliography entries changed")
+        # route to inserting lines (or adding a new `bib/*.bib` shard), the common case when a
+        # paper is cited for the first time.
+        for bib_path in bib_prose:
+            if status_by_path.get(bib_path) == "A":
+                continue
+            new_lines = iter((root / bib_path).read_text().splitlines())
+            if not all(line in new_lines
+                       for line in git(root, "show", f"{base}:{bib_path}").splitlines()):
+                raise FullCheck("existing bibliography entries changed")
         checks.append(("documentation configuration and bibliography",
                        [sys.executable, "-B", "scripts/check_docs.py", "--config-only"]))
     changed_inputs = {path for _, path in changes if path in needed_inputs}
@@ -1061,6 +1073,19 @@ def run_check(root: Path, command: list[str], label: str, *, progress: bool = Fa
     return result.returncode
 
 
+def _run_full_lake_lint(root: Path) -> int:
+    """Run whole-library `lake lint` plus any non-default `EXTRA_LINT_MODULES` present in `root`."""
+    status = subprocess.run(["lake", "lint"], cwd=root).returncode
+    if status:
+        return status
+    for module in EXTRA_LINT_MODULES:
+        if (root / Path(*module.split(".")).with_suffix(".lean")).is_file():
+            status = subprocess.run(["lake", "lint", "--", module], cwd=root).returncode
+            if status:
+                return status
+    return 0
+
+
 def run_lint_only(root: Path, base_ref: str, *,
                   max_targets: int | None = DEFAULT_LINT_MAX_TARGETS,
                   max_modules: int | None = DEFAULT_LINT_MAX_MODULES,
@@ -1074,7 +1099,7 @@ def run_lint_only(root: Path, base_ref: str, *,
             print(f"Scoped lint cannot plan this change: {error}.", flush=True)
             return NO_FALLBACK_STATUS
         print(f"Scoped lint falls back to whole-library `lake lint`: {error}", flush=True)
-        return subprocess.run(["lake", "lint"], cwd=root).returncode
+        return _run_full_lake_lint(root)
     if not plan.lint:
         print(f"Scoped lint against merge base {plan.base}: no affected library modules to lint.",
               flush=True)
@@ -1091,7 +1116,7 @@ def run_lint_only(root: Path, base_ref: str, *,
             print(f"Scoped lint exceeds threshold: {reason}.", flush=True)
             return NO_FALLBACK_STATUS
         print(f"Scoped lint falls back to whole-library `lake lint`: {reason}", flush=True)
-        return subprocess.run(["lake", "lint"], cwd=root).returncode
+        return _run_full_lake_lint(root)
     print(f"Scoped lint against merge base {plan.base}: {module_count} affected library module(s) "
           f"across {target_count} target(s).", flush=True)
     return run_lint(root, plan)

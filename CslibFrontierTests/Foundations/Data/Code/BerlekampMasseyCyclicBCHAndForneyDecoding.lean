@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding
+import CslibFrontier.Foundations.FieldTheory.Finite.ConjugateRoots
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -22,6 +23,7 @@ Strict `module` client tests verifying:
   `ZMod 7`, and `ℚ`, plus symbolic witnesses over `ZMod 2` and `ℚ` (Fibonacci) exercising
   `massey_length_lower_bound`, `bmStep_len_eq`, `berlekampMasseyLFSR_generates_and_minimal`, both
   directions of `berlekampMasseyLFSR_unique_iff`, and `seqHankelMatrix_rank_eq_bmLen`;
+* the coefficient order and zero padding of the length-three generator matrix over ℕ;
 * public `polyToWordF_wordToPolyF` / `wordToPolyF_polyToWordF` round-trip identities, Prange's
   cyclic `[7, 4, 3]_2` Hamming code, reciprocal `[7, 3, 4]_2` simplex dual, separable generating
   idempotent existence at `n = 7` over `ZMod 2`, and failure at `n = 2` over `ZMod 2`;
@@ -33,7 +35,10 @@ Strict `module` client tests verifying:
 * direct `decide +kernel` computable `bmForneyDecode` evaluations on `ZMod 7` (`2`-error, `e = 0`,
   and `t = 0`), `ZMod 2` (`CharP 2`), and `ℚ`, plus concrete `2`-error decoding witnesses for
   `bch_key_equation_unique_up_to_unit`, `sugiyamaKeySolve_eq_locator_evaluator`, and
-  `bmForneyDecode_eq_of_weight_le` over 𝔽₈ (`CharP E 2` / `2 = 0`), `ZMod 7`, and `ℚ`.
+  `bmForneyDecode_eq_of_weight_le` over 𝔽₈ (`CharP E 2` / `2 = 0`), `ZMod 7`, and `ℚ`;
+* a `2`-error instance of `bmForneyDecode_eq_of_mem_cyclicCodeOfGen` for the length-`6` code of
+  multiples of the polynomial of `cwF7` over `ZMod 7`;
+* recovery of `cwF7` after shortening and puncturing, with an error and an erasure.
 -/
 
 assert_not_exists Real
@@ -221,7 +226,20 @@ theorem bm_uniqueness_dichotomy_witness :
   rw [berlekampMasseyLFSR_unique_iff seqBin7 5]
   omega
 
-/-! ### 2. Binary `[7, 4, 3]_2` cyclic Hamming code, simplex dual, and idempotents -/
+/-! ### 2. Generator rows, `[7, 4, 3]_2` Hamming code, simplex dual and idempotents -/
+
+-- Unequal coefficients check the order. The second row needs a leading zero
+-- even though truncated subtraction gives 0 at its first column.
+open Polynomial in
+private example :
+    let g : ℕ[X] := 1 + C 2 * X
+    ∃ i j : Fin (3 - g.natDegree), i.val = 0 ∧ j.val = 1 ∧
+      cyclicGeneratorMatrix 3 g i = ![1, 2, 0] ∧ cyclicGeneratorMatrix 3 g j = ![0, 1, 2] := by
+  intro g
+  have hd : g.natDegree = 1 := by simp [g]
+  refine ⟨⟨0, by omega⟩, ⟨1, by omega⟩, rfl, rfl, ?_⟩
+  constructor <;> funext k <;> fin_cases k <;>
+    simp [cyclicGeneratorMatrix, g, coeff_X, coeff_one]
 
 noncomputable def ham7GenPoly : Polynomial (ZMod 2) :=
   Polynomial.X ^ 3 + Polynomial.X + 1
@@ -269,63 +287,14 @@ theorem ham7_cyclic_dual_and_idempotents :
             dsimp only [ham7GenPoly, X]; ring
       _ = 0 := by rw [h2, zero_mul]
   have hfin : Module.finrank (ZMod 2) (cyclicCodeOfGen 7 ham7GenPoly) = 4 := by
-    rw [finrank_cyclicCodeOfGen (by decide) ham7GenPoly hmon hdvd, hdeg]
+    rw [finrank_cyclicCodeOfGen 7 ham7GenPoly hmon.ne_zero, hdeg]
   have hcyc : IsCyclicSubmodule (cyclicCodeOfGen 7 ham7GenPoly) :=
-    (isCyclicSubmodule_iff_existsUnique_monic_gen (by decide) _).mpr
-      ⟨ham7GenPoly, ⟨hmon, hdvd, rfl⟩, fun g' ⟨hg'm, hg'd, heq⟩ => by
-        have hfin' : Module.finrank (ZMod 2) (cyclicCodeOfGen 7 g') = 7 - g'.natDegree :=
-          finrank_cyclicCodeOfGen (by decide) g' hg'm hg'd
-        have hdeg_le : g'.natDegree ≤ 7 := by
-          have h1 := Polynomial.natDegree_le_of_dvd hg'd
-            (Polynomial.monic_X_pow_sub_C (1 : ZMod 2) (by decide)).ne_zero
-          have h2' : ((Polynomial.X : Polynomial (ZMod 2)) ^ 7 - 1).natDegree = 7 := by
-            simpa using Polynomial.natDegree_X_pow_sub_C (n := 7) (1 : ZMod 2)
-          rwa [h2'] at h1
-        have hdeg' : g'.natDegree = 3 := by
-          rw [← heq, hfin] at hfin'
-          omega
-        let c : Fin 7 → ZMod 2 := fun i => ham7GenPoly.coeff i.val
-        have hword : wordToPolyF c = ham7GenPoly := by
-          ext k
-          unfold wordToPolyF
-          rw [Polynomial.finsetSum_coeff]
-          by_cases hk : k < 7
-          · rw [Finset.sum_eq_single ⟨k, hk⟩]
-            · rw [Polynomial.coeff_monomial, Finsupp.single_eq_same]
-            · intro i _ hne
-              have hval : i.val ≠ k := fun h => hne (Fin.ext h)
-              rw [Polynomial.coeff_monomial, Finsupp.single_eq_of_ne hval.symm]
-            · intro hnot; exact absurd (Finset.mem_univ _) hnot
-          · rw [Polynomial.coeff_eq_zero_of_natDegree_lt (by omega : ham7GenPoly.natDegree < k)]
-            refine Finset.sum_eq_zero fun i _ => ?_
-            have hval : i.val ≠ k := fun h => hk (h ▸ i.isLt)
-            rw [Polynomial.coeff_monomial, Finsupp.single_eq_of_ne hval.symm]
-        have hc_mem : c ∈ cyclicCodeOfGen 7 g' := by
-          rw [← heq, mem_cyclicCodeOfGen_iff, hword]
-        rw [mem_cyclicCodeOfGen_iff, hword] at hc_mem
-        rcases hc_mem with ⟨q, hq⟩
-        have hq_ne : q ≠ 0 := fun h0 => by
-          rw [h0, mul_zero] at hq
-          exact hmon.ne_zero hq
-        have hq_deg : q.natDegree = 0 := by
-          have hm := Polynomial.natDegree_mul hg'm.ne_zero hq_ne
-          rw [← hq, hdeg, hdeg'] at hm
-          omega
-        have hq_lc : q.leadingCoeff = 1 := by
-          have hlc := Polynomial.leadingCoeff_mul g' q
-          rw [← hq, hmon.leadingCoeff, hg'm.leadingCoeff, one_mul] at hlc
-          exact hlc.symm
-        have hq1 : q = 1 := by
-          rw [Polynomial.eq_C_of_natDegree_eq_zero hq_deg]
-          have : q.coeff 0 = 1 := by
-            rw [← hq_deg]; exact hq_lc
-          rw [this, map_one]
-        rw [hq, hq1, mul_one]⟩
+    isCyclicSubmodule_cyclicCodeOfGen hdvd
   have hdual :
       Module.finrank (ZMod 2) (cyclicDualSubmodule (cyclicCodeOfGen 7 ham7GenPoly)) = 3 := by
-    obtain ⟨hrm, hrd, hrdeg, hreq⟩ :=
+    obtain ⟨hrm, _, hrdeg, hreq⟩ :=
       cyclicDualSubmodule_eq_reciprocal (by decide) ham7GenPoly hmon hdvd
-    rw [hreq, finrank_cyclicCodeOfGen (by decide) _ hrm hrd, hrdeg, hdeg]
+    rw [hreq, finrank_cyclicCodeOfGen 7 _ hrm.ne_zero, hrdeg, hdeg]
   have hidem7 : ∃! e : Polynomial (ZMod 2), IsCyclicGenIdempotent 7 ham7GenPoly e :=
     existsUnique_cyclicGenIdempotent_of_ne_zero (by decide) (by decide) ham7GenPoly hmon hdvd
   have hfail2 : ¬ (∀ g : Polynomial (ZMod 2), g.Monic → g ∣ (Polynomial.X ^ 2 - 1) →
@@ -348,27 +317,10 @@ private theorem isPrimitiveRootOfOrder_of_pow_ne_one_dvd {E : Type*} [Monoid E] 
       (orderOf_dvd_iff_pow_eq_one.mp
         (Nat.dvd_gcd (orderOf_dvd_of_pow_eq_one hk) (orderOf_dvd_of_pow_eq_one hn)))⟩
 
-private theorem zmod2_eval₂_sq_test {E : Type} [CommRing E] (ι : ZMod 2 →+* E)
-    (x : E) (p : Polynomial (ZMod 2)) :
-    Polynomial.eval₂ ι (x ^ 2) p = (Polynomial.eval₂ ι x p) ^ 2 := by
-  induction p using Polynomial.induction_on' with
-  | add p₁ p₂ ih₁ ih₂ =>
-      rw [Polynomial.eval₂_add, Polynomial.eval₂_add, ih₁, ih₂]
-      calc (Polynomial.eval₂ ι x p₁) ^ 2 + (Polynomial.eval₂ ι x p₂) ^ 2
-          = (Polynomial.eval₂ ι x p₁ + Polynomial.eval₂ ι x p₂) ^ 2 -
-              (2 : E) * (Polynomial.eval₂ ι x p₁ * Polynomial.eval₂ ι x p₂) := by ring
-        _ = (Polynomial.eval₂ ι x p₁ + Polynomial.eval₂ ι x p₂) ^ 2 := by
-              rw [two_eq_zero_of_zmod2_hom_test ι, zero_mul, sub_zero]
-  | monomial k c =>
-      rw [Polynomial.eval₂_monomial, Polynomial.eval₂_monomial, mul_pow, ← pow_mul, mul_comm 2 k,
-        pow_mul]
-      have hc : ∀ u : ZMod 2, u ^ 2 = u := by decide
-      rw [← map_pow, hc c]
-
 private theorem zmod2_eval₂_sq_eq_zero {E : Type} [CommRing E] (ι : ZMod 2 →+* E)
     {x : E} {p : Polynomial (ZMod 2)} (hx : Polynomial.eval₂ ι x p = 0) :
     Polynomial.eval₂ ι (x ^ 2) p = 0 := by
-  rw [zmod2_eval₂_sq_test ι, hx, zero_pow (by decide)]
+  simpa using Cslib.eval₂_pow_card_pow_eq_zero ι hx 1
 
 private theorem exists_bin_quot_root {p : Polynomial (ZMod 2)} {n : ℕ}
     (hcoeff : ∃ d : ℕ, 1 ≤ d ∧ p.coeff d ≠ 0) (hdvd : p ∣ Polynomial.X ^ n - 1) :
@@ -728,5 +680,53 @@ theorem rat_two_error_decode_witness :
   have hcw : IsAlternantBCHWord locQ6 0 2 (0 : Fin 6 → ℚ) := fun j => by simp
   have hwt : cyclicWordWeight errQ6 ≤ 2 := by decide
   exact bmForneyDecode_eq_of_weight_le locQ6 hloc_ne hloc_inj 0 2 hcw hwt
+
+/-- `bmForneyDecode_eq_of_mem_cyclicCodeOfGen` on the length-`6` code of multiples of the
+polynomial of `cwF7` over `ZMod 7`, which vanishes at `3 ^ 1, …, 3 ^ 4`: two errors are
+corrected. This is the non-vacuity instance and `module` client of that theorem, which has no
+library client yet. -/
+theorem zmod7_cyclic_two_error_decode_witness :
+    bmForneyDecode locF7 1 2 (cwF7 + errF7) = cwF7 := by
+  have hord : 6 ≤ orderOf (3 : ZMod 7) :=
+    ((orderOf_eq_iff (by decide)).mpr ⟨by decide, by decide⟩).ge
+  have hroots : ∀ j < 2 * 2, Polynomial.eval₂ (RingHom.id (ZMod 7)) ((3 : ZMod 7) ^ (1 + j))
+      (wordToPolyF cwF7) = 0 := by
+    intro j hj
+    simp only [wordToPolyF, Polynomial.eval₂_finsetSum, Polynomial.eval₂_monomial,
+      RingHom.id_apply]
+    rw [← zmod7_two_error_decode_witness.1 ⟨j, hj⟩]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    change _ = _ * ((3 : ZMod 7) ^ i.val) ^ (1 + j)
+    rw [← pow_mul, ← pow_mul, Nat.mul_comm]
+  exact bmForneyDecode_eq_of_mem_cyclicCodeOfGen (RingHom.id _) (Equiv.refl _) hord hroots
+    ((mem_cyclicCodeOfGen_iff _ _).mpr dvd_rfl) (by decide : cyclicWordWeight errF7 ≤ 2)
+
+/-- The hypotheses of `erasureBMDecode_eq` are satisfiable with a clean erasure and an
+unknown error at once: positions `0` and `1` are erased (`0` is wrong, `1` is not), position `4`
+is an unknown error, and four checks are available. -/
+theorem zmod7_erasure_decode_witness :
+    erasureBMDecode locF7 1 4 {0, 1} (cwF7 + errF7) = cwF7 :=
+  erasureBMDecode_eq (by decide) (by decide)
+    (fun j hj => zmod7_two_error_decode_witness.1 ⟨j, hj⟩) (by decide)
+
+open Cslib.Code Finset in
+/-- Puncture index 5 and shorten at the zero at index 3. The transmitted word is
+`[2, 4, 3, 5]`. Erase the second symbol and corrupt the third, using all four checks. -/
+example :
+    let kept := Fin.castLEEmb (by decide : 5 ≤ 6)
+    let sent := Fin.succAboveEmb (3 : Fin 5)
+    let rx : Fin 4 → ZMod 7 := ![2, 0, 5, 5]
+    erasureBMDecode locF7 1 4 ((univ.map kept)ᶜ ∪ ({1} : Finset (Fin 4)).map (sent.trans kept))
+      (extend kept (extend sent rx)) = cwF7 := by
+  intro kept sent rx
+  let x := cwF7 ∘ kept ∘ sent
+  have hr : extend sent x = cwF7 ∘ kept := by
+    funext i
+    refine Fin.succAboveCases (3 : Fin 5) ?_ (fun j => ?_) i
+    · rw [extend_of_notMem sent x (by decide +kernel)]
+      decide +kernel
+    · exact extend_emb sent x j
+  exact erasureBMDecode_eq_of_shorten (by decide +kernel) (by decide +kernel) kept sent
+    (fun j hj => zmod7_two_error_decode_witness.1 ⟨j, hj⟩) hr (by decide +kernel)
 
 end CslibFrontierTests.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding

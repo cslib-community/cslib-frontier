@@ -23,15 +23,18 @@ class SelectionTests(unittest.TestCase):
         for path in ("CslibFrontier/Algorithms/Example.lean", "CslibFrontierTests/A.lean",
                      "CslibFrontierTests/KiCad/NetlistSubckt.lean",
                      "CslibFrontierResults/Entries/FGLSS.lean", "CslibFrontierResults.lean",
-                     "CslibFrontier.lean", "references.bib"):
+                     "CslibFrontier.lean", "references.bib",
+                     "manual/programs-crypto-and-probability/assumptions.md",
+                     "manual/workflows/contributing.md", "manual/AGENT_OPERATORS.md"):
             self.assertEqual(classify("pull_request", ["README.md", path]), (True, False, False))
             self.assertEqual(classify("merge_group", ["README.md", path]), (True, False, False))
-        for path in ("manual/programs-crypto-and-probability/assumptions.md",
-                     "manual/workflows/contributing.md", "manual/AGENT_OPERATORS.md"):
-            self.assertEqual(classify("pull_request", ["README.md", path]), (True, True, False))
-            self.assertEqual(classify("merge_group", ["README.md", path]), (True, True, False))
+        self.assertEqual(classify("pull_request", ["manual/README.md", "tools/cache-origin/main.go"]),
+                         (True, True, True))
         self.assertEqual(classify("pull_request", ["CslibFrontierResults/Registry.lean"]),
                          (True, False, True))
+        for tool in ("Cdcl", "LratCheck", "SqlEval", "PBGraph", "VeriPBElab"):
+            for event in ("pull_request", "merge_group"):
+                self.assertEqual(classify(event, [f"scripts/{tool}.lean"]), (True, True, True))
         for path in ("lakefile.toml", "lake-manifest.json", "lean-toolchain",
                      "tools/cache-origin/main.go", "scripts/test_cache_dashboard_frontend.cjs",
                      "scripts/check_hygiene.py", "scripts/check_timem.py",
@@ -69,7 +72,10 @@ class SelectionTests(unittest.TestCase):
             "tools/viz/build.py",
             "tools/viz/site/atlas.js",
             "docbuild/404.html",
+            "scripts/site_pages.py",
+            "scripts/site_search.py",
             "scripts/site_shell.py",
+            "scripts/site_workflows.py",
             "scripts/test_site_shell.py",
             "scripts/check_site_browser.py",
             "scripts/test_check_site_browser.py",
@@ -220,3 +226,13 @@ class SelectionTests(unittest.TestCase):
                 group["merge_group"]["head_sha"] = head
                 with self.assertRaises(ValueError):
                     select_checks.event_paths("merge_group", group, merge)
+
+    def test_sharded_bib_paths(self):
+        self.assertTrue(select_checks.is_bib_path("references.bib"))
+        self.assertTrue(select_checks.is_bib_path("bib/crypto.bib"))
+        for bad in ("bib/sub/crypto.bib", "bib/.hidden.bib", "bib/.bib", "bib/readme.md", "other.bib"):
+            self.assertFalse(select_checks.is_bib_path(bad), bad)
+        self.assertEqual(
+            select_checks.classify("pull_request", ["bib/crypto.bib"]),
+            (True, False, False),
+        )
