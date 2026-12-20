@@ -23,8 +23,10 @@ This file proves the exact criterion for `K` to be a solid code, for arbitrary d
 
   `K` is a solid code iff `r₂' < g(r)` for all `r, r' ∈ 𝕄` with `f(r') ≤ r₁`.
 
-That is, `g(r) > max {r₂' | r' ∈ 𝕄, f(r') ≤ r₁}`. The criterion is original to this file: the
-source states only a sufficient condition.
+The criterion is stated pairwise on purpose: in this generality the set
+`{r₂' | r' ∈ 𝕄, f(r') ≤ r₁}` may be empty (for the linear `f` of Example 12.1 and `r₁ = 2`) or
+unbounded (for `f ≡ 1`), so it need not have a maximum. The criterion is original to this file:
+the source states only a sufficient condition.
 
 ## Deviation from the printed condition
 
@@ -34,13 +36,15 @@ for `x, y ∈ ℕ \ {1}`, `x ≠ y`. With the indices as printed the theorem is 
 (`not_isSolid_fourBlockCode_of_printedCondition`), and Example 12.1 (`f = 2 r₁ + 3 r₂`,
 `g = ⌊r₁ / 2⌋ + 1`) does not satisfy that hypothesis (for `r = (2, 100)`, `max G_f(100) = 47`).
 The roles of `r₁` and `r₂` are swapped in the printed condition: the hypothesis that makes the
-theorem true, and that Example 12.1 satisfies, is `g(r) > max {r₂' | f(r') ≤ r₁}`. This file
+theorem true, and that Example 12.1 satisfies, is `r₂' < g(r)` for all `r, r' ∈ 𝕄` with
+`f(r') ≤ r₁`. This file
 proves the theorem with that hypothesis (`isSolid_fourBlockCode`), and shows that it is also
 necessary. The linear shape of `f` and the restrictions `x ≠ y`, `x, y ≥ 2`, `g ≥ 2` are not
 needed for solidity; the proof uses only `f, g > 0` on `𝕄`.
 
 The second half of Theorem 12.1 (finite subsets are right `δ(1, l)`-decodable) needs the
-SID-channel model of §4 and is not formalized.
+SID-channel model of §4 and is not formalized, and neither is the redundancy estimate after
+Example 12.1.
 
 ## Main definitions
 
@@ -51,7 +55,7 @@ SID-channel model of §4 and is not formalized.
 
 * `isSolid_fourBlockCode_iff`: the exact criterion above.
 * `isSolid_fourBlockCode`: Theorem 12.1 (solid-code part), with the corrected hypothesis.
-* `isSolid_fourBlockCode_example`: Example 12.1.
+* `isSolid_fourBlockCode_example`: the solidity claim of Example 12.1.
 * `not_isSolid_fourBlockCode_of_printedCondition`: the printed hypothesis does not suffice.
 
 ## References
@@ -236,7 +240,7 @@ private theorem fourBlockWord_overlap (hab : a ≠ b) {r₁ r₂ r₁' r₂' : �
 /-- **[JurgensenKonstantinidis1997, Theorem 12.1, p. 598], solid-code part, with corrected
 hypothesis.** For distinct letters `a`, `b` and `f, g` positive on `𝕄`, the language
 `K = {a^{f(r)} b^{r₂} a^{r₁} b^{g(r)} | r ∈ 𝕄}` is a solid code if `r₂' < g(r)` whenever
-`r, r' ∈ 𝕄` and `f(r') ≤ r₁`, i.e. `g(r) > max {r₂' | r' ∈ 𝕄, f(r') ≤ r₁}`.
+`r, r' ∈ 𝕄` and `f(r') ≤ r₁`.
 
 The source prints the hypothesis as `g(r) > max G_f(r₂)` with `G_f(n) = {r₁ | f(r) ≤ n}`, which
 swaps the roles of `r₁` and `r₂` and does not suffice
@@ -296,7 +300,7 @@ theorem isSolid_fourBlockCode_iff (hab : a ≠ b)
   ⟨fun hK _ _ _ _ h₁ h₂ h₁' h₂' hle => hK.lt_of_fourBlockCode h₁ h₂ h₁' h₂' (hf _ _ h₁' h₂') hle,
     isSolid_fourBlockCode hab hf hg⟩
 
-/-- **[JurgensenKonstantinidis1997, Example 12.1, p. 598]** The language
+/-- **[JurgensenKonstantinidis1997, Example 12.1, p. 598]**, the solidity claim. The language
 `{0^{2r₁ + 3r₂} 1^{r₂} 0^{r₁} 1^{⌊r₁/2⌋ + 1} | r₁, r₂ ≥ 2}` is a solid code. -/
 theorem isSolid_fourBlockCode_example :
     IsSolid (fourBlockCode false true (fun r₁ r₂ => 2 * r₁ + 3 * r₂) fun r₁ _ => r₁ / 2 + 1) :=

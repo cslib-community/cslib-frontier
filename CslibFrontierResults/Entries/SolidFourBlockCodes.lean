@@ -40,8 +40,9 @@ register_result "solid-codes-of-four-block-words" where
     agent review, not human review."
   scope := "For distinct letters `a`, `b` (the source's `0`, `1`) and `f, g` positive on \
     `𝕄 = {(r₁, r₂) | r₁, r₂ ≥ 2}`, proves that `K = {a^f(r) b^r₂ a^r₁ b^g(r) | r ∈ 𝕄}` is a \
-    solid code when `r₂' < g(r)` for all `r, r' ∈ 𝕄` with `f(r') ≤ r₁`, i.e. \
-    `g(r) > max {r₂' | f(r') ≤ r₁}`, and Example 12.1 (`f = 2r₁ + 3r₂`, `g = ⌊r₁/2⌋ + 1`). \
+    solid code when `r₂' < g(r)` for all `r, r' ∈ 𝕄` with `f(r') ≤ r₁` (stated pairwise: the \
+    set of such `r₂'` may be empty or unbounded, so it need not have a maximum), and the \
+    solidity claim of Example 12.1 (`f = 2r₁ + 3r₂`, `g = ⌊r₁/2⌋ + 1`). \
     Deviation: the source prints the hypothesis as `g(r) > max G_f(r₂)` with \
     `G_f(n) = {r₁ | f(r) ≤ n}` (p. 597), which swaps `r₁` and `r₂`; as printed, the theorem is \
     false (`not_isSolid_fourBlockCode_of_printedCondition`), and Example 12.1 does not satisfy \
