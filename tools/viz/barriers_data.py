@@ -360,17 +360,20 @@ def classify_barrier_pillar(entry: dict) -> str | None:
     if (
         "naturalproof" in mod
         or "razborov.natural" in mod
+        or "williamsnaturalproofs" in reg_file
         or "natural-proof" in rid
         or "natural-ac0" in rid
         or "natural-property" in rid
         or "natural proof" in title
         or "natural propert" in title
+        or "constructive useful property" in title
         or ("natural" in title and "useful" in title)
     ):
         return "natural_proofs"
 
     # 3. Circuit, Locality & Proof-Complexity Barriers (checked before broad oracle-file matches
-    #    so decision-tree shrinkage / locality barriers land in circuit_proof rather than relativization).
+    #    so decision-tree shrinkage / locality barriers land in circuit_proof rather than relativization;
+    #    explicitly excludes descriptive-complexity FO locality such as Hanf/Gaifman bounded-degree).
     if (
         topic == "proof complexity"
         or "proofsystem." in mod
@@ -382,7 +385,11 @@ def classify_barrier_pillar(entry: dict) -> str | None:
         or "shrinkage-of-compositions" in rid
         or "linear-barrier" in rid
         or "barrier" in mod
-        or ("locality" in rid and any(k in reg_file for k in ("locality", "magnification", "mktp")))
+        or (
+            topic != "descriptive complexity"
+            and "locality" in rid
+            and any(k in reg_file for k in ("magnification", "mktp", "vertexcoverlocality", "localityupperbounds", "localitybarriermajority"))
+        )
         or any(
             k in reg_file
             for k in (
@@ -474,7 +481,7 @@ def infer_separations(pillar: str, text_blob: str) -> list[str]:
     ):
         _add("Proof Complexity (Res / CP / PC / Frege / SoS)")
     if re.search(
-        r"\b(?:p/poly|circuit|formula|natural\s*proof|ac0|ac⁰|monotone|pit|arithmetic|submodular|local\s+prg)\b",
+        r"\b(?:p/poly|circuit|formula|natural\s*proof|ac0|ac⁰|monotone|pit|arithmetic|submodular|local\s+prgs?)\b",
         low_clean,
     ):
         _add("P vs P/poly & Circuit LBs")
@@ -533,9 +540,10 @@ def build_barriers_data(
         from_site_data = True
         reg_src: dict[str, dict] = (ctx or {}).get("reg_src") or {}
     else:
+        use_cached_lc = lc.registry_available() and repo.resolve() == HERE.parents[1].resolve()
         raw_results = (
             lc.registered_results(repo)
-            if lc.registry_available()
+            if use_cached_lc
             else registry.collect_from_source(repo)
         )
         from_site_data = False

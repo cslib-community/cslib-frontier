@@ -165,7 +165,41 @@ class BarriersDataUnitTests(unittest.TestCase):
                 f"{non_id} should not be classified as a barrier",
             )
 
+        # Descriptive-complexity FO locality must not be swept into circuit_proof.
+        self.assertIsNone(
+            bd.classify_barrier_pillar(
+                {
+                    "id": "locality-bounded-degree-bndp",
+                    "title": "Hanf-to-Gaifman locality for bounded-degree FO",
+                    "topic": "descriptive complexity",
+                    "module": "Logics.FirstOrder.Locality.BoundedDegree",
+                    "registry_file": "CslibFrontierResults/Entries/LocalityBoundedDegree.lean",
+                }
+            )
+        )
+        # Williams unavoidable constructivity entries belong in natural_proofs.
+        self.assertEqual(
+            bd.classify_barrier_pillar(
+                {
+                    "id": "williams-unavoidable-constructivity",
+                    "title": "Unavoidable constructive useful property from NEXP ⊄ P/poly",
+                    "topic": "circuit complexity",
+                    "module": "",
+                    "registry_file": "CslibFrontierResults/Entries/WilliamsNaturalProofs.lean",
+                }
+            ),
+            "natural_proofs",
+        )
+
     def test_infer_separations_precision(self) -> None:
+        self.assertIn(
+            "P vs P/poly & Circuit LBs",
+            bd.infer_separations("circuit_proof", "mossel-shpilka-trevisan-local-prg-linear-barrier t-local PRGs"),
+        )
+        self.assertNotIn(
+            "Proof Complexity (Res / CP / PC / Frege / SoS)",
+            bd.infer_separations("circuit_proof", "mossel-shpilka-trevisan-local-prg-linear-barrier t-local PRGs"),
+        )
         self.assertIn(
             "P vs NP",
             bd.infer_separations("algebrization", "aaronson-wigderson-algebrization-p-eq-np"),
@@ -252,6 +286,15 @@ class BarriersRealRepoSmokeTests(unittest.TestCase):
             self.assertGreater(len(p["escapes"]), 0, f"pillar {p['key']} has 0 escapes")
         p_vs_np = next(row for row in data["matrix"] if row["separation"] == "P vs NP")
         self.assertGreater(p_vs_np["counts"]["algebrization"], 0)
+        by_id = {b["result_id"]: b for b in data["barriers"] if b["result_id"]}
+        self.assertIn("williams-unavoidable-constructivity", by_id)
+        self.assertEqual(by_id["williams-unavoidable-constructivity"]["pillar"], "natural_proofs")
+        self.assertNotIn("locality-bounded-degree-bndp", by_id)
+        if "mossel-shpilka-trevisan-local-prg-linear-barrier" in by_id:
+            self.assertIn(
+                "P vs P/poly & Circuit LBs",
+                by_id["mossel-shpilka-trevisan-local-prg-linear-barrier"]["separations"],
+            )
         self.assertTrue(all(b["review"] != "original" for b in data["barriers"] if not b["result_id"]))
 
 
