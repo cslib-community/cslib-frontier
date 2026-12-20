@@ -185,11 +185,9 @@ theorem isBigO_of_regular {f : ℕ → ℕ} (h : DivideConquerBound T a b n₀ T
     (hreg : ∀ᶠ n in atTop, (a : ℝ) * (f (n / b) : ℝ) ≤ c * (f n : ℝ)) :
     (fun n => (T n : ℝ)) =O[atTop] fun n => (f n : ℝ) := by
   rcases Nat.eq_zero_or_pos a with rfl | ha
-  · exact isBigO_of_eventually_mul_le 1 1 one_pos (Eventually.of_forall fun _ => Nat.cast_nonneg _)
-      (Eventually.of_forall fun _ => Nat.cast_nonneg _)
-      ((eventually_gt_atTop n₀).mono fun n hn => by
-        simpa only [one_mul, Nat.cast_mul, Nat.cast_pow] using
-          (Nat.cast_le (α := ℝ)).mpr (h.le_of_zero hn))
+  · exact Filter.Eventually.isBigO <| (eventually_gt_atTop n₀).mono fun n hn => by
+      rw [Real.norm_natCast]
+      exact_mod_cast h.le_of_zero hn
   · obtain ⟨N, hN⟩ := hpos
     obtain ⟨N₁, hN₁⟩ := eventually_atTop.mp hreg
     set M := max (max n₀ 1) (max N N₁)

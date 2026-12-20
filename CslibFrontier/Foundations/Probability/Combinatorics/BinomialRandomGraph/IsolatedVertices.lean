@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Probability.Combinatorics.BinomialRandomGraph.Connectivity
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Probability.SecondMoment
+import CslibFrontier.Foundations.Probability.UnionBound
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
 
@@ -30,7 +31,8 @@ its `n - 1` possible edges are absent, and two distinct vertices are both isolat
 `2 n - 3` possible edges at either are absent (both through
 `SimpleGraph.binomialRandom_real_disjoint_edgeSet`). Hence `E[X] = μ` and
 `E[X ^ 2] = μ + n (n - 1) (1 - p) ^ (2 n - 3)`. The union bound gives `P(X > 0) ≤ μ`. Chebyshev's
-inequality (Mathlib's `ProbabilityTheory.meas_ge_le_variance_div_sq`) gives
+inequality (`ProbabilityTheory.measureReal_nonpos_le_variance_div_sq`, from
+`Foundations.Probability.SecondMoment`) gives
 `P(X = 0) ≤ Var[X] / μ ^ 2 ≤ 1 / μ + p / (1 - p)` for `n ≥ 1` and `p < 1`. Below the threshold,
 `p ≤ log n / n` eventually, so `p / (1 - p) → 0`, and `log (1 - p) ≥ -p / (1 - p)` gives
 `1 / μ ≤ exp (n p - log n + 2 (log n) ^ 2 / n) → 0`.
@@ -69,8 +71,6 @@ open MeasureTheory ProbabilityTheory unitInterval Finset Filter
 open scoped Finset Topology
 
 namespace SimpleGraph
-
-open Cslib.ForMathlib.SimpleGraph
 
 variable {V : Type*}
 
@@ -277,7 +277,9 @@ has an isolated vertex with probability tending to `0`. -/
 theorem tendsto_binomialRandom_real_exists_isIsolated_atTop {p : ℕ → I}
     (hp : Tendsto (fun n : ℕ => n * (p n : ℝ) - Real.log n) atTop atTop) :
     Tendsto (fun n : ℕ => G(Fin n, p n).real {G | ∃ v, G.IsIsolated v}) atTop (𝓝 0) := by
-  have hy := tendsto_mul_exp_neg_mul_of_exp (Real.tendsto_exp_neg_atTop_nhds_zero.comp hp)
+  have hy :=
+    Cslib.ForMathlib.Real.tendsto_mul_exp_neg_mul_of_exp
+      (Real.tendsto_exp_neg_atTop_nhds_zero.comp hp)
   refine squeeze_zero (fun _ => measureReal_nonneg) (fun n => ?_)
     (by simpa only [mul_zero] using hy.const_mul (Real.exp 1))
   refine (binomialRandom_real_exists_isIsolated_le (p n)).trans ?_
@@ -299,7 +301,7 @@ theorem tendsto_binomialRandom_real_forall_not_isIsolated {p : ℕ → I}
     (hp.eventually (eventually_le_atBot 0)).mono fun _ hn => by linarith
   have hp0 : Tendsto (fun n => (p n : ℝ)) atTop (𝓝 0) := by
     refine squeeze_zero' (Eventually.of_forall fun n => unitInterval.nonneg (p n)) ?_
-      (by simpa only [pow_one] using tendsto_log_pow_div_natCast 1)
+      (by simpa only [pow_one] using Cslib.ForMathlib.Real.tendsto_log_pow_div_natCast 1)
     filter_upwards [hle, eventually_gt_atTop 0] with n hn hn0
     exact (le_div_iff₀ (by positivity)).2 (by linarith)
   have hhalf : ∀ᶠ n in atTop, (p n : ℝ) ≤ 1 / 2 :=
@@ -315,7 +317,9 @@ theorem tendsto_binomialRandom_real_forall_not_isIsolated {p : ℕ → I}
       (by filter_upwards [hle, hhalf, eventually_gt_atTop 0] with n hn hn' hn0
           exact one_div_mul_one_sub_pow_le hn0 (unitInterval.nonneg (p n)) hn' hn)
       (Real.tendsto_exp_atBot.comp
-        (by simpa only [mul_zero] using hp.atBot_add ((tendsto_log_pow_div_natCast 2).const_mul 2)))
+        (by
+          simpa only [mul_zero] using
+            hp.atBot_add ((Cslib.ForMathlib.Real.tendsto_log_pow_div_natCast 2).const_mul 2)))
   refine squeeze_zero' (Eventually.of_forall fun _ => measureReal_nonneg) ?_
     (by simpa only [add_zero] using hinv.add hratio)
   filter_upwards [hhalf, eventually_gt_atTop 0] with n hn hn0
@@ -329,7 +333,8 @@ theorem tendsto_binomialRandom_real_forall_not_isIsolated {p : ℕ → I}
 theorem tendsto_binomialRandom_real_exists_isIsolated_atBot {p : ℕ → I}
     (hp : Tendsto (fun n : ℕ => n * (p n : ℝ) - Real.log n) atTop atBot) :
     Tendsto (fun n : ℕ => G(Fin n, p n).real {G | ∃ v, G.IsIsolated v}) atTop (𝓝 1) :=
-  tendsto_probReal_one_of_compl_zero (fun _ _ => by simp) (fun _ => .of_discrete)
+  Cslib.ForMathlib.ProbabilityTheory.tendsto_probReal_one_of_compl_zero
+    (fun _ _ => by simp) (fun _ => .of_discrete)
     (tendsto_binomialRandom_real_forall_not_isIsolated hp)
 
 /-- **Disconnection below the threshold**, the `G(n, p)` form of the case `c_n → -∞` of

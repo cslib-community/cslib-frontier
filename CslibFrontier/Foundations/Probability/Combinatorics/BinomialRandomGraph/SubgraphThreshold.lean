@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Foundations.Probability.Combinatorics.BinomialRandomGraph.Basic
 import CslibFrontier.Foundations.Data.Nat.DescFactorial
-import CslibFrontier.Foundations.Probability.Combinatorics.BinomialRandomGraph.Connectivity
 import CslibFrontier.Foundations.Probability.SecondMoment
+import CslibFrontier.Foundations.Probability.UnionBound
 import Mathlib.Data.Fintype.CardEmbedding
 
 /-!
@@ -374,7 +374,8 @@ theorem tendsto_binomialRandom_real_isContained_one {W : Type*} [Finite W] (H : 
           exact (hp J ⟨e, he⟩).const_div_atTop _
         · exact tendsto_const_nhds
       simpa only [Finset.sum_const_zero] using tendsto_finsetSum Finset.univ fun J _ => hterm J
-    refine tendsto_probReal_one_of_compl_zero (Q := fun _ G => H.Free G)
+    refine Cslib.ForMathlib.ProbabilityTheory.tendsto_probReal_one_of_compl_zero
+      (Q := fun _ G => H.Free G)
       (fun _ _ => not_not.symm) (fun _ => (measurableSet_isContained H).compl)
       (squeeze_zero' (Eventually.of_forall fun _ => measureReal_nonneg) ?_ hbound)
     filter_upwards [eventually_ge_atTop (2 * Fintype.card W ^ 2),

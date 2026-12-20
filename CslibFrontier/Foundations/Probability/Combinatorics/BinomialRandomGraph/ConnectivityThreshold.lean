@@ -149,7 +149,9 @@ private theorem tendsto_mul_pow_div_self_of_tendsto_mul_sub_log {p : ℕ → I} 
   refine squeeze_zero'
     (Eventually.of_forall fun n => div_nonneg (pow_nonneg
       (mul_nonneg (Nat.cast_nonneg n) (unitInterval.nonneg _)) _) (Nat.cast_nonneg n))
-    ?_ (by simpa only [mul_zero] using (tendsto_log_pow_div_natCast m).const_mul ((2 : ℝ) ^ m))
+    ?_ (by
+      simpa only [mul_zero] using
+        (Cslib.ForMathlib.Real.tendsto_log_pow_div_natCast m).const_mul ((2 : ℝ) ^ m))
   filter_upwards [hp.eventually (Metric.ball_mem_nhds c zero_lt_one),
     (Real.tendsto_log_atTop.comp tendsto_natCast_atTop_atTop).eventually_ge_atTop (|c| + 1),
     eventually_ge_atTop 1] with n hbn hln _
@@ -176,7 +178,8 @@ private theorem tendsto_mul_exp_neg_mul {p : ℕ → I} {c : ℝ}
     (hp : Tendsto (fun n : ℕ => (n : ℝ) * (p n : ℝ) - Real.log n) atTop (𝓝 c)) :
     Tendsto (fun n : ℕ => (n : ℝ) * Real.exp (-((n : ℝ) * (p n : ℝ))))
       atTop (𝓝 (Real.exp (-c))) :=
-  tendsto_mul_exp_neg_mul_of_exp (((Real.continuous_exp.comp continuous_neg).tendsto c).comp hp)
+  Cslib.ForMathlib.Real.tendsto_mul_exp_neg_mul_of_exp
+    (((Real.continuous_exp.comp continuous_neg).tendsto c).comp hp)
 
 /-- When `n p(n) - log n → c`, the expected number of isolated vertices satisfies
 `n (1 - p(n)) ^ (n - 1) → exp (-c)`. -/

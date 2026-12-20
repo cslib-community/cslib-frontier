@@ -13,7 +13,6 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Data.Set.Card
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
-import CslibFrontier.Foundations.Probability.Combinatorics.BinomialRandomGraph.Connectivity
 import CslibFrontier.Foundations.Probability.Combinatorics.BinomialRandomGraph.EdgePattern
 import CslibFrontier.Foundations.Probability.UnionBound
 import CslibFrontier.Probability.Chernoff
@@ -634,7 +633,7 @@ theorem tendsto_binomialRandom_real_forall_nonNeighborhood_le {p : ℕ → I} {�
         (({x : Fin n | x ∉ U ∧
           Disjoint (G.neighborSet x) (U : Set (Fin n))} : Set (Fin n)).ncard : ℝ) ≤
           δ n * n}) atTop (𝓝 1) := by
-  refine tendsto_probReal_one_of_compl_zero
+  refine Cslib.ForMathlib.ProbabilityTheory.tendsto_probReal_one_of_compl_zero
     (Q := fun n G => ∃ U : Finset (Fin n), #U = ⌈C n / (p n : ℝ)⌉₊ ∧
       δ n * n < (({x : Fin n | x ∉ U ∧
         Disjoint (G.neighborSet x) (U : Set (Fin n))} : Set (Fin n)).ncard : ℝ))

@@ -14,13 +14,10 @@ public import Mathlib.Probability.Combinatorics.BinomialRandomGraph.Defs
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.Connected
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
-import CslibFrontier.Foundations.Probability.Combinatorics.BinomialRandomGraph.EdgePattern
 import CslibFrontier.Foundations.Probability.UnionBound
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.Order.Field.GeomSum
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
-import Mathlib.Data.Sym.Card
 
 /-!
 # Connectivity of binomial random graphs above the threshold
@@ -80,110 +77,6 @@ public section
 
 open MeasureTheory ProbabilityTheory unitInterval Finset Filter
 open scoped Finset Topology
-
-namespace Cslib.ForMathlib.SimpleGraph
-
-variable {V : Type*}
-
-/-- The unordered pairs with one endpoint in `A` and the other in `B`. -/
-def bipartitePairs [DecidableEq V] (A B : Finset V) : Finset (Sym2 V) :=
-  (A ×ˢ B).image Sym2.mk.uncurry
-
-/-- Unfolding equation for `bipartitePairs`. -/
-theorem bipartitePairs_eq [DecidableEq V] (A B : Finset V) :
-    bipartitePairs A B = (A ×ˢ B).image Sym2.mk.uncurry := by rfl
-
-/-- Every pair in `bipartitePairs A B` is non-diagonal when `A` and `B` are disjoint. -/
-theorem not_isDiag_of_mem_bipartitePairs [DecidableEq V] {A B : Finset V} (hAB : Disjoint A B)
-    {e : Sym2 V} (he : e ∈ bipartitePairs A B) : ¬e.IsDiag := by
-  simp only [bipartitePairs, Finset.mem_image, Finset.mem_product] at he
-  rcases he with ⟨⟨u, v⟩, ⟨hu, hv⟩, rfl⟩
-  exact fun h => Finset.disjoint_left.1 hAB hu (Sym2.mk_isDiag_iff.1 h ▸ hv)
-
-/-- `Sym2.mk.uncurry` is injective on `A ×ˢ B` when `A` and `B` are disjoint. -/
-theorem injOn_bipartitePairs {A B : Finset V} (hAB : Disjoint A B) :
-    Set.InjOn Sym2.mk.uncurry (↑(A ×ˢ B) : Set (V × V)) := by
-  rintro ⟨u, v⟩ huv ⟨u', v'⟩ huv' h
-  simp only [Finset.mem_coe, Finset.mem_product] at huv huv'
-  rcases Sym2.eq_iff.1 (show s(u, v) = s(u', v') from h) with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-  · rfl
-  · exact absurd huv'.2 (Finset.disjoint_left.1 hAB huv.1)
-
-/-- For disjoint `A` and `B`, `bipartitePairs A B` has cardinality `#A * #B`. -/
-theorem card_bipartitePairs [DecidableEq V] {A B : Finset V} (hAB : Disjoint A B) :
-    #(bipartitePairs A B) = #A * #B := by
-  rw [bipartitePairs, Finset.card_image_of_injOn (injOn_bipartitePairs hAB), Finset.card_product]
-
-/-- `G` has no edge between `A` and `B` iff `bipartitePairs A B` is disjoint from `G.edgeSet`. -/
-theorem disjoint_bipartitePairs_edgeSet_iff [DecidableEq V] {A B : Finset V} {G : SimpleGraph V} :
-    Disjoint (bipartitePairs A B : Set (Sym2 V)) G.edgeSet ↔ ∀ u ∈ A, ∀ v ∈ B, ¬G.Adj u v := by
-  simp only [Set.disjoint_left, Finset.mem_coe, bipartitePairs, Finset.mem_image,
-    Finset.mem_product]
-  exact ⟨fun h u hu v hv => h ⟨(u, v), ⟨hu, hv⟩, rfl⟩,
-    by rintro h _ ⟨⟨u, v⟩, ⟨hu, hv⟩, rfl⟩; exact h u hu v hv⟩
-
-/-- The non-diagonal unordered pairs with both endpoints in `S`. -/
-def offDiagPairs [DecidableEq V] (S : Finset V) : Finset (Sym2 V) :=
-  S.offDiag.image Sym2.mk.uncurry
-
-/-- Unfolding equation for `offDiagPairs`. -/
-theorem offDiagPairs_eq [DecidableEq V] (S : Finset V) :
-    offDiagPairs S = S.offDiag.image Sym2.mk.uncurry := by rfl
-
-/-- Membership characterization for `offDiagPairs S`. -/
-theorem mk_mem_offDiagPairs [DecidableEq V] {S : Finset V} {a b : V} :
-    s(a, b) ∈ offDiagPairs S ↔ a ∈ S ∧ b ∈ S ∧ a ≠ b := by
-  simp only [offDiagPairs, Finset.mem_image, Finset.mem_offDiag, Prod.exists,
-    Function.uncurry_apply_pair, Sym2.eq_iff]
-  exact ⟨fun ⟨_, _, ⟨hx, hy, hxy⟩, h⟩ =>
-      h.elim (fun ⟨rfl, rfl⟩ => ⟨hx, hy, hxy⟩) (fun ⟨rfl, rfl⟩ => ⟨hy, hx, hxy.symm⟩),
-    fun ⟨ha, hb, hab⟩ => ⟨a, b, ⟨ha, hb, hab⟩, Or.inl ⟨rfl, rfl⟩⟩⟩
-
-/-- `offDiagPairs S` has cardinality `(#S).choose 2`. -/
-theorem card_offDiagPairs [DecidableEq V] (S : Finset V) : #(offDiagPairs S) = (#S).choose 2 :=
-  Sym2.card_image_offDiag S
-
-/-- Every pair in `offDiagPairs S` is non-diagonal. -/
-theorem not_isDiag_of_mem_offDiagPairs [DecidableEq V] {S : Finset V} {e : Sym2 V}
-    (he : e ∈ offDiagPairs S) : ¬e.IsDiag := by
-  induction e using Sym2.ind with
-  | _ a b => exact fun h => (mk_mem_offDiagPairs.1 he).2.2 (Sym2.mk_isDiag_iff.1 h)
-
-/-- When `A` and `B` are disjoint, `offDiagPairs A` and `bipartitePairs A B` are disjoint. -/
-theorem disjoint_offDiagPairs_bipartitePairs [DecidableEq V] {A B : Finset V}
-    (hAB : Disjoint A B) : Disjoint (offDiagPairs A) (bipartitePairs A B) := by
-  rw [Finset.disjoint_left]
-  intro e heA heB
-  obtain ⟨⟨u, v⟩, huv, rfl⟩ := Finset.mem_image.1 heB
-  exact Finset.disjoint_left.1 hAB (mk_mem_offDiagPairs.1 heA).2.1 (Finset.mem_product.1 huv).2
-
-/-- If the complement of an event has real probability tending to `0`, the event has real
-probability tending to `1`. -/
-theorem tendsto_probReal_one_of_compl_zero {Ω : ℕ → Type*}
-    [∀ n, MeasurableSpace (Ω n)] {μ : ∀ n, Measure (Ω n)} [∀ n, IsProbabilityMeasure (μ n)]
-    {P Q : ∀ n, Ω n → Prop} (hPQ : ∀ n x, P n x ↔ ¬Q n x)
-    (hQ : ∀ n, MeasurableSet {x | Q n x})
-    (h0 : Tendsto (fun n => (μ n).real {x | Q n x}) atTop (𝓝 0)) :
-    Tendsto (fun n => (μ n).real {x | P n x}) atTop (𝓝 1) := by
-  simpa only [sub_zero] using (h0.const_sub 1).congr fun n => by
-    rw [show {x | P n x} = {x | Q n x}ᶜ from Set.ext fun x => hPQ n x,
-      probReal_compl_eq_one_sub (hQ n)]
-
-/-- Rewriting `exp (-(n * f n - log n))` as `n * exp (-(n * f n))` transfers limits along any
-target filter `l`. -/
-theorem tendsto_mul_exp_neg_mul_of_exp {f : ℕ → ℝ} {l : Filter ℝ}
-    (h : Tendsto (fun n : ℕ => Real.exp (-((n : ℝ) * f n - Real.log n))) atTop l) :
-    Tendsto (fun n : ℕ => (n : ℝ) * Real.exp (-((n : ℝ) * f n))) atTop l := by
-  refine h.congr' ((eventually_gt_atTop 0).mono fun n hn => ?_)
-  rw [neg_sub, Real.exp_sub, Real.exp_log (by exact_mod_cast hn), div_eq_mul_inv, ← Real.exp_neg]
-
-/-- `(log n) ^ m / n → 0` as `n → ∞` for every `m : ℕ`. -/
-theorem tendsto_log_pow_div_natCast (m : ℕ) :
-    Tendsto (fun n : ℕ => Real.log n ^ m / (n : ℝ)) atTop (𝓝 0) := by
-  simpa only [Function.comp_def, one_mul, add_zero] using
-    (Real.tendsto_pow_log_div_mul_add_atTop 1 0 m one_ne_zero).comp tendsto_natCast_atTop_atTop
-
-end Cslib.ForMathlib.SimpleGraph
 
 namespace SimpleGraph
 
@@ -320,7 +213,9 @@ theorem binomialRandom_real_not_connected_le {n : ℕ} (hn : 0 < n) (p : I)
 theorem tendsto_binomialRandom_real_not_connected {p : ℕ → I}
     (hp : Tendsto (fun n : ℕ => n * (p n : ℝ) - Real.log n) atTop atTop) :
     Tendsto (fun n : ℕ => G(Fin n, p n).real {G | ¬G.Connected}) atTop (𝓝 0) := by
-  have hy := tendsto_mul_exp_neg_mul_of_exp (Real.tendsto_exp_neg_atTop_nhds_zero.comp hp)
+  have hy :=
+    Cslib.ForMathlib.Real.tendsto_mul_exp_neg_mul_of_exp
+      (Real.tendsto_exp_neg_atTop_nhds_zero.comp hp)
   refine squeeze_zero' (Eventually.of_forall fun _ => measureReal_nonneg) ?_
     (by simpa only [mul_zero] using hy.const_mul 35)
   filter_upwards [hy.eventually (eventually_le_nhds (by norm_num : (0 : ℝ) < 1 / 64)),
@@ -333,7 +228,8 @@ theorem tendsto_binomialRandom_real_not_connected {p : ℕ → I}
 theorem tendsto_binomialRandom_real_connected {p : ℕ → I}
     (hp : Tendsto (fun n : ℕ => n * (p n : ℝ) - Real.log n) atTop atTop) :
     Tendsto (fun n : ℕ => G(Fin n, p n).real {G | G.Connected}) atTop (𝓝 1) :=
-  tendsto_probReal_one_of_compl_zero (fun _ _ => not_not.symm) (fun _ => .of_discrete)
+  Cslib.ForMathlib.ProbabilityTheory.tendsto_probReal_one_of_compl_zero
+    (fun _ _ => not_not.symm) (fun _ => .of_discrete)
     (tendsto_binomialRandom_real_not_connected hp)
 
 end SimpleGraph

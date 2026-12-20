@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Foundations.Probability.Combinatorics.BinomialRandomGraph.Basic
 public import Mathlib.Combinatorics.SimpleGraph.Clique
-import CslibFrontier.Foundations.Probability.Combinatorics.BinomialRandomGraph.Connectivity
 import CslibFrontier.Foundations.Probability.SecondMoment
+import CslibFrontier.Foundations.Probability.UnionBound
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Nat.Choose.Bounds
 
@@ -88,13 +88,17 @@ private theorem offDiagPairs_inter (s t : Finset V) :
     offDiagPairs (s ∩ t) = offDiagPairs s ∩ offDiagPairs t := by
   ext e
   induction e using Sym2.ind with
-  | _ a b => simp only [mem_inter, mk_mem_offDiagPairs]; tauto
+  | _ a b =>
+    simp only [mem_inter, mk_mem_offDiagPairs]
+    tauto
 
 private theorem isClique_iff_offDiagPairs_subset {G : SimpleGraph V} {t : Finset V} :
     G.IsClique (t : Set V) ↔ (offDiagPairs t : Set (Sym2 V)) ⊆ G.edgeSet :=
   ⟨fun h e he => by
     induction e using Sym2.ind with
-    | _ a b => obtain ⟨ha, hb, hab⟩ := mk_mem_offDiagPairs.1 he; exact h ha hb hab,
+    | _ a b =>
+      obtain ⟨ha, hb, hab⟩ := mk_mem_offDiagPairs.1 he
+      exact h ha hb hab,
    fun h _ ha _ hb hab => h (mk_mem_offDiagPairs.2 ⟨ha, hb, hab⟩)⟩
 
 end EdgesOn
@@ -360,7 +364,8 @@ to `1`. -/
 theorem tendsto_binomialRandom_real_not_cliqueFree_three_nhds_one {p : ℕ → I}
     (hp : Tendsto (fun n : ℕ => (n : ℝ) * p n) atTop atTop) :
     Tendsto (fun n => G(Fin n, p n).real {G | ¬G.CliqueFree 3}) atTop (𝓝 1) :=
-  tendsto_probReal_one_of_compl_zero (fun _ _ => Iff.rfl) (fun _ => measurableSet_cliqueFree 3)
+  Cslib.ForMathlib.ProbabilityTheory.tendsto_probReal_one_of_compl_zero
+    (fun _ _ => Iff.rfl) (fun _ => measurableSet_cliqueFree 3)
     (tendsto_binomialRandom_real_cliqueFree_three hp)
 
 end SimpleGraph
