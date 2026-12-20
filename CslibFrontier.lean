@@ -17867,7 +17867,6 @@ public import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.LowerBound
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.RamanujanGammaProduct
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.OPRF
 public import CslibFrontier.Computability.Complexity.Problems.Permanent.SharpSAT
-public import CslibFrontier.Languages.Digital.LibertyFunction
 public import CslibFrontier.Computability.Complexity.Classes.FPAUS.ExactSampler
 public import CslibFrontier.Computability.Circuit.Boolean.PartialKarchmerWigderson
 public import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
