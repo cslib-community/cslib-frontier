@@ -795,15 +795,17 @@ jobs:
       # `queue_pr.py --wait`. Candidates also go to the job summary and appear as notices; the step
       # never fails the job. See scripts/parallel_defs.py.
       - name: "Parallel-definition and duplicate-statement notices (advisory)"
-        if: >-
-          github.event_name == 'pull_request' &&
-          steps.sig-fastlane-certify.outputs.certified != 'true'
+        if: github.event_name == 'pull_request'
         continue-on-error: true
         timeout-minutes: 10
         env:
           RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+          SIG_FASTLANE_CERTIFIED: ${{ steps.sig-fastlane-certify.outputs.certified }}
         run: |
           SUMMARY_COPY="$RUNNER_TEMP/lean-advisory-notices.md"
+          if [ "${SIG_FASTLANE_CERTIFIED:-}" = "true" ]; then
+            exit 0
+          fi
           : > "$SUMMARY_COPY"
           record_incomplete() {
             printf '%s\n' "$1" >> "$SUMMARY_COPY"
@@ -946,20 +948,25 @@ jobs:
       - name: "Post-build audits"
         if: >-
           ${{ !cancelled() &&
-              (steps.build.outcome == 'success' ||
-               steps.build-fail-fast.outcome == 'success' ||
-               steps.sig-fastlane-certify.outputs.certified == 'true') }}
+              (steps.build.outcome == 'success' || steps.build-fail-fast.outcome == 'success') }}
         env:
           RECORDED_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
-          SIG_FASTLANE_CERTIFIED: ${{ steps.sig-fastlane-certify.outputs.certified }}
         run: |
           set -e
           BASE=$(bash scripts/ci/comparison_base.sh)
-          extra=()
-          if [ "$SIG_FASTLANE_CERTIFIED" = "true" ]; then
-            extra+=(--no-build-check)
-          fi
-          python3 -B scripts/ci/run_post_build.py --base "$BASE" "${extra[@]}"
+          python3 -B scripts/ci/run_post_build.py --base "$BASE"
+      - name: "Post-build audits (SigSnapshot fast-lane)"
+        if: >-
+          ${{ !cancelled() &&
+              steps.mathlib-cache.outcome != 'failure' &&
+              steps.ancestor-handoff.outputs.exit-status != '125' &&
+              steps.sig-fastlane-certify.outputs.certified == 'true' }}
+        env:
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -e
+          BASE=$(bash scripts/ci/comparison_base.sh)
+          python3 -B scripts/ci/run_post_build.py --base "$BASE" --no-build-check
       - name: "lake exe mk_all --check"
         run: |
           set -e

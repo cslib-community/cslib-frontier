@@ -412,5 +412,43 @@ class RealLeanFastLaneTests(unittest.TestCase):
             self.assertIn("certified=false", cert_out2.read_text())
 
 
+class WorkflowWiringTests(unittest.TestCase):
+    def test_parallel_defs_step_preserves_attestation_when_fastlane_certified(self):
+        import test_full_check as tfc
+
+        steps = {
+            s.get("name"): s
+            for s in tfc.job_steps(tfc.WORKFLOW.read_text(encoding="utf-8"), "lean-checks")
+        }
+        pdef = steps["Parallel-definition and duplicate-statement notices (advisory)"]
+        with tempfile.TemporaryDirectory(prefix="sig-fastlane-wf-") as tmp:
+            runner_temp = Path(tmp)
+            notices = runner_temp / "lean-advisory-notices.md"
+            sentinel = "### SigSnapshot Refactor Fast-Lane — Signature-Lock Attestation\n"
+            notices.write_text(sentinel, encoding="utf-8")
+            res = subprocess.run(
+                ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", pdef["run"]],
+                cwd=ROOT,
+                env={
+                    **os.environ,
+                    "RUNNER_TEMP": str(runner_temp),
+                    "SIG_FASTLANE_CERTIFIED": "true",
+                },
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertEqual(notices.read_text(encoding="utf-8"), sentinel)
+
+        prep = steps["Prepare SigSnapshot refactor fast-lane"]
+        self.assertIn("github.event_name == 'pull_request'", prep["if"])
+        self.assertIn("github.base_ref == 'main'", prep["if"])
+        self.assertIn("steps.pr-handoff.outputs.restored == 'true'", prep["if"])
+        self.assertIn("vars.DISABLE_SIG_FASTLANE != 'true'", prep["if"])
+        fast_post = steps["Post-build audits (SigSnapshot fast-lane)"]
+        self.assertIn("steps.sig-fastlane-certify.outputs.certified == 'true'", fast_post["if"])
+        self.assertIn("--no-build-check", fast_post["run"])
+
+
 if __name__ == "__main__":
     unittest.main()
