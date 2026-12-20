@@ -126,14 +126,14 @@ def repository_link(resolved, parsed):
     return parsed._replace(scheme=repository.scheme, netloc=repository.netloc, path=path).geturl()
 
 
+_SHARD_NAME_RE = re.compile(r'[A-Za-z0-9_-]+\.md')
+
+
 def is_sources_rel(relative):
     """Whether manual-relative `relative` is `sources.md` or a flat `sources/<name>.md` shard."""
     if relative == 'sources.md':
         return True
-    if not (relative.startswith('sources/') and relative.endswith('.md')):
-        return False
-    name = relative[8:]
-    return '/' not in name and name not in {'.md', '..md'} and not name.startswith('.')
+    return relative.startswith('sources/') and _SHARD_NAME_RE.fullmatch(relative[8:]) is not None
 
 
 def transform(node, path, chapter_index=False, references=False):

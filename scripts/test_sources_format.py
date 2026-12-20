@@ -446,6 +446,15 @@ class CommandTest(unittest.TestCase):
             _, link_errs = sf.discover_sources_files(root=root)
             self.assertTrue(any("must not be a symlink" in e for e in link_errs), link_errs)
             self.assertNotIn("manual/sources/link.md", [rel for rel, _ in sf.iter_sources_files(root)])
+            (manual / "sources" / "link.md").unlink()
+            # Hidden dotfiles and extra-dot names are rejected consistently with manual_markdown_path.
+            for bad_name in (".hidden.md", "..md", "bad.name.md"):
+                bad_path = manual / "sources" / bad_name
+                bad_path.write_text('<a id="h"></a>\n## h\nHidden.\n', encoding="utf-8")
+                _, bad_errs = sf.discover_sources_files(root=root)
+                self.assertTrue(any("invalid sources shard filename" in e for e in bad_errs), bad_errs)
+                self.assertNotIn(f"manual/sources/{bad_name}", [rel for rel, _ in sf.iter_sources_files(root)])
+                bad_path.unlink()
 
 
 if __name__ == "__main__":

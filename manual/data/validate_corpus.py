@@ -24,6 +24,8 @@ def check_citations(root):
     anchor_files = {}
     for src in src_files:
         if not src.is_file():
+            if not errors:
+                errors.append(f'Missing bibliography file: {src.relative_to(root).as_posix()}')
             continue
         rel = src.relative_to(root).as_posix()
         for key in re.findall(r'<a id="([a-z0-9-]+)"></a>', src.read_text()):

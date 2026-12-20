@@ -85,7 +85,7 @@ def sources_files(root, *, allow_empty=False):
     if shard_dir.is_dir():
         for child in sorted(shard_dir.iterdir(), key=lambda p: p.name):
             if child.is_symlink():
-                if child.suffix == '.md' or child.is_dir():
+                if child.name.endswith('.md') or child.is_dir():
                     raise ValueError(f'Bibliography shard must not be a symlink: sources/{child.name}')
             elif child.is_dir():
                 nested = sorted(child.rglob('*.md'))
@@ -93,6 +93,8 @@ def sources_files(root, *, allow_empty=False):
                     raise ValueError(
                         f'Nested bibliography shards are not supported: {nested[0].relative_to(root).as_posix()}'
                     )
+            elif child.name.endswith('.md') and not base.is_sources_rel(f'sources/{child.name}'):
+                raise ValueError(f'Invalid bibliography shard filename: sources/{child.name}')
             elif child.suffix == '.md' and child.is_file():
                 files.append(child)
     if not files and not allow_empty:

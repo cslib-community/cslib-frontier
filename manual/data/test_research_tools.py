@@ -245,6 +245,12 @@ class CitationTests(unittest.TestCase):
                 '[example]: sources.md#example\n[sharded]: sources.md#sharded\n'
             )
             self.assertTrue(any('noncanonical citation' in error for error in citations.check_citations(root)['errors']))
+            # Missing sources files fail closed rather than silently succeeding.
+            with tempfile.TemporaryDirectory(prefix='cslib-frontier-empty-src-') as empty_tmp:
+                empty_root = Path(empty_tmp)
+                self.assertTrue(
+                    any('Missing bibliography file' in e for e in citations.check_citations(empty_root)['errors'])
+                )
 
 
 if __name__ == '__main__':

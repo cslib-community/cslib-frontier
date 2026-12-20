@@ -44,14 +44,14 @@ def _rel_path(path: Path, root: Path) -> str:
     return path.relative_to(root).as_posix() if path.is_relative_to(root) else str(path)
 
 
+_SHARD_NAME_RE = re.compile(r"[A-Za-z0-9_-]+\.md")
+
+
 def is_manual_sources_rel(rel: str) -> bool:
     """Whether manual-relative `rel` is `sources.md` or a flat `sources/<name>.md` shard."""
     if rel == "sources.md":
         return True
-    if not (rel.startswith("sources/") and rel.endswith(".md")):
-        return False
-    name = rel[8:]
-    return "/" not in name and name not in {".md", "..md"} and not name.startswith(".")
+    return rel.startswith("sources/") and _SHARD_NAME_RE.fullmatch(rel[8:]) is not None
 
 
 def is_sources_path(rel: str) -> bool:
@@ -98,7 +98,7 @@ def discover_sources_files(
         elif shard_dir.is_dir():
             for child in sorted(shard_dir.iterdir(), key=lambda p: p.name):
                 if child.is_symlink():
-                    if child.suffix == ".md" or child.is_dir():
+                    if child.name.endswith(".md") or child.is_dir():
                         errors.append(
                             f"{_rel_path(child, root)}: sources shard must not be a symlink"
                         )
@@ -109,6 +109,11 @@ def discover_sources_files(
                             f"{_rel_path(nested[0], root)}: nested sources shards are not "
                             "supported; place shards directly under `manual/sources/*.md`"
                         )
+                elif child.name.endswith(".md") and not _SHARD_NAME_RE.fullmatch(child.name):
+                    errors.append(
+                        f"{_rel_path(child, root)}: invalid sources shard filename; "
+                        "use `manual/sources/<name>.md` with ASCII `[A-Za-z0-9_-]` characters"
+                    )
                 elif child.suffix == ".md" and child.is_file():
                     resolved = child.resolve()
                     if resolved not in seen:
