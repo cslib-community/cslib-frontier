@@ -14,6 +14,7 @@ public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.Algebra.Polynomial.Roots
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
 public import Mathlib.Basic.Real.Basic
+import CslibFrontier.Foundations.Algebra.Polynomial.RealRootSign
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Tridiagonal
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Linarith
@@ -138,20 +139,6 @@ theorem christoffel_darboux {t : ℕ} (ht : t < N) (x a : ℝ) :
       ((F.poly (k + 1)).eval x * (F.poly k).eval a -
         (F.poly k).eval x * (F.poly (k + 1)).eval a) * F.dualWeight_mul_c k (by omega)
 
-private theorem exists_root_Ioo_of_mul_neg {P : Polynomial ℝ} {a b : ℝ}
-    (hneg : P.eval a * P.eval b < 0) :
-    ∃ c ∈ Set.Ioo (min a b) (max a b), P.eval c = 0 := by
-  have h0 : (0 : ℝ) ∈ Set.uIcc (P.eval a) (P.eval b) :=
-    Set.mem_uIcc.mpr ((mul_neg_iff.mp hneg).elim (fun h => Or.inr ⟨h.2.le, h.1.le⟩)
-      fun h => Or.inl ⟨h.1.le, h.2.le⟩)
-  obtain ⟨c, hcI, hc0⟩ := intermediate_value_uIcc (Polynomial.continuous P).continuousOn h0
-  have hca : c ≠ a := fun h => (mul_ne_zero_iff.mp hneg.ne).1 (h ▸ hc0)
-  have hcb : c ≠ b := fun h => (mul_ne_zero_iff.mp hneg.ne).2 (h ▸ hc0)
-  exact ⟨c, ⟨lt_of_le_of_ne hcI.1 fun h => (min_choice a b).elim
-      (fun hm => hca (h.symm.trans hm)) (fun hm => hcb (h.symm.trans hm)),
-    lt_of_le_of_ne hcI.2 fun h => (max_choice a b).elim
-      (fun hm => hca (h.trans hm)) (fun hm => hcb (h.trans hm))⟩, hc0⟩
-
 private theorem not_orth_mul_same_sign {k : ℕ} (hk : k ≤ N) {Q R : Polynomial ℝ}
     (hdeg : Q.natDegree < k) (hfac : F.poly k = Q * R)
     (hsign : ∀ i ≤ N, 0 ≤ R.eval 0 * R.eval (i : ℝ)) : False := by
@@ -189,8 +176,10 @@ theorem roots_card_and_Ioo {k : ℕ} (hk : k ≤ N) :
       rw [hQR, roots_mul (hQR ▸ hpk_ne), roots_multiset_prod_X_sub_C]
     refine F.not_orth_mul_same_sign hk ((natDegree_multiset_prod_X_sub_C_eq_card T).trans_lt hlt)
       hQR fun i hi => by_contra fun hneg => ?_
-    obtain ⟨c, hcI, hc0⟩ := exists_root_Ioo_of_mul_neg (lt_of_not_ge hneg)
-    rw [min_eq_left (Nat.cast_nonneg i), max_eq_right (Nat.cast_nonneg i)] at hcI
+    have hlt0 : R.eval 0 * R.eval (i : ℝ) < 0 := lt_of_not_ge hneg
+    have hi_pos : (0 : ℝ) < (i : ℝ) := lt_of_le_of_ne (Nat.cast_nonneg i) fun h0 => by
+      nlinarith [h0 ▸ hlt0]
+    obtain ⟨c, hcI, hc0⟩ := Cslib.ForMathlib.Polynomial.exists_root_Ioo_of_mul_neg hi_pos hlt0
     have hc := congrArg (Multiset.count c) hroots_eq
     rw [Multiset.count_add,
       Multiset.count_filter_of_pos ⟨hcI.1, hcI.2.trans_le (Nat.cast_le.mpr hi)⟩] at hc
@@ -260,10 +249,15 @@ theorem eval_pos_of_lt_smallestRoot {k : ℕ} (hk1 : 1 ≤ k) (hk : k ≤ N) {x 
   by_contra hle
   have hneg : (F.poly k).eval x < 0 := lt_of_le_of_ne (le_of_not_gt hle) fun h =>
     (F.smallestRoot_le_of_isRoot hk1 hk h).not_gt hx
-  obtain ⟨c, hcI, hc0⟩ :=
-    exists_root_Ioo_of_mul_neg (mul_neg_of_neg_of_pos hneg (F.eval_zero_pos k hk))
-  exact (F.smallestRoot_le_of_isRoot hk1 hk hc0).not_gt
-    (lt_trans hcI.2 (max_lt hx (F.smallestRoot_mem_Ioo hk1 hk).1))
+  rcases lt_trichotomy x 0 with hx0 | rfl | hx0
+  · obtain ⟨c, hcI, hc0⟩ := Cslib.ForMathlib.Polynomial.exists_root_Ioo_of_mul_neg hx0
+      (mul_neg_of_neg_of_pos hneg (F.eval_zero_pos k hk))
+    exact (F.smallestRoot_le_of_isRoot hk1 hk hc0).not_gt
+      (hcI.2.trans (F.smallestRoot_mem_Ioo hk1 hk).1)
+  · exact (F.eval_zero_pos k hk).not_gt hneg
+  · obtain ⟨c, hcI, hc0⟩ := Cslib.ForMathlib.Polynomial.exists_root_Ioo_of_mul_neg hx0
+      (mul_neg_of_pos_of_neg (F.eval_zero_pos k hk) hneg)
+    exact (F.smallestRoot_le_of_isRoot hk1 hk hc0).not_gt (hcI.2.trans hx)
 
 private theorem cd_sum_at_pos {k : ℕ} (hk : k ≤ N) (u : ℝ) :
     1 ≤ ∑ j ∈ range (k + 1), F.dualWeight j * ((F.poly j).eval u) ^ 2 := by
@@ -302,9 +296,9 @@ theorem succ_eval_smallestRoot_neg {k : ℕ} (hk1 : 1 ≤ k) (hk : k < N) :
 
 theorem smallestRoot_succ_lt {k : ℕ} (hk1 : 1 ≤ k) (hk : k < N) :
     smallestRoot F.poly (k + 1) < smallestRoot F.poly k := by
-  obtain ⟨c, hcI, hc0⟩ := exists_root_Ioo_of_mul_neg
+  obtain ⟨c, hcI, hc0⟩ := Cslib.ForMathlib.Polynomial.exists_root_Ioo_of_mul_neg
+    (F.smallestRoot_mem_Ioo hk1 hk.le).1
     (mul_neg_of_pos_of_neg (F.eval_zero_pos (k + 1) hk) (F.succ_eval_smallestRoot_neg hk1 hk))
-  rw [max_eq_right (F.smallestRoot_mem_Ioo hk1 hk.le).1.le] at hcI
   exact (F.smallestRoot_le_of_isRoot (Nat.succ_pos k) hk hc0).trans_lt hcI.2
 
 theorem smallestRoot_anti {j k : ℕ} (hj1 : 1 ≤ j) (hjk : j ≤ k) (hk : k ≤ N) :
@@ -358,17 +352,15 @@ theorem eval_neg_of_mem_Ioo_smallestRoot {k : ℕ} (hk1 : 1 ≤ k) (hk : k < N) 
       (min_le_right _ _).trans_lt ((min_le_left _ _).trans_lt (half_lt_self hδ1pos))
     have hε2 : ε < δ2 :=
       (min_le_right _ _).trans_lt ((min_le_right _ _).trans_lt (half_lt_self hδ2pos))
-    obtain ⟨c, hcI, hc0⟩ := exists_root_Ioo_of_mul_neg
+    have hab : r2 + ε < v - ε := by linarith [min_le_left ((v - r2) / 3) (min (δ1 / 2) (δ2 / 2))]
+    obtain ⟨c, hcI, hc0⟩ := Cslib.ForMathlib.Polynomial.exists_root_Ioo_of_mul_neg hab
       (mul_neg_of_neg_of_pos (hδ1 ε hεpos hε1).2 (hδ2 ε hεpos hε2).1)
-    have hab : r2 + ε ≤ v - ε := by linarith [min_le_left ((v - r2) / 3) (min (δ1 / 2) (δ2 / 2))]
-    rw [min_eq_left hab, max_eq_right hab] at hcI
     have := min'_le between c ((hmem c).mpr ⟨hc0, by linarith [hcI.1], by linarith [hcI.2]⟩)
     linarith [hcI.2]
   by_contra hle
   have hx_pos : 0 < (F.poly (k + 1)).eval x := lt_of_le_of_ne (le_of_not_gt hle) (hno x hx).symm
-  obtain ⟨c, hcI, hc0⟩ := exists_root_Ioo_of_mul_neg
+  obtain ⟨c, hcI, hc0⟩ := Cslib.ForMathlib.Polynomial.exists_root_Ioo_of_mul_neg hx.2
     (mul_neg_of_pos_of_neg hx_pos (F.succ_eval_smallestRoot_neg hk1 hk))
-  rw [min_eq_left hx.2.le, max_eq_right hx.2.le] at hcI
   exact hno c ⟨hx.1.trans hcI.1, hcI.2⟩ hc0
 
 /-- If `(F.poly j).eval 1 ≥ 0` for all `1 ≤ j ≤ k` (`1 ≤ k ≤ N`), then `1 ≤ r₁(k)`. -/
