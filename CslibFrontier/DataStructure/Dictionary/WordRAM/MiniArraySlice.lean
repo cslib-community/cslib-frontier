@@ -460,7 +460,9 @@ private theorem nibblePref_write_gt {G : ℕ} (A : MiniArray ℕ G) (i : Fin G) 
     ← Finset.add_sum_erase _ (fun j => nibbleSize (A.data j)) hi_mem, h_ai, h_rest]
   omega
 
-private theorem testBit_packData4_iff {G : ℕ} (B : MiniArray ℕ G) (x : ℕ) :
+/-- Bit `x` of `packData4 B` is `1` iff `x` falls inside some entry `j`'s 4-bit-aligned payload
+region and the corresponding bit of `B.data j` is `1`. -/
+theorem testBit_packData4_iff {G : ℕ} (B : MiniArray ℕ G) (x : ℕ) :
     (packData4 B).testBit x = true ↔
       ∃ j : Fin G, 4 * nibblePref B j.val ≤ x ∧
         x < 4 * (nibblePref B j.val + nibbleSize (B.data j)) ∧
