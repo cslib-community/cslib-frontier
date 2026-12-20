@@ -159,18 +159,26 @@ preferring a sharper existing rule or check over adding an exception
   `scripts/` or `tools/`).
 - **Maintainer sign-off scope (#13224, narrowed).** Recorded human maintainer authorization in the
   PR thread or its linked issue (a maintainer `APPROVED` review or explicit sign-off comment cited
-  in the PR) is required before queueing for any change that:
-  - weakens a CI gate or check,
-  - adds entries to a ratchet baseline or allowlist (`scripts/*_baseline.json`, `*_allowlist.txt`),
-  - modifies `.github/workflows/` or repository permissions, or
-  - relaxes a rule in `policy/` or `AGENTS.md` (or makes any other non-exempt net-positive change
-    across `{scripts/, tools/, policy/, AGENTS.md, .agents/}` measured against the PR's base).
-- **Exempt from prior maintainer sign-off** (unless a maintainer posts a `HOLD`):
-  - purely additive `tools/viz/` pages,
-  - `scripts/tests/` and `scripts/test_*.py` test additions,
-  - strictly stricter, non-weakening `scripts/` checks,
+  in the PR) is required before queueing for:
+  - **Always required (takes precedence over net-zero/net-negative exemptions and reverts):**
+    - weakening any CI gate or check;
+    - adding entries to a ratchet baseline or allowlist (e.g., `scripts/*_baseline.json`,
+      `*_allowlist.txt`, `scripts/nolints-style.txt`);
+    - modifying `.github/workflows/` or repository permissions (except strictly scoped repairs for
+      broken CI that do not weaken checks or alter permissions);
+    - relaxing a rule in `policy/` or `AGENTS.md`.
+  - **Non-exempt net-positive meta-directory changes:** Measure net diff (`insertions - deletions`)
+    across `{scripts/, tools/, policy/, AGENTS.md, .agents/}` against the PR's base (`main`, or the
+    lower head for a stacked layer), independent of edits elsewhere in the repository. When that
+    subtotal is positive, recorded human maintainer authorization is required unless the change is
+    confined to the exemptions below.
+- **Exempt from prior maintainer sign-off** (unless a maintainer posts a `HOLD`, and never
+  overriding the four always-required triggers above):
+  - purely additive `tools/viz/` pages;
+  - `scripts/test_*.py` (or `scripts/tests/`) test additions;
+  - strictly stricter, non-weakening `scripts/` checks;
   - strictly scoped repairs for broken CI or tool bugs that do not weaken checks or alter workflow
-    permissions, and
+    permissions;
   - net-zero and net-negative cleanups, simplifications, and reverts.
 - **Required author and review gates remain.** Exempt and maintainer-signed changes still require
   full CI, zero unbounded hardening loops, author self-check/validation, and independent non-author
