@@ -481,7 +481,7 @@ private def OrderedTwig.swap {t : NnfFormula n} {a b : Fin n} (T : OrderedTwig t
   restrict_a := T.restrict_b
   restrict_b := T.restrict_a
 
-private theorem twig_restrict_ordered (t : NnfFormula n) (a b : Fin n) (_hab : a ≠ b)
+private theorem twig_restrict_ordered (t : NnfFormula n) (a b : Fin n)
     (ht : t.leafCount = 2) (hocc : ∀ u, occurs u t = true ↔ u = a ∨ u = b) (hc : IsClean t) :
     Nonempty (OrderedTwig t a b) := by
   obtain ⟨opt, x, y, vx0, vy0, vx, vy, rfl, hsx, hsy, hvxy, hocc_xy, hrx, hry⟩ :=
@@ -722,8 +722,8 @@ private theorem twig_mul_twig_same2_omega (V : List (Fin n)) (hnd : V.Nodup) (op
   have hmuF : mu F = 32 := by
     rw [mu_mkGate_of_two_le opF (by omega) (by omega), mu_of_leafCount_two hl,
       mu_of_leafCount_two hr]
-  obtain ⟨tl⟩ := twig_restrict_ordered l a b hab hl hoccl hcl
-  obtain ⟨tr⟩ := twig_restrict_ordered r a b hab hr hoccr hcr
+  obtain ⟨tl⟩ := twig_restrict_ordered l a b hl hoccl hcl
+  obtain ⟨tr⟩ := twig_restrict_ordered r a b hr hoccr hcr
   have hAL := twig_same2_ab_sum_le_224 opF hab tl tr hnx
   have hother : ∀ i ∈ V, i ≠ a → i ≠ b →
       thetaVal i false (.core F) + thetaVal i true (.core F) = 512 := fun i _ hia hib => by

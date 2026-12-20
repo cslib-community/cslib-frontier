@@ -186,7 +186,7 @@ def ExtFormula.eval : ExtFormula n → BitString n → Bool
 @[scoped simp] theorem nnfDual_involutive (F : NnfFormula n) : nnfDual (nnfDual F) = F := by
   fun_induction nnfDual F <;> simp_all [nnfDual]
 
-@[scoped simp] theorem extDual_involutive (E : ExtFormula n) : extDual (extDual E) = E := by
+theorem extDual_involutive (E : ExtFormula n) : extDual (extDual E) = E := by
   cases E <;> simp [extDual]
 
 private theorem eval_nnfDual (F : NnfFormula n) (x : BitString n) :
@@ -653,7 +653,7 @@ theorem fixOr_eq_extDual_fixAnd (cl : NnfFormula n → ExtFormula n)
 private theorem dualCl_eq_of_comm {cl : NnfFormula n → ExtFormula n}
     (hcl : ∀ G, cl (nnfDual G) = extDual (cl G)) : dualCl cl = cl := by
   funext G
-  simp [dualCl, hcl]
+  rw [dualCl, hcl, extDual_involutive]
 
 private theorem fixOr_extDual {cl : NnfFormula n → ExtFormula n}
     (hcl : ∀ G, cl (nnfDual G) = extDual (cl G)) (el er : ExtFormula n) :
