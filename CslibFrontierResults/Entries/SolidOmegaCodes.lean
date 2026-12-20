@@ -30,7 +30,13 @@ register_result "solid-codes-omega-error-decompositions" where
     Cslib.Language.IsSolid.omegaErrorDecomposition_unique,
     Cslib.Language.IsSolid.isNegOmegaCode
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Independent agent primary-source check by codex-source-19658 at commit \
+    8824df298f against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, §11, \
+    printed pp. 585–588, with Proposition 3.1 on pp. 526–527, from the text of the \
+    author-uploaded chapter; the rendered pages were not available to the checker); \
+    https://github.com/cslib-community/cslib-frontier/pull/19658#pullrequestreview-6432188201; \
+    agent review, not human review."
   scope := "Over an arbitrary alphabet with an Inhabited instance (needed by ωSequence.flatten), \
     for a solid code K : Set (List α), every right-infinite word s : ωSequence α has exactly one \
     error decomposition s = u₀k₁u₁k₂⋯ over K: either infinitely many codewords kᵢ ∈ K with \
