@@ -11810,6 +11810,7 @@ public import CslibFrontier.DataStructure.KServer.DoubleCoverageTree
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.NativeReplay.Loop
 public import CslibFrontier.GameTheory.Mechanism.Approximation.RelatedSchedulingApprox.LowerBound
 public import CslibFrontier.Computability.LocallyDecodable.AdaptiveRelaxed.QueryTree
+public import CslibFrontier.Computability.Circuit.Boolean.SignedTranscript
 public import CslibFrontier.Foundations.Data.BitString.MajorityVote
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Certificate.State
 public import CslibFrontier.Computability.PCP.TernaryPredicateTable
