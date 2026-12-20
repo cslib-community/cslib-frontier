@@ -7,6 +7,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.AlphabetReduction.Defs
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Run.FirstStep
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -26,6 +27,14 @@ the corresponding work tape of `c`, with its head on the first cell of the block
   other.
 * `Turing.MultiTapeTM.AlphabetReduction.round`: from a represented running configuration, a round
   of `3 * w` steps reaches a configuration representing the next one, or halts with its output.
+* `Turing.MultiTapeTM.AlphabetReduction.sim_runFrom`: the same for `t` rounds, used for the time
+  bound and the output.
+* `Turing.MultiTapeTM.AlphabetReduction.round_workTapePos`: during a round each work head stays
+  within `w` cells of the start of the block of the head of `tm`.
+* `Turing.MultiTapeTM.AlphabetReduction.workTapePos_runFrom_mem`: the same for `t` rounds, used
+  for the space bound.
+
+The configurations inside a round, and the lemmas about them, are private.
 -/
 
 @[expose] public section
@@ -40,7 +49,7 @@ def BlockRel (b : BlockCode Γ w) (T : ℤ → Option Bool) (G : ℤ → Option 
 
 /-- The tape `T` with the cells from `m` on of the block starting at `base` rewritten by the write
 instruction `wr`. -/
-def blockTape (b : BlockCode Γ w) (T : ℤ → Option Bool) (base : ℤ) (wr : Option (Option Γ))
+private def blockTape (b : BlockCode Γ w) (T : ℤ → Option Bool) (base : ℤ) (wr : Option (Option Γ))
     (m : ℕ) : ℤ → Option Bool :=
   match wr with
   | none => T
@@ -48,7 +57,7 @@ def blockTape (b : BlockCode Γ w) (T : ℤ → Option Bool) (base : ℤ) (wr : 
     if h : base + m ≤ z ∧ (z - base).toNat < w then b.enc a ⟨(z - base).toNat, h.2⟩ else T z
 
 /-- How far a head of `tm` moving by `d` has moved after `c` steps of the move phase. -/
-def disp (w c : ℕ) : SignType → ℤ
+private def disp (w c : ℕ) : SignType → ℤ
   | .neg => -(min c (w - 1) : ℕ)
   | .zero => (min c 1 : ℕ)
   | .pos => c
@@ -79,7 +88,7 @@ lemma represents_init : Represents b ι (tm.initCfg (x.map ι)) ((tm.alphabetRed
 
 omit [NeZero w] in
 /-- The input symbols of configurations with the same input head position. -/
-lemma inputSymbol_eq_map {c : Cfg k Γ Q (x.map ι)} {c' : Cfg k Bool (State k w Γ Q) x}
+private lemma inputSymbol_eq_map {c : Cfg k Γ Q (x.map ι)} {c' : Cfg k Bool (State k w Γ Q) x}
     (h : (c'.inputPos : ℕ) = c.inputPos) : c.inputSymbol = c'.inputSymbol.map ι := by
   unfold Cfg.inputSymbol
   by_cases h₀ : (c'.inputPos : ℕ) = 0
@@ -89,7 +98,8 @@ lemma inputSymbol_eq_map {c : Cfg k Γ Q (x.map ι)} {c' : Cfg k Bool (State k w
   · simp [Fin.ext_iff, h₀, h₁, ← h]
 
 /-- A step of the simulator from a running configuration. -/
-lemma step_eq (c' : Cfg k Bool (State k w Γ Q) x) {s : State k w Γ Q} (hs : c'.state = some s) :
+private lemma step_eq (c' : Cfg k Bool (State k w Γ Q) x) {s : State k w Γ Q}
+    (hs : c'.state = some s) :
     (tm.alphabetReduce ι b).step c' =
       (transition tm ι b s c'.inputSymbol c'.workTapeSymbols).apply c' := by
   rw [step_of_state hs, alphabetReduce, tr_ofTr]
@@ -97,21 +107,21 @@ lemma step_eq (c' : Cfg k Bool (State k w Γ Q) x) {s : State k w Γ Q} (hs : c'
 /-! ### The read phase -/
 
 /-- The configuration about to read cell `j` of each block, from the start `c'` of the round. -/
-def readCfg (c' : Cfg k Bool (State k w Γ Q) x) (q : Q) (j : ℕ) (hj : j < w) :
+private def readCfg (c' : Cfg k Bool (State k w Γ Q) x) (q : Q) (j : ℕ) (hj : j < w) :
     Cfg k Bool (State k w Γ Q) x :=
   { c' with
     state := some (.read q ⟨j, hj⟩ fun i r =>
       if r.val < j then c'.workTapes i (c'.workTapePos i + r) else none)
     workTapePos := fun i => c'.workTapePos i + j }
 
-lemma readCfg_zero (c' : Cfg k Bool (State k w Γ Q) x) {q : Q}
+private lemma readCfg_zero (c' : Cfg k Bool (State k w Γ Q) x) {q : Q}
     (h : c'.state = some (.read q 0 emptyBuf)) :
     readCfg c' q 0 (NeZero.pos w) = c' := by
   refine Cfg.ext ?_ rfl rfl (funext fun i => by simp [readCfg]) rfl
   simp only [readCfg, h]
   rfl
 
-lemma step_readCfg (c' : Cfg k Bool (State k w Γ Q) x) (q : Q) (j : ℕ) (hj : j + 1 < w) :
+private lemma step_readCfg (c' : Cfg k Bool (State k w Γ Q) x) (q : Q) (j : ℕ) (hj : j + 1 < w) :
     (tm.alphabetReduce ι b).step (readCfg c' q j (by omega)) = readCfg c' q (j + 1) hj := by
   rw [step_eq _ rfl]
   simp only [transition, hj, ↓reduceDIte]
@@ -129,28 +139,18 @@ lemma step_readCfg (c' : Cfg k Bool (State k w Γ Q) x) (q : Q) (j : ℕ) (hj : 
   · simp [readCfg, SignType.cast]
     omega
 
-lemma runFrom_readCfg (c' : Cfg k Bool (State k w Γ Q) x) (q : Q) (j : ℕ) (hj : j < w) :
+private lemma runFrom_readCfg (c' : Cfg k Bool (State k w Γ Q) x) (q : Q) (j : ℕ) (hj : j < w) :
     (tm.alphabetReduce ι b).runFrom (readCfg c' q 0 (NeZero.pos w)) j = readCfg c' q j hj := by
   induction j with
   | zero => rfl
   | succ j ih => rw [runFrom_succ, ih (by omega), step_readCfg]
-
-/-- A run, its first step first. -/
-lemma runFrom_succ' {k : ℕ} {S St : Type*} {inp : List S} {M : MultiTapeTM k S St}
-    (cfg : Cfg k S St inp) (t : ℕ) : M.runFrom cfg (t + 1) = M.runFrom (M.step cfg) t :=
-  Function.iterate_succ_apply _ _ _
-
-/-- A run of no steps. -/
-lemma runFrom_zero' {k : ℕ} {S St : Type*} {inp : List S} {M : MultiTapeTM k S St}
-    (cfg : Cfg k S St inp) : M.runFrom cfg 0 = cfg :=
-  rfl
 
 /-! ### Writing the new blocks -/
 
 omit [NeZero w] in
 /-- The block of `T` from `base` with all its cells rewritten, read on the original tape: none
 of them is past the end of the block. -/
-lemma blockTape_width (T : ℤ → Option Bool) (base : ℤ) (wr : Option (Option Γ)) :
+private lemma blockTape_width (T : ℤ → Option Bool) (base : ℤ) (wr : Option (Option Γ)) :
     blockTape b T base wr w = T := by
   cases wr with
   | none => rfl
@@ -162,13 +162,13 @@ lemma blockTape_width (T : ℤ → Option Bool) (base : ℤ) (wr : Option (Optio
     · rfl
 
 /-- The work tape after a write instruction at a position. -/
-def applyWrite {S : Type*} (T : ℤ → Option S) (pos : ℤ) : Option (Option S) → ℤ → Option S
+private def applyWrite {S : Type*} (T : ℤ → Option S) (pos : ℤ) : Option (Option S) → ℤ → Option S
   | none => T
   | some s => Function.update T pos s
 
 omit [NeZero w] in
-lemma apply_workTapes {S St : Type*} {inp : List S} (a : Action k S St) (cfg : Cfg k S St inp)
-    (i : Fin k) :
+private lemma apply_workTapes {S St : Type*} {inp : List S} (a : Action k S St)
+    (cfg : Cfg k S St inp) (i : Fin k) :
     (a.apply cfg).workTapes i =
       applyWrite (cfg.workTapes i) (cfg.workTapePos i) (a.workTapes i).1 := by
   simp only [Action.apply_workTapes]
@@ -176,7 +176,7 @@ lemma apply_workTapes {S St : Type*} {inp : List S} (a : Action k S St) (cfg : C
 
 omit [NeZero w] in
 /-- Writing cell `m` of a block. -/
-lemma applyWrite_writeCell (T : ℤ → Option Bool) (base : ℤ) (wr : Option (Option Γ)) (m : ℕ)
+private lemma applyWrite_writeCell (T : ℤ → Option Bool) (base : ℤ) (wr : Option (Option Γ)) (m : ℕ)
     (hm : m < w) :
     applyWrite (blockTape b T base wr (m + 1)) (base + m) (writeCell b wr ⟨m, hm⟩) =
       blockTape b T base wr m := by
@@ -198,12 +198,12 @@ lemma applyWrite_writeCell (T : ℤ → Option Bool) (base : ℤ) (wr : Option (
 /-- A configuration after the decision step of a round that started at `c'`: in state `s`, with
 input head `ip`, output `out`, the cells from `m` on of each new block written, and heads at
 `pos`. -/
-def postCfg (b : BlockCode Γ w) (c' : Cfg k Bool (State k w Γ Q) x) (s : Option (State k w Γ Q))
-    (ip : Fin (x.length + 2)) (out : List Bool) (wr : Fin k → Option (Option Γ)) (m : ℕ)
-    (pos : Fin k → ℤ) : Cfg k Bool (State k w Γ Q) x :=
+private def postCfg (b : BlockCode Γ w) (c' : Cfg k Bool (State k w Γ Q) x)
+    (s : Option (State k w Γ Q)) (ip : Fin (x.length + 2)) (out : List Bool)
+    (wr : Fin k → Option (Option Γ)) (m : ℕ) (pos : Fin k → ℤ) : Cfg k Bool (State k w Γ Q) x :=
   ⟨s, ip, fun i => blockTape b (c'.workTapes i) (c'.workTapePos i) (wr i) m, pos, out⟩
 
-lemma step_write (c' : Cfg k Bool (State k w Γ Q) x) (q' : Q) (j : ℕ) (hj : j < w)
+private lemma step_write (c' : Cfg k Bool (State k w Γ Q) x) (q' : Q) (j : ℕ) (hj : j < w)
     (wr : Fin k → Option (Option Γ)) (d : Fin k → SignType) (ip : Fin (x.length + 2))
     (out : List Bool) :
     (tm.alphabetReduce ι b).step
@@ -218,42 +218,46 @@ lemma step_write (c' : Cfg k Bool (State k w Γ Q) x) (q' : Q) (j : ℕ) (hj : j
   rw [apply_workTapes]
   exact applyWrite_writeCell _ _ _ _ hj
 
-lemma runFrom_write (c' : Cfg k Bool (State k w Γ Q) x) (q' : Q) (wr : Fin k → Option (Option Γ))
-    (d : Fin k → SignType) (ip : Fin (x.length + 2)) (out : List Bool) (j : ℕ) (hj : j < w) :
+/-- The write phase: `l` steps after the cells from `m + l` on of each new block are written, the
+cells from `m` on are. -/
+private lemma runFrom_afterWrite (c' : Cfg k Bool (State k w Γ Q) x) (q' : Q)
+    (wr : Fin k → Option (Option Γ)) (d : Fin k → SignType) (ip : Fin (x.length + 2))
+    (out : List Bool) (l m n : ℕ) (h : m + l = n) (hn : n < w) :
     (tm.alphabetReduce ι b).runFrom
-        (postCfg b c' (some (.write q' ⟨j, hj⟩ wr d)) ip out wr (j + 1)
-          fun i => c'.workTapePos i + j) (j + 1) =
-      postCfg b c' (some (.move q' 0 d)) ip out wr 0 fun i => c'.workTapePos i - 1 := by
-  induction j with
+        (postCfg b c' (some (afterWrite q' ⟨n, hn⟩ wr d)) ip out wr n
+          fun i => c'.workTapePos i + n - 1) l =
+      postCfg b c' (some (afterWrite q' ⟨m, by omega⟩ wr d)) ip out wr m
+        fun i => c'.workTapePos i + m - 1 := by
+  induction l generalizing m n with
   | zero =>
-    rw [runFrom_one, step_write]
-    simp [afterWrite]
-  | succ j ih =>
-    rw [runFrom_succ', step_write]
-    have hw : afterWrite q' ⟨j + 1, hj⟩ wr d = .write q' ⟨j, by omega⟩ wr d := by
+    subst h
+    rfl
+  | succ l ih =>
+    obtain rfl : n = m + l + 1 := by omega
+    have hw : afterWrite q' ⟨m + l + 1, hn⟩ wr d = .write q' ⟨m + l, by omega⟩ wr d := by
       simp [afterWrite]
-    have hp : (fun i => c'.workTapePos i + ((j + 1 : ℕ) : ℤ) - 1) =
-        fun i => c'.workTapePos i + (j : ℤ) := by
+    have hp : (fun i => c'.workTapePos i + ((m + l + 1 : ℕ) : ℤ) - 1) =
+        fun i => c'.workTapePos i + ((m + l : ℕ) : ℤ) := by
       funext i
       push_cast
       ring
-    rw [hw, hp, ih (by omega)]
+    rw [runFrom_succ_eq_step, hw, hp, step_write, ih m (m + l) rfl]
 
 /-! ### Moving the heads -/
 
 /-- The configuration after `c` steps of the move phase. -/
-def moveCfg (b : BlockCode Γ w) (c' : Cfg k Bool (State k w Γ Q) x) (q' : Q) (c : ℕ)
+private def moveCfg (b : BlockCode Γ w) (c' : Cfg k Bool (State k w Γ Q) x) (q' : Q) (c : ℕ)
     (hc : c < w + 1) (wr : Fin k → Option (Option Γ)) (d : Fin k → SignType)
     (ip : Fin (x.length + 2)) (out : List Bool) : Cfg k Bool (State k w Γ Q) x :=
   postCfg b c' (some (.move q' ⟨c, hc⟩ d)) ip out wr 0
     fun i => c'.workTapePos i - 1 + disp w c (d i)
 
 omit [NeZero w] in
-lemma disp_succ (c : ℕ) (hc : c < w + 1) (s : SignType) :
+private lemma disp_succ (c : ℕ) (hc : c < w + 1) (s : SignType) :
     disp w c s + (moveStep w ⟨c, hc⟩ s : ℤ) = disp w (c + 1) s := by
   cases s <;> simp only [disp, moveStep] <;> (try split_ifs) <;> simp [SignType.cast] <;> omega
 
-lemma step_moveCfg (c' : Cfg k Bool (State k w Γ Q) x) (q' : Q) (c : ℕ) (hc : c < w)
+private lemma step_moveCfg (c' : Cfg k Bool (State k w Γ Q) x) (q' : Q) (c : ℕ) (hc : c < w)
     (wr : Fin k → Option (Option Γ)) (d : Fin k → SignType) (ip : Fin (x.length + 2))
     (out : List Bool) :
     (tm.alphabetReduce ι b).step (moveCfg b c' q' c (by omega) wr d ip out) =
@@ -267,7 +271,7 @@ lemma step_moveCfg (c' : Cfg k Bool (State k w Γ Q) x) (q' : Q) (c : ℕ) (hc :
     rw [← disp_succ c (by omega)]
     ring
 
-lemma runFrom_moveCfg (c' : Cfg k Bool (State k w Γ Q) x) (q' : Q)
+private lemma runFrom_moveCfg (c' : Cfg k Bool (State k w Γ Q) x) (q' : Q)
     (wr : Fin k → Option (Option Γ)) (d : Fin k → SignType) (ip : Fin (x.length + 2))
     (out : List Bool) (c : ℕ) (hc : c < w + 1) :
     (tm.alphabetReduce ι b).runFrom (moveCfg b c' q' 0 (by omega) wr d ip out) c =
@@ -276,7 +280,7 @@ lemma runFrom_moveCfg (c' : Cfg k Bool (State k w Γ Q) x) (q' : Q)
   | zero => rfl
   | succ c ih => rw [runFrom_succ, ih (by omega), step_moveCfg c' q' c (by omega)]
 
-lemma step_moveCfg_last (c' : Cfg k Bool (State k w Γ Q) x) (q' : Q)
+private lemma step_moveCfg_last (c' : Cfg k Bool (State k w Γ Q) x) (q' : Q)
     (wr : Fin k → Option (Option Γ)) (d : Fin k → SignType) (ip : Fin (x.length + 2))
     (out : List Bool) :
     (tm.alphabetReduce ι b).step (moveCfg b c' q' w (by omega) wr d ip out) =
@@ -294,13 +298,13 @@ lemma step_moveCfg_last (c' : Cfg k Bool (State k w Γ Q) x) (q' : Q)
 /-! ### The decision step -/
 
 omit [NeZero w] in
-lemma readCfg_inputSymbol (c' : Cfg k Bool (State k w Γ Q) x) (q : Q) (j : ℕ) (hj : j < w) :
+private lemma readCfg_inputSymbol (c' : Cfg k Bool (State k w Γ Q) x) (q : Q) (j : ℕ) (hj : j < w) :
     (readCfg c' q j hj).inputSymbol = c'.inputSymbol :=
   rfl
 
 /-- The decision step of a round: it reads the last cell of each block, takes the action `a` of
 `tm`, and writes the last cell of each new block. -/
-lemma step_decide {c : Cfg k Γ Q (x.map ι)} {c' : Cfg k Bool (State k w Γ Q) x} {q : Q}
+private lemma step_decide {c : Cfg k Γ Q (x.map ι)} {c' : Cfg k Bool (State k w Γ Q) x} {q : Q}
     (hR : Represents b ι c c') (n : ℕ) (hn : n + 1 = w) (a : Action k Γ Q)
     (ha : a = tm.tr q c.inputSymbol c.workTapeSymbols) :
     (tm.alphabetReduce ι b).step (readCfg c' q n (by omega)) =
@@ -343,30 +347,18 @@ lemma step_decide {c : Cfg k Γ Q (x.map ι)} {c' : Cfg k Bool (State k w Γ Q) 
   · simp [postCfg, SignType.cast]
     omega
 
-lemma runFrom_afterDecision (c' : Cfg k Bool (State k w Γ Q) x) (q' : Q)
+private lemma runFrom_afterDecision (c' : Cfg k Bool (State k w Γ Q) x) (q' : Q)
     (wr : Fin k → Option (Option Γ)) (d : Fin k → SignType) (ip : Fin (x.length + 2))
     (out : List Bool) (n : ℕ) (hn : n < w) :
     (tm.alphabetReduce ι b).runFrom
         (postCfg b c' (some (afterWrite q' ⟨n, hn⟩ wr d)) ip out wr n
           fun i => c'.workTapePos i + n - 1) n =
       postCfg b c' (some (.move q' 0 d)) ip out wr 0 fun i => c'.workTapePos i - 1 := by
-  cases n with
-  | zero =>
-    change postCfg b c' (some (afterWrite q' ⟨0, hn⟩ wr d)) ip out wr 0
-      (fun i => c'.workTapePos i + ((0 : ℕ) : ℤ) - 1) = _
-    simp [afterWrite]
-  | succ j =>
-    have hw : afterWrite q' ⟨j + 1, hn⟩ wr d = .write q' ⟨j, by omega⟩ wr d := by
-      simp [afterWrite]
-    have hp : (fun i => c'.workTapePos i + ((j + 1 : ℕ) : ℤ) - 1) =
-        fun i => c'.workTapePos i + (j : ℤ) := by
-      funext i
-      push_cast
-      ring
-    rw [hw, hp, runFrom_write]
+  rw [runFrom_afterWrite c' q' wr d ip out n 0 n (Nat.zero_add n) hn]
+  simp [afterWrite]
 
 omit [NeZero w] in
-lemma moveCfg_zero (c' : Cfg k Bool (State k w Γ Q) x) (q' : Q)
+private lemma moveCfg_zero (c' : Cfg k Bool (State k w Γ Q) x) (q' : Q)
     (wr : Fin k → Option (Option Γ)) (d : Fin k → SignType) (ip : Fin (x.length + 2))
     (out : List Bool) :
     moveCfg b c' q' 0 (by omega) wr d ip out =
@@ -379,7 +371,7 @@ lemma moveCfg_zero (c' : Cfg k Bool (State k w Γ Q) x) (q' : Q)
 /-! ### A whole round -/
 
 omit [NeZero w] in
-lemma eq_of_mem_block {p p' : ℤ} {r : ℕ} (hr : r < w) (h₁ : w * p ≤ w * p' + r)
+private lemma eq_of_mem_block {p p' : ℤ} {r : ℕ} (hr : r < w) (h₁ : w * p ≤ w * p' + r)
     (h₂ : w * p' + r - w * p < w) : p' = p := by
   rcases lt_trichotomy p' p with h | h | h
   · have : w * p' + w ≤ w * p := by nlinarith
@@ -392,8 +384,8 @@ lemma eq_of_mem_block {p p' : ℤ} {r : ℕ} (hr : r < w) (h₁ : w * p ≤ w * 
 
 omit [NeZero w] in
 /-- Rewriting a whole block of a tape holding blocks. -/
-lemma blockRel_blockTape {T : ℤ → Option Bool} {G : ℤ → Option Γ} (h : BlockRel b T G) (p : ℤ)
-    (wr : Option (Option Γ)) :
+private lemma blockRel_blockTape {T : ℤ → Option Bool} {G : ℤ → Option Γ} (h : BlockRel b T G)
+    (p : ℤ) (wr : Option (Option Γ)) :
     BlockRel b (blockTape b T (w * p) wr 0) (applyWrite G p wr) := by
   intro p' r
   cases wr with
@@ -421,14 +413,19 @@ lemma blockRel_blockTape {T : ℤ → Option Bool} {G : ℤ → Option Γ} (h : 
       exact h p' r
 
 omit [NeZero w] in
-lemma disp_full (hw : 0 < w) (s : SignType) : disp w (w + 1) s - 1 = w * (s : ℤ) := by
+private lemma disp_full (hw : 0 < w) (s : SignType) : disp w (w + 1) s - 1 = w * (s : ℤ) := by
   cases s with
   | zero => simp [disp, SignType.cast]
   | neg => simp [disp, SignType.cast]; omega
   | pos => simp [disp, SignType.cast]
 
+private lemma disp_bounds {c : ℕ} (hc : c ≤ w + 1) (s : SignType) :
+    1 - (w : ℤ) ≤ disp w c s ∧ disp w c s ≤ w + 1 := by
+  have := NeZero.pos w
+  cases s <;> simp only [disp] <;> omega
+
 omit [NeZero w] in
-lemma filterMap_toList (ι : Bool ↪ Γ) (o : Option Γ) :
+private lemma filterMap_toList (ι : Bool ↪ Γ) (o : Option Γ) :
     o.toList.filterMap (Function.partialInv ι) = (o.bind (Function.partialInv ι)).toList := by
   cases o with
   | none => rfl
@@ -452,8 +449,8 @@ theorem round {c : Cfg k Γ Q (x.map ι)} {c' : Cfg k Bool (State k w Γ Q) x} {
   cases hs : a.state with
   | none =>
     right
-    rw [runFrom_eq_of_halt _ _ (Nat.zero_le _) (by simp [postCfg, runFrom_zero']),
-      runFrom_zero']
+    rw [runFrom_eq_of_halt _ _ (Nat.zero_le _) (by simp [postCfg, runFrom])]
+    simp only [runFrom, Function.iterate_zero, id_eq]
     exact ⟨by simp [hs], by simp [postCfg], by simpa [postCfg] using hout⟩
   | some q' =>
     left
@@ -500,5 +497,87 @@ theorem sim_runFrom {c : Cfg k Γ Q (x.map ι)} {c' : Cfg k Bool (State k w Γ Q
       rw [step_of_halt hs, runFrom_eq_of_halt _ ((tm.alphabetReduce ι b).runFrom c' (3 * w * t))
         (Nat.zero_le _) hs']
       exact ⟨hs, hs', hout⟩
+
+/-! ### Head positions -/
+
+/-- **Heads in a round.** During the round from a configuration representing a running
+configuration `c` of `tm`, each work head of the simulator stays within `w` cells of the first
+cell of the block of the head of `c`. -/
+theorem round_workTapePos {c : Cfg k Γ Q (x.map ι)} {c' : Cfg k Bool (State k w Γ Q) x} {q : Q}
+    (hR : Represents b ι c c') (hq : c.state = some q) {j : ℕ} (hj : j ≤ 3 * w) (i : Fin k) :
+    ((tm.alphabetReduce ι b).runFrom c' j).workTapePos i ∈
+      Finset.Icc (w * c.workTapePos i - w) (w * c.workTapePos i + w) := by
+  obtain ⟨n, hn⟩ : ∃ n, n + 1 = w := ⟨w - 1, by have := NeZero.pos w; omega⟩
+  have hc' : c'.state = some (.read q 0 emptyBuf) := by rw [hR.state, hq]; rfl
+  have hpos := hR.workTapePos i
+  rw [Finset.mem_Icc]
+  -- the read phase
+  rcases Nat.lt_or_ge j (n + 1) with hj₁ | hj₁
+  · rw [← readCfg_zero c' hc', runFrom_readCfg _ q j (by omega)]
+    simp only [readCfg]
+    omega
+  -- the decision step
+  obtain ⟨l, rfl⟩ : ∃ l, j = n + (1 + l) := ⟨j - (n + 1), by omega⟩
+  set a := tm.tr q c.inputSymbol c.workTapeSymbols with ha
+  rw [runFrom_add, ← readCfg_zero c' hc', runFrom_readCfg _ q n (by omega), runFrom_add,
+    runFrom_one, step_decide hR n hn a ha]
+  cases hs : a.state with
+  | none =>
+    rw [runFrom_eq_of_halt _ _ (Nat.zero_le _) (by simp [postCfg, runFrom])]
+    simp only [runFrom, Function.iterate_zero, id_eq, postCfg]
+    omega
+  | some q' =>
+    simp only [Option.map_some]
+    -- the write phase
+    rcases Nat.lt_or_ge l (n + 1) with hl | hl
+    · rw [runFrom_afterWrite c' q' _ _ _ _ l (n - l) n (by omega) (by omega)]
+      simp only [postCfg]
+      omega
+    -- the move phase
+    obtain ⟨e, rfl⟩ : ∃ e, l = n + e := ⟨l - n, by omega⟩
+    rw [runFrom_add, runFrom_afterDecision, ← moveCfg_zero]
+    have he : e ≤ w + 1 := by omega
+    have hd := disp_bounds he (a.workTapes i).2
+    rcases Nat.lt_or_ge e (w + 1) with he' | he'
+    · rw [runFrom_moveCfg _ _ _ _ _ _ e he']
+      simp only [moveCfg, postCfg]
+      omega
+    · obtain rfl : e = w + 1 := by omega
+      rw [runFrom_succ, runFrom_moveCfg _ _ _ _ _ _ w (by omega), step_moveCfg_last]
+      simp only [postCfg]
+      omega
+
+/-- **Heads in a whole run.** In the first `3 * w * t` steps of the simulator, each work head
+stays within `w` cells of the first cell of the block of a cell that the head of `tm` is on within
+its first `t` steps. -/
+theorem workTapePos_runFrom_mem (t : ℕ) {n : ℕ} (hn : n ≤ 3 * w * t) (i : Fin k) :
+    ∃ u ≤ t,
+      ((tm.alphabetReduce ι b).runFrom ((tm.alphabetReduce ι b).initCfg x) n).workTapePos i ∈
+        Finset.Icc (w * (tm.runFrom (tm.initCfg (x.map ι)) u).workTapePos i - w)
+          (w * (tm.runFrom (tm.initCfg (x.map ι)) u).workTapePos i + w) := by
+  induction t generalizing n with
+  | zero =>
+    obtain rfl : n = 0 := by simpa using hn
+    refine ⟨0, le_rfl, ?_⟩
+    simp [runFrom, MultiTapeNTM.initCfg]
+  | succ t ih =>
+    rcases Nat.lt_or_ge (3 * w * t) n with hlt | hle
+    · by_cases hs : ((tm.alphabetReduce ι b).runFrom
+          ((tm.alphabetReduce ι b).initCfg x) (3 * w * t)).state = none
+      · rw [runFrom_eq_of_halt _ _ hlt.le hs]
+        obtain ⟨u, hu, h⟩ := ih le_rfl
+        exact ⟨u, by omega, h⟩
+      rcases sim_runFrom (Or.inl (represents_init (tm := tm) (b := b))) t with hR | ⟨-, hs', -⟩
+      · obtain ⟨q, hq⟩ : ∃ q, (tm.runFrom (tm.initCfg (x.map ι)) t).state = some q := by
+          refine Option.ne_none_iff_exists'.mp fun hq => hs ?_
+          rw [hR.state, hq]
+          rfl
+        obtain ⟨j, rfl⟩ : ∃ j, n = 3 * w * t + j := ⟨n - 3 * w * t, by omega⟩
+        rw [Nat.mul_add_one] at hn
+        rw [runFrom_add]
+        exact ⟨t, by omega, round_workTapePos hR hq (by omega) i⟩
+      · exact absurd hs' hs
+    · obtain ⟨u, hu, h⟩ := ih hle
+      exact ⟨u, by omega, h⟩
 
 end Turing.MultiTapeTM.AlphabetReduction

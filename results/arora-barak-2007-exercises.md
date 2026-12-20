@@ -19,6 +19,9 @@ that change.
 The 2026-12-19 check of the circuit inclusion moves 7 §5 from T to C. The Chapter 7 counts
 below include that change.
 
+The 2026-12-20 alphabet-reduction update moves 1 §5 from T to C. The Chapter 1 counts below
+include that change.
+
 The 2026-11-29 audit-schema pass against `979cf21b13` (`origin/main`) places the four previously
 bulleted Chapter 6–7 source-issue rows (6 §8, 6 §11, 7 §9(b) main inequality, 7 §12) directly into
 their chapter tables for uniform parsing, updates the renamed declaration in 4 §2
@@ -60,7 +63,7 @@ linked issue bodies read; a mention only in an older body may be missed.
 
 | Chapter | Exercises | T rows | C rows | S items | Owned or claimed T work |
 |---|---|---|---|---|---|
-| 1 | 17 | 8 | 0 | 1 | — |
+| 1 | 17 | 7 | 1 | 1 | — |
 | 2 | 23 | 2 | 16 | 3 | §1(a), §1(b): [#4213](https://github.com/cslib-community/cslib-frontier/issues/4213) |
 | 3 | 7 | 3 | 3 | 1 | — |
 | 4 | 9 | 5 | 2 | 2 | §3 (partial, degenerate source class as audit 4.16): [#5461](https://github.com/cslib-community/cslib-frontier/issues/5461); §4 (partial, degenerate source class as audit 4.16): [#5283](https://github.com/cslib-community/cslib-frontier/issues/5283) |
@@ -93,7 +96,7 @@ Model conventions are the audit's Chapter 1 ones: native finite-state multitape 
 
 | Exercise | Printed / PDF page | Class | Endpoint and disposition |
 |---|---|---|---|
-| 1 §5 | 32 / 48 | **T** | Write out Claim 1.8 (alphabet reduction): every $k$-tape TM over alphabet $\Gamma$ computing $f$ in time $T$ is simulated by a $k$-tape TM over $\{0,1,\square,\triangleright\}$ in time $4\lceil\log\lvert\Gamma\rvert\rceil T(n)$. Same endpoint as the audit row 1.8, covered by `Turing.MultiTapeTM.ComputableInTimeAndSpace.of_finite_alphabet`. |
+| 1 §5 | 32 / 48 | **C** | Write out Claim 1.8 (alphabet reduction): every $k$-tape TM over alphabet $\Gamma$ computing $f$ in time $T$ is simulated by a $k$-tape TM over $\{0,1,\square,\triangleright\}$ in time $4\lceil\log\lvert\Gamma\rvert\rceil T(n)$. Same endpoint as the audit row 1.8, covered by `Turing.MultiTapeTM.exists_computesFunInTimeAndSpace_of_finite_alphabet`. |
 | 1 §6 | 32 / 48 | **T** | Complete Claim 1.9: every $k$-tape TM computing $f$ in time $T$ is simulated by a TM with one work tape (plus input and output tapes) in time $5kT(n)^2$. Same as audit row 1.9 (**Endpoint not located**). |
 | 1 §7 | 32 / 48 | **T** | Complete Claim 1.11: a TM with bidirectional tapes computing $f$ in time $T$ is simulated in time $4T(n)$ by a TM with one-way-infinite tapes. Same as audit row 1.11 (**Endpoint not located**). It needs a one-way tape model, which the native library lacks. |
 | 1 §8 | 33 / 49 | **T** | Oblivious simulation: let $T$ be time-constructible and $L\in DTIME(T)$. Then some TM $M$ decides $L$ in time $O(T(n)^2)$ and is *oblivious*: for all $x$ and $i$, the position of each head at step $i$ depends only on $\lvert x\rvert$ and $i$. Further, $M$ can be taken with only an input tape and one work/output tape. The text relies on it: the Cook–Levin proof (Lemma 2.12) uses a two-tape oblivious machine, citing “Remark 1.10 and Exercise 8 of Chapter 1” (printed 46 / PDF 62). Not located. No obliviousness predicate exists for native machines. Native corrected form: one work tape plus the write-only output tape, with the output-head position also oblivious. |
