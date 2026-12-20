@@ -28,7 +28,7 @@ register_result "odonnell-canonical-form-wordram" where
   review := .externalAgentReviewed
   reviewNote := "Outside-authoring-fleet agent source check PASS by codex-source-edemaine-19117 \
     (under edemaine) at head 43404ba63d against O'Donnell (arXiv:2105.10386v1, §1.7, p. 39): \
-    https://github.com/cslib-community/cslib-frontier/pull/19117"
+    https://github.com/cslib-community/cslib-frontier/pull/19117#pullrequestreview-6428441586"
   scope := "Given the complete 0/1 truth table of a Boolean function f : BitString n → Bool whose \
     degree-1 Fourier coefficients f̂({0}), …, f̂({n - 1}) are pairwise distinct \
     (Instance.DistinctDeg1), for n > 0 step 1 of O'Donnell's iterative lexicographic \
