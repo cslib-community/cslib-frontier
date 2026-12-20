@@ -2,11 +2,14 @@
 // and searchable audit item tables (including explicit Not reusable rationales).
 "use strict";
 (() => {
-  const { data, int, esc, date } = V;
+  const { data, int, esc, date, highlightLean } = V;
   V.header("Books");
 
   const TB = data.textbooks || {};
   const DECL_LINKS = TB.decl_links || {};
+  const DECL_SIGS = TB.decl_sigs || {};
+  const PLAYGROUNDS = TB.playgrounds || {};
+  const COUNTEREXAMPLES = TB.counterexamples || {};
   const KINDS = TB.kinds && TB.kinds.length ? TB.kinds : ["Definition", "Theorem", "Lemma", "Exercise"];
   const KIND_PLURAL = {
     Definition: "Definitions",
@@ -57,6 +60,30 @@
     return text ? ` data-tip="${esc(text).replace(/\n/g, "&#10;")}"` : "";
   };
   const safeHref = (url) => esc(String(url || ""));
+
+  async function copyLeanSnippet(btn, mod, full) {
+    const text = `import ${mod}\n#check @${full}\n#print axioms ${full}\n`;
+    const orig = btn.dataset.origText || btn.textContent;
+    btn.dataset.origText = orig;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        ta.remove();
+      }
+      btn.textContent = "Copied!";
+    } catch (_e) {
+      btn.textContent = "Copy failed";
+    }
+    setTimeout(() => { btn.textContent = orig; }, 1400);
+  }
 
   const resultTitle = new Map(((data.results && data.results.results) || []).map((r) => [r.id, r.title]));
   const dates = (data.daily && data.daily.dates) || [];
@@ -997,12 +1024,35 @@
           ? `<div class="bk-results-links">${r.results.map((rid) =>
               `<a href="${safeHref("results.html#r=" + encodeURIComponent(rid))}">${esc(resultTitle.get(rid) || rid)}</a>`).join("")}</div>`
           : "";
-        const renderDeclCode = (t) => {
+        const resolvedRows = [];
+        const seenResolved = new Set();
+        const rowMods = [];
+        const seenMods = new Set();
+        const rowOwnNames = new Set(r.theorems);
+        const resolveDecl = (t) => {
           const hit = DECL_LINKS[`${book.key}:${r.id}:${t}`] || DECL_LINKS[t];
-          if (!hit || !hit[0]) return `<code>${esc(t)}</code>`;
+          if (!hit || !hit[0]) return null;
           const [mod, full] = hit;
+          const fullName = full || t;
           const shortM = mod.replace(/^CslibFrontier\./, "");
-          return `<a class="bk-decl-link" href="${safeHref(V.apiDecl(mod, full || t))}"${tipAttr(`${full || t}\nModule: ${shortM}`)}><code>${esc(t)}</code></a>`;
+          rowOwnNames.add(fullName);
+          rowOwnNames.add(fullName.split(".").pop());
+          if (!seenMods.has(shortM)) {
+            seenMods.add(shortM);
+            rowMods.push(shortM);
+          }
+          const rk = `${mod}:${fullName}`;
+          if (!seenResolved.has(rk)) {
+            seenResolved.add(rk);
+            resolvedRows.push({ raw: t, mod, shortM, full: fullName, sigInfo: DECL_SIGS[rk] || null });
+          }
+          return { mod, fullName, shortM };
+        };
+        const resolvedByIdx = r.theorems.map(resolveDecl);
+        const renderDeclCode = (t, ti) => {
+          const info = resolvedByIdx[ti];
+          if (!info) return `<code>${esc(t)}</code>`;
+          return `<a class="bk-decl-link" href="${safeHref(V.apiDecl(info.mod, info.fullName))}"${tipAttr(`${info.fullName}\nModule: ${info.shortM}`)}><code>${esc(t)}</code></a>`;
         };
         const declHtml = r.theorems.length
           ? `<div class="bk-decls">${r.theorems.slice(0, 5).map(renderDeclCode).join("")}` +
@@ -1011,6 +1061,81 @@
               : "") +
             `</div>`
           : "";
+
+        // Collect living-edition links: module explorer, verified playground, companion counterexamples.
+        const edPills = [];
+        rowMods.slice(0, 2).forEach((shortM) => {
+          edPills.push(
+            `<a class="bk-ed-pill" href="${safeHref("modules.html#m=" + encodeURIComponent(shortM))}"` +
+            `${tipAttr(`Open ${shortM} in Module Explorer (dependencies, blast radius & results)`)}>` +
+            `Module: <code>${esc(shortM.split(".").slice(-2).join("."))}</code></a>`
+          );
+        });
+        if (rowMods.length > 2) {
+          edPills.push(
+            `<span class="muted small"${tipAttr(rowMods.slice(2).join("\n"))}>+${int(rowMods.length - 2)} modules</span>`
+          );
+        }
+        const seenLabs = new Set();
+        rowMods.forEach((shortM) => {
+          const pg = PLAYGROUNDS[shortM];
+          if (pg && !seenLabs.has(pg[0])) {
+            seenLabs.add(pg[0]);
+            edPills.push(
+              `<a class="bk-ed-pill bk-ed-pg" href="${safeHref(V.siteUrl("playground/#lab=" + encodeURIComponent(pg[0])))}"` +
+              `${tipAttr(`Open interactive ${pg[1]} playground mirroring ${shortM}`)}>` +
+              `▶ Playground: ${esc(pg[1])}</a>`
+            );
+          }
+        });
+        const rowCes = [];
+        const seenCe = new Set();
+        rowMods.forEach((shortM) => {
+          (COUNTEREXAMPLES[shortM] || []).forEach(([ceName, ceMod, ceLine]) => {
+            const ceLeaf = ceName.split(".").pop();
+            if (rowOwnNames.has(ceName) || rowOwnNames.has(ceLeaf)) return;
+            const ck = `${ceMod}:${ceName}`;
+            if (seenCe.has(ck)) return;
+            seenCe.add(ck);
+            rowCes.push([ceName, ceMod, ceLine]);
+          });
+        });
+        rowCes.slice(0, 2).forEach(([ceName, ceMod, ceLine]) => {
+          const ceLeaf = ceName.split(".").pop();
+          edPills.push(
+            `<a class="bk-ed-pill bk-ed-ce" href="${safeHref(V.apiDecl("CslibFrontier." + ceMod, ceName))}"` +
+            `${tipAttr(`Companion necessity counterexample: ${ceName}\nModule: ${ceMod}${ceLine ? `:${ceLine}` : ""}`)}>` +
+            `⊘ Counterexample: <code>${esc(ceLeaf)}</code></a>`
+          );
+        });
+        if (rowCes.length > 2) {
+          edPills.push(
+            `<span class="muted small"${tipAttr(rowCes.slice(2).map(([n, m]) => `${n} (${m})`).join("\n"))}>+${int(rowCes.length - 2)} counterexamples</span>`
+          );
+        }
+        const edLinksHtml = edPills.length ? `<div class="bk-ed-links">${edPills.join("")}</div>` : "";
+
+        const sigItems = resolvedRows.filter((item) => item.sigInfo && item.sigInfo[1]);
+        const sigHtml = sigItems.length
+          ? `<details class="bk-sig-details"><summary>Lean signature${sigItems.length > 1 ? `s (${int(sigItems.length)})` : ""}</summary>` +
+            `<div class="stmt-list">` + sigItems.map((item) => {
+              const [line, sig] = item.sigInfo;
+              const modRel = item.mod.replace(/\./g, "/") + ".lean";
+              const pg = PLAYGROUNDS[item.shortM];
+              const acts = [
+                `<a href="${safeHref(V.apiDecl(item.mod, item.full))}">API</a>`,
+                `<a href="${safeHref("modules.html#m=" + encodeURIComponent(item.shortM))}">Module</a>`,
+                `<a href="${safeHref(V.source(modRel, line || undefined))}">Source${line ? ` #L${int(line)}` : ""}</a>`,
+                pg ? `<a href="${safeHref(V.siteUrl("playground/#lab=" + encodeURIComponent(pg[0])))}">Playground</a>` : "",
+                `<button type="button" class="ed-copy-btn" data-copy-mod="${esc(item.mod)}" data-copy-decl="${esc(item.full)}" title="Copy Lean #check and #print axioms snippet">Copy #check</button>`,
+              ].filter(Boolean).join("");
+              return `<div class="stmt-card">` +
+                `<div class="stmt-head"><a class="stmt-name" href="${safeHref(V.apiDecl(item.mod, item.full))}"><code>${esc(item.full)}</code></a><span class="stmt-actions">${acts}</span></div>` +
+                `<pre class="stmt-code">${highlightLean(sig)}</pre>` +
+                `</div>`;
+            }).join("") + `</div></details>`
+          : "";
+
         let ratHtml = "";
         if (nr) {
           let ratText = r.rationale || "Classified as routine / not reusable in audit.";
@@ -1021,7 +1146,7 @@
         } else if (r.rationale) {
           ratHtml = `<div class="bk-rationale">${esc(r.rationale)}</div>`;
         }
-        const detailHtml = (resHtml + declHtml + ratHtml) || `<span class="muted">—</span>`;
+        const detailHtml = (resHtml + declHtml + edLinksHtml + sigHtml + ratHtml) || `<span class="muted">—</span>`;
 
         return `<tr><td style="width:28%">${itemCell}</td><td style="width:12%">${kindCell}</td><td style="width:20%">${dispCell}</td><td class="small" style="width:40%">${detailHtml}</td></tr>`;
       }).join("");
@@ -1042,6 +1167,9 @@
           renderTable();
         };
       }
+      rowsEl.querySelectorAll("button.ed-copy-btn").forEach((btn) => {
+        btn.onclick = () => copyLeanSnippet(btn, btn.dataset.copyMod, btn.dataset.copyDecl);
+      });
     }
 
     function renderAll(updateUrl = false) {

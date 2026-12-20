@@ -17,6 +17,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 import audits
+import editions
 import history as h
 import lean_census as lc
 import repo_meta as rm
@@ -1055,6 +1056,31 @@ def textbooks(
             "rows": rows,
         })
     agg = audits.summarize(all_rows)
+    unique_pairs = {
+        (pair[0], pair[1])
+        for pair in decl_links.values()
+        if len(pair) >= 2 and pair[0] and pair[1]
+    }
+    referenced_short_mods = {
+        full_mod.removeprefix("CslibFrontier.")
+        for full_mod, _ in unique_pairs
+        if full_mod.startswith("CslibFrontier.")
+    }
+    decl_sigs = editions.extract_decl_sigs(
+        H.repo, lib_meta, unique_pairs, max_sig_chars=480, include_doc=False,
+    )
+    all_playgrounds = editions.playground_modules(H.repo)
+    playgrounds = {
+        m: all_playgrounds[m]
+        for m in sorted(referenced_short_mods)
+        if m in all_playgrounds
+    }
+    all_counterexamples = editions.counterexample_index(H.repo, lib_meta)
+    counterexamples = {
+        m: all_counterexamples[m]
+        for m in sorted(referenced_short_mods)
+        if m in all_counterexamples
+    }
     return {
         "schema_version": 2,
         "kinds": audits.KINDS,
@@ -1063,6 +1089,9 @@ def textbooks(
         "class_tokens": audits.CLASS_TOKENS,
         "row_fields": ROW_FIELDS,
         "decl_links": decl_links,
+        "decl_sigs": decl_sigs,
+        "playgrounds": playgrounds,
+        "counterexamples": counterexamples,
         "summary": agg["summary"],
         "by_kind": agg["by_kind"],
         "books": books,
