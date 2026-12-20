@@ -1,6 +1,6 @@
 # Upstream-ready Foundations graduation catalog
 
-This appendix records a **dated snapshot** (at commit `0e24089be0cd`) of 50 strictly
+This appendix records a **dated snapshot** (at commit `0e24089be0cd`) of 50 selected
 zero-local-dependency leaf modules under
 [CslibFrontier/Foundations/](../CslibFrontier/Foundations/AGENTS.md) that are strong
 candidates for upstreaming to Mathlib or CSLib. It complements
@@ -15,7 +15,9 @@ zero-local-dependency leaves, **456** zero-local-dependency
 `cslib-candidate` leaves, and **1** vendored module) out of
 **20,131** modules scanned repository-wide by `scripts/upstream_plan.py summary`.
 
-Every module in the snapshot table below passed all six programmatic screens at `0e24089be0cd`:
+The 50 leaves below are a curated cross-area selection (balanced across 8 mathematical
+sub-areas, prioritizing ready leaves and higher direct importer counts within each sub-area).
+Every row passed all six programmatic screens at `0e24089be0cd`:
 
 - **Strict zero-local-dependency leaf:** zero `CslibFrontier.*` imports other than
   `CslibFrontier.Init` (`transitive closure = 1` module) and zero non-`Init` `Cslib.*` imports.
@@ -25,12 +27,17 @@ Every module in the snapshot table below passed all six programmatic screens at 
   `set_option maxHeartbeats` overrides, zero `erw` calls, and zero brittle positional
   (`swap`/`rotate_left`/`convert ... using`/6+-tuple) tactic chains.
 - **Documentation completeness:** module docstring (`/-!`) present and at least `75%` of all
-  public declarations (including `instance` declarations) preceded by a `/--` docstring.
-- **Demonstrated reuse:** active downstream consumers across `CslibFrontier/` (**1,610**
+  public declarations (including `instance` declarations, excluding private docstrings) preceded
+  directly by a `/--` docstring.
+- **Demonstrated reuse:** active downstream consumers across `CslibFrontier/` (**1,314**
   direct downstream imports across the 50 leaves).
-- **Track split:** **34** `mathlib-candidate` leaves and **16**
-  `cslib-candidate` leaves (**41** of the 50 are marked `ready now` with zero
-  `upstream_plan.py` warnings, zero `prepare-mathlib` blockers, and zero `Cslib*` namespaces).
+- **Track-specific readiness gate:** **38** `mathlib-candidate` leaves (**27**
+  marked `ready now`, meaning zero `upstream_plan.py` warnings, a clean `prepare-mathlib` report
+  with `target-file`/`new-file` destination, and zero `Cslib*` namespaces or qualified `Cslib.*`
+  declarations anywhere in the file) and **12** `cslib-candidate` leaves (**12**
+  marked `ready now`, meaning zero `upstream_plan.py` warnings, whole-new-file eligibility for
+  `scripts/upstream.py`, and zero `Cslib.ForMathlib.*` blocks; standard `Cslib` / `Cslib.<Area>`
+  namespaces are expected on CSLib-targeted modules).
 
 ## Graduation workflow
 
@@ -46,7 +53,7 @@ python3 scripts/upstream_plan.py leaves --target mathlib --area Foundations --cl
 python3 scripts/upstream_plan.py prepare-mathlib CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 
 # Preview copying a whole-new-file CSLib leaf (for additions to existing files, merge manually)
-python3 scripts/upstream.py CslibFrontier.Foundations.Data.List.Lookup --cslib ../cslib --dry-run
+python3 scripts/upstream.py CslibFrontier.Foundations.Data.Nat.Bitwise.Projection --cslib ../cslib --dry-run
 ```
 
 Before opening an upstream PR, check three polish items on the target file:
@@ -60,15 +67,17 @@ Before opening an upstream PR, check three polish items on the target file:
 - **Linter and style parity:** run `lake lint` (or `python3 scripts/quick_check.py --lint-only`)
   and confirm general typeclass binders (`[CommRing R]`, `[Field K]`, `[RCLike 𝕜]`).
 
-## Top 50 zero-local-dependency Foundations leaves
+## Selected 50 zero-local-dependency Foundations leaves
 
-All 50 rows below are strict zero-local-dependency leaves (`Deps = 0` local `CslibFrontier`
-imports, `0` non-`Init` `Cslib` imports) at `0e24089be0cd`. Column key: **Target** is the
-`upstream_plan.py` marker track (`Mathlib` or `CSLib`); **LOC** matches `wc -l` /
+All 50 rows below are strict zero-local-dependency leaves (`0` local `CslibFrontier` imports
+beyond `Init`, `0` non-`Init` `Cslib` imports) at `0e24089be0cd`. Column key: **Target** is
+the `upstream_plan.py` marker track (`Mathlib` or `CSLib`); **LOC** matches `wc -l` /
 `upstream_plan.py`; **M** is the direct `Mathlib.*` import count; **In** is the direct
 importer count across `CslibFrontier/`; **Thms** is the public `theorem`/`lemma` count;
-**Status & polish notes** reports `ready now` only when `upstream_plan.py`, `prepare-mathlib`,
-and a full-file `Cslib*` namespace scan all report zero remaining blockers.
+**Summary & status notes** reports `ready now` under the track-specific readiness gate above
+(for `Mathlib`: clean `prepare-mathlib` + zero warnings + zero `Cslib*` namespaces; for
+`CSLib`: whole-new-file eligible + zero warnings + zero `Cslib.ForMathlib.*` blocks, with
+ordinary `Cslib.*` namespaces expected).
 
 ### Linear algebra and matrices (8)
 
@@ -111,11 +120,11 @@ and a full-file `Cslib*` namespace scan all report zero remaining blockers.
 | [Analysis/ENNRealNatDiv.lean](../CslibFrontier/Foundations/Analysis/ENNRealNatDiv.lean) | Mathlib | 76 | 1 | 21 | 5 | Fractions in `ℝ≥0∞` (ready now) |
 | [Analysis/BernoulliInequality.lean](../CslibFrontier/Foundations/Analysis/BernoulliInequality.lean) | Mathlib | 92 | 6 | 18 | 4 | Forms of Bernoulli's inequality (ready now) |
 | [Analysis/SpecialFunctions/Sqrt.lean](../CslibFrontier/Foundations/Analysis/SpecialFunctions/Sqrt.lean) | CSLib | 183 | 5 | 24 | 9 | Square-root averaging and scaling lemmas (ready now) |
-| [Analysis/Asymptotics/Eventually.lean](../CslibFrontier/Foundations/Analysis/Asymptotics/Eventually.lean) | CSLib | 102 | 4 | 21 | 7 | Eventual inequalities from little-o bounds (ready now) |
-| [Analysis/Lattice/Minimum.lean](../CslibFrontier/Foundations/Analysis/Lattice/Minimum.lean) | CSLib | 398 | 6 | 10 | 22 | Successive minima and Minkowski's bound (ready now) |
 | [Analysis/SpecialFunctions/NthRoot.lean](../CslibFrontier/Foundations/Analysis/SpecialFunctions/NthRoot.lean) | CSLib | 70 | 3 | 12 | 6 | Real power bounds for `Nat.nthRoot` (ready now) |
 | [Analysis/Asymptotics/GrowthDominance.lean](../CslibFrontier/Foundations/Analysis/Asymptotics/GrowthDominance.lean) | Mathlib | 148 | 8 | 37 | 8 | Eventual growth-rate dominance bounds (strip `Cslib.ForMathlib.Real`) |
 | [Analysis/SpecialFunctions/Trigonometric/Bounds.lean](../CslibFrontier/Foundations/Analysis/SpecialFunctions/Trigonometric/Bounds.lean) | Mathlib | 136 | 6 | 6 | 4 | Degree-ten Taylor bounds and tangent lines for `sin` and `cos` (ready now) |
+| [Analysis/Convex/OneSidedDeriv.lean](../CslibFrontier/Foundations/Analysis/Convex/OneSidedDeriv.lean) | Mathlib | 165 | 3 | 4 | 6 | One-sided derivatives of convex functions on the line (ready now) |
+| [Analysis/InnerProductSpace/PiL2.lean](../CslibFrontier/Foundations/Analysis/InnerProductSpace/PiL2.lean) | Mathlib | 110 | 2 | 18 | 6 | Norms of matrix-vector products on `EuclideanSpace ℂ ι` (strip `Cslib.ForMathlib.EuclideanSpace`; strip `Cslib.ForMathlib.Matrix`) |
 
 ### Finite sets, averaging, and counting (6)
 
@@ -124,9 +133,9 @@ and a full-file `Cslib*` namespace scan all report zero remaining blockers.
 | [Data/List/GetD.lean](../CslibFrontier/Foundations/Data/List/GetD.lean) | Mathlib | 107 | 2 | 61 | 8 | Defaulted lookups (ready now) |
 | [Data/Finset/SumAveraging.lean](../CslibFrontier/Foundations/Data/Finset/SumAveraging.lean) | Mathlib | 109 | 4 | 46 | 7 | Strict constant bounds and averaging for finite sums (ready now) |
 | [Data/Finset/Variance.lean](../CslibFrontier/Foundations/Data/Finset/Variance.lean) | Mathlib | 111 | 4 | 21 | 6 | Variance and covariance of uniform averages (ready now) |
-| [Data/List/Lookup.lean](../CslibFrontier/Foundations/Data/List/Lookup.lean) | CSLib | 263 | 5 | 343 | 24 | Defaulted list lookup and updates (ready now) |
 | [Data/Finset/CardCover.lean](../CslibFrontier/Foundations/Data/Finset/CardCover.lean) | Mathlib | 71 | 3 | 56 | 5 | Cardinality Bounds for Covered and Filtered Finsets (ready now) |
 | [Data/List/SumBounds.lean](../CslibFrontier/Foundations/Data/List/SumBounds.lean) | Mathlib | 72 | 2 | 56 | 5 | Constant bounds and nonnegativity for mapped list sums (ready now) |
+| [Data/Finset/CardFilter.lean](../CslibFrontier/Foundations/Data/Finset/CardFilter.lean) | Mathlib | 68 | 2 | 44 | 4 | Complement, additive, and disjoint-union cardinality bounds for filtered finsets (ready now) |
 
 ### Bit strings and natural-number arithmetic (7)
 
@@ -146,21 +155,21 @@ and a full-file `Cslib*` namespace scan all report zero remaining blockers.
 |---|---|---:|---:|---:|---:|---|
 | [Data/Polynomial/CoeffList.lean](../CslibFrontier/Foundations/Data/Polynomial/CoeffList.lean) | CSLib | 223 | 4 | 23 | 21 | Polynomials as lists of their low coefficients (ready now) |
 | [Data/MvPolynomial/Shift.lean](../CslibFrontier/Foundations/Data/MvPolynomial/Shift.lean) | CSLib | 264 | 4 | 15 | 15 | Shifting the variables of a multivariate polynomial (ready now) |
-| [Data/MvPolynomial/LastVariable.lean](../CslibFrontier/Foundations/Data/MvPolynomial/LastVariable.lean) | CSLib | 354 | 2 | 15 | 23 | Polynomials in the last variable (ready now) |
 | [Data/MvPolynomial/Degrees.lean](../CslibFrontier/Foundations/Data/MvPolynomial/Degrees.lean) | Mathlib | 145 | 2 | 40 | 16 | Total-degree bounds without nontriviality assumptions, and the degree vector (`addition`) |
 | [Algebra/Polynomial/RootCount.lean](../CslibFrontier/Foundations/Algebra/Polynomial/RootCount.lean) | Mathlib | 98 | 1 | 53 | 6 | Root-counting bounds for univariate polynomials (strip `Cslib.ForMathlib.Polynomial`) |
+| [Data/Polynomial/LagrangeEval.lean](../CslibFrontier/Foundations/Data/Polynomial/LagrangeEval.lean) | Mathlib | 130 | 1 | 34 | 5 | The value of a polynomial at any point from its values at the nodes (strip `Cslib.ForMathlib.Lagrange`) |
 
-### Algebra, finite fields, and other foundations (5)
+### Algebra, finite fields, and permutations (5)
 
 | Module | Target | LOC | M | In | Thms | Summary & status notes |
 |---|---|---:|---:|---:|---:|---|
 | [Algebra/BigOperators/Fin.lean](../CslibFrontier/Foundations/Algebra/BigOperators/Fin.lean) | Mathlib | 187 | 7 | 36 | 11 | Truncation, telescoping and summation by parts for finite sums (ready now) |
 | [FieldTheory/Finite/Basic.lean](../CslibFrontier/Foundations/FieldTheory/Finite/Basic.lean) | Mathlib | 138 | 6 | 14 | 6 | Finite fields, groups with zero, and torus Laurent extraction (ready now) |
-| [Algebra/Negacyclic.lean](../CslibFrontier/Foundations/Algebra/Negacyclic.lean) | CSLib | 695 | 10 | 13 | 59 | The negacyclic ring `R[X] / (X^n + 1)` on coefficient vectors (ready now) |
 | [GroupTheory/Perm/Fixing.lean](../CslibFrontier/Foundations/GroupTheory/Perm/Fixing.lean) | Mathlib | 137 | 5 | 11 | 4 | Counting the permutations that fix a set (ready now) |
 | [NumberTheory/PrimeCounting.lean](../CslibFrontier/Foundations/NumberTheory/PrimeCounting.lean) | CSLib | 188 | 1 | 12 | 8 | Counting the primes up to m, in natural numbers (ready now) |
+| [RingTheory/ChristolFurstenberg/FormalSeries.lean](../CslibFrontier/Foundations/RingTheory/ChristolFurstenberg/FormalSeries.lean) | CSLib | 740 | 3 | 6 | 17 | Computable Formal Power Series, Frobenius Dilation, and Cartier Operators (ready now) |
 
-## Next-wave polish clusters (disjoint from the Top 50)
+## Next-wave polish clusters (disjoint from the selected 50)
 
 Every module named below is **outside** the 50-leaf snapshot table above and lies in a pure
 `Foundations/` transitive closure of size at most 4 (with zero non-`Init` `Cslib.*` imports):
