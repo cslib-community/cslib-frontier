@@ -84,6 +84,64 @@ class CheckAxiomsTests(unittest.TestCase):
             ax_bad = self._run_check(src, build)
             self.assertEqual(ax_bad.returncode, 1, ax_bad.stdout + ax_bad.stderr)
             self.assertIn("bogusAxiom", ax_bad.stderr)
+            (src / "CslibFrontier" / "CustomAx.lean").unlink()
+
+            # 4. Multi-segment `--root-name CslibFrontier.Sub` resolves nested directories cleanly.
+            (src / "CslibFrontier" / "Sub").mkdir(parents=True)
+            (src / "CslibFrontier" / "Sub" / "Leaf.lean").write_text(
+                "module\npublic theorem sub_ok : True := trivial\n",
+                encoding="utf-8",
+            )
+            self._compile_fixture(src, build, "CslibFrontier/Sub/Leaf.lean")
+            sub_ok = self._run_check(src, build, "--root-name", "CslibFrontier.Sub")
+            self.assertEqual(sub_ok.returncode, 0, sub_ok.stdout + sub_ok.stderr)
+            self.assertIn("across 1 CslibFrontier.Sub modules", sub_ok.stdout)
+
+    @unittest.skipUnless(shutil.which("lake"), "Lake toolchain is required")
+    def test_lake_split_olean_catches_public_sorry_and_native_decide(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="test-check-axioms-lake-") as tmp:
+            repo = Path(tmp)
+            (repo / "lean-toolchain").write_text(
+                (ROOT / "lean-toolchain").read_text(encoding="utf-8"),
+                encoding="utf-8",
+            )
+            (repo / "lakefile.toml").write_text(
+                'name = "ax_fixture"\n'
+                'defaultTargets = ["CslibFrontier"]\n'
+                '[[lean_lib]]\n'
+                'name = "CslibFrontier"\n'
+                'roots = []\n'
+                'globs = ["CslibFrontier.+"]\n',
+                encoding="utf-8",
+            )
+            (repo / "CslibFrontier").mkdir()
+            mod = repo / "CslibFrontier" / "Target.lean"
+            build_dir = repo / ".lake" / "build" / "lib" / "lean"
+
+            # 1. Public theorem `sorry` in real Lake split `.olean`/`.olean.private` build.
+            mod.write_text(
+                "module\npublic theorem pub_sorry : False := sorry\n",
+                encoding="utf-8",
+            )
+            subprocess.run(["lake", "build"], cwd=repo, check=True, capture_output=True)
+            self.assertTrue((build_dir / "CslibFrontier" / "Target.olean.private").is_file())
+            res_sorry = self._run_check(repo, build_dir)
+            self.assertEqual(res_sorry.returncode, 1, res_sorry.stdout + res_sorry.stderr)
+            self.assertIn("sorryAx", res_sorry.stderr)
+
+            # 2. `native_decide` in real Lake split `.olean`/`.olean.private` build.
+            mod.write_text(
+                "module\npublic theorem pub_nd : 1 + 1 = 2 := by native_decide\n",
+                encoding="utf-8",
+            )
+            subprocess.run(["lake", "build"], cwd=repo, check=True, capture_output=True)
+            res_nd = self._run_check(repo, build_dir)
+            self.assertEqual(res_nd.returncode, 1, res_nd.stdout + res_nd.stderr)
+            self.assertIn("pub_nd", res_nd.stderr)
+            self.assertTrue(
+                "native_decide" in res_nd.stderr or "ofReduceBool" in res_nd.stderr,
+                res_nd.stderr,
+            )
 
     def test_empty_directory_fails_closed(self) -> None:
         with tempfile.TemporaryDirectory(prefix="test-check-axioms-empty-") as tmp:

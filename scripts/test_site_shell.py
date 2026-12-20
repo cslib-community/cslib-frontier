@@ -109,16 +109,8 @@ class SiteShellTests(unittest.TestCase):
         self.write(self.docs / "Init/Prelude.html", '<div id="Nat"></div>')
         self.write(
             self.docs / "CslibFrontier/Current.html",
-            '<html lang="en"><head><script>const SITE_ROOT="../";</script></head>'
-            '<body><a href="../Init/Prelude.html#Nat">Nat</a>'
-            '<div id="Cslib.Complexity.CookLevin.SAT_npComplete"></div>'
-            '<div id="Cslib.Complexity.NP_eq_PCP_log"></div>'
-            '<div id="Cslib.Crypto.OneWay.exists_pseudorandomFunction"></div>'
-            '</body></html>',
-        )
-        self.write(
-            self.docs / "CslibFrontier/Current.html",
             '<html lang="en"><head><script>const SITE_ROOT=".././";</script></head><body>'
+            '<a href="../Init/Prelude.html#Nat">Nat</a>'
             '<div class="decl" id="Cslib.Complexity.CookLevin.SAT_npComplete">'
             '<div class="theorem"><div class="decl_header">'
             '<span class="fn"><a href=".././CslibFrontier/Current.html#Cslib.Complexity.CookLevin.SAT_npComplete">self</a></span>'

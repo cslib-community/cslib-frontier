@@ -118,7 +118,8 @@ private def parseArgs (args : List String) : IO (System.FilePath × Name) := do
   go "." `CslibFrontier args
 
 /-- Audit every declaration in `env` belonging to modules under `rootName`. -/
-private def auditEnvironment (env : Environment) (rootName : Name) : IO UInt32 := do
+private def auditEnvironment (env : Environment) (rootName : Name) (expectedModules : Nat) :
+    IO UInt32 := do
   let env := env.setExporting false
   let kenv := env.toKernelEnv
   let allowed : List Name := [``propext, ``Classical.choice, ``Quot.sound]
@@ -141,6 +142,9 @@ private def auditEnvironment (env : Environment) (rootName : Name) : IO UInt32 :
         verifiedClean := clean'
         unless disallowed.isEmpty do
           failures := failures.push s!"axiom audit: {name} from {moduleName} depends on {disallowed}"
+  if moduleCount != expectedModules then
+    IO.eprintln s!"error: axiom audit: expected {expectedModules} {rootName} module(s), audited {moduleCount}"
+    return 1
   if moduleCount == 0 || declarationCount == 0 then
     IO.eprintln s!"error: axiom audit: no {rootName} declarations found"
     return 1
@@ -158,11 +162,11 @@ unsafe def main (args : List String) : IO UInt32 := do
   let (srcDir, rootName) ← CslibFrontierScripts.CheckAxioms.parseArgs args
   let searchPath ← Lean.addSearchPathFromEnv (← Lean.getBuiltinSearchPath (← Lean.findSysroot))
   Lean.searchPathRef.set searchPath
-  let libDir := srcDir / rootName.toString
+  let libDir := rootName.components.foldl (fun p c => p / c.toString) srcDir
   let mods ← CslibFrontierScripts.CheckAxioms.discoverLeanModules rootName libDir
   if mods.isEmpty then
     IO.eprintln s!"error: axiom audit: no Lean modules found under {libDir}"
     return 1
   let imports := mods.map fun m => ({ module := m } : Lean.Import)
   Lean.withImportModules imports {} (trustLevel := 1024) fun env =>
-    CslibFrontierScripts.CheckAxioms.auditEnvironment env rootName
+    CslibFrontierScripts.CheckAxioms.auditEnvironment env rootName mods.size

@@ -178,6 +178,44 @@ def scrubbed_env() -> dict[str, str]:
     return {k: v for k, v in os.environ.items() if k not in TOKEN_VARIABLES}
 
 
+def _read_import_header_lines(path: Path) -> list[str]:
+    """Read only the leading Lean module/import header of `path`, stopping at the first code body line."""
+    header_lines: list[str] = []
+    block_depth = 0
+    with path.open("r", encoding="utf-8", errors="replace") as fh:
+        for raw_line in fh:
+            header_lines.append(raw_line)
+            i, n = 0, len(raw_line)
+            code_chars: list[str] = []
+            while i < n:
+                if block_depth > 0:
+                    if raw_line.startswith("/-", i):
+                        block_depth += 1
+                        i += 2
+                    elif raw_line.startswith("-/", i):
+                        block_depth -= 1
+                        i += 2
+                    else:
+                        i += 1
+                elif raw_line.startswith("--", i):
+                    break
+                elif raw_line.startswith("/-", i):
+                    block_depth = 1
+                    i += 2
+                else:
+                    code_chars.append(raw_line[i])
+                    i += 1
+            if block_depth > 0:
+                continue
+            stripped = "".join(code_chars).strip()
+            if not stripped or stripped in ("module", "prelude") or IMPORT_MOD_RE.match(stripped):
+                continue
+            # Lean requires all imports before the first non-header command.
+            header_lines.pop()
+            break
+    return header_lines
+
+
 def discover_sink_modules(root: Path, target: str = DEFAULT_TARGET) -> list[str]:
     """Return unimported (sink) leaf modules of glob-built library `target` under `root`.
 
@@ -191,8 +229,10 @@ def discover_sink_modules(root: Path, target: str = DEFAULT_TARGET) -> list[str]
     prefix = target + "."
     for mod in submodules:
         path = root / (mod.replace(".", "/") + ".lean")
-        text = path.read_text(encoding="utf-8", errors="replace")
-        masked, _ = masks(text)
+        header_text = "".join(_read_import_header_lines(path))
+        if not header_text:
+            continue
+        masked, _ = masks(header_text)
         for line in masked.splitlines():
             match = IMPORT_MOD_RE.match(line.strip())
             if match:

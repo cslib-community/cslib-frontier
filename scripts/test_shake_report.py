@@ -92,48 +92,51 @@ class ShakeReportTests(unittest.TestCase):
             self.assertEqual(sr.resolve_shake_targets("CslibFrontier", root=root), ["CslibFrontier"])
 
     def test_timeout_and_tool_error_still_exit_zero_and_write_summary(self) -> None:
-        with mock.patch.object(sr.subprocess, "run",
-                               side_effect=subprocess.TimeoutExpired(["lake"], 10)):
-            timed = sr.run_shake(timeout=10)
-        self.assertIn("timed out after 10s", timed.warning)
+        with mock.patch.object(sr, "resolve_shake_targets", return_value=["CslibFrontier"]):
+            with mock.patch.object(sr.subprocess, "run",
+                                   side_effect=subprocess.TimeoutExpired(["lake"], 10)):
+                timed = sr.run_shake(timeout=10)
+            self.assertIn("timed out after 10s", timed.warning)
 
-        err_proc = subprocess.CompletedProcess(
-            ["lake", "shake"], 1, stdout="",
-            stderr="error: `lake shake` only works with `module`s currently\n",
-        )
-        with mock.patch.dict(os.environ, {"GH_TOKEN": "secret", "GITHUB_TOKEN": "secret2"}), \
-                mock.patch.object(sr.subprocess, "run", return_value=err_proc) as run_mock:
-            failed = sr.run_shake()
-        self.assertIn("only works with 'module's", failed.warning)
-        self.assertNotIn("``", failed.warning)
-        passed_env = run_mock.call_args.kwargs["env"]
-        self.assertNotIn("GH_TOKEN", passed_env)
-        self.assertNotIn("GITHUB_TOKEN", passed_env)
-
-        # Silent signal/OOM crash (non-zero exit, empty stdout AND empty stderr) must warn.
-        for rc, expected in ((-9, "signal 9"), (137, "exited 137 with no output")):
-            with self.subTest(rc=rc):
-                crash_proc = subprocess.CompletedProcess(["lake", "shake"], rc, stdout="", stderr="")
-                with mock.patch.object(sr.subprocess, "run", return_value=crash_proc):
-                    crashed = sr.run_shake()
-                self.assertIn(expected, crashed.warning)
-                self.assertIn("Report incomplete", crashed.format_markdown())
-
-        with tempfile.TemporaryDirectory() as tmp:
-            summary_file = Path(tmp) / "summary.md"
-            ok_proc = subprocess.CompletedProcess(
-                ["lake", "shake"], 1,
-                stdout=f"{ROOT}/CslibFrontier/A.lean:\n  add #[import Cslib.Foo]\n",
-                stderr="",
+            err_proc = subprocess.CompletedProcess(
+                ["lake", "shake"], 1, stdout="",
+                stderr="error: `lake shake` only works with `module`s currently\n",
             )
-            out = io.StringIO()
-            with mock.patch.object(sr.subprocess, "run", return_value=ok_proc), \
-                    mock.patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(summary_file)}), \
-                    contextlib.redirect_stdout(out):
-                rc = sr.main(["--github"])
-            self.assertEqual(rc, 0)
-            self.assertIn("`Cslib.Foo`", out.getvalue())
-            self.assertIn("`Cslib.Foo`", summary_file.read_text())
+            with mock.patch.dict(os.environ, {"GH_TOKEN": "secret", "GITHUB_TOKEN": "secret2"}), \
+                    mock.patch.object(sr.subprocess, "run", return_value=err_proc) as run_mock:
+                failed = sr.run_shake()
+            self.assertIn("only works with 'module's", failed.warning)
+            self.assertNotIn("``", failed.warning)
+            passed_env = run_mock.call_args.kwargs["env"]
+            self.assertNotIn("GH_TOKEN", passed_env)
+            self.assertNotIn("GITHUB_TOKEN", passed_env)
+
+            # Silent signal/OOM crash (non-zero exit, empty stdout AND empty stderr) must warn.
+            for rc, expected in ((-9, "signal 9"), (137, "exited 137 with no output")):
+                with self.subTest(rc=rc):
+                    crash_proc = subprocess.CompletedProcess(
+                        ["lake", "shake"], rc, stdout="", stderr=""
+                    )
+                    with mock.patch.object(sr.subprocess, "run", return_value=crash_proc):
+                        crashed = sr.run_shake()
+                    self.assertIn(expected, crashed.warning)
+                    self.assertIn("Report incomplete", crashed.format_markdown())
+
+            with tempfile.TemporaryDirectory() as tmp:
+                summary_file = Path(tmp) / "summary.md"
+                ok_proc = subprocess.CompletedProcess(
+                    ["lake", "shake"], 1,
+                    stdout=f"{ROOT}/CslibFrontier/A.lean:\n  add #[import Cslib.Foo]\n",
+                    stderr="",
+                )
+                out = io.StringIO()
+                with mock.patch.object(sr.subprocess, "run", return_value=ok_proc), \
+                        mock.patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(summary_file)}), \
+                        contextlib.redirect_stdout(out):
+                    rc = sr.main(["--github"])
+                self.assertEqual(rc, 0)
+                self.assertIn("`Cslib.Foo`", out.getvalue())
+                self.assertIn("`Cslib.Foo`", summary_file.read_text())
 
 
 class ReleaseWorkflowTests(unittest.TestCase):
