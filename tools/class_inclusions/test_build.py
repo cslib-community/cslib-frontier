@@ -244,9 +244,9 @@ def lean_theorem_full_names(text: str) -> set[str]:
             elif scopes:
                 scopes.pop()
             continue
-        m = re.match(r"(?:@\[[^\]]*\]\s*)?((?:private|protected)\s+)?(?:theorem|lemma)\s+([^\s:({\[]+)",
+        m = re.match(r"(?:@\[[^\]]*\]\s*)*((?:(?:public|private|protected|noncomputable)\s+)*)(?:theorem|lemma)\s+([^\s:({\[]+)",
                      line)
-        if not m or (m.group(1) or "").strip() == "private":
+        if not m or "private" in (m.group(1) or "").split():
             continue
         name = m.group(2)
         if name.startswith("_root_."):
@@ -550,6 +550,77 @@ class IndexTests(unittest.TestCase):
                         x0 - 1.0 <= px <= x1 + 1.0 and y0 - 1.0 <= py <= y1 + 1.0,
                         f"separation {u} ⊊ {v} passes near/inside {cid} at ({px:.1f},{py:.1f})",
                     )
+
+
+class KernelVerificationTests(unittest.TestCase):
+    def test_co_closed_and_complement_theorem_tables_are_consistent(self) -> None:
+        for cls in ci.CO_CLOSED_THEOREMS:
+            self.assertIn(cls, ci.CO_CLOSED, f"{cls} in CO_CLOSED_THEOREMS missing from CO_CLOSED")
+        for a, b in ci.COMPLEMENT.items():
+            self.assertIn((a, b), ci.COMPLEMENT_THEOREMS,
+                          f"missing COMPLEMENT_THEOREMS entry for ({a}, {b})")
+
+    def test_library_complement_closure_uses_verified_theorems_only(self) -> None:
+        # Without `compl_mem_P` and `mem_coNP`, `P ⊆ NP` does NOT close to `P ⊆ coNP` in the library layer.
+        idx_no_co = _base_extra_index()
+        page_no_co = ci.render(idx_no_co)
+        m0 = re.search(r'<script id="zoo-data" type="application/json">(.*?)</script>', page_no_co, re.S)
+        self.assertIsNotNone(m0)
+        u0 = next(t for t in json.loads(m0.group(1))["tabs"] if t["id"] == "uniform")
+        self.assertEqual(u0["cells"]["P:coNP"]["s"], "known")
+
+        # Once `compl_mem_P` and `mem_coNP` are in the index, `P ⊆ coNP` becomes a verified library chain
+        # citing both Lean theorems in `aux`.
+        idx_co = _base_extra_index()
+        idx_co["declarations"]["Cslib.Complexity.compl_mem_P"] = theorem("P", "Cslib.Complexity.compl_mem_P")
+        idx_co["declarations"]["Cslib.Complexity.mem_coNP"] = theorem("NP", "Cslib.Complexity.mem_coNP")
+        page_co = ci.render(idx_co)
+        self.assertIn("Cslib.Complexity.compl_mem_P", page_co)
+        m1 = re.search(r'<script id="zoo-data" type="application/json">(.*?)</script>', page_co, re.S)
+        self.assertIsNotNone(m1)
+        u1 = next(t for t in json.loads(m1.group(1))["tabs"] if t["id"] == "uniform")
+        self.assertEqual(u1["cells"]["P:coNP"]["s"], "chained")
+        step = u1["cells"]["P:coNP"]["chain"][0]
+        self.assertEqual(step["kind"], "complement")
+        aux_decls = {a["decl"] for a in step["aux"]}
+        self.assertEqual(aux_decls, {"Cslib.Complexity.compl_mem_P", "Cslib.Complexity.mem_coNP"})
+        self.assertEqual(u1["classes"]["P"]["coClosedDecl"], "Cslib.Complexity.compl_mem_P")
+
+    def test_verify_edges_rejects_conditional_or_sorry_theorems(self) -> None:
+        import verify_edges as ve
+
+        good_src = """namespace Cslib.Complexity
+theorem P_subset_NP {α : Type} (enc : α ↪ List Bool) : P enc ⊆ NP enc := by
+  exact Subset.rfl
+end Cslib.Complexity
+"""
+        parsed = ve.parse_public_theorems("CslibFrontier/Computability/Complexity/Test.lean", good_src)
+        self.assertIn("Cslib.Complexity.P_subset_NP", parsed)
+        binders, ret = ve.split_binders_and_type(parsed["Cslib.Complexity.P_subset_NP"]["signature"], "P_subset_NP")
+        self.assertFalse(ve.has_top_level_arrow(ret))
+        self.assertTrue(ve.relation_matches_type("subset", ret))
+        self.assertIsNone(ve.BYPASS_RE.search(parsed["Cslib.Complexity.P_subset_NP"]["body"]))
+
+        # Conditional binder and top-level arrow must both be flagged.
+        cond_sig = "theorem P_eq_NP (hPRG : LogSeedPRGExists) (enc : α ↪ List Bool) : P enc = NP enc"
+        b2, r2 = ve.split_binders_and_type(cond_sig, "P_eq_NP")
+        bad = [p for p in re.findall(r"\([^()]*\)", b2) if not ve.ALLOWED_BINDER_RE.match(p)]
+        self.assertEqual(bad, ["(hPRG : LogSeedPRGExists)"])
+        self.assertTrue(ve.has_top_level_arrow("P enc = NP enc → EXP enc = NEXP enc"))
+        self.assertFalse(ve.relation_matches_type("ssubset", "P enc ⊆ NP enc"))
+        self.assertIsNotNone(ve.BYPASS_RE.search("theorem foo : True := by sorry"))
+        self.assertIsNotNone(ve.BYPASS_RE.search("theorem bar : True := by native_decide"))
+
+    def test_verify_edges_passes_on_repository_source(self) -> None:
+        lib = REPO / "CslibFrontier"
+        if not lib.is_dir():
+            self.skipTest("CslibFrontier/ not present")
+        import verify_edges as ve
+
+        errors, report = ve.audit_repository(REPO)
+        self.assertEqual(errors, [], "\n".join(errors))
+        self.assertGreater(report["zoo_theorems_audited"], 200)
+        self.assertGreaterEqual(report["verified_co_closed"], 27)
 
 
 if __name__ == "__main__":

@@ -579,7 +579,13 @@
     const aux = st.aux && st.aux.length
       ? `<br/><span class="zoo-sub">using ${st.aux.map((a) =>
         `<a href="${esc(a.href)}"><code>${esc(a.decl)}</code></a>`).join(", ")}</span>` : "";
-    return `<li>${stmt}${link ? `<br/>${link}${aux}` : ""}</li>`;
+    if (st.kind === "complement") {
+      const sub = st.via && st.via.length
+        ? `<ol class="zoo-steps">${st.via.map(renderLibStep).join("")}</ol>` : "";
+      const viaLink = link ? `<br/>${link}` : "";
+      return `<li>${stmt} — by verified complement of <code>${esc(st.from)}</code>${viaLink}${aux}${sub}</li>`;
+    }
+    return `<li>${stmt}${link ? `<br/>${link}${aux}` : aux}</li>`;
   }
 
   function renderLitStep(st) {
@@ -701,7 +707,9 @@
         ? `<p class="zoo-sub">Captures <strong>${esc(c.capture.cls)}</strong> on ordered finite structures (${esc(c.capture.source)})` +
           (c.capture.href ? `: <a href="${esc(c.capture.href)}"><code>${esc(c.capture.decl)}</code></a>` : "; not yet formalized") +
           `</p>` : "") +
-      (c.coClosed ? `<p class="zoo-sub">Complement: <strong>co-closed</strong> (${esc(c.coClosed)})</p>` : "") +
+      (c.coClosed ? `<p class="zoo-sub">Complement: <strong>co-closed</strong> (${esc(c.coClosed)})` +
+        (c.coClosedHref ? `: <a href="${esc(c.coClosedHref)}"><code>${esc(c.coClosedDecl)}</code></a>` : "") +
+        `</p>` : "") +
       (c.complement ? `<p class="zoo-sub">Complement class: <strong>${esc(c.complement)}</strong></p>` : "");
     body += `<p class="zoo-sub"><strong>Contains (${c.down.length}):</strong> ` +
       (c.down.length ? c.down.map(esc).join(", ") : "none in this grid") + `</p>`;
