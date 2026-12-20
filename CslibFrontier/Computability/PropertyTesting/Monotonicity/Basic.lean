@@ -420,6 +420,10 @@ theorem relDistMonotone_of_monotone {f : (ι → Bool) → Bool} (hf : Monotone 
     relDistMonotone f = 0 :=
   Hamming.relDistToProperty_of_mem ⟨fun _ => false, monotone_const⟩ hf
 
+/-- Relative distance to monotone is always at most `1`. -/
+theorem relDistMonotone_le_one (f : (ι → Bool) → Bool) : relDistMonotone f ≤ 1 :=
+  Hamming.relDistToProperty_le_one f ⟨fun _ => false, monotone_const⟩
+
 /-! ### The fraction of violated edges -/
 
 /-- The **fraction of violated edges** of `f`: the number of violated edges divided by the

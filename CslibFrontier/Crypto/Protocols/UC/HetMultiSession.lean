@@ -105,7 +105,8 @@ Canetti's hypothesis that `ρ`, `π`, and `φ` are all bounded protocols.
 * `Cslib.Crypto.Protocols.UC.liftHetMultiParty_map`,
   `Cslib.Crypto.Protocols.UC.liftHetMultiParty_bind`,
   `Cslib.Crypto.Protocols.UC.liftHetMultiParty_query_inl`,
-  `Cslib.Crypto.Protocols.UC.liftHetMultiParty_query_inr`: interface laws for lifting
+  `Cslib.Crypto.Protocols.UC.liftHetMultiParty_query_inr`,
+  `Cslib.Crypto.Protocols.UC.liftHetMultiParty_sample`: interface laws for lifting
   subroutine party-port programs (`liftHetMultiParty`) over maps, binds, private coins, and calls.
 * `Cslib.Crypto.Protocols.UC.exec_composeHetFamily_dummy`: running `composeHetFamily ρ π` with
   the dummy adversary equals running `hetSessionRouter` against `absorbHetMultiHybrid`.
@@ -280,6 +281,16 @@ theorem liftHetMultiParty_query_inr {m n : ℕ} {SubIn SubOut NQ NR : Fin m → 
           (SSP.depSessionSpec fun j => protocolSpec n (SubIn j) (SubOut j) (NQ j) (NR j)))
         (.inr ⟨c.session, Sum.inl (c.party, c.input)⟩) := by
   rw [liftHetMultiParty]; erw [OracleComp.interpret_query]; dsimp only [OracleComp.sumHandler]; rfl
+
+/-- `liftHetMultiParty` preserves private-coin samples `ProbOracleComp.sample p`. -/
+theorem liftHetMultiParty_sample {m n : ℕ} {SubIn SubOut NQ NR : Fin m → Type} {α : Type}
+    (p : ProbComp α) :
+    liftHetMultiParty (NQ := NQ) (NR := NR)
+        (ProbOracleComp.sample (spec := hetMultiPartySpec m n SubIn SubOut) p) =
+      ProbOracleComp.sample p := by
+  change OracleComp.interpret _ (ProbOracleComp.sample p) = _
+  rw [ProbOracleComp.interpret_sample, ← OracleComp.substitute_eq_interpret]
+  rfl
 
 /-- Packaging of per-session routed network replies `RoutedNetR (SubOut j) (NR j)` into an outer
 composed reply summand `OuterR`, shared between tagged heterogeneous and untagged homogeneous
@@ -511,6 +522,28 @@ def hetSessionHopEnv {m n : ℕ} {In Out NetQ NetR : Type}
     Environment n (SubIn j₀) (SubOut j₀)
       (RoutedNetQ n (SubIn j₀) (NQ₁ j₀)) (RoutedNetR (SubOut j₀) (NR₁ j₀)) :=
   pkgSessionHopEnv (hetReplyPkg m SubOut NR₁) C ρ π φ S Z j₀
+
+/-- Definitional unfolding of `hetSessionHopEnv` as `SSP.hybridDistinguisherDep` over
+`absorbHetMultiHybrid`. -/
+theorem hetSessionHopEnv_apply {m n : ℕ} {In Out NetQ NetR : Type}
+    {SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Fin m → Type}
+    (C : Finset (Fin n))
+    (ρ : HetMultiHybridProtocol m n In Out NetQ NetR SubIn SubOut)
+    (π : (j : Fin m) → Protocol n (SubIn j) (SubOut j) (NQ₁ j) (NR₁ j))
+    (φ : (j : Fin m) → Protocol n (SubIn j) (SubOut j) (NQ₂ j) (NR₂ j))
+    (S : (j : Fin m) →
+      Adversary n (RoutedNetQ n (SubIn j) (NQ₁ j)) (RoutedNetR (SubOut j) (NR₁ j))
+        (RoutedNetQ n (SubIn j) (NQ₂ j)) (RoutedNetR (SubOut j) (NR₂ j)))
+    (Z : Environment n In Out
+      (RoutedNetQ n In (HetMultiNetQ m NetQ fun i => RoutedNetQ n (SubIn i) (NQ₁ i)))
+      (RoutedNetR Out (NetR ⊕ ((i : Fin m) × RoutedNetR (SubOut i) (NR₁ i)))))
+    (j₀ : Fin m) (κ : ℕ) (z : List Bool) :
+    hetSessionHopEnv C ρ π φ S Z j₀ κ z =
+      SSP.hybridDistinguisherDep
+        (fun j => corruptRouter C (π j κ C))
+        (fun j => execMachine (φ j) (S j) κ C)
+        (absorbHetMultiHybrid C ρ Z κ z) j₀ := by
+  rfl
 
 /-- Polynomial dominating both a real session `corruptRouter C (π j κ C)` (`pπ`) and an ideal
 simulated session `execMachine (φ j) (S j) κ C` (`(pD + 1) * (pφ + 1) + pφ`). -/
