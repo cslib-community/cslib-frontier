@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Electrical.ReflectometerCalibration.Enclosure
+import CslibFrontier.Languages.Electrical.Mismatch
 
 /-!
 # One-port measurement uncertainty after calibration
@@ -16,14 +17,18 @@ A calibrated one-port reflectometer (a vector network analyzer port is the usual
 load `Γ` through its true error box `e` (`OnePortError.measure`), the reading is perturbed by
 noise and drift, and the instrument corrects the perturbed reading `w` with an *estimate* `ê` of
 the error box (`OnePortError.correct`). This file bounds the distance from the corrected value
-`ê.correct w` to the true load `Γ`, exactly and with closed forms, in the three standard ways.
+`ê.correct w` to the true load `Γ`, exactly and with closed forms: through the residual error box,
+from term-by-term errors of the estimate, and for OSL calibration with noisy readings.
 
 ## The residual error box
 
-The composition of the correction with the true box is again a one-port error box `E`, the
-*residual* box, with residual directivity `E.D`, source match `E.S` and tracking `E.R` (near
-`1`). The usual uncertainty model `|E.D| + |E.R - 1| |Γ| + |E.S| |Γ|²` is a first-order
-approximation of `E.measure Γ - Γ`. The exact error is (`OnePortError.measure_sub_self`)
+Correcting with `ê` the exact reading through `e` is again a one-port error box, the *residual*
+box `residual e ê`, with residual directivity `(e.D - ê.D) / A`, source match
+`e.S - ê.S e.R / A` and tracking `e.R ê.R / A²`, where `A = ê.R + ê.S (e.D - ê.D)`
+(`correct_measure_eq_residual`, when `A ≠ 0` and the correction's denominator is nonzero; for
+`A = 0` the composition has a pole at `Γ = 0` and is not a box). The usual uncertainty model
+`|E.D| + |E.R - 1| |Γ| + |E.S| |Γ|²` is a first-order approximation of `E.measure Γ - Γ` for a
+box `E`; the exact error is (`OnePortError.measure_sub_self`)
 
   `E.measure Γ - Γ = (E.D + (E.R - 1 - E.D E.S) Γ + E.S Γ²) / (1 - E.S Γ)`,
 
@@ -33,6 +38,7 @@ so (`OnePortError.norm_measure_sub_le`) with `|E.D| ≤ dD`, `|E.S| ≤ dS`, `|E
   `|E.measure Γ - Γ| ≤ (dD + (dT + dD dS) ρ + dS ρ²) / (1 - dS ρ)`.
 
 The second-order cross term `dD dS ρ` and the denominator are what the first-order model drops.
+Applied to `E = residual e ê`, this bounds the error of a correction of an exact reading.
 
 ## From the error-box estimate
 
@@ -44,12 +50,12 @@ the reading `w` is within `η` of the true reading `e.measure Γ`, `|Γ| ≤ ρ`
   `uncNum = ((δD + η)(1 + σ' ρ) + δR ρ) (1 + σ ρ) / τ + δS ρ²`,
   `uncLoss = (δR + σ' (δD + η)) (1 + σ ρ) / τ + δS ρ`,
 
-whenever `σ ρ < 1` and `uncLoss < 1`; the correction's denominator is then nonzero. The three
-terms of `uncNum` are the directivity term (with the noise, which enters exactly as a directivity
-error), the tracking term `∝ ρ` and the source-match term `∝ ρ²`; `uncLoss` collects the
-second-order terms. The noise-only case `δD = δS = δR = 0`, `ê = e` bounds how far a perturbed
-reading moves the corrected value (`norm_correct_sub_le_of_noise`). `uncBound` and `uncCheck`
-evaluate the bound over `ℚ` (`norm_correct_sub_le_uncBound`).
+whenever `σ ρ < 1` (which keeps `1 - e.S Γ` away from `0`) and `uncLoss < 1`; the correction's
+denominator is then nonzero. The three terms of `uncNum` are the directivity term (with the noise,
+which enters exactly as a directivity error), the tracking term `∝ ρ` and the source-match term
+`∝ ρ²`; `uncLoss` collects the second-order terms. `uncBound` and `uncCheck` evaluate the bound
+over `ℚ` (`norm_correct_sub_le_uncBound`); `noiseBound` is the case `ê = e`, the move of the
+corrected value under a reading perturbation alone.
 
 ## Chaining with OSL calibration
 
@@ -59,15 +65,18 @@ standard: `e.correct (m i)` is a standard read exactly as `m i`, within `s i` of
 standard `x i`. So the tolerances of `Enclosure` (`oslDisk_contains`) apply with `r + s`, at the
 load `e.correct w` read exactly as `w`, which is within `t` of the true load. The
 **measurement disk** `measDisk c m w r s t` has center the corrected value and radius
-`oslRadius c (r + s) g + t` (`measDisk_contains`); with `s` and `t` the noise bounds of
-`norm_correct_sub_le_of_noise`, the disk is certified from the definitions, the readings, the
-tolerances, the noise levels and bounds `|e.S| ≤ σ`, `|e.R| ≥ τ` on the true box only
-(`measDisk_contains_of_noise`). Drift between calibration and measurement is either a
+`oslRadius c (r + s) g + t` (`measDisk_contains`); with `s` and `t` given by `noiseBound`
+(`norm_correct_sub_le_uncBound` with `ê = e`), the disk is certified from the definitions, the
+readings, the tolerances, the noise levels and bounds `|e.S| ≤ σ`, `|e.R| ≥ τ` on the true box
+only (`measDisk_contains_of_noise`). Drift between calibration and measurement is either a
 perturbation of the readings (in `η`) or of the box (in `δD`, `δS`, `δR`); leakage into the
 receiver is part of the directivity, and its drift is in `δD`.
 
 ## Main definitions
 
+* `Cslib.Electrical.Reflectometer.OnePortError.residual`: the residual error box.
+* `Cslib.Electrical.Reflectometer.corrErrNum`, `Cslib.Electrical.Reflectometer.corrErrDen`:
+  numerator and denominator of the exact error of a corrected noisy reading.
 * `Cslib.Electrical.Reflectometer.uncNum`, `Cslib.Electrical.Reflectometer.uncLoss`: numerator
   and second-order loss of the bound.
 * `Cslib.Electrical.Reflectometer.uncBound`, `Cslib.Electrical.Reflectometer.uncCheck`,
@@ -76,12 +85,12 @@ receiver is part of the directivity, and its drift is in `δD`.
 
 ## Main results
 
-* `Cslib.Electrical.Reflectometer.OnePortError.measure_sub_self`,
+* `Cslib.Electrical.Reflectometer.OnePortError.correct_measure_eq_residual`,
+  `Cslib.Electrical.Reflectometer.OnePortError.measure_sub_self`,
   `Cslib.Electrical.Reflectometer.OnePortError.norm_measure_sub_le`: the residual-box model,
   exact.
 * `Cslib.Electrical.Reflectometer.correct_sub_eq`,
   `Cslib.Electrical.Reflectometer.norm_correct_sub_le`,
-  `Cslib.Electrical.Reflectometer.norm_correct_sub_le_of_noise`,
   `Cslib.Electrical.Reflectometer.norm_correct_sub_le_uncBound`: the bound from an error-box
   estimate and a noisy reading.
 * `Cslib.Electrical.Reflectometer.measDisk_contains`,
@@ -91,8 +100,8 @@ receiver is part of the directivity, and its drift is in `δD`.
 ## References
 
 * Hewlett-Packard, *Applying Error Correction to Network Analyzer Measurements*, Application Note
-  1287-3, publication 5965-7709E, 1997 (p. 4, "One-Port Calibration"), for the error model. The
-  bounds are original; they make exact the first-order residual-error model of that note.
+  1287-3, publication 5965-7709E, 1997 (p. 4, "One-Port Calibration"), for the three-term error
+  model. The residual box and the bounds are original.
 -/
 
 public section
@@ -105,43 +114,69 @@ open Cslib.LinearAlgebra (toComplex)
 
 namespace OnePortError
 
-/-- **The exact residual error.** For any one-port error box `E` (a residual box: the
-correction composed with the true box),
+section Field
+
+variable {K : Type*} [Field K]
+
+/-- The **residual error box** of correcting with `ê` what is read through `e`: with
+`A = ê.R + ê.S (e.D - ê.D)`, residual directivity `(e.D - ê.D) / A`, source match
+`e.S - ê.S e.R / A` and tracking `e.R ê.R / A²` (`correct_measure_eq_residual`). -/
+@[expose] def residual (e ê : OnePortError K) : OnePortError K where
+  D := (e.D - ê.D) / (ê.R + ê.S * (e.D - ê.D))
+  S := e.S - ê.S * e.R / (ê.R + ê.S * (e.D - ê.D))
+  R := e.R * ê.R / (ê.R + ê.S * (e.D - ê.D)) ^ 2
+
+/-- **Correction of an exact reading is the residual box.** If `A = ê.R + ê.S (e.D - ê.D) ≠ 0`,
+`1 - e.S Γ ≠ 0` and the correction of `e.measure Γ` has a nonzero denominator, then
+`ê.correct (e.measure Γ) = (residual e ê).measure Γ`, with `1 - (residual e ê).S Γ ≠ 0`. -/
+theorem correct_measure_eq_residual {e ê : OnePortError K} {Γ : K}
+    (hA : ê.R + ê.S * (e.D - ê.D) ≠ 0) (hP : 1 - e.S * Γ ≠ 0)
+    (hc : ê.R + ê.S * (e.measure Γ - ê.D) ≠ 0) :
+    1 - (residual e ê).S * Γ ≠ 0 ∧ ê.correct (e.measure Γ) = (residual e ê).measure Γ := by
+  have hP' : 1 - Γ * e.S ≠ 0 := by rwa [mul_comm]
+  set A := ê.R + ê.S * (e.D - ê.D) with hAdef
+  -- Both sides are `N / Q` with `N = e.D - ê.D + (e.R - (e.D - ê.D) e.S) Γ` and
+  -- `Q = A - (e.S A - ê.S e.R) Γ`.
+  have hnum : e.measure Γ - ê.D = (e.D - ê.D + (e.R - (e.D - ê.D) * e.S) * Γ) / (1 - e.S * Γ) := by
+    rw [measure_eq]; field_simp; ring
+  have hden : ê.R + ê.S * (e.measure Γ - ê.D) =
+      (A - (e.S * A - ê.S * e.R) * Γ) / (1 - e.S * Γ) := by
+    rw [measure_eq, hAdef]; field_simp; ring
+  have hQ : A - (e.S * A - ê.S * e.R) * Γ ≠ 0 := by
+    rw [hden] at hc; exact (div_ne_zero_iff.1 hc).1
+  have h1 : 1 - (residual e ê).S * Γ = (A - (e.S * A - ê.S * e.R) * Γ) / A := by
+    simp only [residual, ← hAdef]; field_simp
+  refine ⟨by rw [h1]; exact div_ne_zero hQ hA, ?_⟩
+  rw [correct_eq, hden, hnum, div_div_div_cancel_right₀ hP, measure_eq, h1, div_div_eq_mul_div,
+    div_eq_iff hQ, add_mul, div_mul_cancel₀ _ hQ]
+  simp only [residual, ← hAdef]
+  field_simp
+  rw [hAdef]
+  ring
+
+/-- **The exact residual error.** For any one-port error box `E`,
 `E.measure Γ - Γ = (E.D + (E.R - 1 - E.D E.S) Γ + E.S Γ²) / (1 - E.S Γ)`. -/
-theorem measure_sub_self {K : Type*} [Field K] (E : OnePortError K) {Γ : K}
-    (hΓ : 1 - E.S * Γ ≠ 0) :
+theorem measure_sub_self (E : OnePortError K) {Γ : K} (hΓ : 1 - E.S * Γ ≠ 0) :
     E.measure Γ - Γ = (E.D + (E.R - 1 - E.D * E.S) * Γ + E.S * Γ ^ 2) / (1 - E.S * Γ) := by
   rw [measure_eq, eq_div_iff hΓ, sub_mul, add_mul, div_mul_cancel₀ _ hΓ]
   ring
 
-/-- **The residual-error model, exact.** With residual directivity `|E.D| ≤ dD`, source match
-`|E.S| ≤ dS`, tracking `|E.R - 1| ≤ dT` and a load `|Γ| ≤ ρ` with `dS ρ < 1`,
-`|E.measure Γ - Γ| ≤ (dD + (dT + dD dS) ρ + dS ρ²) / (1 - dS ρ)`. -/
+end Field
+
+/-- **The residual-error model, exact.** For a box `E` (e.g. `residual e ê`) with directivity
+`|E.D| ≤ dD`, source match `|E.S| ≤ dS`, tracking `|E.R - 1| ≤ dT` and a load `|Γ| ≤ ρ` with
+`dS ρ < 1`, `|E.measure Γ - Γ| ≤ (dD + (dT + dD dS) ρ + dS ρ²) / (1 - dS ρ)`. -/
 theorem norm_measure_sub_le {𝕜 : Type*} [NormedField 𝕜] (E : OnePortError 𝕜) {Γ : 𝕜}
     {dD dS dT ρ : ℝ} (hD : ‖E.D‖ ≤ dD) (hS : ‖E.S‖ ≤ dS) (hT : ‖E.R - 1‖ ≤ dT) (hΓ : ‖Γ‖ ≤ ρ)
     (h1 : dS * ρ < 1) :
     ‖E.measure Γ - Γ‖ ≤ (dD + (dT + dD * dS) * ρ + dS * ρ ^ 2) / (1 - dS * ρ) := by
-  have hρ : 0 ≤ ρ := (norm_nonneg _).trans hΓ
-  have hdD : 0 ≤ dD := (norm_nonneg _).trans hD
-  have hdS : 0 ≤ dS := (norm_nonneg _).trans hS
-  have hdT : 0 ≤ dT := (norm_nonneg _).trans hT
-  have hSΓ : ‖E.S * Γ‖ ≤ dS * ρ := by
-    rw [norm_mul]; exact mul_le_mul hS hΓ (norm_nonneg _) hdS
-  have hP : 1 - dS * ρ ≤ ‖1 - E.S * Γ‖ := by
-    have := norm_sub_norm_le (1 : 𝕜) (E.S * Γ)
-    rw [norm_one] at this
-    linarith
+  have hP := (norm_one_sub_mul_mem hS hΓ).1
   have hP0 : 1 - E.S * Γ ≠ 0 := norm_pos_iff.1 (by linarith)
   have hN : ‖E.D + (E.R - 1 - E.D * E.S) * Γ + E.S * Γ ^ 2‖ ≤
-      dD + (dT + dD * dS) * ρ + dS * ρ ^ 2 := by
-    have hc : ‖E.R - 1 - E.D * E.S‖ ≤ dT + dD * dS := by
-      refine (norm_sub_le _ _).trans (add_le_add hT ?_)
-      rw [norm_mul]; exact mul_le_mul hD hS (norm_nonneg _) hdD
-    refine (norm_add_le _ _).trans (add_le_add ((norm_add_le _ _).trans (add_le_add hD ?_)) ?_)
-    · rw [norm_mul]
-      exact mul_le_mul hc hΓ (norm_nonneg _) (by positivity)
-    · rw [norm_mul, norm_pow]
-      exact mul_le_mul hS (pow_le_pow_left₀ (norm_nonneg _) hΓ 2) (by positivity) hdS
+      dD + (dT + dD * dS) * ρ + dS * ρ ^ 2 :=
+    norm_add_le_of_le (norm_add_le_of_le hD
+      (norm_mul_le_of_le (norm_sub_le_of_le hT (norm_mul_le_of_le hD hS)) hΓ))
+      (norm_mul_le_of_le hS (by rw [norm_pow]; exact pow_le_pow_left₀ (norm_nonneg _) hΓ 2))
   rw [measure_sub_self E hP0, norm_div]
   exact div_le_div₀ ((norm_nonneg _).trans hN) hN (by linarith) hP
 
@@ -165,36 +200,33 @@ variable {F : Type*} [Field F]
 
 variable {K : Type*} [Field K]
 
-/-- **The exact error of a corrected noisy reading.** With the true box `e`, the estimate `ê`,
-the perturbed reading `w` of a load `Γ` (`1 - e.S Γ ≠ 0`) and the abbreviations
-`P = (1 - e.S Γ) / e.R`, `ε = (e.D - ê.D) + (w - e.measure Γ)` (directivity error plus noise),
-`b = ê.S - e.S`, `c = ê.R - e.R`, the correction's denominator is
-`e.R / (1 - e.S Γ) · (1 + (c + ê.S ε) P + b Γ)` and, when that is nonzero,
-`ê.correct w - Γ = ((ε (1 - ê.S Γ) - c Γ) P - b Γ²) / (1 + (c + ê.S ε) P + b Γ)`. -/
+/-- The numerator of the error of a corrected noisy reading: with `P = (1 - e.S Γ) / e.R`,
+`ε = (e.D - ê.D) + (w - e.measure Γ)` (directivity error plus noise), `b = ê.S - e.S`,
+`c = ê.R - e.R`, it is `(ε (1 - ê.S Γ) - c Γ) P - b Γ²`. -/
+@[expose] def corrErrNum (e ê : OnePortError K) (Γ w : K) : K :=
+  ((e.D - ê.D + (w - e.measure Γ)) * (1 - ê.S * Γ) - (ê.R - e.R) * Γ) *
+    ((1 - e.S * Γ) / e.R) - (ê.S - e.S) * Γ ^ 2
+
+/-- The denominator of the error of a corrected noisy reading, `1 + (c + ê.S ε) P + b Γ` in the
+notation of `corrErrNum`. -/
+@[expose] def corrErrDen (e ê : OnePortError K) (Γ w : K) : K :=
+  1 + (ê.R - e.R + ê.S * (e.D - ê.D + (w - e.measure Γ))) * ((1 - e.S * Γ) / e.R) +
+    (ê.S - e.S) * Γ
+
+/-- **The exact error of a corrected noisy reading.** With the true box `e` (`e.R ≠ 0`), the
+estimate `ê` and the perturbed reading `w` of a load `Γ` (`1 - e.S Γ ≠ 0`), the correction's
+denominator is `e.R / (1 - e.S Γ) · corrErrDen` and, when `corrErrDen ≠ 0`,
+`ê.correct w - Γ = corrErrNum / corrErrDen`. -/
 theorem correct_sub_eq {e ê : OnePortError K} {Γ w : K} (hR : e.R ≠ 0) (hP : 1 - e.S * Γ ≠ 0) :
-    ê.R + ê.S * (w - ê.D) = e.R / (1 - e.S * Γ) *
-        (1 + (ê.R - e.R + ê.S * (e.D - ê.D + (w - e.measure Γ))) * ((1 - e.S * Γ) / e.R) +
-          (ê.S - e.S) * Γ) ∧
-      (1 + (ê.R - e.R + ê.S * (e.D - ê.D + (w - e.measure Γ))) * ((1 - e.S * Γ) / e.R) +
-          (ê.S - e.S) * Γ ≠ 0 →
-        ê.correct w - Γ =
-          (((e.D - ê.D + (w - e.measure Γ)) * (1 - ê.S * Γ) - (ê.R - e.R) * Γ) *
-              ((1 - e.S * Γ) / e.R) - (ê.S - e.S) * Γ ^ 2) /
-            (1 + (ê.R - e.R + ê.S * (e.D - ê.D + (w - e.measure Γ))) * ((1 - e.S * Γ) / e.R) +
-              (ê.S - e.S) * Γ)) := by
+    ê.R + ê.S * (w - ê.D) = e.R / (1 - e.S * Γ) * corrErrDen e ê Γ w ∧
+      (corrErrDen e ê Γ w ≠ 0 → ê.correct w - Γ = corrErrNum e ê Γ w / corrErrDen e ê Γ w) := by
   have hm : e.measure Γ = e.D + e.R * Γ / (1 - e.S * Γ) := OnePortError.measure_eq e Γ
   have hP' : 1 - Γ * e.S ≠ 0 := by rwa [mul_comm]
-  have hden : ê.R + ê.S * (w - ê.D) = e.R / (1 - e.S * Γ) *
-      (1 + (ê.R - e.R + ê.S * (e.D - ê.D + (w - e.measure Γ))) * ((1 - e.S * Γ) / e.R) +
-        (ê.S - e.S) * Γ) := by
-    rw [hm]; field_simp; ring
+  have hden : ê.R + ê.S * (w - ê.D) = e.R / (1 - e.S * Γ) * corrErrDen e ê Γ w := by
+    rw [corrErrDen, hm]; field_simp; ring
   refine ⟨hden, fun hX => ?_⟩
-  have hnum : w - ê.D = e.R / (1 - e.S * Γ) *
-      (Γ * (1 + (ê.R - e.R + ê.S * (e.D - ê.D + (w - e.measure Γ))) * ((1 - e.S * Γ) / e.R) +
-          (ê.S - e.S) * Γ) +
-        (((e.D - ê.D + (w - e.measure Γ)) * (1 - ê.S * Γ) - (ê.R - e.R) * Γ) *
-            ((1 - e.S * Γ) / e.R) - (ê.S - e.S) * Γ ^ 2)) := by
-    rw [hm]; field_simp; ring
+  have hnum : w - ê.D = e.R / (1 - e.S * Γ) * (Γ * corrErrDen e ê Γ w + corrErrNum e ê Γ w) := by
+    rw [corrErrDen, corrErrNum, hm]; field_simp; ring
   rw [OnePortError.correct_eq, hden, hnum, mul_div_mul_left _ _ (div_ne_zero hR hP), add_div,
     mul_div_cancel_right₀ _ hX, add_sub_cancel_left]
 
@@ -203,8 +235,8 @@ variable {𝕜 : Type*} [NormedField 𝕜]
 /-- **One-port uncertainty from an error-box estimate.** If the estimate `ê` is within `δD`,
 `δS`, `δR` of the true box `e` term by term, the reading `w` is within `η` of the true reading
 `e.measure Γ`, the load has `|Γ| ≤ ρ`, `|e.S| ≤ σ`, `|ê.S| ≤ σ'`, `|e.R| ≥ τ > 0`, `σ ρ < 1`
-and `uncLoss < 1`, then the correction of `w` has a nonzero denominator and
-`|ê.correct w - Γ| ≤ uncNum / (1 - uncLoss)`. -/
+(which keeps `1 - e.S Γ ≠ 0`) and `uncLoss < 1`, then the correction of `w` has a nonzero
+denominator and `|ê.correct w - Γ| ≤ uncNum / (1 - uncLoss)`. -/
 theorem norm_correct_sub_le {e ê : OnePortError 𝕜} {Γ w : 𝕜} {δD δS δR η σ σ' τ ρ : ℝ}
     (hD : ‖ê.D - e.D‖ ≤ δD) (hS : ‖ê.S - e.S‖ ≤ δS) (hR : ‖ê.R - e.R‖ ≤ δR)
     (hw : ‖w - e.measure Γ‖ ≤ η) (hΓ : ‖Γ‖ ≤ ρ) (hσ : ‖e.S‖ ≤ σ) (hσ' : ‖ê.S‖ ≤ σ')
@@ -212,75 +244,37 @@ theorem norm_correct_sub_le {e ê : OnePortError 𝕜} {Γ w : 𝕜} {δD δS δ
     (hloss : uncLoss δD δS δR η σ σ' τ ρ < 1) :
     ê.R + ê.S * (w - ê.D) ≠ 0 ∧
       ‖ê.correct w - Γ‖ ≤ uncNum δD δS δR η σ σ' τ ρ / (1 - uncLoss δD δS δR η σ σ' τ ρ) := by
-  have hρ : 0 ≤ ρ := (norm_nonneg _).trans hΓ
-  have hσ0 : 0 ≤ σ := (norm_nonneg _).trans hσ
-  have hσ'0 : 0 ≤ σ' := (norm_nonneg _).trans hσ'
-  have hδS : 0 ≤ δS := (norm_nonneg _).trans hS
-  have hδR : 0 ≤ δR := (norm_nonneg _).trans hR
   have hR0 : e.R ≠ 0 := norm_pos_iff.1 (hτ.trans_le hτR)
-  -- `|1 - e.S Γ|` is between `1 - σ ρ` and `1 + σ ρ`.
-  have hSΓ : ‖e.S * Γ‖ ≤ σ * ρ := by
-    rw [norm_mul]; exact mul_le_mul hσ hΓ (norm_nonneg _) hσ0
-  have hPlo : 1 - σ * ρ ≤ ‖1 - e.S * Γ‖ := by
-    have := norm_sub_norm_le (1 : 𝕜) (e.S * Γ)
-    rw [norm_one] at this
-    linarith
+  obtain ⟨hPlo, hPhi⟩ := norm_one_sub_mul_mem hσ hΓ
   have hP0 : 1 - e.S * Γ ≠ 0 := norm_pos_iff.1 (by linarith)
   have hPR : ‖(1 - e.S * Γ) / e.R‖ ≤ (1 + σ * ρ) / τ := by
     rw [norm_div]
-    refine div_le_div₀ (by positivity) ?_ hτ hτR
-    exact (norm_sub_le _ _).trans (by rw [norm_one]; linarith)
-  set ε := e.D - ê.D + (w - e.measure Γ) with hε
-  have hεb : ‖ε‖ ≤ δD + η := (norm_add_le _ _).trans (add_le_add (by rwa [norm_sub_rev]) hw)
-  have hδη : 0 ≤ δD + η := (norm_nonneg _).trans hεb
-  have hbΓ : ‖(ê.S - e.S) * Γ‖ ≤ δS * ρ := by
-    rw [norm_mul]; exact mul_le_mul hS hΓ (norm_nonneg _) hδS
+    exact div_le_div₀ ((norm_nonneg _).trans hPhi) hPhi hτ hτR
+  have hεb : ‖e.D - ê.D + (w - e.measure Γ)‖ ≤ δD + η :=
+    norm_add_le_of_le (by rwa [norm_sub_rev]) hw
   -- The denominator.
-  have hXlo : 1 - uncLoss δD δS δR η σ σ' τ ρ ≤
-      ‖1 + (ê.R - e.R + ê.S * ε) * ((1 - e.S * Γ) / e.R) + (ê.S - e.S) * Γ‖ := by
-    have hc : ‖(ê.R - e.R + ê.S * ε) * ((1 - e.S * Γ) / e.R)‖ ≤
-        (δR + σ' * (δD + η)) * ((1 + σ * ρ) / τ) := by
-      rw [norm_mul]
-      refine mul_le_mul ((norm_add_le _ _).trans (add_le_add hR ?_)) hPR (norm_nonneg _)
-        (by positivity)
-      rw [norm_mul]; exact mul_le_mul hσ' hεb (norm_nonneg _) hσ'0
+  have hXlo : 1 - uncLoss δD δS δR η σ σ' τ ρ ≤ ‖corrErrDen e ê Γ w‖ := by
+    have hc := norm_add_le_of_le
+      (norm_mul_le_of_le (norm_add_le_of_le hR (norm_mul_le_of_le hσ' hεb)) hPR)
+      (norm_mul_le_of_le hS hΓ)
     have h1 := norm_sub_norm_le (1 : 𝕜)
-      (-((ê.R - e.R + ê.S * ε) * ((1 - e.S * Γ) / e.R) + (ê.S - e.S) * Γ))
+      (-((ê.R - e.R + ê.S * (e.D - ê.D + (w - e.measure Γ))) * ((1 - e.S * Γ) / e.R) +
+        (ê.S - e.S) * Γ))
     rw [norm_one, norm_neg, sub_neg_eq_add, ← add_assoc] at h1
-    have h2 := norm_add_le ((ê.R - e.R + ê.S * ε) * ((1 - e.S * Γ) / e.R)) ((ê.S - e.S) * Γ)
-    rw [uncLoss]
+    rw [uncLoss, corrErrDen]
     linarith
-  have hX0 : 1 + (ê.R - e.R + ê.S * ε) * ((1 - e.S * Γ) / e.R) + (ê.S - e.S) * Γ ≠ 0 :=
-    norm_pos_iff.1 (by linarith)
+  have hX0 : corrErrDen e ê Γ w ≠ 0 := norm_pos_iff.1 (by linarith)
   obtain ⟨hden, hsub⟩ := correct_sub_eq (ê := ê) (w := w) hR0 hP0
   refine ⟨by rw [hden]; exact mul_ne_zero (div_ne_zero hR0 hP0) hX0, ?_⟩
   -- The numerator.
-  have hY : ‖(ε * (1 - ê.S * Γ) - (ê.R - e.R) * Γ) * ((1 - e.S * Γ) / e.R) -
-      (ê.S - e.S) * Γ ^ 2‖ ≤ uncNum δD δS δR η σ σ' τ ρ := by
-    have ha : ‖ε * (1 - ê.S * Γ) - (ê.R - e.R) * Γ‖ ≤ (δD + η) * (1 + σ' * ρ) + δR * ρ := by
-      refine (norm_sub_le _ _).trans (add_le_add ?_ ?_)
-      · rw [norm_mul]
-        refine mul_le_mul hεb ((norm_sub_le _ _).trans ?_) (norm_nonneg _) hδη
-        rw [norm_one, norm_mul]
-        exact add_le_add le_rfl (mul_le_mul hσ' hΓ (norm_nonneg _) hσ'0)
-      · rw [norm_mul]; exact mul_le_mul hR hΓ (norm_nonneg _) hδR
-    refine (norm_sub_le _ _).trans (add_le_add ?_ ?_)
-    · rw [norm_mul]; exact mul_le_mul ha hPR (norm_nonneg _) (by positivity)
-    · rw [norm_mul, norm_pow]
-      exact mul_le_mul hS (pow_le_pow_left₀ (norm_nonneg _) hΓ 2) (by positivity) hδS
+  have hY : ‖corrErrNum e ê Γ w‖ ≤ uncNum δD δS δR η σ σ' τ ρ :=
+    norm_sub_le_of_le
+      (norm_mul_le_of_le (norm_sub_le_of_le (norm_mul_le_of_le hεb
+        (norm_sub_le_of_le (by rw [norm_one] : ‖(1 : 𝕜)‖ ≤ 1) (norm_mul_le_of_le hσ' hΓ)))
+        (norm_mul_le_of_le hR hΓ)) hPR)
+      (norm_mul_le_of_le hS (by rw [norm_pow]; exact pow_le_pow_left₀ (norm_nonneg _) hΓ 2))
   rw [hsub hX0, norm_div]
   exact div_le_div₀ ((norm_nonneg _).trans hY) hY (by linarith) hXlo
-
-/-- **Noise through a known box.** A reading `w` within `η` of the reading `e.measure Γ` of a load
-`|Γ| ≤ ρ`, corrected with the true box (`|e.S| ≤ σ`, `|e.R| ≥ τ > 0`, `σ ρ < 1`), is within
-`uncNum 0 0 0 η σ σ τ ρ / (1 - uncLoss 0 0 0 η σ σ τ ρ)` of `Γ`, when
-`uncLoss 0 0 0 η σ σ τ ρ < 1`. -/
-theorem norm_correct_sub_le_of_noise {e : OnePortError 𝕜} {Γ w : 𝕜} {η σ τ ρ : ℝ}
-    (hw : ‖w - e.measure Γ‖ ≤ η) (hΓ : ‖Γ‖ ≤ ρ) (hσ : ‖e.S‖ ≤ σ) (hτ : 0 < τ)
-    (hτR : τ ≤ ‖e.R‖) (hσρ : σ * ρ < 1) (hloss : uncLoss 0 0 0 η σ σ τ ρ < 1) :
-    e.R + e.S * (w - e.D) ≠ 0 ∧
-      ‖e.correct w - Γ‖ ≤ uncNum 0 0 0 η σ σ τ ρ / (1 - uncLoss 0 0 0 η σ σ τ ρ) :=
-  norm_correct_sub_le (by simp) (by simp) (by simp) hw hΓ hσ hσ hτ hτR hσρ hloss
 
 /-! ### Rational evaluation -/
 
@@ -288,8 +282,8 @@ theorem norm_correct_sub_le_of_noise {e : OnePortError 𝕜} {Γ w : 𝕜} {η �
 @[expose] def uncBound (δD δS δR η σ σ' τ ρ : ℚ) : ℚ :=
   uncNum δD δS δR η σ σ' τ ρ / (1 - uncLoss δD δS δR η σ σ' τ ρ)
 
-/-- The bound on the move of a corrected value under a reading perturbation `η`
-(`norm_correct_sub_le_of_noise`). -/
+/-- The bound on the move of a corrected value under a reading perturbation `η` alone: the case
+`ê = e` of `norm_correct_sub_le_uncBound`. -/
 @[expose] def noiseBound (η σ τ ρ : ℚ) : ℚ := uncBound 0 0 0 η σ σ τ ρ
 
 /-- The side conditions of `norm_correct_sub_le` that are not norms: `0 < τ`, `σ ρ < 1` and
