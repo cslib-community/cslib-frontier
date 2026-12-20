@@ -15,6 +15,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.ThrEval.Sp
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.BitString.ListParity
 import CslibFrontier.Foundations.Data.List.IterateFlatMap
+import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -91,10 +92,6 @@ private theorem ltfAbsSum_lt_two_pow_size_add_bits (n : ℕ) (L : IntLTFCode) :
   exact h1.trans_le (by
     rw [pow_add]; exact Nat.mul_le_mul_right _ (Nat.lt_size_self (n + 1)).le)
 
-private theorem list_getD_eq {α : Type*} (l : List α) (d : α) {i : ℕ} (hi : i < l.length) :
-    l.getD i d = l[i] := by
-  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some]
-
 private theorem ltfBits_zero_ethr (n : ℕ) : ltfBits ⟨List.replicate n 0, 0⟩ = 1 := by
   have hle : listMax (fun w : ℤ => w.natAbs.size + 1) (List.replicate n (0 : ℤ)) ≤ 1 :=
     listMax_le fun w hw => by rw [(List.mem_replicate.mp hw).2]; decide
@@ -154,24 +151,10 @@ count modulo `2` equals `P(gs(x))`. -/
   let init := P.terms.map fun mon => (mon, combineEthrWithBase n B [])
   ((fun L => L.flatMap (polyThrToEthrStep n B gs))^[P.degree] init).map Prod.snd
 
-private theorem countP_iter_flatMap_eq_sum {α : Type*} (step : α → List α) (p : α → Bool) (k : ℕ)
-    (l : List α) :
-    ((fun L => L.flatMap step)^[k] l).countP p =
-      (l.map fun a => ((fun L => L.flatMap step)^[k] [a]).countP p).sum := by
-  induction l with
-  | nil => simp [Cslib.ForMathlib.List.flatMap_iterate_nil]
-  | cons a t ih =>
-    rw [show a :: t = [a] ++ t from rfl, Cslib.ForMathlib.List.flatMap_iterate_append,
-      List.countP_append, List.map_append, List.map_singleton, List.sum_append,
-      List.sum_singleton, ih]
-
 private theorem sum_map_toNat_eq_countP {α : Type*} (l : List α) (p : α → Bool) :
     (l.map fun a => (p a).toNat).sum = l.countP p := by
-  induction l with
-  | nil => simp
-  | cons a t ih =>
-    rw [List.map_cons, List.sum_cons, List.countP_cons, ih]
-    cases p a <;> simp [Nat.add_comm]
+  rw [List.countP_eq_length_filter, List.length_filter_eq_sum]
+  exact congrArg List.sum (List.map_congr_left fun a _ => by cases p a <;> rfl)
 
 private theorem countP_polyThrToEthrStep_iter (n : ℕ) (gs : List IntLTFCode) (x : Fin n → Bool)
     (k : ℕ) :
@@ -200,17 +183,18 @@ private theorem countP_polyThrToEthrStep_iter (n : ℕ) (gs : List IntLTFCode) (
       simp only [List.length_cons] at hlen
       simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil, polyThrToEthrStep]
       by_cases hj : j < gs.length
-      · rw [ite_eq_left hj, countP_iter_flatMap_eq_sum, List.map_map, list_getD_eq _ _ hj]
-        have hcongr : ((thrToDorEthr n gs[j]).map ((fun a : List ℕ × IntLTFCode =>
-            ((fun L => L.flatMap (polyThrToEthrStep n (polyThrBase n gs) gs))^[k] [a]).countP
-              (fun p => evalIntETHRCode n p.2 x)) ∘
-              fun E => (rest, combineEthrStep n (polyThrBase n gs) E acc))).sum =
+      · rw [ite_eq_left hj, Cslib.ForMathlib.List.flatMap_iterate_eq_flatMap, List.countP_flatMap,
+          List.map_map, List.getD_eq_getElem _ _ hj]
+        simp only [Function.comp_def]
+        have hcongr : ((thrToDorEthr n gs[j]).map fun E =>
+            ((fun L => L.flatMap (polyThrToEthrStep n (polyThrBase n gs) gs))^[k]
+              [(rest, combineEthrStep n (polyThrBase n gs) E acc)]).countP
+              (fun p => evalIntETHRCode n p.2 x)).sum =
             ((thrToDorEthr n gs[j]).map fun E =>
               (evalIntETHRCode n E x && evalIntETHRCode n acc x &&
                 F2Poly.evalMonomial (fun i : Fin gs.length => evalIntLTFCode n gs[i.val] x)
                   rest).toNat).sum := by
           congr 1; refine List.map_congr_left fun E hE => ?_
-          dsimp only [Function.comp_def]
           rw [ih rest _ (by omega),
             evalIntETHRCode_combineEthrStep
               (ltfAbsSum_thrToDorEthr_lt_polyThrBase n (List.getElem_mem hj) hE)]
@@ -234,23 +218,22 @@ private theorem countP_polyThrToEthrList_eq (n : ℕ) (gs : List IntLTFCode) (P 
     (polyThrToEthrList n gs P).countP (fun E => evalIntETHRCode n E x) =
       P.terms.countP
         (F2Poly.evalMonomial fun j : Fin gs.length => evalIntLTFCode n gs[j.val] x) := by
-  rw [polyThrToEthrList, List.countP_map, countP_iter_flatMap_eq_sum, List.map_map]
-  have hcongr : (P.terms.map ((fun a : List ℕ × IntLTFCode =>
-      ((fun L => L.flatMap (polyThrToEthrStep n (polyThrBase n gs) gs))^[P.degree] [a]).countP
-        (fun p => evalIntETHRCode n p.2 x)) ∘
-        fun mon => (mon, combineEthrWithBase n (polyThrBase n gs) []))).sum =
+  rw [polyThrToEthrList, List.countP_map, Cslib.ForMathlib.List.flatMap_iterate_eq_flatMap,
+    List.countP_flatMap, List.map_map]
+  simp only [Function.comp_def]
+  have hcongr : (P.terms.map fun mon =>
+      ((fun L => L.flatMap (polyThrToEthrStep n (polyThrBase n gs) gs))^[P.degree]
+        [(mon, combineEthrWithBase n (polyThrBase n gs) [])]).countP
+        (fun p => evalIntETHRCode n p.2 x)).sum =
       (P.terms.map fun mon =>
         (F2Poly.evalMonomial
           (fun j : Fin gs.length => evalIntLTFCode n gs[j.val] x) mon).toNat).sum := by
     congr 1; refine List.map_congr_left fun mon hmon => ?_
-    dsimp only [Function.comp_def]
     rw [countP_polyThrToEthrStep_iter n gs x P.degree mon _
       (le_listMax (f := List.length) hmon),
       evalIntETHRCode_combineEthrWithBase n (polyThrBase n gs) [] (by simp) x,
       List.all_nil, Bool.true_and]
-  rw [show (fun x_1 => evalIntETHRCode n x_1 x) ∘ Prod.snd =
-    fun p : List ℕ × IntLTFCode => evalIntETHRCode n p.2 x from rfl, hcongr,
-    sum_map_toNat_eq_countP]
+  rw [hcongr, sum_map_toNat_eq_countP]
 
 /-- Modulo `2`, the satisfied-gate count of `polyThrToEthrList n gs P` equals `P(gs(x))`. -/
 theorem countP_polyThrToEthrList_mod2 (n : ℕ) (gs : List IntLTFCode) (P : F2Poly)
@@ -285,7 +268,7 @@ theorem length_polyThrToEthrStep_iter_le (n : ℕ) (gs : List IntLTFCode) (k : �
             | cons j rest =>
               simp only [polyThrToEthrStep]
               split_ifs with hj
-              · simp only [List.length_map, list_getD_eq _ _ hj]
+              · simp only [List.length_map, List.getD_eq_getElem _ _ hj]
                 exact (length_thrToDorEthr_le_dorMaxLen n (List.getElem_mem hj)).trans
                   (Nat.le_succ _)
               · simp
@@ -332,7 +315,7 @@ theorem mem_polyThrToEthrStep_iter_bounds (n : ℕ) (gs : List IntLTFCode) (P : 
       simp only [polyThrToEthrStep] at hp'
       split_ifs at hp' with hj
       · obtain ⟨E, hE, rfl⟩ := List.mem_map.mp hp'
-        rw [list_getD_eq _ _ hj] at hE
+        rw [List.getD_eq_getElem _ _ hj] at hE
         have hEb := ltfBits_thrToDorEthr_le_polyThrBaseBits n (List.getElem_mem hj) hE
         have hnew := ltfBits_combineEthrStep_le n (polyThrBaseBits n gs) (acc := acc) hEb
         refine ⟨⟨orig, horig, (List.suffix_cons j rest).trans hsuf⟩,
@@ -561,17 +544,12 @@ theorem ethrPowStep_iter_countP {n B : ℕ} {coeffs : List ℕ} {Es : List IntLT
         (Es.countP (fun E => evalIntETHRCode n E x)) ^ (j + 1) := by
       simp only [ethrPowStep, hn, hba, hes]
       rw [countP_cartProd_combineEthrStep hB x, ih.1, pow_succ]
-    have hreps : ∀ m (l : List IntLTFCode),
-        ((List.range m).flatMap fun _ => l).countP (fun E => evalIntETHRCode n E x) =
-          m * l.countP (fun E => evalIntETHRCode n E x) := fun m l => by
-      induction m with
-      | zero => simp
-      | succ m ihm =>
-        rw [List.range_succ, List.flatMap_append, List.countP_append, ihm]; simp [Nat.succ_mul]
     refine ⟨hnext, ?_⟩
     rw [Finset.sum_range_succ, ← ih.2]
     simp only [ethrPowStep, List.countP_append, hco, hidx]
-    rw [hreps]
+    rw [List.countP_flatMap]
+    simp only [Function.comp_def, List.map_const', List.sum_replicate, smul_eq_mul,
+      List.length_range]
     exact congrArg (fun u => _ + _ * u) hnext
 
 /-- Modulo `2 ^ (k + 1)`, the satisfied-gate count of `polyThrAmpEthrs n k gs P` equals
@@ -605,6 +583,13 @@ theorem ltfBits_mem_polyThrAmpEthrs_le (n k : ℕ) (gs : List IntLTFCode) (P : F
   (ethrPowStep_iter_ltfBits (coeffs := parityAmpModTwoPow (k + 1))
     (fun _ hE' => ltfBits_mem_polyThrToEthrList_le_ampBaseBits n gs P hE') (2 * k + 1)).2 E hE
 
+/-- Every entry of `parityAmpModTwoPow m` read with default `0` is at most `2 ^ m`. -/
+theorem getD_parityAmpModTwoPow_le (m t : ℕ) : (parityAmpModTwoPow m).getD t 0 ≤ 2 ^ m := by
+  by_cases ht : t < (parityAmpModTwoPow m).length
+  · rw [List.getD_eq_getElem _ _ ht]
+    exact (mem_parityAmpModTwoPow_lt m (List.getElem_mem ht)).le
+  · simp [List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.le_of_not_lt ht)]
+
 /-- Upper bound on `(polyThrAmpEthrs n k gs P).length`. -/
 theorem length_polyThrAmpEthrs_le (n k : ℕ) (gs : List IntLTFCode) (P : F2Poly) :
     (polyThrAmpEthrs n k gs P).length ≤
@@ -617,15 +602,11 @@ theorem length_polyThrAmpEthrs_le (n k : ℕ) (gs : List IntLTFCode) (P : F2Poly
   calc ∑ t ∈ Finset.range (2 * k + 1),
         (parityAmpModTwoPow (k + 1)).getD (t + 1) 0 * (polyThrToEthrList n gs P).length ^ (t + 1)
       ≤ ∑ _t ∈ Finset.range (2 * k + 1),
-        2 ^ (k + 1) * (polyThrEsMaxLen n gs P + 1) ^ (2 * k + 1) := by
-          refine Finset.sum_le_sum fun t ht => ?_
-          have htl : t + 1 < (parityAmpModTwoPow (k + 1)).length := by
-            rw [length_parityAmpModTwoPow]; have := Finset.mem_range.mp ht; omega
-          have hc : (parityAmpModTwoPow (k + 1)).getD (t + 1) 0 ≤ 2 ^ (k + 1) := by
-            rw [list_getD_eq _ _ htl]
-            exact (mem_parityAmpModTwoPow_lt (k + 1) (List.getElem_mem htl)).le
-          exact Nat.mul_le_mul hc ((Nat.pow_le_pow_left hEs _).trans
-            (Nat.pow_le_pow_right (Nat.succ_pos _) (by have := Finset.mem_range.mp ht; omega)))
+        2 ^ (k + 1) * (polyThrEsMaxLen n gs P + 1) ^ (2 * k + 1) :=
+          Finset.sum_le_sum fun t ht =>
+            Nat.mul_le_mul (getD_parityAmpModTwoPow_le (k + 1) (t + 1))
+              ((Nat.pow_le_pow_left hEs _).trans
+                (Nat.pow_le_pow_right (Nat.succ_pos _) (by have := Finset.mem_range.mp ht; omega)))
     _ = (2 * k + 1) * 2 ^ (k + 1) * (polyThrEsMaxLen n gs P + 1) ^ (2 * k + 1) := by
           simp [mul_assoc]
 
