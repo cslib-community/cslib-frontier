@@ -116,7 +116,6 @@ theorem complexity_polynomialRestriction_fill_false_le
   rw [hcompletion]
   exact (complexity_keep_and_fixedValue_le coeff b).2
 
-
 /-- Apply the rounds in list order. A bit fixed by an earlier round stays fixed. -/
 noncomputable def polynomialRestrictions (b : Fin m) :
     List (Fin d → BinaryField m) → PartialAssignment (Fin (2 ^ m))

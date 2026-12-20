@@ -188,7 +188,6 @@ def b2PinSpec :
     b2PinSpec.selectedPins (.con b) x = ∅ := by
   rfl
 
-open scoped Classical in
 /-- A binary operation requests both arguments only if neither alone forces the value. -/
 theorem b2PinSpec_selectedPins_fn (f : (Fin 2 → Bool) → Bool) (x : Fin 2 → Bool) :
     b2PinSpec.selectedPins (.fn f) x =

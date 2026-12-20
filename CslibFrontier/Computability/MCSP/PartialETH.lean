@@ -69,11 +69,11 @@ with $|V|$
      0^{2n}, e_j\,e_{j'})$: $1$ (`true`).
    * Otherwise: $?$ (`none`).
 
-3. **Rigidity of read-once formulas for Clauses 1–4**
+3. **Rigidity of read-once formulas for Clauses 1–3**
    (`PosFormula.exists_perm_of_agreesWith_ilango`,
    [ECCC TR20-183, Section 3, Lemma 12, pp. 22, 24–26]):
    Any read-once positive formula $F$ on $6n$ variables ($n \ge 1$) of leaf size $6n$ (i.e., binary
-   gate size $6n - 1$) that agrees with Clauses (1)–(4) computes
+   gate size $6n - 1$) that agrees with Clauses (1)–(3) computes
    $(x, y, z) \mapsto \bigvee_{i \in [2n]} ((x_{\pi(i)} \vee y_i) \wedge z_i)$ for some permutation
    $\pi \in S_{2n}$.
 
@@ -496,7 +496,7 @@ private theorem ilangoInstance_posEssential {G : BipartitePermutationGraph} (hn 
   · exact ⟨packXYZ zeros2n zeros2n ones2n, eval_update_packXYZ_ones2n (fun x y =>
       hf _ _ (by simp)) hv⟩
 
-/-! ### Ilango's Lemma 12: Structural characterization of read-once formulas for Clauses 1–4 -/
+/-! ### Ilango's Lemma 12: Structural characterization of read-once formulas for Clauses 1–3 -/
 
 /-- **Claim 14** [ECCC TR20-183, Section 3, p. 25]: any read-once positive formula `F` on $6n$
 variables with `F.leafSize = 6 * n` agreeing with Clause (3) has `F.numAnd ≤ 2 * n`. -/
@@ -752,11 +752,11 @@ private theorem zCount_le_numAnd_and_zDecomp {F S : PosFormula (6 * n)} (hro : F
         rw [hzc, PosFormula.numAnd_and]
         exact ⟨by omega, fun _ => by omega⟩
 
-/-- **Claim 17** [ECCC TR20-183, Section 3, p. 25]: under `ZDecomp F` and Clause (4),
-`topOrVars F = ∅`, so `F.eval (packXYZ x y z)` is determined by the partner sets
-`zPartnerVars i F`. -/
+/-- **Claim 17** [ECCC TR20-183, Section 3, p. 25]: under `ZDecomp F` and
+`F.eval (packXYZ ones2n ones2n zeros2n) = false`, `topOrVars F = ∅`, so `F.eval (packXYZ x y z)`
+is determined by the partner sets `zPartnerVars i F`. -/
 private theorem ZDecomp.eval_packXYZ_of_clause4 {F : PosFormula (6 * n)} (hd : ZDecomp F)
-    (hC4 : ∀ x y : BitString (2 * n), F.eval (packXYZ x y zeros2n) = false) :
+    (h0 : F.eval (packXYZ ones2n ones2n zeros2n) = false) :
     (∀ x y z : BitString (2 * n),
       F.eval (packXYZ x y z) =
         decide (∃ i : Fin (2 * n), z i = true ∧
@@ -772,7 +772,7 @@ private theorem ZDecomp.eval_packXYZ_of_clause4 {F : PosFormula (6 * n)} (hd : Z
       · simp
       · exact absurd (zVar_mem_zSet i) (Finset.disjoint_left.mp hd.disjoint_top hv)
     exact Bool.false_ne_true
-      ((hC4 ones2n ones2n).symm.trans ((hd.eval_eq _).trans (decide_eq_true (.inl ⟨v, hv, hwv⟩))))
+      (h0.symm.trans ((hd.eval_eq _).trans (decide_eq_true (.inl ⟨v, hv, hwv⟩))))
   have heval' (x y z : BitString (2 * n)) : F.eval (packXYZ x y z) =
       decide (∃ i : Fin (2 * n), z i = true ∧ ∃ v ∈ zPartnerVars i F, packXYZ x y z v = true) := by
     simpa [htop] using hd.eval_eq (packXYZ x y z)
@@ -834,7 +834,7 @@ private theorem ZDecomp.exists_perm_zPartnerVars {F : PosFormula (6 * n)} (hd : 
 
 /-- **Ilango's Lemma 12** [ECCC TR20-183, Section 3, Lemma 12, pp. 22, 24–26]: if
 `F : PosFormula (6 * n)` is a read-once positive formula of leaf size $6n$ that agrees with
-Clauses (1)–(4) of $\gamma_G$, then there exists a permutation $\pi \in S_{2n}$ such that for all
+Clauses (1)–(3) of $\gamma_G$, then there exists a permutation $\pi \in S_{2n}$ such that for all
 $x, y, z \in \{0, 1\}^{2n}$,
 $$F.\mathrm{eval}(\mathrm{packXYZ}\, x\, y\, z) =
   \mathrm{decide}(\exists i \in \mathrm{Fin}\,(2n),\; (x(\pi(i)) \vee y(i)) \wedge z(i)).$$ -/
@@ -845,9 +845,7 @@ theorem _root_.Cslib.Circuits.Boolean.PosFormula.exists_perm_of_agreesWith_ilang
     (hC2 : ∀ y z : BitString (2 * n),
       F.eval (packXYZ ones2n y z) = decide (∃ i, z i = true))
     (hC3 : ∀ x y : BitString (2 * n),
-      F.eval (packXYZ x y ones2n) = decide (∃ i, x i = true ∨ y i = true))
-    (hC4 : ∀ x y : BitString (2 * n),
-      F.eval (packXYZ x y zeros2n) = false) :
+      F.eval (packXYZ x y ones2n) = decide (∃ i, x i = true ∨ y i = true)) :
     ∃ π : Equiv.Perm (Fin (2 * n)), ∀ x y z : BitString (2 * n),
       F.eval (packXYZ x y z) =
         decide (∃ i : Fin (2 * n), (x (π i) || y i) && z i) := by
@@ -859,7 +857,8 @@ theorem _root_.Cslib.Circuits.Boolean.PosFormula.exists_perm_of_agreesWith_ilang
   have hzF : zCount F = 2 * n := by simp [zCount, hsupp]
   have hand_le := numAnd_le_two_mul_of_clause3 hro hleaf hC3
   have ⟨hz_le, hd⟩ := zCount_le_numAnd_and_zDecomp hro hC1 hC3 (.refl F) hnotZF
-  obtain ⟨heval', heval_unit⟩ := (hd (by omega)).eval_packXYZ_of_clause4 hC4
+  obtain ⟨heval', heval_unit⟩ := (hd (by omega)).eval_packXYZ_of_clause4
+    (by simpa using hC2 ones2n zeros2n)
   obtain ⟨π, hpart⟩ := (hd (by omega)).exists_perm_zPartnerVars heval_unit hC1 hC2
   exact ⟨π, fun x y z => by simp [heval', hpart, and_comm, and_or_left, exists_or]⟩
 
@@ -974,7 +973,6 @@ private theorem mem_BipartitePermutationIndependentSet_of_ilangoInstance_mem_bin
     (fun y z => hF_agrees _ _ (ilangoGamma_zeros2n_x G y z))
     (fun y z => hF_agrees _ _ (ilangoGamma_ones2n_x (by omega) y z))
     (fun x y => hF_agrees _ _ (ilangoGamma_ones2n_z G x y))
-    (fun x y => hF_agrees _ _ (ilangoGamma_zeros2n_z (by omega) x y))
   have hblock : BipartitePermutationGraph.IsBlockPreserving π := fun i => by
     have h1 := (hF_π (Function.update zeros2n (π i) true) zeros2n leftHalfOnes).symm.trans
       (hF_agrees _ _ (ilangoGamma_leftHalfOnes (by omega) _))

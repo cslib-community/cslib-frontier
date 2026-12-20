@@ -807,7 +807,7 @@ theorem four_way_of_not_badFlip {p : Program signature n g} {root : Wire n g}
     · exact Or.inr (Or.inr (Or.inr ⟨hOr, hNeed.resolve_right hn1, hn1⟩))
 /-- Corner values and requested arguments of a `IsPureAND1` gate. -/
 theorem pureAND1_children {p : Program signature n g} {root : Wire n g}
-    (h1 : cornerValue p true root = true) {k : Fin g} (_hnb : k ∉ badGates p root)
+    (h1 : cornerValue p true root = true) {k : Fin g}
     (hPure : IsPureAND1 p root k) :
     ∀ a : Fin (signature.Arity (p.lines k).op),
       ((p.lines k).wires a, true) ∈ reqCorner p root true k ∧
@@ -816,7 +816,7 @@ theorem pureAND1_children {p : Program signature n g} {root : Wire n g}
   ⟨hMem, needCorner_child_of_reqCorner hMem⟩
 /-- Corner values and requested arguments of a `IsPureOR0` gate. -/
 theorem pureOR0_children {p : Program signature n g} {root : Wire n g}
-    (h0 : cornerValue p false root = true) {k : Fin g} (_hnb : k ∉ badGates p root)
+    (h0 : cornerValue p false root = true) {k : Fin g}
     (hPure : IsPureOR0 p root k) :
     ∀ a : Fin (signature.Arity (p.lines k).op),
       ((p.lines k).wires a, false) ∈ reqCorner p root false k ∧
