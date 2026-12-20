@@ -109,57 +109,113 @@ class OutputCheckTests(unittest.TestCase):
                 {"module": module, "directImports": [[i, False, False, False] for i in imports]}))
 
     def test_outputs_of_deleted_modules_are_ignored(self) -> None:
-        self.write_ileans({"CslibFrontier": ["CslibFrontier.A"],
-                           "CslibFrontier.A": ["Mathlib.Init"], "CslibFrontier.Deleted": []})
-        self.assertEqual(list(lo.load_ileans(self.reference, glob=lambda root: [])),
-                         ["CslibFrontier.A"])
+        self.write_ileans({"CslibFrontier.A": ["Mathlib.Init"],
+                           "CslibFrontier.Deleted": []})
+        self.assertEqual(
+            list(lo.load_ileans(
+                self.reference,
+                glob=lambda root: ["CslibFrontier.A"] if root == "CslibFrontier" else [],
+            )),
+            ["CslibFrontier.A"],
+        )
 
     def test_glob_library_modules_are_read_from_sources(self) -> None:
-        self.write_ileans({"CslibFrontier": [],
+        self.write_ileans({"CslibFrontier.A": [],
                            "CslibFrontierTests.T": ["CslibFrontier.B"], "CslibFrontier.B": [],
                            "CslibFrontierTests.Stale": []})
-        glob = lambda root: ["CslibFrontierTests.T"] if root == "CslibFrontierTests" else []
+        glob = lambda root: {
+            "CslibFrontier": ["CslibFrontier.A"],
+            "CslibFrontierTests": ["CslibFrontierTests.T"],
+        }.get(root, [])
         self.assertEqual(sorted(lo.load_ileans(self.reference, glob=glob)),
-                         ["CslibFrontier.B", "CslibFrontierTests.T"])
+                         ["CslibFrontier.A", "CslibFrontier.B", "CslibFrontierTests.T"])
         self.assertEqual(lo.root_modules(glob),
-                         ["CslibFrontier", "CslibFrontierTests.T"])
+                         ["CslibFrontier.A", "CslibFrontierTests.T"])
 
     def test_missing_reachable_output_is_refused(self) -> None:
-        self.write_ileans({"CslibFrontier": ["CslibFrontier.Live"],
-                           "CslibFrontier.Live": ["CslibFrontier.Missing"]})
+        self.write_ileans({"CslibFrontier.Live": ["CslibFrontier.Missing"]})
+        glob = lambda root: ["CslibFrontier.Live"] if root == "CslibFrontier" else []
         with self.assertRaises(SystemExit) as error:
-            lo.load_ileans(self.reference, glob=lambda root: [])
+            lo.load_ileans(self.reference, glob=glob)
         self.assertIn("Missing.ilean is missing (imported by CslibFrontier.Live)",
                       str(error.exception.code))
 
     def test_missing_root_output_is_refused(self) -> None:
         self.write_ileans({"CslibFrontier.A": []})
+        glob = lambda root: ["CslibFrontier.MissingRoot"] if root == "CslibFrontier" else []
         with self.assertRaises(SystemExit) as error:
-            lo.load_ileans(self.reference, glob=lambda root: [])
-        self.assertIn("CslibFrontier.ilean is missing (a root)", str(error.exception.code))
+            lo.load_ileans(self.reference, glob=glob)
+        self.assertIn("MissingRoot.ilean is missing (a root)", str(error.exception.code))
 
     def test_library_only_roots_skip_test_outputs_and_glob(self) -> None:
-        self.write_ileans({"CslibFrontier": ["CslibFrontier.A"],
-                           "CslibFrontier.A": []})
+        self.write_ileans({"CslibFrontier.A": []})
         self.write(self.reference, "CslibFrontierTests/T.ilean", "unreadable test ilean")
         self.write(self.copy, "CslibFrontier/A.ilean",
                    (self.reference / "CslibFrontier/A.ilean").read_text())
-        self.write(self.copy, "CslibFrontier.ilean",
-                   (self.reference / "CslibFrontier.ilean").read_text())
+
+        def lib_only_glob(root: str) -> list[str]:
+            if root == "CslibFrontier":
+                return ["CslibFrontier.A"]
+            raise AssertionError(root)
+
         self.assertEqual(
-            list(lo.load_ileans(self.reference,
-                                glob=lambda root: (_ for _ in ()).throw(AssertionError(root)),
-                                roots=("CslibFrontier",))),
+            list(lo.load_ileans(self.reference, glob=lib_only_glob, roots=("CslibFrontier",))),
             ["CslibFrontier.A"])
-        self.assertEqual(lo.output_differences(self.copy, self.reference, ("CslibFrontier",)), [])
-        self.assertIn("identical",
-                      lo.check_outputs(self.copy, False, current=lambda: True,
-                                       reference=self.reference, roots=("CslibFrontier",)))
+        with mock.patch.object(lo, "glob_modules", side_effect=lib_only_glob):
+            self.assertEqual(lo.output_differences(self.copy, self.reference, ("CslibFrontier",)), [])
+            self.assertIn("identical",
+                          lo.check_outputs(self.copy, False, current=lambda: True,
+                                           reference=self.reference, roots=("CslibFrontier",)))
         with self.assertRaises(SystemExit) as error:
             lo.check_outputs(self.reference, False, current=lambda: False,
                              reference=self.reference, roots=("CslibFrontier",))
         self.assertIn("run `lake build CslibFrontier`", str(error.exception.code))
         self.assertNotIn("CslibFrontierTests", str(error.exception.code))
+
+    def test_iter_ileans_and_definitions_only_trim_usages(self) -> None:
+        self.write(self.reference, "CslibFrontier/A.ilean", json.dumps({
+            "module": "CslibFrontier.A",
+            "directImports": [],
+            "references": [
+                [0, "CslibFrontier.A", "A.kept"],
+                {"definition": [1, 0, 1, 4], "usages": [[2, 0, 2, 4]]},
+                [0, "CslibFrontier.A", "A.refOnly"],
+                {"definition": None, "usages": [[3, 0, 3, 7]]},
+                [1, "CslibFrontier.A", "localVar"],
+                {"definition": [4, 0, 4, 8], "usages": []},
+            ],
+        }))
+        self.write(self.reference, "CslibFrontier/B.ilean", json.dumps({
+            "module": "CslibFrontier.B",
+            "directImports": [],
+            "references": {
+                json.dumps({"c": {"m": "CslibFrontier.B", "n": "B.kept"}}):
+                    {"definition": [1, 0, 1, 4], "usages": [[2, 0, 2, 4]]},
+                json.dumps({"c": {"m": "CslibFrontier.B", "n": "B.refOnly"}}):
+                    {"definition": None, "usages": [[3, 0, 3, 7]]},
+            },
+        }))
+        ab_glob = lambda root: (
+            ["CslibFrontier.A", "CslibFrontier.B"] if root == "CslibFrontier" else []
+        )
+        streamed = dict(lo.iter_ileans(
+            self.reference, glob=ab_glob, roots=("CslibFrontier",), definitions_only=True
+        ))
+        self.assertEqual(sorted(streamed), ["CslibFrontier.A", "CslibFrontier.B"])
+        a_refs = list(lo.constant_references(streamed["CslibFrontier.A"]))
+        self.assertEqual(a_refs, [("A.kept", "CslibFrontier.A", {"definition": [1, 0, 1, 4]})])
+        b_refs = list(lo.constant_references(streamed["CslibFrontier.B"]))
+        self.assertEqual(b_refs, [("B.kept", "CslibFrontier.B", {"definition": [1, 0, 1, 4]})])
+        with mock.patch.object(lo, "load_constants", return_value=({}, [])), \
+             mock.patch.object(lo, "glob_modules", side_effect=ab_glob):
+            lib = lo.Library(self.reference, roots=("CslibFrontier",), exported_only=True)
+        self.assertTrue(lib.definitions_only)
+        self.assertEqual(
+            list(lib.references("CslibFrontier.A", definitions_only=True)),
+            [("A.kept", "CslibFrontier.A", {"definition": [1, 0, 1, 4]})],
+        )
+        with self.assertRaisesRegex(ValueError, "definitions_only=True"):
+            list(lib.references("CslibFrontier.A"))
 
 
 class InventoryTests(unittest.TestCase):
@@ -197,6 +253,11 @@ class InventoryTests(unittest.TestCase):
         ir.parent.mkdir(parents=True)
         ir.write_text("fixture")
         self.assertTrue(lo.module_outputs_present(self.build, "Demo"))
+        # Merge-group build handoffs omit `ir/<mod>.ltar` while keeping its descriptor in `.trace`.
+        self.artifacts("Demo", c="0" * 16 + ".c", l="a" * 16 + ".ltar")
+        self.assertTrue(lo.module_outputs_present(self.build, "Demo"))
+        self.artifacts("Demo", c="0" * 16 + ".c", l="bad.ltar")
+        self.assertFalse(lo.module_outputs_present(self.build, "Demo"))
 
     def test_missing_and_malformed_trace_is_refused(self) -> None:
         self.assertFalse(lo.module_outputs_present(self.build, "Demo"))
@@ -236,7 +297,7 @@ class InventoryTests(unittest.TestCase):
             self.assertFalse(lo.lake_outputs_current())
 
     def test_default_inventory_covers_results_registry_and_explicit_results_glob(self) -> None:
-        modules = ("CslibFrontier", "CslibFrontierTests.Client",
+        modules = ("CslibFrontier.Base", "CslibFrontierTests.Client",
                    "CslibFrontierResults.Registry", "CslibFrontierResults.Entries")
         for module in modules:
             source = self.root / (module.replace(".", "/") + ".lean")
@@ -248,9 +309,9 @@ class InventoryTests(unittest.TestCase):
             self.assertTrue(lo.output_inventory_complete(self.build, ("CslibFrontierTests",)))
             self.assertTrue(lo.output_inventory_complete(
                 self.build, ("CslibFrontier", "CslibFrontierResults")))
-            (self.build / "CslibFrontier.olean").unlink()
+            (self.build / "CslibFrontier/Base.olean").unlink()
             self.assertFalse(lo.output_inventory_complete(self.build, ("CslibFrontierTests",)))
-            self.artifacts("CslibFrontier")
+            self.artifacts("CslibFrontier.Base")
             # `CslibFrontierTests/ResultsRegistry.lean` imports `CslibFrontierResults.Registry`,
             # so default and test-only probes require it while library-only probes do not.
             (self.build / "CslibFrontierResults/Registry.olean").unlink()
@@ -435,6 +496,23 @@ class CompiledConstantsTests(unittest.TestCase):
                            cwd=lo.ROOT, check=True, capture_output=True, text=True)
         cls.modules = ["SplitA", "SplitB", "ClassicC"]
         cls.full_constants, cls.full_dups = lo.load_constants(cls.build, cls.modules)
+
+    @unittest.skipUnless((lo.DEFAULT_BUILD_DIR / "CslibFrontier.olean").is_file(), "needs the built library")
+    def test_encoder_source_names_match_exports(self) -> None:
+        import check_pr_names
+        import check_root_namespaces
+
+        module = "CslibFrontier.Logics.FirstOrder.Encoding"
+        text = lo.source_path(module).read_text(encoding="utf-8")
+        explicit = dict(check_root_namespaces.exported_declarations(text))
+        names = check_pr_names.Declarations()
+        check_pr_names.parse_source(text, names)
+        constants, _ = lo.load_constants(lo.DEFAULT_BUILD_DIR, [module], exported_only=True)
+        encoder = "Cslib.Logic.encStructure"
+        for name in (encoder, encoder + "Fields", encoder + "_apply"):
+            self.assertTrue(names.declared(name), name)
+            self.assertIn(name, constants)
+        self.assertEqual(explicit[encoder], constants[encoder]["r"][4])
 
     def test_exported_only_preserves_exported_surface_and_rejects_incomplete_splits(self) -> None:
         self.assertEqual({row["k"] for row in self.full_dups}, {"thm", "def"})
