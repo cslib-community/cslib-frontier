@@ -10,17 +10,19 @@ module
 public import CslibFrontier.Computability.Probabilistic.Oracle.Time.Basic
 public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Oracle.Normalization
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.PrepareInput
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.OrElse
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.QueryBounds
-import CslibFrontier.Computability.Probabilistic.Internal.Oracle.Time.BufferedComp
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.SuppCases
 
 /-! # Internal machine constructions for explicit oracle time
 
-Closed/open lifts, buffered sequential composition, halting conversions, and joint-state proofs
-backing `Oracle.Time`.
+The quantitative halting contracts `ComputesOracleInTimeOn` and `ComputesOracleInTime` are
+re-exported by `Oracle.Time`; their closed/open lifts, buffered sequential machine composition
+`oComp`, halting conversions and joint-state proofs stay in this implementation module.
 -/
 
 public section
@@ -29,7 +31,7 @@ namespace Cslib.Probability
 
 open _root_.Turing.MultiTapePTM.Internal.Oracle
 open _root_.Turing _root_.Turing.MultiTapeMachine _root_.Turing.MultiTapeTM
-  _root_.Turing.MultiTapePTM Internal.BufferedComp
+  _root_.Turing.MultiTapePTM
 
 /-! ### Private machine-level helpers -/
 
@@ -122,7 +124,7 @@ variable {Operation α β γ : Type} [DecidableEq Operation]
 theorem finite_operations (h : ComputesOracleInTimeOn input output t program) :
     Finite Operation := h.1
 
-/-- Enlarging the step schedule preserves halting oracle realization unconditionally. -/
+/-- Enlarging a parameterized step schedule preserves halting oracle realization unconditionally. -/
 theorem mono (h : ComputesOracleInTimeOn input output t₁ program) (hle : ∀ a, t₁ a ≤ t₂ a) :
     ComputesOracleInTimeOn input output t₂ program := by
   obtain ⟨hops, k, Control, hfinite, machine, hmachine⟩ := h
@@ -132,7 +134,8 @@ theorem mono (h : ComputesOracleInTimeOn input output t₁ program) (hle : ∀ a
     hhalt).symm, fun final hfinal => hhalt final ?_⟩
   rwa [run_interpret_runOracleConfigFrom_eq_of_halted machine oracle _ (hle a) s hhalt] at hfinal
 
-/-- Equality of the complete joint output/state semantics preserves halting oracle realization. -/
+/-- Equality of the complete joint output/state semantics preserves parameterized halting
+realization. -/
 theorem congr (h : ComputesOracleInTimeOn input output t program)
     (heq : ∀ a (State : Type) (oracle : Operation × List Bool → StateT State PMF (List Bool)) s,
       ProbOracleComp.runWith oracle (program a) s =
@@ -143,7 +146,7 @@ theorem congr (h : ComputesOracleInTimeOn input output t program)
   obtain ⟨hlaw, hhalt⟩ := hmachine a State oracle s
   exact ⟨by simpa only [ProbOracleComp.runWith_map, heq] using hlaw, hhalt⟩
 
-/-- Every supported encoded output has length at most `t a`, regardless of oracle reply lengths. -/
+/-- Every supported encoded output on `(n, aux)` has length at most `t n aux.length`. -/
 theorem length_le (h : ComputesOracleInTimeOn input output t program) (a : α)
     {State : Type} (oracle : Operation × List Bool → StateT State PMF (List Bool))
     (s s' : State) {result : γ}
@@ -157,8 +160,8 @@ theorem length_le (h : ComputesOracleInTimeOn input output t program) (a : α)
   rw [(hmachine a State oracle s).1] at hmap
   exact machine.length_output_runOracle_le oracle (t a) (input a) (output result) s s' hmap
 
-/-- `program a` makes at most `t a` external queries on every path, each of payload length at most
-`t a`. -/
+/-- Instrumenting the private oracle state with a transcript shows that `program a` makes at most
+`t a` external queries on every path, each of payload length at most `t a`. -/
 theorem query_bounds (h : ComputesOracleInTimeOn input output t program) (a : α) :
     (program a).IsQueryBounded (t a) ∧
       (program a).QueriesSatisfy fun request => request.2.length ≤ t a := by
@@ -178,7 +181,7 @@ theorem query_bounds (h : ComputesOracleInTimeOn input output t program) (a : α
       ProbOracleComp.queriesSatisfy_of_forall_mem_transcript fun _ oracle _ _ _ _ hmem =>
         hsize.forall_mem_transcript oracle (htr oracle hmem)⟩
 
-/-- Every execution path of `program a` makes at most `t a` external queries. -/
+/-- Every execution path of `program n aux` makes at most `t n aux.length` external queries. -/
 theorem isQueryBounded (h : ComputesOracleInTimeOn input output t program) (a : α) :
     (program a).IsQueryBounded (t a) :=
   (h.query_bounds a).1
@@ -210,6 +213,264 @@ theorem query_take_pair [Finite Operation] (op : Operation) :
   of_computesTidily (queryTakePTM op) fun request =>
     (runsWords_queryTakePTM op request.1 request.2 []).computesTidily_map.congr fun _ _ _ => by
       simp only [coe_encBits, id_map]
+
+section BufferedComp
+
+variable {k₀ k₁ : ℕ} {State₀ State₁ Operation OracleState : Type} {x : List Bool}
+
+private def oReserve (k₁ : ℕ) (cfg : Config k₀ Bool State₀ Operation x) :
+    Config (k₁ + k₀) Bool State₀ Operation x :=
+  cfg.embed (Fin.natAddEmb k₁) (fun _ _ => none) (fun _ => 0)
+
+private def oBuffer (k₁ : ℕ) (cfg : Config k₀ Bool State₀ Operation x) :
+    Config (k₁ + k₀ + 2) Bool State₀ Operation x :=
+  (OutputToTape.config (oReserve k₁ cfg)).embed Fin.castSuccEmb (fun _ _ => none) (fun _ => 0)
+
+private def oSource (m₁ : MultiTapePTM k₀ Bool State₀ Operation) (k₁ : ℕ) :
+    MultiTapePTM (k₁ + k₀ + 2) Bool State₀ Operation :=
+  ((m₁.extendTapes (Fin.natAddEmb k₁)).outputToTape).extendTapes Fin.castSuccEmb
+
+private def oConsumer (m₂ : MultiTapePTM k₁ Bool State₁ Operation) (k₀ : ℕ) :
+    MultiTapePTM (k₁ + k₀ + 2) Bool State₁ Operation :=
+  (m₂.extendTapes (Fin.castAddEmb k₀)).inputFromTape
+
+private noncomputable def oContinuation (m₂ : MultiTapePTM k₁ Bool State₁ Operation) (k₀ : ℕ)
+    (mark : Bool) : MultiTapePTM (k₁ + k₀ + 2) Bool
+      ((MarkWorkState ⊕ RewindWorkState) ⊕ State₁) Operation :=
+  (ofDeterministic (prepareInput (k₁ + k₀) mark)).seq (oConsumer m₂ k₀)
+
+/-- Buffered sequential composition of two oracle multitape PTMs: runs `m₁` to write its output
+onto a buffer work tape, prepares that buffer with sentinel `mark`, and runs `m₂` on it. -/
+private noncomputable def oComp (m₂ : MultiTapePTM k₁ Bool State₁ Operation)
+    (m₁ : MultiTapePTM k₀ Bool State₀ Operation) (mark : Bool) :
+    MultiTapePTM (k₁ + k₀ + 2) Bool
+      (State₀ ⊕ ((MarkWorkState ⊕ RewindWorkState) ⊕ State₁)) Operation :=
+  (oSource m₁ k₁).seq (oContinuation m₂ k₀ mark)
+
+private def oConsumerConfig (mark : Bool) (cfg₀ : Config k₀ Bool State₀ Operation x)
+    (cfg₁ : Config k₁ Bool State₁ Operation cfg₀.tapes.output) :
+    Config (k₁ + k₀ + 2) Bool State₁ Operation x :=
+  InputFromTape.config mark
+    (cfg₁.embed (Fin.castAddEmb k₀)
+      (oReserve k₁ cfg₀).tapes.workTapes (oReserve k₁ cfg₀).tapes.workTapePos)
+    x cfg₀.tapes.inputPos
+
+private def oReady (mark : Bool) (k₁ : ℕ) (cfg₀ : Config k₀ Bool State₀ Operation x) :
+    Config (k₁ + k₀ + 2) Bool (MarkWorkState ⊕ RewindWorkState) Operation x where
+  tapes := ⟨none, cfg₀.tapes.inputPos,
+    Fin.append (oReserve k₁ cfg₀).tapes.workTapes
+      ![tapeOfList cfg₀.tapes.output, Function.update (fun _ => none) (-1) (some mark)],
+    Fin.append (oReserve k₁ cfg₀).tapes.workTapePos (fun _ => 0), []⟩
+  channels := cfg₀.channels
+
+private theorem lastCases_two_eq_append {n : ℕ} {α : Type} (f : Fin n → α) (a b : α) :
+    Fin.lastCases b (Fin.lastCases a f) = Fin.append f ![a, b] := by
+  funext i
+  refine Fin.lastCases ?_ (fun j => Fin.lastCases ?_ (fun r => ?_) j) i
+  · rw [Fin.lastCases_last, show Fin.last (n + 1) = Fin.natAdd n (1 : Fin 2) from Fin.ext rfl,
+      Fin.append_right]
+    rfl
+  · rw [Fin.lastCases_castSucc, Fin.lastCases_last,
+      show (Fin.last n).castSucc = Fin.natAdd n (0 : Fin 2) from Fin.ext rfl, Fin.append_right]
+    rfl
+  · rw [Fin.lastCases_castSucc, Fin.lastCases_castSucc,
+      show r.castSucc.castSucc = Fin.castAdd 2 r from Fin.ext rfl, Fin.append_left]
+
+private theorem oBuffer_tapes (k₁ : ℕ) (cfg₀ : Config k₀ Bool State₀ Operation x) :
+    (oBuffer k₁ cfg₀).tapes =
+      ⟨cfg₀.tapes.state, cfg₀.tapes.inputPos,
+        Fin.append (oReserve k₁ cfg₀).tapes.workTapes
+          ![tapeOfList cfg₀.tapes.output, fun _ => none],
+        Fin.append (oReserve k₁ cfg₀).tapes.workTapePos
+          ![(cfg₀.tapes.output.length : ℤ), 0], []⟩ := by
+  simp only [oBuffer, Config.embed, OutputToTape.config, MultiTapeTM.embed_castSucc,
+    MultiTapeTM.outCfg, lastCases_two_eq_append]
+  rfl
+
+private theorem natAdd_zero_ne_one (n : ℕ) : Fin.natAdd n (0 : Fin 2) ≠ Fin.natAdd n 1 :=
+  fun h => Nat.zero_ne_one (Nat.add_left_cancel (congrArg Fin.val h))
+
+private theorem runFrom_oPrepare (mark : Bool) (k₁ : ℕ)
+    (cfg₀ : Config k₀ Bool State₀ Operation x) :
+    (prepareInput (k₁ + k₀) mark).runFrom
+        ((oBuffer k₁ cfg₀).tapes.withState
+          (some (prepareInput (k₁ + k₀) mark).q₀)) (cfg₀.tapes.output.length + 4) =
+      (oReady mark k₁ cfg₀).tapes := by
+  rw [MultiTapeTM.runFrom_prepareInput mark _ cfg₀.tapes.output
+    (by simp only [oBuffer_tapes, Fin.append_right, Matrix.cons_val_zero])
+    (by simp only [oBuffer_tapes, Fin.append_right, Matrix.cons_val_zero])
+    (by simp only [oBuffer_tapes, Fin.append_right, Matrix.cons_val_one, Matrix.cons_val_fin_one]),
+    oBuffer_tapes]
+  refine Cfg.ext rfl rfl ?_ ?_ rfl
+  · funext i
+    dsimp only [Cfg.withState, oReady]
+    refine Fin.addCases (fun j => ?_) (fun j => ?_) i
+    · rw [Function.update_of_ne (Fin.castAdd_ne_natAdd j 1), Fin.append_left, Fin.append_left]
+    · fin_cases j
+      · rw [show ((fun i => i) ⟨0, by decide⟩ : Fin 2) = 0 from rfl,
+          Function.update_of_ne (natAdd_zero_ne_one (k₁ + k₀)), Fin.append_right, Fin.append_right]
+        rfl
+      · simp only [tm_step_simps, Fin.mk_one, Matrix.cons_val_one, Matrix.cons_val_fin_one]
+  · funext i
+    dsimp only [Cfg.withState, oReady]
+    refine Fin.addCases (fun j => ?_) (fun j => ?_) i
+    · rw [Function.update_of_ne (Fin.castAdd_ne_natAdd j 0), Fin.append_left, Fin.append_left]
+    · fin_cases j
+      · simp only [tm_step_simps, Fin.zero_eta]
+      · rw [show ((fun i => i) ⟨1, by decide⟩ : Fin 2) = 1 from rfl,
+          Function.update_of_ne (natAdd_zero_ne_one (k₁ + k₀)).symm, Fin.append_right,
+          Fin.append_right]
+        rfl
+
+private theorem start_oReady (m₂ : MultiTapePTM k₁ Bool State₁ Operation) (mark : Bool)
+    (cfg₀ : Config k₀ Bool State₀ Operation x) :
+    Sequential.start (oConsumer m₂ k₀) (oReady mark k₁ cfg₀) =
+      oConsumerConfig mark cfg₀
+        { tapes := Cfg.init m₂.initial cfg₀.tapes.output, channels := cfg₀.channels } := by
+  refine Config.ext (Cfg.ext rfl rfl ?_ ?_ rfl) rfl
+  · funext i
+    refine Fin.addCases (fun j => ?_) (fun j => ?_) i
+    · refine Fin.addCases (fun r => ?_) (fun r => ?_) j <;>
+        simp only [Sequential.start, oConsumer, oReady, oConsumerConfig, InputFromTape.config,
+          MultiTapeTM.inCfg, Config.embed, MultiTapeTM.embed_castAdd, oReserve,
+          MultiTapeTM.embed_natAdd, Cfg.init, tm_step_simps]
+    · fin_cases j <;>
+        simp only [Sequential.start, oConsumer, oReady, oConsumerConfig, InputFromTape.config,
+          MultiTapeTM.inCfg, Cfg.init, tm_step_simps, Matrix.cons_val_zero, Matrix.cons_val_one,
+          Matrix.cons_val_fin_one, Fin.zero_eta, Fin.mk_one]
+  · funext i
+    refine Fin.addCases (fun j => ?_) (fun j => ?_) i
+    · refine Fin.addCases (fun r => ?_) (fun r => ?_) j <;>
+        simp only [Sequential.start, oConsumer, oReady, oConsumerConfig, InputFromTape.config,
+          MultiTapeTM.inCfg, Config.embed, MultiTapeTM.embed_castAdd, oReserve,
+          MultiTapeTM.embed_natAdd, Cfg.init, tm_step_simps]
+    · fin_cases j <;>
+        simp only [Sequential.start, oConsumer, oReady, oConsumerConfig, InputFromTape.config,
+          MultiTapeTM.inCfg, Config.embed, MultiTapeTM.embed, Cfg.init, tm_step_simps, Fin.zero_eta,
+          Fin.mk_one, Fin.val_one, Nat.cast_one, sub_self]
+
+private theorem runOracleConfigFrom_oSource [DecidableEq Operation]
+    (m₁ : MultiTapePTM k₀ Bool State₀ Operation) (k₁ fuel : ℕ) (x : List Bool) :
+    (oSource m₁ k₁).runOracleConfigFrom fuel ((oSource m₁ k₁).initialConfig x) =
+      oBuffer k₁ <$> m₁.runOracleConfigFrom fuel (m₁.initialConfig x) := by
+  simp only [oSource, runOracleConfigFrom, MultiTapeMachine.initialConfig_extendTapes,
+    MultiTapeMachine.initialConfig_outputToTape, MultiTapePTM.runConfigFrom_embed,
+    MultiTapePTM.runConfigFrom_outputToTape, Functor.map_map]
+  rfl
+
+private theorem runOracleConfigFrom_oConsumer [DecidableEq Operation]
+    (m₂ : MultiTapePTM k₁ Bool State₁ Operation) (mark : Bool)
+    (cfg₀ : Config k₀ Bool State₀ Operation x)
+    (cfg₁ : Config k₁ Bool State₁ Operation cfg₀.tapes.output) (fuel : ℕ) :
+    (oConsumer m₂ k₀).runOracleConfigFrom fuel (oConsumerConfig mark cfg₀ cfg₁) =
+      oConsumerConfig mark cfg₀ <$> m₂.runOracleConfigFrom fuel cfg₁ := by
+  simp only [oConsumer, oConsumerConfig, runOracleConfigFrom,
+    MultiTapePTM.runConfigFrom_inputFromTape, MultiTapePTM.runConfigFrom_embed, Functor.map_map]
+  rfl
+
+private theorem runWith_oContinuation [DecidableEq Operation]
+    (m₂ : MultiTapePTM k₁ Bool State₁ Operation)
+    (oracle : Operation × List Bool → StateT OracleState PMF (List Bool)) (mark : Bool)
+    (cfg₀ : Config k₀ Bool State₀ Operation x) (prepareTime runTime : ℕ) (s₁ : OracleState)
+    (hprepare : cfg₀.tapes.output.length + 4 ≤ prepareTime)
+    (hrun : ∀ final ∈ (ProbOracleComp.runWith oracle
+      (m₂.runOracleConfigFrom runTime
+        { tapes := Cfg.init m₂.initial cfg₀.tapes.output, channels := cfg₀.channels }) s₁).support,
+      final.1.tapes.state = none) :
+    ProbOracleComp.runWith oracle
+      ((oContinuation m₂ k₀ mark).runOracleConfigFrom (prepareTime + runTime)
+        (Sequential.start (oContinuation m₂ k₀ mark) (oBuffer k₁ cfg₀))) s₁ =
+      (ProbOracleComp.runWith oracle (m₂.runOracleConfigFrom runTime
+        { tapes := Cfg.init m₂.initial cfg₀.tapes.output, channels := cfg₀.channels }) s₁).map
+        (fun (final, s₂) => (Sequential.right (oConsumerConfig mark cfg₀ final), s₂)) := by
+  let prep := prepareInput (k₁ + k₀) mark
+  let initial := Sequential.start (ofDeterministic prep) (oBuffer k₁ cfg₀)
+  have hdet := runFrom_oPrepare mark k₁ cfg₀
+  change prep.runFrom initial.tapes (cfg₀.tapes.output.length + 4) = _ at hdet
+  have hprep : prep.runFrom initial.tapes prepareTime = (oReady mark k₁ cfg₀).tapes := by
+    rw [prep.runFrom_eq_of_halt initial.tapes hprepare (congrArg Cfg.state hdet), hdet]
+  have hstate : ProbOracleComp.runWith oracle
+      ((ofDeterministic prep).runOracleConfigFrom prepareTime initial) s₁ =
+      PMF.pure (oReady mark k₁ cfg₀, s₁) := by
+    rw [run_interpret_runOracleConfigFrom_ofDeterministic, hprep]
+    rfl
+  change ProbOracleComp.runWith oracle
+    (((ofDeterministic prep).seq (oConsumer m₂ k₀)).runOracleConfigFrom
+      _ (Sequential.left (oConsumer m₂ k₀) initial)) s₁ = _
+  rw [run_interpret_runOracleConfigFrom_seq _ _ oracle _ prepareTime runTime s₁
+    (by simp only [hstate, PMF.support_pure, Set.mem_singleton_iff, forall_eq, oReady])
+    (fun res hresult final hfinal => by
+      supp_cases hresult [hstate]
+      rw [start_oReady] at hfinal
+      supp_cases hfinal [runOracleConfigFrom_oConsumer, runWith_norm] with ⟨⟨res, s₂⟩, hres, rfl⟩
+      exact hrun (res, s₂) hres),
+    hstate, PMF.pure_bind, start_oReady, runOracleConfigFrom_oConsumer, ProbOracleComp.runWith_map,
+    PMF.map_comp]
+  rfl
+
+private theorem oComp_runOracle_and_halted [DecidableEq Operation]
+    (m₁ : MultiTapePTM k₀ Bool State₀ Operation) (m₂ : MultiTapePTM k₁ Bool State₁ Operation)
+    (oracle : Operation × List Bool → StateT OracleState PMF (List Bool)) (mark : Bool)
+    (x : List Bool) (t₁ t₂ : ℕ) (s : OracleState)
+    (hfirst : ∀ final ∈ (ProbOracleComp.runWith oracle
+      (m₁.runOracleConfigFrom t₁ (m₁.initialConfig x)) s).support, final.1.tapes.state = none)
+    (hsecond : ∀ result ∈ (ProbOracleComp.runWith oracle
+      (m₁.runOracleConfigFrom t₁ (m₁.initialConfig x)) s).support,
+      ∀ final ∈ (ProbOracleComp.runWith oracle
+        (m₂.runOracleConfigFrom t₂
+          { tapes := Cfg.init m₂.initial result.1.tapes.output,
+            channels := result.1.channels }) result.2).support,
+        final.1.tapes.state = none) :
+    ProbOracleComp.runWith oracle ((oComp m₂ m₁ mark).runOracle (t₁ + (t₁ + 4 + t₂)) x) s =
+        (ProbOracleComp.runWith oracle (m₁.runOracleConfigFrom t₁ (m₁.initialConfig x)) s).bind
+          (fun (cfg₀, s₁) =>
+            (ProbOracleComp.runWith oracle (m₂.runOracleConfigFrom t₂
+              { tapes := Cfg.init m₂.initial cfg₀.tapes.output,
+                channels := cfg₀.channels }) s₁).map (Prod.map (fun c => c.tapes.output) id)) ∧
+      ∀ final ∈ (ProbOracleComp.runWith oracle ((oComp m₂ m₁ mark).runOracleConfigFrom
+          (t₁ + (t₁ + 4 + t₂)) ((oComp m₂ m₁ mark).initialConfig x)) s).support,
+        final.1.tapes.state = none := by
+  have hlen {cfg₀ s₁} (hres : (cfg₀, s₁) ∈ (ProbOracleComp.runWith oracle
+      (m₁.runOracleConfigFrom t₁ (m₁.initialConfig x)) s).support) :
+      cfg₀.tapes.output.length + 4 ≤ t₁ + 4 :=
+    Nat.add_le_add_right (by
+      simpa only [MultiTapeMachine.initialConfig, Cfg.init, List.length_nil, Nat.zero_add] using
+        length_output_le_of_mem_support_runOracleConfigFrom m₁ oracle t₁
+          (m₁.initialConfig x) s hres) 4
+  have hcomp : ProbOracleComp.runWith oracle ((oComp m₂ m₁ mark).runOracleConfigFrom
+        (t₁ + (t₁ + 4 + t₂)) ((oComp m₂ m₁ mark).initialConfig x)) s =
+      (ProbOracleComp.runWith oracle (m₁.runOracleConfigFrom t₁ (m₁.initialConfig x)) s).bind
+        fun (cfg₀, s₁) =>
+          (ProbOracleComp.runWith oracle (m₂.runOracleConfigFrom t₂
+            { tapes := Cfg.init m₂.initial cfg₀.tapes.output,
+              channels := cfg₀.channels }) s₁).map fun (cfg₁, s₂) =>
+            (Sequential.right (Sequential.right (oConsumerConfig mark cfg₀ cfg₁)), s₂) := by
+    change ProbOracleComp.runWith oracle
+      (((oSource m₁ k₁).seq (oContinuation m₂ k₀ mark)).runOracleConfigFrom
+        _ (Sequential.left (oContinuation m₂ k₀ mark) ((oSource m₁ k₁).initialConfig x))) s = _
+    rw [run_interpret_runOracleConfigFrom_seq _ _ oracle _ t₁ (t₁ + 4 + t₂) s
+      (fun _ hr => by
+        supp_cases hr [runOracleConfigFrom_oSource, runWith_norm] with ⟨⟨cfg₀, s₁⟩, hcfg₀, rfl⟩
+        exact hfirst (cfg₀, s₁) hcfg₀)
+      (fun _ hr _ hf => by
+        supp_cases hr [runOracleConfigFrom_oSource, runWith_norm] with ⟨⟨cfg₀, s₁⟩, hcfg₀, rfl⟩
+        supp_cases hf [Prod.map_apply, id_eq, runWith_oContinuation m₂ oracle mark cfg₀ (t₁ + 4) t₂
+          s₁ (hlen hcfg₀) (hsecond (cfg₀, s₁) hcfg₀)] with ⟨⟨cfg₁, s₂⟩, hcfg₁, rfl⟩
+        exact congrArg (Option.map Sum.inr) (hsecond (cfg₀, s₁) hcfg₀ (cfg₁, s₂) hcfg₁)),
+      runOracleConfigFrom_oSource, ProbOracleComp.runWith_map, PMF.bind_map]
+    exact PMF.bind_congr_on_support _ _ _ fun ⟨cfg₀, s₁⟩ hcfg₀ => by
+      dsimp only [Function.comp_def, Prod.map_apply, id_eq]
+      rw [runWith_oContinuation m₂ oracle mark cfg₀ (t₁ + 4) t₂ s₁
+        (hlen hcfg₀) (hsecond (cfg₀, s₁) hcfg₀), PMF.map_comp]
+      rfl
+  refine ⟨?_, fun final hfinal => ?_⟩
+  · rw [runOracle_eq_map, ProbOracleComp.runWith_map, hcomp, PMF.map_bind]
+    exact congrArg _ (funext fun ⟨_, _⟩ => PMF.map_comp ..)
+  · supp_cases hfinal [hcomp] with ⟨⟨cfg₀, s₁⟩, hcfg₀, ⟨cfg₁, s₂⟩, hcfg₁, rfl⟩
+    exact congrArg (Option.map Sum.inr ∘ Option.map Sum.inr)
+      (hsecond (cfg₀, s₁) hcfg₀ (cfg₁, s₂) hcfg₁)
+
+end BufferedComp
 
 section OCompProof
 
@@ -256,8 +517,7 @@ private theorem oComp_halt_second
     rw [← hchannels cfg₀ s₁ hcfg₀]
     exact (PMF.mem_support_map_iff _ _ _).mpr ⟨(cfg₁, s₂), hfinal, rfl⟩
   supp_cases hmap with ⟨⟨cfg₁', s₂'⟩, hcfg₁', heq⟩
-  rcases Prod.mk.inj heq with ⟨houtst, rfl⟩
-  rw [← (Prod.mk.inj houtst).2]
+  rw [← (Prod.mk.inj (Prod.mk.inj heq).1).2]
   have hhalt_word : ∀ {w}, middle b = w → HaltsOracle m₂ oracle (t₂' a) w s₁ := by
     rintro _ rfl final hf
     rw [run_interpret_runOracleConfigFrom_eq_of_halted m₂ oracle _ (ht₂ s₁ b hb) s₁
@@ -283,27 +543,23 @@ private theorem oComp_eval_output
   have hcont (b : β) (s₁ : State) :
       cont (middle b, s₁) = ProbOracleComp.runWith oracle (output <$> second b) s₁ :=
     middle.injective.extend_apply ..
-  have hstep1 : ProbOracleComp.runWith oracle (output <$> (first a >>= second)) s =
-      (ProbOracleComp.runWith oracle
-        (m₁.runOracleConfigFrom (t₁ a) (m₁.initialConfig (input a))) s).bind
-        (fun r => cont (r.1.tapes.output, r.2)) := by
-    rw [map_bind, ProbOracleComp.runWith_bind]
-    have h1 : (ProbOracleComp.runWith oracle (first a) s).bind
-        (fun bs => ProbOracleComp.runWith oracle (output <$> second bs.1) bs.2) =
-        (ProbOracleComp.runWith oracle (middle <$> first a) s).bind cont := by
-      rw [ProbOracleComp.runWith_map, PMF.bind_map]
-      exact PMF.bind_congr_on_support _ _ _ fun ⟨b, s₁⟩ _ => (hcont b s₁).symm
-    rw [h1, hlaw₁, runOracle_eq_map, ProbOracleComp.runWith_map, PMF.bind_map]
-    rfl
-  rw [hstep1]
-  refine PMF.bind_congr_on_support _ _ _ fun ⟨cfg₀, s₁⟩ hcfg₀ => ?_
-  obtain ⟨b, hb, hmid⟩ := oComp_mem_word m₁ oracle a s hlaw₁ hcfg₀
-  have hchan := congrArg (PMF.map (Prod.map Prod.fst id)) (hchannels cfg₀ s₁ hcfg₀)
-  simp only [PMF.map_comp] at hchan
-  refine Eq.trans ?_ hchan.symm
-  rw [← hmid, hcont b s₁, (hm₂ b s₁).1, runOracle_eq_map, ProbOracleComp.runWith_map,
-    run_interpret_runOracleConfigFrom_eq_of_halted m₂ oracle _ (ht₂ s₁ b hb) s₁ (hm₂ b s₁).2]
-  rfl
+  calc ProbOracleComp.runWith oracle (output <$> (first a >>= second)) s
+      = (ProbOracleComp.runWith oracle (middle <$> first a) s).bind cont := by
+          rw [map_bind, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map, PMF.bind_map]
+          exact PMF.bind_congr_on_support _ _ _ fun ⟨b, s₁⟩ _ => (hcont b s₁).symm
+    _ = (ProbOracleComp.runWith oracle (m₁.runOracleConfigFrom (t₁ a)
+          (m₁.initialConfig (input a))) s).bind fun r => cont (r.1.tapes.output, r.2) := by
+          rw [hlaw₁, runOracle_eq_map, ProbOracleComp.runWith_map, PMF.bind_map]
+          rfl
+    _ = _ := PMF.bind_congr_on_support _ _ _ fun ⟨cfg₀, s₁⟩ hcfg₀ => by
+          obtain ⟨b, hb, hmid⟩ := oComp_mem_word m₁ oracle a s hlaw₁ hcfg₀
+          have hchan := congrArg (PMF.map (Prod.map Prod.fst id)) (hchannels cfg₀ s₁ hcfg₀)
+          rw [PMF.map_comp, PMF.map_comp] at hchan
+          refine Eq.trans ?_ hchan.symm
+          rw [← hmid, hcont b s₁, (hm₂ b s₁).1, runOracle_eq_map, ProbOracleComp.runWith_map,
+            run_interpret_runOracleConfigFrom_eq_of_halted m₂ oracle _ (ht₂ s₁ b hb) s₁
+              (hm₂ b s₁).2]
+          rfl
 
 end OCompProof
 
@@ -340,8 +596,8 @@ private theorem oComp_computesOracleInTimeOn [Finite Operation]
   exact ⟨(oComp_eval_output m₁ m₂ oracle a s hlaw₁ (fun b s₁ => hm₂ b State oracle s₁)
     (fun s₁ b => ht₂ a State oracle s s₁ b) (hchannels a State oracle s)).trans hrun.symm, hhalt⟩
 
-/-- Sequence a closed halting probabilistic computation `ProbOracleComp.sample (first a)` before
-any halting oracle continuation `second`, in `2 * t₁ a + t₂' a + 4` steps. -/
+/-- Closed private sampling followed by an oracle continuation preserves the continuation's query
+budget bound `q₂' a`. -/
 theorem bind_sample_left {first : α → ProbComp β} {second : β → FunctionOracleComp Operation γ}
     {t₂ : β → ℕ} {t₂' : α → ℕ}
     (hfirst : ComputesInTimeOn input middle t₁ first)
@@ -361,8 +617,8 @@ theorem bind_sample_left {first : α → ProbComp β} {second : β → FunctionO
       rw [ofClosed_support_channels_eq m₁ oracle (t₁ a) (input a) s hcfg₀]
       rfl)
 
-/-- Sequence a halting oracle computation `first a` before a closed halting continuation
-`ProbOracleComp.sample (second b)`, in `2 * t₁ a + t₂' a + 4` steps. -/
+/-- An oracle computation followed by closed private postprocessing preserves the oracle
+computation's query budget `q₁ a`. -/
 theorem bind_sample_right {first : α → FunctionOracleComp Operation β} {second : β → ProbComp γ}
     {t₂ : β → ℕ} {t₂' : α → ℕ}
     (hfirst : ComputesOracleInTimeOn input middle t₁ first)
@@ -407,7 +663,8 @@ theorem computesOracleInTimeOn_iff_encoded {Operation α β : Type} [DecidableEq
       ComputesOracleInTimeOn input encBits t (fun a => output <$> program a) := by
   simp only [ComputesOracleInTimeOn, coe_encBits, id_map]
 
-/-- Lift a closed halting realization to an open oracle realization via `ProbOracleComp.sample`. -/
+/-- Lift a closed halting realization to an open oracle realization via `ProbOracleComp.sample`,
+preserving the exact step schedule `t`. -/
 theorem ComputesInTimeOn.computesOracleInTimeOn {Operation α β : Type} [DecidableEq Operation]
     [Finite Operation] {input : α ↪ List Bool} {output : β ↪ List Bool} {t : α → ℕ}
     {program : α → ProbComp β} (h : ComputesInTimeOn input output t program) :
@@ -453,7 +710,8 @@ namespace Cslib.Probability
 
 open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapePTM
 
-/-- Deterministically prepare the input of a halting oracle program. -/
+/-- Deterministically prepare the input of a halting oracle program in
+`2 * tf a + tp (prepare a) + 4` steps. -/
 theorem ComputesOracleInTimeOn.preprocess {Operation α β γ : Type} [DecidableEq Operation]
     {input : α ↪ List Bool} {middle : β ↪ List Bool} {output : γ ↪ List Bool}
     {tp : β → ℕ} {tf sf : α → ℕ} {program : β → FunctionOracleComp Operation γ} {prepare : α → β}
@@ -467,7 +725,8 @@ theorem ComputesOracleInTimeOn.preprocess {Operation α β γ : Type} [Decidable
   supp_cases hb [pmf_norm]
   exact le_rfl
 
-/-- Deterministically postprocess every result of a halting oracle program. -/
+/-- Deterministically postprocess every result of a halting oracle program in
+`2 * tp a + tf' a + 4` steps. -/
 theorem ComputesOracleInTimeOn.map {Operation α β γ : Type} [DecidableEq Operation]
     {input : α ↪ List Bool} {middle : β ↪ List Bool} {output : γ ↪ List Bool}
     {tp tf' : α → ℕ} {tf sf : β → ℕ} {program : α → FunctionOracleComp Operation β} {f : β → γ}
@@ -482,7 +741,7 @@ theorem ComputesOracleInTimeOn.map {Operation α β γ : Type} [DecidableEq Oper
     rfl
 
 /-- Postprocess a halting oracle program with a deterministic length-indexed bound under a monotone
-step function. -/
+step function, using `hprogram.length_le` to bound intermediate encoded words by `tp a`. -/
 theorem ComputesOracleInTimeOn.map_ofLength {Operation α β γ : Type} [DecidableEq Operation]
     {input : α ↪ List Bool} {middle : β ↪ List Bool} {output : γ ↪ List Bool}
     {tp : α → ℕ} {tf sf : ℕ → ℕ} {program : α → FunctionOracleComp Operation β} {f : β → γ}
@@ -494,7 +753,7 @@ theorem ComputesOracleInTimeOn.map_ofLength {Operation α β γ : Type} [Decidab
   hprogram.map hf fun a _ oracle s s' _ hb => hmono (hprogram.length_le a oracle s s' hb)
 
 /-- Issue one bounded-prefix external query `(op, request a)` reading at most `limit a` reply bits,
-given a deterministic computation preparing `(request a, limit a)`. -/
+given a plain deterministic computation preparing `(request a, limit a)`. -/
 theorem ComputesOracleInTimeOn.query_take {Operation α : Type} [DecidableEq Operation]
     [Finite Operation] (op : Operation) {input : α ↪ List Bool}
     {request : α → List Bool} {limit : α → ℕ} {tf sf : α → ℕ}
@@ -573,7 +832,9 @@ theorem ComputesOracleInTimeOn.condFalse {Operation α : Type} [DecidableEq Oper
       id_map']
 
 /-- **Uniform strict oracle PPT is equivalent to halting oracle realization under a polynomially
-bounded step schedule.** -/
+bounded step schedule.** The forward direction extracts the halting witness directly via
+`IsOraclePPTOn.exists_halting_polyClock`; the backward direction pads via
+`ComputesOracleInTimeOn.mono`. -/
 theorem isOraclePPTOn_iff_exists_polyBounded_computesOracleInTimeOn
     {Operation α β : Type} [DecidableEq Operation]
     {input : α ↪ List Bool} {output : β ↪ List Bool}
@@ -600,7 +861,7 @@ variable {Operation α β γ : Type} [DecidableEq Operation]
   {input : α ↪ List Bool} {middle : β ↪ List Bool} {output : γ ↪ List Bool}
   {t t₁ t₂ q q₁ q₂ : α → ℕ} {program program' : α → FunctionOracleComp Operation γ}
 
-/-- Monotonicity in both the step schedule and the query budget. -/
+/-- Enlarging a parameterized step schedule preserves halting oracle realization unconditionally. -/
 theorem mono (h : ComputesOracleInTimeAndQueriesOn input output t₁ q₁ program)
     (ht : ∀ a, t₁ a ≤ t₂ a) (hq : ∀ a, q₁ a ≤ q₂ a) :
     ComputesOracleInTimeAndQueriesOn input output t₂ q₂ program :=

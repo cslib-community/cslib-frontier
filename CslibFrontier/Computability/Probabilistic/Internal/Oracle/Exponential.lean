@@ -13,7 +13,8 @@ import CslibFrontier.Foundations.Data.Nat.PolynomialBound.SuccPow
 
 /-! # Internal halting-clock enlargement for exponential oracle time
 
-Machine proofs preserving explicit exponential preparation charges and joint stateful-oracle laws.
+These machine proofs preserve the explicit exponential preparation charge and the complete
+joint stateful-oracle law. The numerical exponential-time contract is defined separately.
 -/
 
 public section
@@ -68,7 +69,8 @@ private theorem preprocess_exp_bound (C c₂ d₂ X : ℕ) (hX : 1 ≤ X) :
 
 /-- **Exponential-time preparation, then a strict oracle PPT program.** If `prepare` is
 computable within time `O(2 ^ (d * n))` and `program` is strict oracle PPT on the prepared
-instances, the composite is realized within time `2 ^ O(n)`. -/
+instances, the composite is realized within time `2 ^ O(n)`. The prepared word may be
+exponentially long; the polynomial clock of `program` is then exponential in `n`. -/
 theorem IsOraclePPTOn.preprocess_exp {program : β → FunctionOracleComp Operation γ}
     {prepare : α → β} {S : α → ℕ} {d : ℕ}
     (hprogram : IsOraclePPTOn middle output program)

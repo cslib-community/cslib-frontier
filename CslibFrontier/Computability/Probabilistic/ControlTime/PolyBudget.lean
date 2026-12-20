@@ -15,9 +15,33 @@ import CslibFrontier.Tactic.SuppCases
 /-!
 # Polynomial finite-control budgets and clocked word-factoring lifts
 
-Connects `PolyControlBudget` to `ControlProfile` with closed-form budget lifts for
-`samplePrepareControlProfile`, `wrapControlProfile`, and clocked word-level factoring
-(`exists_withinControlProfile_factor_bool`).
+This module connects length-indexed `Cslib.Probability.PolyControlBudget` records to
+`Cslib.Probability.ControlTime.ControlProfile` and provides explicit budget lifts: closed-form
+budgets for `ControlTime.samplePrepareControlProfile` and `ControlTime.wrapControlProfile`, and
+clocked word-level factoring (`exists_withinControlProfile_factor_bool`) that is closed-form in
+`(b.tapes, b.states)` up to the `(b.coeff, b.degree)`-indexed `Classical.choose` terms
+`clockPrepareTapes`, `clockPrepareStates`, `clockPrepareCoeff`, and `clockPrepareDegree`.
+
+## Main definitions
+
+* `Cslib.Probability.ControlTime.polyControlBudgetToProfile`: coerce a `PolyControlBudget` into a
+  `ControlProfile` with schedule `PolyControlBudget.eval`.
+* `Cslib.Probability.ControlTime.samplePreparePolyControlBudget`: closed-form `PolyControlBudget`
+  dominating `samplePrepareControlProfile kGlue sGlue c d`.
+* `Cslib.Probability.ControlTime.wrapPolyControlBudget`: closed-form `PolyControlBudget` dominating
+  `wrapControlProfile kGlue sGlue c d`.
+* `Cslib.Probability.ControlTime.clockPrepareTapes`,
+  `Cslib.Probability.ControlTime.clockPrepareStates`,
+  `Cslib.Probability.ControlTime.clockPrepareCoeff`,
+  `Cslib.Probability.ControlTime.clockPrepareDegree`,
+  `Cslib.Probability.ControlTime.factorBoolClockBudget`: finite-control clock overhead isolated to
+  `(b.coeff, b.degree)` and linear `(b.tapes, 2 * b.states)` dependence.
+
+## Main results
+
+* `Cslib.Probability.ControlTime.samplePrepareControlProfile_le_polyControlBudget`
+* `Cslib.Probability.ControlTime.wrapControlProfile_le_polyControlBudget`
+* `Cslib.Probability.ControlTime.exists_withinControlProfile_factor_bool`
 -/
 
 public section
@@ -28,7 +52,7 @@ open Cslib Turing Turing.MultiTapeTM MultiTapeMachine
 
 /-- Convert a `PolyControlBudget` into a `ControlProfile` whose step bound is
 `PolyControlBudget.eval`. -/
-@[expose, prob_time_simps] def polyControlBudgetToProfile (b : PolyControlBudget) :
+@[expose] def polyControlBudgetToProfile (b : PolyControlBudget) :
     ControlProfile :=
   ⟨b.tapes, b.states, b.eval⟩
 
@@ -74,7 +98,7 @@ private theorem linear_step_gluePoly_le {a₁ a₂ c₁ d₁ c₂ d₂ k : ℕ} 
     (const_le_gluePoly k (d₁ + d₂) m)).trans (add_gluePoly_le le_rfl le_rfl le_rfl m)
 
 /-- Closed-form `PolyControlBudget` dominating `samplePrepareControlProfile kGlue sGlue c d`. -/
-@[expose, prob_time_simps] def samplePreparePolyControlBudget (kGlue sGlue c d : ℕ)
+@[expose] def samplePreparePolyControlBudget (kGlue sGlue c d : ℕ)
     (b : PolyControlBudget) : PolyControlBudget :=
   ⟨b.tapes + kGlue, b.states + sGlue,
     4 * c + 2 * (c * (2 * c + 1) ^ d) + b.coeff * (c * (2 * c + 1) ^ d + 1) ^ b.degree + 8,
@@ -100,13 +124,15 @@ theorem samplePrepareControlProfile_le_polyControlBudget (kGlue sGlue c d : ℕ)
     (2 * u m + 2 * gluePoly c d (u m)) (stepEnvelope b.eval (gluePoly c d (u m))) m
     h12 (stepEnvelope_gluePoly_comp_le (fun _ => le_rfl) hcu m)
   simp only [Nat.one_mul] at h123
-  simp only [prob_time_simps, PolyControlBudget.eval]
+  simp only [samplePrepareControlProfile, polyControlBudgetToProfile,
+    samplePreparePolyControlBudget, samplePrepareSteps, seqTime, prepareSteps,
+    PolyControlBudget.eval]
   change 2 * u m + (2 * gluePoly c d (u m) + stepEnvelope b.eval (gluePoly c d (u m)) + 4) + 4 ≤
     gluePoly _ _ m
   omega
 
 /-- Closed-form `PolyControlBudget` dominating `wrapControlProfile kGlue sGlue c d`. -/
-@[expose, prob_time_simps] def wrapPolyControlBudget (kGlue sGlue c d : ℕ)
+@[expose] def wrapPolyControlBudget (kGlue sGlue c d : ℕ)
     (b : PolyControlBudget) : PolyControlBudget :=
   let pC := 2 * c + (c + b.coeff) * (c + 1) ^ max d b.degree + 4
   let pD := d + d * max d b.degree
@@ -123,11 +149,12 @@ theorem wrapControlProfile_le_polyControlBudget (kGlue sGlue c d : ℕ)
   let pC := 2 * c + (c + b.coeff) * (c + 1) ^ max d b.degree + 4
   let pD := d + d * max d b.degree
   have hprep k : prepareSteps c d g k ≤ gluePoly pC pD k := by
-    simpa only [prob_time_simps, Nat.one_mul] using
+    simpa only [prepareSteps, Nat.one_mul] using
       linear_step_gluePoly_le (a₁ := 2) (a₂ := 1) (k := 4)
         (gluePoly c d k) (stepEnvelope g (gluePoly c d k)) k
         le_rfl (stepEnvelope_gluePoly_comp_le hg (fun _ => le_rfl) k)
-  simpa only [prob_time_simps, Nat.one_mul, g, pC, pD, gluePoly, PolyControlBudget.eval] using
+  simpa only [wrapControlProfile, polyControlBudgetToProfile, wrapPolyControlBudget,
+    wrapSteps, seqTime, Nat.one_mul, g, pC, pD, gluePoly, PolyControlBudget.eval] using
     linear_step_gluePoly_le (a₁ := 2) (a₂ := 1) (k := 4)
       (prepareSteps c d g m) (gluePoly c d (prepareSteps c d g m)) m
       (hprep m) (gluePoly_comp_le hprep c d m)
@@ -197,10 +224,11 @@ private theorem compiledClockMachine_eq_halting {k r : ℕ} {State PrepareState 
     have hout := congrArg (PMF.map fun res => res.1.tapes.output) hrun
     rw [OracleComp.run_interpret_stateless, OracleComp.run_interpret_stateless] at hout
     simp only [pmf_norm] at hout
-    simpa [MultiTapePTM.runClosed, MultiTapePTM.run, MultiTapePTM.runFrom,
+    simpa only [MultiTapePTM.runClosed, MultiTapePTM.run, MultiTapePTM.runFrom,
       ProbComp.eval, OracleComp.evalWith_eq_interpret, OracleComp.interpret_map,
       MultiTapePTM.PolynomialClock.finish, MultiTapeMachine.Sequential.right,
-      Turing.Cfg.mapState, MultiTapeMachine.AuxiliaryTape.stopped_output] using hout,
+      Turing.Cfg.mapState, MultiTapeMachine.AuxiliaryTape.stopped_output,
+      MultiTapeMachine.Config.embed, embed, PMF.monad_map_eq_map] using hout,
     fun final hfinal => ?_⟩
   rw [MultiTapePTM.runClosedConfigFrom, ProbComp.eval, OracleComp.evalWith_eq_interpret] at hfinal
   have hmem := (PMF.mem_support_map_iff (fun a => (a, ())) _ (final, ())).mpr ⟨final, hfinal, rfl⟩
@@ -208,13 +236,23 @@ private theorem compiledClockMachine_eq_halting {k r : ℕ} {State PrepareState 
   supp_cases hmem
   rfl
 
-private theorem exists_clocked_word_extension {k : ℕ} {State : Type} [Finite State]
-    (n : ℕ) (b : PolyControlBudget) (machine : MultiTapePTM k Bool State)
-    (hk : k ≤ b.tapes) (hst : Nat.card State ≤ b.states) :
-    ∃ ext₀ : List Bool → ProbComp (List Bool),
-      (∀ w, (ext₀ w).eval = (machine.runClosed (b.eval w.length) w).eval) ∧
-      WithinControlProfile encBits encBits n
-        (polyControlBudgetToProfile (factorBoolClockBudget b)) ext₀ := by
+/-- Factor a Boolean `WithinControlProfile` onto target words `toWords : α → γ` with fixed
+`(n, b, program)`-independent wrapping overheads `(kGlue, sGlue, cGlue, dGlue)` and
+`factorBoolClockBudget b`. -/
+theorem exists_withinControlProfile_factor_bool {α γ : Type} {input : α ↪ List Bool}
+    {words : γ ↪ List Bool} (toWords : α → γ) (hinput : ∀ a, input a = words (toWords a)) :
+    ∃ kGlue sGlue cGlue dGlue : ℕ, 1 ≤ cGlue ∧ 1 ≤ dGlue ∧
+      ∀ n (b : PolyControlBudget) (program : α → ProbComp Bool),
+        WithinControlProfile input encBool n (polyControlBudgetToProfile b) program →
+        ∃ W : γ → ProbComp Bool, (∀ a, program a = W (toWords a)) ∧
+          WithinControlProfile words encBool n
+            (polyControlBudgetToProfile
+              (wrapPolyControlBudget kGlue sGlue cGlue dGlue (factorBoolClockBudget b))) W := by
+  obtain ⟨kGlue, sGlue, cGlue, dGlue, hcG, hdG, hwrap⟩ := exists_withinControlProfile_wrap
+    (ComputableInPolyTime.encoding_comp (ComputableInPolyTime.id' (encIn := words)))
+    (ComputableInPolyTime.beq (.snd encBits encBits) (.const [true]))
+  refine ⟨kGlue, sGlue, cGlue, dGlue, hcG, hdG,
+    fun n b program ⟨k, State, _, machine, hk, hst, hm⟩ => ?_⟩
   let hspec := MultiTapeTM.PolynomialClock.exists_prepare b.coeff b.degree
   let r := hspec.choose
   let PrepareState := hspec.choose_spec.choose
@@ -236,6 +274,9 @@ private theorem exists_clocked_word_extension {k : ℕ} {State : Type} [Finite S
         (D := clockPrepareDegree b.coeff b.degree)
         (Nat.add_assoc ..).ge (le_max_left _ _) (le_max_right _ _) w.length)
   let target := MultiTapePTM.PolynomialClock.compile machine prepare
+  let ext₀ : List Bool → ProbComp (List Bool) := fun w =>
+    target.runClosed (clockPrepareCoeff b.coeff b.degree *
+      (w.length + 1) ^ clockPrepareDegree b.coeff b.degree) w
   have heq := compiledClockMachine_eq_halting machine prepare cp dp b.coeff b.degree
     (clockPrepareCoeff b.coeff b.degree) (clockPrepareDegree b.coeff b.degree)
     hspec.choose_spec.choose_spec.choose_spec.choose_spec.choose_spec.choose_spec hbound
@@ -244,38 +285,20 @@ private theorem exists_clocked_word_extension {k : ℕ} {State : Type} [Finite S
     let _ : Fintype State := Fintype.ofFinite State
     rw [Nat.card_sum, Nat.card_prod, Nat.card_eq_fintype_card (α := Bool), Fintype.card_bool,
       Nat.card_eq_fintype_card (α := Option State), Fintype.card_option, ← Nat.card_eq_fintype_card]
+    dsimp only [polyControlBudgetToProfile] at hst
     change Nat.card hspec.choose_spec.choose + 2 * (Nat.card State + 1) ≤
       2 * b.states + clockPrepareStates b.coeff b.degree
     dsimp only [clockPrepareStates]
     omega
-  refine ⟨fun w => target.runClosed
-      (clockPrepareCoeff b.coeff b.degree * (w.length + 1) ^ clockPrepareDegree b.coeff b.degree) w,
-    fun w => (heq w).1,
-    k + r + 1, _, inferInstance, target, ?_, hcards, fun w => ⟨?_, (heq w).2⟩⟩
-  · change k + hspec.choose + 1 ≤ b.tapes + clockPrepareTapes b.coeff b.degree
-    dsimp only [clockPrepareTapes]
-    omega
-  · simp only [show (⇑encBits : List Bool → List Bool) = id from rfl, PMF.map_id]
-    rfl
-
-/-- Factor a Boolean `WithinControlProfile` onto target words `toWords : α → γ` with fixed
-`(n, b, program)`-independent wrapping overheads `(kGlue, sGlue, cGlue, dGlue)` and
-`factorBoolClockBudget b`. -/
-theorem exists_withinControlProfile_factor_bool {α γ : Type} {input : α ↪ List Bool}
-    {words : γ ↪ List Bool} (toWords : α → γ) (hinput : ∀ a, input a = words (toWords a)) :
-    ∃ kGlue sGlue cGlue dGlue : ℕ, 1 ≤ cGlue ∧ 1 ≤ dGlue ∧
-      ∀ n (b : PolyControlBudget) (program : α → ProbComp Bool),
-        WithinControlProfile input encBool n (polyControlBudgetToProfile b) program →
-        ∃ W : γ → ProbComp Bool, (∀ a, program a = W (toWords a)) ∧
-          WithinControlProfile words encBool n
-            (polyControlBudgetToProfile
-              (wrapPolyControlBudget kGlue sGlue cGlue dGlue (factorBoolClockBudget b))) W := by
-  obtain ⟨kGlue, sGlue, cGlue, dGlue, hcG, hdG, hwrap⟩ := exists_withinControlProfile_wrap
-    (ComputableInPolyTime.encoding_comp (ComputableInPolyTime.id' (encIn := words)))
-    (ComputableInPolyTime.beq (.snd encBits encBits) (.const [true]))
-  refine ⟨kGlue, sGlue, cGlue, dGlue, hcG, hdG,
-    fun n b program ⟨k, State, _, machine, hk, hst, hm⟩ => ?_⟩
-  obtain ⟨ext₀, hext₀_eval, hext₀⟩ := exists_clocked_word_extension n b machine hk hst
+  have hext₀ : WithinControlProfile encBits encBits n
+      (polyControlBudgetToProfile (factorBoolClockBudget b)) ext₀ :=
+    ⟨k + r + 1, _, inferInstance, target, by
+      dsimp only [polyControlBudgetToProfile] at hk
+      change k + hspec.choose + 1 ≤ b.tapes + clockPrepareTapes b.coeff b.degree
+      dsimp only [clockPrepareTapes]
+      omega, hcards, fun w => ⟨by
+        simp only [show (⇑encBits : List Bool → List Bool) = id from rfl, PMF.map_id]
+        rfl, (heq w).2⟩⟩
   let ext₁ : γ → ProbComp Bool := fun g => (fun bs => bs == [true]) <$> ext₀ (words g)
   let W : γ → ProbComp Bool := Function.extend toWords program ext₁
   have hinj : Function.Injective toWords := fun a a' h =>
@@ -288,9 +311,9 @@ theorem exists_withinControlProfile_factor_bool {α γ : Type} {input : α ↪ L
   by_cases hg : ∃ a, toWords a = g
   · obtain ⟨a, rfl⟩ := hg
     have hma := (hm a).1
-    simp only [prob_time_simps] at hma
-    simp only [W, Function.Injective.extend_apply hinj program ext₁ a, ext₁,
-      ProbComp.eval_map, ← hinput a, hext₀_eval (input a), ← hma, PMF.map_comp,
+    dsimp only [polyControlBudgetToProfile, PolyControlBudget.eval] at hma
+    simp only [W, Function.Injective.extend_apply hinj program ext₁ a, ext₁, ext₀, target,
+      ProbComp.eval_map, ← hinput a, (heq (input a)).1, ← hma, PMF.map_comp,
       show ((fun bs : List Bool => bs == [true]) ∘ ⇑encBool) = id from
         funext fun x => by cases x <;> rfl,
       PMF.map_id]

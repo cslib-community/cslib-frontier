@@ -22,8 +22,37 @@ import CslibFrontier.Probability.PMF.Bind
 # Explicit-time intrinsically halting probabilistic realizations
 
 `Cslib.Probability.ComputesInTimeOn input output t program` asserts that one finite-control
-fair-coin machine realizes `program` across all inputs `a` within `t a` steps and has reached a
-halting state (`final.tapes.state = none`) on every supported execution at step `t a`.
+fair-coin machine realizes `program` across all inputs `a` within `t a` steps and has actually
+reached a halting state (`final.tapes.state = none`) on every supported execution at step `t a`.
+
+Requiring actual halting rather than clock-cutoff fuel makes monotonicity in the step schedule
+(`ComputesInTimeOn.mono`) hold unconditionally for arbitrary functions `t₁ ≤ t₂`, without requiring
+`t₂` to be computable, and makes sequential monadic composition (`ComputesInTimeOn.bind`) incur an
+explicit machine-independent step bound `2 * t₁ a + t₂' a + 4`. Uniform strict polynomial time
+(`IsPPTOn` and `IsPPT`) is equivalent to `ComputesInTimeOn` / `ComputesInTime` under a polynomially
+bounded step schedule (`isPPTOn_iff_exists_polyBounded_computesInTimeOn`,
+`isPPT_iff_exists_polyBounded_computesInTime`).
+
+## Main definitions
+
+* `Cslib.Probability.ComputesInTimeOn`: uniform halting fair-coin realization within an explicit
+  step schedule on encoded inputs.
+* `Cslib.Probability.ComputesInTime`: uniform halting fair-coin realization parameterized by a
+  unary security parameter and auxiliary input length.
+
+## Main results
+
+* `Cslib.Probability.ComputesInTimeOn.mono`: unconditional step-schedule monotonicity.
+* `Cslib.Probability.ComputesInTimeOn.congr`, `Cslib.Probability.ComputesInTimeOn.length_le`:
+  distributional congruence and supported output-length bound `≤ t a`.
+* `Cslib.Probability.ComputesInTimeOn.uniform_bool`: drawing a fair bit in `1` step.
+* `Turing.MultiTapeTM.ComputableInTimeAndSpace.computesInTimeOn`: plain deterministic computations
+  lift with exact step bound `t`.
+* `Cslib.Probability.ComputesInTimeOn.bind`, `.preprocess`, `.map`, `.exists_polyOverhead_map_with`,
+  `.prependConst`: quantitative composition and prefixing with explicit step bounds.
+* `Cslib.Probability.isPPTOn_iff_exists_polyBounded_computesInTimeOn`,
+  `Cslib.Probability.isPPT_iff_exists_polyBounded_computesInTime`: equivalence with `IsPPTOn` and
+  `IsPPT`.
 
 ## References
 
@@ -416,7 +445,9 @@ theorem ComputesInTimeOn.prependConst {α β : Type} (encA : α ↪ List Bool)
   rfl
 
 /-- **Uniform strict PPT is equivalent to halting realization under a polynomially bounded step
-schedule.** -/
+schedule.** The forward direction extracts the halting machine and polynomial clock directly via
+`IsPPTOn.exists_halting_polyClock`; the backward direction pads the halting schedule via
+`ComputesInTimeOn.mono`. -/
 theorem isPPTOn_iff_exists_polyBounded_computesInTimeOn {α β : Type}
     {input : α ↪ List Bool} {output : β ↪ List Bool} {program : α → ProbComp β} :
     IsPPTOn input output program ↔
