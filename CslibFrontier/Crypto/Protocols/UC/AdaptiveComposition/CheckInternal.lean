@@ -19,9 +19,8 @@ import CslibFrontier.Tactic.UniformRelabel
 
 Internal subroutine-network simulation (`SubNetRel`, `closeEval_checkStatusStep_le`), composed
 simulator step equations (`adaptiveExecMachine_compose_inl_party`,
-`adaptiveExecMachine_hybridSim_*`), `CheckSimRel` step lemmas (`checkSim_outer_step`,
-`checkSim_corrupt_step`, `checkSim_subNet_step`), and `initCheckEnv` under
-`Cslib.Crypto.Protocols.UC.AdaptiveCompositionInternal`. Privately imported by
+`adaptiveExecMachine_hybridSim_*`), `CheckSimRel` outer step (`checkSim_outer_step`), and
+`initCheckEnv` under `Cslib.Crypto.Protocols.UC.AdaptiveCompositionInternal`. Privately imported by
 `AdaptiveComposition.Regroup` and never re-exported on the public `AdaptiveComposition` surface.
 -/
 
@@ -79,22 +78,31 @@ private theorem liftAdaptiveNet_liftSimSubNet (expectedC : Finset (Fin n)) {γ :
     split_ifs <;> simp
   · simp [sumHandler, simSubHandler]
 
-private abbrev OuterCorruptPreserved (ρ : HybridP n In Out NetQ NetR SubIn SubOut Viewρ) (κ : ℕ)
+/-- Preservation of `OuterRel` when corrupting a fresh party `j ∈ targetC \ C`. -/
+abbrev OuterCorruptPreserved (ρ : HybridP n In Out NetQ NetR SubIn SubOut Viewρ) (κ : ℕ)
     (expectedC targetC : Finset (Fin n)) (OuterRel : Finset (Fin n) → OuterRouterSt ρ κ → Prop) :
     Prop :=
   ∀ C rO j, expectedC ⊆ C → C ⊆ targetC → j ∈ targetC → j ∉ C → OuterRel C rO →
     OuterRel (insert j C)
       { inner := ρ.onCorrupt κ j rO.inner, corrupted := insert j rO.corrupted, trace := rO.trace }
 
-private structure SubNetRel (ρ : HybridP n In Out NetQ NetR SubIn SubOut Viewρ)
+/-- State invariant relating a subroutine router `r₁` with a composed router `r₂` during a
+subroutine-network simulator activation targeting corruption set `targetC`. -/
+structure SubNetRel (ρ : HybridP n In Out NetQ NetR SubIn SubOut Viewρ)
     (φ : SubP n SubIn SubOut NQ₂ NR₂ View₂) (κ : ℕ) (expectedC targetC : Finset (Fin n))
     (OuterRel : Finset (Fin n) → OuterRouterSt ρ κ → Prop)
     (r₁ : SubRouterSt φ κ) (r₂ : CompRouterSt ρ φ κ) : Prop where
+  /-- Subroutine router state agrees with `r₂.inner.sub` up to `RouterStateRel`. -/
   sub : RouterStateRel φ.memory r₁ r₂.inner.sub
+  /-- Corruption sets of the subroutine and composed routers match. -/
   corEq : r₁.corrupted = r₂.corrupted
+  /-- Outer router's corruption set matches the composed router's corruption set. -/
   outerCor : r₂.inner.outer.corrupted = r₂.corrupted
+  /-- Corruption set has not shrunk below `expectedC`. -/
   expSub : expectedC ⊆ r₁.corrupted
+  /-- Corruption set stays contained in `targetC`. -/
   subTarget : r₁.corrupted ⊆ targetC
+  /-- Outer router state satisfies `OuterRel` at the current corruption set. -/
   outer : OuterRel r₁.corrupted r₂.inner.outer
 
 section SubNetSim
@@ -311,17 +319,10 @@ theorem adaptiveExecMachine_hybridSim_net_inl (q : NetQ) (sS : (S_D.machine κ).
     rComp rfl]
   uc_norm [adaptiveRouter, composeAdaptive, StateT.run, toOuterNetReply]
 
-private theorem adaptiveExecMachine_hybridSim_net_inr (q : RoutedNetQ n SubIn NQ₁)
-    (sS : (S_D.machine κ).State) (expC : Finset (Fin n)) (rComp : CompRouterSt ρ φ κ) :
-    ((CompSimMachine mode C₀ ρ φ S_D κ).handle (.inr (.net (.inr q)))).run ((sS, expC), rComp) =
-      Equiv.prodAssoc _ _ _ <$>
-        (adaptiveRouter mode (composeAdaptive ρ φ) κ (C₀ κ)).runFrom
-          (liftAdaptiveNet (liftSimSubNet expC
-            (((S_D.machine κ).handle (routedToAdaptiveNetQ q)).run sS) >>= fun (r, sS') =>
-              pure (.net (.inr (AdaptiveNetR.toRoutedNetR r)), (sS', expC)))) rComp := rfl
-
 open Classical in
-private theorem closeEval_checkStatusStep_le {γ : Type} (C₀' : Finset (Fin n))
+/-- Monotone intertwining for a status-checked simulator query `checkStatusStep` against the
+corresponding lifted `liftSimSubNet` step on the composed router. -/
+theorem closeEval_checkStatusStep_le {γ : Type} (C₀' : Finset (Fin n))
     (hinit : S_D.initial κ = C₀')
     (qSub : AdaptiveNetQ n SubIn NQ₁) (sS₁ : (S_D.machine κ).State)
     (rρ rρ' : OuterRouterSt ρ κ) (rφ : SubRouterSt φ κ) (rComp : CompRouterSt ρ φ κ)
@@ -388,22 +389,6 @@ private theorem closeEval_checkStatusStep_le {γ : Type} (C₀' : Finset (Fin n)
       rφ.corrupted = sA.outer.corrupted
 
 open Classical in
-/-- Continuation monotonicity hypothesis shared by the `CheckSimRel` step lemmas. -/
-abbrev CheckCont {α' : Type}
-    (k₁ : α' × (CheckCompMachine mode C₀ ρ φ S_D κ).State → ProbOracleComp OracleSpec.empty Bool)
-    (k₂ : α' × (CompSimMachine mode C₀ ρ φ S_D κ).State → ProbOracleComp OracleSpec.empty Bool) :
-    Prop :=
-  ∀ r s₁' s₂', CheckSimRel ρ φ S_D κ s₁' s₂' →
-    closeEval (k₁ (r, s₁')) true ≤ closeEval (k₂ (r, s₂')) true
-
-open Classical in
-/-- Desynchronized trap-vanishing hypothesis shared by the `CheckSimRel` step lemmas. -/
-abbrev CheckTrap {α' : Type}
-    (k₁ : α' × (CheckCompMachine mode C₀ ρ φ S_D κ).State → ProbOracleComp OracleSpec.empty Bool) :
-    Prop :=
-  ∀ r s₁', s₁'.1.desynced = true → closeEval (k₁ (r, s₁')) true = 0
-
-open Classical in
 /-- Outer-activation monotone step for `closeEval_absorbAdaptiveHybridCheck_le`. -/
 theorem checkSim_outer_step {α' : Type} (q : AdaptivePartyQ n In ⊕ CompNetQ n In NetQ SubIn NQ₁)
     (rρ : OuterRouterSt ρ κ) (sS : (S_D.machine κ).State) (expC : Finset (Fin n))
@@ -413,7 +398,8 @@ theorem checkSim_outer_step {α' : Type} (q : AdaptivePartyQ n In ⊕ CompNetQ n
         (CheckCompMachine mode C₀ ρ φ S_D κ).State → ProbOracleComp OracleSpec.empty Bool)
     (k₂ : CompExecSpec n In Out NetQ NetR SubIn SubOut NQ₁ NR₁ Viewρ View₁ q ×
         (CompSimMachine mode C₀ ρ φ S_D κ).State → ProbOracleComp OracleSpec.empty Bool)
-    (hcont : CheckCont mode C₀ ρ φ S_D κ k₁ k₂)
+    (hcont : ∀ r s₁' s₂', CheckSimRel ρ φ S_D κ s₁' s₂' →
+      closeEval (k₁ (r, s₁')) true ≤ closeEval (k₂ (r, s₂')) true)
     (prog : ProbOracleComp (partySpec n SubIn SubOut) (α' × (ρ.machine κ).State))
     (wrap : α' → CompExecSpec n In Out NetQ NetR SubIn SubOut NQ₁ NR₁ Viewρ View₁ q)
     (hL : ((absorbAdaptiveCheckMachine (NQ := NQ₁) (NR := NR₁) (View₁ := View₁) mode (C₀ κ) ρ
@@ -444,105 +430,6 @@ theorem checkSim_outer_step {α' : Type} (q : AdaptivePartyQ n In ⊕ CompNetQ n
     rComp.inner.sub rφ hS.symm _ _ fun ⟨out, sρ'⟩ _ _ hSub' _ hCφ =>
     hcont (wrap out) _ _ ⟨rfl, hO.recordSnapshot sρ' (fun j => ρ.view κ j sρ'), hSub'.symm, rfl,
       hexp, hcComp, hCφ.trans hcφ⟩
-
-open Classical in
-/-- Corruption monotone step for `closeEval_absorbAdaptiveHybridCheck_le`. -/
-theorem checkSim_corrupt_step (hinit : S_D.initial κ = C₀ κ) (i : Fin n)
-    (rρ : OuterRouterSt ρ κ) (sS : (S_D.machine κ).State) (expC : Finset (Fin n))
-    (rφ : SubRouterSt φ κ) (rComp : CompRouterSt ρ φ κ)
-    (hRel : CheckSimRel ρ φ S_D κ ({ outer := rρ, desynced := false }, sS, rφ) ((sS, expC), rComp))
-    (k₁ : CompNetR Out NetR SubOut NR₁ Viewρ View₁ × (CheckCompMachine mode C₀ ρ φ S_D κ).State →
-      ProbOracleComp OracleSpec.empty Bool)
-    (k₂ : CompNetR Out NetR SubOut NR₁ Viewρ View₁ × (CompSimMachine mode C₀ ρ φ S_D κ).State →
-      ProbOracleComp OracleSpec.empty Bool)
-    (hcont : CheckCont mode C₀ ρ φ S_D κ k₁ k₂) (htrap : CheckTrap mode C₀ ρ φ S_D κ k₁) :
-    closeEval (((CheckCompMachine mode C₀ ρ φ S_D κ).handle (.inr (.corrupt i))).run
-        ({ outer := rρ, desynced := false }, sS, rφ) >>= k₁) true ≤
-      closeEval (((CompSimMachine mode C₀ ρ φ S_D κ).handle (.inr (.corrupt i))).run
-        ((sS, expC), rComp) >>= k₂) true := by
-  obtain ⟨_, hO, hS, _, hexp, hcComp, hcφ⟩ := hRel
-  dsimp only at hO hS hexp hcComp hcφ
-  rw [hexp]
-  conv_lhs =>
-    enter [1, 1, 1]
-    tactic => uc_norm [machine_comp_handle_run]
-    dsimp only [absorbAdaptiveCheckMachine, StateT.run]
-  conv_rhs =>
-    dsimp only [CompSimMachine, adaptiveExecMachine, adaptiveHybridSim]
-    enter [1, 1, 1]
-    tactic => uc_norm [machine_comp_handle_run]
-    enter [2, 2]
-    tactic => uc_norm! [liftAdaptiveAdversary_handle_inr, adaptiveHybridSimMachine_handle_corrupt]
-  by_cases hstop : mode = .static ∧ i ∉ rρ.corrupted <;>
-    simp only [hstop, not_false_eq_true, and_self, ↓reduceIte]
-  · uc_norm [liftAdaptiveNet, Equiv.prodAssoc_apply]
-    exact hcont (.corrupt none) _ _ ⟨rfl, hO, hS, rfl, rfl, hcComp, hcφ⟩
-  · let rρ' := corruptHybridState ρ κ i rρ
-    let OuterRel : Finset (Fin n) → OuterRouterSt ρ κ → Prop :=
-      fun C rO => if i ∈ C then RouterStateRel ρ.memory rO rρ' else RouterStateRel ρ.memory rO rρ
-    have hcor_rρ' := corrupted_corruptHybridState ρ κ i rρ
-    refine closeEval_checkStatusStep_le mode ρ φ S_D κ (C₀ κ) hinit (.corrupt i) sS rρ rρ'
-      rφ rComp (insert i rρ.corrupted) hcor_rρ'
-      (fun hm => Finset.insert_eq_of_mem (Classical.byContradiction fun h => hstop ⟨hm, h⟩))
-      OuterRel
-      (fun C rO j hExp _ hjT hjC hOr => by
-        rcases Finset.mem_insert.mp hjT with rfl | hjR
-        · have hi' : j ∉ rρ.corrupted := fun h => hjC (hExp h)
-          simp only [OuterRel, hjC, ↓reduceIte] at hOr
-          simpa only [OuterRel, rρ', corruptHybridState, hi', Finset.mem_insert_self,
-            ↓reduceIte] using hOr.onCorrupt (ρ.onCorrupt κ j) j
-        · exact absurd (hExp hjR) hjC)
-      ⟨hS, hcφ.trans hcComp.symm, hO.2.1.symm.trans hcComp.symm, hcφ.symm.subset,
-       hcφ ▸ Finset.subset_insert _ _, by
-         rw [hcφ]
-         dsimp only [OuterRel, rρ', corruptHybridState]
-         split_ifs <;> exact hO.symm⟩
-      _ _ k₁ k₂ (fun rSub sS' rφ' rComp' hR' hcφ' => ?_) htrap
-    have hO_rel' : RouterStateRel ρ.memory rComp'.inner.outer rρ' := by
-      simpa only [OuterRel, hcφ', Finset.mem_insert_self, ↓reduceIte] using hR'.outer
-    have hrep : ((composeAdaptive ρ φ).corruptionReport κ i rComp').current.outer =
-        ρ.corruptionReport κ i rρ' := hO_rel'.corruptionReport (ρ.view κ i) i
-    cases mode <;>
-      · uc_norm [liftAdaptiveNet, adaptiveRouter, StateT.run,
-          (hR'.corEq ▸ hcφ') ▸ Finset.mem_insert_self i rρ.corrupted, ↓reduceIte,
-          Equiv.prodAssoc_apply, combineSimCorruptRep, hrep]
-        exact hcont _ _ _ ⟨rfl, hO_rel'.symm, hR'.sub, rfl, hcor_rρ'.symm,
-          (hR'.corEq ▸ hcφ').trans hcor_rρ'.symm, hcφ'.trans hcor_rρ'.symm⟩
-
-open Classical in
-/-- Subroutine-network monotone step for `closeEval_absorbAdaptiveHybridCheck_le`. -/
-theorem checkSim_subNet_step (hinit : S_D.initial κ = C₀ κ) (q : RoutedNetQ n SubIn NQ₁)
-    (rρ : OuterRouterSt ρ κ) (sS : (S_D.machine κ).State) (expC : Finset (Fin n))
-    (rφ : SubRouterSt φ κ) (rComp : CompRouterSt ρ φ κ)
-    (hRel : CheckSimRel ρ φ S_D κ ({ outer := rρ, desynced := false }, sS, rφ) ((sS, expC), rComp))
-    (k₁ : CompNetR Out NetR SubOut NR₁ Viewρ View₁ × (CheckCompMachine mode C₀ ρ φ S_D κ).State →
-      ProbOracleComp OracleSpec.empty Bool)
-    (k₂ : CompNetR Out NetR SubOut NR₁ Viewρ View₁ × (CompSimMachine mode C₀ ρ φ S_D κ).State →
-      ProbOracleComp OracleSpec.empty Bool)
-    (hcont : CheckCont mode C₀ ρ φ S_D κ k₁ k₂) (htrap : CheckTrap mode C₀ ρ φ S_D κ k₁) :
-    closeEval (((CheckCompMachine mode C₀ ρ φ S_D κ).handle (.inr (.net (.inr q)))).run
-        ({ outer := rρ, desynced := false }, sS, rφ) >>= k₁) true ≤
-      closeEval (((CompSimMachine mode C₀ ρ φ S_D κ).handle (.inr (.net (.inr q)))).run
-        ((sS, expC), rComp) >>= k₂) true := by
-  obtain ⟨_, hO, hS, _, hexp, hcComp, hcφ⟩ := hRel
-  dsimp only at hO hS hexp hcComp hcφ
-  conv_lhs =>
-    enter [1, 1, 1]
-    tactic => uc_norm [machine_comp_handle_run]
-    dsimp only [absorbAdaptiveCheckMachine, StateT.run]
-  conv_rhs =>
-    enter [1, 1, 1]
-    rw [hexp]
-    tactic => exact adaptiveExecMachine_hybridSim_net_inr mode C₀ ρ φ S_D κ q sS rρ.corrupted rComp
-  refine closeEval_checkStatusStep_le mode ρ φ S_D κ (C₀ κ) hinit (routedToAdaptiveNetQ q) sS
-    rρ rρ rφ rComp rρ.corrupted rfl (fun _ => rfl) (fun _ rO => RouterStateRel ρ.memory rO rρ)
-    (fun _ _ _ hExp _ hjT hjC => absurd (hExp hjT) hjC)
-    ⟨hS, hcφ.trans hcComp.symm, hO.2.1.symm.trans hcComp.symm, hcφ.symm.subset, hcφ.subset,
-     hO.symm⟩
-    _ _ k₁ k₂ (fun rSub sS' rφ' rComp' hR' hcφ' => ?_) htrap
-  uc_norm [liftAdaptiveNet, Equiv.prodAssoc_apply]
-  exact hcont (.net (.inr (AdaptiveNetR.toRoutedNetR rSub))) _ _
-    ⟨rfl, hR'.outer.symm, hR'.sub, rfl, rfl, hR'.corEq ▸ hcφ', hcφ'⟩
 
 end CheckSim
 

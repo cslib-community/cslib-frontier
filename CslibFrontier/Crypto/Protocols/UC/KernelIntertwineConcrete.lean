@@ -15,6 +15,7 @@ import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Simulation.CloseTo
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Probability.StatisticalDistance.Zero
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
 
@@ -233,11 +234,6 @@ theorem kernel_indistinguishableWithin {ιE : Type} {E : ιE → Type}
 section Protocols
 
 variable {n : ℕ} {In Out NetQ NetR : Type}
-
-private theorem eq_of_closeTo_zero {α : Type*} {μ ν : PMF α} (h : CloseTo μ ν 0) : μ = ν :=
-  PMF.ext fun a => le_antisymm
-    (by simpa only [PMF.toOuterMeasure_apply_singleton, add_zero] using h {a})
-    (by simpa only [PMF.toOuterMeasure_apply_singleton, add_zero] using h.symm {a})
 
 private theorem closeEval_corruptRouter_inl_mem (C : Finset (Fin n))
     (P : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))

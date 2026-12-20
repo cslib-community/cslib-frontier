@@ -40,9 +40,7 @@ public section
 namespace Cslib.Crypto.Protocols.UC
 
 open OracleComp (sumHandler)
-open Machine (closeEval closeEval_pure closeEval_bind closeEval_map closeEval_sample
-  mem_support_closeEval_pure mem_support_closeEval_bind mem_support_closeEval_map
-  closeEval_bind_le mem_support_closeEval_runFrom_invariant)
+open Machine (closeEval closeEval_pure closeEval_bind_le mem_support_closeEval_runFrom_invariant)
 open scoped ENNReal NNReal
 
 section AdaptiveToStatic

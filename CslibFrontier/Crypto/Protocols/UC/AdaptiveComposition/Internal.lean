@@ -27,7 +27,7 @@ public section
 namespace Cslib.Crypto.Protocols.UC.AdaptiveCompositionInternal
 
 open OracleComp (sumHandler)
-open Machine (closeEval closeEval_pure closeEval_bind closeEval_map closeEval_sample
+open Machine (closeEval closeEval_pure closeEval_bind closeEval_sample
   mem_support_closeEval_runFrom_invariant)
 open scoped ENNReal NNReal
 
@@ -219,19 +219,6 @@ private theorem applyInitialCorruptions_composeAdaptive (C₀ : Finset (Fin n))
     (hproj AdaptiveComposeState.outer (ρ.onCorrupt κ) (fun _ _ => rfl) _ rfl)
     (hproj AdaptiveComposeState.sub (σ.onCorrupt κ) (fun _ _ => rfl) _ rfl)
 
-private theorem corruptionReport_composeAdaptive_eq (i : Fin n) (s : CompRouterSt ρ σ κ)
-    {rρ : OuterRouterSt ρ κ} {rσ : SubRouterSt σ κ}
-    (hO : RouterStateRel ρ.memory s.inner.outer rρ)
-    (hS : RouterStateRel σ.memory s.inner.sub rσ) :
-    (composeAdaptive ρ σ).corruptionReport κ i s =
-      { current := { outer := ρ.corruptionReport κ i rρ, sub := σ.corruptionReport κ i rσ }
-        history := none } := by
-  dsimp only [AdaptiveProtocol.corruptionReport, composeAdaptive]
-  simp only [reduceCtorEq, ↓reduceIte]
-  congr 2
-  · exact hO.corruptionReport (ρ.view κ i) i
-  · exact hS.corruptionReport (σ.view κ i) i
-
 /-- Initial inner composed state of `composeAdaptive ρ σ` after applying initial corruptions `C`. -/
 @[expose] def composeInit (C : Finset (Fin n)) (sρ : (ρ.machine κ).State)
     (sσ : (σ.machine κ).State) : ((composeAdaptive ρ σ).machine κ).State :=
@@ -404,42 +391,6 @@ theorem dummyCompose_outer_step {α' β' γ' : Type}
   uc_norm [Equiv.prodAssoc_apply]
   exact hcont (wrap₂ (wrap₁ out)) _ _
     ⟨hO.recordSnapshot sρ' (fun j => ρ.view κ j sρ'), hSub', hcO, hC₁.trans hcS⟩
-
-/-- Corruption step for `adaptiveExec_compose_dummy`. -/
-theorem dummyCompose_corrupt_step (i : Fin n)
-    (s₁ : CompRouterSt ρ π κ) (rρ : OuterRouterSt ρ κ) (rπ : SubRouterSt π κ)
-    (hRel : DummyComposeRel ρ π κ s₁ (rρ, rπ))
-    (k₁ : CompNetR Out NetR SubOut NR Viewρ View₁ × CompRouterSt ρ π κ →
-      ProbOracleComp OracleSpec.empty Bool)
-    (k₂ : CompNetR Out NetR SubOut NR Viewρ View₁ × OuterRouterSt ρ κ × SubRouterSt π κ →
-      ProbOracleComp OracleSpec.empty Bool)
-    (hcont : ∀ r s₁' s₂', DummyComposeRel ρ π κ s₁' s₂' → k₁ (r, s₁') = k₂ (r, s₂')) :
-    (((adaptiveRouter mode (composeAdaptive ρ π) κ C₀).handle (.inr (.corrupt i))).run s₁ >>=
-      k₁) =
-      ((((absorbAdaptiveMachine (NQ := NQ) (NR := NR) (View₁ := View₁) mode C₀ ρ κ).comp
-        (adaptiveRouter mode π κ C₀)).handle (.inr (.corrupt i))).run (rρ, rπ) >>= k₂) := by
-  have ⟨hO, hS, hcO, hcS⟩ := hRel
-  have hcorO : s₁.corrupted = rρ.corrupted := hcO.trans hO.2.1
-  have hcorEq : rρ.corrupted = rπ.corrupted := hO.2.1.symm.trans (hcS.symm.trans hS.2.1)
-  dsimp only [adaptiveRouter, Machine.comp, absorbAdaptiveMachine, StateT.run]
-  by_cases hi : i ∈ s₁.corrupted
-  · cases mode <;>
-      · uc_norm [hi, hcorO ▸ hi, hcorEq ▸ hcorO ▸ hi, ↓reduceIte, corruptHybridState,
-          adaptiveRouter, StateT.run, Equiv.prodAssoc_apply,
-          corruptionReport_composeAdaptive_eq ρ π κ i s₁ hO hS]
-        exact hcont _ s₁ (rρ, rπ) hRel
-  · cases mode
-    · uc_norm [hi, hcorO ▸ hi, ↓reduceIte]
-      exact hcont (.corrupt none) s₁ (rρ, rπ) hRel
-    · have hO' := hO.onCorrupt (ρ.onCorrupt κ i) i
-      have hS' := hS.onCorrupt (π.onCorrupt κ i) i
-      uc_norm [adaptiveRouter, corruptHybridState, composeAdaptive, StateT.run, hi, hcorO ▸ hi,
-        hcorEq ▸ hcorO ▸ hi, hcO ▸ hi, hcS ▸ hcO ▸ hi, ↓reduceIte, Equiv.prodAssoc_apply]
-      refine (congrArg (fun x => k₁ (.corrupt (some x), _)) ?_).trans
-        (hcont _ _ _ ⟨hO', hS', by rw [hcO], by rw [hcS]⟩)
-      simp only [AdaptiveProtocol.corruptionReport, reduceCtorEq, ↓reduceIte]
-      exact congrArg (fun x => CorruptionReport.mk x none) (congrArg₂ AdaptiveHybridView.mk
-        (hO'.corruptionReport (ρ.view κ i) i) (hS'.corruptionReport (π.view κ i) i))
 
 end DummyCompose
 
@@ -832,44 +783,6 @@ theorem absorbHybridCheck_outer_step {α' γ' : Type} (C₀ : Finset (Fin n))
     prog rφ hmem
   uc_norm [Equiv.prodAssoc_apply]
   exact hcont (wrap out) _ _ ⟨rfl, rfl, rfl, hC.trans hc, hC ▸ hsub⟩
-
-open Classical in
-/-- Corruption step for `eval_absorbAdaptiveHybrid_eq_check`. -/
-theorem absorbHybridCheck_corrupt_step (C₀ : ℕ → Finset (Fin n))
-    (hSync : S_D.CorruptSync mode C₀ φ) (i : Fin n)
-    (rρ : OuterRouterSt ρ κ) (sS : (S_D.machine κ).State) (rφ : SubRouterSt φ κ)
-    (hc : rφ.corrupted = rρ.corrupted) (hsub : C₀ κ ⊆ rφ.corrupted)
-    (k₁ : CompNetR Out NetR SubOut NR₁ Viewρ View₁ × OuterRouterSt ρ κ ×
-      (adaptiveExecMachine mode φ S_D κ).State → ProbOracleComp OracleSpec.empty Bool)
-    (k₂ : CompNetR Out NetR SubOut NR₁ Viewρ View₁ × AbsorbCheckState (ρ.machine κ).State Viewρ n ×
-      (adaptiveExecMachine mode φ S_D κ).State → ProbOracleComp OracleSpec.empty Bool)
-    (hcont : ∀ r s₁' s₂', AbsorbSyncRel ρ φ S_D κ (C₀ κ) s₁' s₂' →
-      closeEval (k₁ (r, s₁')) true = closeEval (k₂ (r, s₂')) true) :
-    closeEval (Equiv.prodAssoc _ _ _ <$> (adaptiveExecMachine mode φ S_D κ).runFrom
-      (((absorbAdaptiveMachine (NQ := NQ₁) (NR := NR₁) (View₁ := View₁) mode (C₀ κ) ρ κ).handle
-        (.inr (.corrupt i))).run rρ) (sS, rφ) >>= k₁) true =
-    closeEval (Equiv.prodAssoc _ _ _ <$> (adaptiveExecMachine mode φ S_D κ).runFrom
-      (((absorbAdaptiveCheckMachine (NQ := NQ₁) (NR := NR₁) (View₁ := View₁) mode (C₀ κ) ρ
-        κ).handle (.inr (.corrupt i))).run { outer := rρ, desynced := false }) (sS, rφ) >>= k₂)
-      true := by
-  have hinit : S_D.initial κ = C₀ κ := congrFun hSync.1 κ
-  conv_lhs =>
-    enter [1, 1, 1, 2, 2]
-    tactic => uc_norm! [absorbAdaptiveMachine_handle_inr_corrupt]
-  conv_rhs => dsimp only [absorbAdaptiveCheckMachine, StateT.run]
-  by_cases hstop : mode = .static ∧ i ∉ rρ.corrupted <;> simp only [hstop, ↓reduceIte]
-  · uc_norm [Equiv.prodAssoc_apply, not_false_eq_true, and_self, ↓reduceIte]
-    exact hcont (.corrupt none) _ _ ⟨rfl, rfl, rfl, hc, hsub⟩
-  · refine closeEval_forward_eq_checkStatusStep mode φ S_D κ (.corrupt i) sS rφ _ _ k₁ k₂
-      true fun rSub sS' rφ' hmem => ?_
-    have hC_sync := hSync.2 κ (.corrupt i) sS rφ hsub _ (hinit ▸ hmem)
-    have hC : rφ'.corrupted = (corruptHybridState ρ κ i rρ).corrupted := by
-      cases mode
-      · have hi : i ∈ rρ.corrupted := Classical.byContradiction fun h => hstop ⟨rfl, h⟩
-        simpa [corruptHybridState, hi, hc] using hC_sync
-      · exact hC_sync.trans (hc.symm ▸ (corrupted_corruptHybridState ρ κ i rρ).symm)
-    exact hcont _ _ _ ⟨rfl, by simp [hC], rfl, hC,
-      hsub.trans (by rw [hc, hC, corrupted_corruptHybridState]; exact Finset.subset_insert _ _)⟩
 
 end SyncSteps
 

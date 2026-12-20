@@ -279,9 +279,9 @@ when `i ∈ C` and returns `(.inl none, s)` when `i ∉ C`. -/
 
 /-- Library infrastructure (no cited result): `routedPure` on an adversary-routed party input
 when `i ∈ C` runs `onIn`. -/
-theorem routedPure_inl_of_mem {n : ℕ} {In Out BackQ BackR S : Type}
-    {C : Finset (Fin n)} (onIn : Fin n → In → S → Option Out × S)
-    (onBack : BackQ → S → BackR × S) {i : Fin n} (hi : i ∈ C) (x : In) (s : S) :
+theorem routedPure_inl_of_mem {n : ℕ} {In Out BackQ BackR S : Type} {C : Finset (Fin n)}
+    (onIn : Fin n → In → S → Option Out × S) (onBack : BackQ → S → BackR × S) {i : Fin n}
+    (hi : i ∈ C) (x : In) (s : S) :
     routedPure C onIn onBack (.inl (i, x)) s = (.inl (onIn i x s).1, (onIn i x s).2) := by
   grind
 
@@ -295,9 +295,9 @@ theorem routedPure_inl_of_notMem {n : ℕ} {In Out BackQ BackR S : Type}
 
 /-- Library infrastructure (no cited result): `routedPure` on a backdoor query `b` forwards to
 `onBack` and wraps the reply in `Sum.inr`. -/
-@[scoped grind =] theorem routedPure_inr {n : ℕ} {In Out BackQ BackR S : Type}
-    (C : Finset (Fin n)) (onIn : Fin n → In → S → Option Out × S)
-    (onBack : BackQ → S → BackR × S) (b : BackQ) (s : S) :
+@[scoped grind =] theorem routedPure_inr {n : ℕ} {In Out BackQ BackR S : Type} (C : Finset (Fin n))
+    (onIn : Fin n → In → S → Option Out × S) (onBack : BackQ → S → BackR × S)
+    (b : BackQ) (s : S) :
     routedPure C onIn onBack (.inr b) s = (.inr (onBack b s).1, (onBack b s).2) := rfl
 
 /-- Static-corruption routing. The environment's input `(i, x)` reaches party `i` only when `i` is
@@ -982,19 +982,12 @@ theorem Environment.PolyBounded.mono {Z : Environment n In Out AdvQ AdvR} {p q :
 theorem SimPolyBound.refl (pA : Polynomial ℕ) : SimPolyBound Polynomial.X pA pA := fun κ => by
   simp
 
-/-- The simulator's budget is dominated pointwise by `g` composed with `X + pA`. -/
-theorem SimPolyBound.le_eval_comp {g pA pS : Polynomial ℕ} (h : SimPolyBound g pA pS) (κ : ℕ) :
-    pS.eval κ ≤ (g.comp (Polynomial.X + pA)).eval κ := by
-  rw [Polynomial.eval_comp, Polynomial.eval_add, Polynomial.eval_X]
-  exact h κ
-
 /-- Simulator budgets compose: a simulator for a simulator. -/
 theorem SimPolyBound.trans {g₁₂ g₂₃ pA pS₂ pS₃ : Polynomial ℕ} (h₁₂ : SimPolyBound g₁₂ pA pS₂)
     (h₂₃ : SimPolyBound g₂₃ pS₂ pS₃) :
     SimPolyBound (g₂₃.comp (Polynomial.X + g₁₂)) pA pS₃ := fun κ => by
-  have h3 := h₂₃.le_eval_comp κ
-  simp only [Polynomial.eval_comp, Polynomial.eval_add, Polynomial.eval_X] at h3 ⊢
-  exact h3.trans (g₂₃.eval_mono (Nat.add_le_add (Nat.le_add_right _ _) (h₁₂ κ)))
+  rw [Polynomial.eval_comp, Polynomial.eval_add, Polynomial.eval_X]
+  exact (h₂₃ κ).trans (g₂₃.eval_mono (Nat.add_le_add (Nat.le_add_right _ _) (h₁₂ κ)))
 
 /-- Permuting party identities preserves any polynomial call budget on the environment. -/
 theorem Environment.PolyBounded.permuteEnv {n : ℕ} {In Out AdvQ AdvR : Type}
@@ -1003,6 +996,12 @@ theorem Environment.PolyBounded.permuteEnv {n : ℕ} {In Out AdvQ AdvR : Type}
   fun κ z =>
     OracleComp.IsCostBounded.interpret (fun | .inl _ | .inr (.inl _) | .inr (.inr _) => .query _)
       (hZ κ z)
+
+/-- The simulator's budget is dominated pointwise by `g` composed with `X + pA`. -/
+theorem SimPolyBound.le_eval_comp {g pA pS : Polynomial ℕ} (h : SimPolyBound g pA pS) (κ : ℕ) :
+    pS.eval κ ≤ (g.comp (Polynomial.X + pA)).eval κ := by
+  rw [Polynomial.eval_comp, Polynomial.eval_add, Polynomial.eval_X]
+  exact h κ
 
 end Budgets
 

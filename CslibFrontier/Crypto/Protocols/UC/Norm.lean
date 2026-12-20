@@ -52,8 +52,7 @@ attribute [uc_norm]
   liftRightProgram_map liftRightProgram_query liftRightProgram_sample liftParty_pure liftParty_bind
   liftParty_map liftParty_query liftParty_sample sample_pure sample_bind sample_map StateT.run_pure
   StateT.run_bind StateT.run_map StateT.run_lift pure_bind bind_pure bind_assoc bind_map_left
-  map_pure map_bind Functor.map_map id_map id_map' Prod.map_id Prod.map_apply Prod.map_fst
-  Prod.map_snd id_eq
+  map_pure map_bind Functor.map_map id_map id_map' Prod.map_apply Prod.map_fst Prod.map_snd id_eq
 
 end
 
@@ -154,7 +153,7 @@ private def getRuleTable : MetaM (Std.HashMap Name (Array CompiledRule)) := do
       m := m.insert hd ((m.getD hd #[]).push rule)
   return m
 
-/-- Compile user-supplied equation and iff lemmas from `uc_norm [d₁, …]` into `Pat`-guarded
+/-- Compile user-supplied equation and iff lemmas from `uc_norm! [d₁, …]` into `Pat`-guarded
 `.default`-transparency rules, skipping unfold equations (handled by `Simp.main`), permutations,
 and propositional `= True`/`= False` rewrites. -/
 private def compileUserRules (us : MkSimpContextResult) :
@@ -311,8 +310,7 @@ private partial def matchPat (bvars : Array Expr) (pat : Pat) (e : Expr) : MetaM
   | .other pe => return pe == e
 
 /-- Definitional equality check that peels matching `PMF.bind`/`PMF.map`/`PMF.pure` heads and
-lambdas structurally so failed reflexivity or rewrite probes do not unfold `PMF` operations into
-`tsum`. -/
+lambdas structurally so failed reflexivity probes do not unfold `PMF` operations into `tsum`. -/
 private partial def isDefEqNoUnfoldPMF (l r : Expr) : MetaM Bool := do
   let (l, r) := (l.consumeMData, r.consumeMData)
   if l == r then return true
