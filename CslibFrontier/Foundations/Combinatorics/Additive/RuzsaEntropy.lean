@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Analysis.Fourier.GowersNorm
 public import CslibFrontier.Probability.Additive.RuzsaTriangle
 public import CslibFrontier.Probability.Collision
 public import Mathlib.Combinatorics.Additive.Energy
+import CslibFrontier.Foundations.Combinatorics.Additive.BalogSzemerediGowers
 import CslibFrontier.Probability.Divergence
 import Mathlib.Algebra.Group.Action.Pointwise.Finset
 import Mathlib.Combinatorics.Additive.PluenneckeRuzsa
@@ -130,17 +131,8 @@ theorem addEnergy_vadd_right [AddCommGroup G] [DecidableEq G] (A : Finset G) (y 
 /-- Difference-representation formula for additive energy:
 `E[A, B] = ∑ d ∈ A - B, #{p ∈ A ×ˢ B | p.1 - p.2 = d}²`. -/
 theorem addEnergy_eq_sum_sub_sq [AddCommGroup G] [DecidableEq G] (A B : Finset G) :
-    E[A, B] = ∑ d ∈ A - B, #{p ∈ A ×ˢ B | p.1 - p.2 = d} ^ 2 := by
-  have hneg (a : G) : a ∈ -B ↔ -a ∈ B :=
-    ⟨fun h ↦ neg_neg B ▸ neg_mem_neg h, fun h ↦ neg_neg a ▸ neg_mem_neg h⟩
-  rw [← addEnergy_neg_right A B, Finset.addEnergy_eq_sum_sq', ← sub_eq_add_neg]
-  refine sum_congr rfl fun d _ ↦ congrArg (· ^ 2) ?_
-  refine card_nbij' (fun p ↦ (p.1, -p.2)) (fun p ↦ (p.1, -p.2))
-    (fun p hp ↦ by
-      simpa only [mem_coe, mem_filter, mem_product, hneg, sub_eq_add_neg, neg_neg] using hp)
-    (fun p hp ↦ by
-      simpa only [mem_coe, mem_filter, mem_product, hneg, neg_neg, ← sub_eq_add_neg] using hp)
-    (fun _ _ ↦ by simp only [neg_neg]) (fun _ _ ↦ by simp only [neg_neg])
+    E[A, B] = ∑ d ∈ A - B, #{p ∈ A ×ˢ B | p.1 - p.2 = d} ^ 2 :=
+  Cslib.addEnergy_eq_sum_sub_sq A B
 
 private lemma addEnergy_eq_sum_sub_sq_fintype [AddCommGroup G] [Fintype G] [DecidableEq G]
     (A B : Finset G) :
