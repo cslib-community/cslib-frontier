@@ -12,7 +12,6 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.InformationTheory.Coding.PrefixFree
 import CslibFrontier.Foundations.Data.Nat.Bits
-import Mathlib.Data.Fintype.Card
 
 /-!
 # Self-Delimiting Binary Codes and Prefix-Free Concatenation Combinators

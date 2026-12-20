@@ -16,7 +16,6 @@ import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Data.Nat.Choose.Central
 import Mathlib.Tactic.Ring
 
 /-!

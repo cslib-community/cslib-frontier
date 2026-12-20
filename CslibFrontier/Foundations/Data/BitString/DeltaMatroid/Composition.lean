@@ -8,8 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.BitString.DeltaMatroid.Operations
-import Mathlib.Data.Fintype.Option
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 
 /-!
 # Composition of Boolean delta-matroids

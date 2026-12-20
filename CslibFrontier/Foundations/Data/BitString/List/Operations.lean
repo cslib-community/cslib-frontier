@@ -13,7 +13,6 @@ public import CslibFrontier.Foundations.Data.BitString.Threshold
 public import Mathlib.Data.Matrix.Mul
 import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Data.List.GetD
 
 /-!
 # Algebraic operations on lists of bits

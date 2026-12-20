@@ -13,7 +13,6 @@ public import Mathlib.Data.Fintype.Option
 public import Mathlib.Data.Fintype.Powerset
 import CslibFrontier.Foundations.Data.BitString.Agree
 import CslibFrontier.Foundations.Data.Nat.Choose
-import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.Tactic.Ring
 import CslibFrontier.Foundations.Algebra.BigOperators.IteMem

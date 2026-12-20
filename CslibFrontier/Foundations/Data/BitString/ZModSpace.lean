@@ -12,9 +12,6 @@ public import CslibFrontier.Foundations.Data.BitString.ZModTwo
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
-import Mathlib.LinearAlgebra.Dimension.Constructions
-import Mathlib.LinearAlgebra.Dimension.DivisionRing
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 
 /-!
 # Linear algebra of bit-string spaces via `ZMod 2`

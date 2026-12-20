@@ -11,9 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.BitString.BitVec
 public import CslibFrontier.Foundations.Data.BitString.Weight
 public import CslibFrontier.Foundations.Data.BitString.ZModSpace
-import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
-import CslibFrontier.Foundations.Data.BitString.Prefix
 import CslibFrontier.Foundations.Data.BitString.Weight.ZeroExtend
 
 /-!
