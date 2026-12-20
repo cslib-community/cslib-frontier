@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Step
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Track
+import CslibFrontier.Computability.Machines.Turing.MultiTape.InputMap
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 import Mathlib.Tactic.FinCases
 

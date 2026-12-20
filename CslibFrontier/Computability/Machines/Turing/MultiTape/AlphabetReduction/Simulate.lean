@@ -7,7 +7,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.AlphabetReduction.Defs
-import CslibFrontier.Computability.Machines.Turing.MultiTape.InputAt
+import CslibFrontier.Computability.Machines.Turing.MultiTape.InputMap
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.CopyBlock
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run.FirstStep
 import Mathlib.Tactic.Linarith

@@ -17878,6 +17878,7 @@ public import CslibFrontier.Algorithms.Lean.Query.ShortestPaths.MinPlus
 public import CslibFrontier.Probability.StochasticDomination.AdaptedBernoulliTail
 public import CslibFrontier.Computability.Automata.Weighted.Mean
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplayCheckedGate
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.InputMap
 public import CslibFrontier.Computability.Complexity.Classes.Promise.Reduction
 public import CslibFrontier.Computability.Complexity.Problems.RangeAvoidance.TwoLocal.QuadLock
 public import CslibFrontier.Foundations.Combinatorics.Expander.Bipartite
