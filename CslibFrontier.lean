@@ -3645,6 +3645,7 @@ public import CslibFrontier.Computability.QueryComplexity.PaturiSymmetric.Basic
 public import CslibFrontier.Crypto.Computational.DiffieHellman.SelfReduction.Concrete
 public import CslibFrontier.Computability.Complexity.FineGrained.SatisfiabilityHypothesis
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Key
+public import CslibFrontier.Computability.Languages.Code.SyntacticMonoid
 public import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.FirstOrderHierarchy
 public import CslibFrontier.Foundations.Combinatorics.Additive.DiasDaSilvaHamidouneAndRestrictedSumsets.Internal.PolynomialMethod
 public import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds.DeMorganVerifyExt
