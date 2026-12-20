@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Primitives.Garbling.Switch.Asymptotic.Execution
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction
+import CslibFrontier.Languages.Probabilistic.Oracle.CodecSimulate
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
@@ -168,33 +169,17 @@ without input-dependent `controls`). -/
         encBool encσ B →
       Negligible fun k => switchControlSimAdvantage ringBits labelDims hash sim B k
 
-private theorem adapt_simulate_codec {α : Type} (b d : ℕ)
-    (prog : ProbOracleComp
-      (fun _ : CCR.Arithmetic.Query (Fin (d + 1) → ZMod (2 ^ (b + 1))) (ZMod (2 ^ (b + 1))) =>
-        Fin (d + 1) → ZMod (2 ^ (b + 1))) α) :
-    (codec b d).adapt (ProbOracleComp.simulate
-        (fun q => switchLabelOfWord b d <$> ProbOracleComp.query ((codec b d).encodeQuery q))
-        prog) = prog := by
-  rw [OracleCodec.adapt, ProbOracleComp.simulate_simulate]
-  have h : (fun q => ProbOracleComp.simulate ((codec b d).functionOracle ProbOracleComp.query)
-      (switchLabelOfWord b d <$> ProbOracleComp.query ((codec b d).encodeQuery q))) =
-      ProbOracleComp.query := by
-    funext q
-    rw [ProbOracleComp.simulate_map, ProbOracleComp.simulate_query,
-      (codec b d).functionOracle_encodeQuery, ← LawfulFunctor.comp_map]
-    have hid : switchLabelOfWord b d ∘ (codec b d).encodeReply q = id := by
-      funext r
-      have hr := functionOracle_codec_encodeQuery (b := b) (d := d) (O := fun _ => pure r) q
-      rw [OracleCodec.functionOracle_encodeQuery, map_pure, map_pure] at hr
-      have heq : (codec b d).encodeReply q r = switchLabelBits b d r := by
-        have h1 := congrArg (fun p => ProbComp.eval p ((codec b d).encodeReply q r)) hr
-        simp only [ProbComp.eval_pure, PMF.pure_apply_self, PMF.pure_apply] at h1
-        split_ifs at h1 with h2
-        · exact h2
-        · simp at h1
-      simp only [Function.comp_def, heq, switchLabelOfWord_switchLabelBits, id_eq]
-    rw [hid, id_map]
-  rw [h, ProbOracleComp.simulate_query_self]
+private theorem switchLabelOfWord_codec_encodeReply (b d : ℕ)
+    (q : CCR.Arithmetic.Query (Fin (d + 1) → ZMod (2 ^ (b + 1))) (ZMod (2 ^ (b + 1))))
+    (r : Fin (d + 1) → ZMod (2 ^ (b + 1))) :
+    switchLabelOfWord b d ((codec b d).encodeReply q r) = r := by
+  have hr := functionOracle_codec_encodeQuery (b := b) (d := d) (O := fun _ => pure r) q
+  rw [OracleCodec.functionOracle_encodeQuery, map_pure, map_pure] at hr
+  have h1 := congrArg (fun p => ProbComp.eval p ((codec b d).encodeReply q r)) hr
+  simp only [ProbComp.eval_pure, PMF.pure_apply_self, PMF.pure_apply] at h1
+  split_ifs at h1 with h2
+  · rw [h2, switchLabelOfWord_switchLabelBits]
+  · simp at h1
 
 /-- Word-level implementation of `switchReduction` using `runWordSwitchGates`, used to transfer the
 uniform strict oracle-PPT certificate via `IsOraclePPT.congr`. -/
@@ -251,7 +236,9 @@ theorem isTweakUnique_switchReduction (ringBits labelDims : ℕ → ℕ)
       rw [OracleCodec.adapt_sample]
       exact (ProbOracleComp.isCostBounded_sample _ _).mono (Nat.zero_le _)
     | some S =>
-      rw [adapt_simulate_codec]
+      rw [OracleCodec.adapt_simulate_id (codec (ringBits k) (labelDims k))
+        (fun _ => switchLabelOfWord (ringBits k) (labelDims k))
+        (switchLabelOfWord_codec_encodeReply (ringBits k) (labelDims k))]
       exact Switch.isTweakUnique_reduction S _ _ _ _ t
   · rw [OracleCodec.adapt_sample]
     exact (ProbOracleComp.isCostBounded_sample _ _).mono (Nat.zero_le _)
@@ -335,7 +322,10 @@ theorem eval_run_switchReduction (ringBits labelDims : ℕ → ℕ)
   split_ifs
   · cases toSystem (ringBits k) ch with
     | none => simp only [OracleCodec.adapt_sample, ProbOracleComp.run_sample]
-    | some S => rw [adapt_simulate_codec]
+    | some S =>
+      rw [OracleCodec.adapt_simulate_id (codec (ringBits k) (labelDims k))
+        (fun _ => switchLabelOfWord (ringBits k) (labelDims k))
+        (switchLabelOfWord_codec_encodeReply (ringBits k) (labelDims k))]
   · simp only [OracleCodec.adapt_sample, ProbOracleComp.run_sample]
 
 private theorem switchRealExperiment_eq_realGame (ringBits labelDims : ℕ → ℕ)

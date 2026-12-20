@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.ZMod.NatCast
+import CslibFrontier.Languages.Probabilistic.Oracle.CodecSimulate
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Tactic.ENNRealToReal
@@ -596,24 +597,6 @@ private theorem decodeReplyWord_encodeReply (k : ℕ) (ms ks : List ℕ)
     (labelToWord_wordToLabel ms ks q.2.target (length_labelToWord ms ks L)
       fun _ hy => mem_labelToWord_lt ms ks L hy)
 
-private theorem adapt_simulate_bmr {α : Type} (k : ℕ) (ms ks : List ℕ)
-    (prog : ProbOracleComp (ccrSpec (BitString k) (sortMod ms) (sortKeyLen ks)) α) :
-    (codec k ms ks).adapt (ProbOracleComp.simulate
-        (fun q => decodeReplyWord k ms ks q <$>
-          ProbOracleComp.query ((codec k ms ks).encodeQuery q))
-        prog) = prog := by
-  rw [OracleCodec.adapt, ProbOracleComp.simulate_simulate]
-  have h : (fun q => ProbOracleComp.simulate ((codec k ms ks).functionOracle ProbOracleComp.query)
-      (decodeReplyWord k ms ks q <$> ProbOracleComp.query ((codec k ms ks).encodeQuery q))) =
-      ProbOracleComp.query := by
-    funext q
-    rw [ProbOracleComp.simulate_map, ProbOracleComp.simulate_query,
-      (codec k ms ks).functionOracle_encodeQuery, ← LawfulFunctor.comp_map]
-    have hid : decodeReplyWord k ms ks q ∘ (codec k ms ks).encodeReply q = id :=
-      funext fun L => decodeReplyWord_encodeReply k ms ks q L
-    rw [hid, id_map]
-  rw [h, ProbOracleComp.simulate_query_self]
-
 /-- The `codec`-adapted `bmr16Reduction` is legal on every execution path. -/
 theorem isLegal_bmr16Reduction (ms ks : ℕ → List ℕ)
     (hash : List Bool → List Bool → List Bool) {σ : Type}
@@ -625,7 +608,8 @@ theorem isLegal_bmr16Reduction (ms ks : ℕ → List ℕ)
   rw [List.filterMap_append, filterMap_getRight_of_isRun_sample _ h₁, List.nil_append]
   dsimp only at h₂
   split_ifs at h₂ with hadm
-  · rw [adapt_simulate_bmr] at h₂
+  · rw [OracleCodec.adapt_simulate_id (codec k (ms k) (ks k)) (decodeReplyWord k (ms k) (ks k))
+      (decodeReplyWord_encodeReply k (ms k) (ks k))] at h₂
     exact BMR16.reduction_isLegal _ _ _ _ _
       (injOn_tweakAt_toTypedChallenge k (ms k) ch hadm) _ r₂ b h₂
   · rw [OracleCodec.adapt_sample] at h₂
@@ -956,7 +940,8 @@ theorem eval_run_bmr16Reduction (ms ks : ℕ → List ℕ)
   refine congrArg _ (funext fun ⟨ch, state⟩ => ?_)
   dsimp only
   split_ifs with hadm
-  · rw [adapt_simulate_bmr]
+  · rw [OracleCodec.adapt_simulate_id (codec k (ms k) (ks k)) (decodeReplyWord k (ms k) (ks k))
+      (decodeReplyWord_encodeReply k (ms k) (ks k))]
   · simp only [OracleCodec.adapt_sample, ProbOracleComp.run_sample]
 
 /-! ### Asymptotic BMR16 simulation-based privacy from `MixedModulusCCR` -/

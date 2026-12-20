@@ -2855,6 +2855,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWh
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.PPSTSpeedup.Internal.ScanLookup
 public import CslibFrontier.Computability.Complexity.Classes.IP.Repetition
 public import CslibFrontier.Crypto.Primitives.PRG.SpectrallyScheduledINW.SpectralComposition
+public import CslibFrontier.Languages.Probabilistic.Oracle.CodecSimulate
 public import CslibFrontier.Computability.Pebbling.Map
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Segments
 public import CslibFrontier.Logics.FirstOrder.Ordered.StrictOrder

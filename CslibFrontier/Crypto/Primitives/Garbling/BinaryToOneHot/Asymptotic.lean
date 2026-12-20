@@ -22,6 +22,7 @@ import CslibFrontier.Foundations.Data.BitString.ZModTwo
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.CodecSimulate
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Probability.PMF.Bind
@@ -326,7 +327,8 @@ theorem isTweakUnique_oneHotReduction {σ : Type} (hash : List Bool → List Boo
   refine ((ProbOracleComp.isCostBounded_sample _ _).bind (m := 1) fun ⟨x, st⟩ => ?_).mono (by omega)
   dsimp only
   split_ifs with hguard
-  · rw [adapt_simulate_id (CCR.codec k) (labelOfWord k) (fun _ => labelOfWord_labelBits)]
+  · rw [OracleCodec.adapt_simulate_id (CCR.codec k) (fun _ => labelOfWord k)
+      (fun _ => labelOfWord_labelBits)]
     exact BinaryToOneHot.isTweakUnique_reduction _ _ _
       (fun _ _ _ _ ht ht' => stepTweak_injective hguard.2 ht ht') _ _ τ
   · rw [OracleCodec.adapt_sample]
@@ -894,7 +896,8 @@ private theorem eval_run_oneHotReduction {σ : Type} (hash : List Bool → List 
   refine congrArg _ (funext fun ⟨x, st⟩ => ?_)
   dsimp only
   split_ifs
-  · rw [adapt_simulate_id (CCR.codec k) (labelOfWord k) (fun _ => labelOfWord_labelBits)]
+  · rw [OracleCodec.adapt_simulate_id (CCR.codec k) (fun _ => labelOfWord k)
+      (fun _ => labelOfWord_labelBits)]
   · simp only [OracleCodec.adapt_sample, ProbOracleComp.run_sample]
 
 end Correspondence

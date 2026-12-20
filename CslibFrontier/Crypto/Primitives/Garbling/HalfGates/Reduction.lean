@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Primitives.Garbling.HalfGates.Simulator
 import CslibFrontier.Crypto.Primitives.Garbling.GateGadget.Efficient
 import CslibFrontier.Crypto.Primitives.Garbling.GateGadget.Reduction
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
+import CslibFrontier.Languages.Probabilistic.Oracle.CodecSimulate
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Bind
@@ -83,11 +84,6 @@ section Words
 
 variable (hash : List Bool → List Bool → List Bool)
 
-/-- Pad or truncate a word to `k + 2` bits with trailing `false`, matching
-`labelBits (labelOfWord k w)`. -/
-private def padLabel (k : ℕ) (w : List Bool) : List Bool :=
-  (w ++ List.replicate (k + 2) false).take (k + 2)
-
 /-- Generator-half ciphertext `TG = H(a, t) ⊕ rG` assembled from slot-`0` oracle reply `rG`. -/
 private def redTG (inp : RedGateIn) (rs : List (List Bool)) : List Bool :=
   List.zipWith xor (hashWord hash inp.secParam inp.left (tweakWord inp.secParam inp.gate false))
@@ -159,7 +155,7 @@ theorem isTweakUnique_prvSimReduction {σ : Type} (B : ℕ → PrvSimAdversary X
   refine ProbOracleComp.isCostBounded_sample_bind fun ⟨query, state⟩ => ?_
   dsimp only
   by_cases hguard : query.input.length = query.fn.circuit.n ∧ 2 * query.fn.circuit.q ≤ 2 ^ k
-  · rw [ite_eq_left hguard, adapt_simulate_id (CCR.codec k) (labelOfWord k)
+  · rw [ite_eq_left hguard, OracleCodec.adapt_simulate_id (CCR.codec k) (fun _ => labelOfWord k)
       (fun _ => labelOfWord_labelBits)]
     exact isTweakUnique_reduction (toCircuit query.fn) (CCR.atLevel hash k) (slotTweak _ k)
       (BitString.ofList query.fn.circuit.n query.input) (slotTweak_injective k query.fn hguard.2)
@@ -343,7 +339,8 @@ private theorem eval_run_prvSimReduction (hash : List Bool → List Bool → Lis
   refine congrArg _ (funext fun ⟨query, state⟩ => ?_)
   dsimp only
   split_ifs
-  · rw [adapt_simulate_id (CCR.codec k) (labelOfWord k) (fun _ => labelOfWord_labelBits)]
+  · rw [OracleCodec.adapt_simulate_id (CCR.codec k) (fun _ => labelOfWord k)
+      (fun _ => labelOfWord_labelBits)]
   · simp only [OracleCodec.adapt_sample, ProbOracleComp.run_sample]
 
 end Run

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Primitives.Garbling.FreeXOR.Simulator
 import CslibFrontier.Crypto.Primitives.Garbling.GateGadget.Reduction
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Languages.Probabilistic.Oracle.CodecSimulate
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Bind
@@ -75,11 +76,6 @@ namespace FreeXOR
 section Words
 
 variable (hash : List Bool → List Bool → List Bool)
-
-/-- Pad or truncate a word to `k + 2` bits with trailing `false`, matching
-`labelBits (labelOfWord k w)`. -/
-private def padLabel (k : ℕ) (w : List Bool) : List Bool :=
-  (w ++ List.replicate (k + 2) false).take (k + 2)
 
 /-- Row `i` of a non-XOR gate built from its `RedGateIn` and the 8 oracle replies for that gate. -/
 private def redRow (inp : RedGateIn) (rs : List (List Bool)) (i : ℕ) : List Bool :=
@@ -157,8 +153,8 @@ theorem isTweakUnique_prvSimReduction {σ : Type} (B : ℕ → PrvSimAdversary V
   refine ProbOracleComp.isCostBounded_sample_bind fun ⟨query, state⟩ => ?_
   dsimp only
   by_cases hguard : query.input.length = query.fn.val.n ∧ 8 * query.fn.val.q ≤ 2 ^ k
-  · rw [ite_eq_left hguard, adapt_simulate_embed (CCR.codec k) (CCR.keyOnlyEmbed _ _)
-      (labelOfWord k) (fun _ => labelOfWord_labelBits)]
+  · rw [ite_eq_left hguard, OracleCodec.adapt_simulate_embed (CCR.codec k) (CCR.keyOnlyEmbed _ _)
+      (fun _ => labelOfWord k) (fun _ => labelOfWord_labelBits)]
     exact ProbOracleComp.isCostBounded_simulate
       (fun q => ProbOracleComp.isCostBounded_query _ (CCR.keyOnlyEmbed _ _ q))
       (FreeXOR.isTweakUnique_reduction (toCircuit query.fn) fullInterpretation
@@ -347,14 +343,8 @@ private theorem runWith_buildView_eq {State : Type} (hash : List Bool → List B
         ⟨garbledRowOf C.topology g hfr (j.val / 2),
           Fin.cast (har g).symm ⟨j.val % 2, Nat.mod_lt _ (by decide)⟩⟩
       have hgb_ofFn : gateBlock g = List.ofFn slotOf := by
-        have h2 {α : Type} (a : ℕ) (ha : a = 2) (F : ℕ → Fin a → α) :
-            ((List.range (2 ^ a)).flatMap fun i => (List.finRange a).map (F i)) =
-              List.ofFn fun j : Fin 8 =>
-                F (j.val / 2) (Fin.cast ha.symm ⟨j.val % 2, Nat.mod_lt _ (by decide)⟩) := by
-          subst ha
-          simp [List.range_succ, List.finRange_succ, List.ofFn_succ]
         simpa only [gateBlock, hfr, ↓reduceDIte, slotOf, garbledRowOf] using
-          h2 (C.topology.arity g) (har g) _
+          flatMap_range_two_pow_finRange_eq_ofFn (har g) _
       have hgb_len : (gateBlock g).length = 8 := by rw [hgb_ofFn, List.length_ofFn]
       have hgb_nodup : (gateBlock g).Nodup := by
         rw [hgb_ofFn, List.nodup_ofFn]
@@ -490,8 +480,8 @@ theorem eval_run_prvSimReduction {σ : Type} (B : ℕ → PrvSimAdversary ValidC
   refine congrArg _ (funext fun ⟨query, state⟩ => ?_)
   dsimp only
   split_ifs
-  · simp only [adapt_simulate_embed (CCR.codec k) (CCR.keyOnlyEmbed _ _) (labelOfWord k)
-        (fun _ => labelOfWord_labelBits),
+  · simp only [OracleCodec.adapt_simulate_embed (CCR.codec k) (CCR.keyOnlyEmbed _ _)
+        (fun _ => labelOfWord k) (fun _ => labelOfWord_labelBits),
       ProbOracleComp.run_simulate, ProbOracleComp.run_query]
   · simp only [OracleCodec.adapt_sample, ProbOracleComp.run_sample]
 

@@ -22,7 +22,6 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 public import CslibFrontier.Languages.Probabilistic.Oracle.Tabulate
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
@@ -69,6 +68,8 @@ scheme whose semantics is `evalCirc`.
 * `Cslib.Crypto.Garbling.evalCirc_polyTime`: the semantics of valid circuits is computed in
   polynomial time.
 * `Cslib.Crypto.Garbling.phiTopo_polyTime`: so is the side information `Φ_topo`.
+* `Cslib.Crypto.Garbling.runWith_iterate_replyStepWord_tabulate`: stateful-oracle `runWith`
+  equivalence between iterated word-oracle replies and `ProbOracleComp.tabulate`.
 
 ## References
 

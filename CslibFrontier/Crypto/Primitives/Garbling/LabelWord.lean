@@ -35,6 +35,7 @@ equivalence `α ≃ Fin n` via `uniformList_map_labelOfWord_equiv`).
 * `Cslib.Crypto.Garbling.labelBits`: the word of a label.
 * `Cslib.Crypto.Garbling.labelEquiv`: labels as `(k + 2)`-bit strings.
 * `Cslib.Crypto.Garbling.labelOfWord`: the label of a word.
+* `Cslib.Crypto.Garbling.padLabel`: pad or truncate a word to `k + 2` bits with trailing `false`.
 
 ## Main results
 
@@ -50,9 +51,6 @@ equivalence `α ≃ Fin n` via `uniformList_map_labelOfWord_equiv`).
   `α ⊕ β ≃ Fin n`) via `labelOfWord`.
 * `Cslib.Crypto.Garbling.labelOfWord_labelBits`, `Cslib.Crypto.Garbling.labelOfWord_take`:
   round-trip and truncation invariance for `labelOfWord`.
-* `Cslib.Crypto.Garbling.adapt_simulate_embed`, `Cslib.Crypto.Garbling.adapt_simulate_id`:
-  cancelling `OracleCodec.adapt` against `ProbOracleComp.simulate` with a left-inverse reply
-  decoder.
 -/
 
 public section
@@ -201,31 +199,9 @@ theorem labelOfWord_take (k : ℕ) (w : List Bool) :
   congr 2
   omega
 
-/-- Adapting a word oracle program that simulates typed queries via `codec.encodeQuery ∘ embed` and
-reply decoder `dec` recovers simulation along `embed` whenever `dec` inverts `codec.encodeReply`. -/
-theorem adapt_simulate_embed {Op Query Q R α : Type}
-    (codec : OracleCodec Op Query (fun _ => R)) (embed : Q → Query)
-    (dec : List Bool → R) (hdec : ∀ q r, dec (codec.encodeReply (embed q) r) = r)
-    (prog : ProbOracleComp (fun _ : Q => R) α) :
-    codec.adapt (ProbOracleComp.simulate
-        (fun q => dec <$> ProbOracleComp.query (codec.encodeQuery (embed q))) prog) =
-      ProbOracleComp.simulate (fun q => ProbOracleComp.query (embed q)) prog := by
-  rw [OracleCodec.adapt, ProbOracleComp.simulate_simulate]
-  congr 1
-  funext q
-  rw [ProbOracleComp.simulate_map, ProbOracleComp.simulate_query,
-    codec.functionOracle_encodeQuery, ← LawfulFunctor.comp_map]
-  have hid : dec ∘ codec.encodeReply (embed q) = id := funext (hdec q)
-  rw [hid, id_map]
-
-/-- Adapting a word oracle program that simulates typed queries through `codec.encodeQuery` and
-inverts `codec.encodeReply` with `dec` recovers the typed program unchanged. -/
-theorem adapt_simulate_id {Op Query R α : Type}
-    (codec : OracleCodec Op Query (fun _ => R))
-    (dec : List Bool → R) (hdec : ∀ q r, dec (codec.encodeReply q r) = r)
-    (prog : ProbOracleComp (fun _ : Query => R) α) :
-    codec.adapt (ProbOracleComp.simulate
-        (fun q => dec <$> ProbOracleComp.query (codec.encodeQuery q)) prog) = prog :=
-  (adapt_simulate_embed codec id dec hdec prog).trans (ProbOracleComp.simulate_query_self prog)
+/-- Pad or truncate a word to `k + 2` bits with trailing `false`, matching
+`labelBits (labelOfWord k w)`. -/
+@[expose] def padLabel (k : ℕ) (w : List Bool) : List Bool :=
+  (w ++ List.replicate (k + 2) false).take (k + 2)
 
 end Cslib.Crypto.Garbling

@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Foundations.Data.List.FlatMapPositions
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Languages.Probabilistic.Oracle.CodecSimulate
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
 import CslibFrontier.Probability.PMF.Bind
@@ -194,11 +195,6 @@ theorem eval_prvView (k : ℕ) (f : ValidCircuit) {x : List Bool} (hx : x.length
 /-- The value of wire `v`, numbered from `0`, in the plaintext evaluation of `f` on `x`. -/
 private def wireBit (f : ConventionalCircuit) (x : List Bool) (v : ℕ) : Bool :=
   (f.wires x f.q).getD v false
-
-/-- Pad or truncate a word to `k + 2` bits with trailing `false`, matching
-`labelBits (labelOfWord k w)`. -/
-private def padLabel (k : ℕ) (w : List Bool) : List Bool :=
-  (w ++ List.replicate (k + 2) false).take (k + 2)
 
 /-- Row `i` of gate `g` of hybrid view `j` on words, at parameter `k`, from the garbler's coins
 `kc`, the filler labels `sc` and the oracle's answers `rs`: a row that reads an inactive colour on
@@ -423,7 +419,8 @@ theorem eval_run_prvSimReduction {σ : Type} (B : ℕ → PrvSimAdversary ValidC
   dsimp only
   split_ifs with hx
   · simp only [OracleCodec.adapt_bind, OracleCodec.adapt_sample,
-      adapt_simulate_id (labelCodec k) (labelOfWord k) (fun _ => labelOfWord_labelBits),
+      OracleCodec.adapt_simulate_id (labelCodec k) (fun _ => labelOfWord k)
+        (fun _ => labelOfWord_labelBits),
       ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbComp.eval_bind,
       ProbComp.eval_sampleDyadicIndex, PMF.bind_map, Function.comp_def]
   · simp only [OracleCodec.adapt_sample, ProbOracleComp.run_sample]
@@ -728,14 +725,8 @@ private theorem slotEnum_toCircuit_index (f : ValidCircuit) :
         ⟨⟨g, fun b => i.testBit (τ.arity g - 1 - b.val)⟩, a⟩
   have hgb_ofFn (g : Fin (toCircuit f).size) : gateBlock g = List.ofFn fun j : Fin 8 =>
       ⟨⟨g, fun b => (j.val / 2).testBit (τ.arity g - 1 - b.val)⟩,
-        Fin.cast (har g).symm ⟨j.val % 2, Nat.mod_lt _ (by decide)⟩⟩ := by
-    have h2 {α : Type} (a : ℕ) (ha : a = 2) (F : ℕ → Fin a → α) :
-        ((List.range (2 ^ a)).flatMap fun i => (List.finRange a).map (F i)) =
-          List.ofFn fun j : Fin 8 =>
-            F (j.val / 2) (Fin.cast ha.symm ⟨j.val % 2, Nat.mod_lt _ (by decide)⟩) := by
-      subst ha
-      simp [List.range_succ, List.finRange_succ, List.ofFn_succ]
-    exact h2 (τ.arity g) (har g) _
+        Fin.cast (har g).symm ⟨j.val % 2, Nat.mod_lt _ (by decide)⟩⟩ :=
+    flatMap_range_two_pow_finRange_eq_ofFn (har g) _
   have hgb_len (g : Fin (toCircuit f).size) : (gateBlock g).length = 8 := by
     rw [hgb_ofFn, List.length_ofFn]
   have hpref_len (m : ℕ) (hm : m ≤ (toCircuit f).size) :

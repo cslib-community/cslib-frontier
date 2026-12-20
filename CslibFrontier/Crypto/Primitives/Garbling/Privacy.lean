@@ -81,6 +81,8 @@ cost bounds for garbling, evaluation, the simulator or the reductions.
 ## Main results
 
 * `Cslib.Crypto.Garbling.mem_slotEnum`: every argument slot appears in `slotEnum`.
+* `Cslib.Crypto.Garbling.flatMap_range_two_pow_finRange_eq_ofFn`: binary-gate row/slot
+  flattening as an 8-element `List.ofFn`.
 
 * `Cslib.Crypto.Garbling.View.run_simulateWith`: simulated views decode to the output.
 * `Cslib.Crypto.Garbling.isQueryBounded_reduction`: at most one query per slot.
@@ -355,6 +357,16 @@ noncomputable def hybridGame (C : Circuit σ n m) (I : Interpretation σ Bool)
     (List.range (2 ^ τ.arity g)).flatMap fun i =>
       (List.finRange (τ.arity g)).map fun a =>
         ⟨⟨g, fun b => i.testBit (τ.arity g - 1 - b.val)⟩, a⟩
+
+/-- For a binary gate (`a = 2`), flattening its `2 ^ a` rows and `a` argument slots yields the
+8-element `List.ofFn` indexed by `(j / 2, j % 2)`. -/
+theorem flatMap_range_two_pow_finRange_eq_ofFn {α : Type} {a : ℕ} (ha : a = 2)
+    (F : ℕ → Fin a → α) :
+    ((List.range (2 ^ a)).flatMap fun i => (List.finRange a).map (F i)) =
+      List.ofFn fun j : Fin 8 =>
+        F (j.val / 2) (Fin.cast ha.symm ⟨j.val % 2, Nat.mod_lt _ (by decide)⟩) := by
+  subst ha
+  simp [List.range_succ, List.finRange_succ, List.ofFn_succ]
 
 /-- Every argument slot of `τ` appears in the canonical enumeration `slotEnum τ`. -/
 theorem mem_slotEnum (τ : Circuit.Topology n m s) (p : Slot τ) : p ∈ slotEnum τ := by
