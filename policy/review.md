@@ -159,9 +159,10 @@ Stacked layers still merge `main` after lower PRs land.
 
 For cache-invalidating landings (pin bumps), a maintainer (or coordinator executing a recorded
 maintainer decision) runs `python3 scripts/queue_freeze.py start <PR> --owner <id> --until <time>
---reason "<text>"` (`FREEZE`, ≤12h renewable, `queue-freeze` label, write-access only). Ended by
-expiry, `FREEZE-RELEASED` (`queue_freeze.py release`; maintainer `by=maintainer` ends any freeze),
-or holder close/merge. Review continues (`queue_freeze.py status`). Admit prerequisite fixes via
+--reason "<text>"`, posting `FREEZE owner=<id> until=<time> reason=<text>` (≤12h renewable,
+`queue-freeze` label, write-access only). Ended by expiry, `FREEZE-RELEASED by=<id> reason=<text>`
+(`queue_freeze.py release`; maintainer's `by=maintainer` ends any freeze), or holder close/merge.
+Review continues (`queue_freeze.py status`). Admit prerequisite fixes via
 `FREEZE-ADMIT #<N> by=<id> reason=<text>` (`queue_freeze.py admit`; multi-owner freezes need all
 owners). Only holder may use `queue_pr.py --jump`; keep freezes short.
 
@@ -173,10 +174,11 @@ or GraphQL `dequeuePullRequest`). Regenerate with `lake exe mk_all` or check opt
 mechanical conflicts limited to aggregates, `references.bib`, `manual/sources.md`,
 `manual/programs-crypto-and-probability/assumptions.md`, or
 `scripts/reduction_witnesses_baseline.json`, run `python3 scripts/restack_mechanical.py <PR>
---approved-head <approved_sha> [--push]`. Approval carries when CI and `python3
-scripts/check_restack.py <approved_sha> <new_sha>` (from trusted `origin/main`; `--approved-base
-<lower_sha>` for stacked approvals) pass; the queueing non-author reruns it; any diff gets delta
-review.
+--approved-head <approved_sha> [--push]`. An approval posted while a PR is based on another branch
+must also name that lower branch's head (`<lower_sha>`). Approval carries when CI and `python3
+scripts/check_restack.py <approved_sha> <new_sha>` (from trusted `origin/main`, passing
+`--approved-base <lower_sha>` for stacked approvals) pass; the queueing non-author reruns it; any
+diff gets delta review.
 
 ### Stacked chains
 

@@ -106,7 +106,7 @@ Deviate only when a rule worsens the case (explain in PR and propose amending it
 - No `sorry`, custom `axiom`, `native_decide`, or library `opaque` (`check_hygiene.py`).
 - New `.lean` files ≤2000L; no new `Foundations/` → downstream imports (`check_foundations_layering.py`).
 - `maxHeartbeats` / `maxRecDepth` need a comment; >200000 / 512 or 0 need allowlist entries (`scripts/{heartbeat,rec_depth}_allowlist.txt`).
-- No `@[simp]` on machine step functions/transition tables; non-terminal `simp` → `simp only` (`check_hygiene.py`).
+- No `@[simp]` on machine step functions/transition tables; non-terminal `simp` → `simp only` (terminal with `omega`/`linarith`/`nlinarith`/`norm_num`/`ring`/`grind`/`tauto`/`lrat_tauto`; `linter.flexible`, `check_hygiene.py`).
 - Prefer term-mode `def`s and `do` for sequential monads (keep explicit `bind` in bind laws, `PMF.bind`, point-free).
 - Before first release, migrate clients and delete old APIs in the same PR (upstream shims excepted).
 - `CslibFrontierTests/Axioms.lean` audits axioms; add `#print axioms` guards only for strict subsets of `{propext, Classical.choice, Quot.sound}`.
@@ -180,7 +180,7 @@ Bootstrap with `scripts/cache/ensure.sh`; use Lean MCP, `scripts/build.sh <targe
 
 ## Validation sequence
 
-Docs-only: `check_operator_manual.py`. Fast local check: `python3 -B scripts/cslib_check.py` or
+Docs-only: check consistency, links (`check_operator_manual.py`), and changed Lean examples. Fast local check: `python3 -B scripts/cslib_check.py` or
 `scripts/check.sh --focused` / `--quick --no-full-fallback` (exit 3 → focused + CI). Lean/build
 PRs require [full validation](policy/build-and-files.md#validation-sequence) at final head (hosted
 CI counts):
