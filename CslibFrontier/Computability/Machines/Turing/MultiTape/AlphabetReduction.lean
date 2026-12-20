@@ -1,0 +1,139 @@
+/-
+Copyright (c) 2026 András Z. Salamon. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: András Z. Salamon, Michael Wehar
+-/
+module
+-- upstream: candidate
+
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.AlphabetReduction.Simulate
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.TapeLemmas
+public import Mathlib.Data.Nat.Log
+import Mathlib.Data.Fintype.BigOperators
+import Mathlib.Data.Fintype.EquivFin
+
+/-!
+# Alphabet reduction
+
+A machine with `k` work tapes over a finite alphabet `Γ`, whose input is binary (embedded in `Γ`
+by `ι : Bool ↪ Γ`), is simulated by a machine with `k` work tapes over `Bool` in `3 * w` steps
+per step, where `w = ⌈log₂ |Γ|⌉` is the width of a binary block code for `Γ`
+(`Turing.MultiTapeTM.alphabetReduce`). The simulator reads the same input unencoded, and emits
+`ι⁻¹` of each output symbol of the original machine in the image of `ι`.
+
+This is the alphabet reduction of [Arora and Barak, Claim 1.5][AroraBarak09] (Lemma 1.8 of the
+2007 draft): a `k`-tape machine over `Γ` computing `f` in time `T` is simulated by a `k`-tape
+machine over `{0, 1, □, ▷}` in time `4 ⌈log |Γ|⌉ T`. **Deviations.** The tapes here are infinite
+in both directions, so no start symbol `▷` is needed and the simulator's alphabet is `{0, 1, □}`;
+the time bound is `3 ⌈log₂ |Γ|⌉ T`, within the source's.
+
+## Main definitions
+
+* `Turing.BlockCode.binary`: a binary block code of width `w` for an alphabet of at most `2 ^ w`
+  symbols.
+
+## Main results
+
+* `Turing.MultiTapeTM.alphabetReduce_runFrom`: the simulator halts within `3 * w * t` steps when
+  the original machine halts within `t` steps, with the corresponding output.
+* `Turing.MultiTapeTM.ComputesInTimeAndSpace.alphabetReduce`: the same for computations.
+* `Turing.MultiTapeTM.ComputableInTimeAndSpace.of_finite_alphabet`: a function computed by a
+  machine over a finite alphabet, with finitely many states, is computable by a binary machine
+  within `3 ⌈log₂ |Γ|⌉` times the time.
+
+## References
+
+* [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak09]
+-/
+
+@[expose] public section
+
+namespace Turing
+
+namespace BlockCode
+
+variable {Γ : Type*} [Fintype Γ]
+
+/-- A binary block code of width `w` for an alphabet of at most `2 ^ w` symbols: each symbol is a
+block of `w` bits, and the blank is `w` blanks. -/
+noncomputable def binary (w : ℕ) [NeZero w] (h : Fintype.card Γ ≤ 2 ^ w) : BlockCode Γ w :=
+  let e : Γ ↪ (Fin w → Bool) := Classical.choice (Function.Embedding.nonempty_of_card_le
+    (by rw [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]; exact h))
+  { enc := fun a => match a with
+      | none => fun _ => none
+      | some a => fun j => some (e a j)
+    enc_none := rfl
+    injective := by
+      rintro (_ | a) (_ | a') h
+      · rfl
+      · exact absurd (congrFun h 0) (by simp)
+      · exact absurd (congrFun h 0) (by simp)
+      · congr
+        refine e.injective (funext fun j => ?_)
+        simpa using congrFun h j }
+
+end BlockCode
+
+namespace MultiTapeTM
+
+open AlphabetReduction
+
+variable {k w : ℕ} [NeZero w] {Γ Q : Type*} {tm : MultiTapeTM k Γ Q} {ι : Bool ↪ Γ}
+  {b : BlockCode Γ w} {x : List Bool}
+
+/-- **Alphabet reduction, runs.** If `tm` has halted after `t` steps on `x.map ι`, the simulator
+has halted after `3 * w * t` steps on `x`, with the output of `tm` mapped back by `ι`. -/
+theorem alphabetReduce_runFrom {t : ℕ} (hhalt : (tm.runFrom (tm.initCfg (x.map ι)) t).Halted) :
+    ((tm.alphabetReduce ι b).runFrom ((tm.alphabetReduce ι b).initCfg x) (3 * w * t)).Halted ∧
+      ((tm.alphabetReduce ι b).runFrom ((tm.alphabetReduce ι b).initCfg x) (3 * w * t)).output =
+        (tm.runFrom (tm.initCfg (x.map ι)) t).output.filterMap (Function.partialInv ι) := by
+  rcases sim_runFrom (Or.inl (represents_init (tm := tm) (b := b))) t with hR | ⟨-, hs', hout⟩
+  · refine ⟨?_, hR.output⟩
+    rw [Cfg.Halted, hR.state, hhalt]
+    rfl
+  · exact ⟨hs', hout⟩
+
+omit [NeZero w] in
+lemma filterMap_partialInv_map (y : List Bool) :
+    (y.map ι).filterMap (Function.partialInv ι) = y := by
+  simp [List.filterMap_map, Function.partialInv_left ι.injective]
+
+/-- **Alphabet reduction, computations.** A computation of `tm` from `x.map ι` to `y.map ι` within
+time `t` is a computation of the simulator from `x` to `y` within time `3 * w * t`. -/
+theorem ComputesInTimeAndSpace.alphabetReduce {y : List Bool} {t s : ℕ}
+    (h : tm.ComputesInTimeAndSpace (x.map ι) (y.map ι) t s) :
+    (tm.alphabetReduce ι b).ComputesInTimeAndSpace x y (3 * w * t) (k * (3 * w * t + 1)) := by
+  obtain ⟨⟨u, hu, hout⟩, htime, -⟩ := h
+  have hhalt := runsInTime_iff_halted.mp htime
+  have hrun : tm.runFrom (tm.initCfg (x.map ι)) t = tm.runFrom (tm.initCfg (x.map ι)) u := by
+    rcases le_total t u with htu | hut
+    · exact (runFrom_eq_of_halt tm _ htu hhalt).symm
+    · exact runFrom_eq_of_halt tm _ hut hu
+  obtain ⟨hhalt', hout'⟩ := alphabetReduce_runFrom (b := b) hhalt
+  rw [hrun, hout, filterMap_partialInv_map] at hout'
+  exact ⟨⟨_, hhalt', hout'⟩, runsInTime_of_halted hhalt',
+    runsInSpace_of_halted hhalt' (MultiTapeNTM.RunPath.space_le_mul_time_add_one _)⟩
+
+/-- **Alphabet reduction** [Arora and Barak, Claim 1.5][AroraBarak09]. A function computed within
+time `t` by a machine with finitely many states over a finite alphabet `Γ`, on inputs and outputs
+embedded by `ι : Bool ↪ Γ`, is computable by a binary machine with the same number of work tapes
+within time `3 * ⌈log₂ |Γ|⌉ * t`. See the module docstring for the deviations from the source. -/
+theorem ComputableInTimeAndSpace.of_finite_alphabet {α β : Type*} {f : α → β}
+    {encIn : α ↪ List Bool} {encOut : β ↪ List Bool} {Γ Q : Type} [Fintype Γ] [Finite Q]
+    (ι : Bool ↪ Γ) (tm : MultiTapeTM k Γ Q) {t s : α → ℕ}
+    (h : ∀ a, tm.ComputesInTimeAndSpace ((encIn a).map ι) ((encOut (f a)).map ι) (t a) (s a)) :
+    ComputableInTimeAndSpace f encIn encOut (fun a => 3 * Nat.clog 2 (Fintype.card Γ) * t a)
+      fun a => k * (3 * Nat.clog 2 (Fintype.card Γ) * t a + 1) := by
+  have hpos : 0 < Nat.clog 2 (Fintype.card Γ) := by
+    refine Nat.clog_pos one_lt_two ?_
+    have := Fintype.card_le_of_embedding ι
+    simp only [Fintype.card_bool] at this
+    omega
+  have : NeZero (Nat.clog 2 (Fintype.card Γ)) := ⟨hpos.ne'⟩
+  exact ⟨k, _, inferInstance,
+    tm.alphabetReduce ι (BlockCode.binary _ (Nat.le_pow_clog one_lt_two _)),
+    fun a => (h a).alphabetReduce⟩
+
+end MultiTapeTM
+
+end Turing
