@@ -26,7 +26,12 @@ register_result "regular-prefix-suffix-infix-decidability" where
     Cslib.Language.isSuffixFree_accepts_iff,
     Cslib.Language.isInfixFree_accepts_iff
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Independent agent primary-source check by frontier-source-17412 at commit \
+    b6f1f9c300 against JurgensenKonstantinidis1997 (softcover reprint of the first edition, \
+    Vol. 1, Ch. 8, printed pp. 522, 550, 552 and 575–576; scan SHA-256 10c9ada5…a83bab); \
+    https://github.com/cslib-community/cslib-frontier/pull/17412#issuecomment-7878332987; agent \
+    review, not human review."
   scope := "For any Mathlib DFA M over a finite alphabet with finitely many states, decidable \
     state equality and decidable acceptance, the properties IsPrefixFree, IsSuffixFree and \
     IsInfixFree of M.accepts are characterized by reachability conditions on M and on the \
@@ -37,4 +42,5 @@ register_result "regular-prefix-suffix-infix-decidability" where
     formalization uses an equivalent state-reachability condition and does not construct an \
     automaton for L ∩ LX⁺. The undecidability entries of the table for linear languages are not \
     formalized. The language may contain the empty word, which the table excludes by assuming \
-    L ⊆ X⁺."
+    L ⊆ X⁺ (equivalently M.start ∉ M.accept). The source assumes an alphabet with |X| > 1 \
+    (p. 522); the results here hold for every finite alphabet, including empty and unary ones."
