@@ -212,10 +212,6 @@ private theorem le_base : 8 ≤ base v' d := Nat.le_add_right _ _
 
 variable {C v' e I} {P : CounterProgram} {n B : ℕ} [L.Structure (Fin n)]
 
-private theorem instr_congr {b b' : ℕ} {i : Instr}
-    (h : P.instr b = i) (heq : b = b') : P.instr b' = i :=
-  heq ▸ h
-
 /-- Run a `forCode` loop over counter `u ∈ {4, 6}` that preserves register `0 = n`, register length
 `L ≥ 8`, register bound `B`, and tracks register `3` along `r3 k`. -/
 private theorem reachesOut_forCode_regs {b u body exit N : ℕ} {bound : Expr}
@@ -309,7 +305,11 @@ private theorem codeAt_scanCode {b : ℕ} (hP : P.CodeAt b (scanCode C v' e I b)
     length_forCode, length_coordinatesCode, length_domCode, codeAt_cons, Nat.zero_add,
     Nat.reduceAdd, ← Nat.add_assoc] at hP
   obtain ⟨⟨⟨⟨⟨h₀, -⟩, hfor⟩, hcoords⟩, hdom⟩, hy₀, hy₁, hy₂, hx, -⟩ := hP
-  exact ⟨h₀, hfor, hcoords, hdom, hy₀, hy₁, instr_congr hy₂ (by omega), instr_congr hx (by omega)⟩
+  exact ⟨h₀, hfor, hcoords, hdom, hy₀, hy₁,
+    (by rw [show b + 4 + d + codeLength I.domain + 2 =
+      b + 4 + d + codeLength I.domain + 1 + 1 by omega]; exact hy₂),
+    (by rw [show b + d + codeLength I.domain + 7 =
+      b + 4 + d + codeLength I.domain + 1 + 1 + 1 by omega]; exact hx)⟩
 
 /-- **Counting and framing the elements of the interpreted structure**: from the scan code, with
 the cardinality of a well-formed input in register `0`, the program emits the frame of as many
@@ -402,7 +402,10 @@ private theorem codeAt_unrankCode {m A : ℕ} (hP : P.CodeAt A (unrankCode C v' 
     length_coordinatesCode, length_domCode, codeAt_cons, Nat.zero_add, Nat.reduceAdd,
     ← Nat.add_assoc] at hP
   obtain ⟨⟨⟨⟨hi₀, hi₁, hi₂, -⟩, hcoords⟩, hdom⟩, hc₀, hc₁, hc₂, -⟩ := hP
-  exact ⟨hi₀, hi₁, instr_congr hi₂ (by omega), hcoords, hdom, hc₀, hc₁, instr_congr hc₂ (by omega)⟩
+  exact ⟨hi₀, hi₁,
+    (by rw [show A + 2 = A + 1 + 1 by omega]; exact hi₂), hcoords, hdom, hc₀, hc₁,
+    (by rw [show A + 3 + d + codeLength I.domain + 2 =
+      A + 3 + d + codeLength I.domain + 1 + 1 by omega]; exact hc₂)⟩
 
 /-- Registers below `base v' d` other than scratch `{4, 5, 7}` and block `m` are unchanged. -/
 private def UnrankKeep (v' : Vocabulary L') (d m : ℕ) (regs rs : List ℕ) : Prop :=
@@ -611,8 +614,18 @@ private theorem codeAt_relTableCode (j : Fin v'.count) {b : ℕ}
   simp only [relTableCode, codeAt_append, List.length_append, length_forCode, length_unranks,
     length_formulaCodeWith, hcr, codeAt_cons, ← Nat.add_assoc] at hP
   obtain ⟨⟨⟨hfor, hunr⟩, hrel⟩, hy₀, hy₁, hn₀, hn₁, hx, -⟩ := hP
-  exact ⟨hfor, hunr, hrel, hy₀, hy₁, instr_congr hn₀ (by omega), instr_congr hn₁ (by omega),
-    instr_congr hx (by omega)⟩
+  exact ⟨hfor, hunr, hrel, hy₀, hy₁,
+    (by rw [show b + 3 + (d + codeLength I.domain + 6) * (v'.symbol j).1 + relLength v' I j + 2 =
+      b + 3 + (d + codeLength I.domain + 6) * (v'.symbol j).1 + relLength v' I j + 1 + 1 by omega]
+        exact hn₀),
+    (by rw [show b + 3 + (d + codeLength I.domain + 6) * (v'.symbol j).1 + relLength v' I j + 3 =
+      b + 3 + (d + codeLength I.domain + 6) * (v'.symbol j).1 + relLength v' I j + 1 + 1 + 1
+      by omega]
+        exact hn₁),
+    (by rw [show b + 3 + (d + codeLength I.domain + 6) * (v'.symbol j).1 + relLength v' I j + 4 =
+      b + 3 + (d + codeLength I.domain + 6) * (v'.symbol j).1 + relLength v' I j + 1 + 1 + 1 + 1
+      by omega]
+        exact hx)⟩
 
 private theorem reaches_unranks (hC : Correct n C w) (j : Fin v'.count) {b t : ℕ}
     (hunr : P.CodeAt (b + 3) ((List.range (v'.symbol j).1).flatMap fun m =>

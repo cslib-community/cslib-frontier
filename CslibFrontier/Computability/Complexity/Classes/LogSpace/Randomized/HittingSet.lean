@@ -129,9 +129,6 @@ private theorem nat_mul_add_div_right {a b c : ℕ} (hc : c < b) : (a * b + c) /
   have hb : 0 < b := Nat.zero_lt_of_lt hc
   rw [Nat.mul_comm a b, Nat.mul_add_div hb, Nat.div_eq_of_lt hc, Nat.add_zero]
 
-private theorem mul_add_lt_mul {a b c d : ℕ} (hab : a < b) (hcd : c < d) : a * d + c < b * d :=
-  (Nat.add_lt_add_left hcd _).trans_le (by simpa [Nat.succ_mul] using Nat.mul_le_mul_right d hab)
-
 /-! ### 1. Acceptance probability, padding, and sequential-OR error reduction -/
 
 namespace ReadOnceProgram
@@ -320,7 +317,9 @@ theorem eval_repeatOr_iff (P : ReadOnceProgram L S Bool) (hL : 0 < L) (k : ℕ)
         have hr := r.isLt
         have hj := j.isLt
         nlinarith⟩) = true := by
-  let blk (r : Fin k) : Fin L → Bool := fun j => x ⟨r.val * L + j.val, mul_add_lt_mul r.isLt j.isLt⟩
+  let blk (r : Fin k) : Fin L → Bool := fun j =>
+    x ⟨r.val * L + j.val, by
+      rw [Nat.mul_comm]; exact Nat.mul_add_lt_mul_of_lt_of_lt r.isLt j.isLt⟩
   have hblk_step (r : Fin k) (t : ℕ) (ht : t < L)
       (hstart : (P.repeatOr hL k).prefixState (r.val * L) x = some P.start) :
       (P.repeatOr hL k).prefixState (r.val * L + t) x = some (P.prefixState t (blk r)) := by
@@ -328,7 +327,9 @@ theorem eval_repeatOr_iff (P : ReadOnceProgram L S Bool) (hL : 0 < L) (k : ℕ)
     | zero => simpa only [Nat.add_zero, prefixState_zero] using hstart
     | succ t ih =>
       have htL : t < L := Nat.lt_of_succ_lt ht
-      rw [← Nat.add_assoc, prefixState_succ, dite_eq_left (mul_add_lt_mul r.isLt htL), ih htL,
+      rw [← Nat.add_assoc, prefixState_succ,
+        dite_eq_left (by rw [Nat.mul_comm]; exact Nat.mul_add_lt_mul_of_lt_of_lt r.isLt htL),
+        ih htL,
         prefixState_succ, dite_eq_left htL]
       simp [repeatOr, Nat.mul_add_mod_of_lt htL, show t + 1 ≠ L by omega, blk]
   have hblk_end (r : Fin k)
@@ -338,7 +339,9 @@ theorem eval_repeatOr_iff (P : ReadOnceProgram L S Bool) (hL : 0 < L) (k : ℕ)
     have hlast : L - 1 + 1 = L := Nat.sub_add_cancel hL
     have hlt1 : L - 1 < L := by omega
     rw [show (r.val + 1) * L = r.val * L + (L - 1) + 1 by nlinarith,
-      prefixState_succ, dite_eq_left (mul_add_lt_mul r.isLt hlt1), hblk_step r (L - 1) hlt1 hstart]
+      prefixState_succ,
+      dite_eq_left (by rw [Nat.mul_comm]; exact Nat.mul_add_lt_mul_of_lt_of_lt r.isLt hlt1),
+      hblk_step r (L - 1) hlt1 hstart]
     have hfin : P.step ⟨L - 1, hlt1⟩ (P.prefixState (L - 1) (blk r)) (blk r ⟨L - 1, hlt1⟩) =
         P.finalState (blk r) := by
       have hs := P.prefixState_succ (L - 1) (blk r)
@@ -368,7 +371,8 @@ theorem acceptProb_repeatOr (P : ReadOnceProgram L S Bool) (hL : 0 < L) (k : ℕ
     rw [eval_repeatOr_iff]
     refine exists_congr fun r => ?_
     simp only [acc, Finset.mem_filter, Finset.mem_univ, true_and]
-    have hfn : (fun j : Fin L => x ⟨r.val * L + j.val, mul_add_lt_mul r.isLt j.isLt⟩) = e x r :=
+    have hfn : (fun j : Fin L => x ⟨r.val * L + j.val, by
+        rw [Nat.mul_comm]; exact Nat.mul_add_lt_mul_of_lt_of_lt r.isLt j.isLt⟩) = e x r :=
       funext fun j => congrArg x (Fin.ext (by simp [finProdFinEquiv, Nat.mul_comm, Nat.add_comm]))
     rw [hfn]
   rw [acceptProb_eq_dens, acceptProb_eq_dens]
@@ -1238,12 +1242,18 @@ private theorem partialWalk_eq_runBetween (P : ReadOnceProgram L S Bool)
 private theorem blockIndexEquiv_symm_flat {N m L : ℕ} (hN : 0 < N) (hm : 0 < m) (hL : 0 < L)
     (pIdx : Fin (N * N)) (r : Fin m) (k : Fin L) :
     (blockIndexEquiv hN hm hL).symm
-        ⟨(pIdx.val * m + r.val) * L + k.val,
-          mul_add_lt_mul (mul_add_lt_mul pIdx.isLt r.isLt) k.isLt⟩ =
+        ⟨(pIdx.val * m + r.val) * L + k.val, by
+          rw [Nat.mul_comm]
+          exact Nat.mul_add_lt_mul_of_lt_of_lt
+            (by rw [Nat.mul_comm]; exact Nat.mul_add_lt_mul_of_lt_of_lt pIdx.isLt r.isLt)
+            k.isLt⟩ =
       ((⟨pIdx.val / N, Nat.div_lt_of_lt_mul pIdx.isLt⟩,
         ⟨pIdx.val % N, Nat.mod_lt _ hN⟩), (r, k)) := by
-  have hflat : (⟨(pIdx.val * m + r.val) * L + k.val,
-        mul_add_lt_mul (mul_add_lt_mul pIdx.isLt r.isLt) k.isLt⟩ : Fin (N * N * m * L)) =
+  have hflat : (⟨(pIdx.val * m + r.val) * L + k.val, by
+        rw [Nat.mul_comm]
+        exact Nat.mul_add_lt_mul_of_lt_of_lt
+          (by rw [Nat.mul_comm]; exact Nat.mul_add_lt_mul_of_lt_of_lt pIdx.isLt r.isLt)
+          k.isLt⟩ : Fin (N * N * m * L)) =
       blockIndexEquiv hN hm hL
         ((⟨pIdx.val / N, Nat.div_lt_of_lt_mul pIdx.isLt⟩, ⟨pIdx.val % N, Nat.mod_lt _ hN⟩),
           (r, k)) := by
@@ -1261,8 +1271,11 @@ private theorem accuracyVerifier_bit_eq (P : ReadOnceProgram L S Bool)
     have hN : 0 < N := Nat.mul_pos (Nat.succ_pos L) (Fintype.card_pos_iff.mpr ⟨P.start⟩)
     let u := eV.symm ⟨pIdx.val / N, Nat.div_lt_of_lt_mul pIdx.isLt⟩
     let v := eV.symm ⟨pIdx.val % N, Nat.mod_lt _ hN⟩
-    x ⟨(pIdx.val * m + r.val) * L + k.val,
-        mul_add_lt_mul (mul_add_lt_mul pIdx.isLt r.isLt) k.isLt⟩ =
+    x ⟨(pIdx.val * m + r.val) * L + k.val, by
+        rw [Nat.mul_comm]
+        exact Nat.mul_add_lt_mul_of_lt_of_lt
+          (by rw [Nat.mul_comm]; exact Nat.mul_add_lt_mul_of_lt_of_lt pIdx.isLt r.isLt)
+          k.isLt⟩ =
       x (blockIndex N m L (eV u) (eV v) r k) := by
   intro N hN u v
   congr 1
@@ -1292,7 +1305,10 @@ private theorem prefixState_accuracyVerifier_sample_mid (P : ReadOnceProgram L S
   | succ t ih =>
     have ht : t < L := Nat.lt_of_succ_lt htL
     rw [← Nat.add_assoc, prefixState_succ,
-      dite_eq_left (mul_add_lt_mul (mul_add_lt_mul pIdx.isLt r.isLt) ht), ih ht]
+      dite_eq_left (by
+        rw [Nat.mul_comm]
+        exact Nat.mul_add_lt_mul_of_lt_of_lt
+          (by rw [Nat.mul_comm]; exact Nat.mul_add_lt_mul_of_lt_of_lt pIdx.isLt r.isLt) ht), ih ht]
     dsimp only [accuracyVerifierROBP]
     rw [blockIndexEquiv_symm_flat hN hm hL pIdx r ⟨t, ht⟩,
       accuracyVerifier_bit_eq P eV x pIdx r ⟨t, ht⟩]
@@ -1333,7 +1349,11 @@ private theorem prefixState_accuracyVerifier_sample_end (P : ReadOnceProgram L S
   have hlast : L - 1 + 1 = L := Nat.sub_add_cancel hL
   have hlt1 : L - 1 < L := by omega
   rw [show (pIdx.val * m + (r.val + 1)) * L = (pIdx.val * m + r.val) * L + (L - 1) + 1 by nlinarith,
-    prefixState_succ, dite_eq_left (mul_add_lt_mul (mul_add_lt_mul pIdx.isLt r.isLt) hlt1),
+    prefixState_succ,
+    dite_eq_left (by
+      rw [Nat.mul_comm]
+      exact Nat.mul_add_lt_mul_of_lt_of_lt
+        (by rw [Nat.mul_comm]; exact Nat.mul_add_lt_mul_of_lt_of_lt pIdx.isLt r.isLt) hlt1),
     prefixState_accuracyVerifier_sample_mid P eV hm hL γ x pIdx r c q₀ hlt1 hstart]
   dsimp only [accuracyVerifierROBP]
   rw [blockIndexEquiv_symm_flat hN hm hL pIdx r ⟨L - 1, hlt1⟩,
@@ -1455,7 +1475,8 @@ theorem eval_accuracyVerifierROBP_iff (P : ReadOnceProgram L S Bool)
   simp only [accuracyVerifierROBP, matrixMaxNorm_le_iff]
   split_ifs with h
   · refine ⟨fun _ u v => ?_, fun _ => rfl⟩
-    let pIdx : Fin (N * N) := ⟨(eV u).val * N + (eV v).val, mul_add_lt_mul (eV u).isLt (eV v).isLt⟩
+    let pIdx : Fin (N * N) := ⟨(eV u).val * N + (eV v).val, by
+      rw [Nat.mul_comm]; exact Nat.mul_add_lt_mul_of_lt_of_lt (eV u).isLt (eV v).isLt⟩
     have hv_lt : (eV v).val < N := (eV v).isLt
     have hp := h pIdx
     have hu : eV.symm ⟨pIdx.val / N, Nat.div_lt_of_lt_mul pIdx.isLt⟩ = u := by
