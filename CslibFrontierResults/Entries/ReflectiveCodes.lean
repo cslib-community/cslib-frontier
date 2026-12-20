@@ -28,7 +28,13 @@ register_result "reflective-codes" where
     Cslib.Language.isInfixFree_not_isReflective,
     Cslib.Language.setOf_notMem_ne_setOf_isReflective_and_isUniquelyDecodable
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Independent agent primary-source check by codex-source-19815 at commits \
+    696df3b8c6 and d2d8e59063 against JurgensenKonstantinidis1997 (first edition, Vol. 1, \
+    Ch. 8, printed pp. 522, 545–546, 550–552 and 556–558; scan SHA-256 10c9ada5…a83bab); \
+    https://github.com/cslib-community/cslib-frontier/pull/19815#pullrequestreview-6432783109, \
+    https://github.com/cslib-community/cslib-frontier/pull/19815#pullrequestreview-6433051010; \
+    agent review, not human review."
   scope := "A language K : Set (List α) is reflective (Cslib.Language.IsReflective) if \
     uv ∈ K implies vu ∈ K; a reflective code is a reflective language with \
     IsUniquelyDecodable. Over an arbitrary alphabet, every reflective code is infix-free. For \
@@ -55,7 +61,13 @@ register_result "semaphore-codes-not-dependence-definable" where
     Cslib.Language.isPInfix_not_isRightSemaphore,
     Cslib.Language.isSInfix_not_isLeftSemaphore
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Independent agent primary-source check by codex-source-19815 at commits \
+    696df3b8c6 and d2d8e59063 against JurgensenKonstantinidis1997 (first edition, Vol. 1, \
+    Ch. 8, printed pp. 522, 545–546, 550–552 and 556–558; scan SHA-256 10c9ada5…a83bab); \
+    https://github.com/cslib-community/cslib-frontier/pull/19815#pullrequestreview-6432783109, \
+    https://github.com/cslib-community/cslib-frontier/pull/19815#pullrequestreview-6433051010; \
+    agent review, not human review."
   scope := "Uses Cslib.Language.IsRightSemaphore, IsLeftSemaphore, IsPInfix and IsSInfix from \
     entry semaphore-codes-infix-characterization (the inclusions L_rsema ⊆ L_pi and \
     L_lsema ⊆ L_si are IsRightSemaphore.isPInfix and IsLeftSemaphore.isSInfix there). For two \
@@ -81,7 +93,13 @@ register_result "bifix-codes-incomparable-with-p-infix-s-infix" where
     Cslib.Language.isPInfix_not_isBiprefix,
     Cslib.Language.isSInfix_not_isBiprefix
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Independent agent primary-source check by codex-source-19815 at commits \
+    696df3b8c6 and d2d8e59063 against JurgensenKonstantinidis1997 (first edition, Vol. 1, \
+    Ch. 8, printed pp. 522, 545–546, 550–552 and 556–558; scan SHA-256 10c9ada5…a83bab); \
+    https://github.com/cslib-community/cslib-frontier/pull/19815#pullrequestreview-6432783109, \
+    https://github.com/cslib-community/cslib-frontier/pull/19815#pullrequestreview-6433051010; \
+    agent review, not human review."
   scope := "For two distinct letters a ≠ b: {a, bab} is a bifix code (Cslib.Language.IsBiprefix) \
     that is neither p-infix nor s-infix; {a, ba} is p-infix but not bifix; {a, ab} is s-infix \
     but not bifix. The chapter states the incomparability without witnesses, citing its \
