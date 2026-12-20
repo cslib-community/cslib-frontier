@@ -12,9 +12,21 @@ public import CslibFrontier.Computability.WordRAM.Trace.BinaryJobs
 /-!
 # Recovering final memory from a checked native job trace
 
-When emission always succeeds, `haltMemory_generate_eq_replay` compares a generated
-trace with direct replay for each sequence of slots. A successful halt retains both the
-returned word and the entire memory. This lets later checks read the writer’s output cells.
+This comparison applies to programs with no `appendBit` instructions. The hypothesis that
+`Jobs.emit` succeeds at every register state is equivalent to that restriction. At any
+`appendBit` instruction, a state with the selected register set to 2 would fail, even if
+the actual path never visits that state. Native instructions, `beginJob` and `endJob`
+always emit successfully.
+
+## Main definitions
+
+* `haltMemory` replays the probes of a generated path and retains its halt word and memory.
+* `haltedMemory` reads the word and memory from a halted native configuration.
+
+## Main results
+
+* `haltMemory_generate_eq_replay` gives equality of the two optional results for every
+  slot assignment under the instruction restriction above.
 -/
 
 public section
@@ -132,8 +144,9 @@ private theorem generate_halt_replay (w : ℕ) (p : List (Instruction B r))
       · rw [ite_eq_right hg, ite_eq_right hg]
         rfl
 
-/-- When each instruction emits successfully, verifying all native probe claims and
-retaining final memory gives the exact same result as native slot replay. -/
+/-- For programs without `appendBit`, checking the generated probe log gives the same halt
+word and final memory as native slot replay. The premise requires emission to succeed at
+every register state, equivalently excluding every `appendBit` instruction, even off the path. -/
 theorem haltMemory_generate_eq_replay (w : ℕ) (p : List (Instruction B r))
     (hcmd : ∀ s : Registers r, ∃ es, emit p s = some es) (t : ℕ) (xs : Fin t → Slot w)
     (s : Registers r) (mem : ℕ → ℕ) :
