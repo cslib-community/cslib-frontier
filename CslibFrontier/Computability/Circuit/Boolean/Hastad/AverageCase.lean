@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Circuit.Boolean.AC0
 import CslibFrontier.Computability.Circuit.Boolean.Unbounded.ParityCorrelation
 import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Probability.PMF.Bool
+import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -88,8 +89,9 @@ theorem abs_parity_agree_sub_half_le {n s e : ℕ} (C : Circuit Unbounded.signat
     |(#{x : BitString n | C.eval Unbounded.interpretation x 0 = parity n x} : ℝ) / (2 : ℝ) ^ n -
       1 / 2| ≤ (C.size : ℝ) / (2 : ℝ) ^ (s + 1) :=
   abs_dens_agree_parity_sub_half_le_of_depthWith_le hs (Nat.succ_pos e) hd <| by
-    rw [mul_assoc]
-    exact (Nat.mul_le_mul_left 17 hn).trans (Nat.mul_div_le n 17)
+    have hmul := (Nat.le_div_iff_mul_le (by omega)).mp hn
+    rw [Nat.succ_sub_one]
+    linarith
 
 /-! ### Part 2: NW Reconstruction for Unbounded Fan-In Circuits -/
 
@@ -106,7 +108,8 @@ private theorem exists_unbounded_circuit_of_dependsOn {q : ℕ} (g : BitString q
   let eS : Fin #S ≃ {i : Fin q // i ∈ S} := S.equivFin.symm
   let ext (v : {i : Fin q // i ∈ S} → Bool) : BitString q :=
     fun i => if hi : i ∈ S then v ⟨i, hi⟩ else false
-  let T : Finset ({i : Fin q // i ∈ S} → Bool) := univ.filter fun v => g (ext v) = true
+  let T : Finset ({i : Fin q // i ∈ S} → Bool) :=
+    univ.filter fun v => g (ext v) = true
   let eT : Fin #T ≃ {v : {i : Fin q // i ∈ S} → Bool // v ∈ T} := T.equivFin.symm
   let lit (i : Fin q) (b : Bool) : Circuit Unbounded.signature q 1 :=
     if b then Circuit.wiring Unbounded.signature (fun _ => i)
@@ -131,8 +134,9 @@ private theorem exists_unbounded_circuit_of_dependsOn {q : ℕ} (g : BitString q
   have hterm_dw (v : {i : Fin q // i ∈ S} → Bool) : (term v).depthWith andOrCost ≤ 1 := by
     circuit_bound [term, andOrCost_and, hlit_dw]
   have hterm_sz (v : {i : Fin q // i ∈ S} → Bool) : (term v).size ≤ #S + 1 := by
-    simpa [term, Circuit.size_comp, Circuit.size_pi] using
-      sum_le_card_nsmul (univ : Finset (Fin #S)) _ 1 fun _ _ => hlit_sz _ _
+    simpa [term] using Nat.add_le_add_right
+      (sum_le_card_nsmul (univ : Finset (Fin #S)) _ 1 fun idx _ =>
+        hlit_sz (eS idx).val (v (eS idx))) 1
   let C : Circuit Unbounded.signature q 1 :=
     (Circuit.oneGate (σ := Unbounded.signature) (.or #T) id).comp
       (Circuit.pi fun idx : Fin #T => term (eT idx).val)
@@ -141,19 +145,20 @@ private theorem exists_unbounded_circuit_of_dependsOn {q : ℕ} (g : BitString q
     simp only [C, Circuit.eval_comp, Circuit.eval_pi, Circuit.eval_oneGate,
       interpretation_or, id_eq, hterm_eval, decide_eq_true_eq, single_apply]
     rw [Bool.eq_iff_iff, decide_eq_true_eq]
-    refine ⟨fun ⟨idx, hidx⟩ => ?_, fun hgx => ?_⟩
-    · rw [hg (y := ext (eT idx).val) fun i hi => by
-        simpa [ext, mem_coe.1 hi] using hidx ⟨i, hi⟩]
-      exact (mem_filter.1 (eT idx).property).2
-    · have hv : (fun i : {i : Fin q // i ∈ S} => x i.val) ∈ T :=
-        mem_filter.2 ⟨mem_univ _, by
-          rwa [hg (y := x) fun i hi => by simp [ext, mem_coe.1 hi]]⟩
-      exact ⟨eT.symm ⟨_, hv⟩, by simp⟩
-  · have hT : #T ≤ 2 ^ #S := (card_le_univ T).trans_eq (by simp)
-    calc C.size ≤ #T * (#S + 1) + 1 := by
-          simpa [C, Circuit.size_comp, Circuit.size_pi] using
-            sum_le_card_nsmul (univ : Finset (Fin #T)) _ (#S + 1) fun _ _ => hterm_sz _
-      _ ≤ 2 ^ #S * (#S + 1) + 1 := by gcongr
+    constructor
+    · rintro ⟨idx, hidx⟩
+      rw [hg (y := ext (eT idx).val) fun i hi => by simpa [ext, mem_coe.mp hi] using hidx ⟨i, hi⟩]
+      exact (mem_filter.mp (eT idx).property).2
+    · intro hgx
+      have hv : (fun i : {i : Fin q // i ∈ S} => x i.val) ∈ T := mem_filter.mpr ⟨mem_univ _, by
+        rw [hg (y := x) fun i hi => by simp [ext, mem_coe.mp hi]]
+        exact hgx⟩
+      exact ⟨eT.symm ⟨_, hv⟩, fun i => by simp⟩
+  · have hT_le : #T ≤ 2 ^ #S := (card_le_univ T).trans_eq (by simp)
+    have hsum : ∑ idx : Fin #T, (term (eT idx).val).size ≤ #T * (#S + 1) := by
+      simpa using sum_le_card_nsmul (univ : Finset (Fin #T)) _ (#S + 1) fun idx _ =>
+        hterm_sz (eT idx).val
+    simpa [C] using Nat.add_le_add_right (hsum.trans (Nat.mul_le_mul_right _ hT_le)) 1
 
 /-- One-sided Nisan–Wigderson distinguishing bound for unbounded fan-in circuits. -/
 private theorem nw_unbounded_one_sided_le {L q a M s d : ℕ} (D : Design L q a M) (hM : 0 < M)
@@ -182,8 +187,11 @@ private theorem nw_unbounded_one_sided_le {L q a M s d : ℕ} (D : Design L q a 
     · obtain ⟨Q, hQcomp, hQdw, hQsz⟩ :=
         exists_unbounded_circuit_of_dependsOn (bit ⟨j, hji⟩) (S ⟨j, hji⟩) (hbit_dep ⟨j, hji⟩)
       have hsc := hS_card ⟨j, hji⟩
-      refine ⟨Q, fun x => by simp only [hji, ↓reduceDIte]; exact congrFun (hQcomp x) 0, hQdw,
-        hQsz.trans (by gcongr)⟩
+      refine ⟨Q, fun x => ?_, hQdw,
+        hQsz.trans (Nat.add_le_add_right (Nat.mul_le_mul (Nat.pow_le_pow_right (by omega) hsc)
+          (by omega)) 1)⟩
+      simp only [hji, ↓reduceDIte]
+      exact congrFun (hQcomp x) 0
     · refine ⟨constCircuit (.id _) (if j = i then r else u j), fun _ => by simp [hji],
         by cases (if j = i then r else u j) <;> simp [constCircuit], by simp⟩
   choose Q hQ_eval hQ_dw hQ_sz using hQ_ex
@@ -192,24 +200,26 @@ private theorem nw_unbounded_one_sided_le {L q a M s d : ℕ} (D : Design L q a 
   have hH_eval (x : BitString q) :
       H.eval Unbounded.interpretation x 0 =
         nextBitGuess test i r u (fun j => bit j x) := by
-    cases r <;>
-      simp only [H, base, Circuit.eval_comp, Circuit.eval_pi, hQ_eval, test,
-        Bool.false_eq_true, ↓reduceIte, eval_notCircuit, nextBitGuess] <;>
+    cases r <;> simp only [H, base, test, Circuit.eval_comp, Circuit.eval_pi, hQ_eval,
+      eval_notCircuit, Bool.false_eq_true, ↓reduceIte, nextBitGuess] <;>
       cases G.eval Unbounded.interpretation _ 0 <;> rfl
   have hH_dw : H.depthWith Unbounded.andOrCost ≤ d + 2 := by
     cases r <;> circuit_bound [H, base, notCircuit, Circuit.mapOp_id, andOrCost_not]
   have hH_sz : H.size ≤ G.size + M * (2 ^ a * (a + 1) + 1) + 1 := by
-    have hsum : ∑ j : Fin M, (Q j).size ≤ M * (2 ^ a * (a + 1) + 1) := by
-      simpa using sum_le_card_nsmul univ _ (2 ^ a * (a + 1) + 1) fun j _ => hQ_sz j
-    cases r <;> simp only [H, base, Bool.false_eq_true, ↓reduceIte, size_notCircuit,
-      Circuit.size_comp, Circuit.size_pi] <;> omega
-  have hhast := abs_parity_agree_sub_half_le H hs hH_dw hq
-  simp only [hH_eval] at hhast
-  have hM_pos : (0 : ℝ) < M := Nat.cast_pos.2 hM
-  have hdiff : ε ≤ (M : ℝ) * ((H.size : ℝ) / (2 : ℝ) ^ (s + 1)) := by
-    rw [← div_le_iff₀' hM_pos]
-    linarith [(abs_le.mp hhast).2]
-  exact hdiff.trans (by rw [← mul_div_assoc]; gcongr)
+    have hsum := sum_le_card_nsmul (univ : Finset (Fin M)) (fun j => (Q j).size)
+      (2 ^ a * (a + 1) + 1) fun j _ => hQ_sz j
+    simp only [card_univ, Fintype.card_fin, smul_eq_mul] at hsum
+    cases r <;> simp only [H, base, Circuit.size_comp, Circuit.size_pi, size_notCircuit,
+      Bool.false_eq_true, ↓reduceIte] <;> omega
+  have hhast := (abs_le.mp (abs_parity_agree_sub_half_le H hs hH_dw hq)).2
+  have heq_set : #{x : BitString q | H.eval Unbounded.interpretation x 0 = parity q x} =
+      #{x : BitString q | nextBitGuess test i r u (fun j => bit j x) = parity q x} :=
+    congrArg card (filter_congr fun x _ => by simp only [hH_eval])
+  rw [heq_set] at hhast
+  have hε_le : ε ≤ (M : ℝ) * (H.size : ℝ) / (2 : ℝ) ^ (s + 1) := by
+    rw [mul_div_assoc, ← div_le_iff₀' (show (0 : ℝ) < (M : ℝ) by positivity)]
+    linarith
+  exact hε_le.trans (by gcongr)
 
 /-- **Two-sided Nisan–Wigderson distinguishing bound for unbounded fan-in circuits** (library
 derivation with explicit constants, combining
@@ -240,17 +250,15 @@ theorem nw_unbounded_advantage_le {L q a M s d : ℕ} (D : Design L q a M) (hM :
     (by circuit_bound [G', notCircuit, Circuit.mapOp_id, andOrCost_not]) hq
   have hneg (μ : _root_.PMF (BitString M)) :
       (μ.bind (fun y => _root_.PMF.pure (G'.eval Unbounded.interpretation y 0)) true).toReal =
-      1 - (μ.bind (fun y => _root_.PMF.pure (G.eval Unbounded.interpretation y 0))
-        true).toReal := by
+      1 - (μ.bind (fun y => _root_.PMF.pure
+        (G.eval Unbounded.interpretation y 0)) true).toReal := by
     rw [← toReal_false_eq_one_sub]
     congr 1
     simp only [_root_.PMF.bind_apply, _root_.PMF.pure_apply, G', eval_notCircuit]
     exact tsum_congr fun y => by cases G.eval Unbounded.interpretation y 0 <;> simp
-  simp only [Generator.realExperiment, Generator.idealExperiment, hneg, size_notCircuit,
-    G'] at h1 ⊢
-  push_cast at h1 ⊢
-  rw [show (G.size : ℝ) + 1 + (M : ℝ) * (2 ^ a * ((a : ℝ) + 1) + 1) + 1 =
-      (G.size : ℝ) + (M : ℝ) * (2 ^ a * ((a : ℝ) + 1) + 1) + 2 by ring] at h1
+  simp only [Generator.realExperiment, Generator.idealExperiment, hneg, G', size_notCircuit] at h1 ⊢
+  rw [congrArg (Nat.cast (R := ℝ)) (by omega :
+    G.size + 1 + M * (2 ^ a * (a + 1) + 1) + 1 = G.size + M * (2 ^ a * (a + 1) + 1) + 2)] at h1
   linarith
 
 end Cslib.Circuits.Boolean.Hastad

@@ -135,7 +135,8 @@ theorem subspacePoint_injective {β : Fin k → BinaryField w}
     (fun j => bitEquiv.symm (u₁.val.testBit j.val) - bitEquiv.symm (u₂.val.testBit j.val))
     (by simpa only [sub_smul, Finset.sum_sub_distrib, ← hsmul, sub_eq_zero] using add_left_cancel h)
   exact (BitString.equivFin k).symm.injective <| funext fun j => by
-    simpa [BitString.equivFin_symm_apply] using bitEquiv.symm.injective (sub_eq_zero.mp (hcoeff j))
+    simpa only [BitString.equivFin_symm_apply] using
+      bitEquiv.symm.injective (sub_eq_zero.mp (hcoeff j))
 
 private theorem isLinearized_normSubspacePoly (β : Fin k → BinaryField w) (j : Fin k) :
     IsLinearized (normSubspacePoly β j) :=
@@ -147,42 +148,24 @@ theorem eval_normSubspacePoly_self (β : Fin k → BinaryField w)
     (hβ : LinearIndependent (ZMod 2) β) (j : Fin k) :
     (normSubspacePoly β j).eval (β j) = 1 := by
   simp only [normSubspacePoly, Polynomial.eval_mul, Polynomial.eval_C]
-  refine inv_mul_cancel₀ fun hzero =>
-    hβ.notMem_span_image (s := ({j}ᶜ : Set (Fin k))) (by simp) <|
-      Submodule.span_mono ?_ ((eval_subspacePoly_eq_zero_iff _ _).mp hzero)
+  refine inv_mul_cancel₀ fun h => hβ.notMem_span_image (s := {j}ᶜ) (by simp) (Submodule.span_mono ?_
+    ((eval_subspacePoly_eq_zero_iff (basisPrefix β j) (β j)).mp h))
   rintro _ ⟨r, rfl⟩
-  exact ⟨⟨r.val, lt_trans r.isLt j.isLt⟩, by simp [Fin.ext_iff, ne_of_lt r.isLt], rfl⟩
-
-private theorem subspacePoint_succ_lo (β : Fin (k + 1) → BinaryField w)
-    (ω : BinaryField w) (u : Fin (2 ^ k)) :
-    subspacePoint β ω (finLo u) = subspacePoint (Fin.init β) ω u := by
-  simp only [subspacePoint, Fin.sum_univ_castSucc, Fin.val_last, testBit_self_of_lt u.isLt,
-    Bool.false_eq_true, ↓reduceIte, add_zero]
-  rfl
-
-private theorem subspacePoint_succ_hi (β : Fin (k + 1) → BinaryField w)
-    (ω : BinaryField w) (u : Fin (2 ^ k)) :
-    subspacePoint β ω (finHi u) = subspacePoint (Fin.init β) (ω + β (Fin.last k)) u := by
-  have hb (j : Fin k) : (2 ^ k + u.val).testBit j.val = u.val.testBit j.val :=
-    testBit_two_pow_add j.isLt
-  simp only [subspacePoint, Fin.sum_univ_castSucc, Fin.val_last,
-    testBit_self_two_pow_add u.isLt, ↓reduceIte, Fin.val_castSucc, hb, Fin.init_def]
-  ring
+  exact ⟨⟨r.val, lt_trans r.isLt j.isLt⟩, fun heq => ne_of_lt r.isLt (congrArg Fin.val heq), rfl⟩
 
 private theorem eval_normSubspacePoly_last_subspacePoint
     (β : Fin (k + 1) → BinaryField w) (ω : BinaryField w) (u : Fin (2 ^ k)) :
     (normSubspacePoly β (Fin.last k)).eval (subspacePoint (Fin.init β) ω u) =
       (normSubspacePoly β (Fin.last k)).eval ω := by
-  have hlin := isLinearized_normSubspacePoly β (Fin.last k)
-  change hlin.toLinearMap (ω + _) = hlin.toLinearMap ω
-  rw [map_add, map_sum, Finset.sum_eq_zero, add_zero]
-  intro j _
+  rw [subspacePoint, (isLinearized_normSubspacePoly β (Fin.last k)).eval_add]
+  suffices (subspacePoly (basisPrefix β (Fin.last k))).eval
+      (∑ j : Fin k, if u.val.testBit j.val then Fin.init β j else 0) = 0 by
+    simp only [normSubspacePoly, Polynomial.eval_mul, this, mul_zero, add_zero]
+  rw [eval_subspacePoly_eq_zero_iff]
+  refine Submodule.sum_mem _ fun j _ => ?_
   split_ifs
-  · change (normSubspacePoly β (Fin.last k)).eval (β j.castSucc) = 0
-    rw [normSubspacePoly, Polynomial.eval_mul,
-      (eval_subspacePoly_eq_zero_iff (basisPrefix β (Fin.last k)) (β j.castSucc)).mpr
-        (Submodule.subset_span ⟨j, rfl⟩), mul_zero]
-  · exact map_zero _
+  · exact Submodule.subset_span ⟨j, rfl⟩
+  · exact Submodule.zero_mem _
 
 private theorem subspaceBasisPoly_sum_split (β : Fin (k + 1) → BinaryField w)
     (c : Fin (2 ^ (k + 1)) → BinaryField w) :
@@ -192,15 +175,14 @@ private theorem subspaceBasisPoly_sum_split (β : Fin (k + 1) → BinaryField w)
         normSubspacePoly β (Fin.last k) := by
   rw [← Fin.sum_congr' _ (two_pow_succ_eq k).symm, Fin.sum_univ_add, Finset.sum_mul]
   congr 1 <;> refine Finset.sum_congr rfl fun i _ => ?_
-  · change Polynomial.C (c (finLo i)) * subspaceBasisPoly β (finLo i) = _
-    simp only [subspaceBasisPoly, Fin.prod_univ_castSucc, Fin.val_last, testBit_self_of_lt i.isLt,
-      Bool.false_eq_true, ↓reduceIte, mul_one]
+  · simp only [subspaceBasisPoly, Fin.prod_univ_castSucc, Fin.val_last, Fin.val_cast,
+      Fin.val_castAdd, testBit_self_of_lt i.isLt, Bool.false_eq_true, ↓reduceIte, mul_one]
     rfl
-  · change Polynomial.C (c (finHi i)) * subspaceBasisPoly β (finHi i) = _
-    have hb (j : Fin k) : (2 ^ k + i.val).testBit j.val = i.val.testBit j.val :=
-      testBit_two_pow_add j.isLt
-    simp only [subspaceBasisPoly, Fin.prod_univ_castSucc, Fin.val_last,
-      testBit_self_two_pow_add i.isLt, ↓reduceIte, Fin.val_castSucc, hb, mul_assoc]
+  · simp only [subspaceBasisPoly, Fin.prod_univ_castSucc, Fin.val_last, Fin.val_cast,
+      Fin.val_natAdd, testBit_self_two_pow_add i.isLt, ↓reduceIte, mul_assoc]
+    congr 2
+    refine Finset.prod_congr rfl fun j _ => ?_
+    simp only [Fin.val_castSucc, testBit_two_pow_add j.isLt]
     rfl
 
 end SubspaceBasis
@@ -217,17 +199,7 @@ private noncomputable def mulMatrixBinaryField (hw : w ≠ 0) (lam : BinaryField
     Fin w → Fin w → Bool :=
   fun j i => BinaryField.equivBits hw (lam * BinaryField.basis hw i) j
 
-private theorem equivBits_sum_smul (hw : w ≠ 0) {ι : Type*} (s : Finset ι)
-    (c : ι → ZMod 2) (v : ι → BinaryField w) (j : Fin w) :
-    BinaryField.equivBits hw (∑ i ∈ s, c i • v i) j =
-      bitEquiv (∑ i ∈ s, if BinaryField.equivBits hw (v i) j then c i else 0) := by
-  rw [map_sum, Finset.sum_apply, map_sum]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  rcases (by decide : ∀ z : ZMod 2, z = 0 ∨ z = 1) (c i) with h | h <;>
-    cases hb : BinaryField.equivBits hw (v i) j <;>
-    simp [h, hb, Bool.zero_eq_false, Bool.one_eq_true]
-
-private theorem equivBits_mul_apply (hw : w ≠ 0) (lam v : BinaryField w) (j : Fin w) :
+private theorem equivBits_mul (hw : w ≠ 0) (lam v : BinaryField w) (j : Fin w) :
     BinaryField.equivBits hw (lam * v) j =
       bitEquiv (∑ i : Fin w,
         if mulMatrixBinaryField hw lam j i then bitEquiv.symm (BinaryField.equivBits hw v i)
@@ -237,17 +209,26 @@ private theorem equivBits_mul_apply (hw : w ≠ 0) (lam v : BinaryField w) (j : 
     conv_lhs =>
       rw [← (BinaryField.equivBits hw).symm_apply_apply v, BinaryField.equivBits_symm_apply,
         Finset.mul_sum]
-    exact Finset.sum_congr rfl fun i _ => Algebra.mul_smul_comm ..
-  rw [hexp, equivBits_sum_smul]
-  rfl
+    exact Finset.sum_congr rfl fun i _ => Algebra.mul_smul_comm _ _ _
+  rw [hexp, BinaryField.equivBits_apply, ← Module.Basis.equivFun_apply, map_sum, Finset.sum_apply]
+  congr 1
+  refine Finset.sum_congr rfl fun i _ => ?_
+  rw [map_smul, Pi.smul_apply, smul_eq_mul, mulMatrixBinaryField, Module.Basis.equivFun_apply,
+    BinaryField.equivBits_apply (x := lam * BinaryField.basis hw i)]
+  rcases (by decide : ∀ z : ZMod 2, z = 0 ∨ z = 1)
+      (((BinaryField.basis hw).repr (lam * BinaryField.basis hw i)) j) with h | h <;> simp [h]
 
 private theorem mulMatrixBinaryField_row_nonempty (hw : w ≠ 0) {lam : BinaryField w}
     (hlam : lam ≠ 0) (j : Fin w) :
     ∃ i : Fin w, mulMatrixBinaryField hw lam j i = true := by
   by_contra hall
-  have h2 := equivBits_mul_apply hw lam (lam⁻¹ * BinaryField.basis hw j) j
-  simp [← mul_assoc, mul_inv_cancel₀ hlam, show ∀ i, mulMatrixBinaryField hw lam j i = false from
-    fun i => Bool.eq_false_iff.mpr fun h => hall ⟨i, h⟩, BinaryField.equivBits_apply] at h2
+  have h := equivBits_mul hw lam (lam⁻¹ * BinaryField.basis hw j) j
+  rw [← mul_assoc, mul_inv_cancel₀ hlam, one_mul, BinaryField.equivBits_apply,
+    Module.Basis.repr_self, Finsupp.single_eq_same] at h
+  simp only [show ∀ i, mulMatrixBinaryField hw lam j i = false from
+    fun i => Bool.eq_false_iff.mpr fun hi => hall ⟨i, hi⟩,
+    Bool.false_eq_true, ↓reduceIte, Finset.sum_const_zero] at h
+  exact Bool.noConfusion h
 
 /-- Pure-XOR `B₂` circuit for scalar multiplication `x ↦ lam * x` (`lam ≠ 0`) in `BinaryField w`,
 using at most `w * (w - 1)` XOR gates and depth at most `Nat.clog 2 w`. -/
@@ -258,9 +239,8 @@ private noncomputable def constMulBinaryFieldB2 (hw : w ≠ 0) {lam : BinaryFiel
 private theorem eval_constMulBinaryFieldB2 (hw : w ≠ 0) {lam : BinaryField w}
     (hlam : lam ≠ 0) (v : BinaryField w) :
     (constMulBinaryFieldB2 hw hlam).eval fullInterpretation (BinaryField.equivBits hw v) =
-      BinaryField.equivBits hw (lam * v) := by
-  funext j
-  rw [constMulBinaryFieldB2, eval_xorLinearMapCircuit, equivBits_mul_apply]
+      BinaryField.equivBits hw (lam * v) :=
+  funext fun j => by rw [constMulBinaryFieldB2, eval_xorLinearMapCircuit, equivBits_mul]
 
 /-- Shared butterfly stage `(u, v) ↦ (u, u ⊕ v)`. -/
 private def butterflyXorRightB2 (w : ℕ) : Circuit (fullSignature 2 Bool) (w + w) (w + w) :=
@@ -307,116 +287,101 @@ private theorem equivBits_add_apply (hw : w ≠ 0) (u v : BinaryField w) (j : Fi
 private theorem eval_butterflyXorRightB2 (hw : w ≠ 0) (u v : BinaryField w) :
     (butterflyXorRightB2 w).eval fullInterpretation
       (Fin.append (BinaryField.equivBits hw u) (BinaryField.equivBits hw v)) =
-      Fin.append (BinaryField.equivBits hw u) (BinaryField.equivBits hw (u + v)) := by
-  funext p
-  induction p using Fin.addCases with
-  | left j => simp only [butterflyXorRightB2, circuit_simps]
-  | right j => simp only [butterflyXorRightB2, circuit_simps, eval_xorGate, equivBits_add_apply]
+      Fin.append (BinaryField.equivBits hw u) (BinaryField.equivBits hw (u + v)) :=
+  funext fun p => by
+    induction p using Fin.addCases <;>
+      simp only [butterflyXorRightB2, circuit_simps, eval_xorGate, equivBits_add_apply]
 
 private theorem eval_butterflyXorLeft_mulStageB2 (hw : w ≠ 0) {lam : BinaryField w}
     (hlam : lam ≠ 0) (u v : BinaryField w) :
     ((butterflyXorLeftB2 w).comp (butterflyMulStageB2 hw hlam)).eval fullInterpretation
       (Fin.append (BinaryField.equivBits hw u) (BinaryField.equivBits hw v)) =
-      Fin.append (BinaryField.equivBits hw (u + lam * v)) (BinaryField.equivBits hw v) := by
-  funext p
-  induction p using Fin.addCases with
-  | left j =>
-    simp only [butterflyXorLeftB2, butterflyMulStageB2, circuit_simps, eval_xorGate,
-      Fin.append_comp_natAdd, eval_constMulBinaryFieldB2, equivBits_add_apply]
-  | right j =>
-    simp only [butterflyXorLeftB2, butterflyMulStageB2, circuit_simps]
+      Fin.append (BinaryField.equivBits hw (u + lam * v)) (BinaryField.equivBits hw v) :=
+  funext fun p => by
+    induction p using Fin.addCases <;>
+      simp only [butterflyXorLeftB2, butterflyMulStageB2, circuit_simps, eval_xorGate,
+        Fin.append_comp_natAdd, eval_constMulBinaryFieldB2, equivBits_add_apply]
 
 private theorem eval_singleButterflyB2 (hw : w ≠ 0) (lam u v : BinaryField w) :
     (singleButterflyB2 hw lam).eval fullInterpretation
       (Fin.append (BinaryField.equivBits hw u) (BinaryField.equivBits hw v)) =
       Fin.append (BinaryField.equivBits hw (u + lam * v))
         (BinaryField.equivBits hw (u + lam * v + v)) := by
-  fun_cases singleButterflyB2 hw lam with
-  | case1 hlam => simpa [hlam] using eval_butterflyXorRightB2 hw u v
-  | case2 hlam =>
-    rw [Circuit.eval_comp, eval_butterflyXorLeft_mulStageB2 hw hlam u v,
-      eval_butterflyXorRightB2 hw (u + lam * v) v]
+  unfold singleButterflyB2
+  split_ifs with hlam
+  · simpa only [hlam, zero_mul, add_zero] using eval_butterflyXorRightB2 hw u v
+  · rw [Circuit.eval_comp, eval_butterflyXorLeft_mulStageB2 hw hlam, eval_butterflyXorRightB2]
 
 private theorem eval_singleInvButterflyB2 (hw : w ≠ 0) (lam h0 h1 : BinaryField w) :
     (singleInvButterflyB2 hw lam).eval fullInterpretation
       (Fin.append (BinaryField.equivBits hw h0) (BinaryField.equivBits hw h1)) =
       Fin.append (BinaryField.equivBits hw (h0 + lam * (h0 + h1)))
         (BinaryField.equivBits hw (h0 + h1)) := by
-  fun_cases singleInvButterflyB2 hw lam with
-  | case1 hlam => simpa [hlam] using eval_butterflyXorRightB2 hw h0 h1
-  | case2 hlam =>
-    rw [Circuit.eval_comp, Circuit.eval_comp, eval_butterflyXorRightB2 hw h0 h1,
-      ← Circuit.eval_comp, eval_butterflyXorLeft_mulStageB2 hw hlam h0 (h0 + h1)]
-
-private theorem size_butterflyXorRightB2 (w : ℕ) : (butterflyXorRightB2 w).size = w := by
-  simp [butterflyXorRightB2, circuit_simps]
-
-private theorem size_butterflyXorLeftB2 (w : ℕ) : (butterflyXorLeftB2 w).size = w := by
-  simp [butterflyXorLeftB2, circuit_simps]
+  unfold singleInvButterflyB2
+  split_ifs with hlam
+  · simpa only [hlam, zero_mul, add_zero] using eval_butterflyXorRightB2 hw h0 h1
+  · rw [Circuit.eval_comp, Circuit.eval_comp, eval_butterflyXorRightB2, ← Circuit.eval_comp,
+      eval_butterflyXorLeft_mulStageB2 hw hlam]
 
 private theorem size_singleButterflyB2_le (hw : w ≠ 0) (lam : BinaryField w) :
     (singleButterflyB2 hw lam).size ≤ w * (w + 1) := by
-  fun_cases singleButterflyB2 hw lam with
-  | case1 =>
-    exact (size_butterflyXorRightB2 w).le.trans (Nat.le_mul_of_pos_right w (Nat.succ_pos w))
-  | case2 hlam =>
-    rcases Nat.exists_eq_succ_of_ne_zero hw with ⟨w', rfl⟩
-    have hm := size_xorLinearMapCircuit_le (mulMatrixBinaryField hw lam)
+  unfold singleButterflyB2
+  split_ifs with hlam
+  · simp only [butterflyXorRightB2, circuit_simps, size_xorGate]
+    nlinarith
+  · have := size_xorLinearMapCircuit_le (mulMatrixBinaryField hw lam)
       (mulMatrixBinaryField_row_nonempty hw hlam)
-    simp only [circuit_simps, butterflyMulStageB2, constMulBinaryFieldB2, size_butterflyXorRightB2,
-      size_butterflyXorLeftB2, Nat.succ_sub_one, Nat.succ_eq_add_one] at hm ⊢
+    simp only [butterflyXorRightB2, butterflyXorLeftB2, butterflyMulStageB2,
+      constMulBinaryFieldB2, circuit_simps, size_xorGate]
+    obtain ⟨w', rfl⟩ := Nat.exists_eq_succ_of_ne_zero hw
+    simp only [Nat.succ_sub_one] at this
     nlinarith
 
 private theorem size_singleInvButterflyB2_eq (hw : w ≠ 0) (lam : BinaryField w) :
     (singleInvButterflyB2 hw lam).size = (singleButterflyB2 hw lam).size := by
   unfold singleInvButterflyB2 singleButterflyB2
-  split_ifs <;>
-    simp [circuit_simps, size_butterflyXorRightB2, size_butterflyXorLeftB2, Nat.add_comm]
+  split_ifs
+  · rfl
+  · simp only [circuit_simps]
+    omega
 
-private theorem depth_singleButterflyB2_le (hw : w ≠ 0) (lam : BinaryField w) :
-    (singleButterflyB2 hw lam).depth ≤ Nat.clog 2 w + 2 := by
-  fun_cases singleButterflyB2 hw lam with
-  | case1 => circuit_bound [butterflyXorRightB2, depth_xorGate]
-  | case2 hlam =>
-    have : (constMulBinaryFieldB2 hw hlam).depth ≤ Nat.clog 2 w := depth_xorLinearMapCircuit_le _ _
-    circuit_bound [butterflyXorRightB2, butterflyXorLeftB2, butterflyMulStageB2, depth_xorGate]
-
-private theorem depth_singleInvButterflyB2_le (hw : w ≠ 0) (lam : BinaryField w) :
+private theorem depth_singleButterflyB2_both_le (hw : w ≠ 0) (lam : BinaryField w) :
+    (singleButterflyB2 hw lam).depth ≤ Nat.clog 2 w + 2 ∧
     (singleInvButterflyB2 hw lam).depth ≤ Nat.clog 2 w + 2 := by
-  fun_cases singleInvButterflyB2 hw lam with
-  | case1 => circuit_bound [butterflyXorRightB2, depth_xorGate]
-  | case2 hlam =>
-    have : (constMulBinaryFieldB2 hw hlam).depth ≤ Nat.clog 2 w := depth_xorLinearMapCircuit_le _ _
-    circuit_bound [butterflyXorRightB2, butterflyXorLeftB2, butterflyMulStageB2, depth_xorGate]
+  unfold singleButterflyB2 singleInvButterflyB2
+  split_ifs with hlam
+  · constructor <;> circuit_bound [butterflyXorRightB2, depth_xorGate]
+  · have := depth_xorLinearMapCircuit_le (mulMatrixBinaryField hw lam)
+      (mulMatrixBinaryField_row_nonempty hw hlam)
+    constructor <;> circuit_bound [butterflyXorRightB2, butterflyXorLeftB2, butterflyMulStageB2,
+      constMulBinaryFieldB2, depth_xorGate]
 
 private theorem cost_binaryB2Cost_singleButterflyB2 (hw : w ≠ 0) (lam : BinaryField w) :
     (singleButterflyB2 hw lam).program.cost binaryB2Cost = (singleButterflyB2 hw lam).size := by
   fun_cases singleButterflyB2 hw lam <;>
-    simp only [butterflyXorRightB2, butterflyXorLeftB2, butterflyMulStageB2, constMulBinaryFieldB2,
-      circuit_simps, cost_binaryB2Cost_xorLinearMapCircuit, cost_binaryB2Cost_xorGate, size_xorGate]
+    simp only [butterflyXorRightB2, butterflyXorLeftB2, butterflyMulStageB2,
+      constMulBinaryFieldB2, circuit_simps, cost_binaryB2Cost_xorLinearMapCircuit,
+      cost_binaryB2Cost_xorGate, size_xorGate]
 
-private theorem bitString_eq_append_equivBits (hw : w ≠ 0) (x : BitString (w + w)) :
-    x = Fin.append (BinaryField.equivBits hw ((BinaryField.equivBits hw).symm (x ∘ Fin.castAdd w)))
-      (BinaryField.equivBits hw ((BinaryField.equivBits hw).symm (x ∘ Fin.natAdd w))) := by
-  funext p
-  induction p using Fin.addCases <;>
-    simp only [Fin.append_left, Fin.append_right, AddEquiv.apply_symm_apply, Function.comp_apply]
-
-private theorem eval_singleInvButterflyB2_butterfly (hw : w ≠ 0) (lam : BinaryField w)
+private theorem eval_singleButterflyB2_both_inv (hw : w ≠ 0) (lam : BinaryField w)
     (x : BitString (w + w)) :
     (singleInvButterflyB2 hw lam).eval fullInterpretation
-      ((singleButterflyB2 hw lam).eval fullInterpretation x) = x := by
-  rw [bitString_eq_append_equivBits hw x, eval_singleButterflyB2, eval_singleInvButterflyB2]
-  simp only [← add_assoc, CharTwo.add_self_eq_zero, zero_add]
-  simp only [add_assoc, CharTwo.add_self_eq_zero, add_zero]
-
-private theorem eval_singleButterflyB2_invButterfly (hw : w ≠ 0) (lam : BinaryField w)
-    (x : BitString (w + w)) :
+      ((singleButterflyB2 hw lam).eval fullInterpretation x) = x ∧
     (singleButterflyB2 hw lam).eval fullInterpretation
       ((singleInvButterflyB2 hw lam).eval fullInterpretation x) = x := by
-  rw [bitString_eq_append_equivBits hw x, eval_singleInvButterflyB2, eval_singleButterflyB2]
-  simp only [add_assoc, CharTwo.add_self_eq_zero, add_zero]
-  simp only [← add_assoc, CharTwo.add_self_eq_zero, zero_add]
+  obtain ⟨u, v, rfl⟩ : ∃ u v, x = Fin.append (BinaryField.equivBits hw u)
+      (BinaryField.equivBits hw v) :=
+    ⟨(BinaryField.equivBits hw).symm (x ∘ Fin.castAdd w),
+     (BinaryField.equivBits hw).symm (x ∘ Fin.natAdd w),
+     funext fun p => by
+       induction p using Fin.addCases <;>
+         simp only [Fin.append_left, Fin.append_right, AddEquiv.apply_symm_apply,
+           Function.comp_apply]⟩
+  have h1 : ∀ a b : BinaryField w, a + (a + b) = b := fun a b => by
+    rw [← add_assoc, CharTwo.add_self_eq_zero, zero_add]
+  have h2 : ∀ a b : BinaryField w, a + b + b = a := fun a b => by
+    rw [add_assoc, CharTwo.add_self_eq_zero, add_zero]
+  simp only [eval_singleButterflyB2, eval_singleInvButterflyB2, h1, h2, and_self]
 
 end FieldButterfly
 
@@ -479,53 +444,30 @@ private abbrev pairBlock {k : ℕ} (x : BitString (2 ^ (k + 1) * w)) (i : Fin (2
     (fun b : Fin w => x (finProdFinEquiv (finHi i, b)))
 
 private theorem packIn_block_eq (k : ℕ) (x : BitString (2 ^ (k + 1) * w)) (i : Fin (2 ^ k)) :
-    BitString.block (x ∘ packInIdx k) i = pairBlock x i := by
-  funext q
-  simp only [BitString.block_apply, Function.comp_apply, packInIdx, Equiv.symm_apply_apply]
-  induction q using Fin.addCases with
-  | left b => simp only [Fin.val_castAdd, b.isLt, ↓reduceDIte, pairBlock, Fin.append_left]
-  | right b =>
-    simp only [show ¬ (Fin.natAdd w b).val < w by simp, ↓reduceDIte, pairBlock, Fin.append_right,
-      show (⟨(Fin.natAdd w b).val - w, by omega⟩ : Fin w) = b from
-        Fin.ext (Nat.add_sub_cancel_left w b.val)]
+    BitString.block (x ∘ packInIdx k) i = pairBlock x i :=
+  funext fun q => by
+    simp only [BitString.block_apply, Function.comp_apply, packInIdx, Equiv.symm_apply_apply]
+    induction q using Fin.addCases <;>
+      simp only [Fin.val_castAdd, Fin.val_natAdd, Fin.isLt, Nat.not_lt.mpr (Nat.le_add_right w _),
+        ↓reduceDIte, Nat.add_sub_cancel_left, Fin.eta, pairBlock, Fin.append_left,
+        Fin.append_right]
 
 private theorem eval_pairLayerB2_lo (k : ℕ)
     (bf : Circuit (fullSignature 2 Bool) (w + w) (w + w))
     (x : BitString (2 ^ (k + 1) * w)) (i : Fin (2 ^ k)) (j : Fin w) :
     (pairLayerB2 k bf).eval fullInterpretation x (finProdFinEquiv (finLo i, j)) =
       bf.eval fullInterpretation (pairBlock x i) (Fin.castAdd w j) := by
-  simp only [pairLayerB2, circuit_simps, Equiv.symm_apply_apply, i.isLt, ↓reduceDIte,
-    Circuit.eval_replicate_apply, packIn_block_eq]
+  simp only [pairLayerB2, circuit_simps, Equiv.symm_apply_apply, i.isLt, ↓reduceDIte]
+  rw [Circuit.eval_replicate_apply, packIn_block_eq]
 
 private theorem eval_pairLayerB2_hi (k : ℕ)
     (bf : Circuit (fullSignature 2 Bool) (w + w) (w + w))
     (x : BitString (2 ^ (k + 1) * w)) (i : Fin (2 ^ k)) (j : Fin w) :
     (pairLayerB2 k bf).eval fullInterpretation x (finProdFinEquiv (finHi i, j)) =
       bf.eval fullInterpretation (pairBlock x i) (Fin.natAdd w j) := by
-  have hi_sub : (⟨2 ^ k + i.val - 2 ^ k, by omega⟩ : Fin (2 ^ k)) = i :=
-    Fin.ext (Nat.add_sub_cancel_left (2 ^ k) i.val)
   simp only [pairLayerB2, circuit_simps, Equiv.symm_apply_apply,
-    show ¬ 2 ^ k + i.val < 2 ^ k by omega, ↓reduceDIte, hi_sub,
-    Circuit.eval_replicate_apply, packIn_block_eq]
-
-private theorem eval_pairLayerB2_ext (k : ℕ)
-    (bf : Circuit (fullSignature 2 Bool) (w + w) (w + w))
-    (x y : BitString (2 ^ (k + 1) * w))
-    (hlo : ∀ (i' : Fin (2 ^ k)) (j : Fin w),
-      (pairLayerB2 k bf).eval fullInterpretation x (finProdFinEquiv (finLo i', j)) =
-        y (finProdFinEquiv (finLo i', j)))
-    (hhi : ∀ (i' : Fin (2 ^ k)) (j : Fin w),
-      (pairLayerB2 k bf).eval fullInterpretation x (finProdFinEquiv (finHi i', j)) =
-        y (finProdFinEquiv (finHi i', j))) :
-    (pairLayerB2 k bf).eval fullInterpretation x = y := by
-  have h2 := two_pow_succ_eq k
-  funext p
-  obtain ⟨⟨i, j⟩, rfl⟩ := finProdFinEquiv.surjective p
-  by_cases hi : i.val < 2 ^ k
-  · exact hlo ⟨i.val, hi⟩ j
-  · have hi_eq : finHi ⟨i.val - 2 ^ k, by omega⟩ = i :=
-      Fin.ext (Nat.add_sub_cancel' (Nat.le_of_not_lt hi))
-    exact hi_eq ▸ hhi ⟨i.val - 2 ^ k, by omega⟩ j
+    Nat.not_lt.mpr (Nat.le_add_right (2 ^ k) i.val), ↓reduceDIte, Nat.add_sub_cancel_left, Fin.eta]
+  rw [Circuit.eval_replicate_apply, packIn_block_eq]
 
 private theorem eval_pairLayerB2_inv (k : ℕ)
     (bf bfInv : Circuit (fullSignature 2 Bool) (w + w) (w + w))
@@ -536,12 +478,20 @@ private theorem eval_pairLayerB2_inv (k : ℕ)
   have hpair (i' : Fin (2 ^ k)) :
       pairBlock ((pairLayerB2 k bf).eval fullInterpretation x) i' =
         bf.eval fullInterpretation (pairBlock x i') :=
-    funext fun q => Fin.addCases
-      (fun b => by simpa only [pairBlock, Fin.append_left] using eval_pairLayerB2_lo k bf x i' b)
-      (fun b => by simpa only [pairBlock, Fin.append_right] using eval_pairLayerB2_hi k bf x i' b) q
-  refine eval_pairLayerB2_ext k bfInv _ x
-    (fun i' j => by rw [eval_pairLayerB2_lo, hpair, hinv, pairBlock, Fin.append_left])
-    (fun i' j => by rw [eval_pairLayerB2_hi, hpair, hinv, pairBlock, Fin.append_right])
+    funext fun q => by
+      induction q using Fin.addCases <;>
+        simp only [pairBlock, Fin.append_left, Fin.append_right, eval_pairLayerB2_lo,
+          eval_pairLayerB2_hi]
+  funext p
+  obtain ⟨⟨i, j⟩, rfl⟩ := finProdFinEquiv.surjective p
+  by_cases hi : i.val < 2 ^ k
+  · exact (eval_pairLayerB2_lo k bfInv _ ⟨i.val, hi⟩ j).trans
+      (by rw [hpair, hinv, pairBlock, Fin.append_left])
+  · obtain ⟨i', rfl⟩ : ∃ i' : Fin (2 ^ k), i = finHi i' :=
+      ⟨⟨i.val - 2 ^ k,
+        Nat.sub_lt_left_of_lt_add (Nat.le_of_not_lt hi) (two_pow_succ_eq k ▸ i.isLt)⟩,
+        Fin.ext (Nat.add_sub_cancel' (Nat.le_of_not_lt hi)).symm⟩
+    rw [eval_pairLayerB2_hi, hpair, hinv, pairBlock, Fin.append_right]
 
 end PairLayer
 
@@ -590,61 +540,6 @@ section AdditiveFftProofs
 
 variable {w k : ℕ}
 
-private theorem encodeFieldVec_split (hw : w ≠ 0) (c : Fin (2 ^ (k + 1)) → BinaryField w)
-    (hsplit : 2 ^ k * w + 2 ^ k * w = 2 ^ (k + 1) * w) :
-    (encodeFieldVec hw c) ∘ Fin.cast hsplit =
-      Fin.append (encodeFieldVec hw (c ∘ finLo)) (encodeFieldVec hw (c ∘ finHi)) := by
-  funext p
-  induction p using Fin.addCases with
-  | left q =>
-    obtain ⟨⟨i, j⟩, rfl⟩ := finProdFinEquiv.surjective q
-    simp only [Function.comp_apply, Fin.append_left, encodeFieldVec,
-      show Fin.cast hsplit (Fin.castAdd (2 ^ k * w) (finProdFinEquiv (i, j))) =
-        finProdFinEquiv (finLo i, j) from Fin.ext (by simp [finProdFinEquiv]),
-      Equiv.symm_apply_apply]
-  | right q =>
-    obtain ⟨⟨i, j⟩, rfl⟩ := finProdFinEquiv.surjective q
-    simp only [Function.comp_apply, Fin.append_right, encodeFieldVec,
-      show Fin.cast hsplit (Fin.natAdd (2 ^ k * w) (finProdFinEquiv (i, j))) =
-        finProdFinEquiv (finHi i, j) from Fin.ext (by
-          simp only [Fin.val_cast, Fin.val_natAdd, finProdFinEquiv, Equiv.coe_fn_mk, Fin.val_mk]
-          ring),
-      Equiv.symm_apply_apply]
-
-/-- Post-butterfly coefficient vector for one additive-FFT stage with twist scalar `lam`. -/
-private noncomputable def butterflyVec (lam : BinaryField w)
-    (c : Fin (2 ^ (k + 1)) → BinaryField w) : Fin (2 ^ (k + 1)) → BinaryField w := fun i =>
-  if hi : i.val < 2 ^ k then
-    c (finLo ⟨i.val, hi⟩) + lam * c (finHi ⟨i.val, hi⟩)
-  else
-    let i' : Fin (2 ^ k) := ⟨i.val - 2 ^ k, by
-      have := i.isLt
-      have := two_pow_succ_eq k
-      omega⟩
-    c (finLo i') + lam * c (finHi i') + c (finHi i')
-
-private theorem butterflyVec_finLo (lam : BinaryField w)
-    (c : Fin (2 ^ (k + 1)) → BinaryField w) (i : Fin (2 ^ k)) :
-    butterflyVec lam c (finLo i) = c (finLo i) + lam * c (finHi i) := by
-  simp only [butterflyVec, i.isLt, ↓reduceDIte]
-
-private theorem butterflyVec_finHi (lam : BinaryField w)
-    (c : Fin (2 ^ (k + 1)) → BinaryField w) (i : Fin (2 ^ k)) :
-    butterflyVec lam c (finHi i) = c (finLo i) + lam * c (finHi i) + c (finHi i) := by
-  have hi_sub : (⟨2 ^ k + i.val - 2 ^ k, by omega⟩ : Fin (2 ^ k)) = i :=
-    Fin.ext (Nat.add_sub_cancel_left (2 ^ k) i.val)
-  simp only [butterflyVec, show ¬ 2 ^ k + i.val < 2 ^ k by omega, ↓reduceDIte, hi_sub]
-
-private theorem eval_pairLayerB2_singleButterfly (hw : w ≠ 0) (lam : BinaryField w)
-    (c : Fin (2 ^ (k + 1)) → BinaryField w) :
-    (pairLayerB2 k (singleButterflyB2 hw lam)).eval fullInterpretation (encodeFieldVec hw c) =
-      encodeFieldVec hw (butterflyVec lam c) :=
-  eval_pairLayerB2_ext k _ _ _
-    (fun i' j => by simp only [eval_pairLayerB2_lo, pairBlock, encodeFieldVec,
-      Equiv.symm_apply_apply, eval_singleButterflyB2, Fin.append_left, butterflyVec_finLo])
-    (fun i' j => by simp only [eval_pairLayerB2_hi, pairBlock, encodeFieldVec,
-      Equiv.symm_apply_apply, eval_singleButterflyB2, Fin.append_right, butterflyVec_finHi])
-
 /-- **Correctness of `subspaceAdditiveFftB2`:** for every `𝔽₂`-linearly independent subspace basis
 `β : Fin k → BinaryField w` and coset shift `ω`, `subspaceAdditiveFftB2 hw β ω` evaluates
 `∑ i, C (c i) * subspaceBasisPoly β i` at all `2 ^ k` points `subspacePoint β ω u`
@@ -662,45 +557,62 @@ theorem eval_subspaceAdditiveFftB2 (hw : w ≠ 0) (β : Fin k → BinaryField w)
     simp [subspaceAdditiveFftB2, subspaceBasisPoly]
   | succ k ih =>
     have hsplit : 2 ^ k * w + 2 ^ k * w = 2 ^ (k + 1) * w := by ring
-    have hβ' := hβ.comp Fin.castSucc (Fin.castSucc_injective k)
-    simp only [subspaceAdditiveFftB2, circuit_simps, Circuit.eval_parallel,
-      eval_pairLayerB2_singleButterfly, encodeFieldVec_split,
-      Fin.append_comp_castAdd, Fin.append_comp_natAdd]
-    rw [subspaceBasisPoly_sum_split]
+    let lam := (normSubspacePoly β (Fin.last k)).eval ω
+    have harg (i' : Fin (2 ^ k)) : pairBlock (encodeFieldVec hw c) i' =
+        Fin.append (BinaryField.equivBits hw (c (finLo i')))
+          (BinaryField.equivBits hw (c (finHi i'))) :=
+      funext fun q => by induction q using Fin.addCases <;> simp [pairBlock, encodeFieldVec]
+    suffices ∃ (t ω' : BinaryField w) (u' : Fin (2 ^ k)),
+        decodeFieldVec hw ((subspaceAdditiveFftB2 hw β ω).eval fullInterpretation
+          (encodeFieldVec hw c)) u = decodeFieldVec hw
+          ((subspaceAdditiveFftB2 hw (Fin.init β) ω').eval fullInterpretation
+            (encodeFieldVec hw fun i => c (finLo i) + t * c (finHi i))) u' ∧
+        subspacePoint β ω u = subspacePoint (Fin.init β) ω' u' ∧
+        (normSubspacePoly β (Fin.last k)).eval (subspacePoint (Fin.init β) ω' u') = t by
+      obtain ⟨t, ω', u', hdec, hpt, ht⟩ := this
+      rw [hdec, ih (Fin.init β) (hβ.comp Fin.castSucc (Fin.castSucc_injective k)) ω' _ u', hpt,
+        subspaceBasisPoly_sum_split, Polynomial.eval_add, Polynomial.eval_mul, ht,
+        ← Polynomial.coe_evalRingHom, map_sum, map_sum, map_sum]
+      sum_ring [Polynomial.coe_evalRingHom, Polynomial.eval_mul, Polynomial.eval_C]
     by_cases hu : u.val < 2 ^ k
-    · let u' : Fin (2 ^ k) := ⟨u.val, hu⟩
-      have hdec (L R : BitString (2 ^ k * w)) :
-          decodeFieldVec hw (Fin.append L R ∘ Fin.cast hsplit.symm) u = decodeFieldVec hw L u' := by
-        have hcast (j : Fin w) : Fin.cast hsplit.symm (finProdFinEquiv (u, j)) =
-            Fin.castAdd (2 ^ k * w) (finProdFinEquiv (u', j)) :=
-          Fin.ext (by simp [finProdFinEquiv, u'])
-        simp only [decodeFieldVec, Function.comp_apply, hcast, Fin.append_left]
-      rw [hdec, ih (Fin.init β) hβ' ω _ u', show u = finLo u' from Fin.ext rfl,
-        subspacePoint_succ_lo]
-      change (Polynomial.evalRingHom _) _ = (Polynomial.evalRingHom _) _
-      simp only [Function.comp_apply, butterflyVec_finLo, map_add, map_mul, map_sum]
-      simp only [Polynomial.coe_evalRingHom, Polynomial.eval_C,
-        eval_normSubspacePoly_last_subspacePoint]
-      sum_ring
-    · have h2 := two_pow_succ_eq k
-      let u' : Fin (2 ^ k) := ⟨u.val - 2 ^ k, by omega⟩
-      have hu_eq : u = finHi u' := Fin.ext (Nat.add_sub_cancel' (Nat.le_of_not_lt hu)).symm
-      have hdec (L R : BitString (2 ^ k * w)) :
-          decodeFieldVec hw (Fin.append L R ∘ Fin.cast hsplit.symm) u = decodeFieldVec hw R u' := by
-        have hcast (j : Fin w) : Fin.cast hsplit.symm (finProdFinEquiv (u, j)) =
-            Fin.natAdd (2 ^ k * w) (finProdFinEquiv (u', j)) := Fin.ext (by
-          rw [hu_eq]
-          simp only [Fin.val_cast, finProdFinEquiv, Equiv.coe_fn_mk, Fin.val_natAdd]
-          ring)
-        simp only [decodeFieldVec, Function.comp_apply, hcast, Fin.append_right]
-      rw [hdec, ih (Fin.init β) hβ' (ω + β (Fin.last k)) _ u', hu_eq, subspacePoint_succ_hi]
-      change (Polynomial.evalRingHom _) _ = (Polynomial.evalRingHom _) _
-      simp only [Function.comp_apply, butterflyVec_finHi, map_add, map_mul, map_sum]
-      simp only [Polynomial.coe_evalRingHom, Polynomial.eval_C,
-        eval_normSubspacePoly_last_subspacePoint,
-        (isLinearized_normSubspacePoly β (Fin.last k)).eval_add,
-        eval_normSubspacePoly_self β hβ (Fin.last k)]
-      sum_ring
+    · obtain ⟨u', rfl⟩ : ∃ u' : Fin (2 ^ k), u = finLo u' := ⟨⟨u.val, hu⟩, rfl⟩
+      have hlo (i : Fin (2 ^ k)) (b : Fin w) :
+          Fin.cast hsplit (Fin.castAdd (2 ^ k * w) (finProdFinEquiv (i, b))) =
+            finProdFinEquiv (finLo i, b) := Fin.ext (by simp [finProdFinEquiv])
+      refine ⟨lam, ω, u', ?_, by simp [subspacePoint, Fin.sum_univ_castSucc,
+        testBit_self_of_lt u'.isLt, Fin.init_def], eval_normSubspacePoly_last_subspacePoint _ _ _⟩
+      simp only [decodeFieldVec, subspaceAdditiveFftB2, circuit_simps, Circuit.eval_parallel]
+      refine congrArg _ (funext fun j => ?_)
+      simp only [← hlo u' j, Fin.cast_cast, Fin.cast_refl, id_eq, Fin.append_left]
+      refine congrFun
+        (congrArg _ (funext (finProdFinEquiv.surjective.forall.mpr fun ⟨i, b⟩ => ?_))) _
+      simp only [Function.comp_apply, hlo, eval_pairLayerB2_lo, harg, eval_singleButterflyB2,
+        Fin.append_left, encodeFieldVec, Equiv.symm_apply_apply, lam]
+    · obtain ⟨u', rfl⟩ : ∃ u' : Fin (2 ^ k), u = finHi u' :=
+        ⟨⟨u.val - 2 ^ k, Nat.sub_lt_left_of_lt_add (Nat.le_of_not_lt hu)
+          (two_pow_succ_eq k ▸ u.isLt)⟩, Fin.ext (Nat.add_sub_cancel' (Nat.le_of_not_lt hu)).symm⟩
+      have hhi (i : Fin (2 ^ k)) (b : Fin w) :
+          Fin.cast hsplit (Fin.natAdd (2 ^ k * w) (finProdFinEquiv (i, b))) =
+            finProdFinEquiv (finHi i, b) := Fin.ext (by simp only [Fin.val_cast, Fin.val_natAdd,
+          finProdFinEquiv, Equiv.coe_fn_mk, Nat.mul_add, Nat.mul_comm (2 ^ k), Nat.add_left_comm])
+      refine ⟨lam + 1, ω + β (Fin.last k), u', ?_, ?_, by
+        rw [eval_normSubspacePoly_last_subspacePoint,
+          (isLinearized_normSubspacePoly β (Fin.last k)).eval_add,
+          eval_normSubspacePoly_self β hβ (Fin.last k)]⟩
+      · simp only [decodeFieldVec, subspaceAdditiveFftB2, circuit_simps, Circuit.eval_parallel]
+        refine congrArg _ (funext fun j => ?_)
+        simp only [← hhi u' j, Fin.cast_cast, Fin.cast_refl, id_eq, Fin.append_right]
+        refine congrFun
+          (congrArg _ (funext (finProdFinEquiv.surjective.forall.mpr fun ⟨i, b⟩ => ?_))) _
+        simp only [Function.comp_apply, hhi, eval_pairLayerB2_hi, harg, eval_singleButterflyB2,
+          Fin.append_right, encodeFieldVec, Equiv.symm_apply_apply]
+        rw [show c (finLo i) + lam * c (finHi i) + c (finHi i) =
+          c (finLo i) + (lam + 1) * c (finHi i) by ring]
+      · simp only [subspacePoint, Fin.sum_univ_castSucc, Fin.val_last,
+          testBit_self_two_pow_add u'.isLt, ↓reduceIte, Fin.val_castSucc,
+          show ∀ j : Fin k, (2 ^ k + u'.val).testBit j.val = u'.val.testBit j.val from
+            fun j => testBit_two_pow_add j.isLt, Fin.init_def]
+        ring
 
 /-- **Gate count of `subspaceAdditiveFftB2`:** at most `w * (w + 1) * (k * 2 ^ (k - 1))` XOR
 gates. -/
@@ -710,14 +622,17 @@ theorem size_subspaceAdditiveFftB2_le (hw : w ≠ 0) (β : Fin k → BinaryField
   fun_induction subspaceAdditiveFftB2 hw β ω with
   | case1 => simp
   | case2 k _ _ splitIn mergeOut _ lam layer leftRec rightRec ihL ihR =>
+    have hbf := Nat.mul_le_mul_left (2 ^ k) (size_singleButterflyB2_le hw lam)
     simp only [layer, leftRec, rightRec, splitIn, mergeOut, circuit_simps, Circuit.size_parallel,
-      size_pairLayerB2, Nat.add_zero, Nat.zero_add, Nat.succ_eq_add_one, Nat.add_sub_cancel]
-    have hstep := Nat.mul_le_mul_left (2 ^ k) (size_singleButterflyB2_le hw lam)
+      size_pairLayerB2, Nat.succ_eq_add_one, Nat.add_sub_cancel]
     cases k with
-    | zero => exact (Nat.add_le_add hstep (Nat.add_le_add ihL ihR)).trans_eq (by simp)
+    | zero => omega
     | succ k' =>
-      simp only [Nat.add_sub_cancel] at ihL ihR ⊢
-      exact (Nat.add_le_add hstep (Nat.add_le_add ihL ihR)).trans_eq (by ring)
+      simp only [Nat.add_sub_cancel] at ihL ihR
+      have : 2 ^ (k' + 1) * (w * (w + 1)) + (w * (w + 1) * ((k' + 1) * 2 ^ k') +
+          w * (w + 1) * ((k' + 1) * 2 ^ k')) =
+          w * (w + 1) * ((k' + 1 + 1) * 2 ^ (k' + 1)) := by ring
+      omega
 
 /-- **Depth bound of `subspaceAdditiveFftB2`:** at most `k * (Nat.clog 2 w + 2)`. -/
 theorem depth_subspaceAdditiveFftB2_le (hw : w ≠ 0) (β : Fin k → BinaryField w)
@@ -726,7 +641,7 @@ theorem depth_subspaceAdditiveFftB2_le (hw : w ≠ 0) (β : Fin k → BinaryFiel
   fun_induction subspaceAdditiveFftB2 hw β ω with
   | case1 => simp
   | case2 k _ _ splitIn mergeOut _ lam _ _ _ ihL ihR =>
-    have hlay := (depth_pairLayerB2_le k _).trans (depth_singleButterflyB2_le hw lam)
+    have hlay := (depth_pairLayerB2_le k _).trans (depth_singleButterflyB2_both_le hw lam).1
     circuit_bound [Circuit.parallel, splitIn, mergeOut]
 
 /-- **Pure binary-XOR cost of `subspaceAdditiveFftB2`:** every gate has `binaryB2Cost = 1`. -/
@@ -739,25 +654,7 @@ theorem cost_binaryB2Cost_subspaceAdditiveFftB2 (hw : w ≠ 0)
   | case2 k _ _ splitIn mergeOut _ _ layer leftRec rightRec ihL ihR =>
     simp only [layer, leftRec, rightRec, splitIn, mergeOut, circuit_simps,
       Circuit.cost_program_parallel, Circuit.size_parallel, cost_binaryB2Cost_pairLayerB2,
-      cost_binaryB2Cost_singleButterflyB2, size_pairLayerB2, ihL, ihR, Nat.zero_add, Nat.add_zero]
-
-private theorem eval_parallel_cast_inv {σ : Signature} {U : Type*} {I : Interpretation σ U}
-    {m n : ℕ} (h : m + m = n) (c₁ d₁ c₂ d₂ : Circuit σ m m)
-    (h1 : ∀ z, c₁.eval I (d₁.eval I z) = z)
-    (h2 : ∀ z, c₂.eval I (d₂.eval I z) = z) (y : Fin n → U) :
-    (Circuit.wiring σ (Fin.cast h.symm)).eval I
-      ((c₁.parallel c₂).eval I ((Circuit.wiring σ (Fin.cast h)).eval I
-        ((Circuit.wiring σ (Fin.cast h.symm)).eval I
-          ((d₁.parallel d₂).eval I ((Circuit.wiring σ (Fin.cast h)).eval I y))))) = y := by
-  have hc (f : Fin (m + m) → U) : (f ∘ Fin.cast h.symm) ∘ Fin.cast h = f := rfl
-  simp only [circuit_simps, Circuit.eval_parallel, hc, Fin.append_comp_castAdd,
-    Fin.append_comp_natAdd, h1, h2]
-  funext p
-  dsimp only [Function.comp_apply]
-  generalize hq : Fin.cast h.symm p = q
-  induction q using Fin.addCases with
-  | left _ => exact (Fin.append_left ..).trans (congrArg (y ∘ Fin.cast h) hq.symm)
-  | right _ => exact (Fin.append_right ..).trans (congrArg (y ∘ Fin.cast h) hq.symm)
+      cost_binaryB2Cost_singleButterflyB2, size_pairLayerB2, ihL, ihR]
 
 private theorem eval_subspaceAdditive_both_inv (hw : w ≠ 0)
     (β : Fin k → BinaryField w) (ω : BinaryField w) :
@@ -767,14 +664,30 @@ private theorem eval_subspaceAdditive_both_inv (hw : w ≠ 0)
         ((subspaceAdditiveIfftB2 hw β ω).eval fullInterpretation x) = x) := by
   fun_induction subspaceAdditiveFftB2 hw β ω with
   | case1 => simp [subspaceAdditiveIfftB2]
-  | case2 k _ hsplit _ _ _ lam _ _ _ ihL ihR =>
+  | case2 k _ hsplit splitIn mergeOut _ lam _ _ _ ihL ihR =>
+    have hpar {c₁ d₁ c₂ d₂ : Circuit (fullSignature 2 Bool) (2 ^ k * w) (2 ^ k * w)}
+        (h1 : ∀ z, c₁.eval fullInterpretation (d₁.eval fullInterpretation z) = z)
+        (h2 : ∀ z, c₂.eval fullInterpretation (d₂.eval fullInterpretation z) = z) (y) :
+        mergeOut.eval fullInterpretation ((c₁.parallel c₂).eval fullInterpretation
+          (splitIn.eval fullInterpretation (mergeOut.eval fullInterpretation
+            ((d₁.parallel d₂).eval fullInterpretation
+              (splitIn.eval fullInterpretation y))))) = y := by
+      funext p
+      obtain ⟨q, rfl⟩ : ∃ q, p = Fin.cast hsplit q := ⟨Fin.cast hsplit.symm p, Fin.ext rfl⟩
+      simp only [splitIn, mergeOut, circuit_simps, Circuit.eval_parallel,
+        show ∀ f : BitString _, (f ∘ Fin.cast hsplit.symm) ∘ Fin.cast hsplit = f from
+          fun _ => funext fun _ => rfl,
+        Fin.append_comp_castAdd, Fin.append_comp_natAdd, h1, h2, Fin.cast_cast, Fin.cast_refl,
+        id_eq]
+      induction q using Fin.addCases <;>
+        simp only [Fin.append_left, Fin.append_right, Function.comp_apply]
     refine ⟨fun x => ?_, fun x => ?_⟩
     · simp only [subspaceAdditiveIfftB2, Circuit.eval_comp]
-      rw [eval_parallel_cast_inv hsplit _ _ _ _ ihL.1 ihR.1]
-      exact eval_pairLayerB2_inv k _ _ (eval_singleInvButterflyB2_butterfly hw lam) x
+      rw [hpar ihL.1 ihR.1]
+      exact eval_pairLayerB2_inv k _ _ (fun y => (eval_singleButterflyB2_both_inv hw lam y).1) x
     · simp only [subspaceAdditiveIfftB2, Circuit.eval_comp]
-      rw [eval_pairLayerB2_inv k _ _ (eval_singleButterflyB2_invButterfly hw lam)]
-      exact eval_parallel_cast_inv hsplit _ _ _ _ ihL.2 ihR.2 x
+      rw [eval_pairLayerB2_inv k _ _ (fun y => (eval_singleButterflyB2_both_inv hw lam y).2)]
+      exact hpar ihL.2 ihR.2 x
 
 /-- **Left inverse (interpolation):** `subspaceAdditiveIfftB2` recovers the coefficients from the
 evaluation vector of `subspaceAdditiveFftB2` ([LinChungHan2014]). -/
@@ -796,15 +709,14 @@ theorem eval_subspaceAdditiveFftB2_ifft (hw : w ≠ 0) (β : Fin k → BinaryFie
 theorem size_subspaceAdditiveIfftB2_le (hw : w ≠ 0) (β : Fin k → BinaryField w)
     (ω : BinaryField w) :
     (subspaceAdditiveIfftB2 hw β ω).size ≤ w * (w + 1) * (k * 2 ^ (k - 1)) := by
-  have heq : (subspaceAdditiveIfftB2 hw β ω).size = (subspaceAdditiveFftB2 hw β ω).size := by
-    fun_induction subspaceAdditiveFftB2 hw β ω with
-    | case1 => rfl
-    | case2 k _ _ splitIn mergeOut _ lam layer leftRec rightRec ihL ihR =>
-      simp only [subspaceAdditiveIfftB2, layer, leftRec, rightRec, splitIn, mergeOut, lam,
-        circuit_simps, Circuit.size_parallel, size_pairLayerB2, size_singleInvButterflyB2_eq,
-        ihL, ihR]
-      omega
-  exact heq ▸ size_subspaceAdditiveFftB2_le hw β ω
+  refine le_trans (le_of_eq ?_) (size_subspaceAdditiveFftB2_le hw β ω)
+  fun_induction subspaceAdditiveIfftB2 hw β ω with
+  | case1 => rfl
+  | case2 k _ _ splitIn mergeOut _ lam invLayer leftRec rightRec ihL ihR =>
+    simp only [subspaceAdditiveFftB2, lam, invLayer, leftRec, rightRec, splitIn, mergeOut,
+      circuit_simps, Circuit.size_parallel, size_pairLayerB2, size_singleInvButterflyB2_eq,
+      ihL, ihR]
+    omega
 
 /-- **Depth bound of `subspaceAdditiveIfftB2`:** at most `k * (Nat.clog 2 w + 2)`. -/
 theorem depth_subspaceAdditiveIfftB2_le (hw : w ≠ 0) (β : Fin k → BinaryField w)
@@ -813,7 +725,7 @@ theorem depth_subspaceAdditiveIfftB2_le (hw : w ≠ 0) (β : Fin k → BinaryFie
   fun_induction subspaceAdditiveIfftB2 hw β ω with
   | case1 => simp
   | case2 k _ _ splitIn mergeOut _ lam _ _ _ ihL ihR =>
-    have hlay := (depth_pairLayerB2_le k _).trans (depth_singleInvButterflyB2_le hw lam)
+    have hlay := (depth_pairLayerB2_le k _).trans (depth_singleButterflyB2_both_le hw lam).2
     circuit_bound [Circuit.parallel, splitIn, mergeOut]
 
 /-- **Full-field additive FFT correctness:** `fullFieldAdditiveFftB2 hw` evaluates at every element
@@ -824,13 +736,13 @@ theorem eval_fullFieldAdditiveFftB2 (hw : w ≠ 0)
       ((fullFieldAdditiveFftB2 hw).eval fullInterpretation (encodeFieldVec hw c)) u =
       (∑ i : Fin (2 ^ w), Polynomial.C (c i) * subspaceBasisPoly (BinaryField.basis hw) i).eval
         ((BinaryField.equivFin hw).symm u) := by
-  have hpt : subspacePoint (BinaryField.basis hw) 0 u = (BinaryField.equivFin hw).symm u := by
-    change 0 + _ = (BinaryField.equivBits hw).symm ((BitString.equivFin w).symm u)
-    rw [zero_add, BinaryField.equivBits_symm_apply]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    cases hb : u.val.testBit j.val <;> simp [BitString.equivFin_symm_apply, hb]
-  exact hpt ▸ eval_subspaceAdditiveFftB2 hw (BinaryField.basis hw)
-    (BinaryField.basis hw).linearIndependent 0 c u
+  suffices subspacePoint (BinaryField.basis hw) 0 u = (BinaryField.equivFin hw).symm u by
+    rw [← this]
+    exact eval_subspaceAdditiveFftB2 hw _ (BinaryField.basis hw).linearIndependent 0 c u
+  change 0 + _ = (BinaryField.equivBits hw).symm ((BitString.equivFin w).symm u)
+  rw [zero_add, BinaryField.equivBits_symm_apply]
+  refine Finset.sum_congr rfl fun j _ => ?_
+  cases h : u.val.testBit j.val <;> simp [BitString.equivFin_symm_apply, h]
 
 end AdditiveFftProofs
 

@@ -129,50 +129,34 @@ private def matGateIdx (V t u v : ℕ) : ℕ :=
 /-- Wire number storing entry `(u, v)` after `t` squaring rounds on an `n`-input circuit. -/
 def matWire (n V t u v : ℕ) : ℕ := n + matGateIdx V t u v
 
-attribute [local grind =] treeSize treeGateIdx baseGateIdx matWire
-
-private theorem lt_leafCount (V : ℕ) : V < leafCount V :=
-  Nat.lt_size_self V
-
 /-- For `1 ≤ V`, the padded leaf count satisfies `leafCount V ≤ 2 * V`. -/
 theorem leafCount_le_two_mul {V : ℕ} (hV : 1 ≤ V) : leafCount V ≤ 2 * V := by
   have hr : 1 ≤ Nat.size V := Nat.size_pos.mpr hV
-  have hpred : 2 ^ (Nat.size V - 1) ≤ V := Nat.lt_size.mp (Nat.sub_lt hr Nat.one_pos)
+  have hpred : 2 ^ (Nat.size V - 1) ≤ V := Nat.le_of_not_lt (mt Nat.size_le.mpr (by omega))
   rw [leafCount, roundCount, ← Nat.sub_add_cancel hr, pow_succ']
   omega
 
-private theorem two_le_leafCount {V : ℕ} (hV : 1 ≤ V) : 2 ≤ leafCount V :=
-  Nat.succ_le_of_lt (lt_of_le_of_lt hV (lt_leafCount V))
-
-private theorem treeSize_pos {V : ℕ} (hV : 1 ≤ V) : 1 ≤ treeSize V := by
-  have := two_le_leafCount hV
-  grind
-
 private theorem baseGateIdx_lt {V u v : ℕ} (hu : u < V) (hv : v < V) :
     baseGateIdx V u v < V * V := by
-  dsimp only [baseGateIdx]
+  unfold baseGateIdx
   nlinarith
 
 private theorem treeGateIdx_lt_next {V t u v j : ℕ} (hu : u < V) (hv : v < V)
     (hj : j < treeSize V) :
     treeGateIdx V t u v j < V * V + (t + 1) * roundSize V := by
-  have : (u * V + v + 1) * treeSize V ≤ V * V * treeSize V :=
-    Nat.mul_le_mul_right _ (by nlinarith)
-  dsimp only [treeGateIdx, roundSize] at *
+  have := baseGateIdx_lt hu hv
+  unfold baseGateIdx at this
+  unfold treeGateIdx roundSize
   nlinarith
 
-private theorem matGateIdx_lt_round {V t u v : ℕ} (hV : 1 ≤ V) (hu : u < V) (hv : v < V) :
+private theorem matGateIdx_lt_round {V t u v : ℕ} (hu : u < V) (hv : v < V) :
     matGateIdx V t u v < V * V + t * roundSize V := by
   cases t with
   | zero => simpa [matGateIdx] using baseGateIdx_lt hu hv
   | succ t =>
-    simpa [matGateIdx] using treeGateIdx_lt_next hu hv (Nat.sub_lt (treeSize_pos hV) Nat.one_pos)
-
-private theorem matGateIdx_lt_numGates {V t u v : ℕ} (hV : 1 ≤ V) (ht : t ≤ roundCount V)
-    (hu : u < V) (hv : v < V) :
-    matGateIdx V t u v < numGates V :=
-  (matGateIdx_lt_round hV hu hv).trans_le
-    (Nat.add_le_add_left (Nat.mul_le_mul_right _ ht) _)
+    exact treeGateIdx_lt_next hu hv
+      (Nat.sub_lt (Nat.sub_pos_of_lt (Nat.lt_of_lt_of_le Nat.one_lt_two
+        (Nat.mul_le_mul_left 2 Nat.one_le_two_pow))) Nat.one_pos)
 
 /-! ### Closed-form gate list and decoded circuit -/
 
@@ -207,35 +191,6 @@ def gateCode (n V : ℕ) (baseGate : ℕ → ℕ → Op × List ℕ) (i : ℕ) :
     (gates n V baseGate).length = numGates V := by
   simp only [gates, List.length_map, List.length_range]
 
-private theorem gateCode_baseGateIdx {n V u v : ℕ} (baseGate : ℕ → ℕ → Op × List ℕ)
-    (hu : u < V) (hv : v < V) :
-    gateCode n V baseGate (baseGateIdx V u v) =
-      if u = v then (Op.const true, []) else baseGate u v := by
-  rw [gateCode, ite_eq_left (baseGateIdx_lt hu hv)]
-  simp only [baseGateIdx, Nat.mul_add_div_of_lt u hv, Nat.mul_add_mod_of_lt hv]
-
-private theorem gateCode_treeGateIdx {n V t u v j : ℕ} (baseGate : ℕ → ℕ → Op × List ℕ)
-    (hu : u < V) (hv : v < V) (hj : j < treeSize V) :
-    gateCode n V baseGate (treeGateIdx V t u v j) =
-      if j < leafCount V then
-        if j < V then
-          (Op.and, [matWire n V t u j, matWire n V t j v])
-        else
-          (Op.const false, [])
-      else
-        let m := j - leafCount V
-        let base := n + V * V + t * roundSize V + (u * V + v) * treeSize V
-        (Op.or, [base + 2 * m, base + 2 * m + 1]) := by
-  have hrem_lt : (u * V + v) * treeSize V + j < roundSize V := by
-    have := Nat.mul_le_mul_right (treeSize V) (show u * V + v + 1 ≤ V * V by nlinarith)
-    dsimp only [roundSize]
-    nlinarith
-  simp only [gateCode, show ¬ treeGateIdx V t u v j < V * V by grind, ↓reduceIte,
-    show treeGateIdx V t u v j - V * V = t * roundSize V + ((u * V + v) * treeSize V + j) by grind,
-    Nat.mul_add_div_of_lt _ hrem_lt, Nat.mul_add_mod_of_lt hrem_lt,
-    Nat.mul_add_div_of_lt _ hj, Nat.mul_add_mod_of_lt hj,
-    Nat.mul_add_div_of_lt _ hv, Nat.mul_add_mod_of_lt hv]
-
 /-- Well-formedness hypothesis for a depth-1 input-reading base edge-gate generator on `n` inputs
 and `V` vertices. -/
 @[expose] def BaseGateWf (n V : ℕ) (baseGate : ℕ → ℕ → Op × List ℕ) : Prop :=
@@ -250,35 +205,35 @@ theorem isCodeFrom_gates {n V : ℕ} {baseGate : ℕ → ℕ → Op × List ℕ}
     Program.IsCodeFrom signature n 0 (gates n V baseGate) := by
   refine Program.isCodeFrom_of_getElem fun i hi => ?_
   rw [length_gates] at hi
-  have hV : 1 ≤ V := by
-    rcases eq_or_ne V 0 with rfl | h0
-    · simp [numGates, roundSize] at hi
-    · omega
+  have hV : 1 ≤ V := Nat.pos_of_ne_zero fun h => by simp [h, numGates, roundSize] at hi
   simp only [gates, List.getElem_map, List.getElem_range, Nat.add_zero, gateCode]
-  split_ifs with hbase_i hdiag hjP hjV
-  · exact ⟨rfl, by simp⟩
-  · obtain ⟨hlen, hlt⟩ := hbase _ (Nat.div_lt_of_lt_mul hbase_i) _ (Nat.mod_lt i hV)
-    exact ⟨hlen, fun w hw => (hlt w hw).trans_le (Nat.le_add_right _ _)⟩
-  · have hrem_lt : (i - V * V) % roundSize V < roundSize V :=
-      Nat.mod_lt _ (Nat.mul_pos (Nat.mul_pos hV hV) (treeSize_pos hV))
-    have hpair_lt : (i - V * V) % roundSize V / treeSize V < V * V :=
-      Nat.div_lt_of_lt_mul (by simpa only [roundSize, Nat.mul_comm] using hrem_lt)
-    have h1 := matGateIdx_lt_round (t := (i - V * V) / roundSize V) hV
-      (Nat.div_lt_of_lt_mul hpair_lt) hjV
-    have h2 := matGateIdx_lt_round (t := (i - V * V) / roundSize V) hV
-      hjV (Nat.mod_lt ((i - V * V) % roundSize V / treeSize V) hV)
-    have hdm := Nat.div_add_mod' (i - V * V) (roundSize V)
-    refine ⟨rfl, fun w hw => ?_⟩
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
-    rcases hw with rfl | rfl <;> grind
-  · exact ⟨rfl, by simp⟩
-  · have hj_lt : (i - V * V) % roundSize V % treeSize V < treeSize V :=
-      Nat.mod_lt _ (treeSize_pos hV)
-    have hdm1 := Nat.div_add_mod' (i - V * V) (roundSize V)
-    have hdm2 := Nat.div_add_mod' ((i - V * V) % roundSize V) (treeSize V)
-    refine ⟨rfl, fun w hw => ?_⟩
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
-    rcases hw with rfl | rfl <;> grind
+  by_cases h1 : i < V * V
+  · rw [ite_eq_left h1]
+    split_ifs
+    · exact ⟨rfl, by simp⟩
+    · obtain ⟨hlen, hlt⟩ := hbase (i / V) (Nat.div_lt_of_lt_mul h1) (i % V) (Nat.mod_lt i hV)
+      exact ⟨hlen, fun w hw => (hlt w hw).trans_le (Nat.le_add_right _ _)⟩
+  · rw [ite_eq_right h1]
+    have hP : 1 ≤ leafCount V := Nat.one_le_two_pow
+    have hts : 0 < treeSize V :=
+      Nat.sub_pos_of_lt (Nat.lt_of_lt_of_le Nat.one_lt_two (Nat.mul_le_mul_left 2 hP))
+    have hdiv1 := Nat.div_add_mod' (i - V * V) (roundSize V)
+    have hdiv2 := Nat.div_add_mod' ((i - V * V) % roundSize V) (treeSize V)
+    split_ifs with h3 h4
+    · have hrem : (i - V * V) % roundSize V < roundSize V :=
+        Nat.mod_lt _ (Nat.mul_pos (Nat.mul_pos hV hV) hts)
+      have hp : (i - V * V) % roundSize V / treeSize V < V * V :=
+        Nat.div_lt_of_lt_mul (by simpa only [roundSize, Nat.mul_comm] using hrem)
+      have hm1 := matGateIdx_lt_round (t := (i - V * V) / roundSize V) (Nat.div_lt_of_lt_mul hp) h4
+      have hm2 := matGateIdx_lt_round (t := (i - V * V) / roundSize V) h4
+        (Nat.mod_lt ((i - V * V) % roundSize V / treeSize V) hV)
+      exact ⟨rfl, fun w hw => by
+        rcases (List.mem_cons.mp hw).imp_right List.mem_singleton.mp with rfl | rfl <;>
+          unfold matWire <;> omega⟩
+    · exact ⟨rfl, by simp⟩
+    · have hj : (i - V * V) % roundSize V % treeSize V < 2 * leafCount V - 1 := Nat.mod_lt _ hts
+      exact ⟨rfl, fun w hw => by
+        rcases (List.mem_cons.mp hw).imp_right List.mem_singleton.mp with rfl | rfl <;> omega⟩
 
 /-- **The repeated Boolean matrix-squaring circuit** on `n` inputs and `V` vertices, outputting
 whether `t` is reachable from `s`. -/
@@ -286,13 +241,10 @@ def reachCircuit (n V : ℕ) (baseGate : ℕ → ℕ → Op × List ℕ)
     (hbase : BaseGateWf n V baseGate) (s t : ℕ) (hs : s < V) (ht : t < V) :
     Circuit signature n 1 :=
   (Circuit.ofCode n 1 (gates n V baseGate, [matWire n V (roundCount V) s t])).get <| by
-    have hV : 1 ≤ V := by omega
     rw [Circuit.isSome_ofCode_iff]
     refine ⟨isCodeFrom_gates hbase, rfl, fun w hw => ?_⟩
-    simp only [List.mem_singleton] at hw
-    subst hw
-    rw [length_gates, matWire]
-    exact Nat.add_lt_add_left (matGateIdx_lt_numGates hV le_rfl hs ht) n
+    rw [List.mem_singleton.mp hw, length_gates, matWire]
+    exact Nat.add_lt_add_left (matGateIdx_lt_round hs ht) n
 
 /-- Exact serialized code of `reachCircuit`. -/
 theorem code_reachCircuit (n V : ℕ) (baseGate : ℕ → ℕ → Op × List ℕ)
@@ -314,17 +266,13 @@ private theorem getElem?_gates {n V : ℕ} {baseGate : ℕ → ℕ → Op × Lis
     (gates n V baseGate)[i]? = some (gateCode n V baseGate i) := by
   simp only [gates, List.getElem?_map, List.getElem?_range hi, Option.map_some]
 
-private theorem getElem?_gates_base_diag {n V u : ℕ} (baseGate : ℕ → ℕ → Op × List ℕ)
-    (hu : u < V) :
-    (gates n V baseGate)[baseGateIdx V u u]? = some (Op.const true, []) := by
-  rw [getElem?_gates ((baseGateIdx_lt hu hu).trans_le (Nat.le_add_right _ _)),
-    gateCode_baseGateIdx baseGate hu hu, ite_eq_left rfl]
-
-private theorem getElem?_gates_base_offDiag {n V u v : ℕ} (baseGate : ℕ → ℕ → Op × List ℕ)
-    (hu : u < V) (hv : v < V) (hne : u ≠ v) :
-    (gates n V baseGate)[baseGateIdx V u v]? = some (baseGate u v) := by
+private theorem getElem?_gates_base {n V u v : ℕ} (baseGate : ℕ → ℕ → Op × List ℕ)
+    (hu : u < V) (hv : v < V) :
+    (gates n V baseGate)[baseGateIdx V u v]? =
+      some (if u = v then (Op.const true, []) else baseGate u v) := by
   rw [getElem?_gates ((baseGateIdx_lt hu hv).trans_le (Nat.le_add_right _ _)),
-    gateCode_baseGateIdx baseGate hu hv, ite_eq_right hne]
+    gateCode, ite_eq_left (baseGateIdx_lt hu hv)]
+  simp only [baseGateIdx, Nat.mul_add_div_of_lt _ hv, Nat.mul_add_mod_of_lt hv]
 
 private theorem getElem?_gates_tree {n V t u v j : ℕ} (baseGate : ℕ → ℕ → Op × List ℕ)
     (ht : t < roundCount V) (hu : u < V) (hv : v < V) (hj : j < treeSize V) :
@@ -332,86 +280,88 @@ private theorem getElem?_gates_tree {n V t u v j : ℕ} (baseGate : ℕ → ℕ 
       some (if j < leafCount V then
         if j < V then (Op.and, [matWire n V t u j, matWire n V t j v])
         else (Op.const false, [])
-      else
-        (Op.or, [n + treeGateIdx V t u v (2 * (j - leafCount V)),
-          n + treeGateIdx V t u v (2 * (j - leafCount V) + 1)])) := by
+      else (Op.or, [n + treeGateIdx V t u v (2 * (j - leafCount V)),
+        n + treeGateIdx V t u v (2 * (j - leafCount V) + 1)])) := by
+  have hrem : (u * V + v) * treeSize V + j < roundSize V := by
+    have := baseGateIdx_lt hu hv
+    unfold baseGateIdx at this
+    unfold roundSize
+    nlinarith
   rw [getElem?_gates ((treeGateIdx_lt_next hu hv hj).trans_le
-        (Nat.add_le_add_left (Nat.mul_le_mul_right _ ht) _)),
-    gateCode_treeGateIdx baseGate hu hv hj]
-  simp only [treeGateIdx, Nat.add_assoc]
+    (Nat.add_le_add_left (Nat.mul_le_mul_right _ ht) _))]
+  dsimp only [gateCode, treeGateIdx]
+  rw [ite_eq_right (by omega),
+    show V * V + t * roundSize V + (u * V + v) * treeSize V + j - V * V =
+      t * roundSize V + ((u * V + v) * treeSize V + j) by omega]
+  simp only [Nat.mul_add_div_of_lt _ hrem, Nat.mul_add_mod_of_lt hrem,
+    Nat.mul_add_div_of_lt _ hj, Nat.mul_add_mod_of_lt hj,
+    Nat.mul_add_div_of_lt _ hv, Nat.mul_add_mod_of_lt hv, Nat.add_assoc]
 
-private theorem getD_evalCode_base_offDiag {U : Type*} (I : Interpretation signature U) (d : U)
-    {n V u v : ℕ} {baseGate : ℕ → ℕ → Op × List ℕ} {inp : List U}
-    (hbase : BaseGateWf n V baseGate) (hinp : inp.length = n)
-    (hu : u < V) (hv : v < V) (hne : u ≠ v) :
-    (evalCode I d inp (gates n V baseGate)).getD (n + baseGateIdx V u v) d =
-      I (baseGate u v).1 fun a => (baseGate u v).2[a.val]?.elim d (inp.getD · d) := by
-  subst hinp
-  rw [getD_evalCode I d inp (isCodeFrom_gates hbase)
-    (getElem?_gates_base_offDiag baseGate hu hv hne)]
-  congr 1 with a
-  rcases ha : (baseGate u v).2[a.val]? with _ | w
-  · rfl
-  · exact getD_evalCode_of_lt _ _ _ _ ((hbase u hu v hv).2 w (List.mem_of_getElem? ha))
-
-private theorem evalCode_matWire_succ_ind {U : Type*} (I : Interpretation signature U) (d : U)
-    {n V round u v : ℕ} {baseGate : ℕ → ℕ → Op × List ℕ} {inp : List U}
-    (hbase : BaseGateWf n V baseGate) (hinp : inp.length = n)
-    (hr : round < roundCount V) (hu : u < V) (hv : v < V)
-    (P : ℕ → ℕ → U → Prop)
-    (hleaf_lt : ∀ q < V,
-      P 0 q (I Op.and fun i => if i.val = 0 then
-        (evalCode I d inp (gates n V baseGate)).getD (matWire n V round u q) d
-      else
-        (evalCode I d inp (gates n V baseGate)).getD (matWire n V round q v) d))
-    (hleaf_ge : ∀ q < leafCount V, ¬ q < V → P 0 q (I (Op.const false) Fin.elim0))
-    (hstep : ∀ lvl, lvl + 1 ≤ roundCount V → ∀ q < 2 ^ (roundCount V - (lvl + 1)),
-      ∀ a b, P lvl (2 * q) a → P lvl (2 * q + 1) b →
-        P (lvl + 1) q (I Op.or fun i => if i.val = 0 then a else b)) :
-    P (roundCount V) 0
-      ((evalCode I d inp (gates n V baseGate)).getD (matWire n V (round + 1) u v) d) := by
-  subst hinp
-  have hV : 1 ≤ V := by omega
-  have hwf := isCodeFrom_gates hbase
-  have hrec : ∀ lvl ≤ roundCount V, ∀ q < 2 ^ (roundCount V - lvl),
-      P lvl q ((evalCode I d inp (gates inp.length V baseGate)).getD
-        (inp.length + treeGateIdx V round u v (revHeapNode (roundCount V) lvl q)) d) := by
+private theorem revHeap_root_ind {α : Type} {n V round u v : ℕ}
+    {baseGate : ℕ → ℕ → Op × List ℕ}
+    (val : ℕ → α) (fAnd fOr : α → α → α) (cFalse : α)
+    (hround : round < roundCount V) (hu : u < V) (hv : v < V)
+    (hAnd : ∀ j a b, (gates n V baseGate)[j]? = some (.and, [a, b]) →
+      val (n + j) = fAnd (val a) (val b))
+    (hFalse : ∀ j, (gates n V baseGate)[j]? = some (.const false, []) → val (n + j) = cFalse)
+    (hOr : ∀ j a b, (gates n V baseGate)[j]? = some (.or, [a, b]) →
+      val (n + j) = fOr (val a) (val b))
+    (P : ℕ → ℕ → α → Prop)
+    (hleaf_lt : ∀ q < V, P 0 q (fAnd (val (matWire n V round u q)) (val (matWire n V round q v))))
+    (hleaf_ge : ∀ q, ¬ q < V → q < 2 ^ roundCount V → P 0 q cFalse)
+    (hor : ∀ lvl < roundCount V, ∀ q a b, P lvl (2 * q) a → P lvl (2 * q + 1) b →
+      P (lvl + 1) q (fOr a b)) :
+    P (roundCount V) 0 (val (matWire n V (round + 1) u v)) := by
+  have hP : 1 ≤ leafCount V := Nat.one_le_two_pow
+  have hP_le : leafCount V ≤ treeSize V := by
+    unfold treeSize
+    omega
+  have htree : ∀ lvl ≤ roundCount V, ∀ q < 2 ^ (roundCount V - lvl),
+      P lvl q (val (n + treeGateIdx V round u v (revHeapNode (roundCount V) lvl q))) := by
     intro lvl hlvl
     induction lvl with
     | zero =>
       intro q hq
       have hqP : q < leafCount V := by simpa only [Nat.sub_zero, leafCount] using hq
-      have hq_ts : q < treeSize V := by
-        have := two_le_leafCount hV
-        grind
+      have hgate := getElem?_gates_tree (n := n) baseGate hround hu hv (hqP.trans_le hP_le)
       rw [revHeapNode_zero]
       by_cases hqV : q < V
-      · rw [getD_evalCode I d inp hwf
-          (by simpa [hqP, hqV] using getElem?_gates_tree baseGate hr hu hv hq_ts)]
-        convert hleaf_lt q hqV using 2
-        exact funext fun | ⟨0, _⟩ | ⟨1, _⟩ => rfl
-      · rw [getD_evalCode I d inp hwf
-          (by simpa [hqP, hqV] using getElem?_gates_tree baseGate hr hu hv hq_ts)]
-        convert hleaf_ge q hqP hqV using 2
-    | succ lvl ih =>
+      · rw [hAnd _ _ _ (by simpa only [hqP, hqV, ↓reduceIte] using hgate)]
+        exact hleaf_lt q hqV
+      · rw [hFalse _ (by simpa only [hqP, hqV, ↓reduceIte] using hgate)]
+        exact hleaf_ge q hqV hqP
+    | succ lvl ihlvl =>
       intro q hq
+      have hgate := getElem?_gates_tree (n := n) baseGate hround hu hv (revHeapNode_lt hq)
+      rw [leafCount, ite_eq_right (Nat.not_lt.mpr (revHeapNode_succ_ge hlvl)),
+        two_mul_revHeapNode_succ_sub hlvl, revHeapNode_add_one] at hgate
+      rw [hOr _ _ _ hgate]
       have hq2 : 2 * q + 1 < 2 ^ (roundCount V - lvl) := by
         rw [show roundCount V - lvl = roundCount V - (lvl + 1) + 1 by omega, pow_succ']
         omega
-      have hget := getD_evalCode I d inp hwf (by
-        simpa [leafCount, Nat.not_lt.mpr (revHeapNode_succ_ge hlvl)] using
-          getElem?_gates_tree baseGate hr hu hv (revHeapNode_lt hq))
-      rw [two_mul_revHeapNode_succ_sub hlvl, revHeapNode_add_one] at hget
-      rw [hget]
-      convert hstep lvl hlvl q hq _ _ (ih (by omega) (2 * q) (by omega))
-        (ih (by omega) (2 * q + 1) hq2) using 2
-      exact funext fun | ⟨0, _⟩ | ⟨1, _⟩ => rfl
+      exact hor lvl hlvl q _ _ (ihlvl (Nat.le_of_succ_le hlvl) (2 * q) (by omega))
+        (ihlvl (Nat.le_of_succ_le hlvl) (2 * q + 1) hq2)
   have htop : revHeapNode (roundCount V) (roundCount V) 0 = treeSize V - 1 := by
-    have : 2 ≤ 2 ^ roundCount V := two_le_leafCount hV
-    rw [revHeapNode_top_eq, treeSize, leafCount]
+    rw [revHeapNode_top_eq]
+    unfold treeSize leafCount at hP ⊢
     omega
   simpa only [matWire, matGateIdx, Nat.add_eq_zero_iff, one_ne_zero, and_false, ↓reduceIte,
-    Nat.add_sub_cancel, ← htop] using hrec (roundCount V) le_rfl 0 (by simp)
+    Nat.add_sub_cancel, ← htop] using htree (roundCount V) le_rfl 0 (by simp)
+
+private theorem getD_evalCode_base_offDiag {α : Type} (I : Interpretation signature α)
+    (d : α) {n V : ℕ} (inputs : List α) (hn : inputs.length = n)
+    {baseGate : ℕ → ℕ → Op × List ℕ} (hbase : BaseGateWf n V baseGate)
+    (hwf : Program.IsCodeFrom signature n 0 (gates n V baseGate))
+    {u v : ℕ} (hu : u < V) (hv : v < V) (hne : u ≠ v) :
+    (evalCode I d inputs (gates n V baseGate)).getD (n + baseGateIdx V u v) d =
+      I (baseGate u v).1 fun a => (baseGate u v).2[a.val]?.elim d (inputs.getD · d) := by
+  subst hn
+  rw [getD_evalCode I d inputs hwf (by
+    simpa only [hne, ↓reduceIte] using getElem?_gates_base baseGate hu hv)]
+  congr 1 with a : 1
+  rcases ha : (baseGate u v).2[a.val]? with _ | w
+  · rfl
+  · exact getD_evalCode_of_lt _ _ _ _ ((hbase u hu v hv).2 w (List.mem_of_getElem? ha))
 
 /-- **Quadratic-logarithmic depth bound**: `reachCircuit` has depth at most
 `1 + roundCount V * (1 + roundCount V)`. -/
@@ -420,6 +370,7 @@ theorem depth_reachCircuit_le (n V : ℕ) (baseGate : ℕ → ℕ → Op × List
     (reachCircuit n V baseGate hbase s t hs ht).depth ≤
       1 + roundCount V * (1 + roundCount V) := by
   rw [← depthCode_code, code_reachCircuit]
+  have hwf : Program.IsCodeFrom signature n 0 (gates n V baseGate) := isCodeFrom_gates hbase
   have hmat : ∀ round ≤ roundCount V, ∀ u < V, ∀ v < V,
       (wireDepthsCode n (gates n V baseGate)).getD (matWire n V round u v) 0 ≤
         1 + round * (1 + roundCount V) := by
@@ -428,32 +379,32 @@ theorem depth_reachCircuit_le (n V : ℕ) (baseGate : ℕ → ℕ → Op × List
     | zero =>
       intro u hu v hv
       simp only [Nat.zero_mul, Nat.add_zero]
+      change (wireDepthsCode n (gates n V baseGate)).getD (n + baseGateIdx V u v) 0 ≤ 1
       by_cases heq : u = v
-      · exact heq ▸ (getD_wireDepthsCode_const
-          (isCodeFrom_gates hbase) (getElem?_gates_base_diag baseGate hu)).le
-      · rw [wireDepthsCode, matWire, matGateIdx, ite_eq_left rfl,
-          getD_evalCode_base_offDiag _ _ hbase List.length_replicate hu hv heq]
-        simp only [depthInterpretation, Fin.foldl_max_eq_max_sup, Nat.zero_max, Pi.one_apply]
-        refine Nat.add_le_add_right (Finset.sup_le fun a _ => ?_) 1
-        cases (baseGate u v).2[a.val]? with
-        | none => exact le_rfl
-        | some w => by_cases hw : w < n <;> simp [List.getD_eq_getElem?_getD, hw]
+      · subst heq
+        exact (getD_wireDepthsCode_const hwf (by simpa using getElem?_gates_base baseGate hu hu)).le
+      · rw [wireDepthsCode, getD_evalCode_base_offDiag (depthInterpretation (σ := signature) 1) 0
+          (List.replicate n 0) (List.length_replicate ..) hbase hwf hu hv heq,
+          depthInterpretation, Fin.foldl_max_eq_max_sup, Nat.zero_max, Pi.one_apply]
+        exact Nat.add_le_add_right (Finset.sup_le fun a _ => by
+          rcases (baseGate u v).2[a.val]? with _ | w
+          · exact le_rfl
+          · by_cases hw : w < n <;> simp [List.getD_eq_getElem?_getD, hw]) 1
     | succ round ih =>
       intro u hu v hv
-      refine (evalCode_matWire_succ_ind (depthInterpretation (σ := signature) 1) 0
-        hbase List.length_replicate hround hu hv
-        (fun lvl _ val => val ≤ 1 + round * (1 + roundCount V) + 1 + lvl)
-        (fun q hqV => ?_)
-        (fun _ _ _ => Nat.le_add_left 1 _)
-        (fun _ _ _ _ _ _ ha hb => by
-          simp only [depthInterpretation, Fin.foldl_succ, Fin.foldl_zero, Pi.one_apply,
-            Fin.val_zero, Fin.val_succ, ↓reduceIte, Nat.add_eq_zero_iff, one_ne_zero, and_false]
-          omega)).trans_eq (by ring)
-      have := ih (Nat.le_of_succ_le hround) u hu q hqV
-      have := ih (Nat.le_of_succ_le hround) q hqV v hv
-      simp only [wireDepthsCode, depthInterpretation, Fin.foldl_succ, Fin.foldl_zero, Pi.one_apply,
-        Fin.val_zero, Fin.val_succ, ↓reduceIte, Nat.add_eq_zero_iff, one_ne_zero, and_false] at *
-      omega
+      have hroot := revHeap_root_ind
+        (fun w => (wireDepthsCode n (gates n V baseGate)).getD w 0)
+        (fun a b => max a b + 1) (fun a b => max a b + 1) 1 hround hu hv
+        (fun _ _ _ => getD_wireDepthsCode_and hwf)
+        (fun _ => getD_wireDepthsCode_const hwf)
+        (fun _ _ _ => getD_wireDepthsCode_or hwf)
+        (fun lvl _ val => val ≤ (1 + round * (1 + roundCount V)) + 1 + lvl)
+        (fun q hqV => by
+          have := ih (Nat.le_of_succ_le hround) u hu q hqV
+          have := ih (Nat.le_of_succ_le hround) q hqV v hv
+          omega)
+        (fun _ _ _ => by omega) (fun _ _ _ _ _ _ _ => by omega)
+      simpa only [Nat.add_mul, Nat.one_mul, Nat.add_assoc] using hroot
   simp only [depthCode, List.foldl_cons, List.foldl_nil, Nat.zero_max]
   exact hmat (roundCount V) le_rfl s hs t ht
 
@@ -479,7 +430,7 @@ theorem inputQueryGate_wf (n q : ℕ) (e0 e1 eNone : Bool) :
     (inputQueryGate n q e0 e1 eNone).2.length =
       signature.Arity (inputQueryGate n q e0 e1 eNone).1 ∧
     ∀ w ∈ (inputQueryGate n q e0 e1 eNone).2, w < n := by
-  dsimp only [inputQueryGate]
+  unfold inputQueryGate
   split_ifs <;> simp [*]
 
 /-- Exact evaluation semantics of `inputQueryGate` on `x : BitString n`. -/
@@ -491,11 +442,11 @@ theorem baseGateEval_inputQueryGate {n : ℕ} (x : BitString n) (q : ℕ) (e0 e1
       | none => eNone := by
   dsimp only [inputQueryGate]
   by_cases hq : q < n
-  · simp only [hq, ↓reduceIte, List.getElem?_ofFn, ↓reduceDIte]
+  · rw [ite_eq_left hq]
     cases hx : x ⟨q, hq⟩ <;> cases e0 <;> cases e1 <;>
-      simp [baseGateEval, interpretation, List.getD_eq_getElem?_getD, hq, hx]
+      simp [hq, hx, baseGateEval, interpretation, List.getD_eq_getElem?_getD]
   · rw [ite_eq_right hq,
-      List.getElem?_eq_none ((List.length_ofFn (f := x)).symm ▸ Nat.le_of_not_lt hq)]
+      List.getElem?_eq_none (by simpa only [List.length_ofFn] using Nat.not_lt.mp hq)]
     rfl
 
 /-- **Exact reachability semantics of `reachCircuit`**: the circuit evaluates to `true` on `x` if
@@ -507,6 +458,8 @@ theorem eval_reachCircuit_eq_true_iff (n V : ℕ) (baseGate : ℕ → ℕ → Op
       Relation.ReflTransGen (fun u v : Fin V => baseGateEval x (baseGate u.val v.val) = true)
         ⟨s, hs⟩ ⟨t, ht⟩ := by
   let R : Fin V → Fin V → Prop := fun u v => baseGateEval x (baseGate u.val v.val) = true
+  have hwf : Program.IsCodeFrom signature (List.ofFn x).length 0 (gates n V baseGate) := by
+    simpa only [List.length_ofFn] using isCodeFrom_gates hbase
   have hmat : ∀ round ≤ roundCount V, ∀ (u v : Fin V),
       (evalCode interpretation false (List.ofFn x) (gates n V baseGate)).getD
           (matWire n V round u.val v.val) false = true ↔
@@ -515,55 +468,56 @@ theorem eval_reachCircuit_eq_true_iff (n V : ℕ) (baseGate : ℕ → ℕ → Op
     induction round with
     | zero =>
       intro u v
+      change (evalCode _ _ _ _).getD (n + baseGateIdx V u.val v.val) false = true ↔ _
       rw [pow_zero, Relation.RelatesWithinSteps.one_iff]
-      by_cases heq : u = v
-      · subst heq
-        exact ⟨fun _ => .refl, fun _ => by
-          simpa only [List.length_ofFn, matWire, matGateIdx, ↓reduceIte] using
-            getD_evalCode_const (x := List.ofFn x)
-              (by simpa only [List.length_ofFn] using isCodeFrom_gates hbase)
-              (getElem?_gates_base_diag baseGate u.isLt)⟩
-      · rw [matWire, matGateIdx, ite_eq_left rfl,
-          getD_evalCode_base_offDiag _ _ hbase List.length_ofFn u.isLt v.isLt
-            (Fin.val_ne_of_ne heq)]
-        exact ⟨fun h => .single (r := R) h, fun h => by
-          cases h with | refl => exact absurd rfl heq | single hr => exact hr⟩
+      by_cases huv : u = v
+      · subst huv
+        have hget := getD_evalCode_const hwf
+          (by simpa using getElem?_gates_base baseGate u.isLt u.isLt)
+        rw [List.length_ofFn] at hget
+        exact ⟨fun _ => .refl, fun _ => hget⟩
+      · rw [getD_evalCode_base_offDiag interpretation false (List.ofFn x) (List.length_ofFn ..)
+          hbase (isCodeFrom_gates hbase) u.isLt v.isLt (Fin.val_ne_of_ne huv)]
+        exact ⟨Relation.ReflGen.single (r := R),
+          fun | .refl => absurd rfl huv | .single hr => hr⟩
     | succ round ih =>
       intro u v
-      have hres := evalCode_matWire_succ_ind interpretation false (inp := List.ofFn x)
-        hbase List.length_ofFn hround u.isLt v.isLt
-        (fun lvl q val => val = true ↔
-          ∃ w : Fin V, q * 2 ^ lvl ≤ w.val ∧ w.val < (q + 1) * 2 ^ lvl ∧
-            Relation.RelatesWithinSteps R u w (2 ^ round) ∧
-            Relation.RelatesWithinSteps R w v (2 ^ round))
+      have hroot := revHeap_root_ind
+        (fun w => (evalCode interpretation false (List.ofFn x) (gates n V baseGate)).getD w false)
+        (· && ·) (· || ·) false hround u.isLt v.isLt
+        (fun _ _ _ h => by simpa only [List.length_ofFn] using getD_evalCode_and hwf h)
+        (fun _ h => by simpa only [List.length_ofFn] using getD_evalCode_const hwf h)
+        (fun _ _ _ h => by simpa only [List.length_ofFn] using getD_evalCode_or hwf h)
+        (fun lvl q val => val = true ↔ ∃ w : Fin V, q * 2 ^ lvl ≤ w.val ∧
+          w.val < (q + 1) * 2 ^ lvl ∧ Relation.RelatesWithinSteps R u w (2 ^ round) ∧
+          Relation.RelatesWithinSteps R w v (2 ^ round))
         (fun q hqV => by
-          simp only [interpretation, Fin.val_zero, Fin.val_one, ↓reduceIte, one_ne_zero,
-            Bool.and_eq_true, pow_zero, mul_one, ih (Nat.le_of_succ_le hround) u ⟨q, hqV⟩,
-            ih (Nat.le_of_succ_le hround) ⟨q, hqV⟩ v]
+          simp only [Bool.and_eq_true, pow_zero, mul_one,
+            ih (Nat.le_of_succ_le hround) u ⟨q, hqV⟩, ih (Nat.le_of_succ_le hround) ⟨q, hqV⟩ v]
           exact ⟨fun ⟨h1, h2⟩ => ⟨⟨q, hqV⟩, le_rfl, Nat.lt_succ_self q, h1, h2⟩,
             fun ⟨w, hlo, hhi, h1, h2⟩ =>
-              (Fin.ext (Nat.le_antisymm (Nat.lt_succ_iff.mp hhi) hlo) : w = ⟨q, hqV⟩) ▸ ⟨h1, h2⟩⟩)
-        (fun q _ hqV => ⟨by simp [interpretation],
-          fun ⟨w, hlo, _, _⟩ => absurd (lt_of_le_of_lt (by simpa using hlo) w.isLt) hqV⟩)
-        (fun lvl _ q _ a b ha hb => by
-          change (a || b) = true ↔ _
-          rw [Bool.or_eq_true, ha, hb, pow_succ']
-          refine ⟨by rintro (⟨w, hlo, hhi, h1, h2⟩ | ⟨w, hlo, hhi, h1, h2⟩) <;>
-              exact ⟨w, by nlinarith, by nlinarith, h1, h2⟩, fun ⟨w, hlo, hhi, h1, h2⟩ =>
-            (lt_or_ge w.val ((2 * q + 1) * 2 ^ lvl)).imp
-              (fun h => ⟨w, by nlinarith, h, h1, h2⟩) (fun h => ⟨w, h, by nlinarith, h1, h2⟩)⟩)
-      rw [hres, Relation.RelatesWithinSteps.two_pow_succ_iff]
-      exact ⟨fun ⟨w, _, _, h1, h2⟩ => ⟨w, h1, h2⟩,
-        fun ⟨w, h1, h2⟩ =>
-          ⟨w, by simp, by simpa [leafCount] using w.isLt.trans (lt_leafCount V), h1, h2⟩⟩
-  have hcode := code_reachCircuit n V baseGate hbase s t hs ht
-  rw [Circuit.eval_eq_getD _ interpretation false x 0,
+              (Fin.ext (by omega : w.val = q) : w = ⟨q, hqV⟩) ▸ ⟨h1, h2⟩⟩)
+        (fun q hqV _ => by
+          simp only [Bool.false_eq_true, false_iff, not_exists, not_and, pow_zero, mul_one]
+          exact fun w hlo _ _ _ => by omega)
+        (fun lvl _ q a b ha hb => by
+          simp only [Bool.or_eq_true, ha, hb, pow_succ']
+          refine ⟨by
+              rintro (⟨w, _, _, h⟩ | ⟨w, _, _, h⟩) <;> exact ⟨w, by nlinarith, by nlinarith, h⟩,
+            fun ⟨w, _, _, h⟩ => if hmid : w.val < (2 * q + 1) * 2 ^ lvl then
+              Or.inl ⟨w, by nlinarith, hmid, h⟩
+            else Or.inr ⟨w, by omega, by nlinarith, h⟩⟩)
+      rw [hroot, Relation.RelatesWithinSteps.two_pow_succ_iff]
+      refine ⟨fun ⟨w, _, _, h1, h2⟩ => ⟨w, h1, h2⟩, fun ⟨w, h1, h2⟩ => ⟨w, by simp, ?_, h1, h2⟩⟩
+      simpa only [Nat.zero_add, one_mul, roundCount] using w.isLt.trans (Nat.lt_size_self V)
+  have hc := code_reachCircuit n V baseGate hbase s t hs ht
+  rw [Circuit.eval_eq_getD _ interpretation false x 0, congrArg Prod.fst hc,
     show ((reachCircuit n V baseGate hbase s t hs ht).outputs 0).toNat =
-      matWire n V (roundCount V) s t by simpa [Circuit.code] using congrArg Prod.snd hcode,
-    congrArg Prod.fst hcode]
+      matWire n V (roundCount V) s t by simpa [Circuit.code] using congrArg Prod.snd hc]
   exact (hmat (roundCount V) le_rfl ⟨s, hs⟩ ⟨t, ht⟩).trans
     (Relation.reflTransGen_iff_relatesWithinSteps (N := 2 ^ roundCount V)
-      ((Nat.card_fin V).trans_le ((lt_leafCount V).le.trans (Nat.le_succ _)))).symm
+      (by simpa only [Nat.card_fin, roundCount] using
+        (Nat.lt_size_self V).le.trans (Nat.le_succ _))).symm
 
 /-! ### Linear-workspace certificates -/
 
@@ -581,13 +535,12 @@ theorem roundCount_inSpace {V : α → ℕ} (hV : ComputableInSpaceWithOutput V 
 @[local fun_prop]
 theorem leafCount_inSpace {V : α → ℕ} (hV : ComputableInSpaceWithOutput V encIn encNat Bs) :
     ComputableInSpaceWithOutput (fun x => leafCount (V x)) encIn encNat Bs := by
-  refine budget_natPow_variable (budget_const 2) (roundCount_inSpace hV) ?_
   obtain ⟨c, hc⟩ := hV.length_le
-  refine ⟨3 * c + 4, fun x => ?_⟩
+  refine budget_natPow_variable (budget_const 2) (roundCount_inSpace hV) ⟨3 * c + 4, fun x => ?_⟩
   have := hc x
-  have := Nat.size_le_self (Nat.size (V x))
-  simp only [roundCount, length_encNat_eq_size, show (encNat 2).length = 2 by decide] at *
-  nlinarith
+  have := Nat.size_le_self (V x).size
+  simp only [roundCount, length_encNat_eq_size] at *
+  nlinarith [show (2 : ℕ).size = 2 by decide]
 
 /-- Computing `treeSize (V x)` preserves a space budget. -/
 @[local fun_prop]
@@ -674,26 +627,24 @@ theorem computableInLogSpace_encCircuit_of_chunks {σ' : Signature}
     ComputableInLogSpace (fun n => (⟨n, C n⟩ : Σ n, Circuit σ' n 1))
       encUnary (Circuit.encCircuit encOp' 1) := by
   have hweaken {β : Type} {encB : β ↪ List Bool} {f : (ℕ × ℕ × ℕ) × Bool → β}
-      (hf : ComputableInSpaceWithOutput f WriterSpec.encStepIn encB fun p => wBudget p.1) :
-      ComputableInSpaceWithOutput f WriterSpec.encStepIn encB fun p =>
-        (WriterSpec.encStepIn p).length :=
+      (hf : ComputableInSpaceWithOutput f WriterSpec.encStepIn encB (fun p => wBudget p.1)) :
+      ComputableInSpaceWithOutput f WriterSpec.encStepIn encB
+        fun p => (WriterSpec.encStepIn p).length :=
     hf.weaken (.of_le fun p => by enc_len [wBudget, WriterSpec.encStepIn])
-  have hin1 : ComputableInSpaceWithOutput (fun n : ℕ => ((0, n, 0), false))
+  have h0 : ComputableInSpaceWithOutput (fun n : ℕ => ((0, n, 0), false))
       encNat WriterSpec.encStepIn fun n => (encNat n).length := by space
-  have hin2 : ComputableInSpaceWithOutput (fun p : ℕ × ℕ => ((0, p.1, p.2), false))
-      (encProd encNat encNat) WriterSpec.encStepIn fun p => (encProd encNat encNat p).length := by
-    space
-  have hnumC' := budget_comp_linear (hweaken hnumC) hin1
-  have hchunk' := budget_comp_linear (hweaken hchunk) hin2
-  have houtW' := budget_comp_linear (hweaken houtW) hin1
-  exact Circuit.computableInLogSpace_encCircuit_of_chunks encOp' C gs numC chunkFn outW
-    hcode
-    (fun n => by
-      rw [hchunks n, delimit_eq_doubled, show encList (Circuit.encGate encOp') (gs n) =
-        ((gs n).map fun g => Cslib.Encoding.delimit (Circuit.encGate encOp' g)).flatten from
-        List.flatMap_def .., doubled_flatten, List.map_map]
-      rfl)
-    hpoly hnumC' hchunk' houtW'
+  have hnumC' := budget_comp_linear (hweaken hnumC) h0
+  have houtW' := budget_comp_linear (hweaken houtW) h0
+  refine Circuit.computableInLogSpace_encCircuit_of_chunks encOp' C gs numC chunkFn outW hcode
+    (fun n => ?_) hpoly hnumC'
+    (budget_comp_linear (hweaken hchunk) (by space : ComputableInSpaceWithOutput
+      (fun p : ℕ × ℕ => ((0, p.1, p.2), false)) (encProd encNat encNat) WriterSpec.encStepIn
+      fun p => (encProd encNat encNat p).length))
+    houtW'
+  rw [hchunks n, delimit_eq_doubled, show encList (Circuit.encGate encOp') (gs n) =
+    ((gs n).map fun g => Cslib.Encoding.delimit (Circuit.encGate encOp' g)).flatten from
+    List.flatMap_def .., doubled_flatten, List.map_map]
+  rfl
 
 /-- **Logspace uniformity from linear-workspace gate specifications**: if a family of single-output
 De Morgan circuits `C n` has polynomially many gates `numG n` whose serialized gate `gCode n i` and

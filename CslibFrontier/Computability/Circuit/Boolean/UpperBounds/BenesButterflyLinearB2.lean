@@ -112,20 +112,6 @@ private def switch2B2 : Circuit (fullSignature 2 Bool) 3 2 :=
   let p4 := p3.gate ⟨xorOpB2, ![.input 1, .gate 1]⟩
   ⟨p4, ![.gate 2, .gate 3]⟩
 
-private theorem size_switch2B2 : switch2B2.size = 4 := rfl
-
-private theorem depth_switch2B2 : switch2B2.depth = 3 := by decide
-
-private theorem eval_switch2B2_zero (x : Fin 3 → Bool) :
-    switch2B2.eval fullInterpretation x 0 = if x 2 then x 1 else x 0 := by
-  change xor (x 0) (x 2 && xor (x 0) (x 1)) = if x 2 then x 1 else x 0
-  cases x 0 <;> cases x 1 <;> cases x 2 <;> rfl
-
-private theorem eval_switch2B2_one (x : Fin 3 → Bool) :
-    switch2B2.eval fullInterpretation x 1 = if x 2 then x 0 else x 1 := by
-  change xor (x 1) (x 2 && xor (x 0) (x 1)) = if x 2 then x 0 else x 1
-  cases x 0 <;> cases x 1 <;> cases x 2 <;> rfl
-
 /-! ### Part 2: Bipartite 2-coloring and recursive `(2k - 1)`-layer Beneš network -/
 
 private def castHalf (k : ℕ) : Fin (2 ^ (k + 1)) ≃ Fin (2 ^ k + 2 ^ k) :=
@@ -157,82 +143,62 @@ private def involutionTwoColor {n : ℕ} (hn : 0 < n)
   let g := f₁.trans f₂
   decide (orbitMin hn g x < orbitMin hn g (f₁ x))
 
-private theorem exists_pos_period_le {n : ℕ} (g : Equiv.Perm (Fin n)) (x : Fin n) :
-    ∃ p : ℕ, 0 < p ∧ p ≤ n ∧ g^[p] x = x := by
-  obtain ⟨i, j, hij, heq⟩ :=
-    Fintype.exists_ne_map_eq_of_card_lt (fun r : Fin (n + 1) => g^[r.val] x) (by simp)
-  have hstep {a b : Fin (n + 1)} (hlt : a.val < b.val) (h : g^[a.val] x = g^[b.val] x) :
-      ∃ p, 0 < p ∧ p ≤ n ∧ g^[p] x = x :=
-    ⟨b.val - a.val, by omega, by omega, (g.injective.iterate a.val)
-      (by rw [← Function.iterate_add_apply, Nat.add_sub_cancel' hlt.le, h])⟩
-  rcases lt_or_gt_of_ne (Fin.val_ne_of_ne hij) with hlt | hlt
-  · exact hstep hlt heq
-  · exact hstep hlt heq.symm
-
-private theorem iterate_mem_orbitSet {n : ℕ} (g : Equiv.Perm (Fin n)) (x : Fin n) (k : ℕ) :
-    g^[k] x ∈ orbitSet g x := by
-  obtain ⟨p, hp0, hpn, hpx⟩ := exists_pos_period_le g x
-  refine Finset.mem_image.mpr
-    ⟨⟨k % p, (Nat.mod_lt k hp0).trans_le hpn⟩, Finset.mem_univ _, ?_⟩
-  calc g^[k % p] x = g^[k % p] ((g^[p])^[k / p] x) := by rw [Function.IsFixedPt.iterate hpx]
-    _ = g^[k % p + p * (k / p)] x := by rw [← Function.iterate_mul, ← Function.iterate_add_apply]
-    _ = g^[k] x := by rw [add_comm, Nat.div_add_mod]
-
 private theorem orbitMin_apply {n : ℕ} (hn : 0 < n) (g : Equiv.Perm (Fin n)) (x : Fin n) :
     orbitMin hn g (g x) = orbitMin hn g x := by
   unfold orbitMin
   congr 1
-  ext y
-  simp only [orbitSet, Finset.mem_image, Finset.mem_univ, true_and]
-  constructor
-  · rintro ⟨k, rfl⟩
-    simpa [orbitSet, Function.iterate_succ_apply] using iterate_mem_orbitSet g x (k.val + 1)
-  · rintro ⟨k, rfl⟩
-    obtain ⟨p, hp0, _, hpx⟩ := exists_pos_period_le g x
-    have hm := iterate_mem_orbitSet g (g x) (k.val + p - 1)
-    rw [← Function.iterate_succ_apply, show (k.val + p - 1).succ = k.val + p by omega,
-      Function.iterate_add_apply, hpx] at hm
-    simpa [orbitSet] using hm
-
-private theorem orbitMin_ne_apply_left {n : ℕ} (hn : 0 < n) (f₁ f₂ : Equiv.Perm (Fin n))
-    (hf₁ : ∀ x, f₁ (f₁ x) = x) (hf₂ : ∀ x, f₂ (f₂ x) = x)
-    (hf₁_ne : ∀ x, f₁ x ≠ x) (hf₂_ne : ∀ x, f₂ x ≠ x) (x : Fin n) :
-    orbitMin hn (f₁.trans f₂) x ≠ orbitMin hn (f₁.trans f₂) (f₁ x) := by
-  let g := f₁.trans f₂
-  have hsemi : Function.Semiconj f₁ g.symm g := fun y =>
-    f₁.injective <| g.injective <| by simp [g, hf₁, hf₂]
-  let rec hne : ∀ (k : ℕ) (y : Fin n), g^[k] y ≠ f₁ y
-    | 0, y, h => hf₁_ne y h.symm
-    | 1, y, h => hf₂_ne (f₁ y) h
-    | k + 2, y, h => hne k (g y) <| g.injective <| by
-        rw [Function.iterate_succ_apply', Function.iterate_succ_apply] at h
-        rw [h, ← hsemi (g y), g.symm_apply_apply]
-  intro hmin
-  have hmem1 : orbitMin hn g x ∈ orbitSet g x := Finset.min'_mem _ _
-  have hmem2 : orbitMin hn g x ∈ orbitSet g (f₁ x) := hmin ▸ Finset.min'_mem _ _
-  obtain ⟨a, _, ha⟩ := Finset.mem_image.mp hmem1
-  obtain ⟨b, _, hb⟩ := Finset.mem_image.mp hmem2
-  exact hne (a.val + b.val) ((g.symm)^[b.val] x) <| by
-    rw [Function.iterate_add_apply, Function.LeftInverse.iterate g.apply_symm_apply b.val x,
-      ha.trans hb.symm, ← hsemi.iterate_right b.val x]
+  refine Finset.eq_of_subset_of_card_le ?_ ?_
+  · obtain ⟨i, j, hij, heq⟩ := Fintype.exists_ne_map_eq_of_card_lt
+      (fun r : Fin (n + 1) => g^[r.val] x) (by simp)
+    wlog hlt : i < j generalizing i j
+    · exact this j i hij.symm heq.symm (lt_of_le_of_ne (not_lt.mp hlt) hij.symm)
+    have hper : g^[j.val - i.val] x = x := g.injective.iterate i.val <| by
+      rw [← Function.iterate_add_apply, Nat.add_sub_cancel' hlt.le, heq]
+    intro y hy
+    obtain ⟨k, _, rfl⟩ := Finset.mem_image.mp hy
+    by_cases hk : k.val + 1 < n
+    · exact Finset.mem_image.mpr
+        ⟨⟨k.val + 1, hk⟩, Finset.mem_univ _, Function.iterate_succ_apply g k.val x⟩
+    · refine Finset.mem_image.mpr ⟨⟨n - (j.val - i.val), by omega⟩, Finset.mem_univ _, ?_⟩
+      rw [← Function.iterate_succ_apply,
+        show k.val.succ = n - (j.val - i.val) + (j.val - i.val) by omega,
+        Function.iterate_add_apply, hper]
+  · have himg : orbitSet g (g x) = (orbitSet g x).image g := by
+      simp only [orbitSet, Finset.image_image, Function.comp_def, ← Function.iterate_succ_apply,
+        Function.iterate_succ_apply']
+    rw [himg, Finset.card_image_of_injective _ g.injective]
 
 private theorem involutionTwoColor_spec {n : ℕ} (hn : 0 < n) (f₁ f₂ : Equiv.Perm (Fin n))
     (hf₁ : ∀ x, f₁ (f₁ x) = x) (hf₂ : ∀ x, f₂ (f₂ x) = x)
     (hf₁_ne : ∀ x, f₁ x ≠ x) (hf₂_ne : ∀ x, f₂ x ≠ x) :
     (∀ x, involutionTwoColor hn f₁ f₂ (f₁ x) = !involutionTwoColor hn f₁ f₂ x) ∧
     (∀ x, involutionTwoColor hn f₁ f₂ (f₂ x) = !involutionTwoColor hn f₁ f₂ x) := by
-  have hflip : ∀ {u v : Fin n}, u ≠ v → decide (v < u) = !decide (u < v) := fun {u v} h => by
-    rcases lt_or_gt_of_ne h with hlt | hlt <;> simp [hlt, not_lt.mpr hlt.le]
-  refine ⟨fun x => ?_, fun x => ?_⟩
-  · simpa only [involutionTwoColor, hf₁] using
-      hflip (orbitMin_ne_apply_left hn f₁ f₂ hf₁ hf₂ hf₁_ne hf₂_ne x)
-  · have hm1 : orbitMin hn (f₁.trans f₂) (f₂ x) = orbitMin hn (f₁.trans f₂) (f₁ x) := by
-      rw [show f₂ x = (f₁.trans f₂) (f₁ x) by simp [hf₁], orbitMin_apply]
-    have hm2 : orbitMin hn (f₁.trans f₂) (f₁ (f₂ x)) = orbitMin hn (f₁.trans f₂) x := by
-      rw [← orbitMin_apply hn (f₁.trans f₂) (f₁ (f₂ x)),
-        show (f₁.trans f₂) (f₁ (f₂ x)) = x by simp [hf₁, hf₂]]
-    simpa only [involutionTwoColor, hm1, hm2] using
-      hflip (orbitMin_ne_apply_left hn f₁ f₂ hf₁ hf₂ hf₁_ne hf₂_ne x)
+  let g := f₁.trans f₂
+  have hf₁s (y) : f₁.symm y = f₁ y := f₁.symm_apply_eq.mpr (hf₁ y).symm
+  have hf₂s (y) : f₂.symm y = f₂ y := f₂.symm_apply_eq.mpr (hf₂ y).symm
+  let rec hne_iter : ∀ k y, g^[k] y ≠ f₁ y
+    | 0, y, h => hf₁_ne y h.symm
+    | 1, y, h => hf₂_ne (f₁ y) h
+    | k + 2, y, h =>
+      hne_iter k (g y) <| by
+        rw [Function.iterate_succ_apply', Function.iterate_succ_apply] at h
+        simpa [g, hf₁s, hf₂s] using (g.symm_apply_apply _).symm.trans (congrArg g.symm h)
+  have horb_ne (x) : orbitMin hn g x ≠ orbitMin hn g (f₁ x) := fun hmin => by
+    unfold orbitMin at hmin
+    obtain ⟨a, _, ha⟩ := Finset.mem_image.mp (Finset.min'_mem (orbitSet g x) _)
+    obtain ⟨b, _, hb⟩ := Finset.mem_image.mp (hmin ▸ Finset.min'_mem (orbitSet g (f₁ x)) _)
+    have hsemi : Function.Semiconj f₁ g.symm g := fun y => by simp [g, hf₁, hf₁s, hf₂s]
+    exact hne_iter (a.val + b.val) ((g.symm)^[b.val] x) <| by
+      rw [Function.iterate_add_apply, (g.rightInverse_symm.iterate b.val) x, ha.trans hb.symm,
+        ← hsemi.iterate_right b.val x]
+  have hflip : ∀ u v : Fin n, u ≠ v → decide (v < u) = !decide (u < v) := by grind
+  refine ⟨fun x => by simpa only [involutionTwoColor, g, hf₁] using hflip _ _ (horb_ne x),
+    fun x => ?_⟩
+  have hm1 : orbitMin hn g (f₂ x) = orbitMin hn g (f₁ x) := by
+    rw [show f₂ x = g (f₁ x) by simp [g, hf₁], orbitMin_apply]
+  have hm2 : orbitMin hn g (f₁ (f₂ x)) = orbitMin hn g x := by
+    rw [← orbitMin_apply hn g (f₁ (f₂ x)), show g (f₁ (f₂ x)) = x by simp [g, hf₁, hf₂]]
+  simpa only [involutionTwoColor, g, hm1, hm2] using hflip _ _ (horb_ne x)
 
 /-- Total number of 2×2 switches in the order-`k` Beneš network: `0` for `k = 0`, `1` for `k = 1`,
 and `(2k - 1) * 2 ^ (k - 1)` for `k ≥ 1`. -/
@@ -255,10 +221,11 @@ theorem benesSwitchCount_succ (k : ℕ) :
 theorem benesSwitchCount_le (k : ℕ) :
     benesSwitchCount k ≤ k * 2 ^ k := by
   cases k with
-  | zero => simp [benesSwitchCount]
+  | zero => decide
   | succ k =>
     rw [benesSwitchCount_succ, pow_succ]
-    exact (Nat.mul_le_mul_right (2 ^ k) (by omega : 2 * k + 1 ≤ 2 * k + 2)).trans_eq (by ring)
+    calc (2 * k + 1) * 2 ^ k ≤ (2 * k + 2) * 2 ^ k := Nat.mul_le_mul_right _ (by omega)
+      _ = (k + 1) * (2 ^ k * 2) := by ring
 
 private def extractLeft {m : ℕ} : (u : Fin m ⊕ Fin m) → u.isRight = false → Fin m
   | .inl k, _ => k
@@ -329,30 +296,6 @@ private def benesStepColor {m : ℕ} (hm : 0 < m) (π : Equiv.Perm (Fin m ⊕ Fi
   let f₂ : Equiv.Perm (Fin (m + m)) := π'.trans (f₁.trans π'.symm)
   fun u => involutionTwoColor (by omega) f₁ f₂ (e u)
 
-private theorem benesStepColor_spec {m : ℕ} (hm : 0 < m) (π : Equiv.Perm (Fin m ⊕ Fin m)) :
-    (∀ v : Fin m ⊕ Fin m,
-      benesStepColor hm π (Equiv.sumComm (Fin m) (Fin m) v) = !benesStepColor hm π v) ∧
-    (∀ v : Fin m ⊕ Fin m,
-      benesStepColor hm π (π.symm (Equiv.sumComm (Fin m) (Fin m) (π v))) =
-        !benesStepColor hm π v) := by
-  let e : Fin m ⊕ Fin m ≃ Fin (m + m) := finSumFinEquiv
-  let f₁ : Equiv.Perm (Fin (m + m)) := e.symm.trans ((Equiv.sumComm (Fin m) (Fin m)).trans e)
-  let π' : Equiv.Perm (Fin (m + m)) := e.symm.trans (π.trans e)
-  let f₂ : Equiv.Perm (Fin (m + m)) := π'.trans (f₁.trans π'.symm)
-  have hf₁ : ∀ x, f₁ (f₁ x) = x := fun x => by simp [f₁]
-  have hf₁_ne : ∀ x, f₁ x ≠ x := fun x h => by
-    have h' : (e.symm x).swap = e.symm x := by simpa [f₁] using congrArg e.symm h
-    cases hu : e.symm x <;> simp [hu] at h'
-  have hf₂ : ∀ x, f₂ (f₂ x) = x := fun x => by simp [f₂, hf₁]
-  have hf₂_ne : ∀ x, f₂ x ≠ x := fun x h =>
-    hf₁_ne (π' x) (π'.symm.injective (by simpa [f₂] using h))
-  obtain ⟨hcol1, hcol2⟩ := involutionTwoColor_spec (by omega) f₁ f₂ hf₁ hf₂ hf₁_ne hf₂_ne
-  refine ⟨fun v => ?_, fun v => ?_⟩
-  · simpa only [benesStepColor, f₁, Equiv.trans_apply, Equiv.symm_apply_apply] using hcol1 (e v)
-  · have hstep : f₂ (e v) = e (π.symm (Equiv.sumComm (Fin m) (Fin m) (π v))) := by
-      simp [f₂, f₁, π']
-    simpa only [benesStepColor, hstep] using hcol2 (e v)
-
 private theorem benesStep_preserves_side {m : ℕ} (hm : 0 < m) (π : Equiv.Perm (Fin m ⊕ Fin m)) :
     let col := benesStepColor hm π
     let sOut : Fin m → Bool := fun j => col (.inl j)
@@ -360,20 +303,30 @@ private theorem benesStep_preserves_side {m : ℕ} (hm : 0 < m) (π : Equiv.Perm
     let M := (sumLayerPerm sOut).trans (π.trans (sumLayerPerm sIn))
     ∀ u : Fin m ⊕ Fin m, (M u).isRight = u.isRight := by
   intro col sOut sIn M u
-  obtain ⟨hc_swap, hc_pi⟩ := benesStepColor_spec hm π
-  have hOut : ∀ v, col (sumLayerPerm sOut v) = v.isRight := fun v => by
-    cases v with
-    | inl j | inr j =>
-      have hswap : col (.inr j) = !col (.inl j) := by simpa [col] using hc_swap (.inl j)
-      cases h : col (.inl j) <;> simp [sumLayerPerm, sOut, h, hswap]
-  have hIn : ∀ w, (sumLayerPerm sIn w).isRight = col (π.symm w) := fun w => by
-    cases w with
-    | inl j | inr j =>
-      have hswap : col (π.symm (.inr j)) = !col (π.symm (.inl j)) := by
-        simpa [col] using hc_pi (π.symm (.inl j))
-      cases h : col (π.symm (.inl j)) <;> simp [sumLayerPerm, sIn, h, hswap]
-  change (sumLayerPerm sIn (π (sumLayerPerm sOut u))).isRight = u.isRight
-  rw [hIn, π.symm_apply_apply, hOut]
+  let e : Fin m ⊕ Fin m ≃ Fin (m + m) := finSumFinEquiv
+  let f₁ : Equiv.Perm (Fin (m + m)) := e.symm.trans ((Equiv.sumComm (Fin m) (Fin m)).trans e)
+  let π' : Equiv.Perm (Fin (m + m)) := e.symm.trans (π.trans e)
+  let f₂ : Equiv.Perm (Fin (m + m)) := π'.trans (f₁.trans π'.symm)
+  have hf₁ : ∀ x, f₁ (f₁ x) = x := fun x => by simp [f₁]
+  have hf₁_ne : ∀ x, f₁ x ≠ x := fun x h => by
+    have h' : Equiv.sumComm (Fin m) (Fin m) (e.symm x) = e.symm x :=
+      e.injective (by simpa [f₁] using h)
+    cases hu : e.symm x <;> simp [hu] at h'
+  have hf₂ : ∀ x, f₂ (f₂ x) = x := fun x => by simp [f₂, hf₁]
+  have hf₂_ne : ∀ x, f₂ x ≠ x := fun x h =>
+    hf₁_ne (π' x) (π'.symm.injective (by simpa [f₂] using h))
+  obtain ⟨hcol1, hcol2⟩ := involutionTwoColor_spec (by omega) f₁ f₂ hf₁ hf₂ hf₁_ne hf₂_ne
+  have hc₁ (j) : col (.inr j) = !col (.inl j) := by
+    simpa only [col, benesStepColor, f₁, Equiv.trans_apply, Equiv.symm_apply_apply,
+      Equiv.sumComm_apply, Sum.swap_inl] using hcol1 (e (.inl j))
+  have hc₂ (j) : col (π.symm (.inr j)) = !col (π.symm (.inl j)) := by
+    simpa only [col, benesStepColor, show f₂ (e (π.symm (.inl j))) = e (π.symm (.inr j)) by
+      simp [f₂, f₁, π']] using hcol2 (e (π.symm (.inl j)))
+  have hOut : ∀ v, col (sumLayerPerm sOut v) = v.isRight := by
+    rintro (j | j) <;> cases h : col (.inl j) <;> simp [sumLayerPerm, sOut, h, hc₁]
+  have hIn : ∀ w, (sumLayerPerm sIn w).isRight = col (π.symm w) := by
+    rintro (j | j) <;> cases h : col (π.symm (.inl j)) <;> simp [sumLayerPerm, sIn, h, hc₂]
+  exact (hIn _).trans ((congrArg col (π.symm_apply_apply _)).trans (hOut u))
 
 /-- Computable recursive Beneš switch-routing algorithm: produces `benesSwitchCount k` switch bits
 routing an arbitrary permutation `π : Equiv.Perm (Fin (2 ^ k))` [Benes1964], [Waksman1968]. -/
@@ -396,44 +349,34 @@ def benesRoute : (k : ℕ) → Equiv.Perm (Fin (2 ^ k)) → Fin (benesSwitchCoun
     let cBot := benesRoute (k + 1) (restrictRightPerm M hM)
     Fin.append (Fin.append sIn (Fin.append cTop cBot)) sOut
 
-private theorem sumLayerPerm_self {m : ℕ} (s : Fin m → Bool) (u : Fin m ⊕ Fin m) :
-    sumLayerPerm s (sumLayerPerm s u) = u :=
-  (sumLayerPerm s).left_inv u
-
-private theorem sumCongr_restrict {m : ℕ} (M : Equiv.Perm (Fin m ⊕ Fin m))
-    (hM : ∀ u : Fin m ⊕ Fin m, (M u).isRight = u.isRight) :
-    Equiv.sumCongr (restrictLeftPerm M hM) (restrictRightPerm M hM) = M :=
-  Equiv.ext fun | .inl _ => inl_extractLeft _ _ | .inr _ => inr_extractRight _ _
-
 /-- **Beneš–Waksman rearrangeability theorem:** for every `k : ℕ` and every permutation
 `π : Equiv.Perm (Fin (2 ^ k))`, `benesRoute k π` routes `π` exactly through `benesNetwork k`
 [Benes1964], [Waksman1968]. -/
 theorem benesNetwork_benesRoute (k : ℕ) (π : Equiv.Perm (Fin (2 ^ k))) :
     benesNetwork k (benesRoute k π) = π := by
-  match k with
-  | 0 =>
-    exact Equiv.ext fun i =>
-      Fin.ext ((Nat.lt_one_iff.mp i.isLt).trans (Nat.lt_one_iff.mp (π i).isLt).symm)
-  | 1 =>
-    ext i
-    have hne : π 0 ≠ π 1 := fun h => absurd (π.injective h) (by decide)
-    have hval (j : Fin (2 ^ 1)) : π j = 0 ∨ π j = 1 :=
-      (Nat.lt_or_eq_of_le (Nat.le_of_lt_succ (π j).isLt)).imp
-        (fun h => Fin.ext (Nat.lt_one_iff.mp h)) Fin.ext
-    rcases hval 0 with h0 | h0 <;> rcases hval 1 with h1 | h1
-    · exact absurd (h0.trans h1.symm) hne
-    · fin_cases i <;>
-        simp only [Fin.zero_eta, Fin.mk_one, benesNetwork, benesRoute, h0, h1] <;> decide
-    · fin_cases i <;>
-        simp only [Fin.zero_eta, Fin.mk_one, benesNetwork, benesRoute, h0, h1] <;> decide
-    · exact absurd (h0.trans h1.symm) hne
-  | k + 2 =>
-    have ih := benesNetwork_benesRoute (k + 1)
-    ext i
-    dsimp only [benesNetwork, benesRoute]
-    simp only [Fin.append_left, Fin.append_right, ih, sumCongr_restrict,
-      layerPerm, Equiv.trans_apply, Equiv.symm_trans_apply, Equiv.symm_symm,
-      Equiv.symm_apply_apply, Equiv.apply_symm_apply, sumLayerPerm_self]
+  induction k with
+  | zero =>
+    exact Equiv.ext fun i => Fin.ext ((Nat.lt_one_iff.mp (benesNetwork 0 _ i).isLt).trans
+      (Nat.lt_one_iff.mp (π i).isLt).symm)
+  | succ k ih =>
+    cases k with
+    | zero =>
+      have hne : π 0 ≠ π 1 := π.injective.ne (by decide)
+      ext i
+      dsimp only [benesRoute]
+      rcases (show i = 0 ∨ i = 1 from by fin_cases i <;> simp) with rfl | rfl <;>
+        generalize π 0 = a at hne ⊢ <;> generalize π 1 = b at hne ⊢ <;>
+        fin_cases a <;> fin_cases b <;> first | exact absurd rfl hne | decide
+    | succ k =>
+      have hcong {m : ℕ} (M : Equiv.Perm (Fin m ⊕ Fin m)) (hM) :
+          Equiv.sumCongr (restrictLeftPerm M hM) (restrictRightPerm M hM) = M :=
+        Equiv.ext fun | .inl _ => inl_extractLeft _ _ | .inr _ => inr_extractRight _ _
+      have hinv {m : ℕ} (s : Fin m → Bool) (u) : sumLayerPerm s (sumLayerPerm s u) = u :=
+        (sumLayerPerm s).left_inv u
+      ext i
+      simp only [benesNetwork, benesRoute, Fin.append_left, Fin.append_right, ih, hcong,
+        layerPerm, Equiv.trans_apply, Equiv.symm_apply_apply, Equiv.symm_trans_apply,
+        Equiv.symm_symm, hinv, Equiv.apply_symm_apply]
 
 /-! ### Part 3: Compiling Beneš networks to `B₂` circuits -/
 
@@ -509,10 +452,10 @@ private theorem size_appendPairs {σ : Signature} {n : ℕ} (r : ℕ) (cs : Fin 
 private theorem depth_appendPairs_le {σ : Signature} {n : ℕ} (r : ℕ) (cs : Fin r → Circuit σ n 2)
     {D : ℕ} (h : ∀ j, (cs j).depth ≤ D) : (appendPairs r cs).depth ≤ D := by
   induction r with
-  | zero => circuit_bound [appendPairs]
+  | zero => simp only [appendPairs, circuit_simps, Nat.zero_le]
   | succ r ih =>
-    have h1 := ih (fun j => cs j.castSucc) fun j => h j.castSucc
-    have h2 := h (Fin.last r)
+    have := ih _ fun j => h j.castSucc
+    have := h (Fin.last r)
     circuit_bound [appendPairs]
 
 private theorem eval_appendPairs {σ : Signature} {U : Type*} {n : ℕ}
@@ -524,67 +467,72 @@ private theorem eval_appendPairs {σ : Signature} {U : Type*} {n : ℕ}
   | succ r ih =>
     refine Fin.lastCases ?_ (fun j => ?_) j <;>
       simp only [appendPairs, circuit_simps, finCongr_apply]
-    · exact Fin.append_right _ _ b
-    · exact (Fin.append_left _ _ ⟨2 * j.val + b.val, by omega⟩).trans (ih _ j)
+    · rw [show Fin.cast _ _ = Fin.natAdd (2 * r) b from Fin.ext (by simp), Fin.append_right]
+    · rw [show Fin.cast _ _ = Fin.castAdd 2 ⟨2 * j.val + b.val, by omega⟩ from Fin.ext (by simp),
+        Fin.append_left, ih]
 
 private theorem size_switchLayerB2 (m : ℕ) : (switchLayerB2 m).size = 4 * m := by
-  simp only [switchLayerB2, circuit_simps, size_appendPairs, size_switch2B2, Nat.zero_add,
-    Nat.add_zero, mul_comm]
+  simp only [switchLayerB2, circuit_simps, size_appendPairs, Nat.zero_add, Nat.add_zero]
+  exact Nat.mul_comm m 4
 
 private theorem depth_switchLayerB2_le (m : ℕ) : (switchLayerB2 m).depth ≤ 3 := by
-  have hs : switch2B2.depth ≤ 3 := depth_switch2B2.le
+  have : switch2B2.depth ≤ 3 := by decide
   refine (Circuit.depth_comp_le _ _).trans ?_
   rw [Circuit.depth_wiring, Nat.zero_add]
   exact depth_appendPairs_le m _ fun _ => by circuit_bound
 
-private theorem eval_switchLayerB2 (m : ℕ) (x : Fin (m + m) → Bool) (s : Fin m → Bool) :
-    (switchLayerB2 m).eval fullInterpretation (Fin.append x s) = fun i => x (layerPerm m s i) :=
-  funext fun i => by
-    induction i using Fin.addCases with
-    | left j =>
-      simp only [switchLayerB2, circuit_simps, Fin.addCases_left, layerPerm, Equiv.trans_apply,
-        finSumFinEquiv_symm_apply_castAdd, sumLayerPerm, Equiv.coe_fn_mk]
-      refine (eval_appendPairs fullInterpretation m _ _ j 0).trans ?_
-      cases h : s j <;> simp [circuit_simps, eval_switch2B2_zero, h]
-    | right j =>
-      simp only [switchLayerB2, circuit_simps, Fin.addCases_right, layerPerm, Equiv.trans_apply,
-        finSumFinEquiv_symm_apply_natAdd, sumLayerPerm, Equiv.coe_fn_mk]
-      refine (eval_appendPairs fullInterpretation m _ _ j 1).trans ?_
-      cases h : s j <;> simp [circuit_simps, eval_switch2B2_one, h]
-
-private theorem eval_append_comp_addCases {a b c d : ℕ} (x : Fin a → Bool)
-    (y : Fin b → Bool) (f : Fin c → Fin a) (g : Fin d → Fin b) :
-    (fun u => Fin.append x y (Fin.addCases (fun j => Fin.castAdd b (f j))
-      (fun j => Fin.natAdd a (g j)) u)) =
-      Fin.append (fun j => x (f j)) (fun j => y (g j)) := funext fun u => by
-  induction u using Fin.addCases <;> simp
+private theorem eval_switchLayerB2 (m : ℕ) (v : Fin (m + m + m) → Bool) (i : Fin (m + m)) :
+    (switchLayerB2 m).eval fullInterpretation v i =
+      v (Fin.castAdd m (layerPerm m (fun j => v (Fin.natAdd (m + m) j)) i)) := by
+  have hsw (u : Fin 3 → Bool) :
+      (switch2B2.eval fullInterpretation u 0 = if u 2 then u 1 else u 0) ∧
+      (switch2B2.eval fullInterpretation u 1 = if u 2 then u 0 else u 1) := by
+    change (xor (u 0) (u 2 && xor (u 0) (u 1)) = _) ∧ (xor (u 1) (u 2 && xor (u 0) (u 1)) = _)
+    cases u 0 <;> cases u 1 <;> cases u 2 <;> decide
+  induction i using Fin.addCases <;>
+    simp only [switchLayerB2, circuit_simps, Fin.addCases_left, Fin.addCases_right, layerPerm,
+      Equiv.trans_apply, finSumFinEquiv_symm_apply_castAdd, finSumFinEquiv_symm_apply_natAdd,
+      sumLayerPerm, Equiv.coe_fn_mk]
+  · rename_i j
+    rw [show (⟨2 * j.val, by omega⟩ : Fin (2 * m)) = ⟨2 * j.val + (0 : Fin 2).val, by omega⟩
+      from rfl, eval_appendPairs]
+    simp only [circuit_simps, (hsw _).1, Matrix.cons_val_two, Matrix.cons_val_succ, Matrix.vecHead,
+      Matrix.vecTail]
+    split_ifs <;> simp
+  · rename_i j
+    rw [show (⟨2 * j.val + 1, by omega⟩ : Fin (2 * m)) = ⟨2 * j.val + (1 : Fin 2).val, by omega⟩
+      from rfl, eval_appendPairs]
+    simp only [circuit_simps, (hsw _).2, Matrix.cons_val_two, Matrix.cons_val_succ, Matrix.vecHead,
+      Matrix.vecTail]
+    split_ifs <;> simp
 
 /-- Semantic correctness of `universalBenesCircuit`: evaluates to `x ∘ benesNetwork k cfg`. -/
 theorem eval_universalBenesCircuit (k : ℕ) (x : Fin (2 ^ k) → Bool)
     (cfg : Fin (benesSwitchCount k) → Bool) (i : Fin (2 ^ k)) :
     (universalBenesCircuit k).eval fullInterpretation (Fin.append x cfg) i =
       x (benesNetwork k cfg i) := by
-  match k with
-  | 0 => exact Fin.append_left x cfg i
-  | 1 =>
-    dsimp only [benesSwitchCount] at cfg
-    simp only [universalBenesCircuit, circuit_simps, Function.comp_def, benesSwitchCount,
-      eval_append_comp_addCases, eval_switchLayerB2, benesNetwork, Equiv.trans_apply]
-  | k + 2 =>
-    have ih := eval_universalBenesCircuit (k + 1)
-    dsimp only [benesSwitchCount] at cfg
-    simp only [universalBenesCircuit, circuit_simps, Function.comp_def, benesSwitchCount,
-      eval_append_comp_addCases, eval_switchLayerB2, Fin.addCases_left, Fin.addCases_right,
-      Fin.append_right]
-    generalize hu : layerPerm (2 ^ (k + 1)) _ (castHalf (k + 1) i) = u
-    induction u using Fin.addCases with
-    | left j =>
-      rw [Fin.append_left, ih]
-      simp [benesNetwork, hu]
-    | right j =>
-      rw [Fin.append_right, ih]
-      simp only [benesNetwork, Equiv.trans_apply, hu, finSumFinEquiv_symm_apply_natAdd,
-        Equiv.sumCongr_apply, Sum.map_inr, finSumFinEquiv_apply_right]
+  have hmain : ∀ (k : ℕ) (v : Fin (2 ^ k + benesSwitchCount k) → Bool) (i : Fin (2 ^ k)),
+      (universalBenesCircuit k).eval fullInterpretation v i =
+        v (Fin.castAdd _ (benesNetwork k (fun j => v (Fin.natAdd _ j)) i)) := by
+    intro k
+    induction k with
+    | zero => exact fun _ _ => rfl
+    | succ k ih =>
+      intro v i
+      cases k with
+      | zero =>
+        simp only [universalBenesCircuit, circuit_simps, eval_switchLayerB2, Fin.addCases_left,
+          Fin.addCases_right, benesNetwork, Equiv.trans_apply]
+        rfl
+      | succ k =>
+        simp only [universalBenesCircuit, circuit_simps, eval_switchLayerB2, Fin.addCases_right]
+        generalize hu : layerPerm (2 ^ (k + 1)) _ (castHalf (k + 1) i) = u
+        induction u using Fin.addCases <;>
+          simp only [circuit_simps, ih, Fin.addCases_left, Fin.addCases_right, eval_switchLayerB2,
+            benesNetwork, Equiv.trans_apply, hu, finSumFinEquiv_symm_apply_castAdd,
+            finSumFinEquiv_symm_apply_natAdd, Equiv.sumCongr_apply, Sum.map_inl, Sum.map_inr,
+            finSumFinEquiv_apply_left, finSumFinEquiv_apply_right]
+  simpa only [Fin.append_left, Fin.append_right] using hmain k (Fin.append x cfg) i
 
 /-- Evaluating `universalBenesCircuit k` with control vector `benesRoute k π` computes `x ∘ π`. -/
 theorem eval_universalBenesCircuit_benesRoute (k : ℕ) (π : Equiv.Perm (Fin (2 ^ k)))
@@ -596,13 +544,14 @@ theorem eval_universalBenesCircuit_benesRoute (k : ℕ) (π : Equiv.Perm (Fin (2
 /-- Exact gate count of `universalBenesCircuit k`: `4 * benesSwitchCount k`. -/
 theorem size_universalBenesCircuit (k : ℕ) :
     (universalBenesCircuit k).size = 4 * benesSwitchCount k := by
-  match k with
-  | 0 => rfl
-  | 1 => simp [universalBenesCircuit, benesSwitchCount, circuit_simps, size_switchLayerB2]
-  | k + 2 =>
-    simp only [universalBenesCircuit, benesSwitchCount, circuit_simps, size_switchLayerB2,
-      size_universalBenesCircuit (k + 1)]
-    ring
+  induction k with
+  | zero => rfl
+  | succ k ih =>
+    cases k with
+    | zero => simp [universalBenesCircuit, benesSwitchCount, circuit_simps, size_switchLayerB2]
+    | succ k =>
+      simp only [universalBenesCircuit, benesSwitchCount, circuit_simps, size_switchLayerB2, ih]
+      ring
 
 /-- Tight `O(N log N)` gate-count upper bound `4 * k * 2 ^ k` for `universalBenesCircuit k`. -/
 theorem size_universalBenesCircuit_le (k : ℕ) :
@@ -614,15 +563,11 @@ theorem size_universalBenesCircuit_le (k : ℕ) :
 `3 * (2 * k - 1)` for all `k`). -/
 theorem depth_universalBenesCircuit_le (k : ℕ) :
     (universalBenesCircuit k).depth ≤ 3 * (2 * k - 1) := by
-  match k with
-  | 0 => exact (Circuit.depth_wiring (Fin.castAdd 0)).le
-  | 1 =>
-    have hsw := depth_switchLayerB2_le 1
-    circuit_bound [universalBenesCircuit]
-  | k + 2 =>
-    have ih := depth_universalBenesCircuit_le (k + 1)
-    have hsw := depth_switchLayerB2_le (2 ^ (k + 1))
-    circuit_bound [universalBenesCircuit]
+  induction k with
+  | zero => exact (Circuit.depth_wiring (Fin.castAdd 0)).le
+  | succ k ih =>
+    have := depth_switchLayerB2_le (2 ^ k)
+    cases k <;> circuit_bound [universalBenesCircuit]
 
 /-! ### Part 4: Canonical subset-zeta / Möbius / Yates bridges for `hypercubeEvalB2` -/
 
@@ -635,15 +580,19 @@ theorem eval_hypercubeEvalB2_eq_subsetZeta (k : ℕ) (c : BitString (2 ^ k)) (u 
     (hypercubeEvalB2 k).eval fullInterpretation c u =
       bitEquiv (subsetZeta (fun S : Finset (Fin k) => bitEquiv.symm (c (Yates.maskIndex S)))
         (Yates.maskSet k u.val)) := by
-  rw [eval_hypercubeEvalB2, hypercubePolyEval, subsetZeta, ← Finset.sum_filter]
+  rw [eval_hypercubeEvalB2]
+  unfold hypercubePolyEval subsetZeta
   congr 1
-  refine Finset.sum_nbij' (fun i : Fin (2 ^ k) => Yates.maskSet k i.val) Yates.maskIndex
-    (fun i hi => by simpa [Finset.subset_iff, Yates.mem_maskSet] using (Finset.mem_filter.mp hi).2)
-    (fun S hS => Finset.mem_filter.mpr ⟨Finset.mem_univ _, fun j hj =>
-      Yates.mem_maskSet.mp (Finset.mem_powerset.mp hS
-        (Yates.maskSet_maskIndex S ▸ Yates.mem_maskSet.mpr hj))⟩)
+  rw [← Finset.sum_filter]
+  refine Finset.sum_nbij' (fun i => Yates.maskSet k i.val) Yates.maskIndex ?_ ?_
     (fun i _ => Yates.maskIndex_maskSet i) (fun S _ => Yates.maskSet_maskIndex S)
-    fun i _ => by rw [Yates.maskIndex_maskSet]
+    (fun i _ => by rw [Yates.maskIndex_maskSet])
+  · intro i hi
+    simpa only [Finset.mem_powerset, Finset.subset_iff, Yates.mem_maskSet] using
+      (Finset.mem_filter.mp hi).2
+  · intro S hS
+    simpa only [Finset.mem_filter, Finset.mem_univ, true_and, ← Yates.mem_maskSet,
+      Yates.maskSet_maskIndex, ← Finset.subset_iff, ← Finset.mem_powerset] using hS
 
 /-- The pure-XOR `B₂` butterfly `SparsePolyShiftFFT.hypercubeEvalB2 k` computes
 `Cslib.BitString.subsetMobius` over `ZMod 2`. -/
@@ -653,8 +602,7 @@ theorem eval_hypercubeEvalB2_eq_subsetMobius (k : ℕ) (c : BitString (2 ^ k)) (
         (Yates.maskSet k u.val)) := by
   rw [eval_hypercubeEvalB2_eq_subsetZeta]
   congr 1
-  refine Finset.sum_congr rfl fun T _ => ?_
-  simp [CharTwo.neg_one_eq_one]
+  exact Finset.sum_congr rfl fun T _ => by simp [zsmul_eq_mul, CharTwo.neg_one_eq_one]
 
 /-- The pure-XOR `B₂` butterfly `SparsePolyShiftFFT.hypercubeEvalB2 k` computes `Yates.zeta` over
 `ZMod 2` [Yates1937]. -/
@@ -663,7 +611,9 @@ theorem eval_hypercubeEvalB2_eq_yates_zeta (k : ℕ) (c : BitString (2 ^ k)) (u 
       bitEquiv ((Yates.zeta (Vector.ofFn fun i : Fin (2 ^ k) => bitEquiv.symm (c i)))[u.val]'(
         u.isLt)) := by
   rw [eval_hypercubeEvalB2_eq_subsetZeta, Yates.getElem_zeta]
-  exact fun m hm => by simp [Yates.maskIndex_maskSet (⟨m, hm⟩ : Fin (2 ^ k))]
+  intro m hm
+  simpa only [Vector.getElem_ofFn] using
+    congrArg (fun j => bitEquiv.symm (c j)) (Yates.maskIndex_maskSet (⟨m, hm⟩ : Fin (2 ^ k))).symm
 
 /-- **Exact depth of `SparsePolyShiftFFT.hypercubeEvalB2`:** `k = Nat.log 2 (2 ^ k)`.
 The upper bound is `SparsePolyShiftFFT.depth_hypercubeEvalB2_le`; the matching lower bound follows
@@ -672,22 +622,22 @@ theorem depth_hypercubeEvalB2 (k : ℕ) : (hypercubeEvalB2 k).depth = k := by
   refine le_antisymm (depth_hypercubeEvalB2_le k) ?_
   let o : Fin (2 ^ k) := ⟨2 ^ k - 1, Nat.sub_lt (Nat.two_pow_pos k) (by decide)⟩
   let S := (hypercubeEvalB2 k).program.wireSupport ((hypercubeEvalB2 k).outputs o)
-  have hmem : ∀ i : Fin (2 ^ k), i ∈ S := fun i => by_contra fun hi => by
-    have heq : (hypercubeEvalB2 k).eval fullInterpretation (fun _ => false) o =
-        (hypercubeEvalB2 k).eval fullInterpretation (fun j => decide (j = i)) o :=
-      Program.trace_congr _ _ _ _ _ fun j hj => by
+  have hmem (i : Fin (2 ^ k)) : i ∈ S := by
+    by_contra hi
+    have heq : (hypercubeEvalB2 k).eval fullInterpretation (fun j => decide (j = i)) o =
+        (hypercubeEvalB2 k).eval fullInterpretation (fun _ => false) o :=
+      Program.trace_congr _ fullInterpretation _ _ _ fun j hj => by
         simp [show j ≠ i from fun h => hi (h ▸ hj)]
-    rw [eval_hypercubeEvalB2, eval_hypercubeEvalB2, hypercubePolyEval, hypercubePolyEval] at heq
-    have hsum : (∑ t : Fin (2 ^ k), if ∀ j : Fin k, t.val.testBit j.val = true →
-        o.val.testBit j.val = true then bitEquiv.symm (decide (t = i)) else 0) = 1 :=
-      (Finset.sum_eq_single i (fun t _ hti => by simp [hti]) (by simp)).trans (by simp [o])
-    simp [hsum] at heq
-  exact (Nat.pow_le_pow_iff_right (a := 2) (by decide)).mp <|
-    (by simp : 2 ^ k = (Finset.univ : Finset (Fin (2 ^ k))).card).trans_le <|
-      (Finset.card_le_card fun i _ => hmem i).trans <|
-        (Program.card_wireSupport_le_pow
-          (Program.fanInAtMost_of_arity_le (r := 2)
-            (fun op => by cases op <;> simp [fullSignature]) _) _).trans
-          (Nat.pow_le_pow_right (by decide) (Circuit.outputDepths_le_depth _ o))
+    rw [eval_hypercubeEvalB2, eval_hypercubeEvalB2, hypercubePolyEval, hypercubePolyEval,
+      Finset.sum_eq_single_of_mem i (Finset.mem_univ _) fun t _ hti => by simp [hti]] at heq
+    simp [o] at heq
+  have hfan : (hypercubeEvalB2 k).program.FanInAtMost 2 :=
+    Program.fanInAtMost_of_arity_le (fun op => by cases op <;> simp [fullSignature]) _
+  refine (Nat.pow_le_pow_iff_right (a := 2) (by decide)).mp ?_
+  calc 2 ^ k = (Finset.univ : Finset (Fin (2 ^ k))).card := by simp
+    _ ≤ S.card := Finset.card_le_card fun i _ => hmem i
+    _ ≤ 2 ^ (hypercubeEvalB2 k).depth :=
+      (Program.card_wireSupport_le_pow hfan _).trans
+        (Nat.pow_le_pow_right (by decide) (Circuit.outputDepths_le_depth _ o))
 
 end Cslib.Circuits.Boolean.UpperBounds

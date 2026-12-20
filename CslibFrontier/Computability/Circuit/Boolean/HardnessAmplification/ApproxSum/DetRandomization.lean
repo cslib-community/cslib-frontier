@@ -15,7 +15,6 @@ public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 
 import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Probability.Concentration
-import CslibFrontier.Tactic.FinIndex
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
@@ -119,28 +118,22 @@ bits `u : UpperIdx k → Bool`. -/
   fun ⟨(i, j), _⟩ => decide (A i j = 1)
 
 theorem isHessenberg_hessenbergOfUpper {k : ℕ} (u : UpperIdx k → Bool) :
-    IsHessenberg (hessenbergOfUpper u) :=
-  ⟨fun i j hlt => by simp [hessenbergOfUpper, show ¬ i ≤ j by omega,
-      show i.val ≠ j.val + 1 by omega],
-   fun i j heq => by simp [hessenbergOfUpper, show ¬ i ≤ j by omega, heq]⟩
+    IsHessenberg (hessenbergOfUpper u) := by
+  constructor <;> intro i j h <;> simp only [hessenbergOfUpper, Matrix.of_apply] <;>
+    split_ifs <;> first | rfl | omega
 
 theorem hessenbergOfUpper_upperOfMatrix {k : ℕ} {A : Matrix (Fin k) (Fin k) (ZMod 2)}
     (hA : IsHessenberg A) :
     hessenbergOfUpper (upperOfMatrix A) = A := by
   ext i j
   simp only [hessenbergOfUpper, upperOfMatrix, Matrix.of_apply]
-  by_cases hle : i.val ≤ j.val
-  · simp only [hle, ↓reduceDIte]
-    rcases ZMod.eq_zero_or_one (A i j) with h | h <;> simp [h]
-  · simp only [hle, ↓reduceDIte]
-    split_ifs with heq
-    · exact (hA.2 i j heq).symm
-    · exact (hA.1 i j (by omega)).symm
+  rcases ZMod.eq_zero_or_one (A i j) with h | h <;> grind [IsHessenberg]
 
 theorem upperOfMatrix_hessenbergOfUpper {k : ℕ} (u : UpperIdx k → Bool) :
-    upperOfMatrix (hessenbergOfUpper u) = u :=
-  funext fun p => by
-    cases h : u p <;> simp [upperOfMatrix, hessenbergOfUpper, Fin.le_def.2 p.property, h]
+    upperOfMatrix (hessenbergOfUpper u) = u := by
+  funext ⟨⟨i, j⟩, hij⟩
+  simp only [upperOfMatrix, hessenbergOfUpper, Matrix.of_apply, hij, ↓reduceDIte]
+  cases u ⟨(i, j), hij⟩ <;> decide
 
 /-- Boolean determinant function on the `k * (k + 1) / 2` upper-triangular bits of a `k × k`
 upper-Hessenberg unit-subdiagonal binary matrix. -/
@@ -182,44 +175,46 @@ the diagonal). -/
 
 theorem det_randActMat {k : ℕ} (r : RandPair k) (A : Matrix (Fin k) (Fin k) (ZMod 2)) :
     (randActMat r A).det = A.det := by
-  have hL : (unitUpperMat r.1).det = 1 :=
-    (Matrix.det_of_isUpperTriangular fun i j (h : j < i) => by
-        simp [unitUpperMat, ne_of_gt h, not_lt.mpr h.le]).trans
-      (Finset.prod_eq_one fun i _ => by simp [unitUpperMat])
-  have hR : (colShiftMat r.2).det = 1 :=
-    (Matrix.det_of_isUpperTriangular fun i j (h : j < i) => by
-        simp [colShiftMat, ne_of_gt h, show ¬ (j.val = k - 1 ∧ i.val < k - 1) by omega]).trans
-      (Finset.prod_eq_one fun i _ => by simp [colShiftMat])
-  simp only [randActMat, Matrix.det_mul, hL, hR, one_mul, mul_one]
+  have hdet {M : Matrix (Fin k) (Fin k) (ZMod 2)} (h : M.BlockTriangular id)
+      (hd : ∀ i, M i i = 1) : M.det = 1 :=
+    (Matrix.det_of_isUpperTriangular h).trans (Finset.prod_eq_one fun i _ => hd i)
+  rw [randActMat, Matrix.det_mul, Matrix.det_mul,
+    hdet (M := unitUpperMat r.1) (fun i j hij => by
+      simp only [unitUpperMat, Matrix.of_apply, (ne_of_gt hij : i ≠ j),
+        (not_lt.mpr hij.le : ¬ i.val < j.val), ↓reduceIte, ↓reduceDIte])
+      (fun _ => by simp only [unitUpperMat, Matrix.of_apply, ↓reduceIte]),
+    hdet (M := colShiftMat r.2) (fun i j hij => by
+      simp only [colShiftMat, Matrix.of_apply, (ne_of_gt hij : i ≠ j),
+        show ¬ (j.val = k - 1 ∧ i.val < k - 1) by grind, ↓reduceIte, ↓reduceDIte])
+      (fun _ => by simp only [colShiftMat, Matrix.of_apply, ↓reduceIte]), one_mul, mul_one]
 
 private theorem isHessenberg_unitUpper_mul {k : ℕ} (ℓ : StrictUpperIdx k → Bool)
     {A : Matrix (Fin k) (Fin k) (ZMod 2)} (hA : IsHessenberg A) :
     IsHessenberg (unitUpperMat ℓ * A) := by
-  have hzero (i m : Fin k) (h : m < i) : unitUpperMat ℓ i m = 0 := by
-    simp [unitUpperMat, ne_of_gt h, not_lt.mpr h.le]
   refine ⟨fun i j hlt => ?_, fun i j heq => ?_⟩
   · rw [Matrix.mul_apply]
-    exact Finset.sum_eq_zero fun m _ =>
-      if hmi : m < i then by simp [hzero i m hmi] else by simp [hA.1 m j (by omega)]
+    refine Finset.sum_eq_zero fun m _ => ?_
+    simp only [unitUpperMat, Matrix.of_apply]
+    grind [IsHessenberg]
   · rw [Matrix.mul_apply, Finset.sum_eq_single_of_mem i (Finset.mem_univ _)]
     · simp [unitUpperMat, hA.2 i j heq]
-    · exact fun m _ hne =>
-        if hmi : m < i then by simp [hzero i m hmi] else by simp [hA.1 m j (by omega)]
+    · intro m _ hne
+      simp only [unitUpperMat, Matrix.of_apply]
+      grind [IsHessenberg]
 
 private lemma mul_colShiftMat_lt {k : ℕ} (B : Matrix (Fin k) (Fin k) (ZMod 2))
     (v : Fin (k - 1) → Bool) (i j : Fin k) (hj : j.val < k - 1) :
     (B * colShiftMat v) i j = B i j := by
   rw [Matrix.mul_apply, Finset.sum_eq_single_of_mem j (Finset.mem_univ _)]
   · simp [colShiftMat]
-  · intro m _ hne
-    simp [colShiftMat, hne, show ¬ (j.val = k - 1 ∧ m.val < k - 1) by omega]
+  · exact fun m _ hne => by simp [colShiftMat, hne, show ¬ (j.val = k - 1 ∧ m.val < k - 1) by omega]
 
 theorem isHessenberg_randActMat {k : ℕ} (r : RandPair k)
     {A : Matrix (Fin k) (Fin k) (ZMod 2)} (hA : IsHessenberg A) :
     IsHessenberg (randActMat r A) :=
   have hB := isHessenberg_unitUpper_mul r.1 hA
-  ⟨fun i j h => (mul_colShiftMat_lt _ r.2 i j (by omega)).trans (hB.1 i j h),
-   fun i j h => (mul_colShiftMat_lt _ r.2 i j (by omega)).trans (hB.2 i j h)⟩
+  ⟨fun i j hlt => (mul_colShiftMat_lt _ r.2 i j (by omega)).trans (hB.1 i j hlt),
+   fun i j heq => (mul_colShiftMat_lt _ r.2 i j (by omega)).trans (hB.2 i j heq)⟩
 
 theorem detHessenberg_randAct {k : ℕ} (r : RandPair k) (u : UpperIdx k → Bool) :
     detHessenberg (randAct r u) = detHessenberg u := by
@@ -232,82 +227,70 @@ upper-triangular and therefore has determinant `1`. -/
 private theorem det_hessenberg_submatrix {k : ℕ}
     {A : Matrix (Fin (k + 1)) (Fin (k + 1)) (ZMod 2)} (hA : IsHessenberg A) :
     (A.submatrix Fin.succ Fin.castSucc).det = 1 := by
-  rw [Matrix.det_of_isUpperTriangular fun i j h => hA.1 i.succ j.castSucc (by grind),
+  rw [Matrix.det_of_isUpperTriangular fun i j hij => hA.1 i.succ j.castSucc (by grind),
     Finset.prod_eq_one fun i _ => hA.2 i.succ i.castSucc rfl]
 
-/-- **Freeness (injectivity) of the `U_k × 𝔽₂^{k-1}` action** on any Hessenberg matrix. -/
+/-- **Freeness (injectivity) of the `U_k × 𝔽₂^{k-1}` action** on any Hessenberg matrix `u`. -/
 private lemma randAct_injective {k : ℕ} (u : UpperIdx k → Bool) :
     Function.Injective (fun r : RandPair k => randAct r u) := by
   rintro ⟨ℓ₁, v₁⟩ ⟨ℓ₂, v₂⟩ h
-  have hA := isHessenberg_hessenbergOfUpper u
-  let A := hessenbergOfUpper u
-  have heq : randActMat (ℓ₁, v₁) A = randActMat (ℓ₂, v₂) A := by
-    simpa only [randAct, A, hessenbergOfUpper_upperOfMatrix (isHessenberg_randActMat _ hA)] using
-      congrArg hessenbergOfUpper h
   cases k with
-  | zero => exact Prod.ext (funext fun p => p.val.1.elim0) (funext fun j => j.elim0)
+  | zero => exact Prod.ext (funext fun ⟨⟨i, _⟩, _⟩ => i.elim0) (funext fun i => i.elim0)
   | succ k' =>
-    have hℓ : ℓ₁ = ℓ₂ := by
-      obtain ⟨U, hU⟩ :=
-        (Matrix.isUnit_iff_isUnit_det _).2 (det_hessenberg_submatrix hA ▸ isUnit_one)
-      funext ⟨⟨i, j⟩, hij⟩
-      cases j using Fin.cases with
-      | zero => exact absurd hij (Nat.not_lt_zero _)
-      | succ r =>
-        let row (ℓ : StrictUpperIdx (k' + 1) → Bool) (m : Fin k') : ZMod 2 :=
-          unitUpperMat ℓ i m.succ
-        have hrow : row ℓ₁ ᵥ* U.val = row ℓ₂ ᵥ* U.val := funext fun c => by
-          have h1 := congrFun (congrFun heq i) c.castSucc
-          simp only [randActMat, mul_colShiftMat_lt _ _ i c.castSucc c.isLt, Matrix.mul_apply,
-            Fin.sum_univ_succ,
-            show unitUpperMat ℓ₁ i 0 = unitUpperMat ℓ₂ i 0 by simp [unitUpperMat]] at h1
-          simpa only [hU, Matrix.vecMul, dotProduct, Matrix.submatrix_apply, row] using
-            add_left_cancel h1
-        have hrow' : row ℓ₁ = row ℓ₂ := by
-          simpa only [Matrix.vecMul_vecMul, U.val_inv, Matrix.vecMul_one] using
-            congrArg (· ᵥ* U.inv) hrow
-        have hu := congrFun hrow' r
-        have hij' : i < r.succ := hij
-        cases h1 : ℓ₁ ⟨(i, r.succ), hij⟩ <;> cases h2 : ℓ₂ ⟨(i, r.succ), hij⟩ <;>
-          simp_all [row, unitUpperMat, ne_of_lt hij']
-    subst hℓ
-    obtain ⟨V, hV⟩ := (Matrix.isUnit_iff_isUnit_det _).2
-      (det_hessenberg_submatrix (isHessenberg_unitUpper_mul ℓ₁ hA) ▸ isUnit_one)
-    let col (v : Fin k' → Bool) (m : Fin k') : ZMod 2 :=
-      colShiftMat (k := k' + 1) v m.castSucc (Fin.last k')
-    have hcol : V.val *ᵥ col v₁ = V.val *ᵥ col v₂ := funext fun i => by
-      have h1 := congrFun (congrFun heq i.succ) (Fin.last k')
-      rw [randActMat, randActMat, Matrix.mul_apply, Matrix.mul_apply, Fin.sum_univ_castSucc,
-        Fin.sum_univ_castSucc,
-        show colShiftMat (k := k' + 1) v₁ (Fin.last k') (Fin.last k') = 1 by simp [colShiftMat],
-        show colShiftMat (k := k' + 1) v₂ (Fin.last k') (Fin.last k') = 1 by
-          simp [colShiftMat]] at h1
-      simpa only [hV, Matrix.mulVec, dotProduct, Matrix.submatrix_apply, col] using
-        add_right_cancel h1
-    have hcol' : col v₁ = col v₂ := by
+    have hA := isHessenberg_hessenbergOfUpper u
+    have heq := (hessenbergOfUpper_upperOfMatrix (isHessenberg_randActMat _ hA)).symm.trans <|
+      (congrArg hessenbergOfUpper h).trans
+        (hessenbergOfUpper_upperOfMatrix (isHessenberg_randActMat _ hA))
+    have hunit {M : Matrix (Fin (k' + 1)) (Fin (k' + 1)) (ZMod 2)} (hM : IsHessenberg M) :
+        IsUnit (M.submatrix Fin.succ Fin.castSucc) :=
+      (Matrix.isUnit_iff_isUnit_det _).mpr (det_hessenberg_submatrix hM ▸ isUnit_one)
+    obtain ⟨U, hU⟩ := hunit hA
+    have hL : (unitUpperMat ℓ₁).submatrix id Fin.succ =
+        (unitUpperMat ℓ₂).submatrix id Fin.succ := by
+      simpa only [Matrix.mul_assoc, U.val_inv, Matrix.mul_one] using congrArg (· * U.inv) (by
+        ext i j
+        have hcol := congrFun (congrFun heq i) j.castSucc
+        simp only [randActMat, mul_colShiftMat_lt _ _ i j.castSucc j.isLt, Matrix.mul_apply,
+          Fin.sum_univ_succ] at hcol
+        rw [show unitUpperMat ℓ₁ i 0 = unitUpperMat ℓ₂ i 0 by
+          simp only [unitUpperMat, Matrix.of_apply, Fin.val_zero, Nat.not_lt_zero,
+            ↓reduceDIte]] at hcol
+        simpa only [Matrix.mul_apply, Matrix.submatrix_apply, id_eq, hU] using
+          add_left_cancel hcol :
+        (unitUpperMat ℓ₁).submatrix id Fin.succ * U.val =
+          (unitUpperMat ℓ₂).submatrix id Fin.succ * U.val)
+    obtain rfl : ℓ₁ = ℓ₂ := funext fun ⟨⟨i, j⟩, hij⟩ => by
+      have hu := congrFun (congrFun hL i) (j.pred fun h => Nat.not_lt_zero _ (h ▸ hij))
+      simp only [Matrix.submatrix_apply, id_eq, Fin.succ_pred, unitUpperMat, Matrix.of_apply] at hu
+      grind [one_ne_zero]
+    set B := unitUpperMat ℓ₁ * hessenbergOfUpper u
+    obtain ⟨V, hV⟩ := hunit (isHessenberg_unitUpper_mul ℓ₁ hA)
+    let vec (v : Fin k' → Bool) : Fin k' → ZMod 2 := fun m => if v m then 1 else 0
+    have hvec : vec v₁ = vec v₂ := by
       simpa only [Matrix.mulVec_mulVec, V.inv_val, Matrix.one_mulVec] using
-        congrArg (V.inv *ᵥ ·) hcol
+        congrArg (V.inv *ᵥ ·) (funext fun i => by
+          have hcol : (B * colShiftMat v₁) i.succ (Fin.last k') =
+              (B * colShiftMat v₂) i.succ (Fin.last k') :=
+            congrFun (congrFun heq i.succ) (Fin.last k')
+          simp only [Matrix.mul_apply, Fin.sum_univ_castSucc, colShiftMat, Matrix.of_apply,
+            ↓reduceIte, Fin.castSucc_ne_last, Fin.val_last, Fin.val_castSucc, Nat.add_sub_cancel,
+            Fin.is_lt, and_self, ↓reduceDIte, Fin.eta] at hcol
+          simpa only [Matrix.mulVec, dotProduct, Matrix.submatrix_apply, hV, vec] using
+            add_right_cancel hcol : V.val *ᵥ vec v₁ = V.val *ᵥ vec v₂)
     refine Prod.ext rfl (funext fun m => ?_)
-    have hm := congrFun hcol' m
-    cases h1 : v₁ m <;> cases h2 : v₂ m <;> simp_all [col, colShiftMat, Fin.castSucc_ne_last]
+    have hm := congrFun hvec m
+    grind [one_ne_zero]
 
 private lemma two_mul_card_randPair {k : ℕ} (hk : 1 ≤ k) :
     2 * Fintype.card (RandPair k) = Fintype.card (UpperIdx k → Bool) := by
-  have hcard :
-      Fintype.card (UpperIdx k) = Fintype.card (StrictUpperIdx k) + Fintype.card (Fin k) := by
-    rw [← Fintype.card_sum]
-    exact Fintype.card_congr
-      ⟨fun ⟨⟨i, j⟩, h⟩ => if hlt : i.val < j.val then .inl ⟨(i, j), hlt⟩ else .inr i,
-       Sum.elim (fun p => ⟨p.val, p.property.le⟩) (fun i => ⟨(i, i), le_rfl⟩),
-       fun ⟨⟨i, j⟩, h⟩ => by
-         by_cases hlt : i.val < j.val
-         · simp [hlt]
-         · simp only [hlt, ↓reduceDIte, Sum.elim_inr]
-           exact Subtype.ext (Prod.ext rfl (Fin.ext (le_antisymm h (not_lt.mp hlt)))),
-       fun s => by rcases s with ⟨⟨i, j⟩, hlt⟩ | i <;> simp_all⟩
-  simp only [Fintype.card_prod, Fintype.card_fun, Fintype.card_bool, hcard, Fintype.card_fin,
-    ← pow_succ', ← pow_add, show Fintype.card (StrictUpperIdx k) + (k - 1) + 1 =
-      Fintype.card (StrictUpperIdx k) + k by omega]
+  have heq : UpperIdx k ≃ StrictUpperIdx k ⊕ Fin k :=
+    { toFun := fun ⟨⟨i, j⟩, h⟩ => if hlt : i.val < j.val then .inl ⟨(i, j), hlt⟩ else .inr i
+      invFun := Sum.elim (fun ⟨p, h⟩ => ⟨p, h.le⟩) (fun i => ⟨(i, i), le_rfl⟩)
+      left_inv := fun ⟨⟨i, j⟩, h⟩ => by by_cases hlt : i.val < j.val <;> grind
+      right_inv := fun s => by rcases s with ⟨⟨i, j⟩, h⟩ | i <;> grind }
+  simp only [Fintype.card_prod, Fintype.card_fun, Fintype.card_bool, Fintype.card_congr heq,
+    Fintype.card_sum, Fintype.card_fin, ← pow_succ', ← pow_add]
+  exact congrArg (2 ^ ·) (by omega)
 
 /-- **Exact `CMD` determinant fiber cardinality** ([ChenRen2020], full version ECCC TR20-010,
 Appendix B.2, proof of Theorem 2.19, pp. 52–53; following [IshaiKushilevitz2002]): for every
@@ -315,41 +298,35 @@ Appendix B.2, proof of Theorem 2.19, pp. 52–53; following [IshaiKushilevitz200
 matrices have determinant `0` and half have determinant `1`. -/
 theorem card_detHessenberg_eq {k : ℕ} (hk : 1 ≤ k) (b : Bool) :
     #{v : UpperIdx k → Bool | detHessenberg v = b} = Fintype.card (RandPair k) := by
-  cases k with
-  | zero => omega
-  | succ k' =>
-    have hge (b' : Bool) : Fintype.card (RandPair (k' + 1)) ≤
-        #{v : UpperIdx (k' + 1) → Bool | detHessenberg v = b'} := by
-      have ⟨u₀, hu₀⟩ : ∃ u₀ : UpperIdx (k' + 1) → Bool, detHessenberg u₀ = b' := by
-        cases b' with
-        | false =>
-          refine ⟨fun _ => false, decide_eq_false ?_⟩
-          rw [Matrix.det_eq_zero_of_column_eq_zero (Fin.last k') fun i => by
-            simp [hessenbergOfUpper, Fin.le_last]]
-          decide
-        | true =>
-          let u₁ : UpperIdx (k' + 1) → Bool :=
-            fun p => decide (p.val.1 = 0 ∧ p.val.2 = Fin.last k')
-          refine ⟨u₁, decide_eq_true ?_⟩
-          rw [Matrix.det_succ_row_zero,
-            Finset.sum_eq_single_of_mem (Fin.last k') (Finset.mem_univ _)]
-          · rw [show hessenbergOfUpper u₁ 0 (Fin.last k') = 1 by simp [hessenbergOfUpper, u₁],
-              Fin.succAbove_last, det_hessenberg_submatrix (isHessenberg_hessenbergOfUpper u₁)]
-            simp [show (-1 : ZMod 2) = 1 by decide]
-          · exact fun j _ hj => by simp [hessenbergOfUpper, u₁, hj]
-      refine (Finset.card_image_of_injective Finset.univ (randAct_injective u₀)).symm.trans_le
-        (Finset.card_le_card fun v hv => ?_)
-      rcases Finset.mem_image.mp hv with ⟨r, _, rfl⟩
-      exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, (detHessenberg_randAct r u₀).trans hu₀⟩
-    have hsum : #{v : UpperIdx (k' + 1) → Bool | detHessenberg v = true} +
-        #{v : UpperIdx (k' + 1) → Bool | detHessenberg v = false} =
-        2 * Fintype.card (RandPair (k' + 1)) := by
-      simpa only [Bool.not_eq_true, Finset.card_univ, two_mul_card_randPair hk] using
-        Finset.card_filter_add_card_filter_not
-          (s := (Finset.univ : Finset (UpperIdx (k' + 1) → Bool)))
-          (fun v => detHessenberg v = true)
-    obtain ⟨_, _⟩ := And.intro (hge false) (hge true)
-    cases b <;> omega
+  have hge (b' : Bool) :
+      Fintype.card (RandPair k) ≤ #{v : UpperIdx k → Bool | detHessenberg v = b'} := by
+    obtain ⟨u₀, hu₀⟩ : ∃ u₀ : UpperIdx k → Bool, detHessenberg u₀ = b' := by
+      cases b'
+      · refine ⟨fun _ => false, ?_⟩
+        rw [detHessenberg, Matrix.det_eq_zero_of_column_eq_zero ⟨k - 1, by omega⟩ fun i => by
+          simp only [hessenbergOfUpper, Matrix.of_apply, show i.val ≤ k - 1 by omega, ↓reduceDIte,
+            Bool.false_eq_true, ↓reduceIte]]
+        decide
+      · rcases Nat.exists_eq_succ_of_ne_zero (by omega : k ≠ 0) with ⟨k', rfl⟩
+        refine ⟨fun p => decide (p.val.1.val = 0 ∧ p.val.2.val = k'), ?_⟩
+        simp only [detHessenberg, decide_eq_true_eq]
+        rw [Matrix.det_succ_row_zero, Finset.sum_eq_single_of_mem (Fin.last k') (Finset.mem_univ _)]
+        · rw [show (-1 : ZMod 2) = 1 by decide, one_pow,
+            show hessenbergOfUpper _ 0 (Fin.last k') = 1 by simp [hessenbergOfUpper],
+            one_mul, one_mul, Fin.succAbove_last]
+          exact det_hessenberg_submatrix (isHessenberg_hessenbergOfUpper _)
+        · exact fun j _ hj => by
+            simp [hessenbergOfUpper, show j.val ≠ k' from fun h => hj (Fin.ext h)]
+    exact (Finset.card_image_of_injective Finset.univ (randAct_injective u₀)).symm.trans_le <|
+      Finset.card_le_card fun v hv => by
+        rcases Finset.mem_image.mp hv with ⟨r, _, rfl⟩
+        exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, (detHessenberg_randAct r u₀).trans hu₀⟩
+  have hsum : #{v : UpperIdx k → Bool | detHessenberg v = true} +
+      #{v : UpperIdx k → Bool | detHessenberg v = false} = 2 * Fintype.card (RandPair k) := by
+    simpa only [two_mul_card_randPair hk, Bool.not_eq_true, Finset.card_univ] using
+      Finset.card_filter_add_card_filter_not (s := Finset.univ)
+        (fun v : UpperIdx k → Bool => detHessenberg v = true)
+  cases b <;> linarith [hge false, hge true]
 
 /-- **Perfect uniformity of `CMD` determinant randomization** ([ChenRen2020], full version ECCC
 TR20-010, Appendix B.2, Lemma B.1 and proof of Theorem 2.19, pp. 51–53; following
@@ -360,9 +337,9 @@ theorem randAct_bijective_fiber {k : ℕ} (hk : 1 ≤ k) (u : UpperIdx k → Boo
     Function.Bijective
       (fun r : RandPair k => (⟨randAct r u, detHessenberg_randAct r u⟩ :
         {v : UpperIdx k → Bool // detHessenberg v = detHessenberg u})) :=
-  (Fintype.bijective_iff_injective_and_card _).2
+  (Fintype.bijective_iff_injective_and_card _).mpr
     ⟨fun _ _ h => randAct_injective u (congrArg Subtype.val h),
-     by rw [Fintype.card_subtype, card_detHessenberg_eq hk]⟩
+     (card_detHessenberg_eq hk (detHessenberg u)).symm.trans (Fintype.card_subtype _).symm⟩
 
 /-- Under `randAct`, the acceptance count of any predictor `C` on `r ↦ randAct r u` equals its
 acceptance count on the determinant fiber of `u`. -/
@@ -372,11 +349,12 @@ theorem card_randAct_eq_card_fiber {k : ℕ} (hk : 1 ≤ k)
       #{v : UpperIdx k → Bool | detHessenberg v = detHessenberg u ∧ C v = true} := by
   let e := Equiv.ofBijective _ (randAct_bijective_fiber hk u)
   refine Finset.card_bij (fun r _ => randAct r u)
-    (fun r hr => by simpa [detHessenberg_randAct r u] using hr)
-    (fun _ _ _ _ h => e.injective (Subtype.ext h)) fun v hv => ?_
-  have hv' := (Finset.mem_filter.mp hv).2
-  have hval : randAct (e.symm ⟨v, hv'.1⟩) u = v := congrArg Subtype.val (e.apply_symm_apply _)
-  exact ⟨e.symm ⟨v, hv'.1⟩, by simp [hval, hv'.2], hval⟩
+    (fun r hr => Finset.mem_filter.mpr ⟨Finset.mem_univ _, detHessenberg_randAct r u,
+      (Finset.mem_filter.mp hr).2⟩)
+    (fun _ _ _ _ h => e.injective (Subtype.ext h))
+    (fun v hv => let ⟨r, hr⟩ := e.surjective ⟨v, (Finset.mem_filter.mp hv).2.1⟩
+      have hval : randAct r u = v := congrArg Subtype.val hr
+      ⟨r, Finset.mem_filter.mpr ⟨Finset.mem_univ r, hval ▸ (Finset.mem_filter.mp hv).2.2⟩, hval⟩)
 
 /-! ### Layered DAG embedding of every symmetric Boolean function into `detHessenberg` -/
 
@@ -394,33 +372,25 @@ theorem dagPathCount_eq_detHessenberg {k : ℕ}
     P 0 = (hessenbergOfUpper u).det := by
   intro u
   set A : Matrix (Fin (k + 1)) (Fin (k + 1)) (ZMod 2) := 1 - E
-  have hA_det : A.det = 1 :=
-    (Matrix.det_of_isUpperTriangular fun i j (h : j < i) => by
-        simp [A, Matrix.one_apply_ne h.ne', hE i j h.le]).trans
-      (Finset.prod_eq_one fun i _ => by simp [A, hE i i le_rfl])
+  have hA_det : A.det = 1 := by
+    rw [Matrix.det_of_isUpperTriangular fun i j hij => by
+        simp [A, (ne_of_gt hij : i ≠ j), hE i j (le_of_lt hij)],
+      Finset.prod_eq_one fun i _ => by simp [A, hE i i le_rfl]]
   have hcramer : P 0 = A.cramer (Pi.single (Fin.last k) 1) 0 := by
-    simpa [hP, hA_det] using (congrFun (by
+    have h1 : A.cramer (A *ᵥ P) = A.det • P := by
       rw [Matrix.cramer_eq_adjugate_mulVec, Matrix.mulVec_mulVec, Matrix.adjugate_mul,
-        Matrix.smul_mulVec, Matrix.one_mulVec] : A.cramer (A *ᵥ P) = A.det • P) 0).symm
+        Matrix.smul_mulVec, Matrix.one_mulVec]
+    simpa only [hP, hA_det, Pi.smul_apply, one_smul] using (congrFun h1 0).symm
   rw [hcramer, Matrix.cramer_apply, Matrix.det_succ_column_zero,
     Finset.sum_eq_single_of_mem (Fin.last k) (Finset.mem_univ _)]
-  · have hsub :
-        (A.updateCol 0 (Pi.single (Fin.last k) 1)).submatrix (Fin.last k).succAbove Fin.succ =
-        hessenbergOfUpper u := by
-      ext r c
+  · rw [show (-1 : ZMod 2) = 1 by decide, one_pow, Matrix.updateCol_self, Pi.single_eq_same,
+      one_mul, one_mul]
+    exact congrArg Matrix.det <| Matrix.ext fun r c => by
       simp only [Matrix.submatrix_apply, Matrix.updateCol_ne (Fin.succ_ne_zero c),
-        Fin.succAbove_last, A, Matrix.sub_apply, hessenbergOfUpper, Matrix.of_apply, u]
-      by_cases hle : r.val ≤ c.val
-      · simp only [hle, ↓reduceDIte, Matrix.one_apply_ne (by fin_index : r.castSucc ≠ c.succ),
-          zero_sub]
-        rcases ZMod.eq_zero_or_one (E r.castSucc c.succ) with hv | hv <;> simp [hv]
-      · simp only [hle, ↓reduceDIte]
-        split_ifs with heq
-        · rw [show r.castSucc = c.succ by fin_index, Matrix.one_apply_eq, hE _ _ le_rfl, sub_zero]
-        · rw [Matrix.one_apply_ne (by fin_index), hE _ _ (by fin_index), sub_zero]
-    rw [hsub]
-    simp [show (-1 : ZMod 2) = 1 by decide]
-  · exact fun i _ hi => by simp [Pi.single_eq_of_ne hi]
+        Fin.succAbove_last, A, Matrix.sub_apply, Matrix.one_apply, hessenbergOfUpper,
+        Matrix.of_apply, u]
+      rcases ZMod.eq_zero_or_one (E r.castSucc c.succ) with hv | hv <;> grind
+  · exact fun i _ hi => by simp [Matrix.updateCol_self, Pi.single_eq_of_ne hi]
 
 /-- Single-literal edge predicate of the layered counting DAG for a symmetric Boolean function
 `symFn : Fin (m + 1) → Bool` on `x : BitString m` from node `r` to node `tgt`. -/
@@ -457,11 +427,10 @@ private def symDagSuffWt {m : ℕ} (x : BitString m) (s : ℕ) : ℕ :=
 
 private lemma symDagSuffWt_step {m : ℕ} (x : BitString m) {s : ℕ} (hs : s < m) :
     symDagSuffWt x s = (x ⟨s, hs⟩).toNat + symDagSuffWt x (s + 1) := by
-  rw [symDagSuffWt, symDagSuffWt,
-    show (x ⟨s, hs⟩).toNat = ∑ t : Fin m, if t = ⟨s, hs⟩ then (x t).toNat else 0 by simp,
-    ← Finset.sum_add_distrib]
-  refine Finset.sum_congr rfl fun t _ => ?_
-  split_ifs <;> grind
+  rw [symDagSuffWt, symDagSuffWt, ← Finset.add_sum_erase _ _ (Finset.mem_univ ⟨s, hs⟩),
+    ← Finset.add_sum_erase _ _ (Finset.mem_univ ⟨s, hs⟩)]
+  simp only [le_refl, show ¬ s + 1 ≤ s by omega, ↓reduceIte, zero_add]
+  exact congrArg _ (Finset.sum_congr rfl fun t ht => by grind)
 
 /-- Output value in `ZMod 2` of `symFn` at running Hamming weight `t` (`0` if `m < t`). -/
 private def symDagVal {m : ℕ} (symFn : Fin (m + 1) → Bool) (t : ℕ) : ZMod 2 :=
@@ -478,11 +447,11 @@ private def symDagPathCount {m : ℕ} (symFn : Fin (m + 1) → Bool) (x : BitStr
 private theorem symDagMatrix_strictUpper {m : ℕ} (symFn : Fin (m + 1) → Bool) (x : BitString m)
     (i j : Fin ((m + 1) * (m + 1) + 1)) (hji : j.val ≤ i.val) :
     symDagMatrix symFn x i j = 0 := by
-  simp only [symDagMatrix, Matrix.of_apply, ite_eq_right_iff, one_ne_zero, imp_false, not_and]
-  intro hi
-  have hdiv := Nat.div_add_mod i.val (m + 1)
-  dsimp only [symDagEdge]
-  split_ifs <;> first | decide | nlinarith
+  have := Nat.div_add_mod i.val (m + 1)
+  have := Nat.mod_lt i.val (Nat.succ_pos m)
+  have := Nat.add_one_mul (i.val / (m + 1)) (m + 1)
+  simp only [symDagMatrix, Matrix.of_apply, symDagEdge]
+  grind
 
 /-- In layers `r / (m + 1) < m`, node `r` has a unique outgoing edge in the counting DAG—to
 `(r / (m + 1) + 1) * (m + 1) + (r % (m + 1) + (x step).toNat)`—precisely when that running count
@@ -492,66 +461,8 @@ private theorem symDagEdge_eq_true_iff_of_div_lt {m : ℕ} (symFn : Fin (m + 1) 
     symDagEdge symFn x r tgt = true ↔
       r % (m + 1) + (x ⟨r / (m + 1), hstep⟩).toNat ≤ m ∧
       tgt = (r / (m + 1) + 1) * (m + 1) + (r % (m + 1) + (x ⟨r / (m + 1), hstep⟩).toNat) := by
-  have hmod : r % (m + 1) < m + 1 := Nat.mod_lt r (Nat.succ_pos m)
-  simp only [symDagEdge, hstep, ↓reduceDIte]
-  cases x ⟨r / (m + 1), hstep⟩ <;> split_ifs <;> simp <;> omega
-
-/-- `symDagPathCount` satisfies the DAG path-count recurrence
-`(1 - symDagMatrix symFn x) *ᵥ symDagPathCount symFn x = Pi.single (Fin.last _) 1`. -/
-private theorem one_sub_symDagMatrix_mulVec_pathCount {m : ℕ} (symFn : Fin (m + 1) → Bool)
-    (x : BitString m) :
-    (1 - symDagMatrix symFn x) *ᵥ symDagPathCount symFn x =
-      Pi.single (Fin.last ((m + 1) * (m + 1))) 1 := by
-  rw [Matrix.sub_mulVec, Matrix.one_mulVec]
-  ext i
-  simp only [Pi.sub_apply, Matrix.mulVec, dotProduct]
-  by_cases hi : i.val < (m + 1) * (m + 1)
-  · rw [Pi.single_eq_of_ne (Fin.ne_of_lt hi), sub_eq_zero]
-    have hzero j (he : symDagEdge symFn x i.val j.val = false) :
-        symDagMatrix symFn x i j * symDagPathCount symFn x j = 0 := by simp [symDagMatrix, hi, he]
-    let step := i.val / (m + 1)
-    let cnt := i.val % (m + 1)
-    by_cases hstep : step < m
-    · let b := (x ⟨step, hstep⟩).toNat
-      by_cases hcb : cnt + b ≤ m
-      · have hlt : (step + 1) * (m + 1) + (cnt + b) < (m + 1) * (m + 1) := by nlinarith
-        have hdiv : ((step + 1) * (m + 1) + (cnt + b)) / (m + 1) = step + 1 := by
-          simp [Nat.add_comm ((step + 1) * _), Nat.add_mul_div_right _ _ (Nat.succ_pos m),
-            Nat.div_eq_of_lt (by omega : cnt + b < m + 1)]
-        have hmod : ((step + 1) * (m + 1) + (cnt + b)) % (m + 1) = cnt + b := by
-          simp [Nat.add_comm ((step + 1) * _), Nat.mod_eq_of_lt (by omega : cnt + b < m + 1)]
-        rw [Finset.sum_eq_single_of_mem
-          ⟨(step + 1) * (m + 1) + (cnt + b), Nat.lt_succ_of_lt hlt⟩ (Finset.mem_univ _)]
-        · have hedge : symDagEdge symFn x i.val ((step + 1) * (m + 1) + (cnt + b)) = true :=
-            (symDagEdge_eq_true_iff_of_div_lt symFn x hstep).2 ⟨hcb, rfl⟩
-          simp only [symDagMatrix, Matrix.of_apply, hi, hedge, and_self, ↓reduceIte, one_mul,
-            symDagPathCount, hlt, hdiv, hmod]
-          congr 1
-          rw [symDagSuffWt_step x hstep]
-          exact (Nat.add_assoc cnt b (symDagSuffWt x (step + 1))).symm
-        · exact fun j _ hjne => hzero j <| Bool.eq_false_iff.2 <|
-            mt (symDagEdge_eq_true_iff_of_div_lt symFn x hstep).1 fun ⟨_, heq⟩ => hjne (Fin.ext heq)
-      · rw [Finset.sum_eq_zero fun j _ => hzero j <| Bool.eq_false_iff.2 <|
-          mt (symDagEdge_eq_true_iff_of_div_lt symFn x hstep).1 fun ⟨hle, _⟩ => hcb hle]
-        simp only [symDagPathCount, hi, ↓reduceIte, symDagVal]
-        refine dite_eq_right ?_
-        rw [symDagSuffWt_step x hstep]
-        omega
-    · have hstep_eq : step = m :=
-        Nat.le_antisymm (Nat.lt_succ_iff.mp (Nat.div_lt_of_lt_mul hi)) (not_lt.mp hstep)
-      rw [Finset.sum_eq_single_of_mem (Fin.last ((m + 1) * (m + 1))) (Finset.mem_univ _)]
-      · simp [symDagMatrix, symDagEdge, symDagPathCount, symDagVal, hi, hstep_eq, symDagSuffWt,
-          Finset.sum_eq_zero (s := Finset.univ) fun (t : Fin m) _ =>
-            ite_eq_right (show ¬ m ≤ t.val by omega),
-          Nat.lt_succ_iff.mp (Nat.mod_lt i.val (Nat.succ_pos m)), step]
-      · exact fun j _ hjne => hzero j <| by
-          simp [symDagEdge, show ¬ i.val / (m + 1) < m from hstep,
-            show j.val ≠ (m + 1) * (m + 1) from Fin.val_ne_of_ne hjne]
-  · obtain rfl : i = Fin.last ((m + 1) * (m + 1)) :=
-      Fin.ext (Nat.le_antisymm (Nat.lt_succ_iff.mp i.isLt) (not_lt.mp hi))
-    rw [Pi.single_eq_same, Finset.sum_eq_zero fun j _ => by
-      rw [symDagMatrix_strictUpper _ _ _ _ (Nat.lt_succ_iff.mp j.isLt), zero_mul], sub_zero]
-    simp [symDagPathCount]
+  have := Nat.mod_lt r (Nat.succ_pos m)
+  cases h : x ⟨r / (m + 1), hstep⟩ <;> grind [symDagEdge]
 
 /-- **Layered counting-DAG embedding of symmetric Boolean functions into `detHessenberg`**: an
 original self-contained `(m + 1) * (m + 1)` instantiation of `dagPathCount_eq_detHessenberg`
@@ -561,18 +472,60 @@ Theorem 2.20, pp. 50–51) showing that every symmetric Boolean function on `m` 
 theorem sym_eq_detHessenberg {m : ℕ} (symFn : Fin (m + 1) → Bool) (x : BitString m) :
     symFn ⟨weight x, Nat.lt_succ_of_le (weight_le_length x)⟩ =
       detHessenberg (symDagUpper symFn x) := by
-  have hdag := dagPathCount_eq_detHessenberg (symDagMatrix symFn x)
-    (symDagMatrix_strictUpper symFn x) (symDagPathCount symFn x)
-    (one_sub_symDagMatrix_mulVec_pathCount symFn x)
-  rw [show (fun p : UpperIdx ((m + 1) * (m + 1)) =>
-      decide (symDagMatrix symFn x p.val.1.castSucc p.val.2.succ = 1)) = symDagUpper symFn x from
-      funext fun ⟨⟨r, c⟩, _⟩ => by cases h : symDagEdge symFn x r.val (c.val + 1) <;>
-        simp [symDagMatrix, symDagUpper, r.isLt, h],
+  have hP : (1 - symDagMatrix symFn x) *ᵥ symDagPathCount symFn x =
+      Pi.single (Fin.last ((m + 1) * (m + 1))) 1 := by
+    rw [Matrix.sub_mulVec, Matrix.one_mulVec]
+    ext i
+    simp only [Pi.sub_apply, Matrix.mulVec, dotProduct]
+    by_cases hi : i.val < (m + 1) * (m + 1)
+    · rw [Pi.single_eq_of_ne (Fin.ne_of_lt hi), sub_eq_zero]
+      by_cases hstep : i.val / (m + 1) < m
+      · set b := (x ⟨i.val / (m + 1), hstep⟩).toNat
+        by_cases hcb : i.val % (m + 1) + b ≤ m
+        · let j' : Fin ((m + 1) * (m + 1) + 1) :=
+            ⟨(i.val / (m + 1) + 1) * (m + 1) + (i.val % (m + 1) + b), by nlinarith⟩
+          have hdm : j'.val / (m + 1) = i.val / (m + 1) + 1 ∧
+              j'.val % (m + 1) = i.val % (m + 1) + b :=
+            (Nat.div_mod_unique (by omega : 0 < m + 1)).2 ⟨by dsimp only [j']; ring, by omega⟩
+          rw [Finset.sum_eq_single_of_mem j' (Finset.mem_univ _)]
+          · simp [symDagMatrix, hi,
+              (symDagEdge_eq_true_iff_of_div_lt symFn x hstep (tgt := j'.val)).2 ⟨hcb, rfl⟩,
+              symDagPathCount, show j'.val < (m + 1) * (m + 1) by dsimp only [j']; nlinarith,
+              hdm.1, hdm.2, symDagSuffWt_step x hstep, add_assoc, b]
+          · intro j _ hjne
+            have := symDagEdge_eq_true_iff_of_div_lt symFn x hstep (tgt := j.val)
+            simp only [symDagMatrix, Matrix.of_apply]
+            grind
+        · rw [Finset.sum_eq_zero fun j _ => by
+            have := symDagEdge_eq_true_iff_of_div_lt symFn x hstep (tgt := j.val)
+            simp only [symDagMatrix, Matrix.of_apply]
+            grind]
+          have := symDagSuffWt_step x hstep
+          simp only [symDagPathCount, symDagVal]
+          grind
+      · rw [Finset.sum_eq_single_of_mem (Fin.last ((m + 1) * (m + 1))) (Finset.mem_univ _)]
+        · simp [symDagMatrix, hi, symDagEdge, symDagPathCount, symDagVal,
+            Nat.le_antisymm (Nat.lt_succ_iff.1 (Nat.div_lt_of_lt_mul hi)) (not_lt.1 hstep),
+            show symDagSuffWt x m = 0 from
+              Finset.sum_eq_zero fun t _ => by simp [Nat.not_le.2 t.isLt],
+            Nat.lt_succ_iff.mp (Nat.mod_lt i.val (Nat.succ_pos m))]
+        · intro j _ hjne
+          simp only [symDagMatrix, Matrix.of_apply, symDagEdge]
+          grind
+    · obtain rfl : i = Fin.last ((m + 1) * (m + 1)) := Fin.ext (by grind)
+      rw [Pi.single_eq_same, Finset.sum_eq_zero fun j _ => by
+        rw [symDagMatrix_strictUpper _ _ _ _ (Nat.lt_succ_iff.mp j.isLt), zero_mul], sub_zero]
+      simp [symDagPathCount]
+  rw [detHessenberg,
+    show symDagUpper symFn x =
+        fun p => decide (symDagMatrix symFn x p.val.fst.castSucc p.val.snd.succ = 1) from
+      funext fun ⟨⟨r, c⟩, _⟩ => by
+        cases h : symDagEdge symFn x r.val (c.val + 1) <;>
+          simp [symDagMatrix, symDagUpper, r.isLt, h],
+    ← dagPathCount_eq_detHessenberg _ (symDagMatrix_strictUpper symFn x) _ hP,
     show symDagPathCount symFn x 0 =
-      if symFn ⟨weight x, Nat.lt_succ_of_le (weight_le_length x)⟩ then 1 else 0 by
-      simp [symDagPathCount, symDagSuffWt, ← weight_eq_sum_toNat,
-        Nat.mul_pos (Nat.succ_pos m) (Nat.succ_pos m), symDagVal, weight_le_length x]] at hdag
-  rw [detHessenberg, ← hdag]
+        if symFn ⟨weight x, Nat.lt_succ_of_le (weight_le_length x)⟩ then 1 else 0 by
+      simp [symDagPathCount, symDagVal, symDagSuffWt, ← weight_eq_sum_toNat, weight_le_length]]
   cases symFn ⟨weight x, Nat.lt_succ_of_le (weight_le_length x)⟩ <;> decide
 
 /-! ### `(1/2 + γ)`-determinant-approximator to pointwise `ApproxSum` collapse -/
@@ -605,50 +558,49 @@ theorem exists_approxSum_of_det_advantage {X : Type*} [Fintype X] {k : ℕ} (hk 
         |c₀ + (∑ t : Fin T, c₁ * ((C (randAct (rs t) (M x))).toNat : ℝ)) -
           ((detHessenberg (M x)).toNat : ℝ)| < ε := by
   classical
-  set N_R : ℕ := Fintype.card (RandPair k)
-  have hNR_pos : (0 : ℝ) < N_R := Nat.cast_pos.mpr Fintype.card_pos
-  set p₀ : ℝ := (#{u : UpperIdx k → Bool | detHessenberg u = false ∧ C u = true} : ℝ) / N_R
-  set p₁ : ℝ := (#{u : UpperIdx k → Bool | detHessenberg u = true ∧ C u = true} : ℝ) / N_R
-  have hgap : 2 * γ ≤ p₁ - p₀ := by
-    have hcnt : (#{u : UpperIdx k → Bool | C u = detHessenberg u} : ℝ) +
+  have hNR_pos : (0 : ℝ) < Fintype.card (RandPair k) := Nat.cast_pos.mpr Fintype.card_pos
+  let p (b : Bool) : ℝ :=
+    (#{u : UpperIdx k → Bool | detHessenberg u = b ∧ C u = true} : ℝ) / Fintype.card (RandPair k)
+  have hgap : 2 * γ ≤ p true - p false := by
+    have hcnt : #{u : UpperIdx k → Bool | C u = detHessenberg u} +
         #{u : UpperIdx k → Bool | detHessenberg u = false ∧ C u = true} =
-        #{u : UpperIdx k → Bool | detHessenberg u = true ∧ C u = true} + N_R := by
-      rw [show (N_R : ℝ) = #{u : UpperIdx k → Bool | detHessenberg u = false} from
-        by exact_mod_cast (card_detHessenberg_eq hk false).symm]
-      simp only [card_eq_sum_ones, Nat.cast_sum, sum_filter, ← sum_add_distrib]
-      exact sum_congr rfl fun u _ => by cases detHessenberg u <;> cases C u <;> simp
-    rw [show (Fintype.card (UpperIdx k → Bool) : ℝ) = 2 * N_R by
-      exact_mod_cast (two_mul_card_randPair hk).symm] at hagree
-    rw [show p₁ - p₀ = ((#{u : UpperIdx k → Bool | detHessenberg u = true ∧ C u = true} : ℝ) -
-      #{u : UpperIdx k → Bool | detHessenberg u = false ∧ C u = true}) / N_R from (sub_div ..).symm,
-      le_div_iff₀ hNR_pos]
+        #{u : UpperIdx k → Bool | detHessenberg u = true ∧ C u = true} +
+          Fintype.card (RandPair k) := by
+      rw [← card_detHessenberg_eq hk false]
+      simp only [Finset.card_filter, ← Finset.sum_add_distrib]
+      exact Finset.sum_congr rfl fun u _ => by cases detHessenberg u <;> cases C u <;> decide
+    have htot := congrArg (Nat.cast (R := ℝ)) (two_mul_card_randPair hk)
+    have hcntR := congrArg (Nat.cast (R := ℝ)) hcnt
+    push_cast at htot hcntR
+    rw [← htot] at hagree
+    rw [← sub_div, le_div_iff₀ hNR_pos]
     linarith
-  have hgap_pos : 0 < p₁ - p₀ := by linarith
-  have hp0_le1 : p₀ ≤ 1 := (div_le_one hNR_pos).2 <| by
-    exact_mod_cast (card_le_card fun u hu => by simp_all).trans_eq (card_detHessenberg_eq hk false)
+  have hgap_pos : 0 < p true - p false := by linarith
+  have hp0_le1 : p false ≤ 1 := (div_le_one hNR_pos).mpr <| by
+    exact_mod_cast (Finset.card_le_card fun u hu => by grind).trans_eq
+      (card_detHessenberg_eq hk false)
   obtain ⟨rs, hrs⟩ := Cslib.Probability.PMF.exists_samples_avg_close
-    (fun x r => C (randAct r (M x))) hT (mul_pos hgap_pos hε).le
-    ((mul_le_mul_of_nonneg_left (Real.exp_le_exp.2 (by
-      have : (2 * γ * ε) ^ 2 ≤ ((p₁ - p₀) * ε) ^ 2 := by gcongr
-      nlinarith [Nat.cast_nonneg (α := ℝ) T])) (by positivity)).trans_lt hunion)
+    (fun x r => C (randAct r (M x))) hT (mul_pos hgap_pos hε).le <|
+    (mul_le_mul_of_nonneg_left (Real.exp_le_exp.mpr <| by
+      nlinarith [show (2 * γ * ε) ^ 2 ≤ ((p true - p false) * ε) ^ 2 by gcongr,
+        Nat.cast_nonneg (α := ℝ) T]) (by positivity)).trans_lt hunion
   have hT_pos : (0 : ℝ) < T := Nat.cast_pos.mpr hT
-  refine ⟨rs, -p₀ / (p₁ - p₀), 1 / ((T : ℝ) * (p₁ - p₀)), ?_, fun x => ?_⟩
-  · rw [abs_div, abs_neg, abs_of_nonneg (by positivity), abs_of_pos hgap_pos,
-      abs_of_pos (by positivity : (0 : ℝ) < 1 / ((T : ℝ) * (p₁ - p₀))),
-      show (T : ℝ) * (1 / ((T : ℝ) * (p₁ - p₀))) = 1 / (p₁ - p₀) by field_simp, ← add_div,
-      div_le_div_iff₀ hgap_pos hγ]
-    nlinarith
-  · have hmean : (#{r : RandPair k | C (randAct r (M x)) = true} : ℝ) / N_R =
-        if detHessenberg (M x) then p₁ else p₀ := by
-      rw [card_randAct_eq_card_fiber hk C (M x)]
-      cases detHessenberg (M x) <;> rfl
-    rw [show -p₀ / (p₁ - p₀) + (∑ t : Fin T, 1 / ((T : ℝ) * (p₁ - p₀)) *
-          ((C (randAct (rs t) (M x))).toNat : ℝ)) - ((detHessenberg (M x)).toNat : ℝ) =
-        ((∑ t : Fin T, ((C (randAct (rs t) (M x))).toNat : ℝ)) / T -
-          (if detHessenberg (M x) then p₁ else p₀)) / (p₁ - p₀) by
-        rw [← mul_sum]
-        cases detHessenberg (M x) <;> simp <;> field_simp <;> ring,
+  refine ⟨rs, -p false / (p true - p false), 1 / (T * (p true - p false)), ?_, fun x => ?_⟩
+  · rw [abs_div, abs_neg, abs_of_nonneg (by positivity : 0 ≤ p false), abs_of_pos hgap_pos,
+      abs_of_pos (by positivity : (0 : ℝ) < 1 / (T * (p true - p false)))]
+    calc p false / (p true - p false) + T * (1 / (T * (p true - p false))) =
+          (p false + 1) / (p true - p false) := by field_simp
+      _ ≤ (1 + 1) / (2 * γ) := by gcongr
+      _ = 1 / γ := by ring
+  · rw [← Finset.mul_sum, show -p false / (p true - p false) +
+        1 / (T * (p true - p false)) * ∑ t : Fin T, ((C (randAct (rs t) (M x))).toNat : ℝ) -
+        ((detHessenberg (M x)).toNat : ℝ) =
+        ((∑ t : Fin T, ((C (randAct (rs t) (M x))).toNat : ℝ)) / T - p (detHessenberg (M x))) /
+          (p true - p false) by
+      cases detHessenberg (M x) <;>
+        simp only [Bool.toNat_false, Bool.toNat_true, Nat.cast_zero, Nat.cast_one] <;>
+        field_simp <;> ring,
       abs_div, abs_of_pos hgap_pos, div_lt_iff₀ hgap_pos]
-    simpa only [N_R, hmean, mul_comm ε] using hrs x
+    simpa only [p, ← card_randAct_eq_card_fiber hk C (M x), mul_comm ε] using hrs x
 
 end Cslib.Circuits.Boolean

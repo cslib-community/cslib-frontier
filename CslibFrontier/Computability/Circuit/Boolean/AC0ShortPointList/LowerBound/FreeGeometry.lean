@@ -65,163 +65,167 @@ namespace Cslib.Circuits.Boolean.AC0ShortPointList
 
 open Cslib.BitString Finset
 
-/-- A coordinate is left free by `mergePA ρ₁ ρ₂` iff it is left free by both `ρ₁` and `ρ₂`. -/
-private theorem free_mergePA {m : ℕ} (ρ₁ ρ₂ : PartialAssignment (Fin m)) :
-    (mergePA ρ₁ ρ₂).free = ρ₁.free ∩ ρ₂.free := by
-  ext i
-  cases h : ρ₁ i <;> simp [mergePA, h]
-
-/-- Expectation of `g (mergePA ρ₁ ρ₂)` under uniform `ρ₁ ∈ withFree (Fin M) N` and `ρ₂ ~ R_p`. -/
-private noncomputable def jointExpect {M : ℕ} (N : ℕ) (p : ℝ)
-    (g : PartialAssignment (Fin M) → ℝ) : ℝ :=
-  (∑ ρ₁ ∈ PartialAssignment.withFree (Fin M) N, ∑ ρ₂ : PartialAssignment (Fin M),
-    rpWeight p ρ₂ * g (mergePA ρ₁ ρ₂)) / (#(PartialAssignment.withFree (Fin M) N) : ℝ)
-
 /-! ### Negative-correlation subset inclusion and moment concentration -/
 
 section SubsetInclusion
 
 variable {M N : ℕ} {p : ℝ}
 
-private theorem jointExpect_mono (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
-    {g h : PartialAssignment (Fin M) → ℝ} (hgh : ∀ ρ, g ρ ≤ h ρ) :
-    jointExpect N p g ≤ jointExpect N p h :=
-  div_le_div_of_nonneg_right
-    (sum_le_sum fun _ _ => sum_le_sum fun ρ₂ _ =>
-      mul_le_mul_of_nonneg_left (hgh _) (rpWeight_nonneg hp0 hp1 ρ₂))
-    (Nat.cast_nonneg _)
-
-private theorem jointExpect_sum {ι : Type*} (s : Finset ι)
-    (g : ι → PartialAssignment (Fin M) → ℝ) :
-    jointExpect N p (fun ρ => ∑ i ∈ s, g i ρ) = ∑ i ∈ s, jointExpect N p (g i) := by
-  sum_ring [jointExpect]
-
-private theorem jointExpect_add (g h : PartialAssignment (Fin M) → ℝ) :
-    jointExpect N p (fun ρ => g ρ + h ρ) = jointExpect N p g + jointExpect N p h := by
-  simp only [jointExpect, mul_add, sum_add_distrib, add_div]
-
-/-- Exact joint marginal probability of `S ⊆ (mergePA ρ₁ ρ₂).free`. -/
-private theorem jointExpect_ind_subset (S : Finset (Fin M)) :
-    jointExpect N p (fun ρ => if S ⊆ ρ.free then (1 : ℝ) else 0) =
-      (#{ρ₁ ∈ PartialAssignment.withFree (Fin M) N | S ⊆ ρ₁.free} : ℝ) /
-        (#(PartialAssignment.withFree (Fin M) N) : ℝ) * p ^ #S := by
+/-- Exact joint marginal probability for `S ⊆ (mergePA ρ₁ ρ₂).free` under uniform
+`ρ₁ ∈ withFree (Fin M) N` and independent `ρ₂ ~ R_p`: `(N.choose #S / M.choose #S) * p ^ #S`. -/
+private theorem joint_prob_subset_eq (hNM : N ≤ M) (S : Finset (Fin M)) :
+    (∑ ρ₁ ∈ PartialAssignment.withFree (Fin M) N,
+      ∑ ρ₂ : PartialAssignment (Fin M),
+        if S ⊆ (mergePA ρ₁ ρ₂).free then rpWeight p ρ₂ else 0) /
+        (#(PartialAssignment.withFree (Fin M) N) : ℝ) =
+      (N.choose #S : ℝ) / (M.choose #S : ℝ) * p ^ #S := by
   have hinner (ρ₁ : PartialAssignment (Fin M)) :
       (∑ ρ₂ : PartialAssignment (Fin M),
-        rpWeight p ρ₂ * if S ⊆ (mergePA ρ₁ ρ₂).free then (1 : ℝ) else 0) =
+        if S ⊆ (mergePA ρ₁ ρ₂).free then rpWeight p ρ₂ else 0) =
       if S ⊆ ρ₁.free then p ^ #S else 0 := by
+    have hfree (ρ₂ : PartialAssignment (Fin M)) : (mergePA ρ₁ ρ₂).free = ρ₁.free ∩ ρ₂.free := by
+      ext i
+      cases h : ρ₁ i <;> simp [mergePA, h]
     by_cases h1 : S ⊆ ρ₁.free
-    · rw [ite_eq_left h1, ← rpProb_all_free_eq_pow p S, rpProb]
-      simp only [mul_boole, ← sum_filter, free_mergePA, subset_inter_iff, h1, true_and]
-      simp only [subset_iff, PartialAssignment.mem_free]
-    · simp [free_mergePA, h1]
-  simp only [jointExpect, hinner, ← sum_filter, sum_const, nsmul_eq_mul, mul_div_right_comm]
-
-/-- Negative-correlation upper bound on subset inclusion probability under `(ρ₁, ρ₂)`. -/
-private theorem jointExpect_ind_subset_le (hM : 1 ≤ M) (hNM : N ≤ M) (hp0 : 0 ≤ p)
-    (S : Finset (Fin M)) :
-    jointExpect N p (fun ρ => if S ⊆ ρ.free then (1 : ℝ) else 0) ≤
-      (p * (N : ℝ) / (M : ℝ)) ^ #S := by
-  rw [jointExpect_ind_subset, mul_comm _ (p ^ #S), mul_div_assoc, mul_pow]
-  refine mul_le_mul_of_nonneg_left ?_ (by positivity)
+    · simp only [hfree, subset_inter_iff, h1, true_and, ↓reduceIte, ← sum_filter]
+      simpa [rpProb, subset_iff] using rpProb_all_free_eq_pow p S
+    · simp only [hfree, subset_inter_iff, h1, false_and, ↓reduceIte, sum_const_zero]
+  simp_rw [hinner, ← sum_filter, sum_const, nsmul_eq_mul, mul_div_right_comm]
+  congr 1
   by_cases hSN : #S ≤ N
   · rw [show #{ρ ∈ PartialAssignment.withFree (Fin M) N | S ⊆ ρ.free} =
         (M - #S).choose (N - #S) * 2 ^ (M - N) by
       simpa using PartialAssignment.card_filter_extensions_subset_free .empty N (by simp) hSN,
       PartialAssignment.card_withFree, Fintype.card_fin]
     push_cast
+    have hmul : (M.choose N : ℝ) * (N.choose #S : ℝ) =
+        (M.choose #S : ℝ) * ((M - #S).choose (N - #S) : ℝ) := by
+      exact_mod_cast Nat.choose_mul (n := M) hSN
     rw [mul_div_mul_right _ _ (by positivity),
-      show ((M - #S).choose (N - #S) : ℝ) / (M.choose N : ℝ) =
-          (N.choose #S : ℝ) / (M.choose #S : ℝ) by
-        rw [div_eq_div_iff (by exact_mod_cast (Nat.choose_pos hNM).ne')
-          (by exact_mod_cast (Nat.choose_pos (by omega)).ne')]
-        exact_mod_cast (Nat.mul_comm _ _).trans
-          ((Nat.choose_mul (n := M) hSN).symm.trans (Nat.mul_comm _ _))]
-    exact Nat.choose_div_choose_le_pow hNM (by omega) #S (by omega)
-  · rw [show {ρ ∈ PartialAssignment.withFree (Fin M) N | S ⊆ ρ.free} = ∅ from
-        filter_eq_empty_iff.2 fun ρ hρ hsub =>
-          hSN (PartialAssignment.mem_withFree.1 hρ ▸ card_le_card hsub),
-      card_empty, Nat.cast_zero, zero_div]
-    positivity
+      div_eq_div_iff (Nat.cast_pos.2 (Nat.choose_pos hNM)).ne'
+        (Nat.cast_pos.2 (Nat.choose_pos (by omega))).ne']
+    linarith
+  · rw [filter_eq_empty_iff.2 fun ρ hρ hS => by
+        have hle := (card_le_card hS).trans_eq (PartialAssignment.mem_withFree.1 hρ)
+        omega,
+      card_empty, Nat.cast_zero, zero_div, Nat.choose_eq_zero_of_lt (by omega),
+      Nat.cast_zero, zero_div]
 
-private theorem card_withFree_ne_zero (hNM : N ≤ M) :
-    (#(PartialAssignment.withFree (Fin M) N) : ℝ) ≠ 0 := by
-  rw [PartialAssignment.card_withFree, Fintype.card_fin]
-  exact Nat.cast_ne_zero.2 (Nat.mul_pos (Nat.choose_pos hNM) (by positivity)).ne'
+/-- Joint marginal probability for `S ⊆ (mergePA ρ₁ ρ₂).free` under uniform `ρ₁ ∈ withFree M N`
+and `ρ₂ ~ R_p`: at most `(p * N / M) ^ #S`. -/
+private theorem joint_prob_subset_le (hM : 1 ≤ M) (hNM : N ≤ M) (hp0 : 0 ≤ p)
+    (S : Finset (Fin M)) :
+    (∑ ρ₁ ∈ PartialAssignment.withFree (Fin M) N,
+      ∑ ρ₂ : PartialAssignment (Fin M),
+        if S ⊆ (mergePA ρ₁ ρ₂).free then rpWeight p ρ₂ else 0) /
+        (#(PartialAssignment.withFree (Fin M) N) : ℝ) ≤
+      (p * (N : ℝ) / (M : ℝ)) ^ #S := by
+  rw [joint_prob_subset_eq hNM S, mul_div_assoc, mul_pow, mul_comm (p ^ #S)]
+  exact mul_le_mul_of_nonneg_right
+    (Nat.choose_div_choose_le_pow hNM (by omega) #S
+      ((card_le_univ S).trans_eq (Fintype.card_fin M)))
+    (by positivity)
 
-/-- First moment of `#(A ∩ (mergePA ρ₁ ρ₂).free)`: exact value `#A * (p * N / M)`. -/
-private theorem joint_expect_card_inter_eq (hM : 1 ≤ M) (hNM : N ≤ M) (A : Finset (Fin M)) :
-    jointExpect N p (fun ρ => (#(A ∩ ρ.free) : ℝ)) = (#A : ℝ) * (p * (N : ℝ) / (M : ℝ)) := by
-  simp_rw [show ∀ ρ : PartialAssignment (Fin M), (#(A ∩ ρ.free) : ℝ) =
-      ∑ i ∈ A, if ({i} : Finset (Fin M)) ⊆ ρ.free then (1 : ℝ) else 0 from fun ρ => by
-    simp only [singleton_subset_iff, ← sum_filter, filter_mem_eq_inter, sum_const, nsmul_eq_mul,
-      mul_one]]
-  rw [jointExpect_sum]
-  refine (sum_congr rfl fun i _ => ?_).trans (by rw [sum_const, nsmul_eq_mul])
-  rw [jointExpect_ind_subset, card_singleton, pow_one, mul_comm _ p, mul_div_assoc]
-  congr 1
-  rw [div_eq_div_iff (card_withFree_ne_zero hNM) (by positivity)]
-  simpa only [singleton_subset_iff, PartialAssignment.free_empty, card_univ, Fintype.card_fin,
-    Nat.cast_mul] using congrArg (Nat.cast (R := ℝ))
-      (PartialAssignment.card_filter_extensions_mem_free
-        (PartialAssignment.empty : PartialAssignment (Fin M)) N (by simp : i ∈ _))
+/-- First moment of `#(A ∩ (mergePA ρ₁ ρ₂).free)` under uniform `ρ₁ ∈ withFree M N` and
+`ρ₂ ~ R_p`: exact value `#A * (p * N / M)`. -/
+private theorem joint_expect_card_inter_eq (hNM : N ≤ M) (A : Finset (Fin M)) :
+    (∑ ρ₁ ∈ PartialAssignment.withFree (Fin M) N, ∑ ρ₂ : PartialAssignment (Fin M),
+        rpWeight p ρ₂ * (#(A ∩ (mergePA ρ₁ ρ₂).free) : ℝ)) /
+        (#(PartialAssignment.withFree (Fin M) N) : ℝ) =
+      (#A : ℝ) * (p * (N : ℝ) / (M : ℝ)) := by
+  have hcard (ρ : PartialAssignment (Fin M)) :
+      (#(A ∩ ρ.free) : ℝ) = ∑ i ∈ A, if ({i} : Finset (Fin M)) ⊆ ρ.free then (1 : ℝ) else 0 := by
+    simp only [singleton_subset_iff, sum_boole, filter_mem_eq_inter]
+  simp_rw [hcard]
+  calc _ = ∑ i ∈ A, (∑ ρ₁ ∈ PartialAssignment.withFree (Fin M) N, ∑ ρ₂ : PartialAssignment (Fin M),
+          if ({i} : Finset (Fin M)) ⊆ (mergePA ρ₁ ρ₂).free then rpWeight p ρ₂ else 0) /
+          (#(PartialAssignment.withFree (Fin M) N) : ℝ) := by sum_ring [mul_ite, mul_one, mul_zero]
+    _ = ∑ _i ∈ A, (p * (N : ℝ) / (M : ℝ)) := sum_congr rfl fun i _ => by
+        simp only [joint_prob_subset_eq hNM {i}, card_singleton, Nat.choose_one_right, pow_one]
+        ring
+    _ = (#A : ℝ) * (p * (N : ℝ) / (M : ℝ)) := by rw [sum_const, nsmul_eq_mul]
+
+/-- Negative-correlation second-moment bound for `#(A ∩ (mergePA ρ₁ ρ₂).free)`:
+`𝔼[X²] ≤ μ + μ²`, where `μ = #A * (p * N / M)`. -/
+private theorem joint_expect_card_inter_sq_le (hM : 1 ≤ M) (hNM : N ≤ M)
+    (hp0 : 0 ≤ p) (A : Finset (Fin M)) :
+    (∑ ρ₁ ∈ PartialAssignment.withFree (Fin M) N, ∑ ρ₂ : PartialAssignment (Fin M),
+        rpWeight p ρ₂ * (#(A ∩ (mergePA ρ₁ ρ₂).free) : ℝ) ^ 2) /
+        (#(PartialAssignment.withFree (Fin M) N) : ℝ) ≤
+      (#A : ℝ) * (p * (N : ℝ) / (M : ℝ)) + ((#A : ℝ) * (p * (N : ℝ) / (M : ℝ))) ^ 2 := by
+  let q : ℝ := p * (N : ℝ) / (M : ℝ)
+  have hsq (ρ : PartialAssignment (Fin M)) :
+      (#(A ∩ ρ.free) : ℝ) ^ 2 = ∑ i ∈ A, ∑ j ∈ A,
+        if ({i, j} : Finset (Fin M)) ⊆ ρ.free then (1 : ℝ) else 0 := by
+    rw [← filter_mem_eq_inter, ← sum_boole, sq, sum_mul_sum]
+    exact sum_congr rfl fun i _ => sum_congr rfl fun j _ => by
+      by_cases hi : i ∈ ρ.free <;> by_cases hj : j ∈ ρ.free <;> simp [insert_subset_iff, hi, hj]
+  simp_rw [hsq]
+  calc _ = ∑ i ∈ A, ∑ j ∈ A, (∑ ρ₁ ∈ PartialAssignment.withFree (Fin M) N,
+          ∑ ρ₂ : PartialAssignment (Fin M),
+            if ({i, j} : Finset (Fin M)) ⊆ (mergePA ρ₁ ρ₂).free then rpWeight p ρ₂ else 0) /
+          (#(PartialAssignment.withFree (Fin M) N) : ℝ) := by sum_ring [mul_ite, mul_one, mul_zero]
+    _ ≤ ∑ i ∈ A, ∑ j ∈ A, ((if i = j then q else 0) + q ^ 2) :=
+        sum_le_sum fun i _ => sum_le_sum fun j _ =>
+          (joint_prob_subset_le hM hNM hp0 {i, j}).trans <| by
+            by_cases hij : i = j
+            · subst hij
+              simpa [q] using sq_nonneg q
+            · simp only [card_pair hij, hij, ↓reduceIte, zero_add]
+              exact le_rfl
+    _ = (#A : ℝ) * q + ((#A : ℝ) * q) ^ 2 := by
+        simp only [sum_add_distrib, sum_ite_eq, sum_const, nsmul_eq_mul]
+        rw [sum_congr rfl fun i hi => ite_eq_left hi, sum_const, nsmul_eq_mul]
+        ring
 
 /-- Chebyshev concentration for `#(A ∩ (mergePA ρ₁ ρ₂).free)` around `μ = #A * (p * N / M)`:
 by negative correlation `Var ≤ μ`, so `Pr[|X - μ| ≥ μ / 5] ≤ 25 / μ`. -/
 private theorem joint_prob_abs_card_inter_ge_le (hM : 1 ≤ M) (hNM : N ≤ M)
     (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (A : Finset (Fin M))
     (hμ : 0 < (#A : ℝ) * (p * (N : ℝ) / (M : ℝ))) :
-    jointExpect N p (fun ρ =>
+    (∑ ρ₁ ∈ PartialAssignment.withFree (Fin M) N, ∑ ρ₂ : PartialAssignment (Fin M),
         if (#A : ℝ) * (p * (N : ℝ) / (M : ℝ)) / 5 ≤
-            |(#(A ∩ ρ.free) : ℝ) - (#A : ℝ) * (p * (N : ℝ) / (M : ℝ))| then (1 : ℝ) else 0) ≤
+            |(#(A ∩ (mergePA ρ₁ ρ₂).free) : ℝ) - (#A : ℝ) * (p * (N : ℝ) / (M : ℝ))|
+          then rpWeight p ρ₂ else 0) /
+        (#(PartialAssignment.withFree (Fin M) N) : ℝ) ≤
       25 / ((#A : ℝ) * (p * (N : ℝ) / (M : ℝ))) := by
-  let q : ℝ := p * (N : ℝ) / (M : ℝ)
-  let μ : ℝ := (#A : ℝ) * q
-  have hEX2 : jointExpect N p (fun ρ => (#(A ∩ ρ.free) : ℝ) ^ 2) ≤ μ + μ ^ 2 := by
-    simp_rw [show ∀ ρ : PartialAssignment (Fin M), (#(A ∩ ρ.free) : ℝ) ^ 2 =
-        ∑ i ∈ A, ∑ j ∈ A, if ({i, j} : Finset (Fin M)) ⊆ ρ.free then (1 : ℝ) else 0 from fun ρ => by
-      simp only [← filter_mem_eq_inter, card_eq_sum_ones, Nat.cast_sum, sum_filter, sq, sum_mul,
-        mul_sum]
-      exact sum_congr rfl fun i _ => sum_congr rfl fun j _ => by
-        by_cases hi : i ∈ ρ.free <;> by_cases hj : j ∈ ρ.free <;> simp [insert_subset_iff, hi, hj]]
-    calc jointExpect N p (fun ρ =>
-          ∑ i ∈ A, ∑ j ∈ A, if ({i, j} : Finset (Fin M)) ⊆ ρ.free then (1 : ℝ) else 0)
-        = ∑ i ∈ A, ∑ j ∈ A, jointExpect N p
-            (fun ρ => if ({i, j} : Finset (Fin M)) ⊆ ρ.free then (1 : ℝ) else 0) := by
-          rw [jointExpect_sum, sum_congr rfl fun _ _ => jointExpect_sum A _]
-      _ ≤ ∑ i ∈ A, ∑ j ∈ A, ((if i = j then q else 0) + q ^ 2) :=
-          sum_le_sum fun i _ => sum_le_sum fun j _ =>
-            (jointExpect_ind_subset_le hM hNM hp0 {i, j}).trans <| by
-              by_cases hij : i = j
-              · subst hij
-                simpa only [pair_eq_singleton, card_singleton, pow_one, ↓reduceIte,
-                  le_add_iff_nonneg_right, q] using sq_nonneg q
-              · simp [card_pair hij, hij, q]
-      _ = μ + μ ^ 2 := by
-          simp_rw [sum_add_distrib, sum_ite_eq]
-          rw [sum_congr rfl fun i hi => ite_eq_left hi]
-          simp only [sum_const, nsmul_eq_mul, μ]
-          ring
-  have hle := jointExpect_mono (N := N) hp0 hp1 fun ρ =>
-    (show (μ / 5) ^ 2 * (if μ / 5 ≤ |(#(A ∩ ρ.free) : ℝ) - μ| then 1 else 0) ≤
-        (#(A ∩ ρ.free) : ℝ) ^ 2 - 2 * μ * (#(A ∩ ρ.free) : ℝ) + μ ^ 2 by
-      split_ifs with hge
-      · nlinarith [(pow_le_pow_left₀ (by positivity) hge 2).trans_eq (sq_abs _)]
-      · nlinarith [sq_nonneg ((#(A ∩ ρ.free) : ℝ) - μ)])
-  have htot : jointExpect N p (fun _ : PartialAssignment (Fin M) => (1 : ℝ)) = 1 := by
-    simp [jointExpect, sum_rpWeight, div_self (card_withFree_ne_zero hNM)]
-  rw [show jointExpect N p (fun ρ => (μ / 5) ^ 2 *
-          if μ / 5 ≤ |(#(A ∩ ρ.free) : ℝ) - μ| then 1 else 0) =
-        (μ / 5) ^ 2 * jointExpect N p
-          (fun ρ => if μ / 5 ≤ |(#(A ∩ ρ.free) : ℝ) - μ| then 1 else 0) by
-      sum_ring [jointExpect],
-    show jointExpect N p (fun ρ => (#(A ∩ ρ.free) : ℝ) ^ 2 - 2 * μ * (#(A ∩ ρ.free) : ℝ) + μ ^ 2) =
-        jointExpect N p (fun ρ => (#(A ∩ ρ.free) : ℝ) ^ 2) -
-          2 * μ * jointExpect N p (fun ρ => (#(A ∩ ρ.free) : ℝ)) +
-          μ ^ 2 * jointExpect N p (fun _ : PartialAssignment (Fin M) => (1 : ℝ)) by
-      sum_ring [jointExpect],
-    joint_expect_card_inter_eq hM hNM A, htot] at hle
+  let W := PartialAssignment.withFree (Fin M) N
+  let μ : ℝ := (#A : ℝ) * (p * (N : ℝ) / (M : ℝ))
+  have hWpos : (0 : ℝ) < (#W : ℝ) := by
+    rw [PartialAssignment.card_withFree, Fintype.card_fin]
+    exact_mod_cast Nat.mul_pos (Nat.choose_pos hNM) (by positivity)
+  have htot : (∑ ρ₁ ∈ W, ∑ ρ₂ : PartialAssignment (Fin M), rpWeight p ρ₂) / (#W : ℝ) = 1 := by
+    simp_rw [sum_rpWeight p, sum_const, nsmul_eq_mul, mul_one, div_self hWpos.ne']
+  have hvar : (∑ ρ₁ ∈ W, ∑ ρ₂ : PartialAssignment (Fin M),
+      rpWeight p ρ₂ * ((#(A ∩ (mergePA ρ₁ ρ₂).free) : ℝ) - μ) ^ 2) / (#W : ℝ) ≤ μ := by
+    have hexp (ρ₁ ρ₂ : PartialAssignment (Fin M)) :
+        rpWeight p ρ₂ * ((#(A ∩ (mergePA ρ₁ ρ₂).free) : ℝ) - μ) ^ 2 =
+        rpWeight p ρ₂ * (#(A ∩ (mergePA ρ₁ ρ₂).free) : ℝ) ^ 2 -
+          2 * μ * (rpWeight p ρ₂ * (#(A ∩ (mergePA ρ₁ ρ₂).free) : ℝ)) +
+          μ ^ 2 * rpWeight p ρ₂ := by ring
+    simp_rw [hexp, sum_add_distrib, sum_sub_distrib, ← Finset.mul_sum, add_div, sub_div,
+      mul_div_assoc, htot]
+    rw [show (∑ ρ₁ ∈ W, ∑ ρ₂ : PartialAssignment (Fin M),
+        rpWeight p ρ₂ * (#(A ∩ (mergePA ρ₁ ρ₂).free) : ℝ)) / (#W : ℝ) = μ from
+      joint_expect_card_inter_eq hNM A]
+    linarith [joint_expect_card_inter_sq_le hM hNM hp0 A]
+  have hmarkov : (μ / 5) ^ 2 *
+      ((∑ ρ₁ ∈ W, ∑ ρ₂ : PartialAssignment (Fin M),
+          if μ / 5 ≤ |(#(A ∩ (mergePA ρ₁ ρ₂).free) : ℝ) - μ| then
+            rpWeight p ρ₂ else 0) / (#W : ℝ)) ≤
+      (∑ ρ₁ ∈ W, ∑ ρ₂ : PartialAssignment (Fin M),
+        rpWeight p ρ₂ * ((#(A ∩ (mergePA ρ₁ ρ₂).free) : ℝ) - μ) ^ 2) / (#W : ℝ) := by
+    rw [← mul_div_assoc, Finset.mul_sum]
+    refine div_le_div_of_nonneg_right (sum_le_sum fun ρ₁ _ => ?_) (Nat.cast_nonneg _)
+    rw [Finset.mul_sum]
+    refine sum_le_sum fun ρ₂ _ => ?_
+    have hw := rpWeight_nonneg hp0 hp1 ρ₂
+    split_ifs with hge
+    · nlinarith [(pow_le_pow_left₀ (by positivity) hge 2).trans_eq (sq_abs _)]
+    · rw [mul_zero]
+      positivity
   rw [le_div_iff₀ hμ]
-  nlinarith
+  nlinarith [hmarkov.trans hvar, show 0 < (μ / 5) ^ 2 by positivity]
 
 end SubsetInclusion
 
@@ -242,24 +246,24 @@ private def shiftPair (a Δ : ℕ) (j : Fin a) : Finset (Fin (2 * a)) :=
 private theorem card_shiftPair {Δ b : ℕ} (hΔ1 : 1 ≤ Δ) {j : Fin a} (hj : j ∈ parityClass a Δ b) :
     #(shiftPair a Δ j) = 2 := by
   simp only [shiftPair, dite_eq_left (mem_filter.1 hj).2.1]
-  exact card_pair fun hEq => Nat.ne_of_lt (by omega) (Fin.mk.inj hEq)
+  exact card_pair fun h => absurd (Nat.add_left_cancel (Fin.mk.inj h)) (by omega)
 
 private theorem disjoint_shiftPair {Δ b : ℕ} (hΔ1 : 1 ≤ Δ) {j₁ j₂ : Fin a}
     (h1 : j₁ ∈ parityClass a Δ b) (h2 : j₂ ∈ parityClass a Δ b) (hne : j₁ ≠ j₂) :
     Disjoint (shiftPair a Δ j₁) (shiftPair a Δ j₂) := by
   obtain ⟨hlt1, hpar1⟩ := (mem_filter.1 h1).2
   obtain ⟨hlt2, hpar2⟩ := (mem_filter.1 h2).2
-  simp only [shiftPair, dite_eq_left hlt1, dite_eq_left hlt2, Finset.disjoint_left, mem_insert,
-    mem_singleton]
-  have hstep {x y : Fin a} (hxy : x.val = y.val + Δ)
-      (hp : (x.val / Δ) % 2 = (y.val / Δ) % 2) : False := by
-    rw [hxy, Nat.add_div_right _ (by omega)] at hp
+  have hne' (x y : ℕ) (hxy : x / Δ % 2 = y / Δ % 2) : x + Δ ≠ y := fun heq => by
+    have hd := Nat.add_div_right x (by omega : 0 < Δ)
+    rw [heq] at hd
     omega
-  rintro _ (rfl | rfl) (hEq | hEq) <;> have hv := Fin.mk.inj hEq
-  · exact hne (Fin.ext (by omega))
-  · exact hstep (x := j₁) (y := j₂) (by omega) (by omega)
-  · exact hstep (x := j₂) (y := j₁) (by omega) (by omega)
-  · exact hne (Fin.ext (by omega))
+  simp only [shiftPair, dite_eq_left hlt1, dite_eq_left hlt2, disjoint_left, mem_insert,
+    mem_singleton]
+  rintro _ (rfl | rfl) (h | h)
+  · exact hne (Fin.ext (Nat.add_left_cancel (Fin.mk.inj h)))
+  · exact hne' j₂.val j₁.val (by omega) (Nat.add_left_cancel (Fin.mk.inj h)).symm
+  · exact hne' j₁.val j₂.val (by omega) (Nat.add_left_cancel (Fin.mk.inj h))
+  · exact hne (Fin.ext (Nat.add_right_cancel (Nat.add_left_cancel (Fin.mk.inj h))))
 
 /-- If `2 * D₀ ≤ diffMult (freeY ρ) Δ`, then one of the two parity classes contains a `D₀`-subset
 whose shifted pairs all lie in `ρ.free`. -/
@@ -270,12 +274,13 @@ private theorem exists_parity_subset_of_diffMult_ge {Δ D₀ : ℕ}
   let G := (freeY ρ).filter fun j : Fin a => ∃ h : j.val + Δ < a, ⟨j.val + Δ, h⟩ ∈ freeY ρ
   have hsum : 2 * D₀ ≤ #(G ∩ parityClass a Δ 0) + #(G ∩ parityClass a Δ 1) :=
     hge.trans <| (card_le_card fun j hj => by
-      obtain ⟨hjY, hlt, hjΔ⟩ := mem_filter.1 hj
-      rcases Nat.mod_two_eq_zero_or_one (j.val / Δ) with h | h <;>
-        simp [G, parityClass, hjY, hlt, hjΔ, h]).trans (card_union_le _ _)
+      simp only [mem_union, mem_inter, G, parityClass, mem_filter, mem_univ, true_and] at hj ⊢
+      rcases Nat.mod_two_eq_zero_or_one (j.val / Δ) with h0 | h1
+      · exact Or.inl ⟨hj, hj.2.1, h0⟩
+      · exact Or.inr ⟨hj, hj.2.1, h1⟩).trans (card_union_le _ _)
   obtain ⟨b, hb, hGb⟩ : ∃ b ∈ ({0, 1} : Finset ℕ), D₀ ≤ #(G ∩ parityClass a Δ b) :=
     if h0 : D₀ ≤ #(G ∩ parityClass a Δ 0) then ⟨0, by simp, h0⟩ else ⟨1, by simp, by omega⟩
-  obtain ⟨T, hTsub, hTcard⟩ := Finset.exists_subset_card_eq hGb
+  obtain ⟨T, hTsub, hTcard⟩ := exists_subset_card_eq hGb
   refine ⟨b, hb, T, mem_powersetCard.2 ⟨hTsub.trans inter_subset_right, hTcard⟩, fun k hk => ?_⟩
   obtain ⟨j, hjT, hkj⟩ := mem_biUnion.1 hk
   obtain ⟨hjY, hlt, hjΔY⟩ := mem_filter.1 (mem_inter.1 (hTsub hjT)).1
@@ -284,51 +289,64 @@ private theorem exists_parity_subset_of_diffMult_ge {Δ D₀ : ℕ}
   · exact PartialAssignment.mem_free.2 (mem_filter.1 hjY).2
   · exact PartialAssignment.mem_free.2 (mem_filter.1 hjΔY).2
 
-/-- For a fixed shift `1 ≤ Δ < a`, bounding `Pr[diffMult (freeY (mergePA ρ₁ ρ₂)) Δ ≥ 2 * D₀]`
+/-- For a fixed shift `1 ≤ Δ < a`, bounding `Pr[diffMult (freeY (mergePA ρ₁ ρ₂)) Δ > 2 * D₀]`
 by partitioning `{j | j + Δ < a}` into two parity classes of pairwise-disjoint pairs `{j, j + Δ}`
 and union-bounding over `D₀`-subsets of each class. -/
 private theorem joint_prob_diffMult_ge_le {N D₀ : ℕ} {p : ℝ} (ha : 1 ≤ a) (hN : N ≤ 2 * a)
     (hD₀ : 1 ≤ D₀) (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
-    (hmD : 3 * (p * (N : ℝ)) ^ 2 ≤ 2 * (a : ℝ) * (D₀ : ℝ)) {Δ : ℕ} (hΔ1 : 1 ≤ Δ) :
-    jointExpect N p (fun ρ : PartialAssignment (Fin (2 * a)) =>
-        if 2 * D₀ ≤ diffMult (freeY ρ) Δ then (1 : ℝ) else 0) ≤
+    (hmD : 3 * (p * (N : ℝ)) ^ 2 ≤ 2 * (a : ℝ) * (D₀ : ℝ))
+    {Δ : ℕ} (hΔ1 : 1 ≤ Δ) :
+    (∑ ρ₁ ∈ PartialAssignment.withFree (Fin (2 * a)) N, ∑ ρ₂ : PartialAssignment (Fin (2 * a)),
+        if 2 * D₀ < diffMult (freeY (mergePA ρ₁ ρ₂)) Δ then rpWeight p ρ₂ else 0) /
+        (#(PartialAssignment.withFree (Fin (2 * a)) N) : ℝ) ≤
       2 * (1 / 2 : ℝ) ^ D₀ := by
+  let W := PartialAssignment.withFree (Fin (2 * a)) N
+  have hpoint (ρ₁ ρ₂ : PartialAssignment (Fin (2 * a))) :
+      (if 2 * D₀ < diffMult (freeY (mergePA ρ₁ ρ₂)) Δ then rpWeight p ρ₂ else 0) ≤
+      ∑ b ∈ ({0, 1} : Finset ℕ), ∑ T ∈ (parityClass a Δ b).powersetCard D₀,
+        if T.biUnion (shiftPair a Δ) ⊆ (mergePA ρ₁ ρ₂).free then rpWeight p ρ₂ else 0 := by
+    have hnn (T' : Finset (Fin a)) :
+        0 ≤ if T'.biUnion (shiftPair a Δ) ⊆ (mergePA ρ₁ ρ₂).free then rpWeight p ρ₂ else 0 := by
+      split_ifs <;> [exact rpWeight_nonneg hp0 hp1 ρ₂; exact le_rfl]
+    split_ifs with hgt
+    · obtain ⟨b, hb, T, hT, hsub⟩ := exists_parity_subset_of_diffMult_ge (mergePA ρ₁ ρ₂) hgt.le
+      exact ((ite_eq_left hsub).symm.trans_le (single_le_sum (fun T' _ => hnn T') hT)).trans
+        (single_le_sum (f := fun b => ∑ T' ∈ (parityClass a Δ b).powersetCard D₀,
+          if T'.biUnion (shiftPair a Δ) ⊆ (mergePA ρ₁ ρ₂).free then rpWeight p ρ₂ else 0)
+          (fun _ _ => sum_nonneg fun T' _ => hnn T') hb)
+    · exact sum_nonneg fun _ _ => sum_nonneg fun T' _ => hnn T'
   have hbase : (3 * (a : ℝ) / (D₀ : ℝ)) * (p * (N : ℝ) / (2 * (a : ℝ))) ^ 2 ≤ 1 / 2 := by
     rw [div_pow, ← mul_div_mul_comm, div_le_div_iff₀ (by positivity) (by norm_num)]
-    nlinarith [show (0 : ℝ) < a from Nat.cast_pos.2 ha]
-  calc jointExpect N p (fun ρ : PartialAssignment (Fin (2 * a)) =>
-          if 2 * D₀ ≤ diffMult (freeY ρ) Δ then (1 : ℝ) else 0)
-      ≤ ∑ b ∈ ({0, 1} : Finset ℕ), ∑ T ∈ (parityClass a Δ b).powersetCard D₀,
-          jointExpect N p (fun ρ => if T.biUnion (shiftPair a Δ) ⊆ ρ.free then (1 : ℝ) else 0) := by
-        rw [← sum_congr rfl fun _ _ => jointExpect_sum _ _, ← jointExpect_sum]
-        refine jointExpect_mono hp0 hp1 fun ρ => by
-          have hnn (T' : Finset (Fin a)) :
-              (0 : ℝ) ≤ if T'.biUnion (shiftPair a Δ) ⊆ ρ.free then 1 else 0 := by
-            split_ifs <;> norm_num
-          split_ifs with hge
-          · obtain ⟨b, hb, T, hT, hsub⟩ := exists_parity_subset_of_diffMult_ge ρ hge
-            exact (ite_eq_left hsub ▸ single_le_sum (fun T' _ => hnn T') hT).trans
-              (single_le_sum (f := fun b' => ∑ T' ∈ (parityClass a Δ b').powersetCard D₀,
-                if T'.biUnion (shiftPair a Δ) ⊆ ρ.free then (1 : ℝ) else 0)
-                (fun _ _ => sum_nonneg fun T' _ => hnn T') hb)
-          · exact sum_nonneg fun _ _ => sum_nonneg fun T' _ => hnn T'
+    nlinarith [show (0 : ℝ) < a by positivity]
+  calc _ ≤ (∑ ρ₁ ∈ W, ∑ ρ₂ : PartialAssignment (Fin (2 * a)),
+          ∑ b ∈ ({0, 1} : Finset ℕ), ∑ T ∈ (parityClass a Δ b).powersetCard D₀,
+            if T.biUnion (shiftPair a Δ) ⊆ (mergePA ρ₁ ρ₂).free then
+              rpWeight p ρ₂ else 0) / (#W : ℝ) :=
+        div_le_div_of_nonneg_right
+          (sum_le_sum fun ρ₁ _ => sum_le_sum fun ρ₂ _ => hpoint ρ₁ ρ₂) (Nat.cast_nonneg _)
+    _ = ∑ b ∈ ({0, 1} : Finset ℕ), ∑ T ∈ (parityClass a Δ b).powersetCard D₀,
+          (∑ ρ₁ ∈ W, ∑ ρ₂ : PartialAssignment (Fin (2 * a)),
+            if T.biUnion (shiftPair a Δ) ⊆ (mergePA ρ₁ ρ₂).free then rpWeight p ρ₂ else 0) /
+            (#W : ℝ) := by
+        sum_ring
     _ ≤ ∑ b ∈ ({0, 1} : Finset ℕ), ∑ _T ∈ (parityClass a Δ b).powersetCard D₀,
           (p * (N : ℝ) / (2 * (a : ℝ))) ^ (2 * D₀) :=
         sum_le_sum fun b _ => sum_le_sum fun T hT => by
           obtain ⟨hTsub, hTcard⟩ := mem_powersetCard.1 hT
           have hcardU : #(T.biUnion (shiftPair a Δ)) = 2 * D₀ := by
-            rw [card_biUnion fun _ h₁ _ h₂ => disjoint_shiftPair hΔ1 (hTsub h₁) (hTsub h₂),
-              sum_congr rfl fun j hj => card_shiftPair hΔ1 (hTsub hj), sum_const, smul_eq_mul,
-              hTcard, mul_comm]
+            rw [card_biUnion fun j₁ hj₁ j₂ hj₂ hne =>
+                disjoint_shiftPair hΔ1 (hTsub hj₁) (hTsub hj₂) hne,
+              sum_congr rfl fun j hj => card_shiftPair hΔ1 (hTsub hj),
+              sum_const, smul_eq_mul, hTcard, mul_comm]
           simpa only [hcardU, Nat.cast_mul, Nat.cast_ofNat] using
-            jointExpect_ind_subset_le (M := 2 * a) (N := N) (by omega) hN hp0
-              (T.biUnion (shiftPair a Δ))
+            joint_prob_subset_le (M := 2 * a) (N := N) (by omega) hN hp0 (T.biUnion (shiftPair a Δ))
     _ ≤ ∑ _b ∈ ({0, 1} : Finset ℕ), (1 / 2 : ℝ) ^ D₀ := sum_le_sum fun b _ => by
         rw [sum_const, card_powersetCard, nsmul_eq_mul, pow_mul]
-        exact (mul_le_mul_of_nonneg_right
-          ((Nat.cast_le.2 (Nat.choose_le_choose D₀
+        have hch : ((#(parityClass a Δ b)).choose D₀ : ℝ) ≤ (3 * (a : ℝ) / (D₀ : ℝ)) ^ D₀ :=
+          (Nat.cast_le.2 (Nat.choose_le_choose D₀
             ((card_le_univ _).trans_eq (Fintype.card_fin a)))).trans
-            (Nat.choose_le_three_mul_div_pow a D₀)) (by positivity)).trans
+            (Nat.choose_le_three_mul_div_pow a D₀)
+        exact (mul_le_mul_of_nonneg_right hch (by positivity)).trans
           ((mul_pow _ _ D₀).symm.trans_le (pow_le_pow_left₀ (by positivity) hbase D₀))
     _ = 2 * (1 / 2 : ℝ) ^ D₀ := by simp [two_mul]
 
@@ -347,24 +365,29 @@ structure GoodGeom (m : ℝ) (D₀ : ℕ) (ρ : PartialAssignment (Fin (2 * a)))
 private theorem joint_prob_freeHalf_dev_le {N : ℕ} {p : ℝ} (ha : 1 ≤ a)
     (hN_le : N ≤ 2 * a) (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
     (hm_ge : 20000 ≤ p * (N : ℝ)) (e : Fin a ↪ Fin (2 * a)) :
-    jointExpect N p (fun ρ : PartialAssignment (Fin (2 * a)) =>
+    (∑ ρ₁ ∈ PartialAssignment.withFree (Fin (2 * a)) N, ∑ ρ₂ : PartialAssignment (Fin (2 * a)),
         if (p * (N : ℝ) / 2) / 5 ≤
-            |(#(univ.filter fun i : Fin a => ρ (e i) = none) : ℝ) - p * (N : ℝ) / 2| then
-          (1 : ℝ) else 0) ≤ 1 / 400 := by
+            |(#(univ.filter fun i : Fin a => (mergePA ρ₁ ρ₂) (e i) = none) : ℝ) -
+              p * (N : ℝ) / 2| then
+          rpWeight p ρ₂ else 0) /
+        (#(PartialAssignment.withFree (Fin (2 * a)) N) : ℝ) ≤ 1 / 400 := by
   let A : Finset (Fin (2 * a)) := univ.map e
   have hcard_eq (ρ : PartialAssignment (Fin (2 * a))) :
       #(univ.filter fun i : Fin a => ρ (e i) = none) = #(A ∩ ρ.free) := by
     rw [← card_map e]
-    exact congrArg card (ext fun k => by
-      simp only [mem_map, mem_inter, A, mem_filter, mem_univ, true_and, PartialAssignment.mem_free]
-      exact ⟨fun ⟨i, hi, heq⟩ => ⟨⟨i, heq⟩, heq ▸ hi⟩, fun ⟨⟨i, heq⟩, hi⟩ => ⟨i, heq ▸ hi, heq⟩⟩)
+    congr 1
+    ext k
+    simp only [mem_map, mem_inter, A, mem_filter, mem_univ, true_and, PartialAssignment.mem_free]
+    exact ⟨fun ⟨i, hi, heq⟩ => ⟨⟨i, heq⟩, heq ▸ hi⟩, fun ⟨⟨i, heq⟩, hi⟩ => ⟨i, heq ▸ hi, heq⟩⟩
   have hμA : (#A : ℝ) * (p * (N : ℝ) / ((2 * a : ℕ) : ℝ)) = p * (N : ℝ) / 2 := by
     simp only [A, card_map, card_univ, Fintype.card_fin, Nat.cast_mul, Nat.cast_ofNat]
-    field_simp [show (a : ℝ) ≠ 0 by positivity]
-  have h := joint_prob_abs_card_inter_ge_le (M := 2 * a) (N := N)
-    (by omega) hN_le hp0 hp1 A (by linarith)
+    field_simp
+  have h := joint_prob_abs_card_inter_ge_le (M := 2 * a) (N := N) (by omega)
+    hN_le hp0 hp1 A (by linarith)
   simp only [hμA, ← hcard_eq] at h
-  exact h.trans <| (div_le_div_iff₀ (by linarith) (by norm_num)).2 (by linarith)
+  refine h.trans ?_
+  rw [div_le_div_iff₀ (by linarith) (by norm_num)]
+  linarith
 
 open scoped Classical in
 /-- Event-2 probability bound: under uniform `ρ₁ ∈ withFree (Fin (2 * a)) N` and `ρ₂ ~ R_p`,
@@ -378,45 +401,63 @@ theorem joint_prob_not_goodGeom_le {N D₀ : ℕ} {p : ℝ} (ha : 1 ≤ a)
         if ¬ GoodGeom (p * (N : ℝ)) D₀ (mergePA ρ₁ ρ₂) then rpWeight p ρ₂ else 0) /
         (#(PartialAssignment.withFree (Fin (2 * a)) N) : ℝ) ≤
       1 / 100 := by
+  let W := PartialAssignment.withFree (Fin (2 * a)) N
   let m : ℝ := p * (N : ℝ)
-  have hbx : jointExpect N p (fun ρ : PartialAssignment (Fin (2 * a)) =>
-      if (m / 2) / 5 ≤ |(#(freeX ρ) : ℝ) - m / 2| then (1 : ℝ) else 0) ≤ 1 / 400 :=
+  have hbx : (∑ ρ₁ ∈ W, ∑ ρ₂ : PartialAssignment (Fin (2 * a)),
+      if (m / 2) / 5 ≤ |(#(freeX (mergePA ρ₁ ρ₂)) : ℝ) - m / 2| then
+        rpWeight p ρ₂ else 0) / (#W : ℝ) ≤ 1 / 400 :=
     joint_prob_freeHalf_dev_le ha hN_le hp0 hp1 hm_ge
       ⟨fun i : Fin a => ⟨i.val, by omega⟩, fun _ _ h => Fin.ext (Fin.mk.inj h)⟩
-  have hby : jointExpect N p (fun ρ : PartialAssignment (Fin (2 * a)) =>
-      if (m / 2) / 5 ≤ |(#(freeY ρ) : ℝ) - m / 2| then (1 : ℝ) else 0) ≤ 1 / 400 :=
+  have hby : (∑ ρ₁ ∈ W, ∑ ρ₂ : PartialAssignment (Fin (2 * a)),
+      if (m / 2) / 5 ≤ |(#(freeY (mergePA ρ₁ ρ₂)) : ℝ) - m / 2| then
+        rpWeight p ρ₂ else 0) / (#W : ℝ) ≤ 1 / 400 :=
     joint_prob_freeHalf_dev_le ha hN_le hp0 hp1 hm_ge
       ⟨fun j : Fin a => ⟨a + j.val, by omega⟩,
         fun _ _ h => Fin.ext (Nat.add_left_cancel (Fin.mk.inj h))⟩
-  have hΔsum : jointExpect N p (fun ρ : PartialAssignment (Fin (2 * a)) =>
-      ∑ Δ ∈ Ico 1 a, if 2 * D₀ ≤ diffMult (freeY ρ) Δ then (1 : ℝ) else 0) ≤ 1 / 200 := by
-    rw [jointExpect_sum]
-    refine (sum_le_sum fun Δ hΔ =>
-      joint_prob_diffMult_ge_le ha hN_le hD₀ hp0 hp1 hmD (mem_Ico.1 hΔ).1).trans ?_
-    rw [sum_const, Nat.card_Ico, nsmul_eq_mul, one_div_pow, mul_one_div, ← mul_div_assoc,
-      div_le_div_iff₀ (by positivity) (by norm_num)]
-    have : ((a - 1 : ℕ) : ℝ) ≤ a := Nat.cast_le.2 (Nat.sub_le a 1)
-    cast_linarith
-  have hpoint (ρ : PartialAssignment (Fin (2 * a))) :
-      (if ¬ GoodGeom m D₀ ρ then (1 : ℝ) else 0) ≤
-        (if (m / 2) / 5 ≤ |(#(freeX ρ) : ℝ) - m / 2| then 1 else 0) +
-        (if (m / 2) / 5 ≤ |(#(freeY ρ) : ℝ) - m / 2| then 1 else 0) +
-        ∑ Δ ∈ Ico 1 a, if 2 * D₀ ≤ diffMult (freeY ρ) Δ then 1 else 0 := by
-    have hnn (P : Prop) [Decidable P] : (0 : ℝ) ≤ if P then 1 else 0 := by split_ifs <;> norm_num
-    have h3 : (0 : ℝ) ≤ ∑ Δ ∈ Ico 1 a, if 2 * D₀ ≤ diffMult (freeY ρ) Δ then 1 else 0 :=
+  have hpoint (ρ₁ ρ₂ : PartialAssignment (Fin (2 * a))) :
+      (if ¬ GoodGeom m D₀ (mergePA ρ₁ ρ₂) then rpWeight p ρ₂ else 0) ≤
+      (if (m / 2) / 5 ≤ |(#(freeX (mergePA ρ₁ ρ₂)) : ℝ) - m / 2| then rpWeight p ρ₂ else 0) +
+      (if (m / 2) / 5 ≤ |(#(freeY (mergePA ρ₁ ρ₂)) : ℝ) - m / 2| then rpWeight p ρ₂ else 0) +
+      ∑ Δ ∈ Ico 1 a,
+        if 2 * D₀ < diffMult (freeY (mergePA ρ₁ ρ₂)) Δ then rpWeight p ρ₂ else 0 := by
+    have hw := rpWeight_nonneg hp0 hp1 ρ₂
+    have hnn (P : Prop) [Decidable P] : 0 ≤ if P then rpWeight p ρ₂ else 0 := by
+      split_ifs <;> linarith
+    have hnn3 : 0 ≤ ∑ Δ ∈ Ico 1 a,
+        if 2 * D₀ < diffMult (freeY (mergePA ρ₁ ρ₂)) Δ then rpWeight p ρ₂ else 0 :=
       sum_nonneg fun _ _ => hnn _
-    split_ifs with hgood hx hy
-    all_goals try linarith
-    obtain ⟨Δ, hΔ, hgt⟩ : ∃ Δ ∈ Ico 1 a, 2 * D₀ < diffMult (freeY ρ) Δ := by
-      by_contra! hD
-      exact hgood ⟨by linarith, by linarith, fun Δ h1 h2 => hD Δ (mem_Ico.2 ⟨h1, h2⟩)⟩
-    have hle := single_le_sum (s := Ico 1 a)
-      (f := fun Δ => if 2 * D₀ ≤ diffMult (freeY ρ) Δ then (1 : ℝ) else 0) (fun _ _ => hnn _) hΔ
-    rw [ite_eq_left (by omega)] at hle
-    linarith
-  have hunion := jointExpect_mono (N := N) hp0 hp1 hpoint
-  rw [jointExpect_add, jointExpect_add] at hunion
-  simpa only [jointExpect, mul_boole] using hunion.trans (by linarith only [hbx, hby, hΔsum])
+    by_cases hgood : GoodGeom m D₀ (mergePA ρ₁ ρ₂)
+    · rw [ite_eq_right (not_not.2 hgood)]
+      exact add_nonneg (add_nonneg (hnn _) (hnn _)) hnn3
+    · rw [ite_eq_left hgood]
+      split_ifs with hx _ hy <;> try linarith only [hw, hnn3]
+      obtain ⟨Δ, hΔ, hgt⟩ : ∃ Δ ∈ Ico 1 a, 2 * D₀ < diffMult (freeY (mergePA ρ₁ ρ₂)) Δ := by
+        by_contra h
+        push Not at h
+        exact hgood ⟨by linarith only [not_le.1 hx, hm_ge], by linarith only [not_le.1 hy, hm_ge],
+          fun Δ h1 ha => h Δ (mem_Ico.2 ⟨h1, ha⟩)⟩
+      have hle := (ite_eq_left hgt).symm.trans_le <| single_le_sum (s := Ico 1 a)
+        (f := fun Δ => if 2 * D₀ < diffMult (freeY (mergePA ρ₁ ρ₂)) Δ then rpWeight p ρ₂ else 0)
+        (fun _ _ => hnn _) hΔ
+      linarith only [hle]
+  have hdiv := div_le_div_of_nonneg_right
+    (sum_le_sum fun ρ₁ (_ : ρ₁ ∈ W) => sum_le_sum fun ρ₂ (_ : ρ₂ ∈ univ) => hpoint ρ₁ ρ₂)
+    (Nat.cast_nonneg #W)
+  simp_rw [sum_add_distrib, add_div] at hdiv
+  have hΔsum : (∑ ρ₁ ∈ W, ∑ ρ₂ : PartialAssignment (Fin (2 * a)), ∑ Δ ∈ Ico 1 a,
+        if 2 * D₀ < diffMult (freeY (mergePA ρ₁ ρ₂)) Δ then rpWeight p ρ₂ else 0) / (#W : ℝ) ≤
+      1 / 200 := by
+    simp_rw [sum_comm (s := univ) (t := Ico 1 a)]
+    rw [sum_comm, sum_div]
+    calc _ ≤ ∑ _Δ ∈ Ico 1 a, (1 / (200 * (a : ℝ))) := sum_le_sum fun Δ hΔ =>
+            (joint_prob_diffMult_ge_le ha hN_le hD₀ hp0 hp1 hmD (mem_Ico.1 hΔ).1).trans <| by
+              rw [one_div_pow, mul_one_div, div_le_div_iff₀ (by positivity) (by positivity)]
+              cast_linarith
+      _ ≤ (a : ℝ) * (1 / (200 * (a : ℝ))) := by
+          rw [sum_const, Nat.card_Ico, nsmul_eq_mul]
+          exact mul_le_mul_of_nonneg_right (by exact_mod_cast Nat.sub_le a 1) (by positivity)
+      _ = 1 / 200 := by field_simp
+  linarith only [hdiv, hbx, hby, hΔsum]
 
 end DiffMultAndGoodGeom
 

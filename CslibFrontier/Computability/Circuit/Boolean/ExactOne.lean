@@ -279,17 +279,28 @@ private theorem isCodeFrom_seqExactlyOneStep (n : ℕ) :
           n + (k + (seqExactlyOneStep (n + k) seen1 seen2 ws).gates.length) ∧
         (seqExactlyOneStep (n + k) seen1 seen2 ws).seen2Wire <
           n + (k + (seqExactlyOneStep (n + k) seen1 seen2 ws).gates.length)
-  | [], _, _, _, _, hs1, hs2 => by simp [seqExactlyOneStep, Program.IsCodeFrom, hs1, hs2]
+  | [], _, _, _, _, hs1, hs2 => ⟨trivial, hs1, hs2⟩
   | w :: ws, k, seen1, seen2, hws, hs1, hs2 => by
     have hrest := isCodeFrom_seqExactlyOneStep n ws (k + 3) (n + k + 2) (n + k + 1)
       (fun u hu => by have := hws u (List.mem_cons_of_mem _ hu); omega) (by omega) (by omega)
     have hw := hws w List.mem_cons_self
-    simp only [seqExactlyOneStep, List.cons_append, List.nil_append, Program.IsCodeFrom,
-      List.length_cons, List.length_nil, List.mem_cons, List.not_mem_nil, or_false,
-      forall_eq_or_imp, forall_eq, signature, show n + k + 3 = n + (k + 3) by omega,
-      show k + 1 + 1 + 1 = k + 3 by omega, true_and]
-    exact ⟨⟨⟨hs1, hw⟩, ⟨by omega, by omega⟩, ⟨by omega, by omega⟩, hrest.1⟩,
-      by omega, by omega⟩
+    dsimp only [seqExactlyOneStep]
+    rw [List.cons_append, List.cons_append, List.cons_append, List.nil_append,
+      show n + k + 3 = n + (k + 3) by omega,
+      Program.isCodeFrom_cons, Program.isCodeFrom_cons, Program.isCodeFrom_cons,
+      show k + 1 + 1 + 1 = k + 3 by omega]
+    refine ⟨⟨⟨rfl, fun _ hu => by
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at hu
+          omega⟩,
+      ⟨rfl, fun _ hu => by
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at hu
+          omega⟩,
+      ⟨rfl, fun _ hu => by
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at hu
+          omega⟩,
+      hrest.1⟩, ?_, ?_⟩ <;>
+      · simp only [List.length_cons] at hrest ⊢
+        omega
 
 /-- `seqExactlyOneClause n base ws` is well-formed starting at gate `base` whenever all wires in
 `ws` are `< n + base`. -/
@@ -327,9 +338,10 @@ private theorem evalCode_seqExactlyOneStep (vals : List Bool) (ws : List ℕ)
       decide (1 < count) || (decide (0 < count) && b), decide (0 < count) || b]
     have hstep : evalCode interpretation false vals
         [(.and, [seen1, w]), (.or, [seen2, vals.length]), (.or, [seen1, w])] = vals' := by
-      simp only [evalCode, evalCodeStep, List.foldl_cons, List.foldl_nil, interpretation,
+      dsimp only [evalCode, evalCodeStep, List.foldl_cons, List.foldl_nil, interpretation,
         Fin.isValue, Fin.val_zero, Fin.val_one, List.getElem?_cons_zero, List.getElem?_cons_succ,
-        Option.elim_some, List.append_assoc, List.cons_append, List.nil_append,
+        Option.elim_some]
+      simp only [List.append_assoc, List.cons_append, List.nil_append,
         List.getD_append _ _ _ _ hs1_lt, List.getD_append _ _ _ _ hs2_lt,
         List.getD_append _ _ _ _ hw, List.getD_append_right _ _ _ _ le_rfl, Nat.sub_self,
         List.getD_cons_zero, hs1, hs2, b, vals']
@@ -381,9 +393,10 @@ theorem evalCode_seqExactlyOneClause (x : List Bool) (prefixGates : List (Op × 
   change (evalCode interpretation false vals2
     [(.not, [step.seen2Wire]), (.and, [step.seen1Wire, vals1.length + step.gates.length])]).getD
     (vals1.length + step.gates.length + 1) false = _
-  simp only [evalCode, evalCodeStep, List.foldl_cons, List.foldl_nil, interpretation,
+  dsimp only [evalCode, evalCodeStep, List.foldl_cons, List.foldl_nil, interpretation,
     Fin.isValue, Fin.val_zero, Fin.val_one, List.getElem?_cons_zero, List.getElem?_cons_succ,
-    Option.elim_some, ← hlen2, List.getD_append _ _ _ _ hstep.2.2,
+    Option.elim_some]
+  simp only [← hlen2, List.getD_append _ _ _ _ hstep.2.2,
     List.getD_append_right _ _ _ _ le_rfl, Nat.sub_self, List.getD_cons_zero,
     List.append_assoc, List.singleton_append,
     List.getD_append_right _ _ _ _ (by omega : vals2.length ≤ vals2.length + 1),
@@ -431,7 +444,7 @@ private theorem isCodeFrom_seqExactlyOneFold (n : ℕ) :
         Program.IsCodeFrom signature n base (seqExactlyOneFold n base acc wss).gates ∧
         (seqExactlyOneFold n base acc wss).outWire <
           n + (base + (seqExactlyOneFold n base acc wss).gates.length)
-  | [], _, acc, _, hacc => by simp [seqExactlyOneFold, Program.IsCodeFrom, hacc]
+  | [], _, acc, _, hacc => ⟨trivial, hacc⟩
   | ws :: wss, base, acc, hwss, hacc => by
     have hcl := isCodeFrom_seqExactlyOneClause n base (hwss ws List.mem_cons_self)
     have hout := outWire_seqExactlyOneClause n base ws
