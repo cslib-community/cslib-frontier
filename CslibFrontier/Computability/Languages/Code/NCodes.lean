@@ -15,20 +15,30 @@ import CslibFrontier.Foundations.Combinatorics.Words.DefectTheorem
 # n-codes
 
 A language `K` is an `n`-code if every subset of `K` with at most `n` elements is a code
-[JurgensenKonstantinidis1997, §6, p. 549]. The `n`-codes form a hierarchy between the codes and
-all languages. This module proves the facts about it stated in the chapter:
+[JurgensenKonstantinidis1997, §6, p. 549]. For positive `n`, the `n`-codes form a hierarchy
+between the codes and the `1`-codes, which are the languages without the empty word (Lean also
+admits `n = 0`, and every language is a `0`-code). This module proves the following facts about
+it stated in the chapter:
 
 * a language is a code iff it is an `n`-code for every `n` (`isUniquelyDecodable_iff_forall`);
   the classes decrease with `n` (`IsNCode.of_le`);
 * the `1`-codes are the languages without the empty word (`isNCode_one_iff`);
-* a two-element set `{u, v}` is a code iff `uv ≠ vu` (`isUniquelyDecodable_pair_iff`), so the
-  `2`-codes are the anti-commutative languages (`isNCode_two_iff`);
+* a set `{u, v}` of two distinct words is a code iff `uv ≠ vu` (`isUniquelyDecodable_pair_iff`),
+  so the `2`-codes are the anti-commutative languages without the empty word (`isNCode_two_iff`);
+  the empty-word condition is not implied, since `{[]}` has no two distinct words but is not a
+  `2`-code;
 * a language without the empty word is a `2`-code iff it contains at most one power of each
   primitive word (`isNCode_two_iff_primitive`, with primitive words
   `Cslib.Combinatorics.Words.IsPrimitive`);
 * if `K` is a code and `w₁, …, wₙ` are distinct words of `K`, then `K ∪ {w₁ ⋯ wₙ}` is an
   `n`-code (`isNCode_insert_flatten`) and, for `n ≠ 1`, not an `(n + 1)`-code
-  (`not_isNCode_insert_flatten`); the chapter states this for `n ≥ 2`.
+  (`not_isNCode_insert_flatten`). The chapter states this without a restriction on `n`; Lean
+  makes explicit the exception `n = 1` needed for the separation (inserting `w₁` leaves `K`
+  unchanged), and extends the construction to `n = 0`, where it inserts the empty word, so the
+  result is a `0`-code but not a `1`-code.
+
+Two further claims on p. 549 are not formalized here: the result on powers of primitive words
+in `n`-codes for `n ≥ 3`, and the result on the arity of minimal dependence systems.
 
 ## Main definitions
 
@@ -258,7 +268,8 @@ theorem isNCode_insert_flatten (hK : IsUniquelyDecodable K) {ws : List (List α)
     rw [flatten_expand, flatten_expand, hflat]
   · exact hK.anti fun y hy => (hF hy).resolve_left fun h => hwF (h ▸ hy)
 
-/-- If `ws` lists `n ≠ 1` words of `K`, then `K ∪ {w₁ ⋯ wₙ}` is not an `(n + 1)`-code. -/
+/-- If `ws` lists `n ≠ 1` words of `K`, then `K ∪ {w₁ ⋯ wₙ}` is not an `(n + 1)`-code.
+For `n = 1` the insertion leaves `K` unchanged. -/
 theorem not_isNCode_insert_flatten {ws : List (List α)} (hsub : ∀ w ∈ ws, w ∈ K)
     (hn : ws.length ≠ 1) : ¬ IsNCode (ws.length + 1) (insert ws.flatten K) := by
   classical
@@ -301,7 +312,10 @@ theorem isNCode_two_iff_primitive :
       rintro rfl
       exact hε (by simpa using hu)
     obtain ⟨z, hz, k, rfl⟩ := exists_isPrimitive_pow ht
-    simp only [flatten_replicate_flatten_replicate] at hu hv huv
+    have hpow (i : ℕ) : (List.replicate i (wordPow z k)).flatten = wordPow z (k * i) :=
+      (wordPow_mul z k i).symm
+    rw [hpow, hpow] at huv
+    rw [hpow] at hu hv
     exact huv (by rw [h z hz _ _ hu hv])
 
 end Primitive

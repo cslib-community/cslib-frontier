@@ -35,7 +35,7 @@ register_result "n-codes-hierarchy" where
     Cslib.Language.IsNCode.of_le,
     Cslib.Language.IsNCode.anti,
     Cslib.Language.isNCode_one_iff,
-    Cslib.Combinatorics.Words.isPrimitive_iff_forall_replicate,
+    Cslib.Combinatorics.Words.isPrimitive_iff_forall_wordPow,
     Cslib.Combinatorics.Words.exists_isPrimitive_pow,
     Cslib.Combinatorics.Words.exists_common_root_of_not_isUniquelyDecodable_pair
   ]
@@ -45,9 +45,12 @@ register_result "n-codes-hierarchy" where
     for all n, and n-codes decrease with n; the 1-codes are the languages without the empty \
     word; a set {u, v} of distinct words is a code iff uv ≠ vu, via the two-word \
     defect theorem, so the 2-codes are the anti-commutative languages without the empty word, \
-    equivalently those containing at most one power of each primitive word; \
-    and if K is a code and w₁, …, wₙ are distinct words of K, then K ∪ {w₁ ⋯ wₙ} is an \
-    n-code and, for n ≠ 1, not an (n + 1)-code. Primitive words are \
-    Cslib.Combinatorics.Words.IsPrimitive (nonempty and equal to no nontrivial rotation), shown \
-    equivalent to being nonempty and not a proper power (isPrimitive_iff_forall_replicate). \
-    The results on n-codes for n ≥ 3 are not formalized."
+    equivalently the languages without the empty word containing at most one power of each \
+    primitive word; and if K is a code and w₁, …, wₙ are distinct words of K, then \
+    K ∪ {w₁ ⋯ wₙ} is an n-code and, for n ≠ 1, not an (n + 1)-code (the chapter states this \
+    without a restriction on n; Lean makes the n = 1 exception explicit and also covers n = 0). \
+    Primitive words are Cslib.Combinatorics.Words.IsPrimitive (nonempty and equal to no \
+    nontrivial rotation), shown equivalent to being nonempty and not a proper power \
+    (isPrimitive_iff_forall_wordPow). Not formalized: the p. 549 result on powers of primitive \
+    words in n-codes for n ≥ 3 and the p. 549 result on the arity of minimal dependence \
+    systems; broader coverage of the chapter is tracked in #14856."
