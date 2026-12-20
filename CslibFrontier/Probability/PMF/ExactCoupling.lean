@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Marginal
 
 /-!
 # Exact couplings of discrete probability laws
@@ -30,18 +31,31 @@ namespace Cslib.Probability.PMF
 @[expose] noncomputable def indepCoupling {β γ : Type*} (P : PMF β) (Q : PMF γ) : PMF (β × γ) :=
   P.bind fun a => Q.map (a, ·)
 
+/-- First marginal of the independent product coupling `P ⊗ Q`. -/
+@[simp, scoped grind =]
+theorem indepCoupling_map_fst {β γ : Type*} (P : PMF β) (Q : PMF γ) :
+    (indepCoupling P Q).map Prod.fst = P :=
+  map_fst_bind_pair P fun _ => Q
+
+/-- Second marginal of the independent product coupling `P ⊗ Q`. -/
+@[simp, scoped grind =]
+theorem indepCoupling_map_snd {β γ : Type*} (P : PMF β) (Q : PMF γ) :
+    (indepCoupling P Q).map Prod.snd = Q :=
+  map_snd_bind_pair_const P Q
+
+/-- The independent product `indepCoupling P Q` is an exact coupling of `P` and `Q`. -/
 theorem isCoupling_indepCoupling {β γ : Type*} (P : PMF β) (Q : PMF γ) :
     IsCoupling (indepCoupling P Q) P Q := by
-  refine ⟨map_fst_bind_pair P fun _ => Q, ?_⟩
-  simp only [indepCoupling, PMF.map_bind, PMF.map_comp, Function.comp_def, PMF.bind_const]
-  exact PMF.map_id Q
+  grind [IsCoupling]
 
+/-- The diagonal distribution couples any discrete law `P` with itself. -/
 theorem IsCoupling.refl {β : Type*} (P : PMF β) :
     IsCoupling (P.map fun a => (a, a)) P P :=
-  ⟨by rw [PMF.map_comp]; exact PMF.map_id P, by rw [PMF.map_comp]; exact PMF.map_id P⟩
+  ⟨map_map_eq_self P fun _ => rfl, map_map_eq_self P fun _ => rfl⟩
 
+/-- Swapping coordinates swaps the marginals of an exact coupling. -/
 theorem IsCoupling.symm {β γ : Type*} {ω : PMF (β × γ)} {P : PMF β} {Q : PMF γ}
     (h : IsCoupling ω P Q) : IsCoupling (ω.map Prod.swap) Q P :=
-  ⟨by rw [PMF.map_comp]; exact h.2, by rw [PMF.map_comp]; exact h.1⟩
+  ⟨(PMF.map_comp ..).trans h.2, (PMF.map_comp ..).trans h.1⟩
 
 end Cslib.Probability.PMF
