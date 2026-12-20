@@ -116,20 +116,19 @@ private theorem canonical_seed_widths_le_w {U V n R p_min q_min p_max q_max w : 
   have hcb := clmulChunkBits_le n
   have hL4 := h.four_le_log
   rw [max_eq_left hn2, max_eq_right (by omega : 1 ≤ Nat.log 2 n / 3)] at hcb
-  have hnn_le (ℓ : ℕ) (hℓ : ℓ ≤ P.depth) : P.numNodes ℓ ≤ n := by
-    obtain ⟨hT_pos, hT_le⟩ := canonical_target_bounds h
-    have hℓk : ℓ ≤ treeDepth U (redundancyRatio n R) := canonicalSchedule_depth h ▸ hℓ
-    rw [canonicalSchedule_numNodes_eq h hℓ]
-    exact (Nat.le_mul_of_pos_right _ (hT_pos ℓ hℓk)).trans
-      (numNodes_mul_targetSize_bounds (hT_pos ℓ hℓk) (hT_le ℓ hℓk)).1
-  refine ⟨by rw [canonicalSchedule_cap h]; omega, fun ℓ hlt => ⟨?_, fun hdt => ?_⟩⟩
+  have hcl_w : clmulChunkBits P.cap ≤ w := by
+    rw [canonicalSchedule_cap h]
+    omega
+  have hnn_le (ℓ : ℕ) (hℓ : ℓ ≤ P.depth) : P.numNodes ℓ ≤ n :=
+    (P.numNodes_le_cap hℓ).trans_eq (canonicalSchedule_cap h)
+  refine ⟨hcl_w, fun ℓ hlt => ⟨?_, fun hdt => ?_⟩⟩
   · have h2pow : 2 ^ P.branchBits ℓ ≤ n :=
       (P.numNodes_succ ℓ ▸ Nat.le_mul_of_pos_left _ (P.numNodes_pos ℓ)).trans (hnn_le (ℓ + 1) hlt)
     exact ((Nat.pow_lt_pow_iff_right Nat.one_lt_two).mp (h2pow.trans_lt hn_lt)).le
   · obtain ⟨_, hcd1, hcd_le, _⟩ := DfsCoordSpec.routerSeedBits_dt_bounds P hdt
     have hnf : P.nFloor ℓ ≤ n :=
       (Nat.le_mul_of_pos_left _ (P.numNodes_pos ℓ)).trans
-        (canonicalSchedule_nFloor_div_eq h hlt.le ▸ Nat.mul_div_le n _)
+        ((P.numNodes_mul_nFloor_le_cap hlt.le).trans_eq (canonicalSchedule_cap h))
     have h2b := ((Nat.le_mul_of_pos_left _ hcd1).trans hcd_le).trans
       ((Nat.le_self_pow two_ne_zero _).trans (routerSeedBits_sq_le_nFloor h hlt))
     exact ((Nat.pow_lt_pow_iff_right Nat.one_lt_two).mp (h2b.trans_lt (hnf.trans_lt hn_lt))).le
@@ -168,17 +167,9 @@ private theorem congrTreeMemRep_seeds {U V n R p_min q_min p_max q_max w base : 
         (seedBaseOffOf P ℓ + u.val * P.nodeHashSeedBits ℓ) P.cap w mem' =
       extractNodeSeed P ℓ tl.mm.streamBase
         (seedBaseOffOf P ℓ + u.val * P.nodeHashSeedBits ℓ) P.cap w mem := by
-    have hslice : u.val * P.nodeHashSeedBits ℓ + P.nodeHashSeedBits ℓ ≤ levelSeedSliceBits P ℓ := by
-      dsimp only [levelSeedSliceBits]
-      split_ifs with h0
-      · subst h0
-        have hu0 : u.val = 0 := Nat.lt_one_iff.mp (P.numNodes_zero ▸ u.isLt)
-        simp [hu0, TreeSchedule.nodeHashSeedBits]
-      · exact StrideOmega.mul_add_le_of_lt u.isLt
-    have hsub := sum_range_add_le (levelSeedSliceBits P) (show ℓ < P.depth + 1 by omega)
-    have hbd : seedBaseOffOf P ℓ + levelSeedSliceBits P ℓ ≤ workTmpHdrOffOf P := by
-      dsimp only [seedBaseOffOf, altSeedRegionOffOf, P] at halt_le hsub ⊢
-      omega
+    have hslice : u.val * P.nodeHashSeedBits ℓ + P.nodeHashSeedBits ℓ ≤ levelSeedSliceBits P ℓ :=
+      (StrideOmega.mul_add_le_of_lt u.isLt).trans_eq (levelSeedSliceBits_eq P hℓ).symm
+    have hbd := (seedBaseOffOf_add_levelSeedSliceBits_le P ℓ).1.trans halt_le
     exact extractNodeSeed_congr_bits P
       (fun _ => (effChunkBits_le_clmulChunkBits _ _).trans hcl_w)
       (fun _ _ => (effChunkBits_le_clmulChunkBits _ _).trans hcl_w)
