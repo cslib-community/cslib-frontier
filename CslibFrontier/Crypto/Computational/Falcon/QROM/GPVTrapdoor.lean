@@ -497,7 +497,7 @@ theorem closeTo_iid_saltReuse_saltResample {Salt Pre : Type} [Fintype Salt] [Non
 
 /-- **Key-conditioning and key-switching inequality** ([JacksonMiller2026], Lemma 13, p. 21):
 for any finite key distribution `keyDist`, ideal key distribution `idealKey`, good-key event
-`Good` with positive probability `p_good := (keyDist.toOuterMeasure Good).toReal`, and nonnegative
+`Good` with positive probability `p_good := Pr[keyDist, Good]`, and nonnegative
 score `score : PK → ℝ`, `p_good * E_{keyDist | Good}[score]` is bounded by
 `E_{idealKey}[score] + |E_{keyDist}[score] - E_{idealKey}[score]|`. -/
 theorem keyConditioned_expect_le {PK : Type*} [Fintype PK] (keyDist idealKey : PMF PK)
