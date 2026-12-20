@@ -28,11 +28,11 @@ See [the module-system guidance](../CONTRIBUTING.md#public-surface-under-the-mod
 
 ```bash
 lake build --wfail --iofail @cslib-frontier CslibFrontierResults
-lake exe mk_all --check
 lake test --wfail --iofail
-lake lint && lake lint -- CslibFrontierResults.Registry
+python3 -B scripts/run_linter.py
 python3 -B scripts/lint_style.py
 lake exe checkInitImports
+lake exe check_axioms
 ```
 
 `scripts/check.sh` runs every locally reproducible step of CI's `source-checks` and `lean-checks`
@@ -123,12 +123,14 @@ author-review requirement still applies to every accepted format), and the `Guid
 (`scripts/ci/select_guide.py`) skips `.lake` restoration and compilation when a PR touches nothing
 in `CslibFrontierGuide`'s transitive import closure. Merge groups and pushes to `main` run no
 declaration linting; the `Daily lint` workflow (`.github/workflows/daily-lint.yml`) runs
-whole-library `lake lint` plus `lake lint -- CslibFrontierResults.Registry` on `main` once a day,
+whole-library `python3 -B scripts/run_linter.py` (which lints glob-built `CslibFrontier` in a
+single process via an ephemeral out-of-tree `.olean` plus `CslibFrontierResults.Registry`) on `main`
+once a day,
 so non-local linters check the combined library environment and `CslibFrontierResults.Registry`
 (declaration-free `CslibFrontierResults/Entries*` modules are excluded from `batteries/runLinter`
 and instead checked by `lake build CslibFrontierResults`, `scripts/results_registry.py --compiled`,
 and `scripts/lint_style.py`), and opens an issue when it fails. Manual runs of `Lean Action CI`
-still run both `lake lint` commands, and PR `scripts/quick_check.py --lint-only` includes
+still run `python3 -B scripts/run_linter.py`, and PR `scripts/quick_check.py --lint-only` includes
 `CslibFrontierResults.Registry` whenever it is affected or scoped linting falls back. The whole-library advisory security-premise, reduction-witness and
 named-assumption reports run once a day in `Daily lint`, after its lint and without affecting its
 result (PRs check changed modules). Merge groups build the same targets with Lake's
@@ -149,9 +151,11 @@ global axiom test leaf (`CslibFrontierTests.Axioms`) to full CI. It lists deferr
 modes can plan a library edit alongside ordinary prose or additions to the bibliography. Documentation-only
 checks need not invoke quick mode.
 
-`lake exe mk_all` regenerates `CslibFrontier.lean` after adding a library file. Lake builds
-`CslibFrontierResults/` and `CslibFrontierTests/` from `.submodules` globs (`roots = []`), so
-neither has an aggregator to update; see
+Lake builds `CslibFrontier/`, `CslibFrontierResults/`, and `CslibFrontierTests/` from
+`.submodules` globs (`roots = []`), so none of them has a checked-in root aggregator to update
+after adding a file (`scripts/barrel_gen.py`, `scripts/lint_style.py`, and `scripts/run_linter.py`
+generate ephemeral barrels out of tree or under `docbuild/.lake/generated/` only where external
+tools require a single root module); see
 [What belongs in CslibFrontierTests](#what-belongs-in-cslibfrontiertests) for which tests belong
 there.
 Newly added test files under `CslibFrontierTests/` must use
@@ -287,8 +291,8 @@ Keep `CslibFrontierTests/` for tests that add independent value beyond library c
    `deprecated_module` is Lean's core command, and Mathlib writes its stubs the same way:
    importing the shim warns and names `Cslib.X` as the replacement. Because `--wfail` builds fail
    on that warning, the same commit points every in-repository import at `Cslib.X`; only the
-   generated `CslibFrontier.lean` imports the shim, under its `-- deprecated_module: ignore`
-   pragma. Shims are the one exception to the rule against compatibility wrappers under
+   ephemeral generated barrels (`scripts/barrel_gen.py`) import the shim, under their
+   `-- deprecated_module: ignore` pragma. Shims are the one exception to the rule against compatibility wrappers under
    [Proof hygiene](../AGENTS.md#proof-hygiene). Delete a shim once its `since` date is six months old,
    Mathlib's window for removing deprecations; a pin bump that moves or removes `Cslib.X`
    repoints or deletes the shim itself.

@@ -148,9 +148,9 @@ Coordinators sweep expired holds and heads without a verdict after 12 hours.
 Merge `main` into a PR only for conflicts, needed CI fixes or landed lower layers. Dequeue
 before pushing. Follow the [restack procedure](policy/review.md#restacks) for
 `scripts/restack_mechanical.py`. Approval carries with passing CI and `scripts/check_restack.py` from
-`origin/main` (rerun by the queueing non-author). Regenerate aggregates with `lake exe mk_all`
-or check the [optional driver](CONTRIBUTING.md#optional-git-merge-drivers) result. Never trust
-`merge=union`.
+`origin/main` (rerun by the queueing non-author). Check the
+[optional drivers](CONTRIBUTING.md#optional-git-merge-drivers) for bibliography/manual registries.
+Never trust `merge=union`.
 
 ## Proof hygiene
 
@@ -168,8 +168,8 @@ Deviate only when a rule worsens the case (explain in PR and propose amending it
   them, `PMF.bind`, and point-free style.
 - Before first release, no deprecated aliases/wrappers: update all clients and delete old API in
   the same PR (upstream shims excepted).
-- `CslibFrontierTests/Axioms.lean` audits axioms; add `#print axioms` guards only when expecting
-  fewer than `{propext, Classical.choice, Quot.sound}`.
+- `lake exe check_axioms` audits all library axioms; add `#print axioms` guards in
+  `CslibFrontierTests/Axioms.lean` only when expecting fewer than `{propext, Classical.choice, Quot.sound}`.
 - Supply at least one satisfying instance (library or test) for bound-bundling structures.
 
 ## Agent roles and task ownership
@@ -272,14 +272,15 @@ and `scripts/worktree.sh` for isolation.
 
 ```bash
 lake build --wfail --iofail @cslib-frontier CslibFrontierResults
-lake exe mk_all --check
 lake test --wfail --iofail
-lake lint && lake lint -- CslibFrontierResults.Registry
+python3 -B scripts/run_linter.py
 python3 -B scripts/lint_style.py
 lake exe checkInitImports
+lake exe check_axioms
 ```
 
-Run `lake exe mk_all` for new `CslibFrontier/` files. Follow the
+Lake discovers `CslibFrontier/`, `CslibFrontierResults/`, and `CslibFrontierTests/` via
+`.submodules` globs (no checked-in root barrels). Follow the
 [test placement rules](policy/build-and-files.md#what-belongs-in-cslibfrontiertests).
 Use downstream results, inline `private example`s or subsystem tests. Never add one-to-one
 mirrors, `#check`-only tests or bare `rfl` restatements.

@@ -67,6 +67,30 @@ class ShakeReportTests(unittest.TestCase):
             "CslibFrontier/Mixed.lean": ("Mathlib.Y",),
         })
 
+    def test_discover_sink_modules_expands_glob_library_to_unimported_leaves(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="test-shake-sinks-") as tmp:
+            root = Path(tmp)
+            (root / "CslibFrontier").mkdir()
+            (root / "CslibFrontier/Base.lean").write_text("module\n", encoding="utf-8")
+            (root / "CslibFrontier/Mid.lean").write_text(
+                "module\npublic import CslibFrontier.Base\n"
+                "-- import CslibFrontier.Leaf\n",
+                encoding="utf-8",
+            )
+            (root / "CslibFrontier/Leaf.lean").write_text(
+                "module\npublic import CslibFrontier.Mid\n", encoding="utf-8"
+            )
+            (root / "CslibFrontier/Leaf2.lean").write_text(
+                "module\npublic import CslibFrontier.Base\n", encoding="utf-8"
+            )
+            self.assertEqual(
+                sr.resolve_shake_targets("CslibFrontier", root=root),
+                ["CslibFrontier.Leaf", "CslibFrontier.Leaf2"],
+            )
+            # Checked-in root barrel still passes the root name directly.
+            (root / "CslibFrontier.lean").write_text("module\n", encoding="utf-8")
+            self.assertEqual(sr.resolve_shake_targets("CslibFrontier", root=root), ["CslibFrontier"])
+
     def test_timeout_and_tool_error_still_exit_zero_and_write_summary(self) -> None:
         with mock.patch.object(sr.subprocess, "run",
                                side_effect=subprocess.TimeoutExpired(["lake"], 10)):

@@ -56,7 +56,6 @@ class SiteShellTests(unittest.TestCase):
         sha = "7c6e4e4f6b551cf61d54bfb2d9222c161e7fe30e"
         # Minimal Lean modules matching check_docs.py's required flagship names + class inclusions
         modules = (
-            "CslibFrontier",
             "CslibFrontier.Current",
             "CslibFrontier.Languages.SQL.JoinSize",
             "CslibFrontier.Crypto.DH",
@@ -109,9 +108,13 @@ class SiteShellTests(unittest.TestCase):
         # External dependency page (pruned during check_docs.trim_output)
         self.write(self.docs / "Init/Prelude.html", '<div id="Nat"></div>')
         self.write(
-            self.docs / "CslibFrontier.html",
-            '<html lang="en"><head><script>const SITE_ROOT="./";</script></head>'
-            '<body><a href="./Init/Prelude.html#Nat">Nat</a></body></html>',
+            self.docs / "CslibFrontier/Current.html",
+            '<html lang="en"><head><script>const SITE_ROOT="../";</script></head>'
+            '<body><a href="../Init/Prelude.html#Nat">Nat</a>'
+            '<div id="Cslib.Complexity.CookLevin.SAT_npComplete"></div>'
+            '<div id="Cslib.Complexity.NP_eq_PCP_log"></div>'
+            '<div id="Cslib.Crypto.OneWay.exists_pseudorandomFunction"></div>'
+            '</body></html>',
         )
         self.write(
             self.docs / "CslibFrontier/Current.html",
