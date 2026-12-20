@@ -39,8 +39,15 @@ ALLOWED_UNTYPED_NAMES = frozenset({
     "enc", "input", "α", "β", "γ", "σ", "τ", "Input", "F", "K", "R",
     "k", "n", "m", "p", "q", "d",
 })
-PROP_TYPE_TOKEN_RE = re.compile(r"(?:→|->|↔|=|≠|⊆|⊂|∈|∉|¬|∀|∃|<|>|≤|≥|∧|∨|\bProp\b|\bNot\b|\bFact\b)")
-NON_DATA_PROP_RE = re.compile(r"(?:↔|=|≠|⊆|⊂|∈|∉|¬|∀|∃|<|>|≤|≥|∧|∨|\bNot\b|\bTrue\b|\bFalse\b|\bFact\b)")
+INSTANCE_PROP_TOKEN_RE = re.compile(
+    r"(?:→|->|↔|=|≠|⊆|⊂|∈|∉|¬|∀|∃|<|>|≤|≥|∧|∨|\b(?:Prop|Not|Fact|Nonempty|Inhabited|PLift)\b)"
+)
+NON_DATA_PROP_RE = re.compile(
+    r"(?:↔|=|≠|⊆|⊂|∈|∉|¬|∀|∃|<|>|≤|≥|∧|∨|\b(?:Not|True|False|Fact|Nonempty|Inhabited|PLift)\b)"
+)
+TOP_IMPLICATION_RE = re.compile(r"(?:→|->|∀|\bforall\b)")
+COMPOUND_CONNECTIVE_RE = re.compile(r"(?:∨|∧|→|->|∀|∃|\b(?:forall|Or|And|Exists)\b)")
+COMPOUND_WITH_IFF_RE = re.compile(r"(?:∨|∧|↔|→|->|∀|∃|\b(?:forall|Or|And|Iff|Exists)\b)")
 TYPE_SORT_RE = re.compile(r"^(?:Type|Sort)(?:\*|\s+[A-Za-z0-9_']+)?$")
 ENCODING_TYPE_RE = re.compile(r"^[A-Za-z_α-ωΑ-Ω][A-Za-z0-9_'α-ωΑ-Ω]*\s*↪\s*List\s+Bool$")
 DIRECT_DATA_TYPES = frozenset({"ℕ", "Nat", "ℕ → ℕ", "Nat → Nat", "ℕ -> ℕ", "Nat -> Nat"})
@@ -56,6 +63,13 @@ DECL_START_RE = re.compile(
 SCOPE_START_RE = re.compile(
     r"^(?:@\[[^\]]*\]\s*)*(namespace|(?:(?:public|noncomputable)\s+)*section|mutual|end)\b\s*([^\s]*)"
 )
+BOUNDARY_START_RE = re.compile(
+    r"^(?:@\[|namespace\b|end\b|section\b|mutual\b|noncomputable\b|public\b|private\b|"
+    r"protected\b|theorem\b|lemma\b|def\b|abbrev\b|structure\b|inductive\b|"
+    r"class\b|instance\b|variable\b|open\b|attribute\b|set_option\b|#)"
+)
+_OUTSIDE_COMMENT_RE = re.compile(r'"(?:\\.|[^"\\])*"|«[^»]*»|--[^\n]*|/-')
+_INSIDE_COMMENT_RE = re.compile(r"/-|-/")
 
 # Source subtrees owning Complexity Zoo declarations (matches `test_build.py`).
 ZOO_ROOTS = (
@@ -68,9 +82,43 @@ ZOO_ROOTS = (
 
 
 def strip_comments(text: str) -> str:
-    """Remove Lean block comments `/- ... -/` and `--` line comments while preserving line numbers."""
-    out = re.sub(r"/-.*?-/", lambda m: "\n" * m.group(0).count("\n"), text, flags=re.S)
-    return "\n".join(line.split("--", 1)[0] for line in out.splitlines())
+    """Strip Lean `--` and nested `/- ... -/` comments in lex order while preserving line numbers."""
+    out: list[str] = []
+    pos = 0
+    n = len(text)
+    block_depth = 0
+    while pos < n:
+        if block_depth == 0:
+            m = _OUTSIDE_COMMENT_RE.search(text, pos)
+            if m is None:
+                out.append(text[pos:])
+                break
+            start, end = m.span()
+            tok = m.group(0)
+            out.append(text[pos:start])
+            if tok == "/-":
+                block_depth = 1
+                out.append(" ")
+            elif tok.startswith("--"):
+                pass
+            else:
+                out.append(tok)
+            pos = end
+        else:
+            m = _INSIDE_COMMENT_RE.search(text, pos)
+            if m is None:
+                out.append("\n" * text.count("\n", pos))
+                break
+            end = m.end()
+            out.append("\n" * text.count("\n", pos, end))
+            if m.group(0) == "/-":
+                block_depth += 1
+            else:
+                block_depth -= 1
+                if block_depth == 0:
+                    out.append(" ")
+            pos = end
+    return "".join(out)
 
 
 def iter_lean_sources(repo: Path, git_rev: str | None) -> list[tuple[str, str]]:
@@ -136,24 +184,6 @@ def _split_top_level_colon(inner: str) -> tuple[str, str] | None:
         elif ch == ":" and depth == 0:
             return inner[:idx].strip(), inner[idx + 1:].strip()
     return None
-
-
-def _has_top_level_prop_token(expr: str) -> bool:
-    """Return True if `expr` contains a proposition/implication/relation operator at depth 0."""
-    # Check both depth-0 operators and any top-level arrow inside a binder type.
-    depth = 0
-    top_chars: list[str] = []
-    for ch in expr:
-        if ch in "([{⦃":
-            depth += 1
-            top_chars.append(" ")
-        elif ch in ")]}⦄":
-            depth = max(0, depth - 1)
-            top_chars.append(" ")
-        elif depth == 0:
-            top_chars.append(ch)
-    top_text = "".join(top_chars)
-    return bool(PROP_TYPE_TOKEN_RE.search(top_text))
 
 
 def _split_top_level_arrows(expr: str) -> list[str]:
@@ -229,9 +259,9 @@ def conditional_binders(binders: str, *, allow_relation: bool = False) -> list[s
     close_map = {"(": ")", "{": "}", "⦃": "⦄", "[": "]"}
     for delim, inner in extract_top_level_binders(binders):
         if delim == "[":
-            # Typeclass instances (e.g. `[Field F]`, `[L.IsRelational]`) are allowed unless
-            # they smuggle an arrow/equality/Fact proposition.
-            if _has_top_level_prop_token(inner):
+            # Scan the full `[...]` binder interior across all nesting depths so
+            # `[Nonempty (NP enc ⊆ P enc)]` and `[(Fact (NP enc ⊆ P enc))]` are rejected.
+            if INSTANCE_PROP_TOKEN_RE.search(inner):
                 bad.append(f"{delim}{inner}{close_map[delim]}")
             continue
         split = _split_top_level_colon(inner)
@@ -252,6 +282,7 @@ def parse_public_theorems(rel_path: str, raw_text: str) -> dict[str, dict]:
     clean = strip_comments(raw_text)
     lines = clean.splitlines()
     scopes: list[list[str]] = []
+    scope_kinds: list[str] = []
     var_stack: list[list[str]] = [[]]
     theorems: dict[str, dict] = {}
     i = 0
@@ -263,23 +294,40 @@ def parse_public_theorems(rel_path: str, raw_text: str) -> dict[str, dict]:
             kw, arg = m_scope.groups()
             if kw == "namespace":
                 scopes.append(arg.split(".") if arg else [])
+                scope_kinds.append("namespace")
                 var_stack.append([])
             elif kw == "end":
                 if scopes:
                     scopes.pop()
+                if scope_kinds:
+                    scope_kinds.pop()
                 if len(var_stack) > 1:
                     var_stack.pop()
             else:
                 scopes.append([])
+                scope_kinds.append("mutual" if kw == "mutual" else "section")
                 var_stack.append([])
             i += 1
             continue
         if re.match(r"^variable\b", line):
+            var_indent = len(lines[i]) - len(lines[i].lstrip())
             var_parts = [line]
             j = i + 1
-            while j < n and lines[j] and lines[j][0].isspace():
-                var_parts.append(lines[j].strip())
-                j += 1
+            while j < n:
+                nxt = lines[j]
+                nxt_stripped = nxt.strip()
+                if not nxt_stripped:
+                    j += 1
+                    continue
+                nxt_indent = len(nxt) - len(nxt.lstrip())
+                if (
+                    (nxt_indent > var_indent and not BOUNDARY_START_RE.match(nxt_stripped))
+                    or nxt_stripped[0] in "({⦃["
+                ):
+                    var_parts.append(nxt_stripped)
+                    j += 1
+                    continue
+                break
             var_text = " ".join(var_parts)
             var_stack[-1].extend(conditional_binders(var_text, allow_relation=True))
             i = j
@@ -288,22 +336,24 @@ def parse_public_theorems(rel_path: str, raw_text: str) -> dict[str, dict]:
         if m_decl:
             vis, _, name = m_decl.groups()
             start_i = i
+            decl_indent = len(lines[i]) - len(lines[i].lstrip())
+            in_mutual = "mutual" in scope_kinds
             sig_parts = [line]
             has_assign = ":=" in line or line.endswith("where")
             j = i + 1
             while j < n:
                 nxt = lines[j]
-                if nxt and not nxt[0].isspace():
-                    if re.match(
-                        r"^(?:@\[|namespace\b|end\b|section\b|noncomputable\b|public\b|private\b|"
-                        r"protected\b|theorem\b|lemma\b|def\b|abbrev\b|structure\b|inductive\b|"
-                        r"class\b|instance\b|variable\b|open\b|attribute\b|set_option\b|#)",
-                        nxt,
+                nxt_stripped = nxt.strip()
+                if nxt_stripped:
+                    nxt_indent = len(nxt) - len(nxt.lstrip())
+                    if (
+                        (nxt_indent <= decl_indent and BOUNDARY_START_RE.match(nxt_stripped))
+                        or (in_mutual and (DECL_START_RE.match(nxt_stripped) or SCOPE_START_RE.match(nxt_stripped)))
                     ):
                         break
                 if not has_assign:
-                    sig_parts.append(nxt.strip())
-                    if ":=" in nxt or nxt.strip().endswith("where"):
+                    sig_parts.append(nxt_stripped)
+                    if ":=" in nxt or nxt_stripped.endswith("where"):
                         has_assign = True
                 j += 1
             if "private" not in (vis or "").split():
@@ -344,20 +394,9 @@ def split_binders_and_type(signature: str, short_name: str) -> tuple[str, str]:
 
 
 def has_top_level_arrow(ret_type: str) -> bool:
-    """Return True if `ret_type` contains an unparenthesized `→` or `->` (implication)."""
-    depth = 0
-    n = len(ret_type)
-    for idx, ch in enumerate(ret_type):
-        if ch in "([{⦃":
-            depth += 1
-        elif ch in ")]}⦄":
-            depth = max(0, depth - 1)
-        elif depth == 0:
-            if ch == "→":
-                return True
-            if ch == "-" and idx + 1 < n and ret_type[idx + 1] == ">":
-                return True
-    return False
+    """Return True if `ret_type` (unwrapping outer parens) has a top-level `→`, `->`, `∀`, or `forall`."""
+    top = _top_level_text(_strip_outer_parens(ret_type))
+    return bool(TOP_IMPLICATION_RE.search(top))
 
 
 def _strip_outer_parens(expr: str) -> str:
@@ -398,18 +437,29 @@ def _top_level_text(expr: str) -> str:
 
 
 def relation_matches_type(rel: str, ret_type: str) -> bool:
-    """Check that `ret_type` syntactically expresses relation `rel` at top level."""
+    """Check that `ret_type` syntactically expresses relation `rel` without compound connectives."""
     s = _strip_outer_parens(ret_type)
     top = _top_level_text(s)
     is_negated = bool(re.match(r"^(?:¬|Not\b)", s))
     if rel == "subset":
-        return not is_negated and ("⊆" in top or "HasSubset.Subset" in top)
+        if is_negated or COMPOUND_WITH_IFF_RE.search(top) or "=" in top or "≠" in top:
+            return False
+        return "⊆" in top or "HasSubset.Subset" in top
     if rel == "ssubset":
-        return not is_negated and ("⊂" in top or "SSubset" in top)
+        if is_negated or COMPOUND_WITH_IFF_RE.search(top) or "=" in top or "≠" in top:
+            return False
+        return "⊂" in top or "SSubset" in top
     if rel == "eq":
-        return not is_negated and ("=" in top or "↔" in top)
+        if is_negated or COMPOUND_CONNECTIVE_RE.search(top):
+            return False
+        return "=" in top or "↔" in top
     if rel == "not_subset":
-        return is_negated and ("⊆" in s or "Subset" in s)
+        if COMPOUND_WITH_IFF_RE.search(top):
+            return False
+        m_neg = re.match(r"^(?:¬|Not\b)\s*(.+)$", s, flags=re.S)
+        if not m_neg:
+            return False
+        return relation_matches_type("subset", m_neg.group(1))
     return False
 
 

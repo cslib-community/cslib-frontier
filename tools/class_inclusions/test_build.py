@@ -653,7 +653,7 @@ end Cslib.Complexity
         self.assertTrue(ve.relation_matches_type("subset", ret))
         self.assertIsNone(ve.BYPASS_RE.search(parsed["Cslib.Complexity.P_subset_NP"]["body"]))
 
-        # Conditional binders across (), {}, ⦃⦄, [], including nested parens, must all be flagged.
+        # Conditional binders across (), {}, ⦃⦄, [], including nested parens, Nonempty, and Inhabited.
         for sig, expected in [
             ("theorem P_eq_NP (hPRG : LogSeedPRGExists) (enc : α ↪ List Bool) : P enc = NP enc",
              ["(hPRG : LogSeedPRGExists)"]),
@@ -665,14 +665,23 @@ end Cslib.Complexity
              ["⦃h : P enc ⊆ NP enc⦄"]),
             ("theorem P_eq_NP [Fact (P enc = NP enc)] (enc : α ↪ List Bool) : P enc = NP enc",
              ["[Fact (P enc = NP enc)]"]),
+            ("theorem NP_subset_P [Nonempty (NP enc ⊆ P enc)] (enc : α ↪ List Bool) : NP enc ⊆ P enc",
+             ["[Nonempty (NP enc ⊆ P enc)]"]),
+            ("theorem NP_subset_P [(Fact (NP enc ⊆ P enc))] (enc : α ↪ List Bool) : NP enc ⊆ P enc",
+             ["[(Fact (NP enc ⊆ P enc))]"]),
+            ("theorem NP_subset_P [Inhabited (P enc = NP enc)] (enc : α ↪ List Bool) : NP enc ⊆ P enc",
+             ["[Inhabited (P enc = NP enc)]"]),
         ]:
-            b, _ = ve.split_binders_and_type(sig, "P_eq_NP")
+            b, _ = ve.split_binders_and_type(sig, sig.split()[1])
             self.assertEqual(ve.conditional_binders(b), expected, sig)
 
-        # Enclosing conditional `variable` declarations must be tracked into `scope_variables`.
+        # Enclosing conditional `variable` declarations (including comment-split multi-line ones)
+        # must be tracked into `scope_variables`.
         var_src = """namespace Cslib.Complexity
 section Bad
-variable {α : Type} (h : P enc = NP enc)
+variable {α : Type}
+  -- intervening line comment must not split variable continuation
+  (h : P enc = NP enc)
 theorem P_eq_NP (enc : α ↪ List Bool) : P enc = NP enc := by exact h
 end Bad
 theorem L_subset_P {α : Type} (enc : α ↪ List Bool) : L enc ⊆ P enc := by exact Subset.rfl
@@ -682,15 +691,62 @@ end Cslib.Complexity
         self.assertEqual(parsed_var["Cslib.Complexity.P_eq_NP"]["scope_variables"], ["(h : P enc = NP enc)"])
         self.assertEqual(parsed_var["Cslib.Complexity.L_subset_P"]["scope_variables"], [])
 
-        # Both Unicode `→` and ASCII `->` implications, negated positive relations, and bypasses are caught.
-        self.assertTrue(ve.has_top_level_arrow("P enc = NP enc → EXP enc = NEXP enc"))
-        self.assertTrue(ve.has_top_level_arrow("P enc = NP enc -> EXP enc = NEXP enc"))
-        self.assertFalse(ve.relation_matches_type("subset", "¬ (P enc ⊆ NP enc)"))
-        self.assertFalse(ve.relation_matches_type("subset", "Not (P enc ⊆ NP enc)"))
-        self.assertFalse(ve.relation_matches_type("ssubset", "P enc ⊆ NP enc"))
+        # Parenthesized `→`/`->`, `∀`/`forall`, compound `∨`/`∧`/`↔` return types, and bypasses.
+        for bad_ret in [
+            "P enc = NP enc → EXP enc = NEXP enc",
+            "P enc = NP enc -> EXP enc = NEXP enc",
+            "(P enc = NP enc → NP enc ⊆ P enc)",
+            "(¬ (P enc ⊆ NP enc) → False)",
+            "∀ (_ : P enc = NP enc), NP enc ⊆ P enc",
+            "forall (_ : P enc = NP enc), NP enc ⊆ P enc",
+        ]:
+            self.assertTrue(ve.has_top_level_arrow(bad_ret), bad_ret)
+
+        for rel, bad_ret in [
+            ("subset", "¬ (P enc ⊆ NP enc)"),
+            ("subset", "Not (P enc ⊆ NP enc)"),
+            ("subset", "NP enc ⊆ P enc ∨ True"),
+            ("subset", "NP enc ⊆ P enc ∧ True"),
+            ("subset", "NP enc ⊆ P enc ↔ NP enc ⊆ P enc"),
+            ("subset", "∀ (_ : P enc = NP enc), NP enc ⊆ P enc"),
+            ("ssubset", "P enc ⊆ NP enc"),
+            ("ssubset", "P enc ⊂ NP enc ∨ True"),
+            ("eq", "P enc = NP enc ∨ True"),
+            ("not_subset", "¬ (P enc ⊆ NP enc) ∨ True"),
+            ("not_subset", "¬ (P enc ⊆ NP enc) ↔ False"),
+            ("not_subset", "¬ (P enc ⊆ NP enc ∧ False)"),
+            ("not_subset", "(¬ (P enc ⊆ NP enc) → False)"),
+            ("not_subset", "¬ (¬ (P enc ⊆ NP enc))"),
+        ]:
+            self.assertFalse(ve.relation_matches_type(rel, bad_ret), f"{rel}: {bad_ret}")
+
         self.assertTrue(ve.relation_matches_type("not_subset", "¬ (P enc ⊆ NP enc)"))
+        self.assertTrue(ve.relation_matches_type("not_subset", "Not (P enc ⊆ NP enc)"))
         self.assertIsNotNone(ve.BYPASS_RE.search("theorem foo : True := by sorry"))
         self.assertIsNotNone(ve.BYPASS_RE.search("theorem bar : True := by native_decide"))
+
+        # Lex-order comment stripping: `-- ... /-` before a later `/- ... -/`, nested `/- /- -/ -/`,
+        # and indented `mutual` sibling theorems must not erase `sorry` or swallow declarations.
+        lex_src = """namespace Cslib.Complexity
+-- line comment containing /- must not open a block comment
+theorem NP_subset_P {α : Type} (enc : α ↪ List Bool) : NP enc ⊆ P enc := by
+  sorry
+/- outer /- nested "unmatched quote -/ still comment -/
+mutual
+  theorem helper : True := trivial
+  theorem P_eq_NP {α : Type} (enc : α ↪ List Bool) : P enc = NP enc := by
+    sorry
+end
+end Cslib.Complexity
+"""
+        parsed_lex = ve.parse_public_theorems("CslibFrontier/Computability/Complexity/Lex.lean", lex_src)
+        self.assertIn("Cslib.Complexity.NP_subset_P", parsed_lex)
+        self.assertIn("Cslib.Complexity.P_eq_NP", parsed_lex)
+        self.assertEqual(parsed_lex["Cslib.Complexity.NP_subset_P"]["line"], 3)
+        self.assertEqual(parsed_lex["Cslib.Complexity.P_eq_NP"]["line"], 8)
+        self.assertIsNotNone(ve.BYPASS_RE.search(parsed_lex["Cslib.Complexity.NP_subset_P"]["body"]))
+        self.assertIsNotNone(ve.BYPASS_RE.search(parsed_lex["Cslib.Complexity.P_eq_NP"]["body"]))
+        self.assertIsNone(ve.BYPASS_RE.search(parsed_lex["Cslib.Complexity.helper"]["body"]))
 
     def test_verify_edges_audits_optional_theorems_and_emits_valid_lean_header(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
