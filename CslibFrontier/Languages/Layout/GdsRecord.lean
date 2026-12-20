@@ -13,8 +13,9 @@ public import CslibFrontier.Init
 # GDSII stream records
 
 A reader for the record layer of the GDSII stream format (Calma, release 6.0), the file format
-of integrated-circuit layouts, from bytes, with no file access: the caller supplies the bytes (a
-`ByteArray` or a list of bytes). A stream is a sequence of *records*; each record is
+of integrated-circuit layouts, from bytes, with no file access: the caller supplies the bytes as
+a list (`ByteArray.toList` for a byte array). A stream is a sequence of *records*; each record
+is
 
 * a 2-byte big-endian length `n` (counting the whole record, header included, so `n ≥ 4`),
 * a 1-byte record type (`BOUNDARY`, `XY`, `SREF`, ...) and a 1-byte data type,
@@ -35,7 +36,7 @@ file. The same holds for the integer fields (`Cslib.Layout.Gds.encodeInt32s_of_i
 ## Main definitions
 
 * `Cslib.Layout.Gds.Record`: a record (type, data type, data bytes).
-* `Cslib.Layout.Gds.read`, `Cslib.Layout.Gds.readBytes`: the record reader.
+* `Cslib.Layout.Gds.read`: the record reader.
 * `Cslib.Layout.Gds.encode`: the record writer.
 * `Cslib.Layout.Gds.int16s`, `Cslib.Layout.Gds.int32s`, `Cslib.Layout.Gds.points`: integer
   fields and coordinate lists.
@@ -44,6 +45,8 @@ file. The same holds for the integer fields (`Cslib.Layout.Gds.encodeInt32s_of_i
 
 * `Cslib.Layout.Gds.encode_of_read`: decoder soundness, `read bs = some rs → encode rs = bs`.
 * `Cslib.Layout.Gds.read_encode`: round trip, `read (encode rs) = some rs` for records that fit.
+* `Cslib.Layout.Gds.read_eq_some_iff`: the reader accepts exactly the encodings of records that
+  fit.
 * `Cslib.Layout.Gds.encodeInt32s_of_int32s`, `Cslib.Layout.Gds.int32s_encodeInt32s`: the same
   for 4-byte integers.
 
@@ -99,9 +102,6 @@ def readFuel : Nat → List UInt8 → Option (List Record)
 /-- The records of a stream, if the bytes split into records exactly. -/
 def read (bs : List UInt8) : Option (List Record) := readFuel bs.length bs
 
-/-- The records of a stream given as a `ByteArray`. -/
-def readBytes (b : ByteArray) : Option (List Record) := read b.toList
-
 /-! ### Decoder soundness and round trip -/
 
 private theorem toNat_split (n : Nat) (h : n < 65536) :
@@ -109,7 +109,7 @@ private theorem toNat_split (n : Nat) (h : n < 65536) :
   simp only [UInt8.toNat_ofNat']
   omega
 
-theorem encode_of_readFuel : ∀ (fuel : Nat) (bs : List UInt8) (rs : List Record),
+private theorem encode_of_readFuel : ∀ (fuel : Nat) (bs : List UInt8) (rs : List Record),
     readFuel fuel bs = some rs → encode rs = bs
   | _, [], rs, h => by
     simp only [readFuel, Option.some.injEq] at h
@@ -142,7 +142,7 @@ theorem encode_of_read {bs : List UInt8} {rs : List Record} (h : read bs = some 
     encode rs = bs :=
   encode_of_readFuel _ _ _ h
 
-theorem readFuel_encode : ∀ (rs : List Record) (fuel : Nat), (∀ r ∈ rs, r.Fits) →
+private theorem readFuel_encode : ∀ (rs : List Record) (fuel : Nat), (∀ r ∈ rs, r.Fits) →
     rs.length ≤ fuel → readFuel fuel (encode rs) = some rs
   | [], fuel, _, _ => by cases fuel <;> rfl
   | r :: rs, fuel + 1, hf, hl => by
@@ -170,7 +170,7 @@ private theorem length_le_encode (rs : List Record) : 4 * rs.length ≤ (encode 
 theorem read_encode {rs : List Record} (h : ∀ r ∈ rs, r.Fits) : read (encode rs) = some rs :=
   readFuel_encode rs _ h (by have := length_le_encode rs; omega)
 
-theorem fits_of_readFuel : ∀ (fuel : Nat) (bs : List UInt8) (rs : List Record),
+private theorem fits_of_readFuel : ∀ (fuel : Nat) (bs : List UInt8) (rs : List Record),
     readFuel fuel bs = some rs → ∀ r ∈ rs, r.Fits
   | _, [], rs, h => by
     simp only [readFuel, Option.some.injEq] at h
@@ -329,6 +329,42 @@ def pairsOf : List Int → Option (List (Int × Int))
 
 /-- The points of an `XY` record's data: pairs `x, y` of 4-byte integers. -/
 def points (bs : List UInt8) : Option (List (Int × Int)) := (int32s bs).bind pairsOf
+
+/-- The coordinates of a list of points, `x` then `y` for each. -/
+def unpair (ps : List (Int × Int)) : List Int := ps.flatMap fun p => [p.1, p.2]
+
+/-- Soundness of `pairsOf`: the pairs are the list, two by two. -/
+theorem unpair_of_pairsOf : ∀ {zs : List Int} {ps : List (Int × Int)},
+    pairsOf zs = some ps → unpair ps = zs
+  | [], ps, h => by simp only [pairsOf, Option.some.injEq] at h; subst h; rfl
+  | x :: y :: rest, ps, h => by
+    simp only [pairsOf] at h
+    obtain ⟨ps', h', rfl⟩ := Option.map_eq_some_iff.mp h
+    simp only [unpair, List.flatMap_cons, List.cons_append, List.nil_append]
+    rw [show List.flatMap (fun p : Int × Int => [p.1, p.2]) ps' = unpair ps' from rfl,
+      unpair_of_pairsOf h']
+  | [_], _, h => by simp [pairsOf] at h
+
+/-- Round trip of `pairsOf`. -/
+theorem pairsOf_unpair : ∀ ps : List (Int × Int), pairsOf (unpair ps) = some ps
+  | [] => rfl
+  | (x, y) :: ps => by
+    simp only [unpair, List.flatMap_cons, List.cons_append, List.nil_append, pairsOf]
+    rw [show List.flatMap (fun p : Int × Int => [p.1, p.2]) ps = unpair ps from rfl,
+      pairsOf_unpair ps]
+    rfl
+
+/-- **Soundness of `points`**: the points re-encode to exactly the bytes of the field. -/
+theorem encodeInt32s_unpair_of_points {bs : List UInt8} {ps : List (Int × Int)}
+    (h : points bs = some ps) : encodeInt32s (unpair ps) = bs := by
+  obtain ⟨zs, hz, hp⟩ := Option.bind_eq_some_iff.mp h
+  rw [unpair_of_pairsOf hp, encodeInt32s_of_int32s hz]
+
+/-- Round trip of `points` for coordinates in the 4-byte range. -/
+theorem points_encodeInt32s_unpair {ps : List (Int × Int)}
+    (h : ∀ z ∈ unpair ps, -2 ^ 31 ≤ z ∧ z < 2 ^ 31) :
+    points (encodeInt32s (unpair ps)) = some ps := by
+  simp only [points, int32s_encodeInt32s h, Option.bind_some, pairsOf_unpair]
 
 /-! ### Examples -/
 
