@@ -13,7 +13,6 @@ public import CslibFrontier.Logics.Propositional.Resolution.ExistentialPebble
 public import CslibFrontier.Logics.Propositional.Resolution.PigeonholeSpace
 public import CslibFrontier.Logics.Propositional.Resolution.TseitinExpander
 import CslibFrontier.Tactic.FinsetCard
-import Mathlib.Tactic.Ring
 
 /-!
 # Total space and variable space in resolution

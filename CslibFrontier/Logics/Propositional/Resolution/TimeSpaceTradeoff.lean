@@ -220,11 +220,6 @@ private def vertexRank {k m : ℕ} : LayeredVertex k m 20 → ℕ
   | .gadget i _ h _ => i.val * 5 + (5 - Nat.log2 h.val)
   | .topTree x _ => k * 5 + (Nat.clog 2 m - Nat.log2 x.val)
 
-private theorem log2_lt_of_lt_pow {x k : ℕ} (hk : 1 ≤ k) (hx : x < 2 ^ k) : Nat.log2 x < k :=
-  match x with
-  | 0 => by simp; omega
-  | _ + 1 => (Nat.log2_lt (Nat.succ_ne_zero _)).2 hx
-
 private theorem log2_two_mul_add_bit {x b : ℕ} (hx : 1 ≤ x) (hb : b ≤ 1) :
     Nat.log2 (2 * x + b) = Nat.log2 x + 1 := by
   have h1 : 2 ^ Nat.log2 x ≤ x := Nat.log2_self_le (by omega)
@@ -253,7 +248,7 @@ private theorem vertexRank_lt_of_adj {k m : ℕ} (hm : 1 ≤ m) (f : Fin m → F
       simp only [layeredExpanderChildren, List.mem_cons, List.not_mem_nil, or_false] at h
       exact h.elim (· ▸ this 0 (by omega)) (· ▸ this 1 le_rfl)
     intro b hb
-    have := log2_lt_of_lt_pow (k := 5) (by decide) (by have := gh.isLt; omega : gh.val < 2 ^ 5)
+    have := (Nat.log2_lt (by omega)).2 (by have := gh.isLt; omega : gh.val < 2 ^ 5)
     have := log2_two_mul_add_bit (by omega : 1 ≤ gh.val) hb
     dsimp only [gadgetNode, vertexRank]
     split_ifs <;> (dsimp only [vertexRank, Fin.val_castSucc]; omega)
@@ -264,8 +259,7 @@ private theorem vertexRank_lt_of_adj {k m : ℕ} (hm : 1 ≤ m) (f : Fin m → F
       exact h.elim (· ▸ this 0 (by omega)) (· ▸ this 1 le_rfl)
     intro b hb
     have hpow := Nat.le_pow_clog (by decide : 1 < 2) m
-    have := log2_lt_of_lt_pow (Nat.clog_pos (by decide) (by have := x.isLt; omega))
-      (x.isLt.trans_le hpow)
+    have := (Nat.log2_lt (by omega)).2 (x.isLt.trans_le hpow)
     have := log2_two_mul_add_bit hx hb
     dsimp only [topNode, vertexRank]
     split_ifs <;> (dsimp only [vertexRank]; omega)

@@ -16,7 +16,6 @@ public import CslibFrontier.Logics.Propositional.Resolution.Interpolation
 public import CslibFrontier.Logics.Propositional.SemanticDerivation
 import CslibFrontier.Computability.Circuit.Fusion.Encoding
 import CslibFrontier.Computability.Circuit.Fusion.Pullback
-import Mathlib.Tactic.Positivity
 
 /-!
 # Proof-Complexity Fusion: Resolution Pair-Cover Interpolation and `MonRealDAG` Sublevel Fusion
@@ -599,6 +598,12 @@ monotone `SemifilterWitness` `(u, F)`: `F` accepts `{v ∈ V_no | Φ u ≤ Φ v}
     (Φ : BitString n → Val) : Prop :=
   w.filter {x | Φ w.point.val.val ≤ Φ x.val.val}
 
+/-- **Ordered-Value Wigderson Sublevel Fusion on `MonRealDAG`** ([Wigderson1993], [Pudlak1997]):
+over any `[Preorder Val]`, constants, monotone variable wires, and arbitrary monotone unary gates
+(including Chvátal–Gomory rounded division) preserve `monRealSublevelPred` unconditionally at `0`
+cost. Consequently, if `D : MonRealDAG n Val` separates `U_yes` (`τ ≤ D.eval u`) from `V_no`
+(`¬ τ ≤ D.eval v`), then every monotone semifilter witness `(u, F)` fails `F.PreservesPair` at the
+sublevel pair of some `.bin` gate of `D`. -/
 theorem MonRealDAG.exists_bin_not_preservesPair {n : ℕ} {Val : Type*} [Preorder Val]
     {U_yes V_no : Set (BitString n)} (D : MonRealDAG n Val) (τ : Val)
     (hU : ∀ u ∈ U_yes, τ ≤ D.eval u) (hV : ∀ v ∈ V_no, ¬ τ ≤ D.eval v)

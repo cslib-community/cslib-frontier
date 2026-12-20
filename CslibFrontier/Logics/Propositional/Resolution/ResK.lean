@@ -483,11 +483,6 @@ private theorem cnf_subclauses_weaken {φ : CNF V} {ls₁ : List (DNF V)} {ls_re
     exact List.mem_filterMap.2 ⟨l₁ :: _, ht'F, by simp [heq]⟩
 
 omit [DecidableEq V] in
-private theorem literal_eval_not (σ : V → Bool) (v : V) (b : Bool) :
-    Literal.eval σ (v, !b) = !Literal.eval σ (v, b) := by
-  cases h : σ v <;> cases b <;> simp [Literal.eval, h]
-
-omit [DecidableEq V] in
 private theorem eq_of_literal_eval_not_false {σ : V → Bool} {v : V} {b : Bool}
     (h : Literal.eval σ (v, !b) = false) : σ v = b := by
   cases h0 : σ v <;> cases b <;> simp_all [Literal.eval]
@@ -1126,12 +1121,11 @@ private theorem exists_ext_force_lit_false {m n : ℕ} {ρ : PartialMatching (bi
     ∃ ρ₂ : PartialMatching (bipartiteGraph m n), ρ₂.Extends ρ ∧ ρ₂.size ≤ ρ.size + 1 ∧
       ∀ M' : PartialMatching (bipartiteGraph m n), M'.Extends ρ₂ → M'.size = n →
         Literal.eval (matchingAssign M') l = false := by
-  rcases l with ⟨v, b⟩
   obtain ⟨M, hMext, hMsz, hMf⟩ := hnot
-  obtain ⟨ρ₂, h1, _, hsz, htrue⟩ := exists_ext_force_lit_true ρ M hMext hMsz (v, !b)
-    (by rw [literal_eval_not, hMf]; rfl)
+  obtain ⟨ρ₂, h1, _, hsz, htrue⟩ := exists_ext_force_lit_true ρ M hMext hMsz l.negate
+    (by rw [Literal.eval_negate, hMf]; rfl)
   exact ⟨ρ₂, h1, hsz, fun M' hM' hsz' => by
-    rw [← Bool.not_eq_true', ← literal_eval_not]
+    rw [← Bool.not_eq_true', ← Literal.eval_negate]
     exact htrue M' hM' hsz'⟩
 
 private theorem egm_bernoulli_step {k : ℕ} (hk : 1 ≤ k) :
