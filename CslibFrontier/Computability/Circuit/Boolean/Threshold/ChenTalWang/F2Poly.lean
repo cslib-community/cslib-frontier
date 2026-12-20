@@ -10,10 +10,10 @@ module
 public import CslibFrontier.Init
 public import Cslib.Foundations.Data.BitString
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.CombinatorialLists
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Foundations.Data.BitString.ListParity
 import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Nat.Choose.Lucas
@@ -30,8 +30,7 @@ over `𝔽₂`, together with explicit, deterministic multi-tape Turing machine 
 
 ## Main definitions
 
-* `Cslib.Circuits.Boolean.ChenTalWang.F2Poly`, `.encF2Poly`: explicit monomial-list `𝔽₂`-polynomial
-  and its binary encoding (`encList (encList encNat)`).
+* `Cslib.Circuits.Boolean.ChenTalWang.F2Poly`: explicit monomial-list `𝔽₂`-polynomial.
 * `Cslib.Circuits.Boolean.ChenTalWang.F2Poly.eval`, `.degree`, `.add`: Boolean evaluation, maximum
   monomial length, and XOR addition.
 * `Cslib.Circuits.Boolean.ChenTalWang.chooseMod2`, `.chooseInterpolantF2`, `.evalChooseBasisF2`:
@@ -70,10 +69,6 @@ structure F2Poly where
   terms : List (List ℕ)
   deriving DecidableEq, Inhabited
 
-/-- Binary-tape encoding of `F2Poly` as a framed list of framed lists of binary variable indices. -/
-enc_structure encF2Poly : F2Poly where
-  terms : (encList (encList encNat))
-
 namespace F2Poly
 
 /-- Evaluate one monomial (a list of variable indices) on `x : BitString m`; out-of-range indices
@@ -91,19 +86,6 @@ evaluate to `false`. -/
 
 /-- Addition (XOR) of two `F2Poly`s by term concatenation. -/
 @[expose] def add (p q : F2Poly) : F2Poly := ⟨p.terms ++ q.terms⟩
-
-/-- Folding `xor` from an initial Boolean `b` splits off `b` on the left. -/
-theorem foldl_xor_init (b : Bool) (l : List Bool) :
-    l.foldl xor b = (b ^^ l.foldl xor false) := by
-  induction l generalizing b with
-  | nil => simp
-  | cons a l ih =>
-    simp only [List.foldl_cons, Bool.false_xor]
-    rw [ih (b ^^ a), ih a, Bool.xor_assoc]
-
-private theorem foldl_xor_append (l₁ l₂ : List Bool) :
-    (l₁ ++ l₂).foldl xor false = (l₁.foldl xor false ^^ l₂.foldl xor false) := by
-  rw [List.foldl_append, foldl_xor_init]
 
 /-- Rewriting `eval`'s fold via `List.map (evalMonomial x)`. -/
 theorem foldl_evalMonomial_eq_map {m : ℕ} (x : BitString m) (ts : List (List ℕ)) :
@@ -125,48 +107,6 @@ theorem evalMonomial_append {m : ℕ} (x : BitString m) (a b : List ℕ) :
 theorem eval_add {m : ℕ} (p q : F2Poly) (x : BitString m) :
     (p.add q).eval x = (p.eval x ^^ q.eval x) := by
   simp only [eval, add, foldl_evalMonomial_eq_map, List.map_append, foldl_xor_append]
-
-/-- Folding `xor` over a list of `false` values yields `false`. -/
-theorem foldl_xor_eq_false {l : List Bool} (hl : ∀ b ∈ l, b = false) :
-    l.foldl xor false = false := by
-  induction l with
-  | nil => rfl
-  | cons a l ih =>
-    rw [List.foldl_cons, hl a List.mem_cons_self, Bool.false_xor]
-    exact ih fun b hb => hl b (List.mem_cons_of_mem a hb)
-
-/-- Pointwise XOR of two maps distributes over `List.foldl xor false`. -/
-theorem foldl_xor_map_xor {α : Type*} (l : List α) (f g : α → Bool) :
-    (l.map fun a => f a ^^ g a).foldl xor false =
-      ((l.map f).foldl xor false ^^ (l.map g).foldl xor false) := by
-  induction l with
-  | nil => rfl
-  | cons a l ih =>
-    simp only [List.map_cons, List.foldl_cons, Bool.false_xor]
-    rw [foldl_xor_init (f a ^^ g a), foldl_xor_init (f a), foldl_xor_init (g a), ih]
-    cases f a <;> cases g a <;> cases (l.map f).foldl xor false <;>
-      cases (l.map g).foldl xor false <;> rfl
-
-/-- Folding `xor` over a list of Booleans equals parity of the number of `true` entries. -/
-theorem foldl_xor_eq_countP_mod2 (l : List Bool) :
-    l.foldl xor false = decide (l.countP id % 2 = 1) := by
-  induction l with
-  | nil => rfl
-  | cons a l ih =>
-    rw [List.foldl_cons, Bool.false_xor, foldl_xor_init, ih, List.countP_cons]
-    cases a
-    · simp only [Bool.false_xor, id_eq, Bool.false_eq_true, ↓reduceIte, Nat.add_zero]
-    · simp only [Bool.true_xor, id_eq, ↓reduceIte]
-      have hlt := Nat.mod_lt (l.countP id) (by decide : 0 < 2)
-      rw [Nat.add_mod]
-      interval_cases h : l.countP id % 2 <;> decide
-
-/-- Distributing a constant Boolean `&&` across an XOR fold. -/
-theorem foldl_xor_map_and (c : Bool) (l : List Bool) :
-    (l.map (c && ·)).foldl xor false = (c && l.foldl xor false) := by
-  cases c
-  · exact foldl_xor_eq_false fun b hb => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp hb; rfl
-  · simp
 
 /-- `p.degree ≤ d` holds iff every monomial in `p.terms` has length at most `d`. -/
 theorem degree_le_iff (p : F2Poly) (d : ℕ) :
@@ -291,9 +231,9 @@ private theorem evalChooseBasisF2_shift_step (cs : List Bool) (w : ℕ) :
     | nil => simp
     | cons b l ih =>
       simp only [List.zipIdx_cons, List.map_cons, List.foldl_cons, Bool.false_xor]
-      rw [F2Poly.foldl_xor_init (b && chooseMod2 (w + 1) (k + 1)),
-        F2Poly.foldl_xor_init (b && chooseMod2 w (k + 1)),
-        F2Poly.foldl_xor_init (b && chooseMod2 w k), ih (k + 1)]
+      rw [foldl_xor_init (b && chooseMod2 (w + 1) (k + 1)),
+        foldl_xor_init (b && chooseMod2 w (k + 1)),
+        foldl_xor_init (b && chooseMod2 w k), ih (k + 1)]
       have hpas : chooseMod2 (w + 1) (k + 1) = (chooseMod2 w (k + 1) ^^ chooseMod2 w k) := by
         rw [chooseMod2_eq, chooseMod2_eq, chooseMod2_eq, Nat.choose_succ_succ, Nat.add_mod]
         have := Nat.mod_lt (w.choose k) (by decide : 0 < 2)
@@ -317,7 +257,7 @@ theorem evalChooseBasisF2_chooseInterpolantF2 (a : ℕ) (vals : List Bool) :
         ((v ^^ primA) ^^
           (tailCoeffs.zipIdx.map fun p => p.1 && chooseMod2 w (p.2 + 1)).foldl xor false) := by
       unfold evalChooseBasisF2
-      rw [List.zipIdx_cons, List.map_cons, List.foldl_cons, Bool.false_xor, F2Poly.foldl_xor_init,
+      rw [List.zipIdx_cons, List.map_cons, List.foldl_cons, Bool.false_xor, foldl_xor_init,
         show chooseMod2 w 0 = true by simp [chooseMod2_eq], Bool.and_true]
       congr 2
       rw [List.zipIdx_succ, List.map_map]
@@ -449,7 +389,6 @@ private theorem computableInPolyTime_diffTables :
 
 /-- Polynomial-time computability of `chooseInterpolantF2` (binary window start `a`, bit-list
 table `vals` of length `t`). -/
-@[fun_prop]
 theorem computableInPolyTime_chooseInterpolantF2 :
     ComputableInPolyTime (fun p : ℕ × List Bool => chooseInterpolantF2 p.1 p.2)
       (encProd encNat encBits) encBits := by
@@ -487,34 +426,9 @@ theorem computableInPolyTime_chooseInterpolantF2 :
 theorem xor_evalMonomial_sublistsOfLen {m : ℕ} (x : BitString m) (k : ℕ) (xs : List ℕ) :
     ((sublistsOfLen k xs).map (F2Poly.evalMonomial x)).foldl xor false =
       chooseMod2 (xs.countP fun i => if h : i < m then x ⟨i, h⟩ else false) k := by
-  rw [F2Poly.foldl_xor_eq_countP_mod2, List.countP_map, chooseMod2_eq]
+  rw [foldl_xor_eq_countP_mod2, List.countP_map, chooseMod2_eq]
   change decide ((sublistsOfLen k xs).countP
     (fun s => s.all fun i => if h : i < m then x ⟨i, h⟩ else false) % 2 = 1) = _
   rw [countP_all_sublistsOfLen]
-
-/-- Iterating `List.flatMap` commutes with list concatenation. -/
-theorem flatMap_iterate_append {α : Type*} (f : α → List α) (k : ℕ) (l₁ l₂ : List α) :
-    (fun L : List α => L.flatMap f)^[k] (l₁ ++ l₂) =
-      ((fun L : List α => L.flatMap f)^[k] l₁) ++ ((fun L : List α => L.flatMap f)^[k] l₂) := by
-  induction k generalizing l₁ l₂ with
-  | zero => rfl
-  | succ k ih =>
-    simp only [Function.iterate_succ_apply, List.flatMap_append]
-    exact ih _ _
-
-/-- Iterating `List.flatMap` on the empty list stays empty. -/
-theorem flatMap_iterate_nil {α : Type*} (f : α → List α) (k : ℕ) :
-    (fun L : List α => L.flatMap f)^[k] [] = [] := by
-  induction k with
-  | zero => rfl
-  | succ k ih => simp [Function.iterate_succ_apply, ih]
-
-/-- Iterating `List.flatMap` distributes elementwise over a list `M`. -/
-theorem flatMap_iterate_eq_flatMap {α : Type*} (f : α → List α) (k : ℕ) (M : List α) :
-    (fun L => L.flatMap f)^[k] M = M.flatMap fun x => (fun L => L.flatMap f)^[k] [x] := by
-  induction M with
-  | nil => simp [flatMap_iterate_nil]
-  | cons a rest ihM =>
-    rw [List.flatMap_cons, ← ihM, ← flatMap_iterate_append, List.singleton_append]
 
 end Cslib.Circuits.Boolean.ChenTalWang

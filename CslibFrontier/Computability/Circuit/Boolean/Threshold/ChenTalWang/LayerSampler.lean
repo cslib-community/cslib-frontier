@@ -80,7 +80,7 @@ private theorem weightOn_inter_free (L : Finset (Fin m)) (ρ : PartialAssignment
 open Classical in
 /-- **Layer-condition failure density bound.** Under a `2r`-wise independent hash family with
 `#(sel k) / |F| = 1 / 2^k` for `k ≤ K` and `|free ρ| / 2^K ≤ 2w/3`, the fraction of seeds `ω` on
-which the free-coordinate layer conditions fail for `x` (which agrees with `ρ`) is at most
+which the free-coordinate layer conditions fail for `x` is at most
 `(K + 1) · r (r² max(|free ρ|, 1) / (w/3)²)^r`. -/
 theorem dens_layerCondition_fail_le {H : Ω → F → F} {r K : ℕ} (hr : 1 ≤ r)
     (hH : IsKWiseIndependentHash (2 * r) H) (ι : Fin m ↪ F) (sel : ℕ → Finset F)

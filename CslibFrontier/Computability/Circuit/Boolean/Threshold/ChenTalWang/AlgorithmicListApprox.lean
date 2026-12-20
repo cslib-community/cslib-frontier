@@ -11,11 +11,13 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ChenTalWang.PolyHashAlg
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixTransform
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.NthRoot
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
+import CslibFrontier.Foundations.Data.List.IterateFlatMap
+import CslibFrontier.Foundations.Data.List.KeyedFlatMap
+import CslibFrontier.Foundations.Data.List.NodupFlatMap
 import CslibFrontier.Foundations.Data.Rat.Approximation
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
@@ -38,8 +40,9 @@ standalone registered cited endpoint:
    field multiplication table `fieldTable (ctwL n)` and the subcube advice vector `a(X, r)` in
    deterministic polynomial time on `MultiTapeTM` (`computableInPolyTime_ctwSubcubeAdvice`).
 2. **Deterministic `O(2^(n^(1 - ε/6)))` collection builder** (`listApproxCollection`): runs a
-   single `(K + 1) * (2 * w + 1)`-step `iterFlatMap` over `(seed, advCode, inner)` states to emit
-   the entire polynomial collection `{P_{r, a}}` (`computableInO_listApproxCollection_box`).
+   single `(K + 1) * (2 * w + 1)`-step `iterFlatMap` over tagged states to emit the entire
+   polynomial collection `{P_{r, a}}` (`computableInO_listApproxCollection_box`,
+   `eventually_collectionBox_le_two_pow`).
 3. **Algorithmic list-approximation step** (`exists_algorithmic_oneHotSum_listApprox`): combines
    the `MultiTapeTM` runtime envelope, polynomial-time advice, seed/advice cardinality bounds,
    degree bound `≤ n^(1 - ε/6)`, and error bound `≤ 2^(-n^(ε/500))` on the emitted collection
@@ -47,11 +50,12 @@ standalone registered cited endpoint:
 
 ## Main definitions
 
-* `Cslib.Circuits.Boolean.ChenTalWang.ctwK`, `.ctwL`, `.ctwR`, `.ctwW`: computable parameter
-  schedule for rational exponent `p / q`.
+* `Cslib.Circuits.Boolean.ChenTalWang.ctwK`, `.ctwL`, `.ctwR`, `.ctwW`: `MultiTapeTM`-computable
+  parameter schedule for rational exponent `p / q` (`ctwR` and `ctwW` are defined via `⌈n^(p/q)⌉₊`
+  and certified in polynomial time via `unary_ceil_rpow` rather than Lean-executable).
 * `Cslib.Circuits.Boolean.ChenTalWang.ctwSubcubeAdvice`: polynomial-time subcube advice `a(X, r)`.
-* `Cslib.Circuits.Boolean.ChenTalWang.CollectionBuildState`, `.listApproxCollection`,
-  `.collectionBoxN`: tagged state, full collection builder, and box-size envelope.
+* `Cslib.Circuits.Boolean.ChenTalWang.listApproxCollection`, `.encListApproxCollection`,
+  `.collectionBoxN`: full collection builder, its binary encoding, and its box-size envelope.
 
 ## Main results
 
@@ -61,6 +65,13 @@ standalone registered cited endpoint:
   tagged slice of `listApproxCollection` with `listApproxPolyFor`.
 * `Cslib.Circuits.Boolean.ChenTalWang.computableInO_listApproxCollection_box`: deterministic
   `MultiTapeTM` `linearPolyBox` certificate for `listApproxCollection`.
+* `Cslib.Circuits.Boolean.ChenTalWang.eventually_ctwRW_bounds`: eventual two-sided growth bounds
+  for `ctwR` and `ctwW`.
+* `Cslib.Circuits.Boolean.ChenTalWang.eventually_collectionBox_le_two_pow`: eventual
+  `2 ^ (n ^ (1 - ε / 6))` runtime upper bound for `collectionBoxN`.
+* `Cslib.Circuits.Boolean.ChenTalWang.eventually_ctwSubcube_error_le`: eventual
+  `2 ^ (-n ^ (ε / 500))` pointwise subcube failure-fraction bound for `listApproxPolyFor` with
+  `ctwSubcubeAdvice`.
 * `Cslib.Circuits.Boolean.ChenTalWang.exists_algorithmic_oneHotSum_listApprox`: intermediate
   algorithmic list-approximation step for `1hotSUM` after [ChenTalWang2026].
 
@@ -86,15 +97,16 @@ open Cslib.BinaryField Turing.MultiTapeTM ComputableInPolyTime
 /-- Binary-field degree `L(n) = 3 (⌊log₂ n⌋ + 1)` (`|F| = 2^L ≤ 8 n^3`). -/
 @[expose] def ctwL (n : ℕ) : ℕ := 3 * (Nat.log 2 n + 1)
 
-/-- Independence parameter `r(n) = max 1 ⌈n^(p / (200 q))⌉₊` for fixed rational `p / q`. -/
+/-- Independence parameter `r(n) = max 1 ⌈n^(p / (200 q))⌉₊` for fixed rational `p / q`
+(`MultiTapeTM`-computable in unary via `unary_ceil_rpow`). -/
 @[expose] noncomputable def ctwR (p q n : ℕ) : ℕ := max 1 ⌈(n : ℝ) ^ ((p : ℝ) / (200 * q))⌉₊
 
-/-- Half-window width `w(n) = max 3 (n / max 1 ⌈n^(p / (5 q))⌉₊)` (`≈ n^(1 - p/(5q))`). -/
+/-- Half-window width `w(n) = max 3 (n / max 1 ⌈n^(p / (5 q))⌉₊)` (`≈ n^(1 - p/(5q))`,
+`MultiTapeTM`-computable in unary via `unary_ceil_rpow`). -/
 @[expose] noncomputable def ctwW (p q n : ℕ) : ℕ :=
   max 3 (n / max 1 ⌈(n : ℝ) ^ ((p : ℝ) / (5 * q))⌉₊)
 
-/-- Polynomial-time computability of `ctwK`, `ctwL`, `ctwR`, `ctwW` in unary `n`. -/
-theorem computableInPolyTime_ctwParams (p q : ℕ) (hq : q ≠ 0) :
+private theorem computableInPolyTime_ctwParams (p q : ℕ) (hq : q ≠ 0) :
     ComputableInPolyTime ctwK encUnary encUnary ∧
     ComputableInPolyTime ctwL encUnary encUnary ∧
     ComputableInPolyTime (ctwR p q) encUnary encUnary ∧
@@ -180,53 +192,54 @@ theorem computableInPolyTime_ctwSubcubeAdvice (p q : ℕ) (hq : q ≠ 0) :
   computableInPolyTime_subcubeAdviceCode.comp (by
     polytime : ComputableInPolyTime
       (fun x : ℕ × (List (Option Bool) × List Bool) =>
-        (((ctwL x.1, ctwR p q x.1), ctwK x.1), (fieldTable (ctwL x.1), (x.2.1, x.2.2))))
+        SubcubeAdviceInput.mk (ctwL x.1) (ctwR p q x.1) (ctwK x.1) (fieldTable (ctwL x.1))
+          x.2.1 x.2.2)
       (encProd encUnary (encProd (encList (encSilentOption encBool)) encBits))
-      (encProd (encProd (encProd encUnary encUnary) encUnary)
-        (encProd encTable (encProd (encList (encSilentOption encBool)) encBits))))
+      encSubcubeAdviceInput)
 
 /-! ### 2. Full tagged collection builder and exact slice recovery -/
 
-/-- Tagged state for building `{P_{r, a}}` across all `(r, a)` pairs in one `iterFlatMap`. -/
-structure CollectionBuildState where
-  /-- Seed bit-list `r ∈ {0, 1}^{2rL}`. -/
+private structure CollectionBuildState where
   seed : List Bool
-  /-- Advice code vector `a ∈ {0, …, 4m}^{K + 1}`. -/
   advCode : List ℕ
-  /-- Inner backward layer-recursion state. -/
   inner : LayerBuildState
-  deriving DecidableEq, Inhabited
+  deriving DecidableEq
 
-/-- Binary-tape encoding of `CollectionBuildState`. -/
-enc_structure encCollectionBuildState : CollectionBuildState where
-  seed : encBits,
-  advCode : (encList encNat),
-  inner : encLayerBuildState
+private instance : Inhabited CollectionBuildState := ⟨⟨[], [], default⟩⟩
 
-/-- One `flatMap` step lifting `layerBuildStep` across all `(seed, advCode)` tags. -/
-@[expose] def collectionBuildStep (st : CollectionBuildState) : List CollectionBuildState :=
+private enc_structure encCollectionBuildState : CollectionBuildState where
+  seed : encBits, advCode : (encList encNat), inner : encLayerBuildState
+
+attribute [local fun_prop] encCollectionBuildState_seed_polyTime
+  encCollectionBuildState_advCode_polyTime encCollectionBuildState_inner_polyTime
+  encCollectionBuildState_mk_polyTime
+
+private def collectionBuildStep (st : CollectionBuildState) : List CollectionBuildState :=
   (layerBuildStep st.inner).map fun nxt => ⟨st.seed, st.advCode, nxt⟩
 
-/-- Initial tagged state list for all `(seed, advCode)` pairs of `listApproxCollection`. -/
-@[expose] noncomputable def collectionInit (p q n m : ℕ) : List CollectionBuildState :=
+private noncomputable def collectionInit (p q n m : ℕ) : List CollectionBuildState :=
   let L := ctwL n
   let K := ctwK n
   let r := ctwR p q n
   let w := ctwW p q n
-  let tab := fieldTable L
   (allMasks (2 * r * L)).flatMap fun seed =>
-    let layers := polyHashLayerList L r K m tab seed
+    let layers := polyHashLayerList L r K m (fieldTable L) seed
     (allBaseTuples (K + 1) (4 * m + 1)).map fun adv =>
-      let ctx : LayerBuildCtx := ⟨m, w, layers.reverse, (decodeAdviceList m adv).reverse⟩
-      ⟨seed, adv, ⟨ctx, 0, 0, 0, 0, [], []⟩⟩
+      ⟨seed, adv, ⟨⟨m, w, layers.reverse, (decodeAdviceList m adv).reverse⟩, 0, 0, 0, 0, [], []⟩⟩
 
 /-- Full explicit list-approximation collection `{P_{r, a}}` for parameters `(p, q, n, m)`:
 returns all tagged entries `((seed, advCode), (s, mon))`. -/
-@[expose] noncomputable def listApproxCollection (p q n m : ℕ) :
+noncomputable def listApproxCollection (p q n m : ℕ) :
     List ((List Bool × List ℕ) × (ℕ × List ℕ)) :=
   let final := (fun M => M.flatMap collectionBuildStep)^[(ctwK n + 1) * (2 * ctwW p q n + 1)]
     (collectionInit p q n m)
   final.map fun st => ((st.seed, st.advCode), (st.inner.s, st.inner.mon))
+
+/-- Binary encoding of the flat emitted collection `listApproxCollection`: a list of
+`((seed, advice), (coord, monomial))` records. -/
+abbrev encListApproxCollection :
+    List ((List Bool × List ℕ) × (ℕ × List ℕ)) ↪ List Bool :=
+  encList (encProd (encProd encBits (encList encNat)) (encProd encNat (encList encNat)))
 
 /-- Total `iterFlatMap` stream-size envelope for `listApproxCollection p q x.1 x.2`. -/
 @[expose] noncomputable def collectionBoxN (p q : ℕ) (x : ℕ × ℕ) : ℕ :=
@@ -244,7 +257,8 @@ private theorem collectionBuildStep_iter_eq (k : ℕ) (M : List CollectionBuildS
     refine List.flatMap_congr fun st _ => ?_
     simp only [Function.iterate_succ_apply, collectionBuildStep, List.flatMap_map,
       List.flatMap_singleton]
-    rw [flatMap_iterate_eq_flatMap layerBuildStep k (layerBuildStep st.inner), List.map_flatMap]
+    rw [ForMathlib.List.flatMap_iterate_eq_flatMap layerBuildStep k (layerBuildStep st.inner),
+      List.map_flatMap]
 
 /-- Filtering `listApproxCollection p q n m` to a valid `(seed, advCode)` recovers
 `listApproxPolyFor` exactly. -/
@@ -255,18 +269,13 @@ theorem filter_listApproxCollection_eq (p q n m : ℕ) {seed : List Bool} {adv :
       listApproxPolyFor (ctwL n) (ctwR p q n) (ctwK n) m (ctwW p q n) seed adv := by
   unfold listApproxCollection collectionInit listApproxPolyFor layerPolyTagged
   rw [collectionBuildStep_iter_eq, List.map_flatMap, List.flatMap_assoc]
-  have hprod_nd : ((allMasks (2 * ctwR p q n * ctwL n)).flatMap fun s =>
-      (allBaseTuples (ctwK n + 1) (4 * m + 1)).map fun a => (s, a)).Nodup := by
-    rw [List.nodup_flatMap]
-    refine ⟨fun s _ => (nodup_allBaseTuples _ _).map fun _ _ h => by injection h,
-      (nodup_allMasks _).imp_of_mem fun _ _ hne x hx1 hx2 => by
-        obtain ⟨_, _, rfl⟩ := List.mem_map.mp hx1
-        obtain ⟨_, _, h2⟩ := List.mem_map.mp hx2
-        exact hne (Prod.mk.inj h2).1.symm⟩
+  have hprod_nd := List.nodup_flatMap_map (nodup_allMasks (2 * ctwR p q n * ctwL n))
+    (fun _ => nodup_allBaseTuples (ctwK n + 1) (4 * m + 1)) (f := Prod.mk)
+    fun _ _ _ _ h => Prod.mk.inj h
   have hprod_mem : (seed, adv) ∈ (allMasks (2 * ctwR p q n * ctwL n)).flatMap fun s =>
       (allBaseTuples (ctwK n + 1) (4 * m + 1)).map fun a => (s, a) :=
     List.mem_flatMap.mpr ⟨seed, hseed, List.mem_map.mpr ⟨adv, hadv, rfl⟩⟩
-  have hres := filter_flatMap_tagged (seed, adv) _
+  have hres := ForMathlib.List.filter_flatMap_tagged (seed, adv) _
     (fun sa : List Bool × List ℕ =>
       let layers := polyHashLayerList (ctwL n) (ctwR p q n) (ctwK n) m (fieldTable (ctwL n)) sa.1
       let ctx : LayerBuildCtx := ⟨m, ctwW p q n, layers.reverse, (decodeAdviceList m sa.2).reverse⟩
@@ -278,83 +287,20 @@ theorem filter_listApproxCollection_eq (p q n m : ℕ) {seed : List Bool} {adv :
 
 /-! ### 3. Native `MultiTapeTM` `linearPolyBox` certificate for `listApproxCollection` -/
 
-private theorem encList_polyHashLayerList_le (L r K m : ℕ) (tab : List (List (List Bool)))
-    (seed : List Bool) :
-    (encList (encList encNat) (polyHashLayerList L r K m tab seed)).length ≤
-      (K + 1) * (2 * (m * (2 * m + 1)) + 1) := by
-  have hpr := polyHashLayerList_props L r K m tab seed
-  exact length_encList_le_mul (encList encNat) (by simp) fun lay hl =>
-    length_encList_le_mul encNat (hpr.2.1 lay hl) fun i hi =>
-      (length_encNat_le_self i).trans (hpr.2.2 lay hl i hi).le
-
-/-- Uniform encoded-length bound on `LayerBuildCtx` produced for any `(seed, adv)` pair. -/
-theorem encLayerBuildCtx_collection_le (L r K m w : ℕ) (tab : List (List (List Bool)))
-    (seed : List Bool) (adv : List ℕ) (hadv_len : adv.length = K + 1)
-    (hadv_lt : ∀ d ∈ adv, d < 4 * m + 1) :
-    (encLayerBuildCtx ⟨m, w, (polyHashLayerList L r K m tab seed).reverse,
-      (decodeAdviceList m adv).reverse⟩).length ≤
-      256 * ((K + 1) + 1) * (m + 1) ^ 2 + 16 * w + 16 := by
-  have hL_enc : (encList (encList encNat) (polyHashLayerList L r K m tab seed).reverse).length ≤
-      (K + 1) * (2 * (m * (2 * m + 1)) + 1) := by
-    rw [length_encList_reverse]
-    exact encList_polyHashLayerList_le L r K m tab seed
-  have hA_enc : (encList encIntBin (decodeAdviceList m adv).reverse).length ≤
-      (K + 1) * (2 * (4 * m + 2) + 1) := by
-    refine length_encList_le_mul encIntBin (by simp [decodeAdviceList, hadv_len]) fun z hz => ?_
-    obtain ⟨u, hu, rfl⟩ := List.mem_map.mp (List.mem_reverse.mp hz)
-    rw [length_encIntBin]
-    exact Nat.succ_le_succ ((Nat.size_le_self _).trans (by have := hadv_lt u hu; omega))
-  have hctx : (encLayerBuildCtx ⟨m, w, (polyHashLayerList L r K m tab seed).reverse,
-      (decodeAdviceList m adv).reverse⟩).length ≤
-      16 * m + 16 * w + 16 * (encList (encList encNat)
-        (polyHashLayerList L r K m tab seed).reverse).length +
-      16 * (encList encIntBin (decodeAdviceList m adv).reverse).length + 16 := by
-    enc_len [encLayerBuildCtx_apply]
-  nlinarith
-
-/-- Seed-and-layer specification `(m, w, seed, layers)` used to build initial `CollectionBuildState`
-entries for a fixed polynomial-hash seed. -/
-structure SeedLayerSpec where
-  /-- Number of bottom gates `m`. -/
+private structure SeedLayerSpec where
   m : ℕ
-  /-- Layer width parameter `w`. -/
   w : ℕ
-  /-- Hash seed bitstring. -/
   seed : List Bool
-  /-- Sampled layer coordinate lists. -/
   layers : List (List ℕ)
-  deriving DecidableEq, Inhabited
+  deriving DecidableEq
 
-/-- Binary-tape encoding for `SeedLayerSpec`. -/
-enc_structure encSeedLayerSpec : SeedLayerSpec where
+private instance : Inhabited SeedLayerSpec := ⟨⟨0, 0, [], []⟩⟩
+
+private enc_structure encSeedLayerSpec : SeedLayerSpec where
   m : encUnary, w : encUnary, seed : encBits, layers : (encList (encList encNat))
 
-/-- Polynomial-time construction of initial `CollectionBuildState` from `SeedLayerSpec`
-and an advice code vector. -/
-theorem computableInPolyTime_mkCollectionInitState :
-    ComputableInPolyTime
-      (fun q : SeedLayerSpec × List ℕ =>
-        (⟨q.1.seed, q.2,
-          ⟨⟨q.1.m, q.1.w, q.1.layers.reverse, (decodeAdviceList q.1.m q.2).reverse⟩,
-            0, 0, 0, 0, [], []⟩⟩ : CollectionBuildState))
-      (encProd encSeedLayerSpec (encList encNat)) encCollectionBuildState := by
-  let Q := SeedLayerSpec × List ℕ
-  let encQ := encProd encSeedLayerSpec (encList encNat)
-  have hsub : ComputableInPolyTime
-      (fun r : Q × ℕ => (r.2 : ℤ) - (2 : ℤ) * (r.1.1.m : ℤ))
-      (encProd encQ encNat) encIntBin := by
-    have _ : ComputableInPolyTime (fun r : Q × ℕ => (r.1.1.m : ℤ))
-        (encProd encQ encNat) encIntBin :=
-      intBin_natCast_unary.comp (by polytime : ComputableInPolyTime
-        (fun r : Q × ℕ => r.1.1.m) (encProd encQ encNat) encUnary)
-    polytime
-  have hdec : ComputableInPolyTime (fun q : Q => decodeAdviceList q.1.m q.2)
-      encQ (encList encIntBin) :=
-    ComputableInPolyTime.mapWithInput (encIn := encQ)
-      (f := fun q (u : ℕ) => (u : ℤ) - (2 : ℤ) * (q.1.m : ℤ))
-      (ComputableInPolyTime.snd encSeedLayerSpec (encList encNat)) hsub
-  have _ := ComputableInPolyTime.listReverseWithInput hdec
-  polytime
+attribute [local fun_prop] encSeedLayerSpec_m_polyTime encSeedLayerSpec_w_polyTime
+  encSeedLayerSpec_seed_polyTime encSeedLayerSpec_layers_polyTime encSeedLayerSpec_mk_polyTime
 
 private structure CollectionParams where
   L : ℕ
@@ -373,324 +319,88 @@ attribute [local fun_prop] encCollectionParams_L_polyTime encCollectionParams_r_
   encCollectionParams_K_polyTime encCollectionParams_m_polyTime encCollectionParams_w_polyTime
   encCollectionParams_tab_polyTime encCollectionParams_mk_polyTime
 
-private theorem computableInPolyTime_collectionParams (p q : ℕ) (hq : q ≠ 0) :
-    ComputableInPolyTime (fun x : ℕ × ℕ => CollectionParams.mk (ctwL x.1) (ctwR p q x.1)
-      (ctwK x.1) x.2 (ctwW p q x.1) (fieldTable (ctwL x.1)))
-      (encProd encUnary encUnary) encCollectionParams := by
-  polytime
-
-/-- Uniform stream-length and element-encoding invariant for iterating `collectionBuildStep`
-starting from `collectionInit`. -/
-theorem collectionBuildStep_iter_inv (p q : ℕ) (Wbig : ℕ × ℕ → ℕ)
-    (hRL_b : ∃ c, ∀ x, 2 * ctwR p q x.1 * ctwL x.1 ≤ c * (Wbig x + 1))
-    (hCtx_b : ∃ c, ∀ x, 256 * ((ctwK x.1 + 1) + 1) * (x.2 + 1) ^ 2 + 16 * ctwW p q x.1 + 16 ≤
-      c * (Wbig x + 1))
-    (hCnt_b : ∃ c, ∀ x, (ctwK x.1 + 1) * (2 * ctwW p q x.1 + 1) ≤ c * (Wbig x + 1)) :
+private theorem collectionBuildStep_iter_inv (p q cU : ℕ) (Wbig : ℕ × ℕ → ℕ)
+    (hRL : ∀ x, 2 * ctwR p q x.1 * ctwL x.1 ≤ cU * (Wbig x + 1))
+    (hCtx : ∀ x, 256 * ((ctwK x.1 + 1) + 1) * (x.2 + 1) ^ 2 + 16 * ctwW p q x.1 + 16 ≤
+      cU * (Wbig x + 1))
+    (hCnt : ∀ x, (ctwK x.1 + 1) * (2 * ctwW p q x.1 + 1) ≤ cU * (Wbig x + 1)) :
     ∃ c, ∀ x k, k ≤ (ctwK x.1 + 1) * (2 * ctwW p q x.1 + 1) →
       ((fun M => M.flatMap collectionBuildStep)^[k] (collectionInit p q x.1 x.2)).length ≤
         c * (collectionBoxN p q x + 1) ∧
       ∀ st ∈ (fun M => M.flatMap collectionBuildStep)^[k] (collectionInit p q x.1 x.2),
         (encCollectionBuildState st).length ≤ c * ((Wbig x + 1) ^ 2 + 1) := by
-  obtain ⟨cRL, hcRL⟩ := hRL_b
-  obtain ⟨cCtx, hcCtx⟩ := hCtx_b
-  obtain ⟨cCnt, hcCnt⟩ := hCnt_b
-  refine ⟨max 1 (4 * cRL + 4 * cCtx + 2048 * (cCtx + cCnt + 1) ^ 2 + 8), fun x k hk => ?_⟩
-  set L := ctwL x.1
-  set K := ctwK x.1
-  set r := ctwR p q x.1
-  set w := ctwW p q x.1
+  refine ⟨max 1 (8 * cU + 2048 * (2 * cU + 1) ^ 2 + 8), fun x k hk => ?_⟩
   rw [collectionBuildStep_iter_eq]
   have hst0_mem {st0 : CollectionBuildState} (hst0 : st0 ∈ collectionInit p q x.1 x.2) :
-      ∃ seed ∈ allMasks (2 * r * L), ∃ adv ∈ allBaseTuples (K + 1) (4 * x.2 + 1),
-        let ctx : LayerBuildCtx :=
-          ⟨x.2, w, (polyHashLayerList L r K x.2 (fieldTable L) seed).reverse,
-            (decodeAdviceList x.2 adv).reverse⟩
-        st0 = ⟨seed, adv, ⟨ctx, 0, 0, 0, 0, [], []⟩⟩ := by
+      ∃ seed ∈ allMasks (2 * ctwR p q x.1 * ctwL x.1),
+        ∃ adv ∈ allBaseTuples (ctwK x.1 + 1) (4 * x.2 + 1),
+          st0 = ⟨seed, adv, ⟨⟨x.2, ctwW p q x.1,
+            (polyHashLayerList (ctwL x.1) (ctwR p q x.1) (ctwK x.1) x.2
+              (fieldTable (ctwL x.1)) seed).reverse,
+            (decodeAdviceList x.2 adv).reverse⟩, 0, 0, 0, 0, [], []⟩⟩ := by
     obtain ⟨seed, hseed, hst0'⟩ := List.mem_flatMap.mp hst0
     obtain ⟨adv, hadv, rfl⟩ := List.mem_map.mp hst0'
     exact ⟨seed, hseed, adv, hadv, rfl⟩
-  have hctx_pr (seed : List Bool) :
-      (∀ lay ∈ (polyHashLayerList L r K x.2 (fieldTable L) seed).reverse, lay.length ≤ x.2) ∧
-      (∀ lay ∈ (polyHashLayerList L r K x.2 (fieldTable L) seed).reverse, ∀ i ∈ lay, i < x.2) :=
-    let hpr := polyHashLayerList_props L r K x.2 (fieldTable L) seed
-    ⟨fun _ hl => hpr.2.1 _ (List.mem_reverse.mp hl),
-      fun _ hl => hpr.2.2 _ (List.mem_reverse.mp hl)⟩
+  have hpr (seed : List Bool) :=
+    polyHashLayerList_props (ctwL x.1) (ctwR p q x.1) (ctwK x.1) x.2 (fieldTable (ctwL x.1)) seed
   constructor
   · rw [List.length_flatMap]
-    have hbase_pos : 0 < (x.2 + 1) * (2 * w + 1) * (x.2 + 1) ^ (2 * w) :=
-      Nat.mul_pos (Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _)) (Nat.pow_pos (Nat.succ_pos _))
-    have hj_le : (k + 2 * w) / (2 * w + 1) ≤ K + 1 :=
+    have hj : (k + 2 * ctwW p q x.1) / (2 * ctwW p q x.1 + 1) ≤ ctwK x.1 + 1 :=
       Nat.lt_succ_iff.mp (Nat.div_lt_of_lt_mul (by nlinarith))
     have hsum : ((collectionInit p q x.1 x.2).map fun st0 =>
         (((fun N => N.flatMap layerBuildStep)^[k] [st0.inner]).map
           fun nxt => (⟨st0.seed, st0.advCode, nxt⟩ : CollectionBuildState)).length).sum ≤
         (collectionInit p q x.1 x.2).length *
-          ((x.2 + 1) * (2 * w + 1) * (x.2 + 1) ^ (2 * w)) ^ (K + 1) :=
-      (List.sum_le_sum (g := fun _ => ((x.2 + 1) * (2 * w + 1) * (x.2 + 1) ^ (2 * w)) ^ (K + 1))
+          ((x.2 + 1) * (2 * ctwW p q x.1 + 1) * (x.2 + 1) ^ (2 * ctwW p q x.1)) ^ (ctwK x.1 + 1) :=
+      (List.sum_le_sum (g := fun _ =>
+          ((x.2 + 1) * (2 * ctwW p q x.1 + 1) * (x.2 + 1) ^ (2 * ctwW p q x.1)) ^ (ctwK x.1 + 1))
         fun st0 hst0 => by
-          obtain ⟨seed, _, adv, _, rfl⟩ := hst0_mem hst0
-          rw [List.length_map]
-          exact (layerBuildStep_iter_bounds ⟨x.2, w, _, _⟩
-            (hctx_pr seed).1 (hctx_pr seed).2 k).1.trans
-            (Nat.pow_le_pow_right hbase_pos hj_le)).trans_eq (by simp)
+        obtain ⟨seed, _, adv, _, rfl⟩ := hst0_mem hst0
+        rw [List.length_map]
+        have hstep := (layerBuildStep_iter_bounds ⟨x.2, ctwW p q x.1,
+          (polyHashLayerList (ctwL x.1) (ctwR p q x.1) (ctwK x.1) x.2
+            (fieldTable (ctwL x.1)) seed).reverse, (decodeAdviceList x.2 adv).reverse⟩
+          (fun _ hl => (hpr seed).2.1 _ (List.mem_reverse.mp hl))
+          (fun _ hl => (hpr seed).2.2 _ (List.mem_reverse.mp hl)) k).1
+        dsimp only at hstep
+        have hpos : 0 < (x.2 + 1) * (2 * ctwW p q x.1 + 1) * (x.2 + 1) ^ (2 * ctwW p q x.1) :=
+          Nat.mul_pos (Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _)) (Nat.pow_pos (Nat.succ_pos _))
+        exact hstep.trans (Nat.pow_le_pow_right hpos hj)).trans_eq (by simp)
     have hinit : (collectionInit p q x.1 x.2).length =
-        2 ^ (2 * r * L) * (4 * x.2 + 1) ^ (K + 1) := by
+        2 ^ (2 * ctwR p q x.1 * ctwL x.1) * (4 * x.2 + 1) ^ (ctwK x.1 + 1) := by
       simp [collectionInit, List.length_flatMap, allMasks_eq, List.map_map, Function.comp_def,
-        length_allBaseTuples, List.map_const', List.sum_replicate, r, L, K]
+        length_allBaseTuples, List.map_const', List.sum_replicate]
     rw [hinit] at hsum
-    exact hsum.trans ((show collectionBoxN p q x ≤ 1 * (collectionBoxN p q x + 1) by omega).trans
-      (Nat.mul_le_mul_right _ (le_max_left _ _)))
+    exact (show _ ≤ collectionBoxN p q x from hsum).trans
+      ((Nat.le_succ (collectionBoxN p q x)).trans
+        (Nat.le_mul_of_pos_left _ (lt_of_lt_of_le zero_lt_one (le_max_left _ _))))
   · intro st hst
     obtain ⟨st0, hst0, hst'⟩ := List.mem_flatMap.mp hst
     obtain ⟨nxt, hnxt, rfl⟩ := List.mem_map.mp hst'
     obtain ⟨seed, hseed, adv, hadv, rfl⟩ := hst0_mem hst0
     obtain ⟨hal, halt⟩ := mem_allBaseTuples_iff.mp hadv
-    have hs_len : seed.length = 2 * r * L := by
-      rw [allMasks_eq, List.mem_map] at hseed
-      obtain ⟨_, _, rfl⟩ := hseed
-      exact length_lowBits _ _
-    have hinner := encLayerBuildState_iter_length_le _ (Wbig x) cCtx cCnt (hctx_pr seed).1
-      (hctx_pr seed).2 ((encLayerBuildCtx_collection_le L r K x.2 w _ _ adv hal halt).trans
-        (hcCtx x)) (by simpa [K] using hcCnt x) k (by simpa [K] using hk) nxt hnxt
-    have hadv_enc : (encList encNat adv).length ≤ (K + 1) * (2 * (4 * x.2 + 1) + 1) :=
+    obtain ⟨_, _, hseq⟩ := List.mem_map.mp (allMasks_eq _ ▸ hseed)
+    have hs_len : seed.length = 2 * ctwR p q x.1 * ctwL x.1 := hseq ▸ length_lowBits _ _
+    have hinner := encLayerBuildState_iter_length_le _ (Wbig x) cU cU
+      (fun _ hl => (hpr seed).2.1 _ (List.mem_reverse.mp hl))
+      (fun _ hl => (hpr seed).2.2 _ (List.mem_reverse.mp hl))
+      ((encLayerBuildCtx_polyHash_le (ctwL x.1) (ctwR p q x.1) (ctwK x.1) x.2 (ctwW p q x.1) _
+        seed adv hal halt).trans (hCtx x))
+      (by simpa using hCnt x) k (by simpa using hk) nxt hnxt
+    have hadv_enc : (encList encNat adv).length ≤ (ctwK x.1 + 1) * (2 * (4 * x.2 + 1) + 1) :=
       length_encList_le_mul encNat hal.le fun d hd => (length_encNat_le_self d).trans (halt d hd).le
     have hst_len : (encCollectionBuildState ⟨seed, adv, nxt⟩).length ≤
         4 * seed.length + 4 * (encList encNat adv).length +
         4 * (encLayerBuildState nxt).length + 4 := by
       enc_len [encCollectionBuildState_apply]
     have hWsq : Wbig x + 1 ≤ (Wbig x + 1) ^ 2 := Nat.le_self_pow (by decide) _
-    have hC_ge := le_max_right 1 (4 * cRL + 4 * cCtx + 2048 * (cCtx + cCnt + 1) ^ 2 + 8)
-    nlinarith [hcRL x, hcCtx x]
-
-private theorem collectionBoxN_size_le_poly {p q cRL dRL cK dK cW dW : ℕ}
-    (hcRL : ∀ x : ℕ × ℕ, 2 * ctwR p q x.1 * ctwL x.1 ≤
-      cRL * ((encProd encUnary encUnary x).length + 1) ^ dRL)
-    (hcK : ∀ x : ℕ × ℕ, ctwK x.1 + 1 ≤
-      cK * ((encProd encUnary encUnary x).length + 1) ^ dK)
-    (hcW : ∀ x : ℕ × ℕ, ctwW p q x.1 ≤
-      cW * ((encProd encUnary encUnary x).length + 1) ^ dW)
-    (x : ℕ × ℕ) :
-    (collectionBoxN p q x).size ≤
-      (cRL + 16 * (cK + 1) * (cW + 1) + 32) *
-        ((encProd encUnary encUnary x).length + 1) ^ max dRL (dK + dW + 1) := by
-  set r := ctwR p q x.1
-  set L := ctwL x.1
-  set K := ctwK x.1
-  set w := ctwW p q x.1
-  set M := (encProd encUnary encUnary x).length + 1
-  have hM : 1 ≤ M := Nat.succ_pos _
-  have hx2_le : x.2 + 1 ≤ M := by simp [M, encUnary_apply]
-  have hbase_sz : ((x.2 + 1) * (2 * w + 1) * (x.2 + 1) ^ (2 * w)).size ≤
-      (x.2 + 1) + (2 * w + 1) + (2 * w * (x.2 + 1) + 1) + 4 := by
-    have := Nat.size_mul_le ((x.2 + 1) * (2 * w + 1)) ((x.2 + 1) ^ (2 * w))
-    have := Nat.size_mul_le (x.2 + 1) (2 * w + 1)
-    have := (Nat.size_pow_le (x.2 + 1) (2 * w)).trans
-      (Nat.add_le_add_right (Nat.mul_le_mul_left _ (Nat.size_le_self _)) 1)
-    have := Nat.size_le_self (x.2 + 1)
-    have := Nat.size_le_self (2 * w + 1)
-    omega
-  have hsize : (collectionBoxN p q x).size ≤ (2 * r * L + 1) +
-      (K + 1) * (4 * x.2 + 2) + (K + 1) * ((x.2 + 1) + (2 * w + 1) +
-        (2 * w * (x.2 + 1) + 1) + 4) + 8 := by
-    dsimp only [collectionBoxN]
-    change (2 ^ (2 * r * L) * (4 * x.2 + 1) ^ (K + 1) *
-      ((x.2 + 1) * (2 * w + 1) * (x.2 + 1) ^ (2 * w)) ^ (K + 1)).size ≤ _
-    have := Nat.size_mul_le (2 ^ (2 * r * L) * (4 * x.2 + 1) ^ (K + 1))
-      (((x.2 + 1) * (2 * w + 1) * (x.2 + 1) ^ (2 * w)) ^ (K + 1))
-    have := Nat.size_mul_le (2 ^ (2 * r * L)) ((4 * x.2 + 1) ^ (K + 1))
-    have : (2 ^ (2 * r * L)).size ≤ 2 * r * L + 1 :=
-      Nat.size_le.mpr (Nat.pow_lt_pow_right (by decide) (Nat.lt_succ_self _))
-    have : ((4 * x.2 + 1) ^ (K + 1)).size ≤ (K + 1) * (4 * x.2 + 2) + 1 :=
-      (Nat.size_pow_le (4 * x.2 + 1) (K + 1)).trans (Nat.add_le_add_right
-        (Nat.mul_le_mul_left _ ((Nat.size_le_self _).trans (by omega))) 1)
-    have := (Nat.size_pow_le _ (K + 1)).trans
-      (Nat.add_le_add_right (Nat.mul_le_mul_left (K + 1) hbase_sz) 1)
-    omega
-  have hRL' := (hcRL x).trans
-    (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hM (le_max_left dRL (dK + dW + 1))))
-  have hW2 : w + 1 ≤ (cW + 1) * M ^ dW := by
-    have := hcW x
-    have := Nat.one_le_pow dW M hM
-    dsimp only [w, M] at *
-    nlinarith
-  have hKW_mul : (K + 1) * (w + 1) * (x.2 + 1) ≤ cK * (cW + 1) * M ^ max dRL (dK + dW + 1) :=
-    ((Nat.mul_le_mul (Nat.mul_le_mul (hcK x) hW2) hx2_le).trans_eq
-      (by rw [pow_succ, pow_add]; ring)).trans
-      (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hM (le_max_right dRL (dK + dW + 1))))
-  have hsum_le := Nat.mul_le_mul_left (K + 1) (by nlinarith : (4 * x.2 + 2) +
-    (x.2 + 1 + (2 * w + 1) + (2 * w * (x.2 + 1) + 1) + 4) ≤ 16 * ((w + 1) * (x.2 + 1)))
-  have := Nat.one_le_pow (max dRL (dK + dW + 1)) M hM
-  dsimp only [r, L, K, w, M] at *
-  nlinarith
-
-private structure CollectionWidthBounds (p q : ℕ) (Wbig : ℕ × ℕ → ℕ) : Prop where
-  inLen : (fun x : ℕ × ℕ => (encProd encUnary encUnary x).length) ≼ Wbig
-  rl : (fun x : ℕ × ℕ => 2 * ctwR p q x.1 * ctwL x.1) ≼ Wbig
-  k1 : (fun x : ℕ × ℕ => ctwK x.1 + 1) ≼ Wbig
-  fourM : (fun x : ℕ × ℕ => 4 * x.2 + 1) ≼ Wbig
-  cnt : (fun x : ℕ × ℕ => (ctwK x.1 + 1) * (2 * ctwW p q x.1 + 1)) ≼ Wbig
-  ctx : (fun x : ℕ × ℕ => 256 * ((ctwK x.1 + 1) + 1) * (x.2 + 1) ^ 2 +
-    16 * ctwW p q x.1 + 16) ≼ Wbig
-  nsz : (fun x : ℕ × ℕ => (collectionBoxN p q x).size) ≼ Wbig
-  parSz : (fun x : ℕ × ℕ => (encCollectionParams
-    ⟨ctwL x.1, ctwR p q x.1, ctwK x.1, x.2, ctwW p q x.1, fieldTable (ctwL x.1)⟩).length) ≼ Wbig
-
-private theorem exists_collection_width_bounds (p q : ℕ) (hq : q ≠ 0) :
-    ∃ Dpow : ℕ, 1 ≤ Dpow ∧
-      CollectionWidthBounds p q (fun x => (x.1 + x.2 + 2) ^ Dpow) := by
-  let encIn := encProd encUnary encUnary
-  obtain ⟨cRL, dRL, hcRL⟩ := (by polytime : ComputableInPolyTime
-    (fun x : ℕ × ℕ => 2 * ctwR p q x.1 * ctwL x.1) encIn encUnary).polyBounded.exists_le
-  obtain ⟨cK, dK, hcK⟩ := (by polytime : ComputableInPolyTime
-    (fun x : ℕ × ℕ => ctwK x.1 + 1) encIn encUnary).polyBounded.exists_le
-  obtain ⟨cW, dW, hcW⟩ := (by polytime : ComputableInPolyTime
-    (fun x : ℕ × ℕ => ctwW p q x.1) encIn encUnary).polyBounded.exists_le
-  obtain ⟨cP, dP, hcP⟩ :=
-    (computableInPolyTime_collectionParams p q hq).polyBounded_length.exists_le
-  let Dpow := max (max dRL dP) (dK + dW + 3) + 2
-  have hx2_le (x : ℕ × ℕ) : x.2 + 1 ≤ (encIn x).length + 1 := by enc_len [encIn]
-  have hlift {f : ℕ × ℕ → ℕ} {c d : ℕ} (hf : ∀ x, f x ≤ c * ((encIn x).length + 1) ^ d)
-      (hd : d ≤ Dpow) : f ≼ fun x => (x.1 + x.2 + 2) ^ Dpow :=
-    ⟨c * 4 ^ d + 1, fun x =>
-      ((hf x).trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left
-        (show (encIn x).length + 1 ≤ 4 * (x.1 + x.2 + 2) by enc_len [encIn]) d))).trans <| by
-        rw [Nat.mul_pow, ← mul_assoc]
-        exact Nat.mul_le_mul (by omega)
-          ((Nat.pow_le_pow_right (by omega) hd).trans (Nat.le_succ _))⟩
-  refine ⟨Dpow, by omega,
-    ⟨hlift (c := 1) (d := 1) (fun x => by rw [pow_one, one_mul]; exact Nat.le_succ _) (by omega),
-     hlift hcRL (by omega), hlift hcK (by omega),
-     hlift (c := 4) (d := 1) (fun x => by have := hx2_le x; rw [pow_one]; omega) (by omega),
-     hlift (c := cK * (2 * cW + 1)) (d := dK + dW) (fun x =>
-       (Nat.mul_le_mul (hcK x)
-         (by nlinarith [hcW x, Nat.one_le_pow dW _ (Nat.succ_pos (encIn x).length)] :
-           2 * ctwW p q x.1 + 1 ≤ (2 * cW + 1) * ((encIn x).length + 1) ^ dW)).trans_eq
-         (by rw [pow_add]; ring)) (by omega),
-     hlift (c := 512 * (cK + 1) + 16 * cW + 16) (d := max dK dW + 2) (fun x => by
-       have hM := Nat.succ_pos (encIn x).length
-       have hK' := (hcK x).trans
-         (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hM (le_max_left dK dW)))
-       have hW' := (hcW x).trans
-         (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hM (le_max_right dK dW)))
-       have hKsq : (ctwK x.1 + 1 + 1) * (x.2 + 1) ^ 2 ≤
-           (cK + 1) * ((encIn x).length + 1) ^ (max dK dW + 2) :=
-         (Nat.mul_le_mul
-           (show ctwK x.1 + 1 + 1 ≤ (cK + 1) * ((encIn x).length + 1) ^ max dK dW by
-             nlinarith [Nat.one_le_pow (max dK dW) _ hM])
-           (Nat.pow_le_pow_left (hx2_le x) 2)).trans_eq (by rw [pow_add]; ring)
-       have hWsq : ctwW p q x.1 ≤ cW * ((encIn x).length + 1) ^ (max dK dW + 2) := by
-         rw [pow_add]
-         nlinarith [Nat.one_le_pow 2 _ hM]
-       nlinarith [Nat.one_le_pow (max dK dW + 2) _ hM]) (by omega),
-     hlift (collectionBoxN_size_le_poly hcRL hcK hcW) (by omega), hlift hcP (by omega)⟩⟩
-
-/-- Deterministic `MultiTapeTM` `linearPolyBox` certificate for `collectionInit`. -/
-theorem computableInO_collectionInit_box (p q : ℕ) (hq : q ≠ 0) :
-    ∃ d, ComputableInOWithOutput (fun x : ℕ × ℕ => collectionInit p q x.1 x.2)
-      (encProd encUnary encUnary) (encList encCollectionBuildState)
-      (fun x => linearPolyBox (encProd encUnary encUnary x).length (collectionBoxN p q x)
-        (x.1 + x.2 + 1) d)
-      (fun x => linearPolyBox (encProd encUnary encUnary x).length (collectionBoxN p q x)
-        (x.1 + x.2 + 1) d) := by
-  let encIn := encProd encUnary encUnary
-  let N := collectionBoxN p q
-  obtain ⟨Dpow, _, hB⟩ := exists_collection_width_bounds p q hq
-  let Wbig : ℕ × ℕ → ℕ := fun x => (x.1 + x.2 + 2) ^ Dpow
-  have hN_ge_sa (x : ℕ × ℕ) :
-      2 ^ (2 * ctwR p q x.1 * ctwL x.1) * (4 * x.2 + 1) ^ (ctwK x.1 + 1) ≤ N x :=
-    Nat.le_mul_of_pos_right _ (by positivity)
-  have h2_le : (fun x => 2 ^ (2 * ctwR p q x.1 * ctwL x.1)) ≼ N :=
-    ⟨1, fun x => by simpa using ((Nat.le_mul_of_pos_right _ (Nat.one_le_pow _ _
-      (Nat.succ_pos _))).trans (hN_ge_sa x)).trans (Nat.le_succ _)⟩
-  have hadv_pow : (fun x : ℕ × ℕ => (4 * x.2 + 1) ^ (ctwK x.1 + 1)) ≼ N :=
-    ⟨1, fun x => by simpa using ((Nat.le_mul_of_pos_left _ (Nat.two_pow_pos _)).trans
-      (hN_ge_sa x)).trans (Nat.le_succ _)⟩
-  obtain ⟨_, h2rL_o⟩ := computableInO_of_polyTime_box (E := fun x => (encIn x).length) (N := N)
-    (unary_to_binary.comp (by polytime :
-      ComputableInPolyTime (fun x : ℕ × ℕ => 2 * ctwR p q x.1 * ctwL x.1) encIn encUnary)) hB.inLen
-  obtain ⟨_, hseeds⟩ := computableInO_allMasks_box h2rL_o h2_le hB.rl
-  have hseeds_len : (fun x => (allMasks (2 * ctwR p q x.1 * ctwL x.1)).length) ≼ N := by
-    simpa [allMasks_eq] using h2_le
-  obtain ⟨_, hK1_o⟩ := computableInO_of_polyTime_box (E := fun x => (encIn x).length) (N := N)
-    (unary_to_binary.comp (by polytime :
-      ComputableInPolyTime (fun x : ℕ × ℕ => ctwK x.1 + 1) encIn encUnary)) hB.inLen
-  obtain ⟨_, h4m_o⟩ := computableInO_of_polyTime_box (E := fun x => (encIn x).length) (N := N)
-    (by polytime : ComputableInPolyTime (fun x : ℕ × ℕ => 4 * x.2 + 1) encIn encUnary) hB.inLen
-  obtain ⟨_, hadv_o⟩ := computableInO_allBaseTuples_box hK1_o h4m_o hB.k1 hB.fourM hadv_pow
-  obtain ⟨_, hpar_o⟩ := computableInO_of_polyTime_box (E := fun x => (encIn x).length) (N := N)
-    (computableInPolyTime_collectionParams p q hq) hB.inLen
-  obtain ⟨cRL', hcRL'⟩ := hB.rl
-  obtain ⟨cCtx', hcCtx'⟩ := hB.ctx
-  have hseed_len {x : ℕ × ℕ} {s : List Bool} (hs : s ∈ allMasks (2 * ctwR p q x.1 * ctwL x.1)) :
-      s.length ≤ cRL' * (Wbig x + 1) := by
-    rw [allMasks_eq, List.mem_map] at hs
-    rcases hs with ⟨_, _, rfl⟩
-    simpa [length_lowBits] using hcRL' x
-  have hmkSL : ComputableInPolyTime
-      (fun q : CollectionParams × List Bool =>
-        SeedLayerSpec.mk q.1.m q.1.w q.2 (polyHashLayerList q.1.L q.1.r q.1.K q.1.m q.1.tab q.2))
-      (encProd encCollectionParams encBits) encSeedLayerSpec := by
-    have _ := computableInPolyTime_polyHashLayerList.comp (by polytime : ComputableInPolyTime
-      (fun q : CollectionParams × List Bool => (((q.1.L, q.1.r), (q.1.K, q.1.m)), (q.1.tab, q.2)))
-      (encProd encCollectionParams encBits) _)
-    polytime
-  obtain ⟨_, hSL_o⟩ := computableInO_streamMapWith_box hpar_o hseeds hmkSL hB.parSz hseeds_len
-    ⟨cRL', fun _ _ hs => by simpa [encBits_apply] using hseed_len hs⟩
-  have hSL_mem : ∃ c, ∀ x : ℕ × ℕ, ∀ sl ∈ (allMasks (2 * ctwR p q x.1 * ctwL x.1)).map
-      (fun seed => SeedLayerSpec.mk x.2 (ctwW p q x.1) seed
-        (polyHashLayerList (ctwL x.1) (ctwR p q x.1) (ctwK x.1) x.2 (fieldTable (ctwL x.1)) seed)),
-      (encSeedLayerSpec sl).length ≤ c * (Wbig x + 1) :=
-    ⟨16 * cRL' + 16 * cCtx' + 16, fun x sl hsl => by
-      obtain ⟨seed, hseed, rfl⟩ := List.mem_map.mp hsl
-      let layers := polyHashLayerList (ctwL x.1) (ctwR p q x.1) (ctwK x.1) x.2
-        (fieldTable (ctwL x.1)) seed
-      have hL_le : (encList (encList encNat) layers).length ≤
-          4 * (ctwK x.1 + 1) * (x.2 + 1) ^ 2 :=
-        (encList_polyHashLayerList_le (ctwL x.1) (ctwR p q x.1) (ctwK x.1) x.2
-          (fieldTable (ctwL x.1)) seed).trans
-          ((Nat.mul_le_mul_left (ctwK x.1 + 1)
-            (show 2 * (x.2 * (2 * x.2 + 1)) + 1 ≤ 4 * (x.2 + 1) ^ 2 by nlinarith)).trans_eq
-            (by ring))
-      have hsl_len : (encSeedLayerSpec ⟨x.2, ctwW p q x.1, seed, layers⟩).length ≤
-          8 * x.2 + 8 * ctwW p q x.1 + 8 * seed.length +
-            8 * (encList (encList encNat) layers).length + 8 := by
-        enc_len [encSeedLayerSpec_apply, encSeedLayerSpecFields]
-      have hhs := hseed_len hseed
-      have hcx := hcCtx' x
-      dsimp only [layers, Wbig] at hL_le hsl_len hhs hcx ⊢
-      have hkw : 8 * x.2 + 8 * (4 * (ctwK x.1 + 1) * (x.2 + 1) ^ 2) ≤
-          256 * (ctwK x.1 + 1 + 1) * (x.2 + 1) ^ 2 := by nlinarith
-      nlinarith only [hsl_len, hL_le, hkw, hhs, hcx]⟩
-  have hadv_mem : ∃ c, ∀ x, ∀ a ∈ allBaseTuples (ctwK x.1 + 1) (4 * x.2 + 1),
-      (encList encNat a).length ≤ c * (Wbig x + 1) :=
-    ⟨cCtx', fun x a ha => by
-      obtain ⟨hal, halt⟩ := mem_allBaseTuples_iff.mp ha
-      have h1 := length_encList_le_mul encNat hal.le fun d hd =>
-        (length_encNat_le_self d).trans (halt d hd).le
-      have hcx := hcCtx' x
-      dsimp only [Wbig] at hcx ⊢
-      nlinarith⟩
-  obtain ⟨dInit, hinit_o⟩ := computableInO_cartProd_box hSL_o hadv_o
-    computableInPolyTime_mkCollectionInitState hB.nsz
-    ⟨1, fun x => by
-      simpa [length_allMasks, length_allBaseTuples] using (hN_ge_sa x).trans (Nat.le_succ _)⟩
-    hSL_mem hadv_mem
-  have hcoll : (fun x => linearPolyBox (encIn x).length (N x) (Wbig x) dInit) ≼
-      fun x => linearPolyBox (encIn x).length (N x) (x.1 + x.2 + 1) (Dpow * dInit) :=
-    BigOLe.linearPolyBox_of_pow_width BigOLe.linearPolyBox_base (BigOLe.refl N)
-      ⟨1, fun x => by
-        dsimp only [Wbig]
-        rw [show x.1 + x.2 + 1 + 1 = x.1 + x.2 + 2 by omega]
-        omega⟩ le_rfl
-  exact ⟨Dpow * dInit, (hinit_o.weaken hcoll hcoll).of_enc_eq fun x =>
-    congrArg (encList encCollectionBuildState)
-      (by dsimp only [collectionInit, Function.comp_def]; rw [List.flatMap_map])⟩
+    have := le_max_right 1 (8 * cU + 2048 * (2 * cU + 1) ^ 2 + 8)
+    nlinarith [hRL x, hCtx x]
 
 /-- Deterministic `MultiTapeTM` `linearPolyBox` certificate for `listApproxCollection`. -/
 theorem computableInO_listApproxCollection_box (p q : ℕ) (hq : q ≠ 0) :
     ∃ d, ComputableInOWithOutput (fun x : ℕ × ℕ => listApproxCollection p q x.1 x.2)
-      (encProd encUnary encUnary)
-      (encList (encProd (encProd encBits (encList encNat)) (encProd encNat (encList encNat))))
+      (encProd encUnary encUnary) encListApproxCollection
       (fun x => linearPolyBox (encProd encUnary encUnary x).length (collectionBoxN p q x)
         (x.1 + x.2 + 1) d)
       (fun x => linearPolyBox (encProd encUnary encUnary x).length (collectionBoxN p q x)
@@ -698,176 +408,200 @@ theorem computableInO_listApproxCollection_box (p q : ℕ) (hq : q ≠ 0) :
   let encIn := encProd encUnary encUnary
   let N := collectionBoxN p q
   let W : ℕ × ℕ → ℕ := fun x => x.1 + x.2 + 1
-  obtain ⟨Dpow, hD1, hB⟩ := exists_collection_width_bounds p q hq
-  let Wbig : ℕ × ℕ → ℕ := fun x => (x.1 + x.2 + 2) ^ Dpow
-  let Wbig2 : ℕ × ℕ → ℕ := fun x => (Wbig x + 1) ^ 2
-  have hWbig_le (x : ℕ × ℕ) : Wbig x ≤ Wbig2 x := by dsimp only [Wbig2]; nlinarith
-  have hW_le_Wbig2 (x : ℕ × ℕ) : W x ≤ Wbig2 x :=
-    ((show W x ≤ x.1 + x.2 + 2 by dsimp only [W]; omega).trans
-      (Nat.le_self_pow (by omega) _)).trans (hWbig_le x)
-  obtain ⟨_, hinit_o⟩ := computableInO_collectionInit_box p q hq
+  let Ninit : ℕ × ℕ → ℕ := fun x =>
+    2 ^ (2 * ctwR p q x.1 * ctwL x.1) * (4 * x.2 + 1) ^ (ctwK x.1 + 1)
+  have hpar_pt : ComputableInPolyTime (fun x : ℕ × ℕ => CollectionParams.mk (ctwL x.1)
+      (ctwR p q x.1) (ctwK x.1) x.2 (ctwW p q x.1) (fieldTable (ctwL x.1)))
+      encIn encCollectionParams := by polytime
+  let U1 : ℕ × ℕ → ℕ := fun x =>
+    2 * ctwR p q x.1 * ctwL x.1 + (ctwK x.1 + 1) * (2 * ctwW p q x.1 + 1) +
+    (256 * ((ctwK x.1 + 1) + 1) * (x.2 + 1) ^ 2 + 16 * ctwW p q x.1 + 16)
+  obtain ⟨c1, d1, hc1⟩ :=
+    (by polytime : ComputableInPolyTime U1 encIn encUnary).polyBounded.exists_le
+  obtain ⟨cP, dP, hcP⟩ := hpar_pt.polyBounded_length.exists_le
+  let Dpow := max (max d1 dP) 1
+  let Wbig : ℕ × ℕ → ℕ := fun x => (W x + 1) ^ Dpow
+  let cU := (c1 + cP + 1) * 4 ^ Dpow
+  have hU (x : ℕ × ℕ) : (encIn x).length + U1 x +
+      (encCollectionParams ⟨ctwL x.1, ctwR p q x.1, ctwK x.1, x.2, ctwW p q x.1,
+        fieldTable (ctwL x.1)⟩).length ≤ cU * (Wbig x + 1) := by
+    have hM : (encIn x).length + 1 ≤ 4 * (W x + 1) := by enc_len [encIn, W]
+    have hpow := (Nat.pow_le_pow_left hM Dpow).trans_eq (Nat.mul_pow 4 (W x + 1) Dpow)
+    have h1 := (hc1 x).trans (Nat.mul_le_mul_left _
+      ((Nat.pow_le_pow_right (Nat.succ_pos _) (by omega : d1 ≤ Dpow)).trans hpow))
+    have h2 := (hcP x).trans (Nat.mul_le_mul_left _
+      ((Nat.pow_le_pow_right (Nat.succ_pos _) (by omega : dP ≤ Dpow)).trans hpow))
+    have h0 : (encIn x).length ≤ 4 ^ Dpow * Wbig x :=
+      ((Nat.le_succ _).trans (Nat.le_self_pow (by omega : Dpow ≠ 0) _)).trans hpow
+    calc (encIn x).length + U1 x +
+          (encCollectionParams ⟨ctwL x.1, ctwR p q x.1, ctwK x.1, x.2, ctwW p q x.1,
+            fieldTable (ctwL x.1)⟩).length
+        ≤ 4 ^ Dpow * Wbig x + c1 * (4 ^ Dpow * Wbig x) + cP * (4 ^ Dpow * Wbig x) := by
+          dsimp only [Wbig] at h0 ⊢
+          omega
+      _ = cU * Wbig x := by dsimp only [cU]; ring
+      _ ≤ cU * (Wbig x + 1) := Nat.mul_le_mul_left _ (Nat.le_succ _)
+  have hle {f : ℕ × ℕ → ℕ}
+      (hf : ∀ x, f x ≤ (encIn x).length + U1 x + (encCollectionParams
+        ⟨ctwL x.1, ctwR p q x.1, ctwK x.1, x.2, ctwW p q x.1, fieldTable (ctwL x.1)⟩).length) :
+      f ≼ Wbig := ⟨cU, fun x => (hf x).trans (hU x)⟩
+  have hIn_b : (fun x => (encIn x).length) ≼ Wbig := hle fun _ => by omega
+  have hRL_b : (fun x => 2 * ctwR p q x.1 * ctwL x.1) ≼ Wbig :=
+    hle fun _ => by dsimp only [U1]; omega
+  have hCnt_b : (fun x => (ctwK x.1 + 1) * (2 * ctwW p q x.1 + 1)) ≼ Wbig :=
+    hle fun _ => by dsimp only [U1]; omega
+  have hNsz : (fun x => (Ninit x).size) ≼ Wbig :=
+    ⟨cU + 4, fun x => by
+      have h1 := Nat.size_mul_le (2 ^ (2 * ctwR p q x.1 * ctwL x.1))
+        ((4 * x.2 + 1) ^ (ctwK x.1 + 1))
+      have h2 : (2 ^ (2 * ctwR p q x.1 * ctwL x.1)).size ≤ 2 * ctwR p q x.1 * ctwL x.1 + 1 :=
+        Nat.size_le.mpr (Nat.pow_lt_pow_right (by decide) (Nat.lt_succ_self _))
+      have h3 : ((4 * x.2 + 1) ^ (ctwK x.1 + 1)).size ≤ (ctwK x.1 + 1) * (4 * x.2 + 1) + 1 :=
+        (Nat.size_pow_le _ _).trans
+          (Nat.add_le_add_right (Nat.mul_le_mul_left _ (Nat.size_le_self _)) 1)
+      have := hU x
+      dsimp only [Ninit, U1] at *
+      nlinarith⟩
+  have hbox {α : Type} {encA : α ↪ List Bool} {f : ℕ × ℕ → α}
+      (hf : ComputableInPolyTime f encIn encA) :=
+    computableInO_of_polyTime_box (E := fun x => (encIn x).length) (N := Ninit) hf hIn_b
+  obtain ⟨_, h2rL_o⟩ := hbox (unary_to_binary.comp (by polytime : ComputableInPolyTime
+    (fun x : ℕ × ℕ => 2 * ctwR p q x.1 * ctwL x.1) encIn encUnary))
+  obtain ⟨_, hseeds⟩ := computableInO_allMasks_box h2rL_o
+    ⟨1, fun x => by
+      simpa using
+        (Nat.le_mul_of_pos_right _ (Nat.one_le_pow _ _ (Nat.succ_pos _))).trans (Nat.le_succ _)⟩
+    hRL_b
+  obtain ⟨_, hK1_o⟩ := hbox (unary_to_binary.comp (by polytime :
+    ComputableInPolyTime (fun x : ℕ × ℕ => ctwK x.1 + 1) encIn encUnary))
+  obtain ⟨_, h4m_o⟩ := hbox (by polytime :
+    ComputableInPolyTime (fun x : ℕ × ℕ => 4 * x.2 + 1) encIn encUnary)
+  obtain ⟨_, hadv_o⟩ := computableInO_allBaseTuples_box hK1_o h4m_o
+    (hle fun x => by
+      dsimp only [Function.comp_def, U1]
+      have : 1 ≤ 2 * ctwW p q x.1 + 1 := by omega
+      nlinarith)
+    (hle fun x => by
+      dsimp only [U1]
+      have : 1 ≤ ctwK x.1 + 1 + 1 := by omega
+      nlinarith)
+    ⟨1, fun x => by
+      simpa [Function.comp_def] using
+        (Nat.le_mul_of_pos_left _ (Nat.two_pow_pos _)).trans (Nat.le_succ _)⟩
+  obtain ⟨_, hpar_o⟩ := hbox hpar_pt
+  have hmkSL : ComputableInPolyTime
+      (fun q : CollectionParams × List Bool =>
+        SeedLayerSpec.mk q.1.m q.1.w q.2 (polyHashLayerList q.1.L q.1.r q.1.K q.1.m q.1.tab q.2))
+      (encProd encCollectionParams encBits) encSeedLayerSpec := by
+    have _ := computableInPolyTime_polyHashLayerList.comp (by polytime : ComputableInPolyTime
+      (fun q : CollectionParams × List Bool =>
+        PolyHashLayerInput.mk q.1.L q.1.r q.1.K q.1.m q.1.tab q.2)
+      (encProd encCollectionParams encBits) encPolyHashLayerInput)
+    polytime
+  obtain ⟨_, hSL_o⟩ := computableInO_streamMapWith_box hpar_o hseeds hmkSL (hle fun _ => by omega)
+    ⟨1, fun x => by
+      simpa [allMasks_eq] using
+        (Nat.le_mul_of_pos_right _ (Nat.one_le_pow _ _ (Nat.succ_pos _))).trans (Nat.le_succ _)⟩
+    ⟨cU, fun x s hs => by
+      obtain ⟨_, _, rfl⟩ := List.mem_map.mp (allMasks_eq _ ▸ hs)
+      have := hU x
+      dsimp only [Function.comp_def, U1] at this ⊢
+      rw [encBits_apply, length_lowBits]
+      omega⟩
+  have hmkInit : ComputableInPolyTime (fun q : SeedLayerSpec × List ℕ =>
+      (⟨q.1.seed, q.2, ⟨⟨q.1.m, q.1.w, q.1.layers.reverse, (decodeAdviceList q.1.m q.2).reverse⟩,
+        0, 0, 0, 0, [], []⟩⟩ : CollectionBuildState))
+      (encProd encSeedLayerSpec (encList encNat)) encCollectionBuildState := by
+    have _ := ComputableInPolyTime.listReverseWithInput
+      (computableInPolyTime_decodeAdviceList.comp (by polytime : ComputableInPolyTime
+        (fun q : SeedLayerSpec × List ℕ => (q.1.m, q.2))
+        (encProd encSeedLayerSpec (encList encNat)) (encProd encUnary (encList encNat))))
+    polytime
+  obtain ⟨_, hinit_o⟩ := computableInO_cartProd_box hSL_o hadv_o hmkInit hNsz
+    ⟨1, fun x => by
+      simp [List.length_map, length_allMasks, length_allBaseTuples, Ninit]⟩
+    ⟨32 * cU + 16, fun x sl hsl => by
+      obtain ⟨seed, hseed, rfl⟩ := List.mem_map.mp hsl
+      dsimp only
+      obtain ⟨_, _, hseq⟩ := List.mem_map.mp (allMasks_eq _ ▸ hseed)
+      set ls := polyHashLayerList (ctwL x.1) (ctwR p q x.1) (ctwK x.1) x.2
+        (fieldTable (ctwL x.1)) seed
+      have hL_le' := length_encList_polyHashLayerList_le (ctwL x.1) (ctwR p q x.1) (ctwK x.1) x.2
+        (fieldTable (ctwL x.1)) seed
+      have hsl_len : (encSeedLayerSpec ⟨x.2, ctwW p q x.1, seed, ls⟩).length ≤
+          8 * x.2 + 8 * ctwW p q x.1 + 8 * seed.length +
+          8 * (encList (encList encNat) ls).length + 8 := by
+        enc_len [encSeedLayerSpec_apply]
+      have hhs : seed.length = 2 * ctwR p q x.1 * ctwL x.1 := hseq ▸ length_lowBits _ _
+      have := hU x
+      dsimp only [Function.comp_def, U1] at this ⊢
+      nlinarith⟩
+    ⟨cU, fun x a ha => by
+      obtain ⟨hal, halt⟩ := mem_allBaseTuples_iff.mp ha
+      dsimp only [Function.comp_def] at hal
+      have := length_encList_le_mul encNat hal.le fun d hd =>
+        (length_encNat_le_self d).trans (halt d hd).le
+      have := hU x
+      dsimp only [Function.comp_def, U1] at this ⊢
+      nlinarith⟩
   obtain ⟨_, hcnt_box⟩ := computableInO_of_polyTime_box (E := fun x => (encIn x).length) (N := N)
-    (unary_to_binary.comp (by polytime :
-      ComputableInPolyTime (fun x : ℕ × ℕ => (ctwK x.1 + 1) * (2 * ctwW p q x.1 + 1))
-        encIn encUnary)) hB.inLen
-  have hstep_pt : ComputableInPolyTime collectionBuildStep encCollectionBuildState
-      (encList encCollectionBuildState) := by unfold collectionBuildStep; polytime
-  obtain ⟨cInv, hcInv⟩ := collectionBuildStep_iter_inv p q Wbig hB.rl hB.ctx hB.cnt
+    (unary_to_binary.comp (by polytime : ComputableInPolyTime
+      (fun x : ℕ × ℕ => (ctwK x.1 + 1) * (2 * ctwW p q x.1 + 1)) encIn encUnary)) hIn_b
+  obtain ⟨cInv, hcInv⟩ := collectionBuildStep_iter_inv p q cU Wbig
+    (fun x => by have := hU x; dsimp only [U1] at this; omega)
+    (fun x => by have := hU x; dsimp only [U1] at this; omega)
+    (fun x => by have := hU x; dsimp only [U1] at this; omega)
+  have hWbig_le (x : ℕ × ℕ) : Wbig x ≤ (Wbig x + 1) ^ 2 := by nlinarith
+  have hinit_w : ComputableInOWithOutput (fun x => collectionInit p q x.1 x.2) encIn
+      (encList encCollectionBuildState)
+      (fun x => linearPolyBox (encIn x).length (N x) ((Wbig x + 1) ^ 2) _)
+      (fun x => linearPolyBox (encIn x).length (N x) ((Wbig x + 1) ^ 2) _) :=
+    (hinit_o.weaken
+      (BigOLe.of_le fun x => linearPolyBox_mono le_rfl (Nat.le_mul_of_pos_right _ (by positivity))
+        (hWbig_le x) le_rfl)
+      (BigOLe.of_le fun x => linearPolyBox_mono le_rfl (Nat.le_mul_of_pos_right _ (by positivity))
+        (hWbig_le x) le_rfl)).of_enc_eq fun _ =>
+      congrArg (encList encCollectionBuildState) (by
+        dsimp only [collectionInit, Function.comp_def]
+        rw [List.flatMap_map])
   obtain ⟨_, hiter_o⟩ := computableInO_iterFlatMap_box
-    (hcnt_box.weaken_linearPolyBox_width hWbig_le)
-    (hinit_o.weaken_linearPolyBox_width hW_le_Wbig2) hstep_pt
-    (hB.cnt.trans (BigOLe.of_le hWbig_le)) ⟨cInv, hcInv⟩
+    (hcnt_box.weaken_linearPolyBox_width hWbig_le) hinit_w
+    (by unfold collectionBuildStep; polytime) (hCnt_b.trans (BigOLe.of_le hWbig_le)) ⟨cInv, hcInv⟩
   obtain ⟨dFin, hfin_o⟩ := computableInO_streamMap_box hiter_o
     (by polytime : ComputableInPolyTime
       (fun st : CollectionBuildState => ((st.seed, st.advCode), (st.inner.s, st.inner.mon)))
       encCollectionBuildState _)
     ⟨cInv, fun x => (hcInv x _ le_rfl).1⟩ ⟨cInv, fun x => (hcInv x _ le_rfl).2⟩
-  have hWbig2_le : Wbig2 ≼ fun x => (W x + 1) ^ (2 * Dpow) :=
-    ⟨4, fun x => by
-      dsimp only [Wbig2, Wbig, W]
-      have := Nat.one_le_pow Dpow (x.1 + x.2 + 2) (by omega)
-      rw [show x.1 + x.2 + 1 + 1 = x.1 + x.2 + 2 by omega, Nat.mul_comm 2 Dpow, pow_mul]
-      nlinarith⟩
-  have hcoll : (fun x => linearPolyBox (encIn x).length (N x) (Wbig2 x) dFin) ≼
-      fun x => linearPolyBox (encIn x).length (N x) (W x) (2 * Dpow * dFin) :=
-    BigOLe.linearPolyBox_of_pow_width BigOLe.linearPolyBox_base (BigOLe.refl N) hWbig2_le le_rfl
-  exact ⟨2 * Dpow * dFin, hfin_o.weaken hcoll hcoll⟩
+  exact ⟨Dpow * (2 * dFin),
+    hfin_o.collapse_linearPolyBox_pow_width.collapse_linearPolyBox_pow_width⟩
 
 /-! ### 4. Asymptotic parameter inequalities and algorithmic list approximation -/
 
-private theorem ctw_log_bounds {n : ℕ} (h8n : 8 ≤ n) :
-    (1 : ℝ) ≤ (n : ℝ) ∧ (0 : ℝ) < (n : ℝ) ∧
-    (Nat.log 2 n : ℝ) ≤ Real.logb 2 (n : ℝ) ∧ (3 : ℝ) ≤ Real.logb 2 (n : ℝ) ∧
-    (ctwK n : ℝ) + 1 ≤ 3 * (Real.logb 2 (n : ℝ) + 2) ∧
-    (ctwL n : ℝ) ≤ 3 * (Real.logb 2 (n : ℝ) + 2) := by
-  have h1 : (1 : ℝ) ≤ (n : ℝ) := by exact_mod_cast (by omega : 1 ≤ n)
-  have hlog : (Nat.log 2 n : ℝ) ≤ Real.logb 2 (n : ℝ) := Real.natLog_le_logb n 2
-  have hlg3 : (3 : ℝ) ≤ Real.logb 2 (n : ℝ) :=
-    (by exact_mod_cast Nat.le_log_of_pow_le one_lt_two h8n : (3 : ℝ) ≤ Nat.log 2 n).trans hlog
-  exact ⟨h1, by linarith, hlog, hlg3, by unfold ctwK; cast_linarith, by unfold ctwL; cast_linarith⟩
-
-/-- Explicit power-of-two upper bound on the `linearPolyBox` envelope of `listApproxCollection`
-under `4 * m + 1 ≤ 2 ^ L`, `2 * w + 1 ≤ 2 ^ L`, and `n ≤ 2 ^ L`. -/
-theorem collectionBox_le_two_pow {L K r w n m d : ℕ} (h4m : 4 * m + 1 ≤ 2 ^ L)
-    (h2w : 2 * w + 1 ≤ 2 ^ L) (hn : n ≤ 2 ^ L) :
-    linearPolyBox (encProd encUnary encUnary (n, m)).length
-      (2 ^ (2 * r * L) * (4 * m + 1) ^ (K + 1) *
-        ((m + 1) * (2 * w + 1) * (m + 1) ^ (2 * w)) ^ (K + 1)) (n + m + 1) d ≤
-      2 ^ (2 * r * L + L * (K + 1) + L * (2 * w + 2) * (K + 1) + (L + 2) * d + 4) := by
-  have hm1 : m + 1 ≤ 2 ^ L := by omega
-  set E1 := 2 * r * L + L * (K + 1) + L * (2 * w + 2) * (K + 1)
-  have hN : 2 ^ (2 * r * L) * (4 * m + 1) ^ (K + 1) *
-      ((m + 1) * (2 * w + 1) * (m + 1) ^ (2 * w)) ^ (K + 1) ≤ 2 ^ E1 := by
-    rw [show E1 = 2 * r * L + L * (K + 1) + L * (2 * w + 2) * (K + 1) from rfl,
-      pow_add 2, pow_add 2, pow_mul 2 L, pow_mul 2 (L * (2 * w + 2))]
-    exact Nat.mul_le_mul (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left h4m _))
-      (Nat.pow_le_pow_left ((Nat.mul_le_mul (Nat.mul_le_mul hm1 h2w)
-        (Nat.pow_le_pow_left hm1 (2 * w))).trans_eq
-        (by rw [← pow_mul, ← pow_add, ← pow_add]; congr 1; ring)) _)
-  have h2L4 : 2 ^ (L + 2) = 4 * 2 ^ L := by rw [pow_succ, pow_succ]; ring
-  have hE : (encProd encUnary encUnary (n, m)).length ≤ 2 ^ (L + 2) := by enc_len
-  have hWd : (n + m + 1 + 1) ^ d ≤ 2 ^ ((L + 2) * d) :=
-    pow_mul 2 (L + 2) d ▸ Nat.pow_le_pow_left (by omega) d
-  have hE_le : 2 ^ (L + 2) ≤ 2 ^ (E1 + (L + 2) * d + 3) :=
-    Nat.pow_le_pow_right (by decide) (by
-      have := Nat.le_mul_of_pos_right L (by omega : 0 < K + 1); dsimp only [E1]; omega)
-  have hmul : (2 * 2 ^ E1) * 2 ^ ((L + 2) * d) ≤ 2 ^ (E1 + (L + 2) * d + 3) :=
-    (by rw [Nat.mul_assoc, ← pow_add, pow_succ, Nat.mul_comm] :
-      (2 * 2 ^ E1) * 2 ^ ((L + 2) * d) = 2 ^ (E1 + (L + 2) * d + 1)).le.trans
-      (Nat.pow_le_pow_right (by decide) (by omega))
-  have hsucc : 2 ^ (E1 + (L + 2) * d + 4) = 2 * 2 ^ (E1 + (L + 2) * d + 3) := by
-    rw [show E1 + (L + 2) * d + 4 = (E1 + (L + 2) * d + 3) + 1 by omega, pow_succ, Nat.mul_comm]
-  have hle := Nat.add_le_add hE (Nat.mul_le_mul (show 2 ^ (2 * r * L) * (4 * m + 1) ^ (K + 1) *
-    ((m + 1) * (2 * w + 1) * (m + 1) ^ (2 * w)) ^ (K + 1) + 1 ≤ 2 * 2 ^ E1 by
-      have := Nat.one_le_two_pow (n := E1); omega) hWd)
-  unfold linearPolyBox
-  omega
-
-private theorem eventually_logb_sq_mul_rpow_le {a b : ℝ} (hab : a < b) (hb : 0 < b) (d : ℕ) :
-    ∀ᶠ X : ℝ in atTop, 64 * (Real.logb 2 X + 2) ^ 2 * X ^ a +
-      (4 * (d : ℝ) + 20) * (Real.logb 2 X + 2) + 8 ≤ X ^ b := by
-  let gap : ℝ := b - a
-  have hgap : (0 : ℝ) < gap := sub_pos.mpr hab
-  filter_upwards [
-    Real.eventually_mul_log_rpow_le_rpow (128 * (Real.log 2)⁻¹ ^ 2) 2 (by positivity : 0 < gap / 2),
-    Real.eventually_mul_rpow_add_le_rpow (a := a + gap / 2) (b := b)
-      (by dsimp [gap]; linarith) hb 4 0,
-    Real.eventually_mul_log_add_le_rpow
-      (2 * (4 * (d : ℝ) + 20) * (Real.log 2)⁻¹) (4 * (4 * (d : ℝ) + 20) + 16) hb,
-    Real.eventually_mul_rpow_add_le_rpow (a := 0) (b := gap / 2)
-      (by positivity) (by positivity) 0 512,
-    eventually_ge_atTop (4 : ℝ)] with X h2 hpow hli h512 hX4
-  have hX0 : 0 < X := by linarith
-  have hlb : Real.logb 2 X = (Real.log 2)⁻¹ * Real.log X := by rw [Real.logb, div_eq_inv_mul]
-  have hsq : 64 * (Real.logb 2 X + 2) ^ 2 ≤ 2 * X ^ (gap / 2) := by
-    have h2' : 128 * (Real.logb 2 X) ^ 2 ≤ X ^ (gap / 2) := by
-      rw [hlb, mul_pow, ← mul_assoc, ← Real.rpow_two (Real.log X)]
-      exact h2
-    simp only [zero_mul, zero_add] at h512
-    nlinarith [sq_nonneg (Real.logb 2 X - 2)]
-  have ht1 : 64 * (Real.logb 2 X + 2) ^ 2 * X ^ a ≤ (1 / 2) * X ^ b := by
-    have hmul := mul_le_mul_of_nonneg_right hsq (Real.rpow_nonneg hX0.le a)
-    have hcomb : 2 * X ^ (gap / 2) * X ^ a = 2 * X ^ (a + gap / 2) := by
-      rw [mul_assoc, ← Real.rpow_add hX0]; congr 2; ring
-    linarith
-  rw [hlb] at *
-  linarith
-
-/-- Two-sided bound `y ≤ max 1 ⌈y⌉₊ ≤ 2 * y` for `1 ≤ y`. -/
-theorem max_one_ceil_bounds {y : ℝ} (hy : 1 ≤ y) :
+private theorem max_one_ceil_bounds {y : ℝ} (hy : 1 ≤ y) :
     y ≤ ((max 1 ⌈y⌉₊ : ℕ) : ℝ) ∧ ((max 1 ⌈y⌉₊ : ℕ) : ℝ) ≤ 2 * y := by
   have hc := (Nat.ceil_lt_add_one (by linarith : (0 : ℝ) ≤ y)).le
   rw [Nat.cast_max, Nat.cast_one]
   exact ⟨(Nat.le_ceil y).trans (le_max_right _ _), max_le (by linarith) (by linarith)⟩
 
-/-- Eventual real inequalities governing the rational parameter schedule `ctwR`, `ctwW`, `ctwK`,
-and `ctwL` for `p / q ∈ (0.99 ε, ε)`. -/
-theorem ctwParams_eventually_bounds {ε : ℝ} (hε : 0 < ε) (hε4 : ε < 4) (C : ℝ) (d p q : ℕ)
-    (hα_lo : 99 / 100 * ε < (p : ℝ) / q) (hα_hi : (p : ℝ) / q < ε) :
-    let α : ℝ := (p : ℝ) / q
+/-- Eventual two-sided growth bounds for the rational schedule parameters `ctwR p q` and
+`ctwW p q` when `0 < p / q < 4`. -/
+theorem eventually_ctwRW_bounds {p q : ℕ} (hp : 0 < p) (hq : 0 < q) (hpq : (p : ℝ) / q < 4) :
     ∀ᶠ n : ℕ in atTop,
-      8 ≤ n ∧
-      4 * max C 1 * (n : ℝ) ^ (5 / 2 - ε) + 1 ≤ (n : ℝ) ^ (3 : ℕ) ∧
-      Real.logb 2 (n : ℝ) ≤ 24⁻¹ * (n : ℝ) ^ (α / 200) ∧
-      (n : ℝ) ^ (α / 200) ≤ (ctwR p q n : ℝ) ∧
-      (ctwR p q n : ℝ) ≤ 2 * (n : ℝ) ^ (α / 200) ∧
-      (ctwR p q n : ℝ) ≤ (n : ℝ) ^ (ε / 200) ∧
-      (n : ℝ) ^ (ε / 500) + 1 ≤ (ctwR p q n : ℝ) ∧
-      (n : ℝ) ^ (1 - α / 5) / 3 ≤ (ctwW p q n : ℝ) ∧
-      (ctwW p q n : ℝ) ≤ (n : ℝ) ^ (1 - α / 5) ∧
-      64 * (Real.logb 2 (n : ℝ) + 2) ^ 2 * (n : ℝ) ^ (1 - α / 5) +
-        (4 * (d : ℝ) + 20) * (Real.logb 2 (n : ℝ) + 2) + 8 ≤ (n : ℝ) ^ (1 - ε / 6) ∧
-      324 * (n : ℝ) ^ (41 / 100 * α - ε / 2) ≤ 1 / 8 := by
+      let α : ℝ := (p : ℝ) / q
+      (n : ℝ) ^ (α / 200) ≤ (ctwR p q n : ℝ) ∧ (ctwR p q n : ℝ) ≤ 2 * (n : ℝ) ^ (α / 200) ∧
+      (n : ℝ) ^ (1 - α / 5) / 3 ≤ (ctwW p q n : ℝ) ∧ (ctwW p q n : ℝ) ≤ (n : ℝ) ^ (1 - α / 5) := by
   set α : ℝ := (p : ℝ) / q
-  have hα_pos : 0 < α := by linarith
+  have hα_pos : 0 < α := div_pos (Nat.cast_pos.mpr hp) (Nat.cast_pos.mpr hq)
   have hT := tendsto_natCast_atTop_atTop (R := ℝ)
-  have hE8 : ∀ᶠ X : ℝ in atTop, 324 * X ^ (41 / 100 * α - ε / 2) ≤ 1 / 8 := by
-    filter_upwards [Real.eventually_mul_rpow_add_le_rpow (a := 0) (b := ε / 2 - 41 / 100 * α)
-      (by linarith) (by linarith) 0 (324 * 8), eventually_gt_atTop (0 : ℝ)] with X hX hX0
-    rw [show 41 / 100 * α - ε / 2 = -(ε / 2 - 41 / 100 * α) by ring, Real.rpow_neg hX0.le,
-      mul_inv_le_iff₀ (Real.rpow_pos_of_pos hX0 _)]
-    simp only [zero_mul, zero_add] at hX
-    linarith
   filter_upwards [
-    hT.eventually (Real.eventually_mul_rpow_add_le_rpow (a := 5 / 2 - ε) (b := ((3 : ℕ) : ℝ))
-      (by cast_linarith) (by norm_num) (4 * max C 1) 1),
-    hT.eventually (Real.eventually_logb_le_mul_rpow (r := 2) (b := α / 200) (c := 24⁻¹)
-      (by norm_num) (by positivity) (by norm_num)),
-    hT.eventually (Real.eventually_mul_rpow_add_le_rpow (a := α / 200) (b := ε / 200)
-      (by linarith) (by positivity) 2 1),
-    hT.eventually (Real.eventually_mul_rpow_add_le_rpow (a := ε / 500) (b := α / 200)
-      (by linarith) (by positivity) 1 1),
     hT.eventually (Real.eventually_mul_rpow_add_le_rpow (a := 0) (b := 1 - α / 5)
       (by linarith) (by linarith) 0 18),
     hT.eventually (Real.eventually_mul_rpow_add_le_rpow (a := 0) (b := α / 5)
       (by positivity) (by positivity) 0 2),
-    hT.eventually (eventually_logb_sq_mul_rpow_le (a := 1 - α / 5) (b := 1 - ε / 6)
-      (by linarith) (by linarith) d),
-    hT.eventually hE8, eventually_ge_atTop 8]
-    with n hC1' hE1' hE2' hE3' hE5' hE6' hE7' hE8' h8n
-  simp only [one_mul, zero_mul, zero_add, Real.rpow_natCast] at hC1' hE3' hE5' hE6'
+    eventually_ge_atTop 1] with n hE5 hE6 h1n
+  simp only [zero_mul, zero_add] at hE5 hE6
   set X : ℝ := (n : ℝ) with hX
-  have hX1 : 1 ≤ X := hX ▸ by exact_mod_cast (by omega : 1 ≤ n)
+  have hX1 : 1 ≤ X := hX ▸ by exact_mod_cast h1n
   have hX0 : 0 < X := by linarith
   have hr : X ^ (α / 200) ≤ (ctwR p q n : ℝ) ∧ (ctwR p q n : ℝ) ≤ 2 * X ^ (α / 200) := by
     unfold ctwR
@@ -895,139 +629,237 @@ theorem ctwParams_eventually_bounds {ε : ℝ} (hε : 0 < ε) (hε4 : ε < 4) (C
     rw [show (p : ℝ) / (5 * (q : ℝ)) = α / 5 by dsimp only [α]; ring]
     push_cast [den]
     rfl
-  exact ⟨h8n, hC1', hE1', hr.1, hr.2, by linarith [hr.2], by linarith [hr.1],
-    hw_eq ▸ le_max_of_le_right hq_ge, hw_eq ▸ max_le (by linarith) hq_le, hE7', hE8'⟩
+  exact ⟨hr.1, hr.2, hw_eq ▸ le_max_of_le_right hq_ge, hw_eq ▸ max_le (by linarith) hq_le⟩
 
-/-- Pointwise subcube approximation error bound for `ctwSubcubeAdvice` and `listApproxPolyFor`
-under the quantitative inequalities of `ctwParams_eventually_bounds`. -/
-theorem ctw_subcube_error_bound {ε : ℝ} (hε4 : ε < 4) {p q n m : ℕ}
-    (hα_lo : 99 / 100 * ε < (p : ℝ) / q) (hα_hi : (p : ℝ) / q < ε)
-    (h8n : 8 ≤ n) (hmL : m ≤ 2 ^ ctwL n)
-    (hE1 : Real.logb 2 (n : ℝ) ≤ 24⁻¹ * (n : ℝ) ^ (((p : ℝ) / q) / 200))
-    (hr_ge : (n : ℝ) ^ (((p : ℝ) / q) / 200) ≤ (ctwR p q n : ℝ))
-    (hr_le2 : (ctwR p q n : ℝ) ≤ 2 * (n : ℝ) ^ (((p : ℝ) / q) / 200))
-    (hr_500 : (n : ℝ) ^ (ε / 500) + 1 ≤ (ctwR p q n : ℝ))
-    (hw_lo : (n : ℝ) ^ (1 - ((p : ℝ) / q) / 5) / 3 ≤ (ctwW p q n : ℝ))
-    (hE8 : 324 * (n : ℝ) ^ (41 / 100 * ((p : ℝ) / q) - ε / 2) ≤ 1 / 8)
-    (ρ : List (Option Bool)) (hρ : ρ.length = m)
-    (hfree : (#(partialAssignmentOfList (m := m) ρ).free : ℝ) ≤ (n : ℝ) ^ (2 - ε / 2))
-    (x : BitString m) (hx : (partialAssignmentOfList (m := m) ρ).Agrees x) :
-    (((allMasks (2 * ctwR p q n * ctwL n)).countP fun seed => decide (∃ s ≤ m,
-        (layerPolyCoord (listApproxPolyFor (ctwL n) (ctwR p q n) (ctwK n) m
-          (ctwW p q n) seed (ctwSubcubeAdvice p q n ρ seed)) s).eval x ≠
-            decide (weight x = s))) : ℝ) /
-        ((allMasks (2 * ctwR p q n * ctwL n)).length : ℝ) ≤
-      2 ^ (-(n : ℝ) ^ (ε / 500)) := by
+private theorem collectionBox_le_two_pow {L K r w n m d : ℕ}
+    (h4m : 4 * m + 1 ≤ 2 ^ L) (h2w : 2 * w + 1 ≤ 2 ^ L)
+    (hE : (encProd encUnary encUnary (n, m)).length ≤ 2 ^ L) (hW : n + m + 2 ≤ 2 ^ L) :
+    linearPolyBox (encProd encUnary encUnary (n, m)).length
+      (2 ^ (2 * r * L) * (4 * m + 1) ^ (K + 1) *
+        ((m + 1) * (2 * w + 1) * (m + 1) ^ (2 * w)) ^ (K + 1)) (n + m + 1) d ≤
+      2 ^ (2 * r * L + L * (2 * w + 3) * (K + 1) + L * d + 2) := by
+  let E1 := 2 * r * L + L * (2 * w + 3) * (K + 1)
+  have hN : 2 ^ (2 * r * L) * (4 * m + 1) ^ (K + 1) *
+      ((m + 1) * (2 * w + 1) * (m + 1) ^ (2 * w)) ^ (K + 1) ≤ 2 ^ E1 := by
+    refine (Nat.mul_le_mul (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left h4m _))
+      (Nat.pow_le_pow_left ((Nat.mul_le_mul (Nat.mul_le_mul (show m + 1 ≤ 2 ^ L by omega) h2w)
+        (Nat.pow_le_pow_left (show m + 1 ≤ 2 ^ L by omega) (2 * w))).trans_eq
+        (by rw [← pow_mul, ← pow_add, ← pow_add])) _)).trans_eq ?_
+    rw [← pow_mul, ← pow_mul, ← pow_add, ← pow_add]
+    congr 1
+    ring
+  have hWd : (n + m + 1 + 1) ^ d ≤ 2 ^ (L * d) := pow_mul 2 L d ▸ Nat.pow_le_pow_left hW d
+  have hE_le : 2 ^ L ≤ 2 ^ (E1 + L * d) := Nat.pow_le_pow_right (by decide) (by
+    have := Nat.le_mul_of_pos_right L (Nat.mul_pos (by omega : 0 < 2 * w + 3) (Nat.succ_pos K))
+    dsimp only [E1]
+    nlinarith)
+  have h1 := Nat.one_le_two_pow (n := E1)
+  have hmul : (2 ^ E1 + 1) * 2 ^ (L * d) ≤ 2 * 2 ^ (E1 + L * d) :=
+    (Nat.mul_le_mul_right _ (show 2 ^ E1 + 1 ≤ 2 * 2 ^ E1 by omega)).trans_eq
+      (by rw [Nat.mul_assoc, ← pow_add])
+  have hle := Nat.add_le_add (hE.trans hE_le)
+    ((Nat.mul_le_mul (Nat.add_le_add_right hN 1) hWd).trans hmul)
+  have h4 : 2 ^ (E1 + L * d + 2) = 4 * 2 ^ (E1 + L * d) := by rw [pow_succ, pow_succ]; ring
+  unfold linearPolyBox
+  dsimp only [E1] at hle h4
+  omega
+
+private theorem eventually_ctwLogBase_bounds {ε : ℝ} (hε4 : ε < 4) (C : ℝ)
+    {p q : ℕ} (hp : 0 < p) (hq : 0 < q) (hα_hi : (p : ℝ) / q < ε) :
+    ∀ᶠ n : ℕ in atTop,
+      1 ≤ (n : ℝ) ∧ 3 ≤ Real.logb 2 (n : ℝ) ∧ (Nat.log 2 n : ℝ) ≤ Real.logb 2 (n : ℝ) ∧
+      2 * (ctwR p q n : ℝ) * (ctwL n : ℝ) ≤ (n : ℝ) ^ (ε / 100) ∧
+      ∀ m : ℕ, (m : ℝ) ≤ C * (n : ℝ) ^ (5 / 2 - ε) →
+        4 * (n : ℝ) + 4 * (m : ℝ) + 16 ≤ (n : ℝ) ^ 3 ∧ 4 * n + 4 * m + 16 ≤ 2 ^ ctwL n := by
   set α : ℝ := (p : ℝ) / q
+  have hα_pos : 0 < α := div_pos (Nat.cast_pos.mpr hp) (Nat.cast_pos.mpr hq)
+  have hT := tendsto_natCast_atTop_atTop (R := ℝ)
+  filter_upwards [
+    eventually_ctwRW_bounds hp hq (by linarith),
+    hT.eventually (Real.eventually_mul_rpow_add_le_rpow (a := max (5 / 2 - ε) 1)
+      (b := ((3 : ℕ) : ℝ)) (max_lt (by cast_linarith) (by norm_num)) (by norm_num)
+      (4 * (max C 1 + 1)) 16),
+    hT.eventually (Real.eventually_logb_le_mul_rpow (r := 2) (b := α / 200) (c := 24⁻¹)
+      (by norm_num) (by linarith) (by norm_num)),
+    hT.eventually (Real.eventually_mul_rpow_add_le_rpow (a := α / 200) (b := ε / 200)
+      (by linarith) (by linarith) 2 1),
+    eventually_ge_atTop 8]
+    with n hrw hC1 hE1 hE2 h8n
+  obtain ⟨_, hr_le2, _, _⟩ := hrw
+  simp only [Real.rpow_natCast] at hC1
   set X : ℝ := (n : ℝ) with hX
-  obtain ⟨hX1, hX0, hlog_le, hlg3, _, _⟩ := hX ▸ ctw_log_bounds h8n
+  have hX1 : 1 ≤ X := hX ▸ by exact_mod_cast (by omega : 1 ≤ n)
+  have hX0 : 0 < X := by linarith
+  have hlog : (Nat.log 2 n : ℝ) ≤ Real.logb 2 X := hX ▸ Real.natLog_le_logb n 2
+  have hlg3 : (3 : ℝ) ≤ Real.logb 2 X :=
+    (by exact_mod_cast Nat.le_log_of_pow_le one_lt_two h8n : (3 : ℝ) ≤ Nat.log 2 n).trans hlog
+  refine ⟨hX1, hlg3, hlog, ?_, fun m hmC => ?_⟩
+  · have hAA : X ^ (ε / 100) = X ^ (ε / 200) * X ^ (ε / 200) :=
+      (Real.rpow_add hX0 _ _).symm ▸ congrArg (X ^ ·) (by ring)
+    have := Real.rpow_le_rpow_of_exponent_le hX1 (show α / 200 ≤ ε / 200 by linarith)
+    have := Real.rpow_nonneg hX0.le (ε / 200)
+    rw [hAA]
+    unfold ctwL
+    cast_nlinarith
+  · have h4nm : 4 * (n : ℝ) + 4 * (m : ℝ) + 16 ≤ X ^ 3 := by
+      have := hmC.trans (mul_le_mul_of_nonneg_right (le_max_left C 1) (Real.rpow_nonneg hX0.le _))
+      have := Real.rpow_le_rpow_of_exponent_le hX1 (le_max_left (5 / 2 - ε) 1)
+      have := (Real.rpow_one X).symm.trans_le
+        (Real.rpow_le_rpow_of_exponent_le hX1 (le_max_right (5 / 2 - ε) 1))
+      nlinarith [le_max_right C 1]
+    refine ⟨h4nm, ?_⟩
+    have h3 : 4 * n + 4 * m + 16 ≤ n ^ 3 := by exact_mod_cast (hX ▸ h4nm)
+    unfold ctwL
+    rw [Nat.mul_comm 3, pow_mul]
+    exact h3.trans (Nat.pow_le_pow_left (Nat.lt_pow_succ_log_self one_lt_two n).le 3)
+
+/-- Eventual `2 ^ (n ^ (1 - ε / 6))` upper bound on the `linearPolyBox` runtime envelope of
+`listApproxCollection p q` for `p / q ∈ (0.99 ε, ε)` and `m ≤ C n ^ (5 / 2 - ε)`. -/
+theorem eventually_collectionBox_le_two_pow {ε : ℝ} (hε4 : ε < 4) (C : ℝ)
+    {p q : ℕ} (hp : 0 < p) (hq : 0 < q)
+    (hα_lo : 99 / 100 * ε < (p : ℝ) / q) (hα_hi : (p : ℝ) / q < ε) (d : ℕ) :
+    ∀ᶠ n : ℕ in atTop, ∀ m : ℕ, (m : ℝ) ≤ C * (n : ℝ) ^ (5 / 2 - ε) →
+      (linearPolyBox (encProd encUnary encUnary (n, m)).length
+        (collectionBoxN p q (n, m)) (n + m + 1) d : ℝ) ≤ 2 ^ ((n : ℝ) ^ (1 - ε / 6)) := by
+  set α : ℝ := (p : ℝ) / q
+  have hα_pos : 0 < α := div_pos (Nat.cast_pos.mpr hp) (Nat.cast_pos.mpr hq)
+  have hT := tendsto_natCast_atTop_atTop (R := ℝ)
+  filter_upwards [
+    eventually_ctwRW_bounds hp hq (by linarith),
+    eventually_ctwLogBase_bounds hε4 C hp hq hα_hi,
+    hT.eventually (Real.eventually_mul_log_rpow_le_rpow
+      ((4 * (d : ℝ) + 63) * (Real.log 2)⁻¹ ^ 2) 2 (by linarith : 0 < (1 - ε / 6) - (1 - α / 5)))]
+    with n hrw hbase hE7 m hmC
+  obtain ⟨_, _, _, hw_hi⟩ := hrw
+  obtain ⟨hX1, hlg3, hlog, hrL_le, hnm⟩ := hbase
+  obtain ⟨_, hnm_2L⟩ := hnm m hmC
+  set X : ℝ := (n : ℝ) with hX
+  have hX0 : 0 < X := by linarith
+  have h2w_2L : 2 * ctwW p q n + 1 ≤ 2 ^ ctwL n := by
+    have : ctwW p q n ≤ n := by
+      exact_mod_cast hX ▸ (hw_hi.trans ((Real.rpow_le_rpow_of_exponent_le hX1
+        (by linarith : 1 - α / 5 ≤ 1)).trans_eq (Real.rpow_one X)))
+    omega
+  have hE_len : (encProd encUnary encUnary (n, m)).length ≤ 4 * (n + m) + 16 := by enc_len
+  refine (Nat.cast_le.mpr (collectionBox_le_two_pow (d := d) (by omega) h2w_2L
+    (by omega) (by omega))).trans ?_
+  rw [Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast]
+  refine Real.rpow_le_rpow_of_exponent_le (by norm_num) ?_
+  have h1w : (1 : ℝ) ≤ X ^ (1 - α / 5) := Real.one_le_rpow hX1 (by linarith)
+  have hK_lg : (ctwK n : ℝ) + 1 ≤ 3 * Real.logb 2 X := by unfold ctwK; cast_linarith
+  have hL_lg : (ctwL n : ℝ) ≤ 4 * Real.logb 2 X := by unfold ctwL; cast_linarith
+  have h7 : (4 * (d : ℝ) + 63) * (Real.logb 2 X) ^ 2 ≤ X ^ ((1 - ε / 6) - (1 - α / 5)) := by
+    rw [Real.logb, div_eq_inv_mul, mul_pow, ← mul_assoc]
+    simpa [Real.rpow_two] using hE7
+  have hlog2_pow : (4 * (d : ℝ) + 63) * (Real.logb 2 X) ^ 2 * X ^ (1 - α / 5) ≤
+      X ^ (1 - ε / 6) :=
+    (mul_le_mul_of_nonneg_right h7 (Real.rpow_nonneg hX0.le (1 - α / 5))).trans_eq
+      (by rw [← Real.rpow_add hX0, sub_add_cancel])
+  have h1 : X ^ (ε / 100) ≤ (Real.logb 2 X) ^ 2 * X ^ (1 - α / 5) :=
+    (Real.rpow_le_rpow_of_exponent_le hX1 (by linarith)).trans
+      (le_mul_of_one_le_left (by positivity) (by nlinarith))
+  have h2 : (ctwL n : ℝ) * (2 * (ctwW p q n : ℝ) + 3) * ((ctwK n : ℝ) + 1) ≤
+      60 * (Real.logb 2 X) ^ 2 * X ^ (1 - α / 5) :=
+    (mul_le_mul (mul_le_mul hL_lg (by linarith : 2 * (ctwW p q n : ℝ) + 3 ≤ 5 * X ^ (1 - α / 5))
+      (by positivity) (by positivity)) hK_lg (by positivity) (by positivity)).trans_eq (by ring)
+  have hlg_sq : Real.logb 2 X ≤ (Real.logb 2 X) ^ 2 * X ^ (1 - α / 5) :=
+    (le_mul_of_one_le_right (by linarith) (by linarith : (1 : ℝ) ≤ Real.logb 2 X)).trans
+      (by rw [← sq]; exact le_mul_of_one_le_right (by positivity) h1w)
+  have h3 : (ctwL n : ℝ) * (d : ℝ) + 2 ≤
+      (4 * (d : ℝ) + 2) * (Real.logb 2 X) ^ 2 * X ^ (1 - α / 5) := by
+    have := mul_le_mul_of_nonneg_right
+      (hL_lg.trans (mul_le_mul_of_nonneg_left hlg_sq (by norm_num))) (Nat.cast_nonneg d)
+    linarith [hlg3, hlg_sq]
+  cast_linarith
+
+/-- Eventual `2 ^ (-n ^ (ε / 500))` pointwise subcube failure-fraction bound for
+`listApproxPolyFor` with advice `ctwSubcubeAdvice p q` on every subcube of dimension at most
+`n ^ (2 - ε / 2)`. -/
+theorem eventually_ctwSubcube_error_le {ε : ℝ} (hε4 : ε < 4) (C : ℝ)
+    {p q : ℕ} (hp : 0 < p) (hq : 0 < q)
+    (hα_lo : 99 / 100 * ε < (p : ℝ) / q) (hα_hi : (p : ℝ) / q < ε) :
+    ∀ᶠ n : ℕ in atTop, ∀ m : ℕ, (m : ℝ) ≤ C * (n : ℝ) ^ (5 / 2 - ε) →
+      ∀ ρ : List (Option Bool), ρ.length = m →
+        (#(PartialAssignment.ofList (m := m) ρ).free : ℝ) ≤ (n : ℝ) ^ (2 - ε / 2) →
+        ∀ x : BitString m, (PartialAssignment.ofList (m := m) ρ).Agrees x →
+          (((allMasks (2 * ctwR p q n * ctwL n)).countP fun seed => decide (∃ s ≤ m,
+              (layerPolyCoord (listApproxPolyFor (ctwL n) (ctwR p q n) (ctwK n) m
+                (ctwW p q n) seed (ctwSubcubeAdvice p q n ρ seed)) s).eval x ≠
+                  decide (weight x = s))) : ℝ) /
+            ((allMasks (2 * ctwR p q n * ctwL n)).length : ℝ) ≤
+            2 ^ (-(n : ℝ) ^ (ε / 500)) := by
+  set α : ℝ := (p : ℝ) / q
+  have hα_pos : 0 < α := div_pos (Nat.cast_pos.mpr hp) (Nat.cast_pos.mpr hq)
+  have hT := tendsto_natCast_atTop_atTop (R := ℝ)
+  filter_upwards [
+    eventually_ctwRW_bounds hp hq (by linarith),
+    eventually_ctwLogBase_bounds hε4 C hp hq hα_hi,
+    hT.eventually (Real.eventually_logb_le_mul_rpow (r := 2) (b := α / 200) (c := 24⁻¹)
+      (by norm_num) (by linarith) (by norm_num)),
+    hT.eventually (Real.eventually_mul_rpow_add_le_rpow (a := ε / 500) (b := α / 200)
+      (by linarith) (by linarith) 1 1),
+    hT.eventually (Real.eventually_mul_rpow_add_le_rpow (a := 0) (b := ε / 2 - 41 / 100 * α)
+      (by linarith) (by linarith) 0 (324 * 8))]
+    with n hrw hbase hE1 hE3 hE8 m hmC ρ hρ hfree x hx
+  obtain ⟨hr_ge, hr_le2, hw_lo, _⟩ := hrw
+  obtain ⟨hX1, hlg3, hlog, _, hnm⟩ := hbase
+  obtain ⟨_, hnm_2L⟩ := hnm m hmC
+  simp only [one_mul, zero_mul, zero_add] at hE3 hE8
+  set X : ℝ := (n : ℝ) with hX
+  have hX0 : 0 < X := by linarith
+  have hn2 : n < 2 ^ (Nat.log 2 n + 1) := Nat.lt_pow_succ_log_self one_lt_two n
+  have hmL : m ≤ 2 ^ ctwL n := by omega
+  rw [show ((allMasks (2 * ctwR p q n * ctwL n)).length : ℝ) =
+    (2 ^ (2 * ctwR p q n * ctwL n) : ℝ) by simp [allMasks_eq]]
   have hX2 : X ^ (2 - ε / 2) ≤ (2 : ℝ) ^ ctwK n := by
     unfold ctwK
     rw [Nat.mul_comm 2, pow_mul, ← Real.rpow_natCast (_ ^ _)]
-    exact (Real.rpow_le_rpow_of_exponent_le hX1 (show 2 - ε / 2 ≤ ((2 : ℕ) : ℝ) by
-      cast_linarith)).trans (Real.rpow_le_rpow hX0.le
-        (hX ▸ by exact_mod_cast (Nat.lt_pow_succ_log_self one_lt_two n).le) (by norm_num))
-  have hw3 : (3 : ℝ) ≤ (ctwW p q n : ℝ) := by exact_mod_cast le_max_left 3 _
-  have hμ : (#(partialAssignmentOfList (m := m) ρ).free : ℝ) / 2 ^ ctwK n ≤
+    exact (Real.rpow_le_rpow_of_exponent_le hX1
+      (by cast_linarith : 2 - ε / 2 ≤ ((2 : ℕ) : ℝ))).trans
+      (Real.rpow_le_rpow hX0.le (hX ▸ by exact_mod_cast hn2.le) (by norm_num))
+  have hμ : (#(PartialAssignment.ofList (m := m) ρ).free : ℝ) / 2 ^ ctwK n ≤
       2 * (ctwW p q n : ℝ) / 3 :=
-    (div_le_iff₀ (by positivity)).mpr
-      ((hfree.trans hX2).trans (le_mul_of_one_le_left (by positivity) (by linarith)))
-  have hlenS : ((allMasks (2 * ctwR p q n * ctwL n)).length : ℝ) =
-      (2 ^ (2 * ctwR p q n * ctwL n) : ℝ) := by simp [allMasks_eq]
-  rw [hlenS]
-  have hL_ne : ctwL n ≠ 0 := by
-    unfold ctwL
-    omega
-  have hKL : ctwK n ≤ ctwL n := by
-    unfold ctwK ctwL
-    omega
-  refine (dens_listApproxPolyFor_ne_le hL_ne hKL
-    (le_max_left _ _) hmL ρ hρ x hx (ctwW p q n) (lt_of_lt_of_le (by decide) (le_max_left _ _))
-    hμ).trans ?_
-  have hM : max (#(partialAssignmentOfList ρ).free : ℝ) 1 ≤ X ^ (2 - ε / 2) :=
-    max_le hfree (Real.one_le_rpow hX1 (by linarith))
-  have hw_sq : (X ^ (1 - α / 5) / 9) ^ 2 ≤ ((ctwW p q n : ℝ) / 3) ^ 2 :=
-    pow_le_pow_left₀ (by positivity) (by linarith) 2
-  have hnum : (ctwR p q n : ℝ) ^ 2 * max (#(partialAssignmentOfList ρ).free : ℝ) 1 ≤
-      4 * X ^ (α / 100 + (2 - ε / 2)) := calc
-    _ ≤ (2 * X ^ (α / 200)) ^ 2 * X ^ (2 - ε / 2) :=
-        mul_le_mul (pow_le_pow_left₀ (Nat.cast_nonneg _) hr_le2 2) hM
-          (le_max_of_le_right zero_le_one) (by positivity)
-    _ = 4 * (X ^ (α / 200) * X ^ (α / 200)) * X ^ (2 - ε / 2) := by ring
-    _ = 4 * X ^ (α / 100 + (2 - ε / 2)) := by
-        rw [← Real.rpow_add hX0, mul_assoc, ← Real.rpow_add hX0]
-        congr 2
-        ring
-  have hden : (X ^ (1 - α / 5) / 9) ^ 2 = X ^ (2 - 2 * α / 5) / 81 := by
-    rw [div_pow, ← Real.rpow_natCast (X ^ _), ← Real.rpow_mul hX0.le]
-    congr 1
-    · congr 1
+    (div_le_iff₀ (by positivity)).mpr ((hfree.trans hX2).trans (le_mul_of_one_le_left
+      (by positivity) (by have : 3 ≤ ctwW p q n := le_max_left 3 _; cast_linarith)))
+  refine (dens_listApproxPolyFor_ne_le (by unfold ctwL; omega) (by unfold ctwK ctwL; omega)
+    (le_max_left _ _) hmL ρ hρ x hx (ctwW p q n)
+    (lt_of_lt_of_le (by decide) (le_max_left _ _)) hμ).trans ?_
+  have hM := max_le hfree (Real.one_le_rpow hX1 (by linarith))
+  have hrat : (ctwR p q n : ℝ) ^ 2 * max (#(PartialAssignment.ofList (m := m) ρ).free : ℝ) 1 /
+      ((ctwW p q n : ℝ) / 3) ^ 2 ≤ 1 / 8 := by
+    refine (div_le_div₀ (by positivity)
+      (mul_le_mul (pow_le_pow_left₀ (Nat.cast_nonneg _) hr_le2 2) hM
+        (by positivity) (by positivity))
+      (by positivity)
+      (pow_le_pow_left₀ (by positivity) (by linarith : X ^ (1 - α / 5) / 9 ≤ _) 2)).trans ?_
+    have hrat_eq : (2 * X ^ (α / 200)) ^ 2 * X ^ (2 - ε / 2) / (X ^ (1 - α / 5) / 9) ^ 2 =
+        324 * X ^ (-(ε / 2 - 41 / 100 * α)) := by
+      rw [mul_pow, div_pow, ← Real.rpow_natCast (X ^ _), ← Real.rpow_natCast (X ^ _),
+        ← Real.rpow_mul hX0.le, ← Real.rpow_mul hX0.le, mul_assoc, ← Real.rpow_add hX0]
+      rw [show (2 : ℝ) ^ 2 * X ^ (α / 200 * (2 : ℕ) + (2 - ε / 2)) /
+            (X ^ ((1 - α / 5) * (2 : ℕ)) / 9 ^ 2) =
+          324 * (X ^ (α / 200 * (2 : ℕ) + (2 - ε / 2)) / X ^ ((1 - α / 5) * (2 : ℕ))) by ring,
+        ← Real.rpow_sub hX0]
+      congr 2
       push_cast
       ring
-    · norm_num
-  have hrat : (ctwR p q n : ℝ) ^ 2 * max (#(partialAssignmentOfList ρ).free : ℝ) 1 /
-      ((ctwW p q n : ℝ) / 3) ^ 2 ≤ 1 / 8 :=
-    (div_le_div₀ (by positivity) hnum (by positivity) hw_sq).trans (by
-      rw [hden, show 4 * X ^ (α / 100 + (2 - ε / 2)) / (X ^ (2 - 2 * α / 5) / 81) =
-          324 * (X ^ (α / 100 + (2 - ε / 2)) / X ^ (2 - 2 * α / 5)) by ring,
-        ← Real.rpow_sub hX0,
-        show α / 100 + (2 - ε / 2) - (2 - 2 * α / 5) = 41 / 100 * α - ε / 2 by ring]
-      linarith)
-  have h2r : (ctwR p q n : ℝ) + 1 ≤ 2 ^ ctwR p q n := by exact_mod_cast (ctwR p q n).lt_two_pow_self
-  have hK_le : (ctwK n : ℝ) + 1 ≤ 2 ^ ctwR p q n :=
-    (show (ctwK n : ℝ) + 1 ≤ (ctwR p q n : ℝ) + 1 by
-      unfold ctwK
-      cast_linarith).trans h2r
+    rw [hrat_eq, Real.rpow_neg hX0.le, mul_inv_le_iff₀ (Real.rpow_pos_of_pos hX0 _)]
+    linarith
+  have h2r : (ctwR p q n : ℝ) + 1 ≤ 2 ^ ctwR p q n := by
+    exact_mod_cast (ctwR p q n).lt_two_pow_self
   calc ((ctwK n : ℝ) + 1) * ((ctwR p q n : ℝ) *
-        ((ctwR p q n : ℝ) ^ 2 * max (#(partialAssignmentOfList ρ).free : ℝ) 1 /
+        ((ctwR p q n : ℝ) ^ 2 * max (#(PartialAssignment.ofList (m := m) ρ).free : ℝ) 1 /
           ((ctwW p q n : ℝ) / 3) ^ 2) ^ ctwR p q n)
       ≤ 2 ^ ctwR p q n * (2 ^ ctwR p q n * (1 / 8) ^ ctwR p q n) := by
           gcongr
-          linarith
+          · exact (show (ctwK n : ℝ) + 1 ≤ (ctwR p q n : ℝ) + 1 by
+              unfold ctwK
+              cast_linarith).trans h2r
+          · linarith
     _ = 2 ^ (-(ctwR p q n : ℝ)) := by
         rw [← mul_pow, ← mul_pow, Real.rpow_neg (by norm_num), Real.rpow_natCast, ← inv_pow]
         norm_num
     _ ≤ 2 ^ (-X ^ (ε / 500)) := Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith)
-
-private theorem ctw_collectionBox_le_two_pow_rpow {ε : ℝ} (hε4 : ε < 4)
-    {p q n m d : ℕ} (hα_lo : 99 / 100 * ε < (p : ℝ) / q) (hα_hi : (p : ℝ) / q < ε)
-    (h8n : 8 ≤ n) (h4m_2L : 4 * m + 1 ≤ 2 ^ ctwL n) (h2w_2L : 2 * ctwW p q n + 1 ≤ 2 ^ ctwL n)
-    (hn_2L : n ≤ 2 ^ ctwL n)
-    (hrL_le : 2 * (ctwR p q n : ℝ) * (ctwL n : ℝ) ≤ (n : ℝ) ^ (ε / 100))
-    (hw_hi : (ctwW p q n : ℝ) ≤ (n : ℝ) ^ (1 - ((p : ℝ) / q) / 5))
-    (hE7 : 64 * (Real.logb 2 (n : ℝ) + 2) ^ 2 * (n : ℝ) ^ (1 - ((p : ℝ) / q) / 5) +
-      (4 * (d : ℝ) + 20) * (Real.logb 2 (n : ℝ) + 2) + 8 ≤ (n : ℝ) ^ (1 - ε / 6)) :
-    (linearPolyBox (encProd encUnary encUnary (n, m)).length
-      (collectionBoxN p q (n, m)) (n + m + 1) d : ℝ) ≤ 2 ^ ((n : ℝ) ^ (1 - ε / 6)) := by
-  set α : ℝ := (p : ℝ) / q
-  set X : ℝ := (n : ℝ) with hX
-  obtain ⟨hX1, _, _, hlg3, hK_le, hL_le⟩ := hX ▸ ctw_log_bounds h8n
-  refine (Nat.cast_le.mpr (collectionBox_le_two_pow (d := d) h4m_2L h2w_2L hn_2L)).trans ?_
-  rw [Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast]
-  refine Real.rpow_le_rpow_of_exponent_le (by norm_num) ?_
-  have h1w : (1 : ℝ) ≤ X ^ (1 - α / 5) := Real.one_le_rpow hX1 (by linarith)
-  have h_e100 : X ^ (ε / 100) ≤ (Real.logb 2 X + 2) ^ 2 * X ^ (1 - α / 5) :=
-    (Real.rpow_le_rpow_of_exponent_le hX1 (by linarith)).trans
-      (le_mul_of_one_le_left (by positivity) (one_le_pow₀ (by linarith only [hlg3])))
-  have hLKw : (ctwL n : ℝ) * ((ctwK n : ℝ) + 1) * (2 * (ctwW p q n : ℝ) + 3) ≤
-      45 * (Real.logb 2 X + 2) ^ 2 * X ^ (1 - α / 5) :=
-    (mul_le_mul (mul_le_mul hL_le hK_le (by positivity) (by positivity))
-      (show 2 * (ctwW p q n : ℝ) + 3 ≤ 5 * X ^ (1 - α / 5) by dsimp only [α]; linarith)
-      (by positivity) (by positivity)).trans_eq (by ring)
-  have hLd : ((ctwL n : ℝ) + 2) * (d : ℝ) ≤ (4 * (d : ℝ) + 20) * (Real.logb 2 X + 2) := by
-    nlinarith [Nat.cast_nonneg (α := ℝ) d]
-  have hsum_eq : (ctwL n : ℝ) * ((ctwK n : ℝ) + 1) +
-      (ctwL n : ℝ) * (2 * (ctwW p q n : ℝ) + 2) * ((ctwK n : ℝ) + 1) =
-      (ctwL n : ℝ) * ((ctwK n : ℝ) + 1) * (2 * (ctwW p q n : ℝ) + 3) := by ring
-  have hpos : (0 : ℝ) ≤ (Real.logb 2 X + 2) ^ 2 * X ^ (1 - α / 5) := by positivity
-  dsimp only at *
-  cast_linarith
-
-/-- Binary encoding of the flat emitted collection `listApproxCollection`: a list of
-`((seed, advice), (coord, monomial))` records. -/
-abbrev encListApproxCollection :
-    List ((List Bool × List ℕ) × (ℕ × List ℕ)) ↪ List Bool :=
-  encList (encProd (encProd encBits (encList encNat)) (encProd encNat (encList encNat)))
 
 /-- Intermediate algorithmic step toward `#16252` (a step of
 [Chen, Tal, Wang, Section 5.1, Lemma 5.1, pp. 12–15][ChenTalWang2026]; not a registered cited
@@ -1061,58 +893,46 @@ theorem exists_algorithmic_oneHotSum_listApprox {ε : ℝ} (hε : 0 < ε) (hε4 
         (∀ seed ∈ S, ∀ adv ∈ A, ∀ s ≤ m,
           ((layerPolyCoord (slice seed adv) s).degree : ℝ) ≤ (n : ℝ) ^ (1 - ε / 6)) ∧
         ∀ ρ : List (Option Bool), ρ.length = m →
-          (#(partialAssignmentOfList (m := m) ρ).free : ℝ) ≤ (n : ℝ) ^ (2 - ε / 2) →
+          (#(PartialAssignment.ofList (m := m) ρ).free : ℝ) ≤ (n : ℝ) ^ (2 - ε / 2) →
           (∀ seed ∈ S, ctwSubcubeAdvice p q n ρ seed ∈ A) ∧
-          ∀ x : BitString m, (partialAssignmentOfList (m := m) ρ).Agrees x →
+          ∀ x : BitString m, (PartialAssignment.ofList (m := m) ρ).Agrees x →
             ((S.countP fun seed => decide (∃ s ≤ m,
                 (layerPolyCoord (slice seed (ctwSubcubeAdvice p q n ρ seed)) s).eval x ≠
                     decide (weight x = s))) : ℝ) / (S.length : ℝ) ≤
               2 ^ (-(n : ℝ) ^ (ε / 500)) := by
   obtain ⟨p, q, hq, hα_lo, hα_hi⟩ :=
     exists_nat_div_nat_btwn hε (by linarith : (99 / 100 : ℝ) * ε < ε)
+  have hp : 0 < p := by
+    by_contra hp0
+    have hpe : p = 0 := by omega
+    simp only [hpe, Nat.cast_zero, zero_div] at hα_lo
+    linarith
   obtain ⟨d, hcoll_o⟩ := computableInO_listApproxCollection_box p q hq.ne'
   refine ⟨p, q, hq.ne', fun x => linearPolyBox (encProd encUnary encUnary x).length
       (collectionBoxN p q x) (x.1 + x.2 + 1) d,
     hcoll_o, computableInPolyTime_ctwSubcubeAdvice p q hq.ne', ?_⟩
   set α : ℝ := (p : ℝ) / (q : ℝ)
-  filter_upwards [ctwParams_eventually_bounds hε hε4 C d p q hα_lo hα_hi] with n hn m hmC
-  obtain ⟨h8n, hC1, hE1, hr_ge, hr_le2, hr_le, hr_500, hw_lo, hw_hi, hE7, hE8⟩ := hn
+  have hT := tendsto_natCast_atTop_atTop (R := ℝ)
+  filter_upwards [
+    eventually_ctwRW_bounds hp hq (by linarith),
+    eventually_ctwLogBase_bounds hε4 C hp hq hα_hi,
+    eventually_collectionBox_le_two_pow hε4 C hp hq hα_lo hα_hi d,
+    eventually_ctwSubcube_error_le hε4 C hp hq hα_lo hα_hi,
+    hT.eventually (Real.eventually_mul_log_rpow_le_rpow
+      (6 * (Real.log 2)⁻¹) 1 (by linarith : 0 < (1 - ε / 6) - (1 - α / 5)))]
+    with n hrw hbase hbox herr hE7 m hmC
+  obtain ⟨_, _, _, hw_hi⟩ := hrw
+  obtain ⟨hX1, hlg3, hlog, hrL_le, hnm⟩ := hbase
+  obtain ⟨h4nm, _⟩ := hnm m hmC
   set X : ℝ := (n : ℝ) with hX
-  obtain ⟨hX1, hX0, hlog_le, hlg3, hK_le, _⟩ := hX ▸ ctw_log_bounds h8n
-  have hn2 : n < 2 ^ (Nat.log 2 n + 1) := Nat.lt_pow_succ_log_self one_lt_two n
-  have h4m_X3 : 4 * (m : ℝ) + 1 ≤ X ^ 3 := by
-    have := hmC.trans (mul_le_mul_of_nonneg_right (le_max_left C 1) (Real.rpow_nonneg hX0.le _))
-    linarith
-  have hcube_2L {u : ℕ} (hu : u ≤ n ^ 3) : u ≤ 2 ^ ctwL n := by
-    unfold ctwL
-    rw [Nat.mul_comm 3, pow_mul]
-    exact hu.trans (Nat.pow_le_pow_left hn2.le 3)
-  have h4m_2L : 4 * m + 1 ≤ 2 ^ ctwL n := hcube_2L (by exact_mod_cast (hX ▸ h4m_X3))
-  have h2w_2L : 2 * ctwW p q n + 1 ≤ 2 ^ ctwL n := by
-    have hw_le_n : ctwW p q n ≤ n := by
-      exact_mod_cast (hX ▸ (hw_hi.trans ((Real.rpow_le_rpow_of_exponent_le hX1
-        (by linarith : 1 - α / 5 ≤ 1)).trans_eq (Real.rpow_one X))))
-    exact hcube_2L (by nlinarith [Nat.le_self_pow (by decide : 2 ≠ 0) n])
-  have hn_2L : n ≤ 2 ^ ctwL n := hcube_2L (Nat.le_self_pow (by decide) n)
-  have hrL_le : 2 * (ctwR p q n : ℝ) * (ctwL n : ℝ) ≤ X ^ (ε / 100) := by
-    have hAA : X ^ (ε / 100) = X ^ (ε / 200) * X ^ (ε / 200) := by
-      rw [← Real.rpow_add hX0]
-      congr 1
-      ring
-    have := Real.rpow_le_rpow_of_exponent_le hX1 (show α / 200 ≤ ε / 200 by linarith)
-    have := Real.rpow_nonneg hX0.le (ε / 200)
-    rw [hAA]
-    unfold ctwL
-    cast_nlinarith
-  refine ⟨ctw_collectionBox_le_two_pow_rpow hε4 hα_lo hα_hi h8n h4m_2L h2w_2L hn_2L hrL_le
-      hw_hi hE7,
-    by simp [allMasks_eq], ?_, ?_, fun seed hseed adv hadv s _ => ?_, ?_⟩
+  have hX0 : 0 < X := by linarith
+  refine ⟨hbox m hmC, by simp [allMasks_eq], ?_, ?_, fun seed hseed adv hadv s _ => ?_, ?_⟩
   · simp only [allMasks_eq, List.length_map, List.length_range, Nat.cast_pow, Nat.cast_ofNat,
       ← Real.rpow_natCast]
-    exact Real.rpow_le_rpow_of_exponent_le (by norm_num) (by exact_mod_cast hrL_le)
+    exact Real.rpow_le_rpow_of_exponent_le (by norm_num) (by cast_linarith)
   · rw [length_allBaseTuples]
     push_cast
-    exact (pow_le_pow_left₀ (by positivity) h4m_X3 _).trans
+    exact (pow_le_pow_left₀ (by positivity) (by linarith : 4 * (m : ℝ) + 1 ≤ X ^ 3) _).trans
       ((by rw [Real.rpow_natCast, pow_mul] :
         (X ^ 3) ^ (ctwK n + 1) = X ^ ((3 * (ctwK n + 1) : ℕ) : ℝ)).le.trans
         (Real.rpow_le_rpow_of_exponent_le hX1 (by unfold ctwK; cast_linarith)))
@@ -1122,11 +942,14 @@ theorem exists_algorithmic_oneHotSum_listApprox {ε : ℝ} (hε : 0 < ε) (hε4 
       (polyHashLayerList (ctwL n) (ctwR p q n) (ctwK n) m (fieldTable (ctwL n)) seed)
       (decodeAdviceList m adv) s
     simp only [length_polyHashLayerList] at hdeg
-    have := mul_le_mul hK_le (show 2 * (ctwW p q n : ℝ) ≤ 2 * X ^ (1 - α / 5) by linarith)
+    have h7 : 6 * Real.logb 2 X ≤ X ^ ((1 - ε / 6) - (1 - α / 5)) := by
+      rw [Real.logb, div_eq_inv_mul, ← mul_assoc, ← Real.rpow_one (Real.log X)]
+      exact hE7
+    have hK_lg : (ctwK n : ℝ) + 1 ≤ 3 * Real.logb 2 X := by unfold ctwK; cast_linarith
+    have hprod := mul_le_mul hK_lg (show 2 * (ctwW p q n : ℝ) ≤ 2 * X ^ (1 - α / 5) by linarith)
       (by positivity) (by positivity)
-    have := mul_le_mul_of_nonneg_right (by nlinarith : Real.logb 2 X + 2 ≤ (Real.logb 2 X + 2) ^ 2)
-      (Real.rpow_nonneg hX0.le (1 - α / 5))
-    have : 0 ≤ (4 * (d : ℝ) + 20) * (Real.logb 2 X + 2) := by positivity
+    have hbd := (mul_le_mul_of_nonneg_right h7 (Real.rpow_nonneg hX0.le (1 - α / 5))).trans_eq
+      (by rw [← Real.rpow_add hX0, sub_add_cancel])
     exact (Nat.cast_le.mpr hdeg).trans (by cast_linarith)
   · intro ρ hρ hfree
     have hadv_mem : ∀ seed ∈ allMasks (2 * ctwR p q n * ctwL n),
@@ -1134,11 +957,10 @@ theorem exists_algorithmic_oneHotSum_listApprox {ε : ℝ} (hε : 0 < ε) (hε4 
       mem_allBaseTuples_iff.mpr ⟨length_subcubeAdviceCode _ _ _ _ _ _,
         fun u hu => hρ ▸ mem_subcubeAdviceCode_lt _ _ _ _ _ _ hu⟩
     refine ⟨hadv_mem, fun x hx => ?_⟩
-    convert ctw_subcube_error_bound hε4 hα_lo hα_hi h8n (by omega) hE1 hr_ge hr_le2 hr_500 hw_lo
-      hE8 ρ hρ hfree x hx using 2
-    exact congrArg Nat.cast (List.countP_congr fun seed hseed => by
-      simp only [decide_eq_true_eq, filter_listApproxCollection_eq p q n m hseed
-        (hadv_mem seed hseed)])
+    exact (congrArg (fun k : ℕ => (k : ℝ) / ((allMasks (2 * ctwR p q n * ctwL n)).length : ℝ))
+      (List.countP_congr fun seed hseed => by
+        simp only [decide_eq_true_eq, filter_listApproxCollection_eq p q n m hseed
+          (hadv_mem seed hseed)])).trans_le (herr m hmC ρ hρ hfree x hx)
 
 /-! ### 5. Non-vacuity witness -/
 
@@ -1179,16 +1001,16 @@ private example :
   have hm : ((1 : ℕ) : ℝ) ≤ 1 * (n : ℝ) ^ (5 / 2 - (1 : ℝ)) := by
     simpa using Real.one_le_rpow hn1 (by norm_num : (0 : ℝ) ≤ 5 / 2 - 1)
   obtain ⟨hT, hSpos, _, _, hdeg, hsub⟩ := hN n (le_max_left N 1) 1 hm
-  have hfree : (#(partialAssignmentOfList (m := 1) (List.replicate 1 none)).free : ℝ) ≤
+  have hfree : (#(PartialAssignment.ofList (m := 1) (List.replicate 1 none)).free : ℝ) ≤
       (n : ℝ) ^ (2 - (1 : ℝ) / 2) := by
-    have hcard : #(partialAssignmentOfList (m := 1) (List.replicate 1 none)).free ≤ 1 :=
+    have hcard : #(PartialAssignment.ofList (m := 1) (List.replicate 1 none)).free ≤ 1 :=
       (Finset.card_le_univ _).trans (by simp)
     exact (by exact_mod_cast hcard : (_ : ℝ) ≤ 1).trans (Real.one_le_rpow hn1 (by norm_num))
   obtain ⟨hadv_mem, herr⟩ := hsub (List.replicate 1 none) (by simp) hfree
-  have hag : (partialAssignmentOfList (m := 1) (List.replicate 1 none)).Agrees
+  have hag : (PartialAssignment.ofList (m := 1) (List.replicate 1 none)).Agrees
       (fun _ => false) := by
     intro i b hb
-    simp [partialAssignmentOfList] at hb
+    simp [PartialAssignment.ofList] at hb
   have herr_lt : (2 : ℝ) ^ (-(n : ℝ) ^ ((1 : ℝ) / 500)) < 1 := by
     have hpos : (0 : ℝ) < (n : ℝ) ^ ((1 : ℝ) / 500) :=
       lt_of_lt_of_le zero_lt_one (Real.one_le_rpow hn1 (by norm_num))
