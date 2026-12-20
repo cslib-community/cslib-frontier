@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.MethodSyntax
 public import CslibFrontier.Crypto.Protocols.UC.SFE
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 
@@ -26,25 +27,47 @@ public section
 
 namespace Cslib.Crypto.Protocols.UC.ReceiverAnd
 
+@[expose] public section
+
+section
+open scoped Cslib.Crypto.Protocols.UC.MethodSyntax
+
+functionality Gate where
+  parties [Sender, Receiver]
+  state SFEState 2 Bool
+  party (SFEInput Bool) → Option (SFEOutput Bool)
+  backdoor OTBackdoor → OTBackdoorReply
+  initial := fun _ _ => pure {}
+  /-- Record the caller's first input using the AND gate's write-once input rule. -/
+  | submit (bit : Bool) as .input from party caller : Option (SFEOutput Bool) :=
+    (fsfe (fun x _ => x Sender && x Receiver)).onInput caller (.input bit)
+  /-- Only the receiver learns the output or observes an abort. -/
+  | poll as .query from Receiver : Option (SFEOutput Bool) :=
+    (fsfe (fun x _ => x Sender && x Receiver)).onInput Receiver .query
+  /-- Reveal input availability, delivery and abort flags to the scheduler. -/
+  | status as .query from adversary : OTBackdoorReply := do
+    let s ← get
+    return .status ⟨(s.inputs Sender).isSome, (s.inputs Receiver).isSome,
+      s.delivered Receiver, s.aborted⟩
+  /-- Release the receiver's output under the ordinary SFE delivery rule. -/
+  | deliver from adversary : OTBackdoorReply := fun s => do
+    let (_, s') ← (fsfe (fun x _ => x Sender && x Receiver)).onBackdoor (.deliver Receiver) s
+    return (.ack, s')
+  /-- Abort is effective only before delivery. -/
+  | abort from adversary : OTBackdoorReply := fun s =>
+    if s.delivered Receiver then pure (.ack, s) else do
+      let (_, s') ← (fsfe (fun x _ => x Sender && x Receiver)).onBackdoor .abort s
+      return (.ack, s')
+
+end
+
 /-- One receiver-output AND gate with write-once inputs and adversarial delivery. Only party 1
 polls an output or observes abort. An abort after delivery cannot retract the answer. -/
-@[expose] def functionality :
-    IdealFunctionality 2 (SFEInput Bool) (SFEOutput Bool) OTBackdoor OTBackdoorReply where
-  State := SFEState 2 Bool
-  init _ _ := pure {}
-  onInput i x s := match x with
-    | .input _ => (fsfe (fun x _ => x 0 && x 1)).onInput i x s
-    | .query => if i = 0 then pure (none, s)
-      else (fsfe (fun x _ => x 0 && x 1)).onInput i .query s
-  onBackdoor q s := match q with
-    | .query => pure (.status ⟨(s.inputs 0).isSome, (s.inputs 1).isSome,
-        s.delivered 1, s.aborted⟩, s)
-    | .deliver => do
-      let (_, s') ← (fsfe (fun x _ => x 0 && x 1)).onBackdoor (.deliver 1) s
-      return (.ack, s')
-    | .abort => if s.delivered 1 then pure (.ack, s) else do
-      let (_, s') ← (fsfe (fun x _ => x 0 && x 1)).onBackdoor .abort s
-      return (.ack, s')
+def functionality :
+    IdealFunctionality 2 (SFEInput Bool) (SFEOutput Bool) OTBackdoor OTBackdoorReply :=
+  Gate.ideal
+
+end
 
 /-- Local honest code. The sender transfers the table `(false, a)`; the receiver remembers
 its first choice and gates the delivered bit by that choice. -/
@@ -89,32 +112,31 @@ abbrev NetQ := RoutedNetQ 2 (SFEInput Bool)
 abbrev NetR := RoutedNetR (SFEOutput Bool)
   (Unit ⊕ RoutedNetR (OTOutput Bool) OTBackdoorReply)
 
-local notation "IdealReply" => RoutedNetR (SFEOutput Bool) OTBackdoorReply
-
 /-- Extract the second OT table entry as the sender's AND input. A corrupted receiver obtains
 the ideal AND output on choice one; on choice zero, it obtains the first table entry when the
 sender is also corrupt and zero otherwise. Each activation issues at most one ideal call. -/
 @[expose] def simulator : Adversary 2 NetQ NetR
-    (RoutedNetQ 2 (SFEInput Bool) OTBackdoor) IdealReply := fun _ C => {
+    (RoutedNetQ 2 (SFEInput Bool) OTBackdoor)
+    (RoutedNetR (SFEOutput Bool) OTBackdoorReply) := fun _ C => {
   State := SimState
   init := pure {}
   handle q st := match q with
     | .inl _ => pure (.inl none, st)
     | .inr (.inl ()) => pure (.inr (.inl ()), st)
     | .inr (.inr (.inr cmd)) => do
-      let r ← queryNet (NetR := IdealReply) (.inr cmd)
+      let r ← queryNet (.inr cmd)
       return (.inr (.inr (.inr (match r with | .inr reply => reply | _ => .ack))), st)
     | .inr (.inr (.inl (i, x))) =>
       if i ∈ C then
         match i, x with
         | 0, .send msgs => do
-          let _ ← queryNet (NetR := IdealReply) (.inl (0, .input msgs.m₁))
+          let _ ← queryNet (.inl (0, .input msgs.m₁))
           return (.inr (.inr (.inl none)), {st with firstEntry := st.firstEntry.or (some msgs.m₀)})
         | 1, .choose b => do
-          let _ ← queryNet (NetR := IdealReply) (.inl (1, .input b))
+          let _ ← queryNet (.inl (1, .input b))
           return (.inr (.inr (.inl none)), {st with choice := st.choice.or (some b)})
         | 1, .query => do
-          let r ← queryNet (NetR := IdealReply) (.inl (1, .query))
+          let r ← queryNet (.inl (1, .query))
           let answer := match r with
             | .inl (some (.output y)) =>
               some (.delivered (if st.choice = some false then st.firstEntry.getD false else y))
