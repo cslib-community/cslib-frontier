@@ -9,9 +9,11 @@ module
 
 public import CslibFrontier.DataStructure.RMQ.WordRAM.PM1MicroTable
 
+import CslibFrontier.Computability.WordRAM.InputArray
 import CslibFrontier.Computability.WordRAM.Notation -- shake: keep
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.DataStructure.RMQ.WordRAM.PM1Preproc
+import CslibFrontier.Tactic.NatFarkas
 
 /-!
 # `O(1)` Word-RAM `±1` RMQ Query and Canonical `O(m + q)` Batch Program
@@ -172,13 +174,13 @@ private theorem pm1QueryEnds_lt_paddedLen {D : ℕ → ℕ} {m bl il br ir : ℕ
   have hbr_m := block_end_le_paddedLen hbr
   have h1 := microEntry_lt (b := blockSize m)
     (mask := blockMask (padDepth D m) (blockSize m) (bl * blockSize m))
-    (by rmq_nat : il ≤ blockSize m - 1) (by rmq_nat)
+    (by nat_farkas : il ≤ blockSize m - 1) (by nat_farkas)
   have h2 := microEntry_lt (b := blockSize m)
     (mask := blockMask (padDepth D m) (blockSize m) (br * blockSize m))
     (Nat.zero_le ir) hir
   unfold pm1QueryEnds
   dsimp only
-  split_ifs <;> rmq_nat
+  split_ifs <;> nat_farkas
 
 private theorem pm1QuerySameCode_spec {w m base bl il ir : ℕ} {D : ℕ → ℕ}
     (hm : 1 ≤ m) (hbl : bl < numBlocks m) (hil : il ≤ ir) (hir : ir < blockSize m)
@@ -207,20 +209,20 @@ private theorem pm1QuerySameCode_spec {w m base bl il ir : ℕ} {D : ℕ → ℕ
   have hbl_mul : bl * b + b ≤ paddedLen m := block_end_le_paddedLen hbl
   have hrow_lt : mk * b + il < nm * b := by
     have h1 : mk * b + b = (mk + 1) * b := by rw [Nat.add_mul, Nat.one_mul]
-    have h2 : (mk + 1) * b ≤ nm * b := Nat.mul_le_mul_right b (by rmq_nat)
-    rmq_nat
+    have h2 : (mk + 1) * b ≤ nm * b := Nat.mul_le_mul_right b (by nat_farkas)
+    nat_farkas
   have hnm_b_le : nm * b ≤ m :=
     le_trans (Nat.mul_le_mul_left nm (Nat.le_mul_self b)) hmic_le
-  have hidx_lt : (mk * b + il) * b + ir < nm * (b * b) := microIdx_lt hmk_lt (by rmq_nat) hir
+  have hidx_lt : (mk * b + il) * b + ir < nm * (b * b) := microIdx_lt hmk_lt (by nat_farkas) hir
   have htype_bl : x.mem (tb + bl) = mk := hmem.type_eq bl hbl
   have hmic_read : x.mem (mb + ((mk * b + il) * b + ir)) = microEntry b mk il ir := by
     rw [← Nat.add_assoc]
-    exact hmem.micro_eq mk hmk_lt il (by rmq_nat) ir hir hil
+    exact hmem.micro_eq mk hmk_lt il (by nat_farkas) ir hir hil
   have hoff_lt : microEntry b mk il ir < b := microEntry_lt hil hir
   have hrb : x.regs blkSize = b := hreg.hb
   have hrmb : x.regs microBase = mb := hreg.hmicro
   have hrtb : x.regs typeBase = tb := hreg.htype
-  wram_exec * (disch := rmq_disch) [pm1QuerySameCode, hrb, hrmb, hrtb, hw3, hw4, hw6,
+  wram_exec * (disch := nat_farkas_disch) [pm1QuerySameCode, hrb, hrmb, hrtb, hw3, hw4, hw6,
     htype_bl, hmic_read]
   exact ⟨rfl, by wram_simp, fun reg hr18 => by
     simp (discharger := decide) only [regs_set_of_lt18 hr18]⟩
@@ -258,36 +260,36 @@ private theorem pm1QueryEndsCode_spec {w m base bl il br ir : ℕ} {D : ℕ → 
     le_trans (Nat.mul_le_mul_left nm (Nat.le_mul_self b)) hmic_le
   have hrow1_lt : m1 * b + il < nm * b := by
     have h1 : m1 * b + b = (m1 + 1) * b := by rw [Nat.add_mul, Nat.one_mul]
-    have h2 : (m1 + 1) * b ≤ nm * b := Nat.mul_le_mul_right b (by rmq_nat)
-    rmq_nat
+    have h2 : (m1 + 1) * b ≤ nm * b := Nat.mul_le_mul_right b (by nat_farkas)
+    nat_farkas
   have hidx1_lt : (m1 * b + il) * b + (b - 1) < nm * (b * b) :=
-    microIdx_lt hm1_lt hil (by rmq_nat)
+    microIdx_lt hm1_lt hil (by nat_farkas)
   have hm2_eq : (m2 * b + 0) * b + ir = m2 * (b * b) + ir := by rw [Nat.add_zero, Nat.mul_assoc]
   have hidx2_lt : m2 * (b * b) + ir < nm * (b * b) := hm2_eq ▸ microIdx_lt hm2_lt hb_pos hir
   have htype1 : x.mem (tb + bl) = m1 := hmem.type_eq bl hbl
   have htype2 : x.mem (tb + br) = m2 := hmem.type_eq br hbr
   have hmic1 : x.mem (mb + ((m1 * b + il) * b + (b - 1))) = microEntry b m1 il (b - 1) := by
     rw [← Nat.add_assoc]
-    exact hmem.micro_eq m1 hm1_lt il hil (b - 1) (by rmq_nat) (by rmq_nat)
+    exact hmem.micro_eq m1 hm1_lt il hil (b - 1) (by nat_farkas) (by nat_farkas)
   have hmic2 : x.mem (mb + (m2 * (b * b) + ir)) = microEntry b m2 0 ir := by
     rw [← hm2_eq, ← Nat.add_assoc]
     exact hmem.micro_eq m2 hm2_lt 0 hb_pos ir hir (Nat.zero_le ir)
   set pL := bl * b + microEntry b m1 il (b - 1)
   set pR := br * b + microEntry b m2 0 ir
   have hpL_lt : pL < paddedLen m := by
-    have := microEntry_lt (b := b) (mask := m1) (by rmq_nat : il ≤ b - 1) (by rmq_nat)
-    rmq_nat
+    have := microEntry_lt (b := b) (mask := m1) (by nat_farkas : il ≤ b - 1) (by nat_farkas)
+    nat_farkas
   have hpR_lt : pR < paddedLen m := by
     have := microEntry_lt (b := b) (mask := m2) (Nat.zero_le ir) hir
-    rmq_nat
+    nat_farkas
   have hpad1 : x.mem (base + pL) = P pL := hmem.pad_eq pL hpL_lt
   have hpad2 : x.mem (base + pR) = P pR := hmem.pad_eq pR hpR_lt
   have hrb : x.regs blkSize = b := hreg.hb
   have hrbsq : x.regs blkSq = b * b := hreg.hbSq
   have hrmb : x.regs microBase = mb := hreg.hmicro
   have hrtb : x.regs typeBase = tb := hreg.htype
-  wram_exec * (disch := rmq_disch) [pm1QueryEndsCode, hreg.h1, hrb, hrbsq, hreg.hpad, hrmb, hrtb,
-    hw3, hw4, hw5, hw6, htype1, htype2, hmic1, hmic2, hpad1, hpad2]
+  wram_exec * (disch := nat_farkas_disch) [pm1QueryEndsCode, hreg.h1, hrb, hrbsq, hreg.hpad, hrmb,
+    hrtb, hw3, hw4, hw5, hw6, htype1, htype2, hmic1, hmic2, hpad1, hpad2]
   all_goals
     refine ⟨rfl, by wram_simp [hw3], by wram_simp [hw5], ?_,
       fun reg hr18 => by simp (discharger := decide) only [regs_set_of_lt18 hr18]⟩
@@ -317,18 +319,18 @@ private theorem pm1QueryMidCode_spec {w m base L br best0 : ℕ} {D : ℕ → �
   have hst_le : (maxLog m + 1) * nb ≤ 4 * m := sparseTableSize_le hm
   have hsp_le : pm1IndexSpace m ≤ 10 * m + 1 := pm1IndexSpace_le hm
   have hsb_end : sb + (maxLog m + 1) * nb = base + pm1IndexSpace m := pm1StBase_add_table_eq base m
-  have hlen_pos : 1 ≤ len := by rmq_nat
-  have hlen_le_nb : len ≤ nb := by rmq_nat
+  have hlen_pos : 1 ≤ len := by nat_farkas
+  have hlen_le_nb : len ≤ nb := by nat_farkas
   have hk_le_ml : k ≤ maxLog m := Nat.log_mono_right hlen_le_nb
-  have hpow_le : 2 ^ k ≤ len := Nat.pow_log_le_self 2 (by rmq_nat)
+  have hpow_le : 2 ^ k ≤ len := Nat.pow_log_le_self 2 (by nat_farkas)
   have hknb_le : k * nb + nb ≤ (maxLog m + 1) * nb := by
     rw [← Nat.succ_mul]
-    exact Nat.mul_le_mul_right nb (by rmq_nat)
+    exact Nat.mul_le_mul_right nb (by nat_farkas)
   set q1 := macroTable P m k L
   set q2 := macroTable P m k (br - 2 ^ k)
   set best1 := if P q1 < P best0 then q1 else best0
-  have hq1_lt : q1 < paddedLen m := macroTable_lt_paddedLen hm hpm1 (by rmq_nat)
-  have hq2_lt : q2 < paddedLen m := macroTable_lt_paddedLen hm hpm1 (by rmq_nat)
+  have hq1_lt : q1 < paddedLen m := macroTable_lt_paddedLen hm hpm1 (by nat_farkas)
+  have hq2_lt : q2 < paddedLen m := macroTable_lt_paddedLen hm hpm1 (by nat_farkas)
   have hb1_lt : best1 < paddedLen m := by
     dsimp only [best1]
     split_ifs
@@ -336,20 +338,20 @@ private theorem pm1QueryMidCode_spec {w m base L br best0 : ℕ} {D : ℕ → �
     · exact hb0
   have hlog_read : x.mem (base + paddedLen m + (br - L)) = k := hmem.log_eq len hlen_le_nb
   have hshl_k : 1 <<< k = 2 ^ k := by rw [Nat.shiftLeft_eq, one_mul]
-  have hst1 : x.mem (sb + k * nb + L) = q1 := hmem.st_eq k hk_le_ml L (by rmq_nat)
+  have hst1 : x.mem (sb + k * nb + L) = q1 := hmem.st_eq k hk_le_ml L (by nat_farkas)
   have hst2 : x.mem (sb + k * nb + (br - 2 ^ k)) = q2 :=
-    hmem.st_eq k hk_le_ml (br - 2 ^ k) (by rmq_nat)
+    hmem.st_eq k hk_le_ml (br - 2 ^ k) (by nat_farkas)
   have hpad0 : x.mem (base + best0) = P best0 := hmem.pad_eq best0 hb0
   have hpad1 : x.mem (base + q1) = P q1 := hmem.pad_eq q1 hq1_lt
   have hpad2 : x.mem (base + q2) = P q2 := hmem.pad_eq q2 hq2_lt
   have hrnb : x.regs numBlk = nb := hreg.hnb
   have hrst : x.regs stBase = sb := hreg.hst
-  wram_exec * -split (disch := rmq_disch) [pm1QueryMidCode, hreg.h1, hrnb, hreg.hpad, hreg.hlog,
-    hrst, hw2, hw3, hw5, hlog_read, hshl_k, hst1, hpad0, hpad1]
+  wram_exec * -split (disch := nat_farkas_disch) [pm1QueryMidCode, hreg.h1, hrnb, hreg.hpad,
+    hreg.hlog, hrst, hw2, hw3, hw5, hlog_read, hshl_k, hst1, hpad0, hpad1]
   refine WP.cut (fun z1 T1 => T1 ≤ 3 ∧ z1.mem = x.mem ∧ z1.regs padBase = base ∧
       z1.regs w2 = best1 ∧ z1.regs w5 = br ∧ z1.regs w6 = sb + k * nb ∧ z1.regs w7 = 2 ^ k ∧
       ∀ reg : Fin 28, reg.val < 18 → z1.regs reg = x.regs reg) ?_ ?_
-  · wram_exec * (disch := rmq_disch) [hreg.hpad, hw5]
+  · wram_exec * (disch := nat_farkas_disch) [hreg.hpad, hw5]
     all_goals
       refine ⟨rfl, by wram_simp [hreg.hpad], ?_, by wram_simp [hw5],
         by wram_simp, by wram_simp,
@@ -359,7 +361,8 @@ private theorem pm1QueryMidCode_spec {w m base L br best0 : ℕ} {D : ℕ → �
     have hst2' : z1.mem (sb + k * nb + (br - 2 ^ k)) = q2 := hz1m ▸ hst2
     have hpadb1' : z1.mem (base + best1) = P best1 := hz1m ▸ hmem.pad_eq best1 hb1_lt
     have hpad2' : z1.mem (base + q2) = P q2 := hz1m ▸ hpad2
-    wram_exec * (disch := rmq_disch) [hz1pad, hz1w2, hz1w5, hz1w6, hz1w7, hst2', hpadb1', hpad2']
+    wram_exec * (disch := nat_farkas_disch) [hz1pad, hz1w2, hz1w5, hz1w6, hz1w7, hst2', hpadb1',
+      hpad2']
     all_goals
       refine ⟨hz1m, ?_, fun reg hr18 => (by
         simp (discharger := decide) only [regs_set_of_lt18 hr18] : _ = _).trans (hz1f reg hr18)⟩
@@ -401,9 +404,9 @@ theorem pm1QueryCode_spec {w m base l r : ℕ} {D : ℕ → ℕ}
   have hrb : x.regs blkSize = b := hreg.hb
   have hreg' : PM1Regs m base ((((x.set w3 bl).set w4 il).set w5 br).set w6 ir).regs :=
     hreg.of_eq_lt12 fun reg hr12 => by
-      have hr18 : reg.val < 18 := by rmq_nat
+      have hr18 : reg.val < 18 := by nat_farkas
       simp (discharger := decide) only [regs_set_of_lt18 hr18]
-  wram_exec * (disch := rmq_disch) [pm1QueryCode, hrb, hl, hr_reg]
+  wram_exec * (disch := nat_farkas_disch) [pm1QueryCode, hrb, hl, hr_reg]
   · have hsame : bl = br := hc
     have hil_le_ir : il ≤ ir := by
       have h1 : bl * b + il = l := by
@@ -413,11 +416,11 @@ theorem pm1QueryCode_spec {w m base l r : ℕ} {D : ℕ → ℕ}
         rw [Nat.mul_comm]
         exact Nat.div_add_mod r b
       rw [hsame] at h1
-      rmq_nat
+      nat_farkas
     refine WP.of_spec (pm1QuerySameCode_spec hm hbl_lt hil_le_ir hir hfit hmem hreg'
       (by wram_simp [bl]) (by wram_simp [il]) (by wram_simp [ir])) ?_
     rintro y ⟨hym, hyw2, hyf⟩
-    refine ⟨by rmq_nat, hym, ?_, fun reg hr18 => (hyf reg hr18).trans (by
+    refine ⟨by nat_farkas, hym, ?_, fun reg hr18 => (hyf reg hr18).trans (by
       simp (discharger := decide) only [regs_set_of_lt18 hr18])⟩
     rw [hyw2]
     unfold pm1Query
@@ -431,12 +434,12 @@ theorem pm1QueryCode_spec {w m base l r : ℕ} {D : ℕ → ℕ}
       (by wram_simp [bl]) (by wram_simp [il]) (by wram_simp [br]) (by wram_simp [ir])) ?_
     rintro z ⟨hzm, hzw3, hzw5, hzw2, hzf⟩
     have hz1 : z.regs one = 1 := (hzf one (by decide)).trans (by wram_simp [hreg.h1])
-    wram_exec * (disch := rmq_disch) [hz1, hzw3, hzw5]
+    wram_exec * (disch := nat_farkas_disch) [hz1, hzw3, hzw5]
     · have hb0_lt : pm1QueryEnds D m bl il br ir < paddedLen m :=
         pm1QueryEnds_lt_paddedLen hbl_lt hbr_lt hil hir
       have hzreg : PM1Regs m base (z.set w3 (bl + 1)).regs :=
         hreg.of_eq_lt12 fun reg hr12 => by
-          have hr18 : reg.val < 18 := by rmq_nat
+          have hr18 : reg.val < 18 := by nat_farkas
           rw [regs_set_of_lt18 hr18 (by decide), hzf reg hr18]
           simp (discharger := decide) only [regs_set_of_lt18 hr18]
       have hmid : bl + 1 < br := by assumption
@@ -446,7 +449,7 @@ theorem pm1QueryCode_spec {w m base l r : ℕ} {D : ℕ → ℕ}
           exact hmem)
         hzreg (by wram_simp [hzw2]) (by wram_simp) (by wram_simp [hzw5])) ?_
       rintro y ⟨hym, hyw2, hyf⟩
-      refine ⟨by rmq_nat, hym.trans hzm, ?_, fun reg hr18 =>
+      refine ⟨by nat_farkas, hym.trans hzm, ?_, fun reg hr18 =>
         (hyf reg hr18).trans (by
           rw [regs_set_of_lt18 hr18 (by decide), hzf reg hr18]
           simp (discharger := decide) only [regs_set_of_lt18 hr18])⟩
@@ -531,20 +534,21 @@ private theorem init_pm1_mem (inp : PM1RMQInput) :
       (Data.init (encodePM1Input inp) : Data 28).mem (3 + inp.len + 2 * j) = inp.queries[j].1 ∧
       (Data.init (encodePM1Input inp) : Data 28).mem (3 + inp.len + 2 * j + 1) =
         inp.queries[j].2) := by
-  have henc : encodePM1Input inp = [inp.len, inp.queries.length] ++ List.ofFn inp.depth ++
+  have henc1 : encodePM1Input inp = [inp.len, inp.queries.length] ++
+      (List.ofFn inp.depth ++ inp.queries.flatMap fun p => [p.1, p.2]) := by
+    simp [encodePM1Input]
+  have henc2 : encodePM1Input inp = ([inp.len, inp.queries.length] ++ List.ofFn inp.depth) ++
       inp.queries.flatMap fun p => [p.1, p.2] := by
     simp [encodePM1Input]
   refine ⟨rfl, rfl, fun i hi => ?_, fun j hj => ?_⟩
-  · have h := init_mem_slice (k := 28) [inp.len, inp.queries.length] (List.ofFn inp.depth)
-      (inp.queries.flatMap fun p => [p.1, p.2]) (by simpa using hi)
-    simpa [henc, PM1RMQInput.depthFn, hi] using h
-  · have h1 := init_mem_pair_left (k := 28) ([inp.len, inp.queries.length] ++ List.ofFn inp.depth)
-      inp.queries Prod.fst Prod.snd hj
-    have h2 := init_mem_pair_right (k := 28) ([inp.len, inp.queries.length] ++ List.ofFn inp.depth)
-      inp.queries Prod.fst Prod.snd hj
-    simp only [← henc, List.length_append, List.length_cons, List.length_nil, List.length_ofFn,
-      show 2 + inp.len + 1 = 3 + inp.len by rmq_nat] at h1 h2
-    exact ⟨h1, h2⟩
+  · have h := Data.init_mem_slice (r := 28) (encodePM1Input inp) [inp.len, inp.queries.length]
+      (List.ofFn inp.depth) (inp.queries.flatMap fun p => [p.1, p.2]) henc1
+      (by simpa using hi) rfl
+    simpa [PM1RMQInput.depthFn, hi] using h
+  · have h := Data.init_mem_flatMap_pair (r := 28)
+      ([inp.len, inp.queries.length] ++ List.ofFn inp.depth) inp.queries Prod.fst Prod.snd hj
+    simpa only [← henc2, List.length_append, List.length_cons, List.length_nil, List.length_ofFn,
+      show 2 + inp.len + 1 = 3 + inp.len by nat_farkas] using h
 
 /-- **Structured batch `±1` RMQ execution certificate:** runs in `247 * m + 75 * q + 80`
 Word-RAM instructions (`O(m + q)`), writing `pm1BatchAnswers inp` at `y.regs out`. -/
@@ -560,11 +564,11 @@ theorem pm1RmqCode_exec {w : ℕ} (inp : PM1RMQInput)
   set workBase := 3 + m + 2 * q
   have hm : 1 ≤ m := inp.len_pos
   have hsp_le : pm1IndexSpace m ≤ 10 * m + 1 := pm1IndexSpace_le hm
-  have hfit_pre : Fits w (workBase + 10 * m + 2) := by rmq_nat
+  have hfit_pre : Fits w (workBase + 10 * m + 2) := by nat_farkas
   obtain ⟨hm1, hq2, hmemD, hmemQ⟩ := init_pm1_mem inp
-  wram_exec * (disch := rmq_disch) [pm1RmqCode, hm1, hq2]
+  wram_exec * (disch := nat_farkas_disch) [pm1RmqCode, hm1, hq2]
   wram_call (pm1PreprocCode_spec (D := inp.depthFn) (depthBase := 3) (base := workBase)
-    hm inp.isPM1_depthFn (by rmq_nat) hfit_pre hDfit hmemD
+    hm inp.isPM1_depthFn (by nat_farkas) hfit_pre hDfit hmemD
     (by wram_simp) (by wram_simp) (by wram_simp) (by wram_simp [m]) (by wram_simp)
     (by wram_simp [workBase, m, q])) with y1 ⟨hpm1_mem, hpm1_reg, hy1_w2, hy1_hi, hy1_out⟩
   have hy1_qb : y1.regs qBase = 3 + m :=
@@ -572,7 +576,7 @@ theorem pm1RmqCode_exec {w : ℕ} (inp : PM1RMQInput)
   have hy1_qc : y1.regs qCount = q :=
     (hy1_hi qCount (by decide) (by decide)).trans (by wram_simp [q])
   set outBase := workBase + pm1IndexSpace m
-  wram_exec * (disch := rmq_disch) [hpm1_reg.h0, hy1_w2, hy1_qc]
+  wram_exec * (disch := nat_farkas_disch) [hpm1_reg.h0, hy1_w2, hy1_qc]
   wram_loop_count
     (fun j z => j ≤ q ∧ z.mem outBase = q ∧
       (∀ i (hi : i < q), i < j → z.mem (outBase + 1 + i) =
@@ -580,47 +584,47 @@ theorem pm1RmqCode_exec {w : ℕ} (inp : PM1RMQInput)
       (∀ a, a < outBase → z.mem a = y1.mem a))
     limit q cost 73 [hy1_qc, Nat.zero_le]
   · intro a ha
-    wram_simp (disch := rmq_disch)
+    wram_simp (disch := nat_farkas_disch)
   · intro j hj_lt vr mem hj ⟨hj_le, hzlen, hzans, hzlow⟩
     have hqv := inp.queries_valid inp.queries[j] (List.getElem_mem hj_lt)
     have hql : mem (3 + m + 2 * j) = inp.queries[j].1 := by
-      rw [hzlow _ (by rmq_nat), hy1_out _ (by rmq_nat)]
+      rw [hzlow _ (by nat_farkas), hy1_out _ (by nat_farkas)]
       exact (hmemQ j hj_lt).1
     have hqr : mem (3 + m + 2 * j + 1) = inp.queries[j].2 := by
-      rw [hzlow _ (by rmq_nat), hy1_out _ (by rmq_nat)]
+      rw [hzlow _ (by nat_farkas), hy1_out _ (by nat_farkas)]
       exact (hmemQ j hj_lt).2
-    wram_exec * (disch := rmq_disch) [hpm1_reg.h1, hpm1_reg.h2, hy1_qb, hj, hql, hqr]
+    wram_exec * (disch := nat_farkas_disch) [hpm1_reg.h1, hpm1_reg.h2, hy1_qb, hj, hql, hqr]
     refine WP.of_spec (pm1QueryCode_spec hm inp.isPM1_depthFn hqv.1 hqv.2 hfit_pre
       (by simpa only [Data.set_mem, Data.havoc_mem] using hpm1_mem.of_eq_lt hzlow)
       (hpm1_reg.of_eq_lt12 fun reg hr12 => by
-        have hr18 : reg.val < 18 := by rmq_nat
+        have hr18 : reg.val < 18 := by nat_farkas
         simp (discharger := decide) only [regs_set_of_lt18 hr18]
         rw [Data.havoc_regs_of_preserves (by
           revert reg hr12
           decide +kernel)]
-        have hne_nv : reg ≠ nVerts := Fin.ne_of_val_ne (by rmq_nat)
-        have hne_out : reg ≠ out := Fin.ne_of_val_ne (by rmq_nat)
+        have hne_nv : reg ≠ nVerts := Fin.ne_of_val_ne (by nat_farkas)
+        have hne_out : reg ≠ out := Fin.ne_of_val_ne (by nat_farkas)
         wram_simp [hne_nv, hne_out])
       (by wram_simp) (by wram_simp)) ?_
     rintro z' ⟨hz'm, hz'w2, hz'f⟩
     have hz'1 : z'.regs one = 1 := (hz'f one (by decide)).trans (by wram_simp [hpm1_reg.h1])
     have hz'out : z'.regs out = outBase := (hz'f out (by decide)).trans (by wram_simp)
     have hz'nv : z'.regs nVerts = j := (hz'f nVerts (by decide)).trans (by wram_simp [hj])
-    wram_exec * (disch := rmq_disch) [hz'1, hz'out, hz'nv, hz'w2]
-    refine ⟨by wram_simp, by rmq_nat, ?_, fun i hi hi' => ?_, fun a ha => ?_⟩
-    · wram_simp (disch := rmq_disch) [hz'm]
+    wram_exec * (disch := nat_farkas_disch) [hz'1, hz'out, hz'nv, hz'w2]
+    refine ⟨by wram_simp, by nat_farkas, ?_, fun i hi hi' => ?_, fun a ha => ?_⟩
+    · wram_simp (disch := nat_farkas_disch) [hz'm]
       exact hzlen
     · by_cases hie : i = j
       · subst hie
-        wram_simp (disch := rmq_disch)
-      · wram_simp (disch := rmq_disch) [hz'm]
-        exact hzans i hi (by rmq_nat)
-    · wram_simp (disch := rmq_disch) [hz'm]
+        wram_simp (disch := nat_farkas_disch)
+      · wram_simp (disch := nat_farkas_disch) [hz'm]
+        exact hzans i hi (by nat_farkas)
+    · wram_simp (disch := nat_farkas_disch) [hz'm]
       exact hzlow a ha
   · intro vr mem _ ⟨_, hylen, hyans, _⟩
-    refine ⟨by rmq_nat, ?_, by
+    refine ⟨by nat_farkas, ?_, by
         wram_simp [length_pm1BatchAnswers]
-        rmq_nat⟩
+        nat_farkas⟩
     rw [outputList_eq_iff]
     refine ⟨by rw [hylen, length_pm1BatchAnswers], fun i => ?_⟩
     have hi : i.val < q := by simpa [length_pm1BatchAnswers] using i.isLt
