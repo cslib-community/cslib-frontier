@@ -114,7 +114,8 @@ variable [ProperSpace E]
 
 /-- A discrete `ℤ`-submodule in a proper space has only finitely many vectors of norm at most
 `r`. -/
-theorem finite_mem_and_norm_le (L : Submodule ℤ E) [DiscreteTopology L] (r : ℝ) :
+theorem _root_.Cslib.ForMathlib.ZLattice.finite_mem_and_norm_le (L : Submodule ℤ E)
+    [DiscreteTopology L] (r : ℝ) :
     {v : E | v ∈ L ∧ ‖v‖ ≤ r}.Finite :=
   (finite_isBounded_inter_isClosed DiscreteTopology.isDiscrete
     (isBounded_closedBall (x := (0 : E)) (r := r))
@@ -127,7 +128,8 @@ theorem exists_norm_eq_minimum {L : Submodule ℤ E} [DiscreteTopology L] (hL : 
   obtain ⟨w, hw, hw0⟩ := Submodule.exists_mem_ne_zero_of_ne_bot hL
   obtain ⟨v, ⟨hvL, hv0, hvw⟩, hmin⟩ := Set.exists_min_image
     {v | v ∈ L ∧ v ≠ 0 ∧ ‖v‖ ≤ ‖w‖} norm
-    ((finite_mem_and_norm_le L ‖w‖).subset fun _ h => ⟨h.1, h.2.2⟩) ⟨w, hw, hw0, le_rfl⟩
+    ((Cslib.ForMathlib.ZLattice.finite_mem_and_norm_le L ‖w‖).subset fun _ h => ⟨h.1, h.2.2⟩)
+    ⟨w, hw, hw0, le_rfl⟩
   refine ⟨v, hvL, hv0, le_antisymm ((le_minimum_iff hL).2 fun u hu hu0 => ?_)
     (minimum_le_norm hvL hv0)⟩
   exact if huw : ‖u‖ ≤ ‖w‖ then hmin u ⟨hu, hu0, huw⟩ else hvw.trans (le_of_not_ge huw)
@@ -213,7 +215,7 @@ theorem exists_linearIndependent_norm_le_successiveMinimum
     let T : Set E := {v : E | (v ∈ L ∧ ‖v‖ ≤ R) ∧ successiveMinimum L k < ‖v‖}
     by_cases hTe : T.Nonempty
     · obtain ⟨u, ⟨huR, hsu⟩, humin⟩ := T.exists_min_image norm
-        ((finite_mem_and_norm_le L R).subset fun _ hv => hv.1) hTe
+        ((Cslib.ForMathlib.ZLattice.finite_mem_and_norm_le L R).subset fun _ hv => hv.1) hTe
       rw [successiveMinimum] at hsu
       obtain ⟨r, ⟨_, hrk⟩, hru⟩ := exists_lt_of_csInf_lt
         (⟨R, hR0, hRk⟩ : {r : ℝ | 0 ≤ r ∧

@@ -236,7 +236,7 @@ theorem finite_latticeDet_le_of_finrank :
         ((Finset.Icc 1 (Nat.floor (B / (latticeDet K_L * minNormalizedDet Q_L ^ k))) : Set ℕ) ×ˢ
           {d : ℝ | ∃ V ≤ Q_L, finrank ℤ V = k ∧ latticeDet V = d ∧ d ≤ B / latticeDet K_L})
     have hfin : {v : E' | v ∈ L ∧ v ≠ 0 ∧ ‖v‖ ≤ R}.Finite :=
-      (finite_mem_and_norm_le L R).subset fun _ hv => ⟨hv.1, hv.2.2⟩
+      (Cslib.ForMathlib.ZLattice.finite_mem_and_norm_le L R).subset fun _ hv => ⟨hv.1, hv.2.2⟩
     refine (hfin.biUnion (t := T) fun v₀ _ => ?_).subset ?_
     · dsimp only [T]
       by_cases hk : k = 0

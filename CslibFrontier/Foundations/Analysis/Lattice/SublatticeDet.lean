@@ -318,7 +318,8 @@ theorem exists_basis_extend_of_isSaturated
         (Submodule.span ℝ (S : Set E))ᗮ.starProjection (c j)) = quotientLattice S N := by
   have : DiscreteTopology (quotientLattice S N) := discreteTopology_quotientLattice hSN.left
   obtain ⟨q, hq_li, hq_sp⟩ := exists_basis_of_discrete (quotientLattice S N)
-  obtain ⟨c, hc_mem, hc_proj, ha_li, ha_span⟩ := hSN.exists_append_basis hbS_li hbS_sp hq_li hq_sp
+  obtain ⟨c, hc_mem, hc_proj, ha_li, ha_span⟩ :=
+    Cslib.ForMathlib.ZLattice.IsSaturated.exists_append_basis hSN hbS_li hbS_sp hq_li hq_sp
   have hrk : k₁ + finrank ℝ (Submodule.span ℝ (quotientLattice S N : Set E)) = finrank ℤ N := by
     rw [← finrank_span_eq_of_basis hbS_li hbS_sp, finrank_span_add_quotientLattice hSN.left,
       finrank_eq_finrank_span N]

@@ -319,7 +319,7 @@ theorem discreteTopology_quotientLattice {Λ₁ Λ : Submodule ℤ E} [DiscreteT
   let V₁ := Submodule.span ℝ (Λ₁ : Set E)
   let S : Set E := {q : E | q ∈ quotientLattice Λ₁ Λ ∧ ‖q‖ ≤ 1 ∧ q ≠ 0}
   have hSfin : S.Finite :=
-    (((finite_mem_and_norm_le Λ (Real.sqrt (R ^ 2 + 1))).image
+    (((Cslib.ForMathlib.ZLattice.finite_mem_and_norm_le Λ (Real.sqrt (R ^ 2 + 1))).image
       (V₁ᗮ.starProjection : E → E)).subset fun q ⟨hq, hq1, _⟩ ↦ by
         obtain ⟨y, hy, hproj, hsq⟩ := hlift q hq
         exact ⟨y, ⟨hy, Real.le_sqrt_of_sq_le (by nlinarith [norm_nonneg q])⟩, hproj⟩)
@@ -392,7 +392,7 @@ theorem finrank_span_add_quotientLattice {Λ₁ Λ : Submodule ℤ E} (h : Λ₁
 
 /-- Lifting a `ℤ`-basis `q` of `quotientLattice Λ₁ Λ` and appending it to a `ℤ`-basis `b₁` of a
 saturated sublattice `Λ₁ ≤ Λ` yields an `ℝ`-linearly independent `ℤ`-basis of `Λ`. -/
-theorem IsSaturated.exists_append_basis {Λ₁ Λ : Submodule ℤ E}
+theorem _root_.Cslib.ForMathlib.ZLattice.IsSaturated.exists_append_basis {Λ₁ Λ : Submodule ℤ E}
     (hsat : IsSaturated Λ₁ Λ) {k₁ k₂ : ℕ} {b₁ : Fin k₁ → E} {q : Fin k₂ → E}
     (hb₁_li : LinearIndependent ℝ b₁) (hb₁_span : Submodule.span ℤ (Set.range b₁) = Λ₁)
     (hq_li : LinearIndependent ℝ q)
@@ -456,7 +456,7 @@ theorem IsSaturated.prod_norm_gramSchmidt_eq_mul {Λ₁ Λ : Submodule ℤ E}
     ∏ i, ‖gramSchmidt ℝ b i‖ =
       (∏ i, ‖gramSchmidt ℝ b₁ i‖) * ∏ j, ‖gramSchmidt ℝ q j‖ := by
   obtain ⟨c, -, hc_proj', ha_li, ha_span⟩ :=
-    hsat.exists_append_basis hb₁_li hb₁_span hq_li hq_span
+    Cslib.ForMathlib.ZLattice.IsSaturated.exists_append_basis hsat hb₁_li hb₁_span hq_li hq_span
   have hV₁ : Submodule.span ℝ (Λ₁ : Set E) = Submodule.span ℝ (Set.range b₁) := by
     rw [← hb₁_span, Submodule.span_span_of_tower ℤ ℝ]
   rw [prod_norm_gramSchmidt_eq_of_span_eq hb_li ha_li (hb_span.trans ha_span.symm),
