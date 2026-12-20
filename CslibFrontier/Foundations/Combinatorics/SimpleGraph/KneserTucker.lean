@@ -302,12 +302,6 @@ private def permDecompLast (m : ℕ) :
     Equiv.Perm (Fin (m + 1)) ≃ Option (Fin m) × Equiv.Perm (Fin m) :=
   (Equiv.permCongr finSuccEquivLast).trans Equiv.Perm.decomposeOption
 
-private def snocBoolEquiv (m : ℕ) : Bool × (Fin m → Bool) ≃ (Fin (m + 1) → Bool) where
-  toFun p := Fin.snoc p.2 p.1
-  invFun s := (s (Fin.last m), s ∘ Fin.castSucc)
-  left_inv := fun ⟨_, _⟩ => Prod.ext (by simp) (funext fun _ => by simp)
-  right_inv _ := funext fun i => Fin.lastCases (by simp) (fun _ => by simp) i
-
 private def negBoolFun (n : ℕ) : (Fin n → Bool) ≃ (Fin n → Bool) where
   toFun s i := !(s i)
   invFun s i := !(s i)
@@ -412,8 +406,8 @@ private theorem kyFan_odd_alternating_flags_aux :
           fun j hj => by simpa [snocNone] using hle j (by simpa [snocNone] using hj))),
       Fintype.sum_prod_type]
     refine Finset.sum_congr rfl fun π₀ _ => ?_
-    rw [← Equiv.sum_comp (snocBoolEquiv m), Fintype.sum_prod_type, Fintype.sum_bool]
-    simp only [w, F, Function.comp_def, snocBoolEquiv, Equiv.coe_fn_mk, Fin.snoc_last,
+    rw [← Equiv.sum_comp (Fin.snocEquiv fun _ => Bool), Fintype.sum_prod_type, Fintype.sum_bool]
+    simp only [w, F, Function.comp_def, Fin.snocEquiv_apply, Fin.snoc_last,
       Bool.false_eq_true, false_and, ↓reduceIte, Finset.sum_const_zero, add_zero, true_and]
     refine Finset.sum_congr rfl fun s₀ _ => ?_
     have hfv (j : Fin m) :

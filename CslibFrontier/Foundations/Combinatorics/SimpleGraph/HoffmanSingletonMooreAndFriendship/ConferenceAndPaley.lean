@@ -20,7 +20,6 @@ import Mathlib.Data.Fin.Basic
 import Mathlib.Data.Finset.Prod
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Card
-import Mathlib.Data.Fintype.Option
 import Mathlib.Data.Nat.Prime.Basic
 import Mathlib.Data.Rat.Lemmas
 import Mathlib.FieldTheory.Finite.Basic
@@ -100,8 +99,7 @@ private theorem signDiag_mul_self (b : Fin 4 → Bool) : signDiag b * signDiag b
 /-- Given an invertible `4 × 4` rational matrix `L` and any `A`, some diagonal sign matrix `D_ε`
 makes `D_ε L - A` invertible, proved by averaging the determinant over all `16` sign choices. -/
 private theorem exists_sign_det_ne_zero (L A : Matrix (Fin 4) (Fin 4) ℚ) (hL : L.det ≠ 0) :
-    ∃ b : Fin 4 → Bool,
-      (Matrix.diagonal (fun i => if b i then (1 : ℚ) else -1) * L - A).det ≠ 0 := by
+    ∃ b : Fin 4 → Bool, (signDiag b * L - A).det ≠ 0 := by
   let sgn : Bool → ℚ := fun c => if c then 1 else -1
   let M : Finset (Fin 4) → (Fin 4 → Bool) → Matrix (Fin 4) (Fin 4) ℚ := fun s b i =>
     if i ∈ s then L i - sgn (b i) • A i else L i

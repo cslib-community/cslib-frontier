@@ -612,12 +612,6 @@ private def walkLiftInduce {G : SimpleGraph V} {S S' : Set V} {a b : S} :
       ⟨_, hw _ (Walk.end_mem_support (Walk.cons huv w'))⟩
       huv (walkLiftInduce w' fun x hx => hw x (List.mem_cons_of_mem _ hx))
 
-/-- Inclusion homomorphism between induced subgraphs `G.induce S →g G.induce T` for `S ⊆ T`. -/
-private def induceHomOfSubset {α : Type*} {H : SimpleGraph α} {S T : Set α} (h : S ⊆ T) :
-    H.induce S →g H.induce T where
-  toFun z := ⟨z.val, h z.property⟩
-  map_rel' hab := hab
-
 /-- The set of tree-decomposition nodes whose bags intersect a connected vertex set `S` induces a
 connected subgraph of `D.tree`. -/
 private theorem preconnected_bagFiber {G : SimpleGraph V} (D : G.TreeDecomposition I)
@@ -627,8 +621,8 @@ private theorem preconnected_bagFiber {G : SimpleGraph V} (D : G.TreeDecompositi
       (D.tree.induce {t : I | ∃ v ∈ S, v ∈ D.bag t}).Reachable
         ⟨t₁, a.val, a.property, h₁⟩ ⟨t₂, a.val, a.property, h₂⟩ :=
     (D.preconnected_bag a.val ⟨t₁, h₁⟩ ⟨t₂, h₂⟩).map
-      (induceHomOfSubset (H := D.tree) (T := {t : I | ∃ v ∈ S, v ∈ D.bag t})
-        fun _ ht => ⟨a.val, a.property, ht⟩)
+      (D.tree.induceHomOfLE (s' := {t : I | ∃ v ∈ S, v ∈ D.bag t})
+        fun _ ht => ⟨a.val, a.property, ht⟩).toHom
   have hwalk : ∀ {a b : S} (_ : (G.induce S).Walk a b) {ta tb : I}
       (ha : a.val ∈ D.bag ta) (hb : b.val ∈ D.bag tb),
       (D.tree.induce {t : I | ∃ v ∈ S, v ∈ D.bag t}).Reachable
@@ -722,7 +716,7 @@ private theorem exists_bagFiber_component [Fintype I] {G : SimpleGraph V}
   have hsub_comp : Kc ⊆ Kcomp := fun t ht => Finset.mem_filter.mpr
     ⟨Finset.mem_univ t, Finset.disjoint_left.mp hKc_disj ht,
       (hKc_conn ⟨t₀, ht₀Kc⟩ ⟨t, ht⟩).map
-        (induceHomOfSubset fun _ hz => Finset.disjoint_left.mp hKc_disj hz)⟩
+        (D.tree.induceHomOfLE fun _ hz => Finset.disjoint_left.mp hKc_disj hz).toHom⟩
   refine ⟨t₀, ht₀NotQ, fun t ht => hsub_comp (Finset.mem_filter.mpr ⟨Finset.mem_univ t, ht⟩),
     ⟨t₀, hsub_comp ht₀Kc⟩,
     Finset.disjoint_left.mpr fun _ ht htQ => (Finset.mem_filter.mp ht).2.choose htQ, ?_⟩
