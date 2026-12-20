@@ -273,16 +273,11 @@ private theorem parity_twoNPBatchInput {n₀ : ℕ} (hn : 4 ≤ n₀) :
     ← Finset.sum_range_add_sum_Ico _ (by omega : 2 ≤ n₀), hzero]
   decide
 
-private theorem zmod_natCast_injOn {p : ℕ} :
-    Set.InjOn (Nat.cast : ℕ → ZMod p) (Set.Iio p) := fun _ ha _ hb hab => by
-  have h := congrArg ZMod.val hab
-  rwa [ZMod.val_natCast_of_lt ha, ZMod.val_natCast_of_lt hb] at h
-
 private theorem twoNP_four_nodes_distinct {p : ℕ} [Fact p.Prime] (hp : 5 ≤ p) :
     (1 : ZMod p) ≠ 2 ∧ (1 : ZMod p) ≠ 3 ∧ (1 : ZMod p) ≠ 4 ∧
       (2 : ZMod p) ≠ 3 ∧ (2 : ZMod p) ≠ 4 ∧ (3 : ZMod p) ≠ 4 := by
   have hne (a b : ℕ) (ha : a < p) (hb : b < p) (hab : a ≠ b) : (a : ZMod p) ≠ (b : ZMod p) :=
-    zmod_natCast_injOn.ne ha hb hab
+    (CharP.natCast_injOn_Iio (ZMod p) p).ne ha hb hab
   exact ⟨by simpa using hne 1 2 (by omega) (by omega) (by decide),
     by simpa using hne 1 3 (by omega) (by omega) (by decide),
     by simpa using hne 1 4 (by omega) (by omega) (by decide),
@@ -439,7 +434,7 @@ theorem twoNP_syndrome_collision_equivocation_257 {n₀ h₁ : ℕ}
         α₂ ^ 2 - 5 * α₂ + 5 ≠ 0 := by
   intro H₁ H₂ x
   have hcard : #H₁ = h₁ := by
-    rw [Finset.card_image_of_injOn (zmod_natCast_injOn.mono fun _ ha => by
+    rw [Finset.card_image_of_injOn ((CharP.natCast_injOn_Iio (ZMod 257) 257).mono fun _ ha => by
       simp only [Finset.mem_coe, Finset.mem_Icc] at ha
       exact show _ < 257 by omega), Nat.card_Icc]
     omega
@@ -449,8 +444,8 @@ theorem twoNP_syndrome_collision_equivocation_257 {n₀ h₁ : ℕ}
   · obtain ⟨k, hk, rfl⟩ := Finset.mem_image.mp ha
     rw [Finset.mem_Icc] at hk
     simpa only [Nat.cast_zero] using
-      zmod_natCast_injOn.ne (x := k) (y := 0) (show k < 257 by omega) (show 0 < 257 by omega)
-        (by omega)
+      (CharP.natCast_injOn_Iio (ZMod 257) 257).ne (x := k) (y := 0) (show k < 257 by omega)
+        (show 0 < 257 by omega) (by omega)
   · simp only [H₂, Finset.mem_insert, Finset.mem_singleton] at hb
     rcases hb with rfl | rfl | rfl | rfl <;> decide
 
