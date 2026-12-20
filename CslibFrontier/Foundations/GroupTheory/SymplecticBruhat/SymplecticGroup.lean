@@ -253,7 +253,6 @@ lemma sympSplitEquiv_inl_one (m : ℕ) :
   simp [sympSplitEquiv]
 
 /-- `sympSplitEquiv m (Sum.inr i)` coincides with `sympEmbIdx m i`. -/
-@[simp]
 lemma sympSplitEquiv_inr (m : ℕ) (i : Fin (2 * m)) :
     sympSplitEquiv m (Sum.inr i) = sympEmbIdx m i := by
   rfl
@@ -309,7 +308,7 @@ private lemma darbouxSympForm_submatrix_sympSplitEquiv (m : ℕ) (K : Type u) [C
 
 /-- `sympLiftMat M` is the block-diagonal matrix `fromBlocks 1 0 0 M` reindexed along
 `sympSplitEquiv m`. -/
-theorem sympLiftMat_eq_reindex (M : Matrix (Fin (2 * m)) (Fin (2 * m)) K) :
+private theorem sympLiftMat_eq_reindex (M : Matrix (Fin (2 * m)) (Fin (2 * m)) K) :
     sympLiftMat M =
       (Matrix.fromBlocks 1 0 0 M).submatrix (sympSplitEquiv m).symm (sympSplitEquiv m).symm := by
   have hfin2 : ∀ x : Fin 2, x = 0 ∨ x = 1 := fun x => by fin_cases x <;> simp

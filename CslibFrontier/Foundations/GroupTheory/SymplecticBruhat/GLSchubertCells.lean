@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.GroupTheory.SymplecticBruhat.GLBorelWeyl
 
+import CslibFrontier.Foundations.Data.Finset.OffDiag
 import CslibFrontier.Foundations.GroupTheory.SymplecticBruhat.GLBruhatBNPair
 import Mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Card
 import Mathlib.Tactic.Ring
@@ -342,19 +343,6 @@ private lemma bruhatInvCount_inv {n : ℕ} (π : Equiv.Perm (Fin n)) :
       Prod.ext (π.symm_apply_apply p.fst) (π.symm_apply_apply p.snd)⟩
     simpa only [Equiv.Perm.inv_def, Equiv.symm_apply_apply] using hlt
 
-private lemma card_fin_strict_pairs (n : ℕ) :
-    ((Finset.univ : Finset (Fin n × Fin n)).filter fun p => p.fst < p.snd).card =
-      n * (n - 1) / 2 := by
-  rw [Finset.card_filter, Fintype.sum_prod_type_right]
-  have hinner : ∀ j : Fin n, ∑ i : Fin n, (if i < j then 1 else 0) = j.val := fun j => by
-    rw [← Finset.card_filter]
-    have hIio : (Finset.univ : Finset (Fin n)).filter (· < j) = Finset.Iio j := by
-      ext i
-      simp
-    rw [hIio, Fin.card_Iio]
-  simp_rw [hinner]
-  rw [Fin.sum_univ_eq_sum_range (fun k => k) n, Finset.sum_range_id]
-
 private def glBorelOfPair {n : ℕ} {F : Type u} [Field F]
     (p : (Fin n → Fˣ) ×
       (((Finset.univ : Finset (Fin n × Fin n)).filter fun x => x.fst < x.snd) → F)) :
@@ -545,8 +533,16 @@ theorem card_glBruhatCell (π : Equiv.Perm (Fin n)) :
 theorem card_glBorelSubgroup :
     Fintype.card (glBorelSubgroup n F) =
       (Fintype.card F - 1) ^ n * Fintype.card F ^ (n * (n - 1) / 2) := by
+  have hfilt :
+      ((Finset.univ : Finset (Fin n × Fin n)).filter fun p => p.fst < p.snd) =
+        (Finset.univ : Finset (Fin n)).offDiag.filter fun p => p.fst < p.snd := by
+    ext ⟨i, j⟩
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_offDiag]
+    exact ⟨fun h => ⟨ne_of_lt h, h⟩, And.right⟩
   rw [Fintype.card_congr (glBorelEquiv n F), Fintype.card_prod, Fintype.card_fun, Fintype.card_fun,
-    Fintype.card_fin, Fintype.card_units F, Fintype.card_coe, card_fin_strict_pairs]
+    Fintype.card_fin, Fintype.card_units F, Fintype.card_coe, hfilt,
+    Finset.card_offDiag_filter_lt Finset.univ (fun x : Fin n => x) Function.injective_id.injOn,
+    Finset.card_univ, Fintype.card_fin, Nat.choose_two_right]
 
 /-- Bruhat cell decomposition formula for `|GL_n(F)|`. -/
 theorem natCard_gl_eq_borel_mul_poincare :

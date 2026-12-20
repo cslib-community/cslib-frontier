@@ -133,7 +133,8 @@ theorem darbouxSympForm_isAlternating (m : ℕ) (K : Type u) [Ring K] :
 
 section BlockReindex
 
-variable {α β γ : Type*} [Fintype α] [Fintype β] [Fintype γ] {K : Type u} [CommRing K]
+variable {α β γ : Type*} [Fintype α] [Fintype β] [Fintype γ]
+  {K : Type u} [NonUnitalNonAssocSemiring K]
 
 /-- Multiplying two block-diagonal matrices reindexed along `e : α ⊕ β ≃ γ` multiplies their
 diagonal blocks independently. -/
@@ -288,7 +289,7 @@ lemma sympFormPair_add_right (u v₁ v₂ : Fin (2 * m) → K) :
   simp [sympFormPair, Matrix.mulVec_add, dotProduct_add]
 
 /-- Left scalar linearity of `sympFormPair`. -/
-lemma sympFormPair_smul_left (c : K) (u v : Fin (2 * m) → K) :
+private lemma sympFormPair_smul_left (c : K) (u v : Fin (2 * m) → K) :
     sympFormPair (c • u) v = c * sympFormPair u v := by
   simp [sympFormPair, smul_dotProduct]
 
@@ -319,7 +320,7 @@ lemma sympFormPair_single_right (u : Fin (2 * m) → K) (i : Fin (2 * m)) :
   rw [sympFormPair_antisymm, sympFormPair_single_left]
 
 /-- A matrix is symplectic if and only if it preserves the alternating pairing `sympFormPair`. -/
-theorem isSympMatrix_iff_forall_sympFormPair (M : Matrix (Fin (2 * m)) (Fin (2 * m)) K) :
+private theorem isSympMatrix_iff_forall_sympFormPair (M : Matrix (Fin (2 * m)) (Fin (2 * m)) K) :
     IsSympMatrix M ↔
       ∀ u v : Fin (2 * m) → K, sympFormPair (M *ᵥ u) (M *ᵥ v) = sympFormPair u v := by
   refine ⟨fun hM => sympFormPair_mulVec hM, fun h => ?_⟩

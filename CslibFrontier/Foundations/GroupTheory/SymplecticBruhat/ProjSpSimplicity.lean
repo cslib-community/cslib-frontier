@@ -671,55 +671,29 @@ private lemma projSp_stabilizer_isMaximal {m : ℕ} (hm : 2 ≤ m) (H : Subgroup
     have he0_eq : darbouxEquiv m (Sum.inl i0) = ⟨0, by omega⟩ := darbouxEquiv_inl i0
     have he1_eq : darbouxEquiv m (Sum.inl i1) = ⟨1, by omega⟩ := darbouxEquiv_inl i1
     have hf0_eq : darbouxEquiv m (Sum.inr i0) = ⟨m, by omega⟩ := darbouxEquiv_inr i0
-    have hf0_inl : f0 ∘ darbouxEquiv m ∘ Sum.inl = 0 := funext fun j => by
-      simp only [Function.comp_apply, f0, darbouxEquiv_inl, Pi.zero_apply]
-      exact Pi.single_eq_of_ne (M := fun _ => K) (Fin.ne_of_val_ne (show j.val ≠ m by omega)) 1
-    have hf0_inr : f0 ∘ darbouxEquiv m ∘ Sum.inr = Pi.single i0 1 := funext fun j => by
-      simp only [Function.comp_apply, f0, ← hf0_eq, Pi.single_apply,
-        (darbouxEquiv m).injective.eq_iff, Sum.inr.injEq]
-    have he0_inl : e0 ∘ darbouxEquiv m ∘ Sum.inl = Pi.single i0 1 := funext fun j => by
-      simp only [Function.comp_apply, e0, ← he0_eq, Pi.single_apply,
-        (darbouxEquiv m).injective.eq_iff, Sum.inl.injEq]
-    have he0_inr : e0 ∘ darbouxEquiv m ∘ Sum.inr = 0 := funext fun j => by
-      simp only [Function.comp_apply, e0, darbouxEquiv_inr, Pi.zero_apply]
-      exact Pi.single_eq_of_ne (M := fun _ => K) (Fin.ne_of_val_ne (show m + j.val ≠ 0 by omega)) 1
     have hbD_f0 : (sympBlockDiag A).val.val *ᵥ f0 = f0 := by
-      change (Matrix.fromBlocks A.val 0 0 A.inv.transpose).submatrix (darbouxEquiv m).symm
-        (darbouxEquiv m).symm *ᵥ f0 = f0
-      rw [reindex_blockDiag_mulVec, hf0_inl, hf0_inr, Matrix.mulVec_zero]
       funext k
-      obtain ⟨j | j, rfl⟩ := (darbouxEquiv m).surjective k
-      · simp only [Function.comp_apply, Equiv.symm_apply_apply, Sum.elim_inl, Pi.zero_apply]
-        exact (congrFun hf0_inl j).symm
-      · simp only [Function.comp_apply, Equiv.symm_apply_apply, Sum.elim_inr,
-          Matrix.mulVec_single_one, Matrix.col_apply, Matrix.transpose_apply, f0, ← hf0_eq,
-          Pi.single_apply, (darbouxEquiv m).injective.eq_iff, Sum.inr.injEq, A,
-          Matrix.SpecialLinearGroup.toGL, MonoidHom.coe_mk, OneHom.coe_mk,
+      obtain ⟨x, rfl⟩ := (darbouxEquiv m).surjective k
+      simp only [f0, ← hf0_eq, Matrix.mulVec_single_one, Matrix.col_apply,
+        sympBlockDiag, Matrix.submatrix_apply, Equiv.symm_apply_apply, Pi.single_apply,
+        Equiv.apply_eq_iff_eq]
+      cases x with
+      | inl j => simp
+      | inr j => simp [A, Matrix.SpecialLinearGroup.toGL, -Matrix.SpecialLinearGroup.coe_inv,
           Matrix.SpecialLinearGroup.transvection_inv, Matrix.SpecialLinearGroup.transvection_coe,
-          Matrix.add_apply, Matrix.one_apply, Matrix.single_apply, h10.symm, false_and, ↓reduceIte,
-          add_zero, eq_comm]
+          Matrix.one_apply, h10, eq_comm]
     have hbD_H : bD ∈ H := hmem_of_fix hh₂H hh₂f0 <|
       projSp_smul_mk_eq_of_mulVec (by omega) _ _ _ hbD_f0
     have hbD_e0 : (sympBlockDiag A).val.val *ᵥ e0 = e0 + e1 := by
-      change (Matrix.fromBlocks A.val 0 0 A.inv.transpose).submatrix (darbouxEquiv m).symm
-        (darbouxEquiv m).symm *ᵥ e0 = e0 + e1
-      rw [reindex_blockDiag_mulVec, he0_inl, he0_inr, Matrix.mulVec_zero]
       funext k
-      obtain ⟨j | j, rfl⟩ := (darbouxEquiv m).surjective k
-      · simp only [Function.comp_apply, Equiv.symm_apply_apply, Sum.elim_inl,
-          Matrix.mulVec_single_one, Matrix.col_apply, Pi.add_apply, e0, e1, ← he0_eq, ← he1_eq,
-          Pi.single_apply, (darbouxEquiv m).injective.eq_iff, Sum.inl.injEq, A,
-          Matrix.SpecialLinearGroup.toGL, MonoidHom.coe_mk, OneHom.coe_mk,
-          Matrix.SpecialLinearGroup.transvection_coe, Matrix.add_apply, Matrix.one_apply,
-          Matrix.single_apply, and_true, eq_comm]
-      · simp only [Function.comp_apply, Equiv.symm_apply_apply, Sum.elim_inr, Pi.zero_apply,
-          Pi.add_apply]
-        have h0 : e0 (darbouxEquiv m (Sum.inr j)) = 0 := congrFun he0_inr j
-        have h1 : e1 (darbouxEquiv m (Sum.inr j)) = 0 := by
-          simp only [e1, darbouxEquiv_inr]
-          exact Pi.single_eq_of_ne (M := fun _ => K)
-            (Fin.ne_of_val_ne (show m + j.val ≠ 1 by omega)) 1
-        rw [h0, h1, add_zero]
+      obtain ⟨x, rfl⟩ := (darbouxEquiv m).surjective k
+      simp only [e0, e1, ← he0_eq, ← he1_eq, Matrix.mulVec_single_one,
+        Matrix.col_apply, sympBlockDiag, Matrix.submatrix_apply, Equiv.symm_apply_apply,
+        Pi.add_apply, Pi.single_apply, Equiv.apply_eq_iff_eq]
+      cases x with
+      | inl j => simp [A, Matrix.SpecialLinearGroup.transvection_coe, Matrix.one_apply,
+          Matrix.single_apply, eq_comm]
+      | inr j => simp
     have he01_ne : e0 + e1 ≠ 0 := fun h0 => by
       have h := congrFun h0 ⟨0, by omega⟩
       simp [e0, e1, Fin.ext_iff] at h

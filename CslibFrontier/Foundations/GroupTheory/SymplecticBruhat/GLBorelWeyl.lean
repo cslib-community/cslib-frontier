@@ -107,7 +107,7 @@ theorem glPermUnit_mul_apply {n : ℕ} {K : Type u} [CommRing K]
     exact absurd (Finset.mem_univ _) h
 
 /-- Right multiplication by `glPermUnit K π` permutes columns by `π`. -/
-theorem mul_glPermUnit_apply {n : ℕ} {K : Type u} [CommRing K]
+private theorem mul_glPermUnit_apply {n : ℕ} {K : Type u} [CommRing K]
     (π : Equiv.Perm (Fin n)) (M : Matrix (Fin n) (Fin n) K) (i j : Fin n) :
     (M * (glPermUnit K π).val) i j = M i (π j) := by
   rw [Matrix.mul_apply, Finset.sum_eq_single (π j)]

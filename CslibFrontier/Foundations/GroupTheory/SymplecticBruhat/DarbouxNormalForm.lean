@@ -123,20 +123,13 @@ private lemma darbouxPermUnit_congr {n : ℕ} {K : Type u} [CommRing K]
 private def trailingSplitEquiv {n : ℕ} (hn : 2 ≤ n) : Fin 2 ⊕ Fin (n - 2) ≃ Fin n :=
   finSumFinEquiv.trans (finCongr (by omega))
 
-@[local simp]
 private lemma trailingSplitEquiv_inl_zero {n : ℕ} (hn : 2 ≤ n) :
     trailingSplitEquiv hn (Sum.inl 0) = ⟨0, by omega⟩ :=
   Fin.ext (by simp [trailingSplitEquiv])
 
-@[local simp]
 private lemma trailingSplitEquiv_inl_one {n : ℕ} (hn : 2 ≤ n) :
     trailingSplitEquiv hn (Sum.inl 1) = ⟨1, by omega⟩ :=
   Fin.ext (by simp [trailingSplitEquiv])
-
-@[local simp]
-private lemma trailingSplitEquiv_inr {n : ℕ} (hn : 2 ≤ n) (k : Fin (n - 2)) :
-    trailingSplitEquiv hn (Sum.inr k) = ⟨k.val + 2, by omega⟩ :=
-  Fin.ext (by simp [trailingSplitEquiv, Nat.add_comm])
 
 /-- Equivalence inserting a leading hyperbolic plane `Fin 2` at coordinates `{0, r' + 1}` and
 interleaving `Fin (n - 2)` around it to form `darbouxNormalMat n (r' + 1) K`. -/
