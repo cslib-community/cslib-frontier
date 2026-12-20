@@ -302,9 +302,31 @@ _DECL_MODIFIER_RE = re.compile(
 _DECL_KW_RE = re.compile(
     r"^(theorem|lemma|def|abbrev|structure|inductive|class)\s+"
 )
-_SCOPE_KW_RE = re.compile(r"^(namespace|section|mutual|end)(?:\s+|$)")
+_SCOPE_KW_RE = re.compile(r"^(namespace|section|mutual|end)(?=[ \t\n]|$)")
 _STANDALONE_ATTR_RE = re.compile(r"^(?:(local|scoped)\s+)?attribute\s*\[")
-_SCOPED_GRIND_PATTERN_RE = re.compile(r"^scoped\s+grind_pattern\b")
+_SCOPED_GRIND_PATTERN_LINE_RE = re.compile(
+    r"^(?P<indent>[ \t]*)scoped[ \t]+grind_pattern\b(?P<rest>[^\n]*)", re.M
+)
+_EXTENDED_PREFIX_CMD_RE = re.compile(
+    r"^(?:"
+    r"open(?:[ \t]+scoped)?|set_option|(?:(?:local|scoped)[ \t]+)?attribute|"
+    r"universe|variable|include|omit|unseal|seal|#[A-Za-z_][A-Za-z0-9_]*"
+    r")(?![\w'!?])"
+)
+_ATTR_NON_TARGET_KW = frozenset(
+    {
+        "scoped", "local", "private", "protected", "public", "noncomputable",
+        "partial", "unsafe", "meta", "grind_pattern", "assert_not_exists",
+        "register_simp_attr", "declare_aesop_rule_sets", "add_aesop_rules",
+        "initialize_simps_projections", "theorem", "lemma", "def", "abbrev",
+        "structure", "inductive", "class", "instance", "example", "section",
+        "namespace", "mutual", "end", "open", "attribute", "set_option",
+        "variable", "universe", "in", "where",
+    }
+)
+_PURE_NAME_LINE_RE = re.compile(
+    rf"^(?:{LEAN_NAME_RE.pattern})(?:[ \t]+(?:{LEAN_NAME_RE.pattern}))*$"
+)
 _DEF_BY_RE = re.compile(r"^\s*by(?:\s|;|$)")
 _MAIN_RESULTS_HEADING_RE = re.compile(
     r"(?mi)^#{1,3}\s+Main\s+(?:results|definitions\s+and\s+results)\b"
@@ -314,7 +336,8 @@ _MAIN_DEFS_HEADING_RE = re.compile(
 )
 _GRIND_CALL_RE = re.compile(r"(?<![A-Za-z0-9_'.])grind(?![A-Za-z0-9_'.])")
 _DEFINES_TACTIC_WORD_RE = re.compile(r"\b(?:syntax|macro|elab|elab_rules|simproc|dsimproc)\b")
-_MD_FENCE_OPEN_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})")
+# CommonMark 4.5: backtick fence info strings cannot contain backticks (avoids inline-code false opens).
+_MD_FENCE_OPEN_RE = re.compile(r"^[ \t]*(?:(`{3,})[^`\n]*|(~{3,})[^\n]*)$")
 
 
 class PreflightError(Exception):
@@ -1593,18 +1616,95 @@ def _qualify_lean_name(ns_prefix: str, name: str) -> str:
     return f"{ns_prefix}.{name}" if ns_prefix else name
 
 
-def _strip_multiline_in_prefixes(stripped: str, cmd_line: int) -> tuple[str, int]:
-    """Strip chained single- or multi-line `open`/`set_option`/`attribute`/`variable ... in`
-    command prefixes, returning `(remainder, adjusted_start_line)`."""
-    while LEAN_PREFIX_CMD_RE.match(stripped):
+def _strip_multiline_in_prefixes(
+    stripped: str, cmd_offset: int, cmd_line: int
+) -> tuple[str, int, int]:
+    """Strip chained single- or multi-line `open`/`set_option`/`attribute`/`variable`/
+    `unseal`/`seal`/`#guard_msgs ... in` command prefixes, returning
+    `(remainder, adjusted_offset, adjusted_start_line)`."""
+    while _EXTENDED_PREFIX_CMD_RE.match(stripped):
         span = find_top_level_in(stripped)
         if span is None:
             break
         after = stripped[span[1] :]
         lead = len(after) - len(after.lstrip())
+        rem = after[lead:]
+        # Guard against `in` inside a `#check`/`#eval` expression (`let x := 1 in x`).
+        if stripped.startswith("#") and not (
+            rem.startswith("@[")
+            or _DECL_MODIFIER_RE.match(rem)
+            or _DECL_KW_RE.match(rem)
+            or _SCOPE_KW_RE.match(rem)
+            or _EXTENDED_PREFIX_CMD_RE.match(rem)
+            or re.match(r"^(?:example|instance|axiom|opaque|constant)\b", rem)
+        ):
+            break
         cmd_line += stripped.count("\n", 0, span[1]) + after.count("\n", 0, lead)
-        stripped = after[lead:]
-    return stripped, cmd_line
+        cmd_offset += span[1] + lead
+        stripped = rem
+    return stripped, cmd_offset, cmd_line
+
+
+def _scan_scoped_grind_patterns(syntax: str) -> list[tuple[int, str]]:
+    """Scan masked Lean syntax independently for `scoped grind_pattern` commands.
+
+    `lean_source.COMMAND` does not list `grind_pattern`, so `command_starts()` never emits
+    a chunk boundary for it; scanning `syntax` directly captures every `scoped grind_pattern`
+    command (including multi-line continuations) with its exact 1-based line number.
+    """
+    out: list[tuple[int, str]] = []
+    n = len(syntax)
+    for m in _SCOPED_GRIND_PATTERN_LINE_RE.finditer(syntax):
+        gp_line = syntax.count("\n", 0, m.start()) + 1
+        base_indent = len(m.group("indent"))
+        parts = [f"scoped grind_pattern{m.group('rest')}"]
+        pos = m.end()
+        while pos < n and syntax[pos] == "\n":
+            nxt_start = pos + 1
+            nxt_end = syntax.find("\n", nxt_start)
+            if nxt_end < 0:
+                nxt_end = n
+            nxt_line = syntax[nxt_start:nxt_end]
+            if not nxt_line.strip():
+                break
+            nxt_indent = len(nxt_line) - len(nxt_line.lstrip(" \t"))
+            if nxt_indent <= base_indent:
+                break
+            parts.append(nxt_line)
+            pos = nxt_end
+        out.append((gp_line, " ".join(" ".join(parts).split())))
+    return out
+
+
+def _extract_attr_targets(after_bracket: str, attr_indent: int) -> list[str]:
+    """Extract declaration target names belonging to a standalone `attribute [...]` command,
+    stopping before any blank line, unindented directive (such as `scoped grind_pattern` or
+    `assert_not_exists`), or non-identifier syntax."""
+    lines = after_bracket.splitlines()
+    if not lines:
+        return []
+    targets: list[str] = []
+    first = lines[0].strip()
+    if first:
+        for tok in first.split():
+            if LEAN_NAME_RE.fullmatch(tok) and tok not in _ATTR_NON_TARGET_KW:
+                targets.append(tok)
+            else:
+                return targets
+    for ln in lines[1:]:
+        stripped_ln = ln.strip()
+        if not stripped_ln:
+            break
+        indent = len(ln) - len(ln.lstrip(" \t"))
+        if indent <= attr_indent:
+            break
+        if not _PURE_NAME_LINE_RE.match(stripped_ln):
+            break
+        toks = stripped_ln.split()
+        if any(tok in _ATTR_NON_TARGET_KW for tok in toks):
+            break
+        targets.extend(toks)
+    return targets
 
 
 def _scan_lean_decls(
@@ -1621,7 +1721,7 @@ def _scan_lean_decls(
     is_module = bool(re.match(r"^\s*module\b", syntax, re.M))
     scopes: list[_LeanScope] = [_LeanScope("", False, not is_module, False)]
     decls: list[_ParsedLeanDecl] = []
-    grind_patterns: list[tuple[int, str]] = []
+    grind_patterns = _scan_scoped_grind_patterns(syntax)
     standalone_scoped_grinds: list[tuple[int, str]] = []
     # Standalone `attribute [...] name1 name2` assignments keyed by `(ns_prefix, target_name)`.
     standalone_attrs: list[tuple[str, str, set[str], dict[str, int]]] = []
@@ -1633,14 +1733,12 @@ def _scan_lean_decls(
         stripped = cmd[lead_ws:]
         if not stripped:
             continue
-        cmd_line = syntax.count("\n", 0, pos + lead_ws) + 1
-        stripped, cmd_line = _strip_multiline_in_prefixes(stripped, cmd_line)
+        cmd_offset = pos + lead_ws
+        cmd_line = syntax.count("\n", 0, cmd_offset) + 1
+        stripped, cmd_offset, cmd_line = _strip_multiline_in_prefixes(
+            stripped, cmd_offset, cmd_line
+        )
         if not stripped:
-            continue
-
-        if _SCOPED_GRIND_PATTERN_RE.match(stripped):
-            norm_gp = " ".join(stripped.split())
-            grind_patterns.append((cmd_line, norm_gp))
             continue
 
         # Standalone `attribute [...] target1 target2` (not `attribute [...] ... in ...`, already
@@ -1665,18 +1763,18 @@ def _scan_lean_decls(
                                 inner, inner_line, default_scope=default_scope
                             )
                             if s_attrs:
-                                targets = [
-                                    nm.group(0)
-                                    for nm in LEAN_NAME_RE.finditer(stripped[j + 1 :])
-                                ]
+                                line_start = syntax.rfind("\n", 0, cmd_offset) + 1
+                                attr_indent = cmd_offset - line_start
+                                targets = _extract_attr_targets(stripped[j + 1 :], attr_indent)
                                 ns_prefix = ".".join(s.label for s in scopes if s.is_ns)
                                 for tgt in targets:
                                     standalone_attrs.append((ns_prefix, tgt, s_attrs, s_lines))
                                 if "scoped grind" in s_attrs:
                                     sg_ln = s_lines.get("scoped grind", inner_line)
-                                    standalone_scoped_grinds.append(
-                                        (sg_ln, " ".join(stripped.split()))
+                                    norm_sa = " ".join(
+                                        f"{stripped[: j + 1]} {' '.join(targets)}".split()
                                     )
+                                    standalone_scoped_grinds.append((sg_ln, norm_sa))
                             break
                     j += 1
             continue
@@ -1699,8 +1797,10 @@ def _scan_lean_decls(
         m_sc = _SCOPE_KW_RE.match(tail)
         if m_sc:
             kw = m_sc.group(1)
-            arg = tail[m_sc.end() :].lstrip()
-            m_lbl = LEAN_NAME_RE.match(arg) if arg else None
+            nl = tail.find("\n", m_sc.end())
+            same_line = tail[m_sc.end() : nl] if nl >= 0 else tail[m_sc.end() :]
+            arg = same_line.lstrip(" \t")
+            m_lbl = LEAN_NAME_RE.match(arg) if (arg and kw != "mutual") else None
             label = m_lbl.group(0) if m_lbl else ""
             outer = scopes[-1]
             pub = False if "private" in modifiers else (outer.is_public or "public" in modifiers)
@@ -2312,8 +2412,9 @@ def check_markdown_local_links(root: Path, snap: DiffSnapshot) -> CheckResult:
                 continue
             fm = _MD_FENCE_OPEN_RE.match(raw_line)
             if fm:
-                fence_char = fm.group(1)[0]
-                fence_len = len(fm.group(1))
+                fence_tok = fm.group(1) or fm.group(2)
+                fence_char = fence_tok[0]
+                fence_len = len(fence_tok)
                 continue
             if lineno not in line_set:
                 continue

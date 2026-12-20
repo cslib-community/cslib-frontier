@@ -1796,6 +1796,134 @@ class LeanSurfaceMetaAndLinkTests(TempRepoTestCase):
         )
         self.assertEqual(pf.CSLIB_TACTIC_INIT_COMPANION, fl_comp)
 
+    def test_scoped_grind_pattern_only_and_attr_target_boundary(self) -> None:
+        # 1. A module adding ONLY `scoped grind_pattern` (no `@[scoped grind]` attribute) MUST
+        #    trigger `[unexercised-grind]` and clear once a `grind` caller is added.
+        self._git("checkout", "-b", "feat/grind-pattern-only")
+        self._write(
+            "CslibFrontier/Algorithms/GrindPatOnly.lean",
+            "module\npublic section\n"
+            "theorem helper_bound (n : Nat) : n ≤ n := le_rfl\n"
+            "scoped grind_pattern helper_bound => n + 0\n"
+            "end\n",
+        )
+        self._commit("feat(Algorithms): add scoped grind_pattern only")
+        rc, payload = self._run_cli()
+        self.assertEqual(rc, 0)
+        chk = self._check_map(payload)["lean-surface-hygiene"]
+        self.assertEqual(chk["status"], "WARN")
+        joined = "\n".join(chk["details"])
+        self.assertIn("[unexercised-grind]", joined)
+        self.assertIn("`scoped grind_pattern`", joined)
+
+        # Adding a genuine `grind` caller clears `[unexercised-grind]`.
+        self._write(
+            "CslibFrontierTests/GrindPatOnlyTest.lean",
+            "module\ntheorem check_gp (n : Nat) : n ≤ n := by\n  grind\n",
+        )
+        self._commit("test: exercise scoped grind_pattern")
+        _, payload2 = self._run_cli()
+        joined2 = "\n".join(self._check_map(payload2)["lean-surface-hygiene"]["details"])
+        self.assertNotIn("[unexercised-grind]", joined2)
+
+        # 2. Standalone `attribute [scoped grind =]` followed by `scoped grind_pattern` lines must
+        #    NOT leak `scoped grind` onto declarations named only in the `grind_pattern` lines,
+        #    while still capturing legitimate indented multi-line targets.
+        self._git("checkout", "main")
+        self._write(
+            "CslibFrontier/Crypto/LayoutAttrBoundary.lean",
+            "module\npublic section\nnamespace Demo\n"
+            "theorem real_a : True := trivial\n"
+            "theorem real_b : True := trivial\n"
+            "theorem pat_only_thm : True := trivial\n"
+            "attribute [scoped grind =] real_a\n"
+            "  real_b\n\n"
+            "scoped grind_pattern pat_only_thm => real_a\n"
+            "end Demo\nend\n",
+        )
+        self._commit("feat: seed attribute + grind_pattern boundary")
+
+        self._git("checkout", "-b", "refactor/edit-grind-pattern")
+        # Editing/removing the `scoped grind_pattern` line must NOT cause `[dropped-attr]` on
+        # `pat_only_thm`, and `_scan_lean_decls` must attach `scoped grind` ONLY to `real_a`/`real_b`.
+        base_text = (self.repo / "CslibFrontier/Crypto/LayoutAttrBoundary.lean").read_text(
+            encoding="utf-8"
+        )
+        decls, gps, sa_grinds, _, _ = pf._scan_lean_decls(base_text)
+        by_short = {d.short_name: d for d in decls}
+        self.assertIn("scoped grind", by_short["real_a"].attrs)
+        self.assertIn("scoped grind", by_short["real_b"].attrs)
+        self.assertNotIn("scoped grind", by_short["pat_only_thm"].attrs)
+        self.assertEqual(len(gps), 1)
+        self.assertEqual(gps[0][0], 10)
+        self.assertEqual(len(sa_grinds), 1)
+        self.assertNotIn("pat_only_thm", sa_grinds[0][1])
+
+        self._write(
+            "CslibFrontier/Crypto/LayoutAttrBoundary.lean",
+            "module\npublic section\nnamespace Demo\n"
+            "theorem real_a : True := trivial\n"
+            "theorem real_b : True := trivial\n"
+            "theorem pat_only_thm : True := trivial\n"
+            "attribute [scoped grind =] real_a\n"
+            "  real_b\n"
+            "end Demo\nend\n",
+        )
+        self._commit("refactor: drop grind_pattern without touching attr targets")
+        body = self._write(
+            "../gp_body.md",
+            "Refactors `CslibFrontier/Crypto/LayoutAttrBoundary.lean` (`pat_only_thm`).\n\n"
+            + VALID_QPASS,
+        )
+        rc_b, payload_b = self._run_cli("--body-file", str(body), "--strict")
+        self.assertEqual(rc_b, 0, json.dumps(payload_b, indent=2))
+        self.assertEqual(self._check_map(payload_b)["lean-surface-hygiene"]["status"], "PASS")
+
+    def test_scope_keywords_do_not_cross_newlines_and_extended_in_prefixes(self) -> None:
+        text = (
+            "module\n"
+            "public section\n"
+            "assert_not_exists Mathlib.Foo.Bar\n"
+            "namespace Outer\n"
+            "section\n"
+            "register_simp_attr my_simps\n"
+            "theorem inside_anon : True := trivial\n"
+            "end\n"
+            "assert_not_exists Another.Mod\n"
+            "scoped attribute [simp] inside_anon in\n"
+            "theorem after_scoped_attr_in : True := trivial\n"
+            "unseal inside_anon in\n"
+            "theorem after_unseal_in : True := trivial\n"
+            "#guard_msgs in\n"
+            "theorem after_guard_msgs_in : True := trivial\n"
+            "#check let x := 1 in x\n"
+            "end Outer\n"
+            "end\n"
+        )
+        decls, _, _, _, _ = pf._scan_lean_decls(text)
+        by_short = {d.short_name: d for d in decls}
+        self.assertEqual(by_short["inside_anon"].qname, "Outer.inside_anon")
+        self.assertFalse(by_short["inside_anon"].is_private)
+        self.assertEqual(by_short["after_scoped_attr_in"].qname, "Outer.after_scoped_attr_in")
+        self.assertFalse(by_short["after_scoped_attr_in"].is_private)
+        self.assertEqual(by_short["after_unseal_in"].qname, "Outer.after_unseal_in")
+        self.assertEqual(by_short["after_guard_msgs_in"].qname, "Outer.after_guard_msgs_in")
+
+    def test_markdown_backtick_inline_code_does_not_open_fence(self) -> None:
+        self._git("checkout", "-b", "doc/backtick-inline-fence")
+        self._write(
+            "results/inline-fence.md",
+            "# Inline code line\n\n"
+            "```inline_code_not_a_fence```\n\n"
+            "See [missing](results/does-not-exist.md).\n",
+        )
+        self._commit("doc: add markdown with triple-backtick inline code")
+        rc, payload = self._run_cli()
+        self.assertEqual(rc, 1)
+        chk = self._check_map(payload)["markdown-local-links"]
+        self.assertEqual(chk["status"], "FAIL")
+        self.assertIn("does-not-exist.md", "\n".join(chk["details"]))
+
 
 if __name__ == "__main__":
     unittest.main()
