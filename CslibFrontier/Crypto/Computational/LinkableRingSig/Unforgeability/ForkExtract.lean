@@ -367,7 +367,9 @@ private theorem lsag_fork_pt_of_run (isLink : Bool) (M : LSAGReplayMachine)
   dsimp only [ver, sel, det, ctx, lsagTypedSeedCtx] at hout
   rw [hk, hc] at hout
   refine ⟨e, hp.preOk, hp.ring_pos, hfmt, ?_, hqIdx, by omega, hout⟩
-  rw [hfind]; dsimp only [ver, sel, det, ctx, lsagTypedSeedCtx]; rw [hc]
+  rw [hfind]
+  dsimp only [ver, sel, det, ctx, lsagTypedSeedCtx]
+  rw [hc]
 
 private theorem lsag_fork_witness_extract (isLink : Bool) {m ringSize Q_adv : ℕ}
     (s : LSAGTypedSeed F m ringSize Q_adv) {n maxVerify : ℕ}
@@ -441,7 +443,9 @@ private theorem forkProg_onTapes_spec_aux {m Q_fork : ℕ} {Seed Out : Type}
     (List.ofFn (Probability.Forking.splice j ans1 ans2))
   dsimp only [Probability.Forking.onTapes, OracleComp.forkingAlgorithm] at hon
   cases h1 : OracleComp.validIndex Q_fork rw1.2.length (OracleComp.forkNamedPosition rw1) with
-  | none => rw [show OracleComp.validIndex Q_fork _ _ = none from h1] at hon; cases hon
+  | none =>
+    rw [show OracleComp.validIndex Q_fork _ _ = none from h1] at hon
+    cases hon
   | some j1 =>
     rw [show OracleComp.validIndex Q_fork _ _ = some j1 from h1] at hon
     dsimp only at hon
@@ -451,14 +455,11 @@ private theorem forkProg_onTapes_spec_aux {m Q_fork : ℕ} {Seed Out : Type}
     subst hj1
     have hout1 : rw1 = ((idx1, f1), q1) := congrArg (Prod.fst ∘ Prod.snd) hprod
     have hout2 : rw2 = ((idx2, f2), q2) := congrArg (Prod.snd ∘ Prod.snd) hprod
-    have hidx1 : idx1 = some j1.val := by
-      have h : OracleComp.forkNamedPosition rw1 = some j1.val :=
-        (OracleComp.validIndex_eq_some h1).1
-      rw [hout1] at h; exact h
-    have hidx2 : idx2 = some j1.val := by
-      have h : OracleComp.forkNamedPosition rw2 = some j1.val :=
+    have hidx1 : idx1 = some j1.val :=
+      (congrArg OracleComp.forkNamedPosition hout1).symm.trans (OracleComp.validIndex_eq_some h1).1
+    have hidx2 : idx2 = some j1.val :=
+      (congrArg OracleComp.forkNamedPosition hout2).symm.trans
         (OracleComp.validIndex_eq_some hcond.1).1
-      rw [hout2] at h; exact h
     have htake : rw1.2.take (j1.val + 1) = rw2.2.take (j1.val + 1) :=
       OracleComp.take_runWithAnswers _ (progOf s) (by
         rw [Probability.Forking.ofFn_splice,

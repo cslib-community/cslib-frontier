@@ -520,7 +520,7 @@ private theorem lsag_gameCoreProg_det_sel (spec : F.LSAGGameSpec) (t : F.LSAGCor
   dsimp only [lsagGameCoreProg] at hcore
   simp only [hctx, hsb, htp] at hcore
   rw [OracleComp.runWithAnswers_bind] at hcore
-  generalize hr0_def : OracleComp.runWithAnswers defaultAns
+  generalize OracleComp.runWithAnswers defaultAns
     ((OracleComp.interpret
       (m := StateT WordLSAGForkState (OracleComp (fun _ : List Bool => BitString t.m)))
       (F.lsagTypedForkStep t.ctx0 (List.ofFn t.simBanks) t.m)

@@ -229,15 +229,21 @@ private theorem lsagGame_succProb_le_of_controlWithin
   let Q_fork : ℕ → ℕ := fun n => Q_adv n + Q_adv n + 1
   let dlAdv := F.lsagGenericDLAdversary isLink ringSize chalBits Q_adv ringMax Q_adv Q_fork Q_adv
     machine c dm pubC pubD
-  have hQreal : ComputableInPolyTime Q_real encUnary encUnary := by dsimp only [Q_real]; fun_prop
-  have hrmReal : ComputableInPolyTime ringMaxReal encUnary encUnary := by
-    dsimp only [ringMaxReal]; fun_prop
-  have hQadv : ComputableInPolyTime Q_adv encUnary encUnary := by dsimp only [Q_adv]; fun_prop
-  have hrm : ComputableInPolyTime ringMax encUnary encUnary := by dsimp only [ringMax]; fun_prop
+  have hpoly (a b : ℕ) {f : ℕ → ℕ} (hf : ComputableInPolyTime f encUnary encUnary) :
+      ComputableInPolyTime (fun n => a * (f n + 1) ^ b) encUnary encUnary := by fun_prop
+  have hpub : ComputableInPolyTime (fun n => pubC * (n + 1) ^ pubD) encUnary encUnary :=
+    hpoly pubC pubD (by fun_prop)
+  have hQreal : ComputableInPolyTime Q_real encUnary encUnary := hpoly qc qd hpub
+  have hrmReal : ComputableInPolyTime ringMaxReal encUnary encUnary := hpoly dc dd hQreal
+  have hQadv : ComputableInPolyTime Q_adv encUnary encUnary := hpoly c dm hpub
+  have hrm : ComputableInPolyTime ringMax encUnary encUnary := hpoly dc dd hQadv
+  have hQfork : ComputableInPolyTime Q_fork encUnary encUnary := by
+    dsimp only [Q_fork]
+    fun_prop
   have hdl : IsPPTOn F.toPrimeOrderGroupFamily.encDiscreteLogInput encBits
       (fun x => dlAdv x.1 x.2) :=
-    F.isPPTOn_lsagGenericDLAdversary isLink hring hchal hQadv hrm hQadv
-      (by dsimp only [Q_fork]; fun_prop) hQadv machine c dm pubC pubD
+    F.isPPTOn_lsagGenericDLAdversary isLink hring hchal hQadv hrm hQadv hQfork hQadv
+      machine c dm pubC pubD
   obtain ⟨B, hB, hwith⟩ := exists_withinControlProfile_of_isPPTOn hdl
   refine ⟨B, Q_real, ringMaxReal, Q_adv, ringMax, hB, hQreal, hrmReal, hQadv, hrm, fun n => ?_⟩
   have hred := hgame machine c dm pubC pubD dc dd n
@@ -384,37 +390,39 @@ theorem isOraclePPTOn_lsagSmallOrderForge {chalBits : ℕ → ℕ}
     IsOraclePPTOn (encProd encUnary (encWordLSAGPublicInput F)) encWordLSAGForge
       (F.lsagSmallOrderForge chalBits M) := by
   have _ := F.toPrimeOrderGroupFamily.computableInPolyTime_findExpAux M
-  let E := encProd encUnary (encWordLSAGPublicInput F)
   have hpt : ComputableInPolyTime (fun a : ℕ × WordLSAGPublicInput F =>
       lsagHashPointWord [a.2.ringKeys.headD []]
         (F.lsagKeyImage a.2.desc a.2.tagBase
           (F.toPrimeOrderGroupFamily.findExpAux a.2.desc (a.2.ringKeys.headD []) M))
         [] (F.smul (a.2.desc, 0, F.encode a.2.desc (F.generator a.2.desc)))
-        (F.smul (a.2.desc, 0, F.encode a.2.desc (F.generator a.2.desc)))) E encBits := by
-    dsimp only [E]; unfold lsagHashPointWord; fun_prop
+        (F.smul (a.2.desc, 0, F.encode a.2.desc (F.generator a.2.desc))))
+      (encProd encUnary (encWordLSAGPublicInput F)) encBits := by
+    unfold lsagHashPointWord
+    fun_prop
   have hord : ComputableInPolyTime
       (fun p : (ℕ × WordLSAGPublicInput F) × List Bool => F.order p.1.2.desc)
-      (encProd E encBits) encNat :=
-    F.computableInPolyTime_order.comp (by dsimp only [E]; fun_prop)
-  have hs0 : ComputableInPolyTime
+      (encProd (encProd encUnary (encWordLSAGPublicInput F)) encBits) encNat :=
+    F.computableInPolyTime_order.comp (by fun_prop)
+  have _ : ComputableInPolyTime
       (fun p : (ℕ × WordLSAGPublicInput F) × List Bool =>
         ((F.order p.1.2.desc - (ofBits p.2 * ofBits (F.toPrimeOrderGroupFamily.findExpAux
           p.1.2.desc (p.1.2.ringKeys.headD []) M)) % F.order p.1.2.desc) %
-          F.order p.1.2.desc).bits) (encProd E encBits) encBits :=
-    F.computableInPolyTime_mod_order_bits (by dsimp only [E]; fun_prop)
+          F.order p.1.2.desc).bits)
+      (encProd (encProd encUnary (encWordLSAGPublicInput F)) encBits) encBits :=
+    F.computableInPolyTime_mod_order_bits (by fun_prop)
       (ComputableInPolyTime.binary_sub' hord
-        (ComputableInPolyTime.binary_mod' (by dsimp only [E]; fun_prop) hord))
+        (ComputableInPolyTime.binary_mod' (by fun_prop) hord))
   unfold lsagSmallOrderForge
   exact (IsOraclePPTOn.query_take true hpt
-    (by dsimp only [E]; fun_prop : ComputableInPolyTime
-      (fun a : ℕ × WordLSAGPublicInput F => chalBits a.1) E encUnary)).map_with
+    (by fun_prop : ComputableInPolyTime (fun a : ℕ × WordLSAGPublicInput F => chalBits a.1)
+      (encProd encUnary (encWordLSAGPublicInput F)) encUnary)).map_with
     (f := fun a c₀ => (⟨[a.2.ringKeys.headD []], [],
       ⟨F.lsagKeyImage a.2.desc a.2.tagBase
         (F.toPrimeOrderGroupFamily.findExpAux a.2.desc (a.2.ringKeys.headD []) M), c₀,
         [((F.order a.2.desc - (ofBits c₀ * ofBits (F.toPrimeOrderGroupFamily.findExpAux
           a.2.desc (a.2.ringKeys.headD []) M)) % F.order a.2.desc) %
           F.order a.2.desc).bits]⟩⟩ : WordLSAGForge))
-    (by dsimp only [E]; fun_prop)
+    (by fun_prop)
 
 /-- `lsagSmallOrderLinkAdv` is uniform strict oracle-PPT whenever `chalBits` is polynomial-time
 computable. -/

@@ -670,8 +670,8 @@ private theorem lsagGenericForkFinish_eq_of_witness (isLink : Bool)
       Q_fork j rwOut rwQueries) :
     F.lsagGenericForkFinish isLink input runOut = rwOut ∧ rwOut.forkCode = j + 1 := by
   have hmax := hp.maxTag_eq
-  have hmaxLe : j + 1 ≤ input.banks.answers.length := by
-    have := hp.j_lt; have := hp.len_le; omega
+  have hmaxLe : j + 1 ≤ input.banks.answers.length :=
+    Nat.succ_le_of_lt (lt_of_lt_of_le (lt_of_lt_of_le hp.j_lt hp.len_le) hlenAns)
   rw [hp.out_eq]
   refine ⟨?_, rfl⟩
   unfold lsagGenericForkFinish lsagFinWalk
@@ -683,7 +683,7 @@ private theorem lsagGenericForkFinish_eq_of_witness (isLink : Bool)
     apply hif
     simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq]
     exact ⟨⟨⟨⟨⟨⟨⟨⟨hp.preOk, hp.ring_pos⟩, hp.totalVerify_le⟩, hp.ver_ok⟩, hp.kStar_eq⟩,
-      by rw [hmax]; exact Nat.succ_pos _⟩, hp.qNext_pos⟩, hp.qNext_eq⟩, by rw [hmax]; exact hmaxLe⟩
+      hmax.symm ▸ Nat.succ_pos _⟩, hp.qNext_pos⟩, hp.qNext_eq⟩, hmax.symm ▸ hmaxLe⟩
 
 private theorem lsagGenericForkFinish_of_forkProg (isLink : Bool) (M : LSAGReplayMachine)
     (n m ringSize Q_adv Q_fork : ℕ) (hle : Q_adv + Q_adv ≤ Q_fork)

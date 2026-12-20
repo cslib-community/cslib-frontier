@@ -709,28 +709,17 @@ private theorem computableInPolyTime_lsagSignWordPost :
       (encProd (encProd (encProd (encWordLSAGSignInput F) (encProd encNat (encList encBits)))
         encBits) (encProd encUnary (encProd encBits encBits)))
       encWordLSAGSig := by
-  let E := encProd (encProd (encProd (encWordLSAGSignInput F) (encProd encNat (encList encBits)))
-    encBits) (encProd encUnary (encProd encBits encBits))
-  have htake : ComputableInPolyTime
-      (fun p : ((WordLSAGSignInput F × ℕ × List (List Bool)) × List Bool) ×
-        ℕ × List Bool × List Bool => p.1.1.2.2.take p.1.1.1.signerIdx) E (encList encBits) :=
-    ComputableInPolyTime.listTakeWithInput
-      (by dsimp only [E]; fun_prop) (by dsimp only [E]; fun_prop)
-  have hdrop : ComputableInPolyTime
-      (fun p : ((WordLSAGSignInput F × ℕ × List (List Bool)) × List Bool) ×
-        ℕ × List Bool × List Bool => p.1.1.2.2.drop (p.1.1.1.signerIdx + 1)) E (encList encBits) :=
-    ComputableInPolyTime.listDropWithInput
-      (by dsimp only [E]; fun_prop) (by dsimp only [E]; fun_prop)
-  have hresp := (ComputableInPolyTime.listAppend encBits).comp
-    (htake.prod ((ComputableInPolyTime.cons encBits).comp
-      (F.computableInPolyTime_lsagSignWordClose.prod hdrop)))
   exact (by fun_prop : ComputableInPolyTime
     (fun x : List Bool × List Bool × List (List Bool) => (⟨x.1, x.2.1, x.2.2⟩ : WordLSAGSig))
     (encProd encBits (encProd encBits (encList encBits))) encWordLSAGSig).comp
-    (ComputableInPolyTime.prod (by dsimp only [E]; fun_prop)
+    (ComputableInPolyTime.prod (by fun_prop)
       (ComputableInPolyTime.prod
-        (ComputableInPolyTime.ite (by dsimp only [E]; fun_prop) (by dsimp only [E]; fun_prop)
-          (by dsimp only [E]; fun_prop)) hresp))
+        (ComputableInPolyTime.ite (by fun_prop) (by fun_prop) (by fun_prop))
+        ((ComputableInPolyTime.listAppend encBits).comp
+          ((ComputableInPolyTime.listTakeWithInput (by fun_prop) (by fun_prop)).prod
+            ((ComputableInPolyTime.cons encBits).comp
+              (F.computableInPolyTime_lsagSignWordClose.prod
+                (ComputableInPolyTime.listDropWithInput (by fun_prop) (by fun_prop))))))))
 
 /-- `lsagSignWord` is uniform strict oracle PPT in its full inputs. -/
 theorem isOraclePPTOn_lsagSignWord :

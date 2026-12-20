@@ -660,7 +660,7 @@ theorem lsagTypedForkCore_runWithAnswers (isLink : Bool) (M : LSAGReplayMachine)
   simp only [List.length_nil, List.drop_zero, List.nil_append] at hrun
   dsimp only [rw, lsagTypedForkCore]
   rw [OracleComp.runWithAnswers_bind]
-  generalize hrwRun : OracleComp.runWithAnswers defaultAns
+  generalize OracleComp.runWithAnswers defaultAns
     ((OracleComp.interpret
       (m := StateT WordLSAGForkState (OracleComp (fun _ : List Bool => BitString m)))
       (F.lsagTypedForkStep ctx (List.ofFn s.simBanks) m)
@@ -823,7 +823,7 @@ theorem lsagTypedForkProg_runWithAnswers (isLink : Bool) (M : LSAGReplayMachine)
     n m ringSize Q_adv maxVerify Q_fork s ansVec hadv hq
   dsimp only [lsagTypedForkProg]
   rw [OracleComp.runWithAnswers_bind]
-  generalize hcoreRw : OracleComp.runWithAnswers (fun _ : Fin m => false)
+  generalize OracleComp.runWithAnswers (fun _ : Fin m => false)
     (F.lsagTypedForkCore isLink M n m ringSize Q_adv maxVerify s) (List.ofFn ansVec) = coreRw
     at hspec hlenLe hbody ⊢
   split_ifs at hbody with hguard
