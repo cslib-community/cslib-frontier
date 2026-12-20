@@ -14,25 +14,24 @@ import CslibFrontier.Computability.Languages.Code.ShuffleCodes
 -/
 
 register_result "shuffle-codes-of-index-n" where
-  title := "Shuffle codes of index n: inclusions, hypercodes, and finiteness of regular and \
-    context-free codes"
+  title := "Shuffle codes of index n: index-one classes and the inclusions of Fig. 6.1"
   topic := "formal languages"
   sources := [
     { paper := JurgensenKonstantinidis1997,
-      theorem := "Definitions (C_in), (C_on), (C_pn), (C_sn), (C_h); Fig. 6.1; Theorem 6.2(b)–(d)",
-      locator := "Section 6, pp. 552–554" }
+      theorem := "Definitions (C_in), (C_on), (C_pn), (C_sn); Fig. 6.1",
+      locator := "Section 6, pp. 552–553" }
   ]
   theorems := [
-    Cslib.Language.isHypercode_iff_forall_isShuffleFree_iShuffle,
-    Cslib.Language.IsShuffleFree.finite_of_pShuffle_of_isRegular,
-    Cslib.Language.IsShuffleFree.finite_of_sShuffle_of_isRegular,
-    Cslib.Language.IsShuffleFree.finite_of_iShuffle_of_isRegular,
-    Cslib.Language.IsShuffleFree.finite_of_oShuffle_of_isRegular,
-    Cslib.Language.IsShuffleFree.finite_of_oShuffle_two_of_isContextFree,
-    Cslib.Language.IsShuffleFree.finite_of_pShuffle_of_isContextFree,
-    Cslib.Language.IsShuffleFree.finite_of_sShuffle_of_isContextFree,
-    Cslib.Language.IsShuffleFree.finite_of_iShuffle_of_isContextFree,
-    Cslib.Language.IsShuffleFree.finite_of_oShuffle_of_isContextFree
+    Cslib.Language.IsShuffleFree.pShuffle_of_iShuffle,
+    Cslib.Language.IsShuffleFree.sShuffle_of_iShuffle,
+    Cslib.Language.IsShuffleFree.pShuffle_of_oShuffle,
+    Cslib.Language.IsShuffleFree.sShuffle_of_oShuffle,
+    Cslib.Language.IsShuffleFree.iShuffle_of_oShuffle_succ,
+    Cslib.Language.IsShuffleFree.oShuffle_of_iShuffle_succ,
+    Cslib.Language.IsShuffleFree.iShuffle_of_pShuffle_succ,
+    Cslib.Language.IsShuffleFree.iShuffle_of_sShuffle_succ,
+    Cslib.Language.IsShuffleFree.oShuffle_of_pShuffle_succ,
+    Cslib.Language.IsShuffleFree.oShuffle_of_sShuffle_succ
   ]
   corollaries := [
     Cslib.Language.isShuffleFree_pShuffle_one_iff,
@@ -43,42 +42,35 @@ register_result "shuffle-codes-of-index-n" where
     Cslib.Language.IsShuffleFree.sShuffle_of_succ,
     Cslib.Language.IsShuffleFree.iShuffle_of_succ,
     Cslib.Language.IsShuffleFree.oShuffle_of_succ,
-    Cslib.Language.IsShuffleFree.pShuffle_of_iShuffle,
-    Cslib.Language.IsShuffleFree.sShuffle_of_iShuffle,
-    Cslib.Language.IsShuffleFree.pShuffle_of_oShuffle,
-    Cslib.Language.IsShuffleFree.sShuffle_of_oShuffle,
-    Cslib.Language.IsShuffleFree.iShuffle_of_oShuffle_succ,
-    Cslib.Language.IsShuffleFree.oShuffle_of_iShuffle_succ,
-    Cslib.Language.IsShuffleFree.iShuffle_of_pShuffle_succ,
-    Cslib.Language.IsShuffleFree.iShuffle_of_sShuffle_succ,
-    Cslib.Language.IsShuffleFree.oShuffle_of_pShuffle_succ,
-    Cslib.Language.IsShuffleFree.oShuffle_of_sShuffle_succ,
     Cslib.Language.IsShuffleFree.isOutfixFree_of_pShuffle,
     Cslib.Language.IsShuffleFree.isOutfixFree_of_sShuffle,
     Cslib.Language.IsShuffleFree.isOutfixFree_of_iShuffle,
     Cslib.Language.IsShuffleFree.isOutfixFree_of_oShuffle,
     Cslib.Language.IsShuffleFree.oShuffle_two_of_pShuffle,
     Cslib.Language.IsShuffleFree.oShuffle_two_of_sShuffle,
-    Cslib.Language.IsShuffleFree.oShuffle_two_of_iShuffle,
-    Cslib.Language.sublist_iff_exists_iShuffle
+    Cslib.Language.IsShuffleFree.oShuffle_two_of_iShuffle
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Independent agent primary-source checks against JurgensenKonstantinidis1997 \
+    (first edition, Vol. 1, Ch. 8, printed pp. 552–554, with pp. 516 and 522; scan SHA-256 \
+    10c9ada5…a83bab): firsthand check by co18898-shuffle-source at commit a08bc36235, which \
+    passed the definitions and index-one classes and asked for the infix half of the lower \
+    Fig. 6.1 connector, \
+    https://github.com/cslib-community/cslib-frontier/pull/17422#issuecomment-7878359953; \
+    delta check of the added bridges and the four lower-connector inclusions by \
+    coordinator-codex-edemaine at commit f51e95a101, \
+    https://github.com/cslib-community/cslib-frontier/pull/17422#issuecomment-7879025306. \
+    Statements unchanged since; the finiteness and hypercode results were moved to a follow-up \
+    entry at the checker's request. Agent review, not human review."
   scope := "Defines the four insertion relations of index `n` (`IShuffle`, `OShuffle`, \
     `PShuffle`, `SShuffle`) through lists of interleaved pairs, and the corresponding classes \
     of `iₙ`-, `oₙ`-, `pₙ`- and `sₙ`-codes as `IsShuffleFree`. Like the repository's \
     `IsPrefixFree`, these predicates do not exclude the empty word. Proves that index `1` gives \
     the prefix, suffix, infix and outfix codes, and all non-strict inclusions of the full \
     Fig. 6.1 diagram (each class decreasing in `n`, `iₙ ∪ oₙ ⊆ pₙ ∩ sₙ`, \
-    `iₙ₊₁ ∪ oₙ₊₁ ⊆ iₙ ∩ oₙ`, `pₙ₊₁ ∪ sₙ₊₁ ⊆ iₙ ∩ oₙ`), that \
-    shuffle codes of index `n ≥ 2` are outfix codes, hence Theorem 6.2(b) over finite \
-    alphabets via Theorem 6.2(a), that shuffle codes of index `n ≥ 3` are `o₂`-codes, \
-    Theorem 6.2(c), (d) via the Bar-Hillel pumping lemma, and that \
-    hypercodes are the languages that are `iₙ`-codes for all `n`. Properness of the \
-    inclusions (the separating languages of the source) is not formalized. Deviation: the \
-    context-free finiteness theorems drop the source's standing finite-alphabet assumption, \
-    which is not needed because a Mathlib `ContextFreeGrammar` has finitely many rules and \
-    hence generates words over a finite set of terminals; the regular ones keep it, where it \
-    is necessary. Extensions: the source assumes an alphabet with more than one letter \
-    (p. 522) and indices starting at `1` (p. 516); the Lean statements admit empty and unary \
-    alphabets and index `0`. Index `0` is harmless: freeness at index `1` implies freeness at \
-    index `0` (`*_of_succ`)."
+    `iₙ₊₁ ∪ oₙ₊₁ ⊆ iₙ ∩ oₙ`, `pₙ₊₁ ∪ sₙ₊₁ ⊆ iₙ ∩ oₙ`), and, as consequences, that shuffle codes \
+    of index `n ≥ 2` (`n ≥ 1` for `oₙ`) are outfix codes and those of index `n ≥ 3` are \
+    `o₂`-codes. Properness of the inclusions (the separating languages of the source) is not \
+    formalized. Extensions: the source assumes an alphabet with more than one letter (p. 522) \
+    and indices starting at `1` (p. 516); the Lean statements admit empty and unary alphabets \
+    and index `0`, and no alphabet size bound is needed."
