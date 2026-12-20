@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.MPC.Asymptotic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Probability.PMF.Subsingleton
 
 /-!
 # The empty coalition of a protocol family
@@ -54,6 +55,8 @@ correctness of the outputs up to a negligible error.
 * `Cslib.Crypto.Protocols.MPC.ProtocolFamily.SemiHonestSecure.empty_of_forall_negligible`:
   statistical closeness of the real and ideal games at any coalition gives security against the
   empty coalition.
+* `Cslib.Crypto.Protocols.MPC.idealJoint_empty_congr`: any two empty-coalition simulators induce
+  the same `idealJoint` distribution.
 -/
 
 public section
@@ -82,6 +85,15 @@ ignoring the views of the parties in `I`. -/
     Environment P I where
   choose := Z.choose
   guess n d st r := Z.guess n d st (fun i => isEmptyElim i, r.2)
+
+/-- Any two empty-coalition simulators induce the same `idealJoint` distribution. -/
+theorem idealJoint_empty_congr {m : ℕ} {spec : MultiOracleSpec} {sc : Schedule m spec}
+    {In Coins Out : Fin m → Type} (f : Functionality m In Out)
+    (S₁ S₂ : CoalitionSimulator sc In Coins Out ∅) (x : (i : Fin m) → In i) :
+    (idealJoint f ∅ S₁ x).eval = (idealJoint f ∅ S₂ x).eval := by
+  simp only [idealJoint, pmf_norm]
+  exact congrArg (PMF.bind (f x).eval) (funext fun _ => congrArg (PMF.bind · _)
+    (PMF.eq_of_subsingleton _ _))
 
 namespace ProtocolFamily
 

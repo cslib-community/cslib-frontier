@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger, Mayank Rathee
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Crypto.Primitives.Garbling.PointPermute.Efficient
 import CslibFrontier.Crypto.Protocols.MPC.Yao
 import CslibFrontier.Crypto.Protocols.MPC.Yao.BatchOTComposition.Evaluator
 import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.Encoding
@@ -210,84 +211,99 @@ example :
           (fun _ b => [!b])) := by
   decide
 
+-- Generic zero-transfer (`evaluatorLen = 0`) batched-OT protocol, unconditionally perfectly
+-- semi-honest secure for every static coalition `I : Finset (Fin 2)`.
+private def zeroOT {Fn : Type} {G : Scheme Fn} (p : Yao.Params G) (hp : p.evaluatorLen = 0)
+    (_ : ℕ) (_ : Unit) :
+    Protocol 2 noOracleSpec [] ((batchOTSpec p.evaluatorLen (List Bool)).Query ())
+      (fun _ => Unit) ((batchOTSpec p.evaluatorLen (List Bool)).Answer ()) where
+  sampleCoins _ := pure ()
+  steps := .done fun i _ =>
+    Fin.cases (motive := fun i => (batchOTSpec p.evaluatorLen (List Bool)).Answer () i)
+      () (fun _ j => Fin.elim0 (hp ▸ j)) i
+
+private def zeroOTSim {Fn : Type} {G : Scheme Fn} (p : Yao.Params G) (hp : p.evaluatorLen = 0)
+    (I : Finset (Fin 2)) :
+    SimulatorFamily (Yao.batchOTFamily (fun _ => p) (zeroOT p hp)) I :=
+  fun _ _ xI _ => pure fun i => ⟨xI i, (), ()⟩
+
+private theorem zeroOTSim_isPPT {Fn : Type} {G : Scheme Fn} (p : Yao.Params G)
+    (hp : p.evaluatorLen = 0) (I : Finset (Fin 2)) :
+    (zeroOTSim p hp I).IsPPT (Yao.batchOTEncoding (OT := zeroOT p hp) (fun _ => p) encUnit
+      unitPartyEncoding unitPartyEncoding) := by
+  let E_ot := Yao.batchOTEncoding (OT := zeroOT p hp) (fun _ => p) encUnit unitPartyEncoding
+    unitPartyEncoding
+  refine (ComputableInPolyTime.const (encIn := encSimInput E_ot)
+      (encOut := encDPi fun i : I => E_ot.view.enc i)
+      (fun i : I => Fin.cases (motive := E_ot.view.Rep)
+        (⟨[], encUnit (), encUnit ()⟩ : Yao.BatchOTSenderView)
+        (fun _ => (⟨[], encUnit (), encUnit ()⟩ : Yao.BatchOTReceiverView)) i.val)).isPPTOn.congr
+    fun _ => ?_
+  simp only [zeroOTSim, E_ot, Yao.batchOTEncoding, Yao.batchOTViewEncoding, unitPartyEncoding,
+    ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map]
+  refine congrArg PMF.pure (funext fun ⟨j, hj⟩ => ?_)
+  fin_cases j
+  · exact congrArg (fun l => Yao.BatchOTSenderView.mk l (encUnit ()) (encUnit ()))
+      (List.eq_nil_iff_length_eq_zero.mpr (by simp [hp])).symm
+  · change Yao.BatchOTReceiverView.mk [] (encUnit ()) (encUnit ()) =
+      Yao.BatchOTReceiverView.mk (List.ofFn _) (encUnit ()) (encUnit ())
+    exact congrArg (fun l => Yao.BatchOTReceiverView.mk l (encUnit ()) (encUnit ()))
+      (List.eq_nil_iff_length_eq_zero.mpr (List.length_ofFn.trans hp)).symm
+
+private theorem zeroOT_semiHonestSecure {Fn : Type} {G : Scheme Fn} (p : Yao.Params G)
+    (hp : p.evaluatorLen = 0) (I : Finset (Fin 2)) :
+    (Yao.batchOTFamily (fun _ => p) (zeroOT p hp)).SemiHonestSecure (fun _ _ => noOracleWorld)
+      (fun _ _ => batchOTFunctionality p.evaluatorLen (List Bool)) (fun _ => PMF.pure ()) I
+      (Yao.batchOTEncoding (OT := zeroOT p hp) (fun _ => p) encUnit unitPartyEncoding
+        unitPartyEncoding) := by
+  refine ProtocolFamily.SemiHonestSecure.of_perfect (zeroOTSim_isPPT p hp I) fun n d x => ?_
+  have hpi : ProbComp.eval (OracleComp.pi (zeroOT p hp n d).sampleCoins) =
+      PMF.pure (fun _ => ()) := by
+    simp [zeroOT, OracleComp.pi_succ, OracleComp.pi_zero]
+  change ProbComp.eval (idealJoint (batchOTFunctionality p.evaluatorLen (List Bool)) I
+    (zeroOTSim p hp I n d) x) = (zeroOT p hp n d).realJoint noOracleWorld I x
+  rw [Protocol.realJoint, Protocol.evalWith_eq, hpi]
+  simp only [idealJoint, batchOTFunctionality, Functionality.ofDeterministic, zeroOTSim, pure_bind,
+    ProbComp.eval_pure, zeroOT, Steps.evalWith_done, PMF.pure_bind, PMF.pure_map, Prod.map_apply,
+    id_eq, Protocol.outputOfView, Steps.outputAt]
+  refine congrArg PMF.pure (Prod.ext rfl (funext fun i => ?_))
+  fin_cases i
+  · rfl
+  · funext j
+    exact Fin.elim0 (hp ▸ j)
+
 -- Zero-hypothesis non-vacuity witness: all hypotheses of both asymptotic garbler composition
 -- theorems are jointly satisfiable on a garbler-only circuit (`evaluatorLen = 0`).
 private def garblerOnlyParams : Yao.Params (PointPermute.scheme constPRF) := ⟨andGate, 2, by decide⟩
 
-private def zeroBatchOT (_ : ℕ) (_ : Unit) :
-    Protocol 2 noOracleSpec []
-      ((batchOTSpec garblerOnlyParams.evaluatorLen (List Bool)).Query ()) (fun _ => Unit)
-      ((batchOTSpec garblerOnlyParams.evaluatorLen (List Bool)).Answer ()) where
-  sampleCoins _ := pure ()
-  steps := .done fun i _ =>
-    Fin.cases
-      (motive := fun i => (batchOTSpec garblerOnlyParams.evaluatorLen (List Bool)).Answer () i)
-      () (fun _ j => Fin.elim0 j) i
-
-private def zeroBatchOTSim :
-    SimulatorFamily (Yao.batchOTFamily (fun _ => garblerOnlyParams) zeroBatchOT) {0} :=
-  fun _ _ xI _ => pure fun i => ⟨xI i, (), ()⟩
-
-private theorem zeroBatchOT_semiHonestSecure_garbler :
-    (Yao.batchOTFamily (fun _ => garblerOnlyParams) zeroBatchOT).SemiHonestSecure
-      (fun _ _ => noOracleWorld)
-      (fun _ _ => batchOTFunctionality garblerOnlyParams.evaluatorLen (List Bool))
-      (fun _ => PMF.pure ()) {0}
-      (Yao.batchOTEncoding (OT := zeroBatchOT) (fun _ => garblerOnlyParams) encUnit
-        unitPartyEncoding unitPartyEncoding) := by
-  let E_ot := Yao.batchOTEncoding (OT := zeroBatchOT) (fun _ => garblerOnlyParams) encUnit
-    unitPartyEncoding unitPartyEncoding
-  refine ProtocolFamily.SemiHonestSecure.of_perfect (S := zeroBatchOTSim) ?_ fun n d x => ?_
-  · refine (ComputableInPolyTime.const (encIn := encSimInput E_ot)
-        (encOut := encDPi fun i : ({0} : Finset (Fin 2)) => E_ot.view.enc i)
-        (fun i : ({0} : Finset (Fin 2)) =>
-          (Finset.mem_singleton.mp i.property).symm ▸
-            (⟨[], encUnit (), encUnit ()⟩ : Yao.BatchOTSenderView))).isPPTOn.congr fun y => ?_
-    simp only [zeroBatchOTSim, E_ot, Yao.batchOTEncoding, Yao.batchOTViewEncoding,
-      unitPartyEncoding, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map]
-    refine congrArg PMF.pure (funext fun ⟨j, hj⟩ => ?_)
-    obtain rfl := Finset.mem_singleton.mp hj
-    rfl
-  · have hpi : ProbComp.eval (OracleComp.pi (zeroBatchOT n d).sampleCoins) =
-        PMF.pure (fun _ => ()) := by
-      simp [zeroBatchOT, OracleComp.pi_succ, OracleComp.pi_zero]
-    change ProbComp.eval (idealJoint (batchOTFunctionality garblerOnlyParams.evaluatorLen
-      (List Bool)) {0} (zeroBatchOTSim n d) x) = (zeroBatchOT n d).realJoint noOracleWorld {0} x
-    rw [Protocol.realJoint, Protocol.evalWith_eq, hpi]
-    simp only [idealJoint, batchOTFunctionality, Functionality.ofDeterministic, zeroBatchOTSim,
-      pure_bind, ProbComp.eval_pure, zeroBatchOT, Steps.evalWith_done, PMF.pure_bind, PMF.pure_map,
-      Prod.map_apply, id_eq, Protocol.outputOfView, Steps.outputAt]
-    refine congrArg PMF.pure (Prod.ext rfl (funext fun i => ?_))
-    fin_cases i
-    · rfl
-    · funext j
-      exact Fin.elim0 j
-
 example :
+    let ot := zeroOT garblerOnlyParams rfl
     (Yao.composedOneSidedFamily (PointPermute.scheme constPRF) (fun _ => garblerOnlyParams)
-      zeroBatchOT).SemiHonestSecure (fun _ _ => noOracleWorld)
+      ot).SemiHonestSecure (fun _ _ => noOracleWorld)
       (fun _ _ => Yao.oneSidedFunctionality (PointPermute.scheme constPRF) garblerOnlyParams)
       (fun _ => PMF.pure ()) {0}
       (Yao.composedOneSidedEncoding (PointPermute.scheme constPRF) (fun _ => garblerOnlyParams)
         encUnit unitPartyEncoding unitPartyEncoding) ∧
     (Yao.composedFamily (PointPermute.scheme constPRF) (fun _ => garblerOnlyParams)
-      zeroBatchOT).SemiHonestSecure (fun _ _ => noOracleWorld)
-      (fun _ _ => Yao.functionality (PointPermute.scheme constPRF) garblerOnlyParams)
+      ot).SemiHonestSecure (fun _ _ => noOracleWorld)
+      (fun _ _ => Yao.functionality (PointPermute.scheme constPRF)
+        garblerOnlyParams)
       (fun _ => PMF.pure ()) {0}
       (Yao.composedEncoding (PointPermute.scheme constPRF) (fun _ => garblerOnlyParams)
         encUnit unitPartyEncoding unitPartyEncoding) :=
+  let ot := zeroOT garblerOnlyParams rfl
   ⟨Yao.composedOneSidedFamily_semiHonestSecure_garbler rfl
       (PointPermute.scheme_isValid constPRF).correct
       (PointPermute.scheme_isEfficient (ComputableInPolyTime.const []))
-      (fun _ => garblerOnlyParams) (.const garblerOnlyParams) zeroBatchOT
+      (fun _ => garblerOnlyParams) (.const garblerOnlyParams) ot
       (fun _ _ => noOracleWorld) (fun _ => PMF.pure ()) encUnit unitPartyEncoding unitPartyEncoding
-      zeroBatchOT_semiHonestSecure_garbler,
+      (zeroOT_semiHonestSecure garblerOnlyParams rfl {0}),
     Yao.composedFamily_semiHonestSecure_garbler rfl
       (PointPermute.scheme_isValid constPRF).correct
       (PointPermute.scheme_isEfficient (ComputableInPolyTime.const []))
-      (fun _ => garblerOnlyParams) (.const garblerOnlyParams) zeroBatchOT
+      (fun _ => garblerOnlyParams) (.const garblerOnlyParams) ot
       (fun _ _ => noOracleWorld) (fun _ => PMF.pure ()) encUnit unitPartyEncoding unitPartyEncoding
-      zeroBatchOT_semiHonestSecure_garbler⟩
+      (zeroOT_semiHonestSecure garblerOnlyParams rfl {0})⟩
 
 /-! ### Batched-OT composition: empty, evaluator, full-coalition, and instance checks -/
 
@@ -363,67 +379,6 @@ example :
   · simp only [Yao.composedEvaluatorToPrvSim, trivialEvalOTSim, pure_bind, ProbComp.eval_pure,
       Option.getD_none]
     exact congrArg PMF.pure (by decide)
-
--- Generic zero-transfer (`evaluatorLen = 0`) batched-OT protocol, unconditionally perfectly
--- semi-honest secure for every static coalition `I : Finset (Fin 2)`.
-private def zeroOT {Fn : Type} {G : Scheme Fn} (p : Yao.Params G) (hp : p.evaluatorLen = 0)
-    (_ : ℕ) (_ : Unit) :
-    Protocol 2 noOracleSpec [] ((batchOTSpec p.evaluatorLen (List Bool)).Query ())
-      (fun _ => Unit) ((batchOTSpec p.evaluatorLen (List Bool)).Answer ()) where
-  sampleCoins _ := pure ()
-  steps := .done fun i _ =>
-    Fin.cases (motive := fun i => (batchOTSpec p.evaluatorLen (List Bool)).Answer () i)
-      () (fun _ j => Fin.elim0 (hp ▸ j)) i
-
-private def zeroOTSim {Fn : Type} {G : Scheme Fn} (p : Yao.Params G) (hp : p.evaluatorLen = 0)
-    (I : Finset (Fin 2)) :
-    SimulatorFamily (Yao.batchOTFamily (fun _ => p) (zeroOT p hp)) I :=
-  fun _ _ xI _ => pure fun i => ⟨xI i, (), ()⟩
-
-private theorem zeroOTSim_isPPT {Fn : Type} {G : Scheme Fn} (p : Yao.Params G)
-    (hp : p.evaluatorLen = 0) (I : Finset (Fin 2)) :
-    (zeroOTSim p hp I).IsPPT (Yao.batchOTEncoding (OT := zeroOT p hp) (fun _ => p) encUnit
-      unitPartyEncoding unitPartyEncoding) := by
-  let E_ot := Yao.batchOTEncoding (OT := zeroOT p hp) (fun _ => p) encUnit unitPartyEncoding
-    unitPartyEncoding
-  refine (ComputableInPolyTime.const (encIn := encSimInput E_ot)
-      (encOut := encDPi fun i : I => E_ot.view.enc i)
-      (fun i : I => Fin.cases (motive := E_ot.view.Rep)
-        (⟨[], encUnit (), encUnit ()⟩ : Yao.BatchOTSenderView)
-        (fun _ => (⟨[], encUnit (), encUnit ()⟩ : Yao.BatchOTReceiverView)) i.val)).isPPTOn.congr
-    fun _ => ?_
-  simp only [zeroOTSim, E_ot, Yao.batchOTEncoding, Yao.batchOTViewEncoding, unitPartyEncoding,
-    ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map]
-  refine congrArg PMF.pure (funext fun ⟨j, hj⟩ => ?_)
-  fin_cases j
-  · exact congrArg (fun l => Yao.BatchOTSenderView.mk l (encUnit ()) (encUnit ()))
-      (List.eq_nil_iff_length_eq_zero.mpr (by simp [hp])).symm
-  · change Yao.BatchOTReceiverView.mk [] (encUnit ()) (encUnit ()) =
-      Yao.BatchOTReceiverView.mk (List.ofFn _) (encUnit ()) (encUnit ())
-    exact congrArg (fun l => Yao.BatchOTReceiverView.mk l (encUnit ()) (encUnit ()))
-      (List.eq_nil_iff_length_eq_zero.mpr (List.length_ofFn.trans hp)).symm
-
-private theorem zeroOT_semiHonestSecure {Fn : Type} {G : Scheme Fn} (p : Yao.Params G)
-    (hp : p.evaluatorLen = 0) (I : Finset (Fin 2)) :
-    (Yao.batchOTFamily (fun _ => p) (zeroOT p hp)).SemiHonestSecure (fun _ _ => noOracleWorld)
-      (fun _ _ => batchOTFunctionality p.evaluatorLen (List Bool)) (fun _ => PMF.pure ()) I
-      (Yao.batchOTEncoding (OT := zeroOT p hp) (fun _ => p) encUnit unitPartyEncoding
-        unitPartyEncoding) := by
-  refine ProtocolFamily.SemiHonestSecure.of_perfect (zeroOTSim_isPPT p hp I) fun n d x => ?_
-  have hpi : ProbComp.eval (OracleComp.pi (zeroOT p hp n d).sampleCoins) =
-      PMF.pure (fun _ => ()) := by
-    simp [zeroOT, OracleComp.pi_succ, OracleComp.pi_zero]
-  change ProbComp.eval (idealJoint (batchOTFunctionality p.evaluatorLen (List Bool)) I
-    (zeroOTSim p hp I n d) x) = (zeroOT p hp n d).realJoint noOracleWorld I x
-  rw [Protocol.realJoint, Protocol.evalWith_eq, hpi]
-  simp only [idealJoint, batchOTFunctionality, Functionality.ofDeterministic, zeroOTSim, pure_bind,
-    ProbComp.eval_pure, zeroOT, Steps.evalWith_done, PMF.pure_bind, PMF.pure_map, Prod.map_apply,
-    id_eq, Protocol.outputOfView, Steps.outputAt]
-  refine congrArg PMF.pure (Prod.ext rfl (funext fun i => ?_))
-  fin_cases i
-  · rfl
-  · funext j
-    exact Fin.elim0 (hp ▸ j)
 
 private def unitSamp : ℕ → ProbComp Unit := fun _ => pure ()
 
@@ -565,50 +520,17 @@ private theorem constEvalEnv_isPPT :
         rfl,
     (hout.beq (.const [true])).isPPTOn.congr fun _ => rfl⟩
 
--- Zero-hypothesis PPT certificates for both composed evaluator simulators and both reductions,
--- plus concrete `b = true` and `b = false` game-value separation at `n = 1` (party 0 receives
--- `[]` in the one-sided family and `[true]` in the two-output family).
+-- Concrete `b = true` and `b = false` game-value separation at `n = 1` via exact two-world
+-- `eval_prvSimExperiment_*` equalities (party 0 receives `[]` one-sided and `[true]` two-output).
 example :
     let ot := zeroOT constParams rfl
     let sOT := zeroOTSim constParams rfl {1}
-    let W : WorldFamily (Yao.batchOTFamily (fun _ => constParams) ot) := fun _ _ => noOracleWorld
-    let E₁ := Yao.composedOneSidedEncoding constScheme (fun _ => constParams) (OT := ot) encUnit
-      unitPartyEncoding unitPartyEncoding
-    let E₂ := Yao.composedEncoding constScheme (fun _ => constParams) (OT := ot) encUnit
-      unitPartyEncoding unitPartyEncoding
-    (Yao.composedOneSidedEvaluatorSim (fun _ => constParams) (SideInfo.circ constScheme)
-        constPrvSim W sOT).IsPPT E₁ ∧
-      (Yao.composedEvaluatorSim (fun _ => constParams) (SideInfo.circ constScheme)
-        constPrvSim W sOT).IsPPT E₂ ∧
-      TwoStage.IsPPT encUnit (encQuery Unit encUnit) (encSilentOption encPrvView) encBool
-        (Yao.encComposedReductionState encUnit)
-        (Yao.composedOneSidedEvaluatorToPrvSim (fun _ => pure ()) (fun _ => constParams) sOT
-          constOneSidedEvalEnv) ∧
-      TwoStage.IsPPT encUnit (encQuery Unit encUnit) (encSilentOption encPrvView) encBool
-        (Yao.encComposedReductionState encUnit)
-        (Yao.composedEvaluatorToPrvSim (fun _ => pure ()) (fun _ => constParams) sOT
-          constEvalEnv) :=
-  ⟨Yao.isPPT_composedOneSidedEvaluatorSim constScheme_isEfficient.inLen .id' constPrvSim_isPPT
-      (.const constParams) (zeroOTSim_isPPT constParams rfl {1}),
-    Yao.isPPT_composedEvaluatorSim constScheme_isEfficient.inLen .id' constPrvSim_isPPT
-      (.const constParams) (zeroOTSim_isPPT constParams rfl {1}),
-    Yao.isPPT_composedOneSidedEvaluatorToPrvSim constScheme_isEfficient.inLen
-      constScheme_isEfficient.ev (.const constParams) unitSamp_isPPT
-      (zeroOTSim_isPPT constParams rfl {1}) constOneSidedEvalEnv_isPPT,
-    Yao.isPPT_composedEvaluatorToPrvSim constScheme_isEfficient.inLen
-      constScheme_isEfficient.ev (.const constParams) unitSamp_isPPT
-      (zeroOTSim_isPPT constParams rfl {1}) constEvalEnv_isPPT⟩
-
-example :
-    let ot := zeroOT constParams rfl
-    let sOT := zeroOTSim constParams rfl {1}
-    let W : WorldFamily (Yao.batchOTFamily (fun _ => constParams) ot) := fun _ _ => noOracleWorld
     let samp : ℕ → ProbComp Unit := fun _ => pure ()
     (Yao.composedOneSidedFamily constScheme (fun _ => constParams) ot).idealGame
         (fun _ _ => Yao.oneSidedFunctionality constScheme constParams)
         (fun m => ProbComp.eval (samp m)) {1}
         (Yao.composedOneSidedEvaluatorSim (fun _ => constParams) (SideInfo.circ constScheme)
-          constPrvSim W sOT) constOneSidedEvalEnv 1 = PMF.pure false ∧
+          constPrvSim sOT) constOneSidedEvalEnv 1 = PMF.pure false ∧
       (Yao.batchOTFamily (fun _ => constParams) ot).idealGame
         (fun _ _ => batchOTFunctionality constParams.evaluatorLen (List Bool))
         (fun m => ProbComp.eval (samp m)) {1} sOT
@@ -618,7 +540,7 @@ example :
         (fun _ _ => Yao.functionality constScheme constParams)
         (fun m => ProbComp.eval (samp m)) {1}
         (Yao.composedEvaluatorSim (fun _ => constParams) (SideInfo.circ constScheme)
-          constPrvSim W sOT) constEvalEnv 1 = PMF.pure true ∧
+          constPrvSim sOT) constEvalEnv 1 = PMF.pure true ∧
       (Yao.batchOTFamily (fun _ => constParams) ot).idealGame
         (fun _ _ => batchOTFunctionality constParams.evaluatorLen (List Bool))
         (fun m => ProbComp.eval (samp m)) {1} sOT
@@ -626,12 +548,10 @@ example :
           PMF.pure true := by
   have h1 := Yao.eval_prvSimExperiment_composedOneSidedEvaluatorToPrvSim (G := constScheme) rfl
     (fun _ _ _ _ _ _ _ => rfl) Nat.one_pos (fun _ => pure ()) (fun _ => constParams)
-    (fun _ _ => noOracleWorld) (SideInfo.circ constScheme) constPrvSim
-    (zeroOTSim constParams rfl {1}) constOneSidedEvalEnv
+    (SideInfo.circ constScheme) constPrvSim (zeroOTSim constParams rfl {1}) constOneSidedEvalEnv
   have h2 := Yao.eval_prvSimExperiment_composedEvaluatorToPrvSim (G := constScheme) rfl
     (fun _ _ _ _ _ _ _ => rfl) Nat.one_pos (fun _ => pure ()) (fun _ => constParams)
-    (fun _ _ => noOracleWorld) (SideInfo.circ constScheme) constPrvSim
-    (zeroOTSim constParams rfl {1}) constEvalEnv
+    (SideInfo.circ constScheme) constPrvSim (zeroOTSim constParams rfl {1}) constEvalEnv
   have h1f := h1 false
   have h1t := h1 true
   have h2f := h2 false
@@ -653,8 +573,8 @@ example :
       Scheme.garble, zeroOTSim, ↓reduceIte, pure_bind, constScheme]
     rfl
 
--- Zero-hypothesis non-vacuity checks for all six `Garbling.Scheme` composition theorems on
--- `constScheme` (`evaluatorLen = 0`).
+-- Zero-hypothesis non-vacuity checks for both universal and both `exists_sim` composition
+-- theorems on `constScheme` (`evaluatorLen = 0`).
 example (I : Finset (Fin 2)) :
     let ot := zeroOT constParams rfl
     let E₁ := Yao.composedOneSidedEncoding constScheme (fun _ => constParams) (OT := ot) encUnit
@@ -665,25 +585,12 @@ example (I : Finset (Fin 2)) :
     let P₂ := Yao.composedFamily constScheme (fun _ => constParams) ot
     let setup : ℕ → PMF Unit := fun _ => ProbComp.eval (pure ())
     P₁.SemiHonestSecure (fun _ _ => noOracleWorld)
-        (fun _ _ => Yao.oneSidedFunctionality constScheme constParams) setup {1} E₁ ∧
-      P₂.SemiHonestSecure (fun _ _ => noOracleWorld)
-        (fun _ _ => Yao.functionality constScheme constParams) setup {1} E₂ ∧
-      P₁.SemiHonestSecure (fun _ _ => noOracleWorld)
         (fun _ _ => Yao.oneSidedFunctionality constScheme constParams) setup I E₁ ∧
       P₂.SemiHonestSecure (fun _ _ => noOracleWorld)
         (fun _ _ => Yao.functionality constScheme constParams) setup I E₂ := by
   have hcor : constScheme.Correct := fun _ _ _ _ _ _ _ => rfl
-  have hOT1 := zeroOT_semiHonestSecure constParams rfl {1}
   have hOTI := zeroOT_semiHonestSecure constParams rfl I
-  exact ⟨constScheme_prvSimSecureUniversal.composedOneSidedFamily_semiHonestSecure_evaluator
-      constScheme_isEfficient rfl hcor .id' (fun _ => constParams) (.const constParams)
-      (zeroOT constParams rfl) (fun _ _ => noOracleWorld) (fun _ => pure ()) encUnit unitSamp_isPPT
-      unitPartyEncoding unitPartyEncoding hOT1,
-    constScheme_prvSimSecureUniversal.composedFamily_semiHonestSecure_evaluator
-      constScheme_isEfficient rfl hcor .id' (fun _ => constParams) (.const constParams)
-      (zeroOT constParams rfl) (fun _ _ => noOracleWorld) (fun _ => pure ()) encUnit unitSamp_isPPT
-      unitPartyEncoding unitPartyEncoding hOT1,
-    constScheme_prvSimSecureUniversal.composedOneSidedFamily_semiHonestSecure
+  exact ⟨constScheme_prvSimSecureUniversal.composedOneSidedFamily_semiHonestSecure
       constScheme_isEfficient rfl hcor .id' (fun _ => constParams) (.const constParams)
       (zeroOT constParams rfl) (fun _ _ => noOracleWorld) (fun _ => pure ()) encUnit unitSamp_isPPT
       unitPartyEncoding unitPartyEncoding I hOTI,

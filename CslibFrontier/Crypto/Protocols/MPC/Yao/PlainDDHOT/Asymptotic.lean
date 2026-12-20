@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Primitives.Garbling.Asymptotic
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.Encoding
+import CslibFrontier.Crypto.Protocols.MPC.EmptyCoalition -- shake: keep
 import CslibFrontier.Crypto.Protocols.MPC.MaskedOT.Mixture
 import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainChallenge
 import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.DrawnTransfer
@@ -212,18 +213,6 @@ private theorem idealJoint_empty_of_eq {m : ℕ} {spec : MultiOracleSpec} {sc : 
     exact congrArg (PMF.map · (P.evalWith W x))
       (funext fun _ => Prod.ext (Subsingleton.elim _ _) rfl)
   exact hlhs.symm.trans (hmap.trans hrhs)
-
-/-- Any two empty-coalition simulators induce the same `idealJoint` distribution. -/
-private theorem idealJoint_empty_congr {m : ℕ} {spec : MultiOracleSpec} {sc : Schedule m spec}
-    {In Coins Out : Fin m → Type} (f : Functionality m In Out)
-    (S₁ S₂ : CoalitionSimulator sc In Coins Out ∅) (x : (i : Fin m) → In i) :
-    (idealJoint f ∅ S₁ x).eval = (idealJoint f ∅ S₂ x).eval := by
-  simp only [idealJoint, pmf_norm]
-  refine congrArg ((f x).eval.bind ·) (funext fun a => ?_)
-  rw [pmf_eq_pure_of_unique (S₁ ((∅ : Finset (Fin m)).restrict x)
-    ((∅ : Finset (Fin m)).restrict a)).eval,
-    pmf_eq_pure_of_unique (S₂ ((∅ : Finset (Fin m)).restrict x)
-    ((∅ : Finset (Fin m)).restrict a)).eval]
 
 /-- Each inner `ddhOTProbProtocol` hop in `composeRoundEnv` over `∅` has zero advantage. -/
 private theorem advantage_ddhOTProb_roundGame_empty_nonpos
