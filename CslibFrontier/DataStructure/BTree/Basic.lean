@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Foundations.Data.List.FoldMax
 import Mathlib.Algebra.BigOperators.Group.List.Basic
-import Mathlib.Order.Nat
 
 /-!
 # Classic B-trees
@@ -49,6 +48,11 @@ that well-formedness of concrete trees is checked by `decide`. The operations an
 
 ## Main results
 
+* `Cslib.DataStructure.MultiWay.forall_mem_children`,
+  `Cslib.DataStructure.MultiWay.nodeHeight_eq_succ_of_forall_eq`,
+  `Cslib.DataStructure.MultiWay.nodeOccupied_bool_iff`,
+  `Cslib.DataStructure.MultiWay.nodeBalanced_bool_iff`: child-type-polymorphic multi-way node
+  height, balance, membership, and Boolean-checker theorems shared with `BPlusTree`.
 * `BTree.induction`, `BTree.induction_children`, `BTree.induction_isSortedAssoc`: induction
   over the nested type, with one hypothesis for all children of a node, and over trees with
   sorted entries split at a node's first separator.
@@ -74,6 +78,132 @@ public section
 universe u u' v w
 
 namespace Cslib.DataStructure
+
+namespace MultiWay
+
+section Node
+
+variable {T : Type*} {E : Type*} {child : E → T}
+
+/-- A list recursion with base `true` and step `p e && ·` agrees with `List.all p`. -/
+theorem all_eq_of_rec (g : List E → Bool) {p : E → Bool} (hnil : g [] = true)
+    (hcons : ∀ e rest, g (e :: rest) = (p e && g rest)) : ∀ l, g l = l.all p
+  | [] => hnil
+  | e :: rest => (hcons e rest).trans <|
+      (congrArg (p e && ·) (all_eq_of_rec g hnil hcons rest)).trans List.all_cons.symm
+
+/-- A list recursion with base `[]` and step `f e :: ·` agrees with `List.map f`. -/
+theorem map_eq_of_rec {γ : Type*} (g : List E → List γ) {f : E → γ} (hnil : g [] = [])
+    (hcons : ∀ e rest, g (e :: rest) = f e :: g rest) : ∀ l, g l = l.map f
+  | [] => hnil
+  | e :: rest => (hcons e rest).trans (congrArg (f e :: ·) (map_eq_of_rec g hnil hcons rest))
+
+/-- A list recursion with base `[]` and step `f e ++ ·` agrees with `List.flatMap f`. -/
+theorem flatMap_eq_of_rec {γ : Type*} (g : List E → List γ) {f : E → List γ} (hnil : g [] = [])
+    (hcons : ∀ e rest, g (e :: rest) = f e ++ g rest) : ∀ l, g l = l.flatMap f
+  | [] => hnil
+  | e :: rest => (hcons e rest).trans <|
+      (congrArg (f e ++ ·) (flatMap_eq_of_rec g hnil hcons rest)).trans List.flatMap_cons.symm
+
+/-- A list recursion with base `0` and step `max (f e)` agrees with `(·.map f).foldr max 0`. -/
+theorem foldr_max_eq_of_rec (g : List E → ℕ) {f : E → ℕ} (hnil : g [] = 0)
+    (hcons : ∀ e rest, g (e :: rest) = max (f e) (g rest)) :
+    ∀ l, g l = (l.map f).foldr max 0
+  | [] => hnil
+  | e :: rest => (hcons e rest).trans (congrArg (max (f e)) (foldr_max_eq_of_rec g hnil hcons rest))
+
+/-- A property holding for a node's first child and every child among its branch entries holds for
+every element of `first :: rest.map child`. -/
+theorem forall_mem_children {P : T → Prop} {first c : T} {rest : List E}
+    (hf : P first) (hr : ∀ e ∈ rest, P (child e)) (hc : c ∈ first :: rest.map child) : P c :=
+  List.forall_mem_cons.2 ⟨hf, List.forall_mem_map.2 hr⟩ c hc
+
+/-- Every child of a multi-way node is structurally smaller than the node whenever the first child
+and branch list are smaller than the node and each entry is larger than its child. -/
+theorem sizeOf_lt_of_mem_children [SizeOf T] [SizeOf E] {first c : T} {rest : List E}
+    {nodeSize : ℕ} (hfirst : sizeOf first < nodeSize) (hrest : sizeOf rest < nodeSize)
+    (hchild : ∀ e ∈ rest, sizeOf (child e) < sizeOf e) (hc : c ∈ first :: rest.map child) :
+    sizeOf c < nodeSize :=
+  forall_mem_children (P := fun x => sizeOf x < nodeSize) (child := child) hfirst
+    (fun e he => ((hchild e he).trans (List.sizeOf_lt_of_mem he)).trans hrest) hc
+
+/-- The entries of any child of a multi-way node form a sublist of the node's entries when each
+branch entry contributes a list containing its child's entries as a sublist. -/
+theorem sublist_entries_of_mem_children {γ : Type*} (toEntries : T → List γ)
+    (entryEntries : E → List γ) {first c : T} {rest : List E}
+    (hsub : ∀ e ∈ rest, (toEntries (child e)).Sublist (entryEntries e))
+    (hc : c ∈ first :: rest.map child) :
+    (toEntries c).Sublist (toEntries first ++ rest.flatMap entryEntries) :=
+  forall_mem_children (P := fun x => (toEntries x).Sublist _) (child := child)
+    (List.sublist_append_left _ _) (fun e he =>
+      ((hsub e he).trans (List.flatMap_def.symm ▸
+        List.sublist_flatten_of_mem (List.mem_map_of_mem (f := entryEntries) he))).trans
+        (List.sublist_append_right _ _)) hc
+
+/-- Every child of a multi-way node has height strictly below the node's height. -/
+theorem height_succ_le_nodeHeight_of_mem_children (h : T → ℕ) {first c : T} {rest : List E}
+    (hc : c ∈ first :: rest.map child) :
+    h c + 1 ≤ max (h first + 1) ((rest.map fun e => h (child e) + 1).foldr max 0) :=
+  forall_mem_children (P := fun x => h x + 1 ≤ _) (child := child) (le_max_left _ _)
+    (fun e he =>
+      ((List.foldr_map_max_le_iff (fun x : E => h (child x) + 1)).1 le_rfl e he).trans
+        (le_max_right _ _)) hc
+
+/-- A multi-way node whose branch children all share the height of its first child has height one
+more than its first child. -/
+theorem nodeHeight_eq_succ_of_forall_eq (h : T → ℕ) {first : T} {rest : List E}
+    (heq : ∀ e ∈ rest, h (child e) = h first) :
+    max (h first + 1) ((rest.map fun e => h (child e) + 1).foldr max 0) = h first + 1 :=
+  max_eq_left ((List.foldr_map_max_le_iff _).2 fun e he => Nat.succ_le_succ (heq e he).le)
+
+/-- Every child of an equal-height multi-way node has height exactly one less than the node. -/
+theorem height_succ_eq_nodeHeight_of_mem_children (h : T → ℕ) {first c : T} {rest : List E}
+    (heq : ∀ e ∈ rest, h (child e) = h first) (hc : c ∈ first :: rest.map child) :
+    h c + 1 = max (h first + 1) ((rest.map fun e => h (child e) + 1).foldr max 0) :=
+  (forall_mem_children (P := fun x => h x + 1 = h first + 1) (child := child) rfl
+    (fun e he => congrArg (· + 1) (heq e he)) hc).trans
+    (nodeHeight_eq_succ_of_forall_eq (child := child) h heq).symm
+
+/-- Mapping over the entries of a multi-way node preserves node height whenever every child's
+height is preserved. -/
+theorem nodeHeight_map_eq {T₁ T₂ E₁ E₂ : Type*} {child₁ : E₁ → T₁} {child₂ : E₂ → T₂}
+    {h₁ : T₁ → ℕ} {h₂ : T₂ → ℕ} {f : E₁ → E₂} {first₁ : T₁} {first₂ : T₂} {rest : List E₁}
+    (hf : h₂ first₂ = h₁ first₁) (hr : ∀ e ∈ rest, h₂ (child₂ (f e)) = h₁ (child₁ e)) :
+    max (h₂ first₂ + 1) (((rest.map f).map fun e => h₂ (child₂ e) + 1).foldr max 0) =
+      max (h₁ first₁ + 1) ((rest.map fun e => h₁ (child₁ e) + 1).foldr max 0) := by
+  rw [hf, List.map_map]
+  exact congrArg _
+    (congrArg (List.foldr max 0) (List.map_congr_left fun e he => congrArg (· + 1) (hr e he)))
+
+/-- The Boolean occupancy check at a multi-way node decides the occupancy bounds and recursive
+child occupancy. -/
+theorem nodeOccupied_bool_iff {occ : T → Bool} {Occ : T → Prop} {t : ℕ}
+    {first : T} {rest : List E}
+    (ih₁ : occ first = true ↔ Occ first)
+    (ih₂ : ∀ e ∈ rest, occ (child e) = true ↔ Occ (child e)) :
+    (decide (t - 1 ≤ rest.length) && decide (rest.length ≤ 2 * t - 1) &&
+        occ first && rest.all fun e => occ (child e)) = true ↔
+      t - 1 ≤ rest.length ∧ rest.length ≤ 2 * t - 1 ∧
+        Occ first ∧ ∀ e ∈ rest, Occ (child e) := by
+  simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, ih₁, and_assoc]
+  exact and_congr_right fun _ => and_congr_right fun _ => and_congr_right fun _ =>
+    forall₂_congr ih₂
+
+/-- The Boolean balance check at a multi-way node decides recursive child balance and equal
+child height. -/
+theorem nodeBalanced_bool_iff {bal : T → Bool} {Bal : T → Prop} {h : T → ℕ}
+    {first : T} {rest : List E}
+    (ih₁ : bal first = true ↔ Bal first)
+    (ih₂ : ∀ e ∈ rest, bal (child e) = true ↔ Bal (child e)) :
+    (bal first && rest.all fun e => bal (child e) && h (child e) == h first) = true ↔
+      Bal first ∧ (∀ e ∈ rest, Bal (child e)) ∧ ∀ e ∈ rest, h (child e) = h first := by
+  simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true, ih₁]
+  exact ⟨fun ⟨h₁, h₂⟩ => ⟨h₁, fun e he => (ih₂ e he).1 (h₂ e he).1, fun e he => (h₂ e he).2⟩,
+    fun ⟨h₁, h₂, h₃⟩ => ⟨h₁, fun e he => ⟨(ih₂ e he).2 (h₂ e he), h₃ e he⟩⟩⟩
+
+end Node
+
+end MultiWay
 
 /-- A classic B-tree. A node is a first child followed by `(key, value, child)` triples, so a
 node with `m` keys has `m + 1` children by construction. `leaf` is the empty tree. -/
@@ -261,10 +391,8 @@ theorem toListRest_cons :
 
 /-- The entries of a list of triples: each key-value pair followed by its child's entries. -/
 @[simp] theorem toListRest_eq_flatMap :
-    toListRest rest = rest.flatMap fun e => (e.1, e.val) :: e.child.toList := by
-  induction rest with
-  | nil => rfl
-  | cons e rest ih => exact congrArg ((e.1, e.val) :: e.child.toList ++ ·) ih
+    toListRest rest = rest.flatMap fun e => (e.1, e.val) :: e.child.toList :=
+  MultiWay.flatMap_eq_of_rec toListRest rfl (fun ⟨_, _, _⟩ _ => rfl) rest
 
 /-- A list of entries, each over an empty child, has those entries. Not `@[simp]`: the simp
 normal form of `toListRest` is the `flatMap` of `toListRest_eq_flatMap`. -/
@@ -292,10 +420,13 @@ theorem heightRest_cons :
 /-- The height contribution of a list of triples is the maximum of its children's heights plus
 one, or `0` for the empty list. -/
 @[simp] theorem heightRest_eq_foldr :
-    heightRest rest = (rest.map fun e => e.child.height + 1).foldr max 0 := by
-  induction rest with
-  | nil => rfl
-  | cons e rest ih => exact congrArg (max (e.child.height + 1)) ih
+    heightRest rest = (rest.map fun e => e.child.height + 1).foldr max 0 :=
+  MultiWay.foldr_max_eq_of_rec heightRest rfl (fun ⟨_, _, _⟩ _ => rfl) rest
+
+private theorem height_node_eq_foldr :
+    (node first rest).height =
+      max (first.height + 1) ((rest.map fun e => e.child.height + 1).foldr max 0) :=
+  congrArg (max _) heightRest_eq_foldr
 
 /-- The children among a list of triples are all shorter than `n` exactly when the list's height
 contribution is at most `n`. -/
@@ -313,10 +444,8 @@ theorem heightRest_le_iff {n : ℕ} : heightRest rest ≤ n ↔ ∀ e ∈ rest, 
 /-- Mapping keys and values of a list of triples maps the key, the value and the child of each
 triple. -/
 @[simp] theorem bimapRest_eq_map (g : α → α') (f : β → γ) :
-    bimapRest g f rest = rest.map fun e => (g e.1, f e.val, e.child.bimap g f) := by
-  induction rest with
-  | nil => rfl
-  | cons e rest ih => exact congrArg ((g e.1, f e.val, e.child.bimap g f) :: ·) ih
+    bimapRest g f rest = rest.map fun e => (g e.1, f e.val, e.child.bimap g f) :=
+  MultiWay.map_eq_of_rec (bimapRest g f) rfl (fun ⟨_, _, _⟩ _ => rfl) rest
 
 /-- Mapping the empty tree gives the empty tree. -/
 @[simp] theorem map_leaf (f : β → γ) : (leaf : BTree α β).map f = leaf := rfl
@@ -378,24 +507,14 @@ end Equations
 
 variable {tr : BTree α β}
 
-private theorem children_node_forall (P : BTree α β → Prop) {first c : BTree α β}
-    {rest : List (Triple α β)} (hf : P first) (hr : ∀ e ∈ rest, P e.child)
-    (hc : c ∈ (node first rest).children) : P c :=
-  List.forall_mem_cons.2 ⟨hf, List.forall_mem_map.2 hr⟩ c hc
-
 /-! ### Induction -/
 
 /-- A child of a node is smaller than the node: the measure for recursion into a child. -/
 theorem sizeOf_lt_of_mem_children {first c : BTree α β} {rest : List (Triple α β)}
-    (hc : c ∈ (node first rest).children) : sizeOf c < sizeOf (node first rest) := by
-  simp only [children_node, List.mem_cons, List.mem_map] at hc
-  rcases hc with rfl | ⟨⟨a, b, c⟩, he, rfl⟩
-  · simp only [node.sizeOf_spec]
-    omega
-  · have := List.sizeOf_lt_of_mem he
-    simp only [Prod.mk.sizeOf_spec] at this
-    simp only [node.sizeOf_spec, Triple.child_mk]
-    omega
+    (hc : c ∈ (node first rest).children) : sizeOf c < sizeOf (node first rest) :=
+  MultiWay.sizeOf_lt_of_mem_children (child := Triple.child)
+    (by simp only [node.sizeOf_spec]; omega) (by simp only [node.sizeOf_spec]; omega)
+    (fun ⟨_, _, _⟩ _ => by simp only [Prod.mk.sizeOf_spec, Triple.child_mk]; omega) hc
 
 /-- Induction on B-trees, with a hypothesis for the first child and for every child among the
 triples. This replaces the raw nested recursor in proofs. -/
@@ -482,8 +601,8 @@ theorem keys_def : tr.keys = tr.toList.map Prod.fst := rfl
   induction tr with
   | leaf => rfl
   | node _ _ ih₁ ih₂ =>
-    simp only [map_node, height_node, heightRest_eq_foldr, mapRest_eq_map, ih₁, List.map_map]
-    exact congrArg _ (congrArg _ (List.map_congr_left fun e he => by simp [ih₂ e he]))
+    rw [map_node, height_node_eq_foldr, height_node_eq_foldr, mapRest_eq_map]
+    exact MultiWay.nodeHeight_map_eq ih₁ ih₂
 
 /-- Mapping over values keeps the size. -/
 @[simp] theorem size_map (f : β → γ) : (tr.map f).size = tr.size := by
@@ -546,12 +665,12 @@ theorem toList_sublist_toListRest_of_mem {rest : List (Triple α β)}
 
 /-- The entries of a child of the root form a sublist of the tree's entries. -/
 theorem toList_sublist_of_mem_children {c : BTree α β} (hc : c ∈ tr.children) :
-    c.toList.Sublist tr.toList := by
-  cases tr with
-  | leaf => cases hc
-  | node _ _ =>
-    exact children_node_forall (fun c => c.toList.Sublist _) (List.sublist_append_left _ _)
-      (fun _ he => (toList_sublist_toListRest_of_mem he).trans (List.sublist_append_right _ _)) hc
+    c.toList.Sublist tr.toList :=
+  match tr, hc with
+  | .node _ _, hc => by
+    rw [toList_node, toListRest_eq_flatMap]
+    exact MultiWay.sublist_entries_of_mem_children (child := Triple.child)
+      BTree.toList _ (fun _ _ => List.sublist_cons_self _ _) hc
 
 /-- Every child among the triples of a node is shorter than the node. -/
 theorem height_succ_le_of_mem_rest {first : BTree α β} {rest : List (Triple α β)}
@@ -572,12 +691,10 @@ theorem height_node_le_height_node_cons {first c : BTree α β} {k : α} {v : β
 
 /-- Every child of a tree is shorter than the tree. -/
 theorem height_succ_le_of_mem_children {c : BTree α β} (hc : c ∈ tr.children) :
-    c.height + 1 ≤ tr.height := by
-  cases tr with
-  | leaf => cases hc
-  | node first rest =>
-    exact children_node_forall (fun c => c.height + 1 ≤ (node first rest).height)
-      height_first_succ_le (fun _ => height_succ_le_of_mem_rest) hc
+    c.height + 1 ≤ tr.height :=
+  match tr, hc with
+  | .node _ _, hc => height_node_eq_foldr.symm ▸
+      MultiWay.height_succ_le_nodeHeight_of_mem_children (child := Triple.child) BTree.height hc
 
 /-! ### Inversion lemmas -/
 
@@ -604,7 +721,9 @@ theorem Balanced.height_of_mem_rest (h : Balanced (.node fst rest)) {e : Triple 
 /-- A balanced node is one taller than its first child. -/
 theorem Balanced.height_node (h : Balanced (.node fst rest)) :
     (BTree.node fst rest).height = fst.height + 1 :=
-  max_eq_left (heightRest_le_iff.2 fun _ he => Nat.succ_le_succ (h.height_of_mem_rest he).le)
+  height_node_eq_foldr.trans <|
+    MultiWay.nodeHeight_eq_succ_of_forall_eq (child := Triple.child) BTree.height
+      fun _ he => h.height_of_mem_rest he
 
 /-- The first child of a balanced node is balanced. -/
 theorem Balanced.first (h : Balanced (.node fst rest)) : Balanced fst :=
@@ -626,20 +745,17 @@ theorem balanced_node_of_forall {first : BTree α β} {rest : List (Triple α β
 
 /-- Children of a balanced tree are one level shorter. -/
 theorem Balanced.height_of_mem_children {c : BTree α β} (h : Balanced tr) (hc : c ∈ tr.children) :
-    c.height + 1 = tr.height := by
-  cases tr with
-  | leaf => simp at hc
-  | node first rest =>
-    rw [h.height_node]
-    simp only [children_node, List.mem_cons, List.mem_map] at hc
-    rcases hc with rfl | ⟨e, he, rfl⟩
-    · rfl
-    · rw [h.height_of_mem_rest he]
+    c.height + 1 = tr.height :=
+  match tr, h, hc with
+  | .node _ _, .node _ _ heq, hc =>
+    (MultiWay.height_succ_eq_nodeHeight_of_mem_children (child := Triple.child) BTree.height
+      heq hc).trans height_node_eq_foldr.symm
 
 /-- Children of a balanced tree are balanced. -/
 theorem Balanced.of_mem_children {c : BTree α β} (h : Balanced tr) (hc : c ∈ tr.children) :
-    Balanced c := by
-  cases h with | leaf => cases hc | node hf hr => exact children_node_forall Balanced hf hr hc
+    Balanced c :=
+  match h, hc with
+  | .node hf hr _, hc => MultiWay.forall_mem_children (child := Triple.child) hf hr hc
 
 /-- The first child of an occupied node is occupied. -/
 theorem Occupied.first (h : Occupied t (.node fst rest)) : Occupied t fst :=
@@ -675,10 +791,9 @@ theorem Occupied.one_le_rootKeys {c : BTree α β} (ht : 2 ≤ t) (h : Occupied 
 
 /-- Children of an occupied tree are occupied. -/
 theorem Occupied.of_mem_children {c : BTree α β} (h : Occupied t tr) (hc : c ∈ tr.children) :
-    Occupied t c := by
-  cases h with
-  | leaf => cases hc
-  | node _ _ hf hr => exact children_node_forall (Occupied t) hf hr hc
+    Occupied t c :=
+  match h, hc with
+  | .node _ _ hf hr, hc => MultiWay.forall_mem_children (child := Triple.child) hf hr hc
 
 /-- Mapping over values preserves occupancy. -/
 @[simp] theorem occupied_map (f : β → γ) : Occupied t (tr.map f) ↔ Occupied t tr := by
@@ -736,13 +851,8 @@ theorem IsWF.sorted_of_mem_children (h : IsWF t tr) (hc : c ∈ tr.children) :
 /-- An occupied, balanced tree with sorted entries is well-formed when `2 ≤ t`: the occupancy of a
 non-root node implies the root rule. -/
 theorem Occupied.isWF (ht : 2 ≤ t) (ho : Occupied t c) (hb : Balanced c)
-    (hs : c.toList.IsSortedAssoc) : IsWF t c where
-  two_le := ht
-  rootKeys_le := ho.rootKeys_le
-  rootKeys_pos := ho.one_le_rootKeys ht
-  occupied_of_mem_children _ hc := ho.of_mem_children hc
-  balanced := hb
-  sorted := hs
+    (hs : c.toList.IsSortedAssoc) : IsWF t c :=
+  ⟨ht, ho.rootKeys_le, ho.one_le_rootKeys ht, fun _ => ho.of_mem_children, hb, hs⟩
 
 /-- Every subtree of a well-formed tree is well-formed: non-root occupancy implies the root rule
 when `2 ≤ t`. -/
@@ -804,37 +914,29 @@ variable {rest : List (Triple α β)} {t n : ℕ}
 
 /-- `occupiedRest` checks every child among the triples with `occupied`. -/
 @[simp] theorem occupiedRest_eq_all :
-    occupiedRest t rest = rest.all fun e => occupied t e.child := by
-  induction rest with
-  | nil => rfl
-  | cons e rest ih => exact congrArg (occupied t e.child && ·) ih
+    occupiedRest t rest = rest.all fun e => occupied t e.child :=
+  MultiWay.all_eq_of_rec (occupiedRest t) rfl (fun ⟨_, _, _⟩ _ => rfl) rest
 
 /-- `balancedRest n` checks that every child among the triples is balanced and of height `n`. -/
 @[simp] theorem balancedRest_eq_all :
-    balancedRest n rest = rest.all fun e => balanced e.child && e.child.height == n := by
-  induction rest with
-  | nil => rfl
-  | cons e _ ih => simp [balancedRest, ih, Bool.and_assoc]
+    balancedRest n rest = rest.all fun e => balanced e.child && e.child.height == n :=
+  MultiWay.all_eq_of_rec (balancedRest n) rfl (fun ⟨_, _, _⟩ _ => rfl) rest
 
 /-- `occupied` decides `Occupied`. -/
 @[simp] theorem occupied_iff : occupied t tr = true ↔ Occupied t tr := by
   induction tr with
   | leaf => exact ⟨fun _ => .leaf, fun _ => rfl⟩
   | node _ _ ih₁ ih₂ =>
-    simp only [occupied, occupiedRest_eq_all, Bool.and_eq_true, decide_eq_true_eq,
-      List.all_eq_true, ih₁, occupied_node_iff, and_assoc]
-    exact and_congr_right fun _ => and_congr_right fun _ => and_congr_right fun _ =>
-      forall₂_congr ih₂
+    rw [occupied, occupiedRest_eq_all, occupied_node_iff]
+    exact MultiWay.nodeOccupied_bool_iff ih₁ ih₂
 
 /-- `balanced` decides `Balanced`. -/
 @[simp] theorem balanced_iff : balanced tr = true ↔ Balanced tr := by
   induction tr with
   | leaf => exact ⟨fun _ => .leaf, fun _ => rfl⟩
   | node _ _ ih₁ ih₂ =>
-    simp only [balanced, balancedRest_eq_all, Bool.and_eq_true, beq_iff_eq, List.all_eq_true, ih₁,
-      balanced_node_iff]
-    exact ⟨fun ⟨h₁, h₂⟩ => ⟨h₁, fun e he => (ih₂ e he).1 (h₂ e he).1, fun e he => (h₂ e he).2⟩,
-      fun ⟨h₁, h₂, h₃⟩ => ⟨h₁, fun e he => ⟨(ih₂ e he).2 (h₂ e he), h₃ e he⟩⟩⟩
+    rw [balanced, balancedRest_eq_all, balanced_node_iff]
+    exact MultiWay.nodeBalanced_bool_iff ih₁ ih₂
 
 /-- `isWF` decides `IsWF`. -/
 @[simp] theorem isWF_iff [LinearOrder α] : isWF t tr = true ↔ IsWF t tr := by
