@@ -35,17 +35,37 @@ cone, bit `a < 2 ^ n` of the table of a signal of the cone (or a stable signal) 
 the cycle whose stable signals are given by `a` on `S` and by `c` elsewhere. So two signals whose
 tables are equal have the same function of the variables, which the kernel checks by comparing two
 natural numbers. The construction is generic in the netlist, the variables and the
-valuation.
+valuation. A table depends on the valuation only on the stable signals the cone reads
+(`Cslib.Digital.Netlist.truthTable_congr`).
+
+**Cones of any elements.** The cone evaluation does not depend on what the elements compute:
+element `j` reads the signals `args j` and computes its word `op j y` from the words `y` of its
+operands (`Cslib.Digital.Netlist.coneEvalBy`, `Cslib.Digital.Netlist.coneClosedBy`,
+`Cslib.Digital.Netlist.readsInBy`), with one soundness lemma, lane by lane
+(`Cslib.Digital.Netlist.testBit_coneEvalBy`), and one congruence lemma
+(`Cslib.Digital.Netlist.coneEvalBy_congr`). The gates of a netlist are one instance
+(`Cslib.Digital.Netlist.coneEval`); other kinds of elements (library cells, for instance) reuse
+the same evaluation and proofs.
+
+**Assignments.** `Cslib.Digital.Netlist.encodeBits v L` is the assignment of the values `v` to the
+variables `L` (`Cslib.Digital.Netlist.stableAssign_encodeBits`), and an assignment reads only its
+low `|S|` bits (`Cslib.Digital.Netlist.stableAssign_mod_two_pow`).
 
 ## Main definitions
 
 * `Cslib.Digital.Netlist.varWord`, `Cslib.Digital.Netlist.stableWord`,
   `Cslib.Digital.Netlist.coneEval`, `Cslib.Digital.Netlist.coneClosed`,
-  `Cslib.Digital.Netlist.truthTable`, `Cslib.Digital.Netlist.stableAssign`.
+  `Cslib.Digital.Netlist.readsIn`, `Cslib.Digital.Netlist.truthTable`,
+  `Cslib.Digital.Netlist.stableAssign`, `Cslib.Digital.Netlist.encodeBits`.
+* `Cslib.Digital.Netlist.coneEvalBy`, `Cslib.Digital.Netlist.coneClosedBy`,
+  `Cslib.Digital.Netlist.readsInBy`: the generic cone evaluation.
 
 ## Main results
 
-* `Cslib.Digital.Netlist.testBit_varWord`, `Cslib.Digital.Netlist.testBit_truthTable`.
+* `Cslib.Digital.Netlist.testBit_varWord`, `Cslib.Digital.Netlist.testBit_truthTable`,
+  `Cslib.Digital.Netlist.truthTable_congr`.
+* `Cslib.Digital.Netlist.testBit_coneEvalBy`, `Cslib.Digital.Netlist.coneEvalBy_congr`.
+* `Cslib.Digital.Netlist.stableAssign_mod_two_pow`, `Cslib.Digital.Netlist.stableAssign_encodeBits`.
 -/
 
 @[expose] public section
@@ -420,5 +440,15 @@ theorem truthTable_congr {S L : List ℕ} {c c' : ℕ → Bool} {cone : List ℕ
   · exact hw j hj hs
   · simp only [coneEval]
     rw [coneEvalBy_congr cone [] fun g hg a ha hlt => hw a (hcone g hg a ha) hlt]
+
+/-! ### Example: a table does not depend on the stable signals the cone does not read -/
+
+/-- Three inputs and one gate `x₀ ⊕ x₁` (signal `3`); input `2` is not read. -/
+private def xorOf01 : Netlist := ⟨3, [], [(.xor, [0, 1])]⟩
+
+private example : xorOf01.coneClosed [] [3] = true ∧ xorOf01.readsIn [0, 1] [3] 3 = true ∧
+    xorOf01.truthTable [0, 1] (fun _ => false) [3] 3 =
+      xorOf01.truthTable [0, 1] (fun _ => true) [3] 3 := by
+  decide +kernel
 
 end Cslib.Digital.Netlist
