@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 meta import CslibFrontier.Computability.Circuit.Boolean.DuplicateFlags
+meta import CslibFrontier.Computability.Circuit.Evaluation
 meta import CslibFrontierTests.CircuitMaterialize
 
 /-!

@@ -9,13 +9,8 @@ module
 
 import CslibFrontier.Computability.Circuit.Boolean.BatchLookup
 meta import CslibFrontier.Computability.Circuit.Boolean.BatchLookup
-import CslibFrontier.Computability.Circuit.Boolean.BatchOr
-meta import CslibFrontier.Computability.Circuit.Boolean.BatchOr
-import CslibFrontier.Computability.Circuit.Boolean.Broadcast
-meta import CslibFrontier.Computability.Circuit.Boolean.Broadcast
 import CslibFrontier.Computability.Circuit.Boolean.KeyedSort
-meta import CslibFrontier.Computability.Circuit.Boolean.KeyedSort
-import CslibFrontierTests.CircuitMaterialize
+meta import CslibFrontier.Computability.Circuit.Evaluation
 meta import CslibFrontierTests.CircuitMaterialize
 
 /-!

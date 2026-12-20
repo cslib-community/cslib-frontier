@@ -9,7 +9,8 @@ module
 
 import CslibFrontier.Computability.Circuit.Boolean.KeyedSort
 meta import CslibFrontier.Computability.Circuit.Boolean.KeyedSort
-import CslibFrontierTests.CircuitMaterialize
+import CslibFrontier.Computability.Circuit.Evaluation
+meta import CslibFrontier.Computability.Circuit.Evaluation
 meta import CslibFrontierTests.CircuitMaterialize
 
 /-!

@@ -9,7 +9,6 @@ module
 
 import CslibFrontier.Computability.Circuit.Boolean.Routing
 meta import CslibFrontier.Computability.Circuit.Boolean.Routing
-import CslibFrontierTests.CircuitMaterialize
 meta import CslibFrontierTests.CircuitMaterialize
 
 /-!
@@ -53,12 +52,10 @@ private def weights : signature.Op → ℕ
   | .and => 3
   | .or => 5
 
+-- The computed ordering key negates the tag once for every record.
 private theorem size_order : order.size = 1 := by decide +kernel
 
 private theorem cost_order : order.program.cost weights = 7 := by decide +kernel
-
--- The computed ordering key negates the tag once for every record.
-example : order.size = 1 := size_order
 
 example : (routeCircuit key 1 order 2 1).size = 643 := by
   have h := four_mul_size_routeCircuit key 1 order 2 1
