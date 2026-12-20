@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 public import CslibFrontier.Foundations.Data.BitString.Flip
+import CslibFrontier.Foundations.Data.Finset.Expect
 
 /-!
 # Influences on the Boolean cube
@@ -160,19 +161,6 @@ theorem derivative_comp_arrowCongr {κ : Type*} [DecidableEq κ] (e : ι ≃ κ)
 
 variable [Fintype ι]
 
-private theorem sum_filter_mem_eq_sum_ite (i : ι) (g : Finset ι → ℝ) :
-    ∑ S with i ∈ S, g S = ∑ T, if i ∈ T then 0 else g (insert i T) := by
-  have hbij : ∑ S with i ∈ S, g S = ∑ T with i ∉ T, g (insert i T) :=
-    sum_nbij' (·.erase i) (insert i)
-      (fun _ _ => mem_filter.2 ⟨mem_univ _, notMem_erase _ _⟩)
-      (fun _ _ => mem_filter.2 ⟨mem_univ _, mem_insert_self _ _⟩)
-      (fun _ hS => insert_erase (mem_filter.1 hS).2)
-      (fun _ hT => erase_insert (mem_filter.1 hT).2)
-      fun _ hS => by rw [insert_erase (mem_filter.1 hS).2]
-  rw [hbij, sum_filter]
-  exact sum_congr rfl fun T _ => by by_cases hT : i ∈ T <;> simp only [hT, not_true_eq_false,
-    not_false_eq_true, ite_true, ite_false]
-
 /-- **The Fourier expansion of a derivative**: differentiating in `i` keeps the sets containing
 `i`, with `i` removed. -/
 theorem derivative_eq_sum (i : ι) (f : (ι → Bool) → ℝ) (x : ι → Bool) :
@@ -192,7 +180,7 @@ theorem fourierCoeff_derivative (i : ι) (f : (ι → Bool) → ℝ) (T : Finset
   have h : derivative i f =
       fun x => ∑ U, (if i ∈ U then 0 else fourierCoeff f (insert i U)) * chi ℝ U x := by
     funext x
-    rw [derivative_eq_sum, sum_filter_mem_eq_sum_ite i]
+    rw [derivative_eq_sum, sum_filter_mem_eq_sum_filter_notMem i, sum_filter]
     refine sum_congr rfl fun U _ => ?_
     split_ifs with hU
     · rw [zero_mul]
@@ -212,7 +200,8 @@ theorem influence_nonneg (i : ι) (f : (ι → Bool) → ℝ) : 0 ≤ influence 
 [O'Donnell, Section 2.2][ODonnell2014]. -/
 theorem influence_eq_sum_fourierCoeff_sq (i : ι) (f : (ι → Bool) → ℝ) :
     influence i f = ∑ S with i ∈ S, fourierCoeff f S ^ 2 := by
-  rw [influence, expect_sq_eq_sum_fourierCoeff_sq, sum_filter_mem_eq_sum_ite i]
+  rw [influence, expect_sq_eq_sum_fourierCoeff_sq, sum_filter_mem_eq_sum_filter_notMem i,
+    sum_filter]
   refine sum_congr rfl fun T _ => ?_
   rw [fourierCoeff_derivative]
   split_ifs with hT
@@ -231,7 +220,7 @@ theorem influence_comp_arrowCongr {κ : Type*} [Fintype κ] [DecidableEq κ] (e 
     (g : (κ → Bool) → ℝ) :
     influence i (fun y : ι → Bool => g fun j => y (e.symm j)) = influence (e i) g := by
   simp only [influence, derivative_comp_arrowCongr]
-  exact Fintype.expect_equiv (e.arrowCongr (Equiv.refl Bool)) _ _ fun _ => rfl
+  exact Fintype.expect_comp_arrowCongr e fun y => derivative (e i) g y ^ 2
 
 /-- The influence of `i` on a character is one if `i` is in its set, and zero otherwise. -/
 theorem influence_chi (i : ι) (S : Finset ι) :
@@ -255,10 +244,8 @@ its derivative in `i` is nonzero. -/
 theorem influence_signVal_eq_dens (f : (ι → Bool) → Bool) (i : ι) :
     influence i (fun x => signVal (f x)) =
       (dens {x | derivative i (fun x => signVal (f x)) x ≠ 0} : ℝ) := by
-  rw [influence_signVal, Fintype.expect_eq_sum_div_card, dens, NNRat.cast_div, NNRat.cast_natCast,
-    NNRat.cast_natCast, ← sum_boole]
-  congr 1
-  refine sum_congr rfl fun x _ => ?_
+  rw [influence_signVal, ← Fintype.expect_boole]
+  refine expect_congr rfl fun x _ => ?_
   simp only [derivative_signVal_ne_zero_iff, ne_eq, ite_not]
 
 /-- **Relevant coordinates**: a coordinate has nonzero influence on a Boolean function read as

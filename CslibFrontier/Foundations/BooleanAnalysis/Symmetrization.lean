@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 public import CslibFrontier.Foundations.Data.BitString.Weight
 public import Mathlib.Algebra.Polynomial.Degree.Defs
 public import Mathlib.Algebra.Polynomial.Eval.Defs
+import Mathlib.RingTheory.Polynomial.Pochhammer
 
 /-!
 # Minsky–Papert symmetrization
@@ -164,23 +165,6 @@ theorem layerAverage_monomial (S : Finset ι) {k : ℕ} (hk : k ≤ Fintype.card
     exact_mod_cast (show (n - #S).choose (k - #S) * n.choose #S = k.choose #S * n.choose k by
       rw [mul_comm, ← Nat.choose_mul hks, mul_comm])
 
-omit [CharZero 𝕜] in
-private theorem exists_falling_poly (s : ℕ) :
-    ∃ p : 𝕜[X], p.natDegree ≤ s ∧ ∀ k : ℕ, p.eval (k : 𝕜) = (k.descFactorial s : 𝕜) := by
-  induction s with
-  | zero =>
-    exact ⟨1, natDegree_one.le, fun _ => by rw [eval_one, Nat.descFactorial_zero, Nat.cast_one]⟩
-  | succ s ih =>
-    obtain ⟨p, hp, hpe⟩ := ih
-    have hlin : (X - C (s : 𝕜)).natDegree ≤ 1 :=
-      (natDegree_sub_le X (C (s : 𝕜))).trans
-        (max_le natDegree_X_le (natDegree_C (R := 𝕜) _ ▸ Nat.zero_le 1))
-    refine ⟨p * (X - C (s : 𝕜)), natDegree_mul_le.trans (Nat.add_le_add hp hlin), fun k => ?_⟩
-    rw [eval_mul, eval_sub, eval_X, eval_C, hpe, Nat.descFactorial_succ]
-    rcases le_or_gt s k with hsk | hks
-    · rw [Nat.cast_mul, Nat.cast_sub hsk, mul_comm]
-    · rw [Nat.descFactorial_eq_zero_iff_lt.2 hks, mul_zero, Nat.cast_zero, zero_mul]
-
 /-- **Minsky–Papert symmetrization**: the layer averages of a function of degree at most `D` are
 the values at the weights of a univariate polynomial of degree at most `D`. -/
 theorem exists_natDegree_le_eval_eq_layerAverage {D : ℕ} {f : (ι → Bool) → 𝕜}
@@ -190,13 +174,9 @@ theorem exists_natDegree_le_eval_eq_layerAverage {D : ℕ} {f : (ι → Bool) �
   induction hf using Submodule.span_induction with
   | mem f hf =>
     obtain ⟨S, hS, rfl⟩ := hf
-    obtain ⟨p, hp, hpe⟩ := exists_falling_poly (𝕜 := 𝕜) #S
-    have hdeg : (C (((#S).factorial * (Fintype.card ι).choose #S : ℕ) : 𝕜)⁻¹ * p).natDegree ≤ D :=
-      natDegree_mul_le.trans (by
-        rw [natDegree_C, zero_add]
-        exact hp.trans hS)
-    refine ⟨C (((#S).factorial * (Fintype.card ι).choose #S : ℕ) : 𝕜)⁻¹ * p, hdeg, fun k hk => ?_⟩
-    rw [layerAverage_monomial S hk, eval_mul, eval_C, hpe,
+    refine ⟨C (((#S).factorial * (Fintype.card ι).choose #S : ℕ) : 𝕜)⁻¹ * descPochhammer 𝕜 #S,
+      (natDegree_C_mul_le _ _).trans ((descPochhammer_natDegree _ _).trans_le hS), fun k hk => ?_⟩
+    rw [layerAverage_monomial S hk, eval_mul, eval_C, descPochhammer_eval_eq_descFactorial,
       Nat.descFactorial_eq_factorial_mul_choose, Nat.cast_mul, Nat.cast_mul, mul_inv_rev,
       mul_assoc, mul_left_comm ((#S).factorial : 𝕜)⁻¹,
       mul_inv_cancel_left₀ (Nat.cast_ne_zero.2 (Nat.factorial_ne_zero _)),
@@ -213,9 +193,7 @@ theorem exists_natDegree_le_eval_eq_layerAverage {D : ℕ} {f : (ι → Bool) �
     rfl
   | smul a f _ hf =>
     obtain ⟨p, hp, hpf⟩ := hf
-    refine ⟨C a * p, natDegree_mul_le.trans (by
-      rw [natDegree_C, zero_add]
-      exact hp), fun k hk => ?_⟩
+    refine ⟨C a * p, (natDegree_C_mul_le _ _).trans hp, fun k hk => ?_⟩
     rw [eval_mul, eval_C, hpf k hk, layerAverage, layerAverage, mul_expect]
     rfl
 
