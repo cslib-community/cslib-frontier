@@ -354,9 +354,8 @@ instance {P : TreeSchedule} {ℓ : ℕ} : DecidableEq (P.LevelCoord ℓ) := fun 
 
 /-- Equivalence `Fin P.paddedUniv ≃ P.PrimCoord 0` at the top router (`numNodes 0 = 1`). -/
 def paddedToPrimZeroEquiv : Fin P.paddedUniv ≃ P.PrimCoord 0 :=
-  have hp : P.paddedUniv = 2 ^ P.branchBits 0 * P.routerRightUniv 0 := by
-    dsimp only [paddedUniv, branchFactor, routerRightUniv]
-    rw [ite_eq_left rfl, Nat.mul_assoc]
+  have hp : P.paddedUniv = 2 ^ P.branchBits 0 * P.routerRightUniv 0 :=
+    P.two_pow_branchBits_mul_routerRightUniv_zero.symm
   ((finCongr hp).trans (FeistelPerm.mixedDomainEquiv (P.branchBits 0) (P.routerRightUniv 0))).trans
     { toFun := fun y => (⟨0, P.numNodes_pos 0⟩, y)
       invFun := fun p => p.2
@@ -368,9 +367,8 @@ theorem paddedToPrimZeroEquiv_snd (x : Fin P.paddedUniv)
     {u : Fin (P.numNodes 0)} {lo : Fin (2 ^ P.branchBits 0)} {hi : Fin (P.routerRightUniv 0)}
     (h : P.paddedToPrimZeroEquiv x = (u, (lo, hi))) :
     lo.val = x.val % 2 ^ P.branchBits 0 ∧ hi.val = x.val / 2 ^ P.branchBits 0 := by
-  have hp : P.paddedUniv = 2 ^ P.branchBits 0 * P.routerRightUniv 0 := by
-    dsimp only [paddedUniv, branchFactor, routerRightUniv]
-    rw [ite_eq_left rfl, Nat.mul_assoc]
+  have hp : P.paddedUniv = 2 ^ P.branchBits 0 * P.routerRightUniv 0 :=
+    P.two_pow_branchBits_mul_routerRightUniv_zero.symm
   have hm : FeistelPerm.mixedDomainEquiv (P.branchBits 0) (P.routerRightUniv 0)
       (finCongr hp x) = (lo, hi) := by
     dsimp only [paddedToPrimZeroEquiv, Equiv.trans_apply, Equiv.coe_fn_mk] at h

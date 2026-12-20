@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.DfsLevelDesc
+import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -24,8 +25,7 @@ below `Layout` and `TreeMemRep`:
    (`tag = 1`, `x = U + idx`) keys without forming `U + idx` in registers.
 2. **Descriptor lookup and level `0 ↔ 1` builders (`DescLookupEnv`, `RouteZeroEnv`)**: defines
    `word_enc_structure` encodings `encDescLookupEnv` (`9` words) and `encRouteZeroEnv` (`11`
-   words), step-descriptor readers `readStepParentGenProg` and `readStepChildGenProg` (`48` memory
-   reads each), and `buildPrimZeroOneGenProg` (`cost ≤ 96` read-only).
+   words) and `buildPrimZeroOneGenProg` (`cost ≤ 96` read-only).
 3. **Top-level key routing (`routeKeyToCoordOneGenProg`)**: composes `paddedSplitZeroGenProg`,
    `buildPrimZeroOneGenProg`, and `primZeroToCoordOneGenProg` with `RouteKeyToCoordOnePre` and
    parameter-free `Realizes .exact`.
@@ -38,18 +38,16 @@ below `Layout` and `TreeMemRep`:
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.DescLookupEnv`,
   `encDescLookupEnv`, `RouteZeroEnv`, `encRouteZeroEnv`: descriptor-table and level-`0` routing
   parameter records and `WordEncoding` instances.
-* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.readStepParentGenProg`,
-  `readStepChildGenProg`, `BuildZeroOneStepPre`, `buildPrimZeroOneGenProg`,
-  `routeKeyToCoordOneGenProg`, `RouteKeyToCoordOnePre`: descriptor readers, parameter builder, and
-  top-level level-`1` router.
+* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.BuildZeroOneStepPre`,
+  `buildPrimZeroOneGenProg`, `routeKeyToCoordOneGenProg`, `RouteKeyToCoordOnePre`: parameter
+  builder and top-level level-`1` router.
 
 ## Main results
 
 * `paddedSplitZero_real_eq`, `paddedSplitZero_sentinel_eq`, `paddedSplitZero_framedTriple`,
   `realizes_paddedSplitZeroGen`: algebraic correctness, `Memory.FramedTriple`, and `Realizes .exact`
   for `paddedSplitZeroGenProg`.
-* `readStepParent_framedTriple`, `realizes_readStepParentGen`, `readStepChild_framedTriple`,
-  `realizes_readStepChildGen`, `buildPrimZeroOne_framedTriple`, `realizes_buildPrimZeroOneGen`,
+* `buildPrimZeroOne_framedTriple`, `realizes_buildPrimZeroOneGen`,
   `realizes_routeKeyToCoordOneGen`: framed specifications and parameter-free `Realizes .exact`
   certificates for all exported programs.
 
@@ -177,12 +175,8 @@ theorem realizes_paddedSplitZeroGen :
     unfold paddedSplitZero at hpeq
     have h1_b : (1 == 0) = false := rfl
     simp only [h1_b, Bool.false_eq_true, ↓reduceIte] at hpeq
-    have hu_m : (U &&& ((1 <<< s₀) - 1)) < 2 ^ s₀ := by
-      rw [Nat.shiftLeft_eq, one_mul, Nat.and_two_pow_sub_one_eq_mod]
-      exact Nat.mod_lt _ (Nat.two_pow_pos s₀)
-    have hi_m : (idx &&& ((1 <<< s₀) - 1)) < 2 ^ s₀ := by
-      rw [Nat.shiftLeft_eq, one_mul, Nat.and_two_pow_sub_one_eq_mod]
-      exact Nat.mod_lt _ (Nat.two_pow_pos s₀)
+    have hu_m := (Nat.mask_split_pow U s₀).2
+    have hi_m := (Nat.mask_split_pow idx s₀).2
     dsimp only [Fits] at *
     omega)
 
@@ -223,72 +217,6 @@ word_enc_structure encRouteZeroEnv : RouteZeroEnv where
   de : encDescLookupEnv
 
 instance : WordEncoding RouteZeroEnv := ⟨11, encRouteZeroEnv⟩
-
-/-- Read parent step descriptor fields and `(seedBaseOff, nodeHashSeedBits)` from `LevelDesc` at
-`loc` (`48` memory reads, frame `∅`). -/
-def readStepParentGenProg (loc : LevelDescLoc) : Memory.Prog (StepParentDesc × (ℕ × ℕ)) := do
-  let d ← readLevelDescGenProg loc
-  pure (d.toStepParent, (d.seedBaseOff, d.nodeHashSeedBits))
-
-private theorem readStepMap_framedTriple {β : Type} (f : LevelDesc → β)
-    {w totalBits : ℕ} {loc : LevelDescLoc} {s : Memory.State}
-    (hw_eq : loc.wordBits = w) (hfb_pos : 0 < loc.fieldBits)
-    (hbd : loc.descBaseOff + (loc.level + 1) * (24 * loc.fieldBits) ≤ totalBits)
-    (hw_pos : 0 < w) (hfr : loc.streamBase + packedWords totalBits 1 w ≤ s.frontier) :
-    Memory.FramedTriple w s (readLevelDescGenProg loc >>= fun d => pure (f d)) 48 ∅
-      fun res t => res = f (readLevelDescPure loc s.mem) ∧ t = s := by
-  refine Memory.FramedTriple.bind_same (c₂ := 0)
-    ((readLevelDesc_framedTriple hw_eq hfb_pos hbd hw_pos hfr).mono le_rfl fun d t hd => ?_)
-  rw [hd.1, hd.2]
-  exact Memory.FramedTriple.pure ⟨rfl, rfl⟩
-
-/-- `Memory.FramedTriple` specification for `readStepParentGenProg` (`cost ≤ 48`, empty
-modifies-set). -/
-theorem readStepParent_framedTriple {w totalBits : ℕ} {loc : LevelDescLoc} {s : Memory.State}
-    (hw_eq : loc.wordBits = w) (hfb_pos : 0 < loc.fieldBits)
-    (hbd : loc.descBaseOff + (loc.level + 1) * (24 * loc.fieldBits) ≤ totalBits)
-    (hw_pos : 0 < w) (hfr : loc.streamBase + packedWords totalBits 1 w ≤ s.frontier) :
-    Memory.FramedTriple w s (readStepParentGenProg loc) 48 ∅ fun res t =>
-      let d := readLevelDescPure loc s.mem
-      res = (d.toStepParent, (d.seedBaseOff, d.nodeHashSeedBits)) ∧ t = s := by
-  unfold readStepParentGenProg
-  exact readStepMap_framedTriple _ hw_eq hfb_pos hbd hw_pos hfr
-
-/-- Uniform parameter-free `Realizes .exact` certificate for `readStepParentGenProg`. -/
-theorem realizes_readStepParentGen :
-    Realizes .exact readStepParentGenProg
-      (WordEncoding.encode (α := LevelDescLoc))
-      (WordEncoding.encode (α := StepParentDesc × (ℕ × ℕ)))
-      LevelDescAccessPre (fun _ _ => 0) := by
-  realize [realizes_readLevelDescGen]
-  exact h
-
-/-- Read child step descriptor fields and `(seedBaseOff, nodeHashSeedBits)` from `LevelDesc` at
-`loc` (`48` memory reads, frame `∅`). -/
-def readStepChildGenProg (loc : LevelDescLoc) : Memory.Prog (StepChildDesc × (ℕ × ℕ)) := do
-  let d ← readLevelDescGenProg loc
-  pure (d.toStepChild, (d.seedBaseOff, d.nodeHashSeedBits))
-
-/-- `Memory.FramedTriple` specification for `readStepChildGenProg` (`cost ≤ 48`, empty
-modifies-set). -/
-theorem readStepChild_framedTriple {w totalBits : ℕ} {loc : LevelDescLoc} {s : Memory.State}
-    (hw_eq : loc.wordBits = w) (hfb_pos : 0 < loc.fieldBits)
-    (hbd : loc.descBaseOff + (loc.level + 1) * (24 * loc.fieldBits) ≤ totalBits)
-    (hw_pos : 0 < w) (hfr : loc.streamBase + packedWords totalBits 1 w ≤ s.frontier) :
-    Memory.FramedTriple w s (readStepChildGenProg loc) 48 ∅ fun res t =>
-      let d := readLevelDescPure loc s.mem
-      res = (d.toStepChild, (d.seedBaseOff, d.nodeHashSeedBits)) ∧ t = s := by
-  unfold readStepChildGenProg
-  exact readStepMap_framedTriple _ hw_eq hfb_pos hbd hw_pos hfr
-
-/-- Uniform parameter-free `Realizes .exact` certificate for `readStepChildGenProg`. -/
-theorem realizes_readStepChildGen :
-    Realizes .exact readStepChildGenProg
-      (WordEncoding.encode (α := LevelDescLoc))
-      (WordEncoding.encode (α := StepChildDesc × (ℕ × ℕ)))
-      LevelDescAccessPre (fun _ _ => 0) := by
-  realize [realizes_readLevelDescGen]
-  exact h
 
 /-- Build `PrimZeroOneParams` in registers from `LevelDesc` rows `0` and `1` (`96` memory calls,
 frame `∅`). -/
@@ -412,35 +340,6 @@ private theorem paddedSplitZero_state_res (U s₀ tag idx : ℕ) (s : Memory.Sta
     simp only [h, ↓reduceIte, hb, Bool.false_eq_true]
     exact ⟨StateTransitionSpec.clientState_pure _ _, StateTransitionSpec.clientResult_pure _ _⟩
 
-/-- Exact `Memory.spec 0` state and result of `buildPrimZeroOneGenProg`. -/
-theorem buildPrimZeroOne_state_res (de : DescLookupEnv) (s : Memory.State) :
-    (Memory.spec 0).clientState s (buildPrimZeroOneGenProg de) = s ∧
-    (Memory.spec 0).clientResult s (buildPrimZeroOneGenProg de) =
-      let loc0 : LevelDescLoc := ⟨de.sc.streamBase, de.descBaseOff, de.descFieldBits, de.sc.w, 0⟩
-      let loc1 : LevelDescLoc := ⟨de.sc.streamBase, de.descBaseOff, de.descFieldBits, de.sc.w, 1⟩
-      let d0 := readLevelDescPure loc0 s.mem
-      let d1 := readLevelDescPure loc1 s.mem
-      let sp := (Memory.spec 0).clientResult s (buildStepCoordGenProg
-        ⟨de.sc, d0.toStepParent, d1.toStepChild,
-          d0.seedBaseOff, d0.nodeHashSeedBits, d1.seedBaseOff, d1.nodeHashSeedBits⟩)
-      { topRouter := setRouterBitOff sp.routerTemplate sp.parentBaseBitOff
-        lvl1BaseBitOff := sp.childBaseBitOff
-        lvl1NodeSeedBits := sp.childNodeSeedBits
-        idTriTemplate := sp.childIdTemplate } := by
-  have hld0 := readLevelDesc_state_and_cost
-    ⟨de.sc.streamBase, de.descBaseOff, de.descFieldBits, de.sc.w, 0⟩ s
-  have hld1 := readLevelDesc_state_and_cost
-    ⟨de.sc.streamBase, de.descBaseOff, de.descFieldBits, de.sc.w, 1⟩ s
-  unfold buildPrimZeroOneGenProg
-  refine ⟨?_, ?_⟩
-  · rw [StateTransitionSpec.clientState_bind, hld0.1, StateTransitionSpec.clientState_bind,
-      hld1.1, StateTransitionSpec.clientState_bind, clientState_buildStepCoordGenProg,
-      StateTransitionSpec.clientState_pure]
-  · rw [StateTransitionSpec.clientResult_bind, hld0.1, hld0.2.2,
-      StateTransitionSpec.clientResult_bind, hld1.1, hld1.2.2,
-      StateTransitionSpec.clientResult_bind, clientState_buildStepCoordGenProg,
-      StateTransitionSpec.clientResult_pure]
-
 /-- Uniform parameter-free `Realizes .exact` certificate for `routeKeyToCoordOneGenProg`. -/
 theorem realizes_routeKeyToCoordOneGen :
     Realizes .exact routeKeyToCoordOneGenProg
@@ -455,7 +354,8 @@ theorem realizes_routeKeyToCoordOneGen :
     have hps := paddedSplitZero_state_res rz.univ rz.branchBits0 tag idx s
     rw [hps.1] at *
     rw [hps.2] at *
-    try rw [(buildPrimZeroOne_state_res rz.de s).1] at *
+    try rw [(clientState_width w (buildPrimZeroOneGenProg rz.de) s).symm.trans
+      (buildPrimZeroOne_framedTriple hbp_p).post.2] at *
     first
     | exact hps_p
     | exact hbp_p
@@ -469,8 +369,8 @@ theorem routeKeyToCoordOneGenProg_eq (rz : RouteZeroEnv) (tag idx : ℕ) :
       primZeroToCoordOneGenProg (p0, (xL, xR))) := by
   rfl
 
-attribute [irreducible] paddedSplitZeroGenProg readStepParentGenProg readStepChildGenProg
-  buildPrimZeroOneGenProg routeKeyToCoordOneGenProg
+attribute [irreducible] paddedSplitZeroGenProg buildPrimZeroOneGenProg
+  routeKeyToCoordOneGenProg
 
 /-! ## Section 4: Unconditional Non-Vacuity Witness -/
 

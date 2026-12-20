@@ -26,11 +26,13 @@ Section 5.1 and Section 5.6). Connects the `Ops.RouteZeroProg` Word-RAM programs
 2. **Layout projections and canonical parameter builder (`descEnvOf`, `routeZeroEnvOf`,
    `buildPrimZeroOne_canonical_spec`)**: extracts `DescLookupEnv` and `RouteZeroEnv` from
    `TreeLayout` and proves `BuildZeroOneStepPre` and `Memory.FramedTriple` (`cost ≤ 96`, frame `∅`)
-   recovering `mkPrimZeroOneParams` under `U ≤ 2 ^ w` and `V ≤ 2 ^ w`.
+   recovering `mkPrimZeroOneParams` under `U ≤ 2 ^ w` (without requiring `V ≤ 2 ^ w`).
 3. **Top-level key routing (`routeKeyToCoordOne_spec`)**: proves `RouteKeyToCoordOnePre` and
    `Memory.FramedTriple` for `routeKeyToCoordOneGenProg` (`cost ≤ 96 + routerRoundCostBound P 0
    P.cap + idCompressorCostBound P 1 P.cap`), mapping `(tag, idx)` to `st.seeds.levelCoordEquiv 1`
-   while preserving `TreeMemRep` and `rootForestPot`.
+   under strict `Fits w U` (`U < 2 ^ w`, without requiring `V ≤ 2 ^ w`) while modifying only the
+   scratch buffer `Set.Ico base (base + scratchWords P w)` and preserving `TreeMemRep` and
+   `rootForestPot`.
 
 ## Main definitions
 
@@ -59,18 +61,23 @@ open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.DataStructure Cslib.DataStruc
 open Cslib.DataStructure.Dictionary
 open Cslib.DataStructure.Dictionary.SubconstantRedundancy
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
-open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Bitstream
-open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ClmulTabProg
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.DfsCoordSpec
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.DfsLevelDesc
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.PrimStepCoordProg
-open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootPool
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootStorage
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.StepCoordProg
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.TrinomialEvalProg
 
 /-! ## Section 1: Canonical Seed Bounds and `TreeLayout` Projections -/
+
+private theorem workTmpHdrOff_le_forestBitOff (P : TreeSchedule) :
+    workTmpHdrOffOf P ≤ forestBitOffOf P := by
+  dsimp only [forestBitOffOf, workRKeysOffOf, workRootOverflowSlotsOffOf,
+    workRootOverflowCntOffOf, workBridgeSeedOffOf, workRootPrefOffOf, workBucketCntOffOf,
+    workSubtreeItemsOffOf, workRadixCntOffOf, workRadixTmpOffOf, workRadixArrOffOf,
+    workPathOffOf]
+  omega
 
 /-- Canonical per-node hash seed slice bound inside `workTmpHdrOffOf P` (`≤ layoutTotalBits h`
 and `< U`). -/
@@ -107,12 +114,7 @@ theorem canonical_seedBound {U V n R p_min q_min p_max q_max : ℕ}
     dsimp only [workTmpHdrOffOf, leafSpillHdrBaseOffOf, leafSub2BaseOffOf, sub3BaseOffOf,
       metaRegionOffOf, waitRegionOffOf]
     omega
-  have hw_fbo : workTmpHdrOffOf P ≤ forestBitOffOf P := by
-    dsimp only [forestBitOffOf, workRKeysOffOf, workRootOverflowSlotsOffOf,
-      workRootOverflowCntOffOf, workBridgeSeedOffOf, workRootPrefOffOf, workBucketCntOffOf,
-      workSubtreeItemsOffOf, workRadixCntOffOf, workRadixTmpOffOf, workRadixArrOffOf,
-      workPathOffOf]
-    omega
+  have hw_fbo := workTmpHdrOff_le_forestBitOff P
   have hfbo_tb : forestBitOffOf P ≤ layoutTotalBits h := by
     dsimp only [P, layoutTotalBits, leafSlotsBaseOffOf, payloadBaseOffOf]
     omega
@@ -136,18 +138,16 @@ theorem canonical_seedBound {U V n R p_min q_min p_max q_max : ℕ}
 private theorem canonical_descBase_le {U V n R p_min q_min p_max q_max : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) :
     let P := canonicalSchedule h
-    descBaseOffOf P + (P.depth + 1) * (24 * descFieldBits P) ≤ layoutTotalBits h := by
-  dsimp only [layoutTotalBits, leafSlotsBaseOffOf, payloadBaseOffOf, forestBitOffOf,
-    workRKeysOffOf, workRootOverflowSlotsOffOf, workRootOverflowCntOffOf,
-    workBridgeSeedOffOf, workRootPrefOffOf, workBucketCntOffOf, workSubtreeItemsOffOf,
-    workRadixCntOffOf, workRadixTmpOffOf, workRadixArrOffOf, workPathOffOf, workTmpHdrOffOf,
-    leafSpillHdrBaseOffOf, leafSub2BaseOffOf, sub3BaseOffOf, metaRegionOffOf,
-    waitRegionOffOf, altSeedRegionOffOf, seedRegionOffOf, dfsTabOffOf, dfsScratchOffOf]
+    descBaseOffOf P + (P.depth + 1) * (24 * descFieldBits P) ≤ forestBitOffOf P := by
+  refine le_trans ?_ (workTmpHdrOff_le_forestBitOff (canonicalSchedule h))
+  dsimp only [workTmpHdrOffOf, leafSpillHdrBaseOffOf, leafSub2BaseOffOf, sub3BaseOffOf,
+    metaRegionOffOf, waitRegionOffOf, altSeedRegionOffOf, seedRegionOffOf, dfsTabOffOf,
+    dfsScratchOffOf]
   omega
 
 /-- Canonical `buildPrimZeroOneGenProg` specification over `canonicalTreeLayout h w base`: proves
 `BuildZeroOneStepPre` and `Memory.FramedTriple` (`cost ≤ 96`, frame `∅`) producing
-`mkPrimZeroOneParams`, under `U ≤ 2 ^ w`, `V ≤ 2 ^ w`, frontier fit, and `TreeMemRep`. -/
+`mkPrimZeroOneParams`, under `U ≤ 2 ^ w`, frontier fit, and `TreeMemRep`. -/
 theorem buildPrimZeroOne_canonical_spec
     {U V n R p_min q_min p_max q_max w base padCard : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max}
@@ -155,7 +155,7 @@ theorem buildPrimZeroOne_canonical_spec
       (2 ^ (canonicalSchedule h).idBits (canonicalSchedule h).depth)
       ((canonicalSchedule h).nLow (canonicalSchedule h).depth)}
     {st : (canonicalSchedule h).TreeState} {s : Memory.State}
-    (hU : U ≤ 2 ^ w) (hV : V ≤ 2 ^ w)
+    (hU : U ≤ 2 ^ w)
     (hfr : base + totalSpaceWords h w ≤ s.frontier)
     (hrep : TreeMemRep h w base scheme st padCard s.mem) :
     let P := canonicalSchedule h
@@ -168,7 +168,7 @@ theorem buildPrimZeroOne_canonical_spec
         tl.dfs.sc.clmulBase base P.cap ∧
       t = s := by
   intro P tl de
-  have hrdy := canonical_seedEvalReady h hU hV hfr hrep.clmulRep
+  have hrdy := canonical_seedEvalReady_forest h hU hfr hrep.clmulRep
   have h0d : 0 < P.depth := Nat.lt_of_lt_of_le (by decide) P.two_le_depth
   have hany_of : P.usesDoubleTabRouter 0 →
       ((Finset.range P.depth).filter fun ℓ => P.usesDoubleTabRouter ℓ).Nonempty := fun hdt =>
@@ -232,6 +232,7 @@ theorem buildPrimZeroOne_canonical_spec
 private theorem canonical_routeZero_inputs_ok
     {U V n R p_min q_min p_max q_max w base tag idx : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) (hfitU : Fits w U)
+    (hbr : (canonicalSchedule h).branchBits 0 < w)
     {x : Fin (canonicalSchedule h).paddedUniv}
     (hx_key : (tag = 0 ∧ idx < U ∧ x.val = idx) ∨
       (tag = 1 ∧ idx < n ∧ x.val = U + idx))
@@ -247,126 +248,48 @@ private theorem canonical_routeZero_inputs_ok
   intro tl
   obtain ⟨hp0_1, hp0_2⟩ := (canonicalSchedule h).paddedToPrimZeroEquiv_snd x hp0
   have h2B_lt : 2 * 2 ^ (canonicalSchedule h).branchBits 0 ≤ 2 ^ w := by
-    have h1d : 1 ≤ (canonicalSchedule h).depth :=
-      Nat.one_le_of_lt (canonicalSchedule h).two_le_depth
-    have h1k : 1 ≤ treeDepth U (redundancyRatio n R) := (canonicalSchedule_depth h) ▸ h1d
-    obtain ⟨hT_pos, hT_le⟩ := canonical_target_bounds h
-    obtain ⟨hNT, _⟩ := numNodes_mul_targetSize_bounds (hT_pos 1 h1k) (hT_le 1 h1k)
-    have hN1 : (canonicalSchedule h).numNodes 1 = 2 ^ (canonicalSchedule h).branchBits 0 := by
-      rw [(canonicalSchedule h).numNodes_succ 0, (canonicalSchedule h).numNodes_zero, one_mul]
-      rfl
-    have hN1_eq := canonicalSchedule_numNodes_eq h h1d
-    have hB_n : 2 ^ (canonicalSchedule h).branchBits 0 ≤ n := by
-      rw [← hN1, hN1_eq]
-      exact (Nat.le_mul_of_pos_right _ (hT_pos 1 h1k)).trans hNT
-    have h2nU := h.two_mul_n_le_univ
-    dsimp only [Fits] at hfitU
-    omega
+    rw [Nat.mul_comm, ← Nat.pow_succ]
+    exact Nat.pow_le_pow_right Nat.two_pos hbr
   have hR0_lt : (canonicalSchedule h).routerRightUniv 0 < U :=
     Nat.lt_of_le_of_lt (Nat.le_mul_of_pos_left _ (by decide))
       (two_mul_routerRightUniv_zero_lt_univ h)
   have hr_fit : Fits w hi₀.val := hi₀.isLt.trans (Nat.lt_of_lt_of_le hR0_lt hfitU.le)
-  have hxy : paddedSplitZero tl.dl.univ tl.dl.branchBits0 tag idx = (lo₀.val, hi₀.val) := by
-    dsimp only [tl, canonicalTreeLayout]
-    rw [canonicalSchedule_univ h, hp0_1, hp0_2]
-    rcases hx_key with ⟨rfl, _, hx_eq⟩ | ⟨rfl, _, hx_eq⟩
-    · rw [hx_eq]
-      exact paddedSplitZero_real_eq U _ idx
-    · rw [hx_eq]
-      exact paddedSplitZero_sentinel_eq U _ idx
-  refine ⟨hxy, fun _ => ?_, hr_fit⟩
-  dsimp only [PaddedSplitZeroPre, tl, canonicalTreeLayout]
+  dsimp only [tl, canonicalTreeLayout, PaddedSplitZeroPre]
   rw [canonicalSchedule_univ h]
-  rcases hx_key with ⟨rfl, hidx, _⟩ | ⟨rfl, hidx, hx_eq⟩
-  · exact ⟨hfitU, hfitU.of_le hidx.le, h2B_lt, fun hn => False.elim (hn rfl)⟩
+  rcases hx_key with ⟨rfl, hidx, hx_eq⟩ | ⟨rfl, hidx, hx_eq⟩
+  · refine ⟨?_, fun _ => ⟨hfitU, hfitU.of_le hidx.le, h2B_lt, fun hn => absurd rfl hn⟩, hr_fit⟩
+    rw [hp0_1, hp0_2, hx_eq]
+    exact paddedSplitZero_real_eq U _ idx
   · have h2nU := h.two_mul_n_le_univ
-    refine ⟨hfitU, hfitU.of_le (by omega), h2B_lt, fun _ => ?_⟩
-    rw [← hx_eq, ← hp0_2]
-    exact hr_fit
+    refine ⟨?_, fun _ => ⟨hfitU, hfitU.of_le (by omega), h2B_lt, fun _ => ?_⟩, hr_fit⟩
+    · rw [hp0_1, hp0_2, hx_eq]
+      exact paddedSplitZero_sentinel_eq U _ idx
+    · rw [← hx_eq, ← hp0_2]
+      exact hr_fit
 
-private theorem canonical_routeZero_mem_transport
-    {U V n R p_min q_min p_max q_max w base padCard : ℕ}
-    {h : ValidRegime U V n R p_min q_min p_max q_max}
-    {scheme : DynamicMatching.Scheme
-      (2 ^ (canonicalSchedule h).idBits (canonicalSchedule h).depth)
-      ((canonicalSchedule h).nLow (canonicalSchedule h).depth)}
-    {st : (canonicalSchedule h).TreeState} {mem mem' : ℕ → ℕ}
-    (hw_pos : 0 < w) (hU : U ≤ 2 ^ w)
-    (hrep : TreeMemRep h w base scheme st padCard mem)
-    (hcl : ClmulTabRep (canonicalTreeLayout h w base).dfs.sc.clmulBase
-      (clmulChunkBits (canonicalSchedule h).cap) w mem')
-    (hst : ∀ a, (canonicalTreeLayout h w base).mm.streamBase ≤ a →
-      a < (canonicalTreeLayout h w base).mm.streamBase +
-        packedWords (layoutTotalBits h) 1 w →
-      mem' a = mem a) :
-    let tl := canonicalTreeLayout h w base
-    TreeMemRep h w base scheme st padCard mem' ∧
-    rootForestPot tl.fe mem' = rootForestPot tl.fe mem := by
-  intro tl
-  have hwth_lt : workTmpHdrOffOf (canonicalSchedule h) ≤ layoutTotalBits h := by
-    dsimp only [layoutTotalBits, leafSlotsBaseOffOf, payloadBaseOffOf, forestBitOffOf,
-      workRKeysOffOf, workRootOverflowSlotsOffOf, workRootOverflowCntOffOf,
-      workBridgeSeedOffOf, workRootPrefOffOf, workBucketCntOffOf, workSubtreeItemsOffOf,
-      workRadixCntOffOf, workRadixTmpOffOf, workRadixArrOffOf, workPathOffOf]
-    omega
-  have hrba_all : ∀ off width, off + width ≤ layoutTotalBits h →
-      readBitsAt tl.mm.streamBase off width w mem' =
-        readBitsAt tl.mm.streamBase off width w mem := fun _ _ hle =>
-    readBitsAt_congr_of_add_le hw_pos hle hst
-  have hrep' := congrTreeMemRep_nonwork hU hrep hcl
-    (fun off width hhi => hrba_all off width (hhi.trans hwth_lt)) (fun _ _ _ => hrba_all _ _)
-  have hfbo_tb : tl.fe.forestBitOff + rootForestBits tl.fe ≤ layoutTotalBits h := by
-    change forestBitOffOf (canonicalSchedule h) +
-      rootForestBits (canonicalRootForestEnv h 0 0 (forestBitOffOf (canonicalSchedule h))) ≤
-      layoutTotalBits h
-    dsimp only [layoutTotalBits, leafSlotsBaseOffOf, payloadBaseOffOf]
-    omega
-  have hrba_hdr : ∀ k < 2 * tl.fe.numRoots,
-      readBitsAt tl.fe.streamBase (tl.fe.forestBitOff + k * tl.fe.ptrBits)
-        tl.fe.ptrBits tl.fe.w mem' =
-      readBitsAt tl.fe.streamBase (tl.fe.forestBitOff + k * tl.fe.ptrBits)
-        tl.fe.ptrBits tl.fe.w mem := fun k hk =>
-    hrba_all _ _ (by
-      have hmul : (k + 1) * tl.fe.ptrBits ≤ 2 * tl.fe.numRoots * tl.fe.ptrBits :=
-        Nat.mul_le_mul_right _ hk
-      rw [Nat.add_mul, one_mul] at hmul
-      dsimp only [rootForestBits, rootForestMetaBits, rootHdrBits] at hfbo_tb
-      omega)
-  have hcnt : rootCountsOf tl.fe mem' = rootCountsOf tl.fe mem := by
-    funext u
-    dsimp only [rootCountsOf]
-    split_ifs with hu
-    · exact hrba_hdr (2 * u) (by omega)
-    · rfl
-  have hpool : rootPoolPot (rootPoolEnv tl.fe) (rootCountsOf tl.fe mem') mem' =
-      rootPoolPot (rootPoolEnv tl.fe) (rootCountsOf tl.fe mem) mem := by
-    rw [hcnt]
-    refine Finset.sum_congr rfl fun u hu => congrArg
-      (rootSlabPot (rootPoolEnv tl.fe).slabSize (rootCountsOf tl.fe mem u)) ?_
-    refine hrba_all (rootPoolOff tl.fe + (2 + u) * tl.fe.ptrBits) tl.fe.ptrBits ?_
-    have hu_lt : u < tl.fe.numRoots := Finset.mem_range.mp hu
-    have hsc_bd : (2 + u + 1) * tl.fe.ptrBits ≤ rootPoolDirFieldsOf tl.fe * tl.fe.ptrBits := by
-      dsimp only [rootPoolDirFieldsOf]
-      exact Nat.mul_le_mul_right _ (by omega)
-    rw [Nat.add_mul (2 + u) 1, one_mul] at hsc_bd
-    dsimp only [rootForestBits, rootForestMetaBits, rootPoolOff, rootQuotArrOff,
-      rootKeyArrOff, rootSlicesOff] at hfbo_tb ⊢
-    omega
-  have hins : (∑ u ∈ Finset.range tl.fe.numRoots, readRootInsCount tl.fe mem' u) =
-      ∑ u ∈ Finset.range tl.fe.numRoots, readRootInsCount tl.fe mem u :=
-    Finset.sum_congr rfl fun u hu => by
-      have hu_lt := Finset.mem_range.mp hu
-      exact hrba_hdr (2 * u + 1) (by omega)
-  refine ⟨hrep', ?_⟩
-  dsimp only [rootForestPot]
-  rw [hpool, hins]
+private theorem canonical_scratchSafe_sub {U V n R p_min q_min p_max q_max w base L₀ cEff : ℕ}
+    {h : ValidRegime U V n R p_min q_min p_max q_max} {s : Memory.State} {tp : TrinomialEvalParams}
+    (htp : triScratchSet w tp = Set.Ico base (base + packedWords (6 * L₀) cEff w))
+    (hsafe : ScratchSafeAt w (forestBitOffOf (canonicalSchedule h))
+      (canonicalTreeLayout h w base).mm.streamBase
+      (canonicalTreeLayout h w base).dfs.sc.clmulBase base
+      (ClmulTabProg.clmulChunkBits (canonicalSchedule h).cap) L₀ cEff s) :
+    triScratchSet w tp ⊆ Set.Ico base (base + scratchWords (canonicalSchedule h) w) := by
+  obtain ⟨_, _, hdisj_cs, _⟩ := hsafe
+  dsimp only [canonicalTreeLayout, canonicalMinimapEnv, DfsProbe.mkCanonicalDfsEnv,
+    mkCanonicalScalars] at hdisj_cs
+  have hsc_pos : 0 < scratchWords (canonicalSchedule h) w := by
+    dsimp only [scratchWords, packedWords]
+    exact Nat.add_pos_right _ (by decide)
+  rw [htp]
+  exact fun _ ⟨ha1, ha2⟩ => ⟨ha1, by omega⟩
 
 /-- Canonical `Memory.FramedTriple` specification for `routeKeyToCoordOneGenProg`: routes
 `(tag, idx)` (`tag = 0` for real key `u : Fin U`, `tag = 1` for sentinel key `i : Fin n`) to
 `st.seeds.levelCoordEquiv 1` in `cost ≤ 96 + routerRoundCostBound P 0 P.cap +
-idCompressorCostBound P 1 P.cap`, modifying only scratch/workspace words (`base ≤ a` outside
-`[tl.mm.streamBase, tl.mm.streamBase + packedWords (layoutTotalBits h) 1 w)`) and preserving
-`TreeMemRep` and `rootForestPot`. -/
+idCompressorCostBound P 1 P.cap` under strict `Fits w U` (`U < 2 ^ w`, without requiring
+`V ≤ 2 ^ w`), modifying only the scratch buffer `Set.Ico base (base + scratchWords P w)` and
+preserving `TreeMemRep` and `rootForestPot`. -/
 theorem routeKeyToCoordOne_spec
     {U V n R p_min q_min p_max q_max w base padCard tag idx : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max}
@@ -374,7 +297,7 @@ theorem routeKeyToCoordOne_spec
       (2 ^ (canonicalSchedule h).idBits (canonicalSchedule h).depth)
       ((canonicalSchedule h).nLow (canonicalSchedule h).depth)}
     {st : (canonicalSchedule h).TreeState} {s : Memory.State}
-    (hfitU : Fits w U) (hV : V ≤ 2 ^ w)
+    (hfitU : Fits w U)
     (hfr : base + totalSpaceWords h w ≤ s.frontier)
     (hwf : Memory.WellFormed w s)
     (hrep : TreeMemRep h w base scheme st padCard s.mem)
@@ -385,8 +308,7 @@ theorem routeKeyToCoordOne_spec
     let tl := canonicalTreeLayout h w base
     let prog := routeKeyToCoordOneGenProg (routeZeroEnvOf tl, (tag, idx))
     let c₁ := st.seeds.levelCoordEquiv 1 le_rfl (Nat.one_le_of_lt P.two_le_depth) x
-    let S := {a | ¬(tl.mm.streamBase ≤ a ∧
-      a < tl.mm.streamBase + packedWords (layoutTotalBits h) 1 w) ∧ base ≤ a}
+    let S := Set.Ico base (base + scratchWords P w)
     RouteKeyToCoordOnePre w (routeZeroEnvOf tl, (tag, idx)) s ∧
     Memory.FramedTriple w s prog
       (96 + (routerRoundCostBound P 0 P.cap + idCompressorCostBound P 1 P.cap)) S
@@ -397,24 +319,19 @@ theorem routeKeyToCoordOne_spec
         TreeMemRep h w base scheme st padCard s'.mem ∧
         rootForestPot tl.fe s'.mem = rootForestPot tl.fe s.mem := by
   intro P tl prog c₁ S
-  have hrdy := canonical_seedEvalReady h hfitU.le hV hfr hrep.clmulRep
-  have hs0_bd : seedBaseOffOf P 0 + P.nodeHashSeedBits 0 ≤ layoutTotalBits h := by
-    simpa only [Nat.zero_mul, Nat.add_zero] using
-      (canonical_seedBound h (Nat.zero_le _) ⟨0, P.numNodes_pos 0⟩).2.1
-  have hs1_bd : ∀ u : Fin (P.numNodes 1),
-      seedBaseOffOf P 1 + u.val * P.nodeHashSeedBits 1 + P.nodeHashSeedBits 1 ≤
-        layoutTotalBits h := fun u =>
-    (canonical_seedBound h (Nat.one_le_of_lt P.two_le_depth) u).2.1
-  obtain ⟨hbp_pre, hbp_ft⟩ := buildPrimZeroOne_canonical_spec hfitU.le hV hfr hrep
+  have hrdy := canonical_seedEvalReady_forest h hfitU.le hfr hrep.clmulRep
+  obtain ⟨hbp_pre, hbp_ft⟩ := buildPrimZeroOne_canonical_spec hfitU.le hfr hrep
   rcases hp0 : P.paddedToPrimZeroEquiv x with ⟨u₀, lo₀, hi₀⟩
-  obtain ⟨hxy_eq, hps_pre, hr_fit⟩ :=
-    canonical_routeZero_inputs_ok h hfitU (base := base) hx_key hp0
-  obtain ⟨hpz_pre, hpz_ft⟩ := primZeroToCoordOneProg_spec hrdy hwf hs0_bd hs1_bd
+  obtain ⟨hxy_eq, hps_pre, hr_fit⟩ := canonical_routeZero_inputs_ok h hfitU
+    (hrdy.branchBits_lt (Nat.zero_lt_two.trans_le P.two_le_depth)) (base := base) hx_key hp0
+  have hs0_bd : seedBaseOffOf P 0 + P.nodeHashSeedBits 0 ≤ forestBitOffOf P := by
+    simpa only [Nat.zero_mul, Nat.add_zero] using (canonical_seedBound h (Nat.zero_le _)
+      ⟨0, P.numNodes_pos 0⟩).1.trans (workTmpHdrOff_le_forestBitOff P)
+  obtain ⟨hpz_pre, hpz_ft⟩ := primZeroToCoordOneProg_spec hrdy hwf hs0_bd
+    (fun u => (canonical_seedBound h (Nat.one_le_of_lt P.two_le_depth) u).1.trans
+      (workTmpHdrOff_le_forestBitOff P))
     hrep.topSeedRep (fun u => hrep.nodeSeedsRep 1 le_rfl (Nat.one_le_of_lt P.two_le_depth) u)
     lo₀ hi₀ hr_fit
-  have hbp_res :=
-    ((buildPrimZeroOne_state_res (descEnvOf tl) s).2.trans
-      (buildPrimZeroOne_framedTriple hbp_pre).post.1.symm).trans hbp_ft.post.1
   have hc₁_eq : st.seeds.primOneToCoordOneEquiv (st.seeds.primZeroToOneEquiv
       (⟨0, P.numNodes_pos 0⟩, (lo₀, hi₀))) = c₁ := by
     dsimp only [c₁]
@@ -422,37 +339,44 @@ theorem routeKeyToCoordOne_spec
       Subsingleton.elim (⟨0, P.numNodes_pos 0⟩ : Fin (P.numNodes 0)) u₀]
   refine ⟨⟨hps_pre (s := s), hbp_pre, by
     dsimp only [routeZeroEnvOf]
-    rw [hbp_res, hxy_eq]
+    rw [(clientResult_width w (buildPrimZeroOneGenProg (descEnvOf tl)) s).symm.trans
+      hbp_ft.post.1, hxy_eq]
     exact hpz_pre⟩, ?_⟩
-  dsimp only [prog, routeZeroEnvOf]
-  rw [routeKeyToCoordOneGenProg_eq]
-  rw [← Nat.zero_add (96 + (routerRoundCostBound P 0 P.cap + idCompressorCostBound P 1 P.cap))]
-  refine Memory.FramedTriple.bind_same
-    (c₂ := 96 + (routerRoundCostBound P 0 P.cap + idCompressorCostBound P 1 P.cap))
-    (((paddedSplitZero_framedTriple w _ _ tag idx s).frame_mono
-      (Set.empty_subset S)).mono le_rfl fun xy t₁ hxy => ?_)
-  rw [hxy.1, hxy.2, hxy_eq]
-  refine Memory.FramedTriple.bind_same
-    (c₂ := routerRoundCostBound P 0 P.cap + idCompressorCostBound P 1 P.cap)
-    ((hbp_ft.frame_mono (Set.empty_subset S)).mono le_rfl fun p0 t₂ hp0 => ?_)
-  rw [hp0.1, hp0.2]
-  refine (hpz_ft.frame_mono ?_).mono le_rfl fun res s' hp => ?_
-  · intro a ha
-    dsimp only [S]
-    rcases ha with haR | haI
-    · have hdisj := routerScratch_disjoint_of_ready (seedBitOff := seedBaseOffOf P 0) hrdy
-        (Nat.lt_of_lt_of_le Nat.zero_lt_two P.two_le_depth)
-      exact ⟨fun hst => Set.disjoint_left.mp hdisj.1 haR hst, hdisj.2.2 a haR⟩
-    · obtain ⟨_, _, _, hdisj_ss⟩ := hrdy.hid_tri_ready 1 le_rfl (Nat.one_le_of_lt P.two_le_depth)
-      dsimp only [triScratchSet, mkPrimZeroOneParams, mkIdTriParams] at haI
-      obtain ⟨ha1, ha2⟩ := Set.mem_Ico.mp haI
-      refine ⟨fun ⟨h1, h2⟩ => ?_, ha1⟩
-      dsimp only [tl, P] at h1 h2 ha2
+  have hft_seed : Memory.FramedTriple w s prog
+      (96 + (routerRoundCostBound P 0 P.cap + idCompressorCostBound P 1 P.cap)) S
+      (SeedEvalPost P w (forestBitOffOf P) tl.mm.streamBase tl.dfs.sc.clmulBase base P.cap s
+        ⟨c₁.node.val, c₁.id.val, c₁.quot.val⟩) := by
+    dsimp only [prog, routeZeroEnvOf]
+    rw [routeKeyToCoordOneGenProg_eq,
+      ← Nat.zero_add (96 + (routerRoundCostBound P 0 P.cap + idCompressorCostBound P 1 P.cap))]
+    refine Memory.FramedTriple.bind_same
+      (c₂ := 96 + (routerRoundCostBound P 0 P.cap + idCompressorCostBound P 1 P.cap))
+      (((paddedSplitZero_framedTriple w _ _ tag idx s).frame_mono
+        (Set.empty_subset S)).mono le_rfl fun xy t₁ hxy => ?_)
+    rw [hxy.1, hxy.2, hxy_eq]
+    refine Memory.FramedTriple.bind_same
+      (c₂ := routerRoundCostBound P 0 P.cap + idCompressorCostBound P 1 P.cap)
+      ((hbp_ft.frame_mono (Set.empty_subset S)).mono le_rfl fun p0 t₂ hp0 => ?_)
+    rw [hp0.1, hp0.2, ← hc₁_eq]
+    refine hpz_ft.frame_mono (Set.union_subset (fun a ha => ?_)
+      (canonical_scratchSafe_sub rfl
+        (hrdy.hid_tri_ready 1 le_rfl (Nat.one_le_of_lt P.two_le_depth))))
+    by_cases hdt0 : (canonicalSchedule h).usesDoubleTabRouter 0
+    · dsimp only [RouterEvalProg.routerScratchSet, mkPrimZeroOneParams, mkRouterEvalParams] at ha
+      exact False.elim ((congrArg (a ∈ ·) (ite_eq_left (ite_eq_left hdt0))).mp ha)
+    · dsimp only [RouterEvalProg.routerScratchSet, mkPrimZeroOneParams, mkRouterEvalParams] at ha
+      rw [ite_eq_right fun h1 => zero_ne_one ((ite_eq_right hdt0).symm.trans h1)] at ha
+      exact canonical_scratchSafe_sub rfl
+        (hrdy.hrouter_tri_ready 0 (Nat.zero_lt_two.trans_le P.two_le_depth) hdt0) ha
+  obtain ⟨hr, hfr', hwf', hrdy', _, _⟩ := hft_seed.post
+  obtain ⟨hrep', hpot'⟩ := congrTreeMemRep_stream
+    (lt_of_le_of_lt (Nat.zero_le _) hrdy.h2bTri_lt) hfitU.le hrep hrdy'.htab
+    fun a ha _ => hft_seed.mem_eq_of_frontier_eq hfr' a fun haS => by
+      have ha2 := (Set.mem_Ico.mp haS).2
+      dsimp only [P, tl, canonicalTreeLayout, canonicalMinimapEnv] at ha ha2
       omega
-  · obtain ⟨hr, hfr', hwf', hrdy', hst', _⟩ := hp
-    obtain ⟨hrep', hpot'⟩ := canonical_routeZero_mem_transport
-      (lt_of_le_of_lt (Nat.zero_le _) hrdy.h2bTri_lt) hfitU.le hrep hrdy'.htab hst'
-    exact ⟨hc₁_eq ▸ hr, hfr', hwf', hrep', hpot'⟩
+  exact Memory.framedTriple_iff.mpr ⟨hft_seed.validHistory, hft_seed.cost_le, hft_seed.modifies,
+    hc₁_eq ▸ hr, hfr', hwf', hrep', hpot'⟩
 
 /-! ## Section 4: Unconditional Non-Vacuity Witness -/
 
