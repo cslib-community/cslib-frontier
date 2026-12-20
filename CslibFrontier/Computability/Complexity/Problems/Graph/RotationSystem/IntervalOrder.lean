@@ -142,23 +142,28 @@ theorem rotationDistance_eq_sub_of_le {o a b : Dart G}
     r.rotationDistance a b = r.rotationDistance o b - r.rotationDistance o a := by
   rw [r.rotationDistance_eq_rank_diff hoa hob, ite_eq_left hle]
 
-private theorem mem_rotationInterval_iff_lt_distance_aux {a b c : Dart G}
-    (hab : a.vertex = b.vertex) (hac : a.vertex = c.vertex) (hneab : a ≠ b) (hnebc : b ≠ c) :
+/-- A strict interval based at its rank origin compares the two terminal ranks. -/
+theorem mem_rotationInterval_iff_lt_distance (a b c : Dart G)
+    (hab : a.vertex = b.vertex) (hac : a.vertex = c.vertex)
+    (hneab : a ≠ b) (hnebc : b ≠ c) (hneac : a ≠ c) :
     b ∈ r.rotationInterval a c ↔ r.rotationDistance a b < r.rotationDistance a c := by
   classical
   simp only [rotationInterval, Finset.mem_image, Finset.mem_range]
+  have hpos {d : Dart G} (had : a.vertex = d.vertex) (hne : a ≠ d) :
+      0 < r.rotationDistance a d :=
+    Nat.pos_of_ne_zero fun hzero =>
+      hne.symm (by simpa [hzero] using (r.pow_rotationDistance a d had).symm)
   constructor
   · rintro ⟨k, hk, heq⟩
-    have hne : k + 1 ≠ r.rotationDistance a c := fun h =>
-      hnebc (heq.symm.trans (h ▸ r.pow_rotationDistance a c hac))
     have := r.rotationDistance_le hab heq
+    have := hpos hac hneac
+    have : k + 1 ≠ r.rotationDistance a c := fun h =>
+      hnebc (heq.symm.trans (h ▸ r.pow_rotationDistance a c hac))
     omega
   · intro hlt
-    have hpos : 0 < r.rotationDistance a b :=
-      Nat.pos_of_ne_zero fun hzero =>
-        hneab.symm (by simpa [hzero] using (r.pow_rotationDistance a b hab).symm)
+    have := hpos hab hneab
     exact ⟨r.rotationDistance a b - 1, by omega, by
-      rw [Nat.sub_add_cancel hpos, r.pow_rotationDistance a b hab]⟩
+      rw [Nat.sub_add_cancel this, r.pow_rotationDistance a b hab]⟩
 
 /-- The actual directed rotation interval is the cyclic order of first-hit ranks at
 any chosen cut. All three darts must be distinct and belong to that vertex cycle. -/
@@ -172,7 +177,8 @@ theorem mem_rotationInterval_iff_ranks (o a b c : Dart G)
         r.rotationDistance o c < r.rotationDistance o a) ∨
       (r.rotationDistance o c < r.rotationDistance o a ∧
         r.rotationDistance o a < r.rotationDistance o b) := by
-  rw [r.mem_rotationInterval_iff_lt_distance_aux (hoa.symm.trans hob) (hoa.symm.trans hoc) hab hbc,
+  rw [r.mem_rotationInterval_iff_lt_distance a b c (hoa.symm.trans hob) (hoa.symm.trans hoc)
+      hab hbc hac,
     r.rotationDistance_eq_rank_diff hoa hob, r.rotationDistance_eq_rank_diff hoa hoc]
   have := r.rotationDistance_lt_period hoa
   have := r.rotationDistance_lt_period hob
@@ -412,16 +418,6 @@ theorem formPerm_map_sourceTail {G : Graph} (r : RotationSystem G) (o : Dart G)
       fun k => read (r.rotate^[k] o)).length := by simpa using hi
   simpa [Function.iterate_mod_minimalPeriod_eq, Function.iterate_succ_apply'] using
     List.formPerm_apply_getElem _ hn i hi'
-
-/-- A strict interval based at its rank origin compares the two terminal ranks. -/
-theorem mem_rotationInterval_iff_lt_distance (a b c : Dart G)
-    (hab : a.vertex = b.vertex) (hac : a.vertex = c.vertex)
-    (hneab : a ≠ b) (hnebc : b ≠ c) (hneac : a ≠ c) :
-    b ∈ r.rotationInterval a c ↔ r.rotationDistance a b < r.rotationDistance a c := by
-  rw [r.mem_rotationInterval_iff_ranks a a b c rfl hab hac hneab hnebc hneac,
-    r.rotationDistance_self]
-  have hpos := r.rotationDistance_pos_of_ne a b hab hneab.symm
-  omega
 
 /-- Strict literal rotation intervals are cyclic in three distinct incident darts. -/
 theorem mem_rotationInterval_cyclic (a b c : Dart G)

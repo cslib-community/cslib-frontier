@@ -173,11 +173,11 @@ private structure AugInv (n m col : ℕ) (A : List (List Bool)) (R : List AugRow
       xorDot R[r].comb (A.map fun row => xorDot row x) =
         xorDot R[r].coeffs (x.drop col)
 
-private theorem xorDot_eq_headD_tail {v x : List Bool} (hv : 0 < v.length) (hx : 0 < x.length) :
+private theorem xorDot_eq_headD_tail {v x : List Bool} (hx : 0 < x.length) :
     xorDot v x = xor (v.headD false && x[0]) (xorDot v.tail x.tail) := by
   match v, x with
-  | [], _ | _, [] => simp at hv hx
-  | _ :: _, _ :: _ => rfl
+  | _, [] => simp at hx
+  | [], _ :: _ | _ :: _, _ :: _ => rfl
 
 private theorem augStep_used_count (R : List AugRow) {pIdx : ℕ} (hp : pIdx < R.length)
     (p : AugRow) (hp_unused : R[pIdx].used = false) :
@@ -209,9 +209,8 @@ private theorem augInv_sem_drop {n m col : ℕ} {A : List (List Bool)} {R : List
     xorDot R[k].comb (A.map fun row => xorDot row x) =
       xor (R[k].coeffs.headD false && (x.drop col)[0]'(by simp [hx]; omega))
         (xorDot R[k].coeffs.tail (x.drop (col + 1))) := by
-  have := hinv.len_coeffs _ (List.getElem_mem hk)
   simpa only [List.tail_drop] using
-    (hinv.sem k hk hu x hx).trans (xorDot_eq_headD_tail (by omega) (by simp [hx]; omega))
+    (hinv.sem k hk hu x hx).trans (xorDot_eq_headD_tail (by simp [hx]; omega))
 
 private theorem augInv_step {n m col : ℕ} {A : List (List Bool)} {R : List AugRow}
     (hcol : col < n) (hinv : AugInv n m col A R) :
