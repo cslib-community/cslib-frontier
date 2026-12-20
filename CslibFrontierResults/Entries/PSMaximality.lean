@@ -18,8 +18,8 @@ register_result "maximal-n-ps-codes" where
   topic := "formal languages"
   sources := [
     { paper := JurgensenKonstantinidis1997,
-      theorem := "Theorem 10.3(a), (b), (d), (e), with Lemma 10.1 (𝓛_p ⊆ 𝓛_{n-ps} and \
-        𝓛_s ⊆ 𝓛_{n-ps} for every n)",
+      theorem := "Theorem 10.3(a), (b), (d), (e), with Lemma 10.1 applied via the inclusions \
+        𝓛_p ⊆ 𝓛_{n-ps} and 𝓛_s ⊆ 𝓛_{n-ps} (for every n)",
       locator := "Section 10, pp. 582–583 (density and maximality defined on p. 582)" }
   ]
   theorems := [
@@ -37,7 +37,12 @@ register_result "maximal-n-ps-codes" where
     Cslib.Language.IsLeftDenseLanguage.isPrefixFree,
     Cslib.Language.IsRightDenseLanguage.isSuffixFree
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Independent agent primary-source check by codex-source-19816 at commit \
+    6192664912 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed \
+    pp. 522, 549–551 and 582–583; scan SHA-256 10c9ada5…a83bab); \
+    https://github.com/cslib-community/cslib-frontier/pull/19816#pullrequestreview-6433082867; \
+    agent review, not human review."
   scope := "Defines maximal `n`-ps-codes and maximal `n`-codes (maximality among sets of \
     nonempty words, so `[]` is excluded, under insertion of one nonempty word, as for \
     `IsMaximalPrefixCode`), and dense, left dense and right dense languages. The source defines \
