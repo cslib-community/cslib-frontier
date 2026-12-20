@@ -12,6 +12,7 @@ public import CslibFrontier.Probability.PMF.Coin
 public import CslibFrontier.Probability.Product
 public import Mathlib.Data.Nat.Log
 public import Mathlib.MeasureTheory.Measure.TotalVariation.Defs
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.MeasureTheory.Measure.ProdMap
 import CslibFrontier.Foundations.MeasureTheory.Measure.TotalVariation.Integral
 import CslibFrontier.Foundations.MeasureTheory.Measure.TotalVariation.Map
@@ -21,7 +22,6 @@ import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.Product.Reindex
-import Mathlib.MeasureTheory.Integral.Pi
 import Mathlib.Probability.ProductMeasure
 
 /-!
@@ -347,20 +347,6 @@ private theorem queryLaw_eq (c : ℕ) (l : Fin P.m → HybridSample P.k P.n P.q)
       (measurable_roundSample_pi.comp measurable_actSample_pi)]
   rfl
 
-private theorem measurable_queryLaw_uncurry :
-    Measurable fun p : (Fin P.m → HybridSample P.k P.n P.q) ×
-      ((Fin P.m → ℝ) × Matrix ((Fin P.k × Fin P.n) ⊕ Unit)
-        ((Fin P.k × Fin P.n) ⊕ Unit) (ZMod P.q)) =>
-      fun j : Fin P.m =>
-        roundSample (actSample ((p.1 j).1, (p.1 j).2 + (p.2.1 j : AddCircle (P.q : ℝ))) p.2.2) :=
-  Measurable.of_eval fun j => measurable_roundSample.comp <|
-    (measurable_actSample (k := P.k) (n := P.n) (q := P.q)).comp <|
-      ((measurable_fst.comp ((measurable_pi_apply j).comp measurable_fst)).prodMk
-        ((measurable_snd.comp ((measurable_pi_apply j).comp measurable_fst)).add
-          (AddCircle.measurable_mk'.comp
-            ((measurable_pi_apply j).comp (measurable_fst.comp measurable_snd))))).prodMk
-        (measurable_snd.comp measurable_snd)
-
 private instance instIsProbabilityMeasureQueryLaw (c : ℕ)
     (l : Fin P.m → HybridSample P.k P.n P.q) : IsProbabilityMeasure (P.queryLaw c l) := by
   unfold queryLaw
@@ -371,22 +357,34 @@ private instance instIsProbabilityMeasureQueries (R : Measure (HybridSample P.k 
   | some _ => by unfold queries; infer_instance
   | none => by unfold queries; infer_instance
 
-private theorem measurable_queryLaw (c : ℕ) : Measurable (P.queryLaw c) :=
-  Measure.measurable_of_measurable_coe _ fun A hA => by
-    have hfun : (fun l => P.queryLaw c l A) = fun l =>
-        ((Measure.pi fun _ : Fin P.m => widthGaussian (P.α * P.q * √(c / P.cs))).prod
-          (uniformOn (BlockUnitri P.k P.n P.q)))
-          (Prod.mk l ⁻¹' ((fun p => fun j =>
-            roundSample (actSample ((p.1 j).1, (p.1 j).2 + (p.2.1 j : AddCircle (P.q : ℝ))) p.2.2))
-            ⁻¹' A)) :=
-      funext fun l => by
-        rw [queryLaw_eq, Measure.map_apply
-          (show Measurable fun x : (Fin P.m → ℝ) × _ => fun j : Fin P.m =>
-              roundSample (actSample ((l j).1, (l j).2 + (x.1 j : AddCircle (P.q : ℝ))) x.2) from
-            P.measurable_queryLaw_uncurry.comp measurable_prodMk_left) hA]
-        rfl
-    rw [hfun]
-    exact measurable_measure_prodMk_left (P.measurable_queryLaw_uncurry hA)
+private theorem measurable_queryLaw (c : ℕ) : Measurable (P.queryLaw c) := by
+  have huncurry : Measurable fun p : (Fin P.m → HybridSample P.k P.n P.q) ×
+      ((Fin P.m → ℝ) × Matrix ((Fin P.k × Fin P.n) ⊕ Unit)
+        ((Fin P.k × Fin P.n) ⊕ Unit) (ZMod P.q)) =>
+      fun j : Fin P.m =>
+        roundSample (actSample ((p.1 j).1, (p.1 j).2 + (p.2.1 j : AddCircle (P.q : ℝ))) p.2.2) :=
+    Measurable.of_eval fun j => measurable_roundSample.comp <|
+      (measurable_actSample (k := P.k) (n := P.n) (q := P.q)).comp <|
+        ((measurable_fst.comp ((measurable_pi_apply j).comp measurable_fst)).prodMk
+          ((measurable_snd.comp ((measurable_pi_apply j).comp measurable_fst)).add
+            (AddCircle.measurable_mk'.comp
+              ((measurable_pi_apply j).comp (measurable_fst.comp measurable_snd))))).prodMk
+          (measurable_snd.comp measurable_snd)
+  refine Measure.measurable_of_measurable_coe _ fun A hA => ?_
+  have hfun : (fun l => P.queryLaw c l A) = fun l =>
+      ((Measure.pi fun _ : Fin P.m => widthGaussian (P.α * P.q * √(c / P.cs))).prod
+        (uniformOn (BlockUnitri P.k P.n P.q)))
+        (Prod.mk l ⁻¹' ((fun p => fun j =>
+          roundSample (actSample ((p.1 j).1, (p.1 j).2 + (p.2.1 j : AddCircle (P.q : ℝ))) p.2.2))
+          ⁻¹' A)) :=
+    funext fun l => by
+      rw [queryLaw_eq, Measure.map_apply
+        (show Measurable fun x : (Fin P.m → ℝ) × _ => fun j : Fin P.m =>
+            roundSample (actSample ((l j).1, (l j).2 + (x.1 j : AddCircle (P.q : ℝ))) x.2) from
+          huncurry.comp measurable_prodMk_left) hA]
+      rfl
+  rw [hfun]
+  exact measurable_measure_prodMk_left (huncurry hA)
 
 private theorem integral_pr_mem (O : StatelessOracle P.Query) (μ : Measure P.Query)
     [IsProbabilityMeasure μ] : ∫ x, O.pr x ∂μ ∈ Set.Icc (0 : ℝ) 1 :=
@@ -524,10 +522,10 @@ theorem acceptProb_eq_pmf (O : StatelessOracle P.Query)
         coin (∫ x, O.pr x ∂P.queries R (some c)) b := by
     simp_rw [coin, coin_projIcc_toReal_of_mem (P.integral_pr_mem O _) b]
     cases b
-    · have hint := Integrable.of_mem_Icc 0 1 (μ := Measure.pi fun _ : Fin P.m => R)
+    · have hInt := Integrable.of_mem_Icc 0 1 (μ := Measure.pi fun _ : Fin P.m => R)
         (P.measurable_integral_queryLaw O c.val).aemeasurable
         (ae_of_all _ fun l => P.integral_pr_mem O _)
-      simp [integral_sub (integrable_const 1) hint, P.integral_integral_queryLaw O R c]
+      simp [integral_sub (integrable_const 1) hInt, P.integral_integral_queryLaw O R c]
     · simp [P.integral_integral_queryLaw O R c]
   rw [acceptProb, funext (P.distinguishProb_eq_sum O)]
   dsimp only
@@ -631,10 +629,7 @@ private theorem pr_le_one_eighth_of_deviates {μ : Option (Fin (P.cs + 1)) → �
     ring
   have hclog : (16 * (P.cs + 2) : ℝ) ≤ Real.exp (N : ℝ) :=
     (by exact_mod_cast Nat.le_pow_clog (by decide : 1 < 2) (16 * (P.cs + 2)) :
-        _ ≤ (2 : ℝ) ^ N).trans
-      ((pow_le_pow_left₀ zero_le_two
-        (show (2 : ℝ) ≤ Real.exp 1 by linarith [Real.add_one_le_exp (1 : ℝ)]) N).trans_eq
-        (by rw [← Real.exp_natCast_mul, mul_one]))
+        _ ≤ (2 : ℝ) ^ N).trans (Real.two_pow_le_exp N)
   rw [hval, Real.exp_neg, Fintype.card_option, Fintype.card_fin, Nat.cast_add, Nat.cast_add,
     Nat.cast_one, show (P.cs : ℝ) + 1 + 1 = P.cs + 2 by ring, ← div_eq_mul_inv]
   exact (div_le_div_of_nonneg_left (by positivity) (by positivity) hclog).trans_eq <| by

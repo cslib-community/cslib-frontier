@@ -15,17 +15,10 @@ public import Mathlib.Data.Matrix.Mul
 public import Mathlib.MeasureTheory.Constructions.Pi
 public import Mathlib.MeasureTheory.Integral.Bochner.Basic
 
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Analysis.SpecialFunctions.Log.Basic
-import Mathlib.Data.Nat.Log
-import Mathlib.MeasureTheory.Integral.Prod
 import Mathlib.Probability.Moments.SubGaussian
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Abstract Gaussian trial framework for lattice filtration recovery
@@ -264,10 +257,10 @@ theorem Rare.azuma_upper {Y : Ω → ℝ} {K t : ℝ} (hY : Measurable Y) (hK : 
       rw [NNReal.coe_pow, NNReal.coe_div, NNReal.coe_ofNat, coe_nnNorm, sub_neg_eq_add,
         ← two_mul, Real.norm_of_nonneg (by positivity)]
       field_simp
-    have hint : Integrable (fun a => exp (c * (Y a - ∫ x, Y x ∂ν) - c ^ 2 * K ^ 2 / 2)) ν := by
+    have hInt : Integrable (fun a => exp (c * (Y a - ∫ x, Y x ∂ν) - c ^ 2 * K ^ 2 / 2)) ν := by
       simpa only [sub_eq_add_neg, exp_add] using
         (hsg.integrable_exp_mul c).mul_const (exp (-(c ^ 2 * K ^ 2 / 2)))
-    rw [← ofReal_integral_eq_lintegral_ofReal hint (.of_forall fun _ => (exp_pos _).le),
+    rw [← ofReal_integral_eq_lintegral_ofReal hInt (.of_forall fun _ => (exp_pos _).le),
       ENNReal.ofReal_le_one]
     simp only [sub_eq_add_neg, exp_add, integral_mul_const]
     exact (mul_le_mul_of_nonneg_right hmgf (exp_pos _).le).trans_eq
@@ -515,11 +508,6 @@ private theorem escapes_cons (X : Set (EuclideanSpace ℝ (Fin n)) → Set (Eucl
   simp only [escapes, Fin.sum_univ_succ, Fin.cons_zero, Fin.cons_succ, earlier_cons_zero,
     earlier_cons_succ]
 
-private theorem exp_neg_le_half_pow (m : ℕ) : exp (-(m : ℝ)) ≤ (2⁻¹ : ℝ) ^ m := by
-  rw [show -(m : ℝ) = m * (-1) by ring, Real.exp_natCast_mul]
-  exact pow_le_pow_left₀ (exp_pos _).le
-    (exp_neg 1 ▸ inv_anti₀ two_pos (by linarith [Real.add_one_le_exp (1 : ℝ)])) m
-
 open Classical in
 private theorem lintegral_half_le {ν : Measure (TrialOut n V)} [IsProbabilityMeasure ν]
     {E : Set (TrialOut n V)} (hE : MeasurableSet E) (x : ℝ) (e : ℕ) :
@@ -565,7 +553,7 @@ private theorem rare_escapes [Countable V]
     exact (show (1 : ℝ) ≤ exp (m - A / 2 +
         (∑ i, (μ i).real (Outside toVec (X (earlier toVec ω i)))) / 2) *
         exp (-(escapes toVec X ω : ℝ)) by rw [← exp_add]; exact one_le_exp (by linarith)).trans
-      (mul_le_mul_of_nonneg_left (exp_neg_le_half_pow _) (exp_pos _).le)
+      (mul_le_mul_of_nonneg_left (one_div (2 : ℝ) ▸ Real.exp_le_half_pow _ le_rfl) (exp_pos _).le)
 
 private def SmallTraces (κ : ℝ) (μ : Fin J → Measure (TrialOut n V)) : Prop :=
   ∑ j, (meanMat (μ j)).trace ≤ (J : ℝ) * (0.26 * κ)
@@ -689,7 +677,7 @@ private theorem sum_le_exp_neg (hp : TrialParams n κ K) (hl : 1 ≤ l)
     ← sq, Nat.cast_pow]
   linarith [((exp_le_exp.2 (show (n : ℝ) - J * (κ / 14) / 2 ≤ -1 + -l by linarith)).trans_eq
     (exp_add (-1) (-l))).trans (mul_le_mul_of_nonneg_right
-      (by simpa [one_div] using exp_neg_le_half_pow 1) (exp_pos _).le)]
+      (by simpa only [Nat.cast_one, pow_one] using Real.exp_le_half_pow 1 le_rfl) (exp_pos _).le)]
 
 private theorem pos_runs (hp : TrialParams n κ K) (hl : 1 ≤ l)
     (hJ : (phaseC : ℝ) * n ^ 5 * (n + l) * K ^ 2 / κ ^ 2 ≤ J) : (0 : ℝ) < J := by
@@ -1025,7 +1013,8 @@ theorem trialL_spec (n : ℕ) :
       simpa only [one_mul] using
         (by exact_mod_cast Nat.le_pow_clog (by norm_num : 1 < 2) (9 * n ^ 5) :
           (9 * n ^ 5 : ℝ) ≤ (2 : ℝ) ^ Nat.clog 2 (9 * n ^ 5))
-  exact (mul_le_mul_of_nonneg_left (exp_neg_le_half_pow (trialL n)) (by positivity)).trans <|
+  exact (mul_le_mul_of_nonneg_left
+      (one_div (2 : ℝ) ▸ Real.exp_le_half_pow (trialL n) le_rfl) (by positivity)).trans <|
     (by unfold trialL; rw [pow_add, mul_comm ((2⁻¹ : ℝ) ^ (n + 2)), ← mul_assoc,
           inv_pow (2 : ℝ) (Nat.clog 2 (9 * n ^ 5))] :
       _ = (9 * (n : ℝ) ^ 5 * ((2 : ℝ) ^ Nat.clog 2 (9 * n ^ 5))⁻¹) * (2⁻¹ : ℝ) ^ (n + 2)).le.trans

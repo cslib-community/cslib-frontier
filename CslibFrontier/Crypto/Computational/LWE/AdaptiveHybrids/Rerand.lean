@@ -87,14 +87,12 @@ open scoped ENNReal NNReal
 scoped instance instDiscreteMeasurableSpaceZMod (q : ℕ) : DiscreteMeasurableSpace (ZMod q) :=
   ⟨fun _ => trivial⟩
 
-/-- Measurable singletons on finite-index matrices over measurable-singleton types. -/
-scoped instance instMeasurableSingletonClassMatrix {m n α : Type*} [Finite m] [Finite n]
+private instance instMeasurableSingletonClassMatrix {m n α : Type*} [Finite m] [Finite n]
     [MeasurableSpace α] [MeasurableSingletonClass α] :
     MeasurableSingletonClass (Matrix m n α) :=
   inferInstanceAs <| MeasurableSingletonClass (m → n → α)
 
-/-- Discrete measurable space on finite-index matrices over countable discrete-singleton types. -/
-scoped instance instDiscreteMeasurableSpaceMatrix {m n α : Type*} [Finite m] [Finite n]
+private instance instDiscreteMeasurableSpaceMatrix {m n α : Type*} [Finite m] [Finite n]
     [Countable α] [MeasurableSpace α] [MeasurableSingletonClass α] :
     DiscreteMeasurableSpace (Matrix m n α) := by
   have : Countable (Matrix m n α) := inferInstanceAs <| Countable (m → n → α)

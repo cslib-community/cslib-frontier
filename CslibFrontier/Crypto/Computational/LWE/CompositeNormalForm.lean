@@ -25,8 +25,6 @@ import CslibFrontier.Foundations.MeasureTheory.Measure.TotalVariation.Integral
 import CslibFrontier.Foundations.MeasureTheory.Measure.TotalVariation.Mixture
 import CslibFrontier.Foundations.Probability.Gaussian.PeikertCoupling
 import CslibFrontier.Foundations.Probability.Gaussian.SuccessiveMinimum
-import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.ToMeasure
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.ENNRealToReal
@@ -1024,12 +1022,12 @@ private lemma integral_abort_good_mixture {m₀ m' n q : ℕ} [NeZero q]
       (1 - (abortProb m₀ n q).toReal) * ∫ y, D y ∂M := by
   let D_opt := Sum.elim (fun _ : Unit ↦ (0 : ℝ)) D
   have hD_opt_meas : Measurable D_opt := measurable_const.sumElim hD_meas
-  have hint (ρ) [IsProbabilityMeasure ρ] : Integrable D_opt ρ :=
+  have hInt (ρ) [IsProbabilityMeasure ρ] : Integrable D_opt ρ :=
     Integrable.of_mem_Icc 0 1 hD_opt_meas.aemeasurable <| ae_of_all ρ fun o ↦ by
       cases o with | inl _ => simp [D_opt] | inr y => exact hD01 y
   have hle : abortProb m₀ n q ≤ 1 := Cslib.Probability.PMF.toOuterMeasure_le_one _ _
-  rw [integral_add_measure ((hint _).smul_measure (hle.trans_lt ENNReal.one_lt_top).ne)
-      ((hint _).smul_measure (tsub_le_self.trans_lt ENNReal.one_lt_top).ne),
+  rw [integral_add_measure ((hInt _).smul_measure (hle.trans_lt ENNReal.one_lt_top).ne)
+      ((hInt _).smul_measure (tsub_le_self.trans_lt ENNReal.one_lt_top).ne),
     integral_smul_measure, integral_smul_measure,
     integral_dirac' _ _ hD_opt_meas.stronglyMeasurable,
     integral_map measurable_inr.aemeasurable hD_opt_meas.aestronglyMeasurable]

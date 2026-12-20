@@ -16,10 +16,6 @@ import CslibFrontier.Crypto.Computational.Lattice.DualAttack
 import CslibFrontier.Foundations.Analysis.Lattice.QuotientMeasure
 import CslibFrontier.Foundations.Probability.Gaussian.Measure
 import Mathlib.MeasureTheory.Measure.Prokhorov
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Entropy regularization on the lattice torus
