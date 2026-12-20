@@ -75,15 +75,16 @@ approximator state `a : α` through `step U U' G_ext G_step a`. -/
       bernExpect (cliqueEdges U \ cliqueEdges U') p fun G_step =>
         layerExpect d p q U' (G_ext ∪ G_step) (step U U' G_ext G_step a) f
 
-theorem layerExpect_const (d : ℕ) (p q c : ℝ) (U : Finset (Fin n)) (G_ext : Finset (Edge n))
-    (a : α) :
+@[simp] theorem layerExpect_const (d : ℕ) (p q c : ℝ) (U : Finset (Fin n))
+    (G_ext : Finset (Edge n)) (a : α) :
     layerExpect step d p q U G_ext a (fun _ _ _ => c) = c := by
   induction d generalizing U G_ext a with
   | zero => rfl
   | succ d ih =>
     simp only [layerExpect, ih, bernExpect_const]
 
-theorem layerExpect_add (d : ℕ) (p q : ℝ) (U : Finset (Fin n)) (G_ext : Finset (Edge n)) (a : α)
+theorem layerExpect_add (d : ℕ) (p q : ℝ) (U : Finset (Fin n))
+    (G_ext : Finset (Edge n)) (a : α)
     (f g : Finset (Fin n) → Finset (Edge n) → α → ℝ) :
     layerExpect step d p q U G_ext a (fun U' G' a' => f U' G' a' + g U' G' a') =
       layerExpect step d p q U G_ext a f + layerExpect step d p q U G_ext a g := by
@@ -92,8 +93,8 @@ theorem layerExpect_add (d : ℕ) (p q : ℝ) (U : Finset (Fin n)) (G_ext : Fins
   | succ d ih =>
     simp only [layerExpect, ih, bernExpect_add]
 
-theorem layerExpect_mul_const (d : ℕ) (p q c : ℝ) (U : Finset (Fin n)) (G_ext : Finset (Edge n))
-    (a : α) (f : Finset (Fin n) → Finset (Edge n) → α → ℝ) :
+theorem layerExpect_mul_const (d : ℕ) (p q c : ℝ) (U : Finset (Fin n))
+    (G_ext : Finset (Edge n)) (a : α) (f : Finset (Fin n) → Finset (Edge n) → α → ℝ) :
     layerExpect step d p q U G_ext a (fun U' G' a' => c * f U' G' a') =
       c * layerExpect step d p q U G_ext a f := by
   induction d generalizing U G_ext a with

@@ -15,7 +15,6 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Data.Nat.Choose.Bounds
-import Mathlib.Data.Nat.Factorial.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
@@ -80,21 +79,27 @@ noncomputable def ofBitString (x : BitString (edgeCount n)) : Finset (Edge n) :=
   univ.filter fun e => x (edgeEquiv n e) = true
 
 /-- Reading `toBitString G` at `edgeEquiv n e` decides membership `e ∈ G`. -/
-@[simp] theorem toBitString_edgeEquiv (G : Finset (Edge n)) (e : Edge n) :
+@[simp, scoped grind =] theorem toBitString_edgeEquiv (G : Finset (Edge n)) (e : Edge n) :
     toBitString G (edgeEquiv n e) = decide (e ∈ G) := by
   simp [toBitString]
 
 /-- `ofBitString` is a left inverse to `toBitString`. -/
-@[simp] theorem ofBitString_toBitString (G : Finset (Edge n)) :
+@[simp, scoped grind =] theorem ofBitString_toBitString (G : Finset (Edge n)) :
     ofBitString (toBitString G) = G := by
   ext e
   simp [ofBitString, toBitString]
 
 /-- `toBitString` is a left inverse to `ofBitString`. -/
-@[simp] theorem toBitString_ofBitString (x : BitString (edgeCount n)) :
+@[simp, scoped grind =] theorem toBitString_ofBitString (x : BitString (edgeCount n)) :
     toBitString (ofBitString x) = x := by
   funext i
   simp [toBitString, ofBitString]
+
+/-- Identify a `0`/`1`-indicator expectation (under any `DecidablePred`) with `bernProb`. -/
+theorem bernExpect_ite_eq_bernProb {α : Type*} {s : Finset α} {p : ℝ}
+    (Q : Finset α → Prop) [DecidablePred Q] :
+    bernExpect s p (fun G => if Q G then (1 : ℝ) else 0) = bernProb s p Q :=
+  bernExpect_congr fun _ _ => by split_ifs <;> rfl
 
 /-- Plant the complete graph on `X` into the edge set `G`. -/
 @[expose] def plantClique (G : Finset (Edge n)) (X : Finset (Fin n)) : Finset (Edge n) :=
