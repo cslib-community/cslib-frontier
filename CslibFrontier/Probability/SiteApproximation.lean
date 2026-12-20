@@ -24,16 +24,22 @@ of a single scalar random variable with the corresponding marginal
 
 ## Main definitions
 
-* `gridSample` reads a value from a finite sequence of strict threshold tests.
-* `siteApprox` places the finite grid flag in the completion.
-* `siteLimit` takes its limit under the convergence hypotheses below.
+* `gridCut` and `gridSample` implement finite strict threshold tests with display levels.
+* `gridValue` uses the cuts themselves as levels. `siteMesh` gives expanding uniform grids.
+* `AdditiveSupplierValue.siteApprox` places the finite flag in the completion.
+* `AdditiveSupplierValue.siteLimit` takes the limit of these approximations.
 
 ## Main results
 
-* `pairing_siteFlag_eq_integral` represents a finite pairing as a scalar integral.
-* `exists_siteFlag_limit` gives convergence in the flag completion for a marginal
-  with finite second moment.
-* `dist_siteLimit_sq` computes the squared distance from a finite flag to that limit.
+* `delta_siteFlag` identifies the level increments in the finite sum.
+* `integral_gridSample_mul` integrates a product of samples via their joint tails.
+* `memLp_gridSample` gives every integrability exponent for a sampled measurable map.
+* `monotone_siteMesh`, `abs_gridValue_mesh` and `tendsto_gridValue_mesh` give grid
+  monotonicity, a uniform growth bound and pointwise convergence.
+* `AdditiveSupplierValue.pairing_siteFlag_eq_integral` realizes the pairing as an integral.
+* `AdditiveSupplierValue.exists_siteFlag_limit` gives convergence at finite second moment.
+* `AdditiveSupplierValue.dist_siteLimit_sq` computes the squared distance to the limit.
+* `AdditiveSupplierValue.siteLimit_tip` identifies the cone tip with the base point.
 
 ## References
 
@@ -45,10 +51,11 @@ public section
 
 open MeasureTheory Finset Set Cslib.Order
 
-namespace Cslib.SubspaceExpr.AdditiveSupplierValue
+namespace Cslib.SubspaceExpr
 
-variable {K Y : Type} [Field K] [TopologicalSpace Y] {C : SiteCone Y}
-  (V : AdditiveSupplierValue K C)
+universe u
+
+variable {K : Type u} [Field K] {Y : Type*}
 
 /-- Accept the entire population at level zero and test strict exceedance at positive levels. -/
 @[expose] def gridCut (a : ℕ → ℝ) : ℕ → Set ℝ
@@ -65,35 +72,6 @@ private theorem measurableSet_gridCut (a : ℕ → ℝ) (k : ℕ) : MeasurableSe
 /-- A scalar rounded down to a finite grid, clipped to its endpoints. -/
 noncomputable abbrev gridValue (a : ℕ → ℝ) := gridSample a a
 
-theorem dim_siteFlag_thr (y : Y) {a : ℕ → ℝ} (ha : Monotone a)
-    {levels : ℕ →o ℝ} {k n : ℕ} (hk : k < n) :
-    V.toDimCalculus.dim ((siteFlag y a n levels).thr (k + 1)) =
-      V.toDimCalculus.dim (PPExpr.atom (y, -a (k + 1))) := by
-  have top (U : PPExpr K (Y × ℝ) Unit) : V.toDimCalculus.dim (U.inf PPExpr.top) =
-      V.toDimCalculus.dim U := V.toDimCalculus.dim_eq_of_eval_eq fun M _ _ S => by
-    simp only [PPExpr.eval_inf, PPExpr.eval_top, inf_top_eq]
-  simpa only [top] using V.dim_siteFlag_inf y ha (levels := levels) hk PPExpr.top
-
-private theorem pairDim_siteFlag_eq_measure (y : Y) (μ : Measure ℝ) [IsProbabilityMeasure μ]
-    (hlaw : ∀ t, V.toDimCalculus.dim (PPExpr.atom (y, -t)) = μ.real (Ioi t))
-    {a b : ℕ → ℝ} (ha : Monotone a) (hb : Monotone b)
-    {u v : ℕ →o ℝ} {k l m n : ℕ}
-    (hk : k < m + 1) (hl : l < n + 1) :
-    (siteFlag y a m u).pairDim (siteFlag y b n v) V.toDimCalculus k l =
-      μ.real (gridCut a k ∩ gridCut b l) := by
-  cases k with
-  | zero =>
-    rw [Flag.pairDim_comm, Flag.pairDim_zero_right]
-    cases l with
-    | zero => simpa [Flag.thr, siteFlag, siteThreshold, gridCut] using V.dim_top
-    | succ l => rw [V.dim_siteFlag_thr y hb (by omega), hlaw]; simp [gridCut]
-  | succ k =>
-    cases l with
-    | zero => rw [Flag.pairDim_zero_right, V.dim_siteFlag_thr y ha (by omega), hlaw]; simp [gridCut]
-    | succ l => rw [V.pairDim_siteFlag_same_site y ha hb (by omega) (by omega), hlaw,
-        gridCut, gridCut, Ioi_inter_Ioi]
-
-omit [TopologicalSpace Y] in
 theorem delta_siteFlag (y : Y) (a : ℕ → ℝ) {k n : ℕ} (hk : k < n + 1)
     (v : ℕ →o ℝ) :
     delta (siteFlag (K := K) y a n v).lev k = delta v k := by
@@ -128,48 +106,14 @@ theorem integral_gridSample_mul {Ω : Type*} [MeasurableSpace Ω] (μ : Measure 
   dsimp only [term]
   rw [integral_indicator_const _ (hset k l), smul_eq_mul, mul_comm]
 
-/-- A pair of finite flags on different grids at one site has the pairing of the two
-scalar roundings in any realization of the site marginal. -/
-theorem pairing_siteFlag_eq_integral (y : Y) (μ : Measure ℝ) [IsProbabilityMeasure μ]
-    (hlaw : ∀ t, V.toDimCalculus.dim (PPExpr.atom (y, -t)) = μ.real (Ioi t))
-    {a b : ℕ → ℝ} (ha : Monotone a) (hb : Monotone b) (m n : ℕ)
-    (v : ℕ →o ℝ := ⟨a, ha⟩) (w : ℕ →o ℝ := ⟨b, hb⟩) :
-    (siteFlag y a m v).pairing (siteFlag y b n w) V.toDimCalculus =
-      ∫ x, gridSample a v m x * gridSample b w n x ∂μ := by
-  rw [integral_gridSample_mul μ (fun x => x) (fun x => x) measurable_id measurable_id a b v w m n,
-    Flag.pairing]
-  refine sum_congr rfl fun k hk => sum_congr rfl fun l hl => ?_
-  have hk' := mem_range.mp hk
-  have hl' := mem_range.mp hl
-  rw [delta_siteFlag y a hk' v, delta_siteFlag y b hl' w]
-  exact congrArg _ (V.pairDim_siteFlag_eq_measure y μ hlaw ha hb
-    (u := v) (v := w) hk' hl')
-
-theorem memLp_gridSample (μ : Measure ℝ) [IsFiniteMeasure μ] (a v : ℕ → ℝ) (n : ℕ) :
-    MemLp (gridSample a v n) 2 μ :=
-  memLp_finsetSum _ fun k _ =>
-    (memLp_const _).indicator (measurableSet_gridCut a k).nullMeasurableSet
-
-/-- The flag metric on two finite grids is their scalar mean squared rounding difference. -/
-theorem sqDist_siteFlag_eq_integral (y : Y) (μ : Measure ℝ) [IsProbabilityMeasure μ]
-    (hlaw : ∀ t, V.toDimCalculus.dim (PPExpr.atom (y, -t)) = μ.real (Ioi t))
-    {a b : ℕ → ℝ} (ha : Monotone a) (hb : Monotone b) (m n : ℕ)
-    (v : ℕ →o ℝ := ⟨a, ha⟩) (w : ℕ →o ℝ := ⟨b, hb⟩) :
-    (siteFlag y a m v).sqDist (siteFlag y b n w) V.toDimCalculus =
-      ∫ x, (gridSample a v m x - gridSample b w n x) ^ 2 ∂μ := by
-  rw [Flag.sqDist, V.pairing_siteFlag_eq_integral y μ hlaw ha ha m m v v,
-    V.pairing_siteFlag_eq_integral y μ hlaw hb hb n n w w,
-    V.pairing_siteFlag_eq_integral y μ hlaw ha hb m n v w]
-  have hA := memLp_gridSample μ a v m
-  have hB := memLp_gridSample μ b w n
-  have hprod (u v : ℝ → ℝ) (hu : MemLp u 2 μ) (hv : MemLp v 2 μ) :
-      Integrable (fun x => u x * v x) μ := hu.integrable_mul hv
-  rw [← integral_const_mul, ← integral_add (hprod _ _ hA hA) (hprod _ _ hB hB),
-    ← integral_sub (f := fun x =>
-        gridSample a v m x * gridSample a v m x + gridSample b w n x * gridSample b w n x)
-      ((hprod _ _ hA hA).add (hprod _ _ hB hB))
-      ((hprod _ _ hA hB).const_mul 2)]
-  exact integral_congr_ae (.of_forall fun x => by dsimp; ring)
+/-- A finite grid sample of a measurable map belongs to every Lᵖ over a finite measure. -/
+theorem memLp_gridSample {Ω : Type*} [MeasurableSpace Ω] (μ : Measure Ω) [IsFiniteMeasure μ]
+    {p : ENNReal} (X : Ω → ℝ) (hX : Measurable X) (a v : ℕ → ℝ) (n : ℕ) :
+    MemLp (fun x => gridSample a v n (X x)) p μ := by
+  have h : MemLp (gridSample a v n) p (μ.map X) :=
+    memLp_finsetSum _ fun k _ =>
+      (memLp_const _).indicator (measurableSet_gridCut a k).nullMeasurableSet
+  exact h.comp_of_map hX.aemeasurable
 
 private theorem gridValue_of_top_lt {a : ℕ → ℝ} (ha : Monotone a) {n : ℕ} {x : ℝ}
     (hx : a n < x) : gridValue a n x = a n := by
@@ -246,6 +190,67 @@ theorem tendsto_gridValue_mesh (x : ℝ) :
   · filter_upwards [hclip] with n hn
     simpa only [hn] using (mesh_bounds n x).2
 
+namespace AdditiveSupplierValue
+
+variable [TopologicalSpace Y] {C : SiteCone Y} (V : AdditiveSupplierValue.{u, 0} K C)
+
+private theorem pairDim_siteFlag_eq_measure (y : Y) (μ : Measure ℝ) [IsProbabilityMeasure μ]
+    (hlaw : ∀ t, V.toDimCalculus.dim (PPExpr.atom (y, -t)) = μ.real (Ioi t))
+    {a b : ℕ → ℝ} (ha : Monotone a) (hb : Monotone b)
+    {u v : ℕ →o ℝ} {k l m n : ℕ}
+    (hk : k < m + 1) (hl : l < n + 1) :
+    (siteFlag y a m u).pairDim (siteFlag y b n v) V.toDimCalculus k l =
+      μ.real (gridCut a k ∩ gridCut b l) := by
+  cases k with
+  | zero =>
+    rw [Flag.pairDim_comm, Flag.pairDim_zero_right]
+    cases l with
+    | zero => simpa [Flag.thr, siteFlag, siteThreshold, gridCut] using V.dim_top
+    | succ l => rw [V.dim_siteFlag_thr y hb (by omega), hlaw]; simp [gridCut]
+  | succ k =>
+    cases l with
+    | zero => rw [Flag.pairDim_zero_right, V.dim_siteFlag_thr y ha (by omega), hlaw]; simp [gridCut]
+    | succ l => rw [V.pairDim_siteFlag_same_site y ha hb (by omega) (by omega), hlaw,
+        gridCut, gridCut, Ioi_inter_Ioi]
+
+/-- A pair of finite flags on different grids at one site has the pairing of the two
+scalar roundings in any realization of the site marginal. -/
+theorem pairing_siteFlag_eq_integral (y : Y) (μ : Measure ℝ) [IsProbabilityMeasure μ]
+    (hlaw : ∀ t, V.toDimCalculus.dim (PPExpr.atom (y, -t)) = μ.real (Ioi t))
+    {a b : ℕ → ℝ} (ha : Monotone a) (hb : Monotone b) (m n : ℕ)
+    (v : ℕ →o ℝ := ⟨a, ha⟩) (w : ℕ →o ℝ := ⟨b, hb⟩) :
+    (siteFlag y a m v).pairing (siteFlag y b n w) V.toDimCalculus =
+      ∫ x, gridSample a v m x * gridSample b w n x ∂μ := by
+  rw [integral_gridSample_mul μ (fun x => x) (fun x => x) measurable_id measurable_id a b v w m n,
+    Flag.pairing]
+  refine sum_congr rfl fun k hk => sum_congr rfl fun l hl => ?_
+  have hk' := mem_range.mp hk
+  have hl' := mem_range.mp hl
+  rw [delta_siteFlag y a hk' v, delta_siteFlag y b hl' w]
+  exact congrArg _ (V.pairDim_siteFlag_eq_measure y μ hlaw ha hb
+    (u := v) (v := w) hk' hl')
+
+/-- The flag metric on two finite grids is their scalar mean squared rounding difference. -/
+private theorem sqDist_siteFlag_eq_integral (y : Y) (μ : Measure ℝ) [IsProbabilityMeasure μ]
+    (hlaw : ∀ t, V.toDimCalculus.dim (PPExpr.atom (y, -t)) = μ.real (Ioi t))
+    {a b : ℕ → ℝ} (ha : Monotone a) (hb : Monotone b) (m n : ℕ)
+    (v : ℕ →o ℝ := ⟨a, ha⟩) (w : ℕ →o ℝ := ⟨b, hb⟩) :
+    (siteFlag y a m v).sqDist (siteFlag y b n w) V.toDimCalculus =
+      ∫ x, (gridSample a v m x - gridSample b w n x) ^ 2 ∂μ := by
+  rw [Flag.sqDist, V.pairing_siteFlag_eq_integral y μ hlaw ha ha m m v v,
+    V.pairing_siteFlag_eq_integral y μ hlaw hb hb n n w w,
+    V.pairing_siteFlag_eq_integral y μ hlaw ha hb m n v w]
+  have hA : MemLp (gridSample a v m) 2 μ := memLp_gridSample μ id measurable_id a v m
+  have hB : MemLp (gridSample b w n) 2 μ := memLp_gridSample μ id measurable_id b w n
+  have hprod (u v : ℝ → ℝ) (hu : MemLp u 2 μ) (hv : MemLp v 2 μ) :
+      Integrable (fun x => u x * v x) μ := hu.integrable_mul hv
+  rw [← integral_const_mul, ← integral_add (hprod _ _ hA hA) (hprod _ _ hB hB),
+    ← integral_sub (f := fun x =>
+        gridSample a v m x * gridSample a v m x + gridSample b w n x * gridSample b w n x)
+      ((hprod _ _ hA hA).add (hprod _ _ hB hB))
+      ((hprod _ _ hA hB).const_mul 2)]
+  exact integral_congr_ae (.of_forall fun x => by dsimp; ring)
+
 /-- The finite flag on the `n`th expanding uniform grid, as a point of the completion. -/
 @[expose] noncomputable def siteApprox (y : Y) (n : ℕ) : FlagCompletion V.toDimCalculus :=
   ((⟨siteFlag y (siteMesh n) (2 * n * (n + 1)) ⟨_, monotone_siteMesh n⟩⟩ :
@@ -260,7 +265,8 @@ theorem exists_siteFlag_limit (y : Y) (μ : Measure ℝ) [IsProbabilityMeasure �
   apply cauchySeq_tendsto_of_complete
   rw [cauchySeq_iff_tendsto_dist_atTop_0]
   let g := fun n => gridValue (siteMesh n) (2 * n * (n + 1))
-  have hg (n) : MemLp (g n) 2 μ := memLp_gridSample μ _ _ _
+  have hg (n) : MemLp (g n) 2 μ :=
+    memLp_gridSample μ id measurable_id _ _ _
   have hdom (m n : ℕ) (x : ℝ) : ‖(g m x - g n x) ^ 2‖ ≤ 8 * (x ^ 2 + 1) := by
     rw [Real.norm_eq_abs, abs_of_nonneg (sq_nonneg _)]
     have h : |g m x - g n x| ≤ 2 * (|x| + 1) :=
@@ -302,8 +308,9 @@ theorem dist_siteLimit_sq (y : Y) (μ : Measure ℝ) [IsProbabilityMeasure μ]
       (V.siteLimit y) ^ 2 = ∫ x, (gridSample a v m x - x) ^ 2 ∂μ := by
   let F : FlagSpace K (Y × ℝ) V.toDimCalculus := ⟨siteFlag y a m v⟩
   let g := fun n => gridValue (siteMesh n) (2 * n * (n + 1))
-  have hF := memLp_gridSample μ a v m
-  have hg (n) : MemLp (g n) 2 μ := memLp_gridSample μ _ _ _
+  have hF : MemLp (gridSample a v m) 2 μ := memLp_gridSample μ id measurable_id a v m
+  have hg (n) : MemLp (g n) 2 μ :=
+    memLp_gridSample μ id measurable_id _ _ _
   have hnum : Tendsto (fun n => ∫ x, (gridSample a v m x - g n x) ^ 2 ∂μ) atTop
       (𝓝 (∫ x, (gridSample a v m x - x) ^ 2 ∂μ)) := by
     apply tendsto_integral_of_dominated_convergence
@@ -327,7 +334,7 @@ theorem dist_siteLimit_sq (y : Y) (μ : Measure ℝ) [IsProbabilityMeasure μ]
 
 /-- At the cone tip the grid flags converge to the zero flag, including the case where zero
 is itself a grid point and the strict threshold at zero has dimension zero. -/
-theorem tendsto_siteApprox_tip :
+private theorem tendsto_siteApprox_tip :
     Tendsto (V.siteApprox C.tip) atTop (𝓝 (FlagCompletion.base V.toDimCalculus)) := by
   let μ : Measure ℝ := Measure.dirac 0
   have hlaw (t : ℝ) : V.toDimCalculus.dim (PPExpr.atom (C.tip, -t)) = μ.real (Ioi t) := by
@@ -347,4 +354,6 @@ theorem tendsto_siteApprox_tip :
 theorem siteLimit_tip : V.siteLimit C.tip = FlagCompletion.base V.toDimCalculus :=
   V.tendsto_siteApprox_tip.limUnder_eq
 
-end Cslib.SubspaceExpr.AdditiveSupplierValue
+end AdditiveSupplierValue
+
+end Cslib.SubspaceExpr
