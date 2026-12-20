@@ -655,14 +655,6 @@ theorem two_pow_lt_of_realizedCuts (p : Program signature n g)
     (fun gate _ => cutLookup p dir gate)
     (cutLookup_eq p dir w scale hdir) hreadout hf
 
-/-- Reduction from a gate-output single-output circuit to a Boolean readout of its program. -/
-private theorem circuit_menu_readout {c : Circuit signature n 1} {f : Cslib.BooleanFunction n}
-    (houtput : ∃ gate, c.outputs 0 = .gate gate) (hcomputes : ∀ x, c.eval interpretation x 0 = f x)
-    {P : Prop} (h : ∀ readout : (Fin c.size → Bool) → Bool,
-      (∀ x, readout (c.program.eval interpretation x) = f x) → P) : P := by
-  obtain ⟨gate, hgate⟩ := houtput
-  exact h (· gate) (by simpa only [Circuit.eval_of_output_eq_gate hgate] using hcomputes)
-
 /-- **Theorem 7.3 (Direction-menu lower bound).** If the input-reading gates of `p` are partitioned
 into `d` directions (`inputWeight p gate = scale gate • w (dir gate)`), then every Boolean readout
 computing a two-sided `K`-rectangle-free function `f` satisfies
@@ -708,8 +700,8 @@ theorem circuit_two_pow_lt_of_directionMenus (c : Circuit signature n 1)
     2 ^ n < 4 * K ^ 2 * ∏ a : Fin d,
       min (4 ^ (directionGates c.program dir a).card)
         (max 1 (4 * directionMenuSum c.program dir a)) :=
-  circuit_menu_readout houtput hcomputes fun r hr =>
-    two_pow_lt_of_directionMenus c.program r dir w scale hdir hr hf
+  houtput.elim fun gate hgate => two_pow_lt_of_directionMenus c.program (· gate) dir w scale hdir
+    (by simpa only [Circuit.eval_of_output_eq_gate hgate] using hcomputes) hf
 
 /-- **Corollary 7.4 (Bounded predecessor fan-in).** If each input-reading gate reads at most `k`
 earlier gate outputs with nonzero coefficients, then `T_a ≤ q_a * 2 ^ k` in every direction. -/
@@ -741,8 +733,9 @@ theorem circuit_two_pow_lt_of_directionMenus_fanIn (c : Circuit signature n 1)
     2 ^ n < 4 * K ^ 2 * ∏ a : Fin d,
       min (4 ^ (directionGates c.program dir a).card)
         (max 1 (4 * ((directionGates c.program dir a).card * 2 ^ k))) :=
-  circuit_menu_readout houtput hcomputes fun r hr =>
-    two_pow_lt_of_directionMenus_fanIn c.program r dir w scale hdir k hfanIn hr hf
+  houtput.elim fun gate hgate =>
+    two_pow_lt_of_directionMenus_fanIn c.program (· gate) dir w scale hdir k hfanIn
+      (by simpa only [Circuit.eval_of_output_eq_gate hgate] using hcomputes) hf
 
 /-- **Bounded integer internal weights.** If every input-reading gate has integer internal weights
 of magnitude at most `W`, then `|biasMenu p gate| ≤ 1 + (g - 1) * W`, yielding
@@ -778,8 +771,9 @@ theorem circuit_two_pow_lt_of_directionMenus_intWeight (c : Circuit signature n 
     2 ^ n < 4 * K ^ 2 * ∏ a : Fin d,
       min (4 ^ (directionGates c.program dir a).card)
         (max 1 (4 * ((directionGates c.program dir a).card * (1 + (c.size - 1) * W)))) :=
-  circuit_menu_readout houtput hcomputes fun r hr =>
-    two_pow_lt_of_directionMenus_intWeight c.program r dir w scale hdir W w_int hw_int hW hr hf
+  houtput.elim fun gate hgate =>
+    two_pow_lt_of_directionMenus_intWeight c.program (· gate) dir w scale hdir W w_int hw_int hW
+      (by simpa only [Circuit.eval_of_output_eq_gate hgate] using hcomputes) hf
 
 /-- **Single-direction bounded integer internal weights.** When all input-reading gates share one
 direction `w` and have integer internal weights of magnitude at most `W`,

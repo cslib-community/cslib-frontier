@@ -923,9 +923,6 @@ private theorem bitsListVal_constBits {n : ℕ} :
       bitsListVal_constBits B (c / 2) x (by omega)]
     omega
 
-private theorem one_le_clog_two {q : ℕ} (hq : 2 ≤ q) : 1 ≤ Nat.clog 2 q :=
-  Nat.succ_le_of_lt ((Nat.lt_clog_iff_pow_lt one_lt_two).mpr (by omega))
-
 /-- Ripple-carry addition of `c` (if `u = none`, `2` gates/bit) or `if g x then c else 0`
 (if `u = some g`, `5` gates/bit) plus `cin` to `acc`. -/
 private theorem synthesis_rippleAdd {n : ℕ} (u : Option (BFun n)) :
@@ -1014,7 +1011,7 @@ private theorem synthesis_modAddStep {n q c : ℕ} (hq : 2 ≤ q) (hc : c < q)
       (∀ x, bitsListVal acc' x = (bitsListVal acc x + if u x then c else 0) % q) ∧
       Synthesis B2 s (listSet acc') (11 * Nat.clog 2 q) := by
   set B := Nat.clog 2 q
-  have hB_pos : 1 ≤ B := one_le_clog_two hq
+  have hB_pos : 1 ≤ B := Nat.clog_pos one_lt_two hq
   have hq_le : q ≤ 2 ^ B := Nat.le_pow_clog one_lt_two q
   obtain ⟨L, sB, hL_len, hL_val, hL_syn⟩ :=
     synthesis_rippleAdd (some u) acc c (fun _ => false) (fun _ h => Option.some.inj h ▸ hu)
@@ -1142,7 +1139,7 @@ completely independent of the magnitudes of `w` and `θ`. -/
 theorem complexity_mod_le {f q : ℕ} (hf : 1 ≤ f) (hq : 2 ≤ q) (w : Fin f → ℤ) (θ : ℤ) :
     complexity (fullInterpretation (k := 2)) (single (evalMod q w θ)) ≤
       14 * f * Nat.clog 2 q := by
-  have := Nat.mul_pos hf (one_le_clog_two hq)
+  have := Nat.mul_pos hf (Nat.clog_pos one_lt_two hq)
   have : Nat.clog 2 q ≤ f * Nat.clog 2 q := Nat.le_mul_of_pos_left _ hf
   obtain ⟨acc, hlen, hval, hsyn⟩ := synthesis_modResidue hq w θ
   have hzero := synthesis_cmpEq acc 0
@@ -1161,7 +1158,7 @@ theorem complexity_modRange_le {f q : ℕ} (hf : 1 ≤ f) (hq : 2 ≤ q) (w : Fi
     (lo hi : ℕ) :
     complexity (fullInterpretation (k := 2)) (single (evalModRange q w θ lo hi)) ≤
       16 * f * Nat.clog 2 q := by
-  have hfB : 1 ≤ f * Nat.clog 2 q := Nat.mul_pos hf (one_le_clog_two hq)
+  have hfB : 1 ≤ f * Nat.clog 2 q := Nat.mul_pos hf (Nat.clog_pos one_lt_two hq)
   have hBfB : Nat.clog 2 q ≤ f * Nat.clog 2 q := Nat.le_mul_of_pos_left _ hf
   by_cases hempty : hi ≤ lo ∨ q ≤ lo
   · exact complexity_of_const false (fun x => by

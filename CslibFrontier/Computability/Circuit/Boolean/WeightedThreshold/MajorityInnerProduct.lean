@@ -316,9 +316,6 @@ theorem majOfMajClass_subset_majOfThrClass : MajOfMajClass ⊆ MajOfThrClass := 
 
 /-! ### 2. Exact `IP₂` bias and shared fiber-Lindsey lemma -/
 
-private theorem card_bitString (m : ℕ) : Fintype.card (BitString m) = 2 ^ m := by
-  simp only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
-
 /-- Exact signed sum of the `m`-pair inner product modulo 2: `∑ x y, signVal (x ⬝ᵥ y) = 2 ^ m`. -/
 private theorem sum_signVal_dotProduct (m : ℕ) :
     (∑ x : BitString m, ∑ y : BitString m, signVal (x ⬝ᵥ y)) = (2 : ℝ) ^ m := by
@@ -354,7 +351,7 @@ private theorem abs_sum_signVal_dotProduct_mul_of_fiber {m : ℕ} {ι : Type*}
   let X (r : ι) : Finset (BitString m) := univ.filter fun x => τ x = r
   have hpart : (∑ r ∈ R, ((X r).card : ℝ)) = (2 : ℝ) ^ m := by
     exact_mod_cast (Finset.card_eq_sum_card_fiberwise (f := τ) (s := univ) (t := R)
-      fun x _ => hτ x).symm.trans (card_univ.trans (card_bitString m))
+      fun x _ => hτ x).symm.trans (card_univ.trans BitString.card)
   rw [← Finset.sum_fiberwise_of_maps_to (s := univ) (t := R) (g := τ) fun x _ => hτ x,
     sum_congr rfl fun r _ => sum_congr rfl fun x hx => (sum_congr rfl fun y _ => by
       rw [hg x y, (mem_filter.mp hx).2]
@@ -364,7 +361,7 @@ private theorem abs_sum_signVal_dotProduct_mul_of_fiber {m : ℕ} {ι : Type*}
     sum_le_sum (g := fun r => (2 : ℝ) ^ m * √((X r).card : ℝ)) fun r _ =>
       (abs_sum_signVal_dotProduct_le (X r) (univ.filter fun y => cond r y = true)).trans <|
         (mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_left
-          (by exact_mod_cast (card_le_univ _).trans_eq (card_bitString m) : (_ : ℝ) ≤ (2 : ℝ) ^ m)
+          (by exact_mod_cast (card_le_univ _).trans_eq BitString.card : (_ : ℝ) ≤ (2 : ℝ) ^ m)
           (Nat.cast_nonneg _))) (Real.sqrt_nonneg _)).trans_eq <| by
             rw [Real.sqrt_mul (Nat.cast_nonneg _), mul_left_comm,
               Real.mul_self_sqrt (by positivity), mul_comm]).trans <|
@@ -437,7 +434,7 @@ private theorem signed_top_discriminator_ip2 {m t : ℕ}
       ((∑ j, (c j).natAbs : ℕ) : ℝ) * B := by
   have hdisc := sub_le_sum_sum_natAbs_mul_of_intThreshold_disagree c θ
     (fun j (p : BitString m × BitString m) => g j p.1 p.2) (fun p => p.1 ⬝ᵥ p.2)
-  rw [Fintype.card_prod, card_bitString, ← pow_add, ← two_mul, Nat.cast_pow, Nat.cast_ofNat,
+  rw [Fintype.card_prod, BitString.card, ← pow_add, ← two_mul, Nat.cast_pow, Nat.cast_ofNat,
     Fintype.sum_prod_type, sum_signVal_dotProduct,
     abs_of_pos (by positivity : (0 : ℝ) < (2 : ℝ) ^ m)] at hdisc
   exact hdisc.trans <| (sum_le_sum (g := fun j => ((c j).natAbs : ℝ) * B) fun j _ =>
@@ -709,13 +706,13 @@ theorem abs_sum_signVal_dotProduct_mul_gt_le {m : ℕ} (u v : BitString m → �
     rw [show (0 : Bool) = false from rfl, signVal_false, one_mul, abs_of_nonneg (Nat.cast_nonneg _)]
     exact_mod_cast Bool.toNat_le _
   have hclog : Nat.clog 2 (Fintype.card (BitString m)) = m :=
-    card_bitString m ▸ Nat.clog_pow 2 m one_lt_two
+    BitString.card (n := m) ▸ Nat.clog_pow 2 m one_lt_two
   have hcore := abs_sum_mul_halfspace_core (fun x y : BitString m => signVal (x ⬝ᵥ y))
     (Real.sqrt_nonneg _) abs_sum_signVal_dotProduct_le u v (Acap := ((2 ^ (m - 1) : ℕ) : ℝ))
     (fun rk j => by
       rw [← card_fin_two_pow_div_mod_zero ⟨j.val, j.isLt.trans_eq hclog⟩]
       exact le_of_eq <| congrArg Nat.cast <|
-        card_filter_equiv (rk.trans (finCongr (card_bitString m))) fun _ => Iff.rfl)
+        card_filter_equiv (rk.trans (finCongr BitString.card)) fun _ => Iff.rfl)
     (Nat.cast_nonneg _)
   have hfull :
       |∑ x : BitString m, ∑ y ∈ univ.filter (fun y : BitString m => ∀ x, 0 ≤ u x + v y),
@@ -731,7 +728,7 @@ theorem abs_sum_signVal_dotProduct_mul_gt_le {m : ℕ} (u v : BitString m → �
           mul_right_comm, ← pow_succ, Nat.sub_add_cancel hm, sq],
       Real.sqrt_div (sq_nonneg _), Real.sqrt_sq (by positivity), ← mul_div_assoc,
       mul_comm (√((2 : ℝ) ^ m))]
-  rw [hclog, card_bitString, mul_assoc, hsqrt_eq, ← mul_div_assoc, ← mul_assoc] at hcore
+  rw [hclog, BitString.card, mul_assoc, hsqrt_eq, ← mul_div_assoc, ← mul_assoc] at hcore
   linarith
 
 /-- Signed `±1` correlation bound for any two-party comparison gate on `IP₂(m)` (all `m : ℕ`). -/
