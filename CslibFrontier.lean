@@ -1944,6 +1944,7 @@ public import CslibFrontier.Logics.Propositional.CSP.PrimalGraph
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Encoded
 public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Tabulate
 public import CslibFrontier.Computability.MCSP.PermOBDDAndAffineSubspace.Basic
+public import CslibFrontier.Foundations.Data.BitString.PartialAssignment.OptionList
 public import CslibFrontier.Logics.Propositional.Resolution.ResLin
 public import CslibFrontier.MachineLearning.UniformLearning.LowDegree
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.ConfigurationReader
