@@ -59,7 +59,7 @@ open scoped BigOperators ComplexConjugate
 
 /-- Weighted Cauchy–Schwarz inequality for finite expectations:
 if `0 ≤ w x` and `‖u x‖ ≤ 1`, then `‖𝔼 x, w x * u x * v x‖² ≤ (𝔼 x, w x) * (𝔼 x, w x * ‖v x‖²)`. -/
-private theorem norm_expect_weighted_sq_le {ι : Type*} [Fintype ι] [Nonempty ι]
+private theorem norm_expect_weighted_sq_le {ι : Type*} [Fintype ι]
     (w : ι → ℝ) (hw : ∀ x, 0 ≤ w x) (u v : ι → ℂ) (hu : ∀ x, ‖u x‖ ≤ 1) :
     ‖𝔼 x : ι, (w x : ℂ) * u x * v x‖ ^ 2 ≤
       (𝔼 x : ι, w x) * 𝔼 x : ι, w x * ‖v x‖ ^ 2 := by
@@ -107,7 +107,7 @@ private theorem ofReal_norm_expect_sq {ι : Type*} [Fintype ι] (f : ι → ℂ)
 
 /-- Step 1 of Proposition D.10: eliminating `P(a, b)` by Cauchy–Schwarz over `(a, b)`. -/
 private theorem weighted_gcs_step1 {D₁ D₂ D₃ G : Type*}
-    [Fintype D₁] [Fintype D₂] [Fintype D₃] [Nonempty D₁] [Nonempty D₂]
+    [Fintype D₁] [Fintype D₂] [Fintype D₃]
     [AddCommGroup G] (ι₁ : D₁ → G) (ι₂ : D₂ → G) (ι₃ : D₃ → G)
     (ρ₁₂ : D₁ → D₂ → ℝ) (ρ₁₃ : D₁ → D₃ → ℝ) (ρ₂₃ : D₂ → D₃ → ℝ)
     (hρ₁₂ : ∀ a b, 0 ≤ ρ₁₂ a b)
@@ -133,7 +133,7 @@ private theorem weighted_gcs_step1 {D₁ D₂ D₃ G : Type*}
 /-- Step 2 of Proposition D.10: eliminating `Q(a, c₀) conj(Q(a, c₁))` by Cauchy–Schwarz over
 `(a, c₀, c₁)`. -/
 private theorem weighted_gcs_step2 {D₁ D₂ D₃ G : Type*}
-    [Fintype D₁] [Fintype D₂] [Fintype D₃] [Nonempty D₁] [Nonempty D₃]
+    [Fintype D₁] [Fintype D₂] [Fintype D₃]
     [AddCommGroup G] (ι₁ : D₁ → G) (ι₂ : D₂ → G) (ι₃ : D₃ → G)
     (ρ₁₂ : D₁ → D₂ → ℝ) (ρ₁₃ : D₁ → D₃ → ℝ) (ρ₂₃ : D₂ → D₃ → ℝ)
     (hρ₁₂ : ∀ a b, 0 ≤ ρ₁₂ a b) (hρ₁₃ : ∀ a c, 0 ≤ ρ₁₃ a c)
@@ -202,7 +202,7 @@ private theorem weightedCubeAvg_eq_expect_norm_sq {D₁ D₂ D₃ G : Type*}
 /-- Step 3 of Proposition D.10: eliminating `R` by Cauchy–Schwarz over `(b₀, b₁, c₀, c₁)` and
 matching the doubled cube average `ℬ(F)`. -/
 private theorem weighted_gcs_step3 {D₁ D₂ D₃ G : Type*}
-    [Fintype D₁] [Fintype D₂] [Fintype D₃] [Nonempty D₂] [Nonempty D₃]
+    [Fintype D₁] [Fintype D₂] [Fintype D₃]
     [AddCommGroup G] (ι₁ : D₁ → G) (ι₂ : D₂ → G) (ι₃ : D₃ → G)
     (ρ₁₂ : D₁ → D₂ → ℝ) (ρ₁₃ : D₁ → D₃ → ℝ) (ρ₂₃ : D₂ → D₃ → ℝ)
     (hρ₁₃ : ∀ a c, 0 ≤ ρ₁₃ a c) (hρ₂₃ : ∀ b c, 0 ≤ ρ₂₃ b c)
@@ -258,6 +258,8 @@ private theorem weighted_gcs_step3 {D₁ D₂ D₃ G : Type*}
 
 /-- **Proposition D.10 (`prop:adapted-gcs`) of TR26-360 — Weighted Gowers–Cauchy–Schwarz**:
 `ℬ(F)` is real nonnegative and `‖𝒜(F)‖⁸ ≤ M₁₂⁴ · M₁₃² · M₂₃ · ℬ(F)`. -/
+-- `[Nonempty Dᵢ]` are retained to preserve the existing public signature.
+@[nolint unusedArguments]
 theorem weighted_gowers_cauchy_schwarz {D₁ D₂ D₃ G : Type*}
     [Fintype D₁] [Fintype D₂] [Fintype D₃] [Nonempty D₁] [Nonempty D₂] [Nonempty D₃]
     [AddCommGroup G] (ι₁ : D₁ → G) (ι₂ : D₂ → G) (ι₃ : D₃ → G)
