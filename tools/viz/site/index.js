@@ -67,6 +67,16 @@
       int, H.standards, 0, 0, sub, "standards.html");
   }
 
+  if (H.quality_proof_lines != null) {
+    const saved = H.quality_refactor_saved;
+    const sub = `<b>${Number(H.quality_grind_pct || 0).toFixed(1)}%</b> grind · ` +
+      `<b>${int(H.quality_monoliths_1500 || 0)}</b> ≥1.5K` +
+      (saved != null ? ` · <b>−${human(saved)}</b> #18835` : "");
+    tile("Quality observatory", null,
+      `proof lines (median ${H.quality_proof_median ?? 0}, p95 ${H.quality_proof_p95 ?? 0}) · 6 health metrics`,
+      human, H.quality_proof_lines, 0, 0, sub, "quality.html");
+  }
+
   tile("Commits, last 24 hours", rows.map((r) => r.commits), "touching Lean files; trend per UTC day",
     int, R.commits["1"], 0, 0, `<b>${int(R.commits["7"])}</b> in 7 days`,
     meta.prs ? "prs.html" : "#what-changed");
