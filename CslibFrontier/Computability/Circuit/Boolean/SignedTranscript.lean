@@ -6,10 +6,12 @@ Authors: Uladzislau Artsemyeu
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Boolean.Inversion.LowerBound
-public import CslibFrontier.Foundations.Analysis.Convex.StdSimplex
+public import CslibFrontier.Computability.Circuit.Boolean.MonotoneTest
 public import CslibFrontier.Foundations.Data.BitString.Weight
 public import Mathlib.Basic.Real.Basic
+public import Mathlib.Geometry.Convex.ConvexSpace.Defs
+import CslibFrontier.Computability.Circuit.Boolean.Inversion.LowerBound
+import CslibFrontier.Computability.Circuit.Erase
 import CslibFrontier.Foundations.Data.BitString.Weight.ZeroExtend
 import Mathlib.Tactic.Linarith
 
@@ -40,44 +42,53 @@ does not assert a depth or binary-cost bound.
   exponent for monotone circuits*][Sheshadri2026Sunflowers]
 -/
 
+namespace Cslib.Circuits.Boolean
+
+open Cslib.BitString
+
+/-- A zero-NOT test computes a monotone function. -/
+public theorem IsTest.monotone {n s : ℕ} {f : BitString n → Bool} (h : IsTest s f) :
+    Monotone f := by
+  obtain ⟨c, _, zero, eq⟩ := h
+  obtain ⟨rank, hr, lt⟩ := exists_descentRank_lt_two_pow_notCost c
+  simp only [zero, pow_zero] at lt
+  intro x y le
+  have hx := lt x
+  have hy := lt y
+  rw [← eq, ← eq]
+  exact hr.preserves_eq le (by omega) 0
+
+end Cslib.Circuits.Boolean
+
 namespace Cslib.Circuits.Boolean.Signed
 open Cslib.BitString Finset Convexity Cslib.Circuits
 variable {n g m s t q : ℕ}
 
-/-- A Boolean function computed by a zero-NOT De Morgan circuit of total size at most s. -/
-@[expose] public def IsTest (s : ℕ) (f : BitString n → Bool) : Prop :=
-  ∃ c : Circuit signature n 1, c.size ≤ s ∧ c.program.cost notCost = 0 ∧
-    ∀ x, c.eval interpretation x 0 = f x
-
 /-- Tests are indexed by their functions, identifying all equivalent implementations. -/
 public abbrev Test (n s : ℕ) := {f : BitString n → Bool // IsTest s f}
-
-public theorem IsTest.mono {f : BitString n → Bool} (h : IsTest s f) (le : s ≤ t) :
-    IsTest t f := by
-  obtain ⟨c, bound, zero, eq⟩ := h
-  exact ⟨c, bound.trans le, zero, eq⟩
-
-public theorem IsTest.monotone {f : BitString n → Bool} (h : IsTest s f) : Monotone f := by
-  obtain ⟨c, _, zero, eq⟩ := h
-  obtain ⟨rank, hr, lt⟩ := exists_descentRank_lt_two_pow_negationCost c
-  simp only [negationCost_eq_notCost, zero, pow_zero] at lt
-  intro x y le
-  rw [← eq, ← eq]
-  exact hr.preserves_eq le (by have := lt x; have := lt y; omega) 0
-
-private theorem rank_lt (p : Program signature n g) (x : BitString n) :
-    transcriptRank p x < 2 ^ p.cost notCost := by
-  rw [← negationCost_eq_notCost]
-  exact (transcriptRank_spec p).2 x
 
 abbrev Prog (n g : ℕ) := Program signature n g
 abbrev val (p : Prog n g) (x : BitString n) := p.trace interpretation x
 
-def frozen : {g : ℕ} → Prog n g → ℕ → Prog n g
-  | _, .empty, _ => .empty
-  | _, .gate p l, t => if l.op = .not then
-    (frozen p (t / 2)).gate ⟨.const (decide (t % 2 = 0)), Fin.elim0⟩
-    else (frozen p t).gate l
+private def frozenValues : {g : ℕ} → Prog n g → ℕ → Fin g → Option Bool
+  | _, .empty, _ => Fin.elim0
+  | _, .gate p l, t =>
+    if l.op = .not then
+      Fin.lastCases (some (decide (t % 2 = 0))) (frozenValues p (t / 2))
+    else Fin.lastCases none (frozenValues p t)
+
+private def constantLine {n g : ℕ} (b : Bool) : Line signature n g :=
+  ⟨.const b, Fin.elim0⟩
+
+def frozen (p : Prog n g) (t : ℕ) : Prog n g :=
+  p.replaceGatesWith (fun line => line) constantLine (frozenValues p t)
+
+private theorem frozen_gate (p : Prog n g) (l : Line signature n g) (t : ℕ) :
+    frozen (p.gate l) t =
+      if l.op = .not then (frozen p (t / 2)).gate (constantLine (decide (t % 2 = 0)))
+      else (frozen p t).gate l := by
+  by_cases hn : l.op = .not <;>
+    simp [frozen, Program.replaceGatesWith, frozenValues, hn]
 
 def Contains (b : Prog n m) (p : Prog n g) :=
   ∀ i, ∃ j, ∀ x, val b x j = val p x i
@@ -87,47 +98,79 @@ theorem frozen_cost (p : Prog n g) (t : ℕ) : (frozen p t).cost notCost = 0 := 
   | empty => rfl
   | gate p l ih =>
     obtain ⟨op, v⟩ := l
-    cases op <;> simp [frozen, Program.cost_gate, ih, notCost]
+    cases op <;> simp [frozen_gate, constantLine, Program.cost_gate, ih, notCost]
 
 theorem rank_not (p : Prog n g) (v : Fin (signature.Arity .not) → Wire n g) (x : BitString n) :
     transcriptRank (p.gate ⟨.not, v⟩) x = 2 * transcriptRank p x + (val p x (v 0)).toNat := by
   rw [transcriptRank, dite_eq_left rfl]
   rfl
 
-theorem frozen_exact (p : Prog n g) (x : BitString n) (w : Wire n g) :
-    val (frozen p (transcriptRank p x)) x w = val p x w := by
+private theorem frozenValues_match (p : Prog n g) (x : BitString n) :
+    ∀ j b, frozenValues p (transcriptRank p x) j = some b →
+      b = val p x (.gate j) := by
   induction p with
-  | empty => rfl
+  | empty =>
+    intro j
+    exact j.elim0
   | @gate g p l ih =>
+    intro j b
     by_cases hn : l.op = .not
     · obtain ⟨op, v⟩ := l
       change op = .not at hn
       subst op
-      rw [rank_not, frozen, ite_eq_left rfl]
-      have := Bool.toNat_le (val p x (v 0))
-      rw [show (2 * transcriptRank p x + (val p x (v 0)).toNat) / 2 = transcriptRank p x by omega]
-      induction w using Wire.lastCases with
-      | castSucc w =>
-        unfold val
-        rw [Program.trace_gate_castSucc, Program.trace_gate_castSucc]
-        exact ih w
+      have hb := Bool.toNat_le (val p x (v 0))
+      have hdiv : (2 * transcriptRank p x + (val p x (v 0)).toNat) / 2 =
+          transcriptRank p x := by omega
+      induction j using Fin.lastCases with
       | last =>
+        intro h
+        simp only [rank_not, frozenValues, ite_true, Fin.lastCases_last,
+          Option.some.injEq] at h
+        rw [← h]
         unfold val
-        rw [Program.trace_gate_last, Program.trace_gate_last]
+        rw [Program.trace_gate_last]
         change decide ((2 * transcriptRank p x + (val p x (v 0)).toNat) % 2 = 0) = !(val p x (v 0))
         cases val p x (v 0) <;> simp
-    · rw [transcriptRank, dite_eq_right hn, frozen, ite_eq_right hn]
-      induction w using Wire.lastCases with
-      | castSucc w =>
+      | cast j =>
+        intro h
+        simp only [rank_not, frozenValues, ite_true, Fin.lastCases_castSucc, hdiv] at h
+        change b = val (p.gate ⟨.not, v⟩) x (Wire.gate j).castSucc
         unfold val
-        rw [Program.trace_gate_castSucc, Program.trace_gate_castSucc]
-        exact ih w
-      | last =>
+        rw [Program.trace_gate_castSucc]
+        exact ih j b h
+    · induction j using Fin.lastCases with
+      | last => simp [frozenValues, hn]
+      | cast j =>
+        intro h
+        simp only [transcriptRank, dite_eq_right hn, frozenValues, ite_eq_right hn,
+          Fin.lastCases_castSucc] at h
+        change b = val (p.gate l) x (Wire.gate j).castSucc
         unfold val
-        rw [Program.trace_gate_last, Program.trace_gate_last]
-        exact congrArg (interpretation l.op) (funext fun i => ih _)
+        rw [Program.trace_gate_castSucc]
+        exact ih j b h
+
+theorem frozen_exact (p : Prog n g) (x : BitString n) (w : Wire n g) :
+    val (frozen p (transcriptRank p x)) x w = val p x w := by
+  apply p.trace_replaceGatesWith (fun line => line) constantLine
+    (fun _ _ => rfl) ?_ (frozenValues p (transcriptRank p x)) interpretation interpretation x id
+    (fun _ => True) (fun _ _ _ => trivial) (fun _ _ _ => rfl) (fun _ _ => rfl)
+    (fun j b _ h => frozenValues_match p x j b h) w trivial
+  intro _ _ b f
+  unfold constantLine Line.mapWires
+  congr 1 with a
+  exact a.elim0
 
 def cutAt (r t : ℕ) (b : Bool) : Bool := decide (t < r + b.toNat)
+
+private theorem cutAt_congr {r t : ℕ} {b b' : Bool} (h : r = t → b = b') :
+    cutAt r t b = cutAt r t b' := by
+  by_cases eq : r = t
+  · rw [h eq]
+  unfold cutAt
+  have hb := Bool.toNat_le b
+  have hb' := Bool.toNat_le b'
+  rw [Bool.eq_iff_iff, decide_eq_true_eq, decide_eq_true_eq]
+  omega
 
 def insertBit (t : ℕ) (b w : Bool) :=
   if t % 2 = 0 then b || w else b && w
@@ -186,7 +229,7 @@ theorem lift_test (p : Prog n g) (t : ℕ) (valid : t < 2 ^ p.cost notCost) (b :
     · obtain ⟨op, v⟩ := l
       change op = .not at hn
       subst op
-      rw [frozen, ite_eq_left rfl] at has
+      rw [frozen_gate, ite_eq_left rfl] at has
       obtain ⟨i, ei⟩ := has.drop (v 0)
       let l := combineLine t i w
       have cl : (b.gate l).cost notCost = 0 := by
@@ -202,28 +245,18 @@ theorem lift_test (p : Prog n g) (t : ℕ) (valid : t < 2 ^ p.cost notCost) (b :
         funext x
         unfold l
         rw [rank_not, peel, combined, ei]
-        by_cases same : transcriptRank p x = t / 2
-        · rw [← same, frozen_exact]
-        · unfold cutAt
-          have := Bool.toNat_le (insertBit t (val p x (v 0)) (val b x w))
-          have := Bool.toNat_le (insertBit t (val (frozen p (t / 2)) x (v 0)) (val b x w))
-          rw [Bool.eq_iff_iff, decide_eq_true_eq, decide_eq_true_eq]
-          omega
+        apply cutAt_congr
+        intro same
+        rw [← same, frozen_exact]
       rw [e]
       exact h.mono (by change m + 1 + p.cost notCost ≤ m + (p.cost notCost + 1); omega)
-    · rw [frozen, ite_eq_right hn] at has
+    · rw [frozen_gate, ite_eq_right hn] at has
       have e (x) : transcriptRank (p.gate l) x = transcriptRank p x := by
         rw [transcriptRank, dite_eq_right hn]
       simp only [e]
       have zero : notCost l.op = 0 := by cases h : l.op <;> simp_all [notCost]
       rw [Program.cost_gate, zero, add_zero] at valid
       exact (ih t valid b clean has.drop w).mono (by omega)
-
-/-- Constant outputs need a single counted gate and no negations. -/
-public theorem IsTest.const (b : Bool) (hs : 1 ≤ s) : IsTest s (fun _ : BitString n => b) := by
-  refine ⟨Circuit.oneGate (σ := signature) (.const b) Fin.elim0, by simpa using hs, ?_, ?_⟩
-  · rw [Circuit.cost_program_oneGate]; rfl
-  · intro x; rw [Circuit.eval_oneGate]; rfl
 
 private theorem output_cut (c : Circuit signature n 1) (t : ℕ)
     (bound : c.size + c.program.cost notCost + 1 ≤ s) :
@@ -234,22 +267,19 @@ private theorem output_cut (c : Circuit signature n 1) (t : ℕ)
     have e (x : BitString n) :
         cutAt (transcriptRank c.program x) t (val (frozen c.program t) x (c.outputs 0)) =
           cutAt (transcriptRank c.program x) t (c.eval interpretation x 0) := by
-      by_cases same : t = transcriptRank c.program x
-      · rw [same, frozen_exact]; rfl
-      have := Bool.toNat_le (val (frozen c.program t) x (c.outputs 0))
-      have := Bool.toNat_le (c.eval interpretation x 0)
-      unfold cutAt
-      rw [Bool.eq_iff_iff, decide_eq_true_eq, decide_eq_true_eq]
-      omega
+      apply cutAt_congr
+      intro same
+      rw [← same, frozen_exact]
+      rfl
     simp only [e] at sm
     exact sm.mono (by omega)
   · have off (x : BitString n) :
         cutAt (transcriptRank c.program x) t (c.eval interpretation x 0) = false := by
-      have := rank_lt c.program x
+      have := (transcriptRank_spec c.program).2 x
       have := Bool.toNat_le (c.eval interpretation x 0)
       exact decide_eq_false (by omega)
     simp only [off]
-    exact IsTest.const false (by omega)
+    exact (IsTest.const false).mono (by omega)
 
 private theorem rank_cut (c : Circuit signature n 1) (t : ℕ)
     (bound : c.size + c.program.cost notCost + 1 ≤ s) :
@@ -271,9 +301,9 @@ private theorem rank_cut (c : Circuit signature n 1) (t : ℕ)
     simp only [out, cutAt, Bool.toNat_false, add_zero] at sm
     exact sm.mono (by omega)
   · have off (x : BitString n) : decide (t < transcriptRank c.program x) = false :=
-      decide_eq_false (by have := rank_lt c.program x; omega)
+      decide_eq_false (by have := (transcriptRank_spec c.program).2 x; omega)
     simp only [off]
-    exact IsTest.const false (by omega)
+    exact (IsTest.const false).mono (by omega)
 
 /-- Exact signed decomposition. The negative family is empty when q is zero.
 The bound counts gates separately in each test. -/
@@ -285,7 +315,7 @@ public theorem exists_signed_decomposition (c : Circuit signature n 1)
   have bound : c.size + c.program.cost notCost + 1 ≤ s := by omega
   refine ⟨fun i => ⟨_, output_cut c i.val bound⟩, fun i => ⟨_, rank_cut c i.val bound⟩, ?_⟩
   intro x
-  have cap := (rank_lt c.program x).trans_le (Nat.pow_le_pow_right (by decide) hq)
+  have cap := ((transcriptRank_spec c.program).2 x).trans_le (Nat.pow_le_pow_right (by decide) hq)
   have := Bool.toNat_le (c.eval interpretation x 0)
   unfold cutAt
   rw [weight_decide_lt (by omega), weight_decide_lt (by omega)]

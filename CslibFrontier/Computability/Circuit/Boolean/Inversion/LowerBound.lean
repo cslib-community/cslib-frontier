@@ -33,7 +33,7 @@ thus the new NOT output also agrees. Distinct old ranks remain ordered after the
 * `Cslib.Circuits.Boolean.transcriptRank_spec`: the rank formed by reading NOT inputs
   in program order is a descent rank for the whole trace, bounded by the transcript count.
 
-* `Cslib.Circuits.Boolean.exists_descentRank_lt_two_pow_negationCost`: every native circuit
+* `Cslib.Circuits.Boolean.exists_descentRank_lt_two_pow_notCost`: every native circuit
   over the De Morgan basis has a descent rank bounded by the exponential of its NOT-gate count.
 
 ## References
@@ -50,12 +50,6 @@ public section
 namespace Cslib.Circuits.Boolean
 
 variable {n g m : ℕ}
-
-/-- The operation charge from Markov's theorem agrees with the canonical
-Boolean NOT charge used by the circuit compilers. -/
-theorem negationCost_eq_notCost : negationCost = notCost := by
-  funext op
-  cases op <;> rfl
 
 private theorem isDescentRank_gate {p : Program signature n g} {line : Line signature n g}
     {rank : BitString n → ℕ} (h : IsDescentRank id (p.trace interpretation) rank)
@@ -91,7 +85,7 @@ earliest bit most significant. The empty transcript has rank zero. -/
 /-- The explicit rank used in Markov's lower bound, including internal wires. -/
 theorem transcriptRank_spec (p : Program signature n g) :
     IsDescentRank id (p.trace interpretation) (transcriptRank p) ∧
-      ∀ x, transcriptRank p x < 2 ^ p.cost negationCost := by
+      ∀ x, transcriptRank p x < 2 ^ p.cost notCost := by
   induction p with
   | empty =>
     refine ⟨⟨fun {_ _} _ => le_rfl, ?_⟩, fun _ => by simp [transcriptRank]⟩
@@ -132,11 +126,11 @@ theorem transcriptRank_spec (p : Program signature n g) :
       · intro x
         have hb := hbound x
         have := hle x
-        simp only [Program.cost_gate, negationCost_not, pow_succ]
+        simp only [Program.cost_gate, notCost_not, pow_succ]
         dsimp only [rank']
         omega
-    · have hcost : negationCost line.op = 0 := by
-        cases h : line.op <;> simp_all [negationCost]
+    · have hcost : notCost line.op = 0 := by
+        cases h : line.op <;> simp_all [notCost]
       have same : transcriptRank (p.gate line) = rank := by
         funext x
         rw [transcriptRank, dite_eq_right hop]
@@ -149,9 +143,9 @@ theorem transcriptRank_spec (p : Program signature n g) :
 
 /-- A circuit with `k` NOT gates has a descent rank below `2 ^ k`. This is the rank invariant
 in Markov's lower bound, including shared gates and any number of designated outputs. -/
-theorem exists_descentRank_lt_two_pow_negationCost (c : Circuit signature n m) :
+theorem exists_descentRank_lt_two_pow_notCost (c : Circuit signature n m) :
     ∃ rank : BitString n → ℕ, IsDescentRank id (c.eval interpretation) rank ∧
-      ∀ x, rank x < 2 ^ c.program.cost negationCost := by
+      ∀ x, rank x < 2 ^ c.program.cost notCost := by
   obtain ⟨hrank, hbound⟩ := transcriptRank_spec c.program
   exact ⟨transcriptRank c.program,
     ⟨hrank.monotone, fun {_ _} hxy heq o => hrank.preserves_eq hxy heq (c.outputs o)⟩,
