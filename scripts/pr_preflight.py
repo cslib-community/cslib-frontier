@@ -81,6 +81,7 @@ import check_quality_pass as cqp  # noqa: E402
 import full_check as fc  # noqa: E402
 from lean_source import masks  # noqa: E402
 import queue_depends as qd  # noqa: E402
+import sources_format as sf  # noqa: E402
 
 try:
     from ci.select_checks import is_subtree_agents_md  # noqa: E402
@@ -1515,7 +1516,7 @@ def plan_repo_checks(
         p for p in changed if p.startswith("CslibFrontier/Foundations/") and p.endswith(".lean")
     ]
     changed_results = [p for p in changed if p.startswith("CslibFrontierResults/")]
-    changed_bib = any(p in ("references.bib", "manual/sources.md") for p in changed)
+    changed_bib = any(p == "references.bib" or sf.is_sources_path(p) for p in changed)
     changed_manual = any(p.startswith("manual/") for p in changed)
     changed_enc_base = "scripts/encoding_readability_baseline.json" in changed
     changed_metadata = any(

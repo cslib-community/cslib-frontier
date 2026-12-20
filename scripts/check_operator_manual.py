@@ -402,8 +402,20 @@ def check(repo: Path, manual: Path | None = None) -> dict:
     def is_frozen(path: Path) -> bool:
         return within(path, manual) and frozen(path.relative_to(manual).as_posix())
 
+    def is_sources_doc(path: Path) -> bool:
+        return within(path, manual) and sources_format.is_manual_sources_rel(
+            path.relative_to(manual).as_posix()
+        )
+
+    _, src_discover_errors = sources_format.discover_sources_files(
+        root=repo, manual_dir=manual
+    )
+    errors.extend(src_discover_errors)
+    seen_source_anchors: dict[str, str] = {}
+
     for doc in edges:
         doc_frozen = is_frozen(doc)
+        doc_rel = doc.relative_to(manual).as_posix()
         try:
             for key, value in check_markup(doc.read_text()).items():
                 visual_counts[key] += value
@@ -411,9 +423,19 @@ def check(repo: Path, manual: Path | None = None) -> dict:
             errors.append(f'{doc.relative_to(manual)}: {error}')
         errors.extend(f"{doc.relative_to(manual)}: Line {number}: {LIST_AFTER_PARAGRAPH}"
                       for number in lists_after_paragraphs(doc.read_text()))
-        if doc == manual / "sources.md":
-            errors.extend(f"sources.md: Line {number}: {SOURCES_LINE_FORMAT}"
+        if is_sources_doc(doc):
+            errors.extend(f"{doc_rel}: Line {number}: {SOURCES_LINE_FORMAT}"
                           for number in sources_format.unformatted(doc.read_text()))
+            for anchor in re.findall(r'^<a id="([a-z0-9-]+)"></a>\s*$', doc.read_text(), re.M):
+                prev_doc = seen_source_anchors.get(anchor)
+                if prev_doc is not None and prev_doc != doc_rel:
+                    errors.append(
+                        f"{doc_rel}: duplicate source anchor `{anchor}` (already in {prev_doc})"
+                    )
+                else:
+                    seen_source_anchors[anchor] = doc_rel
+            if doc != manual / "sources.md" and (manual / "sources.md") in edges:
+                edges[manual / "sources.md"].add(doc)
         urls, undefined = links(doc.read_text())
         errors.extend(f"{doc.relative_to(manual)}: undefined reference [{key}]" for key in undefined)
         for number, label, url in labelled_links(doc.read_text()):
@@ -422,7 +444,7 @@ def check(repo: Path, manual: Path | None = None) -> dict:
             if parsed.scheme or parsed.netloc or not parsed.fragment or not locator:
                 continue
             target = (doc.parent / unquote(parsed.path)).resolve() if parsed.path else doc
-            if target == manual / "sources.md":
+            if is_sources_doc(target):
                 errors.append(f"{doc.relative_to(manual)}: Line {number}: {LABEL_LOCATOR}: "
                               f"[{label}] (`{locator[0]}`)")
         for url in urls:

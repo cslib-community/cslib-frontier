@@ -2176,6 +2176,25 @@ register_result "uses-one" where
             self.assertEqual(chosen_src, "registry_blame")
             self.assertEqual(chosen_sha, c_skew)
 
+    def test_sources_index_reads_sharded_manual_sources(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="cslib-sources-shard-") as tmp:
+            root = Path(tmp)
+            (root / "manual" / "sources").mkdir(parents=True)
+            (root / "manual" / "sources.md").write_text(
+                '<a id="main2025"></a>\n## main2025\nMain entry. Key `Main2025`.\n',
+                encoding="utf-8",
+            )
+            (root / "manual" / "sources" / "crypto.md").write_text(
+                '<a id="shard2026"></a>\n## shard2026\nSharded entry. Key `Shard2026`.\n',
+                encoding="utf-8",
+            )
+            idx = ap.SourcesIndex(root)
+            note = idx.lookup("Shard2026", None)
+            self.assertIsNotNone(note)
+            assert note is not None
+            self.assertEqual(note.source_file, "manual/sources/crypto.md")
+            self.assertEqual(note.start_line, 2)
+
 
 if __name__ == "__main__":
     unittest.main()

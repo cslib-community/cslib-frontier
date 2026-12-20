@@ -1076,6 +1076,54 @@ class DiagramFreshness(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Missing or changed diagram'):
             book.validate_manifest(self.root, self.output, ['README.md'])
 
+    def test_sharded_sources_files_manifest_latex_and_manual_check(self):
+        self.build()
+        # Unsharded hash stays byte-for-byte identical to sha(sources.md).
+        self.assertEqual(book.bibliography_sha256(self.root), book.sha(self.root / 'sources.md'))
+        (self.root / 'sources').mkdir()
+        shard = self.root / 'sources' / 'crypto.md'
+        shard.write_text('<a id="shardkey"></a>\n## shardkey\nSharded note.\n')
+        book.validate_inputs(self.root, ['README.md'])
+        self.assertEqual(list(book.bibliography_entries(self.root)), ['example', 'shardkey'])
+        self.assertNotEqual(book.bibliography_sha256(self.root), book.sha(self.root / 'sources.md'))
+        # Link into sources/crypto.md#shardkey compiles to \cite{shardkey}.
+        self.assertTrue(book.base.is_sources_rel('sources/crypto.md'))
+        self.assertFalse(book.base.is_sources_rel('sources/sub/crypto.md'))
+        old_root = book.base.ROOT
+        book.base.ROOT = self.root
+        try:
+            node = {'t': 'Link', 'c': [['', [], []], [{'t': 'Str', 'c': 'x'}], ['sources/crypto.md#shardkey', '']]}
+            self.assertEqual(book.base.transform(node, 'README.md'), {'t': 'RawInline', 'c': ['latex', r'\cite{shardkey}']})
+        finally:
+            book.base.ROOT = old_root
+        # Cross-shard duplicate anchor is rejected by both book builder and check_operator_manual.
+        dup = self.root / 'sources' / 'dup.md'
+        dup.write_text('<a id="example"></a>\n## example\nDup.\n')
+        with self.assertRaisesRegex(ValueError, 'Duplicate bibliography key'):
+            book.bibliography_entries(self.root)
+        dup.unlink()
+        # Sharded file is checked for one-sentence-per-line, duplicate anchors, and locator-in-label without unreachability.
+        with tempfile.TemporaryDirectory() as check_tmp:
+            repo = Path(check_tmp)
+            manual = repo / 'manual'
+            (manual / 'sources').mkdir(parents=True)
+            (manual / 'README.md').write_text(
+                '# Manual\n[Sources](sources.md)\n[Agent](AGENT_OPERATORS.md)\n'
+                '[Foo, Theorem 1](sources/crypto.md#shardkey)\n'
+            )
+            (manual / 'AGENT_OPERATORS.md').write_text('# Agent\n')
+            (manual / 'sources.md').write_text('<a id="example"></a>\n## example\nOne sentence.\n')
+            (manual / 'sources' / 'crypto.md').write_text(
+                '<a id="shardkey"></a>\n## shardkey\nFirst sentence. Second sentence.\n'
+            )
+            res = check(repo, manual)
+            self.assertTrue(any('sources/crypto.md: Line 3' in e for e in res['errors']), res['errors'])
+            self.assertTrue(any(LABEL_LOCATOR in e for e in res['errors']), res['errors'])
+            self.assertFalse(any('Unreachable manual page: sources/crypto.md' in e for e in res['errors']), res['errors'])
+            (manual / 'sources' / 'dup.md').write_text('<a id="example"></a>\n## example\nDup.\n')
+            dup_res = check(repo, manual)
+            self.assertTrue(any('duplicate source anchor `example`' in e for e in dup_res['errors']), dup_res['errors'])
+
 
 if __name__ == "__main__":
     unittest.main()
