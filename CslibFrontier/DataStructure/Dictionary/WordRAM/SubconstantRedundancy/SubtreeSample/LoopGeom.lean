@@ -307,9 +307,8 @@ theorem canonical_workMax_lt_two_pow_ptrBits {U V n R p_min q_min p_max q_max : 
     (h : ValidRegime U V n R p_min q_min p_max q_max) :
     workMaxSubtreeItems (canonicalSchedule h) < 2 ^ ptrBitsOf (canonicalSchedule h) := by
   let P := canonicalSchedule h
-  have hcr := canonicalSchedule_concentrationReady h
   have h1d : 1 ≤ P.depth := Nat.one_le_of_lt P.two_le_depth
-  have hd1 : 2 * P.delta 1 ≤ P.nFloor 1 := hcr.two_mul_delta_le_nFloor 1 le_rfl h1d
+  have hd1 : P.delta 1 < P.nFloor 1 := P.delta_lt_nFloor 1 le_rfl h1d
   have hnh1 := P.nHigh_one
   have hwm : workMaxSubtreeItems P ≤ 4 * P.nFloor 1 := by
     dsimp only [workMaxSubtreeItems]
@@ -345,13 +344,12 @@ theorem canonical_workMax_lt_two_pow_ptrBits {U V n R p_min q_min p_max q_max : 
 
 /-- Level-`ℓ` upper threshold `nHigh ℓ` (`1 ≤ ℓ ≤ P.depth`) is bounded by
 `workMaxSubtreeItems P`. -/
-theorem nHigh_le_workMax (P : TreeSchedule) (hcr : P.ConcentrationReady) {ℓ : ℕ}
-    (h1 : 1 ≤ ℓ) (hℓ : ℓ ≤ P.depth) :
+theorem nHigh_le_workMax (P : TreeSchedule) {ℓ : ℕ} (h1 : 1 ≤ ℓ) (hℓ : ℓ ≤ P.depth) :
     P.nHigh ℓ ≤ workMaxSubtreeItems P := by
   rcases Nat.eq_or_lt_of_le h1 with rfl | hgt
   · dsimp only [workMaxSubtreeItems]
     omega
-  · have hnh := P.nHigh_le_two_mul_nFloor hcr hℓ
+  · have hnh := P.nHigh_le_two_mul_nFloor hℓ
     have hnf2 : 2 * P.nFloor ℓ ≤ P.nFloor 1 := by
       have hbb : 1 ≤ P.branchBits 1 := P.branchBits_pos 1 (by omega : 1 < P.depth)
       have hcb_ge : P.cumBranchBits 2 ≤ P.cumBranchBits ℓ := cumBranchBits_mono P (by omega)
@@ -365,20 +363,24 @@ theorem nHigh_le_workMax (P : TreeSchedule) (hcr : P.ConcentrationReady) {ℓ : 
     have hwm_def : workMaxSubtreeItems P = P.nHigh 1 + 2 * P.delta 1 := rfl
     omega
 
-/-- Branch factor `2 ^ branchBits ℓ` (`1 ≤ ℓ < P.depth`) fits inside `workBucketCntLenOf P`. -/
-theorem branchFactor_le_workBucketCntLen (P : TreeSchedule) {ℓ : ℕ} (h1 : 1 ≤ ℓ)
-    (hℓ : ℓ < P.depth) :
+/-- Branch factor `2 ^ branchBits ℓ` (`ℓ < P.depth`) fits inside `workBucketCntLenOf P`. -/
+theorem branchFactor_le_workBucketCntLen (P : TreeSchedule) {ℓ : ℕ} (hℓ : ℓ < P.depth) :
     2 ^ P.branchBits ℓ ≤ workBucketCntLenOf P := by
-  have hstep := P.nFloor_step_le ℓ hℓ
-  have hnf1 : 1 ≤ P.nFloor (ℓ + 1) := P.nFloor_pos (ℓ + 1) hℓ
-  have hle_nf : 2 ^ P.branchBits ℓ ≤ P.nFloor ℓ :=
-    (Nat.le_mul_of_pos_right _ hnf1).trans hstep
-  have hle_1 : P.nFloor ℓ ≤ P.nFloor 1 := P.nFloor_antitone h1 hℓ.le
-  have hnh1 := P.nHigh_one
-  have hwm_def : workMaxSubtreeItems P = P.nHigh 1 + 2 * P.delta 1 := rfl
-  calc 2 ^ P.branchBits ℓ ≤ P.nFloor 1 := hle_nf.trans hle_1
-    _ ≤ workMaxSubtreeItems P := by omega
-    _ ≤ workBucketCntLenOf P := le_max_right _ _
+  rcases Nat.eq_zero_or_pos ℓ with rfl | h1
+  · have hnum : 2 ^ P.branchBits 0 = P.numNodes 1 := by
+      dsimp only [TreeSchedule.numNodes]
+      rw [show P.cumBranchBits 1 = P.branchBits 0 from Nat.zero_add _]
+    exact hnum.le.trans (le_max_left (P.numNodes 1) (workMaxSubtreeItems P))
+  · have hstep := P.nFloor_step_le ℓ hℓ
+    have hnf1 : 1 ≤ P.nFloor (ℓ + 1) := P.nFloor_pos (ℓ + 1) hℓ
+    have hle_nf : 2 ^ P.branchBits ℓ ≤ P.nFloor ℓ :=
+      (Nat.le_mul_of_pos_right _ hnf1).trans hstep
+    have hle_1 : P.nFloor ℓ ≤ P.nFloor 1 := P.nFloor_antitone h1 hℓ.le
+    have hnh1 := P.nHigh_one
+    have hwm_def : workMaxSubtreeItems P = P.nHigh 1 + 2 * P.delta 1 := rfl
+    calc 2 ^ P.branchBits ℓ ≤ P.nFloor 1 := hle_nf.trans hle_1
+      _ ≤ workMaxSubtreeItems P := by omega
+      _ ≤ workBucketCntLenOf P := le_max_right _ _
 
 /-- `1 ≤ descFieldBits P ≤ w` whenever `Fits w U`. -/
 theorem canonical_descFieldBits_bounds {U V n R p_min q_min p_max q_max w : ℕ}
@@ -419,6 +421,7 @@ private example :
       forestBitOffOf P < layoutTotalBits h ∧
       workMaxSubtreeItems P < 2 ^ ptrBitsOf P ∧
       P.nHigh 1 ≤ workMaxSubtreeItems P ∧
+      2 ^ P.branchBits 0 ≤ workBucketCntLenOf P ∧
       2 ^ P.branchBits 1 ≤ workBucketCntLenOf P ∧
       seedNodeBitOff P 0 0 0 + P.nodeHashSeedBits 0 ≤ altSeedRegionOffOf P ∧
       P.InSubtree 1 ⟨0, P.numNodes_pos 1⟩ 1 ⟨0, P.numNodes_pos 1⟩ := by
@@ -440,8 +443,9 @@ private example :
     (canonical_descFieldBits_bounds h hfitU).1, (canonical_descFieldBits_bounds h hfitU).2,
     (canonical_ptrBits_bounds h hfitU).1, (canonical_ptrBits_bounds h hfitU).2,
     forestBitOff_lt_layoutTotalBits h, canonical_workMax_lt_two_pow_ptrBits h,
-    nHigh_le_workMax P (canonicalSchedule_concentrationReady h) le_rfl h1d,
-    branchFactor_le_workBucketCntLen P le_rfl P.two_le_depth,
+    nHigh_le_workMax P le_rfl h1d,
+    branchFactor_le_workBucketCntLen P (Nat.lt_of_lt_of_le (by decide : 0 < 2) P.two_le_depth),
+    branchFactor_le_workBucketCntLen P P.two_le_depth,
     (seedNodeBitOff_bounds P 0 (Nat.zero_le _) 0 (P.numNodes_pos 0)).2,
     (inSubtree_iff_range P ⟨0, _⟩ ⟨0, _⟩).mpr ?_⟩
   exact ⟨le_rfl,

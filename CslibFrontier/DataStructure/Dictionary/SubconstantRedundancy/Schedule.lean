@@ -596,15 +596,15 @@ theorem nFloor_antitone {i j : ℕ} (hij : i ≤ j) (hj : j ≤ P.depth) :
         (P.nFloor_step_le m hj)
       exact hstep.trans (ih (Nat.le_of_lt_succ hlt) (Nat.le_of_succ_le hj))
 
-/-- Concentration slack bound `P.nHigh ℓ ≤ 2 * P.nFloor ℓ` for all `ℓ ≤ depth`. -/
-theorem nHigh_le_two_mul_nFloor (hcr : P.ConcentrationReady) {ℓ : ℕ} (hℓ : ℓ ≤ P.depth) :
+/-- Upper load threshold bound `P.nHigh ℓ ≤ 2 * P.nFloor ℓ` for all `ℓ ≤ depth`. -/
+theorem nHigh_le_two_mul_nFloor {ℓ : ℕ} (hℓ : ℓ ≤ P.depth) :
     P.nHigh ℓ ≤ 2 * P.nFloor ℓ := by
   by_cases h0 : ℓ = 0
   · subst h0
     dsimp only [nHigh]
     rw [ite_eq_left rfl, P.nFloor_zero]
     omega
-  · have hdl : 2 * P.delta ℓ ≤ P.nFloor ℓ := hcr.two_mul_delta_le_nFloor ℓ (by omega) hℓ
+  · have hdl : P.delta ℓ < P.nFloor ℓ := P.delta_lt_nFloor ℓ (by omega) hℓ
     dsimp only [nHigh]
     rw [ite_eq_right h0]
     omega
