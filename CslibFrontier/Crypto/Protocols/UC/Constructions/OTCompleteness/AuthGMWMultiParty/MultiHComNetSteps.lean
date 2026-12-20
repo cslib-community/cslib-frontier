@@ -7,7 +7,9 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComSteps
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComKernel
+public import CslibFrontier.Probability.StatisticalDistance.CloseTo
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComSteps
 import CslibFrontier.Languages.Probabilistic.Oracle.Lens.Uniform
 
 /-!
@@ -17,7 +19,8 @@ This module discharges the first six outer `MultiHComNetQ` scheduling activation
 `Machine.closeTo_eval_run_of_kernel`: `commitData`, `commitMask` (uniform mask-coin update),
 `ackMask`, `verifyCheck`, `respondCheck` (uniform mask-coin XOR relabeling), and `abort`.
 The remaining four activations (`deliverCommit`, `execOpen`, `deliverOpen`, `sampleChallenge`)
-and top-level UC assembly are not proved here and remain open under `#1212`.
+and top-level step dispatch are proved in `MultiHComDeliverySteps` and `MultiHComChallengeSteps`;
+top-level UC assembly remains open under `#1212`.
 
 ## Main results
 
@@ -25,8 +28,9 @@ and top-level UC assembly are not proved here and remain open under `#1212`.
 * `Cslib.Crypto.Protocols.UC.applySenderAllPeers_bank_of_ne`,
   `applySenderAllPeers_bank_of_eq`, `setOpenedAllPeers_bank_of_ne`,
   `setOpenedAllPeers_bank_of_eq`, `pairSubBit_of_corrupt_eq`,
-  `totalBudget_congr_corrupt`, `noBadEquiv_congr_corrupt`: pairwise-bank and
-  corruption-congruence helpers.
+  `totalBudget_congr_corrupt`, `noBadEquiv_congr_corrupt`,
+  `pairSubQueryReply_queryOpen_eq`, `mkRealHm_applySender_openLin`,
+  `inv_setOpenedAllPeers`: pairwise-bank, honest-opening, and corruption-congruence helpers.
 * `Cslib.Crypto.Protocols.UC.closeTo_step_multiHCom_outer_commitData`,
   `closeTo_step_multiHCom_outer_commitMask`, `closeTo_step_multiHCom_outer_ackMask`,
   `closeTo_step_multiHCom_outer_verifyCheck`, `closeTo_step_multiHCom_outer_respondCheck`,
@@ -806,7 +810,9 @@ private theorem pairSubQueryReply_queryCommit_isSome {n : ℕ} {κ c : ℕ} {C :
   dsimp only [pairSubBit]
   rwa [findPair_comm hne, pairRoleOf_comm hne]
 
-private theorem pairSubQueryReply_queryOpen_eq {n : ℕ} {hm : MultiHComSubState n}
+/-- A `some (.openedLin ids z)` reply to `.queryOpen ids` implies `opened ids = some z` on the
+sender's pairwise bank. -/
+theorem pairSubQueryReply_queryOpen_eq {n : ℕ} {hm : MultiHComSubState n}
     {v sender : Fin n} (hne : v ≠ sender) {ids : List ℕ} {z : Bool}
     (hq : pairSubQueryReply hm v sender hne (.queryOpen ids) = some (.openedLin ids z)) :
     ((hm (findPair sender v hne.symm)).bank (pairRoleOf sender v)).opened ids = some z := by
@@ -1031,6 +1037,133 @@ private theorem setOpenedAllPeers_preserves_bank {n : ℕ} (sender : Fin n) (ids
   · rw [setOpenedAllPeers_bank_of_ne sender ids v hm e role ho]
     exact ⟨rfl, rfl, rfl, id⟩
 
+/-- `applySenderAllPeers sender (.openLin ids)` on `mkRealHm` matches `setOpenedAllPeers` when
+honest `sender ∉ C` has all `ids` committed in `realBits` with XOR value `v`. -/
+theorem mkRealHm_applySender_openLin {n κ c : ℕ} {C : Finset (Fin n)}
+    {s s1 : MultiHComSimState n} {sF : MultiHComState n}
+    {sender : Fin n} (hs : sender ∉ C) {ids : List ℕ} {v : Bool} (ω : MaskCoins n κ c)
+    (hAll : (ids.all fun sl => (realBits κ c s sF ω sender sl).isSome) = true)
+    (hXor : xorBits (realBits κ c s sF ω sender) ids = v)
+    (hrb : ∀ owner ∉ C, ∀ sl, realBits κ c s1 sF ω owner sl = realBits κ c s sF ω owner sl) :
+    applySenderAllPeers sender (.openLin ids) (mkRealHm κ c C s sF ω) =
+      mkRealHm κ c C { s1 with hm := setOpenedAllPeers sender ids v s.hm } sF ω := by
+  funext e
+  refine congrArg HCom2State.mk (funext fun role => ?_)
+  by_cases ho : pairEmb (pair0 e) (pair1 e) (pair0_ne_pair1 e) role = sender
+  · erw [applySenderAllPeers_bank_of_eq sender _ _ e role ho]
+    dsimp only [mkRealHm, mkRealBank]
+    simp only [ho, hs, ↓reduceIte]
+    rw [setOpenedAllPeers_bank_of_eq sender ids v s.hm e role ho]
+    dsimp only [HComState.stepSender]
+    have hAll' : ({ (s.hm e).bank role with
+        bits := realBits κ c s sF ω sender } : HComState).allCommitted ids = true := hAll
+    rw [ite_eq_left hAll', hXor]
+    dsimp only
+    congr 1
+    funext sl
+    exact (hrb sender hs sl).symm
+  · erw [applySenderAllPeers_bank_of_ne sender _ _ e role ho]
+    dsimp only [mkRealHm, mkRealBank]
+    rw [setOpenedAllPeers_bank_of_ne sender ids v s.hm e role ho]
+    split_ifs with hrole
+    · rfl
+    · congr 1
+      funext sl
+      exact (hrb _ hrole sl).symm
+
+/-- `MultiHComInv` preservation under `setOpenedAllPeers sender slots v s.hm` for an honest
+`sender ∉ C`. -/
+theorem inv_setOpenedAllPeers {n κ c : ℕ} {C : Finset (Fin n)}
+    {s s1 : MultiHComSimState n} {sF : MultiHComState n} (hInv : MultiHComInv κ c C s sF)
+    {sender : Fin n} (hs : sender ∉ C) {slots : List ℕ} {v : Bool}
+    (hab : s1.aborted = s.aborted) (hcd : s1.comDelivered = s.comDelivered)
+    (hod : s1.openDelivered = s.openDelivered) (hdc : s1.dataCommitted = s.dataCommitted)
+    (hmc : s1.maskCommitted = s.maskCommitted) (hchal : s1.pub.challenge = s.pub.challenge)
+    (hack : s1.pub.pubAckMask = s.pub.pubAckMask) (hver : s1.pub.pubVer = s.pub.pubVer)
+    (hrespMono : ∀ ck z, s.pub.response ck = some z → s1.pub.response ck = some z)
+    (hosMono : ∀ p, s.openSent p = true → s1.openSent p = true)
+    (hrespHon : ∀ ck z, ck.sender ∉ C → s1.pub.response ck = some z →
+      ck.valid κ c = true ∧ (s1.pub.challenge ck).isSome = true ∧
+        s1.dataCommitted (ck.sender, ck.id) = true ∧ s1.maskCommitted ck = true)
+    (hopenSent : ∀ j ids, j ∉ C → s1.openSent (j, ids) = true →
+      ((sF.bank j).opened ids).isSome = true ∧
+        ids.all (fun id => s1.dataCommitted (j, id)) = true)
+    (hnewOpen : (∃ ck : CheckKey n, ∃ ch,
+        ck.sender = sender ∧ ck.valid κ c = true ∧ s1.pub.challenge ck = some ch ∧
+        s1.pub.response ck = some v ∧
+        slots = multiHComCheckIds κ ck.id ck.challenger ck.round ch) ∨
+      (∃ ids, s1.openSent (sender, ids) = true ∧ (sF.bank sender).opened ids = some v ∧
+        slots = ids.map (multiHComDataSlot n κ)))
+    (hverNe : ∀ vk : VerKey n, vk.verifier ∉ C → vk.verifier ≠ vk.check.sender →
+      s.pub.pubVer vk = true → ∀ ch z, s.pub.challenge vk.check = some ch →
+      s.pub.response vk.check = some z → vk.check.sender = sender →
+      multiHComCheckIds κ vk.check.id vk.check.challenger vk.check.round ch ≠ slots) :
+    MultiHComInv κ c C { s1 with hm := setOpenedAllPeers sender slots v s.hm } sF := by
+  let s' : MultiHComSimState n := { s1 with hm := setOpenedAllPeers sender slots v s.hm }
+  have hpb := setOpenedAllPeers_preserves_bank sender slots v s.hm
+  have hcor : ∀ e role, pairEmb (pair0 e) (pair1 e) (pair0_ne_pair1 e) role ∈ C →
+      (s'.hm e).bank role = (s.hm e).bank role := fun e role h =>
+    setOpenedAllPeers_bank_of_ne sender slots v s.hm e role (fun ho => hs (ho ▸ h))
+  have hp : ∀ a b h sl,
+      pairSubBit (setOpenedAllPeers sender slots v s.hm) a b h sl = pairSubBit s.hm a b h sl :=
+    fun a b h sl => congrFun (hpb _ _).2.1 sl
+  refine { hInv with
+    capHm := fun e r => (hpb e r).1.trans (hInv.capHm e r)
+    hmCorruptOpen := fun e r hr sl w hw =>
+      (hcor e r hr).symm ▸ hInv.hmCorruptOpen e r hr sl w (hcor e r hr ▸ hw)
+    hmComDel := fun e r sl hc => (hpb e r).2.1 ▸ hInv.hmComDel e r sl ((hpb e r).2.2.1 ▸ hc)
+    hmOpenDel := fun e r sl ho => (hpb e r).2.2.2 (hInv.hmOpenDel e r) sl ho
+    abortedSync := fun j => (congrFun hab j).trans (hInv.abortedSync j)
+    comDelSync := fun r j id hr => (congrFun hcd (r, j, id)).trans (hInv.comDelSync r j id hr)
+    openDelSync := fun r j ids hr => (congrFun hod (r, j, ids)).trans (hInv.openDelSync r j ids hr)
+    dataCom := fun j id hj hd => hInv.dataCom j id hj ((congrFun hdc (j, id)).symm.trans hd)
+    maskCom := fun ck hs' hm => by
+      have h0 := hInv.maskCom ck hs' ((congrFun hmc ck).symm.trans hm)
+      exact ⟨h0.1, (congrFun hdc (ck.sender, ck.id)).trans h0.2⟩
+    respHon := hrespHon
+    openSent := hopenSent
+    honBits := fun e r hr sl => by
+      have hrb : (realBits κ c s' sF (fun _ => false)
+          (pairEmb (pair0 e) (pair1 e) (pair0_ne_pair1 e) r) sl).isSome =
+          (realBits κ c s sF (fun _ => false)
+            (pairEmb (pair0 e) (pair1 e) (pair0_ne_pair1 e) r) sl).isSome := by
+        dsimp only [realBits, s']
+        rw [hdc, hmc]
+        split_ifs <;> rfl
+      rw [(hpb e r).2.1, hrb]
+      exact hInv.honBits e r hr sl
+    honOpened := fun e r hr sl w hw => by
+      change ((setOpenedAllPeers sender slots v s.hm e).bank r).opened sl = some w at hw
+      rw [setOpenedAllPeers_opened] at hw
+      split_ifs at hw with hhit
+      · rcases hhit with ⟨hse, rfl⟩
+        cases hw
+        simpa only [s', hse] using hnewOpen
+      · exact (hInv.honOpened e r hr sl w hw).imp
+          (fun ⟨c0, ch0, h1, h2, h3, h4, h5⟩ =>
+            ⟨c0, ch0, h1, h2, (congrFun hchal c0).trans h3, hrespMono c0 w h4, h5⟩)
+          (fun ⟨ids', hos, hop, hmap⟩ => ⟨ids', hosMono _ hos, hop, hmap⟩)
+    ackMaskInv := fun vk hv hne ha => by
+      simpa only [hp] using hInv.ackMaskInv vk hv hne ((congrFun hack vk).symm.trans ha)
+    verCheckInv := fun vk hv hne hve => by
+      have hve0 : s.pub.pubVer vk = true := (congrFun hver vk).symm.trans hve
+      obtain ⟨hv', ch0, z0, hch0, hz0, hne', hop⟩ := hInv.verCheckInv vk hv hne hve0
+      refine ⟨hv', ch0, z0, (congrFun hchal vk.check).trans hch0, hrespMono vk.check z0 hz0,
+        hne', ?_⟩
+      change ((setOpenedAllPeers sender slots v s.hm _).bank _).opened _ = some z0
+      rw [setOpenedAllPeers_opened, ite_eq_right fun h =>
+        hverNe vk hv hne hve0 ch0 z0 hch0 hz0 ((pairEmb_findPair_self hne').symm.trans h.1) h.2]
+      exact hop
+    chalAck := fun ck hch => by
+      have h0 := hInv.chalAck ck (by simpa only [s', hchal] using hch)
+      exact ⟨h0.1, by simpa only [allAckMask, s', hack] using h0.2⟩
+    corruptBitWitness := fun s0 hs0 id0 b0 hb0 => by
+      simpa only [hp] using hInv.corruptBitWitness s0 hs0 id0 b0 hb0
+    corruptComMatch := fun s0 hs0 id0 r hr hc => by
+      simpa only [hp] using hInv.corruptComMatch s0 hs0 id0 r hr hc
+    noBadEquiv := noBadEquiv_congr_corrupt (s₁ := s) (s₂ := s') (c := c) hchal.symm
+      (fun e r h => (hcor e r h).symm) hInv.noBadEquiv }
+
 private theorem multiHComCheckIds_ne_of_ck_ne {n κ : ℕ} {ck1 ck2 : CheckKey n}
     (hneCk : ck1 ≠ ck2) (hsEq : ck1.sender = ck2.sender) (ht1 : ck1.round < κ + 1)
     (ht2 : ck2.round < κ + 1) (ch0 ch : Bool) :
@@ -1135,36 +1268,13 @@ theorem closeTo_step_multiHCom_outer_respondCheck {n : ℕ} {β : Type} (cap : �
               (fun j hj => by simp [mkRealParty, hj])
               (fun j hj => mkRealParty_congr_maskBit (s₁ := s) (s₂ := sNext z) rfl rfl rfl
                 (fun ck' _ => (hmbX ck').symm) hj)
-              (funext fun e => congrArg HCom2State.mk (funext fun role => ?_))))
-            by_cases ho : pairEmb (pair0 e) (pair1 e) (pair0_ne_pair1 e) role = ck.sender
-            · erw [applySenderAllPeers_bank_of_eq ck.sender _ _ e role ho]
-              dsimp only [mkRealHm, mkRealBank]
-              simp only [ho, hs, ↓reduceIte]
-              rw [setOpenedAllPeers_bank_of_eq ck.sender ids z s.hm e role ho]
-              have hAll : ({ (s.hm e).bank role with
-                  bits := realBits κ (cap κ) s sF ω ck.sender } : HComState).allCommitted ids =
-                  true := by
-                cases ch <;> simp [ids, multiHComCheckIds, HComState.allCommitted,
-                  realBits_maskSlot _ _ _ _ _ _ _ _ ht, realBits_dataSlot, hdc, hmc, hb]
-              have hXor : xorBits (realBits κ (cap κ) s sF ω ck.sender) ids = z := by
-                cases ch <;> simp [ids, multiHComCheckIds, xorBits,
-                  realBits_maskSlot _ _ _ _ _ _ _ _ ht, realBits_dataSlot, hdc, hmc, hb, hmb0, z]
-              dsimp only [HComState.stepSender]
-              dsimp only at hAll
-              rw [ite_eq_left hAll, hXor]
-              dsimp only
-              congr 1
-              funext sl
-              exact (ho ▸ realBits_congr_maskBit (s₁ := sNext z) (s₂ := s) rfl rfl
-                (fun ck' _ => hmbX ck') (ho ▸ hs) sl).symm
-            · erw [applySenderAllPeers_bank_of_ne ck.sender _ _ e role ho]
-              dsimp only [mkRealHm, mkRealBank]
-              rw [setOpenedAllPeers_bank_of_ne ck.sender ids z s.hm e role ho]
-              split_ifs with hrole
-              · rfl
-              · exact congrArg (fun bits => { (s.hm e).bank role with bits := bits })
-                  (funext fun sl => (realBits_congr_maskBit (s₁ := sNext z) (s₂ := s) rfl rfl
-                    (fun ck' _ => hmbX ck') hrole sl).symm)
+              (mkRealHm_applySender_openLin (s1 := { s with pub := s.pub.setResponse ck z }) hs ω
+                (by cases ch <;> simp [multiHComCheckIds,
+                  realBits_maskSlot _ _ _ _ _ _ _ _ ht, realBits_dataSlot, hdc, hmc, hb])
+                (by cases ch <;> simp [multiHComCheckIds, xorBits,
+                  realBits_maskSlot _ _ _ _ _ _ _ _ ht, realBits_dataSlot, hdc, hmc, hb, hmb0])
+                (fun _ hrole sl => realBits_congr_maskBit (s₁ := sNext z) (s₂ := s) rfl rfl
+                  (fun ck' _ => hmbX ck') hrole sl))))
           have h1 : ∀ ω, (Machine.closeEval (((corruptRouter C (multiHComProtocol n cap κ C)).handle
                 (.inr (.inr (.outer (.respondCheck ck zCorrupt))))).run
                 (mkRealMultiHCom κ (cap κ) C ω (s, sF)))).bind k₁ =
@@ -1204,60 +1314,26 @@ theorem closeTo_step_multiHCom_outer_respondCheck {n : ℕ} {β : Type} (cap : �
               eval_unifBool, sNext, ids]
             exact PMF.bind_map _ _ _]
           refine CloseTo.bind_right unifBool.eval fun z _ => ?_
-          have hpb := setOpenedAllPeers_preserves_bank ck.sender ids z s.hm
-          have hcor : ∀ e role, pairEmb (pair0 e) (pair1 e) (pair0_ne_pair1 e) role ∈ C →
-              ((sNext z).hm e).bank role = (s.hm e).bank role := fun e role h =>
-            setOpenedAllPeers_bank_of_ne ck.sender ids z s.hm e role (fun ho => hs (ho ▸ h))
-          have hp : ∀ a b h sl, pairSubBit (sNext z).hm a b h sl = pairSubBit s.hm a b h sl :=
-            fun a b h sl => congrFun (hpb _ _).2.1 sl
-          rw [totalBudget_congr_corrupt (s₁ := s) (s₂ := sNext z) rfl
-            (fun e r h => (hcor e r h).symm)]
+          rw [totalBudget_congr_corrupt (s₁ := s) (s₂ := sNext z) rfl fun e r h =>
+            (setOpenedAllPeers_bank_of_ne ck.sender ids z s.hm e r (fun ho => hs (ho ▸ h))).symm]
           exact hk (.inr (.inl (.pubBit (some z)))) (sNext z, sF)
-            { hInv with
-              capHm := fun e r => (hpb e r).1.trans (hInv.capHm e r)
-              hmCorruptOpen := fun e r hr sl v hv =>
-                (hcor e r hr).symm ▸ hInv.hmCorruptOpen e r hr sl v (hcor e r hr ▸ hv)
-              hmComDel := fun e r sl hc =>
-                (hpb e r).2.1 ▸ hInv.hmComDel e r sl ((hpb e r).2.2.1 ▸ hc)
-              hmOpenDel := fun e r sl ho => (hpb e r).2.2.2 (hInv.hmOpenDel e r) sl ho
-              respHon := fun ck' z' hs' hr => if he : ck' = ck then
-                  ⟨he ▸ hval, by simp [sNext, he, MultiHComPubState.setResponse, hch],
-                    he ▸ hdc, he ▸ hmc⟩
+            (inv_setOpenedAllPeers (s1 := { s with pub := s.pub.setResponse ck z }) hInv hs
+              rfl rfl rfl rfl rfl rfl rfl rfl
+              (fun ck' z' h' => by
+                simpa [MultiHComPubState.setResponse,
+                  show ck' ≠ ck from fun he => by cases hresp.symm.trans (he ▸ h')] using h')
+              (fun _ h => h)
+              (fun ck' z' hs' hr => if he : ck' = ck then
+                  ⟨he ▸ hval, by simp [he, MultiHComPubState.setResponse, hch], he ▸ hdc, he ▸ hmc⟩
                 else hInv.respHon ck' z' hs'
-                  (by simpa [sNext, MultiHComPubState.setResponse, he] using hr)
-              honBits := fun e r hr sl => ((hpb e r).2.1.symm ▸ hInv.honBits e r hr sl).trans
-                (realBits_isSome_setResponse s sF _ ck z _ _ _).symm
-              honOpened := fun e r hr slots v hv => by
-                change ((setOpenedAllPeers ck.sender ids z s.hm e).bank r).opened slots = some v
-                  at hv
-                rw [setOpenedAllPeers_opened] at hv
-                split_ifs at hv with hhit
-                · cases hv
-                  exact Or.inl ⟨ck, ch, hhit.1.symm, hval,
-                    by simp [sNext, MultiHComPubState.setResponse, hch],
-                    by simp [sNext, MultiHComPubState.setResponse], hhit.2⟩
-                · exact (hInv.honOpened e r hr slots v hv).imp (fun ⟨c0, ch0, h1, h2, h3, h4, h5⟩ =>
-                    ⟨c0, ch0, h1, h2, h3, by simpa [sNext, MultiHComPubState.setResponse,
-                      show c0 ≠ ck from fun he => by cases hresp.symm.trans (he ▸ h4)] using h4,
-                      h5⟩) id
-              ackMaskInv := fun vk hv hne ha => by
-                simpa only [hp] using hInv.ackMaskInv vk hv hne ha
-              verCheckInv := fun vk hv hne hve => by
-                obtain ⟨hv', ch0, z0, hch0, hz0, hne', hop⟩ := hInv.verCheckInv vk hv hne hve
-                have hneCk : vk.check ≠ ck := fun he => by cases hresp.symm.trans (he ▸ hz0)
-                refine ⟨hv', ch0, z0, hch0,
-                  by simpa [sNext, MultiHComPubState.setResponse, hneCk] using hz0, hne', ?_⟩
-                change ((setOpenedAllPeers ck.sender ids z s.hm _).bank _).opened _ = some z0
-                rw [setOpenedAllPeers_opened, ite_eq_right (fun h => multiHComCheckIds_ne_of_ck_ne
-                  hneCk ((pairEmb_findPair_self hne').symm.trans h.1)
-                  (of_decide_eq_true ((Bool.and_eq_true _ _).mp hv').2) ht ch0 ch h.2)]
-                exact hop
-              corruptBitWitness := fun s0 hs0 id0 b0 hb0 => by
-                simpa only [hp] using hInv.corruptBitWitness s0 hs0 id0 b0 hb0
-              corruptComMatch := fun s0 hs0 id0 r hr hc => by
-                simpa only [hp] using hInv.corruptComMatch s0 hs0 id0 r hr hc
-              noBadEquiv := noBadEquiv_congr_corrupt (s₁ := s) (s₂ := sNext z) (c := cap κ) rfl
-                (fun e r h => (hcor e r h).symm) hInv.noBadEquiv }
+                  (by simpa [MultiHComPubState.setResponse, he] using hr))
+              hInv.openSent
+              (Or.inl ⟨ck, ch, rfl, hval, by simp [MultiHComPubState.setResponse, hch],
+                by simp [MultiHComPubState.setResponse], rfl⟩)
+              (fun vk hv hne hve ch0 z0 _ hz0 hsEq => multiHComCheckIds_ne_of_ck_ne
+                (fun he => by cases hresp.symm.trans (he ▸ hz0)) hsEq
+                (of_decide_eq_true ((Bool.and_eq_true _ _).mp
+                  (hInv.verCheckInv vk hv hne hve).1).2) ht ch0 ch))
         · exact closeTo_step_outer_of_det cap κ C (.respondCheck ck zCorrupt) (r := .pubBit none)
             (s' := s) (sF' := sF) (fun ω => by
               simp [multiHComRealNetStep, mkRealMultiHCom, mkRealParty, hcond, hch, hs, hready])
