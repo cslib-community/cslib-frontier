@@ -42,7 +42,7 @@ register_result "solid-codes-comma-free" where
     letters a ≠ b of α, {aab, abb} is comma-free but not solid; this covers every alphabet X \
     with |X| > 1 of the chapter (p. 522), whose 0 and 1 are two distinct letters of X. Every \
     comma-free language is an infix code and consists of primitive words \
-    (Cslib.SymbolicDynamics.IsPrimitive, no nontrivial rotation fixes the word). The example \
+    (Cslib.Combinatorics.Words.IsPrimitive, no nontrivial rotation fixes the word). The example \
     {aab, abb} is therefore also an infix code of primitive words that is not solid, which \
     gives the properness of the inclusions in the infix codes and in the languages of \
     primitive words."

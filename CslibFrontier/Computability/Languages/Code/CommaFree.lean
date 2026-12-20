@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Languages.Code.Solid
-public import CslibFrontier.Computability.SymbolicDynamics.Marker
+public import CslibFrontier.Foundations.Combinatorics.Words.Primitive
 
 /-!
 # Comma-free codes and solid codes
@@ -51,7 +51,7 @@ public section
 
 namespace Cslib.Language
 
-open Cslib.SymbolicDynamics
+open Cslib.Combinatorics.Words (IsPrimitive)
 
 variable {α : Type*} {K : Set (List α)}
 
