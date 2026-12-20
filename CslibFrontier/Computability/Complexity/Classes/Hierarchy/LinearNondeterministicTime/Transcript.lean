@@ -100,14 +100,12 @@ open _root_.Turing.MultiTapeTM.Encodings
 
 private lemma optNatToBit_map_eBit {o : Option ℕ} (h : isBitSym o = true) :
     (optNatToBit o).map eBit = o := by
-  rcases o with _ | (_ | (_ | n)) <;> first | rfl | simp [isBitSym] at h
+  rcases o with _ | (_ | (_ | _)) <;> first | rfl | simp [isBitSym] at h
 
-@[local simp] private lemma isBitSym_map_eBit (b : Option Bool) :
-    isBitSym (b.map eBit) = true := by
+private lemma isBitSym_map_eBit (b : Option Bool) : isBitSym (b.map eBit) = true := by
   rcases b with _ | (_ | _) <;> rfl
 
-@[local simp] private lemma optNatToBit_map_eBit_left (b : Option Bool) :
-    optNatToBit (b.map eBit) = b := by
+private lemma optNatToBit_map_eBit_left (b : Option Bool) : optNatToBit (b.map eBit) = b := by
   rcases b with _ | (_ | _) <;> rfl
 
 /-- Control/table/output state threaded through `ComputableInOWithOutput.streamFold_pair_final`. -/
@@ -205,9 +203,8 @@ lemma workLoopStep_iterate (d : Desc) (τ : List (List Bool)) (m : ℕ) :
   induction m with
   | zero => rfl
   | succ m ih =>
-    rw [Function.iterate_succ_apply', ih, workLoopStep, List.range_succ, List.all_append,
-      List.all_cons, List.all_nil, Bool.and_true]
-    cases (List.range m).all fun j => checkWorkTapeAt d j τ <;> simp
+    rw [Function.iterate_succ_apply', ih, workLoopStep, List.range_succ]
+    cases h : (List.range m).all fun j => checkWorkTapeAt d j τ <;> simp [h]
 
 private lemma checkAllWorkTapes_eq_true_iff (d : Desc) (τ : List (List Bool)) :
     checkAllWorkTapes d τ = true ↔ ∀ j < d.tapes, checkWorkTapeAt d j τ = true := by
@@ -230,7 +227,7 @@ private lemma ctrlStep_foldl_ok_false (zs : List (List Bool)) (s : CtrlState) (h
     (zs.foldl (fun s f => ctrlStep (s, f)) s).ok = false := by
   induction zs generalizing s with
   | nil => exact hs
-  | cons _ _ ih => exact ih _ (by simp [ctrlStep, hs])
+  | cons g zs ih => exact ih _ (by simp [ctrlStep, hs])
 
 /-- Properties guaranteed whenever `ctrlStep (st, f)` preserves `ok = true`. -/
 private structure CtrlStepOk (d : Desc) (st : CtrlState) (f : List Bool) : Prop where
@@ -252,30 +249,21 @@ private structure CtrlStepOk (d : Desc) (st : CtrlState) (f : List Bool) : Prop 
 private lemma ctrlStep_ok_spec {st : CtrlState} {f : List Bool} {d : Desc}
     (hdesc : st.desc = d) (hok : st.ok = true) (hok1 : (ctrlStep (st, f)).ok = true) :
     CtrlStepOk d st f := by
-  set entry := d.table.getD (ofBits f) default
-  unfold ctrlStep at hok1
-  simp only [hdesc, hok, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at hok1
-  split_ifs at hok1 with hlt hcond
-  have hidx_lt : ofBits f < d.table.length := by simpa using hlt
-  have hcs : ctrlStep (st, f) = { st with
-      state := entry.2.state, track := st.track.append (optNatToBit entry.2.output) } := by
-    simp only [ctrlStep, hdesc, hok, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hidx_lt,
-      decide_true, hcond, entry]
-  simp only [ctrlOkStep, hdesc, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at hcond
-  obtain ⟨⟨⟨⟨⟨⟨⟨hs_eq, hmf⟩, hkw⟩, haw⟩, hki⟩, hkwb⟩, hawb⟩, hao⟩ := hcond
-  have hfind : d.table.find? (fun e => decide (e.1 = entry.1)) = some entry := by
-    simp only [ctrlMatchFirst] at hmf
-    cases hf : d.table.find? (fun e => decide (e.1 = entry.1)) with
-    | none => exact Bool.noConfusion (hf ▸ hmf)
-    | some e =>
-      rw [hf] at hmf
-      simp only [decide_eq_true_eq] at hmf
-      refine congrArg some (Prod.ext hmf.1 ?_)
-      cases h₁ : e.2
-      cases h₂ : entry.2
-      rw [h₁, h₂] at hmf
-      simpa only [Act.mk.injEq] using hmf.2
-  exact ⟨hidx_lt, hs_eq, hfind, hkw, haw, hki, hkwb, hawb, hao, hcs⟩
+  simp only [ctrlStep, hdesc, hok, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at hok1
+  split_ifs at hok1 with hidx hcond
+  obtain ⟨⟨⟨⟨⟨⟨⟨hs_eq, hmf⟩, hkw⟩, haw⟩, hki⟩, hkwb⟩, hawb⟩, hao⟩ := by
+    simpa only [ctrlOkStep, hdesc, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true]
+      using hcond
+  refine ⟨by simpa using hidx, hs_eq, ?_, hkw, haw, hki, hkwb, hawb, hao,
+    by simp only [ctrlStep, hdesc, hok, hidx, hcond, Bool.not_true, Bool.false_eq_true, ↓reduceIte]⟩
+  cases hf : d.table.find? (fun e => decide (e.1 = (d.table.getD (ofBits f) default).1)) with
+  | none => simp only [ctrlMatchFirst, hf, Bool.false_eq_true] at hmf
+  | some e =>
+    rcases e with ⟨_, ⟨_, _, _, _⟩⟩
+    cases h : (d.table.getD (ofBits f) default).2
+    simp only [ctrlMatchFirst, hf, h, decide_eq_true_eq] at hmf
+    obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := hmf
+    exact congrArg some (Prod.ext rfl h.symm)
 
 /-- Update the binary view of all `d.tapes` work tapes after applying action `act` to `sc`. -/
 private def nextWorkTapes {d : Desc} (sc : SCfg) (act : Act)
@@ -293,24 +281,23 @@ private lemma simulate_step_workTapes {d : Desc} {raw : List Bool} {sc : SCfg} {
       (nextWorkTapes sc act workTapes j z).map eBit) ∧
     ((act.apply (raw.map eBit) sc).workTapes.getD j.val .blank).head =
       (sc.workTapes.getD j.val .blank).head + ((act.workTapes.getD j.val (none, 0)).2 : ℤ) := by
-  have happly_getD : (act.apply (raw.map eBit) sc).workTapes.getD j.val .blank =
+  have happly : (act.apply (raw.map eBit) sc).workTapes.getD j.val .blank =
       (sc.workTapes.getD j.val .blank).apply (act.workTapes.getD j.val (none, 0)) :=
     getD_applyTapes sc.workTapes act.workTapes (by omega)
+  refine ⟨fun z => ?_, by
+    simp only [happly, Tape.apply, Tape.head_move]
+    cases (act.workTapes.getD j.val (none, 0)).1 <;> simp [Tape.write]⟩
   have hab : isBitTapeAct (act.workTapes.getD j.val (none, 0)) = true := by
-    rw [← List.getElem_eq_getD (h := by omega) (none, 0)]
-    exact haw_bit _ (List.getElem_mem (by omega))
-  simp only [happly_getD, Tape.apply, Tape.cellAt_move, Tape.head_move, nextWorkTapes]
+    rw [← List.getElem_eq_getD (h := haw_len.symm ▸ j.isLt) (none, 0)]
+    exact haw_bit _ (List.getElem_mem _)
+  simp only [happly, Tape.apply, Tape.cellAt_move, nextWorkTapes]
   cases hw : (act.workTapes.getD j.val (none, 0)).1 with
-  | none =>
-    simp only [Option.elim_none, optOptNatToBit, Option.map_none, applyWorkWrite, hcells,
-      implies_true, and_self]
+  | none => simpa [optOptNatToBit, applyWorkWrite] using hcells j z
   | some sym =>
     simp only [isBitTapeAct, hw] at hab
-    refine ⟨fun z => ?_, by simp [Tape.write]⟩
-    simp only [Option.elim_some, optOptNatToBit, Option.map_some, applyWorkWrite, Tape.cellAt_write]
-    split_ifs with hz
-    · simp only [hz, Function.update_self, optNatToBit_map_eBit hab]
-    · simp only [Function.update_of_ne hz, hcells]
+    by_cases hz : z = (sc.workTapes.getD j.val .blank).head <;>
+      simp only [hz, Option.elim_some, optOptNatToBit, Option.map_some, applyWorkWrite,
+        Tape.cellAt_write, Function.update_apply, ↓reduceIte, optNatToBit_map_eBit hab, hcells j z]
 
 /-- Soundness induction invariant coupling `CtrlState`, `SCfg`, binary work tapes, and remaining
 input/work replay checks. -/
@@ -344,54 +331,49 @@ private lemma simulate_step_of_validTranscript_step {d : Desc} {raw f : List Boo
   set act := entry.2
   set sc' := act.apply (raw.map eBit) sc
   have hcs := ctrlStep_ok_spec hinv.desc_eq hinv.ok_eq hok1
-  have hin_s := hinv.in_ok
-  simp only [List.map_cons, simInTape, inOpOfFrame] at hin_s
-  have hin_match : (if sc.inputPos = 0 then none else raw[sc.inputPos - 1]?) =
-      optNatToBit (d.table.getD (ofBits f) default).1.input := by
-    by_contra hne
-    exact Bool.noConfusion (by simpa only [hne, ↓reduceIte] using hin_s)
-  simp only [hin_match, ↓reduceIte] at hin_s
+  have ⟨hin_match, hin_s⟩ :
+      (if sc.inputPos = 0 then none else raw[sc.inputPos - 1]?) = optNatToBit entry.1.input ∧
+      simInTape raw (ys.map (inOpOfFrame d)) (nextInPos raw sc.inputPos act.inputTape) = true := by
+    by_cases hm : (if sc.inputPos = 0 then none else raw[sc.inputPos - 1]?) =
+        optNatToBit (d.table.getD (ofBits f) default).1.input
+    · exact ⟨hm, by simpa only [List.map_cons, simInTape, inOpOfFrame, hm, ↓reduceIte] using
+        hinv.in_ok⟩
+    · exact absurd hinv.in_ok (by simp only [List.map_cons, simInTape, inOpOfFrame, hm, ↓reduceIte,
+        Bool.false_eq_true, not_false_eq_true])
   have hin_sym_eq : inputSymbol (raw.map eBit) sc.inputPos = entry.1.input := by
     rw [show inputSymbol (raw.map eBit) sc.inputPos =
         (if sc.inputPos = 0 then none else raw[sc.inputPos - 1]?).map eBit by
-      cases sc.inputPos <;> simp [inputSymbol, List.head?_drop],
-      hin_match, optNatToBit_map_eBit hcs.input_bit]
-  have hwork_step (j : Fin d.tapes) :
-      workTapes j (sc.workTapes.getD j.val .blank).head =
-        optNatToBit (entry.1.work.getD j.val none) ∧
-      simWorkTape (ys.map (workOpOfFrame d j.val)) (nextWorkTapes sc act workTapes j)
-        ((sc.workTapes.getD j.val .blank).head + ((act.workTapes.getD j.val (none, 0)).2 : ℤ)) =
-        true := by
+      cases sc.inputPos <;> simp [inputSymbol], hin_match, optNatToBit_map_eBit hcs.input_bit]
+  have hwork_step (j : Fin d.tapes) := by
     have hwj := hinv.work_ok j
     simp only [List.map_cons, simWorkTape, workOpOfFrame] at hwj
     split_ifs at hwj with hm
-    exact ⟨hm, hwj⟩
-  have hreads_eq : sc.workTapes.map Tape.read = entry.1.work := by
-    refine List.ext_getElem
-      (by simp only [List.length_map, hinv.workTapes_len, entry, hcs.keyWork_len])
-      fun j h₁ h₂ => ?_
-    have hj : j < d.tapes := by simpa [hinv.workTapes_len] using h₁
-    rw [List.getElem_map,
-      List.getElem_eq_getD (h := by simpa [hinv.workTapes_len] using hj) Tape.blank,
-      Tape.read_eq, hinv.cells_eq ⟨j, hj⟩, (hwork_step ⟨j, hj⟩).1,
-      ← List.getElem_eq_getD (h := h₂) none,
-      optNatToBit_map_eBit (hcs.keyWork_bit _ (List.getElem_mem h₂))]
+    exact And.intro hm hwj
+  have hreads_eq : sc.workTapes.map Tape.read = entry.1.work :=
+    List.ext_getElem (by simp only [List.length_map, hinv.workTapes_len, entry, hcs.keyWork_len])
+      fun j h₁ h₂ => by
+        have hj : j < d.tapes := hinv.workTapes_len ▸ (List.length_map (f := Tape.read) ▸ h₁)
+        simp only [List.getElem_map,
+          List.getElem_eq_getD (l := sc.workTapes) (h := hinv.workTapes_len ▸ hj) Tape.blank,
+          Tape.read_eq, hinv.cells_eq ⟨j, hj⟩, (hwork_step ⟨j, hj⟩).1, entry,
+          ← List.getElem_eq_getD (l := (d.table.getD (ofBits f) default).1.work) (h := h₂) none,
+          optNatToBit_map_eBit (hcs.keyWork_bit _ (List.getElem_mem h₂))]
   have hpos_next : sc'.inputPos = nextInPos raw sc.inputPos act.inputTape := by
     simp only [sc', Act.apply, moveInput, nextInPos]
-    cases act.inputTape with
-    | zero | neg => rfl
-    | pos => rw [hin_sym_eq, ← optNatToBit_map_eBit hcs.input_bit, Option.isSome_map, hin_match]
-  have hwt (j : Fin d.tapes) := simulate_step_workTapes (raw := raw) hinv.workTapes_len
-    hcs.actWork_len hcs.actWork_bit hinv.cells_eq j
-  have hout_map : act.output.toList = (optNatToBit act.output).toList.map eBit := by
-    conv_lhs => rw [← optNatToBit_map_eBit hcs.output_bit]
-    cases optNatToBit act.output <;> rfl
-  refine ⟨by simp only [stepOut, Universal.step, hinv.state_eq, hcs.state_eq, SCfg.key,
-      hin_sym_eq, hreads_eq, entry, hcs.find_eq, sc', act, List.map_append, hout_map],
-    ⟨by simpa only [hcs.step_eq] using hinv.desc_eq, hok1,
-      by simp only [hcs.step_eq, sc', Act.apply, act, entry],
-      by simpa only [hcs.step_eq, ← hinv.out_eq] using OutputSummary.ofList_append out _,
-      by simp only [sc', Act.apply, length_applyTapes_eq, hinv.workTapes_len],
+    cases act.inputTape <;> try rfl
+    rw [hin_sym_eq, ← optNatToBit_map_eBit hcs.input_bit, Option.isSome_map, hin_match]
+  have hwt (j : Fin d.tapes) :=
+    simulate_step_workTapes (raw := raw) hinv.workTapes_len hcs.actWork_len hcs.actWork_bit
+      hinv.cells_eq j
+  refine ⟨by
+      simp only [stepOut, Universal.step, hinv.state_eq, hcs.state_eq, SCfg.key, hin_sym_eq,
+        hreads_eq, entry, hcs.find_eq, sc', act, List.map_append]
+      congr 2
+      rw [← (optNatToBit_map_eBit hcs.output_bit : (optNatToBit act.output).map eBit = act.output)]
+      rcases optNatToBit act.output with _ | (_ | _) <;> rfl,
+    ⟨hcs.step_eq ▸ hinv.desc_eq, hok1, hcs.step_eq ▸ rfl,
+      hcs.step_eq ▸ hinv.out_eq ▸ OutputSummary.ofList_append out _,
+      by simp [sc', Act.apply, length_applyTapes_eq, hinv.workTapes_len],
       fun j => (hwt j).1, hpos_next ▸ hin_s, fun j => (hwt j).2 ▸ (hwork_step j).2⟩⟩
 
 /-- Soundness of `validTranscript`: any accepted transcript certifies that `Universal.simulate`
@@ -399,49 +381,47 @@ reaches `([eBit true], true)` within `T` steps. -/
 lemma simulate_eq_accept_of_validTranscript {d : Desc} {raw rawτ : List Bool} {T : ℕ}
     (hv : validTranscript d raw T rawτ = true) :
     simulate d (raw.map eBit) T = ([eBit true], true) := by
-  unfold validTranscript at hv
-  dsimp only at hv
   set τ := frames rawτ
-  have ⟨hlen, hctrl, hin, hwork⟩ : τ.length ≤ T ∧ checkCtrl d τ = true ∧
-      checkInTape d raw τ = true ∧ ∀ j < d.tapes, checkWorkTapeAt d j τ = true := by
-    split_ifs at hv with h1 h2 h3 h4
-    exact ⟨of_decide_eq_true (by simpa using h2), by simpa using h3, by simpa using h4,
-      (checkAllWorkTapes_eq_true_iff d τ).mp hv⟩
-  have hloop : ∀ (ys : List (List Bool)) (st : CtrlState) (sc : SCfg) (out : List Bool)
-      (workTapes : Fin d.tapes → ℤ → Option Bool),
-      SimLoopInv d raw ys st sc out workTapes →
+  simp only [validTranscript] at hv
+  split_ifs at hv with h1 h2 h3 h4
+  obtain ⟨⟨hok_fin, hnone_fin⟩, hacc_fin⟩ :
+      ((τ.foldl (fun s f => ctrlStep (s, f)) ⟨d, some d.q₀, .empty, true⟩).ok = true ∧
+        (τ.foldl (fun s f => ctrlStep (s, f)) ⟨d, some d.q₀, .empty, true⟩).state.isNone = true) ∧
+      (τ.foldl (fun s f => ctrlStep (s, f)) ⟨d, some d.q₀, .empty, true⟩).track = .accept := by
+    simpa [checkCtrl, τ] using h3
+  have hloop : ∀ ys st sc out wt, SimLoopInv d raw ys st sc out wt →
       (ys.foldl (fun s f => ctrlStep (s, f)) st).ok = true →
-      let fin := ys.foldl (fun s f => ctrlStep (s, f)) st
-      let res := (stepOut d (raw.map eBit))^[ys.length] (sc, out.map eBit)
-      res.1.state = fin.state ∧
-        ∃ out' : List Bool, res.2 = out'.map eBit ∧ OutputSummary.ofList out' = fin.track := by
+      ((stepOut d (raw.map eBit))^[ys.length] (sc, out.map eBit)).1.state =
+        (ys.foldl (fun s f => ctrlStep (s, f)) st).state ∧
+      ∃ out' : List Bool,
+        ((stepOut d (raw.map eBit))^[ys.length] (sc, out.map eBit)).2 = out'.map eBit ∧
+        OutputSummary.ofList out' = (ys.foldl (fun s f => ctrlStep (s, f)) st).track := by
     intro ys
     induction ys with
     | nil => exact fun _ _ out _ hinv _ => ⟨hinv.state_eq, out, rfl, hinv.out_eq⟩
     | cons f ys ih =>
-      intro st sc out workTapes hinv hfold
-      have hok1 : (ctrlStep (st, f)).ok = true := by
-        cases h : (ctrlStep (st, f)).ok
-        · simpa only [List.foldl_cons, ctrlStep_foldl_ok_false ys _ h] using hfold
-        · rfl
-      obtain ⟨hso, hinv'⟩ := simulate_step_of_validTranscript_step hinv hok1
+      intro st sc out wt hinv hfold
+      obtain ⟨hso, hinv'⟩ := simulate_step_of_validTranscript_step hinv (by_contra fun hc => by
+        simp [ctrlStep_foldl_ok_false ys _ (Bool.eq_false_iff.mpr hc)] at hfold)
       simpa only [List.length_cons, Function.iterate_succ_apply, List.foldl_cons, hso] using
-        ih _ _ _ _ hinv' (by simpa only [List.foldl_cons] using hfold)
-  simp only [checkCtrl, Bool.and_eq_true, decide_eq_true_eq] at hctrl
-  obtain ⟨⟨hok_fin, hnone_fin⟩, hacc_fin⟩ := hctrl
+        ih _ _ _ _ hinv' hfold
   have hinit_getD (j : Fin d.tapes) : (init d).workTapes.getD j.val .blank = ⟨0, [], []⟩ := by
     rw [init, ← List.getElem_eq_getD (h := by simp [j.isLt]) Tape.blank, List.getElem_replicate]
-  have hinv₀ : SimLoopInv d raw τ ⟨d, some d.q₀, .empty, true⟩ (init d) [] (fun _ _ => none) :=
-    ⟨rfl, rfl, rfl, rfl, by simp [init],
-      fun j z => by simp only [hinit_getD j, Tape.cellAt, List.getD_nil, ite_self, Option.map_none],
-      hin, fun j => by simpa only [hinit_getD j, checkWorkTapeAt] using hwork j.val j.isLt⟩
-  obtain ⟨hstate_m, out', hout'_eq, htr_eq⟩ := hloop τ _ _ _ _ hinv₀ hok_fin
+  obtain ⟨hstate_m, out', hout'_eq, htr_eq⟩ :=
+    hloop τ ⟨d, some d.q₀, .empty, true⟩ (init d) [] (fun _ _ => none)
+      ⟨rfl, rfl, rfl, rfl, by simp [init],
+        fun j z => by
+          simp only [hinit_getD j, Tape.cellAt, List.getD_nil, ite_self, Option.map_none],
+        by simpa [τ, checkInTape, init] using h4,
+        fun j => by
+          simpa only [hinit_getD j, checkWorkTapeAt] using
+            (checkAllWorkTapes_eq_true_iff d τ).mp hv j.val j.isLt⟩
+      hok_fin
   have hst_none : ((stepOut d (raw.map eBit))^[τ.length] (init d, [])).1.state = none :=
     hstate_m.trans (Option.isNone_iff_eq_none.mp hnone_fin)
-  simp only [simulate, Redirect.iterate_stepOut_of_state_eq_none hst_none hlen, hst_none,
-    Option.isNone_none]
   simp only [List.map_nil] at hout'_eq
-  simp [hout'_eq, OutputSummary.ofList_eq_accept_iff.mp (htr_eq.trans hacc_fin)]
+  rw [simulate, Redirect.iterate_stepOut_of_state_eq_none hst_none (by simpa [τ] using h2)]
+  simp [hout'_eq, OutputSummary.ofList_eq_accept_iff.mp (htr_eq.trans hacc_fin), hst_none]
 
 /-! ### Completeness: accepting `Universal.simulate` runs yield valid transcripts -/
 
@@ -461,13 +441,15 @@ private structure DescTableEntryOk (d : Desc) (e : Key × Act) : Prop where
 
 private lemma desc_table_props {e : Key × Act} (he : e ∈ (desc eS eBit tm).table) :
     DescTableEntryOk (desc eS eBit tm) e := by
-  simp only [desc, List.mem_map, Finset.mem_toList, Finset.mem_univ, true_and] at he
-  obtain ⟨⟨q, inp, wrk⟩, rfl⟩ := he
+  obtain ⟨⟨q, inp, wrk⟩, _, rfl⟩ := List.mem_map.mp he
   refine ⟨by simp [desc, key], by simp [desc, Act.ofAction], isBitSym_map_eBit inp,
-    by simp [key], fun a ha => ?_, isBitSym_map_eBit _, find?_desc eS eBit tm q inp wrk⟩
+    fun _ hs => (List.mem_ofFn.mp hs).elim fun _ h => h ▸ isBitSym_map_eBit _,
+    fun _ ha => ?_, isBitSym_map_eBit _, find?_desc eS eBit tm q inp wrk⟩
   simp only [Act.ofAction, Action.map, List.mem_ofFn] at ha
   obtain ⟨j, rfl⟩ := ha
-  cases ((tm.tr q inp wrk).workTapes j).1 <;> simp [isBitTapeAct]
+  cases ((tm.tr q inp wrk).workTapes j).1 with
+  | none => rfl
+  | some o => exact isBitSym_map_eBit o
 
 /-- `τ` is a length-`m` transcript whose `t`-th frame indexes the exact transition executed by `tm`
 at step `t` on input `raw`. -/
@@ -488,105 +470,78 @@ private lemma ctrlStep_prefix_of_runFrom {raw : List Bool} {m : ℕ} {τ : List 
       (τ.take t).foldl (fun s f => ctrlStep (s, f))
           ⟨desc eS eBit tm, some (desc eS eBit tm).q₀, .empty, true⟩ =
         ⟨desc eS eBit tm, (tm.runFrom (tm.initCfg raw) t).state.map eS,
-          OutputSummary.ofList (tm.runFrom (tm.initCfg raw) t).output, true⟩ := by
-  intro t
-  induction t with
-  | zero => exact fun _ => rfl
-  | succ t iht =>
-    intro htm
-    have hlt_len : t < τ.length := hτ.length_eq ▸ by omega
+          OutputSummary.ofList (tm.runFrom (tm.initCfg raw) t).output, true⟩
+  | 0, _ => rfl
+  | t + 1, htm => by
+    have hlt_len : t < τ.length := hτ.length_eq.symm ▸ htm
     rw [List.take_succ_eq_append_getElem hlt_len, List.foldl_append, List.foldl_cons,
-      List.foldl_nil, iht (by omega)]
-    set cfg := tm.runFrom (tm.initCfg raw) t
-    obtain ⟨q, hq, hent, hidx_lt⟩ := hτ.entry_at t (by omega)
-    set entry := (desc eS eBit tm).table.getD (ofBits (τ[t]'hlt_len)) default
-    have hmem : entry ∈ (desc eS eBit tm).table := by simp [entry, hidx_lt]
-    have hprops := desc_table_props eS tm hmem
-    have hst_m : cfg.state.map eS = some entry.1.state := by
-      simp only [cfg, hq, hent, key, Option.map_some]
-    have hcond : ctrlOkStep ⟨desc eS eBit tm, cfg.state.map eS, OutputSummary.ofList cfg.output,
-        true⟩ entry = true := by
-      simp only [ctrlOkStep, ctrlMatchFirst, hst_m, hprops.find_eq, hprops.keyWork_len,
-        hprops.actWork_len, hprops.input_bit, List.all_eq_true.mpr hprops.keyWork_bit,
-        List.all_eq_true.mpr hprops.actWork_bit, hprops.output_bit, Bool.and_true, decide_true,
-        and_self]
-    simp only [ctrlStep, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hidx_lt, decide_true]
-    change (if ctrlOkStep _ entry then _ else _) = _
-    simp only [hcond, ↓reduceIte]
-    rw [show (desc eS eBit tm).table.getD (ofBits (τ[t]'hlt_len)) default = entry from rfl,
-      hent, runFrom_succ, step_of_state hq]
-    simp [cfg, Act.ofAction, Action.map, Action.apply, OutputSummary.ofList_append]
+      List.foldl_nil, ctrlStep_prefix_of_runFrom hτ t (Nat.le_of_succ_le htm)]
+    obtain ⟨q, hq, hent, hidx_lt⟩ := hτ.entry_at t htm
+    have hprops : DescTableEntryOk (desc eS eBit tm)
+        ((desc eS eBit tm).table.getD (ofBits (τ[t]'hlt_len)) default) :=
+      (List.getElem_eq_getD (h := hidx_lt) default) ▸
+        desc_table_props eS tm (List.getElem_mem hidx_lt)
+    have hcond : ctrlOkStep ⟨desc eS eBit tm, (tm.runFrom (tm.initCfg raw) t).state.map eS,
+        OutputSummary.ofList (tm.runFrom (tm.initCfg raw) t).output, true⟩
+        ((desc eS eBit tm).table.getD (ofBits (τ[t]'hlt_len)) default) = true := by
+      simp only [ctrlOkStep, ctrlMatchFirst, show (tm.runFrom (tm.initCfg raw) t).state.map eS =
+          some ((desc eS eBit tm).table.getD (ofBits (τ[t]'hlt_len)) default).1.state by
+          simp only [hq, hent, Option.map_some, key],
+        hprops.find_eq, hprops.keyWork_len, hprops.actWork_len, hprops.input_bit,
+        List.all_eq_true.mpr hprops.keyWork_bit, List.all_eq_true.mpr hprops.actWork_bit,
+        hprops.output_bit, Bool.and_true, decide_true, and_self]
+    simp only [ctrlStep, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hidx_lt, decide_true, hcond]
+    simp only [runFrom_succ, step_of_state hq, hent, Act.ofAction, Action.map, Action.apply,
+      optNatToBit_map_eBit_left, OutputSummary.ofList_append]
 
 private lemma simInTape_of_runFrom {raw : List Bool} {m : ℕ} {τ : List (List Bool)}
     (hτ : IsRunTranscript eS tm raw m τ) :
     ∀ r ≤ m, simInTape raw ((τ.drop (m - r)).map (inOpOfFrame (desc eS eBit tm)))
-      (tm.runFrom (tm.initCfg raw) (m - r)).inputPos.val = true := by
-  intro r
-  induction r with
-  | zero =>
-    intro _
-    simp only [Nat.sub_zero, List.drop_of_length_le hτ.length_eq.le, List.map_nil, simInTape]
-  | succ r ihr =>
-    intro hr
-    have ht_lt : m - (r + 1) < τ.length := lt_of_lt_of_eq (by omega) hτ.length_eq.symm
+      (tm.runFrom (tm.initCfg raw) (m - r)).inputPos.val = true
+  | 0, _ => by simp [List.drop_of_length_le hτ.length_eq.le, simInTape]
+  | r + 1, hr => by
+    have ht_lt : m - (r + 1) < τ.length := hτ.length_eq.symm ▸ by omega
     have hstep_idx : m - (r + 1) + 1 = m - r := by omega
-    rw [List.drop_eq_getElem_cons ht_lt, List.map_cons, simInTape, inOpOfFrame]
-    set cfg := tm.runFrom (tm.initCfg raw) (m - (r + 1))
     obtain ⟨q, hq, hent, _⟩ := hτ.entry_at (m - (r + 1)) (by omega)
-    have hsym_eq : (if cfg.inputPos.val = 0 then none else raw[cfg.inputPos.val - 1]?) =
-        cfg.inputSymbol := by rw [Cfg.inputSymbol_eq_inputAt, inputAt]
-    simp only [hent, key, Act.ofAction, Action.map, hsym_eq, optNatToBit_map_eBit_left]
-    simp only [cfg, ↓reduceIte]
-    have hnext_pos : nextInPos raw cfg.inputPos.val
-        (tm.tr q cfg.inputSymbol cfg.workTapeSymbols).inputTape =
-        (tm.runFrom (tm.initCfg raw) (m - r)).inputPos.val := by
-      rw [show tm.runFrom (tm.initCfg raw) (m - r) =
-          (tm.tr q cfg.inputSymbol cfg.workTapeSymbols).apply cfg by
-        rw [← hstep_idx, runFrom_succ, step_of_state hq],
-        Action.apply_inputPos, val_moveInputPos_eq_moveInputPosNat]
-      have hlt_p := cfg.inputPos.isLt
-      cases (tm.tr q cfg.inputSymbol cfg.workTapeSymbols).inputTape with
-      | zero => simp only [nextInPos, moveInputPosNat, show (SignType.zero : ℤ) = 0 from rfl]; omega
-      | neg => simp only [nextInPos, moveInputPosNat, show (SignType.neg : ℤ) = -1 from rfl]; omega
-      | pos =>
-        simp only [nextInPos, moveInputPosNat, show (SignType.pos : ℤ) = 1 from rfl]
-        split_ifs
-        all_goals simp only [Option.isSome_iff_ne_none, ne_eq, List.getElem?_eq_none_iff] at *
-        all_goals omega
-    rw [hnext_pos, hstep_idx]
-    exact ihr (by omega)
+    rw [List.drop_eq_getElem_cons ht_lt, hstep_idx, List.map_cons, simInTape, inOpOfFrame, hent]
+    have hsym := (Cfg.inputSymbol_eq_inputAt (tm.runFrom (tm.initCfg raw) (m - (r + 1)))).symm
+    dsimp only [inputAt] at hsym
+    simp only [hsym, key, Act.ofAction, Action.map, optNatToBit_map_eBit_left, ↓reduceIte]
+    convert simInTape_of_runFrom hτ r (by omega) using 2
+    rw [← hstep_idx, runFrom_succ, step_of_state hq, Action.apply_inputPos,
+      val_moveInputPos_eq_moveInputPosNat]
+    have := (tm.runFrom (tm.initCfg raw) (m - (r + 1))).inputPos.isLt
+    cases (tm.tr q _ _).inputTape with
+    | zero => simp only [nextInPos, moveInputPosNat, show (SignType.zero : ℤ) = 0 from rfl]; omega
+    | neg => simp only [nextInPos, moveInputPosNat, show (SignType.neg : ℤ) = -1 from rfl]; omega
+    | pos =>
+      simp only [nextInPos, moveInputPosNat, show (SignType.pos : ℤ) = 1 from rfl]
+      by_cases h0 : (tm.runFrom (tm.initCfg raw) (m - (r + 1))).inputPos.val = 0
+      · simp only [h0, true_or, ↓reduceIte]; omega
+      · simp only [h0, false_or, ↓reduceIte, Option.isSome_iff_ne_none, ne_eq,
+          List.getElem?_eq_none_iff]
+        split_ifs <;> omega
 
 private lemma simWorkTape_of_runFrom {raw : List Bool} {m : ℕ} {τ : List (List Bool)}
     (hτ : IsRunTranscript eS tm raw m τ) (jFin : Fin k) :
     ∀ r ≤ m, simWorkTape ((τ.drop (m - r)).map (workOpOfFrame (desc eS eBit tm) jFin.val))
       ((tm.runFrom (tm.initCfg raw) (m - r)).workTapes jFin)
-      ((tm.runFrom (tm.initCfg raw) (m - r)).workTapePos jFin) = true := by
-  intro r
-  induction r with
-  | zero =>
-    intro _
-    simp only [Nat.sub_zero, List.drop_of_length_le hτ.length_eq.le, List.map_nil, simWorkTape]
-  | succ r ihr =>
-    intro hr
-    have ht_lt : m - (r + 1) < τ.length := lt_of_lt_of_eq (by omega) hτ.length_eq.symm
+      ((tm.runFrom (tm.initCfg raw) (m - r)).workTapePos jFin) = true
+  | 0, _ => by simp [List.drop_of_length_le hτ.length_eq.le, simWorkTape]
+  | r + 1, hr => by
+    have ht_lt : m - (r + 1) < τ.length := hτ.length_eq.symm ▸ by omega
     have hstep_idx : m - (r + 1) + 1 = m - r := by omega
-    rw [List.drop_eq_getElem_cons ht_lt, List.map_cons, simWorkTape, workOpOfFrame]
-    set cfg := tm.runFrom (tm.initCfg raw) (m - (r + 1))
     obtain ⟨q, hq, hent, _⟩ := hτ.entry_at (m - (r + 1)) (by omega)
-    change (desc eS eBit tm).table.getD (ofBits (τ[m - (r + 1)]'ht_lt)) default =
-      (key (eS q) (cfg.inputSymbol.map eBit) (Option.map eBit ∘ cfg.workTapeSymbols),
-       Act.ofAction ((tm.tr q cfg.inputSymbol cfg.workTapeSymbols).map eS eBit)) at hent
-    simp only [hent, key, Act.ofAction, Action.map, List.getD_eq_getElem?_getD,
-      List.getElem?_ofFn, jFin.isLt, ↓reduceDIte, Option.getD_some, Function.comp_apply,
-      optNatToBit_map_eBit_left, Cfg.workTapeSymbols, ↓reduceIte]
-    have hrec := ihr (by omega)
-    rw [show tm.runFrom (tm.initCfg raw) (m - r) =
-        (tm.tr q cfg.inputSymbol cfg.workTapeSymbols).apply cfg by
-      rw [← hstep_idx, runFrom_succ, step_of_state hq],
-      Action.apply_workTapes, Action.apply_workTapePos] at hrec
-    rw [hstep_idx]
-    cases hw : ((tm.tr q cfg.inputSymbol cfg.workTapeSymbols).workTapes jFin).1 <;>
-      simpa [hw, optOptNatToBit, applyWorkWrite] using hrec
+    rw [List.drop_eq_getElem_cons ht_lt, List.map_cons, simWorkTape, workOpOfFrame, hent]
+    simp only [key, Act.ofAction, Action.map, List.getD_eq_getElem?_getD, List.getElem?_ofFn,
+      jFin.isLt, ↓reduceDIte, Option.getD_some, Function.comp_apply, optNatToBit_map_eBit_left,
+      Cfg.workTapeSymbols, Fin.eta, ↓reduceIte]
+    have hrec := simWorkTape_of_runFrom hτ jFin r (by omega)
+    rw [← hstep_idx, runFrom_succ, step_of_state hq, Action.apply_workTapes,
+      Action.apply_workTapePos] at hrec
+    cases hw : ((tm.tr q _ _).workTapes jFin).1 <;>
+      simpa only [hw, optOptNatToBit, Option.map_none, Option.map_some,
+        optNatToBit_map_eBit_left, applyWorkWrite] using hrec
 
 private lemma exists_desc_step_idx {raw : List Bool} {t : ℕ}
     (hst_some : ((stepOut (desc eS eBit tm) (raw.map eBit))^[t]
@@ -602,25 +557,23 @@ private lemma exists_desc_step_idx {raw : List Bool} {t : ℕ}
   simp only [Cfg.map_state, SCfg.toCfg] at hst_eq
   rw [← hst_eq, Option.isSome_map] at hst_some
   obtain ⟨q, hq⟩ := Option.isSome_iff_exists.mp hst_some
-  obtain ⟨idx, hlt, heq⟩ := List.mem_iff_getElem.mp (List.mem_map.mpr
+  obtain ⟨idx, hlt, heq⟩ := List.mem_iff_getElem.mp <| List.mem_map.mpr
     ⟨(q, (tm.runFrom (tm.initCfg raw) t).inputSymbol,
       (tm.runFrom (tm.initCfg raw) t).workTapeSymbols),
-      Finset.mem_toList.mpr (Finset.mem_univ _), rfl⟩)
+      Finset.mem_toList.mpr (Finset.mem_univ _), rfl⟩
   exact ⟨idx, hlt, q, hq, heq⟩
 
 private lemma checkMaxFrameLen_encList_nat (d : Desc) {τ : List ℕ}
     (hτ_lt : ∀ idx ∈ τ, idx < d.table.length) :
     checkMaxFrameLen ((eDesc d).length + 1) (encList encBits (τ.map encNat)) = true := by
   rw [checkMaxFrameLen_encList_iff]
-  intro w hw
-  obtain ⟨idx, hidx, rfl⟩ := List.mem_map.mp hw
-  have hsz : (encNat idx).length ≤ d.table.length := by
-    rw [encNat_apply, Nat.size_eq_bits_len]
-    exact (Nat.size_le.mpr Nat.lt_two_pow_self).trans (hτ_lt idx hidx).le
-  have htbl : d.table.length ≤ (eDesc d).length := by
-    have := length_le_length_encList (encProd eKey eAct) d.table
-    enc_len [eDesc_apply]
-  simpa only [encBits_apply] using hsz.trans (htbl.trans (Nat.le_succ _))
+  rintro _ h
+  obtain ⟨idx, hidx, rfl⟩ := List.mem_map.mp h
+  have h1 := length_le_length_encList (encProd eKey eAct) d.table
+  have htbl : d.table.length ≤ (eDesc d).length := by enc_len [eDesc_apply]
+  simpa only [encBits_apply, encNat_apply, Nat.size_eq_bits_len] using
+    ((Nat.size_le.mpr Nat.lt_two_pow_self).trans (hτ_lt idx hidx).le).trans
+      (htbl.trans (Nat.le_succ _))
 
 /-- Completeness of `validTranscript` for `d = desc eS eBit tm`: whenever
 `simulate d (raw.map eBit) T = ([eBit true], true)`, there exists a short transcript `τ : List ℕ`
@@ -631,54 +584,50 @@ lemma exists_validTranscript_of_simulate {raw : List Bool} {T : ℕ}
     ∃ τ : List ℕ, τ.length ≤ T ∧ (∀ idx ∈ τ, idx < (desc eS eBit tm).table.length) ∧
       validTranscript (desc eS eBit tm) raw T (encList encNat τ) = true := by
   classical
-  set d := desc eS eBit tm
-  have hex_halt : ∃ m, ((stepOut d (raw.map eBit))^[m] (init d, [])).1.state = none :=
+  have hex_halt : ∃ m, ((stepOut (desc eS eBit tm) (raw.map eBit))^[m]
+      (init (desc eS eBit tm), [])).1.state = none :=
     ⟨T, Option.isNone_iff_eq_none.mp (congrArg Prod.snd hsim)⟩
   let m := Nat.find hex_halt
   have hm_le : m ≤ T :=
     Nat.find_min' hex_halt (Option.isNone_iff_eq_none.mp (congrArg Prod.snd hsim))
-  have hm_halt := Nat.find_spec hex_halt
-  have hout_m : ((stepOut d (raw.map eBit))^[m] (init d, [])).2 = [eBit true] := by
-    simpa only [simulate, Redirect.iterate_stepOut_of_state_eq_none hm_halt hm_le] using
-      congrArg Prod.fst hsim
+  have hm_halt : ((stepOut (desc eS eBit tm) (raw.map eBit))^[m]
+      (init (desc eS eBit tm), [])).1.state = none := Nat.find_spec hex_halt
+  have hout_m : ((stepOut (desc eS eBit tm) (raw.map eBit))^[m]
+      (init (desc eS eBit tm), [])).2 = [eBit true] := by
+    rw [simulate, Redirect.iterate_stepOut_of_state_eq_none hm_halt hm_le] at hsim
+    exact congrArg Prod.fst hsim
   have hstep_idx (t : ℕ) (ht : t < m) :=
     exists_desc_step_idx eS tm (raw := raw)
       (Option.isSome_iff_ne_none.mpr (Nat.find_min hex_halt ht))
   let τ : List ℕ := List.ofFn fun i : Fin m => (hstep_idx i.val i.isLt).choose
-  have hτ_lt : ∀ idx ∈ τ, idx < d.table.length := fun _ hidx => by
-    obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hidx
-    exact (hstep_idx i.val i.isLt).choose_spec.choose
-  have hrunτ : IsRunTranscript eS tm raw m (τ.map encNat) := by
-    refine ⟨by simp [τ], fun t ht => ?_⟩
+  have hτ_lt : ∀ idx ∈ τ, idx < (desc eS eBit tm).table.length := fun _ hidx =>
+    (List.mem_ofFn.mp hidx).elim fun i hi => hi ▸ (hstep_idx i.val i.isLt).choose_spec.choose
+  have hrunτ : IsRunTranscript eS tm raw m (τ.map encNat) := ⟨by simp [τ], fun t ht => by
     obtain ⟨hlt, q, hq, heq⟩ := (hstep_idx t ht).choose_spec
     have hbit : ofBits ((τ.map encNat)[t]'(by simp [τ, ht])) = (hstep_idx t ht).choose := by
       simp only [List.getElem_map, τ, List.getElem_ofFn]
       exact Decoder.nat.decode_enc _
-    exact ⟨q, hq, by rw [hbit, ← List.getElem_eq_getD (h := hlt) default, heq], hbit.symm ▸ hlt⟩
+    exact ⟨q, hq, by rw [hbit, ← List.getElem_eq_getD (h := hlt) default, heq], hbit.symm ▸ hlt⟩⟩
   have hcfg_m := (toCfg_iterate eS eBit tm raw m).1
   have hst_m : (tm.runFrom (tm.initCfg raw) m).state = none :=
-    (Option.map_eq_none_iff (f := eS)).mp
-      (by simpa [Cfg.map_state, SCfg.toCfg] using (congrArg Cfg.state hcfg_m).trans hm_halt)
+    Option.map_eq_none_iff.mp
+      (by simpa only [Cfg.map_state, SCfg.toCfg, hm_halt] using congrArg Cfg.state hcfg_m)
   have hout_tm : (tm.runFrom (tm.initCfg raw) m).output = [true] :=
     List.map_injective_iff.mpr eBit.injective
-      (by simpa [Cfg.map_output, SCfg.toCfg] using (congrArg Cfg.output hcfg_m).trans hout_m)
-  have hctrl_ok : checkCtrl d (τ.map encNat) = true := by
-    have hfin := ctrlStep_prefix_of_runFrom eS tm hrunτ m le_rfl
-    rw [List.take_of_length_le hrunτ.length_eq.le] at hfin
-    simp only [d, checkCtrl, hfin, hst_m, hout_tm, OutputSummary.ofList, Option.map_none,
-      Option.isNone_none, Bool.true_and, decide_true, List.cons_ne_nil, ↓reduceIte]
-  have hin_ok : checkInTape d raw (τ.map encNat) = true := by
-    simpa only [checkInTape, Nat.sub_self, List.drop_zero, runFrom, Function.iterate_zero_apply,
-      MultiTapeNTM.initCfg, Cfg.init, Fin.val_one] using simInTape_of_runFrom eS tm hrunτ m le_rfl
-  have hwork_ok : checkAllWorkTapes d (τ.map encNat) = true :=
-    (checkAllWorkTapes_eq_true_iff _ _).mpr fun j hj => by
-      simpa only [checkWorkTapeAt, Nat.sub_self, List.drop_zero, runFrom,
-        Function.iterate_zero_apply, MultiTapeNTM.initCfg, Cfg.init] using
-        simWorkTape_of_runFrom eS tm hrunτ ⟨j, hj⟩ m le_rfl
+      (by simpa [SCfg.toCfg, hout_m] using congrArg Cfg.output hcfg_m)
+  have hfin := ctrlStep_prefix_of_runFrom eS tm hrunτ m le_rfl
+  rw [← hrunτ.length_eq, List.take_length] at hfin
   refine ⟨τ, by simpa [τ] using hm_le, hτ_lt, ?_⟩
-  simp only [validTranscript, frames_encList, checkMaxFrameLen_encList_nat _ hτ_lt,
-    hrunτ.length_eq, hm_le, hctrl_ok, hin_ok, hwork_ok, Bool.not_true, Bool.false_eq_true,
-    ↓reduceIte, decide_true]
+  simp only [validTranscript, frames_encList, checkMaxFrameLen_encList_nat _ hτ_lt, hrunτ.length_eq,
+    hm_le, checkCtrl, hfin, hst_m, hout_tm, OutputSummary.ofList, checkInTape,
+    show simInTape raw ((τ.map encNat).map (inOpOfFrame (desc eS eBit tm))) 1 = true by
+      simpa [runFrom, MultiTapeNTM.initCfg, Cfg.init] using
+        simInTape_of_runFrom eS tm hrunτ m le_rfl,
+    decide_true, Bool.not_true, Bool.false_eq_true, Option.map_none, Option.isNone_none,
+    Bool.true_and, List.cons_ne_nil, ↓reduceIte, checkAllWorkTapes_eq_true_iff]
+  exact fun j hj => by
+    simpa [checkWorkTapeAt, runFrom, MultiTapeNTM.initCfg, Cfg.init] using
+      simWorkTape_of_runFrom eS tm hrunτ ⟨j, hj⟩ m le_rfl
 
 end Completeness
 

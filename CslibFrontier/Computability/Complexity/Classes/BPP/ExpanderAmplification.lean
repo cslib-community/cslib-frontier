@@ -141,8 +141,8 @@ private theorem shearStepNat_lt {M : ℕ} (hM : 0 < M) {v : ℕ × ℕ} (hv₁ :
     (e : List Bool) :
     (shearStepNat M v e).1 < M ∧ (shearStepNat M v e).2 < M := by
   rcases v with ⟨x, y⟩
-  dsimp only [shearStepNat]
-  split_ifs <;> exact ⟨by omega, by omega⟩
+  unfold shearStepNat
+  grind
 
 /-- `shearStepNat` computes the exact canonical coordinates of a single neighbor step in
 `(shearTranslation n).lazy` under the `4`-bit label encoding `lazyShearEdgeEquiv`. -/
@@ -150,38 +150,40 @@ theorem shearStepNat_eq (n : ℕ) [NeZero n] (v : ZMod n × ZMod n) (u : BitStri
     shearStepNat n (v.1.val, v.2.val) (List.ofFn u) =
       (((shearTranslation n).lazy.neighbor v (lazyShearEdgeEquiv u)).1.val,
         ((shearTranslation n).lazy.neighbor v (lazyShearEdgeEquiv u)).2.val) := by
-  have hlt := shearStepNat_lt (v := (v.1.val, v.2.val)) (NeZero.pos n)
-    v.1.val_lt v.2.val_lt (List.ofFn u)
-  suffices h : ((shearStepNat n (v.1.val, v.2.val) (List.ofFn u)).1 : ZMod n) =
-        ((shearTranslation n).lazy.neighbor v (lazyShearEdgeEquiv u)).1 ∧
-      ((shearStepNat n (v.1.val, v.2.val) (List.ofFn u)).2 : ZMod n) =
-        ((shearTranslation n).lazy.neighbor v (lazyShearEdgeEquiv u)).2 from
-    Prod.ext (by rw [← h.1, ZMod.val_natCast_of_lt hlt.1])
-      (by rw [← h.2, ZMod.val_natCast_of_lt hlt.2])
-  have hadd (a b : ZMod n) :
-      ((if a.val + b.val < n then a.val + b.val else a.val + b.val - n : ℕ) : ZMod n) = a + b :=
-    if h : a.val + b.val < n then by simp [h]
-    else by simp [h, Nat.cast_sub (Nat.le_of_not_lt h)]
-  have hsub (a b : ZMod n) :
-      ((if a.val < b.val then a.val + n - b.val else a.val - b.val : ℕ) : ZMod n) = a + -b :=
-    if h : a.val < b.val then by
-      simp [h, Nat.cast_sub (b.val_lt.le.trans (Nat.le_add_left n _)), sub_eq_add_neg]
-    else by simp [h, Nat.cast_sub (Nat.le_of_not_lt h), sub_eq_add_neg]
-  have hinc (a : ZMod n) : ((if a.val + 1 < n then a.val + 1 else 0 : ℕ) : ZMod n) = a + 1 :=
-    if h : a.val + 1 < n then by simp [h]
-    else by simpa [h, le_antisymm (not_lt.mp h) a.val_lt] using (ZMod.natCast_self n).symm
-  have hdec (a : ZMod n) :
-      (if a = 0 then ((n - 1 : ℕ) : ZMod n) else ((a.val - 1 : ℕ) : ZMod n)) = a + -1 :=
-    if h : a = 0 then by simp [h, Nat.cast_sub (NeZero.pos n), sub_eq_add_neg]
-    else by simp [h, Nat.cast_sub (Nat.pos_of_ne_zero (n := a.val) fun hv =>
-      h ((ZMod.natCast_zmod_val a).symm.trans (by simp [hv]))), sub_eq_add_neg]
   rcases v with ⟨x, y⟩
+  have hpos : 0 < n := NeZero.pos n
+  have hEq {r c d : ℕ} (hr : r < n) (h : r + d = c ∨ r + d + n = c ∨ r + d = c + n) :
+      r = ((c : ZMod n) - d).val := by
+    refine (ZMod.val_natCast_of_lt hr).symm.trans (congrArg ZMod.val (eq_sub_iff_add_eq.2 ?_))
+    rcases h with h | h | h <;> simpa using congrArg (Nat.cast (R := ZMod n)) h
+  have hadd (a b : ZMod n) : (if a.val + b.val < n then a.val + b.val else a.val + b.val - n) =
+      (a + b).val := by
+    simpa using hEq (c := a.val + b.val) (d := 0)
+      (by grind [a.val_lt, b.val_lt]) (by grind [a.val_lt, b.val_lt])
+  have hsub (a b : ZMod n) : (if a.val < b.val then a.val + n - b.val else a.val - b.val) =
+      (a - b).val := by
+    simpa using hEq (c := a.val) (d := b.val)
+      (by grind [a.val_lt, b.val_lt]) (by grind [a.val_lt, b.val_lt])
+  have hinc (a : ZMod n) : (if a.val + 1 < n then a.val + 1 else 0) = (a + 1).val := by
+    simpa using hEq (c := a.val + 1) (d := 0) (by grind [a.val_lt]) (by grind [a.val_lt])
+  have hdec (a : ZMod n) : (if 0 < a.val then a.val - 1 else n - 1) = (a - 1).val := by
+    simpa only [ZMod.natCast_zmod_val, Nat.cast_one] using
+      hEq (c := a.val) (d := 1) (by grind [a.val_lt]) (by grind [a.val_lt])
   dsimp only [shearStepNat, lazyShearEdgeEquiv, Equiv.coe_fn_mk]
-  cases h0 : u 0
-  · cases h2 : u 2 <;> cases h3 : u 3 <;> cases h1 : u 1 <;>
-      simp [h0, h1, h2, h3, shearTranslation, shearTranslationMove, shearFst_symm, shearSnd_symm,
+  rw [show (List.ofFn u).getD 0 false = u 0 by simp, show (List.ofFn u).getD 1 false = u 1 by simp,
+    show (List.ofFn u).getD 2 false = u 2 by simp, show (List.ofFn u).getD 3 false = u 3 by simp]
+  cases u 0
+  · rcases Bool.eq_false_or_eq_true (u 2) with h2 | h2 <;>
+      rcases Bool.eq_false_or_eq_true (u 3) with h3 | h3 <;>
+      rcases Bool.eq_false_or_eq_true (u 1) with h1 | h1 <;>
+      simp only [h1, h2, h3, Bool.not_true, Bool.not_false, Bool.false_eq_true, ↓reduceIte,
+        neighbor_lazy_inl, shearTranslation, neighbor_ofPerms_true, neighbor_ofPerms_false,
+        shearTranslationMove, Matrix.cons_val_three, Matrix.cons_val_two, Matrix.cons_val_one,
+        Matrix.cons_val_zero, Matrix.tail_cons, Matrix.head_cons, Equiv.addRight_symm,
+        Equiv.coe_addRight, shearFst_symm, shearFst_apply, shearSnd_symm, shearSnd_apply,
+        Prod.neg_mk, Prod.mk_add_mk, neg_zero, add_zero, neg_mul, one_mul, ← sub_eq_add_neg,
         hadd, hsub, hinc, hdec]
-  · simp [h0]
+  · simp only [↓reduceIte, neighbor_lazy_inr]
 
 /-! ### Bit-level vertex projection and expander-walk verifiers -/
 
@@ -248,57 +250,20 @@ private theorem computableInPolyTime_vertexToCoins {β : Type} {encIn : β ↪ L
     ComputableInPolyTime (fun b => vertexToCoins (fm b) (fh b) (fv b)) encIn encBits := by
   polytime [vertexToCoins]
 
-private theorem computableInPolyTime_walkStep {α : Type} {enc : α ↪ List Bool}
-    {V : α × List Bool → Bool} (hV : ComputableInPolyTime V (encProd enc encBits) encBool) :
-    let encP := encProd (encProd enc encUnary) (encProd encUnary encNat)
-    let encS := encProd (encProd encNat encNat) encUnary
-    ComputableInPolyTime
-      (fun q : (((α × ℕ) × (ℕ × ℕ)) × ((ℕ × ℕ) × ℕ)) × List Bool =>
-        let ((par, state), edge) := q; walkStep V par state edge)
-      (encProd (encProd encP encS) encBits) encS := by
-  intro encP encS
-  polytime [walkStep]
-
 private theorem foldl_walkStep_invariant {α : Type} (V : α × List Bool → Bool) (a : α)
     (m h : ℕ) (edges : List (List Bool)) (v : ℕ × ℕ) (c : ℕ)
     (hv₁ : v.1 < 2 ^ h) (hv₂ : v.2 < 2 ^ h) :
     let (v', c') := edges.foldl (walkStep V ((a, m), (h, 2 ^ h))) (v, c)
     v'.1 < 2 ^ h ∧ v'.2 < 2 ^ h ∧ c' ≤ c + edges.length := by
   induction edges generalizing v c with
-  | nil => exact ⟨hv₁, hv₂, by simp⟩
+  | nil => exact ⟨hv₁, hv₂, le_rfl⟩
   | cons edge rest ih =>
     have hstep := shearStepNat_lt (Nat.two_pow_pos h) hv₁ hv₂ edge
-    obtain ⟨hv1', hv2', hc'⟩ := ih _ _ hstep.1 hstep.2
-    have := Bool.toNat_le (V (a, vertexToCoins m h (shearStepNat (2 ^ h) v edge)))
-    simp only [List.foldl_cons, walkStep, List.length_cons] at *
+    obtain ⟨hv1', hv2', hc'⟩ := ih (shearStepNat (2 ^ h) v edge)
+      (c + (V (a, vertexToCoins m h (shearStepNat (2 ^ h) v edge))).toNat) hstep.1 hstep.2
+    have hbit := Bool.toNat_le (V (a, vertexToCoins m h (shearStepNat (2 ^ h) v edge)))
+    simp only [List.foldl_cons, walkStep, List.length_cons]
     exact ⟨hv1', hv2', by omega⟩
-
-private theorem binaryValue_listRow_reverse_lt (h i : ℕ) (r : List Bool) :
-    BitString.binaryValue (BitString.listRow h i r).reverse < 2 ^ h := by
-  simpa only [List.length_reverse, BitString.length_listRow] using
-    BitString.binaryValue_lt_two_pow (BitString.listRow h i r).reverse
-
-private theorem walkStep_foldl_enc_length_le {α : Type} (V : α × List Bool → Bool) (a : α)
-    (m h tVal i : ℕ) (r : List Bool) :
-    let encS := encProd (encProd encNat encNat) encUnary
-    let v₀ := (BitString.binaryValue (BitString.listRow h 0 r).reverse,
-      BitString.binaryValue (BitString.listRow h 1 r).reverse)
-    let init := (v₀, (V (a, vertexToCoins m h v₀)).toNat)
-    let edges := BitString.listRows tVal 4 (r.drop (2 * h))
-    (encS ((edges.take i).foldl (walkStep V ((a, m), (h, 2 ^ h))) init)).length ≤
-      6 * h + tVal + 4 := by
-  intro encS v₀ init edges
-  have hinv := foldl_walkStep_invariant V a m h (edges.take i) v₀ init.2
-    (binaryValue_listRow_reverse_lt h 0 r) (binaryValue_listRow_reverse_lt h 1 r)
-  rcases hst : (edges.take i).foldl (walkStep V ((a, m), (h, 2 ^ h))) init with ⟨⟨vx, vy⟩, vc⟩
-  rw [hst] at hinv
-  dsimp only at hinv
-  have := length_encNat_le_of_lt_two_pow hinv.1
-  have := length_encNat_le_of_lt_two_pow hinv.2.1
-  have := Bool.toNat_le (V (a, vertexToCoins m h v₀))
-  have : (edges.take i).length ≤ tVal := by simp [edges]
-  simp only [encS, length_encProd, encUnary_apply, List.length_replicate, init] at hinv ⊢
-  omega
 
 /-- Counting accepting vertices along an expander walk of polynomial length takes polynomial time
 whenever the base verifier `V` does. -/
@@ -307,19 +272,34 @@ theorem computableInPolyTime_expanderWalkAcceptCount {α : Type} {enc : α ↪ L
     {V : α × List Bool → Bool} (hV : ComputableInPolyTime V (encProd enc encBits) encBool)
     (t p : Polynomial ℕ) :
     ComputableInPolyTime (expanderWalkAcceptCount enc t p V) (encProd enc encBits) encUnary := by
+  let encS := encProd (encProd encNat encNat) encUnary
   let mFn (x : α × List Bool) := p.eval (enc x.1).length
   let hFn (x : α × List Bool) := (mFn x + 1) / 2
   let tFn (x : α × List Bool) := t.eval (enc x.1).length
-  exact (ComputableInPolyTime.foldlWith (encA := encBits) (encL := encList encBits)
-    (encB := encProd (encProd encNat encNat) encUnary)
-    (encP := encProd (encProd enc encUnary) (encProd encUnary encNat))
-    (by polytime [mFn, hFn]) (by polytime [tFn, hFn, mFn])
-    (by polytime [mFn, hFn]) (computableInPolyTime_walkStep hV)
+  let v0Fn (x : α × List Bool) :=
+    (BitString.binaryValue (BitString.listRow (hFn x) 0 x.2).reverse,
+      BitString.binaryValue (BitString.listRow (hFn x) 1 x.2).reverse)
+  let edgesFn (x : α × List Bool) := BitString.listRows (tFn x) 4 (x.2.drop (2 * hFn x))
+  have hfold := ComputableInPolyTime.foldlWith (encA := encBits) (encL := encList encBits)
+    (encB := encS) (encP := encProd (encProd enc encUnary) (encProd encUnary encNat))
+    (par := fun x : α × List Bool => ((x.1, mFn x), (hFn x, 2 ^ hFn x))) (list := edgesFn)
+    (init := fun x => (v0Fn x, (V (x.1, vertexToCoins (mFn x) (hFn x) (v0Fn x))).toNat))
+    (step := walkStep V) (by polytime) (by polytime) (by polytime) (by polytime [walkStep])
     (show ComputableInPolyTime (fun x => 6 * hFn x + tFn x + 4) (encProd enc encBits) encUnary by
-      dsimp only [hFn, mFn, tFn]
-      polytime).polyBounded
-    fun x i _ => walkStep_foldl_enc_length_le V x.1 (mFn x) (hFn x) (tFn x) i x.2).snd'.of_enc_eq
-    fun ⟨_, _⟩ => rfl
+      polytime).polyBounded fun x i _ => by
+      have hinv := foldl_walkStep_invariant V x.1 (mFn x) (hFn x) ((edgesFn x).take i) (v0Fn x)
+        (V (x.1, vertexToCoins (mFn x) (hFn x) (v0Fn x))).toNat
+        (by simpa using BitString.binaryValue_lt_two_pow (BitString.listRow (hFn x) 0 x.2).reverse)
+        (by simpa using BitString.binaryValue_lt_two_pow (BitString.listRow (hFn x) 1 x.2).reverse)
+      rcases hst : ((edgesFn x).take i).foldl _ _ with ⟨⟨vx, vy⟩, vc⟩
+      simp only [hst] at hinv
+      have := length_encNat_le_of_lt_two_pow hinv.1
+      have := length_encNat_le_of_lt_two_pow hinv.2.1
+      have := Bool.toNat_le (V (x.1, vertexToCoins (mFn x) (hFn x) (v0Fn x)))
+      have : ((edgesFn x).take i).length ≤ tFn x := by simp [edgesFn]
+      simp only [encS, length_encProd, encUnary_apply, List.length_replicate]
+      omega
+  exact hfold.snd'.of_enc_eq fun ⟨_, _⟩ => rfl
 
 /-- Disjunction of a polynomial-time verifier along an expander walk is polynomial-time. -/
 @[fun_prop]
@@ -350,20 +330,15 @@ private def zmodEquivFin (h : ℕ) : ZMod (2 ^ h) ≃ Fin (2 ^ h) where
 private def zmodEquivBitString (h : ℕ) : ZMod (2 ^ h) ≃ BitString h :=
   (zmodEquivFin h).trans (BitString.equivFin h).symm
 
-private theorem ofFn_zmodEquivBitString (h : ℕ) (a : ZMod (2 ^ h)) :
-    List.ofFn (zmodEquivBitString h a) = BitString.lowBits h a.val := by
-  simpa only [zmodEquivBitString, zmodEquivFin, Equiv.trans_apply, Equiv.coe_fn_mk] using
-    (BitString.lowBits_eq_ofFn_equivFin_symm h ⟨a.val, a.val_lt⟩).symm
-
 private def vertexEquivBitString (h : ℕ) : (ZMod (2 ^ h) × ZMod (2 ^ h)) ≃ BitString (h + h) :=
   ((zmodEquivBitString h).prodCongr (zmodEquivBitString h)).trans (Fin.appendEquiv h h)
 
 private theorem ofFn_vertexEquivBitString (h : ℕ) (v : ZMod (2 ^ h) × ZMod (2 ^ h)) :
     List.ofFn (vertexEquivBitString h v) =
       BitString.lowBits h v.1.val ++ BitString.lowBits h v.2.val := by
-  rcases v with ⟨a, b⟩
-  change List.ofFn (Fin.append (zmodEquivBitString h a) (zmodEquivBitString h b)) = _
-  rw [List.ofFn_fin_append, ofFn_zmodEquivBitString, ofFn_zmodEquivBitString]
+  change List.ofFn (Fin.append (zmodEquivBitString h v.1) (zmodEquivBitString h v.2)) = _
+  simp only [List.ofFn_fin_append, zmodEquivBitString, zmodEquivFin, Equiv.trans_apply,
+    Equiv.coe_fn_mk, ← BitString.lowBits_eq_ofFn_equivFin_symm]
 
 private def walkTapeEquiv (h t : ℕ) :
     BitString (2 * h + 4 * t) ≃ (ZMod (2 ^ h) × ZMod (2 ^ h)) × (Fin t → LazyShearEdge) :=
@@ -379,10 +354,10 @@ private theorem ofFn_walkTapeEquiv_symm (h t : ℕ)
     List.ofFn ((walkTapeEquiv h t).symm (v, edges)) =
       (BitString.lowBits h v.1.val ++ BitString.lowBits h v.2.val) ++
         (List.ofFn fun i : Fin t => List.ofFn (lazyShearEdgeEquiv.symm (edges i))).flatten := by
-  rw [← BitString.ofFn_blocksEquiv_symm, ← ofFn_vertexEquivBitString, ← List.ofFn_fin_append]
-  exact List.ext_getElem (by simp; omega) fun i _ _ => by
-    simp only [List.getElem_ofFn]
-    rfl
+  rw [← ofFn_vertexEquivBitString, ← BitString.ofFn_blocksEquiv_symm, ← List.ofFn_fin_append]
+  exact (List.ofFn_congr (by omega : (h + h) + t * 4 = 2 * h + 4 * t)
+    (Fin.append (vertexEquivBitString h v)
+      (BitString.blocksEquiv.symm fun i => lazyShearEdgeEquiv.symm (edges i)))).symm
 
 private theorem foldl_walkStep_eq {α : Type} (V : α × List Bool → Bool) (a : α) (m h : ℕ) :
     ∀ (t : ℕ) (v₀ : ZMod (2 ^ h) × ZMod (2 ^ h)) (edges : Fin t → LazyShearEdge) (c₀ : ℕ),
@@ -402,42 +377,18 @@ private theorem foldl_walkStep_eq {α : Type} (V : α × List Bool → Bool) (a 
         (List.ofFn (lazyShearEdgeEquiv.symm (edges 0))) = (v₁.1.val, v₁.2.val) := by
       simpa only [Equiv.apply_symm_apply] using
         shearStepNat_eq (2 ^ h) v₀ (lazyShearEdgeEquiv.symm (edges 0))
-    have htail (k : ℕ) : G.walkAt (v₀, edges) (k + 1) = G.walkAt (v₁, Fin.tail edges) k := by
+    have htail (k) : G.walkAt (v₀, edges) (k + 1) = G.walkAt (v₁, Fin.tail edges) k := by
       simpa only [Fin.cons_self_tail] using G.walkAt_cons_succ v₀ (edges 0) (Fin.tail edges) k
     rw [List.ofFn_succ, List.foldl_cons]
     simp only [walkStep, hstep0]
-    rw [show (List.ofFn fun i : Fin t => List.ofFn (lazyShearEdgeEquiv.symm (edges i.succ))) =
-      List.ofFn fun i : Fin t => List.ofFn (lazyShearEdgeEquiv.symm (Fin.tail edges i)) from rfl,
-      foldl_walkStep_eq]
+    rw [show (fun i : Fin t => List.ofFn (lazyShearEdgeEquiv.symm (edges i.succ))) =
+      fun i => List.ofFn (lazyShearEdgeEquiv.symm (Fin.tail edges i)) from rfl,
+      foldl_walkStep_eq V a m h t v₁ (Fin.tail edges)]
     refine Prod.ext (by simp only [G, htail]) ?_
-    simp only [Finset.card_filter, Finset.sum_range_succ', G, htail, walkAt_zero]
-    by_cases hv : V (a, vertexToCoins m h (v₁.1.val, v₁.2.val)) = true <;> simp [hv]
-    omega
-
-private theorem listRow_vertex_prefix (h : ℕ) (v₀ : ZMod (2 ^ h) × ZMod (2 ^ h))
-    (rest : List Bool) :
-    let w := BitString.lowBits h v₀.1.val ++ BitString.lowBits h v₀.2.val ++ rest
-    BitString.binaryValue (BitString.listRow h 0 w).reverse = v₀.1.val ∧
-      BitString.binaryValue (BitString.listRow h 1 w).reverse = v₀.2.val ∧
-      w.drop (2 * h) = rest := by
-  have h0 := BitString.length_lowBits h v₀.1.val
-  have h1 := BitString.length_lowBits h v₀.2.val
-  simp only [BitString.listRow, Nat.zero_mul, Nat.one_mul, List.drop_zero,
-    List.append_assoc, List.take_left' h0, List.drop_left' h0, List.take_left' h1,
-    ← BitString.lsbValue_eq_binaryValue_reverse, BitString.lsbValue_lowBits v₀.1.val_lt,
-    BitString.lsbValue_lowBits v₀.2.val_lt, true_and]
-  rw [← List.append_assoc, List.drop_left' (by rw [List.length_append, h0, h1]; omega)]
-
-private theorem listRows_edgeLists_append {tVal : ℕ} (edges : Fin tVal → LazyShearEdge)
-    (suffix : List Bool) :
-    let edgeLists := List.ofFn fun i : Fin tVal => List.ofFn (lazyShearEdgeEquiv.symm (edges i))
-    BitString.listRows tVal 4 (edgeLists.flatten ++ suffix) = edgeLists := by
-  intro edgeLists
-  refine List.ext_getElem (by simp [edgeLists]) fun i _ hi₂ => ?_
-  simpa only [BitString.listRows, List.getElem_map, List.getElem_range, List.flatMap_id,
-    id_eq] using BitString.listRow_flatMap_append id edgeLists
-      (fun _ hl => by obtain ⟨_, rfl⟩ := List.mem_ofFn.1 hl; exact List.length_ofFn)
-      suffix i (by simpa [edgeLists] using hi₂)
+    simp only [Finset.card_filter, Finset.sum_range_succ', htail, walkAt_zero, G]
+    rw [show ∀ b : Bool, b.toNat = if b = true then 1 else 0 from fun b => by cases b <;> rfl,
+      Nat.add_assoc]
+    exact congrArg (c₀ + ·) (Nat.add_comm _ _)
 
 private theorem expanderWalkAcceptCount_append {α : Type} {enc : α ↪ List Bool}
     (t p : Polynomial ℕ) (V : α × List Bool → Bool) (a : α)
@@ -453,23 +404,35 @@ private theorem expanderWalkAcceptCount_append {α : Type} {enc : α ↪ List Bo
           V (a, vertexToCoins (p.eval (enc a).length) ((p.eval (enc a).length + 1) / 2)
             (v.1.val, v.2.val)) = true) pWalk := by
   rcases pWalk with ⟨v₀, edges⟩
-  obtain ⟨hval0, hval1, hdrop⟩ := listRow_vertex_prefix ((p.eval (enc a).length + 1) / 2) v₀
-    ((List.ofFn fun i : Fin (t.eval (enc a).length) =>
-      List.ofFn (lazyShearEdgeEquiv.symm (edges i))).flatten ++ suffix)
+  let m := p.eval (enc a).length
+  let h := (m + 1) / 2
+  let tVal := t.eval (enc a).length
+  let edgeLists := List.ofFn fun i : Fin tVal => List.ofFn (lazyShearEdgeEquiv.symm (edges i))
   rw [ofFn_walkTapeEquiv_symm, List.append_assoc]
   dsimp only [expanderWalkAcceptCount]
-  rw [hval0, hval1, hdrop, listRows_edgeLists_append edges suffix]
-  change ((List.ofFn fun i : Fin (t.eval (enc a).length) =>
-      List.ofFn (lazyShearEdgeEquiv.symm (edges i))).foldl
-      (walkStep V ((a, p.eval (enc a).length),
-        ((p.eval (enc a).length + 1) / 2, 2 ^ ((p.eval (enc a).length + 1) / 2))))
-      ((v₀.1.val, v₀.2.val), (V (a, vertexToCoins _ _ (v₀.1.val, v₀.2.val))).toNat)).2 = _
+  rw [show BitString.listRow h 0 _ = BitString.lowBits h v₀.1.val by
+        simp only [BitString.listRow, Nat.zero_mul, List.drop_zero, List.append_assoc, h, m,
+          List.take_left' (BitString.length_lowBits _ _)],
+      show BitString.listRow h 1 _ = BitString.lowBits h v₀.2.val by
+        simp only [BitString.listRow, Nat.one_mul, List.append_assoc, h, m,
+          List.drop_left' (BitString.length_lowBits _ _),
+          List.take_left' (BitString.length_lowBits _ _)],
+      ← BitString.lsbValue_eq_binaryValue_reverse, BitString.lsbValue_lowBits v₀.1.val_lt,
+      ← BitString.lsbValue_eq_binaryValue_reverse, BitString.lsbValue_lowBits v₀.2.val_lt,
+      List.drop_left' (by
+        rw [List.length_append, BitString.length_lowBits, BitString.length_lowBits, Nat.two_mul]),
+      show BitString.listRows tVal 4 (edgeLists.flatten ++ suffix) = edgeLists from
+        List.ext_getElem (by simp [edgeLists]) fun i _ hi₂ => by
+          simpa only [BitString.listRows, List.getElem_map, List.getElem_range, List.flatMap_id,
+            id_eq] using BitString.listRow_flatMap_append id edgeLists
+            (fun _ hl => (List.mem_ofFn.1 hl).elim fun _ he => he ▸ List.length_ofFn)
+            suffix i (by simpa [edgeLists] using hi₂)]
+  change (edgeLists.foldl (walkStep V ((a, m), (h, 2 ^ h))) _).2 = _
   rw [foldl_walkStep_eq]
   simp only [visitCount, Finset.card_filter, Finset.sum_range_succ', walkAt_zero, mem_filter,
     mem_univ, true_and]
-  by_cases hv : V (a, vertexToCoins (p.eval (enc a).length) ((p.eval (enc a).length + 1) / 2)
-    (v₀.1.val, v₀.2.val)) = true <;> simp [hv]
-  omega
+  rw [show ∀ b : Bool, b.toNat = if b = true then 1 else 0 from fun b => by cases b <;> rfl]
+  exact Nat.add_comm _ _
 
 private theorem expanderWalkAcceptCount_ofFn {α : Type} {enc : α ↪ List Bool}
     (t p : Polynomial ℕ) (V : α × List Bool → Bool) (a : α)
@@ -481,7 +444,8 @@ private theorem expanderWalkAcceptCount_ofFn {α : Type} {enc : α ↪ List Bool
             (v.1.val, v.2.val)) = true)
         (walkTapeEquiv ((p.eval (enc a).length + 1) / 2) (t.eval (enc a).length) r) := by
   simpa only [Equiv.symm_apply_apply, List.append_nil] using
-    expanderWalkAcceptCount_append t p V a (walkTapeEquiv _ _ r) []
+    expanderWalkAcceptCount_append t p V a
+      (walkTapeEquiv ((p.eval (enc a).length + 1) / 2) (t.eval (enc a).length) r) []
 
 private theorem expanderWalkAcceptCount_ofFn_ge {α : Type} {enc : α ↪ List Bool}
     (t p : Polynomial ℕ) (V : α × List Bool → Bool) (a : α) {K : ℕ}
@@ -497,7 +461,8 @@ private theorem expanderWalkAcceptCount_ofFn_ge {α : Type} {enc : α ↪ List B
         (walkTapeEquiv h tVal (BitString.ofList L ((List.ofFn r).take L))) := by
   intro h tVal L
   have hr₀ : List.ofFn (BitString.ofList L ((List.ofFn r).take L)) = (List.ofFn r).take L :=
-    BitString.ofFn_ofList (by rw [List.length_take, List.length_ofFn]; exact Nat.min_eq_left hK)
+    BitString.ofFn_ofList (by
+      simpa only [List.length_take, List.length_ofFn] using Nat.min_eq_left hK)
   have h1 := expanderWalkAcceptCount_append t p V a
     (walkTapeEquiv h tVal (BitString.ofList L ((List.ofFn r).take L))) ((List.ofFn r).drop L)
   rwa [Equiv.symm_apply_apply, hr₀, List.take_append_drop] at h1
@@ -510,17 +475,17 @@ private theorem dens_vertex_good {α : Type} (V : α × List Bool → Bool) (a :
       ((Finset.univ.filter fun r : BitString m => V (a, List.ofFn r) = b).card : ℝ) /
         (2 ^ m : ℝ) := by
   intro B
-  have hcardB : B.card = (Finset.univ.filter fun u : BitString (h + h) =>
-      V (a, (List.ofFn u).take m) = b).card :=
-    Finset.card_equiv (vertexEquivBitString h) fun v => by
-      dsimp only [B]
-      rw [Finset.mem_filter, Finset.mem_filter]
-      simp only [Finset.mem_univ, true_and, ofFn_vertexEquivBitString, vertexToCoins]
-  rw [dens_eq_card_div_card, hcardB, BitString.card_filter_take hm (fun w => V (a, w) = b),
-    show Fintype.card (ZMod (2 ^ h) × ZMod (2 ^ h)) = 2 ^ (h + h - m) * 2 ^ m by
-      rw [Fintype.card_prod, ZMod.card, ← pow_add, ← pow_add, Nat.sub_add_cancel hm]]
+  rw [dens_eq_card_div_card,
+    Finset.card_equiv (vertexEquivBitString h)
+      (t := Finset.univ.filter fun u : BitString (h + h) => V (a, (List.ofFn u).take m) = b)
+      fun v => by
+        dsimp only [B]
+        rw [Finset.mem_filter, Finset.mem_filter]
+        simp only [Finset.mem_univ, true_and, ofFn_vertexEquivBitString, vertexToCoins],
+    BitString.card_filter_take hm (fun w => V (a, w) = b), Fintype.card_prod, ZMod.card, ← pow_add,
+    show 2 ^ (h + h) = 2 ^ (h + h - m) * 2 ^ m by rw [← pow_add, Nat.sub_add_cancel hm]]
   push_cast
-  exact mul_div_mul_left _ _ (by positivity : (2 : ℝ) ^ (h + h - m) ≠ 0)
+  rw [mul_div_mul_left _ _ (by positivity)]
 
 /-- Shared lazy shear-translation walk tail wrapper for `PromiseRP` (`d = 0`) and `PromiseBPP`
 (`d = 1`) amplification: lifts a walk-space bad event `S` with exponential tail
@@ -556,39 +521,46 @@ private theorem expanderWalk_errorExponentAt_of_tail {α : Type} {enc : α ↪ L
       (1 / 8192 : ℝ) ≤ 1 - G.spectralExpansion →
       (dens S : ℝ) ≤ (2 : ℝ) ^ d * Real.exp (-((q.eval (enc a).length + d : ℕ) : ℝ))) :
     ErrorExponentAt enc q P W a b := by
-  let h := (p.eval (enc a).length + 1) / 2
+  let m := p.eval (enc a).length
+  let h := (m + 1) / 2
   let tVal := t.eval (enc a).length
   let L := 2 * h + 4 * tVal
   let K := P.eval (enc a).length
-  have hdensA := dens_vertex_good V a (p.eval (enc a).length) h (by omega) true
-  have hdens : (2 : ℝ) ^ q.eval (enc a).length * (dens S : ℝ) ≤ 1 :=
-    ((mul_le_mul_of_nonneg_left
-        (htail hdensA (by linarith [spectralExpansion_lazy_shearTranslation_le (2 ^ h)]))
-        (by positivity)).trans_eq (by rw [← mul_assoc, ← pow_add])).trans
-      ((mul_le_mul_of_nonneg_right (Real.two_pow_le_exp _) (Real.exp_pos _).le).trans_eq
-        (by rw [← Real.exp_add, add_neg_cancel, Real.exp_zero]))
-  have htake : (Finset.univ.filter fun r : BitString K => W (a, List.ofFn r) = !b).card =
-      2 ^ (K - L) * (Finset.univ.filter fun r : BitString L => W (a, List.ofFn r) = !b).card := by
-    rw [← BitString.card_filter_take hP (fun w => W (a, w) = !b)]
-    refine congrArg Finset.card (Finset.filter_congr fun r _ => ?_)
-    have hr₀ : List.ofFn (BitString.ofList L ((List.ofFn r).take L)) = (List.ofFn r).take L :=
-      BitString.ofFn_ofList (by rw [List.length_take, List.length_ofFn]; exact Nat.min_eq_left hP)
-    rw [hW, hW, expanderWalkAcceptCount_ofFn_ge t p V a hP r, ← hr₀,
-      expanderWalkAcceptCount_ofFn, BitString.ofList_ofFn]
+  have hdensA := dens_vertex_good V a m h (by omega) true
+  have hnatS : 2 ^ q.eval (enc a).length * S.card ≤ 2 ^ L := by
+    have h1 := mul_le_mul_of_nonneg_left
+      (htail hdensA (by linarith [spectralExpansion_lazy_shearTranslation_le (2 ^ h)]))
+      (by positivity : (0 : ℝ) ≤ 2 ^ q.eval (enc a).length)
+    rw [← mul_assoc, ← pow_add] at h1
+    have hdens := h1.trans <| (mul_le_mul_of_nonneg_right (Real.two_pow_le_exp _)
+      (Real.exp_pos _).le).trans_eq (by rw [← Real.exp_add, add_neg_cancel, Real.exp_zero])
+    rw [dens_eq_card_div_card,
+      (Fintype.card_congr (walkTapeEquiv h tVal).symm).trans BitString.card]
+      at hdens
+    push_cast at hdens
+    rw [← mul_div_assoc, div_le_one (by positivity)] at hdens
+    exact_mod_cast hdens
   have hleS :
       (Finset.univ.filter fun r : BitString L => W (a, List.ofFn r) = !b).card ≤ S.card := by
-    rw [Finset.card_equiv (walkTapeEquiv h tVal) (t := Finset.univ.filter fun pWalk =>
-      W (a, List.ofFn ((walkTapeEquiv h tVal).symm pWalk)) = !b) fun _ => by simp]
-    exact Finset.card_le_card fun pWalk hp => hsub hdensA pWalk <| by
-      simpa only [mem_filter, mem_univ, true_and, hW, expanderWalkAcceptCount_ofFn, h, tVal,
-        Equiv.apply_symm_apply] using hp
-  have hnatS : 2 ^ q.eval (enc a).length * S.card ≤ 2 ^ L := by
-    rw [dens_eq_card_div_card, ← Fintype.card_congr (walkTapeEquiv h tVal), BitString.card] at hdens
-    push_cast at hdens
-    exact_mod_cast (show (2 : ℝ) ^ q.eval (enc a).length * S.card ≤ 2 ^ L by
-      rwa [← mul_div_assoc, div_le_one (by positivity)] at hdens)
-  rw [ErrorExponentAt, htake, mul_left_comm, ← Nat.sub_add_cancel hP, pow_add]
-  exact Nat.mul_le_mul_left _ ((Nat.mul_le_mul_left _ hleS).trans hnatS)
+    rw [Finset.card_equiv (walkTapeEquiv h tVal)
+      (t := Finset.univ.filter fun pWalk =>
+        W (a, List.ofFn ((walkTapeEquiv h tVal).symm pWalk)) = !b)
+      fun r => by simp only [mem_filter, mem_univ, true_and, Equiv.symm_apply_apply]]
+    refine Finset.card_le_card fun pWalk hp => hsub hdensA pWalk ?_
+    simp only [mem_filter, mem_univ, true_and] at hp
+    rwa [hW, expanderWalkAcceptCount_ofFn, Equiv.apply_symm_apply] at hp
+  unfold ErrorExponentAt
+  rw [show (Finset.univ.filter fun r : BitString K => W (a, List.ofFn r) = !b).card =
+      2 ^ (K - L) * (Finset.univ.filter fun r : BitString L => W (a, List.ofFn r) = !b).card by
+        rw [← BitString.card_filter_take hP (fun w => W (a, w) = !b)]
+        exact congrArg Finset.card (Finset.filter_congr fun r _ => by
+          rw [hW, hW, expanderWalkAcceptCount_ofFn_ge t p V a hP r,
+            ← BitString.ofFn_ofList (n := L) (word := (List.ofFn r).take L)
+              (by simpa only [List.length_take, List.length_ofFn] using Nat.min_eq_left hP),
+            expanderWalkAcceptCount_ofFn, BitString.ofList_ofFn]),
+    ← Nat.mul_left_comm]
+  exact (Nat.mul_le_mul_left _ ((Nat.mul_le_mul_left _ hleS).trans hnatS)).trans_eq
+    (by rw [← pow_add, Nat.sub_add_cancel hP])
 
 private abbrev goodVertexSet {α : Type} (V : α × List Bool → Bool) (a : α) (m hBit : ℕ) :
     Finset (ZMod (2 ^ hBit) × ZMod (2 ^ hBit)) :=
@@ -597,33 +569,11 @@ private abbrev goodVertexSet {α : Type} (V : α × List Bool → Bool) (a : α)
 private theorem expanderWalk_tapeLen_le (p q : Polynomial ℕ) (k n : ℕ) :
     2 * ((p.eval n + 1) / 2) + 4 * (Polynomial.C k * q).eval n ≤
       (p + 1 + Polynomial.C (4 * k) * q).eval n := by
-  simp only [Polynomial.eval_add, Polynomial.eval_one, Polynomial.eval_mul, Polynomial.eval_C]
-  grind
+  simp only [Polynomial.eval_add, Polynomial.eval_one, Polynomial.eval_mul, Polynomial.eval_C,
+    ← mul_assoc]
+  omega
 
 /-! ### Additive-randomness expander-walk amplification for `PromiseRP` and `RP` -/
-
-private theorem expanderWalk_rp_yes_tail {hBit qVal tVal : ℕ}
-    {A : Finset (ZMod (2 ^ hBit) × ZMod (2 ^ hBit))}
-    (htVal : tVal = expanderRpStepFactor * qVal)
-    (hdens_half : (1 / 2 : ℝ) ≤ (dens A : ℝ))
-    (hgap : (1 / 8192 : ℝ) ≤ 1 - (shearTranslation (2 ^ hBit)).lazy.spectralExpansion) :
-    let G := (shearTranslation (2 ^ hBit)).lazy
-    let S := Finset.univ.filter fun pWalk :
-        (ZMod (2 ^ hBit) × ZMod (2 ^ hBit)) × (Fin tVal → LazyShearEdge) =>
-      ∀ i ≤ tVal, G.walkAt pWalk i ∉ A
-    (dens S : ℝ) ≤ (2 : ℝ) ^ 0 * Real.exp (-((qVal + 0 : ℕ) : ℝ)) := by
-  intro G S
-  have h1 : (dens A : ℝ) ≤ 1 := by exact_mod_cast dens_le_one (s := A)
-  have hpow : (1 - (1 - G.spectralExpansion) * (dens A : ℝ)) ^ tVal ≤
-      Real.exp (-((qVal : ℕ) : ℝ)) :=
-    Real.one_sub_pow_le_exp (by nlinarith [G.spectralExpansion_nonneg]) <| by
-      have : (1 / 16384 : ℝ) ≤ (1 - G.spectralExpansion) * (dens A : ℝ) := by nlinarith
-      rw [htVal, expanderRpStepFactor, Nat.cast_mul, Nat.cast_ofNat]
-      nlinarith
-  simpa only [pow_zero, one_mul, add_zero] using
-    (G.dens_filter_forall_walkAt_notMem_le A tVal).trans
-    ((mul_le_mul (by linarith : (1 : ℝ) - dens A ≤ 1) hpow
-      (pow_nonneg (by nlinarith [G.spectralExpansion_nonneg]) _) zero_le_one).trans_eq (one_mul _))
 
 /-- **Randomness-efficient one-sided error amplification** ([AjtaiKomlosSzemeredi1987],
 [ImpagliazzoZuckerman1989], [HooryLinialWigderson2006]): walking for
@@ -636,33 +586,51 @@ theorem PromiseProblem.SolvesWithOneSidedError.expanderWalk {α : Type} {enc : �
     Q.SolvesWithOneSidedErrorExponent enc q
       (p + 1 + Polynomial.C (4 * expanderRpStepFactor) * q)
       (expanderWalkAny enc (Polynomial.C expanderRpStepFactor * q) p V) := by
+  let tPoly := Polynomial.C expanderRpStepFactor * q
   intro a
-  have hP := expanderWalk_tapeLen_le p q expanderRpStepFactor (enc a).length
-  let A := goodVertexSet V a (p.eval (enc a).length) ((p.eval (enc a).length + 1) / 2)
-  refine ⟨fun ha => expanderWalk_errorExponentAt_of_tail 0 (fun c => decide (0 < c)) (fun _ => rfl)
-      hP (Finset.univ.filter fun pWalk =>
-        ∀ i ≤ (Polynomial.C expanderRpStepFactor * q).eval (enc a).length,
-          (shearTranslation (2 ^ ((p.eval (enc a).length + 1) / 2))).lazy.walkAt pWalk i ∉ A)
-      (fun _ pWalk hp => by
-        rw [Bool.not_true, decide_eq_false_iff_not, not_lt, Nat.le_zero, visitCount,
-          Finset.card_eq_zero, Finset.filter_eq_empty_iff] at hp
-        exact Finset.mem_filter.2 ⟨Finset.mem_univ _,
-          fun i hi => hp (Finset.mem_range.2 (Nat.lt_succ_of_le hi))⟩)
-      (fun hdensA hgap => expanderWalk_rp_yes_tail (by simp) (by
-        rw [hdensA, div_le_div_iff₀ (by norm_num) (by positivity)]
-        cast_linarith [show 2 ^ p.eval (enc a).length ≤
-          2 * (Finset.univ.filter fun r : BitString (p.eval (enc a).length) =>
-          V (a, List.ofFn r) = true).card from (h a).1 ha]) hgap), fun ha r => ?_⟩
-  have hAempty : A = ∅ := Finset.filter_eq_empty_iff.2 fun v _ => by
-    have hlen : (vertexToCoins (p.eval (enc a).length) ((p.eval (enc a).length + 1) / 2)
-        (v.1.val, v.2.val)).length = p.eval (enc a).length := by simp [vertexToCoins]; omega
-    simpa [BitString.ofFn_ofList hlen] using
-      (h a).2 ha (BitString.ofList _ (vertexToCoins (p.eval (enc a).length)
-        ((p.eval (enc a).length + 1) / 2)
-        (v.1.val, v.2.val)))
-  rw [expanderWalkAny, expanderWalkAcceptCount_ofFn_ge _ p V a hP r]
-  change decide (0 < (shearTranslation _).lazy.visitCount A _) = false
-  simp [hAempty]
+  let n := (enc a).length
+  let m := p.eval n
+  let hBit := (m + 1) / 2
+  let tVal := tPoly.eval n
+  have hP := expanderWalk_tapeLen_le p q expanderRpStepFactor n
+  let A := goodVertexSet V a m hBit
+  let G := (shearTranslation (2 ^ hBit)).lazy
+  refine ⟨fun ha => expanderWalk_errorExponentAt_of_tail 0 (fun c => decide (0 < c))
+    (fun _ => rfl) hP
+    (Finset.univ.filter fun pWalk => ∀ i ≤ tVal, G.walkAt pWalk i ∉ A)
+    (fun _ pWalk hp => ?_) (fun hdensA hgap => ?_), fun ha r => ?_⟩
+  · rw [Bool.not_true, decide_eq_false_iff_not, not_lt, Nat.le_zero, visitCount,
+      Finset.card_eq_zero, Finset.filter_eq_empty_iff] at hp
+    exact Finset.mem_filter.2 ⟨Finset.mem_univ _,
+      fun i hi => hp (Finset.mem_range.2 (Nat.lt_succ_of_le hi))⟩
+  · have hdens_half : (1 / 2 : ℝ) ≤ (dens A : ℝ) :=
+      hdensA ▸ (div_le_div_iff₀ (by norm_num) (by positivity)).2 (by
+        have : 2 ^ m ≤ 2 * #{r : BitString m | V (a, List.ofFn r) = true} := (h a).1 ha
+        cast_linarith)
+    have hdens_le : (dens A : ℝ) ≤ 1 := by exact_mod_cast dens_le_one (s := A)
+    have hbase : 0 ≤ 1 - (1 - G.spectralExpansion) * (dens A : ℝ) := by
+      nlinarith [G.spectralExpansion_nonneg]
+    have htReal : (tVal : ℝ) = 16384 * q.eval n := by
+      simp only [tVal, tPoly, expanderRpStepFactor, Polynomial.eval_mul, Polynomial.eval_C,
+        Nat.cast_mul, Nat.cast_ofNat]
+    have hstep : (1 / 16384 : ℝ) ≤ (1 - G.spectralExpansion) * (dens A : ℝ) := by nlinarith
+    simpa only [pow_zero, one_mul, add_zero] using
+      (G.dens_filter_forall_walkAt_notMem_le A tVal).trans
+      ((mul_le_mul (by linarith [NNRat.cast_nonneg (α := ℝ) (dens A)])
+        (Real.one_sub_pow_le_exp (by linarith) (by nlinarith [Nat.cast_nonneg (α := ℝ) tVal]))
+        (pow_nonneg hbase _) zero_le_one).trans_eq (one_mul _))
+  · have hAempty : A = ∅ := Finset.filter_eq_empty_iff.2 fun v _ => by
+      have hfalse := (h a).2 ha (BitString.ofList m (vertexToCoins m hBit (v.1.val, v.2.val)))
+      rw [BitString.ofFn_ofList (by
+        simp only [vertexToCoins, List.length_take, List.length_append, BitString.length_lowBits,
+          m, hBit, n]
+        omega)] at hfalse
+      simp [hfalse]
+    change decide (0 < expanderWalkAcceptCount enc tPoly p V (a, List.ofFn r)) = false
+    rw [expanderWalkAcceptCount_ofFn_ge tPoly p V a hP r]
+    change decide (0 < G.visitCount A _) = false
+    rw [hAempty, visitCount_empty]
+    rfl
 
 /-- **Additive-randomness characterization of `PromiseRP`** ([AjtaiKomlosSzemeredi1987],
 [ImpagliazzoZuckerman1989]): a promise problem lies in `PromiseRP` if and only if there exist a
@@ -678,8 +646,9 @@ theorem mem_PromiseRP_iff_exists_additiveRandomness {α : Type} {enc : α ↪ Li
   ⟨fun ⟨p, V, hV, h⟩ => ⟨p + 1, 4 * expanderRpStepFactor, fun q =>
       ⟨expanderWalkAny enc (Polynomial.C expanderRpStepFactor * q) p V,
         computableInPolyTime_expanderWalkAny hV _ _, h.expanderWalk q⟩⟩,
-    fun ⟨p, C, h⟩ => let ⟨V, hV, h1⟩ := h 1
-      ⟨p + Polynomial.C C * 1, V, hV, h1.solvesWithOneSidedError fun _ => by simp⟩⟩
+   fun ⟨p, C, h⟩ => by
+      obtain ⟨V, hV, h1⟩ := h 1
+      exact ⟨p + Polynomial.C C * 1, V, hV, h1.solvesWithOneSidedError fun _ => by simp⟩⟩
 
 /-- **Additive-randomness characterization of `RP`** ([AjtaiKomlosSzemeredi1987],
 [ImpagliazzoZuckerman1989]): a decision problem lies in `RP` if and only if there exist a base
@@ -695,32 +664,6 @@ theorem mem_RP_iff_exists_additiveRandomness {α : Type} {enc : α ↪ List Bool
 
 /-! ### Additive-randomness expander-walk amplification for `PromiseBPP` and `BPP` -/
 
-private theorem expanderWalk_bpp_deviation_of_wrong {α : Type} {enc : α ↪ List Bool}
-    {p : Polynomial ℕ} {V : α × List Bool → Bool} {a : α} {b : Bool}
-    (h : BoundedErrorAt enc p V a b) {tVal c : ℕ} {d : ℝ}
-    (hd : d = ((Finset.univ.filter fun r : BitString (p.eval (enc a).length) =>
-        V (a, List.ofFn r) = true).card : ℝ) / (2 ^ p.eval (enc a).length : ℝ))
-    (hp : decide (tVal + 1 < 2 * c) = !b) :
-    (1 / 8 : ℝ) < |(c : ℝ) / ((tVal : ℝ) + 1) - d| := by
-  cases b
-  · rw [Bool.not_false, decide_eq_true_iff] at hp
-    have : (1 / 2 : ℝ) < (c : ℝ) / ((tVal : ℝ) + 1) :=
-      (div_lt_div_iff₀ (by norm_num) (by positivity)).2 (by cast_linarith)
-    have : d ≤ 1 / 3 := hd ▸ (div_le_div_iff₀ (by positivity) (by norm_num)).2
-      (by cast_linarith [show 3 * (Finset.univ.filter fun r : BitString (p.eval (enc a).length) =>
-        V (a, List.ofFn r) = true).card ≤ 2 ^ p.eval (enc a).length from
-          boundedErrorAt_false_iff.1 h])
-    exact (by linarith : (1 / 8 : ℝ) < (c : ℝ) / ((tVal : ℝ) + 1) - d).trans_le (le_abs_self _)
-  · rw [Bool.not_true, decide_eq_false_iff_not, not_lt] at hp
-    have : (c : ℝ) / ((tVal : ℝ) + 1) ≤ 1 / 2 :=
-      (div_le_div_iff₀ (by positivity) (by norm_num)).2 (by cast_linarith)
-    have : (2 / 3 : ℝ) ≤ d := hd ▸ (div_le_div_iff₀ (by norm_num) (by positivity)).2
-      (by cast_linarith [show 2 * 2 ^ p.eval (enc a).length ≤
-        3 * (Finset.univ.filter fun r : BitString (p.eval (enc a).length) =>
-        V (a, List.ofFn r) = true).card from boundedErrorAt_true_iff.1 h])
-    exact (by linarith : (1 / 8 : ℝ) < d - (c : ℝ) / ((tVal : ℝ) + 1)).trans_le
-      (abs_sub_comm ((c : ℝ) / ((tVal : ℝ) + 1)) d ▸ le_abs_self _)
-
 /-- **Per-instance randomness-efficient bounded-error amplification** ([CohenWigderson1989],
 [ImpagliazzoZuckerman1989], [Gillman1998], [HooryLinialWigderson2006]): taking the strict majority
 over `expanderBppStepFactor * (q(n) + 1) + 1` vertices of a lazy shear-translation walk reduces
@@ -732,20 +675,44 @@ theorem BoundedErrorAt.expanderWalk {α : Type} {enc : α ↪ List Bool}
     ErrorExponentAt enc q
       (p + 1 + Polynomial.C (4 * expanderBppStepFactor) * (q + 1))
       (expanderWalkMajority enc (Polynomial.C expanderBppStepFactor * (q + 1)) p V) a b := by
-  let tVal := (Polynomial.C expanderBppStepFactor * (q + 1)).eval (enc a).length
-  let G := (shearTranslation (2 ^ ((p.eval (enc a).length + 1) / 2))).lazy
-  let B := goodVertexSet V a (p.eval (enc a).length) ((p.eval (enc a).length + 1) / 2)
+  let tPoly := Polynomial.C expanderBppStepFactor * (q + 1)
+  let n := (enc a).length
+  let hBit := (p.eval n + 1) / 2
+  let tVal := tPoly.eval n
+  let G := (shearTranslation (2 ^ hBit)).lazy
+  let B := goodVertexSet V a (p.eval n) hBit
   refine expanderWalk_errorExponentAt_of_tail 1 (fun c => decide (tVal + 1 < 2 * c))
-    (fun _ => rfl) (expanderWalk_tapeLen_le p (q + 1) expanderBppStepFactor (enc a).length)
+    (fun _ => rfl) (expanderWalk_tapeLen_le p (q + 1) expanderBppStepFactor n)
     (Finset.univ.filter fun pWalk =>
       (1 / 8 : ℝ) < |(G.visitCount B pWalk : ℝ) / ((tVal : ℝ) + 1) - (dens B : ℝ)|)
-    (fun hdensB _ hp => Finset.mem_filter.2 ⟨Finset.mem_univ _,
-      expanderWalk_bpp_deviation_of_wrong h hdensB hp⟩) (fun _ hgap => ?_)
-  have : (tVal : ℝ) = 18874368 * ((q.eval (enc a).length + 1 : ℕ) : ℝ) := by
-    simp [tVal, expanderBppStepFactor]
-  simpa only [pow_one] using
-    (G.dens_filter_abs_visitCount_div_sub_dens_gt_le B (δ := (1 / 8 : ℝ)) (by norm_num) tVal).trans
-      (mul_le_mul_of_nonneg_left (Real.exp_le_exp.mpr (by nlinarith)) (by norm_num))
+    (fun hdensB pWalk hp => Finset.mem_filter.2 ⟨Finset.mem_univ _, ?_⟩) (fun _ hgap => ?_)
+  · cases b
+    · rw [Bool.not_false, decide_eq_true_iff] at hp
+      have havg : (1 / 2 : ℝ) < (G.visitCount B pWalk : ℝ) / ((tVal : ℝ) + 1) :=
+        (div_lt_div_iff₀ (by norm_num) (by positivity)).2 (by cast_linarith)
+      have hd_le : (dens B : ℝ) ≤ 1 / 3 :=
+        hdensB ▸ (div_le_div_iff₀ (by positivity) (by norm_num)).2 (by
+          have : 3 * #{r : BitString (p.eval n) | V (a, List.ofFn r) = true} ≤ _ :=
+            boundedErrorAt_false_iff.1 h
+          cast_linarith)
+      exact lt_abs.2 (Or.inl (by linarith))
+    · rw [Bool.not_true, decide_eq_false_iff_not, not_lt] at hp
+      have havg : (G.visitCount B pWalk : ℝ) / ((tVal : ℝ) + 1) ≤ 1 / 2 :=
+        (div_le_div_iff₀ (by positivity) (by norm_num)).2 (by cast_linarith)
+      have hd_ge : (2 / 3 : ℝ) ≤ (dens B : ℝ) :=
+        hdensB ▸ (div_le_div_iff₀ (by norm_num) (by positivity)).2 (by
+          have : 2 * 2 ^ p.eval n ≤ 3 * #{r : BitString (p.eval n) | V (a, List.ofFn r) = true} :=
+            boundedErrorAt_true_iff.1 h
+          cast_linarith)
+      exact lt_abs.2 (Or.inr (by linarith))
+  · have htReal : (18874368 : ℝ) * ((q.eval n + 1 : ℕ) : ℝ) ≤ (tVal : ℝ) + 1 := by
+      simp only [tVal, tPoly, expanderBppStepFactor, Polynomial.eval_mul, Polynomial.eval_add,
+        Polynomial.eval_C, Polynomial.eval_one]
+      cast_linarith
+    simpa only [pow_one] using
+      (G.dens_filter_abs_visitCount_div_sub_dens_gt_le B (δ := (1 / 8 : ℝ))
+        (by norm_num) tVal).trans
+        (mul_le_mul_of_nonneg_left (Real.exp_le_exp.mpr (by nlinarith)) (by norm_num))
 
 /-- **Randomness-efficient bounded-error amplification for promise problems**
 ([CohenWigderson1989], [ImpagliazzoZuckerman1989], [Gillman1998]): strict majority over
@@ -774,10 +741,11 @@ theorem mem_PromiseBPP_iff_exists_additiveRandomness {α : Type} {enc : α ↪ L
       4 * expanderBppStepFactor, fun q =>
       ⟨expanderWalkMajority enc (Polynomial.C expanderBppStepFactor * (q + 1)) p V,
         computableInPolyTime_expanderWalkMajority hV _ _,
-        (show p + 1 + Polynomial.C (4 * expanderBppStepFactor) * (q + 1) =
-            p + 1 + Polynomial.C (4 * expanderBppStepFactor) +
-              Polynomial.C (4 * expanderBppStepFactor) * q by ring) ▸ h.expanderWalk q⟩⟩,
-    fun ⟨p, C, h⟩ => let ⟨V, hV, h2⟩ := h 2
+        (show p + 1 + Polynomial.C (4 * expanderBppStepFactor) +
+          Polynomial.C (4 * expanderBppStepFactor) * q =
+            p + 1 + Polynomial.C (4 * expanderBppStepFactor) * (q + 1) by ring) ▸
+          h.expanderWalk q⟩⟩,
+   fun ⟨p, C, h⟩ => let ⟨V, hV, h2⟩ := h 2
       ⟨p + Polynomial.C C * 2, V, hV, h2.solvesWithBoundedError fun _ => by simp⟩⟩
 
 /-- **Additive-randomness characterization of `BPP`** ([CohenWigderson1989],

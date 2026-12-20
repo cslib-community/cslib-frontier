@@ -23,7 +23,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Tactic.CircuitBound
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -130,7 +129,7 @@ private def mismatchOr : Formula extSignature 3 :=
 
 private theorem finAppend_equivFin {q s : ℕ} (x : BitString q) (e : Fin s → Bool) (w : Wire q s) :
     Fin.append x e (Wire.equivFin q s w) = Wire.elim x e w := by
-  cases w <;> simp [circuit_simps]
+  cases w <;> simp
 
 private def gateMismatch {q m_out : ℕ} (Q : Circuit Boolean.signature q m_out) (k : Fin Q.size) :
     Circuit extSignature (q + Q.size) 1 :=
@@ -146,51 +145,39 @@ private def gateMismatch {q m_out : ℕ} (Q : Circuit Boolean.signature q m_out)
     (mismatchOr.rename
       ![outFin, Wire.equivFin q Q.size (ws 0), Wire.equivFin q Q.size (ws 1)]).toCircuit
 
-private theorem fanInAtMost_rename_toCircuit {σ : Signature} {n m K : ℕ} (f : Fin n → Fin m)
-    (F : Formula σ n) (hF : F.FanInAtMost K) : (F.rename f).toCircuit.FanInAtMost K := by
-  induction F with
-  | input _ => exact Circuit.fanInAtMost_wiring _ _
-  | gate op sub ih =>
-    have h1 : (Circuit.oneGate (σ := σ) op id).FanInAtMost K :=
-      Program.fanInAtMost_iff.2 fun k => by
-        rw [Fin.eq_zero k]
-        exact hF.1
-    exact h1.comp (Circuit.fanInAtMost_pi fun i => ih i (hF.2 i))
-
 private theorem depth_gateMismatch_le {q m_out : ℕ} (Q : Circuit Boolean.signature q m_out)
     (k : Fin Q.size) : (gateMismatch Q k).depth ≤ 3 := by
+  have hren {n m : ℕ} (f : Fin n → Fin m) (F : Formula extSignature n) (hd : F.depth ≤ 3) :
+      (F.rename f).toCircuit.depth ≤ 3 := by circuit_bound [Formula.rename]
   unfold gateMismatch
-  rcases Q.program.lines k with ⟨op, _⟩
-  cases op <;> try cases ‹Bool›
-  all_goals refine (Formula.depth_toCircuit_le _).trans ?_
-  all_goals simpa [Formula.rename] using
-    (Formula.depth_bind_le (c := 0) (fun _ => by simp) _).trans (by decide)
+  rcases Q.program.lines k with ⟨⟨_ | _⟩ | _ | _ | _, _⟩ <;> exact hren _ _ (by decide)
 
 private theorem size_gateMismatch_le {q m_out : ℕ} (Q : Circuit Boolean.signature q m_out)
     (k : Fin Q.size) : (gateMismatch Q k).size ≤ 8 := by
   unfold gateMismatch
-  rcases Q.program.lines k with ⟨op, _⟩
-  cases op <;> try cases ‹Bool›
-  all_goals rw [Formula.size_toCircuit, ← Formula.cost_one, Formula.cost_rename]
-  all_goals decide
+  rcases Q.program.lines k with ⟨⟨_ | _⟩ | _ | _ | _, _⟩ <;>
+    simp only [Formula.size_toCircuit, ← Formula.cost_one, Formula.cost_rename] <;> decide
 
-private theorem cost_program_gateMismatch_le {q m_out : ℕ} (Q : Circuit Boolean.signature q m_out)
-    (k : Fin Q.size) : (gateMismatch Q k).program.cost extSignature.Arity ≤ 16 := by
-  unfold gateMismatch
-  rcases Q.program.lines k with ⟨op, _⟩
-  cases op <;> try cases ‹Bool›
-  all_goals rw [Formula.cost_toCircuit, Formula.cost_rename]
-  all_goals decide
+private theorem totalFanIn_gateMismatch_le {q m_out : ℕ} (Q : Circuit Boolean.signature q m_out)
+    (k : Fin Q.size) : (gateMismatch Q k).totalFanIn ≤ 16 := by
+  unfold gateMismatch Circuit.totalFanIn
+  rcases Q.program.lines k with ⟨⟨_ | _⟩ | _ | _ | _, _⟩ <;>
+    simp only [Formula.cost_toCircuit, Formula.cost_rename] <;> decide
 
 private theorem fanInAtMost_gateMismatch {q m_out : ℕ} (Q : Circuit Boolean.signature q m_out)
     (k : Fin Q.size) : (gateMismatch Q k).FanInAtMost 3 := by
+  have hren {n m : ℕ} (f : Fin n → Fin m) (F : Formula extSignature n) (hF : F.FanInAtMost 3) :
+      (F.rename f).toCircuit.FanInAtMost 3 := by
+    induction F with
+    | input _ => exact Circuit.fanInAtMost_wiring _ _
+    | gate _ _ ih =>
+      exact Circuit.FanInAtMost.comp (Program.fanInAtMost_iff.2 fun k => Fin.eq_zero k ▸ hF.1)
+        (Circuit.fanInAtMost_pi fun i => ih i (hF.2 i))
   unfold gateMismatch
-  rcases Q.program.lines k with ⟨op, _⟩
-  cases op <;> try cases ‹Bool›
-  all_goals exact fanInAtMost_rename_toCircuit _ _ (by
-    simp [Formula.FanInAtMost, mismatchConstFalse, mismatchConstTrue, mismatchNot, mismatchAnd,
-      mismatchOr, fOr2, fOr3, fAnd2, fAnd3, fNot, Fin.forall_fin_succ, extSignature,
-      ExtOp.arity, Unbounded.Op.arity])
+  rcases Q.program.lines k with ⟨⟨_ | _⟩ | _ | _ | _, _⟩ <;>
+    exact hren _ _ (by simp [Formula.FanInAtMost, mismatchConstFalse, mismatchConstTrue,
+      mismatchNot, mismatchAnd, mismatchOr, fNot, fAnd2, fAnd3, fOr2, fOr3, extSignature,
+      ExtOp.arity, Unbounded.Op.arity, Fin.forall_fin_succ])
 
 private theorem eval_gateMismatch (g : ∀ m, BooleanFunction m) {q m_out : ℕ}
     (Q : Circuit Boolean.signature q m_out) (k : Fin Q.size)
@@ -201,11 +188,18 @@ private theorem eval_gateMismatch (g : ∀ m, BooleanFunction m) {q m_out : ℕ}
   have hout : Fin.append x e ⟨q + k.val, by omega⟩ = e k := Fin.append_right x e k
   unfold gateMismatch
   rcases Q.program.lines k with ⟨op, ws⟩
-  cases op <;> try cases ‹Bool›
-  all_goals simp [mismatchConstFalse, mismatchConstTrue, mismatchNot, mismatchAnd, mismatchOr,
-    fOr2, fOr3, fAnd2, fAnd3, fNot, hout, finAppend_equivFin, Boolean.interpretation,
-    Fin.exists_fin_succ, Fin.forall_fin_succ]
-  all_goals grind
+  cases op with
+  | const b =>
+    cases b <;>
+      simp [mismatchConstFalse, mismatchConstTrue, fNot, hout, Boolean.interpretation]
+  | not =>
+    cases he : e k <;> cases h0 : Wire.elim x e (ws 0) <;>
+      simp [mismatchNot, fOr2, fAnd2, fNot, hout, finAppend_equivFin, Boolean.interpretation,
+        he, h0]
+  | and | or =>
+    cases he : e k <;> cases h0 : Wire.elim x e (ws 0) <;> cases h1 : Wire.elim x e (ws 1) <;>
+      simp [mismatchAnd, mismatchOr, fOr3, fAnd3, fAnd2, fNot, hout, finAppend_equivFin,
+        Boolean.interpretation, Fin.exists_fin_succ, Fin.forall_fin_succ, he, h0, h1]
 
 private def gateMismatchCode (nW q k : ℕ) (g : Boolean.Op × List ℕ) :
     List (ExtOp × List ℕ) × List ℕ :=
@@ -221,23 +215,10 @@ private theorem code_gateMismatch {q m_out : ℕ} (Q : Circuit Boolean.signature
     (gateMismatch Q k).code =
       gateMismatchCode (q + Q.size) q k.val (Q.program.lines k).code := by
   unfold gateMismatch gateMismatchCode
-  rcases Q.program.lines k with ⟨op, ws⟩
-  cases op with
-  | const b => cases b <;> exact (Circuit.formulaCode_eq_code _ _).symm
-  | not | and | or =>
-    rw [← Circuit.formulaCode_eq_code]
-    congr 1
-    funext i
-    fin_cases i <;> simp [Line.code, List.ofFn_succ, Wire.toNat]
-
-private theorem map_zipIdx_gateMismatchCode {q m_out : ℕ} (Q : Circuit Boolean.signature q m_out) :
-    Q.code.1.zipIdx.map (fun gk => gateMismatchCode (q + Q.size) q gk.2 gk.1) =
-      List.ofFn fun k : Fin Q.size => (gateMismatch Q k).code := by
-  rw [show Q.code.1 = Q.program.code from rfl]
-  refine List.ext_getElem
-    (by rw [List.length_map, List.length_zipIdx, Program.length_code, List.length_ofFn])
-    fun i _ _ => ?_
-  simp [Program.code_eq_ofFn_lines, code_gateMismatch]
+  rcases Q.program.lines k with ⟨⟨_ | _⟩ | _ | _ | _, ws⟩ <;>
+    rw [← Circuit.formulaCode_eq_code] <;>
+    congr 1 <;> funext i <;> fin_cases i <;>
+    simp [Line.code, List.ofFn_succ, Wire.toNat]
 
 private theorem computableInPolyTime_gateMismatchCode :
     ComputableInPolyTime
@@ -247,15 +228,14 @@ private theorem computableInPolyTime_gateMismatchCode :
       (Circuit.encCode encExtOp) := by
   let In := (ℕ × ℕ) × ((Boolean.Op × List ℕ) × ℕ)
   let encIn := encProd (encProd encNat encNat) (encProd Boolean.encGate encUnary)
-  have hout : ComputableInPolyTime (fun p : In => p.1.2 + p.2.2) encIn encNat := by polytime
+  refine ComputableInPolyTime.finite_cases (tag := fun p : In => p.2.1.1)
+    (branch := fun op (p : In) => gateMismatchCode p.1.1 p.1.2 p.2.2 (op, p.2.1.2))
+    (by polytime) fun op => ?_
   have hw (j : ℕ) : ComputableInPolyTime (fun p : In => p.2.1.2.getD j 0) encIn encNat :=
     ComputableInPolyTime.listGetD_binary 0 (by polytime) (by polytime)
-  refine ComputableInPolyTime.finite_cases (tag := fun p : In => p.2.1.1)
-    (branch := fun op p => gateMismatchCode p.1.1 p.1.2 p.2.2 (op, p.2.1.2))
-    (by polytime) fun op => ?_
-  cases op <;> try cases ‹Bool›
-  all_goals refine Circuit.computableInPolyTime_formulaCode _ (by polytime) fun i => ?_
-  all_goals fin_cases i <;> first | exact hout | exact hw 0 | exact hw 1
+  rcases op with ⟨_ | _⟩ | _ | _ | _ <;>
+    exact Circuit.computableInPolyTime_formulaCode _ (by polytime) fun i => by
+      fin_cases i <;> first | exact hw _ | polytime
 
 private def allWiresExt {q s : ℕ} (E : Circuit extSignature q s) :
     Circuit extSignature q (q + s) :=
@@ -263,8 +243,8 @@ private def allWiresExt {q s : ℕ} (E : Circuit extSignature q s) :
 
 private theorem code_allWiresExt {q s : ℕ} (E : Circuit extSignature q s) :
     (allWiresExt E).code = Circuit.appendCode q ([], List.range q) E.code := by
-  rw [allWiresExt, Circuit.code_append,
-    Circuit.code_wiring_eq_map (f := (id : Fin q → Fin q)) (g := id) (fun _ => rfl), List.map_id]
+  simp [allWiresExt, Circuit.code_append,
+    Circuit.code_wiring_eq_map (f := (id : Fin q → Fin q)) (g := id) (fun _ => rfl)]
 
 end GateMismatchHelpers
 
@@ -298,26 +278,20 @@ theorem size_verifyDeMorganExt_le {q m_out : ℕ} (Q : Circuit Boolean.signature
 theorem totalFanIn_verifyDeMorganExt_le {q m_out : ℕ} (Q : Circuit Boolean.signature q m_out)
     (E : Circuit extSignature q Q.size) :
     (verifyDeMorganExt Q E).totalFanIn ≤ E.totalFanIn + 17 * Q.size := by
-  have hsum : (∑ k : Fin Q.size, (gateMismatch Q k).totalFanIn) ≤ 16 * Q.size := by
-    simpa [Circuit.totalFanIn, Nat.mul_comm] using Finset.sum_le_card_nsmul Finset.univ _ 16
-      fun k _ => cost_program_gateMismatch_le Q k
-  simp [verifyDeMorganExt, allWiresExt, Circuit.totalFanIn_comp, Circuit.totalFanIn_append,
-    Circuit.totalFanIn_wiring, Circuit.totalFanIn_pi, Circuit.totalFanIn_oneGate, extSignature,
-    ExtOp.arity, Unbounded.Op.arity]
-  omega
+  have := totalFanIn_gateMismatch_le Q
+  circuit_bound [verifyDeMorganExt, allWiresExt, Circuit.totalFanIn_comp,
+    Circuit.totalFanIn_append, Circuit.totalFanIn_wiring, Circuit.totalFanIn_pi,
+    Circuit.totalFanIn_oneGate, extSignature, ExtOp.arity, Unbounded.Op.arity]
 
 /-- Per-gate fan-in bound for `verifyDeMorganExt`. -/
 theorem fanInAtMost_verifyDeMorganExt {q m_out K : ℕ} (Q : Circuit Boolean.signature q m_out)
     (E : Circuit extSignature q Q.size) (hE : E.FanInAtMost K) :
-    (verifyDeMorganExt Q E).FanInAtMost (max K (max Q.size 3)) := by
-  have h1 : (Circuit.oneGate (σ := extSignature) (.ac (.or Q.size)) id).FanInAtMost
-      (max K (max Q.size 3)) :=
-    Program.fanInAtMost_iff.2 fun k => by
-      rw [Fin.eq_zero k]
-      exact (le_max_left Q.size 3).trans (le_max_right _ _)
-  exact (h1.comp (Circuit.fanInAtMost_pi fun k =>
-    (fanInAtMost_gateMismatch Q k).mono ((le_max_right Q.size 3).trans (le_max_right _ _)))).comp
-    ((Circuit.fanInAtMost_wiring _ _).append (hE.mono (le_max_left _ _)))
+    (verifyDeMorganExt Q E).FanInAtMost (max K (max Q.size 3)) :=
+  (Circuit.FanInAtMost.comp
+    (Program.fanInAtMost_iff.2 fun k => Fin.eq_zero k ▸ le_max_of_le_right (le_max_left ..))
+    (Circuit.fanInAtMost_pi fun k =>
+      (fanInAtMost_gateMismatch Q k).mono (le_max_of_le_right (le_max_right ..)))).comp
+    ((Circuit.fanInAtMost_wiring _ _).append (hE.mono (le_max_left ..)))
 
 /-- Exact pointwise characterization of `verifyDeMorganExt`: evaluates to `false` on `idx` iff `E`
 matches every gate value of `Q` on `idx`, under any extended gate interpretation `g`. -/
@@ -326,12 +300,13 @@ theorem eval_verifyDeMorganExt_eq_false_iff (g : ∀ k, BooleanFunction k) {q m_
     (idx : BitString q) :
     (verifyDeMorganExt Q E).eval (extInterpretation g) idx 0 = false ↔
       E.eval (extInterpretation g) idx = Q.program.eval Boolean.interpretation idx := by
-  simp only [verifyDeMorganExt, allWiresExt, circuit_simps, Function.comp_id, id_eq,
+  simp only [verifyDeMorganExt, allWiresExt, Circuit.eval_comp, Circuit.eval_oneGate,
+    Circuit.eval_pi, Circuit.eval_append, Circuit.eval_wiring, Function.comp_id, id_eq,
     extInterpretation_ac, interpretation_or, eval_gateMismatch, decide_eq_false_iff_not,
     not_exists, bne_iff_ne, ne_eq, not_not]
-  refine ⟨fun hall => funext fun k =>
-      congrFun (Q.program.eq_trace_of_forall_gate (I := Boolean.interpretation)
-        (v := Wire.elim idx (E.eval (extInterpretation g) idx)) (fun _ => rfl) hall) (.gate k),
+  exact ⟨fun hall => funext fun k => congrFun (Q.program.eq_trace_of_forall_gate
+    (I := Boolean.interpretation) (v := Wire.elim idx (E.eval (extInterpretation g) idx))
+    (fun _ => rfl) hall) (.gate k),
     fun heq k => heq ▸ Q.program.trace_gate Boolean.interpretation idx k⟩
 
 /-- Code-level compiler matching `(verifyDeMorganExt Q E).code`. -/
@@ -349,16 +324,17 @@ def verifyDeMorganExtCode (q : ℕ) (qGates : List (Boolean.Op × List ℕ))
 theorem code_verifyDeMorganExt {q m_out : ℕ} (Q : Circuit Boolean.signature q m_out)
     (E : Circuit extSignature q Q.size) :
     (verifyDeMorganExt Q E).code = verifyDeMorganExtCode q Q.code.1 E.code := by
-  have horS : (Circuit.oneGate (σ := extSignature) (.ac (.or Q.size)) id).code =
-      ([(.ac (.or Q.size), List.range Q.size)], [Q.size]) := by
-    rw [Circuit.code_oneGate]
-    congr 1
-    simp only [List.cons.injEq, Prod.mk.injEq, true_and, and_true]
-    exact List.ext_getElem (by simp) fun i _ _ => by simp
   unfold verifyDeMorganExt verifyDeMorganExtCode
   dsimp only
-  rw [Circuit.code_comp, Circuit.code_comp, Circuit.code_pi, code_allWiresExt, horS,
-    Circuit.length_code_fst, map_zipIdx_gateMismatchCode]
+  rw [Circuit.code_comp, Circuit.code_comp, Circuit.code_pi, code_allWiresExt,
+    Circuit.length_code_fst]
+  congr 2
+  · simp [Circuit.code_oneGate, List.ext_getElem_iff]
+  · refine congrArg _ (List.ext_getElem (by simp [Circuit.length_code_fst Q]) fun i _ _ => ?_)
+    simp only [List.getElem_map, List.getElem_zipIdx, List.getElem_ofFn, zero_add,
+      code_gateMismatch]
+    congr 1
+    simp [Circuit.code, Program.code_eq_ofFn_lines]
 
 /-- `verifyDeMorganExtCode` is computable in polynomial time. -/
 theorem computableInPolyTime_verifyDeMorganExtCode :
@@ -367,26 +343,23 @@ theorem computableInPolyTime_verifyDeMorganExtCode :
         verifyDeMorganExtCode p.1 p.2.1 p.2.2)
       (encProd encUnary (encProd (encList Boolean.encGate) (Circuit.encCode encExtOp)))
       (Circuit.encCode encExtOp) := by
-  let encE := Circuit.encCode encExtOp
   let In := ℕ × (List (Boolean.Op × List ℕ) × (List (ExtOp × List ℕ) × List ℕ))
-  let encIn := encProd encUnary (encProd (encList Boolean.encGate) encE)
-  have _ : ComputableInPolyTime
-      (fun p : In => p.2.1.zipIdx.map fun gk =>
-        gateMismatchCode (p.1 + p.2.1.length) p.1 gk.2 gk.1)
-      encIn (encList encE) :=
-    ComputableInPolyTime.mapWith computableInPolyTime_gateMismatchCode
-      (show ComputableInPolyTime (fun p : In => (p.1 + p.2.1.length, p.1)) encIn
-        (encProd encNat encNat) by polytime)
-      ((ComputableInPolyTime.zipIdx Boolean.encGate).comp
-        (show ComputableInPolyTime (fun p : In => p.2.1) encIn (encList Boolean.encGate) by
-          polytime))
-  have _ : ComputableInPolyTime (fun p : In => List.range p.2.1.length) encIn (encList encNat) :=
+  let encIn := encProd encUnary (encProd (encList Boolean.encGate) (Circuit.encCode encExtOp))
+  have hr1 : ComputableInPolyTime (fun p : In => List.range p.2.1.length) encIn (encList encNat) :=
     ComputableInPolyTime.range_binary.comp (by polytime)
-  have _ : ComputableInPolyTime (fun p : In => ExtOp.ac (.or p.2.1.length)) encIn encExtOp :=
+  have hr2 : ComputableInPolyTime (fun p : In => List.range p.1) encIn (encList encNat) :=
+    ComputableInPolyTime.range_binary.comp (by polytime)
+  have hor : ComputableInPolyTime (fun p : In => ExtOp.ac (.or p.2.1.length)) encIn encExtOp :=
     computableInPolyTime_extOr.comp (by polytime)
-  have _ : ComputableInPolyTime (fun p : In => List.range p.1) encIn (encList encNat) :=
-    ComputableInPolyTime.range_binary.comp (by polytime)
-  polytime [verifyDeMorganExtCode]
+  exact Circuit.computableInPolyTime_compCode (by polytime)
+    (Circuit.computableInPolyTime_compCode (by polytime) (by polytime)
+      (Circuit.computableInPolyTime_appendCodes (by polytime)
+        (ComputableInPolyTime.mapWith computableInPolyTime_gateMismatchCode
+          (show ComputableInPolyTime (fun p : In => (p.1 + p.2.1.length, p.1)) encIn
+            (encProd encNat encNat) by polytime)
+          ((ComputableInPolyTime.zipIdx Boolean.encGate).comp
+            (show ComputableInPolyTime (fun p : In => p.2.1) encIn _ by polytime)))))
+    (Circuit.computableInPolyTime_appendCode (by polytime) (by polytime) (by polytime))
 
 /-- Zero-overhead projection of the output wire `Q.outputs 0` from a candidate wire-evaluator
 `E`. -/
@@ -398,7 +371,8 @@ def extractOutput0Ext {q : ℕ} (Q : Circuit Boolean.signature q 1)
 /-- `extractOutput0Ext` adds no gates to `E`. -/
 @[simp] theorem size_extractOutput0Ext {q : ℕ} (Q : Circuit Boolean.signature q 1)
     (E : Circuit extSignature q Q.size) : (extractOutput0Ext Q E).size = E.size := by
-  simp [extractOutput0Ext, allWiresExt]
+  simp only [extractOutput0Ext, allWiresExt, Circuit.size_comp, Circuit.size_wiring,
+    Circuit.size_append, zero_add, add_zero]
 
 /-- `extractOutput0Ext` adds no depth to `E`. -/
 theorem depth_extractOutput0Ext_le {q : ℕ} (Q : Circuit Boolean.signature q 1)
@@ -416,7 +390,8 @@ theorem eval_extractOutput0Ext (g : ∀ k, BooleanFunction k) {q : ℕ}
     (Q : Circuit Boolean.signature q 1) (E : Circuit extSignature q Q.size) (idx : BitString q) :
     (extractOutput0Ext Q E).eval (extInterpretation g) idx 0 =
       Wire.elim idx (E.eval (extInterpretation g) idx) (Q.outputs 0) := by
-  simp [extractOutput0Ext, allWiresExt, circuit_simps, finAppend_equivFin]
+  simp only [extractOutput0Ext, allWiresExt, Circuit.eval_comp, Circuit.eval_wiring,
+    Circuit.eval_append, Function.comp_apply, Function.comp_id, finAppend_equivFin]
 
 /-- Acceptance-count sandwich between `extractOutput0Ext`, `Q`, and `verifyDeMorganExt`. -/
 theorem satCount_extractOutput0Ext_le_add_verifyDeMorganExt (g : ∀ k, BooleanFunction k) {q : ℕ}
@@ -426,11 +401,10 @@ theorem satCount_extractOutput0Ext_le_add_verifyDeMorganExt (g : ∀ k, BooleanF
         (verifyDeMorganExt Q E).satCount (extInterpretation g) := by
   refine (card_le_card fun idx hidx => ?_).trans (card_union_le _ _)
   simp only [mem_filter, mem_univ, true_and, mem_union] at hidx ⊢
-  cases hv : (verifyDeMorganExt Q E).eval (extInterpretation g) idx 0 with
-  | true => exact Or.inr rfl
-  | false =>
-    left
-    rwa [eval_extractOutput0Ext, (eval_verifyDeMorganExt_eq_false_iff g Q E idx).1 hv] at hidx
+  cases hv : (verifyDeMorganExt Q E).eval (extInterpretation g) idx 0
+  · exact Or.inl <| by
+      rwa [eval_extractOutput0Ext, (eval_verifyDeMorganExt_eq_false_iff g Q E idx).1 hv] at hidx
+  · exact Or.inr rfl
 
 /-- Code-level compiler matching `(extractOutput0Ext Q E).code`. -/
 def extractOutput0ExtCode (q : ℕ) (qOutputs : List ℕ)
@@ -451,11 +425,12 @@ theorem computableInPolyTime_extractOutput0ExtCode :
         extractOutput0ExtCode p.1 p.2.1 p.2.2)
       (encProd encUnary (encProd (encList encNat) (Circuit.encCode encExtOp)))
       (Circuit.encCode encExtOp) := by
-  have _ : ComputableInPolyTime
+  have hr : ComputableInPolyTime
       (fun p : ℕ × (List ℕ × (List (ExtOp × List ℕ) × List ℕ)) => List.range p.1)
       (encProd encUnary (encProd (encList encNat) (Circuit.encCode encExtOp))) (encList encNat) :=
     ComputableInPolyTime.range_binary.comp (by polytime)
-  polytime [extractOutput0ExtCode]
+  exact Circuit.computableInPolyTime_compCode (by polytime) (by polytime)
+    (Circuit.computableInPolyTime_appendCode (by polytime) (by polytime) (by polytime))
 
 end VerifyAndExtractExt
 
@@ -480,58 +455,50 @@ theorem exists_wireEvaluatorExt_of_circuitEval_mem_TC0
   classical
   obtain ⟨d₀, s, hs_poly, hU⟩ : circuitEvalLanguage ∈ TC0Wires := TC0_eq_TC0Wires ▸ hEval
   obtain ⟨Cs, ds, hs_le⟩ := polynomiallyBounded_iff_le.1 hs_poly
-  obtain ⟨Cb, db, hbigB_le⟩ := polynomiallyBounded_iff_le.1 (show PolynomiallyBounded
-    (fun n => Cs * (n + 124 * (n + 2) ^ 2 + 1) ^ ds + 2) by fun_prop)
-  let K : ℕ := 32 * (Cb + 2) * (Cb + 1) * (Cb + 2)
-  refine ⟨d₀, K, (db + 1) * 3, fun {q m_out} Q => ?_⟩
+  obtain ⟨Cb, db, hbigB_le⟩ := polynomiallyBounded_iff_le.1
+    (show PolynomiallyBounded fun n => Cs * (n + 124 * (n + 2) ^ 2 + 1) ^ ds + 2 by fun_prop)
+  refine ⟨d₀, 32 * (Cb + 2) * (Cb + 1) * (Cb + 2), (db + 1) * 3, fun {q m_out} Q => ?_⟩
+  set M := q + Q.size + 1
   have hgate (k : Fin Q.size) : ∃ Ek : Circuit extSignature q 1,
       (∀ idx, Ek.eval (extInterpretation majority) idx 0 =
         Q.program.eval Boolean.interpretation idx k) ∧
-      Ek.depth ≤ d₀ + 1 ∧ Ek.size ≤ Cb * (q + Q.size + 1) ^ db ∧
-      Ek.totalFanIn ≤ Cb * (q + Q.size + 1) ^ db := by
+      Ek.depth ≤ d₀ + 1 ∧ Ek.size ≤ Cb * M ^ db ∧ Ek.totalFanIn ≤ Cb * M ^ db := by
     let Qk : Circuit Boolean.signature q 1 := ⟨Q.program, fun _ => .gate k⟩
     obtain ⟨U, hUc, hUd, hUs, hUw⟩ := hU ((evalPrefix Qk).length + q)
-    have hlen : (evalPrefix Qk).length + q + 1 ≤
-        (q + Q.size) + 124 * ((q + Q.size) + 2) ^ 2 + 1 := by
-      nlinarith [length_evalPrefix_le_of_le (le_refl q) Qk (le_refl Q.size)]
-    have hs_b : s ((evalPrefix Qk).length + q) + 2 ≤ Cb * (q + Q.size + 1) ^ db :=
-      (Nat.add_le_add_right ((hs_le _).trans
-        (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hlen _))) 2).trans (hbigB_le (q + Q.size))
+    have hpref : (evalPrefix Qk).length ≤ 124 * (Q.size + 1) * (q + Q.size + 2) :=
+      length_evalPrefix_le_of_le le_rfl Qk le_rfl
+    have hs_bd : s ((evalPrefix Qk).length + q) + 2 ≤ Cb * M ^ db :=
+      (Nat.add_le_add_right ((hs_le _).trans (Nat.mul_le_mul_left Cs
+        (Nat.pow_le_pow_left (by nlinarith) ds))) 2).trans (hbigB_le (q + Q.size))
     refine ⟨hardwirePrefix toExt (evalPrefix Qk) U, fun idx => ?_,
       (depth_hardwirePrefix_le toExt _ U).trans (Nat.add_le_add_right hUd 1),
-      (size_hardwirePrefix toExt _ U).trans_le ((Nat.add_le_add_right hUs 2).trans hs_b),
-      (totalFanIn_hardwirePrefix toExt _ U).trans_le
-        ((hUw.trans (Nat.le_add_right _ 2)).trans hs_b)⟩
-    rw [congrFun (eval_hardwirePrefix _ U idx) 0, Circuit.computes_single_iff.mp hUc,
-      Bool.eq_iff_iff, Language.slice_eq_true_iff, BitString.ofFn_ofList (by simp),
-      mem_circuitEvalLanguage_evalPrefix]
-    rfl
+      (size_hardwirePrefix toExt _ U).trans_le (by omega),
+      (totalFanIn_hardwirePrefix toExt _ U).trans_le (by omega)⟩
+    rw [congrFun (eval_hardwirePrefix (evalPrefix Qk) U idx) 0,
+      congrFun (hUc (BitString.ofList _ (evalPrefix Qk ++ List.ofFn idx))) 0]
+    simp [single, Language.slice, BitString.ofFn_ofList, mem_circuitEvalLanguage_evalPrefix, Qk,
+      Circuit.eval]
   choose Ek hEk_eval hEk_depth hEk_size hEk_wires using hgate
   let E : Circuit extSignature q Q.size := Circuit.pi Ek
-  let M : ℕ := (q + Q.size + 1) ^ (db + 1)
-  have hsum_le (f : Fin Q.size → ℕ) (hf : ∀ k, f k ≤ Cb * (q + Q.size + 1) ^ db) :
-      ∑ k : Fin Q.size, f k ≤ Cb * M :=
-    ((Finset.sum_le_card_nsmul Finset.univ f _ fun k _ => hf k).trans_eq
-      (by simp : _ = Q.size * (Cb * (q + Q.size + 1) ^ db))).trans
-      ((Nat.mul_le_mul_right _ (by omega : Q.size ≤ q + Q.size + 1)).trans_eq
-        (by rw [mul_left_comm, ← pow_succ']))
-  have hE_size : E.size ≤ Cb * M := (Circuit.size_pi Ek).le.trans (hsum_le _ hEk_size)
-  have hE_wires : E.totalFanIn ≤ Cb * M := by
-    simpa [E, Circuit.totalFanIn, Circuit.cost_program_pi] using hsum_le _ hEk_wires
-  have hM1 : 1 ≤ M := Nat.one_le_pow _ _ (Nat.succ_pos _)
-  have hMq : q + Q.size + 1 ≤ M := Nat.le_self_pow (Nat.succ_ne_zero _) _
-  have hCb_le_K : Cb * M ≤ K * (q + Q.size + 1) ^ ((db + 1) * 3) :=
-    Nat.mul_le_mul
-      (show Cb ≤ 32 * (Cb + 2) * (Cb + 1) * (Cb + 2) by
-        nlinarith [Nat.mul_pos (Nat.succ_pos Cb) (Nat.succ_pos (Cb + 1))])
+  have hsum (f : Fin Q.size → ℕ) (hf : ∀ k, f k ≤ Cb * M ^ db) : ∑ k, f k ≤ Cb * M ^ (db + 1) :=
+    ((sum_le_card_nsmul univ f (Cb * M ^ db) fun k _ => hf k).trans_eq
+      (by simp only [card_univ, Fintype.card_fin, smul_eq_mul])).trans <|
+      (Nat.mul_le_mul_right (Cb * M ^ db) (by omega : Q.size ≤ M)).trans_eq (by ring)
+  have hE_size : E.size ≤ Cb * M ^ (db + 1) := (Circuit.size_pi Ek).le.trans (hsum _ hEk_size)
+  have hE_wires : E.totalFanIn ≤ Cb * M ^ (db + 1) :=
+    (Circuit.totalFanIn_pi Ek).le.trans (hsum _ hEk_wires)
+  have hM_le : q + Q.size + 1 ≤ M ^ (db + 1) := Nat.le_self_pow (Nat.succ_ne_zero db) _
+  have hpow1 : 1 ≤ M ^ (db + 1) := Nat.one_le_pow _ _ (Nat.succ_pos _)
+  have hCb_le : Cb * M ^ (db + 1) ≤ 32 * (Cb + 2) * (Cb + 1) * (Cb + 2) * M ^ ((db + 1) * 3) :=
+    Nat.mul_le_mul (by nlinarith [Nat.mul_pos (Nat.succ_pos Cb) (Nat.succ_pos (Cb + 1))])
       (Nat.pow_le_pow_right (Nat.succ_pos _) (by omega))
-  refine ⟨E, funext fun idx => funext fun k =>
-    (congrFun (Circuit.eval_pi Ek idx) k).trans (hEk_eval k idx),
-    Circuit.depth_pi_le Ek hEk_depth, hE_size.trans hCb_le_K, hE_wires.trans hCb_le_K,
-    (length_encCode_le_of_totalFanIn E).trans ?_⟩
-  calc _ ≤ 32 * ((Cb + 2) * M) * ((Cb + 1) * M) * ((Cb + 2) * M) := by gcongr <;> nlinarith
-    _ = (32 * (Cb + 2) * (Cb + 1) * (Cb + 2)) * M ^ 3 := by ring
-    _ = K * (q + Q.size + 1) ^ ((db + 1) * 3) := congrArg (K * ·) (pow_mul _ _ _).symm
+  refine ⟨E,
+    funext fun idx => funext fun k => (congrFun (Circuit.eval_pi Ek idx) k).trans (hEk_eval k idx),
+    Circuit.depth_pi_le Ek hEk_depth, hE_size.trans hCb_le, hE_wires.trans hCb_le,
+    (length_encCode_le_of_totalFanIn E).trans <|
+      (Nat.mul_le_mul (Nat.mul_le_mul (Nat.mul_le_mul_left 32 (by nlinarith : E.size + Q.size + 1 ≤
+        (Cb + 2) * M ^ (db + 1))) (by nlinarith : E.totalFanIn + 1 ≤ (Cb + 1) * M ^ (db + 1)))
+        (by nlinarith : q + E.size + 2 ≤ (Cb + 2) * M ^ (db + 1))).trans_eq (by ring)⟩
 
 end WireEvaluatorTC0
 

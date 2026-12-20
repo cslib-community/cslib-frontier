@@ -133,18 +133,15 @@ private def gateMismatchBM {q m_out : ℕ} (D : Circuit Boolean.signature q m_ou
 private theorem size_gateMismatchBM_le {q m_out : ℕ} (D : Circuit Boolean.signature q m_out)
     (k : Fin D.size) : (gateMismatchBM D k).size ≤ 7 := by
   unfold gateMismatchBM
-  rcases D.program.lines k with ⟨op, ws⟩
-  cases op <;> try cases ‹Bool›
-  all_goals circuit_bound [Formula.rename, bmMismatchConstFalse, bmMismatchConstTrue,
-    bmMismatchNot, bmMismatchAnd, bmMismatchOr]
+  rcases D.program.lines k with ⟨⟨_ | _⟩ | _ | _ | _, _⟩ <;>
+    simp only [Formula.size_toCircuit, ← Formula.cost_one, Formula.cost_rename] <;> decide
 
 private theorem depth_gateMismatchBM_le {q m_out : ℕ} (D : Circuit Boolean.signature q m_out)
     (k : Fin D.size) : (gateMismatchBM D k).depth ≤ 4 := by
+  have hren {n m : ℕ} (f : Fin n → Fin m) (F : Formula Boolean.signature n) (hd : F.depth ≤ 4) :
+      (F.rename f).toCircuit.depth ≤ 4 := by circuit_bound [Formula.rename]
   unfold gateMismatchBM
-  rcases D.program.lines k with ⟨op, ws⟩
-  cases op <;> try cases ‹Bool›
-  all_goals circuit_bound [Formula.rename, bmMismatchConstFalse, bmMismatchConstTrue,
-    bmMismatchNot, bmMismatchAnd, bmMismatchOr]
+  rcases D.program.lines k with ⟨⟨_ | _⟩ | _ | _ | _, _⟩ <;> exact hren _ _ (by decide)
 
 private theorem eval_gateMismatchBM {q m_out : ℕ} (D : Circuit Boolean.signature q m_out)
     (k : Fin D.size) (x : BitString q) (e : Fin D.size → Bool) :
@@ -153,10 +150,9 @@ private theorem eval_gateMismatchBM {q m_out : ℕ} (D : Circuit Boolean.signatu
         fun a => Wire.elim x e ((D.program.lines k).wires a)) := by
   have hout : Fin.append x e ⟨q + k.val, by omega⟩ = e k := finAppend_wireFin x e (.gate k)
   unfold gateMismatchBM
-  rcases D.program.lines k with ⟨op, ws⟩
-  cases op <;> try cases ‹Bool›
-  all_goals simp [bmMismatchConstFalse, bmMismatchConstTrue, bmMismatchNot, bmMismatchAnd,
-    bmMismatchOr, hout, finAppend_wireFin, Boolean.interpretation]
+  rcases D.program.lines k with ⟨⟨_ | _⟩ | _ | _ | _, _⟩ <;>
+    simp [bmMismatchConstFalse, bmMismatchConstTrue, bmMismatchNot, bmMismatchAnd,
+      bmMismatchOr, hout, finAppend_wireFin, Boolean.interpretation]
 
 private def orGateBM : Circuit Boolean.signature (1 + 1) 1 :=
   Circuit.oneGate (σ := Boolean.signature) .or id
@@ -220,14 +216,20 @@ theorem size_verifyDeMorganBM_le {q m_out : ℕ} (D : Circuit Boolean.signature 
 theorem depth_verifyDeMorganBM_le {q m_out : ℕ} (D : Circuit Boolean.signature q m_out)
     (E : Circuit Boolean.signature q D.size) :
     (verifyDeMorganBM D E).depth ≤ E.depth + Nat.clog 2 D.size + 4 := by
-  have := depth_gateMismatchBM_le D
-  circuit_bound [verifyDeMorganBM, allWiresBM, constFalseBM, orGateBM]
+  have hbal : (Circuit.balanced orGateBM (constFalseBM (q + D.size))
+      (List.ofFn (gateMismatchBM D))).depth ≤ 4 + Nat.clog 2 D.size :=
+    (Circuit.depth_balanced_le_max orGateBM (constFalseBM (q + D.size)) (D := 4)
+      (l := List.ofFn (gateMismatchBM D)) fun _ hC =>
+        (List.mem_ofFn.mp hC).elim fun k hk => hk ▸ depth_gateMismatchBM_le D k).trans <| by
+      simp [constFalseBM, orGateBM]
+  circuit_bound [verifyDeMorganBM, allWiresBM]
 
 /-- `extractOutput0BM B E` has exact gate count `E.size`. -/
 @[simp] theorem size_extractOutput0BM {q : ℕ} (B : Circuit Boolean.signature q 1)
     (E : Circuit Boolean.signature q B.size) :
     (extractOutput0BM B E).size = E.size := by
-  simp [extractOutput0BM, allWiresBM]
+  simp only [extractOutput0BM, allWiresBM, Circuit.size_comp, Circuit.size_wiring,
+    Circuit.size_append, zero_add, add_zero]
 
 /-- `extractOutput0BM B E` adds zero depth to `E`. -/
 theorem depth_extractOutput0BM_le {q : ℕ} (B : Circuit Boolean.signature q 1)
@@ -260,9 +262,9 @@ theorem eval_verifyDeMorganBM_eq_false_iff {q m_out : ℕ} (D : Circuit Boolean.
   simp only [verifyDeMorganBM, allWiresBM, Circuit.eval_comp, eval_balanced_orGateBM_eq_false_iff,
     Circuit.eval_append, Circuit.eval_wiring, Function.comp_id, List.mem_ofFn,
     forall_exists_index, forall_apply_eq_imp_iff, eval_gateMismatchBM, bne_eq_false_iff_eq]
-  refine ⟨fun hall => funext fun k =>
-      congrFun (D.program.eq_trace_of_forall_gate (I := Boolean.interpretation)
-        (v := Wire.elim idx (E.eval Boolean.interpretation idx)) (fun _ => rfl) hall) (.gate k),
+  exact ⟨fun hall => funext fun k => congrFun (D.program.eq_trace_of_forall_gate
+    (I := Boolean.interpretation) (v := Wire.elim idx (E.eval Boolean.interpretation idx))
+    (fun _ => rfl) hall) (.gate k),
     fun heq k => heq ▸ D.program.trace_gate Boolean.interpretation idx k⟩
 
 /-- Pointwise output agreement: whenever `E` matches `B.program.eval` on `idx`,
@@ -272,7 +274,8 @@ theorem eval_extractOutput0BM_of_eq {q : ℕ} (B : Circuit Boolean.signature q 1
     (heq : E.eval Boolean.interpretation idx = B.program.eval Boolean.interpretation idx) :
     (extractOutput0BM B E).eval Boolean.interpretation idx 0 =
       B.eval Boolean.interpretation idx 0 := by
-  simp only [extractOutput0BM, allWiresBM, circuit_simps, Function.comp_id, finAppend_wireFin, heq]
+  simp only [extractOutput0BM, allWiresBM, Circuit.eval_comp, Circuit.eval_wiring,
+    Circuit.eval_append, Function.comp_id, Function.comp_apply, finAppend_wireFin, heq]
   rfl
 
 /-- **Pointwise acceptance-count union bound** (powers PCP-free `NC^k`-`CAPP` verification):
@@ -286,11 +289,10 @@ theorem satCount_extractOutput0BM_le_add_verifyDeMorganBM {q : ℕ}
   classical
   refine (Finset.card_le_card fun idx hidx => ?_).trans (Finset.card_union_le _ _)
   simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_union] at hidx ⊢
-  cases hv : (verifyDeMorganBM B E).eval Boolean.interpretation idx 0 with
-  | true => exact Or.inr rfl
-  | false =>
-    left
-    rwa [← eval_extractOutput0BM_of_eq B E ((eval_verifyDeMorganBM_eq_false_iff B E idx).mp hv)]
+  cases hv : (verifyDeMorganBM B E).eval Boolean.interpretation idx 0
+  · exact Or.inl <| by
+      rwa [← eval_extractOutput0BM_of_eq B E ((eval_verifyDeMorganBM_eq_false_iff B E idx).mp hv)]
+  · exact Or.inr rfl
 
 /-- **Exact UNSAT characterization of `verifyAndOutputBM`**: unsatisfiable iff `E` computes all
 gate wires of `B` AND `B` is unsatisfiable. -/
@@ -302,9 +304,10 @@ theorem not_mem_CircuitSAT_verifyAndOutputBM_iff {q : ℕ}
   simp only [Cslib.Complexity.mem_CircuitSAT, not_exists, Bool.not_eq_true, verifyAndOutputBM,
     Circuit.eval_comp, Circuit.eval_append, eval_orGateBM, Bool.or_eq_false_iff, forall_and,
     eval_verifyDeMorganBM_eq_false_iff]
-  rw [← funext_iff]
-  exact and_congr_right fun hE => forall_congr' fun idx => by
-    rw [eval_extractOutput0BM_of_eq B E (congrFun hE idx)]
+  exact ⟨fun ⟨hver, hout⟩ => ⟨funext hver, fun idx =>
+      (eval_extractOutput0BM_of_eq B E (hver idx)).symm.trans (hout idx)⟩,
+    fun ⟨hE, hB⟩ => ⟨congrFun hE, fun idx =>
+      (eval_extractOutput0BM_of_eq B E (congrFun hE idx)).trans (hB idx)⟩⟩
 
 end VerifyDeMorganBM
 
@@ -338,26 +341,25 @@ theorem exists_wireEvaluatorBM_of_evalCircuits {sE dE : ℕ → ℕ}
       (∀ idx, Ek.eval Boolean.interpretation idx 0 =
         B.program.eval Boolean.interpretation idx k) ∧
       Ek.size ≤ sE N_max + 2 ∧ Ek.depth ≤ dE N_max + 1 := by
-    let Bk : Circuit Boolean.signature q 1 := ⟨B.program, fun _ => .gate k⟩
+    let Bk : Circuit Boolean.signature q 1 := ⟨B.program, fun _ => Wire.gate k⟩
     have hN : (evalPrefix Bk).length + q ≤ N_max :=
-      (Nat.add_le_add_right (length_evalPrefix_le_of_le le_rfl Bk le_rfl) q).trans_eq
+      (Nat.add_le_add_right (length_evalPrefix_le_of_le (R := B.size) le_rfl Bk le_rfl) q).trans_eq
         (Nat.add_comm _ _)
     obtain ⟨U, hUc, hUs, hUd⟩ := hEval ((evalPrefix Bk).length + q)
     refine ⟨prefixCircuit (evalPrefix Bk) U, fun idx => ?_,
-      (size_prefixCircuit _ U).trans_le ((Nat.add_le_add_left (hUs.trans (hsE hN)) 2).trans_eq
-        (Nat.add_comm _ _)),
-      (depth_prefixCircuit_le _ U).trans (Nat.add_le_add_right (hUd.trans (hdE hN)) 1)⟩
+      (size_prefixCircuit ..).trans_le
+        ((Nat.add_le_add_left (hUs.trans (hsE hN)) 2).trans_eq (Nat.add_comm 2 _)),
+      (depth_prefixCircuit_le ..).trans (Nat.add_le_add_right (hUd.trans (hdE hN)) 1)⟩
     rw [eval_prefixCircuit, Circuit.computes_single_iff.mp hUc, Bool.eq_iff_iff,
       Language.slice_eq_true_iff, List.ofFn_fin_append, List.ofFn_getElem,
       mem_circuitEvalLanguage_evalPrefix]
     rfl
   choose Ek hEk_eval hEk_size hEk_depth using hgate
-  have hE_size : (Circuit.pi Ek).size ≤ S_E := by
-    simpa [Circuit.size_pi] using Finset.sum_le_card_nsmul Finset.univ (fun k => (Ek k).size)
-      (sE N_max + 2) fun k _ => hEk_size k
-  exact ⟨Circuit.pi Ek, funext fun idx => funext fun k =>
-    (congrFun (Circuit.eval_pi Ek idx) k).trans (hEk_eval k idx),
-    hE_size, Circuit.depth_pi_le Ek hEk_depth, (Boolean.length_encCode_le _).trans (by gcongr)⟩
+  let E : Circuit Boolean.signature q B.size := Circuit.pi Ek
+  have hE_size : E.size ≤ S_E := by circuit_bound [E, S_E]
+  exact ⟨E,
+    funext fun idx => funext fun k => (congrFun (Circuit.eval_pi Ek idx) k).trans (hEk_eval k idx),
+    hE_size, Circuit.depth_pi_le Ek hEk_depth, (Boolean.length_encCode_le E).trans (by gcongr)⟩
 
 end WireEvaluatorBM
 
@@ -390,14 +392,14 @@ theorem spec_of_decodeWireEvalBM_eq_some {q sOut sE dE : ℕ} {w : List Bool}
     {E : Circuit Boolean.signature q sOut} (h : decodeWireEvalBM q sOut sE dE w = some E) :
     E.size ≤ sE ∧ E.depth ≤ dE ∧ 2 * (Boolean.encCode E.code).length ≤ w.length := by
   unfold decodeWireEvalBM at h
-  split at h <;> try cases h
-  split at h <;> try cases h
-  split_ifs at h with hbd
-  obtain rfl := Option.some.inj h
-  rw [Circuit.code_of_ofCode_eq_some ‹_›,
-    (Boolean.partialDecoderCode.decode_eq_some_iff _ _).mp ‹_›]
-  have := length_undelimit_add_dropDelimited_le w
-  exact ⟨hbd.1, hbd.2, by omega⟩
+  split at h <;> [cases h; split at h]
+  · cases h
+  · split_ifs at h with hbd
+    obtain rfl := Option.some.inj h
+    rw [Circuit.code_of_ofCode_eq_some ‹_›,
+      (Boolean.partialDecoderCode.decode_eq_some_iff _ _).mp ‹_›]
+    have := length_undelimit_add_dropDelimited_le w
+    exact ⟨hbd.1, hbd.2, by omega⟩
 
 /-- Total size- and depth-guarded gate-consistency circuit: emits `verifyDeMorganBM B E` on valid
 within-budget wire-evaluator certificates and `constTrueBM q` otherwise. -/
@@ -437,47 +439,46 @@ theorem outputCircuitBM_eq_of_decode_eq_some {q : ℕ} (B : Circuit Boolean.sign
     outputCircuitBM B sE dE w = extractOutput0BM B E := by
   simp only [outputCircuitBM, h]
 
+private theorem match_decodeWireEvalBM_le {q sE dE b : ℕ} {B : Circuit Boolean.signature q 1}
+    {w : List Bool} {f : Circuit Boolean.signature q 1 → ℕ}
+    {g : Circuit Boolean.signature q B.size → Circuit Boolean.signature q 1}
+    {c d : Circuit Boolean.signature q 1}
+    (hc : c = match decodeWireEvalBM q B.size sE dE w with | some E => g E | none => d)
+    (hnone : f d ≤ b) (hsome : ∀ E, E.size ≤ sE → E.depth ≤ dE → f (g E) ≤ b) : f c ≤ b := by
+  rw [hc]
+  rcases h : decodeWireEvalBM q B.size sE dE w with _ | E
+  · exact hnone
+  · exact hsome E (spec_of_decodeWireEvalBM_eq_some h).1 (spec_of_decodeWireEvalBM_eq_some h).2.1
+
 theorem size_verifyCircuitBM_le {q : ℕ} (B : Circuit Boolean.signature q 1) (sE dE : ℕ)
-    (w : List Bool) : (verifyCircuitBM B sE dE w).size ≤ sE + 8 * B.size + 1 := by
-  unfold verifyCircuitBM
-  split
-  · grind [spec_of_decodeWireEvalBM_eq_some ‹_›, size_verifyDeMorganBM_le]
-  · simp [constTrueBM]
+    (w : List Bool) : (verifyCircuitBM B sE dE w).size ≤ sE + 8 * B.size + 1 :=
+  match_decodeWireEvalBM_le rfl (by simp [constTrueBM]) fun E hsz _ =>
+    (size_verifyDeMorganBM_le B E).trans (by omega)
 
 theorem depth_verifyCircuitBM_le {q : ℕ} (B : Circuit Boolean.signature q 1) (sE dE : ℕ)
-    (w : List Bool) : (verifyCircuitBM B sE dE w).depth ≤ dE + Nat.clog 2 B.size + 4 := by
-  unfold verifyCircuitBM
-  split
-  · grind [spec_of_decodeWireEvalBM_eq_some ‹_›, depth_verifyDeMorganBM_le]
-  · simp [constTrueBM]
+    (w : List Bool) : (verifyCircuitBM B sE dE w).depth ≤ dE + Nat.clog 2 B.size + 4 :=
+  match_decodeWireEvalBM_le rfl (by simp [constTrueBM]) fun E _ hd =>
+    (depth_verifyDeMorganBM_le B E).trans (by omega)
 
 theorem size_outputCircuitBM_le {q : ℕ} (B : Circuit Boolean.signature q 1) (sE dE : ℕ)
-    (w : List Bool) : (outputCircuitBM B sE dE w).size ≤ sE + 1 := by
-  unfold outputCircuitBM
-  split
-  · grind [spec_of_decodeWireEvalBM_eq_some ‹_›, size_extractOutput0BM]
-  · simp [constFalseBM]
+    (w : List Bool) : (outputCircuitBM B sE dE w).size ≤ sE + 1 :=
+  match_decodeWireEvalBM_le rfl (by simp [constFalseBM]) fun E hsz _ =>
+    (size_extractOutput0BM B E).trans_le (Nat.le_succ_of_le hsz)
 
 theorem depth_outputCircuitBM_le {q : ℕ} (B : Circuit Boolean.signature q 1) (sE dE : ℕ)
-    (w : List Bool) : (outputCircuitBM B sE dE w).depth ≤ dE + 1 := by
-  unfold outputCircuitBM
-  split
-  · grind [spec_of_decodeWireEvalBM_eq_some ‹_›, depth_extractOutput0BM_le]
-  · simp [constFalseBM]
+    (w : List Bool) : (outputCircuitBM B sE dE w).depth ≤ dE + 1 :=
+  match_decodeWireEvalBM_le rfl (by simp [constFalseBM]) fun E _ hd =>
+    (depth_extractOutput0BM_le B E).trans (Nat.le_succ_of_le hd)
 
 theorem size_verifyAndOutputCertBM_le {q : ℕ} (B : Circuit Boolean.signature q 1) (sE dE : ℕ)
-    (w : List Bool) : (verifyAndOutputCertBM B sE dE w).size ≤ 2 * sE + 8 * B.size + 2 := by
-  unfold verifyAndOutputCertBM
-  split
-  · grind [spec_of_decodeWireEvalBM_eq_some ‹_›, size_verifyAndOutputBM_le]
-  · simp [constTrueBM]
+    (w : List Bool) : (verifyAndOutputCertBM B sE dE w).size ≤ 2 * sE + 8 * B.size + 2 :=
+  match_decodeWireEvalBM_le rfl (by simp [constTrueBM]) fun E hsz _ =>
+    (size_verifyAndOutputBM_le B E).trans (by omega)
 
 theorem depth_verifyAndOutputCertBM_le {q : ℕ} (B : Circuit Boolean.signature q 1) (sE dE : ℕ)
-    (w : List Bool) : (verifyAndOutputCertBM B sE dE w).depth ≤ dE + Nat.clog 2 B.size + 5 := by
-  unfold verifyAndOutputCertBM
-  split
-  · grind [spec_of_decodeWireEvalBM_eq_some ‹_›, depth_verifyAndOutputBM_le]
-  · simp [constTrueBM]
+    (w : List Bool) : (verifyAndOutputCertBM B sE dE w).depth ≤ dE + Nat.clog 2 B.size + 5 :=
+  match_decodeWireEvalBM_le rfl (by simp [constTrueBM]) fun E _ hd =>
+    (depth_verifyAndOutputBM_le B E).trans (by omega)
 
 /-- Pointwise acceptance-count union bound for the total guarded circuits `outputCircuitBM` and
 `verifyCircuitBM` (valid on every certificate `w`, including malformed ones). -/
@@ -486,10 +487,10 @@ theorem satCount_outputCircuitBM_le_add_verifyCircuitBM {q : ℕ}
     (outputCircuitBM B sE dE w).satCount Boolean.interpretation ≤
       B.satCount Boolean.interpretation +
         (verifyCircuitBM B sE dE w).satCount Boolean.interpretation := by
-  rcases h : decodeWireEvalBM q B.size sE dE w with _ | E
-  · simp [outputCircuitBM, h, Circuit.satCount, constFalseBM, Boolean.interpretation]
-  · simpa [outputCircuitBM, verifyCircuitBM, h] using
-      satCount_extractOutput0BM_le_add_verifyDeMorganBM B E
+  rcases h : decodeWireEvalBM q B.size sE dE w with _ | E <;>
+    simp only [outputCircuitBM, verifyCircuitBM, h]
+  · simp [Circuit.satCount, constFalseBM, Boolean.interpretation]
+  · exact satCount_extractOutput0BM_le_add_verifyDeMorganBM B E
 
 /-- Completeness of `verifyCircuitBM` on a valid certificate for a faithful wire evaluator `E`:
 the mismatch circuit accepts zero inputs. -/
@@ -498,8 +499,8 @@ theorem satCount_verifyCircuitBM_eq_zero_of_decode {q : ℕ} (B : Circuit Boolea
     (hdec : decodeWireEvalBM q B.size sE dE w = some E)
     (heval : E.eval Boolean.interpretation = B.program.eval Boolean.interpretation) :
     (verifyCircuitBM B sE dE w).satCount Boolean.interpretation = 0 := by
-  simp [verifyCircuitBM_eq_of_decode_eq_some B hdec, Circuit.satCount,
-    fun idx => (eval_verifyDeMorganBM_eq_false_iff B E idx).mpr (congrFun heval idx)]
+  simp [verifyCircuitBM, hdec, Circuit.satCount,
+    (eval_verifyDeMorganBM_eq_false_iff B E _).mpr (congrFun heval _)]
 
 /-- Completeness of `outputCircuitBM` on a valid certificate for a faithful wire evaluator `E`:
 the extracted-output circuit has the exact same satisfying-assignment count as `B`. -/
@@ -509,8 +510,9 @@ theorem satCount_outputCircuitBM_eq_of_decode {q : ℕ} (B : Circuit Boolean.sig
     (heval : E.eval Boolean.interpretation = B.program.eval Boolean.interpretation) :
     (outputCircuitBM B sE dE w).satCount Boolean.interpretation =
       B.satCount Boolean.interpretation := by
-  simp [outputCircuitBM_eq_of_decode_eq_some B hdec, Circuit.satCount,
-    fun idx => eval_extractOutput0BM_of_eq B E (congrFun heval idx)]
+  rw [outputCircuitBM_eq_of_decode_eq_some B hdec]
+  exact congrArg Finset.card (Finset.filter_congr fun idx _ => by
+    rw [eval_extractOutput0BM_of_eq B E (congrFun heval idx)])
 
 /-- Exact UNSAT characterization for `verifyAndOutputCertBM`. -/
 theorem not_mem_CircuitSAT_verifyAndOutputCertBM_iff {q : ℕ}
@@ -520,10 +522,11 @@ theorem not_mem_CircuitSAT_verifyAndOutputCertBM_iff {q : ℕ}
         decodeWireEvalBM q B.size sE dE w = some E ∧
         E.eval Boolean.interpretation = B.program.eval Boolean.interpretation ∧
         (⟨q, B⟩ ∉ Cslib.Complexity.CircuitSAT) := by
-  rcases h : decodeWireEvalBM q B.size sE dE w with _ | E
-  · simp [verifyAndOutputCertBM, h, Cslib.Complexity.mem_CircuitSAT, constTrueBM,
-      Boolean.interpretation]
-  · simpa [verifyAndOutputCertBM, h] using not_mem_CircuitSAT_verifyAndOutputBM_iff B E
+  rcases h : decodeWireEvalBM q B.size sE dE w with _ | E <;>
+    simp only [verifyAndOutputCertBM, h, Option.some.injEq, exists_eq_left', reduceCtorEq,
+      false_and, exists_false, iff_false, not_not]
+  · exact Cslib.Complexity.mem_CircuitSAT.mpr ⟨fun _ => false, rfl⟩
+  · exact not_mem_CircuitSAT_verifyAndOutputBM_iff B E
 
 /-! #### Raw code compilation and native `ComputableInPolyTime` certificates -/
 
@@ -541,14 +544,10 @@ private theorem code_gateMismatchBM {q m_out : ℕ} (D : Circuit Boolean.signatu
     (gateMismatchBM D k).code =
       bmGateMismatchCode (q + D.size) q k.val (D.program.lines k).code := by
   unfold gateMismatchBM bmGateMismatchCode
-  rcases D.program.lines k with ⟨op, ws⟩
-  cases op with
-  | const b => cases b <;> exact (Circuit.formulaCode_eq_code _ _).symm
-  | not | and | or =>
-    rw [← Circuit.formulaCode_eq_code]
-    congr 1
-    funext i
-    fin_cases i <;> simp [Line.code, List.ofFn_succ, wireFin]
+  rcases D.program.lines k with ⟨⟨_ | _⟩ | _ | _ | _, ws⟩ <;>
+    rw [← Circuit.formulaCode_eq_code] <;>
+    congr 1 <;> funext i <;> fin_cases i <;>
+    simp [Line.code, List.ofFn_succ, wireFin]
 
 private def allWiresBMCode (q : ℕ) (Ecode : List (Boolean.Op × List ℕ) × List ℕ) :
     List (Boolean.Op × List ℕ) × List ℕ :=
@@ -556,8 +555,19 @@ private def allWiresBMCode (q : ℕ) (Ecode : List (Boolean.Op × List ℕ) × L
 
 private theorem code_allWiresBM {q s : ℕ} (E : Circuit Boolean.signature q s) :
     (allWiresBM E).code = allWiresBMCode q E.code := by
-  rw [allWiresBM, allWiresBMCode, Circuit.code_append,
-    Circuit.code_wiring_eq_map (f := (id : Fin q → Fin q)) (g := id) (fun _ => rfl), List.map_id]
+  simp [allWiresBM, allWiresBMCode, Circuit.code_append,
+    Circuit.code_wiring_eq_map (f := (id : Fin q → Fin q)) (g := id) (fun _ => rfl)]
+
+private theorem code_orGateBM : orGateBM.code = ([(.or, [0, 1])], [2]) := by
+  simp [orGateBM, Circuit.code_oneGate]
+
+private theorem code_constFalseBM (n : ℕ) :
+    (constFalseBM n).code = ([(.const false, [])], [n]) := by
+  simp [constFalseBM, Circuit.code_oneGate]
+
+private theorem code_constTrueBM (n : ℕ) :
+    (constTrueBM n).code = ([(.const true, [])], [n]) := by
+  simp [constTrueBM, Circuit.code_oneGate]
 
 private def verifyDeMorganBMCode (q : ℕ)
     (Bcode Ecode : List (Boolean.Op × List ℕ) × List ℕ) :
@@ -572,17 +582,16 @@ private def verifyDeMorganBMCode (q : ℕ)
 private theorem code_verifyDeMorganBM {q m_out : ℕ} (B : Circuit Boolean.signature q m_out)
     (E : Circuit Boolean.signature q B.size) :
     (verifyDeMorganBM B E).code = verifyDeMorganBMCode q B.code E.code := by
-  have hchecks : B.code.1.zipIdx.map (fun gk => bmGateMismatchCode (q + B.size) q gk.2 gk.1) =
-      (List.ofFn (gateMismatchBM B)).map Circuit.code := by
-    rw [show B.code.1 = B.program.code from rfl]
-    refine List.ext_getElem
-      (by rw [List.length_map, List.length_zipIdx, Program.length_code, List.length_map,
-        List.length_ofFn]) fun i _ _ => ?_
-    simp [Program.code_eq_ofFn_lines, code_gateMismatchBM]
   unfold verifyDeMorganBM verifyDeMorganBMCode
   dsimp only
-  rw [Circuit.code_comp, Circuit.code_balanced, code_allWiresBM, Circuit.length_code_fst, hchecks]
-  simp [orGateBM, constFalseBM, Circuit.code_oneGate]
+  rw [Circuit.code_comp, Circuit.code_balanced, code_orGateBM, code_constFalseBM, code_allWiresBM,
+    Circuit.length_code_fst]
+  refine congrArg (fun l => Circuit.compCode q (Circuit.balancedCode _ _ _ l) _)
+    (List.ext_getElem (by simp [Circuit.length_code_fst B]) fun i _ _ => ?_)
+  simp only [List.getElem_map, List.getElem_zipIdx, List.getElem_ofFn, zero_add,
+    code_gateMismatchBM]
+  congr 1
+  simp [Circuit.code, Program.code_eq_ofFn_lines]
 
 private def extractOutput0BMCode (q : ℕ)
     (Bcode Ecode : List (Boolean.Op × List ℕ) × List ℕ) :
@@ -606,8 +615,8 @@ private def verifyAndOutputBMCode (q : ℕ)
 private theorem code_verifyAndOutputBM {q : ℕ} (B : Circuit Boolean.signature q 1)
     (E : Circuit Boolean.signature q B.size) :
     (verifyAndOutputBM B E).code = verifyAndOutputBMCode q B.code E.code := by
-  simp [verifyAndOutputBM, verifyAndOutputBMCode, Circuit.code_comp, Circuit.code_append,
-    orGateBM, Circuit.code_oneGate, code_verifyDeMorganBM, code_extractOutput0BM]
+  simp only [verifyAndOutputBM, verifyAndOutputBMCode, Circuit.code_comp, Circuit.code_append,
+    code_orGateBM, code_verifyDeMorganBM, code_extractOutput0BM]
 
 private theorem computableInPolyTime_bmGateMismatchCode :
     ComputableInPolyTime
@@ -617,22 +626,21 @@ private theorem computableInPolyTime_bmGateMismatchCode :
       Boolean.encCode := by
   let In := (ℕ × ℕ) × ((Boolean.Op × List ℕ) × ℕ)
   let encIn := encProd (encProd encNat encNat) (encProd Boolean.encGate encUnary)
-  have hout : ComputableInPolyTime (fun p : In => p.1.2 + p.2.2) encIn encNat := by polytime
+  refine ComputableInPolyTime.finite_cases (tag := fun p : In => p.2.1.1)
+    (branch := fun op (p : In) => bmGateMismatchCode p.1.1 p.1.2 p.2.2 (op, p.2.1.2))
+    (by polytime) fun op => ?_
   have hw (j : ℕ) : ComputableInPolyTime (fun p : In => p.2.1.2.getD j 0) encIn encNat :=
     ComputableInPolyTime.listGetD_binary 0 (by polytime) (by polytime)
-  refine ComputableInPolyTime.finite_cases (tag := fun p : In => p.2.1.1)
-    (branch := fun op p => bmGateMismatchCode p.1.1 p.1.2 p.2.2 (op, p.2.1.2))
-    (by polytime) fun op => ?_
-  cases op <;> try cases ‹Bool›
-  all_goals refine Circuit.computableInPolyTime_formulaCode _ (by polytime) fun i => ?_
-  all_goals fin_cases i <;> first | exact hout | exact hw 0 | exact hw 1
+  rcases op with ⟨_ | _⟩ | _ | _ | _ <;>
+    exact Circuit.computableInPolyTime_formulaCode _ (by polytime) fun i => by
+      fin_cases i <;> first | exact hw _ | polytime
 
 private theorem computableInPolyTime_allWiresBMCode {γ : Type} {encIn : γ ↪ List Bool}
     {q : γ → ℕ} {Ecode : γ → List (Boolean.Op × List ℕ) × List ℕ}
     (hq : ComputableInPolyTime q encIn encUnary)
     (hE : ComputableInPolyTime Ecode encIn Boolean.encCode) :
     ComputableInPolyTime (fun a => allWiresBMCode (q a) (Ecode a)) encIn Boolean.encCode := by
-  have _ : ComputableInPolyTime (fun a => List.range (q a)) encIn (encList encNat) :=
+  have hrange : ComputableInPolyTime (fun a => List.range (q a)) encIn (encList encNat) :=
     (ComputableInPolyTime.unary_to_binary.map.comp (ComputableInPolyTime.range.comp hq)).of_enc_eq
       fun _ => congrArg (encList encNat) (by simp)
   exact Circuit.computableInPolyTime_appendCode (by polytime) (by polytime) hE
@@ -643,17 +651,14 @@ private theorem computableInPolyTime_verifyDeMorganBMCode {γ : Type} {encIn : �
     (hB : ComputableInPolyTime Bcode encIn Boolean.encCode)
     (hE : ComputableInPolyTime Ecode encIn Boolean.encCode) :
     ComputableInPolyTime (fun a => verifyDeMorganBMCode (q a) (Bcode a) (Ecode a))
-      encIn Boolean.encCode := by
-  have _ := computableInPolyTime_allWiresBMCode hq hE
-  have _ : ComputableInPolyTime
-      (fun a => (Bcode a).1.zipIdx.map fun gk =>
-        bmGateMismatchCode (q a + (Bcode a).1.length) (q a) gk.2 gk.1)
-      encIn (encList Boolean.encCode) :=
-    ComputableInPolyTime.mapWith computableInPolyTime_bmGateMismatchCode
-      (show ComputableInPolyTime (fun a => (q a + (Bcode a).1.length, q a)) encIn
-        (encProd encNat encNat) by polytime)
-      ((ComputableInPolyTime.zipIdx Boolean.encGate).comp hB.fst')
-  polytime [verifyDeMorganBMCode]
+      encIn Boolean.encCode :=
+  Circuit.computableInPolyTime_compCode (by polytime)
+    (Circuit.computableInPolyTime_balancedCode (by polytime) (by polytime) (by polytime)
+      (ComputableInPolyTime.mapWith computableInPolyTime_bmGateMismatchCode
+        (show ComputableInPolyTime (fun a => (q a + (Bcode a).1.length, q a)) encIn
+          (encProd encNat encNat) by polytime)
+        ((ComputableInPolyTime.zipIdx Boolean.encGate).comp hB.fst')))
+    (computableInPolyTime_allWiresBMCode hq hE)
 
 private theorem computableInPolyTime_extractOutput0BMCode {γ : Type} {encIn : γ ↪ List Bool}
     {q : γ → ℕ} {Bcode Ecode : γ → List (Boolean.Op × List ℕ) × List ℕ}
@@ -675,39 +680,50 @@ private theorem computableInPolyTime_decodeWireEvalBMCode {α : Type} {enc : α 
       (fun p : α × List Bool =>
         (decodeWireEvalBM (q p.1) (B p.1).size (sE p.1) (dE p.1) p.2).map Circuit.code)
       (encProd enc encBits) (encOption Boolean.encCode) := by
+  let P := α × List Bool
+  let Code := List (Boolean.Op × List ℕ) × List ℕ
+  let encQ := encProd (encProd enc encBits) Boolean.encCode
   have hsOut : ComputableInPolyTime (fun a => (B a).size) enc encUnary :=
     (show ComputableInPolyTime (fun a => (B a).code.1.length) enc encUnary by polytime).of_enc_eq
       fun a => congrArg encUnary (Circuit.length_code_fst (B a)).symm
-  have _ : ComputableInPolyTime
-      (fun p : α × List Bool => Boolean.partialDecoderCode.decode (undelimit p.2))
-      (encProd enc encBits) (encOption Boolean.encCode) :=
-    Boolean.partialDecoderCode.computable.comp (by polytime)
-  have _ : ComputableInPolyTime
-      (fun t : (α × List Bool) × (List (Boolean.Op × List ℕ) × List ℕ) =>
-        (Circuit.ofCode (σ := Boolean.signature) (q t.1.1) (B t.1.1).size t.2).isSome)
-      (encProd (encProd enc encBits) Boolean.encCode) encBool :=
-    Circuits.computableInPolyTime_isSome_ofCode
-      (ComputableInPolyTime.of_finite Boolean.signature.Arity)
-      (by polytime) (by polytime) (by polytime)
-  refine (show ComputableInPolyTime (fun p : α × List Bool =>
+  have hdec := Boolean.partialDecoderCode.computable
+  have hck := Circuits.computableInPolyTime_codeCheck
+    (ComputableInPolyTime.of_finite Boolean.signature.Arity)
+    (show ComputableInPolyTime (fun t : P × Code => q t.1.1) encQ encUnary by polytime)
+    (show ComputableInPolyTime (fun t : P × Code => t.2.1) encQ (encList Boolean.encGate) by
+      polytime)
+  have hdep := computableInPolyTime_depthCode
+    (show ComputableInPolyTime (fun t : P × Code => q t.1.1) encQ encUnary by polytime)
+    (show ComputableInPolyTime (fun t : P × Code => t.2) encQ Boolean.encCode by polytime)
+  have hall : ComputableInPolyTime
+      (fun t : P × Code => t.2.2.all fun i => decide (i < q t.1.1 + t.2.1.length)) encQ encBool :=
+    ComputableInPolyTime.allWithInput (by polytime)
+      (ComputableInPolyTime.binary_lt' (by polytime) (by polytime))
+  refine (show ComputableInPolyTime (fun p : P =>
       (Boolean.partialDecoderCode.decode (undelimit p.2)).elim none fun code =>
-        if (Circuit.ofCode (σ := Boolean.signature) (q p.1) (B p.1).size code).isSome &&
-            decide (code.1.length ≤ sE p.1) && decide (depthCode (q p.1) code ≤ dE p.1) then
+        if (codeCheck Boolean.signature (q p.1) code.1 && decide (code.2.length = (B p.1).size) &&
+              code.2.all fun i => decide (i < q p.1 + code.1.length)) &&
+            (decide (code.1.length ≤ sE p.1) && decide (depthCode (q p.1) code ≤ dE p.1)) then
           some code
-        else none)
-      (encProd enc encBits) (encOption Boolean.encCode) by polytime).of_enc_eq fun p =>
-    congrArg (encOption Boolean.encCode) ?_
-  unfold decodeWireEvalBM
-  rcases Boolean.partialDecoderCode.decode (undelimit p.2) with _ | code
-  · rfl
-  · rcases hof : Circuit.ofCode (σ := Boolean.signature) (q p.1) (B p.1).size code with _ | E
-    · simp [hof]
-    · have hEcode := Circuit.code_of_ofCode_eq_some hof
-      subst hEcode
-      simp only [Option.elim_some, Circuit.ofCode_code, Option.isSome_some,
-        depthCode_code, Bool.and_eq_true, decide_eq_true_eq]
-      rw [Circuit.length_code_fst E]
-      split_ifs <;> simp_all
+        else none) (encProd enc encBits) (encOption Boolean.encCode) by polytime).of_enc_eq
+    fun p => congrArg (encOption Boolean.encCode) <| by
+      unfold decodeWireEvalBM
+      rcases Boolean.partialDecoderCode.decode (undelimit p.2) with _ | code
+      · rfl
+      · simp only [Option.elim_some]
+        have hval : (codeCheck Boolean.signature (q p.1) code.1 &&
+            decide (code.2.length = (B p.1).size) &&
+            code.2.all fun i => decide (i < q p.1 + code.1.length)) =
+            (Circuit.ofCode (σ := Boolean.signature) (q p.1) (B p.1).size code).isSome :=
+          Bool.eq_iff_iff.mpr <| by
+            simp [Circuit.isSome_ofCode_iff, codeCheck_eq_true_iff, and_assoc]
+        rw [hval]
+        rcases hof : Circuit.ofCode (σ := Boolean.signature) (q p.1) (B p.1).size code with _ | E
+        · simp
+        · have hE := Circuit.code_of_ofCode_eq_some hof
+          simp only [Option.isSome_some, Bool.true_and, ← hE, Circuit.length_code_fst E,
+            depthCode_code, Bool.and_eq_true, decide_eq_true_eq]
+          split_ifs <;> simp [hE]
 
 private theorem computableInPolyTime_certCircuitBM {α : Type} {enc : α ↪ List Bool}
     {q sE dE : α → ℕ} (B : ∀ a, Circuit Boolean.signature (q a) 1)
@@ -715,9 +731,16 @@ private theorem computableInPolyTime_certCircuitBM {α : Type} {enc : α ↪ Lis
     (hB : ComputableInPolyTime (fun a => (B a).code) enc Boolean.encCode)
     (hsE : ComputableInPolyTime sE enc encUnary)
     (hdE : ComputableInPolyTime dE enc encUnary)
-    (defaultVal : Bool)
+    (defaultVal : Bool) (defaultC : ∀ q, Circuit Boolean.signature q 1)
+    (hdefault : ∀ q, (defaultC q).code = ([(.const defaultVal, [])], [q]))
     (f : ∀ {q : ℕ} (B : Circuit Boolean.signature q 1),
       Circuit Boolean.signature q B.size → Circuit Boolean.signature q 1)
+    (certC : ∀ {q : ℕ}, Circuit Boolean.signature q 1 → ℕ → ℕ → List Bool →
+      Circuit Boolean.signature q 1)
+    (hcert : ∀ {q : ℕ} (B : Circuit Boolean.signature q 1) sE dE w,
+      certC B sE dE w = match decodeWireEvalBM q B.size sE dE w with
+        | some E => f B E
+        | none => defaultC q)
     (codeFn : ℕ → List (Boolean.Op × List ℕ) × List ℕ →
       List (Boolean.Op × List ℕ) × List ℕ → List (Boolean.Op × List ℕ) × List ℕ)
     (hcode : ∀ {q : ℕ} (B : Circuit Boolean.signature q 1)
@@ -731,25 +754,19 @@ private theorem computableInPolyTime_certCircuitBM {α : Type} {enc : α ↪ Lis
         encIn Boolean.encCode) :
     ComputableInPolyTime
       (fun p : α × List Bool =>
-        (⟨q p.1, match decodeWireEvalBM (q p.1) (B p.1).size (sE p.1) (dE p.1) p.2 with
-          | some E => f (B p.1) E
-          | none => Circuit.oneGate (σ := Boolean.signature) (.const defaultVal) Fin.elim0⟩ :
-          Σ n, Circuit Boolean.signature n 1))
+        (⟨q p.1, certC (B p.1) (sE p.1) (dE p.1) p.2⟩ : Σ n, Circuit Boolean.signature n 1))
       (encProd enc encBits) (Boolean.encCircuit 1) := by
-  have hdec := computableInPolyTime_decodeWireEvalBMCode B hq hB hsE hdE
-  have _ : ComputableInPolyTime
-      (fun t : (α × List Bool) × (List (Boolean.Op × List ℕ) × List ℕ) =>
-        codeFn (q t.1.1) (B t.1.1).code t.2)
-      (encProd (encProd enc encBits) Boolean.encCode) Boolean.encCode :=
-    hcode_pt (by polytime) (by polytime) (by polytime)
-  refine (hdec.optionElimWithInput
+  refine ((computableInPolyTime_decodeWireEvalBMCode B hq hB hsE hdE).optionElimWithInput
     (body := fun p code => (q p.1, codeFn (q p.1) (B p.1).code code))
     (show ComputableInPolyTime
       (fun p : α × List Bool => (q p.1, ([(Boolean.Op.const defaultVal, [])], [q p.1])))
       (encProd enc encBits) (encProd encUnary Boolean.encCode) by polytime)
-    (by polytime)).of_enc_eq fun p => by
-    cases decodeWireEvalBM (q p.1) (B p.1).size (sE p.1) (dE p.1) p.2 <;>
-      simp [Boolean.encCircuit_apply, Circuit.code_oneGate, hcode]
+    ((show ComputableInPolyTime (fun t : (α × List Bool) × _ => q t.1.1) _ encUnary by
+        polytime).prod
+      (hcode_pt (by polytime) (by polytime) (by polytime)))).of_enc_eq fun p => ?_
+  rw [hcert]
+  cases decodeWireEvalBM (q p.1) (B p.1).size (sE p.1) (dE p.1) p.2 <;>
+    simp [Boolean.encCircuit_apply, hcode, hdefault]
 
 /-- Native `MultiTapeTM` polynomial-time compiler for `verifyCircuitBM`. -/
 theorem computableInPolyTime_verifyCircuitBM {α : Type} {enc : α ↪ List Bool}
@@ -763,11 +780,9 @@ theorem computableInPolyTime_verifyCircuitBM {α : Type} {enc : α ↪ List Bool
         (⟨q p.1, verifyCircuitBM (B p.1) (sE p.1) (dE p.1) p.2⟩ :
           Σ n, Circuit Boolean.signature n 1))
       (encProd enc encBits) (Boolean.encCircuit 1) :=
-  (computableInPolyTime_certCircuitBM B hq hB hsE hdE true
-    verifyDeMorganBM verifyDeMorganBMCode code_verifyDeMorganBM
-    computableInPolyTime_verifyDeMorganBMCode).of_enc_eq fun p => by
-      simp only [verifyCircuitBM, constTrueBM]
-      cases decodeWireEvalBM (q p.1) (B p.1).size (sE p.1) (dE p.1) p.2 <;> rfl
+  computableInPolyTime_certCircuitBM B hq hB hsE hdE true constTrueBM code_constTrueBM
+    verifyDeMorganBM verifyCircuitBM (fun _ _ _ _ => rfl) verifyDeMorganBMCode
+    code_verifyDeMorganBM computableInPolyTime_verifyDeMorganBMCode
 
 /-- Native `MultiTapeTM` polynomial-time compiler for `outputCircuitBM`. -/
 theorem computableInPolyTime_outputCircuitBM {α : Type} {enc : α ↪ List Bool}
@@ -781,11 +796,9 @@ theorem computableInPolyTime_outputCircuitBM {α : Type} {enc : α ↪ List Bool
         (⟨q p.1, outputCircuitBM (B p.1) (sE p.1) (dE p.1) p.2⟩ :
           Σ n, Circuit Boolean.signature n 1))
       (encProd enc encBits) (Boolean.encCircuit 1) :=
-  (computableInPolyTime_certCircuitBM B hq hB hsE hdE false
-    extractOutput0BM extractOutput0BMCode code_extractOutput0BM
-    computableInPolyTime_extractOutput0BMCode).of_enc_eq fun p => by
-      simp only [outputCircuitBM, constFalseBM]
-      cases decodeWireEvalBM (q p.1) (B p.1).size (sE p.1) (dE p.1) p.2 <;> rfl
+  computableInPolyTime_certCircuitBM B hq hB hsE hdE false constFalseBM code_constFalseBM
+    extractOutput0BM outputCircuitBM (fun _ _ _ _ => rfl) extractOutput0BMCode
+    code_extractOutput0BM computableInPolyTime_extractOutput0BMCode
 
 /-- Native `MultiTapeTM` polynomial-time compiler for `verifyAndOutputCertBM`. -/
 theorem computableInPolyTime_verifyAndOutputCertBM {α : Type} {enc : α ↪ List Bool}
@@ -799,13 +812,13 @@ theorem computableInPolyTime_verifyAndOutputCertBM {α : Type} {enc : α ↪ Lis
         (⟨q p.1, verifyAndOutputCertBM (B p.1) (sE p.1) (dE p.1) p.2⟩ :
           Σ n, Circuit Boolean.signature n 1))
       (encProd enc encBits) (Boolean.encCircuit 1) :=
-  (computableInPolyTime_certCircuitBM B hq hB hsE hdE true
-    verifyAndOutputBM verifyAndOutputBMCode code_verifyAndOutputBM fun hq' hB' hE' => by
-      have _ := computableInPolyTime_verifyDeMorganBMCode hq' hB' hE'
-      have _ := computableInPolyTime_extractOutput0BMCode hq' hB' hE'
-      polytime [verifyAndOutputBMCode]).of_enc_eq fun p => by
-      simp only [verifyAndOutputCertBM, constTrueBM]
-      cases decodeWireEvalBM (q p.1) (B p.1).size (sE p.1) (dE p.1) p.2 <;> rfl
+  computableInPolyTime_certCircuitBM B hq hB hsE hdE true constTrueBM code_constTrueBM
+    verifyAndOutputBM verifyAndOutputCertBM (fun _ _ _ _ => rfl) verifyAndOutputBMCode
+    code_verifyAndOutputBM fun hqT hBT hET =>
+      Circuit.computableInPolyTime_compCode (by polytime) (by polytime)
+        (Circuit.computableInPolyTime_appendCode (by polytime)
+          (computableInPolyTime_verifyDeMorganBMCode hqT hBT hET)
+          (computableInPolyTime_extractOutput0BMCode hqT hBT hET))
 
 end CertCompileBM
 

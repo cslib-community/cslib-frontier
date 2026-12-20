@@ -89,23 +89,25 @@ strictly dominated by `(3 / 2) ^ R` for all `n`. -/
 private theorem six_mul_pow_mul_two_pow_le_three_pow {c W : ℕ} (hc : 1 ≤ c) (hcW : c ≤ W) :
     6 * (72 * c ^ 2 * (72 * c * W * W + 1) ^ 2) ^ c * 2 ^ (72 * c * W) ≤
       3 ^ (72 * c * W) := by
-  have hlin : 72 * c * W * W + 1 ≤ 144 * W ^ 3 := by
-    nlinarith [one_le_pow₀ (n := 3) (hc.trans hcW), Nat.mul_le_mul_right (W * W) hcW]
-  have hbase : 6 * (72 * c ^ 2 * (72 * c * W * W + 1) ^ 2) ≤ 2 ^ (40 * W) :=
-    calc _ ≤ 6 * (72 * W ^ 2 * (144 * W ^ 3) ^ 2) := by gcongr
-      _ = 8957952 * W ^ 8 := by ring
-      _ ≤ 2 ^ 24 * (2 ^ W) ^ 8 :=
-          Nat.mul_le_mul (by norm_num) (Nat.pow_le_pow_left Nat.lt_two_pow_self.le 8)
-      _ ≤ 2 ^ (40 * W) := by
-          rw [← pow_mul, ← pow_add]
-          exact Nat.pow_le_pow_right two_pos (by omega)
-  calc _ ≤ (2 ^ (40 * W)) ^ c * 2 ^ (72 * c * W) :=
-        Nat.mul_le_mul_right _ ((mul_pow 6 _ c ▸ Nat.mul_le_mul_right _
-          (Nat.le_self_pow (Nat.ne_of_gt hc) 6)).trans (Nat.pow_le_pow_left hbase c))
-    _ = (2 ^ 28) ^ (4 * c * W) := by
-      rw [← pow_mul, ← pow_add, ← pow_mul, show 40 * W * c + 72 * c * W = 28 * (4 * c * W) by ring]
-    _ ≤ (3 ^ 18) ^ (4 * c * W) := Nat.pow_le_pow_left (by norm_num) _
-    _ = 3 ^ (72 * c * W) := by rw [← pow_mul, show 18 * (4 * c * W) = 72 * c * W by ring]
+  have hsingle : 6 * (72 * c ^ 2 * (72 * c * W * W + 1) ^ 2) * 2 ^ (72 * W) ≤ 3 ^ (72 * W) := calc
+    _ ≤ 6 * (72 * W ^ 2 * (2 * (72 * W * W * W)) ^ 2) * 2 ^ (72 * W) := by
+        gcongr
+        nlinarith [Nat.mul_le_mul (hc.trans hcW) (hc.trans hcW)]
+    _ = 6 * (288 * 72 ^ 2) * W ^ 8 * 2 ^ (72 * W) := by ring
+    _ ≤ 2 ^ 24 * (2 ^ W) ^ 8 * 2 ^ (72 * W) :=
+        Nat.mul_le_mul_right _
+          (Nat.mul_le_mul (by norm_num) (Nat.pow_le_pow_left Nat.lt_two_pow_self.le 8))
+    _ = 2 ^ (24 + W * 8 + 72 * W) := by rw [← pow_mul, ← pow_add, ← pow_add]
+    _ ≤ (2 ^ 28) ^ (4 * W) :=
+        (pow_mul 2 28 (4 * W)).symm ▸ Nat.pow_le_pow_right two_pos (by omega)
+    _ ≤ (3 ^ 18) ^ (4 * W) := Nat.pow_le_pow_left (by norm_num) _
+    _ = 3 ^ (72 * W) := (pow_mul 3 18 (4 * W)).symm ▸ congrArg (3 ^ ·) (by omega)
+  calc _ ≤ (6 * (72 * c ^ 2 * (72 * c * W * W + 1) ^ 2) * 2 ^ (72 * W)) ^ c := by
+        simp only [mul_pow, ← pow_mul, mul_right_comm 72 W c]
+        gcongr
+        exact Nat.le_self_pow (by omega) 6
+    _ ≤ (3 ^ (72 * W)) ^ c := Nat.pow_le_pow_left hsingle c
+    _ = 3 ^ (72 * c * W) := by rw [← pow_mul, mul_right_comm]
 
 end Emulation
 
@@ -152,34 +154,43 @@ private theorem agrees_padMsg (P : ℕ) (msg : ℕ → List Bool → List Bool) 
       ∀ (p w : List Bool), p.length = pre.length * P → w.length = suf.length * P →
         agrees (fun j q => BitString.listRow (moveLength g j) 0 (msg j (stripPad P (g.take j) q)))
           (suf.map fun x => (x.1, P)) pre.length p w =
-        (isPadded P suf w && agrees msg suf pre.length (stripPad P pre p) (stripPad P suf w))
-  | _, [], _, _, _, _, _ => rfl
-  | pre, (m, k) :: suf, hsplit, p, w, hp, hw => by
+        (isPadded P suf w && agrees msg suf pre.length (stripPad P pre p) (stripPad P suf w)) := by
+  intro pre suf
+  induction suf generalizing pre with
+  | nil => exact fun _ _ _ _ _ => rfl
+  | cons x suf ih =>
+    rcases x with ⟨m, k⟩
+    rintro hsplit p w hp hw
     have hk : k ≤ P := hg (m, k) (hsplit ▸ List.mem_append_right pre List.mem_cons_self)
     have hPw : P ≤ w.length := by simp only [List.length_cons, Nat.succ_mul] at hw; omega
-    have hlen_k : (w.take k).length = k := List.length_take_of_le (hk.trans hPw)
-    have ih := agrees_padMsg P msg g hg (pre ++ [(m, k)]) suf
-      (by simpa only [List.append_assoc, List.singleton_append] using hsplit) (p ++ w.take P)
-      (w.drop P) (by simp [hp, List.length_take_of_le hPw]; ring)
-      (by simp only [List.length_drop, List.length_cons, Nat.succ_mul] at hw ⊢; omega)
+    have ih' := ih (pre ++ [(m, k)]) (by simpa [List.append_assoc] using hsplit)
+      (p ++ w.take P) (w.drop P) (by simp [hp, hPw, Nat.add_mul]) (by simp [hw, Nat.succ_mul])
     rw [List.length_append, List.length_singleton,
-      stripPad_append P pre [(m, k)] (fun y hy => hg y (hsplit ▸ List.mem_append_left _ hy))
-        p (w.take P) hp,
-      stripPad, stripPad, List.append_nil, List.take_take, Nat.min_eq_left hk] at ih
-    cases m <;> simp only [List.map_cons, agrees, isPadded, ih, stripPad,
-      List.take_left' hlen_k, List.drop_left' hlen_k]
-    rw [hsplit, List.take_left, moveLength_append_cons]
-    have hpad (u : List Bool) :
-        w.take P = List.ofFn (BitString.ofList P (BitString.listRow k 0 u)) ↔
-          w.take k = List.ofFn (BitString.ofList k u) ∧
-            (w.take P).drop k = List.replicate (P - k) false := by
-      rw [BitString.ofFn_ofList_eq_take, BitString.listRow_zero, List.take_append,
-        List.take_of_length_le (l := List.ofFn _) (by simpa using hk),
-        List.length_ofFn, List.take_replicate, Nat.min_eq_left (Nat.sub_le P k)]
-      conv_lhs => rw [← List.take_append_drop k (w.take P), List.take_take, Nat.min_eq_left hk]
-      exact ⟨fun h => List.append_inj h (by simp [hlen_k]), fun ⟨h1, h2⟩ => h1 ▸ h2 ▸ rfl⟩
-    simp only [hpad, Bool.decide_and]
-    grind
+      stripPad_append P pre [(m, k)] (fun y hy => hg y (hsplit ▸ List.mem_append_left _ hy)) p
+        (w.take P) hp, stripPad, stripPad, List.append_nil, List.take_take,
+        Nat.min_eq_left hk] at ih'
+    cases m
+    · set v := List.ofFn (BitString.ofList k (msg pre.length (stripPad P pre p)))
+      rw [List.map_cons, agrees, isPadded, ih']
+      simp only [agrees, hsplit, List.take_left, moveLength_append_cons, stripPad,
+        List.take_left' (List.length_take_of_le (hk.trans hPw)),
+        List.drop_left' (List.length_take_of_le (hk.trans hPw))]
+      have hof : List.ofFn (BitString.ofList P (BitString.listRow k 0
+            (msg pre.length (stripPad P pre p)))) = v ++ List.replicate (P - k) false := by
+        rw [BitString.ofFn_ofList_eq_take, BitString.listRow_zero, List.take_append,
+          List.length_ofFn, List.take_of_length_le (by simpa using hk), List.take_replicate,
+          Nat.min_eq_left (Nat.sub_le P k)]
+      rw [hof, show decide (w.take P = v ++ List.replicate (P - k) false) =
+          (decide ((w.take P).drop k = List.replicate (P - k) false) && decide (w.take k = v)) by
+          rw [Bool.eq_iff_iff, Bool.and_eq_true, decide_eq_true_eq, decide_eq_true_eq,
+            decide_eq_true_eq]
+          conv_lhs => rw [← List.take_append_drop k (w.take P), List.take_take, Nat.min_eq_left hk]
+          exact ⟨fun h => (List.append_inj h (by simp [v, hk.trans hPw])).symm,
+            fun ⟨hd, ht⟩ => by rw [ht, hd]⟩,
+        Bool.and_assoc, Bool.and_assoc, Bool.and_left_comm (decide (w.take k = v))]
+    · simp only [List.map_cons, agrees, isPadded, ih', stripPad,
+        List.take_left' (List.length_take_of_le (hk.trans hPw)),
+        List.drop_left' (List.length_take_of_le (hk.trans hPw))]
 
 private theorem bestCount_padMsg {P ρ R : ℕ} (hρ : ρ ≤ R) (g : GameShape)
     (hg : ∀ x ∈ g, x.2 ≤ P)
@@ -193,13 +204,17 @@ private theorem bestCount_padMsg {P ρ R : ℕ} (hρ : ρ ≤ R) (g : GameShape)
         bestCount (ρ := ρ) (fun c => msg (List.ofFn c)) (fun c => dec (List.ofFn c)) g := by
   rw [bestCount, bestCount, ← evalNat_mul, ← evalNat_stripPad_isPadded P g hg]
   refine evalNat_congr_of_length _ fun w hw => ?_
-  have hag (c : BitString R) := agrees_padMsg P (msg ((List.ofFn c).take ρ)) g hg [] g rfl [] w
-    (by simp) (by simpa [transcriptLength, List.map_map, Function.comp_def] using hw)
-  simp only [List.length_nil, stripPad] at hag
-  cases hp : isPadded P g w
-  · simp [acceptedCoins, hag, hp]
-  · simpa [acceptedCoins, hag, hp] using BitString.card_filter_take hρ
-      (fun u => (agrees (msg u) g 0 [] (stripPad P g w) && dec u (stripPad P g w)) = true)
+  have hw' : w.length = g.length * P := by
+    simpa [transcriptLength, List.map_map, Function.comp_def] using hw
+  simp only [acceptedCoins]
+  simp_rw [fun c : BitString R =>
+    show agrees _ (g.map fun x => (x.1, P)) 0 [] w = _ from
+      agrees_padMsg P (msg ((List.ofFn c).take ρ)) g hg [] g rfl [] w (by simp) hw']
+  cases isPadded P g w
+  · simp
+  · simpa only [Bool.true_and, ↓reduceIte, List.length_nil, stripPad] using
+      BitString.card_filter_take hρ
+        (fun u => (agrees (msg u) g 0 [] (stripPad P g w) && dec u (stripPad P g w)) = true)
 
 /-- **Constant-pattern dynamic private-coin games coincide with `IPGameClass`**: polynomial-time
 fixed-pattern shapes and coin counts embed into uniform polynomial-length shapes and coin strings
@@ -208,8 +223,8 @@ theorem IPGameClass_eq_IPPolyGameClass {enc : α ↪ List Bool} (π : List GameP
     IPGameClass enc π = IPPolyGameClass enc (fun _ => π) := by
   refine le_antisymm ?_ ?_
   · rintro A ⟨G, ρ, msg, dec, hG, hmsg, hdec, hA⟩
-    exact ⟨evalShape G, ρ.eval, msg, dec, fun _ => by simp [evalShape, ← hG],
-      computableInPolyTime_evalShape G, .unary_eval ρ, hmsg, hdec,
+    exact ⟨evalShape G, fun n => ρ.eval n, msg, dec, fun _ => by simp [evalShape, ← hG],
+      computableInPolyTime_evalShape G, ComputableInPolyTime.unary_eval ρ, hmsg, hdec,
       fun a => by simpa [IsIPGameVerifier, countAt] using hA a⟩
   · rintro A ⟨g, ρ, msg, dec, hg, hgp, hρp, hmsg, hdec, hA⟩
     obtain ⟨P, hP_ge, hev⟩ := exists_poly_uniform_bound hg hgp
@@ -224,13 +239,13 @@ theorem IPGameClass_eq_IPPolyGameClass {enc : α ↪ List Bool} (π : List GameP
         stripPad (P.eval (enc x.1).length) (g (enc x.1).length) x.2.2),
       by simp [Function.comp_def], by fun_prop, by fun_prop, fun a => ?_⟩
     set n := (enc a).length
-    rw [countAt, hev n, bestCount_padMsg (hρ_le n) (g n) (hP_ge n)
-      (fun c j p => msg (a, c, j, p)) (fun c t => dec (a, c, t)),
+    dsimp only [countAt]
+    rw [hev n, bestCount_padMsg (hρ_le n) (g n) (hP_ge n)
+        (fun c j p => msg (a, c, j, p)) (fun c t => dec (a, c, t)),
       show 2 ^ R.eval n = 2 ^ (R.eval n - ρ n) * 2 ^ ρ n by
         rw [← pow_add, Nat.sub_add_cancel (hρ_le n)]]
-    exact ⟨fun ha =>
-        mul_left_comm 2 _ _ ▸ mul_left_comm 3 _ _ ▸ Nat.mul_le_mul_left _ ((hA a).1 ha),
-      fun ha => mul_left_comm 3 _ _ ▸ Nat.mul_le_mul_left _ ((hA a).2 ha)⟩
+    exact ⟨fun ha => by linarith [Nat.mul_le_mul_left (2 ^ (R.eval n - ρ n)) ((hA a).1 ha)],
+      fun ha => by linarith [Nat.mul_le_mul_left (2 ^ (R.eval n - ρ n)) ((hA a).2 ha)]⟩
 
 /-- Every constant-round `IP[k]` coincides with `IPPolyRounds enc (fun _ => k)`. -/
 theorem IPk_eq_IPPolyRounds {enc : α ↪ List Bool} (k : ℕ) :
@@ -245,11 +260,11 @@ theorem AMPolyGameClass_subset_IPPolyGameClass {enc : α ↪ List Bool} (π : �
     fun x => x.2.1.drop x.2.2.2.length, fun x => V (x.1, x.2.2), hg,
     hgp, computableInPolyTime_transcriptLength hgp, by polytime, by polytime, fun a => ?_⟩
   dsimp only
-  rw [bestCount_reveal (g (enc a).length) (fun t => V (a, t)) rfl,
-    transcriptLength_eq_verifierBits_add_proverBits, pow_add,
-    mul_comm (2 ^ proverBits _), ← mul_assoc, ← mul_assoc]
-  exact ⟨fun ha => Nat.mul_le_mul_right _ ((hA a).1 ha),
-    fun ha => Nat.mul_le_mul_right _ ((hA a).2 ha)⟩
+  rw [bestCount_reveal (g _) (fun t => V (a, t)) rfl,
+    transcriptLength_eq_verifierBits_add_proverBits, pow_add]
+  exact ⟨fun ha => by
+      linarith [Nat.mul_le_mul_right (2 ^ proverBits (g (enc a).length)) ((hA a).1 ha)],
+    fun ha => by linarith [Nat.mul_le_mul_right (2 ^ proverBits (g (enc a).length)) ((hA a).2 ha)]⟩
 
 /-- `AM[k(n)] ⊆ IP[k(n)]`. -/
 theorem AMPolyRounds_subset_IPPolyRounds {enc : α ↪ List Bool} (k : ℕ → ℕ) :
@@ -263,15 +278,15 @@ theorem IPk_two_mul_add_one_eq {enc : α ↪ List Bool} (q : ℕ) :
     IPk enc (2 * q + 1) = IPk enc (2 * q) := by
   refine le_antisymm ?_ ?_
   · rintro A ⟨G, ρ, msg, dec, hG, hmsg, hdec, hA⟩
-    obtain ⟨G', Gtail, rfl, hG', htail⟩ :=
-      List.map_eq_append_iff.1 (hG.trans (GamePlayer.alternating_two_mul_add_one .verifier q))
-    obtain ⟨⟨_, L⟩, _, rfl, rfl, hnil⟩ := List.map_eq_cons_iff.1 htail
-    cases List.map_eq_nil_iff.1 hnil
+    obtain ⟨G', Gtail, rfl, hG', htail⟩ := List.map_eq_append_iff.1
+      (hG.trans (GamePlayer.alternating_two_mul_add_one .verifier q))
+    obtain ⟨⟨_, L⟩, Gnil, rfl, rfl, hnil⟩ := List.map_eq_cons_iff.1 htail
+    obtain rfl : Gnil = [] := List.map_eq_nil_iff.1 hnil
     refine ⟨G', ρ, msg,
       fun x => dec (x.1, x.2.1, x.2.2 ++ BitString.listRow (L.eval (enc x.1).length) 0
-        (msg (x.1, x.2.1, G'.length, x.2.2))), hG', hmsg, by polytime, fun a => by
-      simpa [countAt, evalShape_append, evalShape_cons, evalShape_nil, evalShape,
-        bestCount_append_verifier, BitString.listRow_zero] using hA a⟩
+        (msg (x.1, x.2.1, G'.length, x.2.2))), hG', hmsg, by polytime, fun a => ?_⟩
+    simpa [countAt, evalShape, evalShape_append, evalShape_cons, evalShape_nil,
+      bestCount_append_verifier, BitString.listRow_zero] using hA a
   · rintro A ⟨G, ρ, msg, dec, hG, hmsg, hdec, hA⟩
     exact ⟨G ++ [(.verifier, 0)], ρ, msg, dec,
       by simp [hG, GamePlayer.alternating_two_mul_add_one], hmsg, hdec,
@@ -283,17 +298,14 @@ private theorem map_fst_mergeProver_emulation (B Z ρ : ℕ) :
       g.map Prod.fst = GamePlayer.alternating .verifier (2 * m) →
       (mergeProver (shape B Z (g ++ [(.verifier, ρ)]))).map Prod.fst =
         GamePlayer.alternating .verifier (2 * m + 2)
-  | 0, [], _ => rfl
-  | 0, _ :: _, hg => by simp [GamePlayer.alternating] at hg
+  | 0, g, hg => (List.map_eq_nil_iff.1 hg).symm ▸ rfl
   | m + 1, g, hg => by
-    rcases g with _ | ⟨⟨_ | _, _⟩, _ | ⟨⟨_ | _, _⟩, g'⟩⟩ <;>
-      simp only [show 2 * (m + 1) = 2 * m + 2 by omega, GamePlayer.alternating_add_two,
-        GamePlayer.other, List.map_nil, List.map_cons, List.cons.injEq, reduceCtorEq,
-        true_and, false_and] at hg
-    have ih := map_fst_mergeProver_emulation B Z ρ m g' hg
+    rw [show 2 * (m + 1) = 2 * m + 2 by omega, GamePlayer.alternating_add_two] at hg ⊢
+    obtain ⟨⟨_, nV⟩, g₁, rfl, rfl, hg₁⟩ := List.map_eq_cons_iff.1 hg
+    obtain ⟨⟨_, nP⟩, g', rfl, rfl, hg'⟩ := List.map_eq_cons_iff.1 hg₁
+    have ih := map_fst_mergeProver_emulation B Z ρ m g' hg'
     rcases h : mergeProver (shape B Z (g' ++ [(.verifier, ρ)])) with _ | ⟨⟨_ | _, _⟩, _⟩ <;>
-      simp_all [shape, mergeProver, show 2 * (m + 1) = 2 * m + 2 by omega,
-        GamePlayer.alternating_add_two, GamePlayer.alternating, GamePlayer.other]
+      simp_all [shape, mergeProver, GamePlayer.alternating, GamePlayer.other]
 
 private def truncShape (g₀ : ℕ → GameShape) (n : ℕ) : GameShape :=
   if (g₀ n).length % 2 = 1 then (g₀ n).take ((g₀ n).length - 1) else g₀ n
@@ -322,16 +334,18 @@ private theorem computableInPolyTime_truncDec {enc : α ↪ List Bool} {g₀ : �
   have hlast : ComputableInPolyTime (fun x : α × List Bool × List Bool =>
       ((g₀ (enc x.1).length).getLastD (.verifier, 0)).2) (encDecInput enc) encUnary :=
     (ComputableInPolyTime.listGetDWithInput hg₀n
-      (((ComputableInPolyTime.length_list _).comp hg₀n).unary_sub' (.const 1))
-      (.verifier, 0)).snd'.of_enc_eq fun x =>
-        congrArg encUnary (by simp [List.getLastD_eq_getLast?, List.getLast?_eq_getElem?])
-  have hbr (L : α × List Bool × List Bool → ℕ)
-      (_ : ComputableInPolyTime L (encDecInput enc) encUnary) :
-      ComputableInPolyTime (fun x => if (g₀ (enc x.1).length).length % 2 = 1 then
-        dec₀ (x.1, x.2.1, x.2.2 ++ BitString.listRow (L x) 0
-          (msg₀ (x.1, x.2.1, (g₀ (enc x.1).length).length - 1, x.2.2))) else dec₀ x)
-        (encDecInput enc) encBool := by polytime
-  exact hbr _ hlast
+        (((ComputableInPolyTime.length_list _).comp hg₀n).unary_sub' (.const 1))
+        (.verifier, 0)).snd'.of_enc_eq
+      fun x => congrArg encUnary (by
+        rw [List.getLastD_eq_getLast?, List.getLast?_eq_getElem?]
+        rfl)
+  have hbranch : ∀ L : α × List Bool × List Bool → ℕ,
+      ComputableInPolyTime L (encDecInput enc) encUnary →
+      ComputableInPolyTime (fun x => dec₀ (x.1, x.2.1, x.2.2 ++ BitString.listRow (L x) 0
+        (msg₀ (x.1, x.2.1, (g₀ (enc x.1).length).length - 1, x.2.2))))
+        (encDecInput enc) encBool := fun _ _ => by polytime
+  have := hbranch _ hlast
+  polytime [truncDec]
 
 private def gsC (g₁ : ℕ → GameShape) (n : ℕ) : ℕ := verifierMoves (g₁ n) + 1
 
@@ -402,7 +416,7 @@ private theorem computableInPolyTime_gsW {g₁ : ℕ → GameShape} {ρ₀ : ℕ
     (hg₁ : ComputableInPolyTime g₁ encUnary encGameShape)
     (hρ : ComputableInPolyTime ρ₀ encUnary encUnary) :
     ComputableInPolyTime (gsW g₁ ρ₀) encUnary encUnary := by
-  have _ := computableInPolyTime_transcriptLength hg₁
+  have := computableInPolyTime_transcriptLength hg₁
   polytime [gsW]
 
 @[local fun_prop]
@@ -434,7 +448,7 @@ private theorem computableInPolyTime_gsRep {g₁ : ℕ → GameShape} {ρ₀ : �
     (hg₁ : ComputableInPolyTime g₁ encUnary encGameShape)
     (hρ : ComputableInPolyTime ρ₀ encUnary encUnary) :
     ComputableInPolyTime (gsRep g₁ ρ₀) encUnary encGameShape := by
-  have _ := computableInPolyTime_repeatShape (computableInPolyTime_gsR hg₁ hρ) hg₁
+  have := computableInPolyTime_repeatShape (computableInPolyTime_gsR hg₁ hρ) hg₁
   polytime [gsRep]
 
 private theorem computableInPolyTime_gsAM {g₀ : ℕ → GameShape} {ρ₀ : ℕ → ℕ}
@@ -442,36 +456,10 @@ private theorem computableInPolyTime_gsAM {g₀ : ℕ → GameShape} {ρ₀ : �
     (hρ : ComputableInPolyTime ρ₀ encUnary encUnary) :
     ComputableInPolyTime (gsAM g₀ ρ₀) encUnary encGameShape := by
   have hg₁ := computableInPolyTime_truncShape hgp₀
-  have _ := computableInPolyTime_mergeProver
+  have := computableInPolyTime_mergeProver
     (computableInPolyTime_shape (computableInPolyTime_gsB hg₁ hρ)
       (computableInPolyTime_gsZ hg₁ hρ) (computableInPolyTime_gsRep hg₁ hρ))
   polytime [gsAM]
-
-private theorem computableInPolyTime_gsReveal {enc : α ↪ List Bool}
-    {g₁ : ℕ → GameShape} {ρ₀ R : ℕ → ℕ}
-    {msg₀ : α × List Bool × ℕ × List Bool → List Bool}
-    {dec₁ : α × List Bool × List Bool → Bool} {q : α × List Bool → List Bool}
-    (hg₁ : ComputableInPolyTime g₁ encUnary encGameShape)
-    (hρ : ComputableInPolyTime ρ₀ encUnary encUnary)
-    (hR : ComputableInPolyTime R encUnary encUnary)
-    (hmsg₀ : ComputableInPolyTime msg₀ (encMsgInput enc) encBits)
-    (hdec₁ : ComputableInPolyTime dec₁ (encDecInput enc) encBool)
-    (hq : ComputableInPolyTime q (encProd enc encBits) encBits) :
-    ComputableInPolyTime (fun x : α × List Bool => gsReveal enc g₁ ρ₀ msg₀ dec₁ R x.1 (q x))
-      (encProd enc encBits) encBool := by
-  have hmsgRep : ComputableInPolyTime (fun y : α × List Bool × ℕ × List Bool =>
-      gsMsgRep enc g₁ ρ₀ msg₀ R y.1 y.2.1 y.2.2.1 y.2.2.2) (encMsgInput enc) encBits :=
-    computableInPolyTime_repeatMsg (by polytime) (by polytime) (by polytime) (by polytime)
-      (by polytime) (by polytime) (by polytime) hmsg₀
-  have hdecRep : ComputableInPolyTime (fun y : α × List Bool × List Bool =>
-      gsDecRep enc g₁ ρ₀ dec₁ R y.1 y.2.1 y.2.2) (encDecInput enc) encBool :=
-    computableInPolyTime_repeatDec (by polytime) (by polytime) (by polytime) (by polytime)
-      (by polytime) (by polytime) hdec₁
-  have hlen : ComputableInPolyTime (fun x : α × List Bool => (enc x.1).length)
-      (encProd enc encBits) encUnary := by polytime
-  have hgrepx := computableInPolyTime_repeatShape (hR.comp hlen) (hg₁.comp hlen)
-  exact computableInPolyTime_revealPayoff (by polytime) hgrepx
-    (computableInPolyTime_transcriptLength hgrepx) hmsgRep hdecRep hq
 
 private theorem computableInPolyTime_gsVAM {enc : α ↪ List Bool} {g₀ : ℕ → GameShape}
     {ρ₀ : ℕ → ℕ} {msg₀ : α × List Bool × ℕ × List Bool → List Bool}
@@ -481,23 +469,43 @@ private theorem computableInPolyTime_gsVAM {enc : α ↪ List Bool} {g₀ : ℕ 
     (hmsg₀ : ComputableInPolyTime msg₀ (encMsgInput enc) encBits)
     (hdec₀ : ComputableInPolyTime dec₀ (encDecInput enc) encBool) :
     ComputableInPolyTime (gsVAM enc g₀ ρ₀ msg₀ dec₀) (encProd enc encBits) encBool := by
-  have _ := computableInPolyTime_truncShape hgp₀
+  have hg₁ := computableInPolyTime_truncShape hgp₀
+  have hdec₁ := computableInPolyTime_truncDec hgp₀ hmsg₀ hdec₀
+  have hmsgRep : ComputableInPolyTime
+      (fun y : α × List Bool × ℕ × List Bool =>
+        gsMsgRep enc (truncShape g₀) ρ₀ msg₀ (gsR (truncShape g₀) ρ₀) y.1 y.2.1 y.2.2.1 y.2.2.2)
+      (encMsgInput enc) encBits :=
+    computableInPolyTime_repeatMsg (by polytime) (by polytime) (by polytime) (by polytime)
+      (by polytime) (by polytime) (by polytime) hmsg₀
+  have hdecRep : ComputableInPolyTime
+      (fun y : α × List Bool × List Bool =>
+        gsDecRep enc (truncShape g₀) ρ₀ (truncDec enc g₀ msg₀ dec₀) (gsR (truncShape g₀) ρ₀)
+          y.1 y.2.1 y.2.2)
+      (encDecInput enc) encBool :=
+    computableInPolyTime_repeatDec (by polytime) (by polytime) (by polytime) (by polytime)
+      (by polytime) (by polytime) hdec₁
+  have hgrepx := computableInPolyTime_repeatShape
+    (by polytime : ComputableInPolyTime
+      (fun x : α × List Bool => gsR (truncShape g₀) ρ₀ (enc x.1).length)
+      (encProd enc encBits) encUnary)
+    (by polytime : ComputableInPolyTime
+      (fun x : α × List Bool => truncShape g₀ (enc x.1).length) (encProd enc encBits) encGameShape)
   exact computableInPolyTime_check (by polytime) (by polytime) (by polytime) (by polytime)
-    (fun hq => computableInPolyTime_gsReveal (by polytime) hρ (by polytime) hmsg₀
-      (computableInPolyTime_truncDec hgp₀ hmsg₀ hdec₀) hq)
+    (fun hq => computableInPolyTime_revealPayoff (by polytime) hgrepx
+      (computableInPolyTime_transcriptLength hgrepx) hmsgRep hdecRep hq)
     (by polytime) (by polytime) (by polytime)
 
 private theorem truncShape_map_fst {g₀ : ℕ → GameShape} {k : ℕ → ℕ}
     (hg₀ : ∀ n, (g₀ n).map Prod.fst = GamePlayer.alternating .verifier (k n)) (n : ℕ) :
     (truncShape g₀ n).map Prod.fst = GamePlayer.alternating .verifier (2 * (k n / 2)) := by
   have hlen : (g₀ n).length = k n := by
-    simpa [GamePlayer.length_alternating] using congrArg List.length (hg₀ n)
-  unfold truncShape
+    simpa only [List.length_map, GamePlayer.length_alternating] using congrArg List.length (hg₀ n)
+  dsimp only [truncShape]
   split_ifs with hodd
-  · rw [List.map_take, hg₀ n]
-    conv_lhs => rw [show k n = 2 * (k n / 2) + 1 by omega]
-    rw [GamePlayer.alternating_two_mul_add_one,
-      List.take_left' (by simp [GamePlayer.length_alternating]; omega)]
+  · set q := k n / 2
+    rw [List.map_take, hg₀ n, show k n = 2 * q + 1 by omega, GamePlayer.alternating_two_mul_add_one,
+      show (g₀ n).length - 1 = 2 * q by omega,
+      List.take_left' (by simp [GamePlayer.length_alternating])]
   · exact (hg₀ n).trans (congrArg _ (by omega))
 
 private theorem bestCount_truncDec {enc : α ↪ List Bool} {g₀ : ℕ → GameShape}
@@ -512,35 +520,38 @@ private theorem bestCount_truncDec {enc : α ↪ List Bool} {g₀ : ℕ → Game
         (g₀ (enc a).length) := by
   set n := (enc a).length
   have hlen : (g₀ n).length = k n := by
-    simpa [GamePlayer.length_alternating] using congrArg List.length (hg₀ n)
+    simpa only [List.length_map, GamePlayer.length_alternating] using congrArg List.length (hg₀ n)
   by_cases hodd : (g₀ n).length % 2 = 1
-  · obtain ⟨g', gtail, hsplit, -, htail⟩ := List.map_eq_append_iff.1 ((hg₀ n).trans
-      ((congrArg _ (by omega : k n = 2 * (k n / 2) + 1)).trans
-        (GamePlayer.alternating_two_mul_add_one .verifier (k n / 2))))
-    obtain ⟨⟨_, L⟩, _, rfl, rfl, hnil⟩ := List.map_eq_cons_iff.1 htail
-    cases List.map_eq_nil_iff.1 hnil
-    have hodd' : (g'.length + 1) % 2 = 1 := by simpa [hsplit] using hodd
-    rw [show truncShape g₀ n = g' by simp [truncShape, hsplit, hodd'], hsplit,
-      bestCount_append_verifier]
-    exact congrArg (fun f => bestCount _ f _)
-      (funext₂ fun c t => by simp [truncDec, hsplit, hodd', BitString.listRow_zero, n])
+  · have hne : g₀ n ≠ [] := List.ne_nil_of_length_pos (by omega)
+    have hlast : ((g₀ n).getLast hne).1 = .verifier := by
+      set q := k n / 2
+      rw [(List.getLast_map (f := Prod.fst) (l := g₀ n) (by simp [hne])).symm]
+      simp only [hg₀ n, show k n = 2 * q + 1 by omega, GamePlayer.alternating_two_mul_add_one,
+        List.getLast_append_singleton]
+    conv_rhs =>
+      rw [show g₀ n = truncShape g₀ n ++ [(.verifier, ((g₀ n).getLast hne).2)] by
+          rw [truncShape, ite_eq_left hodd, ← List.dropLast_eq_take, ← hlast, Prod.mk.eta,
+            List.dropLast_append_getLast hne],
+        bestCount_append_verifier]
+    exact congrArg (fun f => bestCount _ f _) (funext₂ fun _ _ => by
+      simp [truncDec, truncShape, n, hodd, BitString.listRow_zero, List.getLastD_eq_getLast?,
+        List.getLast?_eq_getLast_of_ne_nil hne])
   · simp only [truncShape, truncDec, n, hodd, ↓reduceIte]
 
 private theorem gsAM_map_fst {g₀ : ℕ → GameShape} {k : ℕ → ℕ} (ρ₀ : ℕ → ℕ)
     (hg₀ : ∀ n, (g₀ n).map Prod.fst = GamePlayer.alternating .verifier (k n)) (n : ℕ) :
     (gsAM g₀ ρ₀ n).map Prod.fst = GamePlayer.alternating .verifier (k n + 2) := by
   have hlen : (g₀ n).length = k n := by
-    simpa [GamePlayer.length_alternating] using congrArg List.length (hg₀ n)
-  have hbase := map_fst_mergeProver_emulation (gsB (truncShape g₀) ρ₀ n)
-    (gsZ (truncShape g₀) ρ₀ n) (gsR (truncShape g₀) ρ₀ n * ρ₀ n) (k n / 2)
+    simpa only [List.length_map, GamePlayer.length_alternating] using congrArg List.length (hg₀ n)
+  have hbase := map_fst_mergeProver_emulation (gsB (truncShape g₀) ρ₀ n) (gsZ (truncShape g₀) ρ₀ n)
+    (gsR (truncShape g₀) ρ₀ n * ρ₀ n) (k n / 2)
     (repeatShape (gsR (truncShape g₀) ρ₀ n) (truncShape g₀ n))
     (by simp [repeatShape, List.map_map, Function.comp_def, truncShape_map_fst hg₀ n])
-  unfold gsAM gsRep
+  dsimp only [gsAM, gsRep]
   split_ifs with hodd
-  · rw [List.map_append, List.map_singleton, hbase,
-      show k n + 2 = 2 * (k n / 2 + 1) + 1 by omega, GamePlayer.alternating_two_mul_add_one,
-      show 2 * (k n / 2 + 1) = 2 * (k n / 2) + 2 by omega]
-  · exact hbase.trans (congrArg _ (by omega))
+  · rw [List.map_append, List.map_singleton, hbase, show k n + 2 = 2 * (k n / 2 + 1) + 1 by omega,
+      GamePlayer.alternating_two_mul_add_one, show 2 * (k n / 2 + 1) = 2 * (k n / 2) + 2 by omega]
+  · rw [hbase, show k n + 2 = 2 * (k n / 2) + 2 by omega]
 
 /-- **Goldwasser–Sipser for polynomially many rounds (`IP[k(n)] ⊆ AM[k(n) + 2]`)** without
 round collapse: odd-length patterns drop their trailing verifier move into `dec`, while parallel
@@ -550,51 +561,57 @@ theorem IPPolyRounds_subset_AMPolyRounds {enc : α ↪ List Bool} (k : ℕ → �
   rintro A ⟨g₀, ρ₀, msg₀, dec₀, hg₀, hgp₀, hρp₀, hmsg₀, hdec₀, hA⟩
   refine ⟨gsAM g₀ ρ₀, gsVAM enc g₀ ρ₀ msg₀ dec₀, gsAM_map_fst ρ₀ hg₀,
     computableInPolyTime_gsAM hgp₀ hρp₀, computableInPolyTime_gsVAM hgp₀ hρp₀ hmsg₀ hdec₀,
-    (isAMPolyGameVerifier_iff_value ..).mpr fun a => ?_⟩
+    isAMPolyGameVerifier_iff_value.mpr fun a => ?_⟩
   set g₁ := truncShape g₀
   set n := (enc a).length
   set R := gsR g₁ ρ₀ n
   set B := gsB g₁ ρ₀ n
   set rep := gsRep g₁ ρ₀ n
-  have hvalAM (f : List Bool → ℚ) :
-      evalRat true (gsAM g₀ ρ₀ n) f = evalRat true (shape B (gsZ g₁ ρ₀ n) rep) f := by
-    dsimp only [gsAM]
-    split_ifs
-    · simpa only [List.append_nil, evalRat_mergeProver] using
-        evalRat_insert_zero true (mergeProver (shape B (gsZ g₁ ρ₀ n) rep)) [] .verifier f
-    · exact evalRat_mergeProver true _ _
+  set rev := gsReveal enc g₁ ρ₀ msg₀ (truncDec enc g₀ msg₀ dec₀) (gsR g₁ ρ₀) a
   have hc_eq : verifierMoves rep = gsC g₁ n := by
     simp [rep, gsRep, gsC, verifierMoves, repeatShape, List.map_map, Function.comp_def]
-  have hW_ge : gsC g₁ n ≤ gsW g₁ ρ₀ n :=
-    Nat.add_le_add_right ((List.count_le_length (a := GamePlayer.verifier)
-      (l := (g₁ n).map Prod.fst)).trans (by simp; omega)) 1
   have hg_bits : verifierBits rep ≤ B := by
-    simpa only [rep, gsRep, B, gsB, verifierBits_append, verifierBits_repeatShape,
-      verifierBits_verifier, show verifierBits [] = 0 from rfl, Nat.add_zero, ← Nat.mul_add]
-      using Nat.mul_le_mul_left R ((Nat.add_le_add_right (verifierBits_le_transcriptLength (g₁ n))
-        (ρ₀ n)).trans (by simp [gsW]; omega))
+    simp only [rep, gsRep, B, gsB, verifierBits_append, verifierBits_repeatShape, verifierBits,
+      Nat.add_zero, ← Nat.mul_add]
+    exact Nat.mul_le_mul_left _
+      ((Nat.add_le_add_right (verifierBits_le_transcriptLength (g₁ n)) _).trans
+        (by dsimp only [gsW]; omega))
   have hκ_le : R * ρ₀ n - R ≤ B :=
-    (Nat.sub_le _ _).trans (Nat.mul_le_mul_left _ (by dsimp [gsB, gsW]; omega))
+    (Nat.sub_le _ _).trans (Nat.mul_le_mul_left _ (by dsimp only [gsB, gsW]; omega))
   set N₀ := bestCount (fun (c' : BitString (ρ₀ n)) j p => msg₀ (a, List.ofFn c', j, p))
     (fun (c' : BitString (ρ₀ n)) t => truncDec enc g₀ msg₀ dec₀ (a, List.ofFn c', t)) (g₁ n)
-  have hN_eq : countFrom rep
-      (gsReveal enc g₁ ρ₀ msg₀ (truncDec enc g₀ msg₀ dec₀) (gsR g₁ ρ₀) a) [] = N₀ ^ R :=
+  have hN_eq : countFrom rep rev [] = N₀ ^ R :=
     (countFrom_revealPayoff _ _ _ rfl _).trans
       (bestCount_repeat R (ρ₀ n) (fun c' j p => msg₀ (a, c', j, p))
         (fun c' t => truncDec enc g₀ msg₀ dec₀ (a, c', t)) (g₁ n))
-  have ⟨h1, h2⟩ := bestCount_truncDec msg₀ dec₀ hg₀ a ▸ hA a
+  obtain ⟨h1, h2⟩ := hA a
+  rw [← bestCount_truncDec msg₀ dec₀ hg₀ a] at h1 h2
   dsimp only [gsVAM]
-  rw [hvalAM, show gsK g₁ ρ₀ n = Emulation.threshold (verifierMoves rep) B by simp [gsK, hc_eq, B]]
-  refine ⟨fun ha => two_le_three_mul_value B _ _ rep (hc_eq ▸ Nat.succ_pos _)
-      (by simp [gsZ, hc_eq, B]) hg_bits _ hκ_le (hN_eq ▸ two_pow_sub_le (by
-        simpa only [mul_pow, pow_mul'] using Nat.pow_le_pow_left (h1 ha) R)),
-    fun ha => three_mul_value_le_one B _ _ rep (hc_eq ▸ Nat.succ_pos _) _ hκ_le
-      (hN_eq ▸ le_two_pow_sub ?_)⟩
-  calc _ ≤ 3 ^ R * N₀ ^ R := by
-        rw [mul_right_comm _ (N₀ ^ R)]
-        exact Nat.mul_le_mul_right _
-          (hc_eq ▸ six_mul_pow_mul_two_pow_le_three_pow (Nat.succ_pos _) hW_ge)
-    _ ≤ 2 ^ (R * ρ₀ n) := by
-        simpa only [mul_pow, ← pow_mul, mul_comm R] using Nat.pow_le_pow_left (h2 ha) R
+  rw [show evalRat true (gsAM g₀ ρ₀ n) _ = evalRat true (shape B (gsZ g₁ ρ₀ n) rep) _ by
+      dsimp only [gsAM]
+      split_ifs
+      · rw [← List.append_nil (mergeProver (shape B (gsZ g₁ ρ₀ n) rep) ++ _), List.append_assoc,
+          List.singleton_append, evalRat_insert_zero, List.append_nil, evalRat_mergeProver]
+      · exact evalRat_mergeProver true _ _,
+    gsK, ← hc_eq]
+  refine ⟨fun ha => two_le_three_mul_value B (gsZ g₁ ρ₀ n) rev rep (hc_eq ▸ Nat.succ_pos _)
+      (by simp [gsZ, hc_eq, B]) hg_bits (R * ρ₀ n - R) hκ_le ?_,
+    fun ha => three_mul_value_le_one B (gsZ g₁ ρ₀ n) rev rep (hc_eq ▸ Nat.succ_pos _)
+      (R * ρ₀ n - R) hκ_le ?_⟩
+  · rw [hN_eq]
+    refine two_pow_sub_le ?_
+    rw [pow_mul', ← mul_pow, ← mul_pow]
+    exact Nat.pow_le_pow_left (h1 ha) R
+  · rw [hN_eq]
+    refine le_two_pow_sub ?_
+    have hgap : 6 * (72 * verifierMoves rep ^ 2 * (B + 1) ^ 2) ^ verifierMoves rep * 2 ^ R ≤
+        3 ^ R := hc_eq ▸ six_mul_pow_mul_two_pow_le_three_pow (by dsimp only [gsC]; omega)
+      ((Nat.succ_le_succ ((List.length_map (f := Prod.fst)).symm ▸
+        List.count_le_length (a := GamePlayer.verifier) (l := (g₁ n).map Prod.fst))).trans
+        (by dsimp only [gsW]; omega))
+    rw [mul_right_comm _ (N₀ ^ R), mul_comm R (ρ₀ n), pow_mul]
+    refine (Nat.mul_le_mul_right _ hgap).trans ?_
+    rw [← mul_pow]
+    exact Nat.pow_le_pow_left (h2 ha) R
 
 end Cslib.Complexity
