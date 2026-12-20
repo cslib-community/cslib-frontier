@@ -39,6 +39,7 @@ public import CslibFrontier.Computability.Complexity.Problems.STCON.SeedSchedule
 public import CslibFrontier.Computability.Circuit.Boolean.NaturalProof
 public import CslibFrontier.GameTheory.Reputation.SequentialPeerPrediction
 public import CslibFrontier.Computability.WordRAM.Turing
+public import CslibFrontier.Foundations.Data.List.IterateFlatMap
 public import CslibFrontier.Computability.BranchingProgram.MonoidNechiporuk
 public import CslibFrontier.Crypto.Computational.WordSignature
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.Deletion
