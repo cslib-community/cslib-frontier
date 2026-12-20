@@ -26,7 +26,6 @@ import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
