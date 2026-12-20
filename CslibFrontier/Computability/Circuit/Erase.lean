@@ -243,12 +243,17 @@ the run of the original program. -/
 theorem Program.trace_eraseGates {p : Program σ n s} {x : Fin n → U}
     (hγ : ∀ g (h : special g), γ ⟨g, h⟩ = p.trace I x (.gate g)) :
     (p.eraseGates special).trace (I.withConstants γ) x = p.trace I x := by
-  refine (eq_trace_of_forall_gate (p := p.eraseGates special) (v := p.trace I x)
-    (fun _ => rfl) fun g => ?_).symm
+  funext w
+  unfold eraseGates replaceGates
+  refine p.trace_replaceGatesWith (fun line => line.liftConstants) Line.const
+    Line.liftConstants_mapWires Line.const_mapWires _ I (I.withConstants γ) x γ
+    (fun _ => True) (fun _ _ _ => trivial) (fun _ _ _ => rfl) (fun _ _ => rfl)
+    ?_ w trivial
+  intro g b _ hb
   by_cases hg : special g
-  · rw [lines_eraseGates_of_special p hg]
-    exact (hγ g hg).symm
-  · rw [lines_eraseGates_of_not_special p hg]
-    exact p.trace_gate I x g
+  · simp only [hg, ↓reduceDIte, Option.some.injEq] at hb
+    subst b
+    exact hγ g hg
+  · simp [hg] at hb
 
 end Cslib.Circuits
