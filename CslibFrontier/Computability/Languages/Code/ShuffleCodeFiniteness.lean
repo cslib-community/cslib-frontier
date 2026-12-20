@@ -13,6 +13,7 @@ public import Mathlib.Computability.DFA
 import CslibFrontier.Computability.Languages.Code.Finiteness
 import CslibFrontier.Computability.Languages.ContextFreePumping
 import CslibFrontier.Foundations.Computability.ContextFreeGrammar
+import Mathlib.Data.List.Flatten
 import Mathlib.Data.Set.Finite.List
 
 /-!
@@ -154,12 +155,8 @@ end ContextFree
 
 theorem IShuffle.sublist {n : ℕ} {u v : List α} (h : IShuffle n u v) : u.Sublist v := by
   obtain ⟨v₀, ps, -, rfl, rfl⟩ := h
-  refine List.Sublist.trans ?_ (List.sublist_append_right v₀ _)
-  induction ps with
-  | nil => exact List.Sublist.slnil
-  | cons p ps ih =>
-    simp only [List.map_cons, List.flatten_cons, weave_cons, List.append_assoc]
-    exact (ih.trans (List.sublist_append_right p.2 _)).append_left p.1
+  exact (List.Sublist.flatMap_right ps fun p _ => List.sublist_append_left p.1 p.2).trans
+    (List.sublist_append_right v₀ _)
 
 theorem exists_iShuffle_of_sublist {u v : List α} (h : u.Sublist v) : ∃ n, IShuffle n u v := by
   induction h with
