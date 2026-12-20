@@ -251,12 +251,8 @@ theorem cumRemFrom_succ (P : TreeSchedule) {ℓ₀ j : ℕ} (hle : ℓ₀ ≤ j)
 /-- Product factorization `P.numNodes j = P.numNodes ℓ₀ * 2 ^ cumBranchFrom P ℓ₀ j` for
 `ℓ₀ ≤ j`. -/
 theorem numNodes_eq_mul_two_pow_cumBranchFrom (P : TreeSchedule) {ℓ₀ j : ℕ} (hle : ℓ₀ ≤ j) :
-    P.numNodes j = P.numNodes ℓ₀ * 2 ^ cumBranchFrom P ℓ₀ j := by
-  have hm := cumBranchBits_mono P hle
-  dsimp only [TreeSchedule.numNodes, cumBranchFrom]
-  rw [← Nat.pow_add]
-  congr 1
-  omega
+    P.numNodes j = P.numNodes ℓ₀ * 2 ^ cumBranchFrom P ℓ₀ j :=
+  (pow_mul_pow_sub 2 (cumBranchBits_mono P hle)).symm
 
 /-- Ratio of level node counts `P.numNodes j / P.numNodes ℓ₀ = 2 ^ cumBranchFrom P ℓ₀ j`. -/
 theorem numNodes_div_eq_two_pow_cumBranchFrom (P : TreeSchedule) {ℓ₀ j : ℕ} (hle : ℓ₀ ≤ j) :

@@ -254,9 +254,8 @@ private theorem canonical_nHigh_le_n {U V n R p_min q_min p_max q_max ℓ : ℕ}
       (hb0.trans_eq h1_eq.symm).trans (cumBranchBits_mono (canonicalSchedule h) h1)
     have hN2 : 2 ≤ (canonicalSchedule h).numNodes ℓ :=
       (by decide : 2 = 2 ^ 1) ▸ Nat.pow_le_pow_right Nat.two_pos hcbb1
-    have hm : (canonicalSchedule h).numNodes ℓ * (canonicalSchedule h).nFloor ℓ ≤ n := by
-      rw [canonicalSchedule_nFloor_div_eq h hℓ]
-      exact Nat.mul_div_le n _
+    have hm : (canonicalSchedule h).numNodes ℓ * (canonicalSchedule h).nFloor ℓ ≤ n :=
+      ((canonicalSchedule h).numNodes_mul_nFloor_le_cap hℓ).trans_eq (canonicalSchedule_cap h)
     have h2nf : 2 * (canonicalSchedule h).nFloor ℓ ≤ n :=
       (Nat.mul_le_mul_right _ hN2).trans hm
     dsimp only [TreeSchedule.nHigh]
@@ -658,11 +657,10 @@ private theorem canonical_levelDesc_tri_lt {U V n R p_min q_min p_max q_max ℓ 
       obtain ⟨hc1, _, _, hcb⟩ := DfsCoordSpec.routerSeedBits_dt_bounds (canonicalSchedule h) hdt
       have hsq := (Nat.le_self_pow (by decide : 2 ≠ 0)
         ((canonicalSchedule h).routerSeedBits ℓ)).trans (routerSeedBits_sq_le_nFloor h hlt)
-      have hm : (canonicalSchedule h).numNodes ℓ * (canonicalSchedule h).nFloor ℓ ≤ n := by
-        rw [canonicalSchedule_nFloor_div_eq h hlt.le]
-        exact Nat.mul_div_le n _
       have hnf : (canonicalSchedule h).nFloor ℓ ≤ n :=
-        (Nat.le_mul_of_pos_left _ ((canonicalSchedule h).numNodes_pos ℓ)).trans hm
+        (Nat.le_mul_of_pos_left _ ((canonicalSchedule h).numNodes_pos ℓ)).trans
+          (((canonicalSchedule h).numNodes_mul_nFloor_le_cap hlt.le).trans_eq
+            (canonicalSchedule_cap h))
       have hb_cb : FeistelPerm.childRouterCharBits
             (FeistelPerm.childRouterChars (canonicalSchedule h).epsInv)
             ((canonicalSchedule h).routerRightUniv ℓ) ≤

@@ -148,11 +148,9 @@ theorem canonical_idBits_le_mul_log {U V n R p_min q_min p_max q_max ℓ : ℕ}
   let P := canonicalSchedule h
   set L := Nat.log 2 n
   have hL4 : 4 ≤ L := h.four_le_log
-  have hnf_le_n : P.nFloor ℓ ≤ n := by
-    have hmul : P.numNodes ℓ * P.nFloor ℓ ≤ n := by
-      rw [canonicalSchedule_nFloor_div_eq h hℓ]
-      exact Nat.mul_div_le n _
-    exact (Nat.le_mul_of_pos_left _ (P.numNodes_pos ℓ)).trans hmul
+  have hnf_le_n : P.nFloor ℓ ≤ n :=
+    (Nat.le_mul_of_pos_left _ (P.numNodes_pos ℓ)).trans
+      ((P.numNodes_mul_nFloor_le_cap hℓ).trans_eq (canonicalSchedule_cap h))
   rw [canonicalSchedule_idBits_eq h ℓ]
   dsimp only [idBits]
   rw [← canonicalSchedule_nFloor_eq h ℓ]
