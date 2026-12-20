@@ -411,16 +411,21 @@ private noncomputable def decodeBatchQueryItems (w : List Bool) :
   let decQ := (Decoder.pi (Index := Fin 2) Decoder.bits).decode w
   ((Decoder.list (Decoder.pair Decoder.bits Decoder.bits)).decode (decQ 0)).zip (decQ 1)
 
+attribute [local fun_prop]
+  encTransferStepResult_coinsJ_polyTime encTransferStepResult_recvJ_polyTime
+  encTransferStepResult_out1_polyTime encTransferStepResult_mk_polyTime
+  encSimStepResult_coinsJ_polyTime encSimStepResult_recvJ_polyTime
+  encSimStepResult_mk_polyTime
+  encParamValue_secParam_polyTime encParamValue_desc_polyTime
+
+@[local fun_prop]
 private theorem decodeBatchQueryItems_polyTime {γ : Type} {enc : γ ↪ List Bool}
     {w : γ → List Bool} (hw : ComputableInPolyTime w enc encBits) :
     ComputableInPolyTime (fun x => decodeBatchQueryItems (w x)) enc
       (encList (encProd (encProd encBits encBits) encBool)) := by
-  have hq := (Decoder.pi (Index := Fin 2) Decoder.bits).computableInPolyTime.comp hw
-  have h0 := (Decoder.list (Decoder.pair Decoder.bits Decoder.bits)).computableInPolyTime.comp
-    ((ComputableInPolyTime.pi_apply (Index := Fin 2) encBits 0).comp hq)
-  have h1 := (bits_encList_polyTime encBool).1.comp
-    ((ComputableInPolyTime.pi_apply (Index := Fin 2) encBits 1).comp hq)
-  exact (ComputableInPolyTime.zip (encProd encBits encBits) encBool).comp (h0.prod h1)
+  have _ := ComputableInPolyTime.pi_apply (Index := Fin 2) encBits 0
+  have _ := ComputableInPolyTime.pi_apply (Index := Fin 2) encBits 1
+  realize_ppt [decodeBatchQueryItems]
 
 private theorem decodeBatchQueryItems_eq {Desc : Type} {encDesc : Desc ↪ List Bool}
     (k : ℕ → ℕ) {M : ℕ → Desc → Type} (mEnc : SeqBatchOTMsgEncoding Desc encDesc M)
@@ -433,27 +438,6 @@ private theorem decodeBatchQueryItems_eq {Desc : Type} {encDesc : Desc ↪ List 
   rw [hx0, hx1, show List.ofFn (x 1) = List.ofFn (fun t : Fin (k n) => x 1 t) from rfl]
   exact Cslib.ForMathlib.List.zip_ofFn _ _
 
-private theorem decodeSubViewPi_field_polyTime {J K : Finset (Fin 2)} {γ : Type}
-    {encγ : γ ↪ List Bool} {w : γ → List Bool} (hw : ComputableInPolyTime w encγ encBits)
-    (ι : K → J) {fld : SubViewWords → List Bool}
-    (hfld : ∀ {δ : Type} {eδ : δ ↪ List Bool} {h : δ → SubViewWords},
-      ComputableInPolyTime h eδ encSubViewWords →
-        ComputableInPolyTime (fun a => fld (h a)) eδ encBits) :
-    ComputableInPolyTime
-      (fun a (k : K) => fld (((Decoder.pi (Index := J) Detail.decSubViewWords).decode (w a)) (ι k)))
-      encγ (encPi (Index := K) encBits) :=
-  ComputableInPolyTime.pi fun k =>
-    hfld ((ComputableInPolyTime.pi_apply (Index := J) encSubViewWords (ι k)).comp
-      ((Decoder.pi (Index := J) Detail.decSubViewWords).computableInPolyTime.comp hw))
-
-private theorem mapStepField_polyTime {α γ : Type} {encα : α ↪ List Bool} {encγ : γ ↪ List Bool}
-    {J : Finset (Fin 2)} {g : γ → List α} (hg : ComputableInPolyTime g encγ (encList encα))
-    {f : α → J → List Bool} (hf : ComputableInPolyTime f encα (encPi (Index := J) encBits))
-    (i : J) :
-    ComputableInPolyTime (fun q => encList encBits ((g q).map fun r => f r i)) encγ encBits :=
-  ((ComputableInPolyTime.map ((ComputableInPolyTime.pi_apply (Index := J) encBits i).comp hf)).comp
-    hg).encoding_comp
-
 /-- `batchOTFunctionality` is uniform strict PPT for `(batchQueryEncoding, batchAnswerEncoding)`. -/
 theorem isPPTOn_batchOTFunctionality {Desc : Type} {encDesc : Desc ↪ List Bool}
     (k : ℕ → ℕ) {M : ℕ → Desc → Type} (mEnc : SeqBatchOTMsgEncoding Desc encDesc M) :
@@ -462,19 +446,8 @@ theorem isPPTOn_batchOTFunctionality {Desc : Type} {encDesc : Desc ↪ List Bool
       encBits
       (fun p => (fun ans => (batchAnswerEncoding k mEnc).encAll p.secParam p.desc ans) <$>
         batchOTFunctionality (k p.secParam) (M p.secParam p.desc) p.val) := by
-  have hval := encParamValue_val_polyTime encDesc
+  have _ := encParamValue_val_polyTime encDesc
     (fun n d => (batchQueryEncoding k mEnc).encAll n d) ComputableInPolyTime.id'
-  have hmap : ComputableInPolyTime
-      (fun l : List ((List Bool × List Bool) × Bool) =>
-        l.map fun item => if item.2 then item.1.2 else item.1.1)
-      (encList (encProd (encProd encBits encBits) encBool)) (encList encBits) := by polytime
-  have hlist : ComputableInPolyTime
-      (fun p : ParamValue Desc (fun n d => (s : Fin 2) → (batchOTSpec (k n) (M n d)).Query () s) =>
-        encList encBits ((decodeBatchQueryItems
-          ((batchQueryEncoding k mEnc).encAll p.secParam p.desc p.val)).map
-            fun item => if item.2 then item.1.2 else item.1.1))
-      (encParamValue encDesc (fun n d => (batchQueryEncoding k mEnc).encAll n d)) encBits :=
-    (hmap.comp (decodeBatchQueryItems_polyTime hval)).encoding_comp
   have hout : ComputableInPolyTime
       (fun p : ParamValue Desc (fun n d => (s : Fin 2) → (batchOTSpec (k n) (M n d)).Query () s) =>
         encPi (Index := Fin 2) encBits (Fin.cases (encUnit ()) fun _ =>
@@ -483,9 +456,8 @@ theorem isPPTOn_batchOTFunctionality {Desc : Type} {encDesc : Desc ↪ List Bool
               fun item => if item.2 then item.1.2 else item.1.1)))
       (encParamValue encDesc (fun n d => (batchQueryEncoding k mEnc).encAll n d)) encBits :=
     (ComputableInPolyTime.pi fun i => by
-      induction i using Fin.cases with
-      | zero => exact ComputableInPolyTime.const (encUnit ())
-      | succ _ => exact hlist).encoding_comp
+      induction i using Fin.cases <;> dsimp only [Fin.cases_zero, Fin.cases_succ] <;>
+        realize_ppt).encoding_comp
   refine hout.isPPTOn.congr fun ⟨n, d, x⟩ => ?_
   simp only [batchOTFunctionality, Functionality.ofDeterministic, ProbComp.eval_map,
     ProbComp.eval_pure, PMF.pure_map]
@@ -523,48 +495,37 @@ noncomputable def runSingleSubRealWord {Desc : Type} (encDesc : Desc ↪ List Bo
     return ⟨fun j => (vUniv ⟨j.val, Finset.mem_univ _⟩).coins,
       fun j => (vUniv ⟨j.val, Finset.mem_univ _⟩).received, ansAll 1⟩
 
+private theorem decodeSubViewPi_field_polyTime {J K : Finset (Fin 2)} (ι : K → J)
+    {fld : SubViewWords → List Bool}
+    (hfld : ComputableInPolyTime fld encSubViewWords encBits) :
+    ComputableInPolyTime
+      (fun (w : List Bool) (k : K) =>
+        fld (((Decoder.pi (Index := J) Detail.decSubViewWords).decode w) (ι k)))
+      encBits (encPi (Index := K) encBits) :=
+  ComputableInPolyTime.pi fun k => by
+    have _ := ComputableInPolyTime.pi_apply (Index := J) encSubViewWords (ι k)
+    realize_ppt
+
 /-- Uniform strict PPT of `runSingleSubRealWord` relative to `subRealExt`. -/
 theorem isPPTOn_runSingleSubRealWord {Desc : Type} {encDesc : Desc ↪ List Bool}
     (J : Finset (Fin 2)) {subRealExt : List Bool → ProbComp (List Bool)}
     (hExt : IsPPTOn encBits encBits subRealExt) :
     IsPPTOn (encProd encUnary (encProd encDesc (encProd (encProd encBits encBits) encBool)))
       (encTransferStepResult J) (runSingleSubRealWord encDesc J subRealExt) := by
-  let encIn := encProd encUnary (encProd encDesc (encProd (encProd encBits encBits) encBool))
-  have hpi : ComputableInPolyTime
+  have _ : ComputableInPolyTime
       (fun (item : (List Bool × List Bool) × Bool) =>
-        encPi (Index := Fin 2) encBits
-          (Fin.cases (encProd encBits encBits item.1) fun _ => encBool item.2))
-      (encProd (encProd encBits encBits) encBool) encBits :=
-    (ComputableInPolyTime.pi fun i => by
-      induction i using Fin.cases with
-      | zero => exact (ComputableInPolyTime.fst (encProd encBits encBits) encBool).encoding_comp
-      | succ _ =>
-        exact (ComputableInPolyTime.snd (encProd encBits encBits) encBool).encoding_comp
-      ).encoding_comp
-  have hp2 := ComputableInPolyTime.snd encUnary
-    (encProd encDesc (encProd (encProd encBits encBits) encBool))
-  have harg : ComputableInPolyTime
-      (fun p : ℕ × Desc × ((List Bool × List Bool) × Bool) =>
-        encProd encUnary (encProd encDesc encBits)
-          (p.1, p.2.1, encPi (Index := Fin 2) encBits
-            (Fin.cases (encProd encBits encBits p.2.2.1) fun _ => encBool p.2.2.2)))
-      encIn encBits :=
-    ((ComputableInPolyTime.fst encUnary _).prod
-      (((ComputableInPolyTime.fst encDesc _).comp hp2).prod
-        (hpi.comp ((ComputableInPolyTime.snd encDesc _).comp hp2)))).encoding_comp
-  have hpair := (Decoder.pair Decoder.bits Decoder.bits).computableInPolyTime
-  have hvW := ComputableInPolyTime.fst' hpair
-  have hcJ := decodeSubViewPi_field_polyTime hvW (fun j : J => ⟨j.val, Finset.mem_univ _⟩)
-    (fun h => encSubViewWords_coins_polyTime h)
-  have hrJ := decodeSubViewPi_field_polyTime hvW (fun j : J => ⟨j.val, Finset.mem_univ _⟩)
-    (fun h => encSubViewWords_received_polyTime h)
-  have ha1 := (ComputableInPolyTime.pi_apply (Index := Fin 2) encBits 1).comp
-    ((Decoder.pi (Index := Fin 2) Decoder.bits).computableInPolyTime.comp
-      (ComputableInPolyTime.snd' hpair))
-  have hpost := encTransferStepResult_mk_polyTime J hcJ hrJ ha1
-  exact ((hExt.preprocess harg).map hpost).congr fun ⟨n, d, ((m₀W, m₁W), σ)⟩ => by
-    simp only [runSingleSubRealWord, ProbComp.eval_map, ProbComp.eval_bind]
-    rfl
+        (Fin.cases (encProd encBits encBits item.1) (fun _ => encBool item.2) : Fin 2 → List Bool))
+      (encProd (encProd encBits encBits) encBool) (encPi (Index := Fin 2) encBits) :=
+    ComputableInPolyTime.pi fun i => by
+      induction i using Fin.cases <;> dsimp only [Fin.cases_zero, Fin.cases_succ] <;> realize_ppt
+  have _ := decodeSubViewPi_field_polyTime (J := Finset.univ) (K := J)
+    (fun j => ⟨j.val, Finset.mem_univ _⟩)
+    (by realize_ppt : ComputableInPolyTime SubViewWords.coins _ _)
+  have _ := decodeSubViewPi_field_polyTime (J := Finset.univ) (K := J)
+    (fun j => ⟨j.val, Finset.mem_univ _⟩)
+    (by realize_ppt : ComputableInPolyTime SubViewWords.received _ _)
+  have _ := ComputableInPolyTime.pi_apply (Index := Fin 2) encBits 1
+  realize_ppt [runSingleSubRealWord]
 
 /-- Uniform strict-PPT joint-real-execution certificate for a single-OT protocol family `sub`,
 with coalition `Finset.univ` views encoded under `otSubEncoding` and outputs under
@@ -796,25 +757,16 @@ private theorem assembleBatchRealViews_polyTime {Desc : Type} {encDesc : Desc �
       (encProd (encParamValue encDesc (fun n d => (batchQueryEncoding k mEnc).encAll n d))
         (encList (encTransferStepResult Finset.univ)))
       (encProd encBits encBits) := by
-  let inEnc := encParamValue encDesc (fun n d => (batchQueryEncoding k mEnc).encAll n d)
-  let encRS := encList (encTransferStepResult Finset.univ)
-  have hval := encParamValue_val_polyTime encDesc
+  have _ := encParamValue_val_polyTime encDesc
     (fun n d => (batchQueryEncoding k mEnc).encAll n d) ComputableInPolyTime.id'
-  have hfst := ComputableInPolyTime.fst inEnc encRS
-  have hsnd := ComputableInPolyTime.snd inEnc encRS
-  have hviews := (ComputableInPolyTime.pi fun i => encSubViewWords_mk_polyTime
-    (((ComputableInPolyTime.pi_apply (Index := Fin 2) encBits i.val).comp
-      ((Decoder.pi (Index := Fin 2) Decoder.bits).computableInPolyTime.comp hval)).comp hfst)
-    (mapStepField_polyTime hsnd (encTransferStepResult_coinsJ_polyTime Finset.univ
-      ComputableInPolyTime.id') i)
-    (mapStepField_polyTime hsnd (encTransferStepResult_recvJ_polyTime Finset.univ
-      ComputableInPolyTime.id') i)).encoding_comp
-  have ho1 := ((ComputableInPolyTime.map (encTransferStepResult_out1_polyTime Finset.univ
-    ComputableInPolyTime.id')).comp hsnd).encoding_comp
-  exact hviews.prod (ComputableInPolyTime.pi fun i => by
-    fin_cases i
-    · exact ComputableInPolyTime.const (encUnit ())
-    · exact ho1).encoding_comp
+  refine ComputableInPolyTime.prod
+    (ComputableInPolyTime.pi fun i => by
+      have _ := ComputableInPolyTime.pi_apply (Index := Fin 2) encBits i.val
+      have _ := ComputableInPolyTime.pi_apply (Index := Finset.univ) encBits i
+      realize_ppt).encoding_comp
+    (ComputableInPolyTime.pi fun i => by
+      induction i using Fin.cases <;> dsimp only [Fin.cases_zero, Fin.cases_succ] <;>
+        realize_ppt).encoding_comp
 
 private theorem batchSubView_encCoalition_eq {Desc : Type} {encDesc : Desc ↪ List Bool}
     (k : ℕ → ℕ) {M : ℕ → Desc → Type} (mEnc : SeqBatchOTMsgEncoding Desc encDesc M)
@@ -947,9 +899,7 @@ theorem isPPTOn_seqBatchOTComposed_realJoint {Desc : Type} {encDesc : Desc ↪ L
   have hStep : IsPPTOn (encProd inEnc (encProd (encProd encBits encBits) encBool))
       (encTransferStepResult Finset.univ) (fun q => stepFn q.1 q.2) :=
     (isPPTOn_runSingleSubRealWord Finset.univ (Detail.isPPTOn_pptWordExt _)).preprocess
-      ((encParamValue_secParam_polyTime encDesc _ (ComputableInPolyTime.fst inEnc _)).prod
-        ((encParamValue_desc_polyTime encDesc _ (ComputableInPolyTime.fst inEnc _)).prod
-          (ComputableInPolyTime.snd inEnc _)))
+      (by realize_ppt)
   exact ((hStep.mapMWith (decodeBatchQueryItems_polyTime hval)).map_with
       (assembleBatchRealViews_polyTime k mEnc)).congr fun ⟨n, d, x⟩ =>
     eval_seqBatchOTComposed_realJoint_eq k mEnc sub W₂ coins₂ received₂ hSubReal n d x
@@ -1039,41 +989,23 @@ theorem isPPTOn_runSingleSubSimWord {Desc : Type} {encDesc : Desc ↪ List Bool}
       (encSimStepResult J) (runSingleSubSimWord encDesc J simExt) := by
   let encIn := encProd encUnary
     (encProd encDesc (encProd (encProd encBits encBits) (encProd encBool encBits)))
-  have htail := ComputableInPolyTime.snd encUnary
-    (encProd encDesc (encProd (encProd encBits encBits) (encProd encBool encBits)))
-  have hitem := (ComputableInPolyTime.snd encDesc _).comp htail
-  have hm01 :=
-    (ComputableInPolyTime.fst (encProd encBits encBits) (encProd encBool encBits)).comp hitem
-  have hso :=
-    (ComputableInPolyTime.snd (encProd encBits encBits) (encProd encBool encBits)).comp hitem
-  have hqJ : ComputableInPolyTime
-      (fun p : ℕ × Desc × ((List Bool × List Bool) × Bool × List Bool) =>
-        encPi (Index := J) encBits fun j =>
-          Fin.cases (encProd encBits encBits p.2.2.1) (fun _ => encBool p.2.2.2.1) j.val)
-      encIn encBits :=
-    (ComputableInPolyTime.pi fun ⟨jval, _⟩ => by
-      fin_cases jval
-      · exact hm01.encoding_comp
-      · exact ((ComputableInPolyTime.fst encBool encBits).comp hso).encoding_comp).encoding_comp
-  have haJ : ComputableInPolyTime
-      (fun p : ℕ × Desc × ((List Bool × List Bool) × Bool × List Bool) =>
-        encPi (Index := J) encBits fun j => Fin.cases (encUnit ()) (fun _ => p.2.2.2.2) j.val)
-      encIn encBits :=
-    (ComputableInPolyTime.pi fun ⟨jval, _⟩ => by
-      fin_cases jval
-      · exact ComputableInPolyTime.const (encUnit ())
-      · exact (ComputableInPolyTime.snd encBool encBits).comp hso).encoding_comp
-  have harg := ((ComputableInPolyTime.fst encUnary _).prod
-    (((ComputableInPolyTime.fst encDesc _).comp htail).prod (hqJ.prod haJ))).encoding_comp
-  have hcJ := decodeSubViewPi_field_polyTime (J := J) (K := J) ComputableInPolyTime.id' id
-    (fun h => encSubViewWords_coins_polyTime h)
-  have hrJ := decodeSubViewPi_field_polyTime (J := J) (K := J) ComputableInPolyTime.id' id
-    (fun h => encSubViewWords_received_polyTime h)
-  have hpost := encSimStepResult_mk_polyTime J hcJ hrJ
-  exact ((hExt.preprocess harg).map hpost).congr
-    fun ⟨n, d, ((m₀W, m₁W), σ, out1W)⟩ => by
-      simp only [runSingleSubSimWord, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure]
-      exact (PMF.bind_pure_comp _ _).symm
+  have _ : ComputableInPolyTime
+      (fun (p : ℕ × Desc × ((List Bool × List Bool) × Bool × List Bool)) (j : J) =>
+        Fin.cases (encProd encBits encBits p.2.2.1) (fun _ => encBool p.2.2.2.1) j.val)
+      encIn (encPi (Index := J) encBits) :=
+    ComputableInPolyTime.pi fun ⟨jval, _⟩ => by
+      induction jval using Fin.cases <;> dsimp only [Fin.cases_zero, Fin.cases_succ] <;> realize_ppt
+  have _ : ComputableInPolyTime
+      (fun (p : ℕ × Desc × ((List Bool × List Bool) × Bool × List Bool)) (j : J) =>
+        Fin.cases (encUnit ()) (fun _ => p.2.2.2.2) j.val)
+      encIn (encPi (Index := J) encBits) :=
+    ComputableInPolyTime.pi fun ⟨jval, _⟩ => by
+      induction jval using Fin.cases <;> dsimp only [Fin.cases_zero, Fin.cases_succ] <;> realize_ppt
+  have _ := decodeSubViewPi_field_polyTime (J := J) (K := J) id
+    (by realize_ppt : ComputableInPolyTime SubViewWords.coins _ _)
+  have _ := decodeSubViewPi_field_polyTime (J := J) (K := J) id
+    (by realize_ppt : ComputableInPolyTime SubViewWords.received _ _)
+  realize_ppt [runSingleSubSimWord]
 
 /-- Distributional identity for `runSingleSubSimWord` given an extension `simExt` matching
 `S₂ n d` on `otSubEncoding` simulator inputs. -/
@@ -1311,14 +1243,10 @@ private theorem isPPT_seqBatchOTComposedSimFamily_of_items {Desc : Type}
   have hasm : ComputableInPolyTime (fun q => assembleSim q.1 q.2)
       (encProd encSim (encList (encSimStepResult J)))
       (encDPi fun i : J => E.toEncoding.view.enc i.val) := by
-    let hsnd := ComputableInPolyTime.snd encSim (encList (encSimStepResult J))
-    refine ComputableInPolyTime.dpi fun i => encSubViewWords_mk_polyTime
-      (((ComputableInPolyTime.pi_apply (Index := J) encBits i).comp
-        (decIn.computableInPolyTime.comp
-          (encSimInput_inputs_polyTime E.toEncoding ComputableInPolyTime.id'))).comp
-        (ComputableInPolyTime.fst encSim _))
-      (mapStepField_polyTime hsnd (encSimStepResult_coinsJ_polyTime J ComputableInPolyTime.id') i)
-      (mapStepField_polyTime hsnd (encSimStepResult_recvJ_polyTime J ComputableInPolyTime.id') i)
+    have _ := encSimInput_inputs_polyTime E.toEncoding (ComputableInPolyTime.id' (encIn := encSim))
+    refine ComputableInPolyTime.dpi fun i => by
+      have _ := ComputableInPolyTime.pi_apply (Index := J) encBits i
+      realize_ppt
   refine ((hStep.mapMWith hitems).map_with hasm).congr fun ⟨n, d, xI, yI⟩ => ?_
   obtain ⟨f, hfn, hf0, hf1, hfo1⟩ := hitemsEq n d xI yI
   have hlen : (itemsFn ⟨n, d, xI, yI⟩).length = k n := by rw [hfn, List.length_ofFn]
@@ -1376,17 +1304,10 @@ theorem isPPT_seqBatchOTComposedSimFamily {Desc : Type} {encDesc : Desc ↪ List
     E.toEncoding.input.encCoalition x.secParam x.desc J x.inputs
   let outW (x : SimInput (seqBatchOTComposedFamily k M spec₂ sc₂ Coins₂ sub) J) : List Bool :=
     E.toEncoding.output.encCoalition x.secParam x.desc J x.outputs
-  have hdecIn := decP.computableInPolyTime.comp
+  have _ := decP.computableInPolyTime.comp
     (encSimInput_inputs_polyTime E.toEncoding (ComputableInPolyTime.id' (encIn := encSim)))
-  have hdecOut := decP.computableInPolyTime.comp
+  have _ := decP.computableInPolyTime.comp
     (encSimInput_outputs_polyTime E.toEncoding (ComputableInPolyTime.id' (encIn := encSim)))
-  let hq0 (h0 : (0 : Fin 2) ∈ J) := decPairs.computableInPolyTime.comp
-    ((ComputableInPolyTime.pi_apply (Index := J) encBits ⟨0, h0⟩).comp hdecIn)
-  let hrecv1 (h1 : (1 : Fin 2) ∈ J) := (ComputableInPolyTime.zip encBool encBits).comp
-    (((bits_encList_polyTime encBool).1.comp
-        ((ComputableInPolyTime.pi_apply (Index := J) encBits ⟨1, h1⟩).comp hdecIn)).prod
-      ((Decoder.list Decoder.bits).computableInPolyTime.comp
-        ((ComputableInPolyTime.pi_apply (Index := J) encBits ⟨1, h1⟩).comp hdecOut)))
   have hdec0 n d xI (h0 : (0 : Fin 2) ∈ J) :
       decPairs.decode (decP.decode (E.toEncoding.input.encCoalition n d J xI) ⟨0, h0⟩) =
         List.ofFn fun t : Fin (k n) =>
@@ -1406,31 +1327,31 @@ theorem isPPT_seqBatchOTComposedSimFamily {Desc : Type} {encDesc : Desc ↪ List
       decode_batchAnswerWord_one k mEnc n d (yI ⟨1, h1⟩)]
     exact Cslib.ForMathlib.List.zip_ofFn (fun t : Fin (k n) => xI ⟨1, h1⟩ t) _
   by_cases h0 : (0 : Fin 2) ∈ J <;> by_cases h1 : (1 : Fin 2) ∈ J
-  · refine isPPT_seqBatchOTComposedSimFamily_of_items k mEnc sub W₂ coins₂ received₂ hS₂
+  · have _ := ComputableInPolyTime.pi_apply (Index := J) encBits ⟨0, h0⟩
+    have _ := ComputableInPolyTime.pi_apply (Index := J) encBits ⟨1, h1⟩
+    refine isPPT_seqBatchOTComposedSimFamily_of_items k mEnc sub W₂ coins₂ received₂ hS₂
       (fun x => (decPairs.decode ((decP.decode (inW x)) ⟨0, h0⟩)).zip
         (((decP.decode (inW x)) ⟨1, h1⟩).zip
           ((Decoder.list Decoder.bits).decode ((decP.decode (outW x)) ⟨1, h1⟩))))
-      ((ComputableInPolyTime.zip _ _).comp ((hq0 h0).prod (hrecv1 h1)))
+      (by realize_ppt)
       fun n d xI yI => ⟨_, by
         dsimp only [inW, outW]
         rw [hdec0 n d xI h0, hdecRecv1 n d xI yI h1, Cslib.ForMathlib.List.zip_ofFn],
         fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl⟩
-  · refine isPPT_seqBatchOTComposedSimFamily_of_items k mEnc sub W₂ coins₂ received₂ hS₂
+  · have _ := ComputableInPolyTime.pi_apply (Index := J) encBits ⟨0, h0⟩
+    refine isPPT_seqBatchOTComposedSimFamily_of_items k mEnc sub W₂ coins₂ received₂ hS₂
       (fun x => (decPairs.decode ((decP.decode (inW x)) ⟨0, h0⟩)).map fun p => (p, false, []))
-      ((ComputableInPolyTime.map (ComputableInPolyTime.id'.prod
-        (ComputableInPolyTime.const (false, ([] : List Bool))))).comp (hq0 h0))
+      (by realize_ppt)
       fun n d xI yI => ⟨_, by
         dsimp only [inW]
         rw [hdec0 n d xI h0, List.map_ofFn],
         fun _ _ => rfl, fun h1' _ => (h1 h1').elim, fun h1' _ => (h1 h1').elim⟩
-  · refine isPPT_seqBatchOTComposedSimFamily_of_items k mEnc sub W₂ coins₂ received₂ hS₂
+  · have _ := ComputableInPolyTime.pi_apply (Index := J) encBits ⟨1, h1⟩
+    refine isPPT_seqBatchOTComposedSimFamily_of_items k mEnc sub W₂ coins₂ received₂ hS₂
       (fun x => (((decP.decode (inW x)) ⟨1, h1⟩).zip
         ((Decoder.list Decoder.bits).decode ((decP.decode (outW x)) ⟨1, h1⟩))).map
         fun p => (([], []), p))
-      ((ComputableInPolyTime.map
-        (encB := encProd (encProd encBits encBits) (encProd encBool encBits))
-        ((ComputableInPolyTime.const (([] : List Bool), ([] : List Bool))).prod
-          ComputableInPolyTime.id')).comp (hrecv1 h1))
+      (by realize_ppt)
       fun n d xI yI => ⟨_, by
         dsimp only [inW, outW]
         rw [hdecRecv1 n d xI yI h1, List.map_ofFn],

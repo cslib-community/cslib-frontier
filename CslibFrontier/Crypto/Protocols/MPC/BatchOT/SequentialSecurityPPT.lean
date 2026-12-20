@@ -296,33 +296,38 @@ private noncomputable def seqBatchOTSubGuessArg (I : Finset (Fin 2))
   (encProd encUnary (encProd encBits (encProd encBits (encProd encBits encBits))))
     (p.secParam, p.descWord, saved.zState, (encPi encBits) viewWord, outputsWord)
 
+attribute [local fun_prop]
+  encSeqBatchOTSubGuessInput_secParam_polyTime encSeqBatchOTSubGuessInput_descWord_polyTime
+  encSeqBatchOTSubGuessInput_state_polyTime encSeqBatchOTSubGuessInput_subCoins_polyTime
+  encSeqBatchOTSubGuessInput_subRecv_polyTime encSeqBatchOTSubGuessInput_out1Word_polyTime
+  encSeqBatchOTSubGuessInput_prefRes_polyTime encSeqBatchOTSubGuessInput_suffRes_polyTime
+  encSeqBatchOTSubGuessInput_mk_polyTime
+  encTransferStepResult_coinsJ_polyTime encTransferStepResult_recvJ_polyTime
+  encTransferStepResult_out1_polyTime
+  encSimStepResult_coinsJ_polyTime encSimStepResult_recvJ_polyTime
+  encGuessInput_secParam_polyTime encGuessInput_desc_polyTime encGuessInput_state_polyTime
+
+@[local fun_prop]
 private theorem seqBatchOTSubPrefItems_polyTime :
     ComputableInPolyTime seqBatchOTSubPrefItems encBits
       (encList (encProd (encProd encBits encBits) encBool)) := by
   realize_ppt [seqBatchOTSubPrefItems]
 
+@[local fun_prop]
 private theorem seqBatchOTSubSuffPairs_polyTime :
     ComputableInPolyTime seqBatchOTSubSuffPairs encBits
       (encList (encProd (encProd encBits encBits) encBool)) := by
   realize_ppt [seqBatchOTSubSuffPairs]
 
+@[local fun_prop]
 private theorem seqBatchOTSubSuffItems_polyTime :
     ComputableInPolyTime seqBatchOTSubSuffItems encBits
       (encList (encProd (encProd encBits encBits) (encProd encBool encBits))) := by
-  have _ := seqBatchOTSubSuffPairs_polyTime
   polytime [seqBatchOTSubSuffItems]
 
+@[local fun_prop]
 private theorem seqBatchOTSubGuessArg_polyTime (I : Finset (Fin 2)) :
     ComputableInPolyTime (seqBatchOTSubGuessArg I) (encSeqBatchOTSubGuessInput I) encBits := by
-  have _ := seqBatchOTSubSuffPairs_polyTime
-  have _ := encSeqBatchOTSubGuessInput_secParam_polyTime I .id'
-  have _ := encSeqBatchOTSubGuessInput_descWord_polyTime I .id'
-  have _ := encSeqBatchOTSubGuessInput_state_polyTime I .id'
-  have _ := encSeqBatchOTSubGuessInput_subCoins_polyTime I .id'
-  have _ := encSeqBatchOTSubGuessInput_subRecv_polyTime I .id'
-  have _ := encSeqBatchOTSubGuessInput_out1Word_polyTime I .id'
-  have _ := encSeqBatchOTSubGuessInput_prefRes_polyTime I .id'
-  have _ := encSeqBatchOTSubGuessInput_suffRes_polyTime I .id'
   have _ : ComputableInPolyTime (fun (p : SeqBatchOTSubGuessInput I) (i : ↥I) =>
       encSubViewWords ⟨if i.val = 0 then (decSeqBatchOTSubSaved.decode p.state).q0Word
         else (decSeqBatchOTSubSaved.decode p.state).q1Word,
@@ -332,10 +337,6 @@ private theorem seqBatchOTSubGuessArg_polyTime (I : Finset (Fin 2)) :
           p.subRecv i :: p.suffRes.map (fun res => res.recvJ i))⟩)
       (encSeqBatchOTSubGuessInput I) (encPi encBits) :=
     ComputableInPolyTime.pi fun i => by
-      have _ := encTransferStepResult_coinsJ_polyTime Finset.univ .id'
-      have _ := encTransferStepResult_recvJ_polyTime Finset.univ .id'
-      have _ := encSimStepResult_coinsJ_polyTime I .id'
-      have _ := encSimStepResult_recvJ_polyTime I .id'
       have _ := ComputableInPolyTime.pi_apply (Index := Finset.univ) encBits
         ⟨i.val, Finset.mem_univ _⟩
       have _ := ComputableInPolyTime.pi_apply (Index := I) encBits i
@@ -394,14 +395,12 @@ private theorem isPPTOn_seqBatchOTSubGuess (mEnc : SeqBatchOTMsgEncoding Desc en
   let E₀ := (otSubEncoding (sub := sub) mEnc coins₂ received₂).toEncoding
   let encG := encGuessInput E₀ (I := I)
   let G := GuessInput (seqBatchOTSingleFamily M spec₂ sc₂ Coins₂ sub) I
-  have _ := encGuessInput_secParam_polyTime E₀ (I := I) .id'
-  have _ := encGuessInput_desc_polyTime E₀ (I := I) .id'
-  have _ := encGuessInput_state_polyTime E₀ (I := I) .id'
+  have _ : ComputableInPolyTime (fun y : G => y.desc) encG encDesc := by
+    change ComputableInPolyTime _ (encGuessInput E₀) E₀.desc
+    realize_ppt
   have _ := isPPTOn_runSingleSubRealWord (encDesc := encDesc) Finset.univ hSubRealExt
   have _ := isPPTOn_runSingleSubSimWord (encDesc := encDesc) I
     (isPPTOn_optSingleSimExt mEnc coins₂ received₂ S₂)
-  have _ := seqBatchOTSubPrefItems_polyTime
-  have _ := seqBatchOTSubSuffItems_polyTime
   let decVw (y : G) (i : ↥I) := (Decoder.pi (Index := I) decSubViewWords).decode
     ((E₀.view.encCoalition y.secParam y.desc I) y.views) i
   let o1 (y : G) :=
@@ -434,10 +433,7 @@ private theorem isPPTOn_seqBatchOTSubGuess (mEnc : SeqBatchOTMsgEncoding Desc en
     (no := fun _ => pure false) (by realize_ppt)
     (hPrefStep.bind_with (second := fun y prefRes => suffRun y >>= mkGuess y prefRes)
       (hSuffStep.bind_with (second := fun p => mkGuess p.1 p.2)
-        (hzGuessExt.preprocess ((seqBatchOTSubGuessArg_polyTime I).comp
-          (encSeqBatchOTSubGuessInput_mk_polyTime I (by realize_ppt) (by realize_ppt)
-            (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
-            (by realize_ppt))))))
+        (hzGuessExt.preprocess (by realize_ppt))))
     (by realize_ppt)).congr fun y => ?_
   dsimp only [seqBatchOTSubGuess, suffRun, mkGuess]
   by_cases hv : (decSeqBatchOTSubSaved.decode y.state).valid = true
