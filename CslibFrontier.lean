@@ -12250,6 +12250,7 @@ public import CslibFrontier.Logics.FirstOrder.Ordered.Radix.Arithmetic
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.Partition.Outer
 public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric
 public import CslibFrontier.Computability.BSS.OrderedTree
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordCounterTally
 public import CslibFrontier.Computability.PCP.BinaryAffineAgreement
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedState
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Order
