@@ -9,16 +9,18 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.ThrEval.MatrixBoundary
-public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ChenTalWang.PolyHashAlg
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ChenTalWang.StructureLemmas
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.CombinatorialLists
+public import CslibFrontier.Foundations.Data.BitString.PartialAssignment
 public import Mathlib.Analysis.Real.Sqrt
 import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.ThrEval.BoxCore
 import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.RandomRestriction
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixTransform
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Foundations.Data.List.Blocks
+import CslibFrontier.Foundations.Data.List.RangeFold
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
@@ -64,7 +66,7 @@ these are internal pipeline helpers, not standalone registered cited endpoints:
 * `Cslib.Circuits.Boolean.ChenTalWang.thrSharpSAT_eq_thrCount`,
   `.computableInO_thrSharpSAT_box`
 * `Cslib.Circuits.Boolean.ChenTalWang.exists_good_kSubset_totalNonForced_le`
-* `Cslib.Circuits.Boolean.ChenTalWang.agrees_partialAssignmentOfList_classifyColumn`,
+* `Cslib.Circuits.Boolean.ChenTalWang.agrees_ofList_classifyColumn`,
   `.countP_badColumns_le`, `.computableInO_classifyAllColumns_box`
 
 ## References
@@ -147,11 +149,45 @@ noncomputable def splitIndexEquiv (n : ℕ) (I : List ℕ) (hnd : I.Nodup)
         (mem_compIndices_iff.mp (List.getElem_mem b.isLt)).1⟩))
     (splitIndexEquiv_bijective hnd hlt)
 
+/-- Left summand coordinate formula for `splitIndexEquiv`. -/
+@[simp]
+theorem splitIndexEquiv_inl (n : ℕ) (I : List ℕ) (hnd : I.Nodup) (hlt : ∀ i ∈ I, i < n)
+    (a : Fin I.length) :
+    splitIndexEquiv n I hnd hlt (Sum.inl a) = ⟨I[a.val], hlt _ (List.getElem_mem a.isLt)⟩ := by
+  simp [splitIndexEquiv]
+
+/-- Right summand coordinate formula for `splitIndexEquiv`. -/
+@[simp]
+theorem splitIndexEquiv_inr (n : ℕ) (I : List ℕ) (hnd : I.Nodup) (hlt : ∀ i ∈ I, i < n)
+    (b : Fin (compIndices n I).length) :
+    splitIndexEquiv n I hnd hlt (Sum.inr b) =
+      ⟨(compIndices n I)[b.val], (mem_compIndices_iff.mp (List.getElem_mem b.isLt)).1⟩ := by
+  simp [splitIndexEquiv]
+
 /-- Merge a live assignment `y` on `I` and a fixed assignment `z` on `compIndices n I` into a full
 input `Fin n → Bool`. -/
 @[expose] noncomputable def mergeAssign (n : ℕ) (I : List ℕ) (hnd : I.Nodup) (hlt : ∀ i ∈ I, i < n)
     (y : Fin I.length → Bool) (z : Fin (compIndices n I).length → Bool) : Fin n → Bool :=
   Sum.elim y z ∘ (splitIndexEquiv n I hnd hlt).symm
+
+/-- `mergeAssign` reads `y a` on live coordinate `I[a.val]`. -/
+@[simp]
+theorem mergeAssign_live (n : ℕ) (I : List ℕ) (hnd : I.Nodup)
+    (hlt : ∀ i ∈ I, i < n) (y : Fin I.length → Bool) (z : Fin (compIndices n I).length → Bool)
+    (a : Fin I.length) :
+    mergeAssign n I hnd hlt y z ⟨I[a.val], hlt _ (List.getElem_mem a.isLt)⟩ = y a := by
+  rw [← splitIndexEquiv_inl n I hnd hlt a, mergeAssign, Function.comp_apply,
+    Equiv.symm_apply_apply, Sum.elim_inl]
+
+/-- `mergeAssign` reads `z b` on complement coordinate `(compIndices n I)[b.val]`. -/
+@[simp]
+theorem mergeAssign_comp (n : ℕ) (I : List ℕ) (hnd : I.Nodup)
+    (hlt : ∀ i ∈ I, i < n) (y : Fin I.length → Bool) (z : Fin (compIndices n I).length → Bool)
+    (b : Fin (compIndices n I).length) :
+    mergeAssign n I hnd hlt y z
+      ⟨(compIndices n I)[b.val], (mem_compIndices_iff.mp (List.getElem_mem b.isLt)).1⟩ = z b := by
+  rw [← splitIndexEquiv_inr n I hnd hlt b, mergeAssign, Function.comp_apply,
+    Equiv.symm_apply_apply, Sum.elim_inr]
 
 /-- Equivalence between split assignments `(y, z)` and full inputs `Fin n → Bool`. -/
 @[expose] noncomputable def mergeAssignEquiv (n : ℕ) (I : List ℕ) (hnd : I.Nodup)
@@ -181,14 +217,8 @@ private theorem restrictUpdate_liveFinset_mergeAssign {n : ℕ} {I : List ℕ} (
   funext i
   obtain ⟨u, rfl⟩ := (splitIndexEquiv n I hnd hlt).surjective i
   cases u with
-  | inl a =>
-    have hmem : splitIndexEquiv n I hnd hlt (Sum.inl a) ∈ liveFinset n I := by
-      simp [splitIndexEquiv, List.getElem_mem a.isLt]
-    simp [restrictUpdate, hmem, mergeAssign]
-  | inr b =>
-    have hnot : splitIndexEquiv n I hnd hlt (Sum.inr b) ∉ liveFinset n I := by
-      simp [splitIndexEquiv, (mem_compIndices_iff.mp (List.getElem_mem b.isLt)).2]
-    simp [restrictUpdate, hnot, mergeAssign]
+  | inl a => simp [restrictUpdate]
+  | inr b => simp [restrictUpdate, (mem_compIndices_iff.mp (List.getElem_mem b.isLt)).2]
 
 /-- Hardwire the live coordinates `I` of `L : IntLTFCode` to bits `y : List Bool` and reindex the
 remaining weights onto `compIndices n I`. -/
@@ -252,13 +282,6 @@ theorem evalIntETHRCode_reindexHardwireLTFCode {n : ℕ} {I : List ℕ} (hnd : I
   rw [evalIntETHRCode, evalIntETHRCode, decide_eq_decide]
   omega
 
-private theorem natAbs_list_sum_le (l : List ℤ) : l.sum.natAbs ≤ (l.map Int.natAbs).sum := by
-  induction l with
-  | nil => simp
-  | cons a t ih =>
-    simp only [List.sum_cons, List.map_cons]
-    exact (Int.natAbs_add_le a t.sum).trans (Nat.add_le_add_left ih _)
-
 /-- Bit-width bound on `reindexHardwireLTFCode`. -/
 theorem ltfBits_reindexHardwireLTFCode_le {n : ℕ} {I : List ℕ} (L : IntLTFCode)
     (y : List Bool) (hI : I.length ≤ n) :
@@ -279,7 +302,7 @@ theorem ltfBits_reindexHardwireLTFCode_le {n : ℕ} {I : List ℕ} (L : IntLTFCo
   have hsum_abs : (((List.range I.length).map fun pos =>
       if y.getD pos false then L.weights.getD (I.getD pos 0) 0 else 0).sum).natAbs ≤
       I.length * 2 ^ ltfBits L := by
-    refine (natAbs_list_sum_le _).trans ?_
+    refine (List.le_sum_of_subadditive Int.natAbs Int.natAbs_zero.le Int.natAbs_add_le _).trans ?_
     rw [List.map_map]
     calc _ ≤ ((List.range I.length).map fun _ => 2 ^ ltfBits L).sum :=
           List.sum_le_sum fun pos _ => by
@@ -467,7 +490,9 @@ theorem ltfAbsSum_minMaxLTFOnComp_le {n : ℕ} {I : List ℕ} (hnd : I.Nodup) (h
     have htri := Int.natAbs_sub_le L.threshold (I.map fun i => max (L.weights.getD i 0) 0).sum
     omega
 
-/-- Binary-tape encoding for an ambient input arity paired with a coordinate subset `I`. -/
+/-- Binary-tape encoding for an ambient input arity in unary (`encUnary`) paired via `encProd` with
+a length-prefixed binary coordinate-subset list (`encList encNat`, each index in standard binary
+`encNat`). -/
 abbrev encCoordSubset : (ℕ × List ℕ) ↪ List Bool :=
   encProd encUnary (encList encNat)
 
@@ -478,9 +503,7 @@ theorem computableInPolyTime_compIndices :
       encCoordSubset (encList encNat) := by
   let encP := encProd encUnary (encList encNat)
   have hrange : ComputableInPolyTime (fun p : ℕ × List ℕ => List.range p.1) encP (encList encNat) :=
-    ((ComputableInPolyTime.map unary_to_binary).comp
-      (ComputableInPolyTime.range.comp (ComputableInPolyTime.fst _ _))).of_enc_eq fun _ =>
-        congrArg (encList encNat) (by simp)
+    ComputableInPolyTime.range_binary' (ComputableInPolyTime.fst _ _)
   have htest : ComputableInPolyTime (fun q : (ℕ × List ℕ) × ℕ => !q.1.2.contains q.2)
       (encProd encP encNat) encBool :=
     bool_not.comp (ComputableInPolyTime.contains (by polytime) (ComputableInPolyTime.snd _ _))
@@ -602,7 +625,7 @@ private theorem natAbs_ltfSliceSum_le {m off len : ℕ} (hlen : off + len ≤ m)
     (bs : List Bool) :
     (ltfSliceSum off len L bs).natAbs ≤
       ((List.range m).map fun i => (L.weights.getD i 0).natAbs).sum := by
-  refine (natAbs_list_sum_le _).trans ?_
+  refine (List.le_sum_of_subadditive Int.natAbs Int.natAbs_zero.le Int.natAbs_add_le _).trans ?_
   rw [List.map_map, List.sum_map_range_eq_sum_range, List.sum_map_range_eq_sum_range]
   have hle : (∑ j ∈ Finset.range len,
       (if bs.getD j false then L.weights.getD (off + j) 0 else 0).natAbs) ≤
@@ -781,19 +804,6 @@ def thrSharpSAT (m : ℕ) (L : IntLTFCode) : ℕ :=
   let bVal := (4 * M + 2).size
   ((radixSortLSB bVal (thrSplitRecs m M bVal L)).foldl thrSharpSATStep (0, 0)).2
 
-/-- Generic bucket-fold over `List.range (2 * T)` split into even (`2 * t`) and odd (`2 * t + 1`)
-buckets. -/
-theorem foldl_range_two_mul {α σ : Type*} (f : σ → α → σ) (g : ℕ → List α) (T : ℕ) (init : σ) :
-    ((List.range (2 * T)).flatMap g).foldl f init =
-      (List.range T).foldl (fun s t => ((g (2 * t) ++ g (2 * t + 1)).foldl f s)) init := by
-  induction T with
-  | zero => simp
-  | succ T ih =>
-    rw [show 2 * (T + 1) = 2 * T + 1 + 1 by omega, List.range_succ, List.range_succ,
-      List.flatMap_append, List.flatMap_append, List.flatMap_singleton, List.flatMap_singleton,
-      List.foldl_append, List.foldl_append, ih, List.range_succ, List.foldl_append,
-      List.foldl_cons, List.foldl_nil, List.foldl_append]
-
 private theorem foldl_thrSharpSATStep_const {α : Type*} (b : Bool) (l : List (α × Bool))
     (hb : ∀ r ∈ l, r.2 = b) (s : ℕ × ℕ) :
     l.foldl (fun st r => if r.2 then (st.1, st.2 + st.1) else (st.1 + 1, st.2)) s =
@@ -837,7 +847,7 @@ theorem thrSharpSAT_eq_thrCount (m : ℕ) (L : IntLTFCode) :
         let sb := st.1 + ((allMasks (m - m / 2)).countP fun v => decide (thrValB m M L v = t))
         (sb, st.2 + ((allMasks (m / 2)).countP fun u => decide (thrValA m M L u = t)) * sb))
         (0, 0) := by
-    rw [htrunc, foldl_range_two_mul]
+    rw [htrunc, Cslib.ForMathlib.List.foldl_range_two_mul]
     have hcongr : ∀ (l : List ℕ) (f₁ f₂ : (ℕ × ℕ) → ℕ → ℕ × ℕ) (init : ℕ × ℕ),
         (∀ s t, t ∈ l → f₁ s t = f₂ s t) → l.foldl f₁ init = l.foldl f₂ init := by
       intro l f₁ f₂
@@ -986,11 +996,8 @@ private theorem computableInPolyTime_thrSplitRec (isA : Bool) :
         (((const (0 : ℕ)).prod ((unary_div_const 2).comp hm_u)).prod (hL.prod hbs))
     have hvalA : ComputableInPolyTime (fun q : (ℕ × IntLTFCode) × List Bool =>
         2 * thrValA q.1.1 (ltfAbsSum q.1.1 q.1.2) q.1.2 q.2 + 1)
-        (encProd encIn encBits) encNat := by
-      have _ := hsumA
-      have _ := hM_z
-      unfold thrValA
-      polytime
+        (encProd encIn encBits) encNat :=
+      binary_add' (binary_mul' (const 2) (intBin_toNat.comp (intBin_add' hsumA hM_z))) (const 1)
     exact ((bitsLow hb_u hvalA).prod (const true)).of_enc_eq fun _ => rfl
 
 private theorem thrSharpSATStep_foldl_bound (l : List (List Bool × Bool)) :
@@ -998,43 +1005,22 @@ private theorem thrSharpSATStep_foldl_bound (l : List (List Bool × Bool)) :
     (l.foldl thrSharpSATStep (0, 0)).2 ≤ l.length * l.length := by
   have hgen : ∀ (xs : List (List Bool × Bool)) (s : ℕ × ℕ),
       (xs.foldl thrSharpSATStep s).1 ≤ s.1 + xs.length ∧
-      (xs.foldl thrSharpSATStep s).2 ≤ s.2 + xs.length * (s.1 + xs.length) := by
-    intro xs
+      (xs.foldl thrSharpSATStep s).2 ≤ s.2 + xs.length * (s.1 + xs.length) := fun xs => by
     induction xs with
     | nil => intro s; simp
-    | cons r rs ih =>
-      intro s
-      simp only [List.foldl_cons, List.length_cons, thrSharpSATStep]
-      split_ifs
-      · have ⟨h1, h2⟩ := ih (s.1, s.2 + s.1); exact ⟨by omega, by nlinarith⟩
-      · have ⟨h1, h2⟩ := ih (s.1 + 1, s.2); exact ⟨by omega, by nlinarith⟩
+    | cons _ rs ih =>
+      intro s; simp only [List.foldl_cons, List.length_cons, thrSharpSATStep]
+      split_ifs <;> [have ⟨_, _⟩ := ih (s.1, s.2 + s.1); have ⟨_, _⟩ := ih (s.1 + 1, s.2)] <;>
+        exact ⟨by omega, by nlinarith⟩
   simpa using hgen l (0, 0)
 
-/-- Folding an index-matching lookup over `List.zipWith Prod.mk xs (List.range xs.length)`
-recovers `xs[idx]` whenever `idx < xs.length`. -/
-theorem foldl_pickIndexed_eq {α : Type*} (xs : List α) (dflt : α) {idx : ℕ}
-    (hidx : idx < xs.length) :
-    (List.zipWith Prod.mk xs (List.range xs.length)).foldl
-      (fun acc si => if si.2 = idx then si.1 else acc) dflt = xs[idx] := by
-  have hgen : ∀ (m : ℕ) (hm : m ≤ xs.length) (init : α),
-      ((List.zipWith Prod.mk xs (List.range xs.length)).take m).foldl
-        (fun acc si => if si.2 = idx then si.1 else acc) init =
-      if h : idx < m then xs[idx]'(h.trans_le hm) else init := by
-    intro m hm init
-    induction m with
-    | zero => simp
-    | succ m ih =>
-      have hlt_len : m < (List.zipWith Prod.mk xs (List.range xs.length)).length := by
-        simp; omega
-      rw [List.take_succ_eq_append_getElem hlt_len, List.foldl_append, List.foldl_cons,
-        List.foldl_nil, ih (by omega)]
-      simp only [List.getElem_zipWith, List.getElem_range]
-      by_cases h1 : m = idx
-      · subst h1; simp
-      · by_cases h2 : idx < m <;> simp [h1, h2, show idx < m + 1 ↔ idx < m ∨ m = idx by omega]
-  have := hgen xs.length le_rfl dflt
-  rw [List.take_of_length_le (by simp)] at this
-  simpa [hidx] using this
+private theorem length_thrSplitRecs_le (m : ℕ) (L : IntLTFCode) :
+    (thrSplitRecs m (ltfAbsSum m L) (4 * ltfAbsSum m L + 2).size L).length ≤
+      2 * 2 ^ ((m + 1) / 2) := by
+  simp only [thrSplitRecs, List.length_append, List.length_map, length_allMasks]
+  have := Nat.pow_le_pow_right (by decide : 1 ≤ 2) (show m - m / 2 ≤ (m + 1) / 2 by omega)
+  have := Nat.pow_le_pow_right (by decide : 1 ≤ 2) (show m / 2 ≤ (m + 1) / 2 by omega)
+  omega
 
 private theorem thrSharpSAT_prefix_enc_le (m : ℕ) (L : IntLTFCode) (j : ℕ) :
     (encProd encNat encNat (((radixSortLSB (4 * ltfAbsSum m L + 2).size
@@ -1044,24 +1030,20 @@ private theorem thrSharpSAT_prefix_enc_le (m : ℕ) (L : IntLTFCode) (j : ℕ) :
       (thrSplitRecs m (ltfAbsSum m L) (4 * ltfAbsSum m L + 2).size L)).take j).length ≤
       2 ^ ((m + 1) / 2 + 1) :=
     (List.length_take_le' j _).trans <| by
-      rw [(perm_radixSortLSB _ _).length_eq, pow_succ]
-      simp only [thrSplitRecs, List.length_append, List.length_map, length_allMasks]
-      have := Nat.pow_le_pow_right (by decide : 1 ≤ 2) (show m - m / 2 ≤ (m + 1) / 2 by omega)
-      have := Nat.pow_le_pow_right (by decide : 1 ≤ 2) (show m / 2 ≤ (m + 1) / 2 by omega)
-      omega
+      rw [(perm_radixSortLSB _ _).length_eq, pow_succ']
+      exact length_thrSplitRecs_le m L
   obtain ⟨h1, h2⟩ := thrSharpSATStep_foldl_bound ((radixSortLSB _ _).take j)
   have h1' := Nat.size_le.mpr (lt_of_le_of_lt (h1.trans hlen_t)
     (Nat.pow_lt_pow_right (by decide) (by omega : (m + 1) / 2 + 1 < m + 3)))
-  have h2' := Nat.size_le.mpr (lt_of_le_of_lt (h2.trans (Nat.mul_le_mul hlen_t hlen_t)) (by
-    rw [← pow_add]; exact Nat.pow_lt_pow_right (by decide) (by omega : _ < 2 * m + 6)))
+  have h2' := Nat.size_le.mpr (lt_of_le_of_lt (h2.trans (Nat.mul_le_mul hlen_t hlen_t))
+    (by rw [← pow_add]; exact Nat.pow_lt_pow_right (by decide) (by omega : _ < 2 * m + 6)))
   enc_len [length_encNat_eq_size]
 
 @[local fun_prop]
 private theorem computableInPolyTime_thrSharpSATStep :
     ComputableInPolyTime (fun q : (ℕ × ℕ) × (List Bool × Bool) => thrSharpSATStep q.1 q.2)
       (encProd (encProd encNat encNat) (encProd encBits encBool)) (encProd encNat encNat) := by
-  unfold thrSharpSATStep
-  polytime
+  unfold thrSharpSATStep; polytime
 
 private theorem fst_le_encThrSharpSAT (p : ℕ × IntLTFCode) :
     p.1 ≤ (encProd encUnary encIntLTFCode p).length + 1 := by
@@ -1086,10 +1068,10 @@ private theorem computableInO_thrSplitRecs_box :
   have mkHalf (isA : Bool) (f : ℕ → ℕ) (hf : ∀ m, f m ≤ (m + 1) / 2)
       (hf_pt : ComputableInPolyTime (fun p : ℕ × IntLTFCode => f p.1) encIn encNat) :
       ∃ d, ComputableInOWithOutput (fun p : ℕ × IntLTFCode => (allMasks (f p.1)).map fun bs =>
-          if isA then (lowBits (4 * ltfAbsSum p.1 p.2 + 2).size
-              (2 * thrValA p.1 (ltfAbsSum p.1 p.2) p.2 bs + 1), true)
-          else (lowBits (4 * ltfAbsSum p.1 p.2 + 2).size
-              (2 * thrValB p.1 (ltfAbsSum p.1 p.2) p.2 bs), false))
+        if isA then (lowBits (4 * ltfAbsSum p.1 p.2 + 2).size
+            (2 * thrValA p.1 (ltfAbsSum p.1 p.2) p.2 bs + 1), true)
+        else (lowBits (4 * ltfAbsSum p.1 p.2 + 2).size
+            (2 * thrValB p.1 (ltfAbsSum p.1 p.2) p.2 bs), false))
         encIn (encList (encProd encBits encBool)) (B d) (B d) := by
     obtain ⟨_, hfn⟩ := computableInO_of_polyTime_box (E := fun p => (encIn p).length)
       (N := fun p => 2 ^ ((p.1 + 1) / 2)) hf_pt hEncW
@@ -1101,11 +1083,8 @@ private theorem computableInO_thrSplitRecs_box :
         rw [length_allMasks]; exact Nat.pow_le_pow_right (by decide) (hf p.1))
       ⟨1, fun p bs hbs => by
         obtain ⟨_, _, rfl⟩ := List.mem_map.mp (allMasks_eq _ ▸ hbs)
-        have := fst_le_encThrSharpSAT p
-        have := hf p.1
-        rw [encBits_apply, length_lowBits]
-        dsimp only [encIn]
-        omega⟩
+        have := fst_le_encThrSharpSAT p; have := hf p.1
+        rw [encBits_apply, length_lowBits]; dsimp only [encIn]; omega⟩
   have hm1_u : ComputableInPolyTime (fun p : ℕ × IntLTFCode => p.1 / 2) encIn encUnary :=
     (unary_div_const 2).comp (by polytime)
   obtain ⟨_, hB_box⟩ := mkHalf false (fun m => m - m / 2) (fun _ => by omega)
@@ -1132,9 +1111,8 @@ theorem computableInO_thrSharpSAT_box :
     have hlt := ltfAbsSum_lt_two_pow_enc p.1 [p.2] List.mem_cons_self
     have hlen_l : (encArityIntLTFList (p.1, [p.2])).length ≤ 2 * W p := by
       enc_len [W, encIn, encArityIntLTFList]
-    have h1 := Nat.pow_le_pow_right (by decide : 1 ≤ 2) hlen_l
-    have h2 : 2 ^ (2 * W p + 4) = 16 * 2 ^ (2 * W p) := by rw [pow_add]; ring
-    exact Nat.size_le.mpr (by omega)
+    have := Nat.pow_le_pow_right (by decide : 1 ≤ 2) hlen_l
+    exact Nat.size_le.mpr (by rw [pow_add]; omega)
   obtain ⟨_, hbVal_b⟩ := computableInO_of_polyTime_box (E := fun p => (encIn p).length) (N := N)
     (unary_to_binary.comp (binary_size.comp (by polytime : ComputableInPolyTime
       (fun p : ℕ × IntLTFCode => 4 * ltfAbsSum p.1 p.2 + 2) encIn encNat)))
@@ -1142,20 +1120,15 @@ theorem computableInO_thrSharpSAT_box :
   obtain ⟨_, hrecs_box⟩ := computableInO_thrSplitRecs_box
   have hrecs_len : (fun p : ℕ × IntLTFCode =>
       (thrSplitRecs p.1 (ltfAbsSum p.1 p.2) (4 * ltfAbsSum p.1 p.2 + 2).size p.2).length) ≼ N :=
-    ⟨2, fun p => by
-      simp only [thrSplitRecs, List.length_append, List.length_map, length_allMasks, N]
-      have := Nat.pow_le_pow_right (by decide : 1 ≤ 2) (by omega : p.1 - p.1 / 2 ≤ (p.1 + 1) / 2)
-      have := Nat.pow_le_pow_right (by decide : 1 ≤ 2) (by omega : p.1 / 2 ≤ (p.1 + 1) / 2)
-      omega⟩
-  have hrecs_mem (p : ℕ × IntLTFCode)
-      {r} (hr : r ∈ thrSplitRecs p.1 (ltfAbsSum p.1 p.2) (4 * ltfAbsSum p.1 p.2 + 2).size p.2) :
+    ⟨2, fun p => (length_thrSplitRecs_le p.1 p.2).trans (by dsimp only [N]; omega)⟩
+  have hrecs_mem (p : ℕ × IntLTFCode) {r}
+      (hr : r ∈ thrSplitRecs p.1 (ltfAbsSum p.1 p.2) (4 * ltfAbsSum p.1 p.2 + 2).size p.2) :
       (encProd encBits encBool r).length ≤ 12 * (W p + 1) := by
-    have hb := hM_sz p
+    have := hM_sz p
     rcases List.mem_append.mp hr with hr | hr <;>
       obtain ⟨_, _, rfl⟩ := List.mem_map.mp hr <;> enc_len [length_lowBits]
-  obtain ⟨_, _, hsort⟩ := computableInO_radixSortLSB_box hbVal_b
-    (hrecs_box.of_enc_eq fun _ => rfl) (BigOLe.refl _)
-    ⟨6, fun p => by have := hM_sz p; dsimp only [Function.comp_def, W] at *; omega⟩
+  obtain ⟨_, _, hsort⟩ := computableInO_radixSortLSB_box hbVal_b (hrecs_box.of_enc_eq fun _ => rfl)
+    (BigOLe.refl _) ⟨6, fun p => by have := hM_sz p; dsimp only [Function.comp_def, W] at *; omega⟩
     hrecs_len ⟨12, fun p _ hr => hrecs_mem p hr⟩
   have hpref (p : ℕ × IntLTFCode) (j : ℕ) := (thrSharpSAT_prefix_enc_le p.1 p.2 j).trans
     (Nat.mul_le_mul_left 40 (Nat.add_le_add_right (fst_le_encThrSharpSAT p) 1))
@@ -1167,9 +1140,9 @@ theorem computableInO_thrSharpSAT_box :
     ⟨40, fun p j _ => hpref p j⟩
   obtain ⟨d, hres⟩ := computableInO_comp_polyTime_box hfold_box (ComputableInPolyTime.snd _ _)
     ⟨40, fun p => by
-      have h := hpref p (radixSortLSB (4 * ltfAbsSum p.1 p.2 + 2).size
-        (thrSplitRecs p.1 (ltfAbsSum p.1 p.2) (4 * ltfAbsSum p.1 p.2 + 2).size p.2)).length
-      rw [List.take_length] at h; exact h⟩
+      dsimp only [Function.comp_def, W]
+      simpa only [List.take_length] using hpref p (radixSortLSB (4 * ltfAbsSum p.1 p.2 + 2).size
+        (thrSplitRecs p.1 (ltfAbsSum p.1 p.2) (4 * ltfAbsSum p.1 p.2 + 2).size p.2)).length⟩
   exact ⟨d, hres.of_enc_eq fun _ => rfl⟩
 
 /-! ### 3. Lemma 4.1: Uniform `k`-subset random restriction bound -/
@@ -1223,8 +1196,7 @@ private theorem card_not_forcedToConst_eq_two_pow_mul {n : ℕ} {I : List ℕ} (
         ← Fintype.card_subtype]
       exact Fintype.card_congr (Equiv.subtypeEquiv (mergeAssignEquiv n I hnd hlt).symm fun x => by
         obtain ⟨⟨y, z⟩, rfl⟩ := (mergeAssignEquiv n I hnd hlt).surjective x
-        rw [mergeAssignEquiv_apply, not_forcedToConst_iff hnd hlt, ← mergeAssignEquiv_apply,
-          Equiv.symm_apply_apply]),
+        rw [Equiv.symm_apply_apply]; exact not_forcedToConst_iff hnd hlt L y z),
     Finset.card_product, Finset.card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
 
 private theorem evalIntLTFCode_eq_ltfEval (n : ℕ) (L : IntLTFCode) (x : Fin n → Bool) :
@@ -1245,24 +1217,22 @@ private theorem card_kSubsets_mem_eq {n k : ℕ} (hn : 0 < n) (hk : k ≤ n) (i 
       ((k : ℝ) / (n : ℝ)) * (Fintype.card {S : Finset (Fin n) // S.card = k} : ℝ) := by
   rw [card_kSubsets_eq_choose]
   rcases Nat.eq_zero_or_pos k with rfl | hkpos
-  · rw [show (Finset.univ.filter fun ω : {S : Finset (Fin n) // S.card = 0} => i ∈ ω.val) = ∅ by
-      ext ⟨S, hS⟩
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.card_eq_zero.mp hS,
-        Finset.notMem_empty], Finset.card_empty]
-    simp
+  · have h0 : (Finset.univ.filter fun ω : {S : Finset (Fin n) // S.card = 0} => i ∈ ω.val) = ∅ :=
+      Finset.filter_eq_empty_iff.mpr fun ⟨S, hS⟩ _ => by simp [Finset.card_eq_zero.mp hS]
+    simp [h0]
   · have hbij : #{ω : {S : Finset (Fin n) // S.card = k} | i ∈ ω.val} =
         #(((Finset.univ : Finset (Fin n)).erase i).powersetCard (k - 1)) :=
       Finset.card_bij (fun ω _ => ω.val.erase i)
         (fun ω hω => Finset.mem_powersetCard.mpr
           ⟨Finset.erase_subset_erase i (Finset.subset_univ _),
-          by rw [Finset.card_erase_of_mem (Finset.mem_filter.mp hω).2, ω.property]⟩)
-        (fun _ h₁ _ h₂ h => Subtype.ext (by
+           by rw [Finset.card_erase_of_mem (Finset.mem_filter.mp hω).2, ω.property]⟩)
+        (fun _ h₁ _ h₂ h => Subtype.ext <| by
           rw [← Finset.insert_erase (Finset.mem_filter.mp h₁).2,
-            ← Finset.insert_erase (Finset.mem_filter.mp h₂).2, h]))
-        (fun T hT => by
-          obtain ⟨hsub, hcard⟩ := Finset.mem_powersetCard.mp hT
+            ← Finset.insert_erase (Finset.mem_filter.mp h₂).2, h])
+        (fun T hT =>
+          have ⟨hsub, hcard⟩ := Finset.mem_powersetCard.mp hT
           have hnot : i ∉ T := fun hi => (Finset.mem_erase.mp (hsub hi)).1 rfl
-          exact ⟨⟨insert i T, by rw [Finset.card_insert_of_notMem hnot, hcard]; omega⟩,
+          ⟨⟨insert i T, by rw [Finset.card_insert_of_notMem hnot, hcard]; omega⟩,
             by simp, Finset.erase_insert hnot⟩)
     rw [hbij, Finset.card_powersetCard, Finset.card_erase_of_mem (Finset.mem_univ i),
       Finset.card_univ, Fintype.card_fin, div_mul_eq_mul_div, eq_div_iff (by positivity), mul_comm]
@@ -1293,18 +1263,14 @@ theorem sum_nonForcedCount_sublistsOfLen_le {n k : ℕ} (hn : 0 < n) (hk : k ≤
   let fΩ : {I : List ℕ // I ∈ (sublistsOfLen k (List.range n)).toFinset} → Ω := fun I =>
     ⟨liveFinset n I.val, by
       obtain ⟨hlen, hnd, hlt⟩ := sublistsOfLen_range_props (List.mem_toFinset.mp I.property)
-      refine Eq.trans ?_ hlen
-      rw [← List.toFinset_card_of_nodup hnd]
-      exact Finset.card_bij (fun x _ => x.val)
-        (fun _ hx => List.mem_toFinset.mpr (by simpa [liveFinset] using hx))
-        (fun _ _ _ _ h => Fin.ext h)
-        (fun j hj => ⟨⟨j, hlt j (List.mem_toFinset.mp hj)⟩,
-          by simpa [liveFinset] using List.mem_toFinset.mp hj, rfl⟩)⟩
+      exact (Finset.card_bij (fun x _ => x.val) (fun _ hx => by simp_all [liveFinset])
+        (fun _ _ _ _ h => Fin.ext h) (fun j hj => ⟨⟨j, hlt j (List.mem_toFinset.mp hj)⟩,
+          by simpa [liveFinset] using List.mem_toFinset.mp hj, rfl⟩)).trans
+        ((List.toFinset_card_of_nodup hnd).trans hlen)⟩
   have hfΩ_bij : Function.Bijective fΩ := (Fintype.bijective_iff_injective_and_card fΩ).mpr
     ⟨fun I₁ I₂ h => Subtype.ext ((List.nodup_map_iff_inj_on hnd_sub).mp hnd_map _
         (List.mem_toFinset.mp I₁.property) _ (List.mem_toFinset.mp I₂.property) <| by
-      ext j
-      simp only [List.mem_toFinset]
+      ext j; simp only [List.mem_toFinset]
       by_cases hj : j < n
       · simpa [fΩ, liveFinset] using congrArg (fun ω : Ω => (⟨j, hj⟩ : Fin n) ∈ ω.val) h
       · exact iff_of_false
@@ -1312,36 +1278,27 @@ theorem sum_nonForcedCount_sublistsOfLen_le {n k : ℕ} (hn : 0 < n) (hk : k ≤
           (fun h2 => hj ((sublistsOfLen_range_props (List.mem_toFinset.mp I₂.property)).2.2 j h2))),
      by rw [Fintype.card_coe, List.toFinset_card_of_nodup hnd_sub, length_sublistsOfLen,
        List.length_range, card_kSubsets_eq_choose]⟩
-  have hsum_eq : (2 : ℝ) ^ k *
-      ((sublistsOfLen k (List.range n)).map fun I => (nonForcedCount n I L : ℝ)).sum =
-      ∑ ω : Ω, (#{w : Fin n → Bool |
-        ¬ ForcedToConst (ltfEval a (L.threshold : ℝ)) ω.val w} : ℝ) := by
+  refine le_of_mul_le_mul_left ?_ (by positivity : (0 : ℝ) < (2 : ℝ) ^ k)
+  rw [show (2 : ℝ) ^ k *
+        ((sublistsOfLen k (List.range n)).map fun I => (nonForcedCount n I L : ℝ)).sum =
+      ∑ ω : Ω, (#{w : Fin n → Bool | ¬ ForcedToConst (ltfEval a (L.threshold : ℝ)) ω.val w} : ℝ) by
     rw [← List.sum_toFinset _ hnd_sub, Finset.mul_sum, ← Finset.sum_coe_sort,
       ← Equiv.sum_comp (Equiv.ofBijective fΩ hfΩ_bij)]
     refine Finset.sum_congr rfl fun I _ => ?_
     obtain ⟨hlen, hnd, hlt⟩ := sublistsOfLen_range_props (List.mem_toFinset.mp I.property)
-    change (2 : ℝ) ^ k * (nonForcedCount n I.val L : ℝ) = _
-    rw [Equiv.ofBijective_apply,
-      show ltfEval a (L.threshold : ℝ) = evalIntLTFCode n L from
-        funext fun x => (evalIntLTFCode_eq_ltfEval n L x).symm,
-      show (fΩ I).val = liveFinset n I.val from rfl,
-      card_not_forcedToConst_eq_two_pow_mul hnd hlt, hlen]
-    push_cast
-    rfl
-  refine le_of_mul_le_mul_left ?_ (by positivity : (0 : ℝ) < (2 : ℝ) ^ k)
-  rw [hsum_eq]
+    have hev : ltfEval a (L.threshold : ℝ) = evalIntLTFCode n L :=
+      funext fun x => (evalIntLTFCode_eq_ltfEval n L x).symm
+    simp [fΩ, hev, card_not_forcedToConst_eq_two_pow_mul hnd hlt, hlen]]
   calc _ ≤ (Fintype.card Ω : ℝ) * (2 : ℝ) ^ Fintype.card (Fin n) *
           (4 * ((k : ℝ) / (n : ℝ)) * Real.sqrt #(ltfSupport a)) :=
         sum_card_not_forcedToConst_ltfEval_le a (L.threshold : ℝ) Subtype.val
           (p := (k : ℝ) / (n : ℝ)) (fun i _ => (card_kSubsets_mem_eq hn hk i).le)
     _ ≤ (n.choose k : ℝ) * (2 : ℝ) ^ n * (4 * ((k : ℝ) / (n : ℝ)) * Real.sqrt n) := by
-        rw [card_kSubsets_eq_choose, Fintype.card_fin]
-        gcongr
+        rw [card_kSubsets_eq_choose, Fintype.card_fin]; gcongr
         exact_mod_cast (Finset.card_le_univ (ltfSupport a)).trans_eq (Fintype.card_fin n)
     _ = _ := by
         rw [show (2 : ℝ) ^ n = (2 : ℝ) ^ k * (2 : ℝ) ^ (n - k) by
-          rw [← pow_add, Nat.add_sub_of_le hk]]
-        ring
+          rw [← pow_add, Nat.add_sub_of_le hk]]; ring
 
 private theorem sum_totalNonForcedCount_sublistsOfLen_le {n k : ℕ} (hn : 0 < n) (hk : k ≤ n)
     (gs : List IntLTFCode) :
@@ -1462,17 +1419,17 @@ theorem length_classifyAllColumns (n : ℕ) (I : List ℕ) (gs : List IntLTFCode
   simp [classifyAllColumns, length_allMasks]
 
 /-- Every completion `y` on live coordinates `I` produces a bottom-gate evaluation vector agreeing
-with `partialAssignmentOfList (classifyColumn n I gs z)`. -/
-theorem agrees_partialAssignmentOfList_classifyColumn {n : ℕ} {I : List ℕ} (hnd : I.Nodup)
+with `PartialAssignment.ofList (classifyColumn n I gs z)`. -/
+theorem agrees_ofList_classifyColumn {n : ℕ} {I : List ℕ} (hnd : I.Nodup)
     (hlt : ∀ i ∈ I, i < n) (gs : List IntLTFCode) (z : List Bool) (y : Fin I.length → Bool) :
     let m := (compIndices n I).length
     let zFn : Fin m → Bool := fun b => z.getD b.val false
-    (partialAssignmentOfList (m := gs.length) (classifyColumn n I gs z)).Agrees
+    (PartialAssignment.ofList (m := gs.length) (classifyColumn n I gs z)).Agrees
       (fun j : Fin gs.length => evalIntLTFCode n gs[j.val] (mergeAssign n I hnd hlt y zFn)) := by
   intro m zFn j b hjb
-  have hget : partialAssignmentOfList (m := gs.length) (classifyColumn n I gs z) j =
+  have hget : PartialAssignment.ofList (m := gs.length) (classifyColumn n I gs z) j =
       classifyGate n I gs[j.val] z := by
-    simp [partialAssignmentOfList, classifyColumn, List.getD_eq_getElem?_getD, j.isLt]
+    simp [PartialAssignment.ofList, classifyColumn, List.getD_eq_getElem?_getD, j.isLt]
   rw [hget] at hjb
   dsimp only [classifyGate] at hjb
   rw [evalIntLTFCodeBits_eq_of_length_le (weights_length_minLTFOnComp n I gs[j.val]).le,
@@ -1485,9 +1442,9 @@ theorem agrees_partialAssignmentOfList_classifyColumn {n : ℕ} {I : List ℕ} (
     push Not at hnot
     exact Bool.eq_false_iff.mpr (hnot y)
 
-private theorem card_free_partialAssignmentOfList_classifyColumn {n : ℕ} {I : List ℕ}
+private theorem card_free_ofList_classifyColumn {n : ℕ} {I : List ℕ}
     (gs : List IntLTFCode) (z : List Bool) :
-    #(partialAssignmentOfList (m := gs.length) (classifyColumn n I gs z)).free =
+    #(PartialAssignment.ofList (m := gs.length) (classifyColumn n I gs z)).free =
       gs.countP fun L =>
         evalIntLTFCode (compIndices n I).length (maxLTFOnComp n I L)
           (fun b => z.getD b.val false) &&
@@ -1496,9 +1453,9 @@ private theorem card_free_partialAssignmentOfList_classifyColumn {n : ℕ} {I : 
   conv_rhs => rw [← List.ofFn_getElem (xs := gs), List.countP_ofFn]
   rw [PartialAssignment.free, Finset.card_filter, Finset.card_filter]
   refine Finset.sum_congr rfl fun j _ => ?_
-  have hget : partialAssignmentOfList (m := gs.length) (classifyColumn n I gs z) j =
+  have hget : PartialAssignment.ofList (m := gs.length) (classifyColumn n I gs z) j =
       classifyGate n I gs[j.val] z := by
-    simp [partialAssignmentOfList, classifyColumn, List.getD_eq_getElem?_getD, j.isLt]
+    simp [PartialAssignment.ofList, classifyColumn, List.getD_eq_getElem?_getD, j.isLt]
   rw [hget]
   simp only [classifyGate,
     evalIntLTFCodeBits_eq_of_length_le (weights_length_minLTFOnComp n I gs[j.val]).le,
@@ -1511,19 +1468,19 @@ private theorem card_free_partialAssignmentOfList_classifyColumn {n : ℕ} {I : 
 private theorem sum_card_free_classifyAllColumns_eq {n : ℕ} {I : List ℕ} (hnd : I.Nodup)
     (hlt : ∀ i ∈ I, i < n) (gs : List IntLTFCode) :
     ((classifyAllColumns n I gs).map fun ρ =>
-        #(partialAssignmentOfList (m := gs.length) ρ).free).sum =
+        #(PartialAssignment.ofList (m := gs.length) ρ).free).sum =
       totalNonForcedCount n I gs := by
   have hm : n - I.length = (compIndices n I).length := (length_compIndices hnd hlt).1.symm
   rw [classifyAllColumns, List.map_map, hm,
     show ((allMasks (compIndices n I).length).map
-        ((fun ρ => #(partialAssignmentOfList (m := gs.length) ρ).free) ∘ classifyColumn n I gs)) =
+        ((fun ρ => #(PartialAssignment.ofList (m := gs.length) ρ).free) ∘ classifyColumn n I gs)) =
       (allMasks (compIndices n I).length).map fun z =>
         gs.countP fun L =>
           evalIntLTFCode (compIndices n I).length (maxLTFOnComp n I L)
             (fun b => z.getD b.val false) &&
           !evalIntLTFCode (compIndices n I).length (minLTFOnComp n I L)
             (fun b => z.getD b.val false) by
-      exact List.map_congr_left fun z _ => card_free_partialAssignmentOfList_classifyColumn gs z]
+      exact List.map_congr_left fun z _ => card_free_ofList_classifyColumn gs z]
   have hswap (zs : List (List Bool)) (ls : List IntLTFCode) (p : List Bool → IntLTFCode → Bool) :
       (zs.map fun z => ls.countP (p z)).sum = (ls.map fun L => zs.countP fun z => p z L).sum := by
     induction ls with
@@ -1560,7 +1517,7 @@ private theorem sum_card_free_classifyAllColumns_eq {n : ℕ} {I : List ℕ} (hn
 theorem countP_badColumns_le {n : ℕ} {I : List ℕ} (hnd : I.Nodup) (hlt : ∀ i ∈ I, i < n)
     (gs : List IntLTFCode) (T : ℕ) :
     ((classifyAllColumns n I gs).countP fun ρ =>
-        decide (T < #(partialAssignmentOfList (m := gs.length) ρ).free)) * (T + 1) ≤
+        decide (T < #(PartialAssignment.ofList (m := gs.length) ρ).free)) * (T + 1) ≤
       totalNonForcedCount n I gs := by
   rw [← sum_card_free_classifyAllColumns_eq hnd hlt gs]
   have hmarkov : ∀ (l : List (List (Option Bool))) (f : List (Option Bool) → ℕ),

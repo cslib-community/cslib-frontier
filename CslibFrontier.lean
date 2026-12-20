@@ -39,6 +39,7 @@ public import CslibFrontier.Computability.Complexity.Problems.STCON.SeedSchedule
 public import CslibFrontier.Computability.Circuit.Boolean.NaturalProof
 public import CslibFrontier.GameTheory.Reputation.SequentialPeerPrediction
 public import CslibFrontier.Computability.WordRAM.Turing
+public import CslibFrontier.Foundations.Data.List.IterateFlatMap
 public import CslibFrontier.Computability.BranchingProgram.MonoidNechiporuk
 public import CslibFrontier.Crypto.Computational.WordSignature
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.Deletion
@@ -17363,6 +17364,7 @@ public import CslibFrontier.Computability.Distributed.PartialSynchrony.Basic
 public import CslibFrontier.Crypto.Computational.OneWay.NP
 public import CslibFrontier.Foundations.MeasureTheory.Integral.UnitInterval
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ExplicitBlockNetwork.Graph
+public import CslibFrontier.Foundations.Data.List.RangeFold
 public import CslibFrontier.Languages.Electrical.NetlistJoin
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelStep.Invariants
 public import CslibFrontier.DataStructure.AVLTree.PointerMachine.Context

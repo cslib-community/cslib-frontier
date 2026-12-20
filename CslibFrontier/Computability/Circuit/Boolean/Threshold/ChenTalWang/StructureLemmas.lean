@@ -11,18 +11,16 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.ACC0.Threshold
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.ThrEval.Spec
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
+public import CslibFrontier.Computability.PolyTime.ParityFactorEval.Amplifier
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixSort
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Choose
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.PolyTime.Int.ExactDiv
 import CslibFrontier.Foundations.Data.List.Blocks
-import CslibFrontier.Foundations.Data.Polynomial.ParityAmplifier
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.BigOperators.ModEq
-import Mathlib.Tactic.ComputeDegree
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -51,15 +49,16 @@ registered cited endpoints:
 
 ## Main definitions
 
-* `Cslib.Circuits.Boolean.ChenTalWang.evalIntETHRCode`, `.ethrToTwoLTFs`, `.combineEthrWithBase`,
-  `.andEthrToEthr`
+* `Cslib.Circuits.Boolean.ChenTalWang.evalIntETHRCode`, `.ethrToTwoLTFs`, `.combineEthrStep`,
+  `.combineEthrWithBase`, `.andEthrToEthr`
 * `Cslib.Circuits.Boolean.ChenTalWang.thrToDorEthr`
 * `Cslib.Circuits.Boolean.ChenTalWang.parityAmpModTwoPow`
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.ChenTalWang.evalIntETHRCode_combineEthrWithBase`,
-  `.evalIntETHRCode_andEthrToEthr`, `.computableInPolyTime_andEthrToEthr`
+* `Cslib.Circuits.Boolean.ChenTalWang.evalIntETHRCode_combineEthrStep`,
+  `.evalIntETHRCode_combineEthrWithBase`, `.evalIntETHRCode_andEthrToEthr`,
+  `.computableInPolyTime_combineEthrStep`, `.computableInPolyTime_andEthrToEthr`
 * `Cslib.Circuits.Boolean.ChenTalWang.countP_evalIntETHRCode_thrToDorEthr`,
   `.computableInPolyTime_thrToDorEthr`
 * `Cslib.Circuits.Boolean.ChenTalWang.eval_parityAmpModTwoPow_mod`,
@@ -124,16 +123,9 @@ theorem computableInPolyTime_ethrToTwoLTFs :
 
 /-- Every weight `L.weights.getD i 0` has `natAbs < 2 ^ ltfBits L`. -/
 theorem natAbs_getD_lt_two_pow_ltfBits (L : IntLTFCode) (i : ℕ) :
-    (L.weights.getD i 0).natAbs < 2 ^ ltfBits L := by
-  by_cases hi : i < L.weights.length
-  · simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some]
-    have hsz : L.weights[i].natAbs.size + 1 ≤ ltfBits L :=
-      (le_listMax (f := fun w : ℤ => w.natAbs.size + 1) (List.getElem_mem hi)).trans
-        (le_max_right _ _)
-    exact (Nat.lt_size_self _).trans_le (Nat.pow_le_pow_right (by decide) (by omega))
-  · simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.le_of_not_lt hi),
-      Option.getD_none]
-    exact Nat.two_pow_pos _
+    (L.weights.getD i 0).natAbs < 2 ^ ltfBits L :=
+  (Nat.lt_size_self _).trans_le (Nat.pow_le_pow_right (by decide)
+    (by have := natAbs_getD_size_succ_le_ltfBits L i; omega))
 
 /-- The threshold `L.threshold` has `natAbs < 2 ^ ltfBits L`. -/
 theorem natAbs_threshold_lt_two_pow_ltfBits (L : IntLTFCode) :
@@ -161,10 +153,33 @@ theorem natAbs_ltfMargin_le_ltfAbsSum (n : ℕ) (L : IntLTFCode) (x : Fin n → 
 @[expose] def andEthrBase (n : ℕ) (gs : List IntLTFCode) : ℕ :=
   2 * listMax (ltfAbsSum n) gs + 1
 
+/-- Single base-`B` Horner conjunction step combining an `ETHR` gate `E` with an accumulator
+`acc` on `n` bits (`w_i = E.w_i + B · acc.w_i`, `t = E.t + B · acc.t`). -/
+@[expose] def combineEthrStep (n B : ℕ) (E acc : IntLTFCode) : IntLTFCode :=
+  ⟨(List.range n).map fun i => E.weights.getD i 0 + (B : ℤ) * acc.weights.getD i 0,
+   E.threshold + (B : ℤ) * acc.threshold⟩
+
+@[simp, scoped grind =]
+theorem weights_length_combineEthrStep (n B : ℕ) (E acc : IntLTFCode) :
+    (combineEthrStep n B E acc).weights.length = n := by
+  simp [combineEthrStep]
+
 /-- Horner base-`B` combination of a list of `ETHR` gates into a single `ETHR` gate on `n` bits. -/
 @[expose] def combineEthrWithBase (n B : ℕ) (gs : List IntLTFCode) : IntLTFCode :=
   ⟨(List.range n).map fun i => gs.foldr (fun g acc => g.weights.getD i 0 + (B : ℤ) * acc) 0,
    gs.foldr (fun g acc => g.threshold + (B : ℤ) * acc) 0⟩
+
+@[simp, scoped grind =]
+theorem combineEthrWithBase_nil (n B : ℕ) :
+    combineEthrWithBase n B [] = ⟨List.replicate n 0, 0⟩ := by
+  simp [combineEthrWithBase, List.map_const']
+
+/-- Unfolding `combineEthrWithBase` on `E :: gs` as one `combineEthrStep`. -/
+theorem combineEthrWithBase_cons (n B : ℕ) (E : IntLTFCode) (gs : List IntLTFCode) :
+    combineEthrWithBase n B (E :: gs) = combineEthrStep n B E (combineEthrWithBase n B gs) := by
+  simp only [combineEthrWithBase, combineEthrStep, List.foldr_cons, IntLTFCode.mk.injEq, and_true]
+  exact List.map_congr_left fun i hi => by
+    simp [List.getD_eq_getElem?_getD, List.mem_range.mp hi]
 
 /-- Intermediate step after [ChenTalWang2026] (Lemma 3.4 Item 1): collapse a conjunction of `ETHR`
 gates into a single `ETHR` gate on `n` inputs. -/
@@ -179,65 +194,108 @@ private theorem natAbs_weight_getD_le_ltfAbsSum {n i : ℕ} (hi : i < n) (g : In
   unfold ltfAbsSum
   exact (List.le_sum_of_mem hmem).trans (Nat.le_add_left _ _)
 
+/-- Exact correctness of a single base-`B` Horner step `combineEthrStep n B E acc` whenever
+`ltfAbsSum n E < B` (no magnitude bound on `acc` is needed). -/
+theorem evalIntETHRCode_combineEthrStep {n B : ℕ} {E acc : IntLTFCode}
+    (hB : ltfAbsSum n E < B) (x : Fin n → Bool) :
+    evalIntETHRCode n (combineEthrStep n B E acc) x =
+      (evalIntETHRCode n E x && evalIntETHRCode n acc x) := by
+  set Δ := (∑ i : Fin n, if x i then E.weights.getD i.val 0 else 0) - E.threshold
+  set R := (∑ i : Fin n, if x i then acc.weights.getD i.val 0 else 0) - acc.threshold
+  have hmargin :
+      (∑ i : Fin n, if x i then (combineEthrStep n B E acc).weights.getD i.val 0 else 0) -
+        (combineEthrStep n B E acc).threshold = Δ + (B : ℤ) * R := by
+    have hsum : (∑ i : Fin n, if x i then (combineEthrStep n B E acc).weights.getD i.val 0 else 0) =
+        (∑ i : Fin n, if x i then E.weights.getD i.val 0 else 0) +
+          (B : ℤ) * (∑ i : Fin n, if x i then acc.weights.getD i.val 0 else 0) := by
+      rw [Finset.mul_sum, ← Finset.sum_add_distrib]
+      refine Finset.sum_congr rfl fun i _ => ?_
+      cases x i <;> simp [combineEthrStep, List.getD_eq_getElem?_getD, i.isLt]
+    dsimp only [Δ, R, combineEthrStep] at *
+    linarith
+  have hΔ : Δ.natAbs < B := (natAbs_ltfMargin_le_ltfAbsSum n E x).trans_lt hB
+  rw [Bool.eq_iff_iff, evalIntETHRCode, decide_eq_true_eq, ← sub_eq_zero, hmargin]
+  simp only [Bool.and_eq_true, evalIntETHRCode, decide_eq_true_eq]
+  rw [show ((∑ i : Fin n, if x i then E.weights.getD i.val 0 else 0) = E.threshold) ↔ Δ = 0 from
+      sub_eq_zero.symm,
+    show ((∑ i : Fin n, if x i then acc.weights.getD i.val 0 else 0) = acc.threshold) ↔ R = 0 from
+      sub_eq_zero.symm]
+  refine ⟨fun heq => ?_, fun ⟨h1, h2⟩ => by rw [h1, h2]; ring⟩
+  have hΔ0 : Δ = 0 := by
+    by_contra hne
+    have := Nat.le_of_dvd (Int.natAbs_pos.mpr hne) (Int.natCast_dvd.mp ⟨-R, by linarith⟩)
+    omega
+  exact ⟨hΔ0, (mul_eq_zero.mp (by linarith : (B : ℤ) * R = 0)).resolve_left (by omega)⟩
+
 /-- Exact correctness of `combineEthrWithBase` whenever `ltfAbsSum n g < B` for all `g ∈ gs`. -/
 theorem evalIntETHRCode_combineEthrWithBase (n B : ℕ) (gs : List IntLTFCode)
     (hB : ∀ g ∈ gs, ltfAbsSum n g < B) (x : Fin n → Bool) :
     evalIntETHRCode n (combineEthrWithBase n B gs) x = gs.all (fun g => evalIntETHRCode n g x) := by
-  have hmargin : ∀ l : List IntLTFCode,
-      (∑ i : Fin n, if x i then (combineEthrWithBase n B l).weights.getD i.val 0 else 0) -
-        (combineEthrWithBase n B l).threshold =
-      l.foldr (fun g acc =>
-        ((∑ i : Fin n, if x i then g.weights.getD i.val 0 else 0) - g.threshold) + (B : ℤ) * acc)
-        0 := by
-    intro l
-    induction l with
-    | nil => simp [combineEthrWithBase]
-    | cons g l ih =>
-      have hsum : (∑ i : Fin n, if x i then
-            (combineEthrWithBase n B (g :: l)).weights.getD i.val 0 else 0) =
-          (∑ i : Fin n, if x i then g.weights.getD i.val 0 else 0) +
-            (B : ℤ) * (∑ i : Fin n, if x i then
-              (combineEthrWithBase n B l).weights.getD i.val 0 else 0) := by
-        rw [Finset.mul_sum, ← Finset.sum_add_distrib]
-        refine Finset.sum_congr rfl fun i _ => ?_
-        cases x i
-        · simp
-        · simp [combineEthrWithBase, List.getD_eq_getElem?_getD, i.isLt]
-      rw [hsum, show (combineEthrWithBase n B (g :: l)).threshold =
-        g.threshold + (B : ℤ) * (combineEthrWithBase n B l).threshold from rfl,
-        List.foldr_cons, ← ih]
-      ring
-  have hzero : ∀ l : List IntLTFCode, (∀ g ∈ l, ltfAbsSum n g < B) →
-      (l.foldr (fun g acc =>
-        ((∑ i : Fin n, if x i then g.weights.getD i.val 0 else 0) - g.threshold) + (B : ℤ) * acc)
-        0 = 0 ↔ l.all (fun g => evalIntETHRCode n g x) = true) := by
-    intro l hl
-    induction l with
-    | nil => simp
-    | cons g l ih =>
-      rw [List.foldr_cons, List.all_cons, Bool.and_eq_true, ← ih fun h hh =>
-        hl h (List.mem_cons_of_mem g hh)]
-      set Δ := (∑ i : Fin n, if x i then g.weights.getD i.val 0 else 0) - g.threshold
-      set R := l.foldr (fun g acc =>
-        ((∑ i : Fin n, if x i then g.weights.getD i.val 0 else 0) - g.threshold) + (B : ℤ) * acc) 0
-      have hΔ : Δ.natAbs < B :=
-        (natAbs_ltfMargin_le_ltfAbsSum n g x).trans_lt (hl g List.mem_cons_self)
-      have hBpos : (0 : ℤ) < (B : ℤ) := by omega
-      constructor
-      · intro heq
-        have hΔ0 : Δ = 0 := by
-          by_contra hne
-          have h2 : B ≤ Δ.natAbs := Nat.le_of_dvd (Int.natAbs_pos.mpr hne)
-            (Int.natCast_dvd.mp ⟨-R, by linarith⟩)
-          omega
-        have hR0 : R = 0 := (mul_eq_zero.mp (by linarith : (B : ℤ) * R = 0)).resolve_left hBpos.ne'
-        exact ⟨by simp only [evalIntETHRCode, decide_eq_true_eq]; dsimp only [Δ] at hΔ0; omega, hR0⟩
-      · rintro ⟨hg, hR0⟩
-        simp only [evalIntETHRCode, decide_eq_true_eq] at hg
-        rw [show Δ = 0 by dsimp only [Δ]; omega, hR0]
-        ring
-  rw [Bool.eq_iff_iff, evalIntETHRCode, decide_eq_true_eq, ← sub_eq_zero, hmargin gs]
-  exact hzero gs hB
+  induction gs with
+  | nil => simp [combineEthrWithBase, evalIntETHRCode]
+  | cons g gs ih =>
+    rw [combineEthrWithBase_cons, evalIntETHRCode_combineEthrStep (hB g List.mem_cons_self),
+      ih fun h hh => hB h (List.mem_cons_of_mem g hh), List.all_cons]
+
+/-- Bit-width bound for `combineEthrStep` with power-of-two base `2 ^ b`: adding a gate with
+`ltfBits E ≤ b` increases `ltfBits` by at most `b`. -/
+theorem ltfBits_combineEthrStep_le (n b : ℕ) {E acc : IntLTFCode} (hE : ltfBits E ≤ b) :
+    ltfBits (combineEthrStep n (2 ^ b) E acc) ≤ ltfBits acc + b := by
+  have hcomb : ∀ u v : ℤ, u.natAbs.size + 1 ≤ b → v.natAbs.size + 1 ≤ ltfBits acc →
+      (u + ((2 ^ b : ℕ) : ℤ) * v).natAbs.size + 1 ≤ ltfBits acc + b := fun u v hu hv => by
+    have hu_lt : u.natAbs < 2 ^ b :=
+      (Nat.lt_size_self u.natAbs).trans_le (Nat.pow_le_pow_right (by decide) (by omega))
+    have hv_lt : v.natAbs < 2 ^ (ltfBits acc - 1) :=
+      (Nat.lt_size_self v.natAbs).trans_le (Nat.pow_le_pow_right (by decide) (by omega))
+    have htri := (Int.natAbs_add_le u (((2 ^ b : ℕ) : ℤ) * v)).trans_eq (by
+      rw [Int.natAbs_mul, Int.natAbs_natCast])
+    have hmul : 2 ^ b * v.natAbs + 2 ^ b ≤ 2 ^ b * 2 ^ (ltfBits acc - 1) := by
+      rw [← Nat.mul_succ]
+      exact Nat.mul_le_mul_left _ hv_lt
+    have hsz : (u + ((2 ^ b : ℕ) : ℤ) * v).natAbs.size ≤ b + (ltfBits acc - 1) :=
+      Nat.size_le.mpr (by rw [pow_add]; omega)
+    have hacc1 : 1 ≤ ltfBits acc := (Nat.succ_le_succ (Nat.zero_le _)).trans (le_max_left _ _)
+    omega
+  refine max_le (hcomb _ _ ((le_max_left _ _).trans hE) (le_max_left _ _))
+    (listMax_le fun w hw => ?_)
+  obtain ⟨i, _, rfl⟩ := List.mem_map.mp hw
+  exact hcomb _ _ ((natAbs_getD_size_succ_le_ltfBits E i).trans hE)
+    (natAbs_getD_size_succ_le_ltfBits acc i)
+
+/-- Polynomial-time computability of `combineEthrStep`. -/
+@[fun_prop]
+theorem computableInPolyTime_combineEthrStep :
+    ComputableInPolyTime
+      (fun q : (ℕ × ℕ) × (IntLTFCode × IntLTFCode) => combineEthrStep q.1.1 q.1.2 q.2.1 q.2.2)
+      (encProd (encProd encUnary encNat) (encProd encIntLTFCode encIntLTFCode)) encIntLTFCode := by
+  let encQ := encProd (encProd encUnary encNat) (encProd encIntLTFCode encIntLTFCode)
+  have hB : ComputableInPolyTime (fun q : (ℕ × ℕ) × (IntLTFCode × IntLTFCode) => (q.1.2 : ℤ))
+      encQ encIntBin := intBin_natCast.comp (by polytime)
+  have hthr : ComputableInPolyTime
+      (fun q : (ℕ × ℕ) × (IntLTFCode × IntLTFCode) =>
+        q.2.1.threshold + (q.1.2 : ℤ) * q.2.2.threshold)
+      encQ encIntBin := by
+    have _ := hB
+    polytime
+  have hw_i : ComputableInPolyTime
+      (fun r : ((ℕ × ℕ) × (IntLTFCode × IntLTFCode)) × ℕ =>
+        r.1.2.1.weights.getD r.2 0 + (r.1.1.2 : ℤ) * r.1.2.2.weights.getD r.2 0)
+      (encProd encQ encUnary) encIntBin := by
+    have _ := hB.comp (ComputableInPolyTime.fst encQ encUnary)
+    have _ := ComputableInPolyTime.listGetDWithInput (by polytime : ComputableInPolyTime
+      (fun r : ((ℕ × ℕ) × (IntLTFCode × IntLTFCode)) × ℕ => r.1.2.1.weights)
+      (encProd encQ encUnary) (encList encIntBin)) (ComputableInPolyTime.snd encQ encUnary) (0 : ℤ)
+    have _ := ComputableInPolyTime.listGetDWithInput (by polytime : ComputableInPolyTime
+      (fun r : ((ℕ × ℕ) × (IntLTFCode × IntLTFCode)) × ℕ => r.1.2.2.weights)
+      (encProd encQ encUnary) (encList encIntBin)) (ComputableInPolyTime.snd encQ encUnary) (0 : ℤ)
+    polytime
+  have _ := ComputableInPolyTime.mapWithInput (encIn := encQ)
+    (f := fun q i => q.2.1.weights.getD i 0 + (q.1.2 : ℤ) * q.2.2.weights.getD i 0)
+    (ComputableInPolyTime.range.comp (by polytime : ComputableInPolyTime
+      (fun q : (ℕ × ℕ) × (IntLTFCode × IntLTFCode) => q.1.1) encQ encUnary)) hw_i
+  have _ := hthr
+  unfold combineEthrStep
+  polytime
 
 /-- Exactness of `andEthrToEthr n gs` (a step of Lemma 3.4 Item 1): computes the conjunction of
 `gs`. -/
@@ -290,9 +348,7 @@ theorem computableInPolyTime_ltfAbsSum :
   let encP := encProd encUnary encIntLTFCode
   have hrange : ComputableInPolyTime (fun p : ℕ × IntLTFCode => List.range p.1)
       encP (encList encNat) :=
-    ((ComputableInPolyTime.map unary_to_binary).comp
-      (ComputableInPolyTime.range.comp (ComputableInPolyTime.fst _ _))).of_enc_eq fun _ =>
-        congrArg (encList encNat) (by simp)
+    ComputableInPolyTime.range_binary' (ComputableInPolyTime.fst _ _)
   have hget : ComputableInPolyTime
       (fun q : (ℕ × IntLTFCode) × ℕ => (q.1.2.weights.getD q.2 0).natAbs)
       (encProd encP encNat) encNat :=
@@ -309,7 +365,9 @@ theorem computableInPolyTime_ltfAbsSum :
   unfold ltfAbsSum
   polytime
 
-/-- Binary-tape encoding for an arity paired with a list of integer-weight threshold gates. -/
+/-- Binary-tape encoding for an ambient input arity in unary (`encUnary`) paired via `encProd` with
+a length-prefixed binary list (`encList encIntLTFCode`) of integer-weight threshold gates (each
+gate's weights and threshold encoded in sign-magnitude binary `encIntBin`). -/
 abbrev encArityIntLTFList : (ℕ × List IntLTFCode) ↪ List Bool :=
   encProd encUnary (encList encIntLTFCode)
 
@@ -736,60 +794,48 @@ theorem countP_evalIntETHRCode_thrToDorEthr (n : ℕ) (L : IntLTFCode) (x : Fin 
 theorem ltfBits_thrToDorEthr_le (n : ℕ) (L : IntLTFCode) {g : IntLTFCode}
     (hg : g ∈ thrToDorEthr n L) :
     ltfBits g ≤ 2 * ltfBits L + 2 * (n + 4).size + 16 := by
-  have hshift_bits : ∀ (M : IntLTFCode) (δ : ℤ),
-      ltfBits (ethrShiftThr M δ) ≤ max (ltfBits M) δ.natAbs.size + 2 := fun M δ => by
+  have hshift_bits (M : IntLTFCode) (δ : ℤ) :
+      ltfBits (ethrShiftThr M δ) ≤ max (ltfBits M) δ.natAbs.size + 2 := by
     have ht := (Nat.size_le_size (Int.natAbs_add_le M.threshold δ)).trans (Nat.size_add_le_max _ _)
     have h1 : M.threshold.natAbs.size + 1 ≤ ltfBits M := le_max_left _ _
-    have h2 : listMax (fun w : ℤ => w.natAbs.size + 1) M.weights ≤ ltfBits M :=
-      le_max_right _ _
-    rw [ltfBits]
-    dsimp only [ethrShiftThr]
-    exact max_le (by omega) (h2.trans (by omega))
-  have hdiv_bits : ∀ b, ltfBits (dyadicQuotLTF L b) ≤ ltfBits L + 1 := fun b => by
-    have hsz_le : ∀ z : ℤ, (z / (2 : ℤ) ^ b).natAbs.size ≤ z.natAbs.size + 1 := fun z => by
+    have h2 : listMax (fun w : ℤ => w.natAbs.size + 1) M.weights ≤ ltfBits M := le_max_right _ _
+    exact max_le (by dsimp only [ethrShiftThr]; omega) (h2.trans (by omega))
+  have hdiv_bits (b : ℕ) : ltfBits (dyadicQuotLTF L b) ≤ ltfBits L + 1 := by
+    have hsz_le (z : ℤ) : (z / (2 : ℤ) ^ b).natAbs.size ≤ z.natAbs.size + 1 := by
       have h2p : (0 : ℤ) < (2 : ℤ) ^ b := by positivity
       have h2ge : (1 : ℤ) ≤ (2 : ℤ) ^ b := by exact_mod_cast Nat.one_le_two_pow
-      have h1 : -((z.natAbs : ℤ) + 1) ≤ z / (2 : ℤ) ^ b :=
-        (Int.le_ediv_iff_mul_le h2p).mpr (by
-          have := neg_le_of_abs_le (show |z| ≤ (z.natAbs : ℤ) by rw [Int.abs_eq_natAbs])
-          nlinarith)
-      have h2 : z / (2 : ℤ) ^ b ≤ (z.natAbs : ℤ) :=
-        Int.lt_add_one_iff.mp ((Int.ediv_lt_iff_lt_mul h2p).mpr (by
-          have := le_of_abs_le (show |z| ≤ (z.natAbs : ℤ) by rw [Int.abs_eq_natAbs])
-          nlinarith))
-      have hdiv_nat : (z / (2 : ℤ) ^ b).natAbs ≤ z.natAbs + 1 := by omega
+      have h1 : -((z.natAbs : ℤ) + 1) ≤ z / (2 : ℤ) ^ b := (Int.le_ediv_iff_mul_le h2p).mpr (by
+        have := neg_le_of_abs_le (show |z| ≤ (z.natAbs : ℤ) by rw [Int.abs_eq_natAbs]); nlinarith)
+      have h2 : z / (2 : ℤ) ^ b ≤ (z.natAbs : ℤ) := Int.lt_add_one_iff.mp
+        ((Int.ediv_lt_iff_lt_mul h2p).mpr (by
+          have := le_of_abs_le (show |z| ≤ (z.natAbs : ℤ) by rw [Int.abs_eq_natAbs]); nlinarith))
       rcases eq_or_ne z 0 with rfl | hz
       · simp
-      · have hpos : 1 ≤ z.natAbs.size := Nat.size_pos.mpr (Int.natAbs_pos.mpr hz)
-        have hadd := Nat.size_add_le_max z.natAbs 1
-        have h1sz : (1 : ℕ).size = 1 := by decide
-        exact (Nat.size_le_size hdiv_nat).trans (by omega)
-    rw [ltfBits]
-    dsimp only [dyadicQuotLTF]
-    refine max_le ?_ (listMax_le fun w hw => ?_)
-    · have := hsz_le L.threshold
-      have : L.threshold.natAbs.size + 1 ≤ ltfBits L := le_max_left _ _
-      omega
-    · obtain ⟨v, hv, rfl⟩ := List.mem_map.mp hw
-      have := hsz_le v
-      have : v.natAbs.size + 1 ≤ ltfBits L :=
-        (le_listMax (f := fun u : ℤ => u.natAbs.size + 1) hv).trans (le_max_right _ _)
-      omega
+      · have := Nat.size_pos.mpr (Int.natAbs_pos.mpr hz)
+        have := (Nat.size_le_size (show (z / (2 : ℤ) ^ b).natAbs ≤ z.natAbs + 1 by omega)).trans
+          (Nat.size_add_le_max z.natAbs 1)
+        have : (1 : ℕ).size = 1 := by decide
+        omega
+    refine max_le (by
+        have := hsz_le L.threshold
+        have : L.threshold.natAbs.size + 1 ≤ ltfBits L := le_max_left _ _
+        dsimp only [dyadicQuotLTF]
+        omega)
+      (listMax_le fun w hw => by
+        obtain ⟨v, hv, rfl⟩ := List.mem_map.mp hw
+        have := hsz_le v
+        have : v.natAbs.size + 1 ≤ ltfBits L :=
+          (le_listMax (f := fun u : ℤ => u.natAbs.size + 1) hv).trans (le_max_right _ _)
+        omega)
   simp only [thrToDorEthr, List.mem_append, List.mem_cons, List.not_mem_nil, or_false,
     List.mem_flatMap, List.mem_map, List.mem_range] at hg
   rcases hg with (rfl | rfl) | ⟨b, _, uOff, hu, vOff, hv, rfl⟩
-  · have := hshift_bits L 0
-    simp at this
-    omega
-  · have := hshift_bits L 1
-    simp at this
-    omega
+  · have := hshift_bits L 0; simp at this; omega
+  · have := hshift_bits L 1; simp at this; omega
   · refine (ltfBits_andEthrToEthr_le n _).trans ?_
     simp only [List.length_cons, List.length_nil]
-    have habs : ∀ (M : IntLTFCode) (δ : ℤ), ltfBits M ≤ ltfBits L + 1 →
-        δ.natAbs ≤ n + 2 →
+    have habs (M : IntLTFCode) (δ : ℤ) (hM : ltfBits M ≤ ltfBits L + 1) (hδ : δ.natAbs ≤ n + 2) :
         ltfAbsSum n (ethrShiftThr M δ) < 2 * (n + 4) * 2 ^ (ltfBits L + 1) := by
-      intro M δ hM hδ
       have h1 := (natAbs_threshold_lt_two_pow_ltfBits M).trans_le
         (Nat.pow_le_pow_right (by decide) hM)
       have h2 := Int.natAbs_add_le M.threshold δ
@@ -798,22 +844,19 @@ theorem ltfBits_thrToDorEthr_le (n : ℕ) (L : IntLTFCode) {g : IntLTFCode}
         (List.sum_le_sum fun i _ => ((natAbs_getD_lt_two_pow_ltfBits M i).trans_le
           (Nat.pow_le_pow_right (by decide) hM)).le).trans (by
             rw [List.map_const', List.sum_replicate, smul_eq_mul, List.length_range])
-      have h2ge : 1 ≤ 2 ^ (ltfBits L + 1) := Nat.one_le_two_pow
+      have : 1 ≤ 2 ^ (ltfBits L + 1) := Nat.one_le_two_pow
       unfold ltfAbsSum ethrShiftThr
       nlinarith
-    have h1 := habs (dyadicQuotLTF L b) ((uOff : ℤ) + 2) (hdiv_bits b) (by omega)
-    have h2 := habs (dyadicQuotLTF L (b + 1)) ((vOff : ℤ) - (n : ℤ)) (hdiv_bits (b + 1)) (by omega)
     have hmax_le : listMax (ltfAbsSum n)
         [ethrShiftThr (dyadicQuotLTF L b) ((uOff : ℤ) + 2),
          ethrShiftThr (dyadicQuotLTF L (b + 1)) ((vOff : ℤ) - (n : ℤ))] <
-        2 * (n + 4) * 2 ^ (ltfBits L + 1) := by
-      unfold listMax
-      exact max_lt h1 (max_lt h2 (by positivity))
+        2 * (n + 4) * 2 ^ (ltfBits L + 1) :=
+      max_lt (habs _ _ (hdiv_bits b) (by omega))
+        (max_lt (habs _ _ (hdiv_bits (b + 1)) (by omega)) (by positivity))
     have hbase_le : andEthrBase n [ethrShiftThr (dyadicQuotLTF L b) ((uOff : ℤ) + 2),
         ethrShiftThr (dyadicQuotLTF L (b + 1)) ((vOff : ℤ) - (n : ℤ))] ≤
         4 * (n + 4) * 2 ^ (ltfBits L + 2) := by
-      have hpow : 2 ^ (ltfBits L + 2) = 2 * 2 ^ (ltfBits L + 1) := by
-        rw [pow_succ]; ring
+      have : 2 ^ (ltfBits L + 2) = 2 * 2 ^ (ltfBits L + 1) := by rw [pow_succ]; ring
       unfold andEthrBase
       nlinarith
     have hsz := (Nat.size_le_size hbase_le).trans
@@ -895,24 +938,15 @@ theorem computableInPolyTime_thrToDorEthr :
 
 /-! ### 3. Lemma 3.12: Computable parity-amplifying polynomial modulo `2 ^ ℓ` -/
 
-/-- Convolution product of two coefficient lists modulo `M`, length `p.length + q.length`. -/
-@[expose] def polyMulMod (M : ℕ) (p q : List ℕ) : List ℕ :=
-  (List.range (p.length + q.length)).map fun k =>
-    (((List.range (k + 1)).map fun a => p.getD a 0 * q.getD (k - a) 0).sum) % M
-
-private theorem length_polyMulMod (M : ℕ) (p q : List ℕ) :
-    (polyMulMod M p q).length = p.length + q.length := by
-  simp [polyMulMod]
-
 /-- Explicit coefficient list `[c_0, …, c_{2ℓ - 1}]` modulo `2 ^ ℓ` of the odd-parity amplifier
-`1 - Polynomial.parityAmplifier ℓ` (after [ChenTalWang2026], Lemma 3.12). -/
+`1 - Polynomial.parityAmplifier ℓ` (after [ChenTalWang2026], Lemma 3.12), obtained by reducing
+`1 - Cslib.parityPolyCoeffs ℓ` modulo `2 ^ ℓ`. -/
 @[expose] def parityAmpModTwoPow (ℓ : ℕ) : List ℕ :=
   let M := 2 ^ ℓ
-  let oneSubPow := (List.range ℓ).foldl (fun acc _ => polyMulMod M acc [1, M - 1]) [1]
-  let kern := (List.range ℓ).map fun j => Nat.choose (ℓ - 1 + j) j % M
-  let pAmp := polyMulMod M oneSubPow kern
+  let pAmp := parityPolyCoeffs ℓ
   (List.range (2 * ℓ)).map fun k =>
-    if k = 0 then (M + 1 - pAmp.getD 0 0 % M) % M else (M - pAmp.getD k 0 % M) % M
+    let z := (if k = 0 then (1 : ℤ) else 0) - pAmp.getD k 0
+    if z < 0 then (M - z.natAbs % M) % M else z.natAbs % M
 
 @[simp, scoped grind =]
 theorem length_parityAmpModTwoPow (ℓ : ℕ) : (parityAmpModTwoPow ℓ).length = 2 * ℓ := by
@@ -924,151 +958,67 @@ theorem mem_parityAmpModTwoPow_lt (ℓ : ℕ) {c : ℕ} (hc : c ∈ parityAmpMod
   obtain ⟨k, _, rfl⟩ := hc
   split_ifs <;> exact Nat.mod_lt _ (Nat.two_pow_pos ℓ)
 
-private theorem polyMulMod_coeff_modEq {M : ℕ} (p q : List ℕ) (P Q : Polynomial ℤ)
-    (hp : ∀ k, (p.getD k 0 : ℤ) ≡ P.coeff k [ZMOD M])
-    (hq : ∀ k, (q.getD k 0 : ℤ) ≡ Q.coeff k [ZMOD M])
-    (hPdeg : ∀ k ≥ p.length, P.coeff k ≡ 0 [ZMOD M])
-    (hQdeg : ∀ k ≥ q.length, Q.coeff k ≡ 0 [ZMOD M]) (k : ℕ) :
-    ((polyMulMod M p q).getD k 0 : ℤ) ≡ (P * Q).coeff k [ZMOD M] := by
-  rw [Polynomial.coeff_mul, Finset.Nat.sum_antidiagonal_eq_sum_range_succ
-    (fun a b => P.coeff a * Q.coeff b) k]
-  by_cases hk : k < p.length + q.length
-  · rw [show (polyMulMod M p q).getD k 0 =
-        (((List.range (k + 1)).map fun a => p.getD a 0 * q.getD (k - a) 0).sum) % M by
-      simp [polyMulMod, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range hk]]
-    have hmod_eq :
-        ((((List.range (k + 1)).map fun a => p.getD a 0 * q.getD (k - a) 0).sum % M : ℕ) : ℤ) ≡
-        (((List.range (k + 1)).map fun a => p.getD a 0 * q.getD (k - a) 0).sum : ℤ) [ZMOD M] := by
-      rw [Int.ModEq, Int.natCast_emod, Int.emod_emod]
-    refine hmod_eq.trans ?_
-    rw [List.sum_map_range_eq_sum_range, Nat.cast_sum]
-    exact Int.ModEq.sum fun a _ => by push_cast; exact (hp a).mul (hq (k - a))
-  · rw [show (polyMulMod M p q).getD k 0 = 0 by
-      simp only [polyMulMod, List.getD_eq_getElem?_getD,
-        List.getElem?_eq_none (by simp; omega :
-          ((List.range (p.length + q.length)).map _).length ≤ k), Option.getD_none],
-      Nat.cast_zero]
-    symm
-    have hz : ∑ a ∈ Finset.range (k + 1), P.coeff a * Q.coeff (k - a) ≡
-        ∑ _a ∈ Finset.range (k + 1), (0 : ℤ) [ZMOD M] :=
-      Int.ModEq.sum fun a _ => by
-        by_cases hpa : a < p.length
-        · simpa using (Int.ModEq.refl (P.coeff a)).mul (hQdeg (k - a) (by omega))
-        · simpa using (hPdeg a (Nat.le_of_not_lt hpa)).mul (Int.ModEq.refl (Q.coeff (k - a)))
-    simpa using hz
-
-private theorem natDegree_one_sub_X_pow_le (m : ℕ) :
-    ((1 - Polynomial.X : Polynomial ℤ) ^ m).natDegree ≤ m := by
-  compute_degree!
-
-private theorem oneSubPow_modEq {M : ℕ} (hM : 2 ≤ M) (j : ℕ) :
-    let acc := (List.range j).foldl (fun a _ => polyMulMod M a [1, M - 1]) [1]
-    acc.length = 2 * j + 1 ∧
-    (∀ k, (acc.getD k 0 : ℤ) ≡ ((1 - Polynomial.X : Polynomial ℤ) ^ j).coeff k [ZMOD M]) ∧
-    (∀ k ≥ acc.length, ((1 - Polynomial.X : Polynomial ℤ) ^ j).coeff k = 0) := by
-  have hlin (k : ℕ) : (([1, M - 1] : List ℕ).getD k 0 : ℤ) ≡
-      (1 - Polynomial.X : Polynomial ℤ).coeff k [ZMOD M] := by
-    match k with
-    | 0 => simp [Polynomial.coeff_X]
-    | 1 =>
-      simp only [List.getD_cons_succ, List.getD_cons_zero, Polynomial.coeff_sub,
-        Polynomial.coeff_one, Polynomial.coeff_X, Nat.one_ne_zero, ↓reduceIte, zero_sub]
-      rw [Int.ModEq, Nat.cast_sub (by omega), Nat.cast_one,
-        show (M : ℤ) - 1 = (-1 : ℤ) + (M : ℤ) by ring, Int.add_emod_right]
-    | k + 2 => simp [Polynomial.coeff_one, Polynomial.coeff_X]
-  induction j with
-  | zero =>
-    exact ⟨rfl, fun k => by cases k <;> simp [Polynomial.coeff_one],
-      fun k hk => by simp [Polynomial.coeff_one, show k ≠ 0 by simp at hk; omega]⟩
-  | succ j ih =>
-    obtain ⟨hlen, hmod, hdeg⟩ := ih
-    rw [List.range_succ, List.foldl_concat]
-    refine ⟨by simp [length_polyMulMod, hlen]; omega, fun k => by
-      rw [pow_succ]
-      exact polyMulMod_coeff_modEq _ _ _ _ hmod hlin (fun i hi => by rw [hdeg i hi])
-        (fun i hi => by
-          simp only [List.length_cons, List.length_nil] at hi
-          simp [Polynomial.coeff_one, Polynomial.coeff_X, show i ≠ 0 by omega,
-            show i ≠ 1 by omega]) k,
-      fun k hk => Polynomial.coeff_eq_zero_of_natDegree_lt <|
-        (natDegree_one_sub_X_pow_le (j + 1)).trans_lt (by
-          simp only [length_polyMulMod, hlen, List.length_cons, List.length_nil] at hk; omega)⟩
-
-private theorem parityAmpModTwoPow_coeff_modEq {ℓ : ℕ} (hℓ : 1 ≤ ℓ) :
-    (parityAmpModTwoPow ℓ).getD 0 0 = 0 ∧
-    (1 - Polynomial.parityAmplifier ℓ).natDegree < 2 * ℓ ∧
-    ∀ k < 2 * ℓ,
-      ((parityAmpModTwoPow ℓ).getD k 0 : ℤ) ≡
-        (1 - Polynomial.parityAmplifier ℓ).coeff k [ZMOD (2 ^ ℓ : ℕ)] := by
-  set M := 2 ^ ℓ
-  have hM : 2 ≤ M := (by decide : 2 = 2 ^ 1).trans_le (Nat.pow_le_pow_right (by decide) hℓ)
-  let oneSubPow := (List.range ℓ).foldl (fun a _ => polyMulMod M a [1, M - 1]) [1]
-  let kern := (List.range ℓ).map fun j => Nat.choose (ℓ - 1 + j) j % M
-  let pAmp := polyMulMod M oneSubPow kern
-  obtain ⟨_, hosp_mod, hosp_deg⟩ := oneSubPow_modEq hM ℓ
-  have hkern_coeff (k : ℕ) : (Polynomial.parityKernel ℓ).coeff k =
-      if k < ℓ then (Nat.choose (ℓ - 1 + k) k : ℤ) else 0 := by
-    rw [← Polynomial.lcoeff_apply, Polynomial.parityKernel, Polynomial.paritySeriesAux, map_sum]
-    simp [Polynomial.coeff_X_pow, Finset.sum_ite_eq]
-  have hkern_mod (k : ℕ) : (kern.getD k 0 : ℤ) ≡ (Polynomial.parityKernel ℓ).coeff k [ZMOD M] := by
-    rw [hkern_coeff]
-    by_cases hk : k < ℓ
-    · simp [kern, List.getD_eq_getElem?_getD, hk, Int.ModEq]
-    · rw [ite_eq_right hk, List.getD_eq_getElem?_getD,
-        List.getElem?_eq_none (by simp [kern]; omega)]
-      rfl
-  have hpAmp_mod (k : ℕ) :
-      (pAmp.getD k 0 : ℤ) ≡ (Polynomial.parityAmplifier ℓ).coeff k [ZMOD M] := by
-    rw [Polynomial.parityAmplifier]
-    exact polyMulMod_coeff_modEq _ _ _ _ hosp_mod hkern_mod (fun i hi => by rw [hosp_deg i hi])
-      (fun i hi => by rw [hkern_coeff, ite_eq_right (by simp [kern] at hi; omega)]) k
-  have hc0 : (Polynomial.parityAmplifier ℓ).coeff 0 = 1 := by
-    have hev := _root_.map_dvd (Polynomial.evalRingHom (0 : ℤ))
-      (Polynomial.X_pow_dvd_one_sub_parityAmplifier hℓ)
-    simp [zero_pow (by omega : ℓ ≠ 0), ← Polynomial.coeff_zero_eq_eval_zero] at hev
-    omega
-  have hpAmp0 : pAmp.getD 0 0 % M = 1 := Nat.cast_inj.mp <| by
-    rw [Int.natCast_emod, hpAmp_mod 0, hc0, Int.emod_eq_of_lt (by omega) (by exact_mod_cast hM)]
-    rfl
-  have hdeg : (1 - Polynomial.parityAmplifier ℓ).natDegree < 2 * ℓ :=
-    (Polynomial.natDegree_sub_le 1 _).trans_lt (max_lt (by simp; omega) <| by
-      rw [Polynomial.parityAmplifier]
-      have h1 := natDegree_one_sub_X_pow_le ℓ
-      have h2 : (Polynomial.parityKernel ℓ).natDegree ≤ ℓ - 1 :=
-        Polynomial.natDegree_sum_le_of_forall_le (Finset.range ℓ) _ fun j hj =>
-          Polynomial.natDegree_mul_le.trans (by
-            simp [Nat.le_sub_one_of_lt (Finset.mem_range.mp hj)])
-      exact Polynomial.natDegree_mul_le.trans_lt (by omega))
-  have hget (k : ℕ) (hk : k < 2 * ℓ) : (parityAmpModTwoPow ℓ).getD k 0 =
-      if k = 0 then (M + 1 - pAmp.getD 0 0 % M) % M else (M - pAmp.getD k 0 % M) % M := by
-    simp [parityAmpModTwoPow, M, oneSubPow, kern, pAmp, List.getD_eq_getElem?_getD, hk]
-  refine ⟨by rw [hget 0 (by omega), ite_eq_left rfl, hpAmp0, Nat.add_sub_cancel, Nat.mod_self],
-    hdeg, fun k hk => ?_⟩
-  rw [hget k hk]
-  by_cases hk0 : k = 0
-  · subst hk0
-    rw [ite_eq_left rfl, hpAmp0, Nat.add_sub_cancel, Nat.mod_self]
-    simp [hc0]
-  · simp only [hk0, ↓reduceIte, Polynomial.coeff_sub, Polynomial.coeff_one, zero_sub]
-    have hstep : (((M - pAmp.getD k 0 % M) % M : ℕ) : ℤ) ≡
-        -((pAmp.getD k 0 : ℤ) % (M : ℤ)) [ZMOD M] := by
-      rw [Int.ModEq, Int.natCast_emod, Int.emod_emod, Nat.cast_sub (Nat.mod_lt _ (by omega)).le,
-        sub_eq_neg_add, Int.add_emod_right, Int.natCast_emod]
-    exact (hstep.trans (Int.mod_modEq (pAmp.getD k 0 : ℤ) (M : ℤ)).neg).trans (hpAmp_mod k).neg
-
 /-- Exactness of `parityAmpModTwoPow` (a step of Lemma 3.12): for `1 ≤ ℓ`, `parityAmpModTwoPow ℓ`
 has zero constant term and evaluates modulo `2 ^ ℓ` to `y % 2` for every `y : ℕ`. -/
 theorem eval_parityAmpModTwoPow_mod {ℓ : ℕ} (hℓ : 1 ≤ ℓ) (y : ℕ) :
     (parityAmpModTwoPow ℓ).getD 0 0 = 0 ∧
     (∑ k ∈ Finset.range (2 * ℓ), (parityAmpModTwoPow ℓ).getD k 0 * y ^ k) % 2 ^ ℓ = y % 2 := by
-  obtain ⟨hzero0, hdeg_amp, hterm⟩ := parityAmpModTwoPow_coeff_modEq hℓ
+  set M := 2 ^ ℓ
+  have hM : 2 ≤ M := (by decide : 2 = 2 ^ 1).trans_le (Nat.pow_le_pow_right (by decide) hℓ)
+  have hcoeff (k : ℕ) : (parityPolyCoeffs ℓ).getD k 0 = (Polynomial.parityAmplifier ℓ).coeff k := by
+    rw [← ofCoeffList_parityPolyCoeffs_eq_parityAmplifier, Polynomial.coeff_ofCoeffList]
+  have hc0 : (Polynomial.parityAmplifier ℓ).coeff 0 = 1 := by
+    have hev := _root_.map_dvd (Polynomial.evalRingHom (0 : ℤ))
+      (Polynomial.X_pow_dvd_one_sub_parityAmplifier hℓ)
+    simp [zero_pow (by omega : ℓ ≠ 0), ← Polynomial.coeff_zero_eq_eval_zero] at hev
+    omega
+  have hred (z : ℤ) : ((if z < 0 then (M - z.natAbs % M) % M else z.natAbs % M : ℕ) : ℤ) ≡
+      z [ZMOD M] := by
+    split_ifs with hz
+    · have hmod := (Nat.mod_lt z.natAbs (by omega : 0 < M)).le
+      have h1 : (((M - z.natAbs % M) % M : ℕ) : ℤ) ≡ -((z.natAbs : ℤ) % (M : ℤ)) [ZMOD M] := by
+        rw [Int.ModEq, Int.natCast_emod, Int.emod_emod, Nat.cast_sub hmod,
+          sub_eq_neg_add, Int.add_emod_right, Int.natCast_emod]
+      have hzn : -(z.natAbs : ℤ) = z := by omega
+      have h2 : -((z.natAbs : ℤ) % (M : ℤ)) ≡ -(z.natAbs : ℤ) [ZMOD M] :=
+        (Int.mod_modEq (z.natAbs : ℤ) (M : ℤ)).neg
+      rw [hzn] at h2
+      exact h1.trans h2
+    · have hzp : (z.natAbs : ℤ) = z := by omega
+      rw [Int.ModEq, Int.natCast_emod, hzp, Int.emod_emod]
+  have hzero0 : (parityAmpModTwoPow ℓ).getD 0 0 = 0 := by
+    unfold parityAmpModTwoPow
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by simp; omega)]
+    simp only [Option.getD_some, List.getElem_map, List.getElem_range, ↓reduceIte, hcoeff 0, hc0,
+      sub_self, lt_self_iff_false, Int.natAbs_zero, Nat.zero_mod]
+  have hdeg : (1 - Polynomial.parityAmplifier ℓ).natDegree < 2 * ℓ :=
+    (Polynomial.natDegree_sub_le 1 _).trans_lt (max_lt (by simp; omega) <| by
+      rw [Polynomial.parityAmplifier]
+      have h1 : ((1 - Polynomial.X : Polynomial ℤ) ^ ℓ).natDegree ≤ ℓ :=
+        (Polynomial.natDegree_pow_le ..).trans (by
+          have : (1 - Polynomial.X : Polynomial ℤ).natDegree ≤ 1 :=
+            (Polynomial.natDegree_sub_le 1 Polynomial.X).trans (by simp)
+          nlinarith)
+      have h2 : (Polynomial.parityKernel ℓ).natDegree ≤ ℓ - 1 :=
+        Polynomial.natDegree_sum_le_of_forall_le (Finset.range ℓ) _ fun j hj =>
+          Polynomial.natDegree_mul_le.trans (by
+            simp [Nat.le_sub_one_of_lt (Finset.mem_range.mp hj)])
+      exact Polynomial.natDegree_mul_le.trans_lt (by omega))
   refine ⟨hzero0, Nat.cast_inj (R := ℤ) |>.mp ?_⟩
-  have hM : 2 ≤ 2 ^ ℓ := (by decide : 2 = 2 ^ 1).trans_le (Nat.pow_le_pow_right (by decide) hℓ)
   have h1 : ((∑ k ∈ Finset.range (2 * ℓ), (parityAmpModTwoPow ℓ).getD k 0 * y ^ k : ℕ) : ℤ) ≡
-      1 - (Polynomial.parityAmplifier ℓ).eval (y : ℤ) [ZMOD (2 ^ ℓ : ℕ)] := by
-    rw [← Polynomial.eval_one, ← Polynomial.eval_sub, Polynomial.eval_eq_sum_range' hdeg_amp]
+      1 - (Polynomial.parityAmplifier ℓ).eval (y : ℤ) [ZMOD (M : ℕ)] := by
+    rw [← Polynomial.eval_one, ← Polynomial.eval_sub, Polynomial.eval_eq_sum_range' hdeg]
     push_cast
-    exact Int.ModEq.sum fun k hk => (hterm k (Finset.mem_range.mp hk)).mul_right _
+    refine Int.ModEq.sum fun k hk => Int.ModEq.mul_right _ ?_
+    have hk' := Finset.mem_range.mp hk
+    rw [show (parityAmpModTwoPow ℓ).getD k 0 =
+        let z := (if k = 0 then (1 : ℤ) else 0) - (parityPolyCoeffs ℓ).getD k 0
+        if z < 0 then (M - z.natAbs % M) % M else z.natAbs % M by
+      unfold parityAmpModTwoPow
+      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by simp; omega)]
+      simp [M]]
+    rw [Polynomial.coeff_sub, Polynomial.coeff_one, ← hcoeff k]
+    exact hred _
   have h4 : (1 : ℤ) - (if Even (y : ℤ) then (1 : ℤ) else 0) = ((y % 2 : ℕ) : ℤ) := by
     rcases Nat.even_or_odd y with h | h
     · simp [Int.even_natCast, h, Nat.even_iff.mp h]
@@ -1077,119 +1027,55 @@ theorem eval_parityAmpModTwoPow_mod {ℓ : ℕ} (hℓ : 1 ≤ ℓ) (y : ℕ) :
       (Polynomial.parityAmplifier_eval_modEq_two_pow hℓ y)),
     Int.emod_eq_of_lt (by positivity) (by exact_mod_cast (Nat.mod_lt y (by decide)).trans_le hM)]
 
-@[local fun_prop]
-private theorem computableInPolyTime_polyMulMod :
-    ComputableInPolyTime (fun x : ℕ × (List ℕ × List ℕ) => polyMulMod x.1 x.2.1 x.2.2)
-      (encProd encNat (encProd (encList encNat) (encList encNat))) (encList encNat) := by
-  let P := ℕ × (List ℕ × List ℕ)
-  let encP := encProd encNat (encProd (encList encNat) (encList encNat))
-  have hterm : ComputableInPolyTime
-      (fun r : (P × ℕ) × ℕ => r.1.1.2.1.getD r.2 0 * r.1.1.2.2.getD (r.1.2 - r.2) 0)
-      (encProd (encProd encP encUnary) encUnary) encNat :=
-    (binary_mul.comp
-      ((ComputableInPolyTime.listGetDWithInput (by polytime) (by polytime) 0).prod
-       (ComputableInPolyTime.listGetDWithInput (by polytime) (by polytime) 0))).of_enc_eq fun _ =>
-      rfl
-  have hcoeff : ComputableInPolyTime
-      (fun q : P × ℕ => ((List.range (q.2 + 1)).map
-        fun j => q.1.2.1.getD j 0 * q.1.2.2.getD (q.2 - j) 0).sum % q.1.1)
-      (encProd encP encUnary) encNat :=
-    (binary_mod.comp ((binary_sum.comp (ComputableInPolyTime.mapWithInput
-      (encIn := encProd encP encUnary)
-      (ComputableInPolyTime.range.comp (by polytime : ComputableInPolyTime
-        (fun q : P × ℕ => q.2 + 1) (encProd encP encUnary) encUnary))
-      hterm)).prod (by polytime : ComputableInPolyTime
-        (fun q : P × ℕ => q.1.1) (encProd encP encUnary) encNat))).of_enc_eq fun _ => rfl
-  have hlen : ComputableInPolyTime (fun x : P => x.2.1.length + x.2.2.length) encP encUnary :=
-    by polytime
-  exact (ComputableInPolyTime.mapWithInput (encIn := encP)
-    (ComputableInPolyTime.range.comp hlen) hcoeff).of_enc_eq fun _ => rfl
-
-@[local fun_prop]
-private theorem computableInPolyTime_polyMulMod' {γ : Type} {encIn : γ ↪ List Bool}
-    {M : γ → ℕ} {a b : γ → List ℕ}
-    (hM : ComputableInPolyTime M encIn encNat)
-    (ha : ComputableInPolyTime a encIn (encList encNat))
-    (hb : ComputableInPolyTime b encIn (encList encNat)) :
-    ComputableInPolyTime (fun x => polyMulMod (M x) (a x) (b x)) encIn (encList encNat) := by
-  have _ := hM
-  have _ := ha
-  have _ := hb
-  exact computableInPolyTime_polyMulMod.comp (by
-    polytime : ComputableInPolyTime (fun x => (M x, a x, b x)) encIn
-      (encProd encNat (encProd (encList encNat) (encList encNat))))
-
 /-- Polynomial-time computability of `parityAmpModTwoPow` in unary `ℓ`. -/
 @[fun_prop]
 theorem computableInPolyTime_parityAmpModTwoPow :
     ComputableInPolyTime parityAmpModTwoPow encUnary (encList encNat) := by
-  have htwo {γ : Type} {encIn : γ ↪ List Bool} {f : γ → ℕ}
-      (hf : ComputableInPolyTime f encIn encUnary) :
-      ComputableInPolyTime (fun x => 2 ^ f x) encIn encNat := binary_two_pow.comp hf
-  have hstep : ComputableInPolyTime
-      (fun q : (ℕ × List ℕ) × ℕ => polyMulMod (2 ^ q.1.1) q.1.2 [1, 2 ^ q.1.1 - 1])
-      (encProd (encProd encUnary (encList encNat)) encUnary) (encList encNat) := by
-    have h2 := htwo (by polytime : ComputableInPolyTime (fun q : (ℕ × List ℕ) × ℕ => q.1.1)
-      (encProd (encProd encUnary (encList encNat)) encUnary) encUnary)
-    have _ := h2
-    exact computableInPolyTime_polyMulMod' h2 (by polytime) (by polytime)
-  have hosp := (ComputableInPolyTime.foldlWith_spec (encIn := encUnary) (encP := encUnary)
-    (encA := encUnary) (encB := encList encNat) (encL := encList encUnary)
-    (par := id) (list := List.range) (init := fun _ => [1])
-    (step := fun ℓ a _ => polyMulMod (2 ^ ℓ) a [1, 2 ^ ℓ - 1])
-    id' ComputableInPolyTime.range (const (encOut := encList encNat) [1]) hstep
-    (invariant := fun ℓ consumed a => a.length ≤ 2 * consumed.length + 1 ∧ ∀ c ∈ a, c ≤ 2 ^ ℓ)
-    (fun _ => ⟨by simp, by simp [Nat.one_le_two_pow]⟩)
-    (fun ℓ _ a _ _ hinv => ⟨by simp [length_polyMulMod]; omega, fun c hc => by
-      simp only [polyMulMod, List.mem_map, List.mem_range] at hc
-      obtain ⟨_, _, rfl⟩ := hc
-      exact (Nat.mod_lt _ (Nat.two_pow_pos ℓ)).le⟩)
-    (size := fun ℓ => (2 * ℓ + 1) * (2 * (ℓ + 1) + 1)) (by growth_poly)
-    (fun ℓ _ a hpre hinv => by
-      have hlen : a.length ≤ 2 * ℓ + 1 := by
-        have := hpre.length_le
-        simp at this
-        omega
-      exact length_encList_le_mul encNat hlen fun c hc => by
-        rw [length_encNat_eq_size]
-        exact Nat.size_le.mpr ((hinv.2 c hc).trans_lt
-          (Nat.pow_lt_pow_right (by decide) (Nat.lt_succ_self ℓ))))).1
-  have hkern : ComputableInPolyTime
-      (fun ℓ : ℕ => (List.range ℓ).map fun j => Nat.choose (ℓ - 1 + j) j % 2 ^ ℓ)
-      encUnary (encList encNat) :=
-    ComputableInPolyTime.mapWithInput (encIn := encUnary) ComputableInPolyTime.range
-      (binary_mod' (binary_choose' (by polytime) (ComputableInPolyTime.snd _ _))
-        (htwo (ComputableInPolyTime.fst _ _)))
-  have hpAmp := computableInPolyTime_polyMulMod' binary_two_pow hosp hkern
+  let encP := encProd encUnary encUnary
+  have hpAmp : ComputableInPolyTime (fun q : ℕ × ℕ => parityPolyCoeffs q.1)
+      encP (encList encIntBin) :=
+    computableInPolyTime_parityPolyCoeffs (ComputableInPolyTime.fst encUnary encUnary)
+  have hget : ComputableInPolyTime (fun q : ℕ × ℕ => (parityPolyCoeffs q.1).getD q.2 0)
+      encP encIntBin :=
+    ComputableInPolyTime.listGetDWithInput hpAmp
+      (ComputableInPolyTime.snd encUnary encUnary) (0 : ℤ)
+  have h01 : ComputableInPolyTime (fun q : ℕ × ℕ => if q.2 = 0 then (1 : ℤ) else 0)
+      encP encIntBin :=
+    (ComputableInPolyTime.ite (by polytime : ComputableInPolyTime
+        (fun q : ℕ × ℕ => decide (q.2 = 0)) encP encBool)
+      (const (encOut := encIntBin) (1 : ℤ)) (const (encOut := encIntBin) (0 : ℤ))).of_enc_eq
+      fun q => congrArg encIntBin (by by_cases h : q.2 = 0 <;> simp [h])
+  have hz : ComputableInPolyTime
+      (fun q : ℕ × ℕ => (if q.2 = 0 then (1 : ℤ) else 0) - (parityPolyCoeffs q.1).getD q.2 0)
+      encP encIntBin := intBin_sub' h01 hget
+  have hM : ComputableInPolyTime (fun q : ℕ × ℕ => 2 ^ q.1) encP encNat :=
+    binary_two_pow.comp (ComputableInPolyTime.fst encUnary encUnary)
+  have habs : ComputableInPolyTime
+      (fun q : ℕ × ℕ =>
+        ((if q.2 = 0 then (1 : ℤ) else 0) - (parityPolyCoeffs q.1).getD q.2 0).natAbs)
+      encP encNat := intBin_natAbs.comp hz
   have hfin : ComputableInPolyTime (fun q : ℕ × ℕ =>
-      let pAmp := polyMulMod (2 ^ q.1)
-        ((List.range q.1).foldl (fun a _ => polyMulMod (2 ^ q.1) a [1, 2 ^ q.1 - 1]) [1])
-        ((List.range q.1).map fun j => Nat.choose (q.1 - 1 + j) j % 2 ^ q.1)
-      if q.2 = 0 then (2 ^ q.1 + 1 - pAmp.getD 0 0 % 2 ^ q.1) % 2 ^ q.1
-      else (2 ^ q.1 - pAmp.getD q.2 0 % 2 ^ q.1) % 2 ^ q.1)
-      (encProd encUnary encUnary) encNat := by
-    let pAmp (ℓ : ℕ) := polyMulMod (2 ^ ℓ)
-      ((List.range ℓ).foldl (fun a _ => polyMulMod (2 ^ ℓ) a [1, 2 ^ ℓ - 1]) [1])
-      ((List.range ℓ).map fun j => Nat.choose (ℓ - 1 + j) j % 2 ^ ℓ)
-    have hM' := htwo (ComputableInPolyTime.fst encUnary encUnary)
-    have hget := ComputableInPolyTime.listGetDWithInput
-      (hpAmp.comp (ComputableInPolyTime.fst encUnary encUnary)) (ComputableInPolyTime.snd _ _) 0
-    have h0 : ComputableInPolyTime
-        (fun q : ℕ × ℕ => (2 ^ q.1 + 1 - (pAmp q.1).getD q.2 0 % 2 ^ q.1) % 2 ^ q.1)
-        (encProd encUnary encUnary) encNat := by
-      have _ := hM'
-      have _ := hget
+      let z := (if q.2 = 0 then (1 : ℤ) else 0) - (parityPolyCoeffs q.1).getD q.2 0
+      if z < 0 then (2 ^ q.1 - z.natAbs % 2 ^ q.1) % 2 ^ q.1 else z.natAbs % 2 ^ q.1)
+      encP encNat := by
+    have _ := hM
+    have _ := habs
+    have hneg : ComputableInPolyTime (fun q : ℕ × ℕ =>
+        decide (((if q.2 = 0 then (1 : ℤ) else 0) - (parityPolyCoeffs q.1).getD q.2 0) < 0))
+        encP encBool := intBin_isNeg.comp hz
+    have hthen : ComputableInPolyTime (fun q : ℕ × ℕ =>
+        (2 ^ q.1 - ((if q.2 = 0 then (1 : ℤ) else 0) -
+          (parityPolyCoeffs q.1).getD q.2 0).natAbs % 2 ^ q.1) % 2 ^ q.1) encP encNat := by
       polytime
-    have h1 : ComputableInPolyTime
-        (fun q : ℕ × ℕ => (2 ^ q.1 - (pAmp q.1).getD q.2 0 % 2 ^ q.1) % 2 ^ q.1)
-        (encProd encUnary encUnary) encNat := by
-      have _ := hM'
-      have _ := hget
+    have helse : ComputableInPolyTime (fun q : ℕ × ℕ =>
+        ((if q.2 = 0 then (1 : ℤ) else 0) -
+          (parityPolyCoeffs q.1).getD q.2 0).natAbs % 2 ^ q.1) encP encNat := by
       polytime
-    exact (ComputableInPolyTime.ite (by polytime : ComputableInPolyTime
-        (fun q : ℕ × ℕ => decide (q.2 = 0)) (encProd encUnary encUnary) encBool)
-      h0 h1).of_enc_eq fun q => congrArg encNat (by by_cases h : q.2 = 0 <;> simp [h, pAmp])
+    exact (ComputableInPolyTime.ite hneg hthen helse).of_enc_eq fun q => congrArg encNat (by simp)
   exact (ComputableInPolyTime.mapWithInput (encIn := encUnary)
+    (f := fun ℓ k =>
+      let z := (if k = 0 then (1 : ℤ) else 0) - (parityPolyCoeffs ℓ).getD k 0
+      if z < 0 then (2 ^ ℓ - z.natAbs % 2 ^ ℓ) % 2 ^ ℓ else z.natAbs % 2 ^ ℓ)
     (ComputableInPolyTime.range.comp (by polytime : ComputableInPolyTime (fun ℓ => 2 * ℓ)
       encUnary encUnary)) hfin).of_enc_eq fun _ => rfl
 

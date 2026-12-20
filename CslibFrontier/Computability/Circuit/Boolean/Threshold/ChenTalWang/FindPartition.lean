@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ChenTalWang.
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.ListLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixTransform
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
+import CslibFrontier.Foundations.Data.List.RangeFold
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
@@ -280,7 +281,7 @@ private theorem findPartSubsIdx_enc_le (p : FindPartIn) {si : List ℕ × ℕ}
       (List.range (sublistsOfLen p.k (List.range p.n)).length)) :
     (encProd (encList encNat) encNat si).length ≤ 20 * (findPartW2 p + 1) := by
   obtain ⟨hn1, hn2, _⟩ := findPartNk_le p
-  obtain ⟨hI, hi⟩ := zipWith_range_mem_lt hsi
+  obtain ⟨hI, hi⟩ := Cslib.ForMathlib.List.zipWith_range_mem_lt hsi
   obtain ⟨hl, _, hlt⟩ := sublistsOfLen_range_props hI
   have h1 : (encList encNat si.1).length ≤ si.1.length * (2 * p.n + 1) :=
     length_encList_le encNat si.1 fun i hi' =>
@@ -308,7 +309,7 @@ private theorem findPartSubGate_enc_le (p : FindPartIn) {sg : FindPartSubGate}
   obtain ⟨si, hsi, hraw'⟩ := List.mem_flatMap.mp hraw
   obtain ⟨gi, hgi, rfl⟩ := List.mem_map.mp hraw'
   have h1 := findPartSubsIdx_enc_le p hsi
-  obtain ⟨hL, hgi_lt⟩ := zipWith_range_mem_lt hgi
+  obtain ⟨hL, hgi_lt⟩ := Cslib.ForMathlib.List.zipWith_range_mem_lt hgi
   have h2 := SizedListEncoding.length_elem_le (encA := encIntLTFCode)
     (encL := encList encIntLTFCode) p.gs gi.1 hL
   have h3 : (encNat gi.2).length ≤ p.gs.length := (length_encNat_le_self _).trans hgi_lt.le
@@ -358,7 +359,7 @@ private theorem findPartAllRecs_mem_spec (n k : ℕ) (gs : List IntLTFCode)
     ⟨_, ⟨_, ⟨⟨I', i'⟩, hsi, ⟨_, _⟩, _, rfl⟩, _, _, rfl⟩, h | h⟩) |
     ⟨_, ⟨⟨I', i'⟩, hsi, ⟨_, _⟩, _, rfl⟩, h | h⟩) | ⟨⟨I', i'⟩, hsi, h⟩) <;>
   · cases h
-    have hi := (zipWith_range_mem_lt hsi).2
+    have hi := (Cslib.ForMathlib.List.zipWith_range_mem_lt hsi).2
     dsimp only at hi ⊢
     refine ⟨by simp [findPartKey, length_lowBits]; omega, by omega, hi.le⟩
 
@@ -706,7 +707,7 @@ private theorem computableInO_findPartSubGate_box :
   have hgs_mem : ∃ c, ∀ p : FindPartIn, ∀ gi ∈ List.zipWith Prod.mk p.gs (List.range p.gs.length),
       (encProd encIntLTFCode encNat gi).length ≤ c * (W2 p + 1) :=
     ⟨4, fun p gi hgi => by
-      obtain ⟨hL, hi⟩ := zipWith_range_mem_lt hgi
+      obtain ⟨hL, hi⟩ := Cslib.ForMathlib.List.zipWith_range_mem_lt hgi
       have h1 := SizedListEncoding.length_elem_le (encA := encIntLTFCode)
         (encL := encList encIntLTFCode) p.gs gi.1 hL
       have h2 : (encNat gi.2).length ≤ p.gs.length := (length_encNat_le_self _).trans hi.le
@@ -748,15 +749,15 @@ private theorem computableInO_findPartMeta_box :
         encQ encNat := computableInPolyTime_andEthrBase.comp (by
           polytime : ComputableInPolyTime (fun q : FindPartIn × ℕ => (q.1.n, q.1.gs))
             encQ encArityIntLTFList)
-    have _ := hM
-    have _ : ComputableInPolyTime
+    have hbV : ComputableInPolyTime
         (fun q : FindPartIn × ℕ => (4 * andEthrBase q.1.n q.1.gs + 3).size)
-        encQ encUnary := binary_size.comp (by polytime)
-    have _ : ComputableInPolyTime (fun q : FindPartIn × ℕ => (q.1.gs.length + 1).size)
+        encQ encUnary := binary_size.comp (binary_add' (binary_mul' (const 4) hM) (const 3))
+    have hbG : ComputableInPolyTime (fun q : FindPartIn × ℕ => (q.1.gs.length + 1).size)
         encQ encUnary := binary_size.comp (unary_to_binary.comp (by polytime))
-    have _ : ComputableInPolyTime (fun q : FindPartIn × ℕ => (q.2 + 1).size)
-        encQ encUnary := binary_size.comp (by polytime)
-    polytime
+    have hbI : ComputableInPolyTime (fun q : FindPartIn × ℕ => (q.2 + 1).size)
+        encQ encUnary :=
+      binary_size.comp (binary_add' (ComputableInPolyTime.snd encFindPartIn encNat) (const 1))
+    exact encFindPartMeta_mk_polyTime (by polytime) (by polytime) hM hbV hbG hbI
   have hid_box : ComputableInOWithOutput (fun p : FindPartIn => p) encFindPartIn encFindPartIn
       (fun p => linearPolyBox (encFindPartIn p).length (N p) (W2 p) 1)
       (fun p => linearPolyBox (encFindPartIn p).length (N p) (W2 p) 1) :=
