@@ -30,7 +30,14 @@ register_result "solid-codes-of-four-block-words" where
     Cslib.Language.isSolid_fourBlockCode_iff,
     Cslib.Language.not_isSolid_fourBlockCode_of_printedCondition
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Independent agent primary-source check by codex-edemaine-19662-source at \
+    commit 51f6f8d2b4 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, \
+    printed pp. 516, 555 and 597–598, from the text layers of a Springer-layout copy and of the \
+    author-uploaded chapter, §12), confirming the corrected hypothesis, the counterexample to \
+    the printed one, and Example 12.1; the original 1995 paper was not checked; \
+    https://github.com/cslib-community/cslib-frontier/pull/19662#pullrequestreview-6431954196; \
+    agent review, not human review."
   scope := "For distinct letters `a`, `b` (the source's `0`, `1`) and `f, g` positive on \
     `𝕄 = {(r₁, r₂) | r₁, r₂ ≥ 2}`, proves that `K = {a^f(r) b^r₂ a^r₁ b^g(r) | r ∈ 𝕄}` is a \
     solid code when `r₂' < g(r)` for all `r, r' ∈ 𝕄` with `f(r') ≤ r₁`, i.e. \
