@@ -101,11 +101,6 @@ variable {S Op Q : Type*} [SemilatticeSup S] {C : CvRDT S Op Q}
 
 attribute [simp, scoped grind =] sup_delta_eq_update
 
-/-- Applying a `δ`-mutator via join inflates the replica state (`s ≤ s ⊔ D.delta op s`). -/
-theorem le_sup_delta (D : DeltaMutator C) (op : Op) (s : S) :
-    s ≤ s ⊔ D.delta op s :=
-  le_sup_left
-
 /-- Every delta-mutation is bounded above by the resulting full post-update state. -/
 theorem delta_le_update (D : DeltaMutator C) (op : Op) (s : S) :
     D.delta op s ≤ C.update op s :=
@@ -184,6 +179,13 @@ theorem deltaGroupJoin_append (ds₁ ds₂ : List S) :
   rw [deltaGroupJoin, List.foldl_append, foldl_sup_eq_sup_deltaGroupJoin]
   rfl
 
+/-- `deltaGroupJoin ds` is bounded by `u` iff every element of `ds` is bounded by `u`. -/
+theorem deltaGroupJoin_le_iff {ds : List S} {u : S} :
+    deltaGroupJoin ds ≤ u ↔ ∀ d ∈ ds, d ≤ u := by
+  induction ds with
+  | nil => simp
+  | cons d tl ih => simp [ih]
+
 /-- Extract the delta-interval `Δ^{a, b}` over half-open slice `[a, b)` of delta list `ds`
 ([AlmeidaShokerBaquero2018], Definition 4). -/
 @[expose]
@@ -193,67 +195,31 @@ def deltaInterval (ds : List S) (a b : ℕ) : DeltaGroup S where
   payload := deltaGroupJoin ((ds.drop a).take (b - a))
 
 /-- Joining `Δ^{a, b}` onto prefix `[0, a)` yields prefix `[0, b)` whenever `a ≤ b`. -/
-theorem deltaInterval_join_prefix (init : S) (ds : List S) {a b : ℕ} (hab : a ≤ b) :
-    init ⊔ deltaGroupJoin (ds.take a) ⊔ (deltaInterval ds a b).payload =
-      init ⊔ deltaGroupJoin (ds.take b) := by
+theorem deltaInterval_join_prefix (ds : List S) {a b : ℕ} (hab : a ≤ b) :
+    deltaGroupJoin (ds.take a) ⊔ (deltaInterval ds a b).payload = deltaGroupJoin (ds.take b) := by
   have htake : ds.take a ++ (ds.drop a).take (b - a) = ds.take b := by
     rw [← List.take_add, Nat.add_sub_of_le hab]
-  rw [deltaInterval, sup_assoc, ← deltaGroupJoin_append, htake]
+  rw [deltaInterval, ← deltaGroupJoin_append, htake]
 
 /-- Causal delta-merging algebraic identity ([AlmeidaShokerBaquero2018], Proposition 2): whenever
 `x` already subsumes prefix `[0, a)` of `ds` and `a ≤ b`, joining `Δ^{a, b}` into `x` equals
-joining the full prefix state `[0, b)` into `x`. -/
-theorem sup_deltaInterval_eq_sup_prefix (init x : S) (ds : List S) {a b : ℕ} (hab : a ≤ b)
-    (hle : init ⊔ deltaGroupJoin (ds.take a) ≤ x) :
-    x ⊔ (deltaInterval ds a b).payload = x ⊔ (init ⊔ deltaGroupJoin (ds.take b)) := by
-  calc
-    x ⊔ (deltaInterval ds a b).payload
-        = (x ⊔ (init ⊔ deltaGroupJoin (ds.take a))) ⊔ (deltaInterval ds a b).payload := by
-          rw [sup_eq_left.mpr hle]
-    _ = x ⊔ (init ⊔ deltaGroupJoin (ds.take a) ⊔ (deltaInterval ds a b).payload) := by
-          rw [sup_assoc]
-    _ = x ⊔ (init ⊔ deltaGroupJoin (ds.take b)) := by
-          rw [deltaInterval_join_prefix init ds hab]
+joining prefix `[0, b)` into `x`. -/
+theorem sup_deltaInterval_eq_sup_prefix (x : S) (ds : List S) {a b : ℕ} (hab : a ≤ b)
+    (hle : deltaGroupJoin (ds.take a) ≤ x) :
+    x ⊔ (deltaInterval ds a b).payload = x ⊔ deltaGroupJoin (ds.take b) := by
+  conv_lhs => rw [← sup_eq_left.mpr hle]
+  rw [sup_assoc, deltaInterval_join_prefix ds hab]
 
 /-- Ghost union of update identifiers across half-open slice `[a, b)` of a replica's delta
-buffer. -/
+buffer, defined as `deltaInterval` on `Finset UId`'s join-semilattice. -/
 @[expose]
 def deltaIntervalHist [DecidableEq UId] (buf : List (DeltaEntry UId S)) (a b : ℕ) : Finset UId :=
-  ((buf.drop a).take (b - a)).foldl (fun acc e => acc ∪ e.ghostHist) ∅
-
-omit [SemilatticeSup S] [OrderBot S] in
-private theorem foldl_union_left [DecidableEq UId] (A B : Finset UId)
-    (l : List (DeltaEntry UId S)) :
-    l.foldl (fun acc e => acc ∪ e.ghostHist) (A ∪ B) =
-      A ∪ l.foldl (fun acc e => acc ∪ e.ghostHist) B := by
-  induction l generalizing B with
-  | nil => rfl
-  | cons e tl ih =>
-    simp only [List.foldl_cons, Finset.union_assoc]
-    exact ih (B ∪ e.ghostHist)
-
-omit [SemilatticeSup S] [OrderBot S] in
-private theorem foldl_union_append [DecidableEq UId] (l₁ l₂ : List (DeltaEntry UId S)) :
-    (l₁ ++ l₂).foldl (fun acc e => acc ∪ e.ghostHist) ∅ =
-      l₁.foldl (fun acc e => acc ∪ e.ghostHist) ∅ ∪
-        l₂.foldl (fun acc e => acc ∪ e.ghostHist) ∅ := by
-  rw [List.foldl_append]
-  simpa only [Finset.union_empty] using
-    foldl_union_left (l₁.foldl (fun acc e => acc ∪ e.ghostHist) ∅) ∅ l₂
+  (deltaInterval (buf.map DeltaEntry.ghostHist) a b).payload
 
 omit [SemilatticeSup S] [OrderBot S] in
 @[simp, scoped grind =]
 theorem deltaIntervalHist_zero_zero [DecidableEq UId] (buf : List (DeltaEntry UId S)) :
     deltaIntervalHist buf 0 0 = ∅ := rfl
-
-omit [SemilatticeSup S] [OrderBot S] in
-/-- Unioning prefix `[0, a)` with `[a, b)` yields prefix `[0, b)` whenever `a ≤ b`. -/
-theorem deltaIntervalHist_union_prefix [DecidableEq UId] (buf : List (DeltaEntry UId S))
-    {a b : ℕ} (hab : a ≤ b) :
-    deltaIntervalHist buf 0 a ∪ deltaIntervalHist buf a b = deltaIntervalHist buf 0 b := by
-  have htake : buf.take a ++ (buf.drop a).take (b - a) = buf.take b := by
-    rw [← List.take_add, Nat.add_sub_of_le hab]
-  simp only [deltaIntervalHist, List.drop_zero, Nat.sub_zero, ← foldl_union_append, htake]
 
 omit [SemilatticeSup S] [OrderBot S] in
 private theorem deltaIntervalHist_append_of_le [DecidableEq UId]
@@ -266,57 +232,43 @@ private theorem deltaIntervalHist_append_of_le [DecidableEq UId]
         List.take_append_of_le_length (by rw [List.length_drop]; omega)]
     · have h0 : b - a = 0 := by omega
       simp [h0]
-  simp only [deltaIntervalHist, hslice]
+  simp only [deltaIntervalHist, deltaInterval, ← List.map_drop, ← List.map_take, hslice]
 
 omit [SemilatticeSup S] [OrderBot S] in
 private theorem deltaIntervalHist_prefix_append_full [DecidableEq UId]
     (buf : List (DeltaEntry UId S)) (entry : DeltaEntry UId S) :
     deltaIntervalHist (buf ++ [entry]) 0 (buf.length + 1) =
       deltaIntervalHist buf 0 buf.length ∪ entry.ghostHist := by
-  have htake : (buf ++ [entry]).take (buf.length + 1) = buf ++ [entry] :=
+  have htake : ((buf ++ [entry]).map DeltaEntry.ghostHist).take (buf.length + 1) =
+      buf.map DeltaEntry.ghostHist ++ [entry.ghostHist] := by
+    rw [List.take_of_length_le (by simp), List.map_append, List.map_singleton]
+  have hbuf : (buf.map DeltaEntry.ghostHist).take buf.length = buf.map DeltaEntry.ghostHist :=
     List.take_of_length_le (by simp)
-  have hbuf : buf.take buf.length = buf := List.take_of_length_le le_rfl
-  simp only [deltaIntervalHist, List.drop_zero, Nat.sub_zero, htake, hbuf, foldl_union_append,
-    List.foldl_cons, List.foldl_nil, Finset.empty_union]
+  simp only [deltaIntervalHist, deltaInterval, List.drop_zero, Nat.sub_zero, htake, hbuf,
+    deltaGroupJoin_append, deltaGroupJoin_cons, deltaGroupJoin_nil, sup_bot_eq]
 
 omit [SemilatticeSup S] [OrderBot S] in
 private theorem deltaIntervalHist_subset_of_forall [DecidableEq UId]
     {buf : List (DeltaEntry UId S)} {a b : ℕ} {G : Finset UId}
     (h : ∀ e ∈ buf, e.ghostHist ⊆ G) :
     deltaIntervalHist buf a b ⊆ G := by
-  have hsub : ∀ l : List (DeltaEntry UId S), (∀ e ∈ l, e.ghostHist ⊆ G) →
-      ∀ acc ⊆ G, l.foldl (fun x e => x ∪ e.ghostHist) acc ⊆ G := by
-    intro l
-    induction l with
-    | nil => intro _ acc hacc; exact hacc
-    | cons e tl ih =>
-      intro hl acc hacc
-      exact ih (fun x hx => hl x (List.mem_cons_of_mem e hx)) (acc ∪ e.ghostHist)
-        (Finset.union_subset hacc (hl e List.mem_cons_self))
-  refine hsub ((buf.drop a).take (b - a)) (fun e he => ?_) ∅ (Finset.empty_subset G)
-  exact h e (List.mem_of_mem_drop (List.mem_of_mem_take he))
+  refine deltaGroupJoin_le_iff.mpr fun H hH => ?_
+  obtain ⟨e, he, rfl⟩ := List.mem_map.mp (List.mem_of_mem_drop (List.mem_of_mem_take hH))
+  exact h e he
 
 private theorem init_sup_deltaGroupJoin_eq_evalHistory [DecidableEq UId]
     (init : S) (deltaState : UId → S) (l : List (DeltaEntry UId S))
     (hent : ∀ e ∈ l, init ⊔ e.delta = evalHistory init deltaState e.ghostHist) :
     init ⊔ deltaGroupJoin (l.map DeltaEntry.delta) =
-      evalHistory init deltaState (l.foldl (fun acc e => acc ∪ e.ghostHist) ∅) := by
+      evalHistory init deltaState (deltaGroupJoin (l.map DeltaEntry.ghostHist)) := by
   induction l with
   | nil => simp
   | cons e tl ih =>
     have htl := ih (fun x hx => hent x (List.mem_cons_of_mem e hx))
-    have hfold : (e :: tl).foldl (fun acc x => acc ∪ x.ghostHist) ∅ =
-        e.ghostHist ∪ tl.foldl (fun acc x => acc ∪ x.ghostHist) ∅ := by
-      simpa only [List.foldl_cons, Finset.empty_union, Finset.union_empty] using
-        foldl_union_left e.ghostHist ∅ tl
-    rw [hfold, evalHistory_union, List.map_cons, deltaGroupJoin_cons, ← htl,
-      ← hent e List.mem_cons_self]
-    calc
-      init ⊔ (e.delta ⊔ deltaGroupJoin (tl.map DeltaEntry.delta))
-          = (init ⊔ init) ⊔ (e.delta ⊔ deltaGroupJoin (tl.map DeltaEntry.delta)) := by
-            rw [sup_idem]
-      _ = (init ⊔ e.delta) ⊔ (init ⊔ deltaGroupJoin (tl.map DeltaEntry.delta)) := by
-            ac_rfl
+    rw [List.map_cons, List.map_cons, deltaGroupJoin_cons, deltaGroupJoin_cons,
+      evalHistory_union, ← htl, ← hent e List.mem_cons_self]
+    conv_lhs => rw [← sup_idem (a := init)]
+    ac_rfl
 
 omit [OrderBot S] in
 private theorem evalHistory_delta_eq_post_of_closed [DecidableEq UId]
@@ -544,12 +496,9 @@ def DeltaMutator.CausalDeltaMergingTrace (D : DeltaMutator C) :
       CausalDeltaMergingStep s act ∧ D.CausalDeltaMergingTrace (D.deltaGossipStep s act) xl
 
 private structure DeltaGossipInv (C : CvRDT S Op Q) (s : DeltaGossipState P UId S) : Prop where
-  hist_sub : ∀ p, s.history p ⊆ s.generated
   buf_sub : ∀ p, ∀ e ∈ s.deltaBuf p, e.ghostHist ⊆ s.generated
-  pkt_sub : ∀ pkt ∈ s.inFlight, pkt.ghostHist ⊆ s.generated
   deps_sub : ∀ u ∈ s.generated, s.deps u ⊆ s.generated
   post_eq : ∀ u ∈ s.generated, s.postState u = evalHistory C.init s.deltaState (insert u (s.deps u))
-  delta_le_post : ∀ u ∈ s.generated, s.deltaState u ≤ s.postState u
   buf_entry_eq : ∀ p, ∀ e ∈ s.deltaBuf p,
     C.init ⊔ e.delta = evalHistory C.init s.deltaState e.ghostHist
   rep_eq : ∀ p, s.replica p = evalHistory C.init s.deltaState (s.history p)
@@ -560,15 +509,31 @@ private structure DeltaGossipInv (C : CvRDT S Op Q) (s : DeltaGossipState P UId 
     pkt.group.start ≤ pkt.group.stop ∧ pkt.group.stop ≤ (s.deltaBuf pkt.src).length ∧
       pkt.ghostHist = deltaIntervalHist (s.deltaBuf pkt.src) pkt.group.start pkt.group.stop
 
+omit [DecidableEq P] [DecidableEq S] [OrderBot S] in
+private theorem DeltaGossipInv.hist_sub {s : DeltaGossipState P UId S}
+    (hinv : DeltaGossipInv C s) (p : P) : s.history p ⊆ s.generated :=
+  hinv.buf_hist_eq p ▸ deltaIntervalHist_subset_of_forall (hinv.buf_sub p)
+
+omit [DecidableEq P] [DecidableEq S] [OrderBot S] in
+private theorem DeltaGossipInv.pkt_sub {s : DeltaGossipState P UId S}
+    (hinv : DeltaGossipInv C s) {pkt : DeltaGossipPacket P UId S} (hp : pkt ∈ s.inFlight) :
+    pkt.ghostHist ⊆ s.generated := by
+  obtain ⟨_, _, hgh⟩ := hinv.pkt_bounds pkt hp
+  exact hgh ▸ deltaIntervalHist_subset_of_forall (hinv.buf_sub pkt.src)
+
+omit [DecidableEq P] [DecidableEq S] [OrderBot S] in
+private theorem DeltaGossipInv.delta_le_post {s : DeltaGossipState P UId S}
+    (hinv : DeltaGossipInv C s) {u : UId} (hu : u ∈ s.generated) :
+    s.deltaState u ≤ s.postState u := by
+  rw [hinv.post_eq u hu, evalHistory_insert]
+  exact le_sup_left
+
 omit [DecidableEq P] [DecidableEq S] in
 private theorem deltaGossipInv_init (D : DeltaMutator C) :
     DeltaGossipInv C (D.deltaGossipInit : DeltaGossipState P UId S) where
-  hist_sub _ := Finset.Subset.refl _
   buf_sub _ _ he := by simp [DeltaMutator.deltaGossipInit] at he
-  pkt_sub _ hp := by simp [DeltaMutator.deltaGossipInit] at hp
   deps_sub _ hu := by simp [DeltaMutator.deltaGossipInit] at hu
   post_eq _ hu := by simp [DeltaMutator.deltaGossipInit] at hu
-  delta_le_post _ hu := by simp [DeltaMutator.deltaGossipInit] at hu
   buf_entry_eq _ _ he := by simp [DeltaMutator.deltaGossipInit] at he
   rep_eq _ := by simp [DeltaMutator.deltaGossipInit]
   pkt_eq _ hp := by simp [DeltaMutator.deltaGossipInit] at hp
@@ -586,101 +551,82 @@ private theorem pkt_bounds_append_buf {s : DeltaGossipState P UId S}
         (Function.update s.deltaBuf p (s.deltaBuf p ++ [entry]) pkt.src)
         pkt.group.start pkt.group.stop := by
   obtain ⟨hab, hble, hgh⟩ := hb
-  rcases eq_or_ne pkt.src p with hsrc | hsrc
-  · simp only [hsrc, Function.update_self, List.length_append, List.length_singleton]
-    exact ⟨hab, Nat.le_succ_of_le (hsrc ▸ hble),
-      (hsrc ▸ hgh).trans (deltaIntervalHist_append_of_le _ _ (hsrc ▸ hble)).symm⟩
-  · simp only [Function.update_of_ne hsrc]
-    exact ⟨hab, hble, hgh⟩
+  simp only [Function.update_apply]
+  split_ifs with hsrc
+  · subst hsrc
+    simp only [List.length_append, List.length_singleton]
+    exact ⟨hab, Nat.le_succ_of_le hble, hgh.trans (deltaIntervalHist_append_of_le _ _ hble).symm⟩
+  · exact ⟨hab, hble, hgh⟩
 
 omit [DecidableEq P] [DecidableEq UId] [DecidableEq S] [OrderBot S] in
 private theorem evalHistory_singleton (init : S) (f : UId → S) (u : UId) :
     evalHistory init f {u} = f u ⊔ init :=
   Finset.fold_singleton
 
-private theorem deltaGossipInv_update_meta (D : DeltaMutator C)
-    {s : DeltaGossipState P UId S} (hinv : DeltaGossipInv C s)
-    {p : P} {uid : UId} {op : Op} (hfresh : uid ∉ s.generated) :
-    let s1 := D.deltaGossipStep s (.update p uid op)
-    (∀ u ∈ s1.generated, s1.deps u ⊆ s1.generated) ∧
-    (∀ u ∈ s1.generated, s1.postState u = evalHistory C.init s1.deltaState (insert u (s1.deps u))) ∧
-    (∀ u ∈ s1.generated, s1.deltaState u ≤ s1.postState u) := by
-  have hcongr {H : Finset UId} (hsub : H ⊆ s.generated) :
-      evalHistory C.init (Function.update s.deltaState uid (D.delta op (s.replica p))) H =
-        evalHistory C.init s.deltaState H :=
-    evalHistory_congr C.init fun u hu =>
-      Function.update_of_ne (fun heq => hfresh (heq ▸ hsub hu : uid ∈ _)) _ _
-  refine ⟨fun u hu => ?_, fun u hu => ?_, fun u hu => ?_⟩
-  · rcases Finset.mem_insert.mp hu with rfl | hu'
-    · simpa only [DeltaMutator.deltaGossipStep, Function.update_self] using
-        (hinv.hist_sub p).trans (Finset.subset_insert u _)
-    · have hne : u ≠ uid := fun h => hfresh (h ▸ hu')
-      simpa only [DeltaMutator.deltaGossipStep, Function.update_of_ne hne] using
-        (hinv.deps_sub u hu').trans (Finset.subset_insert uid _)
-  · rcases Finset.mem_insert.mp hu with rfl | hu'
-    · simp only [DeltaMutator.deltaGossipStep, Function.update_self, evalHistory_insert]
-      rw [hcongr (hinv.hist_sub p), ← hinv.rep_eq p, sup_comm]
-    · have hne : u ≠ uid := fun h => hfresh (h ▸ hu')
-      simp only [DeltaMutator.deltaGossipStep, Function.update_of_ne hne]
-      rw [hinv.post_eq u hu', hcongr (Finset.insert_subset hu' (hinv.deps_sub u hu'))]
-  · rcases Finset.mem_insert.mp hu with rfl | hu'
-    · simp only [DeltaMutator.deltaGossipStep, Function.update_self]
-      exact le_sup_right
-    · have hne : u ≠ uid := fun h => hfresh (h ▸ hu')
-      simpa only [DeltaMutator.deltaGossipStep, Function.update_of_ne hne] using
-        hinv.delta_le_post u hu'
+omit [DecidableEq UId] [DecidableEq S] [SemilatticeSup S] [OrderBot S] in
+private theorem forall_mem_buf_append_update {buf : P → List (DeltaEntry UId S)}
+    {Pred : DeltaEntry UId S → Prop} {p : P} {entry : DeltaEntry UId S}
+    (hold : ∀ q, ∀ e ∈ buf q, Pred e) (hnew : Pred entry) (q : P) (e : DeltaEntry UId S)
+    (he : e ∈ Function.update buf p (buf p ++ [entry]) q) : Pred e := by
+  simp only [Function.update_apply] at he
+  split_ifs at he with hqp
+  · exact (List.mem_append.mp he).elim (hold p e) (fun h => List.mem_singleton.mp h ▸ hnew)
+  · exact hold q e he
+
+omit [DecidableEq S] [SemilatticeSup S] [OrderBot S] in
+private theorem buf_hist_eq_append_update {s : DeltaGossipState P UId S}
+    (hbuf : ∀ q, deltaIntervalHist (s.deltaBuf q) 0 (s.deltaBuf q).length = s.history q)
+    (p : P) (entry : DeltaEntry UId S) (q : P) :
+    deltaIntervalHist (Function.update s.deltaBuf p (s.deltaBuf p ++ [entry]) q) 0
+      (Function.update s.deltaBuf p (s.deltaBuf p ++ [entry]) q).length =
+      Function.update s.history p (s.history p ∪ entry.ghostHist) q := by
+  simp only [Function.update_apply]
+  split_ifs with hqp
+  · simp only [List.length_append, List.length_singleton,
+      deltaIntervalHist_prefix_append_full, hbuf p]
+  · exact hbuf q
 
 private theorem deltaGossipInv_update (D : DeltaMutator C)
     {s : DeltaGossipState P UId S} (hinv : DeltaGossipInv C s)
     {p : P} {uid : UId} {op : Op} (hfresh : uid ∉ s.generated) :
     DeltaGossipInv C (D.deltaGossipStep s (.update p uid op)) := by
-  obtain ⟨hdeps, hpost, hdle⟩ := deltaGossipInv_update_meta D hinv hfresh
   have hcongr {H : Finset UId} (hsub : H ⊆ s.generated) :
       evalHistory C.init (Function.update s.deltaState uid (D.delta op (s.replica p))) H =
         evalHistory C.init s.deltaState H :=
     evalHistory_congr C.init fun u hu =>
       Function.update_of_ne (fun heq => hfresh (heq ▸ hsub hu : uid ∈ _)) _ _
-  refine ⟨?_, ?_,
-    fun pkt hp => (hinv.pkt_sub pkt hp).trans (Finset.subset_insert uid s.generated),
-    hdeps, hpost, hdle, ?_, ?_,
-    fun pkt hp => (hinv.pkt_eq pkt hp).trans (hcongr (hinv.pkt_sub pkt hp)).symm,
-    ?_, fun pkt hp => pkt_bounds_append_buf (hinv.pkt_bounds pkt hp)⟩
+  refine ⟨forall_mem_buf_append_update
+      (fun q e h => (hinv.buf_sub q e h).trans (Finset.subset_insert uid _))
+      (Finset.singleton_subset_iff.mpr (Finset.mem_insert_self uid _)),
+    ?_, ?_,
+    forall_mem_buf_append_update
+      (fun q e h => (hinv.buf_entry_eq q e h).trans (hcongr (hinv.buf_sub q e h)).symm)
+      (by simp only [DeltaMutator.deltaGossipStep, evalHistory_singleton, Function.update_self,
+        sup_comm]),
+    ?_, fun pkt hp => (hinv.pkt_eq pkt hp).trans (hcongr (hinv.pkt_sub hp)).symm,
+    fun q => by
+      simpa only [DeltaMutator.deltaGossipStep, Finset.union_singleton] using
+        buf_hist_eq_append_update hinv.buf_hist_eq p ⟨D.delta op (s.replica p), {uid}⟩ q,
+    fun pkt hp => pkt_bounds_append_buf (hinv.pkt_bounds pkt hp)⟩
+  · intro u hu
+    simp only [DeltaMutator.deltaGossipStep, Function.update_apply]
+    split_ifs with hu'
+    · exact (hinv.hist_sub p).trans (Finset.subset_insert uid _)
+    · exact (hinv.deps_sub u ((Finset.mem_insert.mp hu).resolve_left hu')).trans
+        (Finset.subset_insert uid _)
+  · intro u hu
+    simp only [DeltaMutator.deltaGossipStep, Function.update_apply]
+    split_ifs with hu'
+    · simp only [hu', Function.update_self, evalHistory_insert, hcongr (hinv.hist_sub p),
+        ← hinv.rep_eq p, sup_comm]
+    · have hu_gen := (Finset.mem_insert.mp hu).resolve_left hu'
+      rw [hinv.post_eq u hu_gen, hcongr (Finset.insert_subset hu_gen (hinv.deps_sub u hu_gen))]
   · intro q
-    rcases eq_or_ne q p with rfl | hqp
-    · simpa only [DeltaMutator.deltaGossipStep, Function.update_self] using
-        Finset.insert_subset_insert uid (hinv.hist_sub q)
-    · simpa only [DeltaMutator.deltaGossipStep, Function.update_of_ne hqp] using
-        (hinv.hist_sub q).trans (Finset.subset_insert uid s.generated)
-  · intro q e he
-    rcases eq_or_ne q p with rfl | hqp
-    · simp only [DeltaMutator.deltaGossipStep, Function.update_self, List.mem_append,
-        List.mem_singleton] at he
-      exact he.elim (fun h => (hinv.buf_sub q e h).trans (Finset.subset_insert uid _))
-        (fun h => h ▸ Finset.singleton_subset_iff.mpr (Finset.mem_insert_self uid _))
-    · simp only [DeltaMutator.deltaGossipStep, Function.update_of_ne hqp] at he
-      exact (hinv.buf_sub q e he).trans (Finset.subset_insert uid _)
-  · intro q e he
-    rcases eq_or_ne q p with rfl | hqp
-    · simp only [DeltaMutator.deltaGossipStep, Function.update_self, List.mem_append,
-        List.mem_singleton] at he
-      rcases he with he | rfl
-      · exact (hinv.buf_entry_eq q e he).trans (hcongr (hinv.buf_sub q e he)).symm
-      · simp only [DeltaMutator.deltaGossipStep, evalHistory_singleton, Function.update_self,
-          sup_comm]
-    · simp only [DeltaMutator.deltaGossipStep, Function.update_of_ne hqp] at he
-      exact (hinv.buf_entry_eq q e he).trans (hcongr (hinv.buf_sub q e he)).symm
-  · intro q
-    rcases eq_or_ne q p with rfl | hqp
-    · simp only [DeltaMutator.deltaGossipStep, Function.update_self, evalHistory_insert]
-      rw [hcongr (hinv.hist_sub q), ← hinv.rep_eq q, sup_comm]
-    · simpa only [DeltaMutator.deltaGossipStep, Function.update_of_ne hqp,
-        hcongr (hinv.hist_sub q)] using hinv.rep_eq q
-  · intro q
-    rcases eq_or_ne q p with rfl | hqp
-    · simp only [DeltaMutator.deltaGossipStep, Function.update_self, List.length_append,
-        List.length_singleton, deltaIntervalHist_prefix_append_full, hinv.buf_hist_eq q,
-        Finset.union_singleton]
-    · simpa only [DeltaMutator.deltaGossipStep, Function.update_of_ne hqp] using hinv.buf_hist_eq q
+    simp only [DeltaMutator.deltaGossipStep, Function.update_apply]
+    split_ifs with hqp
+    · simp only [evalHistory_insert, Function.update_self, hcongr (hinv.hist_sub p),
+        ← hinv.rep_eq p, sup_comm]
+    · simpa only [hcongr (hinv.hist_sub q)] using hinv.rep_eq q
 
 omit [DecidableEq S] [OrderBot S] in
 private theorem deltaGossipInv_merge_core
@@ -695,48 +641,21 @@ private theorem deltaGossipInv_merge_core
           (s.deltaBuf pkt.dest ++ [⟨pkt.group.payload, pkt.ghostHist⟩])
         history := Function.update s.history pkt.dest (s.history pkt.dest ∪ pkt.ghostHist)
         inFlight := inFlight' } := by
-  refine ⟨?_, ?_, fun m hm => hinv.pkt_sub m (hinF m hm), hinv.deps_sub, hinv.post_eq,
-    hinv.delta_le_post, ?_, ?_, fun m hm => hinv.pkt_eq m (hinF m hm), ?_,
+  refine ⟨forall_mem_buf_append_update hinv.buf_sub (hinv.pkt_sub hpkt),
+    hinv.deps_sub, hinv.post_eq,
+    forall_mem_buf_append_update hinv.buf_entry_eq (hinv.pkt_eq pkt hpkt),
+    ?_, fun m hm => hinv.pkt_eq m (hinF m hm),
+    buf_hist_eq_append_update hinv.buf_hist_eq pkt.dest _,
     fun m hm => pkt_bounds_append_buf (hinv.pkt_bounds m (hinF m hm))⟩
-  · intro r
-    rcases eq_or_ne r pkt.dest with rfl | hrd
-    · simpa only [Function.update_self] using
-        Finset.union_subset (hinv.hist_sub pkt.dest) (hinv.pkt_sub pkt hpkt)
-    · simpa only [Function.update_of_ne hrd] using hinv.hist_sub r
-  · intro r e he
-    rcases eq_or_ne r pkt.dest with rfl | hrd
-    · simp only [Function.update_self, List.mem_append, List.mem_singleton] at he
-      rcases he with he | rfl
-      · exact hinv.buf_sub pkt.dest e he
-      · exact hinv.pkt_sub pkt hpkt
-    · simp only [Function.update_of_ne hrd] at he
-      exact hinv.buf_sub r e he
-  · intro r e he
-    rcases eq_or_ne r pkt.dest with rfl | hrd
-    · simp only [Function.update_self, List.mem_append, List.mem_singleton] at he
-      rcases he with he | rfl
-      · exact hinv.buf_entry_eq pkt.dest e he
-      · exact hinv.pkt_eq pkt hpkt
-    · simp only [Function.update_of_ne hrd] at he
-      exact hinv.buf_entry_eq r e he
-  · intro r
-    rcases eq_or_ne r pkt.dest with rfl | hrd
-    · have hinit : C.init ≤ s.replica pkt.dest := by
-        rw [hinv.rep_eq pkt.dest]
-        exact init_le_evalHistory _ _ _
-      simp only [Function.update_self, evalHistory_union, ← hinv.rep_eq pkt.dest,
-        ← hinv.pkt_eq pkt hpkt]
-      calc
-        s.replica pkt.dest ⊔ pkt.group.payload
-            = (s.replica pkt.dest ⊔ C.init) ⊔ pkt.group.payload := by
-              rw [sup_eq_left.mpr hinit]
-        _ = s.replica pkt.dest ⊔ (C.init ⊔ pkt.group.payload) := sup_assoc _ _ _
-    · simpa only [Function.update_of_ne hrd] using hinv.rep_eq r
-  · intro r
-    rcases eq_or_ne r pkt.dest with rfl | hrd
-    · simp only [Function.update_self, List.length_append, List.length_singleton,
-        deltaIntervalHist_prefix_append_full, hinv.buf_hist_eq pkt.dest]
-    · simpa only [Function.update_of_ne hrd] using hinv.buf_hist_eq r
+  intro r
+  simp only [Function.update_apply]
+  split_ifs with hrd
+  · have hinit : C.init ≤ s.replica pkt.dest :=
+      hinv.rep_eq pkt.dest ▸ init_le_evalHistory _ _ _
+    simp only [evalHistory_union, ← hinv.rep_eq pkt.dest, ← hinv.pkt_eq pkt hpkt]
+    conv_lhs => rw [← sup_eq_left.mpr hinit]
+    exact sup_assoc _ _ _
+  · exact hinv.rep_eq r
 
 private theorem deltaGossipInv_step (D : DeltaMutator C) {G : Digraph P}
     {s : DeltaGossipState P UId S} {act : DeltaGossipAction P UId Op S}
@@ -746,28 +665,21 @@ private theorem deltaGossipInv_step (D : DeltaMutator C) {G : Digraph P}
   | update p uid op => exact deltaGossipInv_update D hinv hen
   | sendInterval src dst a b =>
     obtain ⟨_, hab, hble⟩ := hen
-    refine ⟨hinv.hist_sub, hinv.buf_sub, fun pkt hp => ?_, hinv.deps_sub, hinv.post_eq,
-      hinv.delta_le_post, hinv.buf_entry_eq, hinv.rep_eq, fun pkt hp => ?_, hinv.buf_hist_eq,
-      fun pkt hp => ?_⟩
-    · exact (Multiset.mem_cons.mp hp).elim
-        (fun h => h ▸ deltaIntervalHist_subset_of_forall (hinv.buf_sub src)) (hinv.pkt_sub pkt)
-    · refine (Multiset.mem_cons.mp hp).elim (fun h => ?_) (hinv.pkt_eq pkt)
-      subst h
-      have hmap : (((s.deltaBuf src).map DeltaEntry.delta).drop a).take (b - a) =
-          (((s.deltaBuf src).drop a).take (b - a)).map DeltaEntry.delta := by
-        rw [List.map_take, List.map_drop]
-      simp only [deltaInterval, deltaIntervalHist, hmap]
-      exact init_sup_deltaGroupJoin_eq_evalHistory C.init s.deltaState _ fun e he =>
-        hinv.buf_entry_eq src e (List.mem_of_mem_drop (List.mem_of_mem_take he))
-    · exact (Multiset.mem_cons.mp hp).elim (fun h => h ▸ ⟨hab, hble, rfl⟩) (hinv.pkt_bounds pkt)
+    refine ⟨hinv.buf_sub, hinv.deps_sub, hinv.post_eq, hinv.buf_entry_eq, hinv.rep_eq,
+      fun pkt hp => ?_, hinv.buf_hist_eq,
+      fun pkt hp => (Multiset.mem_cons.mp hp).elim (fun h => h ▸ ⟨hab, hble, rfl⟩)
+        (hinv.pkt_bounds pkt)⟩
+    refine (Multiset.mem_cons.mp hp).elim (fun h => ?_) (hinv.pkt_eq pkt)
+    subst h
+    simp only [deltaInterval, deltaIntervalHist, ← List.map_drop, ← List.map_take]
+    exact init_sup_deltaGroupJoin_eq_evalHistory C.init s.deltaState _ fun e he =>
+      hinv.buf_entry_eq src e (List.mem_of_mem_drop (List.mem_of_mem_take he))
   | mergeConsume pkt =>
     exact deltaGossipInv_merge_core hinv hen _ fun _ => Multiset.mem_of_mem_erase
   | mergeDuplicate pkt =>
     exact deltaGossipInv_merge_core hinv hen _ fun _ => id
   | drop pkt =>
-    exact ⟨hinv.hist_sub, hinv.buf_sub,
-      fun m hm => hinv.pkt_sub m (Multiset.mem_of_mem_erase hm), hinv.deps_sub, hinv.post_eq,
-      hinv.delta_le_post, hinv.buf_entry_eq, hinv.rep_eq,
+    exact ⟨hinv.buf_sub, hinv.deps_sub, hinv.post_eq, hinv.buf_entry_eq, hinv.rep_eq,
       fun m hm => hinv.pkt_eq m (Multiset.mem_of_mem_erase hm), hinv.buf_hist_eq,
       fun m hm => hinv.pkt_bounds m (Multiset.mem_of_mem_erase hm)⟩
 
@@ -832,46 +744,38 @@ private theorem causalPrefixClosed_step (D : DeltaMutator C) {G : Digraph P}
             (s.deltaBuf pkt.dest ++ [⟨pkt.group.payload, pkt.ghostHist⟩]) r) 0 k) := by
     intro pkt hpkt hguard r k hk
     obtain ⟨hab, hble, hgh⟩ := hinv.pkt_bounds pkt hpkt
-    rcases eq_or_ne r pkt.dest with rfl | hrd
-    · simp only [Function.update_self, List.length_append, List.length_singleton] at hk ⊢
+    simp only [Function.update_apply] at hk ⊢
+    split_ifs at hk ⊢ with hrd
+    · simp only [List.length_append, List.length_singleton] at hk
       rcases Nat.le_or_eq_of_le_succ hk with hk' | rfl
       · rw [deltaIntervalHist_append_of_le _ _ hk']
         exact hc pkt.dest k hk'
       · rw [deltaIntervalHist_prefix_append_full, hinv.buf_hist_eq pkt.dest, hgh]
-        have hun : s.history pkt.dest ∪ deltaIntervalHist (s.deltaBuf pkt.src) pkt.group.start
-            pkt.group.stop = s.history pkt.dest ∪ deltaIntervalHist (s.deltaBuf pkt.src) 0
-              pkt.group.stop :=
-          calc
-            s.history pkt.dest ∪
-                deltaIntervalHist (s.deltaBuf pkt.src) pkt.group.start pkt.group.stop
-                = (s.history pkt.dest ∪ deltaIntervalHist (s.deltaBuf pkt.src) 0 pkt.group.start) ∪
-                    deltaIntervalHist (s.deltaBuf pkt.src) pkt.group.start pkt.group.stop := by
-                  rw [Finset.union_eq_left.mpr hguard]
-            _ = s.history pkt.dest ∪
-                  (deltaIntervalHist (s.deltaBuf pkt.src) 0 pkt.group.start ∪
-                    deltaIntervalHist (s.deltaBuf pkt.src) pkt.group.start pkt.group.stop) := by
-                  rw [Finset.union_assoc]
-            _ = s.history pkt.dest ∪ deltaIntervalHist (s.deltaBuf pkt.src) 0 pkt.group.stop := by
-                  rw [deltaIntervalHist_union_prefix _ hab]
-        rw [hun]
+        rw [show s.history pkt.dest ∪ deltaIntervalHist (s.deltaBuf pkt.src)
+              pkt.group.start pkt.group.stop =
+            s.history pkt.dest ∪ deltaIntervalHist (s.deltaBuf pkt.src) 0 pkt.group.stop from
+            sup_deltaInterval_eq_sup_prefix (s.history pkt.dest) _ hab hguard]
         exact (hinv.buf_hist_eq pkt.dest ▸ hc pkt.dest _ le_rfl).union
           (hc pkt.src pkt.group.stop hble)
-    · simp only [Function.update_of_ne hrd] at hk ⊢
-      exact hc r k hk
+    · exact hc r k hk
   cases act with
   | update p uid op =>
     intro q k hk
     have hdeps_eq : ∀ u ∈ s.generated,
         Function.update s.deps uid (s.history p) u = s.deps u := fun u hu =>
       Function.update_of_ne (fun h => hen (h ▸ hu : uid ∈ _)) _ _
+    have hprev : ∀ r j, j ≤ (s.deltaBuf r).length →
+        IsCausallyClosed (fun u v => u ∈ Function.update s.deps uid (s.history p) v)
+          (deltaIntervalHist (s.deltaBuf r) 0 j) := by
+      intro r j hj e he e' hprec
+      rw [hdeps_eq e (deltaIntervalHist_subset_of_forall (hinv.buf_sub r) he)] at hprec
+      exact hc r j hj e he e' hprec
     rcases eq_or_ne q p with rfl | hqp
     · simp only [DeltaMutator.deltaGossipStep, Function.update_self, List.length_append,
         List.length_singleton] at hk ⊢
       rcases Nat.le_or_eq_of_le_succ hk with hk' | rfl
       · rw [deltaIntervalHist_append_of_le _ _ hk']
-        intro e he e' hprec
-        rw [hdeps_eq e (deltaIntervalHist_subset_of_forall (hinv.buf_sub q) he)] at hprec
-        exact hc q k hk' e he e' hprec
+        exact hprev q k hk'
       · rw [deltaIntervalHist_prefix_append_full, hinv.buf_hist_eq q, Finset.union_singleton]
         intro e he e' hprec
         rcases Finset.mem_insert.mp he with rfl | he'
@@ -880,9 +784,7 @@ private theorem causalPrefixClosed_step (D : DeltaMutator C) {G : Digraph P}
         · rw [hdeps_eq e (hinv.hist_sub q he')] at hprec
           exact Finset.mem_insert_of_mem ((hinv.buf_hist_eq q ▸ hc q _ le_rfl) e he' e' hprec)
     · simp only [DeltaMutator.deltaGossipStep, Function.update_of_ne hqp] at hk ⊢
-      intro e he e' hprec
-      rw [hdeps_eq e (deltaIntervalHist_subset_of_forall (hinv.buf_sub q) he)] at hprec
-      exact hc q k hk e he e' hprec
+      exact hprev q k hk
   | sendInterval _ _ _ _ => exact hc
   | mergeConsume pkt => exact hmerge pkt hen hcm
   | mergeDuplicate pkt => exact hmerge pkt hen hcm
@@ -917,7 +819,7 @@ theorem DeltaMutator.replica_eq_evalHistory (D : DeltaMutator C) {G : Digraph P}
   refine ⟨hclosed, ?_⟩
   rw [hinv.rep_eq p]
   exact evalHistory_delta_eq_post_of_closed C.init s.deltaState s.postState s.deps
-    (hinv.hist_sub p) hinv.post_eq hinv.delta_le_post hclosed
+    (hinv.hist_sub p) hinv.post_eq (fun _ hu => hinv.delta_le_post hu) hclosed
 
 private theorem causalDeltaMergingTrace_of_prefix (D : DeltaMutator C) {G : Digraph P}
     {s₀ s : DeltaGossipState P UId S} {xl : List (DeltaGossipAction P UId Op S)}

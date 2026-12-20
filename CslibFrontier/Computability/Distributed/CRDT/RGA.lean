@@ -11,6 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Distributed.CRDT.CmRDT
 public import Mathlib.Data.Finset.Sort
 public import Mathlib.Order.Prod.Lex.Basic
+import CslibFrontier.Foundations.Data.List.FilterMap
+import CslibFrontier.Foundations.Data.List.FilterPos
+import CslibFrontier.Foundations.Data.List.FlatMapPositions
 
 /-!
 # Replicated Growable Array (`RGA`) Sequence CRDT
@@ -606,69 +609,20 @@ theorem nodup_toVertexList {s : RGAState P α} (hwf : s.WellFormed) :
     s.toVertexList.Nodup :=
   nodup_subtreeIds hwf s.ids.card none
 
-private theorem idxOf_flatMap_lt_same_block {β γ : Type*} [DecidableEq γ]
+private theorem idxOf_flatMap_eq {β γ : Type*} [DecidableEq β] [DecidableEq γ]
     {xs : List β} {f : β → List γ} (hnd : (xs.flatMap f).Nodup)
-    {c : β} (hc : c ∈ xs) {a b : γ} (ha : a ∈ f c) (hb : b ∈ f c)
-    (hlt : (f c).idxOf a < (f c).idxOf b) :
-    (xs.flatMap f).idxOf a < (xs.flatMap f).idxOf b := by
-  induction xs with
-  | nil => cases hc
-  | cons hd tl ih =>
-    simp only [List.flatMap_cons] at hnd ⊢
-    obtain ⟨_, hnd_tl, hdisj⟩ := List.nodup_append.mp hnd
-    rcases List.mem_cons.mp hc with rfl | hc_tl
-    · rw [List.idxOf_append_of_mem ha, List.idxOf_append_of_mem hb]
-      exact hlt
-    · have ha_tl : a ∈ tl.flatMap f := List.mem_flatMap.mpr ⟨c, hc_tl, ha⟩
-      have hb_tl : b ∈ tl.flatMap f := List.mem_flatMap.mpr ⟨c, hc_tl, hb⟩
-      have ha_not : a ∉ f hd := fun h => hdisj a h a ha_tl rfl
-      have hb_not : b ∉ f hd := fun h => hdisj b h b hb_tl rfl
-      rw [List.idxOf_append_of_notMem ha_not, List.idxOf_append_of_notMem hb_not]
-      exact Nat.add_lt_add_left (ih hnd_tl hc_tl) _
-
-private theorem idxOf_flatMap_lt_earlier_block {β γ : Type*} [DecidableEq β] [DecidableEq γ]
-    {xs : List β} {f : β → List γ} (hnd : (xs.flatMap f).Nodup)
-    {c₁ c₂ : β} (hc₁ : c₁ ∈ xs) (hc₂ : c₂ ∈ xs) (hclt : xs.idxOf c₁ < xs.idxOf c₂)
-    {a b : γ} (ha : a ∈ f c₁) (hb : b ∈ f c₂) :
-    (xs.flatMap f).idxOf a < (xs.flatMap f).idxOf b := by
-  induction xs with
-  | nil => cases hc₁
-  | cons hd tl ih =>
-    simp only [List.flatMap_cons] at hnd ⊢
-    obtain ⟨_, hnd_tl, hdisj⟩ := List.nodup_append.mp hnd
-    rcases List.mem_cons.mp hc₁ with rfl | hc₁_tl
-    · have hc₂_ne : c₂ ≠ c₁ := by
-        intro h
-        subst h
-        exact lt_irrefl _ hclt
-      have hc₂_tl : c₂ ∈ tl := (List.mem_cons.mp hc₂).resolve_left hc₂_ne
-      have hb_tl : b ∈ tl.flatMap f := List.mem_flatMap.mpr ⟨c₂, hc₂_tl, hb⟩
-      have hb_not : b ∉ f c₁ := fun h => hdisj b h b hb_tl rfl
-      rw [List.idxOf_append_of_mem ha, List.idxOf_append_of_notMem hb_not]
-      exact (List.idxOf_lt_length_of_mem ha).trans_le (Nat.le_add_right _ _)
-    · by_cases h1 : hd = c₁
-      · subst h1
-        have hc₂_ne : c₂ ≠ hd := by
-          intro h
-          subst h
-          exact lt_irrefl _ hclt
-        have hc₂_tl : c₂ ∈ tl := (List.mem_cons.mp hc₂).resolve_left hc₂_ne
-        have hb_tl : b ∈ tl.flatMap f := List.mem_flatMap.mpr ⟨c₂, hc₂_tl, hb⟩
-        have hb_not : b ∉ f hd := fun h => hdisj b h b hb_tl rfl
-        rw [List.idxOf_append_of_mem ha, List.idxOf_append_of_notMem hb_not]
-        exact (List.idxOf_lt_length_of_mem ha).trans_le (Nat.le_add_right _ _)
-      · have h2 : hd ≠ c₂ := by
-          intro h
-          subst h
-          simp [List.idxOf_cons_ne _ h1] at hclt
-        have hc₂_tl : c₂ ∈ tl := (List.mem_cons.mp hc₂).resolve_left (Ne.symm h2)
-        have ha_tl : a ∈ tl.flatMap f := List.mem_flatMap.mpr ⟨c₁, hc₁_tl, ha⟩
-        have hb_tl : b ∈ tl.flatMap f := List.mem_flatMap.mpr ⟨c₂, hc₂_tl, hb⟩
-        have ha_not : a ∉ f hd := fun h => hdisj a h a ha_tl rfl
-        have hb_not : b ∉ f hd := fun h => hdisj b h b hb_tl rfl
-        simp only [List.idxOf_cons_ne _ h1, List.idxOf_cons_ne _ h2, Nat.succ_lt_succ_iff] at hclt
-        rw [List.idxOf_append_of_notMem ha_not, List.idxOf_append_of_notMem hb_not]
-        exact Nat.add_lt_add_left (ih hnd_tl hc₁_tl hc₂_tl hclt) _
+    {c : β} (hc : c ∈ xs) {a : γ} (ha : a ∈ f c) :
+    (xs.flatMap f).idxOf a = ((xs.take (xs.idxOf c)).flatMap f).length + (f c).idxOf a := by
+  have hi : xs.idxOf c < xs.length := List.idxOf_lt_length_of_mem hc
+  have hci : xs[xs.idxOf c] = c := List.getElem_idxOf hi
+  have hj : (f c).idxOf a < (f xs[xs.idxOf c]).length := by
+    rw [hci]
+    exact List.idxOf_lt_length_of_mem ha
+  have hget : (xs.flatMap f)[((xs.take (xs.idxOf c)).flatMap f).length + (f c).idxOf a]'(
+      List.flatMap_prefix_add_lt xs f hi hj) = a := by
+    rw [List.getElem_flatMap_prefix_add xs f hi hj]
+    simpa only [hci] using List.getElem_idxOf (List.idxOf_lt_length_of_mem ha)
+  exact (congrArg (xs.flatMap f).idxOf hget.symm).trans (hnd.idxOf_getElem _ _)
 
 private theorem idxOf_subtreeIds_lt_of_transGen {s : RGAState P α} (hwf : s.WellFormed) :
     ∀ (fuel : ℕ) (parent : Option (RGAId P)) (a b : RGAId P),
@@ -687,9 +641,9 @@ private theorem idxOf_subtreeIds_lt_of_transGen {s : RGAState P α} (hwf : s.Wel
     · have hb_sub : b ∈ s.subtreeIds fuel (some a) :=
         transGen_imp_mem_subtreeIds hwf _ fuel a b rfl hf_c hab
       have hne : a ≠ b := (transGen_parentEdge_lt hwf hab).ne
-      refine idxOf_flatMap_lt_same_block hnd hc List.mem_cons_self
-        (List.mem_cons_of_mem a hb_sub) ?_
-      simp [List.idxOf_cons_ne _ hne]
+      rw [idxOf_flatMap_eq hnd hc (List.mem_cons_self),
+        idxOf_flatMap_eq hnd hc (List.mem_cons_of_mem a hb_sub)]
+      exact Nat.add_lt_add_left (by simp [List.idxOf_cons_ne _ hne]) _
     · have htg_cb : Relation.TransGen (ParentEdge s) c b :=
         (mem_subtreeIds_imp_transGen hwf fuel c a ha_sub).trans hab
       have hb_sub : b ∈ s.subtreeIds fuel (some c) :=
@@ -698,9 +652,10 @@ private theorem idxOf_subtreeIds_lt_of_transGen {s : RGAState P α} (hwf : s.Wel
         (transGen_parentEdge_lt hwf (mem_subtreeIds_imp_transGen hwf fuel c a ha_sub)).ne
       have hne_cb : c ≠ b := (transGen_parentEdge_lt hwf htg_cb).ne
       have hrec := idxOf_subtreeIds_lt_of_transGen hwf fuel (some c) a b hf_c ha_sub hab
-      refine idxOf_flatMap_lt_same_block hnd hc (List.mem_cons_of_mem c ha_sub)
-        (List.mem_cons_of_mem c hb_sub) ?_
-      simp [List.idxOf_cons_ne _ hne_ca, List.idxOf_cons_ne _ hne_cb, hrec]
+      rw [idxOf_flatMap_eq hnd hc (List.mem_cons_of_mem c ha_sub),
+        idxOf_flatMap_eq hnd hc (List.mem_cons_of_mem c hb_sub)]
+      exact Nat.add_lt_add_left
+        (by simp [List.idxOf_cons_ne _ hne_ca, List.idxOf_cons_ne _ hne_cb, hrec]) _
 
 private theorem idxOf_childrenIds_lt_of_gt (s : RGAState P α) (par : Option (RGAId P))
     {c₁ c₂ : RGAId P} (hc₁ : c₁ ∈ s.childrenIds par) (hc₂ : c₂ ∈ s.childrenIds par)
@@ -744,8 +699,10 @@ private theorem idxOf_subtreeIds_lt_of_sibling {s : RGAState P α} (hwf : s.Well
       have heq₂ : c₂ = b := reflTransGen_parentEdge_eq_of_children hwf hc₂ hbp hrt₂ .refl
       subst heq₁
       subst heq₂
-      exact idxOf_flatMap_lt_earlier_block hnd hc₁ hc₂
-        (idxOf_childrenIds_lt_of_gt s par hc₁ hc₂ hba) ha_blk hb_blk
+      rw [idxOf_flatMap_eq hnd hc₁ ha_blk, idxOf_flatMap_eq hnd hc₂ hb_blk]
+      have h1 := List.idxOf_lt_length_of_mem hc₁
+      exact List.flatMap_prefix_add_lt_of_lt _ _ h1 (by simp [List.getElem_idxOf h1])
+        (idxOf_childrenIds_lt_of_gt s par hc₁ hc₂ hba)
     · have ha_ne : a ≠ c₁ := fun h =>
         hpar_eq (Option.some.inj (((mem_childrenIds_iff s par a).mp hap).2.symm.trans
           (h ▸ ((mem_childrenIds_iff s parent c₁).mp hc₁).2)))
@@ -772,61 +729,43 @@ private theorem idxOf_subtreeIds_lt_of_sibling {s : RGAState P α} (hwf : s.Well
         have hlt_c := aboveIds_card_lt_of_mem_childrenIds hwf hc₁
         have hrec := idxOf_subtreeIds_lt_of_sibling hwf fuel (some c₁) (some p) a b
           (by omega) ha_sub hb_sub hap hbp hba
-        refine idxOf_flatMap_lt_same_block hnd hc₁ ha_blk hb_blk ?_
-        simp [List.idxOf_cons_ne _ ha_ne.symm, List.idxOf_cons_ne _ hb_ne.symm, hrec]
+        rw [idxOf_flatMap_eq hnd hc₁ ha_blk, idxOf_flatMap_eq hnd hc₁ hb_blk]
+        exact Nat.add_lt_add_left
+          (by simp [List.idxOf_cons_ne _ ha_ne.symm, List.idxOf_cons_ne _ hb_ne.symm, hrec]) _
 
 private theorem idxOf_filter_lt_of_lt {γ : Type*} [DecidableEq γ]
     {l : List γ} {p : γ → Bool} (hnd : l.Nodup) {a b : γ}
     (ha : a ∈ l) (hb : b ∈ l) (hpa : p a = true) (hpb : p b = true)
     (hlt : l.idxOf a < l.idxOf b) :
     (l.filter p).idxOf a < (l.filter p).idxOf b := by
-  induction l with
-  | nil => cases ha
-  | cons hd tl ih =>
-    obtain ⟨hhd_not, hnd_tl⟩ := List.nodup_cons.mp hnd
-    rcases List.mem_cons.mp ha with rfl | ha_tl
-    · have hne : a ≠ b := by
-        intro h
-        subst h
-        exact lt_irrefl _ hlt
-      simp [hpa, List.idxOf_cons_ne _ hne]
-    · have h1 : hd ≠ a := fun h => hhd_not (h ▸ ha_tl)
-      have h2 : hd ≠ b := by
-        intro h
-        subst h
-        simp [List.idxOf_cons_ne _ h1] at hlt
-      have hb_tl : b ∈ tl := (List.mem_cons.mp hb).resolve_left h2.symm
-      simp only [List.idxOf_cons_ne _ h1, List.idxOf_cons_ne _ h2, Nat.succ_lt_succ_iff] at hlt
-      have hrec := ih hnd_tl ha_tl hb_tl hlt
-      by_cases hphd : p hd = true
-      · simp [hphd, List.idxOf_cons_ne _ h1, List.idxOf_cons_ne _ h2, hrec]
-      · simp [hphd, hrec]
+  obtain ⟨idx, hval, hmono⟩ := List.filter_strictMono_indices l p
+  have hfa : (l.filter p).idxOf a < (l.filter p).length :=
+    List.idxOf_lt_length_of_mem (List.mem_filter.mpr ⟨ha, hpa⟩)
+  have hfb : (l.filter p).idxOf b < (l.filter p).length :=
+    List.idxOf_lt_length_of_mem (List.mem_filter.mpr ⟨hb, hpb⟩)
+  have hia : l.idxOf a = (idx ⟨(l.filter p).idxOf a, hfa⟩).val :=
+    (congrArg l.idxOf ((List.getElem_idxOf hfa).symm.trans (hval ⟨_, hfa⟩))).trans
+      (hnd.idxOf_getElem _ _)
+  have hib : l.idxOf b = (idx ⟨(l.filter p).idxOf b, hfb⟩).val :=
+    (congrArg l.idxOf ((List.getElem_idxOf hfb).symm.trans (hval ⟨_, hfb⟩))).trans
+      (hnd.idxOf_getElem _ _)
+  rw [hia, hib] at hlt
+  rcases lt_trichotomy ((l.filter p).idxOf a) ((l.filter p).idxOf b) with h | heq | hgt
+  · exact h
+  · have hfin : (⟨(l.filter p).idxOf a, hfa⟩ : Fin _) = ⟨(l.filter p).idxOf b, hfb⟩ := Fin.ext heq
+    exact absurd (hfin ▸ hlt) (lt_irrefl _)
+  · exact absurd (hlt.trans (hmono ⟨_, hfb⟩ ⟨_, hfa⟩ hgt)) (lt_irrefl _)
 
 private theorem toList_getElem?_idxOf {s : RGAState P α} (hwf : s.WellFormed)
     {id : RGAId P} {c : RGACell P α} (hvis : id ∈ s.toVisibleIds) (hcell : s.cell id = some c) :
     s.toList[s.toVisibleIds.idxOf id]? = some c.val := by
-  have hall : ∀ x ∈ s.toVisibleIds, ∃ v, (s.cell x).map RGACell.val = some v := by
+  have hall : ∀ x ∈ s.toVisibleIds, ((s.cell x).map RGACell.val).isSome := by
     intro x hx
-    have hx_ids : x ∈ s.ids := (mem_toVertexList_iff hwf x).mp (List.mem_filter.mp hx).1
-    obtain ⟨cx, hcx⟩ := hwf.cell_some x hx_ids
-    exact ⟨cx.val, by simp [hcx]⟩
-  have haux : ∀ (l : List (RGAId P)) (f : RGAId P → Option α) (x : RGAId P) (v : α),
-      (∀ y ∈ l, ∃ w, f y = some w) → x ∈ l → f x = some v →
-      (l.filterMap f)[l.idxOf x]? = some v := by
-    intro l f x v hsome hx hfx
-    induction l with
-    | nil => cases hx
-    | cons hd tl ih =>
-      obtain ⟨w, hfw⟩ := hsome hd List.mem_cons_self
-      by_cases hEq : hd = x
-      · subst hEq
-        have hwv : w = v := Option.some.inj (hfw.symm.trans hfx)
-        simp [hfw, hwv]
-      · have hx_tl : x ∈ tl := (List.mem_cons.mp hx).resolve_left (Ne.symm hEq)
-        simp only [List.filterMap_cons, hfw, List.idxOf_cons_ne _ hEq, List.getElem?_cons_succ]
-        exact ih (fun y hy => hsome y (List.mem_cons_of_mem hd hy)) hx_tl
-  exact haux s.toVisibleIds (fun x => (s.cell x).map RGACell.val) id c.val hall hvis
-    (by simp [hcell])
+    obtain ⟨cx, hcx⟩ := hwf.cell_some x ((mem_toVertexList_iff hwf x).mp (List.mem_filter.mp hx).1)
+    simp [hcx]
+  rw [toList, List.getElem?_filterMap_of_forall_isSome hall,
+    List.getElem?_eq_getElem (List.idxOf_lt_length_of_mem hvis), List.getElem_idxOf]
+  simp [hcell]
 
 end RGAState
 
@@ -836,12 +775,13 @@ was inserted after vertex `a` (`s.cell b = some ⟨some a, vb⟩`) and neither v
 then `a` strictly precedes `b` in both `toVisibleIds` and `toList`. -/
 theorem rga_preserves_causal_insert_order {P α : Type*} [LinearOrder P]
     {s : RGAState P α} (hwf : s.WellFormed) {a b : RGAId P} {pa : Option (RGAId P)} {va vb : α}
-    (ha_ids : a ∈ s.ids) (hb_ids : b ∈ s.ids)
+    (hb_ids : b ∈ s.ids)
     (ha_cell : s.cell a = some ⟨pa, va⟩) (hb_cell : s.cell b = some ⟨some a, vb⟩)
     (ha_live : a ∉ s.tombstones) (hb_live : b ∉ s.tombstones) :
     s.toVisibleIds.idxOf a < s.toVisibleIds.idxOf b ∧
       s.toList[s.toVisibleIds.idxOf a]? = some va ∧
       s.toList[s.toVisibleIds.idxOf b]? = some vb := by
+  have ha_ids : a ∈ s.ids := (hwf.parent_valid b hb_ids _ hb_cell a rfl).1
   have ha_vl : a ∈ s.toVertexList := (RGAState.mem_toVertexList_iff hwf a).mpr ha_ids
   have hb_vl : b ∈ s.toVertexList := (RGAState.mem_toVertexList_iff hwf b).mpr hb_ids
   have hlt_vl : s.toVertexList.idxOf a < s.toVertexList.idxOf b :=
