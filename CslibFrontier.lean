@@ -4801,7 +4801,6 @@ public import CslibFrontier.Foundations.Probability.SubcubeOverlapChi2
 public import CslibFrontier.Computability.Communication.XORLogRank
 public import CslibFrontier.Foundations.Data.MvPolynomial.MixedOperator
 public import CslibFrontier.Foundations.Data.Code.RegularSyndrome.Counting
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Oracle.Program
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Defs
 public import CslibFrontier.MachineLearning.OnlineLearning.FPL
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
@@ -18239,7 +18238,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilisti
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Pedersen.Concrete
 public import CslibFrontier.Algorithms.WordRAM.HopcroftKarp.DFSStep
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.CommitmentConcrete
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Oracle.Replay
 public import CslibFrontier.Computability.Complexity.Classes.StoqMA
 public import CslibFrontier.Computability.Circuit.Boolean.Encoding.LogSpace
 public import CslibFrontier.Computability.Complexity.Classes.NP.Relation
