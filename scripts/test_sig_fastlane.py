@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -18,11 +19,54 @@ import unittest
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
+WORKFLOW = ROOT / ".github/workflows/lean_action_ci.yml"
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "scripts" / "ci"))
 
 import sig_fastlane as sf  # noqa: E402
-import test_full_check as tfc  # noqa: E402
+
+
+def _job_steps(text: str, job: str) -> list[dict]:
+    """Parse top-level keys of each step in `job` without importing `test_full_check`."""
+    lines = text.splitlines()
+    start = lines.index(f"  {job}:") + 1
+    end = next((i for i in range(start, len(lines)) if re.match(r"^  [A-Za-z0-9_-]+:\s*$", lines[i])), len(lines))
+    job_lines = lines[start:end]
+    step_key = re.compile(r"^      (- |  )([A-Za-z0-9_-]+):(?: (.*))?$")
+    steps: list[dict] = []
+    folded: set[tuple[int, str]] = set()
+    current: dict | None = None
+    key = None
+    for line in job_lines[job_lines.index("    steps:") + 1:]:
+        if not line.strip() or line.lstrip().startswith("#"):
+            if key and current is not None and isinstance(current.get(key), list):
+                current[key].append("")
+            continue
+        m = step_key.match(line)
+        if m:
+            if m[1] == "- ":
+                current = {}
+                steps.append(current)
+            key, val = m[2], (m[3] or "")
+            raw = val.strip()
+            if raw in ("|", "|-", ">", ">-", ""):
+                current[key] = []
+                if raw.startswith(">"):
+                    folded.add((len(steps) - 1, key))
+            elif len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in ("'", '"'):
+                current[key] = raw[1:-1]
+            else:
+                current[key] = raw
+            continue
+        if (current is None or key is None or not isinstance(current.get(key), list)
+                or len(line) - len(line.lstrip()) <= 8):
+            raise ValueError(f"unparsed workflow line: {line!r}")
+        current[key].append(line.strip())
+    for idx, step in enumerate(steps):
+        for k, v in step.items():
+            if isinstance(v, list) and k != "env":
+                step[k] = (" " if (idx, k) in folded else "\n").join(v).strip()
+    return steps
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -1271,7 +1315,7 @@ class WorkflowWiringTests(unittest.TestCase):
     def test_parallel_defs_step_behavior_with_and_without_private_helper_changes(self):
         steps = {
             s.get("name"): s
-            for s in tfc.job_steps(tfc.WORKFLOW.read_text(encoding="utf-8"), "lean-checks")
+            for s in _job_steps(WORKFLOW.read_text(encoding="utf-8"), "lean-checks")
         }
         pdef = steps["Parallel-definition and duplicate-statement notices (advisory)"]
 
