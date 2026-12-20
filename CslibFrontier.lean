@@ -2645,6 +2645,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.GraphAdv
 public import CslibFrontier.Computability.Circuit.Fusion.Encoding
 public import CslibFrontier.Foundations.Data.BitString.Parity.Weight
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PreparationInput
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.HybridWord
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PairedCompile
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedAffineRep
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceNetworkIndex
@@ -12531,6 +12532,7 @@ public import CslibFrontier.Algorithms.LinearProgramming.StronglyPolynomial.Pric
 public import CslibFrontier.Crypto.Computational.PCG.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Composition.Exchange
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.Sample
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.Composition.GlobalQPT.Wrapper
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.SlotOps.GmAppendTail
 public import CslibFrontier.Crypto.Computational.ElGamal
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TowerPlan.ProgramUnits
