@@ -449,7 +449,8 @@ and `f`, read on `W`, falsifies no clause of the homogeneous parity formula `par
 then the judge on `parityCNF G true` answers the same about `a` swapped by `f` as about `a`, at
 every list of indices.
 
-The source's hypothesis is that `f` is a consistent swap on `W`; falsifying no clause of
+The source's hypothesis is that `f` is a consistent swap on `W`, for a positive integer `r`.
+For `1 ≤ r` this implies the hypothesis here. Falsifying no clause of
 `parityCNF G false` is what the proof uses (an even number of swapped variables at every constraint
 whose variables lie in `W`, the sets of one constraint in the source's definition), and it is what
 the positions of a Duplicator strategy satisfy. -/
@@ -760,7 +761,9 @@ private theorem exists_iso_treeFrom [Fintype κ] [∀ j h, Nonempty (Act N Msg S
         ⟨rfl, rfl, hhead, fun z => hbound (.chance c z)⟩
     | stop r rep => exact isoThrough_stop _ _ _ r rep rfl
 
-/-- **The subgame trees after `x_i` and after `¬x_i` are isomorphic**
+/-- A step toward #17396 for a given strategy. The graph existence proof remains to be formalized.
+
+**The subgame trees after `x_i` and after `¬x_i` are isomorphic**
 (after [HeckettCostaWaldchen2026, Sections 3.3 and 3.4]): given a Duplicator strategy `S`
 with `L` pebbles for the homogeneous parity formula `parityCNF G false` that contains the
 one-variable swap of `i`,
@@ -1084,7 +1087,9 @@ private theorem mulVec_parityCoeffMatrix_eq_one_iff (x : Fin N → Bool) (c : κ
     decide_eq_true_iff]
 
 omit [DecidableEq ι] in
-/-- **Truth is certain** (after [HeckettCostaWaldchen2026, Section 3.2]): if every constraint
+/-- A step toward #17396 for a given graph. The graph existence proof remains to be formalized.
+
+**Truth is certain** (after [HeckettCostaWaldchen2026, Section 3.2]): if every constraint
 touches an odd number of variables (three, for the source's three-regular graph) and the biadjacency
 matrix of `G` is invertible over `ZMod 2`, then the all-true assignment is the only solution of
 `parityCNF G true`. -/
@@ -1107,7 +1112,9 @@ theorem eval_parityCNF_true_iff_of_det_ne_zero {G : Fin N → Fin N → Prop}
   cases hxv : x v <;> simp_all
 
 omit [DecidableEq ι] in
-/-- **An odd number of perfect matchings** (after [HeckettCostaWaldchen2026, Section 3.2]):
+/-- A step toward #17396 for a given graph. The graph existence proof remains to be formalized.
+
+**An odd number of perfect matchings** (after [HeckettCostaWaldchen2026, Section 3.2]):
 the biadjacency matrix of `G` is invertible over `ZMod 2` exactly when `G` has an odd number of
 perfect matchings. A perfect matching is a permutation `σ` that matches every variable `v` with
 a constraint `σ v` touching it. -/

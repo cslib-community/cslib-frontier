@@ -86,8 +86,9 @@ at most `r` constraints whose odd boundary lies inside `W`. -/
   ∀ C : Finset κ, #C ≤ r → oddNeighbors G C ⊆ W → parityOn (oddNeighbors G C) f = false
 
 /-- The parity formula of `G` with right-hand side `b`: for each constraint, the clauses saying that
-the parity of its variables is `b`. With `b = true` it is the formula of
-[HeckettCostaWaldchen2026, Section 3.1]; with `b = false`, its homogeneous version. -/
+the parity of its variables is `b`. For the three-regular graph of [HeckettCostaWaldchen2026,
+Section 3.1], `b = true` gives the paper's formula and `b = false` its homogeneous version.
+This definition allows arbitrary relations. -/
 @[expose] noncomputable def parityCNF [Fintype κ] [DecidableEq V] (b : Bool) : CNF V :=
   (univ : Finset κ).toList.flatMap fun c => CNF.parityOnEq ({v | G c v} : Finset V) b
 
@@ -190,7 +191,7 @@ theorem consistentSwap_singleton {r : ℕ}
 
 /-- The position that swaps one variable `i` belongs to the strategy, when no set of at most `r`
 constraints has an odd boundary of exactly one variable and `1 ≤ L`. This is the requirement
-`ψ((i)) = (1)` of [HeckettCostaWaldchen2026, Section 3.5]. -/
+`ψ((i)) = (1)` of [HeckettCostaWaldchen2026, Sections 3.4 and 3.5]. -/
 theorem consistentSwapStrategy_mem_single [Fintype κ] [DecidableEq V] {r L : ℕ} (hr : 1 ≤ r)
     (h2 : ∀ C : Finset κ, r < #C → #C ≤ 2 * r → L ≤ #(oddNeighbors G C))
     (h1 : ∀ C : Finset κ, #C ≤ r → #(oddNeighbors G C) ≠ 1) (hL : 1 ≤ L) (i : V) :
