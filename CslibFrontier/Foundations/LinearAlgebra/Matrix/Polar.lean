@@ -12,7 +12,7 @@ public import Mathlib.Analysis.Matrix.Order
 public import Mathlib.Analysis.Matrix.Spectrum
 public import Mathlib.Analysis.InnerProductSpace.PiL2
 public import Mathlib.LinearAlgebra.UnitaryGroup
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral -- shake: keep
 
 /-!
 # Unitary extension and polar decomposition of matrices

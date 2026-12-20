@@ -123,7 +123,7 @@ theorem blockRank_union_inter_add_inter_union_le [Finite n] (M : Matrix m n K)
   have h1 := blockRank_add_finrank_blockColKer M S₁ (inter_subset_left : T₁ ∩ T₂ ⊆ T₁)
   have h2 := blockRank_add_finrank_blockColKer M S₂ (inter_subset_right : T₁ ∩ T₂ ⊆ T₂)
   have h0 := blockRank_add_finrank_blockColKer M (S₁ ∩ S₂) hI0
-  have hgr := Cslib.Matrix.span_range_row_submatrix_union_left M S₁ S₂ (T₁ ∩ T₂) ▸
+  have hgr := Cslib.ForMathlib.Matrix.span_range_row_submatrix_union_left M S₁ S₂ (T₁ ∩ T₂) ▸
     Submodule.finrank_sup_add_finrank_inf_eq
       (blockRowSpan M S₁ (T₁ ∩ T₂)) (blockRowSpan M S₂ (T₁ ∩ T₂))
   have hle := Submodule.finrank_mono <| le_inf
@@ -256,8 +256,8 @@ theorem cutRank_fromBlocks_zero [Finite m] [Finite n] (B : Matrix m n K) (C : Ma
     (Set.disjoint_left.mpr fun _ ⟨_, _, h1⟩ ⟨_, _, h2⟩ => by cases h1.trans h2.symm) h0₁ h0₂
   have hsup :=
     Submodule.finrank_add_le_finrank_add_finrank (blockRowSpan M S₁ Aᶜ) (blockRowSpan M S₂ Aᶜ)
-  rwa [← Cslib.Matrix.span_range_row_submatrix_union_left M, ← hA, ← blockRank, ← blockRank,
-    ← blockRank, hB, hC] at hsup
+  rwa [← Cslib.ForMathlib.Matrix.span_range_row_submatrix_union_left M, ← hA, ← blockRank,
+    ← blockRank, ← blockRank, hB, hC] at hsup
 
 /-- Column-space rank of a subset `S` of columns of `H : Matrix m n K`. -/
 noncomputable def colRank (H : Matrix m n K) (S : Set n) : ℕ :=

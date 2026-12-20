@@ -17,13 +17,8 @@ import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefClosure
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Foundations.Probability.Gaussian.Sheppard
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Analysis.InnerProductSpace.GramMatrix
-import Mathlib.Analysis.InnerProductSpace.ProdL2
 import Mathlib.Analysis.Real.Pi.Bounds
-import Mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Series
-import Mathlib.LinearAlgebra.Matrix.PosDef
-import Mathlib.MeasureTheory.Integral.Bochner.Set
 
 /-!
 # Grothendieck's inequality, Krivine's constant, and cut-norm equivalence
@@ -290,7 +285,7 @@ private theorem grothendieck_inequality_unit {m n : Type*} [Fintype m] [Fintype 
   set c : ℝ := Real.log (1 + √2)
   let s (g : EuclideanSpace ℝ ((m ⊕ n) ⊕ (m ⊕ n))) (i : m) (j : n) : ℝ :=
     A i j * ((if 0 ≤ ⟪X i, g⟫ then 1 else -1) * (if 0 ≤ ⟪Y j, g⟫ then 1 else -1))
-  have hint (i : m) (j : n) : Integrable (fun g => s g i j) (stdGaussian _) :=
+  have hinteg (i : m) (j : n) : Integrable (fun g => s g i j) (stdGaussian _) :=
     (integrable_sign_mul_sign_stdGaussian (X i) (Y j)).const_mul (A i j)
   have hshep (i : m) (j : n) :
       ∫ g, s g i j ∂stdGaussian _ = (2 * c / Real.pi) * (A i j * ⟪u i, v j⟫) := by
@@ -304,13 +299,13 @@ private theorem grothendieck_inequality_unit {m n : Type*} [Fintype m] [Fintype 
     ring
   have hle : |∫ g, ∑ i, ∑ j, s g i j ∂stdGaussian _| ≤ A.inftyToOneNorm := by
     refine abs_integral_le_integral_abs.trans ((integral_mono
-      (integrable_finsetSum _ fun i _ => integrable_finsetSum _ fun j _ => hint i j).abs
+      (integrable_finsetSum _ fun i _ => integrable_finsetSum _ fun j _ => hinteg i j).abs
       (integrable_const _) fun g => by
         simpa only [s, mul_assoc, decide_eq_true_eq] using abs_sum_sign_le_inftyToOneNorm A
           (fun i => decide (0 ≤ ⟪X i, g⟫)) (fun j => decide (0 ≤ ⟪Y j, g⟫))).trans_eq ?_)
     rw [integral_const, probReal_univ, one_smul]
-  rw [integral_finsetSum _ fun i _ => integrable_finsetSum _ fun j _ => hint i j] at hle
-  simp_rw [integral_finsetSum _ fun j _ => hint _ j, hshep, ← Finset.mul_sum] at hle
+  rw [integral_finsetSum _ fun i _ => integrable_finsetSum _ fun j _ => hinteg i j] at hle
+  simp_rw [integral_finsetSum _ fun j _ => hinteg _ j, hshep, ← Finset.mul_sum] at hle
   have hpos : 0 < 2 * c / Real.pi := div_pos (mul_pos two_pos log_one_add_sqrt_two_pos) Real.pi_pos
   rw [krivineConstant_eq, ← inv_div, le_inv_mul_iff₀ hpos]
   rwa [abs_mul, abs_of_pos hpos] at hle
