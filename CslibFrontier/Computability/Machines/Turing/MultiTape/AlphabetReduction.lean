@@ -29,7 +29,9 @@ symbol. Here a function with binary input and output encodings, computed within 
 machine with `k` work tapes over `Γ`, is computed by a machine with `k` work tapes over `Bool`
 within time `3 ⌈log₂ |Γ|⌉ T` and space `k (3 ⌈log₂ |Γ|⌉ T + 1)`. The space bound is derived from
 the time bound. As everywhere in this library, the work tapes have a blank besides their
-symbols, so their alphabet is `{□, 0, 1}`, one symbol more than Reischuk's.
+symbols, so their alphabet is `{□, 0, 1}`, one symbol more than Reischuk's. Reischuk introduces
+`k`-tape machines (p. 26) with no separate input tape; here the input tape is separate from the
+`k` work tapes.
 
 The block code, which maps the blank to an all-blank block, is that of the Isabelle/HOL entry
 [Multitape Alphabet Reduction][SalamonWehar2026]. That entry also covers nondeterministic

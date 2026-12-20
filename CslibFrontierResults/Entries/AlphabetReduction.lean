@@ -33,6 +33,9 @@ register_result "multitape-alphabet-reduction" where
     cells. Reischuk states (in translation) that every language in DTimeSpace_k(T, S) can be \
     accepted by an O(T)-time-bounded and O(S)-space-bounded k-tape DTM that uses only a \
     two-element alphabet, such as {β, 1}, in its storage; his proof calls β the blank symbol. \
+    His k-tape machines are introduced on p. 26 with k tapes and no separate input tape; that \
+    the theorem uses this model was not checked. Here the input tape is separate from the k \
+    work tapes. \
     Here the constant is explicit, the space bound is derived from the time bound, and the work \
     tapes are over Bool, with a blank besides, as everywhere in this library. Arora and Barak \
     state f : {0,1}* → {0,1} with T time-constructible and the bound 4⌈log |Γ|⌉T over \
