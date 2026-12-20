@@ -9,6 +9,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.SignedTranscript
 import CslibFrontier.Probability.Minimax.Value
 import CslibFrontier.Foundations.Analysis.Convex.ApproximateCaratheodory
+import CslibFrontier.Foundations.Analysis.Convex.StdSimplex
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Analysis.Convex.Combination
@@ -181,7 +182,7 @@ public theorem exists_signed_sample (Y Z : Finset (BitString n)) (hy : Y.Nonempt
   intro M r
   let : Nonempty ↥Y := hy.to_subtype
   let : Nonempty ↥Z := hz.to_subtype
-  let : Nonempty (Test n s) := ⟨⟨_, IsTest.const false hs⟩⟩
+  let : Nonempty (Test n s) := ⟨⟨_, (IsTest.const false).mono hs⟩⟩
   have hm : 0 < M := Nat.two_pow_pos _
   obtain ⟨p, hp⟩ := mixed h
   obtain ⟨u, hu⟩ := approximate hm p
