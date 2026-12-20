@@ -538,12 +538,6 @@ theorem mem_primIdeal_iff {n a : ℕ} {r : ℤ}
     Ideal.top_mul] at h
   simpa using h
 
-private theorem exists_ne_zero_of_ne_bot {n : ℕ} {I : Ideal (QuadOrder n)} (hI : I ≠ ⊥) :
-    ∃ x ∈ I, x ≠ 0 := by
-  by_contra hall
-  push Not at hall
-  exact hI (le_antisymm (fun x hx => Ideal.mem_bot.mpr (hall x hx)) bot_le)
-
 private theorem exists_min_pos_dvd {P : ℤ → Prop}
     (hsub : ∀ x y q : ℤ, P x → P y → P (x - q * y))
     (hex : ∃ k : ℕ, 1 ≤ k ∧ P k) :
@@ -570,7 +564,7 @@ private theorem hnf_min_v {n : ℕ} {I : Ideal (QuadOrder n)} (hI : I ≠ ⊥) :
       · exact ⟨z.v.toNat, by omega, z, hzI, by omega⟩
       · exact ⟨(-z.v).toNat, by omega, -z, I.neg_mem hzI, by rw [qo_neg_v]; omega⟩
   have hex : ∃ k : ℕ, 1 ≤ k ∧ ∃ x ∈ I, x.v = (k : ℤ) := by
-    obtain ⟨x, hxI, hx0⟩ := exists_ne_zero_of_ne_bot hI
+    obtain ⟨x, hxI, hx0⟩ := Submodule.exists_mem_ne_zero_of_ne_bot hI
     by_cases hv : x.v = 0
     · refine hpos (I.mul_mem_left ⟨0, 1⟩ hxI) ?_
       simp only [qo_mul_v, hv, mul_zero, one_mul, zero_add, add_zero]
@@ -817,8 +811,8 @@ theorem ideal_mul_ne_bot {n : ℕ} (hn5 : 5 ≤ n)
     (hmod : n % 8 = 1 ∨ n % 8 = 2 ∨ n % 8 = 3 ∨ n % 8 = 5 ∨ n % 8 = 6)
     {I J : Ideal (QuadOrder n)} (hI : I ≠ ⊥) (hJ : J ≠ ⊥) : I * J ≠ ⊥ := by
   intro hbot
-  obtain ⟨x, hxI, hx0⟩ := exists_ne_zero_of_ne_bot hI
-  obtain ⟨y, hyJ, hy0⟩ := exists_ne_zero_of_ne_bot hJ
+  obtain ⟨x, hxI, hx0⟩ := Submodule.exists_mem_ne_zero_of_ne_bot hI
+  obtain ⟨y, hyJ, hy0⟩ := Submodule.exists_mem_ne_zero_of_ne_bot hJ
   exact quadOrder_mul_ne_zero hn5 hmod hx0 hy0 (Ideal.mem_bot.mp (hbot ▸ Ideal.mul_mem_mul hxI hyJ))
 
 /-- Two positive integer scalars generate the same ideal in `QuadOrder n` iff they are equal. -/
