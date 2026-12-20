@@ -11,13 +11,11 @@ public import CslibFrontier.Probability.IID
 public import Cslib.Probability.StatisticalDistance
 public import Mathlib.Analysis.SpecialFunctions.Exp
 import CslibFrontier.Probability.Concentration
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Probability.StatisticalDistance.Event
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Statistical distance of independent repetitions

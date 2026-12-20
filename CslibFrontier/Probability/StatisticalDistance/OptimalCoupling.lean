@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Probability.StatisticalDistance.Coupling
 import CslibFrontier.Probability.PMF.Marginal
+import CslibFrontier.Probability.PMF.Markov
 
 /-!
 # Optimal couplings
@@ -60,8 +61,8 @@ theorem exists_coupling_toReal_eq_dist [Fintype α] (μ ν : PMF α) :
 
 /-- Two distributions on a finite type are coupled within their statistical distance. -/
 theorem coupledWithin_dist [Fintype α] (μ ν : PMF α) :
-    CoupledWithin μ ν (ENNReal.ofReal (dist μ ν)) := by
-  grind [closeTo_iff_ofReal_dist_le]
+    CoupledWithin μ ν (ENNReal.ofReal (dist μ ν)) :=
+  (closeTo_of_dist_le_ofReal le_rfl).coupledWithin
 
 /-- Running a common kernel `K` from two distributions coupled within `ε` moves them at most
 `ε * D`, where `D` bounds the distance between any two rows of `K`. -/
@@ -78,7 +79,7 @@ theorem CoupledWithin.dist_bind_le [Finite α] [Fintype β] {μ ν : PMF α} {ε
   refine (dist_map_le _ _ _).trans ?_
   rw [dist_bind_pair]
   refine (sum_toReal_mul_le_toOuterMeasure_mul ω _ {p : α × α | p.1 ≠ p.2}
-      (fun p hp => by simp [of_not_not hp]) (fun p _ => hD p.1 p.2)).trans ?_
+      (fun p _ hp => by simp [of_not_not hp]) (fun p _ _ => hD p.1 p.2)).trans ?_
   gcongr
 
 /-- Running a common kernel `K` moves two distributions at most their statistical distance times

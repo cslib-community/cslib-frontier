@@ -14,7 +14,6 @@ import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.PMF.UniformImage
 import CslibFrontier.Probability.StatisticalDistance
-import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 
 /-!

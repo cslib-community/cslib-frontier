@@ -11,9 +11,8 @@ public import Cslib.Probability.StatisticalDistance
 public import CslibFrontier.Probability.PMF
 public import CslibFrontier.Probability.StatisticalDistance
 public import CslibFrontier.Probability.StatisticalDistance.TotalVariation
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
@@ -39,8 +38,6 @@ bounds.
 
 ## Main results
 
-* `Cslib.Probability.PMF.sum_toReal_mul_le_toOuterMeasure_mul`: expectation bound for a score
-  nonpositive outside an event `S` and bounded above by `B` on `S`.
 * `Cslib.Probability.PMF.exists_coupling_toOuterMeasure_eq_tsum_tsub`: maximal couplings of
   arbitrary probability mass functions.
 * `Cslib.Probability.PMF.coupledWithin_iff_closeTo`: approximate couplings are exactly all-event
@@ -67,19 +64,11 @@ universe u v w
 
 variable {α : Type u} {β : Type v} {γ : Type w}
 
-/-- If a real score is nonpositive outside an event `S` and bounded above by `B` on `S`, then its
-expectation under `p` is at most `(p.toOuterMeasure S).toReal * B`. -/
-theorem sum_toReal_mul_le_toOuterMeasure_mul [Fintype α] (p : PMF α) (f : α → ℝ) (S : Set α)
-    {B : ℝ} (hoff : ∀ a, a ∉ S → f a ≤ 0) (hon : ∀ a ∈ S, f a ≤ B) :
-    ∑ a, (p a).toReal * f a ≤ (p.toOuterMeasure S).toReal * B := by
-  classical
-  rw [toOuterMeasure_apply_toReal, Finset.sum_mul]
-  refine Finset.sum_le_sum fun a _ => ?_
-  by_cases ha : a ∈ S
-  · simp only [ha, ↓reduceIte]
-    exact mul_le_mul_of_nonneg_left (hon a ha) ENNReal.toReal_nonneg
-  · simp only [ha, ↓reduceIte, zero_mul]
-    exact mul_nonpos_of_nonneg_of_nonpos ENNReal.toReal_nonneg (hoff a ha)
+private theorem closeTo_bind_of_good (p : PMF α) {f : α → PMF β} {q : PMF β}
+    (good : Set α) {ε : ℝ≥0∞} (hgood : ∀ a ∈ p.support, a ∈ good → CloseTo (f a) q ε) :
+    CloseTo (p.bind f) q (p.toOuterMeasure goodᶜ + ε) := fun event => by
+  simpa only [add_left_comm] using PMF.toOuterMeasure_bind_failure_le p f good event
+    (q.toOuterMeasure event + ε) fun a ha hmem => hgood a ha hmem event
 
 /-- Bounding `dist (p.bind f) q` by splitting `p` across a good event `good : Set α` on which
 `dist (f a) q ≤ b` (`0 ≤ b`) and bounding `dist (f a) q ≤ 1` outside `good`. -/
@@ -89,7 +78,7 @@ theorem dist_bind_of_good [Finite α] [Fintype β]
     dist (p.bind f) q ≤ (p.toOuterMeasure goodᶜ).toReal + b := by
   cases nonempty_fintype α
   ennreal_to_real using closeTo_iff_ofReal_dist_le.mp <|
-    CloseTo.bind_of_good p good fun a _ ha => closeTo_of_dist_le_ofReal (hgood a ha)
+    closeTo_bind_of_good p good fun a _ ha => closeTo_of_dist_le_ofReal (hgood a ha)
 
 /-- Two discrete distributions `μ, ν : PMF α` are *coupled within* `ε : ℝ≥0∞` if there exists a
 joint distribution `ω : PMF (α × α)` with marginals `μ` and `ν` whose disagreement probability
@@ -165,7 +154,6 @@ end CoupledWithin
 
 /-- Approximate coupling and all-events statistical closeness coincide for arbitrary probability
 mass functions, including distributions with infinite support. -/
-@[scoped grind =]
 theorem coupledWithin_iff_closeTo {μ ν : PMF α} {ε : ℝ≥0∞} :
     CoupledWithin μ ν ε ↔ CloseTo μ ν ε := by
   refine ⟨CoupledWithin.closeTo, fun h => ?_⟩
@@ -176,11 +164,10 @@ end Cslib.Probability.PMF
 
 namespace Cslib.Probability
 
-open scoped Cslib.Probability.PMF in
 /-- All-events statistical closeness supplies a joint coupling with the same disagreement bound. -/
 theorem CloseTo.coupledWithin {α : Type*} {μ ν : PMF α} {ε : ℝ≥0∞} (h : CloseTo μ ν ε) :
-    PMF.CoupledWithin μ ν ε := by
-  grind
+    PMF.CoupledWithin μ ν ε :=
+  PMF.coupledWithin_iff_closeTo.mpr h
 
 end Cslib.Probability
 
@@ -234,7 +221,7 @@ theorem bind_of_eq_on {p : PMF α} {f : α → PMF β} {q : PMF β} (good : Set 
     (hgood : ∀ a ∈ p.support, a ∈ good → f a = q) :
     CoupledWithin (p.bind f) q (p.toOuterMeasure goodᶜ) :=
   CloseTo.coupledWithin <| by
-    simpa only [add_zero] using CloseTo.bind_of_good p (f := f) (q := q) good (ε := 0)
+    simpa only [add_zero] using closeTo_bind_of_good p (f := f) (q := q) good (ε := 0)
       fun a ha h => by simp [hgood a ha h]
 
 /-- On a finite type, `CoupledWithin μ ν ε` (with `ε ≠ ⊤`) bounds the statistical distance

@@ -14,11 +14,10 @@ import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Filter
+import CslibFrontier.Probability.PMF.Markov
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Union
-import CslibFrontier.Probability.StatisticalDistance
-import CslibFrontier.Probability.StatisticalDistance.Coupling
 import CslibFrontier.Probability.StatisticalDistance.DirectProduct
 import CslibFrontier.Probability.StatisticalDistance.Event
 import CslibFrontier.Probability.StatisticalDistance.OptimalCoupling
@@ -151,8 +150,8 @@ theorem dist_mixture_of_dist_or_expect {ι α : Type*} [Fintype ι] [Fintype α]
         ∑ x, (Q x).toReal * ψ x := by
       have hbound := sum_toReal_mul_le_toOuterMeasure_mul Q
         (fun x ↦ (φ x - a) - ψ x) Eᶜ (B := b - a)
-        (fun x hx ↦ by simp [ψ, Set.notMem_compl_iff.mp hx])
-        (fun x hx ↦ by
+        (fun x _ hx ↦ by simp [ψ, Set.notMem_compl_iff.mp hx])
+        (fun x _ hx ↦ by
           simp only [ψ, show x ∉ E from hx, ↓reduceIte, sub_zero]
           linarith [(hφ x).2])
       simp only [mul_sub, Finset.sum_sub_distrib, sum_toReal_mul_const] at hbound
@@ -162,7 +161,7 @@ theorem dist_mixture_of_dist_or_expect {ι α : Type*} [Fintype ι] [Fintype α]
           (∑ x, (Q x).toReal * ψ x) - (∑ x, (P i x).toReal * ψ x) := by
       by_cases hi : i ∈ I₁
       · have hPi_ψ := sum_toReal_mul_le_toOuterMeasure_mul (P i) ψ E
-          (fun _ hx ↦ by simp [ψ, hx]) (fun x _ ↦ (hψ x).2)
+          (fun _ _ hx ↦ by simp [ψ, hx]) (fun x _ _ ↦ (hψ x).2)
         have := hP_E i hi
         nlinarith
       · have hPi_le : ∑ x, (P i x).toReal * ψ x ≤ ∑ x, (P i x).toReal * (φ x - a) :=
