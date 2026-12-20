@@ -490,6 +490,24 @@ private enc_structure encZPPOracleQuery : ZPPOracleQuery where
   param : encZPPOracleParam,
   query : encBits
 
+/-- Step input for `zppSimStep`: oracle parameters, verifier configuration, and validity flag. -/
+private structure ZPPSimStepIn (k m : ℕ) where
+  /-- Input length and packed witness coins. -/
+  param : ZPPOracleParam
+  /-- Current verifier finite configuration. -/
+  cfg : FiniteConfig k Bool (Fin m) Unit
+  /-- Whether all prior oracle answers were definitive. -/
+  valid : Bool
+
+noncomputable section
+
+private enc_structure encZPPSimStepIn (k : ℕ) (m : ℕ) : ZPPSimStepIn k m where
+  param : encZPPOracleParam,
+  cfg : (encFiniteConfig (k := k) (State := Fin m) (Oracle := Unit)),
+  valid : encBool
+
+end
+
 attribute [local fun_prop] MultiTapePTM.pendingQuery_pt MultiTapePTM.pendingRequest_pt
   MultiTapePTM.receiveBit_pt MultiTapePTM.localStep_pt
 
