@@ -18,7 +18,8 @@ register_result "pcp-prefix-suffix-code-undecidability" where
   topic := "formal languages"
   sources := [
     { paper := JurgensenKonstantinidis1997,
-      theorem := "Theorem 9.5 (prefix, suffix, bifix, 4-ps and infix codes) and its proof sketch",
+      theorem := "proof sketch of Theorem 9.5 (PCP reduction steps for prefix, suffix, bifix, 4-ps \
+        and infix codes)",
       locator := "Section 9, pp. 581–582" }
   ]
   theorems := [
@@ -36,17 +37,20 @@ register_result "pcp-prefix-suffix-code-undecidability" where
     Cslib.Language.PCPCode.isPrefixFree_or_isSuffixFree_pcpInfixLanguage_iff
   ]
   review := .recorded
-  scope := "For a PCP instance `P : List (Domino α)`, the language `pcpPrefixLanguage P = K_U ∪ \
-    K_V` of the Theorem 3.3 construction (codewords ending in `$` and in `$#`, with unary index \
+  scope := "Formalizes only PCP-indexed reduction steps after the proof sketch of Theorem 9.5, \
+    not the grammar-level theorem. For a PCP instance `P : List (Domino α)`, the language \
+    `pcpPrefixLanguage P = K_U ∪ K_V` (codewords ending in `$` and in `$#`, with unary index \
     encoding) is prefix-free iff `P` has no solution, and its reversal \
     `Language.reverse (pcpPrefixLanguage P)` is suffix-free iff `P` has no solution; with \
     `not_computablePred_solvable`, neither property is a computable predicate of instances over \
-    an alphabet with two distinct letters. The source's proof sketch omits the exact words used \
-    for prefix codes, so the language here is the Theorem 3.3 language without `#`, and suffix \
-    codes are handled by reversal (the duality the source invokes). For bifix codes, \
-    `4`-ps-codes (`𝓛_p ∪ 𝓛_s`) and infix codes the language \
-    `pcpInfixLanguage P = ⊢(K_U ∪ K_V) ∪ (K_U ∪ K_V)ᴿ⊣` with fresh end markers is used instead \
-    of the source's construction: without a solution it is infix-free (hence bifix and a prefix \
-    code), with a solution it is neither prefix-free nor suffix-free. The linear grammars are \
-    not formalized, and the solid-code part of Theorem 9.5 is not covered; both remain open under \
-    #14856."
+    an alphabet with two distinct letters. This is a variant reusing the Theorem 3.3 words \
+    (without `#`) in place of the prefix-code words displayed on p. 581, with suffix codes \
+    handled by reversal as in the source. For bifix codes, `4`-ps-codes and infix codes, p. 581 \
+    gives separate constructions; here one shared end-marked language \
+    `pcpInfixLanguage P = ⊢(K_U ∪ K_V) ∪ (K_U ∪ K_V)ᴿ⊣` is used instead, a different PCP \
+    construction: without a solution it is infix-free (hence bifix and a prefix code), with a \
+    solution it is neither prefix-free nor suffix-free. Since the source defines prefix and \
+    suffix dependence by proper containment and `𝓛₄₋ₚₛ = 𝓛ₚ ∪ 𝓛ₛ` (pp. 550–551), the \
+    disjunction `IsPrefixFree ∨ IsSuffixFree` matches `4`-ps-codes because the language excludes \
+    the empty word. The linear grammars are not formalized, and the solid-code part of \
+    Theorem 9.5 is not covered; both remain open under #14856."

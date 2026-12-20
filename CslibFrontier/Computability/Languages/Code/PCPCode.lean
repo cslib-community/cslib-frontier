@@ -16,13 +16,20 @@ import CslibFrontier.Computability.PostCorrespondence.Undecidable
 # Undecidability of code properties via Post's correspondence problem
 
 Jürgensen and Konstantinidis [JurgensenKonstantinidis1997, Theorem 3.3] show that no algorithm
-decides, given a linear grammar, whether the generated language is a code. The proof (due to
+decides, given a linear grammar, whether the generated language is a code. This file formalizes
+only the PCP-indexed reduction step of the proof, not the grammar-level theorem. The proof (due to
 S. Yu) assigns to an instance `(U, V)` of Post's correspondence problem the language
 `K = {#} ∪ K_U ∪ K_V`, where `K_U` consists of the words
 `β(i_{m-1})¢ ⋯ β(i_0)¢ u_{i_0} ⋯ u_{i_{m-1}} $` and `K_V` of the words
 `β(i_{m-1})¢ ⋯ β(i_0)¢ v_{i_0} ⋯ v_{i_{m-1}} $#` for `m ≥ 1`, and shows that `K` is a code
 exactly when the instance has no solution. [JurgensenKonstantinidis1997, Theorem 9.5] extends
-this to prefix, suffix, bifix, `4`-ps, and infix codes.
+the grammar-level result to prefix, suffix, bifix, `4`-ps, infix, and solid codes; its proof
+sketch (p. 581) gives separate PCP constructions for prefix codes, for bifix and `4`-ps-codes, and
+for infix codes. This file formalizes PCP-indexed reduction steps after that sketch for all but
+solid codes: for prefix codes it reuses the Theorem 3.3 words `K_U ∪ K_V` (without `#`) in place
+of the sketch's prefix-code words, suffix codes are handled by reversal as in the source, and for
+bifix, `4`-ps, and infix codes it uses one shared end-marked language, a different PCP
+construction from the source's separate ones.
 
 **Scope.** Linear grammars are not formalized here: each language (`pcpCode P`,
 `pcpPrefixLanguage P`, `pcpInfixLanguage P`) is defined directly as a set of words over
@@ -31,12 +38,15 @@ that no computable predicate on PCP instances (over an alphabet with two distinc
 the corresponding property for these families rather than taking grammars as input. The index `i`
 is encoded in unary as `0^i ¢` instead of the binary representation `β(i)¢` of the source (any
 injective `¢`-free encoding works). For Theorem 9.5, the solid-code case is not covered, and
-`pcpInfixLanguage P` uses fresh end markers `⊢`, `⊣` in place of the source's construction. The
+`pcpInfixLanguage P` uses fresh end markers `⊢`, `⊣` in place of the source's constructions. The
 grammar-level statements and the solid-code case remain open under the Codes chapter issue #14856.
 Following Mathlib's `IsPrefixFree` and `Cslib.Language`'s `IsSuffixFree`, `IsBiprefix`, and
-`IsInfixFree`, the Theorem 9.5 results are stated via those freeness predicates
+`IsInfixFree`, the results after the proof sketch of Theorem 9.5 are stated via those freeness
+predicates
 (`nil_notMem_pcpPrefixLanguage` and `nil_notMem_pcpInfixLanguage` confirm `[]` is excluded, so
-each implies `IsUniquelyDecodable`).
+each implies `IsUniquelyDecodable`). Since the source defines prefix and suffix dependence by
+proper containment and `𝓛₄₋ₚₛ = 𝓛ₚ ∪ 𝓛ₛ` (pp. 550–551), the disjunction
+`IsPrefixFree ∨ IsSuffixFree` matches `4`-ps-codes for these languages, which exclude `[]`.
 
 ## Main results
 
@@ -51,7 +61,8 @@ each implies `IsUniquelyDecodable`).
   `Cslib.Language.PCPCode.not_computablePred_isPrefixFree_pcpPrefixLanguage`,
   `Cslib.Language.PCPCode.not_computablePred_isSuffixFree_reverse_pcpPrefixLanguage`: dropping `#`,
   `pcpPrefixLanguage P` (`K_U ∪ K_V`) is prefix-free—and its reversal is suffix-free—iff `P` has
-  no solution, giving undecidability for prefix-free and suffix-free codes (Theorem 9.5).
+  no solution, giving undecidability for prefix-free and suffix-free codes for this PCP-indexed
+  family (after the proof sketch of Theorem 9.5).
 * `Cslib.Language.PCPCode.pcpInfixLanguage`,
   `Cslib.Language.PCPCode.isInfixFree_pcpInfixLanguage_iff`,
   `Cslib.Language.PCPCode.isBiprefix_pcpInfixLanguage_iff`,
@@ -60,7 +71,8 @@ each implies `IsUniquelyDecodable`).
   `Cslib.Language.PCPCode.not_computablePred_isBiprefix_pcpInfixLanguage`,
   `Cslib.Language.PCPCode.not_computablePred_isPrefixFree_or_isSuffixFree_pcpInfixLanguage`: the
   language `⊢(K_U ∪ K_V) ∪ (K_U ∪ K_V)ᴿ⊣` is infix-free, biprefix, and prefix-free or suffix-free
-  (a `4`-ps-code) iff `P` has no solution, giving undecidability for these families (Theorem 9.5).
+  (a `4`-ps-code) iff `P` has no solution, giving undecidability for these properties of this
+  PCP-indexed family (after the proof sketch of Theorem 9.5, with a different construction).
 
 ## References
 
@@ -236,15 +248,15 @@ private theorem not_computablePred_of_iff [Primcodable α] {a b : α} (hab : a �
     funext fun P => propext <| by rw [hQ, not_not]
   exact not_computablePred_solvable hab (hs ▸ h.not)
 
-/-- **[JurgensenKonstantinidis1997, Theorem 3.3]** No computable procedure decides, from a PCP
-instance over an alphabet with two distinct letters, whether `pcpCode P` (`K`) is uniquely
-decodable (`IsUniquelyDecodable`). -/
+/-- **[JurgensenKonstantinidis1997, proof of Theorem 3.3, PCP reduction step]** No computable
+procedure decides, from a PCP instance over an alphabet with two distinct letters, whether
+`pcpCode P` (`K`) is uniquely decodable (`IsUniquelyDecodable`). -/
 theorem not_computablePred_isUniquelyDecodable_pcpCode [Primcodable α] {a b : α}
     (hab : a ≠ b) :
     ¬ComputablePred fun P : List (Domino α) => IsUniquelyDecodable (pcpCode P) :=
   not_computablePred_of_iff hab isUniquelyDecodable_pcpCode_iff
 
-/-! ### Prefix codes and suffix codes (Theorem 9.5) -/
+/-! ### Prefix codes and suffix codes (after the proof sketch of Theorem 9.5) -/
 
 /-- The language `K_U ∪ K_V` of a PCP instance: `K` without the word `#`. -/
 def pcpPrefixLanguage (P : List (Domino α)) : Set (List (α ⊕ Mark)) :=
@@ -267,9 +279,9 @@ private theorem exists_strict_prefix_pcpPrefixLanguage {P : List (Domino α)} (h
   exact ⟨topWord P is, Or.inl ⟨is, hne, rfl⟩, bottomWord P is, Or.inr ⟨is, hne, rfl⟩,
     ⟨[.inr .hash], hbot⟩, fun h => by simp [← h] at hbot⟩
 
-/-- **[JurgensenKonstantinidis1997, proof of Theorem 9.5]** The language `pcpPrefixLanguage P`
-(`K_U ∪ K_V`) of a PCP instance is prefix-free (`IsPrefixFree`) exactly when the instance has no
-solution. -/
+/-- **[JurgensenKonstantinidis1997, after proof sketch of Theorem 9.5]** The language
+`pcpPrefixLanguage P` (`K_U ∪ K_V`) of a PCP instance is prefix-free (`IsPrefixFree`) exactly when
+the instance has no solution. -/
 theorem isPrefixFree_pcpPrefixLanguage_iff (P : List (Domino α)) :
     IsPrefixFree (pcpPrefixLanguage P) ↔ ¬Solvable P := by
   constructor
@@ -280,33 +292,33 @@ theorem isPrefixFree_pcpPrefixLanguage_iff (P : List (Domino α)) :
     exact eq_of_append_eq_append hP (pcpPrefixLanguage_subset P hx)
       (pcpPrefixLanguage_subset P hy) (List.append_nil _).symm
 
-/-- **[JurgensenKonstantinidis1997, proof of Theorem 9.5]** The reversal
-`Language.reverse (pcpPrefixLanguage P)` of `K_U ∪ K_V` is suffix-free (`IsSuffixFree`) exactly
-when the instance has no solution. -/
+/-- **[JurgensenKonstantinidis1997, after proof sketch of Theorem 9.5]** The reversal
+`Language.reverse (pcpPrefixLanguage P)` of `K_U ∪ K_V` is suffix-free (`IsSuffixFree`) exactly when
+the instance has no solution. -/
 theorem isSuffixFree_reverse_pcpPrefixLanguage_iff (P : List (Domino α)) :
     IsSuffixFree (_root_.Language.reverse (pcpPrefixLanguage P)) ↔ ¬Solvable P := by
   let L : _root_.Language (α ⊕ Mark) := pcpPrefixLanguage P
   rw [isSuffixFree_iff_isPrefixFree_reverse L.reverse, _root_.Language.reverse_reverse]
   exact isPrefixFree_pcpPrefixLanguage_iff P
 
-/-- **[JurgensenKonstantinidis1997, Theorem 9.5, prefix codes]** No computable procedure decides,
-from a PCP instance over an alphabet with two distinct letters, whether `pcpPrefixLanguage P`
-(`K_U ∪ K_V`) is prefix-free (`IsPrefixFree`). -/
+/-- **[JurgensenKonstantinidis1997, after proof sketch of Theorem 9.5, prefix codes]** No computable
+procedure decides, from a PCP instance over an alphabet with two distinct letters, whether
+`pcpPrefixLanguage P` (`K_U ∪ K_V`) is prefix-free (`IsPrefixFree`). -/
 theorem not_computablePred_isPrefixFree_pcpPrefixLanguage [Primcodable α] {a b : α}
     (hab : a ≠ b) :
     ¬ComputablePred fun P : List (Domino α) => IsPrefixFree (pcpPrefixLanguage P) :=
   not_computablePred_of_iff hab isPrefixFree_pcpPrefixLanguage_iff
 
-/-- **[JurgensenKonstantinidis1997, Theorem 9.5, suffix codes]** No computable procedure decides,
-from a PCP instance over an alphabet with two distinct letters, whether the reversal
-`Language.reverse (pcpPrefixLanguage P)` of `K_U ∪ K_V` is suffix-free (`IsSuffixFree`). -/
+/-- **[JurgensenKonstantinidis1997, after proof sketch of Theorem 9.5, suffix codes]** No computable
+procedure decides, from a PCP instance over an alphabet with two distinct letters, whether the
+reversal `Language.reverse (pcpPrefixLanguage P)` of `K_U ∪ K_V` is suffix-free (`IsSuffixFree`). -/
 theorem not_computablePred_isSuffixFree_reverse_pcpPrefixLanguage [Primcodable α] {a b : α}
     (hab : a ≠ b) :
     ¬ComputablePred fun P : List (Domino α) =>
       IsSuffixFree (_root_.Language.reverse (pcpPrefixLanguage P)) :=
   not_computablePred_of_iff hab isSuffixFree_reverse_pcpPrefixLanguage_iff
 
-/-! ### Bifix codes, `4`-ps-codes and infix codes (Theorem 9.5) -/
+/-! ### Bifix codes, `4`-ps-codes and infix codes (after the proof sketch of Theorem 9.5) -/
 
 private theorem end_markers_notMem {P : List (Domino α)} {w : List (α ⊕ Mark)}
     (hw : w ∈ pcpPrefixLanguage P) : .inr .left ∉ w ∧ .inr .right ∉ w := by
@@ -353,49 +365,50 @@ private theorem not_isPrefixFree_and_not_isSuffixFree_pcpInfixLanguage {P : List
   · simpa using h _ (Or.inr ⟨_, hx, rfl⟩) _ (Or.inr ⟨_, hy, rfl⟩)
       (List.reverse_suffix.mpr (List.prefix_cons_inj _ |>.mpr hpre))
 
-/-- **[JurgensenKonstantinidis1997, Theorem 9.5, infix codes]** `pcpInfixLanguage P`
-(`⊢(K_U ∪ K_V) ∪ (K_U ∪ K_V)ᴿ⊣`) is infix-free (`IsInfixFree`) iff the PCP instance has no
-solution. -/
+/-- **[JurgensenKonstantinidis1997, after proof sketch of Theorem 9.5, infix codes]**
+`pcpInfixLanguage P` (`⊢(K_U ∪ K_V) ∪ (K_U ∪ K_V)ᴿ⊣`) is infix-free (`IsInfixFree`) iff the PCP
+instance has no solution. -/
 theorem isInfixFree_pcpInfixLanguage_iff (P : List (Domino α)) :
     IsInfixFree (pcpInfixLanguage P) ↔ ¬Solvable P :=
   ⟨fun h hP => (not_isPrefixFree_and_not_isSuffixFree_pcpInfixLanguage hP).1 h.isBiprefix.1,
     isInfixFree_pcpInfixLanguage⟩
 
-/-- **[JurgensenKonstantinidis1997, Theorem 9.5, bifix codes]** `pcpInfixLanguage P`
-(`⊢(K_U ∪ K_V) ∪ (K_U ∪ K_V)ᴿ⊣`) is biprefix (`IsBiprefix`) iff the PCP instance has no
-solution. -/
+/-- **[JurgensenKonstantinidis1997, after proof sketch of Theorem 9.5, bifix codes]**
+`pcpInfixLanguage P` (`⊢(K_U ∪ K_V) ∪ (K_U ∪ K_V)ᴿ⊣`) is biprefix (`IsBiprefix`) iff the PCP
+instance has no solution. -/
 theorem isBiprefix_pcpInfixLanguage_iff (P : List (Domino α)) :
     IsBiprefix (pcpInfixLanguage P) ↔ ¬Solvable P :=
   ⟨fun h hP => (not_isPrefixFree_and_not_isSuffixFree_pcpInfixLanguage hP).1 h.1,
     fun hP => (isInfixFree_pcpInfixLanguage hP).isBiprefix⟩
 
-/-- **[JurgensenKonstantinidis1997, Theorem 9.5, `4`-ps-codes]** `pcpInfixLanguage P`
-(`⊢(K_U ∪ K_V) ∪ (K_U ∪ K_V)ᴿ⊣`) is prefix-free or suffix-free (`IsPrefixFree ∨ IsSuffixFree`,
-i.e., a `4`-ps-code) iff the PCP instance has no solution. -/
+/-- **[JurgensenKonstantinidis1997, after proof sketch of Theorem 9.5, `4`-ps-codes]**
+`pcpInfixLanguage P` (`⊢(K_U ∪ K_V) ∪ (K_U ∪ K_V)ᴿ⊣`) is prefix-free or suffix-free
+(`IsPrefixFree ∨ IsSuffixFree`, i.e., a `4`-ps-code) iff the PCP instance has no solution. -/
 theorem isPrefixFree_or_isSuffixFree_pcpInfixLanguage_iff (P : List (Domino α)) :
     IsPrefixFree (pcpInfixLanguage P) ∨ IsSuffixFree (pcpInfixLanguage P) ↔ ¬Solvable P :=
   ⟨fun h hP => (not_isPrefixFree_and_not_isSuffixFree_pcpInfixLanguage hP).elim
     fun h₁ h₂ => h.elim h₁ h₂, fun hP => Or.inl ((isBiprefix_pcpInfixLanguage_iff P).mpr hP).1⟩
 
-/-- **[JurgensenKonstantinidis1997, Theorem 9.5, infix codes]** No computable procedure decides,
-from a PCP instance over an alphabet with two distinct letters, whether `pcpInfixLanguage P` is
-infix-free (`IsInfixFree`). -/
+/-- **[JurgensenKonstantinidis1997, after proof sketch of Theorem 9.5, infix codes]** No computable
+procedure decides, from a PCP instance over an alphabet with two distinct letters, whether
+`pcpInfixLanguage P` is infix-free (`IsInfixFree`). -/
 theorem not_computablePred_isInfixFree_pcpInfixLanguage [Primcodable α] {a b : α}
     (hab : a ≠ b) :
     ¬ComputablePred fun P : List (Domino α) => IsInfixFree (pcpInfixLanguage P) :=
   not_computablePred_of_iff hab isInfixFree_pcpInfixLanguage_iff
 
-/-- **[JurgensenKonstantinidis1997, Theorem 9.5, bifix codes]** No computable procedure decides,
-from a PCP instance over an alphabet with two distinct letters, whether `pcpInfixLanguage P` is
-biprefix (`IsBiprefix`). -/
+/-- **[JurgensenKonstantinidis1997, after proof sketch of Theorem 9.5, bifix codes]** No computable
+procedure decides, from a PCP instance over an alphabet with two distinct letters, whether
+`pcpInfixLanguage P` is biprefix (`IsBiprefix`). -/
 theorem not_computablePred_isBiprefix_pcpInfixLanguage [Primcodable α] {a b : α}
     (hab : a ≠ b) :
     ¬ComputablePred fun P : List (Domino α) => IsBiprefix (pcpInfixLanguage P) :=
   not_computablePred_of_iff hab isBiprefix_pcpInfixLanguage_iff
 
-/-- **[JurgensenKonstantinidis1997, Theorem 9.5, `4`-ps-codes]** No computable procedure decides,
-from a PCP instance over an alphabet with two distinct letters, whether `pcpInfixLanguage P` is
-prefix-free or suffix-free (`IsPrefixFree ∨ IsSuffixFree`, i.e., a `4`-ps-code). -/
+/-- **[JurgensenKonstantinidis1997, after proof sketch of Theorem 9.5, `4`-ps-codes]** No computable
+procedure decides, from a PCP instance over an alphabet with two distinct letters, whether
+`pcpInfixLanguage P` is prefix-free or suffix-free (`IsPrefixFree ∨ IsSuffixFree`, i.e., a
+`4`-ps-code). -/
 theorem not_computablePred_isPrefixFree_or_isSuffixFree_pcpInfixLanguage [Primcodable α]
     {a b : α} (hab : a ≠ b) :
     ¬ComputablePred fun P : List (Domino α) =>
