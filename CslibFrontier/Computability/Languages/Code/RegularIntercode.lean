@@ -28,8 +28,9 @@ such automata side by side, one for the factorization `u₁ ⋯ uₙ₊₁` and 
 no word (`isIntercode_accepts_iff`).
 
 The source assumes an alphabet with `|X| > 1` [JurgensenKonstantinidis1997, p. 522]; the results
-here hold for every finite alphabet. The table cites [125] and gives no procedure; this procedure
-is not taken from the source. The table's undecidability entry for linear languages and the
+here hold for every finite alphabet. The source takes `n ≥ 1` (p. 516); here `n = 0` is
+included. The table cites [125] and gives no procedure; this procedure is not taken from the
+source. The table's undecidability entry for linear languages and the
 separate row `L_inter` (intercodes of some index) are not formalized here.
 
 ## Main definitions
@@ -92,6 +93,10 @@ started; `none` is a sink. -/
     | some (p, i), (a, false) => if i.val = 0 then none else some (M.step p a, i)
   start := some (M.start, 0)
   accept := {s | s.elim false (fun x => decide (x.2 = Fin.last m) && segmentCheck cs m x.1)}
+
+instance instDecidableMemAcceptSegmentDFA (m : ℕ) (cs : List (σ → Bool)) :
+    DecidablePred (· ∈ (segmentDFA M m cs).accept) :=
+  fun _ => inferInstanceAs (Decidable (_ = true))
 
 variable {M} {m : ℕ} {cs : List (σ → Bool)}
 
@@ -227,6 +232,11 @@ in `M.accepts`. It accepts some word iff `M.accepts` is not an intercode of inde
         (List.replicate n (fun p => decide (p ∈ M.accept)) ++ [fun _ => true]))).comap
       (Prod.map id Prod.snd))
 
+instance instDecidableMemAcceptIntercodeDFA (n : ℕ) :
+    DecidablePred (· ∈ (intercodeDFA M n).accept) :=
+  fun s => show Decidable (s.1 ∈ (segmentDFA M _ _).accept ∧ s.2 ∈ (segmentDFA M _ _).accept)
+    from inferInstance
+
 /-- `M.accepts` is an intercode of index `n` iff `M` rejects the empty word and
 `intercodeDFA M n` accepts no word. -/
 theorem isIntercode_accepts_iff (n : ℕ) :
@@ -280,15 +290,6 @@ theorem isIntercode_accepts_iff (n : ℕ) :
       · simpa using (mem_accepts (M := M)).1 (hvK v hv)
 
 variable [Fintype α] [Fintype σ] [DecidableEq σ]
-
-instance instDecidableMemAcceptSegmentDFA (m : ℕ) (cs : List (σ → Bool)) :
-    DecidablePred (· ∈ (segmentDFA M m cs).accept) :=
-  fun _ => inferInstanceAs (Decidable (_ = true))
-
-instance instDecidableMemAcceptIntercodeDFA (n : ℕ) :
-    DecidablePred (· ∈ (intercodeDFA M n).accept) :=
-  fun s => show Decidable (s.1 ∈ (segmentDFA M _ _).accept ∧ s.2 ∈ (segmentDFA M _ _).accept)
-    from inferInstance
 
 /-- **[JurgensenKonstantinidis1997, Table 9.1]** It is decidable whether a regular language is an
 intercode of index `n`, for every `n` (the row `L_inter_n`, L regular). -/

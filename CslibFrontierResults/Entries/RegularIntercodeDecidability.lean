@@ -26,7 +26,8 @@ register_result "regular-intercode-decidability" where
   ]
   review := .recorded
   scope := "For any Mathlib DFA M over a finite alphabet with finitely many states, decidable \
-    state equality and decidable acceptance, and every n, the computable instance \
+    state equality and decidable acceptance, and every n (including n = 0; the source takes \
+    n ≥ 1, p. 516), the computable instance \
     Cslib.Language.instDecidableIsIntercodeAccepts decides IsIntercode n M.accepts \
     (condition C_inter_n of p. 554 on X⁺, with [] ∉ K). The procedure checks M.start ∉ M.accept \
     and the emptiness of an explicit DFA over α × Bool × Bool whose flags guess the two \
