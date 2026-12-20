@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Languages.Code.Synchronization
 public import Mathlib.Data.List.Rotate
+import CslibFrontier.Foundations.Data.List.Append
 
 /-!
 # Precircular codes
@@ -152,10 +153,6 @@ theorem IsCircularCode.isPrecircularCode {K : Language α} (h : IsCircularCode K
 
 /-! ### Reversal -/
 
-private theorem flatten_reverse_map_reverse (L : List (List α)) :
-    (L.map List.reverse).reverse.flatten = L.flatten.reverse := by
-  simp [List.flatten_reverse]
-
 private theorem forall_mem_reverse_map {K : Language α} {L : List (List α)}
     (hL : ∀ z ∈ L, z ∈ K.reverse) : ∀ z ∈ (L.map List.reverse).reverse, z ∈ K := by
   intro z hz
@@ -168,7 +165,7 @@ private theorem IsPrecircularCode.reverse {K : Language α} (h : IsPrecircularCo
   have hrot := h ((U.map List.reverse).reverse) v₀.reverse ((V.map List.reverse).reverse)
     (by simpa using hU0) (forall_mem_reverse_map hU) hv₀ (forall_mem_reverse_map hV)
     t.reverse s.reverse (by rw [← List.reverse_append, hts])
-    (by rw [flatten_reverse_map_reverse, flatten_reverse_map_reverse, hflat]; simp)
+    (by rw [← List.reverse_flatten, ← List.reverse_flatten, hflat]; simp)
   have := (hrot.map List.reverse).reverse
   simp only [List.map_cons, List.reverse_cons, List.map_reverse, List.reverse_reverse,
     List.map_map, Function.comp_def, List.reverse_reverse, List.map_id'] at this
@@ -191,7 +188,7 @@ theorem IsCircularCode.reverse {K : Language α} (h : IsCircularCode K) :
   refine h ((U.map List.reverse).reverse) (w ++ s).reverse ((V.map List.reverse).reverse)
     (forall_mem_reverse_map hU) hv₀ (forall_mem_reverse_map hV) s.reverse (by simpa)
     (by simpa using List.length_pos_iff.mpr hw) ?_
-  rw [flatten_reverse_map_reverse, flatten_reverse_map_reverse, hU']
+  rw [← List.reverse_flatten, ← List.reverse_flatten, hU']
   simp
 
 /-! ### Left decodability -/
@@ -351,12 +348,6 @@ private theorem circularCodeExample_flatten {L : List (List Bool)}
   | cons c L =>
     rcases hL c mem_cons_self with rfl | ⟨k, -, rfl⟩ <;> simp
 
-private theorem replicate_true_append_false_inj {a b : ℕ} {A B : List Bool}
-    (h : replicate a true ++ false :: A = replicate b true ++ false :: B) : a = b ∧ A = B := by
-  induction a generalizing b with
-  | zero => cases b <;> simp_all [replicate_succ]
-  | succ a ih => cases b <;> simp_all [replicate_succ]
-
 /-- Over `K₄`, a message `01ʲ0x` with `j ≥ 2` starts with the codeword `01ʲ01ʲ⁺¹`. -/
 private theorem circularCodeExample_peel {L : List (List Bool)}
     (hL : ∀ z ∈ L, z ∈ circularCodeExample) {j : ℕ} (hj : 2 ≤ j) {X : List Bool}
@@ -373,7 +364,7 @@ private theorem circularCodeExample_peel {L : List (List Bool)}
         true_and] at h
       rcases circularCodeExample_flatten hL' with h' | ⟨r, h'⟩ <;> simp [h'] at h
     · simp only [flatten_cons, cons_append, append_assoc, cons.injEq, true_and] at h
-      obtain ⟨rfl, rfl⟩ := replicate_true_append_false_inj h
+      obtain ⟨rfl, rfl⟩ := List.replicate_true_append_false_inj h
       exact ⟨L, hL', by simp⟩
 
 /-- Over `K₄`, no message has the form `01ʲ v 01ⁿ` with `v` a message and `n ≤ j`, `2 ≤ j`: the
@@ -402,7 +393,7 @@ private theorem circularCodeExample_not_flatten {L : List (List Bool)}
       · have := congrArg (false ∈ ·) hX
         simp [h'] at this
       · rw [h'] at hX
-        obtain ⟨rfl, rfl⟩ := replicate_true_append_false_inj (by simpa using hX)
+        obtain ⟨rfl, rfl⟩ := List.replicate_true_append_false_inj (by simpa using hX)
         exact ih hL' (j := j + 2) (by omega) (by omega) hL'K h'
 
 private theorem replicate_append_false_eq {k m : ℕ} {w s : List Bool}
@@ -471,7 +462,8 @@ private theorem flatten_pairSeq [Inhabited α] {ls : ωSequence (List α)}
 private def blockSeq : ωSequence (List Bool) := ⟨fun i => false :: replicate (i + 1) true⟩
 
 /-- **[JurgensenKonstantinidis1997, §7, p. 559]** `K₄ = {01} ∪ {01ⁿ01ⁿ⁺¹ | n ≥ 1}` is not an
-ω-code: `0101¹01¹⁰⋯` factorizes as `(01011)(0111011110)⋯` and as `(01)(0110111)(01111011111)⋯`.
+ω-code: `01·011·0111·01111⋯` factorizes as `(01011)(011101111)⋯` and as
+`(01)(0110111)(01111011111)⋯`.
 -/
 theorem not_isOmegaCode_circularCodeExample : ¬IsOmegaCode circularCodeExample := by
   rintro ⟨-, h⟩
