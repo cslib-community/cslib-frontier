@@ -30,8 +30,8 @@ import CslibFrontier.Tactic.UniformRelabel
 Provides the shared uniform-complexity VOLE encoding and ring infrastructure consumed by
 semi-honest Forward and Reverse Gilboa Base-VOLE security formalizations under #5293 and #13167:
 
-1. **Word-level VOLE correlation record:** `WordVOLECorr` and its framed structure encoding
-   `encWordVOLECorr`.
+1. **Word-level VOLE records and encodings:** `WordVOLECorr`, its framed structure encoding
+   `encWordVOLECorr`, and the shared word-level ring-vector input encoding `encWordVecInput`.
 2. **Growing dyadic commutative-ring family (`BitRingFamily`):** pairs
    `Carrier n ≃ BitString (bitLen n)` with length-bounded polynomial-time word arithmetic
    (`wordZero`, `wordAdd`, `wordNeg`, `wordMul`), giving exact fair-coin uniform sampling
@@ -46,8 +46,9 @@ semi-honest Forward and Reverse Gilboa Base-VOLE security formalizations under #
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.VOLE.WordVOLECorr`,
-  `Cslib.Crypto.Protocols.VOLE.encWordVOLECorr`: word-level VOLE correlation record and its framed
-  multi-tape encoding.
+  `Cslib.Crypto.Protocols.VOLE.encWordVOLECorr`,
+  `Cslib.Crypto.Protocols.VOLE.encWordVecInput`: word-level VOLE correlation record and shared
+  framed multi-tape encodings.
 * `Cslib.Crypto.Protocols.VOLE.BitRingFamily`,
   `Cslib.Crypto.Protocols.VOLE.BitRingFamily.IsEfficient`,
   `Cslib.Crypto.Protocols.VOLE.BitRingFamily.encodeElem`,
@@ -120,6 +121,12 @@ section WordRecords
 length-framed via `encProd`, and `w` is the trailing `encList encBits` field. -/
 enc_structure encWordVOLECorr : WordVOLECorr where
   u : (encList encBits), v : (encList encBits), delta : encBits, w : (encList encBits)
+
+/-- Framed encoding of `(1ⁿ, vec)` for word-level ring vectors (`u`, `v`, `w`, PRG outputs, or
+regular ring dual-LPN challenges): `n` (`encUnary`) is length-framed via `encProd`, and `vec`
+(`encList encBits`) is trailing. -/
+abbrev encWordVecInput : ℕ × List (List Bool) ↪ List Bool :=
+  encProd encUnary (encList encBits)
 
 end WordRecords
 

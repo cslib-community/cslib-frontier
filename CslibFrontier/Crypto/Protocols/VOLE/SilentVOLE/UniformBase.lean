@@ -8,20 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
-public import CslibFrontier.Crypto.Protocols.OT.BaseOT.Sampled
 public import CslibFrontier.Crypto.Protocols.VOLE.GilboaBaseVOLE.UniformBase
-public import CslibFrontier.Crypto.Protocols.VOLE.SPVOLE.Uniform
+public import CslibFrontier.Crypto.Protocols.VOLE.SPVOLE.UniformBase
 public import CslibFrontier.Crypto.Protocols.VOLE.SilentVOLE.Basic
-public import CslibFrontier.Foundations.Data.BitString.Enumeration
-public import CslibFrontier.Languages.Probabilistic.BoundedUniform
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
-import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Computability.Probabilistic.BoundedUniform
 import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
-import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Languages.Probabilistic.Norm -- shake: keep
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -38,20 +30,19 @@ Reverse-Gilboa Silent-VOLE:
    of `RegularCode.DualLPN` over an arbitrary dyadic `BitRingFamily` `R` (drawing independent
    uniform ring weights in `R.Carrier n`, including `0`; at `R = 𝔽₂` this allows zero blocks
    rather than fixing weight `1` per block, so it does not specialize to `RegularCode.DualLPN`)
-   ([BoyleCouteauGilboaIshaiKohlScholl2019], Definition 7 and Remark 9, §3.3, p. 16, HAL
-   `hal-03373123v1`), with polynomial-time sparse syndrome and dense block-compression operations
-   matching `regularSparseVec` and `packBlocks`.
-2. **Executable SPVOLE families and Layer-1/OT2 interfaces (`ExecSPVOLEFamily`,
-   `WordSPVOLEExecOut`, `ExecSPVOLEFamily.wordSpvoleExec`, `Layer1Out`, `WordLayer1Out`,
-   `MultiTreeOTAux`, `ExecSPVOLEFamily.multiTreeOTSample`):** lifts `SPVOLEFamily` to an
-   `ExecBaseOTFamily` with certified strict-PPT single-tree execution and shared sampled-input OT2
-   slot sampling.
+   ([BoyleCouteauGilboaIshaiKohlScholl2019], Definition 7, §3.3, p. 16, full version HAL
+   `hal-03373123v1`; regular-block context in Remark 9, §3.3, p. 16), with polynomial-time sparse
+   syndrome and dense block-compression operations matching `regularSparseVec` and `packBlocks`.
+2. **Executable SPVOLE families and Layer-1 interfaces (`ExecSPVOLEFamily`, `WordSPVOLEExecOut`,
+   `ExecSPVOLEFamily.wordSpvoleExec`, `Layer1Out`, `WordLayer1Out`, `MultiTreeLayer1`):** lifts
+   exact-width `SPVOLEFamily` (`R.bitLen n = n`, forcing dyadic ring cardinality `2 ^ n`) to an
+   `ExecBaseOTFamily` with certified strict-PPT single-tree execution and shared Layer-1 interface.
 3. **Uniform bit decompositions (`UniformBitDecomp`, `bitVecBitDecomp`):** lifts `RingBitDecomp`
    to polynomial-time word families and instantiates it on `bitVecRingFamilyOf id`.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.VOLE.encRingVecInput`, `Cslib.Crypto.Protocols.VOLE.RegularRingCode`,
+* `Cslib.Crypto.Protocols.VOLE.RegularRingCode`,
   `Cslib.Crypto.Protocols.VOLE.RegularRingCode.IsEfficient`,
   `Cslib.Crypto.Protocols.VOLE.RegularRingCode.parityCheckMatrixAt`,
   `Cslib.Crypto.Protocols.VOLE.RegularRingCode.parityCheckMatrix`,
@@ -66,20 +57,25 @@ Reverse-Gilboa Silent-VOLE:
   `Cslib.Crypto.Protocols.VOLE.ExecSPVOLEFamily.toSPVOLEFamily`,
   `Cslib.Crypto.Protocols.VOLE.ExecSPVOLEFamily.IsEfficient`,
   `Cslib.Crypto.Protocols.VOLE.WordSPVOLEExecOut`,
+  `Cslib.Crypto.Protocols.VOLE.encWordSPVOLEExecOut`,
+  `Cslib.Crypto.Protocols.VOLE.encSPVOLEExecInput`,
   `Cslib.Crypto.Protocols.VOLE.ExecSPVOLEFamily.wordSpvoleExec`,
-  `Cslib.Crypto.Protocols.VOLE.ExecSPVOLEFamily.wordHonestShare`,
   `Cslib.Crypto.Protocols.VOLE.Layer1Out`, `Cslib.Crypto.Protocols.VOLE.WordLayer1Out`,
+  `Cslib.Crypto.Protocols.VOLE.encWordLayer1Out`,
+  `Cslib.Crypto.Protocols.VOLE.decWordLayer1Out`,
+  `Cslib.Crypto.Protocols.VOLE.encMultiTreeSenderInput`,
+  `Cslib.Crypto.Protocols.VOLE.encMultiTreeRecvInput`,
   `Cslib.Crypto.Protocols.VOLE.MultiTreeLayer1`,
-  `Cslib.Crypto.Protocols.VOLE.MultiTreeLayer1.IsEfficient`,
-  `Cslib.Crypto.Protocols.VOLE.MultiTreeOTAux`,
-  `Cslib.Crypto.Protocols.VOLE.ExecSPVOLEFamily.multiTreeOTSample`: executable SPVOLE family,
-  Layer-1 record and sampler interface, and multi-tree OT2 sampler.
+  `Cslib.Crypto.Protocols.VOLE.MultiTreeLayer1.IsEfficient`: executable SPVOLE family, framed
+  encodings, and Layer-1 sampler interface.
 * `Cslib.Crypto.Protocols.VOLE.UniformBitDecomp`,
   `Cslib.Crypto.Protocols.VOLE.UniformBitDecomp.IsEfficient`,
   `Cslib.Crypto.Protocols.VOLE.bitVecBitDecomp`: uniform bit decompositions.
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.VOLE.eval_sampleAlphas_eq`: uniform sampling law for `t` independent
+  `d`-bit offset words.
 * `Cslib.Crypto.Protocols.VOLE.RegularRingCode.syndrome_eq_mulVec_regularSparseVec`,
   `Cslib.Crypto.Protocols.VOLE.RegularRingCode.mulVecBlocks_eq_mulVec_packBlocks`,
   `Cslib.Crypto.Protocols.VOLE.RegularRingCode.syndrome_of_raw_eq`,
@@ -88,13 +84,8 @@ Reverse-Gilboa Silent-VOLE:
   `Cslib.Crypto.Protocols.VOLE.RegularRingCode.ringDualLPN_bridge_advantage`: correctness,
   efficiency, and advantage bridge for `RegularRingCode`.
 * `Cslib.Crypto.Protocols.VOLE.ExecSPVOLEFamily.eval_wordSpvoleExec_eq`,
-  `Cslib.Crypto.Protocols.VOLE.ExecSPVOLEFamily.isPPTOn_wordSpvoleExec`,
-  `Cslib.Crypto.Protocols.VOLE.ExecSPVOLEFamily.wordHonestShare_eq`,
-  `Cslib.Crypto.Protocols.VOLE.ExecSPVOLEFamily.poly_wordHonestShare`,
-  `Cslib.Crypto.Protocols.VOLE.ExecSPVOLEFamily.isPPTOn_multiTreeOTSample`,
-  `Cslib.Crypto.Protocols.VOLE.ExecSPVOLEFamily.eval_multiTreeOTSample_bind`,
-  `Cslib.Crypto.Protocols.VOLE.ExecSPVOLEFamily.eval_multiTreePPRF_bind`: execution agreement,
-  uniform strict-PPT certificates, and multi-tree sampler evaluation lemmas.
+  `Cslib.Crypto.Protocols.VOLE.ExecSPVOLEFamily.isPPTOn_wordSpvoleExec`: single-tree execution
+  agreement and uniform strict-PPT certificate.
 * `Cslib.Crypto.Protocols.VOLE.bitVecBitDecomp_isEfficient`: efficiency certificate for
   `bitVecBitDecomp`.
 
@@ -102,7 +93,8 @@ Reverse-Gilboa Silent-VOLE:
 
 * [E. Boyle, G. Couteau, N. Gilboa, Y. Ishai, L. Kohl, P. Scholl, *Efficient Pseudorandom
   Correlation Generators: Silent OT Extension and More*][BoyleCouteauGilboaIshaiKohlScholl2019],
-  CRYPTO 2019, §3.3 (Definition 7 and Remark 9, p. 16 of HAL `hal-03373123v1`).
+  CRYPTO 2019, §3 (p. 13) and §3.3 (Definition 7, Remark 8, and Remark 9, p. 16 of HAL
+  `hal-03373123v1`).
 -/
 
 public section
@@ -112,7 +104,9 @@ namespace Cslib.Crypto.Protocols.VOLE
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols.OT Cslib.Probability Turing.MultiTapeTM
 open scoped BigOperators ENNReal Matrix NNReal
 
-private theorem eval_sampleAlphas_eq (t d : ℕ) :
+/-- Sampling `t` independent fair-coin words of length `d` matches uniform sampling in
+`Fin t → BitString d` pushed forward along coordinatewise `List.ofFn`. -/
+theorem eval_sampleAlphas_eq (t d : ℕ) :
     ProbComp.eval ((List.range t).mapM fun _ => BitString.sampleList d) =
       (ProbComp.eval (ProbComp.uniform (Fin t → BitString d))).map
         fun α => List.ofFn fun i => List.ofFn (α i) := by
@@ -123,12 +117,6 @@ private theorem eval_sampleAlphas_eq (t d : ℕ) :
 /-! ## 1. `RegularRingCode` and Standard `RingDualLPN` Assumption -/
 
 section RegularRingCodeSection
-
-/-- Framed encoding of `(1ⁿ, vec)` for word-level ring vectors (such as regular ring dual-LPN
-challenges): `n` (`encUnary`) is length-framed via `encProd`, and `vec` (`encList encBits`) is
-trailing. -/
-abbrev encRingVecInput : ℕ × List (List Bool) ↪ List Bool :=
-  encProd encUnary (encList encBits)
 
 /-- A public linear code over a dyadic finite commutative ring family `R` for regular noise, given
 by its columns: `column n j x` encodes the column of block `j` at offset `x` as a list of
@@ -179,7 +167,7 @@ abbrev parityCheckMatrix (C : RegularRingCode R) (n : ℕ) :
 
 /-- Word-level sparse syndrome `H *ᵥ regularSparseVec α uBase`, summing `C.column n j (offsets[j])
 * weights[j]` across all `C.blocks n` blocks. -/
-@[expose] def syndrome (C : RegularRingCode R) (n : ℕ) (offsets weights : List (List Bool)) :
+def syndrome (C : RegularRingCode R) (n : ℕ) (offsets weights : List (List Bool)) :
     List (List Bool) :=
   let cols := (List.range (C.blocks n)).map fun j =>
     C.column n j (BitString.listRow (C.blockDepth n) 0 (offsets.getD j []))
@@ -191,7 +179,7 @@ abbrev parityCheckMatrix (C : RegularRingCode R) (n : ℕ) :
 
 /-- Word-level block compression `H *ᵥ packBlocks M` over `C.blocks n` blocks of `2 ^ C.blockDepth
 n` ring-element words in `BitString.enumList` order. -/
-@[expose] def mulVecBlocks (C : RegularRingCode R) (n : ℕ) (blocks : List (List (List Bool))) :
+def mulVecBlocks (C : RegularRingCode R) (n : ℕ) (blocks : List (List (List Bool))) :
     List (List Bool) :=
   let xs := BitString.enumList (C.blockDepth n)
   let cols := (List.range (C.blocks n)).map fun j => xs.map fun x => C.column n j x
@@ -381,12 +369,7 @@ theorem poly_mulVecBlocks {C : RegularRingCode R} (hC : C.IsEfficient) {α : Typ
   have _ := hC.blockDepth
   have _ := hC.length
   have _ := hC.column
-  have hp : PolyBounded (fun a => (encIn a).length) param := by
-    simpa only [encUnary_apply, List.length_replicate] using hparam.polyBounded_length
-  have hxs : ComputableInPolyTime (fun a => BitString.enumList (C.blockDepth (param a)))
-      encIn (encList encBits) :=
-    ComputableInPolyTime.bitsEnumList_of_polyBounded (by polytime)
-      ((PolyBounded.of_polynomiallyBounded_comp hC.twoPowD hp).mono fun _ => le_rfl)
+  have hxs := poly_bitsEnumList_le hC.twoPowD hparam (hC.blockDepth.comp hparam) (fun _ => le_rfl)
   have hcols : ComputableInPolyTime (fun a => (List.range (C.blocks (param a))).map fun j =>
       (BitString.enumList (C.blockDepth (param a))).map fun x => C.column (param a) j x)
       encIn (encList (encList (encList encBits))) :=
@@ -440,26 +423,33 @@ theorem poly_mulVecBlocks {C : RegularRingCode R} (hC : C.IsEfficient) {α : Typ
   ProbComp.eval (C.uniformSample n >>= D n)
 
 /-- **Dual LPN with regular noise over a finite ring** ([BoyleCouteauGilboaIshaiKohlScholl2019],
-Definition 7 (`(D, C, R)-dual-LPN`), §3.3, p. 16, and Remark 9, §3.3, p. 16, in the full version
-`hal-03373123v1`): the syndrome `H *ᵥ e` of a regular `C.blocks n`-block noise vector with block
-length `2 ^ C.blockDepth n` and independent uniform ring weights in `R.Carrier n` is
-computationally indistinguishable from a uniform length-`C.length n` ring vector against uniform
-strict-PPT distinguishers reading `encRingVecInput`.
+Definition 7 (`(D, C, R)-dual-LPN`), §3.3, p. 16, in the full version `hal-03373123v1`;
+regular-block context in Remark 9, §3.3, p. 16): the syndrome `H *ᵥ e` of a regular
+`C.blocks n`-block noise vector with block length `2 ^ C.blockDepth n` and independent uniform
+ring weights in `R.Carrier n` is computationally indistinguishable from a uniform length-`C.length
+n` ring vector against uniform strict-PPT distinguishers reading `encWordVecInput`.
 
-Deviations from [BoyleCouteauGilboaIshaiKohlScholl2019] Definition 7 and Remark 9: the code is a
-fixed public family given by `C.column` in place of a sampled parity-check matrix `H ← C⊥` passed
-to the distinguisher; the noise is regular over the dyadic `BitRingFamily` `R` with power-of-two
-block length `2 ^ C.blockDepth n` and independent uniform ring weights in `R.Carrier n` (allowing
-zero weights, matching `ProbComp.uniform (Fin t → R.Carrier n)`); no rank guard is imposed
-(Remark 8: deficient rank falsifies the assumption rather than making it vacuous); and
-adversaries are uniform strict-PPT machines without advice. Ring-valued uniform-block-weight
-counterpart of `RegularCode.DualLPN` over an arbitrary dyadic `BitRingFamily` `R` (drawing
-independent uniform ring weights in `R.Carrier n`, including `0`; at `R = 𝔽₂`, this allows zero
-blocks rather than fixing weight `1` per block, so it does not specialize to
-`RegularCode.DualLPN`). -/
+Deviations from [BoyleCouteauGilboaIshaiKohlScholl2019] Definition 7 and Remark 9:
+* The code is a fixed public family given by `C.column` in place of a sampled parity-check matrix
+  `H ← C⊥` passed to the distinguisher, and `C.IsEfficient` is not bundled into `RingDualLPN`:
+  `C.length n = 0` or `R.bitLen n = 0` makes the assumption trivially true, superpolynomial
+  `C.length n` or `R.bitLen n` widens the distinguisher's input-length clock, and an uncomputable
+  `C.column` is not passed to uniform `D`.
+* No surjectivity guard is imposed: over a general finite commutative ring (possibly with zero
+  divisors), non-surjectivity of `H.mulVec` replaces Remark 8's field-rank condition, and
+  falsifying the assumption against uniform strict-PPT `D` requires an efficiently computable
+  distinguishing relation (such as `H = 0`), not an arbitrary uncomputable `C`.
+* Regular noise over the dyadic `BitRingFamily` `R` has power-of-two block length
+  `2 ^ C.blockDepth n` and independent uniform weights in `R.Carrier n` including `0` (matching
+  `ProbComp.uniform (Fin t → R.Carrier n)`), giving `Pr[e = 0] = |R.Carrier n| ^ (-(C.blocks n))`
+  and expected Hamming weight `t * (1 - 1 / |R.Carrier n|)` (contrasting with Remark 9's strictly
+  nonzero weight-1-per-block regular noise over `𝔽₂`, so at `R = 𝔽₂` it allows zero blocks and
+  does not specialize to `RegularCode.DualLPN`).
+* Distinguishers are uniform strict-PPT machines without advice reading `encWordVecInput` in place
+  of `poly(λ)`-size circuits (§3, p. 13). -/
 @[expose] def RingDualLPN (C : RegularRingCode R) : Prop :=
   Game.Indistinguishable C.ringDualLPNRealGame C.ringDualLPNIdealGame
-    (fun D => IsPPTOn encRingVecInput encBool fun p => D p.1 p.2)
+    (fun D => IsPPTOn encWordVecInput encBool fun p => D p.1 p.2)
 
 /-- Exact bridge equating concrete `ringDualLPNReal`/`ringDualLPNIdeal` advantage on
 `C.parityCheckMatrix n` with
@@ -502,12 +492,14 @@ end RegularRingCode
 
 end RegularRingCodeSection
 
-/-! ## 2. Executable SPVOLE Family, Single-Tree Execution, and Multi-Tree Sampler -/
+/-! ## 2. Executable SPVOLE Family, Single-Tree Execution, and Layer-1 Interface -/
 
 section ExecSPVOLE
 
-/-- Uniform asymptotic interactive SPVOLE family equipped with an executable Base-OT family
-(`ExecBaseOTFamily`) so multi-layer reductions can execute real SPVOLE trees in strict PPT. -/
+/-- Uniform asymptotic interactive SPVOLE family over an exact-width dyadic finite commutative
+ring family (`R.bitLen n = n`, forcing cardinality `2 ^ n`) equipped with an executable Base-OT
+family (`ExecBaseOTFamily`) so multi-layer reductions can execute real SPVOLE trees in strict PPT.
+-/
 structure ExecSPVOLEFamily where
   /-- Growing dyadic commutative ring family. -/
   R : BitRingFamily
@@ -557,12 +549,16 @@ structure ExecSPVOLEFamily.IsEfficient (F : ExecSPVOLEFamily) : Prop where
   senderView : WordSPVOLESenderView
   deriving DecidableEq
 
-/-- Framed encoding of `WordSPVOLEExecOut` in field order `w, receiverView, v, senderView`. -/
+/-- Framed encoding of `WordSPVOLEExecOut` in field order `w, receiverView, v, senderView`: `w`
+(`encList encBits`), `receiverView` (`encWordSPVOLEReceiverView`), and `v` (`encList encBits`) are
+length-framed via nested `encProd`, and `senderView` (`encWordSPVOLESenderView`) is trailing. -/
 enc_structure encWordSPVOLEExecOut : WordSPVOLEExecOut where
   w : (encList encBits), receiverView : encWordSPVOLEReceiverView,
   v : (encList encBits), senderView : encWordSPVOLESenderView
 
-/-- Framed encoding of `(1ⁿ, wBase, α, uBase, vBase)` for `wordSpvoleExec`. -/
+/-- Framed encoding of `(1ⁿ, wBase, α, uBase, vBase)` for `wordSpvoleExec`: `n` (`encUnary`),
+`wBase` (`encBits`), `α` (`encBits`), and `uBase` (`encBits`) are length-framed via nested
+`encProd`, and `vBase` (`encBits`) is trailing. -/
 abbrev encSPVOLEExecInput : ℕ × List Bool × List Bool × List Bool × List Bool ↪ List Bool :=
   encProd encUnary (encProd encBits (encProd encBits (encProd encBits encBits)))
 
@@ -593,7 +589,10 @@ abbrev encSPVOLEExecInput : ℕ × List Bool × List Bool × List Bool × List B
   wBase : List (List Bool)
   deriving DecidableEq
 
-/-- Framed encoding and total polynomial-time decoder for `WordLayer1Out`. -/
+/-- Framed encoding and total polynomial-time decoder for `WordLayer1Out` in field order `aux,
+delta, uBase, vBase, wBase`: `aux` (`Decoder.bits`), `delta` (`Decoder.bits`), `uBase`
+(`Decoder.list Decoder.bits`), and `vBase` (`Decoder.list Decoder.bits`) are length-framed via
+nested `encProd`, and `wBase` (`Decoder.list Decoder.bits`) is trailing. -/
 dec_structure encWordLayer1Out decWordLayer1Out : WordLayer1Out where
   aux : Decoder.bits, delta : Decoder.bits, uBase : (Decoder.list Decoder.bits),
   vBase : (Decoder.list Decoder.bits), wBase : (Decoder.list Decoder.bits)
@@ -604,31 +603,18 @@ dec_structure encWordLayer1Out decWordLayer1Out : WordLayer1Out where
   ⟨encAux l1.aux, R.encodeElem n l1.delta, R.encodeVec n l1.uBase, R.encodeVec n l1.vBase,
     R.encodeVec n l1.wBase⟩
 
-/-- Auxiliary state packed inside `WordSampledOTInput.aux` for multi-tree Layer-2 OT2 hybrids. -/
-@[ext] structure MultiTreeOTAux where
-  /-- Hybrid tree index `j`. -/
-  slot : ℕ
-  /-- Word-encoded Layer-1 output. -/
-  layer1 : WordLayer1Out
-  /-- All `t` punctured-index words. -/
-  alphas : List (List Bool)
-  /-- Root seed `s` for slot `j`. -/
-  rootSeed : List Bool
-  deriving DecidableEq
-
-/-- Framed encoding and total polynomial-time decoder for `MultiTreeOTAux`. -/
-dec_structure encMultiTreeOTAux decMultiTreeOTAux : MultiTreeOTAux where
-  slot : Decoder.unary, layer1 : decWordLayer1Out,
-  alphas : (Decoder.list Decoder.bits), rootSeed : Decoder.bits
-
 /-- Framed encoding of `(1ⁿ, aux, corr, spvoleViews)` for multi-tree corrupted-sender
-distinguishers. -/
+distinguishers: `n` (`encUnary`), `aux` (`encBits`), and `corr` (`encWordVOLECorr`) are
+length-framed via nested `encProd`, and `spvoleViews` (`encList encWordSPVOLESenderView`) is
+trailing. -/
 abbrev encMultiTreeSenderInput :
     ℕ × List Bool × WordVOLECorr × List WordSPVOLESenderView ↪ List Bool :=
   encProd encUnary (encProd encBits (encProd encWordVOLECorr (encList encWordSPVOLESenderView)))
 
 /-- Framed encoding of `(1ⁿ, aux, corr, spvoleViews)` for multi-tree corrupted-receiver
-distinguishers. -/
+distinguishers: `n` (`encUnary`), `aux` (`encBits`), and `corr` (`encWordVOLECorr`) are
+length-framed via nested `encProd`, and `spvoleViews` (`encList encWordSPVOLEReceiverView`) is
+trailing. -/
 abbrev encMultiTreeRecvInput :
     ℕ × List Bool × WordVOLECorr × List WordSPVOLEReceiverView ↪ List Bool :=
   encProd encUnary (encProd encBits (encProd encWordVOLECorr (encList encWordSPVOLEReceiverView)))
@@ -652,7 +638,7 @@ noncomputable def wordSpvoleExec (F : ExecSPVOLEFamily) (n : ℕ)
   let wBaseC := BitString.listRow (F.R.bitLen n) 0 wBase
   let uBaseC := BitString.listRow (F.R.bitLen n) 0 uBase
   let vBaseC := BitString.listRow (F.R.bitLen n) 0 vBase
-  let msgSum := F.R.wordSub n wBaseC (F.R.wordSum n w)
+  let msgSum := S.wordTreeMsgSum n wBaseC s
   let chC := S.otFam.wordCanonMsgs n otRes.chosen
   let v := S.wordSenderOut n vBaseC αC chC msgSum
   return ⟨w, ⟨s, wBaseC, otRes.trS⟩, v, ⟨αC, uBaseC, vBaseC, chC, otRes.trR, msgSum, v⟩⟩
@@ -692,8 +678,8 @@ theorem eval_wordSpvoleExec_eq (F : ExecSPVOLEFamily) (n : ℕ)
     simp [hdec]
   simp only [PMF.pure_map, encodeExecOut, SPVOLEFamily.encodeReceiverView,
     SPVOLEFamily.encodeSenderView, ← F.R.encodeElem_decodeElem_eq_listRow,
-    F.toSPVOLEFamily.wordTreeLeaves_eq n s, F.toSPVOLEFamily.wordSum_encodeFieldVec n,
-    F.R.wordSub_eq, hch, F.toSPVOLEFamily.wordSenderOut_eq]
+    F.toSPVOLEFamily.wordTreeLeaves_eq n s, F.toSPVOLEFamily.wordTreeMsgSum_eq n,
+    hch, F.toSPVOLEFamily.wordSenderOut_eq]
 
 /-- Uniform strict-PPT certificate for `F.wordSpvoleExec`. -/
 theorem isPPTOn_wordSpvoleExec {F : ExecSPVOLEFamily} (hF : F.IsEfficient) :
@@ -701,7 +687,6 @@ theorem isPPTOn_wordSpvoleExec {F : ExecSPVOLEFamily} (hF : F.IsEfficient) :
       F.wordSpvoleExec p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2 := by
   let S := F.toSPVOLEFamily
   have _ := hF.toSPVOLE.ot.d; have _ := hF.toSPVOLE.ring.bitLen
-  have _ := hF.toSPVOLE.ring.wordAdd; have _ := hF.toSPVOLE.ring.wordNeg
   let e1 := encProd encSPVOLEExecInput encBits
   let e2 := encProd e1 encWordBaseOTExecResult
   have hs : IsPPTOn encSPVOLEExecInput encBits fun p => BitString.sampleList p.1 := by realize_ppt
@@ -715,33 +700,23 @@ theorem isPPTOn_wordSpvoleExec {F : ExecSPVOLEFamily} (hF : F.IsEfficient) :
           List Bool) × List Bool => p.1.1) e1 encUnary).prod (hls.prod (by polytime)))
   have hn : ComputableInPolyTime (fun q : ((ℕ × List Bool × List Bool × List Bool × List Bool) ×
       List Bool) × WordBaseOTExecResult => q.1.1.1) e2 encUnary := by polytime
-  have hw := SPVOLEFamily.poly_wordTreeLeaves hF.toSPVOLE hn
-    (seed := fun q => q.1.2) (by polytime)
-  have hsum := BitRingFamily.poly_wordSum hF.toSPVOLE.ring hn hw
-  have hwB : ComputableInPolyTime (fun q : ((ℕ × List Bool × List Bool × List Bool × List Bool) ×
-      List Bool) × WordBaseOTExecResult => BitString.listRow (F.R.bitLen q.1.1.1) 0 q.1.1.2.1)
-      e2 encBits := by polytime
-  have hmsg : ComputableInPolyTime (fun q : ((ℕ × List Bool × List Bool × List Bool × List Bool) ×
-      List Bool) × WordBaseOTExecResult =>
-      F.R.wordSub q.1.1.1 (BitString.listRow (F.R.bitLen q.1.1.1) 0 q.1.1.2.1)
-        (F.R.wordSum q.1.1.1 (S.wordTreeLeaves q.1.1.1 q.1.2))) e2 encBits :=
-    hF.toSPVOLE.ring.wordAdd.comp
-      ((hn.prod hwB).prod (hF.toSPVOLE.ring.wordNeg.comp (hn.prod hsum)))
   have hs2 : ComputableInPolyTime (fun q : ((ℕ × List Bool × List Bool × List Bool × List Bool) ×
       List Bool) × WordBaseOTExecResult => q.1.2) e2 encBits := by polytime
-  have huB : ComputableInPolyTime (fun q : ((ℕ × List Bool × List Bool × List Bool × List Bool) ×
-      List Bool) × WordBaseOTExecResult =>
-      BitString.listRow (F.R.bitLen q.1.1.1) 0 q.1.1.2.2.2.1) e2 encBits := by polytime
-  have hvB : ComputableInPolyTime (fun q : ((ℕ × List Bool × List Bool × List Bool × List Bool) ×
-      List Bool) × WordBaseOTExecResult =>
-      BitString.listRow (F.R.bitLen q.1.1.1) 0 q.1.1.2.2.2.2) e2 encBits := by polytime
-  have hα : ComputableInPolyTime (fun q : ((ℕ × List Bool × List Bool × List Bool × List Bool) ×
-      List Bool) × WordBaseOTExecResult =>
-      BitString.listRow (F.d q.1.1.1) 0 q.1.1.2.2.1) e2 encBits := by polytime
+  have hrow {f : ((ℕ × List Bool × List Bool × List Bool × List Bool) × List Bool) ×
+      WordBaseOTExecResult → List Bool} (hf : ComputableInPolyTime f e2 encBits) :=
+    ComputableInPolyTime.bitsRowWithInput (hF.toSPVOLE.ring.bitLen.comp hn) (.const 0) hf
+  have hwB := hrow (f := fun q => q.1.1.2.1) (by polytime)
+  have huB := hrow (f := fun q => q.1.1.2.2.2.1) (by polytime)
+  have hvB := hrow (f := fun q => q.1.1.2.2.2.2) (by polytime)
+  have hα := ComputableInPolyTime.bitsRowWithInput (hF.toSPVOLE.ot.d.comp hn) (.const 0)
+    (by polytime : ComputableInPolyTime (fun q : ((ℕ × List Bool × List Bool × List Bool ×
+      List Bool) × List Bool) × WordBaseOTExecResult => q.1.1.2.2.1) e2 encBits)
   have htrS : ComputableInPolyTime (fun q : ((ℕ × List Bool × List Bool × List Bool × List Bool) ×
       List Bool) × WordBaseOTExecResult => q.2.trS) e2 encBits := by polytime
   have htrR : ComputableInPolyTime (fun q : ((ℕ × List Bool × List Bool × List Bool × List Bool) ×
       List Bool) × WordBaseOTExecResult => q.2.trR) e2 encBits := by polytime
+  have hw := SPVOLEFamily.poly_wordTreeLeaves hF.toSPVOLE hn hs2
+  have hmsg := SPVOLEFamily.poly_wordTreeMsgSum hF.toSPVOLE hn hwB hs2
   have hch := BaseOTFamily.poly_wordCanonMsgs hF.toSPVOLE.ot hn
     (ws := fun q => q.2.chosen) (by polytime)
   have hv := SPVOLEFamily.poly_wordSenderOut hF.toSPVOLE hn hvB hα hch hmsg
@@ -749,236 +724,6 @@ theorem isPPTOn_wordSpvoleExec {F : ExecSPVOLEFamily} (hF : F.IsEfficient) :
     (encWordSPVOLEReceiverView_mk_polyTime hs2 hwB htrS) hv
     (encWordSPVOLESenderView_mk_polyTime hα huB hvB hch htrR hmsg hv)
   exact hs.bind_pair (hot.map_pair hmk)
-
-/-- Shared PPT sampled-input OT2 sampler across `C.blocks n` SPVOLE trees. -/
-@[expose] noncomputable def multiTreeOTSample (F : ExecSPVOLEFamily) (C : RegularRingCode F.R)
-    (wordLayer1 : ℕ → ProbComp WordLayer1Out) (n : ℕ) : ProbComp WordSampledOTInput := do
-  let j? ← ProbComp.sampleUniformInterval (C.blocks n) n
-  match j? with
-  | none => return ⟨(encSilentOption encMultiTreeOTAux) none, [], []⟩
-  | some j =>
-    if j < C.blocks n then
-      let S := F.toSPVOLEFamily
-      let l1 ← wordLayer1 n
-      let αs ← (List.range (C.blocks n)).mapM fun _ => BitString.sampleList (F.d n)
-      let s ← BitString.sampleList n
-      let αj := BitString.listRow (F.d n) 0 (αs.getD j [])
-      return ⟨(encSilentOption encMultiTreeOTAux) (some ⟨j, l1, αs, s⟩),
-        S.wordLevelSums n s, αj.map Bool.not⟩
-    else return ⟨(encSilentOption encMultiTreeOTAux) none, [], []⟩
-
-/-- Uniform strict-PPT certificate for `F.multiTreeOTSample`. -/
-theorem isPPTOn_multiTreeOTSample {F : ExecSPVOLEFamily} {C : RegularRingCode F.R}
-    (hF : F.IsEfficient) (hC : C.IsEfficient) {wordLayer1 : ℕ → ProbComp WordLayer1Out}
-    (hL1 : IsPPTOn encUnary encWordLayer1Out wordLayer1) :
-    IsPPTOn encUnary encWordSampledOTInput (F.multiTreeOTSample C wordLayer1) := by
-  let S := F.toSPVOLEFamily
-  have _ := hC.blocks; have _ := hF.toSPVOLE.ot.d
-  let eJ := encProd encUnary encUnary
-  let eL1 := encProd eJ encWordLayer1Out
-  let eA := encProd eL1 (encList encBits)
-  let eS := encProd eA encBits
-  have hαs : IsPPTOn eL1 (encList encBits) fun p =>
-      (List.range (C.blocks p.1.1)).mapM fun _ => BitString.sampleList (F.d p.1.1) :=
-    (by realize_ppt : IsPPTOn (encProd eL1 encUnary) encBits fun p =>
-      BitString.sampleList (F.d p.1.1.1)).mapMWith (by polytime)
-  have hs : IsPPTOn eA encBits fun p => BitString.sampleList p.1.1.1 := by realize_ppt
-  have hls := SPVOLEFamily.poly_wordLevelSums hF.toSPVOLE (encIn := eS)
-    (param := fun p => p.1.1.1.1) (seed := fun p => p.2) (by polytime) (by polytime)
-  have hmk : ComputableInPolyTime (fun p : (((ℕ × ℕ) × WordLayer1Out) × List (List Bool)) ×
-      List Bool => WordSampledOTInput.mk
-        ((encSilentOption encMultiTreeOTAux) (some ⟨p.1.1.1.2, p.1.1.2, p.1.2, p.2⟩))
-        (S.wordLevelSums p.1.1.1.1 p.2)
-        ((BitString.listRow (F.d p.1.1.1.1) 0 (p.1.2.getD p.1.1.1.2 [])).map Bool.not))
-      eS encWordSampledOTInput :=
-    encWordSampledOTInput_mk_polyTime (by polytime) hls (by polytime)
-  have _ := (hL1.preprocess (.fst _ _)).bind_pair (hαs.bind_pair (hs.map_pair hmk))
-  realize_ppt [multiTreeOTSample]
-
-/-- Word-level honest SPVOLE share adjustment (`uBase * Δ + vec` when `isAdd`, else
-`vec - uBase * Δ`, applied at coordinate `α`). -/
-@[expose] def wordHonestShare (S : SPVOLEFamily) (isAdd : Bool) (n : ℕ)
-    (Δ α uBase : List Bool) (vec : List (List Bool)) : List (List Bool) :=
-  let αC := BitString.listRow (S.d n) 0 α
-  let uΔ := S.R.wordMul n (BitString.listRow (S.R.bitLen n) 0 uBase)
-    (BitString.listRow (S.R.bitLen n) 0 Δ)
-  (BitString.enumList (S.d n)).zipIdx.map fun (x, r) =>
-    let vr := BitString.listRow (S.R.bitLen n) 0 (vec.getD r [])
-    if x == αC then if isAdd then S.R.wordAdd n uΔ vr else S.R.wordSub n vr uΔ else vr
-
-/-- Agreement of `wordHonestShare` with the mathematical honest SPVOLE share adjustment. -/
-theorem wordHonestShare_eq (S : SPVOLEFamily) (isAdd : Bool) (n : ℕ)
-    (Δ uBase : S.R.Carrier n) (α : BitString (S.d n)) (vec : BitString (S.d n) → S.R.Carrier n) :
-    wordHonestShare S isAdd n (S.R.encodeElem n Δ) (List.ofFn α) (S.R.encodeElem n uBase)
-        (S.encodeFieldVec n vec) =
-      S.encodeFieldVec n fun x =>
-        if isAdd then (if x = α then uBase else 0) * Δ + vec x
-        else vec x - (if x = α then uBase else 0) * Δ := by
-  apply List.ext_getElem (by simp [wordHonestShare, SPVOLEFamily.encodeFieldVec,
-    BitRingFamily.encodeVec])
-  intro r hr _
-  simp only [wordHonestShare, List.length_map, List.length_zipIdx, BitString.length_enumList] at hr
-  simp only [wordHonestShare, SPVOLEFamily.encodeFieldVec, BitRingFamily.encodeVec,
-    BitString.enumList_eq_ofFn, List.getElem_map, List.getElem_zipIdx, List.getElem_ofFn, zero_add,
-    List.getD_eq_getElem?_getD, List.getElem?_ofFn, hr, ↓reduceDIte, Option.getD_some,
-    BitString.listRow_zero, BitString.ofList_ofFn, ← S.R.encodeElem_decodeElem_eq_listRow,
-    S.R.decodeElem_encodeElem]
-  set x := (BitString.equivFin (S.d n)).symm ⟨r, hr⟩
-  by_cases hx : x = α
-  · subst hx; cases isAdd <;> simp only [beq_self_eq_true, ↓reduceIte, Bool.false_eq_true]
-    · exact (congrArg (S.R.wordSub n _) (S.R.wordMul_eq n uBase Δ)).trans (S.R.wordSub_eq n _ _)
-    · exact (congrArg (S.R.wordAdd n · _) (S.R.wordMul_eq n uBase Δ)).trans (S.R.wordAdd_eq n _ _)
-  · have hne : (List.ofFn x == List.ofFn α) = false := by simp [List.ofFn_injective.eq_iff, hx]
-    cases isAdd <;> simp [hx, hne]
-
-/-- Polynomial-time computability of `wordHonestShare` for an efficient `SPVOLEFamily`. -/
-theorem poly_wordHonestShare {S : SPVOLEFamily} (hS : S.IsEfficient) (isAdd : Bool)
-    {α : Type} {encIn : α ↪ List Bool} {param : α → ℕ} {Δ pt uB : α → List Bool}
-    {vec : α → List (List Bool)}
-    (hparam : ComputableInPolyTime param encIn encUnary)
-    (hΔ : ComputableInPolyTime Δ encIn encBits) (hpt : ComputableInPolyTime pt encIn encBits)
-    (huB : ComputableInPolyTime uB encIn encBits)
-    (hvec : ComputableInPolyTime vec encIn (encList encBits)) :
-    ComputableInPolyTime (fun a => wordHonestShare S isAdd (param a) (Δ a) (pt a) (uB a) (vec a))
-      encIn (encList encBits) := by
-  have _ := hS.ot.d; have _ := hS.ring.bitLen
-  have hp : PolyBounded (fun a => (encIn a).length) param := by
-    simpa only [encUnary_apply, List.length_replicate] using hparam.polyBounded_length
-  have henum : ComputableInPolyTime (fun a => BitString.enumList (S.d (param a)))
-      encIn (encList encBits) :=
-    ComputableInPolyTime.bitsEnumList_of_polyBounded (by polytime)
-      ((PolyBounded.of_polynomiallyBounded_comp hS.twoPowD hp).mono fun _ => le_rfl)
-  let eP := encProd encIn (encProd encBits encUnary)
-  have hnp := hparam.comp (ComputableInPolyTime.fst encIn (encProd encBits encUnary))
-  have huW : ComputableInPolyTime (fun p : α × List Bool × ℕ =>
-      BitString.listRow (S.R.bitLen (param p.1)) 0 (uB p.1)) eP encBits := by polytime
-  have hΔW : ComputableInPolyTime (fun p : α × List Bool × ℕ =>
-      BitString.listRow (S.R.bitLen (param p.1)) 0 (Δ p.1)) eP encBits := by polytime
-  have huΔ := hS.ring.wordMul.comp ((hnp.prod huW).prod hΔW)
-  have hvr : ComputableInPolyTime (fun p : α × List Bool × ℕ =>
-      BitString.listRow (S.R.bitLen (param p.1)) 0 ((vec p.1).getD p.2.2 [])) eP encBits := by
-    polytime
-  have hcomb : ComputableInPolyTime (fun p : α × List Bool × ℕ =>
-      let n := param p.1
-      let uΔ := S.R.wordMul n (BitString.listRow (S.R.bitLen n) 0 (uB p.1))
-        (BitString.listRow (S.R.bitLen n) 0 (Δ p.1))
-      let vr := BitString.listRow (S.R.bitLen n) 0 ((vec p.1).getD p.2.2 [])
-      if isAdd then S.R.wordAdd n uΔ vr else S.R.wordSub n vr uΔ) eP encBits := by
-    cases isAdd
-    · exact hS.ring.wordAdd.comp ((hnp.prod hvr).prod (hS.ring.wordNeg.comp (hnp.prod huΔ)))
-    · exact hS.ring.wordAdd.comp ((hnp.prod huΔ).prod hvr)
-  have hstep : ComputableInPolyTime (fun p : α × List Bool × ℕ =>
-      let n := param p.1; let αC := BitString.listRow (S.d n) 0 (pt p.1)
-      let uΔ := S.R.wordMul n (BitString.listRow (S.R.bitLen n) 0 (uB p.1))
-        (BitString.listRow (S.R.bitLen n) 0 (Δ p.1))
-      let vr := BitString.listRow (S.R.bitLen n) 0 ((vec p.1).getD p.2.2 [])
-      if p.2.1 == αC then if isAdd then S.R.wordAdd n uΔ vr else S.R.wordSub n vr uΔ else vr)
-      eP encBits := by have _ := hcomb; polytime
-  exact ComputableInPolyTime.mapWithInput
-    (by have _ := henum; polytime : ComputableInPolyTime
-      (fun a => (BitString.enumList (S.d (param a))).zipIdx) encIn
-      (encList (encProd encBits encUnary))) hstep
-
-/-- Evaluation law for binding a continuation `k` after `F.multiTreeOTSample`. -/
-theorem eval_multiTreeOTSample_bind (F : ExecSPVOLEFamily) (C : RegularRingCode F.R)
-    {Aux : ℕ → Type} (encAux : ∀ n, Aux n → List Bool)
-    (layer1 : ∀ n, ProbComp (Layer1Out (F.R.Carrier n) (Aux n) (C.blocks n)))
-    (wordLayer1 : ℕ → ProbComp WordLayer1Out)
-    (hL1_eq : ∀ n, ProbComp.eval (wordLayer1 n) =
-      (ProbComp.eval (layer1 n)).map (encodeLayer1Out F.R n (encAux n)))
-    (n : ℕ) (k : WordSampledOTInput → Game)
-    (hnone : k ⟨(encSilentOption encMultiTreeOTAux) none, [], []⟩ = PMF.pure false) :
-    (ProbComp.eval (F.multiTreeOTSample C wordLayer1 n)).bind k =
-      (ProbComp.eval (ProbComp.sampleUniformInterval (C.blocks n) n)).bind fun j? =>
-        j?.elim (PMF.pure false) fun j =>
-          if j < C.blocks n then
-            (ProbComp.eval (layer1 n)).bind fun l1 =>
-              (PMF.uniformOfFintype (Fin (C.blocks n) → BitString (F.d n))).bind fun α =>
-                (PMF.uniformOfFintype (BitString n)).bind fun s =>
-                  k ⟨(encSilentOption encMultiTreeOTAux) (some ⟨j, encodeLayer1Out F.R n (encAux n)
-                      l1, List.ofFn fun i => List.ofFn (α i), List.ofFn s⟩),
-                    F.toSPVOLEFamily.wordLevelSums n (List.ofFn s),
-                    (BitString.listRow (F.d n) 0
-                      ((List.ofFn fun i => List.ofFn (α i)).getD j [])).map Bool.not⟩
-          else PMF.pure false := by
-  simp only [multiTreeOTSample, ProbComp.eval_bind, PMF.bind_bind]
-  refine PMF.bind_congr_on_support _ _ _ fun j? hj? => ?_
-  cases j? with
-  | none =>
-    simp only [Option.elim_none, ProbComp.eval_pure, PMF.pure_bind]
-    exact hnone
-  | some j =>
-    have hj := ProbComp.lt_of_mem_support_sampleUniformInterval hj?
-    simp only [hj, ↓reduceIte, Option.elim_some, hL1_eq n, eval_sampleAlphas_eq,
-      BitString.eval_sampleList, BitString.uniformList, ProbComp.eval_uniform, pmf_norm,
-      Function.comp_def]
-
-/-- Decoding identities for the offset, choice-bit, and level-sum payloads produced by
-`F.multiTreeOTSample`. -/
-theorem eval_multiTreeOTSample_decode (F : ExecSPVOLEFamily) (C : RegularRingCode F.R)
-    (n j : ℕ) (hj : j < C.blocks n)
-    (α : Fin (C.blocks n) → BitString (F.d n)) (s : BitString n) :
-    let αW := List.ofFn fun i => List.ofFn (α i)
-    (fun i : Fin (C.blocks n) => BitString.ofList (F.d n) (αW.getD i.val [])) = α ∧
-    BitString.ofList (F.d n) ((BitString.listRow (F.d n) 0 (αW.getD j [])).map Bool.not) =
-      (fun l => !(α ⟨j, hj⟩ l)) ∧
-    F.otFam.toBaseOTFamily.decodePairs n (F.toSPVOLEFamily.wordLevelSums n (List.ofFn s)) =
-      spvoleLevelSums (F.toSPVOLEFamily.fixedGen n) (F.d n) s :=
-  ⟨funext fun i => by simp [List.getD_eq_getElem?_getD, i.isLt, BitString.ofList_ofFn],
-    funext fun l => by simp [BitString.ofList, List.getD_eq_getElem?_getD, hj,
-      BitString.listRow_zero],
-    by rw [F.toSPVOLEFamily.wordLevelSums_eq n s]
-       exact F.otFam.toBaseOTFamily.decodePairs_encodePairs n _⟩
-
-/-- Evaluation law pulling the uniform slot index `j?`, Layer-1 sample `l1`, and full puncture
-vector `α` outside a selective PPRF challenge distribution `pprfDist`. -/
-theorem eval_multiTreePPRF_bind (F : ExecSPVOLEFamily) (C : RegularRingCode F.R)
-    {Aux : ℕ → Type} (encAux : ∀ n, Aux n → List Bool)
-    (layer1 : ∀ n, ProbComp (Layer1Out (F.R.Carrier n) (Aux n) (C.blocks n)))
-    (wordLayer1 : ℕ → ProbComp WordLayer1Out)
-    (hL1_eq : ∀ n, ProbComp.eval (wordLayer1 n) =
-      (ProbComp.eval (layer1 n)).map (encodeLayer1Out F.R n (encAux n)))
-    (n : ℕ) (pprfDist : BitString (F.d n) → PMF (PuncturedKey n (F.d n) × BitString n))
-    (k : (j : Fin (C.blocks n)) → WordLayer1Out → (Fin (C.blocks n) → BitString (F.d n)) →
-      PuncturedKey n (F.d n) × BitString n → Game) :
-    ((PMF.uniformOfFintype (BitString (F.d n))).bind fun αStar =>
-      (pprfDist αStar).bind fun p =>
-        (ProbComp.eval (ProbComp.sampleUniformInterval (C.blocks n) n)).bind fun j? =>
-          j?.elim (PMF.pure false) fun j =>
-            if hj : j < C.blocks n then
-              (ProbComp.eval (wordLayer1 n)).bind fun l1W =>
-                (ProbComp.eval ((List.range (C.blocks n)).mapM fun _ =>
-                  BitString.sampleList (F.d n))).bind fun αs =>
-                    k ⟨j, hj⟩ l1W (Function.update (fun i : Fin (C.blocks n) =>
-                      BitString.ofList (F.d n) (αs.getD i.val [])) ⟨j, hj⟩ αStar) p
-            else PMF.pure false) =
-      (ProbComp.eval (ProbComp.sampleUniformInterval (C.blocks n) n)).bind fun j? =>
-        j?.elim (PMF.pure false) fun j =>
-          if hj : j < C.blocks n then
-            (ProbComp.eval (layer1 n)).bind fun l1 =>
-              (PMF.uniformOfFintype (Fin (C.blocks n) → BitString (F.d n))).bind fun α =>
-                (pprfDist (α ⟨j, hj⟩)).bind fun p =>
-                  k ⟨j, hj⟩ (encodeLayer1Out F.R n (encAux n) l1) α p
-          else PMF.pure false := by
-  conv_lhs => enter [2, αStar]; rw [PMF.bind_comm]
-  rw [PMF.bind_comm]
-  refine PMF.bind_congr_on_support _ _ _ fun j? hj? => ?_
-  cases j? with
-  | none => simp [PMF.bind_const]
-  | some j =>
-    have hj := ProbComp.lt_of_mem_support_sampleUniformInterval hj?
-    simp only [hj, ↓reduceDIte, Option.elim_some, hL1_eq n, eval_sampleAlphas_eq,
-      ProbComp.eval_uniform, PMF.bind_map, Function.comp_def]
-    have hupd : ∀ (αStar : BitString (F.d n)) (α0 : Fin (C.blocks n) → BitString (F.d n)),
-        Function.update (fun i : Fin (C.blocks n) => BitString.ofList (F.d n)
-          ((List.ofFn fun r => List.ofFn (α0 r)).getD i.val [])) ⟨j, hj⟩ αStar =
-        Function.update α0 ⟨j, hj⟩ αStar := fun _ _ => congrArg (Function.update · _ _) <|
-      funext fun i => by simp [List.getD_eq_getElem?_getD, i.isLt, BitString.ofList_ofFn]
-    simp_rw [hupd]
-    pmf_swap with l1
-    conv_lhs => enter [2, αStar]; rw [PMF.bind_comm]
-    conv_rhs => rw [PMF.bind_uniformOfFintype_update ⟨j, hj⟩]
-    simp only [Function.update_self]
 
 end ExecSPVOLEFamily
 

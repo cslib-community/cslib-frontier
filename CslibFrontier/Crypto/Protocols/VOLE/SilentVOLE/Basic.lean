@@ -17,8 +17,11 @@ import Mathlib.Data.ZMod.Basic -- shake: keep
 /-!
 # Shared Concrete Building Blocks for Silent-VOLE
 
-Provides the ring-general (`[CommRing F]`, with no `CharP F 2` restriction) concrete definitions
-and Layer-2 multi-tree SPVOLE reductions shared by
+Provides the concrete definitions and Layer-2 multi-tree SPVOLE reductions over a commutative ring
+`F` (with no `CharP F 2` restriction; `svSender_multiTree_advantage_le` additionally requires a
+finite ring with bijection `leafEquiv : BitString κ ≃ F`, forcing dyadic cardinality
+`|F| = 2 ^ κ`, matching `BitRingFamily` and `ExecSPVOLEFamily`'s exact-width `R.bitLen n = n` in
+the uniform modules) shared by
 `CslibFrontier/Crypto/Protocols/VOLE/SilentVOLE/UniformBase.lean`,
 `CslibFrontier/Crypto/Protocols/VOLE/SilentVOLE/MultiTree.lean`, Forward Silent-VOLE, and
 Reverse-Gilboa Silent-VOLE ([BoyleCouteauGilboaIshaiKohlScholl2019]; [BoyleCGIKS2019]):
@@ -86,8 +89,8 @@ structure RingBitDecomp (F : Type) [AddCommMonoid F] (d : ℕ) where
   /-- Reconstruction identity `toDelta pow2 (bits x) = x`. -/
   sum_bits : ∀ x : F, toDelta pow2 (bits x) = x
 
-/-- Concrete regular-noise dual-LPN real distinguishing game over a finite commutative ring `F`
-for parity-check matrix `H : Matrix (Fin m) (Fin (t * 2 ^ d)) F` and block-weight law `uDist`. -/
+/-- Concrete regular-noise dual-LPN real distinguishing game over a commutative ring `F` for
+parity-check matrix `H : Matrix (Fin m) (Fin (t * 2 ^ d)) F` and block-weight law `uDist`. -/
 @[expose] noncomputable def ringDualLPNReal {F : Type} [CommRing F] {m t d : ℕ}
     (H : Matrix (Fin m) (Fin (t * 2 ^ d)) F) (uDist : ProbComp (Fin t → F))
     (D : (Fin m → F) → ProbComp Bool) : Game :=
@@ -96,8 +99,8 @@ for parity-check matrix `H : Matrix (Fin m) (Fin (t * 2 ^ d)) F` and block-weigh
     let uBase ← uDist
     D (H *ᵥ regularSparseVec α uBase)
 
-/-- Concrete regular-noise dual-LPN ideal (uniform-target) distinguishing game over a finite ring
-`F`. -/
+/-- Concrete regular-noise dual-LPN ideal (uniform-target) distinguishing game over a finite
+nonempty type `F`. -/
 @[expose] noncomputable def ringDualLPNIdeal {F : Type} [Fintype F] [Nonempty F] (m : ℕ)
     (D : (Fin m → F) → ProbComp Bool) : Game :=
   ProbComp.eval (ProbComp.uniform (Fin m → F) >>= D)
@@ -136,8 +139,8 @@ variable {F TrS2 TrR2 : Type} [CommRing F] {dPprf t m κ : ℕ}
   (⟨H *ᵥ regularSparseVec α uBase, H *ᵥ packBlocks (fun i => (xs i).1.v), Δ,
     H *ᵥ packBlocks (fun i => (xs i).2)⟩, fun i => (xs i).1)
 
-/-- Layer-2 slot-`j` OT2-receiver distinguisher wrapping `spvoleToOTRecvDist` inside
-`Game.piSlotDistinguisher` across the `t` SPVOLE trees. -/
+/-- Layer-2 slot-`j` OT2-receiver distinguisher passing `Game.piSlotDistinguisher` across the `t`
+SPVOLE trees into `spvoleToOTRecvDist`. -/
 @[expose] noncomputable def svToLayer2OTRecvDist [Fintype F]
     (G2 : PRG.Generator (BitString κ) (BitString (2 * κ))) (leaf : BitString κ → F)
     (ot2 : BaseOTScheme dPprf (BitString κ) TrS2 TrR2)
@@ -152,8 +155,8 @@ variable {F TrS2 TrR2 : Type} [CommRing F] {dPprf t m κ : ℕ}
       (svSenderTreeSim G2 leaf simOT2R Δ α uBase vBase)
       (fun xs => D (svSenderCompress H Δ α uBase xs)) j) s
 
-/-- Layer-2 slot-`j` selective PPRF distinguisher wrapping `spvoleToPPRFDist` inside
-`Game.piSlotDistinguisher` across the `t` SPVOLE trees. -/
+/-- Layer-2 slot-`j` selective PPRF distinguisher passing `Game.piSlotDistinguisher` across the
+`t` SPVOLE trees into `spvoleToPPRFDist`. -/
 @[expose] noncomputable def svToLayer2PPRFDist [Fintype F]
     (G2 : PRG.Generator (BitString κ) (BitString (2 * κ))) (leaf : BitString κ → F)
     (ot2 : BaseOTScheme dPprf (BitString κ) TrS2 TrR2)
@@ -198,8 +201,8 @@ variable {F TrS2 TrR2 : Type} [CommRing F] {dPprf t m κ : ℕ}
     H *ᵥ packBlocks fun i x => leaf (GGM.evalBits G2 (xs i).1.rootSeed x)⟩,
     fun i => (xs i).1)
 
-/-- Layer-2 slot-`j` OT2-sender distinguisher wrapping `spvoleToOTSenderDist` inside
-`Game.piSlotDistinguisher` across the `t` SPVOLE trees. -/
+/-- Layer-2 slot-`j` OT2-sender distinguisher passing `Game.piSlotDistinguisher` across the `t`
+SPVOLE trees into `spvoleToOTSenderDist`. -/
 @[expose] noncomputable def svToLayer2OTSenderDist
     (G2 : PRG.Generator (BitString κ) (BitString (2 * κ))) (leaf : BitString κ → F)
     (ot2 : BaseOTScheme dPprf (BitString κ) TrS2 TrR2)
@@ -214,10 +217,11 @@ variable {F TrS2 TrR2 : Type} [CommRing F] {dPprf t m κ : ℕ}
       (svRecvTreeSim G2 leaf simOT2S Δ α uBase wBase)
       (fun xs => D (svRecvCompress G2 leaf H Δ α uBase xs)) j) s
 
-/-- **Shared Layer-2 multi-tree corrupted-sender bound:** over any finite commutative ring `F`,
-replacing `t` real SPVOLE trees by `t` `spvoleSenderSim` trees costs at most the sum over `j` of
-OT2-receiver advantage (`svToLayer2OTRecvDist`) plus selective PPRF advantage
-(`svToLayer2PPRFDist`). -/
+/-- **Shared Layer-2 multi-tree corrupted-sender bound:** over any finite commutative ring `F`
+equipped with a leaf bijection `leafEquiv : BitString κ ≃ F` (forcing `|F| = 2 ^ κ`) and valid
+base correlations `hwBase : ∀ i, wBase i = uBase i * Δ + vBase i`, replacing `t` real SPVOLE
+trees by `t` `spvoleSenderSim` trees costs at most the sum over `j` of OT2-receiver advantage
+(`svToLayer2OTRecvDist`) plus selective PPRF advantage (`svToLayer2PPRFDist`). -/
 theorem svSender_multiTree_advantage_le [Fintype F]
     (G2 : PRG.Generator (BitString κ) (BitString (2 * κ))) (leafEquiv : BitString κ ≃ F)
     (ot2 : BaseOTScheme dPprf (BitString κ) TrS2 TrR2)
@@ -252,9 +256,10 @@ theorem svSender_multiTree_advantage_le [Fintype F]
         (svSenderTreeSim G2 leafEquiv simOT2R Δ α uBase vBase)
         (fun xs => D (svSenderCompress H Δ α uBase xs)) j)
 
-/-- **Shared Layer-2 multi-tree corrupted-receiver bound:** over any commutative ring `F`,
-replacing `t` real SPVOLE trees by `t` `spvoleReceiverSim` trees costs at most the sum over `j`
-of OT2-sender advantage (`svToLayer2OTSenderDist`). -/
+/-- **Shared Layer-2 multi-tree corrupted-receiver bound:** over any commutative ring `F` with
+valid base correlations `hwBase : ∀ i, wBase i = uBase i * Δ + vBase i`, replacing `t` real
+SPVOLE trees by `t` `spvoleReceiverSim` trees costs at most the sum over `j` of OT2-sender
+advantage (`svToLayer2OTSenderDist`). -/
 theorem svRecv_multiTree_advantage_le
     (G2 : PRG.Generator (BitString κ) (BitString (2 * κ))) (leaf : BitString κ → F)
     (ot2 : BaseOTScheme dPprf (BitString κ) TrS2 TrR2)

@@ -1595,7 +1595,7 @@ positive security parameter. -/
 theorem not_ringDualLPN_zeroCode : ¬ zeroRingCode.RingDualLPN := by
   intro h
   let D : ℕ → List (List Bool) → ProbComp Bool := fun _ ws => pure !((ws.getD 0 []).getD 0 true)
-  have hD : IsPPTOn encRingVecInput encBool fun p => D p.1 p.2 := by dsimp only [D]; realize_ppt
+  have hD : IsPPTOn encWordVecInput encBool fun p => D p.1 p.2 := by dsimp only [D]; realize_ppt
   refine not_negligible_const advantage_pure_true_uniformBool_ne_zero
     (negligible_of_le ((h D hD).shift 1) fun n => ?_)
   have hReal : zeroRingCode.ringDualLPNRealGame D (n + 1) = PMF.pure true := by
