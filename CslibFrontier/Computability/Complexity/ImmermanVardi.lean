@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.ImmermanVardi.Tableau.Accep
 public import CslibFrontier.Computability.Complexity.ImmermanVardi.Input
 public import CslibFrontier.Logics.FirstOrder.Ordered.FullTuple.LeastFixedPoint
 public import CslibFrontier.Logics.FirstOrder.Ordered.FullTuple.Power
+public import CslibFrontier.Logics.FirstOrder.Operator.InflationaryFixedPoint
 import CslibFrontier.Computability.Complexity.ImmermanVardi.Machine
 
 /-!
@@ -29,11 +30,18 @@ symbols are defined directly from the actual binary encoding. A fixed tuple widt
 machine's time, input length, and finite feature tags for all input sizes. Pullback along the
 canonical full-tuple interpretation gives one sentence over the original input universe.
 
+## Main definitions
+
+* `FO.Ordered.IFPDefinable`: ordered queries definable by one FO(IFP) sentence.
+
 ## Main results
 
 * `FO.Ordered.LFPDefinable.of_encodedLanguage_mem_P`: every native polynomial-time ordered
   query has a uniform checked FO(LFP) sentence.
 * `FO.Ordered.lfpDefinable_iff_encodedLanguage_mem_P`: FO(LFP) captures native polynomial time.
+* `FO.Ordered.ifpDefinable_iff_lfpDefinable`: Gurevich–Shelah equivalence `FO(IFP) = FO(LFP)`
+  on ordered queries.
+* `FO.Ordered.ifpDefinable_iff_encodedLanguage_mem_P`: FO(IFP) captures native polynomial time.
 
 ## References
 
@@ -91,6 +99,34 @@ theorem lfpDefinable_iff_encodedLanguage_mem_P {L : Language} [L.IsRelational]
     (v : Vocabulary L) (K : Query L) :
     LFPDefinable K ↔ K.encodedLanguage v ∈ P encStructure :=
   ⟨fun h => h.encodedLanguage_mem_P v, LFPDefinable.of_encodedLanguage_mem_P v⟩
+
+/-- One FO(IFP) sentence defines the ordered query uniformly over all canonical ordered
+structures. -/
+@[expose] def IFPDefinable {L : Language} (K : Query L) : Prop :=
+  ∃ φ : IFP.Formula (language L) [] Empty,
+    ∀ M : Structure L, M ∈ K ↔
+      φ.Realize (M := M) IFP.interpretation ScopedEnv.empty Empty.elim
+
+/-- On canonically ordered finite structures, FO(IFP) and FO(LFP) define the same queries,
+by the Gurevich–Shelah theorem (`Cslib.Logic.FO.IFP.exists_lfp_iff_ifp` and
+`Cslib.Logic.FO.IFP.realize_lfp_eq_ifp`). -/
+theorem ifpDefinable_iff_lfpDefinable {L : Language} (K : Query L) :
+    IFPDefinable K ↔ LFPDefinable K := by
+  constructor
+  · rintro ⟨φ, hφ⟩
+    obtain ⟨ψ, hψ⟩ := IFP.exists_lfp_iff_ifp φ
+    exact ⟨ψ, fun M => (hφ M).trans (hψ (M := M) ScopedEnv.empty Empty.elim).symm⟩
+  · rintro ⟨φ, hφ⟩
+    exact ⟨φ.val, fun M => (hφ M).trans
+      (IFP.realize_lfp_eq_ifp φ.val φ.property ScopedEnv.empty Empty.elim)⟩
+
+/-- **FO(IFP) captures polynomial time:** combining Gurevich–Shelah (`FO(IFP) = FO(LFP)`) with
+Immerman–Vardi (`FO(LFP) = P`), a single FO(IFP) sentence defines an ordered query exactly when
+its source-only encoded language is decidable in native polynomial time. -/
+theorem ifpDefinable_iff_encodedLanguage_mem_P {L : Language} [L.IsRelational]
+    (v : Vocabulary L) (K : Query L) :
+    IFPDefinable K ↔ K.encodedLanguage v ∈ P encStructure :=
+  (ifpDefinable_iff_lfpDefinable K).trans (lfpDefinable_iff_encodedLanguage_mem_P v K)
 
 end FO.Ordered
 end Cslib.Logic
