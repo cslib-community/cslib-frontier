@@ -138,6 +138,23 @@ Ben Adida.
 *Proceedings of the 17th USENIX Security Symposium (USENIX Security 2008)*, 335–348, USENIX Association, 2008 (bibliography key `Adida2008`). https://www.usenix.org/conference/17th-usenix-security-symposium/helios-web-based-open-audit-voting . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal section or theorem locators are attributed here.
 Cited in [VerifiableVoting.lean](../CslibFrontier/Crypto/Protocols/Voting/VerifiableVoting.lean) for Helios-style homomorphic ElGamal tallying, ballot-validity verification, and receipt-freeness boundaries.
 
+<a id="adya1999"></a>
+## adya1999
+
+Atul Adya.
+*Weak Consistency: A Generalized Theory and Optimistic Implementations for Distributed Transactions*.
+PhD thesis, Massachusetts Institute of Technology, 1999 (MIT/LCS/TR-786; bibliography key `Adya1999`).
+Bibliographic metadata only (`references.bib`); the primary text was not inspected locally and no internal section or theorem locators are attributed here.
+Cited at paper level by [Transactions/History.lean](../CslibFrontier/Computability/Distributed/Transactions/History.lean), [Transactions/AdyaDSG.lean](../CslibFrontier/Computability/Distributed/Transactions/AdyaDSG.lean), and [Transactions/Anomalies.lean](../CslibFrontier/Computability/Distributed/Transactions/Anomalies.lean).
+
+<a id="adyaliskovoneil2000"></a>
+## adyaliskovoneil2000
+
+Atul Adya, Barbara Liskov and Patrick O'Neil.
+"Generalized Isolation Level Definitions."
+*Proceedings of the 16th International Conference on Data Engineering (ICDE 2000)*, 67–78, IEEE Computer Society, 2000 (bibliography key `AdyaLiskovONeil2000`). https://doi.org/10.1109/ICDE.2000.839388 . Bibliographic metadata only (`references.bib`); the primary text was not inspected locally and no internal section or theorem locators are attributed here.
+Cited at paper level by [Transactions/History.lean](../CslibFrontier/Computability/Distributed/Transactions/History.lean) and [Transactions/AdyaDSG.lean](../CslibFrontier/Computability/Distributed/Transactions/AdyaDSG.lean).
+
 <a id="afekattiyadolevgafnimerrittshavit1993"></a>
 ## afekattiyadolevgafnimerrittshavit1993
 
@@ -664,7 +681,7 @@ Checked firsthand against the published *Tohoku Math.
 J.* PDF on 2026-12-18 UTC: §0.2 (p. 630, Euclidean lattice degree `deĝ Ē = -log vol Ē`, slope `μ`, maximal slope `μ_max`, semistability, duals, and slope filtration), §0.3 (pp. 630–631, eq. (1) p. 630 `μ(Ē₁ ⊗ Ē₂) = μ(Ē₁) + μ(Ē₂)`, Conjecture 0.1 eq. (2) p. 631 stating Bost's conjecture `μ_max(Ē₁ ⊗ Ē₂) = μ_max(Ē₁) + μ_max(Ē₂)` and attributing it in fn. 1 to Bost's July 1997 Oberwolfach talk, noting equivalence with tensor-product preservation of semistability, and Proposition 0.2 eq. (3) p. 631 giving the `(1 / 2) log rk(Ē₁ ⊗ Ē₂)` upper bound), Theorem 0.4 (p. 632 eq. (5), proved §3.4 p. 638, `[K : ℚ] / 2 log rk(Ē₁ ⊗ Ē₂)` bound for Hermitian `o_K`-lattices), §1.1–1.2 (pp. 633–634, proto-abelian category of Euclidean lattices, Hilbert–Schmidt vs operator norm, rank-1 sublattice bound `vol L̄ ≥ 1`, and Remark 1.1 pp. 634–635 Hermite-constant bound `μ(Ē) ≤ (1 / 2) log γ_r`), §3.1 (p. 636, `Alt^p Ē` inner product `⟨v₁ ∧ ⋯ ∧ v_p, w₁ ∧ ⋯ ∧ w_p⟩ = det(⟨vᵢ, w_j⟩)` and eqs. (11)–(12)), §3.5 Question (1) (p. 638, asking whether alternate powers of a semistable Hermitian lattice are semistable and noting that `Alt^2(Ē₁ ⊥ Ē₂)` splits isomorphically as `Alt^2 Ē₁ ⊥ Ē₁ ⊗ Ē₂ ⊥ Alt^2(Ē₂)` so a positive answer implies Bost's conjecture), and §5.1 Lemma 5.1 (p. 643 eq. (24), `ν(M₁ ⊗ M₂) ≤ μ_max(M₁) + μ_max(M₂)`).
 Note that in arXiv:1008.1553v1 (pp. 1–27), published Theorem 0.4 is numbered Theorem 0.5 (p. 5), §3.5 Question 1 (p. 12) also asks about symmetric powers, and an additional Proposition 0.6 claiming a counterexample to `nef ⊗ nef` being nef was relaxed in the published version to an expectation (§4.3, p. 641).
 The paper cites [deshalitparzanchevski2012](#deshalitparzanchevski2012) (as its 2006 preprint `[12]`) and Zannier (fn. 2, p. 631) for rank-`≤ 3` sublattice results; it does not prove the exact `(2, 2)` or `(2, 3)` tensor cases or low-rank exterior-square cases itself.
-Cited in [TensorProduct.lean](../CslibFrontier/Foundations/Analysis/Lattice/TensorProduct.lean), [TensorProductRankTwo.lean](../CslibFrontier/Foundations/Analysis/Lattice/TensorProductRankTwo.lean), [BostLowRank.lean](../CslibFrontier/Foundations/Analysis/Lattice/BostLowRank.lean) (Conjecture 0.1 eq. (2), Proposition 0.2 eq. (3)), and [BostTwoThree.lean](../CslibFrontier/Foundations/Analysis/Lattice/BostTwoThree.lean) (Conjecture 0.1 eq. (2)).
+Cited in [TensorProduct.lean](../CslibFrontier/Foundations/Analysis/Lattice/TensorProduct.lean), [TensorProductRankTwo.lean](../CslibFrontier/Foundations/Analysis/Lattice/TensorProductRankTwo.lean), [BostLowRank.lean](../CslibFrontier/Foundations/Analysis/Lattice/BostLowRank.lean) (Conjecture 0.1 eq. (2), Proposition 0.2 eq. (3)), [BostTwoThree.lean](../CslibFrontier/Foundations/Analysis/Lattice/BostTwoThree.lean) (Conjecture 0.1 eq. (2)), [ExteriorSquare.lean](../CslibFrontier/Foundations/Analysis/Lattice/ExteriorSquare.lean) (§3.1, §3.5 Question (1)), [ExteriorSquareKlein.lean](../CslibFrontier/Foundations/Analysis/Lattice/ExteriorSquareKlein.lean) (§3.1, §3.5 Question (1)), and [ExteriorSquareRankFour.lean](../CslibFrontier/Foundations/Analysis/Lattice/ExteriorSquareRankFour.lean) (§3.1, §3.5 Question (1)).
 
 <a id="andreev1989"></a>
 ## andreev1989
@@ -1438,6 +1455,16 @@ Advances in Cryptology — EUROCRYPT '92, Lecture Notes in Computer Science 658,
 The primary text was not inspected, and no theorem number is claimed.
 `CslibFrontier/Crypto/Protocols/UC/Constructions/UCAdaptiveOTPChannel` formalizes an original library construction of an erasing Diffie–Hellman one-time-pad channel in this repository's call-bounded snapshot adaptive UC model rather than a cited theorem of this paper.
 
+<a id="beckner1975"></a>
+## beckner1975
+
+William Beckner.
+"Inequalities in Fourier Analysis on $R^n$."
+*Proceedings of the National Academy of Sciences* 72(2), 638–641, February 1975 (bibliography key `Beckner1975`).
+DOI: [10.1073/pnas.72.2.638](https://doi.org/10.1073/pnas.72.2.638).
+Checked firsthand on 2026-12-18 UTC and re-verified on 2026-12-19 UTC against the [published PNAS PDF](https://www.pnas.org/doi/pdf/10.1073/pnas.72.2.638) (pp. 638–641, SHA-256 `799d119dbd5f124abe454322485b11675de401cb9e3601cbee7187b9e561e464`): Theorem 1 (p. 638, eqs. [5]–[6], sharp Hausdorff–Young inequality on $\mathbb{R}^n$ with sharp constant $A_p^n$, written $(A_p)^n$ in eq. [5], where $A_p = [p^{1/p} / (p')^{1/p'}]^{1/2}$ in eq. [6] is the one-dimensional factor for $1 < p \le 2$ and $1/p + 1/p' = 1$), Theorem 2 (p. 638, eqs. [7]–[8], contraction of the Mehler kernel operator $T_\omega : L^p(d\mu) \to L^{p'}(d\mu)$ for $\omega = i \sqrt{p - 1}$), Lemma 1 (p. 639, eq. [9], complex two-point inequality on two-point Bernoulli space), and Lemma 2 (p. 639, full $L^p \to L^q$ product-kernel operator contraction $T_1 T_2$ for bounded factors with $p \le q$, using Minkowski's integral inequality in footnote $\dagger$ citing E. M. Stein 1970, p. 271).
+Cited in [BecknerTwoPoint.lean](../CslibFrontier/Foundations/Analysis/Fourier/BecknerTwoPoint.lean) and [MinkowskiIntegral.lean](../CslibFrontier/Foundations/MeasureTheory/Integral/MinkowskiIntegral.lean) for Lemma 1 (`norm_add_mul_I_sqrt_twoPoint_le` and `eLpNorm_twoPointOp_le`) and Lemma 2 (`eLpNorm_kernelOp_prod_le`, implemented as a single-input product-kernel estimate with bound `C₁ * C₂` under documented Fubini, measurability, and integrability assumptions rather than the full operator contraction for bounded factors).
+
 <a id="beeckenmittmannsaxena2013"></a>
 ## beeckenmittmannsaxena2013
 
@@ -1598,6 +1625,14 @@ Samuel W. Bent and John W. John.
 *Proceedings of the Seventeenth Annual ACM Symposium on Theory of Computing (STOC '85)*, 213–216, ACM, 1985. https://doi.org/10.1145/22145.22168 . Bibliographic metadata from secondary records, checked on 2026-11-29.
 The primary text was not inspected.
 Cited in [Algorithms/Lean/Query/Select/LowerBound.lean](../CslibFrontier/Algorithms/Lean/Query/Select/LowerBound.lean) solely as the open `2n - o(n)` median-selection lower bound remaining under `#3279`.
+
+<a id="berensonetal1995"></a>
+## berensonetal1995
+
+Hal Berenson, Phil Bernstein, Jim Gray, Jim Melton, Elizabeth O'Neil and Patrick O'Neil.
+"A Critique of ANSI SQL Isolation Levels."
+*Proceedings of the 1995 ACM SIGMOD International Conference on Management of Data*, 1–10, ACM, 1995 (bibliography key `BerensonEtAl1995`). https://doi.org/10.1145/223784.223785 . Bibliographic metadata only (`references.bib`); the primary text was not inspected locally and no internal section or theorem locators are attributed here.
+Cited at paper level by [Transactions/AdyaDSG.lean](../CslibFrontier/Computability/Distributed/Transactions/AdyaDSG.lean) and [Transactions/Anomalies.lean](../CslibFrontier/Computability/Distributed/Transactions/Anomalies.lean).
 
 <a id="berge57"></a>
 ## berge57
@@ -2366,7 +2401,7 @@ Jean-Benoît Bost.
 *Inventiones Mathematicae* 118(2), 223–253, 1994 (bibliography key `Bost1994`). https://doi.org/10.1007/BF01231533 ; GDZ digitized scan https://gdz.sub.uni-goettingen.de/id/PPN356556735_0118 (PURL `http://resolver.sub.uni-goettingen.de/purl?PID=PPN356556735_0118|LOG_0016`, 33 PDF pages: GDZ cover on PDF p. 1, printed pp. 223–253 on PDF pp. 2–32, blank PDF p. 33; 2,393,919 bytes, SHA-256 `41c70fb538cf2375f0fb953b3a0933242af1fcda0b4477b2939a5565495c4591`).
 Checked firsthand visually against the published journal GDZ scan on 2026-12-18 UTC: §0.1 (printed pp. 224–225, PDF pp. 3–4, Arakelov degree `deĝ Ē = deĝ Λ^max Ē`, GIT Chow semi-stability, and Theorem I eq. (0.1)), §0.2 Theorem II eq. (0.2) (pp. 225–226, PDF pp. 4–5), §0.3 Remark ii) eqs. (0.3)–(0.4) (pp. 226–227, PDF pp. 5–6, specialization to `K = ℚ` Euclidean lattices relating `-(rk E)⁻¹ deĝ Ē` to successive minima and Stuhler–Grayson instability), §2.1 Propositions 2.1 and 2.2 (pp. 236–237, PDF pp. 15–16, `SL(N)_ℤ`-invariant homogeneous polynomials inducing regular sections of `L^⊗D ⊗ (Λ^N E)^⊗(Ddδ/N)` and eq. (2.3) norm bound via `|||P||| = sup_{v ≠ 0} |P(v)| / ||v||^D`), §2.3 (pp. 238–239, PDF pp. 17–18, proof of Theorem I via invariant polynomials), and §4.1 Proposition 4.1 / eq. (4.2) (pp. 244–245, PDF pp. 23–24, direct discriminant-invariant inequality for smooth hypersurfaces of degree `d ≥ 2`).
 This paper does not state or prove Bost's tensor-product semistability conjecture, the `(2, 2)` or `(2, 3)` lattice cases, the explicit `1 / 2` binary-cubic matrix-pencil discriminant constant, or exterior-square semistability; it supplies the arithmetic `SL(N)_ℤ`-invariant-polynomial background (Propositions 2.1–2.2 and §4.1).
-Cited in [TensorProduct.lean](../CslibFrontier/Foundations/Analysis/Lattice/TensorProduct.lean), [TensorProductRankTwo.lean](../CslibFrontier/Foundations/Analysis/Lattice/TensorProductRankTwo.lean), [BostLowRank.lean](../CslibFrontier/Foundations/Analysis/Lattice/BostLowRank.lean) (§2.1 Proposition 2.2, §4.1 background for invariant-polynomial bounds), and [BostTwoThree.lean](../CslibFrontier/Foundations/Analysis/Lattice/BostTwoThree.lean) (§2.1 Proposition 2.2, §4.1 background for `abs_discCubic_pencil_le_half`).
+Cited in [TensorProduct.lean](../CslibFrontier/Foundations/Analysis/Lattice/TensorProduct.lean), [TensorProductRankTwo.lean](../CslibFrontier/Foundations/Analysis/Lattice/TensorProductRankTwo.lean), [BostLowRank.lean](../CslibFrontier/Foundations/Analysis/Lattice/BostLowRank.lean) (§2.1 Proposition 2.2, §4.1 background for invariant-polynomial bounds), [BostTwoThree.lean](../CslibFrontier/Foundations/Analysis/Lattice/BostTwoThree.lean) (§2.1 Proposition 2.2, §4.1 background for `abs_discCubic_pencil_le_half`), [ExteriorSquare.lean](../CslibFrontier/Foundations/Analysis/Lattice/ExteriorSquare.lean) (§2.1 Proposition 2.2, §2.3 background), [ExteriorSquareKlein.lean](../CslibFrontier/Foundations/Analysis/Lattice/ExteriorSquareKlein.lean) (§2.1 Proposition 2.2, §2.3 background for the Klein/Plücker invariant), and [ExteriorSquareRankFour.lean](../CslibFrontier/Foundations/Analysis/Lattice/ExteriorSquareRankFour.lean) (§2.1 Proposition 2.2, §2.3 background).
 
 <a id="bost2001"></a>
 ## bost2001
@@ -2376,7 +2411,7 @@ Jean-Benoît Bost.
 *Publications Mathématiques de l'IHÉS* 93, 161–221, 2001 (bibliography key `Bost2001`). https://doi.org/10.1007/s10240-001-8191-3 ; published journal PDF via Numdam https://www.numdam.org/articles/10.1007/s10240-001-8191-3/ (`PMIHES_2001__93__161_0`, 61 PDF pages, printed pp. 161–221 with `PDF page = printed page - 160`, 469,198 bytes, SHA-256 `2102c7b7fac0595499f9d6d89b90b71042e0752ca1305efa537c404b2ea353ee`).
 Checked firsthand against the published Numdam PDF on 2026-12-18 UTC: §4.1.1 (printed pp. 194–196, PDF pp. 34–36: Hermitian vector bundles over `Spec O_K`, tensor products and exterior/symmetric powers with fn. 11 on canonical tensor/exterior Hermitian structures, Arakelov degree eq. (4.1) p. 195, normalized degree `deĝ_n`, slope `μ̂`, maximal/minimal slopes `μ̂_max` and `μ̂_min`, duality eq. (4.2) `μ̂_max(Ē) = -μ̂_min(Ēˇ)` p. 195, Lemma 4.1 p. 196, and Lemma 4.2(i)–(ii) eqs. (4.4)–(4.5) p. 196 giving Arakelov-degree additivity along saturated filtrations and rank-1 line-bundle twists), §4.1.2 (pp. 196–197, PDF pp. 36–37, symmetric-power maximal-slope bound eq. (4.6) citing `[Bos98]` and weak Lemma 4.3 eq. (4.7)), and §4.1.4 (pp. 199–201, PDF pp. 39–41: linear-map height eq. (4.10) p. 199, Proposition 4.5 eq. (4.11) p. 199 injective-map slope inequality, and Proposition 4.6 eq. (4.14) pp. 200–201 filtered slope inequality).
 This paper does not state or prove Bost's tensor-product semistability conjecture, the `(2, 2)` or `(2, 3)` lattice cases, or exterior-square semistability; it supplies the Hermitian-bundle slope calculus and saturated-filtration slope inequalities.
-Cited in [TensorProduct.lean](../CslibFrontier/Foundations/Analysis/Lattice/TensorProduct.lean), [TensorProductRankTwo.lean](../CslibFrontier/Foundations/Analysis/Lattice/TensorProductRankTwo.lean), [BostLowRank.lean](../CslibFrontier/Foundations/Analysis/Lattice/BostLowRank.lean) (§4.1.1 Lemma 4.2, §4.1.4 Propositions 4.5–4.6), and [BostTwoThree.lean](../CslibFrontier/Foundations/Analysis/Lattice/BostTwoThree.lean) (§4.1.1 Lemma 4.2, §4.1.4 Propositions 4.5–4.6).
+Cited in [TensorProduct.lean](../CslibFrontier/Foundations/Analysis/Lattice/TensorProduct.lean), [TensorProductRankTwo.lean](../CslibFrontier/Foundations/Analysis/Lattice/TensorProductRankTwo.lean), [BostLowRank.lean](../CslibFrontier/Foundations/Analysis/Lattice/BostLowRank.lean) (§4.1.1 Lemma 4.2, §4.1.4 Propositions 4.5–4.6), [BostTwoThree.lean](../CslibFrontier/Foundations/Analysis/Lattice/BostTwoThree.lean) (§4.1.1 Lemma 4.2, §4.1.4 Propositions 4.5–4.6), [ExteriorSquare.lean](../CslibFrontier/Foundations/Analysis/Lattice/ExteriorSquare.lean) (§4.1.1 fn. 11, eq. (4.2), Lemma 4.2(i)), [ExteriorSquareKlein.lean](../CslibFrontier/Foundations/Analysis/Lattice/ExteriorSquareKlein.lean) (§4.1.1 fn. 11, Lemma 4.2(i)), and [ExteriorSquareRankFour.lean](../CslibFrontier/Foundations/Analysis/Lattice/ExteriorSquareRankFour.lean) (§4.1.1 eq. (4.2) & Lemma 4.2(i), §4.1.4 Propositions 4.5–4.6).
 
 <a id="bost2016"></a>
 ## bost2016
@@ -2849,6 +2884,14 @@ In [Induction.lean](../CslibFrontier/Logics/Propositional/Algebraic/Induction.le
 Because the paper defines Nullstellensatz degree as multiplier degree `maxᵢ deg(Qᵢ)` (§2, pp. 3–4) while `Cslib.Logic.PL.NS.degree` measures `maxᵢ (deg(Pᵢ) + deg(Qᵢ))`, `NS.refutableInDegree_inductionCNF` strengthens Theorem 1 directly on `(CNF.inductionCNF n).toBoolPolys R` (without Boolean axioms) over every commutative ring `R` to `NS.degree ≤ Nat.log 2 (n + 1) + 1` for every `n : ℕ` by telescoping Bennett's reversible path-pebbling strategy (`CslibFrontier/Computability/Pebbling/ReversiblePath.lean`).
 For Theorem 4, `NS.not_refutableInDegree_inductionCNF` formalizes only the `IND_{n+1}` lower bound (not `NEARPHP_N`) over every nontrivial commutative ring `R` as `¬ NS.RefutableInDegree … (Nat.log 2 (n + 1))` for every `n : ℕ`, proved via Bennett's reversible path-pebbling lower bound (`ReversiblePath.lean`) and a characteristic-free Nullstellensatz design rather than Buss–Pitassi's `NEARPHP_N` / block-respecting designs (§§4.2–6); since `NS.degree ≤ m + 2`, this implies `m ≥ ⌊log₂(n + 1)⌋ - 1` for every `n : ℕ`, matching or strengthening Theorem 4 everywhere.
 Combining both directions, `NS.refutableInDegree_inductionCNF_iff` pins static NS refutability in degree `d` to `n + 1 < 2 ^ d` for every `n, d : ℕ`, contrasting with width-`2` / `(2 * n + 3)`-line resolution refutations (`CNF.refutableInWidth_inductionCNF`, `CNF.refutableInSize_inductionCNF`), degree-`2` / `4 * (n + 1)`-size Boolean-axiom-free PC refutations (`PC.refutableInDegree_inductionCNF`, `PC.refutableInSize_inductionCNF`, exact threshold `2 ≤ d` for `n ≥ 1` in `PC.refutableInDegree_inductionCNF_iff`), degree-`3` PCR refutations (`PC.refutableInDegree_inductionCNF_toPCRPolys`), and the unconditional unbounded separation (`exists_inductionCNF_degree_separation`).
+
+<a id="cahillrohmfekete2009"></a>
+## cahillrohmfekete2009
+
+Michael J. Cahill, Uwe Röhm and Alan D. Fekete.
+"Serializable Isolation for Snapshot Databases."
+*ACM Transactions on Database Systems* 34(4), 20:1–20:42, ACM, 2009 (bibliography key `CahillRohmFekete2009`). https://doi.org/10.1145/1620585.1620587 . Bibliographic metadata only (`references.bib`); the primary text was not inspected locally and no internal section or theorem locators are attributed here.
+Cited at paper level by [Transactions/Protocols.lean](../CslibFrontier/Computability/Distributed/Transactions/Protocols.lean).
 
 <a id="cai89"></a>
 ## cai89
@@ -4642,6 +4685,14 @@ Uriel Feige, Prabhakar Raghavan, David Peleg and Eli Upfal.
 *SIAM Journal on Computing* 23(5), 1001–1018, 1994 (bibliography key `FeigeRaghavanPelegUpfal1994`). https://doi.org/10.1137/S0097539791195877 . Bibliographic metadata only; the full text was not inspected locally and no internal section or theorem numbers are attributed here.
 Cited at paper level by [NoisyUniversalRelationAndEIRS.lean](../CslibFrontier/Computability/Circuit/Boolean/NoisyUniversalRelationAndEIRS.lean).
 
+<a id="feketeetal2005"></a>
+## feketeetal2005
+
+Alan Fekete, Dimitrios Liarokapis, Elizabeth O'Neil, Patrick O'Neil and Dennis Shasha.
+"Making Snapshot Isolation Serializable."
+*ACM Transactions on Database Systems* 30(2), 492–528, ACM, 2005 (bibliography key `FeketeEtAl2005`). https://doi.org/10.1145/1071610.1071615 . Bibliographic metadata only (`references.bib`); the primary text was not inspected locally and no internal section or theorem locators are attributed here.
+Cited at paper level by [Transactions/AdyaDSG.lean](../CslibFrontier/Computability/Distributed/Transactions/AdyaDSG.lean), [Transactions/Anomalies.lean](../CslibFrontier/Computability/Distributed/Transactions/Anomalies.lean), and [Transactions/Protocols.lean](../CslibFrontier/Computability/Distributed/Transactions/Protocols.lean).
+
 <a id="feldmangrigorescureyzinvempalaxiao2017"></a>
 ## feldmangrigorescureyzinvempalaxiao2017
 
@@ -5258,7 +5309,7 @@ Checked firsthand against the published *Israel J. Math.*
 PDF on 2026-12-18 UTC: §1 (pp. 565–568, Euclidean-lattice specialization `k = ℚ` pp. 565–566, Théorème 1.3 p. 567, Corollaire 1.4(2) p. 567 giving `0 ≤ μ̂_max(⊗ Eᵢ) - ∑ μ̂_max(Eᵢ) ≤ (1 / 2) ∑ log dim Eᵢ`, and statement of Bost's conjecture `μ̂_max(E ⊗ F) = μ̂_max(E) + μ̂_max(F)` p. 568), §2.3 (p. 570, slopes, `μ̂_max`, semistability, attainment in a unique subspace of maximal dimension), §2.4–2.5 (p. 571, dual `μ̂(E^∨) = -μ̂(E)`, tensor-product norm and `μ̂(E ⊗ F) = μ̂(E) + μ̂(F)`), §2.7 (p. 572, exterior power `∧^ℓ E` with orthonormal basis `{e_{i₁} ∧ ⋯ ∧ e_{i_ℓ}}`, `μ̂(∧^ℓ E) = ℓ μ̂(E)`, and `det(∧^ℓ u) = (det u)^binom(n - 1, ℓ - 1)`), §5.1 (pp. 579–580, Proposition 5.1 p. 579 for geometrically irreducible group actions and uniqueness of the destabilizing subspace `V` of maximal slope and dimension p. 580), §5.2 (pp. 580–582, eq. (4) p. 581 minimal-rank vector bound `H_{E ⊗ F}(x) ≥ √ℓ exp(-(μ̂(E₁) + μ̂(F₁)))`, Corollaire 5.4 and Corollaire 5.5 p. 582), and §7 Théorème 7.1 (p. 585, proof pp. 585–586, `ℓ μ̂(E) ≤ μ̂_max(∧^ℓ E) ≤ ℓ μ̂_max(E) + (1 / 2) log(n! / (n - ℓ)!)` and corresponding minimum bound).
 Theorem and section numbering matches arXiv:1109.2812v1 (where these appear on pp. 2–5, 9–11, and 13).
 This paper does not prove the lossless `(2, 2)` or `(2, 3)` tensor equalities or the lossless rank-`≤ 4` exterior-square bound; it gives the general logarithmic-loss bounds and the exterior-power metric/slope identities.
-Cited in [TensorProduct.lean](../CslibFrontier/Foundations/Analysis/Lattice/TensorProduct.lean), [TensorProductRankTwo.lean](../CslibFrontier/Foundations/Analysis/Lattice/TensorProductRankTwo.lean), and [BostLowRank.lean](../CslibFrontier/Foundations/Analysis/Lattice/BostLowRank.lean) (§1 Corollaire 1.4(2), §2.3, §5.1).
+Cited in [TensorProduct.lean](../CslibFrontier/Foundations/Analysis/Lattice/TensorProduct.lean), [TensorProductRankTwo.lean](../CslibFrontier/Foundations/Analysis/Lattice/TensorProductRankTwo.lean), [BostLowRank.lean](../CslibFrontier/Foundations/Analysis/Lattice/BostLowRank.lean) (§1 Corollaire 1.4(2), §2.3, §5.1), [ExteriorSquare.lean](../CslibFrontier/Foundations/Analysis/Lattice/ExteriorSquare.lean) (§2.7, §7 Théorème 7.1), [ExteriorSquareKlein.lean](../CslibFrontier/Foundations/Analysis/Lattice/ExteriorSquareKlein.lean) (§2.7, §7 Théorème 7.1), and [ExteriorSquareRankFour.lean](../CslibFrontier/Foundations/Analysis/Lattice/ExteriorSquareRankFour.lean) (§2.7, §7 Théorème 7.1).
 
 <a id="gavinskykempekerenidisrazdewolf2007"></a>
 ## gavinskykempekerenidisrazdewolf2007
@@ -5846,6 +5897,14 @@ Uffe Haagerup.
 "The Grothendieck Inequality for Bilinear Forms on $C^*$-Algebras."
 *Advances in Mathematics* 56(2), 93–116, 1985 (bibliography key `Haagerup1985`). https://doi.org/10.1016/0001-8708(85)90026-X . Bibliographic metadata only; the published article PDF was not inspected firsthand in this pass, so internal theorem and page locators remain unverified.
 Cited by [StateExtraction.lean](../CslibFrontier/Foundations/Analysis/NoncommutativeGrothendieck/StateExtraction.lean) for the Hahn–Banach state-extraction step in the noncommutative Grothendieck inequality.
+
+<a id="habocklevitpapini2024"></a>
+## habocklevitpapini2024
+
+Ulrich Haböck, David Levit and Shahar Papini.
+"Circle STARKs."
+*IACR Cryptology ePrint Archive*, Paper 2024/278, 2024 (bibliography key `HabockLevitPapini2024`). https://eprint.iacr.org/2024/278 . Bibliographic metadata only; the ePrint PDF is gated behind an automated anti-bot challenge so no internal section or theorem locators were verified firsthand (locator not verified).
+Cited in [CircleGroup.lean](../CslibFrontier/Crypto/Protocols/CircleSTARK/CircleGroup.lean), [Mersenne31.lean](../CslibFrontier/Crypto/Protocols/CircleSTARK/Mersenne31.lean), [TwinCoset.lean](../CslibFrontier/Crypto/Protocols/CircleSTARK/TwinCoset.lean), and [CircleFFT.lean](../CslibFrontier/Crypto/Protocols/CircleSTARK/CircleFFT.lean) for the circle group `C(𝔽_p)` over primes `p ≡ 3 (mod 4)` including Mersenne-31 (`p = 2^31 - 1`), twin-coset and standard-position domains, circle polynomial spaces, and the butterfly Circle FFT interpolation bijection.
 
 <a id="hadamard1893"></a>
 ## hadamard1893
@@ -7835,6 +7894,25 @@ Cited in [KRWUniversal.lean](../CslibFrontier/Computability/Communication/KRWUni
 Dexter C. Kozen.
 *The Design and Analysis of Algorithms*.
 Texts and Monographs in Computer Science, Springer-Verlag, 1992 (bibliography key `Kozen1992`). https://doi.org/10.1007/978-1-4612-4400-4 . Lectures 10–11 ("Union-Find" and "Analysis of Union-Find", pp. 48–57); the book text was not inspected directly in this pass (scope and chapter numbers taken from the bibliographic/table-of-contents record).
+
+<a id="krahn1925"></a>
+## krahn1925
+
+Edgar Krahn.
+"Über eine von Rayleigh formulierte Minimaleigenschaft des Kreises."
+*Mathematische Annalen* 94, 97–100, 1925 (bibliography key `Krahn1925`).
+Open-access GDZ scan http://resolver.sub.uni-goettingen.de/purl?PPN235181684_0094 (5 PDF pp., printed pp. 97–100, SHA-256 `0c6fe24d616e0399c963a41fe922c4428d27bd8b3397a4e55b205f7f64d9688c`).
+Checked firsthand against the GDZ PDF on 2026-12-19 UTC: Theorem (p. 97, eqs. (1)–(3)) states the planar (`n = 2`) Dirichlet first-eigenvalue minimality of the disk among piecewise-analytic equal-area domains, and eq. (17) (p. 100) derives the strict inequality for non-circular domains (higher dimensions `n >= 3` appear in Krahn's 1926 sequel [#krahn1926](#krahn1926)).
+Cited by [FaberKrahn.lean](../CslibFrontier/Foundations/Analysis/Sobolev/FaberKrahn.lean) (via [PolarizationHeatKernel.lean](../CslibFrontier/Foundations/Analysis/Sobolev/PolarizationHeatKernel.lean)) for `faber_krahn_dirichletFirstEig` (`faber_krahn_rayleigh_le`, `faber_krahn_dirichletFirstEig_of_open`), which extends uniformly across all `n : Nat` (including `n = 0, 1`) and arbitrary sets `Omega` with nonempty interior under the `C_c^infty` Rayleigh-quotient infimum `dirichletFirstEig`.
+
+<a id="krahn1926"></a>
+## krahn1926
+
+Edgar Krahn.
+"Über Minimaleigenschaften der Kugel in drei und mehr Dimensionen."
+*Acta et Commentationes Universitatis Dorpatensis (Tartuensis)* A IX, 1–44, 1926 (bibliography key `Krahn1926`). https://ojs.utlib.ee/index.php/tyt/article/view/29446 (monograph pp. 1–44, issue pagination pp. 5–48).
+Section 3 (monograph pp. 39–43) states Dirichlet first-eigenvalue minimality of the `n`-ball for dimensions `n >= 3` among equal-volume domains bounded by piecewise-analytic hypersurfaces, with strict inequality for non-spherical domains (p. 43).
+Cited alongside [#krahn1925](#krahn1925) in [FaberKrahn.lean](../CslibFrontier/Foundations/Analysis/Sobolev/FaberKrahn.lean) and [Entries/FaberKrahn.lean](../CslibFrontierResults/Entries/FaberKrahn.lean).
 
 <a id="krajicek1998"></a>
 ## krajicek1998
