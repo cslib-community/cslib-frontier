@@ -26,6 +26,7 @@ SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
+import bib_loader
 from check_docs import API_DOCS_URL, effective_page_dir
 from site_pages import discover_subsite_pages, doc_exists, esc, guide_pages, resolve_verified_decl_url
 from site_search import (
@@ -2704,10 +2705,16 @@ def load_declaration_index(docs: Path) -> tuple[dict[str, str], dict[str, int]]:
 
 
 def load_bibliography_keys(docs: Path, repo: Path) -> set[str]:
-    for candidate in (docs / "references.bib", repo / "references.bib"):
-        if candidate.is_file():
-            return set(BIB_ENTRY_RE.findall(candidate.read_text(encoding="utf-8")))
-    return set()
+    docs_bib = docs / "references.bib"
+    if docs_bib.is_file():
+        files, _ = bib_loader.discover_bib_files(
+            root=repo, bib_path=docs_bib, bib_dir=repo / "bib", check_nested=False
+        )
+        return {
+            m.group(1) for p in files if p.is_file()
+            for m in BIB_ENTRY_RE.finditer(p.read_text(encoding="utf-8"))
+        }
+    return set(bib_loader.load_bibliography_keys(repo))
 
 
 # ---------------------------------------------------------------------------

@@ -100,6 +100,7 @@ from assumptions_format import (  # noqa: E402
     is_separator_line,
     parse_row_cells,
 )
+import bib_loader  # noqa: E402
 import check_security_premises as csp  # noqa: E402
 import lean_outputs as lo  # noqa: E402
 import results_registry as rr  # noqa: E402
@@ -1104,7 +1105,11 @@ def main(argv: list[str] | None = None) -> int:
     reading = (load_scan_output(args.scan_output)
                if args.scan_output is not None else scan(root, lo.DEFAULT_BUILD_DIR, UPSTREAM_BUILD))
     rows, format_errors = parse_inventory(inventory_path.read_text(encoding="utf-8"))
-    keys = bibliography_keys(BIBLIOGRAPHY.read_text(encoding="utf-8"))
+    keys = (
+        bibliography_keys(BIBLIOGRAPHY.read_text(encoding="utf-8"))
+        if BIBLIOGRAPHY != ROOT / "references.bib"
+        else set(bib_loader.load_bibliography_keys(root))
+    )
     stdout_json = args.json == "-" or args.summary_json
     if args.list:
         if args.json:
