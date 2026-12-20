@@ -8,36 +8,38 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Protocols.AEAD.Committing.AESGCMSIV
-import CslibFrontier.Crypto.Protocols.AEAD.Committing.Polyval
 
 /-!
 # Official RFC 8452 test vectors (`POLYVAL`, `AEAD_AES_128_GCM_SIV`, `AEAD_AES_256_GCM_SIV`)
 
 Kernel-verified conformance tests (`decide` / `decide +kernel`) against the canonical
-`CslibFrontier` definitions in `Polyval.lean` and `AESGCMSIV.lean`:
+`CslibFrontier` definitions in `Polyval.lean` and `AESGCMSIV.lean`. This suite complements the
+existing RFC 8452 checks in `CslibFrontierTests.Crypto.CommittingAEADLimits` (Appendix A two-block
+`POLYVAL`, Appendix C.1 Vectors 1–2 encrypt/decrypt, and Vector 1 1-bit tag tamper) and the
+universal empty-input theorem `polyval_nil` in `Polyval.lean`, adding only non-duplicated coverage:
 
-* **RFC 8452 Appendix A (`POLYVAL`):** two-block worked example, single-block and empty-block
-  evaluations, and `gcmSivHashBlocks` framing / padding / 64-bit little-endian length blocks.
+* **RFC 8452 Appendix A (`POLYVAL`):** intermediate single-block `POLYVAL(H, [X₁])` output and
+  multi-block `gcmSivHashBlocks` framing / padding / 64-bit little-endian length blocks.
 * **RFC 8452 Appendix C.1 (`AEAD_AES_128_GCM_SIV`):** per-nonce key derivation
-  (`gcmSivDeriveKeys128 AES.aes128Encrypt`), three official vectors covering empty plaintext/AAD,
-  8-byte plaintext with empty AAD, and 1-byte AAD with 32-byte multi-block plaintext
-  (`aes128GcmSivCipher.encrypt`, `aes128GcmSivCipher.decrypt`, and wire
-  `GCMSIVCiphertext.toBytes`), plus 1-bit tamper rejection on ciphertext, tag, AAD, and nonce.
+  (`gcmSivDeriveKeys128 AES.aes128Encrypt`), official Vector 3 (32-byte multi-block plaintext with
+  1-byte AAD through `aes128GcmSivCipher.encrypt`, `aes128GcmSivCipher.decrypt`, and wire
+  `GCMSIVCiphertext.toBytes`), and negative tamper rejection for a 1-bit ciphertext flip
+  (Vector 2), 1-byte AAD insertion (`[]` → `[0x01]`, Vector 1), and 1-bit nonce flip (Vector 1).
 * **RFC 8452 Appendix C.2 (`AEAD_AES_256_GCM_SIV`):** per-nonce key derivation
-  (`gcmSivDeriveKeys256 AES.aes256Encrypt`), three official vectors mirroring the C.1 length
-  regimes, and 1-bit tamper rejection on ciphertext, tag, AAD, and nonce.
-* **Security and correctness theorem linkage:** direct witnesses connecting the canonical FIPS 197
-  AES-128 / AES-256 permutations and RFC 8452 vectors to `correct_aes128GcmSivCipher`,
-  `tidy_aes128GcmSivCipher`, `correct_aes256GcmSivCipher`, `tidy_aes256GcmSivCipher`,
-  `prfAdvantage_gcmSivDeriveKeys128_le`, `prfAdvantage_gcmSivDeriveKeys256_le`,
-  `isDeltaUniversalHash_polyvalBits_gcmSivHashBlocks`, `prob_polyval_xor_eq_le`,
-  `prob_gcmSivTagInput_collision_le`, and `gcmSivTagInput_ne_gcmSivCtrBlock`.
+  (`gcmSivDeriveKeys256 AES.aes256Encrypt`), official Vectors 1–3 (0B/0B, 8B/0B, and 32B/1B
+  encrypt, wire serialization, and decrypt), and negative tamper rejection for a 1-bit ciphertext
+  flip, 1-bit tag flip, 1-byte AAD insertion (`[]` → `[0x01]`), and 1-bit nonce flip.
+* **Security theorem instantiations:** concrete FIPS 197 `Equiv.Perm` wrappers instantiating
+  `prfAdvantage_gcmSivDeriveKeys128_le` and `prfAdvantage_gcmSivDeriveKeys256_le` on canonical
+  `AES.aes128Encrypt` / `AES.aes256Encrypt`, plus the 4-vector `POLYVAL` AXU / tag-input collision
+  instantiation of `isDeltaUniversalHash_polyvalBits_gcmSivHashBlocks`, `prob_polyval_xor_eq_le`,
+  and `prob_gcmSivTagInput_collision_le`.
 -/
 
 -- This test module verifies the exported RFC 8452 API and exports no test fixtures.
 set_option linter.privateModule false
 
-namespace CslibFrontierTests.Vectors.RFC8452AesGcmSiv
+namespace CslibFrontierTests.Crypto.Vectors.RFC8452AesGcmSiv
 
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols.AEAD.Committing Cslib.Probability
 open scoped ENNReal
@@ -114,7 +116,7 @@ private theorem gcmSivCtrEncrypt_flipFirstByte {KEnc : Type}
   | cons k ks =>
     simp only [xorBytes, List.zipWith_cons_cons, List.cons_append, xorByte_flipBit0_left]
 
-/-! ### 1. RFC 8452 Appendix A — `POLYVAL` worked example and `gcmSivHashBlocks` framing -/
+/-! ### 1. RFC 8452 Appendix A — intermediate `POLYVAL` and `gcmSivHashBlocks` framing -/
 
 private def appA_H : FixedBytes 16 :=
   ofBytes
@@ -126,32 +128,15 @@ private def appA_X1 : FixedBytes 16 :=
     [0x4f, 0x4f, 0x95, 0x66, 0x8c, 0x83, 0xdf, 0xb6,
      0x40, 0x17, 0x62, 0xbb, 0x2d, 0x01, 0xa2, 0x62]
 
-private def appA_X2 : FixedBytes 16 :=
-  ofBytes
-    [0xd1, 0xa2, 0x4d, 0xdd, 0x27, 0x21, 0xd0, 0x06,
-     0xbb, 0xe4, 0x5f, 0x20, 0xd3, 0xc9, 0xf3, 0x62]
-
 private def appA_expected_single : List Byte :=
   [0xce, 0xda, 0xc6, 0x45, 0x37, 0xff, 0x50, 0x98,
    0x9c, 0x16, 0x01, 0x15, 0x51, 0x08, 0x6d, 0x77]
 
-private def appA_expected : List Byte :=
-  [0xf7, 0xa3, 0xb4, 0x7b, 0x84, 0x61, 0x19, 0xfa,
-   0xe5, 0xb7, 0x86, 0x6c, 0xf5, 0xe5, 0xb7, 0x7e]
-
-/-- RFC 8452 Appendix A: official two-block `POLYVAL(H, [X₁, X₂])` output. -/
-theorem rfc8452_appA_polyval_twoBlocks :
-    (polyval appA_H [appA_X1, appA_X2]).toList = appA_expected := by
-  decide +kernel
-
-/-- RFC 8452 Appendix A: intermediate single-block `POLYVAL(H, [X₁])` output. -/
+/-- RFC 8452 Appendix A: intermediate single-block `POLYVAL(H, [X₁])` output.
+(The two-block `POLYVAL(H, [X₁, X₂])` vector is covered in
+`CslibFrontierTests.Crypto.CommittingAEADLimits`.) -/
 theorem rfc8452_appA_polyval_singleBlock :
     (polyval appA_H [appA_X1]).toList = appA_expected_single := by
-  decide +kernel
-
-/-- RFC 8452 Appendix A boundary: `POLYVAL(H, [])` returns 16 zero bytes. -/
-theorem rfc8452_appA_polyval_empty :
-    (polyval appA_H []).toList = List.replicate 16 0 := by
   decide +kernel
 
 private def rfc8452_nonce : FixedBytes 12 :=
@@ -257,56 +242,14 @@ private theorem c1_deriveKeys_eq :
   Prod.ext (fixedBytes_eq_ofBytes_of_toList_eq rfc8452_c1_deriveKeys.1)
     (fixedBytes_eq_ofBytes_of_toList_eq rfc8452_c1_deriveKeys.2)
 
-private theorem c1_v1_tag_eq :
-    gcmSivTag AES.aes128Encrypt (ofBytes c1_authKey_expected) (ofBytes c1_encKey_expected)
-      rfc8452_nonce [] [] = ofBytes c1_v1_tag := by
-  have h : (gcmSivTag AES.aes128Encrypt (ofBytes c1_authKey_expected) (ofBytes c1_encKey_expected)
-      rfc8452_nonce [] []).toList = c1_v1_tag := by
-    decide +kernel
-  exact fixedBytes_eq_ofBytes_of_toList_eq h
-
 private theorem c1_v2_ct_eq :
     gcmSivCtrEncrypt AES.aes128Encrypt (ofBytes c1_encKey_expected)
       (ofBytes c1_v2_tag) vec_pt8 = c1_v2_ct := by
   decide +kernel
 
-/-- RFC 8452 Appendix C.1 (Vector 1, 0-byte plaintext, 0-byte AAD): encrypt, wire serialization,
-and decrypt. -/
-theorem rfc8452_c1_v1_empty :
-    let sealed := aes128GcmSivCipher.encrypt c1_key [] [] rfc8452_nonce
-    sealed.ciphertext = [] ∧
-    sealed.tag.toList = c1_v1_tag ∧
-    sealed.toBytes = c1_v1_tag ∧
-    aes128GcmSivCipher.decrypt c1_key ⟨[], ofBytes c1_v1_tag⟩ [] rfc8452_nonce = some [] := by
-  dsimp only [aes128GcmSivCipher, gcmSivCipher128, derivedKeyCipher, gcmSivSingleKeyCipher]
-  rw [c1_deriveKeys_eq]
-  dsimp only
-  have hctr0 : gcmSivCtrEncrypt AES.aes128Encrypt (ofBytes c1_encKey_expected)
-      (ofBytes c1_v1_tag) [] = [] := rfl
-  rw [c1_v1_tag_eq, hctr0, c1_v1_tag_eq]
-  exact ⟨rfl, by decide, by decide, by simp⟩
-
-/-- RFC 8452 Appendix C.1 (Vector 2, 8-byte plaintext, 0-byte AAD): encrypt and decrypt. -/
-theorem rfc8452_c1_v2_pt8_aad0 :
-    let sealed := aes128GcmSivCipher.encrypt c1_key vec_pt8 [] rfc8452_nonce
-    sealed.ciphertext = c1_v2_ct ∧
-    sealed.tag.toList = c1_v2_tag ∧
-    aes128GcmSivCipher.decrypt c1_key ⟨c1_v2_ct, ofBytes c1_v2_tag⟩ [] rfc8452_nonce =
-      some vec_pt8 := by
-  have htagList : (gcmSivTag AES.aes128Encrypt (ofBytes c1_authKey_expected)
-      (ofBytes c1_encKey_expected) rfc8452_nonce [] vec_pt8).toList = c1_v2_tag := by
-    decide +kernel
-  have htag := fixedBytes_eq_ofBytes_of_toList_eq htagList
-  have hpt : gcmSivCtrEncrypt AES.aes128Encrypt (ofBytes c1_encKey_expected)
-      (ofBytes c1_v2_tag) c1_v2_ct = vec_pt8 := by
-    rw [← c1_v2_ct_eq, gcmSivCtrEncrypt_involutive]
-  dsimp only [aes128GcmSivCipher, gcmSivCipher128, derivedKeyCipher, gcmSivSingleKeyCipher]
-  rw [c1_deriveKeys_eq]
-  dsimp only
-  rw [htag, c1_v2_ct_eq, hpt, htag]
-  exact ⟨rfl, by decide, by simp⟩
-
-/-- RFC 8452 Appendix C.1 (Vector 3, 32-byte 2-block plaintext, 1-byte AAD): encrypt and decrypt. -/
+/-- RFC 8452 Appendix C.1 (Vector 3, 32-byte 2-block plaintext, 1-byte AAD): encrypt, wire
+serialization, and decrypt. (Vectors 1 and 2 are covered in
+`CslibFrontierTests.Crypto.CommittingAEADLimits`.) -/
 theorem rfc8452_c1_v3_pt32_aad1 :
     let sealed := aes128GcmSivCipher.encrypt c1_key vec_pt32 vec_aad1 rfc8452_nonce
     sealed.ciphertext = c1_v3_ct ∧
@@ -328,14 +271,14 @@ theorem rfc8452_c1_v3_pt32_aad1 :
   rw [c1_deriveKeys_eq]
   dsimp only
   rw [htag, hct, hpt, htag]
-  exact ⟨rfl, by decide, by decide, by simp⟩
+  exact ⟨rfl, by decide, by decide, by simp only [↓reduceIte]⟩
 
-/-- RFC 8452 Appendix C.1 negative tamper checks: flipping 1 bit in ciphertext, tag, AAD, or nonce
-causes `aes128GcmSivCipher.decrypt` to reject with `none`. -/
+/-- RFC 8452 Appendix C.1 negative tamper checks: a 1-bit ciphertext flip (Vector 2), 1-byte AAD
+insertion (`[]` → `[0x01]`, Vector 1), or 1-bit nonce flip (Vector 1) causes
+`aes128GcmSivCipher.decrypt` to reject with `none`. (1-bit tag tamper on Vector 1 is covered in
+`CslibFrontierTests.Crypto.CommittingAEADLimits`.) -/
 theorem rfc8452_c1_tamper_reject :
     aes128GcmSivCipher.decrypt c1_key ⟨flipFirstByte c1_v2_ct, ofBytes c1_v2_tag⟩
-      [] rfc8452_nonce = none ∧
-    aes128GcmSivCipher.decrypt c1_key ⟨[], flipFirstFixedByte (ofBytes c1_v1_tag)⟩
       [] rfc8452_nonce = none ∧
     aes128GcmSivCipher.decrypt c1_key ⟨[], ofBytes c1_v1_tag⟩
       vec_aad1 rfc8452_nonce = none ∧
@@ -354,16 +297,10 @@ theorem rfc8452_c1_tamper_reject :
   have hFlipEnc := fixedBytes_eq_ofBytes_of_toList_eq hFlipEncList
   dsimp only [aes128GcmSivCipher, gcmSivCipher128, derivedKeyCipher]
   rw [c1_deriveKeys_eq]
-  refine ⟨gcmSivDecrypt_eq_none_of_tag_byte0_ne ?_, gcmSivDecrypt_eq_none_of_tag_byte0_ne ?_,
-    gcmSivDecrypt_eq_none_of_tag_byte0_ne ?_, ?_⟩
+  refine ⟨gcmSivDecrypt_eq_none_of_tag_byte0_ne ?_, gcmSivDecrypt_eq_none_of_tag_byte0_ne ?_, ?_⟩
   · dsimp only
     rw [hpt2Flip]
     decide +kernel
-  · dsimp only
-    have hctr0 : gcmSivCtrEncrypt AES.aes128Encrypt (ofBytes c1_encKey_expected)
-        (flipFirstFixedByte (ofBytes c1_v1_tag)) [] = [] := rfl
-    rw [hctr0, c1_v1_tag_eq]
-    decide
   · dsimp only
     have hctr0 : gcmSivCtrEncrypt AES.aes128Encrypt (ofBytes c1_encKey_expected)
         (ofBytes c1_v1_tag) [] = [] := rfl
@@ -466,7 +403,7 @@ theorem rfc8452_c2_v1_empty :
   have hctr0 : gcmSivCtrEncrypt AES.aes256Encrypt (ofBytes c2_encKey_expected)
       (ofBytes c2_v1_tag) [] = [] := rfl
   rw [c2_v1_tag_eq, hctr0, c2_v1_tag_eq]
-  exact ⟨rfl, by decide, by decide, by simp⟩
+  exact ⟨rfl, by decide, by decide, by simp only [↓reduceIte]⟩
 
 /-- RFC 8452 Appendix C.2 (Vector 2, 8-byte plaintext, 0-byte AAD): encrypt and decrypt. -/
 theorem rfc8452_c2_v2_pt8_aad0 :
@@ -486,9 +423,10 @@ theorem rfc8452_c2_v2_pt8_aad0 :
   rw [c2_deriveKeys_eq]
   dsimp only
   rw [htag, c2_v2_ct_eq, hpt, htag]
-  exact ⟨rfl, by decide, by simp⟩
+  exact ⟨rfl, by decide, by simp only [↓reduceIte]⟩
 
-/-- RFC 8452 Appendix C.2 (Vector 3, 32-byte 2-block plaintext, 1-byte AAD): encrypt and decrypt. -/
+/-- RFC 8452 Appendix C.2 (Vector 3, 32-byte 2-block plaintext, 1-byte AAD): encrypt, wire
+serialization, and decrypt. -/
 theorem rfc8452_c2_v3_pt32_aad1 :
     let sealed := aes256GcmSivCipher.encrypt c2_key vec_pt32 vec_aad1 rfc8452_nonce
     sealed.ciphertext = c2_v3_ct ∧
@@ -510,9 +448,10 @@ theorem rfc8452_c2_v3_pt32_aad1 :
   rw [c2_deriveKeys_eq]
   dsimp only
   rw [htag, hct, hpt, htag]
-  exact ⟨rfl, by decide, by decide, by simp⟩
+  exact ⟨rfl, by decide, by decide, by simp only [↓reduceIte]⟩
 
-/-- RFC 8452 Appendix C.2 negative tamper checks: flipping 1 bit in ciphertext, tag, AAD, or nonce
+/-- RFC 8452 Appendix C.2 negative tamper checks: a 1-bit ciphertext flip (Vector 2), 1-bit tag
+flip (Vector 1), 1-byte AAD insertion (`[]` → `[0x01]`, Vector 1), or 1-bit nonce flip (Vector 1)
 causes `aes256GcmSivCipher.decrypt` to reject with `none`. -/
 theorem rfc8452_c2_tamper_reject :
     aes256GcmSivCipher.decrypt c2_key ⟨flipFirstByte c2_v2_ct, ofBytes c2_v2_tag⟩
@@ -562,7 +501,7 @@ theorem rfc8452_c2_tamper_reject :
     rw [hctr0, gcmSivTag, gcmSivTagInput_empty]
     decide +kernel
 
-/-! ### 4. Direct security and correctness theorem linkage on canonical AES-128 / AES-256 -/
+/-! ### 4. Direct security theorem instantiations on canonical AES-128 / AES-256 -/
 
 private def aes128Perm (k : FixedBytes 16) : Equiv.Perm (FixedBytes 16) where
   toFun := AES.aes128Encrypt k
@@ -575,44 +514,6 @@ private def aes256Perm (k : FixedBytes 32) : Equiv.Perm (FixedBytes 16) where
   invFun := AES.aes256Decrypt k
   left_inv := AES.aes256Decrypt_aes256Encrypt k
   right_inv := AES.aes256Encrypt_aes256Decrypt k
-
-/-- Combining `correct_aes128GcmSivCipher`, `tidy_aes128GcmSivCipher`, and
-`rfc8452_c1_v3_pt32_aad1`: for any ciphertext `ct`, `aes128GcmSivCipher.decrypt` returns
-`some vec_pt32` under the RFC 8452 Appendix C.1 key, AAD, and nonce if and only if `ct` equals the
-exact verified C.1 ciphertext/tag pair, and its tag-input block is unconditionally disjoint from
-every CTR counter block. -/
-theorem rfc8452_c1_correct_tidy_and_domain_sep (ct : GCMSIVCiphertext) (blockIdx : ℕ) :
-    (aes128GcmSivCipher.decrypt c1_key ct vec_aad1 rfc8452_nonce = some vec_pt32 ↔
-      ct = ⟨c1_v3_ct, ofBytes c1_v3_tag⟩) ∧
-    gcmSivTagInput (ofBytes c1_authKey_expected) rfc8452_nonce vec_aad1 vec_pt32 ≠
-      gcmSivCtrBlock (ofBytes c1_v3_tag) blockIdx := by
-  have henc : aes128GcmSivCipher.encrypt c1_key vec_pt32 vec_aad1 rfc8452_nonce =
-      ⟨c1_v3_ct, ofBytes c1_v3_tag⟩ := by
-    rcases rfc8452_c1_v3_pt32_aad1 with ⟨hct, htag, _, _⟩
-    exact GCMSIVCiphertext.ext hct (fixedBytes_eq_ofBytes_of_toList_eq htag)
-  refine ⟨⟨fun hdec => ?_, fun hct => hct ▸ henc ▸
-      correct_aes128GcmSivCipher c1_key vec_pt32 vec_aad1 rfc8452_nonce⟩,
-    gcmSivTagInput_ne_gcmSivCtrBlock _ _ _ _ _ blockIdx⟩
-  exact (tidy_aes128GcmSivCipher c1_key ct vec_aad1 rfc8452_nonce vec_pt32 hdec).symm.trans henc
-
-/-- Combining `correct_aes256GcmSivCipher`, `tidy_aes256GcmSivCipher`, and
-`rfc8452_c2_v3_pt32_aad1`: for any ciphertext `ct`, `aes256GcmSivCipher.decrypt` returns
-`some vec_pt32` under the RFC 8452 Appendix C.2 key, AAD, and nonce if and only if `ct` equals the
-exact verified C.2 ciphertext/tag pair, and its tag-input block is unconditionally disjoint from
-every CTR counter block. -/
-theorem rfc8452_c2_correct_tidy_and_domain_sep (ct : GCMSIVCiphertext) (blockIdx : ℕ) :
-    (aes256GcmSivCipher.decrypt c2_key ct vec_aad1 rfc8452_nonce = some vec_pt32 ↔
-      ct = ⟨c2_v3_ct, ofBytes c2_v3_tag⟩) ∧
-    gcmSivTagInput (ofBytes c2_authKey_expected) rfc8452_nonce vec_aad1 vec_pt32 ≠
-      gcmSivCtrBlock (ofBytes c2_v3_tag) blockIdx := by
-  have henc : aes256GcmSivCipher.encrypt c2_key vec_pt32 vec_aad1 rfc8452_nonce =
-      ⟨c2_v3_ct, ofBytes c2_v3_tag⟩ := by
-    rcases rfc8452_c2_v3_pt32_aad1 with ⟨hct, htag, _, _⟩
-    exact GCMSIVCiphertext.ext hct (fixedBytes_eq_ofBytes_of_toList_eq htag)
-  refine ⟨⟨fun hdec => ?_, fun hct => hct ▸ henc ▸
-      correct_aes256GcmSivCipher c2_key vec_pt32 vec_aad1 rfc8452_nonce⟩,
-    gcmSivTagInput_ne_gcmSivCtrBlock _ _ _ _ _ blockIdx⟩
-  exact (tidy_aes256GcmSivCipher c2_key ct vec_aad1 rfc8452_nonce vec_pt32 hdec).symm.trans henc
 
 /-- Direct per-nonce KDF PRP-to-PRF reduction linkage on canonical FIPS 197 `AES.aes128Encrypt`
 and `AES.aes256Encrypt` via `prfAdvantage_gcmSivDeriveKeys128_le` and
@@ -672,8 +573,7 @@ theorem rfc8452_polyval_axu_and_tagInput_bounds (Δ : FixedBytes 16) :
       ((5 : ℝ≥0∞) / 2 ^ 128) :=
     isDeltaUniversalHash_polyvalBits_gcmSivHashBlocks rfc8452SampleAad rfc8452SamplePt
       (fun x y ha hp => by
-        fin_cases x <;> fin_cases y <;> first | rfl | (simp [rfc8452SampleAad, rfc8452SamplePt,
-          vec_pt8, vec_aad1, vec_aad18] at ha hp))
+        fin_cases x <;> fin_cases y <;> first | rfl | (exfalso; revert ha hp; decide))
       (fun x => by fin_cases x <;> decide)
       (fun x => by fin_cases x <;> decide)
       (fun x => by fin_cases x <;> decide)
@@ -684,4 +584,4 @@ theorem rfc8452_polyval_axu_and_tagInput_bounds (Δ : FixedBytes 16) :
     prob_gcmSivTagInput_collision_le rfc8452_nonce hne (by decide) (by decide)
       (by decide) (by decide) (by decide) (by decide)⟩
 
-end CslibFrontierTests.Vectors.RFC8452AesGcmSiv
+end CslibFrontierTests.Crypto.Vectors.RFC8452AesGcmSiv
