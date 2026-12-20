@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Cross-index `references.bib` with `manual/sources.md` and check bibliography hygiene (#9550).
+"""Cross-index `references.bib` (and optional `bib/*.bib` shards) with `manual/sources.md` (#9550).
 
 Usage: python3 scripts/check_bib_sources.py [--check | --report]
            [--export-json FILE] [--summary-json]
-           [--bib FILE] [--sources FILE] [--root DIR]
+           [--bib FILE] [--bib-dir DIR] [--sources FILE] [--root DIR]
 
-`references.bib` is the repository's canonical citation database: module docstrings, the results
-registry (`CslibFrontierResults/`), the guide (`guide/`), and the cryptographic assumptions
-inventory (`manual/programs-crypto-and-probability/assumptions.md`) cite its keys directly.
+`references.bib` (together with any optional area shards under `bib/*.bib`) is the repository's
+canonical citation database: module docstrings, the results registry (`CslibFrontierResults/`),
+the guide (`guide/`), and the cryptographic assumptions inventory
+(`manual/programs-crypto-and-probability/assumptions.md`) cite its keys directly.
 `manual/sources.md` holds companion prose provenance and source-inspection reading notes for the
 Operator's Manual, formatted one sentence per line (`scripts/sources_format.py`).
 
@@ -38,6 +39,7 @@ from __future__ import annotations
 import argparse
 from bisect import bisect_right
 from collections import Counter, defaultdict
+from collections.abc import Sequence
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field
 import json
@@ -49,11 +51,13 @@ import unicodedata
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+import bib_loader  # noqa: E402
 import check_hygiene as ch  # noqa: E402
 import check_security_premises as csp  # noqa: E402
 from lean_source import masks  # noqa: E402
 
 DEFAULT_BIB = ROOT / "references.bib"
+DEFAULT_BIB_DIR = ROOT / "bib"
 DEFAULT_SOURCES = ROOT / "manual" / "sources.md"
 ASSUMPTIONS_DOC = "manual/programs-crypto-and-probability/assumptions.md"
 
@@ -248,6 +252,7 @@ class BibEntry:
     note: str
     locator_note: str
     fields: dict[str, str]
+    source_file: str = "references.bib"
 
 
 @dataclass(frozen=True)
@@ -304,6 +309,7 @@ class IndexReport:
     errors: list[str]
     warnings: list[str]
     citations: CitationCounts | None = None
+    bib_files: tuple[str, ...] = ("references.bib",)
 
 
 def _unwrap_href(s: str) -> str:
@@ -717,6 +723,50 @@ def parse_bibtex(text: str, rel: str = "references.bib") -> tuple[list[BibEntry]
     return entries, errors
 
 
+def discover_bib_files(
+    root: Path = ROOT,
+    bib_path: Path | None = None,
+    bib_dir: Path | None = None,
+) -> tuple[list[Path], list[str]]:
+    """Discover `references.bib` plus sorted `bib/*.bib` shards under `root`."""
+    return bib_loader.discover_bib_files(root=root, bib_path=bib_path, bib_dir=bib_dir)
+
+
+def parse_bibtex_files(
+    bib_files: Sequence[Path],
+    *,
+    root: Path = ROOT,
+) -> tuple[list[BibEntry], list[str]]:
+    """Parse one or more BibTeX files, enforcing per-file order and global key uniqueness.
+
+    Each file is validated independently by `parse_bibtex` (syntax, field formats, intra-file
+    uniqueness, and case-insensitive key sorting). Merged entries are checked for cross-file
+    case-folded duplicate keys and returned in deterministic case-insensitive key order.
+    """
+    all_entries: list[BibEntry] = []
+    errors: list[str] = []
+    seen_global: dict[str, BibEntry] = {}
+
+    for path in bib_files:
+        rel = path.relative_to(root).as_posix() if path.is_relative_to(root) else str(path)
+        entries, file_errors = parse_bibtex(path.read_text(encoding="utf-8"), rel=rel)
+        errors.extend(file_errors)
+        for entry in entries:
+            folded = entry.key.casefold()
+            prev = seen_global.get(folded)
+            if prev is None:
+                seen_global[folded] = entry
+            elif prev.source_file != entry.source_file:
+                errors.append(
+                    f"{entry.source_file}:{entry.line}: duplicate key `{entry.key}` "
+                    f"(conflicts with `{prev.key}` in {prev.source_file}:{prev.line})"
+                )
+        all_entries.extend(entries)
+
+    all_entries.sort(key=lambda e: (e.key.casefold(), e.key, e.source_file, e.line))
+    return all_entries, errors
+
+
 def _build_bib_entry(
     key: str,
     entry_type: str,
@@ -868,6 +918,7 @@ def _build_bib_entry(
         note=note,
         locator_note=extract_locator_note(note, edition),
         fields=fields,
+        source_file=rel,
     )
 
 
@@ -900,7 +951,12 @@ def check_bib_duplicates(
     ):
         for ident, group in sorted(index.items()):
             if len(group) > 1:
-                keys = ", ".join(f"`{e.key}` (L{e.line})" for e in group)
+                keys = ", ".join(
+                    f"`{e.key}` ({e.source_file}:L{e.line})"
+                    if e.source_file != rel
+                    else f"`{e.key}` (L{e.line})"
+                    for e in group
+                )
                 if ident in allowed:
                     warnings.append(f"{rel}: allowlisted duplicate {label} `{ident}`: {keys}")
                 else:
@@ -1372,28 +1428,34 @@ def analyze(
     bib_path: Path | None = None,
     sources_path: Path | None = None,
     *,
+    bib_dir: Path | None = None,
     include_citations: bool = False,
     legacy_unmatched: frozenset[str] = LEGACY_UNMATCHED_SOURCES,
     non_bib_anchors: frozenset[str] = NON_BIB_SOURCE_ANCHORS,
 ) -> IndexReport:
-    """Parse, validate, and cross-index `references.bib` and `manual/sources.md`."""
-    bib_file = bib_path or (root / "references.bib")
+    """Parse, validate, and cross-index `references.bib` (+ `bib/*.bib`) and `manual/sources.md`."""
+    bib_files, discover_errors = discover_bib_files(root=root, bib_path=bib_path, bib_dir=bib_dir)
     sources_file = sources_path or (root / "manual" / "sources.md")
-    bib_rel = bib_file.relative_to(root).as_posix() if bib_file.is_relative_to(root) else str(bib_file)
+    bib_rels = tuple(
+        path.relative_to(root).as_posix() if path.is_relative_to(root) else str(path)
+        for path in bib_files
+    )
+    bib_rel = bib_rels[0] if len(bib_rels) == 1 else "references.bib / bib/*.bib"
+    dup_rel = bib_rels[0] if len(bib_rels) == 1 else "bibliography"
     src_rel = (
         sources_file.relative_to(root).as_posix()
         if sources_file.is_relative_to(root)
         else str(sources_file)
     )
 
-    bib_entries, bib_errors = parse_bibtex(bib_file.read_text(encoding="utf-8"), rel=bib_rel)
-    dup_errors, warnings = check_bib_duplicates(bib_entries, rel=bib_rel)
+    bib_entries, bib_errors = parse_bibtex_files(bib_files, root=root) if bib_files else ([], [])
+    dup_errors, warnings = check_bib_duplicates(bib_entries, rel=dup_rel)
     source_entries, src_errors = parse_sources_md(
         sources_file.read_text(encoding="utf-8"), rel=src_rel
     )
     matches, match_errors = match_sources_to_bib(bib_entries, source_entries, sources_rel=src_rel)
 
-    errors = [*bib_errors, *dup_errors, *src_errors, *match_errors]
+    errors = [*discover_errors, *bib_errors, *dup_errors, *src_errors, *match_errors]
     unmatched_non_bib: list[str] = []
     unmatched_legacy: list[str] = []
     unmatched_new: list[str] = []
@@ -1437,6 +1499,7 @@ def analyze(
         errors=errors,
         warnings=warnings,
         citations=citations,
+        bib_files=bib_rels,
     )
 
 
@@ -1449,6 +1512,7 @@ def build_summary(index: IndexReport) -> dict:
 
     summary: dict = {
         "bib_entries": len(index.bib_entries),
+        "bib_files": list(index.bib_files),
         "bib_by_type": dict(sorted(type_counts.items())),
         "bib_with_doi": sum(1 for e in index.bib_entries if e.doi),
         "bib_with_arxiv": sum(1 for e in index.bib_entries if e.arxiv),
@@ -1521,6 +1585,7 @@ def build_export_json(index: IndexReport) -> dict:
         record = {
             "key": entry.key,
             "entry_type": entry.entry_type,
+            "file": entry.source_file,
             "line": entry.line,
             "title": entry.title,
             "authors": list(entry.authors),
@@ -1704,6 +1769,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--root", type=Path, default=ROOT, help="repository root directory")
     parser.add_argument("--bib", type=Path, help="override path to references.bib")
+    parser.add_argument("--bib-dir", type=Path, help="override path to sharded bib/ directory")
     parser.add_argument("--sources", type=Path, help="override path to manual/sources.md")
     args = parser.parse_args(argv)
 
@@ -1716,6 +1782,7 @@ def main(argv: list[str] | None = None) -> int:
         root=args.root,
         bib_path=args.bib,
         sources_path=args.sources,
+        bib_dir=args.bib_dir,
         include_citations=need_citations,
     )
 
@@ -1734,8 +1801,13 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         if not stdout_taken and not args.report:
             s = build_summary(index)
+            bib_desc = (
+                f"{s['bib_entries']} references.bib entries"
+                if len(index.bib_files) <= 1
+                else f"{s['bib_entries']} bibliography entries ({len(index.bib_files)} files)"
+            )
             print(
-                f"{s['bib_entries']} references.bib entries, {s['sources_entries']} "
+                f"{bib_desc}, {s['sources_entries']} "
                 f"manual/sources.md entries ({s['sources_matched']} matched, "
                 f"{s['sources_non_bib_anchors']} non-bib anchors, "
                 f"{s['sources_unmatched_legacy']} legacy unmatched); bibliography hygiene ok."
