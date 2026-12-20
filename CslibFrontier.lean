@@ -9382,7 +9382,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Spin
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.ClassicalQuantumInformationChain
 public import CslibFrontier.Foundations.NumberTheory.KloostermanSalieAndCarlitzUchiyama.ModularInverseInterval
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.ConfigurationMatrix
-public import CslibFrontier.Algorithms.Optimization.FirstOrder.MirrorDescent
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SixPartyGrouping
 public import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.Piano
 public import CslibFrontier.Foundations.Quantum.Algebra.SpectralRounding
@@ -15290,7 +15289,6 @@ public import CslibFrontier.Probability.LampChart.Coding
 public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Decoding
 public import CslibFrontier.Logics.Propositional.CSP.Edge.Selected
 public import CslibFrontier.Computability.LogSpaceDerandomization.PilotTasks
-public import CslibFrontier.Algorithms.Optimization.FirstOrder.PlotkinShmoysTardos
 public import CslibFrontier.Computability.Circuit.Monotone.DualRail
 public import CslibFrontier.Algorithms.Reachability.DoubleCounting.SeedSearch.OriginalRoots
 public import CslibFrontier.Foundations.Combinatorics.Expander.Zigzag

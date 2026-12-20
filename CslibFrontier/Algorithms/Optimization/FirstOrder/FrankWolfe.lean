@@ -49,12 +49,11 @@ edition-verified theorem or constant matching:
   `Cslib.Algorithms.Optimization.FirstOrder.IsExactLMO`: additive-error and exact linear
   minimization oracles on `K`.
 * `Cslib.Algorithms.Optimization.FirstOrder.HasCurvatureBound`: Frank–Wolfe curvature constant
-  bound on `K`.
-* `Cslib.Algorithms.Optimization.FirstOrder.fwStep`,
-  `Cslib.Algorithms.Optimization.FirstOrder.fwHarmonicStep`,
+  bound on `K` using Mathlib's `AffineMap.lineMap`.
+* `Cslib.Algorithms.Optimization.FirstOrder.fwHarmonicStep`,
   `Cslib.Algorithms.Optimization.FirstOrder.fwIterate`,
-  `Cslib.Algorithms.Optimization.FirstOrder.fwDualityGap`: conditional-gradient step, standard
-  `2 / (k + 2)` schedule, iterate sequence, and observable duality gap.
+  `Cslib.Algorithms.Optimization.FirstOrder.fwDualityGap`: standard `2 / (k + 2)` schedule,
+  conditional-gradient iterate sequence via `AffineMap.lineMap`, and observable duality gap.
 
 ## Main results
 
@@ -124,18 +123,19 @@ theorem exists_isExactLMO_of_isCompact {K : Set E} (hne : K.Nonempty) (hcmp : Is
   exact ⟨s, hsK, fun v hv => hmin hv⟩
 
 /-- **Frank–Wolfe curvature constant bound**:
-`f (x + γ • (s - x)) ≤ f x + γ * ⟪grad x, s - x⟫ + γ ^ 2 / 2 * C` for all `x, s ∈ K` and
+`f (AffineMap.lineMap x s γ) ≤ f x + γ * ⟪grad x, s - x⟫ + γ ^ 2 / 2 * C` for all `x, s ∈ K` and
 `γ ∈ [0, 1]`. -/
 @[expose] def HasCurvatureBound (K : Set E) (f : E → ℝ) (grad : E → E) (C : ℝ) : Prop :=
   ∀ x ∈ K, ∀ s ∈ K, ∀ γ ∈ Icc (0 : ℝ) 1,
-    f (x + γ • (s - x)) ≤ f x + γ * ⟪grad x, s - x⟫ + γ ^ 2 / 2 * C
+    f (AffineMap.lineMap x s γ) ≤ f x + γ * ⟪grad x, s - x⟫ + γ ^ 2 / 2 * C
 
 /-- Any curvature bound on a nonempty set `K` is nonnegative (obtained by taking `s = x` and
 `γ = 1`). -/
 theorem HasCurvatureBound.nonneg {K : Set E} {f : E → ℝ} {grad : E → E} {C : ℝ}
     (hC : HasCurvatureBound K f grad C) {x₀ : E} (hx₀ : x₀ ∈ K) : 0 ≤ C := by
   have h := hC x₀ hx₀ x₀ hx₀ 1 ⟨zero_le_one, le_rfl⟩
-  simp only [sub_self, smul_zero, add_zero, inner_zero_right, mul_zero, one_pow] at h
+  simp only [AffineMap.lineMap_apply_one, sub_self, inner_zero_right, mul_zero, add_zero,
+    one_pow] at h
   linarith
 
 /-- Increasing the curvature bound preserves `HasCurvatureBound`. -/
@@ -153,11 +153,12 @@ theorem hasCurvatureBound_of_isLSmoothOn_diam {K : Set E} {L D : ℝ} {f : E →
     (hD : ∀ x ∈ K, ∀ y ∈ K, ‖x - y‖ ≤ D) :
     HasCurvatureBound K f grad (L * D ^ 2) := by
   intro x hx s hs γ hγ
-  have hy : x + γ • (s - x) ∈ K := by
-    convert hK hx hs (sub_nonneg.mpr hγ.2) hγ.1 (by ring) using 1
-    module
-  have hsm := hf x hx (x + γ • (s - x)) hy
-  have hdiff : x + γ • (s - x) - x = γ • (s - x) := by abel
+  have hy : AffineMap.lineMap x s γ ∈ K :=
+    hK.segment_subset hx hs (lineMap_mem_segment ℝ x s hγ)
+  have hsm := hf x hx (AffineMap.lineMap x s γ) hy
+  have hdiff : AffineMap.lineMap x s γ - x = γ • (s - x) := by
+    rw [AffineMap.lineMap_apply_module']
+    abel
   rw [hdiff, real_inner_smul_right, norm_smul, Real.norm_of_nonneg hγ.1, mul_pow] at hsm
   have hdiam : ‖s - x‖ ^ 2 ≤ D ^ 2 :=
     pow_le_pow_left₀ (norm_nonneg _) (hD s hs x hx) 2
@@ -166,33 +167,7 @@ theorem hasCurvatureBound_of_isLSmoothOn_diam {K : Set E} {L D : ℝ} {f : E →
     linarith
   linarith
 
-/-! ### Conditional-gradient steps, iterates, sparsity, and duality gap -/
-
-/-- One **Frank–Wolfe convex-combination step** from `x` toward `s` with step size `γ`:
-`fwStep x s γ = x + γ • (s - x)`. -/
-@[expose] def fwStep (x s : E) (γ : ℝ) : E :=
-  x + γ • (s - x)
-
-/-- Step size `0` leaves `x` unchanged. -/
-@[simp, scoped grind =]
-theorem fwStep_zero (x s : E) : fwStep x s 0 = x := by
-  simp [fwStep]
-
-/-- Step size `1` lands directly at `s`. -/
-@[simp, scoped grind =]
-theorem fwStep_one (x s : E) : fwStep x s 1 = s := by
-  simp [fwStep]
-
-/-- Convex-combination form `fwStep x s γ = (1 - γ) • x + γ • s`. -/
-theorem fwStep_eq_convexComb (x s : E) (γ : ℝ) : fwStep x s γ = (1 - γ) • x + γ • s := by
-  simp only [fwStep]
-  module
-
-/-- A Frank–Wolfe step with `γ ∈ [0, 1]` stays in any convex set `K`. -/
-theorem fwStep_mem {K : Set E} (hK : Convex ℝ K) {x s : E} (hx : x ∈ K) (hs : s ∈ K)
-    {γ : ℝ} (hγ : γ ∈ Icc (0 : ℝ) 1) : fwStep x s γ ∈ K := by
-  rw [fwStep_eq_convexComb]
-  exact hK hx hs (sub_nonneg.mpr hγ.2) hγ.1 (by ring)
+/-! ### Conditional-gradient iterates, sparsity, and duality gap -/
 
 /-- Standard harmonic Frank–Wolfe step-size schedule `γ_k = 2 / (k + 2)`. -/
 @[expose] noncomputable def fwHarmonicStep (k : ℕ) : ℝ := 2 / ((k : ℝ) + 2)
@@ -212,10 +187,10 @@ scoped grind_pattern fwHarmonicStep_mem_Icc => fwHarmonicStep k
 
 /-- **Frank–Wolfe iterate sequence** driven by a linear minimization oracle `lmo : E → E`, step
 sizes `γ : ℕ → ℝ`, and starting point `x₀`:
-`x 0 = x₀`, `x (k + 1) = fwStep (x k) (lmo (x k)) (γ k)`. -/
+`x 0 = x₀`, `x (k + 1) = AffineMap.lineMap (x k) (lmo (x k)) (γ k)`. -/
 @[expose] def fwIterate (lmo : E → E) (γ : ℕ → ℝ) (x₀ : E) : ℕ → E
   | 0 => x₀
-  | k + 1 => fwStep (fwIterate lmo γ x₀ k) (lmo (fwIterate lmo γ x₀ k)) (γ k)
+  | k + 1 => AffineMap.lineMap (fwIterate lmo γ x₀ k) (lmo (fwIterate lmo γ x₀ k)) (γ k)
 
 /-- Initial Frank–Wolfe iterate. -/
 @[simp, scoped grind =]
@@ -225,52 +200,58 @@ theorem fwIterate_zero (lmo : E → E) (γ : ℕ → ℝ) (x₀ : E) : fwIterate
 @[simp, scoped grind =]
 theorem fwIterate_succ (lmo : E → E) (γ : ℕ → ℝ) (x₀ : E) (k : ℕ) :
     fwIterate lmo γ x₀ (k + 1) =
-      fwStep (fwIterate lmo γ x₀ k) (lmo (fwIterate lmo γ x₀ k)) (γ k) := rfl
+      AffineMap.lineMap (fwIterate lmo γ x₀ k) (lmo (fwIterate lmo γ x₀ k)) (γ k) := rfl
 
-/-- Feasibility invariance of `fwIterate` on a convex set `K`: it suffices that the LMO returns a
-point in `K` at each iterate that lies in `K`. -/
+/-- Feasibility invariance of `fwIterate` on a convex set `K`: it suffices that for every step
+`j < k`, whenever `x j ∈ K`, the LMO returns a point in `K` and `γ j ∈ [0, 1]`. -/
 theorem fwIterate_mem {K : Set E} (hK : Convex ℝ K) {lmo : E → E} {γ : ℕ → ℝ} {x₀ : E}
-    (hx₀ : x₀ ∈ K)
-    (hlmo : ∀ k, fwIterate lmo γ x₀ k ∈ K → lmo (fwIterate lmo γ x₀ k) ∈ K)
-    (hγ : ∀ k, γ k ∈ Icc (0 : ℝ) 1) (k : ℕ) :
+    {k : ℕ} (hx₀ : x₀ ∈ K)
+    (hlmo : ∀ j < k, fwIterate lmo γ x₀ j ∈ K → lmo (fwIterate lmo γ x₀ j) ∈ K)
+    (hγ : ∀ j < k, γ j ∈ Icc (0 : ℝ) 1) :
     fwIterate lmo γ x₀ k ∈ K := by
   induction k with
   | zero => exact hx₀
-  | succ m ih => exact fwStep_mem hK ih (hlmo m ih) (hγ m)
+  | succ m ih =>
+    have hm : fwIterate lmo γ x₀ m ∈ K :=
+      ih (fun j hj => hlmo j (Nat.lt_succ_of_lt hj)) (fun j hj => hγ j (Nat.lt_succ_of_lt hj))
+    rw [fwIterate_succ]
+    exact hK.segment_subset hm (hlmo m (Nat.lt_succ_self m) hm)
+      (lineMap_mem_segment ℝ _ _ (hγ m (Nat.lt_succ_self m)))
 
-/-- **Iterate sparsity**: when `γ 0 = 1` and `γ k ∈ [0, 1]` for all `k`, every iterate `T ≥ 1`
-lies in the convex hull of the at most `T` oracle atoms `{lmo (x j) | j < T}`. -/
+/-- **Iterate sparsity**: when `γ 0 = 1` and `γ k ∈ [0, 1]` for all `k < T`, the `T`-th iterate
+(`T ≥ 1`) lies in the convex hull of the at most `T` oracle atoms `{lmo (x j) | j < T}`. -/
 theorem fwIterate_mem_convexHull {lmo : E → E} {γ : ℕ → ℝ} (x₀ : E)
-    (hγ0 : γ 0 = 1) (hγ : ∀ k, γ k ∈ Icc (0 : ℝ) 1) {T : ℕ} (hT : 0 < T) :
+    {T : ℕ} (hT : 0 < T) (hγ0 : γ 0 = 1) (hγ : ∀ k < T, γ k ∈ Icc (0 : ℝ) 1) :
     fwIterate lmo γ x₀ T ∈
       convexHull ℝ ((fun j => lmo (fwIterate lmo γ x₀ j)) '' {j : ℕ | j < T}) := by
   obtain ⟨m, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hT.ne'
   induction m with
   | zero =>
-    rw [fwIterate_succ, hγ0, fwStep_one]
+    rw [fwIterate_succ, hγ0, AffineMap.lineMap_apply_one]
     exact subset_convexHull ℝ _ ⟨0, Nat.zero_lt_one, rfl⟩
   | succ n ih =>
     have hprev : fwIterate lmo γ x₀ (n + 1) ∈
-        convexHull ℝ ((fun j => lmo (fwIterate lmo γ x₀ j)) '' {j : ℕ | j < n + 2}) := by
-      refine convexHull_mono (Set.image_mono fun j hj => Nat.lt_succ_of_lt hj) (ih (Nat.succ_pos n))
+        convexHull ℝ ((fun j => lmo (fwIterate lmo γ x₀ j)) '' {j : ℕ | j < n + 2}) :=
+      convexHull_mono (Set.image_mono fun j hj => Nat.lt_succ_of_lt hj)
+        (ih (Nat.succ_pos n) fun k hk => hγ k (Nat.lt_succ_of_lt hk))
     have hnew : lmo (fwIterate lmo γ x₀ (n + 1)) ∈
         convexHull ℝ ((fun j => lmo (fwIterate lmo γ x₀ j)) '' {j : ℕ | j < n + 2}) :=
       subset_convexHull ℝ _ ⟨n + 1, Nat.lt_succ_self (n + 1), rfl⟩
     rw [fwIterate_succ]
-    exact fwStep_mem (convex_convexHull ℝ _) hprev hnew (hγ (n + 1))
+    exact (convex_convexHull ℝ _).segment_subset hprev hnew
+      (lineMap_mem_segment ℝ _ _ (hγ (n + 1) (Nat.lt_succ_self (n + 1))))
 
 /-- **Observable Frank–Wolfe duality gap**: `g_FW(x, s) = ⟪grad x, x - s⟫`. -/
 @[expose] noncomputable def fwDualityGap (grad : E → E) (x s : E) : ℝ :=
   ⟪grad x, x - s⟫
 
-/-- **Optimality certificate via the Frank–Wolfe duality gap**: for convex `f` on `K` and a
-`δ`-approximate LMO output `s`, `f x - f u ≤ fwDualityGap grad x s + δ` for every `u ∈ K`. -/
+/-- **Optimality certificate via the Frank–Wolfe duality gap**: given the subgradient inequality
+`f x + ⟪grad x, u - x⟫ ≤ f u` at `(x, u)` with `u ∈ K` and a `δ`-approximate LMO output `s`,
+`f x - f u ≤ fwDualityGap grad x s + δ`. -/
 theorem sub_le_fwDualityGap_add {K : Set E} {f : E → ℝ} {grad : E → E} {x s u : E} {δ : ℝ}
-    (hx : x ∈ K) (hu : u ∈ K)
-    (hconv : ∀ a ∈ K, ∀ b ∈ K, f a + ⟪grad a, b - a⟫ ≤ f b)
+    (hu : u ∈ K) (hconv : f x + ⟪grad x, u - x⟫ ≤ f u)
     (hlmo : IsApproxLMO K (grad x) δ s) :
     f x - f u ≤ fwDualityGap grad x s + δ := by
-  have hsub := hconv x hx u hu
   have hmin := hlmo.2 u hu
   have h1 : ⟪grad x, u - x⟫ = ⟪grad x, u⟫ - ⟪grad x, x⟫ := inner_sub_right _ _ _
   have h2 : fwDualityGap grad x s = ⟪grad x, x⟫ - ⟪grad x, s⟫ := inner_sub_right _ _ _
@@ -286,57 +267,61 @@ theorem fwDualityGap_nonneg {K : Set E} {grad : E → E} {x s : E}
 /-! ### Primal `O(C / T)` and `O(L D² / T)` convergence -/
 
 /-- **One-step Frank–Wolfe primal progress**:
-for curvature bound `C`, convex `f` on `K`, `γ ∈ [0, 1]`, and an LMO output with additive error
-at most `(1 / 2) * δ * γ * C`,
-`f (fwStep x s γ) - f u ≤ (1 - γ) * (f x - f u) + γ ^ 2 / 2 * C * (1 + δ)`. -/
+for curvature bound `C`, subgradient inequality `f x + ⟪grad x, u - x⟫ ≤ f u`, `γ ∈ [0, 1]`,
+and an LMO output with additive error at most `(1 / 2) * δ * γ * C`,
+`f (AffineMap.lineMap x s γ) - f u ≤ (1 - γ) * (f x - f u) + γ ^ 2 / 2 * C * (1 + δ)`. -/
 theorem fw_step_gap_le {K : Set E} {f : E → ℝ} {grad : E → E} {C δ γ : ℝ} {x s u : E}
     (hx : x ∈ K) (hu : u ∈ K) (hγ : γ ∈ Icc (0 : ℝ) 1)
     (hC : HasCurvatureBound K f grad C)
-    (hconv : ∀ a ∈ K, ∀ b ∈ K, f a + ⟪grad a, b - a⟫ ≤ f b)
+    (hconv : f x + ⟪grad x, u - x⟫ ≤ f u)
     (hlmo : IsApproxLMO K (grad x) (1 / 2 * δ * γ * C) s) :
-    f (fwStep x s γ) - f u ≤ (1 - γ) * (f x - f u) + γ ^ 2 / 2 * C * (1 + δ) := by
+    f (AffineMap.lineMap x s γ) - f u ≤
+      (1 - γ) * (f x - f u) + γ ^ 2 / 2 * C * (1 + δ) := by
   have hcurv := hC x hx s hlmo.1 γ hγ
-  have hgap := sub_le_fwDualityGap_add hx hu hconv hlmo
+  have hgap := sub_le_fwDualityGap_add hu hconv hlmo
   have hdir : ⟪grad x, s - x⟫ = -fwDualityGap grad x s := by
     rw [fwDualityGap, ← inner_neg_right, neg_sub]
   have hmul : γ * ⟪grad x, s - x⟫ ≤ γ * (f u - f x + 1 / 2 * δ * γ * C) := by
     rw [hdir]
     exact mul_le_mul_of_nonneg_left (by linarith) hγ.1
-  change f (x + γ • (s - x)) - f u ≤ _
   linarith
 
 /-- **General Frank–Wolfe `O(C / T)` primal convergence**:
-with curvature bound `C`, additive LMO tolerance `δ` (scaled as `(1 / 2) * δ * γ_k * C`),
-and harmonic step sizes `γ_k = 2 / (k + 2)`, for every `u ∈ K` and `T ≥ 1`,
+with curvature bound `C`, additive LMO tolerance `δ` (scaled as `(1 / 2) * δ * γ_k * C`) on the
+finite prefix `k < T`, and harmonic step sizes `γ_k = 2 / (k + 2)`, for every `u ∈ K` and `T ≥ 1`,
 `f (fwIterate lmo fwHarmonicStep x₀ T) - f u ≤ 2 * C * (1 + δ) / (T + 2)`. -/
 theorem fw_convergence_le {K : Set E} {f : E → ℝ} {grad : E → E} {lmo : E → E} {C δ : ℝ}
     (hK : Convex ℝ K) (hC : HasCurvatureBound K f grad C)
     (hconv : ∀ a ∈ K, ∀ b ∈ K, f a + ⟪grad a, b - a⟫ ≤ f b)
-    {x₀ u : E} (hx₀ : x₀ ∈ K) (hu : u ∈ K)
-    (hlmo : ∀ k, IsApproxLMO K (grad (fwIterate lmo fwHarmonicStep x₀ k))
-      (1 / 2 * δ * fwHarmonicStep k * C) (lmo (fwIterate lmo fwHarmonicStep x₀ k)))
-    {T : ℕ} (hT : 0 < T) :
+    {x₀ u : E} (hx₀ : x₀ ∈ K) (hu : u ∈ K) {T : ℕ} (hT : 0 < T)
+    (hlmo : ∀ k < T, IsApproxLMO K (grad (fwIterate lmo fwHarmonicStep x₀ k))
+      (1 / 2 * δ * fwHarmonicStep k * C) (lmo (fwIterate lmo fwHarmonicStep x₀ k))) :
     f (fwIterate lmo fwHarmonicStep x₀ T) - f u ≤ 2 * C * (1 + δ) / ((T : ℝ) + 2) := by
   have hC0 : 0 ≤ C := hC.nonneg hx₀
   have hδC : 0 ≤ δ * C := by
-    have h0 := (hlmo 0).2 _ (hlmo 0).1
+    have h0 := (hlmo 0 hT).2 _ (hlmo 0 hT).1
     rw [fwHarmonicStep_zero] at h0
     linarith
-  have hx_mem : ∀ k, fwIterate lmo fwHarmonicStep x₀ k ∈ K :=
-    fwIterate_mem hK hx₀ (fun m _ => (hlmo m).1) fwHarmonicStep_mem_Icc
   obtain ⟨m, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hT.ne'
   induction m with
   | zero =>
-    have hstep := fw_step_gap_le (hx_mem 0) hu (fwHarmonicStep_mem_Icc 0) hC hconv (hlmo 0)
+    have hstep := fw_step_gap_le hx₀ hu (fwHarmonicStep_mem_Icc 0) hC (hconv x₀ hx₀ u hu)
+      (hlmo 0 Nat.zero_lt_one)
     rw [fwHarmonicStep_zero] at hstep
     rw [fwIterate_succ]
     have hnn : 0 ≤ C * (1 + δ) := by linarith
     norm_num at hstep ⊢
     linarith
   | succ n ih =>
-    have hih := ih (Nat.succ_pos n)
+    have hlmo_prev : ∀ k < n + 1, IsApproxLMO K (grad (fwIterate lmo fwHarmonicStep x₀ k))
+        (1 / 2 * δ * fwHarmonicStep k * C) (lmo (fwIterate lmo fwHarmonicStep x₀ k)) :=
+      fun k hk => hlmo k (Nat.lt_succ_of_lt hk)
+    have hih := ih (Nat.succ_pos n) hlmo_prev
+    have hx_n1 : fwIterate lmo fwHarmonicStep x₀ (n + 1) ∈ K :=
+      fwIterate_mem hK hx₀ (fun j hj _ => (hlmo_prev j hj).1) (fun j _ => fwHarmonicStep_mem_Icc j)
     have hγ := fwHarmonicStep_mem_Icc (n + 1)
-    have hstep := fw_step_gap_le (hx_mem (n + 1)) hu hγ hC hconv (hlmo (n + 1))
+    have hstep := fw_step_gap_le hx_n1 hu hγ hC (hconv _ hx_n1 u hu)
+      (hlmo (n + 1) (Nat.lt_succ_self (n + 1)))
     rw [fwIterate_succ]
     have hmul := mul_le_mul_of_nonneg_left hih (sub_nonneg.mpr hγ.2)
     have hcomb := hstep.trans (add_le_add hmul le_rfl)
@@ -360,50 +345,47 @@ theorem fw_convergence_le {K : Set E} {f : E → ℝ} {grad : E → E} {lmo : E 
     nlinarith
 
 /-- **Exact-LMO specialization of Frank–Wolfe primal convergence**:
-`f (fwIterate lmo fwHarmonicStep x₀ T) - f u ≤ 2 * C / (T + 2)` for all `T ≥ 1`. -/
+`f (fwIterate lmo fwHarmonicStep x₀ T) - f u ≤ 2 * C / (T + 2)` for all `T ≥ 1`, requiring an
+exact LMO only on the consumed prefix `k < T`. -/
 theorem fw_convergence_le_exact {K : Set E} {f : E → ℝ} {grad : E → E} {lmo : E → E} {C : ℝ}
     (hK : Convex ℝ K) (hC : HasCurvatureBound K f grad C)
     (hconv : ∀ a ∈ K, ∀ b ∈ K, f a + ⟪grad a, b - a⟫ ≤ f b)
-    {x₀ u : E} (hx₀ : x₀ ∈ K) (hu : u ∈ K)
-    (hlmo : ∀ k, IsExactLMO K (grad (fwIterate lmo fwHarmonicStep x₀ k))
-      (lmo (fwIterate lmo fwHarmonicStep x₀ k)))
-    {T : ℕ} (hT : 0 < T) :
+    {x₀ u : E} (hx₀ : x₀ ∈ K) (hu : u ∈ K) {T : ℕ} (hT : 0 < T)
+    (hlmo : ∀ k < T, IsExactLMO K (grad (fwIterate lmo fwHarmonicStep x₀ k))
+      (lmo (fwIterate lmo fwHarmonicStep x₀ k))) :
     f (fwIterate lmo fwHarmonicStep x₀ T) - f u ≤ 2 * C / ((T : ℝ) + 2) := by
-  have h := fw_convergence_le (δ := 0) hK hC hconv hx₀ hu
-    (fun k => by
-      have hk := (hlmo k).toApprox le_rfl
-      simpa only [mul_zero, zero_mul] using hk)
-    hT
+  have h := fw_convergence_le (δ := 0) hK hC hconv hx₀ hu hT
+    fun k hk => by
+      have hkx := (hlmo k hk).toApprox le_rfl
+      simpa only [mul_zero, zero_mul] using hkx
   simpa only [add_zero, mul_one] using h
 
 /-- **`O(L D² / T)` convergence of smooth Frank–Wolfe over arbitrary convex domains**:
 for an `L`-smooth convex objective (`0 ≤ L`) on a convex set `K` of Euclidean diameter at most `D`,
-exact-LMO Frank–Wolfe satisfies
+exact-LMO Frank–Wolfe on `k < T` satisfies
 `f (fwIterate lmo fwHarmonicStep x₀ T) - f u ≤ 2 * L * D ^ 2 / (T + 2)` for all `T ≥ 1`. -/
 theorem fw_convergence_le_of_isLSmoothOn {K : Set E} {f : E → ℝ} {grad : E → E} {lmo : E → E}
     {L D : ℝ} (hK : Convex ℝ K) (hL : 0 ≤ L) (hf : IsLSmoothOn K L f grad)
     (hD : ∀ x ∈ K, ∀ y ∈ K, ‖x - y‖ ≤ D)
     (hconv : ∀ a ∈ K, ∀ b ∈ K, f a + ⟪grad a, b - a⟫ ≤ f b)
-    {x₀ u : E} (hx₀ : x₀ ∈ K) (hu : u ∈ K)
-    (hlmo : ∀ k, IsExactLMO K (grad (fwIterate lmo fwHarmonicStep x₀ k))
-      (lmo (fwIterate lmo fwHarmonicStep x₀ k)))
-    {T : ℕ} (hT : 0 < T) :
+    {x₀ u : E} (hx₀ : x₀ ∈ K) (hu : u ∈ K) {T : ℕ} (hT : 0 < T)
+    (hlmo : ∀ k < T, IsExactLMO K (grad (fwIterate lmo fwHarmonicStep x₀ k))
+      (lmo (fwIterate lmo fwHarmonicStep x₀ k))) :
     f (fwIterate lmo fwHarmonicStep x₀ T) - f u ≤ 2 * L * D ^ 2 / ((T : ℝ) + 2) := by
   have h := fw_convergence_le_exact hK
-    (hasCurvatureBound_of_isLSmoothOn_diam hK hL hf hD) hconv hx₀ hu hlmo hT
+    (hasCurvatureBound_of_isLSmoothOn_diam hK hL hf hD) hconv hx₀ hu hT hlmo
   simpa only [mul_assoc] using h
 
 /-! ### `O(C / T)` observable duality-gap convergence -/
 
-/-- **Second-half weighted duality-gap sum bound**: for any `m : ℕ` and exact LMO, summing
-`γ_k * g_k` over `k ∈ [m, 2 m)` yields at most `4 * C / (m + 2)`. -/
+/-- **Second-half weighted duality-gap sum bound**: for any `m : ℕ` and exact LMO on the consumed
+prefix `k < 2 * m`, summing `γ_k * g_k` over `k ∈ [m, 2 m)` yields at most `4 * C / (m + 2)`. -/
 theorem sum_Ico_fwHarmonicStep_mul_gap_le {K : Set E} {f : E → ℝ} {grad : E → E}
     {lmo : E → E} {C : ℝ} (hK : Convex ℝ K) (hC : HasCurvatureBound K f grad C)
     (hconv : ∀ a ∈ K, ∀ b ∈ K, f a + ⟪grad a, b - a⟫ ≤ f b)
-    {x₀ : E} (hx₀ : x₀ ∈ K)
-    (hlmo : ∀ k, IsExactLMO K (grad (fwIterate lmo fwHarmonicStep x₀ k))
-      (lmo (fwIterate lmo fwHarmonicStep x₀ k)))
-    (m : ℕ) :
+    {x₀ : E} (hx₀ : x₀ ∈ K) (m : ℕ)
+    (hlmo : ∀ k < 2 * m, IsExactLMO K (grad (fwIterate lmo fwHarmonicStep x₀ k))
+      (lmo (fwIterate lmo fwHarmonicStep x₀ k))) :
     ∑ k ∈ Ico m (2 * m),
       fwHarmonicStep k *
         fwDualityGap grad (fwIterate lmo fwHarmonicStep x₀ k)
@@ -414,13 +396,16 @@ theorem sum_Ico_fwHarmonicStep_mul_gap_le {K : Set E} {f : E → ℝ} {grad : E 
   · simp only [mul_zero, Ico_self, sum_empty, Nat.cast_zero, zero_add]
     positivity
   set x := fwIterate lmo fwHarmonicStep x₀
-  have hx_mem : ∀ k, x k ∈ K := fwIterate_mem hK hx₀ (fun r _ => (hlmo r).1) fwHarmonicStep_mem_Icc
+  have hx_mem : ∀ k ≤ 2 * m, x k ∈ K := fun k hk =>
+    fwIterate_mem hK hx₀ (fun r hr _ => (hlmo r (lt_of_lt_of_le hr hk)).1)
+      (fun r _ => fwHarmonicStep_mem_Icc r)
   have hper : ∀ k ∈ Finset.Ico m (2 * m),
       fwHarmonicStep k * fwDualityGap grad (x k) (lmo (x k)) ≤
         (f (x k) - f (x (k + 1))) + 2 * C / ((m : ℝ) + 2) ^ 2 := by
     intro k hk
     have hkm : m ≤ k := (Finset.mem_Ico.mp hk).1
-    have hcurv := hC (x k) (hx_mem k) (lmo (x k)) (hlmo k).1 (fwHarmonicStep k)
+    have hklt : k < 2 * m := (Finset.mem_Ico.mp hk).2
+    have hcurv := hC (x k) (hx_mem k hklt.le) (lmo (x k)) (hlmo k hklt).1 (fwHarmonicStep k)
       (fwHarmonicStep_mem_Icc k)
     have hdir : ⟪grad (x k), lmo (x k) - x k⟫ = -fwDualityGap grad (x k) (lmo (x k)) := by
       rw [fwDualityGap, ← inner_neg_right, neg_sub]
@@ -447,7 +432,8 @@ theorem sum_Ico_fwHarmonicStep_mul_gap_le {K : Set E} {f : E → ℝ} {grad : E 
     ring
   rw [htel] at hsum
   have hm_bd : f (x m) - f (x (2 * m)) ≤ 2 * C / ((m : ℝ) + 2) :=
-    fw_convergence_le_exact hK hC hconv hx₀ (hx_mem (2 * m)) hlmo hm
+    fw_convergence_le_exact hK hC hconv hx₀ (hx_mem (2 * m) le_rfl) hm
+      fun k hk => hlmo k (by omega)
   have hcurv_bd : (m : ℝ) * (2 * C / ((m : ℝ) + 2) ^ 2) ≤ 2 * C / ((m : ℝ) + 2) := by
     have hm_pos : (0 : ℝ) < (m : ℝ) + 2 := by positivity
     rw [mul_div_assoc', div_le_div_iff₀ (sq_pos_of_pos hm_pos) hm_pos]
@@ -456,15 +442,15 @@ theorem sum_Ico_fwHarmonicStep_mul_gap_le {K : Set E} {f : E → ℝ} {grad : E 
   linarith
 
 /-- **`O(C / T)` convergence of the observable Frank–Wolfe duality gap**:
-for curvature bound `C`, exact LMO, convex `f` on `K`, and `T ≥ 2`, there exists an iterate `t < T`
-with `fwDualityGap grad (x t) (lmo (x t)) ≤ 10 * C / (T + 2)`. -/
+for curvature bound `C`, exact LMO on the consumed prefix `k < T`, convex `f` on `K`, and `T ≥ 2`,
+there exists an iterate `t < T` with
+`fwDualityGap grad (x t) (lmo (x t)) ≤ 10 * C / (T + 2)`. -/
 theorem exists_fwDualityGap_le {K : Set E} {f : E → ℝ} {grad : E → E} {lmo : E → E} {C : ℝ}
     (hK : Convex ℝ K) (hC : HasCurvatureBound K f grad C)
     (hconv : ∀ a ∈ K, ∀ b ∈ K, f a + ⟪grad a, b - a⟫ ≤ f b)
-    {x₀ : E} (hx₀ : x₀ ∈ K)
-    (hlmo : ∀ k, IsExactLMO K (grad (fwIterate lmo fwHarmonicStep x₀ k))
-      (lmo (fwIterate lmo fwHarmonicStep x₀ k)))
-    {T : ℕ} (hT : 2 ≤ T) :
+    {x₀ : E} (hx₀ : x₀ ∈ K) {T : ℕ} (hT : 2 ≤ T)
+    (hlmo : ∀ k < T, IsExactLMO K (grad (fwIterate lmo fwHarmonicStep x₀ k))
+      (lmo (fwIterate lmo fwHarmonicStep x₀ k))) :
     ∃ t < T,
       fwDualityGap grad (fwIterate lmo fwHarmonicStep x₀ t)
         (lmo (fwIterate lmo fwHarmonicStep x₀ t)) ≤
@@ -475,11 +461,13 @@ theorem exists_fwDualityGap_le {K : Set E} {f : E → ℝ} {grad : E → E} {lmo
   have hm : 0 < m := by omega
   have h2m_le : 2 * m ≤ T := by omega
   have hT_le : T ≤ 2 * m + 1 := by omega
-  have hsum := sum_Ico_fwHarmonicStep_mul_gap_le hK hC hconv hx₀ hlmo m
+  have hsum := sum_Ico_fwHarmonicStep_mul_gap_le hK hC hconv hx₀ m
+    fun k hk => hlmo k (lt_of_lt_of_le hk h2m_le)
   have hne : (Finset.Ico m (2 * m)).Nonempty := nonempty_Ico.mpr (by omega)
   obtain ⟨t, ht_mem, ht_min⟩ :=
     exists_min_image (Finset.Ico m (2 * m)) (fun k => fwDualityGap grad (x k) (lmo (x k))) hne
-  refine ⟨t, lt_of_lt_of_le (Finset.mem_Ico.mp ht_mem).2 h2m_le, ?_⟩
+  have htT : t < T := lt_of_lt_of_le (Finset.mem_Ico.mp ht_mem).2 h2m_le
+  refine ⟨t, htT, ?_⟩
   set g_min := fwDualityGap grad (x t) (lmo (x t))
   have hlow_sum : g_min * ∑ k ∈ Finset.Ico m (2 * m), fwHarmonicStep k ≤
       ∑ k ∈ Finset.Ico m (2 * m), fwHarmonicStep k * fwDualityGap grad (x k) (lmo (x k)) := by
@@ -501,8 +489,10 @@ theorem exists_fwDualityGap_le {K : Set E} {f : E → ℝ} {grad : E → E} {lmo
       ring
     exact hcard ▸ sum_le_sum hpt
   have hg_nn : 0 ≤ g_min :=
-    fwDualityGap_nonneg (fwIterate_mem hK hx₀ (fun r _ => (hlmo r).1) fwHarmonicStep_mem_Icc t)
-      (hlmo t)
+    fwDualityGap_nonneg
+      (fwIterate_mem hK hx₀ (fun r hr _ => (hlmo r (lt_trans hr htT)).1)
+        (fun r _ => fwHarmonicStep_mem_Icc r))
+      (hlmo t htT)
   have hprod : g_min * (2 * (m : ℝ) / (2 * (m : ℝ) + 1)) ≤ 4 * C / ((m : ℝ) + 2) :=
     (mul_le_mul_of_nonneg_left hwt_lb hg_nn).trans (hlow_sum.trans hsum)
   have hm_pos : (0 : ℝ) < m := Nat.cast_pos.mpr hm
