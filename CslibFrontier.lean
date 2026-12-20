@@ -1585,6 +1585,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.Dete
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierExteriorValue
 public import CslibFrontier.Crypto.Computational.Encryption.IdentityBased
 public import CslibFrontier.Computability.Complexity.Classes.IP.TQBF.ValueInstance
+public import CslibFrontier.Computability.Languages.Code.ShuffleCodeProperness
 public import CslibFrontier.Foundations.BooleanAnalysis.DeterministicEstimation
 public import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame.Search
 public import CslibFrontier.Crypto.Computational.LinearHomomorphicSig.Security.Simulation
