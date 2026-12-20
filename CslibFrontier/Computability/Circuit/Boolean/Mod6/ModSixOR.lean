@@ -98,6 +98,8 @@ public section
 namespace Cslib.Circuits.Boolean.Mod6
 
 open Finset MvPolynomial Cslib.BitString Internal
+open Cslib.ForMathlib.SimpleGraph (ramseyNumber ramseyNumber_three_three
+  exists_isNClique_or_isNIndepSet)
 
 variable {ι : Type*} [DecidableEq ι]
 
@@ -930,9 +932,9 @@ private lemma triangle {U : Finset ι} (hu : 6 ≤ U.card) (f : Finset ι → ZM
       loopless := ⟨fun _ h => h.1 rfl⟩ }
   obtain ⟨T, ht, b, hb⟩ : ∃ T : Finset U, T.card = 3 ∧
       ∃ b : ZMod 3, ∀ i ∈ T, ∀ j ∈ T, i ≠ j → f {i.val, j.val} = b := by
-    have hh : SimpleGraph.ramseyNumber 3 3 ≤ Fintype.card U := by
-      rwa [SimpleGraph.ramseyNumber_three_three, Fintype.card_coe]
-    rcases G.exists_isNClique_or_isNIndepSet hh with ⟨T, ht⟩ | ⟨T, ht⟩
+    have hh : ramseyNumber 3 3 ≤ Fintype.card U := by
+      rwa [ramseyNumber_three_three, Fintype.card_coe]
+    rcases exists_isNClique_or_isNIndepSet G hh with ⟨T, ht⟩ | ⟨T, ht⟩
     · exact ⟨T, ht.card_eq, 1, fun _ hi _ hj hn => (ht.isClique hi hj hn).2⟩
     refine ⟨T, ht.card_eq, 2, fun i hi j hj hn => ?_⟩
     have he := hf {i.val, j.val}

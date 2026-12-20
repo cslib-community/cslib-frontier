@@ -130,6 +130,7 @@ public section
 namespace Cslib.Circuits
 
 open Cslib Cslib.BitString Cslib.BitString.Graph Cslib.Communication Finset
+open Cslib.ForMathlib.SimpleGraph.Subgraph (IsMatching.ncard_verts_eq_two_mul)
 
 /-! ### General-graph and bipartite matching functions -/
 
@@ -164,7 +165,7 @@ theorem hasMatchingOfSize_iff_exists_edgeFinset [Finite V]
   have : Fintype V := Fintype.ofFinite V
   constructor
   · rintro ⟨M, hM, hcard⟩
-    have htwo : M.verts.ncard = 2 * M.edgeSet.ncard := hM.ncard_verts_eq_two_mul
+    have htwo : M.verts.ncard = 2 * M.edgeSet.ncard := IsMatching.ncard_verts_eq_two_mul hM
     have hle : k ≤ M.edgeSet.toFinset.card := by
       rw [← Set.ncard_eq_toFinset_card' M.edgeSet]
       omega
@@ -195,7 +196,7 @@ theorem hasMatchingOfSize_iff_exists_edgeFinset [Finite V]
           exact G.loopless.irrefl v (h2 ▸ hadj)
       exact hEdisj hu he hse v (Sym2.mem_mk_left _ _) (Sym2.mem_mk_left _ _)
     refine ⟨M, hM, ?_⟩
-    rw [hM.ncard_verts_eq_two_mul]
+    rw [IsMatching.ncard_verts_eq_two_mul hM]
     have hedge : M.edgeSet = (E : Set (Sym2 V)) := by
       ext e
       induction e using Sym2.ind with
