@@ -493,7 +493,7 @@ private theorem natCast_sub_sub_succ (a s : ℕ) :
   · rw [show a - s = (a - (s + 1)) + 1 by omega]; push_cast; ring
   · rw [Nat.sub_eq_zero_of_le (by omega), Nat.sub_eq_zero_of_le (by omega)]; simp
 
-@[local simp] private theorem stopLoss_magicianDist_zero {n k : ℕ} (γ : ℝ) (x : Fin n → ℝ)
+private theorem stopLoss_magicianDist_zero {n k : ℕ} (γ : ℝ) (x : Fin n → ℝ)
     (s : ℕ) : stopLoss (magicianDist k γ x 0) s = 0 :=
   Finset.sum_eq_zero fun j _ => by by_cases hj : j.val = 0 <;> simp [magicianDist, hj]
 
@@ -569,7 +569,7 @@ private theorem stopLoss_magicianStep_zero_le {k : ℕ} {γ x : ℝ} (hγ : 0 �
 private theorem stopLoss_magicianDist_zero_le {n k : ℕ} {γ : ℝ} (hγ0 : 0 ≤ γ)
     {x : Fin n → ℝ} (hx0 : ∀ i, 0 ≤ x i) :
     ∀ i : ℕ, stopLoss (magicianDist k γ x i) 0 ≤ γ * prefixSum x i
-  | 0 => by simp
+  | 0 => by simp [stopLoss_magicianDist_zero]
   | i + 1 => by
       have ih := stopLoss_magicianDist_zero_le (k := k) hγ0 hx0 i
       by_cases hi : i < n
@@ -1092,7 +1092,8 @@ theorem exists_multiProphet_bound {n k : ℕ} (hk : 1 ≤ k) (μ : Fin n → PMF
       set u : Fin (k + 1) := ((s.val - 1 : ℕ) : Fin (k + 1))
       have hu : u.val = s.val - 1 := Fin.val_cast_of_lt (by omega)
       conv_lhs =>
-        arg 3; ext w b c
+        arg 3
+        ext w b c
         rw [card_detKRunAux_succ]
         exact ite_card_step s (c i₀) (cfg.acc i₀ (w i₀, b i₀))
       simp_rw [← hu, Fin.cast_val_eq_self]

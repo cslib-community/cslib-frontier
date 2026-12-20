@@ -71,9 +71,9 @@ variable {α : Type*}
       let xs ← jointLaw laws
       return x :: xs
 
-@[simp, scoped grind =] theorem jointLaw_nil : jointLaw ([] : List (PMF α)) = PMF.pure [] := rfl
+@[simp] theorem jointLaw_nil : jointLaw ([] : List (PMF α)) = PMF.pure [] := rfl
 
-@[scoped grind =] theorem jointLaw_cons (μ : PMF α) (laws : List (PMF α)) :
+theorem jointLaw_cons (μ : PMF α) (laws : List (PMF α)) :
     jointLaw (μ :: laws) = μ.bind fun x => (jointLaw laws).map (x :: ·) := rfl
 
 /-- Observing two blocks of independent observations, one after the other. -/
@@ -167,19 +167,19 @@ observations, and continuing optimally. -/
   | μ :: laws, past => ∑' x, μ x *
       max (∑' xs, jointLaw laws xs * reward (x :: past) xs) (valueFrom reward laws (x :: past))
 
-@[scoped grind =] theorem payoff_nil (stop : List α → Bool) (reward : List α → List α → ℝ≥0∞)
+theorem payoff_nil (stop : List α → Bool) (reward : List α → List α → ℝ≥0∞)
     (past : List α) : payoff stop reward past [] = 0 := rfl
 
-@[scoped grind =] theorem payoff_cons (stop : List α → Bool) (reward : List α → List α → ℝ≥0∞)
+theorem payoff_cons (stop : List α → Bool) (reward : List α → List α → ℝ≥0∞)
     (past : List α) (x : α) (future : List α) :
     payoff stop reward past (x :: future) =
       if stop (x :: past) then reward (x :: past) future
       else payoff stop reward (x :: past) future := rfl
 
-@[scoped grind =] theorem valueFrom_nil (reward : List α → List α → ℝ≥0∞) (past : List α) :
+theorem valueFrom_nil (reward : List α → List α → ℝ≥0∞) (past : List α) :
     valueFrom reward [] past = 0 := rfl
 
-@[scoped grind =] theorem valueFrom_cons (reward : List α → List α → ℝ≥0∞) (μ : PMF α)
+theorem valueFrom_cons (reward : List α → List α → ℝ≥0∞) (μ : PMF α)
     (laws : List (PMF α)) (past : List α) :
     valueFrom reward (μ :: laws) past = ∑' x, μ x *
       max (∑' xs, jointLaw laws xs * reward (x :: past) xs) (valueFrom reward laws (x :: past)) :=

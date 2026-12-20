@@ -206,7 +206,7 @@ theorem expectedMax_replicate_le (t : ℝ≥0) (μ : PMF ℝ≥0) (n : ℕ) :
 /-- Pointwise threshold-value decomposition: if a Boolean acceptance predicate `a` accepts every
 observation with value above `t` and only observations with value at least `t`, then the accepted
 value splits as `t · 1_{a o} + (v o - t)⁺`. -/
-theorem ite_accept_eq_mul_add_tsub {α : Type*} {v : α → ℝ≥0} {t : ℝ≥0} {a : α → Bool}
+private theorem ite_accept_eq_mul_add_tsub {α : Type*} {v : α → ℝ≥0} {t : ℝ≥0} {a : α → Bool}
     (ha₁ : ∀ o, t < v o → a o = true) (ha₂ : ∀ o, a o = true → t ≤ v o) (o : α) :
     (if a o then (v o : ℝ≥0∞) else 0) =
       (t : ℝ≥0∞) * (if a o then 1 else 0) + ((v o - t : ℝ≥0) : ℝ≥0∞) := by

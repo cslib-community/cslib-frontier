@@ -142,13 +142,6 @@ private theorem tsum_withCoin_mul_fst (coin : PMF Bool) (μ : PMF ℝ≥0) (g : 
   refine tsum_congr fun x => ?_
   rw [← add_mul, PMF.apply_true_add_apply_false, one_mul]
 
-/-- The upper closed tail splits into the strict upper tail plus the atom at `τ`. -/
-theorem toOuterMeasure_Ici_eq_Ioi_add (μ : PMF ℝ≥0) (τ : ℝ≥0) :
-    μ.toOuterMeasure (Ici τ) = μ.toOuterMeasure (Ioi τ) + μ τ := by
-  simp only [← PMF.toMeasure_apply_eq_toOuterMeasure]
-  rw [← Ioi_union_left, MeasureTheory.measure_union (by simp) (measurableSet_singleton τ),
-    PMF.toMeasure_apply_singleton _ _ (measurableSet_singleton τ)]
-
 /-- The acceptance and rejection probabilities of `tieAccept τ` sum to `1`. -/
 theorem toOuterMeasure_tieAccept_add_reject (τ : ℝ≥0) (coin : PMF Bool) (μ : PMF ℝ≥0) :
     (withCoin coin μ).toOuterMeasure {o | tieAccept τ o = true} +
@@ -299,7 +292,7 @@ theorem exists_tieAccept_eq (μ : PMF ℝ≥0) {q : ℝ≥0∞} (hq : 0 < q) (hq
     ∃ (τ : ℝ≥0) (coin : PMF Bool),
       (withCoin coin μ).toOuterMeasure {o | tieAccept τ o = true} = q := by
   obtain ⟨τ, hgt, hge⟩ := PMF.exists_tail_quantile μ hq hq1
-  rw [toOuterMeasure_Ici_eq_Ioi_add] at hge
+  rw [PMF.toOuterMeasure_Ici_eq_Ioi_add] at hge
   rcases eq_or_ne (μ τ) 0 with h0 | h0
   · refine ⟨τ, PMF.pure false, ?_⟩
     rw [toOuterMeasure_tieAccept, h0, mul_zero, add_zero]
