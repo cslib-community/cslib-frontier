@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Data.BitString.ZModTwo
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Computability.Circuit.Boolean.AC0ShortPointList.Decomposition
 import CslibFrontier.Foundations.Data.ZMod.Two
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.DotProductSpan
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Field
@@ -667,7 +668,7 @@ private theorem exists_distinct_max_basis {a : ℕ} {Jx : Finset (Fin a)} :
         (LinearEquiv.ofInjective (U.subtype.comp (LinearMap.ker ev).subtype)
           (U.injective_subtype.comp (LinearMap.ker ev).injective_subtype))
       have hrange : LinearMap.range (U.subtype.comp (LinearMap.ker ev).subtype) = U' := by
-        ext v; simp [U', LinearMap.mem_range, Submodule.mem_map]
+        ext v; simp [U', Submodule.mem_map]
       rw [hrange] at h1
       exact h1.symm.trans hker_dim
     obtain ⟨w', piv', hw'U', hpiv'_inj, hw'_one, hw'_zero⟩ := ih U' hU'_dim
@@ -1014,14 +1015,10 @@ private theorem card_z_vanish_tuple_le {a t D k : ℕ} {ρ : PartialAssignment (
         ∀ (u : Fin k) (j : Fy), ∑ i : Fx, toeplitzSub ρ z i j * w u i = 0) := by
     intro z hz
     refine mem_filter.2 ⟨mem_univ _, fun u j => ?_⟩
-    let φ : (Fx → ZMod 2) →ₗ[ZMod 2] ZMod 2 :=
-      { toFun := fun v => ∑ i : Fx, toeplitzSub ρ z i j * v i
-        map_add' := fun _ _ => by simp_rw [Pi.add_apply, mul_add, sum_add_distrib]
-        map_smul' := fun _ _ => by
-          sum_ring [Pi.smul_apply, RingHom.id_apply] }
-    have hker : Submodule.span (ZMod 2) (Set.range x) ≤ LinearMap.ker φ :=
-      Submodule.span_le.2 fun _ ⟨u', hu'⟩ => hu' ▸ (mem_filter.1 hz).2 u' j
-    exact hker (hw_mem u)
+    have h := Cslib.ForMathlib.dotProduct_eq_zero_of_mem_span_left
+      (v := fun i => toeplitzSub ρ z i j) (Set.forall_mem_range.2 fun u' =>
+        (dotProduct_comm _ _).trans ((mem_filter.1 hz).2 u' j)) (hw_mem u)
+    exact (dotProduct_comm _ _).trans h
   exact ((card_le_card hsub_z).trans (card_z_vanish_le w piv hw_one hw_zero)).trans
     (Nat.pow_le_pow_right (by norm_num) (Nat.sub_le_sub_left hsumset (2 * a)))
 

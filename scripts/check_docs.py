@@ -2,6 +2,7 @@
 """Check documentation pins, module/search coverage and the guide's links (Python 3.11+)."""
 
 import argparse
+import base64
 from contextlib import closing
 import gzip
 import html
@@ -18,6 +19,11 @@ import tempfile
 import tomllib
 from urllib.parse import quote, unquote, urlsplit
 import urllib.request
+
+if __package__:
+    from .github_actions import escape_github as _escape_github
+else:
+    from github_actions import escape_github as _escape_github
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -72,7 +78,8 @@ LOCAL_DECLARATION_PREFIXES = (
 API_DOCS_URL = "https://www.cslib.io/cslib-frontier/"
 API_DOCS_PATH = urlsplit(API_DOCS_URL).path  # "/cslib-frontier/"
 MATHLIB_DOCS_URL = "https://leanprover-community.github.io/mathlib4_docs/"
-PUBLISHED_INDEX_URL = f"{MATHLIB_DOCS_URL}declarations/declaration-data.bmp"
+DECLARATION_INDEX = "declarations/declaration-data.bmp"
+PUBLISHED_INDEX_URL = MATHLIB_DOCS_URL + DECLARATION_INDEX
 EXTERNAL_TARGETS_FILE = "external-doc-targets.json"
 KERNEL_RECURSOR_ANCHORS = frozenset({
     ("Init/Prelude.html", "Eq.rec"),
@@ -115,7 +122,7 @@ ES6_POLYFILL_SCRIPT_RE = re.compile(
     r'<script defer="true" src="https://cdnjs\.cloudflare\.com/polyfill/v3/polyfill\.min\.js\?features=es6"></script>'
 )
 MATHJAX_SCRIPT_RE = re.compile(
-    r'<script defer="true" src="[^"]*mathjax-config\.js"></script>'
+    r'<script defer="true" src="(?:[^"]*/)?mathjax-config\.js"></script>'
     r'|<script defer="true" src="https://cdn\.jsdelivr\.net/npm/mathjax@3/es5/tex-mml-chtml\.js"></script>'
 )
 SITE_ROOT_SCRIPT_RE = re.compile(r'const SITE_ROOT="((?:\.\./)+)\./";')
@@ -181,7 +188,22 @@ COMPACT_CSS_BLOCK = (
     ".dh{text-indent:-8ex;padding-left:8ex;font-size:92%;font-family:'JuliaMono',monospace}\n"
     ".dt{margin-top:2px;margin-left:4ex}\n"
     ".nl{overflow-wrap:break-word}.internal_nav .nl{text-indent:-2ex;padding-left:2ex}\n"
+    ".csf-docgen-cite-nav{margin:0.4em 0 0.7em}\n"
+    ".csf-docgen-cite-btn{appearance:none;border:1px solid currentColor;border-radius:5px;"
+    "background:transparent;color:var(--link-color);font:inherit;font-size:88%;padding:2px 8px;"
+    "cursor:pointer;line-height:1.35}\n"
+    ".csf-docgen-cite-btn:hover{background:var(--code-bg)}\n"
+    ".csf-docgen-cite-hdr{display:none;margin-right:0.6em;white-space:nowrap}\n"
+    "body:not(:has(.internal_nav)) .csf-docgen-cite-hdr{display:inline-block}\n"
+    "@media screen and (max-width:1000px){.csf-docgen-cite-hdr{display:inline-block}}\n"
+    ".csf-decl-cite{appearance:none;border:0;background:transparent;color:var(--link-color);"
+    "font:inherit;padding:0;margin-left:0.65em;cursor:pointer}\n"
+    ".csf-decl-cite:hover{text-decoration:underline}\n"
 )
+DECLARATION_NAV = '<nav class="internal_nav">'
+DECLARATION_NAME_LINK = r'<a class=bw href=(?:"#[^"]+"|#[^\s>]+)>(?:[^<]|<x-n>[^<]*</x-n>)*</a>'
+DECLARATION_NAV_ITEM_RE = re.compile(r'<div class=nl>(' + DECLARATION_NAME_LINK + r')</div>')
+DECLARATION_HEADING_RE = re.compile(r'<span class=dn> (' + DECLARATION_NAME_LINK + r') </span>')
 COMPACT_JS_MARKER = "// cslib-frontier:compact-docgen links"
 COMPACT_JS_BLOCK = (
     f"\n{COMPACT_JS_MARKER}\n"
@@ -195,11 +217,117 @@ COMPACT_JS_BLOCK = (
     '  for (const a of document.querySelectorAll("a[data-m]")) {\n'
     f'    a.href = "{MATHLIB_DOCS_URL}" + a.dataset.m;\n'
     "  }\n"
+    '  const declNav = document.querySelector(".internal_nav[data-decl-nav]");\n'
+    "  if (declNav) {\n"
+    '    for (const link of document.querySelectorAll("main .dn > a.bw")) {\n'
+    '      const item = document.createElement("div");\n'
+    '      item.className = "nl";\n'
+    "      item.append(link.cloneNode(true));\n"
+    "      declNav.append(item);\n"
+    "    }\n"
+    "  }\n"
+    '  if (document.getElementById("csf-topbar")) return;\n'
+    "  const docRoot = (() => {\n"
+    '    try { if (typeof SITE_ROOT === "string" && SITE_ROOT) return SITE_ROOT; } catch (_) {}\n'
+    '    const sc = document.querySelector(\'script[src*="jump-src.js"]\');\n'
+    '    if (sc && sc.src) return new URL("./", sc.src).href;\n'
+    '    return "./";\n'
+    "  })();\n"
+    '  const nav = document.querySelector(".internal_nav");\n'
+    '  if (nav && !nav.querySelector("[data-csf-open-cite]")) {\n'
+    '    const p = document.createElement("p");\n'
+    '    p.className = "csf-docgen-cite-nav";\n'
+    '    const btn = document.createElement("button");\n'
+    '    btn.type = "button";\n'
+    '    btn.className = "csf-docgen-cite-btn";\n'
+    '    btn.setAttribute("data-csf-open-cite", "");\n'
+    '    btn.textContent = "Cite page (.bib)";\n'
+    "    p.appendChild(btn);\n"
+    '    const ghNav = nav.querySelector(".gh_nav_link");\n'
+    "    if (ghNav && ghNav.parentNode === nav) ghNav.after(p);\n"
+    "    else nav.prepend(p);\n"
+    "  }\n"
+    '  const hdr = document.querySelector("body > header");\n'
+    '  if (hdr && !hdr.querySelector("[data-csf-open-cite]")) {\n'
+    '    const btn = document.createElement("button");\n'
+    '    btn.type = "button";\n'
+    '    btn.className = "csf-docgen-cite-btn csf-docgen-cite-hdr";\n'
+    '    btn.setAttribute("data-csf-open-cite", "");\n'
+    '    btn.setAttribute("aria-label", "Cite this page (BibTeX)");\n'
+    '    btn.title = "Cite this page (BibTeX)";\n'
+    '    btn.textContent = "Cite";\n'
+    '    const form = hdr.querySelector("#search_form");\n'
+    "    if (form && form.parentNode === hdr) hdr.insertBefore(btn, form);\n"
+    "    else hdr.appendChild(btn);\n"
+    "  }\n"
+    '  for (const decl of document.querySelectorAll(".decl[id]")) {\n'
+    '    const linkBox = decl.querySelector(".gh_link");\n'
+    '    if (!linkBox || linkBox.querySelector("[data-csf-cite-decl]")) continue;\n'
+    '    const btn = document.createElement("button");\n'
+    '    btn.type = "button";\n'
+    '    btn.className = "csf-decl-cite";\n'
+    '    btn.setAttribute("data-csf-cite-decl", decl.id);\n'
+    '    btn.setAttribute("aria-label", "Cite " + decl.id + " (BibTeX)");\n'
+    '    btn.title = "Cite this declaration (BibTeX)";\n'
+    '    btn.textContent = "cite";\n'
+    "    linkBox.appendChild(btn);\n"
+    "  }\n"
+    "  let citeLoader = null;\n"
+    "  const openCite = (opts) => {\n"
+    '    if (window.__csfCite && typeof window.__csfCite.open === "function") {\n'
+    "      window.__csfCite.open(opts);\n"
+    "      return;\n"
+    "    }\n"
+    "    if (!citeLoader) {\n"
+    "      citeLoader = new Promise((resolve, reject) => {\n"
+    '        const sc = document.createElement("script");\n'
+    '        sc.src = new URL("site-cite.js", new URL(docRoot, document.baseURI)).href;\n'
+    "        sc.onload = () => resolve();\n"
+    '        sc.onerror = () => { citeLoader = null; reject(new Error("site-cite.js unavailable")); };\n'
+    "        (document.head || document.documentElement).appendChild(sc);\n"
+    "      });\n"
+    "    }\n"
+    "    citeLoader.then(() => {\n"
+    '      if (window.__csfCite && typeof window.__csfCite.open === "function") {\n'
+    "        window.__csfCite.open(opts);\n"
+    "      }\n"
+    "    }).catch(() => {});\n"
+    "  };\n"
+    '  document.addEventListener("click", (ev) => {\n'
+    '    if (document.getElementById("csf-topbar")) return;\n'
+    '    const declBtn = ev.target && ev.target.closest && ev.target.closest("[data-csf-cite-decl]");\n'
+    "    if (declBtn) {\n"
+    "      ev.preventDefault();\n"
+    '      const declId = declBtn.getAttribute("data-csf-cite-decl") || "";\n'
+    '      const srcA = declBtn.closest(".gh_link")?.querySelector("a[href]");\n'
+    "      openCite({ root: docRoot, declId, declSourceUrl: srcA ? srcA.href : \"\", triggerEl: declBtn });\n"
+    "      return;\n"
+    "    }\n"
+    '    const pageBtn = ev.target && ev.target.closest && ev.target.closest("[data-csf-open-cite]");\n'
+    "    if (pageBtn) {\n"
+    "      ev.preventDefault();\n"
+    "      openCite({ root: docRoot, triggerEl: pageBtn });\n"
+    "    }\n"
+    "  });\n"
     "})();\n"
+)
+API_CONTENT_LOADER = Path(__file__).resolve().parents[1] / "docbuild/api-content.js"
+PACKED_API_MAIN_START = (
+    '<div id="docgen-packed-main"><p role="status">Viewing these declarations requires JavaScript.</p>'
+    '<script type="application/octet-stream">'
+)
+PACKED_API_MAIN_END = "</script></div>"
+API_CONTENT_SCRIPT = "api-content.js"
+# doc-gen4 marks a declaration that uses `sorry` with a second class.
+FIRST_API_DECL_RE = re.compile(r'<div class="decl(?: sorried)?" id=')
+PACKED_API_SCRIPT_RE = re.compile(
+    r'(<script\b[^>]*?\ssrc="(?:[^"]*/)?)'
+    r'(jump-src|instances|mathjax-config)\.js(?:\?compact-v2)?(")',
 )
 JUMP_SRC_SCRIPT_RE = re.compile(
     r'<script\b(?=[^>]*\btype=(?:"module"|module)(?=[\s/>]))'
-    r'(?=[^>]*\bsrc=(?:"[^"]*jump-src\.js"|[^\s"\'`<>=]*jump-src\.js)(?=[\s/>]))[^>]*>',
+    r'(?=[^>]*\bsrc=(?:"(?:[^"]*/)?jump-src\.js(?:\?compact-v2)?"'
+    r'|(?:[^\s"\'`<>=]*/)?jump-src\.js(?:\?compact-v2)?)(?=[\s/>]))[^>]*>',
     re.IGNORECASE,
 )
 GH_LINK_OPEN_RE = re.compile(
@@ -339,8 +467,128 @@ def check_config(*, allow_toolchain_lag=False):
     require((ROOT / "docbuild/docs/references.bib").read_bytes()
             == (ROOT / "references.bib").read_bytes(),
             "Documentation bibliography differs from references.bib")
+    check_citation_cff(ROOT)
     # scripts/check_hygiene.py checks the bibliography's keys.
     return lagging
+
+
+CFF_REQUIRED_KEYS = (
+    "cff-version",
+    "title",
+    "message",
+    "type",
+    "authors",
+    "repository-code",
+    "url",
+    "license",
+    "references",
+)
+CFF_EXPECTED_SCALARS = {
+    "cff-version": "1.2.0",
+    "type": "software",
+    "repository-code": "https://github.com/cslib-community/cslib-frontier",
+    "url": "https://www.cslib.io/cslib-frontier/",
+    "license": "Apache-2.0",
+}
+CFF_UPSTREAM_CSLIB_REPO = "https://github.com/leanprover/cslib"
+
+
+def check_citation_cff(root=None):
+    """Validate the root `CITATION.cff` file against CFF 1.2.0 expectations (stdlib-safe)."""
+    base = ROOT if root is None else Path(root)
+    cff_path = base / "CITATION.cff"
+    require(cff_path.is_file(), "Missing CITATION.cff at repository root")
+    text = cff_path.read_text(encoding="utf-8")
+    require(bool(text.strip()), "CITATION.cff is empty")
+    for lineno, line in enumerate(text.splitlines(), 1):
+        require(not line.startswith("\t"),
+                f"CITATION.cff line {lineno} uses tab indentation (disallowed in YAML)")
+
+    top_scalars = {}
+    top_blocks = {}
+    current_key = None
+    for line in text.splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        if not line[0].isspace():
+            match = re.match(r"^([a-z][a-z0-9-]*):(?:\s*(.*))?$", line)
+            require(match is not None, f"CITATION.cff has malformed top-level line: {line!r}")
+            current_key = match.group(1)
+            val = (match.group(2) or "").strip()
+            if (len(val) >= 2 and val[0] == val[-1] and val[0] in ("'", '"')):
+                val = val[1:-1]
+            top_scalars[current_key] = val
+            top_blocks[current_key] = []
+        elif current_key is not None:
+            top_blocks[current_key].append(line)
+
+    def has_nonempty_scalar(key):
+        val = top_scalars.get(key, "")
+        if val and not re.fullmatch(r"[|>](?:[+-]\d*|\d+[+-]?)?", val):
+            return True
+        return any(l.strip() for l in top_blocks.get(key, ()))
+
+    for key in CFF_REQUIRED_KEYS:
+        require(key in top_scalars, f"CITATION.cff is missing required key: {key}")
+    require(has_nonempty_scalar("title"), "CITATION.cff title must be non-empty")
+    require(has_nonempty_scalar("message"), "CITATION.cff message must be non-empty")
+    for key, expected in CFF_EXPECTED_SCALARS.items():
+        require(
+            top_scalars.get(key) == expected,
+            f"CITATION.cff {key} must be {expected!r} (got {top_scalars.get(key)!r})",
+        )
+    require(
+        any(re.match(r"^\s*-\s+(?:name|family-names):\s+\S", l) for l in top_blocks["authors"]),
+        "CITATION.cff authors must list at least one author with name or family-names",
+    )
+    require(
+        any(CFF_UPSTREAM_CSLIB_REPO in l for l in top_blocks["references"]),
+        f"CITATION.cff references must cite upstream CSLib ({CFF_UPSTREAM_CSLIB_REPO})",
+    )
+
+    try:
+        import yaml  # type: ignore[import-not-found]
+    except ImportError:
+        return
+    try:
+        parsed = yaml.safe_load(text)
+    except Exception as exc:  # pragma: no cover - defensive YAML syntax guard
+        raise ValueError(f"CITATION.cff failed YAML parsing: {exc}") from exc
+    require(isinstance(parsed, dict), "CITATION.cff must parse to a YAML mapping")
+    for key in ("title", "message"):
+        val = parsed.get(key)
+        require(
+            isinstance(val, str) and bool(val.strip()),
+            f"CITATION.cff {key} must parse to a non-empty string",
+        )
+    for key, expected in CFF_EXPECTED_SCALARS.items():
+        require(
+            str(parsed.get(key, "")) == expected,
+            f"CITATION.cff {key} must parse to {expected!r}",
+        )
+    authors = parsed.get("authors")
+    require(isinstance(authors, list) and len(authors) >= 1,
+            "CITATION.cff authors must be a non-empty list")
+    for idx, author in enumerate(authors):
+        require(
+            isinstance(author, dict)
+            and (
+                (isinstance(author.get("name"), str) and bool(author["name"].strip()))
+                or (isinstance(author.get("family-names"), str) and bool(author["family-names"].strip()))
+            ),
+            f"CITATION.cff authors[{idx}] must be an object with non-empty name or family-names",
+        )
+    refs = parsed.get("references")
+    require(isinstance(refs, list) and len(refs) >= 1,
+            "CITATION.cff references must be a non-empty list")
+    has_cslib = False
+    for idx, ref in enumerate(refs):
+        require(isinstance(ref, dict), f"CITATION.cff references[{idx}] must be an object")
+        for req in ("type", "title", "authors"):
+            require(bool(ref.get(req)), f"CITATION.cff references[{idx}] is missing {req}")
+        if ref.get("repository-code") == CFF_UPSTREAM_CSLIB_REPO:
+            has_cslib = True
+    require(has_cslib, f"CITATION.cff references must include {CFF_UPSTREAM_CSLIB_REPO}")
 
 
 def local_modules(names):
@@ -603,7 +851,7 @@ def is_local_doc_module_relpath(norm):
 def page_anchors(page_path, cache=None):
     if cache is not None and page_path in cache:
         return cache[page_path]
-    anchors = _scan_html_page(page_path.read_text()).anchors
+    anchors = _scan_html_page(read_api_page(page_path)).anchors
     if cache is not None:
         cache[page_path] = anchors
     return anchors
@@ -930,6 +1178,44 @@ def rewrite_external_dependency_links(docs, index, external_pages):
     return kept_pages
 
 
+def rewrite_guide_dependency_links(guide_dir, external_targets):
+    """Follow declarations that the published Mathlib documentation has moved to another page.
+
+    The guide links each dependency declaration to its module in the pinned Mathlib. The published
+    documentation follows Mathlib `master`, which can move the declaration to another module. A
+    link whose anchor that page lacks is pointed at the declaration's published page. Returns the
+    number of rewritten links.
+    """
+    pattern = re.compile(r'href="' + re.escape(MATHLIB_DOCS_URL) + r'([^"]*)"')
+    rewritten = 0
+
+    def replace(match):
+        nonlocal rewritten
+        path_part, query, fragment = split_href_target(html.unescape(match.group(1)))
+        norm = normalize_doc_relpath(unquote(path_part))
+        anchor = unquote(fragment) if fragment else None
+        if (
+            not anchor
+            or not is_external_doc_relpath(norm)
+            or (norm, anchor) in KERNEL_RECURSOR_ANCHORS
+            or anchor in external_targets["anchors"].get(norm, ())
+            or anchor not in external_targets["declarations"]
+        ):
+            return match.group(0)
+        target_norm, target_fragment = external_targets["declarations"][anchor]
+        rewritten += 1
+        query_suffix = f"?{query}" if query is not None else ""
+        target = f"{MATHLIB_DOCS_URL}{target_norm}{query_suffix}#{target_fragment}"
+        return f'href="{html.escape(target, quote=True)}"'
+
+    for page in sorted(guide_dir.rglob("*.html")):
+        text = page.read_text()
+        updated = pattern.sub(replace, text)
+        if updated != text:
+            page.write_text(updated)
+    return rewritten
+
+
 def remove_empty_parents(path, stop):
     parent = path.parent
     while parent != stop and parent.exists():
@@ -1012,8 +1298,9 @@ def ensure_compact_css(docs):
     if not style_path.is_file():
         return False
     css = style_path.read_text()
-    if COMPACT_CSS_MARKER not in css:
-        style_path.write_text(css.rstrip("\n") + COMPACT_CSS_BLOCK)
+    if not css.endswith(COMPACT_CSS_BLOCK):
+        upstream = css.partition(COMPACT_CSS_MARKER)[0].rstrip("\n")
+        style_path.write_text(upstream + COMPACT_CSS_BLOCK)
     return True
 
 
@@ -1022,8 +1309,9 @@ def ensure_compact_js(docs):
     if not js_path.is_file():
         return False
     js = js_path.read_text()
-    if COMPACT_JS_MARKER not in js:
-        js_path.write_text(js.rstrip("\n") + COMPACT_JS_BLOCK)
+    if not js.endswith(COMPACT_JS_BLOCK):
+        upstream = js.partition(COMPACT_JS_MARKER)[0].rstrip("\n")
+        js_path.write_text(upstream + COMPACT_JS_BLOCK)
     return True
 
 
@@ -1119,9 +1407,36 @@ def compact_docgen_spans(text):
     return "".join(out)
 
 
+def deduplicate_declaration_nav(text):
+    """Reuse the declaration heading links when they exactly match the sidebar entries."""
+    before, nav_open, rest = text.partition(DECLARATION_NAV)
+    if not nav_open:
+        return text
+    nav_body, nav_close, after = rest.partition("</nav>")
+    _, main_open, main_and_after = after.partition("<main>")
+    if not nav_close or not main_open:
+        return text
+    main = main_and_after.partition("</main>")[0]
+    entries = list(DECLARATION_NAV_ITEM_RE.finditer(nav_body))
+    headings = DECLARATION_HEADING_RE.findall(main)
+    if not entries or len(headings) != main.count("<span class=dn>"):
+        return text
+    if headings != [entry[1] for entry in entries]:
+        return text
+    # Leave the imports and any custom sidebar content in their original positions.
+    start = entries[0].start()
+    if "".join(entry[0] for entry in entries) != nav_body[start:]:
+        return text
+    return before + '<nav class="internal_nav" data-decl-nav>' + nav_body[:start] + nav_close + after
+
+
 def compact_docgen_page(rel_page, text, *, alias_classes=False, hydrate_links=False,
                         instances_for=None):
-    """Apply lossless, link-preserving HTML compaction to a generated doc-gen4 page."""
+    """Apply link-preserving HTML compaction to a generated doc-gen4 page."""
+    # A packed page was compacted before packing. Its declarations, and the math in them, are not
+    # visible in its markup, so compacting it again could drop scripts they need.
+    if PACKED_API_MAIN_START in text:
+        return text
     updated = text
     if instances_for is not None and "instances-for-list-" in updated:
         updated = EMPTY_INSTANCES_FOR_RE.sub(
@@ -1199,13 +1514,30 @@ def compact_docgen_page(rel_page, text, *, alias_classes=False, hydrate_links=Fa
     updated = TAG_OR_SKIP_RE.sub(rewrite_tag, updated)
     if alias_classes:
         updated = compact_docgen_spans(updated)
+    if can_hydrate:
+        before_hydrating = updated
+        updated = deduplicate_declaration_nav(updated)
+        if updated != before_hydrating:
+            # Pages with browser-rendered markup need the corresponding script after a deploy.
+            updated = JUMP_SRC_SCRIPT_RE.sub(
+                lambda m: re.sub(r"jump-src\.js(?:\?compact-v2)?", "jump-src.js?compact-v2",
+                                 m[0], count=1),
+                updated,
+            )
     return updated
+
+
+def require_unpacked_api_docs(docs):
+    """Trimming and compaction work on generated pages, before `pack_api_pages` packs them."""
+    require(not (docs / API_CONTENT_SCRIPT).is_file(),
+            "The API documentation is already packed. Regenerate it before trimming or compacting.")
 
 
 def compact_docgen_site(docs, instances_for=None):
     """Compact generated local doc-gen4 HTML pages in place; return (before, after, pages)."""
     if not docs.is_dir():
         return (0, 0, 0)
+    require_unpacked_api_docs(docs)
     alias_classes = ensure_compact_css(docs)
     hydrate_links = ensure_compact_js(docs)
     bytes_before = 0
@@ -1245,9 +1577,10 @@ def compact_docgen_site(docs, instances_for=None):
 
 def trim_output():
     docs = ROOT / "docbuild/.lake/build/doc"
-    index_path = docs / "declarations/declaration-data.bmp"
-    require(index_path.is_file(), "Missing documentation output: declarations/declaration-data.bmp")
-    index = json.loads(index_path.read_text())
+    require_unpacked_api_docs(docs)
+    index_path = docs / DECLARATION_INDEX
+    require(index_path.is_file(), f"Missing documentation output: {DECLARATION_INDEX}")
+    index = read_declaration_index(index_path)
     modules = index["modules"]
     kept_modules = {
         module for module in modules
@@ -1261,6 +1594,12 @@ def trim_output():
     if kept_pages:
         print(f"Kept {len(kept_pages)} dependency pages that the published Mathlib "
               f"documentation lacks: {', '.join(sorted(kept_pages))}")
+
+    guide_dir = ROOT / "guide/.lake/build/site/html-multi"
+    if guide_dir.is_dir():
+        moved = rewrite_guide_dependency_links(guide_dir, load_external_targets(docs))
+        if moved:
+            print(f"Pointed {moved} guide links at moved Mathlib declarations.")
 
     for rel_page in sorted(pruned_pages - kept_pages):
         page = docs / rel_page
@@ -1382,7 +1721,7 @@ def check_internal_links(docs):
     for page in pages:
         rel_page = page.relative_to(docs).as_posix()
         page_resolved = page.resolve()
-        scanned = _scan_html_page(page.read_text())
+        scanned = _scan_html_page(read_api_page(page))
         anchor_cache[page_resolved] = scanned.anchors
         base_dir = _resolve_base_dir(rel_page, scanned.base_href)
 
@@ -1469,13 +1808,126 @@ def check_intermediate_modules(build, expected):
             check_module_inventory(names, expected, "documentation database")
 
 
+def pack_api_main(text):
+    """Keep the module introduction and shell visible and gzip the declaration markup."""
+    before, main_open, body = text.partition("<main>")
+    main, main_close, after = body.partition("</main>")
+    first_decl = FIRST_API_DECL_RE.search(main)
+    if not (main_open and main_close and first_decl):
+        return text
+    if not any(match[2] == "jump-src" for match in PACKED_API_SCRIPT_RE.finditer(before)):
+        return text
+    intro, declarations = main[:first_decl.start()], main[first_decl.start():]
+    # Inserting parsed markup must not change the execution of scripts authored in a docstring.
+    if re.search(r"<script\b", declarations, re.IGNORECASE):
+        return text
+    payload = base64.b64encode(gzip.compress(declarations.encode("utf-8"), compresslevel=6, mtime=0))
+    head = PACKED_API_SCRIPT_RE.sub(r"\1packed-\2.js\3", before)
+    packed = (head + main_open + intro + PACKED_API_MAIN_START + payload.decode("ascii")
+              + PACKED_API_MAIN_END + main_close + after)
+    return packed if len(packed.encode("utf-8")) < len(text.encode("utf-8")) else text
+
+
+def read_api_page(path):
+    """Read the HTML the browser sees, including declaration anchors in a packed page."""
+    text = path.read_text(encoding="utf-8")
+    before, marker, payload = text.partition(PACKED_API_MAIN_START)
+    if not marker:
+        return text
+    encoded, marker, after = payload.partition(PACKED_API_MAIN_END)
+    require(marker, f"Missing end of packed declarations in {path}")
+    return before + gzip.decompress(base64.b64decode(encoded, validate=True)).decode("utf-8") + after
+
+
+def pack_api_pages(docs):
+    """Pack generated local module pages and provide the scripts that need their rendered DOM."""
+    jump_src = (docs / "jump-src.js").read_text(encoding="utf-8")
+    trigger = 'document.addEventListener("DOMContentLoaded", '
+    require(jump_src.count(trigger) == 1, "The pinned doc-gen4 source-jump handler changed.")
+    # The import finishes once the declarations are present. The microtask lets the existing
+    # doc-gen4 compaction code restore source hrefs before the source-jump handler reads them.
+    wait_for_content = 'import "./api-content.js";\n'
+    assets = {
+        API_CONTENT_SCRIPT: API_CONTENT_LOADER.read_text(encoding="utf-8"),
+        "packed-jump-src.js": wait_for_content + jump_src.replace(trigger, "queueMicrotask(", 1),
+        "packed-instances.js": wait_for_content + (docs / "instances.js").read_text(encoding="utf-8"),
+    }
+    mathjax_config = docs / "mathjax-config.js"
+    if mathjax_config.is_file():
+        assets["packed-mathjax-config.js"] = mathjax_config.read_text(encoding="utf-8") + """
+MathJax.startup = {
+  ...MathJax.startup,
+  pageReady: async () => {
+    await import("./api-content.js");
+    return MathJax.startup.defaultPageReady();
+  },
+};
+"""
+    for name, script in assets.items():
+        (docs / name).write_text(script, encoding="utf-8")
+    saved = count = 0
+    for root in LOCAL_DOC_ROOTS:
+        for page in [docs / f"{root}.html", *(docs / root).rglob("*.html")]:
+            if not page.is_file():
+                continue
+            original = page.read_text(encoding="utf-8")
+            packed = pack_api_main(original)
+            if packed != original:
+                page.write_text(packed, encoding="utf-8")
+                saved += len(original.encode("utf-8")) - len(packed.encode("utf-8"))
+                count += 1
+    print(f"Packed declarations on {count:,} API pages: saved {saved:,} bytes.")
+
+
+def read_declaration_index(path):
+    with path.open("rb") as source:
+        if source.peek(2).startswith(b"\x1f\x8b"):
+            with gzip.GzipFile(fileobj=source) as expanded:
+                return json.load(expanded)
+        return json.load(source)
+
+
+def pack_declaration_index(docs):
+    """Pack the validated index for publishing and adapt the pinned doc-gen4 browser loader."""
+    path = docs / DECLARATION_INDEX
+    loader_path = docs / "declaration-data.js"
+    loader = loader_path.read_text()
+    original = "const data = await dataListRes.json();"
+    replacement = """if (!dataListRes.ok) {
+        throw new Error(`Could not load the declaration index: ${dataListRes.status}`);
+      }
+      const payload = await dataListRes.blob();
+      const magic = new Uint8Array(await payload.slice(0, 2).arrayBuffer());
+      // An HTTP server may already have decoded the gzip response.
+      const body = magic[0] === 0x1f && magic[1] === 0x8b
+        ? payload.stream().pipeThrough(new DecompressionStream("gzip"))
+        : payload.stream();
+      const data = await new Response(body).json();"""
+    require(loader.count(original) == 1 or replacement in loader,
+            "The pinned doc-gen4 declaration index loader changed.")
+    if original in loader:
+        loader_path.write_text(loader.replace(original, replacement))
+    with path.open("rb") as source:
+        if source.peek(2).startswith(b"\x1f\x8b"):
+            return
+        with tempfile.TemporaryDirectory(dir=path.parent) as temp_dir:
+            packed = Path(temp_dir) / path.name
+            with packed.open("wb") as target, gzip.GzipFile(
+                fileobj=target, filename="", mode="wb", compresslevel=6, mtime=0,
+            ) as compressed:
+                shutil.copyfileobj(source, compressed)
+            saved = path.stat().st_size - packed.stat().st_size
+            packed.replace(path)
+            print(f"Compressed declaration index: saved {saved:,} bytes.")
+
+
 def check_output():
     docs = ROOT / "docbuild/.lake/build/doc"
     for name in ("index.html", "search.html", "search.js", "declaration-data.js",
                  "references.html", "references.bib", "find/index.html"):
         require((docs / name).is_file(), f"Missing documentation output: {name}")
-    # doc-gen4 uses a .bmp extension for its JSON search index.
-    index = json.loads((docs / "declarations/declaration-data.bmp").read_text())
+    # doc-gen4 uses a .bmp extension for its search index.
+    index = read_declaration_index(docs / DECLARATION_INDEX)
     expected_modules = expected_local_modules()
     sources = [ROOT / (module.replace(".", "/") + ".lean") for module in sorted(expected_modules)]
     # Reused doc-gen4 caches can retain removed modules. Dependency docs are allowed.
@@ -1501,7 +1953,7 @@ def check_output():
         link = urlsplit(index["declarations"][name]["docLink"])
         page = docs / unquote(link.path)
         anchor = html.escape(unquote(link.fragment), quote=True)
-        require(f'id="{anchor}"' in page.read_text(), f"Missing theorem anchor: {name}")
+        require(f'id="{anchor}"' in read_api_page(page), f"Missing theorem anchor: {name}")
     check_internal_links(docs)
     print(f"Documentation covers {len(sources)} modules and representative theorem search entries.")
 
@@ -1537,11 +1989,6 @@ def check_guide_links():
         )
     total_links = len(local_links) + len(external_links)
     print(f"The guide's {total_links} links into the documentation resolve.")
-
-
-def _escape_github(text, prop=False):
-    text = text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-    return text.replace(":", "%3A").replace(",", "%2C") if prop else text
 
 
 def _scan_candidate_header(text):
@@ -1829,6 +2276,10 @@ def main():
                         help="externalize dependency pages, compact HTML and trim declaration data before checking")
     parser.add_argument("--trim-only", action="store_true",
                         help="externalize dependency pages, compact HTML and trim declaration data without checking")
+    parser.add_argument("--pack-api-pages", action="store_true",
+                        help="pack API declaration HTML before checking the assembled site")
+    parser.add_argument("--pack-search-index", action="store_true",
+                        help="gzip the validated index for publishing after checking the assembled site")
     parser.add_argument("--guide", action="store_true",
                         help="also check the built guide's links into the built documentation")
     parser.add_argument("--pr-chatter", action="store_true",
@@ -1848,6 +2299,9 @@ def main():
         parser.error("--ref requires --base")
     if args.allow_toolchain_lag and not args.config_only:
         parser.error("--allow-toolchain-lag requires --config-only")
+    if args.trim_only and (args.pack_api_pages or args.pack_search_index):
+        parser.error("--pack-api-pages and --pack-search-index pack the checked site; "
+                     "they cannot be combined with --trim-only")
     try:
         if args.pr_chatter:
             report_pr_chatter(
@@ -1879,9 +2333,13 @@ def main():
         else:
             if args.trim:
                 trim_output()
+            if args.pack_api_pages:
+                pack_api_pages(ROOT / "docbuild/.lake/build/doc")
             check_output()
             if args.guide:
                 check_guide_links()
+            if args.pack_search_index:
+                pack_declaration_index(ROOT / "docbuild/.lake/build/doc")
     except (
         OSError,
         ValueError,

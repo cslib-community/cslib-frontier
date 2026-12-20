@@ -14,6 +14,7 @@ public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Basic.Real.Basic
 
+import Mathlib.Analysis.MeanInequalitiesPow
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
@@ -138,14 +139,6 @@ variable {ι α : Type*}
 
 /-! ## Boundary Traces, Per-Segment Queries, and Trace Fibers -/
 
-private theorem iterStep_sink_eq (P : BranchingProgram ι α) (x : ι → α) {v : Fin P.size} {b : Bool}
-    (hv : P.stepOf v = .sink b) : ∀ t, P.iterStep x t v = v
-  | 0 => rfl
-  | t + 1 => by
-    rw [iterStep_succ]
-    simp only [oneStep, hv]
-    exact iterStep_sink_eq P x hv t
-
 private theorem queriesAt_add [DecidableEq ι] (P : BranchingProgram ι α) (x : ι → α) :
     ∀ (t₁ t₂ : ℕ) (v : Fin P.size),
       P.queriesAt v (t₁ + t₂) x =
@@ -156,7 +149,7 @@ private theorem queriesAt_add [DecidableEq ι] (P : BranchingProgram ι α) (x :
     unfold queriesAt
     cases h : P.stepOf v with
     | sink b =>
-      rw [iterStep_sink_eq P x h (t₁ + 1), Finset.empty_union]
+      rw [iterStep_eq_self_of_sink P x h (t₁ + 1), Finset.empty_union]
       cases t₂ with
       | zero => rfl
       | succ t₂ => simp [h]
@@ -176,7 +169,7 @@ private theorem iterStep_and_queriesAt_eq_of_agree [DecidableEq ι] (P : Branchi
     unfold queriesAt at hagree ⊢
     cases h : P.stepOf v with
     | sink b =>
-      exact ⟨by rw [iterStep_sink_eq P x h, iterStep_sink_eq P y h], rfl⟩
+      exact ⟨by rw [iterStep_eq_self_of_sink P x h, iterStep_eq_self_of_sink P y h], rfl⟩
     | branch i next =>
       rw [h] at hagree
       have hi : x i = y i := hagree i (Finset.mem_insert_self i _)

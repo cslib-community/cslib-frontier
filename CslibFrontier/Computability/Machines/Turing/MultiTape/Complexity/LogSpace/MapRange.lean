@@ -34,11 +34,13 @@ The unary-index version accepts arbitrary input encodings.
 * `Turing.MultiTapeTM.computableInLogSpace_flatMapRangeBits` concatenates bit words over
   a polynomially bounded range with a binary index.
 * `Turing.MultiTapeTM.ComputableInLogSpace.flatMapBits_range` takes a unary count and index.
+* `Turing.MultiTapeTM.ComputableInLogSpace.forall_lt` checks a unary-bounded quantifier.
 * `Turing.MultiTapeTM.ComputableInLogSpace.flatMap_range_of_logSpace` concatenates a computed
   list per unary index. Each list can depend on the full input and may be empty.
 * `Turing.MultiTapeTM.ComputableInLogSpace.map_range` writes one result per unary index.
 * `Turing.MultiTapeTM.ComputableInLogSpace.mapWithInput` maps a computed list with access to the
   original input.
+* `Turing.MultiTapeTM.ComputableInLogSpace.listDropWithInput` drops a unary prefix of a list.
 * `Turing.MultiTapeTM.computableInLogSpace_mapRangeBool`: tabulates a logspace Boolean callback
   `f : ℕ × α → Bool` (with binary index `encNat`) over `List.range (count a)` for any
   polynomially bounded, logspace-computable binary count.
@@ -51,7 +53,7 @@ public section
 
 namespace Turing.MultiTapeTM
 
-open ComputableInSpace
+open ComputableInSpaceWithOutput
 
 private structure StreamRangeState where
   idx : ℕ
@@ -104,27 +106,29 @@ private theorem srSymbol_read (w : List Bool) (s : StreamRangeState) :
 attribute [local fun_prop] Universal.eCfg_inputPos_budget Universal.eCfg_state_budget
 
 private theorem sr_parts_inSpace (d : Universal.Desc) :
-    ComputableInSpace (srMachine d).query encStreamRangeState encNat
+    ComputableInSpaceWithOutput (srMachine d).query encStreamRangeState encNat
       (fun s => (encStreamRangeState s).length) ∧
-    ComputableInSpace (srMachine d).next (QueryMachine.encStateRead encStreamRangeState)
+    ComputableInSpaceWithOutput (srMachine d).next (QueryMachine.encStateRead encStreamRangeState)
       encStreamRangeState (fun p => (QueryMachine.encStateRead encStreamRangeState p).length) ∧
-    ComputableInSpace (srMachine d).emit (QueryMachine.encStateRead encStreamRangeState) encBits
+    ComputableInSpaceWithOutput (srMachine d).emit
+      (QueryMachine.encStateRead encStreamRangeState) encBits
       (fun p => (QueryMachine.encStateRead encStreamRangeState p).length) ∧
-    ComputableInSpace (srMachine d).halted encStreamRangeState encBool
+    ComputableInSpaceWithOutput (srMachine d).halted encStreamRangeState encBool
       (fun s => (encStreamRangeState s).length) ∧
-    ComputableInSpace (srMachine d).finish encStreamRangeState encBits
+    ComputableInSpaceWithOutput (srMachine d).finish encStreamRangeState encBits
       (fun s => (encStreamRangeState s).length) := by
   obtain ⟨-, hn, he, -, -⟩ := VirtualWord.Native.components_inSpace d
-  have hsym : ComputableInSpace (fun p : StreamRangeState × Option Bool => srSymbol p.fst p.snd)
+  have hsym :
+    ComputableInSpaceWithOutput (fun p : StreamRangeState × Option Bool => srSymbol p.fst p.snd)
       (QueryMachine.encStateRead encStreamRangeState) (encOption encBool)
       (fun p => (QueryMachine.encStateRead encStreamRangeState p).length) := by
     space [srSymbol, srVpos]
-  have hdel : ComputableInSpace
+  have hdel : ComputableInSpaceWithOutput
       (fun p : StreamRangeState × Option Bool => delimit (encNat (p.fst.idx + 1)))
       (QueryMachine.encStateRead encStreamRangeState) encBits
       (fun p => (QueryMachine.encStateRead encStreamRangeState p).length) :=
     budget_comp_linear (f := fun p : StreamRangeState × Option Bool => p.fst.idx + 1)
-      (ComputableInSpace.delimit encNat) (by space)
+      (ComputableInSpaceWithOutput.delimit encNat) (by space)
   exact ⟨by space [srMachine, srQuery, srVpos], by space [srMachine], by space [srMachine],
     by space [srMachine], budget_const []⟩
 
@@ -330,12 +334,13 @@ theorem computableInLogSpace_flatMapRangeBits {α : Type} {encA : α ↪ List Bo
   have hlen_cnt (a : α) {i : ℕ} (hi : i ≤ count a) :
       (encNat i).length ≤ K * (Nat.log2 (encA a).length + 1) :=
     (length_encNat_mono hi).trans (length_encNat_le_of_le_mul_pow (hAc a))
-  have hcount_sp : ComputableInSpace count encA encNat (fun a => Nat.log2 (encA a).length + 1) :=
+  have hcount_sp :
+    ComputableInSpaceWithOutput count encA encNat (fun a => Nat.log2 (encA a).length + 1) :=
     (hcount.inSpace_of_length_log ⟨K, fun a => hlen_cnt a le_rfl⟩).mono_le
       fun _ => Nat.le_succ _
-  have hstart : ComputableInSpace (fun a => srStageState d (encA a) (count a) 0 0)
+  have hstart : ComputableInSpaceWithOutput (fun a => srStageState d (encA a) (count a) 0 0)
       encA encStreamRangeState (fun a => Nat.log2 (encA a).length + 1) := by
-    change ComputableInSpace (fun a => StreamRangeState.mk 0 (count a) (delimit [])
+    change ComputableInSpaceWithOutput (fun a => StreamRangeState.mk 0 (count a) (delimit [])
       (Universal.init d)) encA encStreamRangeState _
     space
   obtain ⟨C_nat, hcfg_nat⟩ := srMachine_cfg_length_le eS tm cf K fun a i => (htm (i, a)).2.2
@@ -429,6 +434,18 @@ theorem ComputableInLogSpace.mapToBits_range {α : Type} {encA : α ↪ List Boo
   simpa only [encBool_apply, List.map_eq_flatMap] using
     hcount.flatMapBits_range hf.encoding_comp
 
+/-- Decide a bounded universal quantifier by checking one bit per index.
+Both the bound and the index are in unary. -/
+theorem ComputableInLogSpace.forall_lt {α : Type} {e : α ↪ List Bool}
+    {r : α → ℕ} {P : α → ℕ → Prop} [∀ a i, Decidable (P a i)]
+    [∀ a, Decidable (∀ i < r a, P a i)]
+    (hr : ComputableInLogSpace r e encUnary)
+    (h : ComputableInLogSpace (fun z => decide (P z.1 z.2)) (encProd e encUnary) encBool) :
+    ComputableInLogSpace (fun a => decide (∀ i < r a, P a i)) e encBool :=
+  ((bitsAll _root_.id).comp' (hr.mapToBits_range h)).congr_fun fun a => by
+    rw [Bool.eq_iff_iff]
+    simp [List.all_eq_true]
+
 /-- Concatenate a logspace-computable list for each index below a logspace unary count.
 Each callback reads the original input and its unary index. The framed element encoding
 allows the machine to emit the lists consecutively without storing intermediate results. -/
@@ -455,7 +472,7 @@ theorem ComputableInLogSpace.map_range {α β : Type} {e : α ↪ List Bool} {en
 namespace ComputableInLogSpace
 
 variable {α β γ : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool} {encC : γ ↪ List Bool}
-  {xs : α → List β}
+  {xs : α → List β} {n : α → ℕ}
 
 /-- Apply a callback to each element of a computed list, retaining access to the input.
 Each step recomputes one element by its index. -/
@@ -472,6 +489,21 @@ theorem mapWithInput {f : α → β → γ}
   refine ((listLength.comp' hx).map_range (hf.comp' (ha.pair hb))).congr_fun fun a => ?_
   simpa only [List.map_map, Function.comp_def, List.getD_eq_getElem?_getD] using
     congrArg (List.map (f a)) (List.map_getD_range (xs a) d).symm
+
+/-- Drop a unary-counted prefix of a framed list, recomputing the remaining elements. -/
+@[fun_prop]
+theorem listDropWithInput (hx : ComputableInLogSpace xs encA (encList encB))
+    (hn : ComputableInLogSpace n encA encUnary) :
+    ComputableInLogSpace (fun a => (xs a).drop (n a)) encA (encList encB) := by
+  rcases isEmpty_or_nonempty β with h | h
+  · exact (const []).congr_fun fun _ => Subsingleton.elim _ _
+  obtain ⟨d⟩ := h
+  have ha := fst encA encUnary
+  have hi := (hn.comp' ha).unaryAdd (snd encA encUnary)
+  have elem := (optionGetD d).comp' ((hx.comp' ha).getElem?' hi)
+  refine (((listLength.comp' hx).unarySub hn).map_range elem).congr_fun fun a => ?_
+  simpa only [List.length_drop, List.getD_eq_getElem?_getD, List.getElem?_drop] using
+    (List.map_getD_range ((xs a).drop (n a)) d).symm
 
 end ComputableInLogSpace
 

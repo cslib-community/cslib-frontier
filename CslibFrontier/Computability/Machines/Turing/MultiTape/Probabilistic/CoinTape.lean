@@ -26,15 +26,22 @@ machine implementing replay from an encoded input and coin tape needs a separate
 ## Main definitions
 
 * `Turing.MultiTapePTM.runConfigFromCoins`: replay from an arbitrary configuration.
+* `Turing.MultiTapePTM.withCoin`: fix one Boolean coin branch of a fair-coin table.
 
 ## Main results
 
 * `Turing.MultiTapePTM.runConfigFromCoins_append`: pause and resume at a tape boundary.
+* `Turing.MultiTapePTM.runConfigFrom_withCoin`, `Turing.MultiTapePTM.run_withCoin`: running
+  `withCoin bit` deterministically equals running the fair-coin machine with coin program
+  `pure bit`.
+* `Turing.MultiTapePTM.step_withCoin_of_state`: fixed-coin tape transition from a live control
+  state.
 * `Turing.MultiTapePTM.replay_append`: concatenating closed coin replays runs them consecutively.
 * `Turing.MultiTapePTM.run_interpret_runConfigFrom_eq_coins`: average fixed-coin runs, retaining
   the complete configuration and private state.
-* `Turing.MultiTapePTM.eval_runClosedConfigFrom_one`: one closed step averages the two
-  fixed-coin steps.
+* `Turing.MultiTapePTM.eval_runClosedConfigFrom_succ`,
+  `Turing.MultiTapePTM.eval_runClosedConfigFrom_one`: one-step fair-coin expansion of closed
+  configuration runs.
 * `Turing.MultiTapePTM.runClosedCoins_ofDeterministic`: replaying a deterministic machine runs it
   for as many steps as there are coins.
 
@@ -175,11 +182,68 @@ def runCoins (machine : MultiTapePTM k Symbol State Oracle)
     (coins : List Bool) (input : List Symbol) : OracleComp spec (List Symbol) :=
   machine.runFromCoins query coins (machine.initialConfig input)
 
-/-- Fix one Boolean branch of a closed table, retaining its original states and tapes. -/
-def withCoin (machine : MultiTapePTM k Symbol State) (bit : Bool) :
-    MultiTapeMachine k Symbol State Empty Id where
+omit [DecidableEq Oracle] in
+/-- Fix one Boolean branch of a fair-coin table, retaining its original states, tapes, and oracle
+channels. -/
+def withCoin (machine : MultiTapePTM k Symbol State Oracle) (bit : Bool) :
+    MultiTapeMachine k Symbol State Oracle Id where
   initial := machine.initial
   tr state symbol work answer := machine.tr state symbol work answer bit
+
+omit [DecidableEq Oracle] in
+/-- Fixing a coin bit preserves the initial control state. -/
+@[simp, scoped grind =]
+theorem withCoin_initial (machine : MultiTapePTM k Symbol State Oracle) (bit : Bool) :
+    (machine.withCoin bit).initial = machine.initial := rfl
+
+omit [DecidableEq Oracle] in
+/-- Fixing a coin bit selects that coin branch of the transition table. -/
+@[scoped grind =]
+theorem withCoin_tr (machine : MultiTapePTM k Symbol State Oracle) (bit : Bool)
+    (state : State) (symbol : Option Symbol) (work : Fin k → Option Symbol)
+    (answer : Oracle → Option Symbol) :
+    (machine.withCoin bit).tr state symbol work answer =
+      machine.tr state symbol work answer bit := rfl
+
+/-- Running `withCoin bit` deterministically produces the same `OracleComp` tree as running the
+fair-coin machine with coin program `pure bit`. -/
+theorem runConfigFrom_withCoin (machine : MultiTapePTM k Symbol State Oracle) (bit : Bool)
+    (query : Oracle → List Symbol → OracleComp spec (List Symbol))
+    (fuel : ℕ) (cfg : Config k Symbol State Oracle input) :
+    (machine.withCoin bit).runConfigFrom pure query fuel cfg =
+      machine.runConfigFrom (pure bit) query fuel cfg := by
+  induction fuel generalizing cfg with
+  | zero => rfl
+  | succ fuel ih =>
+    cases hs : cfg.tapes.state with
+    | none => simp [runConfigFrom, MultiTapeMachine.runConfigFrom, hs]
+    | some state =>
+      simp only [runConfigFrom, MultiTapeMachine.runConfigFrom, hs, withCoin_tr,
+        map_pure, pure_bind]
+      cases machine.tr state cfg.tapes.inputSymbol cfg.tapes.workTapeSymbols
+          cfg.answerSymbols bit with
+      | step action symbol move => exact ih _
+      | query op next =>
+        exact congrArg (query op (cfg.channels op).queryBuffer >>= ·) (funext fun answer => ih _)
+
+/-- Output-level form of `runConfigFrom_withCoin`. -/
+theorem run_withCoin (machine : MultiTapePTM k Symbol State Oracle) (bit : Bool)
+    (query : Oracle → List Symbol → OracleComp spec (List Symbol))
+    (fuel : ℕ) (input : List Symbol) :
+    (machine.withCoin bit).run pure query fuel input =
+      machine.run (pure bit) query fuel input := by
+  simp only [MultiTapeMachine.run, MultiTapeMachine.runFrom, run, runFrom,
+    MultiTapeMachine.initialConfig, withCoin_initial, runConfigFrom_withCoin]
+
+/-- Fixed-coin tape transition from a live control state. -/
+theorem step_withCoin_of_state (machine : MultiTapePTM k Symbol State)
+    {c : Config k Symbol State Empty input} {q : State} (hs : c.tapes.state = some q) (bit : Bool) :
+    ((machine.withCoin bit).step c).tapes =
+      (Action.emptyOracleEquiv
+        (machine.tr q c.tapes.inputSymbol c.tapes.workTapeSymbols Empty.elim bit)).apply
+        c.tapes := by
+  rw [step_toTM, MultiTapeTM.step_of_state hs, MultiTapeMachine.toTM, MultiTapeTM.tr_ofTr]
+  rfl
 
 /-- Closed replay is a deterministic fold of the selected one-step transition tables. -/
 def runClosedConfigFromCoins (machine : MultiTapePTM k Symbol State)
@@ -204,7 +268,7 @@ theorem runConfigFrom_pure_coin (machine : MultiTapePTM k Symbol State) (bit : B
   | none => simp [runConfigFrom, MultiTapeMachine.runConfigFrom, MultiTapeMachine.step, hs]
   | some state =>
     simp only [runConfigFrom, MultiTapeMachine.runConfigFrom, MultiTapeMachine.step,
-      withCoin, hs, map_pure, pure_bind]
+      withCoin_tr, hs, map_pure, pure_bind]
     cases machine.tr state cfg.tapes.inputSymbol cfg.tapes.workTapeSymbols
         cfg.answerSymbols bit with
     | step action symbol move => rfl
@@ -239,14 +303,25 @@ theorem eval_runClosedConfigFrom_eq_map_coins (machine : MultiTapePTM k Symbol S
     interpret_runConfigFrom_eq_coins machine _ _ _ hcoin]
   simp [runConfigFromCoins_closed, PMF.map, Function.comp_def]
 
+/-- One-step fair-coin expansion of a closed configuration distribution. -/
+theorem eval_runClosedConfigFrom_succ (machine : MultiTapePTM k Symbol State) (fuel : ℕ)
+    (cfg : Config k Symbol State Empty input) :
+    ProbComp.eval (machine.runClosedConfigFrom (fuel + 1) cfg) =
+      (PMF.uniformOfFintype Bool).bind fun bit =>
+        ProbComp.eval (machine.runClosedConfigFrom fuel ((machine.withCoin bit).step cfg)) := by
+  rw [eval_runClosedConfigFrom_eq_map_coins, BitString.uniformList_succ, PMF.map_bind]
+  refine congrArg (PMF.bind _) (funext fun bit => ?_)
+  rw [eval_runClosedConfigFrom_eq_map_coins, PMF.map_comp]
+  rfl
+
 /-- One closed step draws a fair coin and takes the step selected by it. -/
 theorem eval_runClosedConfigFrom_one (machine : MultiTapePTM k Symbol State)
     (cfg : Config k Symbol State Empty input) :
     ProbComp.eval (machine.runClosedConfigFrom 1 cfg) =
       (PMF.uniformOfFintype Bool).map fun bit => (machine.withCoin bit).step cfg := by
-  rw [eval_runClosedConfigFrom_eq_map_coins, BitString.uniformList_succ,
-    BitString.uniformList_zero, PMF.map_bind]
-  simp only [PMF.pure_map]
+  rw [eval_runClosedConfigFrom_succ machine 0 cfg]
+  simp only [runClosedConfigFrom, runConfigFrom, MultiTapeMachine.runConfigFrom,
+    ProbComp.eval_pure]
   exact PMF.bind_pure_comp _ _
 
 /-- A closed fair-coin run is a deterministic function of a uniform tape of clock length. -/

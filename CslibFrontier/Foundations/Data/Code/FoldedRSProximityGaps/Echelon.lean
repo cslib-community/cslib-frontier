@@ -8,22 +8,15 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.Defs
-public import Mathlib.Algebra.Polynomial.Degree.TrailingDegree
-public import Mathlib.Data.Nat.Choose.Basic
+public import Mathlib.LinearAlgebra.FiniteDimensional.Defs
 public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
-public import Mathlib.RingTheory.Coprime.Basic
+public import Mathlib.RingTheory.Polynomial.Basic
 
-import Mathlib.Algebra.Polynomial.Degree.Lemmas
-import Mathlib.Algebra.Polynomial.Eval.SMul
-import Mathlib.LinearAlgebra.Dimension.Constructions
-import Mathlib.LinearAlgebra.Dimension.DivisionRing
-import Mathlib.LinearAlgebra.Dimension.RankNullity
+import Mathlib.Data.Nat.Totient
+import Mathlib.LinearAlgebra.Dimension.Localization
 import Mathlib.LinearAlgebra.Matrix.Basis
-import Mathlib.RingTheory.Coprime.Lemmas
-import Mathlib.RingTheory.Polynomial.DegreeLT
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Ring
+import Mathlib.RingTheory.LocalRing.Basic
+import Mathlib.Tactic.Positivity.Finset
 
 /-!
 # Double-Echelon Polynomial Bases and Wronskian Determinant Helpers
@@ -57,11 +50,6 @@ open Polynomial Finset
 
 /-! ### Polynomial Coefficient, Coprimality, and Degree Helpers -/
 
-/-- The `n`-th coefficient distributes over finite sums of polynomials. -/
-theorem coeff_finset_sum {F ι : Type*} [CommRing F] (s : Finset ι) (f : ι → F[X]) (n : ℕ) :
-    (∑ i ∈ s, f i).coeff n = ∑ i ∈ s, (f i).coeff n :=
-  map_sum (Polynomial.lcoeff F n) f s
-
 /-- Pairwise coprimality of `X - C a` and `X - C b` for `a ≠ b` over a field. -/
 theorem isCoprime_X_sub_C_of_ne {F : Type*} [Field F] {a b : F} (h : a ≠ b) :
     IsCoprime (Polynomial.X - Polynomial.C a) (Polynomial.X - Polynomial.C b) := by
@@ -72,33 +60,6 @@ theorem isCoprime_X_sub_C_of_ne {F : Type*} [Field F] {a b : F} (h : a ≠ b) :
       = Polynomial.C (b - a)⁻¹ * Polynomial.C (b - a) := by
         simp only [map_neg, map_sub]; ring
     _ = 1 := by rw [← map_mul, inv_mul_cancel₀ hba, map_one]
-
-/-- Product degree and top-coefficient formula when each factor has `natDegree ≤ e i`. -/
-theorem natDegree_prod_le_and_coeff_sum {F ι : Type*} [CommRing F]
-    (s : Finset ι) (p : ι → F[X]) (e : ι → ℕ) (hdeg : ∀ i ∈ s, (p i).natDegree ≤ e i) :
-    (∏ i ∈ s, p i).natDegree ≤ ∑ i ∈ s, e i ∧
-      (∏ i ∈ s, p i).coeff (∑ i ∈ s, e i) = ∏ i ∈ s, (p i).coeff (e i) := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp
-  | @insert a s ha ih =>
-    have hdeg_a : (p a).natDegree ≤ e a := hdeg a (mem_insert_self a s)
-    obtain ⟨ih_deg, ih_coeff⟩ := ih fun i hi => hdeg i (mem_insert_of_mem hi)
-    rw [prod_insert ha, sum_insert ha, prod_insert ha]
-    refine ⟨Polynomial.natDegree_mul_le.trans (Nat.add_le_add hdeg_a ih_deg), ?_⟩
-    rw [Polynomial.coeff_mul, Finset.sum_eq_single (e a, ∑ i ∈ s, e i)]
-    · rw [ih_coeff]
-    · intro x hx hne
-      rw [Finset.HasAntidiagonal.mem_antidiagonal] at hx
-      by_cases h1 : e a < x.fst
-      · rw [Polynomial.coeff_eq_zero_of_natDegree_lt (lt_of_le_of_lt hdeg_a h1), zero_mul]
-      · have h2 : ∑ i ∈ s, e i < x.snd := by
-          rcases x with ⟨x1, x2⟩
-          simp only [ne_eq, Prod.mk.injEq] at hne hx h1 ⊢
-          omega
-        rw [Polynomial.coeff_eq_zero_of_natDegree_lt (lt_of_le_of_lt ih_deg h2), mul_zero]
-    · intro hnot
-      exact False.elim (hnot (Finset.HasAntidiagonal.mem_antidiagonal.mpr rfl))
 
 /-- A product of `n` linear factors `X - C (f t)` is monic of `natDegree = n`. -/
 theorem monic_and_natDegree_prod_X_sub_C {R : Type*} [CommRing R] [Nontrivial R]
@@ -143,7 +104,7 @@ private theorem linearIndependent_of_unique_coeff {F : Type*} [Field F] {d : ℕ
   obtain ⟨i₀, hi₀S, m, hvm, hzero⟩ := huniq S hS
   have hci₀ : c i₀ ≠ 0 := (Finset.mem_filter.mp hi₀S).right
   have hcoeff := congrArg (fun p : F[X] => p.coeff m) hc
-  rw [coeff_finset_sum, Polynomial.coeff_zero, Finset.sum_eq_single i₀] at hcoeff
+  rw [Polynomial.finsetSum_coeff, Polynomial.coeff_zero, Finset.sum_eq_single i₀] at hcoeff
   · rw [Polynomial.smul_eq_C_mul, Polynomial.coeff_C_mul] at hcoeff
     exact mul_ne_zero hci₀ hvm hcoeff
   · intro i _ hne_i
@@ -477,11 +438,10 @@ private theorem basis_coeff_eq_zero_of_sum_coe_eq_zero {F V : Type*} [Field F]
     simpa only [map_smul, Submodule.subtype_apply] using h
   intro j
   have hrep := congrArg (fun x : K => B.repr x j) hK
-  rw [map_zero, Finsupp.zero_apply, map_sum] at hrep
-  change (Finsupp.applyAddHom j) (∑ j' : Fin m, B.repr (g j' • B j')) = 0 at hrep
-  rw [map_sum] at hrep
-  simpa only [Finsupp.applyAddHom_apply, map_smul, B.repr_self, Finsupp.smul_apply,
-    Finsupp.single_apply, smul_eq_mul, mul_ite, mul_one, mul_zero, Finset.sum_ite_eq',
+  rw [map_zero, zero_apply, map_sum] at hrep
+  rw [sum_apply] at hrep
+  simpa only [map_smul, B.repr_self, smul_apply,
+    Finsupp.single_apply, smul_eq_mul, mul_ite, mul_one, mul_zero, Finset.sum_ite_eq,
     Finset.mem_univ, ↓reduceIte] using hrep
 
 /-- Extend a basis of a submodule `K ≤ V` to a basis of `V`. -/
@@ -619,7 +579,7 @@ theorem natDegree_det_le_and_coeff_eq {F : Type*} [CommRing F] {d : ℕ}
         neg_one_zsmul, Polynomial.natDegree_neg, Polynomial.coeff_neg]
       exact ⟨hd, congrArg Neg.neg hc⟩
   refine ⟨(Polynomial.natDegree_sum_le _ _).trans (Finset.sup_le fun π _ => (hterm π).left), ?_⟩
-  rw [coeff_finset_sum]
+  rw [Polynomial.finsetSum_coeff]
   simp_rw [(hterm _).right]
   rw [Matrix.det_apply]
 
