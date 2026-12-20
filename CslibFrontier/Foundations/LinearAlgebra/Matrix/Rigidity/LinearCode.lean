@@ -12,14 +12,11 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Data.Nat.Log
 public import Mathlib.InformationTheory.Hamming
-import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.Code.Justesen
 import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Tactic.NatDegree
-import Mathlib.Algebra.Polynomial.Roots
-import Mathlib.LinearAlgebra.Dimension.Finite
 import Mathlib.Tactic.Linarith
 
 /-!

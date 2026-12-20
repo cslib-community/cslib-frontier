@@ -14,17 +14,11 @@ public import Mathlib.Analysis.Convex.Basic
 public import Mathlib.LinearAlgebra.Matrix.PosDef
 import CslibFrontier.Foundations.Analysis.Convex.JohnEllipsoid
 import CslibFrontier.Foundations.Data.Finset.Holder
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.CauchyBinet
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.IsotropicPosition
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosDefCalculus
-import Mathlib.Algebra.Order.Star.Real
-import Mathlib.Analysis.Matrix.PosDef
-import Mathlib.Analysis.SpecialFunctions.Log.Basic
-import Mathlib.Data.List.TFAE
 import Mathlib.Data.Sym.Card
-import Mathlib.LinearAlgebra.Dimension.Finrank
-import Mathlib.LinearAlgebra.Dimension.RankNullity
-import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -178,12 +172,6 @@ private lemma single_mem_designSimplex [DecidableEq X] (k : X) :
     Pi.single k (1 : ℝ) ∈ designSimplex X :=
   ⟨Pi.single_nonneg.mpr zero_le_one, by simp⟩
 
-private lemma exists_pos_of_sum_pos {f : X → ℝ} (hsum : 0 < ∑ x, f x) :
-    ∃ x : X, 0 < f x := by
-  obtain ⟨x, _, hx⟩ := Finset.exists_lt_of_sum_lt
-    (show ∑ _ : X, (0 : ℝ) < ∑ x, f x by simpa only [sum_const_zero] using hsum)
-  exact ⟨x, hx⟩
-
 /-- **Exact Frank–Wolfe rank-one determinant update** (Kiefer–Wolfowitz / Atwood step):
 for `d = |ι| ≥ 2` and `q = v k ⬝ᵥ G⁻¹ v k > d`, stepping with `α = (q - d) / (d * (q - 1))`
 gives `(gramMatrix v w').det = G.det * (q / d) * ((d - 1) * q / (d * (q - 1))) ^ (d - 1) > G.det`.
@@ -309,10 +297,10 @@ theorem exists_card_le_quadForm_inv (v : X → ι → ℝ) {w : X → ℝ}
     (hw : w ∈ designSimplex X) (hG : (gramMatrix v w).PosDef) :
     ∃ x : X, (Fintype.card ι : ℝ) ≤ v x ⬝ᵥ ((gramMatrix v w)⁻¹ *ᵥ v x) := by
   by_contra! h
-  obtain ⟨x₀, hx₀⟩ := exists_pos_of_sum_pos (hw.2.symm ▸ zero_lt_one)
+  obtain ⟨x₀, hx₀_mem, hx₀⟩ := Finset.exists_pos_of_sum_pos (hw.2.symm ▸ zero_lt_one)
   have hlt : ∑ x, weightedLeverage v w x < ∑ x, w x * (Fintype.card ι : ℝ) :=
     Finset.sum_lt_sum (fun x _ => mul_le_mul_of_nonneg_left (h x).le (hw.1 x))
-      ⟨x₀, mem_univ x₀, mul_lt_mul_of_pos_left (h x₀) hx₀⟩
+      ⟨x₀, hx₀_mem, mul_lt_mul_of_pos_left (h x₀) hx₀⟩
   rw [sum_weightedLeverage_eq_card v hG.det_pos.ne'.isUnit, ← Finset.sum_mul, hw.2, one_mul] at hlt
   exact hlt.false
 
@@ -746,8 +734,8 @@ theorem gordanDualWeight_cert (v : X → ι → ℝ) {w : X → ℝ} (hw : w ∈
     nlinarith [sq_nonneg (1 - f x * (v x ⬝ᵥ a))]
   have hν_nn : ∀ x, 0 ≤ gordanDualWeight v w f x := fun x => mul_nonneg (hw.1 x) (hpos_fac x).le
   have hν_sum : 0 < ∑ x, gordanDualWeight v w f x := by
-    obtain ⟨x₀, hx₀⟩ := exists_pos_of_sum_pos (hw.2.symm ▸ zero_lt_one)
-    exact Finset.sum_pos' (fun x _ => hν_nn x) ⟨x₀, mem_univ x₀, mul_pos hx₀ (hpos_fac x₀)⟩
+    obtain ⟨x₀, hx₀_mem, hx₀⟩ := Finset.exists_pos_of_sum_pos (hw.2.symm ▸ zero_lt_one)
+    exact Finset.sum_pos' (fun x _ => hν_nn x) ⟨x₀, hx₀_mem, mul_pos hx₀ (hpos_fac x₀)⟩
   have hν_orth : ∑ x, (gordanDualWeight v w f x * f x) • v x = 0 := by
     have hterm : ∀ x, (gordanDualWeight v w f x * f x) • v x =
         (w x * f x) • v x - (w x * (v x ⬝ᵥ a)) • v x := fun x => by
@@ -763,9 +751,9 @@ theorem gordanDualWeight_cert (v : X → ι → ℝ) {w : X → ℝ} (hw : w ∈
   have h0 : ∑ x, gordanDualWeight v w f x * (f x * (v x ⬝ᵥ c)) = 0 := by
     simpa only [zero_dotProduct, sum_dotProduct, smul_dotProduct, smul_eq_mul, mul_assoc] using
       congrArg (· ⬝ᵥ c) hν_orth
-  obtain ⟨x₀, hx₀⟩ := exists_pos_of_sum_pos hν_sum
+  obtain ⟨x₀, hx₀_mem, hx₀⟩ := Finset.exists_pos_of_sum_pos hν_sum
   exact (Finset.sum_pos' (fun x _ => mul_nonneg (hν_nn x) (hc x).le)
-    ⟨x₀, mem_univ x₀, mul_pos hx₀ (hc x₀)⟩).ne' h0
+    ⟨x₀, hx₀_mem, mul_pos hx₀ (hc x₀)⟩).ne' h0
 
 end KieferWolfowitz
 

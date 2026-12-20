@@ -11,9 +11,6 @@ public import Cslib.Computability.Circuit.Basic
 public import CslibFrontier.Init
 public import Mathlib.Data.ZMod.Basic
 import Cslib.Computability.Circuit.Depth
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.List.Sort
 import Mathlib.FieldTheory.Finite.Basic
 
 /-!

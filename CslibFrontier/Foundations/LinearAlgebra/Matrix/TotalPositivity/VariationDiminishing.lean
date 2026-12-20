@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.TotalPositivity.LoewnerWhitney
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.Field.Basic
+import Mathlib.LinearAlgebra.Matrix.ToLinearEquiv
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -479,13 +480,6 @@ private theorem det_submatrix_eq_orderedMinor_image {R : Type*} [CommRing R] {m 
     (fun a => Finset.mem_image_of_mem f (Finset.mem_univ a)) hf hg_mem hg).symm
 
 omit [LinearOrder K] [IsStrictOrderedRing K] in
-private theorem det_eq_zero_of_mulVec_eq_zero {q : ℕ} {M : Matrix (Fin q) (Fin q) K}
-    {v : Fin q → K} (hv : v ≠ 0) (hMv : M *ᵥ v = 0) : M.det = 0 :=
-  by_contra fun h => hv <| Matrix.mulVec_injective_of_isUnit
-    ((Matrix.isUnit_iff_isUnit_det M).mpr (isUnit_iff_ne_zero.mpr h))
-    (by rw [hMv, Matrix.mulVec_zero])
-
-omit [LinearOrder K] [IsStrictOrderedRing K] in
 private theorem sum_alt_mul_det_borderCol_eq_zero {q : ℕ}
     (u : Fin (q + 1) → K) (W : Matrix (Fin (q + 1)) (Fin q) K) (ε₀ : K)
     (hdet : (Matrix.of fun r c =>
@@ -593,10 +587,10 @@ private theorem maxSignChanges_mulVec_le_of_minors_pos {m n : ℕ} {A : Matrix (
           (orderedMinor_signBlockMatrix_nonneg D S _))
   let N : Matrix (Fin (s + 2)) (Fin (s + 2)) K :=
     Matrix.of fun r c => Fin.cases ((A *ᵥ x) (idx r)) (fun t => W r t) c
-  have hNdet : N.det = 0 := det_eq_zero_of_mulVec_eq_zero (v := Fin.cons (-1 : K) v)
-    (fun h0 => by simpa using congrFun h0 0) (funext fun r => by
+  have hNdet : N.det = 0 := Matrix.exists_mulVec_eq_zero_iff.mp
+    ⟨Fin.cons (-1 : K) v, fun h0 => by simpa using congrFun h0 0, funext fun r => by
       have hrow : ∑ i : Fin (s + 1), W r i * v i = (A *ᵥ x) (idx r) := congrFun hWv r
-      simp [N, Matrix.mulVec, dotProduct, Fin.sum_univ_succ, hrow])
+      simp [N, Matrix.mulVec, dotProduct, Fin.sum_univ_succ, hrow]⟩
   have hsum0 := sum_alt_mul_det_borderCol_eq_zero ((A *ᵥ x) ∘ idx) W ε₀ hNdet
   have hterm0 := (Finset.sum_eq_zero_iff_of_nonneg fun r _ =>
     mul_nonneg (hysign r) (hWminor_pos r).le).mp hsum0
@@ -609,8 +603,8 @@ private theorem maxSignChanges_mulVec_le_of_minors_pos {m n : ℕ} {A : Matrix (
     have hv := congrFun h0 0
     simp only [v, Fin.val_zero, pow_zero, mul_one, Pi.zero_apply] at hv
     rcases D.sign₀_eq with h1 | h1 <;> simp [h1] at hv
-  exact (hWminor_pos (Fin.last (s + 1))).ne' <| det_eq_zero_of_mulVec_eq_zero hv_ne
-    (funext fun q => (congrFun hWv ((Fin.last (s + 1)).succAbove q)).trans (hall_zero _))
+  exact (hWminor_pos (Fin.last (s + 1))).ne' <| Matrix.exists_mulVec_eq_zero_iff.mp
+    ⟨v, hv_ne, funext fun q => (congrFun hWv ((Fin.last (s + 1)).succAbove q)).trans (hall_zero _)⟩
 
 /-- **Schoenberg–Gantmacher–Krein strong variation-diminishing theorem:** every totally positive
 matrix over an ordered field satisfies `maxSignChanges (A *ᵥ x) ≤ strictSignChanges x` for all
