@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import Mathlib.Computability.Language
 public import CslibFrontier.Computability.Languages.StarFree
 public import CslibFrontier.Foundations.Combinatorics.Words.Primitive
-import CslibFrontier.Computability.Languages.RegularLanguage
 import CslibFrontier.Logics.SecondOrder.WordMSO.Schutzenberger
 import Mathlib.Data.List.PeriodicityLemma
 import Mathlib.Data.Set.Finite.List
@@ -217,20 +216,13 @@ private def badWindows (n : ℕ) : _root_.Language α := {y | y.length = n + 1 �
 letters. -/
 private theorem hasPeriod_iff_notMem_bad {n : ℕ} {x : List α} :
     x.HasPeriod n ↔ x ∉ (⊤ * badWindows n * ⊤ : _root_.Language α) := by
-  rw [List.hasPeriod_iff_getElem?]
   constructor
   · intro h hx
     obtain ⟨st, hst, t, -, rfl⟩ := _root_.Language.mem_mul.mp hx
     obtain ⟨s, -, y, ⟨hy, hne⟩, rfl⟩ := _root_.Language.mem_mul.mp hst
-    apply hne
-    have := h s.length (by simp only [List.length_append, hy]; omega)
-    have e : ∀ j < y.length, (s ++ y ++ t)[s.length + j]? = y[j]? := fun j hj => by
-      rw [List.append_assoc, List.getElem?_append_right (by omega), Nat.add_sub_cancel_left,
-        List.getElem?_append_left hj]
-    calc y[0]? = (s ++ y ++ t)[s.length + 0]? := (e 0 (by omega)).symm
-      _ = (s ++ y ++ t)[s.length + n]? := this
-      _ = y[n]? := e n (by omega)
-  · intro h i hi
+    exact hne (by simpa using List.hasPeriod_iff_getElem?.mp h.factor 0 (by omega))
+  · rw [List.hasPeriod_iff_getElem?]
+    intro h i hi
     by_contra hne
     apply h
     refine _root_.Language.mem_mul.mpr ⟨x.take i ++ (x.drop i).take (n + 1),

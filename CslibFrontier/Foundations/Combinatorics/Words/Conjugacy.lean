@@ -69,7 +69,7 @@ theorem exists_of_append_eq_append {x y z : List α} (hx : x ≠ []) (h : x ++ y
 open Classical in
 /-- The conjugates `w.rotate k` of `w`. The range has at least one index, so `[]` is its own
 conjugate, as in the Handbook's definition with empty factors (p. 11). -/
-@[expose] noncomputable def conjugates (w : List α) : Finset (List α) :=
+noncomputable def conjugates (w : List α) : Finset (List α) :=
   (Finset.range (max w.length 1)).image w.rotate
 
 /-- The conjugates of `w` are exactly the rotations of `w`. -/

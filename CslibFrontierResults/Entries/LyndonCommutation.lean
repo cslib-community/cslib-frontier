@@ -33,7 +33,13 @@ register_result "lyndon-commutation-and-conjugates-of-primitive-words" where
     Cslib.Combinatorics.Words.mem_conjugates,
     Cslib.Combinatorics.Words.card_conjugates_le
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "codex-edemaine-18919. Outside-fleet source check at a6f11180f0d5: \
+    https://github.com/cslib-community/cslib-frontier/pull/18919#issuecomment-7877989919 \
+    (Theorems 2.1 and 2.2 verified, with the y = (uv)ᵏu form of Theorem 2.1 accepted); \
+    Theorem 2.3 delta check at 07d8f8106175: \
+    https://github.com/cslib-community/cslib-frontier/pull/18919#issuecomment-7878290357 \
+    (empty-word conjugates and the all-words iff verified; statements unchanged since)."
   scope := "Theorem 2.1: xy = yz with x ≠ ε gives x = uv, y = (uv)ᵏu, z = vu; the Handbook's \
     second form y = u(vu)ᵏ is the same word by associativity. Theorem 2.2: xy = yx gives \
     x = wⁱ, y = wʲ, including when either word is empty (listed among the corollaries only \
@@ -61,7 +67,13 @@ register_result "kleene-star-of-word-star-free-iff-primitive" where
   corollaries := [
     Cslib.Language.isPrimitive_of_isStarFree_kstar
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "codex-edemaine-18919. Outside-fleet source check at a6f11180f0d5: \
+    https://github.com/cslib-community/cslib-frontier/pull/18919#issuecomment-7877989919; \
+    Theorem 2.5 delta check at 07d8f8106175 over the shared Words.IsPrimitive: \
+    https://github.com/cslib-community/cslib-frontier/pull/18919#issuecomment-7878290357 \
+    (finite ambient-alphabet extension of the minimal alphabet accepted; statements unchanged \
+    since)."
   scope := "Over a finite alphabet, the Mathlib Kleene star {w}∗ of a nonempty word is \
     star-free iff w is primitive (Words.IsPrimitive). The Handbook fixes the minimal alphabet \
     of w; the Lean statement allows any finite alphabet containing it, an accepted \

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import Mathlib.Computability.Language
 
 /-!
 # Powers of finite words
@@ -30,6 +31,8 @@ languages.
 * `Cslib.Combinatorics.Words.wordPow_map`, `Cslib.Combinatorics.Words.wordPow_flatMap`,
   `Cslib.Combinatorics.Words.wordPow_singleton`, `Cslib.Combinatorics.Words.wordPow_getElem`:
   mapping, morphic images, powers of letters and indexing.
+* `Cslib.Language.mem_kstar_singleton_iff`: the Kleene star `{u}∗` of a single word consists of
+  the powers of `u`.
 -/
 
 public section
@@ -116,3 +119,21 @@ theorem wordPow_getElem {u : List α} (hu : 0 < u.length) :
       conv_rhs => rw [heq, Nat.add_mod_left]
 
 end Cslib.Combinatorics.Words
+
+namespace Cslib.Language
+
+open scoped Computability in
+/-- Membership in the Kleene star `{u}∗` of a singleton language is equivalent to being an
+iterated copy `(List.replicate k u).flatten`, that is, the power `wordPow u k`. -/
+theorem mem_kstar_singleton_iff {Symbol : Type*} {u v : List Symbol} :
+    v ∈ ({u} : _root_.Language Symbol)∗ ↔ ∃ k : ℕ, v = (List.replicate k u).flatten := by
+  rw [_root_.Language.mem_kstar]
+  constructor
+  · rintro ⟨L, rfl, hL⟩
+    exact ⟨L.length, congrArg List.flatten
+      (List.eq_replicate_iff.mpr ⟨rfl, fun x hx => Set.mem_singleton_iff.mp (hL x hx)⟩)⟩
+  · rintro ⟨k, rfl⟩
+    exact ⟨List.replicate k u, rfl, fun _ hx =>
+      Set.mem_singleton_iff.mpr (List.eq_of_mem_replicate hx)⟩
+
+end Cslib.Language
