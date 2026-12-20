@@ -11,10 +11,6 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Explici
 public import CslibFrontier.Logics.Propositional.CSP.PartitionFunction.Properties
 public import Mathlib.Data.Nat.Digits.Defs
 import CslibFrontier.Foundations.Data.Nat.Radix
-import Mathlib.Algebra.BigOperators.Pi
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Logic.Equiv.Fin.Basic
 
 /-!
 # Explicit array factor tables and tensor-network correspondence

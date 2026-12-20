@@ -10,11 +10,6 @@ module
 public import CslibFrontier.Logics.Propositional.CSP.FactorTable
 import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Foundations.Data.Nat.Radix
-import Mathlib.Algebra.BigOperators.Group.List.Basic
-import Mathlib.Algebra.BigOperators.Pi
-import Mathlib.Algebra.Order.BigOperators.Group.List
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.List.Dedup
 import Mathlib.Tactic.Ring
 
 /-!
