@@ -15,6 +15,7 @@ public import Mathlib.Data.Finset.Sort
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Probability.PMF.Symmetry
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Hard Operational Sequence Distributions and Yao Setup for Dynamic Dictionaries
@@ -1191,18 +1192,8 @@ private theorem sampleHardDist_eq_uniformOfFintype_map {U V n : ℕ} (hU : 2 * n
       (PMF.uniformOfFintype (HardSeed U V n)).map (fun p => seq p.1.1 p.1.2 p.2) := by
   let _ : Nonempty (Fin (2 * n) ↪ Fin U) := ⟨Fin.castLEEmb hU⟩
   let _ : Nonempty (Fin V) := ⟨⟨0, hV⟩⟩
-  let _ : Nonempty (Fin (2 * n) → Fin V) := ⟨fun _ => ⟨0, hV⟩⟩
-  let _ : Nonempty ((Fin (2 * n) ↪ Fin U) × (Fin (2 * n) → Fin V)) :=
-    ⟨⟨Fin.castLEEmb hU, fun _ => ⟨0, hV⟩⟩⟩
-  dsimp only [sampleHardDist]
-  rw [← PMF.uniformOfFintype_prod, _root_.PMF.map_bind,
-    ← PMF.uniformOfFintype_prod, _root_.PMF.bind_bind]
-  refine congrArg _ (funext fun keys => ?_)
-  rw [_root_.PMF.bind_map]
-  refine congrArg _ (funext fun vals => ?_)
-  dsimp only [Function.comp_apply]
-  rw [_root_.PMF.map_comp]
-  rfl
+  simp only [sampleHardDist]
+  relabel_uniform (Equiv.prodAssoc _ _ _).symm
 
 theorem insertQueryDeleteDist_eq_uniformOfFintype_map {U V n : ℕ} (hU : 2 * n ≤ U) (hV : 1 ≤ V) :
     letI : Nonempty (Fin (2 * n) ↪ Fin U) := ⟨Fin.castLEEmb hU⟩

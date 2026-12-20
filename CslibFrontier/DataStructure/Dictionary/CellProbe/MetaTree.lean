@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.CellProbe.Scheme
 public import CslibFrontier.Foundations.Data.Nat.IterLog
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import Mathlib.Data.Fintype.BigOperators
 
 /-!
 # Divisibility-Free Meta-Operation Tree, LCA Probe Attribution, and Mixed-State Replay
@@ -934,12 +935,6 @@ theorem sum_nodeProbes_le_seqProbes (T : MetaTree) (D : IndexedScheme Op Result 
   rw [← heq]
   exact rangeProbes_le_seqProbes D initLen stride ops 0 _
 
-private theorem sum_fin_eq_sum_range {n : ℕ} (f : ℕ → ℕ) :
-    (∑ i : Fin n, f i.val) = ∑ i ∈ Finset.range n, f i :=
-  Finset.sum_bij (fun i _ => i.val) (fun i _ => Finset.mem_range.mpr i.isLt)
-    (fun _ _ _ _ h => Fin.ext h) (fun i hi => ⟨⟨i, Finset.mem_range.mp hi⟩, Finset.mem_univ _, rfl⟩)
-    (fun _ _ => rfl)
-
 /-- Probes at internal node `(ℓ + 1, b)` decompose into the sum over its `T.fanout (ℓ + 1)` child
 segments. -/
 theorem nodeProbes_succ_eq_sum_segProbes (T : MetaTree) (D : IndexedScheme Op Result cells w)
@@ -947,7 +942,7 @@ theorem nodeProbes_succ_eq_sum_segProbes (T : MetaTree) (D : IndexedScheme Op Re
     T.nodeProbes D initLen stride ops (ℓ + 1) b =
       ∑ i : Fin (T.fanout (ℓ + 1)), T.segProbes D initLen stride ops ℓ b i := by
   simp only [nodeProbes, segProbes, nodeStart_child, nodeStop_child]
-  rw [T.nodeStop_succ, rangeProbes_add_mul, ← sum_fin_eq_sum_range]
+  rw [T.nodeStop_succ, rangeProbes_add_mul, ← Fin.sum_univ_eq_sum_range]
 
 /-- Probed cells at internal node `(ℓ + 1, b)` equal the union over its `T.fanout (ℓ + 1)` child
 segments. -/
@@ -980,20 +975,16 @@ theorem card_badCells_le_nodeCost (T : MetaTree) (D : IndexedScheme Op Result ce
   have := (T.mem_badCells_iff D initLen stride ops ℓ b j).mp hj
   omega
 
-private theorem card_filter_eq_sum {α : Type*} (s : Finset α) (p : α → Prop) [DecidablePred p] :
-    (s.filter p).card = ∑ a ∈ s, if p a then 1 else 0 :=
-  (Finset.card_eq_sum_ones _).trans (Finset.sum_filter p fun _ => 1)
-
 private theorem sum_card_segProbedCells_inter_eq_sum_segHitCount (T : MetaTree)
     (D : IndexedScheme Op Result cells w) (initLen stride : ℕ) (ops : List Op) (ℓ b : ℕ)
     (S : Finset (Fin cells)) :
     ∑ i : Fin (T.fanout (ℓ + 1)),
         (T.segProbedCells D initLen stride ops ℓ b i ∩ S).card =
       ∑ j ∈ S, T.segHitCount D initLen stride ops ℓ b j := by
-  simp only [segHitCount, card_filter_eq_sum]
+  simp only [segHitCount, Finset.card_filter]
   rw [Finset.sum_comm]
   refine Finset.sum_congr rfl fun i _ => ?_
-  rw [Finset.inter_comm, ← Finset.filter_mem_eq_inter, card_filter_eq_sum]
+  rw [Finset.inter_comm, ← Finset.filter_mem_eq_inter, Finset.card_filter]
 
 /-- **Bad-cell intersection bound** ([LiLiangYuZhou2023], Section 4.3, Claim 4.1, Eq. (5), p. 17 /
 PDF p. 18): across all `λ_{ℓ+1}` child segments of internal node `(ℓ + 1, b)`, the sum of
@@ -1029,7 +1020,7 @@ theorem nodeCost_add_card_nodeProbedCells (T : MetaTree)
       ∑ j : Fin cells, T.segHitCount D initLen stride ops ℓ b j := by
     simpa only [Finset.inter_univ] using
       T.sum_card_segProbedCells_inter_eq_sum_segHitCount D initLen stride ops ℓ b Finset.univ
-  rw [nodeCost, hfilt, card_filter_eq_sum, hsum_children, ← Finset.sum_add_distrib]
+  rw [nodeCost, hfilt, Finset.card_filter, hsum_children, ← Finset.sum_add_distrib]
   exact Finset.sum_congr rfl fun j _ => by split_ifs <;> omega
 
 private theorem sum_nodeCost_level_add_le (T : MetaTree)
@@ -1041,8 +1032,8 @@ private theorem sum_nodeCost_level_add_le (T : MetaTree)
         (T.nodeProbedCells D initLen stride ops ℓ c).card := by
   rw [← Finset.sum_add_distrib, Finset.sum_congr rfl fun b _ =>
     (T.nodeCost_add_card_nodeProbedCells D initLen stride ops ℓ b).trans
-      (sum_fin_eq_sum_range fun i =>
-        (T.nodeProbedCells D initLen stride ops ℓ (b * T.fanout (ℓ + 1) + i)).card)]
+      (Fin.sum_univ_eq_sum_range (fun i =>
+        (T.nodeProbedCells D initLen stride ops ℓ (b * T.fanout (ℓ + 1) + i)).card) _)]
   have hflat : ∀ m : ℕ,
       ∑ b ∈ Finset.range m, ∑ i ∈ Finset.range (T.fanout (ℓ + 1)),
         (T.nodeProbedCells D initLen stride ops ℓ (b * T.fanout (ℓ + 1) + i)).card =

@@ -14,6 +14,7 @@ public import CslibFrontier.Foundations.Combinatorics.Hypergeometric.Intersectio
 public import CslibFrontier.Foundations.Data.Finset.OrderEmb
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Foundations.Data.List.Counting
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Single-Level Qualification, Capped Consistency, and Binomial Log Estimates
@@ -412,17 +413,10 @@ private theorem hardDist_eq_bind_keyVals {U V n : ℕ} (hU : 2 * n ≤ U) (hV : 
           seq keys (fun idx => kv (keys idx)) delPerm := by
   let _ : Nonempty (Fin (2 * n) ↪ Fin U) := ⟨Fin.castLEEmb hU⟩
   let _ : Nonempty (Fin V) := ⟨⟨0, hV⟩⟩
-  let _ : Nonempty (Fin (2 * n) → Fin V) := ⟨fun _ => ⟨0, hV⟩⟩
-  let _ : Nonempty ((Fin (2 * n) ↪ Fin U) × (Fin (2 * n) → Fin V)) :=
-    ⟨⟨Fin.castLEEmb hU, fun _ => ⟨0, hV⟩⟩⟩
   rw [hdist, ← PMF.uniformOfFintype_prod, _root_.PMF.map_bind, ← PMF.uniformOfFintype_prod,
     _root_.PMF.bind_bind]
-  refine congrArg _ (funext fun keys => ?_)
-  rw [← PMF.uniformOfFintype_pi_map_comp_embedding keys, _root_.PMF.bind_map, _root_.PMF.bind_map]
-  refine congrArg _ (funext fun kv => ?_)
-  dsimp only [Function.comp_apply]
-  rw [_root_.PMF.map_comp]
-  rfl
+  congr 1 with keys; rw [← PMF.uniformOfFintype_pi_map_comp_embedding keys, _root_.PMF.bind_map]
+  simp [_root_.PMF.map_comp, Function.comp_def]
 
 /-- Global-value representation of `insertQueryDeleteDist` ([LiLiangYuZhou2023], Section 8, p. 28 /
 PDF p. 29). -/
@@ -782,20 +776,13 @@ private theorem map_seedSeq_uniformOfFintype_hardKeyValSeed {U V n : ℕ}
       (fun s => seq s.keys (fun idx => s.kv (s.keys idx)) s.delPerm) = dist := by
   let _ : Nonempty (Fin (2 * n) ↪ Fin U) := ⟨Fin.castLEEmb hU⟩
   let _ : Nonempty (Fin V) := ⟨⟨0, hV⟩⟩
-  let _ : Nonempty (Fin U → Fin V) := ⟨fun _ => ⟨0, hV⟩⟩
-  let _ : Nonempty ((Fin U → Fin V) × Equiv.Perm (Fin n)) := ⟨⟨fun _ => ⟨0, hV⟩, 1⟩⟩
   let _ : Nonempty (HardKeyValSeed U V n) := ⟨⟨Fin.castLEEmb hU, fun _ => ⟨0, hV⟩, 1⟩⟩
   let e : ((Fin (2 * n) ↪ Fin U) × (Fin U → Fin V) × Equiv.Perm (Fin n)) ≃
       HardKeyValSeed U V n :=
     ⟨fun ⟨k, kv, d⟩ => ⟨k, kv, d⟩, fun s => (s.keys, s.kv, s.delPerm),
       fun ⟨_, _, _⟩ => rfl, fun ⟨_, _, _⟩ => rfl⟩
-  rw [hdist, ← PMF.uniformOfFintype_map_equiv e, _root_.PMF.map_comp,
-    ← PMF.uniformOfFintype_prod, _root_.PMF.map_bind]
-  refine congrArg _ (funext fun keys => ?_)
-  rw [_root_.PMF.map_comp, ← PMF.uniformOfFintype_prod, _root_.PMF.map_bind]
-  refine congrArg _ (funext fun kv => ?_)
-  rw [_root_.PMF.map_comp]
-  rfl
+  rw [hdist]
+  relabel_uniform e
 
 /-- Pushing `PMF.uniformOfFintype (HardKeyValSeed U V n)` forward by `HardKeyValSeed.ops` recovers
 `insertQueryDeleteDist U V n hU hV`. -/
