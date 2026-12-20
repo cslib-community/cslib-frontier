@@ -780,8 +780,8 @@ theorem eventually_ctwSubcube_error_le {ε : ℝ} (hε4 : ε < 4) (C : ℝ)
     (hα_lo : 99 / 100 * ε < (p : ℝ) / q) (hα_hi : (p : ℝ) / q < ε) :
     ∀ᶠ n : ℕ in atTop, ∀ m : ℕ, (m : ℝ) ≤ C * (n : ℝ) ^ (5 / 2 - ε) →
       ∀ ρ : List (Option Bool), ρ.length = m →
-        (#(PartialAssignment.ofList (m := m) ρ).free : ℝ) ≤ (n : ℝ) ^ (2 - ε / 2) →
-        ∀ x : BitString m, (PartialAssignment.ofList (m := m) ρ).Agrees x →
+        (#(PartialAssignment.ofOptionList (m := m) ρ).free : ℝ) ≤ (n : ℝ) ^ (2 - ε / 2) →
+        ∀ x : BitString m, (PartialAssignment.ofOptionList (m := m) ρ).Agrees x →
           (((allMasks (2 * ctwR p q n * ctwL n)).countP fun seed => decide (∃ s ≤ m,
               (layerPolyCoord (listApproxPolyFor (ctwL n) (ctwR p q n) (ctwK n) m
                 (ctwW p q n) seed (ctwSubcubeAdvice p q n ρ seed)) s).eval x ≠
@@ -817,7 +817,7 @@ theorem eventually_ctwSubcube_error_le {ε : ℝ} (hε4 : ε < 4) (C : ℝ)
     exact (Real.rpow_le_rpow_of_exponent_le hX1
       (by cast_linarith : 2 - ε / 2 ≤ ((2 : ℕ) : ℝ))).trans
       (Real.rpow_le_rpow hX0.le (hX ▸ by exact_mod_cast hn2.le) (by norm_num))
-  have hμ : (#(PartialAssignment.ofList (m := m) ρ).free : ℝ) / 2 ^ ctwK n ≤
+  have hμ : (#(PartialAssignment.ofOptionList (m := m) ρ).free : ℝ) / 2 ^ ctwK n ≤
       2 * (ctwW p q n : ℝ) / 3 :=
     (div_le_iff₀ (by positivity)).mpr ((hfree.trans hX2).trans (le_mul_of_one_le_left
       (by positivity) (by have : 3 ≤ ctwW p q n := le_max_left 3 _; cast_linarith)))
@@ -825,7 +825,8 @@ theorem eventually_ctwSubcube_error_le {ε : ℝ} (hε4 : ε < 4) (C : ℝ)
     (le_max_left _ _) hmL ρ hρ x hx (ctwW p q n)
     (lt_of_lt_of_le (by decide) (le_max_left _ _)) hμ).trans ?_
   have hM := max_le hfree (Real.one_le_rpow hX1 (by linarith))
-  have hrat : (ctwR p q n : ℝ) ^ 2 * max (#(PartialAssignment.ofList (m := m) ρ).free : ℝ) 1 /
+  have hrat : (ctwR p q n : ℝ) ^ 2 *
+      max (#(PartialAssignment.ofOptionList (m := m) ρ).free : ℝ) 1 /
       ((ctwW p q n : ℝ) / 3) ^ 2 ≤ 1 / 8 := by
     refine (div_le_div₀ (by positivity)
       (mul_le_mul (pow_le_pow_left₀ (Nat.cast_nonneg _) hr_le2 2) hM
@@ -848,7 +849,7 @@ theorem eventually_ctwSubcube_error_le {ε : ℝ} (hε4 : ε < 4) (C : ℝ)
   have h2r : (ctwR p q n : ℝ) + 1 ≤ 2 ^ ctwR p q n := by
     exact_mod_cast (ctwR p q n).lt_two_pow_self
   calc ((ctwK n : ℝ) + 1) * ((ctwR p q n : ℝ) *
-        ((ctwR p q n : ℝ) ^ 2 * max (#(PartialAssignment.ofList (m := m) ρ).free : ℝ) 1 /
+        ((ctwR p q n : ℝ) ^ 2 * max (#(PartialAssignment.ofOptionList (m := m) ρ).free : ℝ) 1 /
           ((ctwW p q n : ℝ) / 3) ^ 2) ^ ctwR p q n)
       ≤ 2 ^ ctwR p q n * (2 ^ ctwR p q n * (1 / 8) ^ ctwR p q n) := by
           gcongr
@@ -893,9 +894,9 @@ theorem exists_algorithmic_oneHotSum_listApprox {ε : ℝ} (hε : 0 < ε) (hε4 
         (∀ seed ∈ S, ∀ adv ∈ A, ∀ s ≤ m,
           ((layerPolyCoord (slice seed adv) s).degree : ℝ) ≤ (n : ℝ) ^ (1 - ε / 6)) ∧
         ∀ ρ : List (Option Bool), ρ.length = m →
-          (#(PartialAssignment.ofList (m := m) ρ).free : ℝ) ≤ (n : ℝ) ^ (2 - ε / 2) →
+          (#(PartialAssignment.ofOptionList (m := m) ρ).free : ℝ) ≤ (n : ℝ) ^ (2 - ε / 2) →
           (∀ seed ∈ S, ctwSubcubeAdvice p q n ρ seed ∈ A) ∧
-          ∀ x : BitString m, (PartialAssignment.ofList (m := m) ρ).Agrees x →
+          ∀ x : BitString m, (PartialAssignment.ofOptionList (m := m) ρ).Agrees x →
             ((S.countP fun seed => decide (∃ s ≤ m,
                 (layerPolyCoord (slice seed (ctwSubcubeAdvice p q n ρ seed)) s).eval x ≠
                     decide (weight x = s))) : ℝ) / (S.length : ℝ) ≤
@@ -1001,16 +1002,16 @@ private example :
   have hm : ((1 : ℕ) : ℝ) ≤ 1 * (n : ℝ) ^ (5 / 2 - (1 : ℝ)) := by
     simpa using Real.one_le_rpow hn1 (by norm_num : (0 : ℝ) ≤ 5 / 2 - 1)
   obtain ⟨hT, hSpos, _, _, hdeg, hsub⟩ := hN n (le_max_left N 1) 1 hm
-  have hfree : (#(PartialAssignment.ofList (m := 1) (List.replicate 1 none)).free : ℝ) ≤
+  have hfree : (#(PartialAssignment.ofOptionList (m := 1) (List.replicate 1 none)).free : ℝ) ≤
       (n : ℝ) ^ (2 - (1 : ℝ) / 2) := by
-    have hcard : #(PartialAssignment.ofList (m := 1) (List.replicate 1 none)).free ≤ 1 :=
+    have hcard : #(PartialAssignment.ofOptionList (m := 1) (List.replicate 1 none)).free ≤ 1 :=
       (Finset.card_le_univ _).trans (by simp)
     exact (by exact_mod_cast hcard : (_ : ℝ) ≤ 1).trans (Real.one_le_rpow hn1 (by norm_num))
   obtain ⟨hadv_mem, herr⟩ := hsub (List.replicate 1 none) (by simp) hfree
-  have hag : (PartialAssignment.ofList (m := 1) (List.replicate 1 none)).Agrees
+  have hag : (PartialAssignment.ofOptionList (m := 1) (List.replicate 1 none)).Agrees
       (fun _ => false) := by
     intro i b hb
-    simp [PartialAssignment.ofList] at hb
+    simp [PartialAssignment.ofOptionList] at hb
   have herr_lt : (2 : ℝ) ^ (-(n : ℝ) ^ ((1 : ℝ) / 500)) < 1 := by
     have hpos : (0 : ℝ) < (n : ℝ) ^ ((1 : ℝ) / 500) :=
       lt_of_lt_of_le zero_lt_one (Real.one_le_rpow hn1 (by norm_num))
