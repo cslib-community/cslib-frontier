@@ -14,13 +14,13 @@ import CslibFrontier.Computability.Languages.Code.Precircular
 -/
 
 register_result "precircular-codes-hierarchy" where
-  title := "Precircular codes lie between circular codes and codes, with the non-ζ separations \
-    of Theorem 7.1"
+  title := "Precircular codes lie between circular codes and codes, with selected inclusions \
+    and incomparabilities of Theorem 7.1"
   topic := "formal languages"
   sources := [
     { paper := JurgensenKonstantinidis1997,
-      theorem := "Condition (C_precirc); Theorem 7.1 and Fig. 7.1 (the inclusions and \
-        separations not involving 𝒦_ζ)",
+      theorem := "Condition (C_precirc); Theorem 7.1 and Fig. 7.1 (selected inclusions and \
+        incomparabilities not involving 𝒦_ζ)",
       locator := "Section 6, p. 557; Section 7, pp. 558–560" }
   ]
   theorems := [
@@ -45,7 +45,8 @@ register_result "precircular-codes-hierarchy" where
     v_{m-1}]`). The printed condition (C_precirc) on p. 557 has `st = v₀`; read \
     literally it makes the chapter's own `K₂ = {0, 01, 11}` non-precircular, \
     contradicting Theorem 7.1, so the rotation reading `ts = v₀` is formalized; \
-    the original source [19] was not consulted. Proves 𝓛_circular ⊆ 𝓛_precirc for \
+    the order `ts = v₀` agrees with Devolder–Timmerman (the chapter's [21]), p. 372; \
+    the chapter's [19] (Devolder 1993) was not consulted. Proves 𝓛_circular ⊆ 𝓛_precirc for \
     languages of nonempty words, 𝓛_precirc ⊆ 𝒦_*, 𝓛_ldecodable ⊆ 𝒦_−ω, invariance \
     of precircularity and circularity under reversal, and, with the witnesses K₀ = \
     {00}, K₁ = {01, 10}, K₂ = {0, 01, 11}, K₃ = {0, 10, 11}, K₄ = {01} ∪ {01ⁿ01ⁿ⁺¹ \
@@ -57,4 +58,5 @@ register_result "precircular-codes-hierarchy" where
     noiseless channel, η = *) and left decodability is its dual on reversed words. \
     The source routes K₀ through ζ-codes; here K₀ is shown precircular directly. \
     Not covered: the classes 𝒦_ζ and 𝓛_unif-synch ⊆ 𝒦_ζ, K_ζ ⊆ 𝓛_precirc, the \
-    incomparabilities with 𝒦_ζ, and the code of Theorem 4.6."
+    incomparabilities with 𝒦_ζ, the code of Theorem 4.6, and the properness of \
+    𝓛_rdecodable ⊊ 𝒦_ω, 𝓛_ldecodable ⊊ 𝒦_−ω and of the inclusions of 𝓛_unif-synch."

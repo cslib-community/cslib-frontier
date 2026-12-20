@@ -23,11 +23,14 @@ Jürgensen and Konstantinidis [JurgensenKonstantinidis1997, §6, p. 557] define 
 The printed condition reads `st = v₀` instead of `ts = v₀`. Taken literally, it makes the
 chapter's own example `K₂ = {0, 01, 11}` non-precircular (`0 · 01 · 1 = 0 · 0 · 11` with
 `v₀ = 01 = 0 · 1`), contradicting Theorem 7.1; the condition stated here is the rotation reading,
-under which the cut word is a conjugate of `v₀ ⋯ v_{m-1}`. The original source [19] of the
-chapter was not consulted.
+under which the cut word is a conjugate of `v₀ ⋯ v_{m-1}`. This order `ts = v₀` agrees with the
+definition of J. Devolder and E. Timmerman, *Finitary codes for biinfinite words*, RAIRO Theor.
+Inform. Appl. 26 (1992), p. 372 (the chapter's [21]); the chapter's own reference [19]
+(J. Devolder, 1993) was not consulted.
 
-This file proves the parts of Theorem 7.1 (pp. 558–560, Fig. 7.1) that concern precircular
-codes, circular codes, ω-codes, (−ω)-codes, and right and left decodable codes, but not ζ-codes:
+This file proves selected inclusions and incomparabilities of Theorem 7.1 (pp. 558–560,
+Fig. 7.1) among precircular codes, circular codes, ω-codes, (−ω)-codes, and right and left
+decodable codes; it does not treat ζ-codes:
 
 * `𝓛_circular ⊆ 𝓛_precirc ⊆ 𝒦_*` (`IsCircularCode.isPrecircularCode`,
   `IsPrecircularCode.isUniquelyDecodable`), both proper (`isPrecircularCode_incomparable`,
@@ -39,6 +42,9 @@ codes, circular codes, ω-codes, (−ω)-codes, and right and left decodable cod
 * `𝓛_ldecodable ⊆ 𝒦_−ω` (`isNegOmegaCode_of_hasDecipheringDelay_reverse`), `𝓛_ldecodable` is
   incomparable with `𝒦_ω`, and `𝓛_rdecodable` is incomparable with `𝒦_−ω`
   (`hasDecipheringDelay_and_reverse_incomparable`).
+
+Figure 7.1 marks every inclusion as proper. Not established here: `𝓛_rdecodable ⊊ 𝒦_ω`,
+`𝓛_ldecodable ⊊ 𝒦_−ω` (only the inclusions), and the proper inclusions of `𝓛_unif-synch`.
 
 Here `K` is *right decodable* (`𝓛_rdecodable`) if `HasDecipheringDelay K d` for some `d`, and
 *left decodable* (`𝓛_ldecodable`, defined by duality on p. 539) if
@@ -335,7 +341,7 @@ theorem isPrecircularCode_omegaCodeExample : IsPrecircularCode omegaCodeExample 
 /-! ### The code `K₄ = {01} ∪ {01ⁿ01ⁿ⁺¹ | n ≥ 1}` -/
 
 /-- The code `K₄ = {01} ∪ {01ⁿ01ⁿ⁺¹ | n ≥ 1}` of [JurgensenKonstantinidis1997, §7, p. 559]
-(`ℕ` denotes the positive integers there, p. 515). It is circular but not an ω-code. -/
+(`ℕ` denotes the positive integers there, p. 516). It is circular but not an ω-code. -/
 def circularCodeExample : Set (List Bool) :=
   {w | w = [false, true] ∨
     ∃ n, 0 < n ∧ w = false :: replicate n true ++ false :: replicate (n + 1) true}
