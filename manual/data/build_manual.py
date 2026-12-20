@@ -16,7 +16,7 @@ import visuals
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = ROOT.parent
-WORKFLOWS = ['README.md', 'workflows/index.md', 'workflows/getting-started.md',
+WORKFLOWS = ['README.md', 'quickstart.md', 'workflows/index.md', 'workflows/getting-started.md',
              'workflows/choosing-models.md', 'canonical-spines.md',
              'workflows/deterministic-workflows.md',
              'workflows/probabilistic-workflows.md', 'workflows/uc-tcb-audit.md',
@@ -24,8 +24,9 @@ WORKFLOWS = ['README.md', 'workflows/index.md', 'workflows/getting-started.md',
              'workflows/contributing.md', 'preflight-checklist.md', 'COMMANDS.md']
 REFERENCE = [f'{s}/{n}.md' for s, names in base.ORDER[:-1] for n in names]
 HISTORY = [f'history/{n}.md' for n in base.ORDER[-1][1]]
-APPENDICES = ['tactic-cookbook.md', 'model-map.md', 'MAINTAINING.md', 'BUILD.md', 'workflows/agent-operations.md',
-              'workflows/multi-angle-review.md', 'index.md']
+APPENDICES = ['tactic-cookbook.md', 'model-map.md', 'upstream-ready.md', 'MAINTAINING.md',
+              'BUILD.md', 'workflows/agent-operations.md', 'workflows/multi-angle-review.md',
+              'index.md']
 FILES = WORKFLOWS + REFERENCE + HISTORY + APPENDICES
 STEM = 'cslib-frontier-operators-manual'
 AGENT_STEM = 'cslib-frontier-agent-operators-manual'
