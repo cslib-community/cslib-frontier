@@ -50,8 +50,13 @@ other freeness predicates.
   `Cslib.Language.IsShuffleFree.pShuffle_of_oShuffle`,
   `Cslib.Language.IsShuffleFree.sShuffle_of_oShuffle`,
   `Cslib.Language.IsShuffleFree.iShuffle_of_oShuffle_succ`,
-  `Cslib.Language.IsShuffleFree.oShuffle_of_iShuffle_succ`: the inclusions of Fig. 6.1 (together
-  with monotonicity in `n` via `*_of_succ`).
+  `Cslib.Language.IsShuffleFree.oShuffle_of_iShuffle_succ`,
+  `Cslib.Language.IsShuffleFree.iShuffle_of_pShuffle_succ`,
+  `Cslib.Language.IsShuffleFree.iShuffle_of_sShuffle_succ`,
+  `Cslib.Language.IsShuffleFree.oShuffle_of_pShuffle_succ`,
+  `Cslib.Language.IsShuffleFree.oShuffle_of_sShuffle_succ`: the non-strict inclusions of
+  Fig. 6.1, i.e. the full diagram up to properness (together with monotonicity in `n` via
+  `*_of_succ`): `iₙ ∪ oₙ ⊆ pₙ ∩ sₙ`, `iₙ₊₁ ∪ oₙ₊₁ ⊆ iₙ ∩ oₙ` and `pₙ₊₁ ∪ sₙ₊₁ ⊆ iₙ ∩ oₙ`.
 * `Cslib.Language.IsShuffleFree.finite_of_pShuffle_of_isRegular`,
   `Cslib.Language.IsShuffleFree.finite_of_sShuffle_of_isRegular`,
   `Cslib.Language.IsShuffleFree.finite_of_iShuffle_of_isRegular`,
@@ -281,6 +286,17 @@ theorem OShuffle.sShuffle_succ {n : ℕ} {u v : List α} (h : OShuffle n u v) :
   obtain ⟨u₀, ps, rfl, rfl, rfl⟩ := h
   exact ⟨([], u₀) :: ps, rfl, by simp, by simp⟩
 
+theorem IShuffle.pShuffle_succ {n : ℕ} {u v : List α} (h : IShuffle n u v) :
+    PShuffle (n + 1) u v := by
+  obtain ⟨v₀, ps, rfl, rfl, rfl⟩ := h
+  exact ⟨([], v₀) :: ps, rfl, by simp, by simp⟩
+
+theorem IShuffle.sShuffle_succ {n : ℕ} {u v : List α} (h : IShuffle n u v) :
+    SShuffle (n + 1) u v := by
+  obtain ⟨v₀, ps, rfl, rfl, rfl⟩ := h
+  obtain ⟨x, qs, hl, -, hs, hw⟩ := exists_shift ps
+  exact ⟨(v₀, x) :: qs, by simp [hl], by simp [← hs], by simp [hw]⟩
+
 /-! ### Inclusions among the code classes (Fig. 6.1) -/
 
 section Classes
@@ -322,6 +338,22 @@ theorem IsShuffleFree.iShuffle_of_oShuffle_succ (h : IsShuffleFree (OShuffle (n 
 /-- **[JurgensenKonstantinidis1997, Fig. 6.1]** `iₙ₊₁`-codes are `oₙ`-codes. -/
 theorem IsShuffleFree.oShuffle_of_iShuffle_succ (h : IsShuffleFree (IShuffle (n + 1)) L) :
     IsShuffleFree (OShuffle n) L := h.of_le fun _ _ => OShuffle.iShuffle_succ
+
+/-- **[JurgensenKonstantinidis1997, Fig. 6.1]** `pₙ₊₁`-codes are `iₙ`-codes. -/
+theorem IsShuffleFree.iShuffle_of_pShuffle_succ (h : IsShuffleFree (PShuffle (n + 1)) L) :
+    IsShuffleFree (IShuffle n) L := h.of_le fun _ _ => IShuffle.pShuffle_succ
+
+/-- **[JurgensenKonstantinidis1997, Fig. 6.1]** `sₙ₊₁`-codes are `iₙ`-codes. -/
+theorem IsShuffleFree.iShuffle_of_sShuffle_succ (h : IsShuffleFree (SShuffle (n + 1)) L) :
+    IsShuffleFree (IShuffle n) L := h.of_le fun _ _ => IShuffle.sShuffle_succ
+
+/-- **[JurgensenKonstantinidis1997, Fig. 6.1]** `pₙ₊₁`-codes are `oₙ`-codes. -/
+theorem IsShuffleFree.oShuffle_of_pShuffle_succ (h : IsShuffleFree (PShuffle (n + 1)) L) :
+    IsShuffleFree (OShuffle n) L := h.of_le fun _ _ => OShuffle.pShuffle_succ
+
+/-- **[JurgensenKonstantinidis1997, Fig. 6.1]** `sₙ₊₁`-codes are `oₙ`-codes. -/
+theorem IsShuffleFree.oShuffle_of_sShuffle_succ (h : IsShuffleFree (SShuffle (n + 1)) L) :
+    IsShuffleFree (OShuffle n) L := h.of_le fun _ _ => OShuffle.sShuffle_succ
 
 /-- For `n ≥ 2`, a `pₙ`-code is an outfix code. -/
 theorem IsShuffleFree.isOutfixFree_of_pShuffle (hn : 2 ≤ n)

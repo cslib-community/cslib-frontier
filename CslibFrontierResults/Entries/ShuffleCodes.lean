@@ -49,6 +49,10 @@ register_result "shuffle-codes-of-index-n" where
     Cslib.Language.IsShuffleFree.sShuffle_of_oShuffle,
     Cslib.Language.IsShuffleFree.iShuffle_of_oShuffle_succ,
     Cslib.Language.IsShuffleFree.oShuffle_of_iShuffle_succ,
+    Cslib.Language.IsShuffleFree.iShuffle_of_pShuffle_succ,
+    Cslib.Language.IsShuffleFree.iShuffle_of_sShuffle_succ,
+    Cslib.Language.IsShuffleFree.oShuffle_of_pShuffle_succ,
+    Cslib.Language.IsShuffleFree.oShuffle_of_sShuffle_succ,
     Cslib.Language.IsShuffleFree.isOutfixFree_of_pShuffle,
     Cslib.Language.IsShuffleFree.isOutfixFree_of_sShuffle,
     Cslib.Language.IsShuffleFree.isOutfixFree_of_iShuffle,
@@ -63,8 +67,9 @@ register_result "shuffle-codes-of-index-n" where
     `PShuffle`, `SShuffle`) through lists of interleaved pairs, and the corresponding classes \
     of `iₙ`-, `oₙ`-, `pₙ`- and `sₙ`-codes as `IsShuffleFree`. Like the repository's \
     `IsPrefixFree`, these predicates do not exclude the empty word. Proves that index `1` gives \
-    the prefix, suffix, infix and outfix codes, the non-strict inclusions of Fig. 6.1 \
-    (decreasing in `n`, `iₙ ⊆ pₙ ∩ sₙ`, `oₙ ⊆ pₙ ∩ sₙ`, `oₙ₊₁ ⊆ iₙ`, `iₙ₊₁ ⊆ oₙ`), that \
+    the prefix, suffix, infix and outfix codes, and all non-strict inclusions of the full \
+    Fig. 6.1 diagram (each class decreasing in `n`, `iₙ ∪ oₙ ⊆ pₙ ∩ sₙ`, \
+    `iₙ₊₁ ∪ oₙ₊₁ ⊆ iₙ ∩ oₙ`, `pₙ₊₁ ∪ sₙ₊₁ ⊆ iₙ ∩ oₙ`), that \
     shuffle codes of index `n ≥ 2` are outfix codes, hence Theorem 6.2(b) over finite \
     alphabets via Theorem 6.2(a), that shuffle codes of index `n ≥ 3` are `o₂`-codes, \
     Theorem 6.2(c), (d) via the Bar-Hillel pumping lemma, and that \
@@ -73,4 +78,7 @@ register_result "shuffle-codes-of-index-n" where
     context-free finiteness theorems drop the source's standing finite-alphabet assumption, \
     which is not needed because a Mathlib `ContextFreeGrammar` has finitely many rules and \
     hence generates words over a finite set of terminals; the regular ones keep it, where it \
-    is necessary."
+    is necessary. Extensions: the source assumes an alphabet with more than one letter \
+    (p. 522) and indices starting at `1` (p. 516); the Lean statements admit empty and unary \
+    alphabets and index `0`. Index `0` is harmless: freeness at index `1` implies freeness at \
+    index `0` (`*_of_succ`)."
