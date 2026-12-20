@@ -19,25 +19,41 @@ import Mathlib.Tactic.Ring
 /-!
 # Schwartz–Zippel lemma
 
-Mathlib's `MvPolynomial.schwartz_zippel_totalDegree` bounds the proportion of the points of
-`S ^ n` at which a nonzero polynomial in the variables `Fin n` vanishes by `totalDegree / |S|`.
-`MvPolynomial.schwartz_zippel_totalDegree_fintype` transports it to the variables of any finite
-type `σ`, by renaming along `Fintype.equivFin σ`. For `n` variables over a finite domain with `q`
-elements it reads `#zeros * q ≤ d * q ^ n` (`MvPolynomial.card_filter_eval_eq_zero_mul_card_le`).
-A nonzero polynomial of total degree below `|S|` does not vanish on all of `S ^ σ`
+Mathlib's `MvPolynomial.schwartz_zippel_sup_sum` and `MvPolynomial.schwartz_zippel_totalDegree`
+bound the proportion of points in a finite product grid over `Fin n` at which a nonzero polynomial
+vanishes. `MvPolynomial.schwartz_zippel_sup_sum_fintype` and
+`MvPolynomial.schwartz_zippel_totalDegree_fintype` transport these bounds to variables indexed by
+any finite type `σ`, via `Fintype.equivFin σ`. In division-free counting form over any
+heterogeneous product grid `Fintype.piFinset A` with `∀ i, qA ≤ #(A i)`, a nonzero polynomial of
+total degree at most `D` satisfies `qA * #zeros ≤ D * #(piFinset A)`
+(`MvPolynomial.mul_card_filter_eval_eq_zero_piFinset_le`), with a subset nonvanishing lower bound
+(`MvPolynomial.mul_card_le_mul_card_filter_eval_ne_zero_add`), uniform-grid and finite-domain
+corollaries (`MvPolynomial.card_filter_eval_eq_zero_piFinset_mul_card_le`,
+`MvPolynomial.card_filter_eval_eq_zero_mul_card_le`), and polymorphic half-density bounds
+(`MvPolynomial.card_piFinset_le_two_mul_card_filter_eval_ne_zero`,
+`MvPolynomial.card_le_two_mul_card_filter_eval_ne_zero_fintype`,
+`MvPolynomial.card_le_two_mul_card_filter_eval_ne_zero`). A nonzero polynomial of total degree
+below `|S|` does not vanish on all of `S ^ σ`
 (`Cslib.ForMathlib.MvPolynomial.exists_eval_ne_zero_of_totalDegree_lt_card`), a consequence of
 Mathlib's `MvPolynomial.eq_zero_of_eval_zero_at_prod_finset`.
 
 ## Main results
 
-* `MvPolynomial.schwartz_zippel_totalDegree_fintype`: the Schwartz–Zippel lemma for variables
-  indexed by a finite type.
+* `MvPolynomial.schwartz_zippel_sup_sum_fintype`,
+  `MvPolynomial.schwartz_zippel_totalDegree_fintype`: the Schwartz–Zippel lemma for variables
+  indexed by a finite type, over heterogeneous and uniform product grids.
+* `MvPolynomial.mul_card_filter_eval_eq_zero_piFinset_le`,
+  `MvPolynomial.mul_card_le_mul_card_filter_eval_ne_zero_add`: division-free counting form over
+  an arbitrary heterogeneous product grid `Fintype.piFinset A` and its subset nonvanishing lower
+  bound for any `H ⊆ Fintype.piFinset A`.
 * `MvPolynomial.card_filter_eval_eq_zero_piFinset_mul_card_le`,
-  `MvPolynomial.card_filter_eval_eq_zero_mul_card_le`: its division-free counting form over an
-  arbitrary finite grid `S ^ n` and over a finite domain.
-* `MvPolynomial.card_le_two_mul_card_filter_eval_ne_zero`: when `2 * P.totalDegree ≤ Fintype.card ι`
-  for a finite sample domain `ι` injected into an integral domain, at least half of `Fin n → ι`
-  avoids the zero locus of a nonzero polynomial `P`.
+  `MvPolynomial.card_filter_eval_eq_zero_mul_card_le`: uniform-grid and finite-domain division-free
+  counting specializations.
+* `MvPolynomial.card_piFinset_le_two_mul_card_filter_eval_ne_zero`,
+  `MvPolynomial.card_le_two_mul_card_filter_eval_ne_zero_fintype`,
+  `MvPolynomial.card_le_two_mul_card_filter_eval_ne_zero`: when coordinate sample sets have size
+  at least `2 * P.totalDegree`, at least half of the grid avoids the zero locus of a nonzero
+  polynomial `P`.
 * `Cslib.ForMathlib.MvPolynomial.exists_eval_ne_zero_of_totalDegree_lt_card`: a nonzero polynomial
   of total degree below `|S|` has a nonzero value at a point of `S ^ σ`.
 * `Cslib.ForMathlib.MvPolynomial.exists_eval_ne_zero`: a nonzero polynomial over an infinite
@@ -50,6 +66,35 @@ namespace MvPolynomial
 
 open Finset Fintype
 
+/-- The **Schwartz–Zippel lemma** for variables indexed by a finite type `σ` over a heterogeneous
+product grid `Fintype.piFinset A`: a nonzero polynomial over an integral domain vanishes on at most
+`p.support.sup (fun s => ∑ i, s i / #(A i))` of the points of `Fintype.piFinset A`. -/
+theorem schwartz_zippel_sup_sum_fintype {R σ : Type*} [CommRing R] [IsDomain R]
+    [DecidableEq R] [Fintype σ] [DecidableEq σ] {p : MvPolynomial σ R} (hp : p ≠ 0)
+    (A : σ → Finset R) :
+    #{f ∈ piFinset A | eval f p = 0} / ∏ i, (#(A i) : ℚ≥0) ≤
+      p.support.sup fun s => ∑ i, (s i / #(A i) : ℚ≥0) := by
+  set e := equivFin σ
+  have hp' : rename e p ≠ 0 := fun h => hp (rename_injective _ e.injective (by rw [h, map_zero]))
+  have hsz := schwartz_zippel_sup_sum hp' (A ∘ e.symm)
+  have hcard : #{f ∈ piFinset A | eval f p = 0} =
+      #{g ∈ piFinset (A ∘ e.symm) | eval g (rename e p) = 0} := by
+    refine card_equiv (Equiv.arrowCongr e (Equiv.refl R)) fun f => ?_
+    change f ∈ (_ : Finset _) ↔ f ∘ e.symm ∈ (_ : Finset _)
+    simp only [mem_filter, mem_piFinset, eval_rename, Function.comp_assoc, e.symm_comp_self,
+      Function.comp_id, Function.comp_apply]
+    exact and_congr ⟨fun h i => h _, fun h i => by simpa only [e.symm_apply_apply] using h (e i)⟩
+      Iff.rfl
+  have hprod : ∏ i : σ, (#(A i) : ℚ≥0) = ∏ j : Fin (card σ), (#(A (e.symm j)) : ℚ≥0) :=
+    Fintype.prod_equiv e _ _ fun i => by simp
+  rw [hcard, hprod]
+  refine hsz.trans (Finset.sup_le fun t ht => ?_)
+  rw [support_rename_of_injective e.injective] at ht
+  rcases mem_image.mp ht with ⟨s, hs, rfl⟩
+  refine le_sup_of_le hs (le_of_eq ?_)
+  exact Fintype.sum_equiv e.symm _ _ fun j => by
+    simp only [Function.comp_apply, Finsupp.mapDomain_equiv_apply]
+
 /-- The **Schwartz–Zippel lemma** for variables indexed by a finite type `σ`: a nonzero polynomial
 over an integral domain vanishes on at most a `totalDegree / |S|` proportion of the points of
 `S ^ σ`. -/
@@ -58,18 +103,67 @@ theorem schwartz_zippel_totalDegree_fintype {R σ : Type*} [CommRing R] [IsDomai
     (S : Finset R) :
     #{f ∈ piFinset fun _ : σ => S | eval f p = 0} / (#S ^ card σ : ℚ≥0) ≤
       p.totalDegree / #S := by
-  set e := equivFin σ
-  have hp' : rename e p ≠ 0 := fun h => hp (rename_injective _ e.injective (by rw [h, map_zero]))
-  have hdeg : (rename e p).totalDegree = p.totalDegree := totalDegree_renameEquiv e p
-  have hsz := schwartz_zippel_totalDegree hp' S
-  rw [hdeg] at hsz
-  convert hsz using 3
-  refine card_equiv (Equiv.arrowCongr e (Equiv.refl R)) fun f => ?_
-  change f ∈ (_ : Finset _) ↔ f ∘ e.symm ∈ (_ : Finset _)
-  simp only [mem_filter, mem_piFinset, eval_rename, Function.comp_assoc, e.symm_comp_self,
-    Function.comp_id, Function.comp_apply]
-  exact and_congr ⟨fun h i => h _, fun h i => by simpa only [e.symm_apply_apply] using h (e i)⟩
-    Iff.rfl
+  calc #{f ∈ piFinset fun _ : σ => S | eval f p = 0} / (#S ^ card σ : ℚ≥0)
+      = #{f ∈ piFinset fun _ : σ => S | eval f p = 0} / ∏ _i : σ, (#S : ℚ≥0) := by
+        simp [prod_const]
+    _ ≤ p.support.sup fun s => ∑ i : σ, (s i / #S : ℚ≥0) :=
+        schwartz_zippel_sup_sum_fintype hp _
+    _ ≤ p.totalDegree / #S := by
+        refine Finset.sup_le fun s hs => ?_
+        simp_rw [div_eq_mul_inv, ← Finset.sum_mul, ← Nat.cast_sum]
+        gcongr
+        exact (Finsupp.sum_fintype s (fun _ e => e) (fun _ => rfl)).symm.le.trans
+          (le_totalDegree hs)
+
+/-- Division-free **Schwartz–Zippel lemma** on a heterogeneous finite product grid
+`Fintype.piFinset A`: if `p` is nonzero of total degree at most `D` and every coordinate set
+`A i` has cardinality at least `qA`, then
+`qA * #{z ∈ piFinset A | eval z p = 0} ≤ D * #(piFinset A)`. -/
+theorem mul_card_filter_eval_eq_zero_piFinset_le {R σ : Type*} [CommRing R] [IsDomain R]
+    [DecidableEq R] [Fintype σ] [DecidableEq σ] {D qA : ℕ} {p : MvPolynomial σ R}
+    (hp : p ≠ 0) (hd : p.totalDegree ≤ D) (A : σ → Finset R) (hq : ∀ i, qA ≤ #(A i)) :
+    qA * #{z ∈ piFinset A | eval z p = 0} ≤ D * #(piFinset A) := by
+  rcases Nat.eq_zero_or_pos qA with rfl | hqA
+  · simp
+  · have hqpos : (0 : ℚ≥0) < qA := by exact_mod_cast hqA
+    have hAne : ∀ i, (A i).Nonempty := fun i => Finset.card_pos.mp (hqA.trans_le (hq i))
+    have hPne : (piFinset A).Nonempty :=
+      ⟨fun i => (hAne i).choose, mem_piFinset.mpr fun i => (hAne i).choose_spec⟩
+    have hPpos : (0 : ℚ≥0) < ∏ i, (#(A i) : ℚ≥0) := by
+      rw [← Nat.cast_prod, ← Fintype.card_piFinset]
+      exact_mod_cast hPne.card_pos
+    have hsup : (p.support.sup fun s => ∑ i, (s i / #(A i) : ℚ≥0)) ≤ (D : ℚ≥0) / qA := by
+      refine Finset.sup_le fun s hs => ?_
+      calc ∑ i, (s i / #(A i) : ℚ≥0)
+          ≤ ∑ i, (s i / qA : ℚ≥0) := Finset.sum_le_sum fun i _ =>
+            div_le_div_of_nonneg_left (Nat.cast_nonneg _) hqpos (by exact_mod_cast hq i)
+        _ = (∑ i, (s i : ℚ≥0)) / qA := by simp_rw [div_eq_mul_inv, ← Finset.sum_mul]
+        _ ≤ (D : ℚ≥0) / qA := by
+            rw [← Nat.cast_sum]
+            gcongr
+            exact ((Finsupp.sum_fintype s (fun _ e => e) (fun _ => rfl)).symm.le.trans
+              (le_totalDegree hs)).trans hd
+    have hsz := (schwartz_zippel_sup_sum_fintype hp A).trans hsup
+    rw [div_le_div_iff₀ hPpos hqpos, ← Nat.cast_prod, ← Fintype.card_piFinset] at hsz
+    rw [mul_comm]
+    exact_mod_cast hsz
+
+/-- Division-free **Schwartz–Zippel nonvanishing lower bound** on any subset `H` of a heterogeneous
+product grid `Fintype.piFinset A`: if `p` is nonzero of total degree at most `D` and every
+coordinate set `A i` has cardinality at least `qA`, then
+`qA * #H ≤ qA * #{z ∈ H | eval z p ≠ 0} + D * #(piFinset A)`. -/
+theorem mul_card_le_mul_card_filter_eval_ne_zero_add {R σ : Type*} [CommRing R] [IsDomain R]
+    [DecidableEq R] [Fintype σ] [DecidableEq σ] {D qA : ℕ} {p : MvPolynomial σ R}
+    (hp : p ≠ 0) (hd : p.totalDegree ≤ D) (A : σ → Finset R) (hq : ∀ i, qA ≤ #(A i))
+    {H : Finset (σ → R)} (hH : H ⊆ piFinset A) :
+    qA * #H ≤ qA * #{z ∈ H | eval z p ≠ 0} + D * #(piFinset A) := by
+  have hpart : #{z ∈ H | eval z p = 0} + #{z ∈ H | eval z p ≠ 0} = #H :=
+    Finset.card_filter_add_card_filter_not _
+  have hzero : qA * #{z ∈ H | eval z p = 0} ≤ D * #(piFinset A) :=
+    (Nat.mul_le_mul_left qA (Finset.card_le_card (Finset.filter_subset_filter _ hH))).trans
+      (mul_card_filter_eval_eq_zero_piFinset_le hp hd A hq)
+  rw [← hpart, mul_add, add_comm]
+  exact Nat.add_le_add_left hzero _
 
 /-- The **Schwartz–Zippel lemma** over an arbitrary finite subset `S` of an integral domain, in
 division-free counting form: a nonzero polynomial in `n` variables of total degree at most `d`
@@ -79,13 +173,11 @@ theorem card_filter_eval_eq_zero_piFinset_mul_card_le {R : Type*} [CommRing R] [
     [DecidableEq R] {n d : ℕ} {p : MvPolynomial (Fin n) R} (hp : p ≠ 0) (hd : p.totalDegree ≤ d)
     (S : Finset R) :
     #{x ∈ piFinset fun _ : Fin n => S | eval x p = 0} * #S ≤ d * #S ^ n := by
-  rcases S.eq_empty_or_nonempty with rfl | hne
-  · simp
-  · have hS : (0 : ℚ≥0) < #S := by exact_mod_cast hne.card_pos
-    have hsz := schwartz_zippel_totalDegree hp S
-    rw [div_le_div_iff₀ (pow_pos hS n) hS] at hsz
-    exact_mod_cast hsz.trans (by gcongr : (p.totalDegree : ℚ≥0) * #S ^ n ≤ d * #S ^ n)
+  simpa only [mul_comm #S, card_piFinset, prod_const, Finset.card_univ, Fintype.card_fin] using
+    mul_card_filter_eval_eq_zero_piFinset_le hp hd (fun _ : Fin n => S) fun _ => le_rfl
 
+/-- Division-free **Schwartz–Zippel lemma** over a finite integral domain `R`: a nonzero polynomial
+in `n` variables of total degree at most `d` satisfies `#zeros * |R| ≤ d * |R| ^ n`. -/
 theorem card_filter_eval_eq_zero_mul_card_le {R : Type*} [CommRing R] [IsDomain R] [Fintype R]
     [DecidableEq R] {n d : ℕ} {p : MvPolynomial (Fin n) R} (hp : p ≠ 0) (hd : p.totalDegree ≤ d) :
     #{x | eval x p = 0} * card R ≤ d * card R ^ n := by
@@ -104,39 +196,59 @@ theorem card_filter_eval_eq_mul_card_le {R : Type*} [CommRing R] [IsDomain R] [F
   simpa only [map_sub, sub_eq_zero] using
     card_filter_eval_eq_zero_mul_card_le (sub_ne_zero.mpr hne) hdeg
 
-/-- Division-free Schwartz–Zippel nonzero lower bound over a finite product grid `S ^ n`: when
-`2 * P.totalDegree ≤ S.card`, at least half the points of `S ^ n` satisfy `eval x P ≠ 0`. -/
-private theorem card_piFinset_le_two_mul_card_filter_eval_ne_zero
-    {n : ℕ} {R : Type*} [CommRing R] [IsDomain R] [DecidableEq R]
-    {P : MvPolynomial (Fin n) R} (hP : P ≠ 0) {S : Finset R}
-    (hdeg : 2 * P.totalDegree ≤ S.card) :
-    S.card ^ n ≤ 2 * #{x ∈ piFinset fun _ : Fin n => S | eval x P ≠ 0} := by
-  rcases S.eq_empty_or_nonempty with rfl | hS
-  · cases n with
-    | zero =>
-      have hC : P = C (P.coeff 0) := totalDegree_eq_zero_iff_eq_C.mp (by simpa using hdeg)
-      have hne : eval (0 : Fin 0 → R) P ≠ 0 := by
-        rw [hC, eval_C]
-        exact fun h0 => hP (by rw [hC, h0, map_zero])
-      have hpos : 0 < #{x ∈ piFinset fun _ : Fin 0 => (∅ : Finset R) | eval x P ≠ 0} :=
-        Finset.card_pos.mpr ⟨0, mem_filter.mpr ⟨mem_piFinset.mpr fun i => i.elim0, hne⟩⟩
-      simp only [Finset.card_empty, pow_zero]
-      omega
-    | succ n => simp
-  · set z := #{x ∈ piFinset fun _ : Fin n => S | eval x P = 0}
-    have hzero : z * #S ≤ P.totalDegree * #S ^ n :=
-      card_filter_eval_eq_zero_piFinset_mul_card_le hP le_rfl S
-    have hsplit : z + #{x ∈ piFinset fun _ : Fin n => S | eval x P ≠ 0} = #S ^ n := by
-      rw [Finset.card_filter_add_card_filter_not, card_piFinset, prod_const, Finset.card_univ,
-        Fintype.card_fin]
-    have hmul : 2 * z * #S ≤ #S ^ n * #S := calc
-      2 * z * #S = 2 * (z * #S) := by ring
-      _ ≤ 2 * (P.totalDegree * #S ^ n) := Nat.mul_le_mul_left 2 hzero
-      _ = (2 * P.totalDegree) * #S ^ n := by ring
-      _ ≤ #S * #S ^ n := Nat.mul_le_mul_right _ hdeg
-      _ = #S ^ n * #S := Nat.mul_comm _ _
-    have h2z : 2 * z ≤ #S ^ n := Nat.le_of_mul_le_mul_right hmul hS.card_pos
+/-- Division-free Schwartz–Zippel nonzero lower bound over a heterogeneous finite product grid
+`Fintype.piFinset A`: when every coordinate set `A i` satisfies `2 * P.totalDegree ≤ #(A i)`, at
+least half of the points of `Fintype.piFinset A` satisfy `eval x P ≠ 0`. -/
+theorem card_piFinset_le_two_mul_card_filter_eval_ne_zero
+    {R σ : Type*} [CommRing R] [IsDomain R] [DecidableEq R] [Fintype σ] [DecidableEq σ]
+    {P : MvPolynomial σ R} (hP : P ≠ 0) (A : σ → Finset R)
+    (hdeg : ∀ i, 2 * P.totalDegree ≤ #(A i)) :
+    #(piFinset A) ≤ 2 * #{x ∈ piFinset A | eval x P ≠ 0} := by
+  rcases Nat.eq_zero_or_pos P.totalDegree with hd | hd
+  · have hC : P = C (P.coeff 0) := totalDegree_eq_zero_iff_eq_C.mp hd
+    have hc : P.coeff 0 ≠ 0 := fun h0 => hP (by rw [hC, h0, map_zero])
+    have hfilt : (piFinset A).filter (fun x => eval x P ≠ 0) = piFinset A :=
+      Finset.filter_true_of_mem fun x _ => by rwa [hC, eval_C]
+    rw [hfilt]
     omega
+  · have hsub := mul_card_le_mul_card_filter_eval_ne_zero_add hP le_rfl A hdeg Subset.rfl
+    have hmul : P.totalDegree * #(piFinset A) ≤
+        P.totalDegree * (2 * #{x ∈ piFinset A | eval x P ≠ 0}) := by
+      have h1 : 2 * P.totalDegree * #(piFinset A) =
+          P.totalDegree * #(piFinset A) + P.totalDegree * #(piFinset A) := by ring
+      have h2 : 2 * P.totalDegree * #{x ∈ piFinset A | eval x P ≠ 0} =
+          P.totalDegree * (2 * #{x ∈ piFinset A | eval x P ≠ 0}) := by ring
+      omega
+    exact Nat.le_of_mul_le_mul_left hmul hd
+
+/-- Division-free Schwartz–Zippel nonzero lower bound over a finite sample domain `ι` injected into
+an integral domain `R`, for variables indexed by any finite type `σ`: if
+`2 * P.totalDegree ≤ Fintype.card ι`, at least half of `σ → ι` avoids the zero locus of `P`. -/
+theorem card_le_two_mul_card_filter_eval_ne_zero_fintype
+    {σ ι R : Type*} [Fintype σ] [DecidableEq σ] [Fintype ι]
+    [CommRing R] [IsDomain R] [DecidableEq R]
+    {P : MvPolynomial σ R} (hP : P ≠ 0) {g : ι → R} (hg : Function.Injective g)
+    (hdeg : 2 * P.totalDegree ≤ Fintype.card ι) :
+    (Fintype.card ι) ^ Fintype.card σ ≤
+      2 * #{v : σ → ι | MvPolynomial.eval (fun i => g (v i)) P ≠ 0} := by
+  classical
+  let S : Finset R := univ.image g
+  have hS_card : #S = card ι := (card_image_of_injective _ hg).trans Finset.card_univ
+  have hbase := card_piFinset_le_two_mul_card_filter_eval_ne_zero hP (fun _ : σ => S)
+    (fun _ => hS_card ▸ hdeg)
+  let emb : (σ → ι) → (σ → R) := fun v i => g (v i)
+  have hemb : Function.Injective emb := fun _ _ h => _root_.funext fun i => hg (congrFun h i)
+  have himage : (univ.filter fun v : σ → ι => eval (emb v) P ≠ 0).image emb =
+      (piFinset fun _ : σ => S).filter fun x => eval x P ≠ 0 := by
+    ext x
+    simp only [mem_image, mem_filter, mem_univ, true_and, mem_piFinset, S]
+    refine ⟨fun ⟨v, hv, h⟩ => h ▸ ⟨fun i => ⟨v i, rfl⟩, hv⟩, fun ⟨hx, hne⟩ => ?_⟩
+    choose v hv using hx
+    have hev : emb v = x := _root_.funext hv
+    exact ⟨v, hev.symm ▸ hne, hev⟩
+  rw [← himage, card_image_of_injective _ hemb, card_piFinset, prod_const, Finset.card_univ,
+    hS_card] at hbase
+  exact hbase
 
 /-- Division-free Schwartz–Zippel nonzero lower bound over a finite sample domain `ι` injected into
 an integral domain `R`: if `2 * P.totalDegree ≤ Fintype.card ι`, at least half of `Fin n → ι`
@@ -147,22 +259,8 @@ theorem card_le_two_mul_card_filter_eval_ne_zero
     (hdeg : 2 * P.totalDegree ≤ Fintype.card ι) :
     (Fintype.card ι) ^ n ≤
       2 * #{v : Fin n → ι | MvPolynomial.eval (fun i => g (v i)) P ≠ 0} := by
-  classical
-  let S : Finset R := univ.image g
-  have hS_card : #S = card ι := (card_image_of_injective _ hg).trans Finset.card_univ
-  have hbase := card_piFinset_le_two_mul_card_filter_eval_ne_zero hP (hS_card ▸ hdeg)
-  let emb : (Fin n → ι) → (Fin n → R) := fun v i => g (v i)
-  have hemb : Function.Injective emb := fun _ _ h => _root_.funext fun i => hg (congrFun h i)
-  have himage : (univ.filter fun v : Fin n → ι => eval (emb v) P ≠ 0).image emb =
-      (piFinset fun _ : Fin n => S).filter fun x => eval x P ≠ 0 := by
-    ext x
-    simp only [mem_image, mem_filter, mem_univ, true_and, mem_piFinset, S]
-    refine ⟨fun ⟨v, hv, h⟩ => h ▸ ⟨fun i => ⟨v i, rfl⟩, hv⟩, fun ⟨hx, hne⟩ => ?_⟩
-    choose v hv using hx
-    have hev : emb v = x := _root_.funext hv
-    exact ⟨v, hev.symm ▸ hne, hev⟩
-  rw [← himage, card_image_of_injective _ hemb] at hbase
-  exact hS_card ▸ hbase
+  simpa only [Fintype.card_fin] using
+    card_le_two_mul_card_filter_eval_ne_zero_fintype hP hg hdeg
 
 end MvPolynomial
 
