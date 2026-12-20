@@ -100,10 +100,7 @@ two trailing lanes) into `asSingleRegs r k`. -/
 abbrev asSingleResizeMap (r k : ℕ) (i : Fin 12) : Fin (asSingleRegs r k) :=
   if hi : i.val < 10 then asSingleEmbed r k (singleScratch r ⟨i.val, hi⟩)
   else if i.val = 10 then ⟨singleRegs r + k, Nat.add_lt_add_left (by omega) _⟩
-  else ⟨singleRegs r + k + 1, by
-    have : k + 1 < k + 2 := Nat.lt_succ_self _
-    rw [Nat.add_assoc]
-    exact Nat.add_lt_add_left this _⟩
+  else ⟨singleRegs r + k + 1, by grind⟩
 
 /-- Per-source-step dilation factor of the address-space growing compiler. -/
 abbrev asSingleStepFactor : ℕ := 71
@@ -112,9 +109,7 @@ private theorem asSingleResizeMap_inj (r k : ℕ) : Function.Injective (asSingle
   intro a b h
   have hv := congrArg Fin.val h
   unfold asSingleResizeMap at hv
-  split_ifs at hv <;>
-    simp only [asSingleEmbed, Fin.val_castAdd, singleScratch, singleRegs] at hv <;>
-    exact Fin.ext (by omega)
+  split_ifs at hv <;> exact Fin.ext (by grind)
 
 private def IsKept (r k : ℕ) (j : Fin (asSingleRegs r k)) : Prop :=
   j.val < r ∨ j.val = r + 1 ∨ (r + 12 ≤ j.val ∧ j.val < r + 12 + k)
@@ -128,15 +123,10 @@ private theorem isKept_width (r k : ℕ) : IsKept r k (asSingleWidthReg r k) :=
 private theorem isKept_size (r k : ℕ) (q : Fin k) : IsKept r k (asSingleSizeReg r k q) :=
   .inr (.inr ⟨Nat.le_add_right _ _, Nat.add_lt_add_left q.isLt _⟩)
 
-private theorem not_isKept_base (r k : ℕ) : ¬IsKept r k (asSingleBaseReg r k) := by
-  unfold IsKept
-  simp only [asSingleBaseReg, asSingleEmbed, Fin.val_castAdd, singleBaseReg]
-  omega
+private theorem not_isKept_base (r k : ℕ) : ¬IsKept r k (asSingleBaseReg r k) := by grind [IsKept]
 
 private theorem not_isKept_resize (r k : ℕ) (m : Fin 12) :
-    ¬IsKept r k (asSingleResizeMap r k m) := by
-  unfold IsKept asSingleResizeMap
-  split_ifs <;> simp only [asSingleEmbed, Fin.val_castAdd, singleScratch, singleRegs] <;> omega
+    ¬IsKept r k (asSingleResizeMap r k m) := by grind [IsKept]
 
 private def asSingleScratchList (r k : ℕ) : List (Fin (asSingleRegs r k)) :=
   asSingleBaseReg r k :: List.ofFn (asSingleResizeMap r k)
@@ -193,11 +183,7 @@ structure ASSingleSimRel {ι : Type*} (r k w₁ w₂ : ℕ) (portIdx : ι → Fi
   hdr_eq : ∀ p a, a < baseOf p → (tgt.addressSpaces p).mem a = hdrOf p a
 
 private theorem size_ne_embed {r k : ℕ} (q : Fin k) (i : Fin (singleRegs r)) :
-    asSingleSizeReg r k q ≠ asSingleEmbed r k i := fun h => by
-  have hv := congrArg Fin.val h
-  have hi := i.isLt
-  simp only [asSingleEmbed, Fin.val_castAdd] at hv
-  omega
+    asSingleSizeReg r k q ≠ asSingleEmbed r k i := by grind
 
 private def singleLayout (r k : ℕ) : ASLayout (singleRegs r) (asSingleRegs r k) k where
   embed := asSingleEmbed r k
@@ -239,28 +225,23 @@ private theorem asSingleRel_set_reg {r k w₁ w₂ v : ℕ} {portIdx : ι → Fi
   tgt_bounded := hrel.tgt_bounded.set (hv.mono hle)
   src_width := hrel.src_width
   tgt_width := hrel.tgt_width
-  width_eq := (Function.update_of_ne (fun h => by
-    have := congrArg Fin.val h
-    simp only [asSingleWidthReg, asSingleReg, asSingleEmbed, Fin.val_castAdd,
-      singleWidthReg, singleReg] at this
-    omega) _ _).trans hrel.width_eq
+  width_eq := by
+    rw [AddressSpace.Data.set_regs, Function.update_of_ne (by grind), hrel.width_eq]
   reg_eq i := by
-    have heq : asSingleReg r k i = asSingleReg r k d ↔ i = d :=
-      ⟨fun h => Fin.ext (by simpa [asSingleReg, asSingleEmbed, singleReg] using congrArg Fin.val h),
-        congrArg _⟩
-    simp only [AddressSpace.Data.set, Function.update_apply, heq, hrel.reg_eq]
+    simp only [AddressSpace.Data.set_regs, Function.update_apply]
+    grind [hrel.reg_eq i]
   frontier_eq := hrel.frontier_eq
-  size_eq t := (Function.update_of_ne (size_ne_embed _ _) _ _).trans (hrel.size_eq t)
+  size_eq t := by
+    rw [AddressSpace.Data.set_regs, Function.update_of_ne (by grind),
+      AddressSpace.Data.set_addressSpaces, hrel.size_eq t]
   packed := hrel.packed
 
 private theorem asSingleScratchZero_set_reg {r k : ℕ}
     {x : AddressSpace.Data ι (asSingleRegs r k)} (h : ASSingleScratchZero r k x)
     (d : Fin r) (v : ℕ) :
     ASSingleScratchZero r k (x.set (asSingleReg r k d) v) :=
-  ⟨(Function.update_of_ne (fun he : asSingleBaseReg r k = asSingleReg r k d =>
-      not_isKept_base r k (he.symm ▸ isKept_reg r k d)) _ _).trans h.1,
-    fun m => (Function.update_of_ne (fun he : asSingleResizeMap r k m = asSingleReg r k d =>
-      not_isKept_resize r k m (he.symm ▸ isKept_reg r k d)) _ _).trans (h.2 m)⟩
+  ⟨by rw [AddressSpace.Data.set_regs, Function.update_of_ne (by grind), h.1],
+    fun m => by rw [AddressSpace.Data.set_regs, Function.update_of_ne (by grind), h.2 m]⟩
 
 /-! ## Compiler definition -/
 
@@ -370,17 +351,17 @@ private theorem clearASSingleScratch_exec [DecidableEq ι] {r k w₁ w₂ : ℕ}
       ASSingleRel r k w₁ w₂ portIdx baseOf src y ∧ y.addressSpaces = x.addressSpaces ∧
       ASSingleScratchZero r k y ∧
       ∀ q : Fin k, y.regs (asSingleSizeReg r k q) = x.regs (asSingleSizeReg r k q) := by
-  obtain ⟨y, hy, hyb, has, hy0, hyf⟩ :=
+  obtain ⟨y, hy, hyb, has, hregs⟩ :=
     clearList_exec (σ := σ) (asSingleScratchList r k) hrel.tgt_bounded
   have hkept (j : Fin (asSingleRegs r k)) (hj : IsKept r k j) : y.regs j = x.regs j :=
-    hyf j fun hmem => by
+    hregs.2 j fun hmem => by
       rcases List.mem_cons.mp hmem with rfl | hmem'
       · exact not_isKept_base r k hj
       · obtain ⟨m, rfl⟩ := List.mem_ofFn.mp hmem'
         exact not_isKept_resize r k m hj
   exact ⟨y, by simpa [clearASSingleScratch, asSingleScratchList] using hy,
     singleRel_iff.mpr (hrel.of_kept singleRegRel_congr hyb has hkept), has,
-    ⟨hy0 _ (List.mem_cons_self ..), fun m => hy0 _ (List.mem_cons_of_mem _
+    ⟨hregs.1 _ (List.mem_cons_self ..), fun m => hregs.1 _ (List.mem_cons_of_mem _
       (List.mem_ofFn.mpr ⟨m, rfl⟩))⟩,
     fun q => hkept _ (isKept_size r k q)⟩
 
@@ -617,14 +598,14 @@ private theorem exRel : ASSingleRel 3 2 3 4 exPortIdx exBaseOf exSrc exTgt where
   packed := by
     rintro (_ | _)
     · refine ⟨fun i hi => ?_, fun a _ ha => by
-          change a < 2 at ha
+          have ha' : a < 2 := ha
           interval_cases a <;> decide,
         fun bit hlo hhi => by
-          change 6 ≤ bit at hlo
-          change bit < 8 at hhi
+          have hlo' : 6 ≤ bit := hlo
+          have hhi' : bit < 8 := hhi
           interval_cases bit <;> decide⟩
       rw [readWord_eq_readPacked (by decide)]
-      change i < 2 at hi
+      have hi' : i < 2 := hi
       interval_cases i <;> decide
     · exact packedMem_zero (base := 1) (S := 0) (w₁ := 3) (w₂ := 4) (by decide)
         fun _ hlo hhi => by
@@ -688,11 +669,13 @@ private example :
   refine ⟨compileSingleSubprogSim_isSingleRand hinj exBaseOf _ _ (by decide) (by decide) hp₂, ?_⟩
   refine S.haltsPeak_cont (T_cont := 1)
     (compileSingleSubprogSim_rel_entry hinj exBaseOf _ _ (by decide) (by decide) hdata)
-    exCode_exec.program_halts (fun _ _ ⟨_, _, _, _, _, _, hf, ht⟩ p => by
+    exCode_exec.program_halts (fun _ _ ⟨_, _, _, _, h₁⟩ p => by
+      obtain ⟨_, _, hf, ht⟩ := h₁
       cases p
       · exact fits_packed_mono (by decide : Fits 4 (0 + packedWords 2 3 4)) hf
       · exact fits_packed_mono (by decide : Fits 4 (1 + packedWords 1 3 4)) ht) ?_
-  rintro _ _ pk₁ _ ⟨_, has, _, _, _, hyf, hf, ht⟩ hex _ hend hsub
+  rintro _ _ pk₁ _ ⟨_, has, _, _, hrest⟩ hex _ hend hsub
+  obtain ⟨_, hyf, hf, ht⟩ := hrest
   have hpf : S.peakMap pk₁ false ≤ 2 :=
     (Nat.add_le_add_left (packedWords_mono (w₁ := 3) (w₂ := 4) hf le_rfl) 0).trans (by decide)
   have hpt : S.peakMap pk₁ true ≤ 2 :=

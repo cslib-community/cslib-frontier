@@ -9,14 +9,18 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.PSPACE.FirstOrder
+public import CslibFrontier.Logics.FirstOrder.Ordered.TransitiveClosure
+import CslibFrontier.Computability.Complexity.Classes.Hierarchy.NondeterministicSpace
+import CslibFrontier.Computability.Complexity.Classes.LogSpace.Closure
+import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.TransitiveClosure
 import CslibFrontier.Computability.Complexity.ImmermanVardi
-import CslibFrontier.Computability.Complexity.ImmermanVardi.Tableau.Definability
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Space
+import CslibFrontier.Logics.FirstOrder.Encoding.LogSpace
 import CslibFrontier.Logics.FirstOrder.Encoding.PolyTime
 import CslibFrontier.Logics.FirstOrder.Encoding.PowerBound
-import CslibFrontier.Logics.FirstOrder.Operator.PartialFixedPoint
-import CslibFrontier.Logics.FirstOrder.Operator.Relabel
+public import CslibFrontier.Logics.FirstOrder.Operator.Relabel
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -45,6 +49,8 @@ removes the built-in linear order via canonical `k`-pebble quotienting).
 
 ## Main results
 
+* `Cslib.Logic.FO.PFP.exists_finite_sublanguage`: every `FO(PFP)` sentence over a relational
+  language factors through a finite relational sublanguage with an explicit vocabulary.
 * `Cslib.Logic.FO.Ordered.PFPDefinable.of_encodedLanguage_mem_PSPACE`: every native
   polynomial-space ordered query is definable by one FO(PFP) sentence.
 * `Cslib.Logic.FO.Ordered.pfpDefinable_iff_encodedLanguage_mem_PSPACE`: **`FO(PFP) = PSPACE`**
@@ -53,6 +59,9 @@ removes the built-in linear order via canonical `k`-pebble quotienting).
   equivalence **`FO(LFP) = FO(PFP) ↔ P = PSPACE`** on canonically ordered relational structures
   (corollary of Immerman–Vardi and ordered `FO(PFP) = PSPACE`, prerequisite to the unordered
   Abiteboul–Vianu theorem [AbiteboulVianu1995]).
+* `Cslib.Logic.FO.Ordered.exists_pfpDefinable_not_tcDefinable`: unconditional separation
+  **`FO(PFP) ⊄ FO(TC)`** on canonically ordered finite structures over a finite relational
+  vocabulary, transferring `NL ⊂ PSPACE` (`Cslib.Complexity.NL_ssubset_PSPACE`).
 
 ## References
 
@@ -63,7 +72,7 @@ removes the built-in linear order via canonical `k`-pebble quotienting).
 
 public section
 
-universe u₁ v₁ w z t
+universe u₁ v₁ u₂ v₂ u₃ v₃ w z t
 
 open FirstOrder Language Turing Turing.MultiTapeTM
 
@@ -94,23 +103,23 @@ namespace Cslib.Logic.FO
 /-! ### Shared finite relational sublanguage lifting -/
 
 /-- Finite relational language indexed by a list of `(arity, relation)` symbols from `L`. -/
-private def SubLang {L : Language.{0, 0}} (syms : List (Σ n, L.Relations n)) :
+private def SubLang {L : Language.{u₁, v₁}} (syms : List (Σ n, L.Relations n)) :
     Language.{0, 0} where
   Functions _ := PEmpty
   Relations r := {i : Fin syms.length // syms[i].1 = r}
 
 /-- `SubLang syms` has no function symbols. -/
-private instance {L : Language.{0, 0}} (syms : List (Σ n, L.Relations n)) :
+private instance {L : Language.{u₁, v₁}} (syms : List (Σ n, L.Relations n)) :
     (SubLang syms).IsRelational := fun _ => ⟨PEmpty.elim⟩
 
 /-- Canonical language homomorphism injecting `SubLang syms` back into `L`. -/
-private def subLangHom {L : Language.{0, 0}} (syms : List (Σ n, L.Relations n)) :
+private def subLangHom {L : Language.{u₁, v₁}} (syms : List (Σ n, L.Relations n)) :
     SubLang syms →ᴸ L where
   onFunction {_} f := PEmpty.elim f
   onRelation {_} i := i.property ▸ syms[i.val].2
 
 /-- Finite enumeration of the relation symbols of `SubLang syms`. -/
-private def subLangVocab {L : Language.{0, 0}} (syms : List (Σ n, L.Relations n)) :
+private def subLangVocab {L : Language.{u₁, v₁}} (syms : List (Σ n, L.Relations n)) :
     Vocabulary (SubLang syms) where
   count := syms.length
   symbol :=
@@ -124,13 +133,13 @@ private theorem exists_fin_getElem {α : Type*} {l : List α} {x : α} (h : x �
   obtain ⟨i, hi, hget⟩ := List.mem_iff_getElem.mp h
   exact ⟨⟨i, hi⟩, hget⟩
 
-private noncomputable def subLangLookup {L : Language.{0, 0}}
+private noncomputable def subLangLookup {L : Language.{u₁, v₁}}
     {syms : List (Σ n, L.Relations n)} {r : ℕ} (R : L.Relations r)
     (h : (⟨r, R⟩ : Σ k, L.Relations k) ∈ syms) : (SubLang syms).Relations r :=
   ⟨Classical.choose (exists_fin_getElem h),
    congrArg Sigma.fst (Classical.choose_spec (exists_fin_getElem h))⟩
 
-private theorem onRelation_subLangLookup {L : Language.{0, 0}}
+private theorem onRelation_subLangLookup {L : Language.{u₁, v₁}}
     {syms : List (Σ n, L.Relations n)} {r : ℕ} (R : L.Relations r)
     (h : (⟨r, R⟩ : Σ k, L.Relations k) ∈ syms) :
     (subLangHom syms).onRelation (subLangLookup R h) = R := by
@@ -140,7 +149,7 @@ private theorem onRelation_subLangLookup {L : Language.{0, 0}}
   exact eq_of_heq ((eqRec_heq _ _).trans (by rw [hget]))
 
 /-- Collect `(arity, relation)` symbols of `L` occurring in a `BoundedFormula` over `L₂`. -/
-private def bFormRels {L L₂ : Language.{0, 0}}
+private def bFormRels {L : Language.{u₁, v₁}} {L₂ : Language.{u₂, v₂}}
     (relOf : ∀ {r}, L₂.Relations r → Option (L.Relations r)) {α : Type} :
     {n : ℕ} → L₂.BoundedFormula α n → List (Σ r, L.Relations r)
   | _, .falsum => []
@@ -150,7 +159,7 @@ private def bFormRels {L L₂ : Language.{0, 0}}
   | _, .all φ => bFormRels relOf φ
 
 /-- Collect `(arity, relation)` symbols of `L` occurring in a `PFP.Formula` over `L₂`. -/
-private def pfpFormRels {L L₂ : Language.{0, 0}}
+private def pfpFormRels {L : Language.{u₁, v₁}} {L₂ : Language.{u₂, v₂}}
     (relOf : ∀ {r}, L₂.Relations r → Option (L.Relations r)) :
     {Γ : List ℕ} → {α : Type} → PFP.Formula L₂ Γ α → List (Σ r, L.Relations r)
   | _, _, .ofFO φ => bFormRels relOf φ
@@ -160,12 +169,12 @@ private def pfpFormRels {L L₂ : Language.{0, 0}}
   | _, _, .ex φ => pfpFormRels relOf φ
   | _, _, .op _ body _ => pfpFormRels relOf (body 0)
 
-private def liftTerm {L₁ L₂ : Language.{0, 0}}
+private def liftTerm {L₁ : Language.{u₁, v₁}} {L₂ : Language.{u₂, v₂}}
     (invF : ∀ {n}, L₂.Functions n → L₁.Functions n) {α : Type} : L₂.Term α → L₁.Term α
   | .var x => .var x
   | .func f ts => .func (invF f) fun i => liftTerm invF (ts i)
 
-private theorem onTerm_liftTerm {L₁ L₂ : Language.{0, 0}} (g : L₁ →ᴸ L₂)
+private theorem onTerm_liftTerm {L₁ : Language.{u₁, v₁}} {L₂ : Language.{u₂, v₂}} (g : L₁ →ᴸ L₂)
     (invF : ∀ {n}, L₂.Functions n → L₁.Functions n)
     (hF : ∀ {n} (f : L₂.Functions n), g.onFunction (invF f) = f) {α : Type} (t : L₂.Term α) :
     g.onTerm (liftTerm invF t) = t := by
@@ -175,8 +184,8 @@ private theorem onTerm_liftTerm {L₁ L₂ : Language.{0, 0}} (g : L₁ →ᴸ L
     simp only [liftTerm, LHom.onTerm, hF]
     congr 1; funext i; exact ih i
 
-private noncomputable def liftBForm {L L₁ L₂ : Language.{0, 0}}
-    {syms : List (Σ r, L.Relations r)}
+private noncomputable def liftBForm {L : Language.{u₁, v₁}} {L₁ : Language.{u₂, v₂}}
+    {L₂ : Language.{u₃, v₃}} {syms : List (Σ r, L.Relations r)}
     (invF : ∀ {n}, L₂.Functions n → L₁.Functions n)
     (relOf : ∀ {r}, L₂.Relations r → Option (L.Relations r))
     (relSplit : ∀ {r}, L₂.Relations r → L.Relations r ⊕ L₁.Relations r)
@@ -200,8 +209,8 @@ private noncomputable def liftBForm {L L₁ L₂ : Language.{0, 0}}
          (liftBForm invF relOf relSplit hSplit injR ψ fun s hs => h s (List.mem_append_right _ hs))
   | _, .all φ, h => .all (liftBForm invF relOf relSplit hSplit injR φ h)
 
-private theorem onBoundedFormula_liftBForm {L L₁ L₂ : Language.{0, 0}}
-    {syms : List (Σ r, L.Relations r)} (g : L₁ →ᴸ L₂)
+private theorem onBoundedFormula_liftBForm {L : Language.{u₁, v₁}} {L₁ : Language.{u₂, v₂}}
+    {L₂ : Language.{u₃, v₃}} {syms : List (Σ r, L.Relations r)} (g : L₁ →ᴸ L₂)
     (invF : ∀ {n}, L₂.Functions n → L₁.Functions n)
     (relOf : ∀ {r}, L₂.Relations r → Option (L.Relations r))
     (relSplit : ∀ {r}, L₂.Relations r → L.Relations r ⊕ L₁.Relations r)
@@ -238,7 +247,8 @@ private theorem onBoundedFormula_liftBForm {L L₁ L₂ : Language.{0, 0}}
 
 /-- Lift a `PFP.Formula L₂ Γ α` into `L₁` when all `L`-relations extracted by `relOf` belong
 to `syms`. -/
-private noncomputable def liftPFP {L L₁ L₂ : Language.{0, 0}} {syms : List (Σ r, L.Relations r)}
+private noncomputable def liftPFP {L : Language.{u₁, v₁}} {L₁ : Language.{u₂, v₂}}
+    {L₂ : Language.{u₃, v₃}} {syms : List (Σ r, L.Relations r)}
     (invF : ∀ {n}, L₂.Functions n → L₁.Functions n)
     (relOf : ∀ {r}, L₂.Relations r → Option (L.Relations r))
     (relSplit : ∀ {r}, L₂.Relations r → L.Relations r ⊕ L₁.Relations r)
@@ -261,7 +271,8 @@ private noncomputable def liftPFP {L L₁ L₂ : Language.{0, 0}} {syms : List (
 
 /-- `Operator.Formula.mapLHom g` inverts `liftPFP` whenever `g` inverts `invF`, extends
 `subLangHom syms` along `injR`, and fixes the right branch of `relSplit`. -/
-private theorem mapLHom_liftPFP {L L₁ L₂ : Language.{0, 0}} {syms : List (Σ r, L.Relations r)}
+private theorem mapLHom_liftPFP {L : Language.{u₁, v₁}} {L₁ : Language.{u₂, v₂}}
+    {L₂ : Language.{u₃, v₃}} {syms : List (Σ r, L.Relations r)}
     (g : L₁ →ᴸ L₂)
     (invF : ∀ {n}, L₂.Functions n → L₁.Functions n)
     (relOf : ∀ {r}, L₂.Relations r → Option (L.Relations r))
@@ -297,6 +308,24 @@ private theorem mapLHom_liftPFP {L L₁ L₂ : Language.{0, 0}} {syms : List (Σ
     congr 1
     · funext i; exact mapLHom_liftPFP g invF relOf relSplit hSplit injR hF hInl hInr (body i) _
     · funext i; exact onTerm_liftTerm g invF hF (ts i)
+
+/-- Every `FO(PFP)` sentence over a relational language `L` factors through a finite relational
+sublanguage `L₀ : Language.{0, 0}` equipped with an explicit vocabulary `v : Vocabulary L₀` and a
+language homomorphism `g : L₀ →ᴸ L`. -/
+theorem PFP.exists_finite_sublanguage {L : Language.{u₁, v₁}} [L.IsRelational]
+    (φ : PFP.Formula L [] Empty) :
+    ∃ (L₀ : Language.{0, 0}) (_ : L₀.IsRelational) (_ : Vocabulary L₀)
+      (g : L₀ →ᴸ L) (φ₀ : PFP.Formula L₀ [] Empty),
+      φ₀.mapLHom g = φ := by
+  let syms := pfpFormRels (fun {_} R => some R) φ
+  let φ₀ : PFP.Formula (SubLang syms) [] Empty :=
+    liftPFP (fun {_} f => isEmptyElim f) (fun {_} R => some R) (fun {_} R => .inl R)
+      (fun _ _ h => by cases h; rfl) (fun {_} R => R) φ fun _ hs => hs
+  refine ⟨SubLang syms, inferInstance, subLangVocab syms, subLangHom syms, φ₀, ?_⟩
+  exact mapLHom_liftPFP (subLangHom syms) (fun {_} f => isEmptyElim f)
+    (fun {_} R => some R) (fun {_} R => .inl R) (fun _ _ h => by cases h; rfl) (fun {_} R => R)
+    (fun {_} f => isEmptyElim f) (fun _ _ _ h1 h2 => by cases h1; exact h2)
+    (fun _ _ h => by cases h) φ fun _ hs => hs
 
 end Cslib.Logic.FO
 
@@ -992,6 +1021,68 @@ theorem forall_lfpDefinable_iff_pfpDefinable_iff_P_eq_PSPACE :
     generalize hs : (orderedLHom (subLangHom syms)).reduct (M := M) = s at hred ⊢
     subst hred
     exact hM₀
+
+private theorem mem_NL_of_encodedLanguage_bitQuery_mem_NL {A : Set (List Bool)}
+    (hK : (bitQuery A).encodedLanguage bitVocab ∈ NL encStructure) :
+    A ∈ NL encBits := by
+  classical
+  have hlong_red : LogSpaceReducible encBits encStructure
+      (A ∩ {w : List Bool | 2 ≤ w.length}) ((bitQuery A).encodedLanguage bitVocab) := by
+    refine ⟨fun w => ⟨w.length, [w]⟩, by fun_prop, fun w => ?_⟩
+    rw [mem_encodedLanguage_bitQuery, bitVocab_wellFormed_iff]
+    simp only [Set.mem_inter_iff, Set.mem_ofPred_eq, List.length_singleton, List.getD_cons_zero,
+      true_and]
+    tauto
+  have hlong_NL : A ∩ {w : List Bool | 2 ≤ w.length} ∈ NL encBits :=
+    hlong_red.mem_NL hK
+  let c0 : Bool := decide ([] ∈ A)
+  let c1 : Bool := decide ([false] ∈ A)
+  let c2 : Bool := decide ([true] ∈ A)
+  have hEmpty : ComputableInLogSpace (fun w : List Bool => w.isEmpty) encBits encBool :=
+    ComputableInLogSpace.of_isEmpty fun _ => rfl
+  have hTailEmpty : ComputableInLogSpace (fun w : List Bool => w.tail.isEmpty) encBits encBool :=
+    hEmpty.comp (ComputableInLogSpace.of_tail fun _ => rfl)
+  have hHead : ComputableInLogSpace (fun w : List Bool => w.headD false) encBits encBool :=
+    ComputableInLogSpace.bitsHeadD false
+  let shortDec (w : List Bool) : Bool :=
+    if w.isEmpty then c0
+    else if w.tail.isEmpty then (if w.headD false then c2 else c1)
+    else false
+  have hshort_L : A ∩ {w : List Bool | w.length < 2} ∈ Complexity.L encBits := by
+    refine ⟨shortDec, ComputableInLogSpace.ite hEmpty (.const c0)
+      (ComputableInLogSpace.ite hTailEmpty
+        (ComputableInLogSpace.ite hHead (.const c2) (.const c1))
+        (.const false)), fun w => ?_⟩
+    match w with
+    | [] => simp [shortDec, c0]
+    | [false] => simp [shortDec, c1]
+    | [true] => simp [shortDec, c2]
+    | a :: b :: t => simp [shortDec]
+  have hunion :
+      A = (A ∩ {w : List Bool | 2 ≤ w.length}) ∪ (A ∩ {w : List Bool | w.length < 2}) := by
+    ext w
+    simp only [Set.mem_union, Set.mem_inter_iff, Set.mem_ofPred_eq]
+    by_cases h : 2 ≤ w.length
+    · have hlt : ¬ w.length < 2 := by omega
+      tauto
+    · have hlt : w.length < 2 := by omega
+      tauto
+  rw [hunion]
+  exact union_mem_NL hlong_NL (L_subset_NL hshort_L)
+
+/-- **Unconditional ordered `FO(PFP) ⊄ FO(TC)` separation**: there exist a finite relational
+language `L` (equipped with an explicit vocabulary `Vocabulary L`) and an ordered query `K` that
+is definable in `FO(PFP)` yet not definable in `FO(TC)`. This transfers `NL ⊂ PSPACE`
+(`Cslib.Complexity.NL_ssubset_PSPACE`) via `FO(PFP) = PSPACE` and `FO(TC) = NL`
+[Vardi1982], [Immerman1999]. -/
+theorem exists_pfpDefinable_not_tcDefinable :
+    ∃ (L : Language.{0, 0}) (_ : L.IsRelational) (_ : Vocabulary L) (K : Query L),
+      PFPDefinable K ∧ ¬ TCDefinable K := by
+  obtain ⟨A, hA_PSPACE, hA_notNL⟩ := Set.exists_of_ssubset NL_ssubset_PSPACE
+  refine ⟨bitLang, inferInstance, bitVocab, bitQuery A,
+    PFPDefinable.of_encodedLanguage_mem_PSPACE bitVocab
+      (encodedLanguage_bitQuery_mem_PSPACE hA_PSPACE), fun hTC => ?_⟩
+  exact hA_notNL (mem_NL_of_encodedLanguage_bitQuery_mem_NL (hTC.encodedLanguage_mem_NL bitVocab))
 
 end AbiteboulVianuEquiv
 

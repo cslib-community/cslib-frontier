@@ -21,8 +21,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Poly
 `DepQPTCertificate.compOfImportedBound` certifies actual composition when
 the callee has a polynomial bound on its supported reply lengths and additive growth
 per request, and the caller has a polynomial imported-call budget per activation.
-`DepQPTCertificate.compOfBoundedState` instead uses a polynomial bound
-on the size above which supported transitions cannot increase the state.
+`DepQPTCertificate.compOfBoundedState` instead uses `DepQPTCertificate.StateThreshold`
+with a polynomial bound on the size above which supported transitions cannot increase
+the encoded state length.
 -/
 
 public section
@@ -107,8 +108,8 @@ theorem comp_state_lengths (a : DepQPTCertificate A iJ iE lj le)
   obtain ⟨v, hv, rfl⟩ := ho
   let q := iE.decodeQuery p.secParam req.1 req.2
   let pa := WirePos.frame (a.own p.secParam) (ce p.secParam q) (le p.secParam q)
-  rw [QMachine.comp_handle_run, QMachine.host_runFrom_wireMap, ProbOracleComp.simulate_map,
-    simulate_wireMap_wireMap, qLowerWith_map, qLowerWith_simulate_wireMap,
+  rw [QMachine.comp_handle_run, QMachine.host_runFrom_wireMap] at hv
+  simp only [ProbOracleComp.simulate_map, simulate_wireMap_wireMap, qpt_simps,
     OracleComp.mem_supportWith_map_iff] at hv
   obtain ⟨y, hy, rfl⟩ := hv
   have hc := linked pa _ y hy
@@ -130,14 +131,11 @@ theorem bounded_request_growth (b : DepQPTCertificate B iI iJ li lj)
     (width : Polynomial ℕ) (fits : ∀ κ j, (iJ.request κ j).length ≤ width.eval κ) :
     b.BoundedGrowth := by
   obtain ⟨K, d, h⟩ := b.growth_poly.exists_le
-  let g (p : PPTParam n) := K * (2 * (encPPTParam n p).length + width.eval p.secParam + 2) ^ d
   have hwidth := polyBounded_eval (n := n) width
-  refine ⟨g, by unfold g; growth_poly [hwidth],
-    fun p j => (h (p, iJ.request p.secParam j)).trans ?_⟩
+  refine ⟨fun p => K * (2 * (encPPTParam n p).length + width.eval p.secParam + 2) ^ d,
+    by growth_poly [hwidth], fun p j => (h (p, iJ.request p.secParam j)).trans ?_⟩
   have hw := fits p.secParam j
-  exact Nat.mul_le_mul_left K (Nat.pow_le_pow_left (by
-    simp only [length_encProd, encBits_apply]
-    omega) d)
+  exact Nat.mul_le_mul_left K (Nat.pow_le_pow_left (by enc_len) d)
 
 private def compWithGrowth (a : DepQPTCertificate A iJ iE lj le)
     (b : DepQPTCertificate B iI iJ li lj)
@@ -158,16 +156,13 @@ private def compWithGrowth (a : DepQPTCertificate A iJ iE lj le)
     lendCard := a.lendCard
     growth p w := 2 * a.growth (p.withCap (cap p)) w + g p
     growth_poly := by
-      have hcap : ComputableInPolyTime cap (encPPTParam n) encUnary :=
-        hreply.exists_computable_cap.choose_spec.1
+      have hcap := hreply.exists_computable_cap.choose_spec.1
       have hprepare : ComputableInPolyTime
           (fun x : PPTParam n × List Bool => (x.1.withCap (cap x.1), x.2))
           (encProd (encPPTParam n) encBits) (encProd (encPPTParam n) encBits) := by
-        unfold PPTParam.withCap
-        realize_ppt
-      have hgrowA := a.growth_poly.comp hprepare.polyBounded_length
-      have hg' := hg.comp (ComputableInPolyTime.fst (encPPTParam n) encBits).polyBounded_length
-      growth_poly [hgrowA, hg']
+        realize_ppt [PPTParam.withCap]
+      growth_poly [a.growth_poly.comp hprepare.polyBounded_length,
+        hg.comp (ComputableInPolyTime.fst (encPPTParam n) encBits).polyBounded_length]
     preserve p req s out ho := by
       obtain ⟨sa, sb, heq, ha, hb⟩ := comp_state_lengths a b
         (DepQStateCodec.comp a.codec b.codec) p req s (cap p) (g p)
@@ -193,12 +188,8 @@ def DepQPTCertificate.compOfImportedBound
     (budget : Polynomial ℕ)
     (hA : ∀ κ C, ImportedBound (A κ C) (budget.eval κ)) :
     DepQPTCertificate (fun κ C => (A κ C).comp (B κ C)) iI iE li le :=
-  let g (p : PPTParam n) := budget.eval p.secParam * growth.choose p
-  compWithGrowth a b hreply g (by
-    have hbudget := polyBounded_eval (n := n) budget
-    have hg := growth.choose_spec.1
-    unfold g
-    growth_poly [hg, hbudget])
+  compWithGrowth a b hreply (fun p => budget.eval p.secParam * growth.choose p)
+    (by growth_poly [growth.choose_spec.1, polyBounded_eval (n := n) budget])
     (fun p q sa sb cap fits pos pos' out h =>
       runFrom_growth b p cap (growth.choose p) fits (growth.choose_spec.2 p) pos pos'
         (Extraction.isCostBounded_liftReply (normalizeImportedReply (iJ.atParam p.secParam) cap)
@@ -225,16 +216,26 @@ theorem DepQPTCertificate.BoundedGrowth.compOfImportedBound
   obtain ⟨g, hg, hfit⟩ := ha
   let cap := hreply.exists_computable_cap.choose
   let rebase := fun p : PPTParam n => p.withCap (cap p)
-  have hcap : ComputableInPolyTime cap (encPPTParam n) encUnary :=
-    hreply.exists_computable_cap.choose_spec.1
+  have hcap := hreply.exists_computable_cap.choose_spec.1
   have hp : ComputableInPolyTime rebase (encPPTParam n) (encPPTParam n) := by
     realize_ppt [rebase, PPTParam.withCap]
-  have hbudget := polyBounded_eval (n := n) budget
-  have hgA := hg.comp hp.polyBounded_length
-  have hgB := growth.choose_spec.1
   refine ⟨fun p => 2 * g (rebase p) + budget.eval p.secParam * growth.choose p,
-    by growth_poly [hgA, hbudget, hgB], fun p j => ?_⟩
-  exact Nat.add_le_add_right (Nat.mul_le_mul_left 2 (hfit (rebase p) j)) _
+    by growth_poly [hg.comp hp.polyBounded_length, polyBounded_eval (n := n) budget,
+      growth.choose_spec.1],
+    fun p j => Nat.add_le_add_right (Nat.mul_le_mul_left 2 (hfit (rebase p) j)) _⟩
+
+/-- On every supported activation the next state's encoded length is bounded by
+the larger of the previous length and `size`. This permits arbitrarily long starting
+states. Polynomial boundedness of `size` is a separate hypothesis. -/
+abbrev DepQPTCertificate.StateThreshold (b : DepQPTCertificate B iI iJ li lj)
+    (size : PPTParam n → ℕ) : Prop :=
+  ∀ (p : PPTParam n) j (pos : WirePos (OB p.secParam ⊕ LJ p.secParam j)) s
+    (out : J p.secParam j × (B p.secParam p.corrupted).State),
+    out ∈ OracleComp.support
+      (qLowerWith (iI.atParam p.secParam) (li p.secParam) pos p.replyBound
+        (((B p.secParam p.corrupted).handle j).run s)) →
+    ((b.codec p.secParam p.corrupted).enc out.2).length ≤
+      max (size p) ((b.codec p.secParam p.corrupted).enc s).length
 
 /-- If each supported transition preserves a polynomial size threshold, there is no need
 for a separate bound on imported calls. Even a large initial state is allowed, as long as
@@ -243,13 +244,7 @@ def DepQPTCertificate.compOfBoundedState (a : DepQPTCertificate A iJ iE lj le)
     (b : DepQPTCertificate B iI iJ li lj)
     (hreply : QMachine.IsDepReplyBounded B iI iJ li)
     (size : PPTParam n → ℕ) (hsize : PolyBounded (fun p => (encPPTParam n p).length) size)
-    (bounded : ∀ (p : PPTParam n) j (pos : WirePos (OB p.secParam ⊕ LJ p.secParam j)) s
-      (out : J p.secParam j × (B p.secParam p.corrupted).State),
-      out ∈ OracleComp.support
-        (qLowerWith (iI.atParam p.secParam) (li p.secParam) pos p.replyBound
-          (((B p.secParam p.corrupted).handle j).run s)) →
-      ((b.codec p.secParam p.corrupted).enc out.2).length ≤
-        max (size p) ((b.codec p.secParam p.corrupted).enc s).length) :
+    (bounded : b.StateThreshold size) :
     DepQPTCertificate (fun κ C => (A κ C).comp (B κ C)) iI iE li le :=
   compWithGrowth a b hreply size hsize (fun p q sa sb cap fits pos pos' out h => by
     obtain ⟨hs, hsize'⟩ := runFrom_nonincreasing (B := B) (li := li) (lj := lj)

@@ -507,7 +507,7 @@ theorem le_succProbability_fiatShamirNIZKPokGame_zeroNIZKProver (i : ℕ × F.De
       ROMSignature.oracle, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.monad_map_eq_map,
       PMF.bind_map, PMF.pure_bind, Function.comp_def]
     dsimp only [StateT.run]
-    rw [memoize_of_none _ _ _ List.lookup_nil]
+    rw [memoize_nil]
     simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind]
   rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal, hgame, PMF.bind_apply]
   refine le_trans ?_ (le_tsum _ c₀)
@@ -804,9 +804,8 @@ theorem not_equalPlaintextsReencrypt_const (d : F.Desc) :
   intro hall
   have hneg := hall (reencryptZeroTester F)
     ⟨ComputableInPolyTime.isPPTOn (by fun_prop), ComputableInPolyTime.isPPTOn (by fun_prop)⟩
-  have hconst := negligible_of_le (hneg.add (negligible_const_div_two_pow 3))
-    (F.advantage_equalPlaintextsReencrypt_reencryptZeroTester_ge d)
-  refine not_negligible_const ?_ hconst
+  refine not_negligible_const ?_ (by
+    negligible using F.advantage_equalPlaintextsReencrypt_reencryptZeroTester_ge d)
   have hq : (2 : ℝ) ≤ F.order d := by exact_mod_cast (F.prime_order d).two_le
   intro hzero
   have hr : (F.order d : ℝ)⁻¹ - (F.order d : ℝ)⁻¹ ^ 2 ≤ 0 := by

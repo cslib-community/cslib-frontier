@@ -3,7 +3,7 @@
 
 This never compares or writes a baseline, rejects a count, or changes S3's allowlist. It reuses
 the declaration metadata and freshness checks of `scripts/lean_outputs.py` and the source masks of
-`scripts/proof_lengths.py`. Counts are report-only; the proposed Internal/** prefixes are
+`scripts/lean_source.py`. Counts are report-only; the proposed Internal/** prefixes are
 measurement parameters, not approved exemptions.
 
 Usage: python3 scripts/check_tidy_usage.py --json /tmp/tidy-usage.json
@@ -29,7 +29,7 @@ from lean_outputs import (  # noqa: E402
     Library, check_outputs, collect_declarations, is_internal, load_constants, module_role, run,
     source_path,
 )
-from proof_lengths import masks  # noqa: E402
+from lean_source import masks  # noqa: E402
 
 
 # Report-only S4 measurement. These prefixes describe the proposed target, not an exemption
@@ -175,8 +175,7 @@ def tidy_usage_report(lib: Library, prefixes: tuple[str, ...] = TIDY_INTERNAL_PR
                   "dirty": bool(run(["git", "status", "--porcelain"],
                                     capture_output=True).stdout.strip()),
                   "source_dirty": bool(run(["git", "status", "--porcelain", "--",
-                      "CslibFrontier", "CslibFrontierTests", "guide",
-                      "CslibFrontier.lean"],
+                      "CslibFrontier", "CslibFrontierTests", "guide"],
                       capture_output=True).stdout.strip()),
                   "scanned_source_sha256": source_hash.hexdigest(),
                   "scanned_files": len(sources), "build_dir": str(lib.build_dir)}
