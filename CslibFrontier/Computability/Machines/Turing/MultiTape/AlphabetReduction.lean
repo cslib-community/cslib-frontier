@@ -21,12 +21,23 @@ per step, where `w = ⌈log₂ |Γ|⌉` is the width of a binary block code for 
 (`Turing.MultiTapeTM.alphabetReduce`). The simulator reads the same input unencoded, and emits
 `ι⁻¹` of each output symbol of the original machine in the image of `ι`.
 
-This is the alphabet reduction of [Arora and Barak, Claim 1.8][AroraBarak07]: a `k`-tape machine
-over `Γ` computing `f : {0, 1}* → {0, 1}` in time `T` (time-constructible) is simulated by a
-`k`-tape machine over `{0, 1, □, ▷}` in time `4 ⌈log |Γ|⌉ T`. **Deviations.** The tapes here are
-infinite in both directions, so no start symbol `▷` is needed and the simulator's alphabet is
-`{0, 1, □}`; the time bound is `3 ⌈log₂ |Γ|⌉ T`, within the source's. The result is proved for
-every function with binary input and output encodings, and needs no constructibility of `T`.
+This is the *Alphabet-Reduktion* of [Reischuk, Theorem 1.4.10][Reischuk1999], with an explicit
+constant: every language accepted by a `k`-tape deterministic machine in time `T` and space `S`
+is accepted by a `k`-tape machine in time `O(T)` and space `O(S)` whose storage uses a
+two-element alphabet. **Deviations.** The theorem is stated for functions with binary input and
+output encodings, which include languages. The time bound is the explicit `3 ⌈log₂ |Γ|⌉ T`. The
+space bound is derived from the time bound, `k (3 ⌈log₂ |Γ|⌉ T + 1)`, rather than from the
+space `S` of the original machine. The work tapes of this library always have a blank besides
+their symbols, so the simulator's work alphabet is `{□, 0, 1}`, where Reischuk's two-element
+alphabet includes the blank.
+
+The block code, which maps the blank to an all-blank block, is that of the Isabelle/HOL entry
+[Multitape Alphabet Reduction][SalamonWehar2026]. That entry also covers nondeterministic
+machines, on tapes that are infinite in one direction with a left-end marker, and reads and
+writes one tape at a time, at `(6k + 1) ⌈log₂ |Γ|⌉` steps per step. Here the tapes are infinite
+in both directions, the binary input is read unencoded and all heads move together, so a step
+costs `3 ⌈log₂ |Γ|⌉` steps for any number of tapes. [Arora and Barak, Claim 1.8][AroraBarak07]
+state the same reduction, over `{0, 1, □, ▷}` within `4 ⌈log |Γ|⌉ T`.
 
 ## Main definitions
 
@@ -44,6 +55,9 @@ every function with binary input and output encodings, and needs no constructibi
 
 ## References
 
+* [K. R. Reischuk, *Komplexitätstheorie, Band I: Grundlagen*][Reischuk1999]
+* [A. Z. Salamon, M. Wehar, *Multitape Alphabet Reduction*, Archive of Formal
+  Proofs][SalamonWehar2026]
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*, web draft
   2007-01-08][AroraBarak07]
 -/
@@ -116,7 +130,7 @@ theorem ComputesInTimeAndSpace.alphabetReduce {y : List Bool} {t s : ℕ}
   exact ⟨⟨_, hhalt', hout'⟩, runsInTime_of_halted hhalt',
     runsInSpace_of_halted hhalt' (MultiTapeNTM.RunPath.space_le_mul_time_add_one _)⟩
 
-/-- **Alphabet reduction** [Arora and Barak, Claim 1.8][AroraBarak07]. A function computed within
+/-- **Alphabet reduction** [Reischuk, Theorem 1.4.10][Reischuk1999]. A function computed within
 time `t` by a machine with finitely many states over a finite alphabet `Γ`, on inputs and outputs
 embedded by `ι : Bool ↪ Γ`, is computable by a binary machine with the same number of work tapes
 within time `3 * ⌈log₂ |Γ|⌉ * t`. See the module docstring for the deviations from the source. -/

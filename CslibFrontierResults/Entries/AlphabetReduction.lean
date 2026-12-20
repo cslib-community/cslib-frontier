@@ -16,6 +16,8 @@ register_result "multitape-alphabet-reduction" where
     in 3⌈log₂ |Γ|⌉ times the time"
   topic := "time complexity"
   sources := [
+    { paper := Reischuk1999, theorem := "Theorem 1.4.10 (Alphabet-Reduktion)",
+      locator := unverified },
     { paper := AroraBarak07, theorem := "Claim 1.8",
       locator := "Web draft 2007-01-08, Section 1.2.2, printed p. 19 (p1.9); PDF p. 35" }
   ]
@@ -28,6 +30,11 @@ register_result "multitape-alphabet-reduction" where
     given by binary encodings and embedded in Γ by ι : Bool ↪ Γ, within time t a. The simulator \
     has k work tapes over Bool, reads the input unencoded, and computes f within \
     3 * Nat.clog 2 (card Γ) * t a steps and k * (3 * Nat.clog 2 (card Γ) * t a + 1) work \
-    cells. The source states f : {0,1}* → {0,1} with T time-constructible and the bound \
+    cells. Reischuk states, for languages, time O(T) and space O(S) with a two-element storage \
+    alphabet that includes the blank; here the constant is explicit, the space bound is derived \
+    from time rather than from the source machine's space, and the work alphabet is Bool plus \
+    the blank. Arora and Barak state f : {0,1}* → {0,1} with T time-constructible and the bound \
     4⌈log |Γ|⌉T over {0,1,□,▷}; native tapes are infinite in both directions, so no start \
-    symbol is needed, and neither the Boolean range nor constructibility is assumed."
+    symbol is needed, and neither the Boolean range nor constructibility is assumed. The \
+    block code is that of the Archive of Formal Proofs entry SalamonWehar2026, which also \
+    covers nondeterministic machines."
