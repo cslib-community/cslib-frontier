@@ -13,27 +13,32 @@ Usage:
 Companion to `scripts/pr_preflight.py` targeting high-frequency first-round review bounces:
 
 1. **Dead newly-added `@[local simp]` attributes (safe `--fix`):**
-   Removes newly added `local simp` attributes when no non-`only` `simp` / `simpa` / `simp_all` /
-   `dsimp` / `aesop` call appears after the attribute in the same file (preserving sibling
-   attributes inside `@[local simp, local grind =]`).
+   Removes newly added `local simp` attributes when no downstream `simp`-consuming tactic
+   (`simp`/`simp!`/`simpa`/`dsimp`/`simp_all`/`field_simp`/`simp_arith`/`simp_wf`/`aesop`,
+   well-founded recursion `termination_by`/`decreasing_by`, or custom `*_simp`/`*_wf` macros)
+   appears after the attribute in the file (preserving sibling attributes inside composite
+   `@[local simp, local grind =]` lists).
 2. **Deprecated conditional-rewrite lemmas (safe `--fix`):**
-   Replaces standalone `dif_pos` -> `dite_eq_left`, `dif_neg` -> `dite_eq_right`,
+   Replaces standalone lemma references `dif_pos` -> `dite_eq_left`, `dif_neg` -> `dite_eq_right`,
    `if_pos` -> `ite_eq_left`, and `if_neg` -> `ite_eq_right` outside comments, strings,
-   qualified paths (`Foo.if_pos`), and declaration names.
+   qualified paths (`Foo.if_pos`), guillemet identifiers (`«if_pos»`), field/record/named-arg
+   labels, local binders, and declaration headers.
 3. **Proof-only and unused `public import`s (flag & safe `--fix`):**
-   Parses `module` headers via `scripts/ci/select_guide.py` and checks local `CslibFrontier.*`
-   `public import` statements whose exported names never appear in public declaration headers,
-   types, or exposed definitions (conservatively preserving `Init`, `Tactic`, `Norm`, `Simp`,
-   instance/notation/macro-bearing modules, and barrel re-export files). Safe `--fix` downgrades
-   proof-only `public import M` to `import M` (and removes completely unused imports only when
-   `--remove-unused-imports` is passed).
+   Parses `module` headers via `scripts/ci/select_guide.py` (`parse_header_spans_text`) and
+   uses `scripts/lean_source.py` (`command_starts`) + `scripts/proof_lengths.py`
+   (`signature_end`) to separate public signatures/exposed definitions from proof bodies.
+   Conservatively preserves transitive-re-exporting modules, side-effecting modules (`Init`,
+   `Tactic`, `Norm`, instances, deriving, notations, macros, codecs, simp/grind/ext/coe attrs),
+   and barrel re-export files. Scopes rewrites to newly added `public import` lines unless
+   `--whole-file` is passed; `--fix` downgrades proof-only `public import M` to `import M`
+   (and removes completely unused imports only when `--remove-unused-imports` is passed).
 4. **PR title validation (`--title`):**
    Checks `.github/workflows/pr-title.yml` conventional-title regex and synthesizes a minimal
-   repaired title when invalid.
+   repaired title guaranteed to satisfy the regex.
 5. **`## Main results` preservation & PR body checks:**
    Verifies modified library modules do not accidentally drop or empty an existing
-   `## Main results` docstring section, checks that backquoted bullet heads in `## Main results`
-   still match a declared name in the file, and checks `--body-file` completeness.
+   `## Main results` docstring section, checks colon-headed backquoted declaration bullets
+   against declared names (skipping barrel/macro-generated modules), and checks `--body-file`.
 
 Exit codes:
   0  Clean (or all findings resolved cleanly by `--fix` with zero remaining issues)
@@ -61,8 +66,9 @@ for _p in (str(_SCRIPTS_DIR), str(_CI_DIR)):
         sys.path.insert(0, _p)
 
 from check_hygiene import extract_docstrings  # noqa: E402
-from lean_source import masks  # noqa: E402
-from select_guide import AmbiguousHeader, parse_header_details_text  # noqa: E402
+from lean_source import CODEC_COMMANDS, command_starts, masks  # noqa: E402
+from proof_lengths import signature_end  # noqa: E402
+from select_guide import AmbiguousHeader, parse_header_spans_text  # noqa: E402
 
 SCHEMA_VERSION = 1
 
@@ -78,18 +84,31 @@ DEPRECATED_COND_MAP: dict[str, str] = {
     "if_neg": "ite_eq_right",
 }
 _DEPRECATED_COND_RE = re.compile(
-    r"(?<![\w'.!?])(dif_pos|dif_neg|if_pos|if_neg)(?![\w'!?])"
+    r"(?<![\w'.!?«])(dif_pos|dif_neg|if_pos|if_neg)(?![\w'!?»])"
 )
-_DECL_NAME_BEFORE_RE = re.compile(
-    r"\b(?:theorem|lemma|def|abbrev|opaque|structure|class|inductive|instance|axiom)\s+$"
+# Context immediately preceding an identifier where `if_pos`/`dif_pos` is a declared name or
+# local binder rather than a lemma reference (matched across whitespace/newlines in masked text).
+_BINDER_OR_DECL_BEFORE_RE = re.compile(
+    r"(?:^|[^\w'.!?])"
+    r"(?:theorem|lemma|def|abbrev|opaque|structure|class|inductive|instance|axiom|"
+    r"by_cases|have|haveI|let|letI|fun|intro|intros|rintro|obtain|cases|rcases|"
+    r"induction|generalize|rename_i)\s+$",
+    re.S,
 )
+# Context immediately following an identifier indicating a field declaration, typed binder,
+# record literal field, or named argument (`if_pos : ...` or `if_pos := ...`).
+_FIELD_OR_BINDER_AFTER_RE = re.compile(r"^[ \t]*(?::=|:(?!=))")
 
-# Matches `@[...]` attribute blocks (single-line or short balanced brackets).
-_ATTR_BLOCK_RE = re.compile(r"@\[([^\[\]]*)\]")
 _LOCAL_SIMP_ENTRY_RE = re.compile(r"^local\s+simp(?:\s+only)?$")
-# Matches tactics that actually consume `@[local simp]` (i.e. NOT `simp only`, `simpa only`, `dsimp only`).
+# Matches tactics/constructs that consume `@[local simp]` (including `simp!`, `field_simp`,
+# `simp_arith`, `simp_wf`, `aesop`, well-founded recursion, and custom `*_simp`/`*_wf` macros).
 _SIMP_CONSUMER_RE = re.compile(
-    r"(?<![\w'.!?])(?:(?:simp|simpa|dsimp)(?!\s+only\b)|simp_all|aesop)(?![\w'!?])"
+    r"(?<![\w'.!?])(?:"
+    r"(?:simp|simpa|dsimp)(?:!(?![\w'?])|(?![\w'!?])(?!\s+only\b))"
+    r"|simp_all(?:!(?![\w'?])|(?![\w'!?]))"
+    r"|(?:field_simp|simp_arith|simp_wf|aesop|decreasing_by|termination_by)(?![\w'!?])"
+    r"|[A-Za-z_][\w']*_(?:simp|wf)(?![\w'!?])"
+    r")"
 )
 
 _HUNK_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
@@ -97,32 +116,43 @@ _HUNK_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 _DECL_HEADER_RE = re.compile(
     r"^[ \t]*(?:@\[[^\]]*\]\s*)*"
     r"((?:(?:public|private|protected|noncomputable|unsafe|partial|nonrec|scoped|local|meta)\s+)*)"
-    r"(theorem|lemma|def|abbrev|opaque|structure|class|inductive|instance|axiom|syntax|macro|elab|notation|infix|prefix|postfix)\b"
+    r"(theorem|lemma|def|abbrev|opaque|structure|class|inductive|instance|axiom|irreducible_def|"
+    r"syntax|macro|elab|notation|infix|prefix|postfix)\b"
     r"(?:\s+(?:«([^»]+)»|([A-Za-z_][\w.'₀-₉⁰-⁹ₐ-ₜ!?]*)))?"
 )
-_NAMESPACE_RE = re.compile(r"^[ \t]*(?:namespace|section)\s+([A-Za-z_][\w.'₀-₉]*)\b")
-_END_RE = re.compile(r"^[ \t]*end(?:\s+([A-Za-z_][\w.'₀-₉]*))?\b")
-_PUBLIC_SECTION_RE = re.compile(
-    r"^[ \t]*(?:@\[expose\]\s+)?public\s+section\b"
+_NS_DECL_RE = re.compile(r"^[ \t]*namespace\s+([A-Za-z_][\w.'₀-₉]*)\b")
+_SECTION_OPEN_RE = re.compile(
+    r"^[ \t]*(?:(?:@\[[^\]]*\]\s*)*(?:(public|noncomputable)\s+)*)?section(?:\s+([A-Za-z_][\w.'₀-₉]*))?\b"
 )
-_EXPOSED_DECL_RE = re.compile(r"@\[[^\]]*\bexpose\b[^\]]*\]")
+_END_RE = re.compile(r"^[ \t]*end(?:\s+([A-Za-z_][\w.'₀-₉]*))?\b")
+_EXPOSED_ATTR_RE = re.compile(r"@\[[^\]]*\bexpose\b[^\]]*\]")
 
 # Modules whose imports are side-effecting (tactics, attributes, instances, core prelude)
 # and should never be downgraded or removed by a source-only import check.
 _CONSERVATIVE_IMPORT_RE = re.compile(
     r"(?:^|\.)(?:Init|Tactic|Norm|Simp|Grind|Attr|Notation|Macro|Coercion|Instances?)(?:\.|$)"
 )
+_CODEC_PATTERN = "|".join(re.escape(c) for c in sorted(CODEC_COMMANDS))
 _SIDE_EFFECT_EXPORT_RE = re.compile(
-    r"^[ \t]*(?:@\[[^\]]*\]\s*)*(?:(?:public|scoped|local|noncomputable|meta)\s+)*"
-    r"(?:instance|notation|infixl?|infixr?|prefix|postfix|macro|syntax|elab|declare_aesop_rule_sets|"
-    r"register_simp_attr|register_grind_attr|scoped\s+notation|scoped\s+attribute|"
-    r"attribute\s+\[|scoped\s+grind_pattern)\b",
+    r"(?:^[ \t]*(?:@\[[^\]]*\]\s*)*(?:(?:public|scoped|local|noncomputable|meta)\s+)*"
+    r"(?:instance|notation|infixl?|infixr?|prefix|postfix|macro|syntax|elab|"
+    r"declare_aesop_rule_sets|register_simp_attr|register_grind_attr|"
+    r"scoped\s+notation|scoped\s+attribute|attribute\s+\[|scoped\s+grind_pattern|"
+    r"deriving\s+instance|alias|export|irreducible_def|"
+    + _CODEC_PATTERN
+    + r")\b"
+    r"|\bderiving\s+[A-Za-z_]"
+    r"|@\[[^\]]*\b(?:instance|coe|simp|ext|grind|fun_prop|to_additive)\b[^\]]*\])",
+    re.M,
+)
+_MACRO_GENERATED_FILE_RE = re.compile(
+    r"(?:@\[[^\]]*\bto_additive\b[^\]]*\]|^[ \t]*(?:public\s+)?(?:" + _CODEC_PATTERN + r")\b)",
     re.M,
 )
 
 _MAIN_RESULTS_HEADING_RE = re.compile(r"^\s*##\s+Main\s+results\s*$", re.M | re.I)
 _NEXT_H2_RE = re.compile(r"^\s*##\s+", re.M)
-_BULLET_HEAD_RE = re.compile(r"^\s*[-*]\s+([^\n:]+)")
+_COLON_BULLET_RE = re.compile(r"^\s*[-*]\s+([^:\n]+):")
 _BACKTICK_IDENT_RE = re.compile(r"`([A-Za-z_][\w.'₀-₉⁰-⁹ₐ-ₜ!?]*)`")
 
 
@@ -185,6 +215,38 @@ def _resolve_merge_base(root: Path, base_ref: str) -> str:
     return mb.stdout.strip() if mb.returncode == 0 and mb.stdout.strip() else base_sha
 
 
+def parse_unified_added_lines(diff_text: str) -> set[int]:
+    """Extract 1-based line numbers of newly added lines from `git diff --unified=0`.
+
+    Tracks hunk boundaries via `@@ -a,b +c,d @@` so newly added Lean `++` continuations
+    (rendered as `+++ ...`) inside a hunk are counted accurately instead of skipped as file headers.
+    """
+    lines_set: set[int] = set()
+    in_hunk = False
+    cur_line = 0
+    remaining_new = 0
+    for raw_ln in diff_text.splitlines():
+        hm = _HUNK_RE.match(raw_ln)
+        if hm:
+            cur_line = int(hm.group(1))
+            remaining_new = int(hm.group(2)) if hm.group(2) is not None else 1
+            in_hunk = True
+            continue
+        if not in_hunk:
+            continue
+        if raw_ln.startswith("diff --git "):
+            in_hunk = False
+            continue
+        if raw_ln.startswith("+") and remaining_new > 0:
+            lines_set.add(cur_line)
+            cur_line += 1
+            remaining_new -= 1
+        elif raw_ln.startswith(" ") and remaining_new > 0:
+            cur_line += 1
+            remaining_new -= 1
+    return lines_set
+
+
 def _changed_lean_files(
     root: Path, base_sha: str
 ) -> tuple[list[str], set[str], dict[str, set[int]]]:
@@ -192,7 +254,8 @@ def _changed_lean_files(
     ns = _git(
         root,
         "-c", "core.quotepath=false",
-        "diff", "--no-color", "--no-renames", "--name-status", "-z", base_sha, "--",
+        "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames",
+        "--name-status", "-z", base_sha, "--",
     )
     if ns.returncode != 0:
         raise CoachError(f"git diff --name-status failed: {ns.stderr.strip()}")
@@ -207,7 +270,6 @@ def _changed_lean_files(
             if st == "A":
                 added_files.add(rel)
 
-    # Include untracked `.lean` files under library/tests.
     untracked = _git(
         root,
         "-c", "core.quotepath=false",
@@ -227,23 +289,12 @@ def _changed_lean_files(
         udiff = _git(
             root,
             "-c", "core.quotepath=false",
-            "diff", "--no-color", "--unified=0", base_sha, "--", rel,
+            "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--unified=0",
+            base_sha, "--", rel,
         )
         if udiff.returncode != 0:
             continue
-        lines_set: set[int] = set()
-        cur_line = 0
-        for raw_ln in udiff.stdout.splitlines():
-            hm = _HUNK_RE.match(raw_ln)
-            if hm:
-                cur_line = int(hm.group(1))
-                continue
-            if raw_ln.startswith("+++") or raw_ln.startswith("---"):
-                continue
-            if raw_ln.startswith("+"):
-                lines_set.add(cur_line)
-                cur_line += 1
-        added_lines[rel] = lines_set
+        added_lines[rel] = parse_unified_added_lines(udiff.stdout)
 
     return changed, added_files, added_lines
 
@@ -255,19 +306,6 @@ def _read_git_blob(root: Path, rev: str, rel: str) -> str | None:
     return proc.stdout.replace("\r\n", "\n").replace("\r", "\n")
 
 
-def _line_offsets(text: str) -> list[int]:
-    """Return 0-based character offset of each 1-based line (`offsets[0] == 0`)."""
-    offsets = [0]
-    pos = 0
-    while True:
-        nl = text.find("\n", pos)
-        if nl < 0:
-            break
-        offsets.append(nl + 1)
-        pos = nl + 1
-    return offsets
-
-
 def _offset_to_line(text: str, offset: int) -> int:
     return text.count("\n", 0, offset) + 1
 
@@ -276,42 +314,65 @@ def _offset_to_line(text: str, offset: int) -> int:
 # Rule 1: Dead newly-added `@[local simp]` attributes
 
 
-def _strip_local_simp_from_attr_body(body: str) -> tuple[bool, str | None]:
-    """Strip `local simp` from inside `@[...]` body.
+def _iter_attr_blocks(syntax_masked: str) -> list[tuple[int, int]]:
+    """Find balanced `@[...]` attribute spans in comment/string-masked Lean text."""
+    spans: list[tuple[int, int]] = []
+    pos = 0
+    n = len(syntax_masked)
+    while pos < n:
+        idx = syntax_masked.find("@[", pos)
+        if idx < 0:
+            break
+        depth = 1
+        j = idx + 2
+        while j < n and depth > 0:
+            ch = syntax_masked[j]
+            if ch == "[":
+                depth += 1
+            elif ch == "]":
+                depth -= 1
+            j += 1
+        if depth == 0:
+            spans.append((idx, j))
+            pos = j
+        else:
+            pos = idx + 2
+    return spans
+
+
+def _strip_local_simp_from_attr_body(
+    raw_body: str, masked_body: str
+) -> tuple[bool, str | None]:
+    """Strip `local simp` from inside `@[...]` using `masked_body` to ignore comments/strings.
 
     Returns `(changed, new_body)` where `new_body is None` means the entire `@[...]` block
     becomes empty and should be removed.
     """
-    # Split top-level comma-separated entries (respecting parentheses inside attributes).
-    entries: list[str] = []
-    cur: list[str] = []
+    segments: list[tuple[int, int]] = []
+    seg_start = 0
     depth = 0
-    for ch in body:
+    for idx, ch in enumerate(masked_body):
         if ch in "([{":
             depth += 1
-            cur.append(ch)
         elif ch in ")]}":
             depth = max(0, depth - 1)
-            cur.append(ch)
         elif ch == "," and depth == 0:
-            entries.append("".join(cur))
-            cur = []
-        else:
-            cur.append(ch)
-    if cur or entries:
-        entries.append("".join(cur))
+            segments.append((seg_start, idx))
+            seg_start = idx + 1
+    segments.append((seg_start, len(raw_body)))
 
     kept: list[str] = []
     changed = False
-    for raw_entry in entries:
-        stripped = raw_entry.strip()
-        if _LOCAL_SIMP_ENTRY_RE.match(stripped):
+    for s, e in segments:
+        masked_seg = masked_body[s:e].strip()
+        raw_seg = raw_body[s:e].strip()
+        if _LOCAL_SIMP_ENTRY_RE.match(masked_seg):
             changed = True
             continue
-        if stripped:
-            kept.append(stripped)
+        if raw_seg:
+            kept.append(raw_seg)
     if not changed:
-        return False, body
+        return False, raw_body
     if not kept:
         return True, None
     return True, ", ".join(kept)
@@ -330,36 +391,42 @@ def check_and_fix_dead_local_simp(
     except ValueError:
         return text, []
 
+    attr_spans = _iter_attr_blocks(syntax_masked)
+    if not attr_spans:
+        return text, []
+
     # Blank `@[...]` and `attribute [...]` blocks so sibling `@[local simp]` / `@[simp]` tags
     # never spoof a downstream `simp` tactic call.
-    tactic_masked = _ATTR_BLOCK_RE.sub(lambda m: " " * len(m.group(0)), syntax_masked)
+    chars = list(syntax_masked)
+    for s, e in attr_spans:
+        for k in range(s, e):
+            if chars[k] != "\n":
+                chars[k] = " "
+    tactic_masked = "".join(chars)
     tactic_masked = re.sub(
         r"\battribute\s+\[[^\[\]]*\]",
-        lambda m: " " * len(m.group(0)),
+        lambda m: "".join("\n" if c == "\n" else " " for c in m.group(0)),
         tactic_masked,
     )
 
     findings: list[Finding] = []
     edits: list[tuple[int, int, str]] = []
 
-    for match in _ATTR_BLOCK_RE.finditer(syntax_masked):
-        start, end = match.span()
+    for start, end in attr_spans:
         line_no = _offset_to_line(text, start)
         if scope_lines is not None and line_no not in scope_lines:
             continue
         raw_body = text[start + 2 : end - 1]
-        has_local_simp, new_body = _strip_local_simp_from_attr_body(raw_body)
+        masked_body = syntax_masked[start + 2 : end - 1]
+        has_local_simp, new_body = _strip_local_simp_from_attr_body(raw_body, masked_body)
         if not has_local_simp:
             continue
 
-        # Check whether any non-`only` `simp`/`simpa`/`simp_all`/`dsimp`/`aesop` call appears
-        # later in the file (comment-, string-, and attribute-masked).
         tail_masked = tactic_masked[end:]
         if _SIMP_CONSUMER_RE.search(tail_masked):
             continue
 
         if new_body is None:
-            # Remove entire `@[local simp]` block cleanly (drop the whole line if nothing else on it).
             line_start = text.rfind("\n", 0, start) + 1
             line_end = text.find("\n", end)
             line_end_incl = len(text) if line_end < 0 else line_end + 1
@@ -368,7 +435,6 @@ def check_and_fix_dead_local_simp(
             if not before_on_line.strip() and not after_on_line.strip():
                 edit_span = (line_start, line_end_incl, "")
             else:
-                # Trailing horizontal space right after `@[local simp]`.
                 trim_end = end
                 while trim_end < len(text) and text[trim_end] in " \t":
                     trim_end += 1
@@ -387,8 +453,8 @@ def check_and_fix_dead_local_simp(
                 path=rel,
                 line=line_no,
                 message=(
-                    "Newly added `@[local simp]` has no downstream `simp`/`simpa`/`dsimp`/"
-                    "`simp_all`/`aesop` consumer in this file (`simp only` ignores `@[local simp]`)."
+                    "Newly added `@[local simp]` has no downstream `simp`-consuming tactic in "
+                    "this file (`simp only` ignores `@[local simp]`)."
                 ),
                 suggestion=suggestion,
                 fixed=apply_fix,
@@ -408,6 +474,22 @@ def check_and_fix_dead_local_simp(
 # Rule 2: Deprecated `dif_pos` / `dif_neg` / `if_pos` / `if_neg`
 
 
+def _shadowed_cond_names(cmd_masked: str) -> set[str]:
+    """Return any of `DEPRECATED_COND_MAP` names bound as a local/parameter/decl inside `cmd_masked`."""
+    shadowed: set[str] = set()
+    for tok in DEPRECATED_COND_MAP:
+        if re.search(
+            rf"(?:(?:^|[^\w'.!?])(?:theorem|lemma|def|abbrev|opaque|structure|class|inductive|"
+            rf"instance|axiom|by_cases|have|haveI|let|letI|fun|intro|intros|rintro|obtain|"
+            rf"cases|rcases|induction|generalize|rename_i)\s+{tok}(?![\w'!?])"
+            rf"|(?<![\w'.!?«]){tok}[ \t]*:(?!=))",
+            cmd_masked,
+            re.S,
+        ):
+            shadowed.add(tok)
+    return shadowed
+
+
 def check_and_fix_deprecated_conds(
     rel: str,
     text: str,
@@ -415,11 +497,23 @@ def check_and_fix_deprecated_conds(
     scope_lines: set[int] | None,
     apply_fix: bool,
 ) -> tuple[str, list[Finding]]:
-    """Detect and replace deprecated `dif_pos`/`dif_neg`/`if_pos`/`if_neg` with Lean 4.37 names."""
+    """Detect and replace deprecated `dif_pos`/`dif_neg`/`if_pos`/`if_neg` lemma references."""
     try:
         _, syntax_masked = masks(text)
     except ValueError:
         return text, []
+
+    cmd_offsets = command_starts(syntax_masked)
+    cmd_ranges: list[tuple[int, int, set[str]]] = []
+    for idx, start in enumerate(cmd_offsets):
+        end = cmd_offsets[idx + 1] if idx + 1 < len(cmd_offsets) else len(syntax_masked)
+        cmd_ranges.append((start, end, _shadowed_cond_names(syntax_masked[start:end])))
+
+    def _is_shadowed_at(offset: int, tok: str) -> bool:
+        for s, e, sh in cmd_ranges:
+            if s <= offset < e:
+                return tok in sh
+        return False
 
     findings: list[Finding] = []
     edits: list[tuple[int, int, str]] = []
@@ -430,10 +524,16 @@ def check_and_fix_deprecated_conds(
         line_no = _offset_to_line(text, start)
         if scope_lines is not None and line_no not in scope_lines:
             continue
-        # Never rename declarations named `theorem if_pos` / `def dif_pos`.
-        line_start = syntax_masked.rfind("\n", 0, start) + 1
-        prefix_on_line = syntax_masked[line_start:start]
-        if _DECL_NAME_BEFORE_RE.search(prefix_on_line):
+        # Skip field declarations (`if_pos : Nat`), record literals (`{ if_pos := 1 }`),
+        # named arguments (`g (if_pos := 1)`), and typed local binders (`by_cases if_pos : P`).
+        if _FIELD_OR_BINDER_AFTER_RE.match(syntax_masked[end : end + 16]):
+            continue
+        # Skip declaration headers (including multiline `theorem\n  if_pos`) and untyped binders.
+        window_before = syntax_masked[max(0, start - 80) : start]
+        if _BINDER_OR_DECL_BEFORE_RE.search(window_before):
+            continue
+        # Skip occurrences inside a command that shadows `tok` as a local binder/parameter.
+        if _is_shadowed_at(start, tok):
             continue
         repl = DEPRECATED_COND_MAP[tok]
         edits.append((start, end, repl))
@@ -463,118 +563,168 @@ def check_and_fix_deprecated_conds(
 
 
 def _scan_exported_symbols(mod_path: Path) -> tuple[set[str], set[str], bool]:
-    """Return `(exported_tails, namespaces, has_side_effects)` for a local Lean module."""
+    """Return `(exported_tails, namespaces, is_conservative_or_side_effecting)` for a local module.
+
+    Conservatively returns `is_conservative=True` when the module itself has any `public import`
+    (preventing breakage of transitive re-exports like Mathlib notations or types) or exports
+    instances, coercions, notations, macros, codecs, `deriving`, `alias`, `export`, or attributes.
+    """
     try:
         text = mod_path.read_text(encoding="utf-8", errors="replace")
         _, syntax_masked = masks(text)
     except (OSError, ValueError):
         return set(), set(), True
 
-    # Conservative guard: modules exporting instances, notations, macros, or simp/grind attrs
-    # can be load-bearing in public signatures without explicit name mentions.
+    try:
+        _, mod_imports = parse_header_spans_text(text)
+    except AmbiguousHeader:
+        return set(), set(), True
+    if any(imp.is_public for _, imp in mod_imports):
+        return set(), set(), True
+
     if _SIDE_EFFECT_EXPORT_RE.search(syntax_masked):
         return set(), set(), True
 
     tails: set[str] = set()
     namespaces: set[str] = set()
+    in_struct_or_ind = False
+
     for line in syntax_masked.splitlines():
-        nm = _NAMESPACE_RE.match(line)
+        nm = _NS_DECL_RE.match(line)
         if nm:
-            ns = nm.group(1)
-            for part in ns.split("."):
+            for part in nm.group(1).split("."):
                 if len(part) >= 2:
                     namespaces.add(part)
+            in_struct_or_ind = False
             continue
         dm = _DECL_HEADER_RE.match(line)
-        if not dm:
+        if dm:
+            mods, kind, qname, name = dm.groups()
+            in_struct_or_ind = kind in {"structure", "class", "inductive"} and "private" not in (mods or "")
+            if "private" in (mods or ""):
+                continue
+            if kind in {
+                "instance", "syntax", "macro", "elab", "notation",
+                "infix", "prefix", "postfix", "irreducible_def",
+            }:
+                return set(), set(), True
+            decl = qname or name
+            if decl:
+                tail = decl.rsplit(".", 1)[-1]
+                if tail:
+                    tails.add(tail)
             continue
-        mods, kind, qname, name = dm.groups()
-        if "private" in (mods or ""):
-            continue
-        if kind in {"instance", "syntax", "macro", "elab", "notation", "infix", "prefix", "postfix"}:
-            return set(), set(), True
-        decl = qname or name
-        if decl:
-            tail = decl.rsplit(".", 1)[-1]
-            if tail:
-                tails.add(tail)
+
+        if in_struct_or_ind:
+            if line and line[0] not in " \t":
+                in_struct_or_ind = False
+            else:
+                # Capture inductive constructors (`| ctor ...`) and structure fields (`field : ...`).
+                cm = re.match(r"^[ \t]*\|[ \t]+([A-Za-z_][\w'₀-₉⁰-⁹ₐ-ₜ!?]*)\b", line)
+                if cm:
+                    tails.add(cm.group(1))
+                else:
+                    fm = re.match(r"^[ \t]+([A-Za-z_][\w'₀-₉⁰-⁹ₐ-ₜ!?]*)[ \t]*(?:\(|:|:=)", line)
+                    if fm and fm.group(1) not in {"where", "deriving", "extends"}:
+                        tails.add(fm.group(1))
+
     return tails, namespaces, False
 
 
 def _split_public_and_proof_surfaces(syntax_masked: str, header_end: int) -> tuple[str, str, bool]:
     """Split a masked Lean module body into `(public_signature_text, proof_and_private_text, has_decls)`.
 
-    Conservative: when in doubt (e.g., `@[expose]` section or `structure`/`class`/`inductive`/
-    `abbrev`/`def` body inside `@[expose] public section`), keeps text in the public surface
-    so we never falsely downgrade a load-bearing `public import`.
+    Uses `lean_source.command_starts` + `proof_lengths.signature_end` and a proper scope stack
+    so multi-line `@[expose]`, nested `namespace ... end` inside `public section`, `public abbrev`,
+    `public instance`, and default arguments (`(k : Nat := 0)`) are all handled faithfully.
     """
     body = syntax_masked[header_end:]
-    lines = body.splitlines(keepends=True)
+    starts = command_starts(body)
+    if not starts:
+        return body, "", False
+
     pub_parts: list[str] = []
     priv_parts: list[str] = []
-    in_exposed_section = False
-    in_public_section = False
-    cur_mode = "public"  # "public" | "proof" | "private"
+    # Scope stack entries: (kind, is_public, is_exposed)
+    scope_stack: list[tuple[str, bool, bool]] = []
     has_decls = False
 
-    for ln in lines:
-        stripped = ln.strip()
+    def _in_public_section() -> bool:
+        return any(is_pub for _, is_pub, _ in scope_stack)
+
+    def _in_exposed_section() -> bool:
+        return any(is_exp for _, _, is_exp in scope_stack)
+
+    for i, start in enumerate(starts):
+        end = starts[i + 1] if i + 1 < len(starts) else len(body)
+        cmd = body[start:end]
+        stripped = cmd.lstrip()
         if not stripped:
             continue
-        if _PUBLIC_SECTION_RE.match(ln):
-            in_public_section = True
-            in_exposed_section = "@[expose]" in ln
-            pub_parts.append(ln)
+
+        first_line = stripped.splitlines()[0]
+        # Track nested `namespace` / `section` / `end` scopes accurately.
+        if _NS_DECL_RE.match(first_line):
+            scope_stack.append(("namespace", False, False))
+            pub_parts.append(cmd)
             continue
-        if re.match(r"^[ \t]*end\b", ln):
-            in_exposed_section = False
-            in_public_section = False
-            cur_mode = "public"
-            pub_parts.append(ln)
+        if _END_RE.match(first_line):
+            if scope_stack:
+                scope_stack.pop()
+            pub_parts.append(cmd)
             continue
 
-        dm = _DECL_HEADER_RE.match(ln)
-        if dm:
-            has_decls = True
-            mods, kind = dm.group(1) or "", dm.group(2)
-            is_priv = "private" in mods
-            is_pub = ("public" in mods or in_public_section) and not is_priv
-            is_exposed_def = (
-                is_pub
-                and kind in {"def", "abbrev"}
-                and (in_exposed_section or bool(_EXPOSED_DECL_RE.search(ln)))
-            )
-            if is_priv:
-                cur_mode = "private"
-                priv_parts.append(ln)
-                continue
-            if kind in {"structure", "class", "inductive"} or is_exposed_def:
-                cur_mode = "public"
-                pub_parts.append(ln)
-                continue
-            # Theorem/lemma or non-exposed def: header up to `:=` is public; proof after `:=` is private.
-            assign = ln.find(":=")
-            if assign >= 0:
-                pub_parts.append(ln[:assign] + "\n")
-                priv_parts.append(ln[assign:])
-                cur_mode = "proof"
-            else:
-                pub_parts.append(ln)
-                cur_mode = "sig"
+        # Multi-line `@[expose]\npublic section` or single-line `@[expose] public section`.
+        sec_m = re.match(
+            r"^(?:@\[[^\]]*\]\s*)*(?:(public|noncomputable)\s+)*section\b",
+            stripped,
+            re.S,
+        )
+        if sec_m:
+            is_pub_sec = bool(re.search(r"\bpublic\s+section\b", stripped[: sec_m.end()]))
+            is_exp_sec = bool(_EXPOSED_ATTR_RE.search(stripped[: sec_m.end()]))
+            scope_stack.append(("section", is_pub_sec, is_pub_sec and is_exp_sec))
+            pub_parts.append(cmd)
             continue
 
-        if cur_mode == "sig":
-            assign = ln.find(":=")
-            if assign >= 0:
-                pub_parts.append(ln[:assign] + "\n")
-                priv_parts.append(ln[assign:])
-                cur_mode = "proof"
+        # Match declaration header across optional multi-line `@[...]` attributes and modifiers.
+        dm = re.match(
+            r"^(?:@\[[^\]]*\]\s*)*"
+            r"((?:(?:public|private|protected|noncomputable|unsafe|partial|nonrec|scoped|local|meta)\s+)*)"
+            r"(theorem|lemma|def|abbrev|opaque|structure|class|inductive|instance|axiom|irreducible_def)\b",
+            stripped,
+            re.S,
+        )
+        if not dm:
+            # `variable`, `open`, `universe`, `set_option`, notations, macros, codecs, etc.
+            pub_parts.append(cmd)
+            continue
+
+        has_decls = True
+        header_prefix = stripped[: dm.end()]
+        mods = dm.group(1) or ""
+        kind = dm.group(2)
+        is_priv = "private" in mods
+        is_pub = ("public" in mods or _in_public_section()) and not is_priv
+        is_exposed = (
+            _in_exposed_section()
+            or bool(_EXPOSED_ATTR_RE.search(header_prefix))
+            or kind in {"abbrev", "instance", "structure", "class", "inductive"}
+        )
+
+        if is_priv:
+            priv_parts.append(cmd)
+        elif is_pub and is_exposed:
+            pub_parts.append(cmd)
+        elif is_pub:
+            sig_end_pos, _ = signature_end(cmd)
+            if 0 < sig_end_pos < len(cmd):
+                pub_parts.append(cmd[:sig_end_pos] + "\n")
+                priv_parts.append(cmd[sig_end_pos:])
             else:
-                pub_parts.append(ln)
-        elif cur_mode in {"proof", "private"}:
-            priv_parts.append(ln)
+                pub_parts.append(cmd)
         else:
-            pub_parts.append(ln)
+            priv_parts.append(cmd)
 
     return "".join(pub_parts), "".join(priv_parts), has_decls
 
@@ -588,6 +738,7 @@ def check_and_fix_public_imports(
     rel: str,
     text: str,
     *,
+    scope_lines: set[int] | None,
     apply_fix: bool,
     remove_unused_imports: bool = False,
 ) -> tuple[str, list[Finding]]:
@@ -595,10 +746,10 @@ def check_and_fix_public_imports(
     if rel in {"CslibFrontier.lean", "CslibFrontierTests.lean", "CslibFrontierResults.lean"}:
         return text, []
     try:
-        has_module_kw, _ = parse_header_details_text(text)
+        has_module_kw, header_spans = parse_header_spans_text(text)
     except AmbiguousHeader:
         return text, []
-    if not has_module_kw:
+    if not has_module_kw or not header_spans:
         return text, []
 
     try:
@@ -606,15 +757,10 @@ def check_and_fix_public_imports(
     except ValueError:
         return text, []
 
-    # Locate the end of the import header cleanly.
-    import_line_re = re.compile(
-        r"^(?P<lead>[ \t]*)(?P<pub>public[ \t]+)?(?:(?P<meta>meta[ \t]+))?import[ \t]+(?:all[ \t]+)?(?P<mod>[A-Za-z_][\w.']+)[ \t]*(?:--.*)?$",
-        re.M,
-    )
-    import_matches = list(import_line_re.finditer(syntax_masked))
-    if not import_matches:
-        return text, []
-    header_end = import_matches[-1].end()
+    # Compute exact end of the import header block (end of the last import line).
+    last_start = header_spans[-1][0]
+    last_nl = text.find("\n", last_start)
+    header_end = len(text) if last_nl < 0 else last_nl + 1
 
     pub_surface, priv_surface, has_decls = _split_public_and_proof_surfaces(
         syntax_masked, header_end
@@ -629,10 +775,13 @@ def check_and_fix_public_imports(
     findings: list[Finding] = []
     edits: list[tuple[int, int, str]] = []
 
-    for m in import_matches:
-        if not m.group("pub") or m.group("meta"):
+    for idx, (imp_start, imp) in enumerate(header_spans):
+        if not imp.is_public or imp.is_meta or imp.is_all:
             continue
-        mod = m.group("mod")
+        line_no = _offset_to_line(text, imp_start)
+        if scope_lines is not None and line_no not in scope_lines:
+            continue
+        mod = imp.module
         if not mod.startswith("CslibFrontier."):
             continue
         if _CONSERVATIVE_IMPORT_RE.search(mod):
@@ -640,22 +789,24 @@ def check_and_fix_public_imports(
         mod_file = root / (mod.replace(".", "/") + ".lean")
         if not mod_file.is_file():
             continue
-        tails, namespaces, has_side_effects = _scan_exported_symbols(mod_file)
-        if has_side_effects or not tails:
+        tails, namespaces, is_conservative = _scan_exported_symbols(mod_file)
+        if is_conservative or not tails:
             continue
-        # If the module's last path component or any exported declaration/namespace appears in the
-        # public surface, keep `public import` untouched.
+
         mod_leaf = mod.rsplit(".", 1)[-1]
         symbols = tails | namespaces | {mod_leaf}
         if pub_tokens & symbols:
             continue
 
-        line_no = _offset_to_line(text, m.start())
         used_in_proof = bool(priv_tokens & symbols)
-        line_start = text.rfind("\n", 0, m.start()) + 1
-        line_end = text.find("\n", m.end())
-        line_end_incl = len(text) if line_end < 0 else line_end + 1
+        line_start = text.rfind("\n", 0, imp_start) + 1
+        span_limit = header_spans[idx + 1][0] if idx + 1 < len(header_spans) else header_end
+        line_end = text.find("\n", imp_start)
+        line_end_incl = min(span_limit, len(text) if line_end < 0 else line_end + 1)
         orig_line = text[line_start:line_end_incl]
+        # Guard against multi-line `public\nimport` edge case: only rewrite clean single-line form.
+        if not re.match(r"^[ \t]*public[ \t]+import[ \t]+", orig_line):
+            continue
 
         if used_in_proof:
             new_line = re.sub(r"^([ \t]*)public[ \t]+import\b", r"\1import", orig_line, count=1)
@@ -678,14 +829,12 @@ def check_and_fix_public_imports(
             if remove_unused_imports:
                 edits.append((line_start, line_end_incl, ""))
                 suggestion = f"Remove unused `public import {mod}`"
-                fixed_flag = apply_fix
             else:
                 new_line = re.sub(r"^([ \t]*)public[ \t]+import\b", r"\1import", orig_line, count=1)
                 edits.append((line_start, line_end_incl, new_line))
                 suggestion = (
                     f"Downgrade to `import {mod}` (or pass `--remove-unused-imports` to delete)"
                 )
-                fixed_flag = apply_fix
             findings.append(
                 Finding(
                     rule="unused-public-import",
@@ -697,7 +846,7 @@ def check_and_fix_public_imports(
                         "(neither public signatures nor proof bodies)."
                     ),
                     suggestion=suggestion,
-                    fixed=fixed_flag,
+                    fixed=apply_fix,
                 )
             )
 
@@ -715,13 +864,12 @@ def check_and_fix_public_imports(
 
 
 def suggest_pr_title_fix(title: str) -> str:
-    """Synthesize a minimal valid conventional PR title matching `.github/workflows/pr-title.yml`."""
-    cleaned = " ".join(title.strip().split())
-    cleaned = cleaned.rstrip(". ")
+    """Synthesize a minimal valid conventional PR title guaranteed to match `PR_TITLE_RE`."""
+    cleaned = " ".join(title.strip().split()).rstrip(". ")
     if not cleaned:
         return "chore(scope): describe change"
 
-    m = re.match(r"^([A-Za-z]+)(\([^)]*\))?\s*:\s*(.*)$", cleaned)
+    m = re.match(r"^([A-Za-z]+)(\([^)]*\))?!?[\s]*:[\s]*(.*)$", cleaned)
     if m:
         kind = m.group(1).lower()
         scope = m.group(2) or ""
@@ -739,11 +887,16 @@ def suggest_pr_title_fix(title: str) -> str:
             kind = "feat"
         if scope == "()":
             scope = ""
-        if not desc:
-            desc = "update implementation"
-        return f"{kind}{scope}: {desc}"
+        if len(desc) < 2:
+            desc = f"update {desc}" if desc else "update implementation"
+        candidate = f"{kind}{scope}: {desc}"
+    else:
+        desc = cleaned if len(cleaned) >= 2 else f"update {cleaned}"
+        candidate = f"feat: {desc}"
 
-    return f"feat: {cleaned}"
+    if not PR_TITLE_RE.match(candidate):
+        return "chore(scope): describe change"
+    return candidate
 
 
 def check_pr_title(title: str | None) -> list[Finding]:
@@ -781,7 +934,10 @@ def check_pr_title(title: str | None) -> list[Finding]:
 
 
 def _extract_main_results_bullets(text: str) -> tuple[bool, list[tuple[int, str]]]:
-    """Extract `(has_section, [(line_1based, ident), ...])` from a module's `/-! ... -/` docstring."""
+    """Extract `(has_section, [(line_1based, ident), ...])` from a module's `/-! ... -/` docstring.
+
+    Only parses colon-headed bullet heads (`* `foo`: ...`), matching `check_changed_files.py`.
+    """
     docs = extract_docstrings(text)
     for start, raw_doc in docs:
         if start < 3 or not text.startswith("/-!", start - 3):
@@ -795,32 +951,40 @@ def _extract_main_results_bullets(text: str) -> tuple[bool, list[tuple[int, str]
         base_line = _offset_to_line(text, start + hm.end())
         idents: list[tuple[int, str]] = []
         for idx, line in enumerate(section.splitlines()):
-            bm = _BULLET_HEAD_RE.match(line)
+            bm = _COLON_BULLET_RE.match(line)
             if not bm:
                 continue
             head = bm.group(1)
             for im in _BACKTICK_IDENT_RE.finditer(head):
-                idents.append((base_line + idx, im.group(1)))
+                ident = im.group(1)
+                if len(ident) >= 2:
+                    idents.append((base_line + idx, ident))
         return True, idents
     return False, []
 
 
-def _declared_names_in_file(text: str) -> set[str]:
-    """Collect declared full and tail names in a Lean source file."""
+def _declared_names_in_file(text: str) -> tuple[set[str], bool]:
+    """Collect declared full and tail names in a Lean source file, plus `has_macro_gen`."""
     try:
         _, syntax_masked = masks(text)
     except ValueError:
-        return set()
+        return set(), True
+    has_macro_gen = bool(_MACRO_GENERATED_FILE_RE.search(syntax_masked))
     names: set[str] = set()
-    ns_stack: list[str] = []
+    # Stack of `(kind, ns_name_or_none)` so `section ... end` never corrupts enclosing `namespace`.
+    scope_stack: list[tuple[str, str | None]] = []
     for line in syntax_masked.splitlines():
-        nm = _NAMESPACE_RE.match(line)
+        nm = _NS_DECL_RE.match(line)
         if nm:
-            ns_stack.append(nm.group(1))
+            scope_stack.append(("namespace", nm.group(1)))
+            continue
+        sm = _SECTION_OPEN_RE.match(line)
+        if sm:
+            scope_stack.append(("section", sm.group(2)))
             continue
         em = _END_RE.match(line)
-        if em and ns_stack:
-            ns_stack.pop()
+        if em and scope_stack:
+            scope_stack.pop()
             continue
         dm = _DECL_HEADER_RE.match(line)
         if not dm:
@@ -830,10 +994,10 @@ def _declared_names_in_file(text: str) -> set[str]:
             continue
         names.add(decl)
         names.add(decl.rsplit(".", 1)[-1])
-        if ns_stack:
-            full = ".".join([*ns_stack, decl])
-            names.add(full)
-    return names
+        ns_parts = [ns for kind, ns in scope_stack if kind == "namespace" and ns]
+        if ns_parts:
+            names.add(".".join([*ns_parts, decl]))
+    return names, has_macro_gen
 
 
 def check_main_results_preservation(
@@ -880,26 +1044,48 @@ def check_main_results_preservation(
                 )
 
     if cur_has and cur_idents:
-        declared = _declared_names_in_file(text)
-        for line_no, ident in cur_idents:
-            tail = ident.rsplit(".", 1)[-1]
-            if ident not in declared and tail not in declared:
-                findings.append(
-                    Finding(
-                        rule="main-results-missing-decl",
-                        severity="warning",
-                        path=rel,
-                        line=line_no,
-                        message=(
-                            f"`## Main results` bullet references `{ident}`, which is not declared "
-                            "in this module."
-                        ),
-                        suggestion=(
-                            f"Update or remove `{ident}` in `## Main results` so it matches a "
-                            "declared theorem/definition."
-                        ),
+        declared, has_macro_gen = _declared_names_in_file(text)
+        # Barrel/umbrella re-export modules (zero local declarations) and macro-generated files
+        # (`@[to_additive]`, `enc_structure`, etc.) validly document re-exported/generated names.
+        if declared and not has_macro_gen:
+            # Also collect tails from direct `public import CslibFrontier.*` submodules so
+            # umbrella/re-exporting modules documenting imported results aren't falsely flagged.
+            reexported_tails: set[str] = set()
+            try:
+                _, hdr_spans = parse_header_spans_text(text)
+                for _, imp in hdr_spans:
+                    if imp.is_public and imp.module.startswith("CslibFrontier."):
+                        sub = root / (imp.module.replace(".", "/") + ".lean")
+                        if sub.is_file():
+                            sub_names, _ = _declared_names_in_file(
+                                sub.read_text(encoding="utf-8", errors="replace")
+                            )
+                            reexported_tails.update(sub_names)
+            except (AmbiguousHeader, OSError):
+                pass
+            known = declared | reexported_tails
+            for line_no, ident in cur_idents:
+                tail = ident.rsplit(".", 1)[-1]
+                # Skip Lean auto-generated anonymous instance names (`instFoo`).
+                if tail.startswith("inst") and len(tail) > 4 and tail[4].isupper():
+                    continue
+                if ident not in known and tail not in known:
+                    findings.append(
+                        Finding(
+                            rule="main-results-missing-decl",
+                            severity="warning",
+                            path=rel,
+                            line=line_no,
+                            message=(
+                                f"`## Main results` bullet references `{ident}`, which is not declared "
+                                "in this module."
+                            ),
+                            suggestion=(
+                                f"Update or remove `{ident}` in `## Main results` so it matches a "
+                                "declared theorem/definition."
+                            ),
+                        )
                     )
-                )
     return findings
 
 
@@ -979,26 +1165,39 @@ def coach_files(
         else:
             scope_lines = added_lines[rel]
 
-        # Run line-count-preserving deprecated conditional rewrite first so diff-hunk
-        # line numbers stay exact for dead `@[local simp]` detection below.
+        # Run line-count-preserving deprecated conditional rewrite first, then public import check
+        # (both preserve line numbers of downstream declarations unless deleting unused imports),
+        # then dead `@[local simp]` removal last so `scope_lines` stays exact across rules.
         cur, f_cond = check_and_fix_deprecated_conds(
             rel, cur, scope_lines=scope_lines, apply_fix=apply_fix
         )
         report.findings.extend(f_cond)
 
-        cur, f_simp = check_and_fix_dead_local_simp(
-            rel, cur, scope_lines=scope_lines, apply_fix=apply_fix
-        )
-        report.findings.extend(f_simp)
-
         cur, f_imp = check_and_fix_public_imports(
             root,
             rel,
             cur,
+            scope_lines=scope_lines,
             apply_fix=apply_fix,
             remove_unused_imports=remove_unused_imports,
         )
         report.findings.extend(f_imp)
+
+        # If `--remove-unused-imports` deleted lines above, recompute exact shift for `scope_lines`.
+        simp_scope = scope_lines
+        if apply_fix and remove_unused_imports and scope_lines is not None:
+            deleted_lines = sorted(
+                f.line for f in f_imp if f.fixed and f.rule == "unused-public-import"
+            )
+            if deleted_lines:
+                simp_scope = {
+                    ln - sum(1 for d in deleted_lines if d < ln) for ln in scope_lines
+                }
+
+        cur, f_simp = check_and_fix_dead_local_simp(
+            rel, cur, scope_lines=simp_scope, apply_fix=apply_fix
+        )
+        report.findings.extend(f_simp)
 
         report.findings.extend(
             check_main_results_preservation(root, rel, cur, base_sha=base_sha)
@@ -1011,15 +1210,23 @@ def coach_files(
             sim, _ = check_and_fix_deprecated_conds(
                 rel, sim, scope_lines=scope_lines, apply_fix=True
             )
-            sim, _ = check_and_fix_dead_local_simp(
-                rel, sim, scope_lines=scope_lines, apply_fix=True
-            )
-            sim, _ = check_and_fix_public_imports(
+            sim, f_sim_imp = check_and_fix_public_imports(
                 root,
                 rel,
                 sim,
+                scope_lines=scope_lines,
                 apply_fix=True,
                 remove_unused_imports=remove_unused_imports,
+            )
+            sim_scope = scope_lines
+            if remove_unused_imports and scope_lines is not None:
+                del_lns = sorted(
+                    f.line for f in f_sim_imp if f.fixed and f.rule == "unused-public-import"
+                )
+                if del_lns:
+                    sim_scope = {ln - sum(1 for d in del_lns if d < ln) for ln in scope_lines}
+            sim, _ = check_and_fix_dead_local_simp(
+                rel, sim, scope_lines=sim_scope, apply_fix=True
             )
             preview_text = sim
 
@@ -1057,15 +1264,18 @@ def run_preflight_companion(
         cmd.extend(["--title", title])
     if body_file is not None:
         cmd.extend(["--body-file", str(body_file)])
-    proc = subprocess.run(
-        cmd,
-        capture_output=True,
-        stdin=subprocess.DEVNULL,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=180,
-    )
+    try:
+        proc = subprocess.run(
+            cmd,
+            capture_output=True,
+            stdin=subprocess.DEVNULL,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=180,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return 2, f"pr_preflight execution failed: {exc}"
     out = (proc.stdout or proc.stderr or "").strip()
     return proc.returncode, out
 
@@ -1085,7 +1295,7 @@ def render_markdown(report: CoachReport, *, show_diff: bool = False) -> str:
         lines.append("|---|---|---|---|---|")
         for f in report.findings:
             status = "FIXED" if f.fixed else f.severity.upper()
-            loc = f"`{f.path}:{f.line}`" if f.path != "<PR title>" and f.path != "<PR body>" else f"`{f.path}`"
+            loc = f"`{f.path}:{f.line}`" if f.path not in {"<PR title>", "<PR body>"} else f"`{f.path}`"
             lines.append(
                 f"| `{f.rule}` | {status} | {loc} | {f.message} | {f.suggestion} |"
             )
@@ -1184,7 +1394,15 @@ def main(argv: list[str] | None = None) -> int:
             files = []
             for raw in args.files:
                 p = Path(raw)
-                rel = p.resolve().relative_to(root).as_posix() if p.is_absolute() else p.as_posix()
+                if p.is_absolute():
+                    try:
+                        rel = p.resolve().relative_to(root).as_posix()
+                    except ValueError as exc:
+                        raise CoachError(
+                            f"--files path {raw!r} is outside --root {root}"
+                        ) from exc
+                else:
+                    rel = p.as_posix()
                 files.append(rel)
             whole_file = True
         else:
