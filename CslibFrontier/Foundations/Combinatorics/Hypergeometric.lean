@@ -14,7 +14,6 @@ public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Foundations.Data.Finset.Markov
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 

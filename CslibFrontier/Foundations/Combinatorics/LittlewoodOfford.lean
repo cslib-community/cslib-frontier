@@ -7,9 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Combinatorics.CentralBinomial -- shake: keep
+public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
 public import Mathlib.Combinatorics.SetFamily.LYM
+import CslibFrontier.Foundations.Combinatorics.CentralBinomial
+import CslibFrontier.Foundations.Data.Fintype.AgreeOn
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
@@ -208,24 +210,15 @@ theorem sum_one_div_sqrt_card_ge_le {ι : Type*} (S : Finset ι) (a : ι → ℝ
 
 /-! ### Block-partition live sets and marginal frequencies -/
 
-private lemma card_filter_forall_eq {κ τ : Type*} [Fintype κ] [DecidableEq κ]
-    [Fintype τ] [DecidableEq τ] (S : Finset κ) (g : κ → τ) :
-    #{σ : κ → τ | ∀ j ∈ S, σ j = g j} * (Fintype.card τ) ^ #S = Fintype.card (κ → τ) := by
-  have heq : (univ.filter fun σ : κ → τ => ∀ j ∈ S, σ j = g j) =
-      Fintype.piFinset fun j => if j ∈ S then {g j} else univ := by
-    ext σ
-    simp only [mem_filter, mem_univ, true_and, Fintype.mem_piFinset]
-    exact forall_congr' fun j => by split_ifs <;> simp [*]
-  rw [heq, Fintype.card_piFinset, Fintype.card_fun]
-  simp only [apply_ite card, card_singleton, card_univ, prod_ite, prod_const_one, one_mul,
-    prod_const, ← pow_add, filter_notMem_eq_sdiff, card_sdiff_add_card_eq_card (subset_univ S)]
-
 /-- For any coordinate `j₀ : κ` and target value `t₀ : τ`, the number of functions `σ : κ → τ`
 with `σ j₀ = t₀` times `Fintype.card τ` equals `Fintype.card (κ → τ)`. -/
 theorem card_filter_eval_eq {κ τ : Type*} [Fintype κ] [DecidableEq κ] [Fintype τ] [DecidableEq τ]
     (j₀ : κ) (t₀ : τ) :
     #{σ : κ → τ | σ j₀ = t₀} * Fintype.card τ = Fintype.card (κ → τ) := by
-  simpa using card_filter_forall_eq {j₀} (fun _ => t₀)
+  have h := Fintype.card_filter_forall_mem_eq ({j₀} : Finset κ) (fun _ => t₀)
+  simp only [mem_singleton, forall_eq, card_compl, card_singleton] at h
+  rw [h, Fintype.card_fun, ← pow_succ,
+    Nat.sub_add_cancel (by simpa only [card_singleton] using card_le_univ ({j₀} : Finset κ))]
 
 /-- For any distinct coordinates `j₁ ≠ j₂` in `κ` and target values `t₁, t₂ : τ`, the number of
 functions `σ : κ → τ` with `σ j₁ = t₁ ∧ σ j₂ = t₂` times `(Fintype.card τ) ^ 2` equals
@@ -233,8 +226,12 @@ functions `σ : κ → τ` with `σ j₁ = t₁ ∧ σ j₂ = t₂` times `(Fint
 theorem card_filter_eval_eq_and_eval_eq {κ τ : Type*} [Fintype κ] [DecidableEq κ]
     [Fintype τ] [DecidableEq τ] {j₁ j₂ : κ} (hne : j₁ ≠ j₂) (t₁ t₂ : τ) :
     #{σ : κ → τ | σ j₁ = t₁ ∧ σ j₂ = t₂} * (Fintype.card τ) ^ 2 = Fintype.card (κ → τ) := by
-  simpa [card_pair hne, hne.symm] using
-    card_filter_forall_eq {j₁, j₂} (fun j => if j = j₁ then t₁ else t₂)
+  have h := Fintype.card_filter_forall_mem_eq ({j₁, j₂} : Finset κ)
+    (fun j => if j = j₁ then t₁ else t₂)
+  simp only [mem_insert, mem_singleton, forall_eq_or_imp, forall_eq, card_compl, card_pair hne,
+    hne.symm, ↓reduceIte] at h
+  rw [h, Fintype.card_fun, ← pow_add,
+    Nat.sub_add_cancel (by simpa only [card_pair hne] using card_le_univ ({j₁, j₂} : Finset κ))]
 
 /-- The live coordinate set `{blockVar j (σ j) | j : κ}` obtained by selecting one element
 `σ j : τ` from each block `j : κ`. -/
