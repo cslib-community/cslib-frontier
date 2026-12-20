@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing.RotationCertificate
-public import CslibFrontier.Computability.PolyTime.Graph.RotationSystem
-public import CslibFrontier.Computability.PolyTime.Graph.OrthogonalRoutes
 import CslibFrontier.Computability.Geometry.Orthogonal.PointPolyTime
+import CslibFrontier.Computability.PolyTime.Graph.OrthogonalRoutes
+import CslibFrontier.Computability.PolyTime.Graph.RotationSystem
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -27,12 +27,6 @@ public section
 namespace Cslib.Complexity.Graph.OrthogonalDrawing
 
 open Cslib.Orthogonal Turing.MultiTapeTM
-
-local instance : ListEncoding encPoint encRoute :=
-  inferInstanceAs (ListEncoding encPoint (encList encPoint))
-
-local instance : SizedListEncoding encPoint encRoute :=
-  inferInstanceAs (SizedListEncoding encPoint (encList encPoint))
 
 /-- Framed binary graph followed by its binary-coordinate drawing. -/
 abbrev encDrawingInput := encProd encGraph encOrthogonalDrawing

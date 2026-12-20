@@ -238,6 +238,7 @@ end GapLin
 open GapLin
 
 /-- The reduction is polynomial-time. -/
+@[fun_prop]
 theorem GapLin.computableInPolyTime_reduce :
     ComputableInPolyTime reduce encCNF XORSAT.encoding := by
   have := XORSAT.computableInPolyTime_sum

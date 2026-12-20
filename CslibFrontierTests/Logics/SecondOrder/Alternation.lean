@@ -29,11 +29,13 @@ local instance (priority := low) instEmptyStructure (M : Type) : Language.empty.
   funMap f := f.elim
   RelMap r := r.elim
 
-private abbrev unarySym : (Cslib.Logic.ESO.varLanguage (fun _ : Unit => 1)).Relations 1 :=
+/-- Unary second-order relation symbol for `existsNonemptyUnary` and
+`nonprenexNonemptySentence`. -/
+@[expose] def unarySym : (Cslib.Logic.ESO.varLanguage (fun _ : Unit => 1)).Relations 1 :=
   ⟨(), rfl⟩
 
 /-- `∃ R : unary, ∃ x, R(x)` as a `Σ_1^1` prenex sentence over the empty language. -/
-def existsNonemptyUnary : PrefixSentence Language.empty true 1 :=
+@[expose] def existsNonemptyUnary : PrefixSentence Language.empty true 1 :=
   .cons (ι := Unit) inferInstance (fun _ => 1)
     (.nil (∃' Relations.boundedFormula₁ (Sum.inr unarySym) &0))
 
@@ -63,7 +65,7 @@ theorem test_realize_toSentence_and_neg :
   exact fun ⟨x⟩ => x.elim
 
 /-- A `Σ_1^1` sentence over `L.sum orderLanguage` expressing `∃ x y, x < y`. -/
-def hasOrderedPair :
+@[expose] def hasOrderedPair :
     PrefixSentence (Language.empty.sum Cslib.Logic.ESO.orderLanguage) true 1 :=
   .cons (ι := Empty) inferInstance Empty.elim
     (.nil (∃' ∃' Relations.boundedFormula₂ (Sum.inl (Sum.inr Cslib.Logic.ESO.ltSym)) &0 &1))
@@ -99,21 +101,34 @@ theorem test_withLinearOrder_fin2_fin1 :
     have hcard : Nat.card (Fin 1) = 1 := Nat.card_fin 1
     omega
 
-/-- Prenex normalization turns a non-prenex `SO.Sentence` (`∀ x, ∃ R, R(x)`) into a `Σ_k^1`
-`PrefixSentence` holding on both `Empty` and `Bool`. -/
+/-- A non-prenex `SO.Sentence` (`∃ x, ∃ R : unary, R(x)`) that holds iff the carrier is
+nonempty. -/
+@[expose] def nonprenexNonemptySentence : Cslib.Logic.SO.Sentence Language.empty :=
+  Cslib.Logic.SO.BoundedFormula.ex
+    (Cslib.Logic.SO.BoundedFormula.exRel (fun _ : Unit => 1)
+      (.ofFirstOrder (Relations.boundedFormula₁ (Sum.inr unarySym) &0)))
+
+/-- Prenex normalization turns `nonprenexNonemptySentence` into an equivalent `Σ_k^1`
+`PrefixSentence` on every empty-language structure, rejecting `Empty` and accepting `Bool`. -/
 theorem test_exists_prefixSentence_nonprenex :
     ∃ (k : ℕ) (Φ : PrefixSentence Language.empty true k),
-      Φ.Realize Empty ∧ Φ.Realize Bool := by
-  let φ : Cslib.Logic.SO.Sentence Language.empty :=
-    .all (Cslib.Logic.SO.BoundedFormula.exRel (fun _ : Unit => 1)
-      (.ofFirstOrder (Relations.boundedFormula₁ (Sum.inr unarySym) &0)))
-  obtain ⟨k, Φ, hΦ⟩ := Cslib.Logic.SO.Sentence.exists_prefixSentence.{0, 0, 0} φ
-  refine ⟨k, Φ, (hΦ Empty).1 fun x => x.elim, (hΦ Bool).1 fun _ => ?_⟩
-  rw [Cslib.Logic.SO.BoundedFormula.realize_exRel]
-  refine ⟨fun _ => Set.univ, ?_⟩
-  let _ := Cslib.Logic.ESO.varLanguage.structure (M := Bool) (arity := fun _ : Unit => 1)
-    (fun _ => Set.univ)
-  trivial
+      (∀ (M : Type) [Language.empty.Structure M],
+        Φ.Realize M ↔ nonprenexNonemptySentence.Realize M) ∧
+        ¬ Φ.Realize Empty ∧ Φ.Realize Bool := by
+  obtain ⟨k, Φ, hΦ⟩ :=
+    Cslib.Logic.SO.Sentence.exists_prefixSentence.{0, 0, 0} nonprenexNonemptySentence
+  refine ⟨k, Φ, fun M _ => (hΦ M).symm, ?_, ?_⟩
+  · rw [← hΦ Empty, Cslib.Logic.SO.Sentence.Realize, nonprenexNonemptySentence,
+      Cslib.Logic.SO.BoundedFormula.realize_ex]
+    exact fun ⟨x, _⟩ => x.elim
+  · rw [← hΦ Bool, Cslib.Logic.SO.Sentence.Realize, nonprenexNonemptySentence,
+      Cslib.Logic.SO.BoundedFormula.realize_ex]
+    refine ⟨true, ?_⟩
+    rw [Cslib.Logic.SO.BoundedFormula.realize_exRel]
+    refine ⟨fun _ => Set.univ, ?_⟩
+    let _ := Cslib.Logic.ESO.varLanguage.structure (M := Bool) (arity := fun _ : Unit => 1)
+      (fun _ => Set.univ)
+    trivial
 
 /-- The class of nonempty finite structures is `Σ_1^1`-definable, its complement is
 `Π_1^1`-definable, and it is `SO`-definable via prenex normalization. -/

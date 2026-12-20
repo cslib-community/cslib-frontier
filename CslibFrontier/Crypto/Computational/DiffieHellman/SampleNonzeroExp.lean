@@ -26,6 +26,8 @@ Sampling an exponent uniformly from the nonzero residues `{1, ..., F.order d - 1
 
 * `Cslib.Crypto.PrimeOrderGroupFamily.sampleNonzeroExp`: strict-PPT sampler for an almost uniform
   nonzero exponent in `{1, ..., F.order d - 1}`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.sampleNonzeroExpUnit`: `sampleNonzeroExp` lifted into the
+  unit group `(ZMod (F.order d))ˣ`.
 
 ## Main results
 
@@ -35,6 +37,8 @@ Sampling an exponent uniformly from the nonzero residues `{1, ..., F.order d - 1
   `{1, ..., F.order d - 1}` and nonvanishing in `ZMod (F.order d)`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.closeTo_sampleNonzeroExp_units`: `1 / 2 ^ n` statistical
   closeness to uniform units `(ZMod (F.order d))ˣ`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.closeTo_sampleNonzeroExpUnit`: `1 / 2 ^ n` statistical
+  closeness of `sampleNonzeroExpUnit` to `PMF.uniformOfFintype (ZMod (F.order d))ˣ`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.advantage_bind_sampleNonzeroExp_units_le`: replacing
   `sampleNonzeroExp` with a uniform draw from `(ZMod (F.order d))ˣ` changes `Game.advantage` by at
   most `1 / 2 ^ n`.
@@ -211,5 +215,34 @@ theorem advantage_bind_sampleNonzeroExp_le (n : ℕ) (d : F.Desc)
   exact (Game.advantage_triangle _
     ((PMF.uniformOfFintype (ZMod (F.order d))ˣ).bind fun u => k (u : ZMod (F.order d))) _).trans
     (add_le_add (F.advantage_bind_sampleNonzeroExp_units_le n d k) hunits)
+
+/-- `sampleNonzeroExp n d` lifted directly into `(ZMod (F.order d))ˣ` (mapping `0` to `1` off the
+support). -/
+@[expose] noncomputable def sampleNonzeroExpUnit (n : ℕ) (d : F.Desc) :
+    ProbComp (ZMod (F.order d))ˣ :=
+  letI : Fact (F.order d).Prime := ⟨F.prime_order d⟩
+  (fun r : ℕ =>
+    if h : (r : ZMod (F.order d)) = 0 then (1 : (ZMod (F.order d))ˣ)
+    else Units.mk0 (r : ZMod (F.order d)) h) <$> F.sampleNonzeroExp n d
+
+/-- `sampleNonzeroExpUnit n d` is within statistical distance `1 / 2 ^ n` of uniform units
+`PMF.uniformOfFintype (ZMod (F.order d))ˣ`. -/
+theorem closeTo_sampleNonzeroExpUnit (n : ℕ) (d : F.Desc) :
+    CloseTo (PMF.uniformOfFintype (ZMod (F.order d))ˣ)
+      (ProbComp.eval (F.sampleNonzeroExpUnit n d)) (1 / 2 ^ n : ℝ≥0) := by
+  let _ : Fact (F.order d).Prime := ⟨F.prime_order d⟩
+  let toUnit : ZMod (F.order d) → (ZMod (F.order d))ˣ :=
+    fun z => if h : z = 0 then 1 else Units.mk0 z h
+  have hL : PMF.uniformOfFintype (ZMod (F.order d))ˣ =
+      ((PMF.uniformOfFintype (ZMod (F.order d))ˣ).map Units.val).map toUnit := by
+    rw [PMF.map_comp, show toUnit ∘ Units.val = id from funext fun u => by
+      simp [toUnit, u.ne_zero], PMF.map_id]
+  have hR : ProbComp.eval (F.sampleNonzeroExpUnit n d) =
+      ((ProbComp.eval (F.sampleNonzeroExp n d)).map
+        (Nat.cast : ℕ → ZMod (F.order d))).map toUnit := by
+    simp only [sampleNonzeroExpUnit, ProbComp.eval_map, PMF.map_comp]
+    rfl
+  rw [hL, hR]
+  exact ((F.closeTo_sampleNonzeroExp_units n d).symm).map toUnit
 
 end Cslib.Crypto.PrimeOrderGroupFamily

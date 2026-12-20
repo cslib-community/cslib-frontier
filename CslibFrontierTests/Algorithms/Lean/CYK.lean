@@ -11,6 +11,8 @@ public import CslibFrontier.Algorithms.Lean.CYK.Basic
 public import CslibFrontier.Algorithms.Lean.Parsing.Earley
 public import CslibFrontier.Algorithms.WordRAM.CYK
 
+meta import CslibFrontier.Algorithms.Lean.CYK.Basic
+
 /-!
 # The Cocke–Younger–Kasami algorithm: worked examples
 
@@ -19,8 +21,13 @@ without `ε`, whose start symbol occurs on a right-hand side, and the balanced-p
 language with the rule `S → ε`. Each grammar gets accepted and rejected words, including the
 empty word, through `cyk`, through the `Decidable` instance on language membership, and through
 the Word-RAM program `cykProgram` and its running-time certificates. The file also checks that the
-bundled `nilRule` invariant is not vacuous.
+bundled `nilRule` invariant is not vacuous. Two grammars outside Chomsky normal form, one with an
+`ε`-rule and a unit cycle and one without `ε`, are recognized through `cykRecognize`, checked by
+`#guard`: the conversion to Chomsky normal form keeps its fixed-point computations unexposed, so
+the kernel does not unfold it.
 -/
+
+set_option linter.hashCommand false
 
 public section
 
@@ -262,5 +269,37 @@ example : Nonempty (ContextFreeGrammar.ParseTree anbn.toCFG (.nonterminal N.X)
     ((derivable_cyk_nonterminal_iff_mem_table (G := anbn) (w := ['a', 'a', 'b', 'b'])
       (L := 4) (i := 1) (j := 4) (by decide) (by decide) (by decide) (show anbn.NT from N.X)).mpr
       (by decide))
+
+/-! ### Arbitrary context-free grammars, through conversion to Chomsky normal form -/
+
+/-- Balanced parentheses with an `ε`-rule, a right-hand side of length three containing terminals,
+and the unit cycle `S → U → S`, writing `S = false` and `U = true`:
+`S → ε | ( S ) | S S | U`, `U → S`. -/
+private meta abbrev parens : ContextFreeGrammar Char where
+  NT := Bool
+  initial := false
+  rules := {⟨false, []⟩, ⟨false, [.terminal '(', .nonterminal false, .terminal ')']⟩,
+    ⟨false, [.nonterminal false, .nonterminal false]⟩, ⟨false, [.nonterminal true]⟩,
+    ⟨true, [.nonterminal false]⟩}
+
+#guard cykRecognize parens []
+#guard cykRecognize parens ['(', ')']
+#guard cykRecognize parens ['(', '(', ')', ')']
+#guard cykRecognize parens ['(', ')', '(', ')']
+#guard !cykRecognize parens ['(', ')', ')']
+#guard !cykRecognize parens [')', '(']
+
+/-- `{aⁿbⁿ | n ≥ 1}` as `S → a S b | a b`, with no `ε`-rule: the converted grammar gets no rule
+`S → ε`. -/
+private meta abbrev anbnCFG : ContextFreeGrammar Char where
+  NT := Unit
+  initial := ()
+  rules := {⟨(), [.terminal 'a', .nonterminal (), .terminal 'b']⟩,
+    ⟨(), [.terminal 'a', .terminal 'b']⟩}
+
+#guard !cykRecognize anbnCFG []
+#guard cykRecognize anbnCFG ['a', 'b']
+#guard cykRecognize anbnCFG ['a', 'a', 'b', 'b']
+#guard !cykRecognize anbnCFG ['a', 'b', 'a', 'b']
 
 end CslibFrontierTests.CYK

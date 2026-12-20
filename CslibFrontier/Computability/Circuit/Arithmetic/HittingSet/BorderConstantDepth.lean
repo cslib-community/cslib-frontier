@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.BorderConstantDepth
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ConstantDepth
 import CslibFrontier.Computability.Circuit.Arithmetic.BorderDeterminantal
 import CslibFrontier.Computability.Circuit.Arithmetic.PowerSeriesHensel
-import CslibFrontier.Foundations.Combinatorics.Design.ReedSolomon
+import CslibFrontier.Foundations.Data.Nat.LogTwoRpow
 import Mathlib.Algebra.CharZero.Infinite
 
 /-!
@@ -139,31 +139,6 @@ private theorem lt_two_mul_dim_pow {t : ℕ} (ht : 1 ≤ t) (n : ℕ) :
     _ ≤ 2 ^ ((Nat.log 2 n / (8 * t) + 1) * (8 * t)) :=
         Nat.pow_le_pow_right two_pos (by rw [mul_comm]; omega)
     _ = (2 * dim t n) ^ (8 * t) := by rw [pow_mul, dim, pow_succ, mul_comm]
-
-private theorem map_shift_ringHom {R S σ : Type*} [CommSemiring R] [CommSemiring S]
-    (φ : R →+* S) (a : σ → R) (p : MvPolynomial σ R) :
-    MvPolynomial.map φ (shift a p) = shift (φ ∘ a) (MvPolynomial.map φ p) := by
-  have h : (MvPolynomial.map φ).comp (shift a : _ →ₐ[R] _).toRingHom =
-      (shift (φ ∘ a) : _ →ₐ[S] _).toRingHom.comp (MvPolynomial.map φ) :=
-    ringHom_ext (fun r => by simp [shift]) fun i => by simp [shift_X]
-  exact RingHom.congr_fun h p
-
-private theorem map_truncateTotalDegree {R S σ : Type*} [CommSemiring R] [CommSemiring S]
-    (φ : R →+* S) (D : ℕ) (p : MvPolynomial σ R) :
-    MvPolynomial.map φ (truncateTotalDegree D p) =
-      truncateTotalDegree D (MvPolynomial.map φ p) := by
-  ext m
-  simp only [coeff_map, coeff_truncateTotalDegree, apply_ite φ, map_zero]
-
-private theorem map_lastVariableEquiv {R S : Type*} [CommSemiring R] [CommSemiring S]
-    (φ : R →+* S) (N : ℕ) (p : MvPolynomial (Fin (N + 1)) R) :
-    (lastVariableEquiv R N p).map (MvPolynomial.map φ) =
-      lastVariableEquiv S N (MvPolynomial.map φ p) := by
-  have h : (Polynomial.mapRingHom (MvPolynomial.map φ)).comp (lastVariableEquiv R N).toRingHom =
-      (lastVariableEquiv S N).toRingHom.comp (MvPolynomial.map φ) :=
-    ringHom_ext (fun r => by simp) fun i => by
-      refine Fin.lastCases ?_ (fun k => ?_) i <;> simp
-  exact RingHom.congr_fun h p
 
 private theorem map_iterate_derivative {A B : Type*} [CommSemiring A] [CommSemiring B]
     (φ : A →+* B) (j : ℕ) (p : Polynomial A) :
@@ -490,8 +465,7 @@ theorem eventually_isHittingSet_constantDepthHittingSet_border (K : Type*) [Fiel
   set ν := dim t n
   set δ := depth t n
   have hlt_n : n < (2 * ν) ^ (8 * t) := lt_two_mul_dim_pow ht n
-  have hprime : max (numVars t n) 2 ≤ prime t n :=
-    (Nat.find_spec (Nat.exists_infinite_primes (max (numVars t n) 2))).left
+  have hprime : max (numVars t n) 2 ≤ prime t n := le_prime t n
   have hle_prime : n ≤ prime t n ^ (8 * t + 2) := by
     have hν4 : 4 ≤ ν := (le_max_left _ _).trans hν_big
     have hδ1 : 1 ≤ δ := Nat.le_log_of_pow_le one_lt_two (Nat.le_log_of_pow_le one_lt_two hν4)
@@ -509,16 +483,8 @@ theorem eventually_isHittingSet_constantDepthHittingSet_border (K : Type*) [Fiel
     simpa only [card_univ, Fintype.card_fin] using
       (isSetMultilinear_immFormula (K := K) (d := δ) ν).isSetMultilinear_polynomial.totalDegree_le
   have hS : ∀ i j : Fin n, i ≠ j →
-      #(univ.map (block t n i) ∩ univ.map (block t n j)) ≤ 8 * t + 1 := by
-    intro i j hij
-    refine (isDesign_rsDesign (k := 8 * t + 2) ((le_max_left _ _).trans hprime)).right _ _ ?_
-    intro heq
-    apply hij
-    have hval := congrArg Fin.val ((Fintype.equivFin _).symm.injective heq)
-    simp only [Fintype.card_fun, Fintype.card_fin, ZMod.card] at hval
-    rw [Nat.mod_eq_of_lt (i.isLt.trans_le hle_prime),
-      Nat.mod_eq_of_lt (j.isLt.trans_le hle_prime)] at hval
-    exact Fin.ext hval
+      #(univ.map (block t n i) ∩ univ.map (block t n j)) ≤ 8 * t + 1 :=
+    fun _ _ hij => card_inter_block_le hle_prime hij
   refine isHittingSet_generatorHittingSet_of_border_hard hmul hdeg hS fun G hG hGΔ => ?_
   have hrc : SPFormula.rootCost (n ^ c * B) δ ≤ ν ^ (64 * t * c + 7) := by
     have hs : n ^ c * B + 1 ≤ (B + 1) * (2 ^ (8 * t * c) * ν ^ (8 * t * c)) := by
@@ -591,10 +557,7 @@ private theorem border_rpow_wrap {K : Type*} [Field K] (c : ℕ) {ε : ℝ} (hε
     {P : ℕ → ℕ → Prop} (hP : ∀ t, 1 ≤ t → ∀ᶠ n in atTop, P t n) :
     ∀ᶠ n in atTop, P ⌈ε⁻¹⌉₊ n ∧
       ((constantDepthHittingSet K c ⌈ε⁻¹⌉₊ n).card : ℝ) ≤ 2 ^ ((n : ℝ) ^ ε) := by
-  have hpos : (0 : ℝ) < ⌈ε⁻¹⌉₊ := (inv_pos.mpr hε).trans_le (Nat.le_ceil _)
-  have ht : 1 ≤ ⌈ε⁻¹⌉₊ := by exact_mod_cast hpos
-  have htε : 1 / (⌈ε⁻¹⌉₊ : ℝ) ≤ ε := by
-    rw [one_div, inv_le_comm₀ hpos hε]; exact Nat.le_ceil _
+  obtain ⟨ht, htε⟩ := Nat.one_le_ceil_inv_and hε
   filter_upwards [hP _ ht, eventually_card_constantDepthHittingSet_le K c _ ht,
     eventually_ge_atTop 1] with n hp hc hn
   exact ⟨hp, hc.trans (Real.rpow_le_rpow_of_exponent_le one_le_two

@@ -14,7 +14,6 @@ public import CslibFrontier.Computability.Pebbling.Reversible
 import CslibFrontier.Computability.Circuit.SpanProgram.RankLowerBound
 import CslibFrontier.Computability.Communication.Lifting.ProtocolRank
 import CslibFrontier.Computability.Pebbling.LiftedRank
-import Mathlib.Algebra.Field.Rat
 
 /-!
 # Monotone span programs and formulas for generation

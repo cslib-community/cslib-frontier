@@ -16,8 +16,8 @@ public import CslibFrontier.Logics.Propositional.Tseitin
 import CslibFrontier.Foundations.Data.Finset.CardFilter
 import CslibFrontier.Foundations.Semantics.LTS.RelSeries
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Resolution
+import CslibFrontier.Logics.Propositional.CNF.Eval
 import CslibFrontier.Logics.Propositional.Resolution.PigeonholeSpace
-import CslibFrontier.Logics.Propositional.Resolution.Tseitin
 import CslibFrontier.Logics.Propositional.Resolution.TseitinExpander
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Linarith
@@ -400,9 +400,7 @@ private theorem eval_forcedEval_complementAxiom_eq_zero [Nontrivial R] {p : ℕ}
       intro h
       have h1 := congrArg (fun f => f (v, true)) h
       simp at h1
-    have hne_0 (b' : Bool) : (0 : Literal V →₀ ℕ) ≠ Finsupp.single (v, b') 1 :=
-      (Finsupp.single_ne_zero.2 Nat.one_ne_zero).symm
-    cases b <;> simp [MvPolynomial.coeff_X, MvPolynomial.coeff_one, hne_tf, hne_tf.symm, hne_0]
+    cases b <;> simp [MvPolynomial.coeff_X, MvPolynomial.coeff_one, hne_tf, hne_tf.symm]
   have hlit_eval :
       forcedEval (R := R) S σ d (v, true) + forcedEval (R := R) S σ d (v, false) = 1 := by
     by_cases hv : v ∈ d
@@ -666,10 +664,7 @@ theorem CNF.DuplicatorStrategy.add_two_le_of_pcr_refutableInSpace [Fintype V] [N
   have hs1 : 1 ≤ s := h.one_le
   have hk1 : 1 ≤ k := by
     have hunsat : ¬ φ.Satisfiable := CNF.not_satisfiable_of_pcr_refutableInSpace h
-    have hne : φ ≠ [] := by
-      rintro rfl
-      exact hunsat ⟨fun _ => false, by simp [CNF.eval]⟩
-    obtain ⟨c, hc⟩ := List.exists_mem_of_ne_nil φ hne
+    obtain ⟨c, hc⟩ := List.exists_mem_of_ne_nil φ (CNF.ne_nil_of_not_satisfiable hunsat)
     have hcne : c ≠ [] := by
       rintro rfl
       obtain ⟨σ, d, hσ⟩ := S.nonempty

@@ -34,8 +34,8 @@ linear-programming duality over linearly ordered fields, with extensions to infi
   with `y ᵥ* A = 0`.
 * `Matrix.not_exists_mulVec_le_iff`: the certificate form, `A *ᵥ x ≤ b` is infeasible iff
   there is `y ≥ 0` with `y ᵥ* A = 0` and `y ⬝ᵥ b < 0`.
-* `Matrix.exists_nonneg_mulVec_eq_iff`: the equality form, `A *ᵥ x = b` has a solution `x ≥ 0`
-  iff `0 ≤ y ⬝ᵥ b` whenever `0 ≤ y ᵥ* A`.
+* `Cslib.ForMathlib.Matrix.exists_nonneg_mulVec_eq_iff`: the equality form, `A *ᵥ x = b` has a
+  solution `x ≥ 0` iff `0 ≤ y ⬝ᵥ b` whenever `0 ≤ y ᵥ* A`.
 * `Matrix.not_exists_nonneg_mulVec_eq_iff`: its certificate form.
 * `Matrix.exists_prob_mulVec_le_zero_iff`: the simplex form, some probability vector `x` has
   `A *ᵥ x ≤ 0` iff no `y ≥ 0` has `1 ≤ (y ᵥ* A) j` for every column `j`.
@@ -82,6 +82,13 @@ theorem not_exists_mulVec_le_iff (A : Matrix ι κ K) (b : ι → K) :
   push Not
   rfl
 
+end Matrix
+
+namespace Cslib.ForMathlib.Matrix
+
+variable {K : Type*} [Field K] [LinearOrder K] [IsStrictOrderedRing K]
+variable {ι κ : Type*} [Fintype ι] [Fintype κ]
+
 /-- **Farkas' lemma**, equality form: `A *ᵥ x = b` has a solution `x ≥ 0` iff `0 ≤ y ⬝ᵥ b` for
 every `y` with `0 ≤ y ᵥ* A` [Schrijver1986, Corollary 7.1d]. -/
 theorem exists_nonneg_mulVec_eq_iff (A : Matrix ι κ K) (b : ι → K) :
@@ -111,11 +118,18 @@ theorem exists_nonneg_mulVec_eq_iff (A : Matrix ι κ K) (b : ι → K) :
   · simpa only [M, r, fromRows_mulVec, neg_mulVec, Sum.elim_inr, Sum.elim_inl, Pi.neg_apply,
       neg_le_neg_iff] using hx (.inr (.inl i))
 
+end Cslib.ForMathlib.Matrix
+
+namespace Matrix
+
+variable {K : Type*} [Field K] [LinearOrder K] [IsStrictOrderedRing K]
+variable {ι κ : Type*} [Fintype ι] [Fintype κ]
+
 /-- **Farkas' lemma**, equality certificate form: `A *ᵥ x = b` has no solution `x ≥ 0` iff some
 `y` has `0 ≤ y ᵥ* A` and `y ⬝ᵥ b < 0` [Schrijver1986, Corollary 7.1d]. -/
 theorem not_exists_nonneg_mulVec_eq_iff (A : Matrix ι κ K) (b : ι → K) :
     (¬∃ x, 0 ≤ x ∧ A *ᵥ x = b) ↔ ∃ y, 0 ≤ y ᵥ* A ∧ y ⬝ᵥ b < 0 := by
-  rw [exists_nonneg_mulVec_eq_iff]
+  rw [Cslib.ForMathlib.Matrix.exists_nonneg_mulVec_eq_iff]
   push Not
   rfl
 

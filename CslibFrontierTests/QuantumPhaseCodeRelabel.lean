@@ -20,7 +20,7 @@ def sparseEmbedding : Fin 2 ↪ Fin 4 :=
 def sparseRelabel (i : ℕ) : ℕ := 2 * i
 
 def codes : List PhaseGateCode :=
-  [(true, ⟨false, 0, [1]⟩), (false, ⟨false, 1, [0]⟩)]
+  [⟨true, ⟨false, 0, [1]⟩⟩, ⟨false, ⟨false, 1, [0]⟩⟩]
 
 theorem codes_wellFormed (c : PhaseGateCode) (hc : c ∈ codes) : c.WellFormed 2 := by
   simp only [codes, List.mem_cons, List.not_mem_nil, or_false] at hc
@@ -40,5 +40,9 @@ theorem eval_sparseRelabel (x : Fin 4 → Bool) (ψ : Qubits 2) :
   rw [Circuit.ofPhaseCodes_map_relabel sparseEmbedding sparseRelabel sparseRelabel_agrees
     codes_wellFormed]
   exact Circuit.eval_mapWires_embedState _ _ _ _
+
+example (c : PhaseGateCode) :
+    encPhaseGateCode c = Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encBool encGateCode
+      (c.isPhase, c.gate) := rfl
 
 end Cslib.Quantum.Tests.PhaseCodeRelabel

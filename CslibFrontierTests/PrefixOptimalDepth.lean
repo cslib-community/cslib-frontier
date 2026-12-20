@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 
 import CslibFrontier.Computability.Circuit.Prefix.OptimalDepth
+import CslibFrontier.Computability.Circuit.Prefix.OptimalDepth.SegmentTree
 
 /-! # Tests for optimal fanout-bounded prefix circuits (Sergeev 2025) -/
 
@@ -282,3 +283,38 @@ example : ∃ C : ℝ, 0 ≤ C ∧ ∀ N : ℕ, 1 ≤ N →
     optimalPrefixDepth N 3 ≠ ⊤ ∧
       |((optimalPrefixDepth N 3).toNat : ℝ) - Real.logb (alphaRoot 3) N| ≤ C :=
   abs_optimalPrefixDepth_sub_logb_le (by decide)
+
+/-! ## Segment-tree characterization lemmas and two-way `range'_eq_range'_iff` checks -/
+
+-- Cross-module checks of `segActive_iff`, `mem_segChildren_iff`,
+-- `countWireInSeg_eq_one_of_reaches`, `countWireInSeg_eq_zero_of_not_reaches`,
+-- `ReachesInSeg.rank_le`, and `range'_eq_range'_iff`.
+example :
+    ∃ (g0 g3 g4 : Fin circuit5.size),
+      g0.val = 0 ∧ g3.val = 3 ∧ g4.val = 4 ∧
+      segActive circuit5 2 6 (.gate g0) (.gate g3) = true ∧
+      g4 ∈ segChildren circuit5 2 6 (.gate g0) (.gate g3) ∧
+      countWireInSeg circuit5 2 6 (.gate g0) (.gate g4) (.gate g0) = 1 ∧
+      countWireInSeg circuit5 2 6 (.gate g0) (.input 1) (.gate g0) = 0 ∧
+      ¬ List.range' 2 3 = List.range' 2 4 := by
+  let g0 : Fin circuit5.size := ⟨0, by decide⟩
+  let g3 : Fin circuit5.size := ⟨3, by decide⟩
+  let g4 : Fin circuit5.size := ⟨4, by decide⟩
+  have hact4 : segActive circuit5 2 6 (.gate g0) (.gate g4) = true :=
+    (segActive_iff circuit5 2 6 (.gate g0) (.gate g4)).mpr (Or.inl (by decide))
+  have hg4 : g4 ∈ segChildren circuit5 2 6 (.gate g0) (.gate g3) :=
+    (mem_segChildren_iff circuit5 2 6 (.gate g0) (.gate g3) g4).mpr ⟨by decide, by decide, hact4⟩
+  have hact3 : segActive circuit5 2 6 (.gate g0) (.gate g3) = true :=
+    (segActive_iff circuit5 2 6 (.gate g0) (.gate g3)).mpr (Or.inr ⟨g4, hg4⟩)
+  have hg3 : g3 ∈ segChildren circuit5 2 6 (.gate g0) (.gate g0) :=
+    (mem_segChildren_iff circuit5 2 6 (.gate g0) (.gate g0) g3).mpr ⟨by decide, by decide, hact3⟩
+  refine ⟨g0, g3, g4, rfl, rfl, rfl, hact3, hg4, countWireInSeg_eq_one_of_reaches ?_,
+    countWireInSeg_eq_zero_of_not_reaches ?_, ?_⟩
+  · exact ReachesInSeg.step hg4 (ReachesInSeg.step hg3 (ReachesInSeg.refl (.gate g0)))
+  · intro hreach
+    have hle := ReachesInSeg.rank_le hreach
+    have hrank0 : (Wire.gate g0 : Wire 5 circuit5.size).rank = 1 := by decide
+    have hrank1 : (Wire.input 1 : Wire 5 circuit5.size).rank = 0 := by decide
+    omega
+  · rw [range'_eq_range'_iff (by decide)]
+    decide

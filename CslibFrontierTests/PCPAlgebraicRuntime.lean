@@ -18,10 +18,10 @@ import all CslibFrontier.Computability.PCP.ReedSolomonEncodedVerifier
 import all CslibFrontier.Computability.PCP.ReedSolomonLeafCheck
 import all CslibFrontier.Computability.PCP.ReedSolomonLeafRequests
 import all CslibFrontier.Computability.PCP.ReedSolomonFunctionOracle
-import all CslibFrontier.Computability.PolyTime.BinaryFieldPolynomial
 import all CslibFrontier.Languages.Probabilistic.BitString
 import CslibFrontier.Computability.PCP.BinaryEvaluationDomain
 import CslibFrontier.Computability.PCP.VanishingReedSolomonCheck
+import CslibFrontier.Computability.PolyTime.BinaryFieldPolynomial
 import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryFieldTable
 import CslibFrontier.Languages.Probabilistic.Oracle.Run

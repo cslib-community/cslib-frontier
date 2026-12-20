@@ -28,8 +28,8 @@ bound on its length.
 * `Nat.exists_signedWeight` and `Nat.signedWeight_le` characterize `Nat.signedWeight` via
   witnessing positive and negative exponent lists.
 * `Nat.binaryRuns_le_signedWeight` bounds the number of runs by the signed weight.
-* `Nat.signedWeight_add_le` and `Nat.signedWeight_sub_le` give subadditivity for both
-  addition and subtraction.
+* `Nat.signedWeight_add_le`, `Nat.signedWeight_sub_le`, and `Nat.signedWeight_shift_le` give
+  subadditivity and a two-bit rounding bound for shifted natural numbers.
 -/
 
 public section
@@ -165,6 +165,36 @@ theorem signedWeight_sub_le (m n : ℕ) :
   have := signedWeight_le he
   rw [List.length_append, List.length_append] at this
   omega
+
+/-- Rounding two bits at a time bounds the signed weight of a shifted `m`-bit number
+by `m / 2 + 1`. -/
+theorem signedWeight_shift_le {m n : ℕ} (k : ℕ) (h : n ≤ 2 ^ m) :
+    signedWeight (n * 2 ^ k) ≤ m / 2 + 1 := by
+  have digit (j r : ℕ) (hr : r ≤ 2) : signedWeight (r * 2 ^ j) ≤ 1 := by
+    rcases (by omega : r = 0 ∨ r = 1 ∨ r = 2) with rfl | rfl | rfl
+    · simp
+    · simpa using signedWeight_pow_le j
+    · rw [← Nat.pow_succ']
+      exact signedWeight_pow_le _
+  induction m using Nat.strong_induction_on generalizing n k with
+  | ind m ih =>
+    rcases (by omega : m = 0 ∨ m = 1 ∨ 2 ≤ m) with rfl | rfl | hm
+    · exact digit k n (by omega)
+    · exact digit k n h
+    · have hm' : m - 2 + 2 = m := by omega
+      rw [← hm', Nat.pow_add] at h
+      have block (a : ℕ) (ha : a ≤ 2 ^ (m - 2)) :
+          signedWeight (4 * a * 2 ^ k) ≤ (m - 2) / 2 + 1 := by
+        rw [Nat.mul_comm 4, Nat.mul_assoc, show (4 : ℕ) = 2 ^ 2 by decide, ← Nat.pow_add]
+        exact ih (m - 2) (by omega) _ ha
+      by_cases hr : n % 4 ≤ 2
+      · rw [show n = 4 * (n / 4) + n % 4 by omega, Nat.add_mul]
+        exact (signedWeight_add_le ..).trans
+          ((Nat.add_le_add (block (n / 4) (by omega)) (digit k _ hr)).trans (by omega))
+      · rw [show n = 4 * (n / 4 + 1) - 1 by omega, Nat.sub_mul, Nat.one_mul]
+        exact (signedWeight_sub_le ..).trans
+          ((Nat.add_le_add (block (n / 4 + 1) (by omega)) (signedWeight_pow_le k)).trans
+            (by omega))
 
 /-- Adding all positive terms and then removing all negative terms changes
 the number of runs by at most the length of the representation. -/

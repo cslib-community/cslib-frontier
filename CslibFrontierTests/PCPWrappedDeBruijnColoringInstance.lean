@@ -28,47 +28,53 @@ example : (wrappedDeBruijnQueryIndex (.inr (.inr ![1, 0, 1, 0]))).val = 7 := by
 -- predicate "differ from the zero successor" has no coloring.
 example : ¬ (⟨0, 0, fun _ c => c 1 ≠ c 0⟩ : WrappedDeBruijnColoringInstance Bool).Satisfiable := by
   rintro ⟨color, hcolor⟩
-  have hloop : wrappedDeBruijnSuccessor 0 ((0, 0) : WrappedDeBruijnVertex 0 0) = (0, 0) := by
+  have hloop :
+      wrappedDeBruijnSuccessor 0 ({ word := 0, layer := 0 } : WrappedDeBruijnVertex 0 0) =
+        { word := 0, layer := 0 } := by
     decide
-  have h := hcolor (0, 0)
+  have h := hcolor { word := 0, layer := 0 }
   simp only [WrappedDeBruijnColoringInstance.Valid, hloop] at h
   exact h rfl
 
 -- With two layers, coloring by the layer parity differs from both successors everywhere.
 example : (⟨1, 1, fun _ c => c 1 ≠ c 0 ∧ c 2 ≠ c 0⟩ :
     WrappedDeBruijnColoringInstance Bool).Satisfiable := by
-  refine ⟨fun v => decide (v.2 = 0), ?_⟩
+  refine ⟨fun v => decide (v.layer = 0), ?_⟩
   unfold WrappedDeBruijnColoringInstance.Valid
   decide
 
 -- Width three: the walk adds the reversed bits to the word and returns to the same layer
 -- of a three-layer clock.
-example : wrappedDeBruijnWalk ((![1, 0, 0], 0) : WrappedDeBruijnVertex 2 2) ![1, 1, 0] =
-    (![1, 1, 1], 0) := by
+example : wrappedDeBruijnWalk ({ word := ![1, 0, 0], layer := 0 } : WrappedDeBruijnVertex 2 2)
+    ![1, 1, 0] = { word := ![1, 1, 1], layer := 0 } := by
   decide
 
 -- Width two: from the zero layer every word is reached by a two-bit walk, and different bit
 -- pairs reach different words.
 example : ∀ w₀ w₁ u₀ u₁ : ZMod 2, ∃ b₀ b₁ : ZMod 2,
-    (wrappedDeBruijnWalk ((![w₀, w₁], 0) : WrappedDeBruijnVertex 1 0) ![b₀, b₁]).1 =
-      ![u₀, u₁] := by
+    (wrappedDeBruijnWalk ({ word := ![w₀, w₁], layer := 0 } : WrappedDeBruijnVertex 1 0)
+      ![b₀, b₁]).word = ![u₀, u₁] := by
   decide
 
 example : ∀ w₀ w₁ b₀ b₁ c₀ c₁ : ZMod 2,
-    (wrappedDeBruijnWalk ((![w₀, w₁], 0) : WrappedDeBruijnVertex 1 0) ![b₀, b₁]).1 =
-      (wrappedDeBruijnWalk ((![w₀, w₁], 0) : WrappedDeBruijnVertex 1 0) ![c₀, c₁]).1 →
+    (wrappedDeBruijnWalk ({ word := ![w₀, w₁], layer := 0 } : WrappedDeBruijnVertex 1 0)
+        ![b₀, b₁]).word =
+      (wrappedDeBruijnWalk ({ word := ![w₀, w₁], layer := 0 } : WrappedDeBruijnVertex 1 0)
+        ![c₀, c₁]).word →
       b₀ = c₀ ∧ b₁ = c₁ := by
   decide
 
 -- Width three: the same existence and uniqueness for three-bit walks.
 example : ∀ w₀ w₁ w₂ u₀ u₁ u₂ : ZMod 2, ∃ b₀ b₁ b₂ : ZMod 2,
-    (wrappedDeBruijnWalk ((![w₀, w₁, w₂], 0) : WrappedDeBruijnVertex 2 0) ![b₀, b₁, b₂]).1 =
-      ![u₀, u₁, u₂] := by
+    (wrappedDeBruijnWalk ({ word := ![w₀, w₁, w₂], layer := 0 } : WrappedDeBruijnVertex 2 0)
+      ![b₀, b₁, b₂]).word = ![u₀, u₁, u₂] := by
   decide
 
 example : ∀ w₀ w₁ w₂ b₀ b₁ b₂ c₀ c₁ c₂ : ZMod 2,
-    (wrappedDeBruijnWalk ((![w₀, w₁, w₂], 0) : WrappedDeBruijnVertex 2 0) ![b₀, b₁, b₂]).1 =
-      (wrappedDeBruijnWalk ((![w₀, w₁, w₂], 0) : WrappedDeBruijnVertex 2 0) ![c₀, c₁, c₂]).1 →
+    (wrappedDeBruijnWalk ({ word := ![w₀, w₁, w₂], layer := 0 } : WrappedDeBruijnVertex 2 0)
+        ![b₀, b₁, b₂]).word =
+      (wrappedDeBruijnWalk ({ word := ![w₀, w₁, w₂], layer := 0 } : WrappedDeBruijnVertex 2 0)
+        ![c₀, c₁, c₂]).word →
       b₀ = c₀ ∧ b₁ = c₁ ∧ b₂ = c₂ := by
   decide
 
@@ -189,7 +195,7 @@ private theorem compiled_affine_vanishing_iff_constant_predicate (accept : Bool)
   simp only [List.map_const'] at h
   refine h.trans ⟨?_, ?_⟩
   · rintro ⟨color, hcolor⟩
-    exact (hcolor (fun _ => 0, 0)).2
+    exact (hcolor ⟨fun _ => 0, 0⟩).2
   · intro haccept
     exact ⟨fun _ => 0, fun _ => ⟨by simp, haccept⟩⟩
 
@@ -224,9 +230,7 @@ private theorem compiled_affine_nonzero_color_witness :
   obtain ⟨witness, hdegree, hvanishes⟩ := h.mpr ⟨fun _ => 0, fun _ => rfl⟩
   refine ⟨witness, ?_, hvanishes⟩
   have hcard : Fintype.card (WrappedDeBruijnVertex 0 (orderOf g)) = 4 := by
-    rw [horder]
-    simp only [WrappedDeBruijnVertex, Fintype.card_prod, Fintype.card_fun,
-      Fintype.card_fin, ZMod.card]
+    rw [WrappedDeBruijnVertex.card, horder]
     decide
   rw [hcard] at hdegree
   exact hdegree
@@ -351,7 +355,7 @@ private theorem compiled_affine_verifier_constant_predicate (accept : Bool) :
   · intro hfalse reply
     have hbound := hreject (by
       rintro ⟨color, hcolor⟩
-      have haccept : accept = true := hcolor (fun _ => 0, 0)
+      have haccept : accept = true := hcolor ⟨fun _ => 0, 0⟩
       rw [hfalse] at haccept
       contradiction) reply
     let threshold := 100 * (18 * alphabet.length + 1) * (2 ^ (Nat.clog 2 3 + 0 + 2) - 1)
@@ -359,5 +363,70 @@ private theorem compiled_affine_verifier_constant_predicate (accept : Bool) :
     have hlog : Nat.log 2 threshold + 2 = 16 := by decide
     rw [hlog, show (2 : ℝ≥0∞) * (16 : ℕ) = 32 by norm_num] at hbound
     exact hbound
+
+/-- External `module` runtime checks (without `import all`) for the exposed wrapped de Bruijn
+clock/target/shift words, the `p = polyOfCode (wrappedDeBruijnClockCode layers)` link in
+`wrappedDeBruijnClockTail_spec`, `polyOfCode_wrappedDeBruijnTargetCode`, and the coefficient and
+coordinate lemmas for `wrappedDeBruijnPolynomial` and `wrappedDeBruijnShiftIndex`. -/
+example :
+    wrappedDeBruijnClockOrder 3 = 3 ∧
+    wrappedDeBruijnVertexWord [true, true] 3 [false, true] = [true, true, false, true] ∧
+    wrappedDeBruijnLayerIndex? [true, true] 3 [true, true, false, true] = some 3 ∧
+    wrappedDeBruijnShiftWord [true, true] 2 [false, true, false, false] =
+      [true, true, true, false, false, false] ∧
+    wrappedDeBruijnCorrectionBits 2 3 2 [false, true, true, false] true =
+      [false, true, true, false] ∧
+    wrappedDeBruijnNeighborWord [true, true] 3 2 [false, true, true, false] true =
+      [true, true, true, true] := by
+  decide
+
+open Cslib.BinaryField Polynomial in
+/-- Boundary, coefficient, and coordinate checks on `wrappedDeBruijnTargetCode`,
+`wrappedDeBruijnVerifierFieldCode`, `wrappedDeBruijnVerifierModulusTail`,
+`wrappedDeBruijnPolynomial`, and `wrappedDeBruijnShiftIndex`, together with
+`wrappedDeBruijnClockTail_spec`'s polynomial equality and `polyOfCode_wrappedDeBruijnTargetCode`. -/
+example :
+    wrappedDeBruijnTargetCode 0 = 0 ∧
+    (∀ queries degree points : ℕ, points ≤ 1 →
+      wrappedDeBruijnVerifierFieldCode queries degree points = 0 ∧
+      wrappedDeBruijnVerifierModulusTail queries degree points = []) ∧
+    (wrappedDeBruijnVerifierFieldCode 1 1 2 =
+      wrappedDeBruijnTargetCode (100 * (1 * 1 + 1) * (2 - 1))) ∧
+    (wrappedDeBruijnVerifierModulusTail 1 1 2 =
+      (wrappedDeBruijnVerifierFieldCode 1 1 2).bits.dropLast) ∧
+    (wrappedDeBruijnClockTail 3 = (wrappedDeBruijnClockCode 3).bits.dropLast) ∧
+    let tail := wrappedDeBruijnClockTail 3
+    let p := polyOfBits (tail ++ [true])
+    p = polyOfCode (wrappedDeBruijnClockCode 3) ∧
+    polyOfCode (wrappedDeBruijnTargetCode 4) = leastIrreducible (Nat.log 2 4 + 1) ∧
+    ∃ _ : Fact (Irreducible p), ∃ g : (AdjoinRoot p)ˣ,
+      (g : AdjoinRoot p) = AdjoinRoot.root p ∧
+      let w : Fin 2 → ZMod 2 := ![1, 0]
+      (wrappedDeBruijnPolynomial g ⟨w, 0⟩).coeff (p.natDegree + 0) = 1 ∧
+      (wrappedDeBruijnPolynomial g ⟨w, 0⟩).coeff (p.natDegree + 1) = 0 ∧
+      (wrappedDeBruijnPolynomial g ⟨w, 0⟩).coeff 0 = (layerPolynomial g 0).coeff 0 ∧
+      (wrappedDeBruijnPolynomial g ⟨w, 0⟩).coeff (p.natDegree + 2) = 0 ∧
+      wrappedDeBruijnShiftIndex g w 0 1 0 = 1 ∧
+      wrappedDeBruijnShiftIndex g w 0 1 1 =
+        (wrappedDeBruijnPolynomial g ⟨w, 0⟩).coeff (p.natDegree - 1) ∧
+      wrappedDeBruijnShiftIndex g w 0 1 2 = 1 ∧
+      wrappedDeBruijnShiftIndex g w 0 1 3 = 0 := by
+  refine ⟨wrappedDeBruijnTargetCode_zero, fun _ _ _ hp =>
+    ⟨wrappedDeBruijnVerifierFieldCode_of_le_one hp,
+      wrappedDeBruijnVerifierModulusTail_of_le_one hp⟩, rfl, rfl, rfl, ?_⟩
+  intro tail p
+  obtain ⟨_, hirr, g, hg, _, _, _, _, hpoly⟩ := wrappedDeBruijnClockTail_spec 3
+  let _ : Fact (Irreducible p) := ⟨hirr⟩
+  refine ⟨hpoly, polyOfCode_wrappedDeBruijnTargetCode (by decide), inferInstance, g, hg, ?_⟩
+  intro w
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · simpa [w] using coeff_wrappedDeBruijnPolynomial_payload g w 0 0
+  · simpa [w] using coeff_wrappedDeBruijnPolynomial_payload g w 0 1
+  · exact coeff_wrappedDeBruijnPolynomial_layer g w 0 hirr.natDegree_pos
+  · exact coeff_wrappedDeBruijnPolynomial_of_ge g w 0 (le_refl _)
+  · simp [wrappedDeBruijnShiftIndex_zero]
+  · exact wrappedDeBruijnShiftIndex_one g w 0 1
+  · simp [wrappedDeBruijnShiftIndex_two, w]
+  · simp [wrappedDeBruijnShiftIndex_three, w]
 
 end CslibFrontierTests.PCPWrappedDeBruijnColoringInstance

@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Primitives.IdealCipher.PGV64.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Notation
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.ENNRealToReal

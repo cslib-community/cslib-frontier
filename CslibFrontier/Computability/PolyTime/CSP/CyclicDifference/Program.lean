@@ -45,6 +45,7 @@ namespace Cslib.Complexity.CSP.CyclicCompiler
 open Cslib.Logic.PL Cslib.Logic.PL.CSP Cslib.Logic.PL.CSP.Table
 open Cslib.BitString Turing.MultiTapeTM
 open Graph.RotationCertificate
+open Cslib.PermutationTable (orbitBool)
 
 variable {Rel : Type}
 

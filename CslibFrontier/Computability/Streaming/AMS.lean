@@ -101,8 +101,8 @@ noncomputable def amsSketch (h : ι → α → Y) (sgn : Y → ℤ) (r k : ℕ)
   output q := median fun i => 𝔼 l, ((q.2 i l : ℤ) : ℝ) ^ 2
 
 /-- The randomized **AMS sketch**: the sketch with independent uniform seeds. -/
-noncomputable def ams [Fintype ι] [Nonempty ι] (h : ι → α → Y) (sgn : Y → ℤ) (r k : ℕ) :
-    Randomized (AMSState ι r k) α ℝ :=
+@[expose] noncomputable def ams [Fintype ι] [Nonempty ι] (h : ι → α → Y) (sgn : Y → ℤ)
+    (r k : ℕ) : Randomized (AMSState ι r k) α ℝ :=
   (PMF.uniformOfFintype (Fin (2 * r) → Fin k → ι)).map (amsSketch h sgn r k)
 
 variable {h : ι → α → Y} {sgn : Y → ℤ} {r k : ℕ}
@@ -216,11 +216,9 @@ theorem spaceLE_ams [Fintype ι] [Nonempty ι] (hsgn : ∀ y, |sgn y| ≤ 1) {m 
     (hb : (2 * m + 1) ^ (2 * r * k) ≤ 2 ^ b) :
     (ams h sgn r k).SpaceLE m b := by
   classical
-  intro A hA
-  rw [ams, PMF.support_map] at hA
-  obtain ⟨ω, -, rfl⟩ := hA
-  refine Algorithm.spaceLE_of_subset_finset (T := {ω} ×ˢ
-    Fintype.piFinset fun _ => Fintype.piFinset fun _ => Icc (-(m : ℤ)) m) ?_ ?_
+  refine Randomized.spaceLE_map fun ω _ =>
+    Algorithm.spaceLE_of_subset_finset (T := {ω} ×ˢ
+      Fintype.piFinset fun _ => Fintype.piFinset fun _ => Icc (-(m : ℤ)) m) ?_ ?_
   · rintro _ ⟨s, hs, rfl⟩
     simp only [mem_coe, mem_product, Fintype.mem_piFinset]
     exact ⟨by simp [state_amsSketch], fun i l => mem_Icc_state_amsSketch_snd hsgn ω hs i l⟩

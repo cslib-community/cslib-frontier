@@ -60,7 +60,8 @@ private def binarySem (odd : Bool) : List Bool → Bool
 private abbrev augmentInstance : CSP Bool ℕ :=
   [⟨false, [2 ^ 100, 2 ^ 200]⟩, ⟨false, [2 ^ 100, 2 ^ 200]⟩]
 
-private def augmentLabels : augmentInstance.OccurrenceLabeling Bool := fun o => o.1.val == 1
+private def augmentLabels : augmentInstance.OccurrenceLabeling Bool :=
+  fun o => o.constraint.val == 1
 
 example : EdgeInstance augmentInstance := by unfold EdgeInstance; decide
 example : ValidLabeling binarySem augmentLabels := by unfold ValidLabeling; decide
@@ -83,7 +84,7 @@ private abbrev triangle : CSP Bool ℕ :=
   [⟨true, [0, 1]⟩, ⟨false, [1, 2]⟩, ⟨false, [2, 0]⟩]
 
 private def triangleLabels : triangle.OccurrenceLabeling Bool :=
-  fun o => o.1.val == 0 && o.2.val == 0
+  fun o => o.constraint.val == 0 && o.pos.val == 0
 
 example : EdgeInstance triangle := by unfold EdgeInstance; decide
 example : ValidLabeling binarySem triangleLabels := by unfold ValidLabeling; decide
@@ -106,7 +107,7 @@ private def starSem (r : Fin 3) : List Bool → Bool
   | _ => false
 
 private abbrev star : CSP (Fin 3) ℕ := [⟨0, [0, 1, 2]⟩, ⟨1, [1, 2]⟩, ⟨2, [0]⟩]
-private def starLabels : star.OccurrenceLabeling Bool := fun o => o.1.val == 2
+private def starLabels : star.OccurrenceLabeling Bool := fun o => o.constraint.val == 2
 
 example : EdgeInstance star := by unfold EdgeInstance; decide
 example : ValidLabeling starSem starLabels := by unfold ValidLabeling; decide
@@ -115,7 +116,7 @@ example : ValidLabeling starSem starLabels := by unfold ValidLabeling; decide
 -- step joins its two actual child ports.
 example : (match search starSem starLabels with
     | .blossom m => match m.blossomData with
-      | some b => decide (b.ancestor = .inr (0, 0) ∧ b.prepare.steps.length = 1 ∧
+      | some b => decide (b.ancestor = .inr ⟨0, 0⟩ ∧ b.prepare.steps.length = 1 ∧
           b.cycle.start = 1 ∧ b.cycle.finish = 1 ∧ b.cycle.steps.length = 2 ∧
           b.times = [1, 0] ∧ b.leftPort.isSome ∧ b.rightPort.isSome)
       | none => false
@@ -138,7 +139,7 @@ private def repeatedSem (r : Fin 4) : List Bool → Bool
 
 private abbrev repeated : CSP (Fin 4) ℕ :=
   [⟨0, [0, 1, 2, 3]⟩, ⟨1, [1, 2]⟩, ⟨2, [0]⟩, ⟨3, [3]⟩]
-private def repeatedLabels : repeated.OccurrenceLabeling Bool := fun o => o.1.val == 2
+private def repeatedLabels : repeated.OccurrenceLabeling Bool := fun o => o.constraint.val == 2
 
 private theorem repeated_edge : EdgeInstance repeated := by unfold EdgeInstance; decide
 private theorem repeated_valid : ValidLabeling repeatedSem repeatedLabels := by
@@ -155,7 +156,8 @@ private theorem repeated_even : EdgeInstance.EvenConstraints repeatedSem repeate
 -- remain distinct. One isolated inconsistency is not mistaken for an augmentation.
 example : (match search repeatedSem repeatedLabels with
     | .exhausted es => decide (es.length = 5 ∧ es.used.length = 8 ∧
-        ((es.arcs.filter fun a => a.occurrence.1.val == 0).map Arc.time).eraseDups = [2, 0])
+        ((es.arcs.filter fun a => a.occurrence.constraint.val == 0).map
+          Arc.time).eraseDups = [2, 0])
     | _ => false) = true := by
   decide +kernel
 
@@ -224,7 +226,7 @@ private def pruneSem (r : Bool) : List Bool → Bool
 private abbrev pruneInstance : CSP Bool ℕ :=
   [⟨false, [0, 1, 2]⟩, ⟨true, [0]⟩, ⟨false, [1]⟩, ⟨true, [2]⟩]
 private def pruneLabels : pruneInstance.OccurrenceLabeling Bool :=
-  fun o => o.1.val == 1 || o.1.val == 3
+  fun o => o.constraint.val == 1 || o.constraint.val == 3
 private abbrev pp (j : Fin 3) : pruneInstance.Occurrence := ⟨0, j⟩
 
 example : EdgeInstance pruneInstance := by unfold EdgeInstance; decide
@@ -276,7 +278,7 @@ private def binarySem (odd : Bool) : List Bool → Bool
 
 private abbrev wide : CSP Bool ℕ :=
   [⟨false, [2 ^ 100, 2 ^ 200]⟩, ⟨false, [2 ^ 100, 2 ^ 200]⟩]
-private def wideLabels : wide.OccurrenceLabeling Bool := fun o => o.1.val == 1
+private def wideLabels : wide.OccurrenceLabeling Bool := fun o => o.constraint.val == 1
 private abbrev widePort (j : Fin 2) : wide.Occurrence := ⟨0, j⟩
 private def wideMeeting : Meeting wide :=
   ⟨[2 ^ 100, 2 ^ 200], [], ⟨widePort 0, []⟩, widePort 1⟩
@@ -301,7 +303,7 @@ example : ValidLabeling binarySem (wideMeeting.walk.flip wideLabels) ∧
 private abbrev triangle : CSP Bool ℕ :=
   [⟨true, [0, 1]⟩, ⟨false, [1, 2]⟩, ⟨false, [2, 0]⟩]
 private def triangleLabels : triangle.OccurrenceLabeling Bool :=
-  fun o => o.1.val == 0 && o.2.val == 0
+  fun o => o.constraint.val == 0 && o.pos.val == 0
 private abbrev tp (i : Fin 3) (j : Fin 2) : triangle.Occurrence :=
   ⟨i, ⟨j.val, by fin_cases i <;> exact j.isLt⟩⟩
 private def triangleMeeting : Meeting triangle :=
@@ -346,12 +348,12 @@ private def starSem (r : Fin 3) : List Bool → Bool
   | [a] => r == 2 && a
   | _ => false
 private abbrev star : CSP (Fin 3) ℕ := [⟨0, [0, 1, 2]⟩, ⟨1, [1, 2]⟩, ⟨2, [0]⟩]
-private def starLabels : star.OccurrenceLabeling Bool := fun o => o.1.val == 2
+private def starLabels : star.OccurrenceLabeling Bool := fun o => o.constraint.val == 2
 private abbrev sp (j : Fin 3) : star.Occurrence := ⟨0, j⟩
 private abbrev sb (j : Fin 2) : star.Occurrence := ⟨1, j⟩
 private def starMeeting : Meeting star := ⟨[0], [⟨sp 0, [sp 1, sp 2]⟩], ⟨sb 0, []⟩, sb 1⟩
 private def starData : BlossomData star :=
-  ⟨.inr (0, 0), ⟨0, [(sp 0, sp 1)]⟩, ⟨1, [(sb 0, sb 1), (sp 2, sp 1)]⟩,
+  ⟨.inr ⟨0, 0⟩, ⟨0, [(sp 0, sp 1)]⟩, ⟨1, [(sb 0, sb 1), (sp 2, sp 1)]⟩,
     [1, 0], 1, some (sp 1), some (sp 2)⟩
 private theorem star_edge : EdgeInstance star := by unfold EdgeInstance; decide
 private theorem star_valid : ValidLabeling starSem starLabels := by unfold ValidLabeling; decide
@@ -380,14 +382,14 @@ example : starData.cycle.IsBlossom starSem (starData.prepare.flip starLabels) �
 
 private abbrev extended : CSP (Fin 3) ℕ :=
   [⟨1, [3, 0]⟩, ⟨0, [0, 1, 2]⟩, ⟨1, [1, 2]⟩, ⟨2, [3]⟩]
-private def extendedLabels : extended.OccurrenceLabeling Bool := fun o => o.1.val == 3
+private def extendedLabels : extended.OccurrenceLabeling Bool := fun o => o.constraint.val == 3
 private abbrev ep0 (j : Fin 2) : extended.Occurrence := ⟨0, j⟩
 private abbrev ep1 (j : Fin 3) : extended.Occurrence := ⟨1, j⟩
 private abbrev ep2 (j : Fin 2) : extended.Occurrence := ⟨2, j⟩
 private def extendedMeeting : Meeting extended :=
   ⟨[3], [⟨ep1 0, [ep1 1, ep1 2]⟩, ⟨ep0 0, [ep0 1]⟩], ⟨ep2 0, []⟩, ep2 1⟩
 private def extendedData : BlossomData extended :=
-  ⟨.inr (1, 1), ⟨3, [(ep0 0, ep0 1), (ep1 0, ep1 1)]⟩,
+  ⟨.inr ⟨1, 1⟩, ⟨3, [(ep0 0, ep0 1), (ep1 0, ep1 1)]⟩,
     ⟨1, [(ep2 0, ep2 1), (ep1 2, ep1 1)]⟩, [2, 1], 1, some (ep1 1), some (ep1 2)⟩
 private theorem extended_edge : EdgeInstance extended := by unfold EdgeInstance; decide
 private theorem extended_valid : ValidLabeling starSem extendedLabels := by
@@ -420,7 +422,7 @@ private def repeatedSem (r : Fin 4) : List Bool → Bool
 private abbrev repeated : CSP (Fin 4) ℕ :=
   [⟨0, [0, 1, 2, 3]⟩, ⟨1, [1, 2]⟩, ⟨2, [0]⟩, ⟨3, [3]⟩]
 private def repeatedLabels : repeated.OccurrenceLabeling Bool :=
-  fun o => o.1.val == 2 || o.1.val == 3
+  fun o => o.constraint.val == 2 || o.constraint.val == 3
 private abbrev rp0 (j : Fin 4) : repeated.Occurrence := ⟨0, j⟩
 private abbrev rp1 (j : Fin 2) : repeated.Occurrence := ⟨1, j⟩
 private def repeatedMeeting : Meeting repeated :=
@@ -439,9 +441,9 @@ private theorem repeated_run : search repeatedSem repeatedLabels = .augment repe
 
 -- Original constraint zero occurs twice on the returned path, at times zero and one.
 -- These copies must remain distinct for Corollary 36 and the no-shortcut conditions.
-example : repeatedMeeting.walk.steps.map (fun s => s.1.1.val) = [0, 1, 0] ∧
+example : repeatedMeeting.walk.steps.map (fun s => s.1.constraint.val) = [0, 1, 0] ∧
     repeatedMeeting.left.times = [0] ∧ repeatedMeeting.right.times = [1] ∧
-    repeatedMeeting.copy = (1, 2) := by decide
+    repeatedMeeting.copy = ⟨1, 2⟩ := by decide
 
 example : repeatedMeeting.walk.IsAugmenting repeatedSem repeatedLabels ∧
     ValidLabeling repeatedSem (repeatedMeeting.walk.flip repeatedLabels) ∧
@@ -470,7 +472,7 @@ private abbrev pathInstance : CSP (List (List Bool)) ℕ :=
     ⟨[[true]], [2 ^ 100]⟩, ⟨[[false]], [2 ^ 200]⟩, ⟨[[true]], [2 ^ 250]⟩]
 
 private def pathLabels : pathInstance.OccurrenceLabeling Bool :=
-  fun o => o.1.val == 1 || o.1.val == 3
+  fun o => o.constraint.val == 1 || o.constraint.val == 3
 
 private theorem path_edge : EdgeInstance pathInstance := by unfold EdgeInstance; decide
 private theorem path_valid : ValidLabeling tableSem pathLabels := by
@@ -523,7 +525,7 @@ private abbrev oddInstance : CSP (List (List Bool)) ℕ :=
     ⟨[[false]], [7]⟩, ⟨[[false]], [2 ^ 240]⟩]
 
 private def oddLabels : oddInstance.OccurrenceLabeling Bool :=
-  fun o => o.1.val == 0 && o.2.val == 0
+  fun o => o.constraint.val == 0 && o.pos.val == 0
 
 private theorem odd_edge : EdgeInstance oddInstance := by unfold EdgeInstance; decide
 private theorem odd_valid : ValidLabeling tableSem oddLabels := by
@@ -556,7 +558,7 @@ example : IsOptimalLabeling (fun _ _ => false)
     (F := emptyInstance) (fun _ => false) := by
   apply search_exhausted_isOptimalLabeling (es := [])
   · intro o
-    exact Fin.elim0 o.1
+    exact Fin.elim0 o.constraint
   · intro i
     exact Fin.elim0 i
   · intro i
@@ -593,7 +595,7 @@ private abbrev star : CSP Bool ℕ :=
   [⟨false, [0, 1, 2]⟩, ⟨true, [0]⟩, ⟨false, [1]⟩, ⟨true, [2]⟩]
 
 private def labels : star.OccurrenceLabeling Bool :=
-  fun o => o.1.val == 1 || o.1.val == 3
+  fun o => o.constraint.val == 1 || o.constraint.val == 3
 
 private abbrev port (j : Fin 3) : star.Occurrence := ⟨0, j⟩
 
@@ -606,7 +608,7 @@ private def terminal : Meeting star :=
 private theorem actual : search sem labels = .augment terminal := by decide +kernel
 
 -- The first expansion stops after inserting child one and meeting root two, at timestamp zero.
-example : terminal.current.outputs = [port 1] ∧ terminal.copy.2 = 0 := by decide
+example : terminal.current.outputs = [port 1] ∧ terminal.copy.time = 0 := by decide
 
 example : terminal.toDAG.IsFDAG sem labels ∧ terminal.prunedDAG.IsFDAG sem labels := by
   have hh := search_terminal_isFDAG sem labels edge valid
@@ -653,13 +655,13 @@ private abbrev x₁ : ℕ := 2 ^ 200
 private abbrev x₂ : ℕ := 2 ^ 250
 private abbrev star : CSP Table ℕ :=
   [⟨starTable, [x₀, x₁, x₂]⟩, ⟨equalTable, [x₁, x₂]⟩, ⟨trueTable, [x₀]⟩]
-private def initial : OccurrenceLabeling star Bool := fun o => o.1.val == 2
+private def initial : OccurrenceLabeling star Bool := fun o => o.constraint.val == 2
 private abbrev sp (j : Fin 3) : Occurrence star := ⟨0, j⟩
 private abbrev dp (j : Fin 2) : Occurrence star := ⟨1, j⟩
 private def meeting : Meeting star :=
   ⟨[x₀], [⟨sp 0, [sp 1, sp 2]⟩], ⟨dp 0, []⟩, dp 1⟩
 private def data : BlossomData star :=
-  ⟨.inr (0, 0), ⟨x₀, [(sp 0, sp 1)]⟩,
+  ⟨.inr ⟨0, 0⟩, ⟨x₀, [(sp 0, sp 1)]⟩,
     ⟨x₁, [(dp 0, dp 1), (sp 2, sp 1)]⟩, [1, 0], 1, some (sp 1), some (sp 2)⟩
 private def prepared : OccurrenceLabeling star Bool := data.prepare.flip initial
 private abbrev inside : List ℕ := internal data.cycle
@@ -683,7 +685,7 @@ private theorem prepared_spec : data.cycle.IsBlossom Table.sem prepared ∧
   exact ⟨hc, hv, hn⟩
 
 -- This is the constraint-LCA branch, with an actual preparatory flip and copied timestamps.
-example : data.ancestor = .inr (0, 0) ∧ data.prepare.steps.length = 1 ∧
+example : data.ancestor = .inr ⟨0, 0⟩ ∧ data.prepare.steps.length = 1 ∧
     data.times = [1, 0] ∧ data.pivot = 1 ∧ prepared (sp 0) = true := by decide
 
 -- Every touched constraint contributes exactly one connector, even though the raw cycle
@@ -749,7 +751,7 @@ private def pairTable : Table :=
 private abbrev repeated : CSP Table ℕ :=
   [⟨pairTable, [0, 1, 2, 3]⟩, ⟨equalTable, [1, 2]⟩, ⟨oddTable, [3, 0]⟩]
 private def repeatedLabels : OccurrenceLabeling repeated Bool :=
-  fun o => o.1.val == 2 && o.2.val == 1
+  fun o => o.constraint.val == 2 && o.pos.val == 1
 
 private def repeatedContraction : Option (CSP Table ℕ) :=
   match search Table.sem repeatedLabels with
@@ -784,7 +786,7 @@ private abbrev badCSP : CSP Table ℕ :=
   [⟨repeatedTable, [0, 1, 2, 3, 4]⟩, ⟨equalTable, [1, 2]⟩,
     ⟨oddTable, [3, 0]⟩, ⟨trueTable, [4]⟩]
 private def labels : OccurrenceLabeling badCSP Bool :=
-  fun o => o.1.val == 3 || (o.1.val == 2 && o.2.val == 1)
+  fun o => o.constraint.val == 3 || (o.constraint.val == 2 && o.pos.val == 1)
 private abbrev cp (j : Fin 5) : Occurrence badCSP := ⟨0, j⟩
 private abbrev dp (j : Fin 2) : Occurrence badCSP := ⟨1, j⟩
 private abbrev ep (j : Fin 2) : Occurrence badCSP := ⟨2, j⟩
@@ -795,7 +797,7 @@ private def rank : Node badCSP → ℕ
   | .inl 0 => 0
   | .inl 3 => 2
   | .inl _ => 4
-  | .inr c => if c.1.val == 2 then 1 else if c.1.val == 0 then 3 else 5
+  | .inr c => if c.constraint.val == 2 then 1 else if c.constraint.val == 0 then 3 else 5
 
 private theorem edge : EdgeInstance badCSP := by unfold EdgeInstance; decide
 private theorem valid : ValidLabeling Table.sem labels := by unfold ValidLabeling; decide
@@ -884,7 +886,7 @@ private def pairedTable : Table :=
 private abbrev freshCSP : CSP Table ℕ :=
   [⟨pairedTable, [0, 1, 2, 3]⟩, ⟨equalTable, [1, 2]⟩, ⟨oddTable, [3, 0]⟩]
 private def freshLabels : OccurrenceLabeling freshCSP Bool :=
-  fun o => o.1.val == 2 && o.2.val == 1
+  fun o => o.constraint.val == 2 && o.pos.val == 1
 private theorem fresh_edge : EdgeInstance freshCSP := by unfold EdgeInstance; decide
 private theorem fresh_valid : ValidLabeling Table.sem freshLabels := by
   unfold ValidLabeling
@@ -900,11 +902,11 @@ private theorem fresh_even : EdgeInstance.EvenConstraints Table.sem freshCSP := 
 theorem fresh_repeated_blossom : match Forest.search Table.sem freshLabels with
     | .blossom m => ∃ b, m.blossomData = some b ∧
         b.cycle.IsBlossom Table.sem (b.prepare.flip freshLabels) ∧
-        (b.cycle.steps.map (fun (input, _) => input.1.val)).count 0 = 2 ∧ b.times.Nodup
+        (b.cycle.steps.map (fun (input, _) => input.constraint.val)).count 0 = 2 ∧ b.times.Nodup
     | _ => False := by
   have hc : (match Forest.search Table.sem freshLabels with
       | .blossom m => m.blossomData.any fun b =>
-          (b.cycle.steps.map (fun (input, _) => input.1.val)).count 0 == 2
+          (b.cycle.steps.map (fun (input, _) => input.constraint.val)).count 0 == 2
       | _ => false) = true := by decide +kernel
   cases hs : Forest.search Table.sem freshLabels with
   | exhausted es => simp [hs] at hc
@@ -937,7 +939,7 @@ private abbrev csp : CSP Table ℕ :=
   [⟨starTable, [x₀, x₁, x₂]⟩, ⟨equalTable, [x₁, x₂]⟩,
     ⟨equalTable, [x₀, y]⟩, ⟨falseTable, [y]⟩]
 private def labels : OccurrenceLabeling csp Bool :=
-  fun o => (o.1.val == 0 && o.2.val < 2) || o.1.val == 2
+  fun o => (o.constraint.val == 0 && o.pos.val < 2) || o.constraint.val == 2
 private abbrev cp (j : Fin 3) : Occurrence csp := ⟨0, j⟩
 private abbrev dp (j : Fin 2) : Occurrence csp := ⟨1, j⟩
 private abbrev ep (j : Fin 2) : Occurrence csp := ⟨2, j⟩
@@ -946,7 +948,7 @@ private def outside : Walk csp := ⟨y, [(ep 1, ep 0)]⟩
 private def graph : DAG csp := blossomDAG cycle [1, 0] 1
 private def rank : Node csp → ℕ
   | .inl v => if v == x₁ then 0 else 2
-  | .inr c => if c.1.val == 0 then 1 else 3
+  | .inr c => if c.constraint.val == 0 then 1 else 3
 
 private theorem edge : EdgeInstance csp := by unfold EdgeInstance; decide +kernel
 private theorem valid : ValidLabeling Table.sem labels := by unfold ValidLabeling; decide
@@ -1037,7 +1039,7 @@ example : ∃ g, liftPrefix labels cycle outside = some g ∧ IsOptimalLabeling 
 
 private abbrev contracted : CSP Table ℕ := contract labels (internal cycle)
 private def comparison : OccurrenceLabeling contracted Bool := fun o =>
-  (o.1.val == 0 && o.2.val == 1) || (o.1.val == 4 && o.2.val == 0)
+  (o.constraint.val == 0 && o.pos.val == 1) || (o.constraint.val == 4 && o.pos.val == 0)
 private theorem comparison_valid : ValidLabeling Table.sem comparison := by
   unfold ValidLabeling
   decide +kernel

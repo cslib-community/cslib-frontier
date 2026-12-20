@@ -22,7 +22,7 @@ private def inputGates (b : Bool) : List GateCode :=
   if b then [⟨false, 0, []⟩] else []
 
 private def inputDescription (b : Bool) : UnitarySpaceCircuitDescription :=
-  ⟨1, (inputGates b).map fun g => (false, g)⟩
+  ⟨1, (inputGates b).map fun g => ⟨false, g⟩⟩
 
 /-- The generator reads the input bit and emits a different circuit for each value. Both
 circuits start on the same one-qubit all-zero state. -/
@@ -42,7 +42,7 @@ private def inputFamily : UnitarySpaceCircuitFamily encBool (fun n => Nat.log2 n
 
 private theorem inputFamily_acceptProb (b : Bool) :
     inputFamily.acceptProb b = if b then 1 else 0 := by
-  change PhaseGateCode.acceptProb 1 ((inputGates b).map fun g => (false, g)) [] = _
+  change PhaseGateCode.acceptProb 1 ((inputGates b).map fun g => ⟨false, g⟩) [] = _
   rw [PhaseGateCode.acceptProb_ofCodes]
   cases b
   · change acceptProb 1 [] [] = 0

@@ -7,18 +7,18 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
-public import CslibFrontier.Tactic.FailureNote
-public import CslibFrontier.Tactic.CertificatePreparation
-public meta import Lean.Elab.Tactic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Sum
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
+public meta import CslibFrontier.Tactic.CertificatePreparation
+public meta import CslibFrontier.Tactic.FailureNote
+public meta import Lean.Elab.Tactic
 
 /-!
 # Composing explicit workspace certificates
 
-`space` proves a `ComputableInSpace` goal by the existing budget-preserving `fun_prop` rules.
+`space` proves a `ComputableInSpaceWithOutput` goal by the existing budget-preserving `fun_prop`
+rules.
 `space [f, g]` first unfolds `f` and then `g` in the goal, as `unfold f g` and `polytime [f, g]`
 do: every occurrence in the goal is unfolded before the search, and a name that does not occur
 at its turn is an error. Every form then runs the preparation shared with `polytime`, `ppt`,
@@ -28,7 +28,8 @@ The discharger handles reflexive bounds and sums of terms covered by the given b
 other size inequalities and iteration invariants explicitly.
 
 A local certificate is also reused when its function is not a routine applied to the argument,
-for example `h : ComputableInSpace (fun p => edge p.2 p.1.1) …` or the bit of the input at a
+for example `h : ComputableInSpaceWithOutput (fun p => edge p.2 p.1.1) …` or the bit of the input at
+a
 computed position. When the first search fails, `space` abstracts certified expressions occurring
 in the goal function (never the identity or expressions appearing in the budget), and searches
 again with the same budget. For goals whose budget is linear in the encoded input, `space` also
@@ -47,9 +48,9 @@ unified by unfolding both: without this, matching `encProd ?e₁ ?e₂` against 
 evaluates the enumeration of `A × B` until `maximum recursion depth`, and nested pair encodings
 fail exponentially slowly. Nor does it unfold `decide`, which would evaluate the decision
 procedure of a condition that a rule does not match. Side conditions are first tried with
-reducible unfolding and then with the usual unfolding, except between the length of a word and an
-arithmetic expression, where the comparison can evaluate the encodings under the length.
-Without this exception, a context-form body ran out of heartbeats when trying to copy the input.
+reducible unfolding and then with default unfolding while keeping primitive encodings folded (and
+skipping comparisons between a word length and an arithmetic expression), so comparing an encoded
+input's length against a named budget never evaluates the encodings.
 
 Conditions built from `∧`, `∨` and `≤`, and equalities through the canonical finite encoding
 (`budget_decideAnd`, `budget_decideOr`, `budget_natLe`, `budget_decideEq_encFinite`), are tried
@@ -88,13 +89,82 @@ private def bigOSides? (type a : Expr) : MetaM (Option (Expr × Expr)) := do
   unless type.isAppOfArity ``Turing.MultiTapeTM.BigOLe 3 do return none
   return some ((mkApp (type.getArg! 1) a).headBeta, (mkApp (type.getArg! 2) a).headBeta)
 
+/-- Typed view of a `ComputableInSpaceWithOutput f encIn encOut S` statement, confining positional
+argument
+extraction to one place. -/
+private structure SpaceGoal where
+  /-- Head application (`ComputableInSpaceWithOutput` with universe levels). -/
+  fn : Expr
+  /-- Full argument array (length 6). -/
+  args : Array Expr
+  /-- The function being certified. -/
+  func : Expr
+  /-- The input encoding `α ↪ List Bool`. -/
+  encIn : Expr
+  /-- The output encoding `β ↪ List Bool`. -/
+  encOut : Expr
+  /-- The workspace budget `S : α → ℕ`. -/
+  budget : Expr
+
+/-- Rebuild a `ComputableInSpaceWithOutput` goal with a replacement function `g`. -/
+private def SpaceGoal.withFunc (sg : SpaceGoal) (g : Expr) : Expr :=
+  mkAppN sg.fn (sg.args.set! 2 g)
+
+/-- Parse a fully applied `ComputableInSpaceWithOutput` expression into its named fields. -/
+private def parseSpaceGoal? (target : Expr) : Option SpaceGoal := do
+  let target := target.consumeMData
+  guard (target.isAppOfArity ``Turing.MultiTapeTM.ComputableInSpaceWithOutput 6)
+  let args := target.getAppArgs
+  return {
+    fn := target.getAppFn
+    args
+    func := args[2]!
+    encIn := args[3]!
+    encOut := args[4]!
+    budget := args[5]!
+  }
+
+/-- Try closing a `BigOLe` side-condition goal by reflexivity or a local hypothesis under default
+unfolding while keeping primitive encodings folded and skipping comparisons between a word length
+and an arithmetic expression. -/
+private def tryDischargeWithGuard (goal : MVarId) : MetaM Bool :=
+  goal.withContext do
+    let s' ← saveState
+    let target ← goal.getType
+    let some α := (← whnfR (← instantiateMVars target)).getAppArgs[0]? |
+      throwError "space_discharge: no side condition"
+    withLocalDeclD `a α fun a => do
+      let sides ← bigOSides? target a
+      let reflOk ← match sides with
+        | some (u, v) => pure !(← clash u v)
+        | none => pure true
+      if reflOk then
+        try
+          let type ← whnfR (← instantiateMVars target)
+          goal.assignIfDefEq (← mkAppOptM ``Turing.MultiTapeTM.BigOLe.refl
+            #[none, type.getAppArgs[1]?])
+          return true
+        catch _ => s'.restore
+      for decl in ← getLCtx do
+        if decl.isImplementationDetail then continue
+        let ok ← match sides, ← bigOSides? decl.type a with
+          | some (u, v), some (u', v') => pure !((← clash u u') || (← clash v v'))
+          | _, _ => pure true
+        if ok then
+          try
+            goal.assignIfDefEq decl.toExpr
+            return true
+          catch _ => s'.restore
+      return false
+
 /-- The side-condition discharger of `space`: a hypothesis, a reflexive bound, or a bound of a
 sum of terms by a sum that contains them. Internal to `space`.
 
 The first attempts unfold reducible definitions only. A hypothesis or reflexivity is then tried
-with the usual unfolding, except between a length and an arithmetic expression: a budget in
-context form, such as `fun p => (encR p.1).length + S p.2`, is not the length of the encoded
-input, and deciding that by unfolding both sides evaluates the encodings. -/
+with default unfolding while keeping primitive encodings folded (and skipping comparisons between
+a length and an arithmetic expression): a budget in context form, such as
+`fun p => (encR p.1).length + S p.2`, or a non-reducible named budget is not structurally the
+length of the encoded input, and deciding that by unfolding primitive encodings can blow up. -/
 syntax (name := spaceDischarge) "space_discharge" : tactic
 
 elab_rules : tactic
@@ -108,47 +178,17 @@ elab_rules : tactic
       evalTactic cheap
     catch _ =>
       s.restore
-      Cslib.Tactic.withoutEncodingGuard do
-        let s' ← saveState
-        let goal ← getMainGoal
-        goal.withContext do
-          let target ← goal.getType
-          let some α := (← whnfR (← instantiateMVars target)).getAppArgs[0]? |
-            throwError "space_discharge: no side condition"
-          let done ← withLocalDeclD `a α fun a => do
-            let sides ← bigOSides? target a
-            -- reflexivity
-            let reflOk ← match sides with
-              | some (u, v) => pure !(← clash u v)
-              | none => pure true
-            if reflOk then
-              try
-                let type ← whnfR (← instantiateMVars target)
-                goal.assignIfDefEq (← mkAppOptM ``Turing.MultiTapeTM.BigOLe.refl
-                  #[none, type.getAppArgs[1]?])
-                return true
-              catch _ => s'.restore
-            -- a hypothesis
-            for decl in ← getLCtx do
-              if decl.isImplementationDetail then continue
-              let ok ← match sides, ← bigOSides? decl.type a with
-                | some (u, v), some (u', v') => pure !((← clash u u') || (← clash v v'))
-                | _, _ => pure true
-              if ok then
-                try
-                  goal.assignIfDefEq decl.toExpr
-                  return true
-                catch _ => s'.restore
-            return false
-          unless done do throwError "space_discharge: no hypothesis proves the side condition"
-          replaceMainGoal []
+      let done ← tryDischargeWithGuard (← getMainGoal)
+      unless done do throwError "space_discharge: no hypothesis proves the side condition"
+      replaceMainGoal []
 
 /-- Rules that `space` adds as local hypotheses, which `fun_prop` tries after the registered rules,
 when a first search without them fails. Registered, each would be tried, and fail, on every
 decidable condition. -/
 private def spaceFallbacks : Array Name := #[
-  ``ComputableInSpace.budget_decideEq_encFinite, ``ComputableInSpace.budget_decideAnd,
-  ``ComputableInSpace.budget_decideOr, ``ComputableInSpace.budget_natLe]
+  ``ComputableInSpaceWithOutput.budget_decideEq_encFinite,
+    ``ComputableInSpaceWithOutput.budget_decideAnd,
+  ``ComputableInSpaceWithOutput.budget_decideOr, ``ComputableInSpaceWithOutput.budget_natLe]
 
 /-- Replace in `e` every instance `body[x := v]` of the body of the function `f`, for a bound
 variable `v` in scope, by the application `f v`. -/
@@ -169,19 +209,18 @@ private partial def foldInstances (f body : Expr) (e : Expr) (depth : Nat) : Exp
     | .proj n i b => .proj n i (foldInstances f body b depth)
     | e => e
 
-/-- A local certificate `h : ComputableInSpace (fun x => t) …` whose function is not the identity
+/-- A local certificate `h : ComputableInSpaceWithOutput (fun x => t) …` whose function is not the
+identity
 or a single constant applied to `x`, such as `fun p => edge p.2 p.1.1`. `fun_prop` uses a local
 certificate of a variable only when the variable is applied to the argument. -/
 private def compositeCertificate? (decl : LocalDecl) : MetaM (Option Expr) := do
   if decl.isImplementationDetail || decl.isLet then return none
-  let type := (← instantiateMVars decl.type).consumeMData
-  unless type.isAppOf ``Turing.MultiTapeTM.ComputableInSpace do return none
-  let some f := type.getAppArgs[2]? | return none
-  let .lam _ _ body _ := f | return none
+  let some sg := parseSpaceGoal? (← instantiateMVars decl.type) | return none
+  let .lam _ _ body _ := sg.func | return none
   unless body.hasLooseBVars do return none
   if body == .bvar 0 then return none
   if body.isApp && body.appArg! == .bvar 0 && !body.appFn!.hasLooseBVars then return none
-  return some f
+  return some sg.func
 
 /-- Beta-reduce the functions of the local certificates and reduce projections of tuples in
 them, so that a certificate obtained by substitution states the expression it certifies. -/
@@ -189,27 +228,24 @@ private def normalizeCertificates : TacticM Unit := withMainContext do
   let ctx ← Simp.mkContext (simpTheorems := #[]) (congrTheorems := ← getSimpCongrTheorems)
   for decl in ← getLCtx do
     if decl.isImplementationDetail || decl.isLet then continue
-    let type := (← instantiateMVars decl.type).consumeMData
-    unless type.isAppOf ``Turing.MultiTapeTM.ComputableInSpace do continue
-    let some f := type.getAppArgs[2]? | continue
-    unless f.isLambda do continue
-    let (f', _) ← Meta.dsimp f ctx
-    if f' != f then
+    let some sg := parseSpaceGoal? (← instantiateMVars decl.type) | continue
+    unless sg.func.isLambda do continue
+    let (f', _) ← Meta.dsimp sg.func ctx
+    if f' != sg.func then
       try
         liftMetaTactic1 fun goal =>
-          goal.replaceLocalDeclDefEq decl.fvarId (mkAppN type.getAppFn (type.getAppArgs.set! 2 f'))
+          goal.replaceLocalDeclDefEq decl.fvarId (sg.withFunc f')
       catch _ => pure ()
 
-/-- Rewrite the function `g` of a goal `ComputableInSpace g encIn encOut S`, and nothing else:
+/-- Rewrite the function `g` of a goal `ComputableInSpaceWithOutput g encIn encOut S`, and nothing
+else:
 the budget `S` has to stay the budget of the local certificates. -/
 private def rewriteFunction (k : Expr → MetaM Expr) : TacticM Unit :=
   liftMetaTactic1 fun goal => do
-    let target := (← instantiateMVars (← goal.getType)).consumeMData
-    let args := target.getAppArgs
-    let some g := args[2]? | return some goal
-    let g' ← k g
-    if g' == g then return some goal
-    return some (← goal.replaceTargetDefEq (mkAppN target.getAppFn (args.set! 2 g')))
+    let some sg := parseSpaceGoal? (← instantiateMVars (← goal.getType)) | return some goal
+    let g' ← k sg.func
+    if g' == sg.func then return some goal
+    return some (← goal.replaceTargetDefEq (sg.withFunc g'))
 
 /-- Abstract certified expressions in the goal's function so that `fun_prop` can use their
 certificates. Only abstracts certificates that occur in the goal's function and not in its budget,
@@ -219,18 +255,15 @@ private def abstractCertificates : TacticM Unit := do
   repeat
     let goal ← getMainGoal
     let found ← goal.withContext do
-      let target := (← instantiateMVars (← goal.getType)).consumeMData
-      let args := target.getAppArgs
-      let some g := args[2]? | return none
-      let some budget := args[5]? | return none
+      let some sg := parseSpaceGoal? (← instantiateMVars (← goal.getType)) | return none
       let mut best : Option Expr := none
       for decl in ← getLCtx do
         let some f ← compositeCertificate? decl | continue
         if skipped.contains f then continue
         let .lam _ _ body _ := f | continue
         -- Never abstract an expression appearing in the budget or absent from the goal function.
-        if (budget.find? (· == f)).isSome then continue
-        if foldInstances f body g 0 == g then continue
+        if (sg.budget.find? (· == f)).isSome then continue
+        if foldInstances f body sg.func 0 == sg.func then continue
         if best.all (·.sizeWithoutSharing < f.sizeWithoutSharing) then best := some f
       return best
     let some f := found | break
@@ -294,10 +327,8 @@ private def spaceCore : TacticM Unit := withMainContext do
 /-- Unfold a projection on a structure literal or an auxiliary matcher (`match_1`, etc.) at the
 head of the goal's function so case-analysis dispatch sees `Sum.casesOn` / `Option.casesOn`. -/
 private def normalizeGoalHead (goal : MVarId) : MetaM MVarId := goal.withContext do
-  let target := (← instantiateMVars (← goal.getType)).consumeMData
-  unless target.isAppOfArity ``Turing.MultiTapeTM.ComputableInSpace 6 do return goal
-  let args := target.getAppArgs
-  let some g0 := args[2]? | return goal
+  let some sg := parseSpaceGoal? (← instantiateMVars (← goal.getType)) | return goal
+  let g0 := sg.func
   let mut g ← if g0.isLambda then pure g0 else whnfR g0
   for _ in [:4] do
     let gNext ← match g with
@@ -317,7 +348,82 @@ private def normalizeGoalHead (goal : MVarId) : MetaM MVarId := goal.withContext
     if gNext == g then break
     g := gNext
   if g == g0 then return goal
-  goal.replaceTargetDefEq (mkAppN target.getAppFn (args.set! 2 g))
+  goal.replaceTargetDefEq (sg.withFunc g)
+
+/-- Branching rules applicable to a linear-space input encoding (`encSum` bare/paired or
+`encSilentOption` in the second pair component). -/
+private def inputEncodingBranchRules (goal : MVarId) (encIn : Expr) : MetaM (Array Name) :=
+  goal.withContext do
+    let e ← whnf (← instantiateMVars encIn)
+    if e.isAppOf ``Turing.MultiTapeTM.encSum then
+      return #[``ComputableInSpaceWithOutput.sumElim_of_branches]
+    if e.isAppOf ``Turing.MultiTapeTM.encProd && e.getAppNumArgs >= 4 then
+      let mut rs : Array Name := #[]
+      let e1 ← whnf (← instantiateMVars e.getAppArgs[2]!)
+      let e2 ← whnf (← instantiateMVars e.getAppArgs[3]!)
+      if e1.isAppOf ``Turing.MultiTapeTM.encSum then
+        rs := rs.push ``ComputableInSpaceWithOutput.sumElimFst_of_branches
+      if e2.isAppOf ``Turing.MultiTapeTM.encSum then
+        rs := rs.push ``ComputableInSpaceWithOutput.sumElimSnd_of_branches
+      else if e2.isAppOf ``Turing.MultiTapeTM.encSilentOption then
+        rs := rs.push ``ComputableInSpaceWithOutput.optionElimSnd_of_branches
+      return rs
+    return #[]
+
+/-- Simplify and solve each remaining branch subgoal with `solveSubgoal`. -/
+private def finishBranches (solveSubgoal : TacticM Unit) (goals : List MVarId) : TacticM Unit := do
+  for subgoal in goals do
+    if ← subgoal.isAssigned then continue
+    setGoals [subgoal]
+    try evalTactic (← `(tactic| dsimp only [Sum.elim, Sum.map, Option.elim, Option.map]))
+    catch _ => pure ()
+    solveSubgoal
+  setGoals []
+
+/-- Try applying a branch-splitting rule and solving all resulting branches. -/
+private def tryBranchRule (solveSubgoal : TacticM Unit) (rule : Name) : TacticM Bool := do
+  let s ← saveState
+  try
+    Term.withoutErrToSorry <| withoutRecover do
+      let goals ← (← getMainGoal).applyConst rule (cfg := { newGoals := .nonDependentOnly })
+      finishBranches solveSubgoal goals
+    return true
+  catch _ =>
+    s.restore
+    return false
+
+/-- Try applying an eliminator rule whose first premise is the scrutinee, requiring the scrutinee
+to resolve its output encoding before discharging the remaining branch premises. -/
+private def tryElimRule (solveSubgoal : TacticM Unit) (rule : Name) : TacticM Bool := do
+  let s ← saveState
+  try
+    Term.withoutErrToSorry <| withoutRecover do
+      let goals ← (← getMainGoal).applyConst rule (cfg := { newGoals := .nonDependentOnly })
+      match goals with
+      | scrut :: rest =>
+        let encOut? : Option Expr ← scrut.withContext do
+          return (parseSpaceGoal? (← instantiateMVars (← scrut.getType))).map (·.encOut)
+        setGoals [scrut]
+        solveSubgoal
+        let encResolved ← match encOut? with
+          | some encOut => scrut.withContext do
+            return !(← instantiateMVars encOut).hasExprMVar
+          | none => pure true
+        if encResolved then
+          finishBranches solveSubgoal rest
+        else
+          throwError "unresolved output encoding metavariable"
+      | [] => setGoals []
+    return true
+  catch _ =>
+    s.restore
+    return false
+
+/-- Head constant of the lambda body of a `ComputableInSpaceWithOutput` goal, if any. -/
+private def bodyHeadConst? (goal : MVarId) : MetaM (Option Name) := goal.withContext do
+  let some sg := parseSpaceGoal? (← instantiateMVars (← goal.getType)) | return none
+  let .lam _ _ body _ := sg.func | return none
+  return body.getAppFn.constName?
 
 /-- Bounded recursive solver: tries `spaceCore`, then splits linear-space `Sum`/`Option` input
 encodings or body-level `ite`/`Option` eliminators up to `depth`. -/
@@ -329,79 +435,16 @@ private partial def spaceSolve (depth : Nat) : TacticM Unit := focus <| withMain
   catch coreErr =>
     if depth == 0 then throw coreErr
     s0.restore
-    let finishBranches (goals : List MVarId) : TacticM Unit := do
-      for subgoal in goals do
-        if ← subgoal.isAssigned then continue
-        setGoals [subgoal]
-        try evalTactic (← `(tactic| dsimp only [Sum.elim, Sum.map, Option.elim, Option.map]))
-        catch _ => pure ()
-        spaceSolve (depth - 1)
-      setGoals []
-    let tryBranchRule (rule : Name) : TacticM Bool := do
-      let s ← saveState
-      try
-        Term.withoutErrToSorry <| withoutRecover do
-          let goals ← (← getMainGoal).applyConst rule (cfg := { newGoals := .nonDependentOnly })
-          finishBranches goals
-        return true
-      catch _ =>
-        s.restore
-        return false
-    let tryElimRule (rule : Name) : TacticM Bool := do
-      let s ← saveState
-      try
-        Term.withoutErrToSorry <| withoutRecover do
-          let goals ← (← getMainGoal).applyConst rule (cfg := { newGoals := .nonDependentOnly })
-          match goals with
-          | scrut :: rest =>
-            let encOut? : Option Expr ← scrut.withContext do
-              let st ← instantiateMVars (← scrut.getType)
-              return st.getAppArgs[4]?
-            setGoals [scrut]
-            spaceSolve (depth - 1)
-            let encResolved ← match encOut? with
-              | some encOut => scrut.withContext do
-                return !(← instantiateMVars encOut).hasExprMVar
-              | none => pure true
-            if encResolved then
-              finishBranches rest
-            else
-              throwError "unresolved output encoding metavariable"
-          | [] => setGoals []
-        return true
-      catch _ =>
-        s.restore
-        return false
+    let recurse := spaceSolve (depth - 1)
     let goal ← getMainGoal
     let encInAndLin : Option (Expr × Bool) ← goal.withContext do
-      let target := (← instantiateMVars (← goal.getType)).consumeMData
-      if target.isAppOfArity ``Turing.MultiTapeTM.ComputableInSpace 6 then
-        let args := target.getAppArgs
-        let encIn := args[3]!
-        return some (encIn, ← isLinearBudget encIn args[5]!)
-      else
-        return none
+      let some sg := parseSpaceGoal? (← instantiateMVars (← goal.getType)) | return none
+      return some (sg.encIn, ← isLinearBudget sg.encIn sg.budget)
     let lin := (encInAndLin.map Prod.snd).getD false
     -- 1. Linear-space input-encoding dispatch (`encSum` bare/paired, `encSilentOption` snd).
     if let some (encIn, true) := encInAndLin then
-      let rules : Array Name ← goal.withContext do
-        let e ← whnf (← instantiateMVars encIn)
-        if e.isAppOf ``Turing.MultiTapeTM.encSum then
-          return #[``ComputableInSpace.sumElim_of_branches]
-        if e.isAppOf ``Turing.MultiTapeTM.encProd && e.getAppNumArgs >= 4 then
-          let mut rs : Array Name := #[]
-          let e1 ← whnf (← instantiateMVars e.getAppArgs[2]!)
-          let e2 ← whnf (← instantiateMVars e.getAppArgs[3]!)
-          if e1.isAppOf ``Turing.MultiTapeTM.encSum then
-            rs := rs.push ``ComputableInSpace.sumElimFst_of_branches
-          if e2.isAppOf ``Turing.MultiTapeTM.encSum then
-            rs := rs.push ``ComputableInSpace.sumElimSnd_of_branches
-          else if e2.isAppOf ``Turing.MultiTapeTM.encSilentOption then
-            rs := rs.push ``ComputableInSpace.optionElimSnd_of_branches
-          return rs
-        return #[]
-      for r in rules do
-        if ← tryBranchRule r then return
+      for r in ← inputEncodingBranchRules goal encIn do
+        if ← tryBranchRule recurse r then return
     -- 2. Normalize goal head (projections, matchers), then split `ite`/`Option`.
     let goalBefore ← getMainGoal
     let goal' ← try normalizeGoalHead goalBefore catch _ => pure goalBefore
@@ -412,18 +455,15 @@ private partial def spaceSolve (depth : Nat) : TacticM Unit := focus <| withMain
         Term.withoutErrToSorry <| withoutRecover spaceCore
         return
       catch _ => sNorm.restore
-    let bodyHead? : Option Name ← (← getMainGoal).withContext do
-      let target := (← instantiateMVars (← (← getMainGoal).getType)).consumeMData
-      unless target.isAppOfArity ``Turing.MultiTapeTM.ComputableInSpace 6 do return none
-      let some (Expr.lam _ _ body _) := target.getAppArgs[2]? | return none
-      return body.getAppFn.constName?
-    match bodyHead? with
+    match ← bodyHeadConst? (← getMainGoal) with
     | some ``ite =>
-      if ← tryElimRule ``ComputableInSpace.budget_ite then return
+      if ← tryElimRule recurse ``ComputableInSpaceWithOutput.budget_ite then return
     | some ``Option.elim =>
-      if lin then if ← tryElimRule ``ComputableInSpace.linear_optionElim then return
+      if lin then if ← tryElimRule recurse ``ComputableInSpaceWithOutput.linear_optionElim then
+        return
     | some ``Option.casesOn =>
-      if lin then if ← tryElimRule ``ComputableInSpace.linear_optionCasesOn then return
+      if lin then if ← tryElimRule recurse ``ComputableInSpaceWithOutput.linear_optionCasesOn then
+        return
     | _ => pure ()
     s0.restore
     throw coreErr
@@ -438,16 +478,13 @@ syntax (name := spaceTac) "space" (" [" ident,* "]")? : tactic
 
 elab_rules : tactic
   | `(tactic| space $[[$defs,*]]?) => withMainContext do
-    let rec stripLets : Expr → Expr
-      | .letE _ _ _ b _ => stripLets b
-      | .mdata _ e => stripLets e
-      | e => e
-    let target := stripLets (← instantiateMVars (← getMainTarget))
-    unless target.isAppOf ``Turing.MultiTapeTM.ComputableInSpace do
-      throwError "space expects a ComputableInSpace goal with an explicit budget"
+    let target := Cslib.Tactic.stripLets (← instantiateMVars (← getMainTarget))
+    unless target.isAppOf ``Turing.MultiTapeTM.ComputableInSpaceWithOutput do
+      throwError "space expects a ComputableInSpaceWithOutput goal with an explicit budget"
     let defs := (defs.map (·.getElems)).getD #[]
     Cslib.Tactic.prepareCertificateGoal defs
-    Cslib.Tactic.withFailureNote m!"space composes `@[fun_prop]` rules for `ComputableInSpace` \
+    Cslib.Tactic.withFailureNote
+      m!"space composes `@[fun_prop]` rules for `ComputableInSpaceWithOutput` \
         within the goal's budget. Supply a certificate for each local routine, unfold a program \
         definition with `space [f]`, and supply a nontrivial input-length allowance \
         `(fun a => (encIn a).length) ≼ S` as a hypothesis." do

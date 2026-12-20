@@ -28,6 +28,7 @@ The module also characterizes membership of a signed literal after relabelling.
 * `Cslib.Logic.PL.Clause.eval_append`: appending two clauses evaluates to the disjunction of their
   evaluations.
 * `Cslib.Logic.PL.Clause.eval_congr`: a clause depends only on the values of its variables.
+* `Cslib.Logic.PL.CNF.ne_nil_of_not_satisfiable`: an unsatisfiable CNF is nonempty.
 -/
 
 public section
@@ -73,6 +74,12 @@ theorem CNF.countP_eval_congr {V : Type*} {σ τ : V → Bool} {φ : CNF V}
     exact h v (CNF.mem_vars.2 ⟨c, hc, b, hb⟩)
   simp only [CNF.eval_cons, CNF.eval_nil, Bool.and_true] at hc'
   rw [hc']
+
+/-- An unsatisfiable CNF is nonempty, since the empty CNF is vacuously satisfied. -/
+theorem CNF.ne_nil_of_not_satisfiable {V : Type*} {φ : CNF V} (hunsat : ¬ φ.Satisfiable) :
+    φ ≠ [] :=
+  fun h => hunsat ⟨fun _ => false, by subst h; rfl⟩
+
 /-- A literal belongs to a relabelled clause exactly when it has a preimage with the same sign. -/
 theorem Clause.mem_relabel_iff {V W : Type*} {f : V → W} {c : Clause V} {w : W} {b : Bool} :
     (w, b) ∈ c.relabel f ↔ ∃ u, (u, b) ∈ c ∧ f u = w := by

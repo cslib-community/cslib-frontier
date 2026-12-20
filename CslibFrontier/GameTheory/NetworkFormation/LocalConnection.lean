@@ -479,7 +479,10 @@ theorem NoDoubleEdges.sum_card_neighbors_eq {s : Profile V} (h : NoDoubleEdges s
       (fun hv => ⟨⟨u, v⟩, mem_sigma.mpr ⟨mem_univ u, hv⟩, rfl⟩)
       (fun hu => ⟨⟨v, u⟩, mem_sigma.mpr ⟨mem_univ v, hu⟩, Sym2.eq_swap⟩)
 
-theorem networkECost_formedGraph_le (α : ℝ) (s : Profile V) :
+/-- A formed graph costs no more than the underlying strategy profile when `0 ≤ α`. -/
+-- Nonnegativity excludes negative edge costs, where `ENNReal.ofReal α = 0` collapses the bound.
+@[nolint unusedArguments]
+theorem networkECost_formedGraph_le (α : ℝ) (_hα : 0 ≤ α) (s : Profile V) :
     networkECost α (formedGraph s) ≤ socialECost α s := by
   rw [socialECost_eq_add_sum_edist, networkECost_def]
   gcongr
@@ -542,17 +545,21 @@ over all profiles. -/
 @[expose] def IsSocialOptimum (α : ℝ) (s : Profile V) : Prop :=
   ∀ s' : Profile V, socialECost α s ≤ socialECost α s'
 
-theorem isOptimalNetwork_iff_forall_profile {α : ℝ} {G : SimpleGraph V} :
+/-- A graph is edge-and-distance optimal iff its cost is at most that of every strategy profile,
+when `0 ≤ α`. -/
+theorem isOptimalNetwork_iff_forall_profile {α : ℝ} (hα : 0 ≤ α) {G : SimpleGraph V} :
     IsOptimalNetwork α G ↔ ∀ s' : Profile V, networkECost α G ≤ socialECost α s' := by
   classical
-  refine ⟨fun h s' => (h (formedGraph s')).trans (networkECost_formedGraph_le α s'),
+  refine ⟨fun h s' => (h (formedGraph s')).trans (networkECost_formedGraph_le α hα s'),
     fun h G' => ?_⟩
   simpa only [socialECost_orientProfile] using h (orientProfile G')
 
-theorem NoDoubleEdges.isSocialOptimum_iff_isOptimalNetwork {α : ℝ} {s : Profile V}
-    (hnd : NoDoubleEdges s) :
+/-- A profile without double edges is a social optimum iff its formed graph is an optimal network,
+when `0 ≤ α`. -/
+theorem NoDoubleEdges.isSocialOptimum_iff_isOptimalNetwork {α : ℝ} (hα : 0 ≤ α)
+    {s : Profile V} (hnd : NoDoubleEdges s) :
     IsSocialOptimum α s ↔ IsOptimalNetwork α (formedGraph s) := by
-  rw [IsSocialOptimum, isOptimalNetwork_iff_forall_profile]
+  rw [IsSocialOptimum, isOptimalNetwork_iff_forall_profile hα]
   simp only [hnd.socialECost_eq_networkECost]
 
 private theorem sum_dist_starGraph_center (r : V) :
@@ -712,7 +719,7 @@ theorem isOptimalNetwork_top {α : ℝ} (hα₀ : 0 ≤ α) (hα : α ≤ 2) :
 theorem NoDoubleEdges.isSocialOptimum_of_formedGraph_eq_starGraph {α : ℝ} (hα : 2 ≤ α) (r : V)
     {s : Profile V} (hG : formedGraph s = starGraph r) (hnd : NoDoubleEdges s) :
     IsSocialOptimum α s := by
-  rw [hnd.isSocialOptimum_iff_isOptimalNetwork, hG]
+  rw [hnd.isSocialOptimum_iff_isOptimalNetwork (by linarith), hG]
   exact isOptimalNetwork_starGraph hα r
 
 /-- **Social optimality of complete-graph profiles for `0 ≤ α ≤ 2`** ([TardosWexler2007],
@@ -720,7 +727,7 @@ Lemma 19.1, p. 490). -/
 theorem NoDoubleEdges.isSocialOptimum_of_formedGraph_eq_top {α : ℝ} (hα₀ : 0 ≤ α) (hα : α ≤ 2)
     {s : Profile V} (hG : formedGraph s = ⊤) (hnd : NoDoubleEdges s) :
     IsSocialOptimum α s := by
-  rw [hnd.isSocialOptimum_iff_isOptimalNetwork, hG]
+  rw [hnd.isSocialOptimum_iff_isOptimalNetwork hα₀, hG]
   exact isOptimalNetwork_top hα₀ hα
 
 /-- Lower bound `α(n - 1) + n(n - 1) ≤ SC(G')` for every connected network `G'` when `0 ≤ α`
@@ -1367,7 +1374,7 @@ theorem socialCost_starCenterProfile_lt_four_thirds_mul {α : ℝ} (hα₁ : 1 �
     rw [(noDoubleEdges_starCenterProfile r).socialCost_eq_networkCost,
       formedGraph_starCenterProfile, networkCost_starGraph]
   have hopt : networkCost α (⊤ : SimpleGraph V) ≤ socialCost α s' := by
-    have hle := (isOptimalNetwork_iff_forall_profile.mp (isOptimalNetwork_top hα₀ hα₂)) s'
+    have hle := ((isOptimalNetwork_iff_forall_profile hα₀).mp (isOptimalNetwork_top hα₀ hα₂)) s'
     rwa [networkECost_eq_ofReal_of_preconnected hα₀ preconnected_top,
       socialECost_eq_ofReal_of_connected hα₀ hc,
       ENNReal.ofReal_le_ofReal_iff (socialCost_nonneg hα₀ s')] at hle
@@ -1602,7 +1609,7 @@ theorem IsPureNash.socialCost_le_three_mul_diam_mul {α : ℝ} (hα₀ : 0 ≤ �
               simp only [sum_const, card_univ, nsmul_eq_mul]; ring
       linarith
   have hnet : networkCost α (formedGraph s') ≤ socialCost α s' := by
-    have hle := networkECost_formedGraph_le α s'
+    have hle := networkECost_formedGraph_le α hα₀ s'
     rwa [networkECost_eq_ofReal_of_connected hα₀ hc',
       socialECost_eq_ofReal_of_connected hα₀ hc',
       ENNReal.ofReal_le_ofReal_iff (socialCost_nonneg hα₀ s')] at hle

@@ -11,13 +11,9 @@ public import CslibFrontier.Crypto.Computational.SchnorrSignature.EncodedROM
 public import CslibFrontier.Crypto.Computational.SchnorrEavesdrop
 public import CslibFrontier.Crypto.Computational.Signature.WordRandomOracle
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.BitString
-import CslibFrontier.Computability.Probabilistic.OracleSimulation
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
 
 /-!
 # One native pass of the Schnorr forking reduction
@@ -52,25 +48,35 @@ theorem are separate steps (#2568).
 
 ## Main definitions
 
-* `SchnorrForkEntry`, `SchnorrForkState`, `SchnorrForkBanks`, `SchnorrForkPassInput`: the table
-  entries, state, banks and input of a native pass, with `enc_structure` encodings.
+* `SchnorrForkEntry`, `SchnorrForkState`, `SchnorrForkBanks`, `SchnorrForkPassInput`,
+  `encSchnorrForkPassOutput`: the table entries, state, banks, input, and output encoding of a
+  native pass, with `enc_structure` encodings.
 * `SchnorrTypedState`, `schnorrTypedRawStep`, `schnorrForkHandler`: typed-to-raw adapter state and
   step handlers.
-* `ForkInvariant`: invariant bounding table challenge lengths by the encoded banks.
+* `ForkTableBounded`, `ForkInvariant`: challenge-length table bounds (general cap `M` and encoded
+  banks).
 * `schnorrForkStep`: one call of a native pass.
 * `schnorrForkRun`: the guarded replay run against `schnorrForkStep`.
+* `forkResolve`, `schnorrForkResolve`: shared table lookup, verification, and tag-validity tail.
 * `schnorrForkFinish`: the final check.
 * `schnorrForkPass`: one native pass.
-* `forkIndexCode`, `forkRunWords`: the native code of a named fork index and the words a pass
-  returns for one typed run.
+* `forkPositionTag`, `forkNativeEntry`, `forkNativeState`, `forkIndexCode`, `forkRunWords`: native
+  table/state projections, named fork index code, and pass output words for typed runs.
 
 ## Main results
 
-* `computableInPolyTime_schnorrForkStep`, `computableInPolyTime_schnorrForkFinish`: the step and
-  the final check run in polynomial time.
+* `computableInPolyTime_schnorrForkStep`, `computableInPolyTime_schnorrForkResolve`,
+  `computableInPolyTime_schnorrForkFinish`: the step, shared resolver, and final check run in
+  polynomial time.
 * `isPPTOn_schnorrForkRun`, `isPPTOn_schnorrForkPass`: the run and the pass are strict PPT in
   their full inputs, for every replay machine.
-* `forkInvariant_schnorrForkStep`: step-wise invariant preservation and length growth bounds.
+* `forkTableBounded_schnorrForkStep_hash`, `forkInvariant_schnorrForkStep`: hash-branch and
+  step-wise invariant preservation and length growth bounds.
+* `forkIndexCode_validIndex`, `take_append_drop_forkRunWords`: native-tag characterization of
+  `OracleComp.validIndex` and bank-splicing identity for `forkRunWords`.
+* `schnorrForkStep_hash_nativeState`, `forkResolve_nativeState`, `eval_forkPass_of_raw`: generic
+  `SchnorrForkState` native-to-typed agreement lemmas parameterized by signing step, check, and
+  output decoder.
 * `eval_schnorrForkPass`: the pass agrees exactly with the typed forking program.
 * `eval_schnorrForkPass_of_raw`: generic native-to-typed agreement for any raw query-bounded
   forger program.
@@ -152,45 +158,17 @@ at most the number of answers. -/
       ⟨⟨encProd encBits encBits (word, t), challenge, 0⟩ :: state.table, word :: state.log,
         state.count, state.used + 1⟩)
 
-/-- The input of one call of the native forking step. -/
-private abbrev StepInput := SchnorrForkBanks × (Bool × List Bool) × SchnorrForkState
-
-private abbrev encStepInput : StepInput ↪ List Bool :=
-  encProd encSchnorrForkBanks (encProd (encProd encBool encBits) encSchnorrForkState)
-
-/-- A signing call of `schnorrForkStep` with its transcript `(t, c, z)` already read. -/
-private def forkSignFrom (p : StepInput × (List Bool × List Bool × List Bool)) :
-    List Bool × SchnorrForkState :=
-  (encProd encBits encBits (p.2.1, p.2.2.2),
-    ⟨⟨encProd encBits encBits (p.1.2.1.2, p.2.1), p.2.2.1, 0⟩ :: p.1.2.2.table,
-      p.1.2.1.2 :: p.1.2.2.log, p.1.2.2.count, p.1.2.2.used + 1⟩)
-
-/-- A hash call of `schnorrForkStep` that takes the fresh answer `p.2`. -/
-private def forkFreshFrom (p : StepInput × List Bool) : List Bool × SchnorrForkState :=
-  (p.2, ⟨⟨p.1.2.1.2, p.2, p.1.2.2.count + 1⟩ :: p.1.2.2.table, p.1.2.2.log, p.1.2.2.count + 1,
-    p.1.2.2.used + 1⟩)
-
-/-- A call that changes nothing but the call count, replying `p.2`. -/
-private def forkSkipWith (p : StepInput × List Bool) : List Bool × SchnorrForkState :=
-  (p.2, ⟨p.1.2.2.table, p.1.2.2.log, p.1.2.2.count, p.1.2.2.used + 1⟩)
-
-/-- `schnorrForkStep` with its reads made explicit, for the runtime certificate. -/
-private def forkStepProj (x : StepInput) : List Bool × SchnorrForkState :=
-  if x.2.1.1 then
-    (x.2.2.table.find? (fun entry => entry.point == x.2.1.2)).elim
-      ((x.1.answers[x.2.2.count]?).elim (forkSkipWith (x, [])) fun c => forkFreshFrom (x, c))
-      fun entry => forkSkipWith (x, entry.challenge)
-  else forkSignFrom (x, x.1.transcripts.getD x.2.2.used ([], [], []))
-
-private theorem schnorrForkStep_eq_proj (x : StepInput) :
-    schnorrForkStep x.1 x.2.1 x.2.2 = forkStepProj x := by
-  obtain ⟨banks, ⟨hash, word⟩, state⟩ := x
-  cases hash
-  · rfl
-  · simp only [schnorrForkStep, forkStepProj, ite_true]
-    cases state.table.find? (fun entry => entry.point == word) with
-    | some entry => rfl
-    | none => cases banks.answers[state.count]? <;> rfl
+/-- Every call of `schnorrForkStep` increments `state.used` by `1`. -/
+theorem schnorrForkStep_used (banks : SchnorrForkBanks) (req : Bool × List Bool)
+    (st : SchnorrForkState) :
+    (schnorrForkStep banks req st).2.used = st.used + 1 := by
+  obtain ⟨hash, word⟩ := req
+  cases hash with
+  | false => rfl
+  | true =>
+    simp only [schnorrForkStep, ite_true]
+    cases st.table.find? (fun entry => entry.point == word) <;>
+      cases banks.answers[st.count]? <;> rfl
 
 /-- The native forking step is computable in polynomial time. -/
 theorem computableInPolyTime_schnorrForkStep :
@@ -198,60 +176,35 @@ theorem computableInPolyTime_schnorrForkStep :
       (fun (banks, request, state) => schnorrForkStep banks request state)
       (encProd encSchnorrForkBanks (encProd (encProd encBool encBits) encSchnorrForkState))
       (encProd encBits encSchnorrForkState) := by
-  have h : (fun (banks, request, state) => schnorrForkStep banks request state) = forkStepProj :=
-    funext schnorrForkStep_eq_proj
-  change ComputableInPolyTime (fun (banks, request, state) => schnorrForkStep banks request state)
-    encStepInput (encProd encBits encSchnorrForkState)
-  rw [h]
-  have hsign : ComputableInPolyTime forkSignFrom
-      (encProd encStepInput (encProd encBits (encProd encBits encBits)))
-      (encProd encBits encSchnorrForkState) := by
-    have hsig : ComputableInPolyTime
-        (fun p : StepInput × (List Bool × List Bool × List Bool) =>
-          (encProd encBits encBits) (p.2.1, p.2.2.2))
-        (encProd encStepInput (encProd encBits (encProd encBits encBits))) encBits :=
-      ComputableInPolyTime.encoding_comp (by fun_prop)
-    have hpoint : ComputableInPolyTime
-        (fun p : StepInput × (List Bool × List Bool × List Bool) =>
-          (encProd encBits encBits) (p.1.2.1.2, p.2.1))
-        (encProd encStepInput (encProd encBits (encProd encBits encBits))) encBits :=
-      ComputableInPolyTime.encoding_comp (by fun_prop)
-    unfold forkSignFrom
-    fun_prop
-  have hfresh : ComputableInPolyTime forkFreshFrom (encProd encStepInput encBits)
-      (encProd encBits encSchnorrForkState) := by
-    unfold forkFreshFrom
-    fun_prop
-  have hskip : ComputableInPolyTime forkSkipWith (encProd encStepInput encBits)
-      (encProd encBits encSchnorrForkState) := by
-    unfold forkSkipWith
-    fun_prop
-  have hid : ComputableInPolyTime (fun x : StepInput => x) encStepInput encStepInput := by
-    fun_prop
-  have hfind := ComputableInPolyTime.findWithInput
-    (test := fun x (entry : SchnorrForkEntry) => entry.point == x.2.1.2)
-    (show ComputableInPolyTime (fun x : StepInput => x.2.2.table) encStepInput
-      (encList encSchnorrForkEntry) by fun_prop)
-    (by fun_prop)
-  have hanswer := ComputableInPolyTime.getElem? (encA := encBits)
-    (show ComputableInPolyTime (fun x : StepInput => x.1.answers) encStepInput
-      (encList encBits) by fun_prop)
-    (show ComputableInPolyTime (fun x : StepInput => x.2.2.count) encStepInput
-      encUnary by fun_prop)
-  have hmiss := ComputableInPolyTime.optionElimWithInput hanswer
-    (hskip.comp (hid.prod (ComputableInPolyTime.const [])))
-    (body := fun x c => forkFreshFrom (x, c)) hfresh
-  have hhash := ComputableInPolyTime.optionElimWithInput hfind hmiss
-    (body := fun x entry => forkSkipWith (x, entry.challenge)) (hskip.comp (by fun_prop))
-  have hread := ComputableInPolyTime.listGetDWithInput
-    (show ComputableInPolyTime (fun x : StepInput => x.1.transcripts) encStepInput
-      (encList (encProd encBits (encProd encBits encBits))) by fun_prop)
-    (show ComputableInPolyTime (fun x : StepInput => x.2.2.used) encStepInput
-      encUnary by fun_prop)
-    ([], [], [])
-  exact ComputableInPolyTime.ite'
-    (show ComputableInPolyTime (fun x : StepInput => x.2.1.1) encStepInput encBool by fun_prop)
-    hhash (hsign.comp (hid.prod hread))
+  have heq : (fun (banks, request, state) => schnorrForkStep banks request state) =
+      fun x : SchnorrForkBanks × (Bool × List Bool) × SchnorrForkState =>
+        if x.2.1.1 then
+          (x.2.2.table.find? (fun entry => entry.point == x.2.1.2)).elim
+            ((x.1.answers[x.2.2.count]?).elim
+              ([], ⟨x.2.2.table, x.2.2.log, x.2.2.count, x.2.2.used + 1⟩)
+              fun c => (c, ⟨⟨x.2.1.2, c, x.2.2.count + 1⟩ :: x.2.2.table, x.2.2.log,
+                x.2.2.count + 1, x.2.2.used + 1⟩))
+            fun entry => (entry.challenge, ⟨x.2.2.table, x.2.2.log, x.2.2.count, x.2.2.used + 1⟩)
+        else
+          let tr := x.1.transcripts.getD x.2.2.used ([], [], [])
+          (encProd encBits encBits (tr.1, tr.2.2),
+            ⟨⟨encProd encBits encBits (x.2.1.2, tr.1), tr.2.1, 0⟩ :: x.2.2.table,
+              x.2.1.2 :: x.2.2.log, x.2.2.count, x.2.2.used + 1⟩) := by
+    funext ⟨banks, ⟨hash, word⟩, state⟩
+    cases hash
+    · rfl
+    · simp only [schnorrForkStep, ite_true]
+      cases state.table.find? (fun entry => entry.point == word) with
+      | some entry => rfl
+      | none => cases banks.answers[state.count]? <;> rfl
+  rw [heq]
+  have _ : ComputableInPolyTime
+      (fun x : SchnorrForkBanks × (Bool × List Bool) × SchnorrForkState =>
+        x.1.answers[x.2.2.count]?)
+      (encProd encSchnorrForkBanks (encProd (encProd encBool encBits) encSchnorrForkState))
+      (encOption encBits) :=
+    ComputableInPolyTime.getElem? (by fun_prop) (by fun_prop)
+  realize_ppt
 
 /-! ### The native pass -/
 
@@ -282,9 +235,55 @@ table. Returns the forger's output words and the final state. -/
     (savedWordReplay machine (fun op word => ProbOracleComp.query (op, word)) c e keyC keyD
       (input.secParam, input.publicKey, input.tape))).run ⟨[], [], 0, 0⟩
 
+/-- Every challenge in `state.table` has length at most `M`. -/
+@[expose] def ForkTableBounded (M : ℕ) (state : SchnorrForkState) : Prop :=
+  ∀ entry ∈ state.table, entry.challenge.length ≤ M
+
 /-- Every challenge in the table of a reachable state is no longer than the encoded banks. -/
 @[expose] def ForkInvariant (banks : SchnorrForkBanks) (state : SchnorrForkState) : Prop :=
-  ∀ entry ∈ state.table, entry.challenge.length ≤ (encSchnorrForkBanks banks).length
+  ForkTableBounded (encSchnorrForkBanks banks).length state
+
+private theorem ForkTableBounded.cons {M : ℕ} {entry : SchnorrForkEntry}
+    {table : List SchnorrForkEntry} {log log' : List (List Bool)} {count count' used used' : ℕ}
+    (he : entry.challenge.length ≤ M) (h : ForkTableBounded M ⟨table, log, count, used⟩) :
+    ForkTableBounded M ⟨entry :: table, log', count', used'⟩ := by
+  intro e hmem
+  rcases List.mem_cons.mp hmem with rfl | hmem
+  · exact he
+  · exact h e hmem
+
+/-- Hash-branch step invariant for `schnorrForkStep` with an arbitrary challenge-length cap `M`
+bounding `(encList encBits answers).length`. -/
+theorem forkTableBounded_schnorrForkStep_hash {M : ℕ}
+    (transcripts : List (List Bool × List Bool × List Bool)) (answers : List (List Bool))
+    (hM : (encList encBits answers).length ≤ M) (word : List Bool) (state : SchnorrForkState)
+    (h : ForkTableBounded M state) :
+    ForkTableBounded M (schnorrForkStep ⟨transcripts, answers⟩ (true, word) state).2 ∧
+      (schnorrForkStep ⟨transcripts, answers⟩ (true, word) state).1.length ≤ 2 * M + 1 ∧
+      (encSchnorrForkState (schnorrForkStep ⟨transcripts, answers⟩ (true, word) state).2).length ≤
+        (encSchnorrForkState state).length + 40 * (M + word.length + 1) := by
+  obtain ⟨table, log, count, used⟩ := state
+  simp only [schnorrForkStep, ite_true]
+  cases hfind : table.find? (fun entry => entry.point == word) with
+  | some entry =>
+    have hch := h _ (List.mem_of_find?_eq_some hfind)
+    refine ⟨h, ?_, by enc_len [encSchnorrForkState_apply]⟩
+    dsimp only at hch ⊢
+    omega
+  | none =>
+    cases hget : answers[count]? with
+    | none => exact ⟨h, by simp, by enc_len [encSchnorrForkState_apply]⟩
+    | some ch =>
+      have hch := length_le_encList_of_mem encBits (List.mem_of_getElem? hget)
+      simp only [encBits_apply] at hch
+      have hcount : count < answers.length := (List.getElem?_eq_some_iff.mp hget).1
+      have hlen := length_le_length_encList encBits answers
+      refine ⟨ForkTableBounded.cons ?_ h, ?_,
+        by enc_len [encSchnorrForkState_apply, encSchnorrForkEntry_apply] at hch ⊢⟩
+      · dsimp only
+        omega
+      · dsimp only
+        omega
 
 theorem forkInvariant_schnorrForkStep (banks : SchnorrForkBanks) (request : Bool × List Bool)
     (state : SchnorrForkState) (h : ForkInvariant banks state) :
@@ -305,42 +304,21 @@ theorem forkInvariant_schnorrForkStep (banks : SchnorrForkBanks) (request : Bool
     have hmem : (encProd encBits (encProd encBits encBits)
         (transcripts.getD used ([], [], []))).length ≤
         (encList (encProd encBits (encProd encBits encBits)) transcripts).length + 2 := by
-      rw [List.getD_eq_getElem?_getD]
-      cases hget : transcripts[used]? with
-      | none => simp
-      | some tr =>
-        have := length_le_encList_of_mem (encProd encBits (encProd encBits encBits))
-          (List.mem_of_getElem? hget)
-        simp only [Option.getD_some]; omega
+      cases hget : transcripts[used]?
+      · simp [List.getD_eq_getElem?_getD, hget]
+      · simpa [List.getD_eq_getElem?_getD, hget] using
+          (length_le_encList_of_mem (encProd encBits (encProd encBits encBits))
+            (List.mem_of_getElem? hget)).trans (Nat.le_add_right _ 2)
     simp only [schnorrForkStep, Bool.false_eq_true, ite_false]
     generalize transcripts.getD used ([], [], []) = tr at hmem ⊢
     obtain ⟨t, ch, z⟩ := tr
-    refine ⟨?_, by enc_len at hmem ⊢,
+    refine ⟨ForkTableBounded.cons ?_ h, by enc_len at hmem ⊢,
       by enc_len [encSchnorrForkState_apply, encSchnorrForkEntry_apply] at hmem ⊢⟩
-    intro entry hentry
-    rcases List.mem_cons.mp hentry with rfl | hentry
-    · dsimp only; enc_len at hmem ⊢
-    · exact h entry hentry
+    dsimp only
+    enc_len at hmem ⊢
   | true =>
-    simp only [schnorrForkStep, ite_true]
-    cases hfind : table.find? (fun entry => entry.point == word) with
-    | some entry =>
-      have hch := h _ (List.mem_of_find?_eq_some hfind)
-      exact ⟨h, by dsimp only at hch ⊢; omega, by enc_len [encSchnorrForkState_apply]⟩
-    | none =>
-      cases hget : answers[count]? with
-      | none => exact ⟨h, by simp, by enc_len [encSchnorrForkState_apply]⟩
-      | some ch =>
-        have hch := length_le_encList_of_mem encBits (List.mem_of_getElem? hget)
-        simp only [encBits_apply] at hch
-        have hcount : count < answers.length := (List.getElem?_eq_some_iff.mp hget).1
-        have hlen := length_le_length_encList encBits answers
-        refine ⟨?_, by dsimp only; omega,
-          by enc_len [encSchnorrForkState_apply, encSchnorrForkEntry_apply] at hch ⊢⟩
-        intro entry hentry
-        rcases List.mem_cons.mp hentry with rfl | hentry
-        · dsimp only; omega
-        · exact h entry hentry
+    exact forkTableBounded_schnorrForkStep_hash transcripts answers (by omega) word
+      ⟨table, log, count, used⟩ h
 
 /-- **The native forking run is strict PPT** in its full input: the security parameter, public-key
 word, saved tape and both banks, for every guarded replay machine. -/
@@ -348,44 +326,61 @@ theorem isPPTOn_schnorrForkRun {k : ℕ} {Control : Type} [Finite Control]
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ) :
     IsPPTOn encSchnorrForkPassInput (encProd (encProd encBits encBits) encSchnorrForkState)
       (schnorrForkRun machine c e keyC keyD) := by
-  have hhandler : IsPPTOn
-      (encProd encSchnorrForkPassInput (encProd (encProd encBool encBits) encSchnorrForkState))
-      (encProd encBits encSchnorrForkState)
-      (fun (caller, request, state) => pure (schnorrForkStep caller.banks request state)) :=
-    (computableInPolyTime_schnorrForkStep.comp
-      (show ComputableInPolyTime
-        (fun x : SchnorrForkPassInput × (Bool × List Bool) × SchnorrForkState =>
-          (x.1.banks, x.2.1, x.2.2)) _ _ by fun_prop)).isPPTOn
-  refine (isOraclePPTOn_savedWordReplay machine c e keyC keyD).run_interpret_preprocess
-    (input := encSchnorrForkPassInput) (operationEncoding := encBool)
-    (stateEncoding := encSchnorrForkState)
-    (handler := fun caller request state => pure (schnorrForkStep caller.banks request state))
-    (prepare := fun caller : SchnorrForkPassInput => (caller.secParam, caller.publicKey,
-      caller.tape))
-    (initial := fun _ => (⟨[], [], 0, 0⟩ : SchnorrForkState))
+  have _ := computableInPolyTime_schnorrForkStep
+  exact (isOraclePPTOn_savedWordReplay machine c e keyC keyD).run_interpret_preprocess
     (resources := fun caller word =>
       40 * ((encSchnorrForkPassInput caller).length + word.length + 1))
-    (by fun_prop) hhandler (ComputableInPolyTime.const _)
-    (fun caller state => ForkInvariant caller.banks state) (fun _ _ => by simp)
-    (by fun_prop) ?_
-  intro caller request state hstate result hresult
-  simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hresult
-  subst hresult
-  obtain ⟨hinv, hreply, hgrowth⟩ :=
-    forkInvariant_schnorrForkStep caller.banks request state hstate
-  have hbanks : (encSchnorrForkBanks caller.banks).length ≤
-      (encSchnorrForkPassInput caller).length := by
-    enc_len [encSchnorrForkPassInput_apply]
-  exact ⟨hinv, by omega, by omega⟩
+    (by fun_prop) (by realize_ppt) (ComputableInPolyTime.const _)
+    (fun caller state => ForkInvariant caller.banks state) (fun _ _ => by simp) (by fun_prop)
+    fun caller request state hstate result hresult => by
+      simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hresult
+      subst hresult
+      obtain ⟨hinv, hreply, hgrowth⟩ :=
+        forkInvariant_schnorrForkStep caller.banks request state hstate
+      have hbanks : (encSchnorrForkBanks caller.banks).length ≤
+          (encSchnorrForkPassInput caller).length := by enc_len [encSchnorrForkPassInput_apply]
+      exact ⟨hinv, by omega, by omega⟩
 
 /-! ### The final check -/
 
 variable (F : PrimeOrderGroupFamily)
 
+/-- The encoding of a native forking pass output `(index, challenge, response)`: the `1`-based
+query tag in unary, followed by the challenge and response words. -/
+abbrev encSchnorrForkPassOutput : ℕ × List Bool × List Bool ↪ List Bool :=
+  encProd encUnary (encProd encBits encBits)
+
+/-- Shared final-check resolution for a native `SchnorrForkState` pass: looks up `point` in
+`state.table` (falling back to `answers.getD state.count []`), evaluates
+`accept challenge && fresh`, and returns `(tagOrZero, challenge, z)`. -/
+@[expose] def forkResolve (answers : List (List Bool)) (point z : List Bool)
+    (accept : List Bool → Bool) (fresh : Bool) (state : SchnorrForkState) :
+    ℕ × List Bool × List Bool :=
+  let (challenge, tag, queries) :=
+    (state.table.find? (fun entry => entry.point == point)).elim
+      (answers.getD state.count [], state.count + 1, state.count + 1)
+      fun entry => (entry.challenge, entry.tag, state.count)
+  let won := accept challenge && fresh
+  (if won && 0 < tag && tag ≤ answers.length && tag ≤ queries then tag else 0, challenge, z)
+
+/-- Resolve the final check of a native Schnorr forking pass at hash point `point`, commitment
+`t`, response `z`, and freshness flag `fresh`: look up `point` in `state.table` (falling back to
+`answers.getD state.count []`), check `encodeSchnorrVerify d pk t challenge z && fresh`, and
+return the winning `1`-based query tag (or `0`), the challenge word, and `z`. -/
+@[expose] def schnorrForkResolve (d : F.Desc) (pk : List Bool) (answers : List (List Bool))
+    (point t z : List Bool) (fresh : Bool) (state : SchnorrForkState) :
+    ℕ × List Bool × List Bool :=
+  let (challenge, tag, queries) :=
+    (state.table.find? (fun entry => entry.point == point)).elim
+      (answers.getD state.count [], state.count + 1, state.count + 1)
+      fun entry => (entry.challenge, entry.tag, state.count)
+  let won := F.encodeSchnorrVerify d pk t challenge z && fresh
+  (if won && 0 < tag && tag ≤ answers.length && tag ≤ queries then tag else 0, challenge, z)
+
 /-- The final check of a native pass on the forger's output `(msg, sig)`. The signature word is
 decoded to `(t, z)` with the existing total pair decoder. The challenge of the point `(msg, t)` is
 the table's, or else the next unused answer, which then counts as the pass's last own query. The
-forgery wins when `schnorrSigVerifyBits` accepts and `msg` was never signed.
+forgery wins when `encodeSchnorrVerify` accepts and `msg` was never signed.
 
 The result is the named index, the challenge word and the response word. The index is `j + 1`
 when the forgery wins and its point is the pass's own query number `j`, with `j` below both the
@@ -395,117 +390,39 @@ applied to `ForkingReduction.verdict`. -/
     (out : (List Bool × List Bool) × SchnorrForkState) : ℕ × List Bool × List Bool :=
   let ((msg, sig), state) := out
   let (t, z) := (Decoder.bits.pair Decoder.bits).decode sig
-  let point := encProd encBits encBits (msg, t)
-  let (challenge, tag, queries) :=
-    (state.table.find? (fun entry => entry.point == point)).elim
-      (answers.getD state.count [], state.count + 1, state.count + 1)
-      fun entry => (entry.challenge, entry.tag, state.count)
-  let won := F.schnorrSigVerifyBits (d, pk, [], (t, z), challenge) && !state.log.contains msg
-  (if won && 0 < tag && tag ≤ answers.length && tag ≤ queries then tag else 0, challenge, z)
+  F.schnorrForkResolve d pk answers (encProd encBits encBits (msg, t)) t z
+    (!state.log.contains msg) state
 
-/-- The input of `schnorrForkFinish`. -/
-private abbrev FinishInput (F : PrimeOrderGroupFamily) :=
-  (F.Desc × List Bool × List (List Bool)) × ((List Bool × List Bool) × SchnorrForkState)
-
-/-- The challenge, tag and own-query count of the final check, in projection form. -/
-private def forkFinishLookup (x : FinishInput F) : List Bool × ℕ × ℕ :=
-  (x.2.2.table.find? (fun entry => entry.point ==
-      encProd encBits encBits (x.2.1.1, ((Decoder.bits.pair Decoder.bits).decode x.2.1.2).1))).elim
-    (x.1.2.2.getD x.2.2.count [], x.2.2.count + 1, x.2.2.count + 1)
-    fun entry => (entry.challenge, entry.tag, x.2.2.count)
-
-/-- `schnorrForkFinish` after the lookup, in projection form. -/
-private def forkFinishFrom (p : FinishInput F × (List Bool × ℕ × ℕ)) :
-    ℕ × List Bool × List Bool :=
-  (if (F.schnorrSigVerifyBits (p.1.1.1, p.1.1.2.1, [],
-        (Decoder.bits.pair Decoder.bits).decode p.1.2.1.2, p.2.1) &&
-      !p.1.2.2.log.contains p.1.2.1.1) && decide (0 < p.2.2.1) &&
-      decide (p.2.2.1 ≤ p.1.1.2.2.length) && decide (p.2.2.1 ≤ p.2.2.2) then p.2.2.1 else 0,
-    p.2.1, ((Decoder.bits.pair Decoder.bits).decode p.1.2.1.2).2)
-
-private theorem schnorrForkFinish_eq_proj (x : FinishInput F) :
-    F.schnorrForkFinish x.1.1 x.1.2.1 x.1.2.2 x.2 =
-      forkFinishFrom F (x, forkFinishLookup F x) := by
-  obtain ⟨⟨d, pk, answers⟩, ⟨msg, sig⟩, state⟩ := x
-  rfl
-
-private abbrev encFinishInput : FinishInput F ↪ List Bool :=
-  encProd (encProd F.encDesc (encProd encBits (encList encBits)))
-    (encProd (encProd encBits encBits) encSchnorrForkState)
-
-/-- `computableInPolyTime_schnorrForkFinish` in projection form. -/
-private theorem computableInPolyTime_schnorrForkFinish_proj :
+/-- The shared final resolver `schnorrForkResolve` is computable in polynomial time. -/
+@[fun_prop]
+theorem computableInPolyTime_schnorrForkResolve :
     ComputableInPolyTime
-      (fun x : FinishInput F => F.schnorrForkFinish x.1.1 x.1.2.1 x.1.2.2 x.2)
-      (encFinishInput F) (encProd encUnary (encProd encBits encBits)) := by
-  have h : (fun x : FinishInput F => F.schnorrForkFinish x.1.1 x.1.2.1 x.1.2.2 x.2) =
-      fun x => forkFinishFrom F (x, forkFinishLookup F x) := funext (schnorrForkFinish_eq_proj F)
-  rw [h]
-  have hdecode := (Decoder.bits.pair Decoder.bits).computableInPolyTime
-  have htz : ComputableInPolyTime
-      (fun x : FinishInput F => (Decoder.bits.pair Decoder.bits).decode x.2.1.2)
-      (encFinishInput F) (encProd encBits encBits) := hdecode.comp (by fun_prop)
-  have hpoint : ComputableInPolyTime
-      (fun x : FinishInput F =>
-        encProd encBits encBits (x.2.1.1, ((Decoder.bits.pair Decoder.bits).decode x.2.1.2).1))
-      (encFinishInput F) encBits := by
-    apply ComputableInPolyTime.encoding_comp
-    exact (show ComputableInPolyTime (fun x : FinishInput F => x.2.1.1)
-      (encFinishInput F) encBits by fun_prop).prod htz.fst'
-  have htable : ComputableInPolyTime (fun x : FinishInput F => x.2.2.table) (encFinishInput F)
-      (encList encSchnorrForkEntry) := by fun_prop
-  have htest : ComputableInPolyTime
-      (fun p : FinishInput F × SchnorrForkEntry => p.2.point ==
-        encProd encBits encBits (p.1.2.1.1, ((Decoder.bits.pair Decoder.bits).decode p.1.2.1.2).1))
-      (encProd (encFinishInput F) encSchnorrForkEntry) encBool := by
-    have hfst : ComputableInPolyTime
-        (fun p : FinishInput F × SchnorrForkEntry => p.1)
-        (encProd (encFinishInput F) encSchnorrForkEntry)
-        (encFinishInput F) := by fun_prop
-    exact (show ComputableInPolyTime (fun p : FinishInput F × SchnorrForkEntry =>
-      p.2.point) _ encBits by fun_prop).beq (hpoint.comp hfst)
-  have hfind := ComputableInPolyTime.findWithInput
-    (test := fun x (entry : SchnorrForkEntry) => entry.point ==
-      encProd encBits encBits (x.2.1.1, ((Decoder.bits.pair Decoder.bits).decode x.2.1.2).1))
-    htable htest
-  have hanswers : ComputableInPolyTime (fun x : FinishInput F => x.1.2.2)
-      (encFinishInput F) (encList encBits) := by fun_prop
-  have hcount : ComputableInPolyTime (fun x : FinishInput F => x.2.2.count)
-      (encFinishInput F) encUnary := by fun_prop
-  have hfresh := ComputableInPolyTime.listGetDWithInput hanswers hcount []
-  have hmiss : ComputableInPolyTime
-      (fun x : FinishInput F => (x.1.2.2.getD x.2.2.count [], x.2.2.count + 1,
-        x.2.2.count + 1)) (encFinishInput F) (encProd encBits (encProd encUnary encUnary)) := by
-    fun_prop
-  have hhit : ComputableInPolyTime
-      (fun p : FinishInput F × SchnorrForkEntry => (p.2.challenge, p.2.tag, p.1.2.2.count))
-      (encProd (encFinishInput F) encSchnorrForkEntry)
-      (encProd encBits (encProd encUnary encUnary)) := by fun_prop
-  have hlookup : ComputableInPolyTime (forkFinishLookup F) (encFinishInput F)
-      (encProd encBits (encProd encUnary encUnary)) := by
-    unfold forkFinishLookup
-    exact ComputableInPolyTime.optionElimWithInput hfind hmiss
-      (body := fun x entry => (entry.challenge, entry.tag, x.2.2.count)) hhit
-  let encP := encProd (encFinishInput F) (encProd encBits (encProd encUnary encUnary))
-  have htzP : ComputableInPolyTime
-      (fun p : FinishInput F × (List Bool × ℕ × ℕ) =>
-        (Decoder.bits.pair Decoder.bits).decode p.1.2.1.2) encP (encProd encBits encBits) :=
-    hdecode.comp (by fun_prop)
-  have hfrom : ComputableInPolyTime (forkFinishFrom F) encP
-      (encProd encUnary (encProd encBits encBits)) := by
-    unfold forkFinishFrom
-    fun_prop
-  have hid : ComputableInPolyTime (fun x : FinishInput F => x) (encFinishInput F)
-      (encFinishInput F) := by fun_prop
-  exact hfrom.comp (hid.prod hlookup)
+      (fun (d, pk, answers, point, t, z, fresh, state) =>
+        F.schnorrForkResolve d pk answers point t z fresh state)
+      (encProd F.encDesc (encProd encBits (encProd (encList encBits)
+        (encProd encBits (encProd encBits (encProd encBits
+          (encProd encBool encSchnorrForkState)))))))
+      encSchnorrForkPassOutput := by
+  have hverify : ComputableInPolyTime
+      (fun (d, pk, t, c, z) => F.encodeSchnorrVerify d pk t c z)
+      (encProd F.encDesc (encProd encBits (encProd encBits (encProd encBits encBits))))
+      encBool :=
+    F.computableInPolyTime_schnorrSigVerifyBits.comp
+      (show ComputableInPolyTime (fun (d, pk, t, c, z) =>
+        (d, pk, ([] : List Bool), (t, z), c)) _ _ by fun_prop)
+  unfold schnorrForkResolve
+  realize_ppt
 
 /-- The final check of a native pass is computable in polynomial time. -/
 theorem computableInPolyTime_schnorrForkFinish :
     ComputableInPolyTime (fun ((d, pk, answers), out) => F.schnorrForkFinish d pk answers out)
       (encProd (encProd F.encDesc (encProd encBits (encList encBits)))
         (encProd (encProd encBits encBits) encSchnorrForkState))
-      (encProd encUnary (encProd encBits encBits)) :=
-  computableInPolyTime_schnorrForkFinish_proj F
+      encSchnorrForkPassOutput := by
+  have hdecode := (Decoder.bits.pair Decoder.bits).computableInPolyTime
+  have hres := F.computableInPolyTime_schnorrForkResolve
+  unfold schnorrForkFinish
+  realize_ppt
 
 /-- **One native pass of the Schnorr forking reduction**: run the forger's guarded saved-coin
 replay against `schnorrForkStep`, then make the final check `schnorrForkFinish`. -/
@@ -519,21 +436,140 @@ replay against `schnorrForkStep`, then make the final check `schnorrForkFinish`.
 security parameter, public-key word, saved tape and both banks. -/
 theorem isPPTOn_schnorrForkPass {k : ℕ} {Control : Type} [Finite Control]
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ) :
-    IsPPTOn (encProd F.encDesc encSchnorrForkPassInput) (encProd encUnary (encProd encBits encBits))
+    IsPPTOn (encProd F.encDesc encSchnorrForkPassInput) encSchnorrForkPassOutput
       (fun (d, input) => F.schnorrForkPass machine c e keyC keyD d input) := by
-  have hrun := (isPPTOn_schnorrForkRun machine c e keyC keyD).preprocess
-    (input := encProd F.encDesc encSchnorrForkPassInput)
-    (prepare := fun x : F.Desc × SchnorrForkPassInput => x.2) (by fun_prop)
-  have hprep : ComputableInPolyTime
-      (fun p : (F.Desc × SchnorrForkPassInput) × ((List Bool × List Bool) × SchnorrForkState) =>
-        ((p.1.1, p.1.2.publicKey, p.1.2.banks.answers), p.2))
-      (encProd (encProd F.encDesc encSchnorrForkPassInput)
-        (encProd (encProd encBits encBits) encSchnorrForkState))
-      (encFinishInput F) := by fun_prop
-  exact (hrun.map_with ((computableInPolyTime_schnorrForkFinish_proj F).comp hprep)).congr
-    fun _ => rfl
+  have hrun := isPPTOn_schnorrForkRun machine c e keyC keyD
+  have hfin := F.computableInPolyTime_schnorrForkFinish
+  unfold schnorrForkPass
+  realize_ppt
 
 /-! ### Agreement with the typed forking program -/
+
+/-- The tag of a typed table position. -/
+@[expose] def forkPositionTag : Option ℕ → ℕ
+  | none => 0
+  | some i => i + 1
+
+/-- The native view of a typed table entry. -/
+@[expose] def forkNativeEntry {m : ℕ} : List Bool × BitString m × Option ℕ → SchnorrForkEntry
+  | (x, c, position) => ⟨x, List.ofFn c, forkPositionTag position⟩
+
+/-- The native view of a typed `ForkingReduction.State` that has handled `used` calls. -/
+@[expose] def forkNativeState {m : ℕ} {S : Type}
+    (st : ForkingReduction.State (List Bool) (BitString m) (List Bool) S) (used : ℕ) :
+    SchnorrForkState :=
+  ⟨st.table.map forkNativeEntry, st.log, st.count, used⟩
+
+/-- A native `SchnorrForkState` table lookup agrees with the typed `List.lookup`. -/
+private theorem find?_forkNativeTable {m : ℕ}
+    (table : List (List Bool × BitString m × Option ℕ))
+    (word : List Bool) :
+    (table.map forkNativeEntry).find? (fun entry => entry.point == word) =
+      (@List.lookup _ _ instBEqOfDecidableEq word table).map
+        fun (c, position) => forkNativeEntry (word, c, position) := by
+  induction table with
+  | nil => rfl
+  | cons entry table ih =>
+    obtain ⟨x, c, position⟩ := entry
+    by_cases hx : x = word
+    · subst hx
+      simp [forkNativeEntry]
+    · have hx' : @BEq.beq _ instBEqOfDecidableEq word x = false := by
+        simpa using Ne.symm hx
+      simp [forkNativeEntry, List.lookup_cons, hx, hx', ih]
+
+/-- Shared hash-branch step agreement between `schnorrForkStep ⟨transcripts, answers.map List.ofFn⟩`
+and `List.ofFn <$> ForkingReduction.handler σ (Sum.inr word)` for any `ForkingReduction.Signer`. -/
+theorem schnorrForkStep_hash_nativeState {m : ℕ} {Reply S : Type}
+    (σ : ForkingReduction.Signer (List Bool) Reply (List Bool) (BitString m) (List Bool) S)
+    (transcripts : List (List Bool × List Bool × List Bool)) (trs : List S)
+    (answers : List (BitString m)) (default : BitString m)
+    (st : ForkingReduction.State (List Bool) (BitString m) (List Bool) S) (used : ℕ)
+    (hsamples : st.samples = trs.drop used) (hcount : st.count < answers.length)
+    (word : List Bool) :
+    let ((reply, nextState), queries) := OracleComp.runWithAnswers default
+      ((List.ofFn <$> ForkingReduction.handler σ (Sum.inr word)).run st) (answers.drop st.count)
+    schnorrForkStep ⟨transcripts, answers.map List.ofFn⟩ (true, word) (forkNativeState st used) =
+      (reply, forkNativeState nextState (used + 1)) ∧
+    nextState.samples = trs.drop (used + 1) ∧
+    nextState.count = st.count + queries.length ∧ queries.length ≤ 1 := by
+  have htail : st.samples.tail = trs.drop (used + 1) := by rw [hsamples, List.tail_drop]
+  simp only [StateT.run_map, OracleComp.runWithAnswers_map]
+  cases hlookup : @List.lookup _ _ instBEqOfDecidableEq word st.table with
+  | some entry =>
+    obtain ⟨c', position⟩ := entry
+    simp only [ForkingReduction.handler, StateT.run, hlookup, OracleComp.runWithAnswers_pure,
+      schnorrForkStep, ite_true, forkNativeState, find?_forkNativeTable, Option.map_some,
+      forkNativeEntry, htail, List.length_nil, Nat.add_zero, Nat.zero_le, and_self]
+  | none =>
+    simp only [ForkingReduction.handler, StateT.run, hlookup, OracleComp.runWithAnswers_map_query,
+      List.headD_eq_head?_getD, List.head?_drop, schnorrForkStep, ite_true, forkNativeState,
+      find?_forkNativeTable, Option.map_none, List.getElem?_map,
+      List.getElem?_eq_getElem hcount, Option.map_some, Option.getD_some, List.map_cons,
+      forkNativeEntry, forkPositionTag, htail, List.length_singleton, le_refl, and_self]
+
+/-- Lift a pure `SchnorrForkState` transition function into a `ProbComp` state handler. -/
+abbrev forkNativeHandler
+    (nativeStep : Bool × List Bool → SchnorrForkState → List Bool × SchnorrForkState)
+    (request : Bool × List Bool) : StateT SchnorrForkState ProbComp (List Bool) :=
+  fun state => pure (nativeStep request state)
+
+/-- Shared `IsQueryBounded` induction lifting one-step native-to-typed `SchnorrForkState` agreement
+to an entire raw oracle program. -/
+private theorem run_forkNativeHandler {m : ℕ} {S α : Type}
+    (nativeStep : Bool × List Bool → SchnorrForkState → List Bool × SchnorrForkState)
+    (typedRawStep : Bool × List Bool →
+      StateT (ForkingReduction.State (List Bool) (BitString m) (List Bool) S)
+        (OracleComp (fun _ : List Bool => BitString m)) (List Bool))
+    (trs : List S) (answers : List (BitString m)) (default : BitString m)
+    (hstep : ∀ (st : ForkingReduction.State (List Bool) (BitString m) (List Bool) S) (used : ℕ),
+      st.samples = trs.drop used → used < trs.length → st.count < answers.length →
+      ∀ request : Bool × List Bool,
+        let ((reply, nextState), queries) := OracleComp.runWithAnswers default
+          ((typedRawStep request).run st) (answers.drop st.count)
+        nativeStep request (forkNativeState st used) =
+          (reply, forkNativeState nextState (used + 1)) ∧
+        nextState.samples = trs.drop (used + 1) ∧
+        nextState.count = st.count + queries.length ∧ queries.length ≤ 1)
+    {program : OracleComp RawWordSpec α} {k : ℕ} (hk : OracleComp.IsQueryBounded program k)
+    (st : ForkingReduction.State (List Bool) (BitString m) (List Bool) S) (used : ℕ)
+    (hsamples : st.samples = trs.drop used) (hused : used + k ≤ trs.length)
+    (hcount : st.count + k ≤ answers.length) :
+    let ((out, finalState), queries) := OracleComp.runWithAnswers default
+      ((OracleComp.interpret typedRawStep program).run st) (answers.drop st.count)
+    ∃ used', ProbComp.eval ((OracleComp.interpret (forkNativeHandler nativeStep)
+        program).run (forkNativeState st used)) =
+      PMF.pure (out, forkNativeState finalState used') ∧
+    finalState.samples = trs.drop used' ∧
+    finalState.count = st.count + queries.length ∧ queries.length ≤ k := by
+  induction hk generalizing st used with
+  | pure a n =>
+    exact ⟨used, by simp [ProbComp.eval_pure], hsamples, by simp, by simp⟩
+  | liftBind q cont n hcont ih =>
+    obtain ⟨hs, hsamples₁, hcount₁, hlen₁⟩ := hstep st used hsamples (by omega) (by omega) q
+    generalize hrun₁ : OracleComp.runWithAnswers default ((typedRawStep q).run st)
+      (answers.drop st.count) = run₁ at hs hsamples₁ hcount₁ hlen₁
+    obtain ⟨⟨reply, st₁⟩, queries₁⟩ := run₁
+    dsimp only at hs hsamples₁ hcount₁ hlen₁
+    obtain ⟨used', heval, hsamples', hcount', hlen'⟩ := ih reply st₁ (used + 1) hsamples₁
+      (by omega) (by omega)
+    refine ⟨used', ?_, ?_, ?_, ?_⟩
+    · have hq : (forkNativeHandler nativeStep q).run (forkNativeState st used) =
+          pure (reply, forkNativeState st₁ (used + 1)) :=
+        congrArg pure hs
+      simp only [interp_norm, pmf_norm, hq]
+      rw [heval]
+      simp only [OracleComp.runWithAnswers_bind, hrun₁, List.drop_drop, hcount₁]
+    · simpa only [interp_norm, OracleComp.runWithAnswers_bind, hrun₁, List.drop_drop, hcount₁,
+        Nat.add_comm] using hsamples'
+    · simp only [interp_norm, OracleComp.runWithAnswers_bind, hrun₁, List.drop_drop,
+        List.length_append]
+      rw [Nat.add_comm queries₁.length, ← hcount₁, hcount']
+      omega
+    · simp only [interp_norm, OracleComp.runWithAnswers_bind, hrun₁, List.drop_drop,
+        List.length_append]
+      rw [Nat.add_comm queries₁.length, ← hcount₁]
+      omega
 
 section Agreement
 
@@ -544,19 +580,6 @@ open OracleComp
 /-- The typed forking reduction's state, for `m`-bit challenges and word transcripts. -/
 abbrev SchnorrTypedState (m : ℕ) :=
   ForkingReduction.State (List Bool) (BitString m) (List Bool) (List Bool × BitString m × List Bool)
-
-/-- The tag of a typed table position. -/
-private def positionTag : Option ℕ → ℕ
-  | none => 0
-  | some i => i + 1
-
-/-- The native view of a typed table entry. -/
-private def nativeEntry : List Bool × BitString m × Option ℕ → SchnorrForkEntry
-  | (x, c, position) => ⟨x, List.ofFn c, positionTag position⟩
-
-/-- The native view of a typed reduction state that has handled `used` calls. -/
-private def nativeState (st : SchnorrTypedState m) (used : ℕ) : SchnorrForkState :=
-  ⟨st.table.map nativeEntry, st.log, st.count, used⟩
 
 /-- The typed reduction's answer to one raw call of a native forger: the call routed as in
 `schnorrDecodedForger` and `wordQuery`, then answered by `ForkingReduction.handler`. -/
@@ -584,23 +607,6 @@ private theorem typedRawStep_true (word : List Bool) :
   simp only [schnorrTypedRawStep, wordQuery, interp_norm]
   rfl
 
-/-- A native table lookup agrees with the typed one. -/
-private theorem find?_nativeTable (table : List (List Bool × BitString m × Option ℕ))
-    (word : List Bool) :
-    (table.map nativeEntry).find? (fun entry => entry.point == word) =
-      (@List.lookup _ _ instBEqOfDecidableEq word table).map
-        fun (c, position) => nativeEntry (word, c, position) := by
-  induction table with
-  | nil => rfl
-  | cons entry table ih =>
-    obtain ⟨x, c, position⟩ := entry
-    by_cases hx : x = word
-    · subst hx
-      simp [nativeEntry]
-    · have hx' : @BEq.beq _ instBEqOfDecidableEq word x = false := by
-        simpa using Ne.symm hx
-      simp [nativeEntry, List.lookup_cons, hx, hx', ih]
-
 /-- **One raw call.** While a transcript and an answer remain, the native step returns the typed
 reduction's reply and moves to the native view of its next state, consuming one transcript and at
 most one answer. -/
@@ -609,110 +615,27 @@ private theorem schnorrForkStep_nativeState (trs : List (List Bool × BitString 
     (hsamples : st.samples = trs.drop used) (hused : used < trs.length)
     (hcount : st.count < answers.length) (request : Bool × List Bool) :
     let run := runWithAnswers default ((schnorrTypedRawStep request).run st) (answers.drop st.count)
-    schnorrForkStep ⟨trs.map transcriptWords, answers.map List.ofFn⟩ request (nativeState st used) =
-      (run.1.1, nativeState run.1.2 (used + 1)) ∧ run.1.2.samples = trs.drop (used + 1) ∧
+    schnorrForkStep ⟨trs.map transcriptWords, answers.map List.ofFn⟩ request
+        (forkNativeState st used) =
+      (run.1.1, forkNativeState run.1.2 (used + 1)) ∧ run.1.2.samples = trs.drop (used + 1) ∧
       run.1.2.count = st.count + run.2.length ∧ run.2.length ≤ 1 := by
-  obtain ⟨tr, htr⟩ : ∃ tr, trs[used]? = some tr := ⟨trs[used], List.getElem?_eq_getElem hused⟩
-  have hhead : st.samples.headD (FiatShamir.signer (Z := List Bool)
-      (encProd encBits encBits)).fallback = tr := by
-    rw [hsamples, List.headD_eq_head?_getD, List.head?_drop, htr, Option.getD_some]
-  have htail : st.samples.tail = trs.drop (used + 1) := by
-    rw [hsamples, List.tail_drop]
-  obtain ⟨answer, hanswer⟩ : ∃ answer, answers[st.count]? = some answer :=
-    ⟨answers[st.count], List.getElem?_eq_getElem hcount⟩
-  have hnext : (answers.drop st.count).headD default = answer := by
-    rw [List.headD_eq_head?_getD, List.head?_drop, hanswer, Option.getD_some]
-  obtain ⟨op, word⟩ := request
-  obtain ⟨t, c, z⟩ := tr
-  cases op with
-  | false =>
-    have hget : (trs.map transcriptWords).getD used ([], [], []) = (t, List.ofFn c, z) := by
-      rw [List.getD_eq_getElem?_getD, List.getElem?_map, htr]
-      rfl
-    simp only [typedRawStep_false, StateT.run_map, OracleComp.runWithAnswers_map]
-    simp only [ForkingReduction.handler, StateT.run, runWithAnswers_pure, hhead]
-    simp only [FiatShamir.signer, ForkingReduction.State.record]
-    refine ⟨?_, htail, by simp, by simp⟩
-    simp only [schnorrForkStep, Bool.false_eq_true, ite_false, nativeState, hget,
-      List.map_cons, nativeEntry, positionTag]
-  | true =>
-    simp only [typedRawStep_true, StateT.run_map, OracleComp.runWithAnswers_map]
-    have hfind := find?_nativeTable st.table word
-    cases hlookup : @List.lookup _ _ instBEqOfDecidableEq word st.table with
-    | some entry =>
-      obtain ⟨c', position⟩ := entry
-      have hrun : (ForkingReduction.handler (FiatShamir.signer (Z := List Bool)
-          (encProd encBits encBits)) (Sum.inr word)).run st =
-          pure (c', { st with samples := st.samples.tail }) := by
-        simp only [ForkingReduction.handler, StateT.run, hlookup]
-      rw [hrun, runWithAnswers_pure]
-      refine ⟨?_, htail, by simp, by simp⟩
-      rw [hlookup] at hfind
-      simp only [schnorrForkStep, ite_true, nativeState, hfind, Option.map_some, nativeEntry]
-    | none =>
-      have hrun : (ForkingReduction.handler (FiatShamir.signer (Z := List Bool)
-          (encProd encBits encBits)) (Sum.inr word)).run st =
-          (fun c => (c, ⟨(word, c, some st.count) :: st.table, st.log, st.count + 1,
-            st.samples.tail⟩)) <$> OracleComp.query word := by
-        simp only [ForkingReduction.handler, StateT.run, hlookup]
-      rw [hrun, runWithAnswers_map_query, hnext]
-      refine ⟨?_, htail, by simp, by simp⟩
-      rw [hlookup] at hfind
-      have hget : (answers.map List.ofFn)[st.count]? = some (List.ofFn answer) := by
-        rw [List.getElem?_map, hanswer]
-        rfl
-      simp only [schnorrForkStep, ite_true, nativeState, hfind, Option.map_none, hget,
-        List.map_cons, nativeEntry, positionTag]
+  obtain ⟨false | true, word⟩ := request
+  · rw [typedRawStep_false, StateT.run_map, OracleComp.runWithAnswers_map]
+    simp only [ForkingReduction.handler, StateT.run, runWithAnswers_pure, hsamples,
+      List.headD_eq_head?_getD, List.head?_drop, List.tail_drop, FiatShamir.signer,
+      ForkingReduction.State.record, schnorrForkStep, Bool.false_eq_true, ite_false,
+      forkNativeState, List.getD_eq_getElem?_getD, List.getElem?_map,
+      List.getElem?_eq_getElem hused, Option.map_some, Option.getD_some, transcriptWords,
+      List.map_cons, forkNativeEntry, forkPositionTag, List.length_nil, Nat.add_zero, Nat.zero_le,
+      and_self]
+  · rw [typedRawStep_true]
+    exact schnorrForkStep_hash_nativeState _ (trs.map transcriptWords) trs answers default st used
+      hsamples hcount word
 
 /-- The native pass's handler for the forger's raw calls. -/
 abbrev schnorrForkHandler (banks : SchnorrForkBanks) (request : Bool × List Bool) :
     StateT SchnorrForkState ProbComp (List Bool) :=
   fun state => pure (schnorrForkStep banks request state)
-
-/-- **A whole raw program.** A program making at most `k` calls, run natively from the native
-view of a typed state, ends in the native view of the typed reduction's final state on the
-unused answers, while `k` transcripts and `k` answers remain. -/
-private theorem run_nativeHandler (trs : List (List Bool × BitString m × List Bool))
-    (answers : List (BitString m)) (default : BitString m) {α : Type}
-    {program : OracleComp RawWordSpec α} {k : ℕ} (hk : IsQueryBounded program k)
-    (st : SchnorrTypedState m) (used : ℕ) (hsamples : st.samples = trs.drop used)
-    (hused : used + k ≤ trs.length) (hcount : st.count + k ≤ answers.length) :
-    let run := runWithAnswers default ((interpret schnorrTypedRawStep program).run st)
-      (answers.drop st.count)
-    ∃ used', ProbComp.eval ((interpret (schnorrForkHandler ⟨trs.map transcriptWords,
-        answers.map List.ofFn⟩) program).run (nativeState st used)) =
-        PMF.pure (run.1.1, nativeState run.1.2 used') ∧
-      run.1.2.samples = trs.drop used' ∧ run.1.2.count = st.count + run.2.length ∧
-      run.2.length ≤ k := by
-  induction hk generalizing st used with
-  | pure a n =>
-    refine ⟨used, ?_, hsamples, by simp, by simp⟩
-    simp [ProbComp.eval_pure]
-  | liftBind q cont n hcont ih =>
-    obtain ⟨hstep, hsamples₁, hcount₁, hlen₁⟩ := schnorrForkStep_nativeState trs answers default
-      st used hsamples (by omega) (by omega) q
-    generalize hrun₁ : runWithAnswers default ((schnorrTypedRawStep q).run st)
-      (answers.drop st.count) = run₁ at hstep hsamples₁ hcount₁ hlen₁
-    obtain ⟨⟨reply, st₁⟩, queries₁⟩ := run₁
-    dsimp only at hstep hsamples₁ hcount₁ hlen₁
-    obtain ⟨used', heval, hsamples', hcount', hlen'⟩ := ih reply st₁ (used + 1) hsamples₁
-      (by omega) (by omega)
-    refine ⟨used', ?_, ?_, ?_, ?_⟩
-    · have hq : (schnorrForkHandler ⟨trs.map transcriptWords, answers.map List.ofFn⟩ q).run
-          (nativeState st used) = pure (reply, nativeState st₁ (used + 1)) := by
-        rw [← hstep]
-        rfl
-      simp only [interp_norm, pmf_norm, hq]
-      rw [heval]
-      simp only [runWithAnswers_bind, hrun₁, List.drop_drop, hcount₁]
-    · simpa only [interp_norm, runWithAnswers_bind, hrun₁, List.drop_drop, hcount₁,
-        Nat.add_comm] using hsamples'
-    · simp only [interp_norm, runWithAnswers_bind, hrun₁, List.drop_drop, List.length_append]
-      rw [Nat.add_comm queries₁.length, ← hcount₁, hcount']
-      omega
-    · simp only [interp_norm, runWithAnswers_bind, hrun₁, List.drop_drop, List.length_append]
-      rw [Nat.add_comm queries₁.length, ← hcount₁]
-      omega
 
 /-- The raw program of a guarded saved-coin replay. -/
 private abbrev rawReplay {k : ℕ} {Control : Type}
@@ -756,8 +679,20 @@ named index, the forgery's challenge as a word, and its response. -/
       ℕ × List Bool × Z
   | (index, (_, outcome), _) => (forkIndexCode index, List.ofFn outcome.challenge, outcome.response)
 
+/-- The second pass's answers are the two banks spliced at the index that the first pass names. -/
+theorem take_append_drop_forkRunWords {q m : ℕ} {M T Z Query : Type}
+    (r : Option (Fin (q + 1)) ×
+      ((Option ℕ × ForkingReduction.Outcome M T (BitString m) Z) × List Query))
+    (answers answers' : Fin (q + 1) → BitString m) :
+    ((List.ofFn answers).map List.ofFn).take ((forkRunWords r).1 - 1) ++
+        ((List.ofFn answers').map List.ofFn).drop ((forkRunWords r).1 - 1) =
+      (List.ofFn (Probability.Forking.splice (r.1.getD 0) answers answers')).map List.ofFn := by
+  obtain ⟨index, ⟨pos, outcome⟩, queries⟩ := r
+  rw [Probability.Forking.ofFn_splice, List.map_append, List.map_take, List.map_drop]
+  cases index <;> simp [forkRunWords, forkIndexCode]
+
 /-- The code of a valid named index, as the native final check computes it. -/
-private theorem forkIndexCode_validIndex (q count j : ℕ) (won : Bool) :
+theorem forkIndexCode_validIndex (q count j : ℕ) (won : Bool) :
     forkIndexCode (OracleComp.validIndex q count (if won = true then some j else none)) =
       if (won && decide (0 < j + 1) && decide (j + 1 ≤ q) && decide (j + 1 ≤ count)) = true
       then j + 1 else 0 := by
@@ -766,73 +701,101 @@ private theorem forkIndexCode_validIndex (q count j : ℕ) (won : Bool) :
   · by_cases h : j < q ∧ j < count <;>
       simp [OracleComp.validIndex, forkIndexCode, h]
 
-section Agreement
-
-variable {m : ℕ}
-
-/-- **The final check.** While an answer remains, the native final check returns the code of the
-index that `validIndex` takes from the typed final check, and the forgery's challenge and
-response. -/
-private theorem schnorrForkFinish_nativeState (d : F.Desc)
-    (y : F.Carrier d) (answers : List (BitString m)) (default : BitString m)
-    (msg sig : List Bool) (st : SchnorrTypedState m) (used : ℕ) (queries : List (List Bool))
-    (hcount : st.count = queries.length) (hlt : st.count < answers.length) :
-    let fin := OracleComp.runWithAnswers default
-      (ForkingReduction.finish (FiatShamir.check (encProd encBits encBits) (F.schnorrWordSigma d m)
-        y) ((msg, (Decoder.bits.pair Decoder.bits).decode sig), st))
-      (answers.drop queries.length)
-    F.schnorrForkFinish d (F.encode d y) (answers.map List.ofFn) ((msg, sig), nativeState st used) =
-      (forkIndexCode (OracleComp.validIndex answers.length (queries ++ fin.2).length fin.1.1),
-        List.ofFn fin.1.2.challenge, fin.1.2.response) := by
-  have hcontains (log : List (List Bool)) :
-      @List.contains _ instBEqOfDecidableEq log msg = log.contains msg := by
-    apply Bool.eq_iff_iff.mpr
-    simp
-  generalize htz : (Decoder.bits.pair Decoder.bits).decode sig = tz
-  obtain ⟨t, z⟩ := tz
-  have hfind := find?_nativeTable st.table (encProd encBits encBits (msg, t))
-  simp only [schnorrForkFinish, htz, nativeState]
-  cases hlookup : @List.lookup _ _ instBEqOfDecidableEq (encProd encBits encBits (msg, t))
-      st.table with
+/-- Shared final-check agreement between `forkResolve` and `ForkingReduction.finish` for any
+`ForkingReduction.Check κ`. -/
+theorem forkResolve_nativeState {m : ℕ} {T S : Type}
+    (κ : ForkingReduction.Check (List Bool) T (BitString m) (List Bool) (List Bool) (List Bool))
+    (answers : List (BitString m)) (default : BitString m)
+    (msg : List Bool) (t : T) (z : List Bool) (accept : List Bool → Bool) (fresh : Bool)
+    (st : ForkingReduction.State (List Bool) (BitString m) (List Bool) S) (used : ℕ)
+    (hacc : ∀ c : BitString m, accept (List.ofFn c) = κ.accepts msg t c z)
+    (hfresh : fresh = κ.fresh msg t st.log)
+    (queries : List (List Bool)) (hcount : st.count = queries.length)
+    (hlt : st.count < answers.length) :
+    let ((pos, outcome), extraQueries) := OracleComp.runWithAnswers default
+      (ForkingReduction.finish κ ((msg, (t, z)), st)) (answers.drop queries.length)
+    forkResolve (answers.map List.ofFn) (κ.point msg t) z accept fresh (forkNativeState st used) =
+      (forkIndexCode (OracleComp.validIndex answers.length (queries ++ extraQueries).length pos),
+        List.ofFn outcome.challenge, outcome.response) := by
+  simp only [forkResolve, forkNativeState, find?_forkNativeTable]
+  cases hlookup : @List.lookup _ _ instBEqOfDecidableEq (κ.point msg t) st.table with
   | some entry =>
     obtain ⟨ch, position⟩ := entry
-    rw [hlookup] at hfind
-    have hrun : ForkingReduction.finish (FiatShamir.check (encProd encBits encBits)
-        (F.schnorrWordSigma d m) y) ((msg, t, z), st) =
-        pure (ForkingReduction.verdict (FiatShamir.check (encProd encBits encBits)
-          (F.schnorrWordSigma d m) y) ((msg, t, z), st) ch position) := by
-      simp only [ForkingReduction.finish, FiatShamir.check, hlookup]
-    simp only [hfind, Option.map_some, Option.elim_some, nativeEntry, hrun,
-      OracleComp.runWithAnswers_pure, List.append_nil]
-    simp only [ForkingReduction.verdict, FiatShamir.check, schnorrWordSigma, schnorrSigVerifyBits,
-      hcontains]
+    simp only [Option.map_some, Option.elim_some, forkNativeEntry, ForkingReduction.finish, hlookup,
+      OracleComp.runWithAnswers_pure, List.append_nil, ForkingReduction.verdict, hacc, hfresh]
     cases position with
-    | none => simp [positionTag, forkIndexCode, OracleComp.validIndex]
+    | none => simp [forkPositionTag, forkIndexCode, OracleComp.validIndex]
     | some j =>
-      simp only [positionTag, List.length_map, ← hcount, forkIndexCode_validIndex]
-      congr 4
-  | none =>
-    rw [hlookup] at hfind
-    obtain ⟨answer, hanswer⟩ : ∃ answer, answers[st.count]? = some answer :=
-      ⟨answers[st.count], List.getElem?_eq_getElem hlt⟩
-    have hnext : (answers.drop queries.length).headD default = answer := by
-      rw [← hcount, List.headD_eq_head?_getD, List.head?_drop, hanswer, Option.getD_some]
-    have hget : (answers.map List.ofFn).getD st.count [] = List.ofFn answer := by
-      rw [List.getD_eq_getElem?_getD, List.getElem?_map, hanswer]
+      simp only [forkPositionTag, List.length_map, ← hcount, forkIndexCode_validIndex]
       rfl
-    have hrun : ForkingReduction.finish (FiatShamir.check (encProd encBits encBits)
-        (F.schnorrWordSigma d m) y) ((msg, t, z), st) =
-        (fun c => ForkingReduction.verdict (FiatShamir.check (encProd encBits encBits)
-          (F.schnorrWordSigma d m) y) ((msg, t, z), st) c (some st.count)) <$>
-          OracleComp.query (encProd encBits encBits (msg, t)) := by
-      simp only [ForkingReduction.finish, FiatShamir.check, hlookup]
-    simp only [hfind, Option.map_none, Option.elim_none, hrun, OracleComp.runWithAnswers_map_query,
-      hnext, hget]
-    simp only [ForkingReduction.verdict, FiatShamir.check, schnorrWordSigma, schnorrSigVerifyBits,
-      hcontains, List.length_map, List.length_append, List.length_singleton, ← hcount,
-      forkIndexCode_validIndex]
+  | none =>
+    simp only [Option.map_none, Option.elim_none, ForkingReduction.finish, hlookup,
+      OracleComp.runWithAnswers_map_query, List.getD_eq_getElem?_getD, List.getElem?_map,
+      List.headD_eq_head?_getD, List.head?_drop, List.getElem?_eq_getElem hlt, Option.map_some,
+      Option.getD_some, ForkingReduction.verdict, hacc, hfresh, List.length_map, List.length_append,
+      List.length_singleton, ← hcount, forkIndexCode_validIndex]
 
-end Agreement
+/-- Shared native-to-typed forking pass agreement for any `SchnorrForkState` native pass matching
+a `ForkingReduction.program`. -/
+theorem eval_forkPass_of_raw {m B : ℕ} {Reply T S : Type}
+    (σ : ForkingReduction.Signer (List Bool) Reply (List Bool) (BitString m) (List Bool) S)
+    (κ : ForkingReduction.Check (List Bool) T (BitString m) (List Bool) (List Bool) (List Bool))
+    (decodeOut : List Bool → T × List Bool)
+    (nativeStep : Bool × List Bool → SchnorrForkState → List Bool × SchnorrForkState)
+    (typedRawStep : Bool × List Bool →
+      StateT (ForkingReduction.State (List Bool) (BitString m) (List Bool) S)
+        (OracleComp (fun _ : List Bool => BitString m)) (List Bool))
+    (nativeFinish : (List Bool × List Bool) × SchnorrForkState → ℕ × List Bool × List Bool)
+    (trs : List S) (htrs : B ≤ trs.length)
+    (answers : Fin (B + 1) → BitString m) (default : BitString m)
+    (rawProg : OracleComp RawWordSpec (List Bool × List Bool))
+    (hR : OracleComp.IsQueryBounded rawProg B)
+    (hstep : ∀ (st : ForkingReduction.State (List Bool) (BitString m) (List Bool) S) (used : ℕ),
+      st.samples = trs.drop used → used < trs.length →
+      st.count < (List.ofFn answers).length → ∀ request : Bool × List Bool,
+        let ((reply, nextState), queries) := OracleComp.runWithAnswers default
+          ((typedRawStep request).run st) ((List.ofFn answers).drop st.count)
+        nativeStep request (forkNativeState st used) =
+          (reply, forkNativeState nextState (used + 1)) ∧
+        nextState.samples = trs.drop (used + 1) ∧
+        nextState.count = st.count + queries.length ∧ queries.length ≤ 1)
+    (typedProg : OracleComp (ForgerSpec (List Bool) (List Bool) Reply (BitString m))
+      (List Bool × (T × List Bool)))
+    (hforge : ∀ st : ForkingReduction.State (List Bool) (BitString m) (List Bool) S,
+      (OracleComp.interpret (ForkingReduction.handler σ) typedProg).run st =
+        Prod.map (Prod.map id decodeOut) id <$>
+          (OracleComp.interpret typedRawStep rawProg).run st)
+    (hfinish : ∀ (msg sig : List Bool)
+      (st : ForkingReduction.State (List Bool) (BitString m) (List Bool) S) (used : ℕ)
+      (queries : List (List Bool)), st.count = queries.length →
+      st.count < (List.ofFn answers).length →
+      let ((pos, outcome), extraQueries) := OracleComp.runWithAnswers default
+        (ForkingReduction.finish κ ((msg, decodeOut sig), st))
+        ((List.ofFn answers).drop queries.length)
+      nativeFinish ((msg, sig), forkNativeState st used) =
+        (forkIndexCode (OracleComp.validIndex (B + 1) (queries ++ extraQueries).length pos),
+          List.ofFn outcome.challenge, outcome.response)) :
+    ProbComp.eval (nativeFinish <$>
+        (OracleComp.interpret (forkNativeHandler nativeStep)
+          rawProg).run ⟨[], [], 0, 0⟩) =
+      PMF.pure (forkRunWords (OracleComp.forkingAlgorithm default (B + 1)
+        (ForkingReduction.program σ κ typedProg) trs answers)) := by
+  let st₀ : ForkingReduction.State (List Bool) (BitString m) (List Bool) S := ⟨[], [], 0, trs⟩
+  obtain ⟨used, heval, -, hcount, hlen⟩ := run_forkNativeHandler nativeStep typedRawStep trs
+    (List.ofFn answers) default hstep hR st₀ 0 (by simp [st₀]) (by simpa using htrs) (by simp [st₀])
+  generalize hrun : OracleComp.runWithAnswers default
+    ((OracleComp.interpret typedRawStep rawProg).run st₀)
+    ((List.ofFn answers).drop st₀.count) = run at heval hcount hlen
+  obtain ⟨⟨⟨msg, sig⟩, st⟩, queries⟩ := run
+  simp only [st₀, List.drop_zero, Nat.zero_add] at heval hcount hlen hrun
+  have hlt : st.count < (List.ofFn answers).length := by
+    rw [List.length_ofFn]
+    omega
+  rw [ProbComp.eval_map,
+    show (⟨[], [], 0, 0⟩ : SchnorrForkState) = forkNativeState st₀ 0 from rfl, heval, PMF.pure_map]
+  simp only [OracleComp.forkingAlgorithm, ForkingReduction.program, OracleComp.runWithAnswers_bind,
+    hforge, OracleComp.runWithAnswers_map, hrun, hfinish msg sig st used queries hcount hlt,
+    Prod.map, id, OracleComp.forkNamedPosition, OracleComp.runWithAnswersOutput, forkRunWords]
 
 /-- **Generic native-to-typed forking pass agreement.** For any raw query-bounded program `rawProg`
 whose typed-handler execution matches `A.forge y coins` modulo the pair decoder, interpreting
@@ -857,36 +820,26 @@ theorem eval_schnorrForkPass_of_raw {m B : ℕ} (d : F.Desc)
           rawProg).run ⟨[], [], 0, 0⟩) =
       PMF.pure (forkRunWords (OracleComp.forkingAlgorithm default (B + 1)
         (FiatShamir.forkingProgram (encProd encBits encBits) (F.schnorrWordSigma d m) A)
-        (y, coins, trs) answers)) := by
-  let st₀ : SchnorrTypedState m := ⟨[], [], 0, trs⟩
-  obtain ⟨used, heval, -, hcount, hlen⟩ := run_nativeHandler trs (List.ofFn answers) default hR
-    st₀ 0 (by simp [st₀]) (by simpa using htrs) (by simp [st₀])
-  generalize hrun : OracleComp.runWithAnswers default
-    ((OracleComp.interpret schnorrTypedRawStep rawProg).run st₀)
-    ((List.ofFn answers).drop st₀.count) = run at heval hcount hlen
-  obtain ⟨⟨⟨msg, sig⟩, st⟩, queries⟩ := run
-  dsimp only at heval hcount hlen
-  have hnative : ProbComp.eval (F.schnorrForkFinish d (F.encode d y)
-      ((List.ofFn answers).map List.ofFn) <$>
-        (OracleComp.interpret (schnorrForkHandler
-            ⟨trs.map transcriptWords, (List.ofFn answers).map List.ofFn⟩)
-          rawProg).run ⟨[], [], 0, 0⟩) =
-      PMF.pure (F.schnorrForkFinish d (F.encode d y) ((List.ofFn answers).map List.ofFn)
-        ((msg, sig), nativeState st used)) := by
-    rw [ProbComp.eval_map, show (⟨[], [], 0, 0⟩ : SchnorrForkState) = nativeState st₀ 0 from rfl,
-      heval, PMF.pure_map]
-  rw [hnative]
-  simp only [OracleComp.forkingAlgorithm, FiatShamir.forkingProgram, ForkingReduction.program,
-    OracleComp.runWithAnswers_bind, hforge, OracleComp.runWithAnswers_map]
-  simp only [st₀, List.drop_zero] at hrun
-  rw [hrun]
-  simp only [st₀, Nat.zero_add] at hcount
-  have hfinish := schnorrForkFinish_nativeState F d y (List.ofFn answers) default msg sig st
-    used queries hcount (by rw [List.length_ofFn]; omega)
-  rw [List.length_ofFn] at hfinish
-  rw [hfinish]
-  simp only [Prod.map, id, OracleComp.forkNamedPosition, OracleComp.runWithAnswersOutput,
-    forkRunWords]
+        (y, coins, trs) answers)) :=
+  eval_forkPass_of_raw
+    (FiatShamir.signer (Z := List Bool) (encProd encBits encBits))
+    (FiatShamir.check (encProd encBits encBits) (F.schnorrWordSigma d m) y)
+    (Decoder.bits.pair Decoder.bits).decode
+    (schnorrForkStep ⟨trs.map transcriptWords, (List.ofFn answers).map List.ofFn⟩)
+    schnorrTypedRawStep (F.schnorrForkFinish d (F.encode d y) ((List.ofFn answers).map List.ofFn))
+    trs htrs answers default rawProg hR
+    (schnorrForkStep_nativeState trs (List.ofFn answers) default)
+    (A.forge y coins) hforge fun msg sig st used queries hcount hlt => by
+      rcases htz : (Decoder.bits.pair Decoder.bits).decode sig with ⟨t, z⟩
+      have hfin := forkResolve_nativeState
+        (FiatShamir.check (encProd encBits encBits) (F.schnorrWordSigma d m) y)
+        (List.ofFn answers) default msg t z
+        (fun ch => F.encodeSchnorrVerify d (F.encode d y) t ch z)
+        (!st.log.contains msg) st used (fun _ => rfl)
+        (Bool.eq_iff_iff.mpr (by simp [FiatShamir.check])) queries hcount hlt
+      rw [List.length_ofFn] at hfin
+      simp only [schnorrForkFinish, htz, FiatShamir.check, forkNativeState] at hfin ⊢
+      exact hfin
 
 /-- **One native pass agrees with the typed forking program.** Let `B` be the saved-coin budget.
 On a canonical public key, at least `B` transcripts and `B + 1` answers, the native pass returns

@@ -13,10 +13,8 @@ public import CslibFrontier.Computability.Pebbling.Clause
 public import Mathlib.Data.Set.Card
 import CslibFrontier.Computability.Circuit.Monotone.Synthesis
 import CslibFrontier.Computability.Communication.Operations
+import CslibFrontier.Foundations.Relation.TopologicalOrder
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Sum
-import Mathlib.Order.WellFounded
 
 /-!
 # Generation on a directed acyclic graph
@@ -335,10 +333,9 @@ private theorem synthesizePending (hwf : WellFounded G.Adj) (hd : ∀ v, {u | G.
     · subst S
       rw [sum_empty, zero_add]
       exact synthesizeExit hs (hp t (notMem_empty _))
-    obtain ⟨v, hv, hmin⟩ := hwf.has_min (↑S) (by exact hne)
-    change v ∈ S at hv
+    obtain ⟨v, hv, hmin⟩ := Relation.Acyclic.exists_minimal_mem hwf.transGen.irrefl hne
     have hprev : ∀ u, G.Adj u v → ∀ b, copyValue G A u b ∈ s :=
-      fun u hu => hp u (fun h => hmin u h hu)
+      fun u hu => hp u (fun h => hmin u h (.single hu))
     have hstep : Synthesis interpretation s (Set.range (copyValue G A v))
         (Fintype.card A ^ {u | G.Adj u v}.ncard * Fintype.card A * 4) := by
       have h := Synthesis.family (copyValue G A v)

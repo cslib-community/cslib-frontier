@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Basic
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Crossing
 public import CslibFrontier.Foundations.Data.BitString.Sign
+public import Mathlib.Algebra.Module.Pi
 public import Mathlib.Combinatorics.SimpleGraph.Matching
 public import Mathlib.Data.Nat.Log
 import Mathlib.LinearAlgebra.Dimension.StrongRankCondition
@@ -226,7 +227,7 @@ private theorem patternOf_surjective (U : Set ι) :
   exact ⟨⟨ρ, hρ⟩, Subtype.ext he⟩
 
 /-- Read a projected coordinate by its sign, with a zero for a free coordinate. -/
-private noncomputable def column (P : Finset (PartialAssignment ι)) (i : U)
+@[expose] public noncomputable def column (P : Finset (PartialAssignment ι)) (i : U)
     (p : patterns P U) : ℝ :=
   ((p.val i).map signVal).getD 0
 
@@ -253,11 +254,20 @@ private theorem column_mul_ne_smul {i j : U} (hij : (crossingGraph P).Adj i j)
 variable [Fintype ι]
 
 /-- Sum a function on patterns, counting each row according to its volume. -/
-private noncomputable def mass (P : Finset (PartialAssignment ι)) (U : Set ι) :
+public noncomputable def mass (P : Finset (PartialAssignment ι)) (U : Set ι) :
     (patterns P U → ℝ) →ₗ[ℝ] ℝ :=
   ∑ ρ : P, (2 : ℝ) ^ ρ.val.free.card • LinearMap.proj (patternOf U ρ)
 
-private theorem mass_mul_self_ne_zero (f : patterns P U → ℝ) (hf : f ≠ 0) :
+/-- Evaluate `mass` as the volume-weighted sum over rows of the partition. -/
+public theorem mass_apply (f : patterns P U → ℝ) :
+    mass P U f = ∑ ρ : P, (2 : ℝ) ^ ρ.val.free.card *
+      f ⟨fun i => ρ.val i,
+        @mem_image_of_mem _ _ (Classical.decEq _) P (fun τ (i : U) => τ i) ρ.val ρ.property⟩ := by
+  simp only [mass, LinearMap.sum_apply, LinearMap.smul_apply, LinearMap.proj_apply,
+    smul_eq_mul, patternOf]
+
+/-- The weighted sum of squares of a nonzero function on patterns is nonzero. -/
+public theorem mass_mul_self_ne_zero (f : patterns P U → ℝ) (hf : f ≠ 0) :
     mass P U (f * f) ≠ 0 := by
   classical
   obtain ⟨p, hp⟩ := Function.ne_iff.mp hf
@@ -270,7 +280,8 @@ private theorem mass_mul_self_ne_zero (f : patterns P U → ℝ) (hf : f ≠ 0) 
   rw [hp']
   exact mul_self_pos.mpr hp
 
-private theorem mass_prod_column (h : IsPartition P) (s : Finset U) (hs : s.Nonempty) :
+/-- A nonempty product of distinct projected columns has weighted sum zero. -/
+public theorem mass_prod_column (h : IsPartition P) (s : Finset U) (hs : s.Nonempty) :
     mass P U (∏ i ∈ s, column P i) = 0 := by
   classical
   have hs' : (s.map (Function.Embedding.subtype (· ∈ U))).Nonempty := hs.map

@@ -12,10 +12,10 @@ public import CslibFrontier.Computability.Circuit.Boolean.FermatNegacyclicB2.Bas
 import Mathlib.Tactic.Ring
 
 /-!
-# Explicit `B₂` Arithmetic Gadgets in `ZMod (2 ^ m + 1)`
+# Non-Uniform `B₂` Arithmetic `Synthesis` Bounds in `ZMod (2 ^ m + 1)`
 
-This module constructs linear-size `B₂` circuits for canonical `(m + 1)`-bit Fermat-ring
-arithmetic in `ZMod (2 ^ m + 1)`:
+This module establishes linear-size `Synthesis` and existential circuit-size bounds over `B₂`
+for canonical `(m + 1)`-bit Fermat-ring arithmetic in `ZMod (2 ^ m + 1)`:
 
 * Addition (`synthesis_b2_fermatAdd`, `exists_b2Circuit_fermatAdd_on_canonical`) in `13 * m + 19`
   (resp. `13 * m + 21`) gates.
@@ -32,7 +32,7 @@ arithmetic in `ZMod (2 ^ m + 1)`:
 * `Cslib.Circuits.Boolean.FermatNegacyclicB2.exists_b2Circuit_fermatAdd_on_canonical`,
   `Cslib.Circuits.Boolean.FermatNegacyclicB2.exists_b2Circuit_fermatSub_on_canonical`,
   `Cslib.Circuits.Boolean.FermatNegacyclicB2.exists_b2Circuit_fermatMulPow2_on_canonical`:
-  standalone linear-size `B₂` circuits on canonical `[0, 2 ^ m]` inputs.
+  standalone linear-size existential `B₂` circuit-size bounds on canonical `[0, 2 ^ m]` inputs.
 * `Cslib.Circuits.Boolean.FermatNegacyclicB2.synthesis_b2_fermatAdd`,
   `Cslib.Circuits.Boolean.FermatNegacyclicB2.synthesis_b2_fermatNeg`,
   `Cslib.Circuits.Boolean.FermatNegacyclicB2.synthesis_b2_fermatSub`,
@@ -46,7 +46,7 @@ Each Fermat operation is first expressed as a pure `BitVec` formula (`fermatAddW
 `fermatNegWord`, `fermatSubWord`, `fermatMulPow2Word`) on arbitrary `(m + 1)`-bit words. Proving
 wire synthesis once at the `BitVec` level lets both the composable `Synthesis` theorems (for
 `canonicalFermatWord`-encoded inputs) and the standalone `ComputesOn` circuit theorems share the
-same circuit construction without duplicating gate plumbing.
+same synthesis proof without duplicating gate plumbing.
 -/
 
 public section
@@ -517,10 +517,10 @@ theorem synthesis_b2_fermatCanonRed {W : ℕ} (hW : 1 ≤ W)
 
 end SynthesisGadgets
 
-/-! ### 3. Standalone `B₂` circuits on canonical `[0, 2 ^ m]` inputs -/
+/-! ### 3. Standalone `B₂` circuit-size bounds on canonical `[0, 2 ^ m]` inputs -/
 
-/-- Explicit `B₂` circuit computing `fermatAddBits m` on canonical `[0, 2 ^ m]` inputs in at most
-`13 * m + 21` gates. -/
+/-- Non-uniform existential `B₂` circuit-size bound (via `Synthesis`) for computing
+`fermatAddBits m` on canonical `[0, 2 ^ m]` inputs in at most `13 * m + 21` gates. -/
 theorem exists_b2Circuit_fermatAdd_on_canonical (m : ℕ) :
     ∃ c : Circuit (fullSignature 2 Bool) ((m + 1) + (m + 1)) (m + 1),
       c.ComputesOn B2Interp
@@ -549,8 +549,8 @@ theorem exists_b2Circuit_fermatAdd_on_canonical (m : ℕ) :
   congr 1
   rw [ZMod.natCast_mod, Nat.cast_add]
 
-/-- Explicit `B₂` circuit computing `fermatSubBits m` on canonical `[0, 2 ^ m]` inputs in at most
-`14 * m + 17` gates. -/
+/-- Non-uniform existential `B₂` circuit-size bound (via `Synthesis`) for computing
+`fermatSubBits m` on canonical `[0, 2 ^ m]` inputs in at most `14 * m + 17` gates. -/
 theorem exists_b2Circuit_fermatSub_on_canonical (m : ℕ) :
     ∃ c : Circuit (fullSignature 2 Bool) ((m + 1) + (m + 1)) (m + 1),
       c.ComputesOn B2Interp
@@ -577,8 +577,9 @@ theorem exists_b2Circuit_fermatSub_on_canonical (m : ℕ) :
     ← canonicalFermatWord_sub_eq, getLsbD_canonicalFermatWord]
   rfl
 
-/-- Explicit `B₂` circuit computing `fermatMulPow2Bits m s` on canonical `[0, 2 ^ m]` inputs
-(`m ≥ 1`) in at most `14 * m + 17` gates. -/
+/-- Non-uniform existential `B₂` circuit-size bound (via `Synthesis`) for computing
+`fermatMulPow2Bits m t` on canonical `[0, 2 ^ m]` inputs (`m ≥ 1`) in at most
+`14 * m + 17` gates. -/
 theorem exists_b2Circuit_fermatMulPow2_on_canonical {m : ℕ} (hm : 1 ≤ m) (t : ℕ) :
     ∃ c : Circuit (fullSignature 2 Bool) (m + 1) (m + 1),
       c.ComputesOn B2Interp

@@ -7,6 +7,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyDenseChildren
+public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyCanonicalTargets
 public import CslibFrontier.Foundations.Probability.CoordinateFactorization
 
 /-!
@@ -29,7 +30,8 @@ public section
 open Finset Cslib Cslib.Probability
 open scoped BigOperators
 noncomputable section
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 attribute [local instance] Classical.propDecidable
 variable {P J : ℕ} [Fact P.Prime] {V : Type} [Fintype V]
   (HP : FourthRootHierarchyParams 16 1 16 32 8) (D : ZMod P) (ident : V → ZMod P)
@@ -161,4 +163,4 @@ theorem sourceChild_mul_denseChild_mean
             cutoff h ρ K d.terminal.rate C A z y)) := by rw [hfactor]; ring
     _ = _ := by rw [hleft, hright]
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

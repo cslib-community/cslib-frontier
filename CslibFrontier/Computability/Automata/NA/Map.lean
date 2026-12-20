@@ -8,28 +8,33 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.Languages.OmegaLanguage
 public import Cslib.Computability.Automata.NA.Basic
 public import Mathlib.Computability.Language
 
 /-!
-# Relabelling nondeterministic automata along a letter map
+# Relabelling and pulling back nondeterministic automata along a letter map
 
 Given a letter map `f : Symbol → Symbol'` and a nondeterministic automaton `na` over `Symbol`,
 `na.map f` is the automaton over `Symbol'` with the same states, start and accepting states, which
 can step from `s` to `t` on `b` whenever `na` can step from `s` to `t` on some letter `a` with
 `f a = b`. Both finite-word (`NA.FinAcc.map`) and ω-word (`NA.Buchi.map`) variants accept the
 exact image under `f` of the automaton's language: this is the projection step of the translation
-of monadic second-order logic into automata [Thomas, Section 3][Thomas1997].
+of monadic second-order logic into automata [Thomas, Section 3][Thomas1997] and letter-coding
+closure of ω-regular languages [Staiger1997].
 
-Unlike `NA.FinAcc.preimage`, which pulls an automaton back along a language homomorphism, `map`
-pushes it forward along a letter-to-letter map, so it needs nondeterminism even when `na` is
-deterministic.
+Dually, `NA.Buchi.preimage f` pulls a Büchi automaton back along a letter map `f : Symbol' → Symbol`
+without changing its state space, accepting `(language na).preimage f`. Unlike `NA.FinAcc.preimage`
+(which pulls back along a possibly erasing `Language.Hom`), letter-map pullback preserves
+infinite-word length and requires no nonemptiness assumption on the alphabet.
 
 ## Main definitions
 
 * `Cslib.Automata.NA.FinAcc.map`: relabel transitions of an NFA along a letter map.
 * `Cslib.Automata.NA.Buchi.map`: relabel transitions of a nondeterministic Büchi automaton along a
   letter map.
+* `Cslib.Automata.NA.Buchi.preimage`: pull back a nondeterministic Büchi automaton along a letter
+  map.
 
 ## Main results
 
@@ -37,9 +42,12 @@ deterministic.
   those of `na`.
 * `Cslib.Automata.NA.FinAcc.map_language_eq`: `na.map f` accepts `Language.map f (language na)`.
 * `Cslib.Automata.NA.Buchi.map_language_eq`: `nba.map f` accepts `(language nba).map f`.
+* `Cslib.Automata.NA.Buchi.preimage_language_eq`: `nba.preimage f` accepts
+  `(language nba).preimage f`.
 
 ## References
 
+* [L. Staiger, *ω-Languages*][Staiger1997]
 * [W. Thomas, *Languages, automata, and logic*][Thomas1997]
 -/
 
@@ -110,6 +118,14 @@ def map (f : Symbol → Symbol') (nba : NA.Buchi State Symbol) : NA.Buchi State 
   start := nba.start
   accept := nba.accept
 
+@[simp]
+theorem map_start (f : Symbol → Symbol') (nba : NA.Buchi State Symbol) :
+    (nba.map f).start = nba.start := rfl
+
+@[simp]
+theorem map_accept (f : Symbol → Symbol') (nba : NA.Buchi State Symbol) :
+    (nba.map f).accept = nba.accept := rfl
+
 /-- `nba.map f` accepts the image under `f` of the ω-language accepted by `nba`. -/
 theorem map_language_eq (f : Symbol → Symbol') (nba : NA.Buchi State Symbol) :
     language (nba.map f) = (language nba).map f := by
@@ -125,5 +141,28 @@ theorem map_language_eq (f : Symbol → Symbol') (nba : NA.Buchi State Symbol) :
     exact hfx k
   · rintro ⟨xs, ⟨ss, ⟨hinit, htrans⟩, hinf⟩, rfl⟩
     exact ⟨ss, ⟨hinit, fun k => ⟨xs k, rfl, htrans k⟩⟩, hinf⟩
+
+/-- Pull back a nondeterministic Büchi automaton along a letter map `f : Symbol' → Symbol`:
+`nba.preimage f` steps on `a` whenever `nba` steps on `f a`. -/
+def preimage (f : Symbol' → Symbol) (nba : NA.Buchi State Symbol) : NA.Buchi State Symbol' where
+  Tr s a t := nba.Tr s (f a) t
+  start := nba.start
+  accept := nba.accept
+
+@[simp]
+theorem preimage_start (f : Symbol' → Symbol) (nba : NA.Buchi State Symbol) :
+    (nba.preimage f).start = nba.start := rfl
+
+@[simp]
+theorem preimage_accept (f : Symbol' → Symbol) (nba : NA.Buchi State Symbol) :
+    (nba.preimage f).accept = nba.accept := rfl
+
+/-- `nba.preimage f` accepts the pullback under `f` of the ω-language accepted by `nba`. -/
+theorem preimage_language_eq (f : Symbol' → Symbol) (nba : NA.Buchi State Symbol) :
+    language (nba.preimage f) = (language nba).preimage f := by
+  apply ωLanguage.mem_ext
+  intro xs
+  exact ⟨fun ⟨ss, ⟨h0, hs⟩, hi⟩ => ⟨ss, ⟨h0, hs⟩, hi⟩,
+    fun ⟨ss, ⟨h0, hs⟩, hi⟩ => ⟨ss, ⟨h0, hs⟩, hi⟩⟩
 
 end Cslib.Automata.NA.Buchi

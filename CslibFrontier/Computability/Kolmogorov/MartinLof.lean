@@ -9,16 +9,12 @@ module
 
 public import CslibFrontier.Computability.Kolmogorov.ChaitinOmega
 public import Mathlib.Algebra.Order.BigOperators.Expect
-import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Foundations.Data.BitString.Primrec
-import CslibFrontier.Foundations.Data.BitString.Sign
 import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Foundations.Data.List.Primrec
-import CslibFrontier.Probability.BitString.CoinFlips
 import CslibFrontier.Probability.BitString.Rademacher
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Computability.Primrec.List
 
 /-!
 # Martin-Löf randomness, the Levin–Schnorr theorem, and Solovay tests
@@ -29,8 +25,10 @@ and [ShenUspenskyVereshchagin2017] on top of `ChaitinOmega.lean`:
 
 * **Left-c.e. measure of effectively open cylinder unions**: for any computably enumerable set
   `{w | (e.eval (encode w)).Dom}` of binary prefixes, `reCoverMass e : ℕ → ℚ` is uniformly
-  computable, monotone, and converges to
-  `(Cslib.BitString.coinFlips (⋃ w ∈ S, prefixCylinderList w)).toReal` (`tendsto_reCoverMass`).
+  computable via its dyadic numerator `reCoverMassNum` and exponent `reCoverMassExp`
+  (`primrec₂_reCoverMassNum`, `primrec₂_reCoverMassExp`, `reCoverMass_eq_div`), monotone, and
+  converges to `(Cslib.BitString.coinFlips (⋃ w ∈ S, prefixCylinderList w)).toReal`
+  (`tendsto_reCoverMass`).
 * **Universal Martin-Löf test and full measure**: `universalMartinLofTest : MartinLofTest`
   captures every `T : MartinLofTest` (`exists_subset_universalMartinLofTest`), characterizes
   `IsMartinLofRandom` (`isMartinLofRandom_iff_passes_universalMartinLofTest`), and yields
@@ -51,8 +49,9 @@ and [ShenUspenskyVereshchagin2017] on top of `ChaitinOmega.lean`:
 
 * `Cslib.Kolmogorov.reWords`: monotone enumeration of the prefixes accepted by a code `e`.
 * `Cslib.Kolmogorov.finitePrefixMass`: exact `coinFlips`-measure of a finite list of cylinders.
-* `Cslib.Kolmogorov.reCoverMass`: computable rational lower approximant to the measure of an r.e.
-  union of cylinders.
+* `Cslib.Kolmogorov.reCoverMass`, `Cslib.Kolmogorov.reCoverMassNum`,
+  `Cslib.Kolmogorov.reCoverMassExp`: uniformly computable rational lower approximant to the
+  measure of an r.e. union of cylinders together with its dyadic numerator and base-2 exponent.
 * `Cslib.Kolmogorov.universalMartinLofTest`: a universal Martin-Löf randomness test.
 * `Cslib.Kolmogorov.SolovayTest`, `Cslib.Kolmogorov.PassesSolovayTest`: Solovay randomness
   tests with finite sum of cylinder measures.
@@ -62,10 +61,12 @@ and [ShenUspenskyVereshchagin2017] on top of `ChaitinOmega.lean`:
 * `Cslib.Kolmogorov.toReal_coinFlips_biUnion_list`, `Cslib.Kolmogorov.finitePrefixMass_nonneg`,
   `Cslib.Kolmogorov.finitePrefixMass_le_one`: measure characterization and bounds for
   `finitePrefixMass`.
-* `Cslib.Kolmogorov.reCoverMass_nonneg`, `Cslib.Kolmogorov.reCoverMass_le_one`,
-  `Cslib.Kolmogorov.reCoverMass_le_coinFlips`, `Cslib.Kolmogorov.tendsto_reCoverMass`,
-  `Cslib.Kolmogorov.exists_computable_approx_coinFlips_of_rePred`: uniform left-c.e. measure of
-  effectively open cylinder sets.
+* `Cslib.Kolmogorov.primrec₂_reCoverMassNum`, `Cslib.Kolmogorov.primrec₂_reCoverMassExp`,
+  `Cslib.Kolmogorov.reCoverMass_eq_div`, `Cslib.Kolmogorov.reCoverMass_nonneg`,
+  `Cslib.Kolmogorov.reCoverMass_le_one`, `Cslib.Kolmogorov.reCoverMass_le_coinFlips`,
+  `Cslib.Kolmogorov.tendsto_reCoverMass`,
+  `Cslib.Kolmogorov.exists_computable_approx_coinFlips_of_rePred`: uniform dyadic
+  representation and left-c.e. measure of effectively open cylinder sets.
 * `Cslib.Kolmogorov.DescriptionMethod.isPartrec_universalPrefixBits`: partial recursive
   evaluator for `universalPrefixBits`.
 * `Cslib.Kolmogorov.exists_subset_universalMartinLofTest`,
@@ -258,11 +259,37 @@ theorem exists_mem_reWords_iff_dom {e : Code} {w : List Bool} :
 
 /-- Uniformly computable monotone rational lower approximant to the `coinFlips`-measure of the
 effectively open union `⋃ w ∈ {w | (e.eval (encode w)).Dom}, prefixCylinderList w`.
-Because `ℚ` has no canonical Mathlib `Primcodable` instance, uniform computability of the exact
-dyadic numerator/denominator pair representing `(reCoverMass e t : ℝ)` is stated in
-`exists_computable_approx_coinFlips_of_rePred`. -/
+Because `ℚ` has no canonical Mathlib `Primcodable` instance, uniform primitive-recursive
+computability of the exact dyadic numerator and base-2 exponent representing `reCoverMass e t` is
+given by `reCoverMassNum`, `reCoverMassExp`, `primrec₂_reCoverMassNum`,
+`primrec₂_reCoverMassExp`, and `reCoverMass_eq_div` (alongside the non-uniform `REPred` corollary
+`exists_computable_approx_coinFlips_of_rePred`). -/
 def reCoverMass (e : Code) (t : ℕ) : ℚ :=
   finitePrefixMass (reWords e t)
+
+/-- Uniform dyadic numerator (`prefixUnionCount (reWords e t)`) representing `reCoverMass e t` as
+`(reCoverMassNum e t : ℚ) / 2 ^ reCoverMassExp e t`. -/
+def reCoverMassNum (e : Code) (t : ℕ) : ℕ :=
+  prefixUnionCount (reWords e t)
+
+/-- Uniform dyadic base-2 exponent (`prefixUnionMaxLen (reWords e t)`) representing
+`reCoverMass e t` as `(reCoverMassNum e t : ℚ) / 2 ^ reCoverMassExp e t`. -/
+def reCoverMassExp (e : Code) (t : ℕ) : ℕ :=
+  prefixUnionMaxLen (reWords e t)
+
+/-- Uniform primitive recursiveness of `reCoverMassNum` in `(e, t)`. -/
+theorem primrec₂_reCoverMassNum : Primrec₂ reCoverMassNum :=
+  Primrec₂.mk <| (primrec_prefixUnionCount.comp primrec₂_reWords.to₂).of_eq fun _ => rfl
+
+/-- Uniform primitive recursiveness of `reCoverMassExp` in `(e, t)`. -/
+theorem primrec₂_reCoverMassExp : Primrec₂ reCoverMassExp :=
+  Primrec₂.mk <| (primrec_prefixUnionMaxLen.comp primrec₂_reWords.to₂).of_eq fun _ => rfl
+
+/-- Exact dyadic decomposition of `reCoverMass e t` into `reCoverMassNum e t` and
+`2 ^ reCoverMassExp e t`. -/
+theorem reCoverMass_eq_div (e : Code) (t : ℕ) :
+    reCoverMass e t = (reCoverMassNum e t : ℚ) / 2 ^ reCoverMassExp e t := by
+  simp [reCoverMass, reCoverMassNum, reCoverMassExp, finitePrefixMass, inv_pow, div_eq_mul_inv]
 
 /-- Each rational approximant `reCoverMass e t` is nonnegative. -/
 theorem reCoverMass_nonneg (e : Code) (t : ℕ) : 0 ≤ reCoverMass e t :=
@@ -321,12 +348,15 @@ theorem exists_computable_approx_coinFlips_of_rePred {S : Set (List Bool)} (hS :
       Tendsto (fun t => (num t : ℝ) / (den t : ℝ)) atTop
         (𝓝 (Cslib.BitString.coinFlips (⋃ w ∈ S, prefixCylinderList w)).toReal) := by
   obtain ⟨e, he⟩ := rePred_iff_exists_code.mp hS
-  have hre : Primrec (reWords e) := primrec₂_reWords.comp (Primrec.const e) Primrec.id
-  have hratio : ∀ t : ℕ, (prefixUnionCount (reWords e t) : ℝ) /
-      ((2 ^ prefixUnionMaxLen (reWords e t) : ℕ) : ℝ) = (reCoverMass e t : ℝ) := fun t => by
-    simp [reCoverMass, finitePrefixMass, inv_pow, div_eq_mul_inv]
-  refine ⟨_, _, (primrec_prefixUnionCount.comp hre).to_comp,
-    (primrec_two_pow.comp (primrec_prefixUnionMaxLen.comp hre)).to_comp, fun _ => by positivity,
+  have hratio : ∀ t : ℕ, (reCoverMassNum e t : ℝ) /
+      ((2 ^ reCoverMassExp e t : ℕ) : ℝ) = (reCoverMass e t : ℝ) := fun t => by
+    simpa [Rat.cast_div, Rat.cast_pow, Rat.cast_natCast, Rat.cast_ofNat] using
+      congrArg (Rat.cast (K := ℝ)) (reCoverMass_eq_div e t).symm
+  refine ⟨reCoverMassNum e, fun t => 2 ^ reCoverMassExp e t,
+    (primrec₂_reCoverMassNum.comp (Primrec.const e) Primrec.id).to_comp,
+    (primrec_two_pow.comp
+      (primrec₂_reCoverMassExp.comp (Primrec.const e) Primrec.id)).to_comp,
+    fun _ => by positivity,
     fun a b hab => by
       dsimp only
       rw [hratio a, hratio b]
@@ -713,7 +743,7 @@ private theorem compressTest_measure_le (m : ℕ) :
         funext q
         rw [coinFlips_prefixCylinderList, ENNReal.inv_pow]
     _ ≤ ∑' q : H, (2 : ℝ≥0∞)⁻¹ ^ (q.val.length + m) :=
-        tsum_le_tsum fun q => pow_le_pow_right_of_le_one' (by norm_num) (hout_len q)
+        tsum_le_tsum fun q => pow_le_pow_right_of_le_one (by norm_num) (hout_len q)
     _ = (2 : ℝ≥0∞)⁻¹ ^ m * ∑' q : H, (2 : ℝ≥0∞)⁻¹ ^ q.val.length := by
         simp_rw [pow_add, mul_comm _ ((2 : ℝ≥0∞)⁻¹ ^ m), ENNReal.tsum_mul_left]
     _ ≤ (2 : ℝ≥0∞)⁻¹ ^ m * 1 := by gcongr
@@ -737,9 +767,8 @@ theorem le_complexity_of_isMartinLofRandom {x : ℕ → Bool} (hx : IsMartinLofR
   refine ⟨m, fun n => ?_⟩
   by_contra! hlt
   let w : List Bool := List.ofFn fun i : Fin n => x i
-  obtain ⟨q, hq, hqlen⟩ := DescriptionMethod.exists_length_eq_ecomplexity
+  obtain ⟨q, hq, hqlen⟩ := DescriptionMethod.exists_length_eq_complexity
     (DescriptionMethod.ecomplexity_universalPrefixBits_ne_top w)
-  rw [← DescriptionMethod.natCast_complexity_universalPrefixBits, Nat.cast_inj] at hqlen
   dsimp only [w] at hqlen
   have hcomp : q.length + m ≤ w.length := by rw [List.length_ofFn, hqlen]; omega
   exact hm (Set.mem_iUnion₂.mpr

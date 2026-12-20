@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.Commitment.BDLOP
+import CslibFrontier.Crypto.Computational.Commitment.BDLOP.Concrete
 
 set_option linter.privateModule false
 
@@ -266,7 +267,7 @@ example :
   have hsound := bdlop_linProof_relaxedSound (B_c := 1) sampleKey com₁ com₂ com₃
     (poly1 2) (poly1 3) (poly1 1) msg
     (fun i => by fin_cases i; simp [c₁]) (fun i => by fin_cases i; simp [c₂]) hunit hcomp₁ hcomp₂
-  exact ⟨hcomp₁, hsim, hunit, hsound.2.2.2⟩
+  exact ⟨hcomp₁, hsim, hunit, hsound.relation⟩
 
 private theorem vec3_abs_le_one {a b c : ℤ}
     (ha : |a| ≤ 1 := by decide) (hb : |b| ≤ 1 := by decide) (hc : |c| ≤ 1 := by decide) :
@@ -444,8 +445,8 @@ example :
   have hsound := bdlop_mulProof_relaxedSound (B_c := 1) sampleKey com₁ com₂ com₃ msg
     hc1 hc2 hc3 hu₁₂ hu₁₃ hu₂₃ hv1 hv2 hv3
   have hleft := hsound.resolve_right (by simpa using no_small_sis_16)
-  exact ⟨mulWitness_nonzero.1, mulWitness_nonzero.2.1, mulWitness_nonzero.2.2.1,
-    mulWitness_nonzero.2.2.2.1, mulWitness_nonzero.2.2.2.2, hv1, hsim, hu₁₂, hleft.2.2.2⟩
+  obtain ⟨hct₁, hct₂, hw₁, hw₀, hv⟩ := mulWitness_nonzero
+  exact ⟨hct₁, hct₂, hw₁, hw₀, hv, hv1, hsim, hu₁₂, hleft.relation⟩
 
 /-- Positive witness for `bdlop_relaxedOpening_of_augmentedSolution`: embedding `r₁ = ![1, 1, 0]`
 for `com₁` as `w = Fin.snoc r₁ 1` yields a `ModuleSIS.IsSolution` of
@@ -537,8 +538,8 @@ example :
           (bdlopMulRespond y₁ y₂ y₃ y₀ r₁ r₂ r₃ r₀ c) := by
   intro r₁ r₂ r₃ r₀ y₁ y₂ y₃ y₀ com₁ com₂ com₃Bad msg c
   refine ⟨?_, ?_⟩
-  · intro ⟨hu, _⟩
-    obtain ⟨u, hu'⟩ := hu
+  · intro h
+    obtain ⟨u, hu'⟩ := h.isUnit_fBar
     have h1 : (0 : Negacyclic (ZMod 65537) 1) * ↑u⁻¹ = 1 := by
       have h0 : Negacyclic.castPoly (q := 65537) (Negacyclic.ofCoeffs (0 : Fin 1 → ℤ)) = 0 := by
         ext i
@@ -551,7 +552,7 @@ example :
     revert h01
     decide
   · intro hv
-    have heq := congrArg (fun p : Negacyclic (ZMod 65537) 1 => p.coeffs 0) hv.2.2.2.2
+    have heq := congrArg (fun p : Negacyclic (ZMod 65537) 1 => p.coeffs 0) hv.relation_eq
     change (bdlopMaskedEval sampleKey com₁ c _ * bdlopMaskedEval sampleKey com₂ c _).coeffs 0 -
       (Negacyclic.castPoly (q := 65537) (Negacyclic.ofCoeffs c) *
         bdlopMaskedEval sampleKey com₃Bad c _).coeffs 0 -
@@ -592,3 +593,143 @@ example :
   change Cslib.Probability.IsPPTOn _ _ fun _ => pure (encodeBDLOPBindingOutput zeroOut)
   exact (Turing.MultiTapeTM.ComputableInPolyTime.const
     (encodeBDLOPBindingOutput zeroOut)).isPPTOn
+
+/-- Concrete `< 1` finite-control BDLOP binding regime instantiation at `q = 65537` (`n_b = l =
+k_s = d = β_f = β_r = 1, prec = 20`) via `bdlopBindingControlWithin_of_hermiteSIS` with a
+`B'`-dependent cutoff `WithinHermiteModuleSISControl` premise `hSIS` instantiated after fixing the
+reduction overheads. -/
+example :
+    ∃ _k₁ s₁ c₁ d₁ _k₂ s₂ c₂ d₂ : ℕ, 1 ≤ c₁ ∧ 1 ≤ d₁ ∧ 1 ≤ c₂ ∧ 1 ≤ d₂ ∧
+      ∀ (S₀ : ℕ) (B : Probability.ControlTime.ControlProfile), B.states ≤ S₀ →
+        ∀ (_hSIS : Game.SuccWithin
+          (fun (S : (bdlopSISParams (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 1)
+              (fun _ => 65537) (fun _ => 1) (fun _ => 1)
+              (fun _ => Nat.instNeZeroSucc)).HermiteSolver)
+            κ => ProbComp.eval (ModuleSIS.hermiteExperiment (2 * 1 * 1 * 1) (S κ)))
+          (WithinHermiteModuleSISControl (bdlopSISParams (fun _ => 1) (fun _ => 1) (fun _ => 1)
+            (fun _ => 1) (fun _ => 65537) (fun _ => 1) (fun _ => 1)
+            (fun _ => Nat.instNeZeroSucc)))
+          (fun _ B' => if B'.states ≤ S₀ + s₂ + s₁ then (1 / 4 : NNReal) else 1)),
+          ∀ (𝒜 : BDLOPBindingAdversary (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 1)
+            (fun _ => 65537)),
+            WithinBDLOPBindingControl (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 1)
+              (fun _ => 65537) 0 B 𝒜 →
+            Game.succProbability (ProbComp.eval
+              (@bdlopBindingExperiment 1 65537 1 1 1 Nat.instNeZeroSucc 1 1 (𝒜 0))) < 1 := by
+  obtain ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂, hred⟩ :=
+    bdlopBindingControlWithin_of_hermiteSIS (fun _ => 1) (fun _ => 1) (fun _ => 1)
+      (fun _ => 1) (fun _ => 65537) (fun _ => 20) (fun _ => Nat.instNeZeroSucc)
+      (Turing.MultiTapeTM.ComputableInPolyTime.const 1)
+      (Turing.MultiTapeTM.ComputableInPolyTime.const 1)
+      (Turing.MultiTapeTM.ComputableInPolyTime.const 1)
+      (Turing.MultiTapeTM.ComputableInPolyTime.const 1)
+      (Turing.MultiTapeTM.ComputableInPolyTime.const 65537)
+      (Turing.MultiTapeTM.ComputableInPolyTime.const 20)
+  refine ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂,
+    fun S₀ B hB hSIS 𝒜 h𝒜 => ?_⟩
+  have hle := hred (fun _ => 1) (fun _ => 1) hSIS 0 B 𝒜 h𝒜
+  have hst : (Probability.ControlTime.samplePrepareControlProfile k₁ s₁ c₁ d₁
+      (Probability.ControlTime.wrapControlProfile k₂ s₂ c₂ d₂ B)).states ≤ S₀ + s₂ + s₁ := by
+    dsimp [Probability.ControlTime.samplePrepareControlProfile,
+      Probability.ControlTime.wrapControlProfile]
+    omega
+  simp only [hst, ↓reduceIte] at hle
+  have hlt : (1 / 4 : NNReal) + ((1 * 1 * 1 : ℕ) : NNReal) / 2 ^ 20 < 1 := by
+    rw [← NNReal.coe_lt_coe]; push_cast; norm_num
+  exact hle.trans_lt hlt
+
+/-- Concrete `< 1` finite-control BDLOP hiding regime instantiation at `q = 65537, κ = 20` via
+`bdlopHidingControlWithin_uniform_of_moduleLWE` with a `B'`-dependent cutoff
+`WithinModuleLWEControl` premise `hlwe` instantiated after fixing the reduction overheads. -/
+example :
+    ∃ _kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
+      ∀ (S₀ : ℕ) (B : Probability.ControlTime.ControlProfile), B.states ≤ S₀ →
+        ∀ (r₁Law : (κ : ℕ) → PMF (Fin 1 → Fin 1 → ZMod 65537))
+          (r₂Law : (κ : ℕ) → PMF (Fin 1 → Fin 1 → ZMod 65537))
+          (r₃Law : (κ : ℕ) → PMF (Fin 1 → Fin 1 → ZMod 65537)),
+          Game.IndistinguishableWithin
+            (fun (D : ModuleLWE.Distinguisher (fun _ => 1 + 1) (fun _ => 1) (fun _ => 1)
+                (fun _ => 65537)) κ =>
+              ModuleLWE.realGame (r₃Law κ) (bdlopCombineError (r₁Law κ) (r₂Law κ)) (D κ))
+            (fun D κ => ModuleLWE.randomGame (D κ))
+            (WithinModuleLWEControl (fun _ => 1 + 1) (fun _ => 1) (fun _ => 1) (fun _ => 65537))
+            (fun _ B' => if B'.states ≤ S₀ + sGlue then (1 / 4 : NNReal) else 1) →
+          ∀ (W : Distinguisher),
+            WithinDistinguisherControl 20 B W →
+            Game.advantage
+              (distinguishingGame (bdlopHidingEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 1)
+                (fun _ => 1) (fun _ => 65537) r₁Law r₂Law r₃Law 0 20) (W 20))
+              (distinguishingGame (bdlopUniformEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 1)
+                (fun _ => 1) (fun _ => 65537) 20) (W 20)) < 1 := by
+  obtain ⟨kGlue, sGlue, c, dGlue, hc, hd, hred⟩ :=
+    bdlopHidingControlWithin_uniform_of_moduleLWE (fun _ => 1) (fun _ => 1) (fun _ => 1)
+      (fun _ => 1) (fun _ => 65537) 0
+      (Turing.MultiTapeTM.ComputableInPolyTime.const 1)
+      (Turing.MultiTapeTM.ComputableInPolyTime.const 1)
+      (Turing.MultiTapeTM.ComputableInPolyTime.const 1)
+      (Turing.MultiTapeTM.ComputableInPolyTime.const 1)
+      (Turing.MultiTapeTM.ComputableInPolyTime.const 65537)
+      (Turing.MultiTapeTM.ComputableInPolyTime.const ([[0]] : List (List ℕ)))
+  refine ⟨kGlue, sGlue, c, dGlue, hc, hd, fun S₀ B hB r₁Law r₂Law r₃Law hlwe W hW => ?_⟩
+  have hle := hred r₁Law r₂Law r₃Law hlwe 20 B W hW
+  have hst : (Probability.ControlTime.samplePrepareControlProfile kGlue sGlue c dGlue B).states ≤
+      S₀ + sGlue := by
+    dsimp [Probability.ControlTime.samplePrepareControlProfile]
+    omega
+  refine hle.trans_lt ?_
+  simp only [hst, ↓reduceIte]
+  norm_num
+
+/-- Probability-`1` systematic-key BDLOP binding breaks: both `n_b = 1, β_r = q / 2 = 3`
+(at `q = 7`) and degenerate `n_b = 0, β_r = 1`. -/
+example :
+    Game.succProbability (ProbComp.eval (bdlopBindingExperiment 1 3
+      (bdlopSystematicKeyBindingAdversary (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 1)
+        (fun _ => 7) 0))) = 1 ∧
+    Game.succProbability (ProbComp.eval (bdlopBindingExperiment 1 1
+      (bdlopSystematicKeyBindingAdversary (fun _ => 0) (fun _ => 1) (fun _ => 1) (fun _ => 1)
+        (fun _ => 7) 0))) = 1 := by
+  have h1 := succProbability_bdlopBindingExperiment_systematicBreak (fun _ => 1) (fun _ => 1)
+    (fun _ => 1) (fun _ => 1) (fun _ => 7) (fun _ => 1) (fun _ => 3) 0
+    Nat.zero_lt_one Nat.zero_lt_one (by omega) le_rfl (by omega) (fun _ => by omega)
+  have h2 := succProbability_bdlopBindingExperiment_systematicBreak (fun _ => 0) (fun _ => 1)
+    (fun _ => 1) (fun _ => 1) (fun _ => 7) (fun _ => 1) (fun _ => 1) 0
+    Nat.zero_lt_one Nat.zero_lt_one (by omega) le_rfl le_rfl (fun h => absurd h (by omega))
+  exact ⟨h1, h2⟩
+
+/-- Degenerate-randomness hiding breaks (`1 - 1 / 65537` vs uniform and `1` message-pair break)
+plus concrete `1 / 4` even-modulus unmasked-commitment hiding break (`k_s = 1, q = 4, r₂ = 0`). -/
+example
+    (r₁Law0 : (κ : ℕ) → PMF (Fin 1 → Fin 1 → ZMod 65537))
+    (r₁Law : (κ : ℕ) → PMF (Fin 1 → Fin 2 → ZMod 4))
+    (r₃Law : (κ : ℕ) → PMF (Fin 1 → Fin 2 → ZMod 4)) :
+    Game.advantage
+        (distinguishingGame (bdlopHidingEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 1)
+          (fun _ => 1) (fun _ => 65537) r₁Law0 (fun _ => PMF.pure 0)
+          (fun _ => PMF.pure 0) 0 0) (bdlopT2ZeroDistinguisher 0))
+        (distinguishingGame (bdlopUniformEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 1)
+          (fun _ => 1) (fun _ => 65537) 0) (bdlopT2ZeroDistinguisher 0)) =
+      1 - (65537 : NNReal)⁻¹ ∧
+    Game.advantage
+        (distinguishingGame (bdlopHidingEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 0)
+          (fun _ => 1) (fun _ => 65537) r₁Law0 (fun _ => PMF.pure 0)
+          (fun _ => PMF.pure 0) 0 0) (bdlopT2ZeroDistinguisher 0))
+        (distinguishingGame (bdlopHidingEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 0)
+          (fun _ => 1) (fun _ => 65537) r₁Law0 (fun _ => PMF.pure 0)
+          (fun _ => PMF.pure 0) (fun _ _ _ => 1) 0) (bdlopT2ZeroDistinguisher 0)) = 1 ∧
+    Game.advantage
+        (distinguishingGame (bdlopHidingEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 1)
+          (fun _ => 2) (fun _ => 4) r₁Law (fun _ => PMF.pure 0) r₃Law 0 0)
+          (bdlopParityAtOneDistinguisher (fun _ => 1) (fun _ => 1) (fun _ => 2) 0))
+        (distinguishingGame (bdlopUniformEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 1)
+          (fun _ => 2) (fun _ => 4) 0)
+          (bdlopParityAtOneDistinguisher (fun _ => 1) (fun _ => 1) (fun _ => 2) 0)) = 1 / 4 :=
+  ⟨advantage_bdlopT2ZeroDistinguisher_eq (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 1)
+      (fun _ => 65537) r₁Law0 (fun _ => PMF.pure 0) (fun _ => PMF.pure 0) 0 0
+      Nat.zero_lt_one Nat.zero_lt_one rfl (Or.inr rfl) rfl,
+    advantage_bdlopT2ZeroDistinguisher_pair_eq_one (fun _ => 1) (fun _ => 1) (fun _ => 0)
+      (fun _ => 1) (fun _ => 65537) r₁Law0 (fun _ => PMF.pure 0)
+      (fun _ => PMF.pure 0) 0 (fun _ _ _ => 1) 0 Nat.zero_lt_one Nat.zero_lt_one rfl
+      (Or.inl rfl) rfl (by have : Fact (1 < 65537) := ⟨by omega⟩; exact one_ne_zero),
+    advantage_bdlopParityAtOneDistinguisher_eq_quarter (fun _ => 1) (fun _ => 1) (fun _ => 2)
+      (fun _ => 4) r₁Law r₃Law 0 Nat.zero_lt_one (by omega) (by omega)⟩

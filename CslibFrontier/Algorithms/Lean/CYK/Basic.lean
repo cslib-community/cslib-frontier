@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Languages.ChomskyNormalForm
+public import CslibFrontier.Computability.Languages.ChomskyNormalForm.Conversion
 
 /-!
 # The Cocke–Younger–Kasami algorithm
@@ -22,14 +22,17 @@ accepted when the start symbol is in the cell of the whole word, or, for the emp
 grammar has the rule `S → ε`.
 
 This is the algorithm in the proof of [Sipser, Theorem 7.16][Sipser2013] that every context-free
-language is in P, for a grammar that is already in Chomsky normal form. Conversion of an arbitrary
-context-free grammar to Chomsky normal form is not formalized here; a Word-RAM implementation and
-`O((|R| + 1)(|w| + 1)³)` running-time bound are proved in `CslibFrontier.Algorithms.WordRAM.CYK`.
+language is in P. `cykRecognize` runs it on an arbitrary context-free grammar after the effective
+conversion `ContextFreeGrammar.toChomskyNormalForm`. A Word-RAM implementation and
+`O((|R| + 1)(|w| + 1)³)` running-time bound for grammars in Chomsky normal form are proved in
+`CslibFrontier.Algorithms.WordRAM.CYK`.
 
 ## Main definitions
 
 * `Cslib.Algorithms.Lean.CYK.table`: the table, filled level by level (by subword length).
 * `Cslib.Algorithms.Lean.CYK.cyk`: the membership test.
+* `Cslib.Algorithms.Lean.CYK.cykRecognize`: the membership test for an arbitrary context-free
+  grammar, through its Chomsky normal form.
 
 ## Main results
 
@@ -39,6 +42,8 @@ context-free grammar to Chomsky normal form is not formalized here; a Word-RAM i
 * `Cslib.Algorithms.Lean.CYK.cyk_eq_true_iff`: CYK accepts exactly the words of the language.
 * `Cslib.Algorithms.Lean.CYK.decidableMemLanguage`: membership in the language of a grammar in
   Chomsky normal form is decidable.
+* `Cslib.Algorithms.Lean.CYK.cykRecognize_eq_true_iff`: CYK after conversion to Chomsky normal
+  form accepts exactly the words of an arbitrary context-free grammar.
 * `Cslib.Algorithms.Lean.CYK.nodup_table_and_length_le`: every cell is a list without repetitions
   of at most `|R|` nonterminals.
 
@@ -335,5 +340,28 @@ theorem nodup_table_and_length_le (L i l : ℕ) :
     split_ifs
     · exact ⟨nodup_cell _ _ _, length_cell_le _ _ _⟩
     · exact ih i l
+
+/-! ### Arbitrary context-free grammars -/
+
+section ContextFree
+
+variable {T : Type*} [DecidableEq T] (g : ContextFreeGrammar T) [DecidableEq g.NT]
+
+/-- The CYK membership test for an arbitrary context-free grammar: `cyk` on the Chomsky normal
+form `g.toChomskyNormalForm rules`, for any enumeration `rules` of the rules of `g.toProper`
+(`ContextFreeGrammar.toProperRuleLists`). -/
+@[expose] def cykRecognize (w : List T) : Bool :=
+  g.toProperRuleLists.lift (fun rules => cyk (g.toChomskyNormalForm rules.val) w) fun r₁ r₂ => by
+    rw [Bool.eq_iff_iff, cyk_eq_true_iff, cyk_eq_true_iff,
+      g.language_toChomskyNormalForm r₁.property, g.language_toChomskyNormalForm r₂.property]
+
+/-- **Correctness of CYK for arbitrary context-free grammars**: after conversion to Chomsky normal
+form, the test accepts exactly the words of `g.language`. -/
+theorem cykRecognize_eq_true_iff (w : List T) : cykRecognize g w = true ↔ w ∈ g.language := by
+  unfold cykRecognize
+  induction g.toProperRuleLists using Trunc.ind with
+  | _ rules => exact cyk_eq_true_iff.trans (by rw [g.language_toChomskyNormalForm rules.property])
+
+end ContextFree
 
 end Cslib.Algorithms.Lean.CYK

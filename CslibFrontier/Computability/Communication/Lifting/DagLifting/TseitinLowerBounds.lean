@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Communication.Lifting.DagLifting.Cutti
 public import CslibFrontier.Computability.Communication.Lifting.DagLifting.MonotoneCircuits
 public import CslibFrontier.Logics.Propositional.Tseitin
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Logics.Propositional.CNF.Eval
 import CslibFrontier.Logics.Propositional.Resolution.TseitinExpander
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -244,11 +245,7 @@ private theorem exists_expander_tseitin_data (n : ℕ) (hn : 25000000 ≤ n) :
 private theorem exists_nonempty_clause_of_duplicatorStrategy {m w₀ : ℕ} {φ : CNF (Fin m)}
     (hunsat : ¬ φ.Satisfiable) (S : φ.DuplicatorStrategy (w₀ + 1)) :
     ∃ c ∈ φ, c ≠ [] := by
-  have hne : φ ≠ [] := by
-    intro h
-    subst h
-    exact hunsat ⟨fun _ => false, rfl⟩
-  obtain ⟨c, cs, rfl⟩ := List.exists_cons_of_ne_nil hne
+  obtain ⟨c, cs, rfl⟩ := List.exists_cons_of_ne_nil (CNF.ne_nil_of_not_satisfiable hunsat)
   refine ⟨c, by simp, fun hc => ?_⟩
   subst hc
   obtain ⟨σ, d, hσ⟩ := S.nonempty

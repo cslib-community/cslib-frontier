@@ -225,7 +225,7 @@ theorem BQP_subset_QPH {α : Type} (enc : α ↪ List Bool) : BQP enc ⊆ QPH en
       UniformQuantifiedVerifier.acceptProb_of_mul_eq_zero _ _ (Nat.zero_mul _)]
     change ((2 / 3 : ℚ) : ℝ) ≤
       measureProb (Circuit.run (Circuit.ofPhaseCodes (F.width (enc a).length)
-        ((F.gates (enc a).length).map fun g => (false, g)))
+        ((F.gates (enc a).length).map fun g => ⟨false, g⟩))
         (inputState (F.width (enc a).length) (enc a))) (accepting (F.width (enc a).length))
     rw [Circuit.ofPhaseCodes_map]
     change ((2 / 3 : ℚ) : ℝ) ≤ F.acceptProb (enc a)
@@ -234,7 +234,7 @@ theorem BQP_subset_QPH {α : Type} (enc : α ↪ List Bool) : BQP enc ⊆ QPH en
     rw [quantifiedProofs,
       UniformQuantifiedVerifier.acceptProb_of_mul_eq_zero _ _ (Nat.zero_mul _)]
     change measureProb (Circuit.run (Circuit.ofPhaseCodes (F.width (enc a).length)
-        ((F.gates (enc a).length).map fun g => (false, g)))
+        ((F.gates (enc a).length).map fun g => ⟨false, g⟩))
         (inputState (F.width (enc a).length) (enc a))) (accepting (F.width (enc a).length)) ≤
       ((1 / 3 : ℚ) : ℝ)
     rw [Circuit.ofPhaseCodes_map]

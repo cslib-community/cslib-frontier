@@ -226,7 +226,7 @@ theorem measureOut_gateCodes (s : ℕ) :
   responseWidth := 0
   quantumInputWidth := 0
   outputWidth := S.universeSize s
-  instructions := (S.gateCodes s).map fun g => OracleGateCode.gate (false, g)
+  instructions := (S.gateCodes s).map fun g => OracleGateCode.gate ⟨false, g⟩
 
 private theorem computableInPolyTime_activeWidth :
     ComputableInPolyTime S.activeWidth encUnary encUnary :=

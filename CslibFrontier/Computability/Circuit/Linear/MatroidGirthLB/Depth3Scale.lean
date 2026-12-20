@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.BarrierLogBounds
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
 
@@ -127,10 +128,7 @@ theorem d3_scale_bounds {n : ℕ} (hn : 10 ^ 8 ≤ n) (t : ℕ) :
     simp only [d3Scale]
     refine ⟨le_min (by omega) ?_, min_le_left _ _⟩
     have h6 := d3_scaleExpr_ge_six_mul hn ih.1 ih.2
-    have hs1 : (1 : ℝ) ≤ (d3Scale n t : ℝ) := by exact_mod_cast ih.1
-    exact Nat.le_floor (by
-      push_cast
-      linarith)
+    exact Nat.le_floor (by cast_linarith [ih.1])
 
 /-- Stepwise six-fold growth `min (n / 10000) (6 * s_t) ≤ s_{t+1}`. -/
 theorem d3_scale_succ_ge_min {n : ℕ} (hn : 10 ^ 8 ≤ n) (t : ℕ) :

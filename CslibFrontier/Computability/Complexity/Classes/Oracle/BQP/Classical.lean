@@ -110,15 +110,15 @@ private def bppStepInsts (R T : ℕ → ℕ)
   let storeG : List GateCode :=
     [⟨false, bppXBase T n ℓ + ℓ + R ℓ + s, [T ℓ + 1]⟩,
      ⟨false, T ℓ + 1, [bppXBase T n ℓ + ℓ + R ℓ + s]⟩]
-  ((evalG ++ copyG).map fun g => OracleGateCode.gate (false, g)) ++ [.query] ++
-    ((copyG ++ evalG.reverse ++ storeG).map fun g => OracleGateCode.gate (false, g))
+  ((evalG ++ copyG).map fun g => OracleGateCode.gate ⟨false, g⟩) ++ [.query] ++
+    ((copyG ++ evalG.reverse ++ storeG).map fun g => OracleGateCode.gate ⟨false, g⟩)
 
 private def bppAllPost (R T : ℕ → ℕ)
     (stepCircuits : ∀ ls : ℕ × ℕ, Circuit signature (bppInW R T ls.1) (T ls.1 + 1))
     (outCircuits : ∀ ℓ, Circuit signature (bppInW R T ℓ) 1) (n ℓ : ℕ) : OracleCircuit :=
   ((List.range (T ℓ)).flatMap (bppStepInsts R T stepCircuits n ℓ)) ++
     ((compileBoolBitCodes (bppInW R T ℓ) (bppXBase T n ℓ) (outCircuits ℓ).code).map
-      fun g => OracleGateCode.gate (false, g))
+      fun g => OracleGateCode.gate ⟨false, g⟩)
 
 private def bppReplayDesc (R T gatesSum : ℕ → ℕ)
     (stepCircuits : ∀ ls : ℕ × ℕ, Circuit signature (bppInW R T ls.1) (T ls.1 + 1))
@@ -131,7 +131,7 @@ private def bppReplayDesc (R T gatesSum : ℕ → ℕ)
     outputWidth := 1
     instructions :=
       ((moveInputCodes (bppXBase T n ℓ) ℓ ++
-        hadamardCodes (bppXBase T n ℓ + ℓ) (R ℓ)).map fun g => OracleGateCode.gate (false, g)) ++
+        hadamardCodes (bppXBase T n ℓ + ℓ) (R ℓ)).map fun g => OracleGateCode.gate ⟨false, g⟩) ++
       bppAllPost R T stepCircuits outCircuits n ℓ }
 
 private theorem computableInPolyTime_bppReplayDesc {R T gatesSum : ℕ → ℕ}
@@ -537,8 +537,8 @@ private theorem eval_bppStepInsts_ket {k m : ℕ}
   let Y₀ := bppStageKet machine A R T (W := W) xB x r s
   obtain ⟨hY₂_Q, hreply⟩ := bppStepInsts_query_reply machine A stepCircuits hstepEval x r hs hlen
   have hsi_eq : bppStepInsts R T stepCircuits 0 x.length s =
-      ((evalG ++ copyG).map fun g => OracleGateCode.gate (false, g)) ++ [.query] ++
-        ((copyG ++ evalG.reverse ++ storeG).map fun g => OracleGateCode.gate (false, g)) := rfl
+      ((evalG ++ copyG).map fun g => OracleGateCode.gate ⟨false, g⟩) ++ [.query] ++
+        ((copyG ++ evalG.reverse ++ storeG).map fun g => OracleGateCode.gate ⟨false, g⟩) := rfl
   rw [hsi_eq, OracleCircuit.toCircuit_append, OracleCircuit.toCircuit_append,
     Quantum.Circuit.eval_append, Quantum.Circuit.eval_append,
     OracleCircuit.toCircuit_map_gateCode, OracleCircuit.toCircuit_map_gateCode,

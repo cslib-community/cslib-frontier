@@ -23,6 +23,7 @@ public import Mathlib.RingTheory.RootsOfUnity.PrimitiveRoots
 import CslibFrontier.Computability.Circuit.Arithmetic.SeparatingModule
 import CslibFrontier.Computability.Circuit.Program
 import CslibFrontier.Computability.Circuit.Simulation
+import CslibFrontier.Foundations.Data.MvPolynomial.MonomialProd
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Group.ForwardDiff
@@ -34,7 +35,6 @@ import Mathlib.LinearAlgebra.Dimension.Constructions
 import Mathlib.LinearAlgebra.Dimension.Finrank
 import Mathlib.RingTheory.Polynomial.Cyclotomic.Roots
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -198,10 +198,10 @@ private theorem mixedOp_monomial_one_monomial (β α : σ →₀ ℕ) (r : K) :
       · intro h
         refine ⟨?_, fun w => le_trans (le_add_left le_rfl) (h w)⟩
         have hv' := h v
-        simp only [Finsupp.add_apply, Finsupp.single_eq_same, hβ'v, add_zero] at hv'
+        simp only [add_apply, Finsupp.single_eq_same, hβ'v, add_zero] at hv'
         exact hv'
       · rintro ⟨hev, hβ'⟩ w
-        simp only [Finsupp.add_apply, Finsupp.single_apply]
+        simp only [add_apply, Finsupp.single_apply]
         split_ifs with hvw
         · subst hvw
           simpa only [hβ'v, add_zero] using hev
@@ -263,7 +263,7 @@ private theorem mixedOp_monomial_linearCombination_pow [Fintype σ]
         · exact Finset.single_le_sum (f := fun w => β w) (fun _ _ => Nat.zero_le _) hv
         · rw [Finsupp.notMem_support_iff.mp hv]
           exact Nat.zero_le _
-      simp only [Finsupp.coe_zero, Pi.zero_apply]
+      simp only [FunLike.coe_zero, Pi.zero_apply]
       omega
     subst hβ0
     rw [Nat.descFactorial_zero, Finsupp.prod_zero_index, Nat.cast_one, mul_one, C_1, one_mul,
@@ -279,7 +279,7 @@ private theorem mixedOp_monomial_linearCombination_pow [Fintype σ]
     let β' : σ →₀ ℕ := β - Finsupp.single v 1
     have hβ_eq : Finsupp.single v 1 + β' = β := by
       ext w
-      simp only [β', Finsupp.add_apply, Finsupp.tsub_apply, Finsupp.single_apply]
+      simp only [β', add_apply, Finsupp.tsub_apply, Finsupp.single_apply]
       split_ifs with hvw
       · subst hvw
         omega
@@ -356,14 +356,6 @@ private noncomputable def tupleExp {m : ℕ} (a : Fin m → ℕ) : Fin m →₀ 
 @[simp] private theorem tupleExp_apply {m : ℕ} (a : Fin m → ℕ) (i : Fin m) :
     tupleExp a i = a i := rfl
 
-private theorem prod_X_pow_eq_monomial {K : Type*} [CommSemiring K] {m : ℕ} (a : Fin m → ℕ) :
-    (∏ j : Fin m, (X j : MvPolynomial (Fin m) K) ^ a j) = monomial (tupleExp a) 1 := by
-  classical
-  rw [monomial_eq, map_one, one_mul, Finsupp.prod]
-  refine (Finset.prod_subset (Finset.subset_univ _) fun i _ hi => ?_).symm
-  have h0 : a i = 0 := Finsupp.notMem_support_iff.mp hi
-  rw [h0, pow_zero]
-
 private theorem tupleExp_sum {m : ℕ} (a : Fin m → ℕ) :
     (tupleExp a).sum (fun _ e => e) = ∑ j : Fin m, a j := by
   rw [Finsupp.sum]
@@ -420,7 +412,8 @@ private theorem mixedOp_X_pow_prod_X_pow {K : Type*} [CommSemiring K] {n : ℕ}
     mixedOp (fun _ : Fin (n + 1) => True) (X (0 : Fin (n + 1)) ^ a 0)
         (∏ j : Fin (n + 1), (X j : MvPolynomial (Fin (n + 1)) K) ^ a j) =
       monomial (tupleExp (Fin.cons 0 fun i => a i.succ)) ((a 0).factorial : K) := by
-  rw [X_pow_eq_monomial, prod_X_pow_eq_monomial, mixedOp_monomial_monomial]
+  rw [X_pow_eq_monomial, ← MvPolynomial.monomial_equivFunOnFinite_eq_prod,
+    show Finsupp.equivFunOnFinite.symm a = tupleExp a from rfl, mixedOp_monomial_monomial]
   have hle : Finsupp.single (0 : Fin (n + 1)) (a 0) ≤ tupleExp a := by
     intro j
     by_cases hj : j = 0
@@ -828,7 +821,8 @@ theorem exists_waring_monomial_of_primitiveRoots {K : Type*} [Field K] [CharZero
   let denom : K := ((aExp.multinomial * P : ℕ) : K)
   refine ⟨fun ℓ => denom⁻¹ * ∏ i : Fin n, ζ i ^ (ℓ i).val,
     fun ℓ => Fin.cons 1 (fun i => ζ i ^ (ℓ i).val), ?_⟩
-  rw [prod_X_pow_eq_monomial]
+  rw [← MvPolynomial.monomial_equivFunOnFinite_eq_prod,
+    show Finsupp.equivFunOnFinite.symm a = tupleExp a from rfl]
   ext b
   rw [coeff_sum, coeff_monomial]
   by_cases hdeg : b.sum (fun _ e => e) = d
@@ -850,11 +844,11 @@ theorem exists_waring_monomial_of_primitiveRoots {K : Type*} [Field K] [CharZero
         rw [Finsupp.multinomial_eq]
         exact Nat.multinomial_pos _ _
       exact inv_mul_cancel₀ (Nat.cast_ne_zero.mpr (Nat.mul_pos hmpos hPpos).ne')
-    · rw [ite_eq_right hba]
+    · rw [ite_eq_right (Ne.symm hba)]
       obtain ⟨i₀, hi₀⟩ := exists_not_dvd_of_ne_tupleExp a hmin hdeg hba
       rw [Finset.prod_eq_zero (Finset.mem_univ i₀) (ite_eq_right hi₀), mul_zero]
   · have hne : aExp ≠ b := fun h => hdeg (h ▸ tupleExp_sum a)
-    rw [ite_eq_right hne]
+    rw [ite_eq_right hne.symm]
     refine Finset.sum_eq_zero fun ℓ _ => ?_
     have hlin : (∑ j : Fin (n + 1),
           C (Fin.cons (α := fun _ => K) 1 (fun i => ζ i ^ (ℓ i).val) j) * X j) =
@@ -990,8 +984,8 @@ private theorem rank_catalecticant_monomial_of_add_eq_iff {K α σ : Type*}
     rw [catalecticant_apply, coeff_monomial, Matrix.diagonal_apply]
     by_cases hrc : r = c
     · subst hrc
-      rw [ite_eq_left rfl, ite_eq_left ((hiff r r).mpr rfl).symm, (hiff r r).mpr rfl, one_div]
-    · rw [ite_eq_right hrc, ite_eq_right (fun h => hrc ((hiff r c).mp h.symm)), zero_div]
+      rw [ite_eq_left rfl, ite_eq_left ((hiff r r).mpr rfl), (hiff r r).mpr rfl, one_div]
+    · rw [ite_eq_right hrc, ite_eq_right (fun h => hrc ((hiff r c).mp h)), zero_div]
   have hne : ∀ _ : α, (e.multinomial : K)⁻¹ ≠ 0 :=
     fun _ => inv_ne_zero (e.cast_multinomial_ne_zero (K := K))
   rw [hdiag, Matrix.rank_diagonal, Fintype.card_congr (Equiv.subtypeUnivEquiv hne)]
@@ -1112,23 +1106,25 @@ theorem prod_succ_le_card_of_border_waring_monomial {K : Type u} {ι : Type*}
     · intro h
       ext i
       have hi := DFunLike.congr_fun h i.succ
-      simp only [Finsupp.add_apply, rows, cols, tupleExp_apply, Fin.cons_succ] at hi
+      simp only [add_apply, rows, cols, tupleExp_apply, Fin.cons_succ] at hi
       have hgi : (g i).val ≤ a i.succ := Nat.lt_succ_iff.mp (g i).isLt
       omega
     · rintro rfl
       ext j
       refine Fin.cases ?_ (fun i => by
         have hbi : (b i).val ≤ a i.succ := Nat.lt_succ_iff.mp (b i).isLt
-        simp only [Finsupp.add_apply, rows, cols, tupleExp_apply, Fin.cons_succ]
+        simp only [add_apply, rows, cols, tupleExp_apply, Fin.cons_succ]
         omega) j
       have hb_le : ∑ i : Fin n, (b i).val ≤ k :=
         Finset.sum_le_sum fun i _ => Nat.lt_succ_iff.mp (b i).isLt
-      simp only [Finsupp.add_apply, rows, cols, tupleExp_apply, Fin.cons_zero]
+      simp only [add_apply, rows, cols, tupleExp_apply, Fin.cons_zero]
       omega
   have hrank : (catalecticant rows cols
       (∏ j : Fin (n + 1), (X j : MvPolynomial (Fin (n + 1)) K) ^ a j)).rank =
       ∏ i : Fin n, (a i.succ + 1) := by
-    rw [prod_X_pow_eq_monomial, rank_catalecticant_monomial_of_add_eq_iff rows cols _ hiff]
+    rw [← MvPolynomial.monomial_equivFunOnFinite_eq_prod,
+      show Finsupp.equivFunOnFinite.symm a = tupleExp a from rfl,
+      rank_catalecticant_monomial_of_add_eq_iff rows cols _ hiff]
     simp only [B, Fintype.card_pi, Fintype.card_fin]
   have hbound := rank_catalecticant_le_card_of_approximates rows cols d hdeg
     (∏ j : Fin (n + 1), X j ^ a j) indices scale coefficients happrox
@@ -1286,7 +1282,8 @@ theorem exists_border_waring_monomial (K : Type u) [Field K] [CharZero K] {n : �
     Fin.cons 1 (fun i => HahnSeries.single (1 : ℤ) ((ℓ i).val : K))
   refine ⟨scale, coefficients, ?_⟩
   intro b e he
-  rw [prod_X_pow_eq_monomial, coeff_sum, coeff_monomial]
+  rw [← MvPolynomial.monomial_equivFunOnFinite_eq_prod,
+    show Finsupp.equivFunOnFinite.symm a = tupleExp a from rfl, coeff_sum, coeff_monomial]
   by_cases hdeg : b.sum (fun _ m => m) = d
   · let E : ℤ := ((∑ i : Fin n, b i.succ : ℕ) : ℤ) - (k : ℤ)
     rw [Finset.sum_congr rfl fun ℓ _ => coeff_border_waring_term a pref ℓ hdeg,
@@ -1310,7 +1307,7 @@ theorem exists_border_waring_monomial (K : Type u) [Field K] [CharZero K] {n : �
       · subst he0
         simp only [↓reduceIte]
       · rw [ite_eq_right he0, ite_eq_right he0]
-    · rw [ite_eq_right hba, ite_self]
+    · rw [ite_eq_right (Ne.symm hba), ite_self]
       by_cases hle : ∑ i : Fin n, b i.succ ≤ k
       · obtain ⟨i₀, hi₀⟩ := exists_lt_of_sum_le_of_ne_tupleExp a hdeg hle hba
         rw [Finset.prod_eq_zero (Finset.mem_univ i₀) (by
@@ -1320,7 +1317,7 @@ theorem exists_border_waring_monomial (K : Type u) [Field K] [CharZero K] {n : �
           omega
         rw [ite_eq_right hne_e]
   · have hne_a : tupleExp a ≠ b := fun h => hdeg (h ▸ tupleExp_sum a)
-    rw [ite_eq_right hne_a, ite_self, Finset.sum_eq_zero fun ℓ _ => ?_, HahnSeries.coeff_zero]
+    rw [ite_eq_right hne_a.symm, ite_self, Finset.sum_eq_zero fun ℓ _ => ?_, HahnSeries.coeff_zero]
     have hlin : (∑ j : Fin (n + 1), C (coefficients ℓ j) * X j) =
         ∑ j : Fin (n + 1), coefficients ℓ j • X j :=
       Finset.sum_congr rfl fun j _ => (smul_eq_C_mul _ _).symm
@@ -1334,12 +1331,13 @@ private noncomputable def permExp {n : ℕ} (σ : Equiv.Perm (Fin n)) : Fin (n *
 
 private theorem permExp_apply {n : ℕ} (σ : Equiv.Perm (Fin n)) (i j : Fin n) :
     permExp σ (finProdFinEquiv (i, j)) = if σ i = j then 1 else 0 := by
-  rw [permExp, Finset.sum_apply', Finset.sum_eq_single i]
+  rw [permExp, sum_apply, Finset.sum_eq_single i]
   · simp only [Finsupp.single_apply, finProdFinEquiv.injective.eq_iff, Prod.mk.injEq, true_and]
+    exact if_congr eq_comm rfl rfl
   · intro i' _ hne
     rw [Finsupp.single_apply, ite_eq_right]
     intro h
-    exact hne (Prod.mk.inj (finProdFinEquiv.injective h)).1
+    exact hne (Prod.mk.inj (finProdFinEquiv.injective h.symm)).1
   · intro hi
     exact (hi (Finset.mem_univ i)).elim
 
@@ -1353,16 +1351,6 @@ private theorem permExp_injective {n : ℕ} : Function.Injective (@permExp n) :=
   · rw [ite_eq_right hEq] at hi
     exact absurd hi one_ne_zero
 
-private theorem prod_X_eq_monomial_sum {α σ K : Type*} [CommSemiring K]
-    (s : Finset α) (f : α → σ) :
-    (∏ a ∈ s, (X (f a) : MvPolynomial σ K)) =
-      monomial (∑ a ∈ s, Finsupp.single (f a) 1) 1 := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp only [Finset.prod_empty, Finset.sum_empty, monomial_zero', map_one]
-  | insert a s ha ih =>
-    rw [Finset.prod_insert ha, ih, X, monomial_mul_monomial, one_mul, Finset.sum_insert ha]
-
 private theorem genericMatrix_perm_prod {K : Type u} [CommSemiring K] (n : ℕ)
     (σ : Equiv.Perm (Fin n)) :
     ∏ i : Fin n, genericMatrix K n (σ i) i = monomial (permExp σ⁻¹) (1 : K) := by
@@ -1372,7 +1360,8 @@ private theorem genericMatrix_perm_prod {K : Type u} [CommSemiring K] (n : ℕ)
     rw [Equiv.Perm.inv_def, σ.symm_apply_apply]
   rw [h1]
   simpa only [genericMatrix, Matrix.of_apply, permExp] using
-    prod_X_eq_monomial_sum (K := K) Finset.univ (fun i : Fin n => finProdFinEquiv (i, σ⁻¹ i))
+    MvPolynomial.prod_X_eq_monomial (R := K) Finset.univ
+      (fun i : Fin n => finProdFinEquiv (i, σ⁻¹ i))
 
 private theorem genericMatrix_det_eq_sum {K : Type u} [CommRing K] (n : ℕ) :
     (genericMatrix K n).det =
@@ -1396,7 +1385,7 @@ private theorem coeff_sum_permExp {K : Type u} [CommSemiring K] {n : ℕ}
   rw [coeff_sum, Finset.sum_eq_single σ]
   · rw [coeff_monomial, ite_eq_left rfl]
   · intro τ _ hne
-    rw [coeff_monomial, ite_eq_right (fun h => hne (permExp_injective h))]
+    rw [coeff_monomial, ite_eq_right (fun h => hne (permExp_injective h.symm))]
   · intro h
     exact (h (Finset.mem_univ σ)).elim
 
@@ -1405,7 +1394,7 @@ private theorem coeff_sum_permExp_eq_zero {K : Type u} [CommSemiring K] {n : ℕ
     (h : ∀ σ : Equiv.Perm (Fin n), permExp σ ≠ μ) :
     (∑ τ : Equiv.Perm (Fin n), monomial (permExp τ) (w τ)).coeff μ = 0 := by
   rw [coeff_sum]
-  exact Finset.sum_eq_zero fun σ _ => by rw [coeff_monomial, ite_eq_right (h σ)]
+  exact Finset.sum_eq_zero fun σ _ => by rw [coeff_monomial, ite_eq_right (h σ).symm]
 
 /-- Sorted matching exponent vector between two equal-size subsets `I, J ⊆ Fin n`. -/
 private noncomputable def sortedMatching {n : ℕ} (I J : Finset (Fin n)) (h : I.card = J.card) :
@@ -1437,7 +1426,7 @@ private theorem sortedMatching_transpose {n : ℕ} (I J : Finset (Fin n)) (h : I
     (i j : Fin n) :
     sortedMatching I J h (finProdFinEquiv (i, j)) =
       sortedMatching J I h.symm (finProdFinEquiv (j, i)) := by
-  simp only [sortedMatching, Finset.sum_apply', Finsupp.single_apply,
+  simp only [sortedMatching, sum_apply, Finsupp.single_apply,
     finProdFinEquiv.injective.eq_iff, Prod.mk.injEq]
   refine Fintype.sum_equiv (finCongr h) _ _ fun t => ?_
   have hI : (I.orderIsoOfFin h (finCongr h t)).val = (I.orderIsoOfFin rfl t).val :=
@@ -1453,17 +1442,17 @@ private theorem sortedMatching_transpose {n : ℕ} (I J : Finset (Fin n)) (h : I
 private theorem sum_row_sortedMatching {n : ℕ} (I J : Finset (Fin n)) (h : I.card = J.card)
     (i : Fin n) :
     ∑ j : Fin n, sortedMatching I J h (finProdFinEquiv (i, j)) = if i ∈ I then 1 else 0 := by
-  simp only [sortedMatching, Finset.sum_apply', Finsupp.single_apply,
+  simp only [sortedMatching, sum_apply, Finsupp.single_apply,
     finProdFinEquiv.injective.eq_iff, Prod.mk.injEq]
   rw [Finset.sum_comm]
   have hinner : ∀ t : Fin I.card,
-      (∑ j : Fin n, if (I.orderIsoOfFin rfl t).val = i ∧ (J.orderIsoOfFin h.symm t).val = j
+      (∑ j : Fin n, if i = (I.orderIsoOfFin rfl t).val ∧ j = (J.orderIsoOfFin h.symm t).val
         then (1 : ℕ) else 0) = if (I.orderIsoOfFin rfl t).val = i then 1 else 0 := by
     intro t
     rw [Finset.sum_eq_single (J.orderIsoOfFin h.symm t).val]
-    · simp only [and_true]
+    · simp [eq_comm]
     · intro j _ hne
-      rw [ite_eq_right (fun hc => hne hc.2.symm)]
+      rw [ite_eq_right (fun hc => hne hc.2)]
     · intro hmem
       exact (hmem (Finset.mem_univ _)).elim
   rw [Finset.sum_congr rfl fun t _ => hinner t]
@@ -1612,12 +1601,12 @@ private theorem eq_of_detRow_add_detCol_eq_permExp {n k : ℕ} {p q : MatchingId
   ext i
   · exact mem_iff_of_sortedMatching_add_compl_eq_permExp (matchingIdx_card_eq p)
       (matchingIdx_compl_card_eq q) σ (fun r c => by
-        simpa only [Finsupp.add_apply, detRow, detCol] using
+        simpa only [add_apply, detRow, detCol] using
           DFunLike.congr_fun h (finProdFinEquiv (r, c))) i
   · exact mem_iff_of_sortedMatching_add_compl_eq_permExp (matchingIdx_card_eq p).symm
       (matchingIdx_compl_card_eq q).symm σ⁻¹ (fun c r => by
         have hrc := DFunLike.congr_fun h (finProdFinEquiv (r, c))
-        simp only [Finsupp.add_apply, detRow, detCol] at hrc
+        simp only [add_apply, detRow, detCol] at hrc
         rwa [sortedMatching_transpose p.1.val p.2.val,
           sortedMatching_transpose q.1.valᶜ q.2.valᶜ, permExp_transpose] at hrc) i
 

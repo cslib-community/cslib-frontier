@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.Basic
+import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Correlation-robust hash families
@@ -33,10 +35,19 @@ fixed, and computational security is a bound on it for a class of efficient dist
   correlated and uniform experiments.
 * `Cslib.Crypto.CorrelationRobust.advantage`: their distinguishing advantage.
 
+## Main results
+
+* `Cslib.Crypto.CorrelationRobust.realGame_add_const`: key-shift invariance of `realGame` over
+  `[AddGroup K]` (original library result).
+* `Cslib.Crypto.CorrelationRobust.realGame_oneQuery_eq_idealGame_of_bijective`: unconditional
+  `1`-query uniformity for any family whose coordinate `H 0` is bijective (original library result).
+
 ## References
 
 * [Y. Ishai, J. Kilian, K. Nissim, E. Petrank, *Extending Oblivious Transfers
-  Efficiently*][IshaiKilianNissimPetrank2003], Definition 1.
+  Efficiently*][IshaiKilianNissimPetrank2003], Definition 1 (for `Adversary`, `realGame`,
+  `idealGame`, and `advantage`; the structural invariance and `1`-query uniformity results above are
+  original library infrastructure).
 -/
 
 @[expose] public section
@@ -71,5 +82,36 @@ noncomputable def idealGame [Fintype K] [Nonempty K] [Fintype L] [Nonempty L]
 noncomputable abbrev advantage [Fintype K] [Nonempty K] [Add K] [Fintype L] [Nonempty L]
     (H : Fin m → K → L) (adversary : Adversary m K L) : ℝ≥0 :=
   Game.advantage (realGame H adversary) (idealGame adversary)
+
+/-- Key-shift invariance: shifting all queries of `H` by a fixed offset `c : K` preserves
+`realGame` identically (original library theorem, not from [IshaiKilianNissimPetrank2003]). -/
+theorem realGame_add_const [AddGroup K] [Fintype K]
+    (H : Fin m → K → L) (c : K) (A : Adversary m K L) :
+    realGame (fun j x => H j (x + c)) A = realGame H A := by
+  simp only [realGame, pmf_norm, ProbComp.eval_uniform]
+  relabel_uniform (Equiv.addRight c) with s
+  simp [Equiv.addRight, add_assoc]
+
+/-- **Exact `1`-query bijective uniformity:** when `m = 1` and `H 0` is a bijection, `realGame H A`
+is identically equal to `idealGame A` for every adversary `A` (original library theorem
+complementing [IshaiKilianNissimPetrank2003], Definition 1). -/
+theorem realGame_oneQuery_eq_idealGame_of_bijective [AddGroup K] [Fintype K]
+    [Fintype L] [Nonempty L] (H : Fin 1 → K → L) (hbij : Function.Bijective (H 0))
+    (A : Adversary 1 K L) :
+    realGame H A = idealGame A := by
+  simp only [realGame, idealGame, pmf_norm, ProbComp.eval_uniform]
+  rw [PMF.bind_comm]
+  refine congrArg (Cslib.Probability.PMF.uniformOfFintype (Fin 1 → K)).bind (funext fun t => ?_)
+  have hbijFn : Function.Bijective (fun s : K => fun j : Fin 1 => H j (t j + s)) := by
+    let e : K ≃ (Fin 1 → L) :=
+      (Equiv.addLeft (t 0)).trans
+        ((Equiv.ofBijective (H 0) hbij).trans (Equiv.funUnique (Fin 1) L).symm)
+    have heq : (fun s : K => fun j : Fin 1 => H j (t j + s)) = fun s => e s := by
+      ext s j
+      fin_cases j
+      rfl
+    rw [heq]
+    exact e.bijective
+  exact Cslib.Probability.PMF.uniformOfFintype_bind_bijective hbijFn fun _ => rfl
 
 end Cslib.Crypto.CorrelationRobust

@@ -252,14 +252,14 @@ private theorem mem_orderedPairs {m : ℕ} (p : OrderedPair m) : p ∈ orderedPa
   simp only [orderedPairs, List.mem_flatMap, List.mem_finRange, List.mem_filterMap, true_and]
   exact ⟨p.first, p.second, by simp [p.first_lt_second]⟩
 
-/-- Distinguisher reading corrupted party `i₀`'s share from pair `⟨(j₀, i₀), hj⟩` in
+/-- Distinguisher reading corrupted party `i₀`'s share from pair `⟨j₀, i₀, hj⟩` in
 `orderedPairs m` and testing equality with `target`. -/
 @[expose] def pairTargetDistinguisher {m : ℕ} (I : Finset (Fin m)) {j₀ i₀ : Fin m}
     (hj : j₀ < i₀) (hi₀ : i₀ ∈ I) (target : Bool)
     (res : ((i : I) → PartyView (fun _ => Bool × Bool) (fun _ => Unit)
       (multiPartyMulSchedule m) i.val) × (Fin m → Bool)) : ProbComp Bool :=
   pure (decide
-    (extractPairReceivedAt (orderedPairs m) ⟨(j₀, i₀), hj⟩ i₀
+    (extractPairReceivedAt (orderedPairs m) ⟨j₀, i₀, hj⟩ i₀
       (res.1 ⟨i₀, hi₀⟩).received = target))
 
 /-- **Exact `= 1` deterministic zero-coin leakage break**: in `detZeroSharedMulWorld`, even for a
@@ -287,8 +287,8 @@ theorem not_indistinguishableWithin_detZeroMul_pairTarget {m : ℕ} {I : Finset 
       pmf_norm, pairTargetDistinguisher, ProbComp.eval_pure, viewOfRow, Prod.map_apply,
       Finset.restrict_def]
     rw [extractPairReceivedAt_receivedScheduleOfRow (nodup_orderedPairs m)
-      (mem_orderedPairs ⟨(j₀, i₀), hj⟩), extractPairShare_receivedPairOfRow]
-    simp only [matrixOfCoins, hji, hnot, hj, OrderedPair.first, ↓reduceIte, ↓reduceDIte]
+      (mem_orderedPairs ⟨j₀, i₀, hj⟩), extractPairShare_receivedPairOfRow]
+    simp only [matrixOfCoins, hji, hnot, hj, ↓reduceIte, ↓reduceDIte]
     change PMF.pure (decide ((0 : Bool) + ((0 : Bool) + pairTarget y i₀ j₀) =
       pairTarget x i₀ j₀)) = _
     rw [zero_add, zero_add]

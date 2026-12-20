@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Communication.Lifting.Multilinear
 public import Mathlib.Algebra.Field.Defs
 public import Mathlib.Data.Fintype.Prod
 import CslibFrontier.Foundations.BooleanAnalysis.FourierEntropy
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
 # Amplifying a degree gap over disjoint blocks

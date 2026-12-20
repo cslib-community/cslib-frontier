@@ -158,11 +158,11 @@ private def simonCircuitDesc
     instructions :=
       ((moveInputCodes (simonXBase n ℓ) ℓ ++
         hadamardCodes (simonXBase n ℓ + ℓ) ((ℓ + 2) * ℓ)).map
-        fun g => OracleGateCode.gate (false, g)) ++
+        fun g => OracleGateCode.gate ⟨false, g⟩) ++
       simonQueryInsts postGates n ℓ ++
       ((hadamardCodes (simonXBase n ℓ + ℓ) ((ℓ + 2) * ℓ) ++
         compileBoolBitCodes (simonInW ℓ) (simonXBase n ℓ) (postCircuits ℓ).code).map
-        fun g => OracleGateCode.gate (false, g)) }
+        fun g => OracleGateCode.gate ⟨false, g⟩) }
 
 private theorem computableInPolyTime_simonCircuitDesc
     (postCircuits : ∀ ℓ, Circuits.Circuit Circuits.Boolean.signature (simonInW ℓ) 1)

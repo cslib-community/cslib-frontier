@@ -19,8 +19,6 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.Chebyshev
-import Mathlib.Data.Nat.Log
-import Mathlib.LinearAlgebra.Matrix.Symmetric
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -413,9 +411,11 @@ theorem exists_eventually_abs_correlation_quadForm_le_gateSweep {r k₀ : ℕ} (
   refine ⟨μ / 4, by positivity, fun Q t hQ ht => ?_⟩
   set C_err : ℝ := 2 * (r + 1 : ℝ) * √(3 * (Q_c + 1))
   have hbudget : 0 < μ / 8 := by positivity
-  filter_upwards [hQ, ht.eventually_le_mul hbudget, eventually_ge_atTop 1,
-    eventually_const_le_mul 2 hbudget,
-    (isLittleO_sqrt_natCast.const_mul_left C_err).eventually_le_mul hbudget] with
+  filter_upwards [hQ,
+    Cslib.ForMathlib.Asymptotics.IsLittleO.eventually_le_mul ht hbudget,
+    eventually_ge_atTop 1, eventually_const_le_mul 2 hbudget,
+    Cslib.ForMathlib.Asymptotics.IsLittleO.eventually_le_mul
+      (isLittleO_sqrt_natCast.const_mul_left C_err) hbudget] with
     n hQn htn' hn hconst_n hsqrt
   intro σ I Acc c hfan hsize
   classical

@@ -15,8 +15,6 @@ public import Mathlib.Algebra.Ring.Defs
 public import Mathlib.Data.Fintype.Powerset
 import Mathlib.Algebra.BigOperators.Group.Finset.Powerset
 import Mathlib.Algebra.BigOperators.GroupWithZero.Finset
-import Mathlib.Algebra.Ring.Basic
-import Mathlib.Data.Finset.BooleanAlgebra
 
 /-!
 # A degree gap for reversible pebbling

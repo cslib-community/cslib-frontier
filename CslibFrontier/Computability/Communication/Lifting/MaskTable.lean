@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Communication.Lifting.MaskLocal
-public import CslibFrontier.Computability.Communication.Lifting.BalancedCorrelation
+public import CslibFrontier.Computability.Communication.Lifting.BalancedTable
 public import Mathlib.Data.Fin.Tuple.Basic
 
 /-!
@@ -56,32 +56,15 @@ theorem mem_broadcastTable (s : Fin 4) (w : Fin 4 → Bool) (Y : BalancedTable (
     Equiv.symm_symm, mem_product, mem_univ, true_and]
   rfl
 
-private def flipSides (x : Fin 4 → Bool) (i : Fin 4) : Bool :=
-  if i = 0 ∨ i = 1 then !x i else x i
-
-private theorem flipSides_involutive : Function.Involutive flipSides := by
-  intro x
-  funext i
-  unfold flipSides
-  split <;> simp
-
-private theorem maskRead_flipSides (p : Bool × Fin 4) (x : Fin 4 → Bool) :
-    maskRead p (flipSides x) = !maskRead p x := by
-  have h : maskRest (flipSides x) = maskRest x := by
-    apply Fin.ext
-    simp [maskRest, flipSides]
-  rw [maskRead, h, maskRead]
-  rcases p with ⟨b, j⟩
-  cases b <;> simp [flipSides]
-
 private def maskOnes (p : Probe) : Finset (Fin 4 → Bool) :=
   {x | maskRead (p.1, p.2.1) x ^^ p.2.2 = true}
 
 private theorem card_maskOnes (p : Probe) : #(maskOnes p) * 2 = 16 := by
   have h : #(maskOnes p) = #(maskOnes p)ᶜ := by
-    refine card_equiv (flipSides_involutive.toPerm flipSides) fun x => ?_
+    obtain ⟨e, he⟩ := exists_maskRead_flip
+    refine card_equiv e fun x => ?_
     rcases p with ⟨side, j, bit⟩
-    cases bit <;> simp [maskOnes, maskRead_flipSides]
+    cases bit <;> simp [maskOnes, he]
   rw [card_compl, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin] at h
   omega
 

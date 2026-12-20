@@ -7,8 +7,10 @@ Authors: Sam McGuire
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Communication.Lifting.MaskHit
-public import CslibFrontier.Computability.Communication.Lifting.TagHit
+public import CslibFrontier.Computability.Communication.Lifting.MaskLocal
+public import CslibFrontier.Computability.Communication.Lifting.TagEnergy
+import CslibFrontier.Computability.Communication.Lifting.MaskHit
+import CslibFrontier.Computability.Communication.Lifting.TagHit
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Tactic.Positivity
 
@@ -33,10 +35,6 @@ variable {ι Y : Type*} [Fintype ι] [DecidableEq ι]
 @[expose] def probeColumns (y : (ι → Probe) → Y) :
     Finset (((ι → Probe) → Y) × (ι → Probe)) :=
   {y} ×ˢ univ
-
-/-- Every table has a nonempty fiber. -/
-theorem card_probeColumns_pos (y : (ι → Probe) → Y) : 0 < (probeColumns y).card := by
-  simp [probeColumns]
 
 -- Flip the proposed bits by the target string before invoking a hitting lemma.
 private theorem exists_column_hit {X : Type*} (f : X → ℝ) (read : X → ι → Bool → Fin 4 → Bool)

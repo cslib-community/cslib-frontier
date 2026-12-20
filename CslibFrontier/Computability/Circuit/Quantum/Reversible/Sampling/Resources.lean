@@ -56,7 +56,7 @@ def samplerDescription (n : ℕ)
   responseWidth := 0
   quantumInputWidth := 0
   outputWidth := samplerWidth n code
-  instructions := (samplerCodes n code).map fun g => OracleGateCode.gate (false, g)
+  instructions := (samplerCodes n code).map fun g => OracleGateCode.gate ⟨false, g⟩
 
 /-- A typed circuit sampler retains every input and gate value, one fixed-zero qubit, and one
 fresh qubit for every output. -/
@@ -86,17 +86,17 @@ theorem length_encoding_samplerCodes_le (n : ℕ)
 /-- The finite sampler description uses the exact active width, construction-derived gate budget,
 no coherent oracle queries, and its full encoded length. -/
 theorem within_samplerCodes (n : ℕ) (code : List (Op × List ℕ) × List ℕ) :
-    OracleCircuit.Within ((samplerCodes n code).map fun g => OracleGateCode.gate (false, g))
+    OracleCircuit.Within ((samplerCodes n code).map fun g => OracleGateCode.gate ⟨false, g⟩)
       (samplerWidth n code)
       (encOracleCircuitDescription (samplerDescription n code)).length
       ⟨samplerWidth n code, n + 3 * code.1.length + code.2.length, 0,
         (encOracleCircuitDescription (samplerDescription n code)).length⟩ := by
   have hcounts :
       OracleCircuit.gateCount
-          ((samplerCodes n code).map fun g => OracleGateCode.gate (false, g)) =
+          ((samplerCodes n code).map fun g => OracleGateCode.gate ⟨false, g⟩) =
           (samplerCodes n code).length ∧
         OracleCircuit.queryCount
-          ((samplerCodes n code).map fun g => OracleGateCode.gate (false, g)) = 0 := by
+          ((samplerCodes n code).map fun g => OracleGateCode.gate ⟨false, g⟩) = 0 := by
     simp [OracleCircuit.gateCount, OracleCircuit.queryCount, OracleGateCode.isQuery,
       List.countP_map, Function.comp_def]
   rw [OracleCircuit.Within, hcounts.1, hcounts.2]

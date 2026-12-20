@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Communication.Lifting.DensitySimulation
-public import CslibFrontier.Computability.Communication.Lifting.Volume
 import Mathlib.Tactic.Ring
 import Mathlib.Tactic.Linarith
 
@@ -22,7 +21,7 @@ multiplies the one-step guarantees; safety hypotheses are needed to construct st
 being hidden in the volume conclusion. This module does not yet construct a decision tree.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Communication.Lifting
 

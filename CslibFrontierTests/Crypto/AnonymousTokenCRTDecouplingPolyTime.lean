@@ -7,9 +7,8 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
--- `import all`: inspects lazy `H5` cache transitions (`lazyH5HandlerWord`) and unexposed
--- word-reduction definitions (`badH5HidingReductionWord`, `badH5BindingReductionWord`) directly.
-import all CslibFrontier.Crypto.Protocols.AnonymousToken.CRTDecouplingPolyTime
+import CslibFrontier.Crypto.Protocols.AnonymousToken.CRTDecouplingPolyTime
+import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Tactic.PPT
@@ -480,5 +479,42 @@ private theorem msgLeakCom_binding :
     have hinner' (k : ℕ × List Bool) := hinner k
     refine (congrArg (PMF.bind _) (funext fun k => hinner' k)).trans (PMF.bind_const _ _)
   simp [Game.succProbability, hEq]
+
+-- Ordinary-`import` unfolding checks for `@[expose]` definitions and `DecidableEq`.
+example :
+    decide ((⟨[], [], [], []⟩ : WordCRTToken) = ⟨[], [], [], []⟩) = true ∧
+    decide ((⟨[], []⟩ : WordCRTInput) = ⟨[], []⟩) = true ∧
+    WordCRTAdversary.toTyped constHitAdv 1 1 1 1 0 0 [] Fin.elim0 =
+      liftWordH5 1 1 1 1 (constHitAdv 0 (encWordCRTInput ⟨[], []⟩)) ∧
+    (badH5HidingReductionWord openRevealSetup constHitAdv).guess = (fun n stateWord cStar => do
+      let st := wordBadH5HidingStateDecoder.decode stateWord
+      if st.active then
+        let res ← runBadH5WordWithChallenge openRevealSetup constHitAdv
+          ⟨n, st.ck, st.jStar, cStar⟩
+        let m0 := openRevealSetup.msgs n st.ck st.jStar
+        return res.cache.any fun e =>
+          badH5WordPred openRevealSetup n st.ck st.jStar res.ivStar res.dStar m0 cStar e.1
+      else
+        return false) ∧
+    badH5BindingReductionWord openRevealSetup constHitAdv = (fun n keyWord => do
+      let ck := ((Decoder.pair Decoder.unary Decoder.bits).decode keyWord).2
+      let q := openRevealSetup.qTok n
+      let jStar ← ProbComp.sampleDyadicIndex q
+      if jStar < q then
+        let rDummy ← openRevealSetup.Com.openSample n
+        let m0 := openRevealSetup.msgs n ck jStar
+        let m0Word := encCommitMsg m0
+        let m1Word := encCommitMsg m0.bumpBal
+        let cStar := openRevealSetup.Com.eval n ck m1Word rDummy
+        let res ← runBadH5WordWithChallenge openRevealSetup constHitAdv ⟨n, ck, jStar, cStar⟩
+        let found? := res.cache.find? fun e =>
+          badH5WordPred openRevealSetup n ck jStar res.ivStar res.dStar m0 cStar e.1
+        return found?.elim (cStar, (m0Word, []), (m0Word, [])) fun e =>
+          let r0 := BitString.listXor (openRevealSetup.lam n)
+            [e.1.label, openRevealSetup.baseLabel n ck jStar e.1.gate, res.dStar]
+          (cStar, (m0Word, r0), (m1Word, rDummy))
+      else
+        return ([], ([], []), ([], []))) := by
+  refine ⟨by decide, by decide, rfl, rfl, rfl⟩
 
 end CslibFrontierTests.Crypto.AnonymousTokenCRTDecouplingPolyTime

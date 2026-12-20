@@ -22,21 +22,10 @@ import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Foundations.Data.MvPolynomial.Units
 import CslibFrontier.Tactic.TotalDegree
-import Mathlib.Algebra.CharP.Lemmas
-import Mathlib.Algebra.Field.Subfield.Defs
-import Mathlib.Algebra.MvPolynomial.Eval
 import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
-import Mathlib.Algebra.MvPolynomial.Rename
-import Mathlib.Data.Nat.Choose.Basic
-import Mathlib.Data.Nat.Prime.Basic
-import Mathlib.LinearAlgebra.Basis.VectorSpace
-import Mathlib.LinearAlgebra.Dimension.Finrank
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.LinearAlgebra.Vandermonde
 import Mathlib.RingTheory.Algebraic.Integral
 import Mathlib.RingTheory.AlgebraicIndependent.Transcendental
-import Mathlib.RingTheory.Coprime.Lemmas
-import Mathlib.RingTheory.Polynomial.UniqueFactorization
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Ring
@@ -116,15 +105,6 @@ namespace MvPolynomial
 
 section Helpers
 
-private theorem totalDegree_pow_of_ne_zero {σ R : Type*} [CommRing R] [IsDomain R]
-    {p : MvPolynomial σ R} (hp : p ≠ 0) (k : ℕ) :
-    (p ^ k).totalDegree = k * p.totalDegree := by
-  induction k with
-  | zero => simp
-  | succ k ih =>
-    rw [pow_succ', totalDegree_mul_of_isDomain hp (pow_ne_zero k hp), ih]
-    ring
-
 private theorem totalDegree_eq_of_associated {σ F : Type*} [Field F]
     {p q : MvPolynomial σ F} (h : Associated p q) :
     p.totalDegree = q.totalDegree := by
@@ -181,7 +161,7 @@ private theorem exists_smaller_relation_of_forall_pderiv_eq_zero
   have : CharP (MvPolynomial (Fin n) F) p := hcharPoly
   let divP (d : Fin m →₀ ℕ) : Fin m →₀ ℕ := d.mapRange (· / p) (Nat.zero_div p)
   have hmul_divP : ∀ d ∈ g.support, p • divP d = d := fun d hd => Finsupp.ext fun i => by
-    simp only [Finsupp.smul_apply, divP, Finsupp.mapRange_apply, smul_eq_mul]
+    simp only [smul_apply, divP, Finsupp.mapRange_apply, smul_eq_mul]
     refine Nat.mul_div_cancel' ?_
     exact (CharP.cast_eq_zero_iff F p (d i)).mp <| by_contra fun hcast =>
       pderiv_ne_zero_of_coeff_ne_zero (mem_support_iff.mp hd) hcast (hp0 i)
@@ -204,8 +184,8 @@ private theorem exists_smaller_relation_of_forall_pderiv_eq_zero
   have hl₀_mem : l₀ ∈ Λ_fin := Finset.mem_biUnion.mpr ⟨divP d₁, hβ₁_mem, hl₀_supp⟩
   have hhl₀_ne : h_fam l₀ ≠ 0 := fun h0 => by
     have hc := congrArg (fun q => q.coeff (divP d₁)) h0
-    simp only [h_fam, coeff_sum, coeff_monomial, AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply,
-      Finset.sum_ite_eq', hβ₁_mem, ↓reduceIte] at hc
+    simp only [h_fam, coeff_sum, coeff_monomial, AddMonoidAlgebra.coeff_zero, zero_apply,
+      Finset.sum_ite_eq, hβ₁_mem, ↓reduceIte] at hc
     exact Finsupp.mem_support_iff.mp hl₀_supp <| Subtype.ext <| by
       rw [← hrootP_pow, hc, zero_pow hp.ne_zero]
       rfl
@@ -255,9 +235,9 @@ private theorem exists_smaller_relation_of_forall_pderiv_eq_zero
     · exact Fp.zero_mem
   have haeval_zero : aeval f (h_fam l₀) = 0 := by
     refine eq_zero_of_pow_eq_zero (n := p) (MvPolynomial.ext _ _ fun μ => ?_)
-    rw [AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply]
+    rw [AddMonoidAlgebra.coeff_zero, zero_apply]
     have hc_μ := congrArg (fun Q : MvPolynomial (Fin n) F => Q.coeff μ) htot_zero
-    rw [AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply, coeff_sum] at hc_μ
+    rw [AddMonoidAlgebra.coeff_zero, zero_apply, coeff_sum] at hc_μ
     exact congrArg Subtype.val <| linearIndependent_iff'.mp B.linearIndependent Λ_fin
       (fun l => ⟨((aeval f (h_fam l)) ^ p).coeff μ, hcoeff_pow_mem _ μ⟩)
       (hc_μ ▸ Finset.sum_congr rfl fun l _ => by rw [coeff_C_mul, Algebra.smul_def, mul_comm]; rfl)
@@ -501,7 +481,7 @@ private theorem exists_bounded_none_relation {F : Type*} [Field F] {n : ℕ} (hn
   obtain ⟨c, hc_ker, hc_ne⟩ := Submodule.exists_mem_ne_zero_of_ne_bot hker_ne
   have hcomb_zero : ∑ p : Idx, c p • evalIdx p = 0 := by
     ext μ
-    rw [AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply, coeff_sum]
+    rw [AddMonoidAlgebra.coeff_zero, zero_apply, coeff_sum]
     by_cases hμ_le : (∑ u : Fin n, μ u) ≤ L + D
     · have h0 := congrFun (LinearMap.mem_ker.mp hc_ker) ⟨⇑μ, mem_boundedTupleFinset.mpr hμ_le⟩
       have hμ_eq : Finsupp.equivFunOnFinite.symm ⇑μ = μ :=
@@ -523,8 +503,8 @@ private theorem exists_bounded_none_relation {F : Type*} [Field F] {n : ℕ} (hn
   refine ⟨R, ?_, ?_, ?_⟩
   · obtain ⟨p₀, hp₀⟩ := Function.ne_iff.mp hc_ne
     exact fun h0 => hp₀ <| by
-      simpa only [R, coeff_sum, coeff_monomial, AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply,
-        Pi.zero_apply, hexp_inj.eq_iff, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
+      simpa only [R, coeff_sum, coeff_monomial, AddMonoidAlgebra.coeff_zero, zero_apply,
+        Pi.zero_apply, hexp_inj.eq_iff, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
         using congrArg (fun Q => Q.coeff (expOfIdx p₀)) h0
   · refine (degreeOf_eq_sup none R).symm ▸ Finset.sup_le fun m hm => ?_
     obtain ⟨p, _, hp_ne⟩ := Finset.exists_ne_zero_of_sum_ne_zero
@@ -614,7 +594,7 @@ theorem algebraicIndependent_iff_exists_jacobian_minor_ne_zero_of_charP
         have hmem : μ + Finsupp.single none 1 ∈ R_min.support :=
           mem_support_iff.mpr (left_ne_zero_of_mul (by rwa [← coeff_pderiv, ← mem_support_iff]))
         have hle := (monomial_le_degreeOf none hmem).trans_eq hR_deg
-        simp only [Finsupp.add_apply, Finsupp.single_eq_same] at hle
+        simp only [add_apply, Finsupp.single_eq_same] at hle
         omega
       have hc_ne : aeval (Option.elim' (X k) g_full) (pderiv none R_min) ≠ 0 := fun hc0 =>
         (not_le_of_gt hpnone_deg_lt)
@@ -872,7 +852,7 @@ theorem exists_coordFreezeHom_aeval_eq_zero_iff
       obtain ⟨d, hd_supp, hd_ne⟩ := Finset.exists_ne_zero_of_sum_ne_zero hc_ne
       rw [hmon_map, coeff_monomial] at hd_ne
       split_ifs at hd_ne with heq
-      · exact Finset.mem_image.mpr ⟨d, hd_supp, heq⟩
+      · exact Finset.mem_image.mpr ⟨d, hd_supp, heq.symm⟩
       · exact absurd rfl hd_ne
     exact (Finset.card_le_card hsupp_sub).trans Finset.card_image_le
   have hJ_det_ne : (jacobianMatrix fun l : Fin r => Φ (fB l)).det ≠ 0 := by
@@ -1089,7 +1069,7 @@ private theorem exists_radical_quotient_dvd_pderiv
         rintro e ⟨U, hU⟩
         have hU_ne : U ≠ 0 := fun hz => hT_ne (by rw [hU, hz, mul_zero])
         have hd := totalDegree_mul_of_isDomain (pow_ne_zero e hP_ne) hU_ne
-        rw [← hU, hT_deg, totalDegree_pow_of_ne_zero hP_ne] at hd
+        rw [← hU, hT_deg, totalDegree_pow_of_noZeroDivisors] at hd
         nlinarith
       let e := Nat.findGreatest (fun e => P ^ e ∣ T) deg
       have he_ge1 : 1 ≤ e :=
@@ -1108,7 +1088,7 @@ private theorem exists_radical_quotient_dvd_pderiv
         omega
       have hT'_deg_lt : T'.totalDegree < deg := by
         have hd := totalDegree_mul_of_isDomain (pow_ne_zero e hP_ne) hT'_ne
-        rw [← hT_eq, totalDegree_pow_of_ne_zero hP_ne, hT_deg] at hd
+        rw [← hT_eq, totalDegree_pow_of_noZeroDivisors, hT_deg] at hd
         nlinarith
       obtain ⟨S', D', hS'_sub, hD'_ne, hD'_dvd, hD'_pderiv, hS'_assoc, hD'_primes, hT'_bound⟩ :=
         ih T'.totalDegree hT'_deg_lt hT'_ne
@@ -1151,9 +1131,9 @@ private theorem exists_radical_quotient_dvd_pderiv
             · exact (hq_prime.dvd_of_dvd_pow hq_Pk).trans hP_dvd_T)
           (fun hq_D' => (hD'_primes q hq_prime hq_D').trans ⟨P ^ e, by rw [hT_eq, mul_comm]⟩), ?_⟩
       rw [← hT_deg, Finset.sum_insert hQ₀_notMem, ← totalDegree_eq_of_associated hPQ₀,
-        totalDegree_mul_of_isDomain (pow_ne_zero k hP_ne) hD'_ne, totalDegree_pow_of_ne_zero hP_ne,
+        totalDegree_mul_of_isDomain (pow_ne_zero k hP_ne) hD'_ne, totalDegree_pow_of_noZeroDivisors,
         hT_eq, he_succ, totalDegree_mul_of_isDomain (pow_ne_zero (k + 1) hP_ne) hT'_ne,
-        totalDegree_pow_of_ne_zero hP_ne]
+        totalDegree_pow_of_noZeroDivisors]
       linarith
 
 /-- Symmetric single-branch helper for Mason–Stothers: bounds `C_poly.totalDegree + 1` whenever

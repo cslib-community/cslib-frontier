@@ -17,7 +17,6 @@ public import Mathlib.RingTheory.PowerSeries.Trunc
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Polynomial.Div
 import Mathlib.Data.Finset.NatAntidiagonal
-import Mathlib.Tactic.Ring
 
 /-!
 # General truncated polynomial algebra `R[T] / (T ^ r)`
@@ -158,7 +157,7 @@ theorem coeff_algebraMap (a : R) (i : ℕ) :
 
 @[simp]
 theorem coeff_var (i : ℕ) : coeff i (var R r) = if i = 1 ∧ 1 < r then 1 else 0 := by
-  by_cases hi : i = 1 <;> simp [var, Polynomial.coeff_X, hi, eq_comm]
+  by_cases hi : i = 1 <;> simp [var, Polynomial.coeff_X, hi]
 
 @[simp]
 theorem coeff_var_pow (k i : ℕ) :

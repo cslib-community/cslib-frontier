@@ -421,4 +421,61 @@ example (p q : PMF α) (f : α → α → α → α → α → PMF β) (g : α �
       q.bind fun w => q.bind fun x => q.bind fun y => q.bind fun z => g w x y z := by
   pmf_swap
 
+/-! ## Universe polymorphism, `ProbComp.eval`, depth-0 hoist, and `let`/`match` spines -/
+
+section UniversePoly
+
+universe u v w
+
+-- Universe-polymorphic `pmf_swap` across distinct universes `u ≠ v ≠ w`.
+example {A : Type u} {B : Type v} {C : Type w}
+    (p : PMF A) (q : PMF B) (f : A → B → PMF C) :
+    (p.bind fun a => q.bind fun b => f a b) =
+      q.bind fun b => p.bind fun a => f a b := by
+  pmf_swap
+
+-- Universe-polymorphic `pmf_hoist` with `PMF.bind_map` across distinct universes `u ≠ v ≠ w`.
+example {A : Type u} {B : Type v} {C : Type w}
+    (p : PMF A) (q : PMF B) (g : B → C) (f : A → C → PMF Bool) :
+    (p.bind fun a => (q.map g).bind fun c => f a c) true =
+      (q.bind fun b => p.bind fun a => f a (g b)) true := by
+  pmf_hoist q
+
+end UniversePoly
+
+-- `ProbComp.eval` bind/map/pure normalization through direct `mkConst` builders.
+example (m₁ : Cslib.ProbComp α) (m₂ : Cslib.ProbComp β) (g : α → γ) (f : γ → β → δ) :
+    Cslib.ProbComp.eval (do
+      let y ← m₂
+      let x ← g <$> m₁
+      pure (f x y)) =
+      (Cslib.ProbComp.eval m₁).bind fun a =>
+        (Cslib.ProbComp.eval m₂).map fun y => f (g a) y := by
+  pmf_swap
+
+-- Depth-0 identity hoist (`s.head == q.head`) with `let` and single-branch `match` spine stripping.
+example (p : PMF α) (q : PMF (β × γ)) (f g : α → β → γ → PMF δ)
+    (h : ∀ a b c, f a b c = g a b c) :
+    (let r := p; r.bind fun a => q.bind fun ⟨b, c⟩ => f a b c) =
+      p.bind fun a => q.bind fun ⟨b, c⟩ => g a b c := by
+  pmf_swap with a bc
+  exact h a bc.1 bc.2
+
+-- Beta-exposed `no_index` metadata at depth 1 (`pmf_swap`, `pmf_hoist`) and depth 0
+-- (`pmf_swap with`).
+example (p : PMF ℕ) (q : PMF Bool) (f : ℕ → Bool → PMF ℕ) :
+    (p.bind fun a => (fun _ : Unit => no_index (q.bind fun b => f a b)) ()) =
+      q.bind fun b => p.bind fun a => f a b := by
+  pmf_swap
+
+example (q : PMF Bool) (f g : Bool → PMF ℕ) (h : ∀ b, f b = g b) :
+    ((fun _ : Unit => no_index (q.bind f)) ()) = q.bind g := by
+  pmf_swap with b
+  exact h b
+
+example (p : PMF ℕ) (q : PMF Bool) (f : ℕ → Bool → PMF Bool) :
+    (p.bind fun a => (fun _ : Unit => no_index (q.bind fun b => f a b)) ()) true =
+      (q.bind fun b => p.bind fun a => f a b) true := by
+  pmf_hoist q
+
 end CslibFrontierTests.PMFSwap

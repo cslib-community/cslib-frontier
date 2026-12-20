@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Privacy.DifferentialPrivacy.Basic
 public import CslibFrontier.Privacy.DifferentialPrivacy.Sensitivity
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
-public import Mathlib.Order.ConditionallyCompleteLattice.Finset
 import CslibFrontier.Tactic.RealLog
 
 /-!

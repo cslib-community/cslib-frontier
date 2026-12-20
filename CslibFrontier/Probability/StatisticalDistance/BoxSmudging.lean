@@ -17,29 +17,38 @@ import CslibFrontier.Probability.PMF.Uniform
 /-!
 # Bounded interval smudging on finite-dimensional integer boxes
 
-This module provides the bounded uniform integer box sampler `sampleBox`, its exact uniform
-distribution and support bound on `[-B, B]^ι` (`eval_sampleBox_apply`,
-`mem_support_eval_sampleBox_iff`, `natAbs_le_of_mem_support_sampleBox`), and the statistical
-distance smudging bound `smudging_closeTo` (extracted from trapdoor LWE `#13172` for shared use
-across lattice PKE and threshold FHE).
+This module provides the bounded uniform integer box sampler `sampleBox` on `[-B, B]^ι`, its
+power-of-two dyadic counterpart `sampleDyadicBox` on `[-2^b, 2^b - 1]^ι` (exact uniform over
+`2 ^ (b + 1)` points per coordinate, directly realizable by fair-coin strict PPT machines), their
+support bounds (`mem_support_eval_sampleBox_iff`, `natAbs_le_of_mem_support_sampleBox`,
+`natAbs_le_of_mem_support_sampleDyadicBox`), and the statistical distance smudging bounds
+`smudging_closeTo` and `dyadicSmudging_closeTo` (extracted from trapdoor LWE `#13172` for shared
+use across lattice PKE and threshold FHE).
 
 Sampling `e ← sampleBox ι B` draws each coordinate uniformly in `[-B, B]` (`(x p).val - B` for
 uniform `x : ι → ZMod (2 * B + 1)`), so every supported outcome satisfies `|e p| ≤ B`. Shifting `e`
 by an integer vector `t` with `∀ p, (t p).natAbs ≤ T` moves the distribution within
 total-variation / `CloseTo` distance `|ι| * T / (2 * B + 1)` via wrap-around coupling on
-`ZMod (2 * B + 1)` (`smudging_closeTo`).
+`ZMod (2 * B + 1)` (`smudging_closeTo`). Similarly, `sampleDyadicBox ι b` draws each coordinate
+uniformly in `[-2^b, 2^b - 1]` via `ZMod (2 ^ (b + 1))`, with support bound `|e p| ≤ 2 ^ b` and
+smudging distance `|ι| * T / 2 ^ (b + 1)` (`dyadicSmudging_closeTo`).
 
 ## Main definitions
 
 * `Cslib.Probability.sampleBox`: uniform integer vector with coordinates in `[-B, B]`.
+* `Cslib.Probability.sampleDyadicBox`: uniform integer vector with coordinates in
+  `[-2 ^ b, 2 ^ b - 1]`.
 
 ## Main results
 
 * `Cslib.Probability.eval_sampleBox_apply`, `Cslib.Probability.mem_support_eval_sampleBox_iff`,
   `Cslib.Probability.natAbs_le_of_mem_support_sampleBox`: exact uniform mass
   `((2 * B + 1) ^ |ι|)⁻¹` and coordinate support bound `[-B, B]`.
-* `Cslib.Probability.smudging_closeTo`: shifting a box sample of radius `B` by `t` with
-  `‖t‖∞ ≤ T` moves it by distance at most `|ι| * T / (2 * B + 1)`.
+* `Cslib.Probability.natAbs_le_of_mem_support_sampleDyadicBox`: coordinate support bound
+  `|e p| ≤ 2 ^ b` for `sampleDyadicBox ι b`.
+* `Cslib.Probability.smudging_closeTo`, `Cslib.Probability.dyadicSmudging_closeTo`: shifting a box
+  sample by `t` with `‖t‖∞ ≤ T` moves it by distance at most `|ι| * T / (2 * B + 1)` or
+  `|ι| * T / 2 ^ (b + 1)`.
 -/
 
 public section
@@ -53,6 +62,12 @@ open scoped NNReal ENNReal
 @[expose] noncomputable def sampleBox (ι : Type*) [Fintype ι] [DecidableEq ι] (B : ℕ) :
     ProbComp (ι → ℤ) :=
   (fun x p => ((x p).val : ℤ) - B) <$> ProbComp.uniform (ι → ZMod (2 * B + 1))
+
+/-- Uniform integer vector with every coordinate in `[-2 ^ b, 2 ^ b - 1]` (exact power-of-two
+cardinality `2 ^ (b + 1)` per coordinate). -/
+@[expose] noncomputable def sampleDyadicBox (ι : Type*) [Fintype ι] [DecidableEq ι] (b : ℕ) :
+    ProbComp (ι → ℤ) :=
+  (fun x p => ((x p).val : ℤ) - (2 ^ b : ℕ)) <$> ProbComp.uniform (ι → ZMod (2 ^ (b + 1)))
 
 /-- Exact pointwise probability mass of `ProbComp.eval (sampleBox ι B)`: uniform over `[-B, B]^ι`
 of cardinality `(2 * B + 1) ^ |ι|`. -/
@@ -110,6 +125,19 @@ theorem natAbs_le_of_mem_support_sampleBox {ι : Type*} [Fintype ι] [DecidableE
   have hp := abs_le.mp ((mem_support_eval_sampleBox_iff.mp he) p)
   omega
 
+/-- Every coordinate of a dyadic box sample lies in `[-2 ^ b, 2 ^ b - 1]`, hence has magnitude at
+most `2 ^ b`. -/
+theorem natAbs_le_of_mem_support_sampleDyadicBox {ι : Type*} [Fintype ι] [DecidableEq ι] {b : ℕ}
+    {e : ι → ℤ} (he : e ∈ (ProbComp.eval (sampleDyadicBox ι b)).support) (p : ι) :
+    (e p).natAbs ≤ 2 ^ b := by
+  simp only [sampleDyadicBox, ProbComp.eval_map, ProbComp.eval_uniform,
+    _root_.PMF.mem_support_map_iff] at he
+  obtain ⟨x, -, rfl⟩ := he
+  have hlt : (x p).val < 2 ^ (b + 1) := ZMod.val_lt (x p)
+  have hpow : 2 ^ (b + 1) = 2 * 2 ^ b := by rw [pow_succ, mul_comm]
+  dsimp only
+  omega
+
 private theorem closeTo_map_of_eq_off {α β : Type*} (μ : _root_.PMF α) {f g : α → β} (s : Set α)
     (h : ∀ x ∉ s, f x = g x) : CloseTo (μ.map f) (μ.map g) (μ.toOuterMeasure s) := by
   intro E
@@ -157,20 +185,16 @@ private theorem val_add_intCast {N : ℕ} [NeZero N] (a : ZMod N) (t : ℤ)
     simp
   rw [this, ZMod.val_intCast, Int.emod_eq_of_lt h0 h1]
 
-/-- Interval smudging: shifting a box sample of radius `B` by `t` with `∀ p, (t p).natAbs ≤ T`
-moves it within statistical distance `|ι| * T / (2 * B + 1)`. -/
-theorem smudging_closeTo {ι : Type*} [Fintype ι] [DecidableEq ι] (B : ℕ) (t : ι → ℤ) {T : ℕ}
-    (ht : ∀ p, (t p).natAbs ≤ T) :
-    CloseTo ((ProbComp.eval (sampleBox ι B)).map (· + t)) (ProbComp.eval (sampleBox ι B))
-      (((Fintype.card ι * T : ℕ) : ℝ≥0) / (2 * B + 1) : ℝ≥0) := by
-  set N := 2 * B + 1 with hN
+private theorem smudging_shift_closeTo {ι : Type*} [Fintype ι] [DecidableEq ι] (N : ℕ) [NeZero N]
+    (offset : ℤ) (t : ι → ℤ) {T : ℕ} (ht : ∀ p, (t p).natAbs ≤ T) :
+    CloseTo
+      (((PMF.uniformOfFintype (ι → ZMod N)).map fun x p => ((x p).val : ℤ) - offset).map (· + t))
+      ((PMF.uniformOfFintype (ι → ZMod N)).map fun x p => ((x p).val : ℤ) - offset)
+      (((Fintype.card ι * T : ℕ) : ℝ≥0) / (N : ℝ≥0) : ℝ≥0) := by
   set μ := PMF.uniformOfFintype (ι → ZMod N)
-  let c : (ι → ZMod N) → ι → ℤ := fun x p => ((x p).val : ℤ) - B
+  let c : (ι → ZMod N) → ι → ℤ := fun x p => ((x p).val : ℤ) - offset
   let tZ : ι → ZMod N := fun p => (t p : ZMod N)
   have hμ : μ.map (· + tZ) = μ := PMF.uniformOfFintype_map_equiv (Equiv.addRight tZ)
-  have hbox : ProbComp.eval (sampleBox ι B) = μ.map c := by
-    simp only [sampleBox, ProbComp.eval_map, ProbComp.eval_uniform]
-    rfl
   let bad : Set (ι → ZMod N) := ⋃ p, (fun x => x p) ⁻¹'
     {a | ¬ (0 ≤ (a.val : ℤ) + t p ∧ (a.val : ℤ) + t p < N)}
   have key : CloseTo (μ.map ((· + t) ∘ c)) (μ.map (c ∘ (· + tZ))) (μ.toOuterMeasure bad) := by
@@ -187,9 +211,32 @@ theorem smudging_closeTo {ι : Type*} [Fintype ι] [DecidableEq ι] (B : ℕ) (t
     gcongr
     exact (card_shift_out_le N (t p)).trans (ht p)
   have h2 : μ.map c = μ.map (c ∘ (· + tZ)) := by rw [← _root_.PMF.map_comp, hμ]
-  rw [hbox, _root_.PMF.map_comp, h2]
+  rw [_root_.PMF.map_comp, h2]
   refine key.mono (hbad.trans_eq ?_)
-  rw [ENNReal.coe_div (by positivity)]
-  simp [Finset.sum_const, hN, mul_div_assoc]
+  have hN0 : (N : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (NeZero.ne N)
+  rw [ENNReal.coe_div hN0]
+  simp [Finset.sum_const, mul_div_assoc]
+
+/-- Interval smudging: shifting a box sample of radius `B` by `t` with `∀ p, (t p).natAbs ≤ T`
+moves it within statistical distance `|ι| * T / (2 * B + 1)`. -/
+theorem smudging_closeTo {ι : Type*} [Fintype ι] [DecidableEq ι] (B : ℕ) (t : ι → ℤ) {T : ℕ}
+    (ht : ∀ p, (t p).natAbs ≤ T) :
+    CloseTo ((ProbComp.eval (sampleBox ι B)).map (· + t)) (ProbComp.eval (sampleBox ι B))
+      (((Fintype.card ι * T : ℕ) : ℝ≥0) / (2 * B + 1) : ℝ≥0) := by
+  have : NeZero (2 * B + 1) := ⟨by omega⟩
+  simpa only [sampleBox, ProbComp.eval_map, ProbComp.eval_uniform, Nat.cast_add, Nat.cast_mul,
+    Nat.cast_ofNat, Nat.cast_one] using
+    smudging_shift_closeTo (ι := ι) (2 * B + 1) B t ht
+
+/-- Dyadic interval smudging: shifting a dyadic box sample on `[-2 ^ b, 2 ^ b - 1]^ι` by `t` with
+`∀ p, (t p).natAbs ≤ T` moves it within statistical distance `|ι| * T / 2 ^ (b + 1)`. -/
+theorem dyadicSmudging_closeTo {ι : Type*} [Fintype ι] [DecidableEq ι] (b : ℕ) (t : ι → ℤ) {T : ℕ}
+    (ht : ∀ p, (t p).natAbs ≤ T) :
+    CloseTo ((ProbComp.eval (sampleDyadicBox ι b)).map (· + t))
+      (ProbComp.eval (sampleDyadicBox ι b))
+      (((Fintype.card ι * T : ℕ) : ℝ≥0) / (2 ^ (b + 1) : ℕ) : ℝ≥0) := by
+  have : NeZero (2 ^ (b + 1)) := ⟨by positivity⟩
+  simpa only [sampleDyadicBox, ProbComp.eval_map, ProbComp.eval_uniform] using
+    smudging_shift_closeTo (ι := ι) (2 ^ (b + 1)) (2 ^ b : ℕ) t ht
 
 end Cslib.Probability

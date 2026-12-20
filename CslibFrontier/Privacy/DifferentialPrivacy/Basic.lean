@@ -35,6 +35,8 @@ likelihood-ratio form used for mechanisms with a countable range
 
 ## Main definitions
 
+* `Cslib.Privacy.DifferentiallyPrivateWithValidBudget`: differential privacy bundled with
+  nonvacuous parameter bounds; the first mechanism consumer is tracked in [#17934](https://github.com/cslib-community/cslib-frontier/issues/17934).
 * `Cslib.Privacy.DifferentiallyPrivate`: `(ε, δ)`-differential privacy relative to `Adj`.
 
 ## Main results
@@ -45,6 +47,10 @@ likelihood-ratio form used for mechanisms with a countable range
   post-processing by an arbitrary randomized or deterministic map [DworkRoth2014, Prop. 2.1].
 * `Cslib.Privacy.DifferentiallyPrivate.trans`: privacy along a composite of two adjacency
   relations, the inductive step of group privacy.
+* `Cslib.Privacy.DifferentiallyPrivate.dist_le`,
+  `Cslib.Privacy.DifferentiallyPrivate.dist_le_of_pure`,
+  `Cslib.Privacy.DifferentiallyPrivate.dist_le'`: group privacy for any `ℕ`-valued distance with
+  zero-distance equality and one-step adjacency interpolation.
 
 ## References
 
@@ -64,11 +70,24 @@ variable {D : Type u} {R : Type v} {R' : Type w}
 
 /-- A mechanism `M` is `(ε, δ)`-differentially private with respect to the adjacency relation
 `Adj` when, for all adjacent datasets `x`, `y` and every event `S`,
-`Pr[M x ∈ S] ≤ exp ε · Pr[M y ∈ S] + δ` [DworkRoth2014, Definition 2.4]. -/
+`Pr[M x ∈ S] ≤ exp ε · Pr[M y ∈ S] + δ` [DworkRoth2014, Definition 2.4].
+This is the raw inequality, useful for monotonicity and composition even when the accumulated
+budget is vacuous. For validated parameters use `DifferentiallyPrivateWithValidBudget`. -/
 @[expose] def DifferentiallyPrivate (Adj : D → D → Prop) (M : D → PMF R) (ε : ℝ) (δ : ℝ≥0∞) :
     Prop :=
   ∀ ⦃x y⦄, Adj x y → ∀ S : Set R,
     (M x).toOuterMeasure S ≤ ENNReal.ofReal (Real.exp ε) * (M y).toOuterMeasure S + δ
+
+/-- Differential privacy with a nonnegative privacy loss and a failure bound below one.
+The choice of a suitably small failure probability still depends on the application. -/
+structure DifferentiallyPrivateWithValidBudget (Adj : D → D → Prop) (M : D → PMF R)
+    (ε : ℝ) (δ : ℝ≥0∞) : Prop where
+  /-- Nonnegative privacy loss. -/
+  epsilon_nonneg : 0 ≤ ε
+  /-- Excludes the automatic event bound at failure probability one. -/
+  delta_lt_one : δ < 1
+  /-- Privacy inequality at these parameters. -/
+  privateAtBudget : DifferentiallyPrivate Adj M ε δ
 
 namespace DifferentiallyPrivate
 
@@ -147,6 +166,53 @@ theorem trans {Adj₁ Adj₂ : D → D → Prop} {ε₁ ε₂ : ℝ} {δ₁ δ�
   exact (Probability.PMF.hockeyStick_mul_le _ _ (M x) (M y) (M z)).trans
     (add_le_add (iff_hockeyStick_le.mp h₁ hxy)
       (mul_le_mul_of_nonneg_left (iff_hockeyStick_le.mp h₂ hyz) zero_le))
+
+/-- Group privacy for an `ℕ`-valued distance `dist` whose zero-distance pairs agree and whose
+distance-`(k + 1)` pairs pass through an intermediate dataset at distance at most `k` and
+`Adj`-adjacent to the target: an `(ε, δ)`-private mechanism for `Adj` is
+`(k ε, ∑ i < k, exp (i ε) · δ)`-private for `dist x y ≤ k`. -/
+theorem dist_le {dist : D → D → ℕ}
+    (h0 : ∀ ⦃x y⦄, dist x y = 0 → x = y)
+    (hstep : ∀ ⦃k : ℕ⦄ ⦃x y⦄, dist x y ≤ k + 1 → ∃ z, dist x z ≤ k ∧ Adj z y)
+    (h : DifferentiallyPrivate Adj M ε δ) (k : ℕ) :
+    DifferentiallyPrivate (fun x y => dist x y ≤ k) M (k * ε)
+      (∑ i ∈ Finset.range k, ENNReal.ofReal (Real.exp (i * ε)) * δ) := by
+  induction k with
+  | zero =>
+    rintro x y hxy S
+    obtain rfl := h0 (Nat.le_zero.mp hxy)
+    simp
+  | succ k ih =>
+    convert ((ih.trans h).mono_adj fun _ _ hxy => hstep hxy) using 1
+    · push_cast
+      ring
+    · rw [Finset.sum_range_succ]
+
+/-- Group privacy for pure privacy with respect to an `ℕ`-valued distance `dist`. -/
+theorem dist_le_of_pure {dist : D → D → ℕ}
+    (h0 : ∀ ⦃x y⦄, dist x y = 0 → x = y)
+    (hstep : ∀ ⦃k : ℕ⦄ ⦃x y⦄, dist x y ≤ k + 1 → ∃ z, dist x z ≤ k ∧ Adj z y)
+    (h : DifferentiallyPrivate Adj M ε 0) (k : ℕ) :
+    DifferentiallyPrivate (fun x y => dist x y ≤ k) M (k * ε) 0 := by
+  simpa using h.dist_le h0 hstep k
+
+/-- Group privacy with additive term `k exp ((k - 1) ε) δ` for an `ℕ`-valued distance `dist`, for
+`0 ≤ ε`. -/
+theorem dist_le' {dist : D → D → ℕ}
+    (h0 : ∀ ⦃x y⦄, dist x y = 0 → x = y)
+    (hstep : ∀ ⦃k : ℕ⦄ ⦃x y⦄, dist x y ≤ k + 1 → ∃ z, dist x z ≤ k ∧ Adj z y)
+    (h : DifferentiallyPrivate Adj M ε δ) (hε : 0 ≤ ε) (k : ℕ) :
+    DifferentiallyPrivate (fun x y => dist x y ≤ k) M (k * ε)
+      (k * ENNReal.ofReal (Real.exp ((k - 1 : ℕ) * ε)) * δ) := by
+  refine (h.dist_le h0 hstep k).mono le_rfl ?_
+  calc ∑ i ∈ Finset.range k, ENNReal.ofReal (Real.exp (i * ε)) * δ
+      ≤ ∑ _i ∈ Finset.range k, ENNReal.ofReal (Real.exp ((k - 1 : ℕ) * ε)) * δ := by
+        refine Finset.sum_le_sum fun i hi => ?_
+        have hi' : i ≤ k - 1 := by
+          have := Finset.mem_range.mp hi; omega
+        gcongr
+    _ = k * ENNReal.ofReal (Real.exp ((k - 1 : ℕ) * ε)) * δ := by
+        rw [Finset.sum_const, Finset.card_range, nsmul_eq_mul, mul_assoc]
 
 end DifferentiallyPrivate
 

@@ -7,6 +7,7 @@ Authors: Mayank Rathee, Erik Demaine
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.PolyTime.FieldOps.BivariateInterp
 import CslibFrontier.Foundations.Algebra.Polynomial.Bivariate
 import CslibFrontier.Foundations.Data.Code.GuruswamiSudan
 import CslibFrontier.Foundations.Data.Code.ReedSolomon
@@ -22,8 +23,9 @@ set_option linter.privateModule false
 # Tests: Bivariate polynomial algebra and Guruswami–Sudan list decoding
 
 Exercises `CslibFrontier.Foundations.Algebra.Polynomial.Bivariate`,
-`CslibFrontier.Foundations.Data.Code.SudanInterpolant`, and
-`CslibFrontier.Foundations.Data.Code.GuruswamiSudan` via ordinary `module` imports
+`CslibFrontier.Foundations.Data.Code.SudanInterpolant`,
+`CslibFrontier.Foundations.Data.Code.GuruswamiSudan`, and
+`CslibFrontier.Computability.PolyTime.FieldOps.BivariateInterp` via ordinary `module` imports
 (without `import all`) across concrete, nonvacuous instances:
 
 1. **Positive-characteristic multiplicity vanishing (`m ≥ char F`).** Over `ZMod 2` (`m = 2`) and
@@ -50,9 +52,13 @@ Exercises `CslibFrontier.Foundations.Algebra.Polynomial.Bivariate`,
 7. **Factor refinement, weighted degree, and shared-API edge cases.** Checks `weightedDegree_mul`,
    `exists_eq_pow_mul_eval_ne_zero`, `eval_radical_primPart_eq_zero_iff`,
    `exists_eq_C_mul_prod_irreducible`, `sum_weightedDegree_le_of_eq_C_mul_prod`,
-   `Sudan.add_mul_add_one_le_of_mul` (including `S = 0`),
+   `Sudan.add_mul_add_one_le_of_mul` (both `S = 0` and nonzero `S = C X + Y`),
    `IsInterpolant.rootMultiplicity_le_of_min`, zero handling of `weightedInterpolant`, and
    `card_guruswamiSudan_le` at `k = 1`.
+8. **Executable `FieldOps` Sudan and Guruswami–Sudan interpolation over `zmodBinOps`.** Checks
+   concrete `decide` evaluations, `IsWeightedInterpolant` / `IsInterpolant` / `Sudan.IsInterpolant`
+   certificates, `(Y - C P)` root vanishing, least-`Y`-degree minimality, and the
+   insufficient-monomial empty return `[]`.
 -/
 
 namespace CslibFrontierTests.Foundations.Data.Code.GuruswamiSudan
@@ -509,12 +515,11 @@ example :
     Polynomial.Bivariate.weightedDegree_le_iff.1 ((hwd_fs R hR).trans hwQ.le)⟩
 
 /-- Least-`Y`-degree root multiplicity bound (`≤ m`) on an elimination interpolant, non-vacuous
-`k = 1` list-size bound `≤ D`, `Sudan.add_mul_add_one_le_of_mul` (retaining `S = 0`), and zero
-handling of `interpolant` when no nonzero solution exists (`D = 0`). -/
+`k = 1` list-size bound `≤ D`, and zero handling of `interpolant` when no nonzero solution exists
+(`D = 0`). -/
 example :
     (interpolant points7 word7 5 2 19).rootMultiplicity 0 ≤ 5 ∧
     #(guruswamiSudan points7 word7 2 1 5) ≤ 5 ∧
-    (∀ a b, ((0 : (ZMod 5)[X][Y]).coeff b).coeff a ≠ 0 → a + 1 * (b + 1) ≤ 0) ∧
     VanishesToOrder 1 (points7 0) (word7 0) (interpolant points7 word7 1 1 0) ∧
     interpolant points7 word7 1 1 0 = 0 := by
   have hcard5 : Fintype.card (Fin 7) * (5 * (5 + 1) / 2) < #(Sudan.monomials 2 19) := by decide
@@ -522,9 +527,6 @@ example :
   have hmin : ∀ Q', IsInterpolant points7 word7 5 2 19 Q' →
       (interpolant points7 word7 5 2 19).natDegree ≤ Q'.natDegree :=
     fun _ hQ' => natDegree_weightedInterpolant_le points7 word7 (by omega) hQ'
-  have hS0 : ∀ a b, ((0 : (ZMod 5)[X][Y]).coeff b).coeff a ≠ 0 → a + 1 * (b + 1) ≤ 0 :=
-    Sudan.add_mul_add_one_le_of_mul (P := (X : (ZMod 5)[X])) (by simp)
-      (by simp)
   have hvan0 : VanishesToOrder 1 (points7 0) (word7 0) (interpolant points7 word7 1 1 0) :=
     vanishesToOrder_weightedInterpolant points7 word7 (fun _ => 1) 1 0 0
   have hzero0 : interpolant points7 word7 1 1 0 = 0 := by
@@ -551,7 +553,132 @@ example :
     · by_contra hne
       have := hwd0 a b hne
       omega
-  exact ⟨hQ.rootMultiplicity_le_of_min hmin 0, card_guruswamiSudan_le, hS0, hvan0, hzero0⟩
+  exact ⟨hQ.rootMultiplicity_le_of_min hmin 0, card_guruswamiSudan_le, hvan0, hzero0⟩
+
+/-- `Sudan.add_mul_add_one_le_of_mul` checks at both the `S = 0` boundary and the nonzero quotient
+`S = C X + Y`, verifying exact degree saturation `= 2` on tight monomials `(1, 0)` and
+`(0, 1)`. -/
+example :
+    (∀ a b, ((0 : (ZMod 5)[X][Y]).coeff b).coeff a ≠ 0 → a + 1 * (b + 1) ≤ 0) ∧
+    (∀ a b, ((C (X : (ZMod 5)[X]) + Y).coeff b).coeff a ≠ 0 → a + 1 * (b + 1) ≤ 2) ∧
+    (((C (X : (ZMod 5)[X]) + Y).coeff 0).coeff 1 ≠ 0 ∧ 1 + 1 * (0 + 1) = 2) ∧
+    (((C (X : (ZMod 5)[X]) + Y).coeff 1).coeff 0 ≠ 0 ∧ 0 + 1 * (1 + 1) = 2) := by
+  have hS0 : ∀ a b, ((0 : (ZMod 5)[X][Y]).coeff b).coeff a ≠ 0 → a + 1 * (b + 1) ≤ 0 :=
+    Sudan.add_mul_add_one_le_of_mul (P := (X : (ZMod 5)[X])) (by simp) (by simp)
+  have hSnz :
+      ∀ a b, ((C (X : (ZMod 5)[X]) + Y).coeff b).coeff a ≠ 0 → a + 1 * (b + 1) ≤ 2 := by
+    have hwd : weightedDegree 1 ((Y - C (X : (ZMod 5)[X])) * (C X + Y)) = 2 := by
+      have heq : C (X : (ZMod 5)[X]) + Y = Y - C (-X) := by
+        rw [map_neg, sub_neg_eq_add, add_comm]
+      have h1 : (Y - C (X : (ZMod 5)[X])) ≠ 0 := X_sub_C_ne_zero X
+      have h2 : (Y - C (-X : (ZMod 5)[X])) ≠ 0 := X_sub_C_ne_zero (-X)
+      rw [heq, weightedDegree_mul h1 h2,
+        weightedDegree_X_sub_C (by simp), weightedDegree_X_sub_C (by simp)]
+    exact Sudan.add_mul_add_one_le_of_mul (P := (X : (ZMod 5)[X])) (by simp)
+      (weightedDegree_le_iff.1 hwd.le)
+  have hnz0 : ((C (X : (ZMod 5)[X]) + Y).coeff 0).coeff 1 ≠ 0 := by simp
+  have hnz1 : ((C (X : (ZMod 5)[X]) + Y).coeff 1).coeff 0 ≠ 0 := by simp
+  exact ⟨hS0, hSnz, ⟨hnz0, le_antisymm (hSnz 1 0 hnz0) (by decide)⟩,
+    ⟨hnz1, le_antisymm (hSnz 0 1 hnz1) (by decide)⟩⟩
+
+/-! ### 8. Executable `FieldOps` interpolation over `zmodBinOps` -/
+
+/-- Executable multiplicity-`2` Guruswami–Sudan interpolation over `zmodBinOps 5` finds a nonzero
+interpolant of `(1, 1)`-weighted degree `≤ 4` with `Q(X, X + 1) = 0`, while Sudan (`m = 1`,
+`D = 2`) on `3` collinear points `y = x + 1` hits the tight `Y`-degree `1` (`length = 2`) and
+satisfies least-`Y`-degree minimality. -/
+example :
+    let pts : List (ℕ × ℕ) := [(0, 1), (1, 2), (2, 3)]
+    let gridGS := (FieldOps.zmodBinOps 5).gsInterpolant 2 1 4 pts
+    let gridSudan := (FieldOps.zmodBinOps 5).sudanInterpolant 1 2 pts
+    let Qgs := FieldOps.bivariateOfCoeffs (Nat.cast : ℕ → ZMod 5) gridGS
+    let Qsu := FieldOps.bivariateOfCoeffs (Nat.cast : ℕ → ZMod 5) gridSudan
+    gridGS.length ≠ 0 ∧ gridSudan.length = 2 ∧
+      IsInterpolant (fun i : Fin 3 => (pts[i].1 : ZMod 5))
+        (fun i : Fin 3 => (pts[i].2 : ZMod 5)) 2 1 4 Qgs ∧
+      Sudan.IsInterpolant (fun i : Fin 3 => (pts[i].1 : ZMod 5))
+        (fun i : Fin 3 => (pts[i].2 : ZMod 5)) 1 2 Qsu ∧
+      Qgs.eval (X + 1) = 0 ∧ Qsu.eval (X + 1) = 0 ∧ Qsu.natDegree ≤ 1 := by
+  let pts : List (ℕ × ℕ) := [(0, 1), (1, 2), (2, 3)]
+  have hpts_inj : Function.Injective (fun i : Fin 3 => (pts[i].1 : ZMod 5)) := by
+    change Function.Injective (fun i : Fin 3 =>
+      (([(0, 1), (1, 2), (2, 3)] : List (ℕ × ℕ))[i].1 : ZMod 5))
+    clear pts
+    decide
+  have hdegX1 : (X + 1 : (ZMod 5)[X]).natDegree ≤ 1 := by compute_degree!
+  have hcard : #{i : Fin 3 | (X + 1 : (ZMod 5)[X]).eval (pts[i].1 : ZMod 5) =
+      (pts[i].2 : ZMod 5)} = 3 := by
+    rw [Finset.filter_true_of_mem (fun i _ => ?_), Finset.card_univ, Fintype.card_fin]
+    fin_cases i <;> simp only [pts, eval_add, eval_X, eval_one] <;> norm_num
+  have hAgreeGS : 4 < 2 * #{i : Fin 3 | (X + 1 : (ZMod 5)[X]).eval (pts[i].1 : ZMod 5) =
+      (pts[i].2 : ZMod 5)} := by omega
+  have hAgreeSu : 2 < #{i : Fin 3 | (X + 1 : (ZMod 5)[X]).eval (pts[i].1 : ZMod 5) =
+      (pts[i].2 : ZMod 5)} := by omega
+  have hlen : ((FieldOps.zmodBinOps 5).gsInterpolant 2 1 4 pts).length ≠ 0 ∧
+      ((FieldOps.zmodBinOps 5).sudanInterpolant 1 2 pts).length = 2 := by
+    unfold FieldOps.gsInterpolant FieldOps.sudanInterpolant FieldOps.gsWeightedInterpolant
+      FieldOps.monomialsListUpTo FieldOps.gsWeightedRows FieldOps.multPairsList
+      FieldOps.packMonomialCoeffs FieldOps.kernelVec FieldOps.kernelStep FieldOps.dot
+      FieldOps.gsShiftEntry FieldOps.natCast FieldOps.pow FieldOps.zmodBinOps FieldOps.zmodOps
+      Turing.MultiTapeTM.BinaryGcd.modInv
+    decide
+  have hGS := FieldOps.Lawful.isInterpolant_bivariateOfCoeffs_gsInterpolant_of_lt
+    (FieldOps.zmodBinOps_lawful (p := 5)) (m := 2) (d := 1) (D := 4) (pts := pts)
+    (by decide) (by decide)
+  have hSu := FieldOps.Lawful.isInterpolant_bivariateOfCoeffs_sudanInterpolant
+    (FieldOps.zmodBinOps_lawful (p := 5)) (d := 1) (D := 2) (pts := pts) (by decide)
+  have hmin : (FieldOps.bivariateOfCoeffs (Nat.cast : ℕ → ZMod 5)
+      ((FieldOps.zmodBinOps 5).sudanInterpolant 1 2 pts)).natDegree ≤
+      (Y - C (X + 1 : (ZMod 5)[X])).natDegree := by
+    refine FieldOps.Lawful.natDegree_bivariateOfCoeffs_gsWeightedInterpolant_le
+      (FieldOps.zmodBinOps_lawful (p := 5)) (Q' := Y - C (X + 1 : (ZMod 5)[X]))
+      (X_sub_C_ne_zero _) ?_ fun x y mult hp => ?_
+    · exact weightedDegree_le_iff.1 ((weightedDegree_X_sub_C hdegX1).le.trans (by norm_num))
+    · dsimp only [pts] at hp
+      simp only [List.mem_map, List.mem_cons, List.not_mem_nil, or_false] at hp
+      rcases hp with ⟨_, rfl | rfl | rfl, rfl, rfl, rfl⟩ <;> rw [vanishesToOrder_one_iff] <;>
+        simp only [evalEval_sub, evalEval_X, evalEval_C, eval_add, eval_X, eval_one,
+          Nat.cast_zero, Nat.cast_one, Nat.cast_ofNat] <;> ring
+  exact ⟨hlen.1, hlen.2, hGS, hSu, hGS.eval_eq_zero hpts_inj hdegX1 hAgreeGS,
+    hSu.eval_eq_zero hpts_inj hdegX1 hAgreeSu, hmin.trans (by rw [natDegree_X_sub_C])⟩
+
+/-- Weighted non-constant multiplicity interpolation over `zmodBinOps 5` (`mult = [2, 1, 1]`)
+and boundary check where insufficient monomials (`D = 0` with `2` points) return `[]`. -/
+example :
+    let ptsW : List (ℕ × ℕ × ℕ) := [(0, 0, 2), (1, 1, 1), (2, 2, 1)]
+    let grid := (FieldOps.zmodBinOps 5).gsWeightedInterpolant 1 3 ptsW
+    let Q := FieldOps.bivariateOfCoeffs (Nat.cast : ℕ → ZMod 5) grid
+    grid.length ≠ 0 ∧
+      (FieldOps.zmodBinOps 5).gsInterpolant 1 1 0 [(0, 1), (1, 2)] = [] ∧
+      IsWeightedInterpolant (fun i : Fin 3 => (ptsW[i].1 : ZMod 5))
+        (fun i : Fin 3 => (ptsW[i].2.1 : ZMod 5)) (fun i : Fin 3 => ptsW[i].2.2) 1 3 Q ∧
+      Q.eval X = 0 := by
+  let ptsW : List (ℕ × ℕ × ℕ) := [(0, 0, 2), (1, 1, 1), (2, 2, 1)]
+  have hpts_inj : Function.Injective (fun i : Fin 3 => (ptsW[i].1 : ZMod 5)) := by
+    change Function.Injective (fun i : Fin 3 =>
+      (([(0, 0, 2), (1, 1, 1), (2, 2, 1)] : List (ℕ × ℕ × ℕ))[i].1 : ZMod 5))
+    clear ptsW
+    decide
+  have hdegX : (X : (ZMod 5)[X]).natDegree ≤ 1 := by compute_degree!
+  have hsum : 3 < ∑ i ∈ {i : Fin 3 | (X : (ZMod 5)[X]).eval (ptsW[i].1 : ZMod 5) =
+      (ptsW[i].2.1 : ZMod 5)}, ptsW[i].2.2 := by
+    have heq : ∑ i ∈ {i : Fin 3 | (X : (ZMod 5)[X]).eval (ptsW[i].1 : ZMod 5) =
+        (ptsW[i].2.1 : ZMod 5)}, ptsW[i].2.2 = 4 := by
+      rw [Finset.filter_true_of_mem (fun i _ => ?_), Fin.sum_univ_three]
+      · rfl
+      · fin_cases i <;> simp only [eval_X] <;> rfl
+    omega
+  have hdec : ((FieldOps.zmodBinOps 5).gsWeightedInterpolant 1 3 ptsW).length ≠ 0 ∧
+      (FieldOps.zmodBinOps 5).gsInterpolant 1 1 0 [(0, 1), (1, 2)] = [] := by
+    unfold FieldOps.gsWeightedInterpolant FieldOps.gsInterpolant FieldOps.monomialsListUpTo
+      FieldOps.gsWeightedRows FieldOps.multPairsList FieldOps.packMonomialCoeffs
+      FieldOps.kernelVec FieldOps.kernelStep FieldOps.dot FieldOps.gsShiftEntry
+      FieldOps.natCast FieldOps.pow FieldOps.zmodBinOps FieldOps.zmodOps
+      Turing.MultiTapeTM.BinaryGcd.modInv
+    decide
+  have hW := FieldOps.Lawful.isWeightedInterpolant_bivariateOfCoeffs_gsWeightedInterpolant
+    (FieldOps.zmodBinOps_lawful (p := 5)) (d := 1) (D := 3) (pts := ptsW) (by decide)
+  exact ⟨hdec.1, hdec.2, hW, hW.eval_eq_zero hpts_inj hdegX hsum⟩
 
 end CslibFrontierTests.Foundations.Data.Code.GuruswamiSudan
 

@@ -9,6 +9,8 @@ module
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.DetPermLowerBound
 import CslibFrontier.Computability.Circuit.Boolean.FirstOrder.FiniteVariable
+import CslibFrontier.Computability.Circuit.Boolean.ProbabilisticPoly.SparsityLowerBounds.AndLowerBound
+import CslibFrontier.Computability.Circuit.Boolean.ProbabilisticPoly.SparsityLowerBounds.DisjCompLowerBounds
 import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.FirstOrderHierarchy
 import CslibFrontier.Computability.Circuit.Boolean.SymmetricCircuit.CountingInvariance
 import CslibFrontier.Computability.Circuit.Boolean.SymmetricCircuit.SupportTheorem
@@ -147,7 +149,9 @@ register_result "symmetric-group-small-index-alt-support" where
   topic := "circuit complexity"
   sources := [
     { paper := DixonMortimer1996, theorem := unverified, locator := unverified },
-    { paper := AndersonDawar2017, theorem := unverified, locator := unverified }
+    { paper := AndersonDawar2017,
+      theorem := "Theorem 4 (rigid-circuit support, for comparison)",
+      locator := "Theory of Computing Systems 60 (2017), §3.2" }
   ]
   theorems := [
     Cslib.Circuits.Boolean.SymmetricCircuit.exists_altSupport_of_index_lt_choose
@@ -156,16 +160,18 @@ register_result "symmetric-group-small-index-alt-support" where
   scope := "Named group-theoretic support step for \
     anderson-dawar-symmetric-threshold-counting-invariance. For 13 * r ≤ n and any subgroup \
     H ≤ Equiv.Perm (Fin n) with H.index < Nat.choose n r, there exists a subset Δ : Finset \
-    (Fin n) with Δ.card < r such that altFixingSubgroup Δ ≤ H. Proved elementarily from Jordan's \
-    theorem, Bochert's bound, imprimitive wreath bounds, and simplicity of alternating groups \
-    (explicit constant 13)."
+    (Fin n) with Δ.card < r such that H contains every even permutation fixing Δ pointwise. \
+    Anderson and Dawar bound support for rigid symmetric circuits using the maximum gate orbit \
+    size. Their support condition includes odd permutations too."
 
 register_result "anderson-dawar-symmetric-threshold-counting-invariance" where
-  title := "Anderson–Dawar: small symmetric relational threshold circuits are invariant under \
-    infinite bijective pebble games"
+  title := "Bijective pebble-game invariance for symmetric threshold circuits with small \
+    Alt-supports"
   topic := "circuit complexity"
   sources := [
-    { paper := AndersonDawar2017, theorem := unverified, locator := unverified },
+    { paper := AndersonDawar2017,
+      theorem := "Theorems 4 and 6 (support and counting logic, for comparison)",
+      locator := "Theory of Computing Systems 60 (2017), §3.2 and §5, pp. 547–548" },
     { paper := Hella1996, theorem := unverified, locator := unverified }
   ]
   theorems := [
@@ -173,12 +179,14 @@ register_result "anderson-dawar-symmetric-threshold-counting-invariance" where
     Cslib.Circuits.Boolean.SymmetricCircuit.eval_eq_of_size_lt_choose
   ]
   review := .recorded
-  scope := "Unconditional, for arbitrary-depth symmetric relational threshold circuits \
-    (RelCircuit.IsSymmetric) on Fin n. If every gate has an Alt-support of size ≤ k with \
-    2 * k + 3 ≤ n, or if C.size < Nat.choose n (k + 1) with 13 * (k + 1) ≤ n, then C evaluates \
-    identically on any two L-structures A and B on Fin n between which Duplicator wins the \
-    infinite w-pebble bijective game (BijPebbleWinsForever) with 2 * k ≤ w. Works directly with \
-    RelCircuit.IsSymmetric without rigidification."
+  scope := "For one symmetric relational threshold circuit C of arbitrary depth on Fin n, \
+    assume Duplicator wins the infinite w-pebble bijective game from the empty position on \
+    L-structures A and B on Fin n, with 2 * k ≤ w. Then C.eval A = C.eval B if every gate has \
+    an Alt-support of size ≤ k and 2 * k + 3 ≤ n, or if C.size < Nat.choose n (k + 1) and \
+    13 * (k + 1) ≤ n. Every even permutation fixing a gate's Alt-support pointwise must lift \
+    to some automorphism fixing the gate. Uniqueness is unnecessary. The equivalence in \
+    Anderson and Dawar between orbit-polynomial families of symmetric majority circuits and \
+    bounded-variable infinitary counting logic is outside this result."
 
 register_result "hastad-ac0-exponential-parity-correlation" where
   title := "Håstad: exponential parity correlation bounds for AC⁰ circuits, formulas, and \
@@ -464,6 +472,49 @@ register_result "gal-razborov-monotone-span-program-rank-bounds" where
     edgeCount n-row incidence monotone span program for undirected stConnectivity paired with \
     the super-polynomial monotone formula lower bound, and Razborov's 4N upper bound on the \
     two-sided witness-matrix rank ratio via an ℕ-valued submodular complexity measure ceiling."
+
+register_result "alman-chattopadhyay-williams-and-sparsity-lower-bound" where
+  title := "Alman–Chattopadhyay–Williams: basis-independent AND_m sparsity–degree–error lower bound"
+  topic := "circuit complexity"
+  sources := [
+    { paper := AlmanChattopadhyayWilliams2025, theorem := "Theorems 3 and 16",
+      locator := "LIPIcs ITCS 2025 vol. 325, Art. 3, pp. 3:4, 3:9" }
+  ]
+  theorems := [
+    Cslib.Circuits.Boolean.ProbabilisticPoly.not_exists_probPoly_andBool
+  ]
+  corollaries := [
+    Cslib.Circuits.Boolean.ProbabilisticPoly.andBool_sparsity_degree_error_tradeoff,
+    Cslib.Circuits.Boolean.ProbabilisticPoly.andBool_degree_error_lb
+  ]
+  review := .recorded
+  scope := "Over every commutative ring R and every distinct Boolean basis a ≠ b : R (encoding \
+    false ↦ a, true ↦ b), for every real d and every e > 0, there exists c ≥ 1 such that for all \
+    sufficiently large m, andBool m has no R-probabilistic polynomial simultaneously achieving \
+    sparsity ≤ 2^(d * m / c), degree ≤ m / c, and worst-case error ≤ 2^(-e * m / c). Also \
+    records the finite tradeoff and unbounded-sparsity degree lower bound for D < m."
+
+register_result "alman-chattopadhyay-williams-disj-comp-sparsity-lower-bounds" where
+  title := "Alman–Chattopadhyay–Williams: degree-free DISJ_n and COMP_n sparsity–error lower bounds"
+  topic := "circuit complexity"
+  sources := [
+    { paper := AlmanChattopadhyayWilliams2025, theorem := "Theorems 4 and 5",
+      locator := "LIPIcs ITCS 2025 vol. 325, Art. 3, p. 3:4" }
+  ]
+  theorems := [
+    Cslib.Circuits.Boolean.ProbabilisticPoly.not_exists_probPoly_disjBool,
+    Cslib.Circuits.Boolean.ProbabilisticPoly.not_exists_probPoly_compBool
+  ]
+  corollaries := [
+    Cslib.Circuits.Boolean.ProbabilisticPoly.disjBool_sparsity_error_tradeoff
+  ]
+  review := .recorded
+  scope := "Over every commutative ring R with Boolean basis {0, b} (0 representing false and \
+    any nonzero b ≠ 0 representing true), for every scaling function f : ℝ → ℝ, every real d, and \
+    every e > 0, there exists c ≥ 1 such that for all sufficiently large n, neither disjBool n nor \
+    compBool n admits an R-probabilistic polynomial (of arbitrary degree) simultaneously achieving \
+    sparsity ≤ f c * 2^(d * n / c) and worst-case error ≤ f c / 2^(e * n / c). Also records the \
+    finite DISJ_n sparsity–error tradeoff for 1 ≤ r ≤ k ≤ n."
 
 register_result "all-field-equality-lifting-monotone-span-program-gen" where
   title := "All-field equality-gadget rank lifting and 2^((1/2) n^(1/4)) monotone span program \

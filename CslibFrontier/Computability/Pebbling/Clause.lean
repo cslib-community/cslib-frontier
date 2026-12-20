@@ -21,7 +21,7 @@ one-vertex DAG no single clause label works on both inputs.
 ## Main definitions
 
 * `Cslib.Pebbling.PebblingClause` labels the negative target clause by `none` and the
-  propagation clause at vertex `v` by `some v`.
+  propagation clause at each vertex by its corresponding option value.
 -/
 
 public section

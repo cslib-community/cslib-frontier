@@ -79,7 +79,7 @@ open scoped BigOperators
 /-- Unpack a single-interval block seed `z : BitString (s₀ + 2)` into
 `(baseSeed : BitString s₀, coin : Bool, sign : Bool)`. -/
 private def blockSeedEquiv (s₀ : ℕ) : BitString (s₀ + 2) ≃ BitString s₀ × Bool × Bool :=
-  (bitSplitEquiv s₀ 2).trans
+  (Fin.appendEquiv s₀ 2).symm.trans
     (Equiv.prodCongr (Equiv.refl _)
       { toFun := fun b => (b 0, b 1)
         invFun := fun p i => if i = 0 then p.fst else p.snd

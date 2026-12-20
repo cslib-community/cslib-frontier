@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Communication.Protocol
 public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Computability.Communication.Rectangle
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.HadamardRank
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 
 /-!
 # Rank witnesses for search protocols
@@ -25,8 +24,6 @@ even when rows or columns of the witness repeat the same input.
 
 ## Main results
 
-* `Cslib.Communication.card_le_rank_of_diagonal_block` and
-  `Cslib.Communication.rank_le_two_mul_card_of_zero_block` compare witness ranks across levels.
 * `Cslib.Communication.rank_le_sum_rank_mul_of_tiling` bounds witness rank by tiling cost.
 * `Cslib.Communication.Protocol.rank_le_leafCount_mul` applies the bound to leaf rectangles.
 -/
@@ -36,41 +33,6 @@ public section
 namespace Cslib.Communication
 
 variable {A B F I : Type*} [Field F] [Finite B]
-
-/-- A nonzero constant diagonal on the distinguished principal block contributes its full
-cardinality to the witness rank, independently of all other entries. -/
-theorem card_le_rank_of_diagonal_block [Finite A] [DecidableEq A] (M : Matrix A A F)
-    (s : Finset A) {c : F} (hc : c ≠ 0)
-    (h : ∀ a ∈ s, ∀ b ∈ s, M a b = if a = b then c else 0) : s.card ≤ M.rank := by
-  rw [← Fintype.card_coe]
-  refine Matrix.card_le_rank_of_submatrix_eq_diagonal M (fun a : s => a.val) (fun b : s => b.val)
-    (d := fun _ => c) (fun _ => hc) ?_
-  ext a b
-  rw [Matrix.submatrix_apply, h _ a.property _ b.property, Matrix.diagonal_apply]
-  simp only [Subtype.val_inj]
-
-/-- A witness vanishing outside the rows and columns indexed by `s` has rank at most
-twice their common cardinality. -/
-theorem rank_le_two_mul_card_of_zero_block [Finite A] (M : Matrix A A F) (s : Finset A)
-    (h : ∀ a ∉ s, ∀ b ∉ s, M a b = 0) : M.rank ≤ 2 * s.card := by
-  classical
-  let R : Matrix A A F := Matrix.of fun a b => if a ∈ s then M a b else 0
-  have hR : R.rank ≤ s.card :=
-    Matrix.rank_le_card_of_support_subset R s <|
-      Function.support_subset_iff'.2 fun a ha => funext fun _ => ite_eq_right ha
-  have hC : (M - R).rank ≤ s.card := by
-    rw [← Matrix.rank_transpose]
-    refine Matrix.rank_le_card_of_support_subset _ s <| Function.support_subset_iff'.2 ?_
-    intro b hb
-    funext a
-    change M a b - R a b = 0
-    by_cases ha : a ∈ s
-    · simp [R, ha]
-    · simp [R, ha, h a ha b hb]
-  calc
-    M.rank = (M - R + R).rank := by rw [sub_add_cancel]
-    _ ≤ (M - R).rank + R.rank := Cslib.ForMathlib.Matrix.rank_add_le _ _
-    _ ≤ 2 * s.card := (Nat.add_le_add hC hR).trans_eq (two_mul s.card).symm
 
 open Cslib.ForMathlib in
 /-- A witness that agrees with a rank-`≤ t` matrix on each tile has rank at most the

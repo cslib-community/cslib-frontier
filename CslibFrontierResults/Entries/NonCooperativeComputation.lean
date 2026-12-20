@@ -11,38 +11,66 @@ import CslibFrontier.GameTheory.Bayesian.Mediated
 import CslibFrontier.GameTheory.RationalCrypto.NonCooperativeComputation
 
 /-!
-# Correlated equilibria and non-cooperatively computable functions in Dodis and Rabin
+# Resilient correlated equilibria and Dodis–Rabin non-cooperatively computable functions
 -/
 
 namespace CslibFrontierResults.Entries.NonCooperativeComputation
 
 open Cslib.GameTheory.Bayesian in
 register_result "resilient-correlated-equilibrium-separations" where
-  title := "Two separations between 2-resilient ex-ante and interim correlated equilibria"
+  title := "Library-original separations between strict-all-gain 2-resilient ex-ante and \
+    interim correlated equilibria"
   topic := "game theory"
-  sources := [
-    { paper := DodisRabin2007, theorem := "Unnumbered existence observation on 2-resilient CEs",
-      locator := "Section 8.4.1, printed p. 192, paragraph on k-resiliency" }
-  ]
+  original := true
+  sources := []
   theorems := [
-    evenParityUniform_isExAnte2ResilientCE,
-    not_exists_isInterim2ResilientCE_parityAntiCoordGame,
-    none_isInterim2ResilientCE_safeParityAntiCoordGame,
-    expectedPayoff_eq_zero_of_isInterim2ResilientCE_safeParityAntiCoordGame,
-    evenParityUniformSome_isExAnte2ResilientCE_safeParityAntiCoordGame
+    expectedPayoff_evenParityUniformCoop_parityElectionGame,
+    evenParityUniformCoop_isExAnte2ResilientCE,
+    not_exists_isInterim2ResilientCE_parityElectionGame,
+    none_isInterim2ResilientCE_safeParityElectionGame,
+    expectedPayoff_eq_zero_of_isInterim2ResilientCE_safeParityElectionGame,
+    evenParityUniformSomeCoop_isExAnte2ResilientCE_safeParityElectionGame
   ]
-  review := .agentReviewed
-  reviewNote := "Independent agent codex-parity-independent checked the witnesses and deviation \
-    models against Dodis and Rabin, Algorithmic Game Theory (2007), §8.4.1, p. 192, in \
-    https://github.com/cslib-community/cslib-frontier/pull/10651#issuecomment-7367463334."
-  scope := "The chapter asserts that games with each separation exist. The formalization supplies \
-    three-player complete-information witnesses and checks deviations for each member of each \
-    coalition of at most two. Ex-ante switches see individual recommendations, while interim \
-    deviations may use all recommendations in the coalition. The Boolean parity game admits a \
-    2-resilient ex-ante correlated equilibrium and has no 2-resilient interim correlated \
-    equilibrium. In the opt-out game an all-abstain 2-resilient interim equilibrium exists, every \
-    2-resilient interim equilibrium pays each player zero, and the lifted 2-resilient ex-ante \
-    equilibrium pays each player 3/2."
+  review := .recorded
+  reviewNote := "Outside-fleet primary-source check by reviewer-codex-edemaine-17873 on \
+    2026-12-17 at commit 9d6fb75500a1 (not human review) inspected Dodis–Rabin (2007, §8.4.1, \
+    printed p. 192 and footnote 3) and Abraham–Dolev–Gonen–Halpern (PODC 2006, Definition 1) \
+    firsthand and confirmed that both papers use the stronger per-member quantifier \
+    (∀ i ∈ C, dev i ≤ honest i), which Dodis–Rabin footnote 3 explicitly distinguishes from the \
+    strict-all-gain quantifier (¬ ∀ i ∈ C, honest i < dev i) formalized here. Reclassified as a \
+    library-original entry (original := true, sources := []) for the strict-all-gain model; the \
+    stronger per-member separation remains open (tracked in #7789)."
+  scope := "Library-original separations for the strict-all-gain k-resilient correlated \
+    equilibrium model (no nonempty coalition of size at most k can strictly improve every member, \
+    ¬ ∀ i ∈ C, honest i < dev i) with pre-mediation shared randomness built into both \
+    ExAnteCoalitionDev and InterimCoalitionDev (ex-ante deviations sample correlated local \
+    switching rules without sharing recommendations; interim deviations observe pooled \
+    recommendations). Motivation and comparison: Dodis–Rabin (2007, Section 8.4.1, printed p. 192 \
+    and footnote 3) and Abraham–Dolev–Gonen–Halpern (PODC 2006, Definition 1) define the stronger \
+    per-member k-resilience quantifier (∀ i ∈ C, dev i ≤ honest i), which Dodis–Rabin footnote 3 \
+    expressly distinguishes from strict-all-gain k-resilience; these theorems do not establish a \
+    separation for that per-member quantifier, which remains open (tracked in #7789). Supplies \
+    library-original three-player complete-information witnesses (8-action parityElectionGame \
+    and 9-action opt-out extension safeParityElectionGame) on coalitions of size at most two: \
+    in parityElectionGame, the even-parity cooperation distribution evenParityUniformCoop is a \
+    strict-all-gain 2-resilient ex-ante CE (evenParityUniformCoop_isExAnte2ResilientCE, proved \
+    via an internal pair-sum ≤ 2 bound) paying 1 to every player \
+    (expectedPayoff_evenParityUniformCoop_parityElectionGame) while no mediator is a \
+    strict-all-gain 2-resilient interim CE \
+    (not_exists_isInterim2ResilientCE_parityElectionGame); in the opt-out extension \
+    safeParityElectionGame, all-none is a strict-all-gain 2-resilient interim CE \
+    (none_isInterim2ResilientCE_safeParityElectionGame), every strict-all-gain 2-resilient \
+    interim CE pays 0 to every player \
+    (expectedPayoff_eq_zero_of_isInterim2ResilientCE_safeParityElectionGame), and lifting \
+    evenParityUniformCoop yields a strict-all-gain 2-resilient ex-ante CE paying 1 > 0 to every \
+    player (evenParityUniformSomeCoop_isExAnte2ResilientCE_safeParityElectionGame). Model \
+    boundaries: (1) Mediator is a canonical direct action-recommending mediator \
+    (∀ i, Option (T i)) → PMF (∀ i, S i); (2) equilibrium inequalities compare ex-ante expected \
+    payoffs G.expectedPayoff (rather than per-recommendation conditional payoffs); (3) resilience \
+    uses the strict-all-gain quantifier rather than the stronger per-member or Pareto-strong \
+    quantifiers; and (4) for general type spaces T, ExAnteCoalitionDev permits pre-mediation \
+    pooling of t|_C (which coincides with non-pooling on these complete-information witnesses \
+    since T = fun _ => Unit)."
 
 register_result "ce-minmax-payoff-lower-bound" where
   title := "Correlated equilibrium conditional payoff min-max lower bound"

@@ -489,6 +489,21 @@ def union (X Y : Subshift A) : Subshift A where
 @[simp] theorem mem_union {X Y : Subshift A} {x : ℤ → A} :
     x ∈ X.union Y ↔ x ∈ X ∨ x ∈ Y := Iff.rfl
 
+/-- The intersection of two subshifts over the same alphabet. -/
+def inter (X Y : Subshift A) : Subshift A where
+  carrier := (X : Set (ℤ → A)) ∩ (Y : Set (ℤ → A))
+  shift_mem_iff' x := by
+    simp only [Set.mem_inter_iff, SetLike.mem_coe, X.shift_mem_iff, Y.shift_mem_iff]
+  closed_of_blocks' x hx := by
+    refine ⟨X.closed_of_blocks fun i n => ?_, Y.closed_of_blocks fun i n => ?_⟩
+    · obtain ⟨y, hy, h⟩ := hx i n
+      exact ⟨y, hy.1, h⟩
+    · obtain ⟨y, hy, h⟩ := hx i n
+      exact ⟨y, hy.2, h⟩
+
+@[simp] theorem mem_inter {X Y : Subshift A} {x : ℤ → A} :
+    x ∈ X.inter Y ↔ x ∈ X ∧ x ∈ Y := Iff.rfl
+
 theorem language_union (X Y : Subshift A) :
     (X.union Y).language = X.language + Y.language := by
   ext w
@@ -512,11 +527,14 @@ words. -/
   ∀ u ∈ X.language, ∀ v ∈ X.language,
     ∃ N : ℕ, ∀ k ≥ N, ∃ w : List A, w.length = k ∧ u ++ w ++ v ∈ X.language
 
-/-- The number `q_p(X)` of periodic points in `X` of least period `p`. -/
-noncomputable def leastPeriodCount (X : Subshift A) (p : ℕ) : ℕ :=
+/-- The number `q_p(X)` of periodic points in `X` of least period `p` (for a finite alphabet
+`A`). -/
+-- Finiteness restricts the public domain; `Nat.card` itself does not require it.
+@[nolint unusedArguments]
+noncomputable def leastPeriodCount [Finite A] (X : Subshift A) (p : ℕ) : ℕ :=
   Nat.card {x : ℤ → A // x ∈ X ∧ HasLeastPeriod x p}
 
-theorem leastPeriodCount_eq_card (X : Subshift A) (p : ℕ) :
+theorem leastPeriodCount_eq_card [Finite A] (X : Subshift A) (p : ℕ) :
     X.leastPeriodCount p = Nat.card {x : ℤ → A // x ∈ X ∧ HasLeastPeriod x p} := by rfl
 
 theorem finite_hasLeastPeriod [Finite A] (X : Subshift A) (p : ℕ) :
@@ -834,6 +852,19 @@ def comp {X : Subshift A} {Y : Subshift B} {Z : Subshift C}
 @[simp] theorem comp_apply {X : Subshift A} {Y : Subshift B} {Z : Subshift C}
     (g : ShiftHom Y Z) (f : ShiftHom X Y) (x : X) : (g.comp f) x = g (f x) := by rfl
 
+/-- The 1-block sliding block code induced by a letter map `f : A → B`. -/
+def ofOneBlock {X : Subshift A} {Y : Subshift B} (f : A → B)
+    (h : ∀ x ∈ X, (f ∘ x) ∈ Y) : ShiftHom X Y where
+  toFun x := ⟨f ∘ x.val, h x.val x.property⟩
+  isSlidingBlockCode' := ⟨0, 0, fun x y i j hblk => by
+    have h0 := (block_eq_iff x.val y.val (i - 0) (j - 0) 1).mp hblk 0 (by omega)
+    simp only [Nat.cast_zero, sub_zero, add_zero] at h0
+    exact congrArg f h0⟩
+
+@[simp] theorem ofOneBlock_apply {X : Subshift A} {Y : Subshift B} (f : A → B)
+    (h : ∀ x ∈ X, (f ∘ x) ∈ Y) (x : X) :
+    (ofOneBlock f h x).val = f ∘ x.val := by rfl
+
 /-- The image of a subshift over a finite alphabet under a sliding block code is a subshift. -/
 def image [Finite A] {X : Subshift A} {Y : Subshift B} (f : ShiftHom X Y) : Subshift B :=
   letI : TopologicalSpace A := ⊥
@@ -884,7 +915,7 @@ theorem hasLeastPeriod_iff_of_injective {X : Subshift A} {Y : Subshift B}
   simp only [HasLeastPeriod, hper]
 
 /-- An injective sliding block code bounds the count of periodic points of every least period. -/
-theorem leastPeriodCount_le_of_injective [Finite B] {X : Subshift A} {Y : Subshift B}
+theorem leastPeriodCount_le_of_injective [Finite A] [Finite B] {X : Subshift A} {Y : Subshift B}
     {f : ShiftHom X Y} (hinj : Function.Injective f) (p : ℕ) :
     X.leastPeriodCount p ≤ Y.leastPeriodCount p := by
   have : Finite {y : ℤ → B // y ∈ Y ∧ HasLeastPeriod y p} :=
@@ -937,7 +968,7 @@ theorem toFun_surjective {X : Subshift A} {Y : Subshift B} (e : ShiftEquiv X Y) 
     Function.Surjective e.toFun :=
   Function.RightInverse.surjective e.right_inv
 
-theorem leastPeriodCount_eq {X : Subshift A} {Y : Subshift B}
+theorem leastPeriodCount_eq [Finite A] [Finite B] {X : Subshift A} {Y : Subshift B}
     (e : ShiftEquiv X Y) (p : ℕ) : X.leastPeriodCount p = Y.leastPeriodCount p :=
   Nat.card_congr
     { toFun := fun x =>

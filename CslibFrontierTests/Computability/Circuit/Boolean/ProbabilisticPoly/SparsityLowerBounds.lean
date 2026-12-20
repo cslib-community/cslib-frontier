@@ -8,10 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Circuit.Boolean.ProbabilisticPoly.SparsityLowerBounds
-import Mathlib.Algebra.Field.ZMod
-import Mathlib.Algebra.MvPolynomial.CommRing
-import Mathlib.Data.Nat.Sqrt
-import Mathlib.Data.Rat.Defs
+import Mathlib.Algebra.Field.ZMod -- shake: keep
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -21,12 +18,15 @@ import Mathlib.Tactic.NormNum
 
 Checks concrete non-vacuity and boundary witnesses for all main results in
 `CslibFrontier.Computability.Circuit.Boolean.ProbabilisticPoly.SparsityLowerBounds`:
-1. Exact deterministic `AND_m` monomial witness (`sparsity = 1`, `degree = m`, `error = 0`) and
+1. Exact deterministic `AND_m` monomial witness (`sparsity = 1`, `degree = m`, `error = 0`),
    non-vacuous application of `andBool_degree_error_lb` over `ZMod 6` (arbitrary basis `{1, 4}`
-   with zero-divisor gap `4 - 1 = 3`).
-2. Concrete instantiation of Theorem 7 (`exists_probPoly_compBool_pmOne` over `ℚ` and `ZMod 3`)
+   with zero-divisor gap `4 - 1 = 3`), and a negative-`d` boundary witness for
+   `not_exists_probPoly_andBool`.
+2. Boundary witnesses for `compBool_sparsity_error_tradeoff` with cutoffs `D = 3 > n = 2` and
+   `D = 0 < k = 1`, plus the `n = 0` counterexample showing `k ≤ n` is needed.
+3. Concrete instantiation of Theorem 7 (`exists_probPoly_compBool_pmOne` over `ℚ` and `ZMod 3`)
    and its integer obstruction (`compBool_two_int_pmOne_error_ge_quarter` over `ℤ`).
-3. Concrete super-constant instantiations of `majority_probPoly_sparsity_exp_lb` over `ZMod 2`
+4. Concrete super-constant instantiations of `majority_probPoly_sparsity_exp_lb` over `ZMod 2`
    (`n = 4095`, `16 ≤ S`) and `ZMod 3` (`n = 16383`, `16 ≤ S`).
 -/
 
@@ -170,5 +170,17 @@ example {S : ℕ} (P : ProbPoly (ZMod 2) (Fin 4095)) (hS : P.SparsityLe S)
   rw [hsq] at h
   norm_num at h
   omega
+
+/-- Negative-`d` boundary witness (`d = -1 ≤ 0`) for `not_exists_probPoly_andBool`. -/
+example :
+    ∃ c : ℝ, 1 ≤ c ∧ ∃ m₀ : ℕ, ∀ m ≥ m₀,
+      ∀ {S D : ℕ} {ε : ℝ} (P : ProbPoly (ZMod 2) (Fin m)),
+        (S : ℝ) ≤ (2 : ℝ) ^ ((-1 : ℝ) * (m : ℝ) / c) →
+        (D : ℝ) ≤ (m : ℝ) / c →
+        ε ≤ (2 : ℝ) ^ (-((1 : ℝ) * (m : ℝ) / c)) →
+        P.SparsityLe S →
+        P.DegreeLe D →
+        ¬ P.ComputesWithError (0 : ZMod 2) 1 (andBool m) ε :=
+  not_exists_probPoly_andBool (R := ZMod 2) (by decide) (d := -1) (e := 1) (by norm_num)
 
 end CslibFrontierTests.ProbabilisticPolySparsityLowerBounds

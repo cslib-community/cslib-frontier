@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 public import CslibFrontier.Tactic.PolyTime.Init
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -21,6 +21,8 @@ Provides:
 
 * `Turing.MultiTapeTM.ComputableInPolyTime.listLookup` and `.listLookup_with`: `List.lookup` on a
   computed key and framed association list for any lawful `BEq` key type with a readable encoding.
+* `Turing.MultiTapeTM.ComputableInPolyTime.listFindSome?_with`: `List.findSome?` with an
+  input-dependent partial map on a framed list.
 * `Turing.MultiTapeTM.ComputableInPolyTime.listGetElem?_binary`, `.listGetElem?_binary_with`,
   `.listSet_binary`, and `.listSet_binary_with`: clamped binary-indexed optional lookup (`l[i]?`)
   and update (`l.set i x`) on framed lists.
@@ -39,30 +41,10 @@ theorem listLookup {K V : Type} [BEq K] [LawfulBEq K]
     (encK : K ↪ List Bool) (encV : V ↪ List Bool) :
     ComputableInPolyTime (fun p : K × List (K × V) => p.2.lookup p.1)
       (encProd encK (encList (encProd encK encV))) (encSilentOption encV) := by
-  have heq : (fun p : K × List (K × V) => p.2.lookup p.1) =
-      fun p : K × List (K × V) => (p.2.find? fun e => e.1 == p.1).map Prod.snd := by
-    funext ⟨k, l⟩
-    induction l with
-    | nil => rfl
-    | cons kv rest ih =>
-      by_cases heq' : kv.1 = k
-      · subst heq'
-        simp [List.lookup, List.find?]
-      · have hb1 : (kv.1 == k) = false := beq_false_of_ne heq'
-        have hb2 : (k == kv.1) = false := beq_false_of_ne (Ne.symm heq')
-        simp [List.lookup, List.find?, hb1, hb2, ih]
-  rw [heq]
-  have hbeq : ComputableInPolyTime (fun p : (K × List (K × V)) × (K × V) => p.2.1 == p.1.1)
-      (encProd (encProd encK (encList (encProd encK encV))) (encProd encK encV)) encBool := by
-    have hfun : (fun p : (K × List (K × V)) × (K × V) => p.2.1 == p.1.1) =
-        fun p => decide (encK p.2.1 = encK p.1.1) := by
-      funext p
-      exact Bool.eq_iff_iff.mpr (by simp [beq_iff_eq, encK.injective.eq_iff])
-    rw [hfun]
-    exact decide_eq' (encoding_comp ((fst _ _).comp (snd _ _)))
-      (encoding_comp ((fst _ _).comp (fst _ _)))
-  have hfind := findWithInput (test := fun x e => e.1 == x.1)
-    (snd encK (encList (encProd encK encV))) hbeq
+  simp only [List.lookup_eq_map_find?]
+  have hfind := findWith
+    (beq (fst encK (encProd encK encV)) (snd encK (encProd encK encV)).fst')
+    (fst encK (encList (encProd encK encV))) (snd encK (encList (encProd encK encV)))
   fun_prop
 
 /-- Polynomial-time association-list lookup for computed keys and framed lists, registered as a
@@ -75,6 +57,28 @@ theorem listLookup_with {γ K V : Type} [BEq K] [LawfulBEq K]
     (hkey : ComputableInPolyTime key encIn encK) :
     ComputableInPolyTime (fun x => (list x).lookup (key x)) encIn (encSilentOption encV) :=
   (listLookup encK encV).comp (hkey.prod hlist)
+
+/-- Polynomial-time `List.findSome?` with an input-dependent partial map on a framed list,
+registered as a `@[program_certificate]` so `polytime` and `ppt` certify partial-search passes
+directly. -/
+@[program_certificate hlist]
+theorem listFindSome?_with {γ α β : Type}
+    {encIn : γ ↪ List Bool} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
+    {list : γ → List α} {f : γ → α → Option β}
+    (hlist : ComputableInPolyTime list encIn (encList encA))
+    (hf : ComputableInPolyTime (fun p : γ × α => f p.1 p.2)
+      (encProd encIn encA) (encSilentOption encB)) :
+    ComputableInPolyTime (fun x => (list x).findSome? (f x)) encIn (encSilentOption encB) := by
+  have hfind : ComputableInPolyTime (fun x => (list x).find? fun a => (f x a).isSome)
+      encIn (encSilentOption encA) :=
+    findWithInput hlist (optionIsSome hf)
+  refine (optionElimWithInput hfind (const none) hf).of_enc_eq fun x => ?_
+  congr 1
+  induction list x with
+  | nil => rfl
+  | cons a rest ih =>
+    simp only [List.find?_cons, List.findSome?_cons]
+    cases hfa : f x a <;> simp [hfa, ih]
 
 /-- Optional lookup at a binary-encoded index in a framed list, clamping the index to the list
 length before invoking unary lookup so out-of-bounds indices return `none` in polynomial time. -/

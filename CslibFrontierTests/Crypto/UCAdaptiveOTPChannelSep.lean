@@ -18,6 +18,7 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.Core
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingMid
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingPPT
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingPre
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingSim
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.Separation
@@ -25,6 +26,7 @@ import CslibFrontier.Crypto.Protocols.UC.DynamicMultiSessionConcrete
 import CslibFrontier.Crypto.Protocols.UC.Machine.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Probability.IID
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -51,7 +53,7 @@ open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Probability
 open scoped NNReal
 
 private def d23 : SchnorrGroup.Desc :=
-  ⟨(23, 11, 2), ⟨by decide, by decide, by norm_num, by norm_num, by norm_num⟩⟩
+  ⟨23, 11, 2, by decide, by decide, by norm_num, by norm_num, by norm_num⟩
 
 private abbrev constD23 : ℕ → schnorrDecodableGroups.Desc := fun _ => d23
 
@@ -170,6 +172,85 @@ example :
         (st.pubC.getD []) rep = false :=
   bhSepCheck_honestStateC_exclusivity schnorrDecodableGroups d23 2 3 (by decide)
 
+private def bhTestMachine (replay : Bool) (wA wB wC : List Bool)
+    (rep : CorruptionReport (WriteOnceView SmtInput (List Bool) BHView)) :
+    Machine OracleSpec.empty (adaptiveExecSpec 2 SmtInput (List Bool)
+      (AdaptiveNetQ 2 SmtInput BHNetQ)
+      (AdaptiveNetR (List Bool) BHNetR (WriteOnceView SmtInput (List Bool) BHView))) where
+  State := Unit
+  init := pure ()
+  handle q _ := match q with
+    | .inl (.party _ _) => pure (none, ())
+    | .inl .status => pure ((∅ : Finset (Fin 2)), ())
+    | .inr (.party _ _) => pure (.party none, ())
+    | .inr (.net .leakA) => pure (.net (cond replay (.leak (some wA)) .ack), ())
+    | .inr (.net .leakB) => pure (.net (cond replay (.leak (some wB)) .ack), ())
+    | .inr (.net .leakC) => pure (.net (cond replay (.leak (some wC)) .ack), ())
+    | .inr (.net _) => pure (.net .ack, ())
+    | .inr (.corrupt _) => pure (.corrupt (cond replay (some rep) none), ())
+
+private theorem bhReplayMachine_closeEval (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
+    (wA wB wC : List Bool)
+    (rep : CorruptionReport (WriteOnceView SmtInput (List Bool) BHView))
+    (hk0 : bhSepCheck F (d 0) false wA wB wC rep = false)
+    (hk1 : bhSepCheck F (d 0) true wA wB wC rep = true) :
+    (Machine.closeEval
+      ((bhTestMachine true wA wB wC rep).runFrom
+        (bhWriteOnceSepEnv F d 0 []) ())).map Prod.fst true = 2⁻¹ := by
+  rw [bhWriteOnceSepEnv_eq_gen, bhWriteOnceSepEnvGen_apply]
+  erw [Machine.closeEval_runFrom_sample_bind]
+  simp only [Machine.runFrom_bind, Machine.runFrom_query, StateT.run, pure_bind, bhTestMachine,
+    Bool.cond_true]
+  rw [PMF.map_apply, tsum_eq_single (true, ())]
+  · simp only [↓reduceIte, PMF.bind_apply, ProbComp.eval_unifFin, PNat.natPred, PNat.val_ofNat]
+    rw [tsum_fintype, Fin.sum_univ_two]
+    erw [Machine.runFrom_bind, Machine.runFrom_bind, Machine.runFrom_query]
+    simp only [StateT.run]
+    erw [pure_bind, pure_bind]
+    simp only [decide_true, ↓reduceIte, Machine.runFrom_bind, Machine.runFrom_query,
+      Machine.runFrom_pure, Machine.closeEval_pure, StateT.run, pure_bind, Fin.val_zero,
+      Fin.val_one, Nat.cast_zero, Nat.cast_one, zero_smul, one_smul]
+    simp [PMF.pure_apply, show bhSepCheckElem F (d 0) 0 wA wB wC rep = false from hk0,
+      show bhSepCheckElem F (d 0) (F.generator (d 0)) wA wB wC rep = true from hk1]
+  · rintro ⟨b, ⟨⟩⟩ hb
+    split_ifs with h
+    · exact absurd (congrArg (·, ()) h.symm) hb
+    · rfl
+
+-- Downstream module-mode verification of `bhWriteOnceSepEnv_eq_gen` and
+-- `bhWriteOnceSepEnvGen_apply` on concrete `d23` transcript `(a = 2, b = 3)`:
+-- 1) under `bhTestMachine true ...`, `bhWriteOnceSepEnv` accepts iff `k : Fin 2` equals `1`,
+--    giving mass `1/2`;
+-- 2) when `.leakA` returns `.net .ack` (`bhTestMachine false ...`), `bhWriteOnceSepEnv` rejects
+--    with `PMF.pure false`.
+example :
+    let st := bhHonestStateC schnorrDecodableGroups d23 g23 2 3
+    let wA := st.pubA.getD []
+    let wB := st.pubB.getD []
+    let wC := st.pubC.getD []
+    let r : PartyActivationRecord SmtInput (List Bool) BHView :=
+      { input := .recv, output := none,
+        coins := [⟨schnorrDecodableGroups.order d23 - 1, ⟨3, by decide⟩⟩],
+        postView := .receiver none none }
+    let rep : CorruptionReport (WriteOnceView SmtInput (List Bool) BHView) :=
+      { current := { current := .receiver none none, tape := some [r] }, history := none }
+    (Machine.closeEval
+      ((bhTestMachine true wA wB wC rep).runFrom
+        (bhWriteOnceSepEnv schnorrDecodableGroups constD23 0 []) ())).map
+        Prod.fst true = 2⁻¹ ∧
+    (Machine.closeEval
+      ((bhTestMachine false [] [] [] rep).runFrom
+        (bhWriteOnceSepEnv schnorrDecodableGroups constD23 0 []) ())).map
+        Prod.fst = PMF.pure false := by
+  intro st wA wB wC r rep
+  have hex := bhSepCheck_honestStateC_exclusivity schnorrDecodableGroups d23 2 3 (by decide)
+  exact ⟨bhReplayMachine_closeEval schnorrDecodableGroups constD23 wA wB wC rep hex.2 hex.1, by
+    rw [bhWriteOnceSepEnv_eq_gen, bhWriteOnceSepEnvGen_apply]
+    erw [Machine.closeEval_runFrom_sample_bind]
+    simp only [Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_pure,
+      Machine.closeEval_pure, StateT.run, pure_bind, bhTestMachine, Bool.cond_false, PMF.bind_const,
+      PMF.pure_map]⟩
+
 end CslibFrontierTests.Crypto.UCAdaptiveOTPChannelSep
 
 /-!
@@ -195,7 +276,7 @@ open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC
 open scoped NNReal
 
 private def d23 : schnorrDecodableGroups.Desc :=
-  ⟨(23, 11, 2), ⟨by decide, by decide, by norm_num, by norm_num, by norm_num⟩⟩
+  ⟨23, 11, 2, by decide, by decide, by norm_num, by norm_num, by norm_num⟩
 
 private abbrev constD23 : ℕ → schnorrDecodableGroups.Desc := fun _ => d23
 
@@ -354,6 +435,97 @@ example :
     schnorrDecodableGroups.decode_encode, fsmtPartyOutOf, hsub,
     Machine.closeEval_pure, PMF.pure_map, wK, wC, wM]
 
+/-! ### `ErasingPPT`: strict-PPT certification, early-corruption abort, and asymptotic DDH hop -/
+
+section ErasingPPT
+
+open Cslib.Probability Turing.MultiTapeTM
+
+-- Concrete strict-PPT certification of the exact `10 / 121`-advantage `d23` zero-padding
+-- distinguisher (`bhDDHDistinguisher` and `bhDDHDistinguisherSampled`).
+example :
+    (bhDDHDistinguisher schnorrDecodableGroups (fun _ => ∅)
+      (bhZeroPadEnv schnorrDecodableGroups constD23) []).IsPPT ∧
+    (bhDDHDistinguisherSampled schnorrDecodableGroups (fun _ => ∅)
+      (bhZeroPadEnv schnorrDecodableGroups constD23) (fun _ => pure [])).IsPPT :=
+  have hZ := isOraclePPTOn_bhZeroPadEnv schnorrDecodableGroups
+    (ComputableInPolyTime.const (schnorrDecodableGroups.encode d23 0))
+  ⟨isPPT_bhDDHDistinguisher schnorrDecodableGroups (.const _) hZ [],
+   isPPT_bhDDHDistinguisherSampled schnorrDecodableGroups (.const _) hZ
+     (ComputableInPolyTime.const []).isPPTOn⟩
+
+-- Auxiliary-input-reading adaptive environment exercising both sides of `bhDummyInterface`
+-- (`.inl .status` on `bhAdaptivePartyInterface` and `.inr (.corrupt 0)` on `bhAdaptiveNetPort`).
+private def bhAuxEarlyCorruptEnv : AdaptiveEnvironment 2 SmtInput (List Bool)
+    (AdaptiveNetQ 2 SmtInput BHNetQ) (AdaptiveNetR (List Bool) BHNetR BHView) :=
+  fun _ z => do
+    let _ ← ProbOracleComp.query (spec := BHDummySpec) (.inl .status)
+    if z.headD false then
+      let _ ← ProbOracleComp.query (spec := BHDummySpec) (.inr (.corrupt 0))
+      return true
+    else
+      return false
+
+private theorem isOraclePPTOn_bhAuxEarlyCorruptEnv :
+    IsOraclePPTOn encEnvParam encBool fun e =>
+      ProbOracleComp.lowerWith bhDummyInterface e.replyBound
+        (bhAuxEarlyCorruptEnv e.secParam e.aux) := by
+  let chS : bhDummyInterface.Channel := .inl (.inr ())
+  let chN : bhDummyInterface.Channel := .inr ()
+  have hpure (b : Bool) : IsOraclePPTOn encEnvParam encBool fun e =>
+      ProbOracleComp.lowerWith bhDummyInterface e.replyBound (pure b) :=
+    (ComputableInPolyTime.const b).isOraclePPTOn.congr fun _ _ _ _ => by
+      rw [ProbOracleComp.lowerWith_pure]
+  have hcor := bhDummyInterface.isOraclePPTOn_lowerWith_queryIgnore (ea := encEnvParam)
+    (lim := EnvParam.replyBound) (fun _ => .inr (.corrupt 0)) (.const chN) (.const _)
+    (by polytime) (hpure true)
+  have hbranch : IsOraclePPTOn encEnvParam encBool fun e =>
+      ProbOracleComp.lowerWith bhDummyInterface e.replyBound
+        (if e.aux.headD false then
+          ProbOracleComp.query (spec := BHDummySpec) (.inr (.corrupt 0)) >>= fun _ => pure true
+        else pure false) :=
+    (IsOraclePPTOn.cond (by polytime : ComputableInPolyTime (fun e : EnvParam => e.aux.headD false)
+      encEnvParam encBool) hcor (hpure false)).congr fun e _ _ _ => by
+        cases e.aux.headD false <;> rfl
+  exact bhDummyInterface.isOraclePPTOn_lowerWith_queryIgnore (ea := encEnvParam)
+    (lim := EnvParam.replyBound) (fun _ => .inl .status) (.const chS) (.const _)
+    (by polytime) hbranch
+
+-- External-`module` behavioral boundary check + asymptotic DDH hop instantiation:
+-- 1) on `z = [true]`, `bhAuxEarlyCorruptEnv` corrupts party `0` before `pubC` is sent, so
+--    `bhDDHDistinguisher` aborts and outputs `PMF.pure false` despite the environment returning
+--    `true`;
+-- 2) under `PrimeOrderGroupFamily.DDH` for any `d` with polytime encoded identity
+--    `fun κ => F.encode (d κ) 0` and arbitrary initial corruption schedule `C₀`,
+--    `close_bhReal_bhMid_true_of_ddh` applies to both `bhZeroPadEnv F d` and the
+--    auxiliary-input-reading `bhAuxEarlyCorruptEnv`.
+example :
+    let g := schnorrDecodableGroups.generator d23
+    (bhDDHDistinguisher schnorrDecodableGroups (fun _ => ∅) bhAuxEarlyCorruptEnv [true]
+      0 d23 g g g).eval = PMF.pure false := by
+  intro g
+  change Machine.closeEval _ = PMF.pure false
+  simp only [bhDDHMachine, bhAuxEarlyCorruptEnv, List.headD_cons, ↓reduceIte,
+    Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_pure, bhDDHHandle, StateT.run,
+    pure_bind, ne_eq, not_true_eq_false, decide_false, Bool.false_eq_true, Bool.not_false,
+    Machine.closeEval_pure]
+
+example (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) (C₀ : ℕ → Finset (Fin 2))
+    (hzero : ComputableInPolyTime (fun κ => F.encode (d κ) 0) encUnary encBits)
+    (hddh : F.toPrimeOrderGroupFamily.DDH (fun n => PMF.pure (d n))) :
+    Computational.Close
+      (adaptiveExec .adaptive (bhOTPChannel F d) (adaptiveDummyAdversary C₀ BHNetQ BHNetR)
+        (bhZeroPadEnv F d))
+      (fun κ z => (bhMidMachine F (d κ) (C₀ κ) true).run (bhZeroPadEnv F d κ z)) ∧
+    Computational.Close
+      (adaptiveExec .adaptive (bhOTPChannel F d) (adaptiveDummyAdversary C₀ BHNetQ BHNetR)
+        bhAuxEarlyCorruptEnv)
+      (fun κ z => (bhMidMachine F (d κ) (C₀ κ) true).run (bhAuxEarlyCorruptEnv κ z)) :=
+  ⟨close_bhReal_bhMid_true_of_ddh F hddh (isOraclePPTOn_bhZeroPadEnv F hzero),
+   close_bhReal_bhMid_true_of_ddh F hddh isOraclePPTOn_bhAuxEarlyCorruptEnv⟩
+
+end ErasingPPT
+
 end CslibFrontierTests.Crypto.UCAdaptiveOTPErasingDDH
 
 /-!
@@ -375,7 +547,7 @@ open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Probability
 open scoped NNReal
 
 private def d23 : SchnorrGroup.Desc :=
-  ⟨(23, 11, 2), ⟨by decide, by decide, by norm_num, by norm_num, by norm_num⟩⟩
+  ⟨23, 11, 2, by decide, by decide, by norm_num, by norm_num, by norm_num⟩
 
 private abbrev constD23 : ℕ → schnorrDecodableGroups.Desc := fun _ => d23
 
@@ -413,7 +585,7 @@ example (g : Polynomial ℕ) :
         ((fsmtGroupAdaptive schnorrDecodableGroups constD23).withWriteOnce .nonErasing)
         g (fun _ _ _ => 9 / 10) :=
   not_adaptiveEmulatesWithin_bhOTP_withWriteOnce_of_bound schnorrDecodableGroups constD23 g
-    (fun _ _ _ => 9 / 10) (M := 11) 0 (by decide) (by simp [constD23, order_d23])
+    (fun _ _ _ => 9 / 10) (M := 11) 0 (by simp [constD23, order_d23])
     (lt_tsub_iff_right.mpr (by
       rw [PNat.val_ofNat, Nat.cast_ofNat, ← NNReal.coe_lt_coe]
       push_cast
@@ -578,7 +750,7 @@ private theorem trivialIdProto_adaptiveConcrete_roundTrip :
       (A : AdaptiveAdversary 1 Unit Bool (Unit ⊕ RoutedNetQ 1 Unit Unit)
         (Unit ⊕ RoutedNetR Bool Unit) (AdaptiveHybridView Unit Unit) AdvQ AdvR)
       (qA : ℕ → ℕ), (∀ κ, (A.machine κ).IsBounded (qA κ)) →
-      ∃ S, (∀ κ, (S.machine κ).IsBounded (ucCompSimBound 2 (qA κ))) ∧
+      ∃ S, (∀ κ, (S.machine κ).IsBounded (adaptiveCompSimBound 2 (qA κ))) ∧
         Game.IndistinguishableWithin
           (adaptiveWorld .adaptive (composeAdaptive idleErasingHybrid trivialIdProto) A)
           (adaptiveWorld .adaptive (composeAdaptive idleErasingHybrid trivialIdProto) S)

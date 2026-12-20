@@ -40,9 +40,9 @@ three complete machine-level endpoints built on the workspace-relocatable subrou
    runs on `n :: flattenMatrix W`, computes `highProbTrials n = (n * (n - 1) / 2) * (⌊log₂ n⌋ + 2)`
    in registers using shifts and multiplication (without `.div` or `.mod`), halts within
    `33 * n ^ 4 * (Nat.log 2 n + 2)` steps with a genuine non-trivial cut weight `≥ minCut W`, and
-   misses `minCut W` with probability at most `1 / (2 * n)` whenever `0 < minCut W` (and
-   unconditionally at most `1 / n` in `highProbProgram_failure_le_inv_n`), via an elementary
-   Bernoulli power bound without `Real.exp`.
+   misses `minCut W` with probability at most `1 / (2 * n)` (for all `2 ≤ n`, including
+   disconnected multigraphs with `minCut W = 0`), via an elementary Bernoulli power bound without
+   `Real.exp`.
 
 No probability is proved on machine states. Each program simulates a client of
 `Cslib.Algorithms.Lean.Karger`: the word it outputs has the law of the answer of
@@ -86,11 +86,10 @@ specification's (`Cslib.Algorithms.Lean.Karger.two_div_le_toOuterMeasure_karger`
   - the concrete trial count `highProbTrials n = (n * (n - 1) / 2) * (Nat.log 2 n + 2)` and the
     `1 / (2 * n)` failure bound in `highProbProgram_spec` are our own parameter choice instantiating
     the `O(n ^ 2 log n)` amplification of `[Karger1993]`, Section 2, Corollary 2.1;
-  - the hypothesis `0 < minCut W` in the `spec` probability clauses (`singleProgram_spec`,
-    `amplifiedProgram_spec`, `highProbProgram_spec`) is retained there for the per-trial survival
-    ratio, whereas `highProbProgram_failure_le_inv_n` holds unconditionally without `2 ≤ n` or
-    `0 < minCut W` (when `minCut W = 0` and `2 ≤ n`, contraction preserves zero minimum cut so
-    every run outputs `0`).
+  - the hypothesis `0 < minCut W` in `singleProgram_spec` and `amplifiedProgram_spec` is retained
+    there for the per-trial survival ratio, whereas `highProbProgram_spec` holds for all `2 ≤ n`
+    without `0 < minCut W` (when `minCut W = 0`, contraction preserves zero minimum cut so every
+    run outputs `0` with miss probability `0 ≤ 1 / (2 * n)`).
 
 ## Main definitions
 
@@ -121,11 +120,10 @@ specification's (`Cslib.Algorithms.Lean.Karger.two_div_le_toOuterMeasure_karger`
 * `Cslib.Algorithms.WordRAM.Karger.amplifiedProgram_spec`: worst-case `O(R * n ^ 2)` step bound,
   `R * (n - 2)` `rand`-call bound, pathwise non-trivial cut realization, `Modifies` frame, and
   `(1 - 2 / (n * (n - 1))) ^ R` failure probability upper bound for `amplifiedProgram`.
-* `Cslib.Algorithms.WordRAM.Karger.highProbProgram_spec`,
-  `Cslib.Algorithms.WordRAM.Karger.highProbProgram_failure_le_inv_n`: worst-case
+* `Cslib.Algorithms.WordRAM.Karger.highProbProgram_spec`: worst-case
   `33 * n ^ 4 * (Nat.log 2 n + 2)` step bound, pathwise non-trivial cut realization, `Modifies`
-  frame, and `1 / (2 * n)` (unconditional `1 / n`) failure probability upper bound for
-  `highProbProgram`.
+  frame, and `1 / (2 * n)` failure probability upper bound for `highProbProgram` (for all `2 ≤ n`,
+  including `minCut W = 0`).
 
 ## References
 
@@ -175,6 +173,17 @@ theorem fits_highProbTrials_of_logWidth_three {n w : ℕ} (hn : 2 ≤ n) (hw : l
     have hcube : (n * n) * (n + 1) ≤ (n + 1) ^ 3 := by nlinarith
     exact lt_of_lt_of_le hmul hcube
   wram_omega [fits_of_lt_pow hlt]
+
+/-- `logWidth 3 n ≤ w` and elementwise `∀ i j, Fits w (W i j)` suffice for
+`InputFits w (n :: flattenMatrix W)`. -/
+private theorem inputFits_single_of_entries {n w : ℕ} {W : Fin n → Fin n → ℕ} (hn : 2 ≤ n)
+    (hw : logWidth 3 n ≤ w) (hWfit : ∀ i j : Fin n, Fits w (W i j)) :
+    InputFits w (n :: flattenMatrix W) := by
+  have hws := fits_workspace_of_logWidth_three hn hw
+  exact ⟨by simp only [List.length_cons, length_flattenMatrix]; fits,
+    List.forall_mem_cons.mpr ⟨by fits, fun _ hmem =>
+      let ⟨i, j, hij⟩ := mem_flattenMatrix_iff.mp hmem
+      hij ▸ hWfit i j⟩⟩
 
 /-- `logWidth 3 n ≤ w` and `Fits w (totalDoubledWeight W)` suffice for
 `InputFits w (n :: flattenMatrix W)`. -/
@@ -247,18 +256,27 @@ def singleProgram : Program .standard 16 :=
 def singleTime (n : ℕ) : ℕ :=
   42 * n ^ 2 + 12 * n + 21
 
+/-- Setup for `singleCode` on `Data.init (n :: flattenMatrix W)`: initializes the workspace
+registers in `7` steps and certifies `y.Bounded w` under `logWidth 3 n ≤ w` and
+elementwise `∀ i j, Fits w (W i j)`. -/
 theorem singleSetup_exec {w n : ℕ} {W : Fin n → Fin n → ℕ} (hn : 2 ≤ n)
-    (hw : logWidth 3 n ≤ w) :
+    (hw : logWidth 3 n ≤ w) (hWfit : ∀ i j : Fin n, Fits w (W i j)) :
     ∃ y : Data 16, Exec w singleSetup (Data.init (n :: flattenMatrix W)) y 7 ∧
+      y.Bounded w ∧
       y.mem = (Data.init (r := 16) (n :: flattenMatrix W)).mem ∧
       y.regs wBase = 2 ∧ y.regs dBase = 2 + n * n ∧ y.regs stride = n ∧
       y.regs activeK = n ∧ y.regs targetT = 2 := by
   have hws := fits_workspace_of_logWidth_three hn hw
   have hm1 : (Data.init (r := 16) (n :: flattenMatrix W)).mem 1 = n := rfl
-  wram_exec * [singleSetup, hm1]
-  exact ⟨rfl, by wram_simp⟩
+  obtain ⟨y, hy, hpost⟩ : ∃ y : Data 16, Exec w singleSetup (Data.init (n :: flattenMatrix W)) y 7 ∧
+      y.mem = (Data.init (r := 16) (n :: flattenMatrix W)).mem ∧
+      y.regs wBase = 2 ∧ y.regs dBase = 2 + n * n ∧ y.regs stride = n ∧
+      y.regs activeK = n ∧ y.regs targetT = 2 := by
+    wram_exec * [singleSetup, hm1]
+    exact ⟨rfl, by wram_simp⟩
+  exact ⟨y, hy, hy.bounded (Data.Bounded.init (inputFits_single_of_entries hn hw hWfit)), hpost⟩
 
-theorem singlePost_exec {w wb : ℕ} {x : Data 16} (hwBase : x.regs wBase = wb)
+private theorem singlePost_exec {w wb : ℕ} {x : Data 16} (hwBase : x.regs wBase = wb)
     (h1 : Fits w 1) (hwb1 : Fits w (wb + 1)) :
     ∃ y : Data 16, Exec w singlePost x y 3 ∧
       y.mem = x.mem ∧ y.regs val1 = x.mem (wb + 1) := by
@@ -282,10 +300,11 @@ theorem singleCode_law {n w : ℕ} {W : Fin n → Fin n → ℕ}
   have hws_fit := fits_workspace_of_logWidth_three hn hw
   have hwEnd : Fits w (2 + n * n) := by fits
   have hdEnd : Fits w (2 + n * n + n) := by fits
-  obtain ⟨y_s, e_s, hm_s, hwb_s, hdb_s, hstr_s, hk_s, ht_s⟩ := singleSetup_exec (W := W) hn hw
-  obtain ⟨y_deg, e_deg, hws_d, hmod_d, _, _, hwb_d, hdb_d, hstr_d, hk_d, ht_d, htot_d⟩ :=
+  obtain ⟨y_s, e_s, _, hm_s, hwb_s, hdb_s, hstr_s, hk_s, ht_s⟩ :=
+    singleSetup_exec (W := W) hn hw fun i j => htot.of_le (entry_le_totalDoubledWeight W i j)
+  obtain ⟨y_deg, e_deg, hws_d, hmod_d, _, _, hwb_d, hdb_d, hstr_d, _, hk_d, ht_d, htot_d⟩ :=
     computeDegreesAndTotal_exec (W := W) hwb_s hdb_s hstr_s hk_s (le_refl n) (Or.inl le_rfl)
-      (by fits) hwEnd hdEnd htot (hm_s ▸ holdsMatrix_init_single W)
+      (by fits) hwEnd hdEnd (by fits) htot (hm_s ▸ holdsMatrix_init_single W)
   have hst_deg : ContractState w 2 (2 + n * n) n n 2 W y_deg :=
     ⟨hwb_d, hdb_d, hstr_d, hk_d, ht_d.trans ht_s, htot_d, le_refl n, Or.inl le_rfl,
       hwEnd, hdEnd, htot, hws_d⟩
@@ -408,13 +427,17 @@ theorem copyRegMap_injective : Function.Injective copyRegMap := by
 def copyMatrixCode : Code .standard 22 :=
   ArrayCopy.program.rename copyRegMap
 
+/-- Copy an `n × n` matrix of `w`-fitting words from `sb` to `wb` in `7 * (n * n) + 4`
+instructions, certifying that every written destination cell fits in `w` bits. -/
 theorem copyMatrixCode_exec {w sb wb n : ℕ} {W : Fin n → Fin n → ℕ} {x : Data 22}
     (hsb : x.regs srcBase = sb) (hwb : x.regs wBase = wb) (hlen : x.regs matLen = n * n)
     (hdisj : sb + n * n ≤ wb)
     (h1 : Fits w 1) (hwEnd : Fits w (wb + n * n))
+    (hWfit : ∀ i j : Fin n, Fits w (W i j))
     (hsrc_mat : HoldsMatrix x.mem sb n W) :
     ∃ y : Data 22, ExecWithin w copyMatrixCode x y (7 * (n * n) + 4) ∧
       HoldsMatrix y.mem wb n W ∧
+      (∀ i j : Fin n, Fits w (y.mem (wb + i.val * n + j.val))) ∧
       Modifies (Finset.Ico wb (wb + n * n)) x.mem y.mem ∧
       y.regs wBase = wb ∧ y.regs dBase = x.regs dBase ∧
       y.regs srcBase = sb ∧ y.regs nOrig = x.regs nOrig ∧
@@ -428,13 +451,14 @@ theorem copyMatrixCode_exec {w sb wb n : ℕ} {W : Fin n → Fin n → ℕ} {x :
     show copyRegMap ArrayCopy.dst = wBase from rfl,
     show copyRegMap ArrayCopy.len = matLen from rfl,
     hsb, hwb, hlen] at hy_mem hy_src hy_dst hy_len ⊢
-  refine ⟨le_rfl, fun i j => ?_, fun a ha => ?_, hy_dst, by regs_frame, hy_src,
-    by regs_frame, hy_len, by regs_frame, by regs_frame, by regs_frame⟩
-  · have hj_lt : i.val * n + j.val < n * n := by nlinarith [i.isLt, j.isLt]
+  have hmat_y : HoldsMatrix y.mem wb n W := fun i j => by
+    have hj_lt : i.val * n + j.val < n * n := by nlinarith [i.isLt, j.isLt]
     rw [hy_mem, show wb + i.val * n + j.val = wb + (i.val * n + j.val) by omega,
       ArrayCopy.copyPrefix_read hj_lt, ← Nat.add_assoc]
     exact hsrc_mat i j
-  · rw [hy_mem, ArrayCopy.copyPrefix_outside (by rwa [Finset.mem_Ico] at ha)]
+  refine ⟨le_rfl, hmat_y, fun i j => hmat_y i j ▸ hWfit i j, fun a ha => ?_, hy_dst,
+    by regs_frame, hy_src, by regs_frame, hy_len, by regs_frame, by regs_frame, by regs_frame⟩
+  rw [hy_mem, ArrayCopy.copyPrefix_outside (by rwa [Finset.mem_Ico] at ha)]
 
 /-- Postprocessing at the end of each trial: extract `mem[wBase + 1]`, update `bestVal` (replacing
 it unconditionally on trial `0` and taking the minimum thereafter), and increment `trialIdx`. -/
@@ -497,7 +521,7 @@ structure AmpInv (w sb n R i : ℕ) (W : Fin n → Fin n → ℕ) (mem₀ : ℕ 
   src_matrix : HoldsMatrix x.mem sb n W
   modifies_ws : Modifies (Finset.Ico (sb + n * n) (sb + 2 * (n * n) + n)) mem₀ x.mem
 
-theorem ampTrialPost_exec {w wb i R : ℕ} {x : Data 22}
+private theorem ampTrialPost_exec {w wb i R : ℕ} {x : Data 22}
     (hwb : x.regs wBase = wb) (hti : x.regs trialIdx = i) (hiR : i < R)
     (h1 : Fits w 1) (hwb1 : Fits w (wb + 1)) (hR_fit : Fits w R) :
     ∃ y : Data 22, ExecWithin w ampTrialPost x y 10 ∧
@@ -544,13 +568,15 @@ theorem ampTrialBody_law {w sb n R i : ℕ} {W : Fin n → Fin n → ℕ} {mem�
       Modifies (Finset.Ico wb (db + n)) x.mem y_deg.mem := by
     refine WP.exists_execWithin (WP.seq ?_)
     wram_call (copyMatrixCode_exec hinv.regs_srcBase hinv.regs_wBase hinv.regs_matLen
-      le_rfl h1 hwEnd hinv.src_matrix) with y_cp ⟨hmat_cp, hmod_cp,
+      le_rfl h1 hwEnd (fun i j => htot.of_le (entry_le_totalDoubledWeight W i j))
+      hinv.src_matrix) with y_cp ⟨hmat_cp, _, hmod_cp,
         hwb_cp, hdb_cp, _, hn_cp, _, _, _, _⟩
     wram_exec * [hn_cp, hinv.regs_nOrig]
     wram_call (computeDegreesAndTotalAt_exec hr22
       (by wram_simp; exact hwb_cp) (by wram_simp; exact hdb_cp.trans hinv.regs_dBase)
-      (by wram_simp) (by wram_simp) (le_refl n) (Or.inl (by omega)) h1 hwEnd hdEnd htot hmat_cp)
-      with y_deg ⟨hws_deg, hmod_deg, hwb_d, hdb_d, hstr_d, hk_d, ht_d, htot_d, _⟩
+      (by wram_simp) (by wram_simp) (le_refl n) (Or.inl (by omega)) h1 hwEnd hdEnd
+      (by fits) htot hmat_cp)
+      with y_deg ⟨hws_deg, hmod_deg, hwb_d, hdb_d, hstr_d, _, hk_d, ht_d, htot_d, _⟩
     have ht_d' : y_deg.regs (Fin.castLE hr22 Reg.targetT) = 2 := by
       rw [ht_d]; wram_simp
     exact ⟨by omega, ⟨hwb_d, hdb_d, hstr_d, hk_d, ht_d', htot_d,
@@ -669,16 +695,29 @@ def amplifiedProgram : Program .standard 22 :=
 def amplifiedTime (R n : ℕ) : ℕ :=
   R * (50 * n ^ 2 + 12 * n + 30) + 16
 
+/-- Setup for `amplifiedCode` on `Data.init (R :: n :: flattenMatrix W)`: loads `R` and `n` in `5`
+steps and certifies `y.Bounded w` under `logWidth 3 n ≤ w`, `Fits w R`, and
+elementwise `∀ i j, Fits w (W i j)`. -/
 theorem amplifiedSetup_exec {w R n : ℕ} {W : Fin n → Fin n → ℕ}
-    (hn : 2 ≤ n) (hw : logWidth 3 n ≤ w) :
+    (hn : 2 ≤ n) (hw : logWidth 3 n ≤ w) (hR : Fits w R)
+    (hWfit : ∀ i j : Fin n, Fits w (W i j)) :
     ∃ y : Data 22, Exec w amplifiedSetup (Data.init (R :: n :: flattenMatrix W)) y 5 ∧
+      y.Bounded w ∧
       y.mem = (Data.init (r := 22) (R :: n :: flattenMatrix W)).mem ∧
       y.regs srcBase = 3 ∧ y.regs nOrig = n ∧ y.regs numTrials = R := by
   have hws := fits_workspace_of_logWidth_three hn hw
+  have hinf : InputFits w (R :: n :: flattenMatrix W) :=
+    ⟨by simp only [List.length_cons, length_flattenMatrix]; fits,
+      List.forall_mem_cons.mpr ⟨hR, (inputFits_single_of_entries hn hw hWfit).2⟩⟩
   have hm1 : (Data.init (r := 22) (R :: n :: flattenMatrix W)).mem 1 = R := rfl
   have hm2 : (Data.init (r := 22) (R :: n :: flattenMatrix W)).mem 2 = n := rfl
-  wram_exec * [amplifiedSetup, hm1, hm2]
-  exact ⟨rfl, by wram_simp⟩
+  obtain ⟨y, hy, hpost⟩ : ∃ y : Data 22,
+      Exec w amplifiedSetup (Data.init (R :: n :: flattenMatrix W)) y 5 ∧
+      y.mem = (Data.init (r := 22) (R :: n :: flattenMatrix W)).mem ∧
+      y.regs srcBase = 3 ∧ y.regs nOrig = n ∧ y.regs numTrials = R := by
+    wram_exec * [amplifiedSetup, hm1, hm2]
+    exact ⟨rfl, by wram_simp⟩
+  exact ⟨y, hy, hy.bounded (Data.Bounded.init hinf), hpost⟩
 
 /-- **`amplifiedCode` runs amplified Karger.** At word size `w ≥ logWidth 3 n` with `1 ≤ R`,
 `R < 2 ^ w` and `totalDoubledWeight W < 2 ^ w`, `amplifiedCode` on `R :: n :: flattenMatrix W` runs
@@ -694,7 +733,9 @@ theorem amplifiedCode_law {R n w : ℕ} {W : Fin n → Fin n → ℕ}
       (R * (50 * n ^ 2 + 12 * n + 30) + 15) (R * (n - 2)) (fun y => y.regs bestVal)
       (OracleComp.evalWith (fun _ => Lean.Karger.answerLaw ⟨n, W⟩) (Lean.Karger.minRuns R)) := by
   have hws := fits_workspace_of_logWidth_three hn hw
-  obtain ⟨y_s, e_s, hm_s, hsb_s, hn_s, hnt_s⟩ := amplifiedSetup_exec (R := R) (W := W) hn hw
+  obtain ⟨y_s, e_s, _, hm_s, hsb_s, hn_s, hnt_s⟩ :=
+    amplifiedSetup_exec (R := R) (W := W) hn hw hR_fit
+      fun i j => htot.of_le (entry_le_totalDoubledWeight W i j)
   exact (ExecRandLaw.seq_det e_s.within (ampCore_law hR hn hW hsb_s hn_s hnt_s
     (by fits) hws hR_fit htot (hm_s ▸ holdsMatrix_init_amplified W))).mono
     (fun _ h => hm_s ▸ h) (by omega) le_rfl
@@ -801,10 +842,14 @@ theorem logLoop_exec {w n : ℕ} {x : Data 22} (hn : 1 ≤ n)
     (idx := idx) (by decide) (by decide) (by decide) hn hone hrem hidx hn_fit hlg_fit
   exact ⟨y, he, hm, by regs_frame, by regs_frame, hidx'⟩
 
+/-- Setup for `highProbCode` on `Data.init (n :: flattenMatrix W)`: computes `highProbTrials n` in
+`4 * Nat.log 2 n + 13` steps and certifies `y.Bounded w` under `logWidth 3 n ≤ w` and
+elementwise `∀ i j, Fits w (W i j)`. -/
 theorem highProbSetup_exec {w n : ℕ} {W : Fin n → Fin n → ℕ}
-    (hn : 2 ≤ n) (hw : logWidth 3 n ≤ w) :
+    (hn : 2 ≤ n) (hw : logWidth 3 n ≤ w) (hWfit : ∀ i j : Fin n, Fits w (W i j)) :
     ∃ y : Data 22,
       ExecWithin w highProbSetup (Data.init (n :: flattenMatrix W)) y (4 * Nat.log 2 n + 13) ∧
+      y.Bounded w ∧
       y.mem = (Data.init (r := 22) (n :: flattenMatrix W)).mem ∧
       y.regs srcBase = 2 ∧
       y.regs nOrig = n ∧
@@ -816,11 +861,13 @@ theorem highProbSetup_exec {w n : ℕ} {W : Fin n → Fin n → ℕ}
   have hshr : (n * (n - 1)) >>> 1 = n * (n - 1) / 2 := by rw [Nat.shiftRight_eq_div_pow, pow_one]
   have hhp_eq : n * (n - 1) / 2 * (Nat.log 2 n + 2) = highProbTrials n := rfl
   have hm1 : (Data.init (r := 22) (n :: flattenMatrix W)).mem 1 = n := rfl
+  refine WP.exists_execWithin
+    (WP.bounded (Data.Bounded.init (inputFits_single_of_entries hn hw hWfit)) ?_)
   wram_exec * [highProbSetup, hm1]
   wram_call (logLoop_exec (w := w) (n := n) (by omega) (by wram_simp) (by wram_simp) (by wram_simp)
     (by wram_simp) (by fits) (by fits)) with s₅ ⟨hm5, ho5, hn5, hidx5⟩
   wram_exec * [hshr, hhp_eq]
-  exact ⟨hm5, by wram_simp [hn5]⟩
+  exact fun hbound => ⟨by omega, hbound, hm5, by wram_simp [hn5]⟩
 
 /-- The setup's `4 log₂ n + 13` instructions, the `highProbTrials n` trials'
 `highProbTrials n (50 n² + 12 n + 30) + 8` and the final halt fit in `highProbTime n`. -/
@@ -875,7 +922,8 @@ theorem highProbCode_law {n w : ℕ} {W : Fin n → Fin n → ℕ}
       (OracleComp.evalWith (fun _ => Lean.Karger.answerLaw ⟨n, W⟩)
         (Lean.Karger.minRuns (highProbTrials n))) := by
   have hws := fits_workspace_of_logWidth_three hn hw
-  obtain ⟨y_s, e_s, hm_s, hsb_s, hn_s, hnt_s⟩ := highProbSetup_exec (W := W) hn hw
+  obtain ⟨y_s, e_s, _, hm_s, hsb_s, hn_s, hnt_s⟩ :=
+    highProbSetup_exec (W := W) hn hw fun i j => htot.of_le (entry_le_totalDoubledWeight W i j)
   exact (ExecRandLaw.seq_det e_s (ampCore_law (highProbTrials_pos hn) hn hW hsb_s hn_s hnt_s
     (by fits) (by fits) (fits_highProbTrials_of_logWidth_three hn hw)
     htot (hm_s ▸ holdsMatrix_init_single W))).mono (fun _ h => hm_s ▸ h) (by omega) le_rfl
@@ -886,8 +934,8 @@ At word size `w ≥ logWidth 3 n` when `2 ≤ n` and `totalDoubledWeight W < 2 ^
 2. executes at most `highProbTrials n * (n - 2)` `rand` calls;
 3. on every supported branch, outputs `cutWeight W C ≥ minCut W` for a genuine non-trivial cut `C`
    of `W` while modifying memory only in `[2 + n * n, 2 + 2 * (n * n) + n)`;
-4. when `0 < minCut W` (excluded only for proof convenience; `S = 0` contraction still halts
-   fault-free with a valid cut weight), misses `minCut W` with probability at most `1 / (2 * n)`. -/
+4. misses `minCut W` with probability at most `1 / (2 * n)` (with probability `0` when
+   `minCut W = 0`, since every contraction trial outputs `0`). -/
 theorem highProbProgram_spec {n w : ℕ} {W : Fin n → Fin n → ℕ}
     (hn : 2 ≤ n) (hW : IsMultigraph W)
     (hw : logWidth 3 n ≤ w) (htot : Fits w (totalDoubledWeight W)) :
@@ -903,33 +951,25 @@ theorem highProbProgram_spec {n w : ℕ} {W : Fin n → Fin n → ℕ}
         minCut W ≤ cutWeight W C ∧
         Modifies (Finset.Ico (2 + n * n) (2 + 2 * (n * n) + n))
           (Data.init (r := 22) input).mem y.mem) ∧
-    (0 < minCut W →
-      (evalRand w highProbProgram (highProbTime n) (.init input)).toOuterMeasure
-          {cfg | ∀ v y, cfg = .halted v y → (v : ℕ∞) ≠ minCut W} ≤
-        (1 : ℝ≥0∞) / ((2 * n : ℕ) : ℝ≥0∞)) := by
+    (evalRand w highProbProgram (highProbTime n) (.init input)).toOuterMeasure
+        {cfg | ∀ v y, cfg = .halted v y → (v : ℕ∞) ≠ minCut W} ≤
+      (1 : ℝ≥0∞) / ((2 * n : ℕ) : ℝ≥0∞) := by
   intro input
   obtain ⟨hhalt, hcalls, hpost, -, hmiss⟩ :=
     program_of_law (highProbCode_law hn hW hw htot) (highProbTime_bound hn)
       (inputFits_single hn hw htot) fun _ hv =>
         Lean.Karger.exists_cut_of_mem_support_answerLaw hn hW
           (Lean.Karger.mem_support_minRuns (Nat.one_le_iff_ne_zero.mp (highProbTrials_pos hn)) hv)
-  exact ⟨hhalt, hcalls, hpost, fun hmin =>
-    (hmiss.trans (Lean.Karger.minRuns_ne_minCut_le hn hW hmin _)).trans (highProb_failure_le hn)⟩
-
-/-- `highProbProgram` misses `minCut W` with probability at most `1 / n`, unconditionally without
-`2 ≤ n` or `0 < minCut W`: for `n < 2` the bound `1 / n` is at least `1`, and for `2 ≤ n` with
-`minCut W = 0` every contraction trial outputs `0`. -/
-theorem highProbProgram_failure_le_inv_n {n w : ℕ} {W : Fin n → Fin n → ℕ}
-    (hW : IsMultigraph W)
-    (hw : logWidth 3 n ≤ w) (htot : Fits w (totalDoubledWeight W)) :
-    (evalRand w highProbProgram (highProbTime n) (.init (n :: flattenMatrix W))).toOuterMeasure
-        {cfg | ∀ v y, cfg = .halted v y → (v : ℕ∞) ≠ minCut W} ≤
-      (1 : ℝ≥0∞) / (n : ℝ≥0∞) :=
-  program_failure_le_inv_n fun hn =>
-    ⟨_, _, _, _, highProbCode_law hn hW hw htot, highProbTime_bound hn,
-      fun hpos => (Lean.Karger.minRuns_ne_minCut_le hn hW hpos _).trans (highProb_failure_le hn),
-      fun hzero _ hv => Lean.Karger.eq_zero_of_mem_support_answerLaw hn hW hzero
-        (Lean.Karger.mem_support_minRuns (Nat.one_le_iff_ne_zero.mp (highProbTrials_pos hn)) hv)⟩
+  refine ⟨hhalt, hcalls, hpost, ?_⟩
+  rcases eq_zero_or_pos (minCut W) with hzero | hmin
+  · refine (hmiss.trans_eq ((PMF.toOuterMeasure_apply_eq_zero_iff _ _).mpr
+      (Set.disjoint_left.mpr fun v hv hne => hne ?_))).trans zero_le
+    rw [Lean.Karger.eq_zero_of_mem_support_answerLaw hn hW hzero
+      (Lean.Karger.mem_support_minRuns (Nat.one_le_iff_ne_zero.mp (highProbTrials_pos hn)) hv),
+      hzero]
+    rfl
+  · exact (hmiss.trans (Lean.Karger.minRuns_ne_minCut_le hn hW hmin _)).trans
+      (highProb_failure_le hn)
 
 end HighProb
 

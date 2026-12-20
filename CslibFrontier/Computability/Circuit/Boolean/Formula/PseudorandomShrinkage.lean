@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.Subbotovskaya
 public import CslibFrontier.Probability.KWiseIndependent
 public import Mathlib.Algebra.BigOperators.Expect
+import Mathlib.Algebra.Order.Archimedean.Real.Basic
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
@@ -499,22 +500,32 @@ theorem expect_comp_eq_sum_fiber {α Y R : Type*} [Fintype α] [DecidableEq α] 
   simp_rw [Finset.expect_mul]
 
 /-- Factor the fiber probability of a product-independent decoding map into a coordinate product. -/
-theorem expect_decode_fiber_eq_prod {n : ℕ} {Y R : Type*} [Fintype Y] [Nonempty Y]
+theorem expect_decode_fiber_eq_prod {n : ℕ} {Y R : Type*} [Fintype Y]
     [Semifield R] [CharZero R] (decode : Y → Option Bool) (ρ : PartialAssignment (Fin n)) :
     (𝔼 y : Fin n → Y, if (fun j => decode (y j)) = ρ then (1 : R) else 0) =
       ∏ j, (𝔼 y, if decode y = ρ j then (1 : R) else 0) := by
   classical
-  have hpoint (y : Fin n → Y) :
-      (if (fun j => decode (y j)) = ρ then (1 : R) else 0) =
-        ∏ j, if decode (y j) = ρ j then (1 : R) else 0 := by
-    by_cases h : (fun j => decode (y j)) = ρ
-    · simp [congrFun h]
-    · simp only [h, ite_false]
-      obtain ⟨j, hj⟩ := not_forall.mp fun hall => h (funext hall)
-      exact (Finset.prod_eq_zero (Finset.mem_univ j) (by simp [hj])).symm
-  simp_rw [hpoint]
-  exact (Probability.isKWiseIndependentHash_id (X := Fin n) (Y := Y) n).expect_prod
-    (T := Finset.univ) (by simp) (fun j y => if decode y = ρ j then (1 : R) else 0)
+  by_cases hY : Nonempty Y
+  · have hpoint (y : Fin n → Y) :
+        (if (fun j => decode (y j)) = ρ then (1 : R) else 0) =
+          ∏ j, if decode (y j) = ρ j then (1 : R) else 0 := by
+      by_cases h : (fun j => decode (y j)) = ρ
+      · simp [congrFun h]
+      · simp only [h, ite_false]
+        obtain ⟨j, hj⟩ := not_forall.mp fun hall => h (funext hall)
+        exact (Finset.prod_eq_zero (Finset.mem_univ j) (by simp [hj])).symm
+    simp_rw [hpoint]
+    exact (Probability.isKWiseIndependentHash_id (X := Fin n) (Y := Y) n).expect_prod
+      (T := Finset.univ) (by simp) (fun j y => if decode y = ρ j then (1 : R) else 0)
+  · have : IsEmpty Y := not_nonempty_iff.mp hY
+    cases n with
+    | zero =>
+      have hfun : ∀ y : Fin 0 → Y, (fun j => decode (y j)) = ρ :=
+        fun _ => funext fun j => Fin.elim0 j
+      simp [hfun]
+    | succ k =>
+      have : IsEmpty (Fin (k + 1) → Y) := ⟨fun f => IsEmpty.false (f 0)⟩
+      simp
 
 private theorem BlockTree.expect_restrictedCost_le_of_independent {n : ℕ} {Y : Type*}
     [Fintype Y] (decode : Y → Option Bool) {c : ℝ} (hc : 0 ≤ c)
@@ -547,7 +558,7 @@ private theorem BlockTree.expect_restrictedCost_le_of_independent {n : ℕ} {Y :
 theorem expect_formulaSize_comp_hashFill_le_of_independent {n : ℕ} {ι Y : Type*}
     [Fintype ι] [Fintype Y] [DecidableEq Y] [Nonempty Y]
     {h : ι → Fin n → Y} {d : ℕ} (hd : 1 ≤ d)
-    (hh : Probability.IsKWiseIndependentHash d h) (decode : Y → Option Bool) {c : ℝ} (hc : 0 ≤ c)
+    (hh : Probability.IsKWiseIndependentHash d h) (decode : Y → Option Bool) {c : ℝ}
     (hind : ∀ G : Formula signature n,
       (𝔼 y : Fin n → Y, (formulaSize (G.eval interpretation ∘
         PartialAssignment.fill (fun j => decode (y j))) : ℝ)) ≤
@@ -556,6 +567,44 @@ theorem expect_formulaSize_comp_hashFill_le_of_independent {n : ℕ} {ι Y : Typ
     ((𝔼 i, (formulaSize (f ∘ PartialAssignment.fill (fun j => decode (h i j))) : ℚ≥0) : ℚ≥0) :
         ℝ) ≤
       (2 * c + 8 / (d : ℝ)) * (formulaSize f : ℝ) + 2 := by
+  by_cases hn : n = 0
+  · subst hn
+    have hconst : f = fun _ => f (fun i => Fin.elim0 i) :=
+      funext fun _ => congrArg f (funext fun j => Fin.elim0 j)
+    have hf0 : formulaSize f = 0 := by rw [hconst, formulaSize_const]
+    have hcomp0 : ∀ i : ι,
+        formulaSize (f ∘ PartialAssignment.fill (fun j => decode (h i j))) = 0 := by
+      intro i
+      have hfi : (f ∘ PartialAssignment.fill (fun j => decode (h i j))) =
+          fun _ => f (fun j => Fin.elim0 j) :=
+        funext fun _ => congrArg f (funext fun j => Fin.elim0 j)
+      rw [hfi, formulaSize_const]
+    simp [hf0, hcomp0]
+  have hc : 0 ≤ c := by
+    obtain ⟨m, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hn
+    let witness : ℕ → Formula signature (m + 1) :=
+      Nat.rec (Formula.input 0) fun _ acc => acc.and (Formula.input 0)
+    have hleaf : ∀ k : ℕ, (witness k).leafSize = k + 1 := by
+      intro k
+      induction k with
+      | zero => simp [witness, Formula.leafSize_input]
+      | succ k ih =>
+        change ((witness k).and (Formula.input 0)).leafSize = k + 1 + 1
+        simp [Formula.leafSize_and, ih, Formula.leafSize_input]
+    by_contra! hc_neg
+    obtain ⟨k, hk⟩ := exists_nat_gt (-1 / c)
+    have h0 : (0 : ℝ) ≤ 𝔼 y : Fin (m + 1) → Y,
+        (formulaSize ((witness k).eval interpretation ∘
+          PartialAssignment.fill (fun j => decode (y j))) : ℝ) :=
+      Finset.expect_nonneg fun _ _ => Nat.cast_nonneg _
+    have hle := h0.trans (hind (witness k))
+    rw [hleaf k] at hle
+    push_cast at hle
+    have hk1 : -1 / c < (k : ℝ) + 1 := by linarith
+    have hc_mul : ((k : ℝ) + 1) * c < (-1 / c) * c :=
+      mul_lt_mul_of_neg_right hk1 hc_neg
+    have h1 : (-1 / c) * c = -1 := by rw [neg_div, one_div, neg_mul, inv_mul_cancel₀ hc_neg.ne]
+    linarith
   obtain ⟨F, hF, hsize⟩ := exists_computes_leafSize_eq f
   obtain ⟨T, ht, he, hl, hblocks⟩ := BlockTree.exists_blockTree_decomp hd F
   have heval : T.eval = f := funext fun x => (he x).trans (hF x)

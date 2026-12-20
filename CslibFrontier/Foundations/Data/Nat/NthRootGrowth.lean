@@ -39,6 +39,7 @@ a hub such as `CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure`.
   `2 ^ (c₀ * (log₂ (V + S) + 1) ^ k₀)` is eventually at most `2 ^ Nat.nthRoot r n`.
 * `Nat.eventually_poly_two_pow_nthRoot_le_two_pow`: for `d_p < r`, stretched-exponential
   domination `K * (2 ^ Nat.nthRoot r (C_p * (n + 1) ^ d_p) + 1) ^ d_o ≤ 2 ^ n`.
+* `Nat.nthRoot_add_one_pow_le`: `(Nat.nthRoot a m + 1) ^ a ≤ 2 ^ a * m` for `0 < m`.
 -/
 
 public section
@@ -185,3 +186,14 @@ theorem Nat.eventually_poly_two_pow_nthRoot_le_two_pow {d_p r : ℕ} (hr : d_p <
     exact (Nat.mul_le_mul_right a (Nat.mul_le_mul_left 2 (le_max_left d_o 1))).trans h2Da
   rw [Nat.mul_add, Nat.mul_one]
   omega
+
+/-- Upper power bound `(Nat.nthRoot a m + 1) ^ a ≤ 2 ^ a * m` for `0 < m`. -/
+theorem Nat.nthRoot_add_one_pow_le {a m : ℕ} (hm : 0 < m) :
+    (Nat.nthRoot a m + 1) ^ a ≤ 2 ^ a * m := by
+  rcases eq_or_ne a 0 with rfl | ha
+  · simpa using Nat.succ_le_of_lt hm
+  have h1 : 1 ≤ Nat.nthRoot a m := (Nat.le_nthRoot_iff ha).2 (by simpa using Nat.succ_le_of_lt hm)
+  calc (Nat.nthRoot a m + 1) ^ a
+      ≤ (2 * Nat.nthRoot a m) ^ a := Nat.pow_le_pow_left (by omega) a
+    _ = 2 ^ a * (Nat.nthRoot a m) ^ a := mul_pow _ _ _
+    _ ≤ 2 ^ a * m := Nat.mul_le_mul_left _ (Nat.pow_nthRoot_le (.inl ha))

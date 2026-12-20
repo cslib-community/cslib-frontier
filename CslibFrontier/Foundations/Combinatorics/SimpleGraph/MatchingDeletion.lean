@@ -18,15 +18,17 @@ import Mathlib.Algebra.BigOperators.Ring.Finset
 # Matching estimates under vertex deletion
 
 Deleting a set of vertices destroys at most one matched edge per deletion. In the remaining
-graph, assign one unit to each component, two extra units to each odd component, and allow two
-units of slack for each isolate. This total fits in the vertex count. These two estimates
+graph, assign one unit to each component in a given set, two more to each odd component,
+and allow two units of slack for each isolate. We can cover this total by retaining at most
+three vertices per component in the given set and at most two elsewhere. These two estimates
 let us apply Tutte–Berge to the crossing graph of a subcube partition.
 
 ## Main results
 
 * `SimpleGraph.ncard_isolated_univ` preserves isolated vertex count under full-set induction.
+* `SimpleGraph.isolated_supp_eq` characterizes the component of an isolated vertex.
 * `SimpleGraph.Subgraph.IsMatching.exists_subset_compl` retains a large matching.
-* `SimpleGraph.oddComponents_add_components_le` bounds the weighted component count.
+* `SimpleGraph.exists_small_components_subset` retains a large subset with small components.
 -/
 
 public section
@@ -42,6 +44,15 @@ theorem ncard_isolated_univ {V : Type*} (G : SimpleGraph V) :
   · exact fun i hi j => hi ⟨j, trivial⟩
   · exact fun _ _ _ _ h => Subtype.ext h
   · exact fun i hi => ⟨⟨i, trivial⟩, fun j => hi j, rfl⟩
+
+/-- The component of an isolated vertex consists just of that vertex. -/
+theorem isolated_supp_eq {V : Type*} {G : SimpleGraph V} {i : V} (hi : G.IsIsolated i) :
+    (G.connectedComponentMk i).supp = {i} := by
+  refine Set.eq_singleton_iff_unique_mem.mpr ⟨rfl, ?_⟩
+  intro j hj
+  by_contra hne
+  obtain ⟨k, hk⟩ := (SimpleGraph.ConnectedComponent.exact hj).nonempty_neighborSet_right hne
+  exact hi k hk
 
 variable {V : Type*} [Finite V] {G : SimpleGraph V}
 
@@ -97,15 +108,17 @@ private theorem singleton_components_le (G : SimpleGraph V) :
   exact hw.ne (hvx.trans hwx.symm)
 
 /-- An odd component other than a singleton has at least three vertices. An even component
-pays only for its own contribution to the total number of components. -/
-theorem oddComponents_add_components_le (G : SimpleGraph V) :
-    2 * G.oddComponents.ncard + Nat.card G.ConnectedComponent ≤
-      Nat.card V + 2 * {v : V | G.IsIsolated v}.ncard := by
+contributes at most one unit, depending on whether it belongs to `E`. -/
+private theorem oddComponents_add_components_le_sum (G : SimpleGraph V)
+    [Fintype G.ConnectedComponent] (E : Set G.ConnectedComponent) [DecidablePred (· ∈ E)] :
+    2 * G.oddComponents.ncard + E.ncard ≤
+      (∑ c : G.ConnectedComponent, min (if c ∈ E then 3 else 2) c.supp.ncard) +
+        2 * {v : V | G.IsIsolated v}.ncard := by
   classical
-  let := Fintype.ofFinite G.ConnectedComponent
   have bound (c : G.ConnectedComponent) :
-      2 * (if c ∈ G.oddComponents then 1 else 0) + 1 ≤
-        c.supp.ncard + 2 * (if c.supp.ncard = 1 then 1 else 0) := by
+      2 * (if c ∈ G.oddComponents then 1 else 0) + (if c ∈ E then 1 else 0) ≤
+        min (if c ∈ E then 3 else 2) c.supp.ncard +
+          2 * (if c.supp.ncard = 1 then 1 else 0) := by
     have := (Set.ncard_pos (Set.toFinite _)).mpr c.nonempty_supp
     simp only [oddComponents, Set.mem_ofPred_eq, Nat.odd_iff]
     split_ifs <;> omega
@@ -114,12 +127,77 @@ theorem oddComponents_add_components_le (G : SimpleGraph V) :
     rw [← Finset.card_filter, ← Set.ncard_coe_finset]
     simp
   have hs := sum_le_sum (s := univ) fun c _ => bound c
-  rw [sum_add_distrib, sum_add_distrib, ← mul_sum, ← mul_sum, count, sum_const, card_univ,
-    smul_eq_mul, mul_one, G.sum_connectedComponent_ncard_supp] at hs
+  rw [sum_add_distrib, sum_add_distrib, ← mul_sum, ← mul_sum, count, count] at hs
   have hsing := count {c : G.ConnectedComponent | c.supp.ncard = 1}
   simp only [Set.mem_ofPred_eq] at hsing
   rw [hsing] at hs
-  rw [Nat.card_eq_fintype_card]
   exact hs.trans (Nat.add_le_add_left (Nat.mul_le_mul_left _ (singleton_components_le G)) _)
+
+omit [Finite V] in
+/-- Retain up to three vertices per component in `E`, and at most two per component
+outside `E`. Each retained triple contains every retained vertex in its original component. -/
+theorem exists_small_components_subset (G : SimpleGraph V) (S : Set V) [Finite S]
+    (E : Set (G.induce S).ConnectedComponent) :
+    ∃ U : Finset V, (U : Set V) ⊆ S ∧
+      (∀ i ∈ U, ∃ T : Finset V, T ⊆ U ∧ i ∈ T ∧ T.card ≤ 3 ∧
+        (∀ j ∈ T, ∀ k ∈ U, G.Adj j k → k ∈ T) ∧
+        (T.card = 3 → ∃ c ∈ E, (T : Set V) ⊆ Subtype.val '' c.supp ∧
+          ∀ j ∈ U, j ∉ T → ∀ x : S, x ∈ c.supp → x.val ≠ j)) ∧
+      2 * (G.induce S).oddComponents.ncard + E.ncard ≤
+        U.card + 2 * {v | (G.induce S).IsIsolated v}.ncard := by
+  classical
+  let H := G.induce S
+  let := Fintype.ofFinite H.ConnectedComponent
+  let r (c : H.ConnectedComponent) := if c ∈ E then 3 else 2
+  have ex (c : H.ConnectedComponent) :
+      ∃ T : Finset V, (T : Set V) ⊆ Subtype.val '' c.supp ∧
+        T.card = min (r c) c.supp.ncard := by
+    obtain ⟨t, ht, hcard⟩ := Set.exists_subset_card_eq (min_le_right (r c) c.supp.ncard)
+    refine ⟨(t.toFinite.image Subtype.val).toFinset, ?_, ?_⟩
+    · rw [Set.Finite.coe_toFinset]
+      exact Set.image_mono ht
+    · rw [← Set.ncard_eq_toFinset_card _ (t.toFinite.image Subtype.val),
+        Set.ncard_image_of_injective _ Subtype.val_injective, hcard]
+  choose T hT hs using ex
+  have hd : (↑(univ : Finset H.ConnectedComponent) : Set _).PairwiseDisjoint T := by
+    intro c _ d _ hne
+    apply Finset.disjoint_left.mpr
+    intro v hc hd
+    obtain ⟨x, hx, rfl⟩ := hT c hc
+    obtain ⟨y, hy, he⟩ := hT d hd
+    have : y = x := Subtype.ext he
+    subst y
+    exact hne (ConnectedComponent.eq_of_common_vertex hx hy)
+  refine ⟨univ.biUnion T, ?_, ?_, ?_⟩
+  · intro i hi
+    obtain ⟨c, _, hic⟩ := mem_biUnion.mp hi
+    obtain ⟨x, _, rfl⟩ := hT c hic
+    exact x.property
+  · intro i hi
+    obtain ⟨c, hc, hic⟩ := mem_biUnion.mp hi
+    have hlim := (hs c).trans_le (min_le_left ..)
+    refine ⟨T c, fun j hj => mem_biUnion.mpr ⟨c, hc, hj⟩, hic, ?_, ?_, ?_⟩
+    · exact hlim.trans (by unfold r; split <;> decide)
+    · intro j hj k hk ha
+      obtain ⟨d, _, hkd⟩ := mem_biUnion.mp hk
+      obtain ⟨x, hx, rfl⟩ := hT c hj
+      obtain ⟨y, hy, rfl⟩ := hT d hkd
+      have hyc := (c.mem_supp_congr_adj (show H.Adj x y from ha)).mp hx
+      rwa [ConnectedComponent.eq_of_common_vertex hyc hy]
+    · intro hthree
+      refine ⟨c, ?_, hT c, ?_⟩
+      · by_contra he
+        simp [r, he, hthree] at hlim
+      intro j hj hjT x hx he
+      subst j
+      obtain ⟨d, _, hxd⟩ := mem_biUnion.mp hj
+      obtain ⟨y, hy, he⟩ := hT d hxd
+      have : y = x := Subtype.ext he
+      subst y
+      apply hjT
+      rwa [ConnectedComponent.eq_of_common_vertex hx hy]
+  · rw [card_biUnion hd]
+    simp_rw [hs]
+    exact oddComponents_add_components_le_sum H E
 
 end SimpleGraph

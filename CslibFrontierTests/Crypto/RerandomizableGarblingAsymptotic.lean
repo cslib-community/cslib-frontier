@@ -382,6 +382,45 @@ theorem xorToyFamily_explainRerandSecure :
     (fun _ _ p q L _ _ _ => (xorWords_assoc L p q).symm)
     xorToyFamily_rerandPrivacy
 
+/-! ### External-module projection witnesses for `toFiniteRC` and `toFiniteInvertible` -/
+
+example {Fn : Type} (W : WordRerandomizableGarbling Fn) (rc : W.RandomnessComposition)
+    (hinv : W.WordInvertible rc) (k : ℕ) (f : Fn)
+    (r : BitString (W.coinLen k f)) (r₁ r₂ : BitString (W.rerandCoinLen k f)) :
+    (W.toFiniteRC rc k f).explainGb r r₁ =
+        BitString.ofList (W.coinLen k f) (rc.explainGb k f (List.ofFn r) (List.ofFn r₁)) ∧
+      (W.toFiniteRC rc k f).explainRerand r₁ r₂ =
+        BitString.ofList (W.rerandCoinLen k f)
+          (rc.explainRerand k f (List.ofFn r₁) (List.ofFn r₂)) ∧
+      (W.toFiniteInvertible hinv k f).unexplainGb r r₁ =
+        BitString.ofList (W.coinLen k f) (hinv.unexplainGb k f (List.ofFn r) (List.ofFn r₁)) ∧
+      (W.toFiniteInvertible hinv k f).invRerand r₁ =
+        BitString.ofList (W.rerandCoinLen k f) (hinv.invRerand k f (List.ofFn r₁)) := by
+  simp only [WordRerandomizableGarbling.toFiniteRC_explainGb,
+    WordRerandomizableGarbling.toFiniteRC_explainRerand,
+    WordRerandomizableGarbling.toFiniteInvertible_unexplainGb,
+    WordRerandomizableGarbling.toFiniteInvertible_invRerand]
+  exact ⟨rfl, rfl, rfl, rfl⟩
+
+example (k : ℕ) (f : Bool) (r : BitString (xorToyFamily.coinLen k f))
+    (r' : BitString (xorToyFamily.rerandCoinLen k f)) :
+    (xorToyFamily.toFiniteInvertible xorToyInvertible k f).unexplainGb r r' =
+        BitString.ofList (k + 1) (xorWords (List.ofFn r) (List.ofFn r')) ∧
+      (xorToyFamily.toFiniteInvertible xorToyInvertible k f).invRerand r' = r' := by
+  simp only [WordRerandomizableGarbling.toFiniteInvertible_unexplainGb,
+    WordRerandomizableGarbling.toFiniteInvertible_invRerand]
+  exact ⟨rfl, BitString.ofList_ofFn r'⟩
+
+example {Fn : Type} (W : WordRerandomizableGarbling Fn) (rc : W.RandomnessComposition)
+    (hinv : W.WordInvertible rc) (k : ℕ) (f : Fn)
+    (v : (W.toFinite k f).RerandView) (s : (W.toFinite k f).RerandCoins) :
+    List.ofFn ((W.toFiniteInvertible hinv k f).unexplainGb v.coins s) =
+      hinv.unexplainGb k f (List.ofFn v.coins) (List.ofFn s) := by
+  dsimp only [WordRerandomizableGarbling.toFinite] at v s ⊢
+  rw [WordRerandomizableGarbling.toFiniteInvertible_unexplainGb]
+  exact BitString.ofFn_ofList (hinv.unexplainGb_length k f (List.ofFn v.coins) (List.ofFn s)
+    List.length_ofFn List.length_ofFn)
+
 /-! ### Negative nonvacuity tests on a leaky rerandomizable family -/
 
 /-- A word-level family that is correct, efficient, and has invertible randomness composition,
@@ -832,14 +871,24 @@ example (p q L : ZMod 3) : toy.act (toy.comp p q) L = toy.act q (toy.act p L) :=
 -- Both reductions apply to the toy scheme.
 example (f : Bool) (x : Fin 1 → Bool)
     (D : toy.ExplainGbView → ProbComp Bool) :
-    toy.explainGbAdvantage toyRC f x D = toy.rerandAdvantage f x (toy.explainGbReduction f D) :=
+    Game.advantage (ProbComp.eval (toy.explainGbRealExperiment toyRC f x D))
+        (ProbComp.eval (toy.explainGbIdealExperiment f x D)) =
+      Game.advantage (ProbComp.eval (toy.rerandRealExperiment f x (toy.explainGbReduction f D)))
+        (ProbComp.eval (toy.rerandIdealExperiment f x (toy.explainGbReduction f D))) :=
   explainGbAdvantage_eq toyRC toyInvertible f x D
 
 example (f : Bool) (x : Fin 1 → Bool)
     (D : toy.ExplainRerandView → ProbComp Bool) :
-    toy.explainRerandAdvantage toyRC f x D ≤
-      toy.rerandAdvantage f x (toy.explainRerandReductionLeft toyInvertible f D) +
-        toy.rerandAdvantage f x (toy.explainRerandReductionRight f D) :=
+    Game.advantage (ProbComp.eval (toy.explainRerandRealExperiment toyRC f x D))
+        (ProbComp.eval (toy.explainRerandIdealExperiment f x D)) ≤
+      Game.advantage
+          (ProbComp.eval (toy.rerandRealExperiment f x
+            (toy.explainRerandReductionLeft toyInvertible f D)))
+          (ProbComp.eval (toy.rerandIdealExperiment f x
+            (toy.explainRerandReductionLeft toyInvertible f D))) +
+        Game.advantage
+          (ProbComp.eval (toy.rerandRealExperiment f x (toy.explainRerandReductionRight f D)))
+          (ProbComp.eval (toy.rerandIdealExperiment f x (toy.explainRerandReductionRight f D))) :=
   explainRerandAdvantage_le toyRC toyInvertible
     (fun p q L => show L + (p + q) = L + p + q by ring) f x D
 

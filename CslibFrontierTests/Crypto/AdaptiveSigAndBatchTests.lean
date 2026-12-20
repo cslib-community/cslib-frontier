@@ -7,24 +7,26 @@ Authors: Abdulrahman Diaa, Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Computational.BonehBoyenSig.FullAdaptive
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
+import CslibFrontier.Crypto.Computational.BatchVerify.Concrete
+import CslibFrontier.Crypto.Computational.BonehBoyenSig.FullSecurity
 import CslibFrontier.Crypto.Computational.CamenischLysyanskayaSig.Concrete
+import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
+import CslibFrontier.Crypto.Computational.GPVSignature.Concrete
 import CslibFrontier.Crypto.Computational.GPVSignature.Security
-import CslibFrontier.Crypto.Game.Forgery
-import CslibFrontier.Crypto.Protocols.BatchVerify
+import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Crypto.Protocols.DesignatedVerifierSig.Concrete
 import CslibFrontier.Crypto.Protocols.Threshold.DKGConcrete
 import CslibFrontier.Crypto.Protocols.UndeniableSig.Concrete
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Programming
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontierTests.Crypto.Pairing
-import Mathlib.Algebra.Field.ZMod
-import Mathlib.Data.ZMod.Units
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -192,7 +194,8 @@ inducing an exact `1 ≤ succProb(sdhGame ... (fullType2ToSDH ...))` witness at 
 theorem winZeroQueryForger11_sdh_lower_bound :
     Game.succProbability (fullEufCmaGame primePairing d11 winZeroQueryForger11) = 1 ∧
     (1 : ℝ≥0) ≤ Game.succProbability
-      (sdhGame primePairing d11 0 (fullType2ToSDH primePairing d11 0 0 winZeroQueryForger11)) := by
+      (sdhGame primePairing d11 0
+        (fullType2ToSDH primePairing d11 0 0 winZeroQueryForger11 ·)) := by
   have ht2 : Game.succProbability (fullType2Game primePairing d11 winZeroQueryForger11) = 1 := by
     refine succProb_eq_one_of_mass ?_
     unfold fullType2Game winZeroQueryForger11
@@ -231,7 +234,7 @@ concrete lower bound `9 / 10 ≤ succProb(sdhGame ... (fullType1ToSDH ...))` at 
 theorem winType1Forger11_sdh_lower_bound :
     Game.succProbability (fullType1Game primePairing d11 winType1Forger11) = 1 ∧
     (9 / 10 : ℝ≥0) ≤ Game.succProbability
-      (sdhGame primePairing d11 1 (fullType1ToSDH primePairing d11 1 1 winType1Forger11)) := by
+      (sdhGame primePairing d11 1 (fullType1ToSDH primePairing d11 1 1 winType1Forger11 ·)) := by
   have ht1 : Game.succProbability (fullType1Game primePairing d11 winType1Forger11) = 1 := by
     refine succProb_eq_one_of_mass ?_
     unfold fullType1Game winType1Forger11
@@ -313,12 +316,12 @@ theorem winType2Forger11_sdh_lower_bound :
     Game.succProbability (fullType2Game primePairing d11 winType2Forger11) = 1 ∧
     Game.succProbability (fullEufCmaGame primePairing d11 winType2Forger11) = 1 ∧
     (9 / 11 : ℝ≥0) ≤ Game.succProbability
-      (sdhGame primePairing d11 1 (fullType2ToSDH primePairing d11 1 1 winType2Forger11)) ∧
+      (sdhGame primePairing d11 1 (fullType2ToSDH primePairing d11 1 1 winType2Forger11 ·)) ∧
     (79 / 110 : ℝ≥0) ≤
       Game.succProbability
-        (sdhGame primePairing d11 1 (fullType1ToSDH primePairing d11 1 1 winType2Forger11)) +
+        (sdhGame primePairing d11 1 (fullType1ToSDH primePairing d11 1 1 winType2Forger11 ·)) +
       Game.succProbability
-        (sdhGame primePairing d11 1 (fullType2ToSDH primePairing d11 1 1 winType2Forger11)) := by
+        (sdhGame primePairing d11 1 (fullType2ToSDH primePairing d11 1 1 winType2Forger11 ·)) := by
   have ht2 : Game.succProbability (fullType2Game primePairing d11 winType2Forger11) = 1 := by
     refine succProb_eq_one_of_mass ?_
     unfold fullType2Game winType2Forger11
@@ -404,6 +407,70 @@ theorem replayForger11_succProb_zero :
     let _ : Inhabited (FullSig (P.G₀.Carrier desc) (P.G₀.order desc)) := ⟨⟨0, 0⟩⟩
     exact (fullScheme P desc).succProbability_eufCmaExperiment_le A
   exact ⟨hsuf, le_antisymm ((heuf primePairing d11 replayForger11).trans hsuf.le) zero_le⟩
+
+/-! ### Word-level boundary and `FullForger.IsPPT` witnesses (external `module` check) -/
+
+/-- Non-canonical salts (`s.salt ≥ q`) are rejected by `fullVerifyWord`, blocking modular salt
+malleability in `FullSUFCMA`. -/
+example (P : DecodablePairingGroupFamily)
+    (pk : FullPublicKeyWord P.toPairingGroupFamily) (m : ℕ) (s : FullSigWord) :
+    fullVerifyWord P pk m ⟨s.sigWord, s.salt + P.G₀.order pk.desc⟩ = false := by
+  simp [fullVerifyWord]
+
+/-- Non-canonical `G₀` words (`P.isElem₀ = false`) are rejected by `fullVerifyWord`. -/
+example (P : DecodablePairingGroupFamily)
+    (pk : FullPublicKeyWord P.toPairingGroupFamily) (m : ℕ) (s : FullSigWord)
+    (hbad : P.isElem₀ (pk.desc, s.sigWord) = false) :
+    fullVerifyWord P pk m s = false := by
+  simp [fullVerifyWord, hbad]
+
+/-- Non-trivial input-reading adaptive `FullForger`: reads `(n, pk)`, queries the signing oracle
+on `encNat (P.G₀.order pk.desc % (n + 1))`, and forms its candidate forgery from `(n, pk, reply)`.
+-/
+private def inputReadingFullForger (P : PairingGroupFamily) : FullForger P :=
+  fun n pk => do
+    let reply ← List.take (pk.g₀Word.length + 1) <$>
+      ProbOracleComp.query ((), Turing.MultiTapeTM.encNat (P.G₀.order pk.desc % (n + 1)))
+    return (n + pk.uWord.length, ⟨reply, pk.vWord.length⟩)
+
+/-- Non-vacuity witness for `FullForger.IsPPT` on `inputReadingFullForger`. -/
+private theorem inputReadingFullForger_isPPT (P : PairingGroupFamily) :
+    (inputReadingFullForger P).IsPPT := by
+  rw [FullForger.IsPPT]
+  realize_ppt [inputReadingFullForger]
+
+/-- External-`module` instantiation of `isPPT_fullType1QSDHAdversary` on the non-trivial adaptive
+forger `inputReadingFullForger`. -/
+private theorem fullType1QSDHAdversary_inputReadingFullForger_isPPT (P : PairingGroupFamily) :
+    QSDHAdversary.IsPPT
+      (fullType1QSDHAdversary P (fun n => n + 2) (inputReadingFullForger P)) :=
+  isPPT_fullType1QSDHAdversary P (by realize_ppt) (inputReadingFullForger_isPPT P)
+
+/-- External-`module` instantiation of `isPPT_fullType2QSDHAdversary` on the non-trivial adaptive
+forger `inputReadingFullForger`. -/
+private theorem fullType2QSDHAdversary_inputReadingFullForger_isPPT
+    (P : DecodablePairingGroupFamily) :
+    QSDHAdversary.IsPPT
+      (fullType2QSDHAdversary P (fun n => n + 2)
+        (inputReadingFullForger P.toPairingGroupFamily)) :=
+  isPPT_fullType2QSDHAdversary P (by realize_ppt)
+    (inputReadingFullForger_isPPT P.toPairingGroupFamily)
+
+/-- External-`module` instantiation of `QSDHHard.fullSufCma` and `QSDHHard.fullEufCma` on
+`inputReadingFullForger`. -/
+private theorem inputReadingFullForger_fullSufCma_and_fullEufCma_negligible
+    (P : DecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
+    (hqsdh : QSDHHard P.toPairingGroupFamily setup)
+    (hsetup : ∃ c k : ℕ, ∀ n, ∀ d ∈ (setup n).support, (P.G₀.encDesc d).length ≤ c * (n + 1) ^ k) :
+    Negligible (fun n =>
+        Game.succProbability (fullSufCmaWordGame P setup
+          (inputReadingFullForger P.toPairingGroupFamily) n)) ∧
+      Negligible (fun n =>
+        Game.succProbability (fullEufCmaWordGame P setup
+          (inputReadingFullForger P.toPairingGroupFamily) n)) :=
+  ⟨QSDHHard.fullSufCma P setup hqsdh hsetup _ (inputReadingFullForger_isPPT P.toPairingGroupFamily),
+    QSDHHard.fullEufCma P setup hqsdh hsetup _
+      (inputReadingFullForger_isPPT P.toPairingGroupFamily)⟩
 
 end CslibFrontierTests.Crypto.BonehBoyenFullAdaptive
 
@@ -676,6 +743,449 @@ theorem batch_negative_boundaries :
   refine ⟨?_, by decide, by decide, by decide, by decide, by decide, by decide⟩
   intro h
   exact h 2 (by omega) (by omega) (by decide)
+
+/-! ### Word-level Schnorr (`d23`) and shared-PK BLS (`d7`) batch verification & nonvacuity -/
+
+section WordBatchVerify
+
+open Cslib Cslib.Crypto Cslib.Crypto.Protocols.ROMSignature Turing.MultiTapeTM
+open CslibFrontierTests.Crypto.PrimeFieldGroups CslibFrontierTests.Crypto.Pairing
+open scoped NNReal
+
+private def d23 : schnorrDecodableGroups.Desc :=
+  ⟨23, 11, 2, by decide, by decide, by norm_num, by norm_num, by norm_num⟩
+
+private def schnorrEntry23 (pk msg : List Bool) (r s : ℕ) : WordSchnorrBatchEntry :=
+  ⟨pk, msg, encProd encBits encBits (r.bits, s.bits)⟩
+
+-- Valid 2-entry `d23` Schnorr batch, forged response, and non-canonical `pk`/`R` rejections.
+private example :
+    let pk := (8 : ℕ).bits
+    let e₀ := schnorrEntry23 pk [false] 4 5
+    let e₁ := schnorrEntry23 pk [true] 16 10
+    let eBadZ := schnorrEntry23 pk [true] 16 9
+    let ePadR : WordSchnorrBatchEntry :=
+      ⟨pk, [false], encProd encBits encBits ((4 : ℕ).bits ++ [false], (5 : ℕ).bits)⟩
+    schnorrDecodableGroups.batchSchnorrCheck d23 [e₀, e₁]
+      [(1 : ℕ).bits, (2 : ℕ).bits] [1, 3] = true ∧
+    schnorrDecodableGroups.batchSchnorrCheck d23 [e₀, eBadZ]
+      [(1 : ℕ).bits, (2 : ℕ).bits] [1, 3] = false ∧
+    schnorrDecodableGroups.batchSchnorrCheck d23
+      [schnorrEntry23 [] [false] 4 5] [(1 : ℕ).bits] [1] = false ∧
+    schnorrDecodableGroups.batchSchnorrCheck d23
+      [schnorrEntry23 (5 : ℕ).bits [false] 4 5] [(1 : ℕ).bits] [1] = false ∧
+    schnorrDecodableGroups.batchSchnorrCheck d23
+      [schnorrEntry23 (24 : ℕ).bits [false] 4 5] [(1 : ℕ).bits] [1] = false ∧
+    schnorrDecodableGroups.batchSchnorrCheck d23
+      [schnorrEntry23 ((8 : ℕ).bits ++ [false]) [false] 4 5] [(1 : ℕ).bits] [1] = false ∧
+    schnorrDecodableGroups.batchSchnorrCheck d23
+      [schnorrEntry23 pk [false] 5 5] [(1 : ℕ).bits] [1] = false ∧
+    schnorrDecodableGroups.batchSchnorrCheck d23 [ePadR] [(1 : ℕ).bits] [1] = false := by
+  simp only [DecodablePrimeOrderGroupFamily.batchSchnorrCheck, schnorrDecodableGroups_isElem]
+  decide
+
+private instance instFintypePrimeCarrier (p : PrimeDesc) :
+    Fintype (primeDecodablePairing.G₀.Carrier p) :=
+  @ZMod.fintype p.val ⟨p.property.ne_zero⟩
+
+-- Valid shared-PK BLS batch on `d7` (`sk = pk = 5`, hashes `[4, 6]`, sigs `[6, 2]`).
+private example :
+    let pk := (5 : ℕ).bits
+    let e₀ : WordBLSBatchEntry := ⟨[false], (6 : ℕ).bits⟩
+    let e₁ : WordBLSBatchEntry := ⟨[true], (2 : ℕ).bits⟩
+    primeDecodablePairing.batchBLSCheckShared d7 pk [e₀, e₁]
+      [(4 : ℕ).bits, (6 : ℕ).bits] [1, 3] = true := by
+  let e₀ : WordBLSBatchEntry := ⟨[false], (6 : ℕ).bits⟩
+  let e₁ : WordBLSBatchEntry := ⟨[true], (2 : ℕ).bits⟩
+  have hval : ∀ k : ℕ, k < 7 → ((k : ZMod 7).val).bits = k.bits := fun k hk => by
+    rw [ZMod.val_natCast_of_lt hk]
+  have h := primeDecodablePairing.batchBLSCheckShared_of_forall_verify d7 (5 : ZMod 7) [e₀, e₁]
+    (fun i => match i with | 0 => (4 : ZMod 7) | 1 => (6 : ZMod 7)) [1, 3] rfl (fun i => by
+      fin_cases i
+      · refine ⟨by decide, ?_⟩
+        simp only [primeDecodablePairing, DecodablePairingGroupFamily.ofDecodable,
+          primeDecodableFields, primeFields, PrimeOrderGroupFamily.self,
+          Fin.getElem_fin, List.getElem_cons_zero, e₀, e₁]
+        have : ZMod.val (4 : ZMod 7) = 4 := by decide
+        have : ZMod.val (5 : ZMod 7) = 5 := by decide
+        have : ZMod.val (1 : ZMod 7) = 1 := by decide
+        simp only [*]
+        decide
+      · refine ⟨by decide, ?_⟩
+        simp only [primeDecodablePairing, DecodablePairingGroupFamily.ofDecodable,
+          primeDecodableFields, primeFields, PrimeOrderGroupFamily.self,
+          Fin.getElem_fin, List.length_singleton, List.getElem_cons_succ, List.getElem_cons_zero,
+          e₀, e₁]
+        have : ZMod.val (6 : ZMod 7) = 6 := by decide
+        have : ZMod.val (5 : ZMod 7) = 5 := by decide
+        have : ZMod.val (1 : ZMod 7) = 1 := by decide
+        simp only [*]
+        decide)
+  have hpk : primeDecodablePairing.G₁.encode d7 (5 : ZMod 7) = (5 : ℕ).bits := hval 5 (by norm_num)
+  have hhs : (List.ofFn fun i : Fin [e₀, e₁].length =>
+      primeDecodablePairing.G₀.encode d7
+        (match i with | 0 => (4 : ZMod 7) | 1 => (6 : ZMod 7))) =
+      [(4 : ℕ).bits, (6 : ℕ).bits] := by
+    apply List.ext_getElem (by simp)
+    intro i hi _
+    match i with
+    | 0 =>
+      simpa [primeDecodablePairing, primeDecodableFields, primeFields] using hval 4 (by norm_num)
+    | 1 =>
+      simpa [primeDecodablePairing, primeDecodableFields, primeFields] using hval 6 (by norm_num)
+    | n + 2 => simp at hi
+  rw [hpk, hhs] at h
+  exact h
+
+-- Negative shared-PK BLS checks on `d7`: forged sig and non-canonical sigs/hashes.
+private example :
+    let pk := (5 : ℕ).bits
+    let e₀ : WordBLSBatchEntry := ⟨[false], (6 : ℕ).bits⟩
+    let eBadSig : WordBLSBatchEntry := ⟨[true], (3 : ℕ).bits⟩
+    primeDecodablePairing.batchBLSCheckShared d7 pk [e₀, eBadSig]
+      [(4 : ℕ).bits, (6 : ℕ).bits] [1, 3] = false ∧
+    primeDecodablePairing.batchBLSCheckShared d7 pk [⟨[true], (7 : ℕ).bits⟩]
+      [(6 : ℕ).bits] [1] = false ∧
+    primeDecodablePairing.batchBLSCheckShared d7 pk [⟨[true], (6 : ℕ).bits ++ [false]⟩]
+      [(6 : ℕ).bits] [1] = false ∧
+    primeDecodablePairing.batchBLSCheckShared d7 pk [e₀] [(7 : ℕ).bits] [1] = false ∧
+    primeDecodablePairing.batchBLSCheckShared d7 pk [e₀]
+      [(4 : ℕ).bits ++ [false]] [1] = false := by
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · refine Bool.eq_false_iff.mpr fun h => ?_
+    let e₀ : WordBLSBatchEntry := ⟨[false], (6 : ℕ).bits⟩
+    let eBadSig : WordBLSBatchEntry := ⟨[true], (3 : ℕ).bits⟩
+    have hval : ∀ k : ℕ, k < 7 → primeDecodablePairing.G₀.encode d7 (k : ZMod 7) = k.bits :=
+      fun k hk => by
+        change ((k : ZMod 7).val).bits = k.bits
+        rw [ZMod.val_natCast_of_lt hk]
+    have hiff := primeDecodablePairing.batchBLSCheckShared_iff_batchVerifyPairingShared d7
+      (5 : ZMod 7) [e₀, eBadSig] [(4 : ℕ).bits, (6 : ℕ).bits] [1, 3] rfl rfl
+      (fun i => match i with | 0 => (6 : ZMod 7) | 1 => (3 : ZMod 7))
+      (fun i => match i with | 0 => (4 : ZMod 7) | 1 => (6 : ZMod 7))
+      (fun i => by fin_cases i <;> exact hval _ (by norm_num))
+      (fun i => by fin_cases i <;> exact hval _ (by norm_num))
+    have hpair := hiff.mp h
+    simp only [batchVerifyPairingShared, Fin.getElem_fin, Fin.val_cast,
+      primeDecodablePairing, DecodablePairingGroupFamily.ofDecodable] at hpair
+    revert hpair
+    decide
+  · have hbad : primeDecodablePairing.isElem₀ (d7, (7 : ℕ).bits) = false := by decide
+    simp [DecodablePairingGroupFamily.batchBLSCheckShared, hbad]
+  · have hbad : primeDecodablePairing.isElem₀ (d7, (6 : ℕ).bits ++ [false]) = false := by decide
+    simp [DecodablePairingGroupFamily.batchBLSCheckShared, hbad]
+  · have hbad : primeDecodablePairing.isElem₀ (d7, (7 : ℕ).bits) = false := by decide
+    simp [DecodablePairingGroupFamily.batchBLSCheckShared, hbad]
+  · have hbad : primeDecodablePairing.isElem₀ (d7, (4 : ℕ).bits ++ [false]) = false := by decide
+    simp [DecodablePairingGroupFamily.batchBLSCheckShared, hbad]
+
+private theorem nine_div_112_le_of_uniform_zero {α : Type} [Fintype α] [Nonempty α] {n : ℕ}
+    (hcard : Fintype.card α = 7) {sample : ProbComp ℕ} {f : ℕ → α} (k : α → Game)
+    (hadv : Game.advantage ((ProbComp.eval sample).bind fun s => k (f s))
+      ((PMF.uniformOfFintype α).bind k) ≤ 1 / 2 ^ n)
+    (hn : 4 ≤ n) (a0 : α) (hk0 : k a0 = PMF.pure true) :
+    (9 / 112 : ℝ≥0) ≤ Game.succProbability ((ProbComp.eval sample).bind fun s => k (f s)) := by
+  have hunif : (1 / 7 : ℝ≥0) ≤ Game.succProbability ((PMF.uniformOfFintype α).bind k) := by
+    have hle : (7 : ℝ≥0∞)⁻¹ ≤ ((PMF.uniformOfFintype α).bind k) true := by
+      rw [PMF.bind_apply]
+      have hterm : (7 : ℝ≥0∞)⁻¹ ≤ (PMF.uniformOfFintype α a0) * (k a0) true := by
+        simp [PMF.uniformOfFintype_apply, hcard, hk0]
+      exact hterm.trans (le_tsum (fun a => (PMF.uniformOfFintype α a) * (k a) true) a0)
+    have htop : ((PMF.uniformOfFintype α).bind k) true ≠ ⊤ := PMF.apply_ne_top _ _
+    have hnn := ENNReal.toNNReal_mono htop hle
+    simpa [Game.succProbability, one_div, ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat] using hnn
+  have hpow : (1 / 2 ^ n : ℝ) ≤ 1 / 16 := by
+    have h16 : (16 : ℝ) ≤ 2 ^ n := by
+      exact_mod_cast (by simpa using Nat.pow_le_pow_right (by norm_num : 1 ≤ 2) hn : 2 ^ 4 ≤ 2 ^ n)
+    simpa [one_div] using inv_anti₀ (by norm_num) h16
+  have hadvR : |((Game.succProbability ((ProbComp.eval sample).bind fun s => k (f s))) : ℝ) -
+      Game.succProbability ((PMF.uniformOfFintype α).bind k)| ≤ 1 / 16 := by
+    rw [← Game.coe_advantage]
+    exact (NNReal.coe_mono hadv).trans (by simpa using hpow)
+  have hunifR : (1 / 7 : ℝ) ≤ Game.succProbability ((PMF.uniformOfFintype α).bind k) := by
+    exact_mod_cast hunif
+  have h9 : ((9 / 112 : ℝ≥0) : ℝ) = 9 / 112 := by norm_num
+  rw [← NNReal.coe_le_coe, h9]
+  linarith [(abs_le.mp hadvR).1]
+
+/-- Unconditional nonvacuity witness on fixed small group `d7`: an explicit uniform oracle-PPT
+batch forger breaks `batchSchnorrSmallGame` with probability at least `9 / 112` for `n ≥ 4`. -/
+theorem exists_ppt_breaking_batchSchnorrSmall_d7 :
+    ∃ A : ℕ → List Bool → FunctionOracleComp Bool (List WordSchnorrBatchEntry),
+      IsOraclePPT (encList encWordSchnorrBatchEntry) A ∧
+      ¬ Negligible fun n => Game.succProbability
+        (primeDecodableFields.batchSchnorrSmallGame n d7 1 1 (A n)) := by
+  refine ⟨batchSchnorrZeroSigForger [] [true], isOraclePPT_batchSchnorrZeroSigForger [] [true],
+    not_negligible_of_eventually_ge (c := 9 / 112) (by norm_num)
+      (Filter.eventually_atTop.mpr ⟨4, fun n hn => ?_⟩)⟩
+  let k : ZMod (primeDecodableFields.order d7) → Game := fun α =>
+    let pk := primeDecodableFields.encode d7 (α • primeDecodableFields.generator d7)
+    let entries : List WordSchnorrBatchEntry := [⟨pk, [true], encProd encBits encBits ([], [])⟩]
+    (ProbOracleComp.runWith
+      (fun q st => PMF.map (Prod.map List.ofFn id)
+        ((Protocols.ROMSignature.oracle (BitString 1) q.2).run st))
+      (primeDecodableFields.batchVerifySchnorrWordSmall d7 1 1 entries) []).bind fun res =>
+        PMF.pure ((res.1 && entries.all fun e => e.pk == pk) &&
+          entries.any fun e => !([] : List (List Bool)).contains e.msg)
+  have heq : primeDecodableFields.batchSchnorrSmallGame n d7 1 1
+        (batchSchnorrZeroSigForger [] [true] n) =
+      (ProbComp.eval (primeDecodableFields.sampleExp n d7)).bind fun s => k (s : ZMod _) := by
+    simp only [DecodablePrimeOrderGroupFamily.batchSchnorrSmallGame, batchSchnorrZeroSigForger,
+      runLoggedForger, Protocols.ROMSignature.routeWordProgram,
+      PrimeOrderGroupFamily.eval_schnorrSigKeyGen, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+      PMF.bind_map, runWith_norm, pmf_norm]
+    rfl
+  rw [heq]
+  have hk0 : k 0 = PMF.pure true := by
+    have hchk : ∀ c w : List Bool,
+        primeDecodableFields.batchSchnorrCheck d7
+          [⟨[], [true], encProd encBits encBits ([], [])⟩] [c] [ofBits w] = true := fun c w => by
+      have h0elem : primeDecodableFields.isElem (d7, []) = true := by decide
+      have h0 : (ZMod.val (0 : ZMod 7)).bits = [] := by simp [ZMod.val_zero]
+      have hsmul0 : ∀ a, primeSMul (d7, a, []) = [] := fun a => by
+        simpa only [primeDecodableFields, primeFields, smul_zero, h0] using
+          primeDecodableFields.smul_encode d7 a (0 : ZMod 7)
+      have hadd0 : primeAdd (d7, [], []) = [] := by
+        simpa only [primeDecodableFields, primeFields, add_zero, h0] using
+          primeDecodableFields.add_encode d7 (0 : ZMod 7) (0 : ZMod 7)
+      have hsmulG : primeSMul (d7, 0, (ZMod.val (1 : ZMod 7)).bits) = [] := by
+        simpa only [primeDecodableFields, primeFields, Nat.cast_zero, zero_smul, h0] using
+          primeDecodableFields.smul_encode d7 0 (1 : ZMod 7)
+      simp only [DecodablePrimeOrderGroupFamily.batchSchnorrCheck, h0elem, List.zip_cons_cons,
+        List.zip_nil_right, List.length_singleton, decide_true, List.all_cons, List.all_nil,
+        Bool.and_self, Bool.true_and, List.foldl_cons, List.foldl_nil, Nat.zero_add]
+      change (primeSMul (d7, 0, (ZMod.val (1 : ZMod 7)).bits) ==
+        primeAdd (d7, [], primeAdd (d7, primeSMul (d7, ofBits w, []),
+          primeSMul (d7, ofBits w * ofBits c % 7, [])))) = true
+      simp only [hsmulG, hsmul0, hadd0, beq_self_eq_true]
+    have hbz : (0 : ℕ).bits = [] := rfl
+    dsimp only [k]
+    simp only [DecodablePrimeOrderGroupFamily.batchVerifySchnorrWordSmall, zero_smul, ZMod.val_zero,
+      hbz, List.length_singleton, OracleComp.replicate, List.replicate_succ, List.replicate_zero,
+      List.mapM_cons, List.mapM_nil, runWith_norm, pmf_norm, List.map_cons, List.map_nil,
+      List.all_cons, List.all_nil, List.any_cons, List.any_nil, List.contains_nil, Bool.not_false,
+      Bool.and_true, Bool.or_false, beq_self_eq_true, hchk, PMF.bind_const]
+  exact nine_div_112_le_of_uniform_zero (ZMod.card 7) k
+    (primeDecodableFields.advantage_bind_sampleExp_le n d7 k) hn 0 hk0
+
+/-- Unconditional nonvacuity witness on fixed small group `d7`: an explicit uniform oracle-PPT
+batch forger breaks `batchBLSGame` with probability at least `9 / 112` for `n ≥ 4`. -/
+theorem exists_ppt_breaking_batchBLS_d7 :
+    ∃ A : ℕ → List Bool → FunctionOracleComp Bool (List WordBLSBatchEntry),
+      IsOraclePPT (encList encWordBLSBatchEntry) A ∧
+      ¬ Negligible fun n => Game.succProbability
+        (primeDecodablePairing.batchBLSGame n d7 3 (A n)) := by
+  refine ⟨batchBLSZeroSigForger [] [true], isOraclePPT_batchBLSZeroSigForger [] [true],
+    not_negligible_of_eventually_ge (c := 9 / 112) (by norm_num)
+      (Filter.eventually_atTop.mpr ⟨4, fun n hn => ?_⟩)⟩
+  let k : ZMod (primeDecodablePairing.G₁.toFamily.order d7) → Game := fun α =>
+    let pk := primeDecodablePairing.G₁.toFamily.encode d7
+      (α • primeDecodablePairing.G₁.toFamily.generator d7)
+    let entries : List WordBLSBatchEntry := [⟨[true], []⟩]
+    (ProbOracleComp.runWith
+      (fun q st => PMF.map (Prod.map (primeDecodablePairing.G₀.encode d7) id)
+        ((Protocols.ROMSignature.oracle (primeDecodablePairing.G₀.Carrier d7) q.2).run st))
+      (primeDecodablePairing.batchVerifyBLSWordShared n d7 3 pk entries) []).bind fun res =>
+        PMF.pure (res.1 && entries.any fun e => !([] : List (List Bool)).contains e.msg)
+  have heq : primeDecodablePairing.batchBLSGame n d7 3 (batchBLSZeroSigForger [] [true] n) =
+      (ProbComp.eval (primeDecodablePairing.G₁.toFamily.sampleExp n d7)).bind
+        fun s => k (s : ZMod _) := by
+    simp only [DecodablePairingGroupFamily.batchBLSGame, batchBLSZeroSigForger, runLoggedForger,
+      Protocols.ROMSignature.routeWordProgram, PrimeOrderGroupFamily.eval_schnorrSigKeyGen,
+      PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_map, runWith_norm, pmf_norm]
+    rfl
+  rw [heq]
+  have hk0 : k 0 = PMF.pure true := by
+    have hchk : ∀ (h : primeDecodablePairing.G₀.Carrier d7) (w : ℕ),
+        primeDecodablePairing.batchBLSCheckShared d7 []
+          [⟨[true], []⟩] [List.take 3 (primeDecodablePairing.G₀.encode d7 h)] [w] = true := by
+      intro h w
+      let h' : ZMod d7.val := h
+      have hlen : (primeDecodablePairing.G₀.encode d7 h).length ≤ 3 := by
+        have hsz : h'.val.size ≤ 3 :=
+          Nat.size_le.mpr (lt_of_lt_of_le (ZMod.val_lt h') (by norm_num))
+        simpa [h', Nat.size_eq_bits_len] using hsz
+      rw [List.take_of_length_le hlen]
+      have his : primeDecodablePairing.isElem₀ (d7, primeDecodablePairing.G₀.encode d7 h) = true :=
+        congrArg Option.isSome (primeDecodablePairing.toDecodableG₀.decode_encode d7 h)
+      have h0elem : primeDecodablePairing.isElem₀ (d7, []) = true := by decide
+      have h0 : (ZMod.val (0 : ZMod 7)).bits = [] := by simp [ZMod.val_zero]
+      have hsmul0 : primeSMul (d7, w, []) = [] := by
+        simpa only [primeDecodableFields, primeFields, smul_zero, h0] using
+          primeDecodableFields.smul_encode d7 w (0 : ZMod 7)
+      have hadd0 : primeAdd (d7, [], []) = [] := by
+        simpa only [primeDecodableFields, primeFields, add_zero, h0] using
+          primeDecodableFields.add_encode d7 (0 : ZMod 7) (0 : ZMod 7)
+      simp [DecodablePairingGroupFamily.batchBLSCheckShared, his, h0elem,
+        show ofBits [] = 0 from rfl, show (0 : ℕ).bits = [] from rfl, primePairEncoded,
+        ofBits_bits, hsmul0, hadd0]
+    have hbz : (0 : ℕ).bits = [] := rfl
+    dsimp only [k]
+    simp only [DecodablePairingGroupFamily.batchVerifyBLSWordShared, zero_smul, ZMod.val_zero, hbz,
+      List.length_singleton, OracleComp.replicate, List.replicate_succ, List.replicate_zero,
+      List.mapM_cons, List.mapM_nil, runWith_norm, pmf_norm, List.any_cons, List.any_nil,
+      List.contains_nil, Bool.not_false, Bool.and_true, Bool.or_false, hchk, PMF.bind_const]
+  exact nine_div_112_le_of_uniform_zero (ZMod.card 7) k
+    (primeDecodablePairing.G₁.toFamily.advantage_bind_sampleExp_le n d7 k) hn 0 hk0
+
+private abbrev d37 : PrimeDesc := ⟨37, by decide⟩
+
+-- Concrete `< 1` regime check for the uniform Schnorr batch -> DiscreteLog reduction on `d37`
+-- (`width = 5`, `weightBits = 3`, `n = 6`, `q = 0`, `bound = 1`): additive concrete error is
+-- `39 / 74 < 1`, and for any `ε_DL ≤ 1 / 128` the full concrete bound is `≤ 115 / 148 < 1`.
+example :
+    (∀ εDL : ℝ≥0, εDL ≤ 1 / 128 →
+      (2 : ℝ≥0) * PrimeOrderGroupFamily.schnorrConcreteError 1 6 5 εDL +
+        ((37 : ℝ≥0)⁻¹ + (8 : ℝ≥0)⁻¹) < 1) ∧
+    ∃ (k' : ℕ) (Control' : Type) (_ : Finite Control')
+        (machine' : _root_.Turing.MultiTapePTM k' Bool Control' Bool) (C_d D_d c₁ d₁ : ℕ),
+      ∀ n : ℕ,
+        let clock' := c₁ * (n + 7) ^ d₁
+        let dlAdv := primeDecodableFields.schnorrConcreteForkingAdversary machine'
+          (fun _ => 5) clock' 1 6
+        ComputesInTimeOn primeDecodableFields.encDiscreteLogInput encBits
+          (fun (n', d', pk') =>
+            C_d * (n' + (primeDecodableFields.encDesc d').length + pk'.length +
+              clock' + 1 + 6 + 1) ^ D_d)
+          (fun (n', d', pk') => dlAdv n' (d', pk')) ∧
+        IsPPTOn primeDecodableFields.encDiscreteLogInput encBits (fun x => dlAdv x.1 x.2) ∧
+        Game.succProbability (primeDecodableFields.batchSchnorrSmallGame n d37 5 3
+            (batchSchnorrZeroSigForger [] [true] n)) ≤
+          (2 : ℝ≥0) * PrimeOrderGroupFamily.schnorrConcreteError 1 n 5 (Game.succProbability
+            (primeDecodableFields.discreteLogGame (fun _ => PMF.pure d37) dlAdv n)) +
+            ((37 : ℝ≥0)⁻¹ + (8 : ℝ≥0)⁻¹) := by
+  refine ⟨fun εDL hε => ?_, ?_⟩
+  · have hsqrt : NNReal.sqrt (((1 : ℕ) + 1 : ℝ≥0) * εDL) ≤ (1 / 8 : ℝ≥0) := by
+      have hsq : ((1 : ℕ) + 1 : ℝ≥0) * εDL ≤ (1 / 8 : ℝ≥0) * (1 / 8 : ℝ≥0) := by
+        have h1 : (2 : ℝ≥0) * εDL ≤ 2 * (1 / 128 : ℝ≥0) :=
+          mul_le_mul_of_nonneg_left hε (by positivity)
+        have h2 : (2 : ℝ≥0) * (1 / 128 : ℝ≥0) = (1 / 8 : ℝ≥0) * (1 / 8 : ℝ≥0) := by
+          ext; norm_num
+        simpa [one_add_one_eq_two] using h1.trans_eq h2
+      simpa [NNReal.sqrt_mul_self] using NNReal.sqrt_le_sqrt.mpr hsq
+    have hlt : (2 : ℝ≥0) * ((1 / 8 : ℝ≥0) +
+        ((3 * 1 + 1 : ℕ) : ℝ≥0) / (2 ^ 6 : ℝ≥0) +
+        ((2 * 1 ^ 2 + 1 + 1 : ℕ) : ℝ≥0) / (2 ^ 5 : ℝ≥0)) +
+        ((37 : ℝ≥0)⁻¹ + (8 : ℝ≥0)⁻¹) < 1 := by
+      rw [← NNReal.coe_lt_coe]; norm_num
+    refine lt_of_le_of_lt ?_ hlt
+    unfold PrimeOrderGroupFamily.schnorrConcreteError
+    gcongr
+  · have hppt : IsOraclePPT (encList encWordSchnorrBatchEntry)
+        (batchSchnorrZeroSigForger [] [true]) :=
+      isOraclePPT_batchSchnorrZeroSigForger [] [true]
+    obtain ⟨t, ht, hcomp⟩ := isOraclePPT_iff_exists_polyBounded_computesOracleInTime.mp hppt
+    obtain ⟨c, deg, hle⟩ := ht.exists_le
+    have hle' : ∀ n m, m ≤ 6 → t n m ≤ c * (n + 7) ^ deg := fun n m hm =>
+      (hle (n, m)).trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by dsimp; omega) deg))
+    have hpk : ∀ u : primeDecodableFields.Carrier d37,
+        (primeDecodableFields.encode d37 u).length ≤ 6 := fun u => by
+      let u' : ZMod d37.val := u
+      have hsz : u'.val.size ≤ 6 :=
+        Nat.size_le.mpr (lt_of_lt_of_le (ZMod.val_lt u') (by norm_num [d37]))
+      simpa [primeDecodableFields, primeFields, u', Nat.size_eq_bits_len] using hsz
+    obtain ⟨k', C', hfin, m', C_d, D_d, c₁, d₁, hred⟩ :=
+      primeDecodableFields.exists_batchSchnorrSmall_uniformConcreteDiscreteLogReduction
+        (description := fun _ => d37) (width := fun _ => 5)
+        (cap := fun n => c * (n + 7) ^ deg) (q := fun _ => 0) (bound := fun _ => 1)
+        (pkLen := fun _ => 6) (weightBits := fun _ => 3)
+        (by fun_prop) (by fun_prop) (fun _ => by norm_num [d37, primeDecodableFields, primeFields])
+        (fun _ => hpk) hcomp hle'
+        (fun n pk _ => isQueryBounded_batchSchnorrZeroSigForger [] [true] n pk)
+        (fun n pk _ _ _ _ _ entries hmem => by
+          simp only [batchSchnorrZeroSigForger, ProbOracleComp.runWith_pure,
+            PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
+          simp [hmem.1])
+    refine ⟨k', C', hfin, m', C_d, D_d, c₁, d₁, fun n => ?_⟩
+    have hn := hred n
+    dsimp only at hn
+    have hord : primeDecodableFields.order d37 = 37 := rfl
+    have hadd : n + 6 + 1 = n + 7 := by omega
+    have hpow : (2 ^ 3 : ℝ≥0) = 8 := by norm_num
+    simpa only [Nat.mul_one, Nat.zero_add, Nat.add_zero, Nat.cast_ofNat, hadd, hord, hpow] using hn
+
+example :
+    (1 / 4 : ℝ≥0) ≤ Game.succProbability (primeDecodableFields.batchSchnorrSmallGame 4 d7 2 2
+      (batchSchnorrZeroSigForger [] [true] 4)) ∧
+    ¬ Game.SuccWithin
+        (fun (A : ℕ → List Bool → FunctionOracleComp Bool (List WordSchnorrBatchEntry)) k =>
+          primeDecodableFields.batchSchnorrSmallGame k d7 2 2 (A k))
+        (fun (_ b : ℕ) A => ∀ n pk, (A n pk).IsQueryBounded b)
+        (fun (_ _ : ℕ) => (1 / 5 : ℝ≥0)) := by
+  have h0 : primeDecodableFields.encode d7 0 = [] := by simp
+  refine ⟨?_, ?_⟩
+  · have h := primeDecodableFields.inv_pow_le_succProbability_batchSchnorrSmallGame_zeroSig
+      4 d7 2 2 [true]
+    rw [h0] at h
+    refine le_trans (le_of_eq ?_) h
+    norm_num
+  · refine primeDecodableFields.not_batchSchnorrSmall_succWithin_of_lt
+      (fun _ => d7) (fun _ => 2) (fun _ => 2) 4 (0 : ℕ) [true] ?_
+      (by rw [← NNReal.coe_lt_coe]; norm_num)
+    intro n pk
+    rw [h0]
+    exact isQueryBounded_batchSchnorrZeroSigForger [] [true] n pk
+
+example :
+    (9 / 112 : ℝ≥0) ≤ Game.succProbability (primeDecodableFields.batchSchnorrGame 4 d7 2
+      (batchSchnorrZeroSigForger [] [true] 4)) ∧
+    ¬ Game.SuccWithin
+        (fun (A : ℕ → List Bool → FunctionOracleComp Bool (List WordSchnorrBatchEntry)) k =>
+          primeDecodableFields.batchSchnorrGame k d7 2 (A k))
+        (fun (_ b : ℕ) A => ∀ n pk, (A n pk).IsQueryBounded b)
+        (fun (_ _ : ℕ) => (1 / 16 : ℝ≥0)) := by
+  have h0 : primeDecodableFields.encode d7 0 = [] := by simp
+  have hord : primeDecodableFields.order d7 = 7 := rfl
+  refine ⟨?_, ?_⟩
+  · have h := primeDecodableFields.inv_order_sub_le_succProbability_batchSchnorrGame_zeroSig
+      4 d7 2 [true]
+    rw [h0, hord] at h
+    refine le_trans (le_of_eq ?_) h
+    ext
+    rw [NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; norm_num)]
+    norm_num
+  · refine primeDecodableFields.not_batchSchnorr_succWithin_of_lt
+      (fun _ => d7) (fun _ => 2) 4 (0 : ℕ) [true] ?_ ?_
+    · intro n pk
+      rw [h0]
+      exact isQueryBounded_batchSchnorrZeroSigForger [] [true] n pk
+    · rw [hord, ← NNReal.coe_lt_coe, NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; norm_num)]
+      norm_num
+
+example :
+    (9 / 112 : ℝ≥0) ≤ Game.succProbability (primeDecodablePairing.batchBLSGame 4 d7 3
+      (batchBLSZeroSigForger [] [true] 4)) ∧
+    ¬ Game.SuccWithin
+        (fun (A : ℕ → List Bool → FunctionOracleComp Bool (List WordBLSBatchEntry)) k =>
+          primeDecodablePairing.batchBLSGame k d7 3 (A k))
+        (fun (_ b : ℕ) A => ∀ n pk, (A n pk).IsQueryBounded b)
+        (fun (_ _ : ℕ) => (1 / 16 : ℝ≥0)) := by
+  have h0 : primeDecodablePairing.G₀.encode d7 0 = [] := by simp
+  have hord : primeDecodablePairing.G₀.order d7 = 7 := rfl
+  have hlim : ∀ h : primeDecodablePairing.G₀.Carrier d7,
+      (primeDecodablePairing.G₀.encode d7 h).length ≤ 3 := fun h => by
+    let h' : ZMod d7.val := h
+    have hsz : h'.val.size ≤ 3 :=
+      Nat.size_le.mpr (lt_of_lt_of_le (ZMod.val_lt h') (by norm_num [d7]))
+    simpa [primeDecodablePairing, primeDecodableFields, primeFields, h',
+      Nat.size_eq_bits_len] using hsz
+  refine ⟨?_, ?_⟩
+  · have h := primeDecodablePairing.inv_order_sub_le_succProbability_batchBLSGame_zeroSig
+      4 d7 3 hlim [true]
+    rw [h0, hord] at h
+    refine le_trans (le_of_eq ?_) h
+    ext
+    rw [NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; norm_num)]
+    norm_num
+  · refine primeDecodablePairing.not_batchBLS_succWithin_of_lt
+      (fun _ => d7) (fun _ => 3) (fun _ => hlim) 4 (0 : ℕ) [true] ?_ ?_
+    · intro n pk
+      rw [h0]
+      exact isQueryBounded_batchBLSZeroSigForger [] [true] n pk
+    · rw [hord, ← NNReal.coe_lt_coe, NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; norm_num)]
+      norm_num
+
+end WordBatchVerify
 
 end CslibFrontierTests.Crypto.BatchVerify
 
@@ -1989,6 +2499,39 @@ private theorem witness_concrete_euf_cma_to_sis :
     by norm_num, hsis, hbound⟩
   rw [hsucc]
   norm_num
+
+/-- Sharp `0`-hash-query upper bound (`(2 ^ (3 * 1))⁻¹ = 1 / 8`), matching `(0, 0)`-query guessing
+witness, strict-below-`1 / 8` refutation, and `w = 0` degenerate-modulus refutation over a
+`κ`-indexed trapdoor family. -/
+private theorem witness_gpv_concrete_boundaries :
+    Game.SuccWithin (gpvEufCmaGameFamily (fun _ => 3) (fun _ => concreteTrapdoor))
+      (fun κ (q_s : ℕ) f =>
+        WithinGPVCalls (fun _ => 1) (fun _ => 6) (fun _ => 3) (fun _ => 4) (fun _ => Fin 2)
+          κ (q_s, 0) f)
+      (fun _ _ => (1 : ℝ≥0) / 8) ∧
+    Game.succProbability (ROMSignature.eufCmaGame (gpvSigSchemeIdeal concreteTrapdoor (Fin 2) 4 3)
+      (gpvConstZeroForger 1 6 3 4 (0 : Fin 2))) = (1 : ℝ≥0) / 8 ∧
+    ¬ Game.SuccWithin (gpvEufCmaGameFamily (fun _ => 3) (fun _ => concreteTrapdoor))
+      (WithinGPVCalls (fun _ => 1) (fun _ => 6) (fun _ => 3) (fun _ => 4) (fun _ => Fin 2))
+      (fun _ _ => (1 : ℝ≥0) / 16) ∧
+    ¬ Game.SuccWithin (gpvEufCmaGameFamily (fun _ => 3)
+        (fun κ => ({ trapGen := pure (0, (0 : Fin (κ + 1))), samplePre := fun _ _ => pure 0 } :
+          DualRegev.GPVTrapdoor 1 6 0 (Fin (κ + 1)))))
+      (WithinGPVCalls (fun _ => 1) (fun _ => 6) (fun _ => 0) (fun _ => 4) (fun _ => Fin 2))
+      (fun _ _ => (1 : ℝ≥0) / 2) := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · have h := succWithin_gpvEufCmaGame_zeroHash (n := fun _ => 1) (m := fun _ => 6)
+      (w := fun _ => 3) (lam := fun _ => 4) (M := fun _ => Fin 2)
+      (fun _ => 3) (fun _ => concreteTrapdoor)
+    exact fun κ q_s f hcall => (h κ q_s f hcall).trans (by norm_num)
+  · exact (succProbability_gpvEufCmaGame_constZeroForger (M := Fin 2) (lam := 4) (bound := 3)
+      concreteTrapdoor 0).trans (by norm_num)
+  · exact not_succWithin_gpvEufCmaGame_zeroHash_of_lt (fun _ => 3) (fun _ => concreteTrapdoor)
+      (fun _ => (0 : Fin 2)) 0 (0, 0) (gpvConstZeroForger_callBounded 1 6 3 4 0) (by norm_num)
+  · exact not_succWithin_gpvEufCmaGame_zeroHash_of_lt (fun _ => 3)
+      (fun κ => ({ trapGen := pure (0, (0 : Fin (κ + 1))), samplePre := fun _ _ => pure 0 } :
+        DualRegev.GPVTrapdoor 1 6 0 (Fin (κ + 1))))
+      (fun _ => (0 : Fin 2)) 0 (0, 0) (gpvConstZeroForger_callBounded 1 6 0 4 0) (by norm_num)
 
 end CslibFrontierTests.Crypto.GPVSignature
 

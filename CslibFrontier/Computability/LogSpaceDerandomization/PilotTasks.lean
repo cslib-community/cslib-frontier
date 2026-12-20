@@ -32,15 +32,19 @@ client specializes to fourth moments and uses the existing integer logarithmic-r
 
 ## Main definitions
 
-* `Matrix.HierarchyParams.PilotTask`: the pilot constructor family.
-* `Matrix.HierarchyParams.PilotTask.value`: the existing pilot values indexed by constructor.
-* `Matrix.HierarchyParams.PilotTask.inputRequests`: the direct and product child calls.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.PilotTask`: the pilot constructor family.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.PilotTask.value`: the existing pilot values indexed
+  by constructor.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.PilotTask.inputRequests`: the direct and product
+  child calls.
 
 ## Main results
 
-* `Matrix.HierarchyParams.PilotTask.rank_lt_of_mem_children`: strict constructor decrease.
-* `Matrix.HierarchyParams.PilotTask.value_detector`: the exact detector mean.
-* `Matrix.HierarchyParams.PilotTask.input_request_cost_le`: scheduled precision for actual calls.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.PilotTask.rank_lt_of_mem_children`: strict
+  constructor decrease.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.PilotTask.value_detector`: the exact detector mean.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.PilotTask.input_request_cost_le`: scheduled
+  precision for actual calls.
 -/
 
 public section
@@ -50,7 +54,8 @@ universe u
 open Finset
 open scoped BigOperators
 
-namespace Matrix.HierarchyParams
+namespace Cslib.LogSpaceDerandomization.HierarchyParams
+open Matrix
 
 /-- The complete deterministic pilot family at one stage. `input i` is the input of step `i+1`;
 `detector i` measures that input; `maximum i` and `correction i` are the completed step `i`. -/
@@ -250,17 +255,21 @@ theorem value_correction_succ (i : ℕ) (x y : V) :
 theorem value_maximum_last : value P X Y f C (.maximum P.k) = P.pilot X Y f C := by
   rw [P.pilot_eq]; rfl
 
+/-- The actual pilot corrections form a correction sequence for `C`. -/
+theorem isCorrectionSeq (hf : 0 < f) (hC : ∀ x y, 0 ≤ C x y) :
+    IsCorrectionSeq C (pilotCorrection (P.cutoff f) P.γ
+      (columnDetector X Y P.ϕ P.ρ P.J P.K f) C) :=
+  isCorrectionSeq_pilotCorrection hC (P.cutoff_nonneg hf)
+    (fun t ht => (P.cutoff_le hf t).trans (max_le (sub_le_self t (mul_nonneg P.θ_pos.le hf.le)) ht))
+    P.γ_nonneg P.γ_le_one
+
 /-- Input nonnegativity and row mass follow from the actual pilot, rather than task fields. -/
 theorem value_input_bounds (hf : 0 < f) (hC : ∀ x y, 0 ≤ C x y)
     (hC1 : C *ᵥ 1 ≤ 1) (i : ℕ) :
     (∀ x y, 0 ≤ value P X Y f C (.input i) x y) ∧
       ∀ x, ∑ y, value P X Y f C (.input i) x y ≤ (i : ℝ) + 1 := by
-  have hseq := isCorrectionSeq_pilotCorrection
-    (U := columnDetector X Y P.ϕ P.ρ P.J P.K f) hC (P.cutoff_nonneg hf)
-    (fun t ht => (P.cutoff_le hf t).trans (max_le (by
-      have := mul_nonneg P.θ_pos.le hf.le
-      linarith) ht)) P.γ_nonneg P.γ_le_one
+  have hseq := isCorrectionSeq P X Y f C hf hC
   exact ⟨hseq.input_nonneg hC i, fun x => (hseq.sum_input_le hC1 i x).1⟩
 
 end PilotTask
-end Matrix.HierarchyParams
+end Cslib.LogSpaceDerandomization.HierarchyParams

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.Basic
 public import CslibFrontier.Computability.Circuit.Quantum.Reversible
 import CslibFrontier.Computability.Circuit.Quantum.Controlled
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -341,8 +340,8 @@ theorem classicalRun_uncompute_copy_and_eval {W xB z Q : ℕ} (outputs : List �
 whenever `pre` and `post` are classical on `W` and the query/response registers fit in `W`. -/
 theorem wellFormed_classical_query_classical {W qW rW : ℕ} {pre post : List GateCode}
     (hpre : IsClassical W pre) (hpost : IsClassical W post) (hqr : qW + rW ≤ W) :
-    ∀ inst ∈ (pre.map fun g => OracleGateCode.gate (false, g)) ++ [.query] ++
-        (post.map fun g => OracleGateCode.gate (false, g)),
+    ∀ inst ∈ (pre.map fun g => OracleGateCode.gate ⟨false, g⟩) ++ [.query] ++
+        (post.map fun g => OracleGateCode.gate ⟨false, g⟩),
       inst.WellFormed qW rW W := by
   intro inst hinst
   rcases List.mem_append.mp hinst with h | h
@@ -359,12 +358,6 @@ theorem wellFormed_classical_query_classical {W qW rW : ℕ} {pre post : List Ga
 section PolyTime
 
 open _root_.Turing.MultiTapeTM
-
-@[local fun_prop]
-private theorem computableInPolyTime_outQubit {γ : Type} {enc : γ ↪ List Bool} {z i : γ → ℕ}
-    (hz : ComputableInPolyTime z enc encUnary) (hi : ComputableInPolyTime i enc encNat) :
-    ComputableInPolyTime (fun c => Reversible.outQubit (z c) (i c)) enc encUnary := by
-  polytime [Reversible.outQubit]
 
 theorem computableInPolyTime_swapStoreCodes {γ : Type} {enc : γ ↪ List Bool} {a b : γ → ℕ}
     (ha : ComputableInPolyTime a enc encUnary) (hb : ComputableInPolyTime b enc encUnary) :
@@ -410,13 +403,9 @@ theorem computableInPolyTime_compileBoolBitCodes {γ : Type} {enc : γ ↪ List 
 
 theorem computableInPolyTime_toOracleGates {γ : Type} {enc : γ ↪ List Bool}
     {gs : γ → List GateCode} (hgs : ComputableInPolyTime gs enc (encList encGateCode)) :
-    ComputableInPolyTime (fun c => (gs c).map fun g => OracleGateCode.gate (false, g))
-      enc (encList encOracleGateCode) :=
-  let hphase : ComputableInPolyTime (fun p : γ × GateCode => ((false, p.2) : PhaseGateCode))
-      (encProd enc encGateCode) encPhaseGateCode :=
-    ((ComputableInPolyTime.const false).prod (.snd enc encGateCode)).of_enc_eq fun _ => rfl
-  ComputableInPolyTime.mapWithInput (f := fun _ g => OracleGateCode.gate (false, g))
-    hgs (OracleGateCode.computableInPolyTime_gate hphase)
+    ComputableInPolyTime (fun c => (gs c).map fun g => OracleGateCode.gate ⟨false, g⟩)
+      enc (encList encOracleGateCode) := by
+  polytime
 
 end PolyTime
 

@@ -11,16 +11,15 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF
 public import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.QDBDHI
 public import CslibFrontier.Crypto.Primitives.VRF
-import CslibFrontier.Crypto.Game.CloseTo
+public import CslibFrontier.Probability.StatisticalDistance.CloseTo
+public import Mathlib.Algebra.Polynomial.Inductions
 import CslibFrontier.Crypto.Game.FourHop
 import CslibFrontier.Foundations.Data.List.Lookup
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
-import Mathlib.Algebra.Polynomial.Basic
-import Mathlib.Algebra.Polynomial.FieldDivision
 
 /-!
 # Dodis–Yampolskiy VRF: Two-Stage Selective and Adaptive `q`-DBDHI Steps
@@ -43,10 +42,13 @@ fixed `g₁ = P.G₁.generator d`), and asymmetric `QDBDHI` experiments (`qDbdhi
 `qDbdhiRandomGame`), and covers full **two-stage** (pre- and post-challenge oracle) selective and
 adaptive distinguishers (`VRF.SelectiveAdversary`, `VRF.AdaptiveAdversary`).
 
-**Scope:** `dySelectiveToQDBDHI` and `dyAdaptiveToQDBDHI` are uncertified fixed-group typed
-`QDBDHIDistinguisher` reductions without word-level `IsPPT` certificates; word-level strict-PPT
-certification for full post-challenge-oracle VRF adversaries remains open in #5293. Accordingly,
-this module does not register a `CslibFrontierResults/` entry.
+**Scope:** `dySelectiveToQDBDHI` and `dyAdaptiveToQDBDHI` are fixed-group typed
+`QDBDHIDistinguisher` reductions parameterized by a unit-rerandomization law `μLaw` (defaulting to
+exact uniform on `(ZMod q)ˣ`). Their word-level uniform strict-PPT counterparts, exact `PMF` law
+equalities at `sampleNonzeroExp`, and asymptotic `PairingGroupFamily.QDBDHI` pseudorandomness
+theorems for full two-stage (pre- and post-challenge oracle) selective and adaptive word
+adversaries live in `CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.TwoStageSecurity`.
+Accordingly, this module does not register a `CslibFrontierResults/` entry.
 
 ## Main definitions
 
@@ -55,8 +57,9 @@ this module does not register a `CslibFrontierResults/` entry.
   randomized-base Dodis–Yampolskiy VRF packaged as a `Cslib.Crypto.VRF` directly over
   `DodisYampolskiyVRF.Params`.
 * `Cslib.Crypto.DodisYampolskiyVRF.dySelectiveToQDBDHI`,
-  `Cslib.Crypto.DodisYampolskiyVRF.dyAdaptiveToQDBDHI`: uncertified fixed-group typed `Q`-DBDHI
-  reductions for two-stage selective and adaptive VRF distinguishers.
+  `Cslib.Crypto.DodisYampolskiyVRF.dyAdaptiveToQDBDHI`: fixed-group typed `Q`-DBDHI reductions for
+  two-stage selective and adaptive VRF distinguishers, parameterized by a base-rerandomization unit
+  law `μLaw`.
 
 ## Main results
 
@@ -66,6 +69,14 @@ this module does not register a `CslibFrontierResults/` entry.
 * `Cslib.Crypto.DodisYampolskiyVRF.dyVRF_stronglyUniqueOn`,
   `Cslib.Crypto.DodisYampolskiyVRF.dyVRFOn_stronglyUniqueOn`: unconditional malicious-key strong
   uniqueness (`StronglyUniqueOn (fun _ => True)`) via `Params.verify_unique`.
+* `Cslib.Crypto.DodisYampolskiyVRF.eval_dySelectiveToQDBDHI_ofFn`,
+  `Cslib.Crypto.DodisYampolskiyVRF.eval_dyAdaptiveToQDBDHI`: exact evaluation laws of the typed
+  reductions on power tables `[α^i • g₀]` for arbitrary `μLaw`, bridging to the word-level
+  certified reductions.
+* `Cslib.Crypto.DodisYampolskiyVRF.advantage_dySelective_qDBDHI_le_of_μLaw`,
+  `Cslib.Crypto.DodisYampolskiyVRF.advantage_dyAdaptive_avgSelective_qDBDHI_le_of_μLaw`:
+  single-world per-group statistical hops generalizing `μLaw` within `CloseTo` distance `δ` of
+  uniform units.
 * `Cslib.Crypto.DodisYampolskiyVRF.selectiveAdvantage_dyVRFOn_le_qDbdhi`: fixed-group typed
   selective advantage inequality against `qDbdhiRealGame` / `qDbdhiRandomGame` (with `2 * |D| / q`
   statistical term).
@@ -301,13 +312,16 @@ private theorem evalPowersG₀_ofFn (P : PairingGroupFamily) (d : P.G₀.Desc) {
     omega
   rw [List.getD_ofFn_of_lt _ hiQ 0, smul_smul]
 
-/-- Uncertified fixed-group typed two-stage selective VRF-to-`Q`-DBDHI reduction (reusing
-`PairingGroupFamily.QDBDHIDistinguisher` with `powers₀` in `G₀` and a single `α • g₁` in `G₁`):
-answers both pre- and post-challenge queries `x ∈ D \ {x*}` via shifted polynomial division and
-synthesizes the challenge via `Z`. Word-level `IsPPT` certification is tracked in #5293. -/
+/-- Fixed-group typed two-stage selective VRF-to-`Q`-DBDHI reduction (reusing
+`PairingGroupFamily.QDBDHIDistinguisher` with `powers₀` in `G₀` and a single `α • g₁` in `G₁`),
+parameterized by a base-rerandomization unit law `μLaw` (defaulting to exact uniform on
+`(ZMod (P.G₀.order d))ˣ`): answers both pre- and post-challenge queries `x ∈ D \ {x*}` via shifted
+polynomial division and synthesizes the challenge via `Z`. The certified word-level counterpart
+lives in `CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.TwoStageSecurity`. -/
 noncomputable def dySelectiveToQDBDHI (P : PairingGroupFamily) (d : P.G₀.Desc)
     (D : Finset (ZMod (P.G₀.order d))) (xStar : D)
-    (A : VRF.SelectiveAdversary (DYPublicKey P d) D (P.GT.Carrier d) (P.G₀.Carrier d)) :
+    (A : VRF.SelectiveAdversary (DYPublicKey P d) D (P.GT.Carrier d) (P.G₀.Carrier d))
+    (μLaw : ProbComp (ZMod (P.G₀.order d))ˣ := ProbComp.uniform (ZMod (P.G₀.order d))ˣ) :
     P.QDBDHIDistinguisher :=
   fun _ d' powers₀ u₁ Z =>
     letI : DecidableEq P.G₀.Desc := Function.Injective.decidableEq P.G₀.encDesc.injective
@@ -317,7 +331,7 @@ noncomputable def dySelectiveToQDBDHI (P : PairingGroupFamily) (d : P.G₀.Desc)
       let u : P.G₁.Carrier d := h ▸ u₁
       let z : P.GT.Carrier d := h ▸ Z
       do
-        let μ ← ProbComp.uniform (ZMod (P.G₀.order d))ˣ
+        let μ ← μLaw
         let f := dyPoly D xStar.val
         let p := dyChallengeQuot D xStar.val
         let c₀ := f.eval 0
@@ -333,70 +347,47 @@ noncomputable def dySelectiveToQDBDHI (P : PairingGroupFamily) (d : P.G₀.Desc)
         VRF.runWithout xStar oracle (A pk' yStar)
     else pure false
 
-/-- Uncertified fixed-group typed two-stage adaptive VRF-to-`Q`-DBDHI reduction on a finite
-nonempty domain `D`: guesses `x* ←$ D` uniformly and runs `dySelectiveToQDBDHI`. Word-level `IsPPT`
-certification is tracked in #5293. -/
+/-- Fixed-group typed two-stage adaptive VRF-to-`Q`-DBDHI reduction on a finite nonempty domain `D`,
+parameterized by a base-rerandomization unit law `μLaw` (defaulting to exact uniform on
+`(ZMod (P.G₀.order d))ˣ`): guesses `x* ←$ D` uniformly and runs `dySelectiveToQDBDHI`. The
+certified word-level counterpart lives in
+`CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.TwoStageSecurity`. -/
 noncomputable def dyAdaptiveToQDBDHI (P : PairingGroupFamily) (d : P.G₀.Desc)
     (D : Finset (ZMod (P.G₀.order d))) (hDne : D.Nonempty)
-    (A : VRF.AdaptiveAdversary (DYPublicKey P d) D (P.GT.Carrier d) (P.G₀.Carrier d)) :
+    (A : VRF.AdaptiveAdversary (DYPublicKey P d) D (P.GT.Carrier d) (P.G₀.Carrier d))
+    (μLaw : ProbComp (ZMod (P.G₀.order d))ˣ := ProbComp.uniform (ZMod (P.G₀.order d))ˣ) :
     P.QDBDHIDistinguisher :=
   letI : Nonempty D := Finset.nonempty_coe_sort.mpr hDne
   fun n d' powers₀ u₁ Z => do
     let xStar ← ProbComp.uniform D
-    dySelectiveToQDBDHI P d D xStar (VRF.adaptiveToSelective xStar A) n d' powers₀ u₁ Z
+    dySelectiveToQDBDHI P d D xStar (VRF.adaptiveToSelective xStar A) μLaw n d' powers₀ u₁ Z
 
-private theorem sim_oracle_eq (P : PairingGroupFamily) (d : P.G₀.Desc) {Q : ℕ}
-    (D : Finset (ZMod (P.G₀.order d))) (xStar : D) (hD : D.card ≤ Q + 1)
-    {α : ZMod (P.G₀.order d)} (hα : α ∉ D.image (fun x => xStar.val - x))
-    (μ : (ZMod (P.G₀.order d))ˣ) :
-    letI : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-    let powers₀ := List.ofFn fun i : Fin (Q + 1) => (α ^ i.val) • P.G₀.generator d
-    let g₀' := ((μ : ZMod (P.G₀.order d)) * (dyPoly D xStar.val).eval α) • P.G₀.generator d
-    (fun x : {x : D // x ≠ xStar} =>
-      (pure ((dyVRFOn P d D).eval ⟨g₀', α - xStar.val⟩ x.val) :
-        ProbComp (P.GT.Carrier d × P.G₀.Carrier d))) =
-    (fun ⟨⟨x, _⟩, _⟩ =>
-      let π := (μ : ZMod (P.G₀.order d)) •
-        evalPowersG₀ P d powers₀ (dyQueryPoly D xStar.val x)
-      pure (P.pair d π (P.G₁.generator d), π)) := by
-  let _ : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  funext ⟨⟨x, hxD⟩, hxne⟩
-  have hxErase : x ∈ D.erase xStar.val :=
-    Finset.mem_erase.mpr ⟨fun h => hxne (Subtype.ext h), hxD⟩
-  have hdenom : α - xStar.val + x ≠ 0 := fun h0 =>
-    hα (Finset.mem_image.mpr ⟨x, hxD, by linear_combination -h0⟩)
-  have hπ :
-      (μ : ZMod (P.G₀.order d)) •
-          evalPowersG₀ P d (List.ofFn fun i : Fin (Q + 1) => (α ^ i.val) • P.G₀.generator d)
-            (dyQueryPoly D xStar.val x) =
-        (α - xStar.val + x)⁻¹ •
-          (((μ : ZMod (P.G₀.order d)) * (dyPoly D xStar.val).eval α) • P.G₀.generator d) := by
-    rw [evalPowersG₀_ofFn P d α (natDegree_dyQueryPoly_le x xStar.property hD),
-      eval_dyQueryPoly hxErase hdenom, smul_smul, smul_smul]
-    congr 1
-    ring
-  simp only [dyVRFOn, dyVRF, Params.eval, Params.proof, Params.target, hπ, LinearMap.map_smul₂]
-
-private theorem eval_dySelective_at_z (P : PairingGroupFamily) (d : P.G₀.Desc) {Q : ℕ}
+/-- Exact evaluation law of `dySelectiveToQDBDHI` on a power table `[α^i • g₀]` for any unit law
+`μLaw`, arbitrary scalar `α : ZMod (P.G₀.order d)`, and arbitrary challenge element `Z : GT`. -/
+theorem eval_dySelectiveToQDBDHI_ofFn (P : PairingGroupFamily) (d : P.G₀.Desc) {Q : ℕ}
     (D : Finset (ZMod (P.G₀.order d))) (xStar : D) (hD : D.card ≤ Q + 1)
     (A : VRF.SelectiveAdversary (DYPublicKey P d) D (P.GT.Carrier d) (P.G₀.Carrier d))
-    {α : ZMod (P.G₀.order d)} (hα : α ∉ D.image (fun x => xStar.val - x))
-    (z : ZMod (P.G₀.order d)) :
+    (μLaw : ProbComp (ZMod (P.G₀.order d))ˣ) (n : ℕ)
+    (α : ZMod (P.G₀.order d)) (Z : P.GT.Carrier d) :
     letI : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-    ProbComp.eval (dySelectiveToQDBDHI P d D xStar A 0 d
+    let f : Polynomial (ZMod (P.G₀.order d)) :=
+      ∏ x ∈ D.erase xStar.val, (Polynomial.X + Polynomial.C (x - xStar.val))
+    ProbComp.eval (dySelectiveToQDBDHI P d D xStar A μLaw n d
       (List.ofFn fun i : Fin (Q + 1) => (α ^ i.val) • P.G₀.generator d)
-      (α • P.G₁.generator d) (z • P.GT.generator d)) =
-    (PMF.uniformOfFintype (ZMod (P.G₀.order d))ˣ).bind fun μ =>
-      let g₀' := ((μ : ZMod (P.G₀.order d)) * (dyPoly D xStar.val).eval α) • P.G₀.generator d
+      (α • P.G₁.generator d) Z) =
+    (ProbComp.eval μLaw).bind fun μ =>
+      let g₀' := ((μ : ZMod (P.G₀.order d)) * f.eval α) • P.G₀.generator d
       let pk' : DYPublicKey P d := ⟨g₀', (α - xStar.val) • P.G₁.generator d⟩
-      let sk' : DYSecretKey P d := ⟨g₀', α - xStar.val⟩
-      let y := ((μ : ZMod (P.G₀.order d)) *
-        ((dyChallengeQuot D xStar.val).eval α + (dyPoly D xStar.val).eval 0 * z)) •
-          P.GT.generator d
-      ProbComp.eval (VRF.runWithout xStar
-        (fun x => pure ((dyVRFOn P d D).eval sk' x.val)) (A pk' y)) := by
+      let yStar := (μ : ZMod (P.G₀.order d)) •
+        (f.divX.eval α • P.GT.generator d + f.eval 0 • Z)
+      let oracle : {x : D // x ≠ xStar} → ProbComp (P.GT.Carrier d × P.G₀.Carrier d) :=
+        fun ⟨⟨x, _⟩, _⟩ =>
+          let π := ((μ : ZMod (P.G₀.order d)) *
+            (∏ y ∈ (D.erase xStar.val).erase x, (α + (y - xStar.val)))) • P.G₀.generator d
+          pure (P.pair d π (P.G₁.generator d), π)
+      ProbComp.eval (VRF.runWithout xStar oracle (A pk' yStar)) := by
   let _ : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  simp only [dySelectiveToQDBDHI, ↓reduceDIte, ProbComp.eval_bind, ProbComp.eval_uniform]
+  simp only [dySelectiveToQDBDHI, ↓reduceDIte, ProbComp.eval_bind]
   congr 1
   funext μ
   have hpk :
@@ -414,13 +405,105 @@ private theorem eval_dySelective_at_z (P : PairingGroupFamily) (d : P.G₀.Desc)
         (P.pair d (evalPowersG₀ P d
             (List.ofFn fun i : Fin (Q + 1) => (α ^ i.val) • P.G₀.generator d)
             (dyChallengeQuot D xStar.val)) (P.G₁.generator d) +
-          (dyPoly D xStar.val).eval 0 • (z • P.GT.generator d)) =
-      ((μ : ZMod (P.G₀.order d)) *
-        ((dyChallengeQuot D xStar.val).eval α + (dyPoly D xStar.val).eval 0 * z)) •
-          P.GT.generator d := by
+          (dyPoly D xStar.val).eval 0 • Z) =
+      (μ : ZMod (P.G₀.order d)) •
+        ((dyPoly D xStar.val).divX.eval α • P.GT.generator d +
+          (dyPoly D xStar.val).eval 0 • Z) := by
     rw [evalPowersG₀_ofFn P d α (natDegree_dyChallengeQuot_le xStar.property hD),
-      LinearMap.map_smul₂, P.pair_generator, smul_smul, ← add_smul, smul_smul]
-  rw [← sim_oracle_eq P d D xStar hD hα μ, hpk, hy]
+      LinearMap.map_smul₂, P.pair_generator]
+    rfl
+  have horacle :
+      (fun (⟨⟨x, _⟩, _⟩ : {x : D // x ≠ xStar}) =>
+        let π := (μ : ZMod (P.G₀.order d)) •
+          evalPowersG₀ P d (List.ofFn fun i : Fin (Q + 1) => (α ^ i.val) • P.G₀.generator d)
+            (dyQueryPoly D xStar.val x)
+        (pure (P.pair d π (P.G₁.generator d), π) :
+          ProbComp (P.GT.Carrier d × P.G₀.Carrier d))) =
+      (fun ⟨⟨x, _⟩, _⟩ =>
+        let π := ((μ : ZMod (P.G₀.order d)) *
+          (∏ y ∈ (D.erase xStar.val).erase x, (α + (y - xStar.val)))) • P.G₀.generator d
+        pure (P.pair d π (P.G₁.generator d), π)) := by
+    funext ⟨⟨x, _⟩, _⟩
+    dsimp only
+    rw [evalPowersG₀_ofFn P d α (natDegree_dyQueryPoly_le x xStar.property hD), smul_smul]
+    simp only [dyQueryPoly, Polynomial.eval_prod, Polynomial.eval_add, Polynomial.eval_X,
+      Polynomial.eval_C]
+  rw [hpk, hy, horacle]
+  rfl
+
+/-- Exact evaluation law of `dyAdaptiveToQDBDHI` as a uniform target guess over `D` followed by
+`dySelectiveToQDBDHI`. -/
+theorem eval_dyAdaptiveToQDBDHI (P : PairingGroupFamily) (d : P.G₀.Desc)
+    (D : Finset (ZMod (P.G₀.order d))) (hDne : D.Nonempty)
+    (A : VRF.AdaptiveAdversary (DYPublicKey P d) D (P.GT.Carrier d) (P.G₀.Carrier d))
+    (μLaw : ProbComp (ZMod (P.G₀.order d))ˣ)
+    (n : ℕ) (d' : P.G₀.Desc) (powers₀ : List (P.G₀.Carrier d'))
+    (u₁ : P.G₁.Carrier d') (Z : P.GT.Carrier d') :
+    letI : Nonempty D := Finset.nonempty_coe_sort.mpr hDne
+    ProbComp.eval (dyAdaptiveToQDBDHI P d D hDne A μLaw n d' powers₀ u₁ Z) =
+      (PMF.uniformOfFintype D).bind fun xStar =>
+        ProbComp.eval (dySelectiveToQDBDHI P d D xStar
+          (VRF.adaptiveToSelective xStar A) μLaw n d' powers₀ u₁ Z) := by
+  simp only [dyAdaptiveToQDBDHI, ProbComp.eval_bind, ProbComp.eval_uniform]
+
+private theorem sim_oracle_eq (P : PairingGroupFamily) (d : P.G₀.Desc)
+    (D : Finset (ZMod (P.G₀.order d))) (xStar : D)
+    {α : ZMod (P.G₀.order d)} (hα : α ∉ D.image (fun x => xStar.val - x))
+    (μ : (ZMod (P.G₀.order d))ˣ) :
+    letI : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
+    let g₀' := ((μ : ZMod (P.G₀.order d)) * (dyPoly D xStar.val).eval α) • P.G₀.generator d
+    (fun x : {x : D // x ≠ xStar} =>
+      (pure ((dyVRFOn P d D).eval ⟨g₀', α - xStar.val⟩ x.val) :
+        ProbComp (P.GT.Carrier d × P.G₀.Carrier d))) =
+    (fun ⟨⟨x, _⟩, _⟩ =>
+      let π := ((μ : ZMod (P.G₀.order d)) *
+        (∏ y ∈ (D.erase xStar.val).erase x, (α + (y - xStar.val)))) • P.G₀.generator d
+      pure (P.pair d π (P.G₁.generator d), π)) := by
+  let _ : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
+  funext ⟨⟨x, hxD⟩, hxne⟩
+  have hxErase : x ∈ D.erase xStar.val :=
+    Finset.mem_erase.mpr ⟨fun h => hxne (Subtype.ext h), hxD⟩
+  have hdenom : α - xStar.val + x ≠ 0 := fun h0 =>
+    hα (Finset.mem_image.mpr ⟨x, hxD, by linear_combination -h0⟩)
+  have hπ :
+      ((μ : ZMod (P.G₀.order d)) *
+        (∏ y ∈ (D.erase xStar.val).erase x, (α + (y - xStar.val)))) • P.G₀.generator d =
+        (α - xStar.val + x)⁻¹ •
+          (((μ : ZMod (P.G₀.order d)) * (dyPoly D xStar.val).eval α) • P.G₀.generator d) := by
+    have hq : (dyQueryPoly D xStar.val x).eval α =
+        ∏ y ∈ (D.erase xStar.val).erase x, (α + (y - xStar.val)) := by
+      simp only [dyQueryPoly, Polynomial.eval_prod, Polynomial.eval_add, Polynomial.eval_X,
+        Polynomial.eval_C]
+    rw [← hq, eval_dyQueryPoly hxErase hdenom, smul_smul]
+    congr 1
+    ring
+  simp only [dyVRFOn, dyVRF, Params.eval, Params.proof, Params.target, hπ, LinearMap.map_smul₂]
+
+private theorem eval_dySelective_at_z (P : PairingGroupFamily) (d : P.G₀.Desc) {Q : ℕ}
+    (D : Finset (ZMod (P.G₀.order d))) (xStar : D) (hD : D.card ≤ Q + 1)
+    (A : VRF.SelectiveAdversary (DYPublicKey P d) D (P.GT.Carrier d) (P.G₀.Carrier d))
+    {α : ZMod (P.G₀.order d)} (hα : α ∉ D.image (fun x => xStar.val - x))
+    (z : ZMod (P.G₀.order d)) :
+    letI : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
+    ProbComp.eval ((dySelectiveToQDBDHI P d D xStar A) 0 d
+      (List.ofFn fun i : Fin (Q + 1) => (α ^ i.val) • P.G₀.generator d)
+      (α • P.G₁.generator d) (z • P.GT.generator d)) =
+    (PMF.uniformOfFintype (ZMod (P.G₀.order d))ˣ).bind fun μ =>
+      let g₀' := ((μ : ZMod (P.G₀.order d)) * (dyPoly D xStar.val).eval α) • P.G₀.generator d
+      let pk' : DYPublicKey P d := ⟨g₀', (α - xStar.val) • P.G₁.generator d⟩
+      let sk' : DYSecretKey P d := ⟨g₀', α - xStar.val⟩
+      let y := ((μ : ZMod (P.G₀.order d)) *
+        ((dyChallengeQuot D xStar.val).eval α + (dyPoly D xStar.val).eval 0 * z)) •
+          P.GT.generator d
+      ProbComp.eval (VRF.runWithout xStar
+        (fun x => pure ((dyVRFOn P d D).eval sk' x.val)) (A pk' y)) := by
+  let _ : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
+  rw [eval_dySelectiveToQDBDHI_ofFn P d D xStar hD A (ProbComp.uniform _) 0 α
+      (z • P.GT.generator d), ProbComp.eval_uniform]
+  congr 1
+  funext μ
+  rw [← sim_oracle_eq P d D xStar hα μ, smul_smul, ← add_smul, smul_smul]
+  rfl
 
 private theorem eval_dySelectiveReal_eq_qDBDHIReal_at (P : PairingGroupFamily) (d : P.G₀.Desc)
     {Q : ℕ} (D : Finset (ZMod (P.G₀.order d))) (xStar : D) (hD : D.card ≤ Q + 1)
@@ -433,7 +516,7 @@ private theorem eval_dySelectiveReal_eq_qDBDHIReal_at (P : PairingGroupFamily) (
       ProbComp.eval (VRF.runWithout xStar
         (fun x => pure ((dyVRFOn P d D).eval sk' x.val))
         (A pk' ((dyVRFOn P d D).eval sk' xStar).1))) =
-    ProbComp.eval (dySelectiveToQDBDHI P d D xStar A 0 d
+    ProbComp.eval ((dySelectiveToQDBDHI P d D xStar A) 0 d
       (List.ofFn fun i : Fin (Q + 1) => (α ^ i.val) • P.G₀.generator d)
       (α • P.G₁.generator d) (α⁻¹ • P.GT.generator d)) := by
   let _ : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
@@ -464,7 +547,7 @@ private theorem eval_dySelectiveRand_eq_qDBDHIRand_at (P : PairingGroupFamily) (
           (fun x => pure ((dyVRFOn P d D).eval sk' x.val))
           (A pk' yStar))) =
     (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind (fun δ =>
-      ProbComp.eval (dySelectiveToQDBDHI P d D xStar A 0 d
+      ProbComp.eval ((dySelectiveToQDBDHI P d D xStar A) 0 d
         (List.ofFn fun i : Fin (Q + 1) => (α ^ i.val) • P.G₀.generator d)
         (α • P.G₁.generator d) (δ • P.GT.generator d))) := by
   let _ : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
@@ -539,11 +622,66 @@ private theorem advantage_dySelective_qDBDHI_le (P : PairingGroupFamily) (d : P.
     exact (Game.advantage_bind_uniformOfFintype_of_notMem_le bad _ _ fun α hα =>
       eval_dySelectiveRand_eq_qDBDHIRand_at P d D xStar hD A hα).trans hcard
 
+private theorem advantage_dySelective_μLaw_le (P : PairingGroupFamily) (d : P.G₀.Desc) {Q : ℕ}
+    (D : Finset (ZMod (P.G₀.order d))) (xStar : D) (isRandom : Bool)
+    (A : VRF.SelectiveAdversary (DYPublicKey P d) D (P.GT.Carrier d) (P.G₀.Carrier d))
+    (μLaw : ProbComp (ZMod (P.G₀.order d))ˣ) {δ : ℝ≥0}
+    (hμ : CloseTo (PMF.uniformOfFintype (ZMod (P.G₀.order d))ˣ) (ProbComp.eval μLaw) δ) (n : ℕ) :
+    Game.advantage
+        (if isRandom then
+          P.qDbdhiRandomGame (fun _ => Q) (fun _ => PMF.pure d)
+            (dySelectiveToQDBDHI P d D xStar A) 0
+        else
+          P.qDbdhiRealGame (fun _ => Q) (fun _ => PMF.pure d)
+            (dySelectiveToQDBDHI P d D xStar A) 0)
+        (if isRandom then
+          P.qDbdhiRandomGame (fun _ => Q) (fun _ => PMF.pure d)
+            (dySelectiveToQDBDHI P d D xStar A μLaw) n
+        else
+          P.qDbdhiRealGame (fun _ => Q) (fun _ => PMF.pure d)
+            (dySelectiveToQDBDHI P d D xStar A μLaw) n) ≤ δ := by
+  cases isRandom with
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte, qDbdhiRealGame, PMF.monad_bind_eq_bind,
+      PMF.pure_bind]
+    refine Game.advantage_bind_le_nnreal _ _ _ fun α => ?_
+    simp only [dySelectiveToQDBDHI, ↓reduceDIte, ProbComp.eval_bind, ProbComp.eval_uniform]
+    exact Game.advantage_bind_le_of_closeTo hμ _
+  | true =>
+    simp only [↓reduceIte, qDbdhiRandomGame, PMF.monad_bind_eq_bind, PMF.pure_bind]
+    peel_binds α β
+    simp only [dySelectiveToQDBDHI, ↓reduceDIte, ProbComp.eval_bind, ProbComp.eval_uniform]
+    exact Game.advantage_bind_le_of_closeTo hμ _
+
+/-- Single-world per-group statistical hop linking `(dyVRFOn P d D).selectiveGame isRandom xStar A`
+to `dySelectiveToQDBDHI P d D xStar A μLaw` for any unit sampler `μLaw` within `CloseTo` distance
+`δ` of uniform units on `(ZMod (P.G₀.order d))ˣ` (library infrastructure consumed by
+`TwoStageSecurity`). -/
+theorem advantage_dySelective_qDBDHI_le_of_μLaw (P : PairingGroupFamily) (d : P.G₀.Desc)
+    [Fintype (P.GT.Carrier d)] {Q : ℕ} (D : Finset (ZMod (P.G₀.order d))) (xStar : D)
+    (hD : D.card ≤ Q + 1) (isRandom : Bool)
+    (A : VRF.SelectiveAdversary (DYPublicKey P d) D (P.GT.Carrier d) (P.G₀.Carrier d))
+    (μLaw : ProbComp (ZMod (P.G₀.order d))ˣ) {δ : ℝ≥0}
+    (hμ : CloseTo (PMF.uniformOfFintype (ZMod (P.G₀.order d))ˣ) (ProbComp.eval μLaw) δ) (n : ℕ) :
+    Game.advantage
+        ((dyVRFOn P d D).selectiveGame isRandom xStar A)
+        (if isRandom then
+          P.qDbdhiRandomGame (fun _ => Q) (fun _ => PMF.pure d)
+            (dySelectiveToQDBDHI P d D xStar A μLaw) n
+        else
+          P.qDbdhiRealGame (fun _ => Q) (fun _ => PMF.pure d)
+            (dySelectiveToQDBDHI P d D xStar A μLaw) n) ≤
+      (D.card : ℝ≥0) / (P.G₀.order d : ℝ≥0) + δ :=
+  (Game.advantage_triangle _ _ _).trans <|
+    add_le_add (advantage_dySelective_qDBDHI_le P d D xStar hD isRandom A)
+      (advantage_dySelective_μLaw_le P d D xStar isRandom A μLaw hμ n)
+
 /-- **Fixed-group typed selective advantage bound for Dodis–Yampolskiy VRF against asymmetric
-`Q`-DBDHI** (after [DodisYampolskiy2005]): an intermediate concrete inequality, not an asymptotic
-word-level security theorem (`dySelectiveToQDBDHI` lacks a word-level `IsPPT` certificate; tracked
-in #5293). For any finite domain `D` with `|D| ≤ Q + 1`, target `x* ∈ D`, and selective
-distinguisher `A`, `selectiveAdvantage ≤ qDbdhiAdvantage + 2 * |D| / q`. -/
+`Q`-DBDHI** (after [DodisYampolskiy2005]): a concrete per-group typed inequality whose certified
+word-level counterpart and asymptotic `QDBDHI` theorem live in
+`CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.TwoStageSecurity`. For any finite domain
+`D` with `|D| ≤ Q + 1`, target `x* ∈ D`, and selective distinguisher `A`,
+`selectiveAdvantage ≤ qDbdhiAdvantage + 2 * |D| / q`. -/
 theorem selectiveAdvantage_dyVRFOn_le_qDbdhi (P : PairingGroupFamily) (d : P.G₀.Desc)
     [Fintype (P.GT.Carrier d)] {Q : ℕ} (D : Finset (ZMod (P.G₀.order d))) (xStar : D)
     (hD : D.card ≤ Q + 1)
@@ -561,12 +699,58 @@ theorem selectiveAdvantage_dyVRFOn_le_qDbdhi (P : PairingGroupFamily) (d : P.G�
   simp only [↓reduceIte] at h2
   exact (Game.advantage_four_hop_le h1 h2).trans_eq (by ring)
 
+/-- Single-world per-group statistical hop linking the uniform-target average selective game of
+`VRF.adaptiveToSelective xStar A` to `dyAdaptiveToQDBDHI P d D hDne A μLaw` for any unit sampler
+`μLaw` within `CloseTo` distance `δ` of uniform units on `(ZMod (P.G₀.order d))ˣ` (library
+infrastructure consumed by `TwoStageSecurity`). -/
+theorem advantage_dyAdaptive_avgSelective_qDBDHI_le_of_μLaw (P : PairingGroupFamily) (d : P.G₀.Desc)
+    [Fintype (P.GT.Carrier d)] {Q : ℕ} (D : Finset (ZMod (P.G₀.order d))) (hDne : D.Nonempty)
+    (hD : D.card ≤ Q + 1) (isRandom : Bool)
+    (A : VRF.AdaptiveAdversary (DYPublicKey P d) D (P.GT.Carrier d) (P.G₀.Carrier d))
+    (μLaw : ProbComp (ZMod (P.G₀.order d))ˣ) {δ : ℝ≥0}
+    (hμ : CloseTo (PMF.uniformOfFintype (ZMod (P.G₀.order d))ˣ) (ProbComp.eval μLaw) δ) (n : ℕ) :
+    letI : Nonempty D := Finset.nonempty_coe_sort.mpr hDne
+    Game.advantage
+        ((PMF.uniformOfFintype D).bind fun xStar =>
+          (dyVRFOn P d D).selectiveGame isRandom xStar (VRF.adaptiveToSelective xStar A))
+        (if isRandom then
+          P.qDbdhiRandomGame (fun _ => Q) (fun _ => PMF.pure d)
+            (dyAdaptiveToQDBDHI P d D hDne A μLaw) n
+        else
+          P.qDbdhiRealGame (fun _ => Q) (fun _ => PMF.pure d)
+            (dyAdaptiveToQDBDHI P d D hDne A μLaw) n) ≤
+      (D.card : ℝ≥0) / (P.G₀.order d : ℝ≥0) + δ := by
+  let _ : Nonempty D := Finset.nonempty_coe_sort.mpr hDne
+  have hcomm :
+      (if isRandom then
+        P.qDbdhiRandomGame (fun _ => Q) (fun _ => PMF.pure d)
+          (dyAdaptiveToQDBDHI P d D hDne A μLaw) n
+      else
+        P.qDbdhiRealGame (fun _ => Q) (fun _ => PMF.pure d)
+          (dyAdaptiveToQDBDHI P d D hDne A μLaw) n) =
+      (PMF.uniformOfFintype D).bind fun xStar =>
+        if isRandom then
+          P.qDbdhiRandomGame (fun _ => Q) (fun _ => PMF.pure d)
+            (dySelectiveToQDBDHI P d D xStar (VRF.adaptiveToSelective xStar A) μLaw) n
+        else
+          P.qDbdhiRealGame (fun _ => Q) (fun _ => PMF.pure d)
+            (dySelectiveToQDBDHI P d D xStar (VRF.adaptiveToSelective xStar A) μLaw) n := by
+    cases isRandom <;> (
+      simp only [Bool.false_eq_true, ↓reduceIte, qDbdhiRealGame, qDbdhiRandomGame,
+        dyAdaptiveToQDBDHI, PMF.monad_bind_eq_bind, PMF.pure_bind, ProbComp.eval_bind,
+        ProbComp.eval_uniform]
+      pmf_swap)
+  rw [hcomm]
+  exact Game.advantage_bind_le_nnreal (PMF.uniformOfFintype D) _ _ fun xStar =>
+    advantage_dySelective_qDBDHI_le_of_μLaw P d D xStar hD isRandom
+      (VRF.adaptiveToSelective xStar A) μLaw hμ n
+
 /-- **Fixed-group typed two-stage adaptive advantage bound for Dodis–Yampolskiy VRF against
-asymmetric `Q`-DBDHI** (after [DodisYampolskiy2005]): an intermediate concrete inequality, not an
-asymptotic word-level security theorem (`dyAdaptiveToQDBDHI` lacks a word-level `IsPPT`
-certificate; tracked in #5293). Covers full two-stage adaptive distinguishers making both pre- and
-post-challenge evaluation oracle queries, with factor-`|D|` loss on any nonempty `D` with
-`|D| ≤ Q + 1`. -/
+asymmetric `Q`-DBDHI** (after [DodisYampolskiy2005]): a concrete per-group typed inequality whose
+certified word-level counterpart and asymptotic `QDBDHI` theorem live in
+`CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.TwoStageSecurity`. Covers full two-stage
+adaptive distinguishers making both pre- and post-challenge evaluation oracle queries, with
+factor-`|D|` loss on any nonempty `D` with `|D| ≤ Q + 1`. -/
 theorem adaptiveAdvantage_dyVRFOn_le_qDbdhi (P : PairingGroupFamily) (d : P.G₀.Desc)
     [Fintype (P.GT.Carrier d)] {Q : ℕ} (D : Finset (ZMod (P.G₀.order d))) (hDne : D.Nonempty)
     (hD : D.card ≤ Q + 1)
@@ -580,44 +764,15 @@ theorem adaptiveAdvantage_dyVRFOn_le_qDbdhi (P : PairingGroupFamily) (d : P.G₀
             (dyAdaptiveToQDBDHI P d D hDne A) 0) +
           2 * (D.card : ℝ≥0) / (P.G₀.order d : ℝ≥0)) := by
   let _ : Nonempty D := Finset.nonempty_coe_sort.mpr hDne
-  have hhop : ∀ isRandom : Bool,
-      Game.advantage
-        ((PMF.uniformOfFintype D).bind fun xStar =>
-          (dyVRFOn P d D).selectiveGame isRandom xStar (VRF.adaptiveToSelective xStar A))
-        (if isRandom then
-          P.qDbdhiRandomGame (fun _ => Q) (fun _ => PMF.pure d)
-            (dyAdaptiveToQDBDHI P d D hDne A) 0
-        else
-          P.qDbdhiRealGame (fun _ => Q) (fun _ => PMF.pure d)
-            (dyAdaptiveToQDBDHI P d D hDne A) 0) ≤
-      (D.card : ℝ≥0) / (P.G₀.order d : ℝ≥0) := by
-    intro isRandom
-    have hcomm :
-        (if isRandom then
-          P.qDbdhiRandomGame (fun _ => Q) (fun _ => PMF.pure d)
-            (dyAdaptiveToQDBDHI P d D hDne A) 0
-        else
-          P.qDbdhiRealGame (fun _ => Q) (fun _ => PMF.pure d)
-            (dyAdaptiveToQDBDHI P d D hDne A) 0) =
-        (PMF.uniformOfFintype D).bind fun xStar =>
-          if isRandom then
-            P.qDbdhiRandomGame (fun _ => Q) (fun _ => PMF.pure d)
-              (dySelectiveToQDBDHI P d D xStar (VRF.adaptiveToSelective xStar A)) 0
-          else
-            P.qDbdhiRealGame (fun _ => Q) (fun _ => PMF.pure d)
-              (dySelectiveToQDBDHI P d D xStar (VRF.adaptiveToSelective xStar A)) 0 := by
-      cases isRandom <;> (
-        simp only [Bool.false_eq_true, ↓reduceIte, qDbdhiRealGame, qDbdhiRandomGame,
-          dyAdaptiveToQDBDHI, PMF.monad_bind_eq_bind, PMF.pure_bind, ProbComp.eval_bind,
-          ProbComp.eval_uniform]
-        pmf_swap)
-    rw [hcomm]
-    exact Game.advantage_bind_le_nnreal (PMF.uniformOfFintype D) _ _ fun xStar =>
-      advantage_dySelective_qDBDHI_le P d D xStar hD isRandom (VRF.adaptiveToSelective xStar A)
-  have h1 := hhop false
-  have h2 := hhop true
-  simp only [Bool.false_eq_true, ↓reduceIte] at h1
-  simp only [↓reduceIte] at h2
+  have hrefl : CloseTo (PMF.uniformOfFintype (ZMod (P.G₀.order d))ˣ)
+      (ProbComp.eval (ProbComp.uniform (ZMod (P.G₀.order d))ˣ)) (0 : ℝ≥0) := by
+    simpa only [ProbComp.eval_uniform, ENNReal.coe_zero] using CloseTo.refl _
+  have h1 := advantage_dyAdaptive_avgSelective_qDBDHI_le_of_μLaw P d D hDne hD false A
+    (ProbComp.uniform (ZMod (P.G₀.order d))ˣ) hrefl 0
+  have h2 := advantage_dyAdaptive_avgSelective_qDBDHI_le_of_μLaw P d D hDne hD true A
+    (ProbComp.uniform (ZMod (P.G₀.order d))ˣ) hrefl 0
+  simp only [Bool.false_eq_true, ↓reduceIte, add_zero] at h1
+  simp only [↓reduceIte, add_zero] at h2
   rw [VRF.adaptiveAdvantage_eq_card_mul_avg_selective, Fintype.card_coe]
   exact mul_le_mul_of_nonneg_left ((Game.advantage_four_hop_le h1 h2).trans_eq (by ring))
     (Nat.cast_nonneg _)

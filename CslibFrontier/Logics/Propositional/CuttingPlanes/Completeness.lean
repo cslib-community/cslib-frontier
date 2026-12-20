@@ -155,8 +155,8 @@ private theorem derivableInSize_excl {I : Ineq V} {S : Finset V} (hS : I.coeff.s
   have hcoeff : J.coeff = (M : ℤ) • K.coeff := by
     ext w
     simp only [J, K, coeff_add, coeff_sum, coeff_nsmul, coeff_contra, coeff_falseLit,
-      Finsupp.add_apply, Finset.sum_apply', Finsupp.smul_apply, Finsupp.single_apply,
-      zero_add, smul_eq_mul, Finsupp.smul_single, sum_ite_eq']
+      add_apply, sum_apply, smul_apply, Finsupp.single_apply,
+      zero_add, smul_eq_mul, Finsupp.smul_single, sum_ite_eq]
     by_cases hw : w ∈ S
     · simp only [hw, ite_true]
       linear_combination (-I.coeff w) * sgn_mul_self σ w + sgn σ w * hk w hw
@@ -171,7 +171,7 @@ private theorem derivableInSize_excl {I : Ineq V} {S : Finset V} (hS : I.coeff.s
     simp only [J, bound_add, bound_sum, bound_nsmul, nsmul_eq_mul]
   have hJK : J.lhs σ = M * (K.bound - 1) := hlhsK ▸ lhs_of_coeff_eq_smul σ hcoeff
   have hdiv : J.div M = K := by
-    refine div_eq_of hM0 hcoeff ?_ ?_ <;> linarith
+    refine div_eq_of hcoeff ?_ ?_ <;> linarith
   exact hdiv ▸ hJ.div M hM0 fun v => ⟨K.coeff v, by simp [hcoeff]⟩
 
 /-! ### Eliminating variables by a decision tree -/
@@ -201,8 +201,8 @@ private theorem exists_derivableInSize_merge [DecidableEq V] {I : Ineq V} {T : F
     abel
   have hcoeff : (2 • L - contra).coeff = ((2 : ℕ) : ℤ) • L.coeff := by simp [two_smul]
   have := (ht.add ht').div 2 two_pos fun v =>
-    ⟨L.coeff v, by rw [hsum, hcoeff, Finsupp.smul_apply, smul_eq_mul]⟩
-  rw [hsum, div_eq_of two_pos hcoeff (by simp; omega) (by simp)] at this
+    ⟨L.coeff v, by rw [hsum, hcoeff, smul_apply, smul_eq_mul]⟩
+  rw [hsum, div_eq_of hcoeff (by simp; omega) (by simp)] at this
   exact ⟨_, this⟩
 
 /-- **Eliminating the variables of `W`**: if `I + ∑_{v ∈ W} ℓᵥ` is derivable for every
@@ -311,8 +311,8 @@ private theorem exists_derivableInSize_leaf {A : V →₀ ℤ} {c : ℤ} {S : Fi
   have hcoeff : J.coeff = (d : ℤ) • K.coeff := by
     ext w
     simp only [J, K, I, coeff_add, coeff_sum, coeff_nsmul, coeff_falseLit,
-      Finsupp.add_apply, Finset.sum_apply', Finsupp.smul_apply, Finsupp.single_apply,
-      smul_eq_mul, Finsupp.smul_single, sum_ite_eq', nsmul_eq_mul]
+      add_apply, sum_apply, smul_apply, Finsupp.single_apply,
+      smul_eq_mul, Finsupp.smul_single, sum_ite_eq, nsmul_eq_mul]
     by_cases hw : w ∈ S
     · simp only [hw, ite_true]
       rw [hd1]
@@ -330,7 +330,7 @@ private theorem exists_derivableInSize_leaf {A : V →₀ ℤ} {c : ℤ} {S : Fi
     simp only [K, bound_add, bound_sum]
   have hJK : J.lhs τ = d * K.lhs τ := lhs_of_coeff_eq_smul τ hcoeff
   have hdiv : J.div d = K := by
-    refine div_eq_of (by omega) hcoeff ?_ ?_ <;> rw [hd1] at hlhsJ hboundJ <;> nlinarith
+    refine div_eq_of hcoeff ?_ ?_ <;> rw [hd1] at hlhsJ hboundJ <;> nlinarith
   exact ⟨_, hdiv ▸ hJ.div d (by omega) fun v => ⟨K.coeff v, by simp [hcoeff]⟩⟩
 
 /-- **The inductive step** `A ≥ c ⟹ A ≥ c + 1` for `c` below every value of `A` at the 0/1

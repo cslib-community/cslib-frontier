@@ -7,22 +7,18 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Computational.GenericGroup.BabyStepGiantStep
-import CslibFrontier.Crypto.Computational.GenericGroup.Basic
-import CslibFrontier.Crypto.Computational.GenericGroup.DiffieHellman
-import Mathlib.Algebra.Field.ZMod
-import Mathlib.Tactic.NormNum.Prime
-import CslibFrontier.Crypto.Computational.GenericGroup.DiscreteLog
+import CslibFrontier.Crypto.Computational.GenericGroup.Concrete
+import CslibFrontier.Crypto.Models.GGM
 import CslibFrontier.Probability.PMF.EmbeddingPerm
-import CslibFrontier.Crypto.Computational.GenericGroup.LinearGame
 import Mathlib.Tactic.LinearCombination
-import CslibFrontier.Crypto.Computational.GenericGroup.RecursiveDlog
+import Mathlib.Tactic.NormNum.Prime
 
 /-!
-# Generic Group Model Tests (BSGS, CDH, DLog, Linear Games, Recursive DLog)
+# Generic Group Model Tests (BSGS, CDH, DLog, DDH, Linear Games, Recursive DLog, AGM Bridge)
 
 Consolidated ordinary-import generic-group model regression tests covering oracle evaluation,
-BSGS, CDH/DLog/linear-game bounds and counterexamples, and recursive discrete-logarithm checks.
+BSGS, CDH/DLog/DDH/linear-game bounds and counterexamples, recursive discrete-logarithm checks,
+and GGM-to-AGM compilation completeness witnesses.
 Concrete `import all` runs live in `CslibFrontierTests.Crypto.GenericGroupRuns`.
 -/
 
@@ -451,6 +447,98 @@ example (e T : ℕ) : e * T + 6 * e * Nat.clog 2 e * Nat.clog 2 1 = e * T := by
 /-- `1 ≤ e` is needed in `isQueryBounded_recursiveDlog`: at `e = 0`, the bound formula vanishes. -/
 example (q T : ℕ) : 0 * T + 6 * 0 * Nat.clog 2 0 * Nat.clog 2 q = 0 := by simp
 
+/-- Ordinary external `module` clients can unfold all five concrete generic-group solver
+definitions in `GenericGroup.Concrete` (`bsgsDlogAdversary`, `bsgsSqrtDlogAdversary`,
+`bsgsCdhAdversary`, `bsgsSqrtCdhAdversary`, and `recursiveDlogAdversary`) by `rfl`. -/
+example {q : ℕ} {S : Type} [DecidableEq S] (m n ℓ : ℕ) (g u v : S) :
+    bsgsDlogAdversary (q := q) m n g u = OracleComp.liftRight (babyStepGiantStep m n g u) ∧
+    bsgsSqrtDlogAdversary q g u =
+      bsgsDlogAdversary (Nat.sqrt (q - 1) + 1) (Nat.sqrt (q - 1) + 1) g u ∧
+    bsgsCdhAdversary (q := q) m n g u v = OracleComp.liftRight (do
+      let α ← babyStepGiantStep m n g u
+      if α.val = 0 then OracleComp.query (GroupQuery.label 0) else power v α.val) ∧
+    bsgsSqrtCdhAdversary q g u v =
+      bsgsCdhAdversary (Nat.sqrt (q - 1) + 1) (Nat.sqrt (q - 1) + 1) g u v ∧
+    recursiveDlogAdversary ℓ g u =
+      OracleComp.liftRight ((fun k => (k : ZMod (2 ^ ℓ))) <$>
+        recursiveDlog (subgroupDlog 2) 2 ℓ g u) :=
+  ⟨rfl, rfl, rfl, rfl, rfl⟩
+
 end CslibFrontierTests.Crypto.GenericGroupRecursiveDlog
+
+end
+
+section
+
+-- This regression module checks ordinary imports and exports no test fixtures.
+
+namespace CslibFrontierTests.Crypto.GenericGroupDDHAndAGM
+
+open Cslib Cslib.Crypto Cslib.Crypto.GenericGroup Cslib.Crypto.Models.AGM Cslib.Crypto.Models.GGM
+open Cslib.Probability
+open scoped NNReal
+
+local instance : Nonempty (ZMod 101 ↪ Fin 128) :=
+  Function.Embedding.nonempty_iff_card_le.mpr (by simp [ZMod.card])
+
+/-- Zero-query GGM DDH distinguisher returning `decide (w = u)`. -/
+private def ddhAdv0 (_g u _v w : Fin 128) : ProbOracleComp (GroupOracleSpec 101 (Fin 128)) Bool :=
+  pure (decide (w = u))
+
+/-- One-query GGM DDH distinguisher querying `u + v` and comparing against `w`. -/
+private def ddhAdv1 (_g u v w : Fin 128) : ProbOracleComp (GroupOracleSpec 101 (Fin 128)) Bool := do
+  let r ← ProbOracleComp.query (spec := GroupOracleSpec 101 (Fin 128)) (.op u v 1 1)
+  pure (decide (r = some w))
+
+/-- Non-vacuity check: 0-query DDH advantage over `ZMod 101` is bounded by `18 / 101 < 1`. -/
+example :
+    Game.advantage (ggmDdhRealGame ddhAdv0) (ggmDdhRandomGame ddhAdv0) ≤ 18 / 101 ∧
+      (18 : ℝ≥0) / 101 < 1 := by
+  refine ⟨?_, by norm_num⟩
+  refine (advantage_ggmDdh_le_choose (T := 0) (by norm_num)
+    fun _ _ _ _ => OracleComp.IsCostBounded.pure _ 0).trans_eq ?_
+  norm_num [Nat.choose]
+
+/-- Non-vacuity check: 1-query DDH advantage over `ZMod 101` is bounded by `63 / 101 < 1`. -/
+example :
+    Game.advantage (ggmDdhRealGame ddhAdv1) (ggmDdhRandomGame ddhAdv1) ≤ 63 / 101 ∧
+      (63 : ℝ≥0) / 101 < 1 := by
+  refine ⟨?_, by norm_num⟩
+  have hbd : ∀ g u v w, (ddhAdv1 g u v w).IsQueryBounded 1 := fun _ _ _ _ =>
+    ((ProbOracleComp.IsQueryBounded.query _).bind fun _ => OracleComp.IsCostBounded.pure _ 0).mono
+      (by norm_num)
+  refine (advantage_ggmDdh_le_choose (T := 1) (by norm_num) hbd).trans_eq ?_
+  norm_num [Nat.choose]
+
+/-- Concrete 1-query tracked GGM program computing `2 • x + 3 • y` from received elements `(x, y)`.
+-/
+private def ggmLinProg (x y : ZMod 11) :
+    ProbOracleComp (GroupOracleSpec 11 (ZMod 11)) (ZMod 11) := do
+  let r ← ProbOracleComp.query (spec := GroupOracleSpec 11 (ZMod 11)) (.op x y 2 3)
+  pure (r.getD 0)
+
+/-- Ordinary external `module`-client witness for `compileGGMToAGM` completeness and soundness:
+compiling `ggmLinProg 4 7` over basis `[1, 4, 7]` in `ZMod 11` places `(7, some coeffs)` in the
+support with `IsValidAlgebraicRep coeffs [1, 4, 7] 7` (impossible for a `none`-returning stub). -/
+example :
+    ∃ coeffs,
+      ((7 : ZMod 11), some coeffs) ∈
+        (compileGGMToAGM (q := 11) (1 : ZMod 11) [4, 7] (ggmLinProg 4 7)).support ∧
+      IsValidAlgebraicRep (q := 11) coeffs [(1 : ZMod 11), 4, 7] (7 : ZMod 11) := by
+  have htrack : IsTrackedGGMProg (q := 11) (1 : ZMod 11)
+      {x | x ∈ [(1 : ZMod 11), 4, 7]} (ggmLinProg 4 7) :=
+    IsTrackedGGMProg.op (by simp) (by simp) (IsTrackedGGMProg.pure (Set.mem_insert _ _))
+  have h7 : (7 : ZMod 11) ∈ (runGroupOracle (q := 11) (1 : ZMod 11) (ggmLinProg 4 7)).support := by
+    simp only [runGroupOracle, ggmLinProg, ProbOracleComp.query, OracleComp.interpret_bind,
+      OracleComp.interpret_query, OracleComp.interpret_pure, OracleComp.sumHandler, groupAnswer,
+      PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind, PMF.mem_support_pure_iff]
+    decide
+  rw [← map_fst_compileGGMToAGM_eq_runGroupOracle 1 [4, 7], PMF.mem_support_map_iff] at h7
+  obtain ⟨⟨z, rep⟩, hmem, rfl⟩ := h7
+  obtain ⟨coeffs, rfl, hrep⟩ :=
+    exists_some_isValidAlgebraicRep_of_mem_support_compileGGMToAGM 1 [4, 7] htrack hmem
+  exact ⟨coeffs, hmem, hrep⟩
+
+end CslibFrontierTests.Crypto.GenericGroupDDHAndAGM
 
 end

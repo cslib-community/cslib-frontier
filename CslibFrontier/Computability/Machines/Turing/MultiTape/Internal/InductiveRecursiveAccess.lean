@@ -47,10 +47,11 @@ private def linearViews (ps : Array Ident)
   let degree := applied ps (suffix name "_deg")
   let (linear, space, polynomial) ← liftMacroM <| linearDegreeViews degree
   elabCommand (← `(@[scoped fun_prop] public theorem $(decl "_inO"):ident $params* :
-    $(tmConst `ComputableInO) $fn $encIn $encOut (fun value => ($encIn value).length)
+    $(tmConst `ComputableInOWithOutput) $fn $encIn $encOut (fun value => ($encIn value).length)
       (fun value => ($encIn value).length) := $linear))
   elabCommand (← `(@[scoped fun_prop] public theorem $(decl "_inSpace"):ident $params* :
-    $(tmConst `ComputableInSpace) $fn $encIn $encOut (fun value => ($encIn value).length) :=
+    $(tmConst `ComputableInSpaceWithOutput) $fn $encIn $encOut
+      (fun value => ($encIn value).length) :=
       $space))
   elabCommand (← `(@[scoped fun_prop] public theorem $(decl "_polyTime"):ident $params* :
     $(tmConst `ComputableInPolyTime) $fn $encIn $encOut := $polynomial))
@@ -67,7 +68,7 @@ def elabRecursiveAccess (eT : Ident) (ps : Array Ident)
   let encoding := applied ps (mkIdent name)
   let tokenEncoding := suffix name "TokenEncoding"
   let ctorEquations := cs.map fun c => suffix name s!"_{c.getId}_apply"
-  let encBits := tmConst `encBits
+  let encBits := encConst `encBits
   let encBool := encConst `encBool
   let n := cs.size
   for i in [0:n] do
@@ -96,7 +97,7 @@ def elabRecursiveAccess (eT : Ident) (ps : Array Ident)
       (($test).mono (d' := 1) (e' := 0)).of_enc_eq (fun value => by
         cases value <;>
           simp [$matcher:ident, $[$ctorEquations:ident],*, $tokenEncoding:ident,
-            $encBits:ident, $encBool:ident, List.headD, $(encConst `undelimit_delimit_append):ident,
+            $encBool:ident, List.headD, $(encConst `undelimit_delimit_append):ident,
             $(encConst `undelimit):ident])))
     linearViews ps params matcherRef encoding encBool matcher.getId
     let scalarIndices := (Array.range (recursive[i]!).size).filter fun j => !(recursive[i]!)[j]!
@@ -127,7 +128,7 @@ def elabRecursiveAccess (eT : Ident) (ps : Array Ident)
             (fun value => by
               cases value <;>
                 simp [$projection:ident, $matcher:ident, $[$ctorEquations:ident],*,
-                  $tokenEncoding:ident, $encBits:ident, $(encConst `undelimit_delimit_append):ident,
+                  $tokenEncoding:ident, $(encConst `undelimit_delimit_append):ident,
                   $(encConst `dropDelimited_delimit_append):ident, $(encConst `undelimit):ident,
                   $(encConst `dropDelimited):ident]
               all_goals rfl)))

@@ -8,19 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Algebra.Field.ZMod
-public import Mathlib.Algebra.Polynomial.Expand
-public import Mathlib.Algebra.Polynomial.HasseDeriv
 public import Mathlib.Analysis.SpecialFunctions.Complex.CircleAddChar
-public import Mathlib.Analysis.SpecialFunctions.Pow.Real
-public import Mathlib.FieldTheory.Finite.Trace
 public import Mathlib.InformationTheory.Hamming
 public import Mathlib.NumberTheory.LegendreSymbol.QuadraticChar.Basic
+import CslibFrontier.Foundations.Data.ZMod.Two
+import CslibFrontier.Foundations.Data.ZMod.TwoSum
 import CslibFrontier.Tactic.NatDegree
-import Mathlib.Algebra.Polynomial.Taylor
-import Mathlib.LinearAlgebra.Dimension.Finite
-import Mathlib.LinearAlgebra.Dimension.Finrank
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 
 /-!
 # Stepanov polynomial-method character sum bounds
@@ -341,7 +334,9 @@ private theorem pow_sub_C_dvd_of_hasseDeriv_eval_eq_zero {R : Type*} [CommRing R
   refine ⟨taylor (-x) Q, ?_⟩
   rw [← hinv, hQ, taylor_mul, taylor_pow, taylor_X, C_neg, sub_eq_add_neg]
 
-private theorem mul_card_le_natDegree_of_hasseDeriv_eval_eq_zero {F : Type*} [Field F]
+/-- Multiplicity root bound: a nonzero polynomial whose first `M` Hasse derivatives vanish on `S`
+satisfies `M * #S ≤ P.natDegree`. -/
+theorem mul_card_le_natDegree_of_hasseDeriv_eval_eq_zero {F : Type*} [Field F]
     {P : F[X]} {S : Finset F} {M : ℕ} (hP : P ≠ 0)
     (h : ∀ x ∈ S, ∀ k < M, (hasseDeriv k P).eval x = 0) :
     M * S.card ≤ P.natDegree := by
@@ -356,11 +351,16 @@ private theorem mul_card_le_natDegree_of_hasseDeriv_eval_eq_zero {F : Type*} [Fi
     simp [Nat.mul_comm]
   exact hdeg_prod ▸ natDegree_le_of_dvd hdvd hP
 
-private theorem exists_ne_zero_ker_poly {F Idx : Type*} [Field F] [Fintype Idx]
-    {M D : ℕ} (hD : 0 < D) (hdim : M * D < Fintype.card Idx)
+/-- Rank-nullity kernel vector for a system of `M` degree-`< D` polynomial linear combinations
+with more than `M * D` unknowns. -/
+theorem exists_ne_zero_ker_poly {F Idx : Type*} [Field F] [Fintype Idx]
+    {M D : ℕ} (hdim : M * D < Fintype.card Idx)
     (Φ : Fin M → Idx → F[X]) (hdeg : ∀ k i, (Φ k i).natDegree < D) :
     ∃ v : Idx → F, (∃ i, v i ≠ 0) ∧ ∀ k : Fin M, ∑ i : Idx, C (v i) * Φ k i = 0 := by
   classical
+  rcases Nat.eq_zero_or_pos D with rfl | hD
+  · obtain ⟨i₀⟩ := Fintype.card_pos_iff.mp (by omega : 0 < Fintype.card Idx)
+    exact ⟨fun _ => 1, ⟨i₀, one_ne_zero⟩, fun k => absurd (hdeg k i₀) (Nat.not_lt_zero _)⟩
   let L : (Idx → F) →ₗ[F] (Fin M → Fin D → F) :=
     { toFun := fun v k d => ∑ i : Idx, v i * (Φ k i).coeff (d : ℕ)
       map_add' := fun v w => by ext k d; simp [add_mul, Finset.sum_add_distrib]
@@ -815,7 +815,7 @@ private theorem quadraticChar_auxPoly_vanish {F : Type*} [Field F] [Fintype F] [
 
 private theorem mul_card_quadraticChar_fiber_le {F : Type*} [Field F] [Fintype F] [DecidableEq F]
     (hF : ringChar F ≠ 2) {U : Finset F} {α : F} (hα : α ∈ U)
-    {d M : ℕ} (hd1 : 1 ≤ d) (hMq : M < Fintype.card F)
+    {d M : ℕ} (hMq : M < Fintype.card F)
     (hE_pos : 0 < Fintype.card F / 2) (h2E : 2 * (Fintype.card F / 2) ≤ Fintype.card F)
     (hdim : M * (d + Fintype.card F / 2 + M * U.card) < 2 * (Fintype.card F / 2) * d)
     (c : ℤ) :
@@ -846,7 +846,7 @@ private theorem mul_card_quadraticChar_fiber_le {F : Type*} [Field F] [Fintype F
     have := hW_deg m i.blk i.shift
     nat_degree
   obtain ⟨v, hv_ne, hv_ker⟩ :=
-    exists_ne_zero_ker_poly (by omega : 0 < D) ((card_blockIdx 2 E d).symm ▸ hdim) Φ hΦ_deg
+    exists_ne_zero_ker_poly ((card_blockIdx 2 E d).symm ▸ hdim) Φ hΦ_deg
   have hR_deg : ∀ e : Fin 2, (f ^ (M + (e : ℕ) * E)).natDegree ≤ (M + E) * t := fun e => by
     have he1 : (e : ℕ) ≤ 1 := Nat.le_of_lt_succ e.isLt
     nat_degree
@@ -868,10 +868,10 @@ private theorem card_quadraticChar_fiber_le {F : Type*} [Field F] [Fintype F] [D
   have h2E : 2 * (Fintype.card F / 2) + 1 = Fintype.card F := by obtain ⟨m, hm⟩ := hq_odd; omega
   have ht1 : 1 ≤ U.card := Finset.card_pos.mpr ⟨α, hα⟩
   have htq : U.card ≤ Fintype.card F := Finset.card_le_univ U
-  obtain ⟨d, M, hd1, hM1, hMq, hq_ge, h5M, hdim, h2deg_nat⟩ :=
+  obtain ⟨d, M, _, hM1, hMq, hq_ge, h5M, hdim, h2deg_nat⟩ :=
     exists_quadratic_stepanov_nat_params ht1 htq h2E hlarge
   have hdeg_real := quadratic_stepanov_real_bound htq hq_ge h5M h2deg_nat
-  have hnat := mul_card_quadraticChar_fiber_le hF hα hd1 hMq (by omega) (by omega) hdim c
+  have hnat := mul_card_quadraticChar_fiber_le hF hα hMq (by omega) (by omega) hdim c
   have hreal : (M : ℝ) * ((Finset.univ.filter fun x : F =>
         x ∉ U ∧ quadraticChar F (∏ y ∈ U, (x - y)) = c).card : ℝ) ≤
       (((d - 1) * Fintype.card F + (Fintype.card F / 2 - 1) +
@@ -973,15 +973,8 @@ private theorem stdAddChar_paley_eq_outside {F : Type*} [Field F] [Fintype F] [D
       (-(quadraticChar F (-1) : ℂ)) ^ U.card * (quadraticChar F (∏ y ∈ U, (x - y)) : ℂ) := by
   intro U
   set sgn : ℂ := -(quadraticChar F (-1) : ℂ)
-  have hu_one : ∀ y ∈ U, u y = 1 := fun y hy => by
-    have hcases : ∀ b : ZMod 2, b = 0 ∨ b = 1 := by decide
-    exact (hcases (u y)).resolve_left (Finset.mem_filter.mp hy).2
-  have hsum_U : (∑ y : F, K x y * u y) = ∑ y ∈ U, K x y := by
-    rw [← Finset.sum_subset (Finset.subset_univ U)]
-    · exact Finset.sum_congr rfl fun y hy => by rw [hu_one y hy, mul_one]
-    · intro y _ hyU
-      have hy0 : u y = 0 := by simpa [U] using hyU
-      rw [hy0, mul_zero]
+  have hsum_U : (∑ y : F, K x y * u y) = ∑ y ∈ U, K x y :=
+    Cslib.ForMathlib.dotProduct_zmodTwo_eq_sum_filter (K x) u
   have hsum_prod : ZMod.stdAddChar (∑ y ∈ U, K x y) = ∏ y ∈ U, ZMod.stdAddChar (K x y) := by
     have h := map_prod (ZMod.stdAddChar (N := 2)).toMonoidHom
       (fun y => Multiplicative.ofAdd (K x y)) U
@@ -992,8 +985,7 @@ private theorem stdAddChar_paley_eq_outside {F : Type*} [Field F] [Fintype F] [D
     have hxy : x ≠ y := fun heq => hxU (heq ▸ hy)
     have hchi_neg : (quadraticChar F (y - x) : ℂ) = -sgn * (quadraticChar F (x - y) : ℂ) := by
       rw [show y - x = (-1 : F) * (x - y) by ring, map_mul, Int.cast_mul]; simp [sgn]
-    have hK_cases : ∀ b : ZMod 2, b = 0 ∨ b = 1 := by decide
-    rcases hK_cases (K x y) with hK0 | hK1
+    rcases ZMod.eq_zero_or_one (K x y) with hK0 | hK1
     · have hq_neg : quadraticChar F (y - x) = -1 :=
         quadraticChar_neg_one_iff_not_isSquare.mpr fun hsq =>
           zero_ne_one (hK0 ▸ (hK x y hxy).mpr hsq)
@@ -1636,7 +1628,7 @@ private theorem mul_card_artinSchreier_fiber_le {p : ℕ} [Fact p.Prime] {F : Ty
     [Field F] [Fintype F] [DecidableEq F] [Algebra (ZMod p) F]
     (u : F → ZMod p) {U : Finset F} (hU_def : U = Finset.univ.filter fun y => u y ≠ 0)
     {α : F} (hα : α ∈ U) (hn2 : 2 ≤ Module.finrank (ZMod p) F)
-    {d M : ℕ} (hd1 : 1 ≤ d) (hM1 : 1 ≤ M)
+    {d M : ℕ} (hM1 : 1 ≤ M)
     (h2M : 2 * M ≤ p ^ (Module.finrank (ZMod p) F - 1))
     (hdim : M * (d + p ^ (Module.finrank (ZMod p) F - 1) + 2 * M * U.card) <
       p * p ^ (Module.finrank (ZMod p) F - 1) * d)
@@ -1677,7 +1669,7 @@ private theorem mul_card_artinSchreier_fiber_le {p : ℕ} [Fact p.Prime] {F : Ty
     dsimp only [t]
     nat_degree
   obtain ⟨v, hv_ne, hv_ker⟩ :=
-    exists_ne_zero_ker_poly (by omega) ((card_blockIdx p E d).symm ▸ hdim) Φ hΦ_deg
+    exists_ne_zero_ker_poly ((card_blockIdx p E d).symm ▸ hdim) Φ hΦ_deg
   have huα : u α ≠ 0 := by rw [hU_def] at hα; exact (Finset.mem_filter.mp hα).2
   have hR_deg : ∀ e : Fin p, (G ^ (p - 1 - (e : ℕ)) * Q ^ ((e : ℕ) * E)).natDegree ≤
       (p - 1) * E * t := fun e => by
@@ -1801,7 +1793,7 @@ private theorem card_artinSchreier_fiber_le {p : ℕ} [Fact p.Prime] {F : Type*}
   obtain ⟨d, M, hd16, hMd, _, h2M, h2p2d_gt, hpd1, hdim⟩ :=
     exists_artinSchreier_stepanov_dim hp2 ht1 hpE hlarge
   have hdeg_real := artinSchreier_stepanov_deg_bound hp2 ht1 hpE hd16 hMd h2p2d_gt hpd1
-  have hnat := mul_card_artinSchreier_fiber_le u hU_def hα hn2 (by omega) (by omega) h2M hdim c
+  have hnat := mul_card_artinSchreier_fiber_le u hU_def hα hn2 (by omega) h2M hdim c
   have hreal : (M : ℝ) * ((Finset.univ.filter fun x : F =>
       x ∉ U ∧ ∑ y : F, Algebra.trace (ZMod p) F ((x - y)⁻¹) * u y = c).card : ℝ) ≤
       (((d - 1) * Fintype.card F + (p ^ (Module.finrank (ZMod p) F - 1) - 1) +

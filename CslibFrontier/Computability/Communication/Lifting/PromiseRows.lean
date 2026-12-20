@@ -10,10 +10,10 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.Lifting.PromiseRestriction
 public import CslibFrontier.Computability.Communication.Lifting.Representatives
+public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Communication.Lifting.PromiseBudget
 import CslibFrontier.Computability.Communication.Lifting.PromiseSeeds
-import CslibFrontier.Foundations.Data.Finset.Expect
-import Mathlib.Algebra.Order.BigOperators.Expect
+import CslibFrontier.Foundations.Data.Finset.Expect.Bounds
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -63,14 +63,6 @@ private theorem sample_density (I : Finset ι) (s : ι × Fin 4 → Bool) (v : P
   by_cases hi : p.1.1 ∈ I <;> by_cases hs : p.1.2 = s (p.1.1, p.2) <;>
     simp [sample, pinned, piecewise, selected, interleave, w, hi, hs]
 
-private theorem expect_unit {α : Type*} [Fintype α] [Nonempty α] {f : α → ℝ}
-    (hf : ∀ x, f x ∈ Set.Icc 0 1) : (𝔼 x, f x) ∈ Set.Icc 0 1 :=
-  ⟨expect_nonneg fun _ _ => (hf _).1, expect_le univ_nonempty fun _ _ => (hf _).2⟩
-
-private theorem small_influences {α : Type*} [Fintype α] (f : α → (RowBit ι → Bool) → ℝ) :
-    (∑ i, tagInf (fun x => 𝔼 a, f a x) i ^ 2) ≤ ∑ i, (𝔼 a, tagInf (f a) i) ^ 2 :=
-  sum_le_sum fun i _ => pow_le_pow_left₀ (tagInf_nonneg _ _) (tagInf_expect_le f i) _
-
 private def extendBits (I : Finset ι) (b : I × Fin 4 → Bool) (p : ι × Fin 4) : Bool :=
   if h : p.1 ∈ I then b (⟨p.1, h⟩, p.2) else false
 
@@ -116,6 +108,7 @@ theorem exists_promise_rows {c : ℕ} (hc : 1 ≤ c) (hj : j = 384 * c)
   have hξ : 0 < ξ := by
     unfold ξ
     positivity
+  have hθ : (3 / 4 : ℝ) ∈ Set.Icc 0 1 := by norm_num [Set.mem_Icc]
   obtain ⟨I, hI, hreg⟩ := exists_interleave H copyFraction
     (fun T _ => copyFraction_mem T) hξ
   let F (T : Rows ι j) (a : PairedRow ι) (x : RowBit ι → Bool) :=
@@ -123,17 +116,17 @@ theorem exists_promise_rows {c : ℕ} (hc : 1 ≤ c) (hj : j = 384 * c)
   have hF (T : Rows ι j) (a : PairedRow ι) (x : RowBit ι → Bool) :
       F T a x ∈ Set.Icc 0 1 := copyFraction_mem _ _
   have hm : Fintype.card (I × Fin 4 → Bool) < 2 ^ (I.card * 4 + 1) := by
-    rw [Fintype.card_fun, Fintype.card_bool, Fintype.card_prod, Fintype.card_fin,
-      Fintype.card_coe]
-    exact Nat.pow_lt_pow_right one_lt_two (Nat.lt_succ_self _)
+    simpa using Nat.pow_lt_pow_right one_lt_two (Nat.lt_succ_self (I.card * 4))
   obtain ⟨s, w, hseed⟩ := exists_promise_seeds L H (fun T a => 𝔼 x, F T a x)
     (fun T i a => tagInf (F T a) i) (extendBits I) (by positivity) hξ (by positivity)
     (seed_budget hc hl) (promise_seed_budget hc hH)
-    (fun T _ a => expect_unit (hF T a))
+    (fun T _ a => expect_mem_Icc (hF T a))
     (fun T hT => (expect_interleave I (copyFraction T)).trans_le
       (expect_copyFraction T (hL T hT)).le)
-    (fun T _ i a => ⟨tagInf_nonneg _ _, tagInf_le_one _ (hF T a) i⟩) hreg
-    (fun T _ a => sum_tagInf_le _ (hF T a)) hm
+    (fun T _ i a =>
+      ⟨blockInf_nonneg RowBit.coord hθ.1 _ _, blockInf_le_one RowBit.coord hθ _ (hF T a) i⟩) hreg
+    (fun T _ a =>
+      sum_blockInf_le RowBit.coord hθ (by norm_num) (by norm_num) _ (hF T a)) hm
   refine ⟨I, s, w, promise_list_budget hc hH hI, fun b => ?_⟩
   obtain ⟨k, hlong, hstop⟩ := hseed b
   let v (p : (ι × Fin 4) × Bool) := w k p ^^ extendBits I b p.1
@@ -144,16 +137,12 @@ theorem exists_promise_rows {c : ℕ} (hc : 1 ≤ c) (hj : j = 384 * c)
       ← sample_density]
     exact hlong T hT
   · let f (x : RowBit ι → Bool) := 𝔼 z, copyFraction T (sample I (s k) v z x)
-    refine ⟨f, fun x => expect_unit fun z => copyFraction_mem _ _, ?_,
+    refine ⟨f, fun x => expect_mem_Icc fun z => copyFraction_mem _ _, ?_,
       sample_support I (s k) (w k) b T⟩
-    have hmean : (31 / 32 : ℝ) ^ j * (1 / 32 : ℝ) ^ c ≤ 𝔼 x, f x := by
-      unfold f
-      rw [expect_comm, sample_density]
-      exact (le_div_iff₀ (by positivity : 0 < (S.card : ℝ))).mpr hd
-    have hs := (small_influences
-      (fun z x => copyFraction T (sample I (s k) v z x))).trans_lt (hstop T hT)
-    refine (mul_lt_mul_of_pos_left hs (by positivity : (0 : ℝ) < 2 ^ 256)).trans_le ?_
-    exact (promise_hit_budget hc).trans (mul_le_mul_of_nonneg_right
-      (pow_le_pow_left₀ (by positivity) hmean 4) (by positivity))
+    refine blockInf_hit_budget RowBit.coord hθ.1
+      (fun z x => copyFraction T (sample I (s k) v z x)) (by positivity)
+      (hstop T hT) ?_ (promise_hit_budget hc)
+    rw [sample_density]
+    exact (le_div_iff₀ (by positivity : 0 < (S.card : ℝ))).mpr hd
 
 end Cslib.Communication.Lifting

@@ -85,7 +85,7 @@ section ZaslavskyCount
 
 /-- Zaslavsky's ternary hyperplane-arrangement recurrence:
 `T(m, 0) = 1`, `T(0, d) = 1`, `T(m + 1, d + 1) = T(m, d + 1) + 2 * T(m, d)`. -/
-def zaslavskyCount : ℕ → ℕ → ℕ
+@[expose] def zaslavskyCount : ℕ → ℕ → ℕ
   | _, 0 => 1
   | 0, _ + 1 => 1
   | m + 1, d + 1 => zaslavskyCount m (d + 1) + 2 * zaslavskyCount m d
@@ -376,21 +376,21 @@ end DeletionContraction
 section RealizablePerms
 
 /-- The finite set of all lexicographic rank permutations of `f : Fin m → LinearQuery n r`
-realized over an ordered field `K`. -/
-noncomputable def realizableLexPerms (K : Type*) [Field K] [LinearOrder K]
+realized over an ordered abelian group `K`. -/
+noncomputable def realizableLexPerms (K : Type*) [AddCommGroup K] [LinearOrder K]
     {n r m : ℕ} (f : Fin m → LinearQuery n r) : Finset (Equiv.Perm (Fin m)) :=
   open Classical in
   Finset.univ.filter fun π => ∃ x : Fin n → K, lexRankPerm f x = π
 
 /-- Membership characterization for `realizableLexPerms`. -/
-theorem mem_realizableLexPerms {K : Type*} [Field K] [LinearOrder K]
+theorem mem_realizableLexPerms {K : Type*} [AddCommGroup K] [LinearOrder K]
     {n r m : ℕ} {f : Fin m → LinearQuery n r} {π : Equiv.Perm (Fin m)} :
     π ∈ realizableLexPerms K f ↔ ∃ x : Fin n → K, lexRankPerm f x = π := by
   unfold realizableLexPerms
   simp only [Finset.mem_filter, Finset.mem_univ, true_and]
 
 /-- Every input `x : Fin n → K` realizes a permutation in `realizableLexPerms K f`. -/
-theorem lexRankPerm_mem_realizableLexPerms (K : Type*) [Field K] [LinearOrder K]
+theorem lexRankPerm_mem_realizableLexPerms (K : Type*) [AddCommGroup K] [LinearOrder K]
     {n r m : ℕ} (f : Fin m → LinearQuery n r) (x : Fin n → K) :
     lexRankPerm f x ∈ realizableLexPerms K f :=
   mem_realizableLexPerms.mpr ⟨x, rfl⟩

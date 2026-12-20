@@ -7,10 +7,12 @@ Authors: Sam McGuire
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.Lifting.ComparisonSimulation
-public import CslibFrontier.Computability.Pebbling.LiftedRank
+public import CslibFrontier.Computability.Pebbling.Clause
+public import CslibFrontier.Computability.Pebbling.Reversible
+public import CslibFrontier.Init
 import CslibFrontier.Computability.Communication.Lifting.SubcubeSimulation
+import CslibFrontier.Computability.Pebbling.LiftedRank
 
 /-!
 # Real comparison complexity of lifted pebbling search

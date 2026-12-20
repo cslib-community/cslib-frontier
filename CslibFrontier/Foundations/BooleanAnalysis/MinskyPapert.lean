@@ -166,7 +166,7 @@ private theorem blockLayer_eq_map (w s : ℕ) (k : Fin s → ℕ) :
     exact hy j
 
 /-- Whenever every block weight `k j` is at most `w`, the layer `blockLayer w s k` is nonempty. -/
-private theorem blockLayer_nonempty {w s : ℕ} {k : Fin s → ℕ} (hk : ∀ j, k j ≤ w) :
+theorem blockLayer_nonempty {w s : ℕ} {k : Fin s → ℕ} (hk : ∀ j, k j ≤ w) :
     (blockLayer w s k).Nonempty := by
   refine ⟨blockEquiv w s (fun j i => decide (i.val < k j)), ?_⟩
   simp only [blockLayer, mem_filter, mem_univ, true_and]

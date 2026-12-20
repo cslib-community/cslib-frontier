@@ -113,22 +113,25 @@ theorem output_one (d : Data) (x : List Bool) :
 /-- Only the halting bit changes; the stored suffix is never enlarged. -/
 theorem run_one (d : Data) (x : List Bool) : (machine d).run x 1 = ⟨d, true⟩ := rfl
 
-open ComputableInSpace
+open ComputableInSpaceWithOutput
 
 /-- The selector is natively computable in charged space linear in the stored data and bit. -/
-theorem answer_inSpace : ComputableInSpace (fun p : Data × Bool => answer p.1 p.2)
+theorem answer_inSpace : ComputableInSpaceWithOutput (fun p : Data × Bool => answer p.1 p.2)
     (encProd encData encBool) encBool (fun p => (encProd encData encBool p).length) := by
   space [answer]
 
 /-- All components of the accessor have native certificates in the small stored state. -/
 theorem components_inSpace (d : Data) :
-    ComputableInSpace (machine d).query encState encNat (fun s => (encState s).length) ∧
-    ComputableInSpace (machine d).next (encProd encState (encSilentOption encBool)) encState
+    ComputableInSpaceWithOutput (machine d).query encState encNat (fun s => (encState s).length) ∧
+    ComputableInSpaceWithOutput (machine d).next
+      (encProd encState (encSilentOption encBool)) encState
       (fun p => (encProd encState (encSilentOption encBool) p).length) ∧
-    ComputableInSpace (machine d).emit (encProd encState (encSilentOption encBool)) encBits
+    ComputableInSpaceWithOutput (machine d).emit
+      (encProd encState (encSilentOption encBool)) encBits
       (fun p => (encProd encState (encSilentOption encBool) p).length) ∧
-    ComputableInSpace (machine d).halted encState encBool (fun s => (encState s).length) ∧
-    ComputableInSpace (machine d).finish encState encBits (fun s => (encState s).length) := by
+    ComputableInSpaceWithOutput (machine d).halted encState encBool (fun s => (encState s).length) ∧
+    ComputableInSpaceWithOutput (machine d).finish encState encBits
+      (fun s => (encState s).length) := by
   have := budget_comp_linear (encIn := encProd encState (encSilentOption encBool)) answer_inSpace
     (f := fun p : State × Option Bool => (p.1.data, p.2.getD false)) (by space)
   exact ⟨by space [machine], by space [machine], by space [machine],
@@ -153,11 +156,8 @@ theorem access_inSpace (d : Data) :
       (fun x => c * ((encState ⟨d, false⟩).length + Nat.log2 x.length + 1)) := by
   obtain ⟨hq, hn, he, hh, hf⟩ := components_inSpace d
   refine (machine d).computableInSpace hq hn he hh hf (fun _ => 1)
-    (fun _ => rfl) (fun x t ht => ?_) (fun x => ?_) _
+    (fun _ => rfl) (fun x => ?_) _
     (fun _ => by enc_len) ⟨1, fun x t ht => ?_⟩
-  · have : t = 0 := by omega
-    subst t
-    rfl
   · exact (output_one d x).symm
   · rcases Nat.le_one_iff_eq_zero_or_eq_one.mp ht with rfl | rfl
     · simp only [QueryMachine.run_zero, machine, Nat.one_mul]
@@ -189,11 +189,8 @@ theorem access_inLogSpace (d : Data) (P : List Bool → Prop)
       ((Function.Embedding.subtype P).trans encBits) encBool := by
   obtain ⟨hq, hn, he, hh, hf⟩ := components_inSpace d
   refine (machine d).computableInLogSpace hq hn he hh hf (fun _ => 1)
-    (fun _ => rfl) (fun x t ht => ?_) (fun x => (output_one d x.val).symm)
+    (fun _ => rfl) (fun x => (output_one d x.val).symm)
     ⟨16, fun x t ht => ?_⟩
-  · have : t = 0 := by omega
-    subst t
-    rfl
   · obtain ⟨cut, suffix, i⟩ := d
     have hbound := length_encState_le_log (n := x.val.length)
       (cut := cut) (i := i) (suffix := suffix)

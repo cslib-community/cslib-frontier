@@ -7,15 +7,13 @@ Authors: Abdulrahman Diaa, Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Computational.BBGHIBE.Concrete
 import CslibFrontier.Crypto.Computational.BonehFranklinIBE
-import CslibFrontier.Crypto.Computational.Pairing.BDN
-import CslibFrontier.Crypto.Computational.Pairing.BDN.Forking
-import CslibFrontier.Crypto.Computational.Pairing.BDN.Security
-import CslibFrontier.Crypto.Computational.Pairing.BGLS
+import CslibFrontier.Crypto.Computational.Pairing.BDN.Concrete
+import CslibFrontier.Crypto.Computational.Pairing.BGLS.Concrete
 import CslibFrontier.Crypto.Computational.Pairing.BGLS.Distinct
 import CslibFrontier.Crypto.Negligible.InversePolynomial
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -588,56 +586,72 @@ example :
         PrimeOrderGroupFamily.self, d7] using hver
     exact (by decide : (0 : ZMod 7) ≠ 5 * (3 + (3 + 4))) hfalse
 
-private def zeroKoskWordForger (P : PairingGroupFamily) : KoskWordForger P :=
-  fun _ d _ => pure ⟨1, [], [], P.G₀.encode d 0⟩
-
-private theorem zeroKoskWordForger_isOraclePPT (P : PairingGroupFamily) :
-    (zeroKoskWordForger P).IsOraclePPT := by
-  realize_ppt [KoskWordForger.IsOraclePPT, zeroKoskWordForger]
-
 /-- Nonvacuity of `KoskWordUnforgeable`: fails on `primeDecodablePairing` at constant `d7`,
-because `zeroKoskWordForger` wins whenever `H₀([]) = 0` (probability at least `1 / 7`). -/
+because `koskZeroSigWordForger` wins whenever `H₀([]) = 0` (probability at least `1 / 7`). -/
 example : ¬ KoskWordUnforgeable primeDecodablePairing (fun _ => d7) := by
   intro hunf
-  have hneg := hunf (zeroKoskWordForger primeDecodablePairing.toPairingGroupFamily)
-    (zeroKoskWordForger_isOraclePPT primeDecodablePairing.toPairingGroupFamily)
+  have hneg := hunf (koskZeroSigWordForger primeDecodablePairing.toPairingGroupFamily)
+    (isOraclePPT_koskZeroSigWordForger primeDecodablePairing.toPairingGroupFamily)
   have hlb : ∀ n : ℕ, (7 : NNReal)⁻¹ ≤
       Game.succProbability (koskWordGame primeDecodablePairing (fun _ => d7)
-        (zeroKoskWordForger primeDecodablePairing.toPairingGroupFamily) n) := fun n => by
-    have hge : (((7 : NNReal)⁻¹ : NNReal) : ENNReal) ≤
-        koskWordGame primeDecodablePairing (fun _ => d7)
-          (zeroKoskWordForger primeDecodablePairing.toPairingGroupFamily) n true := by
-      simp only [koskWordGame, zeroKoskWordForger, ProbOracleComp.runWith_pure,
-        PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind]
-      rw [PMF.bind_apply]
-      let keyLaw := ProbComp.eval (primeDecodablePairing.G₁.toFamily.schnorrSigKeyGen n d7)
-      calc (((7 : NNReal)⁻¹ : NNReal) : ENNReal)
-          = ∑' keys, keyLaw keys * (((7 : NNReal)⁻¹ : NNReal) : ENNReal) := by
-            rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-        _ ≤ _ := tsum_le_tsum fun keys => by
-            by_cases hk : keyLaw keys = 0
-            · simp [hk]
-            · refine mul_le_mul_of_nonneg_left ?_ zero_le
-              have hkeys : keys ∈ keyLaw.support := (PMF.mem_support_iff _ _).mpr hk
-              supp_cases hkeys [keyLaw, PrimeOrderGroupFamily.eval_schnorrSigKeyGen] with
-                ⟨α, -, rfl⟩
-              have h0 : koskWordVerify primeDecodablePairing d7
-                  (primeDecodablePairing.G₁.encode d7
-                    (α • primeDecodablePairing.G₁.generator d7))
-                  (primeDecodablePairing.G₀.encode d7 (0 : ZMod 7))
-                  ⟨1, [], [], primeDecodablePairing.G₀.encode d7 (0 : ZMod 7)⟩ = true := by
-                simpa using koskWordVerify_honest primeDecodablePairing d7 α 1 [] [] (0 : ZMod 7)
-                  (by decide)
-              simp only [List.contains_nil, Bool.not_false, Bool.and_true, oracle, Cslib.memoize,
-                List.lookup_nil, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind,
-                PMF.pure_bind, PMF.bind_apply]
-              refine le_trans ?_ (le_tsum _ (0 : ZMod 7))
-              simp only [h0, ↓reduceIte, mul_one, PMF.uniformOfFintype_apply, PMF.pure_apply,
-                ZMod.card, d7, ENNReal.coe_inv (by norm_num : (7 : NNReal) ≠ 0),
-                ENNReal.coe_ofNat, Nat.cast_ofNat, le_rfl]
-    rw [Game.succProbability]
-    exact ENNReal.coe_le_coe.mp (hge.trans (ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)).ge)
+        (koskZeroSigWordForger primeDecodablePairing.toPairingGroupFamily) n) := fun n => by
+    simpa [primeDecodablePairing, DecodablePairingGroupFamily.ofDecodable, primeDecodableFields,
+      primeFields, PrimeOrderGroupFamily.self, d7] using
+      succProbability_koskWordGame_zeroSig_ge primeDecodablePairing (fun _ => d7) n
   exact not_negligible_of_eventually_ge (by norm_num) (Filter.Eventually.of_forall hlb) hneg
+
+/-- Concrete `0`-query guessing bounds and `Game.SuccWithin` refutations on `d7`:
+`koskZeroSigWordForger` (`0`-query, refuting `< 1 / 8`), `koskZeroSigForger` (`= 13 / 49`,
+refuting `< 12 / 49`), and plain-PK `bdnZeroSigForger` (`= 127 / 343 > 13 / 49`, strictly larger
+due to `H₁([pk])(pk) = 0`, refuting `< 126 / 343`). -/
+example :
+    (∀ k d pk,
+      (koskZeroSigWordForger primeDecodablePairing.toPairingGroupFamily k d pk).IsQueryBounded 0) ∧
+      ¬ Game.SuccWithin (fun A k => koskWordGame primeDecodablePairing (fun _ => d7) A k)
+        (fun (_ : ℕ) (_ : Unit) A => ∀ k d pk, (A k d pk).IsQueryBounded 0)
+        (fun _ _ => (8 : NNReal)⁻¹) ∧
+      (koskZeroSigForger primePairing d7).CallBounded 0 0 ∧
+      Game.succProbability (koskGame primePairing d7 (koskZeroSigForger primePairing d7)) =
+        (13 : NNReal) / 49 ∧
+      ¬ Game.SuccWithin (fun A _ => koskGame primePairing d7 A)
+        (fun (_ : ℕ) (_ : Unit) A => A.CallBounded 0 0) (fun _ _ => (12 : NNReal) / 49) ∧
+      (bdnZeroSigForger primePairing d7).CallBounded 0 0 0 ∧
+      Game.succProbability (eufCmaGame primePairing d7 (bdnZeroSigForger primePairing d7)) =
+        (127 : NNReal) / 343 ∧
+      ((13 : NNReal) / 49 < 127 / 343) ∧
+      ¬ Game.SuccWithin (fun A _ => eufCmaGame primePairing d7 A)
+        (fun (_ : ℕ) (_ : Unit) A => A.CallBounded 0 0 0) (fun _ _ => (126 : NNReal) / 343) := by
+  have hord : primePairing.G₀.order d7 = 7 := rfl
+  have hordD : primeDecodablePairing.G₀.order d7 = 7 := rfl
+  refine ⟨fun k d pk => isQueryBounded_koskZeroSigWordForger _ k d pk, ?_,
+    callBounded_koskZeroSigForger _ _, ?_, ?_, callBounded_bdnZeroSigForger _ _, ?_, by norm_num,
+    ?_⟩
+  · refine not_succWithin_koskWordGame_of_zeroSig primeDecodablePairing (fun _ => d7)
+      (Resource := Unit)
+      (Within := fun _ _ A => ∀ k d pk, (A k d pk).IsQueryBounded 0)
+      (n := 0) (r := ())
+      (fun k d pk => isQueryBounded_koskZeroSigWordForger _ k d pk) ?_
+    rw [hordD]; norm_num
+  · rw [succProbability_koskGame_zeroSig_eq, hord]; norm_num
+  · refine not_succWithin_koskGame_of_zeroSig primePairing d7
+      (Resource := Unit) (Within := fun _ _ A => A.CallBounded 0 0)
+      (n := 0) (r := ()) (callBounded_koskZeroSigForger _ _) ?_
+    rw [hord]; norm_num
+  · rw [succProbability_bdnEufCmaGame_zeroSig_eq, hord]; norm_num
+  · refine not_succWithin_bdnEufCmaGame_of_zeroSig primePairing d7
+      (Resource := Unit) (Within := fun _ _ A => A.CallBounded 0 0 0)
+      (n := 0) (r := ()) (callBounded_bdnZeroSigForger _ _) ?_
+    rw [hord]; norm_num
+
+/-- Non-degenerate `< 1` regime witness (`c = e = keyC = keyD = 1`, `n = 20`, `ε = 1 / 2 ^ 12`)
+for `exists_koskWordGame_concrete_le_coCdh`'s saved-coin Coron bound. -/
+example :
+    let budget := savedCoinBudget 1 1 1 1 20
+    3 * ((2 * (budget + 1) : ℕ) : ℝ) *
+        ((1 / 2 ^ 12 : ℝ) + ((budget + budget + 1 : ℕ) : ℝ) / 2 ^ 20) +
+      1 / 2 ^ 20 < 1 := by
+  simp only [savedCoinBudget]
+  norm_num
 
 end CslibFrontierTests.Crypto.BDNMultiSig
 
@@ -1093,14 +1107,275 @@ end CslibFrontierTests.Crypto.BGLSDistinct
 
 end BGLSDistinctSection
 
+/-! ## BGLSWordSecurity -/
+
+section BGLSWordSecuritySection
+
+namespace CslibFrontierTests.Crypto.BGLSWordSecurity
+
+open Cslib Cslib.Crypto Cslib.Crypto.BGLS Cslib.Crypto.Protocols Cslib.OracleComp Cslib.Probability
+open _root_.Turing.MultiTapeTM
+open CslibFrontierTests.Crypto.Pairing CslibFrontierTests.Crypto.PrimeFieldGroups
+open scoped ENNReal NNReal
+
+/-- Concrete adaptive word-level KOSK adversary querying the signing oracle and returning a
+candidate `WordKoskForgery` across the `module` boundary. -/
+private def sampleKoskWordForger (_ : ℕ) (pk : List Bool) :
+    FunctionOracleComp Bool WordKoskForgery := do
+  let sig ← List.take 1 <$> ProbOracleComp.query (false, [true])
+  return ⟨[pk], [[false]], [none], sig⟩
+
+/-- Concrete adaptive word-level distinct-message adversary querying the signing oracle and
+returning a candidate `WordForgery` across the `module` boundary. -/
+private def sampleDistinctWordForger (_ : ℕ) (pk : List Bool) :
+    FunctionOracleComp Bool WordForgery := do
+  let sig ← List.take 1 <$> ProbOracleComp.query (false, [true])
+  return ⟨[pk], [[false]], sig⟩
+
+private theorem isOraclePPT_sampleKoskWordForger :
+    IsOraclePPT encWordKoskForgery sampleKoskWordForger := by
+  unfold IsOraclePPT sampleKoskWordForger
+  apply IsOraclePPTOn.bind_with (middle := encBits)
+  · fun_prop
+  · realize_ppt
+
+private theorem isOraclePPT_sampleDistinctWordForger :
+    IsOraclePPT encWordForgery sampleDistinctWordForger := by
+  unfold IsOraclePPT sampleDistinctWordForger
+  apply IsOraclePPTOn.bind_with (middle := encBits)
+  · fun_prop
+  · realize_ppt
+
+/-- Both concrete adaptive word adversaries satisfy `IsOraclePPT` across the `module` boundary,
+and `wordKoskToSingleForger` preserves `IsOraclePPT` on `sampleKoskWordForger`. -/
+example :
+    IsOraclePPT encWordKoskForgery sampleKoskWordForger ∧
+      IsOraclePPT encWordForgery sampleDistinctWordForger ∧
+      IsOraclePPT (encProd encBits encBits)
+        (wordKoskToSingleForger primeDecodablePairing (fun _ => d7) (fun _ => 4)
+          sampleKoskWordForger) :=
+  ⟨isOraclePPT_sampleKoskWordForger, isOraclePPT_sampleDistinctWordForger,
+    isOraclePPT_wordKoskToSingleForger primeDecodablePairing
+      (ComputableInPolyTime.const d7) (ComputableInPolyTime.const 4)
+      isOraclePPT_sampleKoskWordForger⟩
+
+/-- External `module`-boundary instantiation of both asymptotic BGLS steps
+`CoCDH.wordKoskEufCma_bgls` and `CoCDH.wordDistinctEufCma_bgls` over an arbitrary
+`BiDecodablePairingGroupFamily` and computable homomorphism `ψ : G₁ →ₗ[ZMod q] G₀`, applied to
+the non-constant adaptive input-reading `IsOraclePPT` forgers. -/
+example (P : BiDecodablePairingGroupFamily) (description : ℕ → P.G₀.Desc)
+    [∀ n, Fintype (P.G₀.Carrier (description n))]
+    (ψ : (d : P.G₀.Desc) → P.G₁.Carrier d →ₗ[ZMod (P.G₀.order d)] P.G₀.Carrier d)
+    (hψ : ∀ d, ψ d (P.G₁.generator d) = P.G₀.generator d)
+    (ψEncoded : P.G₀.Desc × List Bool → List Bool)
+    (hψEncoded : ∀ d (u : P.G₁.Carrier d),
+      ψEncoded (d, P.G₁.encode d u) = P.G₀.encode d (ψ d u))
+    (hψPoly : ComputableInPolyTime ψEncoded (encProd P.G₀.encDesc encBits) encBits)
+    (hCoCDH : P.G₀.CoCDH P.G₁ fun n => PMF.pure (description n))
+    (hdesc : ComputableInPolyTime description encUnary P.G₀.encDesc)
+    (hdescription : PolynomiallyBounded fun n => (P.G₀.encDesc (description n)).length) :
+    Negligible (fun n => Game.succProbability (wordKoskGame
+        P.toDecodablePairingGroupFamily n (description n) (sampleKoskWordForger n))) ∧
+      Negligible (fun n => Game.succProbability (wordDistinctGame
+        P n (description n) (sampleDistinctWordForger n))) := by
+  have hKosk := CoCDH.wordKoskEufCma_bgls P.toDecodablePairingGroupFamily hCoCDH hdesc
+  have hDist := CoCDH.wordDistinctEufCma_bgls P ψ hψ ψEncoded hψEncoded hψPoly hCoCDH hdescription
+  exact ⟨Game.Indistinguishable.negligible_succProbability hKosk
+      sampleKoskWordForger isOraclePPT_sampleKoskWordForger,
+    Game.Indistinguishable.negligible_succProbability hDist
+      sampleDistinctWordForger isOraclePPT_sampleDistinctWordForger⟩
+
+/-- External `module`-boundary check for `decWordKoskForgery` and `decWordForgery`: round-trip on
+valid forgeries and total fallback on the malformed empty word `[]`. -/
+example :
+    let fK : WordKoskForgery :=
+      ⟨[[true], [false]], [[true], [false, true]], [none, some 3], [true]⟩
+    let fD : WordForgery := ⟨[[true], [false]], [[true], [false, true]], [true]⟩
+    decWordKoskForgery.decode (encWordKoskForgery fK) = fK ∧
+      decWordKoskForgery.decode [] = ⟨[], [], [], []⟩ ∧
+      decWordForgery.decode (encWordForgery fD) = fD ∧
+      decWordForgery.decode [] = ⟨[], [], []⟩ := by
+  refine ⟨decWordKoskForgery.decode_enc _, ?_, decWordForgery.decode_enc _, ?_⟩
+  · simp [decWordKoskForgery, Decoder.map, Decoder.pair, Decoder.list, Decoder.bits]
+  · simp [decWordForgery, Decoder.map, Decoder.pair, Decoder.list, Decoder.bits]
+
+/-- `wordAggregateVerify` accepts an honest encoded 2-signer aggregate signature and rejects
+mismatched key/hash lengths across the `module` boundary. -/
+example (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
+    (α β : ZMod (P.G₀.order d)) (h₁ h₂ : P.G₀.Carrier d) :
+    wordAggregateVerify P d
+        [P.G₁.encode d (α • P.G₁.generator d), P.G₁.encode d (β • P.G₁.generator d)]
+        [h₁, h₂] (P.G₀.encode d (α • h₁ + β • h₂)) = true ∧
+      wordAggregateVerify P d [P.G₁.encode d (α • P.G₁.generator d)] [h₁, h₂]
+        (P.G₀.encode d (α • h₁)) = false := by
+  refine ⟨?_, by simp [wordAggregateVerify]⟩
+  have he : P.isElem₀ (d, P.G₀.encode d (α • h₁ + β • h₂)) = true :=
+    P.toDecodableG₀.isElem_encode d _
+  simp only [wordAggregateVerify, he, P.pairEncoded_encode, P.GT.add_encode, List.length_cons,
+    List.length_nil, List.zipWith_cons_cons, List.zipWith_nil_right, List.foldl_cons,
+    List.foldl_nil, zero_add, decide_true, Bool.true_and, map_add, map_smul, LinearMap.add_apply,
+    LinearMap.smul_apply, beq_self_eq_true]
+
+/-- `wordKoskCertified` and `wordKoskAdmissible` check challenge-key freshness and co-signer
+secret-key certification across the `module` boundary. -/
+example (P : PairingGroupFamily) (d : P.G₀.Desc) (pk : List Bool) (sk : ℕ) :
+    let pk' := P.G₁.smul (d, sk, P.G₁.encode d (P.G₁.generator d))
+    wordKoskCertified P d pk (pk, none) = true ∧
+      wordKoskCertified P d pk (pk', some sk) = true ∧
+      wordKoskAdmissible P d pk [pk, pk'] [[false], [true]] [none, some sk] [[true]] = true ∧
+      wordKoskAdmissible P d pk [pk, pk'] [[true], [false]] [none, some sk]
+        [[true], [false]] = false := by
+  intro pk'
+  by_cases heq : pk' = pk <;> simp [wordKoskCertified, wordKoskAdmissible, heq, pk']
+
+/-- Both native word games unfold across the `module` boundary and reject empty outputs with
+probability `0`; `wordDistinctGame` also rejects duplicate messages and non-canonical `G₁` keys
+(`Nat.bits 8` modulo `7`) with probability `0`. -/
+example (P : BiDecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)] :
+    wordKoskGame P.toDecodablePairingGroupFamily n d (fun _ => pure ⟨[], [], [], []⟩) true = 0 ∧
+      wordDistinctGame P n d (fun _ => pure ⟨[], [], []⟩) true = 0 ∧
+      wordDistinctGame P n d (fun pk => pure ⟨[pk, pk], [[false], [false]], P.G₀.encode d 0⟩)
+        true = 0 ∧
+      wordDistinctGame biDecodablePrimePairing n d7
+        (fun pk => pure ⟨[pk, Nat.bits 8], [[false], [true]],
+          biDecodablePrimePairing.G₀.encode d7 0⟩) true = 0 := by
+  have hbad : biDecodablePrimePairing.isElem₁ (d7, Nat.bits 8) = false := by
+    decide
+  simp [wordKoskGame, wordDistinctGame, ROMSignature.routeWordProgram, hashAll, wordKoskAdmissible,
+    AggregateSignature.asigFresh, ProbOracleComp.runWith_pure, interp_norm, pmf_norm, hbad]
+
+end CslibFrontierTests.Crypto.BGLSWordSecurity
+
+end BGLSWordSecuritySection
+
+/-! ## BGLSConcrete -/
+
+section BGLSConcreteSection
+
+namespace CslibFrontierTests.Crypto.BGLSConcrete
+
+open Cslib Cslib.Crypto Cslib.Crypto.BGLS Cslib.Crypto.PairingGroupFamily
+  Cslib.Crypto.Protocols Cslib.Probability Cslib.Probability.ControlTime
+open _root_.Turing.MultiTapeTM
+open CslibFrontierTests.Crypto.Pairing CslibFrontierTests.Crypto.PrimeFieldGroups
+open scoped ENNReal NNReal
+
+local instance : Fact d7.val.Prime := ⟨d7.property⟩
+
+private abbrev d19 : PrimeDesc := ⟨19, by decide⟩
+
+/-- Finite-control co-CDH zero-solver exact `(2*q - 1)/q^2` win probability on `primePairing` at
+`d7`, `(19)⁻¹` lower bound at `d19`, and `WithinCoCDHControl` refutation below `7⁻¹`. -/
+example :
+    (coCdhZeroSolver primePairing).IsPPT ∧
+      Game.succProbability
+          (primePairing.G₀.coCdhGame primePairing.G₁ (fun _ => PMF.pure d7)
+            (coCdhZeroSolver primePairing) 0) = (13 : ℝ≥0) / 49 ∧
+      (19 : ℝ≥0)⁻¹ ≤
+        Game.succProbability
+          (primePairing.G₀.coCdhGame primePairing.G₁ (fun _ => PMF.pure d19)
+            (coCdhZeroSolver primePairing) 0) ∧
+      ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+        (∀ n, WithinCoCDHControl primePairing n B (coCdhZeroSolver primePairing)) ∧
+        ¬ Game.SuccWithin (primePairing.G₀.coCdhGame primePairing.G₁ fun _ => PMF.pure d7)
+            (WithinCoCDHControl primePairing) (fun _ _ => (8 : ℝ≥0)⁻¹) := by
+  obtain ⟨B, hB, hwB⟩ := exists_withinCoCDHControl_coCdhZeroSolver primePairing
+  have h7 : Game.succProbability (primePairing.G₀.coCdhGame primePairing.G₁
+      (fun _ => PMF.pure d7) (coCdhZeroSolver primePairing) 0) = (13 : ℝ≥0) / 49 := by
+    rw [succProbability_coCdhGame_zeroSolver_eq]
+    norm_num [primePairing, d7]
+  have h19 : (19 : ℝ≥0)⁻¹ ≤ Game.succProbability (primePairing.G₀.coCdhGame primePairing.G₁
+      (fun _ => PMF.pure d19) (coCdhZeroSolver primePairing) 0) :=
+    inv_le_succProbability_coCdhGame_zeroSolver primePairing (fun _ => PMF.pure d19)
+      fun d hd => by
+        rw [PMF.mem_support_pure_iff] at hd
+        subst hd
+        rfl
+  refine ⟨isPPT_coCdhZeroSolver primePairing, h7, h19, B, hB, hwB,
+    not_cocdh_succWithin_of_zeroSolver primePairing (fun _ => PMF.pure d7) (hwB 0)
+      (fun d hd => by rw [PMF.mem_support_pure_iff] at hd; subst hd; rfl) (by norm_num)⟩
+
+/-- Inline `< 1` regime checks for `bglsKoskConcreteError` and `bglsDistinctConcreteError` at
+`(2, 16, 1 / 1000)` and with `savedCoinBudget` for `e ≥ 1` (`c = 1, e = 1, keyC = 1, keyD = 1`) at
+`n = 20`, plus a negative `wordUnrestrictedGame` check on the empty forgery `⟨[], [], []⟩`. -/
+example :
+    bglsKoskConcreteError 2 16 (1 / 1000) < 1 ∧
+      bglsDistinctConcreteError 2 16 (1 / 1000) < 1 ∧
+      bglsKoskConcreteError (savedCoinBudget 1 1 1 1 20) 20 (1 / 2 ^ 16) < 1 ∧
+      bglsDistinctConcreteError (savedCoinBudget 1 1 1 1 20) 20 (1 / 2 ^ 16) < 1 ∧
+      wordUnrestrictedGame biDecodablePrimePairing 0 d7 (fun _ => pure ⟨[], [], []⟩) =
+        PMF.pure false := by
+  have hneg : wordUnrestrictedGame biDecodablePrimePairing 0 d7
+      (fun _ => pure ⟨[], [], []⟩) = PMF.pure false := by
+    simp [wordUnrestrictedGame, ROMSignature.routeWordProgram, ProbOracleComp.runWith_pure,
+      interp_norm, pmf_norm, hashAll, AggregateSignature.asigFresh, PMF.bind_const]
+  refine ⟨?_, ?_, ?_, ?_, hneg⟩ <;>
+    · simp only [bglsKoskConcreteError, bglsDistinctConcreteError, savedCoinBudget]
+      norm_num
+
+/-- Concrete `1` vs `0` rogue-key separation (`wordUnrestrictedGame` vs `wordDistinctGame`) and
+`0`-query small-order refutations (`wordKoskZeroSigForger`, `wordDistinctZeroSigForger`) on
+`biDecodablePrimePairing` at `d7`. -/
+example :
+    Game.WithinAllQueries 0 0
+        (wordRogueKeyForger biDecodablePrimePairing.toPairingGroupFamily fun _ => d7) ∧
+      IsOraclePPT encWordForgery
+        (wordRogueKeyForger biDecodablePrimePairing.toPairingGroupFamily fun _ => d7) ∧
+      wordUnrestrictedGame biDecodablePrimePairing 0 d7
+          (wordRogueKeyForger biDecodablePrimePairing.toPairingGroupFamily (fun _ => d7) 0) =
+        PMF.pure true ∧
+      wordDistinctGame biDecodablePrimePairing 0 d7
+          (wordRogueKeyForger biDecodablePrimePairing.toPairingGroupFamily (fun _ => d7) 0) =
+        PMF.pure false ∧
+      ¬ Game.SuccWithin
+          (fun forger m => wordUnrestrictedGame biDecodablePrimePairing m d7 (forger m))
+          Game.WithinAllQueries (fun _ _ => (1 / 2 : ℝ≥0)) ∧
+      ¬ Game.Indistinguishable
+          (fun (forger : ℕ → List Bool → FunctionOracleComp Bool WordForgery) m =>
+            wordUnrestrictedGame biDecodablePrimePairing m d7 (forger m))
+          (fun _ _ => PMF.pure false) (IsOraclePPT encWordForgery) ∧
+      ¬ Game.SuccWithin
+          (fun forger m =>
+            wordKoskGame biDecodablePrimePairing.toDecodablePairingGroupFamily m d7 (forger m))
+          Game.WithinAllQueries (fun _ _ => (1 / 8 : ℝ≥0)) ∧
+      ¬ Game.SuccWithin
+          (fun forger m => wordDistinctGame biDecodablePrimePairing m d7 (forger m))
+          Game.WithinAllQueries (fun _ _ => (1 / 8 : ℝ≥0)) ∧
+      IsOraclePPT encWordKoskForgery
+        (wordKoskZeroSigForger biDecodablePrimePairing.toPairingGroupFamily fun _ => d7) ∧
+      IsOraclePPT encWordForgery
+        (wordDistinctZeroSigForger biDecodablePrimePairing.toPairingGroupFamily fun _ => d7) := by
+  have hdesc : ComputableInPolyTime (fun _ : ℕ => d7) encUnary
+      biDecodablePrimePairing.G₀.encDesc := ComputableInPolyTime.const d7
+  refine ⟨withinAllQueries_wordRogueKeyForger _ _ 0,
+    isOraclePPT_wordRogueKeyForger _ hdesc,
+    wordUnrestrictedGame_rogueKeyForger_eq_pure_true biDecodablePrimePairing (fun _ => d7) 0,
+    wordDistinctGame_wordRogueKeyForger_eq_pure_false biDecodablePrimePairing (fun _ => d7) 0,
+    not_wordUnrestrictedGame_succWithin_of_lt_one biDecodablePrimePairing (fun _ => d7)
+      (withinAllQueries_wordRogueKeyForger _ _ 0) (by norm_num),
+    not_wordUnrestrictedEUFCMA biDecodablePrimePairing hdesc,
+    not_wordKoskGame_succWithin_of_inv_order biDecodablePrimePairing.toDecodablePairingGroupFamily
+      (fun _ => d7) (withinAllQueries_wordKoskZeroSigForger _ _ 0)
+      (by norm_num [biDecodablePrimePairing, d7]),
+    not_wordDistinctGame_succWithin_of_inv_order biDecodablePrimePairing (fun _ => d7)
+      (withinAllQueries_wordDistinctZeroSigForger _ _ 0)
+      (by norm_num [biDecodablePrimePairing, d7]),
+    isOraclePPT_wordKoskZeroSigForger _ hdesc,
+    isOraclePPT_wordDistinctZeroSigForger _ hdesc⟩
+
+end CslibFrontierTests.Crypto.BGLSConcrete
+
+end BGLSConcreteSection
+
 /-! ## BBGHIBE -/
 
 section BBGHIBESection
 
 namespace CslibFrontierTests.Crypto.BBGHIBE
 
-open Cslib Cslib.Crypto Cslib.Crypto.BBGHIBE Cslib.Probability
+open Cslib Cslib.Crypto Cslib.Crypto.BBGHIBE Cslib.Probability Turing.MultiTapeTM
 open CslibFrontierTests.Crypto.Pairing CslibFrontierTests.Crypto.PrimeFieldGroups
+open scoped ENNReal NNReal Encryption
 
 private abbrev d11 : PrimeDesc := ⟨11, by norm_num⟩
 
@@ -1117,129 +1392,275 @@ example (r s m : ZMod 11) :
   ⟨fun h => h.2 0 (by simp) rfl,
     bbg_zero_component_collision primePairing sampleMSK11 [2, 3] r s m⟩
 
-/-- Non-trivial selective-ID adversary on the symmetric self-pairing `primePairing` (`ZMod 11`,
-`ℓ = 3`): commits to target `[2, 3]`, queries the key oracle on non-prefix `[2, 5]`, verifies the
-returned secret key decrypts a test ciphertext for `[2, 5]`, and recovers
-`m_b = c₂ - c₀ * e(g₂, u₁)`. -/
-private noncomputable def winAdv11 : BBGSelectiveAdversary primePairing d11 3 where
-  TargetState := Unit
-  GuessState := BBGMPK primePairing d11 3 × Option (BBGSK primePairing d11)
-  target := pure ([2, 3], ())
-  choose _ mpk := do
-    let skOpt ← ProbOracleComp.query ([2, 5] : List (ZMod 11))
-    return ⟨(1 : ZMod 11), (2 : ZMod 11), (mpk, skOpt)⟩
-  guess st ct :=
-    let keyOk := match st.2 with
-      | some sk =>
-        decide (bbgDecrypt primePairing sk
-          (bbgCiphertext primePairing st.1 [2, 5] (1 : ZMod 11) (4 : ZMod 11)) = (4 : ZMod 11))
-      | none => false
-    pure (keyOk && decide (ct.c₂ - ct.c₀ * primePairing.pair d11 st.1.g₂ st.1.u₁ = (2 : ZMod 11)))
-
-/-- `winAdv11` achieves exact selective-ID advantage `1` on `primePairing` at `d11` (`ℓ = 3`),
-witnessing a strictly positive LHS `1 ≤ lbdheAdvantage (sim false) + lbdheAdvantage (sim true)`. -/
+/-- Boundary witnesses for `decodeValidBBGID` at `q = 11`, `ℓ = 3`: accepts the empty root ID and
+valid `[2, 3]`, and rejects zero component `[2, 3, 0]`, out-of-range component `[2, 11]`, and
+over-depth `[2, 3, 4, 5]`. -/
 example :
-    bbgSelectiveAdv primePairing d11 3 winAdv11 = 1 ∧
-      1 ≤ lbdheAdvantage primePairing d11 3
-          (bbgSimDistinguisher primePairing d11 3 (by decide) winAdv11 false) +
-        lbdheAdvantage primePairing d11 3
-          (bbgSimDistinguisher primePairing d11 3 (by decide) winAdv11 true) := by
-  have hgame (b : Bool) :
-      ProbComp.eval (bbgSelectiveExperiment primePairing d11 3 winAdv11 b) = PMF.pure b := by
-    have hvalidT : bbgValidIDBool (q := 11) 3 [2, 3] = true := by decide
-    have hvalidQ : bbgValidIDBool (q := 11) 3 [2, 5] = true := by decide
-    have hnp : ¬ (([2, 5] : List (ZMod 11)) <+: [2, 3]) := by decide
-    simp only [bbgSelectiveExperiment, winAdv11, hvalidT, ↓reduceIte, bbgTypedHIBE,
-      ProbOracleComp.run_bind, ProbOracleComp.run_query, ProbOracleComp.run_pure, pmf_norm]
-    have hor (α β δ : ZMod 11) (h : Fin 3 → ZMod 11) :
-        ProbComp.eval (bbgRealKeyOracle primePairing d11 3 ⟨α, β, δ, h⟩ [2, 3] [2, 5]) =
-        (ProbComp.eval (ProbComp.uniform (ZMod 11))).map
-          (fun r => some (bbgSecretKey primePairing ⟨α, β, δ, h⟩ [2, 5] r)) := by
-      simp only [bbgRealKeyOracle, hvalidQ, hnp, decide_false, Bool.not_false, Bool.and_self,
-        ↓reduceIte, bbgTypedHIBE, pmf_norm]
-    simp only [hor, pmf_norm]
-    have hdec (α β δ : ZMod 11) (h : Fin 3 → ZMod 11) (r s : ZMod 11) :
-        let msk : BBGMSK primePairing d11 3 := ⟨α, β, δ, h⟩
-        let mpk := bbgMPKOf primePairing msk
-        (decide (bbgDecrypt primePairing (bbgSecretKey primePairing msk [2, 5] r)
-            (bbgCiphertext primePairing mpk [2, 5] 1 4) = 4) &&
-          decide ((bbgCiphertext primePairing mpk [2, 3] s
-              (if b then (2 : ZMod 11) else 1)).c₂ -
-            (bbgCiphertext primePairing mpk [2, 3] s
-              (if b then (2 : ZMod 11) else 1)).c₀ *
-              primePairing.pair d11 mpk.g₂ mpk.u₁ = 2)) = b := by
-      intro msk mpk
-      rw [bbgDecrypt_ciphertext]
-      simp only [bbgCiphertext, mpk, bbgMPKOf, primePairing, primeFields,
-        PrimeOrderGroupFamily.self, smul_eq_mul, mul_one, add_sub_cancel_left, decide_true,
-        Bool.true_and]
-      cases b <;> decide
-    simp only [hdec, PMF.bind_const]
-  have hadv : bbgSelectiveAdv primePairing d11 3 winAdv11 = 1 := by
-    rw [bbgSelectiveAdv, Experiment.advantage, hgame false, hgame true]
-    simp [Game.advantage, Game.succProbability]
-  exact ⟨hadv, hadv ▸ bbgSelectiveAdv_le_lbdheAdvantage primePairing d11 3 (by decide) winAdv11⟩
+    decodeValidBBGID 11 3 (encList encNat []) = some [] ∧
+      decodeValidBBGID 11 3 (encList encNat [2, 3]) = some [2, 3] ∧
+      decodeValidBBGID 11 3 (encList encNat [2, 3, 0]) = none ∧
+      decodeValidBBGID 11 3 (encList encNat [2, 11]) = none ∧
+      decodeValidBBGID 11 3 (encList encNat [2, 3, 4, 5]) = none := by
+  refine ⟨decodeValidBBGID_eq_some_iff.mpr ⟨rfl, by decide, by simp⟩,
+    decodeValidBBGID_eq_some_iff.mpr ⟨rfl, by decide, by decide⟩, ?_, ?_, ?_⟩
+  · refine Option.eq_none_iff_forall_ne_some.mpr fun ids h => ?_
+    obtain ⟨heq, _, hall⟩ := decodeValidBBGID_eq_some_iff.mp h
+    have hid := (encList encNat).injective heq
+    subst hid
+    exact (hall 0 (by simp)).1.ne rfl
+  · refine Option.eq_none_iff_forall_ne_some.mpr fun ids h => ?_
+    obtain ⟨heq, _, hall⟩ := decodeValidBBGID_eq_some_iff.mp h
+    have hid := (encList encNat).injective heq
+    subst hid
+    exact (hall 11 (by simp)).2.ne rfl
+  · refine Option.eq_none_iff_forall_ne_some.mpr fun ids h => ?_
+    obtain ⟨heq, hlen, _⟩ := decodeValidBBGID_eq_some_iff.mp h
+    have hid := (encList encNat).injective heq
+    subst hid
+    simp at hlen
 
-/-- Tight `ℓ = 1` depth boundary for `bbgSelectiveAdv_le_lbdheAdvantage`: adversary targeting `[2]`,
-querying non-prefix `[5]`, verifying the returned key decrypts a `[5]` ciphertext, and recovering
-`m_b = c₂ - c₀ * e(g₂, u₁)`. -/
-private noncomputable def winAdv11Depth1 : BBGSelectiveAdversary primePairing d11 1 where
-  TargetState := Unit
-  GuessState := BBGMPK primePairing d11 1 × Option (BBGSK primePairing d11)
-  target := pure ([2], ())
-  choose _ mpk := do
-    let skOpt ← ProbOracleComp.query ([5] : List (ZMod 11))
-    return ⟨(1 : ZMod 11), (2 : ZMod 11), (mpk, skOpt)⟩
-  guess st ct :=
-    let keyOk := match st.2 with
-      | some sk =>
-        decide (bbgDecrypt primePairing sk
-          (bbgCiphertext primePairing st.1 [5] (1 : ZMod 11) (4 : ZMod 11)) = (4 : ZMod 11))
-      | none => false
-    pure (keyOk && decide (ct.c₂ - ct.c₀ * primePairing.pair d11 st.1.g₂ st.1.u₁ = (2 : ZMod 11)))
+/-- Word-level setup PPT and decryption poly-time certificates on `primePairing`
+(`d11`, `ℓ = 3`). -/
+example :
+    IsPPTOn encUnary (encProd (encBBGWordMPK primePairing) (encBBGWordMSK primePairing))
+        (bbgWordSetup primePairing (fun _ => 3) (fun _ => pure d11)) ∧
+      ComputableInPolyTime
+        (fun p : PrimeDesc × BBGWordSK × BBGWordCT =>
+          bbgWordDecrypt primePairing p.1 p.2.1 p.2.2)
+        (encProd primePairing.G₀.encDesc (encProd encBBGWordSK encBBGWordCT)) encBits :=
+  ⟨isPPTOn_bbgWordSetup primePairing (ComputableInPolyTime.const 3) (by realize_ppt),
+   computableInPolyTime_bbgWordDecrypt primePairing⟩
+
+/-- Canonical `G_T` membership test on `primePairing`. -/
+private def primeIsElemT (p : PrimeDesc × List Bool) : Bool :=
+  (primeDecode p.1 p.2).isSome
+
+private theorem primeIsElemT_sound (d : PrimeDesc) (w : List Bool)
+    (h : primeIsElemT (d, w) = true) : w ∈ Set.range (primePairing.GT.encode d) := by
+  cases hdec : primeDecode d w with
+  | none => simp [primeIsElemT, hdec] at h
+  | some x => exact ⟨x, (primeEncode_eq_of_decode_eq_some hdec).symm⟩
+
+/-- Non-trivial uniform strict-PPT selective adversary targeting `[2, 3]` and querying the key
+oracle on non-prefix `[2, 5]`. -/
+private noncomputable def wordQueryAdv : Encryption.SelectiveIBEAdversaryOf (List Bool) where
+  target _ := pure (encList encNat [2, 3], [])
+  choose _ _ _ :=
+    (fun sk => ⟨⟨primePairing.GT.encode d11 1, primePairing.GT.encode d11 2⟩, sk⟩) <$>
+      (List.take 64 <$>
+        ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
+          ((), encList encNat [2, 5]))
+  guess _ st ct := ProbOracleComp.sample (pure (st == ct))
+
+private theorem wordQueryAdv_isPPT : wordQueryAdv.IsPPT encBits where
+  target := by realize_ppt [wordQueryAdv]
+  choose :=
+    (IsOraclePPTOn.query_take () (by realize_ppt) (by realize_ppt)).map (by realize_ppt)
+  guess := IsPPTOn.isOraclePPTOn (by realize_ppt)
+
+/-- External `module` client instantiation of `isPPT_bbgWordSelectiveToBDHE`,
+`bdheRandomGame_bbgWordSelectiveToBDHE_false_eq_true`, and `exists_advantage_bbgWordHIBE_le` on
+`primePairing` with the 1-query PPT adversary `wordQueryAdv` (no hardness premise assumed). -/
+example (bit : Bool) :
+    (bbgWordSelectiveToBDHE primePairing primeIsElemT wordQueryAdv bit).IsPPT ∧
+      BGWBroadcastEnc.bdheRandomGame primePairing (fun _ => 3) (fun _ => PMF.pure d11)
+          (bbgWordSelectiveToBDHE primePairing primeIsElemT wordQueryAdv false) 0 =
+        BGWBroadcastEnc.bdheRandomGame primePairing (fun _ => 3) (fun _ => PMF.pure d11)
+          (bbgWordSelectiveToBDHE primePairing primeIsElemT wordQueryAdv true) 0 ∧
+      ∃ p : ℕ → ℕ, PolynomiallyBounded p ∧ ∀ n,
+        Game.advantage
+          (ProbComp.eval (bbgWordSelectiveExperiment primePairing (fun _ => 3) (fun _ => pure d11)
+            primeIsElemT wordQueryAdv false n))
+          (ProbComp.eval (bbgWordSelectiveExperiment primePairing (fun _ => 3) (fun _ => pure d11)
+            primeIsElemT wordQueryAdv true n)) ≤
+        Game.advantage
+            (BGWBroadcastEnc.bdheRealGame primePairing (fun _ => 3) (fun _ => PMF.pure d11)
+              (bbgWordSelectiveToBDHE primePairing primeIsElemT wordQueryAdv false) n)
+            (BGWBroadcastEnc.bdheRandomGame primePairing (fun _ => 3) (fun _ => PMF.pure d11)
+              (bbgWordSelectiveToBDHE primePairing primeIsElemT wordQueryAdv false) n) +
+          Game.advantage
+            (BGWBroadcastEnc.bdheRealGame primePairing (fun _ => 3) (fun _ => PMF.pure d11)
+              (bbgWordSelectiveToBDHE primePairing primeIsElemT wordQueryAdv true) n)
+            (BGWBroadcastEnc.bdheRandomGame primePairing (fun _ => 3) (fun _ => PMF.pure d11)
+              (bbgWordSelectiveToBDHE primePairing primeIsElemT wordQueryAdv true) n) +
+          ((p n : ℝ≥0) / 2 ^ n + (p n : ℝ≥0) / 2 ^ n) :=
+  ⟨isPPT_bbgWordSelectiveToBDHE primePairing computableInPolyTime_primeIsElem
+     wordQueryAdv_isPPT bit,
+   bdheRandomGame_bbgWordSelectiveToBDHE_false_eq_true primePairing
+     primeIsElemT primeIsElemT_sound wordQueryAdv (fun _ => PMF.pure d11) 0,
+   exists_advantage_bbgWordHIBE_le primePairing (fun _ => by omega) (PolynomiallyBounded.const 3)
+     ⟨(primePairing.G₀.encDesc d11).length, 0, fun _ d hd => by
+       simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hd
+       subst hd
+       simp⟩
+     primeIsElemT_sound wordQueryAdv_isPPT⟩
+
+/-- External `module` specialization of `bbgWordHIBE_selective_of_decisionBDHEHard` at fixed depth
+`3` applied to the concrete 1-query PPT adversary `wordQueryAdv`. -/
+example (P : PairingGroupFamily) (gen : ℕ → ProbComp P.G₀.Desc)
+    (hgen : ∃ c k, ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support,
+      (P.G₀.encDesc d).length ≤ c * (n + 1) ^ k)
+    (hBDHE : BGWBroadcastEnc.DecisionBDHEHard P fun n => ProbComp.eval (gen n))
+    (isElemT : P.G₀.Desc × List Bool → Bool)
+    (hT : ComputableInPolyTime isElemT (encProd P.G₀.encDesc encBits) encBool)
+    (hTsound : ∀ d w, isElemT (d, w) = true → w ∈ Set.range (P.GT.encode d)) :
+    Negligible fun n =>
+      Game.advantage
+        (ProbComp.eval (bbgWordSelectiveExperiment P (fun _ => 3) gen isElemT
+          wordQueryAdv false n))
+        (ProbComp.eval (bbgWordSelectiveExperiment P (fun _ => 3) gen isElemT
+          wordQueryAdv true n)) :=
+  bbgWordHIBE_selective_of_decisionBDHEHard P (fun _ => by omega) (PolynomiallyBounded.const 3)
+    hgen hBDHE hT hTsound wordQueryAdv wordQueryAdv_isPPT
+
+/-- External `module` behavioral & boundary witness for `bbgWordRealKeyOracle` (prefix query
+rejected), `bbgWordSelectiveExperiment` (invalid zero-component target rejected), and
+`bbgWordEncrypt` support decryption correctness. -/
+example (bit : Bool) (r : ℕ) (m : ZMod 11) :
+    let mpk := bbgWordMPKOf primePairing d11 2 5 9 [3, 4, 6]
+    let msk : BBGWordMSK primePairing := ⟨d11, 2, 5, 9, [3, 4, 6]⟩
+    let badAdv : Encryption.SelectiveIBEAdversaryOf (List Bool) :=
+      { target := fun _ => pure (encList encNat [0], [])
+        choose := fun _ _ _ => ProbOracleComp.sample (pure ⟨⟨[], []⟩, []⟩)
+        guess := fun _ _ _ => ProbOracleComp.sample (pure true) }
+    bbgWordRealKeyOracle primePairing 0 msk [2, 3] ((), encList encNat [2]) = pure [] ∧
+      ProbComp.eval
+        (bbgWordSelectiveExperiment primePairing (fun _ => 3) (fun _ => pure d11)
+          primeIsElemT badAdv bit 0) = PMF.pure false ∧
+      ∀ ct ∈ (ProbComp.eval
+          (bbgWordEncrypt primePairing 0 mpk [2, 3] (primePairing.GT.encode d11 m))).support,
+        bbgWordDecrypt primePairing d11 (bbgWordSecretKey primePairing msk [2, 3] r) ct =
+          primePairing.GT.encode d11 m := by
+  intro mpk msk badAdv
+  have h2 : decodeValidBBGID 11 3 (encList encNat [2]) = some [2] :=
+    decodeValidBBGID_eq_some_iff.mpr ⟨rfl, by decide, by decide⟩
+  have h0 : decodeValidBBGID 11 3 (encList encNat [0]) = none := by
+    refine Option.eq_none_iff_forall_ne_some.mpr fun ids h => ?_
+    obtain ⟨heq, _, hall⟩ := decodeValidBBGID_eq_some_iff.mp h
+    have hid := (encList encNat).injective heq
+    subst hid
+    exact (hall 0 (by simp)).1.ne rfl
+  refine ⟨?_, ?_, ?_⟩
+  · dsimp only [bbgWordRealKeyOracle, msk]
+    rw [show ([3, 4, 6] : List ℕ).length = 3 from rfl, h2]
+    rfl
+  · simp only [bbgWordSelectiveExperiment, bbgWordSetup, bbgWordMPKOf, badAdv,
+      ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, h0, Option.elim_none,
+      PMF.bind_const]
+  · intro ct hct
+    simp only [bbgWordEncrypt, ProbComp.eval_map, PMF.mem_support_map_iff] at hct
+    obtain ⟨s, -, rfl⟩ := hct
+    exact bbgWordDecrypt_encryptDet primePairing d11 2 5 9 [3, 4, 6] [2, 3] r s m
+
+example : bbgConcreteSlack 2 1 1 6 < 1 := by
+  norm_num [bbgConcreteSlack]
+
+example : bbgChooseInputLen 2 4 8 3 5 < 250 ∧ bbgGuessInputLen 8 10 5 < 100 := by
+  decide
+
+example (bit : Bool) :
+    ∃ B : ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧
+      ∀ n, BGWBroadcastEnc.WithinBDHEControl primePairing n B
+        (bbgWordSelectiveToBDHE primePairing primeIsElemT wordQueryAdv bit) :=
+  exists_withinBDHEControl_bbgWordSelectiveToBDHE primePairing computableInPolyTime_primeIsElem
+    wordQueryAdv_isPPT bit
 
 example :
-    bbgSelectiveAdv primePairing d11 1 winAdv11Depth1 = 1 ∧
-      1 ≤ lbdheAdvantage primePairing d11 1
-          (bbgSimDistinguisher primePairing d11 1 (by decide) winAdv11Depth1 false) +
-        lbdheAdvantage primePairing d11 1
-          (bbgSimDistinguisher primePairing d11 1 (by decide) winAdv11Depth1 true) := by
-  have hgame (b : Bool) :
-      ProbComp.eval (bbgSelectiveExperiment primePairing d11 1 winAdv11Depth1 b) = PMF.pure b := by
-    have hvalidT : bbgValidIDBool (q := 11) 1 [2] = true := by decide
-    have hvalidQ : bbgValidIDBool (q := 11) 1 [5] = true := by decide
-    have hnp : ¬ (([5] : List (ZMod 11)) <+: [2]) := by decide
-    simp only [bbgSelectiveExperiment, winAdv11Depth1, hvalidT, ↓reduceIte, bbgTypedHIBE,
-      ProbOracleComp.run_bind, ProbOracleComp.run_query, ProbOracleComp.run_pure, pmf_norm]
-    have hor (α β δ : ZMod 11) (h : Fin 1 → ZMod 11) :
-        ProbComp.eval (bbgRealKeyOracle primePairing d11 1 ⟨α, β, δ, h⟩ [2] [5]) =
-        (ProbComp.eval (ProbComp.uniform (ZMod 11))).map
-          (fun r => some (bbgSecretKey primePairing ⟨α, β, δ, h⟩ [5] r)) := by
-      simp only [bbgRealKeyOracle, hvalidQ, hnp, decide_false, Bool.not_false, Bool.and_self,
-        ↓reduceIte, bbgTypedHIBE, pmf_norm]
-    simp only [hor, pmf_norm]
-    have hdec (α β δ : ZMod 11) (h : Fin 1 → ZMod 11) (r s : ZMod 11) :
-        let msk : BBGMSK primePairing d11 1 := ⟨α, β, δ, h⟩
-        let mpk := bbgMPKOf primePairing msk
-        (decide (bbgDecrypt primePairing (bbgSecretKey primePairing msk [5] r)
-            (bbgCiphertext primePairing mpk [5] 1 4) = 4) &&
-          decide ((bbgCiphertext primePairing mpk [2] s
-              (if b then (2 : ZMod 11) else 1)).c₂ -
-            (bbgCiphertext primePairing mpk [2] s
-              (if b then (2 : ZMod 11) else 1)).c₀ *
-              primePairing.pair d11 mpk.g₂ mpk.u₁ = 2)) = b := by
-      intro msk mpk
-      rw [bbgDecrypt_ciphertext]
-      simp only [bbgCiphertext, mpk, bbgMPKOf, primePairing, primeFields,
-        PrimeOrderGroupFamily.self, smul_eq_mul, mul_one, add_sub_cancel_left, decide_true,
-        Bool.true_and]
-      cases b <;> decide
-    simp only [hdec, PMF.bind_const]
-  have hadv : bbgSelectiveAdv primePairing d11 1 winAdv11Depth1 = 1 := by
-    rw [bbgSelectiveAdv, Experiment.advantage, hgame false, hgame true]
-    simp [Game.advantage, Game.succProbability]
-  exact ⟨hadv,
-    hadv ▸ bbgSelectiveAdv_le_lbdheAdvantage primePairing d11 1 (by decide) winAdv11Depth1⟩
+    ¬ BBGWordSelectiveSecure primePairing (fun _ => 2) (fun _ => pure d11) primeIsElemT := by
+  have hm0 : primeIsElemT (d11, primePairing.GT.encode d11 0) = true := by
+    simp only [primeIsElemT, primePairing, primeFields, primeDecode, d11]
+    decide
+  have hm1 : primeIsElemT (d11, primePairing.GT.encode d11 (primePairing.GT.generator d11)) =
+      true := by
+    simp only [primeIsElemT, primePairing, primeFields, primeDecode, d11]
+    decide
+  exact not_bbgWordSelective_const primePairing (fun _ => 2) (fun _ => pure d11) primeIsElemT d11
+    (Filter.Eventually.of_forall fun _ => by simp [ProbComp.eval_pure]).frequently hm0 hm1
+
+private def unsoundGTAdd : PrimeDesc × List Bool × List Bool → List Bool
+  | (p, x, y) =>
+    if y == [false] then [false]
+    else if y == [true, false] then [true]
+    else primeAdd (p, x, y)
+
+private lemma primeEncode_ne_nonCanonical {p : PrimeDesc} (y : ZMod p.val) :
+    primeFields.encode p y ≠ [false] ∧ primeFields.encode p y ≠ [true, false] := by
+  constructor <;> intro h <;>
+    have hval := congrArg ofBits h <;>
+    simp only [ofBits_bits] at hval <;>
+    dsimp only [primeFields] at h hval <;>
+    rw [hval] at h <;>
+    exact absurd h (by decide)
+
+private abbrev unsoundAddGT : primeFields.Companion :=
+  { primeFields.self with
+    add := unsoundGTAdd
+    add_encode := fun p x y => by
+      have ⟨hne0, hne1⟩ := primeEncode_ne_nonCanonical y
+      have hb0 : (primeFields.encode p y == [false]) = false := beq_eq_false_iff_ne.mpr hne0
+      have hb1 : (primeFields.encode p y == [true, false]) = false := beq_eq_false_iff_ne.mpr hne1
+      simpa [unsoundGTAdd, hb0, hb1] using primeFields.add_encode p x y
+    computableInPolyTime_add := by
+      have hp := ComputableInPolyTime.id' (encIn := encDescBitsPair encPrime)
+      have hy : ComputableInPolyTime (fun q : PrimeDesc × List Bool × List Bool => q.2.2)
+          (encDescBitsPair encPrime) encBits := hp.snd'.snd'
+      have hprime : ComputableInPolyTime (fun q => primeAdd (q.1, q.2.1, q.2.2))
+          (encDescBitsPair encPrime) encBits := primeFields.computableInPolyTime_add
+      exact (hy.beq (.const [false])).ite (.const [false])
+        ((hy.beq (.const [true, false])).ite (.const [true]) hprime) }
+
+private abbrev unsoundAddPairing : PairingGroupFamily :=
+  PairingGroupFamily.ofSmulGenerator primeFields primeFields.self unsoundAddGT
+    (fun _ u v => u * v) (fun _ α β => by simp [primeFields, PrimeOrderGroupFamily.self])
+    primePairEncoded
+    (fun p u v => by
+      have : NeZero p.val := ⟨p.property.ne_zero⟩
+      simp only [primePairEncoded, primeFields, PrimeOrderGroupFamily.self, ofBits_bits,
+        ZMod.val_mul])
+    primePairing.computableInPolyTime_pairEncoded
+
+example :
+    let isElemT : PrimeDesc × List Bool → Bool :=
+      fun (_, w) => (w == [false]) || (w == [true, false])
+    ¬ BBGWordSelectiveSecure unsoundAddPairing (fun _ => 2) (fun _ => pure d11) isElemT := by
+  intro isElemT
+  exact not_bbgWordSelective_of_unsoundElem unsoundAddPairing (fun _ => 2) (fun _ => pure d11)
+    isElemT (.const d11) (.const [false]) (.const [true, false])
+    ((ComputableInPolyTime.id'.snd').beq (.const [true]))
+    (Filter.Eventually.of_forall fun _ =>
+      ⟨fun d hd => by
+        simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hd
+        exact hd.symm,
+       fun _ _ => by simp [isElemT],
+       fun _ _ z => by simp [unsoundGTAdd],
+       fun _ _ z => by simp [unsoundGTAdd]⟩).frequently
+
+example (n : ℕ) (hn : 1 ≤ id n) :
+    Game.advantage
+      (ProbComp.eval (bbgWordSelectiveExperiment primePairing id (fun _ => pure d11)
+        primeIsElemT (bbgFixedDescAdversary primePairing d11) false n))
+      (ProbComp.eval (bbgWordSelectiveExperiment primePairing id (fun _ => pure d11)
+        primeIsElemT (bbgFixedDescAdversary primePairing d11) true n)) ≤
+      Game.advantage
+          (BGWBroadcastEnc.bdheRealGame primePairing id (fun _ => PMF.pure d11)
+            (bbgWordSelectiveToBDHE primePairing primeIsElemT
+              (bbgFixedDescAdversary primePairing d11) false) n)
+          (BGWBroadcastEnc.bdheRandomGame primePairing id (fun _ => PMF.pure d11)
+            (bbgWordSelectiveToBDHE primePairing primeIsElemT
+              (bbgFixedDescAdversary primePairing d11) false) n) +
+        Game.advantage
+          (BGWBroadcastEnc.bdheRealGame primePairing id (fun _ => PMF.pure d11)
+            (bbgWordSelectiveToBDHE primePairing primeIsElemT
+              (bbgFixedDescAdversary primePairing d11) true) n)
+          (BGWBroadcastEnc.bdheRandomGame primePairing id (fun _ => PMF.pure d11)
+            (bbgWordSelectiveToBDHE primePairing primeIsElemT
+              (bbgFixedDescAdversary primePairing d11) true) n) +
+        bbgConcreteSlack (id n) 0 0 n :=
+  advantage_bbgWordHIBE_le_of_queryBounds primePairing primeIsElemT_sound
+    (bbgFixedDescAdversary primePairing d11) n 0 0 hn
+    (fun _ _ _ _ _ => (isQueryBounded_bbgFixedDescAdversary primePairing d11 n _ _ []).1)
+    (fun _ _ _ _ _ _ _ _ _ _ _ _ _ =>
+      (isQueryBounded_bbgFixedDescAdversary primePairing d11 n _ [] _).2)
 
 end CslibFrontierTests.Crypto.BBGHIBE
 

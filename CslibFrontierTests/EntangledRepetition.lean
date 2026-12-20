@@ -139,7 +139,7 @@ private theorem steeringBob_effect (y b : Bool) :
     POVM.basis_effect]
   cases y <;> cases b <;> simp [funext_iff]
 
-open scoped Kronecker MatrixOrder
+open scoped Kronecker MatrixOrder ComplexOrder
 
 private theorem restrict_effect (M : POVM (Fin 1 → Bool) Bool) (b : Bool) :
     (@POVM.map _ _ _ _ _ _ _
@@ -309,3 +309,16 @@ example :
 example (n : ℕ) : (Real.cos (π / 8) ^ 2) ^ n ≤ (chsh.pow n).quantumValue := by
   rw [← quantumValue_chsh]
   exact chsh.pow_quantumValue_le_quantumValue_pow n
+
+/-- Averaging Bob's randomized question agrees with averaging the unnormalized Alice
+marginals in the same checked branch. -/
+example (η : I) :
+    let branch (q : PMF Bool) :=
+      partialTraceRight (pureState (echoStrategy.averagedCheckedVector
+        {0} (PMF.pure true) q (fun _ => true) (fun _ => true)))
+    branch ((coin η).bind PMF.pure) =
+      (η : ℝ) • branch (PMF.pure true) + (1 - (η : ℝ)) • branch (PMF.pure false) := by
+  dsimp only
+  simpa [Fintype.sum_bool, Cslib.Probability.PMF.coin_apply_toReal] using
+    echoStrategy.partialTraceRight_averagedCheckedVector_bind {0} (PMF.pure true)
+      (coin η) PMF.pure (fun _ => true) (fun _ => true)

@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger, Karn Seth
+Authors: Samuel Schlesinger, Karn Seth, Sam McGuire
 -/
 
 module
@@ -34,11 +34,15 @@ matrix of rank `r` factors through `r`-dimensional space (`Matrix.exists_eq_mul_
   sum of the ranks of its diagonal blocks.
 * `Matrix.card_le_rank_of_submatrix_eq_diagonal`: a diagonal submatrix with nonzero diagonal
   bounds the rank from below.
+* `Cslib.ForMathlib.Matrix.card_le_rank_of_diagonal_block` and
+  `Cslib.ForMathlib.Matrix.rank_le_two_mul_card_of_zero_block`: rank bounds from a
+  scalar diagonal block or a zero block.
 * `Cslib.ForMathlib.Matrix.rank_neg`: negation preserves rank.
 * `Matrix.rank_smul_le`: scaling does not increase rank.
 * `Matrix.natCast_rank_eq_rank_toLin'`: the natural matrix rank agrees with linear-map rank.
 * `Matrix.exists_eq_mul_rank`: rank factorization `A = C * D` through `Fin A.rank`.
 * `Matrix.exists_submatrix_det_ne_zero`: existence of a nonsingular `A.rank × A.rank` minor.
+* `Matrix.exists_mul_mul_eq_one_rank`: the identity of size `A.rank` factors through `A`.
 * `Matrix.rank_map_of_field`: the rank over a field is invariant under a change of scalars.
 * `Matrix.rank_map_le_rank_map_of_injective`: general specialization-vs.-embedding rank
   lower-semicontinuity.
@@ -158,39 +162,6 @@ theorem exists_mul_eq_one_of_rank_eq_card [Fintype n] [Fintype m] [DecidableEq m
       (A.finrank_range_mulVecLin.trans (h.trans (Module.finrank_fintype_fun_eq_card K).symm))
   exact LinearMap.range_eq_top.1 hA y
 
-/-- The rank of a matrix over a field does not change when its entries are mapped along a ring
-homomorphism, in particular under a field extension. Both directions use a rank factorization
-`A = C * D`: its image factors `A.map f`, and one-sided inverses of `C` and `D` map to one-sided
-inverses, so the identity of size `A.rank` factors through `A.map f`. -/
-theorem rank_map_of_field [Finite m] {L : Type*} [CommSemiring L] [StrongRankCondition L]
-    (f : K →+* L) (A : Matrix m n K) : (A.map f).rank = A.rank := by
-  classical
-  have := Fintype.ofFinite m
-  have := Fintype.ofFinite n
-  obtain ⟨C, D, hA⟩ := A.exists_eq_mul_rank
-  generalize hr : A.rank = r at C D hA ⊢
-  have hD : D.rank = Fintype.card (Fin r) :=
-    le_antisymm D.rank_le_card_height <| by
-      rw [Fintype.card_fin]
-      exact hr.symm.trans_le (congrArg rank hA ▸ rank_mul_le_right C D)
-  have hC : Cᵀ.rank = Fintype.card (Fin r) := by
-    rw [rank_transpose]
-    exact le_antisymm C.rank_le_card_width <| by
-      rw [Fintype.card_fin]
-      exact hr.symm.trans_le (congrArg rank hA ▸ rank_mul_le_left C D)
-  obtain ⟨D', hD'⟩ := exists_mul_eq_one_of_rank_eq_card hD
-  obtain ⟨E, hE⟩ := exists_mul_eq_one_of_rank_eq_card hC
-  have hE' : Eᵀ * C = 1 := by rw [← transpose_transpose C, ← transpose_mul, hE, transpose_one]
-  have hone : Eᵀ.map f * A.map f * D'.map f = 1 := by
-    rw [← Matrix.map_mul, ← Matrix.map_mul, hA, ← Matrix.mul_assoc, hE', Matrix.one_mul, hD',
-      Matrix.map_one _ f.map_zero f.map_one]
-  refine le_antisymm ?_ ?_
-  · calc (A.map f).rank ≤ (C.map f).rank := by
-          rw [hA, Matrix.map_mul]; exact rank_mul_le_left _ _
-      _ ≤ r := by simpa using rank_le_card_width (C.map f)
-  · calc r = (Eᵀ.map f * A.map f * D'.map f).rank := by rw [hone, rank_one, Fintype.card_fin]
-      _ ≤ (A.map f).rank := (rank_mul_le_left _ _).trans (rank_mul_le_right _ _)
-
 /-- Every finite matrix `A` over a field contains an injective `A.rank × A.rank` submatrix with
 nonzero determinant. -/
 theorem exists_submatrix_det_ne_zero [Finite m] (A : Matrix m n K) :
@@ -217,6 +188,35 @@ theorem exists_submatrix_det_ne_zero [Finite m] (A : Matrix m n K) :
     IsUnit.ne_zero ((Matrix.isUnit_iff_isUnit_det _).mp (Matrix.linearIndependent_row_iff_isUnit.mp
       ((hli_r.comp er er.injective).map' (LinearEquiv.funCongrLeft K K ec).toLinearMap
         (LinearEquiv.ker _))))⟩
+
+omit [Finite n] in
+/-- The identity of size `A.rank` factors through `A`. Select a full-rank minor and invert it. -/
+theorem exists_mul_mul_eq_one_rank [Fintype m] [Fintype n] (A : Matrix m n K) :
+    ∃ (L : Matrix (Fin A.rank) m K) (R : Matrix n (Fin A.rank) K), L * A * R = 1 := by
+  classical
+  obtain ⟨r, c, _, _, h⟩ := A.exists_submatrix_det_ne_zero
+  refine ⟨(1 : Matrix m m K).submatrix r (Equiv.refl m),
+    (1 : Matrix n n K).submatrix (Equiv.refl n) c * (A.submatrix r c)⁻¹, ?_⟩
+  rw [← Matrix.mul_assoc, one_submatrix_mul, mul_submatrix_one]
+  exact mul_nonsing_inv _ (isUnit_iff_ne_zero.mpr h)
+
+/-- Changing scalars along a ring homomorphism preserves the rank of a matrix over a field.
+The factorizations of `A` through its rank and of the identity of that size through `A` both
+survive the change of scalars. -/
+theorem rank_map_of_field [Finite m] {L : Type*} [CommSemiring L] [StrongRankCondition L]
+    (f : K →+* L) (A : Matrix m n K) : (A.map f).rank = A.rank := by
+  let := Fintype.ofFinite m
+  let := Fintype.ofFinite n
+  refine le_antisymm ?_ ?_
+  · obtain ⟨C, D, h⟩ := A.exists_eq_mul_rank
+    have he : A.map f = C.map f * D.map f := by rw [← Matrix.map_mul, ← h]
+    rw [he]
+    exact (rank_mul_le_left _ _).trans ((rank_le_card_width _).trans_eq (Fintype.card_fin _))
+  · obtain ⟨P, Q, h⟩ := A.exists_mul_mul_eq_one_rank
+    have he : P.map f * A.map f * Q.map f = 1 := by
+      rw [← Matrix.map_mul, ← Matrix.map_mul, h, Matrix.map_one _ f.map_zero f.map_one]
+    simpa only [he, rank_one, Fintype.card_fin] using
+      (rank_mul_le_left (P.map f * A.map f) (Q.map f)).trans (rank_mul_le_right _ _)
 
 /-- **General matrix-rank lower-semicontinuity:** for any finite matrix `M` over a commutative
 ring `R`, any specialization `φ : R →+* K` to a field `K`, and any injective ring homomorphism
@@ -377,3 +377,44 @@ theorem rank_submatrix_add_le_of_eq_const {X Y R : Type*} [Field R] [Finite Y]
   omega
 
 end Matrix
+
+namespace Cslib.ForMathlib.Matrix
+
+variable {A F : Type*} [Field F]
+
+/-- A nonzero constant diagonal on the distinguished principal block contributes its full
+cardinality to the rank, independently of all other entries. -/
+theorem card_le_rank_of_diagonal_block [Finite A] [DecidableEq A] (M : Matrix A A F)
+    (s : Finset A) {c : F} (hc : c ≠ 0)
+    (h : ∀ a ∈ s, ∀ b ∈ s, M a b = if a = b then c else 0) : s.card ≤ M.rank := by
+  rw [← Fintype.card_coe]
+  refine Matrix.card_le_rank_of_submatrix_eq_diagonal M (fun a : s => a.val) (fun b : s => b.val)
+    (d := fun _ => c) (fun _ => hc) ?_
+  ext a b
+  rw [Matrix.submatrix_apply, h _ a.property _ b.property, Matrix.diagonal_apply]
+  simp only [Subtype.val_inj]
+
+/-- A matrix vanishing outside the rows and columns indexed by `s` has rank at most
+twice their common cardinality. -/
+theorem rank_le_two_mul_card_of_zero_block [Finite A] (M : Matrix A A F) (s : Finset A)
+    (h : ∀ a ∉ s, ∀ b ∉ s, M a b = 0) : M.rank ≤ 2 * s.card := by
+  classical
+  let R : Matrix A A F := Matrix.of fun a b => if a ∈ s then M a b else 0
+  have hR : R.rank ≤ s.card :=
+    Matrix.rank_le_card_of_support_subset R s <|
+      Function.support_subset_iff'.2 fun a ha => funext fun _ => ite_eq_right ha
+  have hC : (M - R).rank ≤ s.card := by
+    rw [← Matrix.rank_transpose]
+    refine Matrix.rank_le_card_of_support_subset _ s <| Function.support_subset_iff'.2 ?_
+    intro b hb
+    funext a
+    change M a b - R a b = 0
+    by_cases ha : a ∈ s
+    · simp [R, ha]
+    · simp [R, ha, h a ha b hb]
+  calc
+    M.rank = (M - R + R).rank := by rw [sub_add_cancel]
+    _ ≤ (M - R).rank + R.rank := Cslib.ForMathlib.Matrix.rank_add_le _ _
+    _ ≤ 2 * s.card := (Nat.add_le_add hC hR).trans_eq (two_mul s.card).symm
+
+end Cslib.ForMathlib.Matrix

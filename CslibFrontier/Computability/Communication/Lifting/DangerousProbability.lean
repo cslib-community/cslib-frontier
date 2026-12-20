@@ -8,9 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Communication.Lifting.DenseDiscrepancy
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Tactic.ENNRealToReal
-import Mathlib.MeasureTheory.OuterMeasure.Basic
 
 /-!
 # Probabilities of conditional parity witnesses
@@ -34,6 +32,7 @@ open Finset BitString Probability
 variable {n m : ℕ}
 
 /-- A supported conditional parity test on disjoint coordinate sets. -/
+@[ext]
 structure ParityTest (F : Finset (Fin n)) (Y : Finset (Fin n → Fin m)) where
   /-- Coordinates whose gadget outputs are XORed. -/
   parity : Finset (Fin n)
@@ -50,18 +49,15 @@ structure ParityTest (F : Finset (Fin n)) (Y : Finset (Fin n → Fin m)) where
   /-- The conditioning event has positive probability. -/
   supported : (agreeOn Y conditioned assignment).Nonempty
 
+open scoped Classical in
 /-- There are finitely many conditional parity tests; their proof fields carry no data. -/
 noncomputable instance {F : Finset (Fin n)} {Y : Finset (Fin n → Fin m)} :
-    Fintype (ParityTest F Y) := by
-  classical
-  exact Fintype.ofInjective
-    (fun w : ParityTest F Y => (w.parity, w.conditioned, w.assignment)) (by
-      intro a b h
-      cases a
-      cases b
-      simp only [Prod.mk.injEq] at h
-      rcases h with ⟨rfl, rfl, rfl⟩
-      rfl)
+    Fintype (ParityTest F Y) :=
+  Fintype.ofInjective (fun w : ParityTest F Y => (w.parity, w.conditioned, w.assignment))
+    fun _ _ h =>
+      let ⟨h₁, h₂₃⟩ := Prod.mk.inj h
+      let ⟨h₂, h₃⟩ := Prod.mk.inj h₂₃
+      ParityTest.ext h₁ h₂ h₃
 
 namespace ParityTest
 

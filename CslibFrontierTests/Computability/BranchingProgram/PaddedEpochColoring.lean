@@ -50,7 +50,8 @@ example :
   intro E
   have hpos : ∀ i ∈ (univ : Finset (Fin 4)), 1 ≤ (E i).card := by decide
   have hle : ∀ i ∈ (univ : Finset (Fin 4)), (E i).card ≤ 2 := by decide
-  obtain ⟨U, hdisj, hmin⟩ := exists_padded_twoColoring_min_ge (univ : Finset (Fin 4)) E hpos hle
+  obtain ⟨U, hdisj, hmin⟩ :=
+    exists_padded_twoColoring_min_ge (univ : Finset (Fin 4)) E univ_nonempty hpos hle
   have hdp :
       1 ≤ ((((univ : Finset (Fin 4)) ×ˢ (univ : Finset (Fin 4))).filter
           fun p => Disjoint (E p.1) (E p.2)).card +

@@ -55,6 +55,9 @@ MAX_FILES = 750_000
 MAX_BYTES = 48 * 1024 ** 3
 MAX_ARCHIVE_BYTES = 16 * 1024 ** 3
 MAX_METADATA_BYTES = 64 * 1024
+# Early-warning percentages (exact integer comparison) before growth hits a hard cap (#15237).
+WARN_LIMIT_PERCENT = 75
+HIGH_WARN_LIMIT_PERCENT = 90
 # Download budget for an archive of up to MAX_ARCHIVE_BYTES, inside the step's 10 minutes.
 DOWNLOAD_SECONDS = 480
 # The part of that budget that parallel range requests may use before `gh run download` gets the
@@ -443,6 +446,36 @@ def _scan_build_outputs(build: Path) -> tuple[list[tuple[str, str, os.stat_resul
     return files, omitted_files, omitted_bytes
 
 
+def _format_warning(title: str, message: str, env: dict) -> str:
+    """Format a warning line, using a GitHub Actions annotation when running in Actions."""
+    if env.get("GITHUB_ACTIONS") == "true":
+        # A workflow warning shows on the run summary; the step still succeeds.
+        data = message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+        return f"::warning title={title}::{data}"
+    return message
+
+
+def _warn_near_limit(label: str, used: int, limit: int, unit: str, env: dict) -> None:
+    """Print a warning when `used` reaches 75% or 90% of `limit`."""
+    if limit <= 0 or used * 100 < limit * WARN_LIMIT_PERCENT:
+        return
+    pct = used * 100 / limit
+    if used * 100 >= limit * HIGH_WARN_LIMIT_PERCENT:
+        title = f"Build handoff critically near {label} limit"
+        threshold = HIGH_WARN_LIMIT_PERCENT
+        severity = "CRITICAL"
+    else:
+        title = f"Build handoff approaching {label} limit"
+        threshold = WARN_LIMIT_PERCENT
+        severity = "WARNING"
+    message = (
+        f"Build handoff {severity}: {label} is {used} / {limit} {unit} "
+        f"({pct:.1f}%, >= {threshold}% threshold); raise the cap in "
+        "scripts/cache_handoff.py before merge-group handoffs start skipping."
+    )
+    print(_format_warning(title, message, env))
+
+
 def pack(root: Path, output: Path, env: dict) -> str:
     context = source_context(root, env, "merge_group")
     outcome = env.get("PACKAGES_CACHE_OUTCOME", "")
@@ -518,6 +551,10 @@ def pack(root: Path, output: Path, env: dict) -> str:
     print(f"Build handoff packed: {len(files)} files / {total} bytes, "
           f"{compressed} compressed bytes; omitted {omitted_files} setup/archive files / "
           f"{omitted_bytes} bytes ({name})")
+    _warn_near_limit("file count (MAX_FILES)", len(files), MAX_FILES, "files", env)
+    _warn_near_limit("unpacked size (MAX_BYTES)", total, MAX_BYTES, "bytes", env)
+    _warn_near_limit("archive size (MAX_ARCHIVE_BYTES)", compressed, MAX_ARCHIVE_BYTES,
+                     "bytes", env)
     return name
 
 
@@ -1135,14 +1172,16 @@ def install_handoff(root: Path, context: dict, workflow_id: int, run: dict, arti
             _remove_tree(stage)
 
 
-def pr_base_context(root: Path, env: dict) -> dict:
+def pr_base_context(root: Path, env: dict, *, publication=False) -> dict:
     """Read the base parent from GitHub's synthetic merge commit, even in a depth-one checkout."""
     require(str(env.get("DISABLE_PR_BUILD_HANDOFF", "")).strip().lower() in ("", "0", "false", "no"),
             "PR build handoff is disabled by DISABLE_PR_BUILD_HANDOFF")
     context = source_context(root, env, "pull_request")
-    require(env.get("GITHUB_BASE_REF") == "main"
-            and re.fullmatch(r"refs/pull/[1-9][0-9]*/merge", env.get("GITHUB_REF", "")),
-            "Expected a pull request merge ref targeting main")
+    base = env.get("GITHUB_BASE_REF", "")
+    require(base == "main" or (publication and base and base != "bump/next"),
+            "Unsupported PR base for this cache")
+    require(re.fullmatch(r"refs/pull/[1-9][0-9]*/merge", env.get("GITHUB_REF", "")),
+            "Expected a pull request merge ref")
     commit = subprocess.check_output(["git", "cat-file", "commit", context["source_sha"]],
                                      cwd=root, text=True, errors="replace")
     parents = re.findall(r"^parent ([0-9a-f]{40})$", commit.partition("\n\n")[0], flags=re.MULTILINE)
@@ -1249,7 +1288,7 @@ def restore_publication(root: Path, env: dict, *, api=gh_get, downloader=gh_down
     """Try one main publication after the remote reader has deepened the PR checkout."""
     import restore as remote
 
-    base = pr_base_context(root, env)
+    base = pr_base_context(root, env, publication=True)
     # The publication format predates recovery generations. Never import it after a rotation.
     require(base["cache_recovery_generation"] == "0", "Unversioned publication after recovery")
     require(env.get("RUNNER_ENVIRONMENT") == "github-hosted", "Expected a GitHub-hosted runner")
@@ -1262,10 +1301,15 @@ def restore_publication(root: Path, env: dict, *, api=gh_get, downloader=gh_down
     published = {run["head_sha"] for run in runs}
     parents = remote.base_revisions(root)
     require(parents and parents[0] == base["source_sha"], "PR base is missing")
-    sha = next((rev for rev in parents if rev in published), None)
-    require(sha and all(subprocess.check_output(["git", "cat-file", "blob", f"{sha}:{name}"],
-                                                cwd=root) == (root / name).read_bytes()
-                        for name in INPUTS), "No main publication on matching pins")
+    # A stack's base can predate a pin change on main. Only consider successful
+    # main pushes on the actual base chain, never outputs from a lower PR job.
+    candidates = [rev for rev in parents if rev in published]
+    require(candidates, "No recent successful main push on the PR base chain")
+    sha = next((rev for rev in candidates
+                if all(subprocess.check_output(["git", "cat-file", "blob", f"{rev}:{name}"],
+                                               cwd=root) == (root / name).read_bytes()
+                       for name in INPUTS)), None)
+    require(sha, "No main publication on matching pins")
     context = {**base, "source_sha": sha}
     run = latest_success(api, context, workflow, publication=True)
     name = f"lake-publication-{sha}-{run['run_attempt']}"
@@ -1276,7 +1320,8 @@ def restore_publication(root: Path, env: dict, *, api=gh_get, downloader=gh_down
         current = latest_success(api, context, workflow, publication=True)
         require((current["id"], current["run_attempt"]) == (run["id"], run["run_attempt"])
                 and named_artifact(api, context, current, name)["id"] == artifact["id"]
-                and pr_base_context(root, env) == base, "Publication source changed during download")
+                and pr_base_context(root, env, publication=True) == base,
+                "Publication source changed during download")
         unstage_publication(root, Path(temp), sha, env)
     print(f"Restored Lake cache from main publication {sha}, run {run['id']}")
 
@@ -1311,11 +1356,7 @@ def main() -> int:
     except (Rejected, OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError,
             tarfile.TarError, EOFError) as error:
         message = f"Build handoff unavailable: {error}; continuing without this optional cache"
-        if os.environ.get("GITHUB_ACTIONS") == "true":
-            # A workflow warning shows on the run summary; the step still succeeds.
-            data = message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-            message = f"::warning title=Build handoff unavailable::{data}"
-        print(message)
+        print(_format_warning("Build handoff unavailable", message, os.environ))
     return 0
 
 

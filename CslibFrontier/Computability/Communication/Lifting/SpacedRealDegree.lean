@@ -7,21 +7,27 @@ Authors: Sam McGuire
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.Lifting.Balanced16
 public import CslibFrontier.Computability.Communication.Lifting.Multilinear
+public import CslibFrontier.Init
 public import Mathlib.Algebra.Field.Defs
-import CslibFrontier.Computability.Communication.Lifting.RealDegree
 import CslibFrontier.Computability.Communication.Lifting.DegreeDuality
 import CslibFrontier.Computability.Communication.Lifting.ProtocolRank
-import CslibFrontier.Computability.Communication.Lifting.SpacedRankGap
+import CslibFrontier.Computability.Communication.Lifting.RankGap
 
 /-!
-# Constant-size lifting of Boolean-cube Nullstellensatz degree to real communication
+# Lifting multilinear partitions of unity to real communication
 
 The balanced sixteen-letter comparison simulation gives a bit protocol on
 balanced eight-letter inputs. The spaced tree supplies a rank witness on exactly
 that domain. A depth-zero protocol has a constant answer valid on the entire cube.
+The conclusion gives a functional partition on the Boolean cube. Constructing a syntactic
+Nullstellensatz refutation would require a separate translation.
+
+## Main results
+
+* `Spaced.exists_partition_of_real_protocol` handles balanced sixteen-letter tables.
+* `Spaced.exists_partition_of_index16_protocol` handles unrestricted tables.
 -/
 
 public section
@@ -44,16 +50,14 @@ theorem le_real_depth_of_degree_gap {F : Type*} [Field F] {d : ℕ}
   by_cases hzero : p.depth = 0
   · cases p with
     | output i =>
-      let t : BalancedTable (Fin 16) := ⟨{0,1,2,3,4,5,6,7}, by decide⟩
       have hall (z : ι → Bool) : r z i := by
-        let x (j : ι) : Fin 16 := if z j then 0 else 8
-        have h (j : ι) : decide (x j ∈ t.val) = z j := by
-          change decide ((if z j then (0 : Fin 16) else 8) ∈ t.val) = z j
-          cases z j <;> decide
-        simpa only [h, RealProtocol.run] using hp x (fun _ => t)
-      have h := Cslib.Communication.Lifting.le_real_depth_of_degree_gap r c e hc he hr
-        (.output i) (fun _ _ => hall _)
-      simpa [RealProtocol.depth] using h
+        obtain ⟨x, y, h⟩ := BalancedTable.exists_encoding z
+        simpa only [h, RealProtocol.run] using hp x y
+      have heq : c = e i := evalMultilinear_injective (funext fun z => hr z i (hall z))
+      by_contra! hd
+      apply hc
+      rw [heq]
+      exact he i _ (by rw [Finset.card_univ]; omega)
     | query => simp [RealProtocol.depth] at hzero
   obtain ⟨P, hP, hrun⟩ := exists_balanced16_protocol r p hp
   obtain ⟨A, hA, x, y, M, N, t, hMN, hN, hgap⟩ := exists_rank_gap c e hc he

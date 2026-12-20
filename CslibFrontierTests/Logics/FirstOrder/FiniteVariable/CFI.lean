@@ -238,12 +238,16 @@ theorem cfi_two_separates_two_wl_and_realizes_triangle :
     let b₀ : CFIVertex 8 (Pi.single 0 1) := .apex s(0, 1) he
     ¬ Nonempty (cfiEven 2 ≃g cfiOdd 2) ∧
       (∀ n, (cfiEven 2).wlHistogram 2 n = (cfiOdd 2).wlHistogram 2 n) ∧
-      ∃ φ : FiniteVariable.Formula Language.graph 3,
-        φ.freeVars = ∅ ∧ φ.quantifierRank = 3 ∧
-          (letI := (cfiEven 2).structure;
-            φ.toCounting.Realize fun _ => zeroGadget 2) ∧
-          (letI := (cfiOdd 2).structure;
-            φ.toCounting.Realize fun _ => b₀) := by
+      (∀ φ : FiniteVariable.CountingFormula Language.graph 3,
+        φ.freeVars = ∅ →
+          ∀ (a : Fin 3 → CFIVertex 8 0) (b : Fin 3 → CFIVertex 8 (Pi.single 0 1)),
+            ((letI := (cfiEven 2).structure; φ.Realize a) ↔
+              (letI := (cfiOdd 2).structure; φ.Realize b))) ∧
+      triangle.freeVars = ∅ ∧ triangle.quantifierRank = 3 ∧
+        (letI := (cfiEven 2).structure;
+          triangle.toCounting.Realize fun _ => zeroGadget 2) ∧
+        (letI := (cfiOdd 2).structure;
+          triangle.toCounting.Realize fun _ => b₀) := by
   intro he b₀
   have htri_even : (letI := (cfiEven 2).structure;
       triangle.toCounting.Realize fun _ => zeroGadget 2) := by
@@ -259,7 +263,8 @@ theorem cfi_two_separates_two_wl_and_realizes_triangle :
       (by rw [FiniteVariable.Formula.freeVars_toCounting, freeVars_triangle])
       (fun _ => zeroGadget 2) (fun _ => b₀)).1 htri_even
   exact ⟨not_nonempty_iso_cfiEven_cfiOdd 2, wlHistogram_cfiEven_eq_cfiOdd 2,
-    triangle, freeVars_triangle, quantifierRank_triangle, htri_even, htri_odd⟩
+    fun _ hφ a b => realize_countingFormula_cfiEven_iff_cfiOdd hφ a b,
+    freeVars_triangle, quantifierRank_triangle, htri_even, htri_odd⟩
 
 end Cslib.Tests.CFI
 end
@@ -338,14 +343,21 @@ example :
   obtain ⟨G, G', hnoniso, -, hwl, hC⟩ := exists_nonisomorphic_torus (n := 7) (d := 2) (by omega)
   exact ⟨G, G', hnoniso, hwl, hC⟩
 
-/-- Instantiating the linear-width theorem at `n = 1000`. -/
+/-- Instantiating the linear-width theorem with a single constant `c > 0`, forcing arbitrarily
+large graph size `max 1000 k ≤ N` and arbitrarily large WL dimension `k ≤ ⌊c * N⌋₊`. -/
 example :
-    ∃ c : ℝ, 0 < c ∧ ∃ (N : ℕ) (G H : SimpleGraph (Fin N)),
-      1000 ≤ N ∧ IsEmpty (G ≃g H) ∧
+    ∃ c : ℝ, 0 < c ∧ ∀ k : ℕ, ∃ (N : ℕ) (G H : SimpleGraph (Fin N)),
+      max 1000 k ≤ N ∧ k ≤ ⌊c * (N : ℝ)⌋₊ ∧ IsEmpty (G ≃g H) ∧
         (∀ r, G.wlHistogram ⌊c * (N : ℝ)⌋₊ r = H.wlHistogram ⌊c * (N : ℝ)⌋₊ r) := by
   obtain ⟨c, hc, hlin⟩ := exists_nonisomorphic_linear_width
-  obtain ⟨N, G, H, hN, hnoniso, -, hwl, -⟩ := hlin 1000
-  exact ⟨c, hc, N, G, H, hN, hnoniso, hwl⟩
+  refine ⟨c, hc, fun k => ?_⟩
+  obtain ⟨N, G, H, hN, hnoniso, -, hwl, -⟩ := hlin (max (max 1000 k) ⌈(k : ℝ) / c⌉₊)
+  have hNmax : max 1000 k ≤ N := (le_max_left _ _).trans hN
+  have hceil : ⌈(k : ℝ) / c⌉₊ ≤ N := (le_max_right _ _).trans hN
+  have hk : (k : ℝ) ≤ c * (N : ℝ) := by
+    have hinv : (k : ℝ) / c ≤ (N : ℝ) := (Nat.le_ceil _).trans (Nat.cast_le.mpr hceil)
+    exact ((div_le_iff₀ hc).mp hinv).trans_eq (mul_comm _ _)
+  exact ⟨N, G, H, hNmax, Nat.le_floor hk, hnoniso, hwl⟩
 
 /-! ### Concrete `K₄` non-vacuity and `.β` interface of `havenOfMinBalancedCut` -/
 

@@ -22,8 +22,8 @@ automata-theoretic treatment of digital images [CulikKari1997] (Handbook of Form
 Vol. 3, Ch. 10, pp. 599–616):
 
 1. **Deterministic automata as weighted automata (`Rep.ofDA`):** embeds any finite-state
-   `Cslib.Automata.DA.FinAcc` as a `{0, 1}`-valued linear representation over any commutative
-   ring `F`, connecting bi-level automata images to weighted automata.
+   `Cslib.Automata.DA.FinAcc` as a `{0, 1}`-valued linear representation over any semiring `F`,
+   connecting bi-level automata images to weighted automata.
 2. **Average-preserving series and representations (`Series.IsAveragePreserving`,
    `Rep.IsAveragePreserving`):** the division-free scaling condition
    `∑ a, f (w ++ [a]) = |Ω| * f w` and its eigenvector witness `∑ a, r.mu a *ᵥ r.gam = |Ω| • r.gam`
@@ -57,8 +57,12 @@ Vol. 3, Ch. 10, pp. 599–616):
   sum identity across arbitrary depth `d`.
 * `Cslib.Automata.Weighted.Series.IsAveragePreserving.eq_of_eq_on_length`: uniqueness of coarser
   resolutions from a finer resolution over an integral domain with `(|Ω| : K) ≠ 0`.
-* `Cslib.Automata.Weighted.Rep.IsAveragePreserving.series`: every average-preserving WFA realizes
-  an average-preserving series.
+* `Cslib.Automata.Weighted.Series.IsAveragePreserving.zero`, `add`, `smul`, `sum`, `shift`:
+  closure of average-preserving series under linear combinations and left shifts.
+* `Cslib.Automata.Weighted.Rep.IsAveragePreserving.series`,
+  `Cslib.Automata.Weighted.Rep.IsAveragePreserving.of_tail`: every average-preserving WFA realizes
+  an average-preserving series, and conversely any WFA whose state suffix series are all
+  average-preserving is itself average-preserving.
 * `Cslib.Automata.Weighted.Rep.applyRep_series`: WFA-realizable series are closed under
   length-preserving WFT transformations.
 * `Cslib.Automata.Weighted.Rep.compTransducer_series`,
@@ -81,7 +85,7 @@ open Finset Matrix
 
 section OfDA
 
-variable {F Ω Q : Type*} [CommRing F]
+variable {F Ω Q : Type*} [Semiring F]
 
 /-- Embed a deterministic finite acceptor `M` as a `{0, 1}`-valued linear representation
 over `F`. -/
@@ -170,6 +174,40 @@ theorem Series.IsAveragePreserving.eq_of_eq_on_length {K : Type*} [CommRing K] [
   simp only [List.length_append, List.length_ofFn]
   omega
 
+/-- The zero series is average-preserving. -/
+theorem Series.IsAveragePreserving.zero [Fintype Ω] : (0 : Series F Ω).IsAveragePreserving := by
+  intro w
+  simp
+
+/-- The sum of two average-preserving series is average-preserving. -/
+theorem Series.IsAveragePreserving.add [Fintype Ω] {f g : Series F Ω}
+    (hf : f.IsAveragePreserving) (hg : g.IsAveragePreserving) :
+    (f + g).IsAveragePreserving := by
+  intro w
+  simp only [Pi.add_apply, Finset.sum_add_distrib, hf w, hg w, mul_add]
+
+/-- Any scalar multiple of an average-preserving series is average-preserving. -/
+theorem Series.IsAveragePreserving.smul [Fintype Ω] (c : F) {f : Series F Ω}
+    (hf : f.IsAveragePreserving) : (c • f).IsAveragePreserving := by
+  intro w
+  simp only [Pi.smul_apply, smul_eq_mul, ← Finset.mul_sum, hf w]
+  ring
+
+/-- Any finite sum of average-preserving series is average-preserving. -/
+theorem Series.IsAveragePreserving.sum [Fintype Ω] {ι : Type*} (s : Finset ι)
+    {f : ι → Series F Ω} (h : ∀ i ∈ s, (f i).IsAveragePreserving) :
+    (∑ i ∈ s, f i).IsAveragePreserving := by
+  intro w
+  simp only [Finset.sum_apply, Finset.mul_sum]
+  rw [Finset.sum_comm]
+  exact Finset.sum_congr rfl fun i hi => h i hi w
+
+/-- Left word shift preserves `Series.IsAveragePreserving`. -/
+theorem Series.IsAveragePreserving.shift [Fintype Ω] (u : List Ω) {f : Series F Ω}
+    (hf : f.IsAveragePreserving) : Series.IsAveragePreserving (fun w => f (u ++ w)) := by
+  intro w
+  simpa only [List.append_assoc] using hf (u ++ w)
+
 /-- A linear representation `r` is *average-preserving* if its final vector `r.gam` is an
 eigenvector of `∑ a, r.mu a` with eigenvalue `|Ω|` ([CulikKari1997]). -/
 @[expose] def Rep.IsAveragePreserving [Fintype Ω] [Fintype Q] (r : Rep F Ω Q) : Prop :=
@@ -191,6 +229,14 @@ theorem Rep.IsAveragePreserving.series [Fintype Ω] [Fintype Q] {r : Rep F Ω Q}
   intro w
   simp only [Rep.series, ← dotProduct_sum, hr.sum_tail_append_singleton w, dotProduct_smul,
     smul_eq_mul]
+
+/-- Conversely, a linear representation whose state suffix series `fun w => r.tail w q` are all
+average-preserving satisfies `Rep.IsAveragePreserving`. -/
+theorem Rep.IsAveragePreserving.of_tail [Fintype Ω] [Fintype Q] {r : Rep F Ω Q}
+    (h : ∀ q : Q, Series.IsAveragePreserving (fun w => r.tail w q)) :
+    r.IsAveragePreserving := by
+  ext q
+  simpa [Rep.tail, Finset.sum_apply, Pi.smul_apply, smul_eq_mul] using h q []
 
 /-- The sum of two average-preserving representations is average-preserving. -/
 theorem Rep.IsAveragePreserving.add [Fintype Ω] [Fintype Q₁] [Fintype Q₂]
@@ -328,23 +374,10 @@ theorem RatLe.applySeries [Fintype Ω₁] [Fintype P] (T : Rep F (Ω₁ × Ω₂
     RatLe (Fintype.card P * n) (T.applySeries f) := by
   obtain ⟨Q, _, A, hQ, rfl⟩ := hf
   let e : P × Q ≃ Fin (Fintype.card (P × Q)) := Fintype.equivFin (P × Q)
-  let R : Rep F Ω₂ (Fin (Fintype.card (P × Q))) :=
-    { lam := (T.applyRep A).lam ∘ e.symm
-      mu := fun b => Matrix.of fun i j => (T.applyRep A).mu b (e.symm i) (e.symm j)
-      gam := (T.applyRep A).gam ∘ e.symm }
-  have htail : ∀ v i, R.tail v i = (T.applyRep A).tail v (e.symm i) := fun v => by
-    induction v with
-    | nil => intro i; rfl
-    | cons b v ih =>
-      intro i
-      rw [Rep.tail, Rep.tail]
-      simp only [R, Matrix.mulVec, dotProduct, Matrix.of_apply, ih]
-      exact Fintype.sum_equiv e.symm _ _ fun _ => rfl
-  refine ⟨Fin (Fintype.card (P × Q)), inferInstance, R,
-    by simpa [Fintype.card_prod] using Nat.mul_le_mul_left _ hQ, funext fun v => ?_⟩
-  rw [← T.applyRep_series A v, Rep.series, Rep.series]
-  simp only [R, dotProduct, Function.comp_apply, htail]
-  exact Fintype.sum_equiv e.symm _ _ fun _ => rfl
+  refine ⟨Fin (Fintype.card (P × Q)), inferInstance, (T.applyRep A).reindex e,
+    by simpa [Fintype.card_prod] using Nat.mul_le_mul_left _ hQ, ?_⟩
+  rw [Rep.reindex_series]
+  exact funext (T.applyRep_series A)
 
 /-- Composition of two length-preserving weighted finite transducers: `T₁` maps `Ω₁` to `Ω₂` and
 `T₂` maps `Ω₂` to `Ω₃`; `T₂.compTransducer T₁` maps `Ω₁` to `Ω₃`. -/

@@ -24,36 +24,42 @@ ordered set `V 0`. Stage `l + 1` lives on a finite linearly ordered set `V (l + 
 with the copies `Lex (V l × Fin (m + 1))` by an equivalence `e l` that reflects the order
 [OpenAI2026LogSpace, Section 4.5: `V_(l+1) = V_l × {0, …, D₀ - 1}`, ordered by parent and then
 copy symbol]. Taking the family as a parameter lets a client choose identifiers, for instance
-numbers in radix `D₀`, on which its channels act. The transition matrices `Matrix.hierarchy` are
-`C_0 = S` and `C_(l+1) = C⁺_l` transported by `e l`, where `C⁺_l` is the next matrix of the stage
-at rate `f_l = q⁻¹ ^ l` with that stage's retention channels `X l`, `Y l`. The detectors are exact
-expectations over the channel seeds, so the hierarchy, its corrections
-(`Matrix.hierarchyCorrection`), its projections (`Matrix.hierarchyProj`) and the transported
-rewards are deterministic functions of `S`, the parameters and the channel laws: no event over
-the seeds has to be excluded, and the channel interface is the only probabilistic input.
+numbers in radix `D₀`, on which its channels act. The transition matrices
+`Cslib.LogSpaceDerandomization.hierarchy` are `C_0 = S` and `C_(l+1) = C⁺_l` transported by `e l`,
+where `C⁺_l` is the next matrix of the stage at rate `f_l = q⁻¹ ^ l` with that stage's retention
+channels `X l`, `Y l`. The detectors are exact expectations over the channel seeds, so the
+hierarchy, its corrections (`Cslib.LogSpaceDerandomization.hierarchyCorrection`), its projections
+(`Cslib.LogSpaceDerandomization.hierarchyProj`) and the transported rewards are deterministic
+functions of `S`, the parameters and the channel laws: no event over the seeds has to be excluded,
+and the channel interface is the only probabilistic input.
 
-**The stage bound** (`Matrix.sub_hierarchyReward_le`). Let `q = 2 ^ (c + 1)`, let the channels
-of every stage `l'` before `l` satisfy `Cslib.Probability.RetentionChannels` at rate `q⁻¹ ^ l'` with
-the bundled constants, and let `(1 - S) p = e₀` with `0 ≤ p ≤ 1`. Then at the all-primary copy
-`Matrix.primaryCopy P e x l` of a base vertex `x`,
+**The stage bound** (`Cslib.LogSpaceDerandomization.sub_hierarchyReward_le`). Let `q = 2 ^ (c + 1)`,
+let the channels of every stage `l'` before `l` satisfy `Cslib.Probability.RetentionChannels` at
+rate `q⁻¹ ^ l'` with the bundled constants, and let `(1 - S) p = e₀` with `0 ≤ p ≤ 1`. Then at the
+all-primary copy `Cslib.LogSpaceDerandomization.primaryCopy P e x l` of a base vertex `x`,
 
 `0 ≤ p x - W_l (x̄_l) ≤ |V 0| (2 ^ c)⁻¹ ^ l`,
 
-where `W_l = B_l e₀` is the transported reward (`Matrix.rewardTransport`). Along the way, every
-stage is strictly upper triangular, nonnegative and substochastic with entries at most `q⁻¹ ^ l`
-(`Matrix.hierarchy_invariant`), and its active vertices at most double from stage to stage.
+where `W_l = B_l e₀` is the transported reward (`Cslib.LogSpaceDerandomization.rewardTransport`).
+Along the way, every stage is strictly upper triangular, nonnegative and substochastic with entries
+at most `q⁻¹ ^ l` (`Cslib.LogSpaceDerandomization.hierarchy_invariant`), and its active vertices at
+most double from stage to stage.
 
 ## Main definitions
 
-* `Matrix.hierarchy`, `Matrix.hierarchyCorrection`, `Matrix.hierarchyProj`: the stages.
-* `Matrix.primaryCopy`: the all-primary copy of a base vertex.
-* `Matrix.radixCopyEquiv`: radix identifiers for copies, reusing `finProdFinEquiv`.
+* `Cslib.LogSpaceDerandomization.hierarchy`, `Cslib.LogSpaceDerandomization.hierarchyCorrection`,
+  `Cslib.LogSpaceDerandomization.hierarchyProj`: the stages.
+* `Cslib.LogSpaceDerandomization.primaryCopy`: the all-primary copy of a base vertex.
+* `Cslib.LogSpaceDerandomization.radixCopyEquiv`: radix identifiers for copies, reusing
+  `finProdFinEquiv`.
 
 ## Main results
 
-* `Matrix.hierarchy_invariant`: every stage is a valid input of the next one.
-* `Matrix.radixCopyEquiv_lt`: the radix identification reflects the parent-then-copy order.
-* `Matrix.sub_hierarchyReward_le`: the stage bound `0 ≤ p x - W_l (x̄_l) ≤ |V 0| (2 ^ c)⁻¹ ^ l`.
+* `Cslib.LogSpaceDerandomization.hierarchy_invariant`: every stage is a valid input of the next one.
+* `Cslib.LogSpaceDerandomization.radixCopyEquiv_lt`: the radix identification reflects the
+  parent-then-copy order.
+* `Cslib.LogSpaceDerandomization.sub_hierarchyReward_le`: the stage bound
+  `0 ≤ p x - W_l (x̄_l) ≤ |V 0| (2 ^ c)⁻¹ ^ l`.
 
 ## References
 
@@ -65,7 +71,8 @@ public section
 
 open Finset Cslib.Probability
 
-namespace Matrix
+namespace Cslib.LogSpaceDerandomization
+open Matrix
 
 /-- **Radix identifiers for copies**: `Fin (n (m + 1) ^ (l + 1))` as the copies of
 `Fin (n (m + 1) ^ l)`, where the number `y + (m + 1) x` is the copy `y` of the parent `x`. This is
@@ -101,7 +108,7 @@ variable {q cπ Cπ Cpair Cvar : ℝ} (P : HierarchyParams q cπ Cπ Cpair Cvar)
 /-- **The transition matrices of the hierarchy**: `C_0 = S`, and `C_(l+1)` is the next matrix of
 stage `l` at rate `q⁻¹ ^ l`, with the channels `X l`, `Y l`, transported to `V (l + 1)` by `e l`
 [OpenAI2026LogSpace, Section 4.5]. -/
-noncomputable def hierarchy : ∀ l, Matrix (V l) (V l) ℝ
+@[expose] noncomputable def hierarchy : ∀ l, Matrix (V l) (V l) ℝ
   | 0 => S
   | l + 1 => (P.next (X l) (Y l) (q⁻¹ ^ l) (hierarchy l)).submatrix (e l) (e l)
 
@@ -113,7 +120,7 @@ theorem hierarchy_succ (l : ℕ) : hierarchy P e X Y S (l + 1) =
     (P.next (X l) (Y l) (q⁻¹ ^ l) (hierarchy P e X Y S l)).submatrix (e l) (e l) := by rfl
 
 /-- The correction `E_l` of stage `l`. -/
-noncomputable def hierarchyCorrection (l : ℕ) : Matrix (V l) (V l) ℝ :=
+@[expose] noncomputable def hierarchyCorrection (l : ℕ) : Matrix (V l) (V l) ℝ :=
   P.correction (X l) (Y l) (q⁻¹ ^ l) (hierarchy P e X Y S l)
 
 omit [∀ l, LinearOrder (V l)] in
@@ -121,8 +128,13 @@ theorem hierarchyCorrection_eq (l : ℕ) : hierarchyCorrection P e X Y S l =
     P.correction (X l) (Y l) (q⁻¹ ^ l) (hierarchy P e X Y S l) := by rfl
 
 /-- The weighted projection `P_r` from stage `l + 1` to stage `l`. -/
-noncomputable def hierarchyProj (l : ℕ) : Matrix (V (l + 1)) (V l) ℝ :=
+@[expose] noncomputable def hierarchyProj (l : ℕ) : Matrix (V (l + 1)) (V l) ℝ :=
   (P.proj (X l) (Y l) (q⁻¹ ^ l) (hierarchy P e X Y S l)).submatrix (e l) id
+
+/-- The projection `hierarchyProj` at stage `l` is `P.proj` precomposed on the rows with
+`e l`. -/
+@[simp] theorem hierarchyProj_eq (l : ℕ) : hierarchyProj P e X Y S l =
+    (P.proj (X l) (Y l) (q⁻¹ ^ l) (hierarchy P e X Y S l)).submatrix (e l) id := by rfl
 
 /-- A hierarchy projection reads the parent coordinate and applies its actual copy weight. -/
 theorem hierarchyProj_mulVec (l : ℕ) (v : V l → ℝ) (a : V (l + 1)) :
@@ -133,14 +145,16 @@ theorem hierarchyProj_mulVec (l : ℕ) (v : V l → ℝ) (a : V (l + 1)) :
   exact P.proj_mulVec _ _ _ _ _ _
 
 /-- The **all-primary copy** `x̄_l` of a base vertex `x`: every copy symbol is `0`. -/
-def primaryCopy (x : V 0) : ∀ l, V l
+@[expose] def primaryCopy (x : V 0) : ∀ l, V l
   | 0 => x
   | l + 1 => (e l).symm (toLex (primaryCopy x l, 0))
 
 omit [∀ l, Fintype (V l)] [∀ l, LinearOrder (V l)] in
+/-- At stage `0`, the all-primary copy of a base vertex `x` is `x` itself. -/
 @[simp] theorem primaryCopy_zero (x : V 0) : primaryCopy P e x 0 = x := by rfl
 
 omit [∀ l, Fintype (V l)] [∀ l, LinearOrder (V l)] in
+/-- At stage `l + 1`, the all-primary copy of `x` is copy `0` of `primaryCopy P e x l`. -/
 @[simp] theorem primaryCopy_succ (x : V 0) (l : ℕ) :
     primaryCopy P e x (l + 1) = (e l).symm (toLex (primaryCopy P e x l, 0)) := by rfl
 
@@ -255,7 +269,7 @@ theorem sub_hierarchyReward_le {c : ℕ} (hq : q = 2 ^ (c + 1)) (x : V 0) :
     · exact (hcover (e l' b) (e l' a) hb).2
 
 /-- **The rewards of stage `l` are in the unit interval**, at every vertex, under the assumptions
-of `Matrix.sub_hierarchyReward_le` and for a nonnegative `e₀`. -/
+of `Cslib.LogSpaceDerandomization.sub_hierarchyReward_le` and for a nonnegative `e₀`. -/
 theorem hierarchyReward_mem_Icc (hq : 0 < q) (he₀ : 0 ≤ e₀) (a : V l) :
     (rewardTransport (hierarchyProj P e X Y S) (hierarchyCorrection P e X Y S) l *ᵥ e₀) a ∈
       Set.Icc 0 1 := by
@@ -272,4 +286,4 @@ theorem hierarchyReward_mem_Icc (hq : 0 < q) (he₀ : 0 ≤ e₀) (a : V l) :
 
 end Reward
 
-end Matrix
+end Cslib.LogSpaceDerandomization

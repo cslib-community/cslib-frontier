@@ -53,17 +53,22 @@ register_result "chomsky-normal-form-conversion" where
   topic := "automata theory"
   sources := [
     { paper := AutebertBerstelBoasson1997,
-      theorem := unverified,
-      locator := "Section 3.1" },
+      theorem := "Theorem 3.1",
+      locator := "Section 3.1 (p. 15 of the authors' preprint; printed page not verified)" },
     { paper := Sipser2013,
       theorem := "Theorem 2.9",
       locator := unverified }
   ]
   theorems := [
+    ContextFreeGrammar.language_toChomskyNormalForm,
     ContextFreeGrammar.exists_chomskyNormalFormGrammar,
     Language.isContextFree_iff_exists_chomskyNormalFormGrammar
   ]
-  scope := "Proves classical existence of a language-equivalent Cslib.ChomskyNormalFormGrammar \
-    (rules A → a and A → B C plus nilRule recording S → ε, with the start symbol absent from \
-    every right-hand side) for every Mathlib ContextFreeGrammar over an arbitrary terminal type \
-    T; an executable/computable normalizer with a CYK client is left to follow-on work (#14911)."
+  scope := "Effective conversion of every Mathlib ContextFreeGrammar with decidable equality on \
+    terminals and nonterminals into a language-equivalent Cslib.ChomskyNormalFormGrammar (rules \
+    A → a and A → B C plus nilRule recording S → ε, with the start symbol absent from every \
+    right-hand side), stricter than the source's form, which allows ε as the right member of any \
+    terminal rule. Since the rules of a ContextFreeGrammar form a Finset, the conversion takes an \
+    enumeration of the rules of the intermediate proper grammar; the CYK recognizer \
+    Cslib.Algorithms.Lean.CYK.cykRecognize lifts over the Trunc of such enumerations. Existence \
+    over an arbitrary terminal type follows classically."

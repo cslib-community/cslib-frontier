@@ -8,13 +8,15 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Communication.Lifting.BalancedCorrelation
-public import CslibFrontier.Computability.Communication.Lifting.RealProtocol
+public import CslibFrontier.Computability.Communication.Lifting.BalancedTable
+public import CslibFrontier.Logics.Propositional.StabbingPlanes.LowerBounds
 public import CslibFrontier.Computability.Communication.Protocol
 import CslibFrontier.Computability.Communication.Lifting.ComparisonSplit
 import CslibFrontier.Computability.Communication.Lifting.MaskTable
 import CslibFrontier.Computability.Communication.Lifting.PromiseColumns
 import CslibFrontier.Computability.Communication.Lifting.TripleRows
+import Mathlib.Tactic.NormNum
+import CslibFrontier.Computability.Communication.Announce
 
 /-!
 # Lifting from eight to sixteen balanced addresses
@@ -85,14 +87,6 @@ private theorem translate_correct [DecidableEq ι] (I : Finset ι) (s : ι → F
   · rw [dite_eq_right hi, mem_maskTable]
     simp only [hout i hi, hread]
 
-private theorem realize_string (z : ι → Bool) :
-    ∃ (a : ι → Fin 16) (b : ι → BalancedTable (Fin 16)),
-      ∀ i, decide (a i ∈ (b i).val) = z i := by
-  let t : BalancedTable (Fin 16) := ⟨{0,1,2,3,4,5,6,7}, by decide⟩
-  refine ⟨fun i => if z i then 0 else 8, fun _ => t, fun i => ?_⟩
-  change decide ((if z i then (0 : Fin 16) else 8) ∈ t.val) = z i
-  cases z i <;> decide
-
 variable [Finite ι]
 
 /-- The smaller bit protocol needs only a fixed set of coordinates, independent of
@@ -114,7 +108,7 @@ theorem exists_balanced16_core
       | output label => exact ⟨label, rfl⟩
       | query => simp [RealProtocol.depth] at h
     refine ⟨∅, by simp, .output label, Nat.zero_le _, fun _ _ z _ => ?_⟩
-    obtain ⟨a, b, hb⟩ := realize_string z
+    obtain ⟨a, b, hb⟩ := BalancedTable.exists_encoding z
     exact ⟨a, b, hb, rfl⟩
   let c := p.depth
   let j := 336 * c
@@ -125,7 +119,10 @@ theorem exists_balanced16_core
     rw [card_univ, Fintype.card_prod, Fintype.card_fin]
     exact Nat.dvd_mul_left _ _
   have hc : P.depth ≤ c := (p.depth_comap _ _).trans_le le_rfl
-  obtain ⟨L, H, q, hl, hL, hH, hq, hrun⟩ := exists_tight_comparison_split P hc univ hj
+  obtain ⟨L, H, q, hl, hL, hH, hq, hrun⟩ :=
+    exists_split_of_bounds (ε := 1 / 128) (R := 33 / 16) (B₀ := 32)
+      (by norm_num) (by norm_num) (by norm_num) (by norm_num) P hc univ hj
+  simp only [inter_univ, show (1 - 1 / 128 : ℝ) = 127 / 128 by norm_num] at hrun
   simp only [card_univ] at hL
   obtain ⟨I, s, w, hcost, hrows⟩ :=
     exists_triple_rows (Nat.pos_of_ne_zero h) rfl L H hl hL hH
@@ -144,8 +141,7 @@ theorem exists_balanced16_core
     omega
   · let table := tables (k x) y
     obtain ⟨T, hT, W, _, _, hw, hwc, hd, hrect⟩ :=
-      hrun (S x) (subset_univ _) (hs x).1 (hs x).2.1 (probeColumns table)
-        (card_probeColumns_pos table)
+      hrun (S x) (hs x).2.1 (probeColumns table)
     obtain ⟨f, hf, hsmall, hsupp⟩ := (hs x).2.2 T hT hd
     obtain ⟨r, b, hfpos, hb, hprobe⟩ := exists_mask_hit f hf table W hw hwc hsmall z
     obtain ⟨a, ha, hin, hout⟩ := hsupp r hfpos

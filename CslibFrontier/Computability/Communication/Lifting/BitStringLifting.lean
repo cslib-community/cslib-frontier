@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Communication.Lifting.LogarithmicLifting
-public import CslibFrontier.Computability.Communication.Discrepancy.Transport
 public import CslibFrontier.Foundations.Data.BitString.Basic
+import CslibFrontier.Computability.Communication.Discrepancy.Transport
 
 /-!
 # Discrepancy lifting for bit-string gadgets

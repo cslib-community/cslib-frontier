@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.BooleanAnalysis.FourierRestriction
+public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
+import CslibFrontier.Foundations.BooleanAnalysis.FourierRestriction
 import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.Tactic.Positivity
 
@@ -44,7 +45,7 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
   ∑ S : Finset (ι × Fin 4), ((99 / 100 : ℝ) ^ 2) ^ S.card * fourierCoeff f S ^ 2
 
 /-- Resampling one four-bit block preserves the uniform distribution. -/
-theorem expect_putBlock (f : (ι × Fin 4 → Bool) → ℝ) (i : ι) :
+private theorem expect_putBlock (f : (ι × Fin 4 → Bool) → ℝ) (i : ι) :
     (𝔼 x, 𝔼 t, f (putBlock i t x)) = 𝔼 x, f x := by
   let e : Equiv.Perm ((ι × Fin 4 → Bool) × (Fin 4 → Bool)) :=
     Function.Involutive.toPerm (fun p => (putBlock i p.2 p.1, fun j => p.1 (i, j))) (by

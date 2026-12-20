@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Communication.Lifting.GeneralParameters
-import Mathlib.Tactic.NormNum
 
 /-!
 # A polynomial-alphabet parameter certificate

@@ -398,7 +398,7 @@ private lemma posSemidef_smul_one_add_of_frobenius_le {ι : Type*} [Fintype ι] 
   refine Matrix.PosSemidef.of_re_dotProduct_mulVec_nonneg hHerm fun u => ?_
   have hnorm : (star u ⬝ᵥ u).re = ∑ i, ‖u i‖ ^ 2 := by
     have h := congrArg Complex.re
-      (EuclideanSpace.star_dotProduct_self_eq_norm_sq (WithLp.toLp 2 u))
+      (Cslib.ForMathlib.EuclideanSpace.star_dotProduct_self_eq_norm_sq (WithLp.toLp 2 u))
     simpa [← Complex.ofReal_pow, EuclideanSpace.norm_sq_eq] using h
   have hsplit : (star u ⬝ᵥ (((c : ℂ) • (1 : Matrix ι ι ℂ) + E) *ᵥ u)).re =
       c * (∑ i, ‖u i‖ ^ 2) + (star u ⬝ᵥ (E *ᵥ u)).re := by

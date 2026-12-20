@@ -759,6 +759,36 @@ private theorem abs_sum_mul_halfspace_core {X Y : Type*} [Fintype X] [Fintype Y]
   exact ((abs_sum_le_sum_abs _ _).trans (sum_le_sum fun j _ => hlevel j)).trans_eq <| by
     rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, mul_assoc]
 
+/-- **Generic dyadic-prefix Lindsey lemma for halfspaces**: for any finite `X, Y`, matrix
+`M : Matrix X Y ℝ` obeying `|∑_{x∈A, y∈B} M x y| ≤ lam * √(#A * #B)`, and arbitrary real functions
+`u : X → ℝ`, `v : Y → ℝ`,
+`|∑ x y, M x y * 1[0 ≤ u x + v y]| ≤ (Nat.clog 2 |X| + 1) * lam * √(|X| * |Y|)`. -/
+theorem abs_sum_mul_halfspace_le {X Y : Type*} [Fintype X] [Fintype Y]
+    (M : Matrix X Y ℝ) {lam : ℝ}
+    (hM : ∀ A : Finset X, ∀ B : Finset Y,
+      |∑ x ∈ A, ∑ y ∈ B, M x y| ≤ lam * √((A.card : ℝ) * (B.card : ℝ)))
+    (u : X → ℝ) (v : Y → ℝ) :
+    |∑ x : X, ∑ y : Y, M x y * ((decide (0 ≤ u x + v y)).toNat : ℝ)| ≤
+      ((Nat.clog 2 (Fintype.card X) : ℝ) + 1) * lam *
+        √((Fintype.card X : ℝ) * (Fintype.card Y : ℝ)) := by
+  rcases isEmpty_or_nonempty X with _ | ⟨⟨x₀⟩⟩
+  · simp
+  rcases isEmpty_or_nonempty Y with _ | ⟨⟨y₀⟩⟩
+  · simp
+  have hlam : 0 ≤ lam := by
+    simpa using (abs_nonneg _).trans (hM {x₀} {y₀})
+  have hcore := abs_sum_mul_halfspace_core M hlam hM u v (Acap := (Fintype.card X : ℝ))
+    (fun _ _ => by exact_mod_cast (card_filter_le _ _).trans_eq (by rw [card_univ]))
+    (Nat.cast_nonneg _)
+  have hfull :
+      |∑ x : X, ∑ y ∈ univ.filter (fun y : Y => ∀ x : X, 0 ≤ u x + v y), M x y| ≤
+        lam * √((Fintype.card X : ℝ) * (Fintype.card Y : ℝ)) := by
+    refine (hM univ _).trans (mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt ?_) hlam)
+    rw [card_univ]
+    exact mul_le_mul_of_nonneg_left
+      (by exact_mod_cast (card_filter_le _ _).trans_eq (by rw [card_univ])) (Nat.cast_nonneg _)
+  linarith
+
 /-- **Dyadic-prefix Lindsey bound for a two-party comparison gate on `IP₂(m)`**:
 for every `m : ℕ` and arbitrary `u, v : BitString m → ℝ`,
 `|∑ x y, signVal (x ⬝ᵥ y) * 1[0 ≤ u x + v y]| ≤ (m / √2) * 2 ^ m * √(2 ^ m) + 2 ^ m`. -/
@@ -1009,60 +1039,51 @@ theorem sqrt_two_pow_le_majOfThr_dotProduct {m : ℕ} (hm : 1 ≤ m)
 
 /-! ### 5. Unconditional `2 ^ (m / 2)` lower bound for `THR_∞ ∘ AND` -/
 
-private theorem literalTermEval_append {m : ℕ} (P N : Finset (Fin (m + m)))
-    (x y : BitString m) :
+private theorem literalTermEval_append {m₁ m₂ : ℕ} (P N : Finset (Fin (m₁ + m₂)))
+    (x : BitString m₁) (y : BitString m₂) :
     literalTermEval P N (Fin.append x y) =
-      (literalTermEval (univ.filter fun a : Fin m => Fin.castAdd m a ∈ P)
-          (univ.filter fun a : Fin m => Fin.castAdd m a ∈ N) x &&
-       literalTermEval (univ.filter fun b : Fin m => Fin.natAdd m b ∈ P)
-          (univ.filter fun b : Fin m => Fin.natAdd m b ∈ N) y) := by
+      (literalTermEval (univ.filter fun a : Fin m₁ => Fin.castAdd m₂ a ∈ P)
+          (univ.filter fun a : Fin m₁ => Fin.castAdd m₂ a ∈ N) x &&
+       literalTermEval (univ.filter fun b : Fin m₂ => Fin.natAdd m₁ b ∈ P)
+          (univ.filter fun b : Fin m₂ => Fin.natAdd m₁ b ∈ N) y) := by
   rw [Bool.eq_iff_iff, Bool.and_eq_true]
-  simp only [literalTermEval, decide_eq_true_eq, mem_filter, mem_univ, true_and]
-  constructor
-  · rintro ⟨hP, hN⟩
-    exact ⟨⟨fun a ha => by simpa only [Fin.append_left] using hP (Fin.castAdd m a) ha,
-        fun a ha => by simpa only [Fin.append_left] using hN (Fin.castAdd m a) ha⟩,
-      ⟨fun b hb => by simpa only [Fin.append_right] using hP (Fin.natAdd m b) hb,
-        fun b hb => by simpa only [Fin.append_right] using hN (Fin.natAdd m b) hb⟩⟩
-  · rintro ⟨⟨hPx, hNx⟩, ⟨hPy, hNy⟩⟩
-    exact ⟨fun c => Fin.addCases
-        (fun a hc => by rw [Fin.append_left]; exact hPx a hc)
-        (fun b hc => by rw [Fin.append_right]; exact hPy b hc) c,
-      fun c => Fin.addCases
-        (fun a hc => by rw [Fin.append_left]; exact hNx a hc)
-        (fun b hc => by rw [Fin.append_right]; exact hNy b hc) c⟩
+  simp only [literalTermEval, decide_eq_true_eq, mem_filter, mem_univ, true_and,
+    Fin.forall_fin_add, Fin.append_left, Fin.append_right]
+  exact and_and_and_comm
 
-/-- **Sign-rank upper bound for `THR_∞ ∘ AND`**: every `t`-term `ThrOfAndGate (m + m)` has
-sign-rank at most `t + 1`. -/
-theorem signRank_thrOfAnd_le {m : ℕ} (C : ThrOfAndGate (m + m)) :
-    Communication.signRank (fun x y : BitString m => C.eval (Fin.append x y)) ≤
+/-- **Sign-rank upper bound for `THR_∞ ∘ AND`**: for any bipartite split `m₁ + m₂`, every `t`-term
+`ThrOfAndGate (m₁ + m₂)` has sign-rank at most `t + 1`. -/
+theorem signRank_thrOfAnd_le {m₁ m₂ : ℕ} (C : ThrOfAndGate (m₁ + m₂)) :
+    Communication.signRank (fun (x : BitString m₁) (y : BitString m₂) =>
+        C.eval (Fin.append x y)) ≤
       C.termCount + 1 := by
   refine (Communication.signRank_le_of_realThreshold C.weight C.threshold
     fun r x y => literalTermEval (C.posLits r) (C.negLits r) (Fin.append x y)).trans ?_
   rw [Nat.add_comm]
   refine Nat.add_le_add_right ?_ 1
   calc ∑ r : Fin C.termCount,
-        (Communication.communicationMatrix ℝ fun x y : BitString m =>
+        (Communication.communicationMatrix ℝ fun (x : BitString m₁) (y : BitString m₂) =>
           literalTermEval (C.posLits r) (C.negLits r) (Fin.append x y)).rank
       ≤ ∑ _r : Fin C.termCount, 1 := sum_le_sum fun r _ => by
-        have houter : Communication.communicationMatrix ℝ (fun x y : BitString m =>
-            literalTermEval (C.posLits r) (C.negLits r) (Fin.append x y)) =
+        have houter : Communication.communicationMatrix ℝ
+            (fun (x : BitString m₁) (y : BitString m₂) =>
+              literalTermEval (C.posLits r) (C.negLits r) (Fin.append x y)) =
             Matrix.vecMulVec
-              (fun x : BitString m => if literalTermEval
-                (univ.filter fun a : Fin m => Fin.castAdd m a ∈ C.posLits r)
-                (univ.filter fun a : Fin m => Fin.castAdd m a ∈ C.negLits r) x
+              (fun x : BitString m₁ => if literalTermEval
+                (univ.filter fun a : Fin m₁ => Fin.castAdd m₂ a ∈ C.posLits r)
+                (univ.filter fun a : Fin m₁ => Fin.castAdd m₂ a ∈ C.negLits r) x
                 then (1 : ℝ) else 0)
-              (fun y : BitString m => if literalTermEval
-                (univ.filter fun b : Fin m => Fin.natAdd m b ∈ C.posLits r)
-                (univ.filter fun b : Fin m => Fin.natAdd m b ∈ C.negLits r) y
+              (fun y : BitString m₂ => if literalTermEval
+                (univ.filter fun b : Fin m₂ => Fin.natAdd m₁ b ∈ C.posLits r)
+                (univ.filter fun b : Fin m₂ => Fin.natAdd m₁ b ∈ C.negLits r) y
                 then (1 : ℝ) else 0) := by
           ext x y
           simp only [Communication.communicationMatrix_apply, Matrix.vecMulVec_apply,
             literalTermEval_append]
-          cases literalTermEval (univ.filter fun a : Fin m => Fin.castAdd m a ∈ C.posLits r)
-            (univ.filter fun a : Fin m => Fin.castAdd m a ∈ C.negLits r) x <;>
-          cases literalTermEval (univ.filter fun b : Fin m => Fin.natAdd m b ∈ C.posLits r)
-            (univ.filter fun b : Fin m => Fin.natAdd m b ∈ C.negLits r) y <;> norm_num
+          cases literalTermEval (univ.filter fun a : Fin m₁ => Fin.castAdd m₂ a ∈ C.posLits r)
+            (univ.filter fun a : Fin m₁ => Fin.castAdd m₂ a ∈ C.negLits r) x <;>
+          cases literalTermEval (univ.filter fun b : Fin m₂ => Fin.natAdd m₁ b ∈ C.posLits r)
+            (univ.filter fun b : Fin m₂ => Fin.natAdd m₁ b ∈ C.negLits r) y <;> norm_num
         exact houter ▸ Matrix.rank_vecMulVec_le _ _
     _ = C.termCount := by simp only [sum_const, card_univ, Fintype.card_fin, smul_eq_mul, mul_one]
 

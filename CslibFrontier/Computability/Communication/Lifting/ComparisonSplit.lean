@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.StabbingPlanes.LowerBounds
-import CslibFrontier.Computability.Communication.Lifting.OrderedHalves
+import CslibFrontier.Foundations.Data.Finset.OrderedHalves
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -25,12 +25,10 @@ of suitable sets of private representatives.
 
 ## Main results
 
-* `exists_dense_comparison_split` gives a bit protocol producing the same answer
-  as the real protocol on a rectangle. The public list of possible row sets
-  and the exceptional sets are fixed before either private input is chosen.
-* `exists_tight_comparison_split` uses a smaller threshold for falling back to a
-  retry. It gives a smaller exponential rate in the number of row halvings at
-  the cost of a larger factor per comparison.
+* `exists_split_of_bounds` simulates the real protocol on a rectangle. It allows
+  the retry threshold and the growth rates of the exceptional list to vary.
+  The public lists of possible row sets and exceptional sets are fixed before
+  either private input is chosen.
 * `exists_comparison_split` gives a bit protocol and a list of exceptional row sets.
   The list is fixed before the private rows and the column are chosen.
 -/
@@ -44,7 +42,7 @@ open Finset Cslib.Logic.PL.StabbingPlanes
 variable {X Y Z : Type*} [DecidableEq X]
 
 private def sufficient (ε : ℝ) (S U : Finset X) (j c : ℕ) (L : Finset (Finset X)) : Prop :=
-  0 < (S ∩ U).card ∧ ∀ T ∈ L,
+  ∀ T ∈ L,
     ((S ∩ T).card : ℝ) < (1 - ε) ^ j * ε ^ c * (S ∩ U).card
 
 private def realizes (ε : ℝ) (S U : Finset X) (j c : ℕ) (H : Finset (Finset X))
@@ -58,28 +56,31 @@ private def simulates (ε : ℝ) (U : Finset X) (j c : ℕ) (L H : Finset (Finse
     (p : RealProtocol X Y Z) (q : Protocol (Finset X) (Finset Y) Z) : Prop :=
   ∀ S, sufficient ε S U j c L → ∀ V, realizes ε S U j c H p V (q.run S V)
 
-private theorem realizes_step {ε : ℝ} (hε : 0 < ε) (hε' : 0 < 1 - ε)
+private theorem realizes_step {ε : ℝ} (hε : 0 ≤ ε) (hε' : 0 ≤ 1 - ε)
     {S U A : Finset X} {j c c' d : ℕ}
     {L H L' H' : Finset (Finset X)} {p p' : RealProtocol X Y Z}
     {q : Protocol (Finset X) (Finset Y) Z} {V V' : Finset Y}
     (hS : sufficient ε S U (j + 1) c L) (h : simulates ε A j c' L' H' p' q)
     (hL : L' ⊆ L) (hH : H' ⊆ H) (hs : A ⊆ U) (ha : 2 * A.card = U.card)
     (hd : c' + d = c) (hv : V' ⊆ V) (hV : V.card ≤ V'.card * 2 ^ d)
-    (hA : (1 - ε) * ε ^ c * (S ∩ U).card ≤ ε ^ c' * (S ∩ A).card)
+    (hA : (1 - ε) ^ (1 - d) * ε ^ d * (S ∩ U).card ≤ ((S ∩ A).card : ℝ))
     (he : ∀ x ∈ A, ∀ y ∈ V', p.run x y = p'.run x y) :
     realizes ε S U (j + 1) c H p V (q.run S V') := by
   have hbound : (1 - ε) ^ (j + 1) * ε ^ c * (S ∩ U).card ≤
       (1 - ε) ^ j * ε ^ c' * (S ∩ A).card := by
-    rw [pow_succ, mul_assoc, mul_assoc, mul_assoc]
-    rw [mul_assoc] at hA
-    exact mul_le_mul_of_nonneg_left hA (by positivity)
-  have hpos : 0 < (S ∩ A).card := by
-    have hsu : 0 < ((S ∩ U).card : ℝ) := Nat.cast_pos.mpr hS.1
-    by_contra! hz
-    rw [Nat.eq_zero_of_le_zero hz, Nat.cast_zero, mul_zero] at hA
-    exact hA.not_gt (by positivity)
+    rw [← hd, pow_add ε, pow_succ]
+    simp only [mul_assoc]
+    apply mul_le_mul_of_nonneg_left _ (by positivity)
+    rw [mul_left_comm]
+    apply mul_le_mul_of_nonneg_left _ (by positivity)
+    have hle : 1 - ε ≤ (1 - ε) ^ (1 - d) := by
+      simpa only [pow_one] using
+        pow_le_pow_of_le_one hε' (sub_le_self _ hε) (Nat.sub_le 1 d)
+    rw [← mul_assoc]
+    exact (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right hle (by positivity))
+      (Nat.cast_nonneg _)).trans hA
   obtain ⟨T, ht, W, hT, hcard, hW, hw, hm, hrun⟩ :=
-    h S ⟨hpos, fun T hT => (hS.2 T (hL hT)).trans_le hbound⟩ V'
+    h S (fun T hT => (hS T (hL hT)).trans_le hbound) V'
   refine ⟨T, hH ht, W, hT.trans hs, ?_, hW.trans hv, ?_, hbound.trans hm,
     fun x hx y hy => (he x (hT hx) y (hW hy)).trans (hrun x hx y hy)⟩
   · rw [← ha, pow_succ, ← Nat.mul_assoc, Nat.mul_comm _ 2]
@@ -115,7 +116,7 @@ private noncomputable def splitProtocol (ε : ℝ) (U A B : Finset X) (a : X →
       (advanceA.comap id (fun V => V.filter left)))
     (.alice (fun S => decide (small S A)) retryA retryB)
 
-private theorem run_split {ε : ℝ} (hε : 0 < ε) (hε' : 0 < 1 - ε)
+private theorem run_split {ε : ℝ} (hε : 0 ≤ ε) (hε' : 0 ≤ 1 - ε)
     {j c : ℕ} {U A B : Finset X}
     {a : X → ℝ} {b : Y → ℝ} {p₀ p₁ : RealProtocol X Y Z}
     {r₀ r₁ q₀ q₁ : Protocol (Finset X) (Finset Y) Z}
@@ -137,41 +138,29 @@ private theorem run_split {ε : ℝ} (hε : 0 < ε) (hε' : 0 < 1 - ε)
     Protocol.run_comap, id_eq]
   split
   · rename_i hsmall
-    have retry (D : Finset X) (hd : (1 - ε) * (S ∩ U).card ≤ (S ∩ D).card) :
-        (1 - ε) * ε ^ (c + 1) * (S ∩ U).card ≤
-          ε ^ (c + 1) * (S ∩ D).card := by
-      rw [mul_comm (1 - ε), mul_assoc]
-      exact mul_le_mul_of_nonneg_left hd (by positivity)
     split
     · rename_i hs
       exact realizes_step hε hε' (d := 0) hS hr₁ (subset_union_right.trans subset_union_left)
         (subset_union_right.trans subset_union_left) hB hb rfl Subset.rfl (by simp)
-        (retry B (by linarith)) (fun _ _ _ _ => rfl)
+        (by simp only [Nat.sub_zero, pow_one, pow_zero, mul_one]; linarith) (fun _ _ _ _ => rfl)
     · rename_i hs
       have ht := hsmall.resolve_left hs
       exact realizes_step hε hε' (d := 0) hS hr₀ (subset_union_left.trans subset_union_left)
         (subset_union_left.trans subset_union_left) hA ha rfl Subset.rfl (by simp)
-        (retry A (by linarith)) (fun _ _ _ _ => rfl)
+        (by simp only [Nat.sub_zero, pow_one, pow_zero, mul_one]; linarith) (fun _ _ _ _ => rfl)
   · rename_i hlarge
     obtain ⟨h₀, h₁⟩ := not_or.mp hlarge
-    have advance (D : Finset X) (hd : ε * (S ∩ U).card ≤ (S ∩ D).card) :
-        (1 - ε) * ε ^ (c + 1) * (S ∩ U).card ≤
-          ε ^ c * (S ∩ D).card := by
-      rw [pow_succ, mul_comm (1 - ε), mul_assoc, mul_assoc]
-      apply mul_le_mul_of_nonneg_left _ (by positivity)
-      exact (mul_le_mul_of_nonneg_left
-        (mul_le_of_le_one_left (Nat.cast_nonneg _) (sub_le_self _ hε.le)) hε.le).trans hd
     split
     · rename_i hlt
       refine realizes_step hε hε' (d := 1) hS hq₀ (subset_union_left.trans subset_union_right)
         (subset_union_left.trans subset_union_right) hA ha rfl (filter_subset _ _) hlt
-        (advance A (le_of_not_gt h₀)) ?_
+        (by simpa using le_of_not_gt h₀) ?_
       intro x hx y hy
       rw [RealProtocol.run, ite_eq_left ((mem_filter.mp hy).2 x hx)]
     · rename_i hge
       refine realizes_step hε hε' (d := 1) hS hq₁ (subset_union_right.trans subset_union_right)
         (subset_union_right.trans subset_union_right) hB hb rfl (filter_subset _ _) ?_
-        (advance B (le_of_not_gt h₁)) ?_
+        (by simpa using le_of_not_gt h₁) ?_
       · have hsumV := card_filter_add_card_filter_not (s := V) (fun y => ∀ x ∈ A, a x < b y)
         rw [pow_one]
         omega
@@ -181,45 +170,50 @@ private theorem run_split {ε : ℝ} (hε : 0 < ε) (hε' : 0 < 1 - ε)
         obtain ⟨w, hw, hw'⟩ := hn
         rw [RealProtocol.run, ite_eq_right (not_lt.mpr (hw'.trans (hord w hw x hx)))]
 
-private theorem split_aux {ε R B₀ : ℝ} (hε : 0 < ε) (hε' : 0 < 1 - ε)
-    (hR : 0 < R) (hB₀ : 1 ≤ B₀) (hcount : 2 * B₀ + 2 ≤ R * B₀)
-    (j : ℕ) (p : RealProtocol X Y Z) {c : ℕ}
-    (hc : p.depth ≤ c) (U : Finset X) (hU : 2 ^ j ∣ U.card) :
+/-- For `j` halvings and `c` comparisons, the simulator retains at least a fraction
+`(1-ε)^j ε^c` of the private rows in `U` and a fraction `2^(-c)` of the private columns.
+The guarantee holds whenever every exceptional row set contains strictly less than
+the required number of private rows. The two retry and two advance branches account
+for the condition `2 * B₀ + 2 ≤ R * B₀` on the growth of the exceptional list. -/
+theorem exists_split_of_bounds {ε R B₀ : ℝ} (hε : 0 ≤ ε) (hε₁ : ε ≤ 1)
+    (hB₀ : 1 ≤ B₀) (hcount : 2 * B₀ + 2 ≤ R * B₀)
+    (p : RealProtocol X Y Z) {c j : ℕ} (hc : p.depth ≤ c)
+    (U : Finset X) (hU : 2 ^ j ∣ U.card) :
     ∃ (L H : Finset (Finset X)) (q : Protocol (Finset X) (Finset Y) Z),
       (L.card : ℝ) ≤ R ^ j * B₀ ^ c ∧
-      (∀ T ∈ L, T.card * 2 ^ j = U.card) ∧
-      H.card ≤ 4 ^ j ∧ q.depth ≤ 2 * j ∧ simulates ε U j c L H p q := by
+      (∀ T ∈ L, T.card * 2 ^ j = U.card) ∧ H.card ≤ 4 ^ j ∧ q.depth ≤ 2 * j ∧
+      ∀ S : Finset X,
+        (∀ T ∈ L, ((S ∩ T).card : ℝ) < (1 - ε) ^ j * ε ^ c * (S ∩ U).card) →
+        ∀ V : Finset Y, ∃ T ∈ H, ∃ W : Finset Y, T ⊆ U ∧ U.card ≤ T.card * 2 ^ j ∧
+          W ⊆ V ∧ V.card ≤ W.card * 2 ^ c ∧
+          (1 - ε) ^ j * ε ^ c * (S ∩ U).card ≤ ((S ∩ T).card : ℝ) ∧
+          ∀ x ∈ T, ∀ y ∈ W, p.run x y = q.run S V := by
+  have hε' := sub_nonneg.mpr hε₁
+  have hR : 0 < R := pos_of_mul_pos_left (lt_of_lt_of_le (by positivity) hcount) (by positivity)
   induction j generalizing p c U with
   | zero =>
-    obtain ⟨z⟩ : Nonempty Z := by
-      clear hc
-      induction p with
-      | output z => exact ⟨z⟩
-      | query _ _ _ _ ih _ => exact ih
-    refine ⟨{U}, ∅, .output z, ?_, ?_, by simp, by simp, ?_⟩
+    obtain ⟨z⟩ : Nonempty Z :=
+      RealProtocol.rec (motive := fun _ => Nonempty Z) (fun z => ⟨z⟩) (fun _ _ _ _ ih _ => ih) p
+    refine ⟨{U}, ∅, .output z, ?_, by simp, by simp, by simp, ?_⟩
     · simpa using (one_le_pow₀ (n := c) hB₀)
-    · simp
     · intro S hs y
-      have hbad := hs.2 U (mem_singleton_self _)
+      have hbad := hs U (mem_singleton_self _)
       rw [pow_zero, one_mul] at hbad
       exact False.elim (hbad.not_ge (mul_le_of_le_one_left (Nat.cast_nonneg _)
-        (pow_le_one₀ hε.le (by linarith))))
+        (pow_le_one₀ hε hε₁)))
   | succ j ih =>
     cases p with
     | output z =>
-      refine ⟨∅, {U}, .output z, ?_, by simp, ?_, by simp, ?_⟩
+      refine ⟨∅, {U}, .output z, ?_, by simp, ?_, by simp, fun S _ V =>
+        ⟨U, mem_singleton_self _, V, Subset.rfl,
+          Nat.le_mul_of_pos_right _ (by positivity), Subset.rfl,
+          Nat.le_mul_of_pos_right _ (by positivity), ?_, fun _ _ _ _ => rfl⟩⟩
       · rw [card_empty, Nat.cast_zero]
         positivity
       · rw [card_singleton]
         exact Nat.pow_pos (by decide)
-      · intro S _ V
-        refine ⟨U, mem_singleton_self _, V, Subset.rfl,
-          Nat.le_mul_of_pos_right _ (Nat.pow_pos (by decide)), Subset.rfl,
-          Nat.le_mul_of_pos_right _ (Nat.pow_pos (by decide)), ?_, fun _ _ _ _ => rfl⟩
-        apply mul_le_of_le_one_left (Nat.cast_nonneg _)
-        exact (mul_le_of_le_one_left (by positivity)
-          (pow_le_one₀ hε'.le (sub_le_self _ hε.le))).trans
-          (pow_le_one₀ hε.le (by linarith))
+      · exact mul_le_of_le_one_left (Nat.cast_nonneg _) ((mul_le_of_le_one_left
+          (by positivity) (pow_le_one₀ hε' (sub_le_self _ hε))).trans (pow_le_one₀ hε hε₁))
     | query a b p₀ p₁ =>
       have hdep := hc
       rw [RealProtocol.depth] at hdep
@@ -228,7 +222,7 @@ private theorem split_aux {ε R B₀ : ℝ} (hε : 0 < ε) (hε' : 0 < 1 - ε)
       | succ c =>
         rw [pow_succ'] at hU
         obtain ⟨A, B, hab, hsum, ha, hb, hord⟩ :=
-          exists_ordered_halves U (dvd_trans (dvd_mul_right _ _) hU) a
+          ForMathlib.Finset.exists_ordered_halves U (dvd_trans (dvd_mul_right _ _) hU) a
         have hdA : 2 ^ j ∣ A.card :=
           Nat.dvd_of_mul_dvd_mul_left (by decide : 0 < 2) (ha.symm ▸ hU)
         have hdB : 2 ^ j ∣ B.card :=
@@ -244,79 +238,14 @@ private theorem split_aux {ε R B₀ : ℝ} (hε : 0 < ε) (hε' : 0 < 1 - ε)
         · intro T hT
           rw [pow_succ, ← Nat.mul_assoc, Nat.mul_comm _ 2]
           simp only [mem_union] at hT
-          rcases hT with (h | h) | (h | h)
-          · rw [hl₀' T h, ha]
-          · rw [hl₁' T h, hb]
-          · rw [hm₀' T h, ha]
-          · rw [hm₁' T h, hb]
+          rcases hT with (h | h) | (h | h) <;>
+            first | rw [hl₀' T h, ha] | rw [hl₁' T h, hb] | rw [hm₀' T h, ha] | rw [hm₁' T h, hb]
         · have hc' := (card_union_le (H₀ ∪ H₁) (G₀ ∪ G₁)).trans
             (Nat.add_le_add (card_union_le H₀ H₁) (card_union_le G₀ G₁))
           rw [pow_succ]
           omega
         · simp only [splitProtocol, Protocol.depth_alice, Protocol.depth_bob, Protocol.depth_comap]
           omega
-
-private theorem exists_split_of_bounds {ε R B₀ : ℝ} (hε : 0 < ε) (hε' : 0 < 1 - ε)
-    (hR : 0 < R) (hB₀ : 1 ≤ B₀) (hcount : 2 * B₀ + 2 ≤ R * B₀)
-    (p : RealProtocol X Y Z) {c j : ℕ} (hc : p.depth ≤ c)
-    (U : Finset X) (hU : 2 ^ j ∣ U.card) :
-    ∃ (L H : Finset (Finset X)) (q : Protocol (Finset X) (Finset Y) Z),
-      (L.card : ℝ) ≤ R ^ j * B₀ ^ c ∧
-      (∀ T ∈ L, T.card * 2 ^ j = U.card) ∧ H.card ≤ 4 ^ j ∧ q.depth ≤ 2 * j ∧
-      ∀ S : Finset X, S ⊆ U → 0 < S.card →
-        (∀ T ∈ L, ((S ∩ T).card : ℝ) < (1 - ε) ^ j * ε ^ c * S.card) →
-        ∀ V : Finset Y, 0 < V.card →
-          ∃ T ∈ H, ∃ W : Finset Y, T ⊆ U ∧ U.card ≤ T.card * 2 ^ j ∧
-            W ⊆ V ∧ V.card ≤ W.card * 2 ^ c ∧
-            (1 - ε) ^ j * ε ^ c * S.card ≤ ((S ∩ T).card : ℝ) ∧
-            ∀ x ∈ T, ∀ y ∈ W, p.run x y = q.run S V := by
-  obtain ⟨L, H, q, hL, hT, hH, hq, h⟩ :=
-    split_aux hε hε' hR hB₀ hcount j p hc U hU
-  refine ⟨L, H, q, hL, hT, hH, hq, fun S hs hp he V _ => ?_⟩
-  have hS : sufficient ε S U j c L := by
-    rw [sufficient, inter_eq_left.mpr hs]
-    exact ⟨hp, he⟩
-  simpa only [realizes, inter_eq_left.mpr hs] using h S hS V
-
-/-- After at most `j` row halvings, the bit protocol agrees with `p` on a rectangle
-`T × W`. For every private row set `S` avoiding the exceptions in `L`, the row set
-`T` retains at least a fraction `(31/32)^j (1/32)^c` of `S`. The column set `W`
-retains at least a fraction `2^(-c)` of the private column set `V`. The list `H`
-of possible row sets is fixed independently of both inputs. -/
-theorem exists_dense_comparison_split (p : RealProtocol X Y Z) {c j : ℕ} (hc : p.depth ≤ c)
-    (U : Finset X) (hU : 2 ^ j ∣ U.card) :
-    ∃ (L H : Finset (Finset X)) (q : Protocol (Finset X) (Finset Y) Z),
-      (L.card : ℝ) ≤ (9 / 4 : ℝ) ^ j * 16 ^ c ∧
-      (∀ T ∈ L, T.card * 2 ^ j = U.card) ∧ H.card ≤ 4 ^ j ∧ q.depth ≤ 2 * j ∧
-      ∀ S : Finset X, S ⊆ U → 0 < S.card →
-        (∀ T ∈ L, ((S ∩ T).card : ℝ) < (31 / 32 : ℝ) ^ j * (1 / 32 : ℝ) ^ c * S.card) →
-        ∀ V : Finset Y, 0 < V.card →
-          ∃ T ∈ H, ∃ W : Finset Y, T ⊆ U ∧ U.card ≤ T.card * 2 ^ j ∧
-            W ⊆ V ∧ V.card ≤ W.card * 2 ^ c ∧
-            (31 / 32 : ℝ) ^ j * (1 / 32 : ℝ) ^ c * S.card ≤ ((S ∩ T).card : ℝ) ∧
-            ∀ x ∈ T, ∀ y ∈ W, p.run x y = q.run S V := by
-  rw [show (31 / 32 : ℝ) = 1 - 1 / 32 by norm_num]
-  exact exists_split_of_bounds (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) p hc U hU
-
-/-- The two retry branches and two advance branches per split give the exception
-bound `(33/16)^j 32^c`. With retry threshold `1/128` the private row fraction is
-at least `(127/128)^j (1/128)^c` and the column fraction is at least `2^(-c)`. -/
-theorem exists_tight_comparison_split (p : RealProtocol X Y Z) {c j : ℕ} (hc : p.depth ≤ c)
-    (U : Finset X) (hU : 2 ^ j ∣ U.card) :
-    ∃ (L H : Finset (Finset X)) (q : Protocol (Finset X) (Finset Y) Z),
-      (L.card : ℝ) ≤ (33 / 16 : ℝ) ^ j * 32 ^ c ∧
-      (∀ T ∈ L, T.card * 2 ^ j = U.card) ∧ H.card ≤ 4 ^ j ∧ q.depth ≤ 2 * j ∧
-      ∀ S : Finset X, S ⊆ U → 0 < S.card →
-        (∀ T ∈ L, ((S ∩ T).card : ℝ) < (127 / 128 : ℝ) ^ j * (1 / 128 : ℝ) ^ c * S.card) →
-        ∀ V : Finset Y, 0 < V.card →
-          ∃ T ∈ H, ∃ W : Finset Y, T ⊆ U ∧ U.card ≤ T.card * 2 ^ j ∧
-            W ⊆ V ∧ V.card ≤ W.card * 2 ^ c ∧
-            (127 / 128 : ℝ) ^ j * (1 / 128 : ℝ) ^ c * S.card ≤ ((S ∩ T).card : ℝ) ∧
-            ∀ x ∈ T, ∀ y ∈ W, p.run x y = q.run S V := by
-  rw [show (127 / 128 : ℝ) = 1 - 1 / 128 by norm_num]
-  exact exists_split_of_bounds (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) p hc U hU
 
 /-- For a real protocol of depth at most `c`, `j` halvings suffice on every private
 set `S` whose intersections with the listed exceptional sets are small. The bit protocol
@@ -331,10 +260,15 @@ theorem exists_comparison_split (p : RealProtocol X Y Z) {c j : ℕ} (hc : p.dep
         (∀ T ∈ L, ((S ∩ T).card : ℝ) < (31 / 32 : ℝ) ^ j * (1 / 32 : ℝ) ^ c * S.card) →
         ∀ y, ∃ T : Finset X, T ⊆ U ∧ U.card ≤ T.card * 2 ^ j ∧ 0 < (S ∩ T).card ∧
           ∀ x ∈ T, p.run x y = q.run S y := by
-  obtain ⟨L, H, q, hL, hT, _, hq, h⟩ := exists_dense_comparison_split p hc U hU
+  obtain ⟨L, H, q, hL, hT, _, hq, h⟩ :=
+    exists_split_of_bounds (ε := 1 / 32) (R := 9 / 4) (B₀ := 16)
+      (by norm_num) (by norm_num) (by norm_num) (by norm_num) p hc U hU
+  rw [show (1 - 1 / 32 : ℝ) = 31 / 32 by norm_num] at h
   refine ⟨L, q.comap id (fun y => {y}), hL, hT, by simpa using hq, ?_⟩
   intro S hs hp he y
-  obtain ⟨T, _, W, ht, hcard, hw, hsize, hm, hrun⟩ := h S hs hp he {y} (by simp)
+  specialize h S
+  rw [inter_eq_left.mpr hs] at h
+  obtain ⟨T, _, W, ht, hcard, hw, hsize, hm, hrun⟩ := h he {y}
   have hwpos : 0 < W.card := by
     by_contra! hz
     rw [Nat.eq_zero_of_le_zero hz, zero_mul, card_singleton] at hsize

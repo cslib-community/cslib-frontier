@@ -34,31 +34,30 @@ Orthogonal stage records for finite routed-bin residual estimation on `Environme
 
 ## Main definitions
 
-* `Matrix.HierarchyParams.H4RankEnvironment.CutoffProfile`,
-  `Matrix.HierarchyParams.H4RankEnvironment.CutoffProfile.explicit`
-* `Matrix.HierarchyParams.H4RankEnvironment.BinSchedule`,
-  `Matrix.HierarchyParams.H4RankEnvironment.BinSchedule.const`,
-  `Matrix.HierarchyParams.H4RankEnvironment.BinSchedule.step`
-* `Matrix.HierarchyParams.H4RankEnvironment.ReserveOutputChildren`
-* `Matrix.HierarchyParams.H4RankEnvironment.ResidualStage`
+* `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.CutoffProfile`,
+  `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.CutoffProfile.explicit`
+* `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.BinSchedule`,
+  `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.BinSchedule.const`,
+  `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.BinSchedule.step`
+* `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.ReserveOutputChildren`
+* `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.ResidualStage`
 
 ## Main results
 
-* `Matrix.HierarchyParams.H4RankEnvironment.rowNormPow_congr_masks`: integrated row-norm
-  congruence under logically equivalent source and terminal masks.
-* `Matrix.HierarchyParams.H4RankEnvironment.BinSchedule.bounded_grid_range`: bounded routed bin
-  cutoffs stay in `Set.Icc 0 (b.cap i)` across all bins and inputs.
-* `Matrix.HierarchyParams.H4RankEnvironment.BinSchedule.bounded_mem_Icc`: bounded routed bin
-  cutoffs stay uniformly in `Set.Icc 0 (max b.densityCap 16)`.
-* `Matrix.HierarchyParams.H4RankEnvironment.ResidualStage.input_noise_le`,
-  `Matrix.HierarchyParams.H4RankEnvironment.ResidualStage.input_moment_le`: stage fourth-moment and
-  spectral walk-noise bounds from the bundled schedule and horizon laws.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.BinSchedule.bounded_grid_range`:
+  bounded routed bin cutoffs stay in `Set.Icc 0 (b.cap i)` across all bins and inputs.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.BinSchedule.bounded_mem_Icc`:
+  bounded routed bin cutoffs stay uniformly in `Set.Icc 0 (max b.densityCap 16)`.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.ResidualStage.input_noise_le`,
+  `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.ResidualStage.input_moment_le`:
+  stage fourth-moment and spectral walk-noise bounds from the bundled schedule and horizon laws.
 -/
 
 public section
 noncomputable section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Finset Cslib Cslib.Probability
 open scoped BigOperators
@@ -273,20 +272,6 @@ structure ResidualStage (HP : FourthRootHierarchyParams 16 1 16 32 8)
   /-- Rank supplied to incoming correction children. -/
   correctionRank : ℕ
 
-/-- Congruence of `Cslib.rowNormPow` under logically equivalent source and terminal masks,
-independent of their `Decidable` instances. -/
-theorem rowNormPow_congr_masks {Ω V : Type*} [Fintype Ω] [Fintype V]
-    {p : ℕ} {N u : ℝ} {X₁ X₂ Y₁ Y₂ : Ω → V → Prop}
-    [∀ σ x, Decidable (X₁ σ x)] [∀ σ x, Decidable (X₂ σ x)]
-    [∀ σ y, Decidable (Y₁ σ y)] [∀ σ y, Decidable (Y₂ σ y)]
-    (hX : ∀ σ x, X₁ σ x ↔ X₂ σ x) (hY : ∀ σ y, Y₁ σ y ↔ Y₂ σ y)
-    (Z : Ω → V → V → ℝ) :
-    rowNormPow p N u X₁ Y₁ Z = rowNormPow p N u X₂ Y₂ Z := by
-  unfold rowNormPow
-  congr 1
-  refine expect_congr rfl fun σ _ => sum_congr (by ext x; simp [hX]) fun x _ =>
-    sum_congr (by ext y; simp [hY]) fun _ _ => rfl
-
 /-- Channel retention on `gridChannel role k suffix` agrees logically with
 `NormalizedMoments.retainedMask` at `side P k`. -/
 theorem gridChannel_retains_iff_retainedMask {P J : ℕ} [Fact P.Prime]
@@ -425,7 +410,7 @@ theorem input_moment_le (s : ResidualStage HP P J) (children : ReserveOutputChil
     rowNormPow 4 P (rate s.sourceExponent) s.sourceMask s.terminalMask
       (s.input children precision) ≤ s.payment :=
   estimatedResidualInput_moment_le HP
-    (_root_.Matrix.FourthRootHierarchyParams.NormalizedRow.rank_pos HP)
+    (_root_.Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.NormalizedRow.rank_pos HP)
     s.direction s.roles s.horizon s.level s.sourceExponent s.midpointExponent s.terminalExponent
     s.bins.lastBin s.source_in_horizon s.sourceSuffix s.midpointSuffix s.terminalSuffix
     s.bins.binExponent s.correctionRank s.bounded s.bins.cap s.bins.cap_nonneg
@@ -438,13 +423,16 @@ theorem input_noise_le (s : ResidualStage HP P J) (children : ReserveOutputChild
       (fun σ x y => s.walkSteps children steps j σ x y -
         rowSliceMean s.sourceMask s.terminalMask (s.input children j) x y) ≤
       32 * walkContraction J ^ (2 * steps j) * s.payment :=
-  estimatedResidualInput_noise_le HP
-    (_root_.Matrix.FourthRootHierarchyParams.NormalizedRow.rank_pos HP)
-    s.direction s.roles s.horizon s.level s.sourceExponent s.midpointExponent s.terminalExponent
-    s.bins.lastBin s.source_in_horizon s.sourceSuffix s.midpointSuffix s.terminalSuffix
-    s.bins.binExponent s.correctionRank s.bounded s.bins.cap s.bins.cap_nonneg
-    (s.bins.bounded_grid_range s.cutoffs) children.raw children.prep children.maximum j (steps j)
+  (noise s.roles.source s.roles.terminal s.roles.source_terminal
+    (side P s.sourceExponent) (side P s.terminalExponent)
+    (side_le P s.sourceExponent) (side_le P s.terminalExponent)
+    (CopyPadding.identifier s.direction s.sourceSuffix)
+    (CopyPadding.identifier s.direction s.terminalSuffix)
+    (mul_nonneg (Nat.cast_nonneg P) (rate_pos s.sourceExponent).le) (steps j)
+    (s.input children j)).trans
+    (mul_le_mul_of_nonneg_left (s.input_moment_le children j)
+      (mul_nonneg (by norm_num) (pow_nonneg (walkContraction_pos J).le _)))
 
 end ResidualStage
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

@@ -86,6 +86,71 @@ example :
     simp [p3Dir] at h01
   exact ⟨h1, h2, hns, p3Dir.cutRank_submodular {0} {1}⟩
 
+/-- `Matrix.blockRank_le_add_ncard_sdiff` holds without `S' ⊆ S`: on `p3Dir` with `S = {0, 1}`
+and `S' = {1, 2}`, both `¬ (S' ⊆ S)` and `2 = blockRank S T ≤ blockRank S' T + |S \ S'| = 1 + 1`. -/
+example :
+    ¬ (({1, 2} : Set (Fin 3)) ⊆ {0, 1}) ∧
+    p3Dir.blockRank ({0, 1} : Set (Fin 3)) {1, 2} = 2 ∧
+    p3Dir.blockRank ({1, 2} : Set (Fin 3)) {1, 2} = 1 ∧
+    p3Dir.blockRank ({0, 1} : Set (Fin 3)) {1, 2} ≤
+      p3Dir.blockRank ({1, 2} : Set (Fin 3)) {1, 2} +
+        (({0, 1} : Set (Fin 3)) \ {1, 2}).ncard := by
+  have hnonsub : ¬ (({1, 2} : Set (Fin 3)) ⊆ {0, 1}) := fun h => by
+    have hmem : (2 : Fin 3) ∈ ({0, 1} : Set (Fin 3)) := h (by decide)
+    revert hmem
+    decide
+  have hS : p3Dir.blockRank ({0, 1} : Set (Fin 3)) {1, 2} = 2 := by
+    have hle : p3Dir.blockRank ({0, 1} : Set (Fin 3)) {1, 2} ≤ 2 := by
+      have hcard : (({0, 1} : Set (Fin 3))).ncard = 2 := Set.ncard_pair (by decide)
+      exact (p3Dir.blockRank_le_ncard _ _).trans hcard.le
+    have hli : LinearIndependent (ZMod 2)
+        (p3Dir.submatrix ((↑) : ({0, 1} : Set (Fin 3)) → Fin 3)
+          ((↑) : ({1, 2} : Set (Fin 3)) → Fin 3)).row := by
+      rw [Fintype.linearIndependent_iff]
+      intro g hg ⟨i, hi⟩
+      have h1 := congrFun hg ⟨1, by decide⟩
+      have h2 := congrFun hg ⟨2, by decide⟩
+      have huniv : (Finset.univ : Finset ({0, 1} : Set (Fin 3))) =
+          {⟨0, by decide⟩, ⟨1, by decide⟩} := by decide
+      have hg0 : g ⟨0, by decide⟩ = 0 := by
+        rw [Finset.sum_apply, huniv] at h1
+        simpa [p3Dir] using h1
+      have hg1 : g ⟨1, by decide⟩ = 0 := by
+        rw [Finset.sum_apply, huniv] at h2
+        simpa [p3Dir] using h2
+      fin_cases i
+      · exact hg0
+      · exact hg1
+      · exact absurd hi (by decide)
+    have hge : 2 ≤ p3Dir.blockRank ({0, 1} : Set (Fin 3)) {1, 2} := by
+      rw [Matrix.blockRank_eq_rank]
+      have hc : Fintype.card ({0, 1} : Set (Fin 3)) = 2 := by decide
+      exact hc.symm.trans_le hli.rank_matrix.ge
+    omega
+  have hS' : p3Dir.blockRank ({1, 2} : Set (Fin 3)) {1, 2} = 1 := by
+    have hne : p3Dir.submatrix ((↑) : ({1, 2} : Set (Fin 3)) → Fin 3)
+        ((↑) : ({1, 2} : Set (Fin 3)) → Fin 3) ≠ 0 := fun hz => by
+      have h := congrFun (congrFun hz ⟨1, by decide⟩) ⟨2, by decide⟩
+      simp [p3Dir] at h
+    have hpos : 0 < p3Dir.blockRank ({1, 2} : Set (Fin 3)) {1, 2} := by
+      rw [Matrix.blockRank_eq_rank]
+      exact Nat.pos_of_ne_zero fun hr => hne (Matrix.rank_eq_zero_iff.mp hr)
+    have hle : p3Dir.blockRank ({1, 2} : Set (Fin 3)) {1, 2} ≤ 1 := by
+      have h2 : p3Dir.blockRank ({2} : Set (Fin 3)) {1, 2} = 0 := by
+        rw [Matrix.blockRank_eq_rank, Matrix.rank_eq_zero_iff]
+        ext ⟨i, hi⟩ ⟨j, hj⟩
+        fin_cases i <;> fin_cases j <;> simp [p3Dir] at hi hj ⊢
+      have h1 := Matrix.blockRank_le_add_ncard_sdiff p3Dir
+        (S := ({1, 2} : Set (Fin 3))) (S' := {2}) {1, 2}
+      have hsdiff : ({1, 2} : Set (Fin 3)) \ {2} = {1} := by
+        ext x
+        fin_cases x <;> decide
+      have hc : (({1, 2} : Set (Fin 3)) \ {2}).ncard = 1 := by
+        rw [hsdiff, Set.ncard_singleton]
+      omega
+    omega
+  exact ⟨hnonsub, hS, hS', p3Dir.blockRank_le_add_ncard_sdiff _⟩
+
 /-! ### 2. `(N + S)`-vertex fan-in-2 DAG internal cut `> N` vs input-set cap `≤ N` -/
 
 /-- Directed edges of a strict fan-in-2 DAG with `N = 2` inputs `{0, 1}` and `S = 4` gates

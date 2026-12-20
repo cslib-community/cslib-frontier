@@ -20,6 +20,7 @@ and the static `BufEpFrame` preservation laws `BufEpFrame.mem_outside` and
 
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.disjoint_hcm_items`
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.BufRt.other_memRep`
+* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.BufRt.memRep_empty`
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.BufEpFrame.mem_outside`
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.BufEpFrame.other_bufTrieMemRep`
 -/
@@ -53,6 +54,22 @@ theorem BufRt.other_memRep {α : Type} {rt₂ : BufRt} {tr₂ : BufTrie} {R W : 
     (hrep : rt₂.MemRep tr₂ s.mem) :
     rt₂.MemRep tr₂ ((Memory.spec 0).clientState s p).mem :=
   hrep.congr hw fun _ ha => hrw.mem_eq_of_not_mem (Set.disjoint_right.mp hdisj ha)
+
+/-- `rt.MemRep emptyBufTrie mem` holds once `1 ≤ rt.maxNodes`, `nodeAlloc = 1`, `itemAlloc = 0`,
+every child-table slot reads `0`, and root metadata slot `2` (`nodeLeafItem 0`) reads `0`. -/
+theorem BufRt.memRep_empty {rt : BufRt} {mem : ℕ → ℕ} (hmn : 1 ≤ rt.maxNodes)
+    (hna : mem (rt.base + rt.hdrNA) = 1) (hia : mem (rt.base + rt.hdrIA) = 0)
+    (hch : ∀ idx < rt.childEntries,
+      BitPackedArray.readPacked (rt.base + rt.offChild) rt.gBits rt.w mem idx = 0)
+    (hmeta : rt.rdMeta mem 2 = 0) :
+    rt.MemRep emptyBufTrie mem :=
+  ⟨hmn, Nat.zero_le _, hna, hia,
+    fun _ hu _ hch' => hch _ (mul_add_lt_mul_bound hu hch'),
+    fun _ h1 h2 => absurd h1 (Nat.not_le.mpr h2),
+    fun _ hu => by
+      obtain rfl := Nat.lt_one_iff.mp hu
+      exact ⟨hmeta, fun h => absurd rfl h⟩,
+    fun _ h => absurd h (Nat.not_lt_zero _)⟩
 
 private theorem trieOffsets (c U V w n_max : ℕ) :
     32 ≤ offTrieChild0 c U V w n_max ∧

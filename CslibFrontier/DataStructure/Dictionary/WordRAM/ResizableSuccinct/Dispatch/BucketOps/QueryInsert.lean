@@ -31,7 +31,7 @@ public section
 
 namespace Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 
-open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.WordRAM.Resizable
+open Cslib.WordRAM Cslib.WordRAM.Realization
 open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.Dictionary
 open Cslib.DataStructure.Dictionary.FeistelQuotient
@@ -41,11 +41,12 @@ open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 open Cslib.DataStructure.HashFamily.WordRAM
 
 attribute [local simp] Realization.memoryCost_bind'
-attribute [local simp] prog_clientResult_bind prog_runClient_state_bind prog_clientResult_pure
-attribute [local simp] prog_runClient_state_pure StateTransitionSpec.clientResult_map
-  StateTransitionSpec.fst_snd_runClient_map
-attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_runClient_state_read
-attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_runClient_state_write
+attribute [local simp] prog_clientResult_bind StateTransitionSpec.clientState_bind
+  prog_clientResult_pure
+attribute [local simp] StateTransitionSpec.clientState_pure StateTransitionSpec.clientResult_map
+  StateTransitionSpec.clientState_map
+attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_clientState_read
+attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_clientState_write
 attribute [local simp] prog_memoryCost_write
 attribute [local irreducible] ValidProg
 attribute [local valid_prog] validProg_pure validProg_bind validProg_ite
@@ -62,7 +63,7 @@ theorem memoryCost_compWritePhysValGenProg_le
     memoryCost (compWritePhysValGenProg d) s ≤ 8 := by
   rcases d with ⟨⟨⟨cp, ⟨metaBase, itemBase⟩⟩, phys⟩, v_new⟩
   have := memoryCost_denseOfPhysGenProg_le ((cp, metaBase), phys) s
-  prog_cost [compWritePhysValGenProg, runClient_state_denseOfPhysGenProg,
+  prog_cost [compWritePhysValGenProg, clientState_denseOfPhysGenProg,
     memoryCost_writeCompValGenProg]
 
 /-- Precondition for `compWritePhysValGenProg`. -/
@@ -281,7 +282,7 @@ theorem compInsertSearchWithHashGenProg_exec (U V w N metaBase itemBase u h_q : 
       Realization.memoryCost_bind', memoryCost_compPackInsertSearchResProg, add_zero]
 
 /-- Phase 2b (miss path) of split compacted insertion (`¬ReadsWidth`):
-after `growZeroCode` has extended `s.frontier` to cover `n + 1` dense items, appends `(q, v)` to
+after `growCode` has extended `s.frontier` to cover `n + 1` dense items, appends `(q, v)` to
 bucket `b` (`q = u >>> cpBucketBits cp`) and prepends the new slot to micro-chain `(b, m)` if
 indexed. -/
 def compInsertAppendNewGenProg :

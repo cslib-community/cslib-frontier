@@ -12,8 +12,8 @@ public import Mathlib.Analysis.SpecialFunctions.Exp
 public import Mathlib.InformationTheory.KullbackLeibler.KLFun
 public import Mathlib.Probability.Moments.Basic
 public import Mathlib.Probability.ProbabilityMassFunction.Basic
-import CslibFrontier.Probability.Azuma
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.RealLog

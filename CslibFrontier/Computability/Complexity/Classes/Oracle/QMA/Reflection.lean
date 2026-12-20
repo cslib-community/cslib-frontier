@@ -605,9 +605,9 @@ theorem exists_querySteps_sq_acceptProb_plantReflection_sub_le {m n : ℕ} {V : 
 applies Hadamard to ancilla `ctrl`, a forward controlled query to `U wires.length` on target
 `wires` controlled by `ctrl`, and Hadamard to `ctrl`. -/
 @[expose] def hadamardTestCodes (ctrl : ℕ) (wires : List ℕ) : UnitaryOracleCircuit :=
-  [ .gate (false, ⟨true, ctrl, []⟩),
+  [ .gate ⟨false, ⟨true, ctrl, []⟩⟩,
     .query ⟨false, some ctrl, wires⟩,
-    .gate (false, ⟨true, ctrl, []⟩) ]
+    .gate ⟨false, ⟨true, ctrl, []⟩⟩ ]
 
 /-- Every instruction in `hadamardTestCodes ctrl wires` is well formed on `W` qubits whenever the
 underlying controlled query is well formed on `W` qubits. -/
@@ -705,9 +705,9 @@ theorem eval_hadamardTestCodes_embedState {n r W : ℕ} (U : UnitaryOracle)
       ← PlacedGate.eval, ← PlacedGate.eval]
     exact congrArg pgX.eval hact
   have hsplit : hadamardTestCodes k.val wires =
-      ([.gate (false, ⟨true, k.val, []⟩)] ++ [.query ⟨false, some k.val, wires⟩]) ++
-        [.gate (false, ⟨true, k.val, []⟩)] := rfl
-  have hH : UnitaryOracleCircuit.toCircuit W U [.gate (false, ⟨true, k.val, []⟩)] =
+      ([.gate ⟨false, ⟨true, k.val, []⟩⟩] ++ [.query ⟨false, some k.val, wires⟩]) ++
+        [.gate ⟨false, ⟨true, k.val, []⟩⟩] := rfl
+  have hH : UnitaryOracleCircuit.toCircuit W U [.gate ⟨false, ⟨true, k.val, []⟩⟩] =
       Circuit.ofCodes W [⟨true, k.val, []⟩] :=
     UnitaryOracleCircuit.toCircuit_map_gateCode W U [⟨true, k.val, []⟩]
   have hQ (v : Qubits W) :

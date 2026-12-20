@@ -8,10 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.BooleanAnalysis.FourierRestriction
+public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
+public import Mathlib.Data.Finset.Piecewise
+import CslibFrontier.Foundations.BooleanAnalysis.FourierRestriction
 import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Data.Finset.Max
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -60,12 +61,12 @@ theorem blockInf_eq_centered_energy (θ : ℝ) (f : (α → Bool) → ℝ) (i : 
   by_cases hi : i ∈ S.image π <;> simp [hs, hi]
 
 /-- The smoothed influence of a block is nonnegative. -/
-private theorem blockInf_nonneg_aux (hθ : 0 ≤ θ) (f : (α → Bool) → ℝ) (i : ι) :
+theorem blockInf_nonneg (hθ : 0 ≤ θ) (f : (α → Bool) → ℝ) (i : ι) :
     0 ≤ blockInf π θ f i :=
   sum_nonneg fun _ _ => by positivity
 
 /-- A function which ignores a block has zero smoothed influence on it. -/
-private theorem blockInf_of_indep_aux (f : (α → Bool) → ℝ) (i : ι)
+theorem blockInf_of_indep (f : (α → Bool) → ℝ) (i : ι)
     (h : ∀ x y, (∀ p : α, π p ≠ i → x p = y p) → f x = f y) : blockInf π θ f i = 0 := by
   let J : Finset α := univ.filter fun p => π p ≠ i
   have heq : (fun x => 𝔼 a, f (J.piecewise x a)) = f := by
@@ -89,7 +90,7 @@ private theorem mass_le_one (f : (α → Bool) → ℝ) (hf : ∀ x, f x ∈ Set
   exact pow_le_one₀ (hf x).1 (hf x).2
 
 /-- The smoothed influence of a block is at most one on unit-interval-valued functions. -/
-private theorem blockInf_le_one_aux (hθ : θ ∈ Set.Icc 0 1) (f : (α → Bool) → ℝ)
+theorem blockInf_le_one (hθ : θ ∈ Set.Icc 0 1) (f : (α → Bool) → ℝ)
     (hf : ∀ x, f x ∈ Set.Icc 0 1) (i : ι) :
     blockInf π θ f i ≤ 1 := by
   refine le_trans ?_ (mass_le_one f hf)
@@ -111,7 +112,7 @@ private theorem degree_discount_le (hθ : θ ∈ Set.Icc 0 1) {C : ℝ}
     linarith [mul_le_mul_of_nonneg_right h hθ.1]
 
 /-- Summing over the blocks costs only a constant, independently of the row length. -/
-private theorem sum_blockInf_le_aux [Fintype ι] (hθ : θ ∈ Set.Icc 0 1) {C : ℝ}
+theorem sum_blockInf_le [Fintype ι] (hθ : θ ∈ Set.Icc 0 1) {C : ℝ}
     (hC : 1 ≤ C) (hCθ : C * θ ≤ C - 1) (f : (α → Bool) → ℝ) (hf : ∀ x, f x ∈ Set.Icc 0 1) :
     (∑ i, blockInf π θ f i) ≤ C := by
   calc
@@ -126,7 +127,7 @@ private theorem sum_blockInf_le_aux [Fintype ι] (hθ : θ ∈ Set.Icc 0 1) {C :
     _ ≤ C := mul_le_of_le_one_right (zero_le_one.trans hC) (mass_le_one f hf)
 
 /-- Averaging a finite family cannot increase the mean smoothed influence. -/
-private theorem blockInf_expect_le_aux (hθ : 0 ≤ θ) {β : Type*} [Fintype β]
+theorem blockInf_expect_le (hθ : 0 ≤ θ) {β : Type*} [Fintype β]
     (f : β → (α → Bool) → ℝ) (i : ι) :
     blockInf π θ (fun x => 𝔼 a, f a x) i ≤ 𝔼 a, blockInf π θ (f a) i := by
   unfold blockInf
@@ -208,28 +209,39 @@ private theorem blockEnergy_gain (hθ : θ ∈ Set.Icc 0 1) {C : ℝ}
 /-- A single small set of blocks suffices for a whole family. After assigning those
 blocks uniformly, every remaining block has expected smoothed influence at most `ξ`
 on each member of the family. -/
-private theorem exists_small_blockInf_aux [Finite ι] (hθ : θ ∈ Set.Icc 0 1) {C : ℝ}
-    (hC : 1 ≤ C) (hCθ : C * θ ≤ C - 1) (F : Finset ((α → Bool) → ℝ))
-    (hf : ∀ f ∈ F, ∀ x, f x ∈ Set.Icc 0 1) {ξ : ℝ} (hξ : 0 < ξ) :
+theorem exists_small_blockInf {T : Type*} [Finite ι] (hθ : θ ∈ Set.Icc 0 1) {C : ℝ}
+    (hC : 1 ≤ C) (hCθ : C * θ ≤ C - 1) (F : Finset T)
+    (test : T → (α → Bool) → ℝ)
+    (hf : ∀ f ∈ F, ∀ x, test f x ∈ Set.Icc 0 1) {ξ : ℝ} (hξ : 0 < ξ) :
     ∃ I : Finset ι, (I.card : ℝ) * ξ ≤ C * (F.card : ℝ) ∧
-      ∀ f ∈ F, ∀ i ∉ I,
+      ∀ f ∈ F, ∀ i,
         (𝔼 a : α → Bool,
-          blockInf π θ (fun x => f (fun p => if π p ∈ I then a p else x p)) i) ≤ ξ := by
+          blockInf π θ (fun x => test f (fun p => if π p ∈ I then a p else x p)) i) ≤ ξ := by
   let := Fintype.ofFinite ι
-  let E (I : Finset ι) := ∑ f ∈ F, blockEnergy π θ f I
+  let E (I : Finset ι) := ∑ f ∈ F, blockEnergy π θ (test f) I
   obtain ⟨I, _, hmax⟩ := exists_max_image univ
     (fun I : Finset ι => C * E I - I.card * ξ) univ_nonempty
   refine ⟨I, ?_, ?_⟩
   · -- The empty set is an admissible competitor.
-    have h₀ : 0 ≤ E ∅ := sum_nonneg fun f _ => blockEnergy_nonneg π hθ.1 f _
+    have h₀ : 0 ≤ E ∅ := sum_nonneg fun f _ => blockEnergy_nonneg π hθ.1 (test f) _
     have h₁ : E I ≤ (F.card : ℝ) := by
-      simpa using sum_le_card_nsmul F (fun f => blockEnergy π θ f I) (1 : ℝ)
-        (fun f h => blockEnergy_le_one π hθ f (hf f h) I)
+      simpa using sum_le_card_nsmul F (fun f => blockEnergy π θ (test f) I) (1 : ℝ)
+        (fun f h => blockEnergy_le_one π hθ (test f) (hf f h) I)
     have h := hmax ∅ (mem_univ _)
     simp only [card_empty, Nat.cast_zero, zero_mul, sub_zero] at h
     have hC₀ := zero_le_one.trans hC
     linarith [mul_nonneg hC₀ h₀, mul_le_mul_of_nonneg_left h₁ hC₀]
-  · intro f hF i hi
+  · intro t hF i
+    let f := test t
+    by_cases hi : i ∈ I
+    · have hz (a : α → Bool) : blockInf π θ
+          (fun x => f (fun p => if π p ∈ I then a p else x p)) i = 0 := by
+        refine blockInf_of_indep _ _ _ fun x y h => congrArg f ?_
+        funext p
+        by_cases hp : π p = i
+        · simp [hp, hi]
+        · simp [h p hp]
+      exact expect_le univ_nonempty fun a _ => (hz a).le.trans hξ.le
     -- Revealing another block must have total energy gain at most its penalty.
     have h := hmax (insert i I) (mem_univ _)
     rw [card_insert_of_notMem hi, Nat.cast_add, Nat.cast_one] at h
@@ -243,63 +255,33 @@ private theorem exists_small_blockInf_aux [Finite ι] (hθ : θ ∈ Set.Icc 0 1)
       unfold E
       rw [← sum_sub_distrib, mul_sum]
       refine le_trans (blockEnergy_gain π hθ hC hCθ f I i) (single_le_sum
-        (f := fun g => (C - 1) * (blockEnergy π θ g (insert i I) - blockEnergy π θ g I))
+        (f := fun g => (C - 1) * (blockEnergy π θ (test g) (insert i I) -
+          blockEnergy π θ (test g) I))
         (fun g _ => ?_) hF)
-      exact le_trans (expect_nonneg fun _ _ => blockInf_nonneg_aux π hθ.1 _ _)
-        (blockEnergy_gain π hθ hC hCθ g I i)
+      exact le_trans (expect_nonneg fun _ _ => blockInf_nonneg π hθ.1 _ _)
+        (blockEnergy_gain π hθ hC hCθ (test g) I i)
     have heq (x a : α → Bool) :
         (freeBits π I).piecewise x a = (fun p => if π p ∈ I then a p else x p) := by
       funext p
       simp [piecewise, freeBits]
     simpa only [heq] using hbound
 
+/-- A stopping set whose mean density exceeds the threshold `u` retains a small
+sum of squared influences after averaging over its unused seed bits. -/
+theorem blockInf_hit_budget {β : Type*} [Fintype β] [Fintype ι]
+    (hθ : 0 ≤ θ) (F : β → (α → Bool) → ℝ) {u δ K : ℝ} (hu : 0 ≤ u)
+    (hs : (∑ i, (𝔼 a, blockInf π θ (F a) i) ^ 2) < δ)
+    (hd : u ≤ 𝔼 a, 𝔼 x, F a x) (hK : (2 : ℝ) ^ 256 * δ ≤ u ^ 4 * K ^ 4) :
+    (2 : ℝ) ^ 256 * ∑ i, blockInf π θ (fun x => 𝔼 a, F a x) i ^ 2 <
+      (𝔼 x, 𝔼 a, F a x) ^ 4 * K ^ 4 := by
+  have h := (sum_le_sum (s := univ) fun i _ =>
+    pow_le_pow_left₀ (blockInf_nonneg π hθ (fun x => 𝔼 a, F a x) i)
+      (blockInf_expect_le π hθ F i) 2).trans_lt hs
+  rw [expect_comm] at hd
+  exact (mul_lt_mul_of_pos_left h (by positivity : (0 : ℝ) < 2 ^ 256)).trans_le
+    (hK.trans (mul_le_mul_of_nonneg_right (pow_le_pow_left₀ hu hd 4) (by positivity)))
+
 end General
-
-/-! ### Smoothed influences for arbitrary blocks -/
-
-section Blocks
-
-variable {α ι : Type*} [Fintype α] [DecidableEq α] [DecidableEq ι] (π : α → ι)
-
-/-- The smoothed influence of a block is nonnegative. -/
-theorem blockInf_nonneg (f : (α → Bool) → ℝ) (i : ι) :
-    0 ≤ blockInf π ((99 / 100 : ℝ) ^ 2) f i :=
-  blockInf_nonneg_aux π (by norm_num) f i
-
-/-- A function which ignores a block has zero smoothed influence on it. -/
-theorem blockInf_of_indep (f : (α → Bool) → ℝ) (i : ι)
-    (h : ∀ x y, (∀ p, π p ≠ i → x p = y p) → f x = f y) :
-    blockInf π ((99 / 100 : ℝ) ^ 2) f i = 0 :=
-  blockInf_of_indep_aux π f i h
-
-/-- A unit-interval-valued function has smoothed influence at most one per block. -/
-theorem blockInf_le_one (f : (α → Bool) → ℝ) (hf : ∀ x, f x ∈ Set.Icc 0 1) (i : ι) :
-    blockInf π ((99 / 100 : ℝ) ^ 2) f i ≤ 1 :=
-  blockInf_le_one_aux π (by norm_num [Set.mem_Icc]) f hf i
-
-/-- Averaging a finite family cannot increase its mean smoothed influence. -/
-theorem blockInf_expect_le {β : Type*} [Fintype β] (f : β → (α → Bool) → ℝ) (i : ι) :
-    blockInf π ((99 / 100 : ℝ) ^ 2) (fun x => 𝔼 a, f a x) i ≤
-      𝔼 a, blockInf π ((99 / 100 : ℝ) ^ 2) (f a) i :=
-  blockInf_expect_le_aux π (by norm_num) f i
-
-/-- Total smoothed influence has a bound independent of the number and size of blocks. -/
-theorem sum_blockInf_le [Fintype ι] (f : (α → Bool) → ℝ)
-    (hf : ∀ x, f x ∈ Set.Icc 0 1) :
-    (∑ i, blockInf π ((99 / 100 : ℝ) ^ 2) f i) ≤ 4096 :=
-  sum_blockInf_le_aux π (by norm_num [Set.mem_Icc]) (by norm_num) (by norm_num) f hf
-
-/-- Uniformly fixing a small set of blocks reduces each remaining block's expected
-smoothed influence to at most `ξ`, simultaneously for every member of the family. -/
-theorem exists_small_blockInf [Finite ι] (F : Finset ((α → Bool) → ℝ))
-    (hf : ∀ f ∈ F, ∀ x, f x ∈ Set.Icc 0 1) {ξ : ℝ} (hξ : 0 < ξ) :
-    ∃ I : Finset ι, (I.card : ℝ) * ξ ≤ 64 * (F.card : ℝ) ∧
-      ∀ f ∈ F, ∀ i ∉ I,
-        (𝔼 a : α → Bool, blockInf π ((99 / 100 : ℝ) ^ 2)
-          (fun x => f (fun p => if π p ∈ I then a p else x p)) i) ≤ ξ :=
-  exists_small_blockInf_aux π (by norm_num [Set.mem_Icc]) (by norm_num) (by norm_num) F hf hξ
-
-end Blocks
 
 /-! ### Paired groups of four bits -/
 
@@ -316,41 +298,5 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 /-- The degree-discounted Fourier weight on terms meeting the given block. -/
 @[expose] noncomputable def tagInf (f : (RowBit ι → Bool) → ℝ) (i : ι) : ℝ :=
   blockInf RowBit.coord (3 / 4) f i
-
-/-- The smoothed influence of a block is nonnegative. -/
-theorem tagInf_nonneg (f : (RowBit ι → Bool) → ℝ) (i : ι) : 0 ≤ tagInf f i :=
-  blockInf_nonneg_aux RowBit.coord (by norm_num) f i
-
-/-- A function which ignores a block has zero smoothed influence on it. -/
-theorem tagInf_of_indep (f : (RowBit ι → Bool) → ℝ) (i : ι)
-    (h : ∀ x y, (∀ p : RowBit ι, RowBit.coord p ≠ i → x p = y p) → f x = f y) : tagInf f i = 0 :=
-  blockInf_of_indep_aux RowBit.coord f i h
-
-/-- The smoothed influence of a block is at most one on unit-interval-valued functions. -/
-theorem tagInf_le_one (f : (RowBit ι → Bool) → ℝ) (hf : ∀ x, f x ∈ Set.Icc 0 1) (i : ι) :
-    tagInf f i ≤ 1 :=
-  blockInf_le_one_aux RowBit.coord (by norm_num [Set.mem_Icc]) f hf i
-
-/-- Summing over the blocks costs only a constant, independently of the row length. -/
-theorem sum_tagInf_le (f : (RowBit ι → Bool) → ℝ) (hf : ∀ x, f x ∈ Set.Icc 0 1) :
-    (∑ i, tagInf f i) ≤ 16 :=
-  sum_blockInf_le_aux RowBit.coord (by norm_num [Set.mem_Icc]) (by norm_num) (by norm_num) f hf
-
-/-- Averaging a finite family cannot increase the mean smoothed influence. -/
-theorem tagInf_expect_le {α : Type*} [Fintype α] (f : α → (RowBit ι → Bool) → ℝ) (i : ι) :
-    tagInf (fun x => 𝔼 a, f a x) i ≤ 𝔼 a, tagInf (f a) i :=
-  blockInf_expect_le_aux RowBit.coord (by norm_num) f i
-
-/-- A single small set of blocks suffices for a whole family. After assigning those
-blocks uniformly, every remaining block has expected smoothed influence at most `ξ`
-on each member of the family. -/
-theorem exists_small_tagInf (F : Finset ((RowBit ι → Bool) → ℝ))
-    (hf : ∀ f ∈ F, ∀ x, f x ∈ Set.Icc 0 1) {ξ : ℝ} (hξ : 0 < ξ) :
-    ∃ I : Finset ι, (I.card : ℝ) * ξ ≤ 4 * (F.card : ℝ) ∧
-      ∀ f ∈ F, ∀ i ∉ I,
-        (𝔼 a : RowBit ι → Bool,
-          tagInf (fun x => f (fun p => if RowBit.coord p ∈ I then a p else x p)) i) ≤ ξ :=
-  exists_small_blockInf_aux RowBit.coord (by norm_num [Set.mem_Icc])
-    (by norm_num) (by norm_num) F hf hξ
 
 end Cslib.Communication.Lifting

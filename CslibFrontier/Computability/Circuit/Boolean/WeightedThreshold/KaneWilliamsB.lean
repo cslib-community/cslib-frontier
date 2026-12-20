@@ -589,6 +589,7 @@ theorem card_eval_eq_kaneWilliamsB_le_of_depth_le_two_size (hℓ : 0 < ℓ)
     (fun σ => isDepthTwoOverWeights_eval_embedUpdate_const c hd o
       (kaneWilliamsLiveVar_injective n k ℓ σ))
     (by
+      have : Nonempty (Fin ℓ) := Fin.pos_iff_nonempty.mp hℓ
       simpa only [Fintype.card_fin, univ_image_kaneWilliamsLiveVar_eq_blockLiveSet] using
         sum_circuitUnforcedConstCount_blockLiveSet_le c o _
           (kaneWilliamsBlockVar_joint_injective n k ℓ)) Q
@@ -611,6 +612,7 @@ theorem card_eval_eq_kaneWilliamsB_le_of_depth_le_two_wireCount (hℓ : 0 < ℓ)
     (fun σ => isDepthTwoOverWeights_eval_embedUpdate c hd o
       (kaneWilliamsLiveVar_injective n k ℓ σ))
     (by
+      have : Nonempty (Fin ℓ) := Fin.pos_iff_nonempty.mp hℓ
       simpa only [Fintype.card_fin, univ_image_kaneWilliamsLiveVar_eq_blockLiveSet] using
         sum_circuitUnforcedAtMostOneCount_blockLiveSet_le c o _
           (kaneWilliamsBlockVar_joint_injective n k ℓ)) Q
@@ -640,6 +642,7 @@ theorem one_le_of_threshold_eval_eq_kaneWilliamsB_size {t : ℕ} (hℓ : 0 < ℓ
     (fun σ => isDepthTwoOverWeights_eval_embedUpdate_circuitBottom_const c hd
       (kaneWilliamsLiveVar_injective n k ℓ σ))
     (by
+      have : Nonempty (Fin ℓ) := Fin.pos_iff_nonempty.mp hℓ
       simpa only [Fintype.card_fin, univ_image_kaneWilliamsLiveVar_eq_blockLiveSet] using
         sum_circuitBottomUnforcedConstCount_blockLiveSet_le c _
           (kaneWilliamsBlockVar_joint_injective n k ℓ)) Q
@@ -664,6 +667,7 @@ theorem one_le_of_threshold_eval_eq_kaneWilliamsB_wireCount {t : ℕ} (hℓ : 0 
     (fun σ => isDepthTwoOverWeights_eval_embedUpdate_circuitBottom c hd
       (kaneWilliamsLiveVar_injective n k ℓ σ))
     (by
+      have : Nonempty (Fin ℓ) := Fin.pos_iff_nonempty.mp hℓ
       simpa only [Fintype.card_fin, univ_image_kaneWilliamsLiveVar_eq_blockLiveSet] using
         sum_circuitBottomUnforcedAtMostOneCount_blockLiveSet_le c _
           (kaneWilliamsBlockVar_joint_injective n k ℓ)) Q

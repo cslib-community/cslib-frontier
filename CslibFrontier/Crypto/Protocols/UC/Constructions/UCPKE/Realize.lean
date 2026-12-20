@@ -10,14 +10,10 @@ module
 public import CslibFrontier.Crypto.Computational.CramerShoup.Decodable
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Certificates
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Hybrid
-import CslibFrontier.Computability.Probabilistic.Oracle.Replay
 import CslibFrontier.Computability.Probabilistic.Oracle.ReplayParameter
 import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 import CslibFrontier.Crypto.Computational.Encryption.DecryptionBound
-import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Reduction
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.UniformNat
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -129,94 +125,6 @@ unconstrained beyond strict PPT of the simulator and environment. -/
 
 /-! ### Generic admissible-tester UC emulation from single-challenge IND-CCA2 -/
 
-private theorem advantage_pkeProtocol_eq_cca2 {E : WordPKEScheme} (hLeak : E.LeakagePPT)
-    (hCorr : E.Correct) {Q R : Type}
-    (A : ExecAdversary 2 PKEInput PKEOutput PKENetQ Unit Q R)
-    {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∉ C)
-    (Z : Environment 2 PKEInput PKEOutput Q R) (LR LI : EnvParam → ℕ)
-    (hfitR : ∀ (e : EnvParam) s0,
-      s0 ∈ (corruptRouter C (pkeProtocol E e.secParam C)).init.eval.support →
-      RepliesFitOn (corruptRouter C (pkeProtocol E e.secParam C)) WordInterface.empty pkeExecWire
-        e.replyBound (LR e) (fun q : WordInterface.empty.Channel × List Bool => q.1.elim)
-        (absorbAdversary C A Z e.secParam e.aux) s0 ())
-    (hfitI : ∀ (e : EnvParam) s0,
-      s0 ∈ (execMachine (fpke E.validMsg E.dummy).toProtocol
-        (pkeSim E) e.secParam C).init.eval.support →
-      RepliesFitOn (execMachine (fpke E.validMsg E.dummy).toProtocol (pkeSim E) e.secParam C)
-        WordInterface.empty pkeExecWire e.replyBound (LI e)
-        (fun q : WordInterface.empty.Channel × List Bool => q.1.elim)
-        (absorbAdversary C A Z e.secParam e.aux) s0 ())
-    (draw : ℕ → ProbComp (List Bool)) (clk decBound : ℕ → List Bool → ℕ) (hops : ℕ → ℕ)
-    {k : ℕ} {Control : Type} (machine : Turing.MultiTapePTM k Bool Control pkeExecWire.Channel)
-    (hsaved : ∀ (p : ℕ × List Bool) (Store : Type)
-      (oracle : pkeExecWire.Channel × List Bool → StateT Store PMF (List Bool)) (s : Store),
-      ProbOracleComp.runWith oracle
-        (encBool <$> (absorbAdversary C A Z p.1 p.2).lowerWith pkeExecWire
-          (max (LR ⟨p.1, 0, p.2⟩) (LI ⟨p.1, 0, p.2⟩))) s =
-        (BitString.uniformList (clk p.1 p.2)).bind fun coins =>
-          ProbOracleComp.runWith oracle
-            (machine.runCoins (fun op w => ProbOracleComp.query (op, w))
-              coins (encProd encUnary encBits p)) s)
-    (hqb : ∀ κ aux, aux ∈ (draw κ).eval.support →
-      ((absorbAdversary C A Z κ aux).lowerWith pkeExecWire
-        (max (LR ⟨κ, 0, aux⟩) (LI ⟨κ, 0, aux⟩))).IsQueryBounded (hops κ))
-    (hdecSat : ∀ κ keys, keys ∈ (E.keyGen κ).eval.support → ∀ c,
-      (encSilentOption encBits (E.decrypt κ keys.2 c)).length ≤ decBound κ c)
-    (κ : ℕ) :
-    let adv := pkeCCA2Adversary E C draw clk decBound machine hops
-    Game.advantage (Computational.sampled (exec (pkeProtocol E) A C Z) draw κ)
-      (Computational.sampled
-        (exec (fpke E.validMsg E.dummy).toProtocol (compSim (pkeSim E) A) C Z) draw κ) =
-      dyadicSize (hops κ) * Game.advantage
-        (Encryption.cca2GameOn E.validPair encBits E.keyGen E.encrypt E.decrypt adv false κ).eval
-        (Encryption.cca2GameOn E.validPair encBits E.keyGen E.encrypt E.decrypt
-          adv true κ).eval := by
-  let LH : EnvParam → ℕ := fun e => max (LR e) (LI e)
-  let Z' := absorbAdversary C A Z
-  let prog : ℕ × List Bool → FunctionOracleComp pkeExecWire.Channel Bool :=
-    fun p => (Z' p.1 p.2).lowerWith pkeExecWire (LH ⟨p.1, 0, p.2⟩)
-  have hreal : Computational.sampled (exec (pkeProtocol E) A C Z) draw κ =
-      hybridWordGame E C draw clk machine 0 κ := by
-    have hpt : ∀ aux, (exec (pkeProtocol E) A C Z κ aux).eval =
-        (ProbOracleComp.runWith (pkeExecWire.encodeOracle (hybridOracle E 0 κ C))
-          (prog (κ, aux)) {}).map Prod.fst := fun aux => by
-      rw [exec_eq_exec_dummy (pkeProtocol E) A, exec_dummyAdversary]
-      exact eval_run_pkeProtocol_eq_runWith_hybrid_zero hCorr κ C 0 (LH ⟨κ, 0, aux⟩) (Z' κ aux)
-        fun s0 hs0 => (hfitR ⟨κ, 0, aux⟩ s0 hs0).mono_cap (Nat.le_max_left _ _)
-    rw [Computational.sampled]; simp_rw [hpt]
-    exact eval_runWith_hybridOracle_eq_hybridWordGame E C draw clk machine prog
-      (fun κ' aux' Store oracle s => hsaved (κ', aux') Store oracle s) 0 κ
-  have hideal : Computational.sampled
-      (exec (fpke E.validMsg E.dummy).toProtocol (compSim (pkeSim E) A) C Z) draw κ =
-      hybridWordGame E C draw clk machine (hops κ) κ := by
-    rw [Computational.sampled, show (draw κ).eval.bind (fun aux =>
-        (exec (fpke E.validMsg E.dummy).toProtocol (compSim (pkeSim E) A) C Z κ aux).eval) =
-        (draw κ).eval.bind (fun aux => (ProbOracleComp.runWith (pkeExecWire.encodeOracle
-          (hybridOracle E (hops κ) κ C)) (prog (κ, aux)) {}).map Prod.fst) from
-      PMF.bind_congr_on_support _ _ _ fun aux haux => by
-        rw [exec_compSim]
-        exact eval_run_ideal_eq_runWith_hybrid_of_queryBounded E (hops κ) κ h0 0 (LH ⟨κ, 0, aux⟩)
-          (Z' κ aux) (fun s0 hs0 => (hfitI ⟨κ, 0, aux⟩ s0 hs0).mono_cap (Nat.le_max_right _ _))
-          (hqb κ aux haux)]
-    exact eval_runWith_hybridOracle_eq_hybridWordGame E C draw clk machine prog
-      (fun κ' aux' Store oracle s => hsaved (κ', aux') Store oracle s) (hops κ) κ
-  rw [hreal, hideal]
-  have htel := Game.succProbability_hybrid_reduction
-    (fun sp => hybridWordGame E C draw clk machine sp κ)
-    (fun sp => (Encryption.cca2GameOn E.validPair encBits E.keyGen E.encrypt E.decrypt
-      (pkeCCA2AdversaryAt E C draw clk decBound machine sp) false κ).eval)
-    (fun sp => (Encryption.cca2GameOn E.validPair encBits E.keyGen E.encrypt E.decrypt
-      (pkeCCA2AdversaryAt E C draw clk decBound machine sp) true κ).eval)
-    (hops κ) (dyadicSize (hops κ)) (lt_dyadicSize (hops κ)).le 1
-    (fun sp _ => by
-      rw [one_mul]
-      exact succProbability_hybridWordGame_sub_eq hLeak C draw clk decBound machine hdecSat sp κ)
-  rw [← eval_cca2GameOn_pkeCCA2Adversary E C draw clk decBound machine hops false κ,
-    ← eval_cca2GameOn_pkeCCA2Adversary E C draw clk decBound machine hops true κ, mul_one] at htel
-  apply NNReal.eq
-  rw [NNReal.coe_mul, Game.coe_advantage, Game.coe_advantage, NNReal.coe_natCast, htel,
-    abs_mul, Nat.abs_cast]
-
 private theorem close_pkeProtocol_of_notMem {E : WordPKEScheme} (hPPT : E.IsPPT)
     (hLeak : E.LeakagePPT) (hCorr : E.Correct)
     (hCCA : Encryption.INDCCA2On E.validPair encBits encBits E.keyGen E.encrypt E.decrypt)
@@ -265,11 +173,16 @@ private theorem close_pkeProtocol_of_notMem {E : WordPKEScheme} (hPPT : E.IsPPT)
       dyadicSize (hops κ) * Game.advantage
         (Encryption.cca2GameOn E.validPair encBits E.keyGen E.encrypt E.decrypt adv false κ).eval
         (Encryption.cca2GameOn E.validPair encBits E.keyGen E.encrypt E.decrypt adv true κ).eval :=
-    fun κ => advantage_pkeProtocol_eq_cca2 hLeak hCorr A h0 Z LR LI
-      (fun e s0 hs0 => hfitR e Unit (fun q => q.1.elim) () s0 hs0)
-      (fun e s0 hs0 => hfitI e Unit (fun q => q.1.elim) () s0 hs0) draw clk decBound
-      hops machine hsaved (fun κ' aux haux => (hqProg (κ', aux)).1.mono
-        (clock_le_savedCoinBudget cq dq cz dz κ' (by simpa using hauxLen κ' aux haux))) hdecSat κ
+    fun κ => advantage_pkeProtocol_eq_cca2 hCorr A h0 Z
+      (fun aux => LH ⟨κ, 0, aux⟩) draw clk decBound hops machine κ
+      (hLeak.dummy_valid κ) (hLeak.dummy_idem κ) (fun aux _ => hsaved (κ, aux))
+      (fun aux _ s0 hs0 =>
+        (hfitR ⟨κ, 0, aux⟩ Unit (fun q => q.1.elim) () s0 hs0).mono_cap (Nat.le_max_left _ _))
+      (fun aux _ s0 hs0 =>
+        (hfitI ⟨κ, 0, aux⟩ Unit (fun q => q.1.elim) () s0 hs0).mono_cap (Nat.le_max_right _ _))
+      (fun aux haux => (hqProg (κ, aux)).1.mono
+        (clock_le_savedCoinBudget cq dq cz dz κ (by simpa using hauxLen κ aux haux)))
+      (hdecSat κ)
   change Negligible fun κ => Game.advantage _ _
   simp_rw [hadvEq]
   negligible
@@ -365,12 +278,9 @@ theorem emulatesOn_pkeProtocol_wordINDCCA2_admissibleTesters
   have hPPT : E.IsPPT := ⟨hKeyGen, hEncrypt, hDecrypt⟩
   have hLeak : E.LeakagePPT :=
     ⟨.const true, by realize_ppt [E], fun _ _ _ => rfl, fun _ m _ => by simp [E]⟩
-  have hval : E.validPair = fun _ _ m₀ m₁ => m₀.length == m₁.length := by
-    funext _ _ m₀ m₁
-    simp only [WordPKEScheme.validPair, E, Bool.true_and]
-    rw [Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq]
-    exact ⟨fun h => by simpa using congrArg List.length h, fun h => by rw [h]⟩
-  exact emulatesOn_pkeProtocol_admissibleTesters hPPT hLeak hCorr (hval ▸ hCCA) control
+  exact emulatesOn_pkeProtocol_admissibleTesters hPPT hLeak hCorr
+    ((wordPKEScheme_validPair (keyGen := keyGen) (encrypt := encrypt) (decrypt := decrypt)) ▸ hCCA)
+    control
 
 /-! ### Standard-model instantiation: multiplicative Cramer–Shoup -/
 
@@ -444,28 +354,29 @@ with multiplicative Cramer–Shoup over any `DecodablePrimeOrderGroupFamily` wit
 group selector `d`, key length `keyLen`, and keyed hash `H`. Assumes (1) DDH for
 `fun n => PMF.pure (d n)` (which also discharges negligible `1 / F.order (d n)` via
 `PrimeOrderGroupFamily.DDH.negligible_expected_inv_order`) and (2) full collision resistance of
-`F.withKey.cramerShoupHashMod H` on well-formed inputs (as in [BonehShoup2023], Exercise 12.27,
-stronger than target collision resistance in [CramerShoup1998]/[CramerShoup2003]); `E.IsPPT`,
-`E.LeakagePPT`, and `E.Correct` are discharged automatically. Under `pkeSourceProfile E control`,
-strict-PPT environments are admitted unconditionally when `(0 : Fin 2) ∈ C`—under `pkeProtocol`'s
-sealed-key corruption model, where `pkeProtocol E` ignores `C`, seals `(pk, sk)` inside
-`RealPKEState` (`pending0` before `.deliver0`, `keys` thereafter), and discards key-generation
-coins without exposing them on any port, so a corrupted decryptor only drives party `0`'s port
-interface via `corruptRouter C` and neither learns `sk`/coins nor chooses `pk` (strictly weaker
-than Canetti–Herzog Byzantine decryptor corruption with key exposure)—and restricted to
-`Computational.AdversaryCap` and `PKEReplyFit` when `(0 : Fin 2) ∉ C`. Because `PKEReplyFit` caps
-replies of both `pkeProtocol E` and `execMachine (fpke ...) (pkeSim E)` running the designated
-simulator `pkeSim E`, the admitted tester class depends on `pkeSim E` (#5293, #8377). -/
+the keyed hash `(p, x) ↦ (ofBits (H (p, x)) : ZMod (F.order p.1))` on well-formed inputs (as in
+[BonehShoup2023], Exercise 12.27, stronger than target collision resistance in
+[CramerShoup1998]/[CramerShoup2003]); `E.IsPPT`, `E.LeakagePPT`, and `E.Correct` are discharged
+automatically. Under `pkeSourceProfile E control`, strict-PPT environments are admitted
+unconditionally when `(0 : Fin 2) ∈ C`—under `pkeProtocol`'s sealed-key corruption model, where
+`pkeProtocol E` ignores `C`, seals `(pk, sk)` inside `RealPKEState` (`pending0` before `.deliver0`,
+`keys` thereafter), and discards key-generation coins without exposing them on any port, so a
+corrupted decryptor only drives party `0`'s port interface via `corruptRouter C` and neither learns
+`sk`/coins nor chooses `pk` (strictly weaker than Canetti–Herzog Byzantine decryptor corruption with
+key exposure)—and restricted to `Computational.AdversaryCap` and `PKEReplyFit` when
+`(0 : Fin 2) ∉ C`. Because `PKEReplyFit` caps replies of both `pkeProtocol E` and
+`execMachine (fpke ...) (pkeSim E)` running the designated simulator `pkeSim E`, the admitted tester
+class depends on `pkeSim E` (#5293, #8377). -/
 theorem emulatesOn_cramerShoup_admissibleTesters {F : DecodablePrimeOrderGroupFamily}
-    {H : F.withKey.Desc × List Bool → List Bool} {d : ℕ → F.Desc} {keyLen : ℕ → ℕ}
+    {H : (F.Desc × List Bool) × List Bool → List Bool} {d : ℕ → F.Desc} {keyLen : ℕ → ℕ}
     (hH : ComputableInPolyTime H (encProd F.withKey.encDesc encBits) encBits)
     (hd : ComputableInPolyTime d encUnary F.encDesc)
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
     (hDDH : F.toPrimeOrderGroupFamily.DDH (fun n => PMF.pure (d n)))
-    (hCR : CollisionResistantForOn F.withKey.encDesc
-      (F.withKeySetup (fun n => PMF.pure (d n)) keyLen) (F.withKey.cramerShoupHashMod H)
-      (fun _ => F.withKey.isCramerShoupHashInput false
-        (F.toPrimeOrderGroupFamily.isElemWithKey F.isElem)))
+    (hCR : CollisionResistantForOn (encProd F.encDesc encBits)
+      (fun n => (ProbComp.eval (BitString.sampleList (keyLen n))).map fun hk => (d n, hk))
+      (fun (p : F.Desc × List Bool) x => (ofBits (H (p, x)) : ZMod (F.order p.1)))
+      (fun _ p => F.toPrimeOrderGroupFamily.isCramerShoupHashInput false F.isElem p.1))
     {Q R : Type} (control : WordPort Q R) :
     let E := cramerShoupWordPKEScheme F H d keyLen
     Computational.EmulatesOn pkePartyPort control (pkeSourceProfile E control)

@@ -8,10 +8,9 @@ module
 -- upstream: candidate
 public import CslibFrontier.Init
 public import Mathlib.Computability.RE
+import CslibFrontier.Foundations.Computability.ComputablePred
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.Nat.Primrec
-import Mathlib.Computability.Primrec.List
-import Mathlib.Tactic.Ring
 
 /-!
 # Computability in the Bounded Simultaneous Messages (BSM) Model
@@ -103,7 +102,8 @@ private lemma length_allStringsLe (n : ℕ) : (allStringsLe n).length = 2 ^ (n +
   | succ n ih =>
     simp only [allStringsLe, List.length_cons, List.length_append, List.length_map, ih]
     have hpos : 1 ≤ 2 ^ (n + 1) := Nat.one_le_two_pow
-    have hpow : 2 ^ (n + 2) = 2 ^ (n + 1) + 2 ^ (n + 1) := by ring
+    have hpow : 2 ^ (n + 2) = 2 ^ (n + 1) + 2 ^ (n + 1) := by
+      rw [pow_succ, mul_two]
     omega
 
 private lemma primrec_allStringsLe : Primrec allStringsLe := by
@@ -225,6 +225,105 @@ private lemma eq_of_imp_of_length_filter_le {α : Type*} {l : List α} {P Q : α
     · exact hhead
     · exact ih himp_t hlen_t b hbt
 
+/-! ### Step-bounded RE evaluation and referee construction -/
+
+/-- Step-`t` acceptance check of a partial recursive code on an encoded input pair. -/
+private def evalnAccepts (c : Nat.Partrec.Code) (t : ℕ) (p : List Bool × List Bool) : Bool :=
+  (c.evaln t (Encodable.encode p)).isSome
+
+private lemma evalnAccepts_sound {L : Set (List Bool × List Bool)} {c : Nat.Partrec.Code}
+    (hc : ∀ p, p ∈ L ↔ (c.eval (Encodable.encode p)).Dom) {t : ℕ} {p}
+    (h : evalnAccepts c t p = true) : p ∈ L := by
+  obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp h
+  exact (hc p).mpr (Part.dom_iff_mem.mpr ⟨v, Nat.Partrec.Code.evaln_sound hv⟩)
+
+private lemma evalnAccepts_complete {L : Set (List Bool × List Bool)} {c : Nat.Partrec.Code}
+    (hc : ∀ p, p ∈ L ↔ (c.eval (Encodable.encode p)).Dom) {p} (hp : p ∈ L) :
+    ∃ t, evalnAccepts c t p = true := by
+  obtain ⟨v, hv⟩ := Part.dom_iff_mem.mp ((hc p).mp hp)
+  obtain ⟨t, ht⟩ := Nat.Partrec.Code.evaln_complete.mp hv
+  exact ⟨t, Option.isSome_iff_exists.mpr ⟨v, ht⟩⟩
+
+private lemma evalnAccepts_mono {c : Nat.Partrec.Code} {t₁ t₂ : ℕ} {p}
+    (hle : t₁ ≤ t₂) (h1 : evalnAccepts c t₁ p = true) : evalnAccepts c t₂ p = true := by
+  obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp h1
+  exact Option.isSome_iff_exists.mpr ⟨v, Nat.Partrec.Code.evaln_mono hle hv⟩
+
+/-- Any monotone semidecider that eventually accepts every member of `L` reaches a uniform horizon
+capturing all `L`-members of any given finite list `l`. -/
+private lemma exists_horizon_length_filter_le {α : Type*} {P : α → Prop} [DecidablePred P]
+    {step : ℕ → α → Bool} (hcomp : ∀ a, P a → ∃ t, step t a = true)
+    (hmono : ∀ {t₁ t₂ a}, t₁ ≤ t₂ → step t₁ a = true → step t₂ a = true) (l : List α) :
+    ∃ T : ℕ, (l.filter fun a => decide (P a)).length ≤ (l.filter (step T)).length := by
+  have hex : ∃ T : ℕ, ∀ a ∈ l, P a → step T a = true := by
+    induction l with
+    | nil => exact ⟨0, fun _ h => by simp at h⟩
+    | cons a t ih =>
+      obtain ⟨T, hT⟩ := ih
+      by_cases ha : P a
+      · obtain ⟨Ta, hTa⟩ := hcomp a ha
+        refine ⟨max T Ta, fun z hz hL' => ?_⟩
+        rcases List.mem_cons.mp hz with rfl | hzt
+        · exact hmono (le_max_right _ _) hTa
+        · exact hmono (le_max_left _ _) (hT z hzt hL')
+      · refine ⟨T, fun z hz hL' => ?_⟩
+        rcases List.mem_cons.mp hz with rfl | hzt
+        · exact (ha hL').elim
+        · exact hT z hzt hL'
+  obtain ⟨T, hT⟩ := hex
+  exact ⟨T, length_filter_le_of_imp fun a ha h => hT a ha (of_decide_eq_true h)⟩
+
+/-- Horizon readiness predicate for the BSM referee of Proposition 5.1: checks whether the step-`t`
+simulation has accepted at least the promised count on the shorter-input slice. -/
+private def bsmReady (c : Nat.Partrec.Code) (p : List Bool × List Bool) (t : ℕ) : Bool :=
+  let x := decInput p.fst
+  let cntA := decCount p.fst
+  let y := decInput p.snd
+  let cntB := decCount p.snd
+  if y.length ≤ x.length then
+    decide (cntA ≤ ((allStringsLe x.length).filter fun y' => evalnAccepts c t (x, y')).length)
+  else
+    decide (cntB ≤ ((allStringsLe y.length).filter fun x' => evalnAccepts c t (x', y)).length)
+
+/-- Carol's partial computable referee for an RE language with code `c`: searches for the least
+horizon `t` satisfying `bsmReady c p t`, then returns `evalnAccepts c t (x, y)`. -/
+private def bsmReferee (c : Nat.Partrec.Code) (p : List Bool × List Bool) : Part Bool :=
+  (Nat.rfind (fun t => (Part.some (bsmReady c p t) : Part Bool))).map fun t =>
+    evalnAccepts c t (decInput p.fst, decInput p.snd)
+
+private lemma primrec_evalnAccepts (c : Nat.Partrec.Code) :
+    Primrec (fun q : ℕ × (List Bool × List Bool) => evalnAccepts c q.fst q.snd) :=
+  Primrec.option_isSome.comp
+    (Nat.Partrec.Code.primrec_evaln.comp
+      (Primrec.pair (Primrec.pair Primrec.fst (Primrec.const c))
+        (Primrec.encode.comp Primrec.snd)))
+
+private lemma primrec_sliceCount (c : Nat.Partrec.Code)
+    {sel : (List Bool × List Bool) × ℕ → List Bool} (hsel : Primrec sel)
+    {mk : List Bool → List Bool → List Bool × List Bool} (hmk : Primrec₂ mk) :
+    Primrec fun q : (List Bool × List Bool) × ℕ =>
+      ((allStringsLe (sel q).length).filter fun z => evalnAccepts c q.snd (mk (sel q) z)).length :=
+  primrec_filter_allStringsLe_length (Primrec.list_length.comp hsel)
+    ((primrec_evalnAccepts c).comp
+      (Primrec.pair (Primrec.snd.comp Primrec.fst)
+        (hmk.comp (hsel.comp Primrec.fst) Primrec.snd)))
+
+open Primrec in
+private lemma partrec_bsmReferee (c : Nat.Partrec.Code) : Partrec (bsmReferee c) := by
+  have hdecA : Primrec (fun q : (List Bool × List Bool) × ℕ => decInput q.fst.fst) :=
+    primrec_decInput.comp (fst.comp fst)
+  have hdecB : Primrec (fun q : (List Bool × List Bool) × ℕ => decInput q.fst.snd) :=
+    primrec_decInput.comp (snd.comp fst)
+  have hready : Primrec (fun q : (List Bool × List Bool) × ℕ => bsmReady c q.fst q.snd) :=
+    ite (nat_le.comp (list_length.comp hdecB) (list_length.comp hdecA))
+      (nat_le.comp (primrec_decCount.comp (fst.comp fst))
+        (primrec_sliceCount c hdecA (mk := Prod.mk) (pair fst snd))).decide
+      (nat_le.comp (primrec_decCount.comp (snd.comp fst))
+        (primrec_sliceCount c hdecB (mk := fun y x => (x, y)) (pair snd fst))).decide
+  have hrfind : Partrec fun p => Nat.rfind (fun t => (Part.some (bsmReady c p t) : Part Bool)) :=
+    Partrec.rfind hready.to_comp.partrec
+  exact hrfind.map ((primrec_evalnAccepts c).comp (pair snd (pair hdecA hdecB))).to_comp
+
 /-- **Bounded simultaneous-messages computability of RE languages**
 ([BogdanovEtAl2023], Proposition 5.1, `arXiv:2310.00334v4`, §5):
 Every recursively enumerable language `L ⊆ {0, 1}* × {0, 1}*` is BSM-computable with message
@@ -233,149 +332,59 @@ theorem bsmComputable_of_re {L : Set (List Bool × List Bool)}
     (hL : REPred (fun p : List Bool × List Bool => p ∈ L)) :
     BSMComputable (fun n => 2 * n + 1) L := by
   classical
-  have hcode_ex : ∃ c : Nat.Partrec.Code,
-      ∀ p : List Bool × List Bool, p ∈ L ↔ (c.eval (Encodable.encode p)).Dom := by
-    obtain ⟨c, hc⟩ := Nat.Partrec.Code.exists_code.mp (Partrec.bind_decode₂_iff.mp hL)
-    refine ⟨c, fun p => ?_⟩
-    have h := congrArg Part.Dom (congrFun hc (Encodable.encode p))
-    simpa [Encodable.decode₂_encode, Part.assert] using h.symm
-  obtain ⟨c, hc⟩ := hcode_ex
-  let accepts (t : ℕ) (p : List Bool × List Bool) : Bool :=
-    (c.evaln t (Encodable.encode p)).isSome
-  have haccepts_sound : ∀ t p, accepts t p = true → p ∈ L := by
-    intro t p h
-    simp only [accepts, Option.isSome_iff_exists] at h
-    obtain ⟨v, hv⟩ := h
-    exact (hc p).mpr (Part.dom_iff_mem.mpr ⟨v, Nat.Partrec.Code.evaln_sound hv⟩)
-  have haccepts_complete : ∀ p, p ∈ L → ∃ t, accepts t p = true := by
-    intro p hp
-    obtain ⟨v, hv⟩ := Part.dom_iff_mem.mp ((hc p).mp hp)
-    obtain ⟨t, ht⟩ := Nat.Partrec.Code.evaln_complete.mp hv
-    exact ⟨t, by simp only [accepts, Option.isSome_iff_exists]; exact ⟨v, ht⟩⟩
-  have haccepts_mono : ∀ {t₁ t₂ : ℕ} {p}, t₁ ≤ t₂ → accepts t₁ p = true → accepts t₂ p = true := by
-    intro t₁ t₂ p hle h1
-    simp only [accepts, Option.isSome_iff_exists] at h1 ⊢
-    obtain ⟨v, hv⟩ := h1
-    exact ⟨v, Nat.Partrec.Code.evaln_mono hle hv⟩
+  obtain ⟨c, hc⟩ := rePred_iff_exists_code.mp hL
   let countA (x : List Bool) : ℕ :=
     ((allStringsLe x.length).filter fun y' => decide ((x, y') ∈ L)).length
   let countB (y : List Bool) : ℕ :=
     ((allStringsLe y.length).filter fun x' => decide ((x', y) ∈ L)).length
   let alice (x : List Bool) : List Bool := encodeMsg x (countA x)
   let bob (y : List Bool) : List Bool := encodeMsg y (countB y)
-  have hcountA_lt : ∀ x, countA x < 2 ^ (x.length + 1) :=
-    fun x => length_filter_allStringsLe_lt x.length _
-  have hcountB_lt : ∀ y, countB y < 2 ^ (y.length + 1) :=
-    fun y => length_filter_allStringsLe_lt y.length _
-  let ready (p : List Bool × List Bool) (t : ℕ) : Bool :=
-    let x := decInput p.fst
-    let cntA := decCount p.fst
-    let y := decInput p.snd
-    let cntB := decCount p.snd
-    if y.length ≤ x.length then
-      decide (cntA ≤ ((allStringsLe x.length).filter fun y' => accepts t (x, y')).length)
-    else
-      decide (cntB ≤ ((allStringsLe y.length).filter fun x' => accepts t (x', y)).length)
-  let carol (p : List Bool × List Bool) : Part Bool :=
-    (Nat.rfind (fun t => (Part.some (ready p t) : Part Bool))).map fun t =>
-      accepts t (decInput p.fst, decInput p.snd)
-  have hprim_accepts : Primrec (fun q : ℕ × (List Bool × List Bool) => accepts q.fst q.snd) :=
-    Primrec.option_isSome.comp
-      (Nat.Partrec.Code.primrec_evaln.comp
-        (Primrec.pair (Primrec.pair Primrec.fst (Primrec.const c))
-          (Primrec.encode.comp Primrec.snd)))
-  have hprim_decA : Primrec (fun q : (List Bool × List Bool) × ℕ => decInput q.fst.fst) :=
-    primrec_decInput.comp (Primrec.fst.comp Primrec.fst)
-  have hprim_decB : Primrec (fun q : (List Bool × List Bool) × ℕ => decInput q.fst.snd) :=
-    primrec_decInput.comp (Primrec.snd.comp Primrec.fst)
-  have hprim_countA_step : Primrec (fun q : (List Bool × List Bool) × ℕ =>
-      ((allStringsLe (decInput q.fst.fst).length).filter fun y' =>
-        accepts q.snd (decInput q.fst.fst, y')).length) :=
-    primrec_filter_allStringsLe_length (Primrec.list_length.comp hprim_decA)
-      (hprim_accepts.comp
-        (Primrec.pair (Primrec.snd.comp Primrec.fst)
-          (Primrec.pair (hprim_decA.comp Primrec.fst) Primrec.snd)))
-  have hprim_countB_step : Primrec (fun q : (List Bool × List Bool) × ℕ =>
-      ((allStringsLe (decInput q.fst.snd).length).filter fun x' =>
-        accepts q.snd (x', decInput q.fst.snd)).length) :=
-    primrec_filter_allStringsLe_length (Primrec.list_length.comp hprim_decB)
-      (hprim_accepts.comp
-        (Primrec.pair (Primrec.snd.comp Primrec.fst)
-          (Primrec.pair Primrec.snd (hprim_decB.comp Primrec.fst))))
-  have hprim_ready : Primrec (fun q : (List Bool × List Bool) × ℕ => ready q.fst q.snd) :=
-    Primrec.ite
-      (Primrec.nat_le.comp (Primrec.list_length.comp hprim_decB)
-        (Primrec.list_length.comp hprim_decA))
-      (Primrec.nat_le.comp (primrec_decCount.comp (Primrec.fst.comp Primrec.fst))
-        hprim_countA_step).decide
-      (Primrec.nat_le.comp (primrec_decCount.comp (Primrec.snd.comp Primrec.fst))
-        hprim_countB_step).decide
-  have hcarol_partrec : Partrec carol := by
-    have hrfind : Partrec (fun p : List Bool × List Bool =>
-        Nat.rfind fun t => (Part.some (ready p t) : Part Bool)) :=
-      Partrec.rfind hprim_ready.to_comp.partrec
-    exact hrfind.map
-      (hprim_accepts.comp (Primrec.pair Primrec.snd (Primrec.pair hprim_decA hprim_decB))).to_comp
-  have hexists_ready_side : ∀ (n : ℕ) (f : List Bool → List Bool × List Bool),
-      ∃ T : ℕ, ((allStringsLe n).filter fun z => decide (f z ∈ L)).length ≤
-        ((allStringsLe n).filter fun z => accepts T (f z)).length := by
-    intro n f
-    have hexists_horizon : ∀ l : List (List Bool),
-        ∃ T : ℕ, ∀ z ∈ l, f z ∈ L → accepts T (f z) = true := by
-      intro l
-      induction l with
-      | nil => exact ⟨0, fun _ h => by simp at h⟩
-      | cons a t ih =>
-        obtain ⟨T, hT⟩ := ih
-        by_cases ha : f a ∈ L
-        · obtain ⟨Ta, hTa⟩ := haccepts_complete (f a) ha
-          refine ⟨max T Ta, fun z hz hL' => ?_⟩
-          rcases List.mem_cons.mp hz with rfl | hzt
-          · exact haccepts_mono (le_max_right _ _) hTa
-          · exact haccepts_mono (le_max_left _ _) (hT z hzt hL')
-        · refine ⟨T, fun z hz hL' => ?_⟩
-          rcases List.mem_cons.mp hz with rfl | hzt
-          · exact (ha hL').elim
-          · exact hT z hzt hL'
-    obtain ⟨T, hT⟩ := hexists_horizon (allStringsLe n)
-    exact ⟨T, length_filter_le_of_imp fun z hz h => hT z hz (of_decide_eq_true h)⟩
-  refine ⟨alice, bob, carol, fun x => length_encodeMsg x _, fun y => length_encodeMsg y _,
-    hcarol_partrec, fun x y => ?_⟩
-  have hex_ready : ∃ t, ready (alice x, bob y) t = true := by
+  have hcountA_lt (x : List Bool) : countA x < 2 ^ (x.length + 1) :=
+    length_filter_allStringsLe_lt x.length _
+  have hcountB_lt (y : List Bool) : countB y < 2 ^ (y.length + 1) :=
+    length_filter_allStringsLe_lt y.length _
+  refine ⟨alice, bob, bsmReferee c, fun x => length_encodeMsg x _, fun y => length_encodeMsg y _,
+    partrec_bsmReferee c, fun x y => ?_⟩
+  have hex_ready : ∃ t, bsmReady c (alice x, bob y) t = true := by
     by_cases hyx : y.length ≤ x.length
-    · obtain ⟨T, hT⟩ := hexists_ready_side x.length (fun y' => (x, y'))
+    · obtain ⟨T, hT⟩ := exists_horizon_length_filter_le
+        (P := fun y' => (x, y') ∈ L) (step := fun t y' => evalnAccepts c t (x, y'))
+        (fun _ h => evalnAccepts_complete hc h) (fun hle h => evalnAccepts_mono hle h)
+        (allStringsLe x.length)
       exact ⟨T, by
-        simp [ready, alice, bob, decInput_encodeMsg, decCount_encodeMsg _ (hcountA_lt x),
+        simp [bsmReady, alice, bob, decInput_encodeMsg, decCount_encodeMsg _ (hcountA_lt x),
           hyx, countA, hT]⟩
-    · obtain ⟨T, hT⟩ := hexists_ready_side y.length (fun x' => (x', y))
+    · obtain ⟨T, hT⟩ := exists_horizon_length_filter_le
+        (P := fun x' => (x', y) ∈ L) (step := fun t x' => evalnAccepts c t (x', y))
+        (fun _ h => evalnAccepts_complete hc h) (fun hle h => evalnAccepts_mono hle h)
+        (allStringsLe y.length)
       exact ⟨T, by
-        simp [ready, alice, bob, decInput_encodeMsg, decCount_encodeMsg _ (hcountB_lt y),
+        simp [bsmReady, alice, bob, decInput_encodeMsg, decCount_encodeMsg _ (hcountB_lt y),
           hyx, countB, hT]⟩
-  let pf : ℕ →. Bool := fun t => Part.some (ready (alice x, bob y) t)
+  let pf : ℕ →. Bool := fun t => Part.some (bsmReady c (alice x, bob y) t)
   have hdom : (Nat.rfind pf).Dom := by
     rw [Nat.rfind_dom]
     obtain ⟨T, hT⟩ := hex_ready
     exact ⟨T, by simp [pf, hT], fun _ => trivial⟩
   let t0 := (Nat.rfind pf).get hdom
   have ht0_mem : t0 ∈ Nat.rfind pf := Part.get_mem hdom
-  have ht0_ready : ready (alice x, bob y) t0 = true := by
-    have := Nat.rfind_spec ht0_mem
-    simpa [pf] using this
-  have hres : accepts t0 (decInput (alice x), decInput (bob y)) = decide ((x, y) ∈ L) := by
-    simp only [ready, alice, bob, decInput_encodeMsg, decCount_encodeMsg _ (hcountA_lt x),
+  have ht0_ready : bsmReady c (alice x, bob y) t0 = true := by
+    simpa [pf] using Nat.rfind_spec ht0_mem
+  have hres : evalnAccepts c t0 (decInput (alice x), decInput (bob y)) = decide ((x, y) ∈ L) := by
+    simp only [bsmReady, alice, bob, decInput_encodeMsg, decCount_encodeMsg _ (hcountA_lt x),
       decCount_encodeMsg _ (hcountB_lt y)] at ht0_ready ⊢
     by_cases hyx : y.length ≤ x.length
     · simp only [hyx, ↓reduceIte] at ht0_ready
       exact eq_of_imp_of_length_filter_le
-        (fun y' _ ha => decide_eq_true (haccepts_sound t0 (x, y') ha))
+        (fun y' _ ha => decide_eq_true (evalnAccepts_sound hc ha))
         (of_decide_eq_true ht0_ready) y (mem_allStringsLe.mpr hyx)
     · simp only [hyx, ↓reduceIte] at ht0_ready
       exact eq_of_imp_of_length_filter_le
-        (fun x' _ ha => decide_eq_true (haccepts_sound t0 (x', y) ha))
+        (fun x' _ ha => decide_eq_true (evalnAccepts_sound hc ha))
         (of_decide_eq_true ht0_ready) x (mem_allStringsLe.mpr (by omega))
-  refine ⟨accepts t0 (decInput (alice x), decInput (bob y)),
-    Part.mem_map (fun t => accepts t (decInput (alice x), decInput (bob y))) ht0_mem, ?_⟩
-  rw [hres, decide_eq_true_eq]
+  exact ⟨evalnAccepts c t0 (decInput (alice x), decInput (bob y)),
+    Part.mem_map (fun t => evalnAccepts c t (decInput (alice x), decInput (bob y))) ht0_mem,
+    by rw [hres, decide_eq_true_eq]⟩
 
 /-- Co-recursively enumerable dual: every co-r.e. language is BSM-computable with message size
 `2 * n + 1` ([BogdanovEtAl2023], §5, corollary of Proposition 5.1). -/

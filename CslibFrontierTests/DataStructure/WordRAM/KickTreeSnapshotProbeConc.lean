@@ -141,18 +141,16 @@ private theorem test_toOuterMeasure_snapshotProbeSum_gt_le_small :
     U < n_max ∧
       FeistelQuotient.keyBits U <
         SuccinctWhp.bWhp n_max + cubbyExp n_max + 3 * Dynamic.logLogFactor n_max + 1 ∧
-      ∃ opsOf : SingleKickSeed c U n_max → SingleKickSeed c U n_max →
-          Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max) →
-          List (BallsToSlots.Op (Fin U)),
-        (∀ s0 s1, ∃ fc, opsOf s0 s1 fc = [.insert 0]) ∧
-        (PMF.uniformOfFintype (KickSeedPrefix c U n_max 32)).toOuterMeasure
-          {θ : KickSeedPrefix c U n_max 32 |
-            1300 * n_max * max (Nat.iterLog (k + 1) n_max) 1 <
-              ∑ fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max),
-                let h := cubbyKickHash c U k n_max θ
-                ∑ x ∈ (BallsToSlots.activeSet (opsOf (θ 0) (θ 1) fc)).attach,
-                  (cubbyKickParams k n_max).snapshotProbeBound h ∅ x.val} ≤
-          1 / (16 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3)) := by
+      (∀ s0 s1, ∃ fc, singleKeyOps U s0 s1 fc = [.insert 0]) ∧
+      (∀ s0 s1 fc, BallsToSlots.ValidOpSeq (cubbySize n_max) (singleKeyOps U s0 s1 fc)) ∧
+      (PMF.uniformOfFintype (KickSeedPrefix c U n_max 32)).toOuterMeasure
+        {θ : KickSeedPrefix c U n_max 32 |
+          1300 * n_max * max (Nat.iterLog (k + 1) n_max) 1 <
+            ∑ fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max),
+              let h := cubbyKickHash c U k n_max θ
+              ∑ x ∈ (BallsToSlots.activeSet (singleKeyOps U (θ 0) (θ 1) fc)).attach,
+                (cubbyKickParams k n_max).snapshotProbeBound h ∅ x.val} ≤
+        1 / (16 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3)) := by
   intro c U k n_max
   have hn64 : 64 ≤ n_max := by
     have hbm := le_bMinKick c
@@ -164,7 +162,7 @@ private theorem test_toOuterMeasure_snapshotProbeSum_gt_le_small :
       sixtyFive_le_logLogFactor (c := c) (n_max := n_max) le_rfl
     have hkey : FeistelQuotient.keyBits U = 1 := by decide
     omega
-  exact ⟨by omega, hlt_cut, singleKeyOps U, singleKeyOps_selected,
+  exact ⟨by omega, hlt_cut, singleKeyOps_selected, validOpSeq_singleKeyOps,
     snapshotProbeSum_singleKey_gt_le U⟩
 
 /-- Large-universe (`U = 2 ^ (bWhp n_max + cubbyExp n_max + 3 * logLogFactor n_max + 1)`)
@@ -179,25 +177,24 @@ private theorem test_toOuterMeasure_snapshotProbeSum_gt_le_routed :
     letI : NeZero U := ⟨(Nat.two_pow_pos _).ne'⟩
     SuccinctWhp.bWhp n_max + cubbyExp n_max + 3 * Dynamic.logLogFactor n_max + 1 ≤
         FeistelQuotient.keyBits U ∧
-      ∃ opsOf : SingleKickSeed c U n_max → SingleKickSeed c U n_max →
-          Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max) →
-          List (BallsToSlots.Op (Fin U)),
-        (∀ s0 s1, ∃ fc, opsOf s0 s1 fc = [.insert 0]) ∧
-        (PMF.uniformOfFintype (KickSeedPrefix c U n_max 32)).toOuterMeasure
-          {θ : KickSeedPrefix c U n_max 32 |
-            1300 * n_max * max (Nat.iterLog (k + 1) n_max) 1 <
-              ∑ fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max),
-                let h := cubbyKickHash c U k n_max θ
-                ∑ x ∈ (BallsToSlots.activeSet (opsOf (θ 0) (θ 1) fc)).attach,
-                  (cubbyKickParams k n_max).snapshotProbeBound h ∅ x.val} ≤
-          1 / (16 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3)) := by
+      (∀ s0 s1, ∃ fc, singleKeyOps U s0 s1 fc = [.insert 0]) ∧
+      (∀ s0 s1 fc, BallsToSlots.ValidOpSeq (cubbySize n_max) (singleKeyOps U s0 s1 fc)) ∧
+      (PMF.uniformOfFintype (KickSeedPrefix c U n_max 32)).toOuterMeasure
+        {θ : KickSeedPrefix c U n_max 32 |
+          1300 * n_max * max (Nat.iterLog (k + 1) n_max) 1 <
+            ∑ fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max),
+              let h := cubbyKickHash c U k n_max θ
+              ∑ x ∈ (BallsToSlots.activeSet (singleKeyOps U (θ 0) (θ 1) fc)).attach,
+                (cubbyKickParams k n_max).snapshotProbeBound h ∅ x.val} ≤
+        1 / (16 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3)) := by
   intro c k n_max U
   have : NeZero U := ⟨(Nat.two_pow_pos _).ne'⟩
   have hcut : SuccinctWhp.bWhp n_max + cubbyExp n_max + 3 * Dynamic.logLogFactor n_max + 1 ≤
       FeistelQuotient.keyBits U := by
     rw [FeistelQuotient.keyBits, show U = 2 ^ (SuccinctWhp.bWhp n_max + cubbyExp n_max +
       3 * Dynamic.logLogFactor n_max + 1) from rfl, Nat.clog_pow _ _ Nat.one_lt_two]
-  exact ⟨hcut, singleKeyOps U, singleKeyOps_selected, snapshotProbeSum_singleKey_gt_le U⟩
+  exact ⟨hcut, singleKeyOps_selected, validOpSeq_singleKeyOps,
+    snapshotProbeSum_singleKey_gt_le U⟩
 
 private def multiCubbyAOf (U : ℕ) [NeZero U] (u₀ u₂ : Fin U)
     (s0 s1 : SingleKickSeed 0 U (kickThreshold 0))
@@ -302,6 +299,7 @@ private theorem test_toOuterMeasure_snapshotProbeSum_gt_le_multiCubby :
       3 * Dynamic.logLogFactor n_max + 1)
     letI : NeZero U := ⟨(Nat.two_pow_pos _).ne'⟩
     ∃ (u₀ u₁ u₂ : Fin U),
+      u₀ ≠ u₁ ∧ u₀ ≠ u₂ ∧ u₁ ≠ u₂ ∧
       (∃ fc0 fc2, fc0 ≠ fc2 ∧ u₀ ∈ multiCubbyAOf U u₀ u₂ zeroKickSeed zeroKickSeed fc0 ∧
         u₂ ∈ multiCubbyAOf U u₀ u₂ zeroKickSeed zeroKickSeed fc2 ∧
         ∃ h0 : u₀ ∈ multiCubbyAOf U u₀ u₂ zeroKickSeed zeroKickSeed fc0,
@@ -332,6 +330,15 @@ private theorem test_toOuterMeasure_snapshotProbeSum_gt_le_multiCubby :
   have hne01 : u₀ ≠ u₁ := fun h => by
     have hval := congrArg Fin.val h
     exact (Nat.two_pow_pos _).ne' hval.symm
+  have hne02 : u₀ ≠ u₂ := fun h => by
+    have hval := congrArg Fin.val h
+    simp [u₀, u₂] at hval
+  have hne12 : u₁ ≠ u₂ := fun h => by
+    have hval := congrArg Fin.val h
+    simp only [u₁, u₂] at hval
+    have hpow : 2 ≤ 2 ^ (SuccinctWhp.bWhp n_max + cubbyExp n_max) :=
+      (by decide : 2 ≤ 2 ^ 1).trans (Nat.pow_le_pow_right two_pos (by omega))
+    omega
   have hs5 := bkt_hs5 (c := 0) le_rfl
   have hcf_pos : 0 < cubbiesPerFac n_max :=
     Nat.zero_lt_of_lt (cubbiesPerFac_bounds (c := 0) (n_max := n_max) le_rfl)
@@ -356,7 +363,7 @@ private theorem test_toOuterMeasure_snapshotProbeSum_gt_le_multiCubby :
     split_ifs with hcond
     · exact Finset.mem_singleton_self u₁
     · exact absurd ⟨rfl, hp1⟩ hcond
-  exact ⟨u₀, u₁, u₂, ⟨fc0, fc2, hfc_ne, h0_mem, h2_mem, h0_mem, hS_ne⟩,
+  exact ⟨u₀, u₁, u₂, hne01, hne02, hne12, ⟨fc0, fc2, hfc_ne, h0_mem, h2_mem, h0_mem, hS_ne⟩,
     multiCubby_snapshotProbeSum_gt_le U u₀ u₁ u₂ hne01⟩
 
 end CslibFrontierTests.DataStructure.WordRAM.KickTreeSnapshotProbeConc

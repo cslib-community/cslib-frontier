@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Communication.Lifting.DagLifting.CuttingPlanes
 import CslibFrontier.Foundations.Data.BitString.Binary
-import Mathlib.Data.Finset.Sum
 
 /-!
 # Local dependence in index-lifted formulas

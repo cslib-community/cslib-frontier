@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Crypto.Computational.ProgrammablePRF.ParallelCorrect
 import CslibFrontier.Crypto.Computational.ProgrammablePRF.ParallelPrivacy
+import CslibFrontierTests.Crypto.NonuniformRandomToRandom
 import CslibFrontierTests.Crypto.ProgrammablePRF
 
 set_option linter.privateModule false
@@ -16,18 +17,21 @@ set_option linter.privateModule false
 /-!
 # Checked tests for the parallel construction of Figure 7
 
-Exercises `CslibFrontier.Crypto.Computational.ProgrammablePRF.Parallel`,
-`…ParallelCorrect` and `…ParallelPrivacy` as a client with a satisfying instance of every
-hypothesis of `parallel_programmingCorrect` and `parallel_generalFunctionalProgPrivate`.
+Exercises `CslibFrontier.Crypto.Computational.ProgrammablePRF.Parallel`, `…ParallelCorrect` and
+`…ParallelPrivacy` as a client with a satisfying instance of every hypothesis of Theorem 5.3's
+correctness and privacy claims (`parallel_programmingCorrect`,
+`parallel_functionalProgPrivate_of_nonuniformRandomToRandom`) and of the chosen-member step of the
+latter, `parallel_generalFunctionalProgPrivate`.
 
-The one-bit scheme `pointBit` and its efficiency, correctness and `0`-XOR privacy certificates
-come from `CslibFrontierTests.Crypto.ProgrammablePRF`, as an instance of the hypotheses of these
-two steps toward Theorem 5.3. They then give `parallel pointBit outLen` programming correctness
-and general functional programming privacy (for families that are random-to-random in the
-chosen-member sense) with δ-loss `0` for every polynomial-time `outLen`. The scheme
-`failAtFalse` of the same test, whose `Prog` fails at the target value `[false]`, illustrates by
-evaluation, at one master key, that programming Figure 7 fails when programming a copy does and
-succeeds when none does.
+The one-bit scheme `pointBit` and its efficiency, correctness and `0`-XOR privacy certificates come
+from `CslibFrontierTests.Crypto.ProgrammablePRF`. They give `parallel pointBit outLen` programming
+correctness, general functional programming privacy for families that are random-to-random in the
+chosen-member sense with δ-loss `0`, and privacy with error `0` with respect to the XOR family on
+`outLen`-bit words, which is `0`-random-to-random member by member
+(`xorFamily_nonuniformRandomToRandom`), for every polynomial-time `outLen`. The scheme `failAtFalse`
+of the same test, whose `Prog` fails at the target value `[false]`, illustrates by evaluation, at
+one master key, that programming Figure 7 fails when programming a copy does and succeeds when none
+does.
 -/
 
 namespace CslibFrontierTests.Crypto.ProgrammablePRFParallel
@@ -53,9 +57,9 @@ example (outLen : ℕ → ℕ) (houtLen : PolynomiallyBounded outLen) :
     (pointBit.parallel outLen).ProgrammingCorrect :=
   parallel_programmingCorrect pointBit outLen (fun _ => rfl) pointBit_programmingCorrect houtLen
 
-/-- Privacy of Figure 7 under the chosen-member hypothesis (`parallel_generalFunctionalProgPrivate`)
-applies to `pointBit`: every polynomial-time number of copies has general functional programming
-privacy with δ-loss `0`. -/
+/-- The chosen-member step of the privacy claim (`parallel_generalFunctionalProgPrivate`) applies to
+`pointBit`: every polynomial-time number of copies has general functional programming privacy
+with δ-loss `0`. -/
 example (outLen : ℕ → ℕ) (houtLen : ComputableInPolyTime outLen encUnary encUnary) :
     (pointBit.parallel outLen).GeneralFunctionalProgPrivate (encParallelProgKey encBits) 0 := by
   have h : (pointBit.parallel outLen).GeneralFunctionalProgPrivate (encParallelProgKey encBits)
@@ -63,6 +67,21 @@ example (outLen : ℕ → ℕ) (houtLen : ComputableInPolyTime outLen encUnary e
     parallel_generalFunctionalProgPrivate pointBit outLen pointBit_isPPT (fun _ => rfl)
       pointBit_programmingCorrect pointBit_xorPrivate houtLen
   have hzero : (fun n => (outLen n : ℝ≥0) * (0 : ℕ → ℝ≥0) n) = 0 := funext fun n => by simp
+  rwa [hzero] at h
+
+/-- Theorem 5.3's privacy claim (`parallel_functionalProgPrivate_of_nonuniformRandomToRandom`)
+applies to `pointBit` with the XOR family on `outLen`-bit words, which is PPT and
+`0`-random-to-random member by member (`xorFamily_nonuniformRandomToRandom`): every polynomial-time
+number of copies has privacy with respect to it with error `0`. -/
+example (outLen : ℕ → ℕ) (houtLen : ComputableInPolyTime outLen encUnary encUnary) :
+    (pointBit.parallel outLen).FunctionalProgPrivate (encParallelProgKey encBits) encBits
+      (xorFamily outLen) 0 := by
+  have h := parallel_functionalProgPrivate_of_nonuniformRandomToRandom pointBit outLen
+    pointBit_isPPT (fun _ => rfl) pointBit_programmingCorrect pointBit_xorPrivate houtLen encBits
+    (xorFamily outLen) (xorFamily_isPPT houtLen)
+    (CslibFrontierTests.Crypto.NonuniformRandomToRandom.xorFamily_nonuniformRandomToRandom outLen)
+  have hzero : (fun n => (outLen n : ℝ≥0) * (0 : ℕ → ℝ≥0) n + (0 : ℕ → ℝ≥0) n) = 0 :=
+    funext fun n => by simp
   rwa [hzero] at h
 
 end CslibFrontierTests.Crypto.ProgrammablePRFParallel

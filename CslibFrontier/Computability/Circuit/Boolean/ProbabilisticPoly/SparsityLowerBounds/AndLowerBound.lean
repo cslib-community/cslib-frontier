@@ -266,12 +266,12 @@ theorem andBool_degree_error_lb {a b : R} (hab : a ≠ b)
   simpa only [Nat.cast_zero, mul_zero, zero_mul, add_zero] using h
 
 /-- **Alman–Chattopadhyay–Williams (ITCS 2025, Theorems 3 & 16):** for every commutative ring `R`,
-every distinct basis `a ≠ b : R`, and all `d > 0` and `e > 0`, there exists `c ≥ 1` such that for
-all sufficiently large `m`, `andBool m` has no `R`-probabilistic polynomial (with `a` = false,
+every distinct basis `a ≠ b : R`, every real `d`, and every `e > 0`, there exists `c ≥ 1` such that
+for all sufficiently large `m`, `andBool m` has no `R`-probabilistic polynomial (with `a` = false,
 `b` = true) simultaneously achieving sparsity `≤ 2 ^ (d * m / c)`, degree `≤ m / c`, and error
 `≤ 2 ^ (-e * m / c)`. -/
 theorem not_exists_probPoly_andBool {a b : R} (hab : a ≠ b)
-    {d e : ℝ} (hd : 0 < d) (he : 0 < e) :
+    {d e : ℝ} (he : 0 < e) :
     ∃ c : ℝ, 1 ≤ c ∧ ∃ m₀ : ℕ, ∀ m ≥ m₀,
       ∀ {S D : ℕ} {ε : ℝ} (P : ProbPoly R (Fin m)),
         (S : ℝ) ≤ (2 : ℝ) ^ (d * (m : ℝ) / c) →
@@ -280,8 +280,10 @@ theorem not_exists_probPoly_andBool {a b : R} (hab : a ≠ b)
         P.SparsityLe S →
         P.DegreeLe D →
         ¬ P.ComputesWithError a b (andBool m) ε := by
-  -- Phase 1: Choose subcube fraction `p` and constant `c ≥ 1` from `(d, e)`.
-  let K : ℝ := (18 / e) * (2 : ℝ) ^ (3 * d / e)
+  let d' : ℝ := max 1 d
+  have hd : 0 < d' := lt_of_lt_of_le zero_lt_one (le_max_left _ _)
+  -- Phase 1: Choose subcube fraction `p` and constant `c ≥ 1` from `(d', e)`.
+  let K : ℝ := (18 / e) * (2 : ℝ) ^ (3 * d' / e)
   have hK_pos : 0 < K := by positivity
   let p : ℝ := min (1 / 2) K⁻¹
   have hp_pos : 0 < p := lt_min (by norm_num) (inv_pos.2 hK_pos)
@@ -336,17 +338,21 @@ theorem not_exists_probPoly_andBool {a b : R} (hab : a ≠ b)
     have hchoose_le : (Nat.choose D r : ℝ) ≤ (9 / e) ^ r :=
       choose_le_pow_of_three_mul_le hDr
     have hkm_le : (k : ℝ) / (m : ℝ) ≤ p := (div_le_iff₀ hm_pos).2 (Nat.floor_le (by positivity))
-    have hS_le : (S : ℝ) ≤ ((2 : ℝ) ^ (3 * d / e)) ^ r := by
-      simpa only [one_mul] using sparsity_le_mul_rpow_r hd he hc_pos zero_le_one
-        (by simpa only [one_mul] using hS_bd) hr_lower
-    have hbase : (2 : ℝ) ^ (3 * d / e) * (9 / e) * p ≤ 1 / 2 := by
-      have h1 : (2 : ℝ) ^ (3 * d / e) * (9 / e) * p = (p * K) / 2 := by
+    have hS_le : (S : ℝ) ≤ ((2 : ℝ) ^ (3 * d' / e)) ^ r := by
+      have hS1 : (S : ℝ) ≤ (1 : ℝ) * (2 : ℝ) ^ (d * (m : ℝ) / c) := by
+        simpa only [one_mul] using hS_bd
+      have hS_bd' : (S : ℝ) ≤ (1 : ℝ) * (2 : ℝ) ^ (d' * (m : ℝ) / c) := by
+        simpa only [max_self] using sparsity_le_max_one_rpow hm_pos.le hc_pos hS1
+      simpa only [one_mul] using
+        sparsity_le_mul_rpow_r hd he hc_pos zero_le_one hS_bd' hr_lower
+    have hbase : (2 : ℝ) ^ (3 * d' / e) * (9 / e) * p ≤ 1 / 2 := by
+      have h1 : (2 : ℝ) ^ (3 * d' / e) * (9 / e) * p = (p * K) / 2 := by
         simp only [K]
         ring
       linarith
     calc (S : ℝ) * (Nat.choose D r : ℝ) * ((k : ℝ) / (m : ℝ)) ^ r
-        ≤ ((2 : ℝ) ^ (3 * d / e)) ^ r * (9 / e) ^ r * p ^ r := by gcongr
-      _ = ((2 : ℝ) ^ (3 * d / e) * (9 / e) * p) ^ r := by rw [← mul_pow, ← mul_pow]
+        ≤ ((2 : ℝ) ^ (3 * d' / e)) ^ r * (9 / e) ^ r * p ^ r := by gcongr
+      _ = ((2 : ℝ) ^ (3 * d' / e) * (9 / e) * p) ^ r := by rw [← mul_pow, ← mul_pow]
       _ ≤ (1 / 2 : ℝ) ^ r := pow_le_pow_left₀ (by positivity) hbase r
       _ ≤ (1 / 2 : ℝ) ^ (3 : ℕ) := pow_le_pow_of_le_one (by norm_num) (by norm_num) hr_ge_3
       _ = 1 / 8 := by norm_num

@@ -49,10 +49,12 @@ with an explicit assignment bijection (`CSP.toOneHotCNFEquiv`).
   `max q (max k 2)` and declared-variable bounds.
 * `Cslib.Logic.PL.CSP.vars_toOneHotCNF_toFinset`: exact occurring variable set `range (N * q)`
   for `0 < q`.
-* `Cslib.Logic.PL.CSP.eval_toOneHotCNF`, `Cslib.Logic.PL.CSP.modelCountOn_toOneHotCNF`,
+* `Cslib.Logic.PL.CSP.eval_toOneHotCNF`: syntactic evaluation unfolding into one-hot block
+  constraints on `range N` and `forbidOneHotClause` constraints.
+* `Cslib.Logic.PL.CSP.eval_toOneHotCNF_iff`, `Cslib.Logic.PL.CSP.modelCountOn_toOneHotCNF`,
   `Cslib.Logic.PL.CSP.modelCount_toOneHotCNF`,
-  `Cslib.Logic.PL.CSP.modelCountOn_toOneHotCNFBounded`: exact evaluation and model-count
-  preservation.
+  `Cslib.Logic.PL.CSP.modelCountOn_toOneHotCNFBounded`: semantic evaluation equivalence and
+  model-count preservation for `0 < q` and variables `< N`.
 
 ## References
 
@@ -231,8 +233,11 @@ private theorem eval_forbidOneHotClause_eq_false_iff {q : ℕ} (vs : List ℕ) (
         Bool.not_eq_false, decide_eq_true_eq]
       exact and_congr_right fun _ => ih ts hlen fun u hu => hrep u (List.mem_cons_of_mem _ hu)
 
-/-- **Evaluation correctness of `toOneHotCNF`**: for `0 < q`, `σ` satisfies `toOneHotCNF q N F sem`
-iff every `v < N` has a unique true one-hot bit `a < q` and the induced assignment satisfies `F`. -/
+/-- **Syntactic evaluation unfolding of `toOneHotCNF`**: `σ` satisfies `toOneHotCNF q N F sem` iff
+every `v < N` has a unique true one-hot bit `a < q` and, for every `c ∈ F` and tuple
+`ts : List (Fin q)` with `ts.length = c.scope.length` and `sem c.rel ts = false`, `σ` satisfies
+`forbidOneHotClause q c.scope ts`. See `eval_toOneHotCNF_iff` and `toOneHotCNFEquiv` for the
+semantic equivalence with `F.eval` under `0 < q` and `∀ v ∈ F.vars, v < N`. -/
 theorem eval_toOneHotCNF {q N : ℕ} {F : CSP Rel ℕ} (sem : Rel → List (Fin q) → Bool)
     (σ : ℕ → Bool) :
     (toOneHotCNF q N F sem).eval σ = true ↔
@@ -255,6 +260,52 @@ theorem eval_toOneHotCNF {q N : ℕ} {F : CSP Rel ℕ} (sem : Rel → List (Fin 
     refine ⟨⟨v * q + a, ⟨a, ha, rfl⟩, hsa⟩, ?_⟩
     rintro _ ⟨a₁, ha₁, rfl⟩ _ ⟨a₂, ha₂, rfl⟩ h1 h2
     rw [huniq a₁ ha₁ a₂ ha₂ h1 h2]
+
+/-- **Semantic evaluation equivalence of `toOneHotCNF`**: when `0 < q` and all variables of `F`
+are `< N`, `σ` satisfies `toOneHotCNF q N F sem` iff there is a `Fin q`-valued assignment `τ`
+satisfying `F` such that on `v < N`, `σ (v * q + a.val)` holds iff `τ v = a`. -/
+theorem eval_toOneHotCNF_iff {q N : ℕ} (hq : 0 < q) (F : CSP Rel ℕ)
+    (sem : Rel → List (Fin q) → Bool) (hvars : ∀ v ∈ F.vars, v < N) (σ : ℕ → Bool) :
+    (toOneHotCNF q N F sem).eval σ = true ↔
+      ∃ τ : ℕ → Fin q, F.eval sem τ = true ∧
+        ∀ v < N, ∀ a : Fin q, σ (v * q + a.val) = decide (τ v = a) := by
+  classical
+  constructor
+  · intro hσ
+    obtain ⟨hblk, hcls⟩ := (eval_toOneHotCNF sem σ).mp hσ
+    let τ : ℕ → Fin q := fun v =>
+      if hv : v < N then ⟨(hblk v hv).1.choose, (hblk v hv).1.choose_spec.1⟩ else ⟨0, hq⟩
+    have hrep : ∀ v < N, ∀ a : Fin q, σ (v * q + a.val) = decide (τ v = a) := by
+      intro v hv a
+      have hspec := (hblk v hv).1.choose_spec
+      simp only [τ, hv, ↓reduceDIte]
+      rw [Bool.eq_iff_iff, decide_eq_true_eq, Fin.ext_iff]
+      exact ⟨fun ha => ((hblk v hv).2 a.val a.isLt _ hspec.1 ha hspec.2).symm,
+        fun heq => heq ▸ hspec.2⟩
+    refine ⟨τ, ?_, hrep⟩
+    rw [eval, List.all_eq_true]
+    intro c hc
+    by_contra hcs
+    have hfalse : sem c.rel (c.scope.map τ) = false := Bool.eq_false_iff.mpr hcs
+    have hcl := hcls c hc (c.scope.map τ) (List.length_map _) hfalse
+    have hclF := (eval_forbidOneHotClause_eq_false_iff c.scope (c.scope.map τ)
+      (List.length_map _) σ τ fun v hv =>
+        hrep v (hvars v (List.mem_flatMap.mpr ⟨c, hc, hv⟩))).mpr rfl
+    exact Bool.noConfusion (hcl.symm.trans hclF)
+  · rintro ⟨τ, hτ, hrep⟩
+    rw [eval_toOneHotCNF]
+    refine ⟨fun v hv => ⟨⟨(τ v).val, (τ v).isLt, ?_⟩, fun a₁ ha₁ a₂ ha₂ h1 h2 => ?_⟩,
+      fun c hc ts hlen hfalse => by_contra fun hcs => ?_⟩
+    · simpa using hrep v hv (τ v)
+    · rw [hrep v hv ⟨a₁, ha₁⟩, decide_eq_true_eq] at h1
+      rw [hrep v hv ⟨a₂, ha₂⟩, decide_eq_true_eq] at h2
+      exact congrArg Fin.val (h1.symm.trans h2)
+    · have hf := (eval_forbidOneHotClause_eq_false_iff c.scope ts hlen σ τ
+        fun v hv => hrep v (hvars v (List.mem_flatMap.mpr ⟨c, hc, hv⟩))).mp
+        (Bool.eq_false_iff.mpr hcs)
+      have hsat : c.eval sem τ = true := (List.all_eq_true.mp hτ) c hc
+      rw [Constraint.eval, hf, hfalse] at hsat
+      cases hsat
 
 private theorem eval_toOneHotEncode {q N : ℕ} (hq : 0 < q) (F : CSP Rel ℕ)
     (sem : Rel → List (Fin q) → Bool) (hvars : ∀ v ∈ F.vars, v < N)

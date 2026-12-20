@@ -78,12 +78,12 @@ register_result "andreev-depth-two-threshold-windowed-average-upper-bound" where
   scope := "Library-original windowed depth-two weighted threshold circuit upper bounds for \
     Boolean.andreev b m on n = 2^b + b * m bits. For r ≤ b and window half-width B, \
     andreevWindowedCircuit b m r B has depth ≤ 2, 4 * 2^r * B + 1 gates, and at most \
-    (4 * 2^r * B) * (n + 1) active wires. Whenever 0 ≤ t and 3 * t + 1/2 ≤ B: at r = b, it \
-    disagrees with andreev b m on at most 2^b * (2 * 2^n) * (exp(-2 t^2 / 2^b) + exp(-2 t^2 / \
-    (b * m))) inputs (yielding O(n^(3/2) √log(n/δ)) gates for 1 - δ agreement); for r < b, it \
-    agrees with andreev b m on at least 2^n * (1/2 + 1 / (2 √(2 * 2^(b - r)))) minus the \
-    corresponding 2^r-scaled Hoeffding tail (and the exact central-binomial agreement bound). \
-    Nonuniform explicit finite bounds under uniform input measure."
+    (4 * 2^r * B) * (n + 1) active wires. Whenever 0 < b, 0 < m, 0 ≤ t, and 3 * t + 1/2 ≤ B: \
+    at r = b, it disagrees with andreev b m on at most 2^b * (2 * 2^n) * (exp(-2 t^2 / 2^b) + \
+    exp(-2 t^2 / (b * m))) inputs (yielding O(n^(3/2) √log(n/δ)) gates for 1 - δ agreement); \
+    for r < b, it agrees with andreev b m on at least 2^n * (1/2 + 1 / (2 √(2 * 2^(b - r)))) \
+    minus the corresponding 2^r-scaled Hoeffding tail (and the exact central-binomial agreement \
+    bound). Nonuniform explicit finite bounds under uniform input measure."
 
 register_result "andreev-depth-two-threshold-average-lower-bound" where
   title := "Average-case and exact depth-two weighted threshold gate and wire lower bounds for \
@@ -230,8 +230,9 @@ register_result "andreev-depth-two-threshold-sign-coherent-lower-bound" where
     IsSignCoherent (andreevBlockVar b m): inside each address block, a bottom gate's input \
     weights are all ≥ 0 or all ≤ 0 (table-bit weights unrestricted). Proves m^b D_0 ≤ \
     (m^b - (m - 1)^b) G and m D_0 ≤ b G with D_0 = max 0 (2^b - b - 1 - log_2(G + 1)) / \
-    (b + log_2(G + 1)), hence G ≥ min (2^(2b)) (m (2^b - 3b - 1) / (3 b^2)), and at balance \
-    b * m = 2^b, G ≥ 2^b (2^b - 3b - 1) / (3 b^3) = Ω(n^2 / log^3 n) (non-trivial for b ≥ 4). \
+    (b + log_2(G + 1)), hence G ≥ min (2^(2b)) (m (2^b - 3b - 1) / (3 b^2)) for 0 < b, and at \
+    balance b * m = 2^b, G ≥ 2^b (2^b - 3b - 1) / (3 b^3) = Ω(n^2 / log^3 n) (non-trivial for \
+    b ≥ 4). \
     Restricted to sign-coherent bottom gates; makes no super-n^(3/2) claim for general \
     non-sign-coherent depth-two threshold circuits."
 

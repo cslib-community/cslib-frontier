@@ -184,14 +184,14 @@ theorem runDM_append (q : ℕ) (ops₁ ops₂ : List ChannelOp)
   simp only [runDM, List.map_append, RealChannelStep.runDM_append]
 
 private def toChannelOpCode : ChannelOp → ChannelOpCode
-  | .hadamard t => .unitary (false, ⟨true, t, []⟩)
-  | .not t => .unitary (false, ⟨false, t, []⟩)
-  | .cnot c t => .unitary (false, ⟨false, t, [c]⟩)
-  | .toffoli c₁ c₂ t => .unitary (false, ⟨false, t, [c₁, c₂]⟩)
+  | .hadamard t => .unitary ⟨false, ⟨true, t, []⟩⟩
+  | .not t => .unitary ⟨false, ⟨false, t, []⟩⟩
+  | .cnot c t => .unitary ⟨false, ⟨false, t, [c]⟩⟩
+  | .toffoli c₁ c₂ t => .unitary ⟨false, ⟨false, t, [c₁, c₂]⟩⟩
   | .measure t => .measure t
   | .reset t => .reset t
-  | .condNot c t => .condGate c (false, ⟨false, t, []⟩)
-  | .condHadamard c t => .condGate c (false, ⟨true, t, []⟩)
+  | .condNot c t => .condGate c ⟨false, ⟨false, t, []⟩⟩
+  | .condHadamard c t => .condGate c ⟨false, ⟨true, t, []⟩⟩
 
 private theorem wellFormed_toChannelOpCode {q : ℕ} {op : ChannelOp} (hwf : op.WellFormed q) :
     op.toChannelOpCode.WellFormed q := by
@@ -317,8 +317,8 @@ theorem acceptProb_one_nil : acceptProb 1 [] = 0 := by
 /-- Single `not 0` channel on `1` qubit accepts with probability `1`. -/
 theorem acceptProb_one_not : acceptProb 1 [.not 0] = 1 := by
   rw [acceptProb_eq_channelOpCode]
-  have h := ChannelOpCode.acceptProb_map_unitary 1 [(false, ⟨false, 0, []⟩)]
-  have h0 : PhaseGateCode.acceptProb 1 [(false, ⟨false, 0, []⟩)] [] =
+  have h := ChannelOpCode.acceptProb_map_unitary 1 [⟨false, ⟨false, 0, []⟩⟩]
+  have h0 : PhaseGateCode.acceptProb 1 [⟨false, ⟨false, 0, []⟩⟩] [] =
       Cslib.Quantum.acceptProb 1 [⟨false, 0, []⟩] [] :=
     PhaseGateCode.acceptProb_ofCodes 1 [⟨false, 0, []⟩] []
   have hnil : Cslib.Quantum.acceptProb 1 [] [] = 0 := by

@@ -9,10 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Randomized.BoundedDist
-public import CslibFrontier.Computability.WordRAM.Resizable.Rename
 public import CslibFrontier.Computability.WordRAM.WordSize.Compile
 public import CslibFrontier.Computability.WordRAM.WordSize.Oversample.Dist
-import CslibFrontier.Computability.WordRAM.Resizable.RandomizedRename
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.WramOmega
 
@@ -20,21 +18,20 @@ import CslibFrontier.Tactic.WramOmega
 # Bidirectional randomized layout parameters and multi-limb `multiRandCode`
 
 Layout constants, decoders, opaque compiler front doors (`multiRandCode`, `compileCodeRand`), and
-dyadic worst-case, fixed-memory distributional, and frontier-preserving resizable specifications
-of the scratch-embedded multi-limb oversampling gadget `multiRandCode`, depending only on
-`Oversample.Dist`.
+dyadic worst-case and fixed-memory distributional specifications of the scratch-embedded multi-limb
+oversampling gadget `multiRandCode`, depending only on `Oversample.Dist`.
 
 ## Main definitions
 
 * `Cslib.WordRAM.WordSize.oversampleCap`, `randBidirRegs`, `multiRandFirstTrySteps`,
   `multiRandExpectedSteps`, `randMultiFirstTryFactor`, `randMultiStepFactor`,
-  `randBidirOverhead`, `decodeMultiData`, `bidirHaltedFiber`, `IsLoopUntilFree`,
+  `randBidirOverhead`, `decodeMultiData`, `bidirHaltedFiber`,
   `multiRandCode`, `compileCodeRand`, `compileCodeRandExpected`, `compileCodeRandPow2`.
 
 ## Main results
 
 * `multiRandCode_execRandBounded_two_pow`, `multiRandCode_execCodeDistBounded`,
-  `multiRandCode_execCodeDist`, `multiRandCode_execRCodeDist`.
+  `multiRandCode_execCodeDist`.
 -/
 
 public section
@@ -44,26 +41,25 @@ namespace Cslib.WordRAM.WordSize
 open Cslib.WordRAM
 open Cslib.WordRAM.Multiword (radix value Bounded value_congr one_lt_radix)
 open Cslib.WordRAM.Multiword.Exact (divModRegs)
-open Cslib.WordRAM.Resizable
 open scoped ENNReal
 
 /-! ## Section 1: Layout parameters, decoders, and compilers -/
 
-/-- Capacity multiplier `2 * C + a + 1` passed to `compileCodeWithRand` and `compileRCodeWithRand`
-so `oversampleCode (3 * C) a` and its full-width input/output copy windows fit in the multi-limb
-scratch bank. -/
-abbrev oversampleCap (C a : ℕ) : ℕ := 2 * C + a + 1
+/-- Capacity multiplier `2 * C + a + 1` passed to `compileCodeWithRand` (and address-space
+`compileMultiWithRand`) so `oversampleCode (3 * C) a` and its full-width input/output copy windows
+fit in the multi-limb scratch bank. -/
+@[wram_arith] abbrev oversampleCap (C a : ℕ) : ℕ := 2 * C + a + 1
 
 /-- Physical register count of `compileCodeRand isExact C a`. -/
 abbrev randBidirRegs (r C a : ℕ) : ℕ := bidirRegs r (oversampleCap C a)
 
 /-- Worst-case instruction count of `multiRandCode C a` when the first oversampling trial accepts
 (adding `copyToScratch`, high-limb tail clearing, and `copyFromScratch`). -/
-abbrev multiRandFirstTrySteps (C a : ℕ) : ℕ :=
+@[wram_arith] abbrev multiRandFirstTrySteps (C a : ℕ) : ℕ :=
   oversampleFirstTrySteps (3 * C) a + 15 * C + 9 * a + 11
 
 /-- Width-uniform expected instruction upper bound of `multiRandCode C a` (every `a : ℕ`). -/
-abbrev multiRandExpectedSteps (C a : ℕ) : ℕ :=
+@[wram_arith] abbrev multiRandExpectedSteps (C a : ℕ) : ℕ :=
   oversampleExpectedSteps (3 * C) a + 15 * C + 9 * a + 11
 
 /-- Per-source-step first-try instruction dilation factor on the multi-limb path. -/
@@ -95,13 +91,6 @@ abbrev randBidirOverhead (r C a : ℕ) : ℕ :=
     (∀ addr, S ≤ addr → y.mem addr = srcMem addr) ∧
     ∀ addr < base, d.mem addr = tgtMem addr}
 
-/-- Structural predicate asserting that `c : Code B r` contains no `Code.loopUntil` node. -/
-@[expose] def IsLoopUntilFree {B : Basis} {r : ℕ} : Code B r → Prop
-  | .skip | .op _ | .rand _ _ => True
-  | .seq c₁ c₂ | .branch _ c₁ c₂ => IsLoopUntilFree c₁ ∧ IsLoopUntilFree c₂
-  | .loop _ body => IsLoopUntilFree body
-  | .loopUntil _ _ => False
-
 /-- Scratch offset of the `oversampleCode` input window. -/
 abbrev osInOff (C a : ℕ) : ℕ :=
   divModRegs (oversampleDigits (3 * C) a + 1) (3 * C + 1) + 3
@@ -111,34 +100,25 @@ abbrev osOutOff (C a : ℕ) : ℕ :=
   divModRegs (oversampleDigits (3 * C) a + 1) (3 * C + 1) + 6 + 5 * (3 * C) + 9 * a
 
 /-- Number of high-order scratch limbs zeroed after `oversampleCode`. -/
-abbrev osTailLen (C a : ℕ) : ℕ := 3 * C + 3 * a + 3
+@[wram_arith] abbrev osTailLen (C a : ℕ) : ℕ := 3 * C + 3 * a + 3
 
-attribute [local wram_arith] oversampleCap osTailLen multiRandFirstTrySteps multiRandExpectedSteps
-  multiStepFactor divModRegs
+attribute [local wram_arith] divModRegs
 
 /-- The oversampling input slice fits inside the multi-limb scratch bank. -/
 theorem osInOff_le (C a : ℕ) :
-    osInOff C a + 3 * oversampleCap C a ≤ 7 * (3 * oversampleCap C a) + 14 := by
-  dsimp [osInOff, oversampleDigits, divModRegs, oversampleCap]
-  omega
+    osInOff C a + 3 * oversampleCap C a ≤ 7 * (3 * oversampleCap C a) + 14 := by grind
 
 /-- The `oversampleCode` register bank fits inside the multi-limb scratch bank. -/
 theorem osRegs_le (C a : ℕ) :
-    oversampleRegs (3 * C) a ≤ 7 * (3 * oversampleCap C a) + 14 := by
-  dsimp [oversampleRegs, oversampleCap]
-  omega
+    oversampleRegs (3 * C) a ≤ 7 * (3 * oversampleCap C a) + 14 := by grind
 
 /-- The cleared high-order output tail fits inside the multi-limb scratch bank. -/
 theorem osTail_le (C a : ℕ) :
-    osOutOff C a + 3 * C + osTailLen C a ≤ 7 * (3 * oversampleCap C a) + 14 := by
-  dsimp [osOutOff, osTailLen, oversampleDigits, divModRegs, oversampleCap]
-  omega
+    osOutOff C a + 3 * C + osTailLen C a ≤ 7 * (3 * oversampleCap C a) + 14 := by grind
 
 /-- The oversampling output slice fits inside the multi-limb scratch bank. -/
 theorem osOut_le (C a : ℕ) :
-    osOutOff C a + 3 * oversampleCap C a ≤ 7 * (3 * oversampleCap C a) + 14 := by
-  dsimp [osOutOff, oversampleDigits, divModRegs, oversampleCap]
-  omega
+    osOutOff C a + 3 * oversampleCap C a ≤ 7 * (3 * oversampleCap C a) + 14 := by grind
 
 /-- Zero a contiguous slice of multi-limb scratch registers. -/
 abbrev clearScratchSlice {r d : ℕ} (start len : ℕ) (h : start + len ≤ 7 * d + 14) :
@@ -200,9 +180,7 @@ theorem compileCodeRand_def (isExact : Bool) (C a : ℕ) {r : ℕ} (c : Code (wo
 /-- `w₁ ≤ C * w₂` implies `w₁ ≤ oversampleCap C a * w₂`. -/
 theorem cap_mul_le {C a w₁ w₂ : ℕ} (hC : w₁ ≤ C * w₂) :
     w₁ ≤ oversampleCap C a * w₂ :=
-  hC.trans (Nat.mul_le_mul_right w₂ (by
-    dsimp [oversampleCap]
-    omega))
+  hC.trans (Nat.mul_le_mul_right w₂ (by grind))
 
 /-- Three `C` radix limbs span at least `2 ^ w₁` values. -/
 theorem width_le_radix_three_mul {C w₁ w₂ : ℕ} (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) :
@@ -231,13 +209,12 @@ private theorem clearScratchSlice_exec {r d w₂ L start len : ℕ} (h : start +
         j.val < r * d + 4 + start ∨ r * d + 4 + start + len ≤ j.val → y.regs j = x.regs j := by
   let ds := List.ofFn (scratchSlice r d start len h)
   obtain ⟨y, hy, hy0, hym, hyf⟩ := Cslib.WordRAM.Multiword.Exact.exec_clearCode (w := w₂) ds x
-  refine ⟨y, ?_, hym, fun j h1 h2 =>
-    hy0 j (List.mem_ofFn.mpr ⟨⟨j.val - (r * d + 4 + start), by omega⟩, Fin.ext (by
-      dsimp [scratchSlice, multiScratch]
-      omega)⟩), fun j hj => hyf j fun hmem => by
-    obtain ⟨k, rfl⟩ := List.mem_ofFn.mp hmem
-    dsimp [scratchSlice, multiScratch] at hj
-    omega⟩
+  refine ⟨y, ?_, hym,
+    fun j h1 h2 => hy0 j (List.mem_ofFn.mpr ⟨⟨j.val - (r * d + 4 + start), by omega⟩,
+      Fin.ext (by grind)⟩),
+    fun j hj => hyf j fun hmem => by
+      obtain ⟨_, rfl⟩ := List.mem_ofFn.mp hmem
+      grind⟩
   simpa [ds] using ExecBounded.of_execWithin_regOnly (L := L)
     (Cslib.WordRAM.Multiword.Exact.isRegOnly_clearCode ds) hy
 
@@ -248,10 +225,7 @@ theorem multiRel_extend_scratch' {r d m base S w₁ w₂ : ℕ} (hm : m ≤ 7 * 
     MultiRel r d base S w₁ w₂ src (u.extend (scratchEmbed r d m hm) x) :=
   multiRel_frame_ge hrel
     (Data.Bounded.extend (scratchEmbed_injective r d m hm) hub hrel.tgt_bounded)
-    (fun j hj => Function.extend_apply' u.regs x.regs j fun ⟨k, hk⟩ => by
-      have hv := congrArg Fin.val hk
-      dsimp [scratchEmbed] at hv
-      omega) hmem
+    (fun _ _ => by grind) hmem
 
 private theorem cond_steps_le_multiStepFactor (C a maxBits : ℕ) :
     6 * (3 * oversampleCap C a) + 7 ≤ multiStepFactor (oversampleCap C a) maxBits := by
@@ -261,6 +235,25 @@ private theorem cond_steps_le_multiStepFactor (C a maxBits : ℕ) :
 theorem randMultiStepFactor_ge_cond (C a maxBits : ℕ) :
     6 * (3 * oversampleCap C a) + 7 ≤ randMultiStepFactor C a maxBits :=
   (cond_steps_le_multiStepFactor C a maxBits).trans (le_max_left _ _)
+
+/-- ENNReal geometric-loop step budget: body-plus-condition overhead fits within
+`randMultiStepFactor C a maxBits` times the source geometric-loop bound, leaving room to absorb
+the initial condition check `6 * (3 * oversampleCap C a) + 5`. -/
+theorem randMulti_loopGeometric_cost_le (C a maxBits : ℕ) (B_body p_exit : ℝ≥0∞) :
+    let sC : ℕ := 6 * (3 * oversampleCap C a) + 5
+    let F : ℕ := randMultiStepFactor C a maxBits
+    ((F : ℝ≥0∞) * B_body + sC + 2) / p_exit + 2 ≤
+      (F : ℝ≥0∞) * ((B_body + 2) / p_exit + 2) - sC := by
+  intro sC F
+  refine ENNReal.le_sub_of_add_le_right (ENNReal.natCast_ne_top sC) ?_
+  have hF2 : (sC : ℝ≥0∞) + 2 ≤ (F : ℝ≥0∞) * 2 := by
+    have := randMultiStepFactor_ge_cond C a maxBits
+    exact_mod_cast (show sC + 2 ≤ F * 2 by omega)
+  rw [mul_add (F : ℝ≥0∞), ← mul_div_assoc (F : ℝ≥0∞), mul_add (F : ℝ≥0∞)]
+  calc ((F : ℝ≥0∞) * B_body + sC + 2) / p_exit + 2 + sC
+      = ((F : ℝ≥0∞) * B_body + (sC + 2)) / p_exit + (sC + 2) := by ac_rfl
+    _ ≤ ((F : ℝ≥0∞) * B_body + F * 2) / p_exit + F * 2 :=
+        add_le_add (ENNReal.div_le_div_right (add_le_add le_rfl hF2) _) hF2
 
 /-- The first-try step factor dominates condition evaluation plus dispatch. -/
 theorem randMultiFirstTryFactor_ge_cond (C a maxBits : ℕ) :
@@ -283,24 +276,14 @@ theorem multiRand_prepare {r C a base S w₁ w₂ L : ℕ} (hw₂ : 2 ≤ w₂) 
   obtain ⟨y, hy, hym, hmap, hframe⟩ := copyToScratch_exec (L := L) (osInOff_le C a) s x
   have hrel_y : MultiRel r D base S w₁ w₂ src y :=
     multiRel_frame_ge hrel (ExecBounded.bounded hy hrel.tgt_bounded)
-      (fun j hj => hframe j (Or.inl (by
-        dsimp only [D] at hj
-        dsimp only [osInOff, divModRegs, oversampleDigits]
-        omega))) hym
+      (fun j hj => hframe j (Or.inl (by grind))) hym
   have htake_eq : (oversampleIn (3 * C) a).map (y.comap emb).regs =
       ((multiLimbList r D s).map x.regs).take (3 * C) := by
     rw [← hmap]
-    apply List.ext_getElem (by
-      dsimp only [D, oversampleCap]
-      simp
-      omega)
-    intro i hi₁ hi₂
-    simp only [List.getElem_map, List.getElem_take, List.getElem_ofFn, Data.comap, Function.comp,
-      emb, scratchEmbed, scratchSlice, oversampleIn, osInOff]
+    refine List.ext_getElem (by simp [D]; grind) fun i _ _ => ?_
+    simp only [List.getElem_map, List.getElem_take, List.getElem_ofFn, Data.comap_regs]
     congr 1
-    apply Fin.ext
-    dsimp only [D]
-    omega
+    exact Fin.ext (by grind)
   have hbd_all : ∀ v ∈ (multiLimbList r D s).map x.regs, v < radix w₂ :=
     List.forall_mem_map.mpr (hrel.limbs_bounded s)
   have hbd_in : Bounded (radix w₂) (y.comap emb) (oversampleIn (3 * C) a) := by
@@ -354,41 +337,22 @@ theorem multiRand_finish {r C a base S w₁ w₂ L : ℕ} (d s : Fin r)
     (L := L) (osTail_le C a) (u.extend emb y)
   have hrel_2 : MultiRel r D base S w₁ w₂ src y₂ :=
     multiRel_frame_ge hrel_u (ExecBounded.bounded hy₂ hrel_u.tgt_bounded)
-      (fun j hj => hy2f j (Or.inl (by
-        dsimp only [D, osOutOff, divModRegs, oversampleDigits] at hj ⊢
-        omega))) hym₂
+      (fun j hj => hy2f j (Or.inl (by grind))) hym₂
   have hslice_take : ((List.ofFn (scratchSlice r D (osOutOff C a) D (osOut_le C a))).map
       y₂.regs).take (3 * C) = (oversampleOut (3 * C) a).map u.regs := by
-    apply List.ext_getElem (by
-      dsimp [D, oversampleCap]
-      simp
-      omega)
-    intro i hi₁ hi₂
+    refine List.ext_getElem (by simp [D]; grind) fun i _ hi₂ => ?_
     have hi : i < 3 * C := by simpa using hi₂
-    have hj := hy2f (scratchSlice r D (osOutOff C a) D (osOut_le C a)
-      ⟨i, by
-        dsimp [D, oversampleCap]
-        omega⟩) (Or.inl (by
-      dsimp [scratchSlice]
-      omega))
-    have hext := extend_slice_map (r := r) (d := D) (osRegs_le C a)
-      (off := osOutOff C a) (len := 3 * C) (by
-        dsimp [osOutOff, oversampleRegs, oversampleDigits, divModRegs]
-        omega) u y
-    have hgi := congrArg (fun l => l[i]?) hext
-    simp only [List.getElem?_map, List.getElem?_ofFn, hi, ↓reduceDIte, Option.map_some,
-      Option.some.injEq] at hgi
     simp only [List.getElem_take, List.getElem_map, List.getElem_ofFn, oversampleOut]
-    exact hj.trans hgi
+    have hstep := hy2f (scratchSlice r D (osOutOff C a) D (osOut_le C a) ⟨i, by grind⟩)
+      (Or.inl (by grind))
+    grind
   have hslice_drop : ∀ w ∈ ((List.ofFn (scratchSlice r D (osOutOff C a) D (osOut_le C a))).map
       y₂.regs).drop (3 * C), w = 0 := by
     intro val hval
     obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hval
-    simp only [List.getElem_drop, List.getElem_map, List.getElem_ofFn, scratchSlice]
+    simp only [List.getElem_drop, List.getElem_map, List.getElem_ofFn]
     simp only [List.length_drop, List.length_map, List.length_ofFn] at hi
-    exact hy20 _ (by simp [Nat.add_assoc]) (by
-      dsimp only [osTailLen, D, oversampleCap] at hi ⊢
-      omega)
+    exact hy20 _ (by grind) (by grind)
   have hsp := List.take_append_drop (3 * C)
     ((List.ofFn (scratchSlice r D (osOutOff C a) D (osOut_le C a))).map y₂.regs)
   have hbd_out : Bounded (radix w₂) y₂
@@ -632,98 +596,5 @@ theorem multiRandCode_execCodeDist {r C a base S w₁ w₂ : ℕ} (hw₂ : 2 ≤
         (ProbComp.unifFin b).eval.map fun k => src.set d k.val :=
   let ⟨μ, hμ, hs, hm⟩ := multiRandCode_execCodeDistBounded (L := 0) hw₂ hC d s hrel
   ⟨μ, hμ.toExecCodeDist, hs, hm⟩
-
-/-- Lifting `Code` to `RCode` commutes with register renaming. -/
-theorem rCode_ofCode_rename {B : Basis} {m n : ℕ} (f : Fin m → Fin n) (c : Code B m) :
-    (RCode.ofCode c).rename f = RCode.ofCode (c.rename f) := by
-  induction c with
-  | skip | op _ | rand _ _ => rfl
-  | seq _ _ ih₁ ih₂ | branch _ _ _ ih₁ ih₂ =>
-    simp only [RCode.ofCode, RCode.rename, Code.rename, Program.Code.map, ih₁, ih₂]
-  | loop _ _ ih | loopUntil _ _ ih =>
-    simp only [RCode.ofCode, RCode.rename, Code.rename, Program.Code.map, ih]
-
-/-- Frontier-preserving resizable distributional specification of
-`RCode.ofCode (multiRandCode C a d s)` for `2 ≤ w₂` and every `a : ℕ`, valid at any hardware
-frontier `x.frontier ≤ L_peak` (including `x.frontier = 2 ^ w₂`). -/
-theorem multiRandCode_execRCodeDist {r C a base S w₁ w₂ L_peak : ℕ} (hw₂ : 2 ≤ w₂)
-    (hC : w₁ ≤ C * w₂) (d s : Fin r) {src : Data r}
-    {x : RData (multiRegs r (3 * oversampleCap C a))} (hL : x.frontier ≤ L_peak)
-    (hrel : MultiRel r (3 * oversampleCap C a) base S w₁ w₂ src x.toData) :
-    let D := 3 * oversampleCap C a
-    let b := src.regs s
-    ∃ μ, ExecRCodeDist w₂ (RCode.ofCode (multiRandCode C a d s)) x μ
-        (multiRandExpectedSteps C a) L_peak ∧
-      (∀ z ∈ μ.support, z.frontier = x.frontier ∧ z.mem = x.mem ∧
-        ∃ k : Fin (b + 1), MultiRel r D base S w₁ w₂ (src.set d k.val) z.toData) ∧
-      μ.map (fun z => decodeMultiData r D base S w₁ w₂ src.mem z.toData) =
-        (ProbComp.unifFin b).eval.map fun k => src.set d k.val := by
-  classical
-  let D := 3 * oversampleCap C a
-  let emb := scratchEmbed r D (oversampleRegs (3 * C) a) (osRegs_le C a)
-  have hinj := scratchEmbed_injective r D (oversampleRegs (3 * C) a) (osRegs_le C a)
-  let b := src.regs s
-  obtain ⟨y, hy, hym, hrel_y, hbd_in, hin_val⟩ := multiRand_prepare (L := 0) hw₂ hC s hrel
-  let yR : RData (multiRegs r D) := ⟨y.regs, y.mem, x.frontier⟩
-  have hprep : ExecRCodeDist w₂ (RCode.ofCode (copyToScratch r D s (osInOff C a) (osInOff_le C a)))
-      x (PMF.pure yR) ((D + 1 : ℕ) : ℝ≥0∞) L_peak :=
-    .of_demonicExec (.of_execBounded hL (Nat.zero_le _) hy)
-  obtain ⟨μ_os, hmos, hsup_os, hlaw_os⟩ := oversampleCode_execRCodeDist (d := 3 * C) (a := a)
-    (x := yR.comap emb) (L_peak := L_peak) hw₂ (hrel_y.tgt_bounded.comap emb) hL hbd_in
-  have hmos_lift : ExecRCodeDist w₂ (RCode.ofCode ((oversampleCode (3 * C) a).rename emb)) yR
-      (μ_os.map fun u => u.extend emb yR) (oversampleExpectedSteps (3 * C) a) L_peak :=
-    rCode_ofCode_rename emb _ ▸ ExecRCodeDist.rename hinj hmos
-  let pick (w : RData (multiRegs r D)) : RData (multiRegs r D) :=
-    if h : OversamplePost (3 * C) a w₂ (y.comap emb) (w.toData.comap emb) then
-      let z := (multiRand_finish (L := 0) d s hrel_y hin_val h).choose
-      ⟨z.regs, z.mem, x.frontier⟩
-    else w
-  have hpost {u} (hu : u ∈ μ_os.support) : OversamplePost (3 * C) a w₂ (y.comap emb) u.toData :=
-    (hsup_os u hu).2
-  have hpick {u} (hu : u ∈ μ_os.support) :
-      pick (u.extend emb yR) =
-        let z := (multiRand_finish (L := 0) d s hrel_y hin_val (hpost hu)).choose
-        ⟨z.regs, z.mem, x.frontier⟩ := by
-    have aux (v : Data (oversampleRegs (3 * C) a)) (hv : v = u.toData) :
-        (if h : OversamplePost (3 * C) a w₂ (y.comap emb) v then
-          let z := (multiRand_finish (L := 0) d s hrel_y hin_val h).choose
-          (⟨z.regs, z.mem, x.frontier⟩ : RData (multiRegs r D))
-        else u.extend emb yR) =
-          let z := (multiRand_finish (L := 0) d s hrel_y hin_val (hpost hu)).choose
-          ⟨z.regs, z.mem, x.frontier⟩ := by
-      subst hv
-      simp only [hpost hu, ↓reduceDIte]
-    exact aux _ (Data.comap_extend hinj _ _)
-  have hmid := hmos_lift.seq_const (μ₂ := fun w => PMF.pure (pick w))
-    (T₂ := fun _ => ((osTailLen C a + (D + 1) : ℕ) : ℝ≥0∞))
-    (B₂ := ((osTailLen C a + (D + 1) : ℕ) : ℝ≥0∞))
-    (fun w hw => by
-      supp_cases hw with ⟨u, hu, rfl⟩
-      have hfr : u.frontier = x.frontier := (hsup_os u hu).1
-      rw [hpick hu]
-      simpa only [RData.extend_frontier, hfr] using
-        ExecRCodeDist.of_demonicExec (RDemonicExec.of_execBounded (x := u.extend emb yR)
-          (L_peak := L_peak) (by simpa [hfr] using hL) (Nat.zero_le _)
-          (multiRand_finish (L := 0) d s hrel_y hin_val (hpost hu)).choose_spec.1))
-    (fun _ _ => le_rfl)
-  have hfull := (hprep.seq_pure hmid).mono (T' := (multiRandExpectedSteps C a : ℝ≥0∞)) (by
-    have hle : D + 1 + (oversampleExpectedSteps (3 * C) a + (osTailLen C a + (D + 1))) =
-        multiRandExpectedSteps C a := by
-      wram_omega
-    exact_mod_cast hle.le)
-  refine ⟨_, hfull, fun z hz => ?_, ?_⟩
-  · supp_cases hz with ⟨w, ⟨u, hu, rfl⟩, rfl⟩
-    rw [hpick hu]
-    have hsp := (multiRand_finish (L := 0) d s hrel_y hin_val (hsup_os u hu).2).choose_spec
-    exact ⟨rfl, hsp.2.2.1.trans hym, ⟨_, Nat.lt_succ_of_le hsp.2.2.2⟩, hsp.2.1⟩
-  · simp only [PMF.bind_map]
-    exact multiRand_pick_law (L := 0) d s hrel_y hin_val μ_os RData.toData
-      (fun u => PMF.pure (pick (u.extend emb yR)))
-      (fun z => decodeMultiData r D base S w₁ w₂ src.mem z.toData)
-      (fun u hu => (hsup_os u hu).2)
-      (fun u hu => by
-        rw [hpick hu, PMF.pure_map]
-        rfl) hlaw_os
-
 
 end Cslib.WordRAM.WordSize

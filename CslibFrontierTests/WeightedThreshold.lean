@@ -413,4 +413,45 @@ example :
   rw [sharedSplitCircuit_bottomGates, card_singleton, himg]
   norm_num
 
+/-- Positive-denominator regression witnesses (`#12650`): exact tightness of
+`card_mem_blockLiveSet_le` on nonempty `Fin 2`, a strictly non-trivial (`2 * exp (-1) < 1`, beating
+the `2 ^ 4` universe size) positive-tail witness for `card_filter_le_abs_andreevBlockSum_sub_half`,
+and exact evaluation of `andreevCubeSplitBound` at both `b = 0` and `b = 4, G = 0`. -/
+example :
+    #{σ : Fin 1 → Fin 2 | (0 : Fin 2) ∈ LittlewoodOfford.blockLiveSet (fun _ t => t) σ} = 1 ∧
+    (0 : ℝ) < #{w : BitString (2 ^ 1 + 1 * 2) |
+      (1 : ℝ) ≤ |(andreevBlockSum 1 2 {0} w : ℝ) - (#({0} : Finset (Fin 1)) * 2 : ℝ) / 2|} ∧
+    (#{w : BitString (2 ^ 1 + 1 * 2) |
+      (1 : ℝ) ≤ |(andreevBlockSum 1 2 {0} w : ℝ) - (#({0} : Finset (Fin 1)) * 2 : ℝ) / 2|} : ℝ) <
+      2 ^ (2 ^ 1 + 1 * 2) ∧
+    andreevCubeSplitBound 0 0 = 0 ∧
+    andreevCubeSplitBound 4 0 = 11 / 4 := by
+  refine ⟨?_, ?_, ?_, by simp [andreevCubeSplitBound], ?_⟩
+  · have hle : (#{σ : Fin 1 → Fin 2 |
+        (0 : Fin 2) ∈ LittlewoodOfford.blockLiveSet (fun (_ : Fin 1) (t : Fin 2) => t) σ} : ℝ) ≤
+        1 := by
+      simpa using LittlewoodOfford.card_mem_blockLiveSet_le (fun (_ : Fin 1) (t : Fin 2) => t)
+        (fun j₁ _ j₂ _ h => ⟨Subsingleton.elim j₁ j₂, h⟩) (0 : Fin 2)
+    have hmem : (fun _ : Fin 1 => (0 : Fin 2)) ∈
+        ({σ : Fin 1 → Fin 2 |
+          (0 : Fin 2) ∈ LittlewoodOfford.blockLiveSet (fun (_ : Fin 1) (t : Fin 2) => t) σ} :
+          Finset _) := by
+      simp [LittlewoodOfford.blockLiveSet]
+    exact le_antisymm (by exact_mod_cast hle) (Finset.card_pos.mpr ⟨_, hmem⟩)
+  · exact_mod_cast Finset.card_pos.mpr ⟨fun _ => false, by simp [andreevBlockSum]⟩
+  · have htail := card_filter_le_abs_andreevBlockSum_sub_half 1 2 {0}
+      (Finset.singleton_nonempty 0) Nat.two_pos (t := 1) zero_le_one
+    have h2exp : 2 * Real.exp (-(2 * (1 : ℝ) ^ 2 / (#({0} : Finset (Fin 1)) * (2 : ℕ)))) < 1 := by
+      rw [Finset.card_singleton, Nat.cast_one, Nat.cast_ofNat]
+      norm_num only
+      rw [Real.exp_neg, mul_inv_lt_iff₀ (Real.exp_pos 1), one_mul]
+      linarith [Real.add_one_lt_exp (one_ne_zero : (1 : ℝ) ≠ 0)]
+    have hpos : (0 : ℝ) < 2 ^ (2 ^ 1 + 1 * 2) := by positivity
+    exact htail.trans_lt (by
+      rw [mul_right_comm]
+      simpa only [one_mul] using mul_lt_mul_of_pos_right h2exp hpos)
+  · simp only [andreevCubeSplitBound, OfNat.ofNat_ne_zero, ↓reduceIte, Nat.cast_zero, zero_add,
+      Real.logb_one, sub_zero, add_zero]
+    norm_num
+
 end CslibFrontierTests.WeightedThreshold

@@ -88,7 +88,7 @@ inductive Expr : Type where
   | div (a b : Expr)
   /-- A remainder; the remainder of `a` by `0` is `a`. -/
   | mod (a b : Expr)
-  deriving Inhabited
+  deriving Inhabited, DecidableEq
 
 namespace Expr
 
@@ -449,16 +449,16 @@ theorem codeAt_of_prefix (h : l <+: P.code.drop b) : P.CodeAt b l := fun i hi =>
 
 section Computability
 
-open MultiTapeTM ComputableInSpace
+open MultiTapeTM ComputableInSpaceWithOutput
 
 /-- **Expressions are evaluated in linear space** in the binary registers. -/
 theorem Expr.eval_inSpace : ∀ e : Expr,
-    ComputableInSpace (fun regs => e.eval regs) (encList encNat) encNat
+    ComputableInSpaceWithOutput (fun regs => e.eval regs) (encList encNat) encNat
       fun regs => (encList encNat regs).length := by
   intro e
   induction e with
   | bit _ _ _ _ =>
-    exact budget_finite Bool.toNat (by space : ComputableInSpace
+    exact budget_finite Bool.toNat (by space : ComputableInSpaceWithOutput
       (fun regs => _) (encList encNat) encBool _)
   | _ => space [Expr.eval]
 
@@ -477,7 +477,7 @@ abbrev encConfigRead : Config × Option Bool ↪ List Bool := encProd encConfig
   (encSilentOption encBool)
 
 theorem query_inSpace :
-    ComputableInSpace P.query encConfig encNat fun s => (encConfig s).length :=
+    ComputableInSpaceWithOutput P.query encConfig encNat fun s => (encConfig s).length :=
   dispatch P.code (.halt []) (fun i (s : Config) => i.query s.regs)
     (fun i _ => by
       cases i with
@@ -487,23 +487,23 @@ theorem query_inSpace :
     (encConfig_label_budget (budget_id (.refl _)))
 
 theorem halted_inSpace :
-    ComputableInSpace P.halted encConfig encBool fun s => (encConfig s).length :=
+    ComputableInSpaceWithOutput P.halted encConfig encBool fun s => (encConfig s).length :=
   dispatch P.code (.halt []) (fun i _ => i.halts)
     (fun _ _ => budget_const _) (encConfig_label_budget (budget_id (.refl _)))
 
 theorem finish_inSpace :
-    ComputableInSpace P.finish encConfig encBits fun s => (encConfig s).length :=
+    ComputableInSpaceWithOutput P.finish encConfig encBits fun s => (encConfig s).length :=
   dispatch P.code (.halt []) (fun i _ => i.finish)
     (fun _ _ => budget_const _) (encConfig_label_budget (budget_id (.refl _)))
 
 theorem emitted_inSpace :
-    ComputableInSpace (fun x : Config × Option Bool => P.emitted x.1) encConfigRead
+    ComputableInSpaceWithOutput (fun x : Config × Option Bool => P.emitted x.1) encConfigRead
       encBits fun x => (encConfigRead x).length :=
   dispatch P.code (.halt []) (fun i _ => i.emitted)
     (fun _ _ => budget_const _) (encConfig_label_budget (fst _ _))
 
 theorem exec_inSpace :
-    ComputableInSpace (fun x : Config × Option Bool => P.exec x.1 x.2) encConfigRead
+    ComputableInSpaceWithOutput (fun x : Config × Option Bool => P.exec x.1 x.2) encConfigRead
       encConfig fun x => (encConfigRead x).length := by
   refine dispatch P.code (.halt []) (fun i x => i.exec x.1 x.2) (fun i _ => ?_)
     (encConfig_label_budget (fst _ _))
@@ -596,13 +596,12 @@ theorem Simulation.length_encConfig_le {N d : ℕ} {s : Config} (hl : s.label �
   nlinarith
 
 /-- **Counter programs run in logarithmic space.** Let a counter program halt on every encoded
-input `enc a`, first after `time a` steps, with output `encOut (f a)`. If its registers along these
+input `enc a`, by step `time a`, with output `encOut (f a)`. If its registers along these
 runs stay at most `(n + 1) ^ d`, where `n` is the length of the input, then `f` is computable in
 logarithmic space. -/
 theorem computableInLogSpace {α β : Type} {enc : α ↪ List Bool} {encOut : β ↪ List Bool}
     {f : α → β} (time : α → ℕ)
     (hhalt : ∀ a, P.halted (P.run (enc a) (time a)) = true)
-    (hpre : ∀ a, ∀ t < time a, P.halted (P.run (enc a) t) = false)
     (hf : ∀ a, encOut (f a) = P.toQueryMachine.output (enc a) (time a))
     (hbound : ∃ d, ∀ a, ∀ t ≤ time a, ∀ r ∈ (P.run (enc a) t).regs, r ≤ ((enc a).length + 1) ^ d) :
     ComputableInLogSpace f enc encOut := by
@@ -612,7 +611,7 @@ theorem computableInLogSpace {α β : Type} {enc : α ↪ List Bool} {encOut : �
     (Simulation.exec_inSpace (P := P))
     (Simulation.emitted_inSpace (P := P))
     (Simulation.halted_inSpace (P := P))
-    (Simulation.finish_inSpace (P := P)) time hhalt hpre hf
+    (Simulation.finish_inSpace (P := P)) time hhalt hf
     ⟨_, fun a t ht => Simulation.length_encConfig_le P (P.run_label_le _ t) (P.run_regs_length _ t)
       (hd a t ht)⟩
 
@@ -636,7 +635,7 @@ theorem computableInLogSpace_of_reaches {α β : Type} {enc : α ↪ List Bool}
     rw [hrun, halted]
     revert this
     cases P.instr ((P.step (enc a))^[u] P.init).label <;> simp [IsStep, Instr.halts]
-  refine P.computableInLogSpace t (fun a => ?_) (fun a u hu => hstep a hu) (fun a => ?_)
+  refine P.computableInLogSpace t (fun a => ?_) (fun a => ?_)
     ⟨d, fun a u hu => ?_⟩
   · rw [hrun, ht, halted, hhalt]
     rfl

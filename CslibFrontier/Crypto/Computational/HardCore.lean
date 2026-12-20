@@ -74,11 +74,6 @@ noncomputable def predictionGame (f : List Bool → List Bool) (predicate : List
     (adversary : Distinguisher) (n : ℕ) : ProbComp Bool :=
   predictionExperiment (BitString.sampleList n) f predicate (adversary n)
 
-/-- Absolute bias above or below the correctness probability of a fair guess. -/
-noncomputable abbrev predictionAdvantage (f : List Bool → List Bool)
-    (predicate : List Bool → Bool) (adversary : Distinguisher) (n : ℕ) : ℝ≥0 :=
-  Game.guessingAdvantage (ProbComp.eval (predictionGame f predicate adversary n))
-
 /-- A plain polynomial-time predicate whose value is computationally hidden by the image
 function.
 
@@ -108,13 +103,17 @@ structure HardCore (f : List Bool → List Bool) (predicate : List Bool → Bool
 /-- The shared security property gives negligible absolute prediction bias. -/
 theorem HardCore.unpredictable {f : List Bool → List Bool} {predicate : List Bool → Bool}
     (h : HardCore f predicate) (adversary : Distinguisher) (ha : IsPPT encBool adversary) :
-    Negligible (predictionAdvantage f predicate adversary) := h.secure adversary ha
+    Negligible fun n =>
+      Game.guessingAdvantage (ProbComp.eval (predictionGame f predicate adversary n)) :=
+  h.secure adversary ha
 
 /-- Establish a hard-core predicate from efficient evaluation and negligible prediction bias. -/
 theorem HardCore.of_unpredictable {f : List Bool → List Bool} {predicate : List Bool → Bool}
     (hp : ComputableInPolyTime predicate encBits encBool)
     (h : ∀ adversary : Distinguisher, IsPPT encBool adversary →
-      Negligible (predictionAdvantage f predicate adversary)) : HardCore f predicate :=
+      Negligible fun n =>
+        Game.guessingAdvantage (ProbComp.eval (predictionGame f predicate adversary n))) :
+    HardCore f predicate :=
   ⟨hp, h⟩
 
 /-- The prediction experiment is a uniform PPT program when its ingredients are efficient. -/
@@ -194,12 +193,14 @@ theorem hardCore_advantage_le (f : List Bool → List Bool) (predicate : List Bo
     Game.advantage
         (ProbComp.eval (prgRealGame (fun seed => f seed ++ [predicate seed]) adversary n))
         (distinguishingGame (hardCoreIdeal f n) (adversary n)) ≤
-      (predictionAdvantage f predicate (hardCorePredictor adversary false) n +
-        predictionAdvantage f predicate (hardCorePredictor adversary true) n) / 2 := by
+      (Game.guessingAdvantage
+          (ProbComp.eval (predictionGame f predicate (hardCorePredictor adversary false) n)) +
+        Game.guessingAdvantage
+          (ProbComp.eval (predictionGame f predicate
+            (hardCorePredictor adversary true) n))) / 2 := by
   apply NNReal.coe_le_coe.mp
   rw [Game.coe_advantage, NNReal.coe_div, NNReal.coe_add, NNReal.coe_ofNat,
-    predictionAdvantage, predictionAdvantage, Game.coe_guessingAdvantage,
-    Game.coe_guessingAdvantage,
+    Game.coe_guessingAdvantage, Game.coe_guessingAdvantage,
     Game.coe_succProbability (ProbComp.eval (prgRealGame _ adversary n)), hardCore_gap]
   let left := Pr[predictionGame f predicate (hardCorePredictor adversary false) n]
   let right := Pr[predictionGame f predicate (hardCorePredictor adversary true) n]
@@ -218,19 +219,23 @@ theorem HardCore.indistinguishable {f : List Bool → List Bool} {predicate : Li
   negligible using fun n => by
     simpa only [eval_prgRealGame] using hardCore_advantage_le f predicate adversary n
 
+/-- If the image function preserves uniform `n`-bit seeds, the ideal hybrid at seed length `n` is
+the uniform distribution on `(n + 1)`-bit strings. -/
+theorem hardCoreIdeal_eq_uniformList {f : List Bool → List Bool} {n : ℕ}
+    (huniform : (BitString.uniformList n).map f = BitString.uniformList n) :
+    hardCoreIdeal f n = BitString.uniformList (n + 1) := by
+  change (BitString.uniformList n).bind
+    ((fun word => (PMF.uniformOfFintype Bool).map (fun bit => word ++ [bit])) ∘ f) = _
+  rw [← PMF.bind_map, huniform]
+  exact (BitString.uniformList_snoc n).symm
+
 /-- If the image function preserves uniform seeds, the ideal hybrid is uniform at length n+1. -/
 theorem HardCore.indistinguishable_of_uniform {f : List Bool → List Bool}
     {predicate : List Bool → Bool} (h : HardCore f predicate)
     (huniform : ∀ n, (BitString.uniformList n).map f = BitString.uniformList n) :
     ComputationallyIndistinguishable (generatorEnsemble (fun seed => f seed ++ [predicate seed]))
       (fun n => BitString.uniformList (n + 1)) := by
-  have hideal : hardCoreIdeal f = fun n => BitString.uniformList (n + 1) := by
-    funext n
-    change (BitString.uniformList n).bind
-      ((fun word => (PMF.uniformOfFintype Bool).map (fun bit => word ++ [bit])) ∘ f) = _
-    rw [← PMF.bind_map, huniform]
-    exact (BitString.uniformList_snoc n).symm
-  rw [← hideal]
+  rw [← funext fun n => hardCoreIdeal_eq_uniformList (huniform n)]
   exact h.indistinguishable
 
 /-- An efficient length-preserving function that preserves uniform seeds gives a one-bit PRG

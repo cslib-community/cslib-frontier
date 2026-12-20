@@ -13,8 +13,8 @@ public import Mathlib.Data.Fin.SuccPred
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Communication.Lifting.PromiseSeeds
 import CslibFrontier.Computability.Communication.Lifting.TripleBudget
-import CslibFrontier.Foundations.Data.Finset.Expect
-import Mathlib.Algebra.Order.BigOperators.Expect
+import CslibFrontier.Foundations.Data.Finset.Expect.Bounds
+import CslibFrontier.Foundations.Data.Finset.ExpectResample
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -47,32 +47,7 @@ private theorem expect_combine (I : Finset ι) (f : (ι × Fin 4 → Bool) → �
   have heq (a x : ι × Fin 4 → Bool) : J.piecewise a x = combine I a x := by
     funext p
     simp [combine, piecewise, J]
-  simpa [heq] using fourierCoeff_expect_piecewise f J ∅
-
-private theorem exists_regular_blocks (H : Finset (TripleRows ι j)) {ξ : ℝ} (hξ : 0 < ξ) :
-    ∃ I : Finset ι, (I.card : ℝ) * ξ ≤ 64 * (H.card : ℝ) ∧ ∀ T ∈ H, ∀ i,
-      (𝔼 a, blockInf Prod.fst ((99 / 100 : ℝ) ^ 2)
-        (fun x => copyFraction T (combine I a x)) i) ≤ ξ := by
-  classical
-  have hf : ∀ f ∈ H.image copyFraction, ∀ x, f x ∈ Set.Icc 0 1 := by
-    intro f h
-    obtain ⟨T, _, rfl⟩ := mem_image.mp h
-    exact copyFraction_mem T
-  obtain ⟨I, hI, hinf⟩ := exists_small_blockInf Prod.fst (H.image copyFraction) hf hξ
-  refine ⟨I, hI.trans (mul_le_mul_of_nonneg_left
-    (Nat.cast_le.mpr card_image_le) (by norm_num)), ?_⟩
-  intro T hT i
-  by_cases hi : i ∈ I
-  · have hz (a : ι × Fin 4 → Bool) : blockInf Prod.fst ((99 / 100 : ℝ) ^ 2)
-        (fun x => copyFraction T (combine I a x)) i = 0 := by
-      refine blockInf_of_indep _ _ _ fun x y h => congrArg (copyFraction T) ?_
-      funext p
-      by_cases hp : p.1 = i
-      · simp [combine, hp, hi]
-      · simp [combine, h p hp]
-    simp only [hz, expect_const univ_nonempty]
-    exact hξ.le
-  · exact hinf _ (mem_image_of_mem _ hT) i hi
+  simpa only [heq] using Fintype.expect_expect_piecewise J f
 
 private def pinnedTriple (I : Finset ι) (s : ι → Fin 4) : Finset (ι × Fin 4) :=
   {p | p.1 ∈ I ∧ p.2 ≠ s p.1}
@@ -108,16 +83,6 @@ private theorem sampleTriple_support (I : Finset ι) (s : ι → Fin 4) (w : ι 
     simp [sampleTriple, combine, tripleSelected, piecewise, tripleMask, hinv, Fin.succAbove_ne]
   · simp [sampleTriple, combine, hi]
 
-private theorem expect_unit {α : Type*} [Fintype α] [Nonempty α] {f : α → ℝ}
-    (hf : ∀ x, f x ∈ Set.Icc 0 1) : (𝔼 x, f x) ∈ Set.Icc 0 1 :=
-  ⟨expect_nonneg fun _ _ => (hf _).1, expect_le univ_nonempty fun _ _ => (hf _).2⟩
-
-private theorem small_influences {α : Type*} [Fintype α] (f : α → (ι × Fin 4 → Bool) → ℝ) :
-    (∑ i, blockInf Prod.fst ((99 / 100 : ℝ) ^ 2) (fun x => 𝔼 a, f a x) i ^ 2) ≤
-      ∑ i, (𝔼 a, blockInf Prod.fst ((99 / 100 : ℝ) ^ 2) (f a) i) ^ 2 :=
-  sum_le_sum fun i _ =>
-    pow_le_pow_left₀ (blockInf_nonneg _ _ _) (blockInf_expect_le _ f i) _
-
 /-- A common seed list represents all three-bit inputs on the chosen coordinates.
 No long path captures a fraction `u` of the representatives. Each stopping set
 capturing that fraction admits a low-influence weight on the outside rows, and
@@ -147,23 +112,25 @@ theorem exists_triple_rows {c : ℕ} (hc : 1 ≤ c) (hj : j = 336 * c)
   have hξ : 0 < ξ := by
     unfold ξ
     positivity
-  obtain ⟨I, hI, hreg⟩ := exists_regular_blocks H hξ
+  have hθ : (99 / 100 : ℝ) ^ 2 ∈ Set.Icc 0 1 := by norm_num [Set.mem_Icc]
+  obtain ⟨I, hI, hreg⟩ := exists_small_blockInf Prod.fst hθ (C := 64)
+    (by norm_num) (by norm_num) H copyFraction (fun T _ => copyFraction_mem T) hξ
   let F (T : TripleRows ι j) (a x : ι × Fin 4 → Bool) := copyFraction T (combine I a x)
   have hF (T : TripleRows ι j) (a x : ι × Fin 4 → Bool) :
       F T a x ∈ Set.Icc 0 1 := copyFraction_mem _ _
   have hm : Fintype.card (I × Fin 3 → Bool) < 2 ^ (I.card * 3 + 1) := by
-    rw [Fintype.card_fun, Fintype.card_bool, Fintype.card_prod, Fintype.card_fin,
-      Fintype.card_coe]
-    exact Nat.pow_lt_pow_right one_lt_two (Nat.lt_succ_self _)
+    simpa using Nat.pow_lt_pow_right one_lt_two (Nat.lt_succ_self (I.card * 3))
   obtain ⟨s, w, hseed⟩ := exists_triple_seeds L H (fun T a => 𝔼 x, F T a x)
     (fun T i a => blockInf Prod.fst ((99 / 100 : ℝ) ^ 2) (F T a) i)
     (tripleMask I) (by positivity) hξ (by positivity)
     (triple_long_budget hc hl) (triple_seed_budget hc hH)
-    (fun T _ a => expect_unit (hF T a))
+    (fun T _ a => expect_mem_Icc (hF T a))
     (fun T hT => (expect_combine I (copyFraction T)).trans_le
       (expect_copyFraction T (hL T hT)).le)
-    (fun T _ i a => ⟨blockInf_nonneg _ _ _, blockInf_le_one _ _ (hF T a) i⟩) hreg
-    (fun T _ a => sum_blockInf_le _ _ (hF T a)) hm
+    (fun T _ i a =>
+      ⟨blockInf_nonneg _ hθ.1 _ _, blockInf_le_one _ hθ _ (hF T a) i⟩) hreg
+    (fun T _ a =>
+      sum_blockInf_le _ hθ (by norm_num) (by norm_num) _ (hF T a)) hm
   refine ⟨I, s, w, triple_list_budget hc hH hI, fun b => ?_⟩
   obtain ⟨k, hlong, hstop⟩ := hseed b
   let v (p : ι × Fin 4) := w k p ^^ tripleMask I b (s k) p
@@ -174,16 +141,12 @@ theorem exists_triple_rows {c : ℕ} (hc : 1 ≤ c) (hj : j = 336 * c)
       ← sampleTriple_density]
     exact hlong T hT
   · let f (x : ι × Fin 4 → Bool) := 𝔼 z, copyFraction T (sampleTriple I (s k) v z x)
-    refine ⟨f, fun x => expect_unit fun z => copyFraction_mem _ _, ?_,
+    refine ⟨f, fun x => expect_mem_Icc fun z => copyFraction_mem _ _, ?_,
       sampleTriple_support I (s k) (w k) b T⟩
-    have hmean : (127 / 128 : ℝ) ^ j * (1 / 128 : ℝ) ^ c ≤ 𝔼 x, f x := by
-      unfold f
-      rw [expect_comm, sampleTriple_density]
-      exact (le_div_iff₀ (by positivity : 0 < (S.card : ℝ))).mpr hd
-    have hs := (small_influences
-      (fun z x => copyFraction T (sampleTriple I (s k) v z x))).trans_lt (hstop T hT)
-    refine (mul_lt_mul_of_pos_left hs (by positivity : (0 : ℝ) < 2 ^ 256)).trans_le ?_
-    exact (triple_hit_budget hc).trans (mul_le_mul_of_nonneg_right
-      (pow_le_pow_left₀ (by positivity) hmean 4) (by positivity))
+    refine blockInf_hit_budget Prod.fst hθ.1
+      (fun z x => copyFraction T (sampleTriple I (s k) v z x)) (by positivity)
+      (hstop T hT) ?_ (triple_hit_budget hc)
+    rw [sampleTriple_density]
+    exact (le_div_iff₀ (by positivity : 0 < (S.card : ℝ))).mpr hd
 
 end Cslib.Communication.Lifting

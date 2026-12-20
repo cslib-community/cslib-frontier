@@ -7,14 +7,15 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Quantum.DensityMatrix.FidelityTraceDistance
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.RelativeEntropy
 public import CslibFrontier.Probability.Conditioning
 public import Mathlib.InformationTheory.KullbackLeibler.Basic
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockDiagonal
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockDiagonalOrder
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefKernel
+import CslibFrontier.Foundations.Quantum.DensityMatrix.TraceDistanceDataProcessing
 import CslibFrontier.Probability.Divergence
-import Mathlib.Algebra.BigOperators.WithTop
 
 /-!
 # Classical–quantum relative entropy
@@ -37,6 +38,8 @@ equation (27) on printed p. 21.
 
 ## Main results
 
+* `traceDistance_classicalQuantumState`: blockwise trace-distance decomposition for
+  classical–quantum states.
 * `supportLE_classicalQuantumState_iff`: support compatibility on positive-mass labels.
 * `relativeEntropy_classicalQuantumState`: the chain rule, including infinite divergence.
 * `mutualInformation_classicalQuantumState`: the mean divergence from the quantum marginal.
@@ -70,6 +73,14 @@ theorem isDensityMatrix_classicalQuantumState (p : PMF X) {ρ : X → Matrix ι 
   · rw [classicalQuantumState, trace_blockDiagonal]
     simp only [trace_smul, (hρ _).trace_eq_one, Complex.real_smul, mul_one]
     exact_mod_cast Cslib.Probability.PMF.sum_toReal p
+
+/-- Trace distance between classical–quantum states decomposes blockwise over the classical
+register. -/
+theorem traceDistance_classicalQuantumState [DecidableEq ι] (p q : PMF X)
+    (ρ σ : X → Matrix ι ι ℂ) :
+    traceDistance (classicalQuantumState p ρ) (classicalQuantumState q σ) =
+      ∑ x, traceDistance ((p x).toReal • ρ x) ((q x).toReal • σ x) :=
+  traceDistance_blockDiagonal _ _
 
 private theorem supportLE_blockDiagonal_iff (A B : X → Matrix ι ι ℂ) :
     SupportLE (blockDiagonal A) (blockDiagonal B) ↔ ∀ x, SupportLE (A x) (B x) := by
@@ -154,7 +165,8 @@ private theorem relativeEntropyReal_blockDiagonal (A B : X → Matrix ι ι ℂ)
     relativeEntropyReal (blockDiagonal A) (blockDiagonal B) =
       ∑ x, relativeEntropyReal (A x) (B x) := by
   unfold relativeEntropyReal
-  rw [cfc_blockDiagonal _ _ hA, cfc_blockDiagonal _ _ hB, ← blockDiagonal_sub,
+  rw [Cslib.ForMathlib.Matrix.cfc_blockDiagonal _ _ hA,
+    Cslib.ForMathlib.Matrix.cfc_blockDiagonal _ _ hB, ← blockDiagonal_sub,
     ← blockDiagonal_mul, trace_blockDiagonal, Complex.re_sum]
   rfl
 

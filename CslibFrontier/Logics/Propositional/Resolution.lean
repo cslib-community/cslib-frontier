@@ -132,13 +132,28 @@ theorem Clause.eval_resolvent {σ : V → Bool} {c₁ c₂ : Clause V} (v : V)
     rintro rfl
     simp [hv] at he₂
 
+/-- Relabelling along a map that separates `v` from all other variables of `c₁` and `c₂` commutes
+with resolution. -/
+theorem Clause.relabel_resolvent_of_injOn {W : Type*} [DecidableEq W] {f : V → W}
+    {c₁ c₂ : Clause V} {v : V}
+    (h₁ : ∀ l ∈ c₁, l.1 ≠ v → f l.1 ≠ f v) (h₂ : ∀ l ∈ c₂, l.1 ≠ v → f l.1 ≠ f v) :
+    (c₁.resolvent c₂ v).relabel f = (c₁.relabel f).resolvent (c₂.relabel f) (f v) := by
+  simp only [resolvent, relabel, List.map_append, List.filter_map]
+  congr 2
+  · refine List.filter_congr fun ⟨u, a⟩ hu => ?_
+    by_cases huv : u = v
+    · subst huv; simp [Function.comp_apply]
+    · simp [Function.comp_apply, huv, h₁ ⟨u, a⟩ hu huv]
+  · refine List.filter_congr fun ⟨u, a⟩ hu => ?_
+    by_cases huv : u = v
+    · subst huv; simp [Function.comp_apply]
+    · simp [Function.comp_apply, huv, h₂ ⟨u, a⟩ hu huv]
+
 /-- Relabelling along an injective map commutes with resolution. -/
 theorem Clause.relabel_resolvent {W : Type*} [DecidableEq W] {f : V → W}
     (hf : Function.Injective f) (c₁ c₂ : Clause V) (v : V) :
-    (c₁.resolvent c₂ v).relabel f = (c₁.relabel f).resolvent (c₂.relabel f) (f v) := by
-  simp only [resolvent, relabel, List.map_append, List.filter_map]
-  congr 2 <;> refine List.filter_congr fun ⟨u, a⟩ _ => ?_ <;>
-    simp [Function.comp_apply, hf.eq_iff]
+    (c₁.resolvent c₂ v).relabel f = (c₁.relabel f).resolvent (c₂.relabel f) (f v) :=
+  Clause.relabel_resolvent_of_injOn (fun _ _ h => hf.ne h) (fun _ _ h => hf.ne h)
 
 /-! ### Derivations and soundness -/
 

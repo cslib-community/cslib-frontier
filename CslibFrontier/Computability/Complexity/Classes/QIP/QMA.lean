@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.QIP
 public import CslibFrontier.Computability.Complexity.Classes.QMA
 import CslibFrontier.Computability.Circuit.Quantum.PhaseCode.Relabel
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.Polar
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -100,9 +99,9 @@ private def verifierWireEmb (n w m : ℕ) : Fin m ↪ Fin (m + w) where
 
 private theorem wellFormed_relabel_gateCode {m N : ℕ} (e : Fin m ↪ Fin N) (ρ : ℕ → ℕ)
     (hρ : ∀ i : Fin m, ρ i = (e i : ℕ)) {g : GateCode} (hg : g.WellFormed m) :
-    (PhaseGateCode.relabel ρ (false, g)).WellFormed N := by
+    (PhaseGateCode.relabel ρ ⟨false, g⟩).WellFormed N := by
   rw [← PhaseGateCode.isSome_toPlacedGate?_iff,
-    PhaseGateCode.toPlacedGate?_relabel e ρ hρ (c := (false, g)) hg, Option.isSome_map,
+    PhaseGateCode.toPlacedGate?_relabel e ρ hρ (c := ⟨false, g⟩) hg, Option.isSome_map,
     PhaseGateCode.isSome_toPlacedGate?_iff]
   exact hg
 
@@ -112,9 +111,9 @@ qubit `0` of `V` is a witness qubit, now qubit `V.width 0`, and a final swap ret
 `0`. -/
 private def verifierFinalTurn (V : UniformVerifierFamily) (n : ℕ) : List PhaseGateCode :=
   (V.gates n).map (fun g =>
-    PhaseGateCode.relabel (verifierWireMap n (V.witnessLength n) (V.width n)) (false, g)) ++
+    PhaseGateCode.relabel (verifierWireMap n (V.witnessLength n) (V.width n)) ⟨false, g⟩) ++
     if (n == 0) && decide (0 < V.witnessLength n) then
-      (GateCode.swapCodes (V.width n)).map fun g => (false, g)
+      (GateCode.swapCodes (V.width n)).map fun g => ⟨false, g⟩
     else []
 
 private theorem computableInPolyTime_verifierFinalTurn (V : UniformVerifierFamily) :
@@ -128,7 +127,7 @@ private theorem computableInPolyTime_verifierFinalTurn (V : UniformVerifierFamil
   have hrel : ComputableInPolyTime
       (fun p : ℕ × GateCode =>
         PhaseGateCode.relabel
-          (verifierWireMap p.1 (V.witnessLength p.1) (V.width p.1)) (false, p.2))
+          (verifierWireMap p.1 (V.witnessLength p.1) (V.width p.1)) ⟨false, p.2⟩)
       (encProd encUnary encGateCode) encPhaseGateCode := by
     have hpt : ComputableInPolyTime (fun p : ℕ × GateCode => (p.1, p.2.target))
         (encProd encUnary encGateCode) (encProd encUnary encUnary) := by fun_prop
@@ -144,15 +143,15 @@ private theorem computableInPolyTime_verifierFinalTurn (V : UniformVerifierFamil
       ComputableInPolyTime.mapWith hwire
         (ComputableInPolyTime.fst encUnary encGateCode) (by fun_prop)
     dsimp only [PhaseGateCode.relabel, GateCode.relabel]
-    exact (ComputableInPolyTime.const false).prod (by fun_prop)
+    fun_prop
   have _ : ComputableInPolyTime
       (fun n => (V.gates n).map fun g =>
-        PhaseGateCode.relabel (verifierWireMap n (V.witnessLength n) (V.width n)) (false, g))
+        PhaseGateCode.relabel (verifierWireMap n (V.witnessLength n) (V.width n)) ⟨false, g⟩)
       encUnary (encList encPhaseGateCode) :=
     ComputableInPolyTime.mapWithInput hgates hrel
   have _ : ComputableInPolyTime
       (fun n => if (n == 0) && decide (0 < V.witnessLength n) then
-        (GateCode.swapCodes (V.width n)).map fun g => (false, g)
+        (GateCode.swapCodes (V.width n)).map fun g => ⟨false, g⟩
       else [])
       encUnary (encList encPhaseGateCode) := by
     simp only [GateCode.swapCodes, GateCode.swapWireCodes, List.map_cons, List.map_nil]
@@ -428,11 +427,11 @@ private theorem measureProb_verifierFinalTurn (V : UniformVerifierFamily) (x : L
     (embedState (V.witnessQubits n) (inputState m x) ψ)
   have hmain : Circuit.ofPhaseCodes (m + w)
       ((V.gates n).map fun g =>
-        PhaseGateCode.relabel (verifierWireMap n w m) (false, g)) =
+        PhaseGateCode.relabel (verifierWireMap n w m) ⟨false, g⟩) =
       (Circuit.ofCodes m (V.gates n)).mapWires e := by
     have hmap : ((V.gates n).map fun g =>
-        PhaseGateCode.relabel (verifierWireMap n w m) (false, g)) =
-        ((V.gates n).map fun g => (false, g)).map
+        PhaseGateCode.relabel (verifierWireMap n w m) ⟨false, g⟩) =
+        ((V.gates n).map fun g => ⟨false, g⟩).map
           (PhaseGateCode.relabel (verifierWireMap n w m)) := by
       simp [List.map_map, Function.comp_def]
     rw [hmap, Circuit.ofPhaseCodes_map_relabel e (verifierWireMap n w m) (fun _ => rfl)
@@ -533,35 +532,15 @@ theorem exists_strategy_ofVerifierFamily (V : UniformVerifierFamily) (x : List B
     (ψ : Qubits (V.witnessLength x.length)) (hψ : ‖ψ‖ = 1) :
     ∃ strategy : (ofVerifierFamily V).Strategy x.length 0,
       (ofVerifierFamily V).acceptProb x strategy = V.acceptProb x ψ := by
-  let w := V.witnessLength x.length
-  let M : Matrix (Fin w → Bool) Unit ℂ := fun b _ => ψ.ofLp b
-  have hM : M.conjTranspose * M = 1 := by
-    ext ⟨⟩ ⟨⟩
-    have hmul : (M.conjTranspose * M) () () = ∑ b : Fin w → Bool, star (ψ.ofLp b) * ψ.ofLp b :=
-      rfl
-    have hnorm : ∑ b : Fin w → Bool, ‖ψ.ofLp b‖ ^ 2 = 1 := by
-      rw [← EuclideanSpace.norm_sq_eq, hψ, one_pow]
-    have hsum : (∑ b : Fin w → Bool, star (ψ.ofLp b) * ψ.ofLp b) =
-        ((∑ b : Fin w → Bool, ‖ψ.ofLp b‖ ^ 2 : ℝ) : ℂ) := by
-      push_cast
-      refine Finset.sum_congr rfl fun b _ => ?_
-      change (starRingEnd ℂ) (ψ.ofLp b) * ψ.ofLp b = _
-      rw [RCLike.conj_mul]
-      norm_cast
-    rw [hmul, hsum, hnorm, Complex.ofReal_one, Matrix.one_apply_eq]
-  obtain ⟨U, hU, hcol⟩ :=
-    Matrix.exists_unitary_extension M hM (j := fun _ => fun _ => false) fun _ _ _ => rfl
-  let strategy : (ofVerifierFamily V).Strategy x.length 0 := fun _ => ⟨U, hU⟩
+  obtain ⟨U, hU⟩ := exists_gate_prep ψ hψ
+  let strategy : (ofVerifierFamily V).Strategy x.length 0 := fun _ => U
   refine ⟨strategy, ?_⟩
-  rw [acceptProb_ofVerifierFamily]
-  have hslice (z : Fin 0 → Bool) : proverSlice (strategy (firstTurnIdx V x.length)) z = ψ := by
-    ext b
-    have happ : Fin.append b z = b := funext fun i => Fin.append_left b z i
-    change U (Fin.append b z) (fun _ => false) = M b ()
-    rw [happ]
-    exact hcol b ()
-  rw [Fintype.sum_unique]
-  exact congrArg (V.acceptProb x) (hslice _)
+  rw [acceptProb_ofVerifierFamily, Fintype.sum_unique]
+  refine congrArg (V.acceptProb x) ?_
+  ext b
+  have happ (z : Fin 0 → Bool) : Fin.append b z = b := funext fun i => Fin.append_left b z i
+  have hb := congrArg (fun φ : Qubits (V.witnessLength x.length) => φ.ofLp b) hU
+  simpa [proverSlice, strategy, happ, unitaryEquiv_apply, Matrix.mulVec, dotProduct] using hb
 
 /-- **Soundness against every prover**: a bound `s` on the acceptance probability of a `QMA`
 verifier `V` over unit witness states bounds the acceptance probability of `ofVerifierFamily V`
@@ -608,7 +587,7 @@ variable {α : Type} {enc : α ↪ List Bool}
 /-- **`QMA ⊆ QIP` for promise problems**: a `QMA` verifier with completeness `2 / 3` and soundness
 `1 / 3` is a one-message quantum interactive proof with the same bounds. -/
 theorem PromiseQMA_subset_PromiseQIP :
-    PromiseQMA (fun _ => 2 / 3) (fun _ => 1 / 3) enc ⊆ PromiseQIP enc := by
+    PromiseQMA enc ⊆ PromiseQIP enc := by
   rintro Q ⟨V, hV⟩
   refine ⟨.ofVerifierFamily V, fun a ha => ?_, fun a ha _ strategy =>
     UniformInteractiveVerifier.acceptProb_ofVerifierFamily_le V (enc a) ((hV a).2 ha) strategy⟩

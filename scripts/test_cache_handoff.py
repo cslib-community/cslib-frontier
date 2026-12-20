@@ -426,6 +426,59 @@ class HandoffTests(unittest.TestCase):
         self.assertIn("omitted 2 setup/archive files / 12 bytes", str(error.exception))
         self.assertFalse(self.output.exists())
 
+    def test_pack_warns_at_75_and_90_percent_of_limits(self):
+        # Pad the payload to an exact 75-byte and 90-byte-friendly size via a single file.
+        shutil.rmtree(self.build)
+        (self.build / "lib/lean").mkdir(parents=True)
+        payload = self.build / "lib/lean/Sample.olean"
+        cases = (
+            (74, 100, False, None),
+            (75, 100, False, "Build handoff WARNING: unpacked size (MAX_BYTES) is 75 / 100 bytes "
+                            "(75.0%, >= 75% threshold)"),
+            (89, 100, False, "Build handoff WARNING: unpacked size (MAX_BYTES) is 89 / 100 bytes "
+                            "(89.0%, >= 75% threshold)"),
+            (90, 100, False, "Build handoff CRITICAL: unpacked size (MAX_BYTES) is 90 / 100 bytes "
+                            "(90.0%, >= 90% threshold)"),
+            (90, 100, True, "::warning title=Build handoff critically near unpacked size "
+                           "(MAX_BYTES) limit::Build handoff CRITICAL: unpacked size (MAX_BYTES) "
+                           "is 90 / 100 bytes (90.0%25, >= 90%25 threshold)"),
+            (75, 100, True, "::warning title=Build handoff approaching unpacked size "
+                           "(MAX_BYTES) limit::Build handoff WARNING: unpacked size (MAX_BYTES) "
+                           "is 75 / 100 bytes (75.0%25, >= 75%25 threshold)"),
+        )
+        for idx, (size, limit, in_actions, expected) in enumerate(cases):
+            with self.subTest(size=size, in_actions=in_actions):
+                payload.write_bytes(b"x" * size)
+                out_dir = self.base / f"warn-out-{idx}"
+                env = {**self.env, "GITHUB_ACTIONS": "true" if in_actions else "false"}
+                with patch.object(handoff, "MAX_BYTES", limit), \
+                     contextlib.redirect_stdout(io.StringIO()) as stdout:
+                    handoff.pack(self.root, out_dir, env)
+                text = stdout.getvalue()
+                if expected is None:
+                    self.assertNotIn("MAX_BYTES", text)
+                    self.assertNotIn("WARNING", text)
+                    self.assertNotIn("CRITICAL", text)
+                else:
+                    self.assertIn(expected, text)
+                    if size < 90:
+                        self.assertNotIn("CRITICAL", text)
+
+        # File-count and compressed-archive limits emit the same early warnings.
+        payload.write_bytes(b"x" * 10)
+        with patch.object(handoff, "MAX_FILES", 1), \
+             contextlib.redirect_stdout(io.StringIO()) as stdout:
+            handoff.pack(self.root, self.base / "warn-files", {**self.env, "GITHUB_ACTIONS": "false"})
+        self.assertIn("Build handoff CRITICAL: file count (MAX_FILES) is 1 / 1 files",
+                      stdout.getvalue())
+        compressed = (self.base / "warn-files/build.tar.gz").stat().st_size
+        with patch.object(handoff, "MAX_ARCHIVE_BYTES", compressed), \
+             contextlib.redirect_stdout(io.StringIO()) as stdout:
+            handoff.pack(self.root, self.base / "warn-archive",
+                         {**self.env, "GITHUB_ACTIONS": "false"})
+        self.assertIn("Build handoff CRITICAL: archive size (MAX_ARCHIVE_BYTES)",
+                      stdout.getvalue())
+
     def test_omitted_files_alone_do_not_make_a_nonempty_payload(self):
         shutil.rmtree(self.build)
         for rel in ("ir/Example.setup.json", "ir/Example.ltar", "ir/Example.ltar.hash"):
@@ -595,9 +648,14 @@ class HandoffTests(unittest.TestCase):
             'restoreAllArtifacts = true\n'
             'platformIndependent = true\n'
             '[[lean_lib]]\nname = "CslibFrontier"\n'
+            '[[lean_lib]]\nname = "CslibFrontierResults"\nroots = []\n'
+            'globs = ["CslibFrontierResults.+"]\nallowNonModules = true\n'
             '[[lean_lib]]\nname = "CslibFrontierTests"\nallowNonModules = true\n')
         (repo / "CslibFrontier.lean").write_text(
             "module\npublic section\npublic def baseVal : Nat := 10\nend\n")
+        (repo / "CslibFrontierResults").mkdir()
+        (repo / "CslibFrontierResults/Entry.lean").write_text(
+            "import CslibFrontier\ndef entryVal : Nat := baseVal + 3\n")
         (repo / "CslibFrontierTests").mkdir()
         (repo / "CslibFrontierTests.lean").write_text(
             "import CslibFrontier\ndef checkVal : Nat := baseVal + 1\n")
@@ -617,7 +675,7 @@ class HandoffTests(unittest.TestCase):
         c0_cache = stage_base / "c0-cache"
         run_lake(c0_cache, "git", "init", "-q")
         run_lake(c0_cache, "lake", "update")
-        run_lake(c0_cache, "lake", "build", "CslibFrontier", "CslibFrontierTests")
+        run_lake(c0_cache, "lake", "build", "CslibFrontier", "CslibFrontierResults", "CslibFrontierTests")
         run_lake(c0_cache, "git", "add", ".")
         run_lake(c0_cache, "git", "-c", "commit.gpgsign=false", "-c", "user.name=Test",
                  "-c", "user.email=test@example.invalid", "commit", "-qm", "Initial modules")
@@ -637,7 +695,7 @@ class HandoffTests(unittest.TestCase):
         mg_cache = stage_base / "mg-cache"
         (repo / "CslibFrontierTests.lean").write_text(
             "import CslibFrontier\ndef checkVal : Nat := baseVal + 2\n")
-        run_lake(mg_cache, "lake", "build", "CslibFrontier", "CslibFrontierTests")
+        run_lake(mg_cache, "lake", "build", "CslibFrontier", "CslibFrontierResults", "CslibFrontierTests")
         run_lake(mg_cache, "git", "add", "CslibFrontierTests.lean")
         run_lake(mg_cache, "git", "-c", "commit.gpgsign=false", "-c", "user.name=Test",
                  "-c", "user.email=test@example.invalid", "commit", "-qm", "Update tests module")
@@ -662,19 +720,20 @@ class HandoffTests(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             handoff.restore(repo, push_env, api=api, downloader=download_mg)
         self.assertTrue((repo_build / "ir/CslibFrontier.ltar").is_file())
+        self.assertTrue((repo_build / "ir/CslibFrontierResults/Entry.ltar").is_file())
         self.assertFalse((repo_build / "ir/CslibFrontierTests.ltar").exists())
 
         main_cache = stage_base / "main-cache"
-        run_lake(main_cache, "lake", "build", "CslibFrontier", "CslibFrontierTests")
+        run_lake(main_cache, "lake", "build", "CslibFrontier", "CslibFrontierResults", "CslibFrontierTests")
         pub1, rep1 = stage_base / "pub1", stage_base / "rep1.json"
         with patch.object(publish, "ROOT", repo), \
                 patch.dict(os.environ, {**clean_env, "LAKE_CACHE_DIR": str(main_cache)}, clear=True), \
                 contextlib.redirect_stdout(io.StringIO()):
             publish.stage(pub1, rep1)
         metrics = json.loads(rep1.read_text())
-        self.assertEqual(metrics["archives_before"]["count"], 1)
-        self.assertEqual(metrics["archives_after"]["count"], 2)
-        self.assertEqual(metrics["staged_artifacts"], 2)
+        self.assertEqual(metrics["archives_before"]["count"], 2)
+        self.assertEqual(metrics["archives_after"]["count"], 3)
+        self.assertEqual(metrics["staged_artifacts"], 3)
         publish.validate(pub1)
         kept = repo_build / "ir/CslibFrontier.ltar"
         rebuilt = repo_build / "ir/CslibFrontierTests.ltar"
@@ -1446,8 +1505,8 @@ class AncestorHandoffTests(unittest.TestCase):
         self.assertEqual(self.api.calls,
                          [(f"{prefix}workflows/{handoff.WORKFLOW_FILE}", False)] + 2 * lookup)
 
-    def pr_merge(self):
-        self.history(1)
+    def pr_merge(self, change=None):
+        self.history(1, change=change)
         main = self.chain[0]
         self.git("checkout", "-qb", "feature", self.chain[1])
         self.git("commit", "--allow-empty", "-qm", "Feature")
@@ -1489,7 +1548,8 @@ class AncestorHandoffTests(unittest.TestCase):
         def recover(fetch=download):
             handoff.restore_publication(self.root, env, api=api, downloader=fetch)
 
-        for key, value in (("RUNNER_ENVIRONMENT", "self-hosted"), ("CACHE_RECOVERY_GENERATION", "1"),
+        for key, value in (("GITHUB_BASE_REF", "bump/next"), ("GITHUB_BASE_REF", ""),
+                           ("RUNNER_ENVIRONMENT", "self-hosted"), ("CACHE_RECOVERY_GENERATION", "1"),
                            ("DISABLE_PR_BUILD_HANDOFF", "1"), ("DISABLE_CACHE_RESTORE", "1")):
             with patch.dict(env, {key: value}), self.assertRaises(handoff.Rejected):
                 recover(self.fail)
@@ -1534,8 +1594,26 @@ class AncestorHandoffTests(unittest.TestCase):
             recover()
             cache = lake.call_args.kwargs["env"]["LAKE_CACHE_DIR"]
             self.assertEqual(Path(env["GITHUB_ENV"]).read_text(), f"LAKE_CACHE_DIR={cache}\n")
+        # A stack may consume the verified main publication, never an upper or lower PR's.
+        with patch.dict(env, GITHUB_BASE_REF="lower"):
+            with patch.dict(run, event="pull_request"), self.assertRaises(handoff.Rejected):
+                recover(self.fail)
+            with patch.object(handoff, "bounded_run", side_effect=unstage):
+                recover()
         (self.build / "lib/lean/CslibFrontier").mkdir()
         recover(self.fail)
+
+    def test_stack_rejects_a_main_publication_on_different_pins(self):
+        env = dict(self.pr_merge(change="lean-toolchain"), GITHUB_BASE_REF="lower",
+                   RUNNER_ENVIRONMENT="github-hosted")
+
+        def api(url, **kwargs):
+            if "status=success" in url:
+                return {"workflow_runs": [{"head_sha": self.chain[2]}]}
+            return self.api(url, **kwargs)
+
+        with self.assertRaisesRegex(handoff.Rejected, "matching pins"):
+            handoff.restore_publication(self.root, env, api=api, downloader=self.fail)
 
     def test_pr_restores_only_the_checked_out_main_parent_even_in_a_depth_one_checkout(self):
         env = self.pr_merge()

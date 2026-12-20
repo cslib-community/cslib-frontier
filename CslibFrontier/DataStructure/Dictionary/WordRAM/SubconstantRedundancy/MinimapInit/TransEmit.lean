@@ -1009,7 +1009,7 @@ theorem rowTransRep_of_emit {env : MinimapBaseSubEnv}
     · have hz : relocTargetPure scheme S rOld hxNew b' = 0 := by
         dsimp only [b', b] at hbb ⊢
         rw [htar, ite_eq_left hbb]
-      rw [emitRelocPure_spec_zero hprop.1 slots₀ reg₀ b' (Fin.isLt _) hz, hbb]
+      rw [emitRelocPure_spec_zero hprop.1 slots₀ reg₀ b' hz, hbb]
     · have htar' : relocTargetPure scheme S rOld hxNew b' = 1 + b := by
         dsimp only [b', b] at hbb ⊢
         rw [htar, ite_eq_right hbb]

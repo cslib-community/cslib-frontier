@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.A0PP.Oracle
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.UnitaryOracle
+public import CslibFrontier.Computability.Probabilistic.Oracle
 public import Mathlib.Analysis.InnerProductSpace.Positive
 public import Mathlib.LinearAlgebra.Trace
 import CslibFrontier.Computability.Circuit.Quantum.AcceptOperator
@@ -22,6 +23,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
+import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Foundations.Analysis.BernoulliInequality
 import CslibFrontier.Foundations.Data.BitString.Block
 import CslibFrontier.Foundations.Data.List.Lookup
@@ -94,9 +96,9 @@ gate expands to two Hadamards, each elementary Hadamard contributes one, and cla
 oracle queries contribute none. -/
 @[expose] def realHadamardCount : UnitaryOracleCircuit → ℕ
   | [] => 0
-  | .gate (true, _) :: gs => realHadamardCount gs + 2
-  | .gate (false, ⟨true, _, _⟩) :: gs => realHadamardCount gs + 1
-  | .gate (false, ⟨false, _, _⟩) :: gs => realHadamardCount gs
+  | .gate ⟨true, _⟩ :: gs => realHadamardCount gs + 2
+  | .gate ⟨false, ⟨true, _, _⟩⟩ :: gs => realHadamardCount gs + 1
+  | .gate ⟨false, ⟨false, _, _⟩⟩ :: gs => realHadamardCount gs
   | .query _ :: gs => realHadamardCount gs
 
 private abbrev RealUInst := GateCode ⊕ UnitaryOracleQueryCode
@@ -105,7 +107,7 @@ private abbrev encRealUInst : RealUInst ↪ List Bool :=
   encSum encGateCode encUnitaryOracleQueryCode
 
 private def realUInstToGate : RealUInst → UnitaryOracleGateCode
-  | .inl g => .gate (false, g)
+  | .inl g => .gate ⟨false, g⟩
   | .inr q => .query q
 
 private def toRealUCodes (r : ℕ) (codes : UnitaryOracleCircuit) : List RealUInst :=

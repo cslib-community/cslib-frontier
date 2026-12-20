@@ -216,7 +216,8 @@ theorem eventually_abs_correlation_quadForm_le_of_isLittleO_multiarySize {A c γ
   have hτpos : 0 < τ := by rw [hτ]; linarith
   refine eventually_abs_correlation_quadForm_le_multiarySize hA hlayout hc (τ := τ)
     (by rw [hτ]; linarith) Q ?_
-  filter_upwards [hQ, he.eventually_le_mul hτpos] with n hQn hen U hU
+  filter_upwards [hQ,
+    Cslib.ForMathlib.Asymptotics.IsLittleO.eventually_le_mul he hτpos] with n hQn hen U hU
   linarith [hQn U hU]
 
 /-- **Exponentially small correlation, sublinear deficiency.** Under `LayoutBound 3 A`, if every

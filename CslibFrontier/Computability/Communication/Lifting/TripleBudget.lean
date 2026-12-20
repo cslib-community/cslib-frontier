@@ -8,7 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Communication.Lifting.PromiseBudget
+public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+public import Mathlib.Data.Nat.Log
+import CslibFrontier.Computability.Communication.Lifting.PromiseBudget
 import Mathlib.Tactic.NormNum
 
 /-!

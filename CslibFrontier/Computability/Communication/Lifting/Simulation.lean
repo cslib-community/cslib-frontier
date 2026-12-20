@@ -8,15 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Communication.Lifting.Partition
-public import CslibFrontier.Computability.Communication.Lifting.Volume
 public import CslibFrontier.Foundations.Data.Finset.BigHalf
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -71,7 +67,7 @@ are polynomial in `n`, as in the statement of Göös, Pitassi and Watson.
 * [R. Raz and P. McKenzie, *Separation of the monotone NC hierarchy*][RazMcKenzie1999]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Communication.Lifting
 
@@ -297,7 +293,7 @@ end SimState
 /-! ### The simulating decision tree -/
 
 /-- The density-restoring partition used by the simulation. -/
-noncomputable def partitionOf (τ : ℝ) (F : Finset (Fin n)) (X : Finset (Fin n → Fin m)) :
+@[expose] noncomputable def partitionOf (τ : ℝ) (F : Finset (Fin n)) (X : Finset (Fin n → Fin m)) :
     List (Piece n m) :=
   @dite _ (∃ L, IsPartition τ F X L) (Classical.dec _) (fun h => h.choose) fun _ => []
 
@@ -309,27 +305,27 @@ theorem isPartition_partitionOf {τ : ℝ} (hτ : 0 < τ) (F : Finset (Fin n))
 
 /-- A piece leaving every value `β` on its fixed coordinates possible for a `(4 τ) ^ (-#I)`
 fraction of `Y`. -/
-def GoodPiece (τ : ℝ) (Y : Finset (Fin n → Fin m → Bool)) (q : Piece n m) : Prop :=
+@[expose] def GoodPiece (τ : ℝ) (Y : Finset (Fin n → Fin m → Bool)) (q : Piece n m) : Prop :=
   ∀ β : Fin n → Bool, (#Y : ℝ) ≤ #(allowing Y q.I q.α β) * (4 * τ) ^ #q.I
 
 /-- The answers `ρ'` on `I` and `ρ` elsewhere. -/
-def mergeAnswers (I : Finset (Fin n)) (ρ' ρ : Fin n → Bool) : Fin n → Bool :=
+@[expose] def mergeAnswers (I : Finset (Fin n)) (ρ' ρ : Fin n → Bool) : Fin n → Bool :=
   fun i => if i ∈ I then ρ' i else ρ i
 
 /-- Bob's blocks fixed in Phase II. -/
-noncomputable def fixBlocks (Y : Finset (Fin n → Fin m → Bool)) (I : Finset (Fin n))
+@[expose] noncomputable def fixBlocks (Y : Finset (Fin n → Fin m → Bool)) (I : Finset (Fin n))
     (α : Fin n → Fin m) (β : Fin n → Bool) : Fin n → Fin m → Bool :=
   (exists_fix_blocks Y I α β).choose
 
 namespace SimState
 
 /-- The state after Bob speaks: the larger half of `Y`. -/
-def afterBob (st : SimState n m) (send : (Fin n → Fin m → Bool) → Bool) : SimState n m :=
+@[expose] def afterBob (st : SimState n m) (send : (Fin n → Fin m → Bool) → Bool) : SimState n m :=
   ⟨st.J, st.ρ, st.X, st.Y.filter fun y => send y = bigHalf st.Y send, st.t + 1⟩
 
 /-- The state after Alice speaks and the coordinates of the piece `q` are queried with answers
 `ρ'`. -/
-noncomputable def afterAlice (st : SimState n m) (q : Piece n m) (ρ' : Fin n → Bool) :
+@[expose] noncomputable def afterAlice (st : SimState n m) (q : Piece n m) (ρ' : Fin n → Bool) :
     SimState n m :=
   ⟨st.J ∪ q.I, mergeAnswers q.I ρ' st.ρ, q.P,
     st.Y.filter fun y => ∀ i ∈ q.I, y i = fixBlocks st.Y q.I q.α (mergeAnswers q.I ρ' st.ρ) i,
@@ -355,6 +351,12 @@ section Invariants
 
 variable {τ : ℝ} {c : ℕ} {R : (Fin n → Bool) → O → Prop}
 
+/-- The Bob step: following the larger half of `Y` keeps the invariants. -/
+private theorem SimState.Good.afterBob {st : SimState n m} {send : (Fin n → Fin m → Bool) → Bool}
+    {p₀ p₁ : Protocol _ _ O} (h : st.Good τ c R (.bob send p₀ p₁)) (hτ : 0 < τ) :
+    (st.afterBob send).Good τ c R (cond (bigHalf st.Y send) p₁ p₀) :=
+  h.bob hτ _ (by exact_mod_cast card_le_two_mul_card_filter_bigHalf _ _)
+
 /-- The Alice step: the state after the query keeps the invariants. -/
 theorem SimState.Good.afterAlice {st : SimState n m} {send : (Fin n → Fin m) → Bool}
     {p₀ p₁ : Protocol _ _ O} (h : st.Good τ c R (.alice send p₀ p₁)) (hτ : 0 < τ)
@@ -365,7 +367,7 @@ theorem SimState.Good.afterAlice {st : SimState n m} {send : (Fin n → Fin m) �
   have hL := isPartition_partitionOf hτ st.Jᶜ (st.X.filter fun x => send x = bigHalf st.X send)
   have hIJ : q.I ⊆ st.Jᶜ := hL.I_subset q hq
   have hspec := (exists_fix_blocks st.Y q.I q.α (mergeAnswers q.I ρ' st.ρ)).choose_spec
-  exact h.alice hτ _ (card_le_two_mul_card_filter_bigHalf _ _) hL hq hgood _
+  exact h.alice hτ _ (by exact_mod_cast card_le_two_mul_card_filter_bigHalf _ _) hL hq hgood _
     (fun i hi => ite_eq_right fun h' => mem_compl.mp (hIJ h') hi) _ hspec.1 hspec.2
 
 /-- Under the invariants, some piece of the partition is good. -/
@@ -375,7 +377,8 @@ theorem SimState.Good.exists_goodPiece {st : SimState n m} {send : (Fin n → Fi
     ∃ q ∈ partitionOf τ st.Jᶜ (st.X.filter fun x => send x = bigHalf st.X send),
       GoodPiece τ st.Y q := by
   have hτ : 0 < τ := by linarith only [hτ4]
-  have hb := card_le_two_mul_card_filter_bigHalf st.X send
+  have hb : (#st.X : ℝ) ≤ 2 * #(st.X.filter fun x => send x = bigHalf st.X send) := by
+    exact_mod_cast card_le_two_mul_card_filter_bigHalf st.X send
   have hne : (st.X.filter fun x => send x = bigHalf st.X send).Nonempty :=
     card_pos.1 (Nat.cast_pos.1 (by cast_linarith only [card_pos.mpr h.X_nonempty, hb] :
       (0 : ℝ) < #(st.X.filter fun x => send x = bigHalf st.X send)))
@@ -399,11 +402,10 @@ theorem eval_sim (hτ4 : 4 ≤ τ) (hτm : τ ^ 2 ≤ m) (hτc : 64 * n * (5 * c
   | output o => intro st h z hz; exact h.output hτ4 hτm hτc z hz
   | bob send p₀ p₁ ih₀ ih₁ =>
     intro st h z hz
-    have hb : (st.afterBob send).Good τ c R (cond (bigHalf st.Y send) p₁ p₀) :=
-      h.bob hτ _ (card_le_two_mul_card_filter_bigHalf _ _)
     rw [sim]
-    cases h' : bigHalf st.Y send <;> simp only [h', Bool.cond_false, Bool.cond_true] at hb ⊢
-    exacts [ih₀ _ hb z hz, ih₁ _ hb z hz]
+    cases h' : bigHalf st.Y send
+    · exact ih₀ _ (by simpa only [h', Bool.cond_false] using h.afterBob hτ) z hz
+    · exact ih₁ _ (by simpa only [h', Bool.cond_true] using h.afterBob hτ) z hz
   | alice send p₀ p₁ ih₀ ih₁ =>
     intro st h z hz
     have hq := h.exists_goodPiece hτ4 hτm hτc
@@ -471,12 +473,12 @@ theorem pow_depth_sim (hτ4 : 4 ≤ τ) (hτm : τ ^ 2 ≤ m) (hτc : 64 * n * (
     simpa [sim, Protocol.depth] using h.pow_le
   | bob send p₀ p₁ ih₀ ih₁ =>
     intro st h
-    have hb : (st.afterBob send).Good τ c R (cond (bigHalf st.Y send) p₁ p₀) :=
-      h.bob hτ _ (card_le_two_mul_card_filter_bigHalf _ _)
     rw [sim]
-    cases h' : bigHalf st.Y send <;> simp only [h', Bool.cond_false, Bool.cond_true] at hb ⊢
-    exacts [(ih₀ _ hb).trans (four_pow_succ_add_le (by simp)),
-      (ih₁ _ hb).trans (four_pow_succ_add_le (by simp))]
+    cases h' : bigHalf st.Y send
+    · exact (ih₀ (st.afterBob send) (by simpa only [h', Bool.cond_false] using h.afterBob hτ)).trans
+        (four_pow_succ_add_le (by simp [Protocol.depth]))
+    · exact (ih₁ (st.afterBob send) (by simpa only [h', Bool.cond_true] using h.afterBob hτ)).trans
+        (four_pow_succ_add_le (by simp [Protocol.depth]))
   | alice send p₀ p₁ ih₀ ih₁ =>
     exact pow_depth_sim_alice hτ4 hτm hτc ih₀ ih₁
 
@@ -485,7 +487,7 @@ end Invariants
 /-! ### The lifting theorem -/
 
 /-- The initial state: nothing queried, all inputs. -/
-def SimState.init (n m : ℕ) : SimState n m :=
+@[expose] def SimState.init (n m : ℕ) : SimState n m :=
   ⟨∅, fun _ => false, univ, univ, 0⟩
 
 /-- When `4 ^ p.depth < (m / τ) ^ n` with `4 ≤ τ` and `320 * n ^ 2 * (Nat.log 2 m + 1) ≤ τ`,

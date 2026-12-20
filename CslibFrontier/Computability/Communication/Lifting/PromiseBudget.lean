@@ -7,8 +7,9 @@ Authors: Sam McGuire
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Communication.Lifting.ComparisonSimulation
+public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+public import Mathlib.Data.Nat.Log
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 
@@ -24,6 +25,41 @@ to both pair and triple restrictions, which use different moment exponents.
 public section
 
 namespace Cslib.Communication.Lifting
+
+/-- A one-comparison estimate suffices for all depths. Here `j` is the number of
+halvings per comparison, `α` is the exponent in the restriction estimate, and
+`k = j * α` is the resulting decay rate in bits. -/
+theorem long_history_budget {c j k : ℕ} {r a b t u α : ℝ} (hc : 1 ≤ c)
+    (hr : r ≤ a ^ (j * c) * b ^ c) (ha : 0 ≤ a) (hb : 0 ≤ b)
+    (hk : (j : ℝ) * α = k) (h : 4 * (a ^ j * b) * ((2 : ℝ) ^ k)⁻¹ ≤ (t ^ j * u) ^ 2) :
+    4 * r * ((2 : ℝ) ^ (j * c))⁻¹ ^ α ≤ (t ^ (j * c) * u ^ c) ^ 2 := by
+  have hp : ((2 : ℝ) ^ (j * c))⁻¹ ^ α = ((2 : ℝ) ^ k)⁻¹ ^ c := by
+    rw [Real.inv_rpow (by positivity), ← Real.rpow_natCast_mul (by norm_num),
+      inv_pow, ← pow_mul, ← Real.rpow_natCast, Nat.cast_mul, Nat.cast_mul, mul_right_comm, hk]
+  rw [pow_mul] at hr
+  rw [hp, pow_mul]
+  calc
+    _ ≤ 4 ^ c * ((a ^ j) ^ c * b ^ c) * ((2 : ℝ) ^ k)⁻¹ ^ c :=
+      mul_le_mul_of_nonneg_right
+        ((mul_le_mul_of_nonneg_left hr (by norm_num)).trans
+          (mul_le_mul_of_nonneg_right (le_self_pow₀ (by norm_num) (Nat.ne_of_gt hc))
+            (by positivity)))
+        (by positivity)
+    _ = (4 * (a ^ j * b) * ((2 : ℝ) ^ k)⁻¹) ^ c := by rw [mul_pow, mul_pow, mul_pow]
+    _ ≤ ((t ^ j * u) ^ 2) ^ c := pow_le_pow_left₀ (by positivity) h _
+    _ = _ := by rw [← pow_mul, mul_comm 2 c, pow_mul, mul_pow]
+
+/-- At depth `384 * c`, the sum of the second moments over all possible histories
+is at most one quarter of the square of the surviving private fraction. -/
+theorem seed_budget {c : ℕ} (hc : 1 ≤ c) {r : ℝ}
+    (hr : r ≤ (9 / 4 : ℝ) ^ (384 * c) * 16 ^ c) :
+    4 * r * ((2 : ℝ) ^ (384 * c))⁻¹ ^ (4 / 3 : ℝ) ≤
+      ((31 / 32 : ℝ) ^ (384 * c) * (1 / 32 : ℝ) ^ c) ^ 2 := by
+  refine long_history_budget (k := 512) hc hr (by norm_num) (by norm_num) (by norm_num) ?_
+  -- Keep exponents small enough for exact rational normalization.
+  rw [show (384 : ℕ) = 24 * 16 by decide, show (512 : ℕ) = 32 * 16 by decide,
+    pow_mul, pow_mul, pow_mul]
+  norm_num
 
 private theorem test_count_le {c j m : ℕ} (hj : j ≤ 384 * c) (hm : m ≤ 4 ^ j) :
     (m : ℝ) ≤ 2 ^ (768 * c) := by

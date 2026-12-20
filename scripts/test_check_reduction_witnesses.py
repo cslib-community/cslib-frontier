@@ -253,8 +253,10 @@ class ViaTests(unittest.TestCase):
         problems = c.compare(self.reductions, baseline, None, checks)
         self.assertEqual([(name, reason) for name, _, reason in problems.invalid], [
             (VIA_REDUCTION, f"`{WRAPPER}` is a definition that uses `{VIA_REDUCTION}` without an "
-                            "efficiency witness of its own but has no baseline entry; record it (a "
-                            "`gap` or `exempt` entry), or make this entry a `gap`")])
+                            "efficiency witness of its own and has no baseline entry; prove an "
+                            "efficiency witness for it, or record an `exempt` entry if it is "
+                            "information-theoretic or not a reduction (new `gap` entries are "
+                            "blocked on pull requests by `--check-gap-ratchet`)")])
         # Recorded, as a `gap` or an `exempt` entry, it passes completely: the entry is not stale
         # although no theorem states a bound with the wrapper.
         for kind in ("gap", "exempt"):
@@ -354,6 +356,7 @@ class BaselineTests(unittest.TestCase):
                {**SCOPED_ENTRY, "scope": "global"},
                {**SCOPED_ENTRY, "consumers": [WRAPPER]},
                {**SCOPED_ENTRY, "consumers": {WRAPPER: "exact"}},
+               {**SCOPED_ENTRY, "consumers": {WRAPPER: []}},
                {**SCOPED_ENTRY, "consumers": {" ": "concrete"}},
                {**entry(SCHNORR_PATH), "scope": "instance", "consumers": {}})
         with tempfile.TemporaryDirectory() as tmp:
@@ -368,6 +371,8 @@ class BaselineTests(unittest.TestCase):
 
     def test_kind_is_gap_via_certified_program_or_exempt(self) -> None:
         bad = (entry(SCHNORR_PATH, "later"),
+               entry(SCHNORR_PATH, []),
+               entry("   ", "gap"),
                {key: value for key, value in VIA_ENTRY.items() if key != "headline"},
                {**VIA_ENTRY, "program": " "},
                {**VIA_ENTRY, "equality_module": ""},
@@ -408,6 +413,7 @@ class CheckerChangedTests(unittest.TestCase):
         for changed, expected in ((["scripts/reduction_witnesses_baseline.json"], True),
                                   (["scripts/SecurityPremises.lean"], True),
                                   (["scripts/check_reduction_witnesses.py"], True),
+                                  (["scripts/reduction_witnesses_format.py"], True),
                                   (["scripts/security_premises_baseline.json"], False),
                                   (["CslibFrontier/Crypto/Schnorr.lean", "AGENTS.md"], False)):
             with mock.patch.object(c.cer.ccf, "changed_files", return_value=(changed, [])):
@@ -486,6 +492,30 @@ class MainTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn(f"{GARBLING_PATH}: {VIA_REDUCTION}: headline `{VIA_ENTRY['headline']}` uses "
                       "the program in its proof", out)
+
+    def test_scan_output_reads_precomputed_file_and_checks_missing(self) -> None:
+        scan_file = self.baseline.parent / "reductions.jsonl"
+        scan_file.write_text(VIA_OUTPUT + "\n", encoding="utf-8")
+        baseline = {**BASELINE, VIA_REDUCTION: VIA_ENTRY}
+        with mock.patch.object(c, "scan", side_effect=AssertionError("Lean scan must not run")):
+            code, out, err = self.run_main(baseline, "--all", "--scan-output", str(scan_file))
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("1 via certified program", out)
+
+        missing_file = self.baseline.parent / "missing.jsonl"
+        missing_file.write_text(
+            json.dumps({"theorems": 0, "modules": 0, "missing": ["CslibFrontier.Missing"]}) + "\n",
+            encoding="utf-8",
+        )
+        with mock.patch.object(c, "scan", side_effect=AssertionError("Lean scan must not run")), \
+                self.assertRaises(SystemExit) as raised:
+            self.run_main(baseline, "--scan-output", str(missing_file))
+        self.assertIn("build outputs are missing", str(raised.exception.code))
+
+        with self.assertRaises(SystemExit) as raised:
+            with contextlib.redirect_stderr(io.StringIO()):
+                c.main(["--check-gap-ratchet", "--scan-output", str(scan_file)])
+        self.assertEqual(raised.exception.code, 2)
 
     def test_pull_request_mode_reports_untouched_modules(self) -> None:
         code, out, err = self.run_main({UNCERTIFIED: BASELINE[UNCERTIFIED]})
@@ -899,7 +929,17 @@ theorem eval_stepProgram_private : (1 : Nat) = 1 := rfl
 end Cslib.Crypto.Fixture
 """
 
-# A fourth module, which imports the fixture: consumers of its typed steps outside their module.
+# A split module outside Crypto that needs the fixture only in its proof.
+PROOF_MODULE = "CslibFrontier.ProofOnly"
+FIXTURE_PROOF = """module
+import CslibFrontier.Crypto.Fixture
+
+public theorem Cslib.Crypto.Fixture.proofOnly : True :=
+  (fun _ : Cslib.Crypto.Fixture.Adversary → Cslib.Crypto.Fixture.Adversary => trivial)
+    Cslib.Crypto.Fixture.typedStep
+"""
+
+# A module, which imports the fixture: consumers of its typed steps outside their module.
 CONSUMERS_MODULE = "CslibFrontier.Crypto.FixtureConsumers"
 CONSUMERS_PATH = "CslibFrontier/Crypto/FixtureConsumers.lean"
 FIXTURE_CONSUMERS = """module
@@ -1002,7 +1042,7 @@ VIA_REQUESTS = {
 # `otherStep`, whose referring theorems are not concrete.
 SCOPED_VALID = {"pathBound": "headline", "scopedHeadline": "headline",
                 "concreteBound": "concrete", "throughPrivate": "concrete",
-                "wrappedStep": "reduction"}
+                "wrappedStep": "reduction", "proofOnly": "concrete"}
 SCOPED_REQUESTS = {
     "scoped": {},
     "unpinned": {"concreteBound": None},
@@ -1058,7 +1098,8 @@ class CompiledFixtureTests(unittest.TestCase):
         lean = ["lake", "env", "sh", "-c", 'LEAN_PATH="$0:$LEAN_PATH" exec lean "$@"',
                 str(root / "build")]
         modules = ((FIXTURE_MODULE, FIXTURE), (OTHER_MODULE, FIXTURE_OTHER),
-                   (PUBLIC_MODULE, FIXTURE_PUBLIC), (CONSUMERS_MODULE, FIXTURE_CONSUMERS))
+                   (PUBLIC_MODULE, FIXTURE_PUBLIC), (CONSUMERS_MODULE, FIXTURE_CONSUMERS),
+                   (PROOF_MODULE, FIXTURE_PROOF))
         for module, text in modules:
             source = root / "src" / c.csp.module_path(module)
             olean = (root / "build" / c.csp.module_path(module)).with_suffix(".olean")
@@ -1070,11 +1111,15 @@ class CompiledFixtureTests(unittest.TestCase):
         scoped = scoped_requests()
         requests = [via_request(changes) for changes in VIA_REQUESTS.values()] + list(
             scoped.values())
-        out = subprocess.run(["lake", "env", "lean", "--run", c.csp.TOOL, str(root / "build"),
-                              "--reductions"], cwd=c.ROOT,
-                             input="\n".join([*(module for module, _ in modules),
-                                              *requests]) + "\n",
+        cmd = ["lake", "env", "lean", "--run", c.csp.TOOL, str(root / "build")]
+        stdin = "\n".join([*(module for module, _ in modules), *requests]) + "\n"
+        out = subprocess.run([*cmd, "--reductions"], cwd=c.ROOT, input=stdin,
                              capture_output=True, text=True, check=True).stdout
+        bundle = root / "reductions.jsonl"
+        subprocess.run([*cmd, "--bundle", str(root / "premises.jsonl"), "-", str(bundle)],
+                       cwd=c.ROOT, input=stdin, capture_output=True, text=True, check=True)
+        cls.bundled = bundle.read_text(encoding="utf-8")
+        cls.standalone = out
         reductions, cls.summary = c.parse(out)
         cls.reductions = {name.removeprefix(PREFIX): r for name, r in reductions.items()}
         # One verdict per request, in order; most share a reduction, so `parse_checks` would
@@ -1199,7 +1244,9 @@ class CompiledFixtureTests(unittest.TestCase):
         self.assertEqual(verdict.problems, ())
         self.assertEqual(set(verdict.referrers), {PREFIX + name for name in SCOPED_VALID})
         self.assertEqual(verdict.headline_at, "proof")
-        self.assertEqual(set(verdict.paths), {FIXTURE_PATH, CONSUMERS_PATH})
+        self.assertEqual(set(verdict.paths),
+                         {FIXTURE_PATH, CONSUMERS_PATH, "CslibFrontier/ProofOnly.lean"})
+        self.assertEqual(self.bundled, self.standalone)
 
     def test_scoped_requests_fail_on_a_new_referrer_or_a_wrong_tag(self) -> None:
         step, headline = f"`{PREFIX}typedStep`", f"`{PREFIX}scopedHeadline`"
@@ -1256,6 +1303,119 @@ class CompiledFixtureTests(unittest.TestCase):
         self.assertEqual(verdict.certified_definitions, (PREFIX + "certifiedOther",))
         self.assertEqual(self.verdicts["scoped"].definitions,
                          ((PREFIX + "wrappedStep", CONSUMERS_PATH),))
+
+
+class GapRatchetTests(unittest.TestCase):
+    """Pure-Python/git tests for `--check-gap-ratchet` (no Lean build outputs needed)."""
+
+    BASELINE_REL = "scripts/reduction_witnesses_baseline.json"
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory(prefix="gap-ratchet-test-")
+        self.addCleanup(tmp.cleanup)
+        self.root = pathlib.Path(tmp.name)
+        self.git("init", "-q", "-b", "main")
+        self.git("config", "user.name", "Fixture")
+        self.git("config", "user.email", "fixture@example.invalid")
+        self.base_baseline = {
+            UNCERTIFIED: entry(SCHNORR_PATH, "gap", "legacy gap"),
+            EXEMPT: entry(SIGNATURE_PATH, "exempt", "not a reduction"),
+            VIA_REDUCTION: VIA_ENTRY,
+        }
+        self.write(self.BASELINE_REL, c.baseline_text(self.base_baseline))
+        self.git("add", ".")
+        self.git("commit", "-qm", "base")
+        self.base_sha = self.git("rev-parse", "HEAD").strip()
+
+    def git(self, *args: str) -> str:
+        return subprocess.check_output(["git", *args], cwd=self.root, text=True)
+
+    def write(self, rel: str, text: str) -> None:
+        path = self.root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def run_ratchet(self) -> tuple[int, str, str]:
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(c, "scan", side_effect=AssertionError("must not invoke Lean")), \
+             contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = c.main([
+                "--check-gap-ratchet", "--root", str(self.root), "--base", self.base_sha,
+            ])
+        return code, out.getvalue(), err.getvalue()
+
+    def test_unchanged_and_shrinking_or_upgrading_pass(self) -> None:
+        code, out, err = self.run_ratchet()
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("passed", out)
+
+        # Removing a gap and adding a new exempt entry both pass.
+        updated = {
+            EXEMPT: self.base_baseline[EXEMPT],
+            VIA_REDUCTION: VIA_ENTRY,
+            "Cslib.Crypto.New.helper": entry("CslibFrontier/Crypto/New.lean", "exempt", "IT bound"),
+        }
+        self.write(self.BASELINE_REL, c.baseline_text(updated))
+        code, _, err = self.run_ratchet()
+        self.assertEqual((code, err), (0, ""))
+
+        # Upgrading an existing gap to via_certified_program passes.
+        upgraded = {
+            **self.base_baseline,
+            UNCERTIFIED: {**VIA_ENTRY, "module": SCHNORR_PATH},
+        }
+        self.write(self.BASELINE_REL, c.baseline_text(upgraded))
+        code, _, err = self.run_ratchet()
+        self.assertEqual((code, err), (0, ""))
+
+    def test_new_gap_and_swap_and_downgrade_fail(self) -> None:
+        new_name = "Cslib.Crypto.New.uncertified"
+        grown = {
+            **self.base_baseline,
+            new_name: entry("CslibFrontier/Crypto/New.lean", "gap", "new gap"),
+        }
+        self.write(self.BASELINE_REL, c.baseline_text(grown))
+        code, _, err = self.run_ratchet()
+        self.assertEqual(code, 1)
+        self.assertIn(new_name, err)
+        self.assertIn("net-new", err)
+
+        # Removing an old gap while adding a different gap is still blocked.
+        swapped = {
+            EXEMPT: self.base_baseline[EXEMPT],
+            VIA_REDUCTION: VIA_ENTRY,
+            new_name: entry("CslibFrontier/Crypto/New.lean", "gap", "swapped gap"),
+        }
+        self.write(self.BASELINE_REL, c.baseline_text(swapped))
+        code, _, err = self.run_ratchet()
+        self.assertEqual(code, 1)
+        self.assertIn(new_name, err)
+
+        # Downgrading a via_certified_program entry back to gap is blocked.
+        downgraded = {
+            **self.base_baseline,
+            VIA_REDUCTION: entry(GARBLING_PATH, "gap", "regressed"),
+        }
+        self.write(self.BASELINE_REL, c.baseline_text(downgraded))
+        code, _, err = self.run_ratchet()
+        self.assertEqual(code, 1)
+        self.assertIn(VIA_REDUCTION, err)
+        self.assertIn(f"downgraded from `{c.VIA}`", err)
+
+    def test_flag_conflicts(self) -> None:
+        for extra in (["--all"], ["--report"], ["--list"], ["--advisory"],
+                      ["--update-baseline"], ["--json", "-"], ["--summary-json"]):
+            with self.subTest(extra=extra):
+                with self.assertRaises(SystemExit) as raised:
+                    with contextlib.redirect_stderr(io.StringIO()):
+                        c.main(["--check-gap-ratchet", *extra])
+                self.assertEqual(raised.exception.code, 2)
+        with self.assertRaises(SystemExit) as raised:
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                c.main(["--root", str(self.root), "--report"])
+        self.assertEqual(raised.exception.code, 2)
+        self.assertIn("--root requires --check-gap-ratchet", err.getvalue())
 
 
 class CommittedFilesTests(unittest.TestCase):

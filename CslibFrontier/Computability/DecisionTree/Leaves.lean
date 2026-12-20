@@ -131,6 +131,14 @@ theorem card_le_two_pow_depth_of_injOn (t : DecisionTree ι β)
   rw [← Finset.card_image_of_injOn hinj]
   exact (card_image_eval_le_leafCount t S).trans (leafCount_le_two_pow_depth t)
 
+/-- Relabelling outputs preserves the structural leaf count, including unreachable leaves. -/
+@[simp]
+theorem leafCount_map {γ : Type*} (f : β → γ) (t : DecisionTree ι β) :
+    (t.map f).leafCount = t.leafCount := by
+  induction t with
+  | leaf => rfl
+  | node i left right ihl ihr => simp [map, leafCount, ihl, ihr]
+
 /-- Relabelling queries preserves the structural leaf count, including unreachable leaves. -/
 @[simp]
 theorem leafCount_mapQueries {κ : Type*} (f : ι → κ) (t : DecisionTree ι β) :

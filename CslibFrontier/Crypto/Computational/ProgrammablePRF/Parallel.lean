@@ -20,11 +20,12 @@ import CslibFrontier.Tactic.RealizePPT
 
 The construction of Figure 7 of Ghoshal, Zhou, Shi and Peng [GhoshalZhouShiPeng2025]
 (Appendix B): from a programmable PRF `P` with one output bit, run `ℓout = outLen n` independent
-copies and XOR their bits with a uniform pad of `ℓout` bits. Theorem 5.3 is about this
-construction. The modules on it prove components of the theorem, with privacy under the
-chosen-member random-to-random hypothesis, as a step toward it; Theorem 5.3 itself stays open in
-#12289 (module docstring of `…ParallelPrivacy`). As in the paper, the construction takes any
-one-bit scheme, and this file needs only the definitions of
+copies and XOR their bits with a uniform pad of `ℓout` bits. Theorem 5.3 is about this construction.
+The modules on it prove two of the theorem's claims: programming correctness, and general functional
+programming privacy for the families of Definition 4.1 (module docstring of `…ParallelPrivacy`),
+which the results entry `parallel-pprf` registers. The theorem's key-size and running-time bounds
+stay open in #12289; proved here are a key-size transfer and strict PPT. As in the paper, the
+construction takes any one-bit scheme, and this file needs only the definitions of
 `CslibFrontier.Crypto.Computational.ProgrammablePRF.Basic`.
 
 ## Main definitions
@@ -48,7 +49,8 @@ one-bit scheme, and this file needs only the definitions of
 
 The other components are in `CslibFrontier.Crypto.Computational.ProgrammablePRF.ParallelCorrect`
 (programming correctness), `…ParallelEfficiency` (strict PPT) and `…ParallelPrivacy` (general
-functional programming privacy under the chosen-member random-to-random hypothesis);
+functional programming privacy, for the families of Definition 4.1 and, as a step, for those that
+are random-to-random in the chosen-member sense);
 `…ParallelPseudorandom` proves pseudorandomness, which Corollary 5.4 uses.
 
 ## Deviations from Figure 7 and Theorem 5.3

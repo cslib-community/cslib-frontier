@@ -5,7 +5,6 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Crypto.Computational.Kilian
-import CslibFrontier.Tactic.PolyTime
 import CslibFrontierTests.Crypto.MerkleTestHash
 import CslibFrontier.Crypto.Computational.Kilian.NP
 import CslibFrontier.Tactic.PPT
@@ -37,7 +36,7 @@ abbrev kHash : List Bool → List Bool → List Bool := keyedPolyHash
 def toyVerifier : PCPVerifier (List Bool) where
   coins _ := 1
   queries := fun (_, ρ) => [if ρ.headD false then 5 else 1000]
-  verdict := fun (_, answers) => answers == [true]
+  verdict := fun x => x.answers == [true]
 
 /-- The statement. -/
 abbrev x : List Bool := [true, false]
@@ -242,7 +241,7 @@ theorem length_constHash (k x : List Bool) : (constHash k x).length = k.length :
 def toyVerifier : PCPVerifier (List Bool) where
   coins _ := 1
   queries := fun (_, ρ) => [if ρ.headD false then 5 else 1000]
-  verdict := fun (_, answers) => answers == [true]
+  verdict := fun x => x.answers == [true]
 
 /-- The statement. -/
 abbrev x : List Bool := [true, false]
@@ -300,7 +299,7 @@ theorem polyTime_constHash :
 def toyVerifier : PCPVerifier (List Bool) where
   coins _ := 1
   queries := fun (_, ρ) => [if ρ.headD false then 5 else 1000]
-  verdict := fun (_, answers) => answers == [true]
+  verdict := fun x => x.answers == [true]
 
 theorem polyTime_toyVerifier : toyVerifier.PolyTime encBits where
   coins := by unfold toyVerifier; fun_prop
@@ -399,7 +398,7 @@ conflicting accepted runs across different coins. -/
 def coinEchoVerifier : PCPVerifier (List Bool) where
   coins _ := 1
   queries := fun (_, _) => [0]
-  verdict := fun (p, answers) => answers == [p.2.headD false]
+  verdict := fun x => x.answers == [x.random.headD false]
 
 -- Conflicting accepted Kilian runs under `constHash` trigger `kilianRunsBindingOutput`!
 example :
@@ -492,7 +491,7 @@ theorem polyTime_constHash :
 def toyVerifier : PCPVerifier (List Bool) where
   coins _ := 1
   queries := fun (_, ρ) => [if ρ.headD false then 5 else 1000]
-  verdict := fun (_, answers) => answers == [true]
+  verdict := fun x => x.answers == [true]
 
 theorem polyTime_toyVerifier : toyVerifier.PolyTime encBits where
   coins := by unfold toyVerifier; fun_prop
@@ -666,7 +665,7 @@ theorem polyTime_constHash :
 def toyVerifier : PCPVerifier (List Bool) where
   coins _ := 1
   queries := fun (_, ρ) => [if ρ.headD false then 5 else 1000]
-  verdict := fun (_, answers) => answers == [true]
+  verdict := fun x => x.answers == [true]
 
 theorem polyTime_toyVerifier : toyVerifier.PolyTime encBits where
   coins := by unfold toyVerifier; fun_prop

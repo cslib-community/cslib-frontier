@@ -259,7 +259,7 @@ theorem formalEqParityFactor_congr_fiber {n' Q r A₀ R k' ℓ : ℕ} {τ : ℚ}
     {rows : Fin n' → Fin n' → Polynomial ℤ}
     (hrows : ∀ v (hv : v ∈ equationScope 𝓜),
       rows v = varReplacementRowScaledInt Q r A₀ R D.place
-        (BalancedSchedules.scopeVarOf (listScopeFamily n' augScopes)) ⟨f_aug, ⟨v, hscope hv⟩⟩)
+        BalancedSchedules.ScopeIncidence.var ⟨f_aug, v, hscope hv⟩)
     (dDen : ℤ)
     (x x' : ∀ h : Fin r, BitString ((data.varGroups.getD t.val []).getD h.val []).length)
     (hmeas_eq : ∀ h : Fin r,
@@ -276,11 +276,11 @@ theorem formalEqParityFactor_congr_fiber {n' Q r A₀ R k' ℓ : ℕ} {τ : ℚ}
   let x₁ := localBitsEquiv hVG x
   let x₂ := localBitsEquiv hVG x'
   have hmulVec : (varMeasurementMatrix Q r A₀ R ℚ D.place
-        (BalancedSchedules.scopeVarOf scope)).mulVec (fun i => bitVal ℚ (x₁ i)) =
+        BalancedSchedules.ScopeIncidence.var).mulVec (fun i => bitVal ℚ (x₁ i)) =
       (varMeasurementMatrix Q r A₀ R ℚ D.place
-        (BalancedSchedules.scopeVarOf scope)).mulVec (fun i => bitVal ℚ (x₂ i)) := by
+        BalancedSchedules.ScopeIncidence.var).mulVec (fun i => bitVal ℚ (x₂ i)) := by
     rw [← sub_eq_zero, ← Matrix.mulVec_sub]
-    change (varMeasurementMatrix Q r A₀ R ℚ D.place (BalancedSchedules.scopeVarOf scope)).mulVec
+    change (varMeasurementMatrix Q r A₀ R ℚ D.place BalancedSchedules.ScopeIncidence.var).mulVec
       (fun i => bitVal ℚ (x₁ i) - bitVal ℚ (x₂ i)) = 0
     rw [href.2.2.2.2.2.1]
     intro row hrow
@@ -307,7 +307,7 @@ theorem formalEqParityFactor_congr_fiber {n' Q r A₀ R k' ℓ : ℕ} {τ : ℚ}
   have hgrp (w) (hw : w ∈ varGroup D.varAssign t (D.factorAssign f_aug t)) : x₁ w = x₂ w := by
     simp only [x₁, x₂, localBitsEquiv_apply_of_eq hVG _ (mem_varGroup.mp hw), hg_eq]
   refine formalEqParityFactor_congr dDen k' ℓ _ fun v hv => ?_
-  let e : BalancedSchedules.ScopeIncidence scope := ⟨f_aug, ⟨v, hscope hv⟩⟩
+  let e : BalancedSchedules.ScopeIncidence scope := ⟨f_aug, v, hscope hv⟩
   rw [hrows v hv]
   apply Cslib.AffineTaylor.affineInput_congr_baseline
   have hscaled_q :
@@ -321,10 +321,10 @@ theorem formalEqParityFactor_congr_fiber {n' Q r A₀ R k' ℓ : ℕ} {τ : ℚ}
   have heval_sum (y : Fin n' → Bool) :
       (evalVarReplacementRowScaledIntPoly D e y).eval ((t.val : ℤ) + 1) =
         ∑ i : Fin n', (varReplacementRowScaledInt Q r A₀ R D.place
-          (BalancedSchedules.scopeVarOf scope) e i).eval ((t.val : ℤ) + 1) * bitVal ℤ (y i) := by
+          BalancedSchedules.ScopeIncidence.var e i).eval ((t.val : ℤ) + 1) * bitVal ℤ (y i) := by
     dsimp only [evalVarReplacementRowScaledIntPoly]
     rw [← Polynomial.coe_evalRingHom, map_sum]
-    simp only [Polynomial.coe_evalRingHom, Polynomial.eval_mul, Polynomial.eval_C, mul_comm, scope]
+    simp only [Polynomial.coe_evalRingHom, Polynomial.eval_mul, Polynomial.eval_C, mul_comm]
   have hint_eval := Int.cast_injective (by simpa only [Int.coe_castRingHom] using hscaled_q)
   rwa [heval_sum x₁, heval_sum x₂] at hint_eval
 
@@ -355,8 +355,8 @@ noncomputable def eqDesignRows {n' Q r A₀ R : ℕ} {τ : ℚ} {eqs' : List (Li
       Q r A₀ R τ) (f : Fin eqs'.length) (v i : Fin n') : Polynomial ℤ :=
   let scope := listScopeFamily n' (withNeutralScopesList (eqs'.map equationVars) n')
   if hv : v ∈ scope (eqScopeIndex n' eqs' f) then
-    varReplacementRowScaledInt Q r A₀ R D.place (BalancedSchedules.scopeVarOf scope)
-      ⟨eqScopeIndex n' eqs' f, ⟨v, hv⟩⟩ i
+    varReplacementRowScaledInt Q r A₀ R D.place BalancedSchedules.ScopeIncidence.var
+      ⟨eqScopeIndex n' eqs' f, v, hv⟩ i
   else 0
 
 /-- On the scope of the `f`-th equation, `eqDesignRows` is the scaled integer replacement row of
@@ -367,7 +367,7 @@ theorem eqDesignRows_of_mem {n' Q r A₀ R : ℕ} {τ : ℚ} {eqs' : List (List 
     (hv : v ∈ listScopeFamily n' (withNeutralScopesList (eqs'.map equationVars) n')
       (eqScopeIndex n' eqs' f)) :
     eqDesignRows D f v = varReplacementRowScaledInt Q r A₀ R D.place
-      (BalancedSchedules.scopeVarOf _) ⟨eqScopeIndex n' eqs' f, ⟨v, hv⟩⟩ :=
+      BalancedSchedules.ScopeIncidence.var ⟨eqScopeIndex n' eqs' f, v, hv⟩ :=
   funext fun _ => dite_eq_left hv
 
 /-- Outside the scope of the `f`-th equation, `eqDesignRows` vanishes. -/
@@ -507,7 +507,7 @@ theorem toJetTable_prodJet_groupEquationsAt {n' Q r A₀ R J ℓ k' : ℕ} {τ :
             List.any_eq_true]
           exact ⟨mon, hmon, decide_eq_true hv⟩
         rw [hert, List.getD_map_range _ [] hv_lt, ← val_eqScopeIndex n' eqs' f]
-        exact (href.2.2.2.2.1 ⟨eqScopeIndex n' eqs' f, ⟨⟨v, hv_lt⟩, hv_sc⟩⟩).2.1.1.le
+        exact (href.2.2.2.2.1 ⟨eqScopeIndex n' eqs' f, ⟨v, hv_lt⟩, hv_sc⟩).2.1.1.le
     rw [List.getD_eq_getElem eqs' [] f.isLt, toJetTable_evalEquationParityFactorJet_eq dDen node
       indU xList (hcan _ hf_mem) (hvars _ hf_mem) hrows_len, hy_U]
     refine congrArg (evalJetHom n' J ℓ _) (formalEqParityFactor_congr dDen k' ℓ node fun v hv => ?_)
@@ -516,7 +516,7 @@ theorem toJetTable_prodJet_groupEquationsAt {n' Q r A₀ R J ℓ k' : ℕ} {τ :
     refine congrArg (fun row => Cslib.AffineTaylor.affineInput row node _) ?_
     rw [eqDesignRows_of_mem D f hv_sc]
     funext i
-    rw [hert, List.getD_map_range _ [] v.isLt, ← (href.2.2.2.2.1 ⟨_, ⟨v, hv_sc⟩⟩).2.2 i]
+    rw [hert, List.getD_map_range _ [] v.isLt, ← (href.2.2.2.2.1 ⟨_, v, hv_sc⟩).2.2 i]
     exact congrArg (fun a =>
       Polynomial.ofCoeffList ((data.lookupReplacementRow a v.val).getD i.val []))
       (val_eqScopeIndex n' eqs' f).symm

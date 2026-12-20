@@ -7,8 +7,11 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
-public import CslibFrontier.Privacy.DifferentialPrivacy.FingerprintingCodes
-import CslibFrontier.Probability.Azuma
+-- Re-exported so callers importing only `FingerprintingLowerBound` retain `fingerprintingColPMF`.
+public import CslibFrontier.Privacy.DifferentialPrivacy.Fingerprinting.Column
+public import CslibFrontier.Privacy.DifferentialPrivacy.Packing
+public import Mathlib.Analysis.SpecialFunctions.Sqrt
+import CslibFrontier.Privacy.DifferentialPrivacy.FingerprintingCodes
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
@@ -97,7 +100,19 @@ private theorem exp_sub_exp_neg_div_two_le {ε : ℝ} (hε0 : 0 ≤ ε) (hε1 : 
   have hb := Real.exp_bound (x := ε) (by rw [abs_of_nonneg hε0]; exact hε1) (n := 2) (by norm_num)
   rw [Finset.sum_range_succ, Finset.sum_range_one, sq_abs] at hb
   norm_num [Nat.factorial] at hb
-  have h1 := (abs_le.mp hb).2
+  nlinarith [(abs_le.mp hb).2]
+
+private theorem le_thirtySix_mul_of_fingerprinting_tradeoff {s m ε γ δ : ℝ}
+    (hs : 0 ≤ s) (hm : 0 ≤ m) (hε0 : 0 ≤ ε) (hε1 : ε ≤ 1) (hγ : γ ≤ 1 / 6)
+    (hδ0 : 0 ≤ δ) (hmδ : m * δ ≤ 1 / 48)
+    (hmain : s * (1 / 6 - γ / 2 - (1 + Real.exp (-ε)) * m * δ) ≤
+      m * ((Real.exp ε - Real.exp (-ε)) / 2)) :
+    s ≤ 36 * m * ε := by
+  have hexp_neg : Real.exp (-ε) ≤ 1 := Real.exp_le_one_iff.mpr (by linarith)
+  have hcoeff : 1 / 24 ≤ 1 / 6 - γ / 2 - (1 + Real.exp (-ε)) * m * δ := by
+    have hmδ_nn : 0 ≤ m * δ := mul_nonneg hm hδ0
+    nlinarith
+  have hsinh := exp_sub_exp_neg_div_two_le hε0 hε1
   nlinarith
 
 private def clipUnit (t : ℝ) : ℝ :=
@@ -127,9 +142,8 @@ private theorem abs_clipUnit_sub_le {t u : ℝ} (hu0 : 0 ≤ u) (hu1 : u ≤ 1) 
       linarith
 
 private theorem abs_clipUnit_sub_le_one {t u : ℝ} (hu0 : 0 ≤ u) (hu1 : u ≤ 1) :
-    |clipUnit t - u| ≤ 1 := by
-  rw [abs_le]
-  constructor <;> linarith [clipUnit_nonneg t, clipUnit_le_one t]
+    |clipUnit t - u| ≤ 1 :=
+  abs_le.mpr ⟨by linarith [clipUnit_nonneg t], by linarith [clipUnit_le_one t]⟩
 
 private theorem oneWayMarginals_div_card_nonneg {ι κ : Type*} [Fintype ι]
     (x : ι → κ → Bool) (j : κ) :
@@ -160,22 +174,18 @@ private theorem tsum_clipUnit_error_le_of_toOuterMeasure {ι κ : Type*} [Fintyp
   have hf_le_one : ∀ a, f a ≤ 1 := fun a => abs_clipUnit_sub_le_one hu0 hu1
   have hsum_f : Summable fun a => (μ a).toReal * f a :=
     Probability.PMF.summable_toReal_mul_of_abs_le μ f (C := 1) fun a _ => by
-      rw [abs_of_nonneg (abs_nonneg _)]
-      exact hf_le_one a
+      rw [abs_of_nonneg (abs_nonneg _)]; exact hf_le_one a
   rcases le_or_gt 1 β with hβ1 | hβ1
-  · exact (Probability.PMF.tsum_toReal_mul_le_of_support μ hsum_f
-      fun a _ => hf_le_one a).trans (by linarith)
+  · exact (Probability.PMF.tsum_toReal_mul_le_of_support μ hsum_f fun a _ => hf_le_one a).trans
+      (by linarith)
   · set S : Set (κ → ℝ) := {a | |a j - oneWayMarginals x j| ≤ α * (Fintype.card ι : ℝ)}
-    have hpt : ∀ a, f a ≤ α + Sᶜ.indicator (fun _ => (1 : ℝ)) a := fun a => by
+    have hpt (a : κ → ℝ) : f a ≤ α + Sᶜ.indicator (fun _ => (1 : ℝ)) a := by
       by_cases ha : a ∈ S
       · rw [Set.indicator_of_notMem (Set.notMem_compl_iff.mpr ha), add_zero]
-        calc f a ≤ |a j / (Fintype.card ι : ℝ) - oneWayMarginals x j / (Fintype.card ι : ℝ)| :=
-              abs_clipUnit_sub_le hu0 hu1
-          _ = |a j - oneWayMarginals x j| / (Fintype.card ι : ℝ) := by
-              rw [← sub_div, abs_div, abs_of_pos hn_pos]
-          _ ≤ α := (div_le_iff₀ hn_pos).mpr ha
-      · rw [Set.indicator_of_mem ha]
-        linarith [hf_le_one a]
+        refine (abs_clipUnit_sub_le hu0 hu1).trans ?_
+        rw [← sub_div, abs_div, abs_of_pos hn_pos, div_le_iff₀ hn_pos]
+        exact ha
+      · rw [Set.indicator_of_mem ha]; linarith [hf_le_one a]
     have hsum_ind : Summable fun a => (μ a).toReal * Sᶜ.indicator (fun _ => (1 : ℝ)) a :=
       Probability.PMF.summable_toReal_mul_of_abs_le μ _ (C := 1) fun a _ => by
         by_cases ha : a ∈ Sᶜ <;> simp [ha]
@@ -191,33 +201,6 @@ private theorem tsum_clipUnit_error_le_of_toOuterMeasure {ι κ : Type*} [Fintyp
     have hle := Probability.PMF.tsum_toReal_mul_le_affine_of_support μ (a := α) (b := 1)
       hsum_f hsum_ind fun a _ => by simpa only [one_mul] using hpt a
     linarith [hle, hind_eq, hcompl_le]
-
-private theorem fingerprinting_pos_add_neg_eq_abs {n : ℕ} {κ R : Type*} [Fintype κ]
-    (M : (Fin n → κ → Bool) → PMF R) (proj : R → κ → ℝ) (hproj : ∀ r j, |proj r j| ≤ 1)
-    (i : Fin n) (V : κ → BitString (n + 2)) :
-    (∑' r, (M (fingerprintingReplaced V i) r).toReal * max (fingerprintingScore V i (proj r)) 0) +
-        (∑' r, (M (fingerprintingReplaced V i) r).toReal *
-          max (-fingerprintingScore V i (proj r)) 0) =
-      ∑' r, (M (fingerprintingReplaced V i) r).toReal * |fingerprintingScore V i (proj r)| := by
-  have hsum_pos : Summable fun r => (M (fingerprintingReplaced V i) r).toReal *
-      max (fingerprintingScore V i (proj r)) 0 :=
-    Probability.PMF.summable_toReal_mul_of_abs_le _ _ (C := (Fintype.card κ : ℝ)) fun r _ => by
-      rw [abs_of_nonneg (le_max_right _ _)]
-      exact max_le ((le_abs_self _).trans (abs_fingerprintingScore_le V i (hproj r)))
-        (Nat.cast_nonneg _)
-  have hsum_neg : Summable fun r => (M (fingerprintingReplaced V i) r).toReal *
-      max (-fingerprintingScore V i (proj r)) 0 :=
-    Probability.PMF.summable_toReal_mul_of_abs_le _ _ (C := (Fintype.card κ : ℝ)) fun r _ => by
-      rw [abs_of_nonneg (le_max_right _ _)]
-      exact max_le ((neg_le_abs _).trans (abs_fingerprintingScore_le V i (hproj r)))
-        (Nat.cast_nonneg _)
-  rw [← hsum_pos.tsum_add hsum_neg]
-  refine tsum_congr fun r => ?_
-  rw [← mul_add]
-  congr 1
-  rcases le_total 0 (fingerprintingScore V i (proj r)) with hs | hs
-  · rw [max_eq_left hs, max_eq_right (by linarith), add_zero, abs_of_nonneg hs]
-  · rw [max_eq_right hs, max_eq_left (by linarith), zero_add, abs_of_nonpos hs]
 
 private theorem fingerprinting_per_user_dp_upper {n : ℕ} {κ R : Type*} [Fintype κ] [DecidableEq κ]
     {M : (Fin n → κ → Bool) → PMF R} {ε : ℝ} {δ : ℝ≥0∞}
@@ -238,17 +221,14 @@ private theorem fingerprinting_per_user_dp_upper {n : ℕ} {κ R : Type*} [Finty
   have hPA : P + N = A := by
     simp only [P, N, A, ← Finset.sum_add_distrib]
     refine Finset.sum_congr rfl fun V _ => ?_
-    rw [← mul_add, fingerprinting_pos_add_neg_eq_abs M proj hproj i V]
-  have hA_le : A ≤ Real.sqrt (Fintype.card κ : ℝ) :=
-    fingerprintingCodePMF_replaced_abs_le_sqrt M proj hproj i
+    rw [← mul_add, ← Probability.PMF.tsum_toReal_mul_abs_eq_pos_add_neg _
+      (fun r _ => abs_fingerprintingScore_le V i (hproj r))]
   have hdp_sum :
       ∑ V : κ → BitString (n + 2), (fingerprintingCodePMF n κ V).toReal *
           (∑' r, (M (fingerprintingDataset V) r).toReal * fingerprintingScore V i (proj r)) ≤
         Real.exp ε * P - Real.exp (-ε) * N +
           (1 + Real.exp (-ε)) * δ.toReal * (Fintype.card κ : ℝ) := by
-    calc ∑ V : κ → BitString (n + 2), (fingerprintingCodePMF n κ V).toReal *
-            (∑' r, (M (fingerprintingDataset V) r).toReal * fingerprintingScore V i (proj r))
-        ≤ ∑ V : κ → BitString (n + 2), (fingerprintingCodePMF n κ V).toReal *
+    calc _ ≤ ∑ V : κ → BitString (n + 2), (fingerprintingCodePMF n κ V).toReal *
             (Real.exp ε * (∑' r, (M (fingerprintingReplaced V i) r).toReal *
                 max (fingerprintingScore V i (proj r)) 0) -
               Real.exp (-ε) * (∑' r, (M (fingerprintingReplaced V i) r).toReal *
@@ -260,30 +240,16 @@ private theorem fingerprinting_per_user_dp_upper {n : ℕ} {κ R : Type*} [Finty
             fun r => abs_fingerprintingScore_le V i (hproj r)
       _ = Real.exp ε * P - Real.exp (-ε) * N +
             (1 + Real.exp (-ε)) * δ.toReal * (Fintype.card κ : ℝ) := by
-          simp only [mul_add, mul_sub, Finset.sum_add_distrib, Finset.sum_sub_distrib,
-            Probability.PMF.sum_toReal_mul_const]
-          have hP : ∑ V, (fingerprintingCodePMF n κ V).toReal * (Real.exp ε *
-              (∑' r, (M (fingerprintingReplaced V i) r).toReal *
-                max (fingerprintingScore V i (proj r)) 0)) = Real.exp ε * P := by
-            rw [Finset.mul_sum]
-            exact Finset.sum_congr rfl fun _ _ => by ring
-          have hN : ∑ V, (fingerprintingCodePMF n κ V).toReal * (Real.exp (-ε) *
-              (∑' r, (M (fingerprintingReplaced V i) r).toReal *
-                max (-fingerprintingScore V i (proj r)) 0)) = Real.exp (-ε) * N := by
-            rw [Finset.mul_sum]
-            exact Finset.sum_congr rfl fun _ _ => by ring
-          rw [hP, hN]
+          simp_rw [P, N, mul_add, mul_sub, Finset.sum_add_distrib, Finset.sum_sub_distrib,
+            Finset.mul_sum, ← mul_left_comm _ (Real.exp _), ← Finset.sum_mul,
+            Probability.PMF.sum_toReal, one_mul]
   have hsinh_nn : 0 ≤ (Real.exp ε - Real.exp (-ε)) / 2 := by
-    have : Real.exp (-ε) ≤ Real.exp ε := Real.exp_le_exp.mpr (by linarith)
-    linarith
+    linarith [Real.exp_le_exp.mpr (by linarith : -ε ≤ ε)]
   have hcomb : Real.exp ε * P - Real.exp (-ε) * N = ((Real.exp ε - Real.exp (-ε)) / 2) * A := by
-    have hP_eq : P = A / 2 := by linarith
-    have hN_eq : N = A / 2 := by linarith
-    rw [hP_eq, hN_eq]
+    rw [show P = A / 2 by linarith, show N = A / 2 by linarith]
     ring
-  have hmul_le : ((Real.exp ε - Real.exp (-ε)) / 2) * A ≤
-      ((Real.exp ε - Real.exp (-ε)) / 2) * Real.sqrt (Fintype.card κ : ℝ) :=
-    mul_le_mul_of_nonneg_left hA_le hsinh_nn
+  have hmul_le := mul_le_mul_of_nonneg_left
+    (fingerprintingCodePMF_replaced_abs_le_sqrt M proj hproj i) hsinh_nn
   linarith
 
 private def padDataset {ι κ : Type*} [Fintype ι] (e : ι ≃ Fin (Fintype.card ι)) (m : ℕ)
@@ -295,16 +261,11 @@ private theorem hammingAdjacent_padDataset {ι κ : Type*} [Fintype ι]
     (hyy' : HammingAdjacent y y') :
     HammingAdjacent (padDataset e m y) (padDataset e m y') := by
   intro i₁ hi₁ i₂ hi₂
-  have h1 : (e i₁ : ℕ) < m := by
-    by_contra h
-    exact hi₁ (by simp [padDataset, h])
-  have h2 : (e i₂ : ℕ) < m := by
-    by_contra h
-    exact hi₂ (by simp [padDataset, h])
+  have h1 : (e i₁ : ℕ) < m := by by_contra h; exact hi₁ (by simp [padDataset, h])
+  have h2 : (e i₂ : ℕ) < m := by by_contra h; exact hi₂ (by simp [padDataset, h])
   have hy₁ : y ⟨(e i₁ : ℕ), h1⟩ ≠ y' ⟨(e i₁ : ℕ), h1⟩ := by simpa [padDataset, h1] using hi₁
   have hy₂ : y ⟨(e i₂ : ℕ), h2⟩ ≠ y' ⟨(e i₂ : ℕ), h2⟩ := by simpa [padDataset, h2] using hi₂
-  have hfin : (⟨(e i₁ : ℕ), h1⟩ : Fin m) = ⟨(e i₂ : ℕ), h2⟩ := hyy' hy₁ hy₂
-  exact e.injective (Fin.ext (congrArg (Fin.val (n := m)) hfin))
+  exact e.injective (Fin.ext (congrArg (Fin.val (n := m)) (hyy' hy₁ hy₂)))
 
 private theorem oneWayMarginals_padDataset {ι κ : Type*} [Fintype ι]
     (e : ι ≃ Fin (Fintype.card ι)) {m : ℕ} (hmn : m ≤ Fintype.card ι)
@@ -344,37 +305,27 @@ private theorem one_half_le_of_oneWayMarginals_dp {ι κ : Type*} [Fintype ι] [
   let x₁ : ι → κ → Bool := Function.update x₀ i₀ (fun _ => true)
   have hm0 : oneWayMarginals x₀ j₀ = 0 := by simp [oneWayMarginals_apply, x₀]
   have hm1 : oneWayMarginals x₁ j₀ = 1 := by
-    rw [oneWayMarginals_apply]
-    have hfilt : Finset.univ.filter (fun i => x₁ i j₀ = true) = {i₀} := by
-      ext i
-      by_cases hi : i = i₀ <;> simp [x₁, x₀, hi]
-    rw [hfilt, Finset.card_singleton, Nat.cast_one]
+    rw [oneWayMarginals_apply, show Finset.univ.filter (fun i => x₁ i j₀ = true) = {i₀} by
+      ext i; by_cases hi : i = i₀ <;> simp [x₁, x₀, hi], Finset.card_singleton, Nat.cast_one]
   set S₀ : Set (κ → ℝ) := {a | |a j₀ - oneWayMarginals x₀ j₀| ≤ α * (Fintype.card ι : ℝ)}
   set S₁ : Set (κ → ℝ) := {a | |a j₀ - oneWayMarginals x₁ j₀| ≤ α * (Fintype.card ι : ℝ)}
   have hsub : S₁ ⊆ S₀ᶜ := fun a ha1 ha0 => by
     have h0 : |a j₀ - 0| ≤ α * (Fintype.card ι : ℝ) := by simpa [S₀, hm0] using ha0
     have h1 : |a j₀ - 1| ≤ α * (Fintype.card ι : ℝ) := by simpa [S₁, hm1] using ha1
-    rw [abs_le] at h0 h1
-    linarith
-  have hS0 : 1 - β ≤ ((M x₀).toOuterMeasure S₀).toReal := by
-    ennreal_to_real using hp x₀ j₀
+    rw [abs_le] at h0 h1; linarith
+  have hS0 : 1 - β ≤ ((M x₀).toOuterMeasure S₀).toReal := by ennreal_to_real using hp x₀ j₀
   have hS1_x0 : ((M x₀).toOuterMeasure S₁).toReal ≤ 1 / 12 := by
     linarith [Probability.PMF.toOuterMeasure_toReal_mono (M x₀) hsub,
       Probability.PMF.toOuterMeasure_toReal_compl (M x₀) S₀]
-  have hS1_x1 : 1 - β ≤ ((M x₁).toOuterMeasure S₁).toReal := by
-    ennreal_to_real using hp x₁ j₀
+  have hS1_x1 : 1 - β ≤ ((M x₁).toOuterMeasure S₁).toReal := by ennreal_to_real using hp x₁ j₀
   have hdp := hM (hammingAdjacent_update x₀ i₀ (fun _ => true)).symm S₁
   ennreal_to_real at hdp
   have hexp4 : Real.exp ε ≤ 4 := by
-    have h1 := exp_sub_exp_neg_div_two_le hε0 hε1
-    have h2 : Real.exp (-ε) ≤ 1 := Real.exp_le_one_iff.mpr (by linarith)
-    linarith
+    linarith [exp_sub_exp_neg_div_two_le hε0 hε1, Real.exp_le_one_iff.mpr (by linarith : -ε ≤ 0)]
   have hδ1 : δ.toReal ≤ 1 / 48 := by
     have hn1 : (1 : ℝ) ≤ (Fintype.card ι : ℝ) := Nat.one_le_cast.mpr Fintype.card_pos
-    have hδnn : 0 ≤ δ.toReal := ENNReal.toReal_nonneg
-    nlinarith
-  have h0nn : 0 ≤ ((M x₀).toOuterMeasure S₁).toReal := ENNReal.toReal_nonneg
-  nlinarith
+    nlinarith [ENNReal.toReal_nonneg (a := δ)]
+  nlinarith [ENNReal.toReal_nonneg (a := (M x₀).toOuterMeasure S₁)]
 
 end Helpers
 
@@ -396,11 +347,9 @@ private theorem sqrt_card_mul_le_of_expected_error_fin {n : ℕ} (hn : 1 ≤ n)
       (n : ℝ) * ((Real.exp ε - Real.exp (-ε)) / 2) := by
   classical
   have hsinh_nn : 0 ≤ (Real.exp ε - Real.exp (-ε)) / 2 := by
-    have : Real.exp (-ε) ≤ Real.exp ε := Real.exp_le_exp.mpr (by linarith)
-    linarith
+    linarith [Real.exp_le_exp.mpr (by linarith : -ε ≤ ε)]
   rcases Nat.eq_zero_or_pos (Fintype.card κ) with hk0 | hkpos
-  · rw [hk0, Nat.cast_zero, Real.sqrt_zero, zero_mul]
-    positivity
+  · rw [hk0, Nat.cast_zero, Real.sqrt_zero, zero_mul]; positivity
   have hlb := fingerprintingCodePMF_sum_score_ge hn M proj hproj hγ
   have hub :
       ∑ i : Fin n, ∑ V : κ → BitString (n + 2), (fingerprintingCodePMF n κ V).toReal *
@@ -416,16 +365,9 @@ private theorem sqrt_card_mul_le_of_expected_error_fin {n : ℕ} (hn : 1 ≤ n)
     Real.sqrt_pos.mpr (Nat.cast_pos.mpr hkpos)
   have hsq_k : Real.sqrt (Fintype.card κ : ℝ) * Real.sqrt (Fintype.card κ : ℝ) =
       (Fintype.card κ : ℝ) := Real.mul_self_sqrt (Nat.cast_nonneg _)
-  have hfactor : Real.sqrt (Fintype.card κ : ℝ) *
-      (Real.sqrt (Fintype.card κ : ℝ) *
-        (1 / 6 - γ / 2 - (1 + Real.exp (-ε)) * (n : ℝ) * δ.toReal)) ≤
-      Real.sqrt (Fintype.card κ : ℝ) * ((n : ℝ) * ((Real.exp ε - Real.exp (-ε)) / 2)) := by
-    have hraw : (Fintype.card κ : ℝ) * (1 / 6 - γ / 2) ≤
-        (n : ℝ) * (((Real.exp ε - Real.exp (-ε)) / 2) * Real.sqrt (Fintype.card κ : ℝ) +
-          (1 + Real.exp (-ε)) * δ.toReal * (Fintype.card κ : ℝ)) := hlb.trans hub
-    rw [← mul_assoc, hsq_k]
-    linarith
-  exact le_of_mul_le_mul_left hfactor hsqrt_pos
+  refine le_of_mul_le_mul_left ?_ hsqrt_pos
+  rw [← mul_assoc, hsq_k]
+  linarith [hlb.trans hub]
 
 /-- **Master expected-error fingerprinting bound on an arbitrary nonempty finite row type `ι`**
 [BunUllmanVadhan2018] [SteinkeUllman2017]: if an `(ε, δ)`-differentially private mechanism `M`
@@ -444,15 +386,14 @@ theorem sqrt_card_mul_le_of_expected_error {ι κ R : Type*} [Fintype ι] [Nonem
   let e : ι ≃ Fin (Fintype.card ι) := Fintype.equivFin ι
   let lift : (Fin (Fintype.card ι) → κ → Bool) → (ι → κ → Bool) := fun x i => x (e i)
   have hlift_adj : ∀ ⦃x y : Fin (Fintype.card ι) → κ → Bool⦄,
-      HammingAdjacent x y → HammingAdjacent (lift x) (lift y) := by
-    intro x y hxy i₁ hi₁ i₂ hi₂
-    exact e.injective (hxy hi₁ hi₂)
-  have hlift_marg : ∀ (x : Fin (Fintype.card ι) → κ → Bool) (j : κ),
-      oneWayMarginals (lift x) j = oneWayMarginals x j := fun x j => by
+      HammingAdjacent x y → HammingAdjacent (lift x) (lift y) :=
+    fun _ _ hxy _ hi₁ _ hi₂ => e.injective (hxy hi₁ hi₂)
+  have hlift_marg (x : Fin (Fintype.card ι) → κ → Bool) (j : κ) :
+      oneWayMarginals (lift x) j = oneWayMarginals x j := by
     rw [oneWayMarginals_apply, oneWayMarginals_apply]
     exact_mod_cast Finset.card_equiv e fun _ => by simp [lift]
-  have hM' : DifferentiallyPrivate HammingAdjacent (M ∘ lift) ε δ := hM.comp lift hlift_adj
-  refine hM'.sqrt_card_mul_le_of_expected_error_fin Fintype.card_pos hε hδ proj hproj fun x j => ?_
+  refine (hM.comp lift hlift_adj).sqrt_card_mul_le_of_expected_error_fin
+    Fintype.card_pos hε hδ proj hproj fun x j => ?_
   simpa only [Function.comp_apply, hlift_marg] using hγ (lift x) j
 
 end Master
@@ -493,18 +434,9 @@ theorem sqrt_card_le_of_oneWayMarginals
     (hδ_small : (Fintype.card ι : ℝ) * δ.toReal ≤ 1 / 48)
     (hp : ∀ x j, ENNReal.ofReal (1 - β) ≤
       (M x).toOuterMeasure {a | |a j - oneWayMarginals x j| ≤ α * (Fintype.card ι : ℝ)}) :
-    Real.sqrt (Fintype.card κ : ℝ) ≤ 36 * (Fintype.card ι : ℝ) * ε := by
-  have hmain := hM.sqrt_card_mul_le_of_oneWayMarginals_prob hε0 hδ hα hp
-  have hexp_neg : Real.exp (-ε) ≤ 1 := Real.exp_le_one_iff.mpr (by linarith)
-  have hcoeff : 1 / 24 ≤
-      1 / 6 - (α + β) / 2 - (1 + Real.exp (-ε)) * (Fintype.card ι : ℝ) * δ.toReal := by
-    have hδ_nn : 0 ≤ (Fintype.card ι : ℝ) * δ.toReal := by positivity
-    nlinarith
-  have hsinh : (Real.exp ε - Real.exp (-ε)) / 2 ≤ 3 / 2 * ε :=
-    exp_sub_exp_neg_div_two_le hε0 hε1
-  have hsqrt_nn : 0 ≤ Real.sqrt (Fintype.card κ : ℝ) := Real.sqrt_nonneg _
-  have hn_nn : 0 ≤ (Fintype.card ι : ℝ) := Nat.cast_nonneg _
-  nlinarith
+    Real.sqrt (Fintype.card κ : ℝ) ≤ 36 * (Fintype.card ι : ℝ) * ε :=
+  le_thirtySix_mul_of_fingerprinting_tradeoff (Real.sqrt_nonneg _) (Nat.cast_nonneg _) hε0 hε1
+    hαβ ENNReal.toReal_nonneg hδ_small (hM.sqrt_card_mul_le_of_oneWayMarginals_prob hε0 hδ hα hp)
 
 end ConstantError
 
@@ -562,24 +494,32 @@ theorem sqrt_card_le_of_oneWayMarginals_unnormalized [Nonempty ι]
     rcases le_total 1 ⌈12 * E⌉₊ with h | h
     · rw [show m = ⌈12 * E⌉₊ from max_eq_right h]
       exact (Nat.ceil_lt_add_one (by positivity)).le
-    · rw [show m = 1 from max_eq_left h, Nat.cast_one]
-      linarith
-  have hmain := hM.sqrt_card_mul_le_of_oneWayMarginals_unnormalized hε0 hδ hm1 hmn hE0 hp
+    · rw [show m = 1 from max_eq_left h, Nat.cast_one]; linarith
   have hEm : E / (m : ℝ) ≤ 1 / 12 := by
-    rw [div_le_div_iff₀ hm_pos (by norm_num : (0 : ℝ) < 12)]
-    linarith
+    rw [div_le_div_iff₀ hm_pos (by norm_num : (0 : ℝ) < 12)]; linarith
   have hmδ : (m : ℝ) * δ.toReal ≤ 1 / 48 :=
     (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hmn) ENNReal.toReal_nonneg).trans hδ_small
-  have hexp_neg : Real.exp (-ε) ≤ 1 := Real.exp_le_one_iff.mpr (by linarith)
-  have hcoeff : 1 / 24 ≤
-      1 / 6 - (E / (m : ℝ) + β) / 2 - (1 + Real.exp (-ε)) * (m : ℝ) * δ.toReal := by
-    have hmδ_nn : 0 ≤ (m : ℝ) * δ.toReal := by positivity
-    nlinarith
-  have hsinh : (Real.exp ε - Real.exp (-ε)) / 2 ≤ 3 / 2 * ε :=
-    exp_sub_exp_neg_div_two_le hε0 hε1
-  have hsqrt_nn : 0 ≤ Real.sqrt (Fintype.card κ : ℝ) := Real.sqrt_nonneg _
-  have hle_m : Real.sqrt (Fintype.card κ : ℝ) ≤ 36 * (m : ℝ) * ε := by nlinarith
+  have hle_m := le_thirtySix_mul_of_fingerprinting_tradeoff (Real.sqrt_nonneg _) hm_pos.le hε0 hε1
+    (by linarith : E / (m : ℝ) + β ≤ 1 / 6) ENNReal.toReal_nonneg hmδ
+    (hM.sqrt_card_mul_le_of_oneWayMarginals_unnormalized hε0 hδ hm1 hmn hE0 hp)
   nlinarith
+
+/-- Shared scaled-error specialization of `sqrt_card_le_of_oneWayMarginals_unnormalized` at
+`E = α · |ι|`. -/
+private theorem sqrt_card_le_of_oneWayMarginals_scaled [Nonempty ι]
+    (hM : DifferentiallyPrivate HammingAdjacent M ε δ)
+    (hε0 : 0 ≤ ε) (hε1 : ε ≤ 1) (hδ : δ ≠ ⊤)
+    {α β : ℝ} (hα0 : 0 ≤ α) (hα : α ≤ 1 / 12) (hβ : β ≤ 1 / 12)
+    (hδ_small : (Fintype.card ι : ℝ) * δ.toReal ≤ 1 / 48)
+    (hp : ∀ x j, ENNReal.ofReal (1 - β) ≤
+      (M x).toOuterMeasure {a | |a j - oneWayMarginals x j| ≤ α * (Fintype.card ι : ℝ)}) :
+    Real.sqrt (Fintype.card κ : ℝ) ≤ 36 * (12 * α * (Fintype.card ι : ℝ) + 1) * ε := by
+  have hEn : 12 * (α * (Fintype.card ι : ℝ)) ≤ (Fintype.card ι : ℝ) := by
+    have hn : (0 : ℝ) ≤ (Fintype.card ι : ℝ) := Nat.cast_nonneg _
+    nlinarith
+  have h := hM.sqrt_card_le_of_oneWayMarginals_unnormalized hε0 hε1 hδ
+    (mul_nonneg hα0 (Nat.cast_nonneg _)) hEn hβ hδ_small hp
+  linarith
 
 /-- **Small-error `(ε, δ)`-DP one-way marginals sample-complexity lower bound
 (`n = Ω(√|κ| / (α ε))`)** [BunUllmanVadhan2018] [SteinkeUllman2017]: for `1 ≤ |ι|`, `0 ≤ ε ≤ 1`,
@@ -598,11 +538,7 @@ theorem sqrt_card_le_of_oneWayMarginals_small_error [Nonempty ι]
   · simp only [Fintype.card_eq_zero, Nat.cast_zero, Real.sqrt_zero]
     positivity
   · have hlow := one_half_le_of_oneWayMarginals_dp hM hε0 hε1 hδ hβ hδ_small hp j₀
-    have hEn : 12 * (α * (Fintype.card ι : ℝ)) ≤ (Fintype.card ι : ℝ) := by
-      have hn : (0 : ℝ) ≤ (Fintype.card ι : ℝ) := Nat.cast_nonneg _
-      nlinarith
-    have h := hM.sqrt_card_le_of_oneWayMarginals_unnormalized hε0 hε1 hδ
-      (mul_nonneg hα0 (Nat.cast_nonneg _)) hEn hβ hδ_small hp
+    have h := hM.sqrt_card_le_of_oneWayMarginals_scaled hε0 hε1 hδ hα0 hα hβ hδ_small hp
     nlinarith
 
 /-- **Existential inaccuracy witness for `(ε, δ)`-DP one-way marginals** [BunUllmanVadhan2018]
@@ -628,11 +564,7 @@ theorem exists_error_gt_of_oneWayMarginals [Nonempty ι]
     refine hcompl.trans ((M x).toOuterMeasure.mono fun a ha => ?_)
     simp only [S, Set.mem_compl_iff, Set.mem_ofPred_eq, not_exists, not_lt] at ha
     exact ha j
-  have hEn : 12 * (α * (Fintype.card ι : ℝ)) ≤ (Fintype.card ι : ℝ) := by
-    have hn : (0 : ℝ) ≤ (Fintype.card ι : ℝ) := Nat.cast_nonneg _
-    nlinarith
-  have hle := hM.sqrt_card_le_of_oneWayMarginals_unnormalized hε0 hε1 hδ
-    (mul_nonneg hα0 (Nat.cast_nonneg _)) hEn le_rfl hδ_small hacc
+  have hle := hM.sqrt_card_le_of_oneWayMarginals_scaled hε0 hε1 hδ hα0 hα le_rfl hδ_small hacc
   linarith
 
 end SmallError

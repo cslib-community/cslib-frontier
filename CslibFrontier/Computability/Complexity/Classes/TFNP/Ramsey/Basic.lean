@@ -290,12 +290,6 @@ theorem ramseyQueryProblem_falsifies_clause {N k l : ℕ} {x : Edge N → Bool}
 
 /-! ### Query decision trees and tree-like resolution refutations -/
 
-private theorem leafCount_map {ι β γ : Type*} (f : β → γ) (t : DecisionTree ι β) :
-    (t.map f).leafCount = t.leafCount := by
-  induction t with
-  | leaf => rfl
-  | node _ _ _ ih₀ ih₁ => simp [DecisionTree.map, DecisionTree.leafCount, ih₀, ih₁]
-
 private theorem rank_map {ι β γ : Type*} (f : β → γ) (t : DecisionTree ι β) :
     (t.map f).rank = t.rank := by
   induction t with
@@ -320,7 +314,7 @@ theorem exists_derivation_of_solves_ramseyQueryProblem {N k l : ℕ}
     (ht : ∀ x : Edge N → Bool, ramseyQueryProblem N k l x (t.eval x)) :
     ∃ d : (ramseyFormula N k l).Derivation [],
       d.size + 1 ≤ 2 * t.leafCount ∧ d.toDecisionTree.rank ≤ t.rank := by
-  simpa only [leafCount_map, rank_map] using
+  simpa only [DecisionTree.leafCount_map, rank_map] using
     (findsFalsifiedClause_of_solves_ramseyQueryProblem ht).exists_derivation_rank_le
 
 /-- Whenever `R(k, l) ≤ N`, `RAMSEY(N, k, l)` is solved by a decision tree of depth at most

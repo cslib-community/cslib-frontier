@@ -69,4 +69,27 @@ example {ε : ℝ} (hε : 0 < ε) :
   convert h i j using 3
   fin_cases i <;> fin_cases j <;> norm_num [x, Real.dist_eq]
 
+/-- Strict-`module` witness checking transparent unfolding and cone/membership lemmas for
+`priceCone`, `prices`, and `IsPrice`. -/
+example {V : Type} [Fintype V] [DecidableEq V] (F : SpectralPoint K V) :
+    priceCone K V =
+      {d | ∃ (G : SpectralPoint K V) (c : ℝ), 0 ≤ c ∧ d = fun u v => c * G.wireExponent u v} ∧
+    prices K V = closure (priceCone K V) ∧
+    (0 : V → V → ℝ) ∈ priceCone K V ∧
+    (fun a b => 2 * F.wireExponent a b) ∈ priceCone K V ∧
+    (fun a b => 2 * F.wireExponent a b) ∈ prices K V ∧
+    IsPrice K F.wireExponent ∧
+    (∀ δ : ℝ, 0 < δ → ∃ (G : SpectralPoint K V) (s : ℝ), 0 ≤ s ∧
+      ∀ a b, |F.wireExponent a b - s * G.wireExponent a b| < δ) := by
+  have hzero : (0 : V → V → ℝ) ∈ priceCone K V := zero_mem_priceCone
+  have h2 : (fun a b => 2 * F.wireExponent a b) ∈ priceCone K V :=
+    priceCone_smul (wireExponent_mem_priceCone F) (by norm_num)
+  refine ⟨rfl, rfl, hzero, h2, priceCone_subset_prices K V h2, ?_, ?_⟩
+  · rw [isPrice_iff]
+    intro n f
+    exact priceCone_subset_prices K (Fin n) (priceCone_comp f (wireExponent_mem_priceCone F))
+  · exact (mem_prices_iff_forall_exists K F.wireExponent).1
+      (priceCone_subset_prices K V
+        ((mem_priceCone_iff K _).2 ⟨F, 1, zero_le_one, by funext a b; simp⟩))
+
 end CslibFrontierTests.CurvatureSpace

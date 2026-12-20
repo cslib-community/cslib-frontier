@@ -405,21 +405,6 @@ parity-substituted family with $N^{1+o(1)}$ Resolution length and $\Theta(N)$
 depth in both proof systems. That family remains outside this development.
 The bounds proved here concern the direct, constant-width lift.
 
-## Weighted Möbius rectangle lemma
-
-The [weighted Möbius rectangle lemma](../../Communication/Lifting/WeightedRectangle.lean)
-gives a separate analytic estimate for balanced tables with $k\ge 4$ address bits.
-Condition on the lookup string $z$ and expand the probability of a rectangle
-$A\times B$ as a multilinear polynomial in $z$ with coefficients $c_S$. For
-uniform independent inputs and some absolute $\eta>1/2$, Lean proves
-
-$$
-\sum_S |c_S|\,(5/4)^{k|S|/4}\ \le\ \Pr[A]^\eta\,\Pr[B]^{1/2}.
-$$
-
-The weight penalizes high degrees, and the gain over $1/2$ on Alice's side is
-independent of the number of coordinates.
-
 The separation and lifting arguments are from Sam McGuire's working manuscript
 *Optimal monotone formula lower bounds for linear-size monotone circuits*.
 

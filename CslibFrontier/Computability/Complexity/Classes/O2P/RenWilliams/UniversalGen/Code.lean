@@ -33,9 +33,8 @@ generator for Ren–Williams, proves its cubic size bound and well-formedness
 
 * `Cslib.Complexity.RenWilliams.rwCompactBudgetLe`: for `n ≥ 6`, the compact circuit description
   fits inside `N = 2 ^ (n - 1)` input bits (`n + rwGateBudget n N * (3 + 2 * n) ≤ N`).
-* `Cslib.Complexity.RenWilliams.length_rwGenCode_fst`,
-  `Cslib.Complexity.RenWilliams.length_rwGenCode_snd`,
-  `Cslib.Complexity.RenWilliams.length_rwGenCode_le`: exact gate/output counts and the bound
+* `Cslib.Complexity.RenWilliams.length_rwGenCode_snd`,
+  `Cslib.Complexity.RenWilliams.length_rwGenCode_le`: exact output count and the bound
   `|(rwGenCode n (2 ^ (n - 1))).1| ≤ 32 * (2 ^ n) ^ 3`.
 * `Cslib.Complexity.RenWilliams.isSome_ofCode_rwGenCode`,
   `Cslib.Complexity.RenWilliams.code_rwGenCircuit`,
@@ -75,16 +74,9 @@ private theorem two_mul_two_pow_sub_one {n : ℕ} (hn : 1 ≤ n) : 2 * 2 ^ (n - 
   rw [← pow_succ', Nat.sub_add_cancel hn]
 
 private theorem fifteen_mul_succ_le_two_pow {m : ℕ} (hm : 8 ≤ m) : 15 * (m + 1) ≤ 2 ^ m := by
-  induction m with
-  | zero => omega
-  | succ m ih =>
-    by_cases hm8 : 8 ≤ m
-    · have hih := ih hm8
-      rw [pow_succ]
-      omega
-    · have hm7 : m = 7 := by omega
-      subst hm7
-      decide
+  refine Nat.le_induction (by decide) (fun k hk ih => ?_) m hm
+  rw [pow_succ]
+  omega
 
 theorem rwCompactBudgetLe {n : ℕ} (hn : 6 ≤ n) :
     n + rwGateBudget n (2 ^ (n - 1)) * (3 + 2 * n) ≤ 2 ^ (n - 1) := by
@@ -296,7 +288,7 @@ private theorem length_rwEvalBlock :
 
 end Lengths
 
-theorem length_rwGenCode_fst (n N : ℕ) :
+private theorem length_rwGenCode_fst (n N : ℕ) :
     (rwGenCode n N).1.length =
       2 + N + rwNumEqSlots n N * rwNumWires n N * n + 2 * N * rwIdxBlockLen n N := by
   simp [rwGenCode, rwConstBlock, rwNegBlock, length_rwEqBlock, length_rwEvalBlock]
@@ -908,7 +900,7 @@ theorem isSome_ofCode_rwGenCode {n : ℕ} (hn : 6 ≤ n) :
 
 /-- Universal De Morgan circuit generator mapping `2 ^ (n - 1)`-bit descriptions to `2 ^ n`-bit
 truth tables covering every circuit of size `≤ 2 ^ n / (5 * (n + 1))`. -/
-@[expose] def rwGenCircuit (n : ℕ) (hn : 6 ≤ n) : Circuit signature (2 ^ (n - 1)) (2 ^ n) :=
+def rwGenCircuit (n : ℕ) (hn : 6 ≤ n) : Circuit signature (2 ^ (n - 1)) (2 ^ n) :=
   (Circuit.ofCode (σ := signature) (2 ^ (n - 1)) (2 ^ n) (rwGenCode n (2 ^ (n - 1)))).get
     (isSome_ofCode_rwGenCode hn)
 

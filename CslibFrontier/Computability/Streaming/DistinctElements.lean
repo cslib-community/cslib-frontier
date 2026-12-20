@@ -152,7 +152,7 @@ noncomputable def kmvSketch (h : ι → α → Fin M) (t c : ℕ) (ω : Fin c �
   output q := median fun i => kmvEstimate M t (q.2 i)
 
 /-- The randomized **k-minimum-values sketch**: the sketch with independent uniform seeds. -/
-noncomputable def kmv [Fintype ι] [Nonempty ι] (h : ι → α → Fin M) (t c : ℕ) :
+@[expose] noncomputable def kmv [Fintype ι] [Nonempty ι] (h : ι → α → Fin M) (t c : ℕ) :
     Randomized (KMVState ι α M c) α ℝ :=
   (PMF.uniformOfFintype (Fin c → ι)).map (kmvSketch h t c)
 
@@ -516,13 +516,11 @@ streams of any length `m` as soon as `(n + 1) ^ (c t) ≤ 2 ^ b`. Under the publ
 items behind its keys. For the count with the seeds stored see
 `Cslib.Streaming.exists_injOn_iUnion_reachable_kmvSketch`. -/
 theorem spaceLE_kmv [Fintype ι] [Nonempty ι] [Fintype α] {m b : ℕ}
-    (hb : (Fintype.card α + 1) ^ (c * t) ≤ 2 ^ b) : (kmv h t c).SpaceLE m b := by
-  intro A hA
-  rw [kmv, PMF.support_map] at hA
-  obtain ⟨ω, -, rfl⟩ := hA
-  obtain ⟨enc, henc⟩ := exists_injOn_biUnion_reachable_kmvSketch (h := h) (t := t) {ω} (m := m)
-    (b := b) (by rwa [card_singleton, one_mul])
-  exact ⟨enc, henc.mono fun q hq => Set.mem_biUnion (mem_singleton_self ω) hq⟩
+    (hb : (Fintype.card α + 1) ^ (c * t) ≤ 2 ^ b) : (kmv h t c).SpaceLE m b :=
+  Randomized.spaceLE_map fun ω _ => by
+    obtain ⟨enc, henc⟩ := exists_injOn_biUnion_reachable_kmvSketch (h := h) (t := t) {ω}
+      (m := m) (b := b) (by rwa [card_singleton, one_mul])
+    exact ⟨enc, henc.mono fun q hq => Set.mem_biUnion (mem_singleton_self ω) hq⟩
 
 /-- **The memory of the sketch with its seeds stored** [BarYossefJayramKumarSivakumarTrevisan2002,
 Theorem 1]: over a universe of `n` items, the states reachable from all seeds together have a

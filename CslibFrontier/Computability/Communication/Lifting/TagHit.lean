@@ -11,9 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.Lifting.TagEnergy
 public import CslibFrontier.Computability.Communication.Lifting.TagStep
 import CslibFrontier.Computability.Communication.Lifting.TagFourth
-import CslibFrontier.Computability.Communication.Lifting.TagProduct
+import CslibFrontier.Computability.Communication.Lifting.RevealHit
+import CslibFrontier.Foundations.Data.Finset.ExpectResample
 import CslibFrontier.Foundations.Probability.CoordinateExpectation
-import Mathlib.Algebra.Order.BigOperators.Expect
 
 /-!
 # A one-sided hitting lemma for tagged bits
@@ -66,7 +66,7 @@ private theorem expect_tagMean_update (f : (RowBit ι → Bool) → ℝ) (u : ι
         𝔼 x, 𝔼 z, f (J.piecewise (fillRow u x) (fillRow v z)) := by
     let F (x) := f (fillRow (Function.update u i (v i)) x)
     have he : (𝔼 x, 𝔼 z, F (J.piecewise x z)) = 𝔼 x, F x := by
-      simpa using fourierCoeff_expect_piecewise F J ∅
+      exact Fintype.expect_expect_piecewise J F
     change (𝔼 x, F x) = _
     rw [← he]
     refine expect_congr rfl fun x _ => expect_congr rfl fun z _ => ?_
@@ -78,17 +78,6 @@ private theorem expect_tagMean_update (f : (RowBit ι → Bool) → ℝ) (u : ι
   rw [expect_comm]
   exact expect_congr rfl fun x _ => expect_tagMean (fun z => f (J.piecewise (fillRow u x) z))
 
-private theorem tagMean_update_fourth (f : (RowBit ι → Bool) → ℝ) (i : ι) :
-    (𝔼 u, (tagMean f u - 𝔼 r, tagMean f (Function.update u i r)) ^ 4) ≤ tagInf f i ^ 2 := by
-  let F (x) := f x - 𝔼 z, f ((outsideBlock i).piecewise x z)
-  have h (u : ι → Reveal) :
-      tagMean f u - (𝔼 r, tagMean f (Function.update u i r)) = tagMean F u := by
-    rw [expect_tagMean_update]
-    simp only [tagMean, F, expect_sub_distrib]
-  simp only [h]
-  refine (tagMean_fourth F).trans_eq ?_
-  exact congrArg (· ^ 2) (blockInf_eq_centered_energy RowBit.coord (3 / 4) f i).symm
-
 /-- **One-sided hitting lemma.** If the squared smoothed influences of the row function
 sum to less than the fourth power of the product of the densities divided by `2^256`,
 then the supports contain a row and a probe vector agreeing in every coordinate. -/
@@ -98,13 +87,8 @@ theorem tag_hit (f : (RowBit ι → Bool) → ℝ) (g : (ι → Probe) → ℝ)
     ∃ x y, 0 < f x ∧ 0 < g y ∧ ∀ i,
       let (side, d, bit) := y i
       x ((i, side), d) = bit := by
-  have hu (u) : tagMean f u ∈ Set.Icc 0 1 := by
-    unfold tagMean
-    exact ⟨expect_nonneg fun _ _ => (hf _).1, expect_le univ_nonempty fun _ _ => (hf _).2⟩
-  obtain ⟨u, b, hx, hb⟩ := exists_tag_product_pos (tagMean f) g hu hg
-    (tagMean_update_fourth f) (by rwa [expect_tagMean])
-  unfold tagMean at hx
-  obtain ⟨x, _, hx⟩ := exists_lt_of_lt_expect univ_nonempty hx
+  obtain ⟨u, b, x, hx, hb⟩ := exists_reveal_hit RowBit.coord (3 / 4) fillRow f g hf hg
+    (expect_tagMean f) (expect_tagMean_update f) tagMean_fourth h
   refine ⟨fillRow u x, fun i => (b i, u i (b i)), hx, hb, ?_⟩
   exact fun i => by simp [fillRow]
 

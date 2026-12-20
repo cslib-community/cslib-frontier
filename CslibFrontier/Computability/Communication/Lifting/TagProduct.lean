@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.Lifting.TagStep
+import CslibFrontier.Foundations.Data.Finset.Expect.Bounds
+import CslibFrontier.Foundations.Data.Finset.ExpectResample
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Tactic.Positivity
 
@@ -44,7 +46,7 @@ omit [Fintype ι] in
 private theorem avgAt_range {α : Type} [Fintype α] [Nonempty α] {f : (ι → α) → ℝ}
     (hf : ∀ x, f x ∈ Set.Icc 0 1) (i : ι) (x : ι → α) :
     avgAt f i x ∈ Set.Icc 0 1 :=
-  ⟨expect_nonneg fun _ _ => (hf _).1, expect_le univ_nonempty fun _ _ => (hf _).2⟩
+  expect_mem_Icc fun _ => hf _
 
 private theorem avgAt_mean {α : Type} [Fintype α] [Nonempty α] (f : (ι → α) → ℝ)
     (i : ι) : (𝔼 x, avgAt f i x) = 𝔼 x, f x := Fintype.expect_expect_update f i
@@ -74,11 +76,7 @@ private theorem centeredFourth_avgAt (f : (ι → Reveal) → ℝ) {i j : ι} (h
       congrArg f (Function.update_comm h.symm _ _ _)
   rw [he, avgAt, ← expect_sub_distrib]
   let a (r : Reveal) := f (Function.update x i r) - avgAt f j (Function.update x i r)
-  calc
-    _ = ((𝔼 r, a r) ^ 2) ^ 2 := by rw [← pow_mul]
-    _ ≤ (𝔼 r, a r ^ 2) ^ 2 := pow_le_pow_left₀ (sq_nonneg _) (sq_expect_le_expect_sq _ _) _
-    _ ≤ 𝔼 r, (a r ^ 2) ^ 2 := sq_expect_le_expect_sq _ _
-    _ = _ := by simp only [a, ← pow_mul]
+  exact pow_two_pow_expect_le_expect_pow_two_pow univ a 2
 
 private def joint (u : ι → Reveal) (b : ι → Bool) : ι → Probe :=
   fun j => (b j, u j (b j))

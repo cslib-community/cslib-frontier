@@ -8,12 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Communication.Lifting.PairAverage
-public import CslibFrontier.Computability.Communication.Protocol
-public import Mathlib.Data.Nat.Log
-import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.ExpectPi
-import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -29,8 +25,6 @@ suitable seed using logarithmically many bits.
 
 * `Cslib.Communication.Lifting.exists_seed_list` obtains a common list from
   the second moment bound for pair restrictions.
-* `Cslib.Communication.Protocol.exists_aliceSelect` selects a protocol by a
-  message from Alice in a finite alphabet.
 -/
 
 public section
@@ -122,17 +116,5 @@ theorem exists_seed_list (U : Finset ((ι × Bool → Bool) → ℝ)) {u α : �
     (fun _ _ => sq_nonneg _) h
 
 end Lifting
-
-/-- Alice can choose the continuation from any nonempty finite alphabet by sending
-an index, using at most the ceiling of its binary logarithm in extra bits. -/
-theorem Protocol.exists_aliceSelect {X Y Z I : Type*} [Fintype I] [Nonempty I]
-    (i : X → I) (p : I → Protocol X Y Z) {d : ℕ} (hp : ∀ j, (p j).depth ≤ d) :
-    ∃ q : Protocol X Y Z, q.depth ≤ Nat.clog 2 (Fintype.card I) + d ∧
-      ∀ x y, q.run x y = (p (i x)).run x y := by
-  obtain ⟨e⟩ : Nonempty (I ↪ BitString (Nat.clog 2 (Fintype.card I))) :=
-    Function.Embedding.nonempty_of_card_le (BitString.card ▸ Nat.le_pow_clog one_lt_two _)
-  refine ⟨Protocol.aliceSend _ (fun x => e (i x)) (fun z => p (Function.invFun e z)),
-    Protocol.depth_aliceSend_le (fun _ => hp _), fun x y => ?_⟩
-  rw [Protocol.run_aliceSend, Function.leftInverse_invFun e.injective (i x)]
 
 end Cslib.Communication

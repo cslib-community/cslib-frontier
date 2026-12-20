@@ -24,17 +24,14 @@ Proves the **unconditional exponential line-count lower bound for semantic cutti
 arbitrary unbounded-coefficient integer linear inequalities (`Cslib.Logic.PL.Ineq`) on Clique vs.
 Coloring [FilmusHrubesLauria2016], [Pudlak1997], [Krajicek1997]:
 
-1. **Unit-shared-support extended-integer monotone interpolation step
-   (`IsSemanticRefutation.exists_monRealDAG_optInt_of_unitSupport`):** a step toward Clique vs.
-   Coloring (not general monotone interpolation for multi-variable positive-shared `ΓA`): every
-   canonical `k`-line `Cslib.Logic.PL.IsSemanticRefutation` of `SemanticDerivation.initSets` over
-   `ΓA(x, y)` and `ΓB(x, z)` whose lines are `{σ | (I j).Holds σ}` for arbitrary
-   `I : Fin k → Ineq (Fin m ⊕ (Y ⊕ Z))`—where each `E ∈ ΓA` has nonnegative shared coefficients
-   supported on at most one shared variable—yields a `MonRealDAG m (WithBot ℤ)` with
-   `D.binCount ≤ k` separating `ΓA`-extendible inputs (`((0 : ℤ) : WithBot ℤ) ≤ D.eval u`) from
-   `ΓB`-extendible inputs (`¬ ((0 : ℤ) : WithBot ℤ) ≤ D.eval v`). Each semantic binary inference
-   step compiles to a supremum over the finite `Y`-support of its inequalities in `WithBot ℤ` (`⊥`
-   representing `-∞`), requiring no finiteness assumption on `Y` or `Z`.
+1. **Monotone interpolation with arbitrary nonnegative shared coefficients**
+   (`IsSemanticRefutation.exists_monRealDAG_optInt_of_support_le`): every canonical `k`-line
+   semantic refutation of `ΓA(x, y)` and `ΓB(x, z)` by integer inequalities yields a separating
+   `MonRealDAG m (WithBot ℤ)` with at most `k * max 1 (d - 1)` binary gates, if each left axiom
+   has nonnegative shared coefficients supported on at most `d` coordinates. One may always take
+   `d = m`. Each left axiom computes a weighted sum followed by a monotone unary filter. Each
+   binary inference compiles to a supremum over the finite `Y`-support of its inequalities
+   (`⊥` represents `-∞`). Neither `Y` nor `Z` needs to be finite.
 2. **Unconditional exponential semantic lower bound
    (`two_pow_le_of_isSemanticRefutation_ineq_cliqueColoring`):** for every `t ≥ 1`, every canonical
    `k`-line semantic refutation of `(CNF.clique (rpN t) (rpK t)).toIneqs` and
@@ -48,10 +45,13 @@ Coloring [FilmusHrubesLauria2016], [Pudlak1997], [Krajicek1997]:
 
 ## Main results
 
+* `Cslib.Logic.PL.CuttingPlanes.IsSemanticRefutation.exists_monRealDAG_optInt_of_support_le`:
+  monotone interpolation for arbitrary nonnegative shared coefficients, with a gate bound
+  linear in the maximum shared support.
+* `Cslib.Logic.PL.CuttingPlanes.IsSemanticRefutation.exists_monRealDAG_optInt_of_nonneg`:
+  the bound in terms of the number of shared inputs alone.
 * `Cslib.Logic.PL.CuttingPlanes.IsSemanticRefutation.exists_monRealDAG_optInt_of_unitSupport`:
-  unit-shared-support monotone `WithBot ℤ` interpolation step for semantic cutting planes (each
-  `E ∈ ΓA` mentions at most one shared variable, yielding `D.binCount ≤ k` directly for
-  Clique–Coloring; does not cover multi-variable positive-shared `ΓA` axioms).
+  the specialization `D.binCount ≤ k` used for Clique–Coloring.
 * `Cslib.Logic.PL.CuttingPlanes.two_pow_le_of_isSemanticRefutation_ineq_cliqueColoring`,
   `Cslib.Logic.PL.CuttingPlanes.not_exists_polynomiallyBounded_isSemanticRefutation_cliqueColoring`:
   exponential and superpolynomial semantic cutting planes lower bounds on Clique–Coloring
@@ -138,50 +138,32 @@ private theorem holds_extendZero_restrict [DecidableEq Y]
       simp [extendZero, restrictTo, hy]
   rw [Ineq.Holds, Ineq.Holds, heq]
 
-private def unitIndicator (i₀ : Fin m) (b : Bool) : Fin m → Bool :=
-  fun i => b && decide (i = i₀)
+private def sharedVars (E : Ineq (Fin m ⊕ Y)) : Finset (Fin m) :=
+  univ.filter fun i : Fin m => E.coeff (.inl i) ≠ 0
 
-private theorem holds_unit_eq_of_coord {E : Ineq (Fin m ⊕ Y)} {i₀ : Fin m}
-    (hunit : ∀ i₁ i₂ : Fin m, E.coeff (.inl i₁) ≠ 0 → E.coeff (.inl i₂) ≠ 0 → i₁ = i₂)
-    (hi₀ : E.coeff (.inl i₀) ≠ 0) {u₁ u₂ : Fin m → Bool} (hu : u₁ i₀ = u₂ i₀) (q : Y → Bool) :
-    E.Holds (Sum.elim u₁ q) ↔ E.Holds (Sum.elim u₂ q) := by
-  have heq : E.lhs (Sum.elim u₁ q) = E.lhs (Sum.elim u₂ q) := by
-    simp only [Ineq.lhs_eq_finsuppSum, Finsupp.sum]
-    refine Finset.sum_congr rfl fun v hv => ?_
-    cases v with
-    | inl i =>
-      have hi : E.coeff (.inl i) ≠ 0 := Finsupp.mem_support_iff.1 hv
-      have heqi : i = i₀ := hunit i i₀ hi hi₀
-      subst heqi
-      simp [hu]
-    | inr y => rfl
-  rw [Ineq.Holds, Ineq.Holds, heq]
+private def sharedScore (E : Ineq (Fin m ⊕ Y)) (u : Fin m → Bool) : ℤ :=
+  ∑ i ∈ sharedVars E, E.coeff (.inl i) * (u i).toInt
 
-private theorem holds_mono_of_nonneg {E : Ineq (Fin m ⊕ Y)}
-    (hpos : ∀ i : Fin m, 0 ≤ E.coeff (.inl i)) {u₁ u₂ : Fin m → Bool} (hu : u₁ ≤ u₂)
-    (q : Y → Bool) (h1 : E.Holds (Sum.elim u₁ q)) : E.Holds (Sum.elim u₂ q) := by
-  refine h1.trans ?_
-  simp only [Ineq.lhs_eq_finsuppSum, Finsupp.sum]
-  refine Finset.sum_le_sum fun v _ => ?_
-  cases v with
-  | inl i =>
-    have hbi : (u₁ i).toInt ≤ (u₂ i).toInt := by
-      have hi := hu i
-      cases h1 : u₁ i <;> cases h2 : u₂ i <;> simp_all [Bool.le_iff_imp]
-    exact mul_le_mul_of_nonneg_left hbi (hpos i)
-  | inr y => exact le_rfl
-
-private theorem holds_zero_shared_iff {E : Ineq (Fin m ⊕ Y)}
-    (hzero : ∀ i : Fin m, E.coeff (.inl i) = 0)
-    (u₁ u₂ : Fin m → Bool) (q : Y → Bool) :
-    E.Holds (Sum.elim u₁ q) ↔ E.Holds (Sum.elim u₂ q) := by
-  have heq : E.lhs (Sum.elim u₁ q) = E.lhs (Sum.elim u₂ q) := by
-    simp only [Ineq.lhs_eq_finsuppSum, Finsupp.sum]
-    refine Finset.sum_congr rfl fun v _ => ?_
-    cases v with
-    | inl i => simp [hzero i]
-    | inr y => rfl
-  rw [Ineq.Holds, Ineq.Holds, heq]
+private theorem holds_iff_sharedScore (E : Ineq (Fin m ⊕ Y)) (u : Fin m → Bool) (q : Y → Bool) :
+    E.Holds (Sum.elim u q) ↔
+      ((E.bound - E.lhs (Sum.elim (fun _ => false) q) : ℤ) : WithBot ℤ) ≤
+        (sharedScore E u : WithBot ℤ) := by
+  classical
+  let e : Fin m ↪ Fin m ⊕ Y := ⟨Sum.inl, Sum.inl_injective⟩
+  have hsub : (sharedVars E).map e ⊆ E.coeff.support := by
+    intro v hv
+    obtain ⟨i, hi, rfl⟩ := mem_map.mp hv
+    exact Finsupp.mem_support_iff.mpr (mem_filter.mp hi).2
+  have heq : E.lhs (Sum.elim u q) - E.lhs (Sum.elim (fun _ => false) q) = sharedScore E u := by
+    simp only [Ineq.lhs_eq_finsuppSum, Finsupp.sum, ← Finset.sum_sub_distrib]
+    refine (Finset.sum_subset hsub ?_).symm.trans ?_
+    · rintro (i | y) hv hnot
+      · exact (hnot (mem_map.mpr ⟨i, mem_filter.mpr
+          ⟨mem_univ i, Finsupp.mem_support_iff.mp hv⟩, rfl⟩)).elim
+      · simp
+    · simp [sum_map, e, sharedScore]
+  rw [Ineq.Holds, WithBot.coe_le_coe, ← heq]
+  omega
 
 end Helpers
 
@@ -262,346 +244,310 @@ private theorem semIneqFinalOp_mono (I : Ineq (Fin m ⊕ (Y ⊕ Z))) :
     · exact bot_le
 
 private noncomputable def semIneqLeftFilterMax [DecidableEq Y]
-    (E : Ineq (Fin m ⊕ Y)) (I : Ineq (Fin m ⊕ (Y ⊕ Z))) (u₀ : Fin m → Bool) : WithBot ℤ :=
+    (E : Ineq (Fin m ⊕ Y)) (I : Ineq (Fin m ⊕ (Y ⊕ Z))) (a : WithBot ℤ) : WithBot ℤ :=
   let S := suppYLeft E ∪ suppY I
-  supWithBot (univ.filter fun q : S → Bool => E.bound ≤ E.lhs (Sum.elim u₀ (extendZero S q)))
+  supWithBot
+    (univ.filter fun q : S → Bool =>
+      ((E.bound - E.lhs (Sum.elim (fun _ => false) (extendZero S q)) : ℤ) : WithBot ℤ) ≤ a)
     (fun q => negLhsY I (extendZero S q))
+
+private theorem semIneqLeftFilterMax_mono [DecidableEq Y]
+    (E : Ineq (Fin m ⊕ Y)) (I : Ineq (Fin m ⊕ (Y ⊕ Z))) :
+    Monotone (semIneqLeftFilterMax E I) := by
+  intro a b hab
+  exact supWithBot_mono _ fun q hq =>
+    mem_filter.mpr ⟨mem_univ q, (mem_filter.mp hq).2.trans hab⟩
 
 private noncomputable def semIneqAllMax [DecidableEq Y]
     (I : Ineq (Fin m ⊕ (Y ⊕ Z))) : WithBot ℤ :=
   supWithBot (univ : Finset (suppY I → Bool)) (fun q => negLhsY I (extendZero (suppY I) q))
 
-private structure SemBinPremise {X : Type*} {k : ℕ} (I : Fin k → Ineq X) (j : Fin k) where
-  i₁ : Fin k
-  i₂ : Fin k
-  lt₁ : i₁ < j
-  lt₂ : i₂ < j
-  sub : {σ | (I i₁).Holds σ} ∩ {σ | (I i₂).Holds σ} ⊆ {σ | (I j).Holds σ}
-
-private noncomputable def semLineGate [DecidableEq Y]
-    {ΓA : Set (Ineq (Fin m ⊕ Y))} (hpos : ∀ E ∈ ΓA, ∀ i : Fin m, 0 ≤ E.coeff (.inl i))
-    (I : Fin k → Ineq (Fin m ⊕ (Y ⊕ Z))) (j : Fin k) : MonRealGate m (WithBot ℤ) j.val :=
-  @dite _ (Nonempty (SemBinPremise I j)) (Classical.propDecidable _)
-    (fun hd =>
-      let p := Classical.choice hd
-      .bin ⟨p.i₁.val, p.lt₁⟩ ⟨p.i₂.val, p.lt₂⟩
-        (semIneqBinOp (I p.i₁) (I p.i₂) (I j))
-        (semIneqBinOp_mono (I p.i₁) (I p.i₂) (I j)))
-    (fun _ =>
-      @dite _ (∃ E ∈ ΓA, SemanticDerivation.leftCylinder {σ | E.Holds σ} = {σ | (I j).Holds σ})
-        (Classical.propDecidable _)
-        (fun hA =>
-          let E := hA.choose
-          let hE := hA.choose_spec.1
-          @dite _ (∃ i₀ : Fin m, E.coeff (.inl i₀) ≠ 0) (Classical.propDecidable _)
-            (fun hex =>
-              let i₀ := hex.choose
-              .var i₀
-                (semIneqLeftFilterMax E (I j) (unitIndicator i₀ false))
-                (semIneqLeftFilterMax E (I j) (unitIndicator i₀ true))
-                (supWithBot_mono _ fun q hq => mem_filter.2 ⟨mem_univ q,
-                  holds_mono_of_nonneg (hpos E hE) (fun _ => by simp [unitIndicator]) _
-                    (mem_filter.1 hq).2⟩))
-            (fun _ => .const (semIneqLeftFilterMax E (I j) (fun _ => false))))
-        (fun _ => .const (semIneqAllMax (I j))))
-
-private noncomputable def semRefutationDAG [DecidableEq Y]
-    {ΓA : Set (Ineq (Fin m ⊕ Y))} (hpos : ∀ E ∈ ΓA, ∀ i : Fin m, 0 ≤ E.coeff (.inl i))
-    (I : Fin k → Ineq (Fin m ⊕ (Y ⊕ Z))) (j₀ : Fin k) : MonRealDAG m (WithBot ℤ) where
-  size := k + 1
-  hPos := Nat.zero_lt_succ k
-  gates t :=
-    if ht : t.val < k then
-      semLineGate hpos I ⟨t.val, ht⟩
-    else
-      .unary ⟨j₀.val, Nat.lt_of_lt_of_le j₀.isLt (Nat.le_of_not_lt ht)⟩
-        (semIneqFinalOp (I j₀)) (semIneqFinalOp_mono (I j₀))
-
-private theorem binCount_semRefutationDAG_le [DecidableEq Y]
-    {ΓA : Set (Ineq (Fin m ⊕ Y))} (hpos : ∀ E ∈ ΓA, ∀ i : Fin m, 0 ≤ E.coeff (.inl i))
-    (I : Fin k → Ineq (Fin m ⊕ (Y ⊕ Z))) (j₀ : Fin k) :
-    (semRefutationDAG hpos I j₀).binCount ≤ k := by
-  unfold MonRealDAG.binCount
-  change (List.finRange (k + 1)).countP (fun t : Fin (k + 1) =>
-    ((semRefutationDAG hpos I j₀).gates t).isBin) ≤ k
-  rw [List.finRange_succ_last, List.countP_append, List.countP_singleton]
-  have hlast : ((semRefutationDAG hpos I j₀).gates (Fin.last k)).isBin = false := by
-    have hdg : (semRefutationDAG hpos I j₀).gates (Fin.last k) =
-        .unary ⟨j₀.val, j₀.isLt⟩ (semIneqFinalOp (I j₀)) (semIneqFinalOp_mono (I j₀)) := by
-      change (semRefutationDAG hpos I j₀).gates ⟨k, Nat.lt_succ_self k⟩ = _
-      exact dite_eq_right (Nat.lt_irrefl k)
-    rw [hdg]
-    rfl
-  rw [hlast]
-  simp only [Bool.false_eq_true, ↓reduceIte, Nat.add_zero]
-  exact List.countP_le_length.trans (by rw [List.length_map, List.length_finRange])
-
 private def SemWireInv (ΓA : Set (Ineq (Fin m ⊕ Y))) (ΓB : Set (Ineq (Fin m ⊕ Z)))
-    (I : Ineq (Fin m ⊕ (Y ⊕ Z))) (D : MonRealDAG m (WithBot ℤ)) (w : Fin D.size) : Prop :=
-  (∀ u q, (∀ E ∈ ΓA, E.Holds (Sum.elim u q)) → (negLhsY I q : WithBot ℤ) ≤ D.evalWire u w) ∧
+    (I : Ineq (Fin m ⊕ (Y ⊕ Z))) (f : (Fin m → Bool) → WithBot ℤ) : Prop :=
+  (∀ u q, (∀ E ∈ ΓA, E.Holds (Sum.elim u q)) → (negLhsY I q : WithBot ℤ) ≤ f u) ∧
   (∀ v r, (∀ F ∈ ΓB, F.Holds (Sum.elim v r)) →
-    ∀ M : ℤ, D.evalWire v w = (M : WithBot ℤ) → M + negLhsXZ I v r ≤ -I.bound)
+    ∀ M : ℤ, f v = (M : WithBot ℤ) → M + negLhsXZ I v r ≤ -I.bound)
 
 private theorem semWireInv_bin [DecidableEq Y]
     {ΓA : Set (Ineq (Fin m ⊕ Y))} {ΓB : Set (Ineq (Fin m ⊕ Z))}
-    {I : Fin k → Ineq (Fin m ⊕ (Y ⊕ Z))} {D : MonRealDAG m (WithBot ℤ)}
-    {j : Fin k} {w : Fin D.size} (hwj : w.val = j.val)
-    (p : SemBinPremise I j)
-    (hgate : D.gates w =
-      .bin ⟨p.i₁.val, hwj ▸ p.lt₁⟩ ⟨p.i₂.val, hwj ▸ p.lt₂⟩
-        (semIneqBinOp (I p.i₁) (I p.i₂) (I j)) (semIneqBinOp_mono (I p.i₁) (I p.i₂) (I j)))
-    (h1 : SemWireInv ΓA ΓB (I p.i₁) D ⟨p.i₁.val, Nat.lt_trans (hwj ▸ p.lt₁) w.isLt⟩)
-    (h2 : SemWireInv ΓA ΓB (I p.i₂) D ⟨p.i₂.val, Nat.lt_trans (hwj ▸ p.lt₂) w.isLt⟩) :
-    SemWireInv ΓA ΓB (I j) D w := by
-  set S := suppY (I p.i₁) ∪ suppY (I p.i₂) ∪ suppY (I j)
+    {I₁ I₂ I : Ineq (Fin m ⊕ (Y ⊕ Z))} {f₁ f₂ : (Fin m → Bool) → WithBot ℤ}
+    (hsub : {σ | I₁.Holds σ} ∩ {σ | I₂.Holds σ} ⊆ {σ | I.Holds σ})
+    (h1 : SemWireInv ΓA ΓB I₁ f₁) (h2 : SemWireInv ΓA ΓB I₂ f₂) :
+    SemWireInv ΓA ΓB I (fun x => semIneqBinOp I₁ I₂ I (f₁ x) (f₂ x)) := by
+  set S := suppY I₁ ∪ suppY I₂ ∪ suppY I
   constructor
   · intro u q hq
-    rw [D.evalWire_bin u w _ _ _ _ hgate]
     obtain ⟨u₁, hv1, hu1⟩ := exists_coe_of_coe_le (h1.1 u q hq)
     obtain ⟨u₂, hv2, hu2⟩ := exists_coe_of_coe_le (h2.1 u q hq)
+    change _ ≤ semIneqBinOp I₁ I₂ I (f₁ u) (f₂ u)
     rw [hv1, hv2]
     change _ ≤ supWithBot
       (univ.filter fun q : S → Bool =>
-        negLhsY (I p.i₁) (extendZero S q) ≤ u₁ ∧ negLhsY (I p.i₂) (extendZero S q) ≤ u₂)
-      (fun q => negLhsY (I j) (extendZero S q))
+        negLhsY I₁ (extendZero S q) ≤ u₁ ∧ negLhsY I₂ (extendZero S q) ≤ u₂)
+      (fun q => negLhsY I (extendZero S q))
     have he1 := negLhsY_extendZero_restrict (S := S)
       (subset_union_left.trans subset_union_left) q
     have he2 := negLhsY_extendZero_restrict (S := S)
       (subset_union_right.trans subset_union_left) q
     have he3 := negLhsY_extendZero_restrict (S := S) subset_union_right q
     rw [← he3]
-    exact coe_le_supWithBot (f := fun q => negLhsY (I j) (extendZero S q))
+    exact coe_le_supWithBot (f := fun q => negLhsY I (extendZero S q))
       (mem_filter.2 ⟨mem_univ (restrictTo S q), he1.symm ▸ hu1, he2.symm ▸ hu2⟩)
   · intro v r hr M hM
-    rw [D.evalWire_bin v w _ _ _ _ hgate] at hM
-    cases hv1 : D.evalWire v ⟨p.i₁.val, Nat.lt_trans (hwj ▸ p.lt₁) w.isLt⟩ with
-    | bot =>
-      rw [hv1] at hM
-      exact absurd hM.symm WithBot.coe_ne_bot
-    | coe u₁ =>
-      cases hv2 : D.evalWire v ⟨p.i₂.val, Nat.lt_trans (hwj ▸ p.lt₂) w.isLt⟩ with
-      | bot =>
-        rw [hv1, hv2] at hM
-        exact absurd hM.symm WithBot.coe_ne_bot
-      | coe u₂ =>
-        rw [hv1, hv2] at hM
-        change supWithBot
-          (univ.filter fun q : S → Bool =>
-            negLhsY (I p.i₁) (extendZero S q) ≤ u₁ ∧ negLhsY (I p.i₂) (extendZero S q) ≤ u₂)
-          (fun q => negLhsY (I j) (extendZero S q)) = (M : WithBot ℤ) at hM
-        obtain ⟨q', hqf, hMq⟩ := exists_le_of_supWithBot_eq_coe hM
-        obtain ⟨_, hc1, hc2⟩ := mem_filter.1 hqf
-        have hb1 := h1.2 v r hr u₁ hv1
-        have hb2 := h2.2 v r hr u₂ hv2
-        have hs1 : (I p.i₁).Holds (Sum.elim v (Sum.elim (extendZero S q') r)) :=
-          (holds_iff_negLhs (I p.i₁) v (extendZero S q') r).2 (by omega)
-        have hs2 : (I p.i₂).Holds (Sum.elim v (Sum.elim (extendZero S q') r)) :=
-          (holds_iff_negLhs (I p.i₂) v (extendZero S q') r).2 (by omega)
-        have hle := (holds_iff_negLhs (I j) v (extendZero S q') r).1 (p.sub ⟨hs1, hs2⟩)
-        omega
-
-private theorem semWireInv_left_var [DecidableEq Y]
-    {ΓA : Set (Ineq (Fin m ⊕ Y))} {ΓB : Set (Ineq (Fin m ⊕ Z))}
-    {E : Ineq (Fin m ⊕ Y)} {Ij : Ineq (Fin m ⊕ (Y ⊕ Z))} {D : MonRealDAG m (WithBot ℤ)}
-    {w : Fin D.size} {i₀ : Fin m} {hle}
-    (hE : E ∈ ΓA)
-    (hEqCyl : SemanticDerivation.leftCylinder {σ | E.Holds σ} = {σ | Ij.Holds σ})
-    (hunit : ∀ i₁ i₂ : Fin m, E.coeff (.inl i₁) ≠ 0 → E.coeff (.inl i₂) ≠ 0 → i₁ = i₂)
-    (hi₀ : E.coeff (.inl i₀) ≠ 0)
-    (hgate : D.gates w =
-      .var i₀ (semIneqLeftFilterMax E Ij (unitIndicator i₀ false))
-        (semIneqLeftFilterMax E Ij (unitIndicator i₀ true)) hle) :
-    SemWireInv ΓA ΓB Ij D w := by
-  set S := suppYLeft E ∪ suppY Ij
-  have hite_ind (z : Fin m → Bool) :
-      (if z i₀ then semIneqLeftFilterMax E Ij (unitIndicator i₀ true)
-       else semIneqLeftFilterMax E Ij (unitIndicator i₀ false)) =
-        semIneqLeftFilterMax E Ij (unitIndicator i₀ (z i₀)) := by
-    cases z i₀ <;> rfl
-  have hind_self (z : Fin m → Bool) : z i₀ = unitIndicator i₀ (z i₀) i₀ := by
-    simp [unitIndicator]
-  constructor
-  · intro u q hq
-    rw [D.evalWire_var u w i₀ _ _ _ hgate, hite_ind]
-    change _ ≤ supWithBot
-      (univ.filter fun q : S → Bool =>
-        E.bound ≤ E.lhs (Sum.elim (unitIndicator i₀ (u i₀)) (extendZero S q)))
-      (fun q => negLhsY Ij (extendZero S q))
-    have hEu : E.Holds (Sum.elim (unitIndicator i₀ (u i₀)) (extendZero S (restrictTo S q))) :=
-      (holds_extendZero_restrict subset_union_left _ q).2
-        ((holds_unit_eq_of_coord hunit hi₀ (hind_self u) q).1 (hq E hE))
-    rw [← negLhsY_extendZero_restrict (S := S) subset_union_right q]
-    exact coe_le_supWithBot (f := fun q => negLhsY Ij (extendZero S q))
-      (mem_filter.2 ⟨mem_univ (restrictTo S q), hEu⟩)
-  · intro v r _ M hM
-    rw [D.evalWire_var v w i₀ _ _ _ hgate, hite_ind] at hM
+    dsimp only at hM
+    rcases hv1 : f₁ v with _ | u₁
+    · simp only [hv1, semIneqBinOp, WithBot.bot_ne_coe] at hM
+    rcases hv2 : f₂ v with _ | u₂
+    · simp only [hv1, hv2, semIneqBinOp, WithBot.bot_ne_coe] at hM
+    rw [hv1, hv2] at hM
     change supWithBot
       (univ.filter fun q : S → Bool =>
-        E.bound ≤ E.lhs (Sum.elim (unitIndicator i₀ (v i₀)) (extendZero S q)))
-      (fun q => negLhsY Ij (extendZero S q)) = (M : WithBot ℤ) at hM
+        negLhsY I₁ (extendZero S q) ≤ u₁ ∧ negLhsY I₂ (extendZero S q) ≤ u₂)
+      (fun q => negLhsY I (extendZero S q)) = (M : WithBot ℤ) at hM
     obtain ⟨q', hqf, hMq⟩ := exists_le_of_supWithBot_eq_coe hM
-    have hEv : E.Holds (Sum.elim v (extendZero S q')) :=
-      (holds_unit_eq_of_coord hunit hi₀ (hind_self v) _).2 (mem_filter.1 hqf).2
-    have hmemC : Sum.elim v (Sum.elim (extendZero S q') r) ∈
-        SemanticDerivation.leftCylinder {σ | E.Holds σ} :=
-      SemanticDerivation.mem_leftCylinder.2 hEv
-    rw [hEqCyl] at hmemC
-    have hle := (holds_iff_negLhs Ij v (extendZero S q') r).1 hmemC
+    obtain ⟨_, hc1, hc2⟩ := mem_filter.1 hqf
+    have hb1 := h1.2 v r hr u₁ hv1
+    have hb2 := h2.2 v r hr u₂ hv2
+    have hs1 : I₁.Holds (Sum.elim v (Sum.elim (extendZero S q') r)) :=
+      (holds_iff_negLhs I₁ v (extendZero S q') r).2 (by omega)
+    have hs2 : I₂.Holds (Sum.elim v (Sum.elim (extendZero S q') r)) :=
+      (holds_iff_negLhs I₂ v (extendZero S q') r).2 (by omega)
+    have hle := (holds_iff_negLhs I v (extendZero S q') r).1 (hsub ⟨hs1, hs2⟩)
     omega
 
-private theorem semWireInv_left_const [DecidableEq Y]
+private theorem semWireInv_left [DecidableEq Y]
     {ΓA : Set (Ineq (Fin m ⊕ Y))} {ΓB : Set (Ineq (Fin m ⊕ Z))}
-    {E : Ineq (Fin m ⊕ Y)} {Ij : Ineq (Fin m ⊕ (Y ⊕ Z))} {D : MonRealDAG m (WithBot ℤ)}
-    {w : Fin D.size} (hE : E ∈ ΓA)
-    (hEqCyl : SemanticDerivation.leftCylinder {σ | E.Holds σ} = {σ | Ij.Holds σ})
-    (hzero : ∀ i : Fin m, E.coeff (.inl i) = 0)
-    (hgate : D.gates w = .const (semIneqLeftFilterMax E Ij (fun _ => false))) :
-    SemWireInv ΓA ΓB Ij D w := by
+    {E : Ineq (Fin m ⊕ Y)} {Ij : Ineq (Fin m ⊕ (Y ⊕ Z))}
+    (hE : E ∈ ΓA)
+    (hEqCyl : SemanticDerivation.leftCylinder {σ | E.Holds σ} = {σ | Ij.Holds σ}) :
+    SemWireInv ΓA ΓB Ij (fun u => semIneqLeftFilterMax E Ij (sharedScore E u)) := by
   set S := suppYLeft E ∪ suppY Ij
   constructor
   · intro u q hq
-    rw [D.evalWire_const u w _ hgate]
-    change _ ≤ supWithBot
-      (univ.filter fun q : S → Bool => E.bound ≤ E.lhs (Sum.elim (fun _ => false) (extendZero S q)))
-      (fun q => negLhsY Ij (extendZero S q))
-    have hEu : E.Holds (Sum.elim (fun _ => false) (extendZero S (restrictTo S q))) :=
-      (holds_extendZero_restrict subset_union_left _ q).2
-        ((holds_zero_shared_iff hzero u (fun _ => false) q).1 (hq E hE))
+    have hEu := (holds_iff_sharedScore E u (extendZero S (restrictTo S q))).mp
+      ((holds_extendZero_restrict subset_union_left _ q).2 (hq E hE))
     rw [← negLhsY_extendZero_restrict (S := S) subset_union_right q]
     exact coe_le_supWithBot (f := fun q => negLhsY Ij (extendZero S q))
       (mem_filter.2 ⟨mem_univ (restrictTo S q), hEu⟩)
   · intro v r _ M hM
-    rw [D.evalWire_const v w _ hgate] at hM
     change supWithBot
-      (univ.filter fun q : S → Bool => E.bound ≤ E.lhs (Sum.elim (fun _ => false) (extendZero S q)))
+      (univ.filter fun q : S → Bool =>
+        ((E.bound - E.lhs (Sum.elim (fun _ => false) (extendZero S q)) : ℤ) : WithBot ℤ) ≤
+          (sharedScore E v : WithBot ℤ))
       (fun q => negLhsY Ij (extendZero S q)) = (M : WithBot ℤ) at hM
     obtain ⟨q', hqf, hMq⟩ := exists_le_of_supWithBot_eq_coe hM
-    have hEv : E.Holds (Sum.elim v (extendZero S q')) :=
-      (holds_zero_shared_iff hzero v (fun _ => false) _).2 (mem_filter.1 hqf).2
-    have hmemC : Sum.elim v (Sum.elim (extendZero S q') r) ∈
-        SemanticDerivation.leftCylinder {σ | E.Holds σ} :=
-      SemanticDerivation.mem_leftCylinder.2 hEv
-    rw [hEqCyl] at hmemC
+    have hEv := (holds_iff_sharedScore E v (extendZero S q')).mpr (mem_filter.1 hqf).2
+    have hmemC : Sum.elim v (Sum.elim (extendZero S q') r) ∈ {σ | Ij.Holds σ} :=
+      hEqCyl ▸ SemanticDerivation.mem_leftCylinder.2 hEv
     have hle := (holds_iff_negLhs Ij v (extendZero S q') r).1 hmemC
     omega
 
 private theorem semWireInv_other [DecidableEq Y]
     {ΓA : Set (Ineq (Fin m ⊕ Y))} {ΓB : Set (Ineq (Fin m ⊕ Z))}
-    {Ij : Ineq (Fin m ⊕ (Y ⊕ Z))} {D : MonRealDAG m (WithBot ℤ)} {w : Fin D.size}
-    (hgate : D.gates w = .const (semIneqAllMax Ij))
+    {Ij : Ineq (Fin m ⊕ (Y ⊕ Z))}
     (hhold : ∀ v q r, (∀ F ∈ ΓB, F.Holds (Sum.elim v r)) → Ij.Holds (Sum.elim v (Sum.elim q r))) :
-    SemWireInv ΓA ΓB Ij D w := by
+    SemWireInv ΓA ΓB Ij (fun _ => semIneqAllMax Ij) := by
   constructor
   · intro u q _
-    rw [D.evalWire_const u w _ hgate]
     dsimp only [semIneqAllMax]
     rw [← negLhsY_extendZero_restrict (S := suppY Ij) subset_rfl q]
     exact coe_le_supWithBot (f := fun q => negLhsY Ij (extendZero (suppY Ij) q))
       (mem_univ (restrictTo (suppY Ij) q))
   · intro v r hr M hM
-    rw [D.evalWire_const v w _ hgate] at hM
     dsimp only [semIneqAllMax] at hM
     obtain ⟨q', _, hMq⟩ := exists_le_of_supWithBot_eq_coe hM
     have hle := (holds_iff_negLhs Ij v (extendZero (suppY Ij) q') r).1 (hhold v _ r hr)
     omega
 
-private theorem semWireInv_semRefutationDAG [DecidableEq Y]
+-- Track functions realized by wires, so the proof never needs to predict the wire
+-- number corresponding to a proof line. A single axiom can emit several gates.
+private def HasSignal (P : MonRealPrefix m (WithBot ℤ))
+    (f : (Fin m → Bool) → WithBot ℤ) : Prop :=
+  ∃ w : Fin P.size, ∀ x, P.evalWire x w.val w.isLt = f x
+
+private def CanAppend (P : MonRealPrefix m (WithBot ℤ)) (c : ℕ)
+    (f : (Fin m → Bool) → WithBot ℤ) : Prop :=
+  ∃ Q : MonRealPrefix m (WithBot ℤ), Q.binCount ≤ P.binCount + c ∧
+    (∀ g, HasSignal P g → HasSignal Q g) ∧ HasSignal Q f
+
+private theorem canAppend_gate (P : MonRealPrefix m (WithBot ℤ))
+    (gate : MonRealGate m (WithBot ℤ) P.size) {c : ℕ} (hc : cond gate.isBin 1 0 ≤ c)
+    {f : (Fin m → Bool) → WithBot ℤ}
+    (heq : ∀ x, (P.snoc gate).evalWire x P.size (Nat.lt_succ_self _) = f x) :
+    CanAppend P c f := by
+  refine ⟨P.snoc gate, ?_, ?_, ⟨P.size, Nat.lt_succ_self _⟩, heq⟩
+  · rw [P.binCount_snoc]
+    exact Nat.add_le_add_left hc _
+  · rintro g ⟨w, hw⟩
+    exact ⟨⟨w.val, Nat.lt_succ_of_lt w.isLt⟩, fun x =>
+      (P.evalWire_snoc_lt gate x w.val w.isLt).trans (hw x)⟩
+
+private theorem CanAppend.bind {P : MonRealPrefix m (WithBot ℤ)}
+    {f g : (Fin m → Bool) → WithBot ℤ} {c d n : ℕ} (h : CanAppend P c f) (hcost : c + d ≤ n)
+    (next : ∀ Q, (∀ a, HasSignal P a → HasSignal Q a) → HasSignal Q f → CanAppend Q d g) :
+    CanAppend P n g := by
+  obtain ⟨Q, hQ, hkeep, hf⟩ := h
+  obtain ⟨R, hR, hkeep', hg⟩ := next Q hkeep hf
+  exact ⟨R, by omega, fun a ha => hkeep' a (hkeep a ha), hg⟩
+
+-- A singleton score is already a variable gate. Add only when the tail is nonempty.
+private theorem canAppend_sum (P : MonRealPrefix m (WithBot ℤ))
+    (a : Fin m → ℤ) (ha : ∀ i, 0 ≤ a i) (s : Finset (Fin m)) :
+    CanAppend P (s.card - 1) (fun x => ((∑ i ∈ s, a i * (x i).toInt : ℤ) : WithBot ℤ)) := by
+  induction s using Finset.induction_on with
+  | empty =>
+    refine canAppend_gate P (.const ((0 : ℤ) : WithBot ℤ)) (Nat.zero_le _) ?_
+    intro x
+    rw [P.evalWire_snoc_last]
+    simp
+  | @insert i s hi ih =>
+    have hvar (Q : MonRealPrefix m (WithBot ℤ)) :
+        CanAppend Q 0 (fun x => ((a i * (x i).toInt : ℤ) : WithBot ℤ)) := by
+      refine canAppend_gate Q
+        (.var i ((0 : ℤ) : WithBot ℤ) (a i) (WithBot.coe_le_coe.mpr (ha i))) le_rfl ?_
+      intro x
+      rw [Q.evalWire_snoc_last]
+      cases hx : x i <;> simp [hx]
+    by_cases h : s = ∅
+    · subst s
+      simpa using hvar P
+    refine ih.bind (d := 1) ?_ ?_
+    · rw [card_insert_of_notMem hi]
+      have := Finset.card_pos.mpr (Finset.ne_empty_iff_nonempty.mp h)
+      omega
+    intro Q _ hs
+    refine (hvar Q).bind (d := 1) le_rfl ?_
+    rintro R keep ⟨v, hv⟩
+    obtain ⟨u, hu⟩ := keep _ hs
+    refine canAppend_gate R (.bin v u (· + ·) (fun _ _ _ _ h₁ h₂ => add_le_add h₁ h₂)) le_rfl ?_
+    intro x
+    rw [R.evalWire_snoc_last]
+    simp only [hv, hu, sum_insert hi, WithBot.coe_add]
+
+private theorem append_semantic_line {d : ℕ}
     {ΓA : Set (Ineq (Fin m ⊕ Y))} {ΓB : Set (Ineq (Fin m ⊕ Z))}
     {I : Fin k → Ineq (Fin m ⊕ (Y ⊕ Z))}
+    (hpos : ∀ E ∈ ΓA, ∀ i : Fin m, 0 ≤ E.coeff (.inl i))
+    (hsize : ∀ E ∈ ΓA, (sharedVars E).card ≤ d)
     (hder : IsSemanticDerivation
       (SemanticDerivation.initSets
         ((fun E : Ineq (Fin m ⊕ Y) => {σ | E.Holds σ}) '' ΓA)
         ((fun F : Ineq (Fin m ⊕ Z) => {σ | F.Holds σ}) '' ΓB))
       (fun j => {σ | (I j).Holds σ}))
-    (hpos : ∀ E ∈ ΓA, ∀ i : Fin m, 0 ≤ E.coeff (.inl i))
-    (hunit : ∀ E ∈ ΓA, ∀ i₁ i₂ : Fin m,
-      E.coeff (.inl i₁) ≠ 0 → E.coeff (.inl i₂) ≠ 0 → i₁ = i₂)
-    (j₀ : Fin k) (t : ℕ) (ht : t < k) :
-    SemWireInv ΓA ΓB (I ⟨t, ht⟩) (semRefutationDAG hpos I j₀) ⟨t, Nat.lt_succ_of_lt ht⟩ := by
-  induction t using Nat.strongRecOn with
-  | ind t ih =>
-    let D := semRefutationDAG hpos I j₀
-    let j : Fin k := ⟨t, ht⟩
-    let w : Fin D.size := ⟨t, Nat.lt_succ_of_lt ht⟩
-    have hgate : D.gates w = semLineGate hpos I j := dite_eq_left ht
-    dsimp only [semLineGate] at hgate
-    by_cases hd : Nonempty (SemBinPremise I j)
-    · rw [dite_eq_left hd] at hgate
-      set p := Classical.choice hd
-      exact semWireInv_bin rfl p hgate (ih p.i₁.val p.lt₁ p.i₁.isLt) (ih p.i₂.val p.lt₂ p.i₂.isLt)
-    · rw [dite_eq_right hd] at hgate
-      by_cases hA : ∃ E ∈ ΓA,
-          SemanticDerivation.leftCylinder {σ | E.Holds σ} = {σ | (I j).Holds σ}
-      · rw [dite_eq_left hA] at hgate
-        by_cases hex : ∃ i₀ : Fin m, hA.choose.coeff (.inl i₀) ≠ 0
-        · rw [dite_eq_left hex] at hgate
-          exact semWireInv_left_var hA.choose_spec.1 hA.choose_spec.2
-            (hunit _ hA.choose_spec.1) hex.choose_spec hgate
-        · rw [dite_eq_right hex] at hgate
-          exact semWireInv_left_const hA.choose_spec.1 hA.choose_spec.2
-            (fun i => Classical.byContradiction fun hne => hex ⟨i, hne⟩) hgate
-      · rw [dite_eq_right hA] at hgate
-        refine semWireInv_other hgate fun v q r hr => ?_
-        rcases hder j with (⟨_, ⟨E, hE, rfl⟩, hSC⟩ | ⟨_, ⟨F, hF, rfl⟩, hSC⟩) | huniv |
-            ⟨i₁, i₂, lt₁, lt₂, sub⟩
-        · exact absurd ⟨E, hE, hSC⟩ hA
-        · have hmem : Sum.elim v (Sum.elim q r) ∈
-              SemanticDerivation.rightCylinder {σ | F.Holds σ} :=
-            SemanticDerivation.mem_rightCylinder.2 (hr F hF)
-          rwa [hSC] at hmem
-        · change Sum.elim v (Sum.elim q r) ∈ {σ | (I j).Holds σ}
-          dsimp only at huniv
-          rw [huniv]
-          trivial
-        · exact absurd ⟨⟨i₁, i₂, lt₁, lt₂, sub⟩⟩ hd
+    (P : MonRealPrefix m (WithBot ℤ)) (j : Fin k)
+    (ih : ∀ i : Fin k, i < j → ∃ f, HasSignal P f ∧ SemWireInv ΓA ΓB (I i) f) :
+    ∃ f, CanAppend P (max 1 (d - 1)) f ∧ SemWireInv ΓA ΓB (I j) f := by
+  classical
+  have other (hhold : ∀ v q r, (∀ F ∈ ΓB, F.Holds (Sum.elim v r)) →
+      (I j).Holds (Sum.elim v (Sum.elim q r))) :
+      ∃ f, CanAppend P (max 1 (d - 1)) f ∧ SemWireInv ΓA ΓB (I j) f := by
+    refine ⟨_, ?_, semWireInv_other hhold⟩
+    refine canAppend_gate P (.const (semIneqAllMax (I j))) (Nat.zero_le _) ?_
+    intro x
+    rw [P.evalWire_snoc_last]
+  rcases hder j with (⟨_, ⟨E, hE, rfl⟩, hSC⟩ | ⟨_, ⟨F, hF, rfl⟩, hSC⟩) | huniv |
+      ⟨i₁, i₂, lt₁, lt₂, sub⟩
+  · refine ⟨_, ?_, semWireInv_left hE hSC⟩
+    have hs : CanAppend P ((sharedVars E).card - 1) (fun u => (sharedScore E u : WithBot ℤ)) :=
+      canAppend_sum P (fun i => E.coeff (.inl i)) (hpos E hE) (sharedVars E)
+    refine hs.bind (d := 0) ?_ ?_
+    · have := hsize E hE
+      omega
+    rintro Q _ ⟨w, hw⟩
+    refine canAppend_gate Q (.unary w (semIneqLeftFilterMax E (I j))
+      (semIneqLeftFilterMax_mono E (I j))) le_rfl ?_
+    intro x
+    rw [Q.evalWire_snoc_last]
+    simp only [hw]
+  · refine other fun v q r hr => ?_
+    have hmem : Sum.elim v (Sum.elim q r) ∈
+        SemanticDerivation.rightCylinder {σ | F.Holds σ} :=
+      SemanticDerivation.mem_rightCylinder.2 (hr F hF)
+    rwa [hSC] at hmem
+  · refine other fun v q r _ => ?_
+    change Sum.elim v (Sum.elim q r) ∈ {σ | (I j).Holds σ}
+    dsimp only at huniv
+    rw [huniv]
+    trivial
+  · obtain ⟨f₁, ⟨w₁, hw₁⟩, h1⟩ := ih i₁ lt₁
+    obtain ⟨f₂, ⟨w₂, hw₂⟩, h2⟩ := ih i₂ lt₂
+    refine ⟨_, ?_, semWireInv_bin sub h1 h2⟩
+    refine canAppend_gate P (.bin w₁ w₂ (semIneqBinOp (I i₁) (I i₂) (I j))
+      (semIneqBinOp_mono (I i₁) (I i₂) (I j))) (le_max_left 1 _) ?_
+    intro x
+    rw [P.evalWire_snoc_last]
+    simp only [hw₁, hw₂]
 
-/-- Unit-shared-support monotone `WithBot ℤ` interpolation step for canonical
-`Cslib.Logic.PL.IsSemanticRefutation` over arbitrary integer linear inequalities (for `ΓA` axioms
-mentioning at most one shared variable, as in clique–coloring formulas, giving `D.binCount ≤ k`
-directly; this is the unit-support step supporting the Clique–Coloring lower bound below, not
-general monotone feasible interpolation for multi-variable positive-shared `ΓA` axioms)
-[FilmusHrubesLauria2016], [Pudlak1997], [Krajicek1997]. Given any canonical `k`-line semantic
-refutation of `ΓA(x, y)` and `ΓB(x, z)` whose lines are `{σ | (I j).Holds σ}` for arbitrary
-unbounded-coefficient `I : Fin k → Ineq (Fin m ⊕ (Y ⊕ Z))`, where every `E ∈ ΓA` has nonnegative
-shared coefficients (`hpos`) supported on at most one shared variable (`hunit`), there exists
-`D : MonRealDAG m (WithBot ℤ)` with `D.binCount ≤ k` separating `ΓA`-extendible inputs
-(`((0 : ℤ) : WithBot ℤ) ≤ D.eval u`) from `ΓB`-extendible inputs
-(`¬ ((0 : ℤ) : WithBot ℤ) ≤ D.eval v`). -/
-public theorem IsSemanticRefutation.exists_monRealDAG_optInt_of_unitSupport
-    {ΓA : Set (Ineq (Fin m ⊕ Y))} {ΓB : Set (Ineq (Fin m ⊕ Z))}
-    {I : Fin k → Ineq (Fin m ⊕ (Y ⊕ Z))}
-    (h : IsSemanticRefutation
-      (SemanticDerivation.initSets
-        ((fun E : Ineq (Fin m ⊕ Y) => {σ | E.Holds σ}) '' ΓA)
-        ((fun F : Ineq (Fin m ⊕ Z) => {σ | F.Holds σ}) '' ΓB))
-      (fun j => {σ | (I j).Holds σ}))
-    (hpos : ∀ E ∈ ΓA, ∀ i : Fin m, 0 ≤ E.coeff (.inl i))
-    (hunit : ∀ E ∈ ΓA, ∀ i₁ i₂ : Fin m,
-      E.coeff (.inl i₁) ≠ 0 → E.coeff (.inl i₂) ≠ 0 → i₁ = i₂) :
+variable
+  {ΓA : Set (Ineq (Fin m ⊕ Y))} {ΓB : Set (Ineq (Fin m ⊕ Z))}
+  {I : Fin k → Ineq (Fin m ⊕ (Y ⊕ Z))}
+  (h : IsSemanticRefutation
+    (SemanticDerivation.initSets
+      ((fun E : Ineq (Fin m ⊕ Y) => {σ | E.Holds σ}) '' ΓA)
+      ((fun F : Ineq (Fin m ⊕ Z) => {σ | F.Holds σ}) '' ΓB))
+    (fun j => {σ | (I j).Holds σ}))
+  (hpos : ∀ E ∈ ΓA, ∀ i : Fin m, 0 ≤ E.coeff (.inl i))
+
+include h hpos
+
+/-- Monotone interpolation for semantic refutations of integer inequalities. This
+support-sensitive count is an original refinement of the unit-support construction in this
+library. Each left axiom has nonnegative shared coefficients and uses at most `d` shared
+coordinates. A binary inference costs one binary gate, a left axiom costs at most `d - 1`,
+and all remaining steps are free. Thus even two-coordinate left axioms admit the bound
+`D.binCount ≤ k`. Taking `d = m` covers arbitrary support. The gate count is independent of
+the magnitudes of the coefficients. -/
+public theorem IsSemanticRefutation.exists_monRealDAG_optInt_of_support_le {d : ℕ}
+    (hsize : ∀ E ∈ ΓA, (univ.filter fun i : Fin m => E.coeff (.inl i) ≠ 0).card ≤ d) :
     ∃ D : MonRealDAG m (WithBot ℤ),
-      D.binCount ≤ k ∧
+      D.binCount ≤ k * max 1 (d - 1) ∧
       (∀ u q, (∀ E ∈ ΓA, E.Holds (Sum.elim u q)) →
         ((0 : ℤ) : WithBot ℤ) ≤ D.eval u) ∧
       (∀ v r, (∀ F ∈ ΓB, F.Holds (Sum.elim v r)) →
         ¬ ((0 : ℤ) : WithBot ℤ) ≤ D.eval v) := by
   classical
   obtain ⟨hder, j₀, hj₀⟩ := h
-  let D := semRefutationDAG hpos I j₀
-  have hinv := semWireInv_semRefutationDAG hder hpos hunit j₀ j₀.val j₀.isLt
-  simp only [Fin.eta] at hinv
-  have hgate_top : D.gates ⟨k, Nat.lt_succ_self k⟩ =
-      .unary ⟨j₀.val, j₀.isLt⟩ (semIneqFinalOp (I j₀)) (semIneqFinalOp_mono (I j₀)) :=
-    dite_eq_right (Nat.lt_irrefl k)
-  refine ⟨D, binCount_semRefutationDAG_le hpos I j₀, fun u q hq => ?_, fun v r hr hle => ?_⟩
-  · change ((0 : ℤ) : WithBot ℤ) ≤ D.evalWire u ⟨k, Nat.lt_succ_self k⟩
-    rw [D.evalWire_unary u ⟨k, Nat.lt_succ_self k⟩ ⟨j₀.val, j₀.isLt⟩ _ _ hgate_top]
+  have build (t : ℕ) (ht : t ≤ k) :
+      ∃ P : MonRealPrefix m (WithBot ℤ), P.binCount ≤ t * max 1 (d - 1) ∧
+        ∀ j : Fin k, j.val < t → ∃ f, HasSignal P f ∧ SemWireInv ΓA ΓB (I j) f := by
+    induction t with
+    | zero =>
+      refine ⟨⟨0, fun i => Fin.elim0 i⟩, ?_, fun j hj => (Nat.not_lt_zero _ hj).elim⟩
+      rw [zero_mul]
+      exact le_rfl
+    | succ t ih =>
+      obtain ⟨P, hP, prev⟩ := ih (Nat.le_of_succ_le ht)
+      let j : Fin k := ⟨t, ht⟩
+      obtain ⟨f, ⟨Q, hQ, keep, hf⟩, hinv⟩ := append_semantic_line hpos hsize hder P j prev
+      refine ⟨Q, ?_, ?_⟩
+      · rw [Nat.succ_mul]
+        omega
+      intro i hi
+      by_cases hlt : i.val < t
+      · obtain ⟨g, hg, hg'⟩ := prev i hlt
+        exact ⟨g, keep g hg, hg'⟩
+      · have : i = j := Fin.ext (show i.val = t by omega)
+        subst i
+        exact ⟨f, hf, hinv⟩
+  obtain ⟨P, hP, prev⟩ := build k le_rfl
+  obtain ⟨f, ⟨w, hw⟩, hinv⟩ := prev j₀ j₀.isLt
+  let g : MonRealGate m (WithBot ℤ) P.size :=
+    .unary w (semIneqFinalOp (I j₀)) (semIneqFinalOp_mono (I j₀))
+  let D := (P.snoc g).toDAG P.size (Nat.lt_succ_self _)
+  have heval (x : Fin m → Bool) : D.eval x = semIneqFinalOp (I j₀) (f x) := by
+    dsimp only [D]
+    rw [(P.snoc g).eval_toDAG P.size (Nat.lt_succ_self P.size) x, P.evalWire_snoc_last g x]
+    simp only [g, hw]
+  refine ⟨D, ?_, fun u q hq => ?_, fun v r hr hle => ?_⟩
+  · have hD : D.binCount = P.binCount := P.binCount_snoc g
+    exact hD.trans_le hP
+  · rw [heval]
     obtain ⟨val, hv, hval⟩ := exists_coe_of_coe_le (hinv.1 u q hq)
     rw [hv]
     have hex : ∃ q : Y → Bool, negLhsY (I j₀) q ≤ val := ⟨q, hval⟩
     simp only [semIneqFinalOp, hex, ↓reduceIte, le_rfl]
-  · change ((0 : ℤ) : WithBot ℤ) ≤ D.evalWire v ⟨k, Nat.lt_succ_self k⟩ at hle
-    rw [D.evalWire_unary v ⟨k, Nat.lt_succ_self k⟩ ⟨j₀.val, j₀.isLt⟩ _ _ hgate_top] at hle
-    cases hv : D.evalWire v ⟨j₀.val, Nat.lt_succ_of_lt j₀.isLt⟩ with
+  · rw [heval] at hle
+    cases hv : f v with
     | bot =>
       rw [hv] at hle
       exact absurd hle (not_le_of_gt (WithBot.bot_lt_coe 0))
@@ -617,6 +563,34 @@ public theorem IsSemanticRefutation.exists_monRealDAG_optInt_of_unitSupport
         rwa [hj₀] at hmem
       · simp only [semIneqFinalOp, hex, ↓reduceIte] at hle
         exact absurd hle (not_le_of_gt (WithBot.bot_lt_coe 0))
+
+/-- With nonnegative shared coefficients on the left, a refutation with `k` lines and `m`
+shared variables yields a monotone separator without any support restriction. -/
+public theorem IsSemanticRefutation.exists_monRealDAG_optInt_of_nonneg :
+    ∃ D : MonRealDAG m (WithBot ℤ),
+      D.binCount ≤ k * max 1 (m - 1) ∧
+      (∀ u q, (∀ E ∈ ΓA, E.Holds (Sum.elim u q)) →
+        ((0 : ℤ) : WithBot ℤ) ≤ D.eval u) ∧
+      (∀ v r, (∀ F ∈ ΓB, F.Holds (Sum.elim v r)) →
+        ¬ ((0 : ℤ) : WithBot ℤ) ≤ D.eval v) := by
+  refine IsSemanticRefutation.exists_monRealDAG_optInt_of_support_le (d := m) h hpos ?_
+  intro E _
+  exact (card_filter_le _ _).trans (by simp)
+
+/-- Unit-support specialization used for the Clique–Coloring lower bound. -/
+public theorem IsSemanticRefutation.exists_monRealDAG_optInt_of_unitSupport
+    (hunit : ∀ E ∈ ΓA, ∀ i₁ i₂ : Fin m,
+      E.coeff (.inl i₁) ≠ 0 → E.coeff (.inl i₂) ≠ 0 → i₁ = i₂) :
+    ∃ D : MonRealDAG m (WithBot ℤ),
+      D.binCount ≤ k ∧
+      (∀ u q, (∀ E ∈ ΓA, E.Holds (Sum.elim u q)) →
+        ((0 : ℤ) : WithBot ℤ) ≤ D.eval u) ∧
+      (∀ v r, (∀ F ∈ ΓB, F.Holds (Sum.elim v r)) →
+        ¬ ((0 : ℤ) : WithBot ℤ) ≤ D.eval v) := by
+  have hsize : ∀ E ∈ ΓA, (univ.filter fun i : Fin m => E.coeff (.inl i) ≠ 0).card ≤ 1 :=
+    fun E hE => card_le_one.mpr fun i hi j hj =>
+      hunit E hE i j (mem_filter.mp hi).2 (mem_filter.mp hj).2
+  simpa using IsSemanticRefutation.exists_monRealDAG_optInt_of_support_le h hpos hsize
 
 end Interpolation
 
@@ -685,7 +659,7 @@ public theorem not_exists_polynomiallyBounded_isSemanticRefutation_cliqueColorin
 /-! ### Necessity of Shared-Variable Monotonicity -/
 
 /-- Dropping the shared-coefficient nonnegativity hypothesis `0 ≤ E.coeff (.inl i)` in
-`IsSemanticRefutation.exists_monRealDAG_optInt_of_unitSupport` (even when `ΓA` has unit shared
+`IsSemanticRefutation.exists_monRealDAG_optInt_of_nonneg` (even when `ΓA` has unit shared
 support) admits a 3-line canonical `IsSemanticRefutation` over `Ineq` for which no `MonRealDAG 1 V`
 over any `[Preorder V]` separates `ΓA` from `ΓB`. -/
 public theorem exists_isSemanticRefutation_not_exists_monRealDAG_of_nonmonotone :

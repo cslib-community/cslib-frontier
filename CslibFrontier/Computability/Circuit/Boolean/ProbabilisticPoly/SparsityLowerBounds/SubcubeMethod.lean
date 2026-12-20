@@ -468,6 +468,17 @@ theorem sparsity_le_mul_rpow_r {S r : ℕ} {d e n c F : ℝ}
   · calc d * n / c = (3 * d / e) * (e * n / (3 * c)) := by field_simp [he.ne', hc.ne']
       _ ≤ (3 * d / e) * (r : ℝ) := mul_le_mul_of_nonneg_left hr_lower (by positivity)
 
+/-- Lift `(S : ℝ) ≤ a * 2 ^ (d * n / c)` to `(S : ℝ) ≤ max 1 a * 2 ^ (max 1 d * n / c)`
+without sign side-conditions on `a` or `d`. -/
+theorem sparsity_le_max_one_rpow {S : ℕ} {a d n c : ℝ} (hn : 0 ≤ n) (hc : 0 < c)
+    (hS : (S : ℝ) ≤ a * (2 : ℝ) ^ (d * n / c)) :
+    (S : ℝ) ≤ max 1 a * (2 : ℝ) ^ (max 1 d * n / c) := by
+  have h1 : (S : ℝ) ≤ max 1 a * (2 : ℝ) ^ (d * n / c) :=
+    hS.trans (mul_le_mul_of_nonneg_right (le_max_right _ _) (by positivity))
+  exact h1.trans (mul_le_mul_of_nonneg_left (Real.rpow_le_rpow_of_exponent_le (by norm_num)
+    (div_le_div_of_nonneg_right (mul_le_mul_of_nonneg_right (le_max_right _ _) hn) hc.le))
+    (le_trans zero_le_one (le_max_left _ _)))
+
 end AsymptoticHelpers
 
 end Cslib.Circuits.Boolean.ProbabilisticPoly

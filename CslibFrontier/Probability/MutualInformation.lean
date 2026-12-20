@@ -7,8 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Probability.Conditioning.Observation
 public import CslibFrontier.Probability.Entropy
+import CslibFrontier.Probability.Conditioning.Observation
 import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Pointwise
@@ -28,7 +28,8 @@ Random variables are usually functions of an outcome drawn from `ν : PMF Ω`, a
 the form `mutualInfo (ν.map fun ω => (A ω, B ω))`. In this form:
 
 * Re-encoding a variable injectively on the support of `ν` changes nothing
-  (`entropy_map_eq_of_comp`, `mutualInfo_map_congr`, `condMutualInfo_map_congr`).
+  (`entropy_map_eq_of_comp`, `mutualInfo_map_congr`, `mutualInfo_map_prodMap`,
+  `condMutualInfo_map_congr`).
 * The chain rule splits `I((C, A); B) = I(C; B) + I(A; B | C)`
   (`mutualInfo_map_prodMk_eq_add`). Revealing an observation `B = k ∘ T` splits
   `I(A; T | C) = I(A; B | C) + E_b I(A; T | C, B = b)` (`condMutualInfo_map_eq_add_sum`,
@@ -270,6 +271,26 @@ theorem mutualInfo_map_congr [Finite α] [Finite τ] [Finite τ']
     entropy_map_eq_of_comp ν (F := fun ω => (A ω, T ω)) (e := Prod.map id e)
       (Function.injective_id.prodMap he) (fun ω hω => by rw [h ω hω]; rfl)]
 
+/-- Injective re-encoding of both components of a joint law does not change mutual information. -/
+theorem mutualInfo_map_prodMap {α' β' : Type*} [Finite α] [Finite α'] [Finite β] [Finite β']
+    (joint : PMF (α × β)) {e₁ : α → α'} {e₂ : β → β'}
+    (he₁ : Function.Injective e₁) (he₂ : Function.Injective e₂) :
+    mutualInfo (joint.map (Prod.map e₁ e₂)) = mutualInfo joint := by
+  rw [mutualInfo, mutualInfo, PMF.map_comp, PMF.map_comp]
+  change entropy (joint.map (e₁ ∘ Prod.fst)) + entropy (joint.map (e₂ ∘ Prod.snd)) -
+      entropy (joint.map (Prod.map e₁ e₂)) = _
+  rw [← PMF.map_comp, ← PMF.map_comp,
+    entropy_map_of_injective _ he₁, entropy_map_of_injective _ he₂,
+    entropy_map_of_injective _ (he₁.prodMap he₂)]
+
+/-- Reassociating a triple of observables does not change Shannon entropy. -/
+theorem entropy_map_pair_assoc {δ : Type*} [Finite α] [Finite β] [Finite δ]
+    (ν : PMF Ω) (A : Ω → α) (B : Ω → β) (C : Ω → δ) :
+    entropy (ν.map fun ω => ((A ω, B ω), C ω)) =
+      entropy (ν.map fun ω => (A ω, (B ω, C ω))) :=
+  entropy_map_eq_of_comp ν (e := (Equiv.prodAssoc α β δ).symm)
+    (Equiv.prodAssoc α β δ).symm.injective (fun _ _ => rfl)
+
 /-- Swapping the two parts of the first variable does not change mutual information. -/
 theorem mutualInfo_map_swap_left [Finite α] [Finite β] [Finite γ] (ν : PMF Ω) (A : Ω → α)
     (B : Ω → β) (T : Ω → γ) :
@@ -341,6 +362,19 @@ theorem condMutualInfo_map_eq_add_sum [Fintype δ] [Finite γ] [Finite α] [Fini
   have hC := mutualInfo_map_eq_add_sum ν C T B k hB
   simp only [mutualInfo_map_prodMk_eq_add, mul_add, Finset.sum_add_distrib] at hCA
   linarith
+
+/-- `I(A; B | C) = H(A | C) - H(A | C, B)`. -/
+theorem condMutualInfo_eq_sub [Finite γ] [Finite α] [Finite β] (J : PMF (γ × α × β)) :
+    condMutualInfo J = conditionalEntropy (J.map fun (c, a, _) => (c, a)) -
+      conditionalEntropy (J.map fun (c, a, b) => ((c, b), a)) := by
+  have hJ : entropy (J.map fun (c, a, b) => ((c, b), a)) = entropy J :=
+    entropy_map_of_injective J fun ⟨_, _, _⟩ ⟨_, _, _⟩ h => by
+      cases h
+      rfl
+  have hmap := condMutualInfo_map J (fun (c, _, _) => c) (fun (_, a, _) => a) (fun (_, _, b) => b)
+  rw [show (fun x : γ × α × β => (x.1, x.2.1, x.2.2)) = id from rfl, PMF.map_id] at hmap
+  simp only [hmap, conditionalEntropy, PMF.map_comp, Function.comp_def, hJ]
+  ring
 
 /-- Independent components carry no mutual information. -/
 theorem mutualInfo_bind_map_prodMk [Finite α] [Finite β] (p : PMF α) (q : PMF β) :

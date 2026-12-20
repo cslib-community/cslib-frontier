@@ -3,7 +3,9 @@
 
 Usage: python3 scripts/check_reduction_witnesses.py [--base REF | --all | --report]
            [--list [PREFIX]] [--advisory] [--update-baseline] [--json FILE] [--summary-json]
-           [--no-build-check] [--baseline FILE]
+           [--no-build-check] [--scan-output FILE] [--baseline FILE]
+       python3 scripts/check_reduction_witnesses.py --check-gap-ratchet [--base REF]
+           [--root DIR] [--baseline FILE]
 
 This checks the baseline ratchet for the rule "Security theorems" in AGENTS.md: each reduction is
 an explicit program with an efficiency witness proved from the adversary's certificate, an
@@ -12,9 +14,11 @@ in the changed modules (while merge groups stay non-blocking and the daily run o
 full report). `scripts/check_security_premises.py` finds a theorem that assumes the reduction's
 efficiency; this scan finds a reduction that has no certificate at all. A hardness assumption
 stated for a fixed efficient adversary class cannot be applied to such a reduction, because Lean
-asks for the certificate there, so an uncertified reduction is a prompt to verify whether it needs
-a certificate, needs a justified `gap` entry, or is genuinely `exempt` (information-theoretic or
-not a reduction).
+asks for the certificate there, so an uncertified reduction must gain a direct efficiency witness,
+be linked to a certified program via `via_certified_program`, or be recorded as `exempt` when
+genuinely information-theoretic or not a reduction. Pre-existing `gap` entries remain tracked in
+the baseline, and `--check-gap-ratchet` blocks net-new `gap` entries (and downgrades to `gap`) on
+pull requests.
 
 `scripts/SecurityPremises.lean --reductions` reads the built `.olean` files of the library, with
 CSLib's as context, so it sees elaborated statements. A *reduction* is a definition under
@@ -81,7 +85,7 @@ modules, are read. The tags are `headline`, a theorem on the headline's proof pa
 itself, or a constant of the library that its statement and proof use, transitively); `concrete`, a
 theorem elsewhere, an exact bound that applies no assumption; and `reduction`, a definition that
 uses the reduction. The Lean pass fails when the pinned consumers differ from the referrers, so a
-new one must be classified, or the entry made a `gap`; when a tag does not hold; and when a
+new one must be classified (or the reduction certified directly); when a tag does not hold; and when a
 referring theorem other than the headline, in the reduction's module or outside it, is not
 *concrete*: a premise (instance arguments included) is headed by a named assumption, or a premise or
 the conclusion makes a negligibility claim, directly or through Prop-valued definitions unfolded at
@@ -122,10 +126,13 @@ baseline. `--json FILE` and `--summary-json` emit machine-readable metrics and p
 records for CI summaries and site explorers.
 
 `--list [PREFIX]` ignores the baseline and prints every reduction defined in the modules under
-the path PREFIX with its certificate. `--update-baseline` adds `gap` entries with an empty `why`
-for the unrecorded uncertified reductions of the touched modules and removes their stale entries;
-fill in each `why`, which the checker's unit tests require of the committed baseline. It never
-writes a `via_certified_program` entry.
+the path PREFIX with its certificate. `--update-baseline` writes placeholder `gap` entries with an
+empty `why` for the unrecorded uncertified reductions of the touched modules and removes their
+stale entries; before landing a pull request, certify each new reduction, convert it to a verified
+`via_certified_program` entry, or change `kind` to `exempt` (with a justified `why`) when it is
+information-theoretic or not a reduction, since `--check-gap-ratchet` blocks net-new `gap` entries
+by exact declaration name (including downgrades to `gap`). It never writes a
+`via_certified_program` entry automatically.
 
 This is a post-build check: it needs the outputs of `lake build CslibFrontier`, and refuses stale
 ones unless `--no-build-check` is given.
@@ -156,30 +163,29 @@ import check_encoding_readability as cer  # noqa: E402
 import check_hardness_assumptions as cha  # noqa: E402
 import check_security_premises as csp  # noqa: E402
 import lean_outputs as lo  # noqa: E402
+from reduction_witnesses_format import (  # noqa: E402
+    BASELINE_REL,
+    CONSUMERS,
+    EQUALITY_MODULE,
+    FIELDS,
+    INSTANCE,
+    KINDS,
+    OPTIONAL,
+    SCOPE,
+    TAGS,
+    VIA,
+    VIA_FIELDS,
+    baseline_text,
+    valid_entry,
+)
 
-BASELINE = ROOT / "scripts/reduction_witnesses_baseline.json"
+BASELINE = ROOT / BASELINE_REL
 # A change to the checker or its baseline covers every module, so that its own CI run shows
 # whether the whole library still matches.
 CHECKER_FILES = frozenset({csp.TOOL, "scripts/check_reduction_witnesses.py",
-                           "scripts/reduction_witnesses_baseline.json"})
+                           "scripts/reduction_witnesses_format.py", BASELINE_REL})
 UPDATE = "python3 scripts/check_reduction_witnesses.py --update-baseline"
 RULE = "AGENTS.md, Security theorems"
-KINDS = ("gap", "via_certified_program", "exempt")
-VIA = "via_certified_program"
-# The declarations that a `via_certified_program` entry names.
-VIA_FIELDS = ("program", "certificate", "equality", "headline")
-# The file that holds the equality, when it is not the entry's `module`.
-EQUALITY_MODULE = "equality_module"
-# An entry whose equality holds only at the headline's instance: `"scope": "instance"`, with the
-# reduction's consumers outside its module pinned by name, each with one of `TAGS`.
-SCOPE, INSTANCE, CONSUMERS = "scope", "instance", "consumers"
-TAGS = ("headline", "concrete", "reduction")
-# The fields of an entry of each kind, in the order they are written; `EQUALITY_MODULE` is
-# optional, and so are `SCOPE` and `CONSUMERS`, which come together.
-FIELDS = {"gap": ("module", "kind", "why"), "exempt": ("module", "kind", "why"),
-          VIA: ("module", "kind", "program", "certificate", "equality", EQUALITY_MODULE,
-                "headline", SCOPE, CONSUMERS, "why")}
-OPTIONAL = frozenset({EQUALITY_MODULE, SCOPE, CONSUMERS})
 
 
 @dataclass(frozen=True)
@@ -223,9 +229,13 @@ def parse(output: str) -> tuple[dict[str, Reduction], dict]:
     reductions, summary = {}, {}
     for line in output.splitlines():
         row = json.loads(line)
+        if not isinstance(row, dict):
+            raise TypeError(f"expected JSON object row, got {type(row).__name__}")
         if "v" in row:
             continue
         if "n" not in row:
+            if not ({"theorems", "modules", "missing"} <= row.keys()):
+                raise ValueError(f"unexpected reductions scan row keys: {sorted(row)}")
             summary = row
             continue
         reductions[row["n"]] = Reduction(
@@ -270,6 +280,31 @@ def via_requests(baseline: dict[str, dict]) -> list[str]:
             for name, entry in sorted(baseline.items()) if entry["kind"] == VIA]
 
 
+def _reductions_from_output(output: str, source: str = csp.TOOL
+                            ) -> tuple[dict[str, Reduction], dict[str, ViaCheck]]:
+    """Parse `scripts/SecurityPremises.lean --reductions` output and fail closed on missing
+    build outputs."""
+    reductions, summary = parse(output)
+    if not summary or "missing" not in summary:
+        sys.exit(f"{source} produced incomplete output (missing summary row)")
+    if summary.get("missing"):
+        sys.exit(f"build outputs are missing for {len(summary['missing'])} module(s), e.g. "
+                 f"{summary['missing'][0]}; run `lake build CslibFrontier` first")
+    return reductions, parse_checks(output)
+
+
+def load_scan_output(path: Path) -> tuple[dict[str, Reduction], dict[str, ViaCheck]]:
+    """Read precomputed `scripts/SecurityPremises.lean --reductions` stdout from `path`."""
+    try:
+        output = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        sys.exit(f"cannot read scan output {path}: {exc}")
+    try:
+        return _reductions_from_output(output, source=str(path))
+    except (ValueError, KeyError, TypeError) as exc:
+        sys.exit(f"{path}: invalid SecurityPremises --reductions scan output: {exc}")
+
+
 def scan(root: Path, build_dir: Path, upstream: Path, baseline: dict[str, dict] | None = None
          ) -> tuple[dict[str, Reduction], dict[str, ViaCheck]]:
     """Run the Lean reader over every library module, with CSLib as context, and have it verify
@@ -281,38 +316,17 @@ def scan(root: Path, build_dir: Path, upstream: Path, baseline: dict[str, dict] 
                          capture_output=True, text=True)
     if out.returncode:
         sys.exit(f"{csp.TOOL} failed:\n{out.stderr or out.stdout}")
-    reductions, summary = parse(out.stdout)
-    if summary.get("missing"):
-        sys.exit(f"build outputs are missing for {len(summary['missing'])} module(s), e.g. "
-                 f"{summary['missing'][0]}; run `lake build CslibFrontier` first")
-    return reductions, parse_checks(out.stdout)
+    return _reductions_from_output(out.stdout)
 
 
 def uncertified(reductions: dict[str, Reduction]) -> dict[str, Reduction]:
     return {name: r for name, r in reductions.items() if not r.certificate}
 
 
-def valid_entry(value: object) -> bool:
-    """Whether a baseline value has the fields of its kind, the optional ones aside, as strings,
-    a `via_certified_program` entry names its four declarations, and an entry scoped to one
-    instance has `"scope": "instance"` with its consumers, an object from names to `TAGS`."""
-    if not isinstance(value, dict) or value.get("kind") not in KINDS:
-        return False
-    fields = set(FIELDS[value["kind"]])
-    consumers = value.get(CONSUMERS, {})
-    return (fields - OPTIONAL <= set(value) <= fields
-            and (SCOPE in value) == (CONSUMERS in value)
-            and all(isinstance(v, str) for f, v in value.items() if f != CONSUMERS)
-            and all(value[f].strip() for f in (*VIA_FIELDS, EQUALITY_MODULE) if f in value)
-            and value.get(SCOPE, INSTANCE) == INSTANCE
-            and isinstance(consumers, dict)
-            and all(isinstance(n, str) and n.strip() and t in TAGS for n, t in consumers.items()))
-
-
-def load_baseline(path: Path) -> dict[str, dict]:
-    data = json.loads(path.read_text(encoding="utf-8"))
+def _parse_baseline(text: str, label: str) -> dict[str, dict]:
+    data = json.loads(text)
     if not (isinstance(data, dict) and all(valid_entry(v) for v in data.values())):
-        sys.exit(f"{path}: expected a JSON object from reduction names to "
+        sys.exit(f"{label}: expected a JSON object from reduction names to "
                  '{"module": path, "kind": "gap" or "exempt", "why": justification} or '
                  f'{{"module": path, "kind": "{VIA}", "program": declaration, '
                  '"certificate": declaration, "equality": declaration, '
@@ -322,16 +336,47 @@ def load_baseline(path: Path) -> dict[str, dict]:
     return data
 
 
-def baseline_text(entries: dict[str, dict]) -> str:
-    """One entry per line, grouped by module, so concurrent edits rarely touch the same lines."""
-    order = sorted(entries, key=lambda n: (entries[n]["module"], n))
-    def value(entry: dict, f: str) -> object:
-        return dict(sorted(entry[f].items())) if f == CONSUMERS else entry[f]
-    lines = [f" {json.dumps(n, ensure_ascii=False)}: "
-             + json.dumps({f: value(entries[n], f) for f in FIELDS[entries[n]["kind"]]
-                           if f in entries[n]}, ensure_ascii=False)
-             for n in order]
-    return "{\n" + ",\n".join(lines) + ("\n" if lines else "") + "}\n"
+def load_baseline(path: Path) -> dict[str, dict]:
+    return _parse_baseline(path.read_text(encoding="utf-8"), str(path))
+
+
+def check_gap_ratchet(
+    root: Path,
+    base_ref: str,
+    *,
+    baseline_path: Path | None = None,
+) -> list[str]:
+    """Pure-Python/git ratchet blocking net-new `gap` entries in the reduction-witness baseline
+    relative to `base_ref` (including downgrades from `via_certified_program` or `exempt`)."""
+    resolved_root = root.resolve()
+    b_path = (
+        (baseline_path if baseline_path.is_absolute() else resolved_root / baseline_path)
+        if baseline_path is not None
+        else resolved_root / "scripts/reduction_witnesses_baseline.json"
+    )
+    cmp_base = cha._comparison_base(resolved_root, base_ref)
+    rel_baseline = b_path.resolve().relative_to(resolved_root).as_posix()
+    cur_baseline = load_baseline(b_path) if b_path.exists() else {}
+    base_text = cha._git_show_optional(resolved_root, cmp_base, rel_baseline)
+    base_baseline = (
+        _parse_baseline(base_text, f"{cmp_base}:{rel_baseline}")
+        if base_text is not None
+        else {}
+    )
+    base_gaps = {name for name, entry in base_baseline.items() if entry["kind"] == "gap"}
+    cur_gaps = {name for name, entry in cur_baseline.items() if entry["kind"] == "gap"}
+    errors: list[str] = []
+    for name in sorted(cur_gaps - base_gaps):
+        prev = base_baseline.get(name)
+        detail = f"downgraded from `{prev['kind']}`" if prev is not None else "net-new"
+        module = cur_baseline[name]["module"]
+        errors.append(
+            f"{rel_baseline}: {detail} `gap` entry `{name}` ({module}) is blocked; "
+            f"prove an efficiency witness (`isPPT_…` / `isOraclePPT_…`), record a verified "
+            f"`{VIA}` entry, or use `exempt` only for an information-theoretic bound or "
+            "non-reduction"
+        )
+    return errors
 
 
 def tracked_definitions(checks: dict[str, ViaCheck]) -> dict[str, str]:
@@ -371,8 +416,9 @@ def via_reasons(name: str, entry: dict, baseline: dict[str, dict],
     # A definition that uses the reduction is recorded unless it has a witness of its own, so that
     # the baseline accounts for every definition that runs it.
     reasons += [f"`{d}` is a definition that uses `{name}` without an efficiency witness "
-                "of its own but has no baseline entry; record it (a `gap` or `exempt` "
-                "entry), or make this entry a `gap`"
+                "of its own and has no baseline entry; prove an efficiency witness for it, "
+                "or record an `exempt` entry if it is information-theoretic or not a reduction "
+                "(new `gap` entries are blocked on pull requests by `--check-gap-ratchet`)"
                 for d, _ in check.definitions if d not in baseline]
     return reasons
 
@@ -478,10 +524,10 @@ def report(problems: Problems, advisory: bool = False) -> str:
     if problems.invalid:
         out += ([""] if out else []) + [
             f"`{VIA}` entries that the Lean pass does not verify:" if advisory else
-            f"`{VIA}` entries that the Lean pass does not verify. Fix the entry, or make it a "
-            "`gap` until the certified program, its certificate, an equation between the "
-            "program's law and the reduction's, and a headline that consumes the program all "
-            "exist:"]
+            f"`{VIA}` entries that the Lean pass does not verify. Fix the entry so that the "
+            "certified program, its certificate, an equation between the program's law and the "
+            "reduction's, and a headline that consumes the program all exist (downgrading to "
+            "`gap` is blocked on pull requests by `--check-gap-ratchet`):"]
         out += [f"  {entry['module']}: {name}: {reasons}"
                 for name, entry, reasons in problems.invalid]
     return "\n".join(out)
@@ -524,8 +570,9 @@ def update(reductions: dict[str, Reduction], baseline: dict[str, dict], paths: s
            tracked: dict[str, str] | None = None) -> dict[str, dict]:
     """The baseline with the entries of the modules `paths` (all when `None`) matching the
     uncertified reductions and the `tracked` definitions (`tracked_definitions`): existing entries
-    are kept with their kinds, declarations and justifications, new entries are gaps with an empty
-    justification."""
+    are kept with their kinds, declarations and justifications; new entries are written as
+    placeholder `gap` entries with an empty justification (to be certified or reclassified before
+    landing, since `--check-gap-ratchet` blocks net-new `gap` entries on pull requests)."""
     def scoped(*candidates: str) -> bool:
         return paths is None or bool(paths.intersection(candidates))
     unrecorded = uncertified(reductions)
@@ -694,22 +741,60 @@ def main(argv: list[str] | None = None) -> int:
                              "(or `-` for stdout)")
     parser.add_argument("--summary-json", action="store_true",
                         help="print compact JSON metrics and stale-baseline entries to stdout")
+    parser.add_argument(
+        "--check-gap-ratchet",
+        action="store_true",
+        help="source-only check blocking net-new `gap` entries in the baseline relative to --base",
+    )
     parser.add_argument("--no-build-check", action="store_true",
                         help="do not check that the build outputs are current")
-    parser.add_argument("--baseline", type=Path, default=BASELINE)
+    parser.add_argument("--scan-output", type=Path, default=None, metavar="FILE",
+                        help="read precomputed `scripts/SecurityPremises.lean --reductions` output "
+                             "from FILE instead of spawning Lean")
+    parser.add_argument("--root", type=Path, default=None,
+                        help="repository root for --check-gap-ratchet (default: checkout root)")
+    parser.add_argument("--baseline", type=Path, default=None)
     args = parser.parse_args(argv)
     if (args.report or args.advisory or args.list is not None
             or args.json or args.summary_json) and args.update_baseline:
         parser.error("--report, --advisory, --list, --json and --summary-json do not combine "
                      "with --update-baseline")
+    if args.check_gap_ratchet and (
+        args.all or args.report or args.list is not None or args.advisory
+        or args.update_baseline or args.json or args.summary_json
+        or args.scan_output is not None
+    ):
+        parser.error("--check-gap-ratchet does not combine with --all, --report, --list, "
+                     "--advisory, --update-baseline, --json, --summary-json or --scan-output")
+    if args.root is not None and not args.check_gap_ratchet:
+        parser.error("--root requires --check-gap-ratchet")
     if args.json == "-" and args.summary_json:
         parser.error("--json - and --summary-json both write JSON to stdout")
+    if args.check_gap_ratchet:
+        root = args.root if args.root is not None else ROOT
+        ratchet_errors = check_gap_ratchet(root, args.base, baseline_path=args.baseline)
+        if ratchet_errors:
+            print(
+                f"Reduction-witness gap ratchet failed ({RULE}).\n"
+                "New uncertified `gap` entries may not be added to the baseline:",
+                file=sys.stderr,
+            )
+            for err in ratchet_errors:
+                print(f"  {err}", file=sys.stderr)
+            return 1
+        print("Reduction-witness gap ratchet passed (no net-new gap entries).")
+        return 0
+    baseline_path = args.baseline if args.baseline is not None else BASELINE
     if not args.no_build_check and not lo.lake_outputs_current(("CslibFrontier",)):
         sys.exit("build outputs are missing or stale; run `lake build CslibFrontier` "
                  "(or pass --no-build-check)")
-    baseline = (load_baseline(args.baseline)
-                if args.list is None and args.baseline.exists() else {})
-    reductions, checks = scan(ROOT, lo.DEFAULT_BUILD_DIR, cha.UPSTREAM_BUILD, baseline)
+    baseline = (load_baseline(baseline_path)
+                if args.list is None and baseline_path.exists() else {})
+    reductions, checks = (
+        load_scan_output(args.scan_output)
+        if args.scan_output is not None
+        else scan(ROOT, lo.DEFAULT_BUILD_DIR, cha.UPSTREAM_BUILD, baseline)
+    )
     stdout_json = args.json == "-" or args.summary_json
     if args.list is not None:
         chosen = {n: r for n, r in reductions.items() if r.path.startswith(args.list)}
@@ -730,10 +815,12 @@ def main(argv: list[str] | None = None) -> int:
     scope_text = "every module" if whole else f"{len(paths)} changed module(s)"
     if args.update_baseline:
         updated = update(reductions, baseline, paths, tracked_definitions(checks))
-        args.baseline.write_text(baseline_text(updated), encoding="utf-8")
+        baseline_path.write_text(baseline_text(updated), encoding="utf-8")
         empty = sorted(n for n, e in updated.items() if not e["why"].strip())
-        print(f"Wrote {args.baseline} for {scope_text}."
-              + (f" Fill in `why` for: {', '.join(empty)}." if empty else ""))
+        print(f"Wrote {baseline_path} for {scope_text}."
+              + (f" Fill in `why` for: {', '.join(empty)} (note: `--check-gap-ratchet` blocks "
+                 "net-new `gap` entries on pull requests; certify or reclassify them before "
+                 "landing)." if empty else ""))
         return 0
     problems = compare(reductions, baseline, paths, checks)
     elsewhere = (outside(compare(reductions, baseline, None, checks), problems)

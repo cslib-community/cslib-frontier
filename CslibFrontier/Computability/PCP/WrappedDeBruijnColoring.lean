@@ -11,19 +11,15 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pi
 public import CslibFrontier.Computability.PCP.AffineConstraintComposition
 public import CslibFrontier.Computability.PCP.AffineLabelReads
 public import CslibFrontier.Computability.PCP.WrappedDeBruijn
+public import CslibFrontier.Foundations.Data.BitString.ZModTwo.EquivFin
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BinaryNat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Computability.PCP.ColoringPolynomial
 import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Foundations.Data.BitString.Binary
-import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Foundations.Data.List.Lookup
-import Mathlib.Algebra.Field.ZMod
-import Mathlib.Data.Fin.VecNotation
 import Mathlib.LinearAlgebra.Lagrange
-import Mathlib.Logic.Embedding.Set
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -233,22 +229,26 @@ theorem computableInPolyTime_wrappedDeBruijnConstraintTable {I A : Type}
 
 /-- Number the identity and translation queries first, then the sixteen corrections in
 little-endian bit order. -/
-def wrappedDeBruijnQueryIndex : (Unit ⊕ (Unit ⊕ (Fin 4 → ZMod 2))) ≃ Fin 18 :=
-  let correction := (Equiv.piCongrRight fun _ : Fin 4 => BitString.bitEquiv.toEquiv).trans
-    (BitString.equivFin 4)
+@[expose] def wrappedDeBruijnQueryIndex : (Unit ⊕ (Unit ⊕ (Fin 4 → ZMod 2))) ≃ Fin 18 :=
   (Equiv.sumCongr finOneEquiv.symm
-    ((Equiv.sumCongr finOneEquiv.symm correction).trans finSumFinEquiv)).trans finSumFinEquiv
+    ((Equiv.sumCongr finOneEquiv.symm (BitString.zmodEquivFin 4)).trans finSumFinEquiv)).trans
+    finSumFinEquiv
 
 /-- Slot one translates the second copy of the vertices back to the original copy. -/
 theorem wrappedDeBruijnQueryIndex_translate :
     wrappedDeBruijnQueryIndex (.inr (.inl ())) = 1 := by
   decide
 
+/-- Index zero queries the vertex's own label. -/
+theorem wrappedDeBruijnQueryIndex_self :
+    wrappedDeBruijnQueryIndex (.inl ()) = 0 := by
+  decide
+
 /-- The correction's little-endian code is its query index after the two fixed queries. -/
 theorem wrappedDeBruijnQueryIndex_correction (c : Fin 4 → ZMod 2) :
     (wrappedDeBruijnQueryIndex (.inr (.inr c))).val =
-      2 + (BitString.equivFin 4 (fun j => BitString.bitEquiv (c j))).val := by
-  let j := BitString.equivFin 4 (fun j => BitString.bitEquiv (c j))
+      2 + (BitString.zmodEquivFin 4 c).val := by
+  let j := BitString.zmodEquivFin 4 c
   change 1 + (1 + j.val) = 2 + j.val
   omega
 
@@ -310,6 +310,7 @@ theorem wrappedDeBruijnLocalQueryIndices_vertexWord {l : List Bool}
       (wrappedDeBruijnQueryIndex (.inr (.inr (wrappedDeBruijnShiftIndex g w i b)))).val := by
     rw [wrappedDeBruijnCorrectionBits_eq g hg w i b, Turing.MultiTapeTM.ofBits_ofFn,
       wrappedDeBruijnQueryIndex_correction]
+    rfl
   unfold wrappedDeBruijnLocalQueryIndices
   change ![0, 2 + Turing.MultiTapeTM.ofBits (wrappedDeBruijnCorrectionBits l.length (orderOf g)
     i.val packed (BitString.bitEquiv 0)),
@@ -463,7 +464,6 @@ theorem exists_wrappedDeBruijnColoringPolynomial {p q : (ZMod 2)[X]}
       ((∃ witness : (AdjoinRoot q)[X],
         witness.degree < Fintype.card V ∧ vanishes witness.eval) ↔ I.Satisfiable) := by
   classical
-  dsimp only
   let V := WrappedDeBruijnVertex k (orderOf g)
   let e := wrappedDeBruijnEmbedding q g (k := k)
   let shift := AdjoinRoot.root q ^ (p.natDegree + k + 1)
@@ -478,23 +478,18 @@ theorem exists_wrappedDeBruijnColoringPolynomial {p q : (ZMod 2)[X]}
     Sum.elim (fun _ => 1) (Sum.elim (fun _ => 1) (fun _ => AdjoinRoot.root q)) (index.symm i)
   have hroot : AdjoinRoot.root q ≠ 0 := by
     rw [← AdjoinRoot.mk_X]
-    have hmonic := monic_of_ne_zero (Fact.out : Irreducible q).ne_zero
-    exact AdjoinRoot.mk_ne_zero_of_natDegree_lt hmonic X_ne_zero (by
-      rw [natDegree_X]
-      omega)
+    exact AdjoinRoot.mk_ne_zero_of_natDegree_lt
+      (monic_of_ne_zero (Fact.out : Irreducible q).ne_zero) X_ne_zero (by rw [natDegree_X]; omega)
   have hscale (i : Fin 18) : scale i ≠ 0 := by
     dsimp only [scale]
-    rcases index.symm i with _ | (_ | _)
-    · exact one_ne_zero
-    · exact one_ne_zero
-    · exact hroot
+    rcases index.symm i with _ | (_ | _) <;> simp [one_ne_zero, hroot]
   let offset : Fin 18 → AdjoinRoot q := fun i =>
     Sum.elim (fun _ => 0) (Sum.elim (fun _ => -shift) (wrappedDeBruijnShift p q k)) (index.symm i)
   let neighbor (v : V) : Fin 3 → V :=
     ![v, wrappedDeBruijnSuccessor 0 v, wrappedDeBruijnSuccessor 1 v]
   let select (v : V) : Fin 3 → Fin 18 :=
-    ![index (.inl ()), index (.inr (.inr (wrappedDeBruijnShiftIndex g v.1 v.2 0))),
-      index (.inr (.inr (wrappedDeBruijnShiftIndex g v.1 v.2 1)))]
+    ![index (.inl ()), index (.inr (.inr (wrappedDeBruijnShiftIndex g v.word v.layer 0))),
+      index (.inr (.inr (wrappedDeBruijnShiftIndex g v.word v.layer 1)))]
   let check : Fin 18 := index (.inr (.inl ()))
   let query (x : AdjoinRoot q) (i : Fin 18) := scale i * x + offset i
   have hinl (v : V) : address (.inl v) = e v := rfl
@@ -504,9 +499,9 @@ theorem exists_wrappedDeBruijnColoringPolynomial {p q : (ZMod 2)[X]}
     fin_cases i
     · simp [query, select, neighbor, scale, offset]
     · simpa [query, hinl, select, neighbor, wrappedDeBruijnSuccessor, scale, offset] using
-        (wrappedDeBruijnEmbedding_step (q := q) g hg v.1 v.2 0).symm
+        (wrappedDeBruijnEmbedding_step (q := q) g hg v.word v.layer 0).symm
     · simpa [query, hinl, select, neighbor, wrappedDeBruijnSuccessor, scale, offset] using
-        (wrappedDeBruijnEmbedding_step (q := q) g hg v.1 v.2 1).symm
+        (wrappedDeBruijnEmbedding_step (q := q) g hg v.word v.layer 1).symm
   have hcheck (v : V) : query (address (.inr v)) check = address (.inl v) := by
     simp [query, hinl, hinr, check, scale, offset]
   obtain ⟨constraint, hlast, hquery, hvanish⟩ :=
@@ -519,10 +514,8 @@ theorem exists_wrappedDeBruijnColoringPolynomial {p q : (ZMod 2)[X]}
   have htuple (color : V → A) (v : V) :
       color ∘ neighbor v = ![color v, color (wrappedDeBruijnSuccessor 0 v),
         color (wrappedDeBruijnSuccessor 1 v)] := by
-    funext i
-    fin_cases i <;> rfl
-  simp only [hinl, htuple] at hvanish
-  simp only [Function.comp_def, query, e, wrappedDeBruijnSuccessor] at hvanish
+    funext i; fin_cases i <;> rfl
+  simp only [hinl, htuple, Function.comp_def, query, e, wrappedDeBruijnSuccessor] at hvanish
   let I : WrappedDeBruijnColoringInstance A := ⟨k, orderOf g, accepts⟩
   let vanishes (f : AdjoinRoot q → AdjoinRoot q) :=
     ∀ x ∈ Set.range address, affineConstraintEval constraint scale offset f x = 0
@@ -530,9 +523,8 @@ theorem exists_wrappedDeBruijnColoringPolynomial {p q : (ZMod 2)[X]}
       ∃ color : V → A, ∀ v, f (e v) = alphabet (color v) ∧ I.Valid color v := by
     simp only [vanishes, Set.forall_mem_range, affineConstraintEval]
     exact hvanish f
-  have hwitness := I.exists_polynomial_iff_satisfiable e he alphabet vanishes hcolor
   refine ⟨scale, offset, constraint, hscale, hlast, hquery, ?_⟩
   rw [← hrange]
-  exact ⟨hcolor, hwitness⟩
+  exact ⟨hcolor, I.exists_polynomial_iff_satisfiable e he alphabet vanishes hcolor⟩
 
 end Cslib.PCP

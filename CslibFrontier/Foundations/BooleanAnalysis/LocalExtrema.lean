@@ -39,6 +39,10 @@ handles fixed points and ties, which occur on restrictions to larger alphabets.
 
 * `Cslib.LocalExtrema.sum_score_sq_le` bounds the second moment in terms of
   the number of directions and the degree.
+* `Cslib.LocalExtrema.card_le_of_crossings` bounds the number of directions that each
+  carry many points into the zero set of a low-degree function.
+* `Cslib.LocalExtrema.sum_card_pow_le` counts all qualifying pairs of points
+  and functions, including overlaps between the sets of points.
 * `Cslib.LocalExtrema.card_le_of_cover` bounds the dimension when each point
   has total score at least the dimension for some member of the family.
 -/
@@ -239,20 +243,23 @@ private theorem score_sq_le_sum (T : D → J → Ω → Ω) (F : Y → Ω → �
   exact single_le_sum (f := fun z => score (T d) univ (F z) x ^ 2)
     (fun _ _ => sq_nonneg _) (mem_univ y)
 
-private theorem univ_mul_sq_le (T : D → J → Ω → Ω) (F : Y → Ω → ℝ)
+private theorem card_mul_sq_le (T : D → J → Ω → Ω) (F : Y → Ω → ℝ)
     (ht : ∀ d i, Function.Involutive (T d i))
     (hc : ∀ d i j, Function.Commute (T d i) (T d j))
     (hf : ∀ d y, F y ∈ interactions (T d) univ k)
-    {t : ℝ} (hn : 0 ≤ t)
-    (hx : ∀ x, ∃ y, t ≤ ∑ d, score (T d) univ (F y) x) :
-    Fintype.card Ω * t ^ 2 ≤ (Fintype.card D : ℝ) ^ 2 * Fintype.card Y *
+    (X : Finset Ω) {t : ℝ} (hn : 0 ≤ t)
+    (hx : ∀ x ∈ X, ∃ y, t ≤ ∑ d, score (T d) univ (F y) x) :
+    X.card * t ^ 2 ≤ (Fintype.card D : ℝ) ^ 2 * Fintype.card Y *
       (Fintype.card Ω * rmsBound (Fintype.card J) k ^ 2) := by
   have h (d) (y) : ∑ x, score (T d) univ (F y) x ^ 2 ≤
       Fintype.card Ω * rmsBound (Fintype.card J) k ^ 2 := by
     simpa only [card_univ] using
       sum_score_sq_le (fun i _ => ht d i) (fun i _ j _ => hc d i j) (hf d y)
-  rw [← card_univ, ← nsmul_eq_mul, ← sum_const]
-  refine (sum_le_sum fun x _ => score_sq_le_sum T F hn x (hx x)).trans ?_
+  rw [← nsmul_eq_mul, ← sum_const]
+  refine (sum_le_sum fun x hmem => score_sq_le_sum T F hn x (hx x hmem)).trans ?_
+  refine (sum_le_sum_of_subset_of_nonneg (subset_univ X) fun _ _ _ =>
+    mul_nonneg (Nat.cast_nonneg _) (sum_nonneg fun _ _ =>
+      sum_nonneg fun _ _ => sq_nonneg _)).trans ?_
   rw [← mul_sum, sum_comm]
   simp_rw [sum_comm (s := (univ : Finset Ω)) (t := (univ : Finset Y))]
   have hs := sum_le_sum (s := univ) fun d _ => sum_le_sum (s := univ) fun y _ => h d y
@@ -293,19 +300,88 @@ private theorem pow_rmsBound_le (hr : r ≠ 0) (k : ℕ) :
         rw [pow_add, mul_pow, two_mul, pow_add]
         exact le_of_eq (by ring)
 
-private theorem dimension_le {a : ℕ} (hr : r ≠ 0)
-    (h : (r : ℝ) ≤ a * (1 + rmsBound r k)) :
-    r ≤ 4 ^ (2 ^ k - 1) * a ^ (2 ^ k) := by
+private theorem dimension_le {a b : ℕ} (hr : r ≠ 0)
+    (h : (b : ℝ) * r ≤ a * (1 + rmsBound r k)) :
+    r * b ^ (2 ^ k) ≤ 4 ^ (2 ^ k - 1) * a ^ (2 ^ k) := by
   have hr' : 0 < (r : ℝ) := by positivity
-  have hp := pow_le_pow_left₀ hr'.le h (2 ^ k)
-  rw [mul_pow] at hp
+  have hp := pow_le_pow_left₀ (by positivity) h (2 ^ k)
+  rw [mul_pow, mul_pow] at hp
   have hh := calc
-    (r : ℝ) * (r : ℝ) ^ (2 ^ k) ≤ r * ((a : ℝ) ^ (2 ^ k) *
+    (r : ℝ) * (b : ℝ) ^ (2 ^ k) * (r : ℝ) ^ (2 ^ k)
+        = r * ((b : ℝ) ^ (2 ^ k) * (r : ℝ) ^ (2 ^ k)) := mul_assoc _ _ _
+    _ ≤ r * ((a : ℝ) ^ (2 ^ k) *
         (1 + rmsBound r k) ^ (2 ^ k)) := mul_le_mul_of_nonneg_left hp hr'.le
     _ = (a : ℝ) ^ (2 ^ k) * ((1 + rmsBound r k) ^ (2 ^ k) * r) := by ring
     _ ≤ _ := mul_le_mul_of_nonneg_left (pow_rmsBound_le hr k) (pow_nonneg (Nat.cast_nonneg a) _)
     _ = (4 ^ (2 ^ k - 1) * (a : ℝ) ^ (2 ^ k)) * (r : ℝ) ^ (2 ^ k) := by ring
   exact_mod_cast le_of_mul_le_mul_right hh (by positivity)
+
+private theorem crossing_le (a b : ℝ) :
+    (if a ≠ 0 ∧ b = 0 then (1 : ℝ) else 0) ≤
+      Real.sign a * Real.sign (Real.sign a - Real.sign b) := by
+  simp only [← Real.sign_eq_zero_iff (r := b), Ne, ← Real.sign_eq_zero_iff (r := a)]
+  rcases Real.sign_apply_eq a with h | h | h <;>
+    rcases Real.sign_apply_eq b with g | g | g <;>
+    rw [h, g] <;> norm_num [Real.sign]
+
+omit [Fintype J] in
+/-- If each direction carries at least a fraction `1 / m` of the space from the
+support of a degree-`k` function to its zero set, the number of directions
+is bounded independently of the size of the space. -/
+theorem card_le_of_crossings [Nonempty Ω] {m : ℕ}
+    (ht : ∀ i ∈ A, Function.Involutive (T i))
+    (hc : ∀ i ∈ A, ∀ j ∈ A, Function.Commute (T i) (T j))
+    (hf : f ∈ interactions T A k)
+    (h : ∀ i ∈ A, Fintype.card Ω ≤ m * #{x | f x ≠ 0 ∧ f (T i x) = 0}) :
+    A.card ≤ 4 ^ (2 ^ k - 1) * m ^ (2 ^ k) := by
+  by_cases hr : A.card = 0
+  · simp [hr]
+  have hB := rmsBound_nonneg A.card k
+  have hu := score_inner_le hB (sum_score_sq_le ht hc hf)
+  simp only [score, mul_sum] at hu
+  rw [sum_comm] at hu
+  have hl (i) (hi : i ∈ A) :
+      (Fintype.card Ω : ℝ) ≤ m *
+        ∑ x, Real.sign (f x) * Real.sign (f x - f (T i x)) := by
+    refine (Nat.cast_le (α := ℝ)).mpr (h i hi) |>.trans ?_
+    rw [Nat.cast_mul, natCast_card_filter]
+    refine mul_le_mul_of_nonneg_left (le_trans ?_
+      (correlation_le (ht i hi) f (fun x => Real.sign (f x)))) (Nat.cast_nonneg _)
+    exact sum_le_sum fun _ _ => crossing_le _ _
+  have hs := sum_le_sum hl
+  rw [sum_const, nsmul_eq_mul, ← mul_sum] at hs
+  have hb : (A.card : ℝ) ≤ m * rmsBound A.card k := by
+    apply le_of_mul_le_mul_right _ (show 0 < (Fintype.card Ω : ℝ) by positivity)
+    rw [mul_assoc, mul_comm (rmsBound _ _)]
+    exact hs.trans (mul_le_mul_of_nonneg_left hu (Nat.cast_nonneg _))
+  simpa using dimension_le (b := 1) (a := m) (k := k) hr
+    (by rw [Nat.cast_one, one_mul]
+        exact hb.trans (mul_le_mul_of_nonneg_left
+          (le_add_of_nonneg_left zero_le_one) (Nat.cast_nonneg _)))
+
+/-- Count all incidences between a function and the points where its score
+reaches the dimension. For fixed degree and number of systems, even the
+average fraction of qualifying points per function must decay. -/
+theorem sum_card_pow_le (T : D → J → Ω → Ω) (F : Y → Ω → ℝ)
+    (ht : ∀ d i, Function.Involutive (T d i))
+    (hc : ∀ d i j, Function.Commute (T d i) (T d j))
+    (hf : ∀ d y, F y ∈ interactions (T d) univ (k + 1))
+    (X : Y → Finset Ω)
+    (hx : ∀ y, ∀ x ∈ X y, (Fintype.card J : ℝ) ≤ ∑ d, score (T d) univ (F y) x) :
+    Fintype.card J * (∑ y, (X y).card) ^ (2 ^ k) ≤ 4 ^ (2 ^ k - 1) *
+      (Fintype.card D ^ 2 * Fintype.card Y * Fintype.card Ω) ^ (2 ^ k) := by
+  by_cases hr : Fintype.card J = 0
+  · simp [hr]
+  have hy (y) := card_mul_sq_le T (fun _ : Unit => F y) ht hc (fun d _ => hf d y)
+    (X y) (Nat.cast_nonneg _) fun x h => ⟨(), hx y x h⟩
+  have h := sum_le_sum (s := univ) fun y _ => hy y
+  have hB := rmsBound_nonneg (Fintype.card J) k
+  rw [← sum_mul, sum_const, card_univ, nsmul_eq_mul, Fintype.card_unit,
+    rmsBound, Real.sq_sqrt (by positivity)] at h
+  apply dimension_le hr
+  apply le_of_mul_le_mul_left _ (show 0 < (Fintype.card J : ℝ) by positivity)
+  push_cast
+  convert h using 1 <;> ring
 
 omit [Fintype Ω] in
 /-- A cover of the space by functions of degree `k + 1` that score at least
@@ -320,10 +396,14 @@ theorem card_le_of_cover [Finite Ω] [Nonempty Ω] (T : D → J → Ω → Ω) (
   let := Fintype.ofFinite Ω
   by_cases hr : Fintype.card J = 0
   · exact hr ▸ Nat.zero_le _
-  have h := univ_mul_sq_le T F ht hc hf (Nat.cast_nonneg _) hx
+  have h := card_mul_sq_le T F ht hc hf univ (Nat.cast_nonneg _) (fun x _ => hx x)
   have hB := rmsBound_nonneg (Fintype.card J) k
-  rw [rmsBound, Real.sq_sqrt (by positivity)] at h
+  rw [card_univ, rmsBound, Real.sq_sqrt (by positivity)] at h
+  suffices hdim : Fintype.card J * 1 ^ (2 ^ k) ≤
+      4 ^ (2 ^ k - 1) * (Fintype.card D ^ 2 * Fintype.card Y) ^ (2 ^ k) by
+    simpa using hdim
   apply dimension_le hr
+  rw [Nat.cast_one, one_mul]
   apply le_of_mul_le_mul_left _ (show 0 < (Fintype.card Ω : ℝ) * Fintype.card J by positivity)
   push_cast
   convert h using 1 <;> ring

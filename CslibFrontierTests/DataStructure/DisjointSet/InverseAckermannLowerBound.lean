@@ -80,19 +80,14 @@ example :
     rw [hardRank, h20]
     dsimp only
     rw [hardRank]
-    decide
   have h22 : hardRank 2 2 = 12 := by
     rw [hardRank, h21]
     dsimp only
     rw [hardRank]
-    decide
   refine ⟨by rw [hardRank], by rw [hardRank], h20, h21, h22, ?_, ?_, ?_⟩
   · simp only [hardFindCount, show hardRank 1 2 = 4 from by rw [hardRank]]
-    decide
   · simp only [hardFindCount, h21]
-    decide
   · simp only [hardFindCount, h22]
-    decide
 
 -- Multi-token instantiation (`V = 2 * N`, two physical nodes per color, with cross-color parent
 -- pointers on non-token nodes) at `(k, d) = (2, 1)`, forcing `8 ≤ crossSteps` across `4` finds.
@@ -118,38 +113,11 @@ example :
     let pol : AdversaryPolicy N (2 * N) :=
       { firstWins := fun _ r₁ r₂ => decide (r₁.val < r₂.val)
         rewire := fun F _ => F
-        valid_rewire := fun F v =>
-          ⟨rfl, F.acyclic v, fun _ _ => rfl, fun i hi =>
-            ⟨i + 1, hi, Nat.lt_succ_self i, by
-              have hstep : ∀ (f : ℕ) (w : Fin (2 * N)) (m : ℕ)
-                  (hm : m + 1 < (rootChain F f w).length),
-                  F.parent ((rootChain F f w)[m]'(Nat.lt_of_succ_lt hm)) =
-                    (rootChain F f w)[m + 1]'hm := by
-                intro f
-                induction f with
-                | zero =>
-                  intro _ _ hm
-                  simp only [rootChain, List.length_singleton] at hm
-                  omega
-                | succ f ih =>
-                  intro w m hm
-                  by_cases hp : F.parent w = w
-                  · simp only [rootChain, hp, ↓reduceIte, List.length_singleton] at hm
-                    omega
-                  · have hm' : m + 1 < (w :: rootChain F f (F.parent w)).length := by
-                      simpa only [rootChain, hp, ↓reduceIte] using hm
-                    simp only [rootChain, hp, ↓reduceIte]
-                    cases m with
-                    | zero =>
-                      cases f with
-                      | zero => rfl
-                      | succ f' =>
-                        simp only [List.getElem_cons_zero, List.getElem_cons_succ, rootChain]
-                        split <;> rfl
-                    | succ m' => exact ih (F.parent w) m' (Nat.lt_of_succ_lt_succ hm')
-              exact hstep (2 * N) v i hi⟩⟩ }
-    ∃ (F₁ : ColoredPointerForest N (2 * N)) (crossSteps : ℕ),
-      IsValidForestExec pol F₀ F₁ (hardFindCount 2 1) crossSteps ∧
+        valid_rewire := fun F v => IsValidPathRewire.refl F v }
+    ∃ (F₁ : ColoredPointerForest N (2 * N)) (grk₁ : Fin (2 * N) → ℕ) (crossSteps : ℕ),
+      IsValidForestExec pol F₀ F₁ (2 ^ hardRank 2 1 - 1) (hardFindCount 2 1) crossSteps ∧
+      IsValidRankedForestExec pol F₀ (fun _ => 0) F₁ grk₁ (2 ^ hardRank 2 1 - 1)
+        (hardFindCount 2 1) crossSteps ∧
       2 * hardFindCount 2 1 ≤ crossSteps :=
   let N := 2 ^ hardRank 2 1
   have hmod : ∀ c : Fin N, c.val % N = c.val := fun c => Nat.mod_eq_of_lt c.isLt
@@ -158,48 +126,62 @@ example :
     (fun c => Fin.ext (hmod c))
     (fun c => by simp only [c.isLt, ↓reduceIte])
 
--- Binder-free instantiation of path halving and path splitting `Ω(m · α(m, N))` at `(3, 2)`
--- universally quantified over all root-link tie-breaking policies `firstWins` (unpadded bounds).
-example :
-    let d := 4 ^ (3 - 1) * 2
-    let N := 2 ^ hardRank 3 d
-    let m := (N - 1) + 2 * N
-    let F₀ : ColoredPointerForest N N := ⟨id, id, fun _ => rfl⟩
-    (∀ firstWins : (Fin N → Fin N) → Fin N → Fin N → Bool,
-      ∃ (polHalve : AdversaryPolicy N N) (F₁ : ColoredPointerForest N N) (crossSteps : ℕ),
-        polHalve.firstWins = firstWins ∧
-        (∀ F v, (polHalve.rewire F v).parent = pathHalveChain F.parent (rootChain F N v)) ∧
-        IsValidForestExec polHalve F₀ F₁ (2 * N) crossSteps ∧
-        3 * (2 * N) ≤ crossSteps ∧
-        m * (Nat.inverseAckermannTwo m N - 2) ≤ 2 * crossSteps) ∧
-    (∀ firstWins : (Fin N → Fin N) → Fin N → Fin N → Bool,
-      ∃ (polSplit : AdversaryPolicy N N) (F₁ : ColoredPointerForest N N) (crossSteps : ℕ),
-        polSplit.firstWins = firstWins ∧
-        (∀ F v, (polSplit.rewire F v).parent = pathSplitParent F v) ∧
-        IsValidForestExec polSplit F₀ F₁ (2 * N) crossSteps ∧
-        3 * (2 * N) ≤ crossSteps ∧
-        m * (Nat.inverseAckermannTwo m N - 2) ≤ 2 * crossSteps) :=
-  pathHalving_and_pathSplitting_omega_inverseAckermann (k := 3) (q := 2) (by decide) (by decide)
+-- The lower bound applies at a size that no hard instance `hardSize k q` equals (`n = 1000` is not
+-- a power of two), for path halving under an arbitrary memoryless linking rule.
+example (firstWins : (Fin 1000 → Fin 1000) → Fin 1000 → Fin 1000 → Bool) :
+    ∃ (pol : AdversaryPolicy 1000 1000) (F₁ : ColoredPointerForest 1000 1000)
+        (grk₁ : Fin 1000 → ℕ) (nl q c : ℕ),
+      pol.firstWins = firstWins ∧
+      (∀ F v, (pol.rewire F v).parent = pathHalveChain F.parent (rootChain F 1000 v)) ∧
+      IsValidRankedForestExec pol (ColoredPointerForest.discrete 1000) (fun _ => 0) F₁ grk₁
+        nl q c ∧
+      nl + q = 2500 ∧ 2500 * Nat.inverseAckermannTwo 2500 1000 ≤ 8 * (q + c) :=
+  (pathHalving_and_pathSplitting_omega_inverseAckermann (by decide) (by decide) firstWins).1
 
 /-! ### 3. Two-Parameter Pincer, Superlinearity, and Pure-Query Contrast -/
 
--- Concrete sandwich check `5 ≤ α(m, N) ≤ 6` and live `UnionFind.run` pincer at `(k, q) = (4, 3)`.
+-- Concrete sandwich check `5 ≤ α(m, N) ≤ 6` at `(k, q) = (4, 3)`, so the pincer at this size is
+-- beyond the constant-`α` regime.
 example :
-    let N := 2 ^ hardRank 4 (4 ^ 3 * 3)
-    let m := (N - 1) + 3 * N
-    5 ≤ Nat.inverseAckermannTwo m N ∧
-    Nat.inverseAckermannTwo m N ≤ 6 ∧
+    let N := hardSize 4 3
+    let m := hardOpCount 4 3
+    5 ≤ Nat.inverseAckermannTwo m N ∧ Nat.inverseAckermannTwo m N ≤ 6 ∧
     ∃ client : (spec N).Client PUnit,
-      let hist := (spec N).clientHistory (Partition.discrete N) client
       let steps := total id (UnionFind.run (UnionFind.init N) client).traces
-      hist.length = m ∧ hist.length / N = 3 ∧
-      hist.length * Nat.inverseAckermannTwo hist.length N ≤ 2 * steps ∧
-      steps ≤ hist.length * (5 * Nat.inverseAckermannTwo hist.length N + 2) := by
-  refine ⟨le_inverseAckermannTwo_hardParams (k := 4) (q := 3) (by decide) (by decide),
-    inverseAckermannTwo_hardParams_le (k := 4) (q := 3) (by decide), ?_⟩
-  obtain ⟨client, hlen, hdiv, _, _, hlb, hub⟩ :=
-    unionFind_twoParam_inverseAckermann_pincer (k := 4) (q := 3) (by decide) (by decide)
-  exact ⟨client, hlen, hdiv, hlb, hub⟩
+      ((spec N).clientHistory (Partition.discrete N) client).length = m ∧
+      m * 5 ≤ 8 * steps ∧ steps ≤ m * 32 := by
+  have hdiv := hardParams_div 4 3
+  have hlo := le_inverseAckermannTwo_hardParams (k := 4) (q := 3) (by decide) (by decide)
+  have hhi : Nat.inverseAckermannTwo (hardOpCount 4 3) (hardSize 4 3) ≤ 6 :=
+    inverseAckermannTwo_le_of_log_le (k := 4)
+      (by rw [hdiv, Nat.log_pow (by decide)])
+  obtain ⟨client, hlen, hlb, hub⟩ :=
+    unionFind_twoParam_inverseAckermann_pincer (n := hardSize 4 3) (m := hardOpCount 4 3)
+      (Nat.one_le_pow _ 2 (by decide))
+      ((Nat.le_mul_of_pos_left _ (by decide)).trans (Nat.le_add_left _ _))
+  exact ⟨hlo, hhi, client, hlen, (Nat.mul_le_mul_left _ hlo).trans hlb,
+    hub.trans (Nat.mul_le_mul_left _ (by omega))⟩
+
+-- Boundary checks for `inverseAckermannTwo_le_of_log_le` at `k = 0` and at `m < n` (`m / n = 0`),
+-- and for `hardSchedule_blocks` at `d = 0` (both `k = 1` and `k = 2`).
+example (pol₁ : AdversaryPolicy 1 1) (pol₄ : AdversaryPolicy 4 4) :
+    Nat.inverseAckermannTwo 0 1 ≤ 2 ∧
+    Nat.inverseAckermannTwo 3 4 ≤ 4 ∧
+    (∃ F₁ grk₁ qs c,
+      ForestTrace pol₁ (fun _ => True) (ColoredPointerForest.discrete 1) (fun _ => 0) F₁ grk₁
+        0 qs c ∧ qs.length = 0 ∧ 1 * qs.length ≤ c) ∧
+    (∃ F₁ grk₁ qs c,
+      ForestTrace pol₄ (fun _ => True) (ColoredPointerForest.discrete 4) (fun _ => 0) F₁ grk₁
+        3 qs c ∧ qs.length = 0 ∧ 2 * qs.length ≤ c) := by
+  refine ⟨inverseAckermannTwo_le_of_log_le (k := 0) (by simp),
+    inverseAckermannTwo_le_of_log_le (k := 2) (by
+      rw [show (3 : ℕ) / 4 = 0 from rfl, Nat.mul_zero, hardRank_succ_succ_zero,
+        show (4 : ℕ) = 2 ^ 2 from rfl, Nat.log_pow (by decide)]), ?_, ?_⟩
+  · simpa [hardRank_one, hardFindCount] using
+      hardSchedule_blocks (k := 1) (d := 0) (K := 1) (by decide) (by simp [hardRank_one]) pol₁
+  · simpa [hardRank_succ_succ_zero, hardFindCount] using
+      hardSchedule_blocks (k := 2) (d := 0) (K := 1) (by decide)
+        (by simp [hardRank_succ_succ_zero]) pol₄
 
 -- Concrete superlinearity instantiation at density `q = 2`: no bound `100 * m` holds universally.
 example :

@@ -7,8 +7,10 @@ Authors: Abdulrahman Diaa
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Protocols.MPC.CleveLowerBound
+import CslibFrontier.Crypto.Protocols.MPC.CleveComputational.Concrete
+import CslibFrontier.Crypto.Protocols.MPC.FairnessAndAbort.CleveBridge
 import CslibFrontier.Languages.Probabilistic.Norm -- shake: keep
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
 
@@ -41,6 +43,11 @@ backup tables and the causal `PrefixBackup` bridge for `MPC.Protocol 2 noOracleS
   `[Finite (Coins i)]`).
 * A self-message schedule boundary showing `hneq` is needed to rule out sender fallback changes
   under `PrefixBackup.step_const_of_ne_receiver`.
+* Multiparty fail-stop witnesses for `CleveMultiparty`: a 4-party (`n = 2t`, `t = 2`) XOR protocol
+  with internal and cross-coalition rounds exercising `mpc_cleve_two_t_bias`, `protocolOutFailStop`,
+  `protocolOutQuit_length`, `stepsLocalDefaultOut`, and `mpc_cleve_partition_bias` (exact bias
+  `1 / 4` vs. lower bound `1 / 18 ∈ (0, 1)`), plus a 3-party (`m = 3`, `⌈m / 2⌉ = 2`) witness
+  exercising `mpc_cleve_half_corrupt_bias` (lower bound `1 / 14 ∈ (0, 1)`).
 -/
 
 namespace CslibFrontierTests.Crypto.MPCCleveLowerBound
@@ -116,6 +123,23 @@ example :
     norm_num
   · rw [hbias]
     norm_num
+
+/-- Sharp Cleve fairness & GOD impossibility witness on `seqXorCoinFlip`: no non-aborting
+`StatisticallyMaliciousSecure .fair 1 ε` or `.delivery 1 ε` protocol exists for `ε < 1 / 10`. -/
+example (ε : NNReal) (hε : (ε : ℝ) < 1 / 10) :
+    ¬ Cslib.Crypto.Protocols.MPC.Malicious.StatisticallyMaliciousSecure .fair 1 ε
+        (Cslib.Crypto.Protocols.MPC.FairnessAndAbort.twoPartyFailStopRealModel seqXorCoinFlip)
+        (Cslib.Crypto.Protocols.MPC.FairnessAndAbort.coinFlipFunctionality 2) ∧
+      ¬ Cslib.Crypto.Protocols.MPC.Malicious.StatisticallyMaliciousSecure .delivery 1 ε
+        (Cslib.Crypto.Protocols.MPC.FairnessAndAbort.twoPartyFailStopRealModel seqXorCoinFlip)
+        (Cslib.Crypto.Protocols.MPC.FairnessAndAbort.coinFlipFunctionality 2) := by
+  have hdis : seqXorCoinFlip.disagreeProb = 0 :=
+    seqXorCoinFlip.disagreeProb_eq_zero_of_agreement fun _ _ _ _ => rfl
+  have hlt : (ε : ℝ) < (1 / 2 - seqXorCoinFlip.disagreeProb) / (2 * 2 + 1 : ℝ) := by
+    rw [hdis]; norm_num; exact hε
+  exact ⟨Cslib.Crypto.Protocols.MPC.FairnessAndAbort.not_nonAbortingFair_twoPartyCoinFlip
+      seqXorCoinFlip hlt,
+    Cslib.Crypto.Protocols.MPC.FairnessAndAbort.not_god_twoPartyCoinFlip seqXorCoinFlip hlt⟩
 
 private noncomputable def andCoinFlip : TwoPartyCoinFlip 2 where
   Coins₀ := Bool
@@ -602,5 +626,839 @@ example :
     final_eq := fun i _ => by
       fin_cases i <;> rfl
   }, rfl, rfl, rfl⟩
+
+/-! ### Multiparty fail-stop witnesses (`CleveMultiparty`) -/
+
+private theorem eval_map_const_of_det {m : ℕ} {sc : Schedule m noOracleSpec} {Coins : Fin m → Type}
+    (proto : Protocol m noOracleSpec sc (fun _ => Unit) Coins (fun _ => Bool))
+    (f : ((i : Fin m) → Bool) → Bool) (b : Bool)
+    (h : ∀ coins, f (protocolOutDet proto (fun _ => ()) coins) = b) :
+    (((proto.evalWith noOracleWorld (fun _ => ())).map fun res => f res.2) true).toReal =
+      if b then 1 else 0 := by
+  rw [Protocol.evalWith_eq]
+  simp_rw [stepsEvalWith_noOracle_eq_pure, PMF.pure_map]
+  rw [PMF.map_bind]
+  simp_rw [PMF.pure_map]
+  have hconst : (fun a : (i : Fin m) → Coins i =>
+      PMF.pure (f fun i => proto.outputOfView i
+        { input := (), coins := a i, received := stepsExecDet proto.steps (fun j => ((), a j)) i }))
+      = fun _ => PMF.pure b :=
+    funext fun a => congrArg PMF.pure (h a)
+  rw [hconst, PMF.bind_const]
+  cases b <;> simp
+
+private theorem eval_agree_one {m : ℕ} {sc : Schedule m noOracleSpec} {Coins : Fin m → Type}
+    (proto : Protocol m noOracleSpec sc (fun _ => Unit) Coins (fun _ => Bool)) (i j : Fin m)
+    (h : ∀ coins, protocolOutDet proto (fun _ => ()) coins i =
+      protocolOutDet proto (fun _ => ()) coins j) :
+    (((proto.evalWith noOracleWorld (fun _ => ())).map
+      fun res => decide (res.2 i = res.2 j)) true).toReal = 1 := by
+  simpa using eval_map_const_of_det proto (fun out => decide (out i = out j)) true
+    fun coins => decide_eq_true (h coins)
+
+private abbrev seqXor4Schedule : Schedule 4 noOracleSpec :=
+  [.message 1 0 Bool, .message 3 2 Bool, .message 0 2 Bool, .message 2 0 Bool]
+
+private noncomputable def seqXor4Protocol :
+    Protocol 4 noOracleSpec seqXor4Schedule (fun _ => Unit) (fun _ => Bool) (fun _ => Bool) where
+  sampleCoins _ := ProbComp.uniform Bool
+  steps :=
+    .message (fun (_, c₁) => c₁)
+      (.message (fun ((_, c₃), _) => c₃)
+        (.message (fun (((_, c₀), r₁), _) => c₀ ^^ r₁ rfl)
+          (.message (fun ((((_, c₂), _), r₃), _) => c₂ ^^ r₃ rfl)
+            (.done fun i st =>
+              match i with
+              | 0 =>
+                let (((((_, c₀), r₁), _), _), r₂) := st
+                (c₀ ^^ r₁ rfl) ^^ r₂ rfl
+              | 2 =>
+                let (((((_, c₂), _), r₃), r₀), _) := st
+                r₀ rfl ^^ (c₂ ^^ r₃ rfl)
+              | 1 =>
+                let (((((_, c₁), _), _), _), _) := st
+                c₁
+              | 3 =>
+                let (((((_, c₃), _), _), _), _) := st
+                c₃))))
+
+private def seqXor4Quit : QuitMsgs seqXor4Schedule :=
+  (false, (false, (false, (false, ()))))
+
+private theorem seqXor4_failStop_eval (c₀ c₁ c₂ c₃ : Bool) :
+    protocolOutFailStop seqXor4Protocol seqXor4Quit (halfSide 4) 0 (by decide) 2 (by decide)
+        (.condAbort ⟨3, by decide⟩ false)
+        (Fin.cons c₀ (Fin.cons c₁ (Fin.cons c₂ (Fin.cons c₃ fun i => i.elim0)))) =
+      if ((c₀ ^^ c₁) ^^ (c₂ ^^ c₃)) = false then c₀ ^^ c₁ else (c₀ ^^ c₁) ^^ (c₂ ^^ c₃) := by
+  cases c₀ <;> cases c₁ <;> cases c₂ <;> cases c₃ <;> rfl
+
+/-- Concrete `n = 2t` (`t = 2`, 4-party) multiparty witness with internal (`1 → 0`, `3 → 2`) and
+cross-coalition (`0 → 2`, `2 → 0`) rounds: checks `protocolOutQuit_length`, causal
+`stepsLocalDefaultOut`, `mpc_cleve_two_t_bias` (exact coalition size `2`, lower bound `1 / 18`),
+and `mpc_cleve_partition_bias` at `p = 1 / 4` (lower bound `1 / 36`). -/
+example :
+    let hrep₀ : halfSide 4 0 = 0 := by decide
+    let hrep₁ : halfSide 4 2 = 1 := by decide
+    let prob (s : AbortStrategy seqXor4Schedule.length) : ℝ :=
+      (((ProbComp.eval (OracleComp.pi seqXor4Protocol.sampleCoins)).map fun coins =>
+        protocolOutFailStop seqXor4Protocol seqXor4Quit (halfSide 4) 0 hrep₀ 2 hrep₁ s coins)
+        true).toReal
+    (∀ coins, protocolOutQuit seqXor4Protocol seqXor4Quit (fun i => halfSide 4 i == 1) 4 coins 0 =
+        protocolOutDet seqXor4Protocol (fun _ => ()) coins 0) ∧
+      (∀ c₀ c₁, stepsLocalDefaultOut seqXor4Quit (fun i => halfSide 4 i == 0)
+        seqXor4Protocol.steps (fun j _ => ((), if j = 0 then c₀ else c₁)) 0 (by decide) =
+          c₀ ^^ c₁) ∧
+      (∃ s, (s.corruptCoalition (halfSide 4)).card = 2 ∧
+        s.honestRep (halfSide 4) 0 2 ∉ s.corruptCoalition (halfSide 4) ∧
+        (1 / 18 : ℝ) ≤ |prob s - 1 / 2|) ∧
+      (∃ s, (1 / 36 : ℝ) ≤ |prob s - 1 / 4|) := by
+  intro hrep₀ hrep₁ prob
+  refine ⟨fun coins => protocolOutQuit_length seqXor4Protocol seqXor4Quit _ coins 0,
+    fun c₀ c₁ => by cases c₀ <;> cases c₁ <;> rfl, ?_, ?_⟩
+  · rcases mpc_cleve_two_t_bias (t := 2) (by omega) seqXor4Protocol seqXor4Quit with
+      ⟨s, hcard, hmem, hbound⟩
+    refine ⟨s, hcard, hmem, le_trans ?_ hbound⟩
+    rw [eval_agree_one seqXor4Protocol]
+    · norm_num [seqXor4Schedule]
+    · intro _
+      rfl
+  · rcases mpc_cleve_partition_bias seqXor4Protocol seqXor4Quit (halfSide 4) 0 hrep₀ 2 hrep₁
+      (1 / 4) with ⟨s, hbound⟩
+    refine ⟨s, le_trans ?_ hbound⟩
+    have hdis : (((seqXor4Protocol.evalWith noOracleWorld (fun _ => ())).map
+        fun res => decide (res.2 0 ≠ res.2 2)) true).toReal = 0 := by
+      simpa using eval_map_const_of_det seqXor4Protocol (fun out => decide (out 0 ≠ out 2)) false
+        fun _ => decide_eq_false (not_not.mpr rfl)
+    rw [hdis]
+    norm_num [seqXor4Schedule]
+
+/-- Explicit 4-party interactive fail-stop strategy `.condAbort ⟨3, _⟩ false` corrupts `{2, 3}`,
+leaves honest representative `0` outside the coalition, and achieves exact bias `1 / 4`. -/
+example :
+    let hrep₀ : halfSide 4 0 = 0 := by decide
+    let hrep₁ : halfSide 4 2 = 1 := by decide
+    let strat : AbortStrategy seqXor4Schedule.length := .condAbort ⟨3, by decide⟩ false
+    (strat.corruptCoalition (halfSide 4)).card = 2 ∧
+      strat.honestRep (halfSide 4) 0 2 ∉ strat.corruptCoalition (halfSide 4) ∧
+      |(((ProbComp.eval (OracleComp.pi seqXor4Protocol.sampleCoins)).map fun coins =>
+        protocolOutFailStop seqXor4Protocol seqXor4Quit (halfSide 4) 0 hrep₀ 2 hrep₁ strat coins)
+        true).toReal - 1 / 2| = 1 / 4 := by
+  intro hrep₀ hrep₁ strat
+  refine ⟨by decide, strat.honestRep_notMem_corruptCoalition (halfSide 4) hrep₀ hrep₁, ?_⟩
+  have hpi : ProbComp.eval (OracleComp.pi seqXor4Protocol.sampleCoins) =
+      (uniformOfFintype Bool).bind fun c₀ =>
+        (uniformOfFintype Bool).bind fun c₁ =>
+          (uniformOfFintype Bool).bind fun c₂ =>
+            (uniformOfFintype Bool).bind fun c₃ =>
+              PMF.pure
+                (Fin.cons c₀ (Fin.cons c₁ (Fin.cons c₂ (Fin.cons c₃ fun i => i.elim0)))) := by
+    simp only [seqXor4Protocol, OracleComp.pi_succ, OracleComp.pi_zero, ProbComp.eval_uniform,
+      pmf_norm]
+  have habort : (((ProbComp.eval (OracleComp.pi seqXor4Protocol.sampleCoins)).map fun coins =>
+      protocolOutFailStop seqXor4Protocol seqXor4Quit (halfSide 4) 0 hrep₀ 2 hrep₁ strat coins)
+      true).toReal = 3 / 4 := by
+    dsimp only [strat]
+    rw [hpi, PMF.map_bind, bind_apply_toReal]
+    simp_rw [PMF.map_bind, bind_apply_toReal, PMF.pure_map, seqXor4_failStop_eval]
+    simp
+    norm_num
+  rw [habort]
+  norm_num
+
+private abbrev seqXor3Schedule : Schedule 3 noOracleSpec :=
+  [.message 1 0 Bool, .message 0 2 Bool, .message 2 0 Bool]
+
+private noncomputable def seqXor3Protocol :
+    Protocol 3 noOracleSpec seqXor3Schedule (fun _ => Unit) (fun _ => Bool) (fun _ => Bool) where
+  sampleCoins _ := ProbComp.uniform Bool
+  steps :=
+    .message (fun (_, c₁) => c₁)
+      (.message (fun ((_, c₀), r₁) => c₀ ^^ r₁ rfl)
+        (.message (fun (((_, c₂), _), _) => c₂)
+          (.done fun i st =>
+            match i with
+            | 0 =>
+              let ((((_, c₀), r₁), _), r₂) := st
+              (c₀ ^^ r₁ rfl) ^^ r₂ rfl
+            | 2 =>
+              let ((((_, c₂), _), r₀), _) := st
+              r₀ rfl ^^ c₂
+            | 1 =>
+              let ((((_, c₁), _), _), _) := st
+              c₁)))
+
+private def seqXor3Quit : QuitMsgs seqXor3Schedule :=
+  (false, (false, (false, ())))
+
+/-- Odd-`m` (`m = 3`, `⌈3 / 2⌉ = 2`) multiparty witness exercising `mpc_cleve_half_corrupt_bias`:
+coalition size `≤ 2`, honest representative outside the coalition, and non-trivial lower bound
+`(1 - 1 / 2) / (2 * 3 + 1) = 1 / 14 ∈ (0, 1)`. -/
+example :
+    let hrep₀ : halfSide 3 0 = 0 := by decide
+    let hrep₁ : halfSide 3 2 = 1 := by decide
+    ∃ s : AbortStrategy seqXor3Schedule.length,
+      (s.corruptCoalition (halfSide 3)).card ≤ 2 ∧
+        s.honestRep (halfSide 3) 0 2 ∉ s.corruptCoalition (halfSide 3) ∧
+        (1 / 14 : ℝ) ≤
+          |(((ProbComp.eval (OracleComp.pi seqXor3Protocol.sampleCoins)).map fun coins =>
+            protocolOutFailStop seqXor3Protocol seqXor3Quit (halfSide 3) 0 hrep₀ 2 hrep₁ s
+              coins) true).toReal - 1 / 2| := by
+  intro hrep₀ hrep₁
+  rcases mpc_cleve_half_corrupt_bias (m := 3) (by omega) seqXor3Protocol seqXor3Quit with
+    ⟨s, hcard, hmem, hbound⟩
+  refine ⟨s, hcard, hmem, le_trans ?_ hbound⟩
+  rw [eval_agree_one seqXor3Protocol]
+  · norm_num [seqXor3Schedule]
+  · intro _
+    rfl
+
+/-! ### Computational bit-selection witnesses (`CleveComputational.Basic`) -/
+
+private noncomputable def seqXorParty : InteractiveParty where
+  State := Bool × Bool
+  encState := Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encBool Turing.MultiTapeTM.encBool
+  init _ := (·, false) <$> ProbComp.uniform Bool
+  send _ _ st := (st, [st.1])
+  recv _ _ st msg := (st.1, msg.getD 0 false)
+  output _ st := st.1 ^^ st.2
+
+private noncomputable def seqXorScheme : BitSelectionScheme where
+  rounds _ := 1
+  partyA := seqXorParty
+  partyB := seqXorParty
+
+private theorem isPPT_seqXorParty : seqXorParty.IsPPT := by
+  refine ⟨?_, ?_, ?_, ?_, ⟨fun _ => 0, by fun_prop, ?_, ?_⟩⟩
+  · dsimp only [seqXorParty]
+    realize_ppt
+  · dsimp only [seqXorParty]
+    realize_ppt
+  · dsimp only [seqXorParty]
+    realize_ppt
+  · dsimp only [seqXorParty]
+    realize_ppt
+  · intro _ _ st
+    exact Nat.le_add_right _ _
+  · intro _ _ ⟨a, b⟩
+    change (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encBool Turing.MultiTapeTM.encBool
+      (a, false)).length ≤
+      (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encBool Turing.MultiTapeTM.encBool
+        (a, b)).length + 0
+    simp [Turing.MultiTapeTM.encBool_apply]
+
+private theorem isPPT_seqXorScheme : seqXorScheme.IsPPT := by
+  refine ⟨?_, isPPT_seqXorParty, isPPT_seqXorParty⟩
+  dsimp only [seqXorScheme]
+  realize_ppt
+
+private theorem seqXorScheme_honestRun_agree (n : ℕ) :
+    (((ProbComp.eval (seqXorScheme.honestRun n)).map
+      fun ab => decide (ab.1 = ab.2)) true).toReal = 1 := by
+  simp only [BitSelectionScheme.honestRun, execInteractive, seqXorScheme, seqXorParty,
+    execRounds, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure,
+    ProbComp.eval_uniform, PMF.map_bind, PMF.bind_map, PMF.pure_map,
+    Function.comp_def, List.getD_cons_zero]
+  have hcomm : ∀ a b : Bool, decide ((a ^^ b) = (b ^^ a)) = true := by decide
+  simp_rw [hcomm, PMF.bind_const]
+  simp
+
+private theorem isEpsConsistent_seqXorScheme : seqXorScheme.IsEpsConsistent (1 / 2) := by
+  intro n
+  rw [seqXorScheme_honestRun_agree n]
+  norm_num
+
+/-- Concrete 1-round sequential XOR `BitSelectionScheme` witness: proves `IsPPT`,
+`IsEpsConsistent (1 / 2)`, `length_encAbortAdvice`, and instantiates both uniform PPT aborting
+strategy certificates `isPPT_cleveFaultyA` and `isPPT_cleveFaultyB` across the `module` boundary.
+-/
+example :
+    seqXorScheme.IsPPT ∧ seqXorScheme.IsEpsConsistent (1 / 2) ∧
+      (cleveFaultyA seqXorScheme).IsPPT ∧ (cleveFaultyB seqXorScheme).IsPPT ∧
+      (encAbortAdvice ⟨true, 1, false⟩).length = 7 :=
+  ⟨isPPT_seqXorScheme, isEpsConsistent_seqXorScheme,
+    isPPT_cleveFaultyA seqXorScheme isPPT_seqXorScheme,
+    isPPT_cleveFaultyB seqXorScheme isPPT_seqXorScheme,
+    length_encAbortAdvice ⟨true, 1, false⟩⟩
+
+private noncomputable def indepFairParty : InteractiveParty where
+  State := Bool
+  encState := Turing.MultiTapeTM.encBool
+  init _ := ProbComp.uniform Bool
+  send _ _ st := (st, [])
+  recv _ _ st _ := st
+  output _ st := st
+
+private noncomputable def indepFairScheme : BitSelectionScheme where
+  rounds _ := 0
+  partyA := indepFairParty
+  partyB := indepFairParty
+
+private theorem isPPT_indepFairParty : indepFairParty.IsPPT := by
+  refine ⟨?_, ?_, ?_, ?_, ⟨fun _ => 0, by fun_prop, ?_, ?_⟩⟩
+  · dsimp only [indepFairParty]
+    realize_ppt
+  · dsimp only [indepFairParty]
+    realize_ppt
+  · dsimp only [indepFairParty]
+    realize_ppt
+  · dsimp only [indepFairParty]
+    realize_ppt
+  · intro _ _ _
+    exact Nat.le_add_right _ _
+  · intro _ _ _
+    exact Nat.le_add_right _ _
+
+/-- Concrete `0`-round independent fair-coin `BitSelectionScheme` witness: proves `IsPPT` and
+`IsSecure` (with identically zero bias against every `FaultyParty`), demonstrating that `IsSecure`
+is satisfiable when `ε = 0`. -/
+example : indepFairScheme.IsPPT ∧ indepFairScheme.IsSecure := by
+  refine ⟨⟨?_, isPPT_indepFairParty, isPPT_indepFairParty⟩, ?_⟩
+  · dsimp only [indepFairScheme]
+    realize_ppt
+  intro F _ B _
+  refine ⟨fun _ => 0, Cslib.Crypto.negligible_zero, fun n adv _ => ⟨?_, ?_⟩⟩
+  · simp only [BitSelectionScheme.biasAgainstA, execInteractive, indepFairScheme, indepFairParty,
+      execRounds, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform, PMF.map_bind,
+      PMF.pure_map, PMF.bind_const]
+    simp
+  · simp only [BitSelectionScheme.biasAgainstB, execInteractive, indepFairScheme, indepFairParty,
+      execRounds, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform, PMF.map_bind,
+      PMF.pure_map, PMF.bind_const]
+    simp
+
+/-! ### Computational impossibility witnesses (`CleveComputational`) -/
+
+/-- Checked two-party computational bias lower bound and asymptotic impossibility witness on
+`seqXorScheme` (`1` round, `1 / 2`-consistent): instantiates `cleve_twoParty_bias_lower_bound`
+(bias `≥ (1 - 1 / 2) / (4 * 1 + 1) = 1 / 10` with advice `adv.target ≤ 1`) and
+`cleve_twoParty_impossibility` (`¬ seqXorScheme.IsSecure`) across the `module` boundary. -/
+example (n : ℕ) :
+    (∃ adv : AbortAdvice, adv.target ≤ 1 ∧
+      ((1 / 10 : ℝ) ≤ seqXorScheme.biasAgainstA (cleveFaultyA seqXorScheme) adv n ∨
+       (1 / 10 : ℝ) ≤ seqXorScheme.biasAgainstB (cleveFaultyB seqXorScheme) adv n)) ∧
+      ¬ seqXorScheme.IsSecure := by
+  refine ⟨?_, cleve_twoParty_impossibility seqXorScheme isPPT_seqXorScheme (by norm_num)
+    isEpsConsistent_seqXorScheme⟩
+  obtain ⟨adv, hle, hbias⟩ := cleve_twoParty_bias_lower_bound seqXorScheme n
+  refine ⟨adv, hle, ?_⟩
+  rw [seqXorScheme_honestRun_agree n] at hbias
+  dsimp only [seqXorScheme] at hbias
+  norm_num at hbias
+  exact hbias
+
+private noncomputable def multiXor4Party : InteractiveParty where
+  State := Bool × Bool
+  encState := Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encBool Turing.MultiTapeTM.encBool
+  init _ := (·, false) <$> ProbComp.uniform Bool
+  send _ k st := (if k == 0 then (st.1, st.1) else (st.1, st.2 ^^ st.1), [st.1])
+  recv _ k st msg := (st.1, if k == 0 then msg.getD 0 false else st.2 ^^ msg.getD 0 false)
+  output _ st := st.2
+
+private noncomputable def multiXor4Scheme : MultiBitSelectionScheme 4 where
+  rounds _ := 1
+  roundSteps := [(0, fun _ => true), (1, fun _ => true), (2, fun _ => true), (3, fun _ => true)]
+  party _ := multiXor4Party
+
+private theorem length_encBoolPair_eq (a b c d : Bool) :
+    (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encBool Turing.MultiTapeTM.encBool (a, b)).length
+      = (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encBool Turing.MultiTapeTM.encBool
+        (c, d)).length := by
+  cases a <;> cases b <;> cases c <;> cases d <;> rfl
+
+private theorem isPPT_multiXor4Scheme : multiXor4Scheme.IsPPT := by
+  have hparty : multiXor4Party.IsPPT := by
+    refine ⟨?_, ?_, ?_, ?_, ⟨fun _ => 0, by fun_prop, ?_, ?_⟩⟩
+    · dsimp only [multiXor4Party]
+      realize_ppt
+    · dsimp only [multiXor4Party]
+      realize_ppt
+    · dsimp only [multiXor4Party]
+      realize_ppt
+    · dsimp only [multiXor4Party]
+      realize_ppt
+    · intro n j ⟨a, b⟩
+      rcases h : (multiXor4Party.send n j (a, b)).1 with ⟨x, y⟩
+      change (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encBool Turing.MultiTapeTM.encBool
+        (multiXor4Party.send n j (a, b)).1).length ≤
+        (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encBool Turing.MultiTapeTM.encBool
+          (a, b)).length + 0
+      rw [h, length_encBoolPair_eq x y a b]
+      exact Nat.le_add_right _ _
+    · intro _ _ ⟨a, b⟩
+      change (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encBool Turing.MultiTapeTM.encBool
+        (a, _)).length ≤
+        (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encBool Turing.MultiTapeTM.encBool
+          (a, b)).length + 0
+      rw [length_encBoolPair_eq a _ a b]
+      exact Nat.le_add_right _ _
+  refine ⟨?_, fun _ => hparty, ⟨fun _ => 1, by fun_prop, ?_, ?_⟩⟩
+  · dsimp only [multiXor4Scheme]
+    realize_ppt
+  · intro _ _ _ _
+    simp [multiXor4Scheme, multiXor4Party]
+  · intro _ _ _ ⟨a, b⟩ msg
+    change (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encBool Turing.MultiTapeTM.encBool
+      (a, _)).length ≤
+      (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encBool Turing.MultiTapeTM.encBool
+        (a, b)).length + msg.length + 1
+    rw [length_encBoolPair_eq a _ a b]
+    omega
+
+private theorem agreeProb_multiXor4Scheme (m : ℕ) (i j : Fin 4) :
+    multiXor4Scheme.agreeProb i j m = 1 := by
+  dsimp only [MultiBitSelectionScheme.agreeProb]
+  simp only [MultiBitSelectionScheme.honestRun, ProbComp.eval_bind, ProbComp.eval_pure,
+    PMF.map_bind, PMF.pure_map]
+  have hagree : ∀ st : ∀ k : Fin 4, (multiXor4Scheme.party k).State,
+      (multiXor4Scheme.party i).output m
+          (execMultiRounds multiXor4Scheme m 0
+            (multiXor4Scheme.rounds m * multiXor4Scheme.roundSteps.length) st i) =
+        (multiXor4Scheme.party j).output m
+          (execMultiRounds multiXor4Scheme m 0
+            (multiXor4Scheme.rounds m * multiXor4Scheme.roundSteps.length) st j) := by
+    intro st
+    fin_cases i <;> fin_cases j <;>
+      simp [execMultiRounds, execMultiStep, multiXor4Scheme, multiXor4Party]
+  have hconst : ∀ st : ∀ k : Fin 4, (multiXor4Scheme.party k).State,
+      decide ((multiXor4Scheme.party i).output m
+          (execMultiRounds multiXor4Scheme m 0
+            (multiXor4Scheme.rounds m * multiXor4Scheme.roundSteps.length) st i) =
+        (multiXor4Scheme.party j).output m
+          (execMultiRounds multiXor4Scheme m 0
+            (multiXor4Scheme.rounds m * multiXor4Scheme.roundSteps.length) st j)) = true :=
+    fun st => decide_eq_true (hagree st)
+  simp_rw [hconst, PMF.bind_const]
+  simp
+
+/-- Checked 4-party (`n = 2t`, `t = 2`) broadcast XOR `MultiBitSelectionScheme 4` witness: proves
+`IsPPT`, `IsEpsConsistent (1 / 2)`, PPT preservation `isPPT_twoPartyOfMulti` under `halfSide 4`,
+quantitative partition bias `≥ (1 - 1 / 2) / (4 * 4 + 1) = 1 / 34`, and asymptotic impossibility
+`¬ multiXor4Scheme.IsCoalitionSecure 2` via `cleve_multiparty_two_t_impossibility` (which reduces
+to `cleve_multiparty_half_impossibility`) across the `module` boundary. -/
+example (n : ℕ) :
+    let side := halfSide 4
+    have h0 : side 0 = 0 := by decide
+    have h2 : side 2 = 1 := by decide
+    let S2 := twoPartyOfMulti multiXor4Scheme side 0 h0 2 h2
+    multiXor4Scheme.IsPPT ∧ multiXor4Scheme.IsEpsConsistent (1 / 2) ∧ S2.IsPPT ∧
+      (∃ adv : AbortAdvice, adv.target ≤ 4 ∧
+        ((1 / 34 : ℝ) ≤ S2.biasAgainstA (cleveFaultyA S2) adv n ∨
+         (1 / 34 : ℝ) ≤ S2.biasAgainstB (cleveFaultyB S2) adv n)) ∧
+      ¬ multiXor4Scheme.IsCoalitionSecure 2 := by
+  intro side h0 h2 S2
+  have heval (m : ℕ) (i j : Fin 4) :
+      (((ProbComp.eval (multiXor4Scheme.honestRun m)).map
+        fun out => decide (out i = out j)) true).toReal = 1 := by
+    simpa [MultiBitSelectionScheme.agreeProb] using agreeProb_multiXor4Scheme m i j
+  have hcons : multiXor4Scheme.IsEpsConsistent (1 / 2) := by
+    intro m i j
+    rw [heval m i j]
+    norm_num
+  refine ⟨isPPT_multiXor4Scheme, hcons,
+    isPPT_twoPartyOfMulti multiXor4Scheme isPPT_multiXor4Scheme side 0 h0 2 h2, ?_,
+    cleve_multiparty_two_t_impossibility (t := 2) (by omega) multiXor4Scheme
+      isPPT_multiXor4Scheme (by norm_num) hcons⟩
+  obtain ⟨adv, hle, hbias⟩ :=
+    cleve_multiparty_partition_bias multiXor4Scheme side 0 h0 2 h2 n
+  refine ⟨adv, hle, ?_⟩
+  rw [heval n 0 2] at hbias
+  dsimp only [multiXor4Scheme] at hbias
+  norm_num at hbias
+  exact hbias
+
+/-! ### Concrete-security, finite-control, zero-round, and round-count witnesses -/
+
+section ConcreteCleveWitnesses
+
+open scoped unitInterval NNReal
+
+private theorem prob_or_uniform_bool :
+    (ProbComp.eval ((do
+      let b₁ ← ProbComp.uniform Bool
+      let b₂ ← ProbComp.uniform Bool
+      return (b₁ || b₂)) : ProbComp Bool) true).toReal = 3 / 4 := by
+  simp only [ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform,
+    PMF.bind_apply, PMF.pure_apply, tsum_bool]
+  simp only [Cslib.Probability.PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat,
+    Bool.or_false, Bool.or_true, Bool.true_eq_false, ↓reduceIte, mul_zero, mul_one,
+    zero_add, ENNReal.inv_two_add_inv_two]
+  rw [ENNReal.toReal_add (ENNReal.mul_ne_top (by simp) (by simp)) (by simp),
+    ENNReal.toReal_mul, ENNReal.toReal_inv]
+  norm_num
+
+private noncomputable def zeroBiasedOrParty : InteractiveParty where
+  State := Bool
+  encState := Turing.MultiTapeTM.encBool
+  init _ := do
+    let b₁ ← ProbComp.uniform Bool
+    let b₂ ← ProbComp.uniform Bool
+    return (b₁ || b₂)
+  send _ _ st := (st, [])
+  recv _ _ st _ := st
+  output _ st := st
+
+private noncomputable def zeroBiasedOrScheme : BitSelectionScheme where
+  rounds _ := 0
+  partyA := zeroBiasedOrParty
+  partyB := zeroBiasedOrParty
+
+private theorem isPPT_zeroBiasedOrParty : zeroBiasedOrParty.IsPPT := by
+  refine ⟨?_, ?_, ?_, ?_, ⟨fun _ => 0, by fun_prop, fun _ _ _ => Nat.le_add_right _ _,
+    fun _ _ _ => Nat.le_add_right _ _⟩⟩
+  · dsimp only [zeroBiasedOrParty]; realize_ppt
+  · dsimp only [zeroBiasedOrParty]; realize_ppt
+  · dsimp only [zeroBiasedOrParty]; realize_ppt
+  · dsimp only [zeroBiasedOrParty]; realize_ppt
+
+private theorem isPPT_zeroBiasedOrScheme : zeroBiasedOrScheme.IsPPT :=
+  ⟨by dsimp only [zeroBiasedOrScheme]; realize_ppt,
+    isPPT_zeroBiasedOrParty, isPPT_zeroBiasedOrParty⟩
+
+private theorem honestMarginal_zeroBiasedOrParty (n : ℕ) :
+    (((ProbComp.eval (zeroBiasedOrParty.init n)).map (zeroBiasedOrParty.output n)) true).toReal =
+      3 / 4 := by
+  have hmap : (ProbComp.eval (zeroBiasedOrParty.init n)).map (zeroBiasedOrParty.output n) =
+      ProbComp.eval (zeroBiasedOrParty.init n) := by
+    exact PMF.map_id _
+  rw [hmap]
+  exact prob_or_uniform_bool
+
+/-- Concrete finite-control `FaultyControlProfile` non-vacuity and bidirectional `IsPPT` bridge on
+`cleveFaultyA seqXorScheme` (`cleveAdviceBound = 5` at `n = 0`), plus zero-state rejection. -/
+example :
+    (¬ Turing.MultiTapeTM.ComputesFunInControlTime Turing.MultiTapeTM.encBool
+        Turing.MultiTapeTM.encBool 1 0 (fun _ => 1) id) ∧
+      cleveAdviceBound seqXorScheme 0 = 5 ∧
+      ∃ P : FaultyControlProfile, P.IsPolynomial ∧ P.adviceLen = cleveAdviceBound seqXorScheme ∧
+        WithinFaultyMachine P (cleveFaultyA seqXorScheme) ∧
+        0 < P.init.states ∧ 0 < P.send.states ∧ 0 < P.recv.states ∧ 0 < P.output.states ∧
+        (cleveFaultyA seqXorScheme).IsPPT := by
+  refine ⟨fun h => Nat.not_lt_zero 0 h.pos_states, rfl, ?_⟩
+  obtain ⟨P, hP, hadv, hmach⟩ := exists_faultyControlProfile_of_isPPT (cleveFaultyA seqXorScheme)
+    (isPPT_cleveFaultyA seqXorScheme isPPT_seqXorScheme) (cleveAdviceBound seqXorScheme) (by
+      change Cslib.PolynomiallyBounded fun _ => 5
+      fun_prop)
+  obtain ⟨hs0, hs1, hs2, hs3⟩ := hmach.pos_states
+  exact ⟨P, hP, hadv, hmach, hs0, hs1, hs2, hs3, hmach.isPPT hP⟩
+
+/-- Concrete reference-`p` (`p = 1 / 4`), tighter `cleveAdviceBound` (`5`), fixed-`n = 0`
+`Game.advantage ... (coin (1 / 4))` bound (`1 / 20`), and concrete `1 / 11`-bias refutation on
+`seqXorScheme` (`1` round). -/
+example :
+    (∃ adv : AbortAdvice, (encAbortAdvice adv).length ≤ 5 ∧
+      ((1 / 20 : ℝ) ≤
+          (Cslib.Crypto.Game.advantage
+            (seqXorScheme.corruptAGame ⟨cleveFaultyA seqXorScheme, adv⟩ 0)
+            (coin ⟨1 / 4, by norm_num⟩) : ℝ) ∨
+       (1 / 20 : ℝ) ≤
+          (Cslib.Crypto.Game.advantage
+            (seqXorScheme.corruptBGame ⟨cleveFaultyB seqXorScheme, adv⟩ 0)
+            (coin ⟨1 / 4, by norm_num⟩) : ℝ))) ∧
+      ¬ (∀ adv : AbortAdvice, (encAbortAdvice adv).length ≤ 5 →
+          (Cslib.Crypto.Game.advantage
+            (seqXorScheme.corruptAGame ⟨cleveFaultyA seqXorScheme, adv⟩ 0)
+            (coin ⟨1 / 2, by norm_num⟩) : ℝ) ≤ 1 / 11 ∧
+          (Cslib.Crypto.Game.advantage
+            (seqXorScheme.corruptBGame ⟨cleveFaultyB seqXorScheme, adv⟩ 0)
+            (coin ⟨1 / 2, by norm_num⟩) : ℝ) ≤ 1 / 11) := by
+  have hagree : seqXorScheme.agreeProb 0 = 1 := seqXorScheme_honestRun_agree 0
+  refine ⟨?_, ?_⟩
+  · obtain ⟨adv, hlen, hbias⟩ :=
+      cleve_twoParty_advantage_coin_lower_bound seqXorScheme 0 ⟨1 / 4, by norm_num⟩
+    have hlen5 : (encAbortAdvice adv).length ≤ 5 := hlen.trans_eq rfl
+    rw [hagree] at hbias
+    dsimp only [seqXorScheme] at hbias
+    norm_num at hbias
+    exact ⟨adv, hlen5, hbias⟩
+  · rintro hle
+    obtain ⟨adv, hlen, hbias⟩ :=
+      cleve_twoParty_advantage_coin_lower_bound seqXorScheme 0 ⟨1 / 2, by norm_num⟩
+    have hval : (1 - 1 / 2 - |((⟨1 / 2, by norm_num⟩ : I) : ℝ) - 1 / 2|) /
+        (4 * (1 : ℕ) + 1 : ℝ) = 1 / 10 := by norm_num
+    rw [hagree] at hbias
+    change (1 - 1 / 2 - |((⟨1 / 2, by norm_num⟩ : I) : ℝ) - 1 / 2|) /
+        (4 * (1 : ℕ) + 1 : ℝ) ≤ _ ∨
+      (1 - 1 / 2 - |((⟨1 / 2, by norm_num⟩ : I) : ℝ) - 1 / 2|) /
+        (4 * (1 : ℕ) + 1 : ℝ) ≤ _ at hbias
+    rw [hval] at hbias
+    rcases hbias with h | h <;>
+      linarith [(hle adv (hlen.trans_eq rfl)).1, (hle adv (hlen.trans_eq rfl)).2]
+
+/-- Concrete `cleve_twoParty_rounds_lower_bound` contradiction at `δ = 1 / 101` and fixed-`n = 0`
+finite-control impossibility (`cleve_twoParty_concrete_impossibility`) on `seqXorScheme`, tying
+`(P_A, P_B)` directly to the refuted error surfaces at `p = 1 / 2` (`≤ 1 / 11`) and `p = 1 / 4`
+(`≤ 1 / 21`). -/
+example :
+    (¬ (Cslib.Crypto.Game.IndistinguishableWithin seqXorScheme.corruptAGame
+          (fun _ _ => uniformOfFintype Bool) WithinFaultyControl (fun _ _ => (1 / 101 : ℝ≥0)) ∧
+        Cslib.Crypto.Game.IndistinguishableWithin seqXorScheme.corruptBGame
+          (fun _ _ => uniformOfFintype Bool) WithinFaultyControl (fun _ _ => (1 / 101 : ℝ≥0)))) ∧
+      (∃ P_A P_B : FaultyControlProfile, P_A.IsPolynomial ∧ P_B.IsPolynomial ∧
+        (∀ εA εB : ℕ → FaultyControlProfile → ℝ≥0,
+          max (εA 0 P_A : ℝ) (εB 0 P_B : ℝ) ≤ 1 / 11 →
+          ¬ (Cslib.Crypto.Game.IndistinguishableWithin seqXorScheme.corruptAGame
+                (fun _ _ => coin ⟨1 / 2, by norm_num⟩) WithinFaultyControl εA ∧
+             Cslib.Crypto.Game.IndistinguishableWithin seqXorScheme.corruptBGame
+                (fun _ _ => coin ⟨1 / 2, by norm_num⟩) WithinFaultyControl εB)) ∧
+        (∀ εA εB : ℕ → FaultyControlProfile → ℝ≥0,
+          max (εA 0 P_A : ℝ) (εB 0 P_B : ℝ) ≤ 1 / 21 →
+          ¬ (Cslib.Crypto.Game.IndistinguishableWithin seqXorScheme.corruptAGame
+                (fun _ _ => coin ⟨1 / 4, by norm_num⟩) WithinFaultyControl εA ∧
+             Cslib.Crypto.Game.IndistinguishableWithin seqXorScheme.corruptBGame
+                (fun _ _ => coin ⟨1 / 4, by norm_num⟩) WithinFaultyControl εB))) := by
+  have hagree : seqXorScheme.agreeProb 0 = 1 := seqXorScheme_honestRun_agree 0
+  refine ⟨?_, ?_⟩
+  · rintro ⟨hA, hB⟩
+    obtain ⟨_, _, _, _, _, _, hrounds⟩ :=
+      cleve_twoParty_rounds_lower_bound seqXorScheme isPPT_seqXorScheme
+    have hr := hrounds 0 isEpsConsistent_seqXorScheme hA hB (by norm_num)
+    rw [max_self] at hr
+    dsimp only [seqXorScheme] at hr
+    norm_num at hr
+  · obtain ⟨P_A, P_B, hPA, hPB, _, _, himp⟩ :=
+      cleve_twoParty_concrete_impossibility seqXorScheme isPPT_seqXorScheme
+    refine ⟨P_A, P_B, hPA, hPB, fun εA εB hle => himp 0 ⟨1 / 2, by norm_num⟩ εA εB ?_,
+      fun εA εB hle => himp 0 ⟨1 / 4, by norm_num⟩ εA εB ?_⟩
+    · rw [hagree]
+      refine hle.trans_lt ?_
+      change _ < (1 - 1 / 2 - |(1 / 2 : ℝ) - 1 / 2|) / (4 * (1 : ℕ) + 1)
+      norm_num
+    · rw [hagree]
+      refine hle.trans_lt ?_
+      change _ < (1 - 1 / 2 - |(1 / 4 : ℝ) - 1 / 2|) / (4 * (1 : ℕ) + 1)
+      norm_num
+
+/-- Positive `0`-round concrete `0`-error sufficient condition on `indepFairScheme`: proves
+concrete `Game.IndistinguishableWithin` against a fair coin under `WithinFaultyControl`, exact
+`agreeProb = 1 / 2`, and recovers `indepFairScheme.IsSecure` via `isSecure_of_controlWithin`. -/
+example :
+    Cslib.Crypto.Game.IndistinguishableWithin indepFairScheme.corruptAGame
+        (fun _ _ => uniformOfFintype Bool) WithinFaultyControl (fun _ _ => 0) ∧
+      Cslib.Crypto.Game.IndistinguishableWithin indepFairScheme.corruptBGame
+        (fun _ _ => uniformOfFintype Bool) WithinFaultyControl (fun _ _ => 0) ∧
+      indepFairScheme.agreeProb 0 = 1 / 2 ∧
+      indepFairScheme.IsSecure := by
+  let pHalf : I := ⟨1 / 2, by norm_num⟩
+  have hcoin : ∀ n, (ProbComp.eval (indepFairScheme.partyA.init n)).map
+      (indepFairScheme.partyA.output n) = coin pHalf := fun n => by
+    have heq : (ProbComp.eval (indepFairScheme.partyA.init n)).map
+        (indepFairScheme.partyA.output n) = uniformOfFintype Bool := by
+      change PMF.map id (ProbComp.eval (ProbComp.uniform Bool)) = uniformOfFintype Bool
+      rw [PMF.map_id, ProbComp.eval_uniform]
+    rw [heq, coin_eq_uniformOfFintype (p := pHalf) rfl]
+  obtain ⟨hA, hB, hagree⟩ := zero_rounds_indistinguishableWithin_of_honest_coin indepFairScheme
+    pHalf (fun _ => rfl) hcoin hcoin WithinFaultyControl
+  have hAu : Cslib.Crypto.Game.IndistinguishableWithin indepFairScheme.corruptAGame
+      (fun _ _ => uniformOfFintype Bool) WithinFaultyControl (fun _ _ => 0) := by
+    simpa [coin_eq_uniformOfFintype (p := pHalf) rfl] using hA
+  have hBu : Cslib.Crypto.Game.IndistinguishableWithin indepFairScheme.corruptBGame
+      (fun _ _ => uniformOfFintype Bool) WithinFaultyControl (fun _ _ => 0) := by
+    simpa [coin_eq_uniformOfFintype (p := pHalf) rfl] using hB
+  refine ⟨hAu, hBu, ?_, BitSelectionScheme.isSecure_of_controlWithin indepFairScheme hAu hBu
+    fun _ _ => Cslib.Crypto.negligible_zero⟩
+  rw [hagree 0]
+  norm_num [pHalf]
+
+/-- Zero-round biased coin-flip witness (`zeroBiasedOrScheme`, honest marginals `3 / 4`): verifies
+`agreeProb 0 = 5 / 8` (`IsEpsConsistent (1 / 8)`), the centered independent-product identity
+`1 / 8 = 2 * (1 / 4) * (1 / 4)`, simultaneous honest bias `1 / 4 ≥ 1 / 8` with length-`5`
+non-adaptive advice `⟨false, 0, false⟩`, and fixed-`n = 0` impossibility tied to `(P_A, P_B)` at
+`max (εA 0 P_A) (εB 0 P_B) ≤ 1 / 9`. -/
+example :
+    zeroBiasedOrScheme.IsPPT ∧
+      zeroBiasedOrScheme.honestOutAProb 0 = 3 / 4 ∧
+      zeroBiasedOrScheme.honestOutBProb 0 = 3 / 4 ∧
+      zeroBiasedOrScheme.agreeProb 0 = 5 / 8 ∧
+      zeroBiasedOrScheme.agreeProb 0 - 1 / 2 =
+        2 * (zeroBiasedOrScheme.honestOutAProb 0 - 1 / 2) *
+          (zeroBiasedOrScheme.honestOutBProb 0 - 1 / 2) ∧
+      ((1 / 8 : ℝ) ≤
+          (Cslib.Crypto.Game.advantage
+            (zeroBiasedOrScheme.corruptAGame ⟨cleveFaultyA zeroBiasedOrScheme, ⟨false, 0, false⟩⟩ 0)
+            (coin ⟨1 / 2, by norm_num⟩) : ℝ) ∧
+       (1 / 8 : ℝ) ≤
+          (Cslib.Crypto.Game.advantage
+            (zeroBiasedOrScheme.corruptBGame ⟨cleveFaultyB zeroBiasedOrScheme, ⟨false, 0, false⟩⟩ 0)
+            (coin ⟨1 / 2, by norm_num⟩) : ℝ)) ∧
+      ∃ P_A P_B : FaultyControlProfile, P_A.IsPolynomial ∧ P_B.IsPolynomial ∧
+        ∀ εA εB : ℕ → FaultyControlProfile → ℝ≥0,
+          max (εA 0 P_A : ℝ) (εB 0 P_B : ℝ) ≤ 1 / 9 →
+          ¬ (Cslib.Crypto.Game.IndistinguishableWithin zeroBiasedOrScheme.corruptAGame
+                (fun _ _ => coin ⟨1 / 2, by norm_num⟩) WithinFaultyControl εA ∧
+             Cslib.Crypto.Game.IndistinguishableWithin zeroBiasedOrScheme.corruptBGame
+                (fun _ _ => coin ⟨1 / 2, by norm_num⟩) WithinFaultyControl εB) := by
+  have hA : zeroBiasedOrScheme.honestOutAProb 0 = 3 / 4 := by
+    rw [honestOutAProb_eq_of_rounds_eq_zero zeroBiasedOrScheme rfl]
+    exact honestMarginal_zeroBiasedOrParty 0
+  have hB : zeroBiasedOrScheme.honestOutBProb 0 = 3 / 4 := by
+    rw [honestOutBProb_eq_of_rounds_eq_zero zeroBiasedOrScheme rfl]
+    exact honestMarginal_zeroBiasedOrParty 0
+  have hagree : zeroBiasedOrScheme.agreeProb 0 = 5 / 8 := by
+    rw [agreeProb_eq_of_rounds_eq_zero zeroBiasedOrScheme rfl, hA, hB]
+    norm_num
+  have hcent : zeroBiasedOrScheme.agreeProb 0 - 1 / 2 =
+      2 * (zeroBiasedOrScheme.honestOutAProb 0 - 1 / 2) *
+        (zeroBiasedOrScheme.honestOutBProb 0 - 1 / 2) := by
+    rw [hagree, hA, hB]
+    norm_num
+  obtain ⟨_, hbias⟩ :=
+    biasAgainst_cleveFaulty_zero_rounds zeroBiasedOrScheme rfl ⟨1 / 2, by norm_num⟩
+  rw [hagree] at hbias
+  norm_num at hbias
+  obtain ⟨P_A, P_B, hPA, hPB, _, _, himp⟩ :=
+    cleve_twoParty_concrete_impossibility zeroBiasedOrScheme isPPT_zeroBiasedOrScheme
+  refine ⟨isPPT_zeroBiasedOrScheme, hA, hB, hagree, hcent, hbias, P_A, P_B, hPA, hPB,
+    fun εA εB hle => himp 0 ⟨1 / 2, by norm_num⟩ εA εB ?_⟩
+  rw [hagree]
+  refine hle.trans_lt ?_
+  change _ < (5 / 8 - 1 / 2 - |(1 / 2 : ℝ) - 1 / 2|) / (4 * (0 : ℕ) + 1)
+  norm_num
+
+/-- Multiparty fixed-`n = 0` concrete finite-control impossibility (`(P_A, P_B)`-tied) and
+reference-`p` bounds on `multiXor4Scheme` (`m = 4`, `t = 2`, `4` sequential steps): refutes
+`(WithinFaultyControl, εA/εB)` whenever `max (εA 0 P_A) (εB 0 P_B) ≤ 1 / 35` against `coin (1 / 2)`
+or `≤ 1 / 69` against `coin (1 / 4)` at `n = 0`. -/
+example :
+    let rep₀ : Fin 4 := ⟨0, by omega⟩
+    let rep₁ : Fin 4 := ⟨2, by omega⟩
+    let hrep₀ : halfSide 4 rep₀ = 0 := by decide
+    let hrep₁ : halfSide 4 rep₁ = 1 := by decide
+    let S2 := twoPartyOfMulti multiXor4Scheme (halfSide 4) rep₀ hrep₀ rep₁ hrep₁
+    (multiXor4Scheme.agreeProb rep₀ rep₁ 0 = 1) ∧
+      ∃ P_A P_B : FaultyControlProfile, P_A.IsPolynomial ∧ P_B.IsPolynomial ∧
+        (∀ εA εB : ℕ → FaultyControlProfile → ℝ≥0,
+          max (εA 0 P_A : ℝ) (εB 0 P_B : ℝ) ≤ 1 / 35 →
+          ¬ (Cslib.Crypto.Game.IndistinguishableWithin S2.corruptAGame
+                (fun _ _ => coin ⟨1 / 2, by norm_num⟩) WithinFaultyControl εA ∧
+             Cslib.Crypto.Game.IndistinguishableWithin S2.corruptBGame
+                (fun _ _ => coin ⟨1 / 2, by norm_num⟩) WithinFaultyControl εB)) ∧
+        (∀ εA εB : ℕ → FaultyControlProfile → ℝ≥0,
+          max (εA 0 P_A : ℝ) (εB 0 P_B : ℝ) ≤ 1 / 69 →
+          ¬ (Cslib.Crypto.Game.IndistinguishableWithin S2.corruptAGame
+                (fun _ _ => coin ⟨1 / 4, by norm_num⟩) WithinFaultyControl εA ∧
+             Cslib.Crypto.Game.IndistinguishableWithin S2.corruptBGame
+                (fun _ _ => coin ⟨1 / 4, by norm_num⟩) WithinFaultyControl εB)) := by
+  intro rep₀ rep₁ hrep₀ hrep₁ S2
+  have hagree : multiXor4Scheme.agreeProb rep₀ rep₁ 0 = 1 :=
+    agreeProb_multiXor4Scheme 0 rep₀ rep₁
+  obtain ⟨_, _, P_A, P_B, hPA, hPB, _, _, himp⟩ :=
+    cleve_multiparty_two_t_concrete_impossibility (t := 2) (by omega) multiXor4Scheme
+      isPPT_multiXor4Scheme
+  have hm : multiXor4Scheme.rounds 0 * multiXor4Scheme.roundSteps.length = 4 := rfl
+  refine ⟨hagree, P_A, P_B, hPA, hPB, fun εA εB hle => himp 0 ⟨1 / 2, by norm_num⟩ εA εB ?_,
+    fun εA εB hle => himp 0 ⟨1 / 4, by norm_num⟩ εA εB ?_⟩
+  · rw [hagree, hm]
+    refine hle.trans_lt ?_
+    change _ < (1 - 1 / 2 - |(1 / 2 : ℝ) - 1 / 2|) / (4 * (4 : ℕ) + 1)
+    norm_num
+  · rw [hagree, hm]
+    refine hle.trans_lt ?_
+    change _ < (1 - 1 / 2 - |(1 / 4 : ℝ) - 1 / 2|) / (4 * (4 : ℕ) + 1)
+    norm_num
+
+/-- Concrete multiparty partition `coin (1 / 4)` bound (`1 / 68`) and
+`cleve_multiparty_steps_lower_bound` witness on `multiXor4Scheme` (`n = 0`, `4` sequential steps).
+-/
+example :
+    let rep₀ : Fin 4 := ⟨0, by omega⟩
+    let rep₁ : Fin 4 := ⟨2, by omega⟩
+    let hrep₀ : halfSide 4 rep₀ = 0 := by decide
+    let hrep₁ : halfSide 4 rep₁ = 1 := by decide
+    let S2 := twoPartyOfMulti multiXor4Scheme (halfSide 4) rep₀ hrep₀ rep₁ hrep₁
+    (∃ adv : AbortAdvice, (encAbortAdvice adv).length ≤ cleveAdviceBound S2 0 ∧
+      ((1 / 68 : ℝ) ≤
+          (Cslib.Crypto.Game.advantage
+            (S2.corruptAGame ⟨cleveFaultyA S2, adv⟩ 0)
+            (coin ⟨1 / 4, by norm_num⟩) : ℝ) ∨
+       (1 / 68 : ℝ) ≤
+          (Cslib.Crypto.Game.advantage
+            (S2.corruptBGame ⟨cleveFaultyB S2, adv⟩ 0)
+            (coin ⟨1 / 4, by norm_num⟩) : ℝ))) ∧
+      ¬ (Cslib.Crypto.Game.IndistinguishableWithin S2.corruptAGame
+            (fun _ _ => uniformOfFintype Bool) WithinFaultyControl (fun _ _ => (1 / 41 : ℝ≥0)) ∧
+         Cslib.Crypto.Game.IndistinguishableWithin S2.corruptBGame
+            (fun _ _ => uniformOfFintype Bool) WithinFaultyControl
+            (fun _ _ => (1 / 41 : ℝ≥0))) := by
+  intro rep₀ rep₁ hrep₀ hrep₁ S2
+  refine ⟨?_, ?_⟩
+  · obtain ⟨adv, hlen, hbias⟩ := cleve_multiparty_partition_coin_lower_bound multiXor4Scheme
+      (halfSide 4) rep₀ hrep₀ rep₁ hrep₁ 0 ⟨1 / 4, by norm_num⟩
+    have hm : multiXor4Scheme.rounds 0 * multiXor4Scheme.roundSteps.length = 4 := rfl
+    have hval : (1 - 1 / 2 - |((⟨1 / 4, by norm_num⟩ : I) : ℝ) - 1 / 2|) /
+        (4 * (4 : ℕ) + 1 : ℝ) = 1 / 68 := by norm_num
+    rw [agreeProb_multiXor4Scheme 0 rep₀ rep₁, hm, hval] at hbias
+    dsimp only [S2]
+    exact ⟨adv, hlen, hbias⟩
+  · rintro ⟨hA, hB⟩
+    have hcons : multiXor4Scheme.IsEpsConsistent (1 / 2) := fun n i j => by
+      have h := agreeProb_multiXor4Scheme n i j
+      dsimp only [MultiBitSelectionScheme.agreeProb] at h
+      rw [h]
+      norm_num
+    obtain ⟨_, _, _, _, _, _, hsteps⟩ :=
+      cleve_multiparty_steps_lower_bound multiXor4Scheme isPPT_multiXor4Scheme (halfSide 4)
+        rep₀ hrep₀ rep₁ hrep₁
+    have hs := hsteps 0 hcons hA hB (by norm_num)
+    have hm : multiXor4Scheme.rounds 0 * multiXor4Scheme.roundSteps.length = 4 := rfl
+    rw [max_self, hm] at hs
+    norm_num at hs
+
+private noncomputable def indepFairMulti2 : MultiBitSelectionScheme 2 where
+  rounds _ := 0
+  roundSteps := []
+  party _ := indepFairScheme.partyA
+
+private theorem eval_coalitionInit_indepFairMulti2 (side : Fin 2 → Fin 2) (c : Fin 2)
+    (rep : Fin 2) (hrep : side rep = c) (n : ℕ) :
+    (ProbComp.eval ((coalitionParty indepFairMulti2 side c rep hrep).init n)).map
+        ((coalitionParty indepFairMulti2 side c rep hrep).output n) =
+      uniformOfFintype Bool := by
+  fin_cases rep
+  · have h0 : side 0 = c := hrep
+    simp only [coalitionParty, indepFairMulti2, indepFairScheme, indepFairParty, coalitionInit,
+      OracleComp.pi_succ, OracleComp.pi_zero, ProbComp.eval_map, ProbComp.eval_bind,
+      ProbComp.eval_pure, h0, PMF.map_bind, PMF.pure_map]
+    split_ifs <;>
+      simp [PMF.bind_const, ProbComp.eval_uniform, Function.comp_def, PMF.bind_pure]
+  · have h1 : side (Fin.succ 0) = c := hrep
+    simp only [coalitionParty, indepFairMulti2, indepFairScheme, indepFairParty, coalitionInit,
+      OracleComp.pi_succ, OracleComp.pi_zero, ProbComp.eval_map, ProbComp.eval_bind,
+      ProbComp.eval_pure, h1, PMF.map_bind, PMF.pure_map]
+    split_ifs <;>
+      simp [PMF.bind_const, ProbComp.eval_uniform, Function.comp_def, PMF.bind_pure]
+
+private theorem indepFairMulti2_zero_rounds_within (side : Fin 2 → Fin 2)
+    (rep₀ : Fin 2) (hrep₀ : side rep₀ = 0) (rep₁ : Fin 2) (hrep₁ : side rep₁ = 1) :
+    let S := twoPartyOfMulti indepFairMulti2 side rep₀ hrep₀ rep₁ hrep₁
+    Cslib.Crypto.Game.IndistinguishableWithin S.corruptAGame
+        (fun _ _ => uniformOfFintype Bool) WithinFaultyControl (fun _ _ => 0) ∧
+      Cslib.Crypto.Game.IndistinguishableWithin S.corruptBGame
+        (fun _ _ => uniformOfFintype Bool) WithinFaultyControl (fun _ _ => 0) := by
+  let pHalf : I := ⟨1 / 2, by norm_num⟩
+  obtain ⟨hA, hB, _⟩ := zero_rounds_indistinguishableWithin_of_honest_coin
+    (twoPartyOfMulti indepFairMulti2 side rep₀ hrep₀ rep₁ hrep₁) pHalf
+    (fun _ => rfl)
+    (fun n => by
+      dsimp only [twoPartyOfMulti]
+      rw [eval_coalitionInit_indepFairMulti2 side 0 rep₀ hrep₀ n]
+      exact (coin_eq_uniformOfFintype (p := pHalf) rfl).symm)
+    (fun n => by
+      dsimp only [twoPartyOfMulti]
+      rw [eval_coalitionInit_indepFairMulti2 side 1 rep₁ hrep₁ n]
+      exact (coin_eq_uniformOfFintype (p := pHalf) rfl).symm)
+    WithinFaultyControl
+  exact ⟨by simpa only [coin_eq_uniformOfFintype (p := pHalf) rfl] using hA,
+    by simpa only [coin_eq_uniformOfFintype (p := pHalf) rfl] using hB⟩
+
+/-- Positive `0`-round multiparty coalition-security recovery on `indepFairMulti2`. -/
+example : indepFairMulti2.IsCoalitionSecure 1 :=
+  MultiBitSelectionScheme.isCoalitionSecure_of_controlWithin indepFairMulti2
+    (fun side rep₀ hrep₀ rep₁ hrep₁ _ =>
+      (indepFairMulti2_zero_rounds_within side rep₀ hrep₀ rep₁ hrep₁).1)
+    (fun side rep₀ hrep₀ rep₁ hrep₁ _ =>
+      (indepFairMulti2_zero_rounds_within side rep₀ hrep₀ rep₁ hrep₁).2)
+    (fun _ _ => Cslib.Crypto.negligible_zero)
+
+end ConcreteCleveWitnesses
 
 end CslibFrontierTests.Crypto.MPCCleveLowerBound

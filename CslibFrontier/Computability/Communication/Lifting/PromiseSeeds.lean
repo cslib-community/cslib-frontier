@@ -7,10 +7,10 @@ Authors: Sam McGuire
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Communication.Lifting.SeedList
+public import CslibFrontier.Computability.Communication.Lifting.PairAverage
 public import CslibFrontier.Computability.Communication.Lifting.TripleAverage
+import CslibFrontier.Computability.Communication.Lifting.SeedList
 import CslibFrontier.Foundations.Data.Finset.Expect
-import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Tactic.Linarith
 
 /-!

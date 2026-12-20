@@ -10,11 +10,11 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.Functions
 public import CslibFrontier.Computability.Communication.Information
+public import CslibFrontier.Probability.Product
 public import Mathlib.Analysis.Real.Sqrt
 import CslibFrontier.Computability.Communication.NIH.Disjointness
 import CslibFrontier.Probability.PMF.Expect
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Information complexity lower bound for disjointness (Bar-Yossef–Jayram–Kumar–Sivakumar)
@@ -106,25 +106,25 @@ variable {α β X Y Z ι : Type*}
 /-- Single-coordinate `BJKS` collapsing distribution `D₁(z)`: when `z = false`, Alice gets `false`
 and Bob gets a uniform bit; when `z = true`, Bob gets `false` and Alice gets a uniform bit
 [BarYossefJayramKumarSivakumar2004, Section 6]. -/
-noncomputable def collapsingBitDist (z : Bool) : PMF (Bool × Bool) :=
+@[expose] noncomputable def collapsingBitDist (z : Bool) : PMF (Bool × Bool) :=
   if z then (PMF.uniformOfFintype Bool).map (·, false)
   else (PMF.uniformOfFintype Bool).map (false, ·)
 
 /-- `n`-coordinate `BJKS` collapsing slice `D₁^⊗n(z)` for a fixed vector `z : BitString n`.
 Given `z`, Alice's and Bob's strings are mutually independent. -/
-noncomputable def collapsingSlice (n : ℕ) (z : BitString n) :
+@[expose] noncomputable def collapsingSlice (n : ℕ) (z : BitString n) :
     PMF (BitString n × BitString n) :=
   (PMF.pi fun i => collapsingBitDist (z i)).map fun w => (fun i => (w i).1, fun i => (w i).2)
 
 /-- Marginal input distribution `E_z [collapsingSlice n z]` over `BitString n × BitString n`,
 supported strictly on disjoint pairs (`disjointness x y = true`). -/
-noncomputable def collapsingInputDist (n : ℕ) : PMF (BitString n × BitString n) :=
+@[expose] noncomputable def collapsingInputDist (n : ℕ) : PMF (BitString n × BitString n) :=
   (PMF.uniformOfFintype (BitString n)).bind (collapsingSlice n)
 
 /-- Conditional external information cost of a public-coin protocol `π` over a mixture of input
 slices `slice : ι → PMF (X × Y)` weighted by `ζ : PMF ι`: `∑ i, ζ i * π.externalInfoCost (slice i)`.
 -/
-noncomputable def PublicCoin.condExternalInfoCost [Finite X] [Finite Y] [Fintype ι]
+@[expose] noncomputable def PublicCoin.condExternalInfoCost [Finite X] [Finite Y] [Fintype ι]
     (π : PublicCoin X Y Z) (ζ : PMF ι) (slice : ι → PMF (X × Y)) : ℝ≥0∞ :=
   ∑ i, ζ i * π.externalInfoCost (slice i)
 
@@ -258,7 +258,7 @@ private lemma condExternalInfoCost_eq_tsum [Finite X] [Finite Y] [Fintype ι]
   rw [← Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)]
   refine tsum_congr fun p => ?_
   rw [Finset.mul_sum]
-  refine Finset.sum_congr rfl fun i _ => by ring
+  refine Finset.sum_congr rfl fun i _ => mul_left_comm _ _ _
 
 /-- For every public-coin protocol `π` on `BitString n × BitString n`, the conditional external
 information cost under `collapsingSlice n` is at most its canonical internal information cost under
@@ -440,9 +440,9 @@ theorem and2_condExternalInfoCost_ge (π : PublicCoin Bool Bool Bool) {ε : ℝ}
   simp only [Nat.cast_one, one_mul] at hmain
   refine hmain.trans_eq ?_
   rw [PublicCoin.condExternalInfoCost, PublicCoin.condExternalInfoCost]
-  have hcard : ∀ z : BitString 1,
+  have hcard (z : BitString 1) :
       PMF.uniformOfFintype (BitString 1) z = PMF.uniformOfFintype Bool (e1 z) := by
-    intro z; simp [PMF.uniformOfFintype_apply]
+    simp [PMF.uniformOfFintype_apply]
   have hslice_eq (z : BitString 1) :
       collapsingSlice 1 z = (collapsingBitDist (e1 z)).map (Prod.map e1.symm e1.symm) := by
     ext ⟨x, y⟩
@@ -455,19 +455,8 @@ theorem and2_condExternalInfoCost_ge (π : PublicCoin Bool Bool Bool) {ε : ℝ}
       π₁.externalInfoCost (collapsingSlice 1 z) =
         π.externalInfoCost (collapsingBitDist (e1 z)) := by
     rw [PublicCoin.externalInfoCost_eq, PublicCoin.externalInfoCost_eq]
-    have htsum : ∑' q, π₁ q *
-          ENNReal.ofReal (Communication.externalInfoCost (q.transcriptLaw (collapsingSlice 1 z))) =
-        ∑' p, π p *
-          ENNReal.ofReal (Communication.externalInfoCost
-            ((liftP p).transcriptLaw (collapsingSlice 1 z))) := by
-      classical
-      simp only [π₁, PMF.map_apply]
-      simp_rw [← ENNReal.tsum_mul_right]
-      rw [tsum_comm]
-      refine tsum_congr fun p => ?_
-      rw [tsum_eq_single (liftP p) (fun q hq => by simp [hq])]
-      simp
-    rw [htsum]
+    change ∑' q, (π.map liftP) q * _ = _
+    rw [tsum_map_mul]
     refine tsum_congr fun p => congrArg (π p * ENNReal.ofReal ·) ?_
     rw [hslice_eq z, Protocol.transcriptLaw_eq, Protocol.transcriptLaw_eq, PMF.map_comp]
     let leafEquiv : Fin (liftP p).leafCount ≃ Fin p.leafCount :=
@@ -479,33 +468,19 @@ theorem and2_condExternalInfoCost_ge (π : PublicCoin Bool Bool Bool) {ε : ℝ}
         (Protocol.leaf_map_val Bool.not (Protocol.comap e1 e1 p)
             (e1.symm ab.1) (e1.symm ab.2)).trans
           (by simpa using Protocol.leaf_comap_val e1 e1 p (e1.symm ab.1) (e1.symm ab.2))
-    have hstep1 : Communication.externalInfoCost ((collapsingBitDist (e1 z)).map fun ab =>
-          (e1.symm ab.1, e1.symm ab.2, (liftP p).leaf (e1.symm ab.1) (e1.symm ab.2))) =
-        Communication.externalInfoCost ((collapsingBitDist (e1 z)).map fun ab =>
-          (e1.symm ab.1, e1.symm ab.2, p.leaf ab.1 ab.2)) :=
-      externalInfoCost_map_congr (collapsingBitDist (e1 z)) (fun ab => e1.symm ab.1)
-        (fun ab => e1.symm ab.2) leafEquiv.symm.injective (fun ab _ => hleaf_eq ab)
-    refine hstep1.trans ?_
+    refine (externalInfoCost_map_congr (collapsingBitDist (e1 z)) (fun ab => e1.symm ab.1)
+      (fun ab => e1.symm ab.2) leafEquiv.symm.injective fun ab _ => hleaf_eq ab).trans ?_
     rw [externalInfoCost_map, externalInfoCost_map, mutualInfo_map, mutualInfo_map]
     have hinj : Function.Injective (fun ab : Bool × Bool => (e1.symm ab.1, e1.symm ab.2)) :=
       e1.symm.injective.prodMap e1.symm.injective
-    have eA : entropy ((collapsingBitDist (e1 z)).map
-          fun ab => (e1.symm ab.1, e1.symm ab.2)) = entropy (collapsingBitDist (e1 z)) :=
-      entropy_map_of_injective _ hinj
+    have eA : entropy ((collapsingBitDist (e1 z)).map fun ab => (e1.symm ab.1, e1.symm ab.2)) =
+        entropy ((collapsingBitDist (e1 z)).map fun q => (q.1, q.2)) :=
+      entropy_map_eq_of_comp _ hinj fun _ _ => rfl
     have eAT : entropy ((collapsingBitDist (e1 z)).map
           fun ab => ((e1.symm ab.1, e1.symm ab.2), p.leaf ab.1 ab.2)) =
-        entropy ((collapsingBitDist (e1 z)).map fun ab => (ab, p.leaf ab.1 ab.2)) := by
-      have h1 := entropy_map_of_injective
-        ((collapsingBitDist (e1 z)).map fun ab => ((e1.symm ab.1, e1.symm ab.2), p.leaf ab.1 ab.2))
-        ((e1.prodCongr e1).injective.prodMap Function.injective_id)
-      rw [← h1, PMF.map_comp]
-      congr 2
-    have hmap_id : (collapsingBitDist (e1 z)).map (fun q : Bool × Bool => (q.1, q.2)) =
-        collapsingBitDist (e1 z) := PMF.map_id _
-    have hmap_pair : (collapsingBitDist (e1 z)).map
-          (fun q : Bool × Bool => ((q.1, q.2), p.leaf q.1 q.2)) =
-        (collapsingBitDist (e1 z)).map fun ab => (ab, p.leaf ab.1 ab.2) := rfl
-    rw [eA, eAT, hmap_id, hmap_pair]
+        entropy ((collapsingBitDist (e1 z)).map fun q => ((q.1, q.2), p.leaf q.1 q.2)) :=
+      entropy_map_eq_of_comp _ (hinj.prodMap Function.injective_id) fun _ _ => rfl
+    rw [eA, eAT]
   simp_rw [hcard, hext]
   exact Fintype.sum_equiv e1 _ _ fun _ => rfl
 

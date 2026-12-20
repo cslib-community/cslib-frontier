@@ -15,7 +15,6 @@ public import Mathlib.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -115,12 +114,8 @@ abbrev openProbSimplex (Ω : Type*) [Fintype Ω] : Set (Ω → ℝ) :=
   {p | IsMixedStrategy p ∧ ∀ ω, 0 < p ω}
 
 /-- The closed probability simplex is convex. -/
-theorem convex_probSimplex : Convex ℝ (probSimplex Ω) := by
-  intro p hp q hq a b ha hb hab
-  refine isMixedStrategy_iff.2 ⟨fun ω => add_nonneg (mul_nonneg ha (hp.nonneg ω))
-    (mul_nonneg hb (hq.nonneg ω)), ?_⟩
-  simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, sum_add_distrib, ← mul_sum, hp.sum_eq_one,
-    hq.sum_eq_one, mul_one, hab]
+theorem convex_probSimplex : Convex ℝ (probSimplex Ω) :=
+  convex_setOf_isMixedStrategy
 
 /-- The open probability simplex is convex. -/
 theorem convex_openProbSimplex : Convex ℝ (openProbSimplex Ω) := by
@@ -354,7 +349,8 @@ theorem isProperOn_savageScoringRule_of_convexOn {P : Set (Ω → ℝ)} (hP : P 
     (hd : ∀ p ∈ P, HasFDerivWithinAt G (dotCLM (g p)) P p) :
     (savageScoringRule G g).IsProperOn P :=
   (savageScoringRule_isProperOn_iff hP).2 fun p hp _ hq => by
-    simpa only [dotCLM_apply] using hG.add_le_of_hasFDerivWithinAt hp hq (hd p hp)
+    simpa only [dotCLM_apply] using
+      Cslib.ForMathlib.ConvexOn.add_le_of_hasFDerivWithinAt hG hp hq (hd p hp)
 
 /-- Differentiable sufficient condition for strict propriety: if `G` is strictly convex on
 `P ⊆ probSimplex Ω` and has Fréchet derivative `dotCLM (g p)` within `P` at every `p ∈ P`, then
@@ -466,14 +462,12 @@ theorem isStrictlyProper_quadraticScore {Ω : Type*} [Fintype Ω] :
 [FriedmanResnickSami2007, Exercise 27.7, p. 697]). -/
 theorem quadraticScore_bounds {Ω : Type*} [Fintype Ω] {p : Ω → ℝ} (hp : IsMixedStrategy p)
     (ω : Ω) : -1 ≤ (quadraticScore Ω).score p ω ∧ (quadraticScore Ω).score p ω ≤ 1 := by
-  have hp_le_one (i : Ω) : p i ≤ 1 :=
-    (single_le_sum (fun j _ => hp.nonneg j) (mem_univ i)).trans_eq hp.sum_eq_one
   simp only [quadraticScore_score]
   refine ⟨?_, by
     nlinarith [single_le_sum (fun i _ => sq_nonneg (p i)) (mem_univ ω), sq_nonneg (p ω - 1)]⟩
   have hsum_le : ∑ i, p i ^ 2 ≤ 1 :=
     calc ∑ i, p i ^ 2
-        ≤ ∑ i, p i := sum_le_sum fun i _ => by nlinarith [hp.nonneg i, hp_le_one i]
+        ≤ ∑ i, p i := sum_le_sum fun i _ => by nlinarith [hp.nonneg i, hp.le_one i]
       _ = 1 := hp.sum_eq_one
   linarith [hp.nonneg ω]
 
@@ -506,7 +500,8 @@ theorem isStrictlyProper_brierScore {Ω : Type*} [Fintype Ω] [DecidableEq Ω] :
 
 /-! ### Logarithmic scoring rule -/
 
-/-- The **logarithmic scoring rule**: `S(p, ω) = Real.log (p ω)`
+/-- The logarithmic scoring rule. Only use it on reports with positive
+probability for each outcome in the support of the truth.
 [FriedmanResnickSami2007, §27.4.2, pp. 686–687; GneitingRaftery2007]. -/
 noncomputable def logScore (Ω : Type*) : ScoringRule Ω where
   score p ω := Real.log (p ω)

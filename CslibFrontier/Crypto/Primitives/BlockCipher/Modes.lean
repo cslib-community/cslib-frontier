@@ -7,13 +7,10 @@ module
 -- upstream: candidate
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Foundations.Data.BitString.Basic
-public import CslibFrontier.Probability.BitString.Collision
 public import CslibFrontier.Probability.IID
 public import Mathlib.Data.Fintype.Perm
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.BitString.Collision
 import CslibFrontier.Probability.PMF.EventBind
-import CslibFrontier.Probability.PMF.Uniform
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 /-!
 # Symmetric block-cipher modes of operation, collision lemmas, and mode separations
@@ -79,6 +76,17 @@ standard self-synchronizing feedback mode (not covered in [KatzLindell2020]).
   `cbcBlockDecrypt_dropBlock`, `cfbBlockDecrypt_dropBlock`, `maskBlockDecrypt_dropBlock`:
   single-bit flip and dropped-block error-propagation laws.
 
+## Implementation notes
+
+* `BitString n` uses Mathlib's coordinatewise XOR additive group structure (`BooleanRing Bool`), so
+  every block is self-inverse (`BitString.add_self`) and the masking modes (OFB, CTR) and CFB
+  invert themselves without assuming invertibility of the underlying block function.
+* Indexed stream decryption (`ofbBlockMask`, `ctrBlockMask`) is connected back to list-level
+  encryption (`ofbEncryptBlocks`, `ctrEncryptBlocks`) via blockwise indexing.
+* Multi-block lazy-sampling chain collisions (`toOuterMeasure_badChain_le`) are proved by
+  induction on the message block list using `PMF.toOuterMeasure_bind_failure_le` and the
+  single-step bound `BitString.toOuterMeasure_addRight_mem_list_le`.
+
 ## References
 
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*, 3rd ed.][KatzLindell2020],
@@ -91,6 +99,7 @@ open Probability
 open scoped ENNReal NNReal
 variable {n : ℕ}
 /-! ### Multi-block modes of operation (CBC, OFB, CFB, CTR) -/
+
 /-- **Cipher Block Chaining (CBC) encryption** ([KatzLindell2020], Section 3.6.3, Figure 3.6,
   locator not verified): given block function `f : BitString n → BitString n`, chaining value
   `iv : BitString n`, and plaintext blocks `ms : List (BitString n)`, emits `c₁ = f (iv + m₁)` and
@@ -101,6 +110,7 @@ def cbcEncryptBlocks (f : BitString n → BitString n) :
   | iv, m :: ms =>
     let c := f (iv + m)
     c :: cbcEncryptBlocks f c ms
+
 /-- **Cipher Block Chaining (CBC) decryption** ([KatzLindell2020], Section 3.6.3, Figure 3.6,
   locator not verified): given inverse block function `fInv : BitString n → BitString n`, chaining
   value `iv : BitString n`, and ciphertext blocks `cs : List (BitString n)`, recovers
@@ -109,24 +119,29 @@ def cbcDecryptBlocks (fInv : BitString n → BitString n) :
     BitString n → List (BitString n) → List (BitString n)
   | _, [] => []
   | iv, c :: cs => (iv + fInv c) :: cbcDecryptBlocks fInv c cs
+
 /-- CBC encryption of the empty block list is empty. -/
 @[simp]
 theorem cbcEncryptBlocks_nil (f : BitString n → BitString n) (iv : BitString n) :
     cbcEncryptBlocks f iv [] = [] := rfl
+
 /-- CBC encryption unfolds by encrypting `iv + m` and chaining from `f (iv + m)`. -/
 @[simp]
 theorem cbcEncryptBlocks_cons (f : BitString n → BitString n) (iv m : BitString n)
     (ms : List (BitString n)) :
     cbcEncryptBlocks f iv (m :: ms) = f (iv + m) :: cbcEncryptBlocks f (f (iv + m)) ms := rfl
+
 /-- CBC decryption of the empty block list is empty. -/
 @[simp]
 theorem cbcDecryptBlocks_nil (fInv : BitString n → BitString n) (iv : BitString n) :
     cbcDecryptBlocks fInv iv [] = [] := rfl
+
 /-- CBC decryption unfolds by recovering `iv + fInv c` and chaining from `c`. -/
 @[simp]
 theorem cbcDecryptBlocks_cons (fInv : BitString n → BitString n) (iv c : BitString n)
     (cs : List (BitString n)) :
     cbcDecryptBlocks fInv iv (c :: cs) = (iv + fInv c) :: cbcDecryptBlocks fInv c cs := rfl
+
 /-- CBC encryption preserves the number of blocks. -/
 @[simp]
 theorem length_cbcEncryptBlocks (f : BitString n → BitString n) (iv : BitString n)
@@ -135,6 +150,7 @@ theorem length_cbcEncryptBlocks (f : BitString n → BitString n) (iv : BitStrin
   induction ms generalizing iv with
   | nil => rfl
   | cons m ms ih => simp [ih]
+
 /-- CBC decryption preserves the number of blocks. -/
 @[simp]
 theorem length_cbcDecryptBlocks (fInv : BitString n → BitString n) (iv : BitString n)
@@ -143,6 +159,7 @@ theorem length_cbcDecryptBlocks (fInv : BitString n → BitString n) (iv : BitSt
   induction cs generalizing iv with
   | nil => rfl
   | cons c cs ih => simp [ih]
+
 /-- CBC decryption inverts CBC encryption whenever `fInv` is a left inverse of `f`. -/
 theorem cbcDecryptBlocks_cbcEncryptBlocks {f fInv : BitString n → BitString n}
     (hInv : Function.LeftInverse fInv f) (iv : BitString n) (ms : List (BitString n)) :
@@ -150,6 +167,7 @@ theorem cbcDecryptBlocks_cbcEncryptBlocks {f fInv : BitString n → BitString n}
   induction ms generalizing iv with
   | nil => rfl
   | cons m ms ih => simp [hInv (iv + m), ih]
+
 /-- CBC encryption inverts CBC decryption whenever `fInv` is a right inverse of `f`. -/
 theorem cbcEncryptBlocks_cbcDecryptBlocks {f fInv : BitString n → BitString n}
     (hInv : Function.RightInverse fInv f) (iv : BitString n) (cs : List (BitString n)) :
@@ -157,6 +175,7 @@ theorem cbcEncryptBlocks_cbcDecryptBlocks {f fInv : BitString n → BitString n}
   induction cs generalizing iv with
   | nil => rfl
   | cons c cs ih => simp [hInv c, ih]
+
 /-- For a permutation `π : Equiv.Perm (BitString n)`, CBC decryption with `π.symm` inverts CBC
   encryption with `π`. -/
 @[simp]
@@ -164,21 +183,25 @@ theorem cbcDecryptBlocks_cbcEncryptBlocks_perm (π : Equiv.Perm (BitString n)) (
     (ms : List (BitString n)) :
     cbcDecryptBlocks π.symm iv (cbcEncryptBlocks π iv ms) = ms :=
   cbcDecryptBlocks_cbcEncryptBlocks π.left_inv iv ms
+
 /-- **Output Feedback (OFB) keystream chain** ([KatzLindell2020], Section 3.6.3, Figure 3.8,
   locator not verified): `k` iterations of `yᵢ = f yᵢ₋₁` starting from `y₀ = iv`. -/
 def ofbChain (f : BitString n → BitString n) : BitString n → ℕ → List (BitString n)
   | _, 0 => []
   | iv, k + 1 => f iv :: ofbChain f (f iv) k
+
 /-- **Output Feedback (OFB) encryption** ([KatzLindell2020], Section 3.6.3, Figure 3.8, locator
   not verified): XORs each plaintext block with the corresponding block of
   `ofbChain f iv ms.length`. -/
 def ofbEncryptBlocks (f : BitString n → BitString n) (iv : BitString n)
     (ms : List (BitString n)) : List (BitString n) :=
   List.zipWith (· + ·) (ofbChain f iv ms.length) ms
+
 /-- **Output Feedback (OFB) decryption** is identical to `ofbEncryptBlocks`. -/
 abbrev ofbDecryptBlocks (f : BitString n → BitString n) (iv : BitString n)
     (cs : List (BitString n)) : List (BitString n) :=
   ofbEncryptBlocks f iv cs
+
 /-- `ofbChain f iv k` has length `k`. -/
 @[simp]
 theorem length_ofbChain (f : BitString n → BitString n) (iv : BitString n) (k : ℕ) :
@@ -186,12 +209,14 @@ theorem length_ofbChain (f : BitString n → BitString n) (iv : BitString n) (k 
   induction k generalizing iv with
   | zero => rfl
   | succ k ih => simp [ofbChain, ih]
+
 /-- OFB encryption preserves the number of blocks. -/
 @[simp]
 theorem length_ofbEncryptBlocks (f : BitString n → BitString n) (iv : BitString n)
     (ms : List (BitString n)) :
     (ofbEncryptBlocks f iv ms).length = ms.length := by
   simp [ofbEncryptBlocks]
+
 private theorem zipWith_add_cancel_left :
     ∀ (ks ms : List (BitString n)), ks.length = ms.length →
       List.zipWith (· + ·) ks (List.zipWith (· + ·) ks ms) = ms
@@ -199,6 +224,7 @@ private theorem zipWith_add_cancel_left :
   | k :: ks, m :: ms, h => by
     simp only [List.length_cons, Nat.add_right_cancel_iff] at h
     simp [zipWith_add_cancel_left ks ms h]
+
 /-- OFB decryption inverts OFB encryption for every block function `f`, without requiring `f` to
   be invertible. -/
 @[simp]
@@ -207,6 +233,7 @@ theorem ofbDecryptBlocks_ofbEncryptBlocks (f : BitString n → BitString n) (iv 
     ofbDecryptBlocks f iv (ofbEncryptBlocks f iv ms) = ms := by
   simp only [ofbDecryptBlocks, ofbEncryptBlocks, List.length_zipWith, length_ofbChain, min_self]
   exact zipWith_add_cancel_left (ofbChain f iv ms.length) ms (length_ofbChain f iv ms.length)
+
 /-- **Structural equivalence between OFB and zero-block CBC**: the `k`-block OFB keystream chain
   equals the CBC encryption of `k` all-zero blocks. -/
 theorem ofbChain_eq_cbcEncryptBlocks_replicate_zero (f : BitString n → BitString n)
@@ -215,6 +242,7 @@ theorem ofbChain_eq_cbcEncryptBlocks_replicate_zero (f : BitString n → BitStri
   induction k generalizing iv with
   | zero => rfl
   | succ k ih => simp [ofbChain, List.replicate_succ, ih]
+
 /-- **Cipher Feedback (CFB) encryption**: emits `c₁ = f iv +
   m₁` and feeds the ciphertext block `c₁` into the next block-function call. -/
 def cfbEncryptBlocks (f : BitString n → BitString n) :
@@ -223,30 +251,36 @@ def cfbEncryptBlocks (f : BitString n → BitString n) :
   | iv, m :: ms =>
     let c := f iv + m
     c :: cfbEncryptBlocks f c ms
+
 /-- **Cipher Feedback (CFB) decryption**: recovers `m₁ = f iv
   + c₁` and feeds `c₁` into the next block-function call, using only forward evaluations of `f`. -/
 def cfbDecryptBlocks (f : BitString n → BitString n) :
     BitString n → List (BitString n) → List (BitString n)
   | _, [] => []
   | iv, c :: cs => (f iv + c) :: cfbDecryptBlocks f c cs
+
 /-- CFB encryption of the empty block list is empty. -/
 @[simp]
 theorem cfbEncryptBlocks_nil (f : BitString n → BitString n) (iv : BitString n) :
     cfbEncryptBlocks f iv [] = [] := rfl
+
 /-- CFB encryption unfolds by emitting `f iv + m` and chaining from `f iv + m`. -/
 @[simp]
 theorem cfbEncryptBlocks_cons (f : BitString n → BitString n) (iv m : BitString n)
     (ms : List (BitString n)) :
     cfbEncryptBlocks f iv (m :: ms) = (f iv + m) :: cfbEncryptBlocks f (f iv + m) ms := rfl
+
 /-- CFB decryption of the empty block list is empty. -/
 @[simp]
 theorem cfbDecryptBlocks_nil (f : BitString n → BitString n) (iv : BitString n) :
     cfbDecryptBlocks f iv [] = [] := rfl
+
 /-- CFB decryption unfolds by recovering `f iv + c` and chaining from `c`. -/
 @[simp]
 theorem cfbDecryptBlocks_cons (f : BitString n → BitString n) (iv c : BitString n)
     (cs : List (BitString n)) :
     cfbDecryptBlocks f iv (c :: cs) = (f iv + c) :: cfbDecryptBlocks f c cs := rfl
+
 /-- CFB encryption preserves the number of blocks. -/
 @[simp]
 theorem length_cfbEncryptBlocks (f : BitString n → BitString n) (iv : BitString n)
@@ -255,6 +289,7 @@ theorem length_cfbEncryptBlocks (f : BitString n → BitString n) (iv : BitStrin
   induction ms generalizing iv with
   | nil => rfl
   | cons m ms ih => simp [ih]
+
 /-- CFB decryption preserves the number of blocks. -/
 @[simp]
 theorem length_cfbDecryptBlocks (f : BitString n → BitString n) (iv : BitString n)
@@ -263,6 +298,7 @@ theorem length_cfbDecryptBlocks (f : BitString n → BitString n) (iv : BitStrin
   induction cs generalizing iv with
   | nil => rfl
   | cons c cs ih => simp [ih]
+
 /-- CFB decryption inverts CFB encryption for every block function `f`, without requiring `f` to
   be invertible. -/
 @[simp]
@@ -272,6 +308,7 @@ theorem cfbDecryptBlocks_cfbEncryptBlocks (f : BitString n → BitString n) (iv 
   induction ms generalizing iv with
   | nil => rfl
   | cons m ms ih => simp [ih]
+
 /-- CFB encryption inverts CFB decryption for every block function `f`. -/
 @[simp]
 theorem cfbEncryptBlocks_cfbDecryptBlocks (f : BitString n → BitString n) (iv : BitString n)
@@ -280,42 +317,52 @@ theorem cfbEncryptBlocks_cfbDecryptBlocks (f : BitString n → BitString n) (iv 
   induction cs generalizing iv with
   | nil => rfl
   | cons c cs ih => simp [ih]
+
 /-- **Counter (CTR) mode keystream blocks** ([KatzLindell2020], Section 3.6.3, Figure 3.9, locator
   not verified): evaluates `f (counter iv i)` for `i = 0, …, k - 1`. -/
 def ctrMaskBlocks (f : BitString n → BitString n) (counter : BitString n → ℕ → BitString n)
     (iv : BitString n) (k : ℕ) : List (BitString n) :=
-  (List.range k).map (fun i => f (counter iv i))
+  (List.range k).map fun i => f (counter iv i)
+
 /-- **Counter (CTR) mode encryption** ([KatzLindell2020], Section 3.6.3, Figure 3.9, locator not
   verified): XORs each plaintext block with the corresponding counter mask block. -/
 def ctrEncryptBlocks (f : BitString n → BitString n) (counter : BitString n → ℕ → BitString n)
     (iv : BitString n) (ms : List (BitString n)) : List (BitString n) :=
   List.zipWith (· + ·) (ctrMaskBlocks f counter iv ms.length) ms
+
 /-- **Counter (CTR) mode decryption** is identical to `ctrEncryptBlocks`. -/
 abbrev ctrDecryptBlocks (f : BitString n → BitString n) (counter : BitString n → ℕ → BitString n)
     (iv : BitString n) (cs : List (BitString n)) : List (BitString n) :=
   ctrEncryptBlocks f counter iv cs
+
+section CTR
+
+variable (f : BitString n → BitString n) (counter : BitString n → ℕ → BitString n)
+  (iv : BitString n)
+
 /-- `ctrMaskBlocks f counter iv k` has length `k`. -/
 @[simp]
-theorem length_ctrMaskBlocks (f : BitString n → BitString n)
-    (counter : BitString n → ℕ → BitString n) (iv : BitString n) (k : ℕ) :
+theorem length_ctrMaskBlocks (k : ℕ) :
     (ctrMaskBlocks f counter iv k).length = k := by
   simp [ctrMaskBlocks]
+
 /-- CTR encryption preserves the number of blocks. -/
 @[simp]
-theorem length_ctrEncryptBlocks (f : BitString n → BitString n)
-    (counter : BitString n → ℕ → BitString n) (iv : BitString n) (ms : List (BitString n)) :
+theorem length_ctrEncryptBlocks (ms : List (BitString n)) :
     (ctrEncryptBlocks f counter iv ms).length = ms.length := by
   simp [ctrEncryptBlocks]
+
 /-- CTR decryption inverts CTR encryption for every block function `f` and counter schedule
   `counter`, without requiring `f` to be invertible. -/
 @[simp]
-theorem ctrDecryptBlocks_ctrEncryptBlocks (f : BitString n → BitString n)
-    (counter : BitString n → ℕ → BitString n) (iv : BitString n) (ms : List (BitString n)) :
+theorem ctrDecryptBlocks_ctrEncryptBlocks (ms : List (BitString n)) :
     ctrDecryptBlocks f counter iv (ctrEncryptBlocks f counter iv ms) = ms := by
   simp only [ctrDecryptBlocks, ctrEncryptBlocks, List.length_zipWith, length_ctrMaskBlocks,
     min_self]
   exact zipWith_add_cancel_left (ctrMaskBlocks f counter iv ms.length) ms
     (length_ctrMaskBlocks f counter iv ms.length)
+
+end CTR
 /-! ### Random-function keystream uniformity and lazy-sampling chain collisions -/
 /-- **Zero distinguishing advantage under distinct evaluation points**: for any injective point
   schedule `pts : ι → BitString n`, any two multi-block messages `m₀, m₁ : ι → BitString n`, and
@@ -356,8 +403,7 @@ theorem uniformBlocks_zero : uniformBlocks (n := n) 0 = PMF.pure [] := by
 theorem uniformBlocks_succ (k : ℕ) :
     uniformBlocks (n := n) (k + 1) =
       (PMF.uniformOfFintype (BitString n)).bind fun u => (uniformBlocks k).map (u :: ·) := by
-  simp only [uniformBlocks, PMF.iid, PMF.monad_bind_eq_bind, PMF.map_bind, PMF.map_comp,
-    Function.comp_def, List.ofFn_succ, Fin.cons_zero, Fin.cons_succ]
+  simp [uniformBlocks, PMF.iid, PMF.map_bind, PMF.map_comp, Function.comp_def, List.ofFn_succ]
 
 /-- Reading `k` independent uniform `n`-bit blocks as a function on `Fin k` and converting via
   `List.ofFn` equals `uniformBlocks k`. -/
@@ -433,12 +479,14 @@ theorem toOuterMeasure_badChain_le :
   | b :: bs, ks => by
     classical
     rw [List.length_cons]
+    -- Split off the first-step collision event `iv + b ∈ ks` and bound the continuation on `S0ᶜ`.
     set C : ℝ≥0∞ :=
       ((bs.length * (ks.length + 1) + bs.length.choose 2 : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ n)⁻¹
     set S0 : Set (BitString n) := {iv | iv + b ∈ ks}
     refine le_trans (Probability.PMF.toOuterMeasure_bind_failure_le _ _ S0ᶜ _ C
       fun iv _ hiv => ?_) ?_
-    · have hmap : (uniformBlocks (n := n) (bs.length + 1)).map (iv, ·) =
+    · -- Conditioned on a fresh first input `iv + b ∉ ks`, apply the IH to the tail.
+      have hmap : (uniformBlocks (n := n) (bs.length + 1)).map (iv, ·) =
           ((PMF.uniformOfFintype (BitString n)).bind fun u =>
             (uniformBlocks (n := n) bs.length).map (u, ·)).map fun q => (iv, q.1 :: q.2) := by
         simp only [uniformBlocks_succ, PMF.map_bind, PMF.map_comp, Function.comp_def]
@@ -447,7 +495,8 @@ theorem toOuterMeasure_badChain_le :
       refine le_trans (MeasureTheory.measure_mono fun q => ?_)
         (by simpa only [C, List.length_cons] using toOuterMeasure_badChain_le bs ((iv + b) :: ks))
       simp [goodChain, hiv']
-    · rw [compl_compl]
+    · -- Combine the single-step collision bound with the inductive bound via Pascal's identity.
+      rw [compl_compl]
       calc (PMF.uniformOfFintype (BitString n)).toOuterMeasure S0 + C
           ≤ (ks.length : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ n)⁻¹ + C :=
             add_le_add (BitString.toOuterMeasure_addRight_mem_list_le ks b) le_rfl
@@ -574,11 +623,10 @@ def overlappingStreamBlocks (f step : BitString n → BitString n) (iv : BitStri
   known plaintexts yields `overlappingStreamBlocks f step iv`. -/
 theorem ctrEncryptBlocks_overlapping_nonce (f step : BitString n → BitString n)
     (iv m₀ m₁ m₀' m₁' : BitString n) :
-    let ctr := fun v (i : ℕ) => (step^[i + 1]) v
-    let c₁ := ctrEncryptBlocks f ctr iv [m₀, m₁]
-    let c₂ := ctrEncryptBlocks f ctr (step iv) [m₀', m₁']
-    ((c₁.getD 0 0 + m₀, c₁.getD 1 0 + m₁),
-     (c₂.getD 0 0 + m₀', c₂.getD 1 0 + m₁')) =
+    (((ctrEncryptBlocks f (fun v i => (step^[i + 1]) v) iv [m₀, m₁]).getD 0 0 + m₀,
+      (ctrEncryptBlocks f (fun v i => (step^[i + 1]) v) iv [m₀, m₁]).getD 1 0 + m₁),
+     ((ctrEncryptBlocks f (fun v i => (step^[i + 1]) v) (step iv) [m₀', m₁']).getD 0 0 + m₀',
+      (ctrEncryptBlocks f (fun v i => (step^[i + 1]) v) (step iv) [m₀', m₁']).getD 1 0 + m₁')) =
       overlappingStreamBlocks f step iv := by
   simp [ctrEncryptBlocks, ctrMaskBlocks, List.range_succ, overlappingStreamBlocks]
 /-- Distinguisher for Exercises 3.24 and 3.32 ([KatzLindell2020], locator not verified): checks
@@ -719,8 +767,8 @@ def additiveModeDistinguisher {B α : Type*} [DecidableEq α] : B × (α × α) 
 theorem additiveModeDistinguisher_spec {B α : Type*} [AddCommGroup B] [DecidableEq α]
     {π : B → α} (hπ : Function.Injective π) {δ : B} (hδ : δ ≠ 0) (r : B) :
     additiveModeDistinguisher (additiveModeCipher π δ r 0 0) = false ∧
-      additiveModeDistinguisher (additiveModeCipher π δ r 0 (-δ)) = true := by
-  exact ⟨by simp [additiveModeDistinguisher, additiveModeCipher, hπ.eq_iff, hδ],
+      additiveModeDistinguisher (additiveModeCipher π δ r 0 (-δ)) = true :=
+  ⟨by simp [additiveModeDistinguisher, additiveModeCipher, hπ.eq_iff, hδ],
     by simp [additiveModeDistinguisher, additiveModeCipher]⟩
 /-! ### Transmission error-propagation laws and separations (Exercises 3.29 and 3.30,
   [KatzLindell2020], locator not verified) -/
@@ -762,7 +810,6 @@ theorem maskBlockDecrypt_ofbBlockMask_ofbEncryptBlocks (f : BitString n → BitS
     (iv : BitString n) (ms : List (BitString n)) (c : ℕ → BitString n)
     (hc : ∀ j (hj : j < ms.length), c (j + 1) = (ofbEncryptBlocks f iv ms)[j]'(by simpa)) :
     ∀ j (hj : j < ms.length), maskBlockDecrypt (ofbBlockMask f) iv c (j + 1) = ms[j] := by
-  intro j hj
   have hchain (v : BitString n) (k : ℕ) : ∀ (i : ℕ) (hi : i < k),
       (ofbChain f v k)[i]'(by simpa) = (f^[i + 1]) v := by
     induction k generalizing v with
@@ -771,8 +818,10 @@ theorem maskBlockDecrypt_ofbBlockMask_ofbEncryptBlocks (f : BitString n → BitS
       rintro (_ | i) hi
       · simp [ofbChain]
       · simp [ofbChain, ih (f v) i (Nat.lt_of_succ_lt_succ hi), Function.iterate_succ_apply]
-  simp only [maskBlockDecrypt, ofbBlockMask, hc j hj, ofbEncryptBlocks, List.getElem_zipWith]
-  rw [hchain iv ms.length j hj, ← add_assoc, BitString.add_self, zero_add]
+  intro j hj
+  simp [maskBlockDecrypt, ofbBlockMask, hc j hj, ofbEncryptBlocks, hchain iv ms.length j hj,
+    ← add_assoc]
+
 /-- Indexed CTR decryption agrees with list CTR encryption: if the indexed stream `c` carries the
   list ciphertext `ctrEncryptBlocks f counter iv ms` at positions `1, …, ms.length`, then indexed
   block `j + 1` decrypts to plaintext block `j`, for every counter schedule `counter`. -/
@@ -782,12 +831,12 @@ theorem maskBlockDecrypt_ctrBlockMask_ctrEncryptBlocks (f : BitString n → BitS
     (hc : ∀ j (hj : j < ms.length), c (j + 1) = (ctrEncryptBlocks f counter iv ms)[j]'(by simpa)) :
     ∀ j (hj : j < ms.length), maskBlockDecrypt (ctrBlockMask f counter) iv c (j + 1) = ms[j] := by
   intro j hj
-  simp only [maskBlockDecrypt, ctrBlockMask, hc j hj, ctrEncryptBlocks, ctrMaskBlocks,
-    List.getElem_zipWith, List.getElem_map, List.getElem_range, Nat.add_sub_cancel]
-  rw [← add_assoc, BitString.add_self, zero_add]
+  simp [maskBlockDecrypt, ctrBlockMask, hc j hj, ctrEncryptBlocks, ctrMaskBlocks, ← add_assoc]
+
 private theorem flipCipherBlockBit_of_ne (c : ℕ → BitString n) {b j : ℕ} (i : Fin n) (h : j ≠ b) :
     flipCipherBlockBit c b i j = c j := by
-  funext k; simp [flipCipherBlockBit, h]
+  funext k
+  simp [flipCipherBlockBit, h]
 
 private theorem add_flipCipherBlockBit_self (x : BitString n) (c : ℕ → BitString n) (b : ℕ)
     (i : Fin n) :

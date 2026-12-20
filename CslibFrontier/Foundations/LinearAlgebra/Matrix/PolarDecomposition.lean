@@ -193,6 +193,11 @@ theorem traceNorm_eq_max_re_trace (A : Matrix n n ℂ) :
       (trace_conjTranspose_mul_eq_traceNorm_of_polar A U hU h)
   exact ⟨U, hU, he, fun V hV => he ▸ A.re_trace_conjTranspose_mul_le_traceNorm V hV⟩
 
+/-- The trace norm of a positive semidefinite matrix is its real trace. -/
+theorem PosSemidef.traceNorm_eq_trace_re {A : Matrix n n ℂ} (hA : A.PosSemidef) :
+    A.traceNorm = A.trace.re := by
+  rw [traceNorm, hA.isHermitian.eq, CFC.sqrt_mul_self _ hA.nonneg]
+
 private theorem traceNorm_adjoint_square (A : Matrix n n ℂ) :
     Aᴴ.traceNorm = A.traceNorm := by
   obtain ⟨U, hU, hA⟩ := A.exists_unitary_polar

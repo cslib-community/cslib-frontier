@@ -9,8 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpSwarBTree
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Tactic.Positivity
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
 # Subtree Correctness and Node-Splitting Lemmas for the SWAR B+-Tree
@@ -34,6 +35,13 @@ for the top-down split-only SWAR B+-tree defined in
   proactive node splitting with excess-key split-potential drop.
 * `Cslib.DataStructure.Dictionary.SuccinctWhp.finishLeafInsert_leaf_spec`:
   exact map refinement and count bound for leaf insertion/overwrite.
+* `Cslib.DataStructure.Dictionary.SuccinctWhp.ValidSubtree.rootIdx_lt_alloc`,
+  `Cslib.DataStructure.Dictionary.SuccinctWhp.ValidSubtree.root_metaCount_le`,
+  `Cslib.DataStructure.Dictionary.SuccinctWhp.validSubtree_root_bounds_gen`,
+  `Cslib.DataStructure.Dictionary.SuccinctWhp.rootValsWord_lt`,
+  `Cslib.DataStructure.Dictionary.SuccinctWhp.splitFullNode_bits_lt`,
+  `Cslib.DataStructure.Dictionary.SuccinctWhp.splitFullChild_next_valid`: shared root allocation,
+  count bounds, packed bit-width bounds, and child-split validity preservation.
 
 ## References
 
@@ -193,6 +201,21 @@ private theorem descendToLeaf_reaches_leaf {isRoot : Bool}
           (fun v hv_in => Function.update_of_ne
             (disjoint_iff_ne.mp (hdisj i r hi) v hv_in _ hmem_c) nd' nodes)
           fun q' hq1 hq2 => hmap_other q' (hother i (Fin.val_ne_of_ne hi) q' hq1 hq2)⟩
+
+/-- `descendToLeaf` reaches a valid leaf covering `q` inside `T`'s upper key bound `hi`. -/
+theorem descendToLeaf_leaf {isRoot : Bool}
+    {fpBits W_val tMin alloc lo hi q fuel : ℕ}
+    {nodes : ℕ → BTreeNode} {mapFn : ℕ → Option ℕ} {T : BTreeTree}
+    (ht2 : 2 ≤ tMin) (hcap : 2 * tMin < 2 ^ (fpBits + 2))
+    (hv : ValidSubtree isRoot fpBits W_val tMin alloc nodes lo hi mapFn T)
+    (hhi : hi < 2 ^ fpBits) (hqlo : lo ≤ q) (hqhi : q ≤ hi) (hfuel : T.height ≤ fuel) :
+    ∃ cnt loL hiL,
+      hiL ≤ hi ∧
+      ValidSubtree false fpBits W_val tMin alloc nodes loL hiL mapFn
+        (.leaf (descendToLeaf fpBits W_val tMin nodes fuel T.rootIdx q) cnt) := by
+  obtain ⟨cnt, loL, hiL, _, _, _, _, hhiL, hv_leaf, _⟩ :=
+    descendToLeaf_reaches_leaf ht2 hcap hv hhi hqlo hqhi hfuel
+  exact ⟨cnt, loL, hiL, hhiL, hv_leaf⟩
 
 /-- Rank of a covered key `q` in a valid leaf: `swarRank` returns the partition point `r` of the
 sorted keys, and either lane `r` holds `q` with `mapFn q` its value lane, or no lane holds `q` and
@@ -617,8 +640,8 @@ theorem splitRootIfFull_spec {fpBits W_val tMin : ℕ} {sl : BTreeSlice}
       have hval0 : laneGet W_val (sl.alloc + (sl.alloc + 1) <<< W_val) 0 = sl.alloc := by
         simp [laneGet_eq_div_mod, Nat.shiftLeft_eq, Nat.mod_eq_of_lt hl]
       have hval1 : laneGet W_val (sl.alloc + (sl.alloc + 1) <<< W_val) 1 = sl.alloc + 1 := by
-        simp [laneGet_eq_div_mod, Nat.shiftLeft_eq, Nat.add_mul_div_right, Nat.div_eq_of_lt hl,
-          Nat.mod_eq_of_lt halloc_val]
+        simp [laneGet_eq_div_mod, Nat.shiftLeft_eq, Nat.add_mul_div_right _ _ (Nat.two_pow_pos _),
+          Nat.div_eq_of_lt hl, Nat.mod_eq_of_lt halloc_val]
       have hvals_lt : sl.alloc + (sl.alloc + 1) <<< W_val < 2 ^ ((1 + 1) * W_val) := by
         have := (Nat.succ_mul (sl.alloc + 1) (2 ^ W_val)).symm.trans_le
           (Nat.mul_le_mul_right _ halloc_val)
@@ -689,6 +712,162 @@ theorem finishLeafInsert_leaf_spec {isRoot : Bool} {fpBits W_val tMin leafIdx cn
         · refine .inr ⟨fun j hj => ?_, hmno⟩
           split_ifs
           exacts [hno' j (by omega), hqq.symm, hno' (j - 1) (by omega)]
+
+/-- Root index of a valid subtree is strictly below `alloc`. -/
+theorem ValidSubtree.rootIdx_lt_alloc {isRoot : Bool} {fpBits W_val tMin alloc : ℕ}
+    {nodes : ℕ → BTreeNode} {lo hi : ℕ} {mapFn : ℕ → Option ℕ} {T : BTreeTree}
+    (hv : ValidSubtree isRoot fpBits W_val tMin alloc nodes lo hi mapFn T) :
+    T.rootIdx < alloc :=
+  hv.leafCount_le_card_nodeSet.1 T.rootIdx T.rootIdx_mem_nodeSet
+
+/-- Key count at the root of a valid subtree is at most `2 * tMin - 1`. -/
+theorem ValidSubtree.root_metaCount_le {isRoot : Bool} {fpBits W_val tMin alloc : ℕ}
+    {nodes : ℕ → BTreeNode} {lo hi : ℕ} {mapFn : ℕ → Option ℕ} {T : BTreeTree}
+    (hv : ValidSubtree isRoot fpBits W_val tMin alloc nodes lo hi mapFn T) :
+    metaCount (nodes T.rootIdx).metaWord ≤ 2 * tMin - 1 := by
+  cases T with
+  | leaf idx cnt =>
+    obtain ⟨_, hmeta, hcnt, _⟩ := hv
+    rw [BTreeTree.rootIdx, hmeta, metaCount_mkNodeMeta]
+    exact hcnt
+  | branch idx cnt cs =>
+    obtain ⟨_, hmeta, _, hcnt, _⟩ := hv
+    rw [BTreeTree.rootIdx, hmeta, metaCount_mkNodeMeta]
+    exact hcnt
+
+/-- Packed bit-width and SWAR preconditions at the root of any `ValidSubtree` under scalar
+layout parameters. -/
+theorem validSubtree_root_bounds_gen {isRoot : Bool}
+    {fpBits wValLane tMin wMeta alloc lo hi : ℕ}
+    {nodes : ℕ → BTreeNode} {mapFn : ℕ → Option ℕ} {T : BTreeTree}
+    (ht1 : 1 ≤ tMin) (hmeta_cap : 4 * tMin ≤ 2 ^ wMeta) (hhi : hi < 2 ^ fpBits)
+    (hv : ValidSubtree isRoot fpBits wValLane tMin alloc nodes lo hi mapFn T) :
+    let nd := nodes T.rootIdx
+    let cnt := metaCount nd.metaWord
+    T.rootIdx < alloc ∧
+    cnt ≤ 2 * tMin - 1 ∧
+    nd.metaWord < 2 ^ wMeta ∧
+    nd.keysWord < 2 ^ (cnt * (fpBits + 2)) ∧
+    nd.keysWord < 2 ^ (2 * tMin * (fpBits + 2)) ∧
+    nd.valsWord < 2 ^ (2 * tMin * wValLane) ∧
+    (∀ j < cnt, laneGet (fpBits + 2) nd.keysWord j < 2 ^ fpBits) := by
+  have hpow : ∀ {c w x : ℕ}, c ≤ 2 * tMin → x < 2 ^ (c * w) → x < 2 ^ (2 * tMin * w) :=
+    fun hc hx => hx.trans_le (Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_right _ hc))
+  have hmeta_lt : ∀ {b : Bool} {c : ℕ}, c ≤ 2 * tMin - 1 → mkNodeMeta b c < 2 ^ wMeta := by
+    intro b c hc
+    unfold mkNodeMeta
+    split_ifs <;> omega
+  cases T with
+  | leaf idx c0 =>
+    obtain ⟨hidx, hmeta, hc_le, hkw, hvw, hbounds, _, _⟩ := hv
+    simp only [BTreeTree.rootIdx, hmeta, metaCount_mkNodeMeta]
+    exact ⟨hidx, hc_le, hmeta_lt hc_le, hkw, hpow (by omega) hkw,
+      hpow (by omega) hvw, fun j hj => ((hbounds j hj).2).trans_lt hhi⟩
+  | branch idx c0 cs =>
+    obtain ⟨hidx, hmeta, hdeg, hc_le, hkw, hvw, _, hhi_last, hmono, _, _, _, _⟩ := hv
+    simp only [BTreeTree.rootIdx, hmeta, metaCount_mkNodeMeta]
+    refine ⟨hidx, hc_le, hmeta_lt hc_le, hkw, hpow (by omega) hkw,
+      hpow (by omega) hvw, fun j hj => ?_⟩
+    rcases eq_or_lt_of_le (by omega : j ≤ c0 - 1) with rfl | hlt
+    · exact hhi_last.trans hhi
+    · exact ((hmono j (c0 - 1) hlt (by omega)).trans hhi_last).trans hhi
+
+/-- Packed 2-child root `valsWord` (`alloc + ((alloc + 1) <<< wV)`) fits in `2 * wV` bits when
+`alloc + 2 ≤ 2 ^ wV`. -/
+theorem rootValsWord_lt {wV alloc : ℕ} (h : alloc + 2 ≤ 2 ^ wV) :
+    alloc + ((alloc + 1) <<< wV) < 2 ^ (2 * wV) := by
+  rw [Nat.shiftLeft_eq, two_mul, Nat.pow_add]
+  have hmul : 2 ^ wV + (alloc + 1) * 2 ^ wV = (alloc + 2) * 2 ^ wV := by
+    calc 2 ^ wV + (alloc + 1) * 2 ^ wV
+        = 1 * 2 ^ wV + (alloc + 1) * 2 ^ wV := by rw [Nat.one_mul]
+      _ = (1 + (alloc + 1)) * 2 ^ wV := (Nat.add_mul _ _ _).symm
+      _ = (alloc + 2) * 2 ^ wV := by rw [Nat.add_comm 1, Nat.add_assoc]
+  calc alloc + (alloc + 1) * 2 ^ wV
+      < 2 ^ wV + (alloc + 1) * 2 ^ wV := by omega
+    _ = (alloc + 2) * 2 ^ wV := hmul
+    _ ≤ 2 ^ wV * 2 ^ wV := Nat.mul_le_mul_right _ h
+
+/-- Packed metadata, keys, values, and separator bounds for `splitFullNode` under scalar lane
+widths. -/
+theorem splitFullNode_bits_lt {fp wV t wM : ℕ} {nd : BTreeNode}
+    (ht1 : 1 ≤ t) (hmeta_cap : 4 * t ≤ 2 ^ wM)
+    (hk : nd.keysWord < 2 ^ (2 * t * (fp + 2)))
+    (hvW : nd.valsWord < 2 ^ (2 * t * wV)) :
+    let res := splitFullNode fp wV t nd
+    res.left.metaWord < 2 ^ wM ∧
+    res.left.keysWord < 2 ^ (2 * t * (fp + 2)) ∧
+    res.left.valsWord < 2 ^ (2 * t * wV) ∧
+    res.sep < 2 ^ (fp + 2) ∧
+    res.right.metaWord < 2 ^ wM ∧
+    res.right.keysWord < 2 ^ (2 * t * (fp + 2)) ∧
+    res.right.valsWord < 2 ^ (2 * t * wV) := by
+  have htake {wL m x : ℕ} (hm : m ≤ 2 * t) :
+      wordTakeLow wL m x < 2 ^ (2 * t * wL) :=
+    (wordTakeLow_lt wL m x).trans_le (Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_right wL hm))
+  have hdk_lt : wordDropLow (fp + 2) t nd.keysWord < 2 ^ (2 * t * (fp + 2)) := by
+    rw [wordDropLow_eq_div]
+    exact (Nat.div_le_self _ _).trans_lt hk
+  have hdv_lt : wordDropLow wV t nd.valsWord < 2 ^ (2 * t * wV) := by
+    rw [wordDropLow_eq_div]
+    exact (Nat.div_le_self _ _).trans_lt hvW
+  unfold splitFullNode mkNodeMeta
+  split_ifs
+  all_goals
+    dsimp only
+    exact ⟨by omega, htake (by omega), htake (by omega),
+      Cslib.DataStructure.laneGet_lt (fp + 2) nd.keysWord (t - 1), by omega, hdk_lt, hdv_lt⟩
+
+/-- Validity of both child subtrees after splitting a full child of a valid branch. -/
+theorem splitFullChild_next_valid {isRoot : Bool}
+    {fp wV t idx c0 lo hi : ℕ} {sl : BTreeSlice} {mf : ℕ → Option ℕ}
+    {cs : Fin (c0 + 1) → BTreeTree} {r_fin : Fin (c0 + 1)}
+    (ht2 : 2 ≤ t)
+    (hv : ValidSubtree isRoot fp wV t sl.alloc sl.nodes lo hi mf (.branch idx c0 cs))
+    (hfull : metaCount (sl.nodes (cs r_fin).rootIdx).metaWord = 2 * t - 1) :
+    let sp := splitFullNode fp wV t (sl.nodes (cs r_fin).rootIdx)
+    let nodes3 := Function.update (Function.update (Function.update sl.nodes
+      (cs r_fin).rootIdx sp.left) sl.alloc sp.right) idx
+      ⟨mkNodeMeta false (c0 + 1),
+        wordInsertAt (fp + 2) r_fin.val sp.sep (sl.nodes idx).keysWord,
+        wordInsertAt wV (r_fin.val + 1) sl.alloc (sl.nodes idx).valsWord⟩
+    (∀ u, sl.alloc + 1 ≤ u → nodes3 u = sl.nodes u) ∧
+    ∃ leftT rightT : BTreeTree,
+      leftT.rootIdx = (cs r_fin).rootIdx ∧
+      rightT.rootIdx = sl.alloc ∧
+      metaCount (nodes3 (cs r_fin).rootIdx).metaWord < 2 * t - 1 ∧
+      metaCount (nodes3 sl.alloc).metaWord < 2 * t - 1 ∧
+      leftT.height = (cs r_fin).height ∧
+      rightT.height = (cs r_fin).height ∧
+      sp.sep < childHi (fp + 2) hi c0 (sl.nodes idx).keysWord r_fin.val ∧
+      ValidSubtree false fp wV t (sl.alloc + 1) nodes3
+        (childLo (fp + 2) lo (sl.nodes idx).keysWord r_fin.val) sp.sep mf leftT ∧
+      ValidSubtree false fp wV t (sl.alloc + 1) nodes3 (sp.sep + 1)
+        (childHi (fp + 2) hi c0 (sl.nodes idx).keysWord r_fin.val) mf rightT := by
+  obtain ⟨hidx, _, _, _, _, _, _, _, _, hnot, _, _, hcs⟩ := hv
+  have hne_ci : (cs r_fin).rootIdx ≠ idx := fun h => hnot r_fin (h ▸ (cs r_fin).rootIdx_mem_nodeSet)
+  have hlt := (hcs r_fin).2.leafCount_le_card_nodeSet.1
+  have hchild_lt : (cs r_fin).rootIdx < sl.alloc := hlt _ (cs r_fin).rootIdx_mem_nodeSet
+  set sp := splitFullNode fp wV t (sl.nodes (cs r_fin).rootIdx)
+  set nodes3 := Function.update (Function.update (Function.update sl.nodes
+    (cs r_fin).rootIdx sp.left) sl.alloc sp.right) idx
+    ⟨mkNodeMeta false (c0 + 1),
+      wordInsertAt (fp + 2) r_fin.val sp.sep (sl.nodes idx).keysWord,
+      wordInsertAt wV (r_fin.val + 1) sl.alloc (sl.nodes idx).valsWord⟩
+  obtain ⟨leftT, rightT, hrtL, hrtR, hcntL, hcntR, hhtL, hhtR, _, _, _, _, hsep_chi, _, hvL, hvR⟩ :=
+    splitFullNode_spec (alloc' := sl.alloc + 1) (nodes' := nodes3)
+      (leftIdx := (cs r_fin).rootIdx) (rightIdx := sl.alloc) ht2 (hcs r_fin).2 hfull
+      (Nat.le_succ _) (Nat.lt_succ_of_lt hchild_lt) (Nat.lt_succ_self _) hchild_lt.ne
+      (by update_simp [nodes3, sp])
+      (by update_simp [nodes3, sp])
+      fun v hv_er => by
+        obtain ⟨hne, hm⟩ := mem_erase.mp hv_er
+        have hv_lt := hlt v hm
+        have hv_idx : v ≠ idx := fun h => hnot r_fin (h ▸ hm)
+        exact ⟨by update_simp [nodes3], hne, hv_lt.ne⟩
+  dsimp only [nodes3] at hcntL hcntR
+  refine ⟨fun u hu => ?_, leftT, rightT, hrtL, hrtR, by omega, by omega, hhtL, hhtR,
+    hsep_chi, hvL, hvR⟩
+  update_simp
 
 end Cslib.DataStructure.Dictionary.SuccinctWhp
 

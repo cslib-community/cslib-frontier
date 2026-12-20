@@ -116,8 +116,7 @@ theorem nonempty_replacementDesign_singletonScope16384 :
 total measurement row bounds, and cleared polynomial coefficient `ℓ₁`-norm bounds. -/
 example (e : ScopeIncidence singletonScope16384) (x : Fin 16384 → ℚ) :
     ∃ D : ReplacementDesign singletonScope16384 3 2 0 2 (1 / 2),
-      evalVarReplacementRow 3 2 0 2 D.place (scopeVarOf singletonScope16384) e 0 x =
-        x (scopeVarOf singletonScope16384 e) ∧
+      evalVarReplacementRow 3 2 0 2 D.place ScopeIncidence.var e 0 x = x e.var ∧
       (∀ t g, #(varGroup D.varAssign t g) ≤ 16384) ∧
       ((2 * (D.h * #(measurementIndices 3 2 0 2)) : ℕ) : ℚ) ≤ 16384 := by
   obtain ⟨D⟩ := nonempty_replacementDesign_singletonScope16384

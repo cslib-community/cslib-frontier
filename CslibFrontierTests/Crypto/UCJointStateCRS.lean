@@ -10,6 +10,7 @@ module
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.HidingSteps
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.Ports
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.Protocol
 import CslibFrontier.Probability.PMF.Bind
 import Mathlib.Tactic.NormNum.Prime
@@ -71,7 +72,7 @@ open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.Protocols Cslib.Crypto.Pr
 /-! ### Concrete Schnorr group `d23` (order `11` in `(ZMod 23)ˣ`, generator `2`) -/
 
 private def d23 : schnorrGroups.Desc :=
-  ⟨(23, 11, 2), ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩⟩
+  ⟨23, 11, 2, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩
 
 private def constD23 : ℕ → schnorrGroups.Desc := fun _ => d23
 
@@ -1046,5 +1047,50 @@ example :
   simp [fSt, IdealFunctionality.multiSession, lazySessionStep, fcom, fcomVal, StateT.run,
     ValComState.stepBackdoor, ValComState.backdoorView]
   rfl
+
+-- Regression test for unconstrained `s ≥ sc.rand + qOrd` in `jucIdealSlotNet`:
+-- for `qOrd = 11`, `sc.rand = 2`, `b = true`, and `s = 17`, modular subtraction gives `7`
+-- (`(2 + 11 - 17 % 11) % 11 = 7`), rather than truncating to `0`.
+example :
+    let scMsg : CRSCommitMsg := { c₁ := [], c₂ := [] }
+    let sl : JucCRSSimSlot :=
+      { simCommit := some { msg := scMsg, rand := 2 }, recState := .committed none,
+        extracted := none }
+    let cs : CommitmentState := .active true { opened := true }
+    JointStateCRSInternal.jucIdealSlotNet schnorrGroups d23 ∅
+        (PMF.pure (0 : ZMod (schnorrGroups.order d23))) 3 17 .readOpen sl cs =
+      PMF.pure (.openMsg (some { bit := true, rand := 7 }), none, some cs) ∧
+    JointStateCRSInternal.jucIdealSlotNet schnorrGroups d23 ∅
+        (PMF.pure (0 : ZMod (schnorrGroups.order d23))) 3 17
+        (.deliverOpen { bit := true, rand := 7 }) sl cs =
+      PMF.pure (.ack, some { sl with recState := .opened },
+        some (cs.stepBackdoor .deliverOpen).2) := by
+  simp [JointStateCRSInternal.jucIdealSlotNet, order_d23]
+
+-- Word-port and codec checks for `UCJointStateCRS.Ports`.
+example :
+    let sl : JucCRSSimSlot :=
+      { simCommit := some { msg := { c₁ := [true, false], c₂ := [true] }, rand := 2049 }
+        recState := .committed (some { c₁ := [false, true], c₂ := [] })
+        extracted := some true }
+    jucCRSSimSlotDecoder.decode (encJucCRSSimSlot sl) = sl := rfl
+
+example :
+    let q : Fin 2 × SubSessionInput (Fin 2) CommitmentInput := (1, ⟨⟨1, by decide⟩, .commit true⟩)
+    let r : JucIdealNetR := .inr (some (.opened false))
+    (fcomMultiPartyPort 2).queryDecoder.decode ((fcomMultiPartyPort 2).query q) = q ∧
+      (fcomMultiIdealNetPort 2).replyDecoder.decode ((fcomMultiIdealNetPort 2).reply r) = r ∧
+      (fcomMultiPartyPort 2).queryDecoder.decode
+        [true, true, true, true, true, true, false, true, true, false, true, false] =
+        (1, ⟨⟨1, by decide⟩, .openCom⟩) := by
+  exact ⟨rfl, rfl, rfl⟩
+
+example :
+    let rq : JucCRSRoutedQ 2 :=
+      .inr (.inl ⟨⟨1, by decide⟩, .deliverOpen { bit := true, rand := 2049 }⟩)
+    let rr : JucCRSRoutedR := .inr (.inl (.openMsg (some { bit := false, rand := 2049 })))
+    (jucCRSRealNetPort 2).queryDecoder.decode ((jucCRSRealNetPort 2).query rq) = rq ∧
+      (jucCRSRealNetPort 2).replyDecoder.decode ((jucCRSRealNetPort 2).reply rr) = rr :=
+  ⟨rfl, rfl⟩
 
 end CslibFrontierTests.Crypto.UCJointStateCRS

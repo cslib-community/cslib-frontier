@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Communication.Lifting.TagStep
-public import CslibFrontier.Foundations.BooleanAnalysis.FourierRestriction
-import CslibFrontier.Foundations.Data.Finset.ExpectPi
+public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
+import CslibFrontier.Foundations.BooleanAnalysis.FourierRestriction
 import Mathlib.Algebra.BigOperators.Group.Finset.Powerset
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Tactic.Linarith
@@ -115,15 +115,13 @@ private theorem tagEnergy_insert {J : Finset τ} {i : τ} (hi : i ∉ J)
       have he : (i, j) ∈ insert (i, k) T := h ▸ mem_insert_self _ _
       have hjk := (mem_insert.mp he).resolve_right (nt j)
       obtain rfl : j = k := congrArg Prod.snd hjk
-      have hs := congrArg (fun U => Finset.erase U (i, j)) h
-      simp only [erase_insert (ns j), erase_insert (nt j)] at hs
-      rw [hs]
+      exact Prod.ext rfl ((insert_right_inj (ns j) (nt j)).mp h)
   have hsub : D.image g ⊆ ((insert i J) ×ˢ univ).powerset := by
     intro U hU
     obtain ⟨⟨a, S⟩, hS, rfl⟩ := mem_image.mp hU
     have hSL : S ⊆ ((insert i J) ×ˢ univ) :=
-      fun p hp => mem_product.mpr ⟨mem_insert_of_mem
-        (mem_product.mp (mem_powerset.mp (mem_product.mp hS).2 hp)).1, mem_univ _⟩
+      (mem_powerset.mp (mem_product.mp hS).2).trans
+        (product_subset_product_left (subset_insert _ _))
     apply mem_powerset.mpr
     cases a with
     | none => exact hSL

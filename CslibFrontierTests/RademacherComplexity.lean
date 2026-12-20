@@ -67,7 +67,7 @@ theorem empiricalRademacherComplexity_pm : empiricalRademacherComplexity pm ![()
 /-- Massart's bound for `pm` is `√(2 log 2) ≈ 1.18`, close to the true value `1`. -/
 example : empiricalRademacherComplexity pm ![()] ≤ √(2 * Real.log 2) := by
   have h := empiricalRademacherComplexity_le_of_finset (F := {fun _ => 1, fun _ => -1})
-    (Finset.insert_nonempty _ _) zero_le_one (fun f hf z => by
+    (Finset.insert_nonempty _ _) (B := 1) (fun f hf z => by
       simp only [Finset.mem_insert, Finset.mem_singleton] at hf
       rcases hf with rfl | rfl <;> simp) (by decide) ![()]
   have hcard : ({fun _ => 1, fun _ => -1} : Finset (Unit → ℝ)).card = 2 :=
@@ -138,7 +138,7 @@ example (D : PMF Bool) :
   have hR (S : Fin 10000 → Bool) :
       empiricalRademacherComplexity (two : Set (Bool → ℝ)) S ≤ 2 / 100 := by
     refine (empiricalRademacherComplexity_le_of_finset
-      (Finset.card_pos.1 (card_two ▸ by decide)) zero_le_one
+      (Finset.card_pos.1 (card_two ▸ by decide))
       (fun f hf z =>
         abs_le.2 ⟨by linarith [(mem_Icc_of_mem_two hf z).1], (mem_Icc_of_mem_two hf z).2⟩)
       (by decide) S).trans ?_
@@ -164,7 +164,7 @@ example (D : PMF Bool) :
 class on `Bool` on `100` points is at most `√(4 log (50 e) / 100) < 1 / 2`. -/
 example (C : ConceptClass Bool Bool) (S : Fin 100 → Bool) :
     empiricalRademacherComplexity (signClass C) S ≤ 1 / 2 := by
-  refine (empiricalRademacherComplexity_signClass_le_vc (C := C) (d := 2)
+  refine (empiricalRademacherComplexity_signClass_le_vc (C := C) (d := 2) (by decide)
     (fun W _ => by simpa using W.card_le_univ) (by norm_num) S).trans ?_
   have hlog2 : Real.log 2 < 7 / 10 := by
     have := Real.log_two_lt_d9
@@ -183,11 +183,11 @@ example (C : ConceptClass Bool Bool) (S : Fin 100 → Bool) :
   nlinarith
 
 /-- Every set of booleans has at most two points, so the VC bound applies to every binary class on
-`Bool` with `d = 2`. -/
-example (C : ConceptClass Bool Bool) {m : ℕ} (S : Fin m → Bool) :
+`Bool` with `d = 2` and `m > 0`. -/
+example (C : ConceptClass Bool Bool) {m : ℕ} (hm : 0 < m) (S : Fin m → Bool) :
     empiricalRademacherComplexity (signClass C) S ≤ √(2 * (2 * Real.log (m + 1)) / m) := by
   have h := empiricalRademacherComplexity_signClass_le_add_one (C := C) (d := 2)
-    (fun W _ => by simpa using W.card_le_univ) S
+    (fun W _ => by simpa using W.card_le_univ) hm S
   simpa using h
 
 /-- A single concept has empirical Rademacher complexity `0`. -/
@@ -263,8 +263,8 @@ example (D : PMF (Bool × Bool)) :
     push_cast
     nlinarith
   refine le_trans (Cslib.Probability.PMF.toOuterMeasure_toReal_mono _ ?_)
-    (vc_classification_bound D (C := Set.univ) (d := 2) (fun W _ => by simpa using W.card_le_univ)
-      (by norm_num) (by norm_num) (by norm_num : (0 : ℝ) < 1 / 20))
+    (vc_classification_bound D (C := Set.univ) (d := 2) (by decide)
+      (fun W _ => by simpa using W.card_le_univ) (by norm_num) (by norm_num : (0 : ℝ) < 1 / 20))
   rintro S ⟨h, hlt⟩
   refine ⟨h, Set.mem_univ h, ?_⟩
   have := vc_term_le
@@ -286,7 +286,7 @@ example (D : PMF (Bool × Bool)) {A : Learner Bool Bool 65536} (hA : IsERM A Set
     push_cast
     nlinarith
   refine le_trans (Cslib.Probability.PMF.toOuterMeasure_toReal_mono _ ?_)
-    (hA.vc_agnostic_bound D (d := 2) (fun W _ => by simpa using W.card_le_univ) (by norm_num)
+    (hA.vc_agnostic_bound D (d := 2) (by decide) (fun W _ => by simpa using W.card_le_univ)
       (by norm_num) (by norm_num : (0 : ℝ) < 1 / 20))
   rintro S ⟨c, hlt⟩
   refine ⟨c, Set.mem_univ c, ?_⟩

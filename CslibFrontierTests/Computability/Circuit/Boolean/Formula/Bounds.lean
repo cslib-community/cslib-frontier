@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Circuit.Boolean.Formula.FormulaApproxDegree
 import CslibFrontier.Computability.Circuit.Boolean.Formula.KRW
 import CslibFrontier.Computability.Circuit.Boolean.Formula.ParityComposition
 import CslibFrontier.Computability.Circuit.Boolean.Formula.TalAndreev
+import CslibFrontier.Computability.Circuit.Boolean.PartialKarchmerWigderson
 import CslibFrontier.Foundations.BooleanAnalysis.Degree
 import Mathlib.Tactic.NormNum
 
@@ -150,21 +151,30 @@ example (f : BooleanFunction 2) :
   exact ⟨formulaSize_le_of_parityBlock_nonempty hfree,
     formulaDepth_le_of_parityBlock_nonempty hfree⟩
 
-/-- Concrete pure-`ℕ` Paterson–Zwick (`Γ = 25 / 16`) size and depth composition at `m = 2`,
-`r = 2`, `s = 3` (`k = 8`), where the depth bound is arithmetically non-vacuous (`214 > 180`,
-forcing `formulaDepth (parity 2 ⋄ parity 8) ≥ 2`). -/
+/-- Concrete pure-`ℕ` Paterson–Zwick (`Γ = 25 / 16`) size and depth composition at `m = 2`, `r = 2`,
+including the non-vacuous `s = 3` (`k = 8`) instance (`214 > 180`, forcing
+`formulaDepth (parity 2 ⋄ parity 8) ≥ 2`) and the `k < r` (`k = 0, 1`) and `2 ^ s < r` (`s = 0`)
+boundaries. -/
 example :
     (175 * formulaSize (parity 2) - 126) ^ 16 * 8 ^ 25 ≤
         (400 * formulaSize (parity 2 ⋄ parity 8)) ^ 16 * 2 ^ 25 ∧
       32 * Nat.clog 2 (formulaSize (parity 2)) + 25 * formulaDepth (parity (2 ^ 3)) ≤
-        32 * formulaDepth (parity 2 ⋄ parity (2 ^ 3)) + 50 * Nat.clog 2 2 + 130 := by
+        32 * formulaDepth (parity 2 ⋄ parity (2 ^ 3)) + 50 * Nat.clog 2 2 + 130 ∧
+      (175 * formulaSize (parity 2) - 126) ^ 16 * 0 ^ 25 ≤
+        (400 * formulaSize (parity 2 ⋄ parity 0)) ^ 16 * 2 ^ 25 ∧
+      (175 * formulaSize (parity 2) - 126) ^ 16 * 1 ^ 25 ≤
+        (400 * formulaSize (parity 2 ⋄ parity 1)) ^ 16 * 2 ^ 25 ∧
+      32 * Nat.clog 2 (formulaSize (parity 2)) + 25 * formulaDepth (parity (2 ^ 0)) ≤
+        32 * formulaDepth (parity 2 ⋄ parity (2 ^ 0)) + 50 * Nat.clog 2 2 + 130 := by
   have hsurj : Function.Surjective (parity 2) := by
     rintro (_ | _)
     · exact ⟨![false, false], by decide⟩
     · exact ⟨![true, false], by decide⟩
-  exact ⟨formulaSize_sub_pow_sixteen_mul_pow_le_blockCompose_parity (by decide)
-      (by decide) (parity 2),
-    pz_depth_le_blockCompose_parity_two_pow (by decide) (by decide) hsurj⟩
+  exact ⟨formulaSize_sub_pow_sixteen_mul_pow_le_blockCompose_parity (by decide) (parity 2),
+    pz_depth_le_blockCompose_parity_two_pow (by decide) hsurj,
+    formulaSize_sub_pow_sixteen_mul_pow_le_blockCompose_parity (k := 0) (by decide) (parity 2),
+    formulaSize_sub_pow_sixteen_mul_pow_le_blockCompose_parity (k := 1) (by decide) (parity 2),
+    pz_depth_le_blockCompose_parity_two_pow (by decide) hsurj⟩
 
 end ParityComposition
 
@@ -197,5 +207,33 @@ example :
         norm_num)
     norm_num at h
     omega
+
+/-! ### Canonical `ℕ∞` infima, contradictory partial relations, and `.toNat` bridges -/
+
+/-- Canonical `ℕ∞` boundary checks:
+1. Overlapping sets `X ∩ Y ≠ ∅` evaluate to `⊤` under both `sepFormulaDepth` and `sepFormulaSize`
+   (and agree with `Protocol.ecomplexity DiffersAt X Y = ⊤`).
+2. `partialFormulaDepth` and `partialFormulaSize` agree with `formulaDepth` and `formulaSize` on
+   total functions, and `natCast_formulaSize` / `natCast_b2FormulaSize` agree with
+   `Formula.minLeafSize`. -/
+example :
+    let X : Set (BitString 1) := {![false]}
+    let Y : Set (BitString 1) := {![false]}
+    sepFormulaDepth X Y = ⊤ ∧
+    sepFormulaSize X Y = ⊤ ∧
+    sepFormulaDepth X Y =
+      Cslib.Communication.Protocol.ecomplexity Cslib.Communication.DiffersAt X Y ∧
+    (formulaSize (parity 2) : ℕ∞) = Formula.minLeafSize Boolean.interpretation (parity 2) ∧
+    (b2FormulaSize (parity 2) : ℕ∞) = Formula.minLeafSize (fullInterpretation (k := 2)) (parity 2) ∧
+    partialFormulaSize (fun x => some (parity 2 x)) = formulaSize (parity 2) ∧
+    partialFormulaDepth (fun x => some (parity 2 x)) = formulaDepth (parity 2) := by
+  intro X Y
+  have hoverlap : ¬ Disjoint X Y := fun h =>
+    Set.disjoint_left.1 h (Set.mem_singleton (![false] : BitString 1))
+      (Set.mem_singleton (![false] : BitString 1))
+  exact ⟨sepFormulaDepth_eq_top_iff.2 hoverlap, sepFormulaSize_eq_top_iff.2 hoverlap,
+    sepFormulaDepth_eq_ecomplexity X Y, natCast_formulaSize (parity 2),
+    natCast_b2FormulaSize (parity 2), partialFormulaSize_some (parity 2),
+    partialFormulaDepth_some (parity 2)⟩
 
 end CslibFrontierTests.Computability.Circuit.Boolean.Formula.Bounds

@@ -8,13 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Communication.Lifting.DangerousProbability
-public import CslibFrontier.Computability.Communication.Lifting.Dangerous
 public import CslibFrontier.Computability.Communication.Lifting.DensitySimulation
 public import CslibFrontier.Computability.Communication.Lifting.UnsafeWitness
-public import CslibFrontier.Computability.Communication.Lifting.RatioWitness
-public import CslibFrontier.Computability.Communication.Lifting.RatioProbability
-public import CslibFrontier.Computability.Communication.Lifting.RatioCounting
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Computability.Communication.Lifting.RatioCounting
+import CslibFrontier.Computability.Communication.Lifting.RatioProbability
+import CslibFrontier.Computability.Communication.Lifting.RatioWitness
 import CslibFrontier.Tactic.LinarithCast
 
 /-!

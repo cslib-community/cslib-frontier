@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.Lifting.MaskEnergy
 public import CslibFrontier.Computability.Communication.Lifting.MaskLocal
-import CslibFrontier.Foundations.Data.Finset.ExpectPi
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Tactic.Positivity
 

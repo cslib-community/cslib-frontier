@@ -17,9 +17,11 @@ public import CslibFrontier.Algorithms.Lean.Query.ThreeSum.LinearDecisionTree.KS
 /-!
 # Deterministic Linear Decision Trees for Real 3SUM, Convolution-3SUM, and `k`-SUM
 
-Umbrella module re-exporting deterministic linear decision tree upper bounds over arbitrary ordered
-abelian groups and ordered fields (in particular `ℝ`, and unrestricted `ℤ` via `ℤ ↪ ℝ`) in CSLib's
-query-complexity monad `Cslib.FreeM` (`Cslib.Algorithms.Lean.Query.FreeM`):
+Umbrella module re-exporting deterministic linear decision tree upper bounds over `ℝ` (and
+unrestricted `ℤ` via `ℤ ↪ ℝ`) for the headline 3SUM, Convolution-3SUM, and `k`-SUM algorithms in
+CSLib's query-complexity monad `Cslib.FreeM` (`Cslib.Algorithms.Lean.Query.FreeM`), built on
+polymorphic query/permutation helpers over ordered abelian groups and hyperplane-arrangement
+counting bounds over ordered fields:
 
 * `CslibFrontier.Algorithms.Lean.Query.ThreeSum.LinearDecisionTree.Model`: arity-certified ternary
   linear sign queries (`LinearQuery`, `LinearSignQuery`, `honestLinearOracle`, `weakenLinear`).

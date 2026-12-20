@@ -19,7 +19,6 @@ import CslibFrontier.Foundations.Quantum.DensityMatrix.Pure
 import CslibFrontier.Foundations.Quantum.DensityMatrix.RelativeEntropyDomination
 import CslibFrontier.Foundations.Quantum.Naimark
 import Mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Commute
-import Mathlib.Analysis.SpecialFunctions.Log.NegMulLog
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -82,21 +81,6 @@ open scoped MatrixOrder ComplexOrder
 
 /-! ### Private Matrix, Trace, and Entropy Helpers -/
 
-private theorem trace_mul_im_eq_zero_of_isHermitian {ι : Type*} [Fintype ι]
-    {A B : Matrix ι ι ℂ} (hA : A.IsHermitian) (hB : B.IsHermitian) :
-    (A * B).trace.im = 0 := by
-  have hstar : star (A * B).trace = (A * B).trace := by
-    rw [← Matrix.trace_conjTranspose, Matrix.conjTranspose_mul, hA.eq, hB.eq,
-      Matrix.trace_mul_comm]
-  have hre : (star (A * B).trace).im = (A * B).trace.im := congrArg Complex.im hstar
-  rw [Complex.star_def, Complex.conj_im] at hre
-  linarith
-
-private theorem trace_mul_eq_ofReal_re_of_isHermitian {ι : Type*} [Fintype ι]
-    {A B : Matrix ι ι ℂ} (hA : A.IsHermitian) (hB : B.IsHermitian) :
-    (A * B).trace = ((A * B).trace.re : ℂ) :=
-  Complex.ext rfl (by rw [Complex.ofReal_im, trace_mul_im_eq_zero_of_isHermitian hA hB])
-
 private theorem trace_mul_re_le_of_le {ι : Type*} [Fintype ι]
     {A B R : Matrix ι ι ℂ} (hAB : A ≤ B) (hR : R.PosSemidef) :
     (A * R).trace.re ≤ (B * R).trace.re := by
@@ -104,15 +88,6 @@ private theorem trace_mul_re_le_of_le {ι : Type*} [Fintype ι]
     (Complex.nonneg_iff.mp ((Matrix.le_iff.mp hAB).trace_mul_nonneg hR)).1
   rw [Matrix.sub_mul, Matrix.trace_sub, Complex.sub_re] at hnn
   linarith
-
-private theorem nonempty_of_isDensityMatrix {ι : Type*} [Fintype ι]
-    {ρ : Matrix ι ι ℂ} (hρ : IsDensityMatrix ρ) : Nonempty ι := by
-  by_contra h
-  rw [not_nonempty_iff] at h
-  have h0 : ρ.trace = 0 := by
-    simp only [Matrix.trace, Matrix.diag, Finset.univ_eq_empty, Finset.sum_empty]
-  rw [hρ.trace_eq_one] at h0
-  exact one_ne_zero h0
 
 private theorem isDensityMatrix_maximallyMixed {ι : Type*} [Fintype ι] [DecidableEq ι]
     [Nonempty ι] :
@@ -168,8 +143,8 @@ private theorem relativeEntropyReal_blockDiagonal_unitMat {α : Type*} [Fintype 
         (Matrix.blockDiagonal fun a => unitMat (q a)) =
       ∑ a, p a * (Real.log (p a) - Real.log (q a)) := by
   unfold relativeEntropyReal
-  rw [Matrix.cfc_blockDiagonal Real.log _ (fun a => unitMat_isHermitian (p a)),
-    Matrix.cfc_blockDiagonal Real.log _ (fun a => unitMat_isHermitian (q a))]
+  rw [Cslib.ForMathlib.Matrix.cfc_blockDiagonal Real.log _ (fun a => unitMat_isHermitian (p a)),
+    Cslib.ForMathlib.Matrix.cfc_blockDiagonal Real.log _ (fun a => unitMat_isHermitian (q a))]
   have hsub :
       Matrix.blockDiagonal (fun a => cfc Real.log (unitMat (p a))) -
         Matrix.blockDiagonal (fun a => cfc Real.log (unitMat (q a))) =
@@ -204,7 +179,7 @@ private theorem vonNeumannEntropy_blockDiagonal {ι X : Type*} [Fintype ι] [Dec
     [Fintype X] [DecidableEq X] (A : X → Matrix ι ι ℂ) (hA : ∀ x, (A x).IsHermitian) :
     vonNeumannEntropy (Matrix.blockDiagonal A) = ∑ x, vonNeumannEntropy (A x) := by
   unfold vonNeumannEntropy
-  rw [Matrix.cfc_blockDiagonal Real.log A hA, ← Matrix.blockDiagonal_mul,
+  rw [Cslib.ForMathlib.Matrix.cfc_blockDiagonal Real.log A hA, ← Matrix.blockDiagonal_mul,
     Matrix.trace_blockDiagonal, Complex.re_sum, ← Finset.sum_neg_distrib, Finset.sum_div]
 
 private theorem vonNeumannEntropy_smul_pureState {ι : Type*} [Fintype ι] [DecidableEq ι]
@@ -656,8 +631,8 @@ private theorem ccyzKraus_inl_sum {A B ι : Type*} [Fintype A] [Fintype B] [Fint
         simp only [Matrix.mul_assoc]
         rw [← Matrix.mul_assoc (N.sqrtEffect y), N.sqrtEffect_mul_self y]
       rw [hmul]
-    exact htr.trans
-      (trace_mul_eq_ofReal_re_of_isHermitian (N.posSemidef y).isHermitian hVXV.isHermitian)
+    exact htr.trans (Cslib.ForMathlib.Matrix.IsHermitian.ofReal_re_trace_mul
+      (N.posSemidef y).isHermitian hVXV.isHermitian).symm
   · have hne : ¬(((), some y) = a ∧ ((), some y) = b) := fun h => hab ⟨h.left.symm, h.right.symm⟩
     simp only [Matrix.single_apply, hne, ite_false, Finset.sum_const_zero]
 
@@ -1143,8 +1118,8 @@ private theorem vonNeumannEntropy_postMeasurement_rankOne {A ι : Type*} [Fintyp
         have h2 : (M.sqrtEffect x * ρ * M.sqrtEffect x).trace = (M.effect x * ρ).trace := by
           rw [Matrix.trace_mul_cycle, M.sqrtEffect_mul_self x]
         rw [← h1, h2]
-        exact trace_mul_eq_ofReal_re_of_isHermitian (M.posSemidef x).isHermitian
-          hρ.posSemidef.isHermitian
+        exact (Cslib.ForMathlib.Matrix.IsHermitian.ofReal_re_trace_mul
+          (M.posSemidef x).isHermitian hρ.posSemidef.isHermitian).symm
       rw [hform, htr]
     rw [hblk, vonNeumannEntropy_smul_pureState (M.densityProb ρ x) hunorm]
   · have hdp : M.densityProb ρ x = 0 := by

@@ -442,7 +442,7 @@ theorem cycle4Profile_optimal_at_two :
   have hnd : NoDoubleEdges cycle4Profile := fun u v huv hvu => by
     fin_cases u <;> fin_cases v <;> simp [cycle4Profile] at huv hvu
   have hopt_prof : IsSocialOptimum 2 cycle4Profile :=
-    hnd.isSocialOptimum_iff_isOptimalNetwork.mpr hopt_net
+    (hnd.isSocialOptimum_iff_isOptimalNetwork (by norm_num)).mpr hopt_net
   have hsc : socialCost 2 cycle4Profile = 24 := by
     have hopt_eq : socialCost 2 cycle4Profile = networkCost 2 (⊤ : SimpleGraph (Fin 4)) := by
       have he1 := hopt_prof completeProfile
@@ -531,5 +531,14 @@ theorem fin4_internalPath4_poa_bounds :
     hs.socialCost_le_three_diam_sub_one_mul (by norm_num) hstar_conn,
     hs.socialECost_le_three_mul_sqrt_four_add_one_sub_one_mul (by norm_num) _,
     hs.socialECost_le_six_mul_sqrt_add_two_mul (by norm_num) _⟩
+
+-- Non-vacuous check for `networkECost_formedGraph_le` and `isOptimalNetwork_iff_forall_profile`
+-- under `0 ≤ α`.
+example : networkECost 2 (formedGraph cycle4Profile) ≤ socialECost 2 cycle4Profile ∧
+    ∀ s' : Profile (Fin 4), networkECost 2 (formedGraph cycle4Profile) ≤ socialECost 2 s' := by
+  have hopt_net : IsOptimalNetwork 2 (formedGraph cycle4Profile) :=
+    isOptimalNetwork_two_iff.mpr ⟨connected_cycle4Profile, diam_cycle4Profile⟩
+  exact ⟨networkECost_formedGraph_le 2 (by norm_num) cycle4Profile,
+    (isOptimalNetwork_iff_forall_profile (by norm_num)).mp hopt_net⟩
 
 end CslibFrontierTests.GameTheory.LocalConnectionBounds

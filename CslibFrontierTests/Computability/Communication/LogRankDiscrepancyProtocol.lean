@@ -8,10 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Communication.LogRankDiscrepancyProtocol
-import CslibFrontier.Computability.Communication.Operations
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
-import Mathlib.Data.ZMod.Basic
-import Mathlib.LinearAlgebra.Matrix.Rank
 
 /-!
 # Tests for `CslibFrontier.Computability.Communication.LogRankDiscrepancyProtocol`
@@ -208,7 +205,8 @@ example :
     exact h
   have hr2 : (communicationMatrix (ZMod 2) multiStepMat).rank = 2 := le_antisymm hr_le hr_ge
   have hcon : SubmatrixMinorityContraction (ZMod 2) multiStepMat 3 (fun r => 4 * Nat.sqrt r) := by
-    intro S T hS hT r hgt
+    intro S T hS hT hgt
+    set r := (communicationMatrix (ZMod 2) fun (x : S) (y : T) => multiStepMat x.val y.val).rank
     have hr1 : 1 ≤ r := by
       by_contra h0
       have hM0 := Matrix.rank_eq_zero_iff.mp (show r = 0 by omega)

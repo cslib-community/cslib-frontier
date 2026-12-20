@@ -257,7 +257,7 @@ theorem isDepthTwoOverWeights_eval_embedUpdate_circuitBottom_const {κ : Type*} 
 selections `σ : κ → τ` and assignments `w : Fin n → Bool` gives at most
 `|κ → τ| * 2 ^ n * (4 * (1 / |τ|) * c.size * √n)`. -/
 theorem sum_circuitBottomUnforcedConstCount_blockLiveSet_le {κ τ : Type*}
-    [Fintype κ] [DecidableEq κ] [Fintype τ] (c : Circuit signature n t)
+    [Fintype κ] [DecidableEq κ] [Fintype τ] [Nonempty τ] (c : Circuit signature n t)
     (blockVar : κ → τ → Fin n)
     (hinj : ∀ j₁ t₁ j₂ t₂, blockVar j₁ t₁ = blockVar j₂ t₂ → j₁ = j₂ ∧ t₁ = t₂) :
     (∑ σ : κ → τ, ∑ w : Fin n → Bool,
@@ -270,7 +270,7 @@ theorem sum_circuitBottomUnforcedConstCount_blockLiveSet_le {κ τ : Type*}
 selections `σ : κ → τ` and assignments `w : Fin n → Bool` gives at most
 `|κ → τ| * 2 ^ n * (4 * c.wireCount * (1 / |τ|) * √(1 / |τ|))`. -/
 theorem sum_circuitBottomUnforcedAtMostOneCount_blockLiveSet_le {κ τ : Type*}
-    [Fintype κ] [DecidableEq κ] [Fintype τ] (c : Circuit signature n t)
+    [Fintype κ] [DecidableEq κ] [Fintype τ] [Nonempty τ] (c : Circuit signature n t)
     (blockVar : κ → τ → Fin n)
     (hinj : ∀ j₁ t₁ j₂ t₂, blockVar j₁ t₁ = blockVar j₂ t₂ → j₁ = j₂ ∧ t₁ = t₂) :
     (∑ σ : κ → τ, ∑ w : Fin n → Bool,

@@ -7,12 +7,14 @@ Authors: Sam McGuire
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
-public import CslibFrontier.Computability.Pebbling.DegreeGap
 public import CslibFrontier.Computability.Communication.Protocol
+public import CslibFrontier.Computability.Pebbling.Clause
+public import CslibFrontier.Computability.Pebbling.Reversible
+public import CslibFrontier.Init
 public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Computability.Communication.Lifting.ProtocolRank
 import CslibFrontier.Computability.Communication.Lifting.RankGap
+import CslibFrontier.Computability.Pebbling.DegreeGap
 
 /-!
 # Lifting the reversible pebbling price

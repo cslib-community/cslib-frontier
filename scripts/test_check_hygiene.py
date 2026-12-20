@@ -132,16 +132,22 @@ class CheckHygieneTests(unittest.TestCase):
                 self.assertEqual(len(errors), 1)
                 self.assertIn(f"exceeds its allowlisted cap {low}", errors[0])
 
-    def test_option_budget_in_a_comment_is_ignored(self) -> None:
-        for spec, kw, above, *_ in self.OPTION_CASES:
+    def test_quoted_or_commented_budgets_cannot_justify_caps(self) -> None:
+        for spec, kw, above, *_, check_stale in self.OPTION_CASES:
             with self.subTest(option=spec.option):
+                example = f"set_option {spec.option} {above} in"
+                rel = "CslibFrontier/Quoted.lean"
                 p = self.write(
-                    "CslibFrontier/Commented.lean",
-                    "module\n-- upstream: candidate\n\n"
-                    f"-- An earlier version used set_option {spec.option} {above * 10} here.\n"
-                    "theorem demo : True := trivial\n",
+                    rel, "module\n-- upstream: candidate\n\n"
+                    f'-- An earlier version used {example} here.\n'
+                    f'def line := "{example}"\n'
+                    f'def raw := r#""{example}""#\n'
+                    f'def fmt := s!"\\{{ {example} {{1}}"\n'
+                    f'def braced := "{{(by {example} exact 0 : Nat)}}"\n'
+                    f'def nested := s!"{{"{example}"}}"\n',
                 )
                 self.assertEqual(check_hygiene.check_file(p, root=self.root, **{kw: {}}), [])
+                self.assertIn("has no budget above", check_stale({rel: above}, self.root)[0])
 
     def test_stale_option_allowlist_entries_are_reported(self) -> None:
         for spec, _, above, small, _, excess, _, _, _, check_stale in self.OPTION_CASES:
@@ -205,27 +211,35 @@ class CheckHygieneTests(unittest.TestCase):
                         "set_option maxRecDepth\n  1000 in\nexample : True := trivial"):
             with self.subTest(setting=setting):
                 p = self.write("CslibFrontier/Big.lean", "module\n-- upstream: candidate\n"
-                               + "\n" * 5 + setting + "\n")
+                               "/-- Routine declaration documentation. -/\n"
+                               + setting + "\n")
                 errors = check_hygiene.check_file(p, root=self.root)
                 self.assertTrue(any("justifying comment" in e for e in errors), errors)
 
     def test_options_in_interpolated_terms_are_checked(self) -> None:
         # Interpolation braces contain executable Lean terms, including tactic proofs.
-        for option, value, default in (("maxHeartbeats", 400000, 200000), ("maxRecDepth", 1000, 512)):
-            with self.subTest(option=option):
-                p = self.write(
-                    "CslibFrontier/Interpolation.lean",
-                    "module\n-- upstream: candidate\n" + "\n" * 5
-                    + f'def text := s!"{{(by set_option {option} {value} '
-                    'in exact (0 : Nat))}"\n',
-                )
-                errors = check_hygiene.check_file(p, root=self.root, heartbeat_caps={},
-                                                  rec_depth_caps={})
-                self.assertEqual(len(errors), 2, errors)
-                self.assertTrue(all(e.startswith("CslibFrontier/Interpolation.lean:8:")
-                                    for e in errors), errors)
-                self.assertIn("requires a justifying comment", errors[0])
-                self.assertIn(f"exceeds the {default} default", errors[1])
+        for spec, _, value, *_, check_stale in self.OPTION_CASES:
+            budget = f"set_option {spec.option} {value} in exact 0"
+            term = f"{{(by {budget} : Nat)}}"
+            for expr in (
+                f's! "{term}"',
+                f'dbg_trace "{term}"; 0',
+                's!"{{fst := (by ' + budget + '), snd := 1 : Nat × Nat}}"',
+                's!"{(by let _ := "}"; ' + budget + ' : Nat)}"',
+                f'(throwError "{term}" : Lean.CoreM Unit)',
+                f'(do trace[Meta.debug] "{term}" : Lean.CoreM Unit)',
+            ):
+                with self.subTest(option=spec.option, expr=expr):
+                    rel = "CslibFrontier/Interpolation.lean"
+                    p = self.write(rel, "module\n-- upstream: candidate\nimport Lean\n"
+                                   + "\n" * 4 + f"def text := {expr}\n")
+                    errors = check_hygiene.check_file(p, root=self.root, heartbeat_caps={},
+                                                      rec_depth_caps={})
+                    self.assertEqual(len(errors), 2, errors)
+                    self.assertTrue(all(e.startswith(f"{rel}:8:") for e in errors), errors)
+                    self.assertIn("requires a justifying comment", errors[0])
+                    self.assertIn(f"exceeds the {spec.default} default", errors[1])
+                    self.assertEqual(check_stale({rel: value}, self.root), [])
 
     def test_option_allowlist_parsing_and_defaults(self) -> None:
         for spec, _, above, _, _, _, _, _, load_fn, check_stale in self.OPTION_CASES:
@@ -283,6 +297,90 @@ class CheckHygieneTests(unittest.TestCase):
         self.assertTrue(any("forbidden custom `axiom`" in e for e in errors))
         self.assertTrue(any("non-terminal bare `simp`" in e for e in errors))
         self.assertTrue(any("forbidden `sorry`" in e for e in errors))
+
+    def test_opaque_forbidden_in_library_but_allowed_in_tests(self) -> None:
+        lib = self.write(
+            "CslibFrontier/HasOpaque.lean",
+            "module\n"
+            "-- upstream: candidate\n"
+            "opaque secret : Nat := 0\n"
+            "@[inline]\n"
+            "public noncomputable opaque secret2 : Nat := 1\n"
+            "open Nat in opaque secret3 : Nat := 2\n"
+            "set_option linter.unusedVariables false in opaque secret4 : Nat := 3\n"
+            'macro "mk" : command => `(\n'
+            "  opaque quoted : Nat := 0)\n",
+        )
+        self.assertEqual(
+            check_hygiene.check_file(lib, root=self.root),
+            [
+                "CslibFrontier/HasOpaque.lean:3: forbidden `opaque` declaration",
+                "CslibFrontier/HasOpaque.lean:5: forbidden `opaque` declaration",
+                "CslibFrontier/HasOpaque.lean:6: forbidden `opaque` declaration",
+                "CslibFrontier/HasOpaque.lean:7: forbidden `opaque` declaration",
+            ],
+        )
+        test_file = self.write(
+            "CslibFrontierTests/StuckTerm.lean",
+            "module\n"
+            "opaque unknownNat : Nat := 0\n",
+        )
+        self.assertEqual(check_hygiene.check_file(test_file, root=self.root), [])
+
+    def test_added_only_max_lines_checks_new_files_and_skips_existing_or_renamed(self) -> None:
+        def git(*args: str) -> str:
+            return subprocess.check_output(["git", *args], cwd=self.root, text=True)
+
+        long_body = "module\n-- upstream: candidate\n" + "".join(f"-- line {i}\n" for i in range(10))
+        self.write("CslibFrontier/ExistingLong.lean", long_body)
+        git("init", "-q", "-b", "main")
+        git("config", "user.name", "Fixture")
+        git("config", "user.email", "fixture@example.invalid")
+        git("add", ".")
+        git("commit", "-qm", "base")
+        base = git("rev-parse", "HEAD").strip()
+
+        def run(*argv: str) -> tuple[int, str, str]:
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = check_hygiene.main(list(argv), root=self.root)
+            return code, out.getvalue(), err.getvalue()
+
+        # No added files: passes without requiring references.bib, AGENTS.md, or ROADMAP.md.
+        code, _, err = run("--added-only", "--base", base, "--max-lines", "5", "--lines-only")
+        self.assertEqual((code, err), (0, ""))
+
+        # Renaming an existing long file is excluded by -M.
+        git("mv", "CslibFrontier/ExistingLong.lean", "CslibFrontier/RenamedLong.lean")
+        code, _, err = run("--added-only", "--base", base, "--max-lines", "5", "--lines-only")
+        self.assertEqual((code, err), (0, ""))
+
+        # --lines-only reports only line-count errors (no duplicate missing-upstream diagnostic).
+        new_long_body = "module\n" + "".join(f"-- distinct new line {i}\n" for i in range(11))
+        self.write("CslibFrontier/NewLong.lean", new_long_body)
+        code, _, err = run("--added-only", "--base", base, "--max-lines", "5", "--lines-only")
+        self.assertEqual(code, 1)
+        self.assertEqual(
+            err.strip(),
+            "ERROR: CslibFrontier/NewLong.lean: file has 12 lines (exceeds limit of 5)",
+        )
+        git("add", "CslibFrontier/NewLong.lean")
+        git("commit", "-qm", "add long file")
+        code, _, err = run("--added-only", "--base", base, "--max-lines", "5", "--lines-only")
+        self.assertEqual(code, 1)
+        self.assertIn("CslibFrontier/NewLong.lean: file has 12 lines (exceeds limit of 5)", err)
+        self.assertNotIn("RenamedLong.lean", err)
+
+        # Flag conflicts fail with argparse status 2.
+        for bad_argv in (
+            ["--base", base],
+            ["--added-only", "CslibFrontier/NewLong.lean"],
+            ["--lines-only"],
+        ):
+            with self.assertRaises(SystemExit) as raised:
+                with contextlib.redirect_stderr(io.StringIO()):
+                    check_hygiene.parse_args(bad_argv)
+            self.assertEqual(raised.exception.code, 2)
 
     def test_simp_closed_by_finishing_tactic_is_terminal(self) -> None:
         p = self.write(
@@ -1036,7 +1134,7 @@ class CheckHygieneCLITests(unittest.TestCase):
             ("guide/CslibFrontierGuide.lean", "import Mathlib.Tactic\n", 1, "Mathlib.Tactic"),
             ("scripts/Tool.lean", "import Mathlib\n", 1, "Mathlib"),
             ("tools/viz/Tool.lean", "import Mathlib.Tactic\n", 1, "Mathlib.Tactic"),
-            ("CslibFrontierResults.lean", "import Mathlib\n", 1, "Mathlib"),
+            ("CslibFrontier.lean", "import Mathlib\n", 1, "Mathlib"),
         )
         for rel, content, _, _ in bad_cases:
             p = repo / rel

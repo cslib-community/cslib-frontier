@@ -14,6 +14,7 @@ import CslibFrontier.Languages.Probabilistic.Notation
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Uniform
@@ -294,34 +295,14 @@ private theorem digest_toCacheEntry_injective [AddCommGroup B] (pq : PermQuery B
       (PermQuery.toCacheEntry ⟨pq, a⟩).2 + (PermQuery.toCacheEntry ⟨pq, a⟩).1 := by
   cases pq <;> intro a b h <;> simpa [PermQuery.toCacheEntry] using h
 
-private theorem mem_of_mem_support_answer_forward [Nonempty B] {x b : B} {cache c : Cache B}
-    (h : (b, c) ∈ (RandomPermutation.answer (.forward x) cache).support) : (x, b) ∈ c := by
-  unfold RandomPermutation.answer at h
-  simp only at h
-  split at h
-  · simp only [PMF.support_pure, Set.mem_singleton_iff, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl⟩ := h
-    exact mem_of_lookup_eq_some ‹_›
-  · split at h <;>
-      simp only [PMF.mem_support_map_iff, Prod.mk.injEq] at h <;>
-      (obtain ⟨_, -, rfl, rfl⟩ := h
-       simp)
-
 private theorem sum_length_le_of_mem_support_answer [Nonempty B] (q : Query B B)
     (st : B → Cache B) (x : B × (B → Cache B)) (hx : x ∈ (IdealCipher.answer q st).support) :
     ∑ k, (x.2 k).length ≤ (∑ k, (st k).length) + 1 := by
   rcases x with ⟨a, st'⟩
   supp_cases hx [IdealCipher.answer] with ⟨⟨b, c⟩, hbc, rfl, rfl⟩
   refine IdealCipher.sum_length_update_le ?_
-  unfold RandomPermutation.answer at hbc
-  cases hq : q.2 <;> simp only [hq] at hbc <;> split at hbc <;> (try split at hbc) <;>
-    simp only [PMF.support_pure, Set.mem_singleton_iff, Prod.mk.injEq,
-      PMF.mem_support_map_iff] at hbc <;>
-    first
-    | (obtain ⟨-, rfl⟩ := hbc
-       simp)
-    | (obtain ⟨_, -, -, rfl⟩ := hbc
-       simp)
+  rcases RandomPermutation.mem_support_answer hbc with ⟨-, hc⟩ | ⟨-, hc⟩ <;>
+    dsimp only at hc <;> simp [hc]
 
 private theorem toOuterMeasure_dmHits_answer_le [AddCommGroup B] (σ : B) (q : Query B B)
     (st : B → Cache B) (hst : ¬DMHits σ st) {Q : ℕ} (hsz : (st q.1).length ≤ Q) :
@@ -331,8 +312,8 @@ private theorem toOuterMeasure_dmHits_answer_le [AddCommGroup B] (σ : B) (q : Q
   have : Nonempty B := ⟨0⟩
   obtain ⟨k, pq⟩ := q
   dsimp only at hsz
-  have hcard : Fintype.card B - (st k).length ≤ (freshAnswers (st k) pq).card := by
-    cases pq; exacts [card_unusedRange_ge (st k), card_unusedDomain_ge (st k)]
+  have hcard : Fintype.card B - (st k).length ≤ (freshAnswers (st k) pq).card :=
+    card_freshAnswers_ge (st k) pq
   simp only [IdealCipher.answer, PMF.toOuterMeasure_map_apply]
   cases h : cachedAnswer (st k) pq with
   | some a =>
@@ -398,7 +379,8 @@ private theorem dmHits_of_mem_support [Add B] [Nonempty B] (σ : B)
     ⟨⟨p, stA⟩, -, ⟨y, st₁⟩, hy, hbool, rfl⟩
   supp_cases hy [IdealCipher.answer, StateT.run] with ⟨⟨b, c⟩, hbc, rfl, rfl⟩
   refine ⟨p.1, (p.2, b), ?_, of_decide_eq_true hbool.symm⟩
-  simpa using mem_of_mem_support_answer_forward hbc
+  simpa [PermQuery.toCacheEntry_forward] using
+    RandomPermutation.toCacheEntry_mem_of_mem_support_answer hbc
 
 /-- **Davies–Meyer preimage bound for a coin-fixed finder**: against uniformly random independent
 permutations, a finder making at most `Q` queries, followed by the final forward query, hits the

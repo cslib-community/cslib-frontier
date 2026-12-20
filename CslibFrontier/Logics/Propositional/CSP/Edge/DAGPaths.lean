@@ -83,7 +83,7 @@ omit [DecidableEq V] in
 theorem linked_constraint {v : V} {ss : List (Occurrence F × Occurrence F)}
     (h : Walk.Linked v ss) {s : Occurrence F × Occurrence F} (hs : s ∈ ss) :
     let (input, output) := s
-    input.1 = output.1 := by
+    input.constraint = output.constraint := by
   induction ss generalizing v with
   | nil => simp at hs
   | cons t ss ih =>
@@ -128,7 +128,7 @@ theorem DirectedPath.pairedCopies {T : DAG F} {w : Walk F} {time : Occurrence F 
     rcases (show d = inArc time s ∨ d = outArc time s from by
       simpa only [mem_insert, mem_singleton] using hd) with rfl | rfl
     · rfl
-    · exact Eq.symm (Prod.ext (linked_constraint hp.walk.1 hs) rfl)
+    · exact Eq.symm (Copy.ext (linked_constraint hp.walk.1 hs) rfl)
   intro c hc
   obtain ⟨e, hem, rfl⟩ := mem_image.mp hc
   obtain ⟨s, hsm, he⟩ := mem_biUnion.mp hem

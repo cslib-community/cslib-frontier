@@ -10,7 +10,6 @@ module
 import CslibFrontier.Foundations.MeasureTheory.Measure.TotalVariation.Map
 import CslibFrontier.Foundations.MeasureTheory.Measure.TotalVariation.Mixture
 import CslibFrontier.Probability.PMF
-import Mathlib.MeasureTheory.Group.AddCircle
 import Mathlib.MeasureTheory.Measure.TotalVariation.Basic
 
 /-! Full-L1 total-variation map and mixture tests: strict coarsening, unequal masses, mod-1
@@ -41,13 +40,16 @@ example : tvDist ((Measure.dirac (0 : ℝ)).map (fun _ ↦ (0 : ℝ)))
     tvDist ((Measure.dirac (0 : ℝ)).map (fun x : ℝ ↦ (x : UnitAddCircle)))
       ((Measure.dirac (1 : ℝ)).map (fun x : ℝ ↦ (x : UnitAddCircle))) ≤ 2 := by
   refine ⟨by simp, by simp [tvDist_zero_right, Measure.real], ?_, ?_, ?_⟩
-  · have h := tvDist_map_le ((2 : ℝ≥0) • Measure.dirac (1 : ℝ)) 0
-      (show Measurable (fun x : ℝ ↦ x + 4) by fun_prop)
+  · have h := Cslib.ForMathlib.MeasureTheory.tvDist_map_le
+        ((2 : ℝ≥0) • Measure.dirac (1 : ℝ)) 0
+        (show Measurable (fun x : ℝ ↦ x + 4) by fun_prop)
     simpa [tvDist_zero_right, Measure.real] using h
-  · have h := etvDist_map_le ((2 : ℝ≥0) • Measure.dirac (1 : ℝ)) 0
-      (show Measurable (fun x : ℝ ↦ -x) by fun_prop)
+  · have h := Cslib.ForMathlib.MeasureTheory.etvDist_map_le
+        ((2 : ℝ≥0) • Measure.dirac (1 : ℝ)) 0
+        (show Measurable (fun x : ℝ ↦ -x) by fun_prop)
     simpa using h
-  · exact (tvDist_map_le (Measure.dirac (0 : ℝ)) (Measure.dirac (1 : ℝ))
+  · exact (Cslib.ForMathlib.MeasureTheory.tvDist_map_le (Measure.dirac (0 : ℝ))
+      (Measure.dirac (1 : ℝ))
       (f := fun x : ℝ ↦ (x : UnitAddCircle)) (by fun_prop)).trans_eq atoms_distance
 
 example : tvDist (Measure.dirac (0 : ℝ) + Measure.dirac 1)
@@ -87,7 +89,8 @@ example (p q : PMF (Fin 6)) (μ ν : Fin 6 → Measure ℝ)
       ((ν i).map (fun x ↦ (i, x))) ≤ 4 * ε := by
     calc
       _ ≤ ∑ i, (p i).toReal * (4 * ε) := Finset.sum_le_sum fun i _ ↦
-        mul_le_mul_of_nonneg_left ((tvDist_map_le (μ i) (ν i) (hm i)).trans (hcomponent i))
+        mul_le_mul_of_nonneg_left
+          ((Cslib.ForMathlib.MeasureTheory.tvDist_map_le (μ i) (ν i) (hm i)).trans (hcomponent i))
           ENNReal.toReal_nonneg
       _ = _ := by rw [← Finset.sum_mul, Cslib.Probability.PMF.sum_toReal, one_mul]
   exact add_le_add hc hweights

@@ -19,8 +19,8 @@ The reference measure is the canonical quotient pushforward of Haar measure rest
 an actual fundamental domain, divided by the positive covolume. No new measure is defined;
 these are consequences of Mathlib's fundamental-domain and quotient Haar measure APIs.
 Fundamental domains are taken for the opposite subgroup action, following Mathlib's canonical
-quotient conventions; `MeasureTheory.isAddFundamentalDomain_op_iff` converts them to fundamental
-domains for the lattice itself, as the covolume API expects.
+quotient conventions; `Cslib.ForMathlib.MeasureTheory.isAddFundamentalDomain_op_iff` converts them
+to fundamental domains for the lattice itself, as the covolume API expects.
 
 ## Main results
 
@@ -31,6 +31,10 @@ domains for the lattice itself, as the covolume API expects.
   (covolume-scaled restatement of `MeasureTheory.IsAddFundamentalDomain.addQuotientMeasure_eq`).
 * `ZLattice.isAddLeftInvariant_normalized_quotient`: the normalized measure is
   translation invariant.
+* `ZLattice.measurableSet_quotient_image`: the projection of a measurable set `S ⊆ E` to `E ⧸ L`
+  is measurable.
+* `ZLattice.normalized_quotient_image_le`: the projection of a measurable set `S ⊆ E` has
+  normalized quotient measure at most `(ENNReal.ofReal (covolume L μ))⁻¹ * μ S`.
 -/
 
 public section
@@ -38,7 +42,7 @@ public section
 noncomputable section
 
 open MeasureTheory Module
-open scoped ENNReal
+open scoped ENNReal Pointwise
 
 namespace ZLattice
 
@@ -53,7 +57,8 @@ local instance : Countable L.toAddSubgroup := inferInstanceAs (Countable L)
 theorem measure_eq_ofReal_covolume_of_op {F : Set E}
     (hF : IsAddFundamentalDomain L.toAddSubgroup.op F μ) :
     μ F = ENNReal.ofReal (covolume L μ) := by
-  have h : IsAddFundamentalDomain L F μ := isAddFundamentalDomain_op_iff.mp hF
+  have h : IsAddFundamentalDomain L F μ :=
+    Cslib.ForMathlib.MeasureTheory.isAddFundamentalDomain_op_iff.mp hF
   have : VAddInvariantMeasure L E μ :=
     inferInstanceAs (VAddInvariantMeasure L.toAddSubgroup E μ)
   have hfin : μ F ≠ ∞ := by
@@ -98,5 +103,50 @@ theorem isAddLeftInvariant_normalized_quotient {F : Set E}
   have : ν.IsAddLeftInvariant :=
     AddQuotientMeasureEqMeasurePreimage.addInvariantMeasure_quotient μ
   infer_instance
+
+private theorem preimage_quotient_image {E : Type*} [AddCommGroup E] (L : Submodule ℤ E)
+    (S : Set E) :
+    (QuotientAddGroup.mk : E → E ⧸ L.toAddSubgroup) ⁻¹'
+      ((QuotientAddGroup.mk : E → E ⧸ L.toAddSubgroup) '' S) = ⋃ v : L, v +ᵥ S := by
+  ext x
+  simp only [Set.mem_preimage, Set.mem_image, Set.mem_iUnion, Set.mem_vadd_set]
+  constructor
+  · rintro ⟨a, ha, hqa⟩
+    refine ⟨⟨-a + x, QuotientAddGroup.eq.mp hqa⟩, a, ha, ?_⟩
+    change (-a + x) + a = x
+    abel
+  · rintro ⟨v, a, ha, rfl⟩
+    refine ⟨a, ha, QuotientAddGroup.eq.mpr ?_⟩
+    change -a + ((v : E) + a) ∈ L
+    simp
+
+/-- The projection of a measurable set `S ⊆ E` to `E ⧸ L` is measurable. -/
+theorem measurableSet_quotient_image {E : Type*} [AddCommGroup E] [MeasurableSpace E]
+    [MeasurableAdd E] (L : Submodule ℤ E) [Countable L] {S : Set E} (hS : MeasurableSet S) :
+    MeasurableSet ((QuotientAddGroup.mk : E → E ⧸ L.toAddSubgroup) '' S) :=
+  measurableSet_quotient.mpr <| by
+    change MeasurableSet ((QuotientAddGroup.mk : E → E ⧸ L.toAddSubgroup) ⁻¹'
+      ((QuotientAddGroup.mk : E → E ⧸ L.toAddSubgroup) '' S))
+    exact preimage_quotient_image L S ▸ MeasurableSet.iUnion fun v ↦ hS.const_vadd (v : E)
+
+/-- The projection of a measurable set `S ⊆ E` to `E ⧸ L` has normalized quotient Haar
+probability at most `(ENNReal.ofReal (covolume L μ))⁻¹ * μ S`. -/
+theorem normalized_quotient_image_le {F : Set E}
+    (hF : IsAddFundamentalDomain L.toAddSubgroup.op F μ) {S : Set E} (hS : MeasurableSet S) :
+    ((ENNReal.ofReal (covolume L μ))⁻¹ •
+      Measure.map (QuotientAddGroup.mk : E → E ⧸ L.toAddSubgroup) (μ.restrict F))
+      ((QuotientAddGroup.mk : E → E ⧸ L.toAddSubgroup) '' S) ≤
+      (ENNReal.ofReal (covolume L μ))⁻¹ * μ S := by
+  let q : E → E ⧸ L.toAddSubgroup := QuotientAddGroup.mk
+  have hB : MeasurableSet (q '' S) := measurableSet_quotient_image L hS
+  have hF' : IsAddFundamentalDomain L F μ :=
+    Cslib.ForMathlib.MeasureTheory.isAddFundamentalDomain_op_iff.mp hF
+  have : VAddInvariantMeasure L E μ :=
+    inferInstanceAs (VAddInvariantMeasure L.toAddSubgroup E μ)
+  rw [smul_apply, smul_eq_mul, Measure.map_apply (by fun_prop) hB,
+    Measure.restrict_apply ((by fun_prop : Measurable q) hB), preimage_quotient_image L S,
+    Set.iUnion_inter, hF'.measure_eq_tsum S]
+  gcongr
+  exact measure_iUnion_le _
 
 end ZLattice

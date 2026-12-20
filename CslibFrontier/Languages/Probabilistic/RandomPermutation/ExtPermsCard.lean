@@ -7,10 +7,9 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
-public import CslibFrontier.Languages.Probabilistic.RandomPermutation
+public import CslibFrontier.Languages.Probabilistic.RandomPermutation.Basic
 public import Mathlib.Data.Fintype.CardEmbedding
 import CslibFrontier.Foundations.GroupTheory.Perm.Counting
-import Mathlib.Logic.Equiv.Fintype
 
 /-!
 # Counting permutations that extend a finite partial assignment
@@ -71,9 +70,14 @@ theorem sum_card_extPerms_ofFn {k : ℕ} (xs : Fin k ↪ α) :
       (t := Finset.univ) (by simp)]
   refine Finset.sum_congr rfl fun e _ => ?_
   rw [extPerms_ofFn_eq]
-  congr 1; ext π
+  congr 1
+  ext π
   simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-  exact ⟨fun h => by ext i; simp [h i], fun h i => by rw [← h]; simp⟩
+  refine ⟨fun h => ?_, fun h i => ?_⟩
+  · ext i
+    simp [h i]
+  · rw [← h]
+    simp
 
 /-- **Falling-factorial upper bound on `k`-point `extPerms` fibers** (original):
 for any `k` distinct domain points `xs : Fin k ↪ α` and any target values `ys : Fin k → α`,

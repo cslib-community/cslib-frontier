@@ -16,16 +16,11 @@ import CslibFrontier.Computability.Circuit.Boolean.Hastad
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Restriction
 import CslibFrontier.Computability.DecisionTree.Fourier
-import CslibFrontier.Computability.DecisionTree.Restrict
 import CslibFrontier.Foundations.BooleanAnalysis.FourierRestriction
-import CslibFrontier.Foundations.Data.BitString.PartialAssignment.Counting
+import CslibFrontier.Foundations.BooleanAnalysis.RestrictionDegree
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
@@ -86,38 +81,6 @@ open scoped BigOperators
 section LevelL1
 
 variable {ι β : Type*} [Fintype ι] [DecidableEq ι]
-
-/-- If `f` ignores coordinate `i`, then its Fourier coefficient on any set containing `i` is `0`. -/
-private theorem fourierCoeff_eq_zero_of_update_eq {f : (ι → Bool) → ℝ} {i : ι}
-    (hf : ∀ x c, f (Function.update x i c) = f x) {S : Finset ι} (hi : i ∈ S) :
-    fourierCoeff f S = 0 := by
-  let e : (ι → Bool) ≃ (ι → Bool) :=
-    { toFun := fun x => Function.update x i (!x i)
-      invFun := fun x => Function.update x i (!x i)
-      left_inv := fun x => by
-        funext j
-        by_cases hj : j = i
-        · subst hj
-          simp only [Function.update_self, Bool.not_not]
-        · simp only [Function.update_of_ne hj]
-      right_inv := fun x => by
-        funext j
-        by_cases hj : j = i
-        · subst hj
-          simp only [Function.update_self, Bool.not_not]
-        · simp only [Function.update_of_ne hj] }
-  have hneg : fourierCoeff f S = -fourierCoeff f S := by
-    simp only [fourierCoeff, expect_eq_sum_div_card, ← neg_div, ← sum_neg_distrib]
-    congr 1
-    refine Fintype.sum_equiv e _ _ fun x => ?_
-    change f x * chi ℝ S x =
-      -(f (Function.update x i (!x i)) * chi ℝ S (Function.update x i (!x i)))
-    rw [hf x (!x i), chi_update_of_mem hi x (!x i), ← signVal_eq_neg_one_pow, signVal_not]
-    have hchi : chi ℝ S x = signVal (x i) * chi ℝ (S.erase i) x := by
-      rw [chi_eq_prod_signVal, ← mul_prod_erase S _ hi, ← chi_eq_prod_signVal]
-    rw [hchi]
-    ring
-  linarith
 
 private theorem sum_filter_avg_fourierCoeff_le (f₀ f₁ : (ι → Bool) → ℝ) (k : ℕ)
     (P : Finset ι → Prop) [DecidablePred P] :

@@ -31,12 +31,12 @@ open scoped BigOperators
 @[expose] def maskAdd (i j : Fin 4) : Fin 4 := ⟨(i.val ^^^ j.val) % 4, Nat.mod_lt _ (by decide)⟩
 
 /-- Adding the same position twice cancels. -/
-theorem maskAdd_left (i j : Fin 4) : maskAdd i (maskAdd i j) = j := by
+private theorem maskAdd_left (i j : Fin 4) : maskAdd i (maskAdd i j) = j := by
   revert i j
   decide
 
 /-- Bitwise addition is symmetric. -/
-theorem maskAdd_comm (i j : Fin 4) : maskAdd i j = maskAdd j i := by
+private theorem maskAdd_comm (i j : Fin 4) : maskAdd i j = maskAdd j i := by
   revert i j
   decide
 

@@ -22,7 +22,7 @@ This module completes the `Memory.Prog` subroutine layer (`¬ReadsWidth`, certif
 coupling every mutating and read-only path via `FixedCoupled` to the fixed-capacity reference
 operations in `SuccinctBucketOps.lean`, `SuccinctDeleteOps.lean`, and `SuccinctHash.lean`:
 * `compGrowDeltaGenProg`, `compShrinkDeltaGenProg`: overflow-free `0..2`-word item-stream delta
-  evaluators for pre-insert `growZeroCode` and post-delete `shrinkCode`;
+  evaluators for pre-insert `growCode` and post-delete `shrinkCode`;
 * `compFeistelCoordsProg`: shared Feistel `(b, q, m)` coordinate extractor;
 * `compQueryWithHashGenProg`: Feistel-dispatched lookup returning `s_abs u`;
 * `compInsertSearchWithHashGenProg`, `compWritePhysValGenProg`, `compInsertAppendNewGenProg`:
@@ -65,16 +65,3 @@ operations in `SuccinctBucketOps.lean`, `SuccinctDeleteOps.lean`, and `SuccinctH
 * [M. A. Bender, M. Farach-Colton, J. Kuszmaul, and W. Kuszmaul, *Modern Hashing Made Simple*,
   Sections 3–4][BenderFarachColtonKuszmaulKuszmaul2024]
 -/
-
-public section
-
-namespace Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
-
-open Cslib.DataStructure
-
-@[simp] theorem runClient_state_compFeistelCoordsProg
-    (d : CompParams × (ℕ × ℕ)) (s : Memory.State) :
-    runClientState ((Memory.spec 0).runClient s (compFeistelCoordsProg d)) = s :=
-  clientState_compFeistelCoordsProg d s
-
-end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct

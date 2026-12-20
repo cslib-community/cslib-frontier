@@ -2,7 +2,6 @@
 
 Part of the [roadmap](../ROADMAP.md), which explains what an entry is and when one is added or removed.
 
-- **Murray–Williams's NQP ⊄ ACC⁰** ([#889](https://github.com/cslib-community/cslib-frontier/issues/889)): their Theorem 1.3 in full, that is, against `ACC⁰` circuits of size `n^(log^k n)` over a bottom layer of linear threshold gates; the threshold layer is tracked in [#13025](https://github.com/cslib-community/cslib-frontier/issues/13025).
 - **Circuit classes, bridges and barriers**: uniform NC, AC and TC, circuit-to-machine bridges, algorithm-to-lower-bound arguments, and the algebrization barrier ([#10777](https://github.com/cslib-community/cslib-frontier/issues/10777)).
 - **Formula and monotone depth lower bounds**: formula lower bounds beyond Andreev's, following Jukna, and Raz–Wigderson's monotone depth bound for matching on general graphs.
   For st-connectivity ([#890](https://github.com/cslib-community/cslib-frontier/issues/890)): the directed problem.
@@ -17,8 +16,8 @@ Part of the [roadmap](../ROADMAP.md), which explains what an entry is and when o
   Formalize the Kabanets–Impagliazzo implication from deterministic PIT to NEXP ⊄ P/poly or the permanent having no polynomial-size arithmetic circuits.
 - **Tensor, rank and partial-derivative methods**: arithmetic lower bounds by tensor and rank methods and partial-derivative measures: Nisan–Wigderson's all-orders measure with their elementary symmetric polynomial and iterated matrix multiplication bounds, and shifted partial derivatives.
 - **Depth-reduction chasms**: depth four (Agrawal–Vinay) and depth three (Gupta–Kamath–Kayal–Saptharishi), with uniform construction costs certified separately from gate counts.
-- **Strassen's degree bound**: Bézout's inequality and the `n log d` multiplication lower bound for the power map.
-  With the Baur–Strassen transfer this gives the `Ω(n log d)` bound for the single power sum `∑ xᵢ^(d+1)`.
+- **Bézout's inequality** beyond the smooth-fibre case. The division-free power map and
+  power sum lower bounds are in [BaurStrassenDegreeBound](../CslibFrontier/Computability/Circuit/Arithmetic/BaurStrassenDegreeBound.lean).
 - **Matrix inversion from the determinant**: inversion through the adjugate circuits of [`Arithmetic/Adjugate`](../CslibFrontier/Computability/Circuit/Arithmetic/Adjugate.lean), in a circuit model with division.
 - **Determinantal complexity**: Cai–Chen–Li's extension of the Mignon–Ressayre bound `n² ≤ 2 · dc(perm_n)` to every characteristic other than two, and Yabe's real bound `dc(perm_n) ≥ (n - 1)² + 1` through Sylvester's law of inertia.
   Also border determinantal complexity in geometric complexity theory (Landsberg–Manivel–Ressayre).

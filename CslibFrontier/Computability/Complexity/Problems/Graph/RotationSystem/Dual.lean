@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Certificate
 public import CslibFrontier.Foundations.GroupTheory.Perm.Doubled
-import Mathlib.Data.Finset.Max
 import Mathlib.Data.List.GetD
 
 /-!
@@ -97,7 +96,7 @@ enumeration or an existentially chosen relabeling. -/
 theorem faceId_eq_iff_faceTable
     (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices) (d e : Dart G) :
     r.faceId d = r.faceId e ↔
-      RotationCertificate.orbitBool (2 * G.edges.length)
+      PermutationTable.orbitBool (2 * G.edges.length)
         (RotationCertificate.faceTable G (RotationCertificate.ofRotation r)) d.index e.index =
         true := by
   rw [r.faceId_eq_iff]

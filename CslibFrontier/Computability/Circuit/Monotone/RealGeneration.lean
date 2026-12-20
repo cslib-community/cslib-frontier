@@ -7,12 +7,14 @@ Authors: Sam McGuire
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
-public import CslibFrontier.Computability.Circuit.Monotone.Generation
 public import CslibFrontier.Computability.Circuit.Depth
-public import CslibFrontier.Computability.Pebbling.RealLifting
+public import CslibFrontier.Computability.Circuit.Monotone.Generation
+public import CslibFrontier.Computability.Communication.Lifting.ComparisonSimulation
+public import CslibFrontier.Computability.Pebbling.Reversible
+public import CslibFrontier.Init
 import CslibFrontier.Computability.Circuit.Monotone.RealFormula
 import CslibFrontier.Computability.Circuit.Unfolding
+import CslibFrontier.Computability.Pebbling.RealLifting
 
 /-!
 # Generation lower bounds for monotone real computation

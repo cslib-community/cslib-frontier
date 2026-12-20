@@ -399,4 +399,89 @@ private example :
       [2, 0, 0, 1] := by
   decide
 
+/-- A piece of a column, consisting of a straight lane or two crossing lanes. -/
+inductive ColumnPiece (A : Type*) where
+  /-- A straight lane. -/
+  | straight (lane : A)
+  /-- Cross two lanes in bottom-to-top order. -/
+  | crossing (lower upper : A)
+
+/-- The lane order on entry to a piece. -/
+@[expose] def ColumnPiece.before : ColumnPiece A → List A
+  | .straight lane => [lane]
+  | .crossing lower upper => [lower, upper]
+
+/-- Every column piece occupies at least one lane on entry. -/
+theorem ColumnPiece.before_length_pos (p : ColumnPiece A) : 0 < p.before.length := by
+  cases p <;> simp [ColumnPiece.before]
+
+/-- The lane order on exit from a piece. -/
+@[expose] def ColumnPiece.after : ColumnPiece A → List A
+  | .straight lane => [lane]
+  | .crossing lower upper => [upper, lower]
+
+/-- Partition a column into straight lanes and the indicated pairs of crossing lanes. -/
+@[expose] def columnPieces : List Nat → List A → List (ColumnPiece A)
+  | 0 :: ks, a :: b :: tail =>
+    .crossing a b :: columnPieces (ks.map (· - 2)) tail
+  | (k + 1) :: ks, a :: tail =>
+    .straight a :: columnPieces (k :: ks.map (· - 1)) tail
+  | _, xs => xs.map ColumnPiece.straight
+
+/-- The pieces occupy the lanes of the incoming column in order. -/
+theorem columnPieces_before (ks : List Nat) (xs : List A) :
+    (columnPieces ks xs).flatMap ColumnPiece.before = xs := by
+  match ks, xs with
+  | 0 :: ks, a :: b :: tail =>
+    simp only [columnPieces, List.flatMap_cons, ColumnPiece.before, List.cons_append,
+      List.nil_append, columnPieces_before _ tail]
+  | (k + 1) :: ks, a :: tail =>
+    simp only [columnPieces, List.flatMap_cons, ColumnPiece.before, List.cons_append,
+      List.nil_append, columnPieces_before _ tail]
+  | [], _ | 0 :: _, [] | 0 :: _, [_] | (_ + 1) :: _, [] =>
+    simp [columnPieces, ColumnPiece.before, List.flatMap_map]
+
+private theorem pairwise_sub_offsets {ks : List Nat} {b : Nat}
+    (hpair : ks.Pairwise (fun k l => k + 1 < l)) (hmin : ∀ k ∈ ks, b ≤ k) :
+    (ks.map (· - b)).Pairwise (fun k l => k + 1 < l) := by
+  rw [List.pairwise_map, List.pairwise_iff_getElem]
+  intro i j hi hj hij
+  have h := (List.pairwise_iff_getElem.mp hpair) i j hi hj hij
+  have h₁ := hmin _ (List.getElem_mem hi)
+  have h₂ := hmin _ (List.getElem_mem hj)
+  omega
+
+/-- Reading the exits of a column's pieces performs the listed disjoint swaps.
+A swap past the end of the lane list has no effect. -/
+theorem columnPieces_after (ks : List Nat) (xs : List A)
+    (hd : ks.Pairwise (fun k l => k + 1 < l)) :
+    (columnPieces ks xs).flatMap ColumnPiece.after = route ks xs := by
+  match ks, xs with
+  | [], xs => simp [columnPieces, ColumnPiece.after, List.flatMap_map, route]
+  | k :: ks, [] =>
+    rw [List.perm_nil.mp (route_perm (k :: ks) [])]
+    cases k <;> rfl
+  | 0 :: ks, [a] => exact (List.perm_singleton.mp (route_perm (0 :: ks) [a])).symm
+  | 0 :: ks, a :: b :: tail =>
+    obtain ⟨hmin, hpair⟩ := List.pairwise_cons.mp hd
+    have hs : ((ks.map (· - 2)).map (· + 1)).map (· + 1) = ks := by
+      simpa only [List.map_map, Function.comp_def, Nat.add_assoc] using List.map_sub_add_cancel hmin
+    change (columnPieces (0 :: ks) (a :: b :: tail)).flatMap ColumnPiece.after =
+      route ks (b :: a :: tail)
+    conv_rhs => rw [← hs, route_keep, route_keep]
+    simp only [columnPieces, List.flatMap_cons, ColumnPiece.after, List.cons_append,
+      List.nil_append, columnPieces_after _ tail (pairwise_sub_offsets hpair hmin)]
+  | (k + 1) :: ks, a :: tail =>
+    have hmin : ∀ j ∈ (k + 1) :: ks, 1 ≤ j := by
+      intro j hj
+      rcases List.mem_cons.mp hj with rfl | hj
+      · omega
+      · have := (List.pairwise_cons.mp hd).1 j hj
+        omega
+    have hd' := pairwise_sub_offsets hd hmin
+    simp only [List.map_cons, Nat.add_sub_cancel] at hd'
+    conv_rhs => rw [← List.map_sub_add_cancel hmin, route_keep]
+    simp only [columnPieces, List.flatMap_cons, ColumnPiece.after, List.cons_append,
+      List.nil_append, List.map_cons, Nat.add_sub_cancel, columnPieces_after _ tail hd']
+
 end Cslib.Complexity.Plesnik.Layout

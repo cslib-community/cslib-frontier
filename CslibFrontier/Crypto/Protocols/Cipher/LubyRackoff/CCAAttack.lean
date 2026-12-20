@@ -343,7 +343,7 @@ theorem idealStrongGame_feistel3CCAAttack_true_le {l₀ l₁ : G} (r₀ : G) (h0
               [((l₁, r₀), vw₁), ((l₀, r₀), vw₀)]).map
               (fun x => decide (-vw₀.1 + x.1.2 = -vw₁.1 + r₀)) := by
     simp only [feistel3CCAAttack, liftBoolProd, PermQuery.ofBoolProd, interp_norm]
-    dsimp only [StateT.run, forgetfulAnswer]
+    dsimp only [StateT.run, forgetfulAnswer, cacheStepPMF, cachedAnswer, PermQuery.toCacheEntry]
     simp only [pmf_norm, List.lookup, beq_eq_false_iff_ne.mpr hp10]
     rfl
   -- Bound the forgetful run: `q₃ = vw₁` happens with probability `|G × G|⁻¹`, else fresh uniform.
@@ -366,8 +366,7 @@ theorem idealStrongGame_feistel3CCAAttack_true_le {l₀ l₁ : G} (r₀ : G) (h0
     · simp only [Finset.mem_singleton, h13, ↓reduceIte, zero_add]
       have hinv : invLookup [((l₁, r₀), vw₁), ((l₀, r₀), vw₀)] q₃ = none := by
         simp [invLookup, Ne.symm h13, Ne.symm hvw₀_ne]
-      dsimp only [forgetfulAnswer]
-      rw [hinv, PMF.map_comp]
+      rw [forgetfulAnswer_inverse_of_none hinv, PMF.map_comp]
       exact (uniformOfFintype_prod_map_decide_add_snd_true (-vw₀.1) (-vw₁.1 + r₀)).le
   refine (hswitch.trans (add_le_add hforget le_rfl)).trans_eq ?_
   norm_num [Nat.choose]

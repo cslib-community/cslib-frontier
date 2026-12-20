@@ -23,6 +23,8 @@ program; no exact uniform sampler for arbitrary moduli is asserted.
 ## Main results
 
 * `closeTo_uniform_sampleModNat`: uniform residues are close to the actual sampled residues.
+* `closeTo_uniform_sampleModNat_residue`: `(Q.size + prec)`-bit residue specialization with bound
+  `1 / 2 ^ prec`.
 * `Cslib.Crypto.Game.advantage_bind_sampleModNat_fin_le`: replacing a uniform draw on `Fin M` by
   `ProbComp.sampleModNat width M` changes the advantage of any continuation by at most
   `M / 2 ^ width`.
@@ -31,6 +33,9 @@ program; no exact uniform sampler for arbitrary moduli is asserted.
 * `Cslib.Crypto.Game.advantage_sampleModNat_zmod_le`: replacing a uniform draw on `ZMod K` by
   `ProbComp.sampleModNat (n + (encNat K).length) K` changes the advantage of any continuation by at
   most `1 / 2 ^ n`.
+* `Cslib.Crypto.Game.advantage_sampleModNat_pair_zmod_le`: replacing two independent uniform draws
+  on `ZMod q` by `ProbComp.sampleModNat sampleWidth q` changes the advantage of any continuation by
+  at most `2 * (q / 2 ^ sampleWidth)`.
 -/
 
 public section
@@ -49,6 +54,17 @@ theorem closeTo_uniform_sampleModNat (width q : ℕ) [NeZero q] :
   have hc := closeTo_of_dist_le (ε := (q : ℝ≥0) / 2 ^ width) hd
   rwa [ENNReal.coe_div (pow_ne_zero _ two_ne_zero), ENNReal.coe_natCast, ENNReal.coe_pow,
     ENNReal.coe_ofNat] at hc
+
+/-- Rejection-free residue modulo `q` of `ProbComp.sampleModNat (q.size + prec) q` is
+`(1 / 2 ^ prec)`-close to uniform on `ZMod q`. -/
+theorem closeTo_uniform_sampleModNat_residue (q prec : ℕ) [NeZero q] :
+    CloseTo (PMF.uniformOfFintype (ZMod q))
+      ((ProbComp.eval (ProbComp.sampleModNat (q.size + prec) q)).map (Nat.cast : ℕ → ZMod q))
+      ((1 : ℝ≥0∞) / 2 ^ prec) :=
+  (closeTo_uniform_sampleModNat (q.size + prec) q).mono <| by
+    rw [pow_add, mul_comm (2 ^ q.size), ← ENNReal.mul_div_mul_right 1 (2 ^ prec)
+      (show (2 : ℝ≥0∞) ^ q.size ≠ 0 by positivity) (by finiteness), one_mul]
+    exact ENNReal.div_le_div_right (by exact_mod_cast (Nat.lt_size_self q).le) _
 
 end Cslib.Probability
 
@@ -114,5 +130,35 @@ theorem Game.advantage_sampleModNat_zmod_le (K n : ℕ) [NeZero K] (k : ℕ → 
     div_le_div_iff₀ (by positivity) (by positivity), one_mul, pow_add, mul_comm ((2 : ℝ≥0) ^ n)]
   gcongr
   exact_mod_cast (Nat.lt_size_self K).le
+
+/-- Replacing two independent `ProbComp.sampleModNat sampleWidth q` draws (cast to `ZMod q`) by
+two independent exact uniform draws on `ZMod q` changes Boolean game advantage by at most
+`2 * (q / 2 ^ sampleWidth)`. -/
+theorem Game.advantage_sampleModNat_pair_zmod_le {q : ℕ} [NeZero q] (sampleWidth : ℕ)
+    (k : ZMod q → ZMod q → Game) :
+    Game.advantage
+      ((ProbComp.eval (sampleModNat sampleWidth q)).bind fun a =>
+        (ProbComp.eval (sampleModNat sampleWidth q)).bind fun b =>
+          k (a : ZMod q) (b : ZMod q))
+      ((PMF.uniformOfFintype (ZMod q)).bind fun a =>
+        (PMF.uniformOfFintype (ZMod q)).bind fun b => k a b) ≤
+      2 * ((q : ℝ≥0) / (2 ^ sampleWidth : ℝ≥0)) := by
+  have h1 := Game.advantage_bind_sampleModNat_fin_fin_le sampleWidth q q
+    (fun a b => k (a : ZMod q) (b : ZMod q))
+  have h2 :
+      ((PMF.uniformOfFintype (Fin q)).bind fun i =>
+        (PMF.uniformOfFintype (Fin q)).bind fun j =>
+          k (i.val : ZMod q) (j.val : ZMod q)) =
+        (PMF.uniformOfFintype (ZMod q)).bind fun a =>
+          (PMF.uniformOfFintype (ZMod q)).bind fun b => k a b := by
+    rw [Probability.PMF.uniformOfFintype_fin_bind (M := q) (f := fun a : ℕ =>
+      (PMF.uniformOfFintype (Fin q)).bind fun j => k (a : ZMod q) (j.val : ZMod q))]
+    refine congrArg _ (funext fun a => ?_)
+    rw [Probability.PMF.uniformOfFintype_fin_bind (M := q) (f := fun b : ℕ =>
+      k (a.val : ZMod q) (b : ZMod q))]
+    simp only [ZMod.natCast_zmod_val]
+  rw [h2] at h1
+  refine h1.trans_eq ?_
+  rw [Nat.cast_add, ← two_mul, mul_div_assoc]
 
 end Cslib.Crypto

@@ -9,7 +9,8 @@ module
 
 -- Narrowly scoped `import all` solely to verify bit-for-bit encoding invariance
 -- of private `enc_structure` declarations against their former tuple layouts.
-import all CslibFrontier.Computability.Complexity.Classes.BPP.BinaryFieldDecoding
+import all CslibFrontier.Computability.Complexity.Classes.BPP.BinaryFieldDecoding.Kernel
+import all CslibFrontier.Computability.Complexity.Classes.BPP.BinaryFieldDecoding.HintDecode
 import all CslibFrontier.Computability.Complexity.Classes.FPAUS.FPRAS
 import all CslibFrontier.Computability.Complexity.Classes.RangeAvoidance.HardTruthTable
 import all CslibFrontier.Computability.Complexity.Classes.TFNP.PropositionQ.FewValues
@@ -96,10 +97,7 @@ namespace CslibFrontierTests.FPAUSFprasEnc
 open Cslib.Complexity.SelfReducible Turing.MultiTapeTM
 
 example {α : Type} (enc : α ↪ List Bool) (x : α) (p t : ℕ) :
-    encInput α enc ⟨x, p, t⟩ = encProd enc (encProd encUnary encUnary) (x, p, t) := rfl
-
-example {α : Type} (enc : α ↪ List Bool) (y : α) (num den : ℕ) :
-    encState α enc ⟨y, num, den⟩ = encProd enc (encProd encNat encNat) (y, num, den) := rfl
+    encInput enc ⟨x, p, t⟩ = encProd enc (encProd encUnary encUnary) (x, p, t) := rfl
 
 end CslibFrontierTests.FPAUSFprasEnc
 

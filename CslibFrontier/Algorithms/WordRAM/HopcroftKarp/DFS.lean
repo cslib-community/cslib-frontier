@@ -19,8 +19,9 @@ import Mathlib.Algebra.BigOperators.Fin
 # Hopcroft–Karp iterative DFS augmentation phase on the word RAM
 
 Implements the `O(m + r + |E|)` word-RAM depth-first augmentation phase `Internal.dfsPhaseCode`
-used by `CslibFrontier.Algorithms.WordRAM.HopcroftKarp`, matching
-`Cslib.Algorithms.Lean.MaxFlow.hkPhase` ([HopcroftKarp1973]; [CLRS2009], Problem 26-6).
+(with syntactic width-blindness and register-preservation specs) used by
+`CslibFrontier.Algorithms.WordRAM.HopcroftKarp`, matching `Cslib.Algorithms.Lean.MaxFlow.hkPhase`
+([HopcroftKarp1973]; [CLRS2009], Problem 26-6).
 
 ## Main definitions
 
@@ -309,6 +310,7 @@ private theorem exec_dfsLevel {w bOff k : ℕ} {inst : SparseInstance}
             (by simp [hkDfsLevel, hGu, hvv, hmv, hdw])
             (fun x₁ hfr₁ => ih (pre ++ [v]) vis x₁ hsplit' hfr₁)
 
+/-- Initialize stack frame registers for DFS from root `qHead`. -/
 private def dfsRootSetup : Code .standard 34 := ram[
   rd ← #0;
   addr ← bStackUReg; *addr ← qHead;
@@ -316,6 +318,8 @@ private def dfsRootSetup : Code .standard 34 := ram[
   addr ← bStackPosReg; *addr ← val;
   active ← one ]
 
+/-- DFS root scan step: if vertex `qHead` is in layer `0` (`dist = 1`), initialize its stack frame
+and run `dfsLoop`, then advance `qHead`. -/
 private def dfsRootBody : Code .standard 34 :=
   .seq (ram[ addr ← bDistReg + qHead; val ← *addr ])
     (.seq (.branch (.eq val one) (.seq dfsRootSetup dfsLoop) (ram[ tmp ← zero ]))
@@ -325,12 +329,14 @@ private def dfsRootBody : Code .standard 34 :=
 private theorem dfsRootBody_preserves : ∀ i : Fin 34, i.val < 22 → dfsRootBody.Preserves i := by
   decide +kernel
 
+/-- Rematch one edge `(augU[idx], augV[idx])` into `colMate` and advance `idx`. -/
 private def applyAugBody : Code .standard 34 := ram[
   addr ← bAugUReg + idx; val ← *addr;
   addr ← bAugVReg + idx; val2 ← *addr;
   addr ← bColMateReg + val2; *addr ← val;
   idx ← idx + one ]
 
+/-- Apply all `augLen` collected augmenting pairs in `augU`/`augV` to `colMate`. -/
 private def applyAugCode : Code .standard 34 :=
   .seq (ram[ idx ← #0 ]) (.loop (.lt idx augLen) applyAugBody)
 
@@ -339,6 +345,17 @@ def dfsPhaseCode : Code .standard 34 :=
   .seq (clearAt bVisReg rr)
     (.seq (ram[ augLen ← #0; qHead ← #0 ])
       (.seq (.loop (.lt qHead rm) dfsRootBody) applyAugCode))
+
+/-- `dfsPhaseCode` never reads the machine word width (`Op.wordWidth`). -/
+theorem not_readsWidth_dfsPhaseCode : ¬ dfsPhaseCode.ReadsWidth := by
+  simp only [dfsPhaseCode, Code.ReadsWidth, not_readsWidth_clearAt, false_or]
+  decide +kernel
+
+/-- `dfsPhaseCode` writes no register below `22`. -/
+theorem dfsPhaseCode_preserves : ∀ i : Fin 34, i.val < 22 → dfsPhaseCode.Preserves i := by
+  intro i hi
+  simp only [dfsPhaseCode, Code.Preserves]
+  exact ⟨clearAt_preserves bVisReg rr i (by omega), by revert i; decide +kernel⟩
 
 /-- A DFS from a layer-`0` root `u` that ends with the visited flags `vis'` and finds the
 augmenting path `q`, if any: `dfsLoop` appends `q` to the collected pairs, within the work of the

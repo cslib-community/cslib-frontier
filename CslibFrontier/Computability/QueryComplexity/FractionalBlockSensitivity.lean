@@ -38,7 +38,8 @@ when moving every marginal of its input by at most `ε` changes its value with p
 
 ## Main definitions
 
-* `Cslib.QueryComplexity.fractionalBlockSensitivityAt`: `fbs_x(f)`.
+* `Cslib.QueryComplexity.fractionalBlockSensitivityAt`,
+  `Cslib.QueryComplexity.fractionalBlockSensitivity`: `fbs_x(f)` and `fbs(f)`.
 * `Cslib.QueryComplexity.IsMarginallyClose`: the set `D_ε(z)` of distributions whose marginals are
   `ε`-close to `z`.
 * `Cslib.QueryComplexity.IsMarginallyStableAt`: `ρ`-stability at a point.
@@ -47,18 +48,15 @@ when moving every marginal of its input by at most `ε` changes its value with p
 
 * `Cslib.QueryComplexity.isMarginallyStableAt_iff_fractionalBlockSensitivityAt_le`:
   [BrownCohenIrvingPiliourasChenLiXun2026, Observation A.7].
-* `Cslib.QueryComplexity.blockSensitivityAt_le_fractionalBlockSensitivityAt`: block sensitivity,
-  the integral program, is at most its relaxation, `bs_x(f) ≤ fbs_x(f)`.
+* `Cslib.QueryComplexity.blockSensitivityAt_le_fractionalBlockSensitivityAt`,
+  `Cslib.QueryComplexity.blockSensitivity_le_fractionalBlockSensitivity`: block sensitivity, the
+  integral program, is at most its relaxation, `bs_x(f) ≤ fbs_x(f)` and `bs(f) ≤ fbs(f)`.
+* `Cslib.QueryComplexity.fractionalBlockSensitivityAt_le_certificateComplexityAt`,
+  `Cslib.QueryComplexity.fractionalBlockSensitivity_le_certificateComplexity`:
+  `fbs_x(f) ≤ C(f, x)` and `fbs(f) ≤ C(f)`.
 
 The bound `fbs_x(f) ≤ n` (`fractionalBlockSensitivityAt_le_card`) is what makes the supremum
 finite.
-
-## Not in this file
-
-The fractional block sensitivity `fbs(f)` of a function, the maximum of `fbs_x(f)` over inputs in
-[BrownCohenIrvingPiliourasChenLiXun2026, Definition A.6], is not defined: Observation A.7 and
-Definition 5.3 use only the pointwise `fbs_x(f)`. Neither is the stronger bound of `fbs_x(f)` by
-certificate complexity.
 
 ## References
 
@@ -79,7 +77,7 @@ variable {n : ℕ}
 /-- A fractional packing of sensitive blocks of `f` at `x`: nonnegative weights on blocks, zero off
 the sensitive blocks, with total weight at most `1` through each coordinate. These are the feasible
 points of the linear program of [BrownCohenIrvingPiliourasChenLiXun2026, Definition A.6]. -/
-def IsFractionalBlockPacking (f : BooleanFunction n) (x : BitString n)
+@[expose] def IsFractionalBlockPacking (f : BooleanFunction n) (x : BitString n)
     (w : Block n → ℝ) : Prop :=
   (∀ B, 0 ≤ w B) ∧ (∀ B, ¬ IsSensitiveBlock f x B → w B = 0) ∧
     ∀ i : Fin n, ∑ B ∈ Finset.univ.filter (fun B : Block n => i ∈ B), w B ≤ 1
@@ -93,28 +91,36 @@ private theorem isFractionalBlockPacking_zero (f : BooleanFunction n) (x : BitSt
     IsFractionalBlockPacking f x 0 :=
   ⟨fun _ => le_rfl, fun _ _ => rfl, fun _ => by simp⟩
 
-private theorem sum_filter_mem_eq_sum_card_mul (w : Block n → ℝ) :
-    ∑ i : Fin n, ∑ B ∈ Finset.univ.filter (fun B : Block n => i ∈ B), w B =
-      ∑ B, (B.card : ℝ) * w B := by
+private theorem sum_filter_mem_subset_eq (S : Finset (Fin n)) (w : Block n → ℝ) :
+    ∑ i ∈ S, ∑ B ∈ Finset.univ.filter (fun B : Block n => i ∈ B), w B =
+      ∑ B, ((B ∩ S).card : ℝ) * w B := by
   simp only [Finset.sum_filter]
   rw [Finset.sum_comm]
   refine Finset.sum_congr rfl fun B _ => ?_
   rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, Finset.filter_mem_eq_inter,
-    Finset.univ_inter]
+    Finset.inter_comm]
+
+/-- A packing has total weight at most the size of any certificate for `f` at `x`: every sensitive
+block meets the certificate in at least one coordinate. -/
+theorem sum_le_card_of_isCertificate {f : BooleanFunction n} {x : BitString n}
+    {w : Block n → ℝ} (hw : IsFractionalBlockPacking f x w) {S : Finset (Fin n)}
+    (hS : IsCertificate f x S) : ∑ B, w B ≤ S.card := by
+  calc ∑ B, w B ≤ ∑ B, ((B ∩ S).card : ℝ) * w B := by
+        refine Finset.sum_le_sum fun B _ => ?_
+        by_cases hB : IsSensitiveBlock f x B
+        · have h1 : (1 : ℝ) ≤ (B ∩ S).card := by
+            exact_mod_cast (sensitiveBlock_inter_nonempty hB hS).card_pos
+          exact le_mul_of_one_le_left (hw.1 B) h1
+        · simp [hw.2.1 B hB]
+    _ = ∑ i ∈ S, ∑ B ∈ Finset.univ.filter (fun B : Block n => i ∈ B), w B :=
+        (sum_filter_mem_subset_eq S w).symm
+    _ ≤ ∑ _i ∈ S, (1 : ℝ) := Finset.sum_le_sum fun i _ => hw.2.2 i
+    _ = S.card := by simp
 
 /-- A packing has total weight at most `n`, so the supremum that defines `fbs_x(f)` is finite. -/
 theorem sum_le_card_of_isFractionalBlockPacking {f : BooleanFunction n} {x : BitString n}
     {w : Block n → ℝ} (hw : IsFractionalBlockPacking f x w) : ∑ B, w B ≤ n := by
-  calc ∑ B, w B ≤ ∑ B, (B.card : ℝ) * w B := by
-        refine Finset.sum_le_sum fun B _ => ?_
-        by_cases hB : IsSensitiveBlock f x B
-        · have h1 : (1 : ℝ) ≤ B.card := by exact_mod_cast hB.nonempty.card_pos
-          exact le_mul_of_one_le_left (hw.1 B) h1
-        · simp [hw.2.1 B hB]
-    _ = ∑ i : Fin n, ∑ B ∈ Finset.univ.filter (fun B : Block n => i ∈ B), w B :=
-        (sum_filter_mem_eq_sum_card_mul w).symm
-    _ ≤ ∑ _i : Fin n, (1 : ℝ) := Finset.sum_le_sum fun i _ => hw.2.2 i
-    _ = n := by simp
+  simpa using sum_le_card_of_isCertificate hw (isCertificate_univ f x)
 
 private theorem bddAbove_range_sum (f : BooleanFunction n) (x : BitString n) :
     BddAbove (Set.range fun w : {w : Block n → ℝ // IsFractionalBlockPacking f x w} =>
@@ -125,7 +131,8 @@ private instance (f : BooleanFunction n) (x : BitString n) :
     Nonempty {w : Block n → ℝ // IsFractionalBlockPacking f x w} :=
   ⟨⟨0, isFractionalBlockPacking_zero f x⟩⟩
 
-private theorem sum_le_fractionalBlockSensitivityAt {f : BooleanFunction n} {x : BitString n}
+/-- Any feasible fractional block packing bounds `fbs_x(f)` from below by its total weight. -/
+theorem sum_le_fractionalBlockSensitivityAt {f : BooleanFunction n} {x : BitString n}
     {w : Block n → ℝ} (hw : IsFractionalBlockPacking f x w) :
     ∑ B, w B ≤ fractionalBlockSensitivityAt f x :=
   le_ciSup (f := fun w : {w : Block n → ℝ // IsFractionalBlockPacking f x w} => ∑ B, w.val B)
@@ -159,10 +166,42 @@ theorem blockSensitivityAt_le_fractionalBlockSensitivityAt (f : BooleanFunction 
   rw [blockSensitivityAt, hsup]
   simpa using this
 
+/-- Pointwise certificate bound: `fbs_x(f) ≤ C(f, x)`. -/
+theorem fractionalBlockSensitivityAt_le_certificateComplexityAt (f : BooleanFunction n)
+    (x : BitString n) : fractionalBlockSensitivityAt f x ≤ certificateComplexityAt f x := by
+  obtain ⟨S, hS, hcard⟩ := exists_isCertificate_card_eq f x
+  rw [← hcard]
+  exact ciSup_le fun w => sum_le_card_of_isCertificate w.property hS
+
 /-- `fbs_x(f)` is at most the number of coordinates. -/
 theorem fractionalBlockSensitivityAt_le_card (f : BooleanFunction n) (x : BitString n) :
     fractionalBlockSensitivityAt f x ≤ n :=
   ciSup_le fun w => sum_le_card_of_isFractionalBlockPacking w.property
+
+/-- The fractional block sensitivity of `f`, `fbs(f) = max_x fbs_x(f)`
+([BrownCohenIrvingPiliourasChenLiXun2026, Definition A.6]). -/
+@[expose] noncomputable def fractionalBlockSensitivity (f : BooleanFunction n) : ℝ :=
+  Finset.univ.sup' Finset.univ_nonempty (fractionalBlockSensitivityAt f)
+
+theorem fractionalBlockSensitivityAt_le_fractionalBlockSensitivity (f : BooleanFunction n)
+    (x : BitString n) : fractionalBlockSensitivityAt f x ≤ fractionalBlockSensitivity f :=
+  Finset.le_sup' (fractionalBlockSensitivityAt f) (Finset.mem_univ x)
+
+/-- `bs(f) ≤ fbs(f)`. -/
+theorem blockSensitivity_le_fractionalBlockSensitivity (f : BooleanFunction n) :
+    (blockSensitivity f : ℝ) ≤ fractionalBlockSensitivity f := by
+  obtain ⟨x, -, hx⟩ := Finset.exists_mem_eq_sup Finset.univ Finset.univ_nonempty
+    (blockSensitivityAt f)
+  rw [blockSensitivity, hx]
+  exact (blockSensitivityAt_le_fractionalBlockSensitivityAt f x).trans
+    (fractionalBlockSensitivityAt_le_fractionalBlockSensitivity f x)
+
+/-- `fbs(f) ≤ C(f)`. -/
+theorem fractionalBlockSensitivity_le_certificateComplexity (f : BooleanFunction n) :
+    fractionalBlockSensitivity f ≤ certificateComplexity f :=
+  Finset.sup'_le _ _ fun x _ =>
+    (fractionalBlockSensitivityAt_le_certificateComplexityAt f x).trans
+      (by exact_mod_cast certificateComplexityAt_le_certificateComplexity f x)
 
 /-- A sensitive block makes `fbs_x(f)` at least `1`. -/
 theorem one_le_fractionalBlockSensitivityAt {f : BooleanFunction n} {x : BitString n}

@@ -4,10 +4,13 @@
 Checks enforced by default (see AGENTS.md):
 1. Every module under CslibFrontier/ has a valid standalone `-- upstream:` line comment.
 2. No `sorry`, custom `axiom`, or `native_decide` in CslibFrontier/ or the test library
-   (CslibFrontierTests/).
+   (CslibFrontierTests/), and no top-level `opaque` declarations in CslibFrontier/.
+   (Lean 4's `admit` tactic macro expands to `sorry` and is rejected at compile time by
+   `lake build --wfail` and `CslibFrontierTests/Axioms.lean`.)
 3. Every `set_option maxHeartbeats` or `set_option maxRecDepth` has an explanatory comment
    on the same line, within the preceding 3 lines, or (for `set_option ... in`) on the next
-   line, where Mathlib's `linter.style.maxHeartbeats` expects it.
+   line, where Mathlib's `linter.style.maxHeartbeats` expects it. Documentation and status
+   markers do not count as explanations.
 4. Docstrings in `CslibFrontier/` contain only root-qualified or external Markdown links
    (`[text](target)`, where external means `http://` or `https://` and anchors start with `#`,
    matching `doc-gen4`'s `extendLink`) and root-qualified slash-containing `.lean` code tokens
@@ -64,7 +67,9 @@ Checks enforced by default (see AGENTS.md):
    their current scope. Import specific `Mathlib.*` or `Mathlib.Tactic.*` modules instead.
 
 Opt-in checks:
-12. (`--max-lines N`) Flag Lean files exceeding N lines.
+12. (`--max-lines N`) Flag Lean files exceeding N lines (combine with
+    `--added-only --base REF --lines-only` to check only line counts on newly added Lean files
+    without re-running the other hygiene checks or failing pre-existing files).
 """
 
 from __future__ import annotations
@@ -75,6 +80,7 @@ from dataclasses import dataclass
 import os
 import pathlib
 import re
+import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -82,16 +88,19 @@ _SCRIPTS_DIR = pathlib.Path(__file__).resolve().parent
 for _dir in (str(_SCRIPTS_DIR / "ci"), str(_SCRIPTS_DIR)):
     if _dir not in sys.path:
         sys.path.insert(0, _dir)
-from proof_lengths import (  # noqa: E402
+from lean_source import (  # noqa: E402
     CHAR_LITERAL,
     COMMAND,
     COMMENT_SPECIAL,
+    MODIFIERS,
     NORMAL_SPECIAL,
     STRING_SPECIAL,
+    comment_spans,
     masks,
 )
+from proof_lengths import _DeclMatcher  # noqa: E402
 from select_guide import AmbiguousHeader, parse_header_spans_text  # noqa: E402
-from upstream import upstream_markers  # noqa: E402
+from upstream import VENDORED_NOTE_RE, consume_marker_span, upstream_markers  # noqa: E402
 try:
     from ci.select_checks import is_subtree_agents_md  # noqa: E402
 except ModuleNotFoundError:
@@ -112,6 +121,7 @@ CUSTOM_AXIOM_RE = re.compile(
     r"^\s*(?:@\[(?:[^\[\]\n]|\[[^\[\]\n]*\])*\]\s*)*(?:(?:public|private|protected|noncomputable|scoped|local)\s+)*axiom\b",
     re.M,
 )
+OPAQUE_DECL = _DeclMatcher(re.compile(MODIFIERS + r"opaque(?![\w'!?])"))
 SET_OPTION_RE = re.compile(r"\bset_option\s+(maxHeartbeats|maxRecDepth)\b(?:\s+\S+)?")
 HEARTBEAT_VALUE_RE = re.compile(r"\bset_option\s+maxHeartbeats\b\s*([^\s;,)]+)?")
 DEFAULT_MAX_HEARTBEATS = 200000
@@ -160,7 +170,6 @@ EXTRA_UMBRELLA_IMPORT_DIRS = (
 )
 EXTRA_UMBRELLA_IMPORT_FILES = (
     "CslibFrontier.lean",
-    "CslibFrontierResults.lean",
 )
 _SKIP_DIRS = frozenset({".lake", ".git", "node_modules"})
 UMBRELLA_MATHLIB_IMPORTS = frozenset({"Mathlib", "Mathlib.Tactic"})
@@ -197,57 +206,12 @@ DOC_BLOCKQUOTE_RE = re.compile(r"^[ \t]*>.*$", re.M)
 CITATION_SEGMENT_RE = re.compile(r"[^;,]+")
 
 
-def extract_docstrings(text: str) -> list[tuple[int, str]]:
-    """Return `(start_offset, body)` for every top-level `/-! ... -/` or `/-- ... -/` docstring."""
-    docstrings: list[tuple[int, str]] = []
-    size = len(text)
-    depth, quoted, i = 0, False, 0
-    doc_start: int | None = None
-    while i < size:
-        if depth:
-            match = COMMENT_SPECIAL.search(text, i)
-            if not match:
-                break
-            if match[0] == "/-":
-                depth += 1
-            else:
-                depth -= 1
-                if depth == 0 and doc_start is not None:
-                    docstrings.append((doc_start, text[doc_start:match.start()]))
-                    doc_start = None
-            i = match.end()
-        elif quoted:
-            match = STRING_SPECIAL.search(text, i)
-            if not match:
-                break
-            j = match.start()
-            if text[j] == "\\" and j + 1 < size:
-                i = j + 2
-            else:
-                quoted = text[j] != '"'
-                i = j + 1
-        else:
-            match = NORMAL_SPECIAL.search(text, i)
-            if not match:
-                break
-            j = match.start()
-            if match[0] == "--":
-                end = text.find("\n", j)
-                i = size if end < 0 else end
-            elif match[0] == "/-":
-                if text.startswith(("/--", "/-!"), j) and not text.startswith("/---", j):
-                    doc_start = j + 3
-                depth, i = 1, j + 2
-            elif match[0] == "'":
-                literal = CHAR_LITERAL.match(text, j)
-                i = literal.end() if literal else j + 1
-            elif match[0] != '"':
-                close = '"' + match[0][1:-1]
-                end = text.find(close, match.end())
-                i = size if end < 0 else end + len(close)
-            else:
-                quoted, i = True, j + 1
-    return docstrings
+def extract_docstrings(text: str, spans: list[tuple[int, int]] | None = None) -> list[tuple[int, str]]:
+    """Return each top-level docstring's body and its offset in the original source."""
+    if spans is None:
+        spans = comment_spans(text)
+    return [(start + 3, text[start + 3:end - 2]) for start, end in spans
+            if text.startswith(("/--", "/-!"), start) and not text.startswith("/---", start)]
 
 
 def validate_doc_module_path(part: str, root: pathlib.Path) -> str | None:
@@ -436,17 +400,23 @@ def bibliography_keys(text: str) -> frozenset[str]:
     return frozenset(m.group(1) for m in BIB_KEY_RE.finditer(text))
 
 
-def has_nearby_comment(raw_lines: list[str], code_lines: list[str], idx_0based: int) -> bool:
-    start = max(0, idx_0based - 3)
-    end = idx_0based + 1
-    # Mathlib's `linter.style.maxHeartbeats` wants the reason right after `set_option ... in`.
-    if code_lines[idx_0based].rstrip().endswith(" in") and idx_0based + 1 < len(code_lines):
-        end = idx_0based + 2
-    for j in range(start, end):
-        # If masking comments changed the line, a comment is present on line j.
-        if raw_lines[j] != code_lines[j]:
-            return True
-    return False
+def justification_lines(raw: str, spans: list[tuple[int, int]]) -> set[int]:
+    """Lines covered by ordinary nonempty comments, excluding wrapped status markers."""
+    lines = set()
+    i = 0
+    while i < len(spans):
+        if marker := consume_marker_span(raw, spans, i):
+            i = marker[-1]
+            continue
+        start, end = spans[i]
+        i += 1
+        comment = raw[start:end]
+        if comment.startswith(("/--", "/-!")) or VENDORED_NOTE_RE.match(comment):
+            continue
+        if comment[2:].removesuffix("-/").strip():
+            line = raw.count("\n", 0, start)
+            lines.update(range(line, line + comment.count("\n") + 1))
+    return lines
 
 
 BARE_SIMP_RE = re.compile(
@@ -545,9 +515,8 @@ def load_rec_depth_allowlist(path: pathlib.Path = REC_DEPTH_ALLOWLIST) -> dict[s
     return load_option_allowlist(path)
 
 
-def option_budgets(code_lines: list[str], value_re: re.Pattern[str]) -> list[tuple[int, int | None]]:
+def option_budgets(code: str, value_re: re.Pattern[str]) -> list[tuple[int, int | None]]:
     """Find inline/multiline `set_option` budgets in masked code; None denotes an unparsed value."""
-    code = "\n".join(code_lines)
     budgets: list[tuple[int, int | None]] = []
     for match in value_re.finditer(code):
         token = (match.group(1) or "").replace("_", "")
@@ -573,8 +542,8 @@ def check_option_allowlist_stale(
         if not path.exists():
             errors.append(f"{spec.allowlist_rel}: `{rel}` does not exist; remove it")
             continue
-        code, _ = masks(path.read_text(encoding="utf-8"))
-        values = [v for _, v in option_budgets(code.split("\n"), spec.value_re) if v is not None]
+        _, syntax = masks(path.read_text(encoding="utf-8"), interpolate=True)
+        values = [v for _, v in option_budgets(syntax, spec.value_re) if v is not None]
         # Lean's zero means unlimited, above every finite cap.
         if 0 in values:
             continue
@@ -602,14 +571,13 @@ def check_option_budgets(
     spec: OptionLimit,
     rel: pathlib.Path,
     code: str,
-    code_lines: list[str],
     caps: dict[str, int],
 ) -> list[str]:
     if spec.option not in code:
         return []
     errors: list[str] = []
     cap = caps.get(rel.as_posix(), spec.default)
-    for line_no, value in option_budgets(code_lines, spec.value_re):
+    for line_no, value in option_budgets(code, spec.value_re):
         if value is None:
             errors.append(f"{rel}:{line_no}: cannot parse `set_option {spec.option}` budget")
         elif cap != 0 and (value == 0 or value > cap):
@@ -743,18 +711,17 @@ def check_file(
 ) -> list[str]:
     rel, root = _resolve_rel_and_root(path, root)
     raw = path.read_text(encoding="utf-8")
-    code, syntax = masks(raw)
-    raw_lines = raw.split("\n")
-    code_lines = code.split("\n")
+    code, syntax = masks(raw, interpolate=True)
+    spans = comment_spans(raw, code)
     errors: list[str] = []
 
     in_complexity = rel.parts and rel.parts[0] == "CslibFrontier"
-    markers = upstream_markers(raw) if in_complexity else []
+    markers = upstream_markers(raw, spans) if in_complexity else []
     if in_complexity and not any(UPSTREAM_STATUS_RE.fullmatch(status) for status in markers):
         errors.append(f"{rel}: missing or invalid `-- upstream:` marker")
     docstrings: list[tuple[int, str]] | None = None
     if in_complexity or bib_keys is not None:
-        docstrings = extract_docstrings(raw) if ("/-!" in raw or "/--" in raw) else []
+        docstrings = extract_docstrings(raw, spans) if ("/-!" in raw or "/--" in raw) else []
     if in_complexity and docstrings:
         errors.extend(check_docstring_links(raw, rel, root, docstrings=docstrings))
     if bib_keys is not None and docstrings:
@@ -772,20 +739,28 @@ def check_file(
             line_no = syntax.count("\n", 0, m.start()) + 1
             errors.append(f"{rel}:{line_no}: forbidden custom `axiom` declaration")
 
-    if "set_option" in code:
-        for match in SET_OPTION_RE.finditer(code):
-            idx = code.count("\n", 0, match.start())
-            value_idx = code.count("\n", 0, match.end())
-            if not any(has_nearby_comment(raw_lines, code_lines, line)
-                       for line in range(idx, value_idx + 1)):
+    if in_complexity and "opaque" in syntax:
+        for m in OPAQUE_DECL.finditer(syntax):
+            line_no = syntax.count("\n", 0, m.end()) + 1
+            errors.append(f"{rel}:{line_no}: forbidden `opaque` declaration")
+
+    if SET_OPTION_RE.search(syntax):
+        reasons = justification_lines(raw, spans)
+        lines = syntax.split("\n")
+        for match in SET_OPTION_RE.finditer(syntax):
+            idx = syntax.count("\n", 0, match.start())
+            end = syntax.count("\n", 0, match.end())
+            if lines[end].rstrip().endswith(" in"):
+                end += 1
+            if reasons.isdisjoint(range(idx - 3, end + 1)):
                 errors.append(
                     f"{rel}:{idx + 1}: `set_option {match.group(1)}` requires a justifying comment"
                 )
 
     if heartbeat_caps is not None:
-        errors.extend(check_option_budgets(HEARTBEAT_LIMIT, rel, code, code_lines, heartbeat_caps))
+        errors.extend(check_option_budgets(HEARTBEAT_LIMIT, rel, syntax, heartbeat_caps))
     if rec_depth_caps is not None:
-        errors.extend(check_option_budgets(REC_DEPTH_LIMIT, rel, code, code_lines, rec_depth_caps))
+        errors.extend(check_option_budgets(REC_DEPTH_LIMIT, rel, syntax, rec_depth_caps))
 
     if check_simp and "simp" in syntax and any(re.match(r"candidate\b", status) for status in markers):
         for line_no in find_nonterminal_bare_simps(syntax):
@@ -1048,6 +1023,65 @@ def check_paths(
     return errors
 
 
+def added_lean_files(root: pathlib.Path, base_ref: str) -> list[pathlib.Path]:
+    """Return newly added (including untracked, excluding renamed) `.lean` files under
+    `DEFAULT_TARGETS` relative to the merge base of `base_ref` and `HEAD`."""
+    def _git(*args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            ["git", *args], cwd=root, capture_output=True, text=True, encoding="utf-8"
+        )
+
+    resolved = _git("rev-parse", "--verify", "--end-of-options", f"{base_ref}^{{commit}}")
+    if resolved.returncode:
+        sys.exit(f"cannot resolve the comparison base {base_ref}: {resolved.stderr.strip()}")
+    commit = resolved.stdout.strip()
+    merge_base = _git("merge-base", commit, "HEAD")
+    cmp_base = (
+        merge_base.stdout.strip()
+        if merge_base.returncode == 0 and merge_base.stdout.strip()
+        else commit
+    )
+    diff = _git(
+        "diff", "--no-ext-diff", "-M", "--diff-filter=A", "--name-only", "-z",
+        cmp_base, "--", *DEFAULT_TARGETS,
+    )
+    if diff.returncode:
+        sys.exit(f"git diff failed: {diff.stderr.strip()}")
+    untracked = _git(
+        "ls-files", "--others", "--exclude-standard", "-z", "--", *DEFAULT_TARGETS
+    )
+    if untracked.returncode:
+        sys.exit(f"git ls-files failed: {untracked.stderr.strip()}")
+    rels = {
+        rel for rel in (*diff.stdout.split("\0"), *untracked.stdout.split("\0"))
+        if rel.endswith(".lean")
+    }
+    return [
+        root / rel for rel in sorted(rels)
+        if (root / rel).is_file() and not (root / rel).is_symlink()
+    ]
+
+
+def check_line_counts(
+    paths: list[pathlib.Path],
+    root: pathlib.Path,
+    max_lines: int,
+) -> list[str]:
+    """Check only the `--max-lines` limit on `paths`, skipping all other hygiene checks."""
+    errors: list[str] = []
+    for p in paths:
+        if not p.exists():
+            errors.append(f"{p}: input path does not exist")
+            continue
+        files = sorted(p.rglob("*.lean")) if p.is_dir() else [p]
+        for f in files:
+            rel, _ = _resolve_rel_and_root(f, root)
+            line_count = len(f.read_text(encoding="utf-8").splitlines())
+            if line_count > max_lines:
+                errors.append(f"{rel}: file has {line_count} lines (exceeds limit of {max_lines})")
+    return errors
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -1068,11 +1102,34 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=None,
         help="Optional maximum line count per Lean file",
     )
+    parser.add_argument(
+        "--added-only",
+        action="store_true",
+        help="Check only `.lean` files under CslibFrontier/ and CslibFrontierTests/ newly added "
+             "since --base (renames excluded)",
+    )
+    parser.add_argument(
+        "--base",
+        default=None,
+        help="Comparison ref for --added-only (default: origin/main)",
+    )
+    parser.add_argument(
+        "--lines-only",
+        action="store_true",
+        help="Check only --max-lines on the selected files (skipping other hygiene checks)",
+    )
     parser.add_argument("--check-metadata", action="store_true",
                         help="check bibliography and roadmaps, plus any explicitly selected sources")
     parser.add_argument("--jobs", type=int, default=None,
                         help="worker processes for large file batches (default: up to 8 CPUs)")
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.added_only and args.paths:
+        parser.error("--added-only does not combine with explicit paths")
+    if args.base is not None and not args.added_only:
+        parser.error("--base requires --added-only")
+    if args.lines_only and args.max_lines is None:
+        parser.error("--lines-only requires --max-lines")
+    return args
 
 
 def main(
@@ -1082,7 +1139,9 @@ def main(
     args = parse_args(argv)
 
     root = root.resolve()
-    if args.paths:
+    if args.added_only:
+        targets = added_lean_files(root, args.base or "origin/main")
+    elif args.paths:
         targets = [pathlib.Path(p).resolve() for p in args.paths]
         target_roots: set[pathlib.Path] = set()
         for t in targets:
@@ -1105,24 +1164,35 @@ def main(
     else:
         targets = [root / name for name in DEFAULT_TARGETS]
 
-    bibliography = (root / "references.bib").read_text(encoding="utf-8")
-    heartbeat_caps = load_heartbeat_allowlist(root / HEARTBEAT_LIMIT.allowlist_rel)
-    rec_depth_caps = load_rec_depth_allowlist(root / REC_DEPTH_LIMIT.allowlist_rel)
-    errors = check_paths(
-        targets,
-        root=root,
-        check_simp=args.check_simp,
-        max_lines=args.max_lines,
-        bib_keys=bibliography_keys(bibliography),
-        heartbeat_caps=heartbeat_caps,
-        rec_depth_caps=rec_depth_caps,
-        jobs=args.jobs,
-    ) if targets else []
-    if not args.paths and not args.check_metadata:
-        errors += check_extra_umbrella_imports(root=root)
-        errors += check_heartbeat_allowlist_stale(heartbeat_caps, root=root)
-        errors += check_rec_depth_allowlist_stale(rec_depth_caps, root=root)
-    if not args.paths or args.check_metadata:
+    full_selection = not args.paths and not args.added_only and not args.lines_only
+    if args.lines_only:
+        errors = check_line_counts(targets, root=root, max_lines=args.max_lines) if targets else []
+        bibliography = (
+            (root / "references.bib").read_text(encoding="utf-8") if args.check_metadata else ""
+        )
+    else:
+        bibliography = (
+            (root / "references.bib").read_text(encoding="utf-8")
+            if targets or full_selection or args.check_metadata
+            else ""
+        )
+        heartbeat_caps = load_heartbeat_allowlist(root / HEARTBEAT_LIMIT.allowlist_rel)
+        rec_depth_caps = load_rec_depth_allowlist(root / REC_DEPTH_LIMIT.allowlist_rel)
+        errors = check_paths(
+            targets,
+            root=root,
+            check_simp=args.check_simp,
+            max_lines=args.max_lines,
+            bib_keys=bibliography_keys(bibliography),
+            heartbeat_caps=heartbeat_caps,
+            rec_depth_caps=rec_depth_caps,
+            jobs=args.jobs,
+        ) if targets else []
+        if full_selection and not args.check_metadata:
+            errors += check_extra_umbrella_imports(root=root)
+            errors += check_heartbeat_allowlist_stale(heartbeat_caps, root=root)
+            errors += check_rec_depth_allowlist_stale(rec_depth_caps, root=root)
+    if full_selection or args.check_metadata:
         errors += check_bibliography(bibliography)
         errors += check_agents_size(root / "AGENTS.md")
         errors += check_subtree_agents_sizes(root)

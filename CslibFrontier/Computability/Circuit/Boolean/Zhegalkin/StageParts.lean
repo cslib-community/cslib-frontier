@@ -238,7 +238,7 @@ inductive ZhegPartIdx (M : ℕ) where
 @[expose] def zhegPartVal (d : PaddedDecomp f M k) (s p : ℕ) (r : Fin (2 * M)) :
     ZhegPartIdx M → BooleanFunction n
   | .constOne => Boolean.Zhegalkin.constOne n
-  | .peer r' => zhegPairVal d s p (r.val / p, (min r r', max r r'))
+  | .peer r' => zhegPairVal d s p ⟨r.val / p, min r r', max r r'⟩
   | .odd => zhegOddVal d s p r
   | .xTail => fun x => ∑ j ∈ Additive.matrixTailSet d.aX s r, x j
   | .intraG ℓ => d.gFn ℓ
@@ -316,7 +316,7 @@ theorem sum_zhegRowParts_eq (d : PaddedDecomp f M k) {s : ℕ} (hs : 0 < s) (p :
       (∑ r' ∈ (sectionPeers p r).filter (fun r' =>
           (pairedCols (hasZhegCol d s) p (r.val / p) (min r r') (max r r')).Nonempty),
         zhegPartVal d s p r (peerEmb M r') x) =
-      ∑ r' ∈ sectionPeers p r, zhegPairVal d s p (r.val / p, (min r r', max r r')) x :=
+      ∑ r' ∈ sectionPeers p r, zhegPairVal d s p ⟨r.val / p, min r r', max r r'⟩ x :=
     sum_filter_of_ne fun _ _ h => nonempty_of_sum_ne_zero h
   have hs3 : (∑ z ∈ p3, zhegPartVal d s p r z x) = zhegOddVal d s p r x := by
     rcases (oddCols (hasZhegCol d s) p r).eq_empty_or_nonempty with h | h <;>
@@ -332,7 +332,7 @@ theorem sum_zhegRowParts_eq (d : PaddedDecomp f M k) {s : ℕ} (hs : 0 < s) (p :
       (∑ ℓ ∈ intraGSet d s r, d.gFn ℓ x) = _
   rw [hs1, hs2, hs3, hs4]
   have hcol_sum :
-      (∑ r' ∈ sectionPeers p r, zhegPairVal d s p (r.val / p, (min r r', max r r')) x) +
+      (∑ r' ∈ sectionPeers p r, zhegPairVal d s p ⟨r.val / p, min r r', max r r'⟩ x) +
         zhegOddVal d s p r x =
       (∑ cx : Additive.FullCol n s with Additive.hasFullCol d.aX s r cx = true,
         Additive.fullColVal cx x) +

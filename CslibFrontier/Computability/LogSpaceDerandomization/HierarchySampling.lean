@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyTaskMeans
 public import CslibFrontier.Computability.LogSpaceDerandomization.FourthRootHierarchyParams
-public import CslibFrontier.Computability.LogSpaceDerandomization.PairwiseIndependentHash.AtomChannels
+import CslibFrontier.Computability.LogSpaceDerandomization.PairwiseIndependentHash.AtomChannels
 
 /-!
 # Deriving correction sampling data from hierarchy channels
@@ -27,11 +27,13 @@ are not proved here. This is not full task assembly or a scheduled mean-prefix t
 
 ## Main definitions
 
-* `Matrix.HierarchyParams.CorrectionSampling.ofChannels`: channel-derived sampling data.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.CorrectionSampling.ofChannels`: channel-derived
+  sampling data.
 
 ## Main results
 
-* `Matrix.HierarchyParams.correctionInput_count_le`: the hierarchy detector bounds incoming counts.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.correctionInput_count_le`: the hierarchy detector
+  bounds incoming counts.
 -/
 
 public section
@@ -39,7 +41,8 @@ public section
 open Finset
 open scoped BigOperators
 
-namespace Matrix.HierarchyParams
+namespace Cslib.LogSpaceDerandomization.HierarchyParams
+open Matrix
 
 variable {q cπ Cπ Cpair Cvar : ℝ} (P : HierarchyParams q cπ Cπ Cpair Cvar)
   {V ι κ : Type*} [Fintype V] [Fintype ι] [Fintype κ]
@@ -97,12 +100,13 @@ theorem pilotInput_count_le
     hC hC1 (P.cutoff_nonneg hf) hct P.γ_nonneg P.γ_le_one P.γ_zero
     P.gate P.J_pos P.R_rank P.R_var hi (lt_of_le_of_ne (P.γ_nonneg _) hg.symm)
 
-end Matrix.HierarchyParams
+end Cslib.LogSpaceDerandomization.HierarchyParams
 
-namespace Matrix.CorrectionSamplingLaws
+namespace Cslib.LogSpaceDerandomization.CorrectionSamplingLaws
+open Matrix
 
 variable {q cπ Cπ Cpair Cvar : ℝ}
-  (P : Matrix.FourthRootHierarchyParams q cπ Cπ Cpair Cvar)
+  (P : Cslib.LogSpaceDerandomization.FourthRootHierarchyParams q cπ Cπ Cpair Cvar)
   {V ι κ : Type*} [Fintype V] [Fintype ι] [Fintype κ]
   (X : ι → V → Prop) (Y : κ → V → Prop)
   [∀ s v, Decidable (X s v)] [∀ t v, Decidable (Y t v)]
@@ -110,7 +114,7 @@ variable {q cπ Cπ Cpair Cvar : ℝ}
 
 /-- Common channel-to-gate construction. Clients derive the incoming count for their own true
 input and deterministic multiplier; the shared code derives ranks and both pair-count laws. -/
-noncomputable def ofHierarchyChannels
+@[expose] noncomputable def ofHierarchyChannels
     (hXY : Cslib.Probability.RetentionChannels X Y f π cπ Cπ Cpair Cvar)
     (hYX : Cslib.Probability.RetentionChannels Y X f π cπ Cπ Cpair Cvar)
     (hf : 0 < f) (hπ : 0 < π) (hpair : 0 ≤ Cpair) (hi : i < P.k)
@@ -196,43 +200,37 @@ variable
 /-- The hierarchy-channel laws preserve their `I` parameter. -/
 theorem ofHierarchyChannels_I :
     (ofHierarchyChannels P X Y hXY hYX hf hπ hpair hi hcount
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).I = I := by
-  rfl
+      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).I = I := rfl
 
 /-- The hierarchy-channel laws preserve their `τ` parameter. -/
 theorem ofHierarchyChannels_τ :
     (ofHierarchyChannels P X Y hXY hYX hf hπ hpair hi hcount
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).τ = τ := by
-  rfl
+      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).τ = τ := rfl
 
 /-- The hierarchy-channel laws preserve their `ρ` parameter. -/
 theorem ofHierarchyChannels_ρ :
     (ofHierarchyChannels P X Y hXY hYX hf hπ hpair hi hcount
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).ρ = P.ρ := by
-  rfl
+      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).ρ = P.ρ := rfl
 
 /-- The hierarchy-channel laws preserve their `Kc` parameter. -/
 theorem ofHierarchyChannels_Kc :
     (ofHierarchyChannels P X Y hXY hYX hf hπ hpair hi hcount
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).Kc = ⌈4
-        * (1 + Cpair * P.R)⌉₊ := by
-  rfl
+      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).Kc = ⌈4 * (1 + Cpair * P.R)⌉₊ := rfl
 
 /-- The hierarchy-channel laws retain the supplied preparation cutoff. -/
 theorem ofHierarchyChannels_h :
     (ofHierarchyChannels P X Y hXY hYX hf hπ hpair hi hcount
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).h = h := by
-  rfl
+      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).h = h := rfl
 
 /-- The hierarchy-channel laws retain the hierarchy row rank. -/
 theorem ofHierarchyChannels_K :
     (ofHierarchyChannels P X Y hXY hYX hf hπ hpair hi hcount
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).K = P.K := by
-  rfl
+      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).K = P.K := rfl
 
-end Matrix.CorrectionSamplingLaws
+end Cslib.LogSpaceDerandomization.CorrectionSamplingLaws
 
-namespace Matrix.HierarchyParams.CorrectionSampling
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.CorrectionSampling
+open Matrix
 
 variable {q cπ Cπ Cpair Cvar : ℝ} (P : FourthRootHierarchyParams q cπ Cπ Cpair Cvar)
   {V ι κ : Type*} [Fintype V] [Fintype ι] [Fintype κ]
@@ -242,7 +240,7 @@ variable {q cπ Cπ Cpair Cvar : ℝ} (P : FourthRootHierarchyParams q cπ Cπ C
 
 /-- Build actual correction sampling data from two ordered channel laws and primitive cutoffs.
 The incoming count follows from the hierarchy detector, rather than being a supplied field. -/
-noncomputable def ofChannels
+@[expose] noncomputable def ofChannels
     (hXY : Cslib.Probability.RetentionChannels X Y f π cπ Cπ Cpair Cvar)
     (hYX : Cslib.Probability.RetentionChannels Y X f π cπ Cπ Cpair Cvar)
     (hf : 0 < f) (hπ : 0 < π) (hcπ : 0 < cπ) (hpair : 0 ≤ Cpair)
@@ -271,56 +269,46 @@ variable
 /-- The channel constructor uses the true stage rate for its source budget. -/
 theorem ofChannels_p :
     (ofChannels P X Y hXY hYX hf hπ hcπ hpair hC hC1 hi
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).p = Cpair * f := by
-  rfl
+      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).p = Cpair * f := rfl
 
 /-- The channel constructor preserves its `I` parameter. -/
 theorem ofChannels_I :
     (ofChannels P X Y hXY hYX hf hπ hcπ hpair hC hC1 hi
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).I = I := by
-  rfl
+      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).I = I := rfl
 
 /-- The channel constructor preserves its `τ` parameter. -/
 theorem ofChannels_τ :
     (ofChannels P X Y hXY hYX hf hπ hcπ hpair hC hC1 hi
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).τ = τ := by
-  rfl
+      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).τ = τ := rfl
 
 /-- The channel constructor preserves its `h` parameter. -/
 theorem ofChannels_h :
     (ofChannels P X Y hXY hYX hf hπ hcπ hpair hC hC1 hi
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).h = h := by
-  rfl
+      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).h = h := rfl
 
 /-- The channel constructor preserves its `ρ` parameter. -/
 theorem ofChannels_ρ :
     (ofChannels P X Y hXY hYX hf hπ hcπ hpair hC hC1 hi
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).ρ = P.ρ := by
-  rfl
+      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).ρ = P.ρ := rfl
 
 /-- The channel constructor preserves its `K` parameter. -/
 theorem ofChannels_K :
     (ofChannels P X Y hXY hYX hf hπ hcπ hpair hC hC1 hi
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).K = P.K := by
-  rfl
+      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).K = P.K := rfl
 
 /-- The channel constructor preserves its `Kc` parameter. -/
 theorem ofChannels_Kc :
     (ofChannels P X Y hXY hYX hf hπ hcπ hpair hC hC1 hi
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).Kc = ⌈4 * (1
-        + Cpair * P.R)⌉₊ := by
-  rfl
+      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).Kc = ⌈4 * (1 + Cpair * P.R)⌉₊ := rfl
 
 /-- The channel constructor uses the actual terminal pair constant. -/
 theorem ofChannels_c :
     (ofChannels P X Y hXY hYX hf hπ hcπ hpair hC hC1 hi
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).c = Cpair := by
-  rfl
+      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).c = Cpair := rfl
 
 /-- The channel constructor preserves its `π` parameter. -/
 theorem ofChannels_π :
     (ofChannels P X Y hXY hYX hf hπ hcπ hpair hC hC1 hi
-      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).π = π := by
-  rfl
+      I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).π = π := rfl
 
-end Matrix.HierarchyParams.CorrectionSampling
+end Cslib.LogSpaceDerandomization.HierarchyParams.CorrectionSampling

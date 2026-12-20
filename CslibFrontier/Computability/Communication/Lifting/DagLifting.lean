@@ -26,9 +26,12 @@ and unrestricted-weight Cutting Planes refutations.
 * `CslibFrontier.Computability.Communication.Lifting.DagLifting.Defs`: `CnfSearch`, `TriangleDag`,
   `RectangleDag`, `RectangleDag.toTriangleDag`, and expanding `DagProtocol`s into binary
   triangle-DAGs (`DagProtocol.Solves.exists_triangleDag`).
-* `CslibFrontier.Computability.Communication.Lifting.DagLifting.Lifting`: bottom-up error-stripping
-  and the GGKS lifting theorems from `CNF.DuplicatorStrategy` / Resolution width to `TriangleDag`,
-  `RectangleDag`, and `DagProtocol` size (`two_pow_lt_triangleDag_of_duplicatorStrategy`).
+* `CslibFrontier.Computability.Communication.Lifting.DagLifting.ErrorSets`: internal bottom-up
+  density peeling and Bob quantile error sets (`cumErrors`) consumed by `Lifting`.
+* `CslibFrontier.Computability.Communication.Lifting.DagLifting.Lifting`: top-down invariant
+  descent and the GGKS lifting theorems from `CNF.DuplicatorStrategy` / Resolution width to
+  `TriangleDag`, `RectangleDag`, and `DagProtocol` size
+  (`two_pow_lt_triangleDag_of_duplicatorStrategy`).
 * `CslibFrontier.Computability.Communication.Lifting.DagLifting.MonotoneCircuits`: monotone CSP
   encodings (`liftedMonoFn`, `aliceEncode`, `bobEncode`), compilation of monotone circuits to
   depth-`3` `DagProtocol`s (`exists_dagProtocol_of_monotone_circuit`), and exponential monotone
@@ -45,9 +48,10 @@ and unrestricted-weight Cutting Planes refutations.
 
 ## Implementation notes
 
-This file re-exports the five cohesive submodules under `DagLifting/` so downstream callers
-importing `CslibFrontier.Computability.Communication.Lifting.DagLifting` retain the full public
-API unchanged.
+This file re-exports the five public submodules under `DagLifting/` (keeping `ErrorSets` internal
+to `Lifting`) so downstream callers importing
+`CslibFrontier.Computability.Communication.Lifting.DagLifting` retain the full public API
+unchanged.
 
 ## References
 

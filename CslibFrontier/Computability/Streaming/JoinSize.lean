@@ -107,7 +107,7 @@ variable {ι α Y : Type*}
 
 /-- The memory of the join sketch with `2 r` groups of `k` seeds: the seeds, and for each seed a
 tug-of-war counter of each relation. -/
-structure JoinState (ι : Type*) (r k : ℕ) where
+@[ext] structure JoinState (ι : Type*) (r k : ℕ) where
   /-- The seed of each counter pair. -/
   seeds : Fin (2 * r) → Fin k → ι
   /-- The tug-of-war counters of the first relation. -/
@@ -129,13 +129,33 @@ noncomputable def joinSketch (h : ι → α → Y) (sgn : Y → ℤ) (r k : ℕ)
   output q := median fun i => 𝔼 l, ((q.left i l : ℤ) : ℝ) * ((q.right i l : ℤ) : ℝ)
 
 /-- The randomized **join sketch**: the join sketch with independent uniform seeds. -/
-noncomputable def joinSketchRandom [Fintype ι] [Nonempty ι] (h : ι → α → Y) (sgn : Y → ℤ)
+@[expose] noncomputable def joinSketchRandom [Fintype ι] [Nonempty ι] (h : ι → α → Y) (sgn : Y → ℤ)
     (r k : ℕ) : Randomized (JoinState ι r k) (α ⊕ α) ℝ :=
   (PMF.uniformOfFintype (Fin (2 * r) → Fin k → ι)).map (joinSketch h sgn r k)
 
 variable {h : ι → α → Y} {sgn : Y → ℤ} {r k : ℕ}
 
-private theorem stateFrom_joinSketch (ω : Fin (2 * r) → Fin k → ι) (q : JoinState ι r k)
+/-- The join sketch starts with its seeds and zero counters. -/
+theorem init_joinSketch (ω : Fin (2 * r) → Fin k → ι) :
+    (joinSketch h sgn r k ω).init = ⟨ω, 0, 0⟩ := by
+  simp only [joinSketch]
+
+/-- The update of the join sketch reads the seeds from the memory: it does not depend on `ω`. -/
+theorem update_joinSketch (ω : Fin (2 * r) → Fin k → ι) (q : JoinState ι r k) (x : α ⊕ α) :
+    (joinSketch h sgn r k ω).update q x = Sum.elim
+      (fun a => ⟨q.seeds, fun i l => q.left i l + sgn (h (q.seeds i l) a), q.right⟩)
+      (fun a => ⟨q.seeds, q.left, fun i l => q.right i l + sgn (h (q.seeds i l) a)⟩) x := by
+  simp only [joinSketch]
+
+/-- The output of the join sketch does not depend on its seeds. -/
+theorem output_joinSketch (ω : Fin (2 * r) → Fin k → ι) (q : JoinState ι r k) :
+    (joinSketch h sgn r k ω).output q =
+      median fun i => 𝔼 l, ((q.left i l : ℤ) : ℝ) * ((q.right i l : ℤ) : ℝ) := by
+  simp only [joinSketch]
+
+/-- After reading the stream `s` from state `q`, the join sketch preserves the seeds in `q` and
+adds the tagged items' signs to `q.left` and `q.right`. -/
+theorem stateFrom_joinSketch (ω : Fin (2 * r) → Fin k → ι) (q : JoinState ι r k)
     (s : List (α ⊕ α)) :
     (joinSketch h sgn r k ω).stateFrom q s =
       ⟨q.seeds, fun i l => q.left i l + ((s.filterMap Sum.getLeft?).map
@@ -363,10 +383,8 @@ theorem spaceLE_joinSketchRandom [Fintype ι] [Nonempty ι] (hsgn : ∀ y, |sgn 
     (hb : (2 * m + 1) ^ (4 * r * k) ≤ 2 ^ b) :
     (joinSketchRandom h sgn r k).SpaceLE m b := by
   classical
-  intro A hA
-  rw [joinSketchRandom, PMF.support_map] at hA
-  obtain ⟨ω, -, rfl⟩ := hA
-  refine Algorithm.spaceLE_of_subset_finset (T := joinStates {ω} m) ?_ ?_
+  refine Randomized.spaceLE_map fun ω _ =>
+    Algorithm.spaceLE_of_subset_finset (T := joinStates {ω} m) ?_ ?_
   · rintro _ ⟨s, hs, rfl⟩
     exact state_mem_joinStates hsgn (mem_singleton_self ω) hs
   · have hrk : 2 * (2 * r * k) = 4 * r * k := by ring

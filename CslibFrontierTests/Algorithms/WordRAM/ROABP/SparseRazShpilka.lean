@@ -9,9 +9,6 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.ROABP.SparseRazShpilka
 import Mathlib.Algebra.Field.ZMod
-import Mathlib.Algebra.MvPolynomial.Basic
-import Mathlib.Data.Matrix.Mul
-import Mathlib.Data.ZMod.Basic
 
 /-!
 # Tests for `CslibFrontier.Algorithms.WordRAM.ROABP.SparseRazShpilka`
@@ -122,8 +119,8 @@ private theorem cancelMod5_toMvPolynomial_eq_zero : cancelMod5.toMvPolynomial = 
     ↓reduceDIte, Matrix.map_apply, evalSparseNatLayer, Matrix.of_apply, List.map_cons,
     List.map_nil, List.sum_cons, List.sum_nil, add_zero,
     show (1 : ℕ) ≠ 2 by decide, show (2 : ℕ) ≠ 1 by decide, and_self, and_false, false_and,
-    ↓reduceIte, zero_add, map_add, Polynomial.aeval_monomial, algebraMap_eq, Nat.cast_one,
-    Nat.cast_ofNat]
+    ↓reduceIte, zero_add, map_add, Polynomial.single_eq_monomial, Polynomial.aeval_monomial,
+    algebraMap_eq, Nat.cast_one, Nat.cast_ofNat]
   have h14 : (1 : ZMod 5) + 4 = 0 := by decide
   have h23 : (2 : ZMod 5) + 3 = 0 := by decide
   set a : MvPolynomial (Fin 2) (ZMod 5) := X ⟨0, by decide⟩ ^ 2 ^ 100
@@ -167,7 +164,8 @@ private theorem nonCancelMod5_toMvPolynomial_ne_zero : nonCancelMod5.toMvPolynom
     ↓reduceDIte, Matrix.map_apply, evalSparseNatLayer, Matrix.of_apply, List.map_cons,
     List.map_nil, List.sum_cons, List.sum_nil, add_zero,
     show (1 : ℕ) ≠ 2 by decide, show (2 : ℕ) ≠ 1 by decide, and_self, and_false, false_and,
-    ↓reduceIte, zero_add, map_add, map_mul, Polynomial.aeval_monomial, algebraMap_eq,
+    ↓reduceIte, zero_add, map_add, map_mul, Polynomial.single_eq_monomial,
+    Polynomial.aeval_monomial, algebraMap_eq,
     eval_C, eval_pow, eval_X, one_pow, mul_one, Nat.cast_one, Nat.cast_ofNat] at hev
   exact absurd hev (by decide)
 
@@ -296,18 +294,18 @@ example :
       List.prod_cons, List.prod_nil, mul_one] at hcoeff
     simp only [sparseNatLayerMvMatrix, show (0 : ℕ) < 1 by decide, ↓reduceDIte, Matrix.map_apply,
       evalSparseNatLayer, Matrix.of_apply, List.map_cons, List.map_nil, List.sum_cons,
-      List.sum_nil, add_zero, and_true, ↓reduceIte, map_add, Polynomial.aeval_monomial,
-      algebraMap_eq, Nat.cast_one, map_one, one_mul, pow_one] at hcoeff
+      List.sum_nil, add_zero, and_true, ↓reduceIte, map_add, Polynomial.single_eq_monomial,
+      Polynomial.aeval_monomial, algebraMap_eq, Nat.cast_one, map_one, one_mul, pow_one] at hcoeff
     change ((X (0 : Fin 1) ^ 2 + X (0 : Fin 1) : MvPolynomial (Fin 1) (ZMod 2)).coeff
       (Finsupp.single (0 : Fin 1) 2)) = (0 : ZMod 2) at hcoeff
-    rw [AddMonoidAlgebra.coeff_add, Finsupp.add_apply, MvPolynomial.coeff_X_pow,
+    rw [AddMonoidAlgebra.coeff_add, add_apply, MvPolynomial.coeff_X_pow,
       MvPolynomial.coeff_X] at hcoeff
     have hne : Finsupp.single (0 : Fin 1) 1 ≠ Finsupp.single (0 : Fin 1) 2 := by
       intro h
       have h0' := congrArg (fun g : Fin 1 →₀ ℕ => g 0) h
       simp only [Finsupp.single_eq_same] at h0'
       exact absurd h0' (by decide)
-    simp only [hne, ↓reduceIte, add_zero] at hcoeff
+    simp only [hne.symm, ↓reduceIte, add_zero] at hcoeff
     exact absurd hcoeff (by decide)
   · rw [ModSparseROABP.forall_evalBool_eq_zero_iff_boolReduce_toMvPolynomial_eq_zero
       vanishBoolMod2 (by decide) vanishBoolMod2_wf]
@@ -319,8 +317,8 @@ example :
     simp only [boolReduceNatTerm, show (2 : ℕ) ≠ 0 by decide, show (1 : ℕ) ≠ 0 by decide,
       ↓reduceIte, sparseNatLayerMvMatrix, show (0 : ℕ) < 1 by decide, ↓reduceDIte,
       Matrix.map_apply, evalSparseNatLayer, Matrix.of_apply, List.map_cons, List.map_nil,
-      List.sum_cons, List.sum_nil, add_zero, and_true, map_add, Polynomial.aeval_monomial,
-      algebraMap_eq, Nat.cast_one, pow_one]
+      List.sum_cons, List.sum_nil, add_zero, and_true, map_add, Polynomial.single_eq_monomial,
+      Polynomial.aeval_monomial, algebraMap_eq, Nat.cast_one, pow_one]
     rw [← add_mul, ← map_add]
     have h11 : (1 : ZMod 2) + 1 = 0 := by decide
     rw [h11, map_zero, zero_mul]
@@ -334,9 +332,9 @@ example :
       List.prod_cons, List.prod_nil, mul_one] at h0
     simp only [sparseNatLayerMvMatrix, show (0 : ℕ) < 1 by decide, ↓reduceDIte, Matrix.map_apply,
       evalSparseNatLayer, Matrix.of_apply, List.map_cons, List.map_nil, List.sum_cons,
-      List.sum_nil, add_zero, and_true, ↓reduceIte, map_add, Polynomial.aeval_monomial,
-      algebraMap_eq, Nat.cast_one, map_one, one_mul, pow_zero, eval_pow, eval_X,
-      Bool.false_eq_true, zero_pow (by decide : 2 ≠ 0), zero_add] at h0
+      List.sum_nil, add_zero, and_true, ↓reduceIte, map_add, Polynomial.single_eq_monomial,
+      Polynomial.aeval_monomial, algebraMap_eq, Nat.cast_one, map_one, one_mul, pow_zero, eval_pow,
+      eval_X, Bool.false_eq_true, zero_pow (by decide : 2 ≠ 0), zero_add] at h0
     exact absurd (show (1 : ZMod 2) = 0 from h0) (by decide)
 
 /-! ### 4. Exact hypercube `#SAT` sum contraction with an unused ambient variable -/
@@ -484,8 +482,8 @@ example (W e₁ e₂ : ℕ) (hW : 2 ≤ W) :
       List.prod_nil, mul_one]
     simp only [sparseNatLayerMvMatrix, show (0 : ℕ) < 1 by decide, ↓reduceDIte, Matrix.map_apply,
       evalSparseNatLayer, Matrix.of_apply, List.map_cons, List.map_nil, List.sum_cons,
-      List.sum_nil, add_zero, and_true, ↓reduceIte, map_add, Polynomial.aeval_monomial,
-      algebraMap_eq, Nat.cast_one, map_one, one_mul]
+      List.sum_nil, add_zero, and_true, ↓reduceIte, map_add, Polynomial.single_eq_monomial,
+      Polynomial.aeval_monomial, algebraMap_eq, Nat.cast_one, map_one, one_mul]
     rfl
   refine ⟨hwf, hfit_time.1, hfit_time.2, ?_⟩
   rw [hpoly]
@@ -496,8 +494,8 @@ example (W e₁ e₂ : ℕ) (hW : 2 ≤ W) :
       f.coeff (Finsupp.single (0 : Fin 1) e₁)) h0
     have hne_fs : Finsupp.single (0 : Fin 1) e₂ ≠ Finsupp.single (0 : Fin 1) e₁ := fun heq =>
       hne (by simpa using congrArg (fun g : Fin 1 →₀ ℕ => g 0) heq.symm)
-    simp only [AddMonoidAlgebra.coeff_add, Finsupp.add_apply, AddMonoidAlgebra.coeff_zero,
-      MvPolynomial.coeff_X_pow, ↓reduceIte, hne_fs, add_zero] at hcoeff
+    simp only [AddMonoidAlgebra.coeff_add, add_apply, AddMonoidAlgebra.coeff_zero,
+      MvPolynomial.coeff_X_pow, ↓reduceIte, hne_fs.symm, add_zero] at hcoeff
     change (1 : ZMod 2) = 0 at hcoeff
     exact absurd hcoeff (by decide)
   · intro he
@@ -559,8 +557,8 @@ private theorem evenNonzeroInt_reduceMod_two_three :
       List.prod_nil, mul_one]
     simp only [sparseNatLayerMvMatrix, show (0 : ℕ) < 1 by decide, ↓reduceDIte, Matrix.map_apply,
       evalSparseNatLayer, Matrix.of_apply, List.map_cons, List.map_nil, List.sum_cons,
-      List.sum_nil, add_zero, and_true, ↓reduceIte, map_add, Polynomial.aeval_monomial,
-      algebraMap_eq]
+      List.sum_nil, add_zero, and_true, ↓reduceIte, map_add, Polynomial.single_eq_monomial,
+      Polynomial.aeval_monomial, algebraMap_eq]
     rw [← add_mul, ← map_add]
     have h2 : ((((-3 : ℤ) % ((2 : ℕ) : ℤ)).toNat : ℕ) : ZMod 2) +
         ((((5 : ℤ) % ((2 : ℕ) : ℤ)).toNat : ℕ) : ZMod 2) = 0 := by decide
@@ -579,8 +577,8 @@ private theorem evenNonzeroInt_reduceMod_two_three :
       List.prod_cons, List.prod_nil, mul_one] at hev
     simp only [sparseNatLayerMvMatrix, show (0 : ℕ) < 1 by decide, ↓reduceDIte, Matrix.map_apply,
       evalSparseNatLayer, Matrix.of_apply, List.map_cons, List.map_nil, List.sum_cons,
-      List.sum_nil, add_zero, and_true, ↓reduceIte, map_add, map_mul, Polynomial.aeval_monomial,
-      algebraMap_eq, eval_C, eval_pow, eval_X, one_pow, mul_one] at hev
+      List.sum_nil, add_zero, and_true, ↓reduceIte, map_add, map_mul, Polynomial.single_eq_monomial,
+      Polynomial.aeval_monomial, algebraMap_eq, eval_C, eval_pow, eval_X, one_pow, mul_one] at hev
     exact absurd hev (by decide)
 
 private theorem cancelInt_reduceMod_eq_zero {p : ℕ} (hp : p.Prime) :
@@ -600,8 +598,8 @@ private theorem cancelInt_reduceMod_eq_zero {p : ℕ} (hp : p.Prime) :
     List.prod_nil, mul_one]
   simp only [sparseNatLayerMvMatrix, show (0 : ℕ) < 1 by decide, ↓reduceDIte, Matrix.map_apply,
     evalSparseNatLayer, Matrix.of_apply, List.map_cons, List.map_nil, List.sum_cons,
-    List.sum_nil, add_zero, and_true, ↓reduceIte, map_add, Polynomial.aeval_monomial,
-    algebraMap_eq]
+    List.sum_nil, add_zero, and_true, ↓reduceIte, map_add, Polynomial.single_eq_monomial,
+    Polynomial.aeval_monomial, algebraMap_eq]
   rw [← add_mul, ← map_add, h3, map_zero, zero_mul]
   rfl
 
@@ -621,8 +619,7 @@ example :
     have hall := (toRatMvPolynomial_eq_zero_iff_forall_prime_le evenNonzeroInt
       evenNonzeroInt_wf).mp h0
     have hle3 : 3 ≤ crtPrimeBound evenNonzeroInt := by
-      unfold crtPrimeBound crtNumPrimes
-      dsimp only
+      unfold crtPrimeBound Nat.chebyshevPrimeBound crtNumPrimes
       have : 1 ≤ evenNonzeroInt.layers.length *
           (evenNonzeroInt.width.size + intCoeffBitBudget evenNonzeroInt) + 1 := by omega
       nlinarith

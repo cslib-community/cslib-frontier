@@ -38,7 +38,7 @@ open Cslib Cslib.Quantum
 
 /-- The controller's address-dependent elementary code selects the appropriate NOT. -/
 theorem decode_flip (H : (Fin 2 → Bool) → Fin 1 → Bool) (address : Bool) :
-    (OracleGateCode.gate (false, ⟨false, if address then 1 else 2, []⟩)).toPlacedGate? 3 H =
+    (OracleGateCode.gate ⟨false, ⟨false, if address then 1 else 2, []⟩⟩).toPlacedGate? 3 H =
       some (if address then xAddress else xResponse) := by
   cases address <;> rfl
 

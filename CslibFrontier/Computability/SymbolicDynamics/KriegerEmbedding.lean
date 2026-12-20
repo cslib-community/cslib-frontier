@@ -352,7 +352,7 @@ private theorem exists_periodic_orbit_injection [Finite A] [Finite V]
     have hmem := (g q' hq'1 ⟨x, hx.left, hlp⟩).property
     simpa only [SY, hQ, ↓reduceIte] using hmem
 
-private theorem occursIn_periodicSeq_of_block_eq_uR {X : Subshift A} {T : V → V → Prop}
+private theorem occursIn_periodicSeq_of_block_eq_uR [Finite A] {X : Subshift A} {T : V → V → Prop}
     (D : MarkerCodeData X T) {y : ℤ → V} {su : ℤ} {M : ℕ}
     (hM : M ≤ D.R * D.u.length)
     (huR : block y su (D.R * D.u.length) = (List.replicate D.R D.u).flatten) :
@@ -367,7 +367,7 @@ private theorem occursIn_periodicSeq_of_block_eq_uR {X : Subshift A} {T : V → 
   exact occursIn_of_infix (List.take_prefix _ _).isInfix hrep
 
 /-- No periodic image `y = φ₀ p` (for `p ∈ perSet X n`) can contain both `u^R` and `a`. -/
-private theorem not_uR_and_a_in_periodic {X : Subshift A} {T : V → V → Prop}
+private theorem not_uR_and_a_in_periodic [Finite A] {X : Subshift A} {T : V → V → Prop}
     (D : MarkerCodeData X T) {y : ℤ → V} {q : ℕ}
     (hlp : HasLeastPeriod y q)
     (hsafe : D.Q₀ ≤ q → y ∈ SafePeriodic T D.u D.hu.choose (D.D + 1 + D.a.length) q)
@@ -426,7 +426,7 @@ private abbrev inPerNbhd (X : Subshift A) (n : ℕ) (x : ℤ → A) : Prop :=
   ∃ p ∈ perSet X n, agreeK n p x
 
 /-- Bridge transition helper: consecutive entries inside `D.bridge u v` satisfy `T`. -/
-private theorem bridge_step {X : Subshift A} {T : V → V → Prop} (D : MarkerCodeData X T)
+private theorem bridge_step [Finite A] {X : Subshift A} {T : V → V → Prop} (D : MarkerCodeData X T)
     (u v : V) {k : ℕ} (hk : k + 1 < D.N) :
     T ((D.bridge u v)[k]'(by rw [D.hblen]; omega))
       ((D.bridge u v)[k + 1]'(by rw [D.hblen]; omega)) := by
@@ -434,7 +434,7 @@ private theorem bridge_step {X : Subshift A} {T : V → V → Prop} (D : MarkerC
   exact hbw k (by rw [D.hblen]; exact hk)
 
 /-- Bridge transition helper: `u` transitions to the first entry of `D.bridge u v`. -/
-private theorem bridge_first {X : Subshift A} {T : V → V → Prop} (D : MarkerCodeData X T)
+private theorem bridge_first [Finite A] {X : Subshift A} {T : V → V → Prop} (D : MarkerCodeData X T)
     (u v : V) :
     T u ((D.bridge u v)[0]'(by rw [D.hblen]; have := D.hN1; omega)) := by
   have hstep := (isWalk_append_iff.mp (isWalk_append_iff.mp (D.hbwalk u v)).left).right.right
@@ -442,7 +442,7 @@ private theorem bridge_first {X : Subshift A} {T : V → V → Prop} (D : Marker
   simpa using hstep
 
 /-- Bridge transition helper: the last entry of `D.bridge u v` transitions to `v`. -/
-private theorem bridge_last {X : Subshift A} {T : V → V → Prop} (D : MarkerCodeData X T)
+private theorem bridge_last [Finite A] {X : Subshift A} {T : V → V → Prop} (D : MarkerCodeData X T)
     (u v : V) :
     T ((D.bridge u v)[D.N - 1]'(by rw [D.hblen]; have := D.hN1; omega)) v := by
   have hN1 := D.hN1
@@ -458,7 +458,8 @@ private theorem bridge_last {X : Subshift A} {T : V → V → Prop} (D : MarkerC
 
 /-- Packaged combinatorial coding data for Krieger's sliding-block embedding of a nonempty
 subshift `X` into an essential mixing Markov shift `markovShift T`. -/
-private structure KriegerCoder {X : Subshift A} {T : V → V → Prop} (D : MarkerCodeData X T) where
+private structure KriegerCoder [Finite A] {X : Subshift A} {T : V → V → Prop}
+    (D : MarkerCodeData X T) where
   n : ℕ
   hn_base : D.m.length + 2 * D.N + D.D * D.D + 2 ≤ n
   encode : ℕ → List A → List V
@@ -559,7 +560,7 @@ private theorem exists_kriegerCoder [Finite A] [Finite V]
 
 namespace KriegerCoder
 
-variable {X : Subshift A} {T : V → V → Prop} {D : MarkerCodeData X T}
+variable [Finite A] {X : Subshift A} {T : V → V → Prop} {D : MarkerCodeData X T}
 
 /-- Length of the marker plus two mixing bridges surrounding each codeword in a short gap. -/
 private abbrev pad (_C : KriegerCoder D) : ℕ := D.m.length + 2 * D.N
@@ -1970,24 +1971,22 @@ theorem fullTwoShift_properlyEmbeds_reducible_equal_entropy :
     rw [hu_last] at hlast
     exact (by decide : ¬ ((2 : Fin 3).val < 2)) hlast
   let emb : ShiftHom (Subshift.fullShift (Fin 2)) fullTwoShiftWithFixedPoint :=
-    { toFun := fun x => ⟨fun i => (x.val i).castSucc, by
-        rw [fullTwoShiftWithFixedPoint, mem_markovShift]
-        intro i
-        exact Or.inl ⟨(x.val i).isLt, (x.val (i + 1)).isLt⟩⟩
-      isSlidingBlockCode' := ⟨0, 0, fun x y i j hblk => by
-        have h := (block_eq_iff x.val y.val (i - 0) (j - 0) 1).mp hblk 0 (by omega)
-        simp only [sub_zero, Nat.cast_zero, add_zero] at h
-        exact congrArg Fin.castSucc h⟩ }
+    ShiftHom.ofOneBlock Fin.castSucc fun x _ => by
+      rw [fullTwoShiftWithFixedPoint, mem_markovShift]
+      intro i
+      exact Or.inl ⟨(x i).isLt, (x (i + 1)).isLt⟩
   have hemb_inj : Function.Injective emb := by
     intro x₁ x₂ h
     apply Subtype.ext
     funext i
     have hi := congrFun (congrArg Subtype.val h) i
+    simp only [emb, ShiftHom.ofOneBlock_apply, Function.comp_apply] at hi
     exact Fin.castSucc_inj.mp hi
   have hemb_nsurj : ¬ Function.Surjective emb := by
     intro hsurj
     rcases hsurj ⟨fun _ => 2, hfixed⟩ with ⟨x, hx⟩
-    have h0 : (x.val 0).castSucc = (2 : Fin 3) := congrFun (congrArg Subtype.val hx) 0
+    have h0 := congrFun (congrArg Subtype.val hx) 0
+    simp only [emb, ShiftHom.ofOneBlock_apply, Function.comp_apply] at h0
     have hlt : ((x.val 0).castSucc).val < 2 := (x.val 0).isLt
     rw [h0] at hlt
     exact (by decide : ¬ ((2 : Fin 3).val < 2)) hlt
@@ -2014,8 +2013,9 @@ theorem fullTwoShift_properlyEmbeds_reducible_equal_entropy :
       · have hall : ∀ i : ℤ, (y i).val < 2 :=
           hinv (P := fun a => a.val < 2)
             (fun a b h => by rcases h with ⟨h1, h2⟩ | ⟨h1, h2⟩ <;> omega) y hy h0
-        exact Or.inl ⟨⟨fun i => ⟨(y i).val, hall i⟩, Subshift.mem_fullShift _⟩,
-          funext fun _ => Fin.ext rfl⟩
+        exact Or.inl ⟨⟨fun i => ⟨(y i).val, hall i⟩, Subshift.mem_fullShift _⟩, by
+          rw [ShiftHom.ofOneBlock_apply]
+          exact funext fun _ => Fin.ext rfl⟩
       · have h02 : (y 0).val = 2 := by have := (y 0).isLt; omega
         have hall : ∀ i : ℤ, (y i).val = 2 :=
           hinv (P := fun a => a.val = 2)

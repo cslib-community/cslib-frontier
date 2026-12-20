@@ -773,7 +773,7 @@ private theorem sum_sum_card_filter_comm {α β γ : Type*} [Fintype β] [Fintyp
 `w : Fin n → Bool`, gives at most `|κ → τ| * 2 ^ n * (4 * (1 / |τ|) * c.size * √n)`, for any set
 `G` of gates of `c`. -/
 theorem sum_card_filter_not_forcedToConst_blockLiveSet_le {κ τ : Type*}
-    [Fintype κ] [DecidableEq κ] [Fintype τ] {n t : ℕ}
+    [Fintype κ] [DecidableEq κ] [Fintype τ] [Nonempty τ] {n t : ℕ}
     (c : Circuit signature n t) (G : Finset (Fin c.size)) (blockVar : κ → τ → Fin n)
     (hinj : ∀ j₁ t₁ j₂ t₂, blockVar j₁ t₁ = blockVar j₂ t₂ → j₁ = j₂ ∧ t₁ = t₂) :
     (∑ σ : κ → τ, ∑ w : Fin n → Bool, (#{k ∈ G | ¬ ForcedToConst
@@ -803,7 +803,7 @@ theorem sum_card_filter_not_forcedToConst_blockLiveSet_le {κ τ : Type*}
 `w : Fin n → Bool`, gives at most `|κ → τ| * 2 ^ n * (4 * c.wireCount * (1 / |τ|) * √(1 / |τ|))`,
 for any set `G` of gates of `c`. -/
 theorem sum_card_filter_not_forcedToAtMostOne_blockLiveSet_le {κ τ : Type*}
-    [Fintype κ] [DecidableEq κ] [Fintype τ] {n t : ℕ}
+    [Fintype κ] [DecidableEq κ] [Fintype τ] [Nonempty τ] {n t : ℕ}
     (c : Circuit signature n t) (G : Finset (Fin c.size)) (blockVar : κ → τ → Fin n)
     (hinj : ∀ j₁ t₁ j₂ t₂, blockVar j₁ t₁ = blockVar j₂ t₂ → j₁ = j₂ ∧ t₁ = t₂) :
     (∑ σ : κ → τ, ∑ w : Fin n → Bool, (#{k ∈ G | ¬ ForcedToAtMostOne
@@ -834,7 +834,7 @@ theorem sum_card_filter_not_forcedToAtMostOne_blockLiveSet_le {κ τ : Type*}
 `σ : κ → τ` and assignments `w : Fin n → Bool` gives at most
 `|κ → τ| * 2 ^ n * (4 * (1 / |τ|) * c.size * √n)`. -/
 theorem sum_circuitUnforcedConstCount_blockLiveSet_le {κ τ : Type*}
-    [Fintype κ] [DecidableEq κ] [Fintype τ] {n : ℕ}
+    [Fintype κ] [DecidableEq κ] [Fintype τ] [Nonempty τ] {n : ℕ}
     (c : Circuit signature n 1) (o : Fin 1) (blockVar : κ → τ → Fin n)
     (hinj : ∀ j₁ t₁ j₂ t₂, blockVar j₁ t₁ = blockVar j₂ t₂ → j₁ = j₂ ∧ t₁ = t₂) :
     (∑ σ : κ → τ, ∑ w : Fin n → Bool,
@@ -850,7 +850,7 @@ theorem sum_circuitUnforcedConstCount_blockLiveSet_le {κ τ : Type*}
 selections `σ : κ → τ` and assignments `w : Fin n → Bool` gives at most
 `|κ → τ| * 2 ^ n * (4 * c.wireCount * (1 / |τ|) * √(1 / |τ|))`. -/
 theorem sum_circuitUnforcedAtMostOneCount_blockLiveSet_le {κ τ : Type*}
-    [Fintype κ] [DecidableEq κ] [Fintype τ] {n : ℕ}
+    [Fintype κ] [DecidableEq κ] [Fintype τ] [Nonempty τ] {n : ℕ}
     (c : Circuit signature n 1) (o : Fin 1) (blockVar : κ → τ → Fin n)
     (hinj : ∀ j₁ t₁ j₂ t₂, blockVar j₁ t₁ = blockVar j₂ t₂ → j₁ = j₂ ∧ t₁ = t₂) :
     (∑ σ : κ → τ, ∑ w : Fin n → Bool,

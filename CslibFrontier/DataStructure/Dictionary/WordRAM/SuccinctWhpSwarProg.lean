@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.WordRAM.Realization.RWConfined
 public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ValidProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpLayout
-import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
@@ -491,6 +490,26 @@ theorem bktMeta_safe (h : WhpLargeEnv c U V w₀ n_max w base) {idx : ℕ}
   h.packed_safe_of_le (globalPtrBits_le_w h.2.2.2.2.1 h.2.2.2.2.2.1) hidx
     (seg_end_le c U V w₀ n_max).2.2.2.2.1
 
+/-- Segment-end bounds and adjacent-offset equations for `offBktMeta` and `offFbStart`. -/
+theorem bktMeta_fbStart_seg (c U V w n_max base : ℕ) :
+    base + offBktMeta c U V w n_max +
+        packedWords (16 * numBucketsWhp n_max) (globalPtrBits n_max) w ≤
+      base + largeSpaceWhp c U V w n_max ∧
+    base + offFbStart c U V w n_max +
+        packedWords (numBucketsWhp n_max + 1) (globalPtrBits n_max) w ≤
+      base + largeSpaceWhp c U V w n_max ∧
+    offBktMeta c U V w n_max +
+        packedWords (16 * numBucketsWhp n_max) (globalPtrBits n_max) w =
+      offFbStart c U V w n_max ∧
+    offFbStart c U V w n_max +
+        packedWords (numBucketsWhp n_max + 1) (globalPtrBits n_max) w =
+      offBackPtr c U V w n_max :=
+  ⟨(Nat.add_assoc base (offBktMeta c U V w n_max) _).symm ▸
+     Nat.add_le_add_left (seg_end_le c U V w n_max).2.2.2.2.1 base,
+   (Nat.add_assoc base (offFbStart c U V w n_max) _).symm ▸
+     Nat.add_le_add_left (seg_end_le c U V w n_max).2.2.2.2.2.1 base,
+   rfl, rfl⟩
+
 theorem btMeta_safe (h : WhpLargeEnv c U V w₀ n_max w base) {idx : ℕ}
     (hidx : idx < totalBTreeNodesWhp n_max) :
     ∃ N, w = w₀ ∧ 0 < w ∧ nodeMetaBitsWhp n_max ≤ w ∧ idx < N ∧
@@ -677,13 +696,17 @@ theorem realizesBounded_wordInsertAtGen :
     let low ← pure (word &&& ((1 <<< sh) - 1))
     pure (low + ((word >>> sh1) <<< sh))
 
+/-- Pure reduction of `wordDeleteAtGenProg` to `pure (wordDeleteAt W j word)`. -/
+theorem wordDeleteAtGenProg_eq_pure (W j word : ℕ) :
+    wordDeleteAtGenProg ((W, j), word) = pure (wordDeleteAt W j word) := by
+  simp only [wordDeleteAtGenProg, pure_bind, Nat.one_shiftLeft]
+  rfl
+
 @[simp]
 theorem clientResult_wordDeleteAtGenProg (W j word : ℕ) (s : Memory.State) :
     (Memory.spec 0).clientResult s (wordDeleteAtGenProg ((W, j), word)) =
       wordDeleteAt W j word := by
-  simp only [wordDeleteAtGenProg, pure_bind, StateTransitionSpec.clientResult_pure,
-    Nat.one_shiftLeft]
-  rfl
+  rw [wordDeleteAtGenProg_eq_pure, StateTransitionSpec.clientResult_pure]
 
 theorem clientState_wordDeleteAtGenProg (d : (ℕ × ℕ) × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (wordDeleteAtGenProg d) = s := rfl
@@ -769,8 +792,8 @@ theorem realizesBounded_wordUpdateAtGen :
        exact (wordUpdateAt_lt hj hv hword).trans (Nat.pow_lt_pow_right (by decide) hmW))
 
 /-- Borrow-free subtraction definedness and upper bound for `swarRank`. -/
-private theorem swarRank_lhs_bounds {fpBits m q keysWord : ℕ}
-    (hq : q < 2 ^ fpBits) (hkw : keysWord < 2 ^ (m * (fpBits + 2)))
+theorem swarRank_lhs_bounds {fpBits m q keysWord : ℕ}
+    (hq : q ≤ 2 ^ fpBits) (hkw : keysWord < 2 ^ (m * (fpBits + 2)))
     (hlanes : ∀ j < m, laneGet (fpBits + 2) keysWord j < 2 ^ fpBits) :
     let W := fpBits + 2
     let onesM := swarOnes W m
@@ -867,7 +890,7 @@ theorem realizesBounded_swarRankScalar :
         rw [Nat.pow_add]
         omega
       exact h1.trans (Nat.pow_lt_pow_right (by decide) hwK_lt)
-    have hones := swarRank_lhs_bounds hq hkw hlanes
+    have hones := swarRank_lhs_bounds hq.le hkw hlanes
     try simp only [Nat.one_shiftLeft]
     first
     | exact Nat.two_pow_pos _

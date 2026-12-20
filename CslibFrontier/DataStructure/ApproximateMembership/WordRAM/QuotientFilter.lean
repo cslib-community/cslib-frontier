@@ -11,9 +11,6 @@ public import CslibFrontier.DataStructure.ApproximateMembership.QuotientFilter.P
 public import CslibFrontier.DataStructure.ApproximateMembership.WordRAM.QuotientFilter.Code
 public import CslibFrontier.DataStructure.WordRAM.Randomized.ObliviousSequence
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
-import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.SuppCases
@@ -228,10 +225,10 @@ theorem noFalseNegatives_simTranscript (U w₀ n k : ℕ) (p : FilterSeed w₀ n
     NoFalseNegatives ops (simTranscript U w₀ n k p ∅ ops) :=
   fun _ _ u hq hu => (simTranscript_query_eq_true_iff p hq).mpr ⟨u, hu, rfl, rfl⟩
 
-theorem falsePositiveAt_simTranscript_iff (U w₀ n k : ℕ) (p : FilterSeed w₀ n)
+theorem positiveAt_simTranscript_iff (U w₀ n k : ℕ) (p : FilterSeed w₀ n)
     (ops : List (Op U)) {idx : ℕ} {u : Fin U}
     (hq : ops[idx]? = some (.query u)) :
-    FalsePositiveAt (simTranscript U w₀ n k p ∅ ops) idx u ↔
+    PositiveAt (simTranscript U w₀ n k p ∅ ops) idx u ↔
       ∃ x ∈ activeSetBefore ops idx,
         quotHash U w₀ n p.1 x = quotHash U w₀ n p.1 u ∧
         remHash U w₀ k p.2 x = remHash U w₀ k p.2 u :=
@@ -250,7 +247,7 @@ theorem contract_map_simTranscript {U w₀ n k : ℕ} (hw₀ : 0 < w₀) (hU : U
   · rw [PMF.toOuterMeasure_map_apply]
     convert toOuterMeasure_falsePositive_le hw₀ hU (card_activeSetBefore_le hv idx) hnotMem using 2
     ext p
-    exact falsePositiveAt_simTranscript_iff U w₀ n k p ops hq
+    exact positiveAt_simTranscript_iff U w₀ n k p ops hq
 
 /-! ## Section 3: Initialization (`allocSpan`, `initSetup`, `initSetup_exec`) -/
 
@@ -305,7 +302,7 @@ theorem extractSeed_remInitData (base w w₀ n : ℕ) (x : Data rQF) (γ : ℕ) 
     have : a + idx.val ≠ remSeedAddr base w w₀ n := by have := idx.isLt; omega
     simp only [Tabulation.extractSlice, remInitData]
     update_simp
-  refine Prod.ext
+  refine ReducedPolySeed.ext
     (congrArg (ReducedKWise.topSliceEquiv w₀) (hslice base (w₀ - 1) 1 (by wram_omega)))
     (congrArg (ReducedKWise.botSliceEquiv w₀ (quotBits w₀ n) (quotBits w₀ n) 5)
       (hslice (base + 1) _ _ (by wram_omega)))
@@ -559,12 +556,12 @@ theorem opCode_execWithin {U base w w₀ n k : ℕ}
   · simp only [Data.set_mem, hs6_mem] at hy_fr hy_1 hy_mem
     obtain ⟨hframe_y, hinv', hdec⟩ := clusterOpProg_spec hU hS ho s₀ hinv hS_lt
     have hbelow : ∀ a < base + ReducedKWise.space w w₀ b b 5, y.mem a = x.mem a :=
-      fun a ha => hy_mem ▸ hframe_y.2 a (Or.inl (by wram_omega [ha]))
-    exact ⟨⟨hy_bdd, hy_0, hy_fr.trans hframe_y.1, (tableRep_congr hbelow).mpr htab,
+      fun a ha => hy_mem ▸ hframe_y.mem_eq a (Or.inl (by wram_omega [ha]))
+    exact ⟨⟨hy_bdd, hy_0, hy_fr.trans hframe_y.frontier_eq, (tableRep_congr hbelow).mpr htab,
       (seedRep_congr p.1 hbelow).mpr hseed,
-      (hy_mem ▸ hframe_y.2 _ (Or.inl (by wram_omega))).trans hrem_seed, hy_mem ▸ hinv'⟩,
+      (hy_mem ▸ hframe_y.mem_eq _ (Or.inl (by wram_omega))).trans hrem_seed, hy_mem ▸ hinv'⟩,
       hdec y.regs hy_1, Modifies.block_iff.mpr fun a ha =>
-        hy_mem ▸ hframe_y.2 a (ha.imp_left fun h => by wram_omega [h])⟩
+        hy_mem ▸ hframe_y.mem_eq a (ha.imp_left fun h => by wram_omega [h])⟩
 
 /-! ## Section 5: Packaging as `SubroutineCode` and `ObliviousSequenceImpl` -/
 

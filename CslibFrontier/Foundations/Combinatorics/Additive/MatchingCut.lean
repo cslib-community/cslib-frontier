@@ -9,23 +9,13 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
-public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Sym.Sym2
-public import Mathlib.Data.ZMod.Basic
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 
 import CslibFrontier.Foundations.Data.ZMod.Two
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Analysis.SpecialFunctions.Log.NegMulLog
-import Mathlib.Data.Finset.Sum
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.LinearAlgebra.Basis.VectorSpace
 import Mathlib.LinearAlgebra.Dimension.Constructions
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # GKST Matching-Cut Inequality and `𝔽₂`-Span Bipartite Representation Bound
@@ -176,10 +166,6 @@ private lemma zmod_two_add_eq_one_iff (x y : ZMod 2) :
   revert x y
   decide
 
-private lemma zmod_two_add_eq_zero_iff (x y : ZMod 2) : x + y = 0 ↔ x = y := by
-  revert x y
-  decide
-
 /-- A `ZMod 2`-valued function partitions a finite set `S` into its `0`- and `1`-fibers. -/
 private lemma cut_partition_card_add {V : Type*} (S : Finset V) (f : V → ZMod 2) :
     (S.filter (fun v => f v = 0)).card + (S.filter (fun v => f v = 1)).card = S.card := by
@@ -232,7 +218,7 @@ private lemma monochromatic_matching_card_split {V : Type*} [DecidableEq V] (S :
     simp only [Finset.mem_union, Finset.mem_filter]
     refine ⟨fun h => h.elim And.left And.left, fun he => ?_⟩
     refine Sym2.inductionOn e (fun u v huv => ?_) he
-    have hfg : f u = f v := (zmod_two_add_eq_zero_iff (f u) (f v)).mp (hmono u v huv)
+    have hfg : f u = f v := CharTwo.add_eq_zero.mp (hmono u v huv)
     have hside (b : ZMod 2) (hb : f u = b) :
         s(u, v).toFinset ⊆ S.filter (fun v => f v = b) := by
       intro w hw
@@ -377,7 +363,7 @@ private lemma exists_dual_functionals_of_linearIndependent {W : Type*}
   refine ⟨fun j => (b.coord j).comp π, fun i j => ?_⟩
   have hπi : π i.val = b i := by
     simpa [b, Module.Basis.span_apply] using LinearMap.congr_fun hπ (b i)
-  simp [hπi, Module.Basis.coord_apply, Module.Basis.repr_self, Finsupp.single_apply]
+  simp [hπi, Module.Basis.coord_apply, Module.Basis.repr_self, Finsupp.single_apply, eq_comm]
 
 /-- Any finite subset `C` of an `𝔽₂`-vector space contains a linearly independent subset `B₀ ⊆ C`
 whose cardinality equals `finrank (ZMod 2) (span (ZMod 2) C)`. -/

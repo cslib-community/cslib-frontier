@@ -7,10 +7,11 @@ Authors: Sam McGuire
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Monotone.Generation
-public import CslibFrontier.Computability.Pebbling.ReversiblePTC
+public import CslibFrontier.Computability.Pebbling.PaulTarjanCeloni
+public import CslibFrontier.Init
 import CslibFrontier.Computability.Circuit.Monotone.GenerationSpan
+import CslibFrontier.Computability.Pebbling.ReversiblePTC
 
 /-!
 # A linear monotone circuit and an exponential monotone formula lower bound

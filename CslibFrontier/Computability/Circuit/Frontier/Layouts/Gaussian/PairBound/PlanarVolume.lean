@@ -27,11 +27,12 @@ Lebesgue area upper bounds for the planar cross-straddling region
 degree-`3` stars on their sum projections:
 
 * `volume_planarRectSet_le_out`: global piecewise-trapezoid and reflected-cone upper bound valid
-  for all `(ξ, η) ∈ ℝ × ℝ` whenever `detM = (1 - x1) * (1 - x2) - P > 0`.
-* `volume_planarRectSet_le_in`: exact Cramer–shoelace quadrilateral identity on the interior cone
-  `k2 * |ξ| ≤ |η| ∧ k1 * |η| ≤ |ξ|` (where the linear `O(|b1| + |b2|)` area terms cancel across
-  quadrants to purely quadratic `O(|b1| * |b2|)` residuals), combined with
-  `volume_planarRectSet_le_out` on the boundary cones `{|η| < k2 * |ξ|}` and `{|ξ| < k1 * |η|}`.
+  for all `(ξ, η) ∈ ℝ × ℝ` under `0 < rb`, `0 ≤ vx, vy`, `x1, x2 < 1`,
+  `vx * vy ≤ 2 * rb ^ 2`, and `detM = (1 - x1) * (1 - x2) - P > 0`.
+* `volume_planarRectSet_le_in`: global upper bound (`≤`) combining quadratic `O(|b1| * |b2|)`
+  interior-cone residuals on `k2 * |ξ| ≤ |η| ∧ k1 * |η| ≤ |ξ|` with `volume_planarRectSet_le_out`
+  tail bounds on `{|η| < k2 * |ξ|}` and `{|ξ| < k1 * |η|}`, requiring the same hypotheses with
+  `detM2 = (1 - x1) * (1 - x2) - 2 * P > 0`.
 -/
 
 public section
@@ -447,34 +448,38 @@ private theorem volume_quadrantRectSet_le_out {m00 m00p : ℝ} (m01 m10 : ℝ) {
 @[expose] noncomputable def pairCxMax (u2 vy x1 x2 detM : ℝ) : ℝ :=
   max (pairCxp u2 vy x1 x2 detM) (pairCxm u2 vy x1 x2 detM)
 
-/-- Nonnegativity of `pairCxMax` for nonnegative `u, v` and `|y| < 1`. -/
-theorem pairCxMax_nonneg {u v x y d : ℝ} (hu : 0 ≤ u) (hv : 0 ≤ v) (hy : |y| < 1) :
+/-- Nonnegativity of `pairCxMax` for nonnegative `u, v` and `|y| < 1`, `|x| ≠ 1`, `d ≠ 0`. -/
+theorem pairCxMax_nonneg {u v x y d : ℝ} (hu : 0 ≤ u) (hv : 0 ≤ v) (hy : |y| < 1)
+    (hx : |x| ≠ 1) (hd : d ≠ 0) :
     0 ≤ pairCxMax u v x y d := by
   rcases abs_lt.mp hy with ⟨hy0, hy1⟩
   have h1my : 0 < 1 - y := by linarith only [hy1]
   have h1py : 0 < 1 + y := by linarith only [hy0]
   have huv : 0 ≤ u * v / 2 := div_nonneg (mul_nonneg hu hv) zero_le_two
   unfold pairCxMax
-  by_cases hx : -1 ≤ x
+  by_cases hxm1 : -1 < x
   · refine le_trans ?_ (le_max_left _ _)
     exact mul_nonneg huv (add_nonneg (add_nonneg (add_nonneg
       (div_nonneg zero_le_one (mul_nonneg h1py.le (sq_nonneg _)))
       (div_nonneg zero_le_one (mul_nonneg (sq_nonneg _) h1my.le)))
       (div_nonneg h1my.le (sq_nonneg _)))
-      (div_nonneg zero_le_one (by linarith only [hx])))
-  · by_cases hd0 : 0 ≤ d
+      (div_nonneg zero_le_one (by linarith only [hxm1])))
+  · have hxm : x < -1 := lt_of_le_of_ne (not_lt.mp hxm1) (fun h => hx (by simp [h]))
+    by_cases hd0 : 0 < d
     · refine le_trans ?_ (le_max_right _ _)
       exact mul_nonneg huv (add_nonneg (add_nonneg (add_nonneg
         (div_nonneg zero_le_one (mul_nonneg h1my.le (sq_nonneg _)))
         (div_nonneg zero_le_one (mul_nonneg (sq_nonneg _) h1py.le)))
         (div_nonneg zero_le_one h1py.le))
-        (div_nonneg zero_le_one (mul_nonneg (by linarith only [hx]) hd0)))
-    · by_cases hd2 : d ≤ -2
+        (div_nonneg zero_le_one (mul_nonneg (by linarith only [hxm]) hd0.le)))
+    · have hd_neg : d < 0 := lt_of_le_of_ne (not_lt.mp hd0) hd
+      by_cases hd2 : d ≤ -2
       · refine le_trans ?_ (le_max_right _ _)
         have hpair : 0 ≤ 1 / (1 + y) + 1 / ((1 - x) * d) := by
           have hle := one_div_le_one_div_of_le h1py
-            ((show 1 + y ≤ 1 - x by linarith only [hy1, hx]).trans
-              (le_mul_of_one_le_right (by linarith only [hx]) (show 1 ≤ -d by linarith only [hd2])))
+            ((show 1 + y ≤ 1 - x by linarith only [hy1, hxm]).trans
+              (le_mul_of_one_le_right (by linarith only [hxm])
+                (show 1 ≤ -d by linarith only [hd2])))
           rw [mul_neg, div_neg, neg_le_iff_add_nonneg] at hle
           exact hle
         unfold pairCxm
@@ -483,7 +488,7 @@ theorem pairCxMax_nonneg {u v x y d : ℝ} (hu : 0 ≤ u) (hv : 0 ≤ v) (hy : |
           (div_nonneg zero_le_one (mul_nonneg h1my.le (sq_nonneg _)))
           (div_nonneg zero_le_one (mul_nonneg (sq_nonneg _) h1py.le))) hpair)
       · refine le_trans ?_ (le_max_left _ _)
-        have hnd : 0 < -d := by linarith only [hd0]
+        have hnd : 0 < -d := by linarith only [hd_neg]
         have hsq : 0 ≤ (1 / (1 + x) + (1 - y) / (-d)) ^ 2 / (1 - y) :=
           div_nonneg (sq_nonneg _) h1my.le
         have hexp : (1 / (1 + x) + (1 - y) / (-d)) ^ 2 / (1 - y) =
@@ -495,7 +500,7 @@ theorem pairCxMax_nonneg {u v x y d : ℝ} (hu : 0 ≤ u) (hv : 0 ≤ v) (hy : |
         have hle_c : 2 / (-d) * (1 / (1 + x)) ≤ 1 / (1 + x) := by
           have h1le : 1 ≤ 2 / (-d) := (one_le_div hnd).mpr (by linarith only [hd2])
           have hnp : 1 / (1 + x) ≤ 0 :=
-            div_nonpos_of_nonneg_of_nonpos zero_le_one (by linarith only [hx])
+            div_nonpos_of_nonneg_of_nonpos zero_le_one (by linarith only [hxm])
           simpa only [one_mul] using mul_le_mul_of_nonpos_right h1le hnp
         have h3 : 0 ≤ 1 / ((1 + x) ^ 2 * (1 - y)) + (1 - y) / d ^ 2 + 1 / (1 + x) :=
           (hsq.trans_eq hexp).trans (add_le_add le_rfl hle_c)
@@ -1410,10 +1415,10 @@ theorem volume_planarRectSet_le_in {b1 b2 rb vx vy : ℝ}
   have h1mx2 : 0 < 1 - x2 := by linarith only [hx2]
   have hk2_nn : 0 ≤ k2 := div_nonneg (by positivity) hdetM2.le
   have hk1_nn : 0 ≤ k1 := div_nonneg (by positivity) hdetM2.le
-  have hcxm_nn : 0 ≤ cxm :=
-    pairCxMax_nonneg (abs_nonneg b2) hvy (abs_of_nonneg (mul_nonneg (abs_nonneg b2) hrb.le) ▸ hx2)
-  have hcem_nn : 0 ≤ cem :=
-    pairCxMax_nonneg (abs_nonneg b1) hvx (abs_of_nonneg (mul_nonneg (abs_nonneg b1) hrb.le) ▸ hx1)
+  have hx1_abs : |x1| < 1 := abs_of_nonneg (mul_nonneg (abs_nonneg b1) hrb.le) ▸ hx1
+  have hx2_abs : |x2| < 1 := abs_of_nonneg (mul_nonneg (abs_nonneg b2) hrb.le) ▸ hx2
+  have hcxm_nn : 0 ≤ cxm := pairCxMax_nonneg (abs_nonneg b2) hvy hx2_abs hx1_abs.ne hdetM.ne'
+  have hcem_nn : 0 ≤ cem := pairCxMax_nonneg (abs_nonneg b1) hvx hx1_abs hx2_abs.ne hdetM.ne'
   obtain ⟨hQp_pos, hQm_pos⟩ := pairQp_pairQm_pos hrb.le hvx hvy hx1 hdetM
   have hcoeff_nn {v s : ℝ} (hv : 0 ≤ v) (hs : 0 ≤ 1 + s ^ 2 * D) :
       0 ≤ 4 * |b1| * |b2| * rb * v * (1 + s ^ 2 * D) / (pairQp b1 b2 rb D * pairQm b1 b2 rb D) :=

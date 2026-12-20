@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.BranchingProgram.Erasure
+import CslibFrontier.Computability.BranchingProgram.Erasure.PairPacking
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
@@ -35,8 +36,11 @@ all sufficiently large batches at that same horizon still save states.
 * `trailingOnes.space_two` gives the exact width after two steps.
 * `trailingOnes.space_bounds` bounds the width by counting histories and rounding losses.
 * `trailingOnes.space_eq_four_pow` gives an upper bound on the time to reach full width.
-* `trailingOnes.delayed_savings` gives a logarithmic window in batch size between full
-  width and strict savings, with a quantitative bound on the number of bits saved.
+* `trailingOnes.delayed_savings` gives a logarithmic window between full width and savings.
+* `trailingOnes.card_small_gains` bounds the time spent making small two-step gains.
+* `trailingOnes.card_small_gains_below` scales this estimate to a given width budget.
+* `trailingOnes.space_eq_four_pow_of_long` removes the linear factor in the time bound.
+* `trailingOnes.constant_window` makes the window independent of the cutoff.
 
 ## Proof idea
 
@@ -51,6 +55,21 @@ at least half the destinations have small rounding error. At a given destination
 if two such increases end with the same copy count, the error drops by at least
 `a` times the destination's share of histories. Counting these possibilities bounds
 the number of increases at each scale by `10 * 4^k / 3^k`.
+
+The stronger bound counts pairs of destinations. Each zero coordinate doubles the
+number of histories. A pair whose history counts have a large ratio gives a tighter
+bound on the possible copy counts. Applying `card_le_of_history_bounds` to the even
+layers bounds the total number of increases by `2^22 * 4^k / 3^k`. This gives a
+window of 56 streams regardless of the cutoff. The earlier estimate gives a
+smaller time bound when `40 * k < 2^23`.
+
+Keeping the threshold in the counting argument controls slow progress separately.
+Among even layers before saturation, the number at which the next two steps add
+fewer than `2^b` states is at most a constant times
+`(4/3)^k * (2^b / 3^k + b / 2^m)` whenever `9 * m^2 ≤ k`.
+If `256 * 2^b ≤ 3^k`, each selected destination has rounding error at most half
+a copy. Since its count is positive, it needs at most twice its proportional
+share. Up to width `w`, this replaces the factor `4^k` by `2 * w`.
 -/
 
 public section
@@ -143,6 +162,25 @@ private theorem forget (x : X k) (a b : L k) :
 -- The number of two-letter histories giving the destination, independent of the old state.
 private def weight (y : X k) : ℕ :=
   ∑ a : L k, ∑ b : L k, if step k (step k (fun _ => 0) a) b = y then 1 else 0
+
+private theorem weight_pow (y : X k) : weight k y = 2 ^ zeros y := by
+  let f := fun (i : Fin k) (ab : Bool × Bool) =>
+    if trailingOnes 0 (trailingOnes 0 0 ab.1) ab.2 = y i then 1 else 0
+  have count (i : Fin k) : ∑ ab, f i ab = 2 ^ (if y i = 0 then 1 else 0) := by
+    have h : y i = 0 ∨ y i = 1 ∨ y i = 2 := by omega
+    rw [Fintype.sum_prod_type]
+    rcases h with h | h | h <;> simp only [f, h] <;> decide
+  unfold zeros
+  rw [← prod_pow_eq_pow_sum]
+  simp_rw [← count]
+  rw [Fintype.prod_sum]
+  let e := Equiv.arrowProdEquivProdArrow (Fin k) (fun _ => Bool) (fun _ => Bool)
+  rw [← Equiv.sum_comp e.symm, Fintype.sum_prod_type]
+  refine sum_congr rfl fun a _ => sum_congr rfl fun b _ => ?_
+  change (if step k (step k (fun _ => 0) a) b = y then 1 else 0) =
+    ∏ i, if step k (step k (fun _ => 0) a) b i = y i then 1 else 0
+  simp only [Fintype.prod_boole, funext_iff]
+  congr 1
 
 private theorem incoming_step_eq (m : X k → ℕ) (y : X k) :
     incoming (step k) m y = ∑ x, m x * ∑ a, if step k x a = y then 1 else 0 := by
@@ -476,6 +514,106 @@ theorem space_eq_four_pow {t : ℕ} (ht : 40 * k * 4 ^ k ≤ t * 3 ^ k) :
     ac_rfl] at bad
   exact bad.not_ge ht
 
+private theorem pair_counts (i : ℕ) (y : X k) :
+    0 < mass k (2 * i + 2) y ∧ mass k (2 * i + 2) y ≤ 2 ^ zeros y := by
+  rw [← weight_pow]
+  exact ⟨Nat.pos_of_mul_pos_left ((Nat.mul_pos (total_pos k _) (weight_pos k y)).trans_le
+    (mix_le k (2 * i) y)), mass_le k _ y⟩
+
+private theorem pair_slack (i : ℕ) (y : X k) :
+    4 ^ k * mass k (2 * i + 2) y = total k (2 * i) * 2 ^ zeros y + slack k i y := by
+  rw [← weight_pow, slack, Nat.add_sub_of_le (mix_le k (2 * i) y)]
+
+private theorem ordered (i j : ℕ) (hij : i < j) :
+    total k (2 * i) + jump k i ≤ total k (2 * j) := by
+  rw [jump, Nat.add_sub_of_le (total_mono k (show 2 * i ≤ 2 * i + 2 by omega))]
+  exact total_mono k (by omega)
+
+private theorem count_below {m b H : ℕ} (hm : 9 * m ^ 2 ≤ k) (s : Finset ℕ)
+    (hs : ∀ i ∈ s, space k (2 * i) < 4 ^ k ∧
+      space k (2 * i + 2) - space k (2 * i) < 2 ^ b)
+    (hcap : ∀ i ∈ s, ∀ y, 3 ^ k * slack k i y ≤ 128 * 4 ^ k * jump k i →
+      4 ^ k * mass k (2 * i + 2) y ≤ H * 2 ^ zeros y) :
+    2 ^ m * 3 ^ k * 3 ^ k * s.card ≤
+      3096 * (256 * 2 ^ m * 2 ^ b + 3 ^ k * b) * H := by
+  have ratio (n : ℕ) (hn : k ≤ 9 * n ^ 2) : 18 * 2 ^ m ≤ 18 * 2 ^ n := by
+    have h : m ≤ n := Nat.le_of_not_gt fun bad => by
+      have := Nat.pow_lt_pow_left bad (show 2 ≠ 0 by decide)
+      omega
+    exact Nat.mul_le_mul_left 18 (Nat.pow_le_pow_right (by decide) h)
+  have bound := card_le_of_gain_bound (k := k)
+    (fun i => total k (2 * i)) (jump k) (fun i => mass k (2 * i + 2)) (slack k)
+    (pair_slack k) (slack_sum k) (ordered k) ratio b s (by
+      intro i hi
+      have h := hs i hi
+      rw [space_eq, space_eq] at h
+      exact ⟨Nat.sub_pos_of_lt (strict k _ h.1), h.2⟩)
+    (fun i hi y h => ⟨(pair_counts k i y).1, hcap i hi y h⟩)
+  apply Nat.le_of_mul_le_mul_left _ (show 0 < 18 by decide)
+  rw [show 256 * (18 * 2 ^ m) * 2 ^ b + 18 * 3 ^ k * b =
+      18 * (256 * 2 ^ m * 2 ^ b + 3 ^ k * b) by
+        rw [mul_add]
+        congr 1 <;> ac_rfl] at bound
+  convert bound using 1 <;> ac_rfl
+
+/-- Count even layers before saturation with two-step gain below `2^b`.
+The bound is uniform in the horizon. Taking `m` of order the square root of
+the batch size makes the second term small even across linearly many scales. -/
+theorem card_small_gains {m b : ℕ} (hm : 9 * m ^ 2 ≤ k) (s : Finset ℕ)
+    (hs : ∀ i ∈ s, space k (2 * i) < 4 ^ k ∧
+      space k (2 * i + 2) - space k (2 * i) < 2 ^ b) :
+    2 ^ m * 3 ^ k * 3 ^ k * s.card ≤
+      3096 * (256 * 2 ^ m * 2 ^ b + 3 ^ k * b) * 4 ^ k := by
+  exact count_below k hm s hs fun i _ y _ => Nat.mul_le_mul_left _ (pair_counts k i y).2
+
+/-- Local bound on slow progress. For a sufficiently small gain threshold,
+count only the even layers starting at width at most `w`. The estimate scales
+with `w`, even when this is a tiny fraction of the final width. -/
+theorem card_small_gains_below {m b w : ℕ} (hm : 9 * m ^ 2 ≤ k) (hb : 256 * 2 ^ b ≤ 3 ^ k)
+    (s : Finset ℕ) (hs : ∀ i ∈ s, space k (2 * i) ≤ w ∧ space k (2 * i) < 4 ^ k ∧
+      space k (2 * i + 2) - space k (2 * i) < 2 ^ b) :
+    2 ^ m * 3 ^ k * 3 ^ k * s.card ≤
+      3096 * (256 * 2 ^ m * 2 ^ b + 3 ^ k * b) * (2 * w) := by
+  refine count_below k hm s (fun i hi => (hs i hi).2) ?_
+  intro i hi y hy
+  obtain ⟨hw, _, hj⟩ := hs i hi
+  rw [space_eq] at hw
+  rw [space_eq, space_eq] at hj
+  have small : 2 * slack k i y ≤ 4 ^ k := by
+    apply Nat.le_of_mul_le_mul_left _ (show 0 < 3 ^ k from Nat.pow_pos (by decide))
+    calc
+      _ = 2 * (3 ^ k * slack k i y) := by ac_rfl
+      _ ≤ 2 * (128 * 4 ^ k * jump k i) := Nat.mul_le_mul_left _ hy
+      _ = 256 * jump k i * 4 ^ k := by rw [show 256 = 2 * 128 by rfl]; ac_rfl
+      _ ≤ _ := Nat.mul_le_mul_right _ ((Nat.mul_le_mul_left 256 hj.le).trans hb)
+  have pos := Nat.le_mul_of_pos_right (4 ^ k) (pair_counts k i y).1
+  rw [pair_slack] at pos ⊢
+  have le := Nat.mul_le_mul_right (2 ^ zeros y) hw
+  rw [mul_assoc 2 w]
+  omega
+
+/-- The first time at full width is within a constant factor of `(4/3)^k`.
+This removes the factor of `k` from `space_eq_four_pow` at the cost of a larger
+constant. The lower bound follows from `space_bounds`. -/
+theorem space_eq_four_pow_of_long {t : ℕ} (ht : 2 ^ 23 * 4 ^ k ≤ t * 3 ^ k) :
+    space k t = 4 ^ k := by
+  rw [space_eq]
+  refine le_antisymm (total_le k t) (le_of_not_gt fun h => ?_)
+  have count := card_le_of_history_bounds (k := k)
+    (fun i => total k (2 * i)) (jump k) (fun i => mass k (2 * i + 2)) (slack k)
+    (fun i y => (pair_counts k i y).2) (pair_slack k) (slack_sum k) (ordered k)
+    (range (t / 2 + 1)) (by
+      intro i hi
+      have hi' := mem_range.mp hi
+      have hlt := (total_mono k (show 2 * i ≤ t by omega)).trans_lt h
+      exact Nat.sub_pos_of_lt (strict k (2 * i) hlt))
+  rw [card_range] at count
+  have lt := Nat.mul_lt_mul_of_pos_right (show t < 2 * (t / 2 + 1) by omega)
+    (show 0 < 3 ^ k from Nat.pow_pos (by decide))
+  rw [mul_assoc] at lt
+  exact ht.not_gt (lt.trans_le ((Nat.mul_le_mul_left 2 count).trans_eq (mul_assoc 2 (2 ^ 22)
+    (4 ^ k)).symm))
+
 private theorem ratio_mono {i j a b : ℕ} (h : i ≤ j) (hj : a * 4 ^ j ≤ b * 3 ^ j) :
     a * 4 ^ i ≤ b * 3 ^ i := by
   obtain ⟨r, rfl⟩ := Nat.exists_eq_add_of_le h
@@ -498,35 +636,32 @@ private theorem window (K b : ℕ) :
   rw [pow_mul, pow_mul, ← mul_pow]
   exact Nat.pow_le_pow_left (by decide) _
 
-/-- A single time-independent three-state machine defeats every fixed cutoff for
-detecting a peak saving. At the same horizon a single stream needs `4` states and
-every batch of size at most `K` costs the full product width `4 ^ k`. Beyond a
-logarithmic window, every three additional streams increase the guaranteed saving
-by one bit. -/
-theorem delayed_savings (K : ℕ) :
+private theorem delayed_of_bounds (K A : ℕ) (f : ℕ → ℕ)
+    (sat : ∀ i ≤ K, ∀ {t}, A * 4 ^ i ≤ t * 3 ^ i → space i t = 4 ^ i)
+    (gap : ∀ b, 2 ^ b * (A + 55) * 3 ^ f b < 4 ^ f b) :
     ∃ t, space 1 t = 4 ∧ (∀ k ≤ K, space k t = 4 ^ k) ∧
-      ∀ b : ℕ, ∀ k ≥ K + 3 * (K.log2 + 7 + b), 2 ^ b * space k t < 4 ^ k := by
-  let t := 40 * K * 4 ^ K / 3 ^ K + 54
+      ∀ b : ℕ, ∀ k ≥ K + f b, 2 ^ b * space k t < 4 ^ k := by
+  let t := A * 4 ^ K / 3 ^ K + 54
   have full (i : ℕ) (hi : i ≤ K) : space i t = 4 ^ i := by
-    apply space_eq_four_pow
-    have h : 40 * K * 4 ^ K < t * 3 ^ K :=
+    apply sat i hi
+    have h : A * 4 ^ K < t * 3 ^ K :=
       (Nat.div_lt_iff_lt_mul (Nat.pow_pos (by decide))).mp (by omega)
-    exact (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 40 hi)).trans (ratio_mono hi h.le)
+    exact ratio_mono hi h.le
   have one : space 1 t = 4 :=
     space_eq_four_pow 1 (Nat.le_trans (by decide) (Nat.mul_le_mul_right 3 (Nat.le_add_left 54 _)))
   refine ⟨t, one, full, ?_⟩
-  have upper : (t + 1) * 3 ^ K ≤ (40 * K + 55) * 4 ^ K := by
+  have upper : (t + 1) * 3 ^ K ≤ (A + 55) * 4 ^ K := by
     dsimp only [t]
-    rw [Nat.add_assoc, add_mul, add_mul (40 * K)]
+    rw [Nat.add_assoc, add_mul, add_mul A]
     exact Nat.add_le_add (Nat.div_mul_le_self _ _)
       (Nat.mul_le_mul_left 55 (Nat.pow_le_pow_left (by decide) K))
   intro b
-  let r := 3 * (K.log2 + 7 + b)
+  let r := f b
   have cross : 2 ^ b * (t + 1) * 3 ^ (K + r) < 4 ^ (K + r) := by
     rw [pow_add, pow_add, ← mul_assoc, mul_assoc (2 ^ b)]
     refine lt_of_le_of_lt (Nat.mul_le_mul_right (3 ^ r) (Nat.mul_le_mul_left _ upper)) ?_
     rw [← mul_assoc, mul_comm _ (4 ^ K), mul_assoc]
-    exact Nat.mul_lt_mul_of_pos_left (window K b) (Nat.pow_pos (by decide))
+    exact Nat.mul_lt_mul_of_pos_left (gap b) (Nat.pow_pos (by decide))
   intro i hi
   have h : 2 ^ b * (t + 1) * 3 ^ i < 4 ^ i := by
     apply lt_of_not_ge
@@ -537,6 +672,35 @@ theorem delayed_savings (K : ℕ) :
   refine lt_of_le_of_lt (Nat.mul_le_mul_left _ ((space_bounds i t).2.2.trans ?_)) h
   rw [Nat.succ_mul t (3 ^ i), Nat.add_comm 1]
   exact Nat.add_le_add_left (show 1 ≤ 3 ^ i from Nat.pow_pos (by decide)) _
+
+/-- A single time-independent three-state machine defeats every fixed cutoff for
+detecting a peak saving. At the same horizon a single stream needs `4` states and
+every batch of size at most `K` costs the full product width `4 ^ k`. Beyond a
+logarithmic window, every three additional streams increase the guaranteed saving
+by one bit. -/
+theorem delayed_savings (K : ℕ) :
+    ∃ t, space 1 t = 4 ∧ (∀ k ≤ K, space k t = 4 ^ k) ∧
+      ∀ b : ℕ, ∀ k ≥ K + 3 * (K.log2 + 7 + b), 2 ^ b * space k t < 4 ^ k :=
+  delayed_of_bounds K (40 * K) (fun b => 3 * (K.log2 + 7 + b))
+    (fun i hi _ ht => space_eq_four_pow i
+      ((Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 40 hi)).trans ht)) (window K)
+
+/-- A constant batch-size window suffices at every cutoff. Each additional
+three streams after that window buy another guaranteed bit of peak savings. -/
+theorem constant_window (K : ℕ) :
+    ∃ t, space 1 t = 4 ∧ (∀ k ≤ K, space k t = 4 ^ k) ∧
+      ∀ b : ℕ, ∀ k ≥ K + (56 + 3 * b), 2 ^ b * space k t < 4 ^ k := by
+  refine delayed_of_bounds K (2 ^ 23) (fun b => 56 + 3 * b)
+    (fun i _ _ ht => space_eq_four_pow_of_long i ht) ?_
+  intro b
+  have h : (2 ^ 23 + 55) * 3 ^ 56 < 4 ^ 56 := by decide
+  have h' : 2 ^ b * 3 ^ (3 * b) ≤ 4 ^ (3 * b) := by
+    rw [pow_mul, pow_mul, ← mul_pow]
+    exact Nat.pow_le_pow_left (by decide) _
+  rw [pow_add, pow_add]
+  rw [mul_comm (2 ^ b), mul_mul_mul_comm]
+  exact (Nat.mul_lt_mul_of_pos_right h (Nat.mul_pos (Nat.two_pow_pos b)
+    (show 0 < 3 ^ (3 * b) from Nat.pow_pos (by decide)))).trans_le (Nat.mul_le_mul_left _ h')
 
 end trailingOnes
 

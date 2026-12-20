@@ -556,7 +556,7 @@ private theorem exists_phaseState_forall_blockReflection_acceptProb_close {W n M
 
 private def blockVerifierInstructions (n : ℕ) : UnitaryOracleCircuit :=
   hadamardTestCodes (2 * n) (List.range (2 * n)) ++
-    (GateCode.swapWireCodes 0 (2 * n)).map fun g => .gate (false, g)
+    (GateCode.swapWireCodes 0 (2 * n)).map fun g => .gate ⟨false, g⟩
 
 private def blockVerifierDesc (ℓ : ℕ) : UnitaryOracleCircuitDescription :=
   if ℓ = 0 then
@@ -591,13 +591,6 @@ private def blockMarkedStateVerifier : UniformUnitaryOracleVerifierFamily where
   description := blockVerifierDesc
   computableInPolyTime_description := by
     open scoped UnitaryOracleCircuitDescription UnitaryOracleQueryCode in
-    have hphase : ComputableInPolyTime (fun g : GateCode => (false, g))
-        encGateCode encPhaseGateCode := by
-      unfold encPhaseGateCode
-      fun_prop
-    have hgate : ComputableInPolyTime (fun g : GateCode => UnitaryOracleGateCode.gate (false, g))
-        encGateCode encUnitaryOracleGateCode := by
-      fun_prop
     have hswap : ComputableInPolyTime (fun n : ℕ => GateCode.swapWireCodes 0 (2 * n))
         encUnary (encList encGateCode) := by
       unfold GateCode.swapWireCodes

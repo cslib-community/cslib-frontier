@@ -46,9 +46,10 @@ register_result "bsm-poly-degree-upper-bound" where
     maxPolyBSMDeg_le_twelve_mul_div_logb
   ]
   scope := "Holds over any commutative ring R (generalizing the paper's ℝ statement) for all \
-    1 ≤ n < m < 2^n, with explicit constant 12. PolyBSMProtocol uses fixed m-bit messages per \
+    n < m < 2^n, with explicit constant 12. PolyBSMProtocol uses fixed m-bit messages per \
     sender (equivalent to at most m bits since Carol's polynomial may ignore unused bits). \
-    polyBSMDeg and maxPolyBSMDeg use ℕ-valued sInf/sSup (defaulting to 0 when no protocol exists)."
+    polyBSMDeg and maxPolyBSMDeg take values in ℕ∞ (⊤ when no protocol exists), and the upper \
+    bound in ℝ≥0∞ guarantees finiteness and protocol extraction via maxPolyBSMDeg_le_iff."
 
 register_result "bsm-poly-degree-equality-lower-bound" where
   title := "Equality polynomial-degree lower bound n / log₂(m + 1) ≤ d_EQ(n, m) in BSM"
@@ -62,10 +63,10 @@ register_result "bsm-poly-degree-equality-lower-bound" where
     two_pow_le_of_polyBSMProtocol_equality,
     div_logb_le_polyBSMDeg_equality
   ]
-  scope := "Holds over any field F (generalizing the paper's 𝔽₂ proof) for all 1 ≤ m and n ≤ m, \
-    using Cslib.Communication.equality on Fin n → Bool and Cslib.BitString.bitVal. Also proves \
-    the underlying combinatorial bound 2^n ≤ (m + 1)^d for every m-bit degree-≤ d protocol \
-    computing equality."
+  scope := "Holds over any field F (generalizing the paper's 𝔽₂ proof) for all 1 ≤ m, using \
+    Cslib.Communication.equality on Fin n → Bool, Cslib.BitString.bitVal, and ℕ∞-valued \
+    polyBSMDeg (taking value ⊤ when no m-bit protocol exists). Also proves the underlying \
+    combinatorial bound 2^n ≤ (m + 1)^d for every m-bit degree-≤ d protocol computing equality."
 
 register_result "bsm-poly-degree-polynomial-message-theta" where
   title := "Tight BSM polynomial-degree bound d(n, ⌊n^C⌋) = Θ(n / log₂ n) for C > 1"
@@ -79,6 +80,7 @@ register_result "bsm-poly-degree-polynomial-message-theta" where
     maxPolyBSMDeg_poly_isTheta
   ]
   scope := "Holds over any field F for every real constant C > 1, with integer message length \
-    ⌊n^C⌋₊."
+    ⌊n^C⌋₊. maxPolyBSMDeg is ℕ∞-valued and coerced via ENat.toNat; since ENat.toNat ⊤ = 0, \
+    the =Ω lower bound against n / log₂ n also implies eventual finiteness."
 
 end

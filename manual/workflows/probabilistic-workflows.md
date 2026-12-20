@@ -163,7 +163,7 @@ Keep normalization conventions explicit when converting between distance and div
   (`etvDist ≤ 2 * ε` on types with measurable singletons).
 - **Measure-theoretic `tvDist` / `etvDist`** uses Mathlib's **full-L1** convention (distinct
   probability atoms at distance `2`, so `dist_eq_tvDist_toMeasure_div_two`). Push bounds through
-  measurable maps with `MeasureTheory.tvDist_map_le` in
+  measurable maps with `Cslib.ForMathlib.MeasureTheory.tvDist_map_le` in
   [TotalVariation/Map.lean](../../CslibFrontier/Foundations/MeasureTheory/Measure/TotalVariation/Map.lean)
   and combine component and mixture-weight errors with `MeasureTheory.tvDist_finsetSum_smul_le` in
   [TotalVariation/Mixture.lean](../../CslibFrontier/Foundations/MeasureTheory/Measure/TotalVariation/Mixture.lean).
@@ -585,7 +585,7 @@ cryptographic development:
    verify canonical `encProd` framing and the KEM ciphertext-space predicate `ctSpace` on
    decryption, enforce challenge freshness on raw ciphertext words, distinguish failed decapsulation
    `none` from an empty key `some []`, and state public-key CPA assumptions with two-stage
-   `cpaAdvantage`
+   `PKE.cpaExperiment` on `ExplicitCoinPKE.toPKE`
    ([PKE/ExplicitCoin.lean](../../CslibFrontier/Crypto/Protocols/PKE/ExplicitCoin.lean)) rather than
    fixed message pairs.
 

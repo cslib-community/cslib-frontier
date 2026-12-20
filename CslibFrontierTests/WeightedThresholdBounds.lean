@@ -403,6 +403,103 @@ example :
     have hc : ({0, 1, 2, 3} : Finset ℝ).card = 4 := by norm_num
     simpa [directionMenuSum, hdir1] using hc ▸ card_le_card hsub
 
+/-! ### Pending-bias column-lattice box separation and boundary checks -/
+
+-- Columns `(1, 1)` (twice) and `(0, -m)` (twice) yield a lattice box of size at most 9
+-- inside an ambient product box of size `3 * (3 + 2 * m)` for every `m ≥ 3` (e.g. `9 < 771` at
+-- `m = 127`), while the empty row family has a single empty state.
+example (m : ℕ) (hm : 3 ≤ m) :
+    let w : Fin 2 → Fin 4 → ℤ := ![![1, 1, 0, 0], ![1, 1, -(m : ℤ), -(m : ℤ)]]
+    (biasLatticeBox w).card ≤ 9 ∧
+      ∏ i : Fin 2, (1 + ∑ j : Fin 4, (w i j).natAbs) = 3 * (3 + 2 * m) ∧
+      (biasLatticeBox (Fin.elim0 : Fin 0 → Fin 2 → ℤ)).card = 1 := by
+  intro w
+  have hrow0 : 1 + ∑ j : Fin 4, (w 0 j).natAbs = 3 := by
+    simp [w, Fin.sum_univ_four]
+  have hrow1 : 1 + ∑ j : Fin 4, (w 1 j).natAbs = 3 + 2 * m := by
+    simp only [w, Fin.sum_univ_four, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val,
+      Int.natAbs_one, Int.natAbs_neg, Int.natAbs_natCast]
+    omega
+  have hrel (v : biasLatticeBox w) :
+      ∃ q : ℕ, q < 3 ∧ (v.val 1).val = (v.val 0).val + m * q := by
+    obtain ⟨z, hz⟩ := (mem_biasLatticeBox w v.val).mp v.property
+    have h0 := hz 0
+    have h1 := hz 1
+    have hneg : ¬ (0 : ℤ) ≤ -(m : ℤ) := by omega
+    simp only [w, Fin.sum_univ_four, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val,
+      one_mul, zero_mul, add_zero, le_refl, zero_le_one, hneg, ↓reduceIte, neg_neg] at h0 h1
+    have hlt0 : (v.val 0).val < 3 := hrow0 ▸ (v.val 0).isLt
+    have hlt1 : (v.val 1).val < 3 + 2 * m := hrow1 ▸ (v.val 1).isLt
+    have hdiff : ((v.val 1).val : ℤ) - (v.val 0).val = (m : ℤ) * (2 - z 2 - z 3) := by linarith
+    have hq0 : 0 ≤ 2 - z 2 - z 3 := by nlinarith
+    have hq2 : 2 - z 2 - z 3 < 3 := by nlinarith
+    refine ⟨(2 - z 2 - z 3).toNat, by omega, ?_⟩
+    zify
+    rw [Int.toNat_of_nonneg hq0]
+    linarith
+  refine ⟨?_, ?_, ?_⟩
+  · rw [← Fintype.card_coe (biasLatticeBox w)]
+    refine (Fintype.card_le_of_injective (fun v : biasLatticeBox w =>
+      ((⟨(v.val 0).val, hrow0 ▸ (v.val 0).isLt⟩ : Fin 3),
+       (⟨(hrel v).choose, (hrel v).choose_spec.1⟩ : Fin 3))) fun u v huv => ?_).trans_eq
+      (by decide)
+    apply Subtype.ext
+    funext i
+    have h0 : (u.val 0).val = (v.val 0).val := congrArg (fun p => p.fst.val) huv
+    have hq : (hrel u).choose = (hrel v).choose := congrArg (fun p => p.snd.val) huv
+    fin_cases i
+    · exact Fin.ext h0
+    · exact Fin.ext (((hrel u).choose_spec.2.trans (by rw [hq, h0])).trans
+        (hrel v).choose_spec.2.symm)
+  · simp [Fin.prod_univ_two, hrow0, hrow1]
+  · refine card_eq_one.mpr ⟨fun i => i.elim0, eq_singleton_iff_unique_mem.mpr ⟨?_, fun _ _ =>
+      funext fun i => i.elim0⟩⟩
+    rw [mem_biasLatticeBox]
+    exact ⟨fun _ => 0, fun i => i.elim0⟩
+
+-- Concrete program witness: gate 1 has integer weight `-3` on gate 0, so the column-lattice bound
+-- gives at most `2` pending-bias states (matching the exact count) strictly below the ambient
+-- product box size `4`.
+example :
+    let p : Program signature 1 2 :=
+      readInput.gate ⟨⟨1, fun _ => -3, 0⟩, fun _ => .gate 0⟩
+    (pendingBiasStates p 1).card ≤ 2 ∧
+      ∏ _i ∈ (univ : Finset (Fin 1)), (1 + ∑ _j : Fin 1, ((-3 : ℤ)).natAbs) = 4 := by
+  intro p
+  have hw : ∀ i ∈ (univ : Finset (Fin 1)), ∀ j : Fin 1,
+      gateWeight p ⟨1 + i.val, by omega⟩ ⟨j.val, by have := i.isLt; omega⟩ = (-3 : ℤ) := by
+    intro i _ j
+    fin_cases i
+    fin_cases j
+    change lineWeight (p.lines (Fin.last 1)) (.gate 0) = ((-3 : ℤ) : ℝ)
+    rw [show p = readInput.gate ⟨⟨1, fun _ => -3, 0⟩, fun _ => .gate 0⟩ from rfl,
+      Program.lines_gate_last]
+    change (∑ _a : Fin 1 with (Wire.gate 0 : Wire 1 2) = Wire.gate 0, (-3 : ℝ)) = ((-3 : ℤ) : ℝ)
+    simp
+  refine ⟨(card_pendingBiasStates_le_latticeBox p 1 univ
+    (fun _ _ h => funext fun i => h i (mem_univ i)) (fun _ _ => -3) hw).trans ?_, by decide⟩
+  rw [← Fintype.card_coe (biasLatticeBox _)]
+  refine (Fintype.card_le_of_injective
+    (fun v : biasLatticeBox (fun (_ : (univ : Finset (Fin 1))) (_ : Fin 1) => (-3 : ℤ)) =>
+      decide ((v.val ⟨0, mem_univ 0⟩).val = 0)) fun u v huv => ?_).trans_eq (by decide)
+  obtain ⟨zu, hzu⟩ := (mem_biasLatticeBox _ u.val).mp u.property
+  obtain ⟨zv, hzv⟩ := (mem_biasLatticeBox _ v.val).mp v.property
+  have hu := hzu ⟨0, mem_univ 0⟩
+  have hv := hzv ⟨0, mem_univ 0⟩
+  simp only [Fin.sum_univ_one, show ¬ ((0 : ℤ) ≤ -3) by omega, ↓reduceIte, neg_neg] at hu hv
+  have hult := (u.val ⟨0, mem_univ 0⟩).isLt
+  have hvlt := (v.val ⟨0, mem_univ 0⟩).isLt
+  simp only [Fin.sum_univ_one, Int.natAbs_neg] at hult hvlt
+  have hiff : (u.val ⟨0, mem_univ 0⟩).val = 0 ↔ (v.val ⟨0, mem_univ 0⟩).val = 0 := by
+    simpa [decide_eq_decide] using huv
+  apply Subtype.ext
+  funext i
+  obtain ⟨i, hi⟩ := i
+  fin_cases i
+  exact Fin.ext (by
+    change (u.val ⟨0, mem_univ 0⟩).val = (v.val ⟨0, mem_univ 0⟩).val
+    omega)
+
 /-! ### Cover coding and strict-margin unique sinks -/
 
 example (z : Fin 3 → Bool) (t : ℕ) (ht : t < BitString.ballSize 3 2) :

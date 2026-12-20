@@ -12,7 +12,6 @@ public import CslibFrontier.Foundations.Data.Polynomial.FiniteExponential
 public import Mathlib.LinearAlgebra.Matrix.Charpoly.Coeff
 import CslibFrontier.Foundations.RingTheory.Derivation.Wronskian
 import Mathlib.Algebra.Polynomial.Derivation
-import Mathlib.Algebra.BigOperators.NatAntidiagonal
 import Mathlib.Tactic.Ring
 
 /-!
@@ -114,6 +113,14 @@ theorem charpolyRev_newton (M : Matrix ι ι R) (k : ℕ) :
   simp only [smul_mul_assoc, ← pow_succ, Matrix.trace_smul, smul_eq_mul] at h
   simpa only [Nat.cast_add, Nat.cast_one, mul_comm] using h
 
+end Matrix
+
+namespace Cslib.ForMathlib.Matrix
+
+open _root_.Matrix Polynomial
+
+variable {R ι : Type*} [CommRing R] [Fintype ι] [DecidableEq ι]
+
 /-- Within the matrix dimension, reversing the index identifies a coefficient of
 `charpolyRev` with the corresponding coefficient of `charpoly`. -/
 theorem coeff_charpolyRev_card_sub (M : Matrix ι ι R)
@@ -123,7 +130,7 @@ theorem coeff_charpolyRev_card_sub (M : Matrix ι ι R)
   rw [← reverse_charpoly, coeff_reverse, charpoly_natDegree_eq_dim,
     revAt_le (Nat.sub_le _ _), Nat.sub_sub_self hk]
 
-end Matrix
+end Cslib.ForMathlib.Matrix
 
 namespace Polynomial
 
@@ -214,6 +221,6 @@ theorem trace_exponential_coeff_eq_charpoly {ι : Type*} [Fintype ι] [Decidable
         (fun j => -(M ^ (j : ℕ)).trace / ((j : ℕ) : K)))).coeff (Fintype.card ι - k) =
           M.charpoly.coeff k := by
   rw [trace_exponential_coeff_eq_charpolyRev M _ hK _ (Nat.sub_le _ _),
-    Matrix.coeff_charpolyRev_card_sub M k hk]
+    Cslib.ForMathlib.Matrix.coeff_charpolyRev_card_sub M k hk]
 
 end Matrix

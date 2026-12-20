@@ -375,6 +375,49 @@ theorem not_isKrylovSeparating_invertible_zmod5 :
       simpa [A, b, Matrix.mulVec, dotProduct, Fin.sum_univ_two] using congr_fun hann 1
     exact absurd h1 (by decide)
 
+/-- Concrete boundary checks for exposed `projectedKrylovStepOutput`, `adaptiveKrylovOutput`,
+`projectedKrylovStepProgram`, and `adaptiveKrylovProgram` without `import all`. -/
+example :
+    let S₁ : SparseModPSystem :=
+      { dim := 1, modulus := 2, rows := ![[(0, 1)]], rhs := ![1] }
+    let u₁ : Fin 1 → ℕ := ![0]
+    let S₂ : SparseModPSystem :=
+      { dim := 2, modulus := 2, rows := ![[(0, 1)], []], rhs := ![1, 0] }
+    letI : Fact (2 : ℕ).Prime := ⟨Nat.prime_two⟩
+    decodeProjectedKrylovStatus (projectedKrylovStepOutput S₁ u₁) = 0 ∧
+      decodeAdaptiveVec S₂ (adaptiveKrylovOutput S₂) ∈
+        krylovSubspace S₂.toMatrix S₂.toRhs ∧
+      projectedKrylovStepProgram = projectedKrylovStepCode.program rOut ∧
+      adaptiveKrylovProgram = adaptiveKrylovCode.program rOut := by
+  intro S₁ u₁ S₂
+  have : Fact (2 : ℕ).Prime := ⟨Nat.prime_two⟩
+  refine ⟨?_, ?_, rfl, rfl⟩
+  · rw [decodeProjectedKrylovStatus_projectedKrylovStepOutput]
+    unfold projectedKrylovStepStatus projectedKrylovStepVec
+    dsimp only
+    have hseq : (fun k =>
+        (fun i => (u₁ i : ZMod S₁.modulus)) ⬝ᵥ
+          ((S₁.toMatrix ^ k) *ᵥ S₁.toRhs)) = 0 := by
+      ext k
+      simp [S₁, u₁, dotProduct]
+    rw [hseq, Cslib.LinearRecurringSeq.minpoly_eq_one_iff.mpr rfl]
+    have hne : (0 : Fin 1 → ZMod 2) ≠ S₁.toRhs := by
+      intro h
+      have h0 := congr_fun h 0
+      simp [S₁, SparseModPSystem.toRhs] at h0
+    simp [hne]
+  · rw [decodeAdaptiveVec_adaptiveKrylovOutput]
+    unfold adaptiveKrylovVec
+    dsimp only
+    have hz :
+        (Polynomial.aeval S₂.toMatrix
+          (minpolyVec S₂.toMatrix S₂.toRhs).divX).mulVec S₂.toRhs ∈
+          krylovSubspace S₂.toMatrix S₂.toRhs :=
+      (mem_krylovSubspace_iff_exists_aeval _ _ _).mpr ⟨_, rfl⟩
+    split_ifs
+    · exact hz
+    · exact Submodule.smul_mem _ _ hz
+
 end
 
 end CslibFrontierTests.Algorithms.WordRAM.SparseLinearAlgebra.KrylovWiedemann

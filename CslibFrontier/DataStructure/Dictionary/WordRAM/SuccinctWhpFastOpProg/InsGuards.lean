@@ -127,7 +127,7 @@ theorem insCheckCapPoolGenProg_spec {c U V w n_max base b : ℕ}
   simp only [getBktField] at hc0_res
   obtain ⟨ht_st, ht_res, ht_mc, ht_vp⟩ := readHdrProg_large_spec c U V w n_max
     (base := base) (hdrOff := hdrPoolFreeTop) (s := s) (by decide)
-  rw [hrep.2.2.1] at ht_res
+  rw [hrep.header.poolFreeTop] at ht_res
   dsimp only
   unfold insCheckCapPoolGenProg
   dsimp only
@@ -196,14 +196,15 @@ theorem realizes_insCheckRKeyGuardsGen :
     rcases hce with hc | hc <;> simp [FastState.oldEp, hc]
   obtain ⟨hce_st, hce_res, _, _⟩ := readHdrProg_large_spec c U V w n_max
     (base := base) (hdrOff := hdrCurEp) (s := s) (by decide)
-  rw [hrep.2.2.2.1] at hce_res
+  rw [hrep.header.curEp] at hce_res
   obtain ⟨hc_st, _, _, _⟩ :=
     bufLookupGenProg_spec henv hce (hrep.buf_rep hce) hv_cur (rKey := rKey) (s := s)
   obtain ⟨hst_st, hst_res, _, _⟩ := readHdrProg_large_spec c U V w n_max
     (base := base) (hdrOff := hdrRebStage) (s := s) (by decide)
-  rw [hrep.2.2.2.2.2.1] at hst_res
+  rw [hrep.header.rebStage] at hst_res
   obtain ⟨hro_st, hro_res, _, _⟩ := readOldEpProg_spec (w := w)
-    (F := base + largeSpaceWhp c U V w n_max) (by dsimp [hdrCurEp]; omega) hce hrep.2.2.2.1 (s := s)
+    (F := base + largeSpaceWhp c U V w n_max) (by dsimp [hdrCurEp]; omega) hce
+      hrep.header.curEp (s := s)
   simp only [hce_st, hce_res, hc_st, hst_st, hst_res, hro_st, hro_res]
   refine ⟨⟨henv.fits_const (by decide), henv.fits_hdr_addr (by decide)⟩,
     ⟨c, U, V, w, n_max, fs.buf fs.curEp, curMap, henv, rfl, hce, hrep.buf_rep hce, hv_cur⟩,
@@ -244,14 +245,15 @@ theorem insCheckRKeyGuardsGenProg_spec {c U V w n_max base rKey : ℕ}
     rcases hce with hc | hc <;> simp [FastState.oldEp, hc]
   obtain ⟨hce_st, hce_res, hce_mc, hce_vp⟩ := readHdrProg_large_spec c U V w n_max
     (base := base) (hdrOff := hdrCurEp) (s := s) (by decide)
-  rw [hrep.2.2.2.1] at hce_res
+  rw [hrep.header.curEp] at hce_res
   obtain ⟨hc_st, hc_res, hc_mc, hc_vp⟩ :=
     bufLookupGenProg_spec henv hce (hrep.buf_rep hce) hv_cur (rKey := rKey) (s := s)
   obtain ⟨hst_st, hst_res, hst_mc, hst_vp⟩ := readHdrProg_large_spec c U V w n_max
     (base := base) (hdrOff := hdrRebStage) (s := s) (by decide)
-  rw [hrep.2.2.2.2.2.1] at hst_res
+  rw [hrep.header.rebStage] at hst_res
   obtain ⟨hro_st, hro_res, hro_mc, hro_vp⟩ := readOldEpProg_spec (w := w)
-    (F := base + largeSpaceWhp c U V w n_max) (by dsimp [hdrCurEp]; omega) hce hrep.2.2.2.1 (s := s)
+    (F := base + largeSpaceWhp c U V w n_max) (by dsimp [hdrCurEp]; omega) hce
+      hrep.header.curEp (s := s)
   dsimp only
   unfold insCheckRKeyGuardsGenProg
   dsimp only
@@ -332,7 +334,7 @@ theorem realizes_insReadFpLiveGen :
     fpOfSaltOptRtProg_spec (salt := fs.bktSalt b) (kv := u_val) henv hseed (s := s)
   have hlIdx : fs.liveSliceIdx b < 3 * numBucketsWhp n_max := by
     dsimp only [FastState.liveSliceIdx]; omega
-  have hfp_lt := fpOfSaltOpt_lt c U n_max (fs.bktSalt b) u_val θ.2
+  have hfp_lt := fpOfSaltOpt_lt c U n_max (fs.bktSalt b) u_val θ.fp
   simp only [hcp_eq, hrs_st, hrs_res, hmh_st, hmh_res, hfp_st, hfp_res]
   exact ⟨⟨c, U, V, w, n_max, fs, henv, rfl, hrep, hb, hlr⟩, trivial,
     ⟨c, U, V, w, n_max, θ, henv, rfl, hseed⟩,
@@ -348,7 +350,7 @@ theorem insReadFpLiveGenProg_spec {c U V w n_max base b : ℕ}
     (hins : fs.liveInsCount b ≤ 8 * (slabScale n_max) ^ 12)
     (hv_sl : ValidWhpSlice n_max (fs.liveInsCount b) (fs.slices (fs.liveSliceIdx b)) lm) :
     let prog := insReadFpLiveGenProg ((mkWhpParams c U V w n_max, base), (b, u.val))
-    let fp := fpOfSalt c U n_max θ.2 (fs.bktSalt b) u
+    let fp := fpOfSalt c U n_max θ.fp (fs.bktSalt b) u
     let lIdx := fs.liveSliceIdx b
     let hasCol := (btreeLookup (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
       (fs.slices lIdx) fp).isSome
@@ -359,9 +361,9 @@ theorem insReadFpLiveGenProg_spec {c U V w n_max base b : ℕ}
   have hth := henv.2.2.2.1
   have hwp1 : (mkWhpParams c U V w n_max).1 = mkWhpCoreParams c U V w n_max := by
     simp [mkWhpParams, Nat.not_lt.mpr hth]
-  set fp := fpOfSalt c U n_max θ.2 (fs.bktSalt b) u
+  set fp := fpOfSalt c U n_max θ.fp (fs.bktSalt b) u
   have hfp_eq : (if hs : fs.bktSalt b < sMaxWhp c n_max then
-      if hu : u.val < U then fpHash c U n_max θ.2 ⟨fs.bktSalt b, hs⟩ ⟨u.val, hu⟩ else 0
+      if hu : u.val < U then fpHash c U n_max θ.fp ⟨fs.bktSalt b, hs⟩ ⟨u.val, hu⟩ else 0
      else 0) = fp := by simp [fp, fpOfSalt, u.isLt]
   obtain ⟨hrs_st, hrs_res, hrs_mc, hrs_vp⟩ := readLiveSaltIdxGenProg_spec henv hb hrep (s := s)
   obtain ⟨hmh_st, hmh_res, hmh_mc, hmh_vp⟩ :=
@@ -369,7 +371,7 @@ theorem insReadFpLiveGenProg_spec {c U V w n_max base b : ℕ}
   obtain ⟨hfp_st, hfp_res, hfp_mc, hfp_vp⟩ :=
     fpOfSaltOptRtProg_spec (salt := fs.bktSalt b) (kv := u.val) henv hseed (s := s)
   rw [hfp_eq] at hfp_res
-  have hfp_lt : fp < 2 ^ fpBitsWhp n_max := hfp_eq ▸ fpOfSaltOpt_lt c U n_max _ _ θ.2
+  have hfp_lt : fp < 2 ^ fpBitsWhp n_max := hfp_eq ▸ fpOfSaltOpt_lt c U n_max _ _ θ.fp
   have hlIdx : fs.liveSliceIdx b < 3 * numBucketsWhp n_max := by
     dsimp only [FastState.liveSliceIdx]; omega
   obtain ⟨hbt_st, hbt_res, hbt_mc, hbt_vp⟩ :=
@@ -445,7 +447,7 @@ theorem realizes_insCheckFpCapOptGen :
   have h32_sp := headerWords_le_largeSpaceWhp c U V w n_max
   obtain ⟨hce_st, hce_res, _, _⟩ := readHdrProg_large_spec c U V w n_max
     (base := base) (hdrOff := hdrCurEp) (s := s) (by decide)
-  rw [hrep.2.2.2.1] at hce_res
+  rw [hrep.header.curEp] at hce_res
   obtain ⟨hev_st, _, _, _⟩ :=
     bufEverPresentGenProg_spec henv hce (hrep.buf_rep hce) hv_cur (rKey := rKey) (s := s)
   refine ⟨henv.fits_const (by decide), ?_⟩
@@ -488,7 +490,7 @@ theorem insCheckFpCapOptGenProg_spec {c U V w n_max base rKey : ℕ}
     simp only [↓reduceIte, true_and, wp_large_bufItemCap hth]
     obtain ⟨hce_st, hce_res, hce_mc, hce_vp⟩ := readHdrProg_large_spec c U V w n_max
       (base := base) (hdrOff := hdrCurEp) (s := s) (by decide)
-    rw [hrep.2.2.2.1] at hce_res
+    rw [hrep.header.curEp] at hce_res
     obtain ⟨hev_st, hev_res, hev_mc, hev_vp⟩ :=
       bufEverPresentGenProg_spec henv hce (hrep.buf_rep hce) hv_cur (rKey := rKey) (s := s)
     obtain ⟨_, _, _, hmIa, _⟩ := hrep.buf_rep hce

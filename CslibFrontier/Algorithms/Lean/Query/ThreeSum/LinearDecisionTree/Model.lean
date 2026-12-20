@@ -13,6 +13,7 @@ public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.Finset.Card
 import CslibFrontier.Algorithms.Lean.Query.FreeM.LiftM
 import Mathlib.Algebra.BigOperators.Fin
+import Mathlib.Algebra.Module.BigOperators
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
@@ -35,8 +36,10 @@ trees for 3SUM, Convolution-3SUM, and `k`-SUM over arbitrary ordered abelian gro
 
 * `Cslib.Query.ThreeSum.LinearQuery.support_card_le`: every `LinearQuery n s` has support of
   cardinality at most `s`.
-* `Cslib.Query.ThreeSum.eval_weakenLinear`, `Cslib.Query.ThreeSum.countQueries_weakenLinear`:
-  arity weakening preserves both evaluation and query count.
+* `Cslib.Query.ThreeSum.eval_weakenLinear_oracle`,
+  `Cslib.Query.ThreeSum.countQueries_weakenLinear_oracle`,
+  `Cslib.Query.ThreeSum.eval_weakenLinear`, `Cslib.Query.ThreeSum.countQueries_weakenLinear`:
+  arity weakening preserves both evaluation and query count under arbitrary ternary sign oracles.
 
 ## Implementation notes
 
@@ -226,13 +229,14 @@ variable {n s s₁ s₂ : ℕ} {G : Type*} [AddCommGroup G] [LinearOrder G]
     (LinearSignQuery.askM q).countQueries (honestLinearOracle x) = 1 := rfl
 
 /-- Embed a program of arity `s₁` into a program of larger arity `s₂` (`s₁ ≤ s₂`). -/
-def weakenLinear (h : s₁ ≤ s₂) {α : Type} (p : FreeM (LinearSignQuery n s₁) α) :
+@[expose] def weakenLinear (h : s₁ ≤ s₂) {α : Type} (p : FreeM (LinearSignQuery n s₁) α) :
     FreeM (LinearSignQuery n s₂) α :=
   p.liftM fun | .ask q => LinearSignQuery.askM (q.weaken h)
 
-@[simp] theorem eval_weakenLinear (h : s₁ ≤ s₂) {α : Type} (x : Fin n → G)
-    (p : FreeM (LinearSignQuery n s₁) α) :
-    (weakenLinear h p).eval (honestLinearOracle x) = p.eval (honestLinearOracle x) := by
+/-- Evaluation of `weakenLinear h p` under any general ternary sign oracle `oracle`. -/
+theorem eval_weakenLinear_oracle (h : s₁ ≤ s₂) {α : Type}
+    (oracle : {ι : Type} → LinearSignQuery n s₂ ι → ι) (p : FreeM (LinearSignQuery n s₁) α) :
+    (weakenLinear h p).eval oracle = p.eval fun | .ask q => oracle (.ask (q.weaken h)) := by
   unfold weakenLinear
   rw [FreeM.eval_liftM]
   congr 1
@@ -240,10 +244,11 @@ def weakenLinear (h : s₁ ≤ s₂) {α : Type} (p : FreeM (LinearSignQuery n s
   cases q with
   | ask q => rfl
 
-@[simp] theorem countQueries_weakenLinear (h : s₁ ≤ s₂) {α : Type} (x : Fin n → G)
-    (p : FreeM (LinearSignQuery n s₁) α) :
-    (weakenLinear h p).countQueries (honestLinearOracle x) =
-      p.countQueries (honestLinearOracle x) := by
+/-- Query count of `weakenLinear h p` under any general ternary sign oracle `oracle`. -/
+theorem countQueries_weakenLinear_oracle (h : s₁ ≤ s₂) {α : Type}
+    (oracle : {ι : Type} → LinearSignQuery n s₂ ι → ι) (p : FreeM (LinearSignQuery n s₁) α) :
+    (weakenLinear h p).countQueries oracle =
+      p.countQueries fun | .ask q => oracle (.ask (q.weaken h)) := by
   unfold weakenLinear
   rw [FreeM.countQueries, FreeM.cost_liftM]
   congr 1
@@ -253,6 +258,19 @@ def weakenLinear (h : s₁ ≤ s₂) {α : Type} (p : FreeM (LinearSignQuery n s
   · funext ι q
     cases q
     rfl
+
+@[simp] theorem eval_weakenLinear (h : s₁ ≤ s₂) {α : Type} (x : Fin n → G)
+    (p : FreeM (LinearSignQuery n s₁) α) :
+    (weakenLinear h p).eval (honestLinearOracle x) = p.eval (honestLinearOracle x) := by
+  rw [eval_weakenLinear_oracle]
+  congr 1
+
+@[simp] theorem countQueries_weakenLinear (h : s₁ ≤ s₂) {α : Type} (x : Fin n → G)
+    (p : FreeM (LinearSignQuery n s₁) α) :
+    (weakenLinear h p).countQueries (honestLinearOracle x) =
+      p.countQueries (honestLinearOracle x) := by
+  rw [countQueries_weakenLinear_oracle]
+  congr 1
 
 end Oracle
 

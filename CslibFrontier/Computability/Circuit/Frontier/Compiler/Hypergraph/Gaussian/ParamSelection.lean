@@ -16,7 +16,6 @@ import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Gaussian
 import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Arccos
 import CslibFrontier.Foundations.Geometry.Euclidean.Angle.Cap
-import CslibFrontier.Foundations.Probability.Gaussian.Sheppard
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
@@ -166,7 +165,7 @@ private theorem exists_theta_radius_pairwise {r k K₀ : ℕ} (hr : 2 ≤ r) (hk
   rw [← hcard, ← nsmul_eq_mul, ← Finset.sum_const]
   refine Finset.sum_le_sum fun pq hpq => ?_
   obtain ⟨h1, h2, -⟩ := Finset.mem_offDiag.mp hpq
-  rw [InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one
+  rw [Cslib.ForMathlib.InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one
     (norm_hyperUnitRow c K₀ r θ S pq.1) (norm_hyperUnitRow c K₀ r θ S pq.2)]
   exact arccos_le_arccos (hS_sel S hS c hfan e hk_eq h1 h2)
 
@@ -326,8 +325,9 @@ private theorem exists_theta_radius_starCone {r k K₀ : ℕ} (hr : 2 ≤ r) (hk
   refine measureReal_hyperedgeStraddles_le_of_sum_angle hk c e hk_eq ?_ harc_le
   have hcard : ((hyperEdge c e.val).offDiag.card : ℝ) = (k : ℝ) * ((k : ℝ) - 1) := by
     rw [cast_card_offDiag, hk_eq]
-  rw [Finset.sum_congr rfl fun pq _ => InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one
-    (norm_hyperUnitRow c K₀ r θ S pq.1) (norm_hyperUnitRow c K₀ r θ S pq.2), ← hcard]
+  rw [Finset.sum_congr rfl fun pq _ =>
+    Cslib.ForMathlib.InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one
+      (norm_hyperUnitRow c K₀ r θ S pq.1) (norm_hyperUnitRow c K₀ r θ S pq.2), ← hcard]
   refine Real.sum_arccos_le_card_mul_arccos _ (fun pq _ => ⟨?_, ?_⟩) ?_
   · exact inner_hyperUnitRow_nonneg c K₀ r θ S pq.1 pq.2
   · exact (real_inner_le_norm _ _).trans_eq

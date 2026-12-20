@@ -109,6 +109,56 @@ example {L : Language} (R : L.Relations 2) : (namedGuard R).IsQF := by
 example {L : Language} (R : L.Relations 2) : (quantifiedGuard R).IsQF := by
   fo_qf [quantifiedGuard]
 
+private def matchLetGuard {L : Language} (R : L.Relations 2) (flag : Bool) : L.Formula (Fin 2) :=
+  let base := rel₂ R 0 1
+  match flag with
+  | true => base ⊓ ∼(varEq 0 1)
+  | false =>
+    let eq := varEq 0 1
+    eq ⟹ base
+
+-- Unfolding hints handle definitions combining `let` bindings and `match` expressions.
+example {L : Language} (R : L.Relations 2) :
+    (matchLetGuard R true).IsQF ∧ (matchLetGuard R false).IsQF :=
+  ⟨by fo_qf [matchLetGuard], by fo_qf [matchLetGuard]⟩
+
+-- `fo_qf` discharges goals from `Interpretation.IsQF` and `Projection.IsQF` context hypotheses,
+-- including compound formulas and two-step projections through `Projection.numeric`.
+example {N N' L L' : Language}
+    {I : Interpretation L L' (Fin 2)} (hI : I.IsQF)
+    {P : Projection N N' L L' (Fin 2)} (hP : P.IsQF) (R' : L'.Relations 2) :
+    (I.domain.relabel (fun i => ((0 : Fin 2), i)) ⊓ I.rel R').IsQF ∧
+    (P.numeric.IsQF ∧ (P.rel R').IsQF) ∧
+    P.numeric.domain.IsQF :=
+  ⟨by fo_qf, ⟨by fo_qf, by fo_qf⟩, by fo_qf⟩
+
+-- Goals with outer metavariables bypass the fast path and match `Aesop.search`:
+-- an unassigned `?φ.IsQF` is not silently instantiated, and once instantiated `fo_qf` closes it.
+example {L : Language} : ∃ φ : L.Formula (Fin 2), φ.IsQF ∧ φ = ⊤ := by
+  refine ⟨?_, ?_, ?_⟩
+  swap
+  fail_if_success fo_qf
+  swap
+  · exact ⊤
+  · fo_qf
+  · rfl
+
+-- An outer metavariable in context also bypasses the fast path and matches `Aesop.search`
+-- (which refuses to leave `?refine_1` unassigned under `terminal := true`).
+example {L : Language} : ∃ n : ℕ, (n = 0 → (⊤ : L.Formula (Fin 2)).IsQF) ∧ n = 1 := by
+  refine ⟨?_, ?_, ?_⟩
+  swap
+  · intro _
+    fail_if_success fo_qf
+    exact BoundedFormula.IsQF.top
+  · exact 1
+  · rfl
+
+-- Hypotheses requiring Aesop's product destruction fall back cleanly from the fast path.
+example {L : Language} {φ ψ : L.Formula (Fin 2)} (h : φ.IsQF ∧ ψ.IsQF) :
+    (φ ⊓ ψ).IsQF := by
+  fo_qf
+
 /-- Concrete interpretations are split by relation symbol and unfolded, and closure under
 isomorphism is registered in the same rule set. -/
 example (N : Language) :

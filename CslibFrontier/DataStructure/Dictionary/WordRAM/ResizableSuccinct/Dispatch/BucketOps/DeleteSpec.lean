@@ -27,7 +27,7 @@ public section
 
 namespace Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 
-open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.WordRAM.Resizable
+open Cslib.WordRAM Cslib.WordRAM.Realization
 open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.Dictionary
 open Cslib.DataStructure.Dictionary.FeistelQuotient
@@ -37,11 +37,12 @@ open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 open Cslib.DataStructure.HashFamily.WordRAM
 
 attribute [local simp] Realization.memoryCost_bind'
-attribute [local simp] prog_clientResult_bind prog_runClient_state_bind prog_clientResult_pure
-attribute [local simp] prog_runClient_state_pure StateTransitionSpec.clientResult_map
-  StateTransitionSpec.fst_snd_runClient_map
-attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_runClient_state_read
-attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_runClient_state_write
+attribute [local simp] prog_clientResult_bind StateTransitionSpec.clientState_bind
+  prog_clientResult_pure
+attribute [local simp] StateTransitionSpec.clientState_pure StateTransitionSpec.clientResult_map
+  StateTransitionSpec.clientState_map
+attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_clientState_read
+attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_clientState_write
 attribute [local simp] prog_memoryCost_write
 
 /-- Dictionary-level specification of two-phase compacted deletion (`compDeletePrepWithHashGenProg`
@@ -83,7 +84,8 @@ theorem compDeleteWithHashGenProg_dict_spec {metaBase itemBase U V w N m_items :
         FixedCoupled metaBase itemBase U V w N s_fix' s') ∧
       memoryCost prog_prep s + memoryCost prog_fin s_mid + 98 * slotPotential N gm' ≤
         98 * slotPotential N gm₀ + 354 +
-          12 * probeExcess N (qStage1 U N θ.1) (polyStage2 U N) θ.2 (Dictionary.dom s_abs) u := by
+          12 * probeExcess N (qStage1 U N θ.top) (polyStage2 U N) θ.bot
+            (Dictionary.dom s_abs) u := by
   intro q h_q d_prep prog_prep
   obtain ⟨L, hb_inv⟩ := hinv.hbucket
   set b := feistelBucket (bucketBits N) (hValOfSeed U N θ) u.val
@@ -120,7 +122,8 @@ theorem compDeleteWithHashGenProg_dict_spec {metaBase itemBase U V w N m_items :
   have hgm_eq : compGmAt metaBase U w N s.mem =
       gmAt 0 U V (ghostW w) N (hashSpace U (ghostW w) N) s_fix.mem := hcpl.gm_eq
   have hprep_comp_cost : memoryCost prog_prep s ≤
-      42 + 12 * probeExcess N (qStage1 U N θ.1) (polyStage2 U N) θ.2 (Dictionary.dom s_abs) u := by
+      42 + 12 * probeExcess N (qStage1 U N θ.top) (polyStage2 U N) θ.bot
+        (Dictionary.dom s_abs) u := by
     have hbf : feistelBucket (bucketBits N) (fun _ => h_q) u.val = b := rfl
     rw [hgm_eq, hbf] at hcost_dp
     dsimp only [prog_prep, d_prep, b, q, m, probeExcess] at hcost_dp hlen_pr hovf_pr ⊢
@@ -130,10 +133,8 @@ theorem compDeleteWithHashGenProg_dict_spec {metaBase itemBase U V w N m_items :
       (u.isLt.trans henv.lt_pow_U) (hValOfSeed_lt U N θ q_last)).2.1
   obtain ⟨found', j_del', phys_del', q_last', hprep_eq_fix, _, _, _, hbr⟩ :=
     deletePrepProg_bucket_spec hb_inv hg_env hb_lt (q_target := q) (m := m) rfl hm_lt
-  have heq_prep : (((found', j_del'), phys_del'), q_last') =
-      (((found, j_del), phys_del), q_last) :=
+  obtain ⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩ :=
     hprep_eq_fix.symm.trans (hfix_prep_eq.symm.trans hres_fix_prep)
-  obtain ⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩ := heq_prep
   have hbm_eq := bucketMapOfState_feistelBucket henv.le_U (hValOfSeed U N θ) s_abs u
   let gm_mid := compGmAt metaBase U w N s_mid.mem
   obtain ⟨hfound_iff, hfound_slot⟩ : (found = 1 ↔ (s_abs u).isSome) ∧
@@ -179,7 +180,7 @@ theorem compDeleteWithHashGenProg_dict_spec {metaBase itemBase U V w N m_items :
     hq_last_lt, hpre_fin, hfr_fin, ⟨_, ?_, hcpl_fin⟩, ?_⟩
   · by_cases hf1 : found = 1
     all_goals
-      simp only [hf1, ↓reduceIte, prog_runClient_state_pure] at hinv_fix' ⊢
+      simp only [hf1, ↓reduceIte, StateTransitionSpec.clientState_pure] at hinv_fix' ⊢
       exact hinv_fix'
   · dsimp only [s', prog_fin, d_fin, gm', gm₀, h_q, h_q_last, q] at hcost_fin ⊢
     omega

@@ -623,7 +623,8 @@ theorem eventually_agreement_le_sum_arity_of_cert {r K₀ : ℕ} {a b : ℚ}
   set K' : ℕ → ℕ := fun n => max (K n) 2
   have hlogbK := isLittleO_logb_max_two hK q
   have hsmall : ∀ᶠ n : ℕ in atTop, 1 + 2 * Real.logb q (K' n) ≤ (1 - 1 / 2) * n :=
-    ((isLittleO_const_id_atTop 1).natCast_atTop.add (hlogbK.const_mul_left 2)).eventually_le_mul
+    Cslib.ForMathlib.Asymptotics.IsLittleO.eventually_le_mul
+      ((isLittleO_const_id_atTop 1).natCast_atTop.add (hlogbK.const_mul_left 2))
       (by norm_num : (0 : ℝ) < 1 - 1 / 2)
   filter_upwards [H ((C + a) / (1 - c_n)) (fun n => errTerm r a b (Real.logb q (K' n)))
     (isLittleO_errTerm r a b hlogbK), hbias, hsmall] with n hn hbiasn hsmalln σ I Acc c hfan hsize

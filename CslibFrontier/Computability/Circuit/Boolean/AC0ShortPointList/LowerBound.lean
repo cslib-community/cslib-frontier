@@ -554,7 +554,6 @@ private theorem goldreichTal_tail_bounds {s b : ℕ} {c₁ Cup : ℝ}
       width_pos := hb1
       width_le := hbs
       diffMult_pos := hD₀_ge1
-      moment_pos := ht1
       stage1_cond := hN_cond
       prob_pos := by positivity
       prob_le := le_rfl

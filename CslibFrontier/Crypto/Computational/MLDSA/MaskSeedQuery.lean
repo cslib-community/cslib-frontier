@@ -150,7 +150,8 @@ private theorem seed_hedge_of_differs {C : QuantumSigningForger} {base : Xofs} {
   obtain ⟨same128, off⟩ := agree_off_sampleSigningMaskSeeds hp
   have diff : addr.any (fun v => decide (p.shared.queryTable C.addressBits C.responseBytes v ≠
       p.background.queryTable C.addressBits C.responseBytes v)) = true := by cases addr <;> exact hd
-  obtain ⟨x, decoded, ne⟩ := Xofs.shake256QueryInput_of_queryTable_ne same128 diff
+  obtain ⟨x, decoded, ne⟩ := Xofs.shake256QueryInput_of_queryTable_ne
+    (fun y _ => congrArg (fun h => h.read y C.responseBytes) same128) diff
   let key := (p.background.expandKeySeed s seed).drop 96
   obtain ⟨i, μ, eq⟩ : ∃ (i : Fin n) (μ : BitString 512),
       maskSeedInput key (t i) (List.ofFn μ) = x := by

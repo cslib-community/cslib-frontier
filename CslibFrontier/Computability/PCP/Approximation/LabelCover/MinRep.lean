@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.CMMSA
 public import CslibFrontier.Computability.PCP.Approximation.LabelCover
 import CslibFrontier.Computability.PCP.Approximation.LabelCover.SmallSoundness
+import CslibFrontier.Foundations.Data.Finset.Average
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
@@ -351,7 +352,7 @@ private theorem sum_card_labels_le (G : Graph (β → γ)) (T : Finset ℕ) :
 /-- **Averaging over random labellings.** If every index `i` has a pair of labels in `A (s i)`
 and `B (t i)` satisfying `P i`, some choice of a label in `A v` for every `v` and in `B w` for
 every `w` satisfies at least `∑ 1 / (|A (s i)| |B (t i)|)` of the indices. -/
-private theorem exists_labelling_ge {ι V W α α' : Type} [Fintype ι] [Finite V] [Finite W]
+private theorem exists_labelling_ge {ι V W α α' : Type} [Fintype ι]
     (s : ι → V) (t : ι → W)
     (A : V → Finset α) (B : W → Finset α') (hA : ∀ v, (A v).Nonempty) (hB : ∀ w, (B w).Nonempty)
     (P : ι → α → α' → Prop) [∀ i a b, Decidable (P i a b)]
@@ -359,46 +360,54 @@ private theorem exists_labelling_ge {ι V W α α' : Type} [Fintype ι] [Finite 
     ∃ (f : V → α) (h : W → α'), ∑ i, (1 / (#(A (s i)) * #(B (t i))) : ℝ) ≤
       #(Finset.univ.filter fun i => P i (f (s i)) (h (t i))) := by
   classical
-  let _ := Fintype.ofFinite V
-  let _ := Fintype.ofFinite W
-  let Ω := Fintype.piFinset A ×ˢ Fintype.piFinset B
-  have hΩ : Ω.Nonempty :=
-    (Fintype.piFinset_nonempty.2 hA).product (Fintype.piFinset_nonempty.2 hB)
-  have hfib (i : ι) : (#Ω : ℝ) / (#(A (s i)) * #(B (t i))) ≤
-      #(Ω.filter fun p => P i (p.1 (s i)) (p.2 (t i))) := by
-    obtain ⟨a, ha, b, hb, hab⟩ := hP i
-    have hsub : (Fintype.piFinset A).filter (fun f => f (s i) = a) ×ˢ
-        (Fintype.piFinset B).filter (fun h => h (t i) = b) ⊆
-          Ω.filter fun p => P i (p.1 (s i)) (p.2 (t i)) := by
-      intro p hp
-      simp only [Finset.mem_product, Finset.mem_filter] at hp
-      exact Finset.mem_filter.2 ⟨Finset.mem_product.2 ⟨hp.1.1, hp.2.1⟩, hp.1.2 ▸ hp.2.2 ▸ hab⟩
-    have hcardA : #((Fintype.piFinset A).filter fun f => f (s i) = a) * #(A (s i)) =
-        #(Fintype.piFinset A) := by
-      rw [Fintype.card_filter_piFinset_eq_of_mem _ _ ha, Fintype.card_piFinset, mul_comm]
-      exact Finset.mul_prod_erase Finset.univ (fun j => #(A j)) (Finset.mem_univ _)
-    have hcardB : #((Fintype.piFinset B).filter fun h => h (t i) = b) * #(B (t i)) =
-        #(Fintype.piFinset B) := by
-      rw [Fintype.card_filter_piFinset_eq_of_mem _ _ hb, Fintype.card_piFinset, mul_comm]
-      exact Finset.mul_prod_erase Finset.univ (fun j => #(B j)) (Finset.mem_univ _)
-    have hpos : (0 : ℝ) < #(A (s i)) * #(B (t i)) := by
-      have := (hA (s i)).card_pos; have := (hB (t i)).card_pos; positivity
-    rw [div_le_iff₀ hpos, show #Ω = _ from Finset.card_product _ _]
-    have hle := Nat.mul_le_mul_right (#(A (s i)) * #(B (t i))) (Finset.card_le_card hsub)
-    rw [Finset.card_product, mul_mul_mul_comm, hcardA, hcardB] at hle
-    exact_mod_cast hle
-  have hsum : ∑ _p ∈ Ω, ∑ i, (1 / (#(A (s i)) * #(B (t i))) : ℝ) ≤
-      ∑ p ∈ Ω, (#(Finset.univ.filter fun i => P i (p.1 (s i)) (p.2 (t i))) : ℝ) := by
-    rw [Finset.sum_const, nsmul_eq_mul, Finset.mul_sum]
-    calc ∑ i, (#Ω : ℝ) * (1 / (#(A (s i)) * #(B (t i))))
-        ≤ ∑ i, (#(Ω.filter fun p => P i (p.1 (s i)) (p.2 (t i))) : ℝ) :=
-          Finset.sum_le_sum fun i _ => by rw [mul_one_div]; exact hfib i
-      _ = ∑ p ∈ Ω, (#(Finset.univ.filter fun i => P i (p.1 (s i)) (p.2 (t i))) : ℝ) := by
-          simp only [Finset.card_filter]
-          push_cast
-          exact Finset.sum_comm
-  obtain ⟨⟨f, h⟩, -, hfh⟩ := Finset.exists_le_of_sum_le hΩ hsum
-  exact ⟨f, h, hfh⟩
+  rcases isEmpty_or_nonempty ι with _ | hι
+  · exact ⟨fun v => (hA v).choose, fun w => (hB w).choose, by simp⟩
+  let i₀ : ι := Classical.choice hι
+  let U : Finset α := Finset.univ.biUnion fun i : ι => A (s i)
+  let W' : Finset α' := Finset.univ.biUnion fun i : ι => B (t i)
+  obtain ⟨a₀, ha₀U⟩ := hA (s i₀)
+  obtain ⟨b₀, hb₀W'⟩ := hB (t i₀)
+  let _ : Nonempty U := ⟨⟨a₀, Finset.mem_biUnion.2 ⟨i₀, Finset.mem_univ _, ha₀U⟩⟩⟩
+  let _ : Nonempty W' := ⟨⟨b₀, Finset.mem_biUnion.2 ⟨i₀, Finset.mem_univ _, hb₀W'⟩⟩⟩
+  let p (v : V) (a : U) : ℝ := if a.val ∈ A v then 1 / (#(A v) : ℝ) else 0
+  let q (w : W) (b : W') : ℝ := if b.val ∈ B w then 1 / (#(B w) : ℝ) else 0
+  have hp0 (v : V) (a : U) : 0 ≤ p v a := by dsimp only [p]; split_ifs <;> positivity
+  have hq0 (w : W) (b : W') : 0 ≤ q w b := by dsimp only [q]; split_ifs <;> positivity
+  have hsub_card {X : Type} {S : Finset X} {T : Finset X} (hT : T.Nonempty) :
+      ∑ x : S, (if x.val ∈ T then (1 / (#T : ℝ)) else 0) ≤ 1 := by
+    have hle : (Finset.univ.filter fun x : S => x.val ∈ T).card ≤ #T :=
+      Finset.card_le_card_of_injOn Subtype.val
+        (fun x hx => (Finset.mem_filter.1 hx).2) Subtype.val_injective.injOn
+    have hpos : (0 : ℝ) < #T := Nat.cast_pos.2 hT.card_pos
+    calc ∑ x : S, (if x.val ∈ T then (1 / (#T : ℝ)) else 0)
+        = ((Finset.univ.filter fun x : S => x.val ∈ T).card : ℝ) * (1 / #T) := by
+          simp [Finset.sum_ite]
+      _ ≤ (#T : ℝ) * (1 / #T) := by gcongr
+      _ = 1 := mul_one_div_cancel hpos.ne'
+  let W₁ (i : ι) (a : U) : ℝ := ∑ b : W', q (t i) b * if P i a.val b.val then (1 : ℝ) else 0
+  have hW₁ (i : ι) (a : U) : 0 ≤ W₁ i a :=
+    Finset.sum_nonneg fun b _ => mul_nonneg (hq0 _ _) (by split_ifs <;> positivity)
+  obtain ⟨f, hf⟩ := Finset.exists_choice_sum_le s W₁ hW₁ p hp0 fun v => hsub_card (hA v)
+  obtain ⟨h, hh⟩ := Finset.exists_choice_sum_le t
+    (fun i (b : W') => if P i (f (s i)).val b.val then (1 : ℝ) else 0)
+    (fun _ _ => by split_ifs <;> positivity) q hq0 fun w => hsub_card (hB w)
+  refine ⟨fun v => (f v).val, fun w => (h w).val, (Finset.sum_le_sum fun i _ => ?_).trans
+    (hf.trans hh) |>.trans_eq ?_⟩
+  · obtain ⟨a, ha, b, hb, hPab⟩ := hP i
+    let aU : U := ⟨a, Finset.mem_biUnion.2 ⟨i, Finset.mem_univ _, ha⟩⟩
+    let bW : W' := ⟨b, Finset.mem_biUnion.2 ⟨i, Finset.mem_univ _, hb⟩⟩
+    have hb_le : q (t i) bW * (if P i aU.val bW.val then (1 : ℝ) else 0) ≤ W₁ i aU :=
+      Finset.single_le_sum (f := fun b' => q (t i) b' * if P i aU.val b'.val then (1 : ℝ) else 0)
+        (fun b' _ => mul_nonneg (hq0 _ _) (by split_ifs <;> positivity)) (Finset.mem_univ bW)
+    have ha_le : p (s i) aU * W₁ i aU ≤ ∑ a' : U, p (s i) a' * W₁ i a' :=
+      Finset.single_le_sum (f := fun a' => p (s i) a' * W₁ i a')
+        (fun a' _ => mul_nonneg (hp0 _ _) (hW₁ i a')) (Finset.mem_univ aU)
+    calc (1 / (#(A (s i)) * #(B (t i))) : ℝ)
+        = p (s i) aU * (q (t i) bW * if P i aU.val bW.val then (1 : ℝ) else 0) := by
+          simp [p, q, aU, bW, ha, hb, hPab]; ring
+      _ ≤ p (s i) aU * W₁ i aU := mul_le_mul_of_nonneg_left hb_le (hp0 _ _)
+      _ ≤ ∑ a' : U, p (s i) a' * W₁ i a' := ha_le
+  · simp only [Finset.card_filter, Nat.cast_sum, Nat.cast_ite, Nat.cast_one, Nat.cast_zero]
 
 /-- The tangent line of `t ↦ 4 / t²` at `t = 2g`, below `1 / (ab) ≥ 4 / (a + b)²`. -/
 private theorem three_div_sub_le_one_div_mul {a b g : ℝ} (ha : 0 < a) (hb : 0 < b) (hg : 0 < g) :
@@ -489,28 +498,28 @@ theorem minRep_mem_no [Nonempty β] [Nonempty γ] [DecidableEq γ] {G : Graph (�
       obtain ⟨a, ha, hb⟩ := exists_mem_labels eβ eγ (hsat _ (List.get_mem G.edges i))
       exact ⟨a, ha, _, hb, rfl⟩
   -- The labelling `f`, `h` satisfies the edges it is counted on.
-  let σ : ℕ → β × γ := fun x =>
-    (if hx : x ∈ (srcs G).toFinset then eβ.symm (f ⟨x, hx⟩) else Classical.arbitrary β,
-      if hx : x ∈ (dsts G).toFinset then eγ.symm (h ⟨x, hx⟩) else
-        (G.edges.get ⟨0, hm⟩).constraint (Classical.arbitrary β))
-  have hσ (i : Fin G.edges.length)
-      (hi : eγ ((G.edges.get i).constraint (eβ.symm (f (s i)))) = h (t i)) :
-      (G.toGraph projectionEval).Satisfies σ i := by
-    rw [satisfies_toGraph_projectionEval_iff]
-    simp only [σ]
+  let ℓ : ℕ → β := fun x =>
+    if hx : x ∈ (srcs G).toFinset then eβ.symm (f ⟨x, hx⟩) else Classical.arbitrary β
+  let r : ℕ → γ := fun x =>
+    if hx : x ∈ (dsts G).toFinset then eγ.symm (h ⟨x, hx⟩) else Classical.arbitrary γ
+  have hsub :
+      (Finset.univ.filter fun i : Fin G.edges.length =>
+          eγ ((G.edges.get i).constraint (eβ.symm (f (s i)))) = h (t i)) ⊆
+        Finset.univ.filter fun i : Fin G.edges.length =>
+          (G.edges.get i).constraint (ℓ (G.edges.get i).src) = r (G.edges.get i).dst := by
+    intro i hi
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hi ⊢
+    simp only [ℓ, r]
     rw [dite_eq_left_of_eq_true (eq_true (s i).property),
-        dite_eq_left_of_eq_true (eq_true (t i).property)]
+      dite_eq_left_of_eq_true (eq_true (t i).property)]
     exact (Equiv.eq_symm_apply eγ).2 hi
-  have hdisj : Disjoint (Finset.univ.filter fun i : Fin G.edges.length =>
-      eγ ((G.edges.get i).constraint (eβ.symm (f (s i)))) = h (t i))
-        ((G.toGraph projectionEval).unsatEdges σ) := by
-    refine Finset.disjoint_left.2 fun i hi hu => ?_
-    exact ConstraintGraph.mem_unsatEdges.1 hu (hσ i (Finset.mem_filter.1 hi).2)
-  have hcount := Finset.card_le_univ (Finset.disjUnion _ _ hdisj)
-  rw [Finset.card_disjUnion, Fintype.card_fin] at hcount
-  have hfrac := (G.toGraph projectionEval).card_mul_unsatFrac σ
-  rw [Fintype.card_fin] at hfrac
-  have hval := (G.toGraph projectionEval).unsatVal_le σ
+  have hsat_le :
+      (#(Finset.univ.filter fun i : Fin G.edges.length =>
+          eγ ((G.edges.get i).constraint (eβ.symm (f (s i)))) = h (t i)) : ℝ) ≤
+        G.edges.length * δ :=
+    (Nat.cast_le.2 (Finset.card_le_card hsub)).trans
+      ((card_filter_satisfies_le_mul_one_sub_unsatVal G ℓ r).trans
+        (mul_le_mul_of_nonneg_left hG (Nat.cast_nonneg _)))
   -- Jensen.
   have hjensen := card_div_le_sum_one_div (ι := Fin G.edges.length)
     (a := fun i => (#(labels T (srcs G) 0 nβ (G.edges.get i).src) : ℝ))
@@ -519,12 +528,7 @@ theorem minRep_mem_no [Nonempty β] [Nonempty γ] [DecidableEq γ] {G : Graph (�
     (fun i => by exact_mod_cast (hB (t i)).card_pos) hg0
     (by rw [Fintype.card_fin]; refine le_trans ?_ hweight; exact_mod_cast hcard)
   rw [Fintype.card_fin] at hjensen
-  have hm' : (0 : ℝ) < G.edges.length := by exact_mod_cast hm
-  replace hcount := (Nat.cast_le (α := ℝ)).2 hcount
-  push_cast at hcount
-  have hmul := mul_le_mul_of_nonneg_left
-    (show 1 - (G.toGraph projectionEval).unsatFrac σ ≤ δ by linarith) hm'.le
-  have hδm := mul_lt_mul_of_pos_left hδ hm'
+  have hδm := mul_lt_mul_of_pos_left hδ (by exact_mod_cast hm : (0 : ℝ) < G.edges.length)
   rw [mul_one_div] at hδm
   nlinarith
 
@@ -537,6 +541,7 @@ variable [Finite β] [Finite γ] {encC : (β → γ) ↪ List Bool}
 /-- **The Min-Rep construction is polynomial-time** for fixed finite label sets. The unary vertex
 numbers of the input bound the variable numbers, and the input's edge list bounds the unary
 weights and threshold. -/
+@[fun_prop]
 theorem isPolyTime_minRep :
     ComputableInPolyTime (minRep eβ eγ) (Graph.encoding encC) CMMSAInstance.encoding := by
   have hbw {L : Graph (β → γ) → List ℕ}

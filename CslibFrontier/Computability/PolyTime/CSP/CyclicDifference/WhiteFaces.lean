@@ -24,6 +24,7 @@ namespace Cslib.Complexity.CSP.CyclicCompiler
 
 open Cslib.Logic.PL Cslib.Logic.PL.CSP Cslib.Logic.PL.CSP.Table
 open Graph.RotationCertificate Graph.RotationSystem
+open Cslib.PermutationTable (orbitBool)
 
 variable {Rel : Type} {F : CSP Rel ℕ} (cert : Graph.RotationCertificate)
     (h : verifyRotation (incidenceGraph F) cert = true)

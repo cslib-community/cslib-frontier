@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.TreeModel
 public import CslibFrontierTests.DataStructure.SubconstantSeedTestSupport
 public import CslibFrontierTests.SubconstantParams
+import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.TreePathCheck
 public meta import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.StorageNode
 
 /-!
@@ -31,7 +32,12 @@ Exercises (reusing `sublinearRegime`, `sublinearConcentrationReady`, and `smallD
      (both `2 ≤ ℓ₀` deletion branches: pop-and-promote and waiting-list deletion, non-zero
      reinsertion, and untouched locality across root, level-`2` inner, and leaf tiers);
    - concrete failing-seed witness (`failing_seed_localized_repair`) constructing an unconditional
-     `LocalizedSubtreeRepair` instance via `rawInsertFresh`.
+     `LocalizedSubtreeRepair` instance via `rawInsertFresh`;
+3. `SubconstantRedundancy.PathCheck`:
+   - concrete deletion and insertion path-goodness checks (`pathCheck_equivalences_on_depth3Sched`)
+     exercising `hasBadSeedOn_delete_zero_iff`, `hasBadSeedOn_delete_mid_iff`,
+     `not_hasBadSeedOn_delete_depth`, `hasBadSeedOn_insert_zero_iff`, and
+     `hasBadSeedOn_insert_pos_iff` on `depth3Sched` `WellFormedPadded` states.
 -/
 
 public section
@@ -110,6 +116,16 @@ example {scheme : DynamicMatching.Scheme
   st.rootKeyCount_le_rootValPoolCap hwf
 
 /-! ## 2. Multi-Level Tree Operations, `Algorithm 3`, `Algorithm 4` & DFS Metadata -/
+
+/-- Computable `DecidableEq` on `TreeSchedule.LevelCoord` across strict `module` boundaries:
+distinguishes coordinates differing in `node`, `id`, or `quot`. -/
+example :
+    let c : smallDepth3Sched.LevelCoord 2 :=
+      { node := ⟨1, by decide⟩, id := ⟨3, by decide⟩, quot := ⟨1, by decide⟩ }
+    (c ≠ { c with node := ⟨2, by decide⟩ }) ∧
+    (c ≠ { c with id := ⟨5, by decide⟩ }) ∧
+    (c ≠ { c with quot := ⟨0, by decide⟩ }) := by
+  decide
 
 -- Level-coordinate bijection and Section 5.6 DFS pre-order subtree metadata count and descendant
 -- coverage on `smallDepth3Sched` (`1` level-2 inner node + `2` level-3 leaf children = `3` items).
@@ -427,8 +443,8 @@ private noncomputable def testOtherKey : Fin depth3Sched.paddedUniv :=
     exact Nat.pow_le_pow_right Nat.two_pos
       (depth3Sched.branchBits_pos 0 (by have := depth3Sched.two_le_depth; omega))
   (testSeeds0.levelCoordEquiv 1 le_rfl depth3One_le_depth).symm
-    (if (testSeeds0.nodeAt 1 depth3One_le_depth testWaitKey).val = 0 then ⟨1, by omega⟩
-      else ⟨0, by omega⟩, ⟨0, Nat.two_pow_pos _⟩, ⟨0, depth3Sched.quotUniv_pos 1⟩)
+    ⟨if (testSeeds0.nodeAt 1 depth3One_le_depth testWaitKey).val = 0 then ⟨1, by omega⟩
+      else ⟨0, by omega⟩, ⟨0, Nat.two_pow_pos _⟩, ⟨0, depth3Sched.quotUniv_pos 1⟩⟩
 
 private theorem testOther_off_subtree {ℓ₀ : ℕ} (h1₀ : 1 ≤ ℓ₀) (hℓ₀ : ℓ₀ ≤ depth3Sched.depth)
     {ℓ : ℕ} (h1 : 1 ≤ ℓ) (hℓ : ℓ ≤ depth3Sched.depth) :
@@ -438,7 +454,7 @@ private theorem testOther_off_subtree {ℓ₀ : ℕ} (h1₀ : 1 ≤ ℓ₀) (h�
         depth3Sched.ancestorAt hlt₀.le (testSeeds0.nodeAt ℓ₀ hℓ₀ testWaitKey) := by
   have h1_other : testSeeds0.nodeAt 1 depth3One_le_depth testOtherKey ≠
       testSeeds0.nodeAt 1 depth3One_le_depth testWaitKey := fun h => by
-    rw [← testSeeds0.levelCoordEquiv_fst le_rfl depth3One_le_depth testOtherKey] at h
+    rw [← testSeeds0.levelCoordEquiv_node le_rfl depth3One_le_depth testOtherKey] at h
     dsimp only [testOtherKey] at h; rw [Equiv.apply_symm_apply] at h; dsimp only at h
     split_ifs at h with h0
     · have := congrArg Fin.val h; dsimp only at this; omega
@@ -623,18 +639,19 @@ theorem failing_seed_localized_repair
   let q := testSeeds0.quotAt 2 (by decide) depth3Sched.two_le_depth testLeafKey
   let q' : Fin (depth3Sched.quotUniv 2) :=
     if q.val = 0 then ⟨1, hq2⟩ else ⟨0, depth3Sched.quotUniv_pos 2⟩
-  let collKey := e.symm (testSeeds0.nodeAt 2 depth3Sched.two_le_depth testLeafKey,
-    testSeeds0.idAt 2 (by decide) depth3Sched.two_le_depth testLeafKey, q')
-  have heq := e.apply_symm_apply (testSeeds0.nodeAt 2 depth3Sched.two_le_depth testLeafKey,
-    testSeeds0.idAt 2 (by decide) depth3Sched.two_le_depth testLeafKey, q')
+  let collKey := e.symm ⟨testSeeds0.nodeAt 2 depth3Sched.two_le_depth testLeafKey,
+    testSeeds0.idAt 2 (by decide) depth3Sched.two_le_depth testLeafKey, q'⟩
+  have heq := e.apply_symm_apply ⟨testSeeds0.nodeAt 2 depth3Sched.two_le_depth testLeafKey,
+    testSeeds0.idAt 2 (by decide) depth3Sched.two_le_depth testLeafKey, q'⟩
   have hnode : testSeeds0.nodeAt 2 depth3Sched.two_le_depth collKey =
       testSeeds0.nodeAt 2 depth3Sched.two_le_depth testLeafKey := by
-    rw [← testSeeds0.levelCoordEquiv_fst (by decide) depth3Sched.two_le_depth collKey]
-    exact congrArg Prod.fst heq
+    rw [← testSeeds0.levelCoordEquiv_node (by decide) depth3Sched.two_le_depth collKey]
+    exact congrArg TreeSchedule.LevelCoord.node heq
   have hid : testSeeds0.idAt 2 (by decide) depth3Sched.two_le_depth collKey =
-      testSeeds0.idAt 2 (by decide) depth3Sched.two_le_depth testLeafKey := congrArg (·.2.1) heq
+      testSeeds0.idAt 2 (by decide) depth3Sched.two_le_depth testLeafKey := congrArg (·.id) heq
   have hne : collKey ≠ testLeafKey := fun h => by
-    have hqq : q' = q := (congrArg (·.2.2) heq).symm.trans (congrArg (fun x => (e x).2.2) h)
+    have hqq : q' = q :=
+      (congrArg TreeSchedule.LevelCoord.quot heq).symm.trans (congrArg (fun x => (e x).quot) h)
     dsimp only [q'] at hqq; split_ifs at hqq with h0
     · have := congrArg Fin.val hqq; dsimp only at this; omega
     · exact h0 (congrArg Fin.val hqq).symm
@@ -671,6 +688,87 @@ theorem failing_seed_localized_repair
   exact ⟨st_base, d_del, collKey, testValNz, ⟨_, hwf_base⟩, hfresh, hsd_base ▸ hnot_good,
     by rw [TreeSchedule.TreeState.rawQuery_eq hwf_rep collKey, Function.update_self],
     hseeds_ne, hbranch.resolve_left hseeds_ne⟩
+
+/-- Concrete non-vacuity check on `depth3Sched` exercising all five `PathCheck` characterizations
+across deletion (`st0`, `testWaitKey ∈ paddedDom d0`) and insertion (`st1`,
+`testWaitKey ∉ paddedDom d1`). -/
+theorem pathCheck_equivalences_on_depth3Sched
+    (scheme : DynamicMatching.Scheme
+      (2 ^ depth3Sched.idBits depth3Sched.depth) (depth3Sched.nLow depth3Sched.depth)) :
+    ∃ (st0 : depth3Sched.TreeState) (d0 : depth3Sched.PaddedDict)
+      (sl0 : Fin depth3Sched.paddedUniv → ℕ) (z : Fin depth3Sched.paddedUniv),
+      st0.WellFormedPadded scheme d0 sl0 ∧ z ∈ depth3Sched.paddedDom d0 ∧
+      ¬ TreeSchedule.TreeState.hasBadSeedOn st0.seeds ((depth3Sched.paddedDom d0).erase z)
+          depth3Sched.depth ∧
+      ¬ TreeSchedule.TreeState.hasBadSeedOn st0.seeds ((depth3Sched.paddedDom d0).erase z) 1 ∧
+      (st0.roots (st0.seeds.nodeAt 1 (Nat.one_le_of_lt depth3Sched.two_le_depth)
+        z)).table.tableMeta.dom.card + depth3Sched.branchFactor 1 * depth3Sched.nLow 2 ≠
+        depth3Sched.nLow 1 ∧
+      ∃ (st1 : depth3Sched.TreeState) (d1 : depth3Sched.PaddedDict)
+        (sl1 : Fin depth3Sched.paddedUniv → ℕ),
+        st1.WellFormedPadded scheme d1 sl1 ∧ z ∉ depth3Sched.paddedDom d1 ∧
+        (st1.roots (st1.seeds.nodeAt 1 (Nat.one_le_of_lt depth3Sched.two_le_depth)
+          z)).table.tableMeta.dom.card ≠ depth3Sched.tableCap 1 ∧
+        (¬ ∃ y ∈ st1.seeds.activeAt (depth3Sched.paddedDom d1) 2 depth3Sched.two_le_depth
+              (st1.seeds.nodeAt 2 depth3Sched.two_le_depth z),
+            st1.seeds.idAt 2 (by decide) depth3Sched.two_le_depth y =
+              st1.seeds.idAt 2 (by decide) depth3Sched.two_le_depth z) ∧
+        (st1.nodeWait 3 (by decide) three_le_depth3Sched_depth
+          (st1.seeds.nodeAt 3 three_le_depth3Sched_depth z)).dom.card ≠ depth3Sched.waitCap 3 := by
+  let d0 := depth3Sched.initPaddedDict
+  let st0 := depth3Sched.buildTreeFromSeeds scheme d0 depth3Sched.cap testSeeds0 testSeeds0_good
+  have hwf0 := depth3Sched.wellFormedPadded_buildTreeFromSeeds scheme d0
+    depth3Sched.cap testSeeds0 testSeeds0_good
+  have hgood_del : testSeeds0.AllGoodSeeds ((depth3Sched.paddedDom d0).erase testWaitKey) :=
+    testSeeds0_good_erase testWaitKey_spec.1 (fun _ _ => rfl)
+  have hnot_d0 : ¬ TreeSchedule.TreeState.hasBadSeedOn st0.seeds
+      ((depth3Sched.paddedDom d0).erase testWaitKey) 0 := fun ⟨_, w, hbad⟩ =>
+    hbad ((depth3Sched.seeds_buildTreeFromSeeds .. ▸ hgood_del.2 0 (Nat.zero_le _) w))
+  have hroot_ne := mt (PathCheck.hasBadSeedOn_delete_zero_iff hwf0 testWaitKey_spec.1).mpr hnot_d0
+  have hlt_depth1 : 1 < depth3Sched.depth :=
+    Nat.lt_of_lt_of_le (by decide : 1 < 3) three_le_depth3Sched_depth
+  have hsl_lt : testSL0 testWaitKey < 2 := by
+    rw [testWaitKey_spec.2.1]
+    decide
+  have hlk := hwf0.wait_lookup_eq 2 le_rfl hlt_depth1
+    (st0.seeds.nodeAt 2 hlt_depth1 testWaitKey) testWaitKey
+    (TreeSchedule.SeedAssignment.mem_activeAt_iff.mpr ⟨testWaitKey_spec.1, rfl⟩) hsl_lt
+  have hwait_mem : st0.seeds.idAt 2 (by omega) hlt_depth1 testWaitKey ∈
+      (st0.nodeWait 2 le_rfl hlt_depth1 (st0.seeds.nodeAt 2 hlt_depth1 testWaitKey)).dom :=
+    ((st0.nodeWait 2 le_rfl hlt_depth1
+      (st0.seeds.nodeAt 2 hlt_depth1 testWaitKey)).isSome_lookup_iff
+        (st0.seeds.idAt 2 (by omega) hlt_depth1 testWaitKey)).mp (by
+      rw [hlk]
+      rfl)
+  have hnot_d1 : ¬ TreeSchedule.TreeState.hasBadSeedOn st0.seeds
+      ((depth3Sched.paddedDom d0).erase testWaitKey) 1 :=
+    mt (PathCheck.hasBadSeedOn_delete_mid_iff hwf0 testWaitKey_spec.1 le_rfl hlt_depth1).mp
+      (Finset.card_ne_zero.mpr ⟨_, hwait_mem⟩)
+  let d1 := Function.update d0 testWaitKey none
+  have hdom1 : depth3Sched.paddedDom d1 = (depth3Sched.paddedDom d0).erase testWaitKey :=
+    depth3Sched.paddedDom_update_none d0 testWaitKey
+  have hgood1 : testSeeds0.AllGoodSeeds (depth3Sched.paddedDom d1) := hdom1 ▸ hgood_del
+  let st1 := depth3Sched.buildTreeFromSeeds scheme d1 (depth3Sched.cap - 1) testSeeds0 hgood1
+  have hwf1 := depth3Sched.wellFormedPadded_buildTreeFromSeeds scheme d1
+    (depth3Sched.cap - 1) testSeeds0 hgood1
+  have hsd1 : st1.seeds = testSeeds0 := depth3Sched.seeds_buildTreeFromSeeds ..
+  have hz1 : testWaitKey ∉ depth3Sched.paddedDom d1 := hdom1 ▸ Finset.notMem_erase testWaitKey _
+  have hgood_ins :
+      st1.seeds.AllGoodSeeds (Insert.insert testWaitKey (depth3Sched.paddedDom d1)) := by
+    rw [hsd1, hdom1, Finset.insert_erase testWaitKey_spec.1]
+    exact testSeeds0_good
+  have hnot_ins : ∀ j (hj : j ≤ depth3Sched.depth), ¬ TreeSchedule.TreeState.hasBadSeedOn
+      st1.seeds (Insert.insert testWaitKey (depth3Sched.paddedDom d1)) j := fun j hj ⟨_, w, hb⟩ =>
+    hb (hgood_ins.2 j hj w)
+  have hins0 := mt (PathCheck.hasBadSeedOn_insert_zero_iff hwf1 hz1).mpr
+    (hnot_ins 0 (Nat.zero_le _))
+  have hins2 := mt (PathCheck.hasBadSeedOn_insert_pos_iff hwf1 hz1 (by decide)
+    depth3Sched.two_le_depth fun j hj => hnot_ins j (hj.le.trans depth3Sched.two_le_depth)).mpr
+    (hnot_ins 2 depth3Sched.two_le_depth)
+  rw [not_or] at hins2
+  exact ⟨st0, d0, _, testWaitKey, hwf0, testWaitKey_spec.1,
+    PathCheck.not_hasBadSeedOn_delete_depth hwf0.goodSeeds testWaitKey, hnot_d1, hroot_ne,
+    st1, d1, _, hwf1, hz1, hins0, hins2.1, fun heq => hins2.2 ⟨three_le_depth3Sched_depth, heq⟩⟩
 
 end SubconstantTreeModel
 

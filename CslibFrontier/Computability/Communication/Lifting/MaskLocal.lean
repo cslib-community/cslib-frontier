@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.Lifting.MaskMoment
-public import CslibFrontier.Foundations.BooleanAnalysis.FourierRestriction
+public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -34,21 +34,21 @@ open Finset BitString
 open scoped BigOperators
 
 /-- The binary inner product of two two-bit words. -/
-@[expose] def maskBit (j w : Fin 4) : Bool :=
+private def maskBit (j w : Fin 4) : Bool :=
   (j.val.testBit 0 && w.val.testBit 0) ^^ (j.val.testBit 1 && w.val.testBit 1)
 
 /-- The last two bits of an address as a single mask. -/
-@[expose] def maskRest (x : Fin 4 → Bool) : Fin 4 :=
+private def maskRest (x : Fin 4 → Bool) : Fin 4 :=
   ⟨(x 2).toNat + 2 * (x 3).toNat, by cases x 2 <;> cases x 3 <;> decide⟩
 
 /-- The address consistent with both reveals when the common mask is `w`. -/
-@[expose] def maskRow (u : Reveal) (w : Fin 4) (d : Fin 4) : Bool :=
+def maskRow (u : Reveal) (w : Fin 4) (d : Fin 4) : Bool :=
   if d = 0 then (u false).2 ^^ maskBit (u false).1 w
   else if d = 1 then (u true).2 ^^ maskBit (u true).1 w
   else if d = 2 then w.val.testBit 0 else w.val.testBit 1
 
 /-- Reading one of the two side bits with a specified mask coefficient. -/
-@[expose] def maskRead (p : Bool × Fin 4) (x : Fin 4 → Bool) : Bool :=
+def maskRead (p : Bool × Fin 4) (x : Fin 4 → Bool) : Bool :=
   x (if p.1 then 1 else 0) ^^ maskBit p.2 (maskRest x)
 
 private theorem maskRest_maskRow (u : Reveal) (w : Fin 4) : maskRest (maskRow u w) = w := by
@@ -62,6 +62,25 @@ theorem maskRead_maskRow (u : Reveal) (w : Fin 4) (b : Bool) :
     maskRead (b, (u b).1) (maskRow u w) = (u b).2 := by
   rw [maskRead, maskRest_maskRow]
   cases b <;> simp [maskRow]
+
+/-- One permutation of addresses reverses all masked reads simultaneously.
+It flips the two side bits without changing the common mask. -/
+theorem exists_maskRead_flip :
+    ∃ e : Equiv.Perm (Fin 4 → Bool), ∀ p x, maskRead p (e x) = !maskRead p x := by
+  let flip (x : Fin 4 → Bool) (i : Fin 4) := if i = 0 ∨ i = 1 then !x i else x i
+  have hinv : Function.Involutive flip := by
+    intro x
+    funext i
+    unfold flip
+    split <;> simp
+  refine ⟨hinv.toPerm flip, fun p x => ?_⟩
+  change maskRead p (flip x) = _
+  have h : maskRest (flip x) = maskRest x := by
+    apply Fin.ext
+    simp [maskRest, flip]
+  rw [maskRead, h, maskRead]
+  rcases p with ⟨b, j⟩
+  cases b <;> simp [flip]
 
 private def twoBits : Fin 4 ≃ Bool × Bool where
   toFun w := (w.val.testBit 0, w.val.testBit 1)

@@ -386,16 +386,13 @@ abbrev dictArgIdx {β : Type} (d : (ℕ × ℕ) × β) : ℕ := d.1.2
     ((((dictWriteBase d, dpOffQuot d.1), (dpQuotBits d.1, dpW d.1)), dictWriteIdx d),
       dictWriteVal d)
 
-/-- Write `val` to `Quotients[idx]` at `base` in `Memory.Prog`. -/
-@[expose] def writeQuotProg (U w n_max h_space : ℕ) : (ℕ × ℕ) × ℕ → Memory.Prog Unit
-  | ((base, idx), val) =>
-    writePackedProg base (offQuot h_space) (quotientBits U n_max) w idx val
+/-- Write `val = d.2` to `Quotients[dictArgIdx d]` at `base = dictArgBase d` in `Memory.Prog`. -/
+@[expose] def writeQuotProg (U w n_max h_space : ℕ) (d : (ℕ × ℕ) × ℕ) : Memory.Prog Unit :=
+  writePackedProg (dictArgBase d) (offQuot h_space) (quotientBits U n_max) w (dictArgIdx d) d.2
 
 @[simp] theorem writeQuotGenProg_mk (U V w n_max h_space : ℕ) (d : (ℕ × ℕ) × ℕ) :
     writeQuotGenProg (mkDictParams U V w n_max h_space, d) =
-      writeQuotProg U w n_max h_space d := by
-  rcases d with ⟨⟨base, idx⟩, val⟩
-  rfl
+      writeQuotProg U w n_max h_space d := rfl
 
 /-- Parameter-free `Memory.Prog` operation reading `Values[dictReadIdx d]` at
 `base = dictReadBase d`. -/
@@ -418,16 +415,13 @@ abbrev dictArgIdx {β : Type} (d : (ℕ × ℕ) × β) : ℕ := d.1.2
     ((((dictWriteBase d, dpOffVal d.1), (dpValBits d.1, dpW d.1)), dictWriteIdx d),
       dictWriteVal d)
 
-/-- Write `val` to `Values[idx]` at `base` in `Memory.Prog`. -/
-@[expose] def writeValProg (U V w n_max h_space : ℕ) : (ℕ × ℕ) × ℕ → Memory.Prog Unit
-  | ((base, idx), val) =>
-    writePackedProg base (offVal U w n_max h_space) (valBits V) w idx val
+/-- Write `val = d.2` to `Values[dictArgIdx d]` at `base = dictArgBase d` in `Memory.Prog`. -/
+@[expose] def writeValProg (U V w n_max h_space : ℕ) (d : (ℕ × ℕ) × ℕ) : Memory.Prog Unit :=
+  writePackedProg (dictArgBase d) (offVal U w n_max h_space) (valBits V) w (dictArgIdx d) d.2
 
 @[simp] theorem writeValGenProg_mk (U V w n_max h_space : ℕ) (d : (ℕ × ℕ) × ℕ) :
     writeValGenProg (mkDictParams U V w n_max h_space, d) =
-      writeValProg U V w n_max h_space d := by
-  rcases d with ⟨⟨base, idx⟩, val⟩
-  rfl
+      writeValProg U V w n_max h_space d := rfl
 
 /-- Parameter-free `Memory.Prog` operation reading `LocalMeta[c, dictReadIdx d]` at
 `base = dictReadBase d`. -/
@@ -451,15 +445,15 @@ abbrev dictArgIdx {β : Type} (d : (ℕ × ℕ) × β) : ℕ := d.1.2
     ((((dictWriteBase d, dpOffLMSub c d.1), (dpLmBits d.1, dpW d.1)), dictWriteIdx d),
       dictWriteVal d)
 
-/-- Write `val` to `LocalMeta[c, idx]` at `base` in `Memory.Prog`. -/
-@[expose] def writeLMProg (U V w n_max h_space c : ℕ) : (ℕ × ℕ) × ℕ → Memory.Prog Unit
-  | ((base, idx), val) =>
-    writePackedProg base (offLMSub U V w n_max h_space c) (effBucketPosBits n_max) w idx val
+/-- Write `val = d.2` to `LocalMeta[c, dictArgIdx d]` at `base = dictArgBase d` in
+`Memory.Prog`. -/
+@[expose] def writeLMProg (U V w n_max h_space c : ℕ) (d : (ℕ × ℕ) × ℕ) : Memory.Prog Unit :=
+  writePackedProg (dictArgBase d) (offLMSub U V w n_max h_space c) (effBucketPosBits n_max) w
+    (dictArgIdx d) d.2
 
 @[simp] theorem writeLMGenProg_mk (U V w n_max h_space : ℕ) (c : Fin 9) (d : (ℕ × ℕ) × ℕ) :
     writeLMGenProg c (mkDictParams U V w n_max h_space, d) =
       writeLMProg U V w n_max h_space c.val d := by
-  rcases d with ⟨⟨base, idx⟩, val⟩
   simp [writeLMGenProg, writeLMProg, writePackedGenProg]
 
 /-- Parameter-free `Memory.Prog` operation reading `GlobalMeta[dictReadIdx d]` at
@@ -483,16 +477,14 @@ abbrev dictArgIdx {β : Type} (d : (ℕ × ℕ) × β) : ℕ := d.1.2
     ((((dictWriteBase d, dpOffGM d.1), (dpGmBits d.1, dpW d.1)), dictWriteIdx d),
       dictWriteVal d)
 
-/-- Write `val` to `GlobalMeta[idx]` at `base` in `Memory.Prog`. -/
-@[expose] def writeGMProg (U V w n_max h_space : ℕ) : (ℕ × ℕ) × ℕ → Memory.Prog Unit
-  | ((base, idx), val) =>
-    writePackedProg base (offGM U V w n_max h_space) (globalPtrBits n_max) w idx val
+/-- Write `val = d.2` to `GlobalMeta[dictArgIdx d]` at `base = dictArgBase d` in `Memory.Prog`. -/
+@[expose] def writeGMProg (U V w n_max h_space : ℕ) (d : (ℕ × ℕ) × ℕ) : Memory.Prog Unit :=
+  writePackedProg (dictArgBase d) (offGM U V w n_max h_space) (globalPtrBits n_max) w
+    (dictArgIdx d) d.2
 
 @[simp] theorem writeGMGenProg_mk (U V w n_max h_space : ℕ) (d : (ℕ × ℕ) × ℕ) :
     writeGMGenProg (mkDictParams U V w n_max h_space, d) =
-      writeGMProg U V w n_max h_space d := by
-  rcases d with ⟨⟨base, idx⟩, val⟩
-  rfl
+      writeGMProg U V w n_max h_space d := rfl
 
 /-- Parameter-free `Memory.Prog` operation resolving indexed local slot `j = dictWriteVal d` of
 bucket `b = dictWriteIdx d` at `base = dictWriteBase d`. -/
@@ -523,7 +515,6 @@ bucket `b = dictWriteIdx d` at `base = dictWriteBase d`. -/
     resolveIndexedSlotGenProg (mkDictParams U V w n_max h_space, d) =
       resolveIndexedSlotProg U V w n_max h_space d := rfl
 
-set_option hygiene false in
 /-- Helper tactic that simplifies all `DictParams` field accessors and primitive `Memory.Prog`
 projections after `dp = mkDictParams U V w₀ n_max h_space` has been substituted. -/
 scoped macro "simpDictParamsWith" "[" extra:Lean.Parser.Tactic.simpLemma,* "]" : tactic =>
@@ -535,21 +526,43 @@ scoped macro "simpDictParamsWith" "[" extra:Lean.Parser.Tactic.simpLemma,* "]" :
       readLMGenProg_mk, writeLMGenProg_mk, readGMGenProg_mk, writeGMGenProg_mk,
       resolveIndexedSlotGenProg_mk] at *)
 
-/-- Helper tactic for parameter-free `Realizes` proofs over `DictParams × D` with extra
-simplification lemmas for sub-programs and preconditions. Optional `using [certificates]`
-forwards method certificates to `realize`. -/
+/-- Run `realize` and simplify the dictionary parameters in every goal with the given extra
+lemmas. The optional `using [certificates]` forwards method certificates to `realize`.
+By default, split `d` as `⟨dp, d⟩` and unpack the `DictEnvGen` proof `h.1`. For other input
+layouts, `cases pat from env` gives the pattern for `d` and the envelope proof after the split.
+Both forms expose `U`, `V`, `w₀`, `n_max`, `h_space`, `hw`, `hnU`, `hU`, `hV` and `henv`. -/
 scoped syntax "realizeDictWith" "[" Lean.Parser.Tactic.simpLemma,* "]"
-    (" using " "[" term,* "]")? : tactic
+    (" using " "[" term,* "]")? (" cases " Lean.Parser.Tactic.rcasesPatMed " from " term)? : tactic
 
-set_option hygiene false in
 macro_rules
-  | `(tactic| realizeDictWith [$extra,*] $[using [$certificates,*]]?) => do
+  | `(tactic| realizeDictWith [$extra,*] $[using [$certificates,*]]? $[cases $pat from $env]?) => do
     let certificates := certificates.map (·.getElems) |>.getD #[]
+    -- `realize` supplies the entry names `d` and `h` in each subgoal.
+    let d := Lean.mkIdent `d
+    let destruct ← match pat with
+      | some pat => `(tactic| rcases $d:ident with $pat:rcasesPatMed)
+      | none => `(tactic| rcases $d:ident with ⟨dp, $d:ident⟩)
+    let env ← match env with
+      | some env => pure env
+      | none => `(term| ($(Lean.mkIdent `h):ident).1)
+    -- Export just the envelope binders used by subsequent tactics.
+    let U := Lean.mkIdent `U
+    let V := Lean.mkIdent `V
+    let w₀ := Lean.mkIdent `w₀
+    let n_max := Lean.mkIdent `n_max
+    let h_space := Lean.mkIdent `h_space
+    let hw := Lean.mkIdent `hw
+    let hnU := Lean.mkIdent `hnU
+    let hU := Lean.mkIdent `hU
+    let hV := Lean.mkIdent `hV
+    let henv := Lean.mkIdent `henv
     `(tactic| (
       realize [$certificates,*]
       all_goals (
-        rcases d with ⟨dp, d⟩
-        obtain ⟨⟨U, V, w₀, n_max, h_space, hw, hnU, hU, hV, rfl⟩, henv⟩ := h.1
+        $destruct:tactic
+        obtain ⟨⟨$U:ident, $V:ident, $w₀:ident, $n_max:ident, $h_space:ident,
+          $hw:ident, $hnU:ident, $hU:ident, $hV:ident, hparams⟩, $henv:ident⟩ := $env
+        subst hparams
         simpDictParamsWith [$extra,*]
       )))
 
@@ -558,7 +571,6 @@ runs `realize` and unpacks `d = (dp, d)` and `DictEnvGen` (`h.1`) in every resul
 Optional `using [certificates]` supplies local method certificates. -/
 scoped syntax "realizeDict" (" using " "[" term,* "]")? : tactic
 
-set_option hygiene false in
 macro_rules
   | `(tactic| realizeDict $[using [$certificates,*]]?) => do
     let certificates := certificates.map (·.getElems) |>.getD #[]
@@ -699,25 +711,23 @@ theorem fits_const_of_dictEnv {U V w₀ n_max h_space w base c : ℕ}
 
 theorem fits_of_le_globalMetaLen {U V w₀ n_max h_space w base x : ℕ}
     (h : DictEnvGen w (mkDictParams U V w₀ n_max h_space) base) (hb_pos : 0 < bucketBits n_max)
-    (hw : 0 < w₀) (hnU : n_max ≤ U) (hU : U < 2 ^ w₀)
     (hx : x ≤ globalMetaLen n_max) : Fits w x := by
+  obtain ⟨hw, hnU, hU, -⟩ := dictEnvGen_mk_bounds h
   rcases h.env with ⟨rfl, _⟩
   exact (max_n_one_lt_two_pow_w hw hnU hU).of_le
     ((hx.trans (globalMetaLen_le_of_bucketBits_pos hb_pos)).trans (le_max_left _ _))
 
 theorem fits_of_le_max_n_one {U V w₀ n_max h_space w base x : ℕ}
     (h : DictEnvGen w (mkDictParams U V w₀ n_max h_space) base)
-    (hw : 0 < w₀) (hnU : n_max ≤ U) (hU : U < 2 ^ w₀)
     (hx : x ≤ max n_max 1) : Fits w x := by
+  obtain ⟨hw, hnU, hU, -⟩ := dictEnvGen_mk_bounds h
   rcases h.env with ⟨rfl, _⟩
   exact (max_n_one_lt_two_pow_w hw hnU hU).of_le hx
 
-set_option hygiene false in
 /-- Closes a routine side goal left by `realizeDict`/`realizeDictWith` over `GlobalMeta`: the entry
 envelope or an index bound from the context (possibly under the branch condition), or a `Fits`
-goal for a small constant, a `GlobalMeta` index or a value at most `n_max`. It uses the names
-`hw`, `hnU` and `hU` that `realizeDict` binds, and matches hypotheses only up to reducible
-unfolding, so that it never evaluates the programs inside `clientResult`. -/
+goal for a small constant, a `GlobalMeta` index or a value at most `n_max`. It matches hypotheses
+only up to reducible unfolding, so that it never evaluates the programs inside `clientResult`. -/
 scoped macro "dictSide" : tactic =>
   `(tactic| first
     | with_reducible assumption
@@ -726,10 +736,10 @@ scoped macro "dictSide" : tactic =>
     | with_reducible exact fits_const_of_dictEnv (c := 2) ‹_› (by decide)
     | with_reducible exact fits_const_of_dictEnv (c := 3) ‹_› (by decide)
     | with_reducible exact fits_const_of_dictEnv (c := 4) ‹_› (by decide)
-    | with_reducible exact fits_of_le_globalMetaLen ‹_› ‹_› hw hnU hU (Nat.le_of_lt ‹_›)
-    | with_reducible exact fits_of_le_max_n_one ‹_› hw hnU hU (le_trans ‹_› (Nat.le_max_left _ 1))
+    | with_reducible exact fits_of_le_globalMetaLen ‹_› ‹_› (Nat.le_of_lt ‹_›)
+    | with_reducible exact fits_of_le_max_n_one ‹_› (le_trans ‹_› (Nat.le_max_left _ 1))
     | (apply_assumption -symm -exfalso (transparency := .reducible) <;> with_reducible assumption)
-    | (refine fits_of_le_globalMetaLen ‹_› ‹_› hw hnU hU (Nat.le_of_lt ?_)
+    | (refine fits_of_le_globalMetaLen ‹_› ‹_› (Nat.le_of_lt ?_)
        apply_assumption -symm -exfalso (transparency := .reducible) <;> with_reducible assumption)
     | exact fits_const_of_dictEnv ‹_› (by omega))
 
@@ -814,7 +824,6 @@ theorem clientResult_resolveIndexedSlotProg {U V w n_max h_space : ℕ}
       rfl
 
 private theorem resolveIndexedSlot_slab_fit {U V w₀ n_max h_space w : ℕ}
-    (hw : 0 < w₀) (hnU : n_max ≤ U) (hU : U < 2 ^ w₀)
     (hb_pos : 0 < bucketBits n_max) (d : (ℕ × ℕ) × ℕ) (s : Memory.State)
     (henv : DictEnvGen w (mkDictParams U V w₀ n_max h_space) d.1.1)
     (hinv : SlotStoreInv n_max (gmAt d.1.1 U V w₀ n_max h_space s.mem))
@@ -840,7 +849,7 @@ private theorem resolveIndexedSlot_slab_fit {U V w₀ n_max h_space w : ℕ}
       d.1.2 (d.2 / slabSize n_max) < gmAt d.1.1 U V w₀ n_max h_space s.mem 0 :=
     hslab.nslabs_eq ▸ hslab.ptr_lt d.1.2 hb _ hs_q
   have htot := hinv.multi_total_le hb_pos
-  exact fits_of_le_max_n_one henv hw hnU hU (by stride_omega [slabSize_pos n_max])
+  exact fits_of_le_max_n_one henv (by stride_omega [slabSize_pos n_max])
 
 private theorem resolveIndexedSlot_tailIdx_lt {U V w₀ n_max h_space : ℕ}
     (hb_pos : 0 < bucketBits n_max)
@@ -895,11 +904,8 @@ theorem realizes_resolveIndexedSlotGen :
         j < bCount (dpNMax dp) gm b ∧
         j < effBucketCap (dpNMax dp))
       (fun _ _ => 0) := by
-  realize [realizes_readGMGen]
+  realizeDictWith [p_w_mk] using [realizes_readGMGen] cases ⟨dp, ⟨base, b⟩, j⟩ from h.1
   all_goals
-    rcases d with ⟨dp, ⟨base, b⟩, j⟩
-    obtain ⟨⟨U, V, w₀, n_max, h_space, hw, hnU, hU, hV, rfl⟩, henv⟩ := h.1
-    simpDictParamsWith [p_w_mk]
     obtain ⟨hdict, hinv, hb, hj_bc, hj_cap⟩ := h
     have hb_pos : 0 < bucketBits n_max := Nat.pos_of_ne_zero ‹¬bucketBits n_max = 0›
     have hq : 4 + 3 * b < globalMetaLen n_max := gmQIdx_lt hb_pos hb
@@ -910,10 +916,10 @@ theorem realizes_resolveIndexedSlotGen :
   · rw [clientResult_readGMProg _ hq]
     have hbc := bCount_le_n_max hinv b
     simp only [bCount, ‹¬bucketBits n_max = 0›, ↓reduceIte, hb, gmQIdx] at hbc
-    exact fits_of_le_max_n_one hdict hw hnU hU (by omega)
+    exact fits_of_le_max_n_one hdict (by omega)
   · exact Nat.ne_of_gt (slabSize_pos n_max)
   · exact Nat.le_sub_one_of_lt (Nat.mod_lt j (slabSize_pos n_max))
-  · exact resolveIndexedSlot_slab_fit hw hnU hU hb_pos ((base, b), j) s hdict hinv hb hj_cap hc
+  · exact resolveIndexedSlot_slab_fit hb_pos ((base, b), j) s hdict hinv hb hj_cap hc
   · omega
   · exact resolveIndexedSlot_tail_le hb_pos ((base, b), j) s hinv hb hj_bc hc
 

@@ -420,12 +420,12 @@ theorem blockRank_le_of_separator [Finite V] {H : Hypergraph V E}
     have hs : S \ (S \ ↑B) = S ∩ ↑B := by
       ext x; simp only [Set.mem_sdiff, Set.mem_inter_iff]; tauto
     rw [← hs]
-    exact M.blockRank_le_add_ncard_sdiff _ Set.sdiff_subset
+    exact M.blockRank_le_add_ncard_sdiff _
   have h2 : M.blockRank S T ≤ M.blockRank S (T \ ↑B) + (T ∩ ↑B).ncard := by
     have ht : T \ (T \ ↑B) = T ∩ ↑B := by
       ext x; simp only [Set.mem_sdiff, Set.mem_inter_iff]; tauto
     rw [← M.blockRank_transpose S T, ← M.blockRank_transpose S (T \ ↑B), ← ht]
-    exact Mᵀ.blockRank_le_add_ncard_sdiff _ Set.sdiff_subset
+    exact Mᵀ.blockRank_le_add_ncard_sdiff _
   have hcard : (S ∩ ↑B).ncard + (T ∩ ↑B).ncard ≤ B.card := by
     have hdisj : Disjoint (S ∩ ↑B) (T ∩ ↑B) :=
       hST.mono Set.inter_subset_left Set.inter_subset_left

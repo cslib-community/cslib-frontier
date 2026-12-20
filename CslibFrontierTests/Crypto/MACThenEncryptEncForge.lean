@@ -7,15 +7,12 @@ Authors: Karn Seth, Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Computational.MAC
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Lookup
-import CslibFrontier.Tactic.PPT
-import CslibFrontier.Crypto.Computational.Encryption.MACThenEncrypt
 import CslibFrontier.Crypto.Computational.Encryption.MACThenEncrypt.EncForge
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Crypto.Computational.Encryption.MACThenEncrypt.RandomPads
-import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
+import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # MAC-then-Encrypt, EncForge, and Random-Pads Tests
@@ -185,6 +182,67 @@ example :
      (fun n => 3 * n + 1) (by polytime) (fun _ => rfl) echo_pairLen,
    not_indcca_macThenEncrypt_extendCipher echoCipher echoMAC
      (fun n => 3 * n + 1) (by polytime) (fun _ => rfl) echo_pairLen⟩
+
+/-- Ordinary external `module` clients can unfold all eight newly exposed reductions, oracle
+handlers, and CI/CCA adversaries in `MACThenEncrypt` by `rfl`. -/
+example (M : MACScheme) (n ctCap m : ℕ) (km x : List Bool) (request : Unit × List Bool)
+    (ptLen ctBound : ℕ → ℕ) (adv : OracleDistinguisher) (alreadyQueried : Bool) :
+    mteToCPAHandler M n ctCap km request =
+      (let m0 := undelimit request.2
+       let m1 := dropDelimited request.2
+       if (m0.length == n) && (m1.length == n) then do
+         let tag0 ← ProbOracleComp.sample (M.sign km m0)
+         let tag1 ← ProbOracleComp.sample (M.sign km m1)
+         let p0 := encProd encBits encBits (m0, tag0)
+         let p1 := encProd encBits encBits (m1, tag1)
+         List.take ctCap <$> ProbOracleComp.query ((), encProd encBits encBits (p0, p1))
+       else
+         pure []) ∧
+    mteToCPAAdversary M ptLen ctBound adv m x =
+      (let n' := GeneratorReindex.parameter ptLen m
+       if ptLen n' == m then do
+         let km' ← ProbOracleComp.sample (M.keyGen n')
+         OracleComp.interpret
+           (OracleComp.sumHandler (fun u => ProbOracleComp.sample (ProbComp.unifFin u))
+             (mteToCPAHandler M n' (ctBound m) km'))
+           (adv n' [])
+       else
+         pure false) ∧
+    SymmetricCipher.extendCPAHandler n ctCap request =
+      (let m0 := undelimit request.2
+       let m1 := dropDelimited request.2
+       if (m0.length == n) && (m1.length == n) then
+         (· ++ [false]) <$> (List.take ctCap <$> ProbOracleComp.query ((), request.2))
+       else
+         pure []) ∧
+    SymmetricCipher.extendCPAAdversary ctBound adv n x =
+      OracleComp.interpret
+        (OracleComp.sumHandler (fun u => ProbOracleComp.sample (ProbComp.unifFin u))
+          (SymmetricCipher.extendCPAHandler n (ctBound n)))
+        (adv n []) ∧
+    SymmetricCipher.extendOneTimeCPAHandler n ctCap request alreadyQueried =
+      (let m0 := undelimit request.2
+       let m1 := dropDelimited request.2
+       if !alreadyQueried && (m0.length == n) && (m1.length == n) then
+         (fun ct => (ct ++ [false], true)) <$>
+           (List.take ctCap <$> ProbOracleComp.query ((), request.2))
+       else
+         pure ([], alreadyQueried)) ∧
+    SymmetricCipher.extendOneTimeCPAAdversary ctBound adv n x =
+      (do
+        let out ← (OracleComp.interpret
+          (OracleComp.sumHandler
+            (fun u => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin u)))
+            (SymmetricCipher.extendOneTimeCPAHandler n (ctBound n)))
+          (adv n [])).run false
+        return out.1) ∧
+    macThenEncryptExtendCIAdversary ctBound =
+      SymmetricCipher.maulCIAdversary (fun _ ct => ct.take (ct.length - 1) ++ [true]) false
+        ctBound ∧
+    macThenEncryptExtendCCAAdversary ctBound =
+      SymmetricCipher.maulCCAAdversary (fun _ ct => ct.take (ct.length - 1) ++ [true]) true
+        ctBound :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 end CslibFrontierTests.Crypto.MACThenEncrypt
 

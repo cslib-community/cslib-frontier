@@ -110,6 +110,20 @@ private theorem passCode_preserves (i : Fin numRegs) :
     ¬ IsTabMod i → passCode.Preserves i :=
   tabulateDom_preserves i (passCellBody_preserves i)
 
+private theorem fits_signedEncode_yatesPass {w d B : ℕ} {c : ℤ} (hc : c.natAbs ≤ 1)
+    {coord : Fin d} {G : Finset (Fin d) → ℤ} (hG : ∀ Y, (G Y).natAbs ≤ B)
+    (hfit : Fits w (8 * B + 4)) (X : Finset (Fin d)) :
+    Fits w (Signed.encode (yatesPass c coord G X)) := by
+  have hpass : (yatesPass c coord G X).natAbs ≤ 2 * B := by
+    unfold yatesPass
+    split_ifs
+    · have hmul : (c • G (X.erase coord)).natAbs ≤ B := by
+        rw [zsmul_eq_mul, Int.natAbs_mul]
+        exact (Nat.mul_le_mul hc (hG _)).trans_eq (one_mul B)
+      exact (Int.natAbs_add_le _ _).trans ((Nat.add_le_add (hG X) hmul).trans_eq (two_mul B).symm)
+    · exact (hG X).trans (Nat.le_mul_of_pos_left B Nat.two_pos)
+  exact hfit.of_le ((Signed.encode_le_two_mul_add_one hpass).trans (by omega))
+
 private theorem exec_passCode {w d domPtr free curRoot fbRoot cutoff signMode B : ℕ}
     {coord : Fin d} {dom : List (Finset (Fin d))} {P_low : Finset (Fin d) → Prop}
     {curFn fbFn : ℕ → ℕ} {G_k : Finset (Fin d) → ℤ} (x : Data numRegs)
@@ -169,8 +183,10 @@ private theorem exec_passCode {w d domPtr free curRoot fbRoot cutoff signMode B 
       obtain ⟨u, hu, hval, hmem⟩ := h
       exact ⟨u, hu, hval, hmem, fun i hi => hu.regs_eq (passCellBody_preserves i hi)⟩
     have hX_mem : X ∈ dom := List.getElem_mem hp
-    have ht_cur_s : HoldsTrie s.mem free d curRoot curFn := htrie_cur.congr_below hsmem
-    have ht_fb_s : HoldsTrie s.mem free d fbRoot fbFn := htrie_fb.congr_below hsmem
+    have ht_cur_s : HoldsTrie s.mem free d curRoot curFn :=
+      htrie_cur.congr_below fun _ _ => hsmem _
+    have ht_fb_s : HoldsTrie s.mem free d fbRoot fbFn :=
+      htrie_fb.congr_below fun _ _ => hsmem _
     have hmlt := setMask_lt X
     have hand_eq : setMask X &&& (1 <<< coord.val) =
         (if coord ∈ X then 2 ^ coord.val else 0) := by
@@ -211,11 +227,12 @@ private theorem exec_passCode {w d domPtr free curRoot fbRoot cutoff signMode B 
             by simp only [Data.set_mem, hm₆, hu₄_mem, hu₁_mem]⟩
     · wram_exec * [hand_eq, ite_eq_right hcX]
       exact ⟨by wram_simp [yatesPass, ite_eq_right hcX], by simp only [Data.set_mem, hu₁_mem]⟩
-  obtain ⟨y, free', S', outFn, he, hysav, hyfree, hlo', hhi', hS', hyrep, hydom, hyframe⟩ :=
+  obtain ⟨y, free', S', outFn, he, hysav, hyfree, hlo', hhi', hS', hyrep, hydom, hyframe, -⟩ :=
     exec_tabulateDom (cellBody := passCellBody)
       (cellFn := fun X => Signed.encode (yatesPass c coord G_k X))
       (T_cell := 18 * d + 47) x hz ho hd hdp hdl hfree hfree_pos
       hnd hdom hdom_below ⟨hbm, hcut, hsm, hcr, hfbr⟩ hInv_congr hcell hfit_free hfit_mask
+      (fun X _ => fits_signedEncode_yatesPass (by cases signMode <;> simp [c]) hG_le hfit_val X)
   have he' : ExecWithin w passCode x y (dom.length * (32 * d + 63) + 9) :=
     he.mono (Nat.add_le_add_right (Nat.mul_le_mul_left _ (by omega)) 9)
   exact ⟨y, free', S', outFn, he', hysav, hyfree, hlo', hhi', hS', hyrep, hydom, hyframe,
@@ -363,7 +380,7 @@ theorem exec_stagesCode {w d domPtr free initRoot fbBase cutoff signMode B₀ B 
         obtain ⟨fbFn, hfb_tr, hfb_eq⟩ := hfb_all k hk
         refine ⟨s.mem (fbBase + k), fbFn, ite_eq_right hcut0, ?_, hfb_eq⟩
         exact hsframe (fbBase + k) (Or.inl (by omega)) ▸
-          (hfb_tr.congr_below fun a ha => hsframe a (Or.inl ha)).mono_bound (by omega)
+          (hfb_tr.congr_below fun a _ ha => hsframe a (Or.inl ha)).mono_bound (by omega)
     have hdom_s : HoldsDom s.mem domPtr dom := fun p hp => by
       rw [hsframe _ (Or.inl (by omega)), hsframe _ (Or.inl (by omega))]
       exact hdom p hp
@@ -436,7 +453,7 @@ theorem exec_stagesCode {w d domPtr free initRoot fbBase cutoff signMode B₀ B 
       obtain rfl : j = 0 := Nat.eq_zero_of_le_zero (by simpa using hj)
       simp only [Nat.add_zero, List.take_zero, yatesTransform_nil]
       wram_simp
-      exact ⟨initFn, (htrie_init.congr_below fun a ha =>
+      exact ⟨initFn, (htrie_init.congr_below fun a _ ha =>
         Function.update_of_ne ha.ne _ _).toOutside_of_le le_rfl (by omega), hinit_eq⟩
     · have hne : a ≠ free := by omega
       wram_simp [hne]

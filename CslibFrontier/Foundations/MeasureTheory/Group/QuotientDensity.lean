@@ -26,7 +26,8 @@ and gives the density of convolving an arbitrary s-finite measure with a measure
 * `QuotientAddGroup.measurable_automorphize`: measurability of an ENNReal-valued orbit sum.
 * `QuotientAddGroup.map_withDensity_eq_withDensity_automorphize`: folding a density onto the
   quotient using an actual fundamental domain.
-* `MeasureTheory.isFundamentalDomain_op_iff`, `MeasureTheory.isAddFundamentalDomain_op_iff`:
+* `Cslib.ForMathlib.MeasureTheory.isFundamentalDomain_op_iff`,
+  `Cslib.ForMathlib.MeasureTheory.isAddFundamentalDomain_op_iff`:
   equivalence of fundamental domains for a subgroup and its opposite in a commutative group.
 * `MeasureTheory.mconv_withDensity_eq_withDensity_lintegral`,
   `MeasureTheory.conv_withDensity_eq_withDensity_lintegral`: left convolution with a density
@@ -89,7 +90,7 @@ theorem map_withDensity_eq_withDensity_automorphize {μ : Measure G}
 
 end QuotientAddGroup
 
-namespace MeasureTheory
+namespace Cslib.ForMathlib.MeasureTheory
 
 section OppositeFundamentalDomain
 
@@ -106,6 +107,10 @@ theorem isFundamentalDomain_op_iff :
     fun h => h.preimage_of_equiv (.id μ) (Subgroup.equivOp Γ).bijective fun _ _ => mul_comm _ _⟩
 
 end OppositeFundamentalDomain
+
+end Cslib.ForMathlib.MeasureTheory
+
+namespace MeasureTheory
 
 section ConvolutionDensity
 

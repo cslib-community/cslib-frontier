@@ -8,15 +8,13 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.MachineLearning.Boosting.Margin
-import CslibFrontier.MachineLearning.OnlineLearning.Bandit
+import CslibFrontier.MachineLearning.OnlineLearning.Bandits.BlockReduction
 import CslibFrontier.MachineLearning.OnlineLearning.Bandits.EXP3
 import CslibFrontier.MachineLearning.OnlineLearning.Bandits.UCB1
-import CslibFrontier.MachineLearning.OnlineLearning.Blackwell
 import CslibFrontier.MachineLearning.OnlineLearning.Calibration
 import CslibFrontier.MachineLearning.OnlineLearning.FPL
+import CslibFrontier.MachineLearning.Rademacher.ConvexHull
 import CslibFrontier.MachineLearning.Rademacher.Linear
-import Mathlib.Data.Fin.VecNotation
-import Mathlib.MeasureTheory.Constructions.BorelSpace.Basic
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -318,6 +316,179 @@ example : twoArmStochastic.stochasticRegret ucb1Policy 0 = 0 := by
     twoArmStochastic.pseudoRegret_def]
   simp [StochasticBandit.expectedPulls_def]
 
+/-! ### Deterministic embedding, mixing, loss/reward duality, and unified block reduction -/
+
+/-- `DeterministicPolicy.toRandomized` executes `ucb1Policy` deterministically on
+`twoArmOblivious`: round `0` pulls `false` (loss `0`) and round `1` pulls `true` (loss `0`), giving
+exact total loss `0`, whereas the constant-`true` deterministic policy pays `1 + 0 = 1`. -/
+example :
+    expectedTotal (ucb1Policy (ι := Bool)).toRandomized twoArmOblivious.loss 2 = 0 ∧
+      expectedTotal (⟨fun _ => true⟩ : DeterministicPolicy Bool).toRandomized
+        twoArmOblivious.loss 2 = 1 := by
+  constructor
+  · rw [expectedTotal_toRandomized, Fin.sum_univ_two]
+    have h0 : ucb1Policy.runOblivious twoArmOblivious.loss 2 0 = false := by
+      change ucb1Policy.runOblivious twoArmOblivious.loss (1 + 1) (0 : Fin 1).castSucc = false
+      rw [DeterministicPolicy.runOblivious_castSucc]
+      change ucb1Policy.runOblivious twoArmOblivious.loss (0 + 1) (Fin.last 0) = false
+      rw [DeterministicPolicy.runOblivious_last, historyOfArms_zero]
+      have hmem : false ∈ unpulledArms ([] : List (BanditStep Bool)) := by simp
+      rw [ucb1Policy_choose_of_nonempty ⟨false, hmem⟩]
+      exact le_antisymm (min'_le _ false hmem) (Bool.false_le _)
+    have h0_1 : ucb1Policy.runOblivious twoArmOblivious.loss 1 0 = false := by
+      have h :=
+        DeterministicPolicy.runOblivious_castSucc ucb1Policy twoArmOblivious.loss (0 : Fin 1)
+      exact h.symm.trans h0
+    have h1 : ucb1Policy.runOblivious twoArmOblivious.loss 2 1 = true := by
+      change ucb1Policy.runOblivious twoArmOblivious.loss (1 + 1) (Fin.last 1) = true
+      rw [DeterministicPolicy.runOblivious_last]
+      have hhist : historyOfArms twoArmOblivious.loss
+          (ucb1Policy.runOblivious twoArmOblivious.loss 1) = [⟨false, 0⟩] := by
+        rw [historyOfArms_def, List.ofFn_succ, h0_1]
+        simp [twoArmOblivious]
+      rw [hhist]
+      have hmem_t : true ∈ unpulledArms ([⟨false, 0⟩] : List (BanditStep Bool)) := by simp
+      have hnot_f : false ∉ unpulledArms ([⟨false, 0⟩] : List (BanditStep Bool)) := by simp
+      rw [ucb1Policy_choose_of_nonempty ⟨true, hmem_t⟩]
+      have hmin := min'_mem (unpulledArms ([⟨false, 0⟩] : List (BanditStep Bool))) ⟨true, hmem_t⟩
+      cases h : (unpulledArms ([⟨false, 0⟩] : List (BanditStep Bool))).min' ⟨true, hmem_t⟩
+      · rw [h] at hmin
+        exact False.elim (hnot_f hmin)
+      · rfl
+    rw [h0, h1]
+    simp [twoArmOblivious]
+  · rw [expectedTotal_toRandomized, Fin.sum_univ_two]
+    have ht0 : (⟨fun _ => true⟩ : DeterministicPolicy Bool).runOblivious
+        twoArmOblivious.loss 2 0 = true := by
+      change (⟨fun _ => true⟩ : DeterministicPolicy Bool).runOblivious
+        twoArmOblivious.loss (1 + 1) (0 : Fin 1).castSucc = true
+      rw [DeterministicPolicy.runOblivious_castSucc]
+      change (⟨fun _ => true⟩ : DeterministicPolicy Bool).runOblivious
+        twoArmOblivious.loss (0 + 1) (Fin.last 0) = true
+      rw [DeterministicPolicy.runOblivious_last]
+    have ht1 : (⟨fun _ => true⟩ : DeterministicPolicy Bool).runOblivious
+        twoArmOblivious.loss 2 1 = true := by
+      change (⟨fun _ => true⟩ : DeterministicPolicy Bool).runOblivious
+        twoArmOblivious.loss (1 + 1) (Fin.last 1) = true
+      rw [DeterministicPolicy.runOblivious_last]
+    rw [ht0, ht1]
+    simp [twoArmOblivious]
+
+/-- Behavioral mixing (`RandomizedPolicy.mix`) of the two constant deterministic policies on
+`twoArmOblivious` over `T = 2` rounds achieves expected loss `(1 / 2) * (1 / 2) + (1 / 2) * 1 =
+3 / 4`. -/
+example :
+    expectedTotal
+      (RandomizedPolicy.mix (Cslib.Probability.PMF.uniformOfFintype Bool)
+        fun b : Bool => (⟨fun _ => b⟩ : DeterministicPolicy Bool).toRandomized)
+      twoArmOblivious.loss 2 = 3 / 4 := by
+  rw [expectedTotal_mix, Fintype.sum_bool]
+  have hconst (b : Bool) (t : Fin 2) :
+      (⟨fun _ => b⟩ : DeterministicPolicy Bool).runOblivious twoArmOblivious.loss 2 t = b := by
+    fin_cases t
+    · change (⟨fun _ => b⟩ : DeterministicPolicy Bool).runOblivious
+        twoArmOblivious.loss (1 + 1) (0 : Fin 1).castSucc = b
+      rw [DeterministicPolicy.runOblivious_castSucc]
+      change (⟨fun _ => b⟩ : DeterministicPolicy Bool).runOblivious
+        twoArmOblivious.loss (0 + 1) (Fin.last 0) = b
+      rw [DeterministicPolicy.runOblivious_last]
+    · change (⟨fun _ => b⟩ : DeterministicPolicy Bool).runOblivious
+        twoArmOblivious.loss (1 + 1) (Fin.last 1) = b
+      rw [DeterministicPolicy.runOblivious_last]
+  simp only [expectedTotal_toRandomized, hconst, Fin.sum_univ_two,
+    Cslib.Probability.PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat,
+    ENNReal.toReal_inv, ENNReal.toReal_ofNat]
+  norm_num [twoArmOblivious]
+
+/-- Loss-vs-reward conversion on `ObliviousBandit`: `ofReward` / `toReward` round-trip, and
+adapting reward-based `exp3GammaPolicy` via `.flipFeedback` bounds `twoArmOblivious.pseudoRegret`
+directly. -/
+example :
+    ObliviousBandit.ofReward twoArmOblivious.toReward twoArmOblivious.toReward_mem_unitInterval =
+        twoArmOblivious ∧
+      twoArmOblivious.pseudoRegret (exp3GammaPolicy (exp3GammaRate 2 4)).flipFeedback 4 ≤
+        2 * √(8 * (exp 1 - 1) * log 2) := by
+  refine ⟨twoArmOblivious.ofReward_toReward, ?_⟩
+  rw [twoArmOblivious.pseudoRegret_flipFeedback_eq_obliviousRewardRegret]
+  have h := exp3Gamma_rewardRegret_le_sqrt (ι := Bool) 4
+    (fun s _ a => twoArmOblivious.toReward_mem_unitInterval s a)
+  simpa only [Fintype.card_bool, Nat.cast_ofNat,
+    show (exp 1 - 1) * 4 * 2 * log 2 = 8 * (exp 1 - 1) * log 2 by ring] using h
+
+/-- Loss-law conversion on `StochasticBandit`: building a reward bandit via
+`StochasticBandit.ofLossLaw` from a `Bernoulli(1/2)` loss on `false` and `δ_0` loss on `true`
+yields exact loss-gap `gap false = 1 / 2`, `gap true = 0`, and feeds directly into `UCB1`. -/
+example :
+    let lossLaw : Bool → Measure ℝ := fun b => if b then Measure.dirac (0 : ℝ) else bernoulliHalfLaw
+    have hprob : ∀ b, IsProbabilityMeasure (lossLaw b) := fun b => by cases b <;> infer_instance
+    have hmem : ∀ b, ∀ᵐ x ∂(lossLaw b), x ∈ Set.Icc (0 : ℝ) 1 := fun b => by
+      have h0 : ∀ᵐ x ∂Measure.dirac (0 : ℝ), x ∈ Set.Icc (0 : ℝ) 1 :=
+        (ae_dirac_iff (p := (· ∈ Set.Icc (0 : ℝ) 1)) measurableSet_Icc).mpr (by norm_num)
+      have h1 : ∀ᵐ x ∂Measure.dirac (1 : ℝ), x ∈ Set.Icc (0 : ℝ) 1 :=
+        (ae_dirac_iff (p := (· ∈ Set.Icc (0 : ℝ) 1)) measurableSet_Icc).mpr (by norm_num)
+      cases b
+      · simp only [lossLaw, Bool.false_eq_true, ↓reduceIte, bernoulliHalfLaw, ae_add_measure_iff]
+        exact ⟨Measure.ae_smul_measure h0 _, Measure.ae_smul_measure h1 _⟩
+      · simpa only [lossLaw, ↓reduceIte] using h0
+    let B := StochasticBandit.ofLossLaw lossLaw hprob hmem
+    B.gap false = 1 / 2 ∧ B.gap true = 0 ∧
+      B.pseudoRegret ucb1Policy 10 ≤ 16 * log 10 + (1 + π ^ 2 / 3) / 2 := by
+  intro lossLaw hprob hmem B
+  have hmean_f : ∫ x : ℝ, x ∂(lossLaw false) = 1 / 2 := by
+    change ∫ x : ℝ, x ∂bernoulliHalfLaw = 1 / 2
+    rw [bernoulliHalfLaw]
+    have hint0 : Integrable (fun x : ℝ => x) ((1 / 2 : ℝ≥0∞) • Measure.dirac (0 : ℝ)) :=
+      (integrable_dirac (a := (0 : ℝ)) (f := id) (by simp)).smul_measure (by norm_num)
+    have hint1 : Integrable (fun x : ℝ => x) ((1 / 2 : ℝ≥0∞) • Measure.dirac (1 : ℝ)) :=
+      (integrable_dirac (a := (1 : ℝ)) (f := id) (by simp)).smul_measure (by norm_num)
+    rw [integral_add_measure hint0 hint1, integral_smul_measure, integral_smul_measure,
+      integral_dirac, integral_dirac]
+    norm_num
+  have hmean_t : ∫ x : ℝ, x ∂(lossLaw true) = 0 := by
+    change ∫ x : ℝ, x ∂Measure.dirac (0 : ℝ) = 0
+    simp [integral_dirac]
+  have hinf : (univ.inf' univ_nonempty fun b : Bool => ∫ x : ℝ, x ∂(lossLaw b)) = 0 := by
+    apply le_antisymm
+    · exact (inf'_le (fun b : Bool => ∫ x : ℝ, x ∂(lossLaw b)) (mem_univ true)).trans_eq hmean_t
+    · rw [Finset.le_inf'_iff]
+      intro b _
+      cases b <;> linarith [hmean_f, hmean_t]
+  have hgap_f : B.gap false = 1 / 2 := by
+    rw [StochasticBandit.ofLossLaw_gap, hmean_f, hinf]
+    norm_num
+  have hgap_t : B.gap true = 0 := by
+    rw [StochasticBandit.ofLossLaw_gap, hmean_t, hinf]
+    norm_num
+  refine ⟨hgap_f, hgap_t, ?_⟩
+  rw [← B.stochasticRegret_eq_pseudoRegret ucb1Policy_isMeasurable 10]
+  have h := ucb1_stochasticRegret_le B (T := 10) (by omega)
+  have hfilter : (univ.filter fun b : Bool => 0 < B.gap b) = {false} := by
+    ext b
+    cases b <;> simp [hgap_f, hgap_t]
+  rw [hfilter, sum_singleton, Fintype.sum_bool, hgap_f, hgap_t] at h
+  norm_num at h
+  linarith
+
+/-- Unified `Bandits` Theorem 4.17 (`mabMWPolicy_pseudoRegret_le`): on `twoArmOblivious` at
+`T = 16`, the standalone `RandomizedPolicy` `mabMWPolicy` achieves pseudo-regret at most
+`56 * log 2`, and on `Unit` at `T = 5` achieves pseudo-regret at most `0`. -/
+example (E1 : ObliviousBandit Unit) :
+    twoArmOblivious.pseudoRegret (mabMWPolicy (ι := Bool) (T := 16) (by decide)) 16 ≤
+        56 * log 2 ∧
+      E1.pseudoRegret (mabMWPolicy (ι := Unit) (T := 5) (by decide)) 5 ≤ 0 := by
+  constructor
+  · have h := mabMWPolicy_pseudoRegret_le twoArmOblivious (T := 16) (by decide)
+    have hpow16 : (16 : ℝ) ^ ((2 : ℝ) / 3) * (2 : ℝ) ^ ((1 : ℝ) / 3) = 8 := by
+      have h16 : (16 : ℝ) = 2 ^ (4 : ℝ) := by norm_num
+      rw [h16, ← rpow_mul (by norm_num), ← rpow_add (by norm_num)]
+      norm_num
+    refine h.trans_eq ?_
+    simp only [Fintype.card_bool, Nat.cast_ofNat]
+    calc 7 * (16 : ℝ) ^ ((2 : ℝ) / 3) * (2 : ℝ) ^ ((1 : ℝ) / 3) * log 2
+        = 7 * ((16 : ℝ) ^ ((2 : ℝ) / 3) * (2 : ℝ) ^ ((1 : ℝ) / 3)) * log 2 := by ring
+      _ = 56 * log 2 := by rw [hpow16]; ring
+  · simpa [Fintype.card_unit] using mabMWPolicy_pseudoRegret_le E1 (T := 5) (by decide)
+
 end CslibFrontierTests.Bandits
 
 end CslibFrontierTests.Merged.Bandits
@@ -347,7 +518,7 @@ private lemma isOnlineAlgorithm_pw_half {ι : Type*} [Fintype ι] [Nonempty ι] 
     rw [mwFactor_apply]
     linarith [hx.2]
 
-/-! ### Partial-information (bandit) block-exploration reduction (`Bandit.lean`) -/
+/-! ### Partial-information (bandit) block-exploration reduction (`Bandits/BlockReduction.lean`) -/
 
 /-- Canonical injection `0 ↦ 0, 1 ↦ 1` of `Fin 2` into `Fin 3`. -/
 private def emb23 : Fin 2 ↪ Fin 3 := Fin.castLEEmb (by decide)
@@ -957,7 +1128,7 @@ training point achieves signed margin strictly greater than `1 / 12` (stronger t
 error). -/
 theorem stump_all_margins_gt_one_twelfth (i : Fin 3) :
     (1 / 12 : ℝ) < signVal (sample i).2 * normalizedScore sample stumpLearner 45 (sample i).1 := by
-  have hbound := marginCount_normalizedScore_le_exp sample stumpLearner (T := 45)
+  have hbound := marginCount_normalizedScore_le_exp sample (by decide) stumpLearner (T := 45)
     (by norm_num) (γ := 1 / 6) (ρ := 1 / 12) (by norm_num) (by norm_num)
     (by norm_num) (by norm_num) fun t _ => isWeakLearner_stumpLearner.rounds_error_le t
   have hexp : exp (-(2 * (1 / 6 : ℝ) * (1 / 6 - 1 / 12) * (45 : ℕ))) = exp (-(5 / 4 : ℝ)) := by
@@ -979,35 +1150,117 @@ theorem stump_all_margins_gt_one_twelfth (i : Fin 3) :
   rw [card_eq_zero, filter_eq_empty_iff] at hcard
   exact lt_of_not_ge (hcard (mem_univ i))
 
-/-- Instantiation of `adaBoost_uniform_margin_bound_vc` on `Fin 3` (`d = 1`, `m = 3`). -/
+/-- Elementary bound `log x < n` whenever `0 < x < 2 ^ n` (using `2 ≤ exp 1`). -/
+private theorem log_lt_of_lt_two_pow {x : ℝ} {n : ℕ} (hx : 0 < x) (h : x < (2 : ℝ) ^ n) :
+    Real.log x < n := by
+  have h2 : (2 : ℝ) ≤ Real.exp 1 := by linarith [Real.add_one_le_exp (1 : ℝ)]
+  have hlt : x < Real.exp n :=
+    h.trans_le ((pow_le_pow_left₀ zero_le_two h2 n).trans_eq
+      (by rw [← Real.exp_natCast_mul, mul_one]))
+  exact (Real.log_lt_iff_lt_exp hx).mpr hlt
+
+/-- Non-vacuous instantiation of `adaBoost_uniform_margin_bound_vc` on `stumps` (`d = 1`,
+`m = 10000`, `δ = 1 / 10`). -/
 theorem stumps_adaBoost_uniform_bound (D : PMF (Fin 3 × Bool)) :
-    ((Cslib.Probability.PMF.pi fun _ : Fin 3 => D).toOuterMeasure
-      {S | ∃ (A : (Fin 3 → ℝ) → Fin 3 → Bool) (T : ℕ), 0 < T ∧
+    ((Cslib.Probability.PMF.pi fun _ : Fin 10000 => D).toOuterMeasure
+      {S | ∃ (A : (Fin 10000 → ℝ) → Fin 3 → Bool) (T : ℕ), 0 < T ∧
         (∀ t < T, (rounds S A t).hyp ∈ stumps) ∧
         (∀ t < T, (rounds S A t).error S < 1 / 2) ∧
         ∃ ρ ∈ Set.Ioc (0 : ℝ) 1,
           empiricalMarginLoss ρ (normalizedScore S A T) S +
-            4 / ρ * √(2 * ((1 : ℕ) * Real.log (Real.exp 1 * (3 : ℕ) / (1 : ℕ))) / (3 : ℕ)) +
-            √(Real.log (Real.logb 2 (2 / ρ)) / (3 : ℕ)) +
-            √(Real.log (2 / (1 / 10 : ℝ)) / (2 * (3 : ℕ))) <
+            4 / ρ *
+              √(2 * ((1 : ℕ) * Real.log (Real.exp 1 * (10000 : ℕ) / (1 : ℕ))) / (10000 : ℕ)) +
+            √(Real.log (Real.logb 2 (2 / ρ)) / (10000 : ℕ)) +
+            √(Real.log (2 / (1 / 10 : ℝ)) / (2 * (10000 : ℕ))) <
           (D.toOuterMeasure {p | adaBoost S A T p.1 ≠ p.2}).toReal}).toReal ≤ (1 / 10 : ℝ) :=
-  adaBoost_uniform_margin_bound_vc D (m := 3) (d := 1) (by norm_num)
+  adaBoost_uniform_margin_bound_vc D (m := 10000) (d := 1) (by norm_num)
     stumps_shattered_card_le_one (by norm_num) (by norm_num)
 
-/-- Instantiation of the end-to-end `adaBoost_generalization_bound_of_edge` on `stumps`. -/
+/-- Non-vacuity guard for `stumps_adaBoost_uniform_bound`: at `ρ = 1 ∈ (0, 1]`, the total
+complexity penalty is strictly less than `1` (so the bad-event inequality is non-vacuous). -/
+theorem stumps_adaBoost_uniform_bound_penalty_lt_one :
+    (1 : ℝ) ∈ Set.Ioc (0 : ℝ) 1 ∧
+      4 / (1 : ℝ) *
+          √(2 * ((1 : ℕ) * Real.log (Real.exp 1 * (10000 : ℕ) / (1 : ℕ))) / (10000 : ℕ)) +
+        √(Real.log (Real.logb 2 (2 / (1 : ℝ))) / (10000 : ℕ)) +
+        √(Real.log (2 / (1 / 10 : ℝ)) / (2 * (10000 : ℕ))) < 1 := by
+  refine ⟨⟨zero_lt_one, le_rfl⟩, ?_⟩
+  have hlog1 : Real.log (Real.exp 1 * (10000 : ℕ) / (1 : ℕ)) < 15 := by
+    rw [Nat.cast_one, div_one, Real.log_mul (Real.exp_pos _).ne' (by norm_num), Real.log_exp]
+    have hlt := log_lt_of_lt_two_pow (x := ((10000 : ℕ) : ℝ)) (n := 14) (by norm_num) (by norm_num)
+    norm_num at hlt ⊢
+    linarith
+  have h1 : √(2 * ((1 : ℕ) * Real.log (Real.exp 1 * (10000 : ℕ) / (1 : ℕ))) / (10000 : ℕ)) <
+      1 / 10 :=
+    (Real.sqrt_lt' (by norm_num)).2 (by push_cast; linarith)
+  have h2 : √(Real.log (Real.logb 2 (2 / (1 : ℝ))) / (10000 : ℕ)) = 0 := by
+    rw [div_one, Real.logb_self_eq_one (by norm_num : (1 : ℝ) < 2), Real.log_one, zero_div,
+      Real.sqrt_zero]
+  have hlog3 : Real.log (2 / (1 / 10 : ℝ)) < 5 := by
+    have hlt := log_lt_of_lt_two_pow (x := 2 / (1 / 10 : ℝ)) (n := 5) (by norm_num) (by norm_num)
+    norm_num at hlt ⊢
+    exact hlt
+  have h3 : √(Real.log (2 / (1 / 10 : ℝ)) / (2 * (10000 : ℕ))) < 1 / 10 :=
+    (Real.sqrt_lt' (by norm_num)).2 (by push_cast; linarith)
+  linarith
+
+/-- Non-vacuous instantiation of the end-to-end `adaBoost_generalization_bound_of_edge` on `stumps`
+(`d = 1`, `m = 100000`, `δ = 1 / 10`). -/
 theorem stumps_adaBoost_edge_bound (D : PMF (Fin 3 × Bool)) :
-    ((Cslib.Probability.PMF.pi fun _ : Fin 3 => D).toOuterMeasure
-      {S | ∃ (A : (Fin 3 → ℝ) → Fin 3 → Bool) (T : ℕ) (γ ρ : ℝ),
+    ((Cslib.Probability.PMF.pi fun _ : Fin 100000 => D).toOuterMeasure
+      {S | ∃ (A : (Fin 100000 → ℝ) → Fin 3 → Bool) (T : ℕ) (γ ρ : ℝ),
         0 < T ∧ 0 < γ ∧ γ < 1 / 2 ∧ 0 < ρ ∧ ρ ≤ γ ∧
         (∀ t < T, (rounds S A t).hyp ∈ stumps) ∧
         (∀ t < T, (rounds S A t).error S ≤ 1 / 2 - γ) ∧
           exp (-(2 * γ * (γ - ρ) * T)) +
-            4 / ρ * √(2 * ((1 : ℕ) * Real.log (Real.exp 1 * (3 : ℕ) / (1 : ℕ))) / (3 : ℕ)) +
-            √(Real.log (Real.logb 2 (2 / ρ)) / (3 : ℕ)) +
-            √(Real.log (2 / (1 / 10 : ℝ)) / (2 * (3 : ℕ))) <
+            4 / ρ *
+              √(2 * ((1 : ℕ) * Real.log (Real.exp 1 * (100000 : ℕ) / (1 : ℕ))) / (100000 : ℕ)) +
+            √(Real.log (Real.logb 2 (2 / ρ)) / (100000 : ℕ)) +
+            √(Real.log (2 / (1 / 10 : ℝ)) / (2 * (100000 : ℕ))) <
           (D.toOuterMeasure {p | adaBoost S A T p.1 ≠ p.2}).toReal}).toReal ≤ (1 / 10 : ℝ) :=
-  adaBoost_generalization_bound_of_edge D (m := 3) (d := 1) (by norm_num)
+  adaBoost_generalization_bound_of_edge D (m := 100000) (d := 1) (by norm_num)
     stumps_shattered_card_le_one (by norm_num) (by norm_num)
+
+/-- Non-vacuity guard for `stumps_adaBoost_edge_bound`: at valid parameters
+`T = 100`, `γ = 1 / 4`, `ρ = 1 / 8`, the total complexity penalty is strictly less than `1`. -/
+theorem stumps_adaBoost_edge_bound_penalty_lt_one :
+    0 < (100 : ℕ) ∧ (0 : ℝ) < 1 / 4 ∧ (1 / 4 : ℝ) < 1 / 2 ∧
+      (0 : ℝ) < 1 / 8 ∧ (1 / 8 : ℝ) ≤ 1 / 4 ∧
+      exp (-(2 * (1 / 4 : ℝ) * (1 / 4 - 1 / 8) * (100 : ℕ))) +
+        4 / (1 / 8 : ℝ) *
+          √(2 * ((1 : ℕ) * Real.log (Real.exp 1 * (100000 : ℕ) / (1 : ℕ))) / (100000 : ℕ)) +
+        √(Real.log (Real.logb 2 (2 / (1 / 8 : ℝ))) / (100000 : ℕ)) +
+        √(Real.log (2 / (1 / 10 : ℝ)) / (2 * (100000 : ℕ))) < 1 := by
+  refine ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num, ?_⟩
+  have h0 : exp (-(2 * (1 / 4 : ℝ) * (1 / 4 - 1 / 8) * (100 : ℕ))) < 1 / 7 := by
+    have hexp : (7 : ℝ) < exp (2 * (1 / 4 : ℝ) * (1 / 4 - 1 / 8) * (100 : ℕ)) := by
+      have h := Real.add_one_le_exp (2 * (1 / 4 : ℝ) * (1 / 4 - 1 / 8) * (100 : ℕ))
+      push_cast at h ⊢
+      linarith
+    rw [Real.exp_neg, show (1 / 7 : ℝ) = 7⁻¹ by norm_num]
+    exact (inv_lt_inv₀ (Real.exp_pos _) (by norm_num)).mpr hexp
+  have hlog1 : Real.log (Real.exp 1 * (100000 : ℕ) / (1 : ℕ)) < 18 := by
+    rw [Nat.cast_one, div_one, Real.log_mul (Real.exp_pos _).ne' (by norm_num), Real.log_exp]
+    have hlt := log_lt_of_lt_two_pow (x := ((100000 : ℕ) : ℝ)) (n := 17) (by norm_num) (by norm_num)
+    norm_num at hlt ⊢
+    linarith
+  have h1 : √(2 * ((1 : ℕ) * Real.log (Real.exp 1 * (100000 : ℕ) / (1 : ℕ))) / (100000 : ℕ)) <
+      7 / 320 :=
+    (Real.sqrt_lt' (by norm_num)).2 (by push_cast; linarith)
+  have hlogb : Real.logb 2 (2 / (1 / 8 : ℝ)) = 4 := by
+    rw [show (2 : ℝ) / (1 / 8) = (2 : ℝ) ^ (4 : ℕ) by norm_num, Real.logb_pow,
+      Real.logb_self_eq_one (by norm_num : (1 : ℝ) < 2)]
+    norm_num
+  have h2 : √(Real.log (Real.logb 2 (2 / (1 / 8 : ℝ))) / (100000 : ℕ)) < 1 / 100 := by
+    rw [hlogb]
+    have hlog4 : Real.log 4 ≤ 3 := by
+      linarith [Real.log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 4)]
+    exact (Real.sqrt_lt' (by norm_num)).2 (by push_cast; linarith)
+  have h3 : √(Real.log (2 / (1 / 10 : ℝ)) / (2 * (100000 : ℕ))) < 1 / 50 := by
+    have hlog20 : Real.log (2 / (1 / 10 : ℝ)) ≤ 19 := by
+      linarith [Real.log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 2 / (1 / 10))]
+    exact (Real.sqrt_lt' (by norm_num)).2 (by push_cast; linarith)
+  linarith
 
 /-- Early-stopping boundary check: against a consistent weak learner (`ε₀ = 0`), `normalizedScore`
 stops at round `0` and attains signed margin `+1` on every sample point. -/

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.PolyTime.CSP.CyclicDifference.Program
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Primal.Nullary
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Lifting
-import CslibFrontier.Foundations.GroupTheory.Perm.CycleSurgery
 import Mathlib.Data.List.GetD
 
 /-!
@@ -27,6 +26,7 @@ namespace Cslib.Complexity.CSP.CyclicCompiler
 
 open Cslib.Logic.PL Cslib.Logic.PL.CSP Cslib.Logic.PL.CSP.Table
 open Graph.RotationCertificate Graph.RotationSystem
+open Cslib.PermutationTable (orbitBool)
 
 variable {Rel : Type} {F : CSP Rel ℕ}
 
@@ -47,7 +47,7 @@ theorem argumentTable_nodup (F : CSP Rel ℕ) : (argumentTable F).Nodup := by
   intro a ha b hb hab
   obtain ⟨o, rfl⟩ := CSP.mem_occurrences.mp ha
   obtain ⟨p, rfl⟩ := CSP.mem_occurrences.mp hb
-  change argumentNextIndex F o.1 o.2 = argumentNextIndex F p.1 p.2 at hab
+  change argumentNextIndex F o.constraint o.pos = argumentNextIndex F p.constraint p.pos at hab
   rw [argumentNextIndex_occurrence, argumentNextIndex_occurrence] at hab
   exact congrArg Occurrence.record ((argumentPermutation F).injective
     (incidenceEdgeIndex_injective hab))
@@ -104,20 +104,11 @@ theorem orbitBool_white (cert : Graph.RotationCertificate)
   let W := whitePermutation (decode (incidenceGraph F) cert h)
   have ht (q : F.Occurrence) : (whiteTable F cert).getD (incidenceEdgeIndex q) 0 =
       incidenceEdgeIndex (W q) := getD_whiteTable cert h q
-  have hw (k : ℕ) (q : F.Occurrence) :
-      walk (whiteTable F cert) k (incidenceEdgeIndex q) = incidenceEdgeIndex (W^[k] q) := by
-    induction k with
-    | zero => rfl
-    | succ k ih =>
-      rw [walk, Function.iterate_succ_apply', ← walk, ih, ht, Function.iterate_succ_apply']
   have hcard : Fintype.card F.Occurrence = F.occurrences.length := by
     simpa only [polygonGraph, List.length_map] using
       (length_edges_polygonGraph_eq_card F).symm
-  simp only [orbitBool, List.any_eq_true, List.mem_range, decide_eq_true_eq, hw]
-  rw [Equiv.Perm.sameCycle_iff_bounded, hcard]
-  constructor <;> rintro ⟨k, hk, he⟩ <;> refine ⟨k, hk, ?_⟩
-  · exact incidenceEdgeIndex_injective he
-  · exact congrArg incidenceEdgeIndex he
+  simpa only [hcard] using
+    PermutationTable.orbitBool_eq_true_iff W incidenceEdgeIndex_injective (whiteTable F cert) ht o p
 
 /-- The white orbit scan is the actual face orbit on backward polygon darts. -/
 theorem sameCycle_white_iff (r : Graph.RotationSystem (incidenceGraph F))
@@ -144,7 +135,7 @@ theorem sameCycle_white_iff (r : Graph.RotationSystem (incidenceGraph F))
 theorem sameCycle_black_iff (r : Graph.RotationSystem (incidenceGraph F))
     (o p : F.Occurrence) :
     (polygonRotation r).faceNext.SameCycle (polygonDart o false) (polygonDart p false) ↔
-      o.1 = p.1 := by
+      o.constraint = p.constraint := by
   have hm : Function.Semiconj (fun q : F.Occurrence => polygonDart q false)
       (argumentPermutation F) (polygonRotation r).faceNext := by
     intro q

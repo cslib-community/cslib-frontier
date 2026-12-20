@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.RepresentationTheory.MatrixFourierConvolution
-public import CslibFrontier.Foundations.RepresentationTheory.SchurOrthogonalityFrobeniusReciprocityMackeyAndBrauer
+public import CslibFrontier.Foundations.RepresentationTheory.SchurMackeyBrauer.SchurFirst
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.LDL
 import CslibFrontier.Tactic.SumRing
 import Mathlib.RepresentationTheory.Equiv
@@ -21,7 +21,7 @@ import Mathlib.RepresentationTheory.Maschke
 Strictly zero-`Real` and zero-`Complex` (`assert_not_exists Real`, `assert_not_exists Complex`)
 non-Abelian harmonic analysis for arbitrary finite groups `G` over arbitrary fields `K` of coprime
 characteristic `(|G| : K) ≠ 0`, reusing `CompleteIrrepSystem`, `exists_completeIrrepSystem`, and
-`charInner` from `SchurOrthogonalityFrobeniusReciprocityMackeyAndBrauer` and `Cslib.fourierMat`,
+`charInner` from `SchurMackeyBrauer.SchurFirst` and `Cslib.fourierMat`,
 `Cslib.groupConv`, `Cslib.frobNormSq`, and `Cslib.MatrixFourier.matrixRepStd` from
 `MatrixFourierConvolution`.
 
@@ -332,7 +332,7 @@ private theorem leftRegular_character {K : Type u} {G : Type v} [Field K] [Group
       by_cases hg : g = 1
       · subst hg; simp only [one_mul, ↓reduceIte]
       · have hne : g * x ≠ x := fun h => hg (mul_right_cancel (h.trans (one_mul x).symm))
-        simp only [hne, hg, ↓reduceIte]
+        simp only [hne.symm, hg, ↓reduceIte]
   simp_rw [Matrix.diag_apply, hdiag, Finset.sum_const, Finset.card_univ]
   split_ifs <;> simp only [nsmul_eq_mul, mul_one, mul_zero]
 
@@ -992,9 +992,6 @@ private theorem fourierMat_coeff_one {K : Type u} {G : Type v} [Field K] [Group 
     funext g
     simp only [MonoidAlgebra.one_def, MonoidAlgebra.coeff_single, Finsupp.single_apply,
       Pi.single_apply]
-    by_cases hg : g = 1
-    · subst hg; simp only [↓reduceIte]
-    · simp only [hg, Ne.symm hg, ↓reduceIte]
   rw [h1, fourierMat_single, one_smul, map_one]
 
 private theorem fourierMat_coeff_algebraMap {K : Type u} {G : Type v} [Field K] [Group G]
@@ -1006,9 +1003,6 @@ private theorem fourierMat_coeff_algebraMap {K : Type u} {G : Type v} [Field K] 
     funext g
     rw [Algebra.algebraMap_eq_smul_one, MonoidAlgebra.one_def, MonoidAlgebra.smul_single,
       smul_eq_mul, mul_one, MonoidAlgebra.coeff_single, Finsupp.single_apply, Pi.single_apply]
-    by_cases hg : g = 1
-    · subst hg; simp only [↓reduceIte]
-    · simp only [hg, Ne.symm hg, ↓reduceIte]
   rw [hc, fourierMat_single, map_one]
 
 private noncomputable def wedderburnFwdHom {K : Type u} {G : Type v} [Field K] [Group G]

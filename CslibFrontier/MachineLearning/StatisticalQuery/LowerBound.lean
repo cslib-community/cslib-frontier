@@ -10,9 +10,8 @@ module
 public import CslibFrontier.MachineLearning.StatisticalQuery.Basic
 import CslibFrontier.Foundations.Geometry.Euclidean.Angle.Cap
 import CslibFrontier.Languages.Probabilistic.QueriesWith
-import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Analysis.InnerProductSpace.PiL2
 
 /-!
 # Lower bounds for statistical query learning
@@ -90,18 +89,17 @@ private noncomputable def emb (D : PMF X) (u : X → ℝ) : EuclideanSpace ℝ X
   WithLp.toLp 2 fun x => Real.sqrt (D x).toReal * u x
 
 private theorem inner_emb (D : PMF X) (u v : X → ℝ) :
-    ⟪emb D u, emb D v⟫ = ∑ x, (D x).toReal * (u x * v x) := by
-  simp only [emb, PiLp.inner_apply, RCLike.inner_apply, conj_trivial]
+    ⟪emb D u, emb D v⟫ = Cslib.Probability.PMF.inner D u v := by
+  simp only [emb, Cslib.Probability.PMF.inner, PiLp.inner_apply, RCLike.inner_apply, conj_trivial]
   refine sum_congr rfl fun x _ => ?_
   linear_combination (u x * v x) * Real.mul_self_sqrt (ENNReal.toReal_nonneg (a := D x))
 
 private theorem norm_emb_le (D : PMF X) (u : X → ℝ) (hu : ∀ x, |u x| ≤ 1) : ‖emb D u‖ ≤ 1 := by
   have hsq : ‖emb D u‖ ^ 2 ≤ 1 := by
-    rw [← real_inner_self_eq_norm_sq, inner_emb]
-    calc ∑ x, (D x).toReal * (u x * u x) ≤ ∑ x, (D x).toReal * 1 :=
-          sum_le_sum fun x _ => mul_le_mul_of_nonneg_left
-            (by nlinarith [abs_le.1 (hu x), abs_nonneg (u x), sq_abs (u x)]) ENNReal.toReal_nonneg
-      _ = 1 := by simp only [mul_one, Cslib.Probability.PMF.sum_toReal]
+    rw [← real_inner_self_eq_norm_sq, inner_emb, Cslib.Probability.PMF.inner_self_eq_expect_sq,
+      Cslib.Probability.PMF.expect]
+    exact Cslib.Probability.PMF.sum_toReal_mul_le_of_support D fun x _ => by
+      simpa only [sq_abs] using pow_le_one₀ (n := 2) (abs_nonneg _) (hu x)
   nlinarith [norm_nonneg (emb D u)]
 
 private theorem norm_emb_signVal_le (D : PMF X) (f : X → Bool) :
@@ -151,12 +149,13 @@ hypothesis correlates at least `1 - 2 ε` with at most `g` concepts, then there 
 `q b + g` concepts. -/
 private theorem card_le_of_bad_good {κ : Type} [Fintype κ] {D : PMF X}
     {C : PACLearning.ConceptClass X Bool} {f : κ → X → Bool} (hf : ∀ i, f i ∈ C)
-    {A : Algorithm X} {q : ℕ} (hq : A.IsQueryBounded q) {τ ε : ℝ} (hτ : 0 ≤ τ)
+    {A : Algorithm X} {q : ℕ} (hq : A.IsQueryBounded q) {τ ε : ℝ}
     (hA : LearnsStateless A D C τ ε) {b g : ℝ}
     (hbad : ∀ φ : Query X, (#({i | τ < |bias D φ (f i)|} : Finset κ) : ℝ) ≤ b)
     (hgood : ∀ h : X → Bool, (#({i | 1 - 2 * ε ≤ corr D (f i) h} : Finset κ) : ℝ) ≤ g)
     (hb : 0 ≤ b) :
     (Fintype.card κ : ℝ) ≤ q * b + g := by
+  have hτ := hA.1
   set h₀ := run A (nullAnswer D) with hh₀
   set L := (OracleComp.queriesWith (nullAnswer D) A).toFinset with hL
   set B := L.biUnion fun φ => ({i | τ < |bias D φ (f i)|} : Finset κ) with hB
@@ -177,7 +176,7 @@ private theorem card_le_of_bad_good {κ : Type} [Fintype κ] {D : PMF X}
       (OracleComp.interpret_id_congr (nullAnswer D) answer A fun φ hφ => by
         simp only [ha, List.mem_toFinset.2 hφ, ite_true, hL]).1
     rw [corr_eq_one_sub_two_mul_disagreement]
-    linarith [hrun ▸ hA (f i) (hf i) answer hvalid]
+    linarith [hrun ▸ hA.2 (f i) (hf i) answer hvalid]
   have hBcard : (#B : ℝ) ≤ q * b := by
     calc (#B : ℝ) ≤ ∑ φ ∈ L, (#({i | τ < |bias D φ (f i)|} : Finset κ) : ℝ) := by
           exact_mod_cast card_biUnion_le
@@ -258,13 +257,13 @@ theorem LearnsStateless.card_le_of_abs_corr_le {κ : Type} [Fintype κ] {D : PMF
     (hA : LearnsStateless A D C τ ε) {q : ℕ} (hq : A.IsQueryBounded q)
     {f : κ → X → Bool} (hf : ∀ i, f i ∈ C) {γ : ℝ}
     (hcorr : ∀ i j, i ≠ j → |corr D (f i) (f j)| ≤ γ)
-    (hτ : 0 ≤ τ) (hε0 : 0 ≤ ε) (hε : ε ≤ 1 / 2) (hγτ : γ < τ ^ 2)
+    (hε0 : 0 ≤ ε) (hε : ε ≤ 1 / 2) (hγτ : γ < τ ^ 2)
     (hγε : γ < (1 - 2 * ε) ^ 2) :
     (Fintype.card κ : ℝ) ≤ q * ((1 - γ) / (τ ^ 2 - γ)) + (1 - γ) / ((1 - 2 * ε) ^ 2 - γ) := by
   have hcorr' : ∀ i j, i ≠ j → corr D (f i) (f j) ≤ γ := fun i j hij =>
     (le_abs_self _).trans (hcorr i j hij)
   have hγ1 : γ ≤ 1 := hγε.le.trans (pow_le_one₀ (by linarith) (by linarith))
-  exact card_le_of_bad_good hf hq hτ hA (card_bad_le_of_abs D f hτ hγ1 hγτ hcorr)
+  exact card_le_of_bad_good hf hq hA (card_bad_le_of_abs D f hA.1 hγ1 hγτ hcorr)
     (card_good_le D f hε0 hε hγε hcorr') (div_nonneg (by linarith) (sub_pos.2 hγτ).le)
 
 /-- **Statistical query lower bound, one-sided correlations.** If the concepts `f i ∈ C`,
@@ -276,12 +275,12 @@ theorem LearnsStateless.card_le_of_corr_le {κ : Type} [Fintype κ] {D : PMF X}
     (hA : LearnsStateless A D C τ ε) {q : ℕ} (hq : A.IsQueryBounded q)
     {f : κ → X → Bool} (hf : ∀ i, f i ∈ C) {γ : ℝ}
     (hcorr : ∀ i j, i ≠ j → corr D (f i) (f j) ≤ γ)
-    (hτ : 0 ≤ τ) (hε0 : 0 ≤ ε) (hε : ε ≤ 1 / 2) (hγτ : γ < τ ^ 2)
+    (hε0 : 0 ≤ ε) (hε : ε ≤ 1 / 2) (hγτ : γ < τ ^ 2)
     (hγε : γ < (1 - 2 * ε) ^ 2) :
     (Fintype.card κ : ℝ) ≤
       2 * q * ((1 - γ) / (τ ^ 2 - γ)) + (1 - γ) / ((1 - 2 * ε) ^ 2 - γ) := by
   have hγ1 : γ ≤ 1 := hγε.le.trans (pow_le_one₀ (by linarith) (by linarith))
-  have h := card_le_of_bad_good hf hq hτ hA (card_bad_le D f hτ hγ1 hγτ hcorr)
+  have h := card_le_of_bad_good hf hq hA (card_bad_le D f hA.1 hγ1 hγτ hcorr)
     (card_good_le D f hε0 hε hγε hcorr)
     (mul_nonneg zero_le_two (div_nonneg (by linarith) (sub_pos.2 hγτ).le))
   calc (Fintype.card κ : ℝ) ≤ _ := h
@@ -300,7 +299,7 @@ theorem LearnsStateless.card_mul_sq_sub_one_le_two_mul {κ : Type} [Fintype κ] 
     (hA : LearnsStateless A D C τ 0) {q : ℕ} (hq : A.IsQueryBounded q)
     {f : κ → X → Bool} (hf : ∀ i, f i ∈ C)
     (hcorr : ∀ i j, i ≠ j → corr D (f i) (f j) ≤ 1 / Fintype.card κ)
-    (hκ : 2 ≤ Fintype.card κ) (hτ : 0 ≤ τ) :
+    (hκ : 2 ≤ Fintype.card κ) :
     Fintype.card κ * τ ^ 2 - 1 ≤ 2 * q := by
   set d : ℝ := (Fintype.card κ : ℝ) with hd
   have hdpos : 0 < d := by cast_linarith
@@ -308,7 +307,7 @@ theorem LearnsStateless.card_mul_sq_sub_one_le_two_mul {κ : Type} [Fintype κ] 
   · cast_linarith
   have hγτ : 1 / d < τ ^ 2 := by rw [div_lt_iff₀ hdpos]; linarith
   have hγ1 : 1 / d < 1 := by rw [div_lt_one hdpos]; cast_linarith
-  have h := hA.card_le_of_corr_le hq hf hcorr hτ le_rfl (by norm_num) hγτ
+  have h := hA.card_le_of_corr_le hq hf hcorr le_rfl (by norm_num) hγτ
     (by simpa only [mul_zero, sub_zero, one_pow] using hγ1)
   rw [mul_zero, sub_zero, one_pow, div_self (sub_pos.2 hγ1).ne'] at h
   have h4 : (d - 1) * (τ ^ 2 - 1 / d) ≤ 2 * q * (1 - 1 / d) :=
@@ -326,7 +325,7 @@ theorem LearnsStateless.card_mul_sq_sub_one_le_two_mul_add_one {κ : Type} [Fint
     (hA : LearnsStateless A D C τ ε) {q : ℕ} (hq : A.IsQueryBounded q)
     {f : κ → X → Bool} (hf : ∀ i, f i ∈ C)
     (hcorr : ∀ i j, i ≠ j → corr D (f i) (f j) ≤ 1 / Fintype.card κ)
-    (hτ : 0 ≤ τ) (hε0 : 0 ≤ ε) (hετ : τ ≤ 1 - 2 * ε) :
+    (hε0 : 0 ≤ ε) (hετ : τ ≤ 1 - 2 * ε) :
     Fintype.card κ * τ ^ 2 - 1 ≤ 2 * q + 1 := by
   rcases le_or_gt ((Fintype.card κ : ℝ) * τ ^ 2) 1 with h1 | h1
   · cast_linarith
@@ -335,8 +334,9 @@ theorem LearnsStateless.card_mul_sq_sub_one_le_two_mul_add_one {κ : Type} [Fint
   set d : ℝ := (Fintype.card κ : ℝ) with hd
   have hdpos : 0 < d := by linarith
   have hγτ : 1 / d < τ ^ 2 := by rw [div_lt_iff₀ hdpos]; linarith
-  have hττ : τ ^ 2 ≤ (1 - 2 * ε) ^ 2 := pow_le_pow_left₀ hτ hετ 2
-  have h := hA.card_le_of_corr_le hq hf hcorr hτ hε0 (by linarith) hγτ (hγτ.trans_le hττ)
+  have hττ : τ ^ 2 ≤ (1 - 2 * ε) ^ 2 := pow_le_pow_left₀ hA.1 hετ 2
+  have h := hA.card_le_of_corr_le hq hf hcorr hε0 (by linarith [hA.1, hετ]) hγτ
+    (hγτ.trans_le hττ)
   have hnum : 0 ≤ 1 - 1 / d := by rwa [sub_nonneg, div_le_one hdpos]
   have hpos : 0 < τ ^ 2 - 1 / d := sub_pos.2 hγτ
   have h' : d ≤ (2 * q + 1) * ((1 - 1 / d) / (τ ^ 2 - 1 / d)) := by

@@ -16,6 +16,7 @@ import Mathlib.Algebra.Field.ZMod
 import CslibFrontier.Crypto.Protocols.SecretSharing.ImperfectRandomness.TwoOutOfN
 import Mathlib.Tactic.NormNum
 import CslibFrontier.Crypto.Protocols.SecretSharing.ImperfectRandomness.AllOutOfR
+import CslibFrontier.Crypto.Protocols.SecretSharing.ImperfectRandomness.FieldOps
 
 /-!
 # Tests for General Access-Structure Secret Sharing and Distribution Designs
@@ -641,6 +642,61 @@ example :
   intro j hj
   obtain rfl : j = false := Finset.mem_singleton.mp hj
   rfl
+
+-- Concrete executable evaluation of `shareCircuit` and `reconstructCircuit` over `ZMod 5`
+-- (`α = 2`, secret `m = 3`, index `i = 4`, plus non-trivial inverse `α = 3`, `m = 3`, `i = 1`).
+example :
+    let I := Cslib.Circuits.arithInterpretation (ZMod 5)
+    let sc (br : Option Branch) := (shareCircuit (2 : ZMod 5) br).eval I ![3, 4]
+    let rc (t₁ t₂ : Bool) (x y : ZMod 5) := (reconstructCircuit (2 : ZMod 5) t₁ t₂).eval I ![x, y] 0
+    (sc (some .central) 0 = 2 ∧ sc (some .central) 1 = 1) ∧
+    (sc (some .left) 0 = 2 ∧ sc (some .left) 1 = 4 ∧ rc false true 2 4 = 3) ∧
+    (sc (some .right) 0 = 4 ∧ sc (some .right) 1 = 1 ∧ rc true false 4 1 = 3) ∧
+    (sc none 0 = 2 ∧ sc none 1 = 1) ∧
+    rc true true 4 1 = 0 ∧
+    ((shareCircuit (3 : ZMod 5) (some .central)).eval I ![3, 1] 0 = 4 ∧
+     (shareCircuit (3 : ZMod 5) (some .central)).eval I ![3, 1] 1 = 1) := by
+  decide
+
+example :
+    let I := Cslib.Circuits.arithInterpretation (ZMod 5)
+    (reconstructCircuit (2 : ZMod 5) false false).eval I ![2, 1] 0 = 3 ∧
+      (reconstructCircuit (3 : ZMod 5) false false).eval I ![4, 1] 0 = 3 := by
+  have h2 : ((2 : ZMod 5) - 1)⁻¹ = 1 := by
+    rw [show (2 : ZMod 5) - 1 = 1 by decide, inv_one]
+  have h3 : ((3 : ZMod 5) - 1)⁻¹ = 3 := by
+    rw [show (3 : ZMod 5) - 1 = 2 by decide]
+    exact inv_eq_of_mul_eq_one_right (by decide)
+  dsimp only [reconstructCircuit]
+  rw [h2, h3]
+  decide
+
+-- Unified literal-bit Theorem 1.1 instance at `b = 2`: sharing (`shareC`) and reconstruction
+-- (`recC`) each run in `≤ 3` field operations and compose to round-trip every 2-bit message on
+-- every 4-bit key.
+example :
+    ∃ (scheme : AccessScheme (Fin 2 → Bool) (Fin 4 → Bool) Bool (fun _ => Fin 3 → Bool))
+      (em : V4 ≃ (Fin 2 → Bool))
+      (shareC : Option Branch → Cslib.Circuits.Circuit (Cslib.Circuits.arithSignature V4) 2 2)
+      (recC : Bool → Bool → Cslib.Circuits.Circuit (Cslib.Circuits.arithSignature V4) 2 1),
+      (∀ br, (shareC br).innerSize ≤ 3) ∧
+      (∀ t₁ t₂, (recC t₁ t₂).innerSize ≤ 3) ∧
+      ∀ k m,
+        let pk := (encodePaddedKey em).symm k
+        let out := (shareC pk.branch).eval (Cslib.Circuits.arithInterpretation V4)
+          ![em.symm m, pk.index]
+        let s₀ := encodeShare em (tagShare (shareTags pk.branch).1 (out 0))
+        let s₁ := encodeShare em (tagShare (shareTags pk.branch).2 (out 1))
+        scheme.share k m false = s₀ ∧ scheme.share k m true = s₁ ∧
+        em ((recC (s₀ 0) (s₁ 0)).eval (Cslib.Circuits.arithInterpretation V4)
+          ![em.symm (Fin.tail s₀), em.symm (Fin.tail s₁)] 0) = m := by
+  obtain ⟨_, scheme, em, shareC, recC, hacc, _, _, _, _, hshC, hrecC, hsh, hrec⟩ :=
+    binary_string_separation_with_field_ops 2 (by decide)
+  refine ⟨scheme, em, shareC, recC, hshC, hrecC, fun k m => ?_⟩
+  obtain ⟨h0, h1⟩ := hsh k m
+  have hcorr := scheme.correct k m Finset.univ (by rw [hacc]; simp)
+  rw [hrec, h0, h1] at hcorr
+  exact ⟨h0, h1, hcorr⟩
 
 end CslibFrontierTests.ImperfectRandomness
 

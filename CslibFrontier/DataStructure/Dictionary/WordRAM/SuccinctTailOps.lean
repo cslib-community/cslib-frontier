@@ -638,19 +638,15 @@ def AppendTailItemPre (U V w₀ n_max h_space w base b : ℕ) (s : Memory.State)
 /-- Parameter-free precondition for `appendTailItemGenProg`. -/
 @[expose]
 def AppendTailItemGenPre (w : ℕ) (d : DictParams × (ℕ × ℕ)) (s : Memory.State) : Prop :=
-  let base := dictReadBase d
-  let b := dictReadIdx d
-  let gm := gmAt base (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) s.mem
-  DictEnvGen w d.1 base ∧
-  TailBijection (dpNMax d.1) gm (fun b' => gm (gmRIdx b')) (gm 1) ∧
-  b < numBuckets (dpNMax d.1) ∧
-  gm (gmRIdx b) < tailCapPerBucket (dpNMax d.1) ∧
-  0 < bucketBits (dpNMax d.1)
+  DictEnvGen w d.1 (dictReadBase d) ∧
+  AppendTailItemPre (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1)
+    w (dictReadBase d) (dictReadIdx d) s
 
 @[simp] theorem appendTailItemGenPre_mk (U V w₀ n_max h_space w : ℕ) (d : ℕ × ℕ)
     (s : Memory.State) :
     AppendTailItemGenPre w (mkDictParams U V w₀ n_max h_space, d) s ↔
-      AppendTailItemPre U V w₀ n_max h_space w d.1 d.2 s := Iff.rfl
+      AppendTailItemPre U V w₀ n_max h_space w d.1 d.2 s :=
+  ⟨fun h => h.2, fun h => ⟨h.1, h⟩⟩
 
 /-- Bounds for the reads and writes of `appendTailItemProg`, stated on the results of its reads;
 shared by `realizes_appendTailItemGen` and `validProg_appendTailItem`. -/
@@ -696,7 +692,7 @@ theorem realizes_appendTailItemGen :
     rcases appendTailItem_bounds h2 with ⟨hr_i, h1_i, hptr_i, hown_i, hr1_le, ht1_le⟩
     first
     | dictSide
-    | exact fits_of_le_globalMetaLen hdict hb_pos hw hnU hU (by omega)
+    | exact fits_of_le_globalMetaLen hdict hb_pos (by omega)
 
 /-! ## Section 4: Slice-polymorphic `GlobalMeta` tail removal (`GmParams`) -/
 
@@ -816,7 +812,7 @@ private theorem realizesBounded_gmRemoveTailRead :
     repeat rw [clientState_readGmSliceProg] at *
     try rw [clientResult_readGmSliceProg s hr_idx] at *
     try rw [clientResult_readGmSliceProg s h1_lt] at *
-    gmSide
+    gmSide hw hN
 
 theorem validProg_gmRemoveTailRead {w N off base b : ℕ} {s : Memory.State}
     (hw : 0 < w) (hb_pos : 0 < bucketBits N) (hb : b < numBuckets N)
@@ -900,7 +896,7 @@ private theorem realizesBounded_gmRemoveTailWrite :
     have hr_idx : 4 + 3 * b + 1 < globalMetaLen N := gmRIdx_lt hb_pos hb
     have h1_lt : 1 < globalMetaLen N := by wram_omega
     simp only [succinct_param_simps] at *
-    gmSide
+    gmSide hw hN
 
 theorem validProg_gmRemoveTailWrite {w N off base b : ℕ} {info : GmTailRemoveInfo}
     {s : Memory.State} (hw : 0 < w) (hN : N < 2 ^ w) (hb_pos : 0 < bucketBits N)
@@ -1111,19 +1107,15 @@ def RemoveLastTailItemPre (U V w₀ n_max h_space w base b : ℕ) (s : Memory.St
 /-- Parameter-free precondition for `removeLastTailItemGenProg`. -/
 @[expose]
 def RemoveLastTailItemGenPre (w : ℕ) (d : DictParams × (ℕ × ℕ)) (s : Memory.State) : Prop :=
-  let base := dictReadBase d
-  let b := dictReadIdx d
-  let gm := gmAt base (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) s.mem
-  DictEnvGen w d.1 base ∧
-  TailBijection (dpNMax d.1) gm (fun b' => gm (gmRIdx b')) (gm 1) ∧
-  b < numBuckets (dpNMax d.1) ∧
-  1 ≤ gm (gmRIdx b) ∧
-  0 < bucketBits (dpNMax d.1)
+  DictEnvGen w d.1 (dictReadBase d) ∧
+  RemoveLastTailItemPre (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1)
+    w (dictReadBase d) (dictReadIdx d) s
 
 @[simp] theorem removeLastTailItemGenPre_mk (U V w₀ n_max h_space w : ℕ) (d : ℕ × ℕ)
     (s : Memory.State) :
     RemoveLastTailItemGenPre w (mkDictParams U V w₀ n_max h_space, d) s ↔
-      RemoveLastTailItemPre U V w₀ n_max h_space w d.1 d.2 s := Iff.rfl
+      RemoveLastTailItemPre U V w₀ n_max h_space w d.1 d.2 s :=
+  ⟨fun h => h.2, fun h => ⟨h.1, h⟩⟩
 
 theorem realizes_removeLastTailItemGen :
     Realizes .exact removeLastTailItemGenProg

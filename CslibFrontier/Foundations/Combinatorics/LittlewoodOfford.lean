@@ -299,14 +299,14 @@ theorem mem_blockLiveSet {κ τ ι : Type*} [Fintype κ] [DecidableEq ι] (block
 /-- When `blockVar : κ → τ → ι` is injective across blocks and slots, each coordinate `i : ι`
 belongs to `blockLiveSet blockVar σ` for at most `(1 / |τ|) * |κ → τ|` choices of `σ : κ → τ`. -/
 theorem card_mem_blockLiveSet_le {κ τ ι : Type*} [Fintype κ] [DecidableEq κ]
-    [Fintype τ] [DecidableEq ι] (blockVar : κ → τ → ι)
+    [Fintype τ] [Nonempty τ] [DecidableEq ι] (blockVar : κ → τ → ι)
     (hinj : ∀ j₁ t₁ j₂ t₂, blockVar j₁ t₁ = blockVar j₂ t₂ → j₁ = j₂ ∧ t₁ = t₂) (i : ι) :
     (#{σ : κ → τ | i ∈ blockLiveSet blockVar σ} : ℝ) ≤
       (1 / (Fintype.card τ : ℝ)) * (Fintype.card (κ → τ) : ℝ) := by
   classical
   by_cases hex : ∃ j₀ t₀, blockVar j₀ t₀ = i
   · rcases hex with ⟨j₀, t₀, rfl⟩
-    have htau_pos : (0 : ℝ) < Fintype.card τ := Nat.cast_pos.mpr (Fintype.card_pos_iff.mpr ⟨t₀⟩)
+    have htau_pos : (0 : ℝ) < Fintype.card τ := Nat.cast_pos.mpr Fintype.card_pos
     have hcard : #{σ : κ → τ | blockVar j₀ t₀ ∈ blockLiveSet blockVar σ} =
         #{σ : κ → τ | σ j₀ = t₀} := by
       congr 1
@@ -326,7 +326,7 @@ theorem card_mem_blockLiveSet_le {κ τ ι : Type*} [Fintype κ] [DecidableEq κ
 `i₁ ≠ i₂` jointly belong to `blockLiveSet blockVar σ` for at most `(1 / |τ|) ^ 2 * |κ → τ|`
 choices of `σ : κ → τ`. -/
 theorem card_mem_and_mem_blockLiveSet_le {κ τ ι : Type*} [Fintype κ] [DecidableEq κ]
-    [Fintype τ] [DecidableEq ι] (blockVar : κ → τ → ι)
+    [Fintype τ] [Nonempty τ] [DecidableEq ι] (blockVar : κ → τ → ι)
     (hinj : ∀ j₁ t₁ j₂ t₂, blockVar j₁ t₁ = blockVar j₂ t₂ → j₁ = j₂ ∧ t₁ = t₂)
     {i₁ i₂ : ι} (hne : i₁ ≠ i₂) :
     (#{σ : κ → τ | i₁ ∈ blockLiveSet blockVar σ ∧ i₂ ∈ blockLiveSet blockVar σ} : ℝ) ≤
@@ -334,7 +334,7 @@ theorem card_mem_and_mem_blockLiveSet_le {κ τ ι : Type*} [Fintype κ] [Decida
   classical
   by_cases hex : (∃ j₁ t₁, blockVar j₁ t₁ = i₁) ∧ (∃ j₂ t₂, blockVar j₂ t₂ = i₂)
   · rcases hex with ⟨⟨j₁, t₁, rfl⟩, ⟨j₂, t₂, rfl⟩⟩
-    have htau_pos : (0 : ℝ) < Fintype.card τ := Nat.cast_pos.mpr (Fintype.card_pos_iff.mpr ⟨t₁⟩)
+    have htau_pos : (0 : ℝ) < Fintype.card τ := Nat.cast_pos.mpr Fintype.card_pos
     by_cases hj : j₁ = j₂
     · subst hj
       have ht : t₁ ≠ t₂ := fun h => hne (h ▸ rfl)

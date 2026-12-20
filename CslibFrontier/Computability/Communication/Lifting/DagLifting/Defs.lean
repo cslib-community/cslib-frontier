@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Communication.DagProtocol
 public import CslibFrontier.Computability.Communication.Lifting.Gadget
 public import CslibFrontier.Logics.Propositional.CNF
 import CslibFrontier.Computability.Communication.Rectangle
+import Mathlib.Order.Prod.Lex.Basic
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -47,11 +48,11 @@ most `t` expands into a binary triangle-DAG of size at most `(k * 2 ^ t + 1) * 2
 ## Implementation notes
 
 To expand a `DagProtocol` into a topologically ordered `TriangleDag`, we index vertices by a
-finite type `DagExpandV` carrying a natural-number rank `dagExpandRank`, then topologically sort
-any ranked finite type into `Fin (Fintype.card V)` using a lexicographic tie-breaker
-(`TriangleDag.ofRanked`). Subtrees of a tree protocol `p` are tracked via `ProtoPos p` together
-with the structured record `ProtoSub` holding the current subprotocol and the Alice/Bob rectangle
-accumulated along the path from the root.
+finite type `DagExpandV` carrying a natural-number rank `dagExpandRank`, topologically sort any
+ranked finite type into `Fin (Fintype.card V)` using `Prod.Lex` (`RectangleDag.ofRanked`), and
+embed the resulting `RectangleDag` via `RectangleDag.toTriangleDag`. Subtrees of a tree protocol
+`p` are tracked via `ProtoPos p` together with the structured record `ProtoSub` holding the current
+subprotocol and the Alice/Bob rectangle accumulated along the path from the root.
 
 ## References
 
@@ -141,64 +142,35 @@ structure RectangleDag {X Y O : Type*} (R : X → Y → O → Prop) (s : ℕ) wh
         · exact .inl ((hiff _ x y).2 h₁)
         · exact .inr ((hiff _ x y).2 h₂)⟩
 
-/-! ### Converting a ranked DAG into a topologically ordered `TriangleDag` -/
+/-! ### Converting a ranked DAG into a topologically ordered `RectangleDag` via `Prod.Lex` -/
 
 section RankedDag
 
 variable {V X Y O : Type*} [Fintype V]
 
-private def lexOrder (rank : V → ℕ) (e₀ : V ≃ Fin (Fintype.card V)) (u v : V) : Prop :=
-  rank u < rank v ∨ (rank u = rank v ∧ e₀ u < e₀ v)
+private noncomputable def rankedKey (rank : V → ℕ) (v : V) : ℕ ×ₗ Fin (Fintype.card V) :=
+  toLex (rank v, Fintype.equivFin V v)
 
-private instance (rank : V → ℕ) (e₀ : V ≃ Fin (Fintype.card V)) (u v : V) :
-    Decidable (lexOrder rank e₀ u v) :=
-  inferInstanceAs (Decidable (rank u < rank v ∨ (rank u = rank v ∧ e₀ u < e₀ v)))
-
-private theorem lexOrder_irrefl (rank : V → ℕ) (e₀ : V ≃ Fin (Fintype.card V)) (u : V) :
-    ¬ lexOrder rank e₀ u u := by
-  simp [lexOrder]
-
-private theorem lexOrder_trans (rank : V → ℕ) (e₀ : V ≃ Fin (Fintype.card V)) {u v w : V}
-    (h₁ : lexOrder rank e₀ u v) (h₂ : lexOrder rank e₀ v w) : lexOrder rank e₀ u w := by
-  rcases h₁ with h₁ | ⟨hr₁, he₁⟩ <;> rcases h₂ with h₂ | ⟨hr₂, he₂⟩
-  · exact .inl (h₁.trans h₂)
-  · exact .inl (hr₂ ▸ h₁)
-  · exact .inl (hr₁.symm ▸ h₂)
-  · exact .inr ⟨hr₁.trans hr₂, he₁.trans he₂⟩
-
-private theorem lexOrder_trichotomy (rank : V → ℕ) (e₀ : V ≃ Fin (Fintype.card V)) {u v : V}
-    (h : u ≠ v) : lexOrder rank e₀ u v ∨ lexOrder rank e₀ v u := by
-  rcases Nat.lt_trichotomy (rank u) (rank v) with hlt | heq | hgt
-  · exact .inl (.inl hlt)
-  · rcases lt_trichotomy (e₀ u) (e₀ v) with hlt' | heq' | hgt'
-    · exact .inl (.inr ⟨heq, hlt'⟩)
-    · exact absurd (e₀.injective heq') h
-    · exact .inr (.inr ⟨heq.symm, hgt'⟩)
-  · exact .inr (.inl hgt)
+private theorem rankedKey_injective (rank : V → ℕ) : Function.Injective (rankedKey rank) :=
+  fun _ _ h => (Fintype.equivFin V).injective (congrArg (fun p => (ofLex p).2) h)
 
 private noncomputable def rankedPreSet (rank : V → ℕ) (v : V) : Finset V :=
-  open Classical in
-  univ.filter fun u => lexOrder rank (Fintype.equivFin V) u v
+  univ.filter fun u => rankedKey rank u < rankedKey rank v
 
 private theorem rankedPreSet_lt (rank : V → ℕ) {u v : V}
-    (h : lexOrder rank (Fintype.equivFin V) u v) :
+    (h : rankedKey rank u < rankedKey rank v) :
     (rankedPreSet rank u).card < (rankedPreSet rank v).card := by
-  classical
   apply card_lt_card
   rw [ssubset_iff_of_subset]
-  · refine ⟨u, mem_filter.2 ⟨mem_univ u, h⟩, fun hu => ?_⟩
-    exact lexOrder_irrefl rank (Fintype.equivFin V) u (mem_filter.1 hu).2
-  · intro w hw
-    exact mem_filter.2
-      ⟨mem_univ w, lexOrder_trans rank (Fintype.equivFin V) (mem_filter.1 hw).2 h⟩
+  · exact ⟨u, mem_filter.2 ⟨mem_univ u, h⟩, fun hu => lt_irrefl _ (mem_filter.1 hu).2⟩
+  · exact fun w hw => mem_filter.2 ⟨mem_univ w, lt_trans (mem_filter.1 hw).2 h⟩
 
 private theorem rankedPreSet_card_lt (rank : V → ℕ) (v : V) :
     (rankedPreSet rank v).card < Fintype.card V := by
-  classical
   have hss : rankedPreSet rank v ⊂ univ := by
     dsimp only [rankedPreSet]
     rw [ssubset_iff_of_subset (filter_subset _ _)]
-    exact ⟨v, mem_univ v, fun hv => lexOrder_irrefl rank (Fintype.equivFin V) v (mem_filter.1 hv).2⟩
+    exact ⟨v, mem_univ v, fun hv => lt_irrefl _ (mem_filter.1 hv).2⟩
   simpa using card_lt_card hss
 
 private theorem rankedPreSet_card_inj (rank : V → ℕ) :
@@ -206,8 +178,9 @@ private theorem rankedPreSet_card_inj (rank : V → ℕ) :
       rankedPreSet_card_lt rank v⟩ : Fin (Fintype.card V))) := by
   intro u v huv
   by_contra hne
-  rcases lexOrder_trichotomy rank (Fintype.equivFin V) hne with h₁ | h₂
+  rcases lt_trichotomy (rankedKey rank u) (rankedKey rank v) with h₁ | heq | h₂
   · exact (rankedPreSet_lt rank h₁).ne (congrArg Fin.val huv)
+  · exact hne (rankedKey_injective rank heq)
   · exact (rankedPreSet_lt rank h₂).ne (congrArg Fin.val huv).symm
 
 private noncomputable def rankedEquiv (rank : V → ℕ) : V ≃ Fin (Fintype.card V) :=
@@ -218,19 +191,19 @@ private noncomputable def rankedEquiv (rank : V → ℕ) : V ≃ Fin (Fintype.ca
 
 private theorem rankedEquiv_lt_of_rank_lt (rank : V → ℕ) {u v : V} (h : rank u < rank v) :
     (rankedEquiv (V := V) rank u).val < (rankedEquiv (V := V) rank v).val :=
-  rankedPreSet_lt rank (.inl h)
+  rankedPreSet_lt rank (Prod.Lex.lt_iff.2 (.inl h))
 
-private noncomputable def TriangleDag.ofRanked {R : X → Y → O → Prop} (rank : V → ℕ)
-    (aliceW : V → X → ℤ) (bobW : V → Y → ℤ) (root : V)
-    (hroot : ∀ x y, aliceW root x < bobW root y)
+private noncomputable def RectangleDag.ofRanked {R : X → Y → O → Prop} (rank : V → ℕ)
+    (aliceS : V → Set X) (bobS : V → Set Y) (root : V)
+    (hroot : ∀ x y, x ∈ aliceS root ∧ y ∈ bobS root)
     (hstep : ∀ v : V,
-      (∃ o : O, ∀ x y, aliceW v x < bobW v y → R x y o) ∨
+      (∃ o : O, ∀ x y, x ∈ aliceS v ∧ y ∈ bobS v → R x y o) ∨
         ∃ i₁ i₂ : V, rank i₁ < rank v ∧ rank i₂ < rank v ∧
-          ∀ x y, aliceW v x < bobW v y →
-            aliceW i₁ x < bobW i₁ y ∨ aliceW i₂ x < bobW i₂ y) :
-    TriangleDag R (Fintype.card V) where
-  aliceWeight idx x := aliceW ((rankedEquiv rank).symm idx) x
-  bobWeight idx y := bobW ((rankedEquiv rank).symm idx) y
+          ∀ x y, x ∈ aliceS v ∧ y ∈ bobS v →
+            (x ∈ aliceS i₁ ∧ y ∈ bobS i₁) ∨ (x ∈ aliceS i₂ ∧ y ∈ bobS i₂)) :
+    RectangleDag R (Fintype.card V) where
+  aliceSet idx := aliceS ((rankedEquiv rank).symm idx)
+  bobSet idx := bobS ((rankedEquiv rank).symm idx)
   root := rankedEquiv rank root
   rootUniv x y := by simpa using hroot x y
   step idx := by
@@ -354,18 +327,6 @@ private def protoLeaf : {p : Protocol X Y Z} → ProtoPos p → Fin p.leafCount
   | .bob _ _ p₁, .leftB u => Fin.castAdd p₁.leafCount (protoLeaf u)
   | .bob _ p₀ _, .rightB u => Fin.natAdd p₀.leafCount (protoLeaf u)
 
-private theorem protoLeaf_left {s : X → Bool} {p₀ p₁ : Protocol X Y Z} (u : ProtoPos p₀) :
-    protoLeaf (.left (send := s) (p₁ := p₁) u) = Fin.castAdd p₁.leafCount (protoLeaf u) := rfl
-
-private theorem protoLeaf_right {s : X → Bool} {p₀ p₁ : Protocol X Y Z} (u : ProtoPos p₁) :
-    protoLeaf (.right (send := s) (p₀ := p₀) u) = Fin.natAdd p₀.leafCount (protoLeaf u) := rfl
-
-private theorem protoLeaf_leftB {s : Y → Bool} {p₀ p₁ : Protocol X Y Z} (u : ProtoPos p₀) :
-    protoLeaf (.leftB (send := s) (p₁ := p₁) u) = Fin.castAdd p₁.leafCount (protoLeaf u) := rfl
-
-private theorem protoLeaf_rightB {s : Y → Bool} {p₀ p₁ : Protocol X Y Z} (u : ProtoPos p₁) :
-    protoLeaf (.rightB (send := s) (p₀ := p₀) u) = Fin.natAdd p₀.leafCount (protoLeaf u) := rfl
-
 private theorem protoSub_eq_leafRect :
     ∀ {p : Protocol X Y Z} (u : ProtoPos p) {z : Z}, (protoSub u).proto = .output z →
       p.leafOutput (protoLeaf u) = z ∧
@@ -379,31 +340,31 @@ private theorem protoSub_eq_leafRect :
   | .alice s p₀ p₁, .left u, z, hq => by
     obtain ⟨ho, ha, hb⟩ := protoSub_eq_leafRect u hq
     refine ⟨?_, ?_, ?_⟩
-    · rw [protoLeaf_left, Protocol.leafOutput_alice_castAdd]
+    · rw [protoLeaf, Protocol.leafOutput_alice_castAdd]
       exact ho
-    · simp only [protoSub, protoLeaf_left, Protocol.leafAlice_alice_castAdd, ha]
-    · simp only [protoSub, protoLeaf_left, Protocol.leafBob_alice_castAdd, hb]
+    · simp only [protoSub, protoLeaf, Protocol.leafAlice_alice_castAdd, ha]
+    · simp only [protoSub, protoLeaf, Protocol.leafBob_alice_castAdd, hb]
   | .alice s p₀ p₁, .right u, z, hq => by
     obtain ⟨ho, ha, hb⟩ := protoSub_eq_leafRect u hq
     refine ⟨?_, ?_, ?_⟩
-    · rw [protoLeaf_right, Protocol.leafOutput_alice_natAdd]
+    · rw [protoLeaf, Protocol.leafOutput_alice_natAdd]
       exact ho
-    · simp only [protoSub, protoLeaf_right, Protocol.leafAlice_alice_natAdd, ha]
-    · simp only [protoSub, protoLeaf_right, Protocol.leafBob_alice_natAdd, hb]
+    · simp only [protoSub, protoLeaf, Protocol.leafAlice_alice_natAdd, ha]
+    · simp only [protoSub, protoLeaf, Protocol.leafBob_alice_natAdd, hb]
   | .bob s p₀ p₁, .leftB u, z, hq => by
     obtain ⟨ho, ha, hb⟩ := protoSub_eq_leafRect u hq
     refine ⟨?_, ?_, ?_⟩
-    · rw [protoLeaf_leftB, Protocol.leafOutput_bob_castAdd]
+    · rw [protoLeaf, Protocol.leafOutput_bob_castAdd]
       exact ho
-    · simp only [protoSub, protoLeaf_leftB, Protocol.leafAlice_bob_castAdd, ha]
-    · simp only [protoSub, protoLeaf_leftB, Protocol.leafBob_bob_castAdd, hb]
+    · simp only [protoSub, protoLeaf, Protocol.leafAlice_bob_castAdd, ha]
+    · simp only [protoSub, protoLeaf, Protocol.leafBob_bob_castAdd, hb]
   | .bob s p₀ p₁, .rightB u, z, hq => by
     obtain ⟨ho, ha, hb⟩ := protoSub_eq_leafRect u hq
     refine ⟨?_, ?_, ?_⟩
-    · rw [protoLeaf_rightB, Protocol.leafOutput_bob_natAdd]
+    · rw [protoLeaf, Protocol.leafOutput_bob_natAdd]
       exact ho
-    · simp only [protoSub, protoLeaf_rightB, Protocol.leafAlice_bob_natAdd, ha]
-    · simp only [protoSub, protoLeaf_rightB, Protocol.leafBob_bob_natAdd, hb]
+    · simp only [protoSub, protoLeaf, Protocol.leafAlice_bob_natAdd, ha]
+    · simp only [protoSub, protoLeaf, Protocol.leafBob_bob_natAdd, hb]
 
 private theorem protoStep_alice_here (s : X → Bool) (p₀ p₁ : Protocol X Y Z) :
     ∃ u₀ u₁ : ProtoPos (.alice s p₀ p₁),
@@ -553,23 +514,6 @@ private def dagExpandSetB (P : DagProtocol X Y O k) (j₀ : Fin k) :
     | some (.inl _) => (P.step j).leafBob ℓ ∩ (protoSub u).bob
     | _ => ∅
 
-private noncomputable def dagExpandAliceW (P : DagProtocol X Y O k)
-    (j₀ : Fin k) (v : DagExpandV P j₀) (x : X) : ℤ :=
-  open Classical in if x ∈ dagExpandSetA P j₀ v then 0 else 2
-
-private noncomputable def dagExpandBobW (P : DagProtocol X Y O k)
-    (j₀ : Fin k) (v : DagExpandV P j₀) (y : Y) : ℤ :=
-  open Classical in if y ∈ dagExpandSetB P j₀ v then 1 else -1
-
-private theorem dagExpand_lt_iff (P : DagProtocol X Y O k)
-    (j₀ : Fin k) (v : DagExpandV P j₀) (x : X) (y : Y) :
-    dagExpandAliceW P j₀ v x < dagExpandBobW P j₀ v y ↔
-      x ∈ dagExpandSetA P j₀ v ∧ y ∈ dagExpandSetB P j₀ v := by
-  classical
-  dsimp only [dagExpandAliceW, dagExpandBobW]
-  by_cases hx : x ∈ dagExpandSetA P j₀ v <;>
-    by_cases hy : y ∈ dagExpandSetB P j₀ v <;> simp [hx, hy]
-
 private theorem mul_add_lt_of_lt_of_succ_le {a b c d M : ℕ}
     (ha : a < M) (hbc : b + 1 ≤ c) (hd : 0 < d) : b * M + a < c * M + d := by
   calc b * M + a < b * M + M := Nat.add_lt_add_left ha _
@@ -577,16 +521,16 @@ private theorem mul_add_lt_of_lt_of_succ_le {a b c d M : ℕ}
     _ ≤ c * M := Nat.mul_le_mul_right M hbc
     _ < c * M + d := Nat.lt_add_of_pos_right hd
 
-/-- The ranked triangle-DAG local validity condition at a vertex `v` of `DagExpandV P j₀`. -/
+/-- The ranked rectangle-DAG local validity condition at a vertex `v` of `DagExpandV P j₀`. -/
 private def DagExpandStep (P : DagProtocol X Y O k) (R : X → Y → O → Prop)
     (j₀ : Fin k) (t : ℕ) (v : DagExpandV P j₀) : Prop :=
-  (∃ o : O, ∀ x y, dagExpandAliceW P j₀ v x < dagExpandBobW P j₀ v y → R x y o) ∨
+  (∃ o : O, ∀ x y, x ∈ dagExpandSetA P j₀ v ∧ y ∈ dagExpandSetB P j₀ v → R x y o) ∨
     ∃ i₁ i₂ : DagExpandV P j₀,
       dagExpandRank P j₀ (2 ^ (t + 1)) i₁ < dagExpandRank P j₀ (2 ^ (t + 1)) v ∧
       dagExpandRank P j₀ (2 ^ (t + 1)) i₂ < dagExpandRank P j₀ (2 ^ (t + 1)) v ∧
-      ∀ x y, dagExpandAliceW P j₀ v x < dagExpandBobW P j₀ v y →
-        dagExpandAliceW P j₀ i₁ x < dagExpandBobW P j₀ i₁ y ∨
-          dagExpandAliceW P j₀ i₂ x < dagExpandBobW P j₀ i₂ y
+      ∀ x y, x ∈ dagExpandSetA P j₀ v ∧ y ∈ dagExpandSetB P j₀ v →
+        (x ∈ dagExpandSetA P j₀ i₁ ∧ y ∈ dagExpandSetB P j₀ i₁) ∨
+          (x ∈ dagExpandSetA P j₀ i₂ ∧ y ∈ dagExpandSetB P j₀ i₂)
 
 private theorem dagExpand_step_rootNode [Nonempty O] {t : ℕ}
     {P : DagProtocol X Y O k} {R : X → Y → O → Prop} {j₀ : Fin k}
@@ -602,8 +546,7 @@ private theorem dagExpand_step_rootNode [Nonempty O] {t : ℕ}
   · obtain ⟨hout, ha, hb⟩ := protoSub_eq_leafRect u hz
     cases z with
     | none =>
-      refine .inl ⟨o₀, fun x y h => ?_⟩
-      obtain ⟨hx, hy⟩ := (dagExpand_lt_iff P j₀ (.rootNode u) x y).1 h
+      refine .inl ⟨o₀, fun x y ⟨hx, hy⟩ => ?_⟩
       dsimp only [dagExpandSetA, dagExpandSetB] at hx hy
       rw [ha] at hx
       rw [hb] at hy
@@ -615,8 +558,7 @@ private theorem dagExpand_step_rootNode [Nonempty O] {t : ℕ}
     | some s =>
       cases s with
       | inr o =>
-        refine .inl ⟨o, fun x y h => ?_⟩
-        obtain ⟨hx, hy⟩ := (dagExpand_lt_iff P j₀ (.rootNode u) x y).1 h
+        refine .inl ⟨o, fun x y ⟨hx, hy⟩ => ?_⟩
         dsimp only [dagExpandSetA, dagExpandSetB] at hx hy
         rw [ha] at hx
         rw [hb] at hy
@@ -629,12 +571,11 @@ private theorem dagExpand_step_rootNode [Nonempty O] {t : ℕ}
         have hrank : dagExpandRank P j₀ M w < dagExpandRank P j₀ M (.rootNode u) :=
           mul_add_lt_of_lt_of_succ_le (hleaf_lt (dagTarget P j₀ ℓ₀) (.here _)) j₀.isLt
             (protoSub u).proto.leafCount_pos
-        refine .inr ⟨w, w, hrank, hrank, fun x y h => ?_⟩
-        obtain ⟨hx, hy⟩ := (dagExpand_lt_iff P j₀ (.rootNode u) x y).1 h
+        refine .inr ⟨w, w, hrank, hrank, fun x y ⟨hx, hy⟩ => ?_⟩
         dsimp only [dagExpandSetA, dagExpandSetB] at hx hy
         rw [ha] at hx
         rw [hb] at hy
-        refine .inl ((dagExpand_lt_iff P j₀ w x y).2 ⟨?_, ?_⟩)
+        refine .inl ⟨?_, ?_⟩
         · dsimp only [w, dagExpandSetA]
           rw [hout]
           exact ⟨hx, trivial⟩
@@ -643,11 +584,7 @@ private theorem dagExpand_step_rootNode [Nonempty O] {t : ℕ}
           exact ⟨hy, trivial⟩
   -- Internal node of the root tree protocol: cover by its two children.
   · exact .inr ⟨.rootNode u₀, .rootNode u₁, Nat.add_lt_add_left hl₀ _, Nat.add_lt_add_left hl₁ _,
-      fun x y h => by
-        obtain ⟨hx, hy⟩ := (dagExpand_lt_iff P j₀ (.rootNode u) x y).1 h
-        rcases hcov x hx y hy with h0 | h1
-        · exact .inl ((dagExpand_lt_iff P j₀ (.rootNode u₀) x y).2 h0)
-        · exact .inr ((dagExpand_lt_iff P j₀ (.rootNode u₁) x y).2 h1)⟩
+      fun x y ⟨hx, hy⟩ => hcov x hx y hy⟩
 
 private theorem dagExpand_edge_leaf [Nonempty O] {t : ℕ}
     {P : DagProtocol X Y O k} {R : X → Y → O → Prop} {j₀ j : Fin k}
@@ -664,12 +601,11 @@ private theorem dagExpand_edge_leaf [Nonempty O] {t : ℕ}
   let i' : Fin k := dagTarget P j ℓ
   obtain ⟨hout, ha, hb⟩ := protoSub_eq_leafRect u hz
   -- Extract leaf membership for both the incoming edge `(j, ℓ)` and the target protocol `i'`.
-  have extractRun : ∀ x y, dagExpandAliceW P j₀ (.edgeNode j ℓ u) x <
-      dagExpandBobW P j₀ (.edgeNode j ℓ u) y →
+  have extractRun : ∀ x y, x ∈ dagExpandSetA P j₀ (.edgeNode j ℓ u) ∧
+      y ∈ dagExpandSetB P j₀ (.edgeNode j ℓ u) →
       (x ∈ (P.step j).leafAlice ℓ ∧ x ∈ (P.step i').leafAlice (protoLeaf u)) ∧
       (y ∈ (P.step j).leafBob ℓ ∧ y ∈ (P.step i').leafBob (protoLeaf u)) := by
-    intro x y h
-    obtain ⟨hx, hy⟩ := (dagExpand_lt_iff P j₀ (.edgeNode j ℓ u) x y).1 h
+    rintro x y ⟨hx, hy⟩
     simp only [dagExpandSetA, dagExpandSetB, hℓ] at hx hy
     rw [ha] at hx
     rw [hb] at hy
@@ -705,7 +641,7 @@ private theorem dagExpand_edge_leaf [Nonempty O] {t : ℕ}
           (protoSub u).proto.leafCount_pos
       refine .inr ⟨w, w, hrank, hrank, fun x y h => ?_⟩
       obtain ⟨⟨_, hx2⟩, ⟨_, hy2⟩⟩ := extractRun x y h
-      refine .inl ((dagExpand_lt_iff P j₀ w x y).2 ⟨?_, ?_⟩)
+      refine .inl ⟨?_, ?_⟩
       · dsimp only [w, dagExpandSetA]
         rw [hout]
         exact ⟨hx2, trivial⟩
@@ -723,37 +659,22 @@ private theorem dagExpand_step_edgeNode [Nonempty O] {t : ℕ}
   let o₀ : O := Classical.arbitrary O
   cases hℓ : (P.step j).leafOutput ℓ with
   | none =>
-    exact .inl ⟨o₀, fun x y h => by
-      obtain ⟨hx, _⟩ := (dagExpand_lt_iff P j₀ (.edgeNode j ℓ u) x y).1 h
-      simp [dagExpandSetA, hℓ] at hx⟩
+    exact .inl ⟨o₀, fun x y ⟨hx, _⟩ => by simp [dagExpandSetA, hℓ] at hx⟩
   | some sℓ =>
     cases sℓ with
     | inr o =>
-      exact .inl ⟨o₀, fun x y h => by
-        obtain ⟨hx, _⟩ := (dagExpand_lt_iff P j₀ (.edgeNode j ℓ u) x y).1 h
-        simp [dagExpandSetA, hℓ] at hx⟩
+      exact .inl ⟨o₀, fun x y ⟨hx, _⟩ => by simp [dagExpandSetA, hℓ] at hx⟩
     | inl i =>
       rcases protoStep u with ⟨z, hz⟩ | ⟨u₀, u₁, hl₀, hl₁, hcov⟩
       · exact dagExpand_edge_leaf hP hleaf_lt hℓ u hz
       · refine .inr ⟨.edgeNode j ℓ u₀, .edgeNode j ℓ u₁, Nat.add_lt_add_left hl₀ _,
-          Nat.add_lt_add_left hl₁ _, fun x y h => ?_⟩
-        obtain ⟨hx, hy⟩ := (dagExpand_lt_iff P j₀ (.edgeNode j ℓ u) x y).1 h
+          Nat.add_lt_add_left hl₁ _, fun x y ⟨hx, hy⟩ => ?_⟩
         simp only [dagExpandSetA, dagExpandSetB, hℓ] at hx hy
         rcases hcov x hx.2 y hy.2 with h0 | h1
-        · refine .inl ((dagExpand_lt_iff P j₀ (.edgeNode j ℓ u₀) x y).2 ⟨?_, ?_⟩)
-          · dsimp only [dagExpandSetA]
-            rw [hℓ]
-            exact ⟨hx.1, h0.1⟩
-          · dsimp only [dagExpandSetB]
-            rw [hℓ]
-            exact ⟨hy.1, h0.2⟩
-        · refine .inr ((dagExpand_lt_iff P j₀ (.edgeNode j ℓ u₁) x y).2 ⟨?_, ?_⟩)
-          · dsimp only [dagExpandSetA]
-            rw [hℓ]
-            exact ⟨hx.1, h1.1⟩
-          · dsimp only [dagExpandSetB]
-            rw [hℓ]
-            exact ⟨hy.1, h1.2⟩
+        · exact .inl ⟨by simpa [dagExpandSetA, hℓ] using ⟨hx.1, h0.1⟩,
+            by simpa [dagExpandSetB, hℓ] using ⟨hy.1, h0.2⟩⟩
+        · exact .inr ⟨by simpa [dagExpandSetA, hℓ] using ⟨hx.1, h1.1⟩,
+            by simpa [dagExpandSetB, hℓ] using ⟨hy.1, h1.2⟩⟩
 
 private theorem card_dagExpandV_le {t : ℕ}
     (P : DagProtocol X Y O k) (j₀ : Fin k) (ht : P.depth ≤ t) :
@@ -821,11 +742,9 @@ theorem DagProtocol.Solves.exists_triangleDag {X Y O : Type*} [Nonempty O] {k t 
       cases v with
       | rootNode u => exact dagExpand_step_rootNode hroot hP hleaf_lt u
       | edgeNode j ℓ u => exact dagExpand_step_edgeNode hP hleaf_lt j ℓ u
-    exact ⟨Fintype.card (DagExpandV P j₀),
-      TriangleDag.ofRanked (dagExpandRank P j₀ (2 ^ (t + 1))) (dagExpandAliceW P j₀)
-        (dagExpandBobW P j₀) (.rootNode (.here (P.step j₀)))
-        (fun x y => (dagExpand_lt_iff P j₀ (.rootNode (.here (P.step j₀))) x y).2
-          ⟨trivial, trivial⟩) hstep,
-      card_dagExpandV_le P j₀ ht⟩
+    let RD : RectangleDag R (Fintype.card (DagExpandV P j₀)) :=
+      RectangleDag.ofRanked (dagExpandRank P j₀ (2 ^ (t + 1))) (dagExpandSetA P j₀)
+        (dagExpandSetB P j₀) (.rootNode (.here (P.step j₀))) (fun _ _ => ⟨trivial, trivial⟩) hstep
+    exact ⟨Fintype.card (DagExpandV P j₀), RD.toTriangleDag, card_dagExpandV_le P j₀ ht⟩
 
 end Cslib.Communication.Lifting

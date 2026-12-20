@@ -290,8 +290,8 @@ theorem alphabet_cardinalities [Fintype V] {b : ℕ} (hV : Fintype.card V = 2 ^ 
 
 /-- Exact alphabet sizes and the source-class separation of [Aggarwal2026STOC], Theorem 1.1.
 The alphabets are finite-field alphabets of the indicated cardinalities, before choosing
-bijections to bit strings. The constant field-operation bound is tracked in
-[issue #2524](https://github.com/cslib-community/cslib-frontier/issues/2524). -/
+bijections to bit strings. The constant field-operation bound is proved in
+`CslibFrontier.Crypto.Protocols.SecretSharing.ImperfectRandomness.FieldOps`. -/
 theorem sharing_at_bit_size [Field V] [Fintype V] [DecidableEq V]
     {b : ℕ} (hb : 2 ≤ b) (hV : Fintype.card V = 2 ^ b) :
     Fintype.card (PaddedKey V) = 2 ^ (b + 2) ∧

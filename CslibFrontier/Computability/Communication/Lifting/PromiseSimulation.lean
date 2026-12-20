@@ -12,6 +12,8 @@ public import CslibFrontier.Computability.Communication.Lifting.ComparisonSimula
 import CslibFrontier.Computability.Communication.Lifting.ComparisonSplit
 import CslibFrontier.Computability.Communication.Lifting.PromiseColumns
 import CslibFrontier.Computability.Communication.Lifting.PromiseRows
+import Mathlib.Tactic.NormNum
+import CslibFrontier.Computability.Communication.Announce
 
 /-!
 # Constant-overhead deterministic-to-real lifting for promise relations
@@ -101,7 +103,10 @@ theorem exists_index_core (p : RealProtocol (ι → IndexAddress) (ι → IndexA
   have hj : 2 ^ j ∣ #(univ : Finset X) := by
     rw [card_univ, Fintype.card_prod, Fintype.card_fin]
     exact Nat.dvd_mul_left _ _
-  obtain ⟨L, H, q, hl, hL, hH, hq, hrun⟩ := exists_dense_comparison_split P hc univ hj
+  obtain ⟨L, H, q, hl, hL, hH, hq, hrun⟩ :=
+    exists_split_of_bounds (ε := 1 / 32) (R := 9 / 4) (B₀ := 16)
+      (by norm_num) (by norm_num) (by norm_num) (by norm_num) P hc univ hj
+  simp only [inter_univ, show (1 - 1 / 32 : ℝ) = 31 / 32 by norm_num] at hrun
   simp only [card_univ] at hL
   obtain ⟨I, s, w, hcost, hrows⟩ :=
     exists_promise_rows (Nat.pos_of_ne_zero h) rfl L H hl hL hH
@@ -124,8 +129,7 @@ theorem exists_index_core (p : RealProtocol (ι → IndexAddress) (ι → IndexA
     omega
   · let table := encodeTable I e (s (k x)) (w (k x)) y
     obtain ⟨T, hT, W, _, _, hw, hwc, hd, hrect⟩ :=
-      hrun (S x) (subset_univ _) (hs x).1 (hs x).2.1 (probeColumns table)
-        (card_probeColumns_pos table)
+      hrun (S x) (hs x).2.1 (probeColumns table)
     obtain ⟨f, hf, hsmall, hsupp⟩ := (hs x).2.2 T hT hd
     obtain ⟨r, b, hfpos, hb, hprobe⟩ := exists_probe_hit f hf table W hw hwc hsmall z
     obtain ⟨a, ha, hin, hout⟩ := hsupp r hfpos

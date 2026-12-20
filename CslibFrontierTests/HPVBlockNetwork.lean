@@ -62,6 +62,49 @@ example (σ : MultiTapePTM.Schedule 1 2) :
     walk.maxDegreeLE_blockNetwork _ _ σ, walk.loopless_blockNetwork _ _ σ,
     walk.tensor_blockNetwork_le _ _ σ⟩
 
+-- Executable checks under strict `module` opacity: `Fintype.card`, computable `DecidableEq`
+-- separation across `control` vs `window` and all fields (`interval`, `tape`, `entry`),
+-- `blockEdgeEquiv`, and `edgeTarget` on concrete control edges.
+example :
+    Fintype.card (MultiTapePTM.BlockEdge 2 3) = 21 ∧
+      (MultiTapePTM.BlockEdge.control (k := 2) (q := 3) 0 ≠ .window 0 0 0) ∧
+      (MultiTapePTM.BlockEdge.control (k := 2) (q := 3) 0 ≠ .control 1) ∧
+      (MultiTapePTM.BlockEdge.window (k := 2) (q := 3) 0 0 0 ≠ .window 1 0 0) ∧
+      (MultiTapePTM.BlockEdge.window (k := 2) (q := 3) 0 0 0 ≠ .window 0 1 0) ∧
+      (MultiTapePTM.BlockEdge.window (k := 2) (q := 3) 0 0 0 ≠ .window 0 0 1) ∧
+      (MultiTapePTM.blockEdgeEquiv 2 3 (.control 2) : ℕ) = 2 ∧
+      (MultiTapePTM.blockEdgeEquiv 2 3 (.window 1 1 2) : ℕ) = 14 ∧
+      MultiTapePTM.edgeTarget (fun _ _ => 0) (.control (k := 2) (q := 3) 0) = .inl 1 ∧
+      MultiTapePTM.edgeTarget (fun _ _ => 0) (.control (k := 2) (q := 3) 2) =
+        .inr (.control 2) := by
+  decide
+
+-- Concrete `edgeTarget` checks on `window` edges (schedule `43` moves the single work head right
+-- in interval `0`, so window entry `2` reaches interval `1` while window entry `0` terminates at
+-- its sink).
+example :
+    MultiTapePTM.edgeTarget (MultiTapePTM.scheduleOfNat 1 2 43) (.window 0 0 2) = .inl 1 ∧
+      MultiTapePTM.edgeTarget (MultiTapePTM.scheduleOfNat 1 2 43) (.window 0 0 0) =
+        .inr (.window 0 0 0) := by
+  have h1 : MultiTapePTM.firstAfter
+      (MultiTapePTM.InWindow (MultiTapePTM.scheduleOfNat 1 2 43) 0
+        (MultiTapePTM.portBlock (MultiTapePTM.scheduleOfNat 1 2 43) 0 0 2)) 0 = some 1 := by
+    rw [MultiTapePTM.firstAfter_eq_some_iff]
+    refine ⟨by decide, ?_, fun j h0 h1 => by omega⟩
+    rw [← MultiTapePTM.inWindowNum_iff]
+    decide
+  have h0 : MultiTapePTM.firstAfter
+      (MultiTapePTM.InWindow (MultiTapePTM.scheduleOfNat 1 2 43) 0
+        (MultiTapePTM.portBlock (MultiTapePTM.scheduleOfNat 1 2 43) 0 0 0)) 0 = none := by
+    rw [MultiTapePTM.firstAfter_eq_none_iff]
+    intro j hj
+    have hj1 : j = 1 := Fin.ext (by omega)
+    subst hj1
+    rw [← MultiTapePTM.inWindowNum_iff]
+    decide
+  exact ⟨by simp only [MultiTapePTM.edgeTarget, h1, Option.elim_some],
+    by simp only [MultiTapePTM.edgeTarget, h0, Option.elim_none]⟩
+
 end CslibFrontierTests.HPVBlockNetwork
 
 /-! Explicit block-counting networks of concrete fair-coin machines: the letter numbering on
@@ -162,6 +205,23 @@ example (σ : Schedule 0 1) :
     (by norm_num)
   rw [show Nat.log 2 2 = 1 by decide] at h
   simpa using h
+
+-- Boundary checks: `card_letter_le_two_pow` holds at `b = 0`,
+-- `sum_contraction_explicitBlockNetwork` requires only `e : S ≃ Fin 1` without `[Finite S]`,
+-- and `admissible_explicitBlockNetwork` holds at tight `q * b = 3 * t`
+-- (`t = 2, b = 2, q = 3`, `¬ (6 ≤ 2 * 2)`).
+example {S : Type} (M : MultiTapePTM 0 Bool S) (e : S ≃ Fin 1) (σ : Schedule 0 3) :
+    (1 + 1) * (0 ^ (0 + 1) * 3) + 3 ^ 0 ≤ 2 ^ letterBits 0 1 0 ∧
+    ∑ τ : Schedule 0 1, (M.explicitBlockNetwork [] 2 τ e).contraction = M.acceptCount [] (1 * 2) ∧
+    (emitCoin.explicitBlockNetwork [] 2 σ (Equiv.ofUnique Unit (Fin 1))).numEdges ≤
+      6 * (3 * 0 + 1) * (1 + 0 + 4) * 2 := by
+  have hb : 2 ≤ 3 * Nat.log 2 2 := by
+    simpa [show Nat.clog 2 (2 + 2) = 2 by decide] using
+      Nat.clog_two_add_two_le_three_mul_log_two (le_refl 2)
+  refine ⟨card_letter_le_two_pow (k := 0) (s := 1) (b := 0),
+    M.sum_contraction_explicitBlockNetwork [] 2 e one_pos, ?_⟩
+  exact (emitCoin.admissible_explicitBlockNetwork [] 2 σ (Equiv.ofUnique Unit (Fin 1)) hb
+    (by decide)).2.1
 
 end CslibFrontierTests.HPVExplicitBlockNetwork
 

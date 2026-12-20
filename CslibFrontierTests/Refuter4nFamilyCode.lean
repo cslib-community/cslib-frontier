@@ -82,22 +82,23 @@ private def imageMem (b N E n : ℕ) (P : PackedState) (c : ℕ) : ℕ :=
 
 /-! ### `candidateCode` -/
 
-private def candStart {n : ℕ} (C : Circuit (fullSignature 2 Bool) n 1) (W : FamilyWords) (i : ℕ) :
-    Data 48 :=
+private def candStart {n : ℕ} (C : Circuit (fullSignature 2 Bool) n 1) (d : ℕ) (W : FamilyWords)
+    (i : ℕ) : Data 48 :=
   ⟨fun r => if r = SReg.base then (layout C).base else if r = SReg.argN then nameBound C
     else if r = SReg.numE then eqnBound C else if r = SReg.numIn then n
     else if r = SReg.free then W.free else if r = SReg.fixed then W.fixed
     else if r = SReg.pin₁ then W.pin₁ else if r = SReg.row₁ then W.row₁
     else if r = SReg.pin₂ then W.pin₂ else if r = SReg.row₂ then W.row₂
-    else if r = SReg.index then i else 300 + 7 * r.val,
+    else if r = SReg.index then i else if r = SReg.dim then d
+    else if r = SReg.limit then 2 ^ d else 300 + 7 * r.val,
     fun a => if a < (layout C).base then (Data.init (encode C) : Data 48).mem a
       else imageMem (layout C).base (nameBound C) (eqnBound C) n (initialPacked C) a⟩
 
 private def candCheck {n : ℕ} (C : Circuit (fullSignature 2 Bool) n 1) (d : ℕ) (W : FamilyWords)
     (i : ℕ) : Bool :=
-  let x₀ := candStart C W i
+  let x₀ := candStart C d W i
   let pt := pCandidateWord (nameBound C) (initialPacked C) (W.assign (nameBound C) d i)
-  match (candidateCode d).eval 16 200 x₀ with
+  match candidateCode.eval 16 200 x₀ with
   | some (y, t) => decide (t ≤ pointTime (nameBound C) n + circuitEvalTime C.size) &&
       y.regs SReg.point == pt &&
       y.regs SReg.value == (C.eval fullInterpretation (fun j => pt.testBit j) 0).toNat &&
@@ -108,7 +109,7 @@ private def candCheck {n : ℕ} (C : Circuit (fullSignature 2 Bool) n 1) (d : �
 
 private def valueOf {n : ℕ} (C : Circuit (fullSignature 2 Bool) n 1) (d : ℕ) (W : FamilyWords)
     (i : ℕ) : ℕ :=
-  match (candidateCode d).eval 16 200 (candStart C W i) with
+  match candidateCode.eval 16 200 (candStart C d W i) with
   | some (y, _) => y.regs SReg.value
   | none => 2
 
@@ -172,7 +173,8 @@ private def famCheck (N E : ℕ) (P : PackedState) : Bool :=
 private def pointCheck (N E d : ℕ) (P : PackedState) : Bool :=
   match familyCode.eval 12 2000 (famStart 20 N E P) with
   | some (y, _) => (List.range (2 ^ d)).all fun i =>
-      match (candidateCode d).eval 12 2000 (y.set SReg.index i) with
+      let y' := ((y.set SReg.index i).set SReg.dim d).set SReg.limit (2 ^ d)
+      match candidateCode.eval 12 2000 y' with
       | some (z, t) =>
         z.regs SReg.point == pCandidateWord N P ((pFamilyWords N E P).assign N d i) &&
           z.regs SReg.value == z.regs SReg.point % 2 &&

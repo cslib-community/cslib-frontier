@@ -46,11 +46,9 @@ the averaging argument (`PublicCoin.distributionalComplexity_le_ecomplexity`) an
 * [A. C.-C. Yao, *Probabilistic computations: toward a unified measure of complexity*][Yao1977]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Communication
-
-open Probability
 
 variable {X Y Z : Type*}
 
@@ -138,8 +136,7 @@ theorem ecomplexityFun_eq_iSup_distributionalComplexity [Finite X] [Finite Y] [N
     (f : X → Y → Z) :
     ecomplexityFun ε f = ⨆ ν : PMF (X × Y),
       Protocol.distributionalComplexity ε (fun x y z => f x y = z) ν := by
-  simpa only [ecomplexityFun, ecomplexity_eq_randomizedCost, Set.univ_prod_univ,
-    RandomizedCost.ecomplexityFun, Protocol.distributionalComplexity] using
+  simpa only [ecomplexityFun_eq_randomizedCost, Protocol.distributionalComplexity] using
     (Protocol.randomizedCost X Y Z).ecomplexityFun_eq_iSup_distributionalComplexity
       ⟨.output (Classical.arbitrary Z), rfl⟩ (fun q => f q.1 q.2)
 

@@ -26,15 +26,13 @@ import CslibFrontier.Computability.Circuit.Boolean.NCCollapse
 import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
 import CslibFrontier.Computability.Circuit.Encoding.PolyTime
 import CslibFrontier.Computability.Circuit.Simps
+import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds.AmplifiedMACircuit
 import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds.DeMorganVerify
 import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds.LinearReduction
-import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Amplification
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.EasyWitnessLemma
-import CslibFrontier.Computability.Complexity.Classes.EasyWitness.NEXPEqEXP
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.FineNondeterministicExponentialTime
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.NondeterministicExponentialTime
 import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.CircuitFact31
-import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Compilation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
@@ -54,7 +52,8 @@ import Mathlib.Tactic.Ring
 # Williams Exact-SAT and IKW Subexponential-CAPP Lower-Bound Bridges for `P/poly` and `NCᵏ`
 
 This module formalizes two PCP-free algorithm-to-lower-bound bridges on canonical
-`Turing.MultiTapeTM` (`ComputableInO`) and non-uniform De Morgan circuit (`PPoly`, `NC k`) models:
+`Turing.MultiTapeTM` (`ComputableInOWithOutput`) and non-uniform De Morgan circuit (`PPoly`, `NC k`)
+models:
 
 1. **Exact-`CircuitSAT` regime (`2 ^ n / n ^ ω(1)`)** ([Williams2010], Theorem 1.1 & Theorem 3.2;
    [Williams2014], Theorem 3.2 & Section 5; [Zak1983]):
@@ -130,7 +129,7 @@ namespace Cslib.Complexity.AlgorithmsToLowerBounds
 open Turing.MultiTapeTM Cslib.Circuits Cslib.Circuits.Boolean
 open Cslib.Complexity Cslib.Logic.PL Filter
 
-attribute [local irreducible] ComputableInO
+attribute [local irreducible] ComputableInOWithOutput
 
 /-! ### 1. Faithful algorithmic predicates and asymptotic helpers -/
 
@@ -139,7 +138,7 @@ polynomial-size De Morgan circuits ([Williams2010], Theorem 1.1). -/
 @[expose] def HasSuperpolySavingsDeMorganSAT : Prop :=
   ∀ d_s : ℕ, ∃ (sat : (Σ n, Circuit Boolean.signature n 1) → Bool)
       (T S : (Σ n, Circuit Boolean.signature n 1) → ℕ),
-    ComputableInO sat (Boolean.encCircuit 1) encBool T S ∧
+    ComputableInOWithOutput sat (Boolean.encCircuit 1) encBool T S ∧
     (∀ c, c.2.size ≤ (c.1 + 1) ^ d_s → (sat c = true ↔ c ∈ CircuitSAT)) ∧
     ∀ a : ℕ, ∃ M : ℕ, ∀ c, M ≤ c.1 → c.2.size ≤ (c.1 + 1) ^ d_s →
       T c ≤ 2 ^ c.1 / (c.1 + 1) ^ a
@@ -149,7 +148,7 @@ polynomial-size, depth-`O((log n) ^ k)` (`NCᵏ`) De Morgan circuits. -/
 @[expose] def HasSuperpolySavingsNCSAT (k : ℕ) : Prop :=
   ∀ d_s c_d : ℕ, ∃ (sat : (Σ n, Circuit Boolean.signature n 1) → Bool)
       (T S : (Σ n, Circuit Boolean.signature n 1) → ℕ),
-    ComputableInO sat (Boolean.encCircuit 1) encBool T S ∧
+    ComputableInOWithOutput sat (Boolean.encCircuit 1) encBool T S ∧
     (∀ c, c.2.size ≤ (c.1 + 1) ^ d_s → c.2.depth ≤ c_d * (Nat.log 2 c.1 + 1) ^ k →
       (sat c = true ↔ c ∈ CircuitSAT)) ∧
     ∀ a : ℕ, ∃ M : ℕ, ∀ c, M ≤ c.1 → c.2.size ≤ (c.1 + 1) ^ d_s →
@@ -160,7 +159,7 @@ polynomial-size, depth-`O((log n) ^ k)` (`NCᵏ`) De Morgan circuits. -/
 @[expose] def HasForallSubexpDeMorganCAPP : Prop :=
   ∀ d_s r_exp : ℕ, 1 ≤ r_exp → ∃ (est : (Σ n, Circuit Boolean.signature n 1) → ℚ)
       (T S : (Σ n, Circuit Boolean.signature n 1) → ℕ) (C : ℕ),
-    ComputableInO est (Boolean.encCircuit 1) encRat T S ∧
+    ComputableInOWithOutput est (Boolean.encCircuit 1) encRat T S ∧
     ∀ c, c.2.size ≤ (c.1 + 1) ^ d_s →
       |est c - (c.2.satCount Boolean.interpretation : ℚ) / (2 : ℚ) ^ c.1| ≤ 1 / 6 ∧
       T c ≤ C * 2 ^ Nat.nthRoot r_exp c.1 + C
@@ -171,7 +170,7 @@ polynomial-size, depth-`O((log n) ^ k)` (`NCᵏ`) De Morgan circuits. -/
 @[expose] def HasForallSubexpNCCAPP (k : ℕ) : Prop :=
   ∀ d_s c_d r_exp : ℕ, 1 ≤ r_exp → ∃ (est : (Σ n, Circuit Boolean.signature n 1) → ℚ)
       (T S : (Σ n, Circuit Boolean.signature n 1) → ℕ) (C : ℕ),
-    ComputableInO est (Boolean.encCircuit 1) encRat T S ∧
+    ComputableInOWithOutput est (Boolean.encCircuit 1) encRat T S ∧
     ∀ c, c.2.size ≤ (c.1 + 1) ^ d_s → c.2.depth ≤ c_d * (Nat.log 2 c.1 + 1) ^ k →
       |est c - (c.2.satCount Boolean.interpretation : ℚ) / (2 : ℚ) ^ c.1| ≤ 1 / 6 ∧
       T c ≤ C * 2 ^ Nat.nthRoot r_exp c.1 + C
@@ -213,7 +212,7 @@ private theorem exists_monotone_eval_NC {k : ℕ} (hEval_NC : circuitEvalLanguag
       ∀ N : ℕ, ∃ U : Circuit Boolean.signature N 1,
         U.Computes Boolean.interpretation (single (circuitEvalLanguage.slice N)) ∧
         U.size ≤ sE_fn N ∧ U.depth ≤ dE_fn N := by
-  obtain ⟨cE, sE_raw, hsE_poly, hU_raw⟩ := hEval_NC
+  obtain ⟨cE, sE_raw, hsE_poly, hU_raw⟩ := PolylogDepth.mem_iff.1 hEval_NC
   obtain ⟨CE, dE_exp, hsE_le⟩ := polynomiallyBounded_iff_le.mp hsE_poly
   refine ⟨cE, CE, dE_exp,
     fun _ _ h => Nat.mul_le_mul_left CE (Nat.pow_le_pow_left (Nat.add_le_add_right h 1) dE_exp),
@@ -488,9 +487,9 @@ private theorem mem_NTIME_div_pow_of_sat_query {H : Set (List Bool)} {q : List B
     {T_sat S_sat : (Σ n, Circuit Boolean.signature n 1) → ℕ} {c e M_sat : ℕ}
     (hℓ_pb : PolynomiallyBounded ℓ_of) (hTℓ : PolyBounded (fun a => (encBits a).length) Tℓ)
     (hTq : PolyBounded (fun a => (encProd encBits encBits a).length) Tq)
-    (hLO : ComputableInO (fun x : List Bool => ℓ_of x.length) encBits encUnary Tℓ Sℓ)
-    (hqO : ComputableInO query (encProd encBits encBits) (Boolean.encCircuit 1) Tq Sq)
-    (hsatO : ComputableInO sat (Boolean.encCircuit 1) encBool T_sat S_sat)
+    (hLO : ComputableInOWithOutput (fun x : List Bool => ℓ_of x.length) encBits encUnary Tℓ Sℓ)
+    (hqO : ComputableInOWithOutput query (encProd encBits encBits) (Boolean.encCircuit 1) Tq Sq)
+    (hsatO : ComputableInOWithOutput sat (Boolean.encCircuit 1) encBool T_sat S_sat)
     (hq_le : ∀ x, q x ≤ x.length + c * Nat.log 2 (x.length + 2) + c)
     (hquery_fst : ∀ x w, (query (x, w)).1 = max (q x) (x.length + 1))
     (hM_sat : ∀ x w, M_sat ≤ (query (x, w)).1 →
@@ -957,27 +956,6 @@ end ExactSATBridges
 
 section SubexpCAPPBridges
 
-private theorem satCount_pad_take {n P₀ pad : ℕ} (hn : n = P₀ + pad)
-    (C : Circuit Boolean.signature n 1) (f : BitString P₀ → Bool)
-    (hf : ∀ r : BitString n,
-      C.eval Boolean.interpretation r 0 = f (fun i => r ⟨i.val, by omega⟩)) :
-    C.satCount Boolean.interpretation =
-      (Finset.univ.filter fun r₀ : BitString P₀ => f r₀ = true).card * 2 ^ pad := by
-  classical
-  let e : BitString n ≃ BitString P₀ × BitString pad :=
-    (Equiv.piCongrLeft' (fun _ => Bool) (finCongr hn)).trans (Fin.appendEquiv P₀ pad).symm
-  unfold Circuit.satCount
-  have hbij : (Finset.univ.filter fun r : BitString n =>
-      C.eval Boolean.interpretation r 0 = true).card =
-      ((Finset.univ.filter fun r₀ : BitString P₀ => f r₀ = true) ×ˢ
-        (Finset.univ : Finset (BitString pad))).card := by
-    refine Finset.card_equiv e fun r => ?_
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_product, and_true, hf]
-    have hfst : (e r).1 = fun i : Fin P₀ => r ⟨i.val, by omega⟩ := funext fun _ => rfl
-    rw [hfst]
-  rw [hbij, Finset.card_product, Finset.card_univ, Fintype.card_pi, Fintype.card_bool,
-    Finset.prod_const, Finset.card_univ, Fintype.card_fin]
-
 /-- Amplified `(7 / 8, 1 / 8)` uniform De Morgan `MA` circuit environment for `expLazyDiagonal 1`
 under `NEXP ⊆ P/poly` ([ImpagliazzoKabanetsWigderson2002]; [Williams2014], Theorem 5.2). -/
 private theorem exists_amplified_MA_env (hNEXP_PPoly : NEXP encBits ⊆ PPolyOn encBits) :
@@ -1000,104 +978,18 @@ private theorem exists_amplified_MA_env (hNEXP_PPoly : NEXP encBits ⊆ PPolyOn 
         (x ∉ expLazyDiagonal 1 → ∀ y : List Bool, y.length = Q →
           ((C_ma (delimit x ++ y)).satCount Boolean.interpretation : ℚ) /
             (2 : ℚ) ^ P ≤ (1 : ℚ) / 8) := by
-  have hH_MA : expLazyDiagonal 1 ∈ MA encBits := by
-    rw [← NEXP_eq_MA_of_NEXP_subset_PPoly fun L hL => mem_PPolyOn_encBits_iff.mp (hNEXP_PPoly hL)]
-    exact NE_subset_NEXP (mem_NE_iff.mpr ⟨24, expLazyDiagonal_mem_NTIME 1⟩)
-  obtain ⟨q_ma, hMA_all⟩ := mem_MA_iff_exists_forall_errorExponent.mp hH_MA
-  obtain ⟨p_ma, V, hV, hMA⟩ := hMA_all (Polynomial.C 3)
-  let q_pad (u : List Bool) : ℕ := p_ma.eval (undelimit u).length + (undelimit u).length + 1
-  let f_ma (s : List Bool × List Bool) : List Bool :=
-    [V (undelimit s.1,
-      (dropDelimited s.1).take (q_ma.eval (undelimit s.1).length) ++
-        s.2.take (p_ma.eval (undelimit s.1).length))]
-  have hf_ma_pt : ComputableInPolyTime f_ma (encProd encBits encBits) encBits :=
-    (show ComputableInPolyTime (fun s : List Bool × List Bool =>
-      V (undelimit s.1, (dropDelimited s.1).take (q_ma.eval (undelimit s.1).length) ++
-        s.2.take (p_ma.eval (undelimit s.1).length)))
-      (encProd encBits encBits) encBool by polytime).of_enc_eq fun _ => rfl
-  obtain ⟨C_ma, hC_code, hC_eval⟩ := CircuitValue.exists_uniformCircuitFamily
-    (n := q_pad) (m := fun _ => 1) (by polytime [q_pad]) (ComputableInPolyTime.const 1) hf_ma_pt
-  obtain ⟨cu, du, hCsize⟩ := (((show ComputableInPolyTime (fun l : List (Boolean.Op × List ℕ) =>
-    l.length) (encList Boolean.encGate) encUnary by polytime).comp hC_code.fst').of_enc_eq
-      fun u => congrArg encUnary (Circuit.length_code_fst (C_ma u)).symm)
-    |>.polyBounded_length.exists_le
+  obtain ⟨q_ma, p_ma, C_ma, C_v, hC_code, hC_sz, hC_gap⟩ :=
+    exists_amplified_MA_circuit_of_mem_NEXP hNEXP_PPoly
+      (NE_subset_NEXP (mem_NE_iff.mpr ⟨24, expLazyDiagonal_mem_NTIME 1⟩))
   obtain ⟨C_p, d_p, hCp⟩ := polynomiallyBounded_iff_le.mp
     (show PolynomiallyBounded (fun n => p_ma.eval n + n + 1) by fun_prop)
   obtain ⟨C_q, d_q, hCq⟩ := polynomiallyBounded_iff_le.mp (PolynomiallyBounded.polynomial_eval q_ma)
-  refine ⟨q_ma, p_ma, C_ma, max cu du, C_p, d_p, C_q, d_q, hC_code, hCp, hCq,
-    fun x y hy => ?_, fun x => ?_⟩
-  · have h1 : (C_ma (delimit x ++ y)).size ≤ cu * ((delimit x ++ y).length + 1) ^ du := by
-      simpa only [encUnary_apply, List.length_replicate, encBits_apply] using
-        hCsize (delimit x ++ y)
-    have hulen : (delimit x ++ y).length ≤ 2 * x.length + 1 + C_q * (x.length + 1) ^ d_q := by
-      have hlen : (delimit x ++ y).length = 2 * x.length + 1 + y.length := by enc_len
-      have := hCq x.length
-      omega
-    exact (h1.trans (Nat.mul_le_mul (le_max_left _ _)
-      ((Nat.pow_le_pow_left (by omega) du).trans
-        (Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_right _ _))))).trans (Nat.le_add_right _ _)
-  · let Q := q_ma.eval x.length
-    let P₀ := p_ma.eval x.length
-    let pad := x.length + 1
-    have hsat_of_y (y : List Bool) (hy : y.length = Q) :
-        (C_ma (delimit x ++ y)).satCount Boolean.interpretation =
-          (Finset.univ.filter fun r₀ : BitString P₀ => V (x, y ++ List.ofFn r₀) = true).card *
-            2 ^ pad := by
-      have hqp_eq : q_pad (delimit x ++ y) = P₀ + pad := by
-        simp only [q_pad, undelimit_delimit_append, P₀, pad, Nat.add_assoc]
-      refine satCount_pad_take hqp_eq (C_ma (delimit x ++ y)) _ fun r => ?_
-      rw [hC_eval (delimit x ++ y)]
-      simp only [f_ma, Fin.val_zero, List.getD_cons_zero, undelimit_delimit_append,
-        dropDelimited_delimit_append]
-      rw [List.take_of_length_le hy.le]
-      congr 3
-      refine List.ext_getElem
-        (by simp only [List.length_take, List.length_ofFn, P₀]; omega)
-        fun i hi₁ hi₂ => by simp only [List.getElem_take, List.getElem_ofFn]
-    have hP_eq : p_ma.eval x.length + x.length + 1 = P₀ + pad := by dsimp only [P₀, pad]; omega
-    constructor
-    · intro hxH
-      obtain ⟨y₀, hy₀⟩ := (hMA x).1 hxH
-      have hy₀_len : (List.ofFn y₀).length = Q := by
-        simpa only [encBits_apply] using List.length_ofFn
-      refine ⟨List.ofFn y₀, hy₀_len, ?_⟩
-      have herr : 8 * (Finset.univ.filter fun r₀ : BitString P₀ =>
-          V (x, List.ofFn y₀ ++ List.ofFn r₀) = false).card ≤ 2 ^ P₀ := by
-        simp only [ErrorExponentAt, Polynomial.eval_C, encBits_apply, Bool.not_true] at hy₀
-        convert hy₀ using 2
-        exact congrArg Finset.card (Finset.filter_congr fun _ _ => Iff.rfl)
-      have hsplit : (Finset.univ.filter fun r₀ : BitString P₀ =>
-            V (x, List.ofFn y₀ ++ List.ofFn r₀) = true).card +
-          (Finset.univ.filter fun r₀ : BitString P₀ =>
-            V (x, List.ofFn y₀ ++ List.ofFn r₀) = false).card = 2 ^ P₀ := by
-        simpa only [Bool.not_eq_true, Finset.card_univ, Fintype.card_fun, Fintype.card_bool,
-          Fintype.card_fin] using Finset.card_filter_add_card_filter_not
-          (s := (Finset.univ : Finset (BitString P₀)))
-          (p := fun r₀ => V (x, List.ofFn y₀ ++ List.ofFn r₀) = true)
-      have hgoodQ : (7 : ℚ) * (2 : ℚ) ^ P₀ ≤
-          8 * ((Finset.univ.filter fun r₀ : BitString P₀ =>
-            V (x, List.ofFn y₀ ++ List.ofFn r₀) = true).card : ℚ) := by
-        exact_mod_cast (by omega : 7 * 2 ^ P₀ ≤ 8 * _)
-      rw [hP_eq, le_div_iff₀ (by positivity), hsat_of_y _ hy₀_len, Nat.cast_mul, Nat.cast_pow,
-        Nat.cast_ofNat, pow_add (2 : ℚ) P₀ pad]
-      have := mul_le_mul_of_nonneg_right hgoodQ (by positivity : (0 : ℚ) ≤ (2 : ℚ) ^ pad)
-      linarith
-    · intro hxnot y hy
-      let y₀ : Fin Q → Bool := fun i => y[i.val]'(by rw [hy]; exact i.isLt)
-      have hy₀_eq : List.ofFn y₀ = y :=
-        List.ext_getElem (by simp [hy, Q]) fun i _ _ => by simp [y₀]
-      have herr : 8 * (Finset.univ.filter fun r₀ : BitString P₀ =>
-          V (x, y ++ List.ofFn r₀) = true).card ≤ 2 ^ P₀ := by
-        have h := (hMA x).2 hxnot y₀
-        simp only [ErrorExponentAt, Polynomial.eval_C, encBits_apply, hy₀_eq, Bool.not_false] at h
-        convert h using 2
-        exact congrArg Finset.card (Finset.filter_congr fun _ _ => Iff.rfl)
-      rw [hP_eq, div_le_iff₀ (by positivity), hsat_of_y y hy, Nat.cast_mul, Nat.cast_pow,
-        Nat.cast_ofNat, pow_add (2 : ℚ) P₀ pad]
-      have herrQ : 8 * ((Finset.univ.filter fun r₀ : BitString P₀ =>
-          V (x, y ++ List.ofFn r₀) = true).card : ℚ) ≤ (2 : ℚ) ^ P₀ := by exact_mod_cast herr
-      have := mul_le_mul_of_nonneg_right herrQ (by positivity : (0 : ℚ) ≤ (2 : ℚ) ^ pad)
-      linarith
+  refine ⟨q_ma, p_ma, C_ma, C_v, C_p, d_p, C_q, d_q, hC_code, hCp, hCq, fun x y hy => ?_, hC_gap⟩
+  have hulen : (delimit x ++ y).length ≤ 2 * x.length + 1 + C_q * (x.length + 1) ^ d_q := by
+    have hlen : (delimit x ++ y).length = 2 * x.length + 1 + y.length := by enc_len
+    have := hCq x.length
+    omega
+  exact (hC_sz (delimit x ++ y)).trans (by gcongr)
 
 /-- Contradicts `expLazyDiagonal 1 ∉ NTIME(2 ^ n)` given a nondeterministic verifier
 `chk ∘ est ∘ mk` whose witness length, circuit builder `mk`, and checker `chk` are polynomial-time
@@ -1110,7 +1002,7 @@ private theorem false_of_expLazyDiagonal_subexp_verifier
     (hℓ_pb : PolynomiallyBounded ℓ_len)
     (hℓ_pt : ComputableInPolyTime (fun x : List Bool => ℓ_len x.length) encBits encUnary)
     (hmk_pt : ComputableInPolyTime mk (encProd encBits encBits) encMid)
-    (hestO : ComputableInO est encMid encRes T_est S_est)
+    (hestO : ComputableInOWithOutput est encMid encRes T_est S_est)
     (hchk_pt : ComputableInPolyTime chk encRes encBool)
     (hlang : {x : List Bool | ∃ w : List Bool, w.length = ℓ_len x.length ∧
       chk (est (mk (x, w))) = true} = expLazyDiagonal 1)
@@ -1345,7 +1237,9 @@ theorem exists_mem_NEXP_notMem_NC_of_forall_subexp_NC_CAPP {k : ℕ}
         by linarith [(abs_le.mp (hBO.2 ▸ (hout_ok x w).1)).1]⟩
   exact false_of_expLazyDiagonal_subexp_verifier (ℓ_len := fun n => q_ma.eval n + L_E n)
     (chk := pairCheck) (by fun_prop) (ComputableInPolyTime.unary_add' (by polytime) hLE_x_pt)
-    hbad_out_pt ((hestO.comp (ComputableInO.fst _ _)).prod (hestO.comp (ComputableInO.snd _ _)))
+    hbad_out_pt
+      ((hestO.comp (ComputableInOWithOutput.fst _ _)).prod
+      (hestO.comp (ComputableInOWithOutput.snd _ _)))
     (by polytime [pairCheck]) hlang (C_p := C_p) (d_p := d_p) (K_t := 2 * C_est) (K_m := 2)
     fun x w _ => by
       dsimp only [Function.comp_apply]

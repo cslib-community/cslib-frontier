@@ -72,7 +72,7 @@ when `f` is constantly `z` only on rectangles with at most `K` entries
 * [E. Kushilevitz and N. Nisan, *Communication Complexity*][KushilevitzNisan1997]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Communication.Protocol
 
@@ -82,7 +82,7 @@ variable {X Y Z : Type*}
 
 /-- The leaf a protocol reaches when Alice holds `x` and Bob holds `y`, numbering the leaves from
 left to right. -/
-def leaf : (p : Protocol X Y Z) → X → Y → Fin p.leafCount
+@[expose] def leaf : (p : Protocol X Y Z) → X → Y → Fin p.leafCount
   | output _, _, _ => (0 : Fin 1)
   | alice send p₀ p₁, x, y =>
     cond (send x) (Fin.natAdd p₀.leafCount (p₁.leaf x y)) (Fin.castAdd p₁.leafCount (p₀.leaf x y))
@@ -90,14 +90,14 @@ def leaf : (p : Protocol X Y Z) → X → Y → Fin p.leafCount
     cond (send y) (Fin.natAdd p₀.leafCount (p₁.leaf x y)) (Fin.castAdd p₁.leafCount (p₀.leaf x y))
 
 /-- The label of each leaf, numbering the leaves from left to right. -/
-def leafOutput : (p : Protocol X Y Z) → Fin p.leafCount → Z
+@[expose] def leafOutput : (p : Protocol X Y Z) → Fin p.leafCount → Z
   | output z => fun _ => z
   | alice _ p₀ p₁ => Fin.append p₀.leafOutput p₁.leafOutput
   | bob _ p₀ p₁ => Fin.append p₀.leafOutput p₁.leafOutput
 
 /-- Alice's side of the rectangle of each leaf: the inputs of Alice consistent with the bits she
 sends on the path to the leaf. -/
-def leafAlice : (p : Protocol X Y Z) → Fin p.leafCount → Set X
+@[expose] def leafAlice : (p : Protocol X Y Z) → Fin p.leafCount → Set X
   | output _ => fun _ => Set.univ
   | alice send p₀ p₁ => Fin.append (fun i => {x | send x = false} ∩ p₀.leafAlice i)
       (fun i => {x | send x = true} ∩ p₁.leafAlice i)
@@ -105,7 +105,7 @@ def leafAlice : (p : Protocol X Y Z) → Fin p.leafCount → Set X
 
 /-- Bob's side of the rectangle of each leaf: the inputs of Bob consistent with the bits he sends
 on the path to the leaf. -/
-def leafBob : (p : Protocol X Y Z) → Fin p.leafCount → Set Y
+@[expose] def leafBob : (p : Protocol X Y Z) → Fin p.leafCount → Set Y
   | output _ => fun _ => Set.univ
   | alice _ p₀ p₁ => Fin.append p₀.leafBob p₁.leafBob
   | bob send p₀ p₁ => Fin.append (fun i => {y | send y = false} ∩ p₀.leafBob i)
@@ -249,7 +249,7 @@ theorem run_eq_leafOutput {i : Fin p.leafCount} (hx : x ∈ p.leafAlice i) (hy :
   rw [run_eq_leafOutput_leaf, leaf_eq_iff.mpr ⟨hx, hy⟩]
 
 /-- The labelled rectangle partition induced by the leaves of a protocol. -/
-def toRectanglePartition (p : Protocol X Y Z) : RectanglePartition X Y Z where
+@[expose] def toRectanglePartition (p : Protocol X Y Z) : RectanglePartition X Y Z where
   size := p.leafCount
   alice := p.leafAlice
   bob := p.leafBob

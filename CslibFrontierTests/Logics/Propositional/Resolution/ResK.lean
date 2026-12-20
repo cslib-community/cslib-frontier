@@ -343,6 +343,26 @@ theorem witness_resK_hierarchy :
   ⟨ResKHierarchy.resolution_vs_res2_exponential_separation (n := 650) (by omega),
    ResKHierarchy.resK_strict_hierarchy_superpolynomial (k := 2) (by omega) 3⟩
 
+/-- Concrete checks for `@[expose]` evaluation on `xorLiftClause`/`resKHierarchyCNF`,
+`card_blockSample`, `xorHeight_le`, and non-vacuous duplicate-literal `Clause.width ≤ 1` in
+`width_le_of_mem_restrictBy_xorLiftCNF`. -/
+theorem witness_xorLift_expose_and_width :
+    let ω₀ : Fin 1 → ResKHierarchy.BlockSample 1 := fun _ => ⟨0, fun _ => false⟩
+    let φ : CNF (Fin 1) := [[((0 : Fin 1), true), ((0 : Fin 1), true)]]
+    (ResKHierarchy.xorLiftClause 1 [((0 : Fin 1), true)]).length = 2 ∧
+    ResKHierarchy.resKHierarchyCNF 0 1 = ResKHierarchy.xorLiftCNF 0 (CNF.orderingExt 1) ∧
+    Fintype.card (ResKHierarchy.BlockSample 1) = 8 ∧
+    ResKHierarchy.xorHeight 1 1 1 ≤ 1 * ResKHierarchy.xorHeightConst 1 ∧
+    ((ResKHierarchy.xorLiftCNF 1 φ).restrictBy (ResKHierarchy.blockRestrict ω₀)) ≠ [] ∧
+    ∀ (ω : Fin 1 → ResKHierarchy.BlockSample 1) {c' : Clause (Fin 1 × Fin 2)},
+      c' ∈ (ResKHierarchy.xorLiftCNF 1 φ).restrictBy (ResKHierarchy.blockRestrict ω) →
+      c'.width ≤ 1 := by
+  intro ω₀ φ
+  refine ⟨by decide, rfl, by simp [ResKHierarchy.card_blockSample], ResKHierarchy.xorHeight_le 1 1,
+    by decide, fun ω c' hc' => ResKHierarchy.width_le_of_mem_restrictBy_xorLiftCNF
+      (φ := φ) (w := 1) (fun c hc => by simp only [φ, List.mem_singleton] at hc; subst hc; decide)
+      ω hc'⟩
+
 end CslibFrontierTests.Logics.Propositional.Resolution.ResKHierarchy
 end
 
@@ -375,11 +395,13 @@ theorem witness_normalizeDNF :
   exact (SBI.normalizeDNF_spec (k := 2) (by decide)).2
 
 /-- Concrete strictly-positive-LHS application of `sbiSwitching_prob_le` at `M = 2, k = 1, b = 1`
-on the 5-variable OR 1-DNF over `Fin 5` (`sbiHeight 2 1 1 = 4`, so the all-free restriction has
+on a 5-variable OR 1-DNF over `Fin 5` with a duplicated literal in term 0 (`t.length = 2 > 1`
+while `DNF.termWidth F = 1 ≤ 1`; `sbiHeight 2 1 1 = 4`, so the all-free restriction has
 decision-tree depth `5 > 4` and strictly positive probability). -/
 theorem witness_sbiSwitching :
     let F : DNF (Fin 5) :=
-      [[((0 : Fin 5), true)], [(1, true)], [(2, true)], [(3, true)], [(4, true)]]
+      [[((0 : Fin 5), true), ((0 : Fin 5), true)], [(1, true)], [(2, true)], [(3, true)],
+        [(4, true)]]
     0 < SBI.restrictProb 2 (fun ω : Fin 5 → Fin (2 * 2) =>
         ¬ SBI.HasShallowTree F (SBI.decodeRestrict 2 ω) (SBI.sbiHeight 2 1 1)) ∧
     SBI.restrictProb 2 (fun ω : Fin 5 → Fin (2 * 2) =>
@@ -414,12 +436,21 @@ theorem witness_wclause_damage :
         ((1 : ℕ) : ℝ) * (2 : ℝ) ^ 2 / (8 : ℝ) ^ 1 :=
   ⟨by decide, SBI.restrictProb_clause_damaged_le (M := 8) (q := 1) (by omega) _⟩
 
-/-- Concrete instantiation of `exists_unsat_expanding_wcnf` at `w = 8, n = 8`. -/
+/-- Concrete non-vacuous instantiation of `exists_unsat_expanding_wcnf` at `w = 8` and
+`n = 2 * SBI.expandDenom 8` (`n / SBI.expandDenom 8 = 2`), retaining both unsatisfiability and
+the variable-expansion lower bound. -/
 theorem witness_exists_unsat_expanding_wcnf :
-    ∃ Φ : Fin (2 ^ 8 * 8) → SBI.WClause 8 8, ¬ (SBI.toCNF Φ).Satisfiable := by
-  obtain ⟨Φ, hunsat, -⟩ := SBI.exists_unsat_expanding_wcnf (n := 8) (w := 8)
-    (le_refl 8) (le_refl 8)
-  exact ⟨Φ, hunsat⟩
+    ∃ Φ : Fin (2 ^ 8 * (2 * SBI.expandDenom 8)) → SBI.WClause (2 * SBI.expandDenom 8) 8,
+      ¬ (SBI.toCNF Φ).Satisfiable ∧
+      ∀ I : Finset (Fin (2 ^ 8 * (2 * SBI.expandDenom 8))), 1 ≤ I.card → I.card ≤ 2 →
+        13 * I.card < 2 * (I.biUnion fun i => CNF.clauseVars (Φ i).toClause).card := by
+  have hden : 8 ≤ SBI.expandDenom 8 := by
+    unfold SBI.expandDenom
+    exact Nat.le_mul_of_pos_right 8 (Nat.pow_pos (by decide))
+  obtain ⟨Φ, hunsat, hexp⟩ := SBI.exists_unsat_expanding_wcnf
+    (n := 2 * SBI.expandDenom 8) (w := 8) (by omega) (by omega)
+  exact ⟨Φ, hunsat, fun I hI1 hI2 =>
+    hexp I hI1 (hI2.trans_eq (Nat.mul_div_left 2 (by omega)).symm)⟩
 
 /-- Concrete instantiation of the exponential and superpolynomial general `Res(k)` lower bounds. -/
 theorem witness_resK_lower_bounds :
@@ -466,35 +497,41 @@ theorem witness_sound_satisfiable :
   intro href
   exact href.not_satisfiable ⟨fun _ => true, by decide⟩
 
-/-- Concrete `Res(⊕)` Cook–Reckhow bit-size refutation of a 2-vertex, 1-edge odd-charge Tseitin
-multigraph. -/
+/-- The 2-vertex, 1-edge odd-charge Tseitin formula has a `Res(⊕)` refutation
+using at most `306` symbols. -/
 theorem witness_resXor_two_vertex_tseitin :
     let ends : Fin 1 → Sym2 (Fin 2) := fun _ => s((0 : Fin 2), (1 : Fin 2))
     let χ : Fin 2 → Bool := fun v => decide (v = 0)
-    ResLin.ResXorRefutableInBitSize (CNF.tseitinFormula ends χ) 306 := by
+    ResLin.ResXorRefutableInSymbols (CNF.tseitinFormula ends χ) 306 := by
   intro ends χ
   have hdeg : ∀ v : Fin 2, (Multigraph.incidence ends v).card ≤ 1 := fun v =>
     (Finset.card_le_univ _).trans (by rw [Fintype.card_fin])
   have hodd : parityOn (Finset.univ : Finset (Fin 2)) χ = true := by decide
-  simpa using ResLin.refutableInBitSize_resXor_tseitin ends χ (Δ := 1) hdeg hodd
+  simpa using ResLin.refutableInSymbols_resXor_tseitin ends χ (Δ := 1) hdeg hodd
 
-/-- Concrete `Res(⊕)` Cook–Reckhow bit-size refutation of `grid3TseitinCNF 0` in at most
-`2006` bits. -/
+/-- A `Res(⊕)` refutation of `grid3TseitinCNF 0` uses at most `2006` symbols. -/
 theorem witness_resXor_grid3Tseitin_zero :
-    ResLin.ResXorRefutableInBitSize (Tseitin.grid3TseitinCNF 0) 2006 := by
-  simpa using ResLin.refutableInBitSize_resXor_grid3Tseitin 0
+    ResLin.ResXorRefutableInSymbols (Tseitin.grid3TseitinCNF 0) 2006 := by
+  simpa using ResLin.refutableInSymbols_resXor_grid3Tseitin 0
 
-/-- Concrete `BVP_0(4)` Part–Tzameret bit-size lower bound (`8 ≤ 24 * (proofBitSize ls) ^ 2`),
-paired with the `84`-bit Cutting Planes refutation of `bvpIneqs 2` and `ratBitLen 0 = 2`. -/
+/-- For `BVP_0(42)`, Cutting Planes has a refutation of coefficient cost at most `240284`.
+Every rational Res(lin) refutation has magnitude cost including line delimiters at least
+`302698`, by `2 ^ 41 ≤ 24 * (proofBitSize ls) ^ 2`. The test also checks the cost of zero.
+These bounds exclude encoding overhead and prove no lower bound on the number of clauses. -/
 theorem witness_bvp_bounds :
-    ResLin.ratBitLen (0 : ℚ) = 2 ∧
-      CuttingPlanes.RefutableInBitSize (ResLin.bvpIneqs 2) 84 ∧
-      ∀ ls : List (ResLin.LinClause (Fin 4) ℚ),
-        ResLin.IsProof (ResLin.bvpClauses 4) ls → (∅ : ResLin.LinClause (Fin 4) ℚ) ∈ ls →
-        8 ≤ 24 * (ResLin.proofBitSize ls) ^ 2 := by
-  refine ⟨by simp [ResLin.ratBitLen], by simpa using ResLin.refutableInBitSize_bvp 2,
+    ResLin.ratMagnitudeBits (0 : ℚ) = 2 ∧
+      CuttingPlanes.RefutableInBitSize (ResLin.bvpIneqs 42) 240284 ∧
+      ∀ ls : List (ResLin.LinClause (Fin 42) ℚ),
+        ResLin.IsProof (ResLin.bvpClauses 42) ls → (∅ : ResLin.LinClause (Fin 42) ℚ) ∈ ls →
+        2 ^ 41 ≤ 24 * (ResLin.proofBitSize ls) ^ 2 ∧ 302698 ≤ ResLin.proofBitSize ls := by
+  refine ⟨by simp [ResLin.ratMagnitudeBits], by simpa using ResLin.refutableInBitSize_bvp 42,
     fun ls hls hbot => ?_⟩
-  simpa using ResLin.two_pow_le_bitSize_sq_bvp (n := 4) (by decide) hls hbot
+  have hlb : 2 ^ 41 ≤ 24 * (ResLin.proofBitSize ls) ^ 2 := by
+    simpa using ResLin.two_pow_le_bitSize_sq_bvp (n := 42) (by decide) hls hbot
+  refine ⟨hlb, ?_⟩
+  by_contra hlt
+  have hle : ResLin.proofBitSize ls ≤ 302697 := by omega
+  nlinarith
 
 end CslibFrontierTests.Logics.Propositional.Resolution.ResLin
 end

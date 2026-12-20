@@ -27,7 +27,7 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.RootDecision
 
-open Cslib Cslib.BitString MultiTapeTM MultiTapeTM.ComputableInSpace
+open Cslib Cslib.BitString MultiTapeTM MultiTapeTM.ComputableInSpaceWithOutput
 
 variable {k s b : ℕ} {Q : Type}
 
@@ -48,7 +48,7 @@ enc_structure encArgs : Args where
 @[expose] def decision : Option (View k Q b) → Option Bool
   | none => none
   | some v =>
-    if v.1.state.isNone then some (decide (v.1.track = OutputSummary.accept)) else none
+    if v.control.state.isNone then some (decide (v.control.track = OutputSummary.accept)) else none
 
 /-- Classify the stored root using its control header and two output-summary bits only. -/
 @[expose] def classify (k : ℕ) (e : Q ≃ Fin s) (a : Args) : Option Bool :=
@@ -89,7 +89,7 @@ variable [Finite Q]
 
 /-- Root classification is native in space linear in the actual stored word and binary width. -/
 theorem classify_inSpace (e : Q ≃ Fin s) :
-    ComputableInSpace (classify k e) encArgs (encSilentOption encBool)
+    ComputableInSpaceWithOutput (classify k e) encArgs (encSilentOption encBool)
       (fun a => (encArgs a).length) := by
   classical
   have := Encoding.width_inSpace k s
@@ -97,7 +97,7 @@ theorem classify_inSpace (e : Q ≃ Fin s) :
   have := Encoding.NativeDecode.state_inSpace e
   have := budget_comp_linear (Encoding.NativeDecode.trackOffset_inSpace (k := k) (s := s))
     (f := fun a : Args => (a.blockWidth, a.word)) (by space)
-  refine (by space : ComputableInSpace (fun a : Args =>
+  refine (by space : ComputableInSpaceWithOutput (fun a : Args =>
       if a.blockWidth = 0 ∨ a.word.length ≠ Encoding.width k s a.blockWidth then none
       else if a.word.getD 0 false then
         if (Encoding.NativeDecode.state e

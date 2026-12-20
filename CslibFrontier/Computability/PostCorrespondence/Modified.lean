@@ -35,11 +35,13 @@ the marked reduction needs no instance-specific argument. Empty tops are harmles
 ## Main definitions
 
 * `Cslib.PostCorrespondence.Marked`: the alphabet `α` with the markers `⋆`, `◇` and `▷`.
-* `Cslib.PostCorrespondence.toPCP`: the reduction.
+* `Cslib.PostCorrespondence.markedToPCP`, `Cslib.PostCorrespondence.toPCP`: the generalized
+  (prefix/suffix-pair) and MPCP marked reductions to PCP.
 
 ## Main results
 
-* `Cslib.PostCorrespondence.solvable_toPCP_iff`: `toPCP I` is solvable iff `I` is.
+* `Cslib.PostCorrespondence.solvable_markedToPCP_iff`,
+  `Cslib.PostCorrespondence.solvable_toPCP_iff`: the marked reduction preserves solvability.
 * `Cslib.PostCorrespondence.mSolvable_manyOneReducible`: MPCP many-one reduces to PCP.
 
 ## References
@@ -162,18 +164,34 @@ theorem head?_starAfter (w : List α) : ∀ x ∈ (starAfter w).head?, x ≠ sep
 def startPiece (s : Domino α) : Domino (Marked α) :=
   ⟨start :: starBefore s.top, start :: sep :: starAfter s.bottom⟩
 
-/-- The end domino of the PCP instance: `⋆◇` over `◇`. -/
-def stopPiece : Domino (Marked α) := ⟨[sep, stop], [stop]⟩
+/-- The end domino of the generalized marked reduction for a suffix pair `s`: `⋆s.top⋆◇` over
+`s.bottom⋆◇`. -/
+private def stopPieceOf (s : Domino α) : Domino (Marked α) :=
+  ⟨starBefore s.top ++ [sep, stop], starAfter s.bottom ++ [stop]⟩
 
 /-- The domino `⋆t₁⋯⋆tₖ` over `b₁⋆⋯bₗ⋆` of a domino `t` over `b`. -/
 def markPiece (d : Domino α) : Domino (Marked α) := ⟨starBefore d.top, starAfter d.bottom⟩
+
+/-- Generalized Sipser/shift-morphism reduction to PCP for a prefix pair `pre`, suffix pair `suf`,
+and list of middle dominoes `P`: adds the marked start and end dominoes and marks every nonempty
+middle domino. -/
+def markedToPCP (pre suf : Domino α) (P : List (Domino α)) : List (Domino (Marked α)) :=
+  startPiece pre :: stopPieceOf suf ::
+    (P.filter fun d => 0 < d.top.length + d.bottom.length).map markPiece
+
+/-- The marked reduction increases the number of dominoes by at most `2`. -/
+theorem length_markedToPCP_le (pre suf : Domino α) (P : List (Domino α)) :
+    (markedToPCP pre suf P).length ≤ P.length + 2 := by
+  simp only [markedToPCP, List.length_cons, List.length_map]
+  have hfilt := List.length_filter_le
+    (fun d : Domino α => decide (0 < d.top.length + d.bottom.length)) P
+  omega
 
 /-- Sipser's reduction from MPCP to PCP [Sipser2013, proof of Theorem 5.15], with a start marker
 `▷`: the start domino, the end domino, and the marked dominoes of the instance other than the empty
 one. -/
 def toPCP (I : MInstance α) : List (Domino (Marked α)) :=
-  startPiece I.start :: stopPiece ::
-    (I.dominoes.filter fun d => 0 < d.top.length + d.bottom.length).map markPiece
+  markedToPCP I.start ⟨[], []⟩ I.dominoes
 
 theorem tops_map_markPiece (ds : List (Domino α)) :
     tops (ds.map markPiece) = starBefore (tops ds) := by
@@ -199,11 +217,12 @@ private theorem tops_filter (ds : List (Domino α)) :
         Bool.false_eq_true, ↓reduceIte, tops_cons, bottoms_cons, List.nil_append, ih, and_self]
 
 /-- The marked pieces after the start domino: if their tops follow `⋆T` and their bottoms follow
-`⋆B⋆`, then a sequence of dominoes of the instance completes `T` over `B`. -/
-private theorem complete_of_marked (I : MInstance α) :
-    ∀ (ρ : List (Domino (Marked α))) (T B : List α), (∀ d ∈ ρ, d ∈ toPCP I) →
+`⋆B⋆`, then a sequence of dominoes of `P` completes `T` over `B` up to the suffix pair `suf`. -/
+private theorem complete_of_marked (pre suf : Domino α) (P : List (Domino α)) :
+    ∀ (ρ : List (Domino (Marked α))) (T B : List α), (∀ d ∈ ρ, d ∈ markedToPCP pre suf P) →
       starBefore T ++ tops ρ = starBefore B ++ sep :: bottoms ρ →
-      ∃ ds : List (Domino α), (∀ d ∈ ds, d ∈ I.dominoes) ∧ T ++ tops ds = B ++ bottoms ds
+      ∃ ds : List (Domino α), (∀ d ∈ ds, d ∈ P) ∧
+        T ++ tops ds ++ suf.top = B ++ bottoms ds ++ suf.bottom
   | [], T, B, _, h => by
     have := congrArg List.length h
     simp only [tops_nil, List.append_nil, bottoms_nil, List.length_append, length_starBefore,
@@ -211,32 +230,38 @@ private theorem complete_of_marked (I : MInstance α) :
     omega
   | d :: ρ, T, B, hρ, h => by
     obtain ⟨hd, hρ'⟩ := List.forall_mem_cons.1 hρ
-    simp only [toPCP, List.mem_cons, List.mem_map, List.mem_filter] at hd
+    simp only [markedToPCP, List.mem_cons, List.mem_map, List.mem_filter] at hd
     rcases hd with rfl | rfl | ⟨e, ⟨he, -⟩, rfl⟩
     · -- the start domino again: impossible, by the parity of the prefix
-      have h' : starBefore T ++ start :: (starBefore I.start.top ++ tops ρ) =
-          (starBefore B ++ [sep]) ++ start :: (sep :: starAfter I.start.bottom ++ bottoms ρ) := by
+      have h' : starBefore T ++ start :: (starBefore pre.top ++ tops ρ) =
+          (starBefore B ++ [sep]) ++ start :: (sep :: starAfter pre.bottom ++ bottoms ρ) := by
         simpa [startPiece] using h
       obtain ⟨h'', -⟩ := (List.append_cons_inj_of_notMem_prefix (start_notMem_starBefore T)
         (by simp [start_notMem_starBefore])).mp h'
       have := congrArg List.length h''
-      simp only [List.length_append, length_starBefore, List.length_singleton] at this; omega
-    · -- the end domino: then `T = B`
-      have h' : (starBefore T ++ [sep]) ++ stop :: tops ρ =
-          (starBefore B ++ [sep]) ++ stop :: bottoms ρ := by
-        simpa [stopPiece] using h
+      simp only [List.length_append, length_starBefore, List.length_singleton] at this
+      omega
+    · -- the end domino: then `T ++ suf.top = B ++ suf.bottom`
+      have h' : (starBefore (T ++ suf.top) ++ [sep]) ++ stop :: tops ρ =
+          (starBefore (B ++ suf.bottom) ++ [sep]) ++ stop :: bottoms ρ := by
+        simp only [tops_cons, bottoms_cons, stopPieceOf, List.append_assoc, List.cons_append,
+          List.nil_append] at h
+        rw [starBefore_append, starBefore_append, List.append_assoc, List.append_assoc,
+          List.append_assoc, List.singleton_append, h, sep_cons_starAfter_append,
+          List.append_assoc, List.singleton_append]
       obtain ⟨h'', -⟩ := (List.append_cons_inj_of_notMem_prefix (by simp [stop_notMem_starBefore])
         (by simp [stop_notMem_starBefore])).mp h'
-      have hTB : T = B := starBefore_injective (List.append_cancel_right h'')
-      exact ⟨[], by simp, by simp [hTB]⟩
+      have hTB : T ++ suf.top = B ++ suf.bottom :=
+        starBefore_injective (List.append_cancel_right h'')
+      exact ⟨[], by simp, by simpa using hTB⟩
     · -- a marked domino of the instance
       have key : starBefore B ++ sep :: (starAfter e.bottom ++ bottoms ρ) =
           starBefore (B ++ e.bottom) ++ sep :: bottoms ρ := by
         rw [sep_cons_starAfter_append, starBefore_append, List.append_assoc]
       simp only [tops_cons, bottoms_cons, markPiece] at h
-      obtain ⟨ds, hds, heq⟩ := complete_of_marked I ρ (T ++ e.top) (B ++ e.bottom) hρ' (by
+      obtain ⟨ds, hds, heq⟩ := complete_of_marked pre suf P ρ (T ++ e.top) (B ++ e.bottom) hρ' (by
         rw [starBefore_append, List.append_assoc, h, key])
-      exact ⟨e :: ds, List.forall_mem_cons.2 ⟨he, hds⟩, by simpa using heq⟩
+      exact ⟨e :: ds, List.forall_mem_cons.2 ⟨he, hds⟩, by simpa [List.append_assoc] using heq⟩
 
 /-- The heads of the concatenation of words whose heads satisfy `p`. -/
 private theorem head?_flatMap {β : Type*} {p : α → Prop} {f : β → List α} :
@@ -247,69 +272,87 @@ private theorem head?_flatMap {β : Type*} {p : α → Prop} {f : β → List α
     | nil => simpa [hfb] using head?_flatMap (fun c hc => h c (List.mem_cons_of_mem b hc))
     | cons y w => simpa [hfb] using h b List.mem_cons_self y
 
-/-- **Sipser's reduction is correct.** An MPCP instance is solvable exactly when the PCP instance
-`toPCP I` is. -/
-theorem solvable_toPCP_iff (I : MInstance α) : Solvable (toPCP I) ↔ I.Solvable := by
+/-- **Correctness of the generalized marked reduction.** `markedToPCP pre suf P` is solvable
+exactly when some domino sequence from `P` matches `pre` and `suf`. -/
+theorem solvable_markedToPCP_iff (pre suf : Domino α) (P : List (Domino α)) :
+    Solvable (markedToPCP pre suf P) ↔
+      ∃ ds : List (Domino α), (∀ d ∈ ds, d ∈ P) ∧
+        pre.top ++ tops ds ++ suf.top = pre.bottom ++ bottoms ds ++ suf.bottom := by
   constructor
   · rintro ⟨ρ, hne, hρ, heq⟩
-    by_cases hs : startPiece I.start ∈ ρ
+    by_cases hs : startPiece pre ∈ ρ
     · obtain ⟨ρ₁, _, ρ₂, rfl, rfl, hρ₁⟩ :=
-        List.exists_eq_append_cons_of_exists_mem (p := (· = startPiece I.start)) ⟨_, hs, rfl⟩
-      -- no domino before the start domino contains `▷`
+        List.exists_eq_append_cons_of_exists_mem (p := (· = startPiece pre)) ⟨_, hs, rfl⟩
       have hnot (d : Domino (Marked α)) (hd : d ∈ ρ₁) : start ∉ d.top ∧ start ∉ d.bottom := by
         have hd' := hρ d (List.mem_append_left _ hd)
-        simp only [toPCP, List.mem_cons, List.mem_map, List.mem_filter] at hd'
+        simp only [markedToPCP, List.mem_cons, List.mem_map, List.mem_filter] at hd'
         rcases hd' with rfl | rfl | ⟨e, -, rfl⟩
         · exact absurd rfl (hρ₁ _ hd)
-        · simp [stopPiece]
+        · simp [stopPieceOf, start_notMem_starBefore, start_notMem_starAfter]
         · exact ⟨start_notMem_starBefore _, start_notMem_starAfter _⟩
-      have ht : start ∉ tops ρ₁ := fun h =>
-        (List.mem_flatMap.1 h).elim fun d ⟨hd, h'⟩ => (hnot d hd).1 h'
-      have hb : start ∉ bottoms ρ₁ := fun h =>
-        (List.mem_flatMap.1 h).elim fun d ⟨hd, h'⟩ => (hnot d hd).2 h'
+      have ht : start ∉ tops ρ₁ := by simpa [tops] using fun d hd => (hnot d hd).1
+      have hb : start ∉ bottoms ρ₁ := by simpa [bottoms] using fun d hd => (hnot d hd).2
       simp only [tops_append, tops_cons, startPiece, bottoms_append, bottoms_cons,
         List.cons_append] at heq
       obtain ⟨-, heq⟩ := (List.append_cons_inj_of_notMem_prefix ht hb).mp heq
-      have hρ₂ : ∀ d ∈ ρ₂, d ∈ toPCP I := fun d hd =>
-        hρ d (List.mem_append_right _ (List.mem_cons_of_mem _ hd))
-      exact complete_of_marked I ρ₂ I.start.top I.start.bottom hρ₂ (by
-        rw [heq, sep_cons_starAfter_append])
-    · -- without the start domino, tops begin with `⋆` and bottoms do not
-      exfalso
+      exact complete_of_marked pre suf P ρ₂ pre.top pre.bottom
+        (fun d hd => hρ d (List.mem_append_right _ (List.mem_cons_of_mem _ hd)))
+        (by rw [heq, sep_cons_starAfter_append])
+    · exfalso
       have hρ' (d : Domino (Marked α)) (hd : d ∈ ρ) :
-          d = stopPiece ∨ ∃ e, (e ∈ I.dominoes ∧ 0 < e.top.length + e.bottom.length) ∧
+          d = stopPieceOf suf ∨ ∃ e, (e ∈ P ∧ 0 < e.top.length + e.bottom.length) ∧
             markPiece e = d := by
-        simpa [toPCP, show d ≠ startPiece I.start from fun h => hs (h ▸ hd)] using hρ d hd
+        simpa [markedToPCP, show d ≠ startPiece pre from fun h => hs (h ▸ hd)] using hρ d hd
       have htop : ∀ x ∈ (tops ρ).head?, x = sep := head?_flatMap fun d hd => by
         rcases hρ' d hd with rfl | ⟨e, -, rfl⟩
-        exacts [by simp [stopPiece], head?_starBefore e.top]
+        · cases h : suf.top <;> simp [stopPieceOf, h]
+        · exact head?_starBefore e.top
       have hbot : ∀ x ∈ (bottoms ρ).head?, x ≠ sep := head?_flatMap fun d hd => by
         rcases hρ' d hd with rfl | ⟨e, -, rfl⟩
-        exacts [by simp [stopPiece], head?_starAfter e.bottom]
+        · cases h : suf.bottom <;> simp [stopPieceOf, h]
+        · exact head?_starAfter e.bottom
       obtain ⟨d, ρ', rfl⟩ := List.exists_cons_of_ne_nil hne
       have hnil : tops (d :: ρ') = [] := by
         rcases h : (tops (d :: ρ')).head? with _ | x
         · exact List.head?_eq_none_iff.mp h
         · exact absurd (htop x h) (hbot x (heq ▸ h))
       rcases hρ' d List.mem_cons_self with rfl | ⟨e, ⟨-, hpos⟩, rfl⟩
-      · simp [stopPiece, tops_cons] at hnil
+      · have hlen := congrArg List.length hnil
+        simp [stopPieceOf, tops_cons] at hlen
       · rw [hnil] at heq
         cases ht : e.top <;> cases hb : e.bottom <;>
           simp [ht, hb, markPiece, tops_cons, bottoms_cons] at heq hnil hpos
   · rintro ⟨ds, hds, heq⟩
     obtain ⟨ht, hb⟩ := tops_filter ds
-    refine ⟨startPiece I.start ::
-        ((ds.filter fun d => 0 < d.top.length + d.bottom.length).map markPiece ++ [stopPiece]),
+    refine ⟨startPiece pre ::
+        ((ds.filter fun d => 0 < d.top.length + d.bottom.length).map markPiece ++
+          [stopPieceOf suf]),
       List.cons_ne_nil _ _, fun d hd => ?_, ?_⟩
     · simp only [List.mem_cons, List.mem_append, List.mem_map, List.mem_filter,
-        List.not_mem_nil, or_false, toPCP] at hd ⊢
+        List.not_mem_nil, or_false, markedToPCP] at hd ⊢
       rcases hd with rfl | ⟨e, ⟨he, hpos⟩, rfl⟩ | rfl
       exacts [Or.inl rfl, Or.inr (Or.inr ⟨e, ⟨hds e he, hpos⟩, rfl⟩), Or.inr (Or.inl rfl)]
-    · simp only [tops_cons, tops_append, tops_map_markPiece, startPiece, bottoms_cons,
-        bottoms_append, bottoms_map_markPiece, stopPiece, ht, hb, tops_nil, bottoms_nil,
+    · simp only [tops_cons, tops_append, tops_map_markPiece, startPiece, stopPieceOf, bottoms_cons,
+        bottoms_append, bottoms_map_markPiece, ht, hb, tops_nil, bottoms_nil,
         List.append_nil, List.cons_append, List.cons.injEq, true_and]
-      rw [← List.append_assoc, ← starBefore_append, heq, ← List.append_assoc (starAfter _),
-        ← starAfter_append, sep_cons_starAfter_append]
+      have htop_eq : starBefore pre.top ++
+          (starBefore (tops ds) ++ (starBefore suf.top ++ [sep, stop])) =
+          starBefore (pre.top ++ tops ds ++ suf.top) ++ [sep, stop] := by
+        simp [starBefore_append, List.append_assoc]
+      have hbot_eq : sep :: (starAfter pre.bottom ++
+          (starAfter (bottoms ds) ++ (starAfter suf.bottom ++ [stop]))) =
+          starBefore (pre.bottom ++ bottoms ds ++ suf.bottom) ++ [sep, stop] := by
+        have h1 : starAfter pre.bottom ++
+            (starAfter (bottoms ds) ++ (starAfter suf.bottom ++ [stop])) =
+            starAfter (pre.bottom ++ bottoms ds ++ suf.bottom) ++ [stop] := by
+          simp [starAfter_append, List.append_assoc]
+        rw [h1, sep_cons_starAfter_append]
+      rw [htop_eq, hbot_eq, heq]
+
+/-- **Sipser's reduction is correct.** An MPCP instance is solvable exactly when the PCP instance
+`toPCP I` is. -/
+theorem solvable_toPCP_iff (I : MInstance α) : Solvable (toPCP I) ↔ I.Solvable := by
+  simpa [toPCP, MInstance.Solvable] using solvable_markedToPCP_iff I.start ⟨[], []⟩ I.dominoes
 
 theorem primrec_starBefore [Primcodable α] : Primrec (starBefore : List α → List (Marked α)) :=
   Primrec.list_flatMap Primrec.id
@@ -322,14 +365,21 @@ theorem primrec_starAfter [Primcodable α] : Primrec (starAfter : List α → Li
     (Primrec.list_cons.comp (Marked.primrec_letter.comp Primrec.snd)
       (Primrec.const [sep])).to₂
 
-theorem primrec_toPCP [Primcodable α] :
-    Primrec (toPCP : MInstance α → List (Domino (Marked α))) := by
+theorem primrec_markedToPCP [Primcodable α] :
+    Primrec fun (((pre, suf), ds) : (Domino α × Domino α) × List (Domino α)) =>
+      markedToPCP pre suf ds := by
   have hstart : Primrec (startPiece : Domino α → Domino (Marked α)) :=
     Domino.primrec₂_mk.comp
       (Primrec.list_cons.comp (Primrec.const start) (primrec_starBefore.comp Domino.primrec_top))
       (Primrec.list_cons.comp (Primrec.const start)
         (Primrec.list_cons.comp (Primrec.const sep)
           (primrec_starAfter.comp Domino.primrec_bottom)))
+  have hstop : Primrec (stopPieceOf : Domino α → Domino (Marked α)) :=
+    Domino.primrec₂_mk.comp
+      (Primrec.list_append.comp (primrec_starBefore.comp Domino.primrec_top)
+        (Primrec.const [sep, stop]))
+      (Primrec.list_append.comp (primrec_starAfter.comp Domino.primrec_bottom)
+        (Primrec.const [stop]))
   have hmark : Primrec (markPiece : Domino α → Domino (Marked α)) :=
     Domino.primrec₂_mk.comp (primrec_starBefore.comp Domino.primrec_top)
       (primrec_starAfter.comp Domino.primrec_bottom)
@@ -337,12 +387,18 @@ theorem primrec_toPCP [Primcodable α] :
     Primrec.nat_lt.comp (Primrec.const 0)
       (Primrec.nat_add.comp (Primrec.list_length.comp Domino.primrec_top)
         (Primrec.list_length.comp Domino.primrec_bottom))
-  have hfilter : Primrec fun I : MInstance α =>
-      I.dominoes.filter fun d => 0 < d.top.length + d.bottom.length :=
-    (Primrec.listFilter hpos).comp MInstance.primrec_dominoes
-  exact Primrec.list_cons.comp (hstart.comp MInstance.primrec_start)
-    (Primrec.list_cons.comp (Primrec.const stopPiece)
+  have hfilter : Primrec fun (((_, _), ds) : (Domino α × Domino α) × List (Domino α)) =>
+      ds.filter fun d : Domino α => 0 < d.top.length + d.bottom.length :=
+    (Primrec.listFilter hpos).comp Primrec.snd
+  exact Primrec.list_cons.comp (hstart.comp (Primrec.fst.comp Primrec.fst))
+    (Primrec.list_cons.comp (hstop.comp (Primrec.snd.comp Primrec.fst))
       (Primrec.list_map hfilter (hmark.comp Primrec.snd).to₂))
+
+theorem primrec_toPCP [Primcodable α] :
+    Primrec (toPCP : MInstance α → List (Domino (Marked α))) :=
+  primrec_markedToPCP.comp
+    (Primrec.pair (Primrec.pair MInstance.primrec_start (Primrec.const ⟨[], []⟩))
+      MInstance.primrec_dominoes)
 
 /-- MPCP reduces to PCP by a computable many-one reduction. -/
 theorem mSolvable_manyOneReducible [Primcodable α] :

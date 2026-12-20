@@ -119,26 +119,23 @@ theorem blockRank_le_ncard [Finite m] (S : Set m) (T : Set n) : M.blockRank S T 
     _ = S.ncard := by rw [← Nat.card_eq_fintype_card, Nat.card_coe_set_eq]
 
 /-- Deleting the rows outside `S'` lowers the rank of a block by at most their number. -/
-theorem blockRank_le_add_ncard_sdiff [Finite m] [Finite n] {S S' : Set m} (T : Set n)
-    (h : S' ⊆ S) : M.blockRank S T ≤ M.blockRank S' T + (S \ S').ncard := by
-  have hrange : range (M.submatrix ((↑) : S → m) ((↑) : T → n)).row =
-      range (M.submatrix ((↑) : S' → m) ((↑) : T → n)).row ∪
-        range (M.submatrix ((↑) : ↥(S \ S') → m) ((↑) : T → n)).row := by
-    ext v
-    constructor
-    · rintro ⟨⟨i, hi⟩, rfl⟩
-      by_cases hi' : i ∈ S'
-      · exact Or.inl ⟨⟨i, hi'⟩, rfl⟩
-      · exact Or.inr ⟨⟨i, hi, hi'⟩, rfl⟩
-    · rintro (⟨i, rfl⟩ | ⟨i, rfl⟩)
-      · exact ⟨⟨i, h i.property⟩, rfl⟩
-      · exact ⟨⟨i, i.property.1⟩, rfl⟩
+theorem blockRank_le_add_ncard_sdiff [Finite m] [Finite n] {S S' : Set m} (T : Set n) :
+    M.blockRank S T ≤ M.blockRank S' T + (S \ S').ncard := by
+  have hspan : span K (range (M.submatrix ((↑) : S → m) ((↑) : T → n)).row) ≤
+      span K (range (M.submatrix ((↑) : S' → m) ((↑) : T → n)).row) ⊔
+        span K (range (M.submatrix ((↑) : ↥(S \ S') → m) ((↑) : T → n)).row) := by
+    refine span_le.mpr ?_
+    rintro _ ⟨⟨i, hi⟩, rfl⟩
+    by_cases hi' : i ∈ S'
+    · exact mem_sup_left (subset_span ⟨⟨i, hi'⟩, rfl⟩)
+    · exact mem_sup_right (subset_span ⟨⟨i, hi, hi'⟩, rfl⟩)
   have h₁ := Submodule.finrank_add_le_finrank_add_finrank
     (span K (range (M.submatrix ((↑) : S' → m) ((↑) : T → n)).row))
     (span K (range (M.submatrix ((↑) : ↥(S \ S') → m) ((↑) : T → n)).row))
   have h₂ := M.blockRank_le_ncard (S \ S') T
+  have hle := Submodule.finrank_mono hspan
   rw [blockRank] at h₂ ⊢
-  rw [blockRank, hrange, span_union]
+  rw [blockRank]
   omega
 
 /-- Blocks that agree entrywise have the same rank. -/
@@ -222,7 +219,7 @@ theorem cutRank_eq_rank [Finite ι] (X : Set ι) :
 /-- Passing from `X` to a subset `D` lowers the cut rank by at most `|X \ D|`. -/
 theorem cutRank_le_add_ncard_sdiff [Finite ι] {D X : Set ι} (h : D ⊆ X) :
     M.cutRank X ≤ M.cutRank D + (X \ D).ncard :=
-  (M.blockRank_le_add_ncard_sdiff _ h).trans
+  (M.blockRank_le_add_ncard_sdiff _).trans
     (Nat.add_le_add_right (M.blockRank_mono_right D (compl_subset_compl.mpr h)) _)
 
 /-- Passing from `X` to a subset `D` lowers the cut rank by at most `|X| - |D|`:

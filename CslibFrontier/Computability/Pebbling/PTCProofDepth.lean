@@ -7,8 +7,11 @@ Authors: Sam McGuire
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Pebbling.Resolution
-public import CslibFrontier.Computability.Pebbling.ReversiblePTC
+public import CslibFrontier.Computability.Pebbling.LiftedCNF
+public import CslibFrontier.Computability.Pebbling.PaulTarjanCeloni
+public import CslibFrontier.Logics.Propositional.Resolution.Proof
+import CslibFrontier.Computability.Pebbling.Resolution
+import CslibFrontier.Computability.Pebbling.ReversiblePTC
 import Mathlib.Tactic.Ring
 
 /-!

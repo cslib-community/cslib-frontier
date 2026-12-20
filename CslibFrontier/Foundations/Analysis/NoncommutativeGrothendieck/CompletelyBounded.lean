@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Analysis.NoncommutativeGrothendieck.MatrixSpectral
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.KroneckerNorm
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Analysis.InnerProductSpace.LinearMap
 
 /-!
 # Completely Bounded Norms on Complex Matrix Algebras
@@ -156,7 +155,7 @@ private theorem norm_matrixAmplify_le_sum_basis (k : ℕ) (Φ : Matrix m m ℂ �
         (norm_sum_le _ _).trans (sum_le_sum fun _ _ => norm_sum_le _ _)
     _ ≤ ∑ i : m, ∑ j : m, ‖Z‖ * ‖Φ (Matrix.single i j (1 : ℂ))‖ :=
         sum_le_sum fun i _ => sum_le_sum fun j _ =>
-          (Matrix.l2_opNorm_kronecker_le _ _).trans
+          (Cslib.ForMathlib.Matrix.l2_opNorm_kronecker_le _ _).trans
             (mul_le_mul_of_nonneg_right (norm_matSlice_le Z i j) (norm_nonneg _))
     _ = (∑ i : m, ∑ j : m, ‖Φ (Matrix.single i j (1 : ℂ))‖) * ‖Z‖ := by sum_ring
 

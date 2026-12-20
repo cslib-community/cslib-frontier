@@ -195,7 +195,7 @@ theorem Dominates.represents_div {c : PBConstr} {I : Ineq ℕ} (hc : c.Dominates
     have h1 : (d : ℤ) ≤ k * ceilDiv d k := by exact_mod_cast le_mul_ceilDiv d hk
     have h2 : (k : ℤ) * ceilDiv d k < d + k := by exact_mod_cast VeriPB.mul_ceilDiv_lt d hk
     have h3 : (negSum ts : ℤ) = k * negSum u := by exact_mod_cast hns
-    refine Ineq.div_eq_of hk hcoeff ?_ ?_
+    refine Ineq.div_eq_of hcoeff ?_ ?_
     · simp only [toIneq_eq]
       rw [h3]
       simp only [mul_sub]
@@ -215,7 +215,7 @@ theorem Represents.isContradiction {c : PBConstr} (h : c.Represents contra) :
   have hcf : cf c.terms = 0 := by simpa only [toIneq_eq, coeff_contra] using h.1.1
   have hz : ∀ t ∈ c.terms, t.1 = 0 := fun t ht => by
     have := cf_apply_of_nodup h.2 ht
-    rw [hcf, Finsupp.zero_apply] at this
+    rw [hcf, zero_apply] at this
     unfold termCoeff at this
     split at this <;> omega
   obtain ⟨-, hns, hcs⟩ := cf_eq_zero_of_forall hz

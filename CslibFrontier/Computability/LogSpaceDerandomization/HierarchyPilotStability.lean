@@ -5,7 +5,7 @@ Authors: Christian Reitwiessner
 -/
 module
 -- upstream: candidate
-public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyCorrectionRawStability
+import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyCorrectionRawStability
 public import CslibFrontier.Computability.LogSpaceDerandomization.PilotDetectorTransport
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchySourceSampling
 
@@ -22,17 +22,20 @@ raw-child moments. Iterating these contracts with allocated accuracies is still 
 
 ## Main results
 
-* `Matrix.HierarchyParams.H4RankEnvironment.stageDetector_row_moment`: full-frame score payment.
-* `Matrix.HierarchyParams.H4RankEnvironment.stageDetector_raw_row_moment`: fixed-HP raw payment.
-* `Matrix.HierarchyParams.H4RankEnvironment.correctionRequest_stageDetector_root_moment`:
+* `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.stageDetector_row_moment`:
+  full-frame score payment.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.stageDetector_raw_row_moment`:
+  fixed-HP raw payment.
+* `HierarchyParams.H4RankEnvironment.correctionRequest_stageDetector_root_moment`:
   combined RAW/PREP/previous-maximum and current score/detector payment.
 
-* `Matrix.HierarchyParams.H4RankEnvironment.correctionRequest_pilot_children_root_moment`:
+* `HierarchyParams.H4RankEnvironment.correctionRequest_pilot_children_root_moment`:
   actual correction root error paid from four changing child classes.
 -/
 public section
 noncomputable section
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 open Finset Cslib
 open scoped BigOperators
 
@@ -79,7 +82,6 @@ theorem stageDetector_row_moment
   simp [hr.1, Equiv.prodCongr_apply, stageSource, splitTerminal, terminalSplit, coordinate,
     CorrectionRowTask.Channel.retains, channels]
 
-set_option backward.isDefEq.respectTransparency false in
 /-- The fixed-HP score contract and actual stage detector compose without an assumed
 score error. Raw children remain signed and terminal-dependent. The two displayed
 width factors pay parent rows and the raw terminal rank, respectively. Precision
@@ -125,8 +127,14 @@ theorem stageDetector_raw_row_moment
     (mul_pos hN hf).le
     (fun p => A p.1 (p.2 r.terminal.role))
     (fun p => B p.1 (p.2 r.terminal.role))
-  simpa only [score, PilotRowRecipe.score, splitTerminal, coordinate,
-    CorrectionRowTask.Channel.retains, channels] using h
+  have hset (p : Environment P J × Environment P J) :
+      ({w | splitTerminal D ident r (p.2 r.terminal.role) w} : Finset V) =
+        ({w | r.terminal.retains (channels D) p.2 (ident w)} : Finset V) := by
+    ext w
+    rw [mem_filter, mem_filter]
+    simp only [mem_univ, true_and, splitTerminal, coordinate,
+      CorrectionRowTask.Channel.retains, channels]
+  simpa only [score, PilotRowRecipe.score, hset] using h
 
 /-- The actual correction consumes the completed running maximum of two supplied
 children. Both are paid by their ordinary fourth moments on the same original pairs.
@@ -226,4 +234,4 @@ theorem correctionRequest_stageDetector_root_moment
     (add_le_add le_rfl (hd P J V k D ident r hr N u π hN hu hf hπ hY A B))
     (pow_nonneg hCm 4))) (by norm_num)
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

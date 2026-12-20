@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.Lifting.ComparisonSimulation
 import CslibFrontier.Computability.Communication.Lifting.ClauseSupport
+import CslibFrontier.Computability.Communication.RealProtocol
 
 /-!
 # Simulating real protocols for subcube search

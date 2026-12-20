@@ -7,10 +7,10 @@ Authors: Sam McGuire
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Monotone.Generation
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Circuit.Monotone.GenerationLowerBound
 public import Mathlib.Data.Nat.Log
-import Mathlib.Data.Nat.Find
+import CslibFrontier.Computability.Circuit.Monotone.GenerationLowerBound
 
 /-!
 # Linear monotone circuits versus monotone formulas at every large input length

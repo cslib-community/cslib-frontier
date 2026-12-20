@@ -137,13 +137,13 @@ def DemoteStepPre (U V w₀ n_max h_space w base b k : ℕ) (s : Memory.State) :
 def DemoteStepGenPre (w : ℕ) : (DictParams × (ℕ × ℕ)) × ℕ → Memory.State → Prop :=
   fun ((dp, (base, b)), k) s =>
   DictEnvGen w dp base ∧
-  DemoteStepInv (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) base b k s ∧
-  0 < bucketBits (dpNMax dp)
+  DemoteStepPre (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) w base b k s
 
 @[simp] theorem demoteStepGenPre_mk (U V w₀ n_max h_space w : ℕ) (d1 : ℕ × ℕ) (d2 : ℕ)
     (s : Memory.State) :
     DemoteStepGenPre w ((mkDictParams U V w₀ n_max h_space, d1), d2) s ↔
-      DemoteStepPre U V w₀ n_max h_space w d1.1 d1.2 d2 s := Iff.rfl
+      DemoteStepPre U V w₀ n_max h_space w d1.1 d1.2 d2 s :=
+  ⟨fun h => h.2, fun h => ⟨h.1, h⟩⟩
 
 /-- Bounds for the reads and writes of `demoteStepProg`, stated on the results of its reads,
 together with the precondition (apart from `DictEnvGen`) of its `appendTailItemProg` call; shared
@@ -338,31 +338,26 @@ theorem realizes_demoteStepGen :
       (WordEncoding.encode (α := (DictParams × (ℕ × ℕ)) × ℕ)) (WordEncoding.encode (α := ℕ))
       DemoteStepGenPre
       (fun _ _ => 0) := by
-  realize
+  realizeDictWith [demoteStepGenPre_mk, appendTailItemGenPre_mk, appendTailItemGenProg_mk] using
     [realizes_readGMGen, realizes_readQuotGen, realizes_writeQuotGen, realizes_readValGen,
-      realizes_writeValGen, realizes_appendTailItemGen]
-  all_goals (
-    rcases d with ⟨⟨dp, d1⟩, d2⟩
-    let d := (d1, d2)
-    obtain ⟨⟨U, V, w₀, n_max, h_space, hw, hnU, hU, hV, rfl⟩, henv⟩ := h.1
-    simpDictParamsWith [demoteStepGenPre_mk, appendTailItemGenPre_mk, appendTailItemGenProg_mk]
+      realizes_writeValGen, realizes_appendTailItemGen] cases ⟨⟨dp, d1⟩, d2⟩ from h.1
+  all_goals
     obtain ⟨hk_le, htop_lt, h0_lt, hnslabs, hgdel, hglast, happ, htnew, hgtail, hk1_le⟩ :=
       demoteStep_bounds hw h.2
-  )
-  · exact fits_of_le_globalMetaLen h.1 h.2.2 hw hnU hU htop_lt.le
+  · exact fits_of_le_globalMetaLen h.1 h.2.2 htop_lt.le
   · exact h.1
   · exact htop_lt
   · exact h0_lt
   · exact hk_le
-  · exact fits_of_le_max_n_one h.1 hw hnU hU (hgdel.le.trans (le_max_left n_max 1))
+  · exact fits_of_le_max_n_one h.1 (hgdel.le.trans (le_max_left n_max 1))
   · exact hgdel
   · exact hnslabs
-  · exact fits_of_le_max_n_one h.1 hw hnU hU (hglast.le.trans (le_max_left n_max 1))
+  · exact fits_of_le_max_n_one h.1 (hglast.le.trans (le_max_left n_max 1))
   · exact hglast
   · exact ⟨h.1, happ⟩
   · exact htnew
   · exact hgtail
-  · exact fits_of_le_max_n_one h.1 hw hnU hU hk1_le
+  · exact fits_of_le_max_n_one h.1 hk1_le
 
 /-! ## Section 2: `DemoteArrInv`, `DemoteLoopInv`, and `demoteSlabProg` -/
 
@@ -702,12 +697,12 @@ def DemoteSlabPre (U V w₀ n_max h_space w base b : ℕ) (s : Memory.State) : P
 def DemoteSlabGenPre (w : ℕ) : DictParams × (ℕ × ℕ) → Memory.State → Prop :=
   fun (dp, (base, b)) s =>
   DictEnvGen w dp base ∧
-  DemoteSlabInv (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) base b s ∧
-  0 < bucketBits (dpNMax dp)
+  DemoteSlabPre (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) w base b s
 
 @[simp] theorem demoteSlabGenPre_mk (U V w₀ n_max h_space w : ℕ) (d : ℕ × ℕ) (s : Memory.State) :
     DemoteSlabGenPre w (mkDictParams U V w₀ n_max h_space, d) s ↔
-      DemoteSlabPre U V w₀ n_max h_space w d.1 d.2 s := Iff.rfl
+      DemoteSlabPre U V w₀ n_max h_space w d.1 d.2 s :=
+  ⟨fun h => h.2, fun h => ⟨h.1, h⟩⟩
 
 theorem demoteLoopInv_zero {U V w₀ n_max h_space base b : ℕ} {s₀ : Memory.State}
     (hpre : DemoteSlabInv U V w₀ n_max h_space base b s₀) :

@@ -15,7 +15,10 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Sp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.BitLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
+import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
 import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockTrace
+import CslibFrontier.Computability.Machines.Turing.MultiTape.InputPrefix
+import Mathlib.Data.Set.Finite.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolynomialPadding
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Tactic.EncLen
@@ -117,6 +120,23 @@ lemma length_encList_output_stepOut_le {y : List Bool} {b : Bool} {T s : ℕ}
         (inv_iterate (desc eS eBit M) (y.map eBit) j).2.2 o ho
   have := Nat.mul_le_mul_right (2 * descLen (desc eS eBit M) + 1) hlen
   omega
+
+/-- Combined encoded configuration-output, tape-count, input-position, and output-length bounds
+along any honest run of a `MultiTapeTM` deciding a Boolean predicate in space `s`. -/
+theorem honest_cfg_bounds {y : List Bool} {b : Bool} {T s : ℕ}
+    (hM : M.ComputesInTimeAndSpace y [b] T s) (j : ℕ) :
+    let d := desc eS eBit M
+    let c := (stepOut d (y.map eBit))^[j] (init d, [])
+    (encProd eCfg (encList encUnary) c).length ≤
+        (26 * descLen d + 84) * (s + (encNat y.length).length + 2) ∧
+      c.1.workTapes.length ≤ descLen d ∧
+      c.1.inputPos ≤ y.length + 1 ∧
+      c.2.length ≤ 1 := by
+  obtain ⟨hcfg, hout_len, hpos⟩ := honest_bounds eS M hM j
+  have hlist := length_encList_output_stepOut_le eS M hM j
+  refine ⟨?_, (inv_iterate (desc eS eBit M) (y.map eBit) j).1.tapes, hpos, hout_len⟩
+  simp only [length_encProd]
+  nlinarith
 
 /-- The constant of the cost of honest steps, for a description of length `D`. -/
 private def honestK (D : ℕ) : ℕ :=
@@ -238,13 +258,13 @@ private lemma iterate_lookRun {π : Type} (d : Desc) (look : π × ℕ → Optio
 `[1]`, in linear time. -/
 theorem computableInO_decide_one_eq_output {π X : Type} (eP : π ↪ List Bool)
     (eX : X ↪ List Bool) :
-    ComputableInO (fun x : π × (X × List ℕ) => decide ([1] = x.2.2))
+    ComputableInOWithOutput (fun x : π × (X × List ℕ) => decide ([1] = x.2.2))
       (encProd eP (encProd eX (encList encUnary))) encBool
       (fun x => (encProd eP (encProd eX (encList encUnary)) x).length)
       (fun x => (encProd eP (encProd eX (encList encUnary)) x).length) := by
-  have h := (ComputableInO.const (encIn := encProd eP (encProd eX (encList encUnary)))
+  have h := (ComputableInOWithOutput.const (encIn := encProd eP (encProd eX (encList encUnary)))
     (encMid := encList encUnary) [1]).eq'
-    (ComputableInO.snd eP (encProd eX (encList encUnary))).snd'
+    (ComputableInOWithOutput.snd eP (encProd eX (encList encUnary))).snd'
   have h1 : (encList encUnary [1]).length ≤ 4 := by decide
   have h2 (x : π × (X × List ℕ)) : (encList encUnary x.2.2).length ≤
       (encProd eP (encProd eX (encList encUnary)) x).length := by
@@ -257,9 +277,9 @@ theorem computableInO_decide_one_eq_output {π X : Type} (eP : π ↪ List Bool)
 bound on the time of a step and on the length of a configuration along the run. -/
 private theorem exists_lookRun_inO_of_forall_le {π : Type} [Inhabited π] {eP : π ↪ List Bool}
     (d : Desc) (look : π × ℕ → Option ℕ) {TL SL : π × ℕ → ℕ}
-    (hlook : ComputableInO look (encProd eP encNat) eSym TL SL) :
+    (hlook : ComputableInOWithOutput look (encProd eP encNat) eSym TL SL) :
     ∃ R B : π × (SCfg × List ℕ) × List Bool → ℕ,
-      ComputableInO (lookRun d look)
+      ComputableInOWithOutput (lookRun d look)
         (encProd eP (encProd (encProd eCfg (encList encUnary)) encBits))
         (encProd eCfg (encList encUnary))
         (fun q => (encProd eP (encProd (encProd eCfg (encList encUnary)) encBits) q).length +
@@ -298,9 +318,10 @@ the instance; for a virtually padded input `|ι a|` is much larger than `n`. -/
 theorem mem_SigmaTwoTIME_of_virtualRun {π : Type} [Inhabited π] {eP : π ↪ List Bool} {k : ℕ}
     {State : Type} [Finite State] {M : MultiTapeTM k Bool State} {ι : α → List Bool}
     {g : α → Bool} {T S : α → ℕ} (hM : ∀ a, M.ComputesInTimeAndSpace (ι a) [g a] (T a) (S a))
-    {P : α → π} (hP : ComputableInO P enc eP (fun a => (enc a).length) (fun a => (enc a).length))
+    {P : α → π}
+      (hP : ComputableInOWithOutput P enc eP (fun a => (enc a).length) (fun a => (enc a).length))
     {look : π × ℕ → Option ℕ} {TL SL : π × ℕ → ℕ}
-    (hlook : ComputableInO look (encProd eP encNat) eSym TL SL)
+    (hlook : ComputableInOWithOutput look (encProd eP encNat) eSym TL SL)
     (hlookEq : ∀ a q, q ≤ (ι a).length + 1 → look (P a, q) = inputSymbol ((ι a).map eBit) q)
     {L : α → ℕ} (hL : ∀ a q, q ≤ (ι a).length + 1 → TL (P a, q) + SL (P a, q) ≤ L a)
     {τ : ℕ → ℕ}
@@ -314,7 +335,7 @@ theorem mem_SigmaTwoTIME_of_virtualRun {π : Type} [Inhabited π] {eP : π ↪ L
   let K := honestK (descLen d)
   -- the bounds of a block from a configuration
   obtain ⟨R, B, hrun, hRB⟩ := exists_lookRun_inO_of_forall_le d look hlook
-  have hnext := hrun.prod (ComputableInO.const (encMid := encBool) true)
+  have hnext := hrun.prod (ComputableInOWithOutput.const (encMid := encBool) true)
   -- the test: the output is the bit `1`
   have hgoal := computableInO_decide_one_eq_output eP eCfg
   refine mem_SigmaTwoTIME_of_chain (eS := encProd eCfg (encList encUnary)) (t := τ)
@@ -485,6 +506,54 @@ private theorem sq_size_succ_le_of_le_mul_pow {K b n m : ℕ} (hm : m ≤ K * (n
     (Nat.add_le_add_right (Nat.size_le_size (hm.trans (Nat.le_add_right _ _))) 1).trans
       (size_mul_pow_add_le K b n)
 
+/-- An oracle whose cost is independent of `x` cannot inspect past the framing of `x`, so
+long enough inputs encode `ι x = []`. -/
+private theorem virtual_nil_of_const_oracle {ι : List Bool → List Bool}
+    {look : List Bool × ℕ → Option ℕ} {TL SL : List Bool × ℕ → ℕ}
+    (hlook : ComputableInOWithOutput look (encProd encBits encNat) eSym TL SL)
+    (hlookEq : ∀ x j, j ≤ (ι x).length + 1 → look (x, j) = inputSymbol ((ι x).map eBit) j)
+    {G : ℕ} (hL : ∀ x j, j ≤ (ι x).length + 1 → TL (x, j) + SL (x, j) ≤ G) :
+    ∃ B, ∀ x : List Bool, B ≤ x.length → ι x = [] := by
+  obtain ⟨c, ⟨_, _, _, M_L, hML⟩, _⟩ := hlook
+  refine ⟨c * (G + 1), fun x hx => ?_⟩
+  have hrun (j : ℕ) (hj : j ≤ 1) :
+      (M_L.runFrom (M_L.initCfg (delimit x)) (c * (G + 1))).output = eSym (look (x, j)) := by
+    have hfin := (hML (x, j)).runFrom_of_le (J := c * (G + 1))
+      (Nat.mul_le_mul_left c (by have := hL x j (by omega); omega))
+    simpa only [encProd_apply, encBits_apply] using (M_L.matches_runFrom_append
+      (delimit x) (encNat j) (by rw [length_delimit]; omega)).output.trans hfin.2
+  have hinp := (hlookEq x 0 (by omega)).symm.trans
+    ((eSym.injective ((hrun 0 (by omega)).symm.trans (hrun 1 le_rfl))).trans
+      (hlookEq x 1 (by omega)))
+  rcases hxnil : ι x with _ | _ <;> simp [inputSymbol, hxnil] at hinp ⊢
+
+/-- When `D = 0`, a constant-cost oracle forces `ι x = []` on all long inputs, so `g` is
+constant outside a finite set and `{x | g x = true}` lies in every `Σ₂TIME` class. -/
+private theorem mem_SigmaTwoTIME_of_virtualRun_zero {k : ℕ} {State : Type}
+    {M : MultiTapeTM k Bool State} {ι : List Bool → List Bool} {g : List Bool → Bool}
+    {T S : List Bool → ℕ} (hM : ∀ x, M.ComputesInTimeAndSpace (ι x) [g x] (T x) (S x))
+    {look : List Bool × ℕ → Option ℕ} {TL SL : List Bool × ℕ → ℕ}
+    (hlook : ComputableInOWithOutput look (encProd encBits encNat) eSym TL SL)
+    (hlookEq : ∀ x j, j ≤ (ι x).length + 1 → look (x, j) = inputSymbol ((ι x).map eBit) j)
+    {G : ℕ} (hL : ∀ x j, j ≤ (ι x).length + 1 → TL (x, j) + SL (x, j) ≤ G) (t : ℕ → ℕ) :
+    {x | g x = true} ∈ SigmaTwoTIME encBits t := by
+  obtain ⟨B, hnil⟩ := virtual_nil_of_const_oracle hlook hlookEq hL
+  obtain ⟨cg, hgTM⟩ := computableInTimeAndSpace_of_exists_finite_ne (encIn := encBits)
+    (encOut := encBool) ⟨g (List.replicate B false),
+      (Set.finite_iUnion fun m : Fin B => List.finite_length_eq Bool m.val).subset fun x hx =>
+        Set.mem_iUnion.mpr ⟨⟨x.length, Nat.lt_of_not_ge fun hge =>
+          hx <| List.singleton_injective
+            (((hnil x hge ▸ hM x).runFrom_of_le (le_max_left (T x) _)).2.symm.trans
+              ((hnil (List.replicate B false) (by simp) ▸
+                hM (List.replicate B false)).runFrom_of_le (le_max_right (T x) _)).2)⟩, rfl⟩⟩
+  exact mem_SigmaTwoTIME_iff.mpr ⟨fun p => g p.1, 0,
+    (ComputableInOWithOutput.of_bounds hgTM (cg + 1) (fun _ => by nlinarith)
+      (fun _ => Nat.zero_le _)
+      fun x => by rw [show (encBool (g x)).length = 1 from rfl]; nlinarith).comp_linear
+        (ComputableInOWithOutput.fst encBits (encProd encBits encBits)), fun _ L _ =>
+    ⟨fun h => ⟨List.replicate L false, List.length_replicate, fun _ _ => h⟩,
+      fun ⟨_, _, hv⟩ => hv (List.replicate L false) List.length_replicate⟩⟩
+
 /-- **The speedup by a virtual run, with polynomial bounds.** Let `M` compute the bit `g x` from an
 input `ι x` of length `O(n ^ a)`, where `n` is the length of `x`, within time `O(n ^ (2 u))` and
 work space `O(n ^ v)`, and let a symbol of `ι x` be computable from `x` and its position within time
@@ -494,18 +563,21 @@ theorem mem_SigmaTwoTIME_succ_pow_of_virtualRun {k : ℕ} {State : Type} [Finite
     {M : MultiTapeTM k Bool State} {ι : List Bool → List Bool} {g : List Bool → Bool}
     {T S : List Bool → ℕ} (hM : ∀ x, M.ComputesInTimeAndSpace (ι x) [g x] (T x) (S x))
     {look : List Bool × ℕ → Option ℕ} {TL SL : List Bool × ℕ → ℕ}
-    (hlook : ComputableInO look (encProd encBits encNat) eSym TL SL)
+    (hlook : ComputableInOWithOutput look (encProd encBits encNat) eSym TL SL)
     (hlookEq : ∀ x j, j ≤ (ι x).length + 1 → look (x, j) = inputSymbol ((ι x).map eBit) j)
-    {G N Kt Ks a u v D : ℕ} (hD : 0 < D)
+    {G N Kt Ks a u v D : ℕ}
     (hL : ∀ x j, j ≤ (ι x).length + 1 → TL (x, j) + SL (x, j) ≤ G * (x.length + 1) ^ D)
     (hN : ∀ x, (ι x).length ≤ N * (x.length + 1) ^ a)
     (hT : ∀ x, T x ≤ Kt * (x.length + 1) ^ (2 * u))
     (hS : ∀ x, S x ≤ Ks * (x.length + 1) ^ v) :
     {x | g x = true} ∈ SigmaTwoTIME encBits (fun n => (n + 1) ^ (u + v + D)) := by
+  rcases Nat.eq_zero_or_pos D with rfl | hD
+  · exact mem_SigmaTwoTIME_of_virtualRun_zero hM hlook hlookEq
+      (fun x j hj => by simpa only [pow_zero, Nat.mul_one] using hL x j hj) _
   let DN := 8 * (2 * N + a + 2) ^ 2
   let DT := 8 * (2 * Kt + 2 * u + 2) ^ 2
   refine mem_SigmaTwoTIME_of_virtualRun (ι := ι) (T := T) (S := S)
-    hM (ComputableInO.of_eq (f := id) (encMid := encBits) fun _ => rfl)
+    hM (ComputableInOWithOutput.of_eq (f := id) (encMid := encBits) fun _ => rfl)
     hlook hlookEq (L := fun x => G * (x.length + 1) ^ D) hL ?_
   let K := Ks + 1 + G + DN + DT
   refine ⟨(Kt + 1) * K, fun x => ?_⟩
@@ -554,11 +626,11 @@ steps, each of which copies a configuration of `O(S + log |ι a|)` bits and quer
 private theorem mem_TISP_of_virtualRun {π : Type} [Inhabited π] {eP : π ↪ List Bool} {k : ℕ}
     {State : Type} [Finite State] {M : MultiTapeTM k Bool State} {ι : α → List Bool}
     {g : α → Bool} {T S : α → ℕ} (hM : ∀ a, M.ComputesInTimeAndSpace (ι a) [g a] (T a) (S a))
-    {P : α → π} {TP SP : α → ℕ} (hP : ComputableInO P enc eP TP SP)
-    {w : α → List Bool} {TW SW : α → ℕ} (hw : ComputableInO w enc encBits TW SW)
+    {P : α → π} {TP SP : α → ℕ} (hP : ComputableInOWithOutput P enc eP TP SP)
+    {w : α → List Bool} {TW SW : α → ℕ} (hw : ComputableInOWithOutput w enc encBits TW SW)
     (hTw : ∀ a, T a ≤ ofBits (w a))
     {look : π × ℕ → Option ℕ} {TL SL : π × ℕ → ℕ}
-    (hlook : ComputableInO look (encProd eP encNat) eSym TL SL)
+    (hlook : ComputableInOWithOutput look (encProd eP encNat) eSym TL SL)
     (hlookEq : ∀ a q, q ≤ (ι a).length + 1 → look (P a, q) = inputSymbol ((ι a).map eBit) q)
     {L : α → ℕ} (hL : ∀ a q, q ≤ (ι a).length + 1 → TL (P a, q) + SL (P a, q) ≤ L a)
     {t s : ℕ → ℕ}
@@ -575,7 +647,7 @@ private theorem mem_TISP_of_virtualRun {π : Type} [Inhabited π] {eP : π ↪ L
   let d := desc eS eBit M
   let K := honestK (descLen d)
   obtain ⟨R, B, hrun, hRB⟩ := exists_lookRun_inO_of_forall_le d look hlook
-  have hin := hP.prod ((ComputableInO.const (encIn := enc)
+  have hin := hP.prod ((ComputableInOWithOutput.const (encIn := enc)
     (encMid := encProd eCfg (encList encUnary)) (init d, [])).prod hw)
   have hall := (computableInO_decide_one_eq_output eP eCfg).comp' (hP.prod (hrun.comp' hin))
   have hg (a : α) : decide ([1] = (lookRun d look (P a, ((init d, []), w a))).2) = g a := by
@@ -708,7 +780,7 @@ theorem mem_TISP_succ_pow_of_virtualRun : ∃ c : ℕ, ∀ {k : ℕ} {State : Ty
     {M : MultiTapeTM k Bool State} {ι : List Bool → List Bool} {g : List Bool → Bool}
     {T S : List Bool → ℕ}, (∀ x, M.ComputesInTimeAndSpace (ι x) [g x] (T x) (S x)) →
     ∀ {look : List Bool × ℕ → Option ℕ} {TL SL : List Bool × ℕ → ℕ},
-    ComputableInO look (encProd encBits encNat) eSym TL SL →
+    ComputableInOWithOutput look (encProd encBits encNat) eSym TL SL →
     (∀ x j, j ≤ (ι x).length + 1 → look (x, j) = inputSymbol ((ι x).map eBit) j) →
     ∀ {G N Kt Ks a u v D : ℕ}, c ≤ D →
     (∀ x j, j ≤ (ι x).length + 1 → TL (x, j) + SL (x, j) ≤ G * (x.length + 1) ^ D) →
@@ -722,14 +794,17 @@ theorem mem_TISP_succ_pow_of_virtualRun : ∃ c : ℕ, ∀ {k : ℕ} {State : Ty
   intro k State _ M ι g T S hM look TL SL hlook hlookEq G N Kt Ks a u v D hcD hL hN hT hS
   have hD : 0 < D := hc0.trans_le hcD
   set s₁ := Kt.size with hs₁
-  have hw : ComputableInO (fun x : List Bool => List.replicate (u * (x.length + 1).size + s₁) true)
+  have hw :
+    ComputableInOWithOutput
+    (fun x : List Bool => List.replicate (u * (x.length + 1).size + s₁) true)
       encBits encBits (fun x => x.length + (x.length + 1) ^ c)
       fun x => x.length + (x.length + 1) ^ c :=
-    (hc u s₁).comp' ComputableInO.lengthUnary
+    (hc u s₁).comp' ComputableInOWithOutput.lengthUnary
   set A := 2 ^ u * 2 ^ s₁ with hA
   obtain ⟨Kv, hV⟩ := exists_padded_cost_bound (G := G) (u := u) (s₁ := s₁) hD hN hS
-  have hP : ComputableInO (fun x : List Bool => x) encBits encBits (fun x => (encBits x).length)
-      fun x => (encBits x).length := ComputableInO.of_eq fun _ => rfl
+  have hP :
+    ComputableInOWithOutput (fun x : List Bool => x) encBits encBits (fun x => (encBits x).length)
+      fun x => (encBits x).length := ComputableInOWithOutput.of_eq fun _ => rfl
   refine mem_TISP_of_virtualRun (enc := encBits) (eP := encBits) (ι := ι) (g := g) (T := T)
     (S := S) hM hP hw ?_ hlook hlookEq (L := fun x => G * (x.length + 1) ^ D) hL ?_ ?_
   · -- the counter writes enough steps

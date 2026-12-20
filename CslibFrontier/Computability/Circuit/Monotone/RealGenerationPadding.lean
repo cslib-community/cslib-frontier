@@ -7,13 +7,18 @@ Authors: Sam McGuire
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Depth
+public import CslibFrontier.Computability.Circuit.Monotone.Generation
+public import CslibFrontier.Computability.Circuit.SpanProgram.Basic
+public import CslibFrontier.Computability.Communication.Lifting.ComparisonSimulation
+public import CslibFrontier.Computability.Pebbling.Reversible
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Circuit.Monotone.GenerationPadding
-public import CslibFrontier.Computability.Circuit.Monotone.GenerationSpan
-public import CslibFrontier.Computability.Circuit.Monotone.RealGeneration
+import CslibFrontier.Computability.Circuit.Monotone.GenerationLowerBound
+import CslibFrontier.Computability.Circuit.Monotone.GenerationPadding
+import CslibFrontier.Computability.Circuit.Monotone.GenerationSpan
+import CslibFrontier.Computability.Circuit.Monotone.RealGeneration
 import CslibFrontier.Computability.Circuit.Unfolding
-import Mathlib.Data.Fintype.Pi
-import Mathlib.Data.Fintype.Prod
+import CslibFrontier.Computability.Pebbling.ReversiblePTC
 
 /-!
 # One monotone function hard for real formulas, real circuits of small depth and span programs

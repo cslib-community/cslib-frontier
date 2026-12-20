@@ -37,6 +37,7 @@ does not introduce a second parity-check or code API.
   to the number of chunks.
 * `Cslib.Code.isRegular_regularWord`: choosing one position per chunk constructs a regular
   word.
+* `Cslib.Code.syndrome_regularWord`: the syndrome is the sum of the selected columns.
 
 ## References
 
@@ -85,6 +86,14 @@ theorem regularWord_eq_true_iff {chunks chunkSize : ℕ}
     regularWord positions (i, j) = true ↔ j = positions i := by
   by_cases h : j = positions i <;> simp [regularWord, h]
 
+/-- The selected positions are recovered uniquely from the regular word. -/
+theorem regularWord_injective {chunks chunkSize : ℕ} :
+    Function.Injective (regularWord (chunks := chunks) (chunkSize := chunkSize)) := by
+  intro p q h
+  funext i
+  exact regularWord_eq_true_iff.mp
+    ((congrFun h (i, p i)).symm.trans (regularWord_eq_true_iff.mpr rfl))
+
 /-- Total Hamming weight is the sum of the Hamming weights of the chunks. -/
 theorem hammingNorm_eq_sum_chunks {chunks chunkSize : ℕ}
     (x : Fin chunks × Fin chunkSize → Bool) :
@@ -123,6 +132,15 @@ theorem hammingNorm_regularWord {chunks chunkSize : ℕ}
     (positions : Fin chunks → Fin chunkSize) :
     hammingNorm (regularWord positions) = chunks :=
   (isRegular_regularWord positions).hammingNorm_eq
+
+/-- The selected positions in a regular word pick out exactly one column per block. -/
+theorem syndrome_regularWord {κ : Type*} {m b : ℕ}
+    (H : Matrix κ (Fin m × Fin b) Bool) (t : Fin m → Fin b) :
+    syndrome H (regularWord t) = ∑ i, H.col (i, t i) := by
+  funext j
+  rw [syndrome_eq, Matrix.mulVec, dotProduct, Fintype.sum_prod_type, Finset.sum_apply]
+  refine Finset.sum_congr rfl fun i _ => ?_
+  exact dotProduct_single_one (fun k => H j (i, k)) (t i)
 
 /-- The canonical word constructed from `positions` solves the syndrome instance obtained by
 applying `H` to that word. -/

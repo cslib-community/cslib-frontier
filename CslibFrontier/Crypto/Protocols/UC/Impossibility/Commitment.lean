@@ -9,9 +9,10 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Commitment
+import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.RealExpect
 
 /-!
@@ -39,7 +40,7 @@ result here is narrower:
   counts, not efficient machine realizations.
 Impossibility for this statistical, call-bounded notion does not by itself give impossibility of
 computational UC commitment; general bilateral protocols and the computational setting remain
-open here.
+open here (#8377, #11047).
 
 The Canetti–Fischlin impossibility proof proceeds by combining two environments against the dummy
 adversary:
@@ -164,9 +165,6 @@ while `fcom` is in state `ValComState.committed b recDel` (independent of `b`). 
   handle q recDel := pure (fcomCommittedStep q recDel)
 
 private def fcomCommittedState (recDel : Bool) : fcomCommittedView.State := recDel
-
-private def fcomRouterState (κ : ℕ) (C : Finset (Fin 2)) (s : CommitmentState) :
-    (corruptRouter C (fcom.toProtocol κ C)).State := s
 
 /-- `fcomCommittedView` makes zero oracle calls per activation. -/
 theorem fcomCommittedView_isBounded : fcomCommittedView.IsBounded 0 :=
@@ -478,23 +476,22 @@ theorem eval_exec_real_corruptReceiverEnv [DecidableEq CommitMsg] [DecidableEq O
 /-- Pre-open commit simulation of a simulator `S₁` for `C = {1}` against the bit-independent
 functionality view `fcomCommittedView`: initializes `S₁ κ {1}` and runs its activation on
 `.inr .readCommit` from `recDel = false`. -/
-def simCommit (S₁ : PlainCommitmentSim CommitMsg OpenMsg) (κ : ℕ) :
+@[expose] def simCommit (S₁ : PlainCommitmentSim CommitMsg OpenMsg) (κ : ℕ) :
     ProbComp ((RoutedNetR CommitmentOutput (PlainNetR CommitMsg OpenMsg) × (S₁ κ {1}).State) ×
       Bool) := do
   let st₀ ← (S₁ κ {1}).init
   Machine.closeProgram
-    (fcomCommittedView.runFrom (((S₁ κ {1}).handle (.inr .readCommit)).run st₀)
-      (fcomCommittedState false))
+    (fcomCommittedView.runFrom (((S₁ κ {1}).handle (.inr .readCommit)).run st₀) false)
 
 /-- Post-open opening simulation of `S₁` for `C = {1}` from post-commit state `(st₁, recDel₁)` when
 `fcom` has opened bit `b`. -/
-def simOpen (S₁ : PlainCommitmentSim CommitMsg OpenMsg)
+@[expose] def simOpen (S₁ : PlainCommitmentSim CommitMsg OpenMsg)
     (b : Bool) (κ : ℕ) (st₁ : (S₁ κ {1}).State) (recDel₁ : Bool) :
     ProbComp (RoutedNetR CommitmentOutput (PlainNetR CommitMsg OpenMsg)) :=
   (Prod.fst ∘ Prod.fst) <$> Machine.closeProgram
     ((corruptRouter ({1} : Finset (Fin 2)) (fcom.toProtocol κ {1})).runFrom
       (liftNet (((S₁ κ {1}).handle (.inr .readOpen)).run st₁))
-      (fcomRouterState κ {1} (.opened b recDel₁)))
+      (ValComState.opened b recDel₁))
 
 /-- If `S₁ κ {1}` has per-activation budget `t`, then `simCommit S₁ κ` makes at most `2 * t`
 queries. -/
@@ -503,7 +500,7 @@ theorem isQueryBounded_simCommit {S₁ : PlainCommitmentSim CommitMsg OpenMsg} {
   (hS.1.bind fun st₀ =>
     (Machine.isQueryBounded_closeProgram
       (Machine.isQueryBounded_runFrom fcomCommittedView_isBounded (hS.2 (.inr .readCommit) st₀)
-        (fcomCommittedState false))).mono (by rw [Nat.mul_one])).mono (by omega)
+        false)).mono (by rw [Nat.mul_one])).mono (by omega)
 
 /-- If `S₁ κ {1}` has per-activation budget `t`, then `simOpen S₁ b κ st₁ recDel₁` makes at most `t`
 queries. -/
@@ -514,7 +511,7 @@ theorem isQueryBounded_simOpen {S₁ : PlainCommitmentSim CommitMsg OpenMsg} {κ
   simpa only [Nat.zero_add, Nat.mul_one, liftNet] using Machine.isQueryBounded_runFrom
     (corruptRouter_fcom_isBounded κ {1})
     (Machine.isQueryBounded_liftRightProgram _ (hS.2 (.inr .readOpen) st₁))
-    (fcomRouterState κ {1} (.opened b recDel₁))
+    (ValComState.opened b recDel₁)
 
 /-- First phase of the Canetti–Fischlin corrupted-committer environment (`C = {0}`), completely
 independent of the target bit `b`: run `simCommit S₁ κ` and, if it produces a commit message `c`,
@@ -801,9 +798,6 @@ private theorem eval_corruptCommitterSuffix_locked_not
   uc_norm
   rcases fcomLockedRouterPhase bStar x.2 with ⟨_ | _, _ | _, _ | _⟩ <;> cases bStar <;> rfl
 
-private theorem succProbability_pure_false : Game.succProbability (PMF.pure false) = 0 := by
-  simp [Game.succProbability, PMF.pure_apply]
-
 /-- Pointwise bound after `corruptCommitterPrefix`: for every intermediate state `x` reached after
 `corruptCommitterPrefix S₁ κ`, the sum of the success probabilities of
 `corruptCommitterSuffix S₁ false κ x.1` and `corruptCommitterSuffix S₁ true κ x.1` from state `x.2`
@@ -819,14 +813,14 @@ theorem succProbability_corruptCommitterSuffix_add_le_one
       ((execMachine fcom.toProtocol S₀ κ {0}).runFrom
         (corruptCommitterSuffix S₁ true κ x.1) x.2)).eval ≤ 1 := by
   rcases x with ⟨_ | ⟨st₁, recDel₁⟩, st⟩
-  · simp [corruptCommitterSuffix, Game.succProbability]
+  · simp [corruptCommitterSuffix, Game.succProbability_pure_false]
   · obtain ⟨stS₀, sP, rfl⟩ : ∃ stS₀ sP, st = fcomExecState S₀ κ {0} stS₀ sP := ⟨st.1, st.2, rfl⟩
     rcases sP with _ | ⟨bStar, phase⟩
     · uc_norm [corruptCommitterSuffix, handle_execMachine_fcom_query_one_idle S₀]
-      simp [Game.succProbability]
+      simp [Game.succProbability_pure_false]
     · have h := eval_corruptCommitterSuffix_locked_not S₁ S₀ bStar κ st₁ recDel₁ stS₀ phase
       cases bStar <;> simp only [Bool.not_false, Bool.not_true] at h <;>
-        simpa only [h, succProbability_pure_false, add_zero, zero_add] using
+        simpa only [h, Game.succProbability_pure_false, add_zero, zero_add] using
           Game.succProbability_le_one _
 
 /-- **Ideal-World Binding Inequality for `corruptCommitterEnv`:** for every simulator `S₀`
@@ -882,16 +876,13 @@ theorem acceptProb_le_ideal_add_advantage [DecidableEq CommitMsg] [DecidableEq O
         (corruptReceiverEnv scheme b) κ z₁ +
       advantage scheme.toProtocol fcom.toProtocol (dummyAdversary 2 _ _) S₀ {0}
         (corruptCommitterEnv S₁ b) κ z₀ := by
-  rw [← NNReal.coe_le_coe]
   simp only [PlainCommitmentScheme.acceptProb, ← eval_exec_real_corruptReceiverEnv scheme b κ z₁,
-    advantage, NNReal.coe_add, Game.coe_advantage]
-  rw [exec_real_corruptCommitterEnv_eq_exec_fcom_corruptReceiverEnv scheme S₁ b κ z₀ z₁]
-  linarith [le_abs_self ((Game.succProbability (exec scheme.toProtocol (dummyAdversary 2 _ _) {1}
-      (corruptReceiverEnv scheme b) κ z₁).eval : ℝ) -
-    Game.succProbability (exec fcom.toProtocol S₁ {1} (corruptReceiverEnv scheme b) κ z₁).eval),
-    le_abs_self ((Game.succProbability (exec fcom.toProtocol S₁ {1}
-      (corruptReceiverEnv scheme b) κ z₁).eval : ℝ) -
-    Game.succProbability (exec fcom.toProtocol S₀ {0} (corruptCommitterEnv S₁ b) κ z₀).eval)]
+    advantage]
+  rw [exec_real_corruptCommitterEnv_eq_exec_fcom_corruptReceiverEnv scheme S₁ b κ z₀ z₁,
+    add_right_comm]
+  refine (Game.succProbability_le_add_of_advantage_le
+    (g₁ := (exec fcom.toProtocol S₁ {1} (corruptReceiverEnv scheme b) κ z₁).eval) le_rfl).trans ?_
+  exact add_le_add (Game.succProbability_le_add_of_advantage_le le_rfl) le_rfl
 
 /-- **Canetti–Fischlin Quantitative Trade-Off (adapted from [CanettiFischlin2001], Theorem 6):**
 for every plain-model commitment scheme `scheme`, every corrupted-receiver simulator `S₁`

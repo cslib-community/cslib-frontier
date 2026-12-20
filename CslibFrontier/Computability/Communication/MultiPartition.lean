@@ -59,7 +59,7 @@ are recognised in practice.
   complexity*][BovaCapelliMengelSlivovsky2016]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Communication.MultiPartition
 
@@ -82,39 +82,37 @@ theorem eq_rectangle_of_piecewise_mem [DecidableEq ι] {R : Set (ι → U)} (X :
   · rw [Finset.piecewise_eq_of_notMem _ _ _ hi]
     exact (congrFun hyz ⟨i, hi⟩).symm
 
-variable [Fintype ι]
+variable [Fintype ι] [DecidableEq ι]
 
 /-- A set of variables is **balanced** when it and its complement each have at least a third of
 the variables. -/
-def IsBalanced [DecidableEq ι] (X : Finset ι) : Prop :=
+@[expose] def IsBalanced (X : Finset ι) : Prop :=
   Fintype.card ι ≤ 3 * X.card ∧ Fintype.card ι ≤ 3 * Xᶜ.card
 
-instance [DecidableEq ι] : DecidablePred (IsBalanced (ι := ι)) :=
+instance : DecidablePred (IsBalanced (ι := ι)) :=
   fun _ => inferInstanceAs (Decidable (_ ∧ _))
 
 /-- A **balanced rectangle**: a combinatorial rectangle for the partition of the variables into a
 balanced set `X` and its complement. -/
-def IsBalancedRectangle [DecidableEq ι] (R : Set (ι → U)) : Prop :=
+@[expose] def IsBalancedRectangle (R : Set (ι → U)) : Prop :=
   ∃ X : Finset ι, IsBalanced X ∧ ∃ A B, R = rectangle (↑X) A B
 
 /-- A family of `k` sets is a **multi-partition cover** of `S` when each is a balanced rectangle,
 possibly for different partitions, and their union is `S`. -/
-def IsCover [DecidableEq ι] (S : Set (ι → U)) {k : ℕ} (R : Fin k → Set (ι → U)) : Prop :=
+@[expose] def IsCover (S : Set (ι → U)) {k : ℕ} (R : Fin k → Set (ι → U)) : Prop :=
   (∀ i, IsBalancedRectangle (R i)) ∧ ⋃ i, R i = S
 
 /-- The **multi-partition rectangle cover number** of `S`: the least number of balanced
 rectangles whose union is `S`, or `⊤` if no finite cover exists (for example when `S` is nonempty
 with a single variable, where no balanced variable subset exists, or when `S` requires infinitely
 many balanced rectangles over an infinite alphabet `U`). -/
-noncomputable def coverNumber [DecidableEq ι] (S : Set (ι → U)) : ℕ∞ :=
+noncomputable def coverNumber (S : Set (ι → U)) : ℕ∞ :=
   ⨅ k : {k : ℕ // ∃ R : Fin k → Set (ι → U), IsCover S R}, (k.val : ℕ∞)
 
 /-- The **multi-partition rectangle `b`-cover number** `Cov^m_b(f)` of a Boolean function:
 the multi-partition cover number of `f⁻¹(b)`, or `⊤` if no finite cover exists. -/
-noncomputable abbrev coverNumberFun [DecidableEq ι] (b : Bool) (f : (ι → Bool) → Bool) : ℕ∞ :=
+noncomputable abbrev coverNumberFun (b : Bool) (f : (ι → Bool) → Bool) : ℕ∞ :=
   coverNumber (f ⁻¹' {b})
-
-variable [DecidableEq ι]
 
 /-- A set of variables is balanced iff its cardinality lies between `n / 3` and `2n / 3`. -/
 theorem isBalanced_iff {X : Finset ι} :

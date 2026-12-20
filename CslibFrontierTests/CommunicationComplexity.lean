@@ -290,7 +290,7 @@ example (n : ℕ) :
     cases decide (∀ i, x i = true) <;> cases decide (∀ j, y j = true) <;> simp [bitVal]
 
 /-- Negative boundary check: over any field `F`, no `0`-bit polynomial BSM protocol of any degree
-`d` computes `1`-bit equality, and `polyBSMDeg` falls back to `0` (`Nat.sInf_empty`). -/
+`d` computes `1`-bit equality, so `polyBSMDeg` and `maxPolyBSMDeg` both equal `⊤` in `ℕ∞`. -/
 example (F : Type*) [Field F] (d : ℕ) :
     IsEmpty (PolyBSMProtocol F 0 d (equality (X := Fin 1 → Bool))) :=
   ⟨fun P => by
@@ -298,21 +298,27 @@ example (F : Type*) [Field F] (d : ℕ) :
     simp at h⟩
 
 example (F : Type*) [Field F] :
-    polyBSMDeg F 0 (equality (X := Fin 1 → Bool)) = 0 := by
-  have hempty : {d : ℕ | Nonempty (PolyBSMProtocol F 0 d (equality (X := Fin 1 → Bool)))} = ∅ := by
-    ext d
-    simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false, not_nonempty_iff]
-    exact ⟨fun P => by
-      have h := two_pow_le_of_polyBSMProtocol_equality P
-      simp at h⟩
-  simp [polyBSMDeg, hempty]
+    polyBSMDeg F 0 (equality (X := Fin 1 → Bool)) = ⊤ ∧ maxPolyBSMDeg F 1 0 = ⊤ := by
+  have htop : polyBSMDeg F 0 (equality (X := Fin 1 → Bool)) = ⊤ :=
+    (polyBSMDeg_eq_top_iff F).mpr fun d =>
+      ⟨fun P => by
+        have h := two_pow_le_of_polyBSMProtocol_equality P
+        simp at h⟩
+  exact ⟨htop, eq_top_iff.mpr (htop ▸ polyBSMDeg_le_maxPolyBSMDeg F _)⟩
 
-example : (maxPolyBSMDeg (ZMod 2) 3 5 : ℝ) ≤ 12 * (3 : ℝ) / Real.logb 2 ((5 : ℝ) / (3 : ℝ)) := by
-  simpa using maxPolyBSMDeg_le_twelve_mul_div_logb (ZMod 2) (n := 3) (m := 5)
-    (by decide) (by decide) (by decide)
+example : ∀ f : (Fin 3 → Bool) → (Fin 3 → Bool) → Bool,
+    Nonempty (PolyBSMProtocol (ZMod 2) 6 36 f) := by
+  refine (maxPolyBSMDeg_le_iff (ZMod 2)).mp ?_
+  have h := maxPolyBSMDeg_le_twelve_mul_div_logb (ZMod 2) (n := 3) (m := 6) (by decide) (by decide)
+  have hrhs : 12 * ((3 : ℕ) : ℝ) / Real.logb 2 (((6 : ℕ) : ℝ) / ((3 : ℕ) : ℝ)) = (36 : ℕ) := by
+    have hdiv : ((6 : ℕ) : ℝ) / ((3 : ℕ) : ℝ) = 2 := by norm_num
+    rw [hdiv, Real.logb_self_eq_one one_lt_two]
+    norm_num
+  rw [hrhs, ENNReal.ofReal_natCast] at h
+  exact ENat.toENNReal_le.mp h
 
-example (F : Type*) [Field F] : (3 : ℝ) / Real.logb 2 ((5 : ℝ) + 1) ≤
-    (polyBSMDeg F 5 (equality (X := Fin 3 → Bool)) : ℝ) := by
-  simpa using div_logb_le_polyBSMDeg_equality F (n := 3) (m := 5) (by decide) (by decide)
+example (F : Type*) [Field F] : ENNReal.ofReal ((3 : ℝ) / Real.logb 2 ((1 : ℝ) + 1)) ≤
+    (polyBSMDeg F 1 (equality (X := Fin 3 → Bool)) : ENNReal) := by
+  simpa using div_logb_le_polyBSMDeg_equality F (n := 3) (m := 1) (by decide)
 
 end CslibFrontierTests.CommunicationBSM

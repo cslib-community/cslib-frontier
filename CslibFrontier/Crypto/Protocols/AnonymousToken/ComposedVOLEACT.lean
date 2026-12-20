@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.DraftROBridge
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.ACTMQ
-import CslibFrontier.Crypto.Game.Order
 
 /-!
 # Composed unextracted-ROM VOLE-ACT-MQ credit conservation
@@ -64,6 +63,16 @@ classical-ROM draft game to `ACTMQ.clawExperiment`, `ACTMQ.gCollisionExperiment`
   `unextractedDraftACTMQConservation_succProbability_le_of_correct`: composed unextracted-ROM
   VOLE-ACT-MQ credit-conservation bounds via `bridgeAdversary`.
 
+## Implementation notes
+
+`rangeBoundedAdversary_bridgeAdversary_eq` discharges `ACTMQ.rangeBoundedAdversary bound` as an
+exact identity via `IssuerBridge.simulate_bridgeAdversary_eq_of_forall`, because
+`acceptDraftIssue` and `acceptDraftSpendPre` (paired with `acceptedSpendRefund`) already enforce
+every `< bound` range check. Both the sharp verification-query bound
+(`unextractedDraftACTMQConservation_verifyQueryBound`) and the total `DraftQuery` bound
+(`unextractedDraftACTMQConservation_queryBound`) factor through the private adapter
+`unextractedDraftACTMQConservation_queryBound_of_bridge`.
+
 ## References
 
 * [*VOLE-ACT*][VOLEACT2026], Protocol Specification (`#issuance`, `#spending`), Instantiations /
@@ -81,10 +90,10 @@ open Cslib Cslib.Probability Cslib.OracleComp Cslib.Crypto.Protocols.VOLE
 open ACTMQ IssuerBridge
 open scoped ENNReal NNReal
 
-section
-
 variable {PolicyState Nullifier Context Opening Commitment PK SK Sig Target Seed IV PreMsg Chal
   IssueHint Message Tail : Type}
+
+/-! ### Range invariance of `bridgeAdversary` under `ACTMQ.rangeBoundedAdversary` -/
 
 /-- Every `Conservation.Request` emitted by `acceptDraftIssue` satisfies `ACTMQ.requestInRange`.
 Note `1 ≤ agreed.amount ∧ agreed.amount < bound` ensures `0 < bound` automatically. -/
@@ -105,13 +114,16 @@ theorem requestInRange_of_acceptDraftIssue [DecidableEq Commitment]
       simp only [ACTMQ.requestInRange, decide_eq_true_eq]
       omega
 
+section RangeInvariance
+
+variable [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
+  (com : Nullifier → Context → ℕ → Opening → Commitment)
+  (tag : Commitment → ℕ → Target)
+  (S : Signature.Scheme PK SK Target Sig)
+
 /-- Every `Conservation.Request.spend` emitted by `acceptDraftSpendPre` with `refund < bound`
 satisfies `ACTMQ.requestInRange`. -/
-theorem requestInRange_of_acceptDraftSpendPre
-    [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
-    (com : Nullifier → Context → ℕ → Opening → Commitment)
-    (tag : Commitment → ℕ → Target)
-    (S : Signature.Scheme PK SK Target Sig) (bound : ℕ) (pk : PK)
+theorem requestInRange_of_acceptDraftSpendPre (bound : ℕ) (pk : PK)
     (st : IssuerState Nullifier Context Opening Commitment Sig PolicyState)
     (req : DraftSpendRequest Nullifier Context Opening Commitment Sig) (refund : ℕ)
     (hpre : acceptDraftSpendPre com tag S bound pk st req = true) (href : refund < bound) :
@@ -121,17 +133,14 @@ theorem requestInRange_of_acceptDraftSpendPre
   simp only [ACTMQ.requestInRange, DraftSpendRequest.toSpendRequest]
   exact decide_eq_true (by omega)
 
+variable (policy : IssuerPolicy PolicyState Context Nullifier Commitment IssueHint)
+  (bound : ℕ)
+  (A : DraftAdversary Nullifier Context Opening Commitment PK Sig IssueHint)
+
 /-- Enforcing `ACTMQ.requestInRange bound` on `IssuerBridge.bridgeAdversary` is an exact no-op
 because `acceptDraftIssue` and `acceptDraftSpendPre` + `acceptedSpendRefund` already enforce all
 `< bound` range checks before forwarding a request. -/
-theorem rangeBoundedAdversary_bridgeAdversary_eq
-    [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
-    (com : Nullifier → Context → ℕ → Opening → Commitment)
-    (tag : Commitment → ℕ → Target)
-    (S : Signature.Scheme PK SK Target Sig)
-    (policy : IssuerPolicy PolicyState Context Nullifier Commitment IssueHint)
-    (bound : ℕ)
-    (A : DraftAdversary Nullifier Context Opening Commitment PK Sig IssueHint) :
+theorem rangeBoundedAdversary_bridgeAdversary_eq :
     ACTMQ.rangeBoundedAdversary bound (bridgeAdversary com tag S policy bound A) =
       bridgeAdversary com tag S policy bound A := by
   funext pk
@@ -143,14 +152,7 @@ theorem rangeBoundedAdversary_bridgeAdversary_eq
 
 /-- Exact zero-loss law equality between `IssuerBridge.extractedDraftConservationExperiment` and
 `ACTMQ.actMQConservationExperiment` on `bridgeAdversary`. -/
-theorem eval_extractedDraftConservationExperiment_eq_actMQ
-    [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
-    (com : Nullifier → Context → ℕ → Opening → Commitment)
-    (tag : Commitment → ℕ → Target)
-    (S : Signature.Scheme PK SK Target Sig)
-    (policy : IssuerPolicy PolicyState Context Nullifier Commitment IssueHint)
-    (bound : ℕ)
-    (A : DraftAdversary Nullifier Context Opening Commitment PK Sig IssueHint) :
+theorem eval_extractedDraftConservationExperiment_eq_actMQ :
     ProbComp.eval (extractedDraftConservationExperiment com tag S policy bound A) =
       ProbComp.eval
         (ACTMQ.actMQConservationExperiment bound com tag S
@@ -158,27 +160,36 @@ theorem eval_extractedDraftConservationExperiment_eq_actMQ
   rw [eval_extractedDraftConservationExperiment_eq com tag S policy bound A]
   simp only [ACTMQ.actMQConservationExperiment, rangeBoundedAdversary_bridgeAdversary_eq]
 
-private theorem unextractedDraftACTMQConservation_queryBound_of_bridge
-    {d sdLen comLen rowLen : ℕ}
-    [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Message] [DecidableEq Tail]
-    [AddCommGroup Message]
-    [Inhabited Nullifier] [Inhabited Context] [Inhabited Opening] [Inhabited Sig]
-    [BEq (LeafQuery d Seed IV)]
-    [BEq (FSQuery d comLen rowLen (ROMDraftStmt PK Nullifier Context (Message × Tail)) IV PreMsg)]
-    [DecidableEq IV] [Fintype Chal] [Nonempty Chal]
-    (expand : BitString sdLen → BitString rowLen)
-    (decWit : BitString rowLen → ROMConservationWitness Nullifier Opening Sig)
-    (chalToIdx : Chal → Fin (2 ^ d))
-    (F : Opening → Message) (G : Opening → Tail)
-    (encodeState : Nullifier → Context → ℕ → Message) (refundEmbed : ℕ → Message)
-    (S : Signature.Scheme PK SK (Message × Tail) Sig)
-    (policy : IssuerPolicy PolicyState Context Nullifier (Message × Tail) IssueHint)
-    (checkRel : ROMDraftStmt PK Nullifier Context (Message × Tail) →
-      (Fin d → BitString rowLen) → BitString rowLen → PreMsg → Chal → Bool)
-    (bound : ℕ)
-    (A : PK → ProbOracleComp (ROMDraftConservationSpec Nullifier Context (Message × Tail)
-      d sdLen comLen rowLen PK Seed IV PreMsg Chal Sig IssueHint) Context)
-    (pk : PK) {q : ℕ}
+end RangeInvariance
+
+/-! ### Composed VOLE-ACT-MQ query and conservation bounds -/
+
+section ComposedACTMQBounds
+
+variable {d sdLen comLen rowLen : ℕ}
+  [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Message] [DecidableEq Tail]
+  [AddCommGroup Message]
+  [Inhabited Nullifier] [Inhabited Context] [Inhabited Opening] [Inhabited Sig]
+  [BEq (LeafQuery d Seed IV)]
+  [BEq (FSQuery d comLen rowLen (ROMDraftStmt PK Nullifier Context (Message × Tail)) IV PreMsg)]
+  [DecidableEq IV] [Fintype Chal] [Nonempty Chal]
+  (expand : BitString sdLen → BitString rowLen)
+  (decWit : BitString rowLen → ROMConservationWitness Nullifier Opening Sig)
+  (chalToIdx : Chal → Fin (2 ^ d))
+  (F : Opening → Message) (G : Opening → Tail)
+  (encodeState : Nullifier → Context → ℕ → Message) (refundEmbed : ℕ → Message)
+
+section QueryBounds
+
+variable (S : Signature.Scheme PK SK (Message × Tail) Sig)
+  (policy : IssuerPolicy PolicyState Context Nullifier (Message × Tail) IssueHint)
+  (checkRel : ROMDraftStmt PK Nullifier Context (Message × Tail) →
+    (Fin d → BitString rowLen) → BitString rowLen → PreMsg → Chal → Bool)
+  (bound : ℕ)
+  (A : PK → ProbOracleComp (ROMDraftConservationSpec Nullifier Context (Message × Tail)
+    d sdLen comLen rowLen PK Seed IV PreMsg Chal Sig IssueHint) Context)
+
+private theorem unextractedDraftACTMQConservation_queryBound_of_bridge (pk : PK) {q : ℕ}
     (hBridge : (bridgeAdversary (ACTMQ.actCom F G encodeState) (ACTMQ.actTag refundEmbed) S policy
       bound (extractedDraftAdversaryOfROM expand decWit chalToIdx checkRel bound A)
       pk).IsQueryBounded q) :
@@ -196,26 +207,7 @@ private theorem unextractedDraftACTMQConservation_queryBound_of_bridge
 /-- Sharp verification-query budget preservation for the composed `ACTMQ.clawReduction`
 adversary: `m_proof` proof-carrying `.issue`/`.spend` calls (ignoring `.agreeIssue` and RO
 queries) map to at most `m_proof` signing claims in `clawExperiment`. -/
-theorem unextractedDraftACTMQConservation_verifyQueryBound {d sdLen comLen rowLen : ℕ}
-    [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Message] [DecidableEq Tail]
-    [AddCommGroup Message]
-    [Inhabited Nullifier] [Inhabited Context] [Inhabited Opening] [Inhabited Sig]
-    [BEq (LeafQuery d Seed IV)]
-    [BEq (FSQuery d comLen rowLen (ROMDraftStmt PK Nullifier Context (Message × Tail)) IV PreMsg)]
-    [DecidableEq IV] [Fintype Chal] [Nonempty Chal]
-    (expand : BitString sdLen → BitString rowLen)
-    (decWit : BitString rowLen → ROMConservationWitness Nullifier Opening Sig)
-    (chalToIdx : Chal → Fin (2 ^ d))
-    (F : Opening → Message) (G : Opening → Tail)
-    (encodeState : Nullifier → Context → ℕ → Message) (refundEmbed : ℕ → Message)
-    (S : Signature.Scheme PK SK (Message × Tail) Sig)
-    (policy : IssuerPolicy PolicyState Context Nullifier (Message × Tail) IssueHint)
-    (checkRel : ROMDraftStmt PK Nullifier Context (Message × Tail) →
-      (Fin d → BitString rowLen) → BitString rowLen → PreMsg → Chal → Bool)
-    (bound : ℕ)
-    (A : PK → ProbOracleComp (ROMDraftConservationSpec Nullifier Context (Message × Tail)
-      d sdLen comLen rowLen PK Seed IV PreMsg Chal Sig IssueHint) Context)
-    {m_proof : ℕ}
+theorem unextractedDraftACTMQConservation_verifyQueryBound {m_proof : ℕ}
     (hm : ∀ pk, IsCostBounded (Sum.elim (fun _ => 0)
       (Sum.elim romDraftVerifyCost (fun _ => 0))) (A pk) m_proof)
     (pk : PK) :
@@ -233,26 +225,7 @@ theorem unextractedDraftACTMQConservation_verifyQueryBound {d sdLen comLen rowLe
 
 /-- Total `DraftQuery` budget preservation (`m_all`, including `.agreeIssue`) for the composed
 `ACTMQ.clawReduction` adversary. -/
-theorem unextractedDraftACTMQConservation_queryBound {d sdLen comLen rowLen : ℕ}
-    [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Message] [DecidableEq Tail]
-    [AddCommGroup Message]
-    [Inhabited Nullifier] [Inhabited Context] [Inhabited Opening] [Inhabited Sig]
-    [BEq (LeafQuery d Seed IV)]
-    [BEq (FSQuery d comLen rowLen (ROMDraftStmt PK Nullifier Context (Message × Tail)) IV PreMsg)]
-    [DecidableEq IV] [Fintype Chal] [Nonempty Chal]
-    (expand : BitString sdLen → BitString rowLen)
-    (decWit : BitString rowLen → ROMConservationWitness Nullifier Opening Sig)
-    (chalToIdx : Chal → Fin (2 ^ d))
-    (F : Opening → Message) (G : Opening → Tail)
-    (encodeState : Nullifier → Context → ℕ → Message) (refundEmbed : ℕ → Message)
-    (S : Signature.Scheme PK SK (Message × Tail) Sig)
-    (policy : IssuerPolicy PolicyState Context Nullifier (Message × Tail) IssueHint)
-    (checkRel : ROMDraftStmt PK Nullifier Context (Message × Tail) →
-      (Fin d → BitString rowLen) → BitString rowLen → PreMsg → Chal → Bool)
-    (bound : ℕ)
-    (A : PK → ProbOracleComp (ROMDraftConservationSpec Nullifier Context (Message × Tail)
-      d sdLen comLen rowLen PK Seed IV PreMsg Chal Sig IssueHint) Context)
-    {m_all : ℕ}
+theorem unextractedDraftACTMQConservation_queryBound {m_all : ℕ}
     (hm : ∀ pk, IsCostBounded (Sum.elim (fun _ => 0)
       (Sum.elim romDraftAllQueryCost (fun _ => 0))) (A pk) m_all)
     (pk : PK) :
@@ -267,45 +240,43 @@ theorem unextractedDraftACTMQConservation_queryBound {d sdLen comLen rowLen : �
       S policy bound _ pk
       (extractedDraftAdversaryOfROM_isQueryBounded expand decWit chalToIdx checkRel bound A hm pk))
 
+end QueryBounds
+
+section ConservationBounds
+
+variable {bound : ℕ}
+  [DecidableEq Opening]
+  [LawfulBEq (LeafQuery d Seed IV)]
+  [LawfulBEq (FSQuery d comLen rowLen
+    (ROMDraftStmt PK Nullifier Context (Message × Tail)) IV PreMsg)]
+  (hembed : Set.InjOn (ACTMQ.actEmbed encodeState refundEmbed)
+    {note : Credit.Note Nullifier Context | ACTMQ.NoteInRange bound note})
+  (S : Signature.Scheme PK SK (Message × Tail) Sig)
+  (policy : IssuerPolicy PolicyState Context Nullifier (Message × Tail) IssueHint)
+  (checkRel : ROMDraftStmt PK Nullifier Context (Message × Tail) →
+    (Fin d → BitString rowLen) → BitString rowLen → PreMsg → Chal → Bool)
+  {ε_rel : ℝ≥0}
+  (hSound : VOLEITHSoundnessError decWit chalToIdx
+    (romDraftConservationRel (ACTMQ.actCom F G encodeState) (ACTMQ.actTag refundEmbed) S bound)
+    checkRel ε_rel)
+  (A : PK → ProbOracleComp (ROMDraftConservationSpec Nullifier Context (Message × Tail)
+    d sdLen comLen rowLen PK Seed IV PreMsg Chal Sig IssueHint) Context)
+  {m_proof Q_leaf Q_FS : ℕ}
+  (hm : ∀ pk, IsCostBounded (Sum.elim (fun _ => 0)
+    (Sum.elim romDraftVerifyCost (fun _ => 0))) (A pk) m_proof)
+  (hleaf : ∀ pk, IsCostBounded (Sum.elim (fun _ => 0)
+    (Sum.elim (fun _ => 0) voleithLeafCost)) (A pk) Q_leaf)
+  (hfs : ∀ pk, IsCostBounded (Sum.elim (fun _ => 0)
+    (Sum.elim (fun _ => 0) voleithFSCost)) (A pk) Q_FS)
+include hembed hSound hm hleaf hfs
+
 /-- Composed unextracted classical-ROM VOLE-ACT-MQ credit conservation bound (original to this
 library): transfers overspending in `romUnextractedDraftConservationExperiment` over `actCom` and
 `actTag` to `ACTMQ.clawExperiment`, `ACTMQ.gCollisionExperiment`, `ACTMQ.invalidReplyExperiment`,
 and `voleithKSBound`, via `bridgeAdversary` and `extractedDraftAdversaryOfROM`, conditional on a
 sound verification predicate `hSound` (`VOLEITHSoundnessError`) and range-restricted injectivity
 `hembed`. -/
-theorem unextractedDraftACTMQConservation_succProbability_le {d sdLen comLen rowLen bound : ℕ}
-    [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Message] [DecidableEq Tail]
-    [DecidableEq Opening] [AddCommGroup Message]
-    [Inhabited Nullifier] [Inhabited Context] [Inhabited Opening] [Inhabited Sig]
-    [BEq (LeafQuery d Seed IV)] [LawfulBEq (LeafQuery d Seed IV)]
-    [BEq (FSQuery d comLen rowLen (ROMDraftStmt PK Nullifier Context (Message × Tail)) IV PreMsg)]
-    [LawfulBEq (FSQuery d comLen rowLen
-      (ROMDraftStmt PK Nullifier Context (Message × Tail)) IV PreMsg)]
-    [DecidableEq IV] [Fintype Chal] [Nonempty Chal]
-    (expand : BitString sdLen → BitString rowLen)
-    (decWit : BitString rowLen → ROMConservationWitness Nullifier Opening Sig)
-    (chalToIdx : Chal → Fin (2 ^ d))
-    (F : Opening → Message) (G : Opening → Tail)
-    (encodeState : Nullifier → Context → ℕ → Message) (refundEmbed : ℕ → Message)
-    (hembed : Set.InjOn (ACTMQ.actEmbed encodeState refundEmbed)
-      {note : Credit.Note Nullifier Context | ACTMQ.NoteInRange bound note})
-    (S : Signature.Scheme PK SK (Message × Tail) Sig)
-    (policy : IssuerPolicy PolicyState Context Nullifier (Message × Tail) IssueHint)
-    (checkRel : ROMDraftStmt PK Nullifier Context (Message × Tail) →
-      (Fin d → BitString rowLen) → BitString rowLen → PreMsg → Chal → Bool)
-    {ε_rel : ℝ≥0}
-    (hSound : VOLEITHSoundnessError decWit chalToIdx
-      (romDraftConservationRel (ACTMQ.actCom F G encodeState) (ACTMQ.actTag refundEmbed) S bound)
-      checkRel ε_rel)
-    (A : PK → ProbOracleComp (ROMDraftConservationSpec Nullifier Context (Message × Tail)
-      d sdLen comLen rowLen PK Seed IV PreMsg Chal Sig IssueHint) Context)
-    {m_proof Q_leaf Q_FS : ℕ}
-    (hm : ∀ pk, IsCostBounded (Sum.elim (fun _ => 0)
-      (Sum.elim romDraftVerifyCost (fun _ => 0))) (A pk) m_proof)
-    (hleaf : ∀ pk, IsCostBounded (Sum.elim (fun _ => 0)
-      (Sum.elim (fun _ => 0) voleithLeafCost)) (A pk) Q_leaf)
-    (hfs : ∀ pk, IsCostBounded (Sum.elim (fun _ => 0)
-      (Sum.elim (fun _ => 0) voleithFSCost)) (A pk) Q_FS) :
+theorem unextractedDraftACTMQConservation_succProbability_le :
     Experiment.succProbability
         (romUnextractedDraftConservationExperiment expand chalToIdx (ACTMQ.actTag refundEmbed)
           checkRel S policy bound A) ≤
@@ -333,9 +304,11 @@ theorem unextractedDraftACTMQConservation_succProbability_le {d sdLen comLen row
                 policy bound
                 (extractedDraftAdversaryOfROM expand decWit chalToIdx checkRel bound A)))) +
         voleithKSBound d comLen (Q_leaf + m_proof * (2 ^ d - 1)) (Q_FS + m_proof) ε_rel := by
+  -- Step 1: reduce unextracted ROM conservation to extracted draft conservation + `voleithKSBound`.
   refine (unextractedDraftConservationExperiment_succProbability_le_extracted expand decWit
     chalToIdx (ACTMQ.actCom F G encodeState) (ACTMQ.actTag refundEmbed) S policy checkRel hSound A
     hm hleaf hfs).trans ?_
+  -- Step 2: rewrite extracted draft conservation into `ACTMQ.actMQConservationExperiment`.
   have heq :
       Experiment.succProbability
           (extractedDraftConservationExperiment (ACTMQ.actCom F G encodeState)
@@ -350,6 +323,7 @@ theorem unextractedDraftACTMQConservation_succProbability_le {d sdLen comLen row
     simp only [Game.succProbability, Experiment.succProbability,
       eval_extractedDraftConservationExperiment_eq_actMQ]
   rw [heq]
+  -- Step 3: apply `ACTMQ.actMQConservation_succProbability_le` and drop `rangeBoundedAdversary`.
   have hact := ACTMQ.actMQConservation_succProbability_le bound F G encodeState refundEmbed hembed S
     (bridgeAdversary (ACTMQ.actCom F G encodeState) (ACTMQ.actTag refundEmbed) S policy bound
       (extractedDraftAdversaryOfROM expand decWit chalToIdx checkRel bound A))
@@ -358,40 +332,7 @@ theorem unextractedDraftACTMQConservation_succProbability_le {d sdLen comLen row
 
 /-- Specialization of `unextractedDraftACTMQConservation_succProbability_le` when `S.Correct`
 holds, eliminating `ACTMQ.invalidReplyExperiment`. -/
-theorem unextractedDraftACTMQConservation_succProbability_le_of_correct
-    {d sdLen comLen rowLen bound : ℕ}
-    [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Message] [DecidableEq Tail]
-    [DecidableEq Opening] [AddCommGroup Message]
-    [Inhabited Nullifier] [Inhabited Context] [Inhabited Opening] [Inhabited Sig]
-    [BEq (LeafQuery d Seed IV)] [LawfulBEq (LeafQuery d Seed IV)]
-    [BEq (FSQuery d comLen rowLen (ROMDraftStmt PK Nullifier Context (Message × Tail)) IV PreMsg)]
-    [LawfulBEq (FSQuery d comLen rowLen
-      (ROMDraftStmt PK Nullifier Context (Message × Tail)) IV PreMsg)]
-    [DecidableEq IV] [Fintype Chal] [Nonempty Chal]
-    (expand : BitString sdLen → BitString rowLen)
-    (decWit : BitString rowLen → ROMConservationWitness Nullifier Opening Sig)
-    (chalToIdx : Chal → Fin (2 ^ d))
-    (F : Opening → Message) (G : Opening → Tail)
-    (encodeState : Nullifier → Context → ℕ → Message) (refundEmbed : ℕ → Message)
-    (hembed : Set.InjOn (ACTMQ.actEmbed encodeState refundEmbed)
-      {note : Credit.Note Nullifier Context | ACTMQ.NoteInRange bound note})
-    (S : Signature.Scheme PK SK (Message × Tail) Sig) (hS : S.Correct)
-    (policy : IssuerPolicy PolicyState Context Nullifier (Message × Tail) IssueHint)
-    (checkRel : ROMDraftStmt PK Nullifier Context (Message × Tail) →
-      (Fin d → BitString rowLen) → BitString rowLen → PreMsg → Chal → Bool)
-    {ε_rel : ℝ≥0}
-    (hSound : VOLEITHSoundnessError decWit chalToIdx
-      (romDraftConservationRel (ACTMQ.actCom F G encodeState) (ACTMQ.actTag refundEmbed) S bound)
-      checkRel ε_rel)
-    (A : PK → ProbOracleComp (ROMDraftConservationSpec Nullifier Context (Message × Tail)
-      d sdLen comLen rowLen PK Seed IV PreMsg Chal Sig IssueHint) Context)
-    {m_proof Q_leaf Q_FS : ℕ}
-    (hm : ∀ pk, IsCostBounded (Sum.elim (fun _ => 0)
-      (Sum.elim romDraftVerifyCost (fun _ => 0))) (A pk) m_proof)
-    (hleaf : ∀ pk, IsCostBounded (Sum.elim (fun _ => 0)
-      (Sum.elim (fun _ => 0) voleithLeafCost)) (A pk) Q_leaf)
-    (hfs : ∀ pk, IsCostBounded (Sum.elim (fun _ => 0)
-      (Sum.elim (fun _ => 0) voleithFSCost)) (A pk) Q_FS) :
+theorem unextractedDraftACTMQConservation_succProbability_le_of_correct (hS : S.Correct) :
     Experiment.succProbability
         (romUnextractedDraftConservationExperiment expand chalToIdx (ACTMQ.actTag refundEmbed)
           checkRel S policy bound A) ≤
@@ -416,6 +357,8 @@ theorem unextractedDraftACTMQConservation_succProbability_le_of_correct
     encodeState refundEmbed hembed S policy checkRel hSound A hm hleaf hfs
   rwa [ACTMQ.invalidReplyExperiment_eq_zero_of_correct hS, add_zero] at hmain
 
-end
+end ConservationBounds
+
+end ComposedACTMQBounds
 
 end Cslib.Crypto.AnonymousToken

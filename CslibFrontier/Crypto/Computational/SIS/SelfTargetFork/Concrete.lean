@@ -91,7 +91,7 @@ theorem inv_card_le_succProbability_selfTargetGame_zeroQueryGuess {d k n q : ℕ
     refine Probability.PMF.le_bind_apply_on_support matrices fun A _ => ?_
     rw [game]
     refine Probability.PMF.le_bind_apply_on_support coins fun _ _ => ?_
-    let pt : Point d n q := ([], product A 0)
+    let pt : Point d n q := ⟨[], product A 0⟩
     have hfresh : ROMSignature.oracle C pt [] =
         (PMF.uniformOfFintype C).bind fun c => PMF.pure (c, [(pt, c)]) :=
       ROMSignature.run_oracle_of_lookup_eq_none rfl

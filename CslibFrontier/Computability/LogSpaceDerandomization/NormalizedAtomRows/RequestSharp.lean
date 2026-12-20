@@ -6,7 +6,7 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.Request
+public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyRankEnvironment
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.Sharp
 
 /-!
@@ -21,12 +21,51 @@ normalized-output certificate is assumed. Lower-child moments and recursive budg
 -/
 
 public section
-namespace Matrix.HierarchyParams.H4RankEnvironment
-open Finset Cslib Cslib.Probability Matrix Matrix.HierarchyParams Cslib.RowCompression
-open Matrix.FourthRootHierarchyParams
-open Matrix.FourthRootHierarchyParams.NormalizedRow
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
+open Finset Cslib Cslib.Probability Matrix Cslib.LogSpaceDerandomization
+  Cslib.LogSpaceDerandomization.HierarchyParams Cslib.RowCompression
+open Cslib.LogSpaceDerandomization.FourthRootHierarchyParams
+open Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.NormalizedRow
 open scoped BigOperators
-variable {P J : ℕ} [Fact P.Prime] {V : Type*} [Fintype V]
+variable {P J : ℕ} [Fact P.Prime]
+
+/-- The actual request's second channel is the uncentered, narrower usage-masked mean. -/
+@[expose] noncomputable def requestSignals {V : Type*} {k : ℕ}
+    (ζ : ℝ) (D : ZMod P) (ident : V → ZMod P)
+    (r : HierarchyTask.Request k (Fin J) (ZMod P))
+    (raw prep : Environment P J → Matrix V V ℝ) (σ : Environment P J) (x y : V) (ν : Fin 2) : ℝ :=
+  if ν = 0 then raw σ x y / r.terminal.rate else
+    ζ * (if r.usage.retains (channels D) σ (ident y) then
+      rowSliceMean (fun τ v => r.source.retains (channels D) τ (ident v))
+        (fun τ v => r.usage.retains (channels D) τ (ident v)) prep x y else 0)
+
+/-- The exact same arbitrary-child normalized request, with raw terminal rank. -/
+theorem normalizedRequest_eq_output {V : Type*} [Fintype V] {k : ℕ}
+    (HP : FourthRootHierarchyParams 16 1 16 32 8) {ζ : ℝ} (hζ : 0 < ζ)
+    (D : ZMod P) (ident : V → ZMod P) (r : HierarchyTask.Request k (Fin J) (ZMod P))
+    (hr : Admissible r) (raw prep : Environment P J → Matrix V V ℝ)
+    (σ : Environment P J) (x y : V) :
+    normalizedRequest D ident r HP.toHierarchyParams.atomCutoff HP.ρ HP.K raw prep σ x y =
+      if r.usage.retains (channels D) σ (ident y) then
+        Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.NormalizedRow.output HP ζ
+            (requestSignals ζ D ident r
+          raw prep σ x y 0)
+          (requestSignals ζ D ident r raw prep σ x y 1)
+          (firstRank {z | r.terminal.retains (channels D) σ (ident z)} HP.K 0
+            (requestSignals ζ D ident r raw prep σ x)) else 0 := by
+  classical
+  rw [normalizedRequest_formula D ident r hr]
+  by_cases hy : r.usage.retains (channels D) σ (ident y)
+  · simp only [hy, ↓reduceIte, requestSignals, Fin.isValue, one_ne_zero,
+      Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.NormalizedRow.output,
+      Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.NormalizedRow.entryOutput,
+      Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.NormalizedRow.clip,
+          mul_div_cancel_left₀ _ hζ.ne',
+      firstRank, max_eq_right kthLargest_nonneg, rowGate]
+  · simp only [hy, ↓reduceIte]
+
+variable {V : Type*} [Fintype V]
 
 /-- Actual full-environment output comparison on the no-overflow event. The final
 coefficient is fixed before choosing compressionScale; no lower prep-mean bound is required. -/
@@ -153,4 +192,4 @@ theorem normalizedRequest_sharp_firstOverflow
       (mul_nonneg hCt (sum_nonneg fun i hi => mul_nonneg (by positivity) (hε i (mem_Ico.mp hi).2)))
 
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

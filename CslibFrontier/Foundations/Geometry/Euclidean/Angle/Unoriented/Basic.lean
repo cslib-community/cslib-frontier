@@ -16,30 +16,34 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.Arccos
 # Unoriented angles between unit vectors and vectors of equal norm
 
 For unit vectors `x` and `y`, `InnerProductGeometry.angle x y = Real.arccos ⟪x, y⟫`
-(`InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one`). More generally, for vectors `u` and
-`v` of equal norm whose sum is nonzero, the half-angle formula expresses `angle u v` as
-`2 * Real.arctan (‖v - u‖ / ‖u + v‖)` (`InnerProductGeometry.angle_eq_two_mul_arctan`).
+(`Cslib.ForMathlib.InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one`). More generally, for
+vectors `u` and `v` of equal norm whose sum is nonzero, the half-angle formula expresses `angle u v`
+as `2 * Real.arctan (‖v - u‖ / ‖u + v‖)` (`InnerProductGeometry.angle_eq_two_mul_arctan`).
 
 ## Main results
 
-* `InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one`: the angle between unit vectors is
-  `arccos` of their inner product.
+* `Cslib.ForMathlib.InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one`: the angle between
+  unit vectors is `arccos` of their inner product.
 * `InnerProductGeometry.angle_eq_two_mul_arctan`: the half-angle formula for vectors of equal norm.
 -/
 
 public section
 
-open Real
+open Real InnerProductGeometry
 open scoped RealInnerProductSpace
 
-namespace InnerProductGeometry
-
 variable {V : Type*} [NormedAddCommGroup V] [InnerProductSpace ℝ V]
+
+namespace Cslib.ForMathlib.InnerProductGeometry
 
 /-- The angle between unit vectors is the `arccos` of their inner product. -/
 theorem angle_eq_arccos_inner_of_norm_eq_one {x y : V} (hx : ‖x‖ = 1) (hy : ‖y‖ = 1) :
     angle x y = arccos ⟪x, y⟫ := by
   simp [angle, hx, hy]
+
+end Cslib.ForMathlib.InnerProductGeometry
+
+namespace InnerProductGeometry
 
 /-- **The half-angle formula.** Two vectors of equal norm whose sum is nonzero make the angle
 `2 arctan (‖v - u‖ / ‖u + v‖)`. -/

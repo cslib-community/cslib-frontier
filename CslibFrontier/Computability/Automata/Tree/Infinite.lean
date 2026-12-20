@@ -157,6 +157,22 @@ end InfTree
   | zero => rfl
   | succ k ih => simp only [branchPrefix_succ, List.length_append, List.length_singleton, ih]
 
+/-- Along any infinite branch `π`, `branchPrefix π k₁` is a prefix of `branchPrefix π k₂` iff
+`k₁ ≤ k₂`. -/
+theorem branchPrefix_isPrefix_iff (π : ℕ → Bool) (k₁ k₂ : ℕ) :
+    branchPrefix π k₁ <+: branchPrefix π k₂ ↔ k₁ ≤ k₂ := by
+  constructor
+  · intro h
+    simpa only [length_branchPrefix] using h.length_le
+  · intro hle
+    obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le hle
+    clear hle
+    induction m with
+    | zero => exact List.prefix_rfl
+    | succ m ih =>
+      rw [← Nat.add_assoc, branchPrefix_succ]
+      exact ih.trans (List.prefix_append _ _)
+
 private theorem branchPrefix_getElem? (π : ℕ → Bool) {i m : ℕ} (hi : i < m) :
     (branchPrefix π m)[i]? = some (π i) := by
   induction m with
@@ -194,10 +210,12 @@ private theorem branchPrefix_prefix_branch (u : List Bool) (tail : ℕ → Bool)
     have hnot : ¬ u.length + d < u.length := by omega
     simp only [π, hnot, ↓reduceDIte, Nat.add_sub_cancel_left]
 
-private def branchOf (u : List Bool) : ℕ → Bool :=
+/-- Infinite branch extending a finite node address `u` by `false` forever. -/
+@[expose] def branchOf (u : List Bool) : ℕ → Bool :=
   fun i => if h : i < u.length then u[i] else false
 
-private theorem branchPrefix_branchOf (u : List Bool) : branchPrefix (branchOf u) u.length = u := by
+/-- Taking the length-`u.length` prefix of `branchOf u` recovers `u`. -/
+theorem branchPrefix_branchOf (u : List Bool) : branchPrefix (branchOf u) u.length = u := by
   have h := (branchPrefix_prefix_branch u (fun _ => false)).1 u.length le_rfl
   rwa [List.take_length] at h
 
@@ -209,7 +227,9 @@ private theorem branchOf_branchPrefix_eq (π : ℕ → Bool) {i m : ℕ} (hi : i
   rw [List.getElem?_eq_getElem hlen] at hget
   exact (Option.some.inj hget).symm
 
-private theorem exists_branch_of_step {P : List Bool → Prop} {R : List Bool → Bool → Prop}
+/-- Build an infinite branch `π : ℕ → Bool` preserving a node invariant `P` and step witness `R`
+from the root `[]`. -/
+theorem exists_branch_of_step {P : List Bool → Prop} {R : List Bool → Bool → Prop}
     (h0 : P []) (hstep : ∀ u, P u → ∃ b : Bool, P (u ++ [b]) ∧ R u b) :
     ∃ π : ℕ → Bool, ∀ k, P (branchPrefix π k) ∧ R (branchPrefix π k) (π k) := by
   classical
@@ -720,10 +740,12 @@ private theorem playOf_dirOddStrat_succ {Q α : Type*} (A : ParityTreeAutomaton 
     show (2 * n + 1) / 2 = n by omega]
   cases π n <;> rfl
 
-private theorem acceptsBranch_iff_evenWins_double {Q α : Type*} (A : ParityTreeAutomaton Q α)
-    {r : ℕ → Q} {π : ℕ → EmptinessVertex Q α}
-    (hprio : ∀ k, A.emptinessGame.prio (π k) = A.prio (r (k / 2))) :
-    A.AcceptsBranch r ↔ A.emptinessGame.EvenWinsPlay π := by
+/-- If a parity-game play `π` assigns priority `A.prio (r (k / 2))` at every step `k` (each state
+of `r` repeated twice), then `A` accepts the branch `r` iff Even wins the play `π`. -/
+theorem acceptsBranch_iff_evenWins_double {Q V α : Type*} (A : ParityTreeAutomaton Q α)
+    {G : ParityGame V} {r : ℕ → Q} {π : ℕ → V}
+    (hprio : ∀ k, G.prio (π k) = A.prio (r (k / 2))) :
+    A.AcceptsBranch r ↔ G.EvenWinsPlay π := by
   simp only [AcceptsBranch, ParityGame.EvenWinsPlay, Filter.frequently_atTop,
     Filter.eventually_atTop]
   refine exists_congr fun p => and_congr Iff.rfl (and_congr ?_ ?_)

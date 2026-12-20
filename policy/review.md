@@ -37,7 +37,10 @@ another checkout) to verify that total proof-body lines across touched and added
 shrink rather than moving into single-use helpers, inspect the diff to confirm proof blocks were
 not shifted into `def` or `instance` bodies (which `proof_lengths.py` does not count), check that
 elaboration cost does not regress, and confirm that every refactored proof remaining over 100
-lines carries a brief rationale in the PR description.
+lines carries a brief rationale in the PR description. For a standalone `refactor` PR, check the
+[refactor ROI bar](workflow.md#refactor-roi-bar); while the open PR queue is elevated, ask for ROI
+justification or defer pure line-count leaf-file splits that add substantial net lines (for
+example, `> +100` lines) without deduplication or a hub-cone reduction.
 For changed APIs, new helpers and reuse refactors, follow
 [Check the API through its callers](workflow.md#check-the-api-through-its-callers) and
 [Placement and reuse](workflow.md#placement-and-reuse): inspect the actual caller and relevant
@@ -403,10 +406,18 @@ maintainer's login, is released only by a line posted from the maintainer's own 
   that can release it and `maintainer` means the repository's human maintainer. Its owner releases
   it with a later line `HOLD-RELEASED by=<id> reason=<text>`, and it lapses when `until` passes.
   Every hold, including one an approval names, is written this way, with a realistic `until` that
-  its owner may extend with a fresh line. Holds written as free text before this format took effect
-  bind until a coordinator converts them. Expiry ends a hold, not the review it waits for: a review
-  this policy requires, such as pending source or advisory-notice review, is still done and
-  recorded before queueing.
+  its owner may extend with a fresh line. Prefer reviewing PRs whose `lean-checks` run has already
+  succeeded so approval and queueing happen in one step with no hold. When a hold waits only on a
+  running CI check or its advisory notices, write `owner=ci-wait:<reviewer-id>` (or
+  `owner=ci-wait`) with `until` at most 25 minutes ahead—never multi-hour holds that leave an
+  approved PR stranded into merge conflicts after a reviewer exits. Tools cap `ci-wait` holds at
+  25 minutes after posting (matching the `CLAIM` lease model), and any write-access non-author may
+  release one early with `HOLD-RELEASED by=<id> reason=<text>` (with a non-empty reason) once
+  `ci-checks` passes and any pending advisory notices are inspected and recorded; a release line
+  that matches another open hold's exact owner releases only that hold. Holds written as free text
+  before this format took effect bind until a coordinator converts them. Expiry ends a hold, not
+  the review it waits for: a review this policy requires, such as pending source or advisory-notice
+  review, is still done and recorded before queueing.
 - **Release.** `RELEASED by=<id> reason=<text>`, posted from the PR author's GitHub account, hands
   the PR (draft or ready) to the coordinators: the author will not push to it or answer review. Any
   coordinator may then fix, restack, rescope, split, close or land it without asking the author, and
@@ -523,8 +534,11 @@ write access.
   passes is rebuilt on top of it; one that then conflicts with it or fails under it leaves the
   queue, and its author repairs and requeues it after the landing. That cost to the displaced
   entries is the accepted price of the landing.
-- **Keep it short.** Freeze when the head is approved and ready to land, not while it is still
-  in review, and release it as soon as the landing succeeds or is abandoned.
+- **Keep it short.** For an ordinary landing, freeze when the head is approved and ready to
+  land; for a pin bump, freeze right before the final catch-up merge (once repairs and review
+  feedback are settled) so `main` does not move underneath the final build and sign-off
+  ([Landing a pin bump](build-and-files.md#landing-a-pin-bump)). Release the freeze as soon as
+  the landing succeeds or is abandoned.
 
 ### Restacks
 
@@ -532,7 +546,7 @@ Merge `main` into a PR only when it conflicts with `main`, needs a change on `ma
 lower stacked PR has landed. The merge queue tests every PR on top of the current `main`, and `main`
 does not require branches to be up to date, so refreshing an approved PR only replaces the approved
 head. After the merge, regenerate the import aggregates with `lake exe mk_all`, or let the opt-in
-[`leanagg` driver](../CONTRIBUTING.md#proposing-and-contributing-work) merge them and then check them
+[`leanagg` driver](../CONTRIBUTING.md#optional-git-merge-drivers) merge them and then check them
 with `lake exe mk_all --check`, since the driver sees only the aggregates and not the merged tree;
 never trust a `merge=union` result, which keeps deleted imports and can misorder added ones.
 
@@ -548,7 +562,9 @@ gh api graphql -f id="$(gh pr view <PR> --json id --jq .id)" -f query='
 Dequeueing merges nothing, so the author may do it; the new head is queued again only by a
 non-author, once the `check_restack.py` check below passes or the delta is reviewed.
 
-When the only conflicts with `main` are in the aggregates, `references.bib` or `manual/sources.md`,
+When the only conflicts with `main` are in the aggregates, `references.bib`, `manual/sources.md`,
+`manual/programs-crypto-and-probability/assumptions.md` or
+`scripts/reduction_witnesses_baseline.json`,
 `python3 scripts/restack_mechanical.py <PR> --approved-head <approved head>` does the whole restack
 without running the PR's code. It verifies the current head by exact approved-commit identity or
 the `check_restack.py` check below, merges `origin/main` with their drivers, writes the aggregates
@@ -563,10 +579,12 @@ passes and CI passes at the new head. The script replays the approved change ont
 the new head is based on, which is what the merge queue would have built from the approved head,
 and passes only when the new head's tree is exactly that replay. The one exception is the
 `mk_all` import aggregates, which must instead be exactly what `lake exe mk_all` writes for the new
-head's tree. A conflict in the replay elsewhere, and any other difference, fails it. The replay
-merges `references.bib` and `manual/sources.md` entry by entry, as
-`scripts/resolve_bib_conflict.py` and `scripts/resolve_sources_conflict.py` do, so a merge
-written by those scripts, with nothing else changed, passes. After
+head's tree. A conflict in the replay elsewhere, and any other difference, fails it. The replay merges `references.bib`, `manual/sources.md`,
+`manual/programs-crypto-and-probability/assumptions.md` and
+`scripts/reduction_witnesses_baseline.json` entry by entry, as
+`scripts/resolve_bib_conflict.py`, `scripts/resolve_sources_conflict.py`,
+`scripts/resolve_assumptions_conflict.py` and `scripts/resolve_witnesses_conflict.py` do, so a
+merge written by those scripts, with nothing else changed, passes. After
 `git fetch origin`, run the script from a checkout of current `origin/main`, not of the PR's
 branch, which could change it.
 An approval given while a PR is based on another branch also names that branch's head, and the
@@ -576,9 +594,10 @@ when the approved head had also merged a newer `main`: the script then replays f
 the lower head and that `main`, and names it in the result. Anyone, including
 the author, may post the script's result line, which names both heads and the exact command. The
 non-author who queues the new head runs that command again rather than relying on the posted line.
-A restack whose only differences from the approved head are entry-wise merges of `references.bib`
-or `manual/sources.md` keeps its approval whenever the script reports it identical (its docstring
-names the files it merges by entry): nobody reviews it again.
+A restack whose only differences from the approved head are entry-wise merges of `references.bib`,
+`manual/sources.md`, `manual/programs-crypto-and-probability/assumptions.md` or
+`scripts/reduction_witnesses_baseline.json` keeps its approval whenever the script reports it
+identical (its docstring names the files it merges by entry): nobody reviews it again.
 When the script reports differences, review the paths and diffs it prints as a delta, under the
 carry-forward rule above.
 

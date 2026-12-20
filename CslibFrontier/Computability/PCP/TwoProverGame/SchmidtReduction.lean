@@ -87,7 +87,7 @@ noncomputable def changeBasis (S : QuantumStrategy X Y A B ι κ)
   norm_state := by
     have h := mem_unitaryGroup_iff.mp (kronecker_mem_unitary hU hV)
     rw [star_eq_conjTranspose] at h
-    rw [norm_toLp_mulVec_of_conjTranspose_mul_self (by
+    rw [Cslib.ForMathlib.Matrix.norm_toLp_mulVec_of_conjTranspose_mul_self (by
       rw [conjTranspose_conjTranspose]
       exact h), S.norm_state]
   alice x := (S.alice x).comap U hU

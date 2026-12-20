@@ -7,9 +7,9 @@ Authors: Sam McGuire
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Communication.Lifting.SeedList
+public import CslibFrontier.Computability.Communication.Lifting.PairAverage
+import CslibFrontier.Computability.Communication.Lifting.SeedList
 import CslibFrontier.Foundations.Data.Finset.Expect
-import Mathlib.Tactic.Positivity.Basic
 
 /-!
 # Representative rows for a comparison protocol

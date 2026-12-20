@@ -10,6 +10,7 @@ module
 import CslibFrontier.Foundations.Combinatorics.BalancedSchedules
 import CslibFrontier.Foundations.Combinatorics.GreedySchedules
 import CslibFrontier.Foundations.Combinatorics.PartialLabelScores
+import CslibFrontier.Foundations.Combinatorics.UniformSchedules
 import Mathlib.Tactic.NormNum
 
 set_option linter.privateModule false
@@ -152,6 +153,22 @@ example : ¬ ∀ label : Fin 3 → Fin 3, ∀ u,
 example : (6 : ℚ) ≤ 2 * 4 ∧ (15 : ℚ) ≤ 2 * 30 := by
   exact components_le_of_normalized_le_two (by norm_num) (by norm_num)
     (by norm_num) (by norm_num) (by norm_num)
+
+-- Heterogeneous scope family with an empty factor (`∅`) and an overlapping variable (`1`).
+private def heterogScope : Fin 3 → Finset (Fin 4)
+  | 0 => {0, 1}
+  | 1 => ∅
+  | 2 => {1, 2, 3}
+
+-- Positive and negative computable `DecidableEq` on `ScopeIncidence` (shared variable across
+-- distinct factors, distinct variables in the same factor, and identical incidences), plus
+-- computable `Fintype.card = 2 + 0 + 3 = 5`.
+example :
+    (⟨0, 1, by decide⟩ : ScopeIncidence heterogScope) = ⟨0, 1, by decide⟩ ∧
+    (⟨0, 1, by decide⟩ : ScopeIncidence heterogScope) ≠ ⟨2, 1, by decide⟩ ∧
+    (⟨2, 1, by decide⟩ : ScopeIncidence heterogScope) ≠ ⟨2, 2, by decide⟩ ∧
+    Fintype.card (ScopeIncidence heterogScope) = 5 := by
+  decide
 
 end CslibFrontierTests.Combinatorics.BalancedSchedules
 

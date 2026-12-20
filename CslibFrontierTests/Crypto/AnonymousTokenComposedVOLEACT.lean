@@ -246,7 +246,7 @@ example :
     (comLen := 128) (Seed := Fin (2 ^ 3)) (IV := ℕ)
     (id : BitString 2 → BitString 2) zmodTestDecWit (id : Fin (2 ^ 3) → Fin (2 ^ 3))
     zmodTestF zmodTestG encodeStateZMod refundEmbedZMod
-    actEmbed_fin4_zmod257_injOn zmodTestSig zmodTestSig_correct zmodTestPolicy
+    actEmbed_fin4_zmod257_injOn zmodTestSig zmodTestPolicy
     (draftMacCheckRel (d := 3) zmodTestDecWit
       (romDraftConservationRel (actCom zmodTestF zmodTestG encodeStateZMod)
         (actTag refundEmbedZMod) zmodTestSig 256))
@@ -254,7 +254,8 @@ example :
     zmodZeroAdv (m_proof := 2) (Q_leaf := 16) (Q_FS := 2)
     (fun _ => OracleComp.IsCostBounded.pure _ 2)
     (fun _ => OracleComp.IsCostBounded.pure _ 16)
-    (fun _ => OracleComp.IsCostBounded.pure _ 2)⟩
+    (fun _ => OracleComp.IsCostBounded.pure _ 2)
+    zmodTestSig_correct⟩
   rw [ENNReal.coe_lt_one_iff]
   unfold voleithKSBound
   norm_num

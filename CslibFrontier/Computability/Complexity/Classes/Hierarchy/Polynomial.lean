@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.Time.Polynomial
+public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.TimePolylog
 import CslibFrontier.Computability.Complexity.Classes.Constructible.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -103,7 +104,8 @@ This version uses the floor of `(n + 1) ^ a` as its clock. -/
 private theorem DTIME_succ_rpow_ssubset_DTIME_succ_rpow {a b : ℝ} (ha : 1 ≤ a) (hab : a < b) :
     DTIME encBits (fun n => ⌊((n + 1 : ℕ) : ℝ) ^ a⌋₊) ⊂
       DTIME encBits (fun n => ⌊((n + 1 : ℕ) : ℝ) ^ b⌋₊) := by
-  obtain ⟨p, q, hq, har, hrb⟩ := exists_nat_div_nat_btwn (zero_le_one.trans ha) hab
+  obtain ⟨p, q, hq, har, hrb⟩ :=
+    exists_nat_div_nat_btwn ((zero_le_one.trans ha).trans_lt hab) hab
   have hpq : q ≤ p := by
     exact_mod_cast (one_le_div (Nat.cast_pos.mpr hq)).mp (ha.trans har.le)
   obtain ⟨k, hk⟩ := exists_DTIME_ssubset_DTIME_polylog

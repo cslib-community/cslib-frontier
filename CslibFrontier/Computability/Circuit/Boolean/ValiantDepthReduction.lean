@@ -14,13 +14,12 @@ public import CslibFrontier.Computability.Circuit.Depth
 public import CslibFrontier.Computability.Languages.Slice
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Computability.Circuit.Boolean.Formula
+import CslibFrontier.Computability.Circuit.CriticalPath
+import CslibFrontier.Computability.Circuit.CutProgram
 import CslibFrontier.Foundations.Combinatorics.DepthReduction
 import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Tactic.CircuitBound
 import CslibFrontier.Tactic.NatLog
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Finset.Card
-import Mathlib.Data.Nat.Log
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -197,114 +196,8 @@ section ConcreteReduction
 
 variable {σ : Signature} {U : Type*} {n g : ℕ}
 
-/-- Topological key on `Wire n g`: inputs map to `0`, gate `j` maps to `j.val + 1`. -/
-private def wireRank : Wire n g → ℕ
-  | .input _ => 0
-  | .gate j => j.val + 1
-
-private theorem wireRank_lines_lt (p : Program σ n g) (j : Fin g)
-    (a : Fin (σ.Arity (p.lines j).op)) :
-    wireRank ((p.lines j).wires a) < wireRank (n := n) (.gate j) := by
-  cases hw : (p.lines j).wires a with
-  | input _ => exact Nat.succ_pos _
-  | gate j' => exact Nat.succ_lt_succ (p.lt_of_lines_wires_eq_gate j a j' hw)
-
-/-- Residual wire evaluation given fixed values `y` on cut wires `T`: reading a wire in `T`
-returns its guessed value immediately without descending further. -/
-private def residualEval (p : Program σ n g) (I : Interpretation σ U)
-    (T : Finset (Wire n g)) (y : T → U) (x : Fin n → U) (w : Wire n g) : U :=
-  if h : w ∈ T then y ⟨w, h⟩
-  else
-    match w with
-    | .input i => x i
-    | .gate j => I (p.lines j).op fun a => residualEval p I T y x ((p.lines j).wires a)
-termination_by wireRank w
-decreasing_by exact wireRank_lines_lt p j a
-
-/-- Local gate consistency value at wire `w`: evaluates `w` from its children under `residualEval`
-without short-circuiting at `w` itself. -/
-private def gateCheck (p : Program σ n g) (I : Interpretation σ U)
-    (T : Finset (Wire n g)) (y : T → U) (x : Fin n → U) : Wire n g → U
-  | .input i => x i
-  | .gate j => I (p.lines j).op fun a => residualEval p I T y x ((p.lines j).wires a)
-
-private theorem residualEval_of_mem (p : Program σ n g) (I : Interpretation σ U)
-    (T : Finset (Wire n g)) (y : T → U) (x : Fin n → U) {w : Wire n g} (hw : w ∈ T) :
-    residualEval p I T y x w = y ⟨w, hw⟩ := by
-  rw [residualEval, dite_eq_left hw]
-
-private theorem residualEval_of_notMem_input (p : Program σ n g) (I : Interpretation σ U)
-    (T : Finset (Wire n g)) (y : T → U) (x : Fin n → U) {i : Fin n}
-    (hw : Wire.input i ∉ T) :
-    residualEval p I T y x (.input i) = x i := by
-  rw [residualEval, dite_eq_right hw]
-
-private theorem residualEval_of_notMem_gate (p : Program σ n g) (I : Interpretation σ U)
-    (T : Finset (Wire n g)) (y : T → U) (x : Fin n → U) {j : Fin g}
-    (hw : Wire.gate j ∉ T) :
-    residualEval p I T y x (.gate j) =
-      I (p.lines j).op fun a => residualEval p I T y x ((p.lines j).wires a) := by
-  rw [residualEval, dite_eq_right hw]
-
-private theorem residualEval_trace (p : Program σ n g) (I : Interpretation σ U)
-    (T : Finset (Wire n g)) (x : Fin n → U) (u : Wire n g) :
-    residualEval p I T (fun t => p.trace I x t.val) x u = p.trace I x u := by
-  refine p.wire_induction
-    (P := fun u => residualEval p I T (fun t => p.trace I x t.val) x u = p.trace I x u)
-    (fun i => ?_) (fun j ih => ?_) u
-  · by_cases h : Wire.input i ∈ T
-    · rw [residualEval_of_mem _ _ _ _ _ h]
-    · rw [residualEval_of_notMem_input _ _ _ _ _ h]; rfl
-  · by_cases h : Wire.gate j ∈ T
-    · rw [residualEval_of_mem _ _ _ _ _ h]
-    · rw [residualEval_of_notMem_gate _ _ _ _ _ h, p.trace_gate]
-      exact congrArg (I (p.lines j).op) (funext ih)
-
-private theorem gateCheck_trace (p : Program σ n g) (I : Interpretation σ U)
-    (T : Finset (Wire n g)) (x : Fin n → U) (w : Wire n g) :
-    gateCheck p I T (fun t => p.trace I x t.val) x w = p.trace I x w := by
-  cases w with
-  | input i => rfl
-  | gate j =>
-    change I (p.lines j).op
-        (fun a => residualEval p I T (fun t => p.trace I x t.val) x ((p.lines j).wires a)) =
-      p.trace I x (.gate j)
-    rw [p.trace_gate]
-    exact congrArg (I (p.lines j).op) (funext fun a => residualEval_trace p I T x _)
-
-private theorem residualEval_eq_trace_of_gateCheck (p : Program σ n g) (I : Interpretation σ U)
-    (T : Finset (Wire n g)) (y : T → U) (x : Fin n → U)
-    (hcons : ∀ t : T, gateCheck p I T y x t.val = y t) (u : Wire n g) :
-    residualEval p I T y x u = p.trace I x u := by
-  refine p.wire_induction (P := fun u => residualEval p I T y x u = p.trace I x u)
-    (fun i => ?_) (fun j ih => ?_) u
-  · by_cases h : Wire.input i ∈ T
-    · rw [residualEval_of_mem _ _ _ _ _ h, ← hcons ⟨.input i, h⟩]; rfl
-    · rw [residualEval_of_notMem_input _ _ _ _ _ h]; rfl
-  · by_cases h : Wire.gate j ∈ T
-    · rw [residualEval_of_mem _ _ _ _ _ h, ← hcons ⟨.gate j, h⟩, gateCheck, p.trace_gate]
-      exact congrArg (I (p.lines j).op) (funext ih)
-    · rw [residualEval_of_notMem_gate _ _ _ _ _ h, p.trace_gate]
-      exact congrArg (I (p.lines j).op) (funext ih)
-
-/-- **Fixed-point characterization of cut-wire guessing**: `p.trace I x w = true` iff there exists
-an assignment `y : T → Bool` to the cut wires making `residualEval p I T y x w = true` and
-consistent with `gateCheck` at every `t ∈ T`. -/
-private theorem trace_eq_true_iff_exists_cutAssign (p : Program σ n g) (I : Interpretation σ Bool)
-    (T : Finset (Wire n g)) (x : BitString n) (w : Wire n g) :
-    p.trace I x w = true ↔
-      ∃ y : T → Bool,
-        residualEval p I T y x w = true ∧
-        ∀ t : T, gateCheck p I T y x t.val = y t := by
-  constructor
-  · intro hw
-    exact ⟨fun t => p.trace I x t.val, (residualEval_trace p I T x w).trans hw,
-      fun t => gateCheck_trace p I T x t.val⟩
-  · rintro ⟨y, hw, hcons⟩
-    rw [← residualEval_eq_trace_of_gateCheck p I T y x hcons w]
-    exact hw
-
-/-- Cone of input coordinates influencing `residualEval p I T y · w`: stops at cut wires in `T`. -/
+/-- Cone of input coordinates influencing `Program.residualEval p I T y · w`: stops at cut wires in
+`T`. -/
 private def residualDep (p : Program σ n g) (T : Finset (Wire n g)) (w : Wire n g) :
     Finset (Fin n) :=
   if w ∈ T then ∅
@@ -312,8 +205,8 @@ private def residualDep (p : Program σ n g) (T : Finset (Wire n g)) (w : Wire n
     match w with
     | .input i => {i}
     | .gate j => Finset.univ.biUnion fun a => residualDep p T ((p.lines j).wires a)
-termination_by wireRank w
-decreasing_by exact wireRank_lines_lt p j a
+termination_by w.rank
+decreasing_by exact p.rank_lt_of_lines_eq j rfl a
 
 private theorem residualDep_of_mem (p : Program σ n g) (T : Finset (Wire n g)) {w : Wire n g}
     (hw : w ∈ T) : residualDep p T w = ∅ := by
@@ -339,30 +232,30 @@ private def gateCheckDep (p : Program σ n g) (T : Finset (Wire n g)) :
   | .gate j => Finset.univ.biUnion fun a => residualDep p T ((p.lines j).wires a)
 
 private theorem residualEval_congr_on_dep (p : Program σ n g) (I : Interpretation σ U)
-    (T : Finset (Wire n g)) (y : T → U) (x x' : Fin n → U) (w : Wire n g)
+    (T : Finset (Wire n g)) (y : Wire n g → U) (x x' : Fin n → U) (w : Wire n g)
     (h : ∀ i ∈ residualDep p T w, x i = x' i) :
-    residualEval p I T y x w = residualEval p I T y x' w := by
+    p.residualEval I T y x w = p.residualEval I T y x' w := by
   refine p.wire_induction (P := fun u =>
       (∀ i ∈ residualDep p T u, x i = x' i) →
-        residualEval p I T y x u = residualEval p I T y x' u)
+        p.residualEval I T y x u = p.residualEval I T y x' u)
     (fun i hi => ?_) (fun j ih hj => ?_) w h
   · by_cases hm : Wire.input i ∈ T
-    · rw [residualEval_of_mem _ _ _ _ _ hm, residualEval_of_mem _ _ _ _ _ hm]
-    · rw [residualEval_of_notMem_input _ _ _ _ _ hm, residualEval_of_notMem_input _ _ _ _ _ hm]
+    · rw [p.residualEval_of_mem _ _ _ _ hm, p.residualEval_of_mem _ _ _ _ hm]
+    · rw [p.residualEval_of_notMem_input _ _ _ _ hm, p.residualEval_of_notMem_input _ _ _ _ hm]
       apply hi i
       rw [residualDep_of_notMem_input _ _ hm]
       exact Finset.mem_singleton_self i
   · by_cases hm : Wire.gate j ∈ T
-    · rw [residualEval_of_mem _ _ _ _ _ hm, residualEval_of_mem _ _ _ _ _ hm]
-    · rw [residualEval_of_notMem_gate _ _ _ _ _ hm, residualEval_of_notMem_gate _ _ _ _ _ hm]
+    · rw [p.residualEval_of_mem _ _ _ _ hm, p.residualEval_of_mem _ _ _ _ hm]
+    · rw [p.residualEval_of_notMem_gate _ _ _ _ hm, p.residualEval_of_notMem_gate _ _ _ _ hm]
       refine congrArg (I (p.lines j).op) (funext fun a => ih a fun i hi => hj i ?_)
       rw [residualDep_of_notMem_gate _ _ hm]
       exact Finset.mem_biUnion.mpr ⟨a, Finset.mem_univ a, hi⟩
 
 private theorem gateCheck_congr_on_dep (p : Program σ n g) (I : Interpretation σ U)
-    (T : Finset (Wire n g)) (y : T → U) (x x' : Fin n → U) (w : Wire n g)
+    (T : Finset (Wire n g)) (y : Wire n g → U) (x x' : Fin n → U) (w : Wire n g)
     (h : ∀ i ∈ gateCheckDep p T w, x i = x' i) :
-    gateCheck p I T y x w = gateCheck p I T y x' w := by
+    p.gateCheck I T y x w = p.gateCheck I T y x' w := by
   cases w with
   | input i => exact h i (Finset.mem_singleton_self i)
   | gate j =>
@@ -515,6 +408,21 @@ private theorem exists_cutWires_of_fanIn_le_two (hσ : ∀ op : σ.Op, σ.Arity 
     obtain ⟨h1, h2⟩ := card_dep_le_two_pow_grading hσ C hg' w hw
     exact ⟨h1.trans hpow, h2.trans hpow⟩
 
+private theorem trace_eq_true_iff_exists_cutAssign (p : Program σ n g) (I : Interpretation σ Bool)
+    (T : Finset (Wire n g)) (x : BitString n) (w : Wire n g) :
+    p.trace I x w = true ↔
+      ∃ y : T → Bool,
+        p.residualEval I T (fun u => if h : u ∈ T then y ⟨u, h⟩ else false) x w = true ∧
+        ∀ t : T, p.gateCheck I T (fun u => if h : u ∈ T then y ⟨u, h⟩ else false) x t.val =
+          y t := by
+  rw [p.trace_eq_iff_exists_cutAssign I T x w true]
+  refine ⟨fun ⟨y, hw, hcons⟩ => ?_, fun ⟨y, hw, hcons⟩ =>
+    ⟨fun u => if h : u ∈ T then y ⟨u, h⟩ else false, hw,
+      fun t ht => by simpa [ht] using hcons ⟨t, ht⟩⟩⟩
+  have hy : ∀ u ∈ T, (if h : u ∈ T then y u else false) = y u := fun u hu => by simp [hu]
+  exact ⟨fun t => y t.val, (p.residualEval_congr I T hy x w).trans hw,
+    fun t => (p.gateCheck_congr I T hy x t.val).trans (hcons t.val t.property)⟩
+
 private theorem exists_depthThree_of_cutWires {I : Interpretation σ Bool}
     (C : Circuit σ n 1) (T : Finset (Wire n C.size)) {K : ℕ}
     (hout : (residualDep C.program T (C.outputs 0)).card ≤ K)
@@ -523,12 +431,13 @@ private theorem exists_depthThree_of_cutWires {I : Interpretation σ Bool}
       F.BottomWidthAtMost K ∧
       AltFormula.size F ≤ 1 + 2 ^ T.card * (1 + (T.card + 1) * 2 ^ K) ∧
       (∀ x : BitString n, AltFormula.eval .or F x = C.eval I x 0) := by
+  let ext (y : T → Bool) : Wire n C.size → Bool := fun u => if h : u ∈ T then y ⟨u, h⟩ else false
   let branch (y : T → Bool) : AltFormula n 2 :=
     restrictedCNF (residualDep C.program T (C.outputs 0))
-      (fun x => residualEval C.program I T y x (C.outputs 0)) ++
+      (fun x => C.program.residualEval I T (ext y) x (C.outputs 0)) ++
     T.attach.toList.flatMap fun t =>
       restrictedCNF (gateCheckDep C.program T t.val)
-        (fun x => gateCheck C.program I T y x t.val == y t)
+        (fun x => C.program.gateCheck I T (ext y) x t.val == y t)
   let F : AltFormula n 3 := (Finset.univ : Finset (T → Bool)).toList.map branch
   refine ⟨F, ?_, ?_, ?_⟩
   · -- Bottom width bound
@@ -548,7 +457,7 @@ private theorem exists_depthThree_of_cutWires {I : Interpretation σ Bool}
       have hflat : ∀ (l : List T),
           ((l.flatMap fun t =>
             restrictedCNF (gateCheckDep C.program T t.val)
-              (fun x => gateCheck C.program I T y x t.val == y t)).map AltFormula.size).sum ≤
+              (fun x => C.program.gateCheck I T (ext y) x t.val == y t)).map AltFormula.size).sum ≤
           l.length * 2 ^ K := by
         intro l
         induction l with
@@ -557,11 +466,11 @@ private theorem exists_depthThree_of_cutWires {I : Interpretation σ Bool}
           rw [List.flatMap_cons, List.map_append, List.sum_append, sum_size_restrictedCNF,
             List.length_cons, Nat.add_mul, one_mul]
           have htl : (restrictedCNF (gateCheckDep C.program T t.val)
-              (fun x => gateCheck C.program I T y x t.val == y t)).length ≤ 2 ^ K :=
+              (fun x => C.program.gateCheck I T (ext y) x t.val == y t)).length ≤ 2 ^ K :=
             (length_restrictedCNF_le _ _).trans (Nat.pow_le_pow_right (by decide) (hT t))
           omega
       have hout_len : (restrictedCNF (residualDep C.program T (C.outputs 0))
-          (fun x => residualEval C.program I T y x (C.outputs 0))).length ≤ 2 ^ K :=
+          (fun x => C.program.residualEval I T (ext y) x (C.outputs 0))).length ≤ 2 ^ K :=
         (length_restrictedCNF_le _ _).trans (Nat.pow_le_pow_right (by decide) hout)
       have hTlen : T.attach.toList.length = T.card := by simp
       have hfl := hflat T.attach.toList
@@ -594,13 +503,13 @@ private theorem exists_depthThree_of_cutWires {I : Interpretation σ Bool}
       List.all_eq_true]
     have hout_ev : AltFormula.eval .and
         (restrictedCNF (residualDep C.program T (C.outputs 0))
-          (fun z => residualEval C.program I T y z (C.outputs 0))) x =
-        residualEval C.program I T y x (C.outputs 0) :=
+          (fun z => C.program.residualEval I T (ext y) z (C.outputs 0))) x =
+        C.program.residualEval I T (ext y) x (C.outputs 0) :=
       eval_restrictedCNF _ _ (fun z z' hz => residualEval_congr_on_dep _ _ _ _ z z' _ hz) x
     have ht_ev (t : T) : AltFormula.eval .and
         (restrictedCNF (gateCheckDep C.program T t.val)
-          (fun z => gateCheck C.program I T y z t.val == y t)) x =
-        (gateCheck C.program I T y x t.val == y t) :=
+          (fun z => C.program.gateCheck I T (ext y) z t.val == y t)) x =
+        (C.program.gateCheck I T (ext y) x t.val == y t) :=
       eval_restrictedCNF _ _ (fun z z' hz => by
         rw [gateCheck_congr_on_dep _ _ _ _ z z' _ hz]) x
     rw [hout_ev]

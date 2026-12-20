@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.MultiSession.Defs
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.SimStep
+public import CslibFrontier.Crypto.Protocols.UC.SubSessionPorts
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
@@ -18,14 +19,12 @@ import CslibFrontier.Tactic.RealizePPT
 This module provides certified `WordPort` interfaces and `enc_structure` binary wire records for
 the multi-session Diffie–Hellman protocol (`dhMultiReal`), ideal functionality (`fkeGroupMulti`),
 and joint simulator (`dhMultiSim`) defined in
-`CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.MultiSession.Defs`.
+`CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.MultiSession.Defs`, reusing the
+generic sub-session wrappers (`subSessionInputPort`, `subSessionBackdoorPort`) from
+`CslibFrontier.Crypto.Protocols.UC.SubSessionPorts`.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.encSubSessionInput`,
-  `Cslib.Crypto.Protocols.UC.encSubSessionBackdoor`,
-  `Cslib.Crypto.Protocols.UC.subSessionBackdoorPort`: `enc_structure` codecs and `WordPort`
-  wrappers for multi-session party and backdoor requests.
 * `Cslib.Crypto.Protocols.UC.keGroupMultiPartyPort`,
   `Cslib.Crypto.Protocols.UC.duplexMultiPartyPort`,
   `Cslib.Crypto.Protocols.UC.duplexMultiBackdoorPort`,
@@ -57,60 +56,11 @@ namespace Cslib.Crypto.Protocols.UC
 
 open Turing.MultiTapeTM
 
-/-! ### Reusable `enc_structure` encodings for multi-session wire records -/
-
-/-- Binary encoding of `SubSessionInput SID SubIn` in field order `(ssid, input)` via
-`encProd encSID encIn`. -/
-enc_structure encSubSessionInput (SID : Type) (SubIn : Type)
-    (encSID : SID ↪ List Bool) (encIn : SubIn ↪ List Bool) : SubSessionInput SID SubIn where
-  ssid : encSID, input : encIn
-
-/-- Binary encoding of `SubSessionBackdoor SID BackQ` in field order `(ssid, query)` via
-`encProd encSID encBackQ`. -/
-enc_structure encSubSessionBackdoor (SID : Type) (BackQ : Type)
-    (encSID : SID ↪ List Bool) (encBackQ : BackQ ↪ List Bool) :
-    SubSessionBackdoor SID BackQ where
-  ssid : encSID, query : encBackQ
-
-private def subSessionInputDecoder {SID SubIn : Type} {encSID : SID ↪ List Bool}
-    {encIn : SubIn ↪ List Bool} (sidDecoder : Decoder encSID) (inDecoder : Decoder encIn) :
-    Decoder (encSubSessionInput SID SubIn encSID encIn) :=
-  (Decoder.pair sidDecoder inDecoder).map
-    (fun p => { ssid := p.1, input := p.2 })
-    (fun req => (req.ssid, req.input))
-    (fun _ => rfl) (fun _ => rfl)
-
-private def subSessionBackdoorDecoder {SID BackQ : Type} {encSID : SID ↪ List Bool}
-    {encBackQ : BackQ ↪ List Bool} (sidDecoder : Decoder encSID)
-    (backDecoder : Decoder encBackQ) :
-    Decoder (encSubSessionBackdoor SID BackQ encSID encBackQ) :=
-  (Decoder.pair sidDecoder backDecoder).map
-    (fun p => { ssid := p.1, query := p.2 })
-    (fun req => (req.ssid, req.query))
-    (fun _ => rfl) (fun _ => rfl)
-
-private def subSessionInputPort {SID SubIn Out : Type} {encSID : SID ↪ List Bool}
-    (sidDecoder : Decoder encSID) (port : WordPort SubIn Out) :
-    WordPort (SubSessionInput SID SubIn) Out where
-  query := encSubSessionInput SID SubIn encSID port.query
-  queryDecoder := subSessionInputDecoder sidDecoder port.queryDecoder
-  reply := port.reply
-  replyDecoder := port.replyDecoder
-
-/-- Wrap a single-session backdoor port `port : WordPort BackQ BackR` with session identifiers
-`SID` using `encSubSessionBackdoor`. -/
-def subSessionBackdoorPort {SID BackQ BackR : Type} {encSID : SID ↪ List Bool}
-    (sidDecoder : Decoder encSID) (port : WordPort BackQ BackR) :
-    WordPort (SubSessionBackdoor SID BackQ) BackR where
-  query := encSubSessionBackdoor SID BackQ encSID port.query
-  queryDecoder := subSessionBackdoorDecoder sidDecoder port.queryDecoder
-  reply := port.reply
-  replyDecoder := port.replyDecoder
-
 /-! ### Multi-session certified `WordPort`s -/
 
 /-- Certified per-session input `WordPort` for multi-session DHKE (`SubSessionInput SID
 KeGroupInput → F.Desc ⊕ List Bool`). -/
+@[expose]
 def keGroupMultiInputPort (F : DecodablePrimeOrderGroupFamily) (descDecoder : Decoder F.encDesc)
     {SID : Type} {encSID : SID ↪ List Bool} (sidDecoder : Decoder encSID) :
     WordPort (SubSessionInput SID KeGroupInput) (F.Desc ⊕ List Bool) :=
@@ -123,22 +73,23 @@ abbrev keGroupMultiPartyPort (F : DecodablePrimeOrderGroupFamily) (descDecoder :
   WordPort.party (keGroupMultiInputPort F descDecoder sidDecoder)
 
 /-- Certified routed party `WordPort` for multi-session `fauthDuplex`. -/
+@[expose]
 def duplexMultiPartyPort {SID : Type} {encSID : SID ↪ List Bool}
     (sidDecoder : Decoder encSID) :
     WordPort (Fin 2 × SubSessionInput SID AuthInput) (Option (List Bool)) :=
   WordPort.party (subSessionInputPort sidDecoder authInputPort)
 
 /-- Certified backdoor `WordPort` for multi-session `fauthDuplex`. -/
+@[expose]
 def duplexMultiBackdoorPort {SID : Type} {encSID : SID ↪ List Bool}
     (sidDecoder : Decoder encSID) :
     WordPort (SubSessionBackdoor SID DuplexBackdoor) (Option (List Bool)) :=
   subSessionBackdoorPort sidDecoder duplexBackdoorPort
 
-@[simp] theorem subSessionBackdoorPort_query {SID BackQ BackR : Type} {encSID : SID ↪ List Bool}
-    (sidDecoder : Decoder encSID) (port : WordPort BackQ BackR) :
-    (subSessionBackdoorPort sidDecoder port).query =
-      encSubSessionBackdoor SID BackQ encSID port.query := by
-  simp only [subSessionBackdoorPort]
+@[simp] theorem duplexMultiPartyPort_query {SID : Type} {encSID : SID ↪ List Bool}
+    (sidDecoder : Decoder encSID) :
+    (duplexMultiPartyPort sidDecoder).query =
+      (WordPort.party (subSessionInputPort sidDecoder authInputPort)).query := rfl
 
 @[simp] theorem duplexMultiBackdoorPort_query {SID : Type} {encSID : SID ↪ List Bool}
     (sidDecoder : Decoder encSID) :
@@ -161,8 +112,7 @@ def duplexMultiBackdoorPort {SID : Type} {encSID : SID ↪ List Bool}
 
 @[simp] theorem duplexMultiBackdoorPort_reply {SID : Type} {encSID : SID ↪ List Bool}
     (sidDecoder : Decoder encSID) :
-    (duplexMultiBackdoorPort sidDecoder).reply = duplexBackdoorPort.reply := by
-  ext r; simp [duplexMultiBackdoorPort, subSessionBackdoorPort, duplexBackdoorPort_reply]
+    (duplexMultiBackdoorPort sidDecoder).reply = duplexBackdoorPort.reply := rfl
 
 @[simp] theorem keGroupMultiPartyPort_reply (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) {SID : Type} {encSID : SID ↪ List Bool}
@@ -180,6 +130,7 @@ abbrev duplexMultiNetPort {SID : Type} {encSID : SID ↪ List Bool}
   WordPort.sum (duplexMultiPartyPort sidDecoder) (duplexMultiBackdoorPort sidDecoder)
 
 /-- Certified unrouted network `WordPort` for `dhMultiReal`. -/
+@[expose]
 def dhMultiRawNetPort (F : DecodablePrimeOrderGroupFamily) (descDecoder : Decoder F.encDesc)
     {SID : Type} {encSID : SID ↪ List Bool} (sidDecoder : Decoder encSID) :
     WordPort (DhMultiNetQ SID) (DhNetR F) :=
@@ -198,6 +149,7 @@ abbrev dhMultiRealNetPort (F : DecodablePrimeOrderGroupFamily) (descDecoder : De
     (dhMultiRawNetPort F descDecoder sidDecoder)
 
 /-- Certified backdoor `WordPort` for `fkeGroupMulti` (`KeMultiBackdoor SID → KeGroupStatus F`). -/
+@[expose]
 def keMultiBackdoorPort (F : DecodablePrimeOrderGroupFamily) (descDecoder : Decoder F.encDesc)
     {SID : Type} {encSID : SID ↪ List Bool} (sidDecoder : Decoder encSID) :
     WordPort (KeMultiBackdoor SID) (KeGroupStatus F) :=
@@ -269,11 +221,13 @@ abbrev encDhMultiSimState {SID : Type} (encSID : SID ↪ List Bool) :
   encList (encProd encSID encDhSimState)
 
 /-- Total decoder for `encDhMultiSimState`. -/
+@[expose]
 def dhMultiSimStateDecoder {SID : Type} {encSID : SID ↪ List Bool} (sidDecoder : Decoder encSID) :
     Decoder (encDhMultiSimState encSID) :=
   Decoder.list (Decoder.pair sidDecoder dhSimStateDecoder)
 
 /-- Total binary `WordCodec` for `dhMultiSim`'s state table `List (SID × DhSimState)`. -/
+@[expose]
 def dhMultiSimWordCodec {SID : Type} {encSID : SID ↪ List Bool} (sidDecoder : Decoder encSID) :
     WordCodec (List (SID × DhSimState)) where
   enc := encDhMultiSimState encSID

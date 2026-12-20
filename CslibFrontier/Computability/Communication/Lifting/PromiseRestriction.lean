@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Communication.Lifting.TagEnergy
-import CslibFrontier.Foundations.Data.Finset.Expect
-import Mathlib.Algebra.Order.BigOperators.Expect
+import CslibFrontier.Foundations.Data.Finset.ExpectResample
 
 /-!
 # Fixing a small set of paired addresses
@@ -55,7 +54,7 @@ theorem expect_interleave (I : Finset ι) (f : (RowBit ι → Bool) → ℝ) :
       refine expect_congr rfl fun x _ => congrArg f ?_
       funext p
       simp [interleave, piecewise, J, groupedRow]
-    _ = _ := by simpa using fourierCoeff_expect_piecewise f J ∅
+    _ = _ := Fintype.expect_expect_piecewise J f
 
 /-- A single small set of paired addresses makes every expected smoothed
 influence at most `ξ` for every member of the given family. -/
@@ -64,26 +63,9 @@ theorem exists_interleave {T : Type*} (H : Finset T)
     {ξ : ℝ} (hξ : 0 < ξ) :
     ∃ I : Finset ι, (I.card : ℝ) * ξ ≤ 4 * (H.card : ℝ) ∧
       ∀ t ∈ H, ∀ i, (𝔼 a, tagInf (fun x => f t (interleave I a x)) i) ≤ ξ := by
-  classical
-  have hF : ∀ g ∈ H.image f, ∀ x, g x ∈ Set.Icc 0 1 := by
-    intro g hg
-    obtain ⟨t, ht, rfl⟩ := mem_image.mp hg
-    exact hf t ht
-  obtain ⟨I, hI, hinf⟩ := exists_small_tagInf (H.image f) hF hξ
-  refine ⟨I, hI.trans (mul_le_mul_of_nonneg_left
-    (Nat.cast_le.mpr card_image_le) (by norm_num)), ?_⟩
-  intro t ht i
-  by_cases hi : i ∈ I
-  · have hz (a : PairedRow ι) : tagInf (fun x => f t (interleave I a x)) i = 0 := by
-      refine tagInf_of_indep _ _ fun x y h => congrArg (f t) ?_
-      funext p
-      by_cases hp : p.1.1 = i
-      · simp [interleave, hp, hi]
-      · simp [interleave, h p hp]
-    simp only [hz, expect_const univ_nonempty]
-    exact hξ.le
-  · refine le_trans ?_ (hinf (f t) (mem_image_of_mem _ ht) i hi)
-    apply le_of_eq
-    exact Fintype.expect_equiv (groupedRow ι) _ _ (fun _ => rfl)
+  obtain ⟨I, hI, hinf⟩ := exists_small_blockInf RowBit.coord (θ := 3 / 4) (C := 4)
+    (by norm_num [Set.mem_Icc]) (by norm_num) (by norm_num) H f hf hξ
+  refine ⟨I, hI, fun t ht i => le_trans ?_ (hinf t ht i)⟩
+  exact le_of_eq (Fintype.expect_equiv (groupedRow ι) _ _ fun _ => rfl)
 
 end Cslib.Communication.Lifting

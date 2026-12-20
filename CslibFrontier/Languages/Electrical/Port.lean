@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Languages.Electrical.DCCertificate
 public import CslibFrontier.Algorithms.LinearAlgebra.BareissElimination
+import CslibFrontier.Algorithms.LinearAlgebra.PencilCertificate
 
 /-!
 # Ports of a netlist, DC port behaviour, and Thévenin and Norton equivalents
@@ -127,6 +128,17 @@ structure Port where
 
 /-- Whether a port names existing nodes of the netlist. -/
 @[expose] def Port.check (c : Netlist) (p : Port) : Bool := p.pos ≤ c.nodes && p.neg ≤ c.nodes
+
+/-- If `sumIsZero m (rowsMulVec m N A x) [] = true`, then
+`realOfRows m N A *ᵥ realOfList N x = 0`. -/
+theorem realOfRows_mulVec_eq_zero_of_sumIsZero {m N : ℕ} {A : List (List ℚ)} {x : List ℚ}
+    (h : sumIsZero m (rowsMulVec m N A x) [] = true) :
+    realOfRows m N A *ᵥ realOfList N x = 0 := by
+  rw [realOfRows_mulVec]
+  funext k
+  have hk := sumIsZero_iff.1 h k k.is_lt
+  simp only [List.getD_nil, add_zero] at hk
+  simp only [realOfList, ofList_apply, hk, Rat.cast_zero, Pi.zero_apply]
 
 namespace Netlist
 
@@ -401,29 +413,6 @@ signals, or `none` if the generated certificate is not accepted. -/
 
 variable {c}
 
-/-- The abstract soundness argument: under the checks, the free and dependent signals of the
-solutions of `F y + r = 0` are exactly the pairs with `b = D y₀ + (D dirs) a`. -/
-private theorem exists_solution_iff {N : ℕ} {F : Matrix (Fin N) (Fin N) ℝ} {r y₀ : Fin N → ℝ}
-    {S D W : Matrix (Fin n) (Fin N) ℝ} {Dc : Matrix (Fin N) (Fin n) ℝ}
-    (h0 : F *ᵥ y₀ + r = 0) (h1 : S *ᵥ y₀ = 0) (h2 : F * Dc = 0) (h3 : S * Dc = 1)
-    (h4 : W * F - (D - D * Dc * S) = 0) (a b : Fin n → ℝ) :
-    (∃ z, F *ᵥ z + r = 0 ∧ S *ᵥ z = a ∧ D *ᵥ z = b) ↔ b = D *ᵥ y₀ + (D * Dc) *ᵥ a := by
-  constructor
-  · rintro ⟨z, hz, rfl, rfl⟩
-    have e : (W * F) *ᵥ z = (W * F) *ᵥ y₀ := by
-      rw [← mulVec_mulVec, ← mulVec_mulVec, eq_neg_of_add_eq_zero_left hz,
-        eq_neg_of_add_eq_zero_left h0]
-    have k₀ : (D * Dc * S) *ᵥ y₀ = 0 := by rw [← mulVec_mulVec, h1, mulVec_zero]
-    have k₁ : (D * Dc * S) *ᵥ z = (D * Dc) *ᵥ (S *ᵥ z) := by rw [mulVec_mulVec]
-    rw [sub_eq_zero.1 h4, sub_mulVec, sub_mulVec, k₀, k₁, sub_zero] at e
-    rw [← e]
-    abel
-  · rintro rfl
-    refine ⟨y₀ + Dc *ᵥ a, ?_, ?_, ?_⟩
-    · rw [mulVec_add, mulVec_mulVec, h2, zero_mulVec, add_zero, h0]
-    · rw [mulVec_add, h1, mulVec_mulVec, h3, one_mulVec, zero_add]
-    · rw [mulVec_add, mulVec_mulVec]
-
 private theorem probeRows_mulVec_of_length (c : Netlist) {probes : List Probe} {m : ℕ}
     (hm : probes.length = m) (φ : Fin c.nodes → ℝ) (i : Fin c.branches.length → ℝ) :
     realOfRows m c.size (c.probeRows probes) *ᵥ Fin.append φ i =
@@ -476,12 +465,8 @@ theorem dcPortBehavior_iff_of_checkPortCert (hc : c.check = true) {ports : Fin n
       realOfList _ (c.withPorts ports).bList = 0 :=
     isEquilibrium_of_isEquilibriumRows (m := 0) (E := []) (G := []) h0
   have h1' : realOfRows n (c.withPorts ports).size (c.portRows ports s) *ᵥ
-      realOfList _ cert.y₀ = 0 := by
-    rw [realOfRows_mulVec]
-    funext k
-    have := sumIsZero_iff.1 h1 k k.is_lt
-    simp only [List.getD_nil, add_zero] at this
-    simp only [realOfList, ofList_apply, this, Rat.cast_zero, Pi.zero_apply]
+      realOfList _ cert.y₀ = 0 :=
+    realOfRows_mulVec_eq_zero_of_sumIsZero h1
   have h2' := realOfRows_eq_zero h2
   rw [← realOfRows_mul] at h2'
   have h3' := realOfRows_eq_one h3
@@ -490,7 +475,8 @@ theorem dcPortBehavior_iff_of_checkPortCert (hc : c.check = true) {ports : Fin n
   rw [← realOfRows_sub, ← realOfRows_sub, ← realOfRows_mul, ← realOfRows_mul,
     ← realOfRows_mul] at h4'
   dsimp only [portCertForm]
-  rw [← realOfRows_mulVec, ← realOfRows_mul, ← exists_solution_iff h0' h1' h2' h3' h4']
+  rw [← realOfRows_mulVec, ← realOfRows_mul, ← exists_mulVec_eq_iff_of_cert h0' h1' h2' h3'
+    (sub_eq_zero.1 h4')]
   constructor
   · rintro ⟨φ, i, hop, hk⟩
     replace hop := (isOperatingPoint_iff hc').1 hop

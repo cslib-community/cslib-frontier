@@ -8,8 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import Cslib.Algorithms.Lean.Query.FreeM
 public import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Complex
 public import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Defs
+public import CslibFrontier.Foundations.Data.Fin.ZeroPad
 public import Mathlib.Data.Nat.Log
 
 import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Correctness
@@ -64,7 +66,7 @@ public section
 
 namespace Cslib.Query
 
-open Cslib Cslib.FreeM Cslib.Query Polynomial
+open Cslib Cslib.ForMathlib.Fin Cslib.FreeM Cslib.Query Polynomial
 
 /-- Valid index set `{l : Fin n | l ≤ k ∧ k - l < n}` for coordinate `k` of `n`-dimensional
 linear convolution. -/

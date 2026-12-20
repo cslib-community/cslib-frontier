@@ -7,7 +7,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.CorrectionRowRecipe
-public import CslibFrontier.Computability.LogSpaceDerandomization.DenseRowRecipes.Stability
+import CslibFrontier.Computability.LogSpaceDerandomization.DenseRowRecipes.Stability
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.Output
 
 /-!
@@ -21,13 +21,16 @@ enter its clipped denominator through the actual joint conditional mean.
 
 ## Main results
 
-* `Matrix.auxScore_stability`: entry and same-terminal-rank errors.
-* `Matrix.incomingGate_stability`: same-source incoming-rank errors.
-* `Matrix.correctionPrep_stability`: actual incoming preparation on changing raw tables.
-* `Matrix.CorrectionRowRecipe.normalizer_stability`: joint conditional mean error.
+* `Cslib.LogSpaceDerandomization.auxScore_stability`: entry and same-terminal-rank errors.
+* `Cslib.LogSpaceDerandomization.incomingGate_stability`: same-source incoming-rank errors.
+* `Cslib.LogSpaceDerandomization.correctionPrep_stability`: actual incoming preparation on changing
+  raw tables.
+* `Cslib.LogSpaceDerandomization.CorrectionRowRecipe.normalizer_stability`: joint conditional mean
+  error.
 -/
 public section
-namespace Matrix
+namespace Cslib.LogSpaceDerandomization
+open Matrix
 open Finset Cslib
 open scoped BigOperators
 
@@ -144,4 +147,4 @@ lemma normalized_factorization (HP : FourthRootHierarchyParams 16 1 16 32 8)
 
 end CorrectionRowRecipe
 
-end Matrix
+end Cslib.LogSpaceDerandomization

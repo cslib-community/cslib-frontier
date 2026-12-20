@@ -203,6 +203,59 @@ def bhWriteOnceSepEnvGen (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Des
     let k ← ProbOracleComp.sample (ProbComp.unifFin M.natPred)
     bhSepProgElem F (d κ) ((k.val : ZMod (F.order (d κ))) • F.generator (d κ))
 
+/-- Public defining equation for `bhWriteOnceSepEnvGen`, unfolding its private phase helpers
+into the explicit coin sample, `10` oracle queries, and `bhSepCheckElem` check. -/
+theorem bhWriteOnceSepEnvGen_apply (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
+    (M : ℕ+) (κ : ℕ) (z : List Bool) :
+    bhWriteOnceSepEnvGen F d M κ z = do
+      let k ← ProbOracleComp.sample (ProbComp.unifFin M.natPred)
+      let spec := adaptiveProtocolSpec 2 SmtInput (List Bool) BHNetQ BHNetR
+        (WriteOnceView SmtInput (List Bool) BHView)
+      let mElem : F.Carrier (d κ) := (k.val : ZMod (F.order (d κ))) • F.generator (d κ)
+      let _ ← ProbOracleComp.query (spec := spec) (.inl (.party 0 (.send (F.encode (d κ) mElem))))
+      let rA ← ProbOracleComp.query (spec := spec) (.inr (.net .leakA))
+      match rA with
+      | .net (.leak (some wA)) =>
+        let _ ← ProbOracleComp.query (spec := spec) (.inr (.net (.deliverA wA)))
+        let _ ← ProbOracleComp.query (spec := spec) (.inl (.party 1 .recv))
+        let rB ← ProbOracleComp.query (spec := spec) (.inr (.net .leakB))
+        match rB with
+        | .net (.leak (some wB)) =>
+          let _ ← ProbOracleComp.query (spec := spec) (.inr (.net (.deliverB wB)))
+          let _ ← ProbOracleComp.query (spec := spec) (.inl (.party 0 .recv))
+          let rC ← ProbOracleComp.query (spec := spec) (.inr (.net .leakC))
+          match rC with
+          | .net (.leak (some wC)) =>
+            let cPre : Finset (Fin 2) ← ProbOracleComp.query (spec := spec) (.inl .status)
+            if decide (cPre = ∅) then
+              let rCor ← ProbOracleComp.query (spec := spec) (.inr (.corrupt 1))
+              match rCor with
+              | .corrupt (some rep) => return bhSepCheckElem F (d κ) mElem wA wB wC rep
+              | _ => return false
+            else return false
+          | _ => return false
+        | _ => return false
+      | _ => return false := by
+  dsimp only [bhWriteOnceSepEnvGen, bhSepProgElem, bhSepPrefix, bhSepPhase1, bhSepPhase2,
+    bhSepPhase2Body, bhSepTailCheckElem, bhLeakWord, bhCorruptReport, isEmptyCorrupt]
+  refine congrArg (ProbOracleComp.sample (spec := BHWriteOnceSpec) (ProbComp.unifFin M.natPred)
+    >>= ·) (funext fun k => ?_)
+  simp only [bind_assoc]
+  refine congrArg (_ >>= ·) (funext fun _ => congrArg (_ >>= ·) (funext fun rA => ?_))
+  rcases rA with _ | _ | ((_ | wA) | _) <;> simp only [pure_bind, bhSepTailCheckElem, bind_assoc]
+  refine congrArg (_ >>= ·) (funext fun _ =>
+    congrArg (_ >>= ·) (funext fun _ => congrArg (_ >>= ·) (funext fun rB => ?_)))
+  rcases rB with _ | _ | ((_ | wB) | _) <;> simp only [pure_bind, bhSepTailCheckElem, bind_assoc]
+  refine congrArg (_ >>= ·) (funext fun _ =>
+    congrArg (_ >>= ·) (funext fun _ => congrArg (_ >>= ·) (funext fun rC => ?_)))
+  rcases rC with _ | _ | ((_ | wC) | _) <;> simp only [pure_bind, bhSepTailCheckElem, bind_assoc]
+  refine congrArg (_ >>= ·) (funext fun cPre => ?_)
+  split_ifs with hc
+  · simp only [hc, ↓reduceIte]
+    refine congrArg (_ >>= ·) (funext fun rCor => ?_)
+    rcases rCor with _ | (_ | rep) | _ <;> rfl
+  · simp only [hc, Bool.false_eq_true, ↓reduceIte]
+
 /-- Explicit adaptive environment (1 coin draw and 10 oracle queries, budget `Polynomial.C 11`)
 separating `(bhOTPChannel F d).withWriteOnce .nonErasing` from
 `(fsmtGroupAdaptive F d).withWriteOnce .nonErasing`: runs one honest session on a uniform
@@ -215,7 +268,8 @@ def bhWriteOnceSepEnv (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) 
     let bitFin ← ProbOracleComp.sample (ProbComp.unifFin 1)
     bhSepBitProg F (d κ) (decide (bitFin.val = 1))
 
-private theorem bhWriteOnceSepEnv_eq_gen (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) :
+/-- `bhWriteOnceSepEnv` coincides with the `M = 2` instantiation of `bhWriteOnceSepEnvGen`. -/
+theorem bhWriteOnceSepEnv_eq_gen (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) :
     bhWriteOnceSepEnv F d = bhWriteOnceSepEnvGen F d 2 := by
   funext κ _
   refine congrArg (ProbOracleComp.sample (spec := BHWriteOnceSpec) (ProbComp.unifFin 1) >>= ·)
@@ -848,12 +902,12 @@ theorem advantage_bhOTP_withWriteOnce_ge_half (F : DecodablePrimeOrderGroupFamil
 /-- Concrete impossibility in `AdaptiveEmulatesWithin`:
 `(bhOTPChannel F d).withWriteOnce .nonErasing` cannot adaptively emulate
 `(fsmtGroupAdaptive F d).withWriteOnce .nonErasing` with any concrete error satisfying
-`ε 1 (Polynomial.C 11) κ < 1 - (M : ℝ≥0)⁻¹` (for `2 ≤ M ≤ F.order (d κ)`). The guard `2 ≤ M`
-excludes `M = 1`, where the error bound `< 0` is unsatisfiable. -/
+`ε 1 (Polynomial.C 11) κ < 1 - (M : ℝ≥0)⁻¹` (for `M ≤ F.order (d κ)`). At `M = 1` the error
+bound `< 0` is unsatisfiable, so the statement has content only for `M ≥ 2`. -/
 theorem not_adaptiveEmulatesWithin_bhOTP_withWriteOnce_of_bound
     (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) (g : Polynomial ℕ)
     (ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0) {M : ℕ+} (κ : ℕ)
-    (_hM : 2 ≤ (M : ℕ)) (hMq : (M : ℕ) ≤ F.order (d κ))
+    (hMq : (M : ℕ) ≤ F.order (d κ))
     (hε : ε 1 (Polynomial.C 11) κ < 1 - ((M : ℕ) : ℝ≥0)⁻¹) :
     ¬ AdaptiveEmulatesWithin .adaptive
         ((bhOTPChannel F d).withWriteOnce .nonErasing)
@@ -882,7 +936,7 @@ theorem not_adaptiveEmulatesWithin_bhOTP_withWriteOnce (F : DecodablePrimeOrderG
     rw [← NNReal.coe_inj]
     push_cast
     norm_num
-  exact not_adaptiveEmulatesWithin_bhOTP_withWriteOnce_of_bound F d g ε (M := 2) κ le_rfl
+  exact not_adaptiveEmulatesWithin_bhOTP_withWriteOnce_of_bound F d g ε (M := 2) κ
     (Nat.Prime.two_le (F.prime_order (d κ))) hε'
 
 /-- Original result in this library's model: asymptotic impossibility showing

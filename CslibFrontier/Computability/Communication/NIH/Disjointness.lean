@@ -7,25 +7,16 @@ Authors: Karn Seth, Edward Lockhart
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Communication.NIH.Protocol
-public import CslibFrontier.Probability.Hellinger
+public import CslibFrontier.Computability.Communication.NIH.Hellinger
 public import CslibFrontier.Probability.MutualInformation
-public import CslibFrontier.Probability.Product
 public import Mathlib.Basic.Real.ENatENNReal
-import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Probability.JensenShannon
 import CslibFrontier.Probability.MutualInformation.DataProcessing
 import CslibFrontier.Probability.MutualInformation.DirectSum
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Tactic.LinarithCast
-import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Data.Fintype.Pi
-import Mathlib.Data.Nat.Log
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -134,6 +125,55 @@ namespace Cslib.Communication.NIH
 open Cslib.Probability Cslib.Probability.PMF Finset
 open scoped BigOperators ENNReal
 
+private lemma prod_one_sub_inv_two_pow_ge (m : ℕ) :
+    (1 : ℝ) / 4 ≤ ∏ k ∈ Finset.range m, (1 - ((2 : ℝ)⁻¹) ^ (k + 1)) := by
+  cases m with
+  | zero => norm_num
+  | succ m =>
+    have htail : ∀ r : ℕ, (1 : ℝ) / 2 + ((2 : ℝ)⁻¹) ^ (r + 1) ≤
+        ∏ k ∈ Finset.range r, (1 - ((2 : ℝ)⁻¹) ^ (k + 2)) := by
+      intro r
+      induction r with
+      | zero => norm_num
+      | succ r ih =>
+        rw [Finset.prod_range_succ]
+        have hpos : 0 ≤ 1 - ((2 : ℝ)⁻¹) ^ (r + 2) := by
+          have : ((2 : ℝ)⁻¹) ^ (r + 2) ≤ 1 := pow_le_one₀ (by positivity) (by norm_num)
+          linarith
+        have h1 : ((1 : ℝ) / 2 + ((2 : ℝ)⁻¹) ^ (r + 1)) * (1 - ((2 : ℝ)⁻¹) ^ (r + 2)) ≤
+            (∏ k ∈ Finset.range r, (1 - ((2 : ℝ)⁻¹) ^ (k + 2))) *
+              (1 - ((2 : ℝ)⁻¹) ^ (r + 2)) :=
+          mul_le_mul_of_nonneg_right ih hpos
+        have hpow : ((2 : ℝ)⁻¹) ^ (r + 1) = 2 * ((2 : ℝ)⁻¹) ^ (r + 2) := by
+          rw [pow_succ]
+          ring
+        have hsq : ((2 : ℝ)⁻¹) ^ (r + 2) ≤ 1 / 4 := by
+          have : ((2 : ℝ)⁻¹) ^ (r + 2) ≤ ((2 : ℝ)⁻¹) ^ 2 :=
+            pow_le_pow_of_le_one (by positivity) (by norm_num) (by omega)
+          linarith [show ((2 : ℝ)⁻¹) ^ 2 = (1 : ℝ) / 4 by norm_num]
+        have hnn : 0 ≤ ((2 : ℝ)⁻¹) ^ (r + 2) := by positivity
+        nlinarith
+    rw [Finset.prod_range_succ']
+    have h0 : 1 - ((2 : ℝ)⁻¹) ^ (0 + 1) = 1 / 2 := by norm_num
+    rw [h0]
+    have ht := htail m
+    have hnn : 0 ≤ ((2 : ℝ)⁻¹) ^ (m + 1) := by positivity
+    nlinarith
+
+/-- **Jayram's multiparty Hellinger inequality (*Hellinger Strikes Back*):** for every `t : ℕ`,
+every deterministic `t`-party NIH protocol `p`, and all product input distributions `μ₀, μ₁`,
+`h²(leafDist p μ₀, leafDist p μ₁) ≤ 4 * ∑ j, h²(leafDist p μ₀, leafDist p (update μ₀ j (μ₁ j)))`
+[Jayram2009]. -/
+theorem hellingerSq_leafDist_le_four_mul_sum {Z : Type*}
+    {t : ℕ} {X : Fin t → Type*} [∀ i, Finite (X i)]
+    (p : ViewProtocol X Z) (μ₀ μ₁ : ∀ i, PMF (X i)) :
+    hellingerSq (leafDist p μ₀) (leafDist p μ₁) ≤
+      4 * ∑ j : Fin t, hellingerSq (leafDist p μ₀) (leafDist p (Function.update μ₀ j (μ₁ j))) := by
+  have h1 := prod_mul_hellingerSq_leafDist_le p μ₀ μ₁
+  have h2 := mul_le_mul_of_nonneg_right (prod_one_sub_inv_two_pow_ge (Nat.clog 2 t))
+    (hellingerSq_nonneg (leafDist p μ₀) (leafDist p μ₁))
+  linarith
+
 universe u v w
 
 variable {ι : Type u} {X : ι → Type v} {Z : Type w}
@@ -207,436 +247,7 @@ theorem condExternalInfoCost_le_depth {κ : Type*} [Fintype κ] [Finite (∀ i, 
         have hζ : ∑ d, ζ d = 1 := by simpa only [tsum_fintype] using ζ.tsum_coe
         rw [← Finset.sum_mul, hζ, one_mul]
 
-/-! ### Section 2: Leaf laws, multiparty Cut-and-Paste, and Jayram's Hellinger theorem -/
-
-/-- Leaf distribution of an NIH protocol `p` when players hold independent inputs drawn from
-`ν : ∀ j, PMF (X j)`. -/
-noncomputable def leafDist {t : ℕ} {X : Fin t → Type*} [∀ j, Finite (X j)]
-    (p : ViewProtocol X Z) (ν : ∀ j, PMF (X j)) : PMF (Fin p.leafCount) :=
-  (PMF.pi ν).map (p.leaf view)
-
-theorem leafDist_eq {t : ℕ} {X : Fin t → Type*} [∀ j, Finite (X j)]
-    (p : ViewProtocol X Z) (ν : ∀ j, PMF (X j)) :
-    leafDist p ν = (PMF.pi ν).map (p.leaf view) := by
-  rw [leafDist]
-
-private lemma leafDist_apply_eq_prod {t : ℕ} {X : Fin t → Type*} [∀ i, Finite (X i)]
-    (p : ViewProtocol X Z) (ν : ∀ i, PMF (X i)) (l : Fin p.leafCount) :
-    (leafDist p ν l).toReal = ∏ i, ((ν i).toOuterMeasure (p.leafSide l i)).toReal := by
-  classical
-  let := fun i => Fintype.ofFinite (X i)
-  have henn : leafDist p ν l = ∏ i, (ν i).toOuterMeasure (p.leafSide l i) := by
-    rw [leafDist_eq, PMF.map_apply, tsum_fintype]
-    have hpt (x : ∀ i, X i) :
-        (@ite ℝ≥0∞ (l = p.leaf view x) (Classical.propDecidable _) ((PMF.pi ν) x) 0) =
-          ∏ i, (p.leafSide l i).indicator (ν i) (x i) := by
-      by_cases hl : l = p.leaf view x
-      · have hall : ∀ i, x i ∈ p.leafSide l i := by
-          simpa only [view_apply] using p.leaf_eq_iff.mp hl.symm
-        rw [ite_eq_left hl, pi_apply]
-        exact Finset.prod_congr rfl fun i _ => (Set.indicator_of_mem (hall i) _).symm
-      · have hnot : ¬ ∀ i, x i ∈ p.leafSide l i := fun h =>
-          hl (p.leaf_eq_iff.mpr (by simpa only [view_apply] using h)).symm
-        push Not at hnot
-        obtain ⟨i₀, hi₀⟩ := hnot
-        rw [ite_eq_right hl]
-        exact (Finset.prod_eq_zero (Finset.mem_univ i₀) (Set.indicator_of_notMem hi₀ _)).symm
-    refine (Finset.sum_congr rfl fun x _ => hpt x).trans ?_
-    rw [← Fintype.prod_sum (fun i a => (p.leafSide l i).indicator (ν i) a)]
-    exact Finset.prod_congr rfl fun i _ => (PMF.toOuterMeasure_apply_fintype _ _).symm
-  rw [henn, ENNReal.toReal_prod]
-
-/-- Subset-indexed product distribution assigning `μ₁ i` to players `i ∈ S` and `μ₀ i` to players
-`i ∉ S`. -/
-def mixDist {t : ℕ} {X : Fin t → Type*} (μ₀ μ₁ : ∀ i, PMF (X i)) (S : Finset (Fin t)) :
-    ∀ i, PMF (X i) :=
-  fun i => if i ∈ S then μ₁ i else μ₀ i
-
-@[simp] theorem mixDist_empty {t : ℕ} {X : Fin t → Type*} (μ₀ μ₁ : ∀ i, PMF (X i)) :
-    mixDist μ₀ μ₁ ∅ = μ₀ := by
-  funext i; simp [mixDist]
-
-@[simp] theorem mixDist_univ {t : ℕ} {X : Fin t → Type*} (μ₀ μ₁ : ∀ i, PMF (X i)) :
-    mixDist μ₀ μ₁ Finset.univ = μ₁ := by
-  funext i; simp [mixDist]
-
-/-- Mixing `μ₀` and `μ₁` on a singleton `{j}` updates only coordinate `j`. -/
-theorem mixDist_singleton {t : ℕ} {X : Fin t → Type*} (μ₀ μ₁ : ∀ i, PMF (X i)) (j : Fin t) :
-    mixDist μ₀ μ₁ {j} = Function.update μ₀ j (μ₁ j) := by
-  funext i
-  by_cases hi : i = j
-  · subst hi; simp [mixDist]
-  · simp [mixDist, hi]
-
-/-- **Multiparty Hellinger Cut-and-Paste (Bhattacharyya form):** for disjoint subsets `A, B` of
-players, the Bhattacharyya coefficient between `mixDist μ₀ μ₁ A` and `mixDist μ₀ μ₁ B` equals that
-between `μ₀` and `mixDist μ₀ μ₁ (A ∪ B)`
-[BarYossefJayramKumarSivakumar2004, Section 6, Lemma 6.3], [Jayram2009]. -/
-theorem bhattacharyya_leafDist_cutAndPaste {t : ℕ} {X : Fin t → Type*} [∀ i, Finite (X i)]
-    (p : ViewProtocol X Z) (μ₀ μ₁ : ∀ i, PMF (X i)) {A B : Finset (Fin t)} (hdisj : Disjoint A B) :
-    bhattacharyya (leafDist p (mixDist μ₀ μ₁ A)) (leafDist p (mixDist μ₀ μ₁ B)) =
-      bhattacharyya (leafDist p μ₀) (leafDist p (mixDist μ₀ μ₁ (A ∪ B))) := by
-  rw [bhattacharyya_eq_sum, bhattacharyya_eq_sum]
-  refine Finset.sum_congr rfl fun l _ => ?_
-  rw [leafDist_apply_eq_prod, leafDist_apply_eq_prod, leafDist_apply_eq_prod,
-    leafDist_apply_eq_prod, ← Finset.prod_mul_distrib, ← Finset.prod_mul_distrib]
-  congr 1
-  refine Finset.prod_congr rfl fun i _ => ?_
-  by_cases hiA : i ∈ A
-  · have hiB : i ∉ B := Finset.disjoint_left.mp hdisj hiA
-    simp only [mixDist, hiA, hiB, Finset.mem_union, true_or, ↓reduceIte, mul_comm]
-  · by_cases hiB : i ∈ B
-    · simp only [mixDist, hiA, hiB, Finset.mem_union, or_true, ↓reduceIte]
-    · simp only [mixDist, hiA, hiB, Finset.mem_union, or_self, ↓reduceIte]
-
-/-- **Multiparty Hellinger Cut-and-Paste:** for disjoint subsets `A, B` of players,
-`h²(leafDist p (mixDist μ₀ μ₁ A), leafDist p (mixDist μ₀ μ₁ B)) =
- h²(leafDist p μ₀, leafDist p (mixDist μ₀ μ₁ (A ∪ B)))`
-[BarYossefJayramKumarSivakumar2004, Section 6, Lemma 6.3], [Jayram2009]. -/
-theorem hellingerSq_leafDist_cutAndPaste {t : ℕ} {X : Fin t → Type*} [∀ i, Finite (X i)]
-    (p : ViewProtocol X Z) (μ₀ μ₁ : ∀ i, PMF (X i)) {A B : Finset (Fin t)} (hdisj : Disjoint A B) :
-    hellingerSq (leafDist p (mixDist μ₀ μ₁ A)) (leafDist p (mixDist μ₀ μ₁ B)) =
-      hellingerSq (leafDist p μ₀) (leafDist p (mixDist μ₀ μ₁ (A ∪ B))) := by
-  simp only [hellingerSq_eq_one_sub_bhattacharyya, bhattacharyya_leafDist_cutAndPaste p μ₀ μ₁ hdisj]
-
-/-- Elementary variance inequality for squared Hellinger distance in `L²`: for any `κ`-indexed
-family of distributions `P` and base distribution `P₀`,
-`∑ x, ∑ y, h²(P x, P y) ≤ 2 * |κ| * ∑ x, h²(P₀, P x)`. -/
-private lemma sum_sum_hellingerSq_le {κ α : Type*} [Fintype κ] [Finite α]
-    (P₀ : PMF α) (P : κ → PMF α) :
-    ∑ x : κ, ∑ y : κ, hellingerSq (P x) (P y) ≤
-      2 * (Fintype.card κ : ℝ) * ∑ x : κ, hellingerSq P₀ (P x) := by
-  let := Fintype.ofFinite α
-  simp_rw [hellingerSq_eq_sum]
-  rw [Finset.mul_sum]
-  have hlhs : ∑ x : κ, ∑ y : κ,
-        (∑ a : α, (Real.sqrt (P x a).toReal - Real.sqrt (P y a).toReal) ^ 2) / 2 =
-      ∑ a : α, (∑ x : κ, ∑ y : κ,
-        (Real.sqrt (P x a).toReal - Real.sqrt (P y a).toReal) ^ 2) / 2 := by
-    sum_ring
-  have hrhs : ∑ x : κ, 2 * (Fintype.card κ : ℝ) *
-        ((∑ a : α, (Real.sqrt (P₀ a).toReal - Real.sqrt (P x a).toReal) ^ 2) / 2) =
-      ∑ a : α, (Fintype.card κ : ℝ) *
-        ∑ x : κ, (Real.sqrt (P₀ a).toReal - Real.sqrt (P x a).toReal) ^ 2 := by
-    sum_ring
-  rw [hlhs, hrhs]
-  refine Finset.sum_le_sum fun a _ => ?_
-  let w : κ → ℝ := fun x => Real.sqrt (P x a).toReal - Real.sqrt (P₀ a).toReal
-  have hvar : ∑ x : κ, ∑ y : κ, (w x - w y) ^ 2 =
-      2 * (Fintype.card κ : ℝ) * ∑ x : κ, w x ^ 2 - 2 * (∑ x : κ, w x) ^ 2 := by
-    sum_ring [sub_sq, Finset.card_univ]
-  have hsub (x y : κ) : Real.sqrt (P x a).toReal - Real.sqrt (P y a).toReal = w x - w y := by
-    simp only [w]; ring
-  have hsq (x : κ) : (Real.sqrt (P₀ a).toReal - Real.sqrt (P x a).toReal) ^ 2 = w x ^ 2 := by
-    simp only [w]; ring
-  simp_rw [hsub, hsq, hvar]
-  nlinarith [sq_nonneg (∑ x : κ, w x)]
-
-/-- One halving step of Jayram's matching argument on `BitString (m + 1)`: averaging over the
-`2 ^ (m + 1) - 1` XOR-induced perfect matchings produces a pairwise-disjoint family `B` indexed by
-`BitString m` with the same total union and `(2 ^ (m + 1) - 1) * ∑ B ≤ 2 ^ (m + 1) * ∑ A`
-[Jayram2009]. -/
-private lemma exists_halved_family {t m : ℕ} {X : Fin t → Type*} [∀ i, Finite (X i)]
-    (p : ViewProtocol X Z) (μ₀ μ₁ : ∀ i, PMF (X i))
-    (A : BitString (m + 1) → Finset (Fin t))
-    (hdisj : Pairwise fun x y => Disjoint (A x) (A y)) :
-    ∃ B : BitString m → Finset (Fin t),
-      (Pairwise fun x y => Disjoint (B x) (B y)) ∧
-      Finset.univ.biUnion B = Finset.univ.biUnion A ∧
-      ((2 ^ (m + 1) : ℝ) - 1) *
-          ∑ x : BitString m, hellingerSq (leafDist p μ₀) (leafDist p (mixDist μ₀ μ₁ (B x))) ≤
-        (2 ^ (m + 1) : ℝ) *
-          ∑ x : BitString (m + 1),
-            hellingerSq (leafDist p μ₀) (leafDist p (mixDist μ₀ μ₁ (A x))) := by
-  let D : Finset (BitString (m + 1)) := Finset.univ.erase 0
-  have hDcard : (D.card : ℝ) = (2 ^ (m + 1) : ℝ) - 1 := by
-    have h1 : 1 ≤ Fintype.card (BitString (m + 1)) := by
-      rw [BitString.card]; exact Nat.one_le_pow _ _ (by norm_num)
-    rw [Finset.card_erase_of_mem (Finset.mem_univ 0), Finset.card_univ, Nat.cast_sub h1,
-      BitString.card]
-    simp
-  have hDne : D.Nonempty := by
-    refine ⟨fun _ => true, Finset.mem_erase.mpr ⟨?_, Finset.mem_univ _⟩⟩
-    intro h
-    exact Bool.noConfusion (congrFun h 0)
-  let P : BitString (m + 1) → PMF (Fin p.leafCount) := fun x => leafDist p (mixDist μ₀ μ₁ (A x))
-  have hvar := sum_sum_hellingerSq_le (leafDist p μ₀) P
-  rw [BitString.card, Nat.cast_pow, Nat.cast_ofNat] at hvar
-  have hreindex : ∑ x : BitString (m + 1), ∑ y : BitString (m + 1), hellingerSq (P x) (P y) =
-      ∑ d ∈ D, ∑ x : BitString (m + 1), hellingerSq (P x) (P (x + d)) := by
-    have hfull : ∑ x : BitString (m + 1), ∑ y : BitString (m + 1), hellingerSq (P x) (P y) =
-        ∑ d : BitString (m + 1), ∑ x : BitString (m + 1), hellingerSq (P x) (P (x + d)) := by
-      calc ∑ x : BitString (m + 1), ∑ y : BitString (m + 1), hellingerSq (P x) (P y)
-          = ∑ x : BitString (m + 1), ∑ d : BitString (m + 1),
-              hellingerSq (P x) (P (x + d)) := by
-            refine Finset.sum_congr rfl fun x _ => ?_
-            exact (Fintype.sum_equiv (Equiv.addLeft x)
-              (fun d => hellingerSq (P x) (P (x + d)))
-              (fun y => hellingerSq (P x) (P y)) fun _ => rfl).symm
-        _ = ∑ d : BitString (m + 1), ∑ x : BitString (m + 1),
-              hellingerSq (P x) (P (x + d)) := Finset.sum_comm
-    rw [hfull, ← Finset.add_sum_erase _ _ (Finset.mem_univ 0)]
-    have h0 : ∑ x : BitString (m + 1), hellingerSq (P x) (P (x + 0)) = 0 := by simp
-    rw [h0, zero_add]
-  have hsum_le : ∑ d ∈ D, ∑ x : BitString (m + 1), hellingerSq (P x) (P (x + d)) ≤
-      2 * (2 ^ (m + 1) : ℝ) * ∑ x : BitString (m + 1), hellingerSq (leafDist p μ₀) (P x) := by
-    linarith [hreindex, hvar]
-  have hex : ∃ d ∈ D, (D.card : ℝ) *
-      ∑ x : BitString (m + 1), hellingerSq (P x) (P (x + d)) ≤
-      2 * (2 ^ (m + 1) : ℝ) * ∑ x : BitString (m + 1), hellingerSq (leafDist p μ₀) (P x) := by
-    by_contra h
-    push Not at h
-    have hlt := Finset.sum_lt_sum_of_nonempty hDne fun d hd => h d hd
-    rw [Finset.sum_const, nsmul_eq_mul, ← Finset.mul_sum] at hlt
-    have hpos : (0 : ℝ) < D.card := Nat.cast_pos.mpr hDne.card_pos
-    have : (D.card : ℝ) * (2 * (2 ^ (m + 1) : ℝ) *
-          ∑ x : BitString (m + 1), hellingerSq (leafDist p μ₀) (P x)) <
-        (D.card : ℝ) * ∑ d ∈ D,
-          ∑ x : BitString (m + 1), hellingerSq (P x) (P (x + d)) := hlt
-    nlinarith
-  obtain ⟨d, hdD, hd_le⟩ := hex
-  have hd_ne : d ≠ 0 := (Finset.mem_erase.mp hdD).1
-  have hk_ex : ∃ k : Fin (m + 1), d k = true := by
-    by_contra hall
-    push Not at hall
-    apply hd_ne
-    funext k
-    exact Bool.eq_false_iff.mpr (hall k)
-  obtain ⟨k, hk⟩ := hk_ex
-  let emb : BitString m → BitString (m + 1) := fun u => Fin.insertNth k false u
-  have hemb_k (u : BitString m) : emb u k = false := by simp [emb]
-  have hemb_inj : Function.Injective emb := fun u v h => by
-    have := congrArg (Fin.removeNth k) h
-    simpa [emb] using this
-  have hxor_k (u : BitString m) : (emb u + d) k = true := by
-    change (emb u k ^^ d k) = true
-    simp [hemb_k u, hk]
-  have hdisj_emb_xor (u v : BitString m) : emb u ≠ emb v + d := fun h => by
-    have := congrFun h k
-    rw [hemb_k u, hxor_k v] at this
-    exact Bool.false_ne_true this
-  let B : BitString m → Finset (Fin t) := fun u => A (emb u) ∪ A (emb u + d)
-  refine ⟨B, ?_, ?_, ?_⟩
-  · intro u v huv
-    simp only [B, Finset.disjoint_union_left, Finset.disjoint_union_right]
-    refine ⟨⟨hdisj (hemb_inj.ne huv), hdisj (hdisj_emb_xor v u).symm⟩,
-      ⟨hdisj (hdisj_emb_xor u v), hdisj ?_⟩⟩
-    intro h
-    exact huv (hemb_inj ((Equiv.addRight d).injective h))
-  · ext i
-    simp only [Finset.mem_biUnion, Finset.mem_univ, true_and, B, Finset.mem_union]
-    constructor
-    · rintro ⟨u, h | h⟩
-      · exact ⟨emb u, h⟩
-      · exact ⟨emb u + d, h⟩
-    · rintro ⟨x, hx⟩
-      cases hxk : x k
-      · refine ⟨Fin.removeNth k x, Or.inl ?_⟩
-        have hx_eq : emb (Fin.removeNth k x) = x := by simp [emb, ← hxk]
-        rwa [hx_eq]
-      · let y := x + d
-        have hyk : y k = false := by
-          change (x k ^^ d k) = false
-          simp [hxk, hk]
-        refine ⟨Fin.removeNth k y, Or.inr ?_⟩
-        have hy_eq : emb (Fin.removeNth k y) = y := by simp [emb, ← hyk]
-        rw [hy_eq]
-        simpa [y, BitString.add_cancel_right] using hx
-  · let ePair : BitString m × Bool ≃ BitString (m + 1) :=
-      { toFun := fun ub => if ub.2 then emb ub.1 + d else emb ub.1
-        invFun := fun x =>
-          if x k then (Fin.removeNth k (x + d), true) else (Fin.removeNth k x, false)
-        left_inv := fun ⟨u, b⟩ => by
-          cases b
-          · simp [emb]
-          · simp [hxor_k u, BitString.add_cancel_right, emb]
-        right_inv := fun x => by
-          cases hxk : x k
-          · simp only [hxk, Bool.false_eq_true, ↓reduceIte]
-            simp [emb, ← hxk]
-          · simp only [hxk, ↓reduceIte]
-            have hyk : (x + d) k = false := by
-              change (x k ^^ d k) = false
-              simp [hxk, hk]
-            have hy : emb (Fin.removeNth k (x + d)) = x + d := by simp [emb, ← hyk]
-            rw [hy]
-            exact BitString.add_cancel_right x d }
-    have hsplit : ∑ x : BitString (m + 1), hellingerSq (P x) (P (x + d)) =
-        2 * ∑ u : BitString m, hellingerSq (leafDist p μ₀) (leafDist p (mixDist μ₀ μ₁ (B u))) := by
-      rw [← Fintype.sum_equiv ePair _ _ fun _ => rfl, Fintype.sum_prod_type, Finset.mul_sum]
-      refine Finset.sum_congr rfl fun u _ => ?_
-      rw [Fintype.sum_bool]
-      have hne : emb u ≠ emb u + d := by
-        intro h
-        have h0 := congrArg (emb u + ·) h
-        rw [BitString.add_self, BitString.add_cancel_left] at h0
-        exact hd_ne h0.symm
-      have hcp1 : hellingerSq (P (emb u)) (P (emb u + d)) =
-          hellingerSq (leafDist p μ₀) (leafDist p (mixDist μ₀ μ₁ (B u))) :=
-        hellingerSq_leafDist_cutAndPaste p μ₀ μ₁ (hdisj hne)
-      have hcp2 : hellingerSq (P (emb u + d)) (P (emb u + d + d)) =
-          hellingerSq (leafDist p μ₀) (leafDist p (mixDist μ₀ μ₁ (B u))) := by
-        rw [BitString.add_cancel_right, hellingerSq_comm, hcp1]
-      simp only [ePair, Equiv.coe_fn_mk, ↓reduceIte, Bool.false_eq_true]
-      rw [hcp1, hcp2]
-      ring
-    rw [hDcard, hsplit] at hd_le
-    linarith
-
-private lemma prod_one_sub_inv_two_pow_ge (m : ℕ) :
-    (1 : ℝ) / 4 ≤ ∏ k ∈ Finset.range m, (1 - ((2 : ℝ)⁻¹) ^ (k + 1)) := by
-  cases m with
-  | zero => norm_num
-  | succ m =>
-    have htail : ∀ r : ℕ, (1 : ℝ) / 2 + ((2 : ℝ)⁻¹) ^ (r + 1) ≤
-        ∏ k ∈ Finset.range r, (1 - ((2 : ℝ)⁻¹) ^ (k + 2)) := by
-      intro r
-      induction r with
-      | zero => norm_num
-      | succ r ih =>
-        rw [Finset.prod_range_succ]
-        have hpos : 0 ≤ 1 - ((2 : ℝ)⁻¹) ^ (r + 2) := by
-          have : ((2 : ℝ)⁻¹) ^ (r + 2) ≤ 1 := pow_le_one₀ (by positivity) (by norm_num)
-          linarith
-        have h1 : ((1 : ℝ) / 2 + ((2 : ℝ)⁻¹) ^ (r + 1)) * (1 - ((2 : ℝ)⁻¹) ^ (r + 2)) ≤
-            (∏ k ∈ Finset.range r, (1 - ((2 : ℝ)⁻¹) ^ (k + 2))) *
-              (1 - ((2 : ℝ)⁻¹) ^ (r + 2)) :=
-          mul_le_mul_of_nonneg_right ih hpos
-        have hpow : ((2 : ℝ)⁻¹) ^ (r + 1) = 2 * ((2 : ℝ)⁻¹) ^ (r + 2) := by
-          rw [pow_succ]; ring
-        have hsq : ((2 : ℝ)⁻¹) ^ (r + 2) ≤ 1 / 4 := by
-          have : ((2 : ℝ)⁻¹) ^ (r + 2) ≤ ((2 : ℝ)⁻¹) ^ 2 :=
-            pow_le_pow_of_le_one (by positivity) (by norm_num) (by omega)
-          linarith [show ((2 : ℝ)⁻¹) ^ 2 = (1 : ℝ) / 4 by norm_num]
-        have hnn : 0 ≤ ((2 : ℝ)⁻¹) ^ (r + 2) := by positivity
-        nlinarith
-    rw [Finset.prod_range_succ']
-    have h0 : 1 - ((2 : ℝ)⁻¹) ^ (0 + 1) = 1 / 2 := by norm_num
-    rw [h0]
-    have ht := htail m
-    have hnn : 0 ≤ ((2 : ℝ)⁻¹) ^ (m + 1) := by positivity
-    nlinarith
-
-private lemma prod_mul_hellingerSq_biUnion_le {t : ℕ} {X : Fin t → Type*} [∀ i, Finite (X i)]
-    (p : ViewProtocol X Z) (μ₀ μ₁ : ∀ i, PMF (X i)) :
-    ∀ m (A : BitString m → Finset (Fin t)),
-      (Pairwise fun x y => Disjoint (A x) (A y)) →
-      (∏ k ∈ Finset.range m, (1 - ((2 : ℝ)⁻¹) ^ (k + 1))) *
-          hellingerSq (leafDist p μ₀) (leafDist p (mixDist μ₀ μ₁ (Finset.univ.biUnion A))) ≤
-        ∑ x : BitString m, hellingerSq (leafDist p μ₀) (leafDist p (mixDist μ₀ μ₁ (A x)))
-  | 0, A, _ => by
-    simp only [Finset.range_zero, Finset.prod_empty, one_mul]
-    have hbi : Finset.univ.biUnion A = A Fin.elim0 := by
-      ext i
-      simp only [Finset.mem_biUnion, Finset.mem_univ, true_and]
-      exact ⟨fun ⟨x, hx⟩ => by rwa [Subsingleton.elim x Fin.elim0] at hx, fun h => ⟨Fin.elim0, h⟩⟩
-    rw [hbi, Fintype.sum_eq_single Fin.elim0 fun x hx => absurd (Subsingleton.elim x Fin.elim0) hx]
-  | m + 1, A, hdisj => by
-    obtain ⟨B, hBdisj, hBunion, hBstep⟩ := exists_halved_family p μ₀ μ₁ A hdisj
-    have hih := prod_mul_hellingerSq_biUnion_le p μ₀ μ₁ m B hBdisj
-    rw [hBunion] at hih
-    rw [Finset.prod_range_succ]
-    have hfac : 1 - ((2 : ℝ)⁻¹) ^ (m + 1) = ((2 ^ (m + 1) : ℝ) - 1) / (2 ^ (m + 1) : ℝ) := by
-      have hpos : (2 : ℝ) ^ (m + 1) ≠ 0 := by positivity
-      rw [inv_pow]
-      field_simp
-    have hfac_nn : 0 ≤ 1 - ((2 : ℝ)⁻¹) ^ (m + 1) := by
-      have : ((2 : ℝ)⁻¹) ^ (m + 1) ≤ 1 := pow_le_one₀ (by positivity) (by norm_num)
-      linarith
-    have hpos : (0 : ℝ) < (2 ^ (m + 1) : ℝ) := by positivity
-    calc (∏ k ∈ Finset.range m, (1 - ((2 : ℝ)⁻¹) ^ (k + 1))) * (1 - ((2 : ℝ)⁻¹) ^ (m + 1)) *
-          hellingerSq (leafDist p μ₀) (leafDist p (mixDist μ₀ μ₁ (Finset.univ.biUnion A)))
-        = (1 - ((2 : ℝ)⁻¹) ^ (m + 1)) *
-            ((∏ k ∈ Finset.range m, (1 - ((2 : ℝ)⁻¹) ^ (k + 1))) *
-              hellingerSq (leafDist p μ₀)
-                (leafDist p (mixDist μ₀ μ₁ (Finset.univ.biUnion A)))) := by
-          ring
-      _ ≤ (1 - ((2 : ℝ)⁻¹) ^ (m + 1)) *
-            ∑ x : BitString m, hellingerSq (leafDist p μ₀) (leafDist p (mixDist μ₀ μ₁ (B x))) :=
-          mul_le_mul_of_nonneg_left hih hfac_nn
-      _ ≤ ∑ x : BitString (m + 1),
-            hellingerSq (leafDist p μ₀) (leafDist p (mixDist μ₀ μ₁ (A x))) := by
-          rw [hfac, div_mul_eq_mul_div, div_le_iff₀ hpos]
-          linarith
-
-private lemma prod_mul_hellingerSq_leafDist_le
-    {t : ℕ} {X : Fin t → Type*} [∀ i, Finite (X i)]
-    (p : ViewProtocol X Z) (μ₀ μ₁ : ∀ i, PMF (X i)) :
-    (∏ k ∈ Finset.range (Nat.clog 2 t), (1 - ((2 : ℝ)⁻¹) ^ (k + 1))) *
-        hellingerSq (leafDist p μ₀) (leafDist p μ₁) ≤
-      ∑ j : Fin t, hellingerSq (leafDist p μ₀) (leafDist p (Function.update μ₀ j (μ₁ j))) := by
-  let m : ℕ := Nat.clog 2 t
-  have htm : t ≤ 2 ^ m := Nat.le_pow_clog (by norm_num) t
-  let e : BitString m ≃ Fin (2 ^ m) := BitString.equivFin m
-  let A : BitString m → Finset (Fin t) := fun x =>
-    if h : (e x).val < t then {⟨(e x).val, h⟩} else ∅
-  have hdisj : Pairwise fun x y => Disjoint (A x) (A y) := by
-    intro x y hxy
-    simp only [A]
-    split_ifs with hx hy
-    · refine Finset.disjoint_singleton.mpr ?_
-      intro heq
-      exact hxy (e.injective (Fin.ext (congrArg (Fin.val (n := t)) heq)))
-    · exact Finset.disjoint_empty_right _
-    · exact Finset.disjoint_empty_left _
-    · exact Finset.disjoint_empty_right _
-  have hunion : Finset.univ.biUnion A = Finset.univ := by
-    ext j
-    simp only [Finset.mem_biUnion, Finset.mem_univ, true_and, iff_true, A]
-    let x := e.symm ⟨j.val, j.isLt.trans_le htm⟩
-    refine ⟨x, ?_⟩
-    have hex : (e x).val = j.val := by simp [x]
-    simp [hex, j.isLt]
-  have hmain := prod_mul_hellingerSq_biUnion_le p μ₀ μ₁ m A hdisj
-  rw [hunion, mixDist_univ] at hmain
-  have hsum_eq :
-      ∑ x : BitString m, hellingerSq (leafDist p μ₀) (leafDist p (mixDist μ₀ μ₁ (A x))) =
-        ∑ j : Fin t, hellingerSq (leafDist p μ₀) (leafDist p (Function.update μ₀ j (μ₁ j))) := by
-    have h1 := Fintype.sum_equiv e
-      (fun x => hellingerSq (leafDist p μ₀) (leafDist p (mixDist μ₀ μ₁ (A x))))
-      (fun k : Fin (2 ^ m) => if h : k.val < t then
-        hellingerSq (leafDist p μ₀) (leafDist p (Function.update μ₀ ⟨k.val, h⟩ (μ₁ ⟨k.val, h⟩)))
-        else 0)
-      (fun x => by
-        by_cases h : (e x).val < t
-        · simp only [A, h, ↓reduceDIte, mixDist_singleton]
-        · simp only [A, h, ↓reduceDIte, mixDist_empty, hellingerSq_self])
-    rw [h1]
-    refine (Fintype.sum_of_injective (Fin.castLE htm) (Fin.castLE_injective htm) _ _
-      (fun k hk => ?_) (fun j => ?_)).symm
-    · have hnot : ¬ k.val < t := fun hlt => hk ⟨⟨k.val, hlt⟩, rfl⟩
-      simp [hnot]
-    · simp [j.isLt]
-  rwa [hsum_eq] at hmain
-
-/-- **Jayram's multiparty Hellinger inequality (*Hellinger Strikes Back*):** for every `t : ℕ`,
-every deterministic `t`-party NIH protocol `p`, and all product input distributions `μ₀, μ₁`,
-`h²(leafDist p μ₀, leafDist p μ₁) ≤ 4 * ∑ j, h²(leafDist p μ₀, leafDist p (update μ₀ j (μ₁ j)))`
-[Jayram2009]. -/
-theorem hellingerSq_leafDist_le_four_mul_sum
-    {t : ℕ} {X : Fin t → Type*} [∀ i, Finite (X i)]
-    (p : ViewProtocol X Z) (μ₀ μ₁ : ∀ i, PMF (X i)) :
-    hellingerSq (leafDist p μ₀) (leafDist p μ₁) ≤
-      4 * ∑ j : Fin t, hellingerSq (leafDist p μ₀) (leafDist p (Function.update μ₀ j (μ₁ j))) := by
-  have hmain := prod_mul_hellingerSq_leafDist_le p μ₀ μ₁
-  have h4 := mul_le_mul_of_nonneg_right (prod_one_sub_inv_two_pow_ge (Nat.clog 2 t))
-    (hellingerSq_nonneg (leafDist p μ₀) (leafDist p μ₁))
-  linarith
-
-/-- **Two-party diagonal-to-axis Hellinger bound:** for every deterministic `2`-party NIH protocol
-`p` and all product input distributions `μ₀, μ₁`,
-`h²(leafDist p μ₀, leafDist p μ₁) ≤ 2 * ∑ j, h²(leafDist p μ₀, leafDist p (update μ₀ j (μ₁ j)))`
-[BarYossefJayramKumarSivakumar2004, Section 6, Lemma 6.4]. -/
-theorem hellingerSq_leafDist_le_two_mul_sum
-    {X : Fin 2 → Type*} [∀ i, Finite (X i)]
-    (p : ViewProtocol X Z) (μ₀ μ₁ : ∀ i, PMF (X i)) :
-    hellingerSq (leafDist p μ₀) (leafDist p μ₁) ≤
-      2 * ∑ j : Fin 2, hellingerSq (leafDist p μ₀) (leafDist p (Function.update μ₀ j (μ₁ j))) := by
-  have hmain := prod_mul_hellingerSq_leafDist_le p μ₀ μ₁
-  rw [show Nat.clog 2 2 = 1 by decide, Finset.prod_range_one] at hmain
-  linarith
-
-/-! ### Section 3: Multiparty set disjointness and `Ω(n / t)` lower bounds -/
+/-! ### Section 2: Multiparty set disjointness and `Ω(n / t)` lower bounds -/
 
 /-- `t`-party set disjointness on `n`-bit strings: returns `true` iff no coordinate `i : Fin n`
 is `true` for all `t` players simultaneously. -/
@@ -721,11 +332,7 @@ theorem collapsingSlice_eq_pi (t n : ℕ) (d : Fin n → Fin t) :
         PMF.pi fun i : Fin n =>
           if j = d i then PMF.uniformOfFintype Bool else PMF.pure false := by
   ext x
-  let e : (Fin n → Fin t → Bool) ≃ (Fin t → BitString n) :=
-    { toFun := fun w j i => w i j
-      invFun := fun x i j => x j i
-      left_inv := fun _ => rfl
-      right_inv := fun _ => rfl }
+  let e : (Fin n → Fin t → Bool) ≃ (Fin t → BitString n) := Equiv.piComm _
   change (PMF.pi fun i => collapsingBitDist t (d i)).map e x = _
   rw [map_equiv_apply, pi_apply, pi_apply]
   simp_rw [collapsingBitDist_eq_pi, pi_apply]
@@ -876,7 +483,7 @@ private lemma coord_jensenShannon_eq {t n : ℕ} (j : Fin n) (dRest : Fin n → 
   have hlaw_eq :
       ((collapsingSlice t n (Function.update dRest j a)).map
         fun x => ((fun k => x k j), p.leaf view x)) =
-      law.map fun bt => ((fun k => if k = a then bt.1 else false), bt.2) := by
+      law.map (Prod.map (fun b k => if k = a then b else false) id) := by
     rw [hslice]
     simp only [law, leafDist_eq, PMF.map_bind, PMF.map_comp, Function.comp_def]
     refine PMF.bind_congr_on_support _ _ _ fun b _ => ?_
@@ -903,10 +510,8 @@ private lemma coord_jensenShannon_eq {t n : ℕ} (j : Fin n) (dRest : Fin n → 
     PMF.bind_congr_on_support _ _ _ fun b _ => by cases b <;> rfl
   have hinj : Function.Injective (fun b : Bool => fun k : Fin t => if k = a then b else false) :=
     fun b₁ b₂ h => by simpa using congrFun h a
-  rw [jensenShannon_eq_mutualInfo, hlaw_if, hlaw_eq]
-  symm
-  rw [← mutualInfo_map_swap, PMF.map_comp]
-  exact (mutualInfo_map_congr law Prod.snd hinj fun _ _ => rfl).trans (mutualInfo_map_swap law)
+  rw [jensenShannon_eq_mutualInfo, hlaw_if, hlaw_eq,
+    mutualInfo_map_prodMap law hinj Function.injective_id]
 
 private lemma summable_coord_info_avg {t n : ℕ} (ht : 0 < t)
     (π : ViewProtocol.PublicCoin (fun _ : Fin t => BitString n) Bool)
@@ -944,111 +549,68 @@ private lemma coord_info_avg_ge {t n : ℕ} (ht : 2 ≤ t) {C : ℝ} (hC : 0 < C
   have htpos : (0 : ℝ) < t := by exact_mod_cast (by omega : 0 < t)
   let μ0 := coordBitDist j dRest false
   let μ1 := coordBitDist j dRest true
-  have hex_ne (i : Fin n) : ∃ k : Fin t, k ≠ dRest i := by
-    by_cases h0 : (⟨0, by omega⟩ : Fin t) = dRest i
-    · refine ⟨⟨1, by omega⟩, fun heq => ?_⟩
-      have := congrArg Fin.val (heq.trans h0.symm)
-      simp at this
-    · exact ⟨⟨0, by omega⟩, h0⟩
-  have huniq_of_rest (x : Fin t → BitString n)
-      (hrest : ∀ i ≠ j, ∀ k, k ≠ dRest i → x k i = false) {i : Fin n} (hij : i ≠ j) :
-      ∀ k₁ k₂ : Fin t, x k₁ i = true → x k₂ i = true → k₁ = k₂ := by
-    intro k₁ k₂ h1 h2
-    have h1d : k₁ = dRest i := by
-      by_contra hne
-      rw [hrest i hij k₁ hne] at h1
-      exact Bool.false_ne_true h1
-    have h2d : k₂ = dRest i := by
-      by_contra hne
-      rw [hrest i hij k₂ hne] at h2
-      exact Bool.false_ne_true h2
-    exact h1d.trans h2d.symm
-  have hdom0 (x : Fin t → BitString n) (hx : x ∈ (PMF.pi μ0).support) :
-      x ∈ UniqueDisjointDomain t n ∧ disjointness t n x = true := by
-    obtain ⟨hj0, hrest⟩ := mem_support_coordBitDist j dRest false hx
-    have hne_all (i : Fin n) : ∃ k : Fin t, x k i = false := by
-      by_cases hij : i = j
-      · subst hij
-        exact ⟨⟨0, by omega⟩, hj0 ⟨0, by omega⟩⟩
-      · obtain ⟨k, hkne⟩ := hex_ne i
-        exact ⟨k, hrest i hij k hkne⟩
-    refine ⟨⟨fun i => Or.inl fun k₁ k₂ h1 h2 => ?_, fun i₁ _ hall => ?_⟩, ?_⟩
-    · by_cases hij : i = j
-      · subst hij
-        rw [hj0 k₁] at h1
-        exact (Bool.false_ne_true h1).elim
-      · exact huniq_of_rest x hrest hij k₁ k₂ h1 h2
-    · obtain ⟨k, hk⟩ := hne_all i₁
-      rw [hall k] at hk
-      exact (Bool.false_ne_true hk.symm).elim
-    · simp only [disjointness, decide_eq_true_eq]
-      exact hne_all
-  have hdom1 (x : Fin t → BitString n) (hx : x ∈ (PMF.pi μ1).support) :
-      x ∈ UniqueDisjointDomain t n ∧ disjointness t n x = false := by
-    obtain ⟨hj1, hrest⟩ := mem_support_coordBitDist j dRest true hx
-    have hall_iff (i : Fin n) : (∀ k : Fin t, x k i = true) ↔ i = j := by
-      refine ⟨fun hall => ?_, fun h => h ▸ hj1⟩
-      by_contra hij
-      obtain ⟨k, hkne⟩ := hex_ne i
-      have h1 := hall k
-      rw [hrest i hij k hkne] at h1
-      exact Bool.false_ne_true h1
-    refine ⟨⟨fun i => ?_,
-        fun i₁ i₂ h1 h2 => ((hall_iff i₁).mp h1).trans ((hall_iff i₂).mp h2).symm⟩, ?_⟩
-    · by_cases hij : i = j
-      · exact Or.inr (hij ▸ hj1)
-      · exact Or.inl (huniq_of_rest x hrest hij)
-    · simp only [disjointness, decide_eq_false_iff_not, not_forall]
-      exact ⟨j, fun ⟨k, hk⟩ => Bool.false_ne_true (hk.symm.trans (hj1 k))⟩
+  have hex_ne (i : Fin n) : ∃ k : Fin t, k ≠ dRest i :=
+    if h0 : (⟨0, by omega⟩ : Fin t) = dRest i then
+      ⟨⟨1, by omega⟩, fun heq => by simpa [Fin.ext_iff] using heq.trans h0.symm⟩
+    else ⟨⟨0, by omega⟩, h0⟩
+  have hdom (b : Bool) (x : Fin t → BitString n)
+      (hx : x ∈ (PMF.pi (coordBitDist j dRest b)).support) :
+      x ∈ UniqueDisjointDomain t n ∧ disjointness t n x = !b := by
+    obtain ⟨hjb, hrest⟩ := mem_support_coordBitDist j dRest b hx
+    have huniq {i : Fin n} (hij : i ≠ j) {k₁ k₂ : Fin t} (h1 : x k₁ i = true)
+        (h2 : x k₂ i = true) : k₁ = k₂ := by
+      have hk (k : Fin t) (h : x k i = true) : k = dRest i :=
+        by_contra fun hne => Bool.false_ne_true (hrest i hij k hne ▸ h)
+      exact (hk k₁ h1).trans (hk k₂ h2).symm
+    have hnot_all {i : Fin n} (hij : i ≠ j) : ∃ k : Fin t, x k i = false :=
+      let ⟨k, hkne⟩ := hex_ne i
+      ⟨k, hrest i hij k hkne⟩
+    cases b
+    · refine ⟨⟨fun i => Or.inl fun k₁ k₂ h1 h2 => ?_, fun i₁ _ hall => ?_⟩, ?_⟩
+      · by_cases hij : i = j
+        · exact (Bool.false_ne_true ((hij ▸ hjb k₁) ▸ h1)).elim
+        · exact huniq hij h1 h2
+      · obtain ⟨k, hk⟩ : ∃ k, x k i₁ = false :=
+          if hij : i₁ = j then ⟨⟨0, by omega⟩, hij ▸ hjb ⟨0, by omega⟩⟩ else hnot_all hij
+        exact (Bool.false_ne_true (hk.symm.trans (hall k))).elim
+      · simp only [disjointness, Bool.not_false, decide_eq_true_eq]
+        exact fun i => if hij : i = j then ⟨⟨0, by omega⟩, hij ▸ hjb _⟩ else hnot_all hij
+    · have hall_eq {i : Fin n} (hall : ∀ k, x k i = true) : i = j := by
+        by_contra hij
+        obtain ⟨k, hk⟩ := hnot_all hij
+        exact Bool.false_ne_true (hk.symm.trans (hall k))
+      refine ⟨⟨fun i => if hij : i = j then Or.inr (hij ▸ hjb) else Or.inl fun _ _ => huniq hij,
+        fun _ _ h1 h2 => (hall_eq h1).trans (hall_eq h2).symm⟩, ?_⟩
+      simp only [disjointness, Bool.not_true, decide_eq_false_iff_not, not_forall]
+      exact ⟨j, fun ⟨k, hk⟩ => Bool.false_ne_true (hk.symm.trans (hjb k))⟩
   let outOf (ν : ∀ _ : Fin t, PMF (BitString n))
       (p : ViewProtocol (fun _ : Fin t => BitString n) Bool) : PMF Bool :=
     (leafDist p ν).map p.leafOutput
-  have herr0 : ((π.bind (outOf μ0)) false).toReal ≤ ε := coord_err_le π hsolves μ0 true hdom0
-  have herr1 : ((π.bind (outOf μ1)) true).toReal ≤ ε := coord_err_le π hsolves μ1 false hdom1
-  have h1 : (Real.sqrt (1 - ε) - Real.sqrt ε) ^ 2 ≤
-      hellingerSq (π.bind (outOf μ0)) (π.bind (outOf μ1)) :=
-    sq_sqrt_sub_le_hellingerSq_bool hε0 hε herr0 herr1
-  have h2 : hellingerSq (π.bind (outOf μ0)) (π.bind (outOf μ1)) ≤
+  have h12 : (Real.sqrt (1 - ε) - Real.sqrt ε) ^ 2 ≤
       ∑' p, (π p).toReal * hellingerSq (outOf μ0 p) (outOf μ1 p) :=
-    hellingerSq_bind_le_sum π (outOf μ0) (outOf μ1)
+    (sq_sqrt_sub_le_hellingerSq_bool hε0 hε (coord_err_le π hsolves μ0 true (hdom false))
+      (coord_err_le π hsolves μ1 false (hdom true))).trans
+      (hellingerSq_bind_le_sum π (outOf μ0) (outOf μ1))
   have hpt (p : ViewProtocol (fun _ : Fin t => BitString n) Bool) :
       hellingerSq (outOf μ0 p) (outOf μ1 p) ≤
         C * t * ((∑ a : Fin t, mutualInfo ((collapsingSlice t n (Function.update dRest j a)).map
           fun x => ((fun k => x k j), p.leaf view x))) / t) := by
-    have hdp : hellingerSq (outOf μ0 p) (outOf μ1 p) ≤
-        hellingerSq (leafDist p μ0) (leafDist p μ1) :=
-      hellingerSq_map_le _ _ p.leafOutput
-    have hsum_js : ∑ a : Fin t, hellingerSq (leafDist p μ0)
-          (leafDist p (Function.update μ0 a (μ1 a))) ≤
-        ∑ a : Fin t, mutualInfo ((collapsingSlice t n (Function.update dRest j a)).map
-          fun x => ((fun k => x k j), p.leaf view x)) :=
-      Finset.sum_le_sum fun a _ => by
-        rw [← coord_jensenShannon_eq j dRest a p]
-        exact hellingerSq_le_jensenShannon _ _
-    have hmul :
-        C * t * ((∑ a : Fin t, mutualInfo ((collapsingSlice t n (Function.update dRest j a)).map
-          fun x => ((fun k => x k j), p.leaf view x))) / t) =
-        C * ∑ a : Fin t, mutualInfo ((collapsingSlice t n (Function.update dRest j a)).map
-          fun x => ((fun k => x k j), p.leaf view x)) := by
-      field_simp
-    exact hdp.trans ((hhell p μ0 μ1).trans
-      ((mul_le_mul_of_nonneg_left hsum_js hC.le).trans_eq hmul.symm))
+    rw [mul_assoc, mul_div_cancel₀ _ htpos.ne']
+    exact (hellingerSq_map_le _ _ p.leafOutput).trans <| (hhell p μ0 μ1).trans <|
+      mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun a _ =>
+        coord_jensenShannon_eq j dRest a p ▸ hellingerSq_le_jensenShannon _ _) hC.le
   have hs_lhs : Summable fun p => (π p).toReal * hellingerSq (outOf μ0 p) (outOf μ1 p) :=
     Summable.of_nonneg_of_le
       (fun _ => mul_nonneg ENNReal.toReal_nonneg (hellingerSq_nonneg _ _))
       (fun p => mul_le_of_le_one_right ENNReal.toReal_nonneg (hellingerSq_le_one _ _))
       (summable_toReal π)
-  have h3 : ∑' p, (π p).toReal * hellingerSq (outOf μ0 p) (outOf μ1 p) ≤
-      (C * t) * ∑' p, (π p).toReal *
-        ((∑ a : Fin t, mutualInfo ((collapsingSlice t n (Function.update dRest j a)).map
-          fun x => ((fun k => x k j), p.leaf view x))) / t) := by
-    rw [← tsum_mul_left]
-    refine hs_lhs.tsum_le_tsum (fun p => ?_)
-      ((summable_coord_info_avg (by omega) π j dRest).mul_left (C * t))
-    exact (mul_le_mul_of_nonneg_left (hpt p) ENNReal.toReal_nonneg).trans_eq
-      (mul_left_comm _ _ _)
   rw [div_le_iff₀' (mul_pos hC htpos)]
-  exact h1.trans (h2.trans h3)
+  refine h12.trans ?_
+  rw [← tsum_mul_left]
+  exact hs_lhs.tsum_le_tsum
+    (fun p => (mul_le_mul_of_nonneg_left (hpt p) ENNReal.toReal_nonneg).trans_eq
+      (mul_left_comm _ _ _))
+    ((summable_coord_info_avg (by omega) π j dRest).mul_left (C * t))
 
 private lemma sum_update_fin_avg {t n : ℕ} (ht : 0 < t) (j : Fin n)
     (f : (Fin n → Fin t) → ℝ) :
@@ -1122,11 +684,7 @@ theorem uniqueDisjoint_condExternalInfoCost_ge_of_hellingerSq_le
   have hsup (p : ViewProtocol (fun _ : Fin t => BitString n) Bool) (d : Fin n → Fin t) :
       ∑ j : Fin n, coordMI j d p ≤
         mutualInfo ((collapsingSlice t n d).map fun x => (x, p.leaf view x)) := by
-    let e : (Fin n → Fin t → Bool) ≃ (Fin t → BitString n) :=
-      { toFun := fun w k i => w i k
-        invFun := fun x i k => x k i
-        left_inv := fun _ => rfl
-        right_inv := fun _ => rfl }
+    let e : (Fin n → Fin t → Bool) ≃ (Fin t → BitString n) := Equiv.piComm _
     let ν : PMF ((Fin n → Fin t → Bool) × Fin p.leafCount) :=
       (PMF.pi fun i => collapsingBitDist t (d i)).map fun w => (w, p.leaf view (e w))
     have hfst : ν.map Prod.fst = PMF.pi fun i => collapsingBitDist t (d i) := by
@@ -1142,14 +700,10 @@ theorem uniqueDisjoint_condExternalInfoCost_ge_of_hellingerSq_le
     have htot : mutualInfo ν =
         mutualInfo ((collapsingSlice t n d).map fun x => (x, p.leaf view x)) := by
       have hmap : ((collapsingSlice t n d).map fun x => (x, p.leaf view x)) =
-          ν.map fun ab => (e ab.1, ab.2) := by
+          ν.map (Prod.map e id) := by
         simp only [collapsingSlice, ν, PMF.map_comp]
         rfl
-      rw [hmap]
-      symm
-      rw [← mutualInfo_map_swap, PMF.map_comp]
-      exact (mutualInfo_map_congr ν Prod.snd e.injective fun _ _ => rfl).trans
-        (mutualInfo_map_swap ν)
+      rw [hmap, mutualInfo_map_prodMap ν e.injective Function.injective_id]
     simp_rw [hcoord] at hle
     exact hle.trans_eq htot
   rw [condExternalInfoCost_eq_tsum]

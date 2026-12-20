@@ -4,14 +4,20 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger, Phillipp Schoppmann, Karn Seth
 -/
 
+module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Protocols.UC.Composition
 import CslibFrontier.Crypto.Protocols.UC.CompositionConcrete
+import CslibFrontier.Crypto.Protocols.UC.ExecutionConcrete
+import CslibFrontier.Crypto.Protocols.UC.Functionality.AuthGMWConcrete
 import CslibFrontier.Crypto.Protocols.UC.Functionality.BroadcastConcrete
+import CslibFrontier.Crypto.Protocols.UC.Functionality.FirstWriteTableConcrete
 import CslibFrontier.Crypto.Protocols.UC.Functionality.SignatureConcrete
+import CslibFrontier.Crypto.Protocols.UC.Functionality.SubmitLatchConcrete
 import CslibFrontier.Crypto.Protocols.UC.Norm
+import CslibFrontier.Crypto.Protocols.UC.ObliviousTransferConcrete
 import CslibFrontier.Crypto.Protocols.UC.SFE
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import Mathlib.Tactic.NormNum
@@ -19,6 +25,8 @@ import Mathlib.Tactic.NormNum
 /-!
 # UC functionalities and composition tests
 -/
+
+set_option linter.privateModule false
 
 /-!
 ## Tests for Ideal UC Oblivious Transfer and Secure Function Evaluation
@@ -39,6 +47,23 @@ Checked witnesses for `CslibFrontier/Crypto/Protocols/UC/ObliviousTransfer.lean`
    (`CslibFrontier/Crypto/Protocols/UC/Functionality/BroadcastConcrete.lean`), paired with
    sharpness counterexamples (`< 1` `Game.SuccWithin` failure for faulty broadcast variants that
    equivocate or tamper on `.poll`).
+6. Concrete `0`-error sender privacy, receiver privacy, and adaptive delivery soundness bounds for
+   `fot` (`CslibFrontier/Crypto/Protocols/UC/ObliviousTransferConcrete.lean`), including
+   `exec_fotSenderChallenge_eq_fot` and `exec_fotReceiverChallenge_eq_fot` delegation witnesses,
+   leaky-backdoor breaks, unrestricted-`choose` failure, `0 ∈ C` delivery failure, and
+   wrong-branch falsification.
+7. `SubmitLatchRel` combinators (`SubmitLatch.lean`), execution call-budget lifting
+   (`isQueryBounded_exec` in `ExecutionConcrete.lean`), per-step sticky audit faithfulness
+   (`eval_exec_submitLatchAudit_eq`), `0`-error outcome and per-step `Game.SuccWithin` bounds,
+   Boolean `fbc` `WordPort` (`broadcastBoolPartyPort`) reply bounds, and `1`- and `2`-query
+   `ucWithinCalls` sharpness separations (`not_corruptSubmit_outcome_succWithin_lt`,
+   `not_preemptLatch_outcome_succWithin_lt`, `not_overwriteSubmit_step_succWithin_lt`) in
+   `CslibFrontier/Crypto/Protocols/UC/Functionality/SubmitLatchConcrete.lean`.
+8. Concrete tightness and `FirstWriteRel` checks for
+   `CslibFrontier/Crypto/Protocols/UC/Functionality/FirstWriteTableConcrete.lean`.
+9. Capacity monotonicity, non-empty-state monotonicity, reachable-state invariants, pre-opening
+   privacy, and separation counterexamples for `fAuthGMW`
+   (`CslibFrontier/Crypto/Protocols/UC/Functionality/AuthGMWConcrete.lean`).
 -/
 
 namespace CslibFrontierTests.Crypto.UCFunctionalities
@@ -1020,6 +1045,135 @@ example (κ : ℕ) :
 end CslibFrontierTests.Crypto.ConcreteUcBroadcast
 
 /-!
+## Concrete monitors, reply bounds, and separations for `SubmitLatchRel`
+-/
+
+namespace CslibFrontierTests.Crypto.ConcreteUcSubmitLatch
+
+open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC
+open scoped NNReal
+
+/-- Value-level checks for the `SubmitLatchRel` combinators (`honest_outcome_eq_of_submitted`,
+`outcome_eq_of_branch`, `comap`, `update`, and `foldl`) on `BroadcastState`. -/
+example :
+    let s₀ : BroadcastState 2 Bool := { senderCorrupt := false }
+    let s₁ := (s₀.onInput 0 0 (.broadcast true)).2
+    let s₂ := (s₁.onBackdoor .finalize).2
+    let s₃ := (s₂.onInput 0 1 .poll).2
+    let s₄ := (s₂.onBackdoor (.deliver 1)).2
+    let arr : Fin 2 → BroadcastState 2 Bool := fun _ => s₀
+    let step : BroadcastInput Bool → BroadcastState 2 Bool → BroadcastState 2 Bool :=
+      fun x s => (s.onInput 0 0 x).2
+    (∀ v, s₂.outcome = some v → s₂.submitted = some true ∧ v = some true) ∧
+      s₃.outcome = s₄.outcome ∧
+      (∀ j, BroadcastStepRel (arr j) (Function.update arr 0 s₁ j)) ∧
+      ([.broadcast false, .poll].foldl (fun acc x => step x acc) s₁).submitted = some true ∧
+      SubmitLatchRel (fun p : BroadcastState 2 Bool × Unit => p.1.senderCorrupt = false)
+        (fun p => p.1.submitted) (fun p => p.1.outcome) (s₁, ()) (s₃, ()) := by
+  intro s₀ s₁ s₂ s₃ s₄ arr step
+  have rel₀₁ : BroadcastStepRel s₀ s₁ := broadcastStepRel_onInput 0 0 (.broadcast true) s₀
+  have rel₁₂ : BroadcastStepRel s₁ s₂ := broadcastStepRel_onBackdoor .finalize s₁
+  have rel₂₃ : BroadcastStepRel s₂ s₃ := broadcastStepRel_onInput 0 1 .poll s₂
+  have rel₂₄ : BroadcastStepRel s₂ s₄ := broadcastStepRel_onBackdoor (.deliver 1) s₂
+  refine ⟨fun v hv => rel₁₂.honest_outcome_eq_of_submitted rfl rfl rfl hv,
+    SubmitLatchRel.outcome_eq_of_branch (v := some true) rfl rel₂₃ rel₂₄,
+    SubmitLatchRel.update arr 0 rel₀₁,
+    (SubmitLatchRel.foldl step (fun x s => broadcastStepRel_onInput 0 0 x s)
+      [.broadcast false, .poll] s₁).submitted_mono true rfl,
+    SubmitLatchRel.comap Prod.fst (t₁ := (s₁, ())) (t₂ := (s₃, ())) (rel₁₂.trans rel₂₃)⟩
+
+/-- `fbc` call-budget bounds (`isBounded_execMachine`, `isQueryBounded_exec`), `submitLatchAudit`
+execution faithfulness, and `0`-error outcome/per-step `Game.SuccWithin` witnesses. -/
+example (κ : ℕ) :
+    let A := dummyAdversary 2 (RoutedNetQ 2 (BroadcastInput Bool) (BroadcastBackQ 2 Bool))
+      (RoutedNetR (BroadcastOutput Bool) (BroadcastBackR 2 Bool))
+    let test : UCTest 2 (BroadcastInput Bool) (BroadcastOutput Bool)
+        (RoutedNetQ 2 (BroadcastInput Bool) (BroadcastBackQ 2 Bool))
+        (RoutedNetR (BroadcastOutput Bool) (BroadcastBackR 2 Bool)) :=
+      { corrupted := {1}
+        env := fun _ _ => queryParty 0 (.broadcast true) *> pure false
+        aux := [] }
+    (execMachine (fbc 2 0 Bool).toProtocol A κ {1}).IsBounded 1 ∧
+      (exec (fbc 2 0 Bool).toProtocol A {1} test.env κ test.aux).IsQueryBounded 3 ∧
+      (exec (submitLatchAudit (fbc 2 0 Bool) (fun st => !st.senderCorrupt)
+          BroadcastState.submitted BroadcastState.outcome).toProtocol A {1}
+          test.env κ test.aux).eval =
+        (exec (fbc 2 0 Bool).toProtocol A {1} test.env κ test.aux).eval ∧
+      submitLatchOutcomeGame (fbc 2 0 Bool) (fun st => !st.senderCorrupt)
+        BroadcastState.submitted BroadcastState.outcome A test κ = PMF.pure false ∧
+      submitLatchStepGame (fbc 2 0 Bool) (fun st => !st.senderCorrupt)
+        BroadcastState.submitted BroadcastState.outcome A test κ = PMF.pure false ∧
+      Game.SuccWithin
+        (submitLatchOutcomeGame (fbc 2 0 Bool) (fun st => !st.senderCorrupt)
+          BroadcastState.submitted BroadcastState.outcome A)
+        ucWithinCalls (fun _ _ => 0) ∧
+      Game.SuccWithin
+        (submitLatchStepGame (fbc 2 0 Bool) (fun st => !st.senderCorrupt)
+          BroadcastState.submitted BroadcastState.outcome A)
+        ucWithinCalls (fun _ _ => 0) := by
+  intro A test
+  have hA : (A κ {1}).IsBounded 1 := Machine.isBounded_id _
+  have hfbc : ((fbc 2 0 Bool).toProtocol κ {1}).IsBounded 0 := by
+    simpa only [Polynomial.eval_zero] using fbc_polyBounded 2 0 Bool κ {1}
+  have hZ : ucWithinCalls κ 1 test :=
+    (OracleComp.IsCostBounded.query _).bind fun _ => OracleComp.IsCostBounded.pure _ 0
+  exact ⟨by simpa using isBounded_execMachine hfbc hA,
+    (isQueryBounded_exec hfbc hA hZ).mono (by simp),
+    eval_exec_submitLatchAudit_eq (fbc 2 0 Bool) (fun st => !st.senderCorrupt)
+      BroadcastState.submitted BroadcastState.outcome A {1} test.env κ test.aux,
+    fbc_submitLatchOutcomeGame_eq_pure_false 0 A test κ,
+    fbc_submitLatchStepGame_eq_pure_false 0 A test κ,
+    fbc_submitLatchOutcome_succWithin 0 A ucWithinCalls,
+    fbc_submitLatchStep_succWithin 0 A ucWithinCalls⟩
+
+/-- `broadcastBoolPartyPort` reply encoding fits in at most `3` bits and yields
+`ExecReplyBoundedOn` for `fbc` with `Bool` control port. -/
+example (κ : ℕ) (C : Finset (Fin 2)) :
+    let control : WordPort Unit Bool :=
+      WordPort.ofDecoder Turing.MultiTapeTM.Decoder.unit Turing.MultiTapeTM.Decoder.bool
+    let adv : ExecAdversary 2 (BroadcastInput Bool) (BroadcastOutput Bool)
+        (BroadcastBackQ 2 Bool) (BroadcastBackR 2 Bool) Unit Bool :=
+      fun _ _ => { State := Unit, init := pure (), handle := fun _ s => pure (false, s) }
+    ((broadcastBoolPartyPort 2).reply (some (.delivered (some true)))).length ≤ 3 ∧
+      Computational.ExecReplyBoundedOn (broadcastBoolPartyPort 2) control
+        (fbc 2 0 Bool).toProtocol adv κ C 3 := by
+  intro control adv
+  have hCtl : ∀ r : Bool, (control.reply r).length ≤ 1 := fun b => by cases b <;> decide
+  have hbd : Computational.ExecReplyBoundedOn (broadcastBoolPartyPort 2) control
+      (fbc 2 0 Bool).toProtocol adv κ C 3 := by
+    simpa using Computational.execReplyBoundedOn_fbc_bool (n := 2) hCtl 0 adv κ C
+  exact ⟨broadcastBoolPartyPort_reply_length_le 2 _, hbd⟩
+
+/-- Sharpness and separation witnesses for `SubmitLatchRel`: dropping `honest`, dropping the
+prior-submission guard before honest finalization (`preemptLatchF`), or dropping only the write-once
+`submitted.isNone` guard (`overwriteSubmitF`, `2` queries) each break `SubmitLatchRel` and refute
+`Game.SuccWithin` below `1` under `ucWithinCalls`. -/
+example (κ : ℕ) :
+    (let s₁ : BroadcastState 1 Bool := { senderCorrupt := true, submitted := some true }
+      let s₂ := (s₁.onBackdoor (.corruptBroadcast (some false))).2
+      BroadcastStepRel s₁ s₂ ∧
+        ¬ SubmitLatchRel (fun _ => true) BroadcastState.submitted BroadcastState.outcome s₁ s₂) ∧
+      ¬ Game.SuccWithin
+          (submitLatchOutcomeGame (fbc 1 0 Bool) (fun _ => true)
+            BroadcastState.submitted BroadcastState.outcome (dummyAdversary 1 _ _))
+          ucWithinCalls (fun _ _ => 9 / 10) ∧
+      ¬ Game.SuccWithin
+          (submitLatchOutcomeGame (preemptLatchF 1 0 Bool) (fun st => !st.senderCorrupt)
+            BroadcastState.submitted BroadcastState.outcome (dummyAdversary 1 _ _))
+          ucWithinCalls (fun _ _ => 9 / 10) ∧
+      ¬ Game.SuccWithin
+          (submitLatchStepGame (overwriteSubmitF 1 0 Bool) (fun st => !st.senderCorrupt)
+            BroadcastState.submitted BroadcastState.outcome (dummyAdversary 1 _ _))
+          ucWithinCalls (fun _ _ => 9 / 10) :=
+  ⟨⟨fbc_corruptLatch_step_not_honestSubmitLatchRel.1,
+      fbc_corruptLatch_step_not_honestSubmitLatchRel.2.1⟩,
+    not_corruptSubmit_outcome_succWithin_lt κ (by norm_num),
+    not_preemptLatch_outcome_succWithin_lt κ (by norm_num),
+    not_overwriteSubmit_step_succWithin_lt κ (by norm_num)⟩
+
+end CslibFrontierTests.Crypto.ConcreteUcSubmitLatch
+
+/-!
 ## Concrete zero-error bounds and sharpness witnesses for `fsig`
 
 Checks on `CslibFrontier/Crypto/Protocols/UC/Functionality/SignatureConcrete.lean`:
@@ -1246,3 +1400,652 @@ example (κ : ℕ) :
     fsig_complete_succWithin (dummyAdversary 2 _ _) {0} [] Game.WithinQueries⟩
 
 end CslibFrontierTests.Crypto.ConcreteUcSignature
+
+/-!
+## Concrete Security Bounds and Boundaries for `fot`
+
+Private non-vacuity and boundary tests for
+`CslibFrontier/Crypto/Protocols/UC/ObliviousTransferConcrete.lean`. All helpers are `private` so no
+new declarations are exported.
+-/
+
+section ConcreteUcObliviousTransfer
+
+namespace CslibFrontierTests.Crypto.ConcreteUcObliviousTransfer
+
+open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Probability
+open scoped NNReal
+
+private def fotLeakyBackdoorPure {M L R : Type} (mk : OTStatus → Option L → R)
+    (leak : OTState M → Option L) (q : OTBackdoor) (s : OTState M) : R × OTState M :=
+  match q with
+  | .query => (mk s.status (leak s), s)
+  | .deliver =>
+    if s.senderMsgs.isSome && s.receiverChoice.isSome && !s.aborted then
+      (mk s.status none, { s with delivered := true })
+    else (mk s.status none, s)
+  | .abort =>
+    if !s.delivered then (mk s.status none, { s with aborted := true })
+    else (mk s.status none, s)
+
+/-! ### Sender privacy (`C = {1}`), leaky backdoor, and unrestricted-`choose` boundary -/
+
+private structure OTSenderLeakReply (M : Type) : Type where
+  status : OTStatus
+  senderMsgs : Option (OTMessages M)
+
+private def fotSenderLeakyChallenge (M : Type) [DecidableEq M] (c₀ b : Bool) :
+    IdealFunctionality 2 (OTSenderChallengeInput M) (OTOutput M) OTBackdoor
+      (OTSenderLeakReply M) where
+  State := OTState M
+  init := (fot M).init
+  onInput := (fotSenderChallenge M c₀ b).onInput
+  onBackdoor q s := pure (fotLeakyBackdoorPure OTSenderLeakReply.mk (·.senderMsgs) q s)
+
+private def otSenderLeakAttack (c₀ : Bool) :
+    Environment 2 (OTSenderChallengeInput Bool) (OTOutput Bool)
+      (RoutedNetQ 2 (OTSenderChallengeInput Bool) OTBackdoor)
+      (RoutedNetR (OTOutput Bool) (OTSenderLeakReply Bool)) := fun _ _ => do
+  let _ ← queryParty 0 (.sendPair ⟨false, false⟩ ⟨c₀, !c₀⟩)
+  let r ← queryAdv (.inr .query)
+  return match r with
+    | .inr rep => decide (rep.senderMsgs = some ⟨false, false⟩)
+    | _ => false
+
+private theorem otSenderLeakAttack_isQueryBounded (c₀ : Bool) (κ : ℕ) (z : List Bool) :
+    (otSenderLeakAttack c₀ κ z).IsQueryBounded 2 :=
+  (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
+    (ProbOracleComp.IsQueryBounded.query _).bind fun _ => .pure _ 0
+
+private theorem advantage_otSenderLeakAttack_fotSenderLeaky (c₀ : Bool) {C : Finset (Fin 2)}
+    (h0 : (0 : Fin 2) ∉ C) (κ : ℕ) (z : List Bool) :
+    advantage (fotSenderLeakyChallenge Bool c₀ false).toProtocol
+      (fotSenderLeakyChallenge Bool c₀ true).toProtocol
+      (dummyAdversary 2 _ _) (dummyAdversary 2 _ _) C (otSenderLeakAttack c₀) κ z = 1 := by
+  have heval b :
+      (exec (fotSenderLeakyChallenge Bool c₀ b).toProtocol (dummyAdversary 2 _ _) C
+        (otSenderLeakAttack c₀) κ z).eval = PMF.pure (!b) := by
+    rw [exec_dummyAdversary, Machine.eval_run_of_init_pure _ _ rfl]
+    cases b <;> cases c₀ <;> (
+      uc_norm [otSenderLeakAttack, queryParty, queryAdv, corruptRouter, routeNet,
+        IdealFunctionality.toProtocol, fotSenderLeakyChallenge, fotSenderChallenge,
+        OTSenderChallengeInput.toOTInput?, fot, fotLeakyBackdoorPure, OTMessages.select,
+        OTState.status, h0, ↓reduceIte, Option.isNone_none, Bool.false_eq_true, Bool.not_true,
+        Bool.not_false]
+      uc_norm [StateT.run, ↓reduceIte, Option.isNone_none, Option.isSome_some, Bool.true_and,
+        Bool.and_true, Bool.not_false, Bool.false_eq_true])
+    all_goals simp
+  rw [advantage, heval false, heval true]
+  simp [Game.advantage, Game.succProbability]
+
+private def senderPrivacyEnv :
+    Environment 2 (OTSenderChallengeInput Bool) (OTOutput Bool)
+      (RoutedNetQ 2 (OTSenderChallengeInput Bool) OTBackdoor)
+      (RoutedNetR (OTOutput Bool) OTBackdoorReply) := fun _ _ => do
+  let _ ← queryParty 0 (.sendPair ⟨false, false⟩ ⟨false, true⟩)
+  let _ ← queryAdv (.inl (1, .choose false))
+  let _ ← queryAdv (.inr .deliver)
+  let r ← queryAdv (.inl (1, .query))
+  return decide (r = .inl (some (.delivered false)))
+
+private theorem senderPrivacyEnv_isQueryBounded (κ : ℕ) (z : List Bool) :
+    (senderPrivacyEnv κ z).IsQueryBounded 4 :=
+  (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
+    (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
+      (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
+        (ProbOracleComp.IsQueryBounded.query _).bind fun _ => .pure _ 0
+
+private theorem eval_senderPrivacyEnv (b : Bool) :
+    (exec (fotSenderChallenge Bool false b).toProtocol (dummyAdversary 2 _ _) {(1 : Fin 2)}
+      senderPrivacyEnv 1 []).eval = PMF.pure true := by
+  have heval0 :
+      (exec (fotSenderChallenge Bool false false).toProtocol (dummyAdversary 2 _ _)
+        {(1 : Fin 2)} senderPrivacyEnv 1 []).eval = PMF.pure true := by
+    rw [exec_dummyAdversary, Machine.eval_run_of_init_pure _ _ rfl]
+    uc_norm [senderPrivacyEnv, queryParty, queryAdv, corruptRouter, routeNet,
+      IdealFunctionality.toProtocol, fotSenderChallenge, OTSenderChallengeInput.toOTInput?,
+      fot, OTState.receiverOutput, OTMessages.select, Finset.mem_singleton, ↓reduceIte,
+      Fin.ext_iff, Fin.val_zero, Fin.val_one, Nat.zero_ne_one, Nat.one_ne_zero,
+      Option.isNone_none, Option.isSome_some, Bool.true_and, Bool.not_false, Bool.false_eq_true,
+      beq_self_eq_true]
+    uc_norm [StateT.run, ↓reduceIte, Fin.ext_iff, Fin.val_zero, Fin.val_one, Nat.one_ne_zero,
+      Option.isNone_none, Option.isSome_some, Bool.true_and, Bool.and_true, Bool.not_false,
+      Bool.false_eq_true, beq_self_eq_true]
+  cases b
+  · exact heval0
+  · rw [← exec_fotSenderChallenge_eq false (dummyAdversary 2 _ _) {(1 : Fin 2)}
+      senderPrivacyEnv 1 [], heval0]
+
+private def fotSenderUnrestrictedChoose (c₀ b : Bool) :
+    IdealFunctionality 2 (OTSenderChallengeInput Bool) (OTOutput Bool) OTBackdoor OTBackdoorReply
+    where
+  State := OTState Bool
+  init := (fot Bool).init
+  onInput i x s :=
+    if i = 1 then
+      match x with
+      | .choose c =>
+        pure (none, if s.receiverChoice.isNone then { s with receiverChoice := some c } else s)
+      | _ => (fotSenderChallenge Bool c₀ b).onInput i x s
+    else (fotSenderChallenge Bool c₀ b).onInput i x s
+  onBackdoor := (fot Bool).onBackdoor
+
+private def unrestrictedChooseAttack :
+    Environment 2 (OTSenderChallengeInput Bool) (OTOutput Bool)
+      (RoutedNetQ 2 (OTSenderChallengeInput Bool) OTBackdoor)
+      (RoutedNetR (OTOutput Bool) OTBackdoorReply) := fun _ _ => do
+  let _ ← queryParty 0 (.sendPair ⟨false, false⟩ ⟨false, true⟩)
+  let _ ← queryAdv (.inl (1, .choose true))
+  let _ ← queryAdv (.inr .deliver)
+  let r ← queryAdv (.inl (1, .query))
+  return decide (r = .inl (some (.delivered false)))
+
+private theorem eval_unrestrictedChooseAttack (b : Bool) :
+    (exec (fotSenderUnrestrictedChoose false b).toProtocol (dummyAdversary 2 _ _) {(1 : Fin 2)}
+      unrestrictedChooseAttack 1 []).eval = PMF.pure (!b) := by
+  rw [exec_dummyAdversary, Machine.eval_run_of_init_pure _ _ rfl]
+  cases b <;> (
+    uc_norm [unrestrictedChooseAttack, queryParty, queryAdv, corruptRouter, routeNet,
+      IdealFunctionality.toProtocol, fotSenderUnrestrictedChoose, fotSenderChallenge,
+      OTSenderChallengeInput.toOTInput?, fot, OTState.receiverOutput, OTMessages.select,
+      Finset.mem_singleton, ↓reduceIte, Fin.ext_iff, Fin.val_zero, Fin.val_one,
+      Nat.zero_ne_one, Nat.one_ne_zero, Option.isNone_none, Option.isSome_some, Bool.true_and,
+      Bool.not_false, Bool.false_eq_true, beq_self_eq_true]
+    uc_norm [StateT.run, ↓reduceIte, Option.isNone_none, Option.isSome_some, Bool.true_and,
+      Bool.and_true, Bool.not_false, Bool.false_eq_true])
+  · simp
+
+/-- Sender privacy witness (`C = {1}`): `fotSenderChallenge` matches translated `fot`
+(`exec_fotSenderChallenge_eq_fot`), `senderPrivacyEnv` achieves `advantage = 0`
+(`Game.IndistinguishableWithin`), whereas `fotSenderLeakyChallenge` fails
+`Game.IndistinguishableWithin` below `1`. -/
+example :
+    (exec (fotSenderChallenge Bool false false).toProtocol (dummyAdversary 2 _ _) {(1 : Fin 2)}
+        senderPrivacyEnv 1 [] =
+      exec (fot Bool).toProtocol
+        (translateOTAdv (OTSenderChallengeInput.toOTInput? false false) _root_.id
+          (dummyAdversary 2 _ _)) {(1 : Fin 2)}
+        (translateOTEnv (OTSenderChallengeInput.toOTInput? false false) _root_.id
+          senderPrivacyEnv) 1 []) ∧
+      (exec (fotSenderChallenge Bool false false).toProtocol (dummyAdversary 2 _ _) {(1 : Fin 2)}
+        senderPrivacyEnv 1 []).eval = PMF.pure true ∧
+      (exec (fotSenderChallenge Bool false true).toProtocol (dummyAdversary 2 _ _) {(1 : Fin 2)}
+        senderPrivacyEnv 1 []).eval = PMF.pure true ∧
+      advantage (fotSenderChallenge Bool false false).toProtocol
+        (fotSenderChallenge Bool false true).toProtocol
+        (dummyAdversary 2 _ _) (dummyAdversary 2 _ _) {(1 : Fin 2)} senderPrivacyEnv 1 [] = 0 ∧
+      ¬ Game.IndistinguishableWithin
+        (fun Z κ => (exec (fotSenderLeakyChallenge Bool true false).toProtocol
+          (dummyAdversary 2 _ _) {(1 : Fin 2)} Z κ []).eval)
+        (fun Z κ => (exec (fotSenderLeakyChallenge Bool true true).toProtocol
+          (dummyAdversary 2 _ _) {(1 : Fin 2)} Z κ []).eval)
+        Game.WithinQueries (fun _ _ => (1 / 2 : ℝ≥0)) :=
+  ⟨exec_fotSenderChallenge_eq_fot false false (dummyAdversary 2 _ _) {(1 : Fin 2)}
+      senderPrivacyEnv 1 [],
+    eval_senderPrivacyEnv false, eval_senderPrivacyEnv true,
+    le_antisymm
+      (fotSenderChallenge_indistinguishableWithin false (dummyAdversary 2 _ _) {(1 : Fin 2)}
+        Game.WithinQueries [] 1 4 senderPrivacyEnv (senderPrivacyEnv_isQueryBounded 1 []))
+      zero_le,
+    Game.IndistinguishableWithin.not_of_lt 1 2 (otSenderLeakAttack true)
+      (otSenderLeakAttack_isQueryBounded true 1 [])
+      (lt_of_lt_of_eq (by norm_num)
+        (advantage_otSenderLeakAttack_fotSenderLeaky true (by decide) 1 []).symm)⟩
+
+/-- Unrestricted `.choose` breaks sender privacy (`C = {1}`) when `c₀ = false` on
+`.sendPair ⟨false, false⟩ ⟨false, true⟩` (which agrees on `false` and differs on `true`). -/
+example :
+    ¬ Game.IndistinguishableWithin
+      (fun Z κ => (exec (fotSenderUnrestrictedChoose false false).toProtocol
+        (dummyAdversary 2 _ _) {(1 : Fin 2)} Z κ []).eval)
+      (fun Z κ => (exec (fotSenderUnrestrictedChoose false true).toProtocol
+        (dummyAdversary 2 _ _) {(1 : Fin 2)} Z κ []).eval)
+      Game.WithinQueries (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  have hadvUnr :
+      advantage (fotSenderUnrestrictedChoose false false).toProtocol
+        (fotSenderUnrestrictedChoose false true).toProtocol
+        (dummyAdversary 2 _ _) (dummyAdversary 2 _ _) {(1 : Fin 2)} unrestrictedChooseAttack 1 [] =
+        1 := by
+    rw [advantage, eval_unrestrictedChooseAttack false, eval_unrestrictedChooseAttack true]
+    simp [Game.advantage, Game.succProbability]
+  have hqbUnr : (unrestrictedChooseAttack 1 []).IsQueryBounded 4 :=
+    (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
+      (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
+        (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
+          (ProbOracleComp.IsQueryBounded.query _).bind fun _ => .pure _ 0
+  exact Game.IndistinguishableWithin.not_of_lt 1 4 unrestrictedChooseAttack hqbUnr (by
+    change (1 / 2 : ℝ≥0) < advantage (fotSenderUnrestrictedChoose false false).toProtocol
+      (fotSenderUnrestrictedChoose false true).toProtocol
+      (dummyAdversary 2 _ _) (dummyAdversary 2 _ _) {(1 : Fin 2)} unrestrictedChooseAttack 1 []
+    rw [hadvUnr]
+    norm_num)
+
+/-! ### Receiver privacy (`C = {0}`) and leaky choice-bit break -/
+
+private structure OTChoiceLeakReply : Type where
+  status : OTStatus
+  receiverChoice : Option Bool
+
+private def fotReceiverLeakyChallenge (M : Type) (b : Bool) :
+    IdealFunctionality 2 (OTReceiverChallengeInput M) (OTOutput PUnit) OTBackdoor
+      OTChoiceLeakReply where
+  State := OTState M
+  init := (fot M).init
+  onInput := (fotReceiverChallenge M b).onInput
+  onBackdoor q s := pure (fotLeakyBackdoorPure OTChoiceLeakReply.mk (·.receiverChoice) q s)
+
+private def otChoiceLeakAttack (M : Type) :
+    Environment 2 (OTReceiverChallengeInput M) (OTOutput PUnit)
+      (RoutedNetQ 2 (OTReceiverChallengeInput M) OTBackdoor)
+      (RoutedNetR (OTOutput PUnit) OTChoiceLeakReply) := fun _ _ => do
+  let _ ← queryParty 1 (.choosePair false true)
+  let r ← queryAdv (.inr .query)
+  return match r with
+    | .inr rep => decide (rep.receiverChoice = some false)
+    | _ => false
+
+private theorem otChoiceLeakAttack_isQueryBounded (M : Type) (κ : ℕ) (z : List Bool) :
+    (otChoiceLeakAttack M κ z).IsQueryBounded 2 :=
+  (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
+    (ProbOracleComp.IsQueryBounded.query _).bind fun _ => .pure _ 0
+
+private theorem advantage_otChoiceLeakAttack_fotReceiverLeaky (M : Type) {C : Finset (Fin 2)}
+    (h1 : (1 : Fin 2) ∉ C) (κ : ℕ) (z : List Bool) :
+    advantage (fotReceiverLeakyChallenge M false).toProtocol
+      (fotReceiverLeakyChallenge M true).toProtocol
+      (dummyAdversary 2 _ _) (dummyAdversary 2 _ _) C (otChoiceLeakAttack M) κ z = 1 := by
+  have heval b :
+      (exec (fotReceiverLeakyChallenge M b).toProtocol (dummyAdversary 2 _ _) C
+        (otChoiceLeakAttack M) κ z).eval = PMF.pure (!b) := by
+    rw [exec_dummyAdversary, Machine.eval_run_of_init_pure _ _ rfl]
+    cases b <;> (
+      uc_norm [otChoiceLeakAttack, queryParty, queryAdv, corruptRouter, routeNet,
+        IdealFunctionality.toProtocol, fotReceiverLeakyChallenge, fotReceiverChallenge,
+        OTReceiverChallengeInput.toOTInput, maskOTOutput, fot, fotLeakyBackdoorPure,
+        OTState.status, h1, ↓reduceIte, Fin.ext_iff, Fin.val_zero, Fin.val_one,
+        Nat.zero_ne_one, Nat.one_ne_zero, Option.isNone_none, Bool.false_eq_true,
+        Bool.not_true, Bool.not_false]
+      uc_norm [StateT.run, ↓reduceIte, Option.isNone_none, Option.isSome_some, Bool.true_and,
+        Bool.and_true, Bool.not_false, Bool.false_eq_true])
+  rw [advantage, heval false, heval true]
+  simp [Game.advantage, Game.succProbability]
+
+private def receiverPrivacyEnv :
+    Environment 2 (OTReceiverChallengeInput Bool) (OTOutput PUnit)
+      (RoutedNetQ 2 (OTReceiverChallengeInput Bool) OTBackdoor)
+      (RoutedNetR (OTOutput PUnit) OTBackdoorReply) := fun _ _ => do
+  let _ ← queryAdv (.inl (0, .send ⟨false, true⟩))
+  let _ ← queryParty 1 (.choosePair false true)
+  let _ ← queryAdv (.inr .deliver)
+  let r ← queryParty 1 .query
+  return decide (r = some (.delivered PUnit.unit))
+
+private theorem receiverPrivacyEnv_isQueryBounded (κ : ℕ) (z : List Bool) :
+    (receiverPrivacyEnv κ z).IsQueryBounded 4 :=
+  (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
+    (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
+      (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
+        (ProbOracleComp.IsQueryBounded.query _).bind fun _ => .pure _ 0
+
+private theorem eval_receiverPrivacyEnv (b : Bool) :
+    (exec (fotReceiverChallenge Bool b).toProtocol (dummyAdversary 2 _ _) {(0 : Fin 2)}
+      receiverPrivacyEnv 1 []).eval = PMF.pure true := by
+  have heval0 :
+      (exec (fotReceiverChallenge Bool false).toProtocol (dummyAdversary 2 _ _)
+        {(0 : Fin 2)} receiverPrivacyEnv 1 []).eval = PMF.pure true := by
+    rw [exec_dummyAdversary, Machine.eval_run_of_init_pure _ _ rfl]
+    uc_norm [receiverPrivacyEnv, queryParty, queryAdv, corruptRouter, routeNet,
+      IdealFunctionality.toProtocol, fotReceiverChallenge, OTReceiverChallengeInput.toOTInput,
+      maskOTOutput, fot, OTState.receiverOutput, OTMessages.select, Finset.mem_singleton,
+      ↓reduceIte, Fin.ext_iff, Fin.val_zero, Fin.val_one, Nat.zero_ne_one, Nat.one_ne_zero,
+      Option.isNone_none, Option.isSome_some, Bool.true_and, Bool.not_false, Bool.false_eq_true]
+    uc_norm [StateT.run, ↓reduceIte, Option.isNone_none, Option.isSome_some, Bool.true_and,
+      Bool.and_true, Bool.not_false, Bool.false_eq_true]
+  cases b
+  · exact heval0
+  · rw [← exec_fotReceiverChallenge_eq (dummyAdversary 2 _ _) {(0 : Fin 2)}
+      receiverPrivacyEnv 1 [], heval0]
+
+/-- Receiver privacy witness (`C = {0}`): `fotReceiverChallenge` matches translated `fot`
+(`exec_fotReceiverChallenge_eq_fot`), `receiverPrivacyEnv` observes masked `.delivered ()`
+identically across both worlds (`advantage = 0`), whereas `fotReceiverLeakyChallenge` fails
+`Game.IndistinguishableWithin` below `1`. -/
+example :
+    (exec (fotReceiverChallenge Bool false).toProtocol (dummyAdversary 2 _ _) {(0 : Fin 2)}
+        receiverPrivacyEnv 1 [] =
+      exec (fot Bool).toProtocol
+        (translateOTAdv (some ∘ OTReceiverChallengeInput.toOTInput false) maskOTOutput
+          (dummyAdversary 2 _ _)) {(0 : Fin 2)}
+        (translateOTEnv (some ∘ OTReceiverChallengeInput.toOTInput false) maskOTOutput
+          receiverPrivacyEnv) 1 []) ∧
+      (exec (fotReceiverChallenge Bool false).toProtocol (dummyAdversary 2 _ _) {(0 : Fin 2)}
+        receiverPrivacyEnv 1 []).eval = PMF.pure true ∧
+      (exec (fotReceiverChallenge Bool true).toProtocol (dummyAdversary 2 _ _) {(0 : Fin 2)}
+        receiverPrivacyEnv 1 []).eval = PMF.pure true ∧
+      advantage (fotReceiverChallenge Bool false).toProtocol
+        (fotReceiverChallenge Bool true).toProtocol
+        (dummyAdversary 2 _ _) (dummyAdversary 2 _ _) {(0 : Fin 2)} receiverPrivacyEnv 1 [] = 0 ∧
+      ¬ Game.IndistinguishableWithin
+        (fun Z κ => (exec (fotReceiverLeakyChallenge Bool false).toProtocol
+          (dummyAdversary 2 _ _) {(0 : Fin 2)} Z κ []).eval)
+        (fun Z κ => (exec (fotReceiverLeakyChallenge Bool true).toProtocol
+          (dummyAdversary 2 _ _) {(0 : Fin 2)} Z κ []).eval)
+        Game.WithinQueries (fun _ _ => (1 / 2 : ℝ≥0)) :=
+  ⟨exec_fotReceiverChallenge_eq_fot false (dummyAdversary 2 _ _) {(0 : Fin 2)}
+      receiverPrivacyEnv 1 [],
+    eval_receiverPrivacyEnv false, eval_receiverPrivacyEnv true,
+    le_antisymm
+      (fotReceiverChallenge_indistinguishableWithin (dummyAdversary 2 _ _) {(0 : Fin 2)}
+        Game.WithinQueries [] 1 4 receiverPrivacyEnv (receiverPrivacyEnv_isQueryBounded 1 []))
+      zero_le,
+    Game.IndistinguishableWithin.not_of_lt 1 2 (otChoiceLeakAttack Bool)
+      (otChoiceLeakAttack_isQueryBounded Bool 1 [])
+      (lt_of_lt_of_eq (by norm_num)
+        (advantage_otChoiceLeakAttack_fotReceiverLeaky Bool (by decide) 1 []).symm)⟩
+
+/-! ### State invariants (`execMachine`), `fot_deliverySound_succWithin`, and boundaries -/
+
+private def corruptSenderDeliveryAdv :
+    OTDeliveryAdv Bool (RoutedNetQ 2 (OTInput Bool) OTBackdoor)
+      (RoutedNetR (OTOutput Bool) OTBackdoorReply) where
+  chooseMsgs _ _ := pure ⟨false, true⟩
+  chooseBit _ _ := pure false
+  deliverPhase _ _ := do
+    let _ ← queryNet (.inl (0, .send ⟨true, false⟩))
+    let _ ← queryNet (.inr .deliver)
+    pure ()
+
+private def honestDeliverAdv :
+    OTDeliveryAdv Bool (RoutedNetQ 2 (OTInput Bool) OTBackdoor)
+      (RoutedNetR (OTOutput Bool) OTBackdoorReply) where
+  chooseMsgs _ _ := pure ⟨false, true⟩
+  chooseBit _ _ := pure false
+  deliverPhase _ _ := do
+    let _ ← queryNet (.inr .deliver)
+    pure ()
+
+private def fotWrongBranch :
+    IdealFunctionality 2 (OTInput Bool) (OTOutput Bool) OTBackdoor OTBackdoorReply where
+  State := OTState Bool
+  init := (fot Bool).init
+  onInput i x s :=
+    if i = 1 then
+      match x with
+      | .query =>
+        pure (if s.delivered then
+            match s.senderMsgs, s.receiverChoice with
+            | some msgs, some b => some (.delivered (msgs.select (!b)))
+            | _, _ => none
+          else none, s)
+      | _ => (fot Bool).onInput i x s
+    else (fot Bool).onInput i x s
+  onBackdoor := (fot Bool).onBackdoor
+
+private theorem eval_corruptSenderDeliveryAdv :
+    otDeliveryGame (fot Bool).toProtocol (dummyAdversary 2 _ _) {(0 : Fin 2)} []
+      corruptSenderDeliveryAdv 1 = PMF.pure true := by
+  rw [otDeliveryGame, execMachine, dummyAdversary, Machine.run_comp, liftAdversary,
+    Machine.liftRight_id, Machine.link_id, Machine.eval_run_of_init_pure _ _ rfl]
+  uc_norm [otDeliveryProgram, corruptSenderDeliveryAdv, queryParty, queryNet, liftNet,
+    corruptRouter, routeNet, IdealFunctionality.toProtocol, fot, OTState.receiverOutput,
+    OTMessages.select, Finset.mem_singleton, ↓reduceIte, Fin.ext_iff, Fin.val_zero, Fin.val_one,
+    Nat.zero_ne_one, Nat.one_ne_zero, Option.isNone_none, Option.isSome_some, Bool.true_and,
+    Bool.not_false, Bool.false_eq_true]
+  uc_norm [StateT.run, corruptRouter, routeNet, IdealFunctionality.toProtocol, fot,
+    OTState.receiverOutput, OTMessages.select, Finset.mem_singleton, ↓reduceIte, Fin.ext_iff,
+    Fin.val_zero, Fin.val_one, Nat.zero_ne_one, Nat.one_ne_zero, Option.isNone_none,
+    Option.isSome_some, Bool.true_and, Bool.and_true, Bool.not_false, Bool.false_eq_true]
+
+private theorem eval_honestDeliverAdv_wrongBranch :
+    otDeliveryGame fotWrongBranch.toProtocol (dummyAdversary 2 _ _) ∅ [] honestDeliverAdv 1 =
+      PMF.pure true := by
+  rw [otDeliveryGame, execMachine, dummyAdversary, Machine.run_comp, liftAdversary,
+    Machine.liftRight_id, Machine.link_id, Machine.eval_run_of_init_pure _ _ rfl]
+  uc_norm [otDeliveryProgram, honestDeliverAdv, queryParty, queryNet, liftNet, corruptRouter,
+    routeNet, IdealFunctionality.toProtocol, fotWrongBranch, fot, OTMessages.select,
+    Finset.notMem_empty, ↓reduceIte, Fin.ext_iff, Fin.val_zero, Fin.val_one, Nat.zero_ne_one,
+    Nat.one_ne_zero, Option.isNone_none, Option.isSome_some, Bool.true_and, Bool.not_false,
+    Bool.false_eq_true]
+  uc_norm [StateT.run, ↓reduceIte, Option.isNone_none, Option.isSome_some, Bool.true_and,
+    Bool.and_true, Bool.not_false, Bool.not_true, Bool.false_eq_true]
+
+/-- State invariants (`execMachine_fot_validState`, `execMachine_fot_monotone`) and delivery
+soundness (`fot_deliverySound_succWithin`) witness for `C = ∅` (`honestDeliverAdv`). -/
+example :
+    (∀ a st₁, (a, st₁) ∈ (Machine.closeEval
+      ((execMachine (fot Bool).toProtocol
+        (dummyAdversary 2 (RoutedNetQ 2 (OTInput Bool) OTBackdoor)
+          (RoutedNetR (OTOutput Bool) OTBackdoorReply)) 1 {(1 : Fin 2)}).runFrom
+        (queryParty 0 (.send ⟨false, true⟩)) (PUnit.unit, ({} : OTState Bool)))).support →
+      OTValidState st₁.2 ∧ OTState.Monotone ({} : OTState Bool) st₁.2) ∧
+      (otDeliveryGame (fot Bool).toProtocol (dummyAdversary 2 _ _) ∅ []
+        honestDeliverAdv 1).succProbability = 0 := by
+  refine ⟨?_, ?_⟩
+  · intro a st₁ hrun
+    let A := dummyAdversary 2 (RoutedNetQ 2 (OTInput Bool) OTBackdoor)
+      (RoutedNetR (OTOutput Bool) OTBackdoorReply)
+    let st₀ : (execMachine (fot Bool).toProtocol A 1 {(1 : Fin 2)}).State :=
+      (PUnit.unit, ({} : OTState Bool))
+    have hinit : st₀ ∈ (execMachine (fot Bool).toProtocol A 1 {(1 : Fin 2)}).init.eval.support := by
+      uc_norm [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
+        IdealFunctionality.toProtocol, fot, A, dummyAdversary, Machine.id]
+      exact (PMF.mem_support_pure_iff _ _).mpr rfl
+    exact ⟨execMachine_fot_validState A 1 {(1 : Fin 2)} _ hinit hrun,
+      execMachine_fot_monotone A 1 {(1 : Fin 2)} _ st₀ hrun⟩
+  · exact le_antisymm
+      (fot_deliverySound_succWithin (dummyAdversary 2 _ _) (Finset.notMem_empty 0) []
+        (fun _ (_ : Unit) _ => True) 1 () honestDeliverAdv trivial)
+      zero_le
+
+/-- Corrupt sender (`C = {0}`) can replace `send` inputs (`corruptSenderDeliveryAdv`), so delivery
+soundness fails below `1` without `0 ∉ C`. -/
+example :
+    ¬ Game.SuccWithin (otDeliveryGame (fot Bool).toProtocol (dummyAdversary 2 _ _) {(0 : Fin 2)} [])
+      (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  have hprob :
+      (otDeliveryGame (fot Bool).toProtocol (dummyAdversary 2 _ _) {(0 : Fin 2)} []
+        corruptSenderDeliveryAdv 1).succProbability = 1 := by
+    rw [eval_corruptSenderDeliveryAdv]
+    simp [Game.succProbability]
+  exact Game.SuccWithin.not_of_lt 1 () corruptSenderDeliveryAdv trivial (by
+    rw [hprob]
+    norm_num)
+
+/-- Mutating `fotWrongBranch` to return `.select (!b)` fails `otDeliveryGame` soundness under
+honest execution (`C = ∅`). -/
+example :
+    ¬ Game.SuccWithin (otDeliveryGame fotWrongBranch.toProtocol (dummyAdversary 2 _ _) ∅ [])
+      (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  have hprob :
+      (otDeliveryGame fotWrongBranch.toProtocol (dummyAdversary 2 _ _) ∅ []
+        honestDeliverAdv 1).succProbability = 1 := by
+    rw [eval_honestDeliverAdv_wrongBranch]
+    simp [Game.succProbability]
+  exact Game.SuccWithin.not_of_lt 1 () honestDeliverAdv trivial (by
+    rw [hprob]
+    norm_num)
+
+end CslibFrontierTests.Crypto.ConcreteUcObliviousTransfer
+
+end ConcreteUcObliviousTransfer
+
+/-!
+## Shared First-Write Table Encoding and `FirstWriteRel` Checks
+
+Compact concrete checks for
+`CslibFrontier/Crypto/Protocols/UC/Functionality/FirstWriteTableConcrete.lean` (anonymous
+`example`s only; `0` new exported declarations).
+-/
+
+section ConcreteUcFirstWriteTable
+
+open Cslib.Crypto.Protocols.UC
+
+-- Fresh insertion attains the exact `4 * c.length + 2 * m.length + 3` bit-length bound in
+-- `length_encFirstWriteTable_insertTableIfAbsent_le`; a colliding insertion leaves the table
+-- unchanged.
+example :
+    let c : List Bool := [true]
+    let m : List Bool := [false, true]
+    let t₁ := insertTableIfAbsent [] c m
+    let t₂ := insertTableIfAbsent t₁ c [true, true, true]
+    (encFirstWriteTable t₁).length =
+      (encFirstWriteTable []).length + (4 * c.length + 2 * m.length + 3) ∧
+      t₂ = t₁ := by
+  decide
+
+-- `FirstWriteRel` holds for `insertTableIfAbsent` and rejects overwriting a recorded key.
+example :
+    FirstWriteRel [([true], [false])] (insertTableIfAbsent [([true], [false])] [true] [true]) ∧
+    ¬ FirstWriteRel [([true], [false])] [([true], [true])] := by
+  refine ⟨FirstWriteRel.insertTableIfAbsent _ _ _, fun h => ?_⟩
+  have hbad := h [true] [false] (by decide)
+  cases hbad
+
+end ConcreteUcFirstWriteTable
+
+section ConcreteUcAuthGMW
+
+namespace CslibFrontierTests.Crypto.ConcreteUcAuthGMW
+
+open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC
+open scoped NNReal
+
+/-- Capacity monotonicity (`fAuthGMW_cap_indistinguishableWithin`) on a query-bounded test and
+negative separation (`authGMWCapProbe_separates`) failing `< 1` indistinguishability. -/
+example :
+    (Game.advantage
+      (ucDummyGame (fAuthGMW 1 (fun _ => 1)).toProtocol
+        { corrupted := ∅
+          aux := []
+          env := fun _ _ => do
+            let _ ← queryParty (0 : Fin 1) (AuthGMWInput.queryOpen 0)
+            return true } 0)
+      (ucDummyGame (fAuthGMW 1 (fun _ => 2)).toProtocol
+        { corrupted := ∅
+          aux := []
+          env := fun _ _ => do
+            let _ ← queryParty (0 : Fin 1) (AuthGMWInput.queryOpen 0)
+            return true } 0) = 0) ∧
+      ¬ Game.IndistinguishableWithin
+        (fun (Z : Environment 1 (AuthGMWInput 1) AuthGMWOutput
+          (RoutedNetQ 1 (AuthGMWInput 1) (AuthGMWBackQ 1))
+          (RoutedNetR AuthGMWOutput (AuthGMWBackR 1))) κ =>
+          (exec (fAuthGMW 1 (fun _ => 0)).toProtocol (dummyAdversary 1 _ _) ∅ Z κ []).eval)
+        (fun Z κ =>
+          (exec (fAuthGMW 1 (fun _ => 1)).toProtocol (dummyAdversary 1 _ _) ∅ Z κ []).eval)
+        (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  refine ⟨?_, fun h => ?_⟩
+  · have hq : ProbOracleComp.QueriesSatisfy
+        (Sum.elim (fun p => AuthGMWInput.wiresLt 1 p.2) (AuthGMWNetWireBound 1))
+        (do
+          let _ ← queryParty (n := 1) (In := AuthGMWInput 1) (Out := AuthGMWOutput)
+            (AdvQ := RoutedNetQ 1 (AuthGMWInput 1) (AuthGMWBackQ 1))
+            (AdvR := RoutedNetR AuthGMWOutput (AuthGMWBackR 1)) 0 (AuthGMWInput.queryOpen 0)
+          return true) :=
+      OracleComp.QueriesSatisfy.bind
+        (ProbOracleComp.QueriesSatisfy.query (by simp [AuthGMWInput.wiresLt]))
+        fun _ => OracleComp.QueriesSatisfy.pure _
+    exact le_antisymm
+      (fAuthGMW_cap_indistinguishableWithin (Resource := Unit) (fun _ => 1) (fun _ => 2)
+        (fun _ => by omega) (fun _ _ _ => True) 0 () _ ⟨trivial, hq⟩)
+      zero_le
+  · have hadv := h 0 () authGMWCapProbe trivial
+    rw [authGMWCapProbe_separates] at hadv
+    exact absurd hadv (by norm_num)
+
+/-- Reachable-state invariant (`execMachine_fAuthGMW_inv`), non-vacuous monotonicity
+(`execMachine_fAuthGMW_monotone`) from a populated starting state resisting an overwrite attempt
+on wire `0`, and `< 1` failure on `fAuthGMWUncheckedMonitor`
+(`authGMWConsensusAttack_wins_unchecked`). -/
+example :
+    let sPop : AuthGMWState 1 :=
+      { cap := 2
+        wires := fun w => if w = 0 then some true else none
+        inputVal := fun w _ => if w = 0 then some true else none
+        wireCmd := fun w _ => if w = 0 then some (.input 0) else none
+        openVote := fun w _ _ => decide (w = 0)
+        opened := fun w _ => decide (w = 0)
+        aborted := true }
+    (∀ a st₁, (a, st₁) ∈ (Machine.closeEval
+      ((execMachine (fAuthGMW 1 (fun _ => 1)).toProtocol (dummyAdversary 1 _ _) 0 ∅).runFrom
+        (queryParty (0 : Fin 1) (.commitInput 0 0 true))
+        (PUnit.unit, ({ cap := 1 } : AuthGMWState 1)))).support →
+      AuthGMWExecInv 1 1 st₁.2) ∧
+      (∀ a st₁, (a, st₁) ∈ (Machine.closeEval
+        ((execMachine (fAuthGMW 1 (fun _ => 2)).toProtocol (dummyAdversary 1 _ _) 0 ∅).runFrom
+          (do
+            let _ ← queryParty (0 : Fin 1) (.commitInput 0 0 false)
+            queryParty (0 : Fin 1) (.commitInput 1 0 false))
+          (PUnit.unit, sPop))).support →
+        st₁.2.wires 0 = some true ∧ st₁.2.inputVal 0 0 = some true ∧
+          st₁.2.wireCmd 0 0 = some (.input 0) ∧ st₁.2.openVote 0 0 0 = true ∧
+          st₁.2.opened 0 0 = true ∧ st₁.2.aborted = true) ∧
+      ¬ Game.SuccWithin
+        (authGMWConsensusGame (fAuthGMWUncheckedMonitor 1 (fun _ => 1))
+          AuthGMWMonitorState.consensusBroken (dummyAdversary 1 _ _) ∅ [])
+        (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  intro sPop
+  refine ⟨fun a st₁ hrun => ?_, fun a st₁ hrun => ?_, fun h => ?_⟩
+  · have hinit : (PUnit.unit, ({ cap := 1 } : AuthGMWState 1)) ∈
+        (execMachine (fAuthGMW 1 (fun _ => 1)).toProtocol
+          (dummyAdversary 1 _ _) 0 ∅).init.eval.support := by
+      uc_norm [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
+        IdealFunctionality.toProtocol, fAuthGMW, dummyAdversary, Machine.id]
+      exact (PMF.mem_support_pure_iff _ _).mpr rfl
+    exact execMachine_fAuthGMW_inv (fun _ => 1) (dummyAdversary 1 _ _) 0 ∅ _ hinit hrun
+  · have hclean : ∀ w j, sPop.wireCmd w j = none → sPop.inputVal w j = none := by
+      intro w j hw
+      dsimp only [sPop] at hw ⊢
+      split_ifs at hw ⊢
+      rfl
+    have hle := execMachine_fAuthGMW_monotone (fun _ => 2) (dummyAdversary 1 _ _) 0 ∅ _ hclean hrun
+    exact ⟨hle.wires_mono 0 true rfl, hle.inputVal_mono 0 0 true rfl,
+      hle.wireCmd_mono 0 0 (.input 0) rfl, hle.openVote_mono 0 0 0 rfl,
+      hle.opened_mono 0 0 rfl, hle.aborted_mono rfl⟩
+  · have hsuc := h 0 () authGMWConsensusAttack trivial
+    rw [authGMWConsensusAttack_wins_unchecked] at hsuc
+    exact absurd hsuc (by norm_num)
+
+/-- Pre-opening `0`-error privacy (`fAuthGMW_preOpen_indistinguishableWithin`) on a single
+`.commitInput` query, paired with `< 1` failure once `.openTo` is permitted
+(`authGMWOpenProbe_separates`). -/
+example :
+    (Game.advantage
+      (exec (fAuthGMW 1 (fun _ => 1)).toProtocol (dummyAdversary 1 _ _) ∅
+        (mapAuthGMWInputEnv (fun _ _ b => !b) fun _ _ => do
+          let _ ← queryParty (0 : Fin 1) (AuthGMWInput.commitInput 0 0 true)
+          return true) 0 []).eval
+      (exec (fAuthGMW 1 (fun _ => 1)).toProtocol (dummyAdversary 1 _ _) ∅
+        (fun _ _ => do
+          let _ ← queryParty (0 : Fin 1) (AuthGMWInput.commitInput 0 0 true)
+          return true) 0 []).eval = 0) ∧
+      ¬ Game.IndistinguishableWithin
+        (fun Z κ => (exec (fAuthGMW 1 (fun _ => 1)).toProtocol (dummyAdversary 1 _ _) ∅
+          (mapAuthGMWInputEnv (fun _ _ b => !b) Z) κ []).eval)
+        (fun Z κ =>
+          (exec (fAuthGMW 1 (fun _ => 1)).toProtocol (dummyAdversary 1 _ _) ∅ Z κ []).eval)
+        (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  refine ⟨?_, fun h => ?_⟩
+  · have hno : ∀ κ (_ : Unit) (Z : Environment 1 (AuthGMWInput 1) AuthGMWOutput
+        (RoutedNetQ 1 (AuthGMWInput 1) (AuthGMWBackQ 1))
+        (RoutedNetR AuthGMWOutput (AuthGMWBackR 1))),
+        Z = (fun _ _ => do
+          let _ ← queryParty (0 : Fin 1) (AuthGMWInput.commitInput 0 0 true)
+          return true) →
+          AuthGMWNoOpenVote 0 (Z κ []) := by
+      rintro κ _ Z rfl
+      exact OracleComp.QueriesSatisfy.bind
+        (ProbOracleComp.QueriesSatisfy.query trivial)
+        fun _ => OracleComp.QueriesSatisfy.pure _
+    exact le_antisymm
+      (fAuthGMW_preOpen_indistinguishableWithin 0 (fun _ => 1) (fun _ _ b => !b)
+        (dummyAdversary 1 _ _) ∅ (Finset.notMem_empty 0) [] _ hno 0 () _ rfl)
+      zero_le
+  · have hadv := h 0 () authGMWCapProbe trivial
+    rw [authGMWOpenProbe_separates] at hadv
+    exact absurd hadv (by norm_num)
+
+end CslibFrontierTests.Crypto.ConcreteUcAuthGMW
+
+end ConcreteUcAuthGMW

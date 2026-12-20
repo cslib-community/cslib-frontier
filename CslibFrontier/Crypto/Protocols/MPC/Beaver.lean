@@ -50,7 +50,7 @@ Beaver multiplication:
    `PerfectSemiHonestPrivate` against every static coalition `I : Finset (Fin m)` (including
    `I = Finset.univ` and `m = 0`, since `sharedMulFunctionality m` is a share-to-share
    functionality whose corrupted inputs already contain every share of `I`; exact equality of joint
-   view-and-output distributions, with no polynomial-time simulator certificate).
+   view-and-output distributions, with no polynomial-time simulator certificate [#5293]).
 4. **Additive-Error Tampered-Opening Attack Illustration (`tamperedOpening`,
    `tamperedOpeningExtract`, `tamperedOpeningReal`, `eval_tamperedOpeningReal`,
    `le_advantage_tamperedOpeningBitGame`):** motivated by the discussion of maliciously tampered
@@ -145,6 +145,7 @@ open scoped ENNReal NNReal
 generalization of the 2-party dealer in [BonehShoup2023], Section 23.2.2; cf. [Beaver1991];
 [DamgardPastroSmartZakarias2012]): samples independent uniform additive share vectors
 `a, b : Fin m → ZMod p` and uniform additive shares `c` summing to `(∑ i, a i) * (∑ i, b i)`. -/
+@[expose]
 noncomputable def beaverTripleFunctionality (p m : ℕ) [NeZero p] :
     Functionality m (fun _ => Unit) (fun _ => TripleShare (ZMod p)) := fun _ => do
   let a ← ProbComp.uniform (Fin m → ZMod p)
@@ -160,6 +161,7 @@ noncomputable def beaverTripleFunctionality (p m : ℕ) [NeZero p] :
   Answer _ _ := TripleShare (ZMod p)
 
 /-- Ideal memoryless world for `beaverTripleSpec p m` backed by `beaverTripleFunctionality p m`. -/
+@[expose]
 noncomputable def beaverTripleWorld (p m : ℕ) [NeZero p] :
     MultiOracleWorld (beaverTripleSpec p m) :=
   fun _ q => beaverTripleFunctionality p m q
@@ -178,25 +180,32 @@ theorem eval_beaverTripleFunctionality_eq_bind_sharedMul (p m : ℕ) [NeZero p] 
 
 /-- Support characterization for `beaverTripleFunctionality`: an `m`-tuple of triple shares lies in
 the support if and only if `∑ i, (t i).c = (∑ i, (t i).a) * (∑ i, (t i).b)`. -/
-theorem mem_support_beaverTripleFunctionality_iff {p m : ℕ} [NeZero p] [NeZero m]
+theorem mem_support_beaverTripleFunctionality_iff {p m : ℕ} [NeZero p]
     (u : Fin m → Unit) (t : Fin m → TripleShare (ZMod p)) :
     t ∈ (ProbComp.eval (beaverTripleFunctionality p m u)).support ↔
       (∑ i : Fin m, (t i).c) = (∑ i : Fin m, (t i).a) * (∑ i : Fin m, (t i).b) := by
-  simp only [beaverTripleFunctionality, bind_pure_comp, ProbComp.eval_bind, ProbComp.eval_map,
-    ProbComp.eval_uniform, PMF.mem_support_bind_iff, PMF.mem_support_map_iff,
-    ProbComp.mem_support_sampleAdditiveShares_iff]
-  constructor
-  · rintro ⟨a, _, b, _, c, hc, rfl⟩
-    exact hc
-  · intro hc
-    refine ⟨fun i => (t i).a, by simp [PMF.mem_support_iff],
-      fun i => (t i).b, by simp [PMF.mem_support_iff],
-      fun i => (t i).c, hc, ?_⟩
-    ext i <;> rfl
+  by_cases hm : m = 0
+  · subst hm
+    obtain ⟨s, hs⟩ := PMF.support_nonempty (ProbComp.eval (beaverTripleFunctionality p 0 u))
+    have hts : t = s := Subsingleton.elim t s
+    subst hts
+    simp [hs]
+  · have : NeZero m := ⟨hm⟩
+    simp only [beaverTripleFunctionality, bind_pure_comp, ProbComp.eval_bind, ProbComp.eval_map,
+      ProbComp.eval_uniform, PMF.mem_support_bind_iff, PMF.mem_support_map_iff,
+      ProbComp.mem_support_sampleAdditiveShares_iff]
+    constructor
+    · rintro ⟨a, _, b, _, c, hc, rfl⟩
+      exact hc
+    · intro hc
+      refine ⟨fun i => (t i).a, by simp [PMF.mem_support_iff],
+        fun i => (t i).b, by simp [PMF.mem_support_iff],
+        fun i => (t i).c, hc, ?_⟩
+      ext i <;> rfl
 
 /-- Every triple in the support of `beaverTripleFunctionality` satisfies the Beaver product
 relation `∑ i, (t i).c = (∑ i, (t i).a) * (∑ i, (t i).b)`. -/
-theorem sum_c_of_mem_support_beaverTripleFunctionality {p m : ℕ} [NeZero p] [NeZero m]
+theorem sum_c_of_mem_support_beaverTripleFunctionality {p m : ℕ} [NeZero p]
     {u : Fin m → Unit} {t : Fin m → TripleShare (ZMod p)}
     (ht : t ∈ (ProbComp.eval (beaverTripleFunctionality p m u)).support) :
     (∑ i : Fin m, (t i).c) = (∑ i : Fin m, (t i).a) * (∑ i : Fin m, (t i).b) :=
@@ -359,6 +368,7 @@ model (generalizing [BonehShoup2023], Section 23.2.2 to `m` parties;
 2. Each party `i` broadcasts `localMaskedOpening xy_i t_i = (x_i - a_i, y_i - b_i)`.
 3. Each party `i` sums the received openings `op = ∑ j, msgs j` and outputs
    `beaverMulShare i op t_i`. -/
+@[expose]
 def beaverMulProtocol (p m : ℕ) :
     Protocol m (beaverTripleSpec p m) (beaverMulSchedule p m)
       (fun _ => ZMod p × ZMod p) (fun _ => Unit) (fun _ => ZMod p) :=
@@ -380,9 +390,9 @@ theorem evalWith_beaverMulProtocol (p m : ℕ)
          fun i => beaverMulShare i op (t i)) := by
   rw [beaverMulProtocol, evalWith_oracleBroadcastProtocol]
 
-/-- Output correctness of `beaverMulProtocol` (`m > 0`): on every execution in the support of
+/-- Output correctness of `beaverMulProtocol`: on every execution in the support of
 `beaverTripleWorld p m`, the parties' outputs sum to `(∑ i, (xy i).1) * (∑ i, (xy i).2)`. -/
-theorem sum_output_beaverMulProtocol {p m : ℕ} [NeZero p] [NeZero m]
+theorem sum_output_beaverMulProtocol {p m : ℕ} [NeZero p]
     (xy : Fin m → ZMod p × ZMod p)
     {res : ((i : Fin m) → PartyView (fun _ => ZMod p × ZMod p) (fun _ => Unit)
         (beaverMulSchedule p m) i) × ((i : Fin m) → ZMod p)}
@@ -397,6 +407,7 @@ Section 23.2.2 to `m` parties; cf. [Beaver1991]): samples independent uniform ma
 `aI, bI` for corrupted parties `i ∈ I` and independent uniform masked openings `msgsCompl` for
 honest parties `j ∈ Iᶜ`, computes the public sum `op = ∑ j, msgs j`, and sets each corrupted
 party's `c_i` share so that `beaverMulShare i op t_i = zI i`. -/
+@[expose]
 noncomputable def beaverMulSim (p m : ℕ) [NeZero p] (I : Finset (Fin m)) :
     CoalitionSimulator (beaverMulSchedule p m)
       (fun _ => ZMod p × ZMod p) (fun _ => Unit) (fun _ => ZMod p) I :=
@@ -483,6 +494,7 @@ an unauthenticated output-share opening `z'₀`): samples a fresh triple from
 `beaverTripleFunctionality p 2`, computes honest party `0`'s masked opening `op₀` and opened
 output share `z'₀` on `(x, 0)` against `tamperedOpening (t 1)`, and outputs party `1`'s extracted
 value. -/
+@[expose]
 noncomputable def tamperedOpeningReal (p : ℕ) [NeZero p] (x : ZMod p) : ProbComp (ZMod p) := do
   let t ← beaverTripleFunctionality p 2 (fun _ => ())
   let op₀ := localMaskedOpening (x, 0) (t 0)
@@ -499,6 +511,7 @@ noncomputable def tamperedOpeningReal (p : ℕ) [NeZero p] (x : ZMod p) : ProbCo
   exact tamperedOpeningExtract_eq x t hc
 
 /-- Toy distinguishing test checking whether a candidate value equals `1 : ZMod p`. -/
+@[expose]
 noncomputable def tamperedOpeningTestOne (p : ℕ) (prog : ProbComp (ZMod p)) : Game :=
   ProbComp.eval do
     let g ← prog
@@ -527,6 +540,7 @@ theorem one_le_add_advantage_tamperedOpening {p : ℕ} [NeZero p] (hp : 2 ≤ p)
 /-- Standalone hidden-bit game for `tamperedOpeningReal`: samples a uniform secret bit `b` for
 party `0`'s input `x ∈ {0, 1}`, runs `tamperedOpeningReal p x`, and tests whether the extracted
 value equals `x`. -/
+@[expose]
 noncomputable def tamperedOpeningRealBitGame (p : ℕ) [NeZero p] : Game :=
   ProbComp.eval do
     let b ← ProbComp.uniform Bool
@@ -536,6 +550,7 @@ noncomputable def tamperedOpeningRealBitGame (p : ℕ) [NeZero p] : Game :=
 
 /-- Standalone reference hidden-bit game for an input-independent guessing program
 `blindGuess : ProbComp (ZMod p)` that does not depend on the secret bit `b`. -/
+@[expose]
 noncomputable def tamperedOpeningIdealBitGame (p : ℕ) (blindGuess : ProbComp (ZMod p)) : Game :=
   ProbComp.eval do
     let b ← ProbComp.uniform Bool

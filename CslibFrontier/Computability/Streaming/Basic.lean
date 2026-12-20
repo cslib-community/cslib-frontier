@@ -168,7 +168,8 @@ theorem spaceLE_of_card_le [Fintype σ] {m b : ℕ} (h : Fintype.card σ ≤ 2 ^
 variable (A) in
 /-- The algorithm that first reads the items `p`, then reads each item `a` as `g a`, and answers
 `d` of the answer of `A`. -/
-def reduce {α' β' : Type*} (p : List α) (g : α' → α) (d : β → β') : Algorithm σ α' β' where
+@[expose] def reduce {α' β' : Type*} (p : List α) (g : α' → α) (d : β → β') :
+    Algorithm σ α' β' where
   init := A.state p
   update q a := A.update q (g a)
   output q := d (A.output q)
@@ -266,14 +267,21 @@ theorem errorProb_map_reduce_le {α' β' : Type*} (μ : Randomized σ α β) (p 
   simp only [Set.mem_preimage, Set.mem_ofPred_eq, Algorithm.run_reduce] at hA ⊢
   exact fun h => hA (hR _ h)
 
+/-- If every algorithm produced by `f` on the support of `ν` uses at most `b` bits for streams of
+length at most `m`, then `ν.map f` satisfies `SpaceLE m b`. -/
+theorem spaceLE_map {Ω : Type*} {ν : PMF Ω} {f : Ω → Algorithm σ α β} {m b : ℕ}
+    (h : ∀ ω ∈ ν.support, (f ω).SpaceLE m b) :
+    SpaceLE (ν.map f) m b := by
+  intro A hA
+  obtain ⟨ω, hω, rfl⟩ := (PMF.mem_support_map_iff _ _ _).1 hA
+  exact h ω hω
+
 /-- Reducing every algorithm drawn from `μ` keeps the memory bound, with the prefix counted in the
 stream length. -/
 theorem SpaceLE.map_reduce {α' β' : Type*} {μ : Randomized σ α β} {m b : ℕ} (p : List α)
     (h : μ.SpaceLE (p.length + m) b) (g : α' → α) (d : β → β') :
-    SpaceLE (μ.map fun A => A.reduce p g d) m b := by
-  intro A' hA'
-  obtain ⟨A, hA, rfl⟩ := (PMF.mem_support_map_iff _ _ _).1 hA'
-  exact (h A hA).reduce p g d
+    SpaceLE (μ.map fun A => A.reduce p g d) m b :=
+  spaceLE_map fun A hA => (h A hA).reduce p g d
 
 end Randomized
 

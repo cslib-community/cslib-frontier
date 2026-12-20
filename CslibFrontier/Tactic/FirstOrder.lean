@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Logics.FirstOrder.Projection
 public import CslibFrontier.Logics.FirstOrder.Reduction.QuantifierFree
 public import CslibFrontier.Tactic.FailureNote
-public import CslibFrontier.Tactic.FirstOrder.Init
 public import CslibFrontier.Tactic.FirstOrder.Simp
 
 /-!
@@ -77,12 +76,14 @@ definition of the relations are unaffected.
 The simprocs unfold a projection of `Interpretation` or `Projection` only when its argument
 unfolds to a structure instance, and a relation definition only when the match on the relation
 symbol reduces, so they never expose auxiliary matchers; for quantifier-freeness, composites are
-unfolded too. `fo_qf` and `fo_iso_closed` share one search, invoking `Aesop.search` directly with
-`FirstOrder` alone and `enableSimp := false`: the default simp set would rewrite the formulas whose
-shape the rules inspect. Optional `fo_qf [defs]` hints are resolved once and added as local
-`Aesop.RuleBuilder.unfoldCore` rules without modifying the global rule set; when no unfold rules
-are present, Aesop's `unfold` normalization pass is disabled as well. Relation symbols are split by
-a safe rule, as Aesop's normalisation rules may not produce several goals.
+unfolded too. `fo_qf` and `fo_iso_closed` share one search: on goals without outer metavariables,
+they first try a direct syntax-directed pass over the `FirstOrder` global rule set, and fall back
+to `Aesop.search` with `FirstOrder` alone and `enableSimp := false` (`useDefaultSimpSet := false`):
+the default simp set would rewrite the formulas whose shape the rules inspect. Optional
+`fo_qf [defs]` hints are resolved once and added as local `Aesop.RuleBuilder.unfoldCore` rules
+without modifying the global rule set; when no unfold rules are present, Aesop's `unfold`
+normalization pass is disabled as well. Relation symbols are split by a safe rule, as Aesop's
+normalisation rules may not produce several goals.
 
 ## References
 
@@ -198,6 +199,7 @@ relation arguments produced by `ProjectionFormula.realize_posLit` and `realize_n
 concrete `![…]` tuples. -/
 simproc ↓ [fo_realize] reduceFunVecCons (fun _ : Fin _ => _) := fun e => do
   let .lam name dom body bi := e | return .continue
+  if (body.find? fun s => s.isAppOfArity ``Matrix.vecCons 5).isNone then return .continue
   let .forallE _ domTy bodyTy _ ← whnfR (← inferType e) | return .continue
   if bodyTy.hasLooseBVars then return .continue
   let .sort (.succ _) ← whnf (← inferType bodyTy) | return .continue
@@ -230,18 +232,40 @@ attribute [aesop safe apply (rule_sets := [FirstOrder])]
 attribute [aesop unsafe 50% apply (rule_sets := [FirstOrder])]
   FirstOrder.Language.BoundedFormula.IsAtomic.isQF
 
+/-- Cheap syntactic check for whether `e` mentions an unfolded interpretation/projection accessor or
+a matcher constant. -/
+private meta def hasUnfoldCandidate (env : Environment) (e : Expr) : Bool :=
+  (e.find? fun
+    | .const n _ =>
+      n == ``Cslib.Logic.FO.Interpretation.domain ||
+      n == ``Cslib.Logic.FO.Interpretation.rel ||
+      n == ``Cslib.Logic.FO.Projection.numeric ||
+      n == ``Cslib.Logic.FO.Projection.rel ||
+      isMatcherCore env n
+    | _ => false).isSome
+
+/-- Unfold concrete interpretation/projection projections and concrete matchers in `target`,
+returning `none` when nothing changes. -/
+private meta def unfoldGoalTarget? (target : Expr) : MetaM (Option Expr) := do
+  let env ← getEnv
+  unless hasUnfoldCandidate env target do return none
+  let target' ← Meta.transform target (post := fun e => do
+    if isUnfoldedProjection e then
+      if let some e ← reduceProjOfInstance? false e then return .visit e
+    if e.consumeMData.getAppFn.constName?.any (isMatcherCore env) then
+      if let .reduced e ← reduceMatcher? e then return .visit e
+    return .continue)
+  if target' == target then return none
+  return some target'
+
 /-- Unfold the domain and relation definitions of concrete interpretations and projections,
 composites included, and reduce concrete `match` expressions exposed by unfolding hints: their
 quantifier-freeness follows from that of the unfolded formulas. -/
 @[aesop norm tactic (rule_sets := [FirstOrder])]
 private meta def unfoldDefinitions : TacticM Unit := liftMetaTactic1 fun goal => do
   let target ← instantiateMVars (← goal.getType)
-  let target' ← Meta.transform target (post := fun e => do
-    if isUnfoldedProjection e then
-      if let some e ← reduceProjOfInstance? false e then return .visit e
-    if let .reduced e ← reduceMatcher? e then return .visit e
-    return .continue)
-  if target' == target then throwError "no interpretation, projection, or matcher to unfold"
+  let some target' ← unfoldGoalTarget? target
+    | throwError "no interpretation, projection, or matcher to unfold"
   goal.replaceTargetDefEq target'
 
 /-- Split a relation symbol of a concrete vocabulary into its constructors. -/
@@ -250,7 +274,8 @@ private meta def casesRelationSymbol : TacticM Unit := withMainContext do
   let goal ← getMainGoal
   for decl in ← getLCtx do
     if decl.isImplementationDetail then continue
-    unless (← instantiateMVars decl.type).isAppOf ``FirstOrder.Language.Relations do continue
+    unless (← instantiateMVars decl.type).consumeMData.isAppOf ``FirstOrder.Language.Relations do
+      continue
     try
       let subgoals ← goal.cases decl.fvarId
       replaceMainGoal (subgoals.map (·.mvarId)).toList
@@ -258,19 +283,201 @@ private meta def casesRelationSymbol : TacticM Unit := withMainContext do
     catch _ => pure ()
   throwError "no relation symbol of a concrete vocabulary"
 
-/-- The search shared by `fo_qf` and `fo_iso_closed`: the Aesop rule set `FirstOrder` alone,
+/-- Strip leading universal binders to inspect a declaration's conclusion head constant. -/
+private meta partial def conclusionHeadName? (e : Expr) : Option Name :=
+  match e.consumeMData with
+  | .forallE _ _ b _ => conclusionHeadName? b
+  | t => t.getAppFn.constName?
+
+/-- Run `act`, returning `none` and restoring `MetaM` state on failure while rethrowing interrupts
+and heartbeat exhaustion. -/
+private meta def tryFastValM {α : Type} (act : MetaM α) : MetaM (Option α) := do
+  let saved ← saveState
+  try return some (← act)
+  catch ex =>
+    if ex.isInterrupt || ex.isMaxHeartbeat then throw ex
+    saved.restore; return none
+
+/-- Run `act`, restoring `MetaM` state on failure while rethrowing interrupts and heartbeat
+exhaustion. -/
+private meta def tryFastM (act : MetaM Unit) : MetaM Bool :=
+  Option.isSome <$> tryFastValM act
+
+mutual
+
+/-- Solve subgoals produced by one syntax-directed `FirstOrder` rule step: solve `Prop` subgoals
+first, synthesize typeclass instances, and verify all deferred non-`Prop` goals are assigned. -/
+private meta partial def solveFastSubgoals (grs : Aesop.GlobalRuleSet) (unfoldDecls : NameSet)
+    (simpCtx? : Option Simp.Context) (depth : Nat) (sgs : List MVarId) : MetaM Unit := do
+  let mut deferred : Array MVarId := #[]
+  for sg in sgs do
+    if ← sg.isAssigned then continue
+    let isDefer ← sg.withContext do
+      let ty ← instantiateMVars (← sg.getType)
+      if (← isClass? ty).isSome then return true
+      return !(← isProp ty)
+    if isDefer then
+      deferred := deferred.push sg
+    else
+      solveFirstOrderFast grs unfoldDecls simpCtx? depth sg
+  for dg in deferred do
+    if ← dg.isAssigned then continue
+    dg.withContext do
+      let ty ← instantiateMVars (← dg.getType)
+      if let some inst ← synthInstance? ty then
+        dg.assign inst
+      else
+        throwError "fast path left unassigned parameter"
+
+/-- Apply one `FirstOrder` `DiscrTree` rule (`apply` or `constructors`) and recurse on subgoals. -/
+private meta partial def tryFirstOrderRule {α : Type} (grs : Aesop.GlobalRuleSet)
+    (unfoldDecls : NameSet) (simpCtx? : Option Simp.Context) (depth : Nat) (goal : MVarId)
+    (r : Aesop.Rule α) : MetaM Bool := do
+  if grs.erased.contains r.name then return false
+  match r.tac with
+  | .apply (.const decl) md =>
+    tryFastM do
+      let sgs ← withTransparency md (goal.applyConst decl)
+      solveFastSubgoals grs unfoldDecls simpCtx? depth sgs
+  | .constructors ctors md =>
+    for ctor in ctors do
+      if ← tryFastM do
+          let sgs ← withTransparency md (goal.applyConst ctor)
+          solveFastSubgoals grs unfoldDecls simpCtx? depth sgs
+      then return true
+    return false
+  | _ => return false
+
+/-- Direct syntax-directed solver over the `FirstOrder` global rule set, avoiding `Aesop` rule-set
+construction and `builtin` rule overhead (`destructProducts`, full-context `assumption`,
+`applyHyps`) on structural quantifier-freeness and isomorphism-closure goals. Falls back cleanly
+to `Aesop.search` if any goal requires general search. -/
+private meta partial def solveFirstOrderFast (grs : Aesop.GlobalRuleSet) (unfoldDecls : NameSet)
+    (simpCtx? : Option Simp.Context) (depth : Nat) (goal : MVarId) : MetaM Unit := do
+  if depth == 0 then throwError "fast path depth exceeded"
+  let (_, goal) ← goal.intros
+  let mut goal := goal
+  let mut target ← goal.withContext do instantiateMVars (← goal.getType)
+  for _ in [0:8] do
+    let mut changed := false
+    if let some simpCtx := simpCtx? then
+      if (target.find? fun | .const n _ => unfoldDecls.contains n | _ => false).isSome then
+        let (e, r) ← goal.withContext do
+          let e ← deltaExpand target unfoldDecls.contains
+          let (r, stats) ← Simp.main e simpCtx
+          Meta.Simp.reportDiag stats.diag
+          return (e, r)
+        if r.expr != target then
+          if e != target then
+            goal ← goal.replaceTargetDefEq e
+          if r.expr != e then
+            goal ← match r.proof? with
+              | some pf => goal.replaceTargetEq r.expr pf
+              | none => goal.replaceTargetDefEq r.expr
+          target := r.expr
+          changed := true
+    if let some target' ← goal.withContext do unfoldGoalTarget? target then
+      let target' ← goal.withContext do
+        zetaReduce (← Core.betaReduce target') (zetaDelta := false)
+      goal ← goal.replaceTargetDefEq target'
+      target := target'
+      changed := true
+    unless changed do break
+  goal.withContext do
+    let lctx ← getLCtx
+    for decl in lctx do
+      if decl.isImplementationDetail then continue
+      if (← instantiateMVars decl.type).consumeMData.isAppOf ``FirstOrder.Language.Relations then
+        if let some sgs ← tryFastValM (goal.cases decl.fvarId) then
+          for sg in sgs do
+            solveFirstOrderFast grs unfoldDecls simpCtx? (depth - 1) sg.mvarId
+          return
+    let target := target.consumeMData
+    if target.isConstOf ``True then
+      goal.assign (mkConst ``True.intro)
+      return
+    if target.isAppOfArity ``And 2 then
+      let sgs ← goal.applyConst ``And.intro
+      solveFastSubgoals grs unfoldDecls simpCtx? (depth - 1) sgs
+      return
+    let safeMatches := (← Aesop.getUnify grs.safeRules.byTarget target).qsort fun a b =>
+      Aesop.Rule.compareByPriorityThenName a b == .lt
+    for r in safeMatches do
+      if r.extra.penalty < 10 then
+        if ← tryFirstOrderRule grs unfoldDecls simpCtx? (depth - 1) goal r then return
+    if let some tgtHead := target.getAppFn.constName? then
+      for decl in lctx do
+        if decl.isImplementationDetail then continue
+        let dHead? := conclusionHeadName? (← instantiateMVars decl.type)
+        if dHead? == some tgtHead then
+          if ← tryFastM do
+              let sgs ← goal.apply decl.toExpr
+              solveFastSubgoals grs unfoldDecls simpCtx? (depth - 1) sgs
+          then return
+        else if dHead? == some ``Cslib.Logic.FO.Interpretation.IsQF then
+          for proj in #[``Cslib.Logic.FO.Interpretation.IsQF.domain,
+              ``Cslib.Logic.FO.Interpretation.IsQF.rel] do
+            if ← tryFastM do
+                let p ← mkAppM proj #[decl.toExpr]
+                let sgs ← goal.apply p
+                solveFastSubgoals grs unfoldDecls simpCtx? (depth - 1) sgs
+            then return
+        else if dHead? == some ``Cslib.Logic.FO.Projection.IsQF then
+          for proj in #[``Cslib.Logic.FO.Projection.IsQF.numeric,
+              ``Cslib.Logic.FO.Projection.IsQF.rel] do
+            if ← tryFastM do
+                let p ← mkAppM proj #[decl.toExpr]
+                let sgs ← goal.apply p
+                solveFastSubgoals grs unfoldDecls simpCtx? (depth - 1) sgs
+            then return
+    for r in safeMatches do
+      if r.extra.penalty ≥ 10 then
+        if ← tryFirstOrderRule grs unfoldDecls simpCtx? (depth - 1) goal r then return
+    let unsafeMatches := (← Aesop.getUnify grs.unsafeRules.byTarget target).qsort fun a b =>
+      Aesop.Rule.compareByPriorityThenName a b == .lt
+    for r in unsafeMatches do
+      if ← tryFirstOrderRule grs unfoldDecls simpCtx? (depth - 1) goal r then return
+    throwError "fast path did not close goal"
+
+end
+
+/-- The search shared by `fo_qf` and `fo_iso_closed`: first attempts a direct syntax-directed pass
+over the global `FirstOrder` rule set, falling back to `Aesop.search` with `FirstOrder` alone,
 without Aesop's simplifier, with optional local rules `extraRules`, appending `note` to its error
 when it fails. -/
 private meta def searchFirstOrder (note : MessageData)
-    (extraRules : Array Aesop.LocalRuleSetMember := #[]) : TacticM Unit :=
+    (extraRules : Array Aesop.LocalRuleSetMember := #[])
+    (unfoldDecls : NameSet := {}) : TacticM Unit :=
   Cslib.Tactic.withFailureNote note do
     let goal ← getMainGoal
+    let hasOuterMVar ← goal.withContext do
+      if (← instantiateMVars (← goal.getType)).hasMVar then return true
+      for decl in ← getLCtx do
+        if decl.isImplementationDetail then continue
+        if (← instantiateMVars decl.type).hasMVar then return true
+        if let some v := decl.value? then
+          if (← instantiateMVars v).hasMVar then return true
+      return false
+    if !hasOuterMVar then
+      let (grs, _, _) ← Aesop.Frontend.getGlobalRuleSet `FirstOrder
+      let simpCtx? ← if unfoldDecls.isEmpty then pure none else
+        some <$> Simp.mkContext (config := { zeta := true, zetaDelta := false, decide := false })
+      if ← tryFastM do
+          solveFirstOrderFast grs unfoldDecls simpCtx? 64 goal
+          unless ← goal.isAssigned do
+            throwError "fast path left goal unassigned"
+          let proof ← instantiateMVars (mkMVar goal)
+          unless (← getMVars proof).isEmpty do
+            throwError "fast path left unassigned metavariables"
+      then
+        replaceMainGoal []
+        return
     goal.withContext do
       let rsNames :=
         (← Aesop.getDefaultRuleSetNames).erase Aesop.defaultRuleSetName |>.insert `FirstOrder
       let rss ← Aesop.Frontend.getGlobalRuleSets rsNames.toArray
       let options : Aesop.Options :=
-        { terminal := true, enableSimp := false, enableUnfold := false }
+        { terminal := true, enableSimp := false, useDefaultSimpSet := false, enableUnfold := false }
       let mut ruleSet ← Aesop.mkLocalRuleSet rss (← options.toOptions')
       for member in extraRules do
         ruleSet := ruleSet.add member
@@ -297,17 +504,24 @@ syntax (name := foIsoClosed) "fo_iso_closed" : tactic
 /-- Elaborate `fo_qf`: resolve any unfold hints, then run the shared search with a note on
 failure. -/
 @[tactic foQF] meta def evalFoQF : Tactic := fun stx => do
-  let extraRules ← match stx with
+  let (extraRules, unfoldDecls) ← match stx with
     | `(tactic| fo_qf [$ids,*]) =>
-      withMainContext <| ids.getElems.mapM fun id => withRef id do
-        let decl ← realizeGlobalConstNoOverloadWithInfo id
-        Aesop.RuleBuilder.unfoldCore decl
-    | `(tactic| fo_qf) => pure #[]
+      withMainContext do
+        let mut rules := #[]
+        let mut decls : NameSet := {}
+        for id in ids.getElems do
+          let (rule, decl) ← withRef id do
+            let decl ← realizeGlobalConstNoOverloadWithInfo id
+            pure (← Aesop.RuleBuilder.unfoldCore decl, decl)
+          rules := rules.push rule
+          decls := decls.insert decl
+        pure (rules, decls)
+    | `(tactic| fo_qf) => pure (#[], {})
     | _ => throwUnsupportedSyntax
   searchFirstOrder m!"fo_qf proves quantifier-freeness from the rules of the Aesop rule set \
     `FirstOrder` and hypotheses. Use `fo_qf [defs]` to unfold a local definition, assume `IsQF` \
     for an abstract formula or interpretation, or register a lemma for a new combinator with \
-    `@[aesop safe apply (rule_sets := [FirstOrder])]`." extraRules
+    `@[aesop safe apply (rule_sets := [FirstOrder])]`." extraRules unfoldDecls
 
 /-- Elaborate `fo_iso_closed`: the shared search, with a note on failure. -/
 @[tactic foIsoClosed] meta def evalFoIsoClosed : Tactic := fun _ =>

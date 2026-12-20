@@ -97,14 +97,9 @@ private theorem trace_eq_sum_eigenvalues_re {H : Matrix ι ι ℂ} (hH : H.IsHer
     H.trace.re = ∑ i : ι, hH.eigenvalues i := by
   simpa [Complex.re_sum] using congrArg Complex.re hH.trace_eq_sum_eigenvalues
 
-private theorem traceNorm_of_posSemidef {A : Matrix ι ι ℂ} (hA : A.PosSemidef) :
-    A.traceNorm = A.trace.re := by
-  rw [hA.isHermitian.traceNorm_eq_sum_abs_eigenvalues, trace_eq_sum_eigenvalues_re hA.isHermitian]
-  refine Finset.sum_congr rfl fun i _ => abs_of_nonneg (hA.eigenvalues_nonneg i)
-
 private theorem traceNorm_pureState (u : EuclideanSpace ℂ ι) :
     (pureState u).traceNorm = ‖u‖ ^ 2 := by
-  rw [traceNorm_of_posSemidef (posSemidef_pureState u), trace_pureState]
+  rw [(posSemidef_pureState u).traceNorm_eq_trace_re, trace_pureState]
   norm_cast
 
 private theorem posSemidef_one_sub_sqrt {Λ : Matrix ι ι ℂ}

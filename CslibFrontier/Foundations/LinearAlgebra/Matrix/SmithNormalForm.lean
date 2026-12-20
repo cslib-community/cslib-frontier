@@ -8,9 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.LinearAlgebra.HermiteNormalFormPIDModulesAndJordanChevalley
+public import CslibFrontier.Foundations.LinearAlgebra.HermiteNormalForm.HermiteAndSmith
+public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.CauchyBinet
+import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
+import Mathlib.RingTheory.Ideal.BigOperators
 
 /-!
 # Smith Normal Form, Determinantal Divisors, and Lattice Consequences
@@ -21,7 +24,7 @@ characterization and uniqueness up to unit associates, and its classical Diophan
 consequences.
 
 Building on `smith_normal_form_pid` and `smithDiagMatrix` from
-`CslibFrontier.Foundations.LinearAlgebra.HermiteNormalFormPIDModulesAndJordanChevalley` and
+`CslibFrontier.Foundations.LinearAlgebra.HermiteNormalForm.HermiteAndSmith` and
 `Matrix.det_mul_eq_sum_powersetCard` from
 `CslibFrontier.Foundations.LinearAlgebra.Matrix.CauchyBinet`,
 this module provides full-length `Fin (min m n)` Smith diagonal factorizations (allowing trailing
@@ -260,7 +263,7 @@ theorem smithNormalForm_associated_unique {R : Type u} [CommRing R] [IsDomain R]
         (∏ r : Fin i.val, d ⟨r.val, lt_trans r.isLt i.isLt⟩) = 0 → d i = 0 := fun hdvd h0 => by
       obtain ⟨r, _, hr⟩ := Finset.prod_eq_zero_iff.mp h0
       exact zero_dvd_iff.mp (hr ▸ hdvd ⟨r.val, lt_trans r.isLt i.isLt⟩ i (Nat.le_of_lt r.isLt))
-    have hΔ2 : Δ₂ = 0 := (associated_zero_iff_eq_zero Δ₂).mp (hΔ1 ▸ hprev).symm
+    have hΔ2 : Δ₂ = 0 := associated_zero_iff.mp (hΔ1 ▸ hprev).symm
     rw [hzero hdvd₁ hΔ1, hzero hdvd₂ hΔ2]
   · obtain ⟨u, hu⟩ := hprev
     obtain ⟨v, hv⟩ := hnext

@@ -8,86 +8,74 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Crypto.Protocols.MPC.GMW.FixedDDH
-public import CslibFrontier.Crypto.Protocols.MPC.MaskedOT.DDHProb
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.BitString
+public import CslibFrontier.Crypto.Protocols.MPC.GMW.ProbDDH.Composition
+public import CslibFrontier.Crypto.Protocols.MPC.GMW.ProbDDH.Encodings
+public import CslibFrontier.Crypto.Protocols.MPC.GMW.ProbDDH.StepPPT
 
-import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Computability.Probabilistic.Sampling.BitString
 import CslibFrontier.Tactic.Negligible
 
 /-!
 # Plain-Model Fair-Coin `PrimeOrderGroupFamily` DDH-OT Composition for GMW
 
 Concrete setup-averaged fair-coin reduction step toward #1212 (and #5293 for efficiency
-certification): composes the group-OT-hybrid GMW protocols
-(`gmwGroupOTProtocol`, `gmwGroupOTRandomizedProtocol`,
-`CslibFrontier.Crypto.Protocols.MPC.GMW.OTBridge`) with the fair-coin bit-string DDH oblivious
-transfer protocol `F.ddhOTProbProtocol nSec d` of a `PrimeOrderGroupFamily` `F`
-(`CslibFrontier.Crypto.Protocols.MPC.DDHOT.Simulators`,
-`CslibFrontier.Crypto.Protocols.MPC.MaskedOT.DDHProb`) in `noOracleWorld`:
+certification): re-exports the modular composition and uniform strict-PPT certification layers in
+`CslibFrontier/Crypto/Protocols/MPC/GMW/ProbDDH/` and instantiates them for deterministic and
+randomized Boolean-circuit GMW protocols (`gmwGroupOTProtocol`, `gmwGroupOTRandomizedProtocol`,
+`CslibFrontier.Crypto.Protocols.MPC.GMW.OTBridge`) composed with `F.ddhOTProbProtocol nSec d`
+(`CslibFrontier.Crypto.Protocols.MPC.MaskedOT.DDHProb`) in `noOracleWorld`:
 
-1. **Static sender-round indexing (`senderOracleRounds`)**: indexes oracle rounds with corrupted
-   sender sub-coalition `{0}`, complementing `receiverOracleRounds`
-   (`CslibFrontier.Crypto.Protocols.MPC.GMW.FixedDDH`) and the all-coalition fair-coin DDH-OT
-   simulator dispatcher `F.ddhOTProbSimAll` (`CslibFrontier.Crypto.Protocols.MPC.DDHOT.Simulators`).
-2. **Setup-averaged composition bound (`advantage_bind_compose_ddhOTProb_le`)**: for any family of
-   `otSpec (F.Carrier d)`-hybrid protocols over `Schedule.compose (fun _ => seqBatchOTSchedule 1 _)
-   sc₀` (for arbitrary base OT message type `M`) composed with `F.ddhOTProbProtocol nSec d`, bounds
-   `setupSemiHonestAdvantage` (`CslibFrontier.Crypto.Protocols.MPC.Advantage`) by the sum over
-   `receiverOracleRounds I sc₀` of the `F.ddhRealGame` vs `F.ddhRandomGame` advantages of
-   `F.roundEnvToDDHDistinguisher` plus `|senderOracleRounds I sc₀| * (2 / 2 ^ nSec) +
-   |receiverOracleRounds I sc₀| * (14 / 2 ^ nSec)`.
-3. **Plain-model fair-coin DDH-GMW (`gmwDDHOTProbProtocol`, `gmwDDHOTProbRandomizedProtocol`)**:
-   instantiates the bound for deterministic Boolean circuits (all static coalitions `I`) and
-   randomized Boolean circuits (all proper static coalitions `I ≠ Finset.univ`), together with the
-   unconditional statistical bound and `Negligible` corollary when `receiverOracleRounds = ∅`
-   (`advantage_gmwDDHOTProb_of_receiverRounds_empty`,
-   `negligible_advantage_gmwDDHOTProb_of_receiverRounds_empty`, `advantage_gmwDDHOTProb_empty`).
+* `CslibFrontier.Crypto.Protocols.MPC.GMW.ProbDDH.Composition`: static round-coalition indexing
+  (`senderOracleRounds`, `AllReflOracleRounds`) and setup-averaged composition bounds
+  (`advantage_bind_compose_ddhOTProb_le`, `advantage_bind_compose_ddhOTProb_le_mul_hybrid`,
+  reflexive-oracle bounds).
+* `CslibFrontier.Crypto.Protocols.MPC.GMW.ProbDDH.Encodings` &
+  `CslibFrontier.Crypto.Protocols.MPC.GMW.ProbDDH.StepPPT`: composed view encodings
+  (`encDDHOTComposedGuessInput`), `OTBoolStepsPolyTime`, and uniform strict-PPT certificates
+  (`isPPT_ddhOTProbRoundEnvProg`, `isPPT_ddhOTProbHybridDistinguisher`,
+  `ddhOTProbRoundGuessSampler`, `DDH.negligible_setupSemiHonestAdvantage_compose_bitOT_ddhOTProb`).
+* This module: `gmwDDHOTProbProtocol`, `gmwDDHOTProbRandomizedProtocol`, concrete setup-averaged
+  and unconditional statistical bounds, GMW coin/message encodings and PPT witnesses, and
+  fixed-circuit asymptotic `DDH` security corollaries.
 
 ## Scope and modeling boundaries
 
-This module proves concrete setup-averaged black-box reduction steps (`noOracleWorld`) holding
-unconditionally for arbitrary unbounded distinguishers `D` with unrestricted `ProbComp` simulators
-and no `IsPPTOn` efficiency certificate for `composeRoundEnvProg` (tracked under #1212, #5293,
-and #6045; not computational PPT completeness or `ProtocolFamily.SemiHonestSecure`). The only
-asymptotic `Negligible` theorem here (`negligible_advantage_gmwDDHOTProb_of_receiverRounds_empty`)
-covers the unconditional statistical `receiverOracleRounds = ∅` case where no DDH assumption or PPT
-certificate is needed.
+The concrete black-box reduction steps (`advantage_bind_compose_ddhOTProb_le`,
+`advantage_gmwDDHOTProb_le`, `advantage_gmwDDHOTProbRandomized_le`) hold unconditionally for
+arbitrary unbounded distinguishers `D` with unrestricted `ProbComp` simulators. Under `F.DDH setup`,
+`DDH.negligible_advantage_gmwDDHOTProb` and `DDH.negligible_advantage_gmwDDHOTProbRandomized`
+establish asymptotic `Negligible` security for fixed-circuit deterministic and randomized
+plain-model fair-coin DDH-GMW against uniform strict-PPT distinguishers on
+`encDDHOTComposedGuessInput` (fixed-circuit `setupSemiHonestAdvantage` steps toward #1212 and
+#5293, not uniform circuit-family `ProtocolFamily.SemiHonestSecure` with PPT simulator
+certification).
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.MPC.senderOracleRounds`: oracle round indices with sub-coalition `{0}`.
-* `Cslib.Crypto.Protocols.MPC.AllReflOracleRounds`: predicate for schedules whose oracle rounds
-  preserve party slot indices.
-* `Cslib.Crypto.Protocols.MPC.ddhOTProbRoundEnvProg`: programmatic `j`-th hybrid round environment
-  for composing an `otSpec (F.Carrier d)`-hybrid protocol family with `F.ddhOTProbProtocol`.
 * `Cslib.Crypto.Protocols.MPC.gmwDDHOTProbProtocol`,
-  `Cslib.Crypto.Protocols.MPC.gmwDDHOTProbSim`: deterministic plain-model fair-coin DDH-GMW
-  protocol and simulator.
-* `Cslib.Crypto.Protocols.MPC.gmwDDHOTProbRandomizedProtocol`,
-  `Cslib.Crypto.Protocols.MPC.gmwDDHOTProbRandomizedSim`: randomized plain-model fair-coin DDH-GMW
-  protocol and simulator.
+  `Cslib.Crypto.Protocols.MPC.gmwDDHOTProbSim`,
+  `Cslib.Crypto.Protocols.MPC.gmwDDHOTProbRandomizedProtocol`,
+  `Cslib.Crypto.Protocols.MPC.gmwDDHOTProbRandomizedSim`,
+  `Cslib.Crypto.Protocols.MPC.GMWOT14Coins`,
+  `Cslib.Crypto.Protocols.MPC.GMWOT12CoinsWith`,
+  `Cslib.Crypto.Protocols.MPC.gmwOT12MessageEncodings`,
+  `Cslib.Crypto.Protocols.MPC.gmwOT12CoinsEnc`,
+  `Cslib.Crypto.Protocols.MPC.gmwOT12RandomizedCoinsEnc`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.MPC.allReflOracleRounds_replicate_refl`,
-  `Cslib.Crypto.Protocols.MPC.allReflOracleRounds_compose`,
-  `Cslib.Crypto.Protocols.MPC.nthOracleSubCoalition_of_allReflOracleRounds`,
-  `Cslib.Crypto.Protocols.MPC.receiverOracleRounds_of_allReflOracleRounds`:
-  reflexive-oracle schedule tracking for 2-party protocols.
-* `Cslib.Crypto.Protocols.MPC.advantage_bind_compose_ddhOTProb_le`,
-  `Cslib.Crypto.Protocols.MPC.advantage_bind_compose_ddhOTProb_refl_le_add`,
-  `Cslib.Crypto.Protocols.MPC.advantage_bind_compose_ddhOTProb_refl_le`: general setup-averaged
-  fair-coin DDH-OT composition bounds for `seqBatchOTSchedule 1` and `AllReflOracleRounds`
-  protocols.
 * `Cslib.Crypto.Protocols.MPC.advantage_gmwDDHOTProb_le`,
-  `Cslib.Crypto.Protocols.MPC.advantage_gmwDDHOTProbRandomized_le`: concrete setup-averaged
-  reduction bounds for deterministic and randomized fair-coin DDH-GMW.
-* `Cslib.Crypto.Protocols.MPC.advantage_gmwDDHOTProb_of_receiverRounds_empty`,
+  `Cslib.Crypto.Protocols.MPC.advantage_gmwDDHOTProb_of_receiverRounds_empty`,
   `Cslib.Crypto.Protocols.MPC.negligible_advantage_gmwDDHOTProb_of_receiverRounds_empty`,
-  `Cslib.Crypto.Protocols.MPC.advantage_gmwDDHOTProb_empty`: unconditional statistical sender-only
-  and empty-coalition bounds.
+  `Cslib.Crypto.Protocols.MPC.advantage_gmwDDHOTProb_empty`,
+  `Cslib.Crypto.Protocols.MPC.advantage_gmwDDHOTProbRandomized_le`,
+  `Cslib.Crypto.Protocols.MPC.isPPTOn_gmwOT12SampleCoins`,
+  `Cslib.Crypto.Protocols.MPC.isPPTOn_gmwOT12RandomizedSampleCoins`,
+  `Cslib.Crypto.Protocols.MPC.otBoolStepsPolyTime_gmwOT12`,
+  `Cslib.Crypto.Protocols.MPC.otBoolStepsPolyTime_gmwOT12Randomized`,
+  `Cslib.Crypto.Protocols.MPC.DDH.negligible_advantage_gmwDDHOTProb`,
+  `Cslib.Crypto.Protocols.MPC.DDH.negligible_advantage_gmwDDHOTProbRandomized`.
 
 ## References
 
@@ -110,440 +98,6 @@ open Cslib Cslib.Crypto Cslib.Probability Cslib.Circuits
 open Cslib.Crypto.Protocols.MPC.Composition
 open scoped NNReal
 
-/-! ### Static Sender/Receiver Round Indexing under `seqBatchOTSchedule 1` -/
-
-/-- Oracle round indices `j < sc.oracleRounds` whose sub-coalition is `{0}` (corrupted sender). -/
-@[expose] def senderOracleRounds {m : ℕ} {G : Type} (I : Finset (Fin m))
-    (sc : Schedule m (otSpec G)) : Finset ℕ :=
-  (Finset.range sc.oracleRounds).filter fun j => nthOracleSubCoalition I sc j = some {0}
-
-private theorem nthOracleSubCoalition_compose_one {m : ℕ} {M G : Type} (I : Finset (Fin m))
-    (sc : Schedule m (otSpec M)) (j : ℕ) :
-    nthOracleSubCoalition I (Schedule.compose (fun _ => seqBatchOTSchedule 1 G) sc) j =
-      nthOracleSubCoalition I sc j := by
-  induction sc generalizing j with
-  | nil => rfl
-  | cons step rest ih =>
-    cases step with
-    | message s r T => exact ih j
-    | oracle op parties =>
-      cases j with
-      | zero =>
-        change some (subCoalition ((Function.Embedding.refl (Fin 2)).trans parties) I) =
-          some (subCoalition parties I)
-        rfl
-      | succ j' => exact ih j'
-
-private theorem nthOracleSubCoalition_empty_ne_singleton {m : ℕ} {G : Type}
-    (sc : Schedule m (otSpec G)) (j : ℕ) (p : Fin 2) :
-    nthOracleSubCoalition (∅ : Finset (Fin m)) sc j ≠ some {p} := by
-  induction sc generalizing j with
-  | nil => rintro ⟨⟩
-  | cons step rest ih =>
-    cases step with
-    | message _ _ _ => exact ih j
-    | oracle _ parties =>
-      cases j with
-      | zero =>
-        intro h
-        have hp : p ∈ subCoalition parties (∅ : Finset (Fin m)) := by
-          rw [Option.some.inj h]
-          exact Finset.mem_singleton_self p
-        simp [subCoalition] at hp
-      | succ j' => exact ih j'
-
-/-- When `I = ∅`, no oracle round has corrupted receiver `{1}`. -/
-@[simp] theorem receiverOracleRounds_empty {m : ℕ} {G : Type} (sc : Schedule m (otSpec G)) :
-    receiverOracleRounds (∅ : Finset (Fin m)) sc = ∅ := by
-  simp [receiverOracleRounds, nthOracleSubCoalition_empty_ne_singleton]
-
-/-- When `I = ∅`, no oracle round has corrupted sender `{0}`. -/
-@[simp] theorem senderOracleRounds_empty {m : ℕ} {G : Type} (sc : Schedule m (otSpec G)) :
-    senderOracleRounds (∅ : Finset (Fin m)) sc = ∅ := by
-  simp [senderOracleRounds, nthOracleSubCoalition_empty_ne_singleton]
-
-/-- A schedule whose oracle rounds all preserve slot indices (`(parties s).val = s.val`). -/
-@[expose] def AllReflOracleRounds {m : ℕ} {spec : MultiOracleSpec} (sc : Schedule m spec) : Prop :=
-  ∀ r ∈ sc, ∀ (op : spec.Op) (parties : Fin (spec.arity op) ↪ Fin m),
-    r = .oracle op parties → ∀ s : Fin (spec.arity op), (parties s).val = s.val
-
-/-- `AllReflOracleRounds` holds for `List.replicate k (.oracle op parties)` when `parties`
-preserves slot indices. -/
-theorem allReflOracleRounds_replicate_refl {m : ℕ} {spec : MultiOracleSpec} (k : ℕ) (op : spec.Op)
-    (parties : Fin (spec.arity op) ↪ Fin m) (hp : ∀ s, (parties s).val = s.val) :
-    AllReflOracleRounds (List.replicate k (Round.oracle op parties)) := by
-  intro r hr op' parties' heq s
-  rw [List.eq_of_mem_replicate hr] at heq
-  cases heq
-  exact hp s
-
-/-- `AllReflOracleRounds` is preserved by `Schedule.compose`. -/
-theorem allReflOracleRounds_compose {m : ℕ} {spec₁ spec₂ : MultiOracleSpec}
-    {sc₁ : Schedule m spec₁} {sc₂ : (op : spec₁.Op) → Schedule (spec₁.arity op) spec₂}
-    (h₁ : AllReflOracleRounds sc₁) (h₂ : ∀ op, AllReflOracleRounds (sc₂ op)) :
-    AllReflOracleRounds (Schedule.compose sc₂ sc₁) := by
-  induction sc₁ with
-  | nil => intro r hr; cases hr
-  | cons r rs ih =>
-    have hrest : AllReflOracleRounds rs := fun r' hr' => h₁ r' (List.mem_cons_of_mem _ hr')
-    cases r with
-    | message sender receiver Msg =>
-      intro r' hr' op' parties heq
-      rcases List.mem_cons.mp hr' with rfl | hmem
-      · cases heq
-      · exact ih hrest r' hmem op' parties heq
-    | oracle op parties =>
-      have hp := h₁ (.oracle op parties) List.mem_cons_self op parties rfl
-      intro r' hr' op' parties' heq s
-      rcases List.mem_append.mp hr' with hmem | hmem
-      · rcases List.mem_map.mp hmem with ⟨r₀, hr₀, rfl⟩
-        cases r₀ with
-        | message _ _ _ => cases heq
-        | oracle op₀ parties₀ =>
-          cases heq
-          change (parties (parties₀ s)).val = s.val
-          rw [hp (parties₀ s)]
-          exact h₂ op _ hr₀ _ _ rfl s
-      · exact ih hrest r' hmem op' parties' heq s
-
-/-- Under `AllReflOracleRounds`, every `otSpec G` oracle round `j < sc.oracleRounds` has static
-sub-coalition `some I`. -/
-theorem nthOracleSubCoalition_of_allReflOracleRounds {G : Type} {sc : Schedule 2 (otSpec G)}
-    (hrefl : AllReflOracleRounds sc) (I : Finset (Fin 2)) (j : ℕ) :
-    nthOracleSubCoalition I sc j = if j < sc.oracleRounds then some I else none := by
-  induction sc generalizing j with
-  | nil => simp [Schedule.oracleRounds]; rfl
-  | cons r rs ih =>
-    have hrest : AllReflOracleRounds rs := fun r' hr' => hrefl r' (List.mem_cons_of_mem _ hr')
-    cases r with
-    | message sender receiver Msg => exact ih hrest j
-    | oracle op parties =>
-      have hp : parties = Function.Embedding.refl (Fin 2) :=
-        Function.Embedding.ext fun s => Fin.ext
-          (hrefl (.oracle op parties) List.mem_cons_self op parties rfl s)
-      subst hp
-      cases j with
-      | zero =>
-        change some (subCoalition (Function.Embedding.refl (Fin 2)) I) =
-          if 0 < Schedule.oracleRounds rs + 1 then some I else none
-        rw [ite_eq_left (Nat.zero_lt_succ _)]
-        congr 1
-        ext s
-        simp [subCoalition]
-      | succ j =>
-        change nthOracleSubCoalition I rs j =
-          if j + 1 < Schedule.oracleRounds rs + 1 then some I else none
-        simpa only [Nat.succ_lt_succ_iff] using ih hrest j
-
-/-- Under `AllReflOracleRounds`, `receiverOracleRounds I sc` is `Finset.range sc.oracleRounds` when
-`I = {1}` and `∅` otherwise. -/
-theorem receiverOracleRounds_of_allReflOracleRounds {G : Type} {sc : Schedule 2 (otSpec G)}
-    (hrefl : AllReflOracleRounds sc) (I : Finset (Fin 2)) :
-    receiverOracleRounds I sc = if I = {1} then Finset.range sc.oracleRounds else ∅ := by
-  ext j
-  simp only [receiverOracleRounds, Finset.mem_filter, Finset.mem_range]
-  by_cases hI : I = {1}
-  · simp [hI, nthOracleSubCoalition_of_allReflOracleRounds hrefl]
-  · simp only [hI, ↓reduceIte, Finset.notMem_empty, iff_false, not_and]
-    intro hj
-    rw [nthOracleSubCoalition_of_allReflOracleRounds hrefl, ite_eq_left hj]
-    exact fun h => hI (Option.some.inj h)
-
-/-! ### Setup-Averaged Fair-Coin DDH-OT Composition -/
-
-private theorem sum_receiver_sender_eq_range_static (R : ℕ)
-    (sub : ℕ → Option (Finset (Fin 2))) (ddh : ℕ → ℝ≥0) (cS cR : ℝ≥0) :
-    (∑ j ∈ (Finset.range R).filter (fun j => sub j = some {1}), ddh j) +
-        (((Finset.range R).filter (fun j => sub j = some {0})).card : ℝ≥0) * cS +
-        (((Finset.range R).filter (fun j => sub j = some {1})).card : ℝ≥0) * cR =
-      ∑ j ∈ Finset.range R,
-        (if sub j = some {1} then ddh j + cR else if sub j = some {0} then cS else 0) := by
-  have hdisj : ∀ j ∈ Finset.range R,
-      (if sub j = some {1} then ddh j + cR else if sub j = some {0} then cS else 0) =
-      (if sub j = some {1} then ddh j else 0) +
-      (if sub j = some {0} then cS else 0) +
-      (if sub j = some {1} then cR else 0) := fun j _ => by
-    by_cases h1 : sub j = some {1} <;> by_cases h0 : sub j = some {0} <;> simp [h1, h0]
-  rw [Finset.sum_congr rfl hdisj, Finset.sum_add_distrib, Finset.sum_add_distrib]
-  simp only [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul]
-
-/-- Programmatic `j`-th hybrid round environment for composing a family `P` of
-`otSpec (F.Carrier d)`-hybrid protocols with `F.ddhOTProbProtocol`. -/
-@[expose] noncomputable def ddhOTProbRoundEnvProg (F : PrimeOrderGroupFamily)
-    {m : ℕ} {sc₁ : (d : F.Desc) → Schedule m (otSpec (F.Carrier d))}
-    {In Coins₁ Out : F.Desc → Fin m → Type}
-    (P : (d : F.Desc) → Protocol m (otSpec (F.Carrier d)) (sc₁ d) (In d) (Coins₁ d) (Out d))
-    (I : Finset (Fin m)) (x : (n : ℕ) → (d : F.Desc) → (i : Fin m) → In d i)
-    (D : (n : ℕ) → (d : F.Desc) →
-      ((i : I) → PartyView (In d)
-        (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
-          (Coins₁ d) (sc₁ d))
-        (Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d)) (sc₁ d)) i) ×
-      ((i : Fin m) → Out d i) → ProbComp Bool)
-    (j n : ℕ) (d : F.Desc) :
-    ProbComp (Bool ⊕ RoundChallenge (spec₁ := otSpec (F.Carrier d))
-      (fun _ => ddhOTSchedule (F.Carrier d))
-      (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))) :=
-  composeRoundEnvProg (P d) (otWorld (F.Carrier d))
-    (fun _ J q => (F.ddhOTProbProtocol n d).realJointProg noOracleWorld J q)
-    (fun _ => F.ddhOTProbSimAll n d) I (x n d) (D n d) j
-
-private theorem setupSemiHonestAdvantage_eq_zero_of_support (F : PrimeOrderGroupFamily)
-    (setup : PMF F.Desc) {m : ℕ} {sc₁ : (d : F.Desc) → Schedule m (otSpec (F.Carrier d))}
-    {In Coins₁ Out : F.Desc → Fin m → Type}
-    (P : (d : F.Desc) → Protocol m (otSpec (F.Carrier d)) (sc₁ d) (In d) (Coins₁ d) (Out d))
-    (f : (d : F.Desc) → Functionality m (In d) (Out d)) (I : Finset (Fin m))
-    (S₁ : (d : F.Desc) → CoalitionSimulator (sc₁ d) (In d) (Coins₁ d) (Out d) I)
-    (x : (d : F.Desc) → (i : Fin m) → In d i)
-    (hP : ∀ d ∈ setup.support, ProbComp.eval (idealJoint (f d) I (S₁ d) (x d)) =
-      (P d).realJoint (otWorld (F.Carrier d)) I (x d))
-    (D : (d : F.Desc) → ((i : I) → PartyView (In d) (Coins₁ d) (sc₁ d) i) ×
-      ((i : Fin m) → Out d i) → ProbComp Bool) :
-    setupSemiHonestAdvantage setup P (fun d => otWorld (F.Carrier d)) f I S₁ x D = 0 := by
-  unfold setupSemiHonestAdvantage
-  rw [PMF.bind_congr_on_support setup _ _ fun d hd => by rw [hP d hd], Game.advantage_self]
-
-private theorem advantage_ddhOTProb_roundGame_ne_receiver_le (F : PrimeOrderGroupFamily)
-    (setup : PMF F.Desc) (nSec : ℕ) (subJ : Option (Finset (Fin 2))) (hrecv : subJ ≠ some {1})
-    (env : (d : F.Desc) → PMF (Bool ⊕ RoundChallenge
-      (spec₁ := otSpec (F.Carrier d)) (spec₂ := noOracleSpec)
-      (fun _ => ddhOTSchedule (F.Carrier d))
-      (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))))
-    (hcoal : ∀ d c, Sum.inr c ∈ (env d).support → subJ = some c.coalition) :
-    Game.advantage
-      (setup.bind fun d => (env d).bind (roundGame fun op J q =>
-        ProbComp.eval (idealJoint (otWorld (F.Carrier d) op) J (F.ddhOTProbSimAll nSec d J) q)))
-      (setup.bind fun d => (env d).bind (roundGame fun _ J q =>
-        (F.ddhOTProbProtocol nSec d).realJoint noOracleWorld J q)) ≤
-      if subJ = some {0} then (2 / 2 ^ nSec : ℝ≥0) else 0 := by
-  peel_binds d r
-  cases r with
-  | inl b => simp [roundGame]
-  | inr c =>
-    by_cases hsend : subJ = some {0}
-    · rcases c with ⟨op, J, query, guess⟩
-      obtain rfl : J = {0} := Option.some.inj ((hcoal d _ r_mem).symm.trans hsend)
-      simpa only [hsend, ↓reduceIte, roundGame, Sum.elim_inr, otWorld, semiHonestAdvantage,
-        ProbComp.eval_bind, F.ddhOTProbSimAll_sender] using
-        F.semiHonestAdvantage_ddhOTProb_sender_le nSec d query guess
-    · simpa only [hsend, ↓reduceIte, roundGame, Sum.elim_inr, otWorld,
-        F.idealJoint_ddhOTProbSimAll_eq_realJoint_of_ne nSec d
-          (fun h1 => hrecv ((hcoal d c r_mem).trans (congrArg some h1)))
-          (fun h0 => hsend ((hcoal d c r_mem).trans (congrArg some h0))) c.query] using
-        (Game.advantage_self _).le
-
-private theorem advantage_bind_compose_ddhOTProb_static_le (F : PrimeOrderGroupFamily)
-    (setup : ℕ → PMF F.Desc) (nSec R : ℕ)
-    {m : ℕ} {sc₁ : (d : F.Desc) → Schedule m (otSpec (F.Carrier d))}
-    {In Coins₁ Out : F.Desc → Fin m → Type}
-    (P : (d : F.Desc) → Protocol m (otSpec (F.Carrier d)) (sc₁ d) (In d) (Coins₁ d) (Out d))
-    (f : (d : F.Desc) → Functionality m (In d) (Out d)) (I : Finset (Fin m))
-    (S₁ : (d : F.Desc) → CoalitionSimulator (sc₁ d) (In d) (Coins₁ d) (Out d) I)
-    (x : (n : ℕ) → (d : F.Desc) → (i : Fin m) → In d i)
-    (hR : ∀ d, (sc₁ d).oracleRounds ≤ R)
-    (sub : ℕ → Option (Finset (Fin 2)))
-    (hsub : ∀ d j J, nthOracleSubCoalition I (sc₁ d) j = some J → sub j = some J)
-    (D : (n : ℕ) → (d : F.Desc) →
-      ((i : I) → PartyView (In d)
-        (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
-          (Coins₁ d) (sc₁ d))
-        (Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d)) (sc₁ d)) i) ×
-      ((i : Fin m) → Out d i) → ProbComp Bool) :
-    setupSemiHonestAdvantage (setup nSec)
-        (fun d => (P d).compose fun _ => F.ddhOTProbProtocol nSec d) (fun _ => noOracleWorld) f I
-        (fun d => composeSim (P d) (S₁ d) (fun _ => F.ddhOTProbSimAll nSec d)) (x nSec)
-        (D nSec) ≤
-      setupSemiHonestAdvantage (setup nSec) P (fun d => otWorld (F.Carrier d)) f I S₁ (x nSec)
-          (fun d => composeDistinguisher (P d) (fun _ => F.ddhOTProbSimAll nSec d) I (x nSec d)
-            (D nSec d)) +
-        ((∑ j ∈ (Finset.range R).filter (fun j => sub j = some {1}),
-          Game.advantage
-            (F.ddhRealGame setup
-              (F.roundEnvToDDHDistinguisher (ddhOTProbRoundEnvProg F P I x D j)) nSec)
-            (F.ddhRandomGame setup
-              (F.roundEnvToDDHDistinguisher (ddhOTProbRoundEnvProg F P I x D j)) nSec)) +
-          (((Finset.range R).filter (fun j => sub j = some {0})).card : ℝ≥0) * (2 / 2 ^ nSec) +
-          (((Finset.range R).filter (fun j => sub j = some {1})).card : ℝ≥0) *
-            (14 / 2 ^ nSec)) := by
-  let E := ddhOTProbRoundEnvProg F P I x D
-  let env (j : ℕ) (d : F.Desc) := composeRoundEnv (P d) (otWorld (F.Carrier d)) noOracleWorld
-    (fun _ => F.ddhOTProbProtocol nSec d) (fun _ => F.ddhOTProbSimAll nSec d)
-    I (x nSec d) (D nSec d) j
-  let idealG (d : F.Desc) := roundGame fun op J q =>
-    ProbComp.eval (idealJoint (otWorld (F.Carrier d) op) J (F.ddhOTProbSimAll nSec d J) q)
-  let H (j : ℕ) : Game := (setup nSec).bind fun d => (env j d).bind (idealG d)
-  have houter : Game.advantage ((setup nSec).bind fun d => (ProbComp.eval (idealJoint (f d) I
-        (composeSim (P d) (S₁ d) (fun _ => F.ddhOTProbSimAll nSec d)) (x nSec d))).bind
-        fun r => ProbComp.eval (D nSec d r)) (H 0) =
-      setupSemiHonestAdvantage (setup nSec) P (fun d => otWorld (F.Carrier d)) f I S₁ (x nSec)
-        (fun d => composeDistinguisher (P d) (fun _ => F.ddhOTProbSimAll nSec d) I (x nSec d)
-          (D nSec d)) := by
-    unfold setupSemiHonestAdvantage H env idealG
-    exact congrArg₂ Game.advantage
-      (congrArg _ (funext fun d => by
-        rw [← ProbComp.eval_bind, eval_idealJoint_composeSim_bind, ProbComp.eval_bind]))
-      (congrArg _ (funext fun d => composeRoundEnv_zero_bind_roundGame _ _ _ _ _ _ _ _))
-  have hreal : ((setup nSec).bind fun d =>
-        (((P d).compose fun _ => F.ddhOTProbProtocol nSec d).realJoint
-          noOracleWorld I (x nSec d)).bind fun r => ProbComp.eval (D nSec d r)) = H R :=
-    congrArg _ (funext fun d =>
-      (composeRoundEnv_bind_roundGame_of_oracleRounds_le _ _ _ _ _ _ _ _ _ (hR d)).symm)
-  rw [setupSemiHonestAdvantage, hreal]
-  refine (Game.advantage_triangle _ (H 0) _).trans (add_le_add houter.le ?_)
-  refine (Game.advantage_hybrid_le_sum H R).trans ?_
-  rw [sum_receiver_sender_eq_range_static]
-  refine Finset.sum_le_sum fun j _ => ?_
-  rw [show H (j + 1) = (setup nSec).bind fun d => (env j d).bind (roundGame fun _ J q =>
-      (F.ddhOTProbProtocol nSec d).realJoint noOracleWorld J q) from
-    congrArg (setup nSec).bind (funext fun d =>
-      composeRoundEnv_succ_bind_roundGame _ _ _ _ _ _ _ _ _)]
-  have heval (d : F.Desc) : ProbComp.eval (E j nSec d) = env j d :=
-    eval_composeRoundEnvProg _ _ _ _
-      (fun _ J q => (F.ddhOTProbProtocol nSec d).eval_realJointProg _ J q) _ _ _ _ _
-  have hcoal (d : F.Desc) (c) (hc : Sum.inr c ∈ (env j d).support) : sub j = some c.coalition :=
-    hsub d j c.coalition (mem_support_composeRoundEnv_coalition_eq _ _ _ _ _ _ _ _ _ hc)
-  by_cases hrecv : sub j = some {1}
-  · simp only [hrecv, ↓reduceIte]
-    simpa only [H, idealG, heval] using F.advantage_bind_roundGame_ddhOTProb_le setup nSec
-      (fun d => F.ddhOTProbSimAll nSec d) (fun d => F.ddhOTProbSimAll_receiver nSec d) (E j)
-      fun d c hc => Option.some.inj ((hcoal d c (heval d ▸ hc)).symm.trans hrecv)
-  · rw [ite_eq_right hrecv]
-    exact advantage_ddhOTProb_roundGame_ne_receiver_le F (setup nSec) nSec (sub j) hrecv (env j)
-      hcoal
-
-/-- General setup-averaged concrete bound for composing any family of `otSpec (F.Carrier d)`-hybrid
-protocols `P d` over `Schedule.compose (fun _ => seqBatchOTSchedule 1 _) sc₀` with
-`F.ddhOTProbProtocol nSec d`. -/
-theorem advantage_bind_compose_ddhOTProb_le (F : PrimeOrderGroupFamily)
-    (setup : ℕ → PMF F.Desc) (nSec : ℕ)
-    {m : ℕ} {M : Type} {sc₀ : Schedule m (otSpec M)}
-    {In : Fin m → Type} {Coins₁ : F.Desc → Fin m → Type} {Out : Fin m → Type}
-    (P : (d : F.Desc) → Protocol m (otSpec (F.Carrier d))
-      (Schedule.compose (fun _ => seqBatchOTSchedule 1 (F.Carrier d)) sc₀) In (Coins₁ d) Out)
-    (f : Functionality m In Out) (I : Finset (Fin m))
-    (S₁ : (d : F.Desc) → CoalitionSimulator
-      (Schedule.compose (fun _ => seqBatchOTSchedule 1 (F.Carrier d)) sc₀) In (Coins₁ d) Out I)
-    (x : (n : ℕ) → F.Desc → (i : Fin m) → In i)
-    (hP : ∀ d, ProbComp.eval (idealJoint f I (S₁ d) (x nSec d)) =
-      (P d).realJoint (otWorld (F.Carrier d)) I (x nSec d))
-    (D : (n : ℕ) → (d : F.Desc) →
-      ((i : I) → PartyView In
-        (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
-          (Coins₁ d) (Schedule.compose (fun _ => seqBatchOTSchedule 1 (F.Carrier d)) sc₀))
-        (Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
-          (Schedule.compose (fun _ => seqBatchOTSchedule 1 (F.Carrier d)) sc₀)) i) ×
-      ((i : Fin m) → Out i) → ProbComp Bool) :
-    setupSemiHonestAdvantage (setup nSec)
-        (fun d => (P d).compose fun _ => F.ddhOTProbProtocol nSec d) (fun _ => noOracleWorld)
-        (fun _ => f) I
-        (fun d => composeSim (P d) (S₁ d) (fun _ => F.ddhOTProbSimAll nSec d)) (x nSec)
-        (D nSec) ≤
-      (∑ j ∈ receiverOracleRounds I sc₀,
-        Game.advantage
-          (F.ddhRealGame setup
-            (F.roundEnvToDDHDistinguisher (ddhOTProbRoundEnvProg F P I x D j)) nSec)
-          (F.ddhRandomGame setup
-            (F.roundEnvToDDHDistinguisher (ddhOTProbRoundEnvProg F P I x D j)) nSec)) +
-        ((senderOracleRounds I sc₀).card : ℝ≥0) * (2 / 2 ^ nSec) +
-        ((receiverOracleRounds I sc₀).card : ℝ≥0) * (14 / 2 ^ nSec) := by
-  have h := advantage_bind_compose_ddhOTProb_static_le F setup nSec sc₀.oracleRounds P
-    (fun _ => f) I S₁ x
-    (fun d => le_of_eq <| by
-      simpa [one_mul] using Schedule.oracleRounds_compose_const sc₀ _ 1
-        fun _ => oracleRounds_seqBatchOTSchedule 1 (F.Carrier d))
-    (nthOracleSubCoalition I sc₀)
-    (fun _ j _ h => (nthOracleSubCoalition_compose_one I sc₀ j).symm.trans h) D
-  rw [setupSemiHonestAdvantage_eq_zero_of_support F (setup nSec) P (fun _ => f) I S₁ (x nSec)
-    (fun d _ => hP d), zero_add] at h
-  exact h
-
-/-- General setup-averaged concrete bound for composing any 2-party `otSpec (F.Carrier d)`-hybrid
-protocol family `P d` with `AllReflOracleRounds` and at most `R` oracle rounds with fair-coin
-`F.ddhOTProbProtocol nSec d`, retaining the outer `setupSemiHonestAdvantage` term (unrestricted
-`ProbComp` simulators, no `IsPPTOn` certificate; tracked under #1212 and #5293). -/
-theorem advantage_bind_compose_ddhOTProb_refl_le_add (F : PrimeOrderGroupFamily)
-    (setup : ℕ → PMF F.Desc) (nSec R : ℕ)
-    {sc₁ : (d : F.Desc) → Schedule 2 (otSpec (F.Carrier d))}
-    {In Coins₁ Out : F.Desc → Fin 2 → Type}
-    (P : (d : F.Desc) → Protocol 2 (otSpec (F.Carrier d)) (sc₁ d) (In d) (Coins₁ d) (Out d))
-    (f : (d : F.Desc) → Functionality 2 (In d) (Out d)) (I : Finset (Fin 2))
-    (S₁ : (d : F.Desc) → CoalitionSimulator (sc₁ d) (In d) (Coins₁ d) (Out d) I)
-    (x : (n : ℕ) → (d : F.Desc) → (i : Fin 2) → In d i)
-    (hR : ∀ d, (sc₁ d).oracleRounds ≤ R) (hrefl : ∀ d, AllReflOracleRounds (sc₁ d))
-    (D : (n : ℕ) → (d : F.Desc) →
-      ((i : I) → PartyView (In d)
-        (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
-          (Coins₁ d) (sc₁ d))
-        (Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d)) (sc₁ d)) i) ×
-      ((i : Fin 2) → Out d i) → ProbComp Bool) :
-    setupSemiHonestAdvantage (setup nSec)
-        (fun d => (P d).compose fun _ => F.ddhOTProbProtocol nSec d) (fun _ => noOracleWorld) f I
-        (fun d => composeSim (P d) (S₁ d) (fun _ => F.ddhOTProbSimAll nSec d)) (x nSec)
-        (D nSec) ≤
-      setupSemiHonestAdvantage (setup nSec) P (fun d => otWorld (F.Carrier d)) f I S₁ (x nSec)
-          (fun d => composeDistinguisher (P d) (fun _ => F.ddhOTProbSimAll nSec d) I (x nSec d)
-            (D nSec d)) +
-        if I = {1} then
-          (∑ j ∈ Finset.range R,
-            Game.advantage
-              (F.ddhRealGame setup
-                (F.roundEnvToDDHDistinguisher (ddhOTProbRoundEnvProg F P I x D j)) nSec)
-              (F.ddhRandomGame setup
-                (F.roundEnvToDDHDistinguisher (ddhOTProbRoundEnvProg F P I x D j)) nSec)) +
-            (R : ℝ≥0) * (14 / 2 ^ nSec)
-        else if I = {0} then (R : ℝ≥0) * (2 / 2 ^ nSec) else 0 := by
-  have h := advantage_bind_compose_ddhOTProb_static_le F setup nSec R P f I S₁ x hR
-    (fun _ => some I) (fun d j J hJ => by
-      rw [nthOracleSubCoalition_of_allReflOracleRounds (hrefl d)] at hJ
-      split_ifs at hJ with hj
-      exact hJ) D
-  refine h.trans_eq (congrArg _ ?_)
-  by_cases h1 : I = {1}
-  · subst h1
-    simp [show ({1} : Finset (Fin 2)) ≠ {0} by decide]
-  · by_cases h0 : I = {0}
-    · subst h0
-      simp [show ({0} : Finset (Fin 2)) ≠ {1} by decide]
-    · simp [h1, h0]
-
-/-- General setup-averaged concrete bound for composing any 2-party `otSpec (F.Carrier d)`-hybrid
-protocol family `P d` with `AllReflOracleRounds`, at most `R` oracle rounds, and exact outer
-privacy on `(setup nSec).support` with `F.ddhOTProbProtocol nSec d`. -/
-theorem advantage_bind_compose_ddhOTProb_refl_le (F : PrimeOrderGroupFamily)
-    (setup : ℕ → PMF F.Desc) (nSec R : ℕ)
-    {sc₁ : (d : F.Desc) → Schedule 2 (otSpec (F.Carrier d))}
-    {In Coins₁ Out : F.Desc → Fin 2 → Type}
-    (P : (d : F.Desc) → Protocol 2 (otSpec (F.Carrier d)) (sc₁ d) (In d) (Coins₁ d) (Out d))
-    (f : (d : F.Desc) → Functionality 2 (In d) (Out d)) (I : Finset (Fin 2))
-    (S₁ : (d : F.Desc) → CoalitionSimulator (sc₁ d) (In d) (Coins₁ d) (Out d) I)
-    (x : (n : ℕ) → (d : F.Desc) → (i : Fin 2) → In d i)
-    (hP : ∀ d ∈ (setup nSec).support, ProbComp.eval (idealJoint (f d) I (S₁ d) (x nSec d)) =
-      (P d).realJoint (otWorld (F.Carrier d)) I (x nSec d))
-    (hR : ∀ d, (sc₁ d).oracleRounds ≤ R) (hrefl : ∀ d, AllReflOracleRounds (sc₁ d))
-    (D : (n : ℕ) → (d : F.Desc) →
-      ((i : I) → PartyView (In d)
-        (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
-          (Coins₁ d) (sc₁ d))
-        (Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d)) (sc₁ d)) i) ×
-      ((i : Fin 2) → Out d i) → ProbComp Bool) :
-    setupSemiHonestAdvantage (setup nSec)
-        (fun d => (P d).compose fun _ => F.ddhOTProbProtocol nSec d) (fun _ => noOracleWorld) f I
-        (fun d => composeSim (P d) (S₁ d) (fun _ => F.ddhOTProbSimAll nSec d)) (x nSec)
-        (D nSec) ≤
-      if I = {1} then
-        (∑ j ∈ Finset.range R,
-          Game.advantage
-            (F.ddhRealGame setup
-              (F.roundEnvToDDHDistinguisher (ddhOTProbRoundEnvProg F P I x D j)) nSec)
-            (F.ddhRandomGame setup
-              (F.roundEnvToDDHDistinguisher (ddhOTProbRoundEnvProg F P I x D j)) nSec)) +
-          (R : ℝ≥0) * (14 / 2 ^ nSec)
-      else if I = {0} then (R : ℝ≥0) * (2 / 2 ^ nSec) else 0 := by
-  have h := advantage_bind_compose_ddhOTProb_refl_le_add F setup nSec R P f I S₁ x hR hrefl D
-  rw [setupSemiHonestAdvantage_eq_zero_of_support F (setup nSec) P f I S₁ (x nSec) hP,
-    zero_add] at h
-  exact h
-
 /-! ### Plain-Model Fair-Coin DDH-GMW Instantiations -/
 
 section ProbDDH
@@ -563,7 +117,8 @@ variable (F : PrimeOrderGroupFamily)
 
 /-- Concrete setup-averaged fair-coin DDH reduction bound for deterministic plain-model GMW
 (`noOracleWorld`, unrestricted `ProbComp` simulator `gmwDDHOTProbSim`, no `IsPPTOn` claim;
-step toward #1212 and #5293). -/
+step toward #1212 and #5293). See `DDH.negligible_advantage_gmwDDHOTProb` for the certified
+asymptotic `DDH` corollary on uniform strict-PPT distinguishers. -/
 theorem advantage_gmwDDHOTProb_le (setup : ℕ → PMF F.Desc) (nSec m n k : ℕ) [NeZero m]
     (C : Circuit Boolean.signature (m * n) (m * k)) (I : Finset (Fin m))
     (x : (nSec : ℕ) → F.Desc → (i : Fin m) → BitString n) :
@@ -636,10 +191,10 @@ theorem advantage_gmwDDHOTProb_empty (setup : PMF F.Desc) (nSec m n k : ℕ) [Ne
         (fun _ => noOracleWorld) (fun _ => .ofDeterministic (circuitFunctionality m n k C)) ∅
         (fun d => gmwDDHOTProbSim F nSec d m n k C ∅) x D = 0 := by
   intro D
-  have h := advantage_gmwDDHOTProb_of_receiverRounds_empty F setup nSec m n k C ∅
-    (receiverOracleRounds_empty _) x D
-  rw [senderOracleRounds_empty] at h
-  exact nonpos_iff_eq_zero.mp (by simpa only [Finset.card_empty, Nat.cast_zero, zero_mul] using h)
+  exact nonpos_iff_eq_zero.mp (by
+    simpa only [senderOracleRounds_empty, Finset.card_empty, Nat.cast_zero, zero_mul] using
+      advantage_gmwDDHOTProb_of_receiverRounds_empty F setup nSec m n k C ∅
+        (receiverOracleRounds_empty _) x D)
 
 /-- Randomized plain-model fair-coin DDH-GMW protocol over a `PrimeOrderGroupFamily`. -/
 @[expose] noncomputable def gmwDDHOTProbRandomizedProtocol (nSec : ℕ) (d : F.Desc)
@@ -657,7 +212,9 @@ simulator). -/
 
 /-- Concrete setup-averaged fair-coin DDH reduction bound for randomized plain-model GMW and every
 proper static coalition `I ≠ Finset.univ` (`noOracleWorld`, unrestricted `ProbComp` simulator
-`gmwDDHOTProbRandomizedSim`, no `IsPPTOn` claim; step toward #1212 and #5293). -/
+`gmwDDHOTProbRandomizedSim`, no `IsPPTOn` claim; step toward #1212 and #5293). See
+`DDH.negligible_advantage_gmwDDHOTProbRandomized` for the certified asymptotic `DDH` corollary on
+uniform strict-PPT distinguishers. -/
 theorem advantage_gmwDDHOTProbRandomized_le (setup : ℕ → PMF F.Desc) (nSec m coins n k : ℕ)
     [NeZero m] (C : Circuit Boolean.signature (m * n + coins) (m * k))
     {I : Finset (Fin m)} (hI : I ≠ Finset.univ)
@@ -688,5 +245,382 @@ theorem advantage_gmwDDHOTProbRandomized_le (setup : ℕ → PMF F.Desc) (nSec m
       m coins n k C I hI (x nSec d)) D
 
 end ProbDDH
+
+/-! ### Fixed-Circuit Plain-Model Fair-Coin DDH-GMW Efficiency & Asymptotic Security -/
+
+section GMWPPT
+
+open Turing.MultiTapeTM
+
+/-- Party `i`'s composed coin type in `gmwOT14Protocol m n k C`. -/
+abbrev GMWOT14Coins (m n k : ℕ) (C : Circuit Boolean.signature (m * n) (m * k)) :
+    Fin m → Type :=
+  Schedule.ComposedCoins
+    (fun _ s => Fin.cases (motive := fun _ => Type) Bool (fun _ => Unit) s)
+    (Schedule.ComposedCoins (fun _ _ => Unit) (fun _ => Fin n → Fin (m - 1) → Bool)
+      (gmwCircuitSchedule m n k C))
+    (Schedule.compose (fun _ => multiPartyMulSchedule m) (gmwCircuitSchedule m n k C))
+
+/-- Party `i`'s composed coin type in `gmwOT12Protocol m n k C`, parameterized by the outer
+`gmwOT14` coin family `Coins₁` (either `GMWOT14Coins` or `fun i => BitString coins × GMWOT14Coins …`
+for the randomized variant). -/
+abbrev GMWOT12CoinsWith (m n k : ℕ) (C : Circuit Boolean.signature (m * n) (m * k))
+    (Coins₁ : Fin m → Type) : Fin m → Type :=
+  Schedule.ComposedCoins (fun _ => BCRCoins 2 Bool) Coins₁
+    (Schedule.compose (fun _ => twoPartyMulSchedule)
+      (Schedule.compose (fun _ => multiPartyMulSchedule m) (gmwCircuitSchedule m n k C)))
+
+/-- Outer message encodings for `gmwOT12Schedule m n k C`: `encBitString n` on Step 1 input-share
+messages and `encBool` on Step 3 output-reconstruction messages. -/
+@[expose] noncomputable def gmwOT12MessageEncodings (m n k : ℕ)
+    (C : Circuit Boolean.signature (m * n) (m * k)) :
+    (gmwOT12Schedule m n k C).OuterMessageEncodings :=
+  Schedule.OuterMessageEncodings.compose
+      (sc₂ := fun _ => seqBatchOTSchedule 3 Bool)
+      (fun _ => Schedule.OuterMessageEncodings.ofReplicateOracle (spec := otSpec Bool) ()
+        (Function.Embedding.refl (Fin 2)) 3) _ <|
+    Schedule.OuterMessageEncodings.compose (sc₂ := fun _ => twoPartyMulSchedule) (fun _ => ()) _ <|
+      Schedule.OuterMessageEncodings.compose
+        (sc₂ := fun _ => multiPartyMulSchedule m)
+        (fun _ => (orderedPairs m).recOn
+          (motive := fun L => (pairsSchedule L).OuterMessageEncodings) () fun _ _ ih => ih) _ <|
+        Schedule.OuterMessageEncodings.append _
+          ((allPairs m).recOn
+            (motive := fun L => Schedule.OuterMessageEncodings
+              (L.map fun a => Round.message (spec := sharedMulSpec m) a.1 a.2 (BitString n)))
+            () fun _ _ ih => (encBitString n, ih)) <|
+          Schedule.OuterMessageEncodings.append _
+            (C.program.recOn
+              (motive := fun {_} p => (GMWCircuit.progSchedule m p).OuterMessageEncodings) ()
+              fun _ line ih =>
+                Schedule.OuterMessageEncodings.append _ ih <|
+                  match line with
+                  | ⟨.const _, _⟩ | ⟨.not, _⟩ | ⟨.and, _⟩ | ⟨.or, _⟩ => ())
+            ((GMWCircuit.outCoords m k).recOn
+              (motive := fun L => (GMWCircuit.outCoordsSchedule m L).OuterMessageEncodings) ()
+              fun coord _ ih =>
+                Schedule.OuterMessageEncodings.append _
+                  ((List.finRange m).recOn
+                    (motive := fun L => Schedule.OuterMessageEncodings
+                      (L.map fun a => Round.message (spec := sharedMulSpec m) a coord.1 Bool))
+                    () fun _ _ ih' => (encBool, ih'))
+                  ih)
+
+/-- Coin encoding for party `i` in `gmwOT12Protocol m n k C` via nested
+`Schedule.encComposedCoins`. -/
+@[expose] noncomputable def gmwOT12CoinsEnc (m n k : ℕ)
+    (C : Circuit Boolean.signature (m * n) (m * k)) (i : Fin m) :
+    GMWOT12CoinsWith m n k C (GMWOT14Coins m n k C) i ↪ List Bool :=
+  Schedule.encComposedCoins
+    (Schedule.encComposedCoins
+      (Schedule.encComposedCoins (encPi (encPi encBool)) (fun _ _ => encUnit))
+      (fun _ s => match s with | ⟨0, _⟩ => encBool | ⟨_ + 1, _⟩ => encUnit))
+    (fun _ s => Fin.cases (motive := fun s => BCRCoins 2 Bool s ↪ List Bool)
+      (encBitString 2) (fun _ => encUnit) s)
+
+/-- Coin encoding for party `i` in `gmwOT12RandomizedProtocol m coins n k C`. -/
+@[expose] noncomputable def gmwOT12RandomizedCoinsEnc (m coins n k : ℕ)
+    (C : Circuit Boolean.signature (m * n + coins) (m * k)) (i : Fin m) :
+    GMWOT12CoinsWith m (n + coins) k (C.comp (xorPreludeCircuit m n coins))
+      (fun j => BitString coins ×
+        GMWOT14Coins m (n + coins) k (C.comp (xorPreludeCircuit m n coins)) j) i ↪
+      List Bool :=
+  Schedule.encComposedCoins
+    (encProd (encBitString coins)
+      (Schedule.encComposedCoins
+        (Schedule.encComposedCoins (encPi (encPi encBool)) (fun _ _ => encUnit))
+        (fun _ s => match s with | ⟨0, _⟩ => encBool | ⟨_ + 1, _⟩ => encUnit)))
+    (fun _ s => Fin.cases (motive := fun s => BCRCoins 2 Bool s ↪ List Bool)
+      (encBitString 2) (fun _ => encUnit) s)
+
+private theorem isPPTOn_uniform_of_equiv_fin_bool {α : Type} [Fintype α] [Nonempty α] {k : ℕ}
+    (e : α ≃ (Fin k → Bool)) (enc : α ↪ List Bool) :
+    IsPPTOn encUnit enc (fun _ : Unit => ProbComp.uniform α) := by
+  have hk : IsPPTOn encUnit (encBitString k) (fun _ : Unit => ProbComp.uniform (BitString k)) :=
+    isPPTOn_iff_encoded.mpr (ComputableInPolyTime.const k).uniformBitString
+  refine (hk.map (ComputableInPolyTime.of_finite e.symm)).congr fun _ => ?_
+  rw [ProbComp.eval_map, ProbComp.eval_uniform, ProbComp.eval_uniform]
+  ext a
+  rw [PMF.map_apply, tsum_eq_single (e a)]
+  · simp [Fintype.card_congr e]
+  · intro b hb
+    simp only [ite_eq_right_iff]
+    intro h
+    exact absurd (by rw [h, e.apply_symm_apply]) hb.symm
+
+private theorem finite_subCoins {m : ℕ} {spec₁ : MultiOracleSpec}
+    {Coins₂ : (op : spec₁.Op) → Fin (spec₁.arity op) → Type}
+    [∀ op s, Finite (Coins₂ op s)] :
+    (sc₁ : Schedule m spec₁) → (i : Fin m) → Finite (Schedule.SubCoins Coins₂ sc₁ i)
+  | [], _ => inferInstance
+  | .message _ _ _ :: rest, i => finite_subCoins rest i
+  | .oracle op parties :: rest, i => by
+    have := finite_subCoins (Coins₂ := Coins₂) rest i
+    have : Finite ((s : Fin (spec₁.arity op)) → parties s = i → Coins₂ op s) := Pi.finite
+    infer_instance
+
+attribute [local instance] finite_subCoins
+
+@[local simp]
+private theorem finiteMessages_append {m : ℕ} {spec : MultiOracleSpec} {sc₁ sc₂ : Schedule m spec} :
+    (sc₁ ++ sc₂).FiniteMessages ↔ sc₁.FiniteMessages ∧ sc₂.FiniteMessages := by
+  induction sc₁ with
+  | nil => simp [Schedule.FiniteMessages]
+  | cons r rest ih =>
+    cases r with
+    | message _ _ _ =>
+      change (_ ∧ Schedule.FiniteMessages (rest ++ sc₂)) ↔ (_ ∧ _) ∧ _
+      rw [ih, and_assoc]
+    | oracle _ _ => exact ih
+
+private theorem finiteMessages_embed {k m : ℕ} {spec : MultiOracleSpec} (parties : Fin k ↪ Fin m)
+    {sc : Schedule k spec} (h : sc.FiniteMessages) :
+    Schedule.FiniteMessages (sc.map (Round.embed parties)) := by
+  induction sc with
+  | nil => trivial
+  | cons r _ ih =>
+    cases r with
+    | message _ _ _ => exact ⟨h.1, ih h.2⟩
+    | oracle _ _ => exact ih h
+
+private theorem finiteMessages_compose {m : ℕ} {spec₁ spec₂ : MultiOracleSpec}
+    {sc₁ : Schedule m spec₁} {sc₂ : (op : spec₁.Op) → Schedule (spec₁.arity op) spec₂}
+    (h₁ : sc₁.FiniteMessages) (h₂ : ∀ op, (sc₂ op).FiniteMessages) :
+    (Schedule.compose sc₂ sc₁).FiniteMessages := by
+  induction sc₁ with
+  | nil => trivial
+  | cons r _ ih =>
+    cases r with
+    | message _ _ _ => exact ⟨h₁.1, ih h₁.2⟩
+    | oracle op parties =>
+      exact finiteMessages_append.2 ⟨finiteMessages_embed parties (h₂ op), ih h₁⟩
+
+@[local simp]
+private theorem finiteMessages_mapMsg {m : ℕ} {spec : MultiOracleSpec} {α Msg : Type} [Finite Msg]
+    (s r : α → Fin m) (L : List α) :
+    Schedule.FiniteMessages (L.map fun a => Round.message (spec := spec) (s a) (r a) Msg) := by
+  induction L with
+  | nil => trivial
+  | cons _ _ ih => exact ⟨inferInstance, ih⟩
+
+private theorem finiteMessages_gmwOT12Schedule (m n k : ℕ)
+    (C : Circuit Boolean.signature (m * n) (m * k)) :
+    (gmwOT12Schedule m n k C).FiniteMessages := by
+  have hprog : ∀ {ic g : ℕ} (prog : Program Boolean.signature ic g),
+      (GMWCircuit.progSchedule m prog).FiniteMessages := by
+    intro _ _ prog
+    induction prog with
+    | empty => trivial
+    | gate _ line ih =>
+      rcases line with ⟨op, _⟩
+      cases op <;> simp [GMWCircuit.progSchedule, GMWCircuit.lineSchedule, Schedule.FiniteMessages,
+        ih]
+  have hout : ∀ L : List (Fin m × Fin k), (GMWCircuit.outCoordsSchedule m L).FiniteMessages := by
+    intro L
+    induction L with
+    | nil => trivial
+    | cons _ _ ih =>
+      simp [GMWCircuit.outCoordsSchedule, GMWCircuit.gatherSchedule, Schedule.FiniteMessages, ih]
+  have hpairs : ∀ L : List (OrderedPair m), (pairsSchedule L).FiniteMessages := by
+    intro L
+    induction L with
+    | nil => trivial
+    | cons _ _ ih => exact ih
+  refine finiteMessages_compose (finiteMessages_compose (finiteMessages_compose ?_
+    (fun _ => hpairs _)) (fun _ => trivial)) (fun _ => finiteMessages_seqBatchOTSchedule 3 Bool)
+  exact finiteMessages_append.2 ⟨finiteMessages_mapMsg (Msg := BitString n) Prod.fst Prod.snd _,
+    finiteMessages_append.2 ⟨hprog C.program, hout _⟩⟩
+
+private noncomputable abbrev gmwOT14CoinsEnc (m n k : ℕ)
+    (C : Circuit Boolean.signature (m * n) (m * k)) (i : Fin m) :
+    GMWOT14Coins m n k C i ↪ List Bool :=
+  Schedule.encComposedCoins
+    (Schedule.encComposedCoins (encPi (encPi encBool)) (fun _ _ => encUnit))
+    (fun _ s => match s with | ⟨0, _⟩ => encBool | ⟨_ + 1, _⟩ => encUnit)
+
+private noncomputable abbrev bcr2CoinsEnc (s : Fin 2) : BCRCoins 2 Bool s ↪ List Bool :=
+  Fin.cases (motive := fun s => BCRCoins 2 Bool s ↪ List Bool) (encBitString 2) (fun _ => encUnit) s
+
+private theorem isPPTOn_gmwOT14SampleCoins (m n k : ℕ) [NeZero m]
+    (C : Circuit Boolean.signature (m * n) (m * k)) (i : Fin m) :
+    IsPPTOn encUnit (gmwOT14CoinsEnc m n k C i)
+      (fun _ : Unit => (gmwOT14Protocol m n k C).sampleCoins i) := by
+  refine isPPTOn_sampleCoins_compose
+    ((gmwCircuitProtocol m n k C).compose (fun _ => multiPartyMulProtocol m))
+    (fun _ => twoPartyMulProtocol)
+    (fun _ => Schedule.encComposedCoins (encPi (encPi encBool)) (fun _ _ => encUnit))
+    (fun _ s => match s with | ⟨0, _⟩ => encBool | ⟨_ + 1, _⟩ => encUnit)
+    (fun j => ?_) (fun _ s => ?_) i
+  · refine isPPTOn_sampleCoins_compose (gmwCircuitProtocol m n k C)
+      (fun _ => multiPartyMulProtocol m) (fun _ => encPi (encPi encBool)) (fun _ _ => encUnit)
+      (fun _ => isPPTOn_uniform_of_equiv_fin_bool
+        ((Equiv.curry (Fin n) (Fin (m - 1)) Bool).symm.trans
+          (Equiv.arrowCongr finProdFinEquiv (Equiv.refl Bool))) _)
+      (fun _ _ => (ComputableInPolyTime.const ()).isPPTOn) j
+  · fin_cases s
+    · exact isPPTOn_uniform_bool encUnit
+    · exact (ComputableInPolyTime.const ()).isPPTOn
+
+private theorem isPPTOn_bcr2SampleCoins (s : Fin 2) :
+    IsPPTOn encUnit (bcr2CoinsEnc s)
+      (fun _ : Unit => (bcrOT1NProtocol 2 Bool).sampleCoins s) := by
+  fin_cases s
+  · exact isPPTOn_iff_encoded.mpr (ComputableInPolyTime.const 2).uniformBitString
+  · exact (ComputableInPolyTime.const ()).isPPTOn
+
+/-- Coin sampler PPT witness for `gmwOT12Protocol m n k C`. -/
+theorem isPPTOn_gmwOT12SampleCoins (m n k : ℕ) [NeZero m]
+    (C : Circuit Boolean.signature (m * n) (m * k)) (i : Fin m) :
+    IsPPTOn encUnit (gmwOT12CoinsEnc m n k C i)
+      (fun _ : Unit => (gmwOT12Protocol m n k C).sampleCoins i) :=
+  isPPTOn_sampleCoins_compose (gmwOT14Protocol m n k C) (fun _ => bcrOT1NProtocol 2 Bool)
+    (gmwOT14CoinsEnc m n k C) (fun _ => bcr2CoinsEnc)
+    (isPPTOn_gmwOT14SampleCoins m n k C) (fun _ => isPPTOn_bcr2SampleCoins) i
+
+/-- Coin sampler PPT witness for `gmwOT12RandomizedProtocol m coins n k C`. -/
+theorem isPPTOn_gmwOT12RandomizedSampleCoins (m coins n k : ℕ) [NeZero m]
+    (C : Circuit Boolean.signature (m * n + coins) (m * k)) (i : Fin m) :
+    IsPPTOn encUnit (gmwOT12RandomizedCoinsEnc m coins n k C i)
+      (fun _ : Unit => (gmwOT12RandomizedProtocol m coins n k C).sampleCoins i) :=
+  isPPTOn_sampleCoins_compose (gmwOT14RandomizedProtocol m coins n k C)
+    (fun _ => bcrOT1NProtocol 2 Bool)
+    (fun j => encProd (encBitString coins)
+      (gmwOT14CoinsEnc m (n + coins) k (C.comp (xorPreludeCircuit m n coins)) j))
+    (fun _ => bcr2CoinsEnc)
+    (fun j => isPPTOn_sampleCoins_randomizedWrapper coins
+      ((gmwOT14Protocol m (n + coins) k (C.comp (xorPreludeCircuit m n coins))).mapInput
+        (fun _ (xr : BitString n × BitString coins) => Fin.append xr.1 xr.2))
+      (gmwOT14CoinsEnc m (n + coins) k (C.comp (xorPreludeCircuit m n coins)))
+      (isPPTOn_gmwOT14SampleCoins m (n + coins) k (C.comp (xorPreludeCircuit m n coins))) j)
+    (fun _ => isPPTOn_bcr2SampleCoins) i
+
+private theorem finite_gmwOT12Coins (m n k : ℕ) (C : Circuit Boolean.signature (m * n) (m * k))
+    (Coins₁ : Fin m → Type) [∀ i, Finite (Coins₁ i)] (i : Fin m) :
+    Finite (GMWOT12CoinsWith m n k C Coins₁ i) := by
+  have : ∀ (op : ot14Spec.Op) (s : Fin (ot14Spec.arity op)), Finite (BCRCoins 2 Bool s) :=
+    fun _ s => by
+      fin_cases s
+      · exact inferInstanceAs (Finite (Fin 2 → Bool))
+      · exact inferInstanceAs (Finite Unit)
+  infer_instance
+
+private theorem finite_gmwOT14Coins (m n k : ℕ)
+    (C : Circuit Boolean.signature (m * n) (m * k)) (i : Fin m) :
+    Finite (GMWOT14Coins m n k C i) := by
+  have : ∀ (op : (sharedMulSpec 2).Op) (s : Fin ((sharedMulSpec 2).arity op)),
+      Finite (Fin.cases (motive := fun _ => Type) Bool (fun _ => Unit) s) := fun _ s => by
+    fin_cases s <;> exact inferInstanceAs (Finite _)
+  infer_instance
+
+attribute [local instance] finite_gmwOT14Coins finite_gmwOT12Coins
+
+/-- Polynomial-time step witness for `gmwOT12Protocol m n k C`. -/
+theorem otBoolStepsPolyTime_gmwOT12 (m n k : ℕ) [NeZero m]
+    (C : Circuit Boolean.signature (m * n) (m * k)) :
+    OTBoolStepsPolyTime (fun i => encProd (encBitString n) (gmwOT12CoinsEnc m n k C i))
+      (fun _ => encBitString k) (gmwOT12MessageEncodings m n k C)
+      (gmwOT12Protocol m n k C).steps :=
+  otBoolStepsPolyTime_of_finite _ _ _ _ (fun _ => inferInstance)
+    (finiteMessages_gmwOT12Schedule m n k C)
+
+/-- Polynomial-time step witness for `gmwOT12RandomizedProtocol m coins n k C`. -/
+theorem otBoolStepsPolyTime_gmwOT12Randomized (m coins n k : ℕ) [NeZero m]
+    (C : Circuit Boolean.signature (m * n + coins) (m * k)) :
+    OTBoolStepsPolyTime
+      (fun i => encProd (encBitString n) (gmwOT12RandomizedCoinsEnc m coins n k C i))
+      (fun _ => encBitString k)
+      (gmwOT12MessageEncodings m (n + coins) k (C.comp (xorPreludeCircuit m n coins)))
+      (gmwOT12RandomizedProtocol m coins n k C).steps :=
+  otBoolStepsPolyTime_of_finite _ _ _ _ (fun _ => inferInstance)
+    (finiteMessages_gmwOT12Schedule m (n + coins) k (C.comp (xorPreludeCircuit m n coins)))
+
+/-- Asymptotic `DDH` security corollary for fixed-circuit deterministic plain-model fair-coin
+DDH-GMW (`gmwDDHOTProbProtocol`), for every static coalition `I : Finset (Fin m)`, every
+polynomial-time input family `x`, and every uniform strict-PPT distinguisher `D` on
+`encDDHOTComposedGuessInput`. Step toward #1212 and #5293 (fixed circuit `C`, deterministic input
+family `x`, unrestricted `ProbComp` simulator `gmwDDHOTProbSim`). -/
+theorem DDH.negligible_advantage_gmwDDHOTProb {F : PrimeOrderGroupFamily}
+    {setup : ℕ → PMF F.Desc} (hDDH : F.DDH setup) (m n k : ℕ) [NeZero m]
+    (C : Circuit Boolean.signature (m * n) (m * k)) (I : Finset (Fin m))
+    {x : (nSec : ℕ) → F.Desc → (i : Fin m) → BitString n}
+    (hx : ComputableInPolyTime (fun p : ℕ × F.Desc => x p.1 p.2)
+      (encProd encUnary F.encDesc) (encDPi fun _ : Fin m => encBitString n))
+    {D : DDHOTComposedDist F (fun d => gmwGroupOTSchedule (F.Carrier d) m n k C)
+      (fun _ _ => BitString n)
+      (fun _ => Schedule.ComposedCoins (fun _ _ => Unit)
+        (GMWOT12CoinsWith m n k C (GMWOT14Coins m n k C)) (gmwOT12Schedule m n k C))
+      (fun _ _ => BitString k) I}
+    (hD : IsPPTOn (encBitOTDDHOTGuessInput F (fun _ => encBitString n) (gmwOT12CoinsEnc m n k C)
+        (fun _ => encBitString k) (gmwOT12MessageEncodings m n k C) I) encBool
+      fun y => D y.secParam y.desc (y.views, y.outputs)) :
+    Negligible fun nSec =>
+      setupSemiHonestAdvantage (setup nSec) (fun d => gmwDDHOTProbProtocol F nSec d m n k C)
+        (fun _ => noOracleWorld) (fun _ => .ofDeterministic (circuitFunctionality m n k C)) I
+        (fun d => gmwDDHOTProbSim F nSec d m n k C I) (x nSec) (D nSec) := by
+  let sc₀ := gmwOT12Schedule m n k C
+  let P (d : F.Desc) := (gmwOT12Protocol m n k C).compose fun _ => bitOTOfGroupOT (F.generator d)
+  have _ := hDDH _ (isPPT_ddhOTProbHybridDistinguisher F sc₀.oracleRounds (gmwOT12Protocol m n k C)
+    (fun _ => encBitString n) (gmwOT12CoinsEnc m n k C) (fun _ => encBitString k)
+    (gmwOT12MessageEncodings m n k C) (isPPTOn_gmwOT12SampleCoins m n k C)
+    (otBoolStepsPolyTime_gmwOT12 m n k C) I hx hD)
+  have hle (nSec : ℕ) := (advantage_bind_compose_ddhOTProb_le_mul_hybrid F setup nSec P
+    (.ofDeterministic (circuitFunctionality m n k C)) I
+    (fun d => gmwGroupOTSim (F.generator d) m n k C I) x
+    (fun d => perfectSemiHonestPrivate_gmwGroupOT (F.generator_ne_zero d) m n k C I (x nSec d))
+    D).trans_eq (show _ =
+      ((dyadicSize sc₀.oracleRounds : ℕ) : ℝ≥0) *
+          Game.advantage
+            (F.ddhRealGame setup (ddhOTProbHybridDistinguisher F sc₀.oracleRounds P I x D) nSec)
+            (F.ddhRandomGame setup (ddhOTProbHybridDistinguisher F sc₀.oracleRounds P I x D) nSec) +
+        (((senderOracleRounds I sc₀).card * 2 +
+            (receiverOracleRounds I sc₀).card * 14 : ℕ) : ℝ≥0) / 2 ^ nSec by
+      push_cast
+      ring)
+  negligible using hle
+
+/-- Asymptotic `DDH` security corollary for fixed-circuit randomized plain-model fair-coin
+DDH-GMW (`gmwDDHOTProbRandomizedProtocol`), for every proper static coalition `I ≠ Finset.univ`,
+every polynomial-time input family `x`, and every uniform strict-PPT distinguisher `D` on
+`encDDHOTComposedGuessInput`. Step toward #1212 and #5293 (fixed circuit `C`, deterministic input
+family `x`, unrestricted `ProbComp` simulator `gmwDDHOTProbRandomizedSim`). -/
+theorem DDH.negligible_advantage_gmwDDHOTProbRandomized {F : PrimeOrderGroupFamily}
+    {setup : ℕ → PMF F.Desc} (hDDH : F.DDH setup) (m coins n k : ℕ) [NeZero m]
+    (C : Circuit Boolean.signature (m * n + coins) (m * k)) {I : Finset (Fin m)}
+    (hI : I ≠ Finset.univ)
+    {x : (nSec : ℕ) → F.Desc → (i : Fin m) → BitString n}
+    (hx : ComputableInPolyTime (fun p : ℕ × F.Desc => x p.1 p.2)
+      (encProd encUnary F.encDesc) (encDPi fun _ : Fin m => encBitString n))
+    {D : DDHOTComposedDist F
+      (fun d => gmwGroupOTSchedule (F.Carrier d) m (n + coins) k
+        (C.comp (xorPreludeCircuit m n coins)))
+      (fun _ _ => BitString n)
+      (fun _ => Schedule.ComposedCoins (fun _ _ => Unit)
+        (GMWOT12CoinsWith m (n + coins) k (C.comp (xorPreludeCircuit m n coins))
+          (fun j => BitString coins ×
+            GMWOT14Coins m (n + coins) k (C.comp (xorPreludeCircuit m n coins)) j))
+        (gmwOT12Schedule m (n + coins) k (C.comp (xorPreludeCircuit m n coins))))
+      (fun _ _ => BitString k) I}
+    (hD : IsPPTOn (encBitOTDDHOTGuessInput F (fun _ => encBitString n)
+        (gmwOT12RandomizedCoinsEnc m coins n k C) (fun _ => encBitString k)
+        (gmwOT12MessageEncodings m (n + coins) k (C.comp (xorPreludeCircuit m n coins))) I) encBool
+      fun y => D y.secParam y.desc (y.views, y.outputs)) :
+    Negligible fun nSec =>
+      setupSemiHonestAdvantage (setup nSec)
+        (fun d => gmwDDHOTProbRandomizedProtocol F nSec d m coins n k C)
+        (fun _ => noOracleWorld) (fun _ => randomizedCircuitFunctionality m coins n k C) I
+        (fun d => gmwDDHOTProbRandomizedSim F nSec d m coins n k C I) (x nSec) (D nSec) :=
+  DDH.negligible_setupSemiHonestAdvantage_compose_bitOT_ddhOTProb hDDH
+    (gmwOT12RandomizedProtocol m coins n k C) (fun _ => encBitString n)
+    (gmwOT12RandomizedCoinsEnc m coins n k C) (fun _ => encBitString k)
+    (gmwOT12MessageEncodings m (n + coins) k (C.comp (xorPreludeCircuit m n coins)))
+    (isPPTOn_gmwOT12RandomizedSampleCoins m coins n k C)
+    (otBoolStepsPolyTime_gmwOT12Randomized m coins n k C)
+    (randomizedCircuitFunctionality m coins n k C) I
+    (fun d => gmwGroupOTRandomizedSim (F.generator d) m coins n k C I) hx
+    (fun nSec d => perfectSemiHonestPrivateProper_gmwGroupOTRandomized (F.generator_ne_zero d)
+      m coins n k C I hI (x nSec d))
+    hD
+
+end GMWPPT
 
 end Cslib.Crypto.Protocols.MPC

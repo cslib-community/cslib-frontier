@@ -440,7 +440,7 @@ injective across blocks and slots, averaging
 per block `σ : κ → τ` and `w : ι → Bool` gives at most
 `|κ → τ| * 2 ^ |ι| * (4 * (1 / |τ|) * √(#(ltfSupport a)))`. -/
 theorem sum_card_not_forcedToConst_blockLiveSet_le {κ τ ι : Type*} [Fintype κ] [DecidableEq κ]
-    [Fintype τ] [Fintype ι] [DecidableEq ι] (blockVar : κ → τ → ι)
+    [Fintype τ] [Nonempty τ] [Fintype ι] [DecidableEq ι] (blockVar : κ → τ → ι)
     (hinj : ∀ j₁ t₁ j₂ t₂, blockVar j₁ t₁ = blockVar j₂ t₂ → j₁ = j₂ ∧ t₁ = t₂)
     (a : ι → ℝ) (θ : ℝ) :
     (∑ σ : κ → τ,
@@ -456,7 +456,7 @@ injective across blocks and slots, averaging
 `w : ι → Bool` gives at most
 `|κ → τ| * 2 ^ |ι| * (4 * #(ltfSupport a) * (1 / |τ|) * √(1 / |τ|))`. -/
 theorem sum_card_not_forcedToAtMostOne_blockLiveSet_le {κ τ ι : Type*} [Fintype κ] [DecidableEq κ]
-    [Fintype τ] [Fintype ι] [DecidableEq ι] (blockVar : κ → τ → ι)
+    [Fintype τ] [Nonempty τ] [Fintype ι] [DecidableEq ι] (blockVar : κ → τ → ι)
     (hinj : ∀ j₁ t₁ j₂ t₂, blockVar j₁ t₁ = blockVar j₂ t₂ → j₁ = j₂ ∧ t₁ = t₂)
     (a : ι → ℝ) (θ : ℝ) :
     (∑ σ : κ → τ,

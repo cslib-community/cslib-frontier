@@ -9,9 +9,10 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Monotone.Generation
-public import CslibFrontier.Computability.Communication.Lifting.RealProtocol
+public import CslibFrontier.Logics.Propositional.StabbingPlanes.LowerBounds
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Circuit.Formula.Split
+import CslibFrontier.Computability.Communication.RealProtocol
 
 /-!
 # Balanced search in formulas with monotone real gates

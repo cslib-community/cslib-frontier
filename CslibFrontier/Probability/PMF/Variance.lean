@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger, Karn Seth, Davide Paglieri. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger, Karn Seth, Davide Paglieri
+Authors: Samuel Schlesinger, Karn Seth, Davide Paglieri, Edward Lockhart
 -/
 
 module
@@ -9,9 +9,11 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.IID
+public import CslibFrontier.Probability.PMF.RealExpect
 public import Mathlib.Algebra.BigOperators.Expect
 import CslibFrontier.Probability.PMF.Chebyshev
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.Product.Estimator
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -21,8 +23,9 @@ import Mathlib.Tactic.Ring
 # Expectation and variance under finite discrete distributions
 
 For a probability mass function `p : PMF α` on a finite type and a real-valued function
-`f : α → ℝ`, `Cslib.Probability.PMF.expect p f` is the finite expectation
-`∑ x, (p x).toReal * f x` and `Cslib.Probability.PMF.variance p f` is the finite variance
+`f : α → ℝ`, `Cslib.Probability.PMF.expect p f` (re-exported from
+`CslibFrontier.Probability.PMF.RealExpect`) is the finite expectation `∑ x, (p x).toReal * f x` and
+`Cslib.Probability.PMF.variance p f` is the finite variance
 `∑ x, (p x).toReal * (f x - expect p f) ^ 2`.
 
 For `K > 0` independent draws from `p` (`PMF.iid p K`), the empirical batch mean has expectation
@@ -33,18 +36,18 @@ uniform averages `𝔼` (`expect_uniformOfFintype`, `variance_uniformOfFintype`)
 
 ## Main definitions
 
-* `Cslib.Probability.PMF.expect`: real-valued expectation under a finite `PMF`.
 * `Cslib.Probability.PMF.variance`: variance of a real-valued function under a finite `PMF`.
 
 ## Main results
 
-* `Cslib.Probability.PMF.expect_const`, `.expect_add`, `.expect_sub`, `.expect_mul_const`,
-  `.expect_sum`: linearity of finite `PMF` expectation.
 * `Cslib.Probability.PMF.variance_nonneg`, `.variance_eq_expect_sq_sub_sq`,
-  `.variance_le_expect_sq`, `.variance_add_const`: nonnegativity, second-moment formula, upper
-  bound, and shift invariance of variance.
+  `.variance_le_expect_sq`, `.variance_add_const`, `.expect_sub_sq`,
+  `.variance_le_mul_one_sub`: nonnegativity, second-moment formula, parallel-axis identity,
+  Popoviciu `[0, 1]` bound, and shift invariance of variance.
 * `Cslib.Probability.PMF.expect_uniformOfFintype`, `.variance_uniformOfFintype`: identification
   with uniform averages `𝔼`.
+* `Cslib.Probability.PMF.toOuterMeasure_abs_sub_expect_ge_le`: Chebyshev's inequality in terms of
+  `PMF.expect` and `PMF.variance`.
 * `Cslib.Probability.PMF.expect_iid_expect`, `.variance_iid_expect`,
   `.iid_expect_abs_sub_gt_le`: unbiasedness, `1 / K` variance scaling, and Chebyshev tail bound
   for i.i.d. batch means.
@@ -59,38 +62,10 @@ open scoped BigOperators
 
 variable {α : Type*} [Fintype α]
 
-/-- Expectation `∑ x, (p x).toReal * f x` of a real-valued function under a finite `PMF`. -/
-@[expose] noncomputable def expect (p : PMF α) (f : α → ℝ) : ℝ :=
-  ∑ x, (p x).toReal * f x
-
 /-- Variance `∑ x, (p x).toReal * (f x - expect p f) ^ 2` of a real-valued function under a finite
 `PMF`. -/
 @[expose] noncomputable def variance (p : PMF α) (f : α → ℝ) : ℝ :=
   ∑ x, (p x).toReal * (f x - expect p f) ^ 2
-
-/-- The expectation of a constant function is that constant. -/
-theorem expect_const (p : PMF α) (c : ℝ) : expect p (fun _ => c) = c := by
-  rw [expect, ← Finset.sum_mul, sum_toReal, one_mul]
-
-/-- Additivity of finite `PMF` expectation. -/
-theorem expect_add (p : PMF α) (f g : α → ℝ) :
-    expect p (fun x => f x + g x) = expect p f + expect p g := by
-  simp only [expect, mul_add, Finset.sum_add_distrib]
-
-/-- Finite `PMF` expectation preserves subtraction. -/
-theorem expect_sub (p : PMF α) (f g : α → ℝ) :
-    expect p (fun x => f x - g x) = expect p f - expect p g := by
-  simp only [expect, mul_sub, Finset.sum_sub_distrib]
-
-/-- Pulling a right constant factor out of a finite `PMF` expectation. -/
-theorem expect_mul_const (p : PMF α) (f : α → ℝ) (c : ℝ) :
-    expect p (fun x => f x * c) = expect p f * c := by
-  simp only [expect, Finset.sum_mul, mul_assoc]
-
-/-- Finite `PMF` expectation commutes with finite sums. -/
-theorem expect_sum {ι : Type*} (s : Finset ι) (p : PMF α) (f : ι → α → ℝ) :
-    expect p (fun x => ∑ i ∈ s, f i x) = ∑ i ∈ s, expect p (f i) :=
-  (Finset.sum_congr rfl fun _ _ => Finset.mul_sum _ _ _).trans Finset.sum_comm
 
 /-- Variance is nonnegative. -/
 theorem variance_nonneg (p : PMF α) (f : α → ℝ) : 0 ≤ variance p f :=
@@ -120,6 +95,24 @@ theorem variance_add_const (p : PMF α) (f : α → ℝ) (c : ℝ) :
     variance p (fun x => f x + c) = variance p f := by
   simp only [variance, expect_add, expect_const]
   exact Finset.sum_congr rfl fun _ _ => by ring
+
+/-- Parallel-axis identity: `expect p ((f - c) ^ 2) = variance p f + (expect p f - c) ^ 2`. -/
+theorem expect_sub_sq (p : PMF α) (f : α → ℝ) (c : ℝ) :
+    expect p (fun x => (f x - c) ^ 2) = variance p f + (expect p f - c) ^ 2 := by
+  have h := variance_eq_expect_sq_sub_sq p (fun x => f x + (-c))
+  rw [variance_add_const, expect_add, expect_const] at h
+  simp only [← sub_eq_add_neg] at h
+  linarith
+
+/-- Popoviciu variance bound for `[0, 1]`-valued functions: if `0 ≤ f x ≤ 1` on `p.support`, then
+`variance p f ≤ expect p f * (1 - expect p f)`. -/
+theorem variance_le_mul_one_sub (p : PMF α) {f : α → ℝ}
+    (h0 : ∀ x ∈ p.support, 0 ≤ f x) (h1 : ∀ x ∈ p.support, f x ≤ 1) :
+    variance p f ≤ expect p f * (1 - expect p f) := by
+  rw [variance_eq_expect_sq_sub_sq]
+  have h2 : expect p (fun x => f x ^ 2) ≤ expect p f :=
+    sum_toReal_mul_mono_support p fun x hx => by nlinarith [h0 x hx, h1 x hx]
+  nlinarith
 
 /-- Expectation under `PMF.uniformOfFintype α` coincides with the uniform average `𝔼 x, f x`. -/
 theorem expect_uniformOfFintype [Nonempty α] (f : α → ℝ) :
@@ -151,6 +144,15 @@ theorem variance_iid_expect (p : PMF α) {K : ℕ} (hK : 0 < K) (g : α → ℝ)
     ← Finset.sum_div, iid_eq_pi, sum_pi_mul_sum_sq]
   field_simp
   ring
+
+/-- **Chebyshev's inequality** for a finite `PMF` in terms of `PMF.expect` and `PMF.variance`:
+for `0 < ε`, `Pr_p[|f - E_p[f]| ≥ ε] ≤ Var_p[f] / ε²`. -/
+theorem toOuterMeasure_abs_sub_expect_ge_le (p : PMF α) (f : α → ℝ) {ε : ℝ} (hε : 0 < ε) :
+    (p.toOuterMeasure {a | ε ≤ |f a - expect p f|}).toReal ≤ variance p f / ε ^ 2 := by
+  classical
+  rw [toOuterMeasure_toReal_eq_sum_ite]
+  exact sum_mul_ite_le_sum_mul_sq_div p f (expect p f) hε
+    (fun a => ε ≤ |f a - expect p f|) fun _ ha => ha
 
 /-- Chebyshev's inequality for the empirical mean of `K > 0` i.i.d. draws from `p`. -/
 theorem iid_expect_abs_sub_gt_le (p : PMF α) {K : ℕ} (hK : 0 < K) (g : α → ℝ) {t : ℝ}

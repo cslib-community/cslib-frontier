@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Communication.Lifting.UnsafeWitness
-public import CslibFrontier.Computability.Communication.Lifting.DangerousParameters
+import CslibFrontier.Computability.Communication.Lifting.DangerousParameters
 import CslibFrontier.Foundations.Combinatorics.Subsets.Geometric
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
