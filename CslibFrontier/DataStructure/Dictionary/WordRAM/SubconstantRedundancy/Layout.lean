@@ -44,8 +44,8 @@ region containment/disjointness, `TreeMemRep` congruence/inhabitation, and downs
 ## Main definitions
 
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout.seedBaseOffOf`,
-  `waitBaseOffOf`, `metaBaseOffOf`, `canonicalLayoutOffsets`: per-level hash-seed, waiting-list,
-  and inner-metadata offsets.
+  `altSeedBaseOffOf`, `waitBaseOffOf`, `metaBaseOffOf`, `canonicalLayoutOffsets`: per-level
+  hash-seed, waiting-list, and inner-metadata offsets.
 * `TreeDepthLayout`, `encTreeDepthLayout`, `TreeWorkLayout`, `encTreeWorkLayout`, `TreeLayout`,
   `encTreeLayout`, `canonicalTreeLayout`, `relocateTreeLayout`: unified `92`-word runtime layout
   record, faithful encodings, and `base`-relocation map.
@@ -109,6 +109,33 @@ open scoped BigOperators
 /-- Starting bit offset of level `ℓ`'s primary hash-seed slice. -/
 @[expose] def seedBaseOffOf (P : TreeSchedule) (ℓ : ℕ) : ℕ :=
   seedRegionOffOf P + ∑ j ∈ Finset.range ℓ, levelSeedSliceBits P j
+
+/-- Starting bit offset of level `ℓ`'s alternate (global-rehash) hash-seed slice. -/
+@[expose] def altSeedBaseOffOf (P : TreeSchedule) (ℓ : ℕ) : ℕ :=
+  altSeedRegionOffOf P + ∑ j ∈ Finset.range ℓ, levelSeedSliceBits P j
+
+/-- For every level `ℓ ≤ P.depth`, `levelSeedSliceBits P ℓ = P.numNodes ℓ * P.nodeHashSeedBits ℓ`.
+-/
+theorem levelSeedSliceBits_eq (P : TreeSchedule) {ℓ : ℕ} (hℓ : ℓ ≤ P.depth) :
+    levelSeedSliceBits P ℓ = P.numNodes ℓ * P.nodeHashSeedBits ℓ := by
+  dsimp only [levelSeedSliceBits]
+  by_cases h0 : ℓ = 0
+  · subst h0
+    dsimp only [TreeSchedule.nodeHashSeedBits]
+    rw [ite_eq_left rfl, ite_eq_left rfl, P.numNodes_zero, one_mul]
+  · rw [ite_eq_right h0, ite_eq_left hℓ]
+
+/-- Primary and alternate level-`ℓ` seed slices (`ℓ ≤ P.depth`) stay within `altSeedRegionOffOf`
+and `waitRegionOffOf`, respectively. -/
+theorem seedBaseOffOf_add_levelSeedSliceBits_le (P : TreeSchedule) {ℓ : ℕ} (hℓ : ℓ ≤ P.depth) :
+    seedBaseOffOf P ℓ + levelSeedSliceBits P ℓ ≤ altSeedRegionOffOf P ∧
+    altSeedBaseOffOf P ℓ + levelSeedSliceBits P ℓ ≤ waitRegionOffOf P := by
+  have hsum_le : ∑ j ∈ Finset.range ℓ, levelSeedSliceBits P j + levelSeedSliceBits P ℓ ≤
+      ∑ j ∈ Finset.range (P.depth + 1), levelSeedSliceBits P j := by
+    rw [← Finset.sum_range_succ]
+    exact Finset.sum_le_sum_of_subset (Finset.range_mono (by omega))
+  dsimp only [seedBaseOffOf, altSeedBaseOffOf, altSeedRegionOffOf, waitRegionOffOf]
+  exact ⟨by omega, by omega⟩
 
 /-- Starting bit offset of level `ℓ`'s waiting-list slice. -/
 @[expose] def waitBaseOffOf (P : TreeSchedule) (ℓ : ℕ) : ℕ :=

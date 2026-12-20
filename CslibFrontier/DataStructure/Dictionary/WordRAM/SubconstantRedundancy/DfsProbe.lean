@@ -157,18 +157,7 @@ theorem sub3_u_val_lt (P : TreeSchedule) {j : ℕ} (h3j : 3 ≤ j)
     (u₃ : Fin (P.numNodes 3)) {v_rel : ℕ} (hv_rel : v_rel < 2 ^ cumBranchFrom P 3 j) :
     (u₃.val <<< cumBranchFrom P 3 j) + v_rel < P.numNodes j := by
   rw [Nat.shiftLeft_eq]
-  have hmul : P.numNodes j = P.numNodes 3 * 2 ^ cumBranchFrom P 3 j := by
-    dsimp only [TreeSchedule.numNodes, cumBranchFrom]
-    rw [← Nat.pow_add]
-    congr 1
-    have hcb := cumBranchBits_mono P h3j
-    omega
-  rw [hmul]
-  calc u₃.val * 2 ^ cumBranchFrom P 3 j + v_rel
-      < u₃.val * 2 ^ cumBranchFrom P 3 j + 2 ^ cumBranchFrom P 3 j :=
-        Nat.add_lt_add_left hv_rel _
-    _ = (u₃.val + 1) * 2 ^ cumBranchFrom P 3 j := by ring
-    _ ≤ P.numNodes 3 * 2 ^ cumBranchFrom P 3 j := Nat.mul_le_mul_right _ u₃.isLt
+  exact (Nat.add_lt_add_left hv_rel _).trans_le (mul_two_pow_cumBranchFrom_add_le P h3j u₃)
 
 /-- Relation asserting that the `< 2 ^ sub3TotalBits`-bit integer `M` matches the seeds, inner
 storage-table metadata, and leaf domain subsets of `(st, u₃)` across all `3 ≤ j ≤ depth`. -/
