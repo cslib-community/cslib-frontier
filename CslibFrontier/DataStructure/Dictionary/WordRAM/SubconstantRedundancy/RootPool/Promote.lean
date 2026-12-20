@@ -72,12 +72,6 @@ private theorem slab_caps_eq {e : RootPoolEnv} (hK : 1 ≤ e.slabSize) :
   ⟨congrArg (fun k => e.tableCap1 / k + 1) (max_eq_left hK).symm,
     congrArg (fun k => e.poolCap / k + 1) (max_eq_left hK).symm⟩
 
-private theorem dirRootTailPosOff_eq {e : RootPoolEnv} (hK : 1 ≤ e.slabSize) :
-    2 + e.numRoots + e.numRoots * (e.tableCap1 / e.slabSize + 1) +
-      2 * (e.poolCap / e.slabSize + 1) = dirRootTailPosOff e := by
-  rw [(slab_caps_eq hK).1, (slab_caps_eq hK).2]
-  wram_omega
-
 private theorem dir_basic_lt (e : RootPoolEnv) :
     dirSUsedIdx < poolDirFields e ∧ dirTUsedIdx < poolDirFields e ∧
     dirTUsedIdx < dirRootTailPosOff e ∧ dirRootTailPosOff e ≤ poolDirFields e := by
@@ -284,28 +278,31 @@ private theorem realizes_promoteShiftOrdStepGen :
     have ⟨hmr, hmp⟩ := slab_caps_eq hv.hslab
     have ⟨hmrs, hmps, _, _, _, htp_o, htr_o, hto_o, h2K, h2nr⟩ :=
       dir_offs_lt (Nat.zero_lt_of_lt hu) hv.hslab
-    have htp_eq := (dirRootTailPosOff_eq hv.hslab).symm
+    have htp_eq : 2 + e.numRoots + e.numRoots * (e.tableCap1 / e.slabSize + 1) +
+        2 * (e.poolCap / e.slabSize + 1) = dirRootTailPosOff e := by
+      rw [hmr, hmp]
+      wram_omega
     have hrt0 := dir_tail_bounds hu (Nat.mul_pos zero_lt_two hv.hslab) htp
     have hKj := Nat.two_mul e.slabSize ▸ Nat.add_lt_add_left hj e.slabSize
     have hj2 := hj.trans_le (Nat.le_mul_of_pos_left e.slabSize zero_lt_two)
   · exact Nat.ne_of_gt hv.hslab
   · exact hmr.symm ▸ hd hmrs
   · exact hmp.symm ▸ hd hmps
-  · exact htp_eq ▸ hd htp_o
-  · exact htp_eq ▸ hd htr_o
+  · exact htp_eq.symm ▸ hd htp_o
+  · exact htp_eq.symm ▸ hd htr_o
   · exact hd h2K
-  · exact htp_eq ▸ hd hto_o
+  · exact htp_eq.symm ▸ hd hto_o
   · exact hd h2nr
-  · exact htp_eq ▸ hd hrt0.1
-  · exact htp_eq ▸ hd (dir_tail_bounds hu hKj htp).1
-  · exact ⟨totalBits, V, hv, hfr, htp_eq ▸ (dir_tail_bounds hu hKj htp).1⟩
-  · exact htp_eq ▸ hd (dir_tail_bounds hu hj2 htp).1
-  · rw [clientResult_readDirFieldGenProg, dirRootTailPosOff_eq hv.hslab]
+  · exact htp_eq.symm ▸ hd hrt0.1
+  · exact htp_eq.symm ▸ hd (dir_tail_bounds hu hKj htp).1
+  · exact ⟨totalBits, V, hv, hfr, htp_eq.symm ▸ (dir_tail_bounds hu hKj htp).1⟩
+  · exact htp_eq.symm ▸ hd (dir_tail_bounds hu hj2 htp).1
+  · rw [clientResult_readDirFieldGenProg, htp_eq]
     exact ⟨totalBits, V, hv, hfr.trans (frontier_le_clientState _ _),
       (dir_tail_bounds hu hj2 htp).1, htp.trans_le hptr.tailDir_le⟩
-  · rw [clientResult_readDirFieldGenProg, dirRootTailPosOff_eq hv.hslab]
+  · rw [clientResult_readDirFieldGenProg, htp_eq]
     exact hd hrt0.2.1
-  · rw [clientResult_readDirFieldGenProg, dirRootTailPosOff_eq hv.hslab]
+  · rw [clientResult_readDirFieldGenProg, htp_eq]
     exact ⟨totalBits, V, hv,
       (hfr.trans (frontier_le_clientState _ _)).trans (frontier_le_clientState _ _),
       hrt0.2.1, (rootPool_ptr_bounds hv.hslab hptr hu).2 j hj⟩
@@ -495,7 +492,10 @@ private theorem promoteShiftOrdLoop_framed {w totalBits V lowBound u₁ fuel : �
   have htp_tc := htp_lt.trans (Nat.lt_of_succ_lt hraw_k.tUsed_lt)
   have ⟨hrt_new, htoo_lt, _, _, hrt_lt_to⟩ := dir_tail_bounds hu hk2 htp_tc
   refine ⟨⟨totalBits, V, hv, hfr_t ▸ hfr₁, hptr, hu, hk_lt, htp_tc⟩, ?_⟩
-  simp only [promoteShiftOrdStepGenProg, pure_bind, dirRootTailPosOff_eq hv.hslab]
+  simp only [promoteShiftOrdStepGenProg, pure_bind, (slab_caps_eq hv.hslab).1,
+    (slab_caps_eq hv.hslab).2,
+    show 2 + e.numRoots + e.numRoots * maxRootSlabs e + 2 * maxPoolSlabs e =
+      dirRootTailPosOff e by wram_omega]
   refine (((readDirField_framedTriple hv (hfr_t ▸ hfr₁) (dir_tail_bounds hu hKk2 htp_tc).1).mono
     le_rfl fun _ _ ⟨htp1, ht₁⟩ => ?_).bind (c₁ := 2) (c₂ := 8)).frame_mono
     (Set.empty_union _).subset
