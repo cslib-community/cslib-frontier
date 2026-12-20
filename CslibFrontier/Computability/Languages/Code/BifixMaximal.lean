@@ -70,16 +70,17 @@ nonempty word outside `C` can be added while preserving both prefix- and suffix-
 @[expose] def IsMaximalBifixCode (C : Set (List α)) : Prop :=
   IsBiprefix C ∧ [] ∉ C ∧ ∀ w ∉ C, w ≠ [] → ¬IsBiprefix (insert w C)
 
+private theorem reverse_insert' (w : List α) (K : _root_.Language α) :
+    _root_.Language.reverse (insert w K) = insert w.reverse K.reverse :=
+  Set.ext fun _ => Set.mem_insert_iff.trans (or_congr_left List.reverse_eq_iff)
+
 /-- Maximal suffix codes are dual to maximal prefix codes under language reversal. -/
 theorem isMaximalSuffixCode_iff_isMaximalPrefixCode_reverse (C : _root_.Language α) :
     IsMaximalSuffixCode C ↔ IsMaximalPrefixCode C.reverse := by
-  have hrev (w : List α) (K : _root_.Language α) : _root_.Language.reverse (insert w K) =
-      insert w.reverse K.reverse :=
-    Set.ext fun _ => Set.mem_insert_iff.trans (or_congr_left List.reverse_eq_iff)
   have hmem (w : List α) : w.reverse ∈ C.reverse ↔ w ∈ C := by
     rw [_root_.Language.mem_reverse, List.reverse_reverse]
   have hsf (w : List α) : IsSuffixFree (insert w C) ↔ IsPrefixFree (insert w.reverse C.reverse) :=
-    (isSuffixFree_iff_isPrefixFree_reverse _).trans (Iff.of_eq (congrArg _ (hrev w C)))
+    (isSuffixFree_iff_isPrefixFree_reverse _).trans (Iff.of_eq (congrArg _ (reverse_insert' w C)))
   refine ⟨fun ⟨hs, h0, hmax⟩ => ⟨(isSuffixFree_iff_isPrefixFree_reverse C).mp hs,
     fun h => h0 (_root_.Language.mem_reverse.mp h), fun w hw hw0 hpf => ?_⟩,
     fun ⟨hp, h0, hmax⟩ => ⟨(isSuffixFree_iff_isPrefixFree_reverse C).mpr hp,
@@ -123,13 +124,11 @@ private theorem isPrefixFree_insert_append {C : Set (List α)} {u : List α} (v 
 
 private theorem isSuffixFree_insert_append {C : Set (List α)} {v : List α} (u : List α)
     (hv : IsSuffixFree (insert v C)) (hvC : v ∉ C) : IsSuffixFree (insert (u ++ v) C) := by
-  have hrev (w : List α) : _root_.Language.reverse (insert w C) =
-      insert w.reverse (_root_.Language.reverse C) :=
-    Set.ext fun _ => Set.mem_insert_iff.trans (or_congr_left List.reverse_eq_iff)
   refine (isSuffixFree_iff_isPrefixFree_reverse (insert (u ++ v) C)).mpr ?_
-  rw [hrev, List.reverse_append]
+  rw [show _root_.Language.reverse (insert (u ++ v) C) = _ from reverse_insert' (u ++ v) C,
+    List.reverse_append]
   exact isPrefixFree_insert_append u.reverse
-    (hrev v ▸ (isSuffixFree_iff_isPrefixFree_reverse (insert v C)).mp hv)
+    (reverse_insert' v C ▸ (isSuffixFree_iff_isPrefixFree_reverse (insert v C)).mp hv)
     (fun h => hvC (List.reverse_reverse v ▸ h))
 
 /-- **[JurgensenKonstantinidis1997, Theorem 10.3(j)]** A maximal bifix code is a maximal prefix

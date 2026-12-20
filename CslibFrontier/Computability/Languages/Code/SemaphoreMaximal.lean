@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.Languages.Code.BifixMaximal
 public import CslibFrontier.Computability.Languages.Code.Semaphore
 
 /-!
-# Maximal p-infix codes are the nonempty right semaphore codes
+# Maximal p-infix and s-infix codes are the nonempty right and left semaphore codes
 
 Jürgensen and Konstantinidis [JurgensenKonstantinidis1997, Theorem 10.3, pp. 583–584] collect
 results relating maximality in different classes of codes. This module proves three of them,

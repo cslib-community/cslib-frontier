@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Languages.Code.BifixSemaphore
-public import Mathlib.Data.List.SplitLengths
+public import Mathlib.Data.List.TFAE
 public import Mathlib.Order.Bounds.Basic
-public import Mathlib.Tactic.TFAE
+import Mathlib.Data.List.SplitLengths
 
 /-!
 # Infix and outfix codes that are maximal prefix codes are full uniform codes
