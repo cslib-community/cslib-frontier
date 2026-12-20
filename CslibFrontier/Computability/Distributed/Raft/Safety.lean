@@ -19,9 +19,10 @@ operational Raft LTS (`CslibFrontier.Computability.Distributed.Raft.Defs`), keep
 non-dropping shadow simulation and four-layer stratified inductive invariant (`LogLemmas`, `Shadow`,
 `TermInvariant`, `LogReplInvariant`, `CoreInvariant`) internal.
 
-**Model scope:** Fixed finite cluster `[Fintype P]`, no dynamic membership changes, no log
-compaction/snapshots, and no volatile-memory crash-recovery restarts; `.startElection` is enabled
-in all roles (including `.leader`), strictly strengthening these safety theorems.
+**Model scope (`#18797`):** Fixed finite cluster `[Fintype P]`; dynamic cluster membership
+changes, log compaction/snapshots, and volatile-memory crash-recovery restarts remain open under
+`#18797`. `.startElection` is enabled in all roles (including `.leader`), strictly strengthening
+these safety theorems.
 
 ## Main results
 

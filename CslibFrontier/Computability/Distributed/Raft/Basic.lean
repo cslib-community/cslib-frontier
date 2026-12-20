@@ -25,15 +25,16 @@ sole-candidate election-and-commit finite reachability witness
 simulation and stratified inductive invariant (`LogLemmas`, `Shadow`, `TermInvariant`,
 `LogReplInvariant`, `CoreInvariant`) internal.
 
-**Model scope and conventions:** Fixed-cluster, non-recovery intermediate formalization steps
-toward [OngaroOusterhout2014] (Figures 2, 3, and 8; §§5.2–5.4.3; locators not verified) over a
-fixed finite cluster `P` reusing strict-majority quorum intersection directly from
+**Model scope and conventions (`#18797`):** Fixed-cluster, non-recovery intermediate formalization
+steps toward [OngaroOusterhout2014] (Figures 2, 3, and 8; §§5.2–5.4.3; locators not verified) over
+a fixed finite cluster `P` reusing strict-majority quorum intersection directly from
 `CslibFrontier.Computability.Distributed.Paxos.Quorums` (`Paxos.majorityQuorums`). The asynchronous
 `Cslib.LTS` allows arbitrary message reordering, duplication, packet loss (`.drop`), and stuttering
 (`.stutter`), enables `.startElection` in all roles including `.leader`, and includes an explicit
 `matchIdx` field in `RaftMsg.appendEntriesReply`. Universal fair-execution / timed post-GST
 liveness, dynamic cluster membership changes (§6, locator not verified), log compaction /
-snapshotting (§7, locator not verified), and volatile-memory crash-recovery restarts remain open.
+snapshotting (§7, locator not verified), and volatile-memory crash-recovery restarts remain open
+under `#18797`.
 
 ## Main definitions
 
@@ -65,7 +66,7 @@ snapshotting (§7, locator not verified), and volatile-memory crash-recovery res
 * `Cslib.Distributed.Raft.raft_sole_candidate_elects_and_commits`: constructive sole-candidate
   election-and-commit finite reachability witness across a majority quorum (§§5.2–5.3, locator not
   verified; intermediate progress witness, not universal fair-execution or timed post-GST
-  liveness).
+  liveness, which remains open under `#18797`).
 
 ## References
 

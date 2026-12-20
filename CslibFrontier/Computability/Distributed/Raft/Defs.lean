@@ -39,9 +39,9 @@ Two deliberate modeling conventions relative to the paper text are noted explici
    blocking RPC request/reply correlation.
 
 Dynamic cluster membership changes (§6, locator not verified), log compaction/snapshots (§7,
-locator not verified), and volatile-memory crash-recovery restarts are out of scope. The commit
-advance predicate `CanAdvanceCommitCore` is parameterized by `requireCurrentTerm : Bool` so that
-`requireCurrentTerm = true` gives Raft (`CanAdvanceCommit` / `raftLts`) while
+locator not verified), and volatile-memory crash-recovery restarts remain open under `#18797`.
+The commit advance predicate `CanAdvanceCommitCore` is parameterized by `requireCurrentTerm : Bool`
+so that `requireCurrentTerm = true` gives Raft (`CanAdvanceCommit` / `raftLts`) while
 `requireCurrentTerm = false` gives the paired unsafe variant omitting the current-term commit guard
 in `CslibFrontier.Computability.Distributed.Raft.Figure8Counterexample`.
 
@@ -602,10 +602,7 @@ state space and strengthening all safety invariants. -/
       RaftMsg.appendEntries term leader prevIdx prevTerm entries leaderCommit ∈ s.msgs
   | .recvAppendEntriesReply p term follower success matchIdx =>
     RaftMsg.appendEntriesReply term follower p success matchIdx ∈ s.msgs
-  | .advanceCommitIndex p k =>
-    match requireCurrentTerm with
-    | true => CanAdvanceCommit (s.servers p) k
-    | false => CanAdvanceCommitCore false (s.servers p) k
+  | .advanceCommitIndex p k => CanAdvanceCommitCore requireCurrentTerm (s.servers p) k
   | .drop m => m ∈ s.msgs
   | .stutter => True
 
@@ -620,10 +617,7 @@ instance instDecidableRaftEnabledCore {P V : Type*} [Fintype P] [DecidableEq P] 
   | .sendAppendEntries _ _ => inferInstanceAs (Decidable (_ ∧ _))
   | .recvAppendEntries _ _ _ _ _ _ _ => inferInstanceAs (Decidable (_ ∧ _))
   | .recvAppendEntriesReply _ _ _ _ _ => inferInstanceAs (Decidable (_ ∈ _))
-  | .advanceCommitIndex p k =>
-    match req with
-    | true => instDecidableCanAdvanceCommit (s.servers p) k
-    | false => instDecidableCanAdvanceCommitCore false (s.servers p) k
+  | .advanceCommitIndex p k => instDecidableCanAdvanceCommitCore req (s.servers p) k
   | .drop _ => inferInstanceAs (Decidable (_ ∈ _))
   | .stutter => inferInstanceAs (Decidable True)
 
@@ -719,11 +713,18 @@ instance instDeterministicRaftLts {P V : Type*} [Fintype P] [DecidableEq P] [Dec
     (s : RaftState P V) : Prop :=
   raftLts.CanReach raftInitState s
 
+/-- Transitivity of multi-step reachability in `raftLts`. -/
+theorem raftCanReach_trans {P V : Type*} [Fintype P] [DecidableEq P] [DecidableEq V]
+    {s₁ s₂ s₃ : RaftState P V}
+    (h₁₂ : raftLts.CanReach s₁ s₂) (h₂₃ : raftLts.CanReach s₂ s₃) :
+    raftLts.CanReach s₁ s₃ :=
+  h₁₂.elim fun xl hxl => h₂₃.elim fun yl hyl => ⟨xl ++ yl, LTS.MTr.comp raftLts hxl hyl⟩
+
 /-- Transitivity of Raft reachability along multi-step executions. -/
 theorem RaftReachable.trans {P V : Type*} [Fintype P] [DecidableEq P] [DecidableEq V]
     {s s' : RaftState P V} (hs : RaftReachable s) (hreach : raftLts.CanReach s s') :
     RaftReachable s' :=
-  hs.elim fun xl hxl => hreach.elim fun yl hyl => ⟨xl ++ yl, LTS.MTr.comp raftLts hxl hyl⟩
+  raftCanReach_trans hs hreach
 
 /-- Cumulative finite set of packets emitted along execution trace `xl` from `raftInitState`
 (ignoring `.drop` erasures). -/

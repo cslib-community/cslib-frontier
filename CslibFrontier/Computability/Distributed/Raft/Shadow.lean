@@ -28,6 +28,11 @@ re-exported by `CslibFrontier.Computability.Distributed.Raft.Basic`.
 
 * `Cslib.Distributed.Raft.mTr_sim_shadow`: every finite `raftLts` trace simulates into `shadowLts`
   with identical server states and a superset of live messages matching `raftStepCore false`.
+* `Cslib.Distributed.Raft.shadowStep_election_eq`,
+  `Cslib.Distributed.Raft.shadowStep_leaderLog_eq`,
+  `Cslib.Distributed.Raft.shadowStep_candLog_eq`,
+  `Cslib.Distributed.Raft.shadowStep_vote_eq`: one-step characterizations of all six shadow
+  history maps (`elected`, `leaderVotes`, `leaderLog`, `candLog`, `votedIn`, `voterLog`).
 * `Cslib.Distributed.Raft.shadowStep_log_eq_or`,
   `Cslib.Distributed.Raft.shadowStep_commitIndex_eq_or`,
   `Cslib.Distributed.Raft.shadowStep_role_candidate_cases`,
@@ -225,6 +230,96 @@ theorem shadowStep_state (sh : RaftShadow P V) (act : RaftAction P V) :
     dsimp only [shadowStep]
     split_ifs <;> rfl
   | _ => rfl
+
+/-- One-step characterization of `(shadowStep sh act).elected t` and
+`(shadowStep sh act).leaderVotes t` (which update together only on `.becomeLeader`). -/
+theorem shadowStep_election_eq (sh : RaftShadow P V) (act : RaftAction P V) (t : ℕ) :
+    ((shadowStep sh act).elected t = sh.elected t ∧
+      (shadowStep sh act).leaderVotes t = sh.leaderVotes t) ∨
+      ∃ p, act = .becomeLeader p ∧ t = (sh.state.servers p).currentTerm ∧
+        (shadowStep sh act).elected t = some p ∧
+        (shadowStep sh act).leaderVotes t = (sh.state.servers p).votesGranted := by
+  cases act with
+  | becomeLeader p =>
+    dsimp only [shadowStep]
+    split_ifs with h
+    · exact Or.inr ⟨p, rfl, h, rfl, rfl⟩
+    · exact Or.inl ⟨rfl, rfl⟩
+  | recvRequestVote _ _ _ _ _ =>
+    dsimp only [shadowStep]
+    split_ifs <;> exact Or.inl ⟨rfl, rfl⟩
+  | _ => exact Or.inl ⟨rfl, rfl⟩
+
+/-- One-step characterization of `(shadowStep sh act).leaderLog t`. -/
+theorem shadowStep_leaderLog_eq (sh : RaftShadow P V) (act : RaftAction P V) (t : ℕ) :
+    (shadowStep sh act).leaderLog t = sh.leaderLog t ∨
+      (∃ p, act = .becomeLeader p ∧ t = (sh.state.servers p).currentTerm ∧
+        (shadowStep sh act).leaderLog t = some (sh.state.servers p).log) ∨
+      (∃ p cmd, act = .clientRequest p cmd ∧ t = (sh.state.servers p).currentTerm ∧
+        (shadowStep sh act).leaderLog t = some ((sh.state.servers p).log ++ [⟨t, cmd⟩])) := by
+  cases act with
+  | becomeLeader p =>
+    dsimp only [shadowStep]
+    split_ifs with h
+    · exact Or.inr (Or.inl ⟨p, rfl, h, rfl⟩)
+    · exact Or.inl rfl
+  | clientRequest p cmd =>
+    dsimp only [shadowStep]
+    split_ifs with h
+    · exact Or.inr (Or.inr ⟨p, cmd, rfl, h, by subst h; rfl⟩)
+    · exact Or.inl rfl
+  | recvRequestVote _ _ _ _ _ =>
+    dsimp only [shadowStep]
+    split_ifs <;> exact Or.inl rfl
+  | _ => exact Or.inl rfl
+
+/-- One-step characterization of `(shadowStep sh act).candLog t c`. -/
+theorem shadowStep_candLog_eq (sh : RaftShadow P V) (act : RaftAction P V) (t : ℕ) (c : P) :
+    (shadowStep sh act).candLog t c = sh.candLog t c ∨
+      (act = .startElection c ∧ t = (sh.state.servers c).currentTerm + 1 ∧
+        (shadowStep sh act).candLog t c = some (sh.state.servers c).log) := by
+  cases act with
+  | startElection p =>
+    dsimp only [shadowStep]
+    split_ifs with h
+    · obtain ⟨ht, rfl⟩ := h
+      exact Or.inr ⟨rfl, ht, rfl⟩
+    · exact Or.inl rfl
+  | recvRequestVote _ _ _ _ _ =>
+    dsimp only [shadowStep]
+    split_ifs <;> exact Or.inl rfl
+  | _ => exact Or.inl rfl
+
+/-- One-step characterization of `(shadowStep sh act).votedIn t v` and
+`(shadowStep sh act).voterLog t v` (which update together only on `.startElection v` or a
+first-time granting `.recvRequestVote v`). -/
+theorem shadowStep_vote_eq (sh : RaftShadow P V) (act : RaftAction P V) (t : ℕ) (v : P) :
+    ((shadowStep sh act).votedIn t v = sh.votedIn t v ∧
+      (shadowStep sh act).voterLog t v = sh.voterLog t v) ∨
+      (act = .startElection v ∧ t = (sh.state.servers v).currentTerm + 1 ∧
+        (shadowStep sh act).votedIn t v = some v ∧
+        (shadowStep sh act).voterLog t v = some (sh.state.servers v).log) ∨
+      (∃ cand idx lt, act = .recvRequestVote v t cand idx lt ∧
+        rvGrantPred (sh.state.servers v) t cand idx lt ∧ sh.votedIn t v = none ∧
+        (shadowStep sh act).votedIn t v = some cand ∧
+        (shadowStep sh act).voterLog t v = some (sh.state.servers v).log) := by
+  cases act with
+  | startElection p =>
+    dsimp only [shadowStep]
+    split_ifs with h
+    · obtain ⟨ht, rfl⟩ := h
+      exact Or.inr (Or.inl ⟨rfl, ht, rfl, rfl⟩)
+    · exact Or.inl ⟨rfl, rfl⟩
+  | recvRequestVote p term cand idx lt =>
+    dsimp only [shadowStep]
+    split_ifs with h1
+    · dsimp only
+      split_ifs with h2
+      · obtain ⟨rfl, rfl⟩ := h2
+        exact Or.inr (Or.inr ⟨cand, idx, lt, rfl, h1.1, h1.2, rfl, rfl⟩)
+      · exact Or.inl ⟨rfl, rfl⟩
+    · exact Or.inl ⟨rfl, rfl⟩
+  | _ => exact Or.inl ⟨rfl, rfl⟩
 
 private lemma shadowStep_servers_ne (sh : RaftShadow P V) (act : RaftAction P V) {q : P}
     (hq : act.target? ≠ some q) :

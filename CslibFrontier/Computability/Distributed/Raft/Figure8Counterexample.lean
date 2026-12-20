@@ -14,9 +14,9 @@ public import CslibFrontier.Computability.Distributed.Raft.Defs
 
 Reproduces the counterexample of [OngaroOusterhout2014] (§5.4.2, Figure 8 (a)→(b)→(c)→(d);
 locators not verified) on `Fin 5` servers (`0..4` corresponding to `S1..S5`) within the
-fixed-cluster, non-recovery Raft model, demonstrating that Raft's current-term commit guard
-(`logTerm st.log k = st.currentTerm`) is **necessary** for both Leader Completeness and State
-Machine Safety.
+fixed-cluster, non-recovery Raft model toward `#18797`, demonstrating that Raft's current-term
+commit guard (`logTerm st.log k = st.currentTerm`) is **necessary** for both Leader Completeness
+and State Machine Safety.
 
 **Model convention note:** As documented in `CslibFrontier.Computability.Distributed.Raft.Defs`,
 `.startElection p` is enabled in every `ServerRole`, including `.leader`. The explicit witness

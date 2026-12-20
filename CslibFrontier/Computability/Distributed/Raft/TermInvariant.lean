@@ -144,109 +144,52 @@ theorem becomeLeader_elected_none {sh : RaftShadow P V} (ht : RaftTermInv sh) {p
 private lemma shadowStep_votedIn_mono {sh : RaftShadow P V} (ht : RaftTermInv sh)
     (act : RaftAction P V) {t : ℕ} {v c : P} (h : sh.votedIn t v = some c) :
     (shadowStep sh act).votedIn t v = some c := by
-  cases act with
-  | startElection p =>
-    dsimp only [shadowStep]
-    split_ifs with h1
-    · obtain ⟨ht_eq, rfl⟩ := h1
-      have := ht.votedIn_term_le h
-      omega
-    · exact h
-  | recvRequestVote p term cand idx lt =>
-    dsimp only [shadowStep]
-    split_ifs with h1
-    · dsimp only
-      split_ifs with h2
-      · obtain ⟨rfl, rfl⟩ := h2
-        rw [h1.2] at h
-        cases h
-      · exact h
-    · exact h
-  | _ => exact h
+  rcases shadowStep_vote_eq sh act t v with
+    ⟨hv, _⟩ | ⟨rfl, rfl, _, _⟩ | ⟨_, _, _, rfl, _, hnone, _, _⟩
+  · exact hv.trans h
+  · have := ht.votedIn_term_le h
+    omega
+  · cases hnone.symm.trans h
 
 private lemma shadowStep_candLog_mono {sh : RaftShadow P V} (ht : RaftTermInv sh)
     (act : RaftAction P V) {t : ℕ} {c : P} {L : List (LogEntry V)} (h : sh.candLog t c = some L) :
     (shadowStep sh act).candLog t c = some L := by
-  cases act with
-  | startElection p =>
-    dsimp only [shadowStep]
-    split_ifs with h1
-    · obtain ⟨ht_eq, rfl⟩ := h1
-      obtain ⟨_, hle, _, _⟩ := ht.candLog_inv t c L h
-      omega
-    · exact h
-  | recvRequestVote _ _ _ _ _ =>
-    dsimp only [shadowStep]
-    split_ifs <;> exact h
-  | _ => exact h
+  rcases shadowStep_candLog_eq sh act t c with hcl | ⟨rfl, rfl, _⟩
+  · exact hcl.trans h
+  · obtain ⟨_, hle, _, _⟩ := ht.candLog_inv _ c L h
+    omega
 
 private lemma shadowStep_voterLog_mono {sh : RaftShadow P V} (ht : RaftTermInv sh)
     (act : RaftAction P V) {t : ℕ} {v c : P} {Lv : List (LogEntry V)}
     (hv : sh.votedIn t v = some c) (h : sh.voterLog t v = some Lv) :
     (shadowStep sh act).voterLog t v = some Lv := by
-  cases act with
-  | startElection p =>
-    dsimp only [shadowStep]
-    split_ifs with h1
-    · obtain ⟨ht_eq, rfl⟩ := h1
-      have := ht.votedIn_term_le hv
-      omega
-    · exact h
-  | recvRequestVote p term cand idx lt =>
-    dsimp only [shadowStep]
-    split_ifs with h1
-    · dsimp only
-      split_ifs with h2
-      · obtain ⟨rfl, rfl⟩ := h2
-        rw [h1.2] at hv
-        cases hv
-      · exact h
-    · exact h
-  | _ => exact h
+  rcases shadowStep_vote_eq sh act t v with
+    ⟨_, hvl⟩ | ⟨rfl, rfl, _, _⟩ | ⟨_, _, _, rfl, _, hnone, _, _⟩
+  · exact hvl.trans h
+  · have := ht.votedIn_term_le hv
+    omega
+  · cases hnone.symm.trans hv
 
 /-- Elected leaders per term are permanent across enabled `shadowStep` transitions. -/
 theorem shadowStep_elected_mono {sh : RaftShadow P V} (ht : RaftTermInv sh)
     {act : RaftAction P V} (hen : raftEnabled sh.state act) {t : ℕ} {p : P}
     (h : sh.elected t = some p) : (shadowStep sh act).elected t = some p := by
-  cases act with
-  | becomeLeader q =>
-    have hnone := becomeLeader_elected_none ht hen
-    have hne : t ≠ (sh.state.servers q).currentTerm := fun heq => by
-      rw [heq, hnone] at h
-      cases h
-    dsimp only [shadowStep]
-    simp [hne, h]
-  | recvRequestVote _ _ _ _ _ =>
-    dsimp only [shadowStep]
-    split_ifs <;> exact h
-  | _ => exact h
+  rcases shadowStep_election_eq sh act t with ⟨he, _⟩ | ⟨q, rfl, rfl, _⟩
+  · exact he.trans h
+  · cases (becomeLeader_elected_none ht hen).symm.trans h
 
 /-- Leader logs per term only grow by suffix append across enabled `shadowStep` transitions. -/
 theorem shadowStep_leaderLog_mono {sh : RaftShadow P V} (ht : RaftTermInv sh)
     {act : RaftAction P V} (hen : raftEnabled sh.state act) {t : ℕ} {L : List (LogEntry V)}
     (h : sh.leaderLog t = some L) :
     ∃ L', (shadowStep sh act).leaderLog t = some L' ∧ L <+: L' := by
-  cases act with
-  | becomeLeader q =>
-    obtain ⟨p, hp⟩ := ht.leaderLog_elected t L h
-    have hnone := becomeLeader_elected_none ht hen
-    have hne : t ≠ (sh.state.servers q).currentTerm := fun heq => by
-      rw [heq, hnone] at hp
-      cases hp
-    exact ⟨L, by dsimp only [shadowStep]; simp [hne, h], List.prefix_refl _⟩
-  | clientRequest q cmd =>
-    dsimp only [shadowStep]
-    by_cases heq : t = (sh.state.servers q).currentTerm
-    · subst heq
-      have hEq : L = (sh.state.servers q).log :=
-        Option.some.inj (h.symm.trans (ht.leader_log hen))
-      subst hEq
-      exact ⟨(sh.state.servers q).log ++ [⟨(sh.state.servers q).currentTerm, cmd⟩],
-        by simp, List.prefix_append _ _⟩
-    · exact ⟨L, by simp [heq, h], List.prefix_refl _⟩
-  | recvRequestVote _ _ _ _ _ =>
-    exact ⟨L, by dsimp only [shadowStep]; split_ifs <;> exact h, List.prefix_refl _⟩
-  | _ => exact ⟨L, h, List.prefix_refl _⟩
+  rcases shadowStep_leaderLog_eq sh act t with
+    hll | ⟨q, rfl, rfl, _⟩ | ⟨q, cmd, rfl, rfl, hnew⟩
+  · exact ⟨L, hll.trans h, List.prefix_refl _⟩
+  · obtain ⟨p, hp⟩ := ht.leaderLog_elected _ L h
+    cases (becomeLeader_elected_none ht hen).symm.trans hp
+  · obtain rfl : L = (sh.state.servers q).log := Option.some.inj (h.symm.trans (ht.leader_log hen))
+    exact ⟨_, hnew, List.prefix_append _ _⟩
 
 /-! ### Preservation of `RaftTermInv` -/
 
@@ -301,32 +244,18 @@ private lemma votedIn_bound_step {sh : RaftShadow P V} (ht : RaftTermInv sh)
     0 < t ∧ t ≤ ((shadowStep sh act).state.servers v).currentTerm ∧
       (t = ((shadowStep sh act).state.servers v).currentTerm →
         ((shadowStep sh act).state.servers v).votedFor = some c) := by
-  cases act with
-  | startElection p =>
-    dsimp only [shadowStep] at h
-    split_ifs at h with h1
-    · cases h
-      obtain ⟨rfl, rfl⟩ := h1
-      rw [shadowStep_state]
-      simp [raftStepCore, ServerState.startElectionStep]
-    · exact votedIn_bound_old ht _ h
-  | recvRequestVote p term cand idx lt =>
-    obtain ⟨Lc, hLc, _, _⟩ := ht.rv_msg_inv term cand idx lt hen
-    have hpos : 0 < term := (ht.candLog_inv term cand Lc hLc).1
-    dsimp only [shadowStep] at h
-    split_ifs at h with h1
-    · dsimp only at h
-      split_ifs at h with h2
-      · cases h
-        obtain ⟨rfl, rfl⟩ := h2
-        rw [shadowStep_state]
-        dsimp only [raftStepCore]
-        obtain ⟨hgr, _⟩ := h1
-        simp only [↓reduceIte, recvRequestVoteStep_def, hgr, ↓reduceIte]
-        exact ⟨hpos, by have := hgr.1; omega, fun _ => trivial⟩
-      · exact votedIn_bound_old ht _ h
-    · exact votedIn_bound_old ht _ h
-  | _ => exact votedIn_bound_old ht _ h
+  rcases shadowStep_vote_eq sh act t v with
+    ⟨hv, _⟩ | ⟨rfl, rfl, hnew, _⟩ | ⟨cand, idx, lt, rfl, hgr, _, hnew, _⟩
+  · exact votedIn_bound_old ht act (hv.symm.trans h)
+  · obtain rfl : v = c := Option.some.inj (hnew.symm.trans h)
+    rw [shadowStep_state]
+    simp [raftStepCore, ServerState.startElectionStep]
+  · obtain rfl : cand = c := Option.some.inj (hnew.symm.trans h)
+    obtain ⟨Lc, hLc, _, _⟩ := ht.rv_msg_inv t cand idx lt hen
+    have hpos : 0 < t := (ht.candLog_inv t cand Lc hLc).1
+    rw [shadowStep_state]
+    simp only [raftStepCore, ↓reduceIte, recvRequestVoteStep_def, hgr]
+    exact ⟨hpos, by have := hgr.1; omega, fun _ => trivial⟩
 
 private lemma votedFor_eq_step {sh : RaftShadow P V} (ht : RaftTermInv sh)
     (act : RaftAction P V) {v c : P}
@@ -350,13 +279,8 @@ private lemma candLog_inv_step {sh : RaftShadow P V} (ht : RaftTermInv sh)
       (t = ((shadowStep sh act).state.servers c).currentTerm →
         ((shadowStep sh act).state.servers c).role = .candidate →
         ((shadowStep sh act).state.servers c).log = L) := by
-  have hold_case : sh.candLog t c = some L →
-      0 < t ∧ t ≤ ((shadowStep sh act).state.servers c).currentTerm ∧
-      (shadowStep sh act).votedIn t c = some c ∧
-      (t = ((shadowStep sh act).state.servers c).currentTerm →
-        ((shadowStep sh act).state.servers c).role = .candidate →
-        ((shadowStep sh act).state.servers c).log = L) := fun hold => by
-    obtain ⟨h1, h2, h3, h4⟩ := ht.candLog_inv t c L hold
+  rcases shadowStep_candLog_eq sh act t c with hcl | ⟨rfl, rfl, hnew⟩
+  · obtain ⟨h1, h2, h3, h4⟩ := ht.candLog_inv t c L (hcl.symm.trans h)
     refine ⟨h1, le_trans h2 (shadowStep_currentTerm_le sh act c),
       shadowStep_votedIn_mono ht act h3, fun hteq hrc => ?_⟩
     rcases shadowStep_role_candidate_cases hen hrc with
@@ -368,19 +292,9 @@ private lemma candLog_inv_step {sh : RaftShadow P V} (ht : RaftTermInv sh)
       exact h4 hteq hrc0
     · rw [hlog]
       exact h4 (hteq.trans hct) hrc0
-  cases act with
-  | startElection p =>
-    dsimp only [shadowStep] at h
-    split_ifs at h with h1
-    · cases h
-      obtain ⟨rfl, rfl⟩ := h1
-      dsimp only [shadowStep, raftStepCore, ServerState.startElectionStep]
-      simp
-    · exact hold_case h
-  | recvRequestVote _ _ _ _ _ =>
-    dsimp only [shadowStep] at h
-    split_ifs at h <;> exact hold_case h
-  | _ => exact hold_case h
+  · obtain rfl : (sh.state.servers c).log = L := Option.some.inj (hnew.symm.trans h)
+    dsimp only [shadowStep, raftStepCore, ServerState.startElectionStep]
+    simp
 
 private lemma voterLog_inv_step {sh : RaftShadow P V} (ht : RaftTermInv sh)
     {act : RaftAction P V} (hen : raftEnabled sh.state act) {t : ℕ} {v c : P}
@@ -388,38 +302,20 @@ private lemma voterLog_inv_step {sh : RaftShadow P V} (ht : RaftTermInv sh)
     ∃ Lc Lv, (shadowStep sh act).candLog t c = some Lc ∧
       (shadowStep sh act).voterLog t v = some Lv ∧
       LogUpToDate (lastLogTerm Lc) Lc.length (lastLogTerm Lv) Lv.length := by
-  have hold_case : sh.votedIn t v = some c →
-      ∃ Lc Lv, (shadowStep sh act).candLog t c = some Lc ∧
-      (shadowStep sh act).voterLog t v = some Lv ∧
-      LogUpToDate (lastLogTerm Lc) Lc.length (lastLogTerm Lv) Lv.length := fun hold => by
+  rcases shadowStep_vote_eq sh act t v with
+    ⟨hv, _⟩ | ⟨rfl, rfl, hnew, hvl⟩ | ⟨cand, idx, lt, rfl, hgr, _, hnew, hvl⟩
+  · have hold := hv.symm.trans h
     obtain ⟨Lc, Lv, hLc, hLv, hutd⟩ := ht.voterLog_inv t v c hold
     exact ⟨Lc, Lv, shadowStep_candLog_mono ht act hLc, shadowStep_voterLog_mono ht act hold hLv,
       hutd⟩
-  cases act with
-  | startElection p =>
-    dsimp only [shadowStep] at h
-    split_ifs at h with h1
-    · cases h
-      obtain ⟨rfl, rfl⟩ := h1
-      exact ⟨(sh.state.servers v).log, (sh.state.servers v).log,
-        by simp [shadowStep], by simp [shadowStep], LogUpToDate.refl _ _⟩
-    · exact hold_case h
-  | recvRequestVote p term cand idx lt =>
-    obtain ⟨Lc_rv, hLc_rv, hidx, hlt⟩ := ht.rv_msg_inv term cand idx lt hen
-    dsimp only [shadowStep] at h
-    split_ifs at h with h1
-    · dsimp only at h
-      split_ifs at h with h2
-      · cases h
-        obtain ⟨rfl, rfl⟩ := h2
-        refine ⟨Lc_rv, (sh.state.servers v).log, shadowStep_candLog_mono ht _ hLc_rv,
-          by simp [shadowStep, h1], ?_⟩
-        obtain ⟨⟨_, _, hutd⟩, _⟩ := h1
-        rw [stepTermDown_log] at hutd
-        simpa [hidx, hlt, lastLogIndex] using hutd
-      · exact hold_case h
-    · exact hold_case h
-  | _ => exact hold_case h
+  · obtain rfl : v = c := Option.some.inj (hnew.symm.trans h)
+    exact ⟨_, _, by simp [shadowStep], hvl, LogUpToDate.refl _ _⟩
+  · obtain rfl : cand = c := Option.some.inj (hnew.symm.trans h)
+    obtain ⟨Lc_rv, hLc_rv, hidx, hlt⟩ := ht.rv_msg_inv t cand idx lt hen
+    refine ⟨Lc_rv, _, shadowStep_candLog_mono ht _ hLc_rv, hvl, ?_⟩
+    obtain ⟨_, _, hutd⟩ := hgr
+    rw [stepTermDown_log] at hutd
+    simpa [hidx, hlt, lastLogIndex] using hutd
 
 private lemma cand_inv_step {sh : RaftShadow P V} (ht : RaftTermInv sh)
     {act : RaftAction P V} (hen : raftEnabled sh.state act) {c : P}
@@ -454,18 +350,12 @@ private lemma cand_inv_step {sh : RaftShadow P V} (ht : RaftTermInv sh)
   · obtain ⟨h1, h2, h3, ⟨L, hL⟩, h5⟩ := ht.cand_inv c hrc0
     have hel_ne : (shadowStep sh act).elected (sh.state.servers c).currentTerm ≠ some c := by
       intro hel
-      cases act with
-      | becomeLeader p =>
-        dsimp only [shadowStep] at hel
-        split_ifs at hel with hteq
-        · cases hel
-          rw [shadowStep_state] at hrc
-          simp [raftStepCore, ServerState.becomeLeaderStep] at hrc
-        · exact h3 hel
-      | recvRequestVote _ _ _ _ _ =>
-        dsimp only [shadowStep] at hel
-        split_ifs at hel <;> exact h3 hel
-      | _ => exact h3 hel
+      rcases shadowStep_election_eq sh act (sh.state.servers c).currentTerm with
+        ⟨he, _⟩ | ⟨p, rfl, _, hnew, _⟩
+      · exact h3 (he.symm.trans hel)
+      · obtain rfl : p = c := Option.some.inj (hnew.symm.trans hel)
+        rw [shadowStep_state] at hrc
+        simp [raftStepCore, ServerState.becomeLeaderStep] at hrc
     rw [hct, hvg]
     exact ⟨h1, votedFor_keep_of_cases h2 hvf_cases, hel_ne, ⟨L, shadowStep_candLog_mono ht act hL⟩,
       fun v hv => shadowStep_votedIn_mono ht act (h5 v hv)⟩
@@ -495,27 +385,14 @@ private lemma leader_inv_step {sh : RaftShadow P V} (ht : RaftTermInv sh)
   · obtain ⟨h1, h2, h3, h4⟩ := ht.leader_inv q hrl0
     have hll : (shadowStep sh act).leaderLog (sh.state.servers q).currentTerm =
         some (sh.state.servers q).log := by
-      cases act with
-      | clientRequest p _ =>
-        have hne : (sh.state.servers q).currentTerm ≠ (sh.state.servers p).currentTerm := by
-          intro heq
-          have hqp : q = p := Option.some.inj (h2.symm.trans (heq ▸ ht.leader_elected hen))
-          subst hqp
-          have := congrArg List.length hlog
-          rw [shadowStep_state] at this
-          simp [raftStepCore, ServerState.clientRequestStep] at this
-        simp [shadowStep, hne, h3]
-      | becomeLeader p =>
-        have hnone := becomeLeader_elected_none ht hen
-        have hne : (sh.state.servers q).currentTerm ≠ (sh.state.servers p).currentTerm := by
-          intro heq
-          rw [heq, hnone] at h2
-          cases h2
-        simp [shadowStep, hne, h3]
-      | recvRequestVote _ _ _ _ _ =>
-        dsimp only [shadowStep]
-        split_ifs <;> exact h3
-      | _ => exact h3
+      rcases shadowStep_leaderLog_eq sh act (sh.state.servers q).currentTerm with
+        heq | ⟨p, rfl, htq, _⟩ | ⟨p, cmd, rfl, htq, _⟩
+      · exact heq.trans h3
+      · cases (becomeLeader_elected_none ht hen).symm.trans (htq ▸ h2)
+      · obtain rfl : q = p := Option.some.inj (h2.symm.trans (htq ▸ ht.leader_elected hen))
+        have := congrArg List.length hlog
+        rw [shadowStep_state] at this
+        simp [raftStepCore, ServerState.clientRequestStep] at this
     rw [hct, hlog]
     exact ⟨h1, shadowStep_elected_mono ht hen h2, hll, votedFor_keep_of_cases h4 hvf_cases⟩
 
@@ -537,22 +414,12 @@ private lemma leaderLog_elected_step {sh : RaftShadow P V} (ht : RaftTermInv sh)
     {act : RaftAction P V} (hen : raftEnabled sh.state act) {t : ℕ} {L : List (LogEntry V)}
     (h : (shadowStep sh act).leaderLog t = some L) :
     ∃ p, (shadowStep sh act).elected t = some p := by
-  cases act with
-  | becomeLeader q =>
-    dsimp only [shadowStep] at h ⊢
-    split_ifs at h ⊢
-    · exact ⟨q, rfl⟩
-    · exact ht.leaderLog_elected t L h
-  | clientRequest q _ =>
-    dsimp only [shadowStep] at h ⊢
-    split_ifs at h with hut
-    · subst hut
-      exact ⟨q, ht.leader_elected hen⟩
-    · exact ht.leaderLog_elected t L h
-  | recvRequestVote _ _ _ _ _ =>
-    dsimp only [shadowStep] at h ⊢
-    split_ifs at h ⊢ <;> exact ht.leaderLog_elected t L h
-  | _ => exact ht.leaderLog_elected t L h
+  rcases shadowStep_leaderLog_eq sh act t with
+    hll | ⟨q, rfl, rfl, _⟩ | ⟨q, _, rfl, rfl, _⟩
+  · obtain ⟨p, hp⟩ := ht.leaderLog_elected t L (hll.symm.trans h)
+    exact ⟨p, shadowStep_elected_mono ht hen hp⟩
+  · exact ⟨q, by simp [shadowStep]⟩
+  · exact ⟨q, ht.leader_elected hen⟩
 
 private lemma elected_inv_old {sh : RaftShadow P V} (ht : RaftTermInv sh)
     {act : RaftAction P V} (hen : raftEnabled sh.state act) {t : ℕ} {p : P}
@@ -589,27 +456,14 @@ theorem raftTermInv_step {sh : RaftShadow P V} (ht : RaftTermInv sh)
   cand_inv _ h := cand_inv_step ht hen h
   leader_inv _ h := leader_inv_step ht hen h
   elected_inv t p h := by
-    cases act with
-    | becomeLeader q =>
-      dsimp only [shadowStep] at h
-      split_ifs at h with hut
-      · subst hut
-        cases h
-        obtain ⟨h1, _, _, ⟨L₀, hL₀⟩, h5⟩ := ht.cand_inv p hen.1
-        exact ⟨h1, shadowStep_currentTerm_le sh _ p,
-          ⟨L₀, (sh.state.servers p).log, hL₀, by simp [shadowStep],
-            by rw [ht.candLog_eq hen.1 hL₀]⟩,
-          by simpa [shadowStep] using hen.2,
-          by simpa [shadowStep] using h5⟩
-      · exact elected_inv_old ht hen h (by simp [shadowStep, hut])
-    | recvRequestVote _ _ _ _ _ =>
-      have h' : sh.elected t = some p := by
-        dsimp only [shadowStep] at h
-        split_ifs at h <;> exact h
-      exact elected_inv_old ht hen h' (by
-        dsimp only [shadowStep]
-        split_ifs <;> rfl)
-    | _ => exact elected_inv_old ht hen h rfl
+    rcases shadowStep_election_eq sh act t with ⟨he, hv⟩ | ⟨q, rfl, rfl, hnew, hlv⟩
+    · exact elected_inv_old ht hen (he.symm.trans h) hv
+    · obtain rfl : p = q := Option.some.inj (h.symm.trans hnew)
+      obtain ⟨h1, _, _, ⟨L₀, hL₀⟩, h5⟩ := ht.cand_inv p hen.1
+      exact ⟨h1, shadowStep_currentTerm_le sh _ p,
+        ⟨L₀, (sh.state.servers p).log, hL₀, by simp [shadowStep],
+          by rw [ht.candLog_eq hen.1 hL₀]⟩,
+        hlv ▸ hen.2, hlv ▸ h5⟩
   leaderLog_elected _ _ h := leaderLog_elected_step ht hen h
 
 end Cslib.Distributed.Raft

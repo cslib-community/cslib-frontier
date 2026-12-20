@@ -104,15 +104,6 @@ private lemma mergeSuffix_preserves_prefix {V : Type*} (existing incoming : List
           hagree (r + 1) (by simpa using h₁) (by simpa using h₂) (by omega)
         exact ⟨by simp; omega, by simp [hrec.2]⟩
 
-private lemma take_add_eq_append_drop_take {V : Type*} (L : List (LogEntry V)) (p m : ℕ) :
-    L.take p ++ (L.drop p).take m = L.take (p + m) := by
-  induction p generalizing L with
-  | zero => simp
-  | succ p ih =>
-    cases L with
-    | nil => simp
-    | cons x xs => simp [Nat.succ_add, ih xs]
-
 /-- Any prefix of length `i` on which `log` and `L` already agree is preserved verbatim by
 `mergeLog log prevIdx entries` whenever `entries` is a slice of `L` starting at `prevIdx`. -/
 theorem mergeLog_preserves_common_prefix {V : Type*}
@@ -149,8 +140,7 @@ theorem mergeLog_preserves_common_prefix {V : Type*}
     have hlen_take : (log.take prevIdx).length = prevIdx := by simp [hprev]
     refine ⟨by simp [mergeLog, hlen_take]; omega, ?_⟩
     rw [mergeLog, List.take_append, hlen_take, List.take_take, Nat.min_eq_right (le_of_lt hlt_p),
-      hpre_sub.2, take_add_eq_append_drop_take log prevIdx (i - prevIdx),
-      Nat.add_sub_of_le (le_of_lt hlt_p)]
+      hpre_sub.2, ← List.take_add, Nat.add_sub_of_le (le_of_lt hlt_p)]
 
 /-- Structural log invariant relative to a per-term leader log map `leaderLog`. -/
 structure GoodLog {V : Type*} (leaderLog : ℕ → Option (List (LogEntry V)))
@@ -246,7 +236,7 @@ theorem GoodLog.mergeLog_dichotomy {V : Type*} {ll : ℕ → Option (List (LogEn
   have hlen_take : (log.take prevIdx).length = prevIdx := by simp [hmatch.1]
   have hcomb : log.take prevIdx ++ entries = L.take (prevIdx + entries.length) := by
     conv_lhs => rw [hpref, hent]
-    exact take_add_eq_append_drop_take L prevIdx entries.length
+    exact List.take_add.symm
   have hres : mergeLog log prevIdx entries = log ∨
       mergeLog log prevIdx entries = L.take (prevIdx + entries.length) :=
     hdisj.imp (fun h => by simp [mergeLog, h]) (fun h => by rw [mergeLog, h, hcomb])
