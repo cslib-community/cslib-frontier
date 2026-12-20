@@ -12,6 +12,7 @@ public import Mathlib.GroupTheory.Solvable
 public import Mathlib.GroupTheory.SpecificGroups.Alternating
 public import Mathlib.LinearAlgebra.Matrix.ProjectiveSpecialLinearGroup
 
+import CslibFrontier.Foundations.GroupTheory.JordanHolderSchreierSchurZassenhausAndFitting
 import CslibFrontier.Foundations.GroupTheory.SL2Basic
 import Mathlib.GroupTheory.SchurZassenhaus
 import Mathlib.GroupTheory.SpecificGroups.Alternating.Simple
@@ -33,8 +34,9 @@ with zero `Real` or `Complex` dependencies and zero use of the Feit–Thompson o
    existence and `N`-conjugacy over elementary abelian normal `p`-subgroups
    (`exists_and_conj_complement_of_normal_elemAbelian`, reusing
    `Subgroup.exists_left_complement'_of_coprime` from `Mathlib.GroupTheory.SchurZassenhaus` for
-   complement existence and proving the `N`-conjugacy half required for Hall conjugacy and
-   domination directly by coprime 1-cocycle averaging over `G ⧸ N`), contrasted with the
+   complement existence and
+   `Cslib.GroupTheory.JordanHolderAndSchurZassenhaus.schur_zassenhaus_conjugate` for
+   `N`-conjugacy), contrasted with the
    non-existence of Hall `{3, 5}`- and `{2, 5}`-subgroups alongside an
    order-`12` Hall `{2, 3}`-subgroup in `alternatingGroup (Fin 5)`
    (`alternatingGroup_fin5_hall_failure_and_witness`).
@@ -118,6 +120,7 @@ public section
 
 namespace Cslib.GroupTheory.HallAndPSL2
 
+open JordanHolderAndSchurZassenhaus (schur_zassenhaus_conjugate)
 open scoped Pointwise commutatorElement Matrix
 
 universe u
@@ -145,29 +148,6 @@ theorem IsHallSubgroup.coprime_card_index {G : Type*} [Group G] [Finite G]
   simp only [hH.left _ hp ((Nat.minFac_dvd _).trans (Nat.gcd_dvd_left _ _)),
     Bool.not_true, Bool.false_eq_true] at h
 
-/-- Any two complements to an abelian normal subgroup of coprime order and index are conjugate by
-an element of `N`, via the transitive `N`-action on `N.QuotientDiff` (`SchurZassenhaus`). -/
-private theorem isComplement'_conj_of_isMulCommutative {G : Type*} [Group G] [Finite G]
-    {N H₁ H₂ : Subgroup G} [N.Normal] [IsMulCommutative N]
-    (hNcop : Nat.Coprime (Nat.card N) N.index) (h₁ : H₁.IsComplement' N) (h₂ : H₂.IsComplement' N) :
-    ∃ a ∈ N, H₂ = H₁.map (MulAut.conj a).toMonoidHom := by
-  let mkQ {H : Subgroup G} (hH : H.IsComplement' N) : N.QuotientDiff :=
-    Quotient.mk'' (⟨(H : Set G), hH⟩ : N.LeftTransversal)
-  have hstab {H : Subgroup G} (hH : H.IsComplement' N) :
-      H = MulAction.stabilizer G (mkQ hH) := by
-    refine Subgroup.eq_of_le_of_card_ge (fun g hg => ?_) ?_
-    · change g • mkQ hH = mkQ hH
-      refine congrArg Quotient.mk'' (Subtype.ext (Set.ext fun x => ?_))
-      simp only [SetLike.mem_coe]
-      exact ⟨fun ⟨y, hy, hxy⟩ => hxy ▸ H.mul_mem hy (H.inv_mem hg),
-        fun hx => ⟨x * g, H.mul_mem hx hg, mul_inv_cancel_right x g⟩⟩
-    · rw [← (Subgroup.isComplement'_stabilizer_of_coprime (α := mkQ hH) hNcop).symm.index_eq_card,
-        hH.index_eq_card]
-  obtain ⟨a, ha⟩ := Subgroup.exists_smul_eq hNcop (mkQ h₁) (mkQ h₂)
-  refine ⟨a.val, a.property, ?_⟩
-  rw [hstab h₂, ← ha, Subgroup.smul_def, MulAction.stabilizer_smul_eq_stabilizer_map_conj,
-    ← hstab h₁]
-
 /-- Elementary-abelian coprime Schur–Zassenhaus complement existence and `N`-conjugacy: if `N ⊴ G`
 is a normal abelian subgroup of prime exponent `p` in a finite group `G` with
 `Nat.Coprime p N.index`, then `N` admits a complement `H` of cardinality `N.index`, and any two
@@ -185,12 +165,14 @@ theorem exists_and_conj_complement_of_normal_elemAbelian {G : Type*} [Group G] [
     obtain ⟨d, hd⟩ := IsPGroup.iff_card.mp (show IsPGroup p N from fun x =>
       ⟨1, Subtype.ext (by rw [pow_one, Subgroup.coe_pow, hexp x.val x.property, Subgroup.coe_one])⟩)
     exact hd ▸ hcop.pow_left d
-  have : IsMulCommutative N := ⟨⟨fun a b => Subtype.ext (hcomm a.val a.property b.val b.property)⟩⟩
-  refine ⟨?_, fun H₁ H₂ hD₁ hS₁ hD₂ hS₂ => isComplement'_conj_of_isMulCommutative hNcop
-    (Subgroup.isComplement'_of_disjoint_and_mul_eq_univ hD₁
-      (by rw [← Subgroup.mul_normal, hS₁, Subgroup.coe_top]))
-    (Subgroup.isComplement'_of_disjoint_and_mul_eq_univ hD₂
-      (by rw [← Subgroup.mul_normal, hS₂, Subgroup.coe_top]))⟩
+  refine ⟨?_, fun H₁ H₂ hD₁ hS₁ hD₂ hS₂ =>
+    schur_zassenhaus_conjugate N hNcop
+      (Or.inl (Group.isSolvable_of_comm fun a b =>
+        Subtype.ext (hcomm a.val a.property b.val b.property)))
+      (Subgroup.isComplement'_of_disjoint_and_mul_eq_univ hD₁
+        (by rw [← Subgroup.mul_normal, hS₁, Subgroup.coe_top])).symm
+      (Subgroup.isComplement'_of_disjoint_and_mul_eq_univ hD₂
+        (by rw [← Subgroup.mul_normal, hS₂, Subgroup.coe_top])).symm⟩
   obtain ⟨H, hH⟩ := Subgroup.exists_left_complement'_of_coprime hNcop
   exact ⟨H, hH.disjoint, hH.sup_eq_top, hH.index_eq_card.symm⟩
 
@@ -306,7 +288,7 @@ theorem exists_conj_le_isHallSubgroup {G : Type*} [Group G] [Finite G] [Group.Is
   | _ n ih =>
     rcases subsingleton_or_nontrivial G with _ | _
     · exact ⟨1, fun k _ => by simpa only [Subsingleton.elim (1 * k * 1⁻¹) 1] using H.one_mem⟩
-    · obtain ⟨N, p, d, hN_norm, hN_comm, hp, hd1, hcardN⟩ := exists_minimalNormal_abelian_pGroup G
+    · obtain ⟨N, p, d, hN_norm, _, hp, hd1, hcardN⟩ := exists_minimalNormal_abelian_pGroup G
       obtain ⟨gbar, hgbar⟩ := ih _ (hn ▸ card_quotient_lt_of_card_prime_pow N hp hd1 hcardN)
         ⟨hH.left.of_dvd (H.card_map_dvd (QuotientGroup.mk' N)),
           hH.right.of_dvd (H.index_map_dvd (QuotientGroup.mk'_surjective N))⟩
@@ -321,9 +303,6 @@ theorem exists_conj_le_isHallSubgroup {G : Type*} [Group G] [Finite G] [Group.Is
       cases hπp : π p
       · let L := K' ⊔ N
         let NL := N.subgroupOf L
-        have : IsMulCommutative NL := ⟨⟨fun a b => Subtype.ext <| Subtype.ext <|
-          congrArg (Subtype.val : N → G)
-            (hN_comm.is_comm.comm ⟨a.val.val, a.property⟩ ⟨b.val.val, b.property⟩)⟩⟩
         have hcomp {A : Subgroup G} (hA : ¬ p ∣ Nat.card A) (hLA : L ≤ A ⊔ N) :
             (A.subgroupOf L).IsComplement' NL :=
           Subgroup.isComplement'_of_disjoint_and_mul_eq_univ
@@ -342,9 +321,9 @@ theorem exists_conj_le_isHallSubgroup {G : Type*} [Group G] [Finite G] [Group.Is
           exact (hp.coprime_pow_of_not_dvd (m := d) hp_not_K).symm.coprime_dvd_right
             (hK'_card ▸ Subgroup.relIndex_sup_right K' N ▸ N.relIndex_dvd_card K' :
               N.relIndex (K' ⊔ N) ∣ Nat.card K)
-        obtain ⟨a, _, ha_eq⟩ := isComplement'_conj_of_isMulCommutative hcopL
-          (hcomp (hK'_card.symm ▸ hp_not_K) le_rfl)
-          (hcomp (fun hpd => by simpa [hπp] using hH.left p hp hpd) (sup_le hK'_le le_sup_right))
+        obtain ⟨a, _, ha_eq⟩ := schur_zassenhaus_conjugate NL hcopL (Or.inl inferInstance)
+          (hcomp (hK'_card.symm ▸ hp_not_K) le_rfl).symm
+          (hcomp (fun h => by simpa [hπp] using hH.left p hp h) (sup_le hK'_le le_sup_right)).symm
         exact ⟨a.val * g₀, fun k hk => by
           simpa only [Subgroup.mem_subgroupOf, MulAut.conj_apply, Subgroup.coe_mul,
             Subgroup.coe_inv, mul_inv_rev, mul_assoc] using (ha_eq ▸ ⟨_, ⟨k, hk, rfl⟩, rfl⟩ :
