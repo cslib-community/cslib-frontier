@@ -71,7 +71,10 @@ account in separate context allowed; never wait for human review): check headlin
 (parallel fresh context encouraged, same-fleet/account allowed); use the `SigSnapshot` (#17900,
 `check_sig_unchanged.py` strict mode from trusted `main`) fast-lane on unchanged-signature
 refactors while still inspecting unchecked surfaces, long-proof/ROI rules, and the 5-field
-[review record](policy/review.md#review-record); require [removals](policy/taste.md) and the
+[review record](policy/review.md#review-record); block only on
+[hard blockers](policy/review.md#severity-tiers-hard-blockers-vs-non-blocking-notes) (do not
+bounce `SigSnapshot`-clean net-negative refactors over non-blocking polish); require
+[removals](policy/taste.md) and the
 [first real property](policy/taste.md#prove-the-first-real-property-with-the-definition); fresh
 whole reviewer after [substantial changes](policy/review.md#fresh-review-after-substantial-change).
 
@@ -97,7 +100,7 @@ dependencies; `Supersedes:` for overrides; sweep expired holds and 12h unreviewe
 
 Merge `main` only for conflicts, CI fixes, or landed lower layers; dequeue before pushing; use
 `scripts/restack_mechanical.py`, verify via `scripts/check_restack.py` from `origin/main`
-([details](policy/review.md#restacks)), regenerate with `lake exe mk_all` (never `merge=union`).
+([details](policy/review.md#restacks)), never `merge=union`.
 
 ## Proof hygiene
 
@@ -109,7 +112,7 @@ Deviate only when a rule worsens the case (explain in PR and propose amending it
 - No `@[simp]` on machine step functions/transition tables; non-terminal `simp` → `simp only` (terminal with `omega`/`linarith`/`nlinarith`/`norm_num`/`ring`/`grind`/`tauto`/`lrat_tauto`; `linter.flexible`, `check_hygiene.py`).
 - Prefer term-mode `def`s and `do` for sequential monads (keep explicit `bind` in bind laws, `PMF.bind`, point-free).
 - Before first release, migrate clients and delete old APIs in the same PR (upstream shims excepted).
-- `CslibFrontierTests/Axioms.lean` audits axioms; add `#print axioms` guards only for strict subsets of `{propext, Classical.choice, Quot.sound}`.
+- `lake exe check_axioms` audits all library axioms; add `#print axioms` guards in `CslibFrontierTests/Axioms.lean` only for strict subsets of `{propext, Classical.choice, Quot.sound}`.
 - Supply at least one satisfying instance for bound-bundling structures.
 
 ## Agent roles and task ownership
@@ -187,14 +190,15 @@ CI counts):
 
 ```bash
 lake build --wfail --iofail @cslib-frontier CslibFrontierResults
-lake exe mk_all --check
 lake test --wfail --iofail
-lake lint && lake lint -- CslibFrontierResults.Registry
+python3 -B scripts/run_linter.py
 python3 -B scripts/lint_style.py
 lake exe checkInitImports
+lake exe check_axioms
 ```
 
-Run `lake exe mk_all` after adding `CslibFrontier/` files; follow
+Lake discovers `CslibFrontier/`, `CslibFrontierResults/`, and `CslibFrontierTests/` via
+`.submodules` globs (no checked-in root barrels); follow
 [test placement rules](policy/build-and-files.md#what-belongs-in-cslibfrontiertests).
 
 ## File rules
