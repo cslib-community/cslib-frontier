@@ -11,33 +11,37 @@ public import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.Authenticate
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Computational
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.AdviceOutput
 import CslibFrontier.Crypto.Negligible.InversePolynomial
-import CslibFrontier.Tactic.Negligible
 
 /-!
 # Computational quantum UC with authenticated setup access
 
-The protocol, adversary and tester can call the same setup. A deployment reserves
-positions for the protocol and specifies who owns them. The execution authenticates
-each call using the caller's permissions for the static corruption set.
+These library definitions model static corruption and a common authenticated setup.
+The protocol, adversary and tester can all call the setup. It has persistent classical state
+and can act on borrowed wires. The deployment reserves positions for the protocol and
+specifies who owns them. The control interface `B.control` stays fixed across both worlds.
 
-At parameter `k`, the game runs the `k`th family member at `k`. Adversary and
-tester certificates cover the resulting word programs, including the origin on
-each setup request. They do not bound the cost of the protocol, setup or whole
-linked execution.
+`run` evaluates the untruncated authenticated execution at family index and parameter `k`.
+The strict-QPT certificates concern word programs whose imported replies are truncated at
+the supplied `replyBound`. A bound covering every reachable reply requires a separate
+hypothesis, for example in a profile. The certificates do not bound the cost of the
+protocol, setup or whole linked execution.
 
 ## Main definitions
 
-* `Profile.Eligible` and `Profile.Tests` require uniform strict QPT on the stamped
-  interfaces. Additional profile predicates may restrict either class, even to
-  the empty set. `Profile.all` imposes no extra restrictions.
-* `UniformTester` allows advice that depends on the classical auxiliary word.
-  One polynomial width and one controller must work for every word family.
-  Extra work wires start at zero. `FullRegisterTester` allows arbitrary initial
-  states on an entire polynomially bounded layout.
-* `EmulatesOn` asks for one simulator per eligible adversary. It must work for
-  every static corruption set, admitted tester and polynomial-length auxiliary
-  input family. `Witness` records the simulator's eligibility, preservation of
-  tests and negligible advantage in the common setup.
+* `Deployment` specifies the shared setup interface. A `Family` can select only
+  positions reserved for the protocol.
+* `Profile` supplies additional admission conditions, which can even be empty.
+  `Profile.all` imposes no additional restrictions.
+* `Profile.Eligible` requires a uniform strict-QPT adversary on the stamped interface.
+  `Profile.Tests` permits nonuniform, polynomial-width quantum advice that may depend
+  arbitrarily on the classical auxiliary word. The tester's strict-QPT controller, wire
+  placement and width schedule must work for all words.
+* `Profile.FullTests` admits arbitrary initial states on a polynomially bounded
+  register layout, subject to the same extra profile condition.
+* `EmulatesOn` asks for one simulator per eligible adversary. It must work for every
+  static corruption set, admitted tester and polynomial-length auxiliary input family.
+  `Witness` records eligibility, preservation of tests and negligible advantage.
+* `observe` evaluates the same execution as `run` at a specified initial tester state.
 
 ## Main results
 
@@ -128,57 +132,6 @@ The interpreter pays for the full stamped query and all local computation. -/
     (p.network.words.sum d.port.words) B.control.words
     (lendSum p.network.lend d.port.lend) B.control.lend ∧ p.adversary A
 
-section Advice
-
-variable {ι : ℕ → Type} {L S : (k : ℕ) → ι k → Type}
-  {cardS : ∀ k, ι k → ℕ}
-
-/-- A tester with polynomially bounded wire positions admits arbitrary initial
-states on the entire register. -/
-@[expose] def FullRegisterTester (Z : DepQEnvironmentOn L S) (iS : DepWordInterface S)
-    (lendS : ∀ k s, L k s ≃ Fin (cardS k s)) : Prop :=
-  Z.HasQPTController iS lendS fun own =>
-    ∃ size : ℕ → ℕ, PolynomiallyBounded size ∧ ∀ k v, own k v < size k
-
-/-- One uniform program and wire placement work for every auxiliary word. The advice
-has a common polynomial width independent of that word. Additional work wires start
-at zero, as witnessed by `QuantumAdvice.Placed`. They may be used by an absorbed machine. -/
-@[expose] def UniformTester (Z : DepQEnvironmentOn L S) (iS : DepWordInterface S)
-    (lendS : ∀ k s, L k s ≃ Fin (cardS k s)) : Prop :=
-  Z.HasQPTController iS lendS fun own =>
-    ∃ width : ℕ → ℕ, PolynomiallyBounded width ∧ ∀ z : ℕ → List Bool,
-      ∃ a : QuantumAdvice, a.width = width ∧ ∀ k, a.Placed k (own k) (Z.init k (z k))
-
-variable {Z : DepQEnvironmentOn L S} {iS : DepWordInterface S}
-  {lendS : ∀ k s, L k s ≃ Fin (cardS k s)}
-
-/-- Every tester on a polynomially bounded register remains admissible. -/
-theorem FullRegisterTester.uniform
-    (h : FullRegisterTester Z iS lendS) : UniformTester Z iS lendS := by
-  obtain ⟨own, hp, helem, size, hpoly, hsize⟩ := h
-  exact ⟨own, hp, helem, size, hpoly,
-    fun z => QuantumAdvice.exists_placed own size hpoly hsize (fun κ => Z.init κ (z κ))⟩
-
-/-- A single advice state per parameter also works for testers that ignore the
-auxiliary word when preparing their register. Fresh work wires may be present. -/
-theorem UniformTester.of_advice {a : QuantumAdvice}
-    (h : Z.IsQPTWithAdvice iS lendS a) : UniformTester Z iS lendS := by
-  obtain ⟨own, hp, helem, hi⟩ := h
-  exact ⟨own, hp, helem, a.width, a.poly, fun z => ⟨a, rfl, fun k => hi k (z k)⟩⟩
-
-/-- Fixing any auxiliary input family yields one advice state per parameter,
-without any preparation algorithm for that state. -/
-theorem UniformTester.specialize
-    (h : UniformTester Z iS lendS) (z : ℕ → List Bool) :
-    ∃ advice : QuantumAdvice,
-      ({ Z with init := fun k _ => Z.init k (z k) } : DepQEnvironmentOn L S).IsQPTWithAdvice
-        iS lendS advice := by
-  obtain ⟨own, hp, helem, _, _, hinit⟩ := h
-  obtain ⟨a, _, ha⟩ := hinit z
-  exact ⟨a, own, hp, helem, fun k _ => ha k⟩
-
-end Advice
-
 /-- The diagonal program including the authenticated origin of each setup request. -/
 abbrev Tester.stamped {C : Corruptions n} (Z : Tester d B C) :=
   DepQEnvironmentOn.diagonal (fun k =>
@@ -188,7 +141,7 @@ abbrev Tester.stamped {C : Corruptions n} (Z : Tester d B C) :=
 /-- Check the environment on the same three interfaces in both executions. -/
 @[expose] def Profile.Tests (p : Profile d B N) (A : Adversary d B N) (C : Corruptions n)
     (Z : Tester d B C) : Prop :=
-  UniformTester (Tester.stamped Z)
+  (Tester.stamped Z).IsQPTWithPolyAdvice
     ((B.party.words.sum B.control.words).sum d.port.words)
     (lendSum (lendSum B.party.lend B.control.lend) d.port.lend) ∧ p.tester A C Z
 
@@ -196,14 +149,14 @@ abbrev Tester.stamped {C : Corruptions n} (Z : Tester d B C) :=
 condition may still depend on the chosen initial state. -/
 @[expose] def Profile.FullTests (p : Profile d B N) (A : Adversary d B N) (C : Corruptions n)
     (Z : Tester d B C) : Prop :=
-  FullRegisterTester (Tester.stamped Z)
+  (Tester.stamped Z).IsQPTWithFullRegister
     ((B.party.words.sum B.control.words).sum d.port.words)
     (lendSum (lendSum B.party.lend B.control.lend) d.port.lend) ∧ p.tester A C Z
 
 /-- Full-register admission implies ordinary admission with the same profile. -/
 theorem Profile.FullTests.tests {p : Profile d B N} {A : Adversary d B N}
     {C : Corruptions n} {Z : Tester d B C} (h : p.FullTests A C Z) :
-    p.Tests A C Z := ⟨h.1.uniform, h.2⟩
+    p.Tests A C Z := ⟨h.1.toPolyAdvice, h.2⟩
 
 /-- The environment's observable output bit, with a single shared setup. -/
 @[expose] def run (G : Setup d) (X : Family d B N) (A : Adversary d B N)
@@ -243,26 +196,22 @@ theorem EmulatesOn.trans {G : Setup d} {p : Profile d B N} {t : Profile d B N'}
   obtain ⟨S, hs⟩ := h A ha
   obtain ⟨T, ht⟩ := g S hs.eligible
   refine ⟨T, ht.eligible, fun C Z hz => ht.carry C Z (hs.carry C Z hz), ?_⟩
-  intro C Z hz z hlen
-  have h₁ := hs.close C Z hz z hlen
-  have h₂ := ht.close C Z (hs.carry C Z hz) z hlen
-  negligible using fun k => Game.advantage_triangle (run G X A C Z k (z k))
-    (run G F S C Z k (z k)) (run G Y T C Z k (z k))
+  intro C Z hz
+  exact Game.Indistinguishable.trans (hs.close C Z hz) (ht.close C Z (hs.carry C Z hz))
 
 open Filter
 open scoped NNReal
 
-/-- Fix the input of the instance at index `k`. At execution only the diagonal
-entry is used. Full-register admission permits every density operator on those wires. -/
+/-- A density operator on the tester wires used at parameter `k`. -/
 abbrev Tester.Initial {C : Corruptions n} (Z : Tester d B C) (k : ℕ) :=
-  ∀ j, DeviceState (Wires.card ((Z k).Reg j)) Unit Unit
+  DeviceState (Wires.card ((Z k).Reg k)) Unit Unit
 
 /-- Observe the same program on a specified initial state. -/
 @[expose] def observe (G : Setup d) (X : Family d B N) (A : Adversary d B N)
     (C : Corruptions n) (Z : Tester d B C) (k : ℕ) (ρ : Tester.Initial Z k) (z : List Bool) :
     Game :=
   Quantum.GlobalPort.exec (G k) (X.protocol k) (A k) C
-    { Z k with init := fun j _ => ρ j } k z
+    { Z k with init := Function.update (Z k).init k (fun _ => ρ) } k z
 
 /-- Fix a witness, corruption set, full-register test program, polynomial
 length bound and inverse power. One threshold then works for every word within
@@ -272,8 +221,8 @@ test admission. -/
 theorem Witness.uniform {G : Setup d} {w : RoutedPort B N} {t : Profile d B N'}
     {X : Family d B N} {F : Family d B N'} {A : Adversary d B N} {S : Adversary d B N'}
     (h : Witness G (Profile.all w) t X F A S) (C : Corruptions n) (Z : Tester d B C)
-    (hz : (Profile.all w).FullTests A C Z) (c d' p : ℕ) :
-    ∀ᶠ k in atTop, ∀ z : List Bool, z.length ≤ c * (k + 1) ^ d' →
+    (hz : (Profile.all w).FullTests A C Z) {b : ℕ → ℕ} (hb : PolynomiallyBounded b) (p : ℕ) :
+    ∀ᶠ k in atTop, ∀ z : List Bool, z.length ≤ b k →
       ∀ ρ : Tester.Initial Z k, Game.advantage (observe G X A C Z k ρ z)
         (observe G F S C Z k ρ z) ≤ 1 / (k : ℝ≥0) ^ p := by
   classical
@@ -281,17 +230,18 @@ theorem Witness.uniform {G : Setup d} {w : RoutedPort B N} {t : Profile d B N'}
     Game.advantage (observe G X A C Z k ρ z) (observe G F S C Z k ρ z) ≤ 1 / (k : ℝ≥0) ^ p
   -- Pick a violating word and state at each parameter where any pair violates the bound.
   have pick (k : ℕ) : ∃ z : List Bool, ∃ ρ : Tester.Initial Z k,
-      z.length ≤ c * (k + 1) ^ d' ∧ (good k z ρ →
-        ∀ y : List Bool, y.length ≤ c * (k + 1) ^ d' → ∀ σ, good k y σ) := by
-    by_cases hall : ∀ y : List Bool, y.length ≤ c * (k + 1) ^ d' → ∀ σ, good k y σ
-    · exact ⟨[], fun j => (Z k).init j [], Nat.zero_le _, fun _ => hall⟩
+      z.length ≤ b k ∧ (good k z ρ →
+        ∀ y : List Bool, y.length ≤ b k → ∀ σ, good k y σ) := by
+    by_cases hall : ∀ y : List Bool, y.length ≤ b k → ∀ σ, good k y σ
+    · exact ⟨[], (Z k).init k [], Nat.zero_le _, fun _ => hall⟩
     · push Not at hall
       obtain ⟨y, hy, σ, hσ⟩ := hall
       exact ⟨y, σ, hy, fun hg => (hσ hg).elim⟩
   choose z ρ hlen hgood using pick
-  let Z' : Tester d B C := fun k => { Z k with init := fun j _ => ρ k j }
+  let Z' : Tester d B C := fun k =>
+    { Z k with init := Function.update (Z k).init k (fun _ => ρ k) }
   have close := h.close C Z' (Profile.FullTests.tests ⟨hz.1, trivial⟩) z
-    (PolynomiallyBounded.of_forall_le c d' hlen)
+    (hb.mono_of_le hlen)
   exact (negligible_iff_eventually_le_inv_pow.mp close p).mono hgood
 
 end Cslib.Crypto.Protocols.UC.Quantum.Computational.Global
