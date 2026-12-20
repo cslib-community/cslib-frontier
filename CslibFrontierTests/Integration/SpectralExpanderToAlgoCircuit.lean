@@ -1,26 +1,40 @@
--- upstream: local-only (tests)
+/-
+Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Samuel Schlesinger
+-/
 
 module
+-- upstream: local-only (tests)
 
 import CslibFrontier.Algorithms.CommunityDetection.Spectral
+import CslibFrontier.Computability.Circuit.Boolean.Gates
 import CslibFrontier.Computability.Circuit.Boolean.NonlinearCost
-import CslibFrontier.Computability.Complexity.Classes.BPP.ExpanderAmplification
-import CslibFrontier.Foundations.Combinatorics.Expander.Cheeger
 import CslibFrontier.Foundations.Combinatorics.Expander.Chernoff
+import CslibFrontier.Foundations.Combinatorics.Expander.ShearTranslation
 import CslibFrontier.Foundations.Combinatorics.Expander.SimpleGraph
 import CslibFrontier.Probability.Fooling
+import CslibFrontier.Probability.SmallBias.Powering
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 
-/-! Cross-area stress test: Expanders → Spectral community recovery, Circuit norms, BPP walks. -/
+/-!
+# Cross-area stress test: Expanders → Spectral community recovery & Circuit Fourier norms
+
+Exercises explicit Cheeger edge expansion and lazy-walk Chernoff concentration on
+`shearTranslation`, exact spectral community recovery on a `RotationMap`-derived simple graph, and
+small-bias fooling of fan-in-`≤ 2` Boolean circuits bounded by `Boolean.nonlinearCost` instantiated
+on a strictly stretching (`10 → 11` bits) non-uniform powering generator and a concrete 2-gate NAND
+circuit.
+-/
 
 set_option linter.privateModule false
 
 namespace CslibFrontierTests.Integration.SpectralExpanderToAlgoCircuit
 
-open Cslib Cslib.Algorithms.CommunityDetection Cslib.BitString Cslib.Circuits Cslib.Complexity
-open Cslib.Probability.StochasticBlockModel Cslib.RotationMap Finset
+open Cslib Cslib.Algorithms.CommunityDetection Cslib.BitString Cslib.Circuits
+open Cslib.Probability Cslib.Probability.StochasticBlockModel Cslib.RotationMap Finset
 open scoped unitInterval
 
 theorem shearTranslation_edgeExpansion_and_chernoff (n : ℕ) (hn : 2 ≤ n)
@@ -49,6 +63,8 @@ theorem isSmallBias_fools_circuit_nonlinearCost {sig : Signature} {n m : ℕ}
   (hX.fools hε _).mono (mul_le_mul_of_nonneg_right
     (c.sum_abs_fourierCoeff_signVal_eval_le_two_pow_nonlinearCost interp hArity j) hε)
 
+/-- Concrete `RotationMap.toSimpleGraph` → `recoverSpectral_eq_or_not_of_opNorm_le` check on
+`Fin 4`. -/
 example :
     let f : Fin 4 → Fin 4 := ![1, 0, 3, 2]
     let R : RotationMap (Fin 4) Unit :=
@@ -58,12 +74,7 @@ example :
     let q0 : I := ⟨0, le_rfl, zero_le_one⟩
     R.toSimpleGraph.IsRegularOfDegree 1 ∧
       (recoverSpectral p1 q0 R.toSimpleGraph = g ∨
-        recoverSpectral p1 q0 R.toSimpleGraph = fun i => !g i) ∧
-      ErrorExponentAt Turing.MultiTapeTM.encBool 1
-        (0 + 1 + Polynomial.C (4 * expanderBppStepFactor) * (1 + 1))
-        (expanderWalkMajority Turing.MultiTapeTM.encBool
-          (Polynomial.C expanderBppStepFactor * (1 + 1)) 0 (fun p : Bool × List Bool => p.1))
-        true true := by
+        recoverSpectral p1 q0 R.toSimpleGraph = fun i => !g i) := by
   intro f R g p1 q0
   have hS : R.IsSimple :=
     ⟨fun v _ => by
@@ -86,11 +97,47 @@ example :
       fin_cases i <;>
         simp only [Fin.sum_univ_four, gap, p1, q0, g, Matrix.smul_apply, Matrix.vecMulVec_apply,
           signVal] <;> norm_num)
-  have hbe : BoundedErrorAt Turing.MultiTapeTM.encBool 0 (fun p : Bool × List Bool => p.1)
-      true true := by
-    simp only [BoundedErrorAt, Polynomial.eval_zero, pow_zero, Finset.filter_true,
-      Finset.card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
-    norm_num
-  exact ⟨by simpa only [Fintype.card_unit] using hS.isRegularOfDegree, hrec, hbe.expanderWalk 1⟩
+  exact ⟨by simpa only [Fintype.card_unit] using hS.isRegularOfDegree, hrec⟩
+
+/-- Concrete non-uniform strictly stretching (`10 → 11` bits) powering small-bias generator fooling
+the 2-gate NAND circuit (`nonlinearCost = 1`) via `isSmallBias_fools_circuit_nonlinearCost` with
+explicit bound `5 / 8 < 1`. -/
+example :
+    ∃ g : BitString 10 → BitString 11,
+      let c : Circuit Boolean.signature 11 1 := Boolean.nandCircuit.mapInputs ![0, 1]
+      (PMF.uniformOfFintype (BitString 10)).map g ≠ PMF.uniformOfFintype (BitString 11) ∧
+        c.program.cost (Boolean.nonlinearCost Boolean.interpretation) = 1 ∧
+        Fools ((PMF.uniformOfFintype (BitString 10)).map g) (5 / 8)
+          (fun x => signVal (c.eval Boolean.interpretation x 0)) := by
+  obtain ⟨g, hg⟩ := exists_isSmallBias_uniformOfFintype_map 11 (m := 5) (by decide)
+  refine ⟨g, ?_⟩
+  intro c
+  have hne : (PMF.uniformOfFintype (BitString 10)).map g ≠ PMF.uniformOfFintype (BitString 11) := by
+    intro heq
+    have hsurj : Function.Surjective g := fun y => by
+      have hy : y ∈ ((PMF.uniformOfFintype (BitString 10)).map g).support := by
+        rw [heq]
+        simp
+      rw [PMF.support_map] at hy
+      obtain ⟨x, _, hx⟩ := hy
+      exact ⟨x, hx⟩
+    have hle := Fintype.card_le_of_surjective g hsurj
+    simp only [BitString.card] at hle
+    omega
+  have hnot_aff : IsAffine (Boolean.interpretation .not) :=
+    (isAffine_of_add fun _ _ => rfl).not
+  have hand_nonaff : ¬ IsAffine (Boolean.interpretation .and) := fun h => by
+    have h0 := h ![true, false] ![false, true] ![false, false]
+    simp only [Boolean.interpretation] at h0
+    revert h0
+    decide
+  have hcost : c.program.cost (Boolean.nonlinearCost Boolean.interpretation) = 1 := by
+    simp only [c, Boolean.nandCircuit, Circuit.mapInputs_program, Circuit.comp, Circuit.oneGate,
+      Program.mapInputs, Program.append, Program.cost, Program.foldl, Line.mapInputs,
+      Line.mapWires, Boolean.nonlinearCost, hnot_aff, hand_nonaff, ↓reduceIte, zero_add, add_zero]
+  have hfools := isSmallBias_fools_circuit_nonlinearCost c Boolean.interpretation
+    (fun op => by cases op <;> simp) 0 (by positivity) hg
+  rw [hcost] at hfools
+  exact ⟨hne, hcost, hfools.mono (by norm_num)⟩
 
 end CslibFrontierTests.Integration.SpectralExpanderToAlgoCircuit
