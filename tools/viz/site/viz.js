@@ -192,10 +192,12 @@ const V = (() => {
     const explore = [
       ["results.html", "Results"],
       ["search.html", "Theorem search"],
+      ["barriers.html", "Barriers"],
       ["textbooks.html", "Books"],
       ["standards.html", "Standards"],
       ["modules.html", "Modules"],
       ["areas.html", "Areas"],
+      ["architecture.html", "Architecture"],
       ["atlas.html", "Atlas"],
     ];
     const observatory = [
