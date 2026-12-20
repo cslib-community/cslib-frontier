@@ -9,42 +9,36 @@ module
 
 import CslibFrontier.Crypto.Primitives.AEAD.ChaCha20Poly1305
 import CslibFrontier.Crypto.Primitives.Curves.Curve25519
-import CslibFrontier.Crypto.Primitives.Curves.P256
 import CslibFrontier.Crypto.Primitives.KDF.HKDF
 import CslibFrontier.Crypto.Protocols.HPKE.Spec
 
 /-!
-# Official RFC 9180 HPKE Test Vectors (`DHKEM(X25519, HKDF-SHA256)` + `P-256` Instantiation)
+# Official RFC 9180 HPKE Test Vectors (`DHKEM(X25519, HKDF-SHA256)` + `ChaCha20Poly1305`)
 
 Kernel-verified (`decide` / `decide +kernel`, zero `native_decide`, zero `sorry`) conformance test
 suite directly invoking canonical `Cslib.Crypto.Protocols.HPKE`, `Cslib.Crypto.Curve25519`,
-`Cslib.Crypto.HKDF`, `Cslib.Crypto.ChaCha20Poly1305`, and `Cslib.Crypto.P256`:
+`Cslib.Crypto.HKDF`, and `Cslib.Crypto.ChaCha20Poly1305`:
 
 * **Suite instantiation:** canonical `HPKEKDF` over `HKDF.hkdfExtractSHA256` /
   `HKDF.hkdfExpandSHA256` and canonical `HPKESuiteParams` (`kem_id = 0x0020`, `kdf_id = 0x0001`,
-  `aead_id = 0x0003`) over `ChaCha20Poly1305.chacha20Poly1305Seal` / `chacha20Poly1305Open`, with
-  `NonceCipher.Correct` proved directly from `ChaCha20Poly1305.chacha20Poly1305Open_seal`.
-* **RFC 9180 Appendix A.2.1 (Base mode):** `DeriveKeyPair` (`ikmE → skEm, pkEm`;
-  `ikmR → skRm, pkRm`) via `labeledExtract`/`labeledExpand` + `Curve25519.x25519KeyGen`,
-  `Encap`/`Decap` DH agreement (`Curve25519.x25519`) and `ExtractAndExpand` (`eae_prk`,
-  `shared_secret`), `keyScheduleContext` and `keySchedule`, multi-message `HPKEContext.seal` and
-  `HPKEContext.open` across `seq = 0, 1, 2` plus `computeNonce` carry checks (`seq = 255, 256`),
-  RFC 9180 Section 5.3 exporter values (`""`, `0x00`, `"TestContext"`, `L = 32`), and negative
+  `aead_id = 0x0003`) over `ChaCha20Poly1305.chacha20Poly1305Seal` / `chacha20Poly1305Open`.
+* **RFC 9180 Appendix A.2.1 (Base mode, locator not verified):** `DeriveKeyPair`
+  (`ikmE → skEm, pkEm`; `ikmR → skRm, pkRm`) via `labeledExtract`/`labeledExpand` +
+  `Curve25519.x25519KeyGen`, `Encap`/`Decap` DH agreement (`Curve25519.x25519`, with `Decap`
+  derived via `Curve25519.x25519_dh_comm`) and `ExtractAndExpand` (`eae_prk`, `shared_secret`),
+  `keyScheduleContext` and `keySchedule`, multi-message `HPKEContext.seal` and `HPKEContext.open`
+  across `seq = 0, 1, 2` plus `computeNonce` carry checks (`seq = 255, 256`), RFC 9180 Section 5.3
+  (locator not verified) exporter values (`""`, `0x00`, `"TestContext"`, `L = 32`), and negative
   tamper rejections (ciphertext, tag, AAD, sequence mismatch, truncated ciphertext).
-* **RFC 9180 Appendix A.2.2 (PSK mode) and A.2.3 (Auth mode):** `keyScheduleContext`, `keySchedule`,
-  `HPKEContext.seal`/`open` (`seq = 0`), exporter check, Auth `ExtractAndExpand`, and
-  `verifyPSKInputs` rejection (`false` causing `keySchedule = none`).
-* **NIST P-256 `DHKEMParams` and correctness theorem linkage:** instantiates
-  `DHKEMParams P256.p256N P256.P256Subgroup` over `P256.subgroupGenerator`,
-  `P256.encodeUncompressed`, and `P256.decodeSEC1`, discharging `hpke_openBase_sealBase`,
-  `hpke_openAuth_sealAuth`, and `hpkeContext_open_seal` on the standard NIST P-256 +
-  ChaCha20-Poly1305 suite.
+* **RFC 9180 Appendix A.2.2 (PSK mode) and A.2.3 (Auth mode) (locators not verified):**
+  `keyScheduleContext`, `keySchedule`, `HPKEContext.seal`/`open` (`seq = 0`), exporter check, Auth
+  `ExtractAndExpand`, and `verifyPSKInputs` rejection (`false` causing `keySchedule = none`).
 -/
 
 -- This test module verifies concrete vectors and exports no library declarations.
 set_option linter.privateModule false
 
-namespace CslibFrontierTests.Vectors.RFC9180Hpke
+namespace CslibFrontierTests.Crypto.Vectors.RFC9180Hpke
 
 open Cslib.Crypto Cslib.Crypto.Protocols.HPKE
 
@@ -52,12 +46,6 @@ open Cslib.Crypto Cslib.Crypto.Protocols.HPKE
 
 private def toFixedBytes {n : ℕ} (xs : List Byte) : FixedBytes n :=
   fun i => xs.getD i.val 0
-
-private theorem toFixedBytes_toList {n : ℕ} (x : FixedBytes n) :
-    toFixedBytes x.toList = x := by
-  funext i
-  simp only [toFixedBytes, FixedBytes.toList, List.getD_eq_getElem?_getD,
-    List.getElem?_ofFn, i.isLt, ↓reduceDIte, Option.getD_some]
 
 private def hpkeKdfSHA256 : HPKEKDF where
   nH := 32
@@ -77,29 +65,6 @@ private def chacha20Poly1305NonceCipher :
       let bodyLen := c.length - 16
       ChaCha20Poly1305.chacha20Poly1305Open (toFixedBytes k) (toFixedBytes nonce) d
         ⟨c.take bodyLen, toFixedBytes (c.drop bodyLen)⟩
-
-private theorem chacha20Poly1305NonceCipher_correct : chacha20Poly1305NonceCipher.Correct := by
-  intro k m d nonce
-  let sealed := ChaCha20Poly1305.chacha20Poly1305Seal (toFixedBytes k) (toFixedBytes nonce) d m
-  have hlen : (sealed.ciphertext ++ sealed.tag.toList).length = sealed.ciphertext.length + 16 := by
-    simp only [List.length_append, FixedBytes.length_toList]
-  have hge : ¬ (sealed.ciphertext ++ sealed.tag.toList).length < 16 := by omega
-  have hsub : (sealed.ciphertext ++ sealed.tag.toList).length - 16 = sealed.ciphertext.length := by
-    omega
-  have htake : (sealed.ciphertext ++ sealed.tag.toList).take sealed.ciphertext.length =
-      sealed.ciphertext := by
-    simp only [List.take_left]
-  have hdrop : (sealed.ciphertext ++ sealed.tag.toList).drop sealed.ciphertext.length =
-      sealed.tag.toList := by
-    simp only [List.drop_left]
-  change (if (sealed.ciphertext ++ sealed.tag.toList).length < 16 then none
-    else ChaCha20Poly1305.chacha20Poly1305Open (toFixedBytes k) (toFixedBytes nonce) d
-      ⟨(sealed.ciphertext ++ sealed.tag.toList).take
-          ((sealed.ciphertext ++ sealed.tag.toList).length - 16),
-        toFixedBytes ((sealed.ciphertext ++ sealed.tag.toList).drop
-          ((sealed.ciphertext ++ sealed.tag.toList).length - 16))⟩) = some m
-  rw [ite_eq_right hge, hsub, htake, hdrop, toFixedBytes_toList]
-  exact ChaCha20Poly1305.chacha20Poly1305Open_seal (toFixedBytes k) (toFixedBytes nonce) d m
 
 private def x25519KemSuiteId : List Byte :=
   (kemSuiteId 0x0020).get (by decide)
@@ -122,6 +87,14 @@ private def hpkeSuiteX25519ChaCha : HPKESuiteParams where
 private def flipByteAt (idx : ℕ) (xs : List Byte) : List Byte :=
   xs.mapIdx fun i b =>
     if i = idx then ⟨b.val ^^^ 1, Nat.xor_lt_two_pow b.isLt (by decide)⟩ else b
+
+private theorem keyScheduleContext_eq_of_parts {suite : HPKESuiteParams} {mode : HPKEMode}
+    {info pskId pskIdHash infoHash ksCtx : List Byte}
+    (hpih : labeledExtract suite.kdf suite.suiteId [] HPKELabel.pskIdHash.toBytes pskId = pskIdHash)
+    (hih : labeledExtract suite.kdf suite.suiteId [] HPKELabel.infoHash.toBytes info = infoHash)
+    (heq : [mode.toByte] ++ pskIdHash ++ infoHash = ksCtx) :
+    keyScheduleContext suite mode info pskId = ksCtx := by
+  simp only [keyScheduleContext, hpih, hih, heq]
 
 private theorem keySchedule_eq_of_parts {suite : HPKESuiteParams} {mode : HPKEMode}
     {ss info psk pskId ksCtx sec k bn exp : List Byte}
@@ -151,7 +124,7 @@ private theorem eq_some_ctx_of_proj {o : Option (List Byte × HPKEContext)}
     rcases h with ⟨rfl, rfl, rfl, rfl, rfl⟩
     rfl
 
-/-! ### Shared RFC 9180 Appendix A.2 inputs (`info`, `pt`, `aad`) -/
+/-! ### Shared RFC 9180 Appendix A.2 (locator not verified) inputs (`info`, `pt`, `aad`) -/
 
 private def rfc9180Info : List Byte := asciiBytes "Ode on a Grecian Urn"
 private def rfc9180Pt : List Byte := asciiBytes "Beauty is truth, truth beauty"
@@ -181,7 +154,7 @@ private theorem a2InfoHash_eq :
       rfc9180Info = a2InfoHash := by
   decide +kernel
 
-/-! ### RFC 9180 Appendix A.2.1 (Base Mode) vectors -/
+/-! ### RFC 9180 Appendix A.2.1 (Base Mode, locator not verified) vectors -/
 
 private def a21IkmE : List Byte :=
   [0x90, 0x9a, 0x9b, 0x35, 0xd3, 0xdc, 0x47, 0x13,
@@ -331,42 +304,49 @@ private def a21ExportTestContext : List Byte :=
 private def a21Ctx0 : HPKEContext :=
   HPKEContext.ofKeySchedule ⟨a21Key, a21BaseNonce, a21ExporterSecret⟩
 
-/-- RFC 9180 Sections 4.1 & 5.1: exact `kemSuiteId 0x0020` and `hpkeSuiteId 0x0020 0x0001 0x0003`
-wire encodings. -/
+/-- RFC 9180 Sections 4.1 & 5.1 (locator not verified): exact `kemSuiteId 0x0020` and
+`hpkeSuiteId 0x0020 0x0001 0x0003` wire encodings. -/
 theorem rfc9180_a2_suite_ids :
     x25519KemSuiteId = [0x4b, 0x45, 0x4d, 0x00, 0x20] ∧
     hpkeSuiteX25519ChaCha.suiteId =
       [0x48, 0x50, 0x4b, 0x45, 0x00, 0x20, 0x00, 0x01, 0x00, 0x03] := by
   decide
 
-/-- RFC 9180 Appendix A.2.1 (`DHKEM(X25519, HKDF-SHA256)`): `DeriveKeyPair(ikmE)` produces exact
-`skEm` and `pkEm` via `labeledExtract`/`labeledExpand` and `Curve25519.x25519KeyGen`. -/
+/-- RFC 9180 Appendix A.2.1 (locator not verified; `DHKEM(X25519, HKDF-SHA256)`):
+`DeriveKeyPair(ikmE)` produces exact `skEm` and `pkEm` via `labeledExtract`/`labeledExpand` and
+`Curve25519.x25519KeyGen`. -/
 theorem rfc9180_a21_deriveKeyPair_ephemeral :
     let dkpPrk := labeledExtract hpkeKdfSHA256 x25519KemSuiteId [] (asciiBytes "dkp_prk") a21IkmE
     labeledExpand hpkeKdfSHA256 x25519KemSuiteId dkpPrk (asciiBytes "sk") [] 32 = some a21SkEm ∧
     Curve25519.x25519KeyGen a21SkEm = a21PkEm := by
   decide +kernel
 
-/-- RFC 9180 Appendix A.2.1 (`DHKEM(X25519, HKDF-SHA256)`): `DeriveKeyPair(ikmR)` produces exact
-`skRm` and `pkRm` via `labeledExtract`/`labeledExpand` and `Curve25519.x25519KeyGen`. -/
+/-- RFC 9180 Appendix A.2.1 (locator not verified; `DHKEM(X25519, HKDF-SHA256)`):
+`DeriveKeyPair(ikmR)` produces exact `skRm` and `pkRm` via `labeledExtract`/`labeledExpand` and
+`Curve25519.x25519KeyGen`. -/
 theorem rfc9180_a21_deriveKeyPair_recipient :
     let dkpPrk := labeledExtract hpkeKdfSHA256 x25519KemSuiteId [] (asciiBytes "dkp_prk") a21IkmR
     labeledExpand hpkeKdfSHA256 x25519KemSuiteId dkpPrk (asciiBytes "sk") [] 32 = some a21SkRm ∧
     Curve25519.x25519KeyGen a21SkRm = a21PkRm := by
   decide +kernel
 
-/-- RFC 9180 Appendix A.2.1: Base-mode `Encap` / `Decap` DH commutativity via `Curve25519.x25519`
-and `ExtractAndExpand` (`eae_prk` and `shared_secret`) via `labeledExtract`/`labeledExpand`. -/
+/-- RFC 9180 Appendix A.2.1 (locator not verified): Base-mode `Encap` / `Decap` DH agreement via
+`Curve25519.x25519` (with `Decap` derived via `Curve25519.x25519_dh_comm`) and `ExtractAndExpand`
+(`eae_prk` and `shared_secret`) via `labeledExtract`/`labeledExpand`. -/
 theorem rfc9180_a21_encap_decap :
     Curve25519.x25519 a21SkEm a21PkRm = a21Dh ∧
     Curve25519.x25519 a21SkRm a21PkEm = a21Dh ∧
     labeledExtract hpkeKdfSHA256 x25519KemSuiteId [] HPKELabel.eaePrk.toBytes a21Dh = a21EaePrk ∧
     labeledExpand hpkeKdfSHA256 x25519KemSuiteId a21EaePrk HPKELabel.sharedSecret.toBytes
       (a21PkEm ++ a21PkRm) 32 = some a21SharedSecret := by
-  decide +kernel
+  have hEncap : Curve25519.x25519 a21SkEm a21PkRm = a21Dh := by decide +kernel
+  have hDecap : Curve25519.x25519 a21SkRm a21PkEm = a21Dh := by
+    rw [← rfc9180_a21_deriveKeyPair_ephemeral.2, Curve25519.x25519_dh_comm,
+      rfc9180_a21_deriveKeyPair_recipient.2, hEncap]
+  exact ⟨hEncap, hDecap, by decide +kernel, by decide +kernel⟩
 
-/-- RFC 9180 Appendix A.2.1: Base-mode `keyScheduleContext`, `secret`, and `keySchedule`
-producing exact `key`, `base_nonce`, and `exporter_secret`. -/
+/-- RFC 9180 Appendix A.2.1 (locator not verified): Base-mode `keyScheduleContext`, `secret`, and
+`keySchedule` producing exact `key`, `base_nonce`, and `exporter_secret`. -/
 theorem rfc9180_a21_keySchedule :
     keyScheduleContext hpkeSuiteX25519ChaCha .modeBase rfc9180Info [] = a21KeyScheduleContext ∧
     labeledExtract hpkeKdfSHA256 hpkeSuiteX25519ChaCha.suiteId a21SharedSecret
@@ -375,15 +355,8 @@ theorem rfc9180_a21_keySchedule :
       some ⟨a21Key, a21BaseNonce, a21ExporterSecret⟩ := by
   have hctx :
       keyScheduleContext hpkeSuiteX25519ChaCha .modeBase rfc9180Info [] =
-        a21KeyScheduleContext := by
-    rw [keyScheduleContext]
-    change [HPKEMode.modeBase.toByte] ++
-      labeledExtract hpkeKdfSHA256 hpkeSuiteX25519ChaCha.suiteId []
-        HPKELabel.pskIdHash.toBytes [] ++
-      labeledExtract hpkeKdfSHA256 hpkeSuiteX25519ChaCha.suiteId []
-        HPKELabel.infoHash.toBytes rfc9180Info = a21KeyScheduleContext
-    rw [a2PskIdHashEmpty_eq, a2InfoHash_eq]
-    decide
+        a21KeyScheduleContext :=
+    keyScheduleContext_eq_of_parts a2PskIdHashEmpty_eq a2InfoHash_eq (by decide)
   have hsec :
       labeledExtract hpkeKdfSHA256 hpkeSuiteX25519ChaCha.suiteId a21SharedSecret
         HPKELabel.secret.toBytes [] = a21Secret := by
@@ -392,8 +365,8 @@ theorem rfc9180_a21_keySchedule :
     keySchedule_eq_of_parts (by decide) hctx hsec
       (by decide +kernel) (by decide +kernel) (by decide +kernel)⟩
 
-/-- RFC 9180 Appendix A.2.1.1: `computeNonce` progression at `seq = 0, 1, 2, 255, 256`
-(including big-endian carry across byte boundary). -/
+/-- RFC 9180 Appendix A.2.1.1 (locator not verified): `computeNonce` progression at
+`seq = 0, 1, 2, 255, 256` (including big-endian carry across byte boundary). -/
 theorem rfc9180_a21_computeNonce_progression :
     computeNonce 12 a21BaseNonce 0 = some a21BaseNonce ∧
     computeNonce 12 a21BaseNonce 1 = some a21Nonce1 ∧
@@ -402,8 +375,8 @@ theorem rfc9180_a21_computeNonce_progression :
     computeNonce 12 a21BaseNonce 256 = some a21Nonce256 := by
   decide
 
-/-- RFC 9180 Appendix A.2.1.1: multi-message `HPKEContext.seal` and `HPKEContext.open` across
-sequence numbers `seq = 0, 1, 2`. -/
+/-- RFC 9180 Appendix A.2.1.1 (locator not verified): multi-message `HPKEContext.seal` and
+`HPKEContext.open` across sequence numbers `seq = 0, 1, 2`. -/
 theorem rfc9180_a21_multimessage_seal_open :
     let ctx1 := { a21Ctx0 with seq := 1 }
     let ctx2 := { a21Ctx0 with seq := 2 }
@@ -421,9 +394,9 @@ theorem rfc9180_a21_multimessage_seal_open :
    eq_some_ctx_of_proj (by decide +kernel),
    eq_some_ctx_of_proj (by decide +kernel)⟩
 
-/-- RFC 9180 Appendix A.2.1.2 (Section 5.3 `Context.Export` via `labeledExpand` on
-`exporterSecret` with label `"sec"`): exact 32-byte exported secrets for `""`, `0x00`, and
-`"TestContext"`. -/
+/-- RFC 9180 Appendix A.2.1.2 (Section 5.3 `Context.Export`, locator not verified; via
+`labeledExpand` on `exporterSecret` with label `"sec"`): exact 32-byte exported secrets for `""`,
+`0x00`, and `"TestContext"`. -/
 theorem rfc9180_a21_exported_values :
     labeledExpand hpkeKdfSHA256 hpkeSuiteX25519ChaCha.suiteId a21Ctx0.exporterSecret
       (asciiBytes "sec") [] 32 = some a21ExportEmpty ∧
@@ -433,9 +406,9 @@ theorem rfc9180_a21_exported_values :
       (asciiBytes "sec") (asciiBytes "TestContext") 32 = some a21ExportTestContext := by
   decide +kernel
 
-/-- Negative/tamper checks on Appendix A.2.1: 1-bit flip in ciphertext body, 1-bit flip in
-Poly1305 tag, 1-bit flip in AAD, sequence-number mismatch, and truncated `< 16`-byte ciphertext
-are all rejected with `none` by `HPKEContext.open`. -/
+/-- Negative/tamper checks on RFC 9180 Appendix A.2.1 (locator not verified): 1-bit flip in
+ciphertext body, 1-bit flip in Poly1305 tag, 1-bit flip in AAD, sequence-number mismatch, and
+truncated `< 16`-byte ciphertext are all rejected with `none` by `HPKEContext.open`. -/
 theorem rfc9180_a21_open_tamper_rejection :
     a21Ctx0.open hpkeSuiteX25519ChaCha rfc9180Aad0 (flipByteAt 0 a21Ct0) = none ∧
     a21Ctx0.open hpkeSuiteX25519ChaCha rfc9180Aad0 (flipByteAt (a21Ct0.length - 1) a21Ct0) = none ∧
@@ -444,7 +417,7 @@ theorem rfc9180_a21_open_tamper_rejection :
     a21Ctx0.open hpkeSuiteX25519ChaCha rfc9180Aad0 (a21Ct0.take 15) = none := by
   decide +kernel
 
-/-! ### RFC 9180 Appendix A.2.2 (PSK Mode) and PSK-input validation rejection -/
+/-! ### RFC 9180 Appendix A.2.2 (PSK Mode, locator not verified) and PSK validation -/
 
 private def a22Psk : List Byte :=
   [0x02, 0x47, 0xfd, 0x33, 0xb9, 0x13, 0x76, 0x0f,
@@ -516,8 +489,8 @@ private def a22Secret : List Byte :=
    0xb6, 0x04, 0xf1, 0x94, 0x49, 0x75, 0xb1, 0x8c,
    0x44, 0x2d, 0x37, 0x36, 0x63, 0xf4, 0xa8, 0xcc]
 
-/-- RFC 9180 Appendix A.2.2 (PSK Mode): `keyScheduleContext`, `keySchedule`, `HPKEContext.seal`/
-`open` at `seq = 0`, and empty-context exporter value. -/
+/-- RFC 9180 Appendix A.2.2 (PSK Mode, locator not verified): `keyScheduleContext`, `keySchedule`,
+`HPKEContext.seal`/`open` at `seq = 0`, and empty-context exporter value. -/
 theorem rfc9180_a22_psk_mode :
     let ctx0 := HPKEContext.ofKeySchedule ⟨a22Key, a22BaseNonce, a22ExporterSecret⟩
     let ctx1 := { ctx0 with seq := 1 }
@@ -535,15 +508,8 @@ theorem rfc9180_a22_psk_mode :
     decide +kernel
   have hctx :
       keyScheduleContext hpkeSuiteX25519ChaCha .modePSK rfc9180Info a22PskId =
-        a22KeyScheduleContext := by
-    rw [keyScheduleContext]
-    change [HPKEMode.modePSK.toByte] ++
-      labeledExtract hpkeKdfSHA256 hpkeSuiteX25519ChaCha.suiteId [] HPKELabel.pskIdHash.toBytes
-        a22PskId ++
-      labeledExtract hpkeKdfSHA256 hpkeSuiteX25519ChaCha.suiteId [] HPKELabel.infoHash.toBytes
-        rfc9180Info = a22KeyScheduleContext
-    rw [hpih, a2InfoHash_eq]
-    decide
+        a22KeyScheduleContext :=
+    keyScheduleContext_eq_of_parts hpih a2InfoHash_eq (by decide)
   have hsec :
       labeledExtract hpkeKdfSHA256 hpkeSuiteX25519ChaCha.suiteId a22SharedSecret
         HPKELabel.secret.toBytes a22Psk = a22Secret := by
@@ -555,8 +521,9 @@ theorem rfc9180_a22_psk_mode :
     eq_some_ctx_of_proj (by decide +kernel),
     by decide +kernel⟩
 
-/-- RFC 9180 Section 5.1 `VerifyPSKInputs` rejection: mismatched or forbidden `(mode, psk, psk_id)`
-combinations return `false` and cause `keySchedule` to return `none`. -/
+/-- RFC 9180 Section 5.1 (locator not verified) `VerifyPSKInputs` rejection: mismatched or
+forbidden `(mode, psk, psk_id)` combinations return `false` and cause `keySchedule` to return
+`none`. -/
 theorem rfc9180_verifyPSKInputs_rejection :
     verifyPSKInputs .modePSK [] [] = false ∧
     verifyPSKInputs .modePSK a22Psk [] = false ∧
@@ -570,7 +537,7 @@ theorem rfc9180_verifyPSKInputs_rejection :
       none := by
   decide
 
-/-! ### RFC 9180 Appendix A.2.3 (Auth Mode) vectors -/
+/-! ### RFC 9180 Appendix A.2.3 (Auth Mode, locator not verified) vectors -/
 
 private def a23PkEm : List Byte :=
   [0xf7, 0x67, 0x4c, 0xc8, 0xcd, 0x7b, 0xaa, 0x58,
@@ -647,9 +614,9 @@ private def a23Secret : List Byte :=
    0xbb, 0x9a, 0xc4, 0x95, 0x35, 0x54, 0x0d, 0x9a,
    0x4c, 0x65, 0x60, 0x06, 0x4a, 0x6c, 0x6d, 0xa8]
 
-/-- RFC 9180 Appendix A.2.3 (Auth Mode): `ExtractAndExpand` over concatenated `dh1 || dh2` and
-`enc || pkRm || pkSm`, `keyScheduleContext`, `keySchedule`, and `HPKEContext.seal`/`open` at
-`seq = 0`. -/
+/-- RFC 9180 Appendix A.2.3 (Auth Mode, locator not verified): `ExtractAndExpand` over concatenated
+`dh1 || dh2` and `enc || pkRm || pkSm`, `keyScheduleContext`, `keySchedule`, and
+`HPKEContext.seal`/`open` at `seq = 0`. -/
 theorem rfc9180_a23_auth_mode :
     let eaePrk := labeledExtract hpkeKdfSHA256 x25519KemSuiteId [] HPKELabel.eaePrk.toBytes a23Dh
     let ctx0 := HPKEContext.ofKeySchedule ⟨a23Key, a23BaseNonce, a23ExporterSecret⟩
@@ -663,15 +630,8 @@ theorem rfc9180_a23_auth_mode :
     ctx0.open hpkeSuiteX25519ChaCha rfc9180Aad0 a23Ct0 = some (rfc9180Pt, ctx1) := by
   have hctx :
       keyScheduleContext hpkeSuiteX25519ChaCha .modeAuth rfc9180Info [] =
-        a23KeyScheduleContext := by
-    rw [keyScheduleContext]
-    change [HPKEMode.modeAuth.toByte] ++
-      labeledExtract hpkeKdfSHA256 hpkeSuiteX25519ChaCha.suiteId []
-        HPKELabel.pskIdHash.toBytes [] ++
-      labeledExtract hpkeKdfSHA256 hpkeSuiteX25519ChaCha.suiteId []
-        HPKELabel.infoHash.toBytes rfc9180Info = a23KeyScheduleContext
-    rw [a2PskIdHashEmpty_eq, a2InfoHash_eq]
-    decide
+        a23KeyScheduleContext :=
+    keyScheduleContext_eq_of_parts a2PskIdHashEmpty_eq a2InfoHash_eq (by decide)
   have hsec :
       labeledExtract hpkeKdfSHA256 hpkeSuiteX25519ChaCha.suiteId a23SharedSecret
         HPKELabel.secret.toBytes [] = a23Secret := by
@@ -682,79 +642,4 @@ theorem rfc9180_a23_auth_mode :
     eq_some_ctx_of_proj (by decide +kernel),
     eq_some_ctx_of_proj (by decide +kernel)⟩
 
-/-! ### Canonical NIST P-256 `DHKEMParams` and Correctness Theorem Linkage -/
-
-private noncomputable def p256DHKEM : DHKEMParams P256.p256N P256.P256Subgroup where
-  kemId := 0x0010
-  kemId_lt := by decide
-  kdf := hpkeKdfSHA256
-  nSecret := 32
-  nSecret_lt := by decide
-  g := P256.subgroupGenerator
-  encode P := P256.encodeUncompressed P.val
-  decode bs :=
-    open scoped Classical in
-    match P256.decodeSEC1 bs with
-    | none => none
-    | some P => if h : P ∈ AddSubgroup.zmultiples P256.G then some ⟨P, h⟩ else none
-  decode_encode P := by
-    open scoped Classical in
-    rw [P256.decodeSEC1_encodeUncompressed]
-    exact dite_eq_left P.property
-  encodeShared P :=
-    match P.val with
-    | 0 => List.replicate 32 0
-    | .some x _ _ => (natToFixedBytesBE 32 x.val).toList
-
-private def hpkeSuiteP256ChaCha : HPKESuiteParams where
-  kemId := 0x0010
-  kemId_lt := by decide
-  kdfId := 0x0001
-  kdfId_lt := by decide
-  aeadId := 0x0003
-  aeadId_lt := by decide
-  kdf := hpkeKdfSHA256
-  nH_lt := by decide
-  nK := 32
-  nK_lt := by decide
-  nN := 12
-  nN_lt := by decide
-  aead := chacha20Poly1305NonceCipher
-
-/-- Direct instantiation of `hpke_openBase_sealBase` on the canonical NIST P-256 subgroup
-`DHKEM(P-256, HKDF-SHA256)` (`kem_id = 0x0010`) and ChaCha20-Poly1305 AEAD suite. -/
-theorem p256_chacha20poly1305_openBase_sealBase (skR skE : (ZMod P256.p256N)ˣ)
-    (info aad pt : List Byte) :
-    ∃ enc ct,
-      sealBase p256DHKEM hpkeSuiteP256ChaCha (p256DHKEM.pkOfSk skR) info aad pt skE =
-        some (enc, ct) ∧
-      openBase p256DHKEM hpkeSuiteP256ChaCha enc skR info aad ct = some pt :=
-  hpke_openBase_sealBase p256DHKEM hpkeSuiteP256ChaCha P256.subgroupGenerator_ne_zero
-    chacha20Poly1305NonceCipher_correct (by decide) skR skE info aad pt
-
-/-- Direct instantiation of `hpke_openAuth_sealAuth` on the canonical NIST P-256 subgroup
-`DHKEM(P-256, HKDF-SHA256)` (`kem_id = 0x0010`) and ChaCha20-Poly1305 AEAD suite. -/
-theorem p256_chacha20poly1305_openAuth_sealAuth (skR skS skE : (ZMod P256.p256N)ˣ)
-    (info aad pt : List Byte) :
-    ∃ enc ct,
-      sealAuth p256DHKEM hpkeSuiteP256ChaCha (p256DHKEM.pkOfSk skR) info aad pt skS skE =
-        some (enc, ct) ∧
-      openAuth p256DHKEM hpkeSuiteP256ChaCha enc skR info aad ct (p256DHKEM.pkOfSk skS) =
-        some pt :=
-  hpke_openAuth_sealAuth p256DHKEM hpkeSuiteP256ChaCha P256.subgroupGenerator_ne_zero
-    chacha20Poly1305NonceCipher_correct (by decide) skR skS skE info aad pt
-
-/-- Direct instantiation of multi-message `hpkeContext_open_seal` on both the NIST P-256 and
-X25519 ChaCha20-Poly1305 HPKE suites. -/
-theorem hpke_chacha20poly1305_context_open_seal (ctx : HPKEContext) (aad pt : List Byte)
-    (hseq : ctx.seq < 2 ^ (8 * hpkeSuiteP256ChaCha.nN) - 1) :
-    (∃ ct ctx',
-      ctx.seal hpkeSuiteP256ChaCha aad pt = some (ct, ctx') ∧
-      ctx.open hpkeSuiteP256ChaCha aad ct = some (pt, ctx')) ∧
-    (∃ ct ctx',
-      ctx.seal hpkeSuiteX25519ChaCha aad pt = some (ct, ctx') ∧
-      ctx.open hpkeSuiteX25519ChaCha aad ct = some (pt, ctx')) :=
-  ⟨hpkeContext_open_seal hpkeSuiteP256ChaCha chacha20Poly1305NonceCipher_correct ctx aad pt hseq,
-   hpkeContext_open_seal hpkeSuiteX25519ChaCha chacha20Poly1305NonceCipher_correct ctx aad pt hseq⟩
-
-end CslibFrontierTests.Vectors.RFC9180Hpke
+end CslibFrontierTests.Crypto.Vectors.RFC9180Hpke

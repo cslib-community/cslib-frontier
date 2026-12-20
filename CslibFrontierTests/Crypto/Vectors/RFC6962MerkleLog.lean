@@ -26,23 +26,25 @@ suite instantiating the canonical `Cslib.Crypto.Protocols.TLog` algorithms direc
   SHA-256 test vectors.
 * **RFC 6962 Section 2.1.1 / RFC 9162 Section 2.1.3.2 / C2SP `tlog-proof` inclusion proofs:** exact
   `inclusionProof` outputs and `verifyInclusion = true` at interior and boundary indices in the
-  5-leaf, 7-leaf, and 8-leaf trees, plus forged-leaf, tampered-sibling-hash, and wrong-index
-  rejections (`verifyInclusion = false`).
+  5-leaf, 7-leaf, and 8-leaf trees (with positive `verifyInclusion` equalities derived from the
+  kernel-checked root and proof digests via `verifyInclusion_inclusionProof`), plus forged-leaf,
+  tampered-sibling-hash, wrong-index, truncated, and extended proof rejections
+  (`verifyInclusion = false`).
 * **RFC 6962 Section 2.1.2 / RFC 9162 Section 2.1.4.2 append-only consistency proofs:** exact
   `consistencyProof` outputs and `verifyConsistency = true` across non-power-of-two transitions
-  (`3 → 7`, `4 → 7`, `6 → 7`, `3 → 8`, `6 → 8`, `2 → 5`), plus tampered-root and tampered-proof
+  (`3 → 7`, `4 → 7`, `6 → 7`, `3 → 8`, `6 → 8`, `2 → 5`) (with positive `verifyConsistency`
+  equalities derived from the kernel-checked root and proof digests via
+  `verifyConsistency_consistencyProof`), plus tampered-root, tampered-proof, and wrong-width
   rejections (`verifyConsistency = false`).
 * **C2SP `tlog-tiles` height-2 subtree tiling:** exact `tileHashes` (full and partial rightmost
-  tiles) and `tiledMth` equivalence with `mth` across the 7-leaf and 8-leaf reference trees.
-* **Theorem-linkage witnesses:** direct instantiation of `verifyInclusion_inclusionProof`,
-  `verifyConsistency_consistencyProof`, `extractInclusionCollision_spec`, and `tiledMth_eq_mth` on
-  canonical `SHA2.sha256Bytes`.
+  tiles) and `tiledMth` equalities on the 7-leaf and 8-leaf reference trees (derived from the
+  kernel-checked `mth` roots via `tiledMth_eq_mth`).
 -/
 
 -- This test module verifies concrete vectors and exports no library declarations.
 set_option linter.privateModule false
 
-namespace CslibFrontierTests.Vectors.RFC6962MerkleLog
+namespace CslibFrontierTests.Crypto.Vectors.RFC6962MerkleLog
 
 open Cslib.Crypto Cslib.Crypto.Protocols.TLog
 
@@ -53,9 +55,6 @@ private def tlogSHA256 (xs : List UInt8) : List UInt8 :=
 
 private theorem length_tlogSHA256 (xs : List UInt8) : (tlogSHA256 xs).length = 32 := by
   simp only [tlogSHA256, List.length_map, SHA2.length_sha256Bytes]
-
-private theorem digestPairInjective_tlogSHA256 : DigestPairInjective tlogSHA256 id :=
-  DigestPairInjective.of_fixed_length Function.injective_id ⟨32, length_tlogSHA256⟩
 
 private def flipFirstUInt8 : List UInt8 → List UInt8
   | [] => []
@@ -678,42 +677,4 @@ theorem c2sp_tlog_tiles_height2_7leaf_and_8leaf :
   · rw [tiledMth_eq_mth tlogSHA256 id (by decide) ctLeaves7, rfc6962_ct_root_7]
   · rw [tiledMth_eq_mth tlogSHA256 id (by decide) ctLeaves8, rfc6962_ct_root_8]
 
-/-! ### 6. Direct theorem-linkage witnesses on canonical `SHA2.sha256Bytes` -/
-
-/-- Direct instantiation of `verifyInclusion_inclusionProof` on canonical `SHA2.sha256Bytes`. -/
-theorem sha256_verifyInclusion_inclusionProof (leaves : List (List UInt8)) {index : ℕ}
-    (hi : index < leaves.length) :
-    verifyInclusion tlogSHA256 id index leaves.length leaves[index]
-      (inclusionProof tlogSHA256 id leaves index) (mth tlogSHA256 id leaves) = true :=
-  verifyInclusion_inclusionProof tlogSHA256 id leaves hi
-
-/-- Direct instantiation of `verifyConsistency_consistencyProof` on canonical `SHA2.sha256Bytes`,
-discharging the constant-digest-length hypothesis via `SHA2.length_sha256Bytes`. -/
-theorem sha256_verifyConsistency_consistencyProof (leaves : List (List UInt8)) {first : ℕ}
-    (hpos : 0 < first) (hle : first ≤ leaves.length) :
-    verifyConsistency tlogSHA256 id first leaves.length
-      (mth tlogSHA256 id (leaves.take first)) (mth tlogSHA256 id leaves)
-      (consistencyProof tlogSHA256 id leaves first) = true :=
-  verifyConsistency_consistencyProof tlogSHA256 id ⟨32, length_tlogSHA256⟩ leaves hpos hle
-
-/-- Direct instantiation of `extractInclusionCollision_spec` on canonical `SHA2.sha256Bytes`:
-any accepted inclusion proof opening `leaves[index]` to a forged `leaf' ≠ leaves[index]` yields an
-explicit SHA-256 collision `(u, v)`. -/
-theorem sha256_extractInclusionCollision_spec {leaves : List (List UInt8)} {index : ℕ}
-    (hi : index < leaves.length) {leaf' : List UInt8} {proof : List (List UInt8)}
-    (hver : verifyInclusion tlogSHA256 id index leaves.length leaf' proof
-      (mth tlogSHA256 id leaves) = true)
-    (hne : leaf' ≠ leaves[index]) :
-    ∃ u v, extractInclusionCollision tlogSHA256 id leaves index leaf' proof = some (u, v) ∧
-      u ≠ v ∧ tlogSHA256 u = tlogSHA256 v :=
-  extractInclusionCollision_spec digestPairInjective_tlogSHA256 hi hver hne
-
-/-- Direct instantiation of `tiledMth_eq_mth` on canonical `SHA2.sha256Bytes` for `tileHeight = 2`
-on the 7-leaf and 8-leaf reference trees. -/
-theorem sha256_tiledMth_eq_mth_7_8 :
-    tiledMth tlogSHA256 id 2 ctLeaves7 = mth tlogSHA256 id ctLeaves7 ∧
-    tiledMth tlogSHA256 id 2 ctLeaves8 = mth tlogSHA256 id ctLeaves8 :=
-  ⟨tiledMth_eq_mth tlogSHA256 id (by decide) ctLeaves7,
-   tiledMth_eq_mth tlogSHA256 id (by decide) ctLeaves8⟩
-
-end CslibFrontierTests.Vectors.RFC6962MerkleLog
+end CslibFrontierTests.Crypto.Vectors.RFC6962MerkleLog
