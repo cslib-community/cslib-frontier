@@ -36,6 +36,7 @@ import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Logics.Propositional.CNF.Eval
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
+import Mathlib.Algebra.Ring.GeomSum
 import Mathlib.Data.Nat.Bitwise
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -1564,19 +1565,6 @@ theorem PNPLog_subset_PP {α : Type} (enc : α ↪ List Bool) :
     rw [List.getD_eq_getElem _ _ (by simpa only [List.length_map] using hi₂)]
   rw [hans]
 
-private theorem geom_sum_mul_pred_lt_pow {r : ℕ} (hr : 2 ≤ r) :
-    ∀ m : ℕ, (r - 1) * ∑ k ∈ Finset.range m, r ^ k < r ^ m
-  | 0 => by simp
-  | m + 1 => by
-    rw [Finset.sum_range_succ, mul_add, pow_succ]
-    have ih := geom_sum_mul_pred_lt_pow hr m
-    have hmul : (r - 1) * r ^ m + r ^ m = r ^ m * r := by
-      calc (r - 1) * r ^ m + r ^ m
-          = (r - 1 + 1) * r ^ m := by ring
-        _ = r * r ^ m := by rw [Nat.sub_add_cancel (by omega)]
-        _ = r ^ m * r := mul_comm _ _
-    omega
-
 /-- **`OddMaxSAT ∈ BPPpath`** [HanHemaspaandraThierauf1997]: weighting the `#P` witness counts
 of `MaxSATThreshold` at score `k` by `2 ^ ((W₀ + 2) * k)` makes the unique highest satisfiable
 threshold `MaxSAT.maxClauseScore φ` dominate all lower scores by more than a factor of three,
@@ -1585,117 +1573,63 @@ theorem OddMaxSAT_mem_BPPpath : OddMaxSAT ∈ BPPpath encCNF := by
   obtain ⟨w, hw, hw_iff⟩ := mem_NP_iff_exists_SharpP.mp MaxSAT.mem_NP_threshold
   obtain ⟨p, hp⟩ := SharpP.exists_le_two_pow hw
   let W₀ : CNF ℕ → ℕ := fun φ => p.eval (2 * (encCNF φ).length + 1 + φ.length)
-  let W : CNF ℕ → ℕ := fun φ => W₀ φ + 2
-  have hterm : (fun x : CNF ℕ × ℕ => 2 ^ (W x.1 * x.2) * w ⟨x.1, x.2⟩) ∈
+  let S (c : ℕ → Bool) (φ : CNF ℕ) : ℕ :=
+    ∑ k ∈ Finset.range (φ.length + 1), if c k then 2 ^ ((W₀ φ + 2) * k) * w ⟨φ, k⟩ else 0
+  have hterm : (fun x : CNF ℕ × ℕ => 2 ^ ((W₀ x.1 + 2) * x.2) * w ⟨x.1, x.2⟩) ∈
       SharpP (encProd encCNF encUnary) :=
-    SharpP.mul_mem
-      (SharpP.pow_mem_polyTime (SharpP.natCast_mem 2) (by realize_ppt [W, W₀]))
+    SharpP.mul_mem (SharpP.pow_mem_polyTime (SharpP.natCast_mem 2) (by realize_ppt [W₀]))
       (SharpP.comp_mem hw (by realize_ppt))
-  have hlen : ComputableInPolyTime (fun φ : CNF ℕ => φ.length + 1) encCNF encUnary := by
-    realize_ppt
-  let acc : CNF ℕ → ℕ := fun φ =>
-    ∑ k ∈ Finset.range (φ.length + 1), if k.testBit 0 then 2 ^ (W φ * k) * w ⟨φ, k⟩ else 0
-  let rej : CNF ℕ → ℕ := fun φ =>
-    ∑ k ∈ Finset.range (φ.length + 1), if !k.testBit 0 then 2 ^ (W φ * k) * w ⟨φ, k⟩ else 0
-  refine ⟨acc, SharpP.sum_range_mem
-      (SharpP.ite_mem (c := fun x : CNF ℕ × ℕ => x.2.testBit 0) (by realize_ppt) hterm
-        SharpP.zero_mem) hlen,
-    rej, SharpP.sum_range_mem
-      (SharpP.ite_mem (c := fun x : CNF ℕ × ℕ => !x.2.testBit 0) (by realize_ppt) hterm
-        SharpP.zero_mem) hlen,
+  have hS_mem (c : ℕ → Bool) (hc : ComputableInPolyTime (fun x : CNF ℕ × ℕ => c x.2)
+      (encProd encCNF encUnary) encBool) : S c ∈ SharpP encCNF :=
+    SharpP.sum_range_mem (SharpP.ite_mem hc hterm SharpP.zero_mem) (by realize_ppt)
+  refine ⟨S (·.testBit 0), hS_mem _ (by realize_ppt), S (!·.testBit 0), hS_mem _ (by realize_ppt),
     fun φ => ?_⟩
   obtain ⟨hkstar_le, ⟨σ₀, hσ₀⟩, hupper⟩ := MaxSAT.maxClauseScore_spec φ
   set kstar := MaxSAT.maxClauseScore φ
-  set B := 2 ^ W φ
-  have hB_eq : B = 4 * 2 ^ W₀ φ := by
-    dsimp only [B, W]
-    rw [pow_add]
-    ring
+  set B := 2 ^ (W₀ φ + 2)
+  have hB_eq : B = 4 * 2 ^ W₀ φ := (pow_add 2 (W₀ φ) 2).trans (mul_comm _ 4)
   have h2pow_pos : 0 < 2 ^ W₀ φ := Nat.two_pow_pos _
   have hw_le (k : ℕ) (hk : k ≤ φ.length) : w ⟨φ, k⟩ ≤ 2 ^ W₀ φ := by
     refine (hp ⟨φ, k⟩).trans (Nat.pow_le_pow_right (by omega) (Polynomial.eval_mono p ?_))
-    have hnat : (encNat k).length ≤ k := by
-      rw [encNat_apply, Nat.size_eq_bits_len]
-      exact Nat.size_le.2 Nat.lt_two_pow_self
-    simp only [encMaxSATQuery_apply, encMaxSATQueryFields, length_encProd]
-    omega
-  have hw_pos (k : ℕ) (hk : k ≤ kstar) : 1 ≤ w ⟨φ, k⟩ :=
-    (hw_iff ⟨φ, k⟩).1 (mem_MaxSATThreshold_iff.2 ⟨σ₀, hk.trans hσ₀.symm.le⟩)
-  have hw_zero (k : ℕ) (hk : kstar < k) : w ⟨φ, k⟩ = 0 := by
-    by_contra hne
-    obtain ⟨σ, hσ⟩ := mem_MaxSATThreshold_iff.1 ((hw_iff ⟨φ, k⟩).2 (Nat.pos_of_ne_zero hne))
-    dsimp only at hσ
-    have hle := hupper σ
-    omega
-  have h0_pos : 0 < rej φ := by
-    have h0le := Finset.single_le_sum (s := Finset.range (φ.length + 1)) (a := 0)
-      (f := fun k => if !k.testBit 0 then 2 ^ (W φ * k) * w ⟨φ, k⟩ else 0)
-      (fun _ _ => Nat.zero_le _) (Finset.mem_range.2 (Nat.succ_pos _))
-    have h0term : (if !(0 : ℕ).testBit 0 then 2 ^ (W φ * 0) * w ⟨φ, 0⟩ else 0) = w ⟨φ, 0⟩ := by
-      simp
-    rw [h0term] at h0le
-    exact lt_of_lt_of_le (hw_pos 0 (Nat.zero_le _)) h0le
-  have hupper_sum (c : ℕ → Bool) (hc_kstar : c kstar = false) :
-      3 * (∑ k ∈ Finset.range (φ.length + 1),
-        if c k then 2 ^ (W φ * k) * w ⟨φ, k⟩ else 0) ≤ B ^ kstar := by
-    have hsub : ∑ k ∈ Finset.range (φ.length + 1),
-        (if c k then 2 ^ (W φ * k) * w ⟨φ, k⟩ else 0) ≤
-        (∑ k ∈ Finset.range kstar, B ^ k) * 2 ^ W₀ φ := by
-      have hzero : ∑ k ∈ Finset.Ico kstar (φ.length + 1),
-          (if c k then 2 ^ (W φ * k) * w ⟨φ, k⟩ else 0) = 0 := by
-        refine Finset.sum_eq_zero fun k hk => ?_
-        rw [Finset.mem_Ico] at hk
-        by_cases hkeq : k = kstar
-        · subst hkeq
-          simp only [hc_kstar, Bool.false_eq_true, ↓reduceIte]
-        · simp only [hw_zero k (by omega), mul_zero, ite_self]
-      rw [Finset.sum_mul, show Finset.range (φ.length + 1) =
-          Finset.range kstar ∪ Finset.Ico kstar (φ.length + 1) by
-        ext k
-        simp only [Finset.mem_union, Finset.mem_range, Finset.mem_Ico]
-        omega,
-        Finset.sum_union (Finset.disjoint_left.2 fun k hk1 hk2 => by
-          simp only [Finset.mem_range, Finset.mem_Ico] at hk1 hk2
-          omega), hzero, add_zero]
+    have hnat : (encNat k).length ≤ k := congrArg List.length (encNat_apply k) ▸
+      Nat.size_eq_bits_len k ▸ Nat.size_le.2 Nat.lt_two_pow_self
+    enc_len [encMaxSATQuery_apply, encMaxSATQueryFields]
+  have hw_pos : 1 ≤ w ⟨φ, kstar⟩ := (hw_iff _).1 (mem_MaxSATThreshold_iff.2 ⟨σ₀, hσ₀.symm.le⟩)
+  have hw_zero (k : ℕ) (hk : kstar < k) : w ⟨φ, k⟩ = 0 :=
+    Nat.eq_zero_of_not_pos fun h => let ⟨σ, hσ⟩ := mem_MaxSATThreshold_iff.1 ((hw_iff _).2 h)
+      Nat.not_lt.2 (hupper σ) (lt_of_lt_of_le hk hσ)
+  have hS_pow (c : ℕ → Bool) :
+      S c φ = ∑ k ∈ Finset.range (φ.length + 1), if c k then B ^ k * w ⟨φ, k⟩ else 0 :=
+    Finset.sum_congr rfl fun _ _ => by simp only [B, pow_mul]
+  have hupper_sum (c : ℕ → Bool) (hc : c kstar = false) : 3 * S c φ ≤ B ^ kstar := by
+    have hsub : S c φ ≤ (∑ k ∈ Finset.range kstar, B ^ k) * 2 ^ W₀ φ := by
+      rw [hS_pow, ← Finset.sum_subset (Finset.range_mono (Nat.le_succ_of_le hkstar_le))
+        (fun k _ hnk => (eq_or_lt_of_le (Nat.le_of_not_lt (Finset.mem_range.not.1 hnk))).elim
+          (fun h => by simp only [← h, hc, Bool.false_eq_true, ↓reduceIte])
+          (fun h => by simp only [hw_zero k h, mul_zero, ite_self])), Finset.sum_mul]
       refine Finset.sum_le_sum fun k hk => ?_
-      have hk_lt : k < kstar := Finset.mem_range.1 hk
       split_ifs
-      · rw [show 2 ^ (W φ * k) = B ^ k from pow_mul 2 (W φ) k]
-        exact Nat.mul_le_mul_left _ (hw_le k (by omega))
+      · exact Nat.mul_le_mul_left _ (hw_le k ((Finset.mem_range.1 hk).le.trans hkstar_le))
       · exact Nat.zero_le _
-    have hgeom := geom_sum_mul_pred_lt_pow (r := B) (by omega) kstar
-    have hmul : (3 * ∑ k ∈ Finset.range (φ.length + 1),
-        if c k then 2 ^ (W φ * k) * w ⟨φ, k⟩ else 0) * 2 ^ W₀ φ ≤
-        B ^ kstar * 2 ^ W₀ φ := by
-      calc (3 * ∑ k ∈ Finset.range (φ.length + 1),
-              if c k then 2 ^ (W φ * k) * w ⟨φ, k⟩ else 0) * 2 ^ W₀ φ
-          = 3 * 2 ^ W₀ φ * (∑ k ∈ Finset.range (φ.length + 1),
-              if c k then 2 ^ (W φ * k) * w ⟨φ, k⟩ else 0) := by ring
-        _ ≤ (B - 1) * ((∑ k ∈ Finset.range kstar, B ^ k) * 2 ^ W₀ φ) :=
-            Nat.mul_le_mul (by omega) hsub
-        _ = (B - 1) * (∑ k ∈ Finset.range kstar, B ^ k) * 2 ^ W₀ φ := by ring
-        _ ≤ B ^ kstar * 2 ^ W₀ φ := Nat.mul_le_mul_right _ hgeom.le
-    exact Nat.le_of_mul_le_mul_right hmul h2pow_pos
-  have hlower_term (c : ℕ → Bool) (hc_kstar : c kstar = true) :
-      B ^ kstar ≤ ∑ k ∈ Finset.range (φ.length + 1),
-        if c k then 2 ^ (W φ * k) * w ⟨φ, k⟩ else 0 := by
-    have hle := Finset.single_le_sum (s := Finset.range (φ.length + 1)) (a := kstar)
-      (f := fun k => if c k then 2 ^ (W φ * k) * w ⟨φ, k⟩ else 0)
-      (fun _ _ => Nat.zero_le _) (Finset.mem_range.2 (by omega))
-    simp only [hc_kstar, ↓reduceIte] at hle
-    rw [show 2 ^ (W φ * kstar) = B ^ kstar from pow_mul 2 (W φ) kstar] at hle
-    exact (Nat.mul_one _).symm.le.trans ((Nat.mul_le_mul_left _ (hw_pos kstar le_rfl)).trans hle)
-  refine ⟨by omega, fun hodd => ?_, fun hnot => ?_⟩
-  · have htb : kstar.testBit 0 = true := by
-      rw [Nat.testBit_zero, decide_eq_true_eq]
-      exact Nat.odd_iff.1 hodd
-    exact (hupper_sum (fun k => !k.testBit 0) (by simp [htb])).trans
-      (hlower_term (fun k => k.testBit 0) htb)
-  · have htb : kstar.testBit 0 = false := by
-      rw [Nat.testBit_zero, decide_eq_false_iff_not]
-      exact fun hmod => hnot (Nat.odd_iff.2 hmod)
-    exact (hupper_sum (fun k => k.testBit 0) htb).trans
-      (hlower_term (fun k => !k.testBit 0) (by simp [htb]))
+    have hgeom : (∑ k ∈ Finset.range kstar, B ^ k) * (B - 1) + 1 = B ^ kstar := by
+      simpa only [Nat.sub_add_cancel (by omega : 1 ≤ B)] using geom_sum_mul_add (B - 1) kstar
+    refine Nat.le_of_mul_le_mul_right ?_ h2pow_pos
+    linarith [Nat.mul_le_mul (by omega : 3 * 2 ^ W₀ φ ≤ B - 1) hsub,
+      Nat.mul_le_mul_right (2 ^ W₀ φ) (Nat.le_of_succ_le hgeom.le)]
+  have hlower (c : ℕ → Bool) (hc : c kstar = true) : B ^ kstar ≤ S c φ := by
+    have hle : _ ≤ S c φ := hS_pow c ▸ Finset.single_le_sum (fun _ _ => Nat.zero_le _)
+      (Finset.mem_range.2 (Nat.lt_succ_of_le hkstar_le))
+    exact (Nat.le_mul_of_pos_right _ hw_pos).trans (by simpa only [hc, ↓reduceIte] using hle)
+  have hodd : Odd kstar ↔ kstar.testBit 0 = true :=
+    Nat.odd_iff.trans (by rw [Nat.testBit_zero, decide_eq_true_eq])
+  have hpos : 0 < B ^ kstar := Nat.pow_pos (Nat.two_pow_pos _)
+  cases htb : kstar.testBit 0
+  · exact ⟨lt_of_lt_of_le hpos ((hlower _ (congrArg (!·) htb)).trans (Nat.le_add_left _ _)),
+      fun h => (Bool.false_ne_true (htb.symm.trans (hodd.1 h))).elim,
+      fun _ => (hupper_sum _ htb).trans (hlower _ (congrArg (!·) htb))⟩
+  · exact ⟨lt_of_lt_of_le hpos ((hlower _ htb).trans (Nat.le_add_right _ _)),
+      fun _ => (hupper_sum _ (congrArg (!·) htb)).trans (hlower _ htb),
+      fun h => (h (hodd.2 htb)).elim⟩
 
 /-- **`P^{NP[O(log n)]} ⊆ BPPpath`** [HanHemaspaandraThierauf1997]: `OddMaxSAT` lies in
 `BPPpath` (`Cslib.Complexity.OddMaxSAT_mem_BPPpath`), and `BPPpath` is closed under

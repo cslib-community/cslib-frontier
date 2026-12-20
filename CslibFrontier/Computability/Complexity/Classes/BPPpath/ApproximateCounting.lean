@@ -184,13 +184,6 @@ theorem BPPpath_subset_BPPWithOracle_SAT :
     BPPpath enc ⊆ BPPWithOracle (encCNF '' SAT) enc :=
   BPPpath_subset_BPOp_PWithOracle_SAT.trans BPOp_PWithOracle.subset
 
-private theorem count_true_map_eq_countP {β : Type*} (l : List β) (f : β → Bool) :
-    (l.map f).count true = l.countP f := by
-  induction l with
-  | nil => rfl
-  | cons a l ih =>
-    simp only [List.map_cons, List.count_cons, List.countP_cons, beq_iff_eq, ih]
-
 private theorem sipserLautemann_verifier_oracle {O : Set (List Bool)} {p : Polynomial ℕ}
     {V : α × List Bool → Bool}
     (hV : ComputableInPolyTimeWithOracle O V (encProd enc encBits) encBool) :
@@ -218,7 +211,8 @@ private theorem sipserLautemann_verifier_oracle {O : Set (List Bool)} {p : Polyn
           unfold SipserLautemann.halfRuns
           polytime [encPair]) using 1
     funext ⟨⟨a, w⟩, i⟩
-    simp only [SipserLautemann.shiftAccepts, count_true_map_eq_countP]
+    simp only [SipserLautemann.shiftAccepts, List.count_eq_countP, List.countP_map,
+      Function.comp_def, beq_true]
   have hall := (hshift.map_range (n := fun (a, _) =>
       SipserLautemann.shifts (p.eval (enc a).length))
     (by unfold SipserLautemann.shifts SipserLautemann.runs SipserLautemann.halfRuns
