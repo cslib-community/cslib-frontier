@@ -690,7 +690,6 @@ private theorem exec_maWord {w N J : ℕ} (r : GateRow) (y : Data 32)
   have h16 : 16 ≤ 2 ^ w := Nat.pow_le_pow_right (by decide : 0 < 2) h4
   have hc0 : r.tt &&& 1 = (r.tt.testBit 0).toNat := by simpa using Nat.shiftRight_and_one r.tt 0
   have hxor (a b : Bool) : a.toNat ^^^ b.toNat = (a ^^ b).toNat := by cases a <;> cases b <;> rfl
-  have hto1 (b : Bool) : b.toNat = 1 ↔ b = true := by cases b <;> simp
   have h0lt : (r.tt.testBit 0).toNat * 2 ^ N < 2 ^ (N + 1) := by
     cases r.tt.testBit 0 <;> simp [pow_succ]
   have hfw : Fits w (2 ^ (N + 2) - 1) := Nat.lt_of_lt_of_le (Nat.sub_lt (by positivity) one_pos) hpw
@@ -698,7 +697,7 @@ private theorem exec_maWord {w N J : ℕ} (r : GateRow) (y : Data 32)
     one_mul, hxor]
   all_goals
     rename_i h₂
-    simp only [hto1, Bool.not_eq_true] at h₂ hc
+    simp only [Bool.toNat_eq_one, Bool.not_eq_true] at h₂ hc
     refine ⟨rfl, ?_, fun j hj h₁ => by
       have := not_mem_lowRegs hj
       wram_simp⟩

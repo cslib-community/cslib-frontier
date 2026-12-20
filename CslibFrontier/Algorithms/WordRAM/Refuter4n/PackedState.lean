@@ -236,7 +236,7 @@ theorem litCode_div_two (ℓ : Lit) : litCode ℓ / 2 = argCode ℓ.arg := by
   rw [litCode, ← Nat.bit_val, Nat.bit_div_two]
 
 /-- The parity of a literal code is its negation bit. -/
-@[simp] theorem litCode_mod_two (ℓ : Lit) : litCode ℓ % 2 = ℓ.neg.toNat := by
+theorem litCode_mod_two (ℓ : Lit) : litCode ℓ % 2 = ℓ.neg.toNat := by
   rcases ℓ with ⟨_, _ | _⟩ <;> simp [litCode, Nat.add_mod]
 
 /-- The code of a literal that reads only names below `N` is below `2 N + 4`. -/
@@ -255,7 +255,7 @@ theorem litCode_lt {ℓ : Lit} {N : ℕ} (h : ∀ i, ℓ.Reads i → i < N) : li
   rw [pairCode, ← Nat.bit_val, Nat.bit_div_two]
 
 /-- Halving the second word of a pair record gives its second name. -/
-@[simp] theorem pairCode_snd_div (pr : ZeroPair) : (pairCode pr).2 / 2 = pr.snd := by
+theorem pairCode_snd_div (pr : ZeroPair) : (pairCode pr).2 / 2 = pr.snd := by
   simp only [pairCode, ← Nat.bit_val, Nat.bit_div_two]
 
 /-- The word of an equation: terms below `N` at bits `0, …, N - 1`, the right-hand side at bit

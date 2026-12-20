@@ -119,7 +119,7 @@ theorem codeIn_maskOf_argCode (s : Finset ℕ) (a : Arg) :
   x ^^^ (x &&& y)
 
 /-- Bit `i` of `andNot x y`. -/
-@[simp] theorem testBit_andNot (x y i : ℕ) :
+theorem testBit_andNot (x y i : ℕ) :
     (andNot x y).testBit i = (x.testBit i && !y.testBit i) := by
   rw [andNot, Nat.testBit_xor, Nat.testBit_and]
   cases x.testBit i <;> cases y.testBit i <;> rfl

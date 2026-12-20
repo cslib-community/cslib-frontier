@@ -413,7 +413,6 @@ private theorem exec_auxBody {w N E y Q Z K k : ℕ} {P : PackedState} (z : Data
         | some v => Function.update z.mem (Z + k) v
         | none => z.mem) := by
   have hNw : Fits w (2 ^ (N + 1)) := Nat.pow_lt_pow_right (by decide) (by omega)
-  have hto1 (b : Bool) : b.toNat = 1 ↔ b = true := by cases b <;> simp
   refine WP.exists_execWithin ?_
   unfold auxBody
   by_cases hKE : K < E
@@ -425,10 +424,10 @@ private theorem exec_auxBody {w N E y Q Z K k : ℕ} {P : PackedState} (z : Data
       Nat.shiftRight_and_one, Nat.and_two_pow_sub_one_eq_mod]
     case' pos =>
       have hr : auxRow N E y P K = some (P.eqnRows.getD K 0 % 2 ^ (N + 1)) := by
-        rw [auxRow, ite_eq_left hKE, eqnAuxRow, ite_eq_left ((hto1 _).1 hc)]
+        rw [auxRow, ite_eq_left hKE, eqnAuxRow, ite_eq_left (Bool.toNat_eq_one.1 hc)]
     case' neg =>
       have hr : auxRow N E y P K = none := by
-        rw [auxRow, ite_eq_left hKE, eqnAuxRow, ite_eq_right ((hto1 _).not.1 hc)]
+        rw [auxRow, ite_eq_left hKE, eqnAuxRow, ite_eq_right (Bool.toNat_eq_one.not.1 hc)]
   case' neg =>
     have hpN : K - E < N := by omega
     have hp2 : 2 ^ (K - E) < 2 ^ N := Nat.pow_lt_pow_right (by decide) hpN
@@ -440,16 +439,16 @@ private theorem exec_auxBody {w N E y Q Z K k : ℕ} {P : PackedState} (z : Data
     case' pos.pos =>
       rename_i h1
       have hr : auxRow N E y P K = some (2 ^ (K - E) ||| 2 ^ N) := by
-        rw [auxRow, ite_eq_right hKE, paramAuxRow, ite_eq_left ((hto1 _).1 h1)]
+        rw [auxRow, ite_eq_right hKE, paramAuxRow, ite_eq_left (Bool.toNat_eq_one.1 h1)]
         simp [unitWord, hc]
     case' pos.neg =>
       rename_i h1
       have hr : auxRow N E y P K = some (2 ^ (K - E)) := by
-        rw [auxRow, ite_eq_right hKE, paramAuxRow, ite_eq_left ((hto1 _).1 h1)]
+        rw [auxRow, ite_eq_right hKE, paramAuxRow, ite_eq_left (Bool.toNat_eq_one.1 h1)]
         simp [unitWord, hc]
     case' neg.neg =>
       have hr : auxRow N E y P K = none := by
-        rw [auxRow, ite_eq_right hKE, paramAuxRow, ite_eq_right ((hto1 _).not.1 hc)]
+        rw [auxRow, ite_eq_right hKE, paramAuxRow, ite_eq_right (Bool.toNat_eq_one.not.1 hc)]
   all_goals
     refine ⟨by wram_simp, ?_, by wram_simp [hr]⟩
     wram_simp

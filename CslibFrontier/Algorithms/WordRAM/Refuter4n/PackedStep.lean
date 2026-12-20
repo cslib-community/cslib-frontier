@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedOps
 import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.RefuterSearch
+import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
 import Mathlib.Data.List.GetD
 
 /-!
@@ -215,15 +216,13 @@ equations whose word has bit `p`, in increasing order. -/
 
 private theorem pairCode_injective : Function.Injective pairCode := by
   rintro ⟨a₁, a₂, a₃, a₄⟩ ⟨b₁, b₂, b₃, b₄⟩ hab
-  obtain ⟨h₁, h₂⟩ := Prod.mk.inj hab
-  dsimp only [pairCode] at h₁ h₂
-  have := Bool.toNat_le a₂
-  have := Bool.toNat_le b₂
-  have := Bool.toNat_le a₄
-  have := Bool.toNat_le b₄
-  have hinj {x y : Bool} (h : x.toNat = y.toNat) : x = y := by cases x <;> cases y <;> simp_all
-  simp only [ZeroPair.mk.injEq]
-  exact ⟨by omega, hinj (by omega), by omega, hinj (by omega)⟩
+  obtain rfl : a₁ = b₁ := (pairCode_fst_div ⟨a₁, a₂, a₃, a₄⟩).symm.trans <|
+    (congrArg (·.1 / 2) hab).trans (pairCode_fst_div _)
+  obtain rfl : a₃ = b₃ := (pairCode_snd_div ⟨a₁, a₂, a₃, a₄⟩).symm.trans <|
+    (congrArg (·.2 / 2) hab).trans (pairCode_snd_div _)
+  obtain ⟨h₂, h₄⟩ := Prod.mk.inj hab
+  simp only [Nat.add_left_cancel_iff, Bool.toNat_inj] at h₂ h₄
+  simp only [h₂, h₄]
 
 /-! ### Constraints after a deletion -/
 

@@ -404,8 +404,8 @@ private theorem filter_ne_pFreeParams (N : ℕ) (P : PackedState) (t : ℕ) :
   rw [pFreeParams_eq_filter, List.filter_filter]
   refine List.filter_congr fun x _ => ?_
   rcases eq_or_ne x t with rfl | hx
-  · simp
-  · simp [hx, hx.symm]
+  · simp [testBit_andNot]
+  · simp [testBit_andNot, hx, hx.symm]
 
 /-! ### The family on a terminal state -/
 
@@ -564,7 +564,7 @@ theorem candidateFamily_eq (h : Rep N E P S) (hS : S.Valid f) (hterm : chooseSte
   have hB : (decide (u ∈ S.params) || S.gates.card == 0) = true := by
     by_cases hup : u ∈ S.params <;> simp_all [Finset.not_nonempty_iff_eq_empty]
   have hneg : decide (P.out % 2 = 1) = S.out.neg := by
-    cases hn : S.out.neg <;> simp [h.out, hn]
+    cases hn : S.out.neg <;> simp [h.out, hn, litCode_mod_two]
   simp only [hB, ↓reduceIte]
   obtain ⟨c, T, hT, hrepS, hrepP⟩ : ∃ (c : Bool) (T : Finset ℕ), (∀ j ∈ T, j ∈ S.params) ∧
       (if decide (u ∈ S.params) = true then (false, ({u} : Finset ℕ)) else findAffineRep S u) =

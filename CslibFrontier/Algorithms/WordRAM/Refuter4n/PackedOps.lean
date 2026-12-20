@@ -616,7 +616,7 @@ theorem restrictAvoid (h : Rep N E P S) (hB : Bounded N S) {x : ℕ}
         congr 1
         refine List.filter_congr fun pr _ => ?_
         by_cases ha : pr.fst = x <;> by_cases hb : pr.snd = x <;>
-          simp [pairAvoids, ha, hb, Cslib.Circuits.Boolean.AffineDisperserCore.Config.Contains]
+          simp [pairAvoids, pairCode_snd_div, ha, hb, Boolean.AffineDisperserCore.Config.Contains]
     phi := by
       simpa [PackedState.restrictAvoid, litWordOf_eq hℓ] using
         h.phi.restrict hx hℓ (S.pairsAvoid x) }
