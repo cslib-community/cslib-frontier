@@ -22,8 +22,6 @@ pp. 471–472; [SelaHerlihyPetrank2021], §5.3, Theorem 5.2, p. 9).
 ## Main definitions
 
 * `Cslib.Distributed.ConcurrentObjects.ProcHistPhase`,
-  `Cslib.Distributed.ConcurrentObjects.EvalCalls`,
-  `Cslib.Distributed.ConcurrentObjects.ProcHistMatch`,
   `Cslib.Distributed.ConcurrentObjects.LinearizationSim`: reusable single-object forward-simulation
   invariant for linearization-point proofs (shared by `TreiberStack`, `TreiberStack.ABA`, and
   `MichaelScottQueue`).
@@ -329,8 +327,7 @@ inductive ProcHistPhase (Op Resp : Type*) where
 /-- `EvalCalls step st cs stOut` holds when sequentially executing completed single-object calls
 `cs` from abstract state `st` under deterministic machine `step` matches every response and ends in
 `stOut`. -/
-@[expose]
-def EvalCalls {P State Op Resp : Type*} (step : State → Op → State × Resp) :
+private def EvalCalls {P State Op Resp : Type*} (step : State → Op → State × Resp) :
     State → List (OpCall P (fun _ : Unit => Op) (fun _ : Unit => Resp)) → State → Prop
   | st, [], stOut => st = stOut
   | st, c :: rest, stOut =>
@@ -357,8 +354,7 @@ private theorem evalCalls_mem_allowed {P State Op Resp : Type*} {step : State �
 
 /-- Matching invariant relating observed single-object history `H`, response extension `R`, and
 process `p`'s coarse phase in `ProcHistPhase Op Resp`. -/
-@[expose]
-def ProcHistMatch {P Op Resp : Type*} [DecidableEq P]
+private def ProcHistMatch {P Op Resp : Type*} [DecidableEq P]
     (H R : History P (fun _ : Unit => Op) (fun _ : Unit => Resp)) (p : P) :
     ProcHistPhase Op Resp → Prop
   | .idle =>

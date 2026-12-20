@@ -65,9 +65,11 @@ pp. 208–209):
 
 ## Main results
 
-* `Cslib.Distributed.ConcurrentObjects.exists_treiber_reusableAddr_aba_not_linearizable`: explicit
-  reachable 2-thread execution of `treiberReusableSystem Bool ℕ` whose concurrent history is not
-  linearizable with respect to `stackSeqSpec ℕ`.
+* `Cslib.Distributed.ConcurrentObjects.exists_treiber_reusableAddr_aba_not_sequentiallyConsistent`:
+  explicit reachable 2-thread execution of `treiberReusableSystem Bool ℕ` whose concurrent history
+  is not sequentially consistent with respect to `stackSeqSpec ℕ`.
+* `Cslib.Distributed.ConcurrentObjects.exists_treiber_reusableAddr_aba_not_linearizable`:
+  non-linearizability corollary via `IsLinearizable.isSequentiallyConsistent`.
 * `Cslib.Distributed.ConcurrentObjects.treiberTagged_isLockFree`: `treiberTaggedSystem` is
   lock-free over finitely many processes (`[Finite P]`) for every reuse policy `chooseFree`.
 * `Cslib.Distributed.ConcurrentObjects.treiberTagged_isLinearizable`: every reachable configuration
@@ -117,23 +119,6 @@ def treiberReusableInit (P V : Type u) : TreiberReusableState P V where
   head := none
   threads := fun _ => .idle
   history := []
-
-@[simp, scoped grind =]
-theorem treiberReusableInit_heap (P V : Type u) : (treiberReusableInit P V).heap = [] := rfl
-
-@[simp, scoped grind =]
-theorem treiberReusableInit_freeList (P V : Type u) :
-    (treiberReusableInit P V).freeList = [] := rfl
-
-@[simp, scoped grind =]
-theorem treiberReusableInit_head (P V : Type u) : (treiberReusableInit P V).head = none := rfl
-
-@[simp, scoped grind =]
-theorem treiberReusableInit_threads (P V : Type u) (p : P) :
-    (treiberReusableInit P V).threads p = .idle := rfl
-
-@[simp, scoped grind =]
-theorem treiberReusableInit_history (P V : Type u) : (treiberReusableInit P V).history = [] := rfl
 
 /-- Idle process `p` invokes either `push v` or `pop` on `TreiberReusableState`. -/
 @[expose]
@@ -315,7 +300,7 @@ private theorem applyTreiberReusableAct_reachable {P V : Type u} [DecidableEq P]
 
 /-- Every schedule executed by `runTreiberReusable` produces a reachable configuration of
 `treiberReusableSystem P V`. -/
-theorem runTreiberReusable_reachable {P V : Type u} [DecidableEq P]
+private theorem runTreiberReusable_reachable {P V : Type u} [DecidableEq P]
     (acts : List (TreiberReusableAct P V)) :
     (treiberReusableSystem P V).Reachable (runTreiberReusable acts) := by
   suffices ∀ s, (treiberReusableSystem P V).Reachable s →
@@ -357,7 +342,7 @@ def treiberAbaState : TreiberReusableState Bool ℕ :=
   runTreiberReusable treiberAbaActions
 
 /-- `treiberAbaState` is reachable in `treiberReusableSystem Bool ℕ`. -/
-theorem treiberAbaState_reachable :
+private theorem treiberAbaState_reachable :
     (treiberReusableSystem Bool ℕ).Reachable treiberAbaState :=
   runTreiberReusable_reachable treiberAbaActions
 
@@ -423,13 +408,13 @@ end ABACounterexampleProof
 /-- **Explicit ABA Counterexample on Reusable-Address Treiber Stack** ([Treiber1986];
 [MoirShavit2007], §1.3, pp. 1-15–1-16): there exists a reachable 2-thread execution
 (`treiberAbaState`) of `treiberReusableSystem Bool ℕ` whose recorded concurrent history is **not**
-linearizable (nor sequentially consistent) with respect to `stackSeqSpec ℕ`. -/
-theorem exists_treiber_reusableAddr_aba_not_linearizable :
+sequentially consistent with respect to `stackSeqSpec ℕ`. -/
+theorem exists_treiber_reusableAddr_aba_not_sequentiallyConsistent :
     ∃ s : TreiberReusableState Bool ℕ,
       (treiberReusableSystem Bool ℕ).Reachable s ∧
-      ¬ IsLinearizable (fun _ : Unit => stackSeqSpec ℕ) s.history := by
+      ¬ IsSequentiallyConsistent (fun _ : Unit => stackSeqSpec ℕ) s.history := by
   refine ⟨treiberAbaState, treiberAbaState_reachable, ?_⟩
-  rintro ⟨H', ⟨R, hrespR, rfl, hwf'⟩, S, _, hlegS, heqS, _⟩
+  rintro ⟨H', ⟨R, hrespR, rfl, hwf'⟩, S, _, hlegS, heqS⟩
   have hwfH : History.WellFormed treiberAbaState.history := fun b => by cases b <;> decide
   have hevH : ∀ b : Bool, (History.procSubhistory treiberAbaState.history b).length % 2 = 0 :=
     fun b => by cases b <;> decide
@@ -459,6 +444,17 @@ theorem exists_treiber_reusableAddr_aba_not_linearizable :
   have hpush1 : (treiberAbaState.history.filter (isPushOf 2)).length = 1 := by decide
   simp only [hpop2, hpush1, List.count_nil] at hbound
   omega
+
+/-- **Explicit ABA Non-Linearizability Witness on Reusable-Address Treiber Stack** ([Treiber1986];
+[MoirShavit2007], §1.3, pp. 1-15–1-16): corollary of
+`exists_treiber_reusableAddr_aba_not_sequentiallyConsistent` via
+`IsLinearizable.isSequentiallyConsistent`. -/
+theorem exists_treiber_reusableAddr_aba_not_linearizable :
+    ∃ s : TreiberReusableState Bool ℕ,
+      (treiberReusableSystem Bool ℕ).Reachable s ∧
+      ¬ IsLinearizable (fun _ : Unit => stackSeqSpec ℕ) s.history :=
+  let ⟨s, hr, hsc⟩ := exists_treiber_reusableAddr_aba_not_sequentiallyConsistent
+  ⟨s, hr, fun hlin => hsc hlin.isSequentiallyConsistent⟩
 
 /-! ### Part 2: Version-tagged (ABA-safe) Treiber stack under arbitrary address reuse -/
 
@@ -517,22 +513,6 @@ def treiberTaggedInit (P V : Type u) : TreiberTaggedState P V where
   head := ⟨none, 0⟩
   threads := fun _ => .idle
   history := []
-
-@[simp, scoped grind =]
-theorem treiberTaggedInit_heap (P V : Type u) : (treiberTaggedInit P V).heap = [] := rfl
-
-@[simp, scoped grind =]
-theorem treiberTaggedInit_freeList (P V : Type u) : (treiberTaggedInit P V).freeList = [] := rfl
-
-@[simp, scoped grind =]
-theorem treiberTaggedInit_head (P V : Type u) : (treiberTaggedInit P V).head = ⟨none, 0⟩ := rfl
-
-@[simp, scoped grind =]
-theorem treiberTaggedInit_threads (P V : Type u) (p : P) :
-    (treiberTaggedInit P V).threads p = .idle := rfl
-
-@[simp, scoped grind =]
-theorem treiberTaggedInit_history (P V : Type u) : (treiberTaggedInit P V).history = [] := rfl
 
 /-- Idle process `p` invokes either `push v` or `pop` on `TreiberTaggedState`. -/
 @[expose]
@@ -778,19 +758,6 @@ private def TreiberTaggedPhase.toHistPhase {V : Type u} :
   | .popRead | .popNext _ _ | .popCAS _ _ _ _ => .pending .pop
   | .returning resp => .linearized resp
 
-private theorem not_mem_eraseIdx_of_nodup {α : Type*} {l : List α} {idx : ℕ} {a : α}
-    (hnodup : l.Nodup) (hget : l[idx]? = some a) : a ∉ l.eraseIdx idx := by
-  induction l generalizing idx with
-  | nil => simp at hget
-  | cons x xs ih =>
-    obtain ⟨hx_not, hnodup_xs⟩ := List.nodup_cons.mp hnodup
-    cases idx with
-    | zero => exact (Option.some.inj (by simpa using hget)) ▸ hx_not
-    | succ idx' =>
-      intro hm
-      exact (List.mem_cons.mp hm).elim (fun h => hx_not (h ▸ List.mem_of_getElem? hget))
-        (ih hnodup_xs (by simpa using hget))
-
 /-- Full forward-simulation invariant for `TreiberTaggedState`, combining pairwise disjointness of
 `(spine, freeList, ownedNodes)` with version monotonicity for `popNext`/`popCAS` and
 `LinearizationSim`. -/
@@ -839,8 +806,7 @@ private theorem TaggedWitness.update_heap_outside_spine {P V : Type u} [Decidabl
     TaggedInv
       { s with heap := heap', freeList := freeList',
                threads := Function.update s.threads p ph } := by
-  have hsp' := w.validSpine.congr_heap (heap₂ := heap') fun i hi =>
-    ⟨hsp_eq i hi, Nat.lt_of_lt_of_le (w.validSpine.mem_lt i hi) hlen⟩
+  have hsp' := w.validSpine.congr_heap (heap₂ := heap') hsp_eq
   refine ⟨spine, hsp'.1, w.spineNodup,
     fun i hi => Nat.lt_of_lt_of_le (w.free_lt i (hfree_sub i hi)) hlen, hfree_nodup',
     fun i hi => w.free_disj_spine i (hfree_sub i hi),
@@ -950,11 +916,14 @@ private theorem taggedWitness_alloc_reuse {P V : Type u} [DecidableEq P]
         freeList := s.freeList.eraseIdx idx
         threads := Function.update s.threads p (.pushRead v addr) } :=
   have hmem := List.mem_of_getElem? hget
+  have ⟨hlt, heq⟩ := List.getElem?_eq_some_iff.mp hget
   w.alloc_node htp (by rw [List.length_set])
     (fun i hi => List.getElem?_set_ne fun (h : addr = i) => w.free_disj_spine addr hmem (h ▸ hi))
     (fun _ => List.mem_of_mem_eraseIdx) (w.free_nodup.eraseIdx _)
     ((List.length_set ..).symm ▸ w.free_lt addr hmem) (w.free_disj_spine addr hmem)
-    (not_mem_eraseIdx_of_nodup w.free_nodup hget) (fun q hq => w.own_not_free q addr hq hmem)
+    (heq ▸ (List.nodup_cons.mp ((List.getElem_cons_eraseIdx_perm hlt).nodup_iff.mpr
+      w.free_nodup)).1)
+    (fun q hq => w.own_not_free q addr hq hmem)
     (fun q n hq => List.getElem?_set_ne fun (h : addr = n) => w.own_not_free q n hq (h ▸ hmem))
 
 private theorem taggedWitness_alloc_fresh {P V : Type u} [DecidableEq P]
@@ -1123,7 +1092,9 @@ private theorem taggedInv_exec {P V : Type u} [DecidableEq P]
       cases hget : s.freeList[idx]? with
       | none => exact taggedWitness_alloc_fresh w htp
       | some _ => exact taggedWitness_alloc_reuse w htp hget
-  | pushRead _ _ => simp only [treiberTaggedStep, htp]; exact taggedWitness_pushRead w htp
+  | pushRead _ _ =>
+    simp only [treiberTaggedStep, htp]
+    exact taggedWitness_pushRead w htp
   | pushCAS v node _ =>
     simp only [treiberTaggedStep, htp]
     split

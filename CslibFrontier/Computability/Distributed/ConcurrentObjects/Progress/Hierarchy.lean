@@ -425,8 +425,8 @@ over `[Finite P]`, suppose:
    `rank s p` strictly decreases for `p` (`rank_lt_of_shared_eq`) and does not increase for any
    `q ≠ p` (`rank_le_of_shared_eq_ne`).
 
-Then `sys` is lock-free (`sys.IsLockFree`). Both `casCounterSystem` and `treiberFreshNodeSystem`
-instantiate this criterion directly. -/
+Then `sys` is lock-free (`sys.IsLockFree`). `casCounterSystem`, `treiberFreshNodeSystem`, and
+`treiberTaggedSystem` instantiate this criterion directly. -/
 theorem isLockFree_of_bounded_shared_changes [Finite P] {sys : ProgressSystem P} {α : Type*}
     (shared : sys.State → α)
     (Committed : sys.State → P → Prop)

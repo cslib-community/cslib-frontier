@@ -11,11 +11,12 @@ public import CslibFrontier.Computability.Distributed.ConcurrentObjects.MichaelS
 import CslibFrontier.Computability.Distributed.ConcurrentObjects.Progress.Hierarchy
 
 /-!
-# Lock-Freedom of the Michael–Scott Queue
+# Lock-Freedom of the Michael–Scott Queue (Fresh-Node Step)
 
-Proof that `msQueueSystem P V` satisfies `ProgressSystem.IsLockFree` over finitely many processes
-(`msQueue_isLockFree`; [MichaelScott1996], §3.3, pp. 271–272, in the append-only fresh-node pool
-model).
+Fresh-node (ABA-free) intermediate formalization step toward [MichaelScott1996] (§3.3, pp. 271–272)
+showing that `msQueueSystem P V` satisfies `ProgressSystem.IsLockFree` over finitely many processes
+(`msQueue_isLockFree`), leaving explicit node reclamation (`free(head.ptr)` at D19) and per-pointer
+modification counters (`pointer_t = {ptr, count}`) open under #18802 / #7501.
 
 The proof instantiates `ProgressSystem.isLockFree_of_eventually_frozen_shared` in two stages:
 1. Every step changing `head` (successful dequeue `CAS`, line D13) or increasing the count of
@@ -286,14 +287,20 @@ private theorem msQueueStep_rank_lt_deqReadNext {P V : Type u} [DecidableEq P]
   · rename_i hsh_eq
     cases hnx : (s.heap[h]?).bind QueueNode.next with
     | none =>
-      dsimp only; split
-      · simp only [Function.update_self, MSPhase.rank]; split_ifs <;> omega
+      dsimp only
+      split
+      · simp only [Function.update_self, MSPhase.rank]
+        split_ifs <;> omega
       · obtain ⟨kh, kt, _, hkh_kt, hkt_ti, hfch, hfct⟩ := w.ptrs_of_eq htp
         obtain rfl : hi = kh := (w.index_unique hfch (hsh_eq ▸ w.head_eq)).symm
         have : hi ≠ kt := fun e => ‹h ≠ t› (Option.some.inj (hfch.symm.trans (e ▸ hfct)))
         obtain ⟨_, hnd, hnx'⟩ := w.chain.getElem?_next_some (k := hi) (by have := w.tail_lt; omega)
         simp [(List.getElem?_eq_some_iff.mp hfch).2 ▸ hnd, hnx'] at hnx
-    | some _ => dsimp only; split <;> (simp [MSPhase.rank, hsh_eq]; split_ifs <;> omega)
+    | some _ =>
+      dsimp only
+      split <;>
+      · simp only [Function.update_self, MSPhase.rank, hsh_eq]
+        split_ifs <;> omega
   · simp [MSPhase.rank, Ne.symm ‹s.head ≠ h›]
 
 private theorem msQueueStep_rank_lt {P V : Type u} [DecidableEq P]
@@ -356,13 +363,15 @@ private theorem msQueueStep_rank_lt {P V : Type u} [DecidableEq P]
     · obtain ⟨_, _, _, hfch, hfcm, _⟩ := w.ptrs_of_eq htp
       exact absurd (by simpa [msQueueStep, htp, hsh_eq] using hhd_eq) (w.ne_of_adj hfch hfcm)
     · simp only [msQueueStep, htp, hsh_eq, ↓reduceIte, Function.update_self, MSPhase.rank,
-        Ne.symm hsh_eq]; omega
+        Ne.symm hsh_eq]
+      omega
 
 end LockFreeProof
 
-/-- **Lock-Freedom of the Michael–Scott Queue** ([MichaelScott1996], §3.3, pp. 271–272, in the
-append-only fresh-node pool model): `msQueueSystem P V` is lock-free over finitely many processes
-(`[Finite P]`). -/
+/-- Fresh-node (ABA-free) intermediate formalization step toward [MichaelScott1996] (§3.3,
+pp. 271–272): `msQueueSystem P V` is lock-free over finitely many processes (`[Finite P]`), leaving
+explicit node reclamation (`free(head.ptr)` at D19) and per-pointer modification counters
+(`pointer_t = {ptr, count}`) open under #18802 / #7501. -/
 theorem msQueue_isLockFree (P V : Type u) [DecidableEq P] [Finite P] :
     (msQueueSystem P V).IsLockFree :=
   ProgressSystem.isLockFree_of_eventually_frozen_shared (sys := msQueueSystem P V)

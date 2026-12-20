@@ -12,20 +12,25 @@ public import CslibFrontier.Computability.Distributed.ConcurrentObjects.MichaelS
 public import CslibFrontier.Computability.Distributed.ConcurrentObjects.MichaelScottQueue.Linearizability
 
 /-!
-# Michael–Scott Lock-Free Concurrent Queue
+# Michael–Scott Lock-Free Concurrent Queue (Fresh-Node Step)
 
-This module re-exports the Michael–Scott lock-free FIFO queue development ([MichaelScott1996],
-§§2–3, Fig. 1, pp. 269–272, in the append-only fresh-node pool model) across three focused topic
-modules:
+This module re-exports the append-only fresh-node (ABA-free) intermediate formalization step toward
+the Michael–Scott lock-free FIFO queue ([MichaelScott1996], §§2–3, Fig. 1, pp. 269–272) across
+three focused topic modules:
 
 * `MichaelScottQueue.Basic`: sequential FIFO queue specification (`QueueOp`, `QueueResp`,
   `queueStep`, `queueSeqSpec`), fine-grained operational machine (`QueueNode`, `MSPhase`,
-  `MSQueueState`, `msQueueStep`, `msQueueSystem`), linked-list reachability (`MSQueueChain`), and
-  the structural reachability & `≤ 1`-step tail-lag invariant
-  (`msQueue_tail_reachable_and_lag_le_one`).
-* `MichaelScottQueue.LockFree`: lock-freedom over finitely many processes (`msQueue_isLockFree`).
-* `MichaelScottQueue.Linearizability`: forward-simulation proof of Herlihy–Wing linearizability
-  for every reachable configuration (`msQueue_isLinearizable`).
+  `MSQueueState`, `msQueueStep`, `msQueueSystem`; fusing `E6+E7` in `enqReadNext` and `D4+D5` in
+  `deqReadNext`), linked-list reachability (`MSQueueChain`), and the fresh-node structural
+  reachability & `≤ 1`-step tail-lag invariant (`msQueue_tail_reachable_and_lag_le_one`).
+* `MichaelScottQueue.LockFree`: fresh-node lock-freedom over finitely many processes
+  (`msQueue_isLockFree`).
+* `MichaelScottQueue.Linearizability`: forward-simulation proof of fresh-node Herlihy–Wing
+  linearizability for every reachable configuration (`msQueue_isLinearizable`).
+
+Explicit node reclamation (`free(head.ptr)` at line D19) and per-pointer modification counters
+(`pointer_t = {ptr, count}`) remain open under #18802 / #7501; ABA under address reuse and its
+version-tagged `CAS` fix are formalized for Treiber's stack in `TreiberStack.ABA`.
 
 ## References
 

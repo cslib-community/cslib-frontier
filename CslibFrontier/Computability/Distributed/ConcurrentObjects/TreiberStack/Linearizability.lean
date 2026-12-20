@@ -279,13 +279,12 @@ private theorem treiberInv_exec {P V : Type u} [DecidableEq P]
   | pushAlloc v =>
     have hsp_lt := w.validSpine.mem_lt
     exact w.silent (w.validSpine.congr_heap (heap₂ := s.heap ++ [⟨v, none⟩]) fun i hi =>
-      ⟨List.getElem?_append_left (hsp_lt i hi), by simpa using Nat.lt_succ_of_lt (hsp_lt i hi)⟩)
+      List.getElem?_append_left (hsp_lt i hi))
       (w.nodeOwn.alloc hsp_lt) (htp ▸ rfl)
   | pushRead v node =>
     have hp_own : (s.threads p).OwnsNode node := htp ▸ rfl
     exact w.silent (w.validSpine.congr_heap (heap₂ := s.heap.set node ⟨v, s.head⟩) fun i hi =>
-      ⟨List.getElem?_set_ne fun (h : node = i) => w.nodeOwn.own_not_spine p node hp_own (h ▸ hi),
-        (List.length_set ..).symm ▸ w.validSpine.mem_lt i hi⟩)
+      List.getElem?_set_ne fun (h : node = i) => w.nodeOwn.own_not_spine p node hp_own (h ▸ hi))
       (w.nodeOwn.update_owns_iff (fun _ => htp ▸ Iff.rfl) (List.length_set ..)
         (fun n hn => List.getElem?_set_ne fun (h : node = n) => hn (h ▸ hp_own))
         (hpc := fun _ _ _ hq => match hq with
@@ -362,11 +361,13 @@ private theorem treiberInv_of_reachable {P V : Type u} [DecidableEq P]
 
 end LinearizabilityProof
 
-/-- Fresh-node model step for #7501, not the cited endpoint (after [Treiber1986];
+/-- Fresh-node model step for #7501 (after [Treiber1986];
 [Hendler, Shavit, and Yerushalmi, §5, Lemma 5.13, p. 214][HendlerShavitYerushalmi2004]): for every
 reachable configuration `s` of `treiberFreshNodeSystem P V`, the recorded concurrent history
 `s.history` is linearizable with respect to the sequential LIFO stack specification
-`stackSeqSpec V`, leaving the ABA version-tagged free-list recycling model open in #7501. -/
+`stackSeqSpec V`. `TreiberStack.ABA` discharges the version-tagged free-list recycling model
+(`treiberTagged_isLinearizable`), leaving elimination-backoff and hazard-pointer safe memory
+reclamation open in #7501. -/
 theorem treiberFreshNode_isLinearizable {P V : Type u} [DecidableEq P]
     {s : TreiberFreshNodeState P V} (hs : (treiberFreshNodeSystem P V).Reachable s) :
     IsLinearizable (fun _ : Unit => stackSeqSpec V) s.history :=

@@ -11,12 +11,14 @@ public import CslibFrontier.Computability.Distributed.ConcurrentObjects.MichaelS
 import CslibFrontier.Computability.Distributed.ConcurrentObjects.Linearizability.Nonblocking
 
 /-!
-# Linearizability of the Michael–Scott Lock-Free Queue
+# Linearizability of the Michael–Scott Lock-Free Queue (Fresh-Node Step)
 
-Forward-simulation proof showing every reachable configuration of `msQueueSystem P V` has a
-Herlihy–Wing linearizable concurrent history with respect to `queueSeqSpec V`
-(`msQueue_isLinearizable`; [MichaelScott1996], §3.2, p. 271; [HerlihyWing1990], §2.2, p. 469, in
-the append-only fresh-node pool model), with linearization points at:
+Fresh-node (ABA-free) intermediate formalization step toward [MichaelScott1996] (§3.2, p. 271;
+[HerlihyWing1990], §2.2, p. 469): forward-simulation proof showing every reachable configuration of
+`msQueueSystem P V` (leaving explicit node reclamation `free(head.ptr)` at D19 and per-pointer
+modification counters `pointer_t = {ptr, count}` open under #18802 / #7501) has a Herlihy–Wing
+linearizable concurrent history with respect to `queueSeqSpec V` (`msQueue_isLinearizable`), with
+linearization points at:
 * successful `enqCASNext` (line E9, linking the allocated node to the last node),
 * empty `deqReadNext` (lines D6–D8, observing `head = tail` and `head.next = none`), and
 * successful `deqCASHead` (line D13, swinging `head` past the sentinel dummy node to `nxt`).
@@ -60,19 +62,11 @@ skipping the leading sentinel dummy node `spine[0]`. -/
 private def msQueueVals {V : Type u} (heap : List (QueueNode V)) (spine : List ℕ) : List V :=
   (spine.drop 1).filterMap fun idx => (heap[idx]?).bind QueueNode.val
 
-private theorem filterMap_congr_mem {α β : Type*} {l : List α} {f g : α → Option β}
-    (heq : ∀ a ∈ l, f a = g a) : l.filterMap f = l.filterMap g := by
-  induction l with
-  | nil => rfl
-  | cons x xs ih =>
-    simp only [List.filterMap_cons, heq x List.mem_cons_self,
-      ih fun a ha => heq a (List.mem_cons_of_mem _ ha)]
-
 private theorem msQueueVals_congr_heap {V : Type u} {heap₁ heap₂ : List (QueueNode V)}
     {spine : List ℕ} (heq : ∀ i ∈ spine.drop 1, (heap₂[i]?).bind QueueNode.val =
       (heap₁[i]?).bind QueueNode.val) :
     msQueueVals heap₂ spine = msQueueVals heap₁ spine :=
-  filterMap_congr_mem heq
+  List.filterMap_congr rfl heq
 
 private theorem msQueueVals_append_last {V : Type u} {heap : List (QueueNode V)}
     {spine : List ℕ} {t node : ℕ} {nd : QueueNode V} {v : V}
@@ -86,7 +80,7 @@ private theorem msQueueVals_append_last {V : Type u} {heap : List (QueueNode V)}
     simp only [msQueueVals, List.cons_append, List.drop_succ_cons, List.drop_zero,
       List.filterMap_append, List.filterMap_cons, List.filterMap_nil,
       List.getElem?_set_ne hne_tn, hnode_eq, Option.bind_some]
-    refine congrArg (· ++ [v]) (filterMap_congr_mem fun i _ => ?_)
+    refine congrArg (· ++ [v]) (List.filterMap_congr rfl fun i _ => ?_)
     by_cases hit : t = i
     · subst hit
       rw [List.getElem?_set_self (List.getElem?_eq_some_iff.mp hnd).1, hnd]
@@ -140,7 +134,9 @@ private theorem msQueueLinInv_enqCASNext_succ {P V : Type u} [DecidableEq P]
   obtain ⟨_, hlast_fc⟩ := w.enqCASNext_at_last htp hnd hnx
   have hlast_sp : spine[spine.length - 1]? = some t := by
     have hidx : hi + (fc.length - hi - 1) = fc.length - 1 := by
-      have := w.head_le_tail; have := w.tail_lt; omega
+      have := w.head_le_tail
+      have := w.tail_lt
+      omega
     rw [hsp_eq, List.getElem?_drop, List.length_drop, hidx]
     exact hlast_fc
   have hp_own : (s.threads p).OwnsNode node := htp ▸ rfl
@@ -148,7 +144,7 @@ private theorem msQueueLinInv_enqCASNext_succ {P V : Type u} [DecidableEq P]
   have hnode_not : node ∉ spine := fun hm =>
     w.own_not_chain p node hp_own (List.mem_of_mem_drop (hsp_eq ▸ hm))
   exact msQueueLinInv_linearize (.enqSwingTail t node) (op := .enq v) (resp := .enqAck)
-    (hch.append_last (hsp_eq ▸ w.nodup.drop) hlast_sp hnd hnode_not (w.own_lt p node hp_own) hp_val)
+    (hch.append_last (hsp_eq ▸ w.nodup.drop) hlast_sp hnd hnode_not hp_val)
     hsim (htp ▸ rfl) rfl (by simp only [queueStep_enq, msQueueVals_append_last hch.ne_nil hnd hp_val
       (fun h => hnode_not (h ▸ List.mem_of_getElem? hlast_sp))])
 
@@ -197,7 +193,9 @@ private theorem msQueueLinInv_deqReadNext {P V : Type u} [DecidableEq P]
           (by simp only [hch.eq_singleton_of_next_none (hsh ▸ hnx), msQueueVals,
             List.drop_succ_cons, List.drop_zero, List.filterMap_nil, queueStep_deq_nil])
       · exact msQueueLinInv_silent .deqReadHead hch hsim (htp ▸ rfl)
-    | some _ => dsimp only; split <;> exact msQueueLinInv_silent _ hch hsim (htp ▸ rfl)
+    | some _ =>
+      dsimp only
+      split <;> exact msQueueLinInv_silent _ hch hsim (htp ▸ rfl)
   · exact msQueueLinInv_silent .deqReadHead hch hsim (htp ▸ rfl)
 
 private theorem msQueueLinInv_exec {P V : Type u} [DecidableEq P]
@@ -211,8 +209,7 @@ private theorem msQueueLinInv_exec {P V : Type u} [DecidableEq P]
   | enqAlloc v =>
     simp only [msQueueStep, htp]
     have hlt := hch.mem_lt
-    refine ⟨spine, hch.congr_heap fun i hi_m =>
-      ⟨List.getElem?_append_left (hlt i hi_m), by simpa using Nat.lt_succ_of_lt (hlt i hi_m)⟩,
+    refine ⟨spine, hch.congr_heap fun i hi_m => List.getElem?_append_left (hlt i hi_m),
       hsim.congr (msQueueVals_congr_heap fun i hi_m => by
         rw [List.getElem?_append_left (hlt i (List.mem_of_mem_drop hi_m))]).symm fun q => by
           by_cases hqp : q = p <;> simp [hqp, htp, MSPhase.toHistPhase]⟩
@@ -270,10 +267,12 @@ private theorem msQueueLinInv_of_reachable {P V : Type u} [DecidableEq P]
 
 end LinearizabilityProof
 
-/-- **Herlihy–Wing Linearizability of the Michael–Scott Lock-Free Queue** ([MichaelScott1996],
-§3.2, p. 271; [HerlihyWing1990], §2.2, p. 469, in the append-only fresh-node pool model): for every
-reachable configuration `s` of `msQueueSystem P V`, the recorded concurrent history `s.history` is
-linearizable with respect to the sequential FIFO queue specification `queueSeqSpec V`. -/
+/-- Fresh-node (ABA-free) intermediate formalization step toward [MichaelScott1996] (§3.2, p. 271;
+[HerlihyWing1990], §2.2, p. 469): for every reachable configuration `s` of `msQueueSystem P V`
+(append-only fresh-node pool, leaving node reclamation `free(head.ptr)` at D19 and per-pointer
+modification counters `pointer_t = {ptr, count}` open under #18802 / #7501), the recorded
+concurrent history `s.history` is linearizable with respect to the sequential FIFO queue
+specification `queueSeqSpec V`. -/
 theorem msQueue_isLinearizable {P V : Type u} [DecidableEq P]
     {s : MSQueueState P V} (hs : (msQueueSystem P V).Reachable s) :
     IsLinearizable (fun _ : Unit => queueSeqSpec V) s.history :=

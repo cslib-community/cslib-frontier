@@ -26,9 +26,11 @@ This module re-exports the Treiber lock-free stack development (#7501; [Treiber1
 * `TreiberStack.Linearizability`: forward simulation proof of linearizability for every reachable
   fresh-node configuration (`treiberFreshNode_isLinearizable`).
 * `TreiberStack.ABA`: bare-pointer reusable-address Treiber stack with explicit reachable 2-thread
-  ABA non-linearizability counterexample (`exists_treiber_reusableAddr_aba_not_linearizable`), and
-  version-tagged `CAS` Treiber stack proved both linearizable (`treiberTagged_isLinearizable`) and
-  lock-free (`treiberTagged_isLockFree`) under arbitrary free-list address reuse.
+  ABA non-sequential-consistency and non-linearizability counterexamples
+  (`exists_treiber_reusableAddr_aba_not_sequentiallyConsistent`,
+  `exists_treiber_reusableAddr_aba_not_linearizable`), and version-tagged `CAS` Treiber stack
+  proved both linearizable (`treiberTagged_isLinearizable`) and lock-free
+  (`treiberTagged_isLockFree`) under arbitrary free-list address reuse.
 
 ## References
 
