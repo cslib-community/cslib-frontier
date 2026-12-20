@@ -27,7 +27,12 @@ register_result "pcp-solid-code-undecidability" where
   corollaries := [
     Cslib.Language.PCPCode.isSolid_pcpSolidLanguage_iff
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Independent agent primary-source check by codex-source-19460 at commit \
+    cf090ec44b against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed \
+    pp. 528, 555, 581–582 and 586; scan SHA-256 10c9ada5…a83bab); \
+    https://github.com/cslib-community/cslib-frontier/pull/19460#pullrequestreview-6430865403; \
+    agent review, not human review."
   scope := "Formalizes only the PCP-indexed reduction step for solid codes in the proof sketch \
     of Theorem 9.5, not the grammar-level theorem. For a PCP instance `P : List (Domino α)`, \
     `pcpSolidLanguage P` over `α ⊕ Mark` consists of the words `#β(i_{m-1})¢ ⋯ β(i_0)¢ \
