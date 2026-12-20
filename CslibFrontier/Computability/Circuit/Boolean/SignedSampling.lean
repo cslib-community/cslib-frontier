@@ -85,8 +85,8 @@ private theorem mixed [Nonempty ↥Y] [Nonempty ↥Z] [Nonempty (Test n s)]
   obtain ⟨u, hu⟩ := best_response h p
   exact ⟨r, fun y z => (hu.trans (hp u)).trans (hr (y, z))⟩
 
-/-- Number of sampled pairs for N input bits and M transcript values. -/
-@[expose] public def trials (n M : ℕ) := 64 * (n + 1) * M ^ 4
+/-- Number of sampled pairs for `n` input bits and `M` transcript values. -/
+@[expose] public def trials (n M : ℕ) : ℕ := 64 * (n + 1) * M ^ 4
 
 private theorem tail (n : ℕ) (hm : 0 < M) :
     2 * (Fintype.card (BitString n) : ℝ) *
@@ -169,8 +169,8 @@ private theorem score_sum {l : ℕ} (u : Fin l → Column n s)
 /-- Two lists of monotone circuits with a strict integer gap.
 After multiplication by M, the negative score ranges from zero to
 M times the gap threshold. Thus M intervals suffice, including the last endpoint. -/
-public theorem exists_signed_sample (Y Z : Finset (BitString n)) (hy : Y.Nonempty)
-    (hz : Z.Nonempty) (hs : 1 ≤ s) (h : HasMargin Y Z s q) :
+public theorem exists_signed_sample (Y Z : Finset (BitString n))
+    (hs : 1 ≤ s) (h : HasMargin Y Z s q) :
     let M := 2 ^ q
     let r := trials n M
     ∃ G T : Fin r → Test n s, ∀ y ∈ Y, ∀ z ∈ Z,
@@ -180,9 +180,14 @@ public theorem exists_signed_sample (Y Z : Finset (BitString n)) (hy : Y.Nonempt
           M * (M - 1) * weight (fun i => (T i).val z) := by
   classical
   intro M r
+  let fallback : Test n s := ⟨_, (IsTest.const false).mono hs⟩
+  rcases Y.eq_empty_or_nonempty with rfl | hy
+  · exact ⟨fun _ => fallback, fun _ => fallback, by simp⟩
+  rcases Z.eq_empty_or_nonempty with rfl | hz
+  · exact ⟨fun _ => fallback, fun _ => fallback, by simp⟩
   let : Nonempty ↥Y := hy.to_subtype
   let : Nonempty ↥Z := hz.to_subtype
-  let : Nonempty (Test n s) := ⟨⟨_, (IsTest.const false).mono hs⟩⟩
+  let : Nonempty (Test n s) := ⟨fallback⟩
   have hm : 0 < M := Nat.two_pow_pos _
   obtain ⟨p, hp⟩ := mixed h
   obtain ⟨u, hu⟩ := approximate hm p

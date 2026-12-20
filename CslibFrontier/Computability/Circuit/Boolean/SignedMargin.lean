@@ -7,7 +7,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.SignedSampling
-public import CslibFrontier.Computability.Circuit.Boolean.MarkovFischer.WindowedInverter
+import CslibFrontier.Computability.Circuit.Boolean.MarkovFischer.WindowedInverter
 import CslibFrontier.Computability.Circuit.Boolean.MarkovFischer.WindowedInverter.Primitives
 import CslibFrontier.Foundations.Data.Nat.Log
 import Mathlib.Tactic.Linarith
@@ -169,7 +169,7 @@ private theorem assemble (A : Circuit signature n (k + 1)) (B : Circuit signatur
 /-- An explicit nonuniform size bound for the signed-margin compiler.
 Here M = 2 ^ q. The sampling budget is polynomial in n and M, and each bank
 contains r tests and a single sorter. The final inverter has M−1 inputs. -/
-@[expose] public def marginSize (n s q : ℕ) :=
+@[expose] public def marginSize (n s q : ℕ) : ℕ :=
   let M := 2 ^ q
   let r := trials n M
   2 * (r * s + 40 * (r + 1) ^ 3 + 4) + 48 * M ^ 3
@@ -223,8 +223,8 @@ private theorem bucket {L u k : ℕ} (h : u ≤ (k + 1) * L) :
 two-sided criterion gives a separator with exactly q NOT gates. The size
 is polynomial in n, s and 2 ^ q. The test selection and all comparison cutoffs
 are nonuniform. No assumption of monotonicity on the target is needed. -/
-public theorem separator_of_margin (Y Z : Finset (BitString n)) (hy : Y.Nonempty)
-    (hz : Z.Nonempty) (hs : 1 ≤ s) (h : HasMargin Y Z s q) :
+public theorem separator_of_margin (Y Z : Finset (BitString n))
+    (hs : 1 ≤ s) (h : HasMargin Y Z s q) :
     ∃ c : Circuit signature n 1, c.size ≤ marginSize n s q ∧
       c.program.cost notCost = q ∧ (∀ y ∈ Y, c.eval interpretation y 0 = true) ∧
       (∀ z ∈ Z, c.eval interpretation z 0 = false) := by
@@ -234,7 +234,7 @@ public theorem separator_of_margin (Y Z : Finset (BitString n)) (hy : Y.Nonempty
   let r := trials n M
   let L := r * k
   have e : k + 1 = M := Nat.sub_add_cancel Nat.one_le_two_pow
-  obtain ⟨G, T, sep⟩ := exists_signed_sample Y Z hy hz hs h
+  obtain ⟨G, T, sep⟩ := exists_signed_sample Y Z hs h
   let p (x : BitString n) := M * M * weight (fun i => (G i).val x)
   let v (x : BitString n) := M * k * weight (fun i => (T i).val x)
   have cap (x : BitString n) : v x ≤ (k + 1) * L := by
@@ -292,12 +292,22 @@ public theorem separator_of_margin (Y Z : Finset (BitString n)) (hy : Y.Nonempty
 example (hs : 1 ≤ s) :
     ¬ HasMargin {(fun _ : Fin 1 => false)} {(fun _ : Fin 1 => true)} s 0 := by
   intro h
-  obtain ⟨c, size, zero, yes, no⟩ :=
-    separator_of_margin _ _ (singleton_nonempty _) (singleton_nonempty _) hs h
+  obtain ⟨c, size, zero, yes, no⟩ := separator_of_margin _ _ hs h
   have t : IsTest (marginSize 1 s 0) (fun x => c.eval interpretation x 0) :=
     ⟨c, size, zero, fun _ => rfl⟩
   have le : (fun _ : Fin 1 => false) ≤ (fun _ => true) := fun _ => Bool.false_le _
   have rise := Bool.le_iff_imp.mp (t.monotone le) (yes _ (mem_singleton_self _))
   exact Bool.noConfusion (rise.symm.trans (no _ (mem_singleton_self _)))
+
+-- A separator for an empty YES class still pays the requested NOT budget.
+private example :
+    ∃ c : Circuit signature 1 1, c.program.cost notCost = 1 ∧
+      c.eval interpretation (fun _ => false) 0 = false := by
+  have margin : HasMargin (∅ : Finset (BitString 1)) {fun _ => false} 1 1 := by
+    intro p
+    have total := p.total_of_fintype
+    simp at total
+  obtain ⟨c, _, count, _, no⟩ := separator_of_margin _ _ (by decide) margin
+  exact ⟨c, count, no _ (mem_singleton_self _)⟩
 
 end Cslib.Circuits.Boolean.Signed
