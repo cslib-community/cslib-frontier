@@ -252,11 +252,6 @@ private lemma sum_trig_kernel_le_of_circleSeparated {ι : Type*} [DecidableEq ι
 
 /-! ### Shared Hermitian spectral bound via partial fractions -/
 
-private lemma sum_erase_comm {α β : Type*} [DecidableEq α] [AddCommMonoid β]
-    (s : Finset α) (f : α → α → β) :
-    ∑ x ∈ s, ∑ y ∈ s.erase x, f x y = ∑ y ∈ s, ∑ x ∈ s.erase y, f x y :=
-  Finset.sum_comm' fun _ _ => by simp only [Finset.mem_erase]; tauto
-
 private lemma hermitian_quadForm_le_of_eig_sq {n : Type*} [Fintype n] [DecidableEq n]
     {A : Matrix n n ℂ} (hA : A.IsHermitian) {B : ℝ} (hB : 0 ≤ B)
     (heig : ∀ k : n, (hA.eigenvalues k) ^ 2 ≤ B ^ 2) (v : n → ℂ) :
@@ -299,7 +294,8 @@ private lemma triple_sum_partialFraction_re {n : Type*} [Fintype n] [DecidableEq
     rw [star_sum, ← Finset.sum_add_distrib]
     refine Finset.sum_congr rfl fun r _ => ?_
     simp_rw [star_sum]
-    rw [sum_erase_comm (Finset.univ.erase r) (fun t₁ t₂ => star (f r t₁ t₂)),
+    rw [Finset.sum_comm' (t' := Finset.univ.erase r) (s' := (Finset.univ.erase r).erase)
+        (f := fun t₁ t₂ => star (f r t₁ t₂)) (fun _ _ => by simp only [Finset.mem_erase]; tauto),
       ← Finset.sum_add_distrib]
     refine Finset.sum_congr rfl fun t₁ ht₁ => ?_
     rw [← Finset.sum_add_distrib]
@@ -368,7 +364,8 @@ private lemma eig_sq_le_of_partialFraction {n : Type*} [Fintype n] [DecidableEq 
   have hswap (F : n → n → ℝ) (hF : ∀ r t, F r t = F t r) :
       ∑ r : n, ∑ t ∈ Finset.univ.erase r, ‖w t‖ ^ 2 * F r t / (K r t) ^ 2 =
       ∑ r : n, ∑ t ∈ Finset.univ.erase r, ‖w r‖ ^ 2 * F r t / (K r t) ^ 2 :=
-    (sum_erase_comm _ _).trans <| Finset.sum_congr rfl fun r _ =>
+    (Finset.sum_comm' fun _ _ => by simp only [Finset.mem_erase]; tauto).trans <|
+      Finset.sum_congr rfl fun r _ =>
       Finset.sum_congr rfl fun t _ => by rw [hK_skew t r, neg_sq, hF t r]
   refine le_of_mul_le_mul_right ?_ hw_ne
   calc μ ^ 2 * ∑ r : n, ‖w r‖ ^ 2
