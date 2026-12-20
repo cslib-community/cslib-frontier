@@ -89,7 +89,7 @@ inductive Relay (T : Tower h b D J r) (m A : ℕ) where
   | final (e : T.Ed J)
 
 /-- Equivalence decomposing `Relay T m A` into its four constructor families. -/
-def Relay.equiv (T : Tower h b D J r) (m A : ℕ) :
+private def Relay.equiv (T : Tower h b D J r) (m A : ℕ) :
     Relay T m A ≃
       (Fin A × Fin A × T.X 0 × Fin (2 * m)) ⊕
       ((j : Fin J) × Fin h × T.Ed j) ⊕
@@ -110,7 +110,7 @@ def Relay.equiv (T : Tower h b D J r) (m A : ℕ) :
   right_inv
     | .inl _ | .inr (.inl _) | .inr (.inr (.inl _)) | .inr (.inr (.inr _)) => rfl
 
-instance (T : Tower h b D J r) (m A : ℕ) : DecidableEq (Relay T m A) :=
+@[no_expose] instance (T : Tower h b D J r) (m A : ℕ) : DecidableEq (Relay T m A) :=
   letI : DecidableEq ((j : Fin J) × T.Ed j × Fin 4 ⊕ T.Ed J) := instDecidableEqSum
   letI : DecidableEq ((j : Fin J) × Fin h × T.Ed j ⊕ (j : Fin J) × T.Ed j × Fin 4 ⊕ T.Ed J) :=
     instDecidableEqSum
@@ -120,7 +120,7 @@ instance (T : Tower h b D J r) (m A : ℕ) : DecidableEq (Relay T m A) :=
     instDecidableEqSum
   (Relay.equiv T m A).decidableEq
 
-instance (T : Tower h b D J r) (m A : ℕ) : Fintype (Relay T m A) :=
+@[no_expose] instance (T : Tower h b D J r) (m A : ℕ) : Fintype (Relay T m A) :=
   Fintype.ofEquiv _ (Relay.equiv T m A).symm
 
 /-- A sum over the relays, by their kinds. -/
@@ -143,7 +143,7 @@ inductive Target (T : Tower h b D J r) (m A : ℕ) where
   | segment (j : Fin J) (i : Fin h) (ω : T.V (j + 1) i) (q : Sym2 T.Fl)
 
 /-- Equivalence decomposing `Target T m A` into its four constructor families. -/
-def Target.equiv (T : Tower h b D J r) (m A : ℕ) :
+private def Target.equiv (T : Tower h b D J r) (m A : ℕ) :
     Target T m A ≃
       Unit ⊕
       ((j : Fin (J + 1)) × T.Ed j) ⊕
@@ -164,7 +164,7 @@ def Target.equiv (T : Tower h b D J r) (m A : ℕ) :
   right_inv
     | .inl () | .inr (.inl _) | .inr (.inr (.inl _)) | .inr (.inr (.inr _)) => rfl
 
-instance (T : Tower h b D J r) (m A : ℕ) : DecidableEq (Target T m A) :=
+@[no_expose] instance (T : Tower h b D J r) (m A : ℕ) : DecidableEq (Target T m A) :=
   letI : DecidableEq
       (Relay T m A ⊕ (j : Fin J) × (i : Fin h) × T.V (j + 1) i × Sym2 T.Fl) :=
     instDecidableEqSum
@@ -178,7 +178,7 @@ instance (T : Tower h b D J r) (m A : ℕ) : DecidableEq (Target T m A) :=
     instDecidableEqSum
   (Target.equiv T m A).decidableEq
 
-instance (T : Tower h b D J r) (m A : ℕ) : Fintype (Target T m A) :=
+@[no_expose] instance (T : Tower h b D J r) (m A : ℕ) : Fintype (Target T m A) :=
   Fintype.ofEquiv _ (Target.equiv T m A).symm
 
 variable {T : Tower h b D J r}
@@ -399,17 +399,17 @@ structure VertexMove (FL : VertexLaws F T) where
   kind : FL.Kind
 
 /-- Equivalence decomposing `VertexMove FL` into a dependent tuple of its fields. -/
-def VertexMove.equiv (FL : VertexLaws F T) :
+private def VertexMove.equiv (FL : VertexLaws F T) :
     VertexMove FL ≃ (j : Fin J) × (i : Fin h) × T.V (j + 1) i × FL.Kind where
   toFun l := ⟨l.stage, l.type, l.vertex, l.kind⟩
   invFun | ⟨j, i, ω, d⟩ => ⟨j, i, ω, d⟩
   left_inv _ := rfl
   right_inv | ⟨_, _, _, _⟩ => rfl
 
-instance (FL : VertexLaws F T) : DecidableEq (VertexMove FL) :=
+@[no_expose] instance (FL : VertexLaws F T) : DecidableEq (VertexMove FL) :=
   (VertexMove.equiv FL).decidableEq
 
-instance (FL : VertexLaws F T) : Fintype (VertexMove FL) :=
+@[no_expose] instance (FL : VertexLaws F T) : Fintype (VertexMove FL) :=
   Fintype.ofEquiv _ (VertexMove.equiv FL).symm
 
 /-- A sum over the law moves, by their stages, types, vertices and kinds. -/
@@ -432,7 +432,7 @@ inductive Move (R : Routes T m Uu) (ch : Fin A ↪ T.X 0) (FL : VertexLaws F T) 
   | vertex (l : VertexMove FL)
 
 /-- Equivalence decomposing `Move R ch FL` into occurring relays and vertex moves. -/
-def Move.equiv (R : Routes T m Uu) (ch : Fin A ↪ T.X 0) (FL : VertexLaws F T) :
+@[expose] def Move.equiv (R : Routes T m Uu) (ch : Fin A ↪ T.X 0) (FL : VertexLaws F T) :
     Move R ch FL ≃ {x : Relay T m A // x.Occurs R ch} ⊕ VertexMove FL where
   toFun
     | .relay x hx => .inl ⟨x, hx⟩

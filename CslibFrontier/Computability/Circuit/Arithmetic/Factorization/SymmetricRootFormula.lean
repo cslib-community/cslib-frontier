@@ -114,10 +114,6 @@ private theorem newton_esymm_psum {R : Type*} [CommRing R] {m : ℕ} (β : Fin m
     Even.neg_one_pow (show Even (d + (d + 1 + 1)) from ⟨d + 1, by omega⟩), one_mul] at this
   exact this.symm
 
-private theorem coeff_pow_eq_zero_of_coeff_zero {R : Type*} [CommSemiring R] {E : Polynomial R}
-    (hE0 : E.coeff 0 = 0) (k r : ℕ) (hr : r < k) : (E ^ k).coeff r = 0 :=
-  Polynomial.X_pow_dvd_iff.1 (pow_dvd_pow_of_dvd (Polynomial.X_dvd_iff.2 hE0) k) r hr
-
 /-- Generating polynomial `-A'(t) * ∑_{ℓ < k} E(t)^ℓ` converting monic elementary symmetric values
 `e_1, …, e_m` into the `k`-th power sum at coefficient `k - 1`. -/
 noncomputable def monicEsymmToPsumPoly {R : Type*} [CommRing R] (m : ℕ) (e : ℕ → R) (k : ℕ) :
@@ -181,8 +177,8 @@ theorem coeff_monicEsymmToPsumPoly {R : Type*} [CommRing R] {m : ℕ} (β : Fin 
           ring
   change (-A.derivative * G).coeff (k - 1) = _
   rw [hpoly, Polynomial.coeff_sub, Polynomial.coeff_sub, hmul_zero hAP_add_deriv,
-    hmul_zero (coeff_pow_eq_zero_of_coeff_zero hE0 k), sub_zero, sub_zero,
-    hPcoeff (k - 1) (by omega), Nat.sub_add_cancel hk]
+    hmul_zero (Polynomial.X_pow_dvd_iff.1 (pow_dvd_pow_of_dvd (Polynomial.X_dvd_iff.2 hE0) k)),
+    sub_zero, sub_zero, hPcoeff (k - 1) (by omega), Nat.sub_add_cancel hk]
 
 theorem coeff_esymmToPsumPoly {R : Type*} [CommRing R] {m : ℕ} (α : Fin m → R)
     {a : ℕ → R}
@@ -279,7 +275,7 @@ theorem coeff_psumToEsymmPoly (F : Type*) [Field F] {R : Type*} [CommRing R] [Al
       rw [hSderiv_eq, ← mul_assoc, ← add_mul, ← sum_range_succ]
     rw [hsplit, Polynomial.coeff_add, Polynomial.coeff_C_mul, Polynomial.coeff_mul,
       sum_eq_zero fun uv huv => by
-        rw [coeff_pow_eq_zero_of_coeff_zero hL0 m uv.1
+        rw [Polynomial.X_pow_dvd_iff.1 (pow_dvd_pow_of_dvd (Polynomial.X_dvd_iff.2 hL0) m) uv.1
             ((Nat.le_add_right uv.1 uv.2).trans_lt ((mem_antidiagonal.1 huv).symm ▸ hd)),
           zero_mul],
       mul_zero, add_zero, Polynomial.coeff_derivative, mul_comm, Nat.cast_add, Nat.cast_one]
@@ -311,7 +307,8 @@ theorem coeff_psumToEsymmPoly (F : Type*) [Field F] {R : Type*} [CommRing R] [Al
         inv_one, map_one, pow_zero, AddMonoidAlgebra.coeff_one_zero, mul_one, Multiset.esymm_zero,
         add_eq_right]
       exact sum_eq_zero fun ℓ _ => by
-        rw [coeff_pow_eq_zero_of_coeff_zero hL0 (ℓ + 1) 0 (Nat.succ_pos ℓ), mul_zero]
+        rw [Polynomial.X_pow_dvd_iff.1 (pow_dvd_pow_of_dvd (Polynomial.X_dvd_iff.2 hL0) (ℓ + 1)) 0
+            (Nat.succ_pos ℓ), mul_zero]
     | succ d =>
       have hinv : algebraMap F R ((d + 1 : ℕ) : F)⁻¹ * ((d + 1 : ℕ) : R) = 1 := by
         rw [← map_natCast (algebraMap F R), ← map_mul,

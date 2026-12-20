@@ -230,25 +230,10 @@ theorem cpDual_rightNorm_one {m n : ℕ} {A : Fin m → Matrix (Fin n) (Fin n) �
         ← cpDual_eq_cpOp_transpose]]
   exact cpOp_leftNorm_one (by rwa [← cpDual_eq_cpOp_transpose])
 
-private theorem isHermitian_rank_eq_card {n : ℕ} {M : Matrix (Fin n) (Fin n) ℝ}
-    (hM : M.IsHermitian) :
-    M.rank = Fintype.card {k : Fin n // hM.eigenvalues k ≠ 0} := by
-  have hU : IsUnit (hM.eigenvectorUnitary : Matrix (Fin n) (Fin n) ℝ) := Unitary.isUnit_coe
-  have hU' : IsUnit (hM.eigenvectorUnitary : Matrix (Fin n) (Fin n) ℝ)ᴴ := by
-    rw [← star_eq_conjTranspose]
-    exact Unitary.isUnit_coe (U := star hM.eigenvectorUnitary)
-  have hspec : M = (hM.eigenvectorUnitary : Matrix (Fin n) (Fin n) ℝ) *
-      diagonal hM.eigenvalues * (hM.eigenvectorUnitary : Matrix (Fin n) (Fin n) ℝ)ᴴ := by
-    simpa only [Unitary.conjStarAlgAut_apply, RCLike.ofReal_real_eq_id, Function.id_comp,
-      star_eq_conjTranspose] using hM.spectral_theorem
-  conv_lhs => rw [hspec]
-  rw [rank_mul_eq_left_of_isUnit_det _ _ ((isUnit_iff_isUnit_det _).mp hU'),
-    rank_mul_eq_right_of_isUnit_det _ _ ((isUnit_iff_isUnit_det _).mp hU), rank_diagonal]
-
 private theorem posDef_of_posSemidef_of_rank_eq {n : ℕ} {M : Matrix (Fin n) (Fin n) ℝ}
     (hM : M.PosSemidef) (hr : M.rank = n) : M.PosDef := by
   have hne : ∀ k : Fin n, hM.isHermitian.eigenvalues k ≠ 0 := by
-    rw [isHermitian_rank_eq_card hM.isHermitian, Fintype.card_subtype] at hr
+    rw [hM.isHermitian.rank_eq_card_non_zero_eigs, Fintype.card_subtype] at hr
     have hfilt := Finset.eq_univ_of_card (univ.filter (hM.isHermitian.eigenvalues · ≠ 0))
       (by rw [hr, Fintype.card_fin])
     intro k
@@ -262,7 +247,7 @@ theorem cpOp_posDef_of_not_isRankDecreasing {m n : ℕ} {A : Fin m → Matrix (F
     (hnd : ¬ IsRankDecreasing A 1) {X : Matrix (Fin n) (Fin n) ℝ} (hX : X.PosDef) :
     (cpOp A X).PosDef := by
   have hXrank : X.rank = n := by
-    rw [isHermitian_rank_eq_card hX.isHermitian,
+    rw [hX.isHermitian.rank_eq_card_non_zero_eigs,
       Fintype.card_congr (Equiv.subtypeUnivEquiv fun k => (hX.eigenvalues_pos k).ne'),
       Fintype.card_fin]
   have hTX_ge : n ≤ (cpOp A X).rank := by
@@ -678,7 +663,7 @@ private theorem trace_le_rank_of_posSemidef_le_one {n : ℕ} {M : Matrix (Fin n)
   let ev := hM.isHermitian.eigenvalues
   have hev_le1 : ∀ k : Fin n, ev k ≤ 1 :=
     hM.isHermitian.le_smul_one_iff_eigenvalues_le.mp (by simpa [one_smul, Matrix.le_iff] using h1mM)
-  rw [hM.isHermitian.trace_eq_sum_eigenvalues, isHermitian_rank_eq_card hM.isHermitian,
+  rw [hM.isHermitian.trace_eq_sum_eigenvalues, hM.isHermitian.rank_eq_card_non_zero_eigs,
     Fintype.card_subtype]
   simp only [RCLike.ofReal_real_eq_id, id_eq]
   rw [← Finset.sum_filter_add_sum_filter_not univ (ev · ≠ 0)]
@@ -718,7 +703,7 @@ private theorem exists_rangeProj_of_posSemidef {n : ℕ} {X : Matrix (Fin n) (Fi
   have hP_trace : P.trace = (X.rank : ℝ) := by
     have htr := hX.isHermitian.re_trace_cfc f
     rw [RCLike.re_to_real] at htr
-    rw [htr, isHermitian_rank_eq_card hX.isHermitian, Fintype.card_subtype, Finset.card_filter,
+    rw [htr, hX.isHermitian.rank_eq_card_non_zero_eigs, Fintype.card_subtype, Finset.card_filter,
       Nat.cast_sum]
     refine sum_congr rfl fun i _ => ?_
     simp only [f, (hX.eigenvalues_nonneg i).lt_iff_ne', ne_eq]

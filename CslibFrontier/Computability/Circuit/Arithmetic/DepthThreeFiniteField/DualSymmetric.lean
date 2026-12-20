@@ -91,7 +91,7 @@ private theorem finiteField_prod_univ_erase_sub {K : Type u} [Field K] [Fintype 
 
 /-- Multivariate Lagrange indicator polynomial for `X i = a` over a finite field `K`:
 `-(∏ r ≠ a, (X i - C r))`, evaluating to `1` when `y i = a` and `0` otherwise. -/
-@[expose] noncomputable def lagrangeInd (K : Type u) [CommRing K] [Fintype K] [DecidableEq K]
+@[expose] noncomputable def lagrangeInd (K : Type u) [Field K] [Fintype K] [DecidableEq K]
     {m : ℕ} (i : Fin m) (a : K) : MvPolynomial (Fin m) K :=
   -(∏ r ∈ Finset.univ.erase a, (X i - C r))
 
@@ -104,7 +104,7 @@ private theorem eval_lagrangeInd (K : Type u) [Field K] [Fintype K] [DecidableEq
   · rw [Finset.prod_eq_zero (Finset.mem_erase.mpr ⟨hy, Finset.mem_univ _⟩) (sub_self _), neg_zero]
 
 /-- Interpolate a scalar function `α : K → K` on coordinate `i` via Lagrange indicators. -/
-@[expose] noncomputable def lagrangeInterpVar (K : Type u) [CommRing K] [Fintype K] {m : ℕ}
+@[expose] noncomputable def lagrangeInterpVar (K : Type u) [Field K] [Fintype K] {m : ℕ}
     (α : K → K) (i : Fin m) : MvPolynomial (Fin m) K :=
   letI := Classical.decEq K
   ∑ a : K, C (α a) * lagrangeInd K i a

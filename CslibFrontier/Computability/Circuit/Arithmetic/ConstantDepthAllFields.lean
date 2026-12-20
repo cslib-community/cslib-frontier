@@ -228,7 +228,7 @@ theorem rpow_le_of_two_rpow_mul {n k : ℕ} {a b B : ℝ}
   exact le_of_eq (congrArg ((2 : ℝ) ^ ·) (by ring))
 
 /-- Extract `(n : ℝ) ^ (a / e) ≤ B` from `(n : ℝ) ^ a ≤ B ^ e` for `e ≠ 0` and `0 ≤ B`. -/
-theorem rpow_div_le_of_rpow_le_pow {n e : ℕ} {a B : ℝ}
+private theorem rpow_div_le_of_rpow_le_pow {n e : ℕ} {a B : ℝ}
     (he : e ≠ 0) (hB0 : 0 ≤ B) (h : (n : ℝ) ^ a ≤ B ^ e) :
     (n : ℝ) ^ (a / (e : ℝ)) ≤ B := by
   refine le_of_pow_le_pow_left₀ he hB0 ?_
