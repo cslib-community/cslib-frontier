@@ -432,49 +432,36 @@ private def twoCoordMat {d' : ℕ} (a b c e : ℤ) : Matrix (Fin (d' + 2)) (Fin 
     else if i = Fin.last (d' + 1) then if j = 0 then c else if j = Fin.last (d' + 1) then e else 0
     else if i = j then 1 else 0
 
-private theorem zero_ne_last_succ (d' : ℕ) : (0 : Fin (d' + 2)) ≠ Fin.last (d' + 1) := by
-  intro h
-  have := congrArg Fin.val h
-  simp at this
-
 private theorem sign_mul_self_and_abs (a : ℤ) : ∃ s : ℤ, s * s = 1 ∧ s * a = (a.natAbs : ℤ) := by
   by_cases hp : 0 < a
   · exact ⟨1, one_mul 1, by rw [one_mul, Int.natAbs_of_nonneg hp.le]⟩
   · exact ⟨-1, by ring, by rw [neg_one_mul, Int.ofNat_natAbs_of_nonpos (not_lt.mp hp)]⟩
 
-private theorem sum_eq_zero_add_last {d' : ℕ} (f : Fin (d' + 2) → ℤ)
-    (hf : ∀ k, k ≠ 0 → k ≠ Fin.last (d' + 1) → f k = 0) :
-    ∑ k, f k = f 0 + f (Fin.last (d' + 1)) := by
-  rw [← Finset.sum_pair (zero_ne_last_succ d')]
-  symm
-  refine Finset.sum_subset (Finset.subset_univ _) fun k _ hk => ?_
-  simp only [Finset.mem_insert, Finset.mem_singleton, not_or] at hk
-  exact hf k hk.1 hk.2
-
 private theorem twoCoordMat_mul {d' : ℕ} (a₁ b₁ c₁ e₁ a₂ b₂ c₂ e₂ : ℤ) :
     twoCoordMat (d' := d') a₁ b₁ c₁ e₁ * twoCoordMat a₂ b₂ c₂ e₂ =
       twoCoordMat (a₁ * a₂ + b₁ * c₂) (a₁ * b₂ + b₁ * e₂)
         (c₁ * a₂ + e₁ * c₂) (c₁ * b₂ + e₁ * e₂) := by
-  have h0neL := zero_ne_last_succ d'
+  have h0neL : (0 : Fin (d' + 2)) ≠ Fin.last (d' + 1) := Fin.last_pos.ne
   ext i j
   simp only [Matrix.mul_apply, twoCoordMat, Matrix.of_apply]
   by_cases hi0 : i = 0
   · subst hi0
-    rw [sum_eq_zero_add_last _ (fun k hk0 hkL => by simp [hk0, hkL])]
+    rw [Fintype.sum_eq_add (0 : Fin (d' + 2)) (Fin.last (d' + 1)) h0neL
+      (fun k ⟨hk0, hkL⟩ => by simp [hk0, hkL])]
     by_cases hj0 : j = 0 <;> by_cases hjL : j = Fin.last (d' + 1) <;>
       simp [h0neL.symm, hj0, hjL]
   · by_cases hiL : i = Fin.last (d' + 1)
     · subst hiL
-      rw [sum_eq_zero_add_last _ (fun k hk0 hkL => by simp [h0neL.symm, hk0, hkL])]
+      rw [Fintype.sum_eq_add (0 : Fin (d' + 2)) (Fin.last (d' + 1)) h0neL
+        (fun k ⟨hk0, hkL⟩ => by simp [h0neL.symm, hk0, hkL])]
       by_cases hj0 : j = 0 <;> by_cases hjL : j = Fin.last (d' + 1) <;>
         simp [h0neL.symm, hj0, hjL]
-    · rw [Finset.sum_eq_single i (fun k _ hk => by simp [hi0, hiL, hk.symm])
-        (fun h => (h (Finset.mem_univ _)).elim)]
+    · rw [Fintype.sum_eq_single i (fun k hk => by simp [hi0, hiL, hk.symm])]
       simp [hi0, hiL]
 
 private theorem twoCoordMat_one {d' : ℕ} :
     twoCoordMat (d' := d') 1 0 0 1 = 1 := by
-  have h0neL := zero_ne_last_succ d'
+  have h0neL : (0 : Fin (d' + 2)) ≠ Fin.last (d' + 1) := Fin.last_pos.ne
   ext i j
   simp only [twoCoordMat, Matrix.of_apply, Matrix.one_apply]
   by_cases hi0 : i = 0
@@ -490,19 +477,20 @@ private theorem twoCoordMat_mulVec {d' : ℕ} (a b c e : ℤ) (v : Fin (d' + 2) 
       if i = 0 then a * v 0 + b * v (Fin.last (d' + 1))
       else if i = Fin.last (d' + 1) then c * v 0 + e * v (Fin.last (d' + 1))
       else v i := by
-  have h0neL := zero_ne_last_succ d'
+  have h0neL : (0 : Fin (d' + 2)) ≠ Fin.last (d' + 1) := Fin.last_pos.ne
   funext i
   simp only [Matrix.mulVec, dotProduct, twoCoordMat, Matrix.of_apply]
   by_cases hi0 : i = 0
   · subst hi0
-    rw [sum_eq_zero_add_last _ (fun k hk0 hkL => by simp [hk0, hkL])]
+    rw [Fintype.sum_eq_add (0 : Fin (d' + 2)) (Fin.last (d' + 1)) h0neL
+      (fun k ⟨hk0, hkL⟩ => by simp [hk0, hkL])]
     simp [h0neL.symm]
   · by_cases hiL : i = Fin.last (d' + 1)
     · subst hiL
-      rw [sum_eq_zero_add_last _ (fun k hk0 hkL => by simp [h0neL.symm, hk0, hkL])]
+      rw [Fintype.sum_eq_add (0 : Fin (d' + 2)) (Fin.last (d' + 1)) h0neL
+        (fun k ⟨hk0, hkL⟩ => by simp [h0neL.symm, hk0, hkL])]
       simp [h0neL.symm]
-    · rw [Finset.sum_eq_single i (fun k _ hk => by simp [hi0, hiL, hk.symm])
-        (fun h => (h (Finset.mem_univ _)).elim)]
+    · rw [Fintype.sum_eq_single i (fun k hk => by simp [hi0, hiL, hk.symm])]
       simp [hi0, hiL]
 
 /-- Unimodular 2×2 Bézout elimination on coordinates `(0, Fin.last (d' + 1))` mapping
@@ -536,7 +524,7 @@ private theorem unimodular_bezout_zero_last {d' : ℕ} (a : ℤ) {g' : ℕ} (hg'
     hg_pos, ?_⟩
   rw [twoCoordMat_mulVec]
   funext i
-  have h0neL := zero_ne_last_succ d'
+  have h0neL : (0 : Fin (d' + 2)) ≠ Fin.last (d' + 1) := Fin.last_pos.ne
   by_cases hi0 : i = 0
   · subst hi0
     simp only [h0neL, h0neL.symm, ↓reduceIte]
@@ -580,7 +568,7 @@ theorem exists_unimodular_vec_to_last :
       funext i
       have hv_ne0 : ∀ k : Fin (d' + 2), k ≠ 0 → v k = 0 := fun k hk =>
         Fin.cases (fun h => (h rfl).elim) (fun j _ => congrFun hv' j) k hk
-      have h0neL := zero_ne_last_succ d'
+      have h0neL : (0 : Fin (d' + 2)) ≠ Fin.last (d' + 1) := Fin.last_pos.ne
       by_cases hi0 : i = 0
       · subst hi0
         simp [h0neL, hv_ne0 _ h0neL.symm]

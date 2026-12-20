@@ -202,17 +202,17 @@ private theorem fmRel_div_iff_of_neg {s : Bool} {a b c : ℚ} (hc : c < 0) :
     fmRel s (a / c) b ↔ fmRel s (b * c) a := by
   cases s <;> simp [fmRel, div_le_iff_of_neg hc, div_lt_iff_of_neg hc]
 
-@[local simp] private theorem FMConstraint.holds_nonstrict_iff {n : ℕ} (coeff : Fin n → ℚ)
+private theorem FMConstraint.holds_nonstrict_iff {n : ℕ} (coeff : Fin n → ℚ)
     (rhs : ℚ) (x : Fin n → ℚ) :
     FMConstraint.holds ⟨coeff, rhs, false⟩ x ↔ (∑ i : Fin n, coeff i * x i) ≤ rhs :=
   Iff.rfl
 
-@[local simp] private theorem FMConstraint.holds_neg_unit {n : ℕ} (i : Fin n) (strict : Bool)
+private theorem FMConstraint.holds_neg_unit {n : ℕ} (i : Fin n) (strict : Bool)
     (x : Fin n → ℚ) :
     FMConstraint.holds ⟨fun k => if k = i then -1 else 0, 0, strict⟩ x ↔ fmRel strict 0 (x i) := by
   cases strict <;> simp [FMConstraint.holds, fmRel]
 
-@[local simp] private theorem FMConstraint.holds_pos_unit {n : ℕ} (i : Fin n) (rhs : ℚ)
+private theorem FMConstraint.holds_pos_unit {n : ℕ} (i : Fin n) (rhs : ℚ)
     (strict : Bool) (x : Fin n → ℚ) :
     FMConstraint.holds ⟨fun k => if k = i then 1 else 0, rhs, strict⟩ x ↔
       fmRel strict (x i) rhs := by
@@ -523,7 +523,7 @@ private def fmAppend {k : ℕ} : ∀ {n : ℕ}, (Fin k → ℚ) → (Fin n → �
   | 0, x, _ => x
   | _ + 1, x, w => Fin.snoc (fmAppend x fun i => w i.castSucc) (w (Fin.last _))
 
-@[local simp] private theorem fmAppend_castAdd {k : ℕ} :
+private theorem fmAppend_castAdd {k : ℕ} :
     ∀ {n : ℕ} (x : Fin k → ℚ) (w : Fin n → ℚ) (j : Fin k),
       fmAppend x w (Fin.castAdd n j) = x j
   | 0, _, _, _ => rfl
@@ -531,7 +531,7 @@ private def fmAppend {k : ℕ} : ∀ {n : ℕ}, (Fin k → ℚ) → (Fin n → �
     rw [show Fin.castAdd (n + 1) j = (Fin.castAdd n j).castSucc from rfl, fmAppend,
       Fin.snoc_castSucc, fmAppend_castAdd]
 
-@[local simp] private theorem fmAppend_natAdd {k : ℕ} :
+private theorem fmAppend_natAdd {k : ℕ} :
     ∀ {n : ℕ} (x : Fin k → ℚ) (w : Fin n → ℚ) (i : Fin n),
       fmAppend x w (Fin.natAdd k i) = w i
   | 0, _, _, i => i.elim0

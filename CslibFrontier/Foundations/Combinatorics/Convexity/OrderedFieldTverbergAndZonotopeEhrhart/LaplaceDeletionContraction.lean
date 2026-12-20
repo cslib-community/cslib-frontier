@@ -85,12 +85,12 @@ section OrderEmbHelpers
 private def initCols {n : ℕ} (S : Finset (Fin (n + 1))) : Finset (Fin n) :=
   univ.filter fun j : Fin n => j.castSucc ∈ S
 
-@[local simp] private theorem initCols_map_castSucc {n : ℕ} (J : Finset (Fin n)) :
+private theorem initCols_map_castSucc {n : ℕ} (J : Finset (Fin n)) :
     initCols (J.map Fin.castSuccEmb) = J := by
   ext j
   simp [initCols]
 
-@[local simp] private theorem initCols_insert_last_map {n : ℕ} (J : Finset (Fin n)) :
+private theorem initCols_insert_last_map {n : ℕ} (J : Finset (Fin n)) :
     initCols (insert (Fin.last n) (J.map Fin.castSuccEmb)) = J := by
   ext j
   simp [initCols]
