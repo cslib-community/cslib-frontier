@@ -87,7 +87,6 @@ end Round
 the rounds and of the states. The number of rounds `r x` need not be computable. -/
 theorem iterateWhileSome {f : Option β → Option β} {Sf : Option β → ℕ}
     (hf : ComputableInSpaceWithOutput f (encSilentOption encB) (encSilentOption encB) Sf)
-    (_hnone : f none = none)
     {start : α → Option β} {Si : α → ℕ}
     (hstart : ComputableInSpaceWithOutput start encIn (encSilentOption encB) Si) {r Q B : α → ℕ}
     (hr : ∀ x, f^[r x + 1] (start x) = none) (hlt : ∀ x, ∀ j ≤ r x, f^[j] (start x) ≠ none)
@@ -164,7 +163,7 @@ theorem iterateUntil {init : α → β} {step : β → β} {done : β → Bool} 
   have hit (x : α) {j : ℕ} (hj : j ≤ n x) :
       (untilStep step done)^[j] (some (init x)) = some (step^[j] (init x)) :=
     iterate_untilStep step done _ fun i hi => hlt x i (by omega)
-  have h := iterateWhileSome (untilStep_inSpace hstep hdone) rfl
+  have h := iterateWhileSome (untilStep_inSpace hstep hdone)
     (budget_optionSome hinit) (r := n) (Q := fun x => Q x + B x + 1) (B := fun x => B x + 1)
     (fun x => by rw [Function.iterate_succ_apply', hit x le_rfl, untilStep_some, hn]; rfl)
     (fun x j hj => by rw [hit x hj]; exact Option.some_ne_none _)
