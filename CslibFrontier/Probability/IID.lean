@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import CslibFrontier.Probability.PMF.Bool

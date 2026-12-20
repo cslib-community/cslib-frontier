@@ -14,9 +14,6 @@ import CslibFrontier.Foundations.Data.Finset.Density
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.KWiseIndependent.Moments
 import CslibFrontier.Probability.Uniform
-import Mathlib.Algebra.BigOperators.Balance
-import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 
 /-!
 # `k`-wise independent hash families

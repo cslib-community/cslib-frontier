@@ -12,7 +12,6 @@ public import CslibFrontier.Probability.HashFamily
 public import CslibFrontier.Probability.StatisticalDistance
 public import Mathlib.Algebra.BigOperators.Expect
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.Expect
 
 /-!
 # Universal hashing and the leftover hash lemma

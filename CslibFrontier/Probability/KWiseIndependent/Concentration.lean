@@ -12,10 +12,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Probability.KWiseIndependent
 import CslibFrontier.Foundations.Data.Nat.Factorial
 import CslibFrontier.Probability.KWiseIndependent.Moments
-import Mathlib.Algebra.BigOperators.Balance
 import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.Data.NNRat.BigOperators
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity

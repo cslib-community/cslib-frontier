@@ -9,11 +9,8 @@ module
 
 public import CslibFrontier.Probability.PMF
 import CslibFrontier.Foundations.Analysis.ENNRealTsum
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToReal
-import Mathlib.Data.Finset.Powerset
-import Mathlib.Probability.ProbabilityMassFunction.Basic
 
 /-!
 # Additivity and the union bound for discrete outer measures

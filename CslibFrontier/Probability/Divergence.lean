@@ -14,10 +14,7 @@ public import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 public import Mathlib.InformationTheory.KullbackLeibler.Basic
 import CslibFrontier.Probability.ChangeOfMeasure
 import CslibFrontier.Probability.Pinsker
-import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.Product
-import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.InformationTheory.KullbackLeibler.DataProcessing
 import Mathlib.Probability.ProbabilityMassFunction.Integrals
 

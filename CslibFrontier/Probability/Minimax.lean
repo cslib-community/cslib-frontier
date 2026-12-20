@@ -14,7 +14,6 @@ import CslibFrontier.Probability.Minimax.Value
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.ToReal
-import Mathlib.Data.Fintype.Powerset
 
 /-!
 # Averaging and the minimax principle for finite distributions

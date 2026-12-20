@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Probability.PMF.Expect
 public import Mathlib.Data.Finset.Density
 public import Mathlib.Data.Fintype.Pi
-import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
-import Mathlib.Algebra.Group.Units.Equiv
 
 /-!
 # Uniform sampling and subset sums

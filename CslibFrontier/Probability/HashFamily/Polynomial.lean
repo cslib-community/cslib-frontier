@@ -14,13 +14,10 @@ public import Mathlib.Algebra.Polynomial.Degree.Defs
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.Data.ZMod.Defs
 public import Mathlib.LinearAlgebra.Pi
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.Polynomial.CoeffList
 import CslibFrontier.Foundations.Data.List.FoldlIdx
 import CslibFrontier.Probability.HashFamily.Transport
-import Mathlib.Algebra.Polynomial.Roots
-import Mathlib.Algebra.Polynomial.Monic
-import Mathlib.Algebra.Ring.Int.Parity
-import Mathlib.Data.ZMod.Basic
 
 /-!
 # Carter–Wegman polynomial evaluation
@@ -259,15 +256,6 @@ private theorem natDegree_coeffToPoly_le {n : ℕ} (x : Fin n → F) :
     (coeffToPoly x).natDegree ≤ n - 1 := by
   simpa [coeffToPoly] using natDegree_ofCoeffList_le (List.ofFn x).reverse
 
-private theorem card_filter_eval_eq_zero_le {S : Type*} [Fintype S] [DecidableEq F]
-    (point : S ↪ F) {P : F[X]} (hP : P ≠ 0) :
-    (Finset.univ.filter fun s => P.eval (point s) = 0).card ≤ P.natDegree :=
-  (Finset.card_image_of_injective _ point.injective).symm.trans_le <|
-    (Finset.card_le_card (t := P.roots.toFinset) fun _ hk => by
-      obtain ⟨_, hs, rfl⟩ := Finset.mem_image.mp hk
-      simpa [mem_roots hP] using (Finset.mem_filter.mp hs).2).trans <|
-      (Multiset.toFinset_card_le _).trans (card_roots' _)
-
 private theorem isUniversalHash_eval_of_embedding {S M : Type*} [Fintype S] [Nonempty S]
     (point : S ↪ F) (f : M → F[X]) (hf : Function.Injective f) (d : ℕ)
     (hdeg : ∀ m, (f m).natDegree ≤ d) :
@@ -276,7 +264,8 @@ private theorem isUniversalHash_eval_of_embedding {S M : Type*} [Fintype S] [Non
   classical
   exact IsUniversalHash.of_card_le fun x y hxy => by
     simpa only [eval_sub, sub_eq_zero] using
-      (card_filter_eval_eq_zero_le point (sub_ne_zero.mpr (hf.ne hxy))).trans <|
+      (card_le_natDegree_of_injOn_eval_eq_zero (sub_ne_zero.mpr (hf.ne hxy))
+        point.injective.injOn fun _ hs => (Finset.mem_filter.mp hs).2).trans <|
         (natDegree_sub_le _ _).trans (max_le (hdeg x) (hdeg y))
 
 /-- Polynomial evaluation at a point uniform in a finite subset of the field is
@@ -352,7 +341,7 @@ private theorem isDeltaUniversalHash_mul_eval [Fintype F] {M : Type*}
     have hD := sub_ne_zero.mpr (hf.ne hne)
     have hP : X * (f m - f m') - C d ≠ 0 := fun h =>
       absurd (congrArg natDegree (sub_eq_zero.mp h)) (by simp [natDegree_X_mul hD])
-    simpa [sub_eq_zero, mul_sub] using (card_filter_eval_eq_zero_le (.refl F) hP).trans
+    simpa [sub_eq_zero, mul_sub] using (card_filter_eval_eq_zero_le hP Finset.univ).trans
       (by grind [natDegree_sub_le, natDegree_X_mul hD, natDegree_C, hdeg m, hdeg m'] : _ ≤ ℓ + 1)
 
 /-- **Exercise 7.16(b)** ([BonehShoup2023], v0.6, p. 281). Boneh and Shoup's `Hfxpoly`,
