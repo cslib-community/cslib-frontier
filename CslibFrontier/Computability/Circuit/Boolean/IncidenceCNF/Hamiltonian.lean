@@ -28,8 +28,8 @@ restrict the sum to the solutions of the equations (`Cslib.Circuits.IncidenceCNF
 which are the encodings of a permutation `σ` without fixed points and a `σ`-invariant set `B`
 avoiding the root (`Cslib.Circuits.IncidenceCNF.CycleCover.isSolution_iff`). The weight of such an
 encoding is `∏ i, X_{i, σ i}` times `(-1) ^ |B|` times the sign of `σ` on `B`, by the inversions
-of the blue arcs (`Cslib.ForMathlib.sign_eq_prod_inversions`). Summing over `B` keeps
-exactly the permutations that are one cycle (`Cslib.ForMathlib.sum_invariantWeight`),
+of the blue arcs (`Cslib.ForMathlib.Equiv.Perm.sign_eq_prod_inversions`). Summing over `B` keeps
+exactly the permutations that are one cycle (`Cslib.ForMathlib.Equiv.Perm.sum_invariantWeight`),
 which gives `HC_n`
 (`Cslib.Circuits.IncidenceCNF.HC.hcSpinSum_eq`).
 

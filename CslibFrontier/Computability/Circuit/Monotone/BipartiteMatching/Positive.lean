@@ -18,7 +18,7 @@ import Mathlib.Data.Fintype.Perm
 # Positive errors of matching approximators
 
 The positive test inputs are the `n!` perfect matchings `{(i, σ i)}` of permutations `σ`
-(`Cslib.ForMathlib.matrixBits`). At most `(n - #E)!` of them contain a set `E` of edges
+(`Cslib.ForMathlib.Equiv.Perm.matrixBits`). At most `(n - #E)!` of them contain a set `E` of edges
 (`Cslib.Circuits.BipartiteMatching.card_filter_contains_matrixBits_le`): those containing it are a
 coset of the permutations fixing its left endpoints.
 

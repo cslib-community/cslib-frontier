@@ -18,7 +18,7 @@ import CslibFrontier.Foundations.Data.Nat.Asymptotics
 
 Lemma D.2 of [OpenAI2026ETH] applies Theorem D.1 to the incidence network
 (`Cslib.Circuits.Frontier.IncidenceNetwork.network`) with `J = ⌈n ^ (1/4)⌉` groups
-(`Cslib.ForMathlib.ceilQuarter`), size parameter `s = n ν` and precision and truncation order
+(`Cslib.ForMathlib.Nat.ceilQuarter`), size parameter `s = n ν` and precision and truncation order
 `n + 1`, where
 `λ = ⌈log₂ n⌉` and `ν = ⌈log₂ λ⌉` (p. 56). This file fixes these parameters
 (`IncidenceNetwork.lemmaNetwork`) and proves the shape hypotheses of Theorem D.1 for all

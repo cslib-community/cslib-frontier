@@ -23,7 +23,7 @@ import CslibFrontier.Tactic.LinarithCast
 
 The *single-cycle predicate* `B_m` accepts the Boolean `m × m` matrices that are the permutation
 matrix of one cycle through all `m` vertices (`Cslib.Circuits.IncidenceCNF.cycleFn`), with the
-permutation matrix read in row-major order (`Cslib.ForMathlib.Equiv.matrixBits`). This module
+permutation matrix read in row-major order (`Cslib.ForMathlib.Equiv.Perm.matrixBits`). This module
 proves the
 Section 11 transfer step behind Corollary 6 of the manuscript of #8623
 [Anonymous, Corollary 6][Anonymous2026MonotoneCNF], conditional on the two results that supply
