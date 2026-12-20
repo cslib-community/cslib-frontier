@@ -64,8 +64,9 @@ register_result "semaphore-codes-not-dependence-definable" where
     and {a} is p-infix but not a right semaphore code, and s-infix but not a left semaphore \
     code. The chapter argues via maximality (a proper subset of a right semaphore code is not a \
     maximal prefix code); the Lean proof uses the concrete pair {a} ⊂ {w | |w| = 1} instead. \
-    Over a one-letter alphabet both claims fail, matching the chapter's standing assumption \
-    |X| > 1 (p. 522)."
+    For languages of nonempty words over a one-letter alphabet both claims fail, matching the \
+    chapter's standing assumption |X| > 1 (p. 522); on all of List α the language {[]} is \
+    p-infix and s-infix but not a semaphore code, so the strict containments hold there."
 
 register_result "bifix-codes-incomparable-with-p-infix-s-infix" where
   title := "Bifix codes are incomparable with p-infix codes and with s-infix codes"

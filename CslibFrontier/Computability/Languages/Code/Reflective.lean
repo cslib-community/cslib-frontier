@@ -17,7 +17,8 @@ A language `K` is *reflective* if `uv ∈ K` implies `vu ∈ K`, that is, if `K`
 rotating its words. A *reflective code* is a reflective language that is a code.
 
 The chapter assumes an alphabet with at least two letters (p. 522). The separations here take
-two distinct letters `a ≠ b`; over a one-letter alphabet each of them fails.
+two distinct letters `a ≠ b`; for languages of nonempty words over a one-letter alphabet each
+of them fails (on all of `List α`, `{[]}` is p-infix and s-infix but not a semaphore code).
 
 The chapter states the bifix incomparability without witnesses and cites [50] for it; the
 witnesses `{a, bab}`, `{a, ba}` and `{a, ab}` are chosen here. The chapter shows that no
