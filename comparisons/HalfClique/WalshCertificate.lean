@@ -58,16 +58,6 @@ theorem witness (hq : 0 < q) (large : q^16 ≤ L) (x : BitString L) :
     · have h0 : c p = 0 := by_contra fun hp => h (hs p hp)
       simp [h0]
 
-theorem seed_zero (q L : ℕ) : seed q L 0 = false := by
-  apply Bool.eq_false_iff.mpr
-  intro h
-  by_cases ok : 0 < q ∧ q^16 ≤ L
-  · obtain ⟨c, hs, hc⟩ := (witness ok.1 ok.2 0).mp h
-    have cz : ∀ p, c p = 0 := fun p => by_contra fun hp => Bool.false_ne_true (hs p hp)
-    have h0 := congrFun hc none
-    simp [cz, target] at h0
-  · simp [seed, boolFn, language, ok] at h
-
 private abbrev Choice (q : ℕ) := (Slot → Fin q) → ZMod 2
 
 private def part (hq : 0 < q) (v : V n) (a : Choice q) : Cols n q → ZMod 2 :=

@@ -11,7 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.PackedNegations
 public import Mathlib.Data.Nat.Log
 public import Mathlib.Order.Filter.AtTopBot.Defs
-import CslibFrontier.Foundations.Data.Nat.Asymptotics
+import Mathlib.Order.Filter.AtTopBot.Basic
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
 
 /-!
@@ -73,7 +73,7 @@ budget of at least `⌊log₂ N⌋ - ⌊log₂ ⌊log₂ N⌋⌋ - D` eventually
 the starting index are uniform over all finite coin distributions and circuits.
 Both resource bounds apply to every fixing of the coins. -/
 public theorem asymptotic_of_packed {N : ℕ → ℕ} (F : ∀ m, BooleanFunction (N m))
-    (hN : Tendsto N atTop atTop) (g : ∀ l, BooleanFunction l) {c : ℕ} (hc : 0 < c)
+    (g : ∀ l, BooleanFunction l) {c : ℕ} (hc : 0 < c)
     (hard : ∀ᶠ l in atTop, g l 0 = false ∧ ¬ IsTest (2 ^ (l / c)) (g l))
     (pack : ∀ d : ℕ, 0 < d → ∃ K : ℕ, ∀ᶠ m in atTop,
       let l := d * (Nat.log 2 (N m) + 1)
@@ -88,16 +88,19 @@ public theorem asymptotic_of_packed {N : ℕ → ℕ} (F : ∀ m, BooleanFunctio
       Nat.log 2 (N m) ≤ q + Nat.log 2 (Nat.log 2 (N m)) + D := by
   obtain ⟨d, hd, cost⟩ := voteCost_le_block_power A hc
   obtain ⟨K, hK⟩ := pack d hd
-  have grows : Tendsto (fun m => d * (Nat.log 2 (N m) + 1)) atTop atTop :=
-    tendsto_atTop_mono (fun _ => (Nat.le_succ _).trans (Nat.le_mul_of_pos_left _ hd))
-      ((Nat.tendsto_log_atTop Nat.one_lt_two).comp hN)
-  refine ⟨Nat.clog 2 (6 * K) + 1, ?_⟩
-  filter_upwards [hK, grows.eventually hard] with m packed seed
+  obtain ⟨L, hL⟩ := eventually_atTop.mp hard
+  refine ⟨max (Nat.clog 2 (6 * K) + 1) L, ?_⟩
+  filter_upwards [hK] with m packed
   intro ι _ p cir q size neg good
+  by_cases hsmall : Nat.log 2 (N m) ≤ L
+  · have := le_max_right (Nat.clog 2 (6 * K) + 1) L
+    omega
   by_cases hq : Nat.log 2 (N m) ≤ q
   · omega
+  have seed := hL _ ((by omega : L ≤ Nat.log 2 (N m) + 1).trans
+    (Nat.le_mul_of_pos_left _ hd))
   obtain ⟨b, cover, copies⟩ := packed
-  apply log_le_of_packing cover
+  refine (log_le_of_packing cover ?_).trans (Nat.add_le_add_left (le_max_left _ _) _)
   exact not_bound_of_packed copies seed.1
     (fun h => seed.2 (h.mono (cost _ _ (by omega)))) p cir size neg good
 

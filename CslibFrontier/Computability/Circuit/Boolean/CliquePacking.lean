@@ -50,10 +50,10 @@ private theorem clique_slots {V S : Type} [Fintype V] [Fintype S] [Nonempty V]
   let label (a b : Fin m) :=
     if a ≤ b then d (p a) (p b) else d (p b) (p a)
   have symm (a b : Fin m) : label a b = label b a := by
-    rcases lt_trichotomy a b with h | h | h
-    · simp [label,h.le,h.not_ge]
-    · rw [h]
-    · simp [label,h.le,h.not_ge]
+    rcases lt_trichotomy a b with h | rfl | h
+    · simp [label, h.le, h.not_ge]
+    · rfl
+    · simp [label, h.le, h.not_ge]
   let ρ (i : Fin (edgeCount m)) := Sym2.lift ⟨label,symm⟩ ((edgeEquiv m).symm i).val
   refine ⟨ρ,fun X => ?_⟩
   let z := fun i => (ρ i).elim (fun j => X j.1 j.2) id
@@ -83,9 +83,8 @@ private theorem clique_slots {V S : Type} [Fintype V] [Fintype S] [Nonempty V]
     obtain ⟨v,_,rfl⟩ := Finset.mem_map.mp hj
     have uv : u ≠ v := fun eq => ne (congrArg f eq)
     apply (adj ne).mpr
-    change test X (p (e (h u))) (p (e (h v))) ∧ _
-    simpa only [show ∀ i, p (f i) = h i from fun i => inv _, inv _] using
-      And.intro (hh u v uv) (hh v u uv.symm)
+    have pf (i : S) : p (f i) = h i := inv _
+    simpa only [pf] using And.intro (hh u v uv) (hh v u uv.symm)
 
 
 variable {a t u : ℕ} {D J P A : Type}
@@ -243,15 +242,12 @@ private theorem recover (X : Blocks a J → BitString l) (hl : 0 < l)
     ∃ B, ∃ w : P → A, (∀ i k, pair i (w i) k (w k)) ∧ ∀ i k, need i (w i) k → X B k = true := by
   have ls (i : Fin l) : ∃ f z, H (L i) = L (f, left j i, z) := by
     have e := occ (L i)
-    rcases eq : H (L i) with ⟨f,d,z⟩|v|v|v <;> rw [eq] at e
-    · exact ⟨f,z,by rw [show d = _ from e]⟩
-    all_goals contradiction
+    rcases eq : H (L i) with ⟨f,d,z⟩|v|v|v <;> rw [eq] at e <;> try contradiction
+    exact ⟨f, z, by rw [show d = _ from e]⟩
   have rs (i : Fin l) : ∃ f, H (R i) = R (f, right j i) := by
     have e := occ (R i)
-    rcases eq : H (R i) with v|⟨f,d⟩|v|v <;> rw [eq] at e
-    · contradiction
-    · exact ⟨f,by rw [show d = _ from e]⟩
-    all_goals contradiction
+    rcases eq : H (R i) with v|⟨f,d⟩|v|v <;> rw [eq] at e <;> try contradiction
+    exact ⟨f, by rw [show d = _ from e]⟩
   have cs (i : P) : ∃ w, H (C (.inr i)) = C (j, .inr (i,w)) := by
     have e := occ (C (.inr i))
     rcases eq : H (C (.inr i)) with v|v|⟨a,(d|⟨p,z⟩)⟩|v <;> rw [eq] at e <;>
@@ -329,10 +325,11 @@ private theorem realize_clique
 /-- Finite clique packing for a relation with local symbol constraints. Each
 of the `a²` group pairs supports one independent copy per induced matching.
 The two inequalities pay for the clique size and for all remaining vertices,
-respectively. This form uses a certificate for `g` directly. -/
+respectively. With zero blocks, the projection gives the empty graph.
+This form uses a certificate for `g` directly. -/
 public theorem packs_clique {g : BooleanFunction l}
-    [Fintype D] [Fintype J] [Fintype P] [Fintype A] [Nonempty J]
-    (ha : 0 < a) (hl : 0 < l) (left right : J → Fin l → D)
+    [Fintype D] [Fintype J] [Fintype P] [Fintype A]
+    (hl : 0 < l) (left right : J → Fin l → D)
     (inj : Function.Injective (fun w : J × Fin l => (left w.1 w.2, right w.1 w.2)))
     (cross : ∀ j {i i' : Fin l}, i ≠ i' → ∀ j' v, (left j i, right j i') ≠ (left j' v, right j' v))
     (pair : P → A → P → A → Prop) (need : P → A → Fin l → Prop)
@@ -342,6 +339,18 @@ public theorem packs_clique {g : BooleanFunction l}
     (space : 3 * a * card D + card J * (card P * card A + 2 * card D + 1) + k ≤ m) :
     Packs (clique m k) (a * a * card J) g := by
   classical
+  by_cases empty : a * a * card J = 0
+  · rw [empty]
+    refine ⟨fun _ => Sum.inr false, fun X => ⟨?_, fun ⟨i, _⟩ => Fin.elim0 i⟩⟩
+    intro h
+    obtain ⟨s, hs⟩ := clique_eq_true_iff.mp h
+    have hc := hs.card_eq
+    obtain ⟨v, hv⟩ := Finset.card_pos.mp (show 0 < s.card by omega)
+    obtain ⟨u, hu, huv⟩ := s.exists_mem_ne (by omega) v
+    exact (Bool.false_ne_true ((graph_adj huv).mp (hs.isClique hu hv huv))).elim
+  have pos := Nat.pos_of_ne_zero empty
+  have ha := Nat.pos_of_mul_pos_right (Nat.pos_of_mul_pos_right pos)
+  let : Nonempty J := Fintype.card_pos_iff.mp (Nat.pos_of_mul_pos_left pos)
   have linj (j) : Function.Injective (left j) :=
     fun _ i' h => by_contra fun ne => cross j ne j i' (Prod.ext h rfl)
   have rinj (j) : Function.Injective (right j) :=

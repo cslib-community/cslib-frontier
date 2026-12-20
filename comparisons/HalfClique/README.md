@@ -29,7 +29,9 @@ For offline use add `--source /path/to/lifting`, pointing at
 The runner checks a digest of the 38 PCProof source files, applies
 [proof-only changes](toolchain.patch) for the Frontier Lean and Mathlib versions,
 and compiles the proof in a temporary directory. It does not import external
-compiled objects or change the project's dependencies. The external development
+compiled objects or change the project's dependencies. The patch adapts Apache-2.0
+sources from [Lifting theorems in communication complexity][lifting-notice].
+See Frontier's [NOTICE](../../NOTICE) for attribution. The external development
 targets Lean 4.29 and may emit deprecation warnings under 4.37. The Frontier
 library and the three comparison clients are checked with warnings treated as
 errors. The final client fails on any axiom outside `propext`, `Classical.choice`
@@ -39,8 +41,9 @@ external proof, comparison clients and native transfer modules, relative to thei
 The ordinary Frontier target contains the [general transfer](../../CslibFrontier/Computability/Circuit/Boolean/HalfCliqueNegations.lean).
 The unconditional application uses this separate comparison, following the
 [MatrixExponent](../MatrixExponent/README.md) layout. It has no seed hypothesis.
-The native code builds on the signed decomposition, sampling and threshold
-constructions in the same checkout.
+[Issue #19505](https://github.com/cslib-community/cslib-frontier/issues/19505)
+tracks a seed for the ordinary library target. The native code builds on the
+signed decomposition, sampling and threshold constructions in the same checkout.
 
 ## Proof
 
@@ -76,14 +79,17 @@ constructions in the same checkout.
    groups the coefficients of selected GF(2) rows by vertex. The target
    coordinate is checked at the origin and each arc coordinate sees only
    its endpoints. This gives at most l parts and a constant alphabet. The
-   seed is the formal Walsh construction in [Appendix A of the December 19 draft](https://shmcg.github.io/papers/explicit-monotone-lower-bounds.pdf#page=16).
+   seed is the formal Walsh construction in [Appendix A of the December 19 draft][walsh-paper].
 5. **Choosing the block length.** For q at most log₂ N the threshold cost
    is polynomial in N. A sufficiently large constant multiple of the bit
    length of N makes exponential seed hardness exceed that polynomial.
    Taking logs of the finite bound gives the stated result.
 
-[Sheshadri's Theorem 5](https://arxiv.org/abs/2608.07611v2) gives a loss of
+[Sheshadri v2, Theorem 5](https://arxiv.org/pdf/2608.07611v2#page=7) gives a loss of
 twice log₂ log₂ N plus a constant. This application reduces the coefficient
 to one. The underlying ingredients are recent preprints. No priority claim
 is implied. The theorem leaves a growing gap to a fixed additive deficit
 from the general logarithmic NOT budget, and it does not separate P and NP.
+
+[lifting-notice]: https://github.com/shmcg/lifting/blob/8f2c3279476e3a7c042d411281706feb150a0602/NOTICE
+[walsh-paper]: https://raw.githubusercontent.com/shmcg/shmcg.github.io/401a96e61347328aed95b8650385066080e5978c/papers/explicit-monotone-lower-bounds.pdf#page=16

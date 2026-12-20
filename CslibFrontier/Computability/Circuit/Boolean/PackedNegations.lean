@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Circuit.Boolean.SignedMargin
-public import CslibFrontier.Computability.Circuit.Boolean.Substitution
+public import CslibFrontier.Computability.Circuit.Boolean.SignedSampling
+import CslibFrontier.Computability.Circuit.Boolean.SignedMargin
+import CslibFrontier.Computability.Circuit.Boolean.Substitution
 
 /-!
 # Counting negations by a sequence of restrictions

@@ -24,7 +24,8 @@ namespace Cslib.Circuits.Boolean.Signed
 /-- On graphs with m vertices and N unordered edge bits, at every sufficiently large
 length a circuit of size at most N^A with pointwise success at least two thirds
 needs at least log₂ N minus log₂ log₂ N minus an additive constant negations.
-Both resources are worst-case over coin outcomes. Either rounding is allowed. -/
+Size counts constant gates. Both resources are bounded at every coin outcome,
+including outcomes of probability zero. Either rounding is allowed. -/
 theorem halfClique_negations (k : ℕ → ℕ) (hk : ∀ m, k m = m / 2 ∨ k m = (m + 1) / 2)
     (A : ℕ) :
     ∃ D : ℕ, ∀ᶠ m in atTop, ∀ {ι : Type*} [Fintype ι] (p : StdSimplex ℝ ι)
@@ -38,7 +39,7 @@ theorem halfClique_negations (k : ℕ → ℕ) (hk : ∀ m, k m = m / 2 ∨ k m 
   refine halfClique_of_seed k hk (WalshSeed.seed r) (c := 4 * r ^ 16) (by positivity)
     (2 ^ (r ^ 16)) ?_ ?_ A
   · filter_upwards [eventually_ge_atTop ((384 + 4 * r ^ 16) * (4 * r ^ 16))] with l hl
-    exact ⟨WalshSeed.seed_zero _ _, fun test => (lt_irrefl _ (size l hl _ test))⟩
+    exact fun test => (lt_irrefl _ (size l hl _ test))
   · filter_upwards [eventually_ge_atTop (r ^ 16)] with l hl
     obtain ⟨P, B, ip, ib, hp, hb, cert⟩ := WalshSeed.linear_certificate hr hl
     exact ⟨P, B, ip, ib, hp.trans ((Nat.le_succ _).trans (Nat.le_self_pow (by decide) _)),

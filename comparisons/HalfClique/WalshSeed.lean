@@ -10,6 +10,7 @@ import PCProof.WalshLayout
 import CslibFrontier.Computability.Circuit.Boolean.SignedTranscript
 import CslibFrontier.Computability.Circuit.Program
 import CslibFrontier.Computability.Circuit.Simulation
+import CslibFrontier.Computability.Circuit.WireNumber
 
 /-!
 # A native monotone test lower bound from Walsh span predicates
@@ -25,8 +26,8 @@ open scoped Classical
 
 variable {n g s : ℕ}
 
-private def number (n g : ℕ) : Wire n g ≃ Fin (Fintype.card (Fin n) + g) :=
-  ((Wire.equiv n g).trans finSumFinEquiv).trans (finCongr (by simp))
+private abbrev number (n g : ℕ) : Wire n g ≃ Fin (Fintype.card (Fin n) + g) :=
+  (Wire.equivFin n g).trans (finCongr (by simp))
 
 private theorem earlier (p : Program signature n g) (k : Fin g)
     (a : Fin (signature.Arity (p.lines k).op)) :
