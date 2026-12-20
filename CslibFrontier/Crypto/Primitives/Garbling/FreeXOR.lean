@@ -679,7 +679,7 @@ only the topology, the free gates, the hash, the tweaks and the output. -/
     let V ← simulate C.topology free H tw (C.eval I x)
     D V
 
-/-- Canonical computable enumeration of `GarbledSlot τ free`: non-free gates in wire order
+/-- Canonical computable enumeration of `GarbledSlot τ free`: non-free gates in gate order
 `0, ..., s - 1`, then for each non-free gate its `2 ^ (τ.arity g)` rows in big-endian row-index
 order, then argument slots `0, ..., τ.arity g - 1`. -/
 @[expose] def garbledSlotEnum (τ : Circuit.Topology n m s) (free : Fin s → Bool) :

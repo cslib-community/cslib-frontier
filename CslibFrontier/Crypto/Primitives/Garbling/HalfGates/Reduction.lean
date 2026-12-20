@@ -25,10 +25,14 @@ robustness advantage of an explicit, certified reduction `prvSimReduction hash B
 parameter `k` where every circuit `B` can choose has `2 q ≤ 2 ^ k` (`prvSimAdvantage_simWord_eq`).
 
 The reduction follows the hybrid `G₁^O` of the proof of Theorem 1 of Zahur, Rosulek and Evans
-[ZahurRosulekEvans2015] (Fig. 3, p. 13), on words and with this library's tweaks, compiled through
-the shared `GateGadget.RedGadget` of `CslibFrontier.Crypto.Primitives.Garbling.GateGadget.Reduction`
-with `numQuery = 2`. It runs `B`'s choice of a query `(f, x)`. When `x` has `f.n` bits and
-`2 q ≤ 2 ^ k`, it samples the labels the evaluator holds on the inputs and walks the gates in
+[ZahurRosulekEvans2015] (Fig. 3, p. 13), on words and with this library's tweaks. It runs `B`'s
+choice of a query `(f, x)`. When `x` has `f.n` bits and `2 q ≤ 2 ^ k`, it executes the canonical
+typed reduction `HalfGates.reduction` of
+`CslibFrontier.Crypto.Primitives.Garbling.HalfGates.Privacy` on `toCircuit f` through
+`ProbOracleComp.simulate` with `CCR.codec k` and `labelOfWord k`, feeding the serialized view word
+to `B`'s guess. Efficiency is transferred via stateful-oracle bisimulation from the shared
+`GateGadget.RedGadget` of `CslibFrontier.Crypto.Primitives.Garbling.GateGadget.Reduction` with
+`numQuery = 2`: sampling the labels the evaluator holds on the inputs and walking the gates in
 order, knowing the value `v` of every wire from `x`. An XOR gate adds its argument labels `a` and
 `b`. An AND gate asks its oracle `(a, t, col(b) ⊕ v_b)` and `(b, t', v_a)`, at the tweaks `t`
 and `t'` of its two slots, and adds the parts of the two ciphertexts the evaluator can compute:
@@ -40,11 +44,10 @@ label plus its value. Otherwise it runs `B`'s guess on `⊥` without querying: o
 as the `prv.sim` game does, and when `2 q > 2 ^ k`, where the `k`-bit tweaks of distinct slots
 could coincide.
 
-Against every fixed oracle the reduction runs the typed reduction `HalfGates.reduction` of
-`CslibFrontier.Crypto.Primitives.Garbling.HalfGates.Privacy` on `toCircuit f`, with `B`'s guess on
-the words of the view. So, averaged over `B`'s choice, its circular game is the real `prv.sim`
-experiment by `HalfGates.realGame_reduction`, and its random-function game is the simulated one
-by `HalfGates.simGame_reduction`, since distinct slots have distinct tweaks while `2 q ≤ 2 ^ k`.
+Because `prvSimReduction` executes `HalfGates.reduction` directly under `CCR.codec k`, averaged
+over `B`'s choice its circular game is the real `prv.sim` experiment by
+`HalfGates.realGame_reduction`, and its random-function game is the simulated one by
+`HalfGates.simGame_reduction`, since distinct slots have distinct tweaks while `2 q ≤ 2 ^ k`.
 The reduction asks every tweak at most once on every run, at every level, which is the legality
 condition of `CircularCorrelationRobust` (`isTweakUnique_prvSimReduction`), and it is uniform
 strict oracle PPT for every adversary certified by `TwoStage.IsPPT` and every hash computed in
@@ -204,7 +207,7 @@ private theorem runWith_buildView_eq {State : Type} (hash : List Bool → List B
     (tableRun C (CCR.atLevel hash k) (slotTweak C k) x' X)
     (fun g ct => gateStep C (CCR.atLevel hash k) (slotTweak C k) x' X g.val ct) 0 E blk
     (toNat_left_toCircuit f) (toNat_right_toCircuit f) (toNat_outputs_toCircuit f)
-    (fun w => by rw [trace_toCircuit, BitString.ofFn_ofList hx]) hinit
+    (fun w => by rw [trace_toCircuit, BitString.ofFn_ofList hx]) (hinit 0)
     (fun s => ProbOracleComp.runWith_pure _ _ s)
     (fun g s => ProbOracleComp.runWith_bind _ _ _ s)
     (fun g ct hfr => by
@@ -235,7 +238,7 @@ private theorem runWith_buildView_eq {State : Type} (hash : List Bool → List B
       have hgs : gateSlots C g.val = [s₀, s₁] := by
         simp only [gateSlots, C, g.isLt, ↓reduceDIte, Fin.eta, hop, s₀, s₁]
       refine ⟨[s₀, s₁], slotQuery C (slotTweak C k) x' (E ct), upd,
-        by simp [s₀, s₁], rfl, fun s => ?_, fun j hj => ?_, fun rs => ?_, fun tbl => ?_⟩
+        rfl, fun s => ?_, fun j hj => ?_, fun rs => ?_, fun tbl => ?_⟩
       · simp only [gateStep, hgs, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure,
           PMF.map, upd, E]
         rfl
@@ -244,6 +247,12 @@ private theorem runWith_buildView_eq {State : Type} (hash : List Bool → List B
           simp [s₀, s₁, C, redGadget, slotQuery, colourWord_labelBits, Bool.add_eq_xor,
             ht₀, ht₁, tweakWord]
       · intro tbl
+        let inp : GateGadget.RedGateIn :=
+          ⟨k, g.val, labelBits (E ct (left C g)), labelBits (E ct (right C g)),
+            C.program.trace interpretation x' (left C g),
+            C.program.trace interpretation x' (right C g),
+            C.program.trace interpretation x' (.gate g),
+            truthTable (f.val.val.G (g.cast (size_toCircuit f))), []⟩
         have hne01 : s₀ ≠ s₁ := by simp [s₀, s₁]
         have htbl0 : tbl s₀ = labelOfWord k (rs.getD 0 []) := by
           simp only [tbl, List.mem_cons, true_or, ↓reduceIte, List.idxOf_cons_self]
@@ -251,33 +260,22 @@ private theorem runWith_buildView_eq {State : Type} (hash : List Bool → List B
           simp only [tbl, List.mem_cons, true_or, or_true, ↓reduceIte]
           rw [@List.idxOf_cons_ne _ instBEqOfDecidableEq _ _ _ _ hne01]
           simp only [List.idxOf_cons_self]
-        have hTG : redTG hash ⟨k, g.val, labelBits (E ct (left C g)), labelBits (E ct (right C g)),
-            C.program.trace interpretation x' (left C g),
-            C.program.trace interpretation x' (right C g),
-            C.program.trace interpretation x' (.gate g),
-            truthTable (f.val.val.G (g.cast (size_toCircuit f))), []⟩ rs =
-            labelBits (upd tbl s₀) := by
-          simp only [redTG, padLabel, ← labelBits_labelOfWord_eq_take, ← htbl0, upd, s₀, Slot.gate,
-            ↓reduceIte, slotKnown, Bool.false_eq_true, labelBits_add, labelBits_atLevel, ht₀]
-        have hTE : redTE hash ⟨k, g.val, labelBits (E ct (left C g)), labelBits (E ct (right C g)),
-            C.program.trace interpretation x' (left C g),
-            C.program.trace interpretation x' (right C g),
-            C.program.trace interpretation x' (.gate g),
-            truthTable (f.val.val.G (g.cast (size_toCircuit f))), []⟩ rs =
-            labelBits (upd tbl s₁) := by
-          simp only [redTE, padLabel, ← labelBits_labelOfWord_eq_take, ← htbl1, upd, s₁, Slot.gate,
-            ↓reduceIte, slotKnown, labelBits_add, labelBits_atLevel, ht₁]
-        have hcongrL : E (upd tbl) (left C g) = E ct (left C g) :=
+        have hTG : redTG hash inp rs = labelBits (upd tbl s₀) := by
+          simp only [redTG, inp, padLabel, ← labelBits_labelOfWord_eq_take, ← htbl0, upd, s₀,
+            Slot.gate, ↓reduceIte, slotKnown, Bool.false_eq_true, labelBits_add, labelBits_atLevel,
+            ht₀]
+        have hTE : redTE hash inp rs = labelBits (upd tbl s₁) := by
+          simp only [redTE, inp, padLabel, ← labelBits_labelOfWord_eq_take, ← htbl1, upd, s₁,
+            Slot.gate, ↓reduceIte, slotKnown, labelBits_add, labelBits_atLevel, ht₁]
+        have hcongr (w : Wire f.val.val.n C.size) (hw : w.toNat < f.val.val.n + g.val) :
+            E (upd tbl) w = E ct w :=
           evalLabels_congr C (CCR.atLevel hash k) (slotTweak C k) X g.val
-            (fun s hs => by simp [upd, Nat.ne_of_lt hs]) _ (toNat_left_lt C g)
-        have hcongrR : E (upd tbl) (right C g) = E ct (right C g) :=
-          evalLabels_congr C (CCR.atLevel hash k) (slotTweak C k) X g.val
-            (fun s hs => by simp [upd, Nat.ne_of_lt hs]) _ (toNat_right_lt C g)
-        dsimp only [C] at hTG hTE hcongrL hcongrR
+            (fun s hs => by simp [upd, Nat.ne_of_lt hs]) w hw
+        dsimp only [C, inp] at hTG hTE hcongr
         refine ⟨?_, ?_⟩
         · simp only [redGadget, gadget, Bool.false_eq_true, ↓reduceIte, C, hTG, hTE]
-          rw [← hcongrL, ← hcongrR, ← labelBits_andEval hash k g.val ht₀ ht₁,
-            ← congrFun (hfix (upd tbl)) (.gate g)]
+          rw [← hcongr _ (toNat_left_lt C g), ← hcongr _ (toNat_right_lt C g),
+            ← labelBits_andEval hash k g.val ht₀ ht₁, ← congrFun (hfix (upd tbl)) (.gate g)]
           simp [evalStep, hop, C, s₀, s₁]
         · simp only [redGadget, gadget, Bool.false_eq_true, ↓reduceIte, blk, hop, ↓reduceDIte, C,
             hTG, hTE, s₀, s₁]

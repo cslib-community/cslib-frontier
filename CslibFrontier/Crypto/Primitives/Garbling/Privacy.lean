@@ -75,9 +75,12 @@ cost bounds for garbling, evaluation, the simulator or the reductions.
 * `Cslib.Crypto.Garbling.realGame`, `Cslib.Crypto.Garbling.simGame`: the privacy experiments.
 * `Cslib.Crypto.Garbling.hybridView`, `Cslib.Crypto.Garbling.hybridGame`: the hybrid views and
   experiments.
+* `Cslib.Crypto.Garbling.slotEnum`: canonical computable enumeration of argument slots.
 * `Cslib.Crypto.Garbling.reduction`: the PRF adversary for one hybrid step.
 
 ## Main results
+
+* `Cslib.Crypto.Garbling.mem_slotEnum`: every argument slot appears in `slotEnum`.
 
 * `Cslib.Crypto.Garbling.View.run_simulateWith`: simulated views decode to the output.
 * `Cslib.Crypto.Garbling.isQueryBounded_reduction`: at most one query per slot.
@@ -353,7 +356,8 @@ noncomputable def hybridGame (C : Circuit σ n m) (I : Interpretation σ Bool)
       (List.finRange (τ.arity g)).map fun a =>
         ⟨⟨g, fun b => i.testBit (τ.arity g - 1 - b.val)⟩, a⟩
 
-private theorem mem_slotEnum (τ : Circuit.Topology n m s) (p : Slot τ) : p ∈ slotEnum τ := by
+/-- Every argument slot of `τ` appears in the canonical enumeration `slotEnum τ`. -/
+theorem mem_slotEnum (τ : Circuit.Topology n m s) (p : Slot τ) : p ∈ slotEnum τ := by
   rcases p with ⟨⟨g, ρ⟩, a⟩
   let i := BitString.equivFin (τ.arity g) (ρ ∘ Fin.rev)
   simp only [slotEnum, List.mem_flatMap, List.mem_finRange, List.mem_range, List.mem_map, true_and]

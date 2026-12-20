@@ -523,13 +523,14 @@ private theorem prefix_of_mem_support_runWith_iterate_replyStepWord {State : Typ
 /-- Library infrastructure (no cited result): against any stateful function oracle, iterating
 `replyStepWord len (req ·.length)` for `ps.length` steps and looking up each `x ∈ ps` at
 `acc.length + ps.idxOf x` has the exact `runWith` distribution of `ProbOracleComp.tabulate q ps`
-when `ps` has no duplicates, `decode` ignores bits past `len`, and each word request matches
-`encode (q ps[idx])`. -/
+whenever `decode` ignores bits past `len` and each word request matches `encode (q ps[idx])`
+(on duplicate entries in `ps`, both `List.idxOf` and `ProbOracleComp.tabulate` read the first
+occurrence). -/
 theorem runWith_iterate_replyStepWord_tabulate {P Q R State : Type} [DecidableEq P] [Zero R]
     (len : ℕ) (encode : Q → Unit × List Bool) (decode : List Bool → R)
     (hdec : ∀ w, decode (w.take len) = decode w)
     (oracle : Unit × List Bool → StateT State PMF (List Bool))
-    (req : ℕ → List Bool) (q : P → Q) (ps : List P) (hps : ps.Nodup) :
+    (req : ℕ → List Bool) (q : P → Q) (ps : List P) :
     ∀ (acc : List (List Bool)) (s : State),
       (∀ (idx : ℕ) (hidx : idx < ps.length), ((), req (acc.length + idx)) = encode (q ps[idx])) →
       (ProbOracleComp.runWith oracle
@@ -548,7 +549,6 @@ theorem runWith_iterate_replyStepWord_tabulate {P Q R State : Type} [DecidableEq
     rfl
   | cons p ps ih =>
     intro acc s hreq
-    rw [List.nodup_cons] at hps
     have hreq0 : ((), req acc.length) = encode (q p) := by
       have h0 := hreq 0 (by simp)
       simpa only [Nat.add_zero, List.getElem_cons_zero] using h0
@@ -558,7 +558,7 @@ theorem runWith_iterate_replyStepWord_tabulate {P Q R State : Type} [DecidableEq
       ProbOracleComp.runWith_pure]
     refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨w, s₁⟩ _ => ?_
     dsimp only [Function.comp_def, Prod.map_apply, id_eq]
-    have hih := ih hps.2 (acc ++ [w.take len]) s₁ fun idx hidx => by
+    have hih := ih (acc ++ [w.take len]) s₁ fun idx hidx => by
       have h1 := hreq (idx + 1) (Nat.succ_lt_succ hidx)
       simpa only [List.length_append, List.length_singleton, Nat.add_assoc, Nat.add_comm 1 idx,
         List.getElem_cons_succ] using h1

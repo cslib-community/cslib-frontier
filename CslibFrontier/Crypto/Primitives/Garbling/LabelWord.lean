@@ -48,6 +48,11 @@ equivalence `α ≃ Fin n` via `uniformList_map_labelOfWord_equiv`).
   `Cslib.Crypto.Garbling.uniformList_map_labelOfWord_prod`: uniform `(n * (k + 2))`-bit coins give
   `n` uniform labels (along `α ≃ Fin n`, on `Fin n`, or as independent label families along
   `α ⊕ β ≃ Fin n`) via `labelOfWord`.
+* `Cslib.Crypto.Garbling.labelOfWord_labelBits`, `Cslib.Crypto.Garbling.labelOfWord_take`:
+  round-trip and truncation invariance for `labelOfWord`.
+* `Cslib.Crypto.Garbling.adapt_simulate_embed`, `Cslib.Crypto.Garbling.adapt_simulate_id`:
+  cancelling `OracleCodec.adapt` against `ProbOracleComp.simulate` with a left-inverse reply
+  decoder.
 -/
 
 public section

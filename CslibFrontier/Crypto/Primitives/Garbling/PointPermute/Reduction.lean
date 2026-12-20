@@ -9,16 +9,17 @@ module
 
 public import CslibFrontier.Crypto.Primitives.Garbling.PointPermute.Simulator
 public import CslibFrontier.Languages.Probabilistic.UniformNat
+import CslibFrontier.Computability.Probabilistic.UniformNat
+import CslibFrontier.Crypto.Game.Hybrid
+import CslibFrontier.Foundations.Data.List.FlatMapPositions
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Crypto.Game.Hybrid
-import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Tactic.RealizePPT
-import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # The PRF reduction for the privacy of point-and-permute garbling
@@ -34,16 +35,17 @@ hybrid view `j` of `Privacy.lean`, and global hybrid `i` runs `B`'s choice and t
 its circuit.
 
 The reduction `prvSimReduction family B P` runs `B`'s choice of `(f, x)`, draws a step `j` below
-`dyadicSize (P k)`, the garbler's coins and filler labels, asks its label oracle at the tweaks of
-all `8 q` argument slots, and runs `B`'s guess on hybrid view `j` with the answers in the target
-slots. Against any table it runs the typed reductions of `Privacy.lean`
-(`eval_run_prvSimReduction`), so against the keyed label function it plays a uniform global hybrid
-`j`, and against a random function global hybrid `j + 1` when distinct slots have distinct tweaks,
-which holds while `8 q ≤ 2 ^ k`. When `P k` bounds the wires of every circuit `B` chooses, the
-hybrids telescope (`Game.advantage_hybrid_average`). The reduction is uniform strict oracle PPT for
-every adversary certified by `TwoStage.IsPPT` and every polynomial-time family
-(`isOraclePPT_prvSimReduction`); the body of its hybrid view is written by `bodyWith`, whose
-certificate it shares with the garbler and the simulator.
+`dyadicSize (P k)`, and executes the canonical typed reduction `Garbling.reduction` of
+`Privacy.lean` on `toCircuit f` through `ProbOracleComp.simulate` with `labelCodec k` and
+`labelOfWord k`, passing `B`'s guess on the serialized view word. Against any table its adapted
+program matches `Garbling.reduction` directly (`eval_run_prvSimReduction`), so against the keyed
+label function it plays a uniform global hybrid `j`, and against a random function global hybrid
+`j + 1` when distinct slots have distinct tweaks, which holds while `8 q ≤ 2 ^ k`. When `P k`
+bounds the wires of every circuit `B` chooses, the hybrids telescope
+(`Game.advantage_hybrid_average`). The reduction is uniform strict oracle PPT for every adversary
+certified by `TwoStage.IsPPT` and every polynomial-time family (`isOraclePPT_prvSimReduction`),
+proved by stateful-oracle bisimulation against a word-level implementation whose hybrid view is
+written by `bodyWith`, sharing its certificate with the garbler and the simulator.
 
 ## Main definitions
 
@@ -713,50 +715,6 @@ private theorem isOraclePPT_prvSimReductionWord {P : ℕ → ℕ}
         (some (hybViewWord family k query.fn.val query.input j kc sc rs)))) ?_
   realize_ppt [simCoinLen]
 
-private theorem flatMap_const_length {α β : Type} (c : ℕ) (f : α → List β) (l : List α)
-    (hf : ∀ a ∈ l, (f a).length = c) :
-    (l.flatMap f).length = c * l.length := by
-  induction l with
-  | nil => simp
-  | cons a l ih =>
-    simp only [List.flatMap_cons, List.length_append, List.length_cons,
-      hf a List.mem_cons_self, ih (fun x hx => hf x (List.mem_cons_of_mem _ hx))]
-    ring
-
-private theorem getElem_flatMap_const {α β : Type} (c : ℕ) (hc : 0 < c) (f : α → List β)
-    (l : List α) (hf : ∀ a ∈ l, (f a).length = c) (idx : ℕ) (hidx : idx < (l.flatMap f).length) :
-    (l.flatMap f)[idx] =
-      (f (l[idx / c]'(Nat.div_lt_of_lt_mul (by rwa [← flatMap_const_length c f l hf]))))[idx % c]'(
-        by rw [hf _ (List.getElem_mem _)]; exact Nat.mod_lt _ hc) := by
-  induction l generalizing idx with
-  | nil => simp at hidx
-  | cons a l ih =>
-    have ha : (f a).length = c := hf a List.mem_cons_self
-    have hl : ∀ x ∈ l, (f x).length = c := fun x hx => hf x (List.mem_cons_of_mem _ hx)
-    simp only [List.flatMap_cons]
-    by_cases hlt : idx < (f a).length
-    · rw [List.getElem_append_left hlt]
-      have hltc : idx < c := ha ▸ hlt
-      have hdiv0 : idx / c = 0 := Nat.div_eq_of_lt hltc
-      have hmod : idx % c = idx := Nat.mod_eq_of_lt hltc
-      simp only [hdiv0, List.getElem_cons_zero, hmod]
-    · rw [List.getElem_append_right (Nat.le_of_not_lt hlt)]
-      have hgec : c ≤ idx := ha ▸ Nat.le_of_not_lt hlt
-      have hsub : idx - (f a).length < (l.flatMap f).length := by
-        simp only [List.flatMap_cons, List.length_append] at hidx
-        omega
-      rw [ih hl (idx - (f a).length) hsub]
-      have hsplit : idx = c + (idx - c) := (Nat.add_sub_cancel' hgec).symm
-      have hdiv : idx / c = (idx - (f a).length) / c + 1 := by
-        rw [ha]
-        conv_lhs => rw [hsplit]
-        rw [Nat.add_div_left _ hc, Nat.add_comm]
-      have hmod : idx % c = (idx - (f a).length) % c := by
-        rw [ha]
-        conv_lhs => rw [hsplit]
-        exact Nat.add_mod_left c (idx - c)
-      simp only [hdiv, List.getElem_cons_succ, hmod]
-
 private theorem slotEnum_toCircuit_index (f : ValidCircuit) :
     (slotEnum (toCircuit f).topology).length = 8 * f.val.q ∧
       ∀ (idx : ℕ) (hidx : idx < (slotEnum (toCircuit f).topology).length),
@@ -764,45 +722,60 @@ private theorem slotEnum_toCircuit_index (f : ValidCircuit) :
         8 * p.1.1.val + 2 * rowIndex p.1.2 + p.2.val = idx := by
   let τ := (toCircuit f).topology
   have har : ∀ g : Fin (toCircuit f).size, τ.arity g = 2 := arity_topology_toCircuit f
-  let rowBlock (g : Fin (toCircuit f).size) (i : ℕ) : List (Slot τ) :=
-    (List.finRange (τ.arity g)).map fun a =>
-      ⟨⟨g, fun b => i.testBit (τ.arity g - 1 - b.val)⟩, a⟩
   let gateBlock (g : Fin (toCircuit f).size) : List (Slot τ) :=
-    (List.range (2 ^ τ.arity g)).flatMap (rowBlock g)
-  have hrowLen (g : Fin (toCircuit f).size) (i : ℕ) : (rowBlock g i).length = 2 := by
-    simp [rowBlock, har g]
-  have hgateLen (g : Fin (toCircuit f).size) : (gateBlock g).length = 8 := by
-    dsimp only [gateBlock]
-    rw [flatMap_const_length 2 (rowBlock g) _ (fun i _ => hrowLen g i),
-      List.length_range, har g]
-    rfl
+    (List.range (2 ^ τ.arity g)).flatMap fun i =>
+      (List.finRange (τ.arity g)).map fun a =>
+        ⟨⟨g, fun b => i.testBit (τ.arity g - 1 - b.val)⟩, a⟩
+  have hgb_ofFn (g : Fin (toCircuit f).size) : gateBlock g = List.ofFn fun j : Fin 8 =>
+      ⟨⟨g, fun b => (j.val / 2).testBit (τ.arity g - 1 - b.val)⟩,
+        Fin.cast (har g).symm ⟨j.val % 2, Nat.mod_lt _ (by decide)⟩⟩ := by
+    have h2 {α : Type} (a : ℕ) (ha : a = 2) (F : ℕ → Fin a → α) :
+        ((List.range (2 ^ a)).flatMap fun i => (List.finRange a).map (F i)) =
+          List.ofFn fun j : Fin 8 =>
+            F (j.val / 2) (Fin.cast ha.symm ⟨j.val % 2, Nat.mod_lt _ (by decide)⟩) := by
+      subst ha
+      simp [List.range_succ, List.finRange_succ, List.ofFn_succ]
+    exact h2 (τ.arity g) (har g) _
+  have hgb_len (g : Fin (toCircuit f).size) : (gateBlock g).length = 8 := by
+    rw [hgb_ofFn, List.length_ofFn]
+  have hpref_len (m : ℕ) (hm : m ≤ (toCircuit f).size) :
+      (((List.finRange (toCircuit f).size).take m).flatMap gateBlock).length = 8 * m := by
+    rw [List.length_flatMap, List.map_congr_left (fun g _ => hgb_len g),
+      List.map_const', List.sum_replicate, smul_eq_mul, List.length_take, List.length_finRange,
+      Nat.min_eq_left hm, Nat.mul_comm]
   have hlen : (slotEnum τ).length = 8 * f.val.q := by
-    change ((List.finRange (toCircuit f).size).flatMap gateBlock).length = 8 * f.val.q
-    rw [flatMap_const_length 8 gateBlock _ (fun g _ => hgateLen g),
-      List.length_finRange, size_toCircuit]
+    simpa [slotEnum, gateBlock, List.take_of_length_le, size_toCircuit] using
+      hpref_len (toCircuit f).size le_rfl
   refine ⟨hlen, fun idx hidx => ?_⟩
-  change let p := ((List.finRange (toCircuit f).size).flatMap gateBlock)[idx]
-    8 * p.1.1.val + 2 * rowIndex p.1.2 + p.2.val = idx
-  dsimp only
-  rw [getElem_flatMap_const 8 (by decide) gateBlock _ (fun g _ => hgateLen g) idx hidx]
-  set g := (List.finRange (toCircuit f).size)[idx / 8]'(by
-    have hlt : idx < 8 * (List.finRange (toCircuit f).size).length := by
-      rwa [← flatMap_const_length 8 gateBlock _ (fun g _ => hgateLen g)]
-    exact Nat.div_lt_of_lt_mul hlt)
-  have hgv : g.val = idx / 8 := by simp [g]
-  dsimp only [gateBlock]
-  rw [getElem_flatMap_const 2 (by decide) (rowBlock g) _ (fun i _ => hrowLen g i)]
-  have hrowGet :
-      (rowBlock g ((List.range (2 ^ τ.arity g))[idx % 8 / 2]'(by
-          rw [List.length_range, har g]; omega)))[idx % 8 % 2]'(by rw [hrowLen]; omega) =
+  have hidx8 : idx < 8 * f.val.q := hlen ▸ hidx
+  have hq : idx / 8 < (toCircuit f).size := by
+    rw [size_toCircuit]
+    omega
+  let g : Fin (toCircuit f).size := ⟨idx / 8, hq⟩
+  have hdiv_lt : idx / 8 < (List.finRange (toCircuit f).size).length :=
+    (List.length_finRange (n := (toCircuit f).size)).symm ▸ hq
+  have hmod_lt : idx % 8 < (gateBlock (List.finRange (toCircuit f).size)[idx / 8]).length :=
+    (hgb_len _).symm ▸ Nat.mod_lt idx (by decide)
+  have hpos : (((List.finRange (toCircuit f).size).take (idx / 8)).flatMap gateBlock).length +
+      idx % 8 = idx :=
+    (congrArg (· + idx % 8) (hpref_len (idx / 8) hq.le)).trans (Nat.div_add_mod idx 8)
+  have hslot : (slotEnum τ)[idx] =
       ⟨⟨g, fun b => (idx % 8 / 2).testBit (τ.arity g - 1 - b.val)⟩,
-        ⟨idx % 8 % 2, by rw [har g]; omega⟩⟩ := by
-    simp only [rowBlock, List.getElem_map, List.getElem_range, List.getElem_finRange]
+        Fin.cast (har g).symm ⟨idx % 8 % 2, Nat.mod_lt _ (by decide)⟩⟩ := by
+    have h0 := List.getElem_flatMap_prefix_add (List.finRange (toCircuit f).size) gateBlock
+      hdiv_lt hmod_lt
+    have heq : (slotEnum τ)[idx] = ((List.finRange (toCircuit f).size).flatMap gateBlock)[
+        (((List.finRange (toCircuit f).size).take (idx / 8)).flatMap gateBlock).length +
+          idx % 8]'(hpos.symm ▸ hidx) := by
+      congr 1
+      exact hpos.symm
+    refine (heq.trans h0).trans ?_
+    simp only [hgb_ofFn, List.getElem_ofFn, List.getElem_finRange, g]
     rfl
-  rw [hrowGet, hgv]
-  have hdiv : idx % 8 / 2 < 4 := by omega
+  rw [hslot]
   dsimp only
-  rw [rowIndex_testBit_of_eq_two (har g) hdiv]
+  rw [rowIndex_testBit_of_eq_two (har g) (by omega : idx % 8 / 2 < 4)]
+  dsimp only [Fin.cast, g]
   omega
 
 private theorem runWith_prvSimReductionWord_eq {σ State : Type}
@@ -827,28 +800,8 @@ private theorem runWith_prvSimReductionWord_eq {σ State : Type}
       fun t s' => (oracle ((labelCodec k).encodeQuery t) s').map
         fun p => (labelOfWord k p.1, p.2) := by
     funext t s'
-    rw [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]
-    rfl
+    exact (ProbOracleComp.runWith_map ..).trans (by rw [ProbOracleComp.runWith_query]; rfl)
   obtain ⟨hlenEnum, hidxEnum⟩ := slotEnum_toCircuit_index f
-  have hnodup : (slotEnum (toCircuit f).topology).Nodup :=
-    List.nodup_iff_injective_getElem.mpr fun i j h => Fin.ext (by
-      have hi' := hidxEnum i.val i.isLt
-      have hj' := hidxEnum j.val j.isLt
-      dsimp only at h hi' hj'
-      rw [h] at hi'
-      omega)
-  have hmemEnum : ∀ p : Slot (toCircuit f).topology, p ∈ slotEnum (toCircuit f).topology := by
-    rintro ⟨⟨g, ρ⟩, a⟩
-    simp only [slotEnum, List.mem_flatMap, List.mem_finRange, List.mem_range, List.mem_map,
-      true_and]
-    refine ⟨g, rowIndex ρ, ?_, a, ?_⟩
-    · have hpow : 2 ^ (toCircuit f).topology.arity g = 4 := by
-        rw [arity_topology_toCircuit f g]
-        rfl
-      rw [hpow]
-      exact rowIndex_lt_four (arity_topology_toCircuit f g) ρ
-    · congr 2
-      exact testBit_rowIndex_of_eq_two (arity_topology_toCircuit f g) ρ
   have hreq : ∀ (idx : ℕ) (hidx : idx < (slotEnum (toCircuit f).topology).length),
       ((), BitString.lowBits k (([] : List (List Bool)).length + idx)) =
         (labelCodec k).encodeQuery
@@ -860,7 +813,7 @@ private theorem runWith_prvSimReductionWord_eq {σ State : Type}
     exact Prod.ext rfl (congrArg (BitString.lowBits k) (hidxEnum idx hidx).symm)
   have htab := runWith_iterate_replyStepWord_tabulate (k + 2) (labelCodec k).encodeQuery
     (labelOfWord k) (labelOfWord_take k) oracle (BitString.lowBits k)
-    (slotTweak (toCircuit f).topology k) (slotEnum (toCircuit f).topology) hnodup [] s hreq
+    (slotTweak (toCircuit f).topology k) (slotEnum (toCircuit f).topology) [] s hreq
   have hrep : (fun (p : List (List Bool) × State) =>
       (fun x => if x ∈ slotEnum (toCircuit f).topology then
           labelOfWord k (p.1.getD (([] : List (List Bool)).length +
@@ -868,11 +821,10 @@ private theorem runWith_prvSimReductionWord_eq {σ State : Type}
       fun p => (replyOracle k p.1, p.2) := by
     funext ⟨rs, s'⟩
     refine Prod.ext (funext fun x => ?_) rfl
-    have hxmem := hmemEnum x
+    have hxmem := mem_slotEnum (toCircuit f).topology x
+    have hlt := List.idxOf_lt_length_iff.mpr hxmem
     have hidx : (slotEnum (toCircuit f).topology).idxOf x =
         8 * x.1.1.val + 2 * rowIndex x.1.2 + x.2.val := by
-      have hlt : (slotEnum (toCircuit f).topology).idxOf x <
-          (slotEnum (toCircuit f).topology).length := List.idxOf_lt_length_iff.mpr hxmem
       have hget := hidxEnum _ hlt
       rw [List.getElem_idxOf hlt] at hget
       exact hget.symm
@@ -890,52 +842,20 @@ private theorem runWith_prvSimReductionWord_eq {σ State : Type}
     show (f.val.n + f.val.q) * (2 * (k + 1) + 1) =
         (f.val.n + (toCircuit f).size) * (2 * (k + 1) + 1) by
       rw [size_toCircuit]]
+  have hkp (F : (Wire f.val.n (toCircuit f).size × Bool → BitString (k + 1)) →
+      (Wire f.val.n (toCircuit f).size → Bool) → PMF (Bool × State)) :
+      (PMF.uniformOfFintype _).bind (fun key => (PMF.uniformOfFintype _).bind (F key)) =
+      (BitString.uniformList ((f.val.n + (toCircuit f).size) * (2 * (k + 1) + 1))).bind
+        fun kc => F (keyFn k kc) (permFn kc) := by
+    have h1 := congrArg (·.bind fun p => F p.1 p.2)
+      (uniformList_map_keyFn_permFn k f.val.n (toCircuit f).size).symm
+    rw [← Cslib.Probability.PMF.uniformOfFintype_prod] at h1
+    simpa only [pmf_norm] using h1
+  have hrepStep :
+      replyStep k = fun rs => replyStepWord (k + 2) (BitString.lowBits k rs.length) rs := rfl
   simp only [BitString.eval_sampleList, ProbComp.eval_uniform, ProbOracleComp.runWith_bind,
-    ProbOracleComp.runWith_sample, hdec, hybViewWord_eq family k f hx]
-  let G : (Wire f.val.n (toCircuit f).size × Bool → BitString (k + 1)) →
-      (Wire f.val.n (toCircuit f).size → Bool) →
-        (Row (toCircuit f).topology → BitString (k + 1) × Bool) → PMF (Bool × State) :=
-    fun key perm R =>
-      (ProbOracleComp.runWith
-          (fun t s' => (oracle ((labelCodec k).encodeQuery t) s').map
-            fun p => (labelOfWord k p.1, p.2))
-          (ProbOracleComp.tabulate (slotTweak (toCircuit f).topology k)
-            (slotEnum (toCircuit f).topology)) s).bind fun ⟨O, s'⟩ =>
-        (ProbComp.eval ((B k).guess state (some (viewWord k _
-          (hybridView (toCircuit f) fullInterpretation (PRF.label (PRF.atLevel family (k + 1)))
-            (slotTweak _ k) (BitString.ofList f.val.n x) j key perm R O))))).map
-          fun b => (b, s')
-  have hstep (kc sc : List Bool) :
-      (ProbOracleComp.runWith oracle
-          (OracleComp.iterate (8 * f.val.q) (replyStep k) []) s).bind
-        (fun p => (ProbComp.eval ((B k).guess state (some (viewWord k _
-          (hybridView (toCircuit f) fullInterpretation (PRF.label (PRF.atLevel family (k + 1)))
-            (slotTweak _ k) (BitString.ofList f.val.n x) j (keyFn k kc) (permFn kc)
-            (simFillerRows k _ sc) (replyOracle k p.1)))))).map fun b => (b, p.2)) =
-      G (keyFn k kc) (permFn kc) (simFillerRows k _ sc) := by
-    dsimp only [G]
-    rw [← htab, PMF.bind_map]
-    rfl
-  change (BitString.uniformList ((f.val.n + (toCircuit f).size) * (2 * (k + 1) + 1))).bind
-      (fun kc => (BitString.uniformList (simCoinLen k f.val.n (toCircuit f).size)).bind
-        fun sc => _) = _
-  simp only [hstep]
-  have hinner (key) (perm) :
-      (BitString.uniformList (simCoinLen k f.val.n (toCircuit f).size)).bind
-        (fun sc => G key perm (simFillerRows k _ sc)) =
-      (PMF.uniformOfFintype (Row (toCircuit f).topology → BitString (k + 1) × Bool)).bind
-        (G key perm) := by
-    rw [← hfill, PMF.bind_map]
-    rfl
-  simp only [hinner]
-  trans (((BitString.uniformList ((f.val.n + (toCircuit f).size) * (2 * (k + 1) + 1))).map
-      fun kc => ((keyFn k kc : Wire f.val.n (toCircuit f).size × Bool → _),
-        (permFn kc : Wire f.val.n (toCircuit f).size → Bool))).bind
-      fun p => (PMF.uniformOfFintype _).bind (G p.1 p.2))
-  · rw [PMF.bind_map]
-    rfl
-  · rw [uniformList_map_keyFn_permFn, ← Cslib.Probability.PMF.uniformOfFintype_prod]
-    simp only [pmf_norm, G]
+    ProbOracleComp.runWith_sample, hdec, hybViewWord_eq family k f hx, ← htab, ← hfill,
+    PMF.bind_map, Function.comp_def, hrepStep, hkp]
 
 include hf hB in
 /-- **Efficiency of the reduction.** For every family computed in polynomial time, every uniform

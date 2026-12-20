@@ -12,10 +12,10 @@ public import CslibFrontier.Crypto.Computational.TwoStage
 public import CslibFrontier.Crypto.Primitives.Garbling.BinaryToOneHotObliviousness
 public import CslibFrontier.Crypto.Primitives.Garbling.LabelWord
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
-import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
 import CslibFrontier.Foundations.Data.BitString.List.Rows
 import CslibFrontier.Foundations.Data.BitString.ZModTwo
@@ -54,13 +54,14 @@ formalization of [HeathKolesnikovNg2024] Theorem 3 (the full `logrow` lookup-tab
 scheme), [Heath2024] Theorem 4 (general switch systems), or `Scheme.ObvSimSecure` of
 [BellareHoangRogaway2012] (which applies to a full `Garbling.Scheme` with `∀ B ∃ S`).
 
-The certified word reduction `oneHotReduction` checks `x.length = width k + 1 ∧ width k ≤ 2 ^ k`,
-samples `(width k + 1) * (k + 2)` coins for the evaluator's input labels, runs an adaptive
-`OracleComp.iterate` loop over `t < width k` with step tweak `BitString.lowBits k t`, and feeds the
-serialized view word to the adversary's guess stage. Because `width k ≤ 2 ^ k` holds eventually when
-`2 ^ width k` is polynomially bounded, `oneHotReduction` is tweak-unique at every level `k` and
-matches `BinaryToOneHot.reduction` at every parameter with `width k ≤ 2 ^ k`
-(`oneHotObvAdvantage_eq`).
+The certified word reduction `oneHotReduction` checks `x.length = width k + 1 ∧ width k ≤ 2 ^ k`
+and executes the canonical typed reduction `BinaryToOneHot.reduction` through
+`ProbOracleComp.simulate` with `CCR.codec k` and `labelOfWord k`, feeding the serialized view word
+to the adversary's guess stage; uniform strict oracle-PPT efficiency is transferred from a
+word-level `OracleComp.iterate` loop over `t < width k` via stateful-oracle bisimulation. Because
+`width k ≤ 2 ^ k` holds eventually when `2 ^ width k` is polynomially bounded, `oneHotReduction` is
+tweak-unique at every level `k` and matches `BinaryToOneHot.reduction` at every parameter with
+`width k ≤ 2 ^ k` (`oneHotObvAdvantage_eq`).
 
 ## Main definitions
 
@@ -714,11 +715,7 @@ private def StepRel (k t : ℕ) (x : List Bool)
 private theorem take_append_replicate_eq_labelBits (k : ℕ) (raw : List Bool) :
     (raw.take (k + 2) ++ List.replicate (k + 2) false).take (k + 2) =
       labelBits (labelOfWord k raw) := by
-  rw [labelBits_labelOfWord_eq_take]
-  by_cases h : k + 2 ≤ raw.length
-  · rw [List.take_append_of_le_length (by simp [h]), List.take_take, min_self,
-      List.take_append_of_le_length h]
-  · rw [List.take_of_length_le (Nat.le_of_not_ge h)]
+  rw [← labelBits_labelOfWord_eq_take, labelOfWord_take]
 
 private theorem ofList_init (c : ℕ) (x : List Bool) :
     Fin.init (BitString.ofList (c + 2) x) = BitString.ofList (c + 1) x := by

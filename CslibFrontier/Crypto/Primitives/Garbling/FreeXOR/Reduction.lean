@@ -19,9 +19,10 @@ import CslibFrontier.Tactic.RealizePPT
 # The CCR reduction for the privacy of Free-XOR garbling
 
 Library infrastructure (no cited result): the word-level CCR reduction `FreeXOR.prvSimReduction` for
-`FreeXOR.scheme`, compiled through the shared `GateGadget.RedGadget` of
-`CslibFrontier.Crypto.Primitives.Garbling.GateGadget.Reduction` with `numQuery = 8`, together with
-its legality, exact logged query count, fixed-oracle run equality, exact advantage equality and
+`FreeXOR.scheme`, executing the canonical typed `FreeXOR.reduction` through
+`ProbOracleComp.simulate` while transferring uniform strict oracle-PPT efficiency from the shared
+`GateGadget.RedGadget` (`numQuery = 8`) via stateful-oracle bisimulation, together with its
+legality, exact logged query count, fixed-oracle run equality, exact advantage equality and
 oracle-PPT certificate.
 
 The `prv.sim` advantage of an adversary `B` against the simulator `simWord` of
@@ -241,70 +242,6 @@ private theorem redRow_eq_reductionTable (hash : List Bool → List Bool → Lis
   simp only [redRow, inp, colourWord_labelBits]
   exact congrArg (List.zipWith xor _) (congrArg₂ (List.zipWith xor) (hside 0) (hside 1))
 
-private theorem runWith_tabulate_append {P Query R State : Type} [DecidableEq P] [Zero R]
-    (oracle : Query → StateT State PMF R) (q : P → Query) (l₁ l₂ : List P) :
-    ∀ s : State,
-      ProbOracleComp.runWith oracle (ProbOracleComp.tabulate q (l₁ ++ l₂)) s =
-        (ProbOracleComp.runWith oracle (ProbOracleComp.tabulate q l₁) s).bind fun p₁ =>
-          (ProbOracleComp.runWith oracle (ProbOracleComp.tabulate q l₂) p₁.2).map fun p₂ =>
-            (fun x => if x ∈ l₁ then p₁.1 x else p₂.1 x, p₂.2) := by
-  induction l₁ with
-  | nil =>
-    intro s
-    simp only [List.nil_append, ProbOracleComp.tabulate, ProbOracleComp.runWith_pure,
-      PMF.pure_bind, List.not_mem_nil, ↓reduceIte]
-    exact (PMF.map_id _).symm
-  | cons a l₁ ih =>
-    intro s
-    simp only [List.cons_append, ProbOracleComp.tabulate, ProbOracleComp.runWith_bind,
-      ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, PMF.bind_bind, PMF.pure_bind]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨v, s₁⟩ _ => ?_
-    rw [ih s₁, PMF.bind_bind]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨t₁, s₂⟩ _ => ?_
-    simp only [PMF.bind_map, Function.comp_def]
-    refine congrArg (fun fn => PMF.map fn _)
-      (funext fun ⟨t₂, s₃⟩ => Prod.ext (funext fun x => ?_) rfl)
-    by_cases hxa : x = a
-    · subst hxa
-      simp
-    · simp [hxa]
-
-private theorem flatMap_two_length {α β : Type} (f : α → List β) (l : List α)
-    (hf : ∀ a ∈ l, (f a).length = 2) :
-    (l.flatMap f).length = 2 * l.length := by
-  induction l with
-  | nil => simp
-  | cons a l ih =>
-    simp only [List.flatMap_cons, List.length_append, List.length_cons,
-      hf a List.mem_cons_self, ih (fun x hx => hf x (List.mem_cons_of_mem _ hx))]
-    omega
-
-private theorem getElem_flatMap_two {α β : Type} (f : α → List β) (l : List α)
-    (hf : ∀ a ∈ l, (f a).length = 2) (idx : ℕ) (hidx : idx < (l.flatMap f).length) :
-    (l.flatMap f)[idx] =
-      (f (l[idx / 2]'(Nat.div_lt_of_lt_mul (by rwa [← flatMap_two_length f l hf]))))[idx % 2]'(by
-        rw [hf _ (List.getElem_mem _)]; omega) := by
-  induction l generalizing idx with
-  | nil => simp at hidx
-  | cons a l ih =>
-    have ha : (f a).length = 2 := hf a List.mem_cons_self
-    have hl : ∀ x ∈ l, (f x).length = 2 := fun x hx => hf x (List.mem_cons_of_mem _ hx)
-    simp only [List.flatMap_cons]
-    by_cases hlt : idx < (f a).length
-    · rw [List.getElem_append_left hlt]
-      have hlt2 : idx < 2 := ha ▸ hlt
-      have hdiv0 : idx / 2 = 0 := Nat.div_eq_of_lt hlt2
-      have hmod : idx % 2 = idx := Nat.mod_eq_of_lt hlt2
-      simp only [hdiv0, List.getElem_cons_zero, hmod]
-    · rw [List.getElem_append_right (Nat.le_of_not_lt hlt)]
-      have hsub : idx - (f a).length < (l.flatMap f).length := by
-        simp only [List.flatMap_cons, List.length_append] at hidx
-        omega
-      rw [ih hl (idx - (f a).length) hsub]
-      have hdiv : idx / 2 = (idx - (f a).length) / 2 + 1 := by omega
-      have hmod : idx % 2 = (idx - (f a).length) % 2 := by omega
-      simp only [hdiv, List.getElem_cons_succ, hmod]
-
 private theorem runWith_buildView_eq {State : Type} (hash : List Bool → List Bool → List Bool)
     {k : ℕ} (f : ValidCircuit) {x : List Bool} (hx : x.length = f.val.n) (coins : List Bool)
     (oracle : Unit × List Bool → StateT State PMF (List Bool)) (s₀ : State) :
@@ -340,28 +277,14 @@ private theorem runWith_buildView_eq {State : Type} (hash : List Bool → List B
     simp [enumUpTo, garbledSlotEnum, gateBlock, List.take_of_length_le]
   have hmem_enumUpTo_lt {s : ℕ} {p : GarbledSlot C.topology (freeCircuit f)}
       (hp : p ∈ enumUpTo s) : p.fst.fst.val.val < s := by
-    simp only [enumUpTo, List.mem_flatMap] at hp
-    obtain ⟨g, hgmem, hpg⟩ := hp
+    obtain ⟨g, hgmem, hpg⟩ := List.mem_flatMap.mp hp
     obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hgmem
     simp only [List.length_take, List.length_finRange, lt_min_iff] at hi
     dsimp only [gateBlock] at hpg
-    split_ifs at hpg with hfr
+    split_ifs at hpg
     · simp only [List.mem_flatMap, List.mem_range, List.mem_map, List.mem_finRange, true_and] at hpg
-      obtain ⟨_, _, _, rfl⟩ := hpg
-      simpa [List.getElem_take] using hi.1
+      obtain ⟨_, _, _, rfl⟩ := hpg; simpa [List.getElem_take] using hi.1
     · simp at hpg
-  have hmem_enumUpTo_of_lt {s : ℕ} (hs : s ≤ C.size)
-      (p : GarbledSlot C.topology (freeCircuit f)) (hp : p.fst.fst.val.val < s) :
-      p ∈ enumUpTo s := by
-    rcases p with ⟨⟨⟨g, hg⟩, ρ⟩, a⟩
-    refine List.mem_flatMap.mpr ⟨g,
-      List.mem_iff_getElem.mpr ⟨g.val, by simp [hp, g.isLt], by simp⟩, ?_⟩
-    simp only [gateBlock, hg, ↓reduceDIte, List.mem_flatMap, List.mem_range, List.mem_map,
-      List.mem_finRange, true_and]
-    refine ⟨PointPermute.rowIndex ρ, ?_, a, ?_⟩
-    · exact (PointPermute.rowIndex_lt_four (har g) ρ).trans_eq (congrArg (2 ^ ·) (har g).symm)
-    · congr 2
-      exact PointPermute.testBit_rowIndex_of_eq_two (har g) ρ
   let blk (O' : GarbledSlot C.topology (freeCircuit f) → BitString (k + 1) × Bool)
       (g : Fin C.size) : List Bool :=
     if hg : freeCircuit f g = false then
@@ -379,20 +302,19 @@ private theorem runWith_buildView_eq {State : Type} (hash : List Bool → List B
         (congrArg (A (.gate g') + ·) (Finset.sum_congr rfl fun a _ => ?_)))
       have hmem : (⟨garbledRowOf C.topology g' hfg' i.val, a⟩ :
           GarbledSlot C.topology (freeCircuit f)) ∈ enumUpTo g.val :=
-        hmem_enumUpTo_of_lt g.isLt.le _ hg'
+        List.mem_flatMap.mpr ⟨g', List.mem_iff_getElem.mpr ⟨g'.val, by simp [hg'],
+          by simp⟩, by simp only [gateBlock, hfg', ↓reduceDIte, List.mem_flatMap, List.mem_range,
+          List.mem_map, List.mem_finRange, true_and]; exact ⟨i.val, by rw [har g']; exact i.isLt,
+          a, rfl⟩⟩
       simp [hmem]
     · rfl
-  let typedLoop (s : ℕ) :
-      ProbOracleComp (fun _ : CCR.Query (BitString (k + 1)) (BitString k) =>
-        BitString (k + 1) × Bool)
-        (GarbledSlot C.topology (freeCircuit f) → BitString (k + 1) × Bool) :=
-    ProbOracleComp.tabulate qFn (enumUpTo s)
+  let typedLoop (s : ℕ) :=
+    ProbOracleComp.tabulate (R := BitString (k + 1) × Bool) qFn (enumUpTo s)
   let typedStep (g : Fin C.size)
       (t₁ : GarbledSlot C.topology (freeCircuit f) → BitString (k + 1) × Bool) :=
     (fun t₂ p => if p ∈ enumUpTo g.val then t₁ p else t₂ p) <$>
       ProbOracleComp.tabulate qFn (gateBlock g)
-  rw [← henum_eq]
-  rw [(redGadget hash).runWith_buildView (P := GarbledSlot C.topology (freeCircuit f)) f
+  rw [← henum_eq, (redGadget hash).runWith_buildView (P := GarbledSlot C.topology (freeCircuit f)) f
     (size_toCircuit f) x coins (CCR.keyOnlyEmbed _ _) oracle
     (leftW := fun g => C.topology.wires g (Fin.cast (har g).symm 0))
     (rightW := fun g => C.topology.wires g (Fin.cast (har g).symm 1))
@@ -401,22 +323,18 @@ private theorem runWith_buildView_eq {State : Type} (hash : List Bool → List B
     (fun g => by simpa using PointPermute.toNat_wires_toCircuit f g (Fin.cast (har g).symm 0))
     (fun g => by simpa using PointPermute.toNat_wires_toCircuit f g (Fin.cast (har g).symm 1))
     (toNat_outputs_toCircuit f) (fun w => by rw [trace_toCircuit, BitString.ofFn_ofList hx])
-    (fun _ i => propagate_input C.isOrdered_topology (freeCircuit f) (simBaseLabels k coins) i)
+    (fun i => propagate_input C.isOrdered_topology (freeCircuit f) (simBaseLabels k coins) i)
     (fun s => by simp [typedLoop, enumUpTo, ProbOracleComp.tabulate])
     (fun g s => by
       have happ : enumUpTo (g.val + 1) = enumUpTo g.val ++ gateBlock g := by
-        simp only [enumUpTo, List.take_add_one,
-          List.getElem?_eq_getElem (by simp [C, g.isLt] : g.val < (List.finRange C.size).length),
-          List.getElem_finRange, Option.toList_some, List.flatMap_append, List.flatMap_cons,
-          List.flatMap_nil, List.append_nil]
-        congr 2
-      simp only [typedLoop, typedStep, happ, runWith_tabulate_append, ProbOracleComp.runWith_map]
+        simp [enumUpTo, List.take_add_one, C, g.isLt]
+      simp only [typedLoop, typedStep, happ, ProbOracleComp.runWith_tabulate_append,
+        ProbOracleComp.runWith_map]
       rfl)
     (fun g t hfr => by
       have hfg : freeCircuit f g = true := hfeq g ▸ hfr
-      have hgb : gateBlock g = [] := by simp [gateBlock, hfg]
       refine ⟨fun p => if p ∈ enumUpTo g.val then t p else 0,
-        fun s => by simp [typedStep, hgb, ProbOracleComp.tabulate],
+        fun s => by simp [typedStep, gateBlock, hfg, ProbOracleComp.tabulate],
         fun _ _ => rfl, fun g' hg' => hblk_lt hg' t 0,
         (propagate_gate_of_free C.isOrdered_topology _ hfg).trans
           (by rw [← Fin.sum_congr' _ (har g).symm, Fin.sum_univ_two])⟩)
@@ -425,51 +343,39 @@ private theorem runWith_buildView_eq {State : Type} (hash : List Bool → List B
       have hcoin : BitString.listRow (k + 2) (f.val.n + g) coins = labelBits (A (.gate g)) := by
         simp [A, propagate_gate_of_not_free C.isOrdered_topology _ hfr, simBaseLabels,
           labelBits_labelOfWord (BitString.length_listRow _ _ _)]
-      let rowBlock (i : ℕ) : List (GarbledSlot C.topology (freeCircuit f)) :=
-        (List.finRange (C.topology.arity g)).map fun a =>
-          ⟨⟨⟨g, hfr⟩, fun b => i.testBit (C.topology.arity g - 1 - b.val)⟩, a⟩
-      have hrowLen (i : ℕ) : (rowBlock i).length = 2 := by simp [rowBlock, C, har g]
-      have hgb_eq : gateBlock g = (List.range (2 ^ C.topology.arity g)).flatMap rowBlock := by
-        simp [gateBlock, hfr, rowBlock]
-      have hgb_len : (gateBlock g).length = 8 := by
-        rw [hgb_eq, flatMap_two_length rowBlock _ (fun i _ => hrowLen i), List.length_range, har g]
-        rfl
-      have hgb_get : ∀ (j : ℕ) (hj : j < (gateBlock g).length),
-          (gateBlock g)[j] = ⟨garbledRowOf C.topology g hfr (j / 2),
-            Fin.cast (har g).symm ⟨j % 2, Nat.mod_lt _ (by decide)⟩⟩ := by
-        intro j hj
-        simp only [hgb_eq, getElem_flatMap_two rowBlock _ (fun i _ => hrowLen i),
-          rowBlock, List.getElem_map, List.getElem_range, List.getElem_finRange]
-        rfl
-      have hgb_nodup : (gateBlock g).Nodup :=
-        List.nodup_iff_injective_getElem.mpr fun j₁ j₂ heq => Fin.ext (by
-          have hlt1 : j₁.val < 8 := hgb_len ▸ j₁.isLt
-          have hlt2 : j₂.val < 8 := hgb_len ▸ j₂.isLt
-          dsimp only at heq
-          rw [hgb_get j₁.val j₁.isLt, hgb_get j₂.val j₂.isLt] at heq
-          have hmod : j₁.val % 2 = j₂.val % 2 :=
-            congrArg (fun p : GarbledSlot C.topology (freeCircuit f) => p.2.val) heq
-          have hdiv : j₁.val / 2 = j₂.val / 2 := by
-            have := congrArg (fun p : GarbledSlot C.topology (freeCircuit f) =>
-              PointPermute.rowIndex p.1.2) heq
-            simpa only [garbledRowOf, C, PointPermute.rowIndex_testBit_of_eq_two (har g)
-              (by omega : j₁.val / 2 < 4), PointPermute.rowIndex_testBit_of_eq_two (har g)
-              (by omega : j₂.val / 2 < 4)] using this
-          omega)
-      let upd (tbl : GarbledSlot C.topology (freeCircuit f) → BitString (k + 1) × Bool) :
-          GarbledSlot C.topology (freeCircuit f) → BitString (k + 1) × Bool :=
-        fun p => if p ∈ enumUpTo g.val then t p else tbl p
-      refine ⟨gateBlock g, qFn, upd, hgb_nodup, hgb_len,
+      let slotOf (j : Fin 8) : GarbledSlot C.topology (freeCircuit f) :=
+        ⟨garbledRowOf C.topology g hfr (j.val / 2),
+          Fin.cast (har g).symm ⟨j.val % 2, Nat.mod_lt _ (by decide)⟩⟩
+      have hgb_ofFn : gateBlock g = List.ofFn slotOf := by
+        have h2 {α : Type} (a : ℕ) (ha : a = 2) (F : ℕ → Fin a → α) :
+            ((List.range (2 ^ a)).flatMap fun i => (List.finRange a).map (F i)) =
+              List.ofFn fun j : Fin 8 =>
+                F (j.val / 2) (Fin.cast ha.symm ⟨j.val % 2, Nat.mod_lt _ (by decide)⟩) := by
+          subst ha
+          simp [List.range_succ, List.finRange_succ, List.ofFn_succ]
+        simpa only [gateBlock, hfr, ↓reduceDIte, slotOf, garbledRowOf] using
+          h2 (C.topology.arity g) (har g) _
+      have hgb_len : (gateBlock g).length = 8 := by rw [hgb_ofFn, List.length_ofFn]
+      have hgb_nodup : (gateBlock g).Nodup := by
+        rw [hgb_ofFn, List.nodup_ofFn]
+        intro j₁ j₂ heq
+        have h2 : j₁.val % 2 = j₂.val % 2 := congrArg (·.2.val) heq
+        have h1 := congrArg (fun p : GarbledSlot C.topology (freeCircuit f) =>
+          PointPermute.rowIndex p.1.2) heq
+        dsimp only [slotOf, garbledRowOf, C] at h1
+        rw [PointPermute.rowIndex_testBit_of_eq_two (har g) (by omega : j₁.val / 2 < 4),
+          PointPermute.rowIndex_testBit_of_eq_two (har g) (by omega : j₂.val / 2 < 4)] at h1
+        exact Fin.ext (by omega)
+      refine ⟨gateBlock g, qFn, fun tbl p => if p ∈ enumUpTo g.val then t p else tbl p, hgb_len,
         fun s => by simp only [typedStep, ProbOracleComp.runWith_map]; rfl,
         fun j hj => ?_, fun rs => ?_, fun tbl => ?_⟩
       · have hj8 : j < 8 := hgb_len ▸ hj
-        rw [hgb_get j hj]
+        simp only [hgb_ofFn, List.getElem_ofFn, slotOf]
         refine ⟨?_, ?_, ?_⟩
         · rcases Nat.mod_two_eq_zero_or_one j with hs | hs <;>
           · simp only [redGadget, hs, one_ne_zero, ↓reduceIte, take_labelBits, CCR.keyOnlyEmbed,
               Function.Embedding.coeFn_mk, qFn, reductionQuery]
-            rw [labelBits_apply]
-            rfl
+            rw [labelBits_apply]; rfl
         · refine ((ofFn_slotTweak_garbledRowOf f k g hfr (by omega : j / 2 < 4) _).trans ?_).symm
           simp only [PointPermute.tweak, redGadget, Fin.cast]
           exact congrArg (BitString.lowBits k) (by omega)
@@ -477,35 +383,27 @@ private theorem runWith_buildView_eq {State : Type} (hash : List Bool → List B
           have hf₁ := flipped_eq_xor f A g hfr (j / 2) 1
           simp only [Fin.val_zero, Fin.val_one, Nat.sub_zero, Nat.sub_self] at hf₀ hf₁
           simp only [redGadget, colourWord_labelBits, getD_truthTable, CCR.keyOnlyEmbed,
-            Function.Embedding.coeFn_mk, qFn, reductionQuery, C]
-          rw [← hf₀, ← hf₁]
+            Function.Embedding.coeFn_mk, qFn, reductionQuery, C, ← hf₀, ← hf₁]
           refine congrArg₂ and (isFirst_two (har g) _ ⟨j % 2, Nat.mod_lt _ (by decide)⟩).symm ?_
           dsimp only [rowBit, GarbledRow.gate, garbledRowOf]
           erw [fullInterpretation_lines_toCircuit f g]
           rfl
-      · dsimp only
-        refine ⟨by simp [redGadget, gadget, hcoin], ?_⟩
+      · refine ⟨by simp [redGadget, gadget, hcoin], ?_⟩
         simp only [redGadget, gadget, ↓reduceIte, hcoin, List.map_range_eq_ofFn, blk, hfr,
           ↓reduceDIte]
         refine congrArg (List.flatten ∘ List.ofFn) (funext fun i =>
           redRow_eq_reductionTable hash f g hfr A _ _ _ _ _ rs (fun i' s' => ?_) i)
-        let slot : GarbledSlot C.topology (freeCircuit f) :=
-          ⟨garbledRowOf C.topology g hfr i'.val, Fin.cast (har g).symm s'⟩
-        have hjlt : 2 * i'.val + s'.val < (gateBlock g).length := by rw [hgb_len]; omega
-        have hp_eq : (gateBlock g)[2 * i'.val + s'.val] = slot := by
-          rw [hgb_get _ hjlt]
+        have hp_eq : (gateBlock g)[2 * i'.val + s'.val]'(by rw [hgb_len]; omega) =
+            ⟨garbledRowOf C.topology g hfr i'.val, Fin.cast (har g).symm s'⟩ := by
+          simp only [hgb_ofFn, List.getElem_ofFn, slotOf]
           refine Sigma.ext (congrArg (garbledRowOf C.topology g hfr) (by omega))
-            (heq_of_eq (Fin.ext (by
-              have hmod : (2 * i'.val + s'.val) % 2 = s'.val := by omega
-              simp only [hmod]
-              rfl)))
-        have hnot : slot ∉ enumUpTo g.val := fun hmem =>
-          Nat.lt_irrefl g.val (hmem_enumUpTo_lt hmem)
-        have hmem : slot ∈ gateBlock g := hp_eq ▸ List.getElem_mem hjlt
-        have hidx : (gateBlock g).idxOf slot = 2 * i'.val + s'.val := by
-          rw [← hp_eq, hgb_nodup.idxOf_getElem]
-        dsimp only [C, slot] at hnot hmem hidx
-        simp only [upd, hnot, ↓reduceIte, hmem, hidx]
+            (heq_of_eq (congrArg (Fin.cast (har g).symm)
+              (Fin.ext (show (2 * i'.val + s'.val) % 2 = s'.val by omega))))
+        have hnot : (⟨garbledRowOf C.topology g hfr i'.val, Fin.cast (har g).symm s'⟩ :
+            GarbledSlot C.topology (freeCircuit f)) ∉ enumUpTo g.val :=
+          fun hmem => Nat.lt_irrefl g.val (hmem_enumUpTo_lt hmem)
+        simp only [C, hnot, ↓reduceIte]
+        rw [← hp_eq, ite_eq_left (List.getElem_mem _), hgb_nodup.idxOf_getElem]
       · exact ⟨fun _ _ => rfl, fun g' hg' => hblk_lt hg' t tbl⟩) s₀]
   refine congrArg (fun fn => PMF.map fn _) (funext fun ⟨O', s⟩ => Prod.ext ?_ rfl)
   simp only [viewWord, FreeXOR.reductionView, encodeFn, PrvView.mk.injEq, true_and]
@@ -536,8 +434,7 @@ private theorem runWith_prvSimReductionWord_eq {σ State : Type}
         fun q s' => (oracle ((CCR.codec k).encodeQuery (CCR.keyOnlyEmbed _ _ q)) s').map
           fun p => (labelOfWord k p.1, p.2) := by
       funext q s'
-      rw [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]
-      rfl
+      exact (ProbOracleComp.runWith_map ..).trans (by rw [ProbOracleComp.runWith_query]; rfl)
     rw [← uniformList_map_labelOfWord_equiv (wireEquiv query.fn) k, PMF.bind_map]
     refine Probability.PMF.bind_congr_on_support _ _ _ fun coins _ => ?_
     simp only [Function.comp_def, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, hdec]

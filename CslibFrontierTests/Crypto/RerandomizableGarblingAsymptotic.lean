@@ -382,24 +382,25 @@ theorem xorToyFamily_explainRerandSecure :
     (fun _ _ p q L _ _ _ => (xorWords_assoc L p q).symm)
     xorToyFamily_rerandPrivacy
 
--- Direct PPT certificates on finite `toFinite` slices for all three explainability reductions.
+-- Direct PPT certificates on finite `toFinite` slices for all three explainability reductions
+-- (using single-stage PPT distinguishers and unfolding the exposed `encFiniteRerandView`).
 example {σ : Type} {encσ : σ ↪ List Bool}
-    {D₁ : ℕ → TwoStage Unit (Query Bool) (Option WordExplainGbView) Bool σ}
-    {D₂ : ℕ → TwoStage Unit (Query Bool) (Option WordExplainRerandView) Bool σ}
-    (hD₁ : TwoStage.IsPPT encUnit (encQuery Bool encBool) (encSilentOption encWordExplainGbView)
-      encBool encσ D₁)
-    (hD₂ : TwoStage.IsPPT encUnit (encQuery Bool encBool) (encSilentOption encWordExplainRerandView)
-      encBool encσ D₂) :
+    {D₁ : ℕ → σ → WordExplainGbView → ProbComp Bool}
+    {D₂ : ℕ → σ → WordExplainRerandView → ProbComp Bool}
+    (hD₁ : IsPPTOn (encProd encUnary (encProd encσ encWordExplainGbView)) encBool
+      (fun p => D₁ p.1 p.2.1 p.2.2))
+    (hD₂ : IsPPTOn (encProd encUnary (encProd encσ encWordExplainRerandView)) encBool
+      (fun p => D₂ p.1 p.2.1 p.2.2)) :
     IsPPTOn (xorToyFamily.encFiniteRerandView encBool encσ) encBool
         (fun ⟨k, f, st, v⟩ => (xorToyFamily.toFinite k f).explainGbReduction ()
-          (fun view => (D₁ k).guess st (some (xorToyFamily.toWordExplainGbView view))) v) ∧
+          (fun view => D₁ k st (xorToyFamily.toWordExplainGbView view)) v) ∧
       IsPPTOn (xorToyFamily.encFiniteRerandView encBool encσ) encBool
         (fun ⟨k, f, st, v⟩ => (xorToyFamily.toFinite k f).explainRerandReductionLeft
           (xorToyFamily.toFiniteInvertible xorToyInvertible k f) ()
-          (fun view => (D₂ k).guess st (some (xorToyFamily.toWordExplainRerandView view))) v) ∧
+          (fun view => D₂ k st (xorToyFamily.toWordExplainRerandView view)) v) ∧
       IsPPTOn (xorToyFamily.encFiniteRerandView encBool encσ) encBool
         (fun ⟨k, f, st, v⟩ => (xorToyFamily.toFinite k f).explainRerandReductionRight ()
-          (fun view => (D₂ k).guess st (some (xorToyFamily.toWordExplainRerandView view))) v) :=
+          (fun view => D₂ k st (xorToyFamily.toWordExplainRerandView view)) v) :=
   ⟨xorToyFamily.isPPTOn_explainGbReduction xorToyFamily_isEfficient hD₁,
     xorToyFamily.isPPTOn_explainRerandReductionLeft xorToyRC xorToyInvertible
       xorToyFamily_isEfficient
@@ -407,6 +408,13 @@ example {σ : Type} {encσ : σ ↪ List Bool}
         |>.prod ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.snd _ _)))
         |>.comp (ComputableInPolyTime.snd _ _)) hD₂,
     xorToyFamily.isPPTOn_explainRerandReductionRight xorToyFamily_isEfficient hD₂⟩
+
+example {σ : Type} (encσ : σ ↪ List Bool) (k : ℕ) (f : Bool) (st : σ)
+    (v : (xorToyFamily.toFinite k f).RerandView) :
+    xorToyFamily.encFiniteRerandView encBool encσ ⟨k, f, st, v⟩ =
+      encProd encUnary (encProd encBool (encProd encσ encWordRerandView))
+        (k, f, st, xorToyFamily.toWordRerandView v) :=
+  rfl
 
 /-! ### External-module projection witnesses for `toFiniteRC` and `toFiniteInvertible` -/
 

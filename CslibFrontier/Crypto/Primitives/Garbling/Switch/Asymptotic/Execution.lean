@@ -34,9 +34,9 @@ simulator `switchSimWord` and the word-level oracle gate loop `runWordSwitchGate
   with typed transitions.
 * `switchSimWord`, `isPPTOn_switchSimWord`, and `eval_switchSimWord`: PPT control-bit-conditioned
   word simulator matching `wordViewOf` applied to typed `Switch.simulate`.
-* `runWordSwitchGates`, `isCostBounded_runWordSwitchGates`, `isOraclePPT_runWordSwitchGates`, and
-  `eval_runWordSwitchGates`: tweak-bounded, oracle-PPT gate loop matching typed
-  `Switch.reduceGates`.
+* `runWordSwitchGates`, `isCostBounded_runWordSwitchGates`, `isOraclePPT_runWordSwitchGates`,
+  `runWith_runWordSwitchGates`, and `eval_runWordSwitchGates`: tweak-bounded, oracle-PPT gate loop
+  matching typed `Switch.reduceGates` against both stateful and fixed oracles.
 
 ## Main definitions
 
@@ -51,8 +51,9 @@ simulator `switchSimWord` and the word-level oracle gate loop `runWordSwitchGate
   `Cslib.Crypto.Garbling.Switch.eval_switchSimWord`: PPT contract and exact law of `switchSimWord`.
 * `Cslib.Crypto.Garbling.Switch.isCostBounded_runWordSwitchGates`,
   `Cslib.Crypto.Garbling.Switch.isOraclePPT_runWordSwitchGates`,
+  `Cslib.Crypto.Garbling.Switch.runWith_runWordSwitchGates`,
   `Cslib.Crypto.Garbling.Switch.eval_runWordSwitchGates`: tweak bound, oracle-PPT contract, and
-  exact law of `runWordSwitchGates`.
+  stateful/fixed-oracle laws of `runWordSwitchGates`.
 -/
 
 public section

@@ -443,7 +443,8 @@ noncomputable def reduceM (H : MixedModulusHash T μ ℓ) (tw : ℕ → T) :
   | _, _, k, .mul c a next, A, V => reduceM H tw (k + 1) next
       (Env.cons (c • A.get a) A) (Env.cons (c * V.get a) V)
   | _, _, k, @MixedModulusCircuit.proj _ _ _ _ _ i _ a φ next, A, V => do
-    let u ← queryRows H (tw k) (A.get a) (V.get a) φ ((List.range (μ i)).map Nat.cast)
+    let u ← queryRows H (tw k) (A.get a) (V.get a) φ
+      ((List.range (Fintype.card (ZMod (μ i)))).map Nat.cast)
     let G := reduceRows u ((A.get a).2 - V.get a)
     let N ← reduceM H tw (k + 1) next (Env.cons G.2 A) (Env.cons (φ (V.get a)) V)
     return ((G.1, N.1), N.2)
@@ -591,7 +592,7 @@ theorem interpret_reduceM (f : (q : T × CCRInput μ ℓ) → Label μ ℓ q.2.t
   | @proj _ _ i _ a φ next ih =>
     have hmem (x : ZMod (μ i)) : x ∈ (List.range (μ i)).map (Nat.cast : ℕ → ZMod (μ i)) :=
       List.mem_map.mpr ⟨x.val, List.mem_range.mpr x.val_lt, ZMod.natCast_zmod_val x⟩
-    simp only [reduceM, reduceWith, OracleComp.interpret_bind, interpret_queryRows,
+    simp only [reduceM, ZMod.card, reduceWith, OracleComp.interpret_bind, interpret_queryRows,
       hmem, ite_true, pure_bind, ih, OracleComp.interpret_pure]
 
 omit [Fintype ι] [DecidableEq ι] [∀ i, NeZero (μ i)] in
@@ -880,7 +881,7 @@ private theorem goodQueries_append (tw : ℕ → T) (k n : ℕ) {i j : ι} (W : 
     · exact absurd h1.symm (hsep q' hq' q hq)
     · exact h₂.2 q hq q' hq' hkey
 
-private theorem goodQueries_reduceM (H : MixedModulusHash T μ ℓ)
+private theorem goodQueries_reduceM [∀ i, NeZero (μ i)] (H : MixedModulusHash T μ ℓ)
     (tw : ℕ → T) {Γ Θ : List ι} (k : ℕ) (C : MixedModulusCircuit μ (Projection μ) Γ Θ)
     (A : Env (Label μ ℓ) Γ) (V : Env (Residue μ) Γ) (htw : Set.InjOn tw (Set.Ico k (k + C.size)))
     {requests : List (ℕ ⊕ (T × CCRInput μ ℓ))} {N : Tables ℓ C × Env (Label μ ℓ) Θ}

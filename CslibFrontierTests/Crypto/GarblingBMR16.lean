@@ -408,7 +408,7 @@ theorem proj3To2C_reduction_isRun_same_tweak :
   obtain ⟨r_q, u, h_q, hmem⟩ := exists_isRun_queryRows toyH (tw 0) (A.get .here) (x₀.get .here)
     φ ((List.range (μ 1)).map Nat.cast)
   have hredM : ∃ N, IsRun (reduceM toyH tw 0 proj3To2C A x₀) r_q N := by
-    simp only [proj3To2C, reduceM, pure_bind]
+    simp only [proj3To2C, reduceM, ZMod.card, pure_bind]
     exact ⟨_, isRun_bind_pure h_q⟩
   obtain ⟨N, hN⟩ := hredM
   have h_red : IsRun (reduction toyH tw proj3To2C x₀ fun _ => pure false) (r₁ ++ r_q) false := by
