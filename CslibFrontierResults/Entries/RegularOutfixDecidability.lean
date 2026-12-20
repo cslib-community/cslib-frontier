@@ -37,7 +37,7 @@ register_result "regular-bifix-outfix-decidability" where
     disjunction via isNPSCode_iff_of_four_le. Outfix-freeness goes through \
     isOutfixFree_accepts_iff, a state-reachability condition on M and on the product M.inter M; \
     uniformity goes through exists_forall_length_eq_accepts_iff, a reachability condition on \
-    pairDFA M, two copies of M reading a word of letter pairs. The table lists L_u as decidable \
+    zipDFA M, two copies of M reading a word of letter pairs. The table lists L_u as decidable \
     'always'; only the regular-language instance is formalized. The formalization does not \
     construct automata for the table's language conditions. The \
     table's entries for other language classes, including the linear languages, are not \

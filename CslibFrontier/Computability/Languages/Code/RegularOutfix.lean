@@ -29,7 +29,7 @@ leads to a state `q` such that a common word `w` leads both `p` and `q` to accep
 (`isOutfixFree_accepts_iff`).
 
 `M.accepts` fails to be uniform exactly when it contains words `w` and `v a t` with
-`|w| = |v|`. The automaton `pairDFA M` runs two copies of `M` on a word of letter pairs, so it
+`|w| = |v|`. The automaton `zipDFA M` runs two copies of `M` on a word of letter pairs, so it
 reads `w` and `v` simultaneously (`exists_forall_length_eq_accepts_iff`).
 
 ## Main results
@@ -87,13 +87,13 @@ theorem isOutfixFree_accepts_iff :
 
 /-- Two copies of `M` running side by side on a word of letter pairs: the first copy reads the
 first components and the second copy the second components. -/
-@[expose] def pairDFA : DFA (α × α) (σ × σ) where
+@[expose] def zipDFA : DFA (α × α) (σ × σ) where
   step s ab := (M.step s.1 ab.1, M.step s.2 ab.2)
   start := (M.start, M.start)
   accept := {s | s.1 ∈ M.accept ∧ s.2 ∈ M.accept}
 
-theorem evalFrom_pairDFA (p q : σ) (l : List (α × α)) :
-    (pairDFA M).evalFrom (p, q) l =
+theorem evalFrom_zipDFA (p q : σ) (l : List (α × α)) :
+    (zipDFA M).evalFrom (p, q) l =
       (M.evalFrom p (l.map Prod.fst), M.evalFrom q (l.map Prod.snd)) := by
   induction l generalizing p q with
   | nil => rfl
@@ -102,11 +102,11 @@ theorem evalFrom_pairDFA (p q : σ) (l : List (α × α)) :
 /-- All words of `M.accepts` have the same length iff no word of letter pairs leads the first copy
 of `M` to acceptance and the second copy to a state that accepts some nonempty word. -/
 theorem exists_forall_length_eq_accepts_iff :
-    (∃ n, ∀ w ∈ M.accepts, w.length = n) ↔ ¬ReachesFrom (pairDFA M) (M.start, M.start)
+    (∃ n, ∀ w ∈ M.accepts, w.length = n) ↔ ¬ReachesFrom (zipDFA M) (M.start, M.start)
       (fun s => s.1 ∈ M.accept ∧ ∃ a : α, ReachesFrom M (M.step s.2 a) (· ∈ M.accept)) := by
   constructor
   · rintro ⟨n, hn⟩ ⟨l, hl⟩
-    rw [evalFrom_pairDFA] at hl
+    rw [evalFrom_zipDFA] at hl
     obtain ⟨hw, a, t, hv⟩ := hl
     have hv' : l.map Prod.snd ++ a :: t ∈ M.accepts := by
       rw [mem_accepts, eval, evalFrom_of_append, evalFrom_cons]
@@ -122,7 +122,7 @@ theorem exists_forall_length_eq_accepts_iff :
       obtain ⟨a, t, ht⟩ := List.exists_cons_of_ne_nil (l := v.drop w.length)
         (by rw [Ne, List.drop_eq_nil_iff]; omega)
       refine h ⟨w.zip (v.take w.length), ?_⟩
-      rw [evalFrom_pairDFA, List.map_fst_zip (by simp; omega), List.map_snd_zip (by simp)]
+      rw [evalFrom_zipDFA, List.map_fst_zip (by simp; omega), List.map_snd_zip (by simp)]
       refine ⟨hw, a, t, ?_⟩
       rw [← evalFrom_cons, ← ht, ← evalFrom_of_append, List.take_append_drop]
       exact hv
