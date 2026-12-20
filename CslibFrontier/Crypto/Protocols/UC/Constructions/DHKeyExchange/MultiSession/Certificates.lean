@@ -1008,9 +1008,6 @@ private theorem dhMultiChallenge_party_isOraclePPTOn (F : DecodablePrimeOrderGro
           (.inl (party.queryDecoder.decode p.1.2.1.2)) (wc.decode p.1.2.2)) := by
   let party := keGroupMultiPartyPort F descDecoder sidDecoder
   have := computable_dhChallengeAllocTriple_triples F descDecoder encSID
-  let : Finite KeGroupInput :=
-    Finite.of_injective (fun i : KeGroupInput => match i with | .params => false | .key => true)
-      (by rintro (_ | _) (_ | _) h <;> cases h <;> rfl)
   have htrDesc := computable_dhMultiTriples_desc F descDecoder
   have : ComputableInPolyTime
       (fun x : DhMultiTriples F => (some (Sum.inl x.desc) : Option (F.Desc ⊕ List Bool)))

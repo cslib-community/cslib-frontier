@@ -57,8 +57,6 @@ public section
 
 namespace Cslib.Crypto.Protocols.UC
 
-open scoped DuplexState
-
 attribute [local grind =] assocGet_assocSet_self assocGet_assocSet_ne
   Function.update_self Function.update_of_ne
 
