@@ -53,15 +53,19 @@ const V = (() => {
         ta.style.position = "fixed";
         ta.style.opacity = "0";
         document.body.appendChild(ta);
-        ta.select();
-        const ok = document.execCommand("copy");
-        ta.remove();
-        if (!ok) throw new Error("Copy command rejected");
+        try {
+          ta.select();
+          const ok = document.execCommand("copy");
+          if (!ok) throw new Error("Copy command rejected");
+        } finally {
+          ta.remove();
+        }
       }
       btn.textContent = "Copied!";
     } catch (_e) {
       btn.textContent = "Copy failed";
     }
+    if (btn._copyTimer) clearTimeout(btn._copyTimer);
     btn._copyTimer = setTimeout(() => {
       btn.textContent = btn.dataset.origText;
       btn._copyTimer = null;

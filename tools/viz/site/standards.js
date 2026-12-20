@@ -727,7 +727,7 @@
       if (pg && !seenStdLabs.has(pg[0])) {
         seenStdLabs.add(pg[0]);
         links.push(
-          `<a href="${esc(V.siteUrl("playground/#lab=" + encodeURIComponent(pg[0])))}">▶ Open in Playground (${esc(pg[1])})</a>`
+          `<a href="${esc(V.siteUrl("playground/index.html#lab=" + encodeURIComponent(pg[0])))}">▶ Open in Playground (${esc(pg[1])})</a>`
         );
       }
     });

@@ -219,6 +219,24 @@ class EditionsHelperTests(unittest.TestCase):
                 "theorem abs_bound (x : Nat) :\n"
                 "    |x| = |x| := by\n"
                 "  rfl\n"
+                "\n"
+                "/-- Continuation line starting with `|...|` proved by equation-compiler arms. -/\n"
+                "theorem abs_eq_arm_bound :\n"
+                "    ∀ n : Nat,\n"
+                "    |n| ≤ n\n"
+                "  | 0 => Nat.le_refl 0\n"
+                "  | k + 1 => Nat.le_refl (k + 1)\n"
+                "\n"
+                "/-- Continuation line starting with spaced `| x |` proved by equation-compiler arms. -/\n"
+                "theorem abs_spaced_eq_arm :\n"
+                "    ∀ n : Nat,\n"
+                "    | n | ≤ n\n"
+                "  | 0 => Nat.le_refl 0\n"
+                "  | k + 1 => Nat.le_refl (k + 1)\n"
+                "\n"
+                '/-- Multi-line docstring with an English "wrapped\n'
+                'quotation" ending on the closing line before -/\n'
+                "theorem quote_doc_theorem (n : Nat) : n = n := rfl\n"
                 "end Cslib.Graph\n",
                 encoding="utf-8",
             )
@@ -232,6 +250,9 @@ class EditionsHelperTests(unittest.TestCase):
                 (mod, "Cslib.Graph.i2osp"),
                 (mod, "Cslib.Graph.twoPhase_spec"),
                 (mod, "Cslib.Graph.abs_bound"),
+                (mod, "Cslib.Graph.abs_eq_arm_bound"),
+                (mod, "Cslib.Graph.abs_spaced_eq_arm"),
+                (mod, "Cslib.Graph.quote_doc_theorem"),
             ]
             sigs = editions.extract_decl_sigs(
                 repo, lib, pairs, max_sig_chars=300, include_doc=True,
@@ -276,6 +297,27 @@ class EditionsHelperTests(unittest.TestCase):
             self.assertIn("|x| = |x|", sig)
             self.assertNotIn("rfl", sig)
 
+            # Continuation line starting with `|...|` before equation-compiler `| 0 => ...` arms
+            # must NOT truncate the conclusion at `|...|`, and must stop before `| 0 => ...`.
+            line, sig, _ = sigs[f"{mod}:Cslib.Graph.abs_eq_arm_bound"]
+            self.assertIn("|n| ≤ n", sig)
+            self.assertNotIn("| 0 =>", sig)
+            self.assertNotIn("Nat.le_refl", sig)
+
+            line, sig, _ = sigs[f"{mod}:Cslib.Graph.abs_spaced_eq_arm"]
+            self.assertIn("| n | ≤ n", sig)
+            self.assertNotIn("| 0 =>", sig)
+
+            # Simulate `api-docs.db` pointing at a `/-- ... -/` line whose closing line has an
+            # odd number of `"` prose quotation marks before `-/`.
+            doc_start = lib.decl_map["Cslib.Graph.quote_doc_theorem"][2] - 2
+            lib.decl_map["Cslib.Graph.quote_doc_theorem"] = (mod, "t", doc_start)
+            ex = rm.TheoremExtractor(repo, lib)
+            q_info = ex.extract("Cslib.Graph.quote_doc_theorem", mod)
+            self.assertEqual(q_info.get("line"), doc_start + 2)
+            self.assertEqual(q_info.get("sig"), "theorem quote_doc_theorem (n : Nat) : n = n")
+            self.assertNotIn("/--", q_info.get("sig") or "")
+
             # Truncation strictly obeys max_sig_chars
             short = editions.extract_decl_sigs(
                 repo,
@@ -291,50 +333,74 @@ class EditionsHelperTests(unittest.TestCase):
             self.assertEqual(editions.extract_decl_sigs(repo, None, [(key, key)]), {})
 
     def test_live_repo_signature_regressions_fixed(self):
-        """Spot-check previously failing live-repo declarations (inline attrs + eq compiler)."""
+        """Spot-check live-repo declarations dynamically (no hardcoded line numbers)."""
         targets = [
             (
                 "CslibFrontier/Crypto/Computational/SIS/MLKEM/CiphertextEncoding.lean",
                 "Cslib.Crypto.MLKEM.ciphertextByteLength_mlkem768",
-                81,
                 "ciphertextByteLength_mlkem768",
                 ("rfl", "mlkem1024"),
             ),
             (
                 "CslibFrontier/Computability/Complexity/Classes/AverageCase/Distributional.lean",
                 "Cslib.Complexity.AvgP",
-                145,
                 "def AvgP",
                 ("HeurP",),
             ),
             (
                 "CslibFrontier/Crypto/Primitives/ByteString/BigEndian.lean",
                 "Cslib.Crypto.i2osp",
-                64,
                 "def i2osp",
                 ("=>", "os2ip"),
             ),
             (
                 "CslibFrontier/Algorithms/Lean/Simplex/TwoPhase.lean",
                 "Cslib.Algorithms.Lean.Simplex.twoPhase_spec",
-                578,
                 "| .optimal x y =>",
                 ("unfold twoPhase",),
             ),
+            (
+                "CslibFrontier/Crypto/Computational/RLWE/CKKS.lean",
+                "Cslib.Crypto.RLWE.CKKS.doubleAngleStep_iter_error_le",
+                "|",
+                ("| 0,", "=>"),
+            ),
+            (
+                "CslibFrontier/Crypto/Computational/GenericGroup/BabyStepGiantStep.lean",
+                "Cslib.Crypto.GenericGroup.babyStepGiantStep_sqrt",
+                "babyStepGiantStep_sqrt",
+                ("/--",),
+            ),
         ]
-        paths = [t[0] for t in targets if (REPO_ROOT / t[0]).is_file()]
-        if len(paths) != len(targets):
+        present = [t for t in targets if (REPO_ROOT / t[0]).is_file()]
+        if not present:
             self.skipTest("Live target files not present")
-        lib = rm.LibraryIndex(REPO_ROOT, paths)
+        lib = rm.LibraryIndex(REPO_ROOT, [t[0] for t in present])
         ex = rm.TheoremExtractor(REPO_ROOT, lib)
-        for rel, full_name, expected_line, must_contain, must_not_contain in targets:
+        for rel, full_name, must_contain, must_not_contain in present:
+            self.assertIn(full_name, lib.decl_map, f"Expected live decl {full_name} in {rel}")
             full_mod = rel.removesuffix(".lean").replace("/", ".")
+            expected_line = lib.decl_map[full_name][2]
             info = ex.extract(full_name, full_mod)
             self.assertEqual(info.get("line"), expected_line, f"Line mismatch for {full_name}")
             sig = info.get("sig") or ""
             self.assertIn(must_contain, sig, f"Missing expected header in {full_name}: {sig!r}")
             for bad in must_not_contain:
                 self.assertNotIn(bad, sig, f"Unexpected bleed {bad!r} in {full_name}: {sig!r}")
+            # Also verify starting on an immediately preceding `/--` docstring advances back to `expected_line`.
+            src_lines = (REPO_ROOT / rel).read_text(encoding="utf-8", errors="replace").splitlines()
+            doc_idx = expected_line - 2
+            while doc_idx >= 0 and not src_lines[doc_idx].lstrip().startswith("/--"):
+                if src_lines[doc_idx].strip().startswith(("theorem ", "lemma ", "def ", "end ")):
+                    doc_idx = -1
+                    break
+                doc_idx -= 1
+            if doc_idx >= 0:
+                self.assertEqual(
+                    rm._advance_to_decl_line(src_lines, doc_idx),
+                    expected_line - 1,
+                    f"_advance_to_decl_line stalled in docstring above {full_name}",
+                )
 
     def test_playground_modules_live_repo_verified(self):
         pg = editions.playground_modules(REPO_ROOT)
@@ -495,6 +561,11 @@ class EditionsHelperTests(unittest.TestCase):
                 "playground/index.html#lab=",
                 js,
                 f"{name} must emit file://-compatible playground deep links",
+            )
+            self.assertNotIn(
+                "playground/#lab=",
+                js,
+                f"{name} must not leave bare playground/#lab= URLs",
             )
             self.assertIn("ed-copy-btn", js, f"{name} must provide copyable #check / #print axioms")
 

@@ -1338,25 +1338,13 @@ def _advance_to_decl_line(lines: list[str], start_idx: int) -> int:
             i += 1
             continue
         if s.startswith("/-"):
+            # In Lean 4, `"` inside `/- ... -/` comments is ordinary prose, not a string literal.
             depth = 0
             j = i
             while j < n:
                 ln = lines[j]
                 k = 0
-                in_str = False
                 while k < len(ln):
-                    if in_str:
-                        if ln[k] == "\\":
-                            k += 2
-                            continue
-                        if ln[k] == '"':
-                            in_str = False
-                        k += 1
-                        continue
-                    if ln[k] == '"':
-                        in_str = True
-                        k += 1
-                        continue
                     if ln.startswith("/-", k):
                         depth += 1
                         k += 2
@@ -1428,7 +1416,8 @@ def _looks_like_eq_arm(chunk: str, pipe_pos: int) -> bool:
     n = len(chunk)
     if pipe_pos >= n or chunk[pipe_pos] != "|":
         return False
-    if chunk.startswith("||", pipe_pos) or chunk.startswith("|>", pipe_pos):
+    # Equation-compiler arms separate `|` from the pattern with whitespace; `|x|` norm/abs bars do not.
+    if pipe_pos + 1 >= n or chunk[pipe_pos + 1] not in " \t\r\n":
         return False
     paren = brack = brace = angle = 0
     in_str = False
@@ -1486,6 +1475,10 @@ def _looks_like_eq_arm(chunk: str, pipe_pos: int) -> bool:
             if chunk.startswith("=>", k):
                 return True
             if chunk.startswith(":=", k):
+                return False
+            # Another top-level `|` before `=>` means this was an expression like `| x | ...`
+            # or a previous clause before the real arm, not an equation-compiler arm.
+            if ch == "|" and not chunk.startswith("||", k) and not chunk.startswith("|>", k):
                 return False
             if ch == "\n" and k + 1 < n and chunk[k + 1] not in (" ", "\t", "\r", "\n"):
                 if _SIG_NEXT_DECL_RE.match(chunk, k + 1):
