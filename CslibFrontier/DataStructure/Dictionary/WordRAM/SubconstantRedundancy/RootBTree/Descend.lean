@@ -30,9 +30,8 @@ Compiles the proactive-splitting top-down phases of `btreeInsert` (`SuccinctWhpS
   `disjoint_slice_imp_disjoint_node`, `node_field_fits`, etc.) are reused from `RootBTree.Base`;
   shared B+-tree bounds (`splitFullNode_bits_lt`, `rootValsWord_lt`, `splitFullChild_next_valid`)
   are reused from `SuccinctWhpSwarBTreeSpec`.
-* `WriteSplitFourArgs` and `DescendSplitChildArgs` wrap split-write and step-split inputs as
-  named `word_enc_structure` records, avoiding nested homogeneous `ℕ` tuples and depth-`≥ 2`
-  projections.
+* `WriteSplitFourArgs` and `DescendSplitChildArgs` are module-private product abbreviations
+  bundling the register inputs of the split-write and child-split helper programs.
 
 ## Main definitions
 

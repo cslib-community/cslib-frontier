@@ -330,153 +330,109 @@ private theorem rootInsertPrep_framedTriple {U V n R p_min q_min p_max q_max w t
   have hr2_p := clientState_width fe.w _ _ ▸ clientResult_width fe.w _ _ ▸ hft_r2.post
   refine ((hft_r2.mono le_rfl fun r2 s1' ⟨hr2, hs2⟩ => ?_).bind
     (c₂ := 4 + (4 + (46 * fe.slabSize + 46 + 0)))).frame_mono (Set.empty_union _).subset
-  rcases hr2.trans hrc1_u with rfl
-  rcases hs2.symm with rfl
+  rw [hr2.trans hrc1_u, hs2]
   obtain ⟨⟨_, hk_lt⟩, ⟨_, hq_lt⟩, _, _⟩ := rootKeyQuotSlot_bounds hv1 hu hc_lt
   have hfp_le : fe.fpBits ≤ fe.w := (Nat.le_add_right _ 8).trans hv.nodeMetaBits_le
-  refine ((writeBitsAtGenProg_framedTriple (totalBits := totalBits)
-    (a := ⟨fe.streamBase, rootKeySlotOff fe a.rootIdx count, fe.fpBits, fe.w⟩) (s := s1) rfl hfp_le
+  refine ((writeBitsAtGenProg_framedTriple (totalBits := totalBits) rfl hfp_le
     (Nat.lt_of_le_of_lt (Nat.le_add_right _ _) hk_lt) hwf1 hv1.frontier_le).mono le_rfl
-    fun _ _ ht2k => ht2k ▸ ((writeBitsAtGenProg_framedTriple (totalBits := totalBits)
-      (a := ⟨fe.streamBase, rootQuotSlotOff fe a.rootIdx count, fe.quot1Bits, fe.w⟩) rfl
-      hv.quot1Bits_le (Nat.lt_of_le_of_lt (Nat.le_add_right _ _) hq_lt)
-      (hwf1.writeBitsAt hfp_le a.key) hv1.frontier_le).mono le_rfl
-        fun _ _ ht2q => ht2q ▸ ?_).bind_same
-      (c₂ := 46 * fe.slabSize + 46 + 0)).bind_same (c₂ := 4 + (46 * fe.slabSize + 46 + 0))
-  rw [mkRootPoolEnvGenProg_eq, pure_bind]
+    fun _ _ ht2k => ?_).bind_same (c₂ := 4 + (46 * fe.slabSize + 46 + 0))
+  simp only [ht2k]
+  refine ((writeBitsAtGenProg_framedTriple (totalBits := totalBits) rfl hv.quot1Bits_le
+    (Nat.lt_of_le_of_lt (Nat.le_add_right _ _) hq_lt) (hwf1.writeBitsAt hfp_le a.key)
+    hv1.frontier_le).mono le_rfl fun _ _ ht2q => ?_).bind_same (c₂ := 46 * fe.slabSize + 46 + 0)
+  simp only [ht2q, mkRootPoolEnvGenProg_eq, pure_bind]
   obtain ⟨hkey2, hquot2, hkq2_oth, hdisj2, hcnt2, hins2, hsl2, hpool2, hpot2, _⟩ :=
     rootInsert_s2_facts hv hv1 hcore hcore1 hu hk hq_bits hv_lt hc_lt hpool_cap hmap1 hpot1
   refine ((poolPushBack_framedTriple hv1.pool
     ((hwf1.writeBitsAt hfp_le a.key).writeBitsAt hv.quot1Bits_le a.quot) hv1.frontier_le
     (rootPoolPtrBounds_of_valid hv1) hpool2 hu (by rw [rootCountsOf, ite_eq_left hu]) hc_lt
-    hpool_cap hv_lt).mono le_rfl fun _ s3 ⟨hfr3, hwf3, hcp3, hpool3, hdis3⟩ => ?_).bind_same
-    (c₂ := 0)
-  have hpf := pool_write_frame rfl fun _ _ h => hdis3 _ _ (Or.inl h)
-  have hsl3 := fun u hu' => (hpf.2.2.1 u hu').trans (hsl2 u hu')
+    hpool_cap hv_lt).mono le_rfl fun _ s3 ⟨hfr3, hwf3, hcp3, hp3, hd3⟩ => ?_).bind_same (c₂ := 0)
+  obtain ⟨hpf_cnt, hpf_hdr, hpf_sl, hpf_kq⟩ := pool_write_frame rfl fun _ _ h => hd3 _ _ (.inl h)
+  have hpf_ins u hu' := (hpf_hdr u hu').2.trans (hins2 u hu')
   obtain ⟨hbi_hal, hns_cap, hbrep3, hvalid4⟩ :=
-    rootSlice_insert_ready hv hcore1 hu hk hc_lt (hsl3 a.rootIdx hu)
+    rootSlice_insert_ready hv hcore1 hu hk hc_lt ((hpf_sl a.rootIdx hu).trans (hsl2 a.rootIdx hu))
   obtain ⟨hfs, hsk, hkq, hqp, hppv, hsum, _⟩ := rootOff_le fe
   refine Memory.FramedTriple.pure (c := 0) ⟨rfl, hwf3, hfr3.trans hfr1, hins1_lt, ?_,
-    hpf.1.trans hcnt2, (hpf.2.1 a.rootIdx hu).2.trans ((hins2 a.rootIdx hu).trans hins1_eq),
-    fun u hu' hne => (hpf.2.1 u hu').2.trans ((hins2 u hu').trans (hins1_oth u hu' hne)),
-    (hpf.2.2.2 a.rootIdx hu count hc_lt).1.trans hkey2,
-    (hpf.2.2.2 a.rootIdx hu count hc_lt).2.trans hquot2,
+    hpf_cnt.trans hcnt2, (hpf_ins a.rootIdx hu).trans hins1_eq,
+    fun u hu' hne => (hpf_ins u hu').trans (hins1_oth u hu' hne),
+    (hpf_kq _ hu _ hc_lt).1.trans hkey2, (hpf_kq _ hu _ hc_lt).2.trans hquot2,
     fun u hu' i hi' hne =>
-      ⟨(hpf.2.2.2 u hu' i hi').1.trans ((hkq2_oth u hu' i hi' hne).1.trans (hkq1 u hu' i hi').1),
-       (hpf.2.2.2 u hu' i hi').2.trans ((hkq2_oth u hu' i hi' hne).2.trans (hkq1 u hu' i hi').2)⟩,
-    hpool3, fun u hu' hne => (hsl3 u hu').symm ▸ (hins1_oth u hu' hne).symm ▸
+      ⟨(hpf_kq u hu' i hi').1.trans ((hkq2_oth u hu' i hi' hne).1.trans (hkq1 u hu' i hi').1),
+       (hpf_kq u hu' i hi').2.trans ((hkq2_oth u hu' i hi' hne).2.trans (hkq1 u hu' i hi').2)⟩,
+    hp3, fun u hu' hne => ((hpf_sl u hu').trans (hsl2 u hu')).symm ▸ (hins1_oth u hu' hne).symm ▸
       (hmap1 u hu').symm ▸ hcore1.slice_valid u hu',
     hbi_hal, hns_cap, hmap1 a.rootIdx hu ▸ hbrep3, hins1_eq ▸ hmap1 a.rootIdx hu ▸ hvalid4,
-    fun _ _ hd => (hdis3 _ _ (hd.imp (·.trans (hfs.trans (hsk.trans (hkq.trans hqp))))
-      fun h => Or.inr (hsum.symm ▸ h))).trans
-      ((hdisj2 _ _ (hd.imp (·.trans (hfs.trans hsk))
+    fun _ _ hd => (hd3 _ _ (hd.imp (·.trans (hfs.trans (hsk.trans (hkq.trans hqp))))
+      fun h => Or.inr (hsum.symm ▸ h))).trans ((hdisj2 _ _ (hd.imp (·.trans (hfs.trans hsk))
         (hppv.trans ((Nat.le_add_right _ _).trans hsum.le)).trans)).trans (hdis1 _ _ hd))⟩
-  rw [memoryCost_bind', ← hs1, ← hr1, memoryCost_bind', hr2_p.2, hr2_p.1.trans hrc1_u,
-    memoryCost_bind', memoryCost_writeBitsAtGenProg, clientState_writeBitsAtGenProg,
-    memoryCost_bind', memoryCost_writeBitsAtGenProg, clientState_writeBitsAtGenProg, pure_bind,
-    memoryCost_bind', memoryCost_pure, Finset.sum_congr (g := fun u => readRootInsCount fe s1.mem u)
-      rfl fun u hu' => (hpf.2.1 u (mem_range.mp hu')).2.trans (hins2 u (mem_range.mp hu'))]
+  simp only [memoryCost_bind', ← hs1, ← hr1, hr2_p.2, hr2_p.1.trans hrc1_u,
+    memoryCost_writeBitsAtGenProg, clientState_writeBitsAtGenProg, memoryCost_pure,
+    Finset.sum_congr rfl (g := fun u => readRootInsCount fe s1.mem u) fun u hu' =>
+      hpf_ins u (mem_range.mp hu'), rootForestPot, counts', count] at hcp3 ⊢
   rw [hpot2] at hcp3
-  dsimp only [rootForestPot, counts', count] at hcp3 ⊢
   omega
 
-private theorem rootInsert_early_safe {w : ℕ} {fe : RootForestEnv} {a : RootInsertArgs}
+private theorem rootInsert_safe {w : ℕ} {fe : RootForestEnv} {a : RootInsertArgs}
     {s : Memory.State} (h : RootInsertPre w (fe, a) s) (hwf : Memory.WellFormed w s) :
     let s1 := (Memory.spec 0).clientState s (rootCompactIfFullGenProg (fe, a.rootIdx))
+    let insCnt1 := (Memory.spec 0).clientResult s (rootCompactIfFullGenProg (fe, a.rootIdx))
     let cnt := (Memory.spec 0).clientResult s1 (readRootHdrGenProg (fe, 2 * a.rootIdx))
     let s1' := (Memory.spec 0).clientState s1 (readRootHdrGenProg (fe, 2 * a.rootIdx))
-    let s2k := (Memory.spec 0).clientState s1'
-      (writeBitsAtGenProg (⟨fe.streamBase, rootKeySlotOff fe a.rootIdx cnt, fe.fpBits, fe.w⟩,
-        a.key))
-    let s2 := (Memory.spec 0).clientState s2k
-      (writeBitsAtGenProg (⟨fe.streamBase, rootQuotSlotOff fe a.rootIdx cnt, fe.quot1Bits, fe.w⟩,
-        a.quot))
-    RootCompactIfFullPre w (fe, a.rootIdx) s ∧
-    ReadRootHdrPre w (fe, 2 * a.rootIdx) s1 ∧
+    let s2k := (Memory.spec 0).clientState s1' (writeBitsAtGenProg
+      (⟨fe.streamBase, rootKeySlotOff fe a.rootIdx cnt, fe.fpBits, fe.w⟩, a.key))
+    let s2 := (Memory.spec 0).clientState s2k (writeBitsAtGenProg
+      (⟨fe.streamBase, rootQuotSlotOff fe a.rootIdx cnt, fe.quot1Bits, fe.w⟩, a.quot))
+    let s3 := (Memory.spec 0).clientState s2
+      (poolPushBackGenProg (rootPoolEnv fe, (a.rootIdx, (cnt, a.val))))
+    let s4 := (Memory.spec 0).clientState s3
+      (btreeInsertGenProg (rootSliceEnv fe a.rootIdx, (a.key, cnt)))
+    let s5 := (Memory.spec 0).clientState s4 (writeRootHdrGenProg (fe, (2 * a.rootIdx, cnt + 1)))
+    cnt = readRootCount fe s.mem a.rootIdx ∧ insCnt1 < 2 * fe.tableCap1 ∧
+    RootCompactIfFullPre w (fe, a.rootIdx) s ∧ ReadRootHdrPre w (fe, 2 * a.rootIdx) s1 ∧
     BitAccessPre w ⟨fe.streamBase, rootKeySlotOff fe a.rootIdx cnt, fe.fpBits, fe.w⟩ s1' ∧
     BitAccessPre w ⟨fe.streamBase, rootQuotSlotOff fe a.rootIdx cnt, fe.quot1Bits, fe.w⟩ s2k ∧
     MkRootPoolEnvPre w fe s2 ∧
     PoolPushBackPre w (rootPoolEnv fe, (a.rootIdx, (cnt, a.val))) s2 ∧
-    cnt = readRootCount fe s.mem a.rootIdx ∧
-    (Memory.spec 0).clientResult s (rootCompactIfFullGenProg (fe, a.rootIdx)) <
-      2 * fe.tableCap1 := by
-  obtain ⟨U, V, n, R, p_min, q_min, p_max, q_max, totalBits, vals, hreg, hv, hcore, hu, hk,
-    hq_bits, hv_lt, hc_lt, hpool_cap⟩ := h
-  rcases hv.w_eq with rfl
-  have hp := clientState_width fe.w _ _ ▸ clientResult_width fe.w _ _ ▸
-    (rootCompactIfFull_framedTriple hv hwf hcore hu).post
-  have hv1 := hv.of_frontier hp.2.1.ge
-  have hr := clientState_width fe.w _ _ ▸ clientResult_width fe.w _ _ ▸
-    (readRootHdr_framedTriple hv1 (Nat.mul_lt_mul_of_pos_left hu Nat.two_pos)).post
-  have hcr2 := hr.1.trans hp.2.2.2.2.2.2.1
-  refine ⟨⟨U, V, n, R, p_min, q_min, p_max, q_max, totalBits, vals, hreg, hv, hcore, hu⟩,
-    ⟨totalBits, V, hv1, Nat.mul_lt_mul_of_pos_left hu Nat.two_pos⟩,
-    hr.2.symm ▸ hcr2.symm ▸ (rootKeyQuotSlot_bounds hv1 hu hc_lt).2.2.1,
-    by rw [hr.2, hcr2, clientState_writeBitsAtGenProg]
-       exact (rootKeyQuotSlot_bounds (hv1.of_frontier le_rfl) hu hc_lt).2.2.2,
-    by rw [hr.2, clientState_writeBitsAtGenProg, clientState_writeBitsAtGenProg]
-       exact ⟨totalBits, V, hv1.of_frontier le_rfl⟩,
-    by rw [hr.2, hcr2, clientState_writeBitsAtGenProg, clientState_writeBitsAtGenProg]
-       exact (rootInsert_s2_facts hv hv1 hcore hp.2.2.2.2.2.1 hu hk hq_bits hv_lt hc_lt hpool_cap
-         hp.2.2.2.2.2.2.2.2.1 hp.2.2.2.2.2.2.2.2.2.2.1).2.2.2.2.2.2.2.2.2,
-    hcr2, hp.2.2.2.1⟩
-
-private theorem rootInsert_prep_safe {w : ℕ} {fe : RootForestEnv} {a : RootInsertArgs}
-    {s : Memory.State} (h : RootInsertPre w (fe, a) s) (hwf : Memory.WellFormed w s) :
-    let s3 := (Memory.spec 0).clientState s (rootInsertPrepProg fe a)
-    let p := (Memory.spec 0).clientResult s (rootInsertPrepProg fe a)
-    let s4 := (Memory.spec 0).clientState s3
-      (btreeInsertGenProg (rootSliceEnv fe a.rootIdx, (a.key, p.2)))
-    let s5 := (Memory.spec 0).clientState s4 (writeRootHdrGenProg (fe, (2 * a.rootIdx, p.2 + 1)))
     MkRootSliceEnvPre w (fe, a.rootIdx) s3 ∧
-    BTreeInsertPre w (rootSliceEnv fe a.rootIdx, (a.key, p.2)) s3 ∧
-    WriteRootHdrPre w (fe, (2 * a.rootIdx, p.2 + 1)) s4 ∧
-    WriteRootHdrPre w (fe, (2 * a.rootIdx + 1, p.1 + 1)) s5 := by
-  obtain ⟨_, V, _, _, _, _, _, _, totalBits, _, _, hv, hcore, hu, hk, hq_bits, hv_lt, hc_lt,
+    BTreeInsertPre w (rootSliceEnv fe a.rootIdx, (a.key, cnt)) s3 ∧
+    WriteRootHdrPre w (fe, (2 * a.rootIdx, cnt + 1)) s4 ∧
+    WriteRootHdrPre w (fe, (2 * a.rootIdx + 1, insCnt1 + 1)) s5 := by
+  obtain ⟨U, V, n, R, p1, q1, p2, q2, tb, vals, hreg, hv, hcore, hu, hk, hq_bits, hv_lt, hc_lt,
     hpool_cap⟩ := h
-  obtain ⟨hcnt, hwf3, hfr3, hins1_lt, _, _, _, _, _, _, _, _, _, hbi_hal, hns_cap, hbrep3, _, _⟩ :=
-    clientState_width w _ _ ▸ clientResult_width w _ _ ▸
+  rcases hv.w_eq with rfl
+  obtain ⟨_, hfr1, _, hins1_lt, _, hcore1, _, _, hmap1, _, hpot1, _⟩ :=
+    clientState_width fe.w _ _ ▸ clientResult_width fe.w _ _ ▸
+      (rootCompactIfFull_framedTriple hv hwf hcore hu).post
+  have hv1 := hv.of_frontier hfr1.ge
+  obtain ⟨_, hr2⟩ := clientState_width fe.w _ _ ▸
+    (readRootHdr_framedTriple (hidx := 2 * a.rootIdx) hv1 (by omega)).post
+  obtain ⟨hcnt, hwf3, hfr3, _, _, _, _, _, _, _, _, _, _, hbi_hal, hns_cap, hbrep3, _, _⟩ :=
+    clientState_width fe.w _ _ ▸ clientResult_width fe.w _ _ ▸
       (rootInsertPrep_framedTriple hv hwf hcore hu hk hq_bits hv_lt hc_lt hpool_cap).post
-  have hv3 := hv.of_frontier hfr3.ge
-  have hvl := hc_lt.trans (Nat.lt_of_succ_lt hv.tableCap1_add_one_lt_pow)
-  have htc := (Nat.lt_succ_self _).trans hv.two_tableCap1_add_two_lt_pow
-  have hc1_p := (Nat.add_le_add_right (hc_lt.le.trans (Nat.le_mul_of_pos_left _ Nat.two_pos))
-    1).trans_lt htc
-  have hbt := clientState_width w _ _ ▸ (btreeInsertGenProg_framedTriple (hv3.slice hu) hwf3
-    hbrep3 hbi_hal hns_cap hk hvl).post
-  have hv4 := hv3.of_frontier hbt.2.1.ge
-  have hfr5 := clientState_width w _ _ ▸
-    (writeRootHdr_framedTriple hv4 hbt.1
-      (Nat.mul_lt_mul_of_pos_left hu Nat.two_pos) hc1_p).frontier_le
-  dsimp only
-  rw [hcnt]
-  exact ⟨⟨totalBits, V, hv3, hu⟩,
-    ⟨totalBits, fe.nSlice, rootMapOf fe s.mem a.rootIdx, hv3.slice hu, hbrep3, hbi_hal, hk, hvl⟩,
-    ⟨totalBits, V, hv4, by omega, hc1_p⟩,
-    ⟨totalBits, V, hv4.of_frontier hfr5, by omega,
-      (Nat.add_lt_add_right hins1_lt 1).trans htc⟩⟩
-
-private theorem clientState_rootInsertPrep (fe : RootForestEnv) (a : RootInsertArgs)
-    (s : Memory.State) :
-    let s1 := (Memory.spec 0).clientState s (rootCompactIfFullGenProg (fe, a.rootIdx))
-    let cnt := (Memory.spec 0).clientResult s1 (readRootHdrGenProg (fe, 2 * a.rootIdx))
-    let s1' := (Memory.spec 0).clientState s1 (readRootHdrGenProg (fe, 2 * a.rootIdx))
-    let s2k := (Memory.spec 0).clientState s1'
-      (writeBitsAtGenProg (⟨fe.streamBase, rootKeySlotOff fe a.rootIdx cnt, fe.fpBits, fe.w⟩,
-        a.key))
-    let s2 := (Memory.spec 0).clientState s2k
-      (writeBitsAtGenProg (⟨fe.streamBase, rootQuotSlotOff fe a.rootIdx cnt, fe.quot1Bits, fe.w⟩,
-        a.quot))
-    let pe := (Memory.spec 0).clientResult s2 (mkRootPoolEnvGenProg fe)
-    let s2' := (Memory.spec 0).clientState s2 (mkRootPoolEnvGenProg fe)
-    (Memory.spec 0).clientState s2' (poolPushBackGenProg (pe, (a.rootIdx, (cnt, a.val)))) =
-      (Memory.spec 0).clientState s (rootInsertPrepProg fe a) ∧
-    (Memory.spec 0).clientResult s (rootCompactIfFullGenProg (fe, a.rootIdx)) =
-      ((Memory.spec 0).clientResult s (rootInsertPrepProg fe a)).1 ∧
-    cnt = ((Memory.spec 0).clientResult s (rootInsertPrepProg fe a)).2 := by
   simp only [rootInsertPrepProg, StateTransitionSpec.clientState_bind,
     StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientState_pure,
-    StateTransitionSpec.clientResult_pure, and_self]
+    StateTransitionSpec.clientResult_pure, clientState_mkRootPoolEnvGenProg,
+    clientResult_mkRootPoolEnvGenProg] at hcnt hwf3 hfr3 hbi_hal hns_cap hbrep3
+  have hv3 := hv.of_frontier hfr3.ge
+  have hvl := hc_lt.trans (Nat.lt_of_succ_lt hv.tableCap1_add_one_lt_pow)
+  have hbt := clientState_width fe.w _ _ ▸ (btreeInsertGenProg_framedTriple (hv3.slice hu) hwf3
+    hbrep3 hbi_hal hns_cap hk (hcnt.symm ▸ hvl)).post
+  have hv4 := hv3.of_frontier hbt.2.1.ge
+  have htc := hv.two_tableCap1_add_two_lt_pow
+  have hkq := rootKeyQuotSlot_bounds (hv1.of_frontier le_rfl) hu hc_lt
+  refine ⟨hcnt, hins1_lt, ⟨U, V, n, R, p1, q1, p2, q2, tb, vals, hreg, hv, hcore, hu⟩,
+    ⟨tb, V, hv1, by omega⟩, hr2.symm ▸ hcnt.symm ▸ hkq.2.2.1, ?_, ?_, ?_,
+    ⟨tb, V, hv3, hu⟩, ⟨tb, fe.nSlice, rootMapOf fe s.mem a.rootIdx, hv3.slice hu,
+      hbrep3, hbi_hal, hk, hcnt.symm ▸ hvl⟩, ⟨tb, V, hv4, by omega, by omega⟩,
+    ⟨tb, V, hv4.of_frontier (by
+      rw [← clientState_width fe.w (writeRootHdrGenProg _)]
+      refine (writeRootHdr_framedTriple hv4 hbt.1 ?_ ?_).frontier_le <;> omega),
+      by omega, by omega⟩⟩
+  all_goals simp only [hr2, hcnt, clientState_writeBitsAtGenProg]
+  · exact hkq.2.2.2
+  · exact ⟨tb, V, hv1.of_frontier le_rfl⟩
+  · exact (rootInsert_s2_facts hv hv1 hcore hcore1 hu hk hq_bits hv_lt hc_lt hpool_cap
+      hmap1 hpot1).2.2.2.2.2.2.2.2.2
 
 /-- Uniform parameter-free `Realizes .exact` certificate (`work = 0`) for `rootInsertGenProg`. -/
 theorem realizes_rootInsertGen :
@@ -484,46 +440,23 @@ theorem realizes_rootInsertGen :
   realize [realizes_rootCompactIfFullGen, realizes_readRootHdrGen, realizes_writeBitsAtGen,
     realizes_mkRootPoolEnvGen, realizes_poolPushBackGen, realizes_mkRootSliceEnvGen,
     realizes_btreeInsertGen, realizes_writeRootHdrGen]
-  all_goals try
-    rw [Fits]
+  all_goals
     rcases d with ⟨fe, a⟩
-    have hpre := h
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, hv, _, hu, _, _, _, hc_lt, _⟩ := h
-    have har := rootForestEnvValid_arith hv
-    have hsub := rootForest_subterms_lt_pow hv
-    have hlin :=
-      (Nat.add_lt_add_left hc_lt _).trans_le (Cslib.Tactic.StrideOmega.mul_add_le_of_lt hu)
-    have hmulk := Nat.mul_le_mul_right fe.fpBits hlin.le
-    have hmulq := Nat.mul_le_mul_right fe.quot1Bits hlin.le
-    have htc2 := hv.two_tableCap1_add_two_lt_pow
-    rcases hv.w_eq with rfl
-    dsimp only [oneSliceBits, rootKeySlotOff, rootQuotSlotOff, rootQuotArrOff, rootKeyArrOff,
-      rootSlicesOff, rootHdrBits] at *
+    simp only [clientState_mkRootPoolEnvGenProg, clientResult_mkRootPoolEnvGenProg,
+      clientState_mkRootSliceEnvGenProg, clientResult_mkRootSliceEnvGenProg]
+    obtain ⟨hcnt, hins1_lt, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10⟩ := rootInsert_safe h hmem
     first
-    | omega
-    | have he := rootInsert_early_safe hpre hmem
-      have hins1_lt := he.2.2.2.2.2.2.2
-      try rw [he.2.2.2.2.2.2.1]
-      omega
-  · exact (rootInsert_early_safe h hmem).1
-  · exact (rootInsert_early_safe h hmem).2.1
-  · exact (rootInsert_early_safe h hmem).2.2.1
-  · exact (rootInsert_early_safe h hmem).2.2.2.1
-  · exact (rootInsert_early_safe h hmem).2.2.2.2.1
-  · rw [clientState_mkRootPoolEnvGenProg, clientResult_mkRootPoolEnvGenProg]
-    exact (rootInsert_early_safe h hmem).2.2.2.2.2.1
-  · rw [(clientState_rootInsertPrep d.1 d.2 s).1]
-    exact (rootInsert_prep_safe h hmem).1
-  · have hp := clientState_rootInsertPrep d.1 d.2 s
-    rw [hp.1, clientState_mkRootSliceEnvGenProg, clientResult_mkRootSliceEnvGenProg, hp.2.2]
-    exact (rootInsert_prep_safe h hmem).2.1
-  · have hp := clientState_rootInsertPrep d.1 d.2 s
-    rw [hp.1, clientState_mkRootSliceEnvGenProg, clientResult_mkRootSliceEnvGenProg, hp.2.2]
-    exact (rootInsert_prep_safe h hmem).2.2.1
-  · have hp := clientState_rootInsertPrep d.1 d.2 s
-    rw [hp.1, clientState_mkRootSliceEnvGenProg, clientResult_mkRootSliceEnvGenProg, hp.2.2,
-      hp.2.1]
-    exact (rootInsert_prep_safe h hmem).2.2.2
+    | exact h1 | exact h2 | exact h3 | exact h4 | exact h5
+    | exact h6 | exact h7 | exact h8 | exact h9 | exact h10
+    | ( obtain ⟨_, _, _, _, _, _, _, _, _, _, _, hv, _, hu, _, _, _, hc_lt, _⟩ := h
+        have : _ ∧ _ ∧ _ ∧ _ ∧ _ := ⟨rootForestEnvValid_arith hv, rootForest_subterms_lt_pow hv,
+          rootKeyQuotSlot_bounds hv hu hc_lt, hv.two_tableCap1_add_two_lt_pow, hv.totalBits_le_pow⟩
+        have := (Nat.add_lt_add_left hc_lt _).trans_le
+          (Cslib.Tactic.StrideOmega.mul_add_le_of_lt hu)
+        rcases hv.w_eq with rfl
+        dsimp only [Fits, oneSliceBits, rootKeySlotOff, rootQuotSlotOff] at *
+        try rw [hcnt]
+        omega )
 
 private def rootInsertSuffixProg (fe : RootForestEnv) (a : RootInsertArgs)
     (insCnt1 count : ℕ) : Memory.Prog Unit := do
@@ -750,12 +683,11 @@ theorem rootInsertGenProg_framedTriple {U V n R p_min q_min p_max q_max w totalB
   have hcnt_all := hrep.count_eq_card_dom
   obtain ⟨vals, hcore, hq_tbl⟩ := hrep
   have hfe := hcore.fe_eq
-  have hnr : fe.numRoots = (canonicalSchedule h).numNodes 1 := congrArg RootForestEnv.numRoots hfe
+  have hnr := congrArg RootForestEnv.numRoots hfe
   have hu : u₁.val < fe.numRoots := hnr.symm ▸ u₁.isLt
-  have hk : k.val < 2 ^ fe.fpBits :=
-    (congrArg (2 ^ ·) (congrArg RootForestEnv.fpBits hfe)).symm ▸ k.isLt
+  have hk : k.val < 2 ^ fe.fpBits := (congrArg (2 ^ RootForestEnv.fpBits ·) hfe).symm ▸ k.isLt
   have hq_bits : qv.1.val < 2 ^ fe.quot1Bits :=
-    (congrArg (2 ^ ·) (congrArg RootForestEnv.quot1Bits hfe)).symm ▸
+    (congrArg (2 ^ RootForestEnv.quot1Bits ·) hfe).symm ▸
       qv.1.isLt.trans_le (Nat.le_pow_clog Nat.one_lt_two _)
   have hc_lt : readRootCount fe s.mem u₁.val < fe.tableCap1 :=
     (congrArg RootForestEnv.tableCap1 hfe).symm ▸ hcnt_all u₁ ▸ hcap_u
@@ -764,9 +696,8 @@ theorem rootInsertGenProg_framedTriple {U V n R p_min q_min p_max q_max w totalB
       Finset.sum_congr rfl fun u _ => by rw [rootCountsOf, ite_eq_left (hnr.symm ▸ u.isLt),
         hcnt_all u]]
     exact hcap_pool
-  rw [show prog = rootInsertPrepProg fe ⟨u₁.val, k.val, qv.1.val, qv.2.val⟩ >>= fun p =>
-      rootInsertSuffixProg fe ⟨u₁.val, k.val, qv.1.val, qv.2.val⟩ p.1 p.2 from
-    rootInsertGenProg_eq_prep_suffix fe _]
+  dsimp only [prog]
+  rw [rootInsertGenProg_eq_prep_suffix]
   refine (((with_real (rootInsertPrep_framedTriple (a := ⟨u₁.val, k.val, qv.1.val, qv.2.val⟩)
     hv hwf hcore hu hk hq_bits (qv.2.isLt.trans_eq (canonicalSchedule_valBound h)) hc_lt
     hpool_le)).mono le_rfl fun ⟨insCnt1, cnt⟩ s3 ⟨hp_r, hp_s, hcnt, hwf3, hfr3, hins1_lt, hc_prep,
@@ -778,13 +709,14 @@ theorem rootInsertGenProg_framedTriple {U V n R p_min q_min p_max q_max w totalB
   have hmc_suf := memoryCost_eq_totalCost w _ _ ▸ hsuf.cost_le
   refine hsuf.mono le_rfl fun _ s6 ⟨hwf6, hfr6, hrc6_u, hrc6_oth, hins6_u, hins6_oth, hsl6_u,
       hsl6_oth, hkq6, hpool6_tr, hpot6_tr, hdis6⟩ => ?_
-  have hrc6_oth' := fun u hu' hne => (hrc6_oth u hu' hne).trans
+  have hrc6_oth' u hu' hne := (hrc6_oth u hu' hne).trans
     (by simpa only [rootCountsOf, ite_eq_left hu'] using congrFun hcnt3 u)
   have hcnt6 : rootCountsOf fe s6.mem =
       Function.update (rootCountsOf fe s.mem) u₁.val (readRootCount fe s.mem u₁.val + 1) :=
-    funext fun u => (eq_or_ne u u₁.val).elim
-      (fun e => by rw [e, Function.update_self, rootCountsOf, ite_eq_left hu, hrc6_u]) fun hne => by
-        by_cases hu' : u < fe.numRoots <;>
+    funext fun u => by
+      rcases eq_or_ne u u₁.val with rfl | hne
+      · simp only [Function.update_self, rootCountsOf, hu, ↓reduceIte, hrc6_u]
+      · by_cases hu' : u < fe.numRoots <;>
           simp only [Function.update_of_ne hne, rootCountsOf, hu', ↓reduceIte]
         exact hrc6_oth' u hu' hne
   have hsum6 : (∑ u ∈ range fe.numRoots, readRootInsCount fe s6.mem u) =
@@ -803,9 +735,8 @@ theorem rootInsertGenProg_framedTriple {U V n R p_min q_min p_max q_max w totalB
       (hcnt6 ▸ hpool6_tr _ _ hpool3) (hsl6_u.symm ▸ hvalid4)
       (fun u hu' hne => (hsl6_oth u hu' hne).symm ▸ hsl3_oth u hu' hne),
     fun _ _ hd => (hdis6 _ _ hd).trans (hdis3 _ _ hd)⟩
-  dsimp only [rootForestPot] at hc_prep hmc_suf ⊢
-  rw [memoryCost_bind', ← hp_s, ← hp_r, hcnt6, hpot6_tr, hsum6]
-  dsimp only at hc_prep hmc_suf ⊢
+  simp only [rootForestPot, memoryCost_bind', ← hp_s, ← hp_r, hcnt6, hpot6_tr, hsum6]
+    at hc_prep hmc_suf ⊢
   omega
 
 /-! ## Section 3: Closed Non-Vacuity Witness -/

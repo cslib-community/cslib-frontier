@@ -8,11 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.WordRAM.Realization.Wire
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapInit.ElemTab
 import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.Computability.WordRAM.Realization.Wire
 import CslibFrontier.Tactic.StrideOmega.Facts
 
 /-!
@@ -270,8 +270,8 @@ private theorem writeBitsAt_scan_region_ft {env : MinimapScanEnv} {X lo hi bitPo
   exact ht ▸ ⟨hr.1, hr.2.1, hr.2.2.1 hval, hr.2.2.2.1, hr.2.2.2.2⟩
 
 private theorem encScan_mm (e : MinimapScanEnv) (k : Fin 9) :
-    WordEncoding.encode e (Fin.castAdd 11 k) = encMinimapEnv e.elem.base.ctx.env k := by
-  exact (encMinimapScanEnv_elem e _).trans ((encMinimapElemEnv_base e.elem _).trans
+    WordEncoding.encode e (Fin.castAdd 11 k) = encMinimapEnv e.elem.base.ctx.env k :=
+  (encMinimapScanEnv_elem e _).trans ((encMinimapElemEnv_base e.elem _).trans
     ((encMinimapInitEnv_ctx e.elem.base _).trans (encMinimapTablesCtx_env e.elem.base.ctx k)))
 
 private abbrev mmW (k : Fin 9) {f : MinimapEnv → ℕ} (h : ∀ e, encMinimapEnv e k = f e) :
@@ -289,16 +289,14 @@ private theorem realizes_bitAccess {ε α : Type} [WordEncoding ε] [WordEncodin
     (hp : Realizes .exact p WordEncoding.encode WordEncoding.encode safe (fun _ _ => 0)) :
     Realizes .exact (fun e => p ⟨base e, pos e, width e, wb e⟩)
       WordEncoding.encode WordEncoding.encode
-      (fun w e s => safe w ⟨base e, pos e, width e, wb e⟩ s) (fun _ _ => 0) := by
-  exact hp.reindex _ WordEncoding.encode
+      (fun w e s => safe w ⟨base e, pos e, width e, wb e⟩ s) (fun _ _ => 0) :=
+  hp.reindex _ WordEncoding.encode
     (fun | ⟨0, _⟩ => wB.ix 0 | ⟨1, _⟩ => wP.ix 0 | ⟨2, _⟩ => wK.ix 0 | ⟨3, _⟩ => wW.ix 0)
     fun e => fun
       | ⟨0, _⟩ => wB.encode_eq e 0 | ⟨1, _⟩ => wP.encode_eq e 0
       | ⟨2, _⟩ => wK.encode_eq e 0 | ⟨3, _⟩ => wW.encode_eq e 0
 
-/-- Sequence a pure wired computation `f : ε → β` into a `Realizes .exact` continuation
-`q : ε × β → Memory.Prog α` with zero local work. -/
-theorem bindPure {ε β α : Type} [WordEncoding ε] [WordEncoding β] [WordEncoding α]
+private theorem bindPure {ε β α : Type} [WordEncoding ε] [WordEncoding β] [WordEncoding α]
     {f : ε → β} {safeP : ℕ → ε → Memory.State → Prop}
     (hP : Realizes .exact (fun e => (pure (f e) : Memory.Prog β))
       WordEncoding.encode WordEncoding.encode safeP (fun _ _ => 0))
@@ -309,8 +307,7 @@ theorem bindPure {ε β α : Type} [WordEncoding ε] [WordEncoding β] [WordEnco
   (hP.bind₀_of_run hQ (fun e _ => f e) (fun _ s => s) (fun _ _ => rfl) (fun _ _ => rfl)).congr
     fun _ => rfl
 
-/-- Realize a 1-bit `BitAccess` operation at bit offset `off e + idx e` with zero local work. -/
-theorem realizes_bit1Access {ε α : Type} [WordEncoding ε] [WordEncoding α]
+private theorem realizes_bit1Access {ε α : Type} [WordEncoding ε] [WordEncoding α]
     {base off idx wb : ε → ℕ} (wB : Wire base) (wO : Wire off) (wI : Wire idx) (wW : Wire wb)
     {p : BitAccess → Memory.Prog α} {safe : ℕ → BitAccess → Memory.State → Prop}
     (hp : Realizes .exact p WordEncoding.encode WordEncoding.encode safe (fun _ _ => 0)) :
@@ -321,9 +318,7 @@ theorem realizes_bit1Access {ε α : Type} [WordEncoding ε] [WordEncoding α]
   bindPure (Wire.pureAdd wO wI) (bindPure (Wire.pureConst 1)
     (realizes_bitAccess wB.liftFst.liftFst Wire.fst.projSnd Wire.snd wW.liftFst.liftFst hp))
 
-/-- Realize a 2D-strided `BitAccess` operation at bit offset
-`off e + (i e * stride e + j e) * width e` with zero local work. -/
-theorem realizes_stridedAccess {ε α : Type} [WordEncoding ε] [WordEncoding α]
+private theorem realizes_stridedAccess {ε α : Type} [WordEncoding ε] [WordEncoding α]
     {base off i stride j width wb : ε → ℕ}
     (wB : Wire base) (wO : Wire off) (wI : Wire i) (wS : Wire stride) (wJ : Wire j)
     (wK : Wire width) (wW : Wire wb)
@@ -383,8 +378,8 @@ private theorem pureScanState {ε : Type} [WordEncoding ε] {z fg mgp mgz map_ m
     Realizes .exact
       (fun e => (pure (ScanCircleState.mk (z e) (fg e) (mgp e) (mgz e) (map_ e) (maz e)) :
         Memory.Prog ScanCircleState))
-      WordEncoding.encode WordEncoding.encode (fun _ _ _ => True) (fun _ _ => 0) := by
-  exact (wToSS.comp (((w0.prod w1).prod (w2.prod w3)).prod (w4.prod w5))).pureWire
+      WordEncoding.encode WordEncoding.encode (fun _ _ _ => True) (fun _ _ => 0) :=
+  (wToSS.comp (((w0.prod w1).prod (w2.prod w3)).prod (w4.prod w5))).pureWire
 
 /-- Extracts the next clockwise item index `mgz` (when `fg = 1`) or `maz` from
 `ScanCircleState`. -/
@@ -1059,8 +1054,8 @@ private theorem setActBinsLoopProg_ft {X : ℕ} {env : MinimapScanEnv} {s : Memo
       (∀ off width,
         (off + width ≤ env.actOff + env.elem.base.ctx.env.uLeaf ∨ env.actEndBit ≤ off) →
         readBitsAt env.elem.base.ctx.env.streamBase off width env.elem.base.ctx.env.w s'.mem =
-          readBitsAt env.elem.base.ctx.env.streamBase off width env.elem.base.ctx.env.w s.mem) := by
-  exact forRangeProg_framed (c := 4) (S := env.writeRegion)
+          readBitsAt env.elem.base.ctx.env.streamBase off width env.elem.base.ctx.env.w s.mem) :=
+  forRangeProg_framed (c := 4) (S := env.writeRegion)
     (fun k t =>
       Memory.WellFormed env.elem.base.ctx.env.w t ∧ t.frontier = s.frontier ∧
       (∀ j < k, readBitsAt env.elem.base.ctx.env.streamBase

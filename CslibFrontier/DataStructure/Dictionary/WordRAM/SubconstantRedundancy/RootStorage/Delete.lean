@@ -856,49 +856,17 @@ private theorem rootCount_pred_lt_pow {w totalBits V c : ℕ} {fe : RootForestEn
   ((Nat.sub_le c 1).trans hc).trans_lt ((Nat.le_mul_of_pos_left _ Nat.two_pos).trans_lt
     ((Nat.lt_add_of_pos_right Nat.two_pos).trans hv.two_tableCap1_add_two_lt_pow))
 
-private theorem hitTail_framedTriple {w totalBits V u₁ k newCnt : ℕ} {fe : RootForestEnv}
-    {counts : ℕ → ℕ} {vals : ℕ → ℕ → ℕ} {mapFn : ℕ → Option ℕ} {s : Memory.State}
-    (hv : RootForestEnvValid w totalBits V fe s) (hwf : Memory.WellFormed w s)
-    (hbrep : BTreeSliceRep (rootSliceEnv fe u₁) fe.nSlice
-      (extractBTreeSlice (rootSliceEnv fe u₁) fe.nSlice s.mem) mapFn)
-    (hpool : RootPoolRep V (rootPoolEnv fe) counts vals s.mem)
-    (hu : u₁ < fe.numRoots) (hk : k < 2 ^ fe.fpBits) (hnc : newCnt < 2 ^ fe.ptrBits) :
-    Memory.FramedTriple w s (hitTailGenProg (fe, (u₁, k, newCnt))) 278
-      (forestRegion fe totalBits w) fun () t => Memory.WellFormed w t ∧ t.frontier = s.frontier ∧
-      readRootCount fe t.mem u₁ = newCnt ∧
-      (∀ u < fe.numRoots, u ≠ u₁ → readRootCount fe t.mem u = readRootCount fe s.mem u) ∧
-      (∀ u < fe.numRoots, readRootInsCount fe t.mem u = readRootInsCount fe s.mem u) ∧
-      extractBTreeSlice (rootSliceEnv fe u₁) fe.nSlice t.mem =
-        btreeDelete fe.fpBits fe.valLaneBits fe.tMin
-          (extractBTreeSlice (rootSliceEnv fe u₁) fe.nSlice s.mem) k ∧
-      (∀ u < fe.numRoots, u ≠ u₁ → extractBTreeSlice (rootSliceEnv fe u) fe.nSlice t.mem =
-        extractBTreeSlice (rootSliceEnv fe u) fe.nSlice s.mem) ∧
-      (∀ u < fe.numRoots, ∀ i < fe.tableCap1, readRootKey fe t.mem u i =
-        readRootKey fe s.mem u i ∧ readRootQuot fe t.mem u i = readRootQuot fe s.mem u i) ∧
-      RootPoolRep V (rootPoolEnv fe) counts vals t.mem ∧
-      rootPoolPot (rootPoolEnv fe) counts t.mem = rootPoolPot (rootPoolEnv fe) counts s.mem ∧
-      forestDisj fe w s.mem t.mem := by
-  rcases hv.w_eq with rfl
-  rw [hitTailGenProg, mkRootSliceEnvGenProg_eq, pure_bind]
-  refine (((btreeDeleteGenProg_framedTriple (hv.slice hu) hwf hbrep hk).frame_mono
-    fun _ ha => ha).mono le_rfl fun _ s3 ⟨hwf3, hfr3, hdel_sl, _, hdis3, _⟩ => ?_).bind_same
-    (c₁ := 274) (c₂ := 4)
-  have hD := slice_write_frame (V := V) rfl hu hdis3
-  obtain ⟨hpool3, hpot3⟩ := slice_disj_pool_pot rfl hu hdis3 hpool
-  refine (writeRootHdr_framedTriple (hv.of_frontier hfr3.ge) hwf3 (by omega) hnc).mono le_rfl
-    fun _ s4 ⟨hwf4, hfr4, hrc4, hoth4, hdis4⟩ => ?_
-  have hH := hdr_write_frame (V := V) rfl fun _ _ h => hdis4 _ _ (Or.inr h)
-  obtain ⟨_, hsk, hkq, hqp, hppv, hsum, _⟩ := rootOff_le fe
-  exact ⟨hwf4, hfr4.trans hfr3, hrc4, fun u hu' _ =>
-      (hoth4 (2 * u) (by omega) (by omega)).trans (hD.2.1 u hu').1,
-    fun u hu' => (hoth4 (2 * u + 1) (by omega) (by omega)).trans (hD.2.1 u hu').2,
-    (hH.1 u₁ hu).trans hdel_sl, fun u hu' hne => (hH.1 u hu').trans (hD.2.2.2.2.1 u hu' hne),
-    fun u hu' i hi' => ⟨(hH.2.1 u hu' i).1.trans (hD.2.2.1 u hu' i hi').1,
-      (hH.2.1 u hu' i).2.trans (hD.2.2.1 u hu' i hi').2⟩,
-    hH.2.2.1 _ _ hpool3, (hH.2.2.2 _).trans hpot3,
-    fun _ _ hd => (hdis4 _ _ (hd.imp id (hsk.trans (hkq.trans (hqp.trans (hppv.trans
-      ((Nat.le_add_right _ _).trans hsum.le))))).trans)).trans
-      (slice_disj_forest hu hdis3 _ _ hd)⟩
+private theorem ftBind {w c₁ c₂ : ℕ} {S₁ S : Set ℕ} {α β : Type} {s : Memory.State}
+    {p : Memory.Prog α} {k : α → Memory.Prog β} {P : α → Memory.State → Prop}
+    {Q : β → Memory.State → Prop}
+    (hp : Memory.FramedTriple w s p c₁ S₁ P) (hS : S₁ ⊆ S)
+    (hk : ∀ a t, P a t → memoryCost p s ≤ c₁ →
+      memoryCost (p >>= k) s = memoryCost p s + memoryCost (k a) t →
+      Memory.FramedTriple w t (k a) c₂ S Q) :
+    Memory.FramedTriple w s (p >>= k) (c₁ + c₂) S Q :=
+  ((framedTriple_with_realization (hp.frame_mono hS)).mono le_rfl fun _ _ ⟨hr, hs, hP⟩ =>
+    hk _ _ hP (memoryCost_eq_totalCost w p s ▸ hp.cost_le)
+      (by rw [memoryCost_bind', ← hs, ← hr])).bind_same
 
 private theorem rootDeleteHit_framedTriple {w totalBits u₁ k idx : ℕ} {fe : RootForestEnv}
     {vals : ℕ → ℕ → ℕ} {s : Memory.State} (hv : RootForestEnvValid w totalBits V fe s)
@@ -918,66 +886,60 @@ private theorem rootDeleteHit_framedTriple {w totalBits u₁ k idx : ℕ} {fe : 
   intro count prog
   rcases hv.w_eq with rfl
   obtain ⟨hidx_cnt, _⟩ := (rootMapPrefix_eq_some_iff (hcore.key_inj u₁ hu)).mp hmap
-  have hc_tc := rootCount_le_tc hcore hu
-  have hpre := framedTriple_with_realization (hitReadPrefix_framedTriple hv hu
-    (hidx_cnt.trans_le hc_tc))
-  have hm_pre := memoryCost_eq_totalCost fe.w _ s ▸ hpre.cost_le
-  dsimp only [prog, rootDeleteHitGenProg]
-  refine (((hpre.mono le_rfl fun _ _ ⟨hr0, hs0_eq, hrcq, hs0⟩ => ?_).bind (c₁ := 4)
-    (c₂ := 36 * fe.slabSize + 586)).mono (by omega) fun _ _ h => h).frame_mono
-    (Set.empty_union _).subset
-  rw [hs0, hrcq]
-  dsimp only
+  refine (ftBind (c₂ := 36 * (rootPoolEnv fe).slabSize + 8 + 578)
+    (hitReadPrefix_framedTriple hv hu (hidx_cnt.trans_le (rootCount_le_tc hcore hu)))
+    (Set.empty_subset _) fun _ _ ⟨hrcq, hs0⟩ hm0 hmc0 => ?_).mono
+    (show 4 + (36 * fe.slabSize + 8 + 578) ≤ _ from by omega) fun _ _ h => h
+  simp only [hs0, hrcq] at hmc0 ⊢
   rw [hitPopGenProg_eq]
-  have hpop := framedTriple_with_realization (poolPopBack_framedTriple hv.pool hwf hv.frontier_le
+  refine ftBind (c₂ := 578) (poolPopBack_framedTriple hv.pool hwf hv.frontier_le
     (rootPoolPtrBounds_of_valid hv) hcore.pool hu (rootCountsOf_eq_of hu).symm
-    (Nat.zero_lt_of_lt hidx_cnt))
-  refine ((hpop.mono le_rfl fun _ s1 ⟨hr1, hs1, hvL, hfr1, hwf1, hpot1, hpool1, hdis1⟩ =>
-    ?_).bind_same (c₁ := 36 * fe.slabSize + 8) (c₂ := 578)).mono (by omega) fun _ _ h => h
+    (Nat.zero_lt_of_lt hidx_cnt)) Set.Subset.rfl
+    fun _ s1 ⟨hvL, hfr1, hwf1, hpot1, hpool1, hdis1⟩ _ hmc1 => ?_
   have hv1 := hv.of_frontier hfr1.ge
   have hP := pool_write_frame rfl fun _ _ h => hdis1 _ _ (Or.inl h)
-  rw [hvL]
-  have hmid := framedTriple_with_realization (hitMid_framedTriple hcore hv1 hwf1 hu hidx_cnt hpool1
-    hP.2.1 hP.2.2.1 hP.2.2.2)
-  have hm_mid := memoryCost_eq_totalCost fe.w _ s1 ▸ hmid.cost_le
-  refine (hmid.mono le_rfl fun _ s2 ⟨_, hs2, hvDel, hwf2, hfr2, hpot2, hpool2, hhdr2, hkq2, hsl2,
-    hsl2_oth, hdis2⟩ => ?_).bind_same (c₁ := 300) (c₂ := 278)
-  have htail := hitTail_framedTriple (hv1.of_frontier hfr2.ge) hwf2
-    (validRootSlice_toBTreeSliceRep u₁ hcore.fe_eq (hcore.insCount_le u₁ hu) hsl2) hpool2 hu hk
-    (rootCount_pred_lt_pow hv hc_tc)
-  have hm_tail := memoryCost_eq_totalCost fe.w _ s2 ▸ htail.cost_le
-  refine (htail.mono le_rfl fun _ s4 ⟨hwf4, hfr4, hrc4, hrc4_o, hri4_o, hdel_sl, hsl4_o, hkq4_o,
-    hpool4, hpot4, hdis4⟩ => ?_).bind_same (c₁ := 278) (c₂ := 0)
-  have hrc4_oth (u : ℕ) (hu' : u < fe.numRoots) (hne : u ≠ u₁) :=
-    (hrc4_o u hu' hne).trans (hhdr2 u hu').1
+  rw [hvL] at hmc1 ⊢
+  refine ftBind (c₂ := 278)
+    (hitMid_framedTriple hcore hv1 hwf1 hu hidx_cnt hpool1 hP.2.1 hP.2.2.1 hP.2.2.2) Set.Subset.rfl
+    fun _ s2 ⟨hvDel, hwf2, hf2, hpot2, hpool2, hhdr2, hkq2, hsl2, hsl2_oth, hdis2⟩ hm2 hmc2 => ?_
+  rw [hitTailGenProg, mkRootSliceEnvGenProg_eq, pure_bind, bind_assoc]
+  refine ftBind (c₂ := 4) (btreeDeleteGenProg_framedTriple ((hv1.of_frontier hf2.ge).slice hu) hwf2
+    (validRootSlice_toBTreeSliceRep u₁ hcore.fe_eq (hcore.insCount_le u₁ hu) hsl2) hk)
+    (fun _ ha => ha) fun _ s3 ⟨hwf3, hf3, hdel_sl, _, hdis3, _⟩ hm3 hmc3 => ?_
+  refine ftBind (c₂ := 0) (writeRootHdr_framedTriple ((hv1.of_frontier hf2.ge).of_frontier hf3.ge)
+    hwf3 (by omega) (rootCount_pred_lt_pow hv (rootCount_le_tc hcore hu))) Set.Subset.rfl
+    fun _ s4 ⟨hwf4, hfr4, hrc4, hoth4, hdis4⟩ hm4 hmc4 => ?_
+  have hD := slice_write_frame (V := V) rfl hu hdis3
+  obtain ⟨hpool3, hpot3⟩ := slice_disj_pool_pot rfl hu hdis3 hpool2
+  have hH := hdr_write_frame (V := V) rfl fun _ _ h => hdis4 _ _ (Or.inr h)
+  have hrc4_oth u (hu' : u < fe.numRoots) (hne : u ≠ u₁) :=
+    (hoth4 (2 * u) (by omega) (by omega)).trans ((hD.2.1 u hu').1.trans (hhdr2 u hu').1)
+  have hri4 u (h : u < fe.numRoots) : readRootInsCount fe s4.mem u = readRootInsCount fe s.mem u :=
+    (hoth4 (2 * u + 1) (by omega) (by omega)).trans ((hD.2.1 u h).2.trans (hhdr2 u h).2)
   have hcnt4 : rootCountsOf fe s4.mem = hitCounts fe s.mem u₁ count := funext fun u => by
     rcases eq_or_ne u u₁ with rfl | hne
-    · simp only [rootCountsOf, hu, ↓reduceIte, hrc4, hitCounts, Function.update_self, count]
-    · by_cases hu' : u < fe.numRoots <;>
-        simp only [hitCounts, Function.update_of_ne hne, rootCountsOf, hu', ↓reduceIte]
-      exact hrc4_oth u hu' hne
-  have hri4 (u : ℕ) (hu' : u < fe.numRoots) := (hri4_o u hu').trans (hhdr2 u hu').2
+    · simpa only [rootCountsOf, hu, ↓reduceIte, readRootCount, rootCountOff, hitCounts,
+        Function.update_self, count] using hrc4
+    · simpa only [rootCountsOf, readRootCount, rootCountOff, hitCounts,
+        Function.update_of_ne hne] using ite_congr rfl (fun hu' => hrc4_oth u hu' hne) fun _ => rfl
+  have := rootOff_le fe
   obtain ⟨hcore4, hmap4_oth, hmap4_u, hquot4⟩ := rootDeleteHit_core_rep hcore hu hmap rfl hidx_cnt
-    hc_tc hrc4 hrc4_oth hri4 (hcnt4 ▸ hpool4) (fun u hu' i hi' =>
-      ⟨(hkq4_o u hu' i hi').1.trans (hkq2 u hu' i hi').1,
-        (hkq4_o u hu' i hi').2.trans (hkq2 u hu' i hi').2⟩)
-    (validRootSlice_delete_spec (u₁ := u₁) hcore.fe_eq (congrArg (2 * ·)
-      (congrArg RootForestEnv.tableCap1 hcore.fe_eq) ▸ hcore.insCount_le u₁ hu) hsl2 hk hdel_sl)
-    fun u hu' hne => (hsl4_o u hu' hne).trans (hsl2_oth u hu' hne)
-  refine Memory.FramedTriple.pure ⟨hwf4, hfr4.trans (hfr2.trans hfr1),
+    (rootCount_le_tc hcore hu) hrc4 hrc4_oth hri4 (hcnt4 ▸ hH.2.2.1 _ _ hpool3) (fun u hu' i hi' =>
+      ⟨(hH.2.1 u hu' i).1.trans ((hD.2.2.1 u hu' i hi').1.trans (hkq2 u hu' i hi').1),
+       (hH.2.1 u hu' i).2.trans ((hD.2.2.1 u hu' i hi').2.trans (hkq2 u hu' i hi').2)⟩)
+    (validRootSlice_delete_spec (u₁ := u₁) hcore.fe_eq (hcore.fe_eq ▸ hcore.insCount_le u₁ hu)
+      hsl2 hk ((hH.1 u₁ hu).trans hdel_sl))
+    fun u hu' hne => (hH.1 u hu').trans ((hD.2.2.2.2.1 u hu' hne).trans (hsl2_oth u hu' hne))
+  refine Memory.FramedTriple.pure ⟨hwf4, hfr4.trans (hf3.trans (hf2.trans hfr1)),
     congrArg (RootQueryResult.mk 1 _) hvDel, ?_, hcore4, hmap4_oth, hmap4_u, hquot4,
-    fun _ _ hd => (hdis4 _ _ hd).trans <| (hdis2 _ _ hd).trans <|
-      pool_disj_forest (fun _ _ hd' => hdis1 _ _ (hd'.imp id fun h => Or.inr h)) _ _ hd⟩
-  rw [memoryCost_bind', ← hs0_eq, ← hr0, hs0, hrcq]
-  dsimp only
-  rw [memoryCost_bind', hitPopGenProg_eq, ← hs1, ← hr1, hvL, memoryCost_bind', ← hs2,
-    memoryCost_bind', memoryCost_pure]
-  have hsum : ∑ u ∈ range fe.numRoots, readRootInsCount fe s4.mem u =
-      ∑ u ∈ range fe.numRoots, readRootInsCount fe s.mem u :=
-    Finset.sum_congr rfl fun u hu' => hri4 u (mem_range.mp hu')
-  dsimp only [rootForestPot]
-  rw [hsum, hcnt4, hpot4, hpot2]
-  dsimp only [count, hitCounts] at hpot1 hm_mid hm_tail ⊢
+    fun _ _ hd => (hdis4 _ _ (hd.imp id fun _ => by omega)).trans <|
+      (slice_disj_forest hu hdis3 _ _ hd).trans <| (hdis2 _ _ hd).trans <|
+      pool_disj_forest (fun _ _ h => hdis1 _ _ (h.imp id .inr)) _ _ hd⟩
+  dsimp only [prog, rootDeleteHitGenProg, rootForestPot]
+  rw [hmc0, hitPopGenProg_eq, hmc1, hmc2, hitTailGenProg, mkRootSliceEnvGenProg_eq, pure_bind,
+    bind_assoc, hmc3, hmc4, memoryCost_pure, hcnt4, hH.2.2.2, hpot3, hpot2,
+    sum_congr rfl (g := fun u => readRootInsCount fe s.mem u) fun u h => hri4 u (mem_range.mp h)]
+  dsimp only [hitCounts, count]
   omega
 
 private theorem hit_mid_post {w totalBits u₁ k idx : ℕ} {fe : RootForestEnv} {vals : ℕ → ℕ → ℕ}

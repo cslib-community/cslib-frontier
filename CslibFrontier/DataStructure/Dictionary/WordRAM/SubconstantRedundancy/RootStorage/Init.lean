@@ -39,8 +39,12 @@ Intermediate Word-RAM realization step extending
 
 ## Main results
 
-* `RootStorage.slice_write_frame`, `RootStorage.hdr_write_frame`,
+* `RootStorage.rootPool_frame_of_ge`, `RootStorage.rootKeyQuot_frame`,
+  `RootStorage.slice_write_frame`, `RootStorage.hdr_write_frame`,
   `RootStorage.pool_write_frame`: region-frame preservation lemmas across disjoint bitstream writes.
+* `RootStorage.rootKeyQuotSlot_bounds`, `RootStorage.writeRootKeyQuot_congr`: key/quotient slot
+  offset bounds, `BitAccessPre` witnesses, and two-write congruence lemmas shared across sibling
+  `RootStorage` modules.
 * `RootStorage.rootClearOneGenProg_framedTriple`, `RootStorage.realizes_rootClearOneGen`:
   amortized `Memory.FramedTriple` and `Realizes .exact` certificates for `rootClearOneGenProg`.
 * `RootStorage.rootInitAllGenProg_framedTriple`, `RootStorage.realizes_rootInitAllGen`:

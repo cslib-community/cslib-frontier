@@ -86,9 +86,10 @@ layouts.
 * `BTreeEnvValid.two_fits`, `BTreeEnvValid.keysBits_lt`, `BTreeEnvValid.slice_header_fits`,
   `slice_header_lt_totalBits`, `disjoint_slice_imp_disjoint_node`,
   `nodeValsOff_lt`, `nodeKeysOff_lt`, `nodeOff_lt`, `node_meta_bitAccess`,
-  `node_keys_bitAccess`, `node_vals_bitAccess`, `node_field_fits`, and
-  `clientState_writeBTreeNodeGenProg_frontier` expose the bitstream geometry, word-fit,
-  `BitAccessPre`, and frontier-preservation obligations shared with downstream `RootBTree` modules.
+  `node_keys_bitAccess`, `node_vals_bitAccess`, `node_field_fits`,
+  `clientState_writeBTreeNodeGenProg_frontier`, and `writeBitsAt_ft_bind` expose the bitstream
+  geometry, word-fit, `BitAccessPre`, frontier-preservation, and sequential write-bind obligations
+  shared with downstream `RootBTree` modules.
 
 ## References
 
@@ -478,12 +479,6 @@ theorem clientState_writeBTreeNodeGenProg_frontier (a : (BTreeSliceEnv × ℕ) �
   simp only [writeBTreeNodeGenProg, StateTransitionSpec.clientState_bind,
     clientState_writeBitsAtGenProg]
 
-private def writeBTreeNodeMem (e : BTreeSliceEnv) (mem : ℕ → ℕ) (v : ℕ) (nd : BTreeNode) :
-    ℕ → ℕ :=
-  let m1 := writeBitsAt e.streamBase (btreeNodeOff e v) e.nodeMetaBits e.w mem nd.metaWord
-  let m2 := writeBitsAt e.streamBase (btreeNodeKeysOff e v) (btreeKeysBits e) e.w m1 nd.keysWord
-  writeBitsAt e.streamBase (btreeNodeValsOff e v) (btreeValsBits e) e.w m2 nd.valsWord
-
 /-- Compose a `writeBitsAtGenProg` step into a `Memory.FramedTriple` continuation over
 `e.writeRegion totalBits`, propagating `Memory.WellFormed`. -/
 theorem writeBitsAt_ft_bind {totalBits c₂ bitPos width val : ℕ} {e : BTreeSliceEnv}
@@ -500,6 +495,12 @@ theorem writeBitsAt_ft_bind {totalBits c₂ bitPos width val : ℕ} {e : BTreeSl
       (4 + c₂) (e.writeRegion totalBits) Q :=
   (writeBitsAtGenProg_framedTriple_unit hkw hpos hwf hfr).call_eq Set.Subset.rfl
     (hk (hwf.writeBitsAt hkw val))
+
+private def writeBTreeNodeMem (e : BTreeSliceEnv) (mem : ℕ → ℕ) (v : ℕ) (nd : BTreeNode) :
+    ℕ → ℕ :=
+  let m1 := writeBitsAt e.streamBase (btreeNodeOff e v) e.nodeMetaBits e.w mem nd.metaWord
+  let m2 := writeBitsAt e.streamBase (btreeNodeKeysOff e v) (btreeKeysBits e) e.w m1 nd.keysWord
+  writeBitsAt e.streamBase (btreeNodeValsOff e v) (btreeValsBits e) e.w m2 nd.valsWord
 
 private theorem writeBTreeNodeMem_disjoint {w totalBits nSlice v off width : ℕ}
     {e : BTreeSliceEnv} {s : Memory.State} (hv : BTreeEnvValid w totalBits nSlice e s)

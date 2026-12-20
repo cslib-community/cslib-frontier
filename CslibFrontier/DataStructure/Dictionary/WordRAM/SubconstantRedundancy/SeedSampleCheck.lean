@@ -1194,6 +1194,8 @@ private example : ∃ (s₀ : Memory.State) (e : NodeSeedCheckEnv),
     (by decide : sampleSched.idBits 1 ≤ 4)
   have htri_rt1 := htri (by decide : sampleSched.routerRightUniv 1 ≤ 32)
     (by decide : sampleSched.branchBits 1 ≤ 4)
+  have icoDisj {a b c d : ℕ} (h : b ≤ c) : Disjoint (Set.Ico a b) (Set.Ico c d) :=
+    Set.Ico_disjoint_Ico.mpr (min_le_of_left_le (h.trans (le_max_right a c)))
   have hv : NodeSeedCheckValid sampleSched 1 64 4096 0 128 135 1 sampleEnv sampleState :=
     { hw_eq := rfl, h1ℓ := le_rfl, hℓd := by decide, hrs_keyBits := rfl, htp := rfl,
       hr := ⟨by decide, htab₀, hfit4k, hfr₀ ▸ (by decide : 0 + 66 ≤ 512),
@@ -1207,34 +1209,26 @@ private example : ∃ (s₀ : Memory.State) (e : NodeSeedCheckEnv),
       hitems_bd := by decide, hrs_cov := by decide, hrp := fun _ => rfl, hcnt_sb := fun _ => rfl,
       hcnt_nb := fun _ => rfl, hcnt_len := fun _ => by decide, hbb := fun _ => rfl,
       hmb := fun _ => rfl, hnl := fun _ => rfl, hnh := fun _ => rfl,
-      hdisj_cl_rs := (Set.Ico_disjoint_Ico.mpr (min_le_of_right_le
-        ((by decide : 128 + 3 ≤ 200).trans (le_max_left _ _)))).mono_left hsub,
-      hdisj_st_rs := (Set.Ico_disjoint_Ico.mpr (min_le_of_right_le
-        ((by decide : 0 + 66 ≤ 200).trans (le_max_left _ _)))).mono_left hsub,
-      hdisj_st_cl := fun _ => Set.Ico_disjoint_Ico.mpr (min_le_of_left_le
-        ((by decide : 0 + 66 ≤ 128).trans (le_max_right _ _))),
+      hdisj_cl_rs := (icoDisj (by decide : 128 + 3 ≤ 200)).symm.mono_left hsub,
+      hdisj_st_rs := (icoDisj (by decide : 0 + 66 ≤ 200)).symm.mono_left hsub,
+      hdisj_st_cl := fun _ => icoDisj (by decide : 0 + 66 ≤ 128),
       hdisj_tri_rs := htri_id1.2,
       hdisj_rt_rs := fun _ => by
-        dsimp only [routerScratchSet, mkRouterEvalParams, triScratchSet, sampleEnv]
-        rw [ite_eq_right sample_no_dt, ite_eq_right zero_ne_one]
-        exact htri_rt1.2,
+        simpa only [routerScratchSet, mkRouterEvalParams, triScratchSet, sampleEnv,
+          ite_eq_right sample_no_dt, ite_eq_right zero_ne_one] using htri_rt1.2,
       hitems_xR := fun _ _ => readBitsAt_lt _ _ 1 _ _,
       hseed_bd := (Nat.zero_add _).symm ▸ sample_nodeHash_le.trans (by decide),
       hcnt_valid := fun _ => ⟨rfl, le_rfl, by decide, hfit4k, by decide,
         hfr₀ ▸ (by decide : 0 + 66 ≤ 512)⟩,
-      hdisj_rt_cnt := fun _ => Or.inl (by
+      hdisj_rt_cnt := fun _ => Or.inl <| (Nat.zero_add _).symm ▸ by
         have h := sample_nodeHash_le
         rw [TreeSchedule.nodeHashSeedBits, ite_eq_right one_ne_zero, ite_eq_left (by decide),
           Nat.add_comm] at h
-        exact (Nat.zero_add _).symm ▸ h.trans (by decide)) }
+        exact h.trans (by decide) }
   have ⟨hpre, hft⟩ := checkNodeSeed_spec (m := 0) hv hwf₀
     (fun _ => (⟨readBitsAt 0 1024 4 64 sampleState.mem, readBitsAt_lt _ _ _ _ _⟩,
       ⟨readBitsAt 0 1028 1 64 sampleState.mem, readBitsAt_lt _ _ _ _ _⟩))
-    (fun a b _ => Fin.ext ((Nat.lt_one_iff.mp a.isLt).trans (Nat.lt_one_iff.mp b.isLt).symm))
-    fun | ⟨0, _⟩ => by
-            dsimp only [sampleEnv]
-            exact ⟨rfl, rfl⟩
-        | ⟨k + 1, hk⟩ => absurd hk (Nat.not_lt.mpr (Nat.succ_le_succ (Nat.zero_le k)))
+    (fun a b _ => (Fin.eq_zero a).trans (Fin.eq_zero b).symm) fun i => Fin.eq_zero i ▸ ⟨rfl, rfl⟩
   exact ⟨sampleState, sampleEnv, hv, hpre, clientResult_width 64 _ _ ▸ hft.post.2.2.2.1⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SeedSampleCheck

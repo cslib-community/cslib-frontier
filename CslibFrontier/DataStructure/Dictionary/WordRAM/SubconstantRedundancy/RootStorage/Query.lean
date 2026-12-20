@@ -51,11 +51,12 @@ Extends `CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ro
 
 ## Implementation notes
 
-* Exports `RootStorage.rootCount_le_tc`, `RootStorage.rootForestEnvValid_arith`,
-  `RootStorage.rootForest_subterms_lt_pow`, `RootStorage.mkRootSliceEnvGenProg`, and
-  `RootStorage.mkRootPoolEnvGenProg` (with `MkRootSliceEnvPre`, `MkRootPoolEnvPre`,
-  `realizes_mkRootSliceEnvGen`, `realizes_mkRootPoolEnvGen`, and equation/`clientState`/
-  `clientResult` lemmas) for reuse across sibling `RootStorage` modules.
+* Exports `RootStorage.rootCount_le_tc`, `RootStorage.rootOff_le`, `RootStorage.RootLocalSlotPre`,
+  `RootStorage.rootForestEnvValid_arith`, `RootStorage.rootForest_subterms_lt_pow`,
+  `RootStorage.mkRootSliceEnvGenProg`, and `RootStorage.mkRootPoolEnvGenProg` (with
+  `MkRootSliceEnvPre`, `MkRootPoolEnvPre`, `realizes_mkRootSliceEnvGen`,
+  `realizes_mkRootPoolEnvGen`, and equation/`clientState`/`clientResult` lemmas) for reuse across
+  sibling `RootStorage` modules.
 
 ## References
 
@@ -88,8 +89,9 @@ theorem rootCount_le_tc {U V n R p_min q_min p_max q_max : ℕ}
     readRootCount fe mem u ≤ fe.tableCap1 := by
   simpa only [rootCountsOf, ite_eq_left hu, rootPoolEnv] using (hcore.pool.root_bounds u hu).1
 
-/-- Offset ordering and total-width identity across the contiguous sections of `RootForestEnv`
-(header, slices, keys, quotients, pool directory, and pool values). -/
+/-- Offset ordering, total-width identity, and directory-field count bound (`2 + fe.numRoots ≤
+rootPoolDirFieldsOf fe`) across the contiguous sections of `RootForestEnv` (header, slices, keys,
+quotients, pool directory, and pool values). -/
 theorem rootOff_le (fe : RootForestEnv) :
     fe.forestBitOff ≤ rootSlicesOff fe ∧
     rootSlicesOff fe ≤ rootKeyArrOff fe ∧
