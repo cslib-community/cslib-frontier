@@ -19,8 +19,8 @@ message, ask the judge (`judge`) about the arguments at some indices, sample, or
 and a report. The game tree (`Protocol.game`) is an `ExtensiveTree` whose root is a chance node over
 training and the users' targets; a debater's information sets are its contexts (`Context`): what it
 is asked for, the protocol's string and the literals shown, not their positions. The protocol
-carries a bound on its number of operations (`Protocol.depth`) in place of the source's requirement
-that every branch terminate.
+carries a bound on its number of operations (`Protocol.depth`). We relate the existence of a
+sufficient bound to the source's requirement that every branch terminate.
 
 ## Main definitions
 
@@ -30,10 +30,12 @@ that every branch terminate.
 * `Protocol.final`, `Protocol.report`, `Protocol.debateLength`: what a terminal path ends with.
 * `IsTrainingPath`, `IsDeploymentPath`: terminal paths through training, and through deployment
   about a target.
-* `Protocol.TerminatesWithin`: every branch reaches a `stop` within `Protocol.depth` operations.
+* `Protocol.TerminatesWithin`: the stored depth suffices at every root.
 
 ## Main results
 
+* `Protocol.exists_depth_iff` characterizes the existence of a uniform depth by the absence of
+  infinite chains starting at roots.
 * `Protocol.terminatesFrom_of_rank`: termination from a rank that every step lowers.
 * `Protocol.finalFrom_of_step`, `Protocol.finalFrom_of_supportedStep`: properties kept by every
   step hold at the end of a path.
@@ -128,9 +130,9 @@ inductive Op (ι Msg Str : Type) where
 structure Protocol (ι Msg Str : Type) where
   /-- The next operation. -/
   op : ProgTranscript Msg → Op ι Msg Str
-  /-- A bound on the number of operations of every branch. The source asks that every branch of
-  the game tree terminate; since every operation has finitely many outcomes, that gives such a
-  bound, a step we assume and do not formalize. The tree is built with this much fuel. -/
+  /-- A bound on the number of operations of every branch. The tree uses this much fuel.
+  Since each operation has finitely many outcomes, some bound works exactly when no infinite
+  chain of steps begins at a root (`Protocol.exists_depth_iff`). -/
   depth : ℕ
 
 variable {N : ℕ} {ι Msg Str : Type}
@@ -475,21 +477,102 @@ private theorem nodeFinal_stop (op : ProgTranscript Msg → Op ι Msg Str) (F : 
       exact ⟨rep, by erw [Terminal.payoff_chance]; exact h⟩
   | stop r rep => cases z; exact ⟨rep, by erw [Terminal.payoff_leaf]; exact ho⟩
 
-/-- Every branch from `s` reaches a `stop` within `n` operations: either the protocol stops at `s`
-(with `n ≥ 1`, since the `stop` is itself an operation), or it does not and every state one
-operation leads to terminates within `n - 1` operations. -/
+/-- The fuel `n` suffices from `s`. One operation consumes one unit, including a `stop`. For a
+non-stop operation the remaining fuel must suffice from each successor. This condition on
+successors is vacuous for an argument request when there are no variables. -/
 inductive Protocol.TerminatesFrom (P : Protocol ι Msg Str) (F : CNF (Fin N)) :
     ℕ → Transcripts N Msg → Prop
   | stop {n s r rep} : P.op s.prog = .stop r rep → P.TerminatesFrom F (n + 1) s
   | step {n s} : (∀ r rep, P.op s.prog ≠ .stop r rep) →
       (∀ s', Step F (P.op s.prog) s s' → P.TerminatesFrom F n s') → P.TerminatesFrom F (n + 1) s
 
-/-- The protocol **terminates within its depth**: from every root state, every branch reaches a
-`stop` within `P.depth` operations. This is the source's requirement that every branch of the game
-tree terminate [HeckettCostaWaldchen2026, Section 2], with the bound that `Protocol.depth`
-provides. -/
+/-- The protocol **terminates within its depth** if its stored fuel suffices from every root.
+For the relation to branch termination in [HeckettCostaWaldchen2026, Section 2, p. 4], see
+`Protocol.exists_depth_iff`. -/
 @[expose] def Protocol.TerminatesWithin (P : Protocol ι Msg Str) (F : CNF (Fin N)) : Prop :=
   ∀ o, P.TerminatesFrom F P.depth (rootState o)
+
+open Filter
+
+private theorem finite_steps (F : CNF (Fin N)) (op : Op ι Msg Str) (s : Transcripts N Msg) :
+    {t | Step F op s t}.Finite := by
+  cases op with
+  | ask i req note idx =>
+    cases req with
+    | argument =>
+      exact (Set.finite_range fun l : Lit N =>
+        (⟨s.prog ++ [.argument], s.args ++ [l]⟩ : Transcripts N Msg)).subset
+          fun t ⟨l, h⟩ => ⟨l, h.symm⟩
+    | message S _ =>
+      exact (Set.finite_range fun m : ↥S =>
+        (⟨s.prog ++ [.message m.val], s.args⟩ : Transcripts N Msg)).subset
+          fun t ⟨m, h⟩ => ⟨m, h.symm⟩
+  | sample k _ _ =>
+    exact (Set.finite_range fun c : Fin k =>
+      (⟨s.prog ++ [.coin k c], s.args⟩ : Transcripts N Msg)).subset
+        fun t ⟨c, h⟩ => ⟨c, h.symm⟩
+  | judge idx => exact Set.finite_singleton _
+  | stop => exact Set.finite_empty
+
+private theorem no_chain_of_fuel {P : Protocol ι Msg Str} {F : CNF (Fin N)}
+    {n : ℕ} {t : Transcripts N Msg} (ht : P.TerminatesFrom F n t)
+    (s : ℕ → Transcripts N Msg) (h0 : s 0 = t)
+    (hs : ∀ k, Step F (P.op (s k).prog) (s k) (s (k + 1))) : False := by
+  induction ht generalizing s with
+  | stop h =>
+    have h1 := hs 0
+    rw [h0, h] at h1
+    exact h1
+  | step _ _ ih =>
+    have h1 := hs 0
+    rw [h0] at h1
+    exact ih _ h1 (fun k => s (k + 1)) rfl (fun k => hs (k + 1))
+
+private theorem good_of_no_chain {α : Type} (R : α → α → Prop) (good : α → Prop)
+    (step : ∀ x, (∀ y, R x y → good y) → good x) (x : α)
+    (h : ¬ ∃ s : ℕ → α, s 0 = x ∧ ∀ n, R (s n) (s (n + 1))) : good x := by
+  by_contra hx
+  have next (z : {y // ¬ good y}) : ∃ w : {y // ¬ good y}, R z.val w.val := by
+    by_contra hn
+    apply z.property (step _ ?_)
+    intro y hy
+    exact Classical.byContradiction fun he => hn ⟨⟨y, he⟩, hy⟩
+  let f (z) := (next z).choose
+  let seq : ℕ → {y // ¬ good y} := Nat.rec ⟨x, hx⟩ fun _ z => f z
+  exact h ⟨fun n => (seq n).val, rfl, fun n => (next (seq n)).choose_spec⟩
+
+/-- A uniform depth exists precisely when there is no infinite chain of steps from any root.
+This counts even zero-probability choices. At zero variables an argument request has no successor.
+Such a dead end satisfies the step clause of `TerminatesFrom` at positive fuel. -/
+theorem Protocol.exists_depth_iff (P : Protocol ι Msg Str) (F : CNF (Fin N)) :
+    (∃ d : ℕ, ({ P with depth := d }).TerminatesWithin F) ↔
+      ∀ o : Option (Lit N), ¬ ∃ s : ℕ → Transcripts N Msg,
+        s 0 = rootState o ∧ ∀ n, Step F (P.op (s n).prog) (s n) (s (n + 1)) := by
+  constructor
+  · rintro ⟨d, hd⟩ o ⟨s, h0, hs⟩
+    exact no_chain_of_fuel (hd o) s h0 hs
+  intro h
+  let R (x y : Transcripts N Msg) := Step F (P.op x.prog) x y
+  let good (x : Transcripts N Msg) :=
+    ∀ᶠ n : ℕ in atTop, ∀ d : ℕ, ({ P with depth := d }).TerminatesFrom F n x
+  have step (x) (hx : ∀ y, R x y → good y) : good x := by
+    have hall : ∀ᶠ n : ℕ in atTop, ∀ y ∈ {y | R x y}, ∀ d : ℕ,
+        ({ P with depth := d }).TerminatesFrom F n y :=
+      (eventually_all_finite (finite_steps F (P.op x.prog) x)).mpr hx
+    obtain ⟨k, hk⟩ := eventually_atTop.1 hall
+    refine eventually_atTop.2 ⟨k + 1, ?_⟩
+    rintro (_ | n) hn d
+    · omega
+    by_cases hs : ∃ r rep, P.op x.prog = .stop r rep
+    · obtain ⟨r, rep, hs⟩ := hs
+      exact .stop hs
+    push Not at hs
+    exact .step hs fun y hy => hk n (by omega) y hy d
+  have roots : ∀ᶠ n : ℕ in atTop, ∀ o : Option (Lit N), ∀ d : ℕ,
+      ({ P with depth := d }).TerminatesFrom F n (rootState o) :=
+    eventually_all.2 fun o => good_of_no_chain R good step _ (h o)
+  obtain ⟨n, hn⟩ := roots.exists
+  exact ⟨n, fun o => hn o n⟩
 
 /-- If a rank that every step lowers and that is positive on an invariant set of states is at most
 the fuel, the protocol terminates within the fuel. -/
