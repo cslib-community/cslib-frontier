@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.AverageCase
 public import CslibFrontier.Computability.Complexity.Classes.BPP
-public import CslibFrontier.Computability.Kolmogorov.AverageCase
+public import CslibFrontier.Computability.Kolmogorov.TimeBounded
 public import CslibFrontier.Computability.MCSP.NP
 public import CslibFrontier.Crypto.Computational.CollisionResistant
 public import CslibFrontier.Crypto.Computational.Commitment
@@ -17,12 +17,7 @@ public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Computational.Encryption.Authenticated.IntegrityAndCCA
 public import CslibFrontier.Crypto.Computational.MAC.Scheme
 public import CslibFrontier.Crypto.Computational.OneWay.Weak
-public import CslibFrontier.Crypto.Computational.PseudorandomFunction
-public import CslibFrontier.Crypto.Computational.PseudorandomGenerator
 public import CslibFrontier.Crypto.Computational.PseudorandomPermutation
-public import CslibFrontier.Crypto.Computational.Signature
-public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
-public import Mathlib.Data.List.TFAE
 import CslibFrontier.Crypto.Computational.CollisionResistantToOneWay
 import CslibFrontier.Crypto.Computational.Encryption.EncryptThenMAC
 import CslibFrontier.Crypto.Computational.LubyRackoff
@@ -32,87 +27,81 @@ import CslibFrontier.Crypto.Computational.OneWay.MCSP
 import CslibFrontier.Crypto.Computational.OneWayToPRF
 import CslibFrontier.Crypto.Computational.OneWayToSignature
 import CslibFrontier.Crypto.Computational.PRGToOneWay
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.RealizePPT
-import Mathlib.Tactic.FinCases
 
 /-!
 # Uniform Minicrypt Equivalence and Complexity-Separation Atlas
 
-This module closes the reverse link from length-preserving pseudorandom functions to
-pseudorandom generators and one-way functions, unifies six characterizations of uniform Minicrypt
-into a single `List.TFAE`, and wires every Minicrypt node—along with collision-resistant hashing
-and deterministic-setup Decisional Diffie–Hellman—to the core symmetric/commitment primitive suite
-and the Kabanets–Cai `MCSP ∉ BPP` complexity separation.
+This synthesis module unifies six characterizations of uniform Minicrypt into a single `List.TFAE`,
+and wires every Minicrypt node—along with collision-resistant hashing and deterministic-setup
+Decisional Diffie–Hellman—to the core symmetric/commitment primitive suite and the Kabanets–Cai
+`MCSP ∉ BPP` complexity separation. The foundational fixed-width `PRF → PRG → OWF` reductions
+(`prfTwoBlockPRG`, `prfTwoBlockReduction`, `PseudorandomFunction.exists_pseudorandomGenerator`,
+`PseudorandomFunction.oneWay_prfTwoBlockPRG`, `PseudorandomFunction.exists_oneWay`) live in
+`PseudorandomFunction.ToPRG`, `PseudorandomFunction.ToPRGConcrete`, and `OneWayToPRF`.
 
-1. **Length-doubling PRG and OWF from any length-preserving PRF
-   (`prfTwoBlockPRG`, `prfTwoBlockReduction`, `PseudorandomFunction.exists_pseudorandomGenerator`,
-   `PseudorandomFunction.exists_oneWay`)**: for a length-preserving keyed family
-   `family : List Bool → List Bool → List Bool` (`inLen = outLen = id`), `prfTwoBlockPRG family`
-   evaluates `family k 0ⁿ ++ family k 1ⁿ` on every seed `k` of length `n ≥ 1`, and returns the
-   single-bit pad `[false]` on the empty seed `n = 0` so that both strict expansion
-   `n < max 1 (2 * n)` and length doubling `2 * n ≤ max 1 (2 * n)` hold at every seed length
-   (extending the PRF-to-PRG pattern of `PseudorandomFunctionOver.toPRG` and [BonehShoup2023],
-   §4.4.4, Theorem 4.8, p. 138, to the fixed-width `PseudorandomFunction` convention where
-   `inLen 0 = outLen 0 = 0`). The explicit two-query oracle reduction `prfTwoBlockReduction` queries
-   the function oracle at `0ⁿ` and `1ⁿ`, truncates each reply to `n` bits, and feeds the
-   concatenation to the PRG distinguisher; `isOraclePPT_prfTwoBlockReduction` certifies that it is
-   uniformly strict oracle PPT and `isQueryBounded_prfTwoBlockReduction` bounds it by `2` queries.
-   For every `n ≥ 1`, `0ⁿ ≠ 1ⁿ` are distinct, so the PRG real and ideal games match the PRF real
-   and ideal games exactly (`advantage_prfTwoBlockPRG_eq`). Applying `PseudorandomGenerator.oneWay`
-   yields `OneWay (prfTwoBlockPRG family)` directly.
-2. **Six-way Minicrypt equivalence (`tfae_minicrypt`)**: combines Yao's weak-to-strong
-   amplification (`exists_oneWay_iff_exists_weakOneWay`, [Yao1982], [Goldreich2001]), HILL
-   (`exists_oneWay_iff_exists_pseudorandomGenerator`, [HILL1999]), GGM (`OneWayToPRF`, [GGM1986])
-   with the new reverse link `PseudorandomFunction.exists_pseudorandomGenerator`, Lamport's
-   one-time signature equivalence (`exists_oneWay_iff_exists_oneTimeSignature`, [Lamport1979]),
-   and the Liu–Pass Kolmogorov-complexity characterization
-   (`exists_oneWay_iff_exists_mildlyHardOnAverage_timeBoundedNat`, [LiuPass2020]) into one
-   six-way `List.TFAE` over `minicryptCharacterizations`.
-3. **Multi-hop Minicrypt primitives, complexity separation, and incoming bridges
+1. **Six-way Minicrypt equivalence (`tfae_minicrypt`)**: combines weak-to-strong OWF amplification
+   (`exists_oneWay_iff_exists_weakOneWay` in `OneWay.Amplification`, [LiuPass2020], §2.1,
+   Theorem 2.3, p. 8; historical attribution [Yao1982], [Goldreich2001]), uniform strong one-way
+   functions (`OneWay`, [Goldreich1998Fragments], Definition 2.2.1, p. 29; [BonehShoup2023],
+   §8.11.1, Definition 8.6, p. 336), OWF-to-PRG equivalence
+   (`exists_oneWay_iff_exists_pseudorandomGenerator` in `PRGToOneWay`, [HILL1999],
+   [Holenstein2006]), OWF-to-PRF equivalence (`OneWay.exists_pseudorandomFunction` and
+   `PseudorandomFunction.exists_oneWay` in `OneWayToPRF`, [GGM1986], [BonehShoup2023], §4.4.4,
+   Theorem 4.8, p. 138), one-time signature equivalence
+   (`exists_oneWay_iff_exists_oneTimeSignature` in `OneWayToSignature`, [BonehShoup2023], §14.1,
+   pp. 583–585; historical attribution [Lamport1979]), and the Liu–Pass Kolmogorov-complexity
+   characterization (`exists_oneWay_iff_exists_mildlyHardOnAverage_timeBoundedNat` in
+   `OneWay.LiuPass`, [LiuPass2020], §3, Theorem 3.1, p. 9) into one six-way `List.TFAE` over
+   `minicryptCharacterizations`.
+2. **Multi-hop Minicrypt primitives, complexity separation, and incoming bridges
    (`MinicryptPrimitives`, `minicrypt_consequences_of_mem`,
    `HashFamily.minicrypt_consequences`, `PrimeOrderGroupFamily.DDH.minicrypt_consequences`)**:
    any characterization in `minicryptCharacterizations` implies all six characterizations, the
-   strongest symmetric/commitment primitives realized from uniform Minicrypt—a strong PRP
-   (four-round Luby–Rackoff, [LubyRackoff1988]), an authenticated symmetric cipher (PRF
-   Encrypt-then-MAC, [BonehShoup2023], §9.4.1, which implies `INDCCA` via
-   `SymmetricCipher.AuthenticatedEncryption.indcca`), a strongly unforgeable MAC (`prfMAC`,
-   [BonehShoup2023], §6.3), and a statistically binding bit commitment scheme with uniform
-   `GenerableStatefulHiding` (Naor commitment, [Naor1991])—and Kabanets–Cai's separation
-   `MCSP ∉ Complexity.BPP MCSP.encInstance` ([KabanetsCai2000]), which strictly implies
-   `SAT ∉ BPP`, `NP ⊄ BPP`, and `P ≠ NP` via `MCSP.mem_NP`, `CookLevin.SAT_npComplete`,
-   `Complexity.PolyTimeReducible.mem_BPP`, and `Complexity.P_subset_BPP`. Multi-hop bridges wire
-   collision-resistant hash families (`HashFamily`, [KatzLindell2020]; covering `2n → n`
-   `CompressionFamily` via `CompressionFamily.hashFamily_merkleDamgard`) and deterministic-setup
-   Decisional Diffie–Hellman (`PrimeOrderGroupFamily.DDH`, [NaorReingold2004]) directly into the
-   same unified conclusion.
+   core symmetric/commitment primitives realized from uniform Minicrypt—a strong PRP
+   (`PseudorandomFunction.strongPRP_lubyRackoff4Cipher`, four-round Luby–Rackoff; strongly secure
+   block ciphers as in [BonehShoup2023], §4.1.3 and Exercise 4.9; primary [LubyRackoff1988]
+   uninspected, four-round strong PRP source audit and registration tracked in `#6060`), an
+   authenticated symmetric cipher (`PseudorandomFunction.authenticatedEncryption_prfEncryptThenMAC`,
+   PRF Encrypt-then-MAC, [BonehShoup2023], §9.4.1, Theorem 9.2, pp. 367–368, which implies
+   `INDCCA` via `SymmetricCipher.AuthenticatedEncryption.indcca`), a strongly unforgeable MAC
+   (`PseudorandomFunction.sufCma_prfMAC`, [BonehShoup2023], §6.3, Theorem 6.2, pp. 223–224), and a
+   statistically binding bit commitment scheme (`GenerableBitCommitmentScheme`,
+   `OneWay.exists_generableBitCommitmentScheme`, after [Naor1991])—and the Kabanets–Cai separation
+   `MCSP ∉ Complexity.BPP MCSP.encInstance` (`not_pseudorandomFunction_of_MCSP_mem_BPP`,
+   [KabanetsCai2000]), which strictly implies `SAT ∉ BPP`, `NP ⊄ BPP`, and `P ≠ NP` via
+   `MCSP.mem_NP`, `CookLevin.SAT_npComplete`, `Complexity.PolyTimeReducible.mem_BPP`, and
+   `Complexity.P_subset_BPP`. Multi-hop bridges wire collision-resistant hash families
+   (`HashFamily`, [KatzLindell2020], Exercise 8.4; covering `2n → n` `CompressionFamily` via
+   `CompressionFamily.hashFamily_merkleDamgard`) and deterministic-setup Decisional Diffie–Hellman
+   (`PrimeOrderGroupFamily.DDH`, [NaorReingold2004], §4.1, Construction 4.2 and Theorem 4.3,
+   composed with `DDH.exists_pseudorandomGenerator` and [GGM1986]) directly into the same unified
+   conclusion.
+
+## Model and scope notes
+
+* **Uniform bit-commitment hiding (`GenerableBitCommitmentScheme` vs. [Naor1991]):**
+  `MinicryptPrimitives.exists_bitCommitment` provides `Nonempty GenerableBitCommitmentScheme`, whose
+  hiding property `GenerableStatefulHiding` restricts to uniform deterministic polynomial-time
+  auxiliary-input families (`aux : ℕ → List Bool`), strictly weaker than the arbitrary polynomially
+  bounded auxiliary-input hiding (`StatefulHiding`, `BitCommitmentScheme`) of [Naor1991], §2,
+  pp. 3–4 (matching `Commitment.lean`; full `BitCommitmentScheme` is obtained from nonuniform
+  one-way functions via `NonuniformOneWay.exists_bitCommitmentScheme`).
+* **Four-round Luby–Rackoff strong PRP source status (`#6060`):**
+  `PseudorandomFunction.strongPRP_lubyRackoff4Cipher` follows the strongly secure block-cipher
+  definition of [BonehShoup2023], §4.1.3 and Exercise 4.9; primary [LubyRackoff1988] has not been
+  inspected locally, and source audit and registration for the four-round strong PRP theorem are
+  tracked in `#6060` (matching `LubyRackoff.lean`).
 
 ## Main definitions
 
-* `Cslib.Crypto.prfTwoBlockPRG`: two-block length-doubling generator built from a
-  length-preserving keyed family (with single-bit padding at `n = 0`).
-* `Cslib.Crypto.prfTwoBlockReduction`: explicit two-query oracle reduction from a PRG
-  distinguisher to a PRF distinguisher.
 * `Cslib.Crypto.minicryptCharacterizations`: the list of six equivalent uniform Minicrypt
   characterizations unified in `tfae_minicrypt`.
 * `Cslib.Crypto.MinicryptPrimitives`: bundled existence of a strong PRP, an authenticated
-  symmetric cipher, a SUF-CMA MAC, and a statistically binding uniformly hiding bit commitment
-  scheme.
+  symmetric cipher, a SUF-CMA MAC, and a statistically binding bit commitment scheme with uniform
+  `GenerableStatefulHiding`.
 
 ## Main results
 
-* `Cslib.Crypto.length_prfTwoBlockPRG`, `Cslib.Crypto.computableInPolyTime_prfTwoBlockPRG`:
-  output-length and polynomial-time evaluation certificates for `prfTwoBlockPRG`.
-* `Cslib.Crypto.isOraclePPT_prfTwoBlockReduction`,
-  `Cslib.Crypto.isQueryBounded_prfTwoBlockReduction`,
-  `Cslib.Crypto.advantage_prfTwoBlockPRG_eq`: strict oracle-PPT certificate, `2`-query bound, and
-  exact advantage identity for `prfTwoBlockReduction` at every `n ≥ 1`.
-* `Cslib.Crypto.PseudorandomFunction.pseudorandomGenerator_prfTwoBlockPRG`,
-  `Cslib.Crypto.PseudorandomFunction.exists_pseudorandomGenerator`,
-  `Cslib.Crypto.PseudorandomFunction.oneWay_prfTwoBlockPRG`,
-  `Cslib.Crypto.PseudorandomFunction.exists_oneWay`: every uniform `PseudorandomFunction` yields a
-  length-doubling `PseudorandomGenerator` and a `OneWay` function.
 * `Cslib.Crypto.tfae_minicrypt`: six-way `List.TFAE` over `minicryptCharacterizations`.
 * `Cslib.Crypto.minicrypt_consequences_of_mem`: any node in `minicryptCharacterizations` implies
   all six nodes, `MinicryptPrimitives`, and `MCSP ∉ Complexity.BPP MCSP.encInstance`.
@@ -124,210 +113,46 @@ and the Kabanets–Cai `MCSP ∉ BPP` complexity separation.
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
-  Version 0.6][BonehShoup2023], §4.4.4 (Theorem 4.8, p. 138), §4.5, §5.4.1, §6.3, and §9.4.1.
-* [O. Goldreich, *Foundations of Cryptography, Volume 1*][Goldreich2001], Chapter 2.
-* [O. Goldreich, S. Goldwasser, S. Micali, *How to Construct Random Functions*][GGM1986].
+  Version 0.6][BonehShoup2023], §4.1.3 and Exercise 4.9 (strongly secure block ciphers), §4.4.4
+  (Theorem 4.8, p. 138), §6.3 (Theorem 6.2, pp. 223–224), §8.11.1 (Definition 8.6, p. 336),
+  §9.4.1 (Theorem 9.2, pp. 367–368), and §14.1 (Definition 14.1, p. 583; basic Lamport scheme
+  `S_L` and Theorem 14.1, pp. 584–585).
+* [O. Goldreich, *Foundations of Cryptography (Fragments of a Book – Version
+  2.03)*][Goldreich1998Fragments], Definition 2.2.1 (strong one-way functions, p. 29).
+* [O. Goldreich, *Foundations of Cryptography, Volume 1: Basic Tools*][Goldreich2001] (historical
+  attribution; published 2001 volume not inspected locally—see [Goldreich1998Fragments] for the
+  inspected draft and [LiuPass2020], Theorem 2.3 for weak-to-strong amplification).
+* [O. Goldreich, S. Goldwasser, S. Micali, *How to Construct Random Functions*][GGM1986],
+  Sections 3.2–3.3.
 * [J. Håstad, R. Impagliazzo, L. Levin, M. Luby,
   *A Pseudorandom Generator from Any One-Way Function*][HILL1999].
-* [V. Kabanets, J.-Y. Cai, *Circuit Minimization Problem*][KabanetsCai2000].
+* [T. Holenstein, *Pseudorandom Generators from One-Way Functions*][Holenstein2006], Sections 4–5.
+* [V. Kabanets, J.-Y. Cai, *Circuit Minimization Problem*][KabanetsCai2000] (primary paper not
+  inspected locally; theorem number unverified).
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*, 3rd ed.][KatzLindell2020],
-  Exercise 8.4 and Section 8.6.
-* [L. Lamport, *Constructing Digital Signatures from a One-Way Function*][Lamport1979].
-* [Y. Liu, R. Pass, *On One-Way Functions and Kolmogorov Complexity*][LiuPass2020],
-  Section 3 (Theorem 3.1).
+  Exercise 8.4.
+* [L. Lamport, *Constructing Digital Signatures from a One-Way Function*][Lamport1979] (historical
+  attribution; primary technical report not inspected—see [BonehShoup2023], §14.1).
+* [Y. Liu, R. Pass, *On One-Way Functions and Kolmogorov Complexity*][LiuPass2020], full version
+  `arXiv:2009.11514v1`, Section 2.1 (Definition 2.2, p. 7; Theorem 2.3, p. 8) and Section 3
+  (Theorem 3.1, p. 9).
 * [M. Luby, C. Rackoff, *How to Construct Pseudorandom Permutations from Pseudorandom
-  Functions*][LubyRackoff1988].
-* [M. Naor, *Bit Commitment Using Pseudorandomness*][Naor1991].
+  Functions*][LubyRackoff1988] (historical attribution; primary paper not inspected locally—see
+  [BonehShoup2023], §4.1.3 and Exercise 4.9; four-round strong PRP source audit and registration
+  tracked in `#6060`).
+* [M. Naor, *Bit Commitment Using Pseudorandomness*][Naor1991], Section 2 (pp. 3–4) and Section 3
+  (pp. 5–6) of the author's copy (see model-gap note above for `GenerableBitCommitmentScheme`).
 * [M. Naor, O. Reingold, *Number-Theoretic Constructions of Efficient Pseudo-Random
-  Functions*][NaorReingold2004].
-* [A. C. Yao, *Theory and Application of Trapdoor Functions*][Yao1982].
+  Functions*][NaorReingold2004], Section 4.1 (Construction 4.2 and Theorem 4.3).
+* [A. C. Yao, *Theory and Application of Trapdoor Functions*][Yao1982] (historical attribution;
+  primary paper not inspected locally—see [LiuPass2020], Theorem 2.3).
 -/
 
 public section
 
 namespace Cslib.Crypto
 
-open Probability Turing.MultiTapeTM
-open scoped NNReal
-
-/-! ### Two-block PRG and OWF from a length-preserving PRF -/
-
-/-- Two-block length-doubling generator built from a length-preserving keyed family `family`:
-on the empty seed (`k.length = 0`), outputs the single-bit pad `[false]` so strict expansion
-`n < max 1 (2 * n)` holds at every seed length; on any nonempty seed `k` of length `n ≥ 1`,
-evaluates `family` at the two distinct `n`-bit queries `0ⁿ` and `1ⁿ` and concatenates the
-outputs. -/
-@[expose] def prfTwoBlockPRG (family : List Bool → List Bool → List Bool) (k : List Bool) :
-    List Bool :=
-  if k.length = 0 then [false]
-  else family k (List.replicate k.length false) ++ family k (List.replicate k.length true)
-
-/-- Concrete boundary witness: `prfTwoBlockPRG` maps `[]` to `[false]` (length `1`) and a
-single-bit seed `[b]` to `family [b] [false] ++ family [b] [true]`. -/
-private example (family : List Bool → List Bool → List Bool) (b : Bool) :
-    prfTwoBlockPRG family [] = [false] ∧
-      prfTwoBlockPRG family [b] = family [b] [false] ++ family [b] [true] :=
-  ⟨rfl, rfl⟩
-
-/-- On every seed `k`, `prfTwoBlockPRG family k` has exact length `max 1 (2 * k.length)` whenever
-`family` is length-preserving on valid `|k|`-bit queries. -/
-theorem length_prfTwoBlockPRG {family : List Bool → List Bool → List Bool}
-    (hlength : ∀ key query, query.length = key.length → (family key query).length = key.length)
-    (k : List Bool) :
-    (prfTwoBlockPRG family k).length = max 1 (2 * k.length) := by
-  unfold prfTwoBlockPRG
-  split_ifs with h0
-  · simp [h0]
-  · rw [List.length_append, hlength k _ (List.length_replicate),
-      hlength k _ (List.length_replicate)]
-    omega
-
-/-- `prfTwoBlockPRG family` is computable in deterministic polynomial time whenever `family` is. -/
-theorem computableInPolyTime_prfTwoBlockPRG {family : List Bool → List Bool → List Bool}
-    (hpoly : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
-      (encProd encBits encBits) encBits) :
-    ComputableInPolyTime (prfTwoBlockPRG family) encBits encBits := by
-  realize_ppt [prfTwoBlockPRG]
-
-/-- Explicit two-query PRF distinguisher built from a PRG distinguisher `D`: at parameter `n`,
-queries the external function oracle at `0ⁿ` and `1ⁿ` (capping each reply at `n` bits so the
-concatenated challenge length is uniformly bounded), and runs `D n` on the concatenation. -/
-@[expose] def prfTwoBlockReduction (D : Distinguisher) : OracleDistinguisher :=
-  fun n _ => do
-    let y₀ ← List.take n <$>
-      ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-        ((), List.replicate n false)
-    let y₁ ← List.take n <$>
-      ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-        ((), List.replicate n true)
-    ProbOracleComp.sample (D n (y₀ ++ y₁))
-
-/-- **Efficiency certificate for `prfTwoBlockReduction`**: for every uniform strict PPT PRG
-distinguisher `D`, `prfTwoBlockReduction D` is uniformly strict oracle PPT (`IsOraclePPT`). -/
-theorem isOraclePPT_prfTwoBlockReduction {D : Distinguisher} (hD : IsPPT encBool D) :
-    IsOraclePPT encBool (prfTwoBlockReduction D) := by
-  unfold prfTwoBlockReduction
-  exact IsOraclePPTOn.isOraclePPT (by realize_ppt)
-
-/-- `prfTwoBlockReduction D` issues at most `2` external oracle queries on every input. -/
-theorem isQueryBounded_prfTwoBlockReduction (D : Distinguisher) (n : ℕ) (aux : List Bool) :
-    (prfTwoBlockReduction D n aux).IsQueryBounded 2 := by
-  unfold prfTwoBlockReduction
-  have hq (b : Bool) :
-      (List.take n <$>
-        ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-          ((), List.replicate n b)).IsQueryBounded 1 := by
-    rw [ProbOracleComp.IsQueryBounded, OracleComp.isCostBounded_map_iff]
-    exact ProbOracleComp.IsQueryBounded.query _
-  exact (hq false).bind fun y₀ =>
-    (hq true).bind fun y₁ =>
-      ProbOracleComp.IsQueryBounded.sample (D n (y₀ ++ y₁))
-
-private theorem ofList_replicate (n : ℕ) (b : Bool) :
-    BitString.ofList n (List.replicate n b) = fun _ => b := by
-  funext i
-  simp [BitString.ofList]
-
-private theorem eval_prgRealGame_prfTwoBlockPRG {family : List Bool → List Bool → List Bool}
-    (hlength : ∀ key query, query.length = key.length → (family key query).length = key.length)
-    (D : Distinguisher) {n : ℕ} (hn : 1 ≤ n) :
-    ProbComp.eval (prgRealGame (prfTwoBlockPRG family) D n) =
-      ProbComp.eval (prfRealGame id family (prfTwoBlockReduction D) n) := by
-  simp only [prgRealGame, prfRealGame, prfTwoBlockReduction, id_eq, ProbComp.eval_bind,
-    BitString.eval_sampleList, ProbOracleComp.run_bind, ProbOracleComp.run_map,
-    ProbOracleComp.run_query, ProbOracleComp.run_sample, map_pure, pure_bind]
-  refine PMF.bind_congr_on_support _ _ _ fun key hkey => ?_
-  have hk : key.length = n := BitString.length_of_mem_support_uniformList hkey
-  have hlen (b : Bool) : (family key (List.replicate n b)).length = n := by
-    simpa only [hk] using hlength key (List.replicate n b) (by simp [hk])
-  have hne : n ≠ 0 := by omega
-  simp only [prfTwoBlockPRG, hk, ite_eq_right hne, prfOracle, List.length_replicate, ↓reduceIte,
-    List.take_of_length_le (hlen false).le, List.take_of_length_le (hlen true).le]
-
-private theorem eval_prgIdealGame_prfTwoBlockReduction (D : Distinguisher) {n : ℕ} (hn : 1 ≤ n) :
-    ProbComp.eval (prgIdealGame (fun n => max 1 (2 * n)) D n) =
-      ProbComp.eval (prfIdealGame id id (prfTwoBlockReduction D) n) := by
-  let pts : Fin 2 ↪ BitString n :=
-    ⟨fun i => if i = 0 then fun _ => false else fun _ => true, fun a b h => by
-      fin_cases a <;> fin_cases b
-      · rfl
-      · exact absurd (congrFun h ⟨0, hn⟩) Bool.false_ne_true
-      · exact absurd (congrFun h ⟨0, hn⟩).symm Bool.false_ne_true
-      · rfl⟩
-  have hmap :
-      (PMF.uniformOfFintype (BitString n → BitString n)).map
-          (fun table =>
-            List.ofFn (table (fun _ => false)) ++ List.ofFn (table (fun _ => true))) =
-        BitString.uniformList (max 1 (2 * n)) := by
-    have hread := BitString.uniformOfFintype_map_readPrefixes pts (fun _ => n) (fun _ => le_rfl)
-    have hsum : (∑ _ : Fin 2, n) = max 1 (2 * n) := by
-      simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
-      omega
-    rw [hsum] at hread
-    refine Eq.trans ?_ hread
-    congr 1
-    funext table
-    simp only [List.ofFn_succ, List.ofFn_zero, List.flatten_cons, List.flatten_nil,
-      List.append_nil, List.take_of_length_le List.length_ofFn.le]
-    rfl
-  simp only [prgIdealGame, prfIdealGame, prfTwoBlockReduction, id_eq, ProbComp.eval_bind,
-    BitString.eval_sampleList, ProbComp.eval_uniform, ProbOracleComp.run_bind,
-    ProbOracleComp.run_map, ProbOracleComp.run_query, ProbOracleComp.run_sample, map_pure,
-    pure_bind, randomFunctionOracle, List.length_replicate, ↓reduceIte, ofList_replicate,
-    List.take_of_length_le List.length_ofFn.le]
-  rw [← hmap, PMF.bind_map]
-  rfl
-
-/-- **Exact two-block advantage identity**: for every `n ≥ 1`, any PRG distinguisher `D`'s
-advantage against `prfTwoBlockPRG family` equals the PRF distinguishing advantage of the
-explicit two-query reduction `prfTwoBlockReduction D`. -/
-theorem advantage_prfTwoBlockPRG_eq {family : List Bool → List Bool → List Bool}
-    (hlength : ∀ key query, query.length = key.length → (family key query).length = key.length)
-    (D : Distinguisher) {n : ℕ} (hn : 1 ≤ n) :
-    Game.advantage
-        (ProbComp.eval (prgRealGame (prfTwoBlockPRG family) D n))
-        (ProbComp.eval (prgIdealGame (fun n => max 1 (2 * n)) D n)) =
-      Game.advantage
-        (ProbComp.eval (prfRealGame id family (prfTwoBlockReduction D) n))
-        (ProbComp.eval (prfIdealGame id id (prfTwoBlockReduction D) n)) := by
-  rw [eval_prgRealGame_prfTwoBlockPRG hlength D hn, eval_prgIdealGame_prfTwoBlockReduction D hn]
-
-/-- **Length-doubling PRG from any length-preserving PRF**: evaluating a uniform
-`PseudorandomFunction` at `0ⁿ` and `1ⁿ` (with single-bit padding `[false]` at `n = 0`) yields a
-uniform `PseudorandomGenerator` with output length `n ↦ max 1 (2 * n)`. -/
-theorem PseudorandomFunction.pseudorandomGenerator_prfTwoBlockPRG
-    {family : List Bool → List Bool → List Bool} (hfamily : PseudorandomFunction family) :
-    PseudorandomGenerator (prfTwoBlockPRG family) (fun n => max 1 (2 * n)) := by
-  refine PseudorandomGenerator.of_indistinguishable
-    (computableInPolyTime_prfTwoBlockPRG hfamily.polyTime)
-    (length_prfTwoBlockPRG hfamily.length_eq)
-    (fun n => by omega)
-    fun D hD => ?_
-  have hsec := hfamily.secure (prfTwoBlockReduction D) (isOraclePPT_prfTwoBlockReduction hD)
-  refine negligible_of_eventually_le hsec ?_
-  filter_upwards [Filter.eventually_ge_atTop 1] with n hn
-  rw [← eval_prgRealGame, ← eval_prgIdealGame (fun n => max 1 (2 * n)),
-    advantage_prfTwoBlockPRG_eq hfamily.length_eq D hn]
-
-/-- Every uniform `PseudorandomFunction` implies the existence of a uniform
-`PseudorandomGenerator`. -/
-theorem PseudorandomFunction.exists_pseudorandomGenerator
-    {family : List Bool → List Bool → List Bool} (hfamily : PseudorandomFunction family) :
-    ∃ (generator : List Bool → List Bool) (ℓ : ℕ → ℕ), PseudorandomGenerator generator ℓ :=
-  ⟨prfTwoBlockPRG family, fun n => max 1 (2 * n), hfamily.pseudorandomGenerator_prfTwoBlockPRG⟩
-
-/-- Because `prfTwoBlockPRG family` is length-doubling (`2 * n ≤ max 1 (2 * n)` for every `n`),
-it is directly a uniform `OneWay` function whenever `family` is a `PseudorandomFunction`. -/
-theorem PseudorandomFunction.oneWay_prfTwoBlockPRG
-    {family : List Bool → List Bool → List Bool} (hfamily : PseudorandomFunction family) :
-    OneWay (prfTwoBlockPRG family) :=
-  hfamily.pseudorandomGenerator_prfTwoBlockPRG.oneWay fun n => le_max_right 1 (2 * n)
-
-/-- Every uniform `PseudorandomFunction` implies the existence of a uniform `OneWay` function. -/
-theorem PseudorandomFunction.exists_oneWay
-    {family : List Bool → List Bool → List Bool} (hfamily : PseudorandomFunction family) :
-    ∃ f : List Bool → List Bool, OneWay f :=
-  ⟨prfTwoBlockPRG family, hfamily.oneWay_prfTwoBlockPRG⟩
+open Turing.MultiTapeTM
 
 /-! ### Six-way equivalence of Impagliazzo's Minicrypt -/
 
@@ -344,11 +169,14 @@ abbrev minicryptCharacterizations : List Prop :=
     ∃ p : Polynomial ℕ, (∀ n, n + 1 ≤ p.eval n) ∧
       Complexity.MildlyHardOnAverage (Kolmogorov.timeBoundedNat fun n => p.eval n) ]
 
-/-- **Six-way equivalence of uniform Minicrypt**: weak one-way functions ([Yao1982]), strong
-one-way functions ([Goldreich2001]), pseudorandom generators ([HILL1999]), length-preserving
-pseudorandom functions ([GGM1986], [BonehShoup2023]), one-time EUF-CMA digital signature schemes
-([Lamport1979]), and average-case mild hardness of polynomial-time-bounded Kolmogorov complexity
-([LiuPass2020]) are mutually equivalent. -/
+/-- **Six-way equivalence of uniform Minicrypt**: weak one-way functions ([LiuPass2020], §2.1,
+Theorem 2.3; historical attribution [Yao1982], [Goldreich2001]), strong one-way functions
+([Goldreich1998Fragments], Definition 2.2.1; [BonehShoup2023], §8.11.1, Definition 8.6),
+pseudorandom generators ([HILL1999], [Holenstein2006]), length-preserving pseudorandom functions
+([GGM1986], [BonehShoup2023], §4.4.4, Theorem 4.8), one-time EUF-CMA digital signature schemes
+([BonehShoup2023], §14.1; historical attribution [Lamport1979]), and average-case mild hardness of
+polynomial-time-bounded Kolmogorov complexity ([LiuPass2020], §3, Theorem 3.1) are mutually
+equivalent. -/
 theorem tfae_minicrypt : List.TFAE minicryptCharacterizations := by
   refine List.tfae_of_forall (b := ∃ f : List Bool → List Bool, OneWay f) fun P hP => ?_
   simp only [minicryptCharacterizations, List.mem_cons, List.not_mem_nil, or_false] at hP
@@ -367,7 +195,8 @@ a strong pseudorandom permutation (`BlockCipher.StrongPRP`), an authenticated sy
 (`SymmetricCipher.AuthenticatedEncryption`, which also implies `INDCCA` via
 `SymmetricCipher.AuthenticatedEncryption.indcca`), a strongly unforgeable message authentication
 code (`MACScheme.SUFCMA`), and a statistically binding bit commitment scheme with uniform
-`GenerableStatefulHiding` (`GenerableBitCommitmentScheme`). -/
+poly-time-generable auxiliary-input hiding (`GenerableBitCommitmentScheme`, strictly weaker than
+arbitrary polynomially bounded auxiliary-input hiding in [Naor1991]). -/
 structure MinicryptPrimitives : Prop where
   /-- Existence of a strong pseudorandom permutation (four-round Luby–Rackoff). -/
   exists_strongPRP : ∃ E : BlockCipher, E.StrongPRP
@@ -375,16 +204,20 @@ structure MinicryptPrimitives : Prop where
   exists_authenticatedCipher : ∃ E : SymmetricCipher, E.AuthenticatedEncryption
   /-- Existence of a strongly unforgeable MAC (`MACScheme.SUFCMA`). -/
   exists_sufCmaMAC : ∃ M : MACScheme, M.SUFCMA
-  /-- Existence of a statistically binding, uniformly hiding bit commitment scheme. -/
+  /-- Existence of a statistically binding bit commitment scheme with uniform
+  `GenerableStatefulHiding` (strictly weaker than arbitrary auxiliary-input hiding in
+  [Naor1991]). -/
   exists_bitCommitment : Nonempty GenerableBitCommitmentScheme
 
 /-- **Unified multi-hop Minicrypt consequences**: any one of the six characterizations in
 `minicryptCharacterizations` implies all six characterizations, the full `MinicryptPrimitives`
-suite (four-round Luby–Rackoff strong PRP [LubyRackoff1988], PRF Encrypt-then-MAC authenticated
-encryption [BonehShoup2023], `prfMAC` SUF-CMA MAC [BonehShoup2023], and Naor statistically binding
-uniformly hiding bit commitments [Naor1991]), and Kabanets–Cai's complexity separation
-`MCSP ∉ Complexity.BPP MCSP.encInstance` ([KabanetsCai2000], which strictly implies `SAT ∉ BPP`,
-`NP ⊄ BPP`, and `P ≠ NP`). -/
+suite (four-round Luby–Rackoff strong PRP following [BonehShoup2023], §4.1.3 and Exercise 4.9,
+with primary [LubyRackoff1988] uninspected and audit tracked in `#6060`; PRF Encrypt-then-MAC
+authenticated encryption [BonehShoup2023], §9.4.1; `prfMAC` SUF-CMA MAC [BonehShoup2023], §6.3;
+and Naor statistically binding bit commitments with uniform `GenerableStatefulHiding`, strictly
+weaker than arbitrary auxiliary-input hiding in [Naor1991]), and Kabanets–Cai's complexity
+separation `MCSP ∉ Complexity.BPP MCSP.encInstance` ([KabanetsCai2000], which strictly implies
+`SAT ∉ BPP`, `NP ⊄ BPP`, and `P ≠ NP`). -/
 theorem minicrypt_consequences_of_mem {P : Prop} (hP : P ∈ minicryptCharacterizations) (h : P) :
     (∀ Q ∈ minicryptCharacterizations, Q) ∧
       MinicryptPrimitives ∧
@@ -413,8 +246,8 @@ theorem HashFamily.minicrypt_consequences
   minicrypt_consequences_of_mem (by simp) hH.exists_oneWay
 
 /-- **Decisional Diffie–Hellman bridge**: deterministic-setup `DDH` over any polynomial-time
-`PrimeOrderGroupFamily` ([NaorReingold2004]) implies all six characterizations in
-`minicryptCharacterizations`, the full `MinicryptPrimitives` suite, and
+`PrimeOrderGroupFamily` ([NaorReingold2004], §4.1, Construction 4.2 and Theorem 4.3) implies all
+six characterizations in `minicryptCharacterizations`, the full `MinicryptPrimitives` suite, and
 `MCSP ∉ Complexity.BPP MCSP.encInstance`. -/
 theorem PrimeOrderGroupFamily.DDH.minicrypt_consequences
     {F : PrimeOrderGroupFamily} {desc : ℕ → F.Desc}
