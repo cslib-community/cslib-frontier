@@ -18,7 +18,9 @@ public meta import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame.Engine
 A proof about a word-RAM program that calls subprograms carries the registers it still needs across
 each call: the specification of a call gives its result state `y` and a *frame*, a statement
 `∀ i, i ≠ r → … → y.regs i = x.regs i` of the registers the call leaves alone, and the proof needs
-`y.regs a = v` for every register `a` the next call reads.
+`y.regs a = v` for every register `a` the next call reads. Written by hand, each such fact names the
+frames it passes, proves each of their premises at `a`, and names the hypothesis that gives the
+value: `(cf _ (by decide) (by decide)).trans ((bf _ (by decide)).trans ha)`.
 
 `regs_frame` proves these facts from the hypotheses, without naming them, including across renamed
 register banks (`Data.comap`, `Data.extend`) and framed calls (`Data.havoc`). `wram_exec *` and
@@ -30,8 +32,10 @@ to keep metaprogramming internals out of non-meta kernel interfaces).
 
 ## Main definitions
 
-* `regs_frame`: prove register equations, conjunctions / `Prop`-valued structures of them, or
-  frames from local hypotheses and `Exec`/`ExecWithin.regs_eq`.
+* `regs_frame`: prove an equation between register reads and values, a conjunction or `Prop`-valued
+  structure of such equations, or a frame, by following each read `y.regs a` back through the
+  frames, bank views, and `Data.havoc` layers among the hypotheses to a hypothesis that states the
+  value.
 * `wram_exec *`, `wram_simp *`: symbolic execution and read simplification automatically resolving
   register equations, frames, bank views, and `y.mem = x.mem` chains from the local context.
 -/
@@ -66,7 +70,29 @@ syntax (name := wramSimpStar) "wram_simp" "*" (Lean.Parser.Tactic.discharger)?
 /-- `regs_frame` proves a fact about the registers after a sequence of calls from the frames of the
 calls: an equation such as `z.regs a = v`, a conjunction or `Prop`-valued structure of such
 equations, such as `Parameters L H z`, or the frame `∀ i, i ≠ r → i ≠ r' → z.regs i = x.regs i` of
-the sequence. -/
+the sequence.
+
+It follows each read `z.regs a` in the goal back to a hypothesis that states the value:
+
+* through a frame among the hypotheses, `yf : ∀ i, i ≠ r → … → z.regs i = y.regs i`, whose
+  premises hold at `a`: by evaluation when they have no free variables (a predicate introduced by
+  `let` is unfolded first), otherwise by a hypothesis;
+* through an execution `he : ExecWithin w c y z T` (or `Exec`, or any `J` with a lemma
+  `J.regs_eq`), when the code `c` does not write `a`, decided in the kernel when `c` is closed and
+  structurally when `c` contains parameters;
+* through `Data.set`, `Data.write`, `Data.extend`, `Data.comap`, `Data.havoc`, and the definition
+  of a state introduced by `let`;
+* to the value given by `h : x.regs a = v`, or by a component of a conjunction or a field of a
+  hypothesis `hx : Parameters L H x`.
+
+When several frames of a state hold at `a`, the tactic follows the latest hypothesis among them and
+does not return to the others. A value stated only at an intermediate state that this frame skips
+is therefore not found, and the tactic fails with the error described below.
+
+No hypothesis is named, and a value the goal leaves open is filled in, so that the facts a
+specification asks for can be given as `exec_callee y (by regs_frame) (by regs_frame)`. When a
+read cannot be followed to the stated value, the error shows the equation that is left and, for
+each frame of the state it stopped at, the premise that does not hold at the register. -/
 syntax (name := regsFrame) "regs_frame" : tactic
 
 open Lean Elab Tactic in

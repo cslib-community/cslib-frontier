@@ -109,7 +109,8 @@ def combineEqProofs (mid : Expr) (pL? pR? : Option Expr) (mid? : Option Expr := 
   | some p1, some p2, some p3 => mkEqTrans p1 (← mkEqTrans p2 p3)
 
 /-- The value of the register name `i : Fin r` when it has no free variables and evaluates to a
-literal, using a fast structural pass before falling back to `whnfD`. -/
+literal, as `(3 : Fin 4)` and abbreviations for `⟨3, _⟩` do (using a fast structural pass before
+falling back to `whnfD`). -/
 def regValue? (r i : Expr) : MetaM (Option ℕ) := do
   let i ← instantiateMVars i
   if i.hasFVar || i.hasMVar then return none
@@ -134,8 +135,9 @@ def regValue? (r i : Expr) : MetaM (Option ℕ) := do
   | .lit (.natVal k) => return some k
   | v => getNatValue? v
 
-/-- Decide a closed proposition `p` via its `Decidable` instance: `some (some h)` if true,
-`some none` if false, `none` if open or undecidable. -/
+/-- A proof of the proposition `p`, which has no free variables, by evaluating its `Decidable`
+instance: `some (some h)` if it evaluates to `true`, `some none` if it evaluates to `false`, and
+`none` if `p` has free variables or metavariables, has no instance, or does not evaluate. -/
 def decideClosed? (p : Expr) : MetaM (Option (Option Expr)) := do
   if p.hasFVar || p.hasMVar then return none
   let some inst ← synthInstance? (mkApp (mkConst ``Decidable) p) | return none
@@ -149,7 +151,9 @@ def assumption? (p : Expr) : MetaM (Option Expr) := do
   let p := p.cleanupAnnotations
   findHypRev? fun d ty => return if ty == p then some d.toExpr else none
 
-/-- The discharger of `wram_exec` and `wram_simp`. -/
+/-- The discharger of `wram_exec` and `wram_simp`. A proposition without free variables, such as a
+comparison of register names, is decided by evaluation and is not passed on if it is false;
+otherwise a hypothesis of the same type proves it, or else the discharger `tac` of the call. -/
 def discharge (tac : Simp.Discharge) (p : Expr) : SimpM (Option Expr) := do
   let p ← instantiateMVars p
   if let some r ← decideClosed? p then return r
@@ -275,7 +279,9 @@ def reduceRegsFast? (r d j : Expr) : MetaM (Option (Expr × Expr)) := do
     return none
   | _ => return none
 
-/-- Read a register after `Data.set` and `Data.write`, one layer at a time. -/
+/-- Read a register after `Data.set` and `Data.write`, one layer at a time. Register names that
+evaluate to literals are compared by evaluation; others are equal when they are the same term or
+unfold to constructors with the same value, and different by `regNe?`. -/
 def reduceRegsStep (e : Expr) : SimpM Simp.Step := do
   let_expr Data.regs r d j := e | return .continue
   if let some (rhs, pf) ← reduceRegsFast? r d j then
@@ -292,7 +298,9 @@ def reduceRegsStep (e : Expr) : SimpM Simp.Step := do
     { expr := mkApp3 (mkConst ``Data.regs) r x j,
       proof? := mkAppN (mkConst ``Data.set_regs_of_ne) #[r, x, i, j, h, v] }
 
-/-- Read memory after `Data.set` and `Data.write`, one layer at a time. -/
+/-- Read memory after `Data.set` and `Data.write`, one layer at a time. Two addresses are equal
+when they are the same term; otherwise the discharger decides them, first unequal, then equal.
+A read after a write it cannot decide is final, so that `Data.reduceWriteMem` leaves it alone. -/
 def reduceMemStep (e : Expr) : SimpM Simp.Step := do
   let_expr Data.mem r d b := e | return .continue
   let read x := mkApp3 (mkConst ``Data.mem) r x b
@@ -365,7 +373,9 @@ def simpWithExtra (ctx : Simp.Context) (simprocs : Simp.SimprocsArray) (disch : 
 def simpExpr (cfg : Config) (e : Expr) : MetaM Simp.Result :=
   simpWithExtra cfg.ctx cfg.simprocs cfg.simpDischarge cfg.extraSimp? e
 
-/-- Prove `p` by simplification, closed evaluation, assumption, or `prove`. -/
+/-- Prove the proposition `p` by simplification to `True`, by evaluation if it has no free
+variables, by a hypothesis of its type, or by `prove`. Returns the proof, or the simplification of
+`p`. -/
 def tryProve (cfg : Config) (prove : MVarId → TacticM Bool) (p : Expr) :
     TacticM (Option Expr × Simp.Result) := do
   let res ← simpExpr cfg p
@@ -381,7 +391,7 @@ def tryProve (cfg : Config) (prove : MVarId → TacticM Bool) (p : Expr) :
   if ← prove g.mvarId! then return ← close g
   return (none, res)
 
-/-- Apply `rule` to `g`, returning its arguments paired with binder names. -/
+/-- Apply `rule` to the goal `g`, returning its arguments with the names of their binders. -/
 def applyRule (cfg : Config) (g : MVarId) (rule : Name) : MetaM (Array (Name × Expr)) := do
   let c ← mkConstWithFreshMVarLevels rule
   let ty ← inferType c
@@ -392,7 +402,8 @@ def applyRule (cfg : Config) (g : MVarId) (rule : Name) : MetaM (Array (Name × 
   cfg.steps.modify (· + 1)
   return (← forallTelescope ty fun xs _ => xs.mapM (·.fvarId!.getUserName)).zip args
 
-/-- Evaluate `arg : lhs = rhs` by simplifying `lhs` and unifying with `rhs`. -/
+/-- Evaluate the premise `arg : lhs = rhs` by simplifying `lhs` and unifying the result with
+`rhs`, which determines the values it names. -/
 def evalPremise (cfg : Config) (arg lhs rhs : Expr) : MetaM Unit := do
   let res ← simpExpr cfg lhs
   unless ← isDefEq rhs res.expr do
@@ -400,7 +411,7 @@ def evalPremise (cfg : Config) (arg lhs rhs : Expr) : MetaM Unit := do
       {indentExpr res.expr}\nwhich does not have the form{indentExpr rhs}"
   arg.mvarId!.assign (← res.getProof)
 
-/-- Prove the side condition `arg`, or leave its simplification tagged `tag`. -/
+/-- Prove the side condition `arg`, or leave its simplification as a goal tagged `tag`. -/
 def sidePremise (cfg : Config) (tag : Name) (arg : Expr) : TacticM Unit := do
   let (prf?, res) ← tryProve cfg (closesWith cfg.disch) (← instantiateMVars (← inferType arg))
   match prf? with
@@ -410,7 +421,7 @@ def sidePremise (cfg : Config) (tag : Name) (arg : Expr) : TacticM Unit := do
     arg.mvarId!.assign (← mkEqMPR (← res.getProof) g)
     cfg.sideGoals.modify (·.push g.mvarId!)
 
-/-- A fresh goal tagged `tag` for the premise `arg`, with beta-reduced head. -/
+/-- A fresh goal, with the given tag, for the premise `arg`, whose statement is beta-reduced. -/
 def premiseGoal (arg : Expr) (tag : Name) : MetaM MVarId := do
   let g ← mkFreshExprSyntheticOpaqueMVar (headBetaAll (← instantiateMVars (← inferType arg))) tag
   arg.mvarId!.assign g
@@ -426,7 +437,15 @@ private def directOpRules : Array (Name × Name) :=
     (``Op.store, ``WP.store), (``Op.bin, ``WP.bin), (``Op.width, ``WP.width),
     (``Op.exactWidth, ``WP.exactWidth), (``Op.alu, ``WP.alu)]
 
-/-- The rule executing the data instruction `o`, if there is one. -/
+/-- The rule executing the data instruction `o`, if there is one.
+
+An instruction written with `Op.const`, `Op.copy`, `Op.load`, `Op.store`, `Op.bin`, `Op.width`,
+`Op.exactBin`, `Op.exactWidth` or the constructor `Op.alu` has the rule of that form. Any other
+instruction is unfolded at its head, one definition at a time, until one of these forms appears:
+`Op.addAdditive` unfolds to `Op.alu` and runs by `WP.alu`, and an instruction defined as
+`.exactBin .sub d i j` runs by `WP.exactSub`, since `Op.exactBin` is not unfolded in turn. Nothing
+else is reduced, so the answer is `none`, and execution stops at the instruction, when its head is
+not a definition that unfolds: a variable, an irreducible definition, or a `match`. -/
 partial def opRule? (o : Expr) : MetaM (Option Name) := do
   if let some fn := o.getAppFn.constName? then
     if let some (_, r) := directOpRules.find? (·.1 == fn) then return some r
@@ -443,7 +462,10 @@ private def exactRule (rule : Name) : Name := .str ``WP.Exact rule.getString!
 
 mutual
 
-/-- Execute `g : WP w c x Q` or `WP.Exact w c x Q` instruction by instruction until a stop. -/
+/-- Execute the program of the goal `g : WP w c x Q`, or `g : WP.Exact w c x Q`, instruction by
+instruction, and return the goals where execution stops: `Q y T` at the end of the program, and
+`WP w c' y Q'` (respectively `WP.Exact w c' y Q'`) at a loop, a random sample or a program given by
+name. -/
 partial def walk (cfg : Config) (g : MVarId) : TacticM (Array MVarId) := g.withContext do
   let tgt := headBetaAll (← instantiateMVars (← g.getType))
   let g ← g.replaceTargetDefEq tgt
@@ -469,7 +491,8 @@ partial def walk (cfg : Config) (g : MVarId) : TacticM (Array MVarId) := g.withC
     walk cfg (← g.replaceTargetDefEq (mkAppN tgt.getAppFn (tgt.getAppArgs.set! 3 code)))
   | none => return #[g]
 
-/-- Apply `rule` to `g`, evaluate read premises, discharge side conditions, and continue. -/
+/-- Apply the rule `rule` to `g`: evaluate the values it reads, prove or leave its side
+conditions, and continue with its continuation `h`. -/
 partial def step (cfg : Config) (g : MVarId) (rule : Name) : TacticM (Array MVarId) := do
   let tag ← g.getTag
   let mut cont := none
@@ -484,7 +507,9 @@ partial def step (cfg : Config) (g : MVarId) (rule : Name) : TacticM (Array MVar
   let some arg := cont | throwError "wram_exec: `{rule}` has no continuation"
   walk cfg (← premiseGoal arg tag)
 
-/-- Apply conditional `rule` to `g`, taking a decided branch or splitting when `cfg.split`. -/
+/-- Apply the conditional rule `rule` to `g`: evaluate the compared values, take the branch that
+`simp` or the discharger decides, and otherwise continue in both with the hypothesis `hc`, or stop
+at the conditional if `cfg.split` is false. -/
 partial def branch (cfg : Config) (g : MVarId) (rule : Name) : TacticM (Array MVarId) := do
   let tag ← g.getTag
   let saved ← saveState
@@ -522,7 +547,10 @@ partial def branch (cfg : Config) (g : MVarId) (rule : Name) : TacticM (Array MV
 
 end
 
-/-- Turn an `ExecWithin` / `Exec` / `WP` / `WP.Exact` goal into `(g', isEq, isExact)`. -/
+/-- Turn a goal `∃ y, ExecWithin w c x y T ∧ P y`, `ExecWithin w c x y T` or
+`∃ y T, ExecWithin w c x y T ∧ Q y T` into a `WP` goal, and the same goals with `Exec` into a
+`WP.Exact` goal. Returns the new goal, whether its postcondition states the data reached,
+`t ≤ T ∧ y' = y` (respectively `t = T ∧ y' = y`), and whether it counts instructions exactly. -/
 def toWP (g : MVarId) : MetaM (MVarId × Bool × Bool) := g.withContext do
   let tgt := (headBetaAll (← instantiateMVars (← g.getType))).consumeMData
   if tgt.isAppOfArity ``WP 6 then return (g, false, false)
@@ -544,7 +572,9 @@ def toWP (g : MVarId) : MetaM (MVarId × Bool × Bool) := g.withContext do
     `ExecWithin w c x y T` or `∃ y T, ExecWithin w c x y T ∧ Q y T`, or one of these with `Exec` \
     and `WP.Exact`, got{indentExpr tgt}"
 
-/-- Close a leading instruction bound `t ≤ T` (or `t = T` if `exact`) by `omega`. -/
+/-- At the end of a program, prove a leading instruction bound `t ≤ T` of the postcondition, or an
+instruction count `t = T` if `exact`, by `omega`, and leave the rest, unless `eq` and it is an
+equation between data closed by reducible `rfl`. -/
 def closeBound (cfg : Config) (eq exact : Bool) (g : MVarId) : TacticM (Option MVarId) :=
     g.withContext do
   let some (A, B) := (← instantiateMVars (← g.getType)).consumeMData.and? | return some g
@@ -564,7 +594,8 @@ def boundedHyps (w : Expr) : MetaM (Array (Expr × Expr)) := do
     let_expr Data.Bounded _ w' x := (← instantiateMVars d.type).cleanupAnnotations | return acc
     return if w' == w then acc.push (d.toExpr, x) else acc
 
-/-- Prove `Fits w v` from a hypothesis `x.Bounded w`. -/
+/-- Prove `Fits w v` from a hypothesis `x.Bounded w` when `v` is a register or memory cell of `x`:
+syntactically, or else up to unfolding, as for a field of a state read from `x`. -/
 def fitsOfBounded? (w v : Expr) : MetaM (Option Expr) := do
   let hyps ← boundedHyps w
   let read? x field arg : MetaM (Option Expr) := do
@@ -584,7 +615,10 @@ def fitsOfBounded? (w v : Expr) : MetaM (Option Expr) := do
       if ← isDefEq (← inferType h) p then return some (← instantiateMVars h)
   return none
 
-/-- The goals `wram_bounded` leaves from `g`. -/
+/-- The goals `wram_bounded` leaves from the goal `g`. Word-sizedness of data built by `Data.set`
+and `Data.write` reduces to that of the data written to, and to the fitting conditions of the values
+written; a goal that is a hypothesis is closed by it, and a value read from data with a hypothesis
+`x.Bounded w` fits by that hypothesis. -/
 partial def boundedGoals (g : MVarId) : MetaM (List MVarId) := g.withContext do
   let tgt := (← instantiateMVars (← g.getType)).cleanupAnnotations
   if let some h ← assumption? tgt then
@@ -604,7 +638,9 @@ partial def boundedGoals (g : MVarId) : MetaM (List MVarId) := g.withContext do
     return []
   | _ => return [g]
 
-/-- The simp call of `wram_exec` and `wram_simp`. -/
+/-- The simp call of `wram_exec` and `wram_simp`: the simp set `wram_simps`, the simplification
+procedures of arithmetic on numerals, and the given lemmas `args`, with the side conditions of
+lemmas proved by `disch`. -/
 def simpCall (disch : TSyntax ``Lean.Parser.Tactic.tacticSeq) (args : Array Syntax) :
     MacroM (TSyntax `tactic) := do
   let args : Syntax.TSepArray [``Lean.Parser.Tactic.simpStar, ``Lean.Parser.Tactic.simpErase,
@@ -613,7 +649,8 @@ def simpCall (disch : TSyntax ``Lean.Parser.Tactic.tacticSeq) (args : Array Synt
     Nat.reduceMul, Nat.reduceDiv, Nat.reduceMod, Nat.reduceLT, Nat.reduceGT, Nat.reduceLeDiff,
     Nat.reduceEqDiff, $args,*])
 
-/-- Run `k` with the simp context of a `wram_exec` or `wram_simp` call. -/
+/-- Run `k` with the simp context of a `wram_exec` or `wram_simp` call, whose discharger is
+`WP.Exec.discharge` around the tactic `disch`. -/
 def withSimpContext {α : Type} (disch : TSyntax ``Lean.Parser.Tactic.tacticSeq)
     (args : Array Syntax) (k : Simp.Context → Simp.SimprocsArray → Simp.Discharge → TacticM α) :
     TacticM α := do
@@ -621,7 +658,9 @@ def withSimpContext {α : Type} (disch : TSyntax ``Lean.Parser.Tactic.tacticSeq)
     mkSimpContext (← liftMacroM <| simpCall disch args) (eraseLocal := false)
   dischargeWrapper.with fun tac? => k ctx simprocs (discharge (tac?.getD fun _ => pure none))
 
-/-- The discharger of a `wram_exec` or `wram_simp` call. -/
+/-- The discharger of a `wram_exec` or `wram_simp` call: the given one, or by default `fits` on
+a word-size bound, `omega` on plain arithmetic, and (when `wram.exec.autoWramOmega` is true)
+silent heartbeat-bounded `wram_omega`. -/
 def dischOf (d? : Option (TSyntax ``Lean.Parser.Tactic.discharger))
     (autoWramOmega : Bool := true) :
     MacroM (TSyntax ``Lean.Parser.Tactic.tacticSeq) :=

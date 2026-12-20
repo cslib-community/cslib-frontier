@@ -82,7 +82,8 @@ private def applyFrame (f : Frame) (e : Expr) (cache? : Option (IO.Ref EvalCache
       x'.mvarId!.assign h
     return .ok (← instantiateMVars rhs, ← instantiateMVars (mkAppN f.proof xs))
 
-/-- Reads that could not be followed further, with each state's frames and unproved premises. -/
+/-- The reads that could not be followed further, each with the frames of its state and the
+premise of each that could not be proved. -/
 abbrev Stuck := Array (Expr × Array (MessageData × Expr))
 
 private def mkExtendEqHit (r f y x j i : Expr) (useRefl : Bool := false) :
@@ -92,7 +93,11 @@ private def mkExtendEqHit (r f y x j i : Expr) (useRefl : Bool := false) :
   return some (mkApp3 (mkConst ``Data.regs) r y i,
     ← mkAppM ``Data.extend_regs_of_eq #[hf, y, x, i, j, hEq])
 
-/-- Reduce a single register read `d.regs j` across `Data.extend`. -/
+/-- Reduce a single register read `d.regs j` across `Data.extend`:
+* `(y.extend f x).regs (f i) = y.regs i` using `proveBankInjective? f`
+* `(y.extend f x).regs j = x.regs j` when a hypothesis gives `j ∉ Set.range f` or `∀ k, f k ≠ j`
+* `Fin.castAdd` / `Fin.castLE` / `Fin.natAdd` numeric and symbolic embeddings
+* closed finite banks `f : Fin n → Fin s` with literal `j`. -/
 def reduceExtendRegs? (r s f y x j : Expr) : MetaM (Option (Expr × Expr)) :=
     withAtLeastTransparency .default do
   if let .app f' a := j then
@@ -349,7 +354,8 @@ private def closeGoalLazy (F : Facts) (ctxRef : IO.Ref (Option Simp.Context))
 def closeGoal (F : Facts) (stuck : IO.Ref Stuck) (g : MVarId) : MetaM (Option Expr) :=
   g.withContext do closeGoalLazy F (← IO.mkRef none) stuck none g
 
-/-- Attempt to close `g` with `regs_frame`, restoring state on failure. -/
+/-- Attempt to close `g` with `regs_frame` (including `intros` and structure splitting).
+Restores the state and returns `false` on failure. -/
 def tryProve (g : MVarId) (facts? : Option Facts := none) : MetaM Bool := do
   return (← WP.Exec.tryMeta? (do
     let (_, g') ← g.intros
@@ -380,7 +386,9 @@ private def autoReadSimpWithCtx (F : Facts) (ctx : Simp.Context)
   unless (e.find? fun t => (read? t).isSome || (memRead? t).isSome).isSome do return { expr := e }
   return (← Simp.main e ctx (methods := { pre := autoReadPre F cache? })).1
 
-/-- Rewrite leaf register and memory reads in `e` using `F`. -/
+/-- Rewrite the leaf register and memory reads in `e` using `F` (register equations, frames,
+`Exec`/`ExecWithin.regs_eq`, `Data.extend`/`Data.comap`/`Data.havoc`, `s'.mem = s.mem`, and
+`s.mem a = v`). -/
 def autoReadSimp (F : Facts) (e : Expr) : MetaM Simp.Result := do
   autoReadSimpWithCtx F (← mkFrameSimpCtx) none e
 

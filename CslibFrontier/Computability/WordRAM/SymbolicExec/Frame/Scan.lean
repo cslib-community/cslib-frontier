@@ -116,7 +116,8 @@ private def fastNatVal? (e : Expr) : MetaM (Option ℕ) := do
   if ec.isAppOfArity ``Fin.val 2 then return ← WP.Exec.regValue? (ec.getArg! 0) (ec.getArg! 1)
   return none
 
-/-- The key of the register name `i : Fin r`: its literal value if closed, else `i`. -/
+/-- The key of the register name `i : Fin r`: its value if it evaluates to a literal, so that
+`Reg.levels` and `(3 : Fin 64)` are the same register, and otherwise the name itself. -/
 def regKey (r i : Expr) : MetaM Expr := do
   match ← WP.Exec.regValue? r i with | some k => return mkRawNatLit k | none => instantiateMVars i
 
@@ -300,7 +301,9 @@ def scan : MetaM Facts := scanImpl true
 /-- Register-only context scan for `regs_frame` and `tryProve`. -/
 def scanRegs : MetaM Facts := scanImpl false
 
-/-- A proof of `Function.Injective f` for a register map `f : Fin r → Fin s`. -/
+/-- A proof of `Function.Injective f` for a register map `f : Fin r → Fin s`: checks local
+context, standard `Fin` embeddings (`castAdd`, `castLE`, `natAdd`), linear `Fin.mk` definitions
+via `omega` on `Fin.val`, and closed `decide`. -/
 def proveBankInjective? (f : Expr) : MetaM (Option Expr) := withAtLeastTransparency .default do
   let f ← instantiateMVars f
   if let some hf ← WP.Exec.injective? f then return some hf

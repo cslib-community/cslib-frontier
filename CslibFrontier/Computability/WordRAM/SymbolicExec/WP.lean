@@ -22,6 +22,25 @@ the symbolic execution engine in `CslibFrontier.Computability.WordRAM.SymbolicEx
 
 * `Cslib.WordRAM.WP`: the weakest-precondition form of `ExecWithin`.
 * `Cslib.WordRAM.WP.Exact`: the weakest-precondition form of `Exec`, with exact counts.
+
+## Main results
+
+* `Cslib.WordRAM.WP.exists_execWithin`, `Cslib.WordRAM.WP.execWithin`: back to `ExecWithin`.
+* `Cslib.WordRAM.WP.seq`, `Cslib.WordRAM.WP.branch_lt`, `Cslib.WordRAM.WP.branch_eq`,
+  `Cslib.WordRAM.WP.copy`, `Cslib.WordRAM.WP.load`, `Cslib.WordRAM.WP.store`, …: the rules for
+  each construct, with the values read given in closed form.
+* `Cslib.WordRAM.WP.cut`: an intermediate assertion, to join the alternatives of a conditional
+  before the rest of a program.
+* `Cslib.WordRAM.WP.bounded`: the data reached from word-sized data is word-sized.
+* `Cslib.WordRAM.WP.name`: a name for the data reached, at a stop.
+* `Cslib.WordRAM.WP.loop_iter`, `Cslib.WordRAM.WP.Exact.loop_iter`, `Cslib.WordRAM.WP.loop_exit`,
+  `Cslib.WordRAM.WP.Exact.loop_exit`: continuing into the body of a loop whose condition holds, or
+  exiting when it fails, at a stop.
+* `Cslib.WordRAM.WP.loopUntil_iter`, `Cslib.WordRAM.WP.loopUntil_exit`: continue an until
+  loop on a failed test or charge one instruction for a successful exit test.
+* `Cslib.WordRAM.WP.Exact.exists_exec`, `Cslib.WordRAM.WP.Exact.exec`: back to `Exec`; the rules
+  `Cslib.WordRAM.WP.Exact.seq`, `Cslib.WordRAM.WP.Exact.const`, … are those of `WP`, and
+  `Cslib.WordRAM.WP.Exact.toWP` weakens an exact count to a bound.
 -/
 
 public section

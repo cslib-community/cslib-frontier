@@ -92,7 +92,8 @@ private def tryCloseRegEq (g : MVarId) (h lhs rhs : Expr) : MetaM Bool := do
     if hit?.isSome then return true
   tryNoteTactic g `sfReg h fun id => `(tactic|
     (wram_simp
-     first | exact $id | rfl))
+     try exact $id
+     try rfl))
 
 private def unfoldSameHead? (tgt hty : Expr) : MetaM (Option (Expr × Expr)) := do
   let (.const c₁ _, .const c₂ _) := (tgt.getAppFn, hty.getAppFn) | return none
@@ -190,7 +191,7 @@ private partial def frameField (g : MVarId) (h : Expr) (depth : ℕ := 0) :
             g0 := (← g0.note (← mkFreshUserName `hfin) (← mkAppM ``Fin.isLt #[d.toExpr])).2
         unless ← tryNoteTactic g0 `sfPrev h fun id => `(tactic|
             (try wram_simp
-             exact $id)) do failure)).isSome then
+             try exact $id)) do failure)).isSome then
       return #[]
   if depth < 8 then
     if let some (tgt', hty') ← unfoldSameHead? tgt hty then

@@ -32,8 +32,11 @@ namespace Cslib.WordRAM
 
 section Continuation
 
-variable {B : Basis} {r w T : ℕ} {c : Code B r} {x y : Data r} {P : Data r → Prop}
-  {Q Q' : Data r → ℕ → Prop}
+variable {B : Basis} {r w T : ℕ} {c : Code B r} {x y : Data r}
+
+section Post
+
+variable {P : Data r → Prop} {Q Q' : Data r → ℕ → Prop}
 
 /-- Continue from a routine's complete postcondition at its given instruction allowance. -/
 theorem WP.of_spec (h : ∃ y, ExecWithin w c x y T ∧ P y) (hQ : ∀ y, P y → Q y T) : WP w c x Q :=
@@ -57,11 +60,6 @@ theorem WP.mono' (h : WP w c x Q) (hQ : ∀ y T, ExecWithin w c x y T → Q y T 
 theorem WP.of_execWithin_eq (h : ExecWithin w c x y T)
     (hQ : ∀ y', ExecWithin w c x y' T → y' = y → Q y' T) : WP w c x Q :=
   WP.of_execWithin h (hQ y h rfl)
-
-/-- Continue from a direct `ExecWithin w c x y T ∧ P` pair while retaining the witness. -/
-theorem WP.of_execWithin_and {P : Prop} (h : ExecWithin w c x y T ∧ P)
-    (hQ : ExecWithin w c x y T → P → Q y T) : WP w c x Q :=
-  WP.of_execWithin h.1 (hQ h.1 h.2)
 
 /-- Continue from a routine's complete postcondition at its exact instruction count. -/
 theorem WP.Exact.of_spec (h : ∃ y, Exec w c x y T ∧ P y) (hQ : ∀ y, P y → Q y T) :
@@ -87,11 +85,6 @@ theorem WP.Exact.of_exec_eq (h : Exec w c x y T)
     (hQ : ∀ y', Exec w c x y' T → y' = y → Q y' T) : WP.Exact w c x Q :=
   WP.Exact.of_exec h (hQ y h rfl)
 
-/-- Continue from a direct `Exec w c x y T ∧ P` pair while retaining the witness. -/
-theorem WP.Exact.of_exec_and {P : Prop} (h : Exec w c x y T ∧ P)
-    (hQ : Exec w c x y T → P → Q y T) : WP.Exact w c x Q :=
-  WP.Exact.of_exec h.1 (hQ h.1 h.2)
-
 /-- `WP.of_execWithin` keeping `h` in context as an `ExecWithin` witness. -/
 theorem WP.of_execWithin_wit (h : ExecWithin w c x y T)
     (hQ : ExecWithin w c x y T → Q y T) : WP w c x Q :=
@@ -101,6 +94,24 @@ theorem WP.of_execWithin_wit (h : ExecWithin w c x y T)
 theorem WP.Exact.of_exec_wit (h : Exec w c x y T)
     (hQ : Exec w c x y T → Q y T) : WP.Exact w c x Q :=
   WP.Exact.of_exec h (hQ h)
+
+end Post
+
+section PropAnd
+
+variable {P : Prop} {Q : Data r → ℕ → Prop}
+
+/-- Continue from a direct `ExecWithin w c x y T ∧ P` pair while retaining the witness. -/
+theorem WP.of_execWithin_and (h : ExecWithin w c x y T ∧ P)
+    (hQ : ExecWithin w c x y T → P → Q y T) : WP w c x Q :=
+  WP.of_execWithin h.1 (hQ h.1 h.2)
+
+/-- Continue from a direct `Exec w c x y T ∧ P` pair while retaining the witness. -/
+theorem WP.Exact.of_exec_and (h : Exec w c x y T ∧ P)
+    (hQ : Exec w c x y T → P → Q y T) : WP.Exact w c x Q :=
+  WP.Exact.of_exec h.1 (hQ h.1 h.2)
+
+end PropAnd
 
 end Continuation
 
