@@ -19,7 +19,20 @@ import Mathlib.Tactic.IntervalCases
 Jürgensen and Konstantinidis [JurgensenKonstantinidis1997, §6, pp. 554–556] call a language
 `K ⊆ X⁺` an *intercode of index `n`* if no product `u₁ ⋯ uₙ₊₁` of `n + 1` words of `K` equals
 `w₁ v₁ ⋯ vₙ w₂` with `v₁, …, vₙ ∈ K` and `w₁, w₂ ∈ X⁺` (condition `C_{inter_n}`). The intercodes
-of index `1` are the comma-free codes (`IsCommaFree`). This module proves:
+of index `1` are the comma-free codes (`IsCommaFree`).
+
+The chapter takes `n, m ∈ ℕ = {1, 2, …}` (p. 516) and languages in `X⁺`. Here `n, m` range over
+all natural numbers and `IsIntercode n K` includes `[] ∉ K`; the intercodes of index `0` are the
+languages of one-letter words.
+
+## Main definitions
+
+* `Cslib.Language.IsIntercode`: intercodes of index `n`.
+* `Cslib.Language.intercodeDependent`: the dependence system `D_{inter_n}`.
+* `Cslib.Language.IsMIntercodeOfIndex`, `Cslib.Language.IsMIntercode`: `m`-intercodes of index `n`
+  and `m`-intercodes.
+
+## Main results
 
 * `isIntercode_one_iff`: the intercodes of index `1` are the comma-free languages (p. 554).
 * `IsIntercode.succ`, `IsIntercode.mono`: `𝓛_{inter_n} ⊆ 𝓛_{inter_{n+1}}` (p. 554).
@@ -38,17 +51,6 @@ of index `1` are the comma-free codes (`IsCommaFree`). This module proves:
 * `isMIntercodeOfIndex_iff_isMIndependent` and `isMIntercodeOfIndex_iff`: `𝓛_{m-inter_n}` is
   `𝓛_{m+1,{D_{inter_n}}}`, and by Theorem 7.5(b) the hierarchy `𝓛_{m-inter_n}` collapses to
   `𝓛_{inter_n}` at `m = 2n + 1` (pp. 566–567, Fig. 6.2).
-
-The chapter takes `n, m ∈ ℕ = {1, 2, …}` (p. 516) and languages in `X⁺`. Here `n, m` range over
-all natural numbers and `IsIntercode n K` includes `[] ∉ K`; the intercodes of index `0` are the
-languages of one-letter words.
-
-## Main definitions
-
-* `Cslib.Language.IsIntercode`: intercodes of index `n`.
-* `Cslib.Language.intercodeDependent`: the dependence system `D_{inter_n}`.
-* `Cslib.Language.IsMIntercodeOfIndex`, `Cslib.Language.IsMIntercode`: `m`-intercodes of index `n`
-  and `m`-intercodes.
 
 ## References
 

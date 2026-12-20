@@ -39,10 +39,13 @@ register_result "intercodes-of-index-n" where
     Cslib.Language.isIntercode_singleton_iff,
     Cslib.Language.isMIntercodeOfIndex_iff_isMIndependent
   ]
-  review := .recorded
-  reviewNote := "The author agent checked the statements against the page images of \
-    JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed pp. 554–556 and \
-    566–567; scan SHA-256 10c9ada5…a83bab). No non-author review yet."
+  review := .externalAgentReviewed
+  reviewNote := "Independent agent primary-source check by codex-source-19663 at commit \
+    2516d8fb04 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, §§6–7, \
+    printed pp. 554–556 and 566–567, from the Springer-layout pages and the author-uploaded \
+    chapter); \
+    https://github.com/cslib-community/cslib-frontier/pull/19663#pullrequestreview-6432188063; \
+    agent review, not human review."
   scope := "IsIntercode n K means [] ∉ K and no product u₁⋯uₙ₊₁ of words of K equals \
     w₁ v₁⋯vₙ w₂ with v₁, …, vₙ ∈ K and w₁, w₂ nonempty, which is the chapter's condition \
     C_inter_n (p. 554) on X⁺; n ranges over all naturals (index 0 gives the languages of \
