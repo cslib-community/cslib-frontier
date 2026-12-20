@@ -43,10 +43,10 @@ equivalence and MMWU decision separation:
   `Matrix.traceNorm (partialTraceRight ξ - qip3Channel1 V σ) ≤ η` yields a unitary prover achieving
   `√γ ≤ √(qipUnitaryValue V) + √η` (with `PReg = MReg × (VReg × MReg)`).
 * `Cslib.Quantum.qip3MMWU_separates` and `Cslib.Quantum.qip3ExactMMWU_separates` separate
-  `c ≤ qipUnitaryValue V` from `qipUnitaryValue V ≤ s` (`0 ≤ s < c ≤ 1`, or `0 ≤ s < c` in the
-  exact case) in `T = qip3MMWURounds VReg MReg c s = O(log (|VReg| * |MReg|²) / (c - s)⁴)` MMWU
-  steps using both exact matrix exponentials and any `η`-accurate Hermitian matrix-exponential
-  oracle within `η ≤ qip3MMWUTol VReg MReg c s = ((c - s)² / 1536) * exp (-((c - s)² / 512) * T)`.
+  `c ≤ qipUnitaryValue V` from `qipUnitaryValue V ≤ s` (`s < c`) in
+  `T = qip3MMWURounds VReg MReg c s = O(log (|VReg| * |MReg|²) / (c - s)⁴)` MMWU steps using both
+  exact matrix exponentials and any `η`-accurate Hermitian matrix-exponential oracle within
+  `η ≤ qip3MMWUTol VReg MReg c s = ((c - s)² / 1536) * exp (-((c - s)² / 512) * T)`.
 
 Bridging uniform `UniformInteractiveVerifier` families to `QIPVerifier 3` with completeness
 amplification and constructing `NC`/`PolySpace` truncated matrix-exponential approximants remain
@@ -96,15 +96,21 @@ theorem isHermitian_qip3AcceptOp (V : QIPVerifier 3 VReg MReg) :
   change (V₁ᴴ * qip3AccProj V * V₁)ᴴ = V₁ᴴ * qip3AccProj V * V₁
   simp only [conjTranspose_mul, conjTranspose_conjTranspose, hP.eq, Matrix.mul_assoc]
 
+private theorem posSemidef_qip3AcceptOp (V : QIPVerifier 3 VReg MReg) :
+    (qip3AcceptOp V).PosSemidef := by
+  let V₁ : Matrix (VReg × MReg) (VReg × MReg) ℂ := V.step ⟨1, by decide⟩
+  have hdiag : (projSubset V.acc).PosSemidef :=
+    Matrix.PosSemidef.diagonal fun v => by by_cases hv : v ∈ V.acc <;> simp [hv]
+  have hP_pos : (qip3AccProj V).PosSemidef := by
+    simpa only [qip3AccProj] using hdiag.kronecker Matrix.PosSemidef.one
+  simpa only [qip3AcceptOp, Matrix.conjTranspose_conjTranspose, Matrix.mul_assoc] using
+    hP_pos.conjTranspose_mul_mul_same V₁
+
 /-- `qip3AcceptOp V` has `L2Operator` norm at most `1`. -/
 theorem l2_opNorm_qip3AcceptOp_le_one (V : QIPVerifier 3 VReg MReg) :
     ‖qip3AcceptOp V‖ ≤ 1 := by
   let V₁ : Matrix (VReg × MReg) (VReg × MReg) ℂ := V.step ⟨1, by decide⟩
   have hV₁ : V₁ᴴ * V₁ = 1 := Matrix.mem_unitaryGroup_iff'.mp (V.step ⟨1, by decide⟩).property
-  have hP_pos : (qip3AccProj V).PosSemidef := by
-    have hdiag : (projSubset V.acc).PosSemidef :=
-      Matrix.PosSemidef.diagonal fun v => by by_cases hv : v ∈ V.acc <;> simp [hv]
-    simpa only [qip3AccProj] using hdiag.kronecker Matrix.PosSemidef.one
   have hP_le : (1 - qip3AccProj V).PosSemidef := by
     have hsub_pos : (1 - projSubset V.acc).PosSemidef := by
       have h1 : (1 - projSubset V.acc : Matrix VReg VReg ℂ) =
@@ -123,10 +129,7 @@ theorem l2_opNorm_qip3AcceptOp_le_one (V : QIPVerifier 3 VReg MReg) :
     exact hkr_eq ▸ hsub_pos.kronecker Matrix.PosSemidef.one
   have hlo : -((1 : ℝ) • (1 : Matrix (VReg × MReg) (VReg × MReg) ℂ)) ≤ qip3AcceptOp V := by
     rw [Matrix.le_iff, sub_neg_eq_add, one_smul]
-    have hpsd : (V₁ᴴ * qip3AccProj V * V₁).PosSemidef := by
-      simpa only [Matrix.conjTranspose_conjTranspose, Matrix.mul_assoc] using
-        hP_pos.conjTranspose_mul_mul_same V₁
-    simpa only [qip3AcceptOp] using hpsd.add Matrix.PosSemidef.one
+    exact (posSemidef_qip3AcceptOp V).add Matrix.PosSemidef.one
   have hhi : qip3AcceptOp V ≤ (1 : ℝ) • (1 : Matrix (VReg × MReg) (VReg × MReg) ℂ) := by
     rw [Matrix.le_iff, one_smul]
     have hconj : V₁ᴴ * (1 - qip3AccProj V) * V₁ = 1 - qip3AcceptOp V := by
@@ -180,24 +183,17 @@ private theorem l2_opNorm_submatrix_prod_mk_le {α β : Type*} [Fintype α] [Fin
     rw [heq]
   exact hmv.trans ((Matrix.l2_opNorm_mulVec A w').trans_eq (by rw [hw']))
 
-private theorem l2_opNorm_le_one_of_mem_unitaryGroup {n : Type*} [Fintype n] [DecidableEq n]
-    {U : Matrix n n ℂ} (hU : U ∈ unitaryGroup n ℂ) : ‖U‖ ≤ 1 := by
-  rw [Matrix.l2_opNorm_def]
-  refine ContinuousLinearMap.opNorm_le_bound _ zero_le_one fun v => ?_
-  rw [one_mul]
-  exact ((Matrix.mem_unitaryGroup_iff_forall_norm_toEuclideanCLM U).mp hU v).le
-
 /-- `qip3InitChannelAdjoint V` is a contraction: `‖Φ₁ᴴ(Y)‖ ≤ ‖Y‖`. -/
 theorem l2_opNorm_qip3InitChannelAdjoint_le (V : QIPVerifier 3 VReg MReg)
     (Y : Matrix VReg VReg ℂ) :
     ‖qip3InitChannelAdjoint V Y‖ ≤ ‖Y‖ := by
   let V₀ : Matrix (VReg × MReg) (VReg × MReg) ℂ := V.step ⟨0, by decide⟩
   have hV₀_mem : V₀ ∈ unitaryGroup (VReg × MReg) ℂ := (V.step ⟨0, by decide⟩).property
-  have hV₀ : ‖V₀‖ ≤ 1 := l2_opNorm_le_one_of_mem_unitaryGroup hV₀_mem
+  have hV₀ : ‖V₀‖ ≤ 1 := Matrix.l2_opNorm_le_one_of_mem_unitaryGroup hV₀_mem
   have hV₀_ct : ‖V₀ᴴ‖ ≤ 1 := by
     change ‖((star (V.step ⟨0, by decide⟩) : unitaryGroup (VReg × MReg) ℂ) :
       Matrix (VReg × MReg) (VReg × MReg) ℂ)‖ ≤ 1
-    exact l2_opNorm_le_one_of_mem_unitaryGroup (star (V.step ⟨0, by decide⟩)).property
+    exact Matrix.l2_opNorm_le_one_of_mem_unitaryGroup (star (V.step ⟨0, by decide⟩)).property
   calc ‖qip3InitChannelAdjoint V Y‖
       ≤ ‖V₀ᴴ * (Y ⊗ₖ (1 : Matrix MReg MReg ℂ)) * V₀‖ :=
         l2_opNorm_submatrix_prod_mk_le V.v0 _
@@ -545,32 +541,8 @@ private theorem isHermitian_qip3Channel1 (V : QIPVerifier 3 VReg MReg) {σ : Mat
   exact isHermitian_partialTraceRight hmid
 
 private theorem l2_opNorm_le_one_of_sq_eq_one {ι : Type*} [Fintype ι] [DecidableEq ι]
-    {Y : Matrix ι ι ℂ} (hY : Y.IsHermitian) (hY2 : Y * Y = 1) : ‖Y‖ ≤ 1 := by
-  have hlo : -((1 : ℝ) • (1 : Matrix ι ι ℂ)) ≤ Y := by
-    rw [Matrix.le_iff, sub_neg_eq_add, one_smul]
-    have hsq : ((1 + Y)ᴴ * (1 + Y)) = (2 : ℝ) • (Y + 1) := by
-      have hct : (1 + Y)ᴴ = 1 + Y := by simp [hY.eq]
-      rw [hct, Matrix.add_mul, Matrix.mul_add, Matrix.mul_add, Matrix.mul_one, Matrix.one_mul, hY2]
-      ext i j
-      simp only [Matrix.add_apply, Matrix.smul_apply, Complex.real_smul, Complex.ofReal_ofNat]
-      norm_num
-      ring
-    have hhalf := (hsq ▸ Matrix.posSemidef_conjTranspose_mul_self (1 + Y)).smul
-      (show (0 : ℝ) ≤ 1 / 2 by norm_num)
-    simpa only [smul_smul, show (1 / 2 : ℝ) * 2 = 1 by norm_num, one_smul] using hhalf
-  have hhi : Y ≤ (1 : ℝ) • (1 : Matrix ι ι ℂ) := by
-    rw [Matrix.le_iff, one_smul]
-    have hsq : ((1 - Y)ᴴ * (1 - Y)) = (2 : ℝ) • (1 - Y) := by
-      have hct : (1 - Y)ᴴ = 1 - Y := by simp [hY.eq]
-      rw [hct, Matrix.sub_mul, Matrix.mul_sub, Matrix.mul_sub, Matrix.mul_one, Matrix.one_mul, hY2]
-      ext i j
-      simp only [Matrix.sub_apply, Matrix.smul_apply, Complex.real_smul, Complex.ofReal_ofNat]
-      norm_num
-      ring
-    have hhalf := (hsq ▸ Matrix.posSemidef_conjTranspose_mul_self (1 - Y)).smul
-      (show (0 : ℝ) ≤ 1 / 2 by norm_num)
-    simpa only [smul_smul, show (1 / 2 : ℝ) * 2 = 1 by norm_num, one_smul] using hhalf
-  exact (l2_opNorm_le_iff_loewner hY zero_le_one).mpr ⟨hlo, hhi⟩
+    {Y : Matrix ι ι ℂ} (hY : Y.IsHermitian) (hY2 : Y * Y = 1) : ‖Y‖ ≤ 1 :=
+  Matrix.l2_opNorm_le_one_of_mem_unitaryGroup (hY.mem_unitaryGroup_of_mul_self hY2)
 
 /-- `qip3OracleGain` always produces Hermitian matrices with `L2Operator` norm at most `1`. -/
 theorem qip3OracleGain_isHermitian_and_norm_le_one (V : QIPVerifier 3 VReg MReg) (γ : ℝ)
@@ -626,28 +598,69 @@ private theorem qip3OracleGain_gap_of_fail (V : QIPVerifier 3 VReg MReg) {γ η_
     linarith
 
 private theorem isDensityMatrix_traceNormalize_of_approx {ι : Type*} [Fintype ι] [DecidableEq ι]
-    [Nonempty ι] {G W : ℕ → Matrix ι ι ℂ} {ε η δ : ℝ} {T : ℕ}
-    (hε0 : 0 ≤ ε) (hδ1 : δ ≤ 1)
+    [Nonempty ι] {G W : ℕ → Matrix ι ι ℂ} {ε η : ℝ} {T : ℕ}
+    (hε0 : 0 < ε)
     (hG_herm : ∀ t < T, (G t).IsHermitian) (hG_norm : ∀ t < T, ‖G t‖ ≤ 1)
     (hW_herm : ∀ t < T, (W t).IsHermitian)
-    (hη : η ≤ (δ / 3) * Real.exp (-(ε * T)))
+    (hη : η ≤ (ε / 3) * Real.exp (-(ε * T)))
     (happrox : ∀ t < T, ‖W t - NormedSpace.exp (mmwuLogPotential ε G t)‖ ≤ η)
     {t : ℕ} (ht : t < T) :
     (W t).PosDef ∧ IsDensityMatrix (traceNormalize (W t)) := by
   have hH_herm : (mmwuLogPotential ε G t).IsHermitian :=
     isHermitian_mmwuLogPotential ε fun s hs => hG_herm s (hs.trans ht)
-  have hH_norm : ‖mmwuLogPotential ε G t‖ ≤ ε * T :=
-    (l2_opNorm_mmwuLogPotential_le hε0 fun s hs => hG_norm s (hs.trans ht)).trans
-      (mul_le_mul_of_nonneg_left (Nat.cast_le.mpr ht.le) hε0)
-  have hexp_pos : 0 < Real.exp (-(ε * T)) := Real.exp_pos _
-  have hη_lt : η < Real.exp (-(ε * T)) := by
-    have hthird : δ / 3 ≤ 1 / 3 := by linarith
-    nlinarith
+  have hH_norm : ‖mmwuLogPotential ε G t‖ ≤ ε * t :=
+    l2_opNorm_mmwuLogPotential_le hε0.le fun s hs => hG_norm s (hs.trans ht)
+  have ht1 : (t : ℝ) + 1 ≤ (T : ℝ) := by exact_mod_cast Nat.succ_le_of_lt ht
+  have hexp_le : Real.exp (-(ε * T)) ≤ Real.exp (-ε) * Real.exp (-(ε * t)) := by
+    rw [← Real.exp_add]
+    exact Real.exp_le_exp.mpr (by nlinarith)
+  have hε_exp : ε * Real.exp (-ε) < 1 := by
+    have h1 : ε < Real.exp ε := by linarith [Real.add_one_le_exp ε]
+    calc ε * Real.exp (-ε) < Real.exp ε * Real.exp (-ε) :=
+          mul_lt_mul_of_pos_right h1 (Real.exp_pos _)
+      _ = 1 := by rw [← Real.exp_add, add_neg_cancel, Real.exp_zero]
+  have hη_lt : η < Real.exp (-(ε * t)) := by
+    calc η ≤ (ε / 3) * Real.exp (-(ε * T)) := hη
+      _ ≤ (ε / 3) * (Real.exp (-ε) * Real.exp (-(ε * t))) :=
+          mul_le_mul_of_nonneg_left hexp_le (by positivity)
+      _ = ((ε / 3) * Real.exp (-ε)) * Real.exp (-(ε * t)) := by ring
+      _ < 1 * Real.exp (-(ε * t)) :=
+          mul_lt_mul_of_pos_right (by linarith) (Real.exp_pos _)
+      _ = Real.exp (-(ε * t)) := one_mul _
   have hpd := posDef_of_l2_opNorm_sub_exp_lt hH_herm (hW_herm t ht) hH_norm hη_lt (happrox t ht)
   exact ⟨hpd, ⟨posSemidef_traceNormalize hpd.posSemidef, trace_traceNormalize hpd⟩⟩
 
+private theorem qip3MMWU_iterate_isDensityMatrix (V : QIPVerifier 3 VReg MReg) {c s η : ℝ}
+    (hsc : s < c)
+    {W₁ : ℕ → Matrix (VReg × MReg) (VReg × MReg) ℂ} {W₂ : ℕ → Matrix MReg MReg ℂ}
+    (hW₁_herm : ∀ t < qip3MMWURounds VReg MReg c s, (W₁ t).IsHermitian)
+    (hW₂_herm : ∀ t < qip3MMWURounds VReg MReg c s, (W₂ t).IsHermitian)
+    (hη : η ≤ qip3MMWUTol VReg MReg c s)
+    (happrox₁ : ∀ t < qip3MMWURounds VReg MReg c s,
+      ‖W₁ t - NormedSpace.exp (mmwuLogPotential ((c - s) ^ 2 / 512)
+        (fun u => (qip3OracleGain V ((c + s) / 2)
+          (traceNormalize (W₁ u)) (traceNormalize (W₂ u))).1) t)‖ ≤ η)
+    (happrox₂ : ∀ t < qip3MMWURounds VReg MReg c s,
+      ‖W₂ t - NormedSpace.exp (mmwuLogPotential ((c - s) ^ 2 / 512)
+        (fun u => (qip3OracleGain V ((c + s) / 2)
+          (traceNormalize (W₁ u)) (traceNormalize (W₂ u))).2) t)‖ ≤ η)
+    {t : ℕ} (ht : t < qip3MMWURounds VReg MReg c s) :
+    IsDensityMatrix (traceNormalize (W₁ t)) ∧ IsDensityMatrix (traceNormalize (W₂ t)) := by
+  have : Nonempty (VReg × MReg) := ⟨(V.v0, V.m0)⟩
+  have : Nonempty MReg := ⟨V.m0⟩
+  have hε0 : 0 < (c - s) ^ 2 / 512 := by have := sub_pos.mpr hsc; positivity
+  have hη_fmt : η ≤ (((c - s) ^ 2 / 512) / 3) *
+      Real.exp (-(((c - s) ^ 2 / 512) * qip3MMWURounds VReg MReg c s)) := by
+    simpa only [qip3MMWUTol, show (c - s) ^ 2 / 512 / 3 = (c - s) ^ 2 / 1536 by ring] using hη
+  have hG (u : ℕ) := qip3OracleGain_isHermitian_and_norm_le_one V ((c + s) / 2)
+    (traceNormalize (W₁ u)) (traceNormalize (W₂ u))
+  exact ⟨(isDensityMatrix_traceNormalize_of_approx hε0 (fun u _ => (hG u).1.1)
+      (fun u _ => (hG u).2.1) hW₁_herm hη_fmt happrox₁ ht).2,
+    (isDensityMatrix_traceNormalize_of_approx hε0 (fun u _ => (hG u).1.2)
+      (fun u _ => (hG u).2.2) hW₂_herm hη_fmt happrox₂ ht).2⟩
+
 private theorem mmwu_twoTrack_contradiction (V : QIPVerifier 3 VReg MReg)
-    {c s : ℝ} (hs0 : 0 ≤ s) (hsc : s < c)
+    {c s : ℝ} (hsc : s < c) (hg16 : c - s ≤ 16)
     {W₁ : ℕ → Matrix (VReg × MReg) (VReg × MReg) ℂ} {W₂ : ℕ → Matrix MReg MReg ℂ}
     (hc_val : c ≤ qipUnitaryValue V)
     (hreg₁ : ∀ {ξ_star : Matrix (VReg × MReg) (VReg × MReg) ℂ},
@@ -683,9 +696,7 @@ private theorem mmwu_twoTrack_contradiction (V : QIPVerifier 3 VReg MReg)
       (not_le.mpr (by linarith))
   obtain ⟨ξ_star, σ_star, hξ_star, hσ_star, hch_star, hacc_star⟩ := exists_feasible_of_prover V P
   have hgap : (c + s) / 2 + g ^ 2 / 64 ≤ (qip3AcceptOp V * ξ_star).trace.re := by
-    have hg_sq : g ^ 2 / 64 ≤ g / 4 := by
-      nlinarith [hg_pos, show g ≤ 1 by linarith [hc_val.trans (qipUnitaryValue_le_one V)]]
-    linarith [hacc_star, hP_gt, hg_sq]
+    nlinarith [hg_pos, hg16, hacc_star, hP_gt]
   let gain := fun t =>
     qip3OracleGain V ((c + s) / 2) (traceNormalize (W₁ t)) (traceNormalize (W₂ t))
   have hsum_gap : (T : ℝ) * (g ^ 2 / 64) ≤
@@ -718,13 +729,13 @@ private theorem mmwu_twoTrack_contradiction (V : QIPVerifier 3 VReg MReg)
     ring
   linarith [show (T : ℝ) * (g ^ 2 / 64) = g ^ 2 / 128 * T + g ^ 2 / 128 * T by ring]
 
-/-- **Controlled-precision MMWU completeness**: if `c ≤ qipUnitaryValue V` (`0 ≤ s < c`) and
+/-- **Controlled-precision MMWU completeness**: if `c ≤ qipUnitaryValue V` (`s < c`) and
 `W₁ t, W₂ t` are Hermitian matrices within operator norm `η ≤ qip3MMWUTol VReg MReg c s` of the
 MMWU matrix exponentials generated by `qip3OracleGain`, then every iterate's trace normalization is
 a density matrix and some iterate `t < qip3MMWURounds VReg MReg c s` satisfies
 `qip3FeasibleCert V c s`. -/
 theorem qip3MMWU_perturbed_complete (V : QIPVerifier 3 VReg MReg) {c s η : ℝ}
-    (hs0 : 0 ≤ s) (hsc : s < c)
+    (hsc : s < c)
     {W₁ : ℕ → Matrix (VReg × MReg) (VReg × MReg) ℂ} {W₂ : ℕ → Matrix MReg MReg ℂ}
     (hW₁_herm : ∀ t < qip3MMWURounds VReg MReg c s, (W₁ t).IsHermitian)
     (hW₂_herm : ∀ t < qip3MMWURounds VReg MReg c s, (W₂ t).IsHermitian)
@@ -742,36 +753,39 @@ theorem qip3MMWU_perturbed_complete (V : QIPVerifier 3 VReg MReg) {c s η : ℝ}
       IsDensityMatrix (traceNormalize (W₁ t)) ∧ IsDensityMatrix (traceNormalize (W₂ t))) ∧
       ∃ t < qip3MMWURounds VReg MReg c s,
         qip3FeasibleCert V c s (traceNormalize (W₁ t)) (traceNormalize (W₂ t)) := by
-  have : Nonempty (VReg × MReg) := ⟨(V.v0, V.m0)⟩
-  have : Nonempty MReg := ⟨V.m0⟩
-  let g : ℝ := c - s
-  let T : ℕ := qip3MMWURounds VReg MReg c s
-  have hε0 : 0 < g ^ 2 / 512 := by have := sub_pos.mpr hsc; positivity
-  have hε1 : g ^ 2 / 512 ≤ 1 := by
-    have : g ≤ 1 := by linarith [hc_val.trans (qipUnitaryValue_le_one V)]
-    nlinarith [sub_pos.mpr hsc]
-  have hη_fmt : η ≤ ((g ^ 2 / 512) / 3) * Real.exp (-((g ^ 2 / 512) * T)) := by
-    simpa only [qip3MMWUTol, g, T, show g ^ 2 / 512 / 3 = g ^ 2 / 1536 by ring] using hη
-  have hG (t : ℕ) := qip3OracleGain_isHermitian_and_norm_le_one V ((c + s) / 2)
-    (traceNormalize (W₁ t)) (traceNormalize (W₂ t))
-  refine ⟨fun t ht => ⟨(isDensityMatrix_traceNormalize_of_approx hε0.le hε1
-      (fun u _ => (hG u).1.1) (fun u _ => (hG u).2.1) hW₁_herm hη_fmt happrox₁ ht).2,
-    (isDensityMatrix_traceNormalize_of_approx hε0.le hε1
-      (fun u _ => (hG u).1.2) (fun u _ => (hG u).2.2) hW₂_herm hη_fmt happrox₂ ht).2⟩, ?_⟩
-  by_contra hnone
-  push Not at hnone
-  exact mmwu_twoTrack_contradiction V hs0 hsc hc_val
-    (fun hξ_psd hξ_tr => (mmwu_perturbed_regret_le hε0 hε1 hε1
-      (fun u _ => (hG u).1.1) (fun u _ => (hG u).2.1) hW₁_herm hη_fmt happrox₁ hξ_psd hξ_tr).2)
-    (fun hσ_psd hσ_tr => (mmwu_perturbed_regret_le hε0 hε1 hε1
-      (fun u _ => (hG u).1.2) (fun u _ => (hG u).2.2) hW₂_herm hη_fmt happrox₂ hσ_psd hσ_tr).2)
-    hW₁_herm hW₂_herm hnone
+  have hdm (t : ℕ) (ht : t < qip3MMWURounds VReg MReg c s) :=
+    qip3MMWU_iterate_isDensityMatrix V hsc hW₁_herm hW₂_herm hη happrox₁ happrox₂ ht
+  refine ⟨hdm, ?_⟩
+  by_cases hg16 : c - s ≤ 16
+  · have hε0 : 0 < (c - s) ^ 2 / 512 := by have := sub_pos.mpr hsc; positivity
+    have hε1 : (c - s) ^ 2 / 512 ≤ 1 := by nlinarith [sub_pos.mpr hsc]
+    have hη_fmt : η ≤ (((c - s) ^ 2 / 512) / 3) *
+        Real.exp (-(((c - s) ^ 2 / 512) * qip3MMWURounds VReg MReg c s)) := by
+      simpa only [qip3MMWUTol, show (c - s) ^ 2 / 512 / 3 = (c - s) ^ 2 / 1536 by ring] using hη
+    have hG (t : ℕ) := qip3OracleGain_isHermitian_and_norm_le_one V ((c + s) / 2)
+      (traceNormalize (W₁ t)) (traceNormalize (W₂ t))
+    by_contra hnone
+    push Not at hnone
+    exact mmwu_twoTrack_contradiction V hsc hg16 hc_val
+      (fun hξ_psd hξ_tr => (mmwu_perturbed_regret_le hε0 hε1 hε1
+        (fun u _ => (hG u).1.1) (fun u _ => (hG u).2.1) hW₁_herm hη_fmt happrox₁ hξ_psd hξ_tr).2)
+      (fun hσ_psd hσ_tr => (mmwu_perturbed_regret_le hε0 hε1 hε1
+        (fun u _ => (hG u).1.2) (fun u _ => (hG u).2.2) hW₂_herm hη_fmt happrox₂ hσ_psd hσ_tr).2)
+      hW₁_herm hW₂_herm hnone
+  · refine ⟨0, Nat.succ_pos _, ?_, ?_⟩
+    · have hacc : 0 ≤ (qip3AcceptOp V * traceNormalize (W₁ 0)).trace.re :=
+        (posSemidef_qip3AcceptOp V).re_trace_mul_nonneg (hdm 0 (Nat.succ_pos _)).1.posSemidef
+      linarith [hc_val.trans (qipUnitaryValue_le_one V), not_le.mp hg16]
+    · have htd := traceDistance_le_one (hdm 0 (Nat.succ_pos _)).1.partialTraceRight
+        (isDensityMatrix_qip3Channel1 V (hdm 0 (Nat.succ_pos _)).2)
+      rw [traceDistance] at htd
+      nlinarith [not_le.mp hg16]
 
-/-- **Controlled-precision MMWU soundness**: if `qipUnitaryValue V ≤ s` (`s < c ≤ 1`), then no
-iterate `t < qip3MMWURounds VReg MReg c s` of any `η`-accurate Hermitian MMWU trajectory can satisfy
+/-- **Controlled-precision MMWU soundness**: if `qipUnitaryValue V ≤ s` (`s < c`), then no iterate
+`t < qip3MMWURounds VReg MReg c s` of any `η`-accurate Hermitian MMWU trajectory can satisfy
 `qip3FeasibleCert V c s`. -/
 theorem qip3MMWU_perturbed_sound (V : QIPVerifier 3 VReg MReg) {c s η : ℝ}
-    (hsc : s < c) (hc1 : c ≤ 1)
+    (hsc : s < c)
     {W₁ : ℕ → Matrix (VReg × MReg) (VReg × MReg) ℂ} {W₂ : ℕ → Matrix MReg MReg ℂ}
     (hW₁_herm : ∀ t < qip3MMWURounds VReg MReg c s, (W₁ t).IsHermitian)
     (hW₂_herm : ∀ t < qip3MMWURounds VReg MReg c s, (W₂ t).IsHermitian)
@@ -787,35 +801,17 @@ theorem qip3MMWU_perturbed_sound (V : QIPVerifier 3 VReg MReg) {c s η : ℝ}
     (hs_val : qipUnitaryValue V ≤ s) :
     ∀ t < qip3MMWURounds VReg MReg c s,
       ¬ qip3FeasibleCert V c s (traceNormalize (W₁ t)) (traceNormalize (W₂ t)) := by
-  have : Nonempty (VReg × MReg) := ⟨(V.v0, V.m0)⟩
-  have : Nonempty MReg := ⟨V.m0⟩
-  have hs0 : 0 ≤ s := (qipUnitaryValue_nonneg V).trans hs_val
-  let g : ℝ := c - s
-  let T : ℕ := qip3MMWURounds VReg MReg c s
-  have hg_pos : 0 ≤ g := (sub_pos.mpr hsc).le
-  have hg_le : g ≤ 1 := by linarith
-  have hε0 : 0 ≤ g ^ 2 / 512 := by positivity
-  have hε1 : g ^ 2 / 512 ≤ 1 := by nlinarith
-  have hη_fmt : η ≤ ((g ^ 2 / 512) / 3) * Real.exp (-((g ^ 2 / 512) * T)) := by
-    simpa only [qip3MMWUTol, g, T, show g ^ 2 / 512 / 3 = g ^ 2 / 1536 by ring] using hη
   intro t ht hcert
-  have hξ_d := (isDensityMatrix_traceNormalize_of_approx hε0 hε1
-    (fun s _ => (qip3OracleGain_isHermitian_and_norm_le_one V _ _ _).1.1)
-    (fun s _ => (qip3OracleGain_isHermitian_and_norm_le_one V _ _ _).2.1)
-    hW₁_herm hη_fmt happrox₁ ht).2
-  have hσ_d := (isDensityMatrix_traceNormalize_of_approx hε0 hε1
-    (fun s _ => (qip3OracleGain_isHermitian_and_norm_le_one V _ _ _).1.2)
-    (fun s _ => (qip3OracleGain_isHermitian_and_norm_le_one V _ _ _).2.2)
-    hW₂_herm hη_fmt happrox₂ ht).2
-  have hgt := not_nearFeasible_of_qipUnitaryValue_le V hsc hs_val hξ_d hσ_d hcert.1
+  have hdm := qip3MMWU_iterate_isDensityMatrix V hsc hW₁_herm hW₂_herm hη happrox₁ happrox₂ ht
+  have hgt := not_nearFeasible_of_qipUnitaryValue_le V hsc hs_val hdm.1 hdm.2 hcert.1
   linarith [hcert.2, hgt]
 
 /-- **Main controlled-precision MMWU separation theorem**: under promise
-`c ≤ qipUnitaryValue V ∨ qipUnitaryValue V ≤ s` (`0 ≤ s < c ≤ 1`), any `η`-accurate Hermitian
-MMWU trajectory (`η ≤ qip3MMWUTol VReg MReg c s`) hits `qip3FeasibleCert V c s` within
+`c ≤ qipUnitaryValue V ∨ qipUnitaryValue V ≤ s` (`s < c`), any `η`-accurate Hermitian MMWU
+trajectory (`η ≤ qip3MMWUTol VReg MReg c s`) hits `qip3FeasibleCert V c s` within
 `qip3MMWURounds VReg MReg c s` iterations if and only if `c ≤ qipUnitaryValue V`. -/
 theorem qip3MMWU_separates (V : QIPVerifier 3 VReg MReg) {c s η : ℝ}
-    (hs0 : 0 ≤ s) (hsc : s < c) (hc1 : c ≤ 1)
+    (hsc : s < c)
     (hpromise : c ≤ qipUnitaryValue V ∨ qipUnitaryValue V ≤ s)
     {W₁ : ℕ → Matrix (VReg × MReg) (VReg × MReg) ℂ} {W₂ : ℕ → Matrix MReg MReg ℂ}
     (hW₁_herm : ∀ t < qip3MMWURounds VReg MReg c s, (W₁ t).IsHermitian)
@@ -836,10 +832,10 @@ theorem qip3MMWU_separates (V : QIPVerifier 3 VReg MReg) {c s η : ℝ}
   · rintro ⟨t, ht, hcert⟩
     rcases hpromise with hc_val | hs_val
     · exact hc_val
-    · exact False.elim (qip3MMWU_perturbed_sound V hsc hc1 hW₁_herm hW₂_herm hη
+    · exact False.elim (qip3MMWU_perturbed_sound V hsc hW₁_herm hW₂_herm hη
         happrox₁ happrox₂ hs_val t ht hcert)
   · intro hc_val
-    exact (qip3MMWU_perturbed_complete V hs0 hsc hW₁_herm hW₂_herm hη
+    exact (qip3MMWU_perturbed_complete V hsc hW₁_herm hW₂_herm hη
       happrox₁ happrox₂ hc_val).2
 
 /-- Cumulative exact MMWU gain sums `(∑_{s < t} A_s, ∑_{s < t} B_s)` along the deterministic
@@ -876,11 +872,11 @@ private theorem qip3ExactAcc_eq_sum (V : QIPVerifier 3 VReg MReg) (ε γ : ℝ) 
       rw [Finset.sum_range_succ, Finset.sum_range_succ, ← ih.1, ← ih.2]
       exact ⟨rfl, rfl⟩
 
-/-- **Exact MMWU completeness**: if `c ≤ qipUnitaryValue V` (`0 ≤ s < c`), the deterministic
+/-- **Exact MMWU completeness**: if `c ≤ qipUnitaryValue V` (`s < c`), the deterministic
 exact-exponential trajectory hits `qip3FeasibleCert V c s` within `qip3MMWURounds VReg MReg c s`
 steps. -/
 theorem qip3ExactMMWU_complete (V : QIPVerifier 3 VReg MReg) {c s : ℝ}
-    (hs0 : 0 ≤ s) (hsc : s < c) (hc_val : c ≤ qipUnitaryValue V) :
+    (hsc : s < c) (hc_val : c ≤ qipUnitaryValue V) :
     ∃ t < qip3MMWURounds VReg MReg c s,
       qip3FeasibleCert V c s
         (qip3ExactXi V ((c - s) ^ 2 / 512) ((c + s) / 2) t)
@@ -900,7 +896,7 @@ theorem qip3ExactMMWU_complete (V : QIPVerifier 3 VReg MReg) {c s : ℝ}
         ε • (qip3ExactAcc V ε γ t).2 := by
     have hs := qip3ExactAcc_eq_sum V ε γ t
     exact ⟨congrArg (ε • ·) hs.1.symm, congrArg (ε • ·) hs.2.symm⟩
-  exact (qip3MMWU_perturbed_complete V hs0 hsc (W₁ := W₁) (W₂ := W₂)
+  exact (qip3MMWU_perturbed_complete V hsc (W₁ := W₁) (W₂ := W₂)
     (fun t _ => by
       rw [show W₁ t = NormedSpace.exp (mmwuLogPotential ε _ t) from by rw [(hlog t).1]]
       exact (isHermitian_mmwuLogPotential ε fun u _ =>
@@ -957,11 +953,11 @@ theorem qip3ExactMMWU_sound (V : QIPVerifier 3 VReg MReg) {c s : ℝ}
   linarith [hcert.2, hgt]
 
 /-- **Exact MMWU separation theorem**: under promise
-`c ≤ qipUnitaryValue V ∨ qipUnitaryValue V ≤ s` (`0 ≤ s < c`), the deterministic exact
+`c ≤ qipUnitaryValue V ∨ qipUnitaryValue V ≤ s` (`s < c`), the deterministic exact
 exponential MMWU trajectory `(qip3ExactXi, qip3ExactSigma)` finds `qip3FeasibleCert V c s`
 within `qip3MMWURounds VReg MReg c s` steps if and only if `c ≤ qipUnitaryValue V`. -/
 theorem qip3ExactMMWU_separates (V : QIPVerifier 3 VReg MReg) {c s : ℝ}
-    (hs0 : 0 ≤ s) (hsc : s < c)
+    (hsc : s < c)
     (hpromise : c ≤ qipUnitaryValue V ∨ qipUnitaryValue V ≤ s) :
     (∃ t < qip3MMWURounds VReg MReg c s,
       qip3FeasibleCert V c s
@@ -973,7 +969,7 @@ theorem qip3ExactMMWU_separates (V : QIPVerifier 3 VReg MReg) {c s : ℝ}
     rcases hpromise with hc_val | hs_val
     · exact hc_val
     · exact False.elim (qip3ExactMMWU_sound V hsc hs_val t hcert)
-  · exact qip3ExactMMWU_complete V hs0 hsc
+  · exact qip3ExactMMWU_complete V hsc
 
 end MMWUSeparation
 

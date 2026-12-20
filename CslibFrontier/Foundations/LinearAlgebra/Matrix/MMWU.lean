@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.CStarAlgebra.Matrix
 public import Mathlib.Analysis.Matrix.Order
 public import Mathlib.Analysis.Normed.Algebra.MatrixExponential
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpLogQuadratic
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.GoldenThompson
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
@@ -64,13 +65,6 @@ namespace Cslib.Matrix.MMWU
 section Helpers
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
-
-/-- Scalar exponential bound `exp u ≤ 1 + u + u ^ 2` for all `u ≤ 1`. -/
-private theorem real_exp_le_one_add_add_sq {u : ℝ} (hu : u ≤ 1) :
-    Real.exp u ≤ 1 + u + u ^ 2 := by
-  by_cases hu1 : -1 ≤ u
-  · linarith [(abs_le.mp (Real.abs_exp_sub_one_sub_id_le (abs_le.mpr ⟨hu1, hu⟩))).2]
-  · exact (Real.exp_le_one_iff.mpr (by linarith)).trans (by nlinarith)
 
 /-- For Hermitian `M` and `0 ≤ r`, `‖M‖ ≤ r` in the `L2Operator` norm holds iff
 `-(r • 1) ≤ M ∧ M ≤ r • 1` in the Loewner order. -/
@@ -242,7 +236,9 @@ private theorem exp_smul_le_one_add_sq_add_smul {M : Matrix ι ι ℂ} (hM : M.I
   have hxlo : -1 ≤ hM.eigenvalues i := (abs_le.mp habs).1
   have hxhi : hM.eigenvalues i ≤ 1 := (abs_le.mp habs).2
   have hsq : hM.eigenvalues i ^ 2 ≤ 1 := by nlinarith
-  have hexp := real_exp_le_one_add_add_sq ((mul_le_of_le_one_right hε0 hxhi).trans hε1)
+  have hexp := Real.exp_neg_le_one_sub_add_sq (y := -(ε * hM.eigenvalues i))
+    (by linarith [(mul_le_of_le_one_right hε0 hxhi).trans hε1])
+  rw [neg_neg, sub_neg_eq_add, neg_sq] at hexp
   nlinarith [sq_nonneg ε]
 
 private theorem trace_exp_mmwuLogPotential_le [Nonempty ι] {M : ℕ → Matrix ι ι ℂ} {ε : ℝ}

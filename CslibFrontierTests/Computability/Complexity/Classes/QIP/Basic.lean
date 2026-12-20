@@ -771,8 +771,8 @@ example :
     norm_num
   have hH : qipUnitaryValue (hadamardCoinVerifier 3) ≤ 1 / 2 :=
     (qipUnitaryValue_hadamardCoinVerifier 3).le
-  exact ⟨qip3ExactMMWU_separates (swapVerifier 3) (by norm_num) (by norm_num) (Or.inl hS),
-    qip3ExactMMWU_complete (swapVerifier 3) (by norm_num) (by norm_num) hS,
+  exact ⟨qip3ExactMMWU_separates (swapVerifier 3) (by norm_num) (Or.inl hS),
+    qip3ExactMMWU_complete (swapVerifier 3) (by norm_num) hS,
     qip3ExactMMWU_sound (hadamardCoinVerifier 3) (by norm_num) hH⟩
 
 /-- Concrete 2-dimensional controlled-precision MMWU trajectory at nonzero error budget
@@ -807,20 +807,20 @@ example :
   have hH : qipUnitaryValue (hadamardCoinVerifier 3) ≤ 1 / 2 :=
     (qipUnitaryValue_hadamardCoinVerifier 3).le
   refine ⟨hη_pos,
-    qip3MMWU_separates (swapVerifier 3) (by norm_num) (by norm_num) (by norm_num) (Or.inl hS)
+    qip3MMWU_separates (swapVerifier 3) (by norm_num) (Or.inl hS)
       (fun t _ => (pertW_isHermitian (swapVerifier 3) ε γ η t).1)
       (fun t _ => (pertW_isHermitian (swapVerifier 3) ε γ η t).2)
       le_rfl
       (fun t _ => (pertW_approx (swapVerifier 3) ε γ hη_pos.le t).1)
       (fun t _ => (pertW_approx (swapVerifier 3) ε γ hη_pos.le t).2),
-    qip3MMWU_perturbed_complete (swapVerifier 3) (by norm_num) (by norm_num)
+    qip3MMWU_perturbed_complete (swapVerifier 3) (by norm_num)
       (fun t _ => (pertW_isHermitian (swapVerifier 3) ε γ η t).1)
       (fun t _ => (pertW_isHermitian (swapVerifier 3) ε γ η t).2)
       le_rfl
       (fun t _ => (pertW_approx (swapVerifier 3) ε γ hη_pos.le t).1)
       (fun t _ => (pertW_approx (swapVerifier 3) ε γ hη_pos.le t).2)
       hS,
-    qip3MMWU_perturbed_sound (hadamardCoinVerifier 3) (by norm_num) (by norm_num)
+    qip3MMWU_perturbed_sound (hadamardCoinVerifier 3) (by norm_num)
       (fun t _ => (pertW_isHermitian (hadamardCoinVerifier 3) ε γ η t).1)
       (fun t _ => (pertW_isHermitian (hadamardCoinVerifier 3) ε γ η t).2)
       le_rfl
