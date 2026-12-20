@@ -54,11 +54,11 @@ variable [Fintype V] [DecidableEq V]
 
 private theorem sum_szegedySwap_mul (p : V × V) (f : V × V → ℂ) :
     ∑ q : V × V, szegedySwap V p q * f q = f (p.2, p.1) := by
-  rw [Finset.sum_eq_single (p.2, p.1)]
-  · simp
+  rw [Finset.sum_eq_single_of_mem (p.2, p.1) (Finset.mem_univ _)]
+  · simp only [szegedySwap_apply, and_self, ↓reduceIte, one_mul]
   · intro q _ hq
-    simp [show ¬ (p.1 = q.2 ∧ p.2 = q.1) from fun ⟨h1, h2⟩ => hq (Prod.ext h2.symm h1.symm)]
-  · simp
+    have hne : ¬ (p.1 = q.2 ∧ p.2 = q.1) := fun ⟨h1, h2⟩ => hq (Prod.ext h2.symm h1.symm)
+    simp only [szegedySwap_apply, hne, ↓reduceIte, zero_mul]
 
 /-- `szegedySwap V` is an involution: `S * S = 1`. -/
 @[simp, szegedy_simps] theorem szegedySwap_mul_self : szegedySwap V * szegedySwap V = 1 := by
