@@ -24,7 +24,12 @@ register_result "regular-intercode-decidability" where
   theorems := [
     Cslib.Language.isIntercode_accepts_iff
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Independent agent primary-source check by codex-source-19807 at commit \
+    28a1600b08 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed \
+    pp. 516, 522, 554–555 and 576; scan SHA-256 10c9ada5…a83bab); \
+    https://github.com/cslib-community/cslib-frontier/pull/19807#pullrequestreview-6432775745; \
+    agent review, not human review."
   scope := "For any Mathlib DFA M over a finite alphabet with finitely many states, decidable \
     state equality and decidable acceptance, and every n (including n = 0; the source takes \
     n ≥ 1, p. 516), the computable instance \
