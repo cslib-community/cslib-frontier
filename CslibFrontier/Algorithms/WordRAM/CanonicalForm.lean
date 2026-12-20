@@ -18,7 +18,9 @@ import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.ValidProg
+import Mathlib.Data.Fin.Tuple.Sort
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -31,37 +33,41 @@ coefficients [O'Donnell, Exercise 1.30(d)][ODonnell2014], running in `O((n + 1) 
 instructions.
 
 When `f : BitString n → Bool` has pairwise distinct degree-1 Fourier coefficients
-`f̂({0}), …, f̂({n - 1})`, step 1 of O'Donnell's iterative lexicographic canonicalization already
-leaves a unique surviving coordinate permutation `π ∈ Equiv.Perm (Fin n)` — the unique permutation
-maximizing `((f^π)^({0}), …, (f^π)^({n - 1}))` lexicographically, equivalently placing the degree-1
-Fourier coefficients of `f^π(x) = f(x ∘ π)` in strictly decreasing order. Hence `P_1 = {π} = P_n`
-and `can(f) = f^π`.
+`f̂({0}), …, f̂({n - 1})`, for positive arity `n > 0` step 1 of O'Donnell's iterative lexicographic
+canonicalization already leaves a unique surviving coordinate permutation `π ∈ Equiv.Perm (Fin n)`
+— the unique permutation maximizing `((f^π)^({0}), …, (f^π)^({n - 1}))` lexicographically,
+equivalently placing the degree-1 Fourier coefficients of `f^π(x) = f(x ∘ π)` in strictly
+decreasing order — so `P_1 = {π} = P_n` and `can(f) = f^π` (at `n = 0`, `Equiv.Perm (Fin 0)` is
+already the singleton `{1}` and `can(f) = f`).
 
-The algorithm operates on the flat truth-table input `I.encode = n :: truthTable f` in three
-unsigned passes without signed integers, floats, or bitwise primitives:
+The algorithm operates on the flat truth-table input `I.encode = I.n :: truthTable I.f` (defined
+on every Boolean-function instance `I`, with `I.DistinctDeg1` as a precondition of correctness)
+in three unsigned passes without signed integers, floats, or bitwise primitives:
 
 1. **Degree-1 agreement counts (`O(n · 2^n)`):** For each coordinate `i = 0, …, n - 1` with
    `step = 2^i`, scan all `k < 2^n`, test bit `i` via `(k / step) % 2`, and accumulate
-   `agreeCount f i = #{x | f x = x i}`. Since `2^n · f̂({i}) = 2 · agreeCount f i - 2^n`, sorting
+   `agreeCount f i = #{x | f x = x i}`. Since
+   `f̂({i}) = 1 - 2 · hammingDist f (parityOn {i}) / 2^n` and
+   `2^n - agreeCount f i = hammingDist f (parityOn {i})`, sorting
    `(2^n - agreeCount f i, 2^i)` by ascending key orders coordinates by strictly decreasing
    `f̂({i})`.
 2. **Stable linear counting sort (`O(2^n + n)`):** Call `CountingSort.countingSortProg` on the `n`
    stride-2 records with key range `2^n + 1`, placing `weight[j] = 2^(π⁻¹(j))` at word `2 * j + 1`
-   of the sorted block.
+   of the sorted block (here `π⁻¹` maps sorted output coordinates back to original coordinates).
 3. **Truth-table permutation (`O(n · 2^n)`):** For each `x < 2^n`, decompose `x` in binary via
    `t % 2` and `t / 2` to assemble `y = ∑_j (bit_j(x) · weight[j]) = equivFin n (x ∘ π)`, and write
    `out[1 + x] := in[y]`.
 
-The word-size envelope `I.wordBound = 8 * (2^n + n + 16)` requires only `w = O(n) = O(log N)` bits
-for truth-table size `N = 2^n`.
+The word-size predicate `I.FitsWidth w` is `8 * (2^n + n + 16) < 2^w`: `O(n + 1)` bits suffice
+(for example `w = n + 8` always fits), and all larger widths are admitted.
 
 ## Main definitions
 
 * `Cslib.Algorithms.WordRAM.CanonicalForm.truthTable`: `0`/`1`-encoded truth table of a Boolean
   function in `BitString.equivFin` order.
-* `Cslib.Algorithms.WordRAM.CanonicalForm.Instance`: Boolean function instance with pairwise
-  distinct degree-1 Fourier coefficients, with `encode`, `wordBound`, `FitsWidth`, `canonicalPerm`,
-  `canonicalFun`, and `canonicalTable`.
+* `Cslib.Algorithms.WordRAM.CanonicalForm.Instance`: general Boolean function instance `(n, f)`,
+  with unconditional `encode`, `wordBound`, `FitsWidth`, precondition `DistinctDeg1`, and
+  `canonicalPerm`, `canonicalFun`, `canonicalTable`.
 
 ## Main results
 
@@ -72,8 +78,8 @@ for truth-table size `N = 2^n`.
 * `Cslib.Algorithms.WordRAM.CanonicalForm.exists_canonicalForm_program`: uniform width-blind
   deterministic standard-basis Word-RAM program (`Program .standard r`, `¬prog.ReadsWidth`,
   `prog.IsRandFree`) computing `I.canonicalTable` on input `I.encode` in
-  `C * ((I.n + 1) * 2 ^ I.n)` instructions (`Program.ComputesListInTime`) at every width `w`
-  satisfying `I.FitsWidth w`.
+  `C * ((I.n + 1) * 2 ^ I.n)` instructions (`Program.ComputesListInTime`) for every instance with
+  `I.DistinctDeg1` at every width `w` satisfying `I.FitsWidth w`.
 
 ## References
 
@@ -119,45 +125,43 @@ private theorem agreeCount_le {n : ℕ} (f : BitString n → Bool) (i : Fin n) :
   have h := Finset.card_le_univ (univ.filter fun x : BitString n => f x = x i)
   simpa [agreeCount] using h
 
+private theorem agreeCount_add_hammingDist {n : ℕ} (f : BitString n → Bool) (i : Fin n) :
+    agreeCount f i + hammingDist f (parityOn {i}) = 2 ^ n := by
+  have h := Finset.card_filter_add_card_filter_not
+    (s := (univ : Finset (BitString n))) (p := fun x : BitString n => f x = x i)
+  have hham : hammingDist f (parityOn {i}) = #{x : BitString n | ¬f x = x i} := by
+    simp [hammingDist, parityOn_singleton]
+  simp only [card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin] at h
+  rw [agreeCount, hham]
+  exact h
+
+private theorem sub_agreeCount_eq_hammingDist {n : ℕ} (f : BitString n → Bool) (i : Fin n) :
+    2 ^ n - agreeCount f i = hammingDist f (parityOn {i}) := by
+  have := agreeCount_add_hammingDist f i
+  omega
+
 private theorem fourierCoeff_signVal_singleton_eq {n : ℕ} (f : BitString n → Bool) (i : Fin n) :
     fourierCoeff (fun x => signVal (f x)) {i} =
-      (2 * (agreeCount f i : ℝ) - (2 : ℝ) ^ n) / (2 : ℝ) ^ n := by
-  rw [fourierCoeff_eq_sum]
-  simp only [Fintype.card_fin]
-  congr 1
-  have hterm : ∀ x : BitString n,
-      signVal (f x) * chi ℝ {i} x = if f x = x i then (1 : ℝ) else -1 := fun x => by
-    rw [chi_singleton]
-    cases f x <;> cases x i <;> simp [signVal]
-  simp only [hterm]
-  rw [Finset.sum_ite, Finset.sum_const, Finset.sum_const, nsmul_eq_mul, nsmul_eq_mul,
-    mul_one, mul_neg, mul_one]
-  have hcompl : #{x : BitString n | f x = x i} + #{x : BitString n | ¬f x = x i} = 2 ^ n := by
-    have h := Finset.card_filter_add_card_filter_not
-      (s := (univ : Finset (BitString n))) (p := fun x : BitString n => f x = x i)
-    simp only [card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin] at h
-    exact h
-  have hcomplR : (#{x : BitString n | ¬f x = x i} : ℝ) = (2 : ℝ) ^ n - (agreeCount f i : ℝ) := by
-    have h' : (#{x : BitString n | f x = x i} : ℝ) +
-        (#{x : BitString n | ¬f x = x i} : ℝ) = (2 : ℝ) ^ n := by
-      exact_mod_cast hcompl
-    change (#{x : BitString n | ¬f x = x i} : ℝ) =
-      (2 : ℝ) ^ n - (#{x : BitString n | f x = x i} : ℝ)
-    linarith
-  rw [hcomplR]
-  change (agreeCount f i : ℝ) + -((2 : ℝ) ^ n - (agreeCount f i : ℝ)) = _
-  ring
+      1 - 2 * (hammingDist f (parityOn {i}) : ℝ) / (2 : ℝ) ^ n := by
+  simpa [Fintype.card_fin] using fourierCoeff_signVal f {i}
 
 private theorem fourierCoeff_signVal_singleton_lt_iff {n : ℕ} (f : BitString n → Bool)
     (i j : Fin n) :
     fourierCoeff (fun x => signVal (f x)) {i} < fourierCoeff (fun x => signVal (f x)) {j} ↔
-      agreeCount f i < agreeCount f j := by
+      hammingDist f (parityOn {j}) < hammingDist f (parityOn {i}) := by
   rw [fourierCoeff_signVal_singleton_eq, fourierCoeff_signVal_singleton_eq]
   have hpos : (0 : ℝ) < (2 : ℝ) ^ n := by positivity
-  rw [div_lt_div_iff_of_pos_right hpos]
   constructor <;> intro h
-  · exact_mod_cast (by linarith : (agreeCount f i : ℝ) < (agreeCount f j : ℝ))
-  · have h' : (agreeCount f i : ℝ) < (agreeCount f j : ℝ) := by exact_mod_cast h
+  · have hdiv : (2 : ℝ) * hammingDist f (parityOn {j}) / 2 ^ n <
+        2 * hammingDist f (parityOn {i}) / 2 ^ n := by linarith
+    rw [div_lt_div_iff_of_pos_right hpos] at hdiv
+    exact_mod_cast (by linarith :
+      (hammingDist f (parityOn {j}) : ℝ) < hammingDist f (parityOn {i}))
+  · have hcast : (hammingDist f (parityOn {j}) : ℝ) < hammingDist f (parityOn {i}) := by
+      exact_mod_cast h
+    have hdiv : (2 : ℝ) * hammingDist f (parityOn {j}) / 2 ^ n <
+        2 * hammingDist f (parityOn {i}) / 2 ^ n :=
+      (div_lt_div_iff_of_pos_right hpos).mpr (by linarith)
     linarith
 
 private theorem fourierCoeff_signVal_perm_singleton {n : ℕ} (f : BitString n → Bool)
@@ -169,32 +173,11 @@ private theorem fourierCoeff_signVal_perm_singleton {n : ℕ} (f : BitString n �
 
 private theorem list_ofFn_lt_of_first_diff {n : ℕ} {a b : Fin n → ℝ}
     {j₀ : Fin n} (hpre : ∀ j : Fin n, j < j₀ → a j = b j) (hlt : a j₀ < b j₀) :
-    List.ofFn a < List.ofFn b := by
-  suffices ∀ (k : ℕ) (hk : k ≤ n) (j₀ : Fin n), k ≤ j₀.val →
-      (∀ j : Fin n, k ≤ j.val → j < j₀ → a j = b j) → a j₀ < b j₀ →
-      (List.ofFn a).drop k < (List.ofFn b).drop k by
-    simpa using this 0 (Nat.zero_le n) j₀ (Nat.zero_le _) (fun j _ hj => hpre j hj) hlt
-  intro k hk j₀ hkj
-  obtain ⟨d, hd⟩ : ∃ d, k + d = j₀.val := ⟨j₀.val - k, by omega⟩
-  induction d generalizing k with
-  | zero =>
-    intro _ hlt'
-    have hkeq : k = j₀.val := by omega
-    subst hkeq
-    rw [List.drop_eq_getElem_cons (l := List.ofFn a) (by simp),
-      List.drop_eq_getElem_cons (l := List.ofFn b) (by simp)]
-    simp only [List.getElem_ofFn]
-    exact List.Lex.rel hlt'
-  | succ d ih =>
-    intro hpre' hlt'
-    have hklt : k < n := by omega
-    rw [List.drop_eq_getElem_cons (l := List.ofFn a) (by simp [hklt]),
-      List.drop_eq_getElem_cons (l := List.ofFn b) (by simp [hklt])]
-    simp only [List.getElem_ofFn]
-    have heq : a ⟨k, hklt⟩ = b ⟨k, hklt⟩ := hpre' ⟨k, hklt⟩ le_rfl (by simp [Fin.lt_def]; omega)
-    rw [heq]
-    exact List.Lex.cons (ih (k + 1) (by omega) (by omega) (by omega)
-      (fun j hj1 hj2 => hpre' j (by omega) hj2) hlt')
+    List.ofFn a < List.ofFn b :=
+  List.lt_iff_exists.mpr <| Or.inr
+    ⟨j₀.val, by simp, by simp,
+      fun j hj => by simpa using hpre ⟨j, by omega⟩ hj,
+      by simpa using hlt⟩
 
 private theorem strictAnti_lex_max {n : ℕ} (f : BitString n → Bool)
     {π : Equiv.Perm (Fin n)}
@@ -233,79 +216,64 @@ private theorem strictAnti_lex_max {n : ℕ} (f : BitString n → Bool)
       rw [fourierCoeff_signVal_perm_singleton, fourierCoeff_signVal_perm_singleton, hpre j hj])
     hlt_coeff
 
-private theorem exists_strictAnti_perm {n : ℕ} (v : Fin n → ℝ) (hinj : Function.Injective v) :
-    ∃ π : Equiv.Perm (Fin n), StrictAnti fun j : Fin n => v (π.symm j) := by
-  let S : Finset ℝ := univ.image v
-  have hcard : #S = n := by
-    rw [Finset.card_image_of_injective _ hinj, Finset.card_univ, Fintype.card_fin]
-  let eInc : Fin n ≃o S := S.orderIsoOfFin hcard
-  let rev : Fin n → Fin n := fun j => ⟨n - 1 - j.val, by omega⟩
-  have hrev_anti : StrictAnti rev := fun a b hab => by simp [rev, Fin.lt_def]; omega
-  have hchoose : ∀ j : Fin n, ∃ i : Fin n, v i = (eInc (rev j)).val := fun j =>
-    Finset.mem_image.mp (eInc (rev j)).property |> fun ⟨i, _, hi⟩ => ⟨i, hi⟩
-  let σFun : Fin n → Fin n := fun j => (hchoose j).choose
-  have hσ_val : ∀ j : Fin n, v (σFun j) = (eInc (rev j)).val := fun j => (hchoose j).choose_spec
-  have hσ_inj : Function.Injective σFun := fun a b hab => by
-    have h1 : (eInc (rev a)).val = (eInc (rev b)).val := by rw [← hσ_val a, ← hσ_val b, hab]
-    have h2 : rev a = rev b := eInc.injective (Subtype.ext h1)
-    exact Fin.ext (by simp only [rev, Fin.mk.injEq] at h2; omega)
-  let σ : Equiv.Perm (Fin n) := Equiv.ofBijective σFun (Finite.injective_iff_bijective.mp hσ_inj)
-  refine ⟨σ.symm, fun a b hab => ?_⟩
-  simp only [Equiv.symm_symm]
-  change v (σFun b) < v (σFun a)
-  rw [hσ_val a, hσ_val b]
-  exact eInc.strictMono (hrev_anti hab)
-
 public section
 
 /-- **Unique degree-1 lexicographic maximizer** [O'Donnell, Exercise 1.30(d)][ODonnell2014]:
 when `f : BitString n → Bool` has pairwise distinct degree-1 Fourier coefficients, there is a
 unique coordinate permutation `π` maximizing the degree-1 Fourier vector
-`((f^π)^({0}), …, (f^π)^({n - 1}))` lexicographically (so step 1 of O'Donnell's canonicalization
-already leaves a singleton `P_1 = {π} = P_n`). -/
+`((f^π)^({0}), …, (f^π)^({n - 1}))` lexicographically (for `n > 0`, step 1 of O'Donnell's
+canonicalization already leaves a singleton `P_1 = {π} = P_n`; for `n = 0`, `π` is the unique
+identity permutation). -/
 theorem existsUnique_max_deg1_perm {n : ℕ} (f : BitString n → Bool)
     (hinj : Function.Injective fun i : Fin n => fourierCoeff (fun x => signVal (f x)) {i}) :
     ∃! π : Equiv.Perm (Fin n),
       ∀ σ : Equiv.Perm (Fin n),
         List.ofFn (fun j : Fin n => fourierCoeff (fun x => signVal (f (x ∘ σ))) {j}) ≤
           List.ofFn (fun j : Fin n => fourierCoeff (fun x => signVal (f (x ∘ π))) {j}) := by
-  obtain ⟨π, hanti⟩ := exists_strictAnti_perm
-    (fun i : Fin n => fourierCoeff (fun x => signVal (f x)) {i}) hinj
-  have hanti' : StrictAnti fun j : Fin n => fourierCoeff (fun x => signVal (f (x ∘ π))) {j} := by
+  let v : Fin n → ℝ := fun i => fourierCoeff (fun x => signVal (f x)) {i}
+  let π : Equiv.Perm (Fin n) := (Tuple.sortDesc v).symm
+  have hanti : StrictAnti fun j : Fin n => fourierCoeff (fun x => signVal (f (x ∘ π))) {j} := by
+    have hs : StrictAnti (v ∘ Tuple.sortDesc v) :=
+      (Tuple.antitone_sortDesc v).strictAnti_of_injective (hinj.comp (Tuple.sortDesc v).injective)
     intro a b hab
     dsimp only
     rw [fourierCoeff_signVal_perm_singleton, fourierCoeff_signVal_perm_singleton]
-    exact hanti hab
+    exact hs hab
   refine ⟨π, fun σ => ?_, fun τ hτ => ?_⟩
   · by_cases h : σ = π
     · subst h
       exact le_rfl
-    · exact le_of_lt (strictAnti_lex_max f hanti' σ h)
+    · exact le_of_lt (strictAnti_lex_max f hanti σ h)
   · by_contra hne
-    exact not_lt_of_ge (hτ π) (strictAnti_lex_max f hanti' τ hne)
+    exact not_lt_of_ge (hτ π) (strictAnti_lex_max f hanti τ hne)
 
-/-- A Boolean function on `BitString n` with pairwise distinct degree-1 Fourier coefficients
-[O'Donnell, Exercise 1.30(d)][ODonnell2014]. -/
+/-- A Boolean function on `BitString n` [O'Donnell, Exercise 1.30(d)][ODonnell2014]. The flat
+encoding `encode` and width envelope `FitsWidth` depend only on `(n, f)`; distinctness of degree-1
+Fourier coefficients (`Instance.DistinctDeg1`) is a precondition of the canonical-form theorems. -/
 structure Instance where
   /-- Number of coordinates `n`. -/
   n : ℕ
   /-- Boolean function `f : BitString n → Bool`. -/
   f : BitString n → Bool
-  /-- Pairwise distinctness of the degree-1 Fourier coefficients `f̂({0}), …, f̂({n - 1})`. -/
-  distinctDeg1 : Function.Injective fun i : Fin n => fourierCoeff (fun x => signVal (f x)) {i}
 
 namespace Instance
 
-/-- Flat Word-RAM input `[n] ++ truthTable f`. -/
+/-- Pairwise distinctness of the degree-1 Fourier coefficients `f̂({0}), …, f̂({n - 1})`. -/
+def DistinctDeg1 (I : Instance) : Prop :=
+  Function.Injective fun i : Fin I.n => fourierCoeff (fun x => signVal (I.f x)) {i}
+
+/-- Flat Word-RAM input `I.n :: truthTable I.f`. -/
 @[expose] def encode (I : Instance) : List ℕ :=
   I.n :: truthTable I.f
 
 /-- Word-size envelope covering indices, addresses, counts, powers of 2, and counting-sort buffers.
-Requires `w = O(n) = O(log N)` bits for truth-table size `N = 2^n`. -/
+`Fits w I.wordBound` is `8 * (2^n + n + 16) < 2^w`: `O(n + 1)` bits suffice (for example
+`w = n + 8` always fits), and every larger width is admitted. -/
 @[expose] def wordBound (I : Instance) : ℕ :=
   8 * (2 ^ I.n + I.n + 16)
 
-/-- Width admissibility predicate for `Instance`. -/
+/-- Width admissibility predicate for `Instance`: `8 * (2^n + n + 16) < 2^w`, admitting all
+widths `w` large enough for `I.wordBound` (`O(n + 1)` bits suffice). -/
 abbrev FitsWidth (I : Instance) (w : ℕ) : Prop :=
   Fits w I.wordBound
 
@@ -323,49 +291,59 @@ theorem inputFits (I : Instance) {w : ℕ} (hfit : I.FitsWidth w) : InputFits w 
   · fits
   · split_ifs <;> fits
 
-/-- The unique canonical coordinate permutation `π` for `I` (the sole member of `P_1 = P_n`). -/
+/-- Coordinate permutation sorting the degree-1 Fourier coefficients of `I.f` in descending order.
+Under `I.DistinctDeg1`, this is the unique lexicographic maximizer (`P_1 = {π} = P_n` for `n > 0`,
+and the identity at `n = 0`). -/
 noncomputable def canonicalPerm (I : Instance) : Equiv.Perm (Fin I.n) :=
-  (existsUnique_max_deg1_perm I.f I.distinctDeg1).choose
+  (Tuple.sortDesc fun i : Fin I.n => fourierCoeff (fun x => signVal (I.f x)) {i}).symm
 
-/-- `I.canonicalPerm` maximizes the degree-1 Fourier profile lexicographically over all `σ`. -/
-theorem canonicalPerm_max_lex (I : Instance) (σ : Equiv.Perm (Fin I.n)) :
+/-- Under `I.DistinctDeg1`, the degree-1 Fourier coefficients of `I.f (· ∘ I.canonicalPerm)` are
+strictly decreasing. -/
+theorem canonicalPerm_strictAnti (I : Instance) (hdist : I.DistinctDeg1) :
+    StrictAnti fun j : Fin I.n =>
+      fourierCoeff (fun x => signVal (I.f (x ∘ I.canonicalPerm))) {j} := by
+  let v : Fin I.n → ℝ := fun i => fourierCoeff (fun x => signVal (I.f x)) {i}
+  have hs : StrictAnti (v ∘ Tuple.sortDesc v) :=
+    (Tuple.antitone_sortDesc v).strictAnti_of_injective (hdist.comp (Tuple.sortDesc v).injective)
+  intro a b hab
+  dsimp only
+  rw [fourierCoeff_signVal_perm_singleton, fourierCoeff_signVal_perm_singleton]
+  exact hs hab
+
+/-- Under `I.DistinctDeg1`, `I.canonicalPerm` maximizes the degree-1 Fourier profile
+lexicographically over all coordinate permutations `σ`. -/
+theorem canonicalPerm_max_lex (I : Instance) (hdist : I.DistinctDeg1) (σ : Equiv.Perm (Fin I.n)) :
     List.ofFn (fun j : Fin I.n => fourierCoeff (fun x => signVal (I.f (x ∘ σ))) {j}) ≤
       List.ofFn (fun j : Fin I.n =>
-        fourierCoeff (fun x => signVal (I.f (x ∘ I.canonicalPerm))) {j}) :=
-  (existsUnique_max_deg1_perm I.f I.distinctDeg1).choose_spec.1 σ
+        fourierCoeff (fun x => signVal (I.f (x ∘ I.canonicalPerm))) {j}) := by
+  by_cases h : σ = I.canonicalPerm
+  · subst h
+    exact le_rfl
+  · exact le_of_lt (strictAnti_lex_max I.f (I.canonicalPerm_strictAnti hdist) σ h)
 
-/-- Any coordinate permutation maximizing the degree-1 Fourier profile equals `I.canonicalPerm`. -/
-theorem eq_canonicalPerm_of_max_lex (I : Instance) {π : Equiv.Perm (Fin I.n)}
+/-- Under `I.DistinctDeg1`, any coordinate permutation maximizing the degree-1 Fourier profile
+equals `I.canonicalPerm`. -/
+theorem eq_canonicalPerm_of_max_lex (I : Instance) (hdist : I.DistinctDeg1)
+    {π : Equiv.Perm (Fin I.n)}
     (hmax : ∀ σ : Equiv.Perm (Fin I.n),
       List.ofFn (fun j : Fin I.n => fourierCoeff (fun x => signVal (I.f (x ∘ σ))) {j}) ≤
         List.ofFn (fun j : Fin I.n => fourierCoeff (fun x => signVal (I.f (x ∘ π))) {j})) :
-    π = I.canonicalPerm :=
-  (existsUnique_max_deg1_perm I.f I.distinctDeg1).choose_spec.2 π hmax
+    π = I.canonicalPerm := by
+  by_contra hne
+  exact not_lt_of_ge (hmax I.canonicalPerm)
+    (strictAnti_lex_max I.f (I.canonicalPerm_strictAnti hdist) π hne)
 
-/-- Any coordinate permutation placing the degree-1 Fourier coefficients of `f^π` in strictly
-decreasing order equals `I.canonicalPerm`. -/
-theorem eq_canonicalPerm_of_strictAnti (I : Instance) {π : Equiv.Perm (Fin I.n)}
+/-- Under `I.DistinctDeg1`, any coordinate permutation placing the degree-1 Fourier coefficients
+of `f^π` in strictly decreasing order equals `I.canonicalPerm`. -/
+theorem eq_canonicalPerm_of_strictAnti (I : Instance) (hdist : I.DistinctDeg1)
+    {π : Equiv.Perm (Fin I.n)}
     (hanti : StrictAnti fun j : Fin I.n => fourierCoeff (fun x => signVal (I.f (x ∘ π))) {j}) :
     π = I.canonicalPerm :=
-  I.eq_canonicalPerm_of_max_lex fun σ => by
+  I.eq_canonicalPerm_of_max_lex hdist fun σ => by
     by_cases h : σ = π
     · subst h
       exact le_rfl
     · exact le_of_lt (strictAnti_lex_max I.f hanti σ h)
-
-/-- The degree-1 Fourier coefficients of `I.f (· ∘ I.canonicalPerm)` are strictly decreasing. -/
-theorem canonicalPerm_strictAnti (I : Instance) :
-    StrictAnti fun j : Fin I.n =>
-      fourierCoeff (fun x => signVal (I.f (x ∘ I.canonicalPerm))) {j} := by
-  obtain ⟨π, hanti⟩ := exists_strictAnti_perm
-    (fun i : Fin I.n => fourierCoeff (fun x => signVal (I.f x)) {i}) I.distinctDeg1
-  have hanti' :
-      StrictAnti fun j : Fin I.n => fourierCoeff (fun x => signVal (I.f (x ∘ π))) {j} := by
-    intro a b hab
-    dsimp only
-    rw [fourierCoeff_signVal_perm_singleton, fourierCoeff_signVal_perm_singleton]
-    exact hanti hab
-  rwa [← I.eq_canonicalPerm_of_strictAnti hanti']
 
 /-- The canonical Boolean function `can(f)(x) = f(x ∘ π)` for `π = I.canonicalPerm`. -/
 noncomputable def canonicalFun (I : Instance) : BitString I.n → Bool :=
@@ -377,17 +355,16 @@ theorem canonicalFun_apply (I : Instance) (x : BitString I.n) :
   rfl
 
 /-- **Isomorphism invariance of `canonicalFun`**: any permutation-isomorphic function
-`g(x) = f(x ∘ τ)` also has distinct degree-1 Fourier coefficients and yields the exact same
+`g(x) = f(x ∘ τ)` of an instance with distinct degree-1 Fourier coefficients yields the exact same
 canonical function. -/
-theorem canonicalFun_eq_of_perm (I : Instance) (τ : Equiv.Perm (Fin I.n)) :
-    let hinj : Function.Injective fun i : Fin I.n =>
-        fourierCoeff (fun x => signVal (I.f (x ∘ τ))) {i} := fun a b hab => by
-      dsimp only at hab
-      rw [fourierCoeff_signVal_perm_singleton, fourierCoeff_signVal_perm_singleton] at hab
-      exact τ.symm.injective (I.distinctDeg1 hab)
-    (⟨I.n, fun x => I.f (x ∘ τ), hinj⟩ : Instance).canonicalFun = I.canonicalFun := by
-  intro hinj
-  let J : Instance := ⟨I.n, fun x => I.f (x ∘ τ), hinj⟩
+theorem canonicalFun_eq_of_perm (I : Instance) (hdist : I.DistinctDeg1)
+    (τ : Equiv.Perm (Fin I.n)) :
+    (⟨I.n, fun x => I.f (x ∘ τ)⟩ : Instance).canonicalFun = I.canonicalFun := by
+  let J : Instance := ⟨I.n, fun x => I.f (x ∘ τ)⟩
+  have hdistJ : J.DistinctDeg1 := fun a b hab => by
+    dsimp only [J] at hab
+    rw [fourierCoeff_signVal_perm_singleton, fourierCoeff_signVal_perm_singleton] at hab
+    exact τ.symm.injective (hdist hab)
   have hcomp_pt : ∀ x : BitString I.n,
       J.f (x ∘ ⇑(I.canonicalPerm * τ.symm)) = I.f (x ∘ ⇑I.canonicalPerm) := by
     intro x
@@ -397,14 +374,14 @@ theorem canonicalFun_eq_of_perm (I : Instance) (τ : Equiv.Perm (Fin I.n)) :
     simp [Function.comp_def]
   have hperm : J.canonicalPerm = I.canonicalPerm * τ.symm := by
     symm
-    refine J.eq_canonicalPerm_of_strictAnti ?_
+    refine J.eq_canonicalPerm_of_strictAnti hdistJ ?_
     have hcomp : (fun x : BitString I.n => signVal (J.f (x ∘ ⇑(I.canonicalPerm * τ.symm)))) =
         fun x => signVal (I.f (x ∘ ⇑I.canonicalPerm)) :=
       funext fun x => congrArg signVal (hcomp_pt x)
     intro a b hab
     dsimp only
     rw [hcomp]
-    exact I.canonicalPerm_strictAnti hab
+    exact I.canonicalPerm_strictAnti hdist hab
   funext x
   rw [canonicalFun_apply, canonicalFun_apply, hperm]
   exact hcomp_pt x
@@ -426,12 +403,6 @@ end
 private def recRow {n : ℕ} (f : BitString n → Bool) (i : Fin n) : Fin 2 → ℕ :=
   ![2 ^ n - agreeCount f i, 2 ^ i.val]
 
-private theorem recRow_injective {n : ℕ} (f : BitString n → Bool) :
-    Function.Injective (recRow f) := fun a b hab => by
-  have h1 := congrFun hab 1
-  simp only [recRow, Matrix.cons_val_one, Matrix.cons_val_zero] at h1
-  exact Fin.ext (Nat.pow_right_injective (by norm_num) h1)
-
 private theorem recRow_key_lt {n : ℕ} (f : BitString n → Bool) {r : Fin 2 → ℕ}
     (hr : r ∈ List.ofFn (recRow f)) : r 0 < 2 ^ n + 1 := by
   obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hr
@@ -444,58 +415,48 @@ private theorem sortedRows_length (I : Instance) :
     (List.ofFn (recRow I.f)) (fun _ => recRow_key_lt I.f)
   rw [hperm.length_eq, List.length_ofFn]
 
-private theorem sortedRows_getElem_one (I : Instance) (j : Fin I.n) :
+private theorem sortedRows_getElem_one (I : Instance) (hdist : I.DistinctDeg1) (j : Fin I.n) :
     ((countingSortPure (2 ^ I.n + 1) (fun r : Fin 2 → ℕ => r 0)
       (List.ofFn (recRow I.f)))[j.val]'(by rw [sortedRows_length]; exact j.isLt)) 1 =
       2 ^ (I.canonicalPerm.symm j).val := by
   let rows := List.ofFn (recRow I.f)
   let sorted := countingSortPure (2 ^ I.n + 1) (fun r : Fin 2 → ℕ => r 0) rows
-  have hperm : sorted.Perm rows :=
+  let target := List.ofFn (recRow I.f ∘ I.canonicalPerm.symm)
+  have hperm_rows : sorted.Perm rows :=
     countingSortPure_perm (2 ^ I.n + 1) (fun r => r 0) rows (fun _ => recRow_key_lt I.f)
-  have hlen : sorted.length = I.n := sortedRows_length I
-  have hidx : ∀ u : Fin I.n, u.val < sorted.length := fun u => by rw [hlen]; exact u.isLt
-  have hmem : ∀ u : Fin I.n, ∃ i : Fin I.n, sorted[u.val]'(hidx u) = recRow I.f i := fun u => by
-    obtain ⟨i, hi⟩ := List.mem_ofFn.mp (hperm.mem_iff.mp (List.getElem_mem (hidx u)))
-    exact ⟨i, hi.symm⟩
-  let σFun : Fin I.n → Fin I.n := fun u => (hmem u).choose
-  have hσ_eq : ∀ u : Fin I.n, sorted[u.val]'(hidx u) = recRow I.f (σFun u) :=
-    fun u => (hmem u).choose_spec
-  have hnodup : sorted.Nodup :=
-    hperm.nodup_iff.mpr ((List.nodup_ofFn).mpr (recRow_injective I.f))
-  have hσ_inj : Function.Injective σFun := fun a b hab => by
-    have hget : sorted[a.val]'(hidx a) = sorted[b.val]'(hidx b) := by rw [hσ_eq a, hσ_eq b, hab]
-    have heq := (List.nodup_iff_injective_getElem.mp hnodup)
-      (a₁ := ⟨a.val, hidx a⟩) (a₂ := ⟨b.val, hidx b⟩) hget
-    exact Fin.ext (by simpa using congrArg Fin.val heq)
-  let σ : Equiv.Perm (Fin I.n) :=
-    Equiv.ofBijective σFun (Finite.injective_iff_bijective.mp hσ_inj)
-  have hpair : sorted.Pairwise (fun a b => a 0 ≤ b 0) :=
+  have hperm : sorted.Perm target :=
+    hperm_rows.trans (Equiv.Perm.ofFn_comp_perm I.canonicalPerm.symm (recRow I.f)).symm
+  have hpair_s : sorted.Pairwise (fun a b => a 0 ≤ b 0) :=
     countingSortPure_pairwise_key (2 ^ I.n + 1) (fun r => r 0) rows
-  have hanti : StrictAnti fun u : Fin I.n =>
-      fourierCoeff (fun x => signVal (I.f (x ∘ σ.symm))) {u} := by
-    intro a b hab
-    dsimp only
+  have hpair_t : target.Pairwise (fun a b => a 0 ≤ b 0) := by
+    rw [List.pairwise_iff_getElem]
+    intro a b ha hb hab
+    simp only [target, List.length_ofFn] at ha hb
+    simp only [target, List.getElem_ofFn, Function.comp_apply, recRow, Matrix.cons_val_zero,
+      sub_agreeCount_eq_hammingDist]
+    have hlt := I.canonicalPerm_strictAnti hdist (show (⟨a, ha⟩ : Fin I.n) < ⟨b, hb⟩ from hab)
+    dsimp only at hlt
     rw [fourierCoeff_signVal_perm_singleton, fourierCoeff_signVal_perm_singleton,
-      Equiv.symm_symm, fourierCoeff_signVal_singleton_lt_iff]
-    have hle := List.pairwise_iff_getElem.mp hpair a.val b.val (hidx a) (hidx b) hab
-    rw [hσ_eq a, hσ_eq b] at hle
-    simp only [recRow, Matrix.cons_val_zero] at hle
-    have ha_le := agreeCount_le I.f (σFun a)
-    have hb_le := agreeCount_le I.f (σFun b)
-    have hne : agreeCount I.f (σFun b) ≠ agreeCount I.f (σFun a) := fun heq => by
-      have hfc : fourierCoeff (fun x => signVal (I.f x)) {σFun b} =
-          fourierCoeff (fun x => signVal (I.f x)) {σFun a} := by
-        rw [fourierCoeff_signVal_singleton_eq, fourierCoeff_signVal_singleton_eq, heq]
-      exact Fin.ne_of_lt hab (hσ_inj (I.distinctDeg1 hfc)).symm
-    change agreeCount I.f (σFun b) < agreeCount I.f (σFun a)
-    omega
-  have hπ : σ.symm = I.canonicalPerm := I.eq_canonicalPerm_of_strictAnti hanti
-  have hσj : σFun j = I.canonicalPerm.symm j := by
-    rw [← hπ, Equiv.symm_symm]
-    rfl
-  change (sorted[j.val]'(hidx j)) 1 = 2 ^ (I.canonicalPerm.symm j).val
-  rw [hσ_eq j]
-  simp [recRow, hσj]
+      fourierCoeff_signVal_singleton_lt_iff] at hlt
+    exact le_of_lt hlt
+  have hsorted_eq : sorted = target := by
+    refine hperm.eq_of_pairwise (fun x y hx hy hxy hyx => ?_) hpair_s hpair_t
+    obtain ⟨i₁, rfl⟩ := List.mem_ofFn.mp (hperm_rows.mem_iff.mp hx)
+    obtain ⟨i₂, rfl⟩ := List.mem_ofFn.mp (hperm_rows.mem_iff.mp (hperm.mem_iff.mpr hy))
+    have hkey : hammingDist I.f (parityOn {i₁}) = hammingDist I.f (parityOn {i₂}) := by
+      simp only [recRow, Matrix.cons_val_zero, sub_agreeCount_eq_hammingDist] at hxy hyx
+      omega
+    have hfc : fourierCoeff (fun x => signVal (I.f x)) {i₁} =
+        fourierCoeff (fun x => signVal (I.f x)) {i₂} := by
+      rw [fourierCoeff_signVal_singleton_eq, fourierCoeff_signVal_singleton_eq, hkey]
+    rw [hdist hfc]
+  have hget : sorted[j.val]'(by rw [sortedRows_length]; exact j.isLt) =
+      target[j.val]'(by simp [target]) := by
+    congr 1
+  change (sorted[j.val]'(by rw [sortedRows_length]; exact j.isLt)) 1 =
+    2 ^ (I.canonicalPerm.symm j).val
+  rw [hget]
+  simp [target, recRow]
 
 private theorem equivFin_comp_perm {n : ℕ} (x : Fin (2 ^ n)) (π : Equiv.Perm (Fin n)) :
     (BitString.equivFin n (fun i : Fin n => (BitString.equivFin n).symm x (π i))).val =
@@ -526,8 +487,8 @@ private theorem sum_bit_agree_eq_agreeCount {n : ℕ} (f : BitString n → Bool)
         if f ((BitString.equivFin n).symm k) = (BitString.equivFin n).symm k i then 1 else 0 := by
     intro k
     have hbb : (k.val / 2 ^ i.val) % 2 = if k.val.testBit i.val then 1 else 0 := by
-      rw [Nat.testBit_eq_decide_div_mod_eq]
-      rcases Nat.mod_two_eq_zero_or_one (k.val / 2 ^ i.val) with h | h <;> simp [h]
+      rw [← Nat.toNat_testBit]
+      cases k.val.testBit i.val <;> rfl
     dsimp only
     rw [BitString.equivFin_symm_apply, hbb]
     exact bit_agree_val (k.val.testBit i.val) (f ((BitString.equivFin n).symm k))
@@ -799,7 +760,7 @@ private theorem buildRecLoop_spec (I : Instance) {w : ℕ} (hfit : I.FitsWidth w
     iterationSafe buildRecStep BuildRecStepSafe w ⟨2, 2 ^ I.n, recsBase⟩ I.n (0, 1) s₀ ∧
       Memory.FramedTriple w s₀
         (iterate buildRecStep ⟨2, 2 ^ I.n, recsBase⟩ I.n (0, 1))
-        (I.n * (2 ^ I.n + 2)) (Set.Ico recsBase (recsBase + 2 * I.n))
+        (I.n * 2 ^ I.n + 2 * I.n) (Set.Ico recsBase (recsBase + 2 * I.n))
         fun _ t =>
           t.frontier = s₀.frontier ∧
           Memory.WellFormed w t ∧
@@ -856,14 +817,9 @@ private theorem buildRecLoop_spec (I : Instance) {w : ℕ} (hfit : I.FitsWidth w
       refine ⟨by rw [pow_succ', two_mul], hfr, hwf₂, fun j hj hjn => ?_⟩
       by_cases hjm : j = m
       · subst hjm
-        simp only [Function.update_self,
-          Function.update_of_ne (by omega : recsBase + 2 * j ≠ recsBase + 2 * j + 1),
-          and_self]
-      · simp only [Function.update_of_ne (by omega : recsBase + 2 * j ≠ recsBase + 2 * m + 1),
-          Function.update_of_ne (by omega : recsBase + 2 * j ≠ recsBase + 2 * m),
-          Function.update_of_ne (by omega : recsBase + 2 * j + 1 ≠ recsBase + 2 * m + 1),
-          Function.update_of_ne (by omega : recsBase + 2 * j + 1 ≠ recsBase + 2 * m)]
-        exact hprev j (by omega) hjn)
+        exact ⟨by update_simp, by update_simp⟩
+      · exact ⟨by update_simp using (hprev j (by omega) hjn).1,
+          by update_simp using (hprev j (by omega) hjn).2⟩)
     (fun _ t ⟨_, hfr, hwf, hprev⟩ _ => by
       refine ⟨hfr, hwf, fun j hj c => ?_⟩
       simp only [List.length_ofFn] at hj
@@ -871,7 +827,7 @@ private theorem buildRecLoop_spec (I : Instance) {w : ℕ} (hfit : I.FitsWidth w
       fin_cases c
       · simpa [recRow] using h0
       · simpa [recRow] using h1)
-  exact ⟨hsafe, hft.mono (by rw [mul_comm]) fun _ _ => id⟩
+  exact ⟨hsafe, hft.mono (by ring_nf; omega) fun _ _ => id⟩
 
 private theorem mapIdx_spec (I : Instance) {w : ℕ} (hfit : I.FitsWidth w)
     (sortedBase : ℕ) (x : Fin (2 ^ I.n)) (s : Memory.State)
@@ -909,8 +865,8 @@ private theorem mapIdx_spec (I : Instance) {w : ℕ} (hfit : I.FitsWidth w)
       subst hacc t
       have hread := hweights ⟨j, hj⟩
       have hbit : (x.val / 2 ^ j) % 2 = if x.val.testBit j then 1 else 0 := by
-        rw [Nat.testBit_eq_decide_div_mod_eq]
-        rcases Nat.mod_two_eq_zero_or_one (x.val / 2 ^ j) with h | h <;> simp [h]
+        rw [← Nat.toNat_testBit]
+        cases x.val.testBit j <;> rfl
       have hpart_succ : partSum (j + 1) =
           partSum j + (if x.val.testBit j then 1 else 0) *
             2 ^ (I.canonicalPerm.symm ⟨j, hj⟩).val := by
@@ -957,7 +913,7 @@ private theorem permuteLoop_spec (I : Instance) {w : ℕ} (hfit : I.FitsWidth w)
     forRangeSafe permuteBody PermuteBodySafe w ⟨2, I.n, sortedBase, outBase + 1⟩ (2 ^ I.n) s₀ ∧
       Memory.FramedTriple w s₀
         (forRangeProg permuteBody ⟨2, I.n, sortedBase, outBase + 1⟩ (2 ^ I.n))
-        ((I.n + 2) * 2 ^ I.n) (Set.Ico (outBase + 1) (outBase + 1 + 2 ^ I.n))
+        (I.n * 2 ^ I.n + 2 * 2 ^ I.n) (Set.Ico (outBase + 1) (outBase + 1 + 2 ^ I.n))
         fun () t =>
           outputList t.mem outBase = I.canonicalTable ∧
             Fits w (outBase + I.canonicalTable.length) := by
@@ -1016,20 +972,21 @@ private theorem permuteLoop_spec (I : Instance) {w : ℕ} (hfit : I.FitsWidth w)
     (fun t ⟨_, hprev⟩ hmod => by
       have hlen_t : t.mem outBase = 2 ^ I.n :=
         (hmod.2 outBase (by omega) (by simp only [Set.mem_Ico]; omega)).trans hout_len
-      refine ⟨?_, by simp only [Instance.canonicalTable, length_truthTable]; fits⟩
-      simp only [outputList, readMemSlice, hlen_t]
-      refine List.ext_getElem (by simp [Instance.canonicalTable]) fun k hk _ => ?_
-      have hk' : k < 2 ^ I.n := by simpa using hk
-      simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn,
-        Instance.canonicalTable, truthTable]
-      exact hprev k hk' hk')
-  exact ⟨hsafe, hft⟩
+      refine ⟨outputList_eq_iff.2 ⟨by simpa [Instance.canonicalTable] using hlen_t, fun k => ?_⟩,
+        by simp only [Instance.canonicalTable, length_truthTable]; fits⟩
+      have hk : k.val < 2 ^ I.n := by simpa [Instance.canonicalTable] using k.isLt
+      change t.mem (outBase + 1 + k.val) = (List.ofFn fun u : Fin (2 ^ I.n) =>
+        if I.canonicalFun ((BitString.equivFin I.n).symm u) then 1 else 0)[k.val]'(by simp [hk])
+      rw [List.getElem_ofFn]
+      exact hprev k.val hk hk)
+  exact ⟨hsafe, hft.mono (by ring_nf; omega) fun _ _ => id⟩
 
-private theorem canonicalFormProg_spec (I : Instance) {w : ℕ} (hfit : I.FitsWidth w) :
+private theorem canonicalFormProg_spec (I : Instance) (hdist : I.DistinctDeg1) {w : ℕ}
+    (hfit : I.FitsWidth w) :
     let s₀ := Memory.State.init I.encode
     CanonicalFormSafe w I.n s₀ ∧
       Memory.FramedTriple w s₀ (canonicalFormProg I.n)
-        (2 * I.n * 2 ^ I.n + 5 * 2 ^ I.n + 12 * I.n + 8) {x | 1 ≤ x}
+        (2 * (I.n * 2 ^ I.n) + 5 * 2 ^ I.n + 12 * I.n + 8) {x | 1 ≤ x}
         fun r t =>
           outputList t.mem r = I.canonicalTable ∧ Fits w (r + I.canonicalTable.length) := by
   intro s₀
@@ -1082,11 +1039,12 @@ private theorem canonicalFormProg_spec (I : Instance) {w : ℕ} (hfit : I.FitsWi
       have hlen_s :
           (countingSortPure (2 ^ I.n + 1) (fun r : Fin 2 → ℕ => r ⟨0, by decide⟩)
             (List.ofFn (recRow I.f))).length = I.n := sortedRows_length I
-      have hw4 := (hsorted_rows j.val (by omega) 1).trans (sortedRows_getElem_one I j)
+      have hw4 := (hsorted_rows j.val (by omega) 1).trans (sortedRows_getElem_one I hdist j)
       change Function.update s₄.mem s₄.frontier (2 ^ I.n) (sorted.base + 2 * j.val + 1) = _
       rw [Function.update_of_ne (by omega)]
       simpa only [Fin.val_one] using hw4)
     (by simp [s₆])
+  obtain ⟨_, s₇, _, _, hp_eq, _, hp_post⟩ := hp_ft.exists_eq
   have ha1_res : (Memory.spec 0).clientResult s₀ (Memory.allocBlockDirty (2 * I.n)) =
       ⟨s₀.frontier, 2 * I.n⟩ := rfl
   have ha1_st : (Memory.spec 0).clientState s₀ (Memory.allocBlockDirty (2 * I.n)) = s₂ := rfl
@@ -1100,30 +1058,10 @@ private theorem canonicalFormProg_spec (I : Instance) {w : ℕ} (hfit : I.FitsWi
     exact ⟨by fits, by fits, by fits, by fits, hpow_safe, hbr_safe,
       ⟨by decide, by omega, by fits, hkeys₃⟩, hp_safe⟩
   refine ⟨hsafe, ?_⟩
-  have hcost :
-      0 + (I.n * (2 ^ I.n + 2) +
-        (2 * (2 * I.n) + 6 * I.n + 3 * (2 ^ I.n + 1) + 2 +
-          ((I.n + 2) * 2 ^ I.n + 0 + 1 + 1)) + 1) =
-      2 * I.n * 2 ^ I.n + 5 * 2 ^ I.n + 12 * I.n + 8 := by ring
+  have hfit_pow : Fits w (2 ^ I.n) := by fits
   unfold canonicalFormProg
-  refine (Memory.FramedTriple.call hpow_eq (Set.empty_subset _) ?_).mono hcost.le fun _ _ => id
-  rintro r₁ t₁ ⟨hr₁, ht₁⟩ _
-  rw [hr₁, ht₁]
-  refine Memory.FramedTriple.allocBlockDirty_bind hfit_a1 ?_
-  refine Memory.FramedTriple.call hbr_eq (fun a ha => show 1 ≤ a by have := ha.1; omega) ?_
-  rintro _ t₃ ⟨_, ht₃⟩ _
-  rw [ht₃]
-  refine Memory.FramedTriple.call hcs_eq (Set.empty_subset _) ?_
-  rintro r₄ t₄ ⟨hr₄, ht₄⟩ _
-  rw [hr₄, ht₄]
-  refine Memory.FramedTriple.allocBlockDirty_bind hfit_a2 ?_
-  have hins : insert s₄.frontier {x | 1 ≤ x} = {x | 1 ≤ x} :=
-    Set.insert_eq_of_mem (show 1 ≤ s₄.frontier by omega)
-  rw [← hins]
-  refine Memory.FramedTriple.write_bind
-    (show s₄.frontier < s₄.frontier + (2 ^ I.n + 1) by omega) (by fits) ?_
-  exact Memory.FramedTriple.call (c₂ := 0) hp_ft (fun a ha => show 1 ≤ a by have := ha.1; omega)
-    fun () _ ht₇ _ => Memory.FramedTriple.pure ht₇
+  framed_walk
+  · exact hp_post
 
 /-! ## Public Word-RAM theorem -/
 
@@ -1131,20 +1069,21 @@ public section
 
 /-- **O'Donnell Exercise 1.30(d) on the standard-basis Word RAM (`O((n + 1) · 2^n)`).**
 There is a uniform width-blind deterministic standard-basis program (`Program .standard r`,
-`¬prog.ReadsWidth`, `prog.IsRandFree`) that, given the flat truth-table encoding `I.encode` of any
-Boolean function `f : BitString n → Bool` with pairwise distinct degree-1 Fourier coefficients,
-computes the truth table `I.canonicalTable` of its canonical form `can(f)` in at most
-`C * ((I.n + 1) * 2 ^ I.n)` instructions (`Program.ComputesListInTime`) at every word width `w`
-satisfying `I.FitsWidth w` (`w = O(n)` bits). -/
+`¬prog.ReadsWidth`, `prog.IsRandFree`) that, given the flat truth-table encoding
+`I.encode = I.n :: truthTable I.f` of any Boolean-function instance `I` with pairwise distinct
+degree-1 Fourier coefficients (`I.DistinctDeg1`), computes the truth table `I.canonicalTable` of
+its canonical form `can(f)(x) = f(x ∘ π)` in at most `C * ((I.n + 1) * 2 ^ I.n)` instructions
+(`Program.ComputesListInTime`) at every word width `w` satisfying `I.FitsWidth w` (`O(n + 1)` bits
+suffice, and every larger width is admitted). -/
 theorem exists_canonicalForm_program :
     ∃ r C : ℕ, ∃ prog : Program .standard r, ¬prog.ReadsWidth ∧ prog.IsRandFree ∧
       prog.ComputesListInTime (fun _ I => I.encode) (fun I _ => C * ((I.n + 1) * 2 ^ I.n))
-        Instance.FitsWidth Instance.canonicalTable := by
+        (fun I w => I.DistinctDeg1 ∧ I.FitsWidth w) Instance.canonicalTable := by
   obtain ⟨r, C₁, pc, prog₀, hnw₀, frontier, _, he⟩ :=
     canonicalFormProg_realizes.exists_standard_basis_init_program_state_from_words (0 : Fin 1)
   refine ⟨r, 20 * C₁ + 1, stripRand prog₀, not_readsWidth_stripRand hnw₀,
-    isRandFree_stripRand prog₀, fun I w hfw hin_fits => ?_⟩
-  have hs := canonicalFormProg_spec I hfw
+    isRandFree_stripRand prog₀, fun I w ⟨hdist, hfw⟩ hin_fits => ?_⟩
+  have hs := canonicalFormProg_spec I hdist hfw
   have hfit_len : Fits w (I.encode.length + 1) := by
     have := Nat.one_le_two_pow (n := I.n)
     unfold Instance.FitsWidth Instance.wordBound at hfw
@@ -1180,21 +1119,20 @@ end
 /-! ## Non-vacuity witness -/
 
 private example :
-    let f : BitString 2 → Bool := fun x => x 1
-    let hinj : Function.Injective fun i : Fin 2 =>
-        fourierCoeff (fun x => signVal (f x)) {i} := by
-      intro a b hab
-      have hf : (fun x : BitString 2 => signVal (f x)) = chi ℝ ({1} : Finset (Fin 2)) :=
-        funext fun x => (chi_singleton (1 : Fin 2) x).symm
-      dsimp only at hab
-      rw [hf, fourierCoeff_chi, fourierCoeff_chi] at hab
-      fin_cases a <;> fin_cases b <;> simp_all
-    let I : Instance := ⟨2, f, hinj⟩
-    I.canonicalFun = fun x => x 0 := by
-  intro f hinj I
+    let I : Instance := ⟨2, fun x => x 1⟩
+    I.DistinctDeg1 ∧ I.canonicalFun = fun x => x 0 := by
+  intro I
+  have hdist : I.DistinctDeg1 := by
+    intro a b hab
+    have hf : (fun x : BitString 2 => signVal (I.f x)) = chi ℝ ({1} : Finset (Fin 2)) :=
+      funext fun x => (chi_singleton (1 : Fin 2) x).symm
+    dsimp only at hab
+    rw [hf, fourierCoeff_chi, fourierCoeff_chi] at hab
+    fin_cases a <;> fin_cases b <;> simp_all
+  refine ⟨hdist, ?_⟩
   have hswap : Equiv.swap (0 : Fin 2) 1 = I.canonicalPerm := by
-    refine I.eq_canonicalPerm_of_strictAnti ?_
-    have hcomp : (fun x : BitString 2 => signVal (f (x ∘ Equiv.swap (0 : Fin 2) 1))) =
+    refine I.eq_canonicalPerm_of_strictAnti hdist ?_
+    have hcomp : (fun x : BitString 2 => signVal (I.f (x ∘ Equiv.swap (0 : Fin 2) 1))) =
         chi ℝ ({0} : Finset (Fin 2)) :=
       funext fun x => by
         change signVal (x (Equiv.swap (0 : Fin 2) 1 1)) = chi ℝ ({0} : Finset (Fin 2)) x
