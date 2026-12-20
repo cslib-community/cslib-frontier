@@ -173,12 +173,6 @@ theorem meta_tail_step_bounds {mp : BlockPoolLayout} {w : ℕ} {s : Memory.State
   dsimp only [Fits] at *
   omega
 
-private abbrev PagedPreserved (L : BlockPoolSysLayout) (m₀ m₁ : ℕ → ℕ) : Prop :=
-  L.io.usePaged ≠ 0 →
-    extractPageUnperm L.io.pgL m₁ = extractPageUnperm L.io.pgL m₀ ∧
-    ∀ idx < (extractPagePair L.io.pgL m₀).virtLen L.io.partner.side,
-      slotIoPairAt L.io.partner m₁ idx = slotIoPairAt L.io.partner m₀ idx
-
 /-! ## Section 2: Range-Swap Primitive (`FbSwapRangeArgs`, `fbSwapRangeProg`) -/
 
 /-- 30-word argument bundle for `fbSwapRangeProg`. -/
@@ -297,7 +291,10 @@ theorem fbSwapRangeProg_spec {args : FbSwapRangeArgs} {w nSide slack : ℕ}
     Memory.WellFormed w t ∧ t.frontier = s₀.frontier ∧
     L.io.StateInvWithSlack t.mem nSide slack ∧
     (∀ p < nSide, slotIoPairAt L.io t.mem p = slotIoPairAt L.io s₀.mem (swapRangeIdx b₁ b₂ k p)) ∧
-    PagedPreserved L s₀.mem t.mem
+    (L.io.usePaged ≠ 0 →
+      extractPageUnperm L.io.pgL t.mem = extractPageUnperm L.io.pgL s₀.mem ∧
+      ∀ idx < (extractPagePair L.io.pgL s₀.mem).virtLen L.io.partner.side,
+        slotIoPairAt L.io.partner t.mem idx = slotIoPairAt L.io.partner s₀.mem idx)
   unfold fbSwapRangeProg
   refine (Memory.FramedTriple.iterate (safe := FbSwapRangeStepPre) (c := 81) (S := L.io.ownedSet)
     (Q := fun _ => P len) (fun k cur t => cur = k ∧ P k t)

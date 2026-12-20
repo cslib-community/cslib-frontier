@@ -71,21 +71,9 @@ open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 
 /-! ## Section 1: Packed Write & Header Job Writer Helpers -/
 
-private theorem hdr_mem {L : PageArenaLayout} {S : Set ℕ} (hS : L.hdrSet ⊆ S) {k : ℕ}
-    (hk : k < 14) : L.hdrBase + k ∈ S :=
-  hS ⟨Nat.le_add_right _ _, by omega⟩
-
 private theorem hdr_lt {L : PageArenaLayout} {fr : ℕ} (hfr : L.inFrontier fr) {k : ℕ}
     (hk : k < 14) : L.hdrBase + k < fr :=
   lt_of_lt_of_le (Nat.add_lt_add_left hk _) hfr.1
-
-private theorem layout_arith {L : PageArenaLayout} {w : ℕ} {s : Memory.State}
-    (hv : L.Valid w) (hfr : L.inFrontier s.frontier) (hmem : Memory.WellFormed w s) :
-    0 < w ∧ 4 * L.maxPages < 2 ^ w ∧ 16 * L.pgB < 2 ^ w ∧ 32 ≤ L.pgB ∧
-    L.nCap < 2 ^ w ∧ L.hdrBase + 14 ≤ s.frontier ∧ s.frontier < 2 ^ w ∧
-    2 ^ L.ptrB ≤ 2 ^ w ∧ 16 * L.pgB < 2 ^ L.ptrB :=
-  ⟨hv.hw_pos, hv.dirBounds.2.1, hv.tailBounds.2.1, hv.hpgB, hv.hnCapFit, hfr.1,
-    hmem.frontier_fits, hv.pow_ptrB_le, hv.hpgTail⟩
 
 private theorem writeDir_pres {L : PageArenaLayout} (hvL : L.Valid L.w) (mem : ℕ → ℕ)
     {idx : ℕ} (hidx : idx < 4 * L.maxPages) (val : ℕ) :
@@ -220,9 +208,10 @@ theorem pageWriteJobProg_framedTriple {L : PageArenaLayout} {jk js jc : ℕ} {S 
       fun r t => r = () ∧ t.frontier = s.frontier ∧
         extractPageUnperm L t.mem = { extractPageUnperm L s.mem with
           st := { extractPagePair L s.mem with job := decodePageJob jk js jc } } :=
+  have hm {k} (hk : k < 14) : L.hdrBase + k ∈ S := hsub ⟨Nat.le_add_right _ _, by omega⟩
   (pageWriteScalarTripleProg_framedTriple (hdr_lt hfr (by decide)) (hdr_lt hfr (by decide))
-    (hdr_lt hfr (by decide)) hjk hjs hjc (hdr_mem hsub (by decide)) (hdr_mem hsub (by decide))
-    (hdr_mem hsub (by decide))).mono le_rfl fun _ _ ⟨hr, ht⟩ =>
+    (hdr_lt hfr (by decide)) hjk hjs hjc (hm (by decide)) (hm (by decide))
+    (hm (by decide))).mono le_rfl fun _ _ ⟨hr, ht⟩ =>
       ht ▸ ⟨hr, rfl, extractPageUnperm_writeJob hvL s.mem jk js jc⟩
 
 /-! ## Section 2: Directory Physical Page Swap (`pageSwapPhysPagesDirProg`) -/
@@ -437,7 +426,10 @@ theorem realizesBounded_pageSwapTailSlots :
     realizesBounded_pageWriteTailOwner, realizesBounded_pageSwapPhys] cases ⟨L, p₁, p₂⟩
   all_goals
     obtain ⟨hv, hfr⟩ := h
-    have := layout_arith hv hfr hmem
+    have := hv.tailBounds
+    have := hv.hnCapFit
+    have := hv.pow_ptrB_le
+    have := hv.hpgTail
     have hw := hv.hwEq ▸ hv.hw_pos
     have h1 : p₁ % (8 * L.pgB) < 8 * L.pgB := Nat.mod_lt _ (by omega)
     have h2 : p₂ % (8 * L.pgB) < 8 * L.pgB := Nat.mod_lt _ (by omega)
@@ -620,7 +612,7 @@ private theorem realizesBounded_pageStartDemoteCheck :
   realize [realizesBounded_pageReadPageOf] cases ⟨L, ⟨sb, qs⟩, qTot⟩
   all_goals
     obtain ⟨hv, hfr, hqs, hqt⟩ := h
-    have := layout_arith hv hfr hmem
+    have := hv.dirBounds
     dsimp only [Fits] at *
     omega
 
@@ -653,7 +645,8 @@ private theorem realizesBounded_pageStartSideCheck :
   realize [realizesBounded_pageStartDemoteCheck] cases ⟨⟨L, sb⟩, ⟨⟨q0, q1⟩, r⟩⟩
   all_goals
     obtain ⟨hv, hfr, hsum, hr_lt⟩ := h
-    have := layout_arith hv hfr hmem
+    have := hv.dirBounds
+    have := hv.tailBounds
     dsimp only [Fits] at *
     (try split_ifs at *) <;> omega
 
@@ -669,7 +662,7 @@ private def pageStartSideProg : PageArenaLayout × ℕ → Memory.Prog PageJobWo
 private theorem rwConfined_pageStartSideProg {L : PageArenaLayout} {sb : ℕ} {R : Set ℕ}
     {s : Memory.State} (hw : 0 < L.w) (hR : L.hdrSet ∪ L.dirSet ⊆ R) :
     Memory.RWConfined R ∅ s (pageStartSideProg (L, sb)) :=
-  have hh {k} (hk : k < 14) := hdr_mem (Set.subset_union_left.trans hR) hk
+  have hh {k} (hk : k < 14) : L.hdrBase + k ∈ R := hR (Or.inl ⟨Nat.le_add_right _ _, by omega⟩)
   Memory.RWConfined.bind_same
     (rwConfined_pageReadScalarPairProg _ _ (hh (by decide)) (hh (by decide)))
     (Memory.RWConfined.read_bind (by split_ifs <;> exact hh (by decide))
@@ -685,7 +678,10 @@ private theorem realizesBounded_pageStartSide :
   realize [realizesBounded_pageReadScalarPair, realizesBounded_pageStartSideCheck] cases ⟨L, sb⟩
   all_goals
     obtain ⟨hv, hfr⟩ := h
-    have := layout_arith hv hfr hmem
+    have := hv.dirBounds
+    have := hv.tailBounds
+    have := hfr.1
+    have := hmem.frontier_fits
     simp only [Fits, clientState_pageReadScalarPairProg] at *
     first | exact hfr | omega
 
@@ -716,7 +712,7 @@ def pageMaybeStartJobProg : PageArenaLayout → Memory.Prog Unit
 theorem rwConfined_pageMaybeStartJobProg {L : PageArenaLayout} {R W : Set ℕ}
     {s : Memory.State} (hw : 0 < L.w) (hR : L.hdrSet ∪ L.dirSet ⊆ R) (hW : L.hdrSet ⊆ W) :
     Memory.RWConfined R W s (pageMaybeStartJobProg L) := by
-  have hh {k} (hk : k < 14) := hdr_mem hW hk
+  have hh {k} (hk : k < 14) : L.hdrBase + k ∈ W := hW ⟨Nat.le_add_right _ _, by omega⟩
   have hst (sb : ℕ) : (Memory.spec 0).clientState s (pageStartSideProg (L, sb)) = s :=
     (rwConfined_pageStartSideProg hw hR).clientState_eq_of_empty
   have hss (sb : ℕ) := (rwConfined_pageStartSideProg (sb := sb) (s := s) hw hR).mono
@@ -724,7 +720,7 @@ theorem rwConfined_pageMaybeStartJobProg {L : PageArenaLayout} {R W : Set ℕ}
   have hwj (j : PageJobWord) := rwConfined_pageWriteScalarTripleProg (R := R) (W := W) (s := s)
     (v₁ := j.kind) (v₂ := j.side) (v₃ := j.cur) (hh (k := 9) (by decide))
     (hh (k := 10) (by decide)) (hh (k := 11) (by decide))
-  refine Memory.RWConfined.read_bind (hdr_mem (Set.subset_union_left.trans hR) (by decide))
+  refine Memory.RWConfined.read_bind (hR (Or.inl ⟨Nat.le_add_right _ _, by omega⟩))
     (Memory.RWConfined.ite (fun _ => Memory.RWConfined.bind_same (hss 0) ?_)
       fun _ => Memory.RWConfined.pure _)
   rw [hst 0]
@@ -741,7 +737,9 @@ theorem realizesBounded_pageMaybeStartJob :
   realize [realizesBounded_pageStartSide, realizesBounded_pageWriteScalarTriple]
   all_goals
     obtain ⟨hv, hfr⟩ := h
-    have := layout_arith hv hfr hmem
+    have := hv.dirBounds
+    have := hfr.1
+    have := hmem.frontier_fits
     have hst : ∀ sb, (Memory.spec 0).clientState s (pageStartSideProg (d, sb)) = s := fun _ =>
       (rwConfined_pageStartSideProg (hv.hwEq ▸ hv.hw_pos) Set.Subset.rfl).clientState_eq_of_empty
     simp only [Fits, hst] at *

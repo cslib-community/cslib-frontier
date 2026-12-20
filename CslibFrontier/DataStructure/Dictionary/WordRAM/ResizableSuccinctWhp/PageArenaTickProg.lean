@@ -49,13 +49,6 @@ open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 
 /-! ## Section 1: Background Promotion & Demotion Step Programs -/
 
-private theorem layout_arith {L : PageArenaLayout} {w : ℕ} {s : Memory.State}
-    (hv : L.Valid w) (hfr : L.inFrontier s.frontier) (hmem : Memory.WellFormed w s) :
-    0 < w ∧ 4 * L.maxPages < 2 ^ w ∧ 16 * L.pgB < 2 ^ w ∧ 32 ≤ L.pgB ∧
-    L.nCap < 2 ^ w ∧ L.hdrBase + 14 ≤ s.frontier ∧ s.frontier < 2 ^ w ∧ 1 < 2 ^ w :=
-  ⟨hv.hw_pos, hv.dirBounds.2.1, hv.tailBounds.2.1, hv.hpgB, hv.hnCapFit, hfr.1,
-    hmem.frontier_fits, Nat.one_lt_two_pow hv.hw_pos.ne'⟩
-
 private theorem rwConfined_pageWriteJobProg {L : PageArenaLayout} {jk js jc : ℕ}
     {R W : Set ℕ} {s : Memory.State} (hW : L.metaSet ⊆ W) :
     Memory.RWConfined R W s (pageWriteJobProg L.hdrBase jk js jc) :=
@@ -76,7 +69,9 @@ private theorem rwConfined_pageWriteSideMetaProg {L : PageArenaLayout} {sb qv rv
     (hdr_mem_of_meta_sub hW (by split_ifs <;> decide))
     (hdr_mem_of_meta_sub hW (by split_ifs <;> decide))
 
-private theorem rwConfined_readHdrPair_bind {L : PageArenaLayout} {i j : ℕ} {R W : Set ℕ}
+/-- Confine reads of a scalar header pair read followed by a continuation `k` to `R ⊇ L.metaSet`.
+-/
+theorem rwConfined_readHdrPair_bind {L : PageArenaLayout} {i j : ℕ} {R W : Set ℕ}
     {s : Memory.State} {α : Type} {k : ℕ × ℕ → Memory.Prog α} (hR : L.metaSet ⊆ R)
     (hi : i < 14) (hj : j < 14)
     (hk : Memory.RWConfined R W s (k (s.mem (L.hdrBase + i), s.mem (L.hdrBase + j)))) :
@@ -211,7 +206,10 @@ private theorem realizesBounded_pageTickPromoteStep :
     realizesBounded_pageWriteScalarTriple] cases ⟨L, qTot, js, jc⟩
   all_goals
     obtain ⟨hv, hfr, hqt, hjc⟩ := h
-    have := layout_arith hv hfr hmem
+    have := hv.tailBounds
+    have := hv.hnCapFit
+    have := hfr.1
+    have := hmem.frontier_fits
     have hw := hv.hwEq ▸ hv.hw_pos
     have hsw_fr (p₁ p₂ s') := (rwConfined_pageSwapTailSlotsProg (L := L) (p₁ := p₁) (p₂ := p₂)
       (s := s') hw Set.Subset.rfl Set.Subset.rfl).frontier_eq (w := 0)
@@ -268,7 +266,10 @@ private theorem realizesBounded_pageTickPromoteCommit :
     realizesBounded_pageWritePageOf, realizesBounded_pageWriteOwner] cases ⟨L, ⟨q0, q1⟩, js, jc⟩
   all_goals
     obtain ⟨hv, hfr, hqt⟩ := h
-    have := layout_arith hv hfr hmem
+    have := hv.dirBounds
+    have := hv.tailBounds
+    have := hfr.1
+    have := hmem.frontier_fits
     have hw := hv.hwEq ▸ hv.hw_pos
     have hwp_fr (sb vp v s') := (rwConfined_pageWritePageOfProg (L := L) (sb := sb) (vp := vp)
       (val := v) (s := s') hw Set.Subset.rfl Set.Subset.rfl).frontier_eq (w := 0)
@@ -309,7 +310,10 @@ private theorem realizesBounded_pageTickPromote :
     realizesBounded_pageTickPromoteCommit] cases ⟨L, js, jc⟩
   all_goals
     obtain ⟨hv, hfr⟩ := h
-    have := layout_arith hv hfr hmem
+    have := hv.dirBounds
+    have := hv.tailBounds
+    have := hfr.1
+    have := hmem.frontier_fits
     simp only [Fits, clientState_pageReadScalarPairProg] at *
     first | exact hfr | omega
 
@@ -507,7 +511,11 @@ private theorem realizesBounded_pageTickDemoteSwap :
     realizesBounded_pageWriteScalarTriple] cases ⟨L, js, jc⟩
   all_goals
     obtain ⟨hv, hfr⟩ := h
-    have := layout_arith hv hfr hmem
+    have := hv.dirBounds
+    have := hv.tailBounds
+    have := hv.hnCapFit
+    have := hfr.1
+    have := hmem.frontier_fits
     have hw := hv.hwEq ▸ hv.hw_pos
     have hsp_fr (p₁ p₂ s') := (rwConfined_pageSwapPhysProg (L := L) (p₁ := p₁) (p₂ := p₂)
       (s := s') hw Set.Subset.rfl Set.Subset.rfl).frontier_eq (w := 0)
@@ -676,7 +684,11 @@ private theorem realizesBounded_pageTickDemoteBuildStep :
     realizesBounded_pageWriteScalarTriple] cases ⟨L, ⟨js, jc⟩, qs, qTot, ths⟩
   all_goals
     obtain ⟨hv, hfr, hjc⟩ := h
-    have := layout_arith hv hfr hmem
+    have := hv.dirBounds
+    have := hv.tailBounds
+    have := hv.hnCapFit
+    have := hfr.1
+    have := hmem.frontier_fits
     have hw := hv.hwEq ▸ hv.hw_pos
     have htr_fr (sb k val s') := (rwConfined_pageWriteTailResProg (L := L) (sb := sb) (k := k)
       (val := val) (s := s') hw Set.Subset.rfl Set.Subset.rfl).frontier_eq (w := 0)
@@ -718,7 +730,9 @@ private theorem realizesBounded_pageTickDemoteBuildCommit :
   realize [realizesBounded_pageWriteScalarTriple] cases ⟨L, js, qs, rs, ths⟩
   all_goals
     obtain ⟨hv, hfr⟩ := h
-    have := layout_arith hv hfr hmem
+    have := hv.tailBounds
+    have := hfr.1
+    have := hmem.frontier_fits
     have hwm_fr (sb qv rv thv s') := (rwConfined_pageWriteSideMetaProg (L := L) (R := Set.univ)
       (sb := sb) (qv := qv) (rv := rv) (thv := thv) (s := s') Set.Subset.rfl).frontier_eq (w := 0)
     simp only [Fits, hwm_fr] at *
@@ -762,7 +776,10 @@ private theorem realizesBounded_pageTickDemoteBuild :
     realizesBounded_pageTickDemoteBuildCommit] cases ⟨L, js, jc⟩
   all_goals
     obtain ⟨hv, hfr⟩ := h
-    have := layout_arith hv hfr hmem
+    have := hv.dirBounds
+    have := hv.tailBounds
+    have := hfr.1
+    have := hmem.frontier_fits
     simp only [Fits, clientState_pageReadScalarPairProg] at *
     first | exact hfr | omega
 
@@ -925,7 +942,9 @@ private theorem realizesBounded_pageTickOne :
     realizesBounded_pageTickDemoteBuild]
   all_goals
     obtain ⟨hv, hfr⟩ := h
-    have := layout_arith hv hfr hmem
+    have := hv.dirBounds
+    have := hfr.1
+    have := hmem.frontier_fits
     dsimp only [Fits] at *
     first | exact hv | exact hfr | omega
 

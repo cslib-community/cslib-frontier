@@ -67,13 +67,6 @@ open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 
 /-! ## Section 1: Batched Phase-1 Directory Initializer (`pageInitDirBatchProg`) -/
 
-private theorem layout_arith {L : PageArenaLayout} {w : ℕ} {s : Memory.State}
-    (hv : L.Valid w) (hfr : L.inFrontier s.frontier) :
-    0 < w ∧ 4 * L.maxPages < 2 ^ w ∧ 16 * L.pgB < 2 ^ w ∧ 0 < L.pgB ∧
-    L.nCap < 2 ^ w ∧ L.hdrBase + 14 ≤ s.frontier ∧ 1 < 2 ^ w :=
-  ⟨hv.hw_pos, hv.dirBounds.2.1, hv.tailBounds.2.1, hv.pgB_pos, hv.hnCapFit, hfr.1,
-    Nat.one_lt_two_pow hv.hw_pos.ne'⟩
-
 private theorem realizesBounded_iterate_inFrontier {δ : Type} [WordEncoding δ]
     (lay : δ → PageArenaLayout) {step : δ × ℕ → Memory.Prog ℕ}
     (hstep : RealizesBounded .exact step (WordEncoding.encode (α := δ × ℕ))
@@ -133,7 +126,8 @@ private theorem realizesBounded_pageInitDirStep :
   realize [realizesBounded_pageWritePageOf, realizesBounded_pageWriteOwner] cases ⟨L, cur⟩
   all_goals
     obtain ⟨hv, hfr⟩ := h
-    have := layout_arith hv hfr
+    have := hv.dirBounds
+    have := hfr.1
     have hfr1 (sb vp val s') := (rwConfined_pageWritePageOfProg (L := L) (sb := sb) (vp := vp)
       (val := val) (s := s') (hv.hwEq ▸ hv.hw_pos)
       Set.Subset.rfl Set.Subset.rfl).frontier_eq (w := 0)
@@ -289,7 +283,7 @@ private theorem realizesBounded_pageInitTailResSub :
   realize [realizesBounded_pageWriteTailRes] cases ⟨⟨L, qbm⟩, cur⟩
   all_goals
     obtain ⟨hv, hfr, hqb⟩ := h
-    have := layout_arith hv hfr
+    have := hv.tailBounds
     have := Nat.mod_lt (qbm + cur) (by omega : 0 < 8 * L.pgB)
     have hfr1 (sb k val s') := (rwConfined_pageWriteTailResProg (L := L) (sb := sb) (k := k)
       (val := val) (s := s') (hv.hwEq ▸ hv.hw_pos)
@@ -417,7 +411,8 @@ private theorem realizesBounded_pageInitTailStep :
     realizesBounded_pageWriteTailOwner] cases ⟨⟨L, n₀⟩, cur⟩
   all_goals
     obtain ⟨hv, hfr⟩ := h
-    have := layout_arith hv hfr
+    have := hv.tailBounds
+    have := hfr.1
     have := pageInitTailQbMod_lt hv n₀
     have := Nat.mod_lt (cur + 8 * L.pgB - pageInitTailQbMod L n₀) (by omega : 0 < 8 * L.pgB)
     have hfr1 (qbm c s') := (rwConfined_pageInitTailResSubProg (L := L) (qbMod := qbm) (cur := c)

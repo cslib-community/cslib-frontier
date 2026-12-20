@@ -53,21 +53,8 @@ namespace Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp
 open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.DataStructure.WordRAM.Resizable
 open Cslib.DataStructure Cslib.DataStructure.Memory
 
-private theorem layout_arith {L : PageArenaLayout} {w : ℕ} {s : Memory.State}
-    (hv : L.Valid w) (hfr : L.inFrontier s.frontier) (hmem : Memory.WellFormed w s) :
-    0 < w ∧ 4 * L.maxPages < 2 ^ w ∧ 16 * L.pgB < 2 ^ w ∧ 32 ≤ L.pgB ∧
-    L.nCap < 2 ^ w ∧ L.hdrBase + 14 ≤ s.frontier ∧ s.frontier < 2 ^ w ∧
-    1 < 2 ^ w ∧ L.nCap / L.pgB < 2 ^ w :=
-  ⟨hv.hw_pos, hv.dirBounds.2.1, hv.tailBounds.2.1, hv.hpgB, hv.hnCapFit, hfr.1,
-    hmem.frontier_fits, Nat.one_lt_two_pow hv.hw_pos.ne',
-    (Nat.div_le_self _ _).trans_lt hv.hnCapFit⟩
-
 private theorem hdr_sub_owned {L : PageArenaLayout} : L.hdrSet ⊆ L.ownedSet :=
   fun _ ha => Or.inl (Or.inl (Or.inl ha))
-
-private theorem hdr_mem_of_owned {L : PageArenaLayout} {S : Set ℕ} (hS : L.ownedSet ⊆ S)
-    {k : ℕ} (hk : k < 14) : L.hdrBase + k ∈ S :=
-  hS (hdr_sub_owned ⟨Nat.le_add_right _ _, by omega⟩)
 
 private theorem fits_of_lt_32 {L : PageArenaLayout} (hv : L.Valid L.w) {k : ℕ}
     (hk : k < 32) : Fits L.w k :=
@@ -82,7 +69,8 @@ private theorem fits_of_lt_tail {L : PageArenaLayout} (hv : L.Valid L.w) {k : �
 @[expose] def pageWriteCleanProg (hb ph cvp coff : ℕ) : Memory.Prog Unit :=
   pageWriteScalarTripleProg ((hb + 0, (hb + 1, hb + 12)), (ph, (cvp, coff)))
 
-private theorem rwConfined_pageWriteCleanProg {L : PageArenaLayout} {ph cvp coff : ℕ}
+/-- Confine writes of `pageWriteCleanProg` to any set containing `L.hdrSet`. -/
+theorem rwConfined_pageWriteCleanProg {L : PageArenaLayout} {ph cvp coff : ℕ}
     {R W : Set ℕ} {s : Memory.State} (hW : L.hdrSet ⊆ W) :
     Memory.RWConfined R W s (pageWriteCleanProg L.hdrBase ph cvp coff) :=
   have hh {k} (hk : k < 14) : L.hdrBase + k ∈ W := hW ⟨Nat.le_add_right _ _, by omega⟩
@@ -164,7 +152,9 @@ theorem realizesBounded_pageBeginUnperm :
   realize [realizesBounded_pageWriteScalarTriple]
   all_goals
     obtain ⟨hv, hfr⟩ := h
-    have := layout_arith hv hfr hmem
+    have := hv.dirBounds
+    have := hfr.1
+    have := hmem.frontier_fits
     dsimp only [Fits] at *
     omega
 
@@ -225,11 +215,12 @@ private theorem rwConfined_pageUnpermPhase1Prog {L : PageArenaLayout} {cvp : ℕ
     Memory.RWConfined R W s (pageUnpermPhase1Prog (L, cvp)) :=
   have hcW {ph v s'} := rwConfined_pageWriteCleanProg (L := L) (ph := ph) (cvp := v) (coff := 0)
     (R := R) (s := s') (hdr_sub_owned.trans hW)
-  Memory.RWConfined.read_bind (hdr_mem_of_owned hR (by decide))
+  have hmR := Set.subset_union_left.trans hR
+  Memory.RWConfined.read_bind (hdr_mem_of_meta_sub hmR (by decide))
     (Memory.RWConfined.ite
-      (fun _ => Memory.RWConfined.read_bind (hdr_mem_of_owned hR (by decide)) hcW)
+      (fun _ => Memory.RWConfined.read_bind (hdr_mem_of_meta_sub hmR (by decide)) hcW)
       fun _ => Memory.RWConfined.bind_same (rwConfined_pageTickBoundedProg hw hR hW)
-        (Memory.RWConfined.read_bind (hdr_mem_of_owned hR (by decide)) hcW))
+        (Memory.RWConfined.read_bind (hdr_mem_of_meta_sub hmR (by decide)) hcW))
 
 private theorem realizesBounded_pageUnpermPhase1 :
     RealizesBounded .exact pageUnpermPhase1Prog
@@ -238,7 +229,9 @@ private theorem realizesBounded_pageUnpermPhase1 :
   realize [realizesBounded_pageTick, realizesBounded_pageWriteScalarTriple] cases ⟨L, cvp⟩
   all_goals
     obtain ⟨hv, hfr⟩ := h
-    have := layout_arith hv hfr hmem
+    have := hv.dirBounds
+    have := hfr.1
+    have := hmem.frontier_fits
     have hf1 := (rwConfined_pageTickBoundedProg (L := L) (hv.hwEq ▸ hv.hw_pos)
       Set.Subset.rfl Set.Subset.rfl).frontier_eq (w := 0) (s := s)
     simp only [Fits, hf1] at *
@@ -302,6 +295,7 @@ private theorem rwConfined_pageUnpermPhase2WorkProg {L : PageArenaLayout} {cvp c
     {R W : Set ℕ} {s : Memory.State} (hw : 0 < L.w)
     (hR : L.ownedSet ⊆ R) (hW : L.ownedSet ⊆ W) :
     Memory.RWConfined R W s (pageUnpermPhase2WorkProg (L, (cvp, coff, pCur))) :=
+  have hmR := Set.subset_union_left.trans hR
   have hcW {v₁ v₂ v₃ st} := rwConfined_pageWriteCleanProg (L := L) (ph := v₁) (cvp := v₂)
     (coff := v₃) (R := R) (s := st) (hdr_sub_owned.trans hW)
   Memory.RWConfined.ite (fun _ => Memory.RWConfined.ite
@@ -314,8 +308,8 @@ private theorem rwConfined_pageUnpermPhase2WorkProg {L : PageArenaLayout} {cvp c
       (Memory.RWConfined.bind_same
         (rwConfined_pageMaybeStartJobProg hw (fun _ ha => hR (Or.inl (Or.inl ha)))
           (hdr_sub_owned.trans hW))
-        (Memory.RWConfined.read_bind (hdr_mem_of_owned hR (by decide))
-          (Memory.RWConfined.read_bind (hdr_mem_of_owned hR (by decide)) hcW)))))
+        (Memory.RWConfined.read_bind (hdr_mem_of_meta_sub hmR (by decide))
+          (Memory.RWConfined.read_bind (hdr_mem_of_meta_sub hmR (by decide)) hcW)))))
     fun _ => Memory.RWConfined.pure _
 
 private theorem realizesBounded_pageUnpermPhase2Work :
@@ -330,7 +324,12 @@ private theorem realizesBounded_pageUnpermPhase2Work :
     cases ⟨L, cvp, coff, pCur⟩
   all_goals
     obtain ⟨hv, hfr, hcvp_mp, hcvp_div⟩ := h
-    have := layout_arith hv hfr hmem
+    have := hv.dirBounds
+    have := hv.tailBounds
+    have := hv.hnCapFit
+    have := hfr.1
+    have := hmem.frontier_fits
+    have := (Nat.div_le_self L.nCap L.pgB).trans_lt hv.hnCapFit
     have hw := hv.hwEq ▸ hv.hw_pos
     have hms_fr (s') := (rwConfined_pageMaybeStartJobProg (L := L) (s := s') hw
       Set.Subset.rfl Set.Subset.rfl).frontier_eq (w := 0)
@@ -364,7 +363,7 @@ private theorem rwConfined_pageUnpermPhase2Prog {L : PageArenaLayout} {cvp coff 
     Memory.RWConfined R W s (pageUnpermPhase2Prog (L, (cvp, coff))) :=
   have hcW {v₁ v₂ v₃ st} := rwConfined_pageWriteCleanProg (L := L) (ph := v₁) (cvp := v₂)
     (coff := v₃) (R := R) (s := st) (hdr_sub_owned.trans hW)
-  Memory.RWConfined.read_bind (hdr_mem_of_owned hR (by decide))
+  Memory.RWConfined.read_bind (hdr_mem_of_meta_sub (Set.subset_union_left.trans hR) (by decide))
     (Memory.RWConfined.ite (fun _ => hcW) fun _ =>
       Memory.RWConfined.ite (fun _ =>
         Memory.RWConfined.bind_same
@@ -384,7 +383,12 @@ private theorem realizesBounded_pageUnpermPhase2 :
   all_goals
     rcases d with ⟨L, cvp, coff⟩
     obtain ⟨hv, hfr⟩ := h
-    have := layout_arith hv hfr hmem
+    have := hv.dirBounds
+    have := hv.tailBounds
+    have := hv.hnCapFit
+    have := hfr.1
+    have := hmem.frontier_fits
+    have := (Nat.div_le_self L.nCap L.pgB).trans_lt hv.hnCapFit
     dsimp only [Fits] at *
     try rw [clientState_pageReadPageOfProg] at *
     first | exact hv | exact hfr | assumption | omega
@@ -605,17 +609,15 @@ private theorem rwConfined_pageUnpermPhase3Prog {L : PageArenaLayout} {cvp : ℕ
     Set.union_subset (fun _ h => hS (Or.inl (Or.inr h))) (Set.subset_union_right.trans hS)
   have htp := rwConfined_pageTailPhysBoundedProg (L := L) (sb := 1) (t := cvp) (s := s) hw
     (Set.subset_union_left.trans hR)
-  Memory.RWConfined.bind_same
-    ((rwConfined_pageReadScalarPairProg _ _ (hdr_mem_of_owned hR (by decide))
-      (hdr_mem_of_owned hR (by decide))).mono Set.Subset.rfl (Set.empty_subset _))
-    ((clientState_pageReadScalarPairProg ..).symm ▸
-      Memory.RWConfined.read_bind (hdr_mem_of_owned hR (by decide))
-        (Memory.RWConfined.ite (fun _ => hcW) fun _ => Memory.RWConfined.ite (fun _ =>
-          Memory.RWConfined.bind_same (htp.mono Set.Subset.rfl (Set.empty_subset _))
-            (htp.clientState_eq_of_empty.symm ▸ Memory.RWConfined.ite
-              (fun _ => Memory.RWConfined.bind_same
-                (rwConfined_pageSwapTailSlotsProg hw (hti hR) (hti hW)) hcW)
-              fun _ => Memory.RWConfined.pure _)) fun _ => Memory.RWConfined.pure _))
+  have hmR := Set.subset_union_left.trans hR
+  rwConfined_readHdrPair_bind hmR (by decide) (by decide)
+    (Memory.RWConfined.read_bind (hdr_mem_of_meta_sub hmR (by decide))
+      (Memory.RWConfined.ite (fun _ => hcW) fun _ => Memory.RWConfined.ite (fun _ =>
+        Memory.RWConfined.bind_same (htp.mono Set.Subset.rfl (Set.empty_subset _))
+          (htp.clientState_eq_of_empty.symm ▸ Memory.RWConfined.ite
+            (fun _ => Memory.RWConfined.bind_same
+              (rwConfined_pageSwapTailSlotsProg hw (hti hR) (hti hW)) hcW)
+            fun _ => Memory.RWConfined.pure _)) fun _ => Memory.RWConfined.pure _))
 
 private theorem realizesBounded_pageUnpermPhase3 :
     RealizesBounded .exact pageUnpermPhase3Prog
@@ -625,7 +627,11 @@ private theorem realizesBounded_pageUnpermPhase3 :
     realizesBounded_pageSwapTailSlots, realizesBounded_pageWriteScalarTriple] cases ⟨L, cvp⟩
   all_goals
     obtain ⟨hv, hfr⟩ := h
-    have := layout_arith hv hfr hmem
+    have := hv.tailBounds
+    have := hv.hnCapFit
+    have := hfr.1
+    have := hmem.frontier_fits
+    have := (Nat.div_le_self L.nCap L.pgB).trans_lt hv.hnCapFit
     have hw := hv.hwEq ▸ hv.hw_pos
     have hsw_fr (p₁ p₂ s') := (rwConfined_pageSwapTailSlotsProg (L := L) (p₁ := p₁) (p₂ := p₂)
       (s := s') hw Set.Subset.rfl Set.Subset.rfl).frontier_eq (w := 0)
@@ -740,9 +746,10 @@ def pageUnpermStepBoundedProg : PageArenaLayout → Memory.Prog Unit
 theorem rwConfined_pageUnpermStepBoundedProg {L : PageArenaLayout} {R W : Set ℕ}
     {s : Memory.State} (hw : 0 < L.w) (hR : L.ownedSet ⊆ R) (hW : L.ownedSet ⊆ W) :
     Memory.RWConfined R W s (pageUnpermStepBoundedProg L) :=
-  Memory.RWConfined.read_bind (hdr_mem_of_owned hR (by decide))
-    (Memory.RWConfined.read_bind (hdr_mem_of_owned hR (by decide))
-      (Memory.RWConfined.read_bind (hdr_mem_of_owned hR (by decide))
+  have hmR := Set.subset_union_left.trans hR
+  Memory.RWConfined.read_bind (hdr_mem_of_meta_sub hmR (by decide))
+    (Memory.RWConfined.read_bind (hdr_mem_of_meta_sub hmR (by decide))
+      (Memory.RWConfined.read_bind (hdr_mem_of_meta_sub hmR (by decide))
         (Memory.RWConfined.ite (fun _ => rwConfined_pageUnpermPhase1Prog hw hR hW) fun _ =>
           Memory.RWConfined.ite (fun _ => rwConfined_pageUnpermPhase2Prog hw hR hW) fun _ =>
             Memory.RWConfined.ite (fun _ => rwConfined_pageUnpermPhase3Prog hw hR hW)
@@ -757,7 +764,9 @@ theorem realizesBounded_pageUnpermStep :
     realizesBounded_pageUnpermPhase3]
   all_goals
     obtain ⟨hv, hfr⟩ := h
-    have := layout_arith hv hfr hmem
+    have := hv.dirBounds
+    have := hfr.1
+    have := hmem.frontier_fits
     dsimp only [Fits] at *
     first | exact hv | exact hfr | omega
 

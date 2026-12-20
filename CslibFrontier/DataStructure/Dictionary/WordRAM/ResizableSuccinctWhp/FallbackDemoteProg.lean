@@ -97,26 +97,6 @@ private theorem wrTail_core_step {mp : BlockPoolLayout} {fb : FallbackState} {w 
       exact ⟨⟨hwf₁, hc.2.1, hfb₁ ▸ hc.2.2.1, hfb₁ ▸ hc.2.2.2.1, hfb₁ ▸ hc.2.2.2.2⟩,
         congrArg FallbackState.ownerTail hfb₁⟩
 
-private abbrev PagedPreserved (L : BlockPoolSysLayout) (m₀ m₁ : ℕ → ℕ) : Prop :=
-  L.io.usePaged ≠ 0 →
-    extractPageUnperm L.io.pgL m₁ = extractPageUnperm L.io.pgL m₀ ∧
-    ∀ idx < (extractPagePair L.io.pgL m₀).virtLen L.io.partner.side,
-      slotIoPairAt L.io.partner m₁ idx = slotIoPairAt L.io.partner m₀ idx
-
-private theorem meta_preserves_io {L : BlockPoolSysLayout} {w nSide slack : ℕ}
-    {s₀ s₁ s₂ : Memory.State} (hv : L.Valid w) (hfr : L.io.inFrontier s₁.frontier)
-    (hm : Memory.Modifies L.mp.footprint s₁ s₂) (hio : L.io.StateInvWithSlack s₁.mem nSide slack)
-    (hpart : PagedPreserved L s₀.mem s₁.mem) :
-    L.io.StateInvWithSlack s₂.mem nSide slack ∧
-    (∀ p < nSide, slotIoPairAt L.io s₂.mem p = slotIoPairAt L.io s₁.mem p) ∧
-    PagedPreserved L s₀.mem s₂.mem := by
-  have hwIo : 0 < L.io.pgL.w := hv.io_valid.hwEq ▸ hv.io_valid.hw
-  have hioEq : ∀ a ∈ L.io.ownedSet, s₂.mem a = s₁.mem a := fun a ha =>
-    hm.2 a (hfr.mem_owned_lt ha) (Set.disjoint_right.mp hv.disjoint ha)
-  obtain ⟨hio₂, harr₂⟩ := L.io.congr_of_outside hwIo hio hioEq
-  exact ⟨hio₂, harr₂, fun hnz =>
-    L.io.partner_trans (hpart hnz) (L.io.partner_congr_of_outside hwIo hio hioEq hnz)⟩
-
 private theorem demote_range_disj {blk lastBlk fb0 k nSide : ℕ}
     (hblk : blk < fb0) (hlast : lastBlk = fb0 - 1) (hbl : fb0 * k ≤ nSide) :
     blk * k + k ≤ nSide ∧ lastBlk * k + k ≤ nSide ∧
@@ -466,7 +446,10 @@ private theorem fbDemoteSwapProg_spec {L : BlockPoolSysLayout} {w nSide slack bl
         L.io.StateInvWithSlack t.mem nSide slack ∧
         (∀ p < nSide, slotIoPairAt L.io t.mem p =
           slotIoPairAt L.io s₀.mem (swapRangeIdx (blk * L.mp.K) (lastBlk * L.mp.K) L.mp.K p)) ∧
-        PagedPreserved L s₀.mem t.mem := by
+        (L.io.usePaged ≠ 0 →
+          extractPageUnperm L.io.pgL t.mem = extractPageUnperm L.io.pgL s₀.mem ∧
+          ∀ idx < (extractPagePair L.io.pgL s₀.mem).virtLen L.io.partner.side,
+            slotIoPairAt L.io.partner t.mem idx = slotIoPairAt L.io.partner s₀.mem idx) := by
   set fb := extractFallback L.mp s₀.mem
   have hblkMb : blk < L.mp.maxBlks := hblk.trans_le hfbMb
   have hlastMb : lastBlk < L.mp.maxBlks := by omega
@@ -499,10 +482,13 @@ private theorem fbDemoteSwapProg_spec {L : BlockPoolSysLayout} {w nSide slack bl
     Set.Subset.rfl (val := fb.ownerBlk blk)).wellFormed hwf₂).call
     (c₂ := 0) Set.subset_union_left fun _ s₃ ⟨⟨_, hs₃⟩, hwf₃⟩ hm₂ => ?_
   subst hs₃
-  obtain ⟨hio₃, harr₃, hpart₃⟩ := meta_preserves_io hv (hfr₁ ▸ hfr.2)
-    ((hm₁.trans hm₂).mono L.mp.reg_sub_fp.2.2.2.2.1) hio₁ hpart₁
+  have hwIo : 0 < L.io.pgL.w := hv.io_valid.hwEq ▸ hv.io_valid.hw
+  have hioEq := fun a ha => ((hm₁.trans hm₂).mono L.mp.reg_sub_fp.2.2.2.2.1).2 a
+    ((hfr₁ ▸ hfr.2).mem_owned_lt ha) (Set.disjoint_right.mp hv.disjoint ha)
+  obtain ⟨hio₃, harr₃⟩ := L.io.congr_of_outside hwIo hio₁ hioEq
   refine Memory.FramedTriple.pure ⟨rfl, hwf₃, hfr₁, ?_, hio₃,
-    fun p hp => (harr₃ p hp).trans (harr₁ p hp), hpart₃⟩
+    fun p hp => (harr₃ p hp).trans (harr₁ p hp),
+    fun hnz => L.io.partner_trans (hpart₁ hnz) (L.io.partner_congr_of_outside hwIo hio₁ hioEq hnz)⟩
   rw [extractFallback_writeOwnerBlk hv.mp_valid hlastMb hbB,
     extractFallback_writeOwnerBlk hv.mp_valid hblkMb hbL, hfb₁]
 
@@ -804,7 +790,10 @@ theorem fbDemoteBlkProg_framed {L : BlockPoolSysLayout} {w slack blk : ℕ} {s�
     (hSubMp.trans Set.subset_union_left)
     fun r s₂ ⟨hr₂, hwf₂, hfr₂, hns₂, hfb₂, hob₂, hlo₂, hhi₂⟩ hm₂ => ?_
   dsimp only at hns₂ hfb₂ hob₂ hlo₂ hhi₂
-  obtain ⟨hio₂, harr₂, hpart₂⟩ := meta_preserves_io hv (hfr₁ ▸ hfr.2) (hm₂.mono hSubMp) hio₁ hpart₁
+  have hwIo : 0 < L.io.pgL.w := hv.io_valid.hwEq ▸ hv.io_valid.hw
+  have hioEq : ∀ a ∈ L.io.ownedSet, s₂.mem a = s₁.mem a := fun a ha =>
+    (hm₂.mono hSubMp).2 a ((hfr₁ ▸ hfr.2).mem_owned_lt ha) (Set.disjoint_right.mp hv.disjoint ha)
+  obtain ⟨hio₂, harr₂⟩ := L.io.congr_of_outside hwIo hio₁ hioEq
   have hhiF : ∀ j < fb.tailLen,
       (extractFallback L.mp s₂.mem).ownerTail (j + L.mp.K) = fb.ownerTail j :=
     fun j hj => by rw [hhi₂ j hj, hfb₁]
@@ -814,7 +803,8 @@ theorem fbDemoteBlkProg_framed {L : BlockPoolSysLayout} {w slack blk : ℕ} {s�
   exact ⟨hr₂, hwf₂, hfr₂.trans hfr₁, by rw [hns₂, hfb₁], hfb₂, hobF, hlo₂, hhiF, hio₂,
     fun p hp => (harr₂ p hp).trans (harr₁ p hp),
     fun p hp => demote_owner_eq (fb := fb) (fb' := extractFallback L.mp s₂.mem)
-      hv.mp_valid.K_pos rfl rfl hblk rfl hfb₂ hobF hlo₂ hhiF hp, hpart₂⟩
+      hv.mp_valid.K_pos rfl rfl hblk rfl hfb₂ hobF hlo₂ hhiF hp,
+    fun hnz => L.io.partner_trans (hpart₁ hnz) (L.io.partner_congr_of_outside hwIo hio₁ hioEq hnz)⟩
 
 /-- `Memory.FramedTriple` specification for `fbDemoteBlkProg` preserving `FallbackState.ValidWith`
 and `PoolItemsRefines` (upper-bound cost `7 * tailLen + 86 * L.mp.K + 15`, frame `L.OwnsAddr`). -/

@@ -49,39 +49,11 @@ open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.DataStructure.WordRAM.Resizab
 open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 
-private theorem layout_arith {L : PageArenaLayout} {w : ℕ} {s : Memory.State}
-    (hv : L.Valid w) (hfr : L.inFrontier s.frontier) (hmem : Memory.WellFormed w s) :
-    0 < w ∧ 0 < L.w ∧ 4 * L.maxPages < 2 ^ w ∧ 16 * L.pgB < 2 ^ w ∧ 32 ≤ L.pgB ∧
-    L.nCap < 2 ^ w ∧ L.hdrBase + 14 ≤ s.frontier ∧ s.frontier < 2 ^ w ∧
-    1 < 2 ^ w ∧ L.nCap / L.pgB < 2 ^ w :=
-  ⟨hv.hw_pos, hv.hwEq ▸ hv.hw_pos, hv.dirBounds.2.1, hv.tailBounds.2.1, hv.hpgB, hv.hnCapFit, hfr.1,
-    hmem.frontier_fits, Nat.one_lt_two_pow hv.hw_pos.ne',
-    (Nat.div_le_self _ _).trans_lt hv.hnCapFit⟩
-
-private theorem rwConfined_pageWriteCleanProg {L : PageArenaLayout} {ph cvp coff : ℕ}
-    {R W : Set ℕ} {s : Memory.State} (hW : L.ownedSet ⊆ W) :
-    Memory.RWConfined R W s (pageWriteCleanProg L.hdrBase ph cvp coff) :=
-  have hh {k} (hk : k < 14) : L.hdrBase + k ∈ W :=
-    hdr_mem_of_meta_sub (Set.subset_union_left.trans hW) hk
-  rwConfined_pageWriteScalarTripleProg (hh (by decide)) (hh (by decide)) (hh (by decide))
-
 private theorem rwConfined_readHdr_bind {L : PageArenaLayout} {i : ℕ} {R W : Set ℕ}
     {s : Memory.State} {α : Type} {k : ℕ → Memory.Prog α} (hR : L.ownedSet ⊆ R)
     (hi : i < 14) (hk : Memory.RWConfined R W s (k (s.mem (L.hdrBase + i)))) :
     Memory.RWConfined R W s (Memory.read (L.hdrBase + i) >>= k) :=
   Memory.RWConfined.read_bind (hdr_mem_of_meta_sub (Set.subset_union_left.trans hR) hi) hk
-
-private theorem rwConfined_readHdrPair_bind {L : PageArenaLayout} {i j : ℕ} {R W : Set ℕ}
-    {s : Memory.State} {α : Type} {k : ℕ × ℕ → Memory.Prog α} (hR : L.ownedSet ⊆ R)
-    (hi : i < 14) (hj : j < 14)
-    (hk : Memory.RWConfined R W s (k (s.mem (L.hdrBase + i), s.mem (L.hdrBase + j)))) :
-    Memory.RWConfined R W s (pageReadScalarPairProg (L.hdrBase + i, L.hdrBase + j) >>= k) :=
-  Memory.RWConfined.bind_same
-    ((rwConfined_pageReadScalarPairProg _ _
-      (hdr_mem_of_meta_sub (Set.subset_union_left.trans hR) hi)
-      (hdr_mem_of_meta_sub (Set.subset_union_left.trans hR) hj)).mono
-        Set.Subset.rfl (Set.empty_subset _))
-    ((clientState_pageReadScalarPairProg ..).symm ▸ hk)
 
 private theorem extractPageUnperm_writeTailCount {L : PageArenaLayout} (hvL : L.Valid L.w)
     (mem : ℕ → ℕ) (side : Bool) (rv : ℕ) :
@@ -119,14 +91,15 @@ private theorem rwConfined_pageRebalanceSyncCleanProg {L : PageArenaLayout} {ph 
     {R W : Set ℕ} {s : Memory.State} (hw : 0 < L.w)
     (hR : L.ownedSet ⊆ R) (hW : L.ownedSet ⊆ W) :
     Memory.RWConfined R W s (pageRebalanceSyncCleanProg (L, ph)) :=
+  have hhW : L.hdrSet ⊆ W := fun _ ha => hW (Or.inl (Or.inl (Or.inl ha)))
   Memory.RWConfined.bind_same (rwConfined_pageMaybeStartJobProg hw
-    (fun _ ha => hR (Or.inl (Or.inl ha))) (fun _ ha => hW (Or.inl (Or.inl (Or.inl ha)))))
+    (fun _ ha => hR (Or.inl (Or.inl ha))) hhW)
     (Memory.RWConfined.bind_same (rwConfined_pageRunTicksBatchProg hw hR hW)
-      (Memory.RWConfined.ite (fun _ => rwConfined_pageWriteCleanProg hW) fun _ =>
+      (Memory.RWConfined.ite (fun _ => rwConfined_pageWriteCleanProg hhW) fun _ =>
         rwConfined_readHdr_bind hR (by decide)
           (rwConfined_readHdr_bind hR (by decide)
             (rwConfined_readHdr_bind hR (by decide)
-              (rwConfined_pageWriteCleanProg hW)))))
+              (rwConfined_pageWriteCleanProg hhW)))))
 
 private theorem realizesBounded_pageRebalanceSyncClean :
     RealizesBounded .exact pageRebalanceSyncCleanProg
@@ -136,7 +109,9 @@ private theorem realizesBounded_pageRebalanceSyncClean :
     realizesBounded_pageWriteScalarTriple] cases ⟨L, ph⟩
   all_goals
     obtain ⟨hv, hfr⟩ := h
-    have := layout_arith hv hfr hmem
+    have := hv.tailBounds
+    have := hfr.1
+    have := hmem.frontier_fits
     have hw := hv.hwEq ▸ hv.hw_pos
     have hfr1 : ((Memory.spec 0).clientState s (pageMaybeStartJobProg L)).frontier = s.frontier :=
       (rwConfined_pageMaybeStartJobProg hw Set.Subset.rfl Set.Subset.rfl).frontier_eq
@@ -286,7 +261,10 @@ private theorem realizesBounded_pageRawAppendBody :
     realizesBounded_pageWriteTailOwner] cases ⟨L, sb, tot, rs, ths, q, v⟩
   all_goals
     obtain ⟨hv, hfr⟩ := h
-    have := layout_arith hv hfr hmem
+    have := hv.tailBounds
+    have := hv.hnCapFit
+    have := hfr.1
+    have := hmem.frontier_fits
     have hw := hv.hwEq ▸ hv.hw_pos
     have htr_fr (k val s') := (rwConfined_pageWriteTailResProg (L := L) (sb := sb) (k := k)
       (val := val) (s := s') hw Set.Subset.rfl Set.Subset.rfl).frontier_eq (w := 0)
@@ -321,9 +299,10 @@ private theorem rwConfined_pageRawAppendProg {L : PageArenaLayout} {sb q v : ℕ
     {R W : Set ℕ} {s : Memory.State} (hw : 0 < L.w)
     (hR : L.ownedSet ⊆ R) (hW : L.ownedSet ⊆ W) :
     Memory.RWConfined R W s (pageRawAppendProg (L, (sb, (q, v)))) :=
-  rwConfined_readHdrPair_bind hR (by decide) (by decide)
-    (rwConfined_readHdrPair_bind hR (by decide) (by decide)
-      (rwConfined_readHdrPair_bind hR (by decide) (by decide)
+  have hmR := Set.subset_union_left.trans hR
+  rwConfined_readHdrPair_bind hmR (by decide) (by decide)
+    (rwConfined_readHdrPair_bind hmR (by decide) (by decide)
+      (rwConfined_readHdrPair_bind hmR (by decide) (by decide)
         (Memory.RWConfined.ite (fun _ => Memory.RWConfined.ite
           (fun _ => rwConfined_pageRawAppendBodyProg hw hR hW) fun _ => Memory.RWConfined.pure _)
           fun _ => Memory.RWConfined.pure _)))
@@ -337,7 +316,11 @@ private theorem realizesBounded_pageRawAppend :
     cases ⟨L, sb, ⟨q, v⟩⟩
   all_goals
     obtain ⟨hv, hfr⟩ := h
-    have := layout_arith hv hfr hmem
+    have := hv.tailBounds
+    have := hv.hnCapFit
+    have := hfr.1
+    have := hmem.frontier_fits
+    have := (Nat.div_le_self L.nCap L.pgB).trans_lt hv.hnCapFit
     simp only [Fits, clientState_pageReadScalarPairProg, clientResult_pageReadScalarPairProg] at *
     first
       | exact hfr
@@ -469,8 +452,9 @@ private theorem rwConfined_pageRawPopBackProg {L : PageArenaLayout} {sb : ℕ} {
     Memory.RWConfined R W s (pageRawPopBackProg (L, sb)) :=
   have hti {S} (hS : L.ownedSet ⊆ S) : L.tailSet ∪ L.itemSet ⊆ S :=
     Set.union_subset (fun _ h => hS (Or.inl (Or.inr h))) (Set.subset_union_right.trans hS)
-  rwConfined_readHdrPair_bind hR (by decide) (by decide)
-    (rwConfined_readHdrPair_bind hR (by decide) (by decide)
+  have hmR := Set.subset_union_left.trans hR
+  rwConfined_readHdrPair_bind hmR (by decide) (by decide)
+    (rwConfined_readHdrPair_bind hmR (by decide) (by decide)
       (Memory.RWConfined.ite (fun _ => Memory.RWConfined.ite (fun _ => Memory.RWConfined.ite
         (fun _ => Memory.RWConfined.bind_same
           ((rwConfined_pageTailPhysBoundedProg hw (Set.subset_union_left.trans hR)).mono
@@ -489,7 +473,11 @@ private theorem realizesBounded_pageRawPopBack :
     realizesBounded_pageSwapTailSlots] cases ⟨L, sb⟩
   all_goals
     obtain ⟨hv, hfr⟩ := h
-    have := layout_arith hv hfr hmem
+    have := hv.tailBounds
+    have := hv.hnCapFit
+    have := hfr.1
+    have := hmem.frontier_fits
+    have := (Nat.div_le_self L.nCap L.pgB).trans_lt hv.hnCapFit
     have htp_fr (t) := (rwConfined_pageTailPhysBoundedProg (L := L) (sb := sb) (t := t) (s := s)
       (hv.hwEq ▸ hv.hw_pos) Set.Subset.rfl).frontier_eq (w := 0)
     simp only [Fits, clientState_pageReadScalarPairProg, clientResult_pageReadScalarPairProg,
@@ -595,7 +583,9 @@ theorem realizesBounded_pageAppendBounded :
     cases ⟨L, sb, ⟨q, v⟩⟩
   all_goals
     obtain ⟨hv, hfr⟩ := h
-    have := layout_arith hv hfr hmem
+    have := hv.dirBounds
+    have := hfr.1
+    have := hmem.frontier_fits
     have h1 := (rwConfined_pageRawAppendProg (L := L) (sb := sb) (q := q) (v := v)
       (hv.hwEq ▸ hv.hw_pos) Set.Subset.rfl Set.Subset.rfl).frontier_eq (w := 0) (s := s)
     simp only [Fits, h1] at *
@@ -691,11 +681,11 @@ theorem rwConfined_pagePopBackBoundedProg {L : PageArenaLayout} {sb : ℕ}
     Memory.RWConfined R W s (pagePopBackBoundedProg (L, sb)) :=
   Memory.RWConfined.bind_same (rwConfined_pageRawPopBackProg hw hR hW)
     (rwConfined_readHdr_bind hR (by decide)
-      (rwConfined_readHdrPair_bind hR (by decide) (by decide)
+      (rwConfined_readHdrPair_bind (Set.subset_union_left.trans hR) (by decide) (by decide)
         (Memory.RWConfined.ite (fun _ => rwConfined_pageRebalanceSyncCleanProg hw hR hW) fun _ =>
           Memory.RWConfined.ite (fun _ => Memory.RWConfined.pure _) fun _ =>
             rwConfined_readHdr_bind hR (by decide)
-              (rwConfined_pageWriteCleanProg hW))))
+              (rwConfined_pageWriteCleanProg fun _ ha => hW (Or.inl (Or.inl (Or.inl ha)))))))
 
 /-- Exact width-oblivious Word-RAM realization of `pagePopBackBoundedProg`. -/
 theorem realizesBounded_pagePopBackBounded :
@@ -706,7 +696,9 @@ theorem realizesBounded_pagePopBackBounded :
     realizesBounded_pageRebalanceSyncClean, realizesBounded_pageWriteScalarTriple] cases ⟨L, sb⟩
   all_goals
     obtain ⟨hvL, hfr⟩ := h
-    have := layout_arith hvL hfr hmem
+    have := hvL.dirBounds
+    have := hfr.1
+    have := hmem.frontier_fits
     have h1 := (rwConfined_pageRawPopBackProg (L := L) (sb := sb) (hvL.hwEq ▸ hvL.hw_pos)
       Set.Subset.rfl Set.Subset.rfl).frontier_eq (w := 0) (s := s)
     simp only [Fits, clientState_pageReadScalarPairProg, h1] at *

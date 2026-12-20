@@ -104,12 +104,6 @@ private def fbPartHeavyStepProg : FbPartArgs × ℕ → Memory.Prog ℕ
 private def FbPartStepPre (w : ℕ) : FbPartArgs × ℕ → Memory.State → Prop
   | (args, _), s => args.sysL.Valid w ∧ args.sysL.inFrontier s.frontier
 
-private abbrev PagedPreserved (L : BlockPoolSysLayout) (m₀ m₁ : ℕ → ℕ) : Prop :=
-  L.io.usePaged ≠ 0 →
-    extractPageUnperm L.io.pgL m₁ = extractPageUnperm L.io.pgL m₀ ∧
-    ∀ idx < (extractPagePair L.io.pgL m₀).virtLen L.io.partner.side,
-      slotIoPairAt L.io.partner m₁ idx = slotIoPairAt L.io.partner m₀ idx
-
 private theorem frontier_fbPartHeavyStep (args : FbPartArgs) (dst : ℕ) (s : Memory.State)
     (hw : 0 < args.sysL.io.pgL.w) :
     ((Memory.spec 0).clientState s (fbPartHeavyStepProg (args, dst))).frontier = s.frontier := by
@@ -159,7 +153,10 @@ private structure PartInv (U V bBits slack maxT : ℕ) (hBkt : ℕ → ℕ)
   refines : PoolItemsRefines U V bBits hBkt fb.nSide (extractFallback args.sysL.mp t.mem).owner
     (slotIoPairAt args.sysL.io t.mem) s_abs
   low_eq : ∀ p < args.fbBase, slotIoPairAt args.sysL.io t.mem p = slotIoPairAt args.sysL.io s₀.mem p
-  partner_eq : PagedPreserved args.sysL s₀.mem t.mem
+  partner_eq : args.sysL.io.usePaged ≠ 0 →
+    extractPageUnperm args.sysL.io.pgL t.mem = extractPageUnperm args.sysL.io.pgL s₀.mem ∧
+    ∀ idx < (extractPagePair args.sysL.io.pgL s₀.mem).virtLen args.sysL.io.partner.side,
+      slotIoPairAt args.sysL.io.partner t.mem idx = slotIoPairAt args.sysL.io.partner s₀.mem idx
 
 private theorem partInv_step_valid {mp : BlockPoolLayout} {m₀ m₁ : ℕ → ℕ}
     {maxT tailLen dst src : ℕ} (hval : (extractFallback mp m₀).ValidWith maxT)
@@ -279,7 +276,11 @@ private theorem fbPartHeavyProg_spec {U V bBits w slack maxT count : ℕ} {hBkt 
         PoolItemsRefines U V bBits hBkt fb.nSide fb'.owner (slotIoPairAt args.sysL.io t.mem) s_abs ∧
         (∀ p < args.fbBase,
           slotIoPairAt args.sysL.io t.mem p = slotIoPairAt args.sysL.io s₀.mem p) ∧
-        PagedPreserved args.sysL s₀.mem t.mem := by
+        (args.sysL.io.usePaged ≠ 0 →
+          extractPageUnperm args.sysL.io.pgL t.mem = extractPageUnperm args.sysL.io.pgL s₀.mem ∧
+          ∀ idx < (extractPagePair args.sysL.io.pgL s₀.mem).virtLen args.sysL.io.partner.side,
+            slotIoPairAt args.sysL.io.partner t.mem idx =
+              slotIoPairAt args.sysL.io.partner s₀.mem idx) := by
   set fb := extractFallback args.sysL.mp s₀.mem
   unfold fbPartHeavyProg
   refine (Memory.FramedTriple.iterate (safe := FbPartStepPre) (c := 3 * args.tailLen + 93)
