@@ -2,6 +2,8 @@
 "use strict";
 
 window.CsfTrustCard = (() => {
+  const STANDARD_AXIOMS = new Set(["propext", "Classical.choice", "Quot.sound"]);
+
   function axiomBadgeSummary(ax) {
     if (!ax || ax.mode === "unverified") {
       return { text: "Axioms unverified", cls: "kt-pill-warn" };
@@ -9,13 +11,18 @@ window.CsfTrustCard = (() => {
     if (ax.mode === "cone_sorry") {
       return { text: "⚠ sorryAx in cone", cls: "kt-pill-crit" };
     }
-    if (ax.guarded && ax.axiom_free) {
-      return { text: "✓ Axiom-free (guarded)", cls: "kt-pill-good" };
-    }
-    if (ax.guarded && ax.choice_free) {
-      return { text: "✓ Choice-free (guarded)", cls: "kt-pill-good" };
-    }
     if (ax.guarded) {
+      const axs = ax.axioms || [];
+      const allStd = axs.every((a) => STANDARD_AXIOMS.has(a));
+      if (!allStd) {
+        return { text: "⚠ Non-standard axiom (guarded)", cls: "kt-pill-crit" };
+      }
+      if (ax.axiom_free) {
+        return { text: "✓ Axiom-free (guarded)", cls: "kt-pill-good" };
+      }
+      if (ax.choice_free) {
+        return { text: "✓ Choice-free (guarded)", cls: "kt-pill-good" };
+      }
       return { text: "✓ Standard axioms (guarded)", cls: "kt-pill-good" };
     }
     return { text: "✓ ≤ Standard 3 (Axioms.lean)", cls: "kt-pill-accent" };
@@ -60,7 +67,8 @@ window.CsfTrustCard = (() => {
     const bib = (ctx && ctx.bib) || {};
     const reviews = (ctx && ctx.reviews) || {};
     const fullMod = entry.module ? `CslibFrontier.${entry.module}` : "";
-    const srcHref = entry.module ? source(`${modPath(entry.module)}.lean`, entry.line || undefined) : "";
+    const lineNum = Number(entry.line) > 0 ? Math.trunc(Number(entry.line)) : 0;
+    const srcHref = entry.module ? source(`${modPath(entry.module)}.lean`, lineNum || undefined) : "";
     const apiHref = fullMod ? apiDecl(fullMod, entry.name) : "";
     const modHref = entry.module ? `modules.html#m=${encodeURIComponent(entry.module)}` : "";
     const resHref = entry.result_id ? `results.html#r=${encodeURIComponent(entry.result_id)}` : "";
@@ -78,9 +86,10 @@ window.CsfTrustCard = (() => {
       const listHtml = ax.axioms.length
         ? ax.axioms.map((a) => `<span class="kt-pill"><code>${esc(a)}</code></span>`).join("")
         : `<span class="kt-pill kt-pill-good">∅ No axioms</span>`;
-      const guardHref = ax.file ? source(ax.file, ax.line || undefined) : "";
+      const axLine = Number(ax.line) > 0 ? Math.trunc(Number(ax.line)) : 0;
+      const guardHref = ax.file ? source(ax.file, axLine || undefined) : "";
       const guardLink = guardHref
-        ? `<a href="${esc(guardHref)}"><code>${esc(ax.file)}${ax.line ? `#L${ax.line}` : ""}</code></a>`
+        ? `<a href="${esc(guardHref)}"><code>${esc(ax.file)}${axLine ? `#L${axLine}` : ""}</code></a>`
         : "";
       axiomBody =
         `<div class="kt-pill-row">${listHtml}</div>` +
@@ -167,7 +176,7 @@ window.CsfTrustCard = (() => {
     <div class="kt-decl-row">
       <code class="kt-decl-name">${esc(entry.name)}</code>
       <div class="kt-actions">
-        ${srcHref ? `<a class="kt-btn" href="${esc(srcHref)}">Source${entry.line ? ` #L${entry.line}` : ""}</a>` : ""}
+        ${srcHref ? `<a class="kt-btn" href="${esc(srcHref)}">Source${lineNum ? ` #L${lineNum}` : ""}</a>` : ""}
         ${apiHref ? `<a class="kt-btn" href="${esc(apiHref)}">API docs</a>` : ""}
         ${modHref ? `<a class="kt-btn" href="${esc(modHref)}">Module</a>` : ""}
         <button type="button" class="kt-btn" data-copy-snippet="${esc(copySnippet)}">Copy #check</button>

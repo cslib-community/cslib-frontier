@@ -3,7 +3,7 @@
 
 (() => {
   const { data, int, esc } = V;
-  V.header("Search");
+  V.header("Theorem search");
 
   const S = data.search || { summary: {}, entries: [], bib: {}, reviews: {}, areas: [] };
 
@@ -45,12 +45,14 @@
       }
       if (Array.isArray(axCode)) {
         const axs = axCode[0] || [];
+        const allStd = axs.every((a) => STD_AXIOMS.includes(a));
         return {
           mode: "guarded",
           axioms: axs,
           guarded: true,
+          standard: allStd,
           axiom_free: axs.length === 0,
-          choice_free: !axs.includes("Classical.choice"),
+          choice_free: allStd && !axs.includes("Classical.choice"),
           file: filePool[axCode[1]] || "",
           line: axCode[2] || 0,
         };
@@ -82,7 +84,7 @@
         doc: row[9] || "",
         topic: rm ? (rm[1] || "") : "",
         model: row[10] || "Mathematical",
-        review: rm ? (rm[2] || "recorded_located") : "original",
+        review: rm ? (rm[2] || "recorded_located") : "unregistered",
         original: rm ? Boolean(rm[3]) : false,
         locators_verified: rm ? Boolean(rm[4]) : false,
         sources: rm ? (rm[5] || []) : [],
@@ -159,8 +161,8 @@
       `${int(SUMMARY.axiom_free || 0)} axiom-free · ${int(SUMMARY.choice_free || 0)} choice-free`, "axiom:guarded"],
     ["Official test vectors", SUMMARY.with_vectors || 0,
       "linked to KAT / adversarial suites", "has:vectors"],
-    ["Non-vacuity & tightness", (SUMMARY.with_nonvacuity || 0) + (SUMMARY.with_counterexamples || 0),
-      `${int(SUMMARY.with_nonvacuity || 0)} non-vacuity · ${int(SUMMARY.with_counterexamples || 0)} counterexamples`, "has:nonvacuity"],
+    ["Non-vacuity & tightness", SUMMARY.with_witnesses != null ? SUMMARY.with_witnesses : (SUMMARY.with_nonvacuity || 0),
+      `${int(SUMMARY.with_nonvacuity || 0)} non-vacuity · ${int(SUMMARY.with_counterexamples || 0)} counterexamples`, "has:witnesses"],
   ];
   kpisEl.innerHTML = kpiSpecs.map(([label, val, note, token]) =>
     `<button type="button" class="card tile tile-link" data-kpi-token="${esc(token)}" style="text-align:left;cursor:pointer">` +
@@ -177,7 +179,7 @@
     matched: [],
   };
 
-  /** Parse structured query tokens (`area:`, `axiom:`, `has:`, `review:`, `model:`, `kind:`, `mod:`) + free terms. */
+  /** Parse structured query tokens (`area:`, `axiom:`, `has:`, `review:`, `model:"Word RAM"`, `kind:`, `mod:`) + free terms. */
   function parseQuery(raw) {
     const filters = {
       areas: [],
@@ -189,7 +191,7 @@
       mods: [],
     };
     const terms = [];
-    const tokens = (raw || "").trim().match(/"[^"]+"|\S+/g) || [];
+    const tokens = (raw || "").trim().match(/[A-Za-z]+:"[^"]+"|"[^"]+"|\S+/g) || [];
     for (const tok of tokens) {
       const colon = tok.indexOf(":");
       if (colon > 0 && !tok.startsWith('"')) {
@@ -212,18 +214,20 @@
 
   function matchAxiomFilter(rec, val) {
     const ax = rec.e.axiom || {};
+    const isStd = ax.mode === "audit_ceiling" || (ax.guarded && ax.standard !== false && rec.axiomsL.every((a) => ["propext", "classical.choice", "quot.sound"].includes(a)));
     if (val === "none" || val === "axiom-free" || val === "free" || val === "empty") {
       return Boolean(ax.guarded && ax.axiom_free);
     }
     if (val === "choice-free" || val === "constructive") {
-      return Boolean(ax.guarded && ax.choice_free);
+      return Boolean(ax.guarded && isStd && ax.choice_free);
     }
     if (val === "guarded") return Boolean(ax.guarded);
-    if (val === "standard") return ax.mode === "guarded" || ax.mode === "audit_ceiling";
+    if (val === "standard") return Boolean(isStd);
+    if (val === "non-standard" || val === "nonstandard") return Boolean(ax.guarded && !isStd);
     if (val === "sorry") return ax.mode === "cone_sorry";
-    if (val === "propext") return rec.axiomsL.includes("propext");
-    if (val === "choice" || val === "classical.choice") return rec.axiomsL.includes("classical.choice");
-    if (val === "quot" || val === "quot.sound") return rec.axiomsL.includes("quot.sound");
+    if (val === "propext") return Boolean(ax.guarded && rec.axiomsL.includes("propext"));
+    if (val === "choice" || val === "classical.choice") return Boolean(ax.guarded && rec.axiomsL.includes("classical.choice"));
+    if (val === "quot" || val === "quot.sound") return Boolean(ax.guarded && rec.axiomsL.includes("quot.sound"));
     return rec.axiomsL.some((a) => a.includes(val));
   }
 
@@ -232,6 +236,9 @@
     if (val === "nonvacuity" || val === "non-vacuity") return Boolean(rec.e.nonvacuity && rec.e.nonvacuity.length);
     if (val === "counterexample" || val === "counterexamples" || val === "tightness") {
       return Boolean(rec.e.counterexamples && rec.e.counterexamples.length);
+    }
+    if (val === "witnesses" || val === "witness") {
+      return Boolean((rec.e.nonvacuity && rec.e.nonvacuity.length) || (rec.e.counterexamples && rec.e.counterexamples.length));
     }
     if (val === "sources" || val === "source" || val === "citation") return Boolean(rec.e.sources && rec.e.sources.length);
     if (val === "sig" || val === "signature") return Boolean(rec.e.sig);
@@ -290,7 +297,11 @@
     state.sel = entryIdx;
     window.CsfTrustCard.mount(detailEl, ENTRIES[entryIdx], { bib: S.bib, reviews: S.reviews });
     resultsEl.querySelectorAll(".search-hit").forEach((btn) => {
-      btn.setAttribute("aria-selected", String(Number(btn.dataset.idx) === entryIdx));
+      const isSel = Number(btn.dataset.idx) === entryIdx;
+      btn.setAttribute("aria-selected", String(isSel));
+      if (isSel && updateUrl && typeof btn.scrollIntoView === "function") {
+        btn.scrollIntoView({ block: "nearest" });
+      }
     });
     if (updateUrl) pushHash();
   }
@@ -314,6 +325,12 @@
 
     state.matched = hits;
     const totalPages = Math.max(1, Math.ceil(hits.length / PAGE_SIZE));
+    if (state.sel != null) {
+      const selPos = hits.findIndex((h) => h.rec.idx === state.sel);
+      if (selPos >= 0 && !updateUrl) {
+        state.page = Math.floor(selPos / PAGE_SIZE);
+      }
+    }
     if (state.page >= totalPages) state.page = 0;
 
     statsEl.textContent = `${int(hits.length)} matching ${hits.length === 1 ? "theorem" : "theorems"} out of ${int(ENTRIES.length)}`;

@@ -118,6 +118,16 @@ class SearchDataUnitTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             repo = Path(tmpdir)
             self._make_fixture_repo(repo)
+            # Add an unrelated earlier `/-- info: ... -/` comment before a single-line guard
+            # and verify bare tail names do NOT leak onto unrelated theorems.
+            _write(
+                repo,
+                "CslibFrontierTests/SingleLineGuard.lean",
+                "/-- info: some unrelated comment -/\n"
+                "example : True := trivial\n"
+                "/-- info: 'Cslib.Demo.single_line_thm' depends on axioms: [propext] -/\n"
+                "#guard_msgs in #print axioms single_line_thm\n",
+            )
             guards = sd.scan_axiom_guards(repo)
             self.assertIn("Cslib.Algorithms.Demo.sort_id", guards)
             self.assertEqual(guards["Cslib.Algorithms.Demo.sort_id"]["axioms"], [])
@@ -130,6 +140,13 @@ class SearchDataUnitTests(unittest.TestCase):
                 guards["Cslib.Algorithms.Demo.sort_quot"]["axioms"],
                 ["propext", "Quot.sound"],
             )
+            self.assertIn("Cslib.Demo.single_line_thm", guards)
+            self.assertEqual(guards["Cslib.Demo.single_line_thm"]["axioms"], ["propext"])
+            # Bare tail names and unqualified printed IDs must NOT match unrelated declarations.
+            self.assertNotIn("sort_id", guards)
+            self.assertNotIn("single_line_thm", guards)
+            self.assertIsNone(sd._lookup_axiom_guard(guards, "Cslib.Other.sort_id"))
+            self.assertIsNone(sd._lookup_axiom_guard(guards, "Cslib.Other.single_line_thm"))
 
     def test_build_search_data_populates_trust_card_fields(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -159,12 +176,16 @@ class SearchDataUnitTests(unittest.TestCase):
 
             sort_id = by_name["Cslib.Algorithms.Demo.sort_id"]
             self.assertTrue(sort_id["axiom"]["guarded"])
+            self.assertTrue(sort_id["axiom"]["standard"])
             self.assertTrue(sort_id["axiom"]["axiom_free"])
             self.assertTrue(sort_id["axiom"]["choice_free"])
             self.assertEqual(sort_id["axiom"]["axioms"], [])
+            self.assertEqual(sort_id["review"], "unregistered")
+            self.assertIn("unregistered", data["reviews"])
 
             sort_quot = by_name["Cslib.Algorithms.Demo.sort_quot"]
             self.assertTrue(sort_quot["axiom"]["guarded"])
+            self.assertTrue(sort_quot["axiom"]["standard"])
             self.assertFalse(sort_quot["axiom"]["axiom_free"])
             self.assertTrue(sort_quot["axiom"]["choice_free"])
             self.assertEqual(sort_quot["axiom"]["axioms"], ["propext", "Quot.sound"])
@@ -176,6 +197,12 @@ class SearchDataUnitTests(unittest.TestCase):
             self.assertGreaterEqual(summary["with_vectors"], 1)
             self.assertGreaterEqual(summary["with_nonvacuity"], 1)
             self.assertGreaterEqual(summary["with_counterexamples"], 1)
+            # Union count must never double-count entries carrying both non-vacuity and counterexamples.
+            self.assertEqual(summary["with_witnesses"], 2)
+            self.assertLess(
+                summary["with_witnesses"],
+                summary["with_nonvacuity"] + summary["with_counterexamples"],
+            )
 
     def test_write_search_page_escapes_script_tags_and_copies_assets(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -199,13 +226,23 @@ class SearchDataUnitTests(unittest.TestCase):
                 any("</script>" in rm[0] for rm in parsed["search"]["res_pool"].values())
             )
 
-    def test_cone_sorry_overrides_axiom_ceiling_honestly(self) -> None:
+    def test_cone_sorry_and_nonstandard_guarded_axioms_are_flagged(self) -> None:
         info = sd._build_axiom_info(
             "Cslib.Demo.thm", {}, has_global_audit=True, cone_sorry=True
         )
         self.assertEqual(info["mode"], "cone_sorry")
         self.assertEqual(info["axioms"], ["sorryAx"])
         self.assertFalse(info["guarded"])
+        self.assertFalse(info["standard"])
+
+        nonstd = sd._build_axiom_info(
+            "Cslib.Demo.bad",
+            {"Cslib.Demo.bad": {"name": "Cslib.Demo.bad", "axioms": ["Lean.ofReduceBool"], "file": "T.lean", "line": 3}},
+            has_global_audit=True,
+        )
+        self.assertTrue(nonstd["guarded"])
+        self.assertFalse(nonstd["standard"])
+        self.assertFalse(nonstd["choice_free"])
 
     def test_compact_payload_preserves_all_entries_and_trust_evidence(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -258,7 +295,7 @@ class SearchFrontendContractTests(unittest.TestCase):
         self.assertIn("window.CsfTrustCard", trust_js)
         for fn in ("renderCompactPills", "renderHtml", "mount"):
             self.assertIn(fn, trust_js)
-        self.assertIn('["search.html", "Search"]', viz_js)
+        self.assertIn('["search.html", "Theorem search"]', viz_js)
 
 
 class SearchRealRepoSmokeTests(unittest.TestCase):

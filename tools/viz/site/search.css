@@ -109,6 +109,10 @@
   .search-split {
     grid-template-columns: 1fr;
   }
+  .search-detail-pane {
+    position: static;
+    max-height: none;
+  }
 }
 
 .search-list-pane {
@@ -204,8 +208,8 @@
 
 .search-detail-pane {
   position: sticky;
-  top: calc(var(--viz-bar-h, 54px) + 12px);
-  max-height: calc(100vh - var(--viz-bar-h, 54px) - 28px);
+  top: calc(var(--csf-bar-h, 0px) + var(--viz-bar-h, 54px) + 12px);
+  max-height: calc(100vh - var(--csf-bar-h, 0px) - var(--viz-bar-h, 54px) - 28px);
   overflow-y: auto;
 }
 

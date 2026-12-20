@@ -15,16 +15,18 @@ Computes the searchable theorem and declaration index using Python 3.11+ standar
     with exact Lean type signatures, docstrings, module paths, areas, topics, citations,
     and honest primary-source review classifications.
   - Guarded per-theorem axiom footprints parsed from `#guard_msgs ... in #print axioms ...`
-    blocks across `CslibFrontierTests/**/*.lean`, alongside the global standard-three ceiling
-    audited by `CslibFrontierTests/Axioms.lean` (`propext`, `Classical.choice`, `Quot.sound`).
+    blocks across `CslibFrontierTests/**/*.lean` (matched strictly by exact fully qualified
+    constant name), alongside the global standard-three ceiling audited by
+    `CslibFrontierTests/Axioms.lean` (`propext`, `Classical.choice`, `Quot.sound`).
   - Official test-vector coverage from `CslibFrontierTests/Crypto/Vectors/`,
-    `CslibFrontierTests/Crypto/AdversarialVectors/`, `*Vectors*.lean`, and `results/standards-*.md`.
+    `CslibFrontierTests/Crypto/AdversarialVectors/`, `*Vectors*.lean`, and verified vector
+    test suites in `results/standards-*.md`.
   - Non-vacuity and tightness counterexample links from `CslibFrontierTests/NonVacuity.lean`,
-    `*Nonvacuity*.lean`, `*Counterexample*.lean`, `assumptions.md`, and focused subsystem tests.
+    `*Nonvacuity*.lean`, `*Counterexample*.lean`, and focused subsystem tests.
 
 Renders `tools/viz/site/search.html` into `<out>/search.html` with CSP-safe embedded JSON
-(and emits `<out>/search-data.json` plus `search.js`, `trust-card.js`, `search.css`, `viz.css`,
-and `viz.js`), so the page works identically on static hosts (`cslib.io`) and opened from disk.
+(plus `search.js`, `trust-card.js`, `search.css`, `viz.css`, and `viz.js`), so the page works
+identically on static hosts (`cslib.io`) and opened from disk.
 """
 
 from __future__ import annotations
@@ -47,6 +49,7 @@ for _p in (str(HERE), str(TOOLS_DIR), str(SCRIPTS_DIR)):
         sys.path.insert(0, _p)
 
 import history as h  # noqa: E402
+import lean_census as lc  # noqa: E402
 import repo_meta as rm  # noqa: E402
 import results_registry as registry  # noqa: E402
 import standards as standards_mod  # noqa: E402
@@ -55,10 +58,13 @@ ASSETS = HERE / "site"
 DEFAULT_REPO_URL = "https://github.com/cslib-community/cslib-frontier"
 SITE_AREAS = [*h.AREAS, h.OTHER]
 STANDARD_AXIOMS: tuple[str, ...] = ("propext", "Classical.choice", "Quot.sound")
+STANDARD_AXIOM_SET = frozenset(STANDARD_AXIOMS)
 DATA_PLACEHOLDER = "<!-- CSLIB_SEARCH_DATA -->"
 
+# Matches a single `/-- info: ... -/` docstring (never crossing `-/` into an earlier comment)
+# immediately preceding `#guard_msgs ... in #print axioms <ident>` (single-line or multi-line).
 _GUARDED_AXIOM_RE = re.compile(
-    r"/--\s*(info:.*?)-/\s*#guard_msgs(?:\s*\([^)]*\))?\s+in\s*\n[ \t]*#print\s+axioms\s+([^\s\n]+)",
+    r"/--\s*(info:(?:(?!-/).)*?)-/\s*#guard_msgs(?:\s*\([^)]*\))?\s+in\s+#print\s+axioms\s+([^\s\n]+)",
     re.S,
 )
 _AXIOM_DECL_RE = re.compile(r"info:\s*'([^']+)'")
@@ -68,7 +74,7 @@ _IMPORT_LINE_RE = re.compile(
     re.M,
 )
 _VECTOR_HINT_RE = re.compile(
-    r"\b(?:test vectors?|known-answer|kat|wycheproof|cavp|fips\s+\d+|rfc\s+\d+)\b",
+    r"\b(?:test vectors?|known-answer|kat|wycheproof|cavp)\b",
     re.I,
 )
 _NONVACUITY_HINT_RE = re.compile(
@@ -80,6 +86,7 @@ _COUNTEREXAMPLE_HINT_RE = re.compile(
     re.I,
 )
 _REVIEW_TEST_PATH_RE = re.compile(r"\b(CslibFrontierTests/[A-Za-z0-9_./-]+\.lean)\b")
+_SHARED_INFRA_PREFIXES = ("Init", "Tactic.", "Foundations.")
 _SIG_MAX_CHARS = 520
 _DOC_MAX_CHARS = 320
 
@@ -137,16 +144,15 @@ def resolve_repo_root(hint: Path) -> Path:
 def scan_axiom_guards(repo: Path) -> dict[str, dict]:
     """Scan `#guard_msgs ... in #print axioms ...` blocks across `CslibFrontierTests/`.
 
-    Returns a mapping keyed by both the exact fully qualified constant name from the guarded
-    `info:` block and (when unambiguous) the printed identifier, storing:
-    `{"name": full_name, "axioms": [...], "file": rel_path, "line": line_1based}`.
+    Keys strictly by the exact fully qualified constant name printed inside the guarded
+    `info: '<FullName>' ...` block (never indexing ambiguous bare tail names or unqualified
+    `#print axioms` shorthands, so unrelated theorems can never inherit another declaration's
+    axiom badge).
     """
     tdir = repo / "CslibFrontierTests"
     if not tdir.is_dir():
         return {}
     by_full: dict[str, dict] = {}
-    tail_counts: Counter[str] = Counter()
-    tail_records: dict[str, dict] = {}
 
     for path in sorted(tdir.rglob("*.lean")):
         try:
@@ -158,9 +164,12 @@ def scan_axiom_guards(repo: Path) -> dict[str, dict]:
         rel = path.relative_to(repo).as_posix()
         for match in _GUARDED_AXIOM_RE.finditer(text):
             info = match.group(1)
-            printed_id = match.group(2).strip()
             dm = _AXIOM_DECL_RE.search(info)
-            full_name = dm.group(1).strip() if dm else printed_id
+            if not dm:
+                continue
+            full_name = dm.group(1).strip()
+            if not full_name:
+                continue
             if "does not depend on any axioms" in info:
                 axioms: list[str] = []
             else:
@@ -175,18 +184,7 @@ def scan_axiom_guards(repo: Path) -> dict[str, dict]:
                 "file": rel,
                 "line": line,
             }
-            # Prefer dedicated test files over `Axioms.lean` only if not already set; first wins
-            # deterministically since paths are sorted.
             by_full.setdefault(full_name, rec)
-            if printed_id and printed_id != full_name:
-                by_full.setdefault(printed_id, rec)
-            tail = full_name.rsplit(".", 1)[-1]
-            tail_counts[tail] += 1
-            tail_records[tail] = rec
-
-    for tail, count in tail_counts.items():
-        if count == 1 and tail not in by_full:
-            by_full[tail] = tail_records[tail]
     return by_full
 
 
@@ -199,6 +197,16 @@ def _classify_test_modes(text: str) -> list[str]:
     if "rfl" in text and "decide" not in modes:
         modes.append("rfl")
     return modes
+
+
+def _is_domain_relevant_import(test_rel: str, short_mod: str, mirror: str) -> bool:
+    """Avoid attributing domain-specific test evidence to shared `Init`/`Tactic`/`Foundations` imports."""
+    if short_mod == mirror:
+        return True
+    test_area = test_rel.removeprefix("CslibFrontierTests/").split("/", 1)[0]
+    if test_area not in {"Foundations", "Tactic"} and short_mod.startswith(_SHARED_INFRA_PREFIXES):
+        return False
+    return True
 
 
 def scan_test_evidence(
@@ -249,7 +257,6 @@ def scan_test_evidence(
             target_mods: list[str] = []
             if mirror in lib_short_mods:
                 target_mods.append(mirror)
-            # Allow `NonVacuity.lean` and centralized vector files to fan out wider than ordinary tests.
             is_central_nv = rel == "CslibFrontierTests/NonVacuity.lean" or "nonvacuit" in low
             is_central_vec = (
                 "/vectors/" in low
@@ -259,7 +266,11 @@ def scan_test_evidence(
             max_imps = 80 if (is_central_nv or is_central_vec) else 25
             if len(imps) <= max_imps:
                 for sm in imps:
-                    if sm in lib_short_mods and sm not in target_mods:
+                    if (
+                        sm in lib_short_mods
+                        and sm not in target_mods
+                        and _is_domain_relevant_import(rel, sm, mirror)
+                    ):
                         target_mods.append(sm)
             if not target_mods:
                 continue
@@ -286,7 +297,8 @@ def scan_test_evidence(
                 for sm in target_mods:
                     _add(counterexamples_by_mod, seen_ce, sm, item)
 
-    # Supplement official test-vector mappings from `results/standards-*.md` catalog rows.
+    # Supplement official test-vector mappings from `results/standards-*.md` strictly for files
+    # that are vector/KAT suites (never tagging generic security-game tests as vectors).
     for std in (standards_payload or {}).get("standards") or []:
         badges = set(std.get("badges") or ())
         tests = [t for t in (std.get("tests") or []) if isinstance(t, str)]
@@ -296,6 +308,21 @@ def scan_test_evidence(
         spec_id = str(std.get("spec_id") or std.get("id") or "Standard")
         for tpath in tests:
             if not tpath.endswith(".lean"):
+                continue
+            low_tp = tpath.lower()
+            is_vec_file = "vector" in low_tp or "kat" in low_tp
+            if not is_vec_file:
+                tp = repo / tpath
+                if tp.is_file():
+                    try:
+                        is_vec_file = bool(
+                            _VECTOR_HINT_RE.search(
+                                tp.read_text(encoding="utf-8", errors="replace")[:4500]
+                            )
+                        )
+                    except OSError:
+                        is_vec_file = False
+            if not is_vec_file:
                 continue
             item = {
                 "path": tpath,
@@ -310,18 +337,14 @@ def scan_test_evidence(
     return dict(vectors_by_mod), dict(nonvacuity_by_mod), dict(counterexamples_by_mod)
 
 
-def _lookup_axiom_guard(
-    guards: dict[str, dict], decl_name: str
-) -> dict | None:
+def _lookup_axiom_guard(guards: dict[str, dict], decl_name: str) -> dict | None:
+    """Look up an exact fully qualified declaration name in `guards` (no bare-tail fallback)."""
     if decl_name in guards:
         return guards[decl_name]
     if decl_name.startswith("CslibFrontier."):
         alt = "Cslib." + decl_name[len("CslibFrontier.") :]
         if alt in guards:
             return guards[alt]
-    tail = decl_name.rsplit(".", 1)[-1]
-    if tail in guards:
-        return guards[tail]
     return None
 
 
@@ -338,6 +361,7 @@ def _build_axiom_info(
             "mode": "cone_sorry",
             "axioms": ["sorryAx"],
             "guarded": False,
+            "standard": False,
             "axiom_free": False,
             "choice_free": False,
             "file": "",
@@ -346,12 +370,14 @@ def _build_axiom_info(
     guard = _lookup_axiom_guard(guards, decl_name)
     if guard is not None:
         axs = list(guard["axioms"])
+        all_std = all(a in STANDARD_AXIOM_SET for a in axs)
         return {
             "mode": "guarded",
             "axioms": axs,
             "guarded": True,
+            "standard": all_std,
             "axiom_free": len(axs) == 0,
-            "choice_free": "Classical.choice" not in axs,
+            "choice_free": all_std and ("Classical.choice" not in axs),
             "file": guard["file"],
             "line": guard["line"],
         }
@@ -360,6 +386,7 @@ def _build_axiom_info(
             "mode": "audit_ceiling",
             "axioms": list(STANDARD_AXIOMS),
             "guarded": False,
+            "standard": True,
             "axiom_free": False,
             "choice_free": False,
             "file": "CslibFrontierTests/Axioms.lean",
@@ -369,6 +396,7 @@ def _build_axiom_info(
         "mode": "unverified",
         "axioms": [],
         "guarded": False,
+        "standard": False,
         "axiom_free": False,
         "choice_free": False,
         "file": "",
@@ -382,9 +410,11 @@ def _collect_source_results_payload(
     bib_all: dict[str, dict],
     tests_map: dict[str, list[str]],
     all_assumptions: list[dict],
+    reg_src: dict[str, dict] | None = None,
 ) -> dict:
     """Build a compact results payload directly from source when `pages.build` did not pass one."""
-    raw = registry.collect_from_source(repo)
+    raw = lc.registered_results(repo) if lc.registry_available() else registry.collect_from_source(repo)
+    reg_src = reg_src if reg_src is not None else rm.scan_registry_sources(repo)
     extractor = rm.TheoremExtractor(repo, lib_index)
     out_results: list[dict] = []
     cited_bib: dict[str, dict] = {}
@@ -393,19 +423,20 @@ def _collect_source_results_payload(
         rid = str(r.get("id") or "")
         if not rid:
             continue
-        hint_mods = [
-            m.removeprefix("CslibFrontier.")
-            for m in (r.get("imported_modules") or ())
-            if isinstance(m, str)
+        src_meta = reg_src.get(rid) or {}
+        # Keep full `CslibFrontier.*` module names so `lib_index.resolve_decl` matches cleanly.
+        full_hints = [
+            m for m in (src_meta.get("file_imports") or r.get("candidate_modules") or ())
+            if isinstance(m, str) and m.startswith("CslibFrontier.")
         ]
-        opens = list(r.get("opens") or ())
+        opens = list(src_meta.get("opens") or ())
         resolved_thms: list[list[str]] = []
         thm_details: list[dict] = []
         inferred_mod = str(r.get("module") or "").removeprefix("CslibFrontier.")
         for raw_t in r.get("theorems") or []:
             t_name = str(raw_t)
             t_mod = ""
-            res = lib_index.resolve_decl(t_name, hint_mods, opens)
+            res = lib_index.resolve_decl(t_name, full_hints, opens)
             if res:
                 t_mod, t_name, _ = res
             elif inferred_mod:
@@ -417,7 +448,9 @@ def _collect_source_results_payload(
                 thm_details.append(extractor.extract(t_name, t_mod))
             else:
                 thm_details.append({"name": t_name, "module": ""})
-        short_mod = inferred_mod
+        short_mod = inferred_mod or (
+            full_hints[0].removeprefix("CslibFrontier.") if len(full_hints) == 1 else ""
+        )
         area = (
             h.area_of(f"CslibFrontier/{short_mod.replace('.', '/')}.lean")
             if short_mod
@@ -487,23 +520,29 @@ def _extract_review_test_links(
     nv_list: list[dict],
     ce_list: list[dict],
 ) -> tuple[list[dict], list[dict]]:
-    """Capture explicit `CslibFrontierTests/...` non-vacuity/counterexample files in review notes."""
+    """Capture explicit `CslibFrontierTests/...` non-vacuity/counterexample files in review notes.
+
+    Checks keywords strictly within the local sentence/clause around each path mention rather
+    than applying note-wide keywords to unrelated test paths.
+    """
     if not review_note:
         return nv_list, ce_list
     out_nv = list(nv_list)
     out_ce = list(ce_list)
     nv_paths = {x["path"] for x in out_nv}
     ce_paths = {x["path"] for x in out_ce}
-    low_note = review_note.lower()
     for match in _REVIEW_TEST_PATH_RE.finditer(review_note):
         rel = match.group(1)
         if not (repo / rel).is_file():
             continue
         low_rel = rel.lower()
-        if ("nonvacuit" in low_rel or "non-vacuit" in low_note or "nonvacuit" in low_note) and rel not in nv_paths:
+        win_start = max(0, match.start() - 90)
+        win_end = min(len(review_note), match.end() + 60)
+        local_ctx = review_note[win_start:win_end].lower()
+        if ("nonvacuit" in low_rel or _NONVACUITY_HINT_RE.search(local_ctx)) and rel not in nv_paths:
             out_nv.append({"path": rel, "kind": "nonvacuity", "label": "Non-vacuity (review)"})
             nv_paths.add(rel)
-        if ("counterexample" in low_rel or "counterexample" in low_note or "tightness" in low_note) and rel not in ce_paths:
+        if ("counterexample" in low_rel or _COUNTEREXAMPLE_HINT_RE.search(local_ctx)) and rel not in ce_paths:
             out_ce.append({"path": rel, "kind": "counterexample", "label": "Counterexample (review)"})
             ce_paths.add(rel)
     return out_nv, out_ce
@@ -536,10 +575,11 @@ def build_search_data(
         (ctx or {}).get("tests") or rm.scan_tests(repo, lib_short_mods)
     )
     all_assumptions: list[dict] = (ctx or {}).get("assumptions") or rm.parse_assumptions(repo)
+    reg_src: dict[str, dict] | None = (ctx or {}).get("reg_src")
 
     if results_payload is None:
         results_payload = _collect_source_results_payload(
-            repo, lib_index, bib_all, tests_map, all_assumptions
+            repo, lib_index, bib_all, tests_map, all_assumptions, reg_src=reg_src
         )
 
     if standards_payload is None:
@@ -563,20 +603,6 @@ def build_search_data(
     )
     extractor = rm.TheoremExtractor(repo, lib_index)
 
-    # Index assumptions' explicit non-vacuity files by short module mentions.
-    ass_nv_by_mod: dict[str, list[dict]] = defaultdict(list)
-    for ass in all_assumptions:
-        nv_file = ass.get("nonvacuity_file")
-        if not nv_file or not (repo / nv_file).is_file():
-            continue
-        mod = str(ass.get("module") or "").removeprefix("CslibFrontier.")
-        if mod:
-            ass_nv_by_mod[mod].append({
-                "path": nv_file,
-                "kind": "nonvacuity",
-                "label": f"{ass.get('name', 'Assumption')} non-vacuity",
-            })
-
     entries: list[dict] = []
     seen_decl_keys: set[tuple[str, str]] = set()
     used_bib: dict[str, dict] = {}
@@ -590,7 +616,7 @@ def build_search_data(
         elif bk in bib_all:
             used_bib[bk] = bib_all[bk]
 
-    # 1. Index every theorem from every registered headline result (highest trust & richness).
+    # 1. Index every theorem from every registered headline result.
     registered_results_count = 0
     for r in results_payload.get("results") or []:
         rid = str(r.get("id") or "")
@@ -653,14 +679,10 @@ def build_search_data(
             if not vectors and res_mod and res_mod != short_mod:
                 vectors = list(vec_by_mod.get(res_mod, ()))
             nv_links = list(nv_by_mod.get(short_mod, ()))
-            for extra_nv in ass_nv_by_mod.get(short_mod, ()):
-                if all(x["path"] != extra_nv["path"] for x in nv_links):
-                    nv_links.append(extra_nv)
             ce_links = list(ce_by_mod.get(short_mod, ()))
             nv_links, ce_links = _extract_review_test_links(
                 review_note, repo, nv_links, ce_links
             )
-            # Also include non-vacuity files listed directly in `r["tests"]`.
             for tf in r.get("tests") or []:
                 low_tf = str(tf).lower()
                 if "nonvacuit" in low_tf and all(x["path"] != tf for x in nv_links):
@@ -709,11 +731,9 @@ def build_search_data(
             entries.append(entry)
 
     # 2. Index every `#guard_msgs in #print axioms`-guarded library declaration not yet indexed,
-    #    plus key public declarations from modules with test vectors, non-vacuity, or counterexamples.
+    #    plus key public declarations from evidence-backed modules and cross-area breadth headlines.
     extra_candidates: list[tuple[int, str, str, str, int]] = []
     for full_name, rec in sorted(axiom_guards.items()):
-        if rec["name"] != full_name:
-            continue
         info = lib_index.decl_map.get(full_name)
         if not info:
             continue
@@ -721,17 +741,14 @@ def build_search_data(
         short_mod = full_mod.removeprefix("CslibFrontier.")
         if (short_mod, full_name) in seen_decl_keys:
             continue
-        # Priority 0: explicit `#print axioms` guard in tests.
         extra_candidates.append((0, short_mod, full_name, kind_code, line_no))
 
-    # Priority 1: headline declarations of modules with official test vectors, non-vacuity, or counterexamples.
     evidence_mods = sorted(set(vec_by_mod) | set(nv_by_mod) | set(ce_by_mod))
     for short_mod in evidence_mods:
         for decl_name, kind_code, line_no in lib_index.mod_headlines.get(short_mod, ())[:3]:
             if (short_mod, decl_name) not in seen_decl_keys:
                 extra_candidates.append((1, short_mod, decl_name, kind_code, line_no))
 
-    # Priority 2: one headline declaration per remaining module across areas (breadth cap).
     for short_mod in sorted(lib_short_mods):
         hls = lib_index.mod_headlines.get(short_mod, ())
         if not hls:
@@ -743,9 +760,10 @@ def build_search_data(
     extra_candidates.sort(key=lambda item: (item[0], item[1], item[4], item[2]))
     kind_label = {"t": "theorem", "d": "def", "a": "def", "s": "def", "c": "def", "i": "def"}
 
-    added_extra = 0
+    # Track Priority-2 breadth quota independently so Priority-1 evidence modules cannot starve it.
+    added_prio2 = 0
     for prio, short_mod, decl_name, kind_code, line_no in extra_candidates:
-        if prio >= 2 and added_extra >= max_extra_decls:
+        if prio >= 2 and added_prio2 >= max_extra_decls:
             continue
         if (short_mod, decl_name) in seen_decl_keys:
             continue
@@ -768,7 +786,8 @@ def build_search_data(
             cone_sorry=False,
         )
         seen_decl_keys.add((short_mod, decl_name))
-        added_extra += 1
+        if prio >= 2:
+            added_prio2 += 1
         entries.append({
             "id": f"decl:{short_mod}:{decl_name}",
             "kind": kind_label.get(kind_code, "theorem"),
@@ -782,10 +801,14 @@ def build_search_data(
             "doc": doc,
             "topic": "",
             "model": model,
-            "review": "original",
+            "review": "unregistered",
             "original": False,
             "locators_verified": False,
-            "kernel": "guarded" if axiom_info["guarded"] else "audited",
+            "kernel": (
+                "guarded"
+                if axiom_info["guarded"]
+                else ("audited" if has_global_audit else "unverified")
+            ),
             "axiom": axiom_info,
             "sources": [],
             "vectors": list(vec_by_mod.get(short_mod, ())),
@@ -805,31 +828,35 @@ def build_search_data(
         "with_vectors": sum(1 for e in entries if e.get("vectors")),
         "with_nonvacuity": sum(1 for e in entries if e.get("nonvacuity")),
         "with_counterexamples": sum(1 for e in entries if e.get("counterexamples")),
+        "with_witnesses": sum(
+            1 for e in entries if e.get("nonvacuity") or e.get("counterexamples")
+        ),
         "has_global_axiom_audit": has_global_audit,
         "area_counts": {a: area_counts[a] for a in SITE_AREAS if area_counts[a]},
         "review_counts": dict(sorted(review_counts.items())),
+    }
+
+    reviews_meta = {k: {"label": lbl, "desc": desc} for k, lbl, desc in rm.REVIEW_LEVELS}
+    reviews_meta["unregistered"] = {
+        "label": "Library declaration",
+        "desc": (
+            "Direct Lean declaration in CslibFrontier/ (not a separate CslibFrontierResults/ "
+            "entry; inspect the linked source file and module docstring for provenance)."
+        ),
     }
 
     return {
         "schema_version": 1,
         "summary": summary,
         "areas": [a for a in SITE_AREAS if area_counts[a]],
-        "reviews": {
-            k: {"label": lbl, "desc": desc}
-            for k, lbl, desc in rm.REVIEW_LEVELS
-        },
+        "reviews": reviews_meta,
         "bib": used_bib,
         "entries": entries,
     }
 
 
 def compact_search_payload(data: dict) -> dict:
-    """Losslessly compact a `build_search_data()` dict via string/object interning for HTML embedding.
-
-    Deduplicates repeated result metadata (`title`, `sources`, `review_note`), test-evidence
-    records (`vectors`, `nonvacuity`, `counterexamples`), axiom guard file paths, and default
-    `audit_ceiling` payloads, shrinking `search.html` ~4x while remaining 100% lossless.
-    """
+    """Losslessly compact a `build_search_data()` dict via string/object interning for HTML embedding."""
     test_pool: list[list] = []
     test_idx: dict[tuple, int] = {}
     file_pool: list[str] = []
@@ -864,18 +891,14 @@ def compact_search_payload(data: dict) -> dict:
     def _encode_axiom(ax: dict) -> object:
         mode = ax.get("mode", "unverified")
         if mode == "audit_ceiling":
-            return 0  # Default global `CslibFrontierTests/Axioms.lean` ceiling.
+            return 0
         if mode == "unverified":
             return 1
         if mode == "cone_sorry":
             return 2
-        # Guarded: [axioms_list, file_idx, line]
         return [list(ax.get("axioms") or ()), _intern_file(ax.get("file", "")), int(ax.get("line") or 0)]
 
     compact_entries: list[list] = []
-    # Column layout per entry:
-    # [0:id, 1:kind, 2:name, 3:title_or_empty_if_res, 4:result_id, 5:area, 6:mod_idx, 7:line,
-    #  8:sig, 9:doc, 10:model, 11:kernel, 12:ax_code, 13:vec_idxs, 14:nv_idxs, 15:ce_idxs]
     for e in data.get("entries") or ():
         rid = e.get("result_id") or ""
         if rid and rid not in res_pool:
