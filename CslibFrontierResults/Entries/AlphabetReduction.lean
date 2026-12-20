@@ -1,0 +1,33 @@
+/-
+Copyright (c) 2026 András Z. Salamon. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: András Z. Salamon, Michael Wehar
+-/
+
+module
+-- upstream: local-only (result registry collection)
+import CslibFrontierResults.Registry
+import CslibFrontier.Computability.Machines.Turing.MultiTape.AlphabetReduction
+
+/-! # Collected results: alphabet reduction for multitape Turing machines -/
+
+register_result "multitape-alphabet-reduction" where
+  title := "Alphabet reduction: a k-tape machine over Γ is simulated by a binary k-tape machine \
+    in 3⌈log₂ |Γ|⌉ times the time"
+  topic := "time complexity"
+  sources := [
+    { paper := AroraBarak07, theorem := "Claim 1.8",
+      locator := "Web draft 2007-01-08, Section 1.2.2, printed p. 19 (p1.9); PDF p. 35" }
+  ]
+  theorems := [Turing.MultiTapeTM.ComputableInTimeAndSpace.of_finite_alphabet]
+  corollaries := [Turing.MultiTapeTM.alphabetReduce_runFrom,
+    Turing.MultiTapeTM.ComputesInTimeAndSpace.alphabetReduce]
+  review := .recorded
+  scope := "Deterministic machine tm : Turing.MultiTapeTM k Γ Q (read-only input tape, k two-way \
+    work tapes, write-only output tape) with finite Γ and Q, computing f on inputs and outputs \
+    given by binary encodings and embedded in Γ by ι : Bool ↪ Γ, within time t a. The simulator \
+    has k work tapes over Bool, reads the input unencoded, and computes f within \
+    3 * Nat.clog 2 (card Γ) * t a steps and k * (3 * Nat.clog 2 (card Γ) * t a + 1) work \
+    cells. The source states f : {0,1}* → {0,1} with T time-constructible and the bound \
+    4⌈log |Γ|⌉T over {0,1,□,▷}; native tapes are infinite in both directions, so no start \
+    symbol is needed, and neither the Boolean range nor constructibility is assumed."

@@ -21,11 +21,12 @@ per step, where `w = ⌈log₂ |Γ|⌉` is the width of a binary block code for 
 (`Turing.MultiTapeTM.alphabetReduce`). The simulator reads the same input unencoded, and emits
 `ι⁻¹` of each output symbol of the original machine in the image of `ι`.
 
-This is the alphabet reduction of [Arora and Barak, Claim 1.5][AroraBarak09] (Lemma 1.8 of the
-2007 draft): a `k`-tape machine over `Γ` computing `f` in time `T` is simulated by a `k`-tape
-machine over `{0, 1, □, ▷}` in time `4 ⌈log |Γ|⌉ T`. **Deviations.** The tapes here are infinite
-in both directions, so no start symbol `▷` is needed and the simulator's alphabet is `{0, 1, □}`;
-the time bound is `3 ⌈log₂ |Γ|⌉ T`, within the source's.
+This is the alphabet reduction of [Arora and Barak, Claim 1.8][AroraBarak07]: a `k`-tape machine
+over `Γ` computing `f : {0, 1}* → {0, 1}` in time `T` (time-constructible) is simulated by a
+`k`-tape machine over `{0, 1, □, ▷}` in time `4 ⌈log |Γ|⌉ T`. **Deviations.** The tapes here are
+infinite in both directions, so no start symbol `▷` is needed and the simulator's alphabet is
+`{0, 1, □}`; the time bound is `3 ⌈log₂ |Γ|⌉ T`, within the source's. The result is proved for
+every function with binary input and output encodings, and needs no constructibility of `T`.
 
 ## Main definitions
 
@@ -43,7 +44,8 @@ the time bound is `3 ⌈log₂ |Γ|⌉ T`, within the source's.
 
 ## References
 
-* [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak09]
+* [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*, web draft
+  2007-01-08][AroraBarak07]
 -/
 
 @[expose] public section
@@ -114,7 +116,7 @@ theorem ComputesInTimeAndSpace.alphabetReduce {y : List Bool} {t s : ℕ}
   exact ⟨⟨_, hhalt', hout'⟩, runsInTime_of_halted hhalt',
     runsInSpace_of_halted hhalt' (MultiTapeNTM.RunPath.space_le_mul_time_add_one _)⟩
 
-/-- **Alphabet reduction** [Arora and Barak, Claim 1.5][AroraBarak09]. A function computed within
+/-- **Alphabet reduction** [Arora and Barak, Claim 1.8][AroraBarak07]. A function computed within
 time `t` by a machine with finitely many states over a finite alphabet `Γ`, on inputs and outputs
 embedded by `ι : Bool ↪ Γ`, is computable by a binary machine with the same number of work tapes
 within time `3 * ⌈log₂ |Γ|⌉ * t`. See the module docstring for the deviations from the source. -/
