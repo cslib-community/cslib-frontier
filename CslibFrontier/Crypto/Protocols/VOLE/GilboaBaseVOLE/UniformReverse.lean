@@ -228,7 +228,7 @@ structure IsEfficient (F : RevGilboaVOLEFamily) : Prop where
 /-- Encode a typed `VOLECorrelation` into `WordVOLECorr`. -/
 @[expose] def encodeCorr (F : RevGilboaVOLEFamily) (n : ℕ)
     (c : VOLECorrelation (F.R.Carrier n) (F.t n)) : WordVOLECorr :=
-  ⟨F.R.encodeVec n c.u, F.R.encodeVec n c.v, F.R.encodeElem n c.delta, F.R.encodeVec n c.w⟩
+  F.R.encodeVOLECorr n c
 
 /-- Encode a typed `RevGilboaReceiverView` into `WordRevGilboaReceiverView`. -/
 @[expose] def encodeReceiverView (F : RevGilboaVOLEFamily) (n : ℕ)
@@ -552,8 +552,8 @@ private theorem eval_wordRevOTSenderReduction_eq (F : RevGilboaVOLEFamily)
     refine congrArg (PMF.bind _) (funext fun blocks => ?_)
     dsimp only [Function.comp_def]
     rw [wordCanonGamma_eq]
-    simp only [typedRecvDist, encodeCorr, encodeReceiverView, List.map_ofFn,
-      Function.comp_def, F.wordPow2_eq, F.R.wordToDelta_eq, F.R.wordSum_encodeVec]
+    simp only [typedRecvDist, encodeCorr, BitRingFamily.encodeVOLECorr, encodeReceiverView,
+      List.map_ofFn, Function.comp_def, F.wordPow2_eq, F.R.wordToDelta_eq, F.R.wordSum_encodeVec]
     rfl
   · simp [hj]
 
@@ -607,8 +607,8 @@ private theorem eval_wordRevOTRecvReduction_eq (F : RevGilboaVOLEFamily)
     refine congrArg (PMF.bind _) (funext fun blocks => ?_)
     dsimp only [Function.comp_def]
     rw [wordCanonGamma_eq]
-    simp only [typedSenderDist, encodeSenderView, encodeCorr, List.map_ofFn, Function.comp_def,
-      F.wordPow2_eq, F.R.wordToDelta_eq, F.R.wordSum_encodeVec]
+    simp only [typedSenderDist, encodeSenderView, encodeCorr, BitRingFamily.encodeVOLECorr,
+      List.map_ofFn, Function.comp_def, F.wordPow2_eq, F.R.wordToDelta_eq, F.R.wordSum_encodeVec]
     simp only [BitRingFamily.encodeElem, F.R.wordNeg_eq]
     rfl
   · simp [hj]
