@@ -93,7 +93,7 @@ theorem span_range_row_submatrix_eq_map (S : Set m) {T T' : Set n} (h : T' ⊆ T
   rfl
 
 /-- The row space of a block over a union of row sets is the supremum of the two row spaces. -/
-theorem span_range_row_submatrix_union_left (S₁ S₂ : Set m) (T : Set n) :
+theorem _root_.Cslib.Matrix.span_range_row_submatrix_union_left (S₁ S₂ : Set m) (T : Set n) :
     span K (range (M.submatrix ((↑) : ↥(S₁ ∪ S₂) → m) ((↑) : T → n)).row) =
       span K (range (M.submatrix ((↑) : S₁ → m) ((↑) : T → n)).row) ⊔
         span K (range (M.submatrix ((↑) : S₂ → m) ((↑) : T → n)).row) := by
@@ -127,7 +127,7 @@ theorem blockRank_le_ncard [Finite m] (S : Set m) (T : Set n) : M.blockRank S T 
 
 private theorem blockRank_union_left_le [Finite n] (S₁ S₂ : Set m) (T : Set n) :
     M.blockRank (S₁ ∪ S₂) T ≤ M.blockRank S₁ T + M.blockRank S₂ T := by
-  rw [blockRank, blockRank, blockRank, M.span_range_row_submatrix_union_left S₁ S₂ T]
+  rw [blockRank, blockRank, blockRank, Cslib.Matrix.span_range_row_submatrix_union_left M S₁ S₂ T]
   exact Submodule.finrank_add_le_finrank_add_finrank _ _
 
 /-- Deleting the rows outside `S'` lowers the rank of a block by at most their number. -/
