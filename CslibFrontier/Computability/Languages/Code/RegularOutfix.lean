@@ -15,8 +15,10 @@ public import CslibFrontier.Computability.Languages.Code.RegularFreeness
 Table 9.1 of Jürgensen and Konstantinidis [JurgensenKonstantinidis1997, §9, p. 576] lists the
 classes of bifix codes and outfix codes as decidable for regular languages. For a finite DFA `M`
 over a finite alphabet this module decides whether `M.accepts` is biprefix (from the prefix and
-suffix decision procedures) and whether it is outfix-free. Both predicates admit `{[]}`.
-The table's convention of codes in `X⁺` additionally requires `M.start ∉ M.accept`.
+suffix decision procedures) and whether it is outfix-free. Both predicates admit `{[]}`; for
+the table's convention of codes in `X⁺`, also require `M.start ∉ M.accept`. The source assumes
+an alphabet with `|X| > 1` [JurgensenKonstantinidis1997, p. 522]; the results here hold for
+every finite alphabet, including empty and unary ones.
 
 `M.accepts` fails to be outfix-free exactly when it contains words `u w` and `u v w` with `v`
 nonempty. In automaton terms: from a state `p` reachable from the start state, some nonempty word
