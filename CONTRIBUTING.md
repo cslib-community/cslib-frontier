@@ -555,8 +555,8 @@ git config merge.witnessesjson.driver 'python3 scripts/resolve_witnesses_conflic
 ```
 
 - `bibkeys` merges [references.bib](references.bib) by key and rejects conflicting changes to an
-  entry. For [manual/sources.md](manual/sources.md), `sourcesmd` also merges each entry's lines
-  three ways, accepting edits to different lines.
+  entry. For [manual/sources.md](manual/sources.md) and `manual/sources/*.md`, `sourcesmd` also
+  merges each entry's lines three ways, accepting edits to different lines.
 - `CslibFrontier/`, `CslibFrontierResults/`, and `CslibFrontierTests/` are all built via Lake
   `.submodules` globs (`lakefile.toml`, #13909), so no checked-in root import aggregator exists.
   (The optional `leanagg` driver remains available for restacking pre-#13909 branches.)
@@ -570,8 +570,8 @@ git config merge.witnessesjson.driver 'python3 scripts/resolve_witnesses_conflic
 [references.bib](references.bib) is the canonical bibliography. Run
 `python3 scripts/check_bib_sources.py --check` to validate fields and identifiers and cross-check
 the [manual bibliography](manual/sources.md). Use `--report` for an alignment summary or
-`--export-json FILE` for the unified index. Keep one sentence per line in `manual/sources.md`
-with `python3 scripts/sources_format.py --write`. `scripts/check_operator_manual.py` reports
+`--export-json FILE` for the unified index. Keep one sentence per line in `manual/sources.md` and
+`manual/sources/*.md` with `python3 scripts/sources_format.py --write`. `scripts/check_operator_manual.py` reports
 formatting violations.
 
 Keep each fact in one maintained location. The README explains the purpose and points to useful
