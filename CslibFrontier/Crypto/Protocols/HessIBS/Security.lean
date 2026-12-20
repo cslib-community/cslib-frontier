@@ -228,9 +228,9 @@ private theorem evalPure_hessTwoPassH1Prog_of_fork (P : DecodablePairingGroupFam
       have htag₁ := htag h2₁ hidx₁
       have htag₂ := htag h2S h3.1
       obtain ⟨sig₁, msg₁, hdec₁, hver₁, hne₁, hq₁⟩ :=
-        (hessH2ForkProg_runWithAnswers_spec P d s simA simV f prog h2₁).2 j htag₁
+        (hessH2ForkProg_runWithAnswers_spec P d s simA simV f prog h2₁ rfl).2 j htag₁
       obtain ⟨sig₂, msg₂, hdec₂, hver₂, hne₂, hq₂⟩ :=
-        (hessH2ForkProg_runWithAnswers_spec P d s simA simV f prog h2S).2 j htag₂
+        (hessH2ForkProg_runWithAnswers_spec P d s simA simV f prog h2S rfl).2 j htag₂
       have hqEq : (o h2₁).2[j.val]? = (o h2S).2[j.val]? := by
         simpa only [List.getElem?_take, Nat.lt_succ_self, ↓reduceIte] using
           congrArg (·[j.val]?) htake
@@ -507,9 +507,9 @@ private theorem hessBlsForgerBody_eq_twoPass (P : DecodablePairingGroupFamily) (
     supp_cases h1 with ⟨fDom, _, hf⟩
     have hbounds := hessH2ForkProg_tag_bounds P d s simA simV
       (fun x => if hx : x ∈ _ then fDom ⟨x, hx⟩ else 0) prog hb h2₁
-    dsimp only at hbounds
-    rw [← evalPure_evalH2Tape] at hbounds
-    rw [← hEq.1, ← congrArg Prod.fst hf]
+      (res := p.1.1) (extracted := p.1.2)
+      (Prod.ext ((evalPure_evalH2Tape _ _ _).symm.trans hf) rfl)
+    rw [← hEq.1]
     exact hbounds.1.trans hbounds.2.1
   dsimp only [cont]
   by_cases h0 : q.1.tag = 0
@@ -691,7 +691,7 @@ private theorem succProbability_hessSimGame_le_idealBlsGame (P : DecodablePairin
     simp only [A, OracleComp.forkingAlgorithm, hessH2ForkProg, OracleComp.forkNamedPosition, liftF,
       evalPure_evalH2Tape, OracleComp.runWithAnswers_map]
     exact (hessH2ForkProg_tag_bounds P d s simA simV (liftF fDom) (mkProg s coins)
-      (hqb s coins) h2).2.2.symm
+      (hqb s coins) h2 rfl).2.2.symm
   have hfrkLe : ((Probability.Forking.fork firstPMF A).map Option.isSome true).toReal ≤
       (Game.succProbability (hessIdealBlsGame P d machine c e keyC keyD n) : ℝ) := by
     rw [Game.coe_succProbability]
