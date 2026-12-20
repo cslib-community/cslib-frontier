@@ -15721,6 +15721,7 @@ public import CslibFrontier.Algorithms.Lean.Dijkstra.Native.Fibonacci.Cost
 public import CslibFrontier.Computability.Circuit.Boolean.NonlinearCost.Basic
 public import CslibFrontier.Computability.PCP.Approximation.UniqueGames.Propagation.Scan
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.BoundaryIdentifyAt
+public import CslibFrontier.Computability.WordRAM.Trace.PackedGraphContraction
 public import CslibFrontier.Foundations.Data.Code.LTCodes.Peeling
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.PermutationSeparation
 public import CslibFrontier.Computability.Circuit.Arithmetic.VNPFormula.Slice
