@@ -4,7 +4,11 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+import CslibFrontier.Foundations.Data.Code.BCHCode
 import CslibFrontier.Foundations.Data.Code.BerlekampWelch
+import CslibFrontier.Foundations.Data.Code.CyclicHamming
+import CslibFrontier.Foundations.Data.Code.CyclicReedSolomon
+import CslibFrontier.Foundations.Data.Code.ErasureDistance
 import CslibFrontier.Foundations.Data.Code.Hadamard
 import CslibFrontier.Foundations.Data.Code.HammingBound
 import CslibFrontier.Foundations.Data.Code.HammingCode
@@ -12,6 +16,7 @@ import CslibFrontier.Foundations.Data.Code.ReedMuller
 import CslibFrontier.Foundations.Data.Code.Singleton
 import Mathlib.Data.ZMod.Basic
 import Mathlib.FieldTheory.Finite.Basic
+import Mathlib.FieldTheory.Finite.GaloisField
 
 /-!
 # Tests: algebraic codes
@@ -23,7 +28,8 @@ bound; the minimum distance of a Hadamard code; the size and perfection of the `
 binary Hamming code, and the absence of a binary perfect single-error-correcting code of length
 `4`; the Singleton bound on a Reed–Solomon code, which meets it; the distance and
 dimension of a Reed–Solomon code over `ZMod 5`, the zero code of dimension zero, and unique
-decoding below half its distance; the distance of a Reed–Muller code over `ZMod 3`; and a
+decoding below half its distance; a ternary BCH code attaining its designed distance and the
+effect of shifting its first root; the distance of a Reed–Muller code over `ZMod 3`; and a
 complete Berlekamp–Welch decoding over `ZMod 7` with two errors, the largest number it corrects
 at that length and dimension; and the bound of `16` words on a binary code of length `8` and
 minimum distance `4`, from the Hamming bound at length `7` through the parity extension.
@@ -52,6 +58,45 @@ private theorem minDist_repetition : minDist (repetition : Set (Fin 3 → Bool))
       Set.mem_singleton_iff] at hx hy
     rcases hx with rfl | rfl <;> rcases hy with rfl | rfl
     all_goals first | exact absurd rfl hxy | (rw [show hammingDist _ _ = 3 by decide]; rfl)
+
+/-- With one erasure the decoder recovers the missing bit or flags a single error.
+Without erasures the same decoder corrects one error. -/
+example :
+    ∃ D : (Fin 3 → Option Bool) → Option (repetition : Set (Fin 3 → Bool)),
+      let x : (repetition : Set (Fin 3 → Bool)) := ⟨fun _ => false, by simp [repetition]⟩
+      D ![none, some false, some false] = some x ∧
+      D ![none, some true, some false] = none ∧
+      D ![some false, some true, some false] = some x := by
+  obtain ⟨D, hD⟩ := exists_errorsAndErasuresDecoder (repetition : Set (Fin 3 → Bool))
+    (fun ρ => 1 - ρ) (fun ρ => ρ)
+  refine ⟨D, ?_⟩
+  intro x
+  have h (E : Finset (Fin 3)) (w : Fin 3 → Bool) := hD E w x
+  rw [minDist_repetition] at h
+  refine ⟨?_, ?_, ?_⟩
+  · refine (congrArg D ?_).trans (h {0} ![true, false, false] (by decide) (by decide +kernel))
+    funext i
+    fin_cases i <;> rfl
+  · refine (congrArg D ?_).trans (h {0} ![true, true, false] (by decide) (by decide +kernel))
+    funext i
+    fin_cases i <;> rfl
+  · refine (congrArg D ?_).trans (h ∅ ![false, true, false] (by decide) (by decide +kernel))
+    funext i
+    fin_cases i <;> rfl
+
+/-- At equality in the distance budget, one erasure and one error per candidate
+can leave two different codewords compatible with the same observation. -/
+example :
+    let w : Fin 3 → Bool := ![false, true, false]
+    let E : Finset (Fin 3) := {0}
+    let x : Fin 3 → Bool := fun _ => false
+    let y : Fin 3 → Bool := fun _ => true
+    x ∈ repetition ∧ y ∈ repetition ∧ x ≠ y ∧
+      (disagreementsOutside E w x).card = 1 ∧ (disagreementsOutside E w y).card = 1 ∧
+      minDist (repetition : Set (Fin 3 → Bool)) = 3 :=
+  ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
+    by decide +kernel, minDist_repetition⟩
+
 
 /-- Minimum distance of empty/singleton sets, Singleton and Hamming bounds on the repetition code,
 the Gilbert–Varshamov bound, and the minimum distance of the Hadamard code. -/
@@ -108,6 +153,36 @@ example : ¬ ∃ C : Set (Fin 4 → Bool), 3 ≤ minDist C ∧ ∀ y, ∃ x ∈ 
     omega
   interval_cases m <;> simp at hm
 
+/-! ### Cyclic Hamming codes -/
+
+open Cslib.Code.BerlekampMasseyBCHForney
+
+/-- Over the binary field a generator of the order-seven group gives a `[7, 4, 3]` code. -/
+example : ∃ α : GaloisField 2 3, orderOf α = 7 ∧
+    minDist (cyclicCodeOfGen 7 (minpoly (ZMod 2) α) : Set (Fin 7 → ZMod 2)) = 3 ∧
+    Module.finrank (ZMod 2) (cyclicCodeOfGen 7 (minpoly (ZMod 2) α)) = 4 := by
+  obtain ⟨α, hα⟩ := IsCyclic.exists_ofOrder_eq_natCard (α := (GaloisField 2 3)ˣ)
+  have ho : orderOf (α : GaloisField 2 3) = 7 := by
+    rw [orderOf_units, hα, Nat.card_units, GaloisField.card _ _ (by decide)]
+    decide
+  have hf := GaloisField.finrank 2 (n := 3) (by decide)
+  obtain ⟨_, hd, hm, _⟩ := cyclicHamming_parameters (ZMod 2)
+    (by rw [hf]; decide) (by rw [hf, ZMod.card]; decide) ho (by rw [ZMod.card]; decide)
+  exact ⟨α, ho, hm, by rwa [hf] at hd⟩
+
+/-- Over the ternary field a fourth root of unity of order four fails the distance test. -/
+example : ∃ α : GaloisField 3 2, orderOf α = 4 ∧
+    ¬ 3 ≤ minDist (cyclicCodeOfGen 4 (minpoly (ZMod 3) α) : Set (Fin 4 → ZMod 3)) := by
+  obtain ⟨β, hβ⟩ := IsCyclic.exists_ofOrder_eq_natCard (α := (GaloisField 3 2)ˣ)
+  let α : GaloisField 3 2 := ↑(β ^ 2)
+  have ho : orderOf α = 4 := by
+    rw [show α = _ from rfl, orderOf_units, orderOf_pow, hβ, Nat.card_units,
+      GaloisField.card _ _ (by decide)]
+    decide
+  refine ⟨α, ho, ?_⟩
+  rw [three_le_minDist_cyclicCodeOfGen_minpoly_iff (ZMod 3) (by decide) ho, ZMod.card]
+  decide
+
 /-! ### Reed–Solomon codes over `ZMod 5` -/
 
 /-- The five points of `ZMod 5`. -/
@@ -147,6 +222,33 @@ example {x y w : Fin 5 → ZMod 5} (hx : x ∈ reedSolomon points5 2) (hy : y �
   obtain ⟨q, hq, rfl⟩ := mem_reedSolomon.1 hv
   rw [Nat.cast_zero, Nat.WithBot.lt_zero_iff, degree_eq_bot] at hp hq
   rw [hp, hq]
+
+/-! ### A ternary BCH code -/
+
+/-- The word (1, 2) attains distance two from zero when the first root is 1.
+Changing the first root to −1 excludes this word. -/
+example :
+    (![1, 2] : Fin 2 → ZMod 3) ∈ bchCode (ZMod 3) 2 (-1 : ZMod 3) 0 2 ∧
+    (![1, 2] : Fin 2 → ZMod 3) ∉ bchCode (ZMod 3) 2 (-1 : ZMod 3) 1 2 ∧
+    minDist (bchCode (ZMod 3) 2 (-1 : ZMod 3) 0 2 : Set (Fin 2 → ZMod 3)) = 2 := by
+  have ho : orderOf (-1 : ZMod 3) = 2 := by
+    rw [orderOf_neg_one, ringChar.eq (ZMod 3) 3, ite_eq_right (by decide)]
+  have hi : Function.Injective (fun i : Fin 2 => (-1 : ZMod 3) ^ i.val) := by
+    unfold Function.Injective
+    decide
+  have hp : ∀ i : Fin 2, ((-1 : ZMod 3) ^ i.val) ^ 2 = 1 := by decide
+  have pair : ![1, 2] ∈ bchCode (ZMod 3) 2 (-1 : ZMod 3) 0 2 ∧
+      ![1, 2] ∉ bchCode (ZMod 3) 2 (-1 : ZMod 3) 1 2 := by
+    rw [mem_bchCode_iff_reedSolomon _ ho, mem_bchCode_iff_reedSolomon _ ho,
+      mem_reedSolomon_iff_syndromes_of_pow_eq_one hi hp,
+      mem_reedSolomon_iff_syndromes_of_pow_eq_one hi hp]
+    simp only [Nat.reduceSub, Nat.lt_one_iff, forall_eq, Fin.sum_univ_two,
+      Algebra.algebraMap_self_apply]
+    decide +kernel
+  refine ⟨pair.1, pair.2, le_antisymm ?_ (le_minDist_bchCode _ ho 0 2)⟩
+  refine (minDist_le_hammingDist pair.1 (Submodule.zero_mem _) (by decide)).trans_eq ?_
+  rw [show hammingDist (![1, 2] : Fin 2 → ZMod 3) 0 = 2 by decide]
+  rfl
 
 /-! ### Reed–Muller codes over `ZMod 3` -/
 
