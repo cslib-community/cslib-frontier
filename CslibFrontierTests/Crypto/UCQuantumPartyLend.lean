@@ -1,20 +1,23 @@
 /-
 Copyright (c) 2026 Peter Rindal. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Peter Rindal
+Authors: Phillipp Schoppmann, Peter Rindal
 -/
 
 module
 -- upstream: local-only (test)
 
+import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.Local
+import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.Classical
+import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.Local
 import CslibFrontier.Crypto.Protocols.UC.Quantum.ComputationalDummyCertificate
+import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.AbsorbQPT
 import CslibFrontier.Crypto.Protocols.UC.Quantum.ComputationalTester
 import CslibFrontier.Crypto.Protocols.UC.Quantum.ComputationalCounters
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Reply
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Classical
 import CslibFrontier.Crypto.Protocols.UC.Quantum.ComputationalClassical
 import CslibFrontier.Crypto.Protocols.UC.Quantum.Constructions.CoinTossing.Certificates
-import CslibFrontier.Crypto.Protocols.UC.Quantum.ComputationalExecution
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Link
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentAbsorb
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentLiftCert
@@ -25,6 +28,7 @@ import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Finite
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.ParallelBase
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.ParallelPair
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.ParallelRight
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Finite
 import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
 import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Circuit
 import CslibFrontierTests.Crypto.UCPPT
@@ -749,6 +753,21 @@ example (k : ℕ) :
       pure (.inl (some true), ()) := by
   rfl
 
+-- Both testers send a routed bit on their control channel and decode the capped reply.
+private theorem queryBit_ppt {Ch : Type} [Finite Ch] [DecidableEq Ch] (control : Ch)
+    (request : Bool → RoutedNetQ 1 Bool Bool) :
+    IsOraclePPTOn (Operation := DeviceOperation ⊕ Ch) encEnvParam encBool (fun e =>
+      (readAnswer ∘ routedBit.replyDecoder.decode) <$> (List.take e.replyBound <$>
+        ProbOracleComp.query (.inr control, encProd encBits (encList encUnary)
+          (routedBit.query (request (e.aux.headD false)), [])))) := by
+  have hq := IsOraclePPTOn.query_take (.inr control : DeviceOperation ⊕ Ch)
+    ((ComputableInPolyTime.of_finite (encIn := encBool) (encOut := encBits)
+      (fun b => encProd encBits (encList encUnary) (routedBit.query (request b), []))).comp
+        (g := fun e : EnvParam => e.aux.headD false) (by polytime))
+    (limit := EnvParam.replyBound) (by polytime)
+  exact hq.map ((ComputableInPolyTime.of_finite (encIn := routedBit.reply) (encOut := encBool)
+    readAnswer).comp routedBit.replyDecoder.computableInPolyTime)
+
 private noncomputable abbrev askNetwork :
     QEnvironment 1 Bool Bool (RoutedNetQ 1 Bool Bool) (RoutedNetR Bool Bool)
       (fun _ _ => Empty) routeWire where
@@ -771,13 +790,7 @@ example (C : Corruptions 1) :
   have hZ : askNetwork.IsQPT (WordInterface.exec partyBit routedBit)
       (lendSum noLend order) := by
     refine ⟨fun _ => Function.Embedding.ofIsEmpty, ?_, ?_, fun _ _ => rfl⟩
-    · have hq := IsOraclePPTOn.query_take (.inr (.inr ()) : DeviceOperation ⊕ (Unit ⊕ Unit))
-        ((ComputableInPolyTime.of_finite (encIn := encBool) (encOut := encBits)
-          (fun b => encProd encBits (encList encUnary) (routedBit.query (routeRequest b), []))).comp
-            (g := fun e : EnvParam => e.aux.headD false) (by polytime))
-        (limit := EnvParam.replyBound) (by polytime)
-      exact hq.map ((ComputableInPolyTime.of_finite (encIn := routedBit.reply) (encOut := encBool)
-        readAnswer).comp routedBit.replyDecoder.computableInPolyTime)
+    · exact queryBit_ppt (.inr () : Unit ⊕ Unit) routeRequest
     · intro k z
       exact OracleComp.QueriesSatisfy.liftBind_iff.mpr
         ⟨trivial, fun _ => OracleComp.QueriesSatisfy.pure _⟩
@@ -792,6 +805,139 @@ example (C : Corruptions 1) :
     · exact Nat.zero_le _
     · exact Nat.le_refl _
   · exact Nat.le_succ 1
+
+/-! ### Authenticated setup and full-register advice
+
+The adversary uses its own origin to forward a bit to the setup. The tester calls that
+adversary with the first bit of its auxiliary word and has one initial advice qubit.
+-/
+
+noncomputable section
+namespace AuthenticatedBit
+
+open Cslib.Crypto.Protocols.UC.GlobalPort
+open scoped Cslib.OracleSpec
+
+private abbrev deployment : Global.Deployment 1 where
+  position _ := Unit
+  held _ := Set.univ
+  owner _ _ := some 0
+  query _ := Bool
+  reply _ _ := Bool
+  lend _ _ _ := Empty
+  port :=
+    let _ : Finite (Caller Unit) := Finite.of_injective
+      (fun c => match c with
+        | Caller.environment => (none : Option Bool)
+        | .adversary => some true
+        | .component _ => some false)
+      (by rintro (_ | _ | ⟨⟩) (_ | _ | ⟨⟩) h <;> cases h <;> rfl)
+    let _ : Nonempty (Caller Unit) := ⟨.adversary⟩
+    ⟨.const (.net (WordPort.ofDecoder (Decoder.finite (Caller Unit × Bool)) Decoder.bool)),
+      fun _ _ => 0, noLend⟩
+
+private abbrev profile : Global.Profile deployment boundaryBit networkBit :=
+  Global.Profile.all w
+
+private abbrev forwarder : Global.Adversary deployment boundaryBit networkBit := fun _ => {
+  Reg _ := Empty
+  machine k C := {
+    State := Unit
+    init := pure ()
+    handle q s :=
+      let P := access (deployment.held k) (deployment.owner k) C
+      let b := Sum.elim Prod.snd id q
+      (fun r => (Sum.inr r, s)) <$> ProbOracleComp.query
+        (spec := QPorts (Empty ⊕ routeWire k q)
+          (Sum.elim (routeWire k) (Inside P (deployment.lend k k)))
+          (netSpec (RoutedNetQ 1 Bool Bool) (RoutedNetR Bool Bool) ⊕ₒ
+            Inside P (deployment.reply k)))
+        (.inr ⟨.inr (⟨.adversary, trivial⟩, b), Function.Embedding.ofIsEmpty⟩) } }
+
+private theorem forwarder_eligible : profile.Eligible forwarder := by
+  let M := Quantum.GlobalPort.routeAccess (forwarder 0)
+  let I := netSpec (RoutedNetQ 1 Bool Bool) (RoutedNetR Bool Bool) ⊕ₒ
+    Stamped Unit (fun _ : Bool => Bool)
+  let _ : ∀ i, Finite (I i)
+    | .inl _ => inferInstanceAs (Finite (RoutedNetR Bool Bool))
+    | .inr _ => inferInstanceAs (Finite Bool)
+  let _ : ∀ C, Finite (M 0 C).State := fun _ => inferInstanceAs (Finite Unit)
+  refine ⟨⟨fixedFiniteQPTCertificate (I := I) (M 0)
+    ((w.words.sum deployment.port.words).atParam 0) (.net routedBit)
+    (lendSum w.lend deployment.port.lend 0) (order 0)
+    (Function.Embedding.ofIsEmpty : Empty ↪ ℕ) ?_ ?_ ?_⟩,
+    trivial⟩
+  · intro C
+    exact OracleComp.QueriesSatisfy.pure _
+  all_goals
+    intro C q s
+    exact OracleComp.QueriesSatisfy.liftBind_iff.mpr
+      ⟨trivial, fun _ => OracleComp.QueriesSatisfy.pure _⟩
+
+private abbrev reader (C : Corruptions 1) : Global.Tester deployment boundaryBit C :=
+  fun _ => {
+    Reg _ := Fin 1
+    init _ z := basis fun _ => z.headD false
+    prog k z :=
+      let P := outside (deployment.held k) (deployment.owner k) C
+      readAnswer <$> ProbOracleComp.query
+        (spec := QPorts (Fin 1)
+          (Sum.elim (Sum.elim (fun _ => Empty) (routeWire k)) (Inside P (deployment.lend k k)))
+          (execSpec 1 Bool Bool (RoutedNetQ 1 Bool Bool) (RoutedNetR Bool Bool) ⊕ₒ
+            Inside P (deployment.reply k)))
+        (.inr ⟨.inl (.inr (.inr (z.headD false))), Function.Embedding.ofIsEmpty⟩) }
+
+private theorem reader_fullTests (C : Corruptions 1) :
+    profile.FullTests forwarder C (reader C) := by
+  refine ⟨⟨fun _ => Fin.valEmbedding, ?_, ?_, fun _ => 1, .const 1, fun _ v => v.isLt⟩, trivial⟩
+  · exact queryBit_ppt (.inl (.inr ()) : (Unit ⊕ Unit) ⊕ Unit) Sum.inr
+  · intro k z
+    exact OracleComp.QueriesSatisfy.liftBind_iff.mpr
+      ⟨trivial, fun _ => OracleComp.QueriesSatisfy.pure _⟩
+
+private theorem reader_tests (C : Corruptions 1) :
+    profile.Tests forwarder C (reader C) :=
+  (reader_fullTests C).tests
+
+private abbrev setup : Global.Setup deployment := fun _ _ => {
+  State := Unit
+  init := pure ()
+  handle q s := pure (q.2, s) }
+
+private abbrev family : Global.Family deployment boundaryBit networkBit where
+  reg _ _ := Empty
+  protocol _ _ _ := {
+    State := Unit
+    init := pure ()
+    handle
+      | .inl (_, b) => fun s => pure (some b, s)
+      | .inr b => fun s => pure (b, s) }
+
+private theorem self_emulation : Global.EmulatesOn setup profile profile family family := by
+  intro A ha
+  refine ⟨A, ha, fun _ _ hz => hz, ?_⟩
+  intro C Z _ z _
+  simp only [Game.advantage_self]
+  exact negligible_zero
+
+example (C : Corruptions 1) :
+    ∃ S, Global.Witness setup profile profile family family forwarder S ∧
+      profile.Tests S C (reader C) := by
+  obtain ⟨S, h⟩ := self_emulation forwarder forwarder_eligible
+  exact ⟨S, h, h.carry C _ (reader_tests C)⟩
+
+-- The absorbed tester now uses the dummy control interface.
+example (C : Corruptions 1) :
+    (Global.Profile.all (B := dummyBoundary w) w).Tests (Global.dummyAdversary w) C
+      (Global.absorbAdversary w C forwarder (reader C)) := by
+  obtain ⟨r, hr⟩ := (Set.finite_range (fun x => (routedBit.reply x).length)).bddAbove
+  refine (reader_tests C).absorb forwarder_eligible (.const (.net partyBit)) ?_
+    (ComputableInPolyTime.const 0) (ComputableInPolyTime.const 0)
+    ⟨fun _ => r, PolyBounded.const r, fun _ _ _ _ x _ => hr (Set.mem_range_self x.1)⟩
+  exact .const (.net _)
+
+end AuthenticatedBit
+end
 
 end Computational
 
@@ -1234,3 +1380,161 @@ example {Q R : Type} (control : WordPort Q R) :
 end Computational.CoinTossing
 
 end Cslib.Crypto.Protocols.UC.Quantum
+
+/-!
+### One shared counter and an ordered loan
+
+The environment lends two of its three wires. It can call the setup directly,
+through the adversary or through a party. All three paths must reach the same
+counter. On a gate request we also check the actual operation on the joint register.
+-/
+
+noncomputable section
+
+namespace Cslib.Crypto.Protocols.UC.Quantum.SharedTest
+
+open Cslib.Quantum
+open scoped Cslib.OracleSpec
+
+abbrev LG (_ : ℕ) (_ : Bool) := Fin 2
+abbrev LP (_ : ℕ) (_ : Fin 1 × Unit) := Fin 2
+abbrev LN (_ : ℕ) (_ : Unit) := Empty
+abbrev LA (_ : ℕ) (_ : Bool) := Fin 2
+abbrev Reply (_ : Bool) := ℕ
+abbrev Device (V : Type) := QPorts V (fun _ : Empty => Empty) OracleSpec.empty
+
+abbrev counter (op : QOp (Fin 2)) : QGlobalSetup LG Reply := fun _ => {
+  State := ℕ
+  init := pure 0
+  handle b s := do
+    if b then
+      let _ ← ProbOracleComp.query (spec := Device (Empty ⊕ Fin 2))
+        (.inl (op.map Function.Embedding.inr))
+    pure (s, s + 1) }
+
+abbrev party : QGlobalProtocol 1 Unit ℕ Unit Unit LG Reply (fun _ => Empty) LP LN :=
+  fun _ _ => {
+    State := ℕ
+    init := pure 0
+    handle
+      | .inl _ => fun s => do
+        let v ← ProbOracleComp.query (spec := QPorts (Empty ⊕ Fin 2) (LG 0) Reply)
+          (.inr ⟨false, Function.Embedding.inr⟩)
+        pure (some v, s + 1)
+      | .inr _ => fun s => pure ((), s) }
+
+abbrev adv : QGlobalExecAdversary 1 Unit ℕ Unit Unit Bool ℕ LG Reply LP LN LA where
+  Reg _ := Empty
+  machine k _ := {
+    State := ℕ
+    init := pure 0
+    handle b s := do
+      let v ← ProbOracleComp.query (spec := QPorts (Empty ⊕ Fin 2)
+        (Sum.elim (Sum.elim (LP k) (LN k)) (LG k))
+        (netSpec (RoutedNetQ 1 Unit Unit) (RoutedNetR ℕ Unit) ⊕ₒ Reply))
+        (.inr ⟨.inr b, Function.Embedding.inr⟩)
+      pure (v, s + 1) }
+
+abbrev Port := QPorts (Fin 3) (Sum.elim (Sum.elim (LP 0) (LA 0)) (LG 0))
+  (execSpec 1 Unit ℕ Bool ℕ ⊕ₒ Reply)
+abbrev Advice := DeviceState (Wires.card (Fin 3)) Unit Unit
+
+variable (e : Fin 2 ↪ Fin 3) (op : QOp (Fin 2))
+
+def probe : ProbOracleComp Port Bool := do
+  let a ← ProbOracleComp.query (spec := Port) (.inr ⟨.inr false, e⟩)
+  let b ← ProbOracleComp.query (spec := Port) (.inr ⟨.inl (.inr false), e⟩)
+  let c ← ProbOracleComp.query (spec := Port) (.inr ⟨.inl (.inl (0, ())), e⟩)
+  let d ← ProbOracleComp.query (spec := Port) (.inr ⟨.inr false, e⟩)
+  return decide (a = 0 ∧ b = 1 ∧ c = some 2 ∧ d = 3)
+
+def tester (ρ : Advice) : QGlobalEnvironment 1 Unit ℕ Bool ℕ LG Reply LP LA where
+  Reg _ := Fin 3
+  init _ _ := ρ
+  prog _ _ := probe e
+
+abbrev system := qgExecMachine (counter op) party adv 0 ∅
+
+private theorem direct_run (a p s : ℕ) :
+    ((system op).host (Fin 3)).runFrom
+        (ProbOracleComp.query (spec := Port) (.inr ⟨.inr false, e⟩)) ((a, p), s) =
+      pure (s, ((a, p), s + 1)) := rfl
+
+private theorem adv_run (a p s : ℕ) :
+    ((system op).host (Fin 3)).runFrom
+        (ProbOracleComp.query (spec := Port) (.inr ⟨.inl (.inr false), e⟩)) ((a, p), s) =
+      pure (s, ((a + 1, p), s + 1)) := rfl
+
+private theorem party_run (a p s : ℕ) :
+    ((system op).host (Fin 3)).runFrom
+        (ProbOracleComp.query (spec := Port) (.inr ⟨.inl (.inl (0, ())), e⟩)) ((a, p), s) =
+      pure (some s, ((a, p + 1), s + 1)) := rfl
+
+/-- Only the adversary and the party advance their own counters. All four calls
+advance the shared counter. -/
+theorem schedule (a p : ℕ) :
+    ((system op).host (Fin 3)).runFrom (probe e) ((a, p), 0) =
+      pure (true, ((a + 1, p + 1), 4)) := by
+  unfold probe
+  erw [Machine.runFrom_bind, direct_run, pure_bind, Machine.runFrom_bind, adv_run, pure_bind,
+    Machine.runFrom_bind, party_run, pure_bind, Machine.runFrom_bind, direct_run, pure_bind]
+  rfl
+
+-- The shared counter has the same trace for every initial environment state.
+example (ρ : Advice) :
+    qgExec (counter op) party adv ∅ (tester e ρ) 0 [] = PMF.pure true := by
+  unfold qgExec
+  change (system op).run (probe e) ρ = _
+  erw [QMachine.run_of_init_pure (system op) _ _ (((0 : ℕ), (0 : ℕ)), 0) (by rfl)]
+  erw [schedule]
+  erw [ProbOracleComp.runWith_map, ProbOracleComp.runWith_pure]
+  simp
+
+-- The disabled party port cannot advance the setup counter, even with a nonempty loan.
+example (a p s : ℕ) :
+    let M := qgExecMachine (counter op) party adv 0 {0}
+    (((M.host (Fin 3)).handle (.inr ⟨.inl (.inl (0, ())), e⟩)).run ((a, p), s)) =
+      pure (none, ((a, p), s)) := by
+  exact qgExecMachine_host_party_of_mem (counter op) party adv 0 {0} (i := 0) (by simp)
+    () e ((a, p), s)
+
+-- A reordered pair must reach the device in the same order, even for a nonsymmetric gate.
+example (a p s : ℕ) :
+    ((((system op).host (Fin 3)).handle (.inr ⟨.inr true, e⟩)).run ((a, p), s)) =
+      (do
+        let _ ← ProbOracleComp.query (spec := Device (Fin 3 ⊕ ((Empty ⊕ Empty) ⊕ Empty)))
+          (.inl (op.map (e.trans Function.Embedding.inl)))
+        pure (s, ((a, p), s + 1))) := by
+  rfl
+
+-- Relaying the same operation through the adversary also advances its local counter.
+example (a p s : ℕ) :
+    ((((system op).host (Fin 3)).handle (.inr ⟨.inl (.inr true), e⟩)).run ((a, p), s)) =
+      (do
+        let _ ← ProbOracleComp.query (spec := Device (Fin 3 ⊕ ((Empty ⊕ Empty) ⊕ Empty)))
+          (.inl (op.map (e.trans Function.Embedding.inl)))
+        pure (s, ((a + 1, p), s + 1))) := by
+  rfl
+
+end Cslib.Crypto.Protocols.UC.Quantum.SharedTest
+
+namespace Cslib.Crypto.Protocols.UC.Quantum
+
+variable {n : ℕ} {In Out NQ NR AQ AR : Type}
+
+-- Both orders of adding an empty setup and lifting a classical execution agree.
+example (π : Protocol n In Out NQ NR)
+    (A : ExecAdversary n In Out NQ NR AQ AR) (C : Finset (Fin n))
+    (Z : Environment n In Out AQ AR) (κ : ℕ) (z : List Bool) :
+    qgExec UC.Ambient.emptySetup.toQ (GlobalProtocol.toQ π)
+      (GlobalExecAdversary.toQ (UC.Ambient.adversary OracleSpec.empty A)) C
+      (UC.Ambient.environment OracleSpec.empty Z).toQ κ z =
+    qgExec LocalAmbient.emptySetup
+      (π.toQ (LP := fun _ _ => Empty) (LN := fun _ _ => Empty))
+      (LocalAmbient.adversary (A.toQ (LAdv := fun _ _ => Empty))) C
+      (LocalAmbient.environment Z.toQ) κ z := by
+  rw [qgExec_ofMachine, UC.Ambient.globalExec_empty, LocalAmbient.qgExec_empty, qExec_ofMachine]
+
+end Cslib.Crypto.Protocols.UC.Quantum
+
+end

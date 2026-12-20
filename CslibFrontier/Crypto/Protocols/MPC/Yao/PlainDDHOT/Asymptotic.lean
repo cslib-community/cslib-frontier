@@ -472,9 +472,13 @@ private theorem negligible_advantage_kdfDDHProbFamily_evaluator_of_prvSim
     (Z : Environment (kdfDDHProbFamily Gs F H c) {1})
     (hZ : Z.IsPPT (kdfDDHProbEncoding Gs F H c))
     (hPrvAdv : Negligible fun n =>
-      prvSimAdvantage Gs Φ n (S n)
-        (kdfDDHProbEnvToPrvSim F setup H c (Simulators.Internal.evaluatorSm F H msgLen)
-          (Simulators.Internal.evaluatorS₂ F) Z n)) :
+      Experiment.advantage
+        (prvSimExperiment Gs Φ n (S n)
+          (kdfDDHProbEnvToPrvSim F setup H c (Simulators.Internal.evaluatorSm F H msgLen)
+            (Simulators.Internal.evaluatorS₂ F) Z n) false)
+        (prvSimExperiment Gs Φ n (S n)
+          (kdfDDHProbEnvToPrvSim F setup H c (Simulators.Internal.evaluatorSm F H msgLen)
+            (Simulators.Internal.evaluatorS₂ F) Z n) true)) :
     Negligible fun n =>
       Game.advantage
         ((kdfDDHProbFamily Gs F H c).realGame (fun _ _ => noOracleWorld)
@@ -510,9 +514,13 @@ private theorem negligible_advantage_kdfDDHProbFamily_evaluator_of_prvSim
             (kdfDDHProbSim F H c (Simulators.Internal.evaluatorT₁ c Φ S)
               (Simulators.Internal.evaluatorSm F H msgLen)
               (Simulators.Internal.evaluatorS₂ F) {1}) Z n) ≤
-        prvSimAdvantage Gs Φ n (S n)
-            (kdfDDHProbEnvToPrvSim F setup H c (Simulators.Internal.evaluatorSm F H msgLen)
-              (Simulators.Internal.evaluatorS₂ F) Z n) +
+        Experiment.advantage
+            (prvSimExperiment Gs Φ n (S n)
+              (kdfDDHProbEnvToPrvSim F setup H c (Simulators.Internal.evaluatorSm F H msgLen)
+                (Simulators.Internal.evaluatorS₂ F) Z n) false)
+            (prvSimExperiment Gs Φ n (S n)
+              (kdfDDHProbEnvToPrvSim F setup H c (Simulators.Internal.evaluatorSm F H msgLen)
+                (Simulators.Internal.evaluatorS₂ F) Z n) true) +
           ((2 ^ L n : ℕ) : ℝ≥0) *
             (Game.advantage
                 (F.kdfRealGame (fun n => ProbComp.eval (setup n)) H Dkdf n)

@@ -22,13 +22,15 @@ and `Mathlib.Analysis.Matrix.Order`.
 
 * **Isometry conjugation:** `Matrix.isometry_mul_conjTranspose_mul`,
   `Matrix.trace_isometry_mul_conjTranspose`, `Matrix.sum_norm_sq_isometry_mulVec`.
-* **Spectral functional calculus:** `Matrix.IsHermitian.cfc_affine`,
+* **Spectral functional calculus:** `Cslib.ForMathlib.Matrix.continuousOn_spectrum_matrix`,
+  `Matrix.IsHermitian.cfc_affine`,
   `Matrix.IsHermitian.re_trace_cfc`,
   `Matrix.IsHermitian.re_trace_mul_self_eq_sum_eigenvalues_sq`,
   `Matrix.IsHermitian.cfc_le_cfc_iff`, `Matrix.IsHermitian.posDef_cfc_iff`,
   `Matrix.IsHermitian.inv_cfc`, `Matrix.IsHermitian.le_smul_one_iff_eigenvalues_le`,
   `Matrix.IsHermitian.smul_one_le_iff_le_eigenvalues`.
 * **Hermitian trace and Frobenius bounds:** `Matrix.IsHermitian.ofReal_re_trace`,
+  `Cslib.ForMathlib.Matrix.IsHermitian.ofReal_re_trace_mul`,
   `Matrix.IsHermitian.eq_zero_of_re_trace_mul_self_eq_zero`,
   `Matrix.sq_re_trace_mul_conjTranspose_le`.
 * **Quadratic forms, coercivity, and Gram vectors:**
@@ -38,18 +40,37 @@ and `Mathlib.Analysis.Matrix.Order`.
   `LinearMap.IsSymmetric.re_inner_apply_self_eq_sum_eigenvalues`,
   `Matrix.PosSemidef.exists_gram_vectors`,
   `Matrix.PosSemidef.norm_apply_le_sqrt_mul_sqrt`.
-* **Rectangular Rayleigh and singular-value bounds:**
+* **Rectangular Rayleigh bounds:**
   `Matrix.re_star_dotProduct_self`,
   `Matrix.sum_norm_sq_mulVec_eq_re_dotProduct`,
   `Matrix.sum_norm_sq_mulVec_le_sup_eigenvalues`,
-  `Matrix.exists_unit_sum_norm_sq_mulVec_eq_sup_eigenvalues`,
-  `Matrix.sup_eigenvalues_mul_conjTranspose_eq`.
+  `Matrix.exists_unit_sum_norm_sq_mulVec_eq_sup_eigenvalues`.
 -/
 
 public section
 
 open Finset
 open scoped MatrixOrder ComplexOrder InnerProductSpace
+
+namespace Cslib.ForMathlib.Matrix
+
+/-- Every real function is continuous on the finite real spectrum of a matrix. -/
+theorem continuousOn_spectrum_matrix {n 𝕜 : Type*} [Fintype n] [DecidableEq n] [RCLike 𝕜]
+    (A : _root_.Matrix n n 𝕜) (f : ℝ → ℝ) : ContinuousOn f (spectrum ℝ A) := by
+  rw [continuousOn_iff_continuous_domRestrict]
+  fun_prop
+
+/-- The trace of a product of two Hermitian matrices is real:
+`((RCLike.re (A * B).trace : ℝ) : 𝕜) = (A * B).trace`. -/
+theorem IsHermitian.ofReal_re_trace_mul {n 𝕜 : Type*} [Fintype n] [RCLike 𝕜]
+    {A B : _root_.Matrix n n 𝕜} (hA : A.IsHermitian) (hB : B.IsHermitian) :
+    ((RCLike.re (A * B).trace : ℝ) : 𝕜) = (A * B).trace := by
+  have hstar : star (A * B).trace = (A * B).trace := by
+    rw [← _root_.Matrix.trace_conjTranspose, _root_.Matrix.conjTranspose_mul, hA.eq, hB.eq,
+      _root_.Matrix.trace_mul_comm]
+  exact RCLike.conj_eq_iff_re.mp (by simpa only [RCLike.star_def] using hstar)
+
+end Cslib.ForMathlib.Matrix
 
 namespace Matrix
 
@@ -158,12 +179,9 @@ end TraceAndFrobenius
 
 section SpectralCFC
 
-variable {n 𝕜 : Type*} [Fintype n] [DecidableEq n] [RCLike 𝕜] {A : Matrix n n 𝕜}
+open Cslib.ForMathlib.Matrix (continuousOn_spectrum_matrix)
 
-private theorem continuousOn_spectrum_matrix (A : Matrix n n 𝕜) (f : ℝ → ℝ) :
-    ContinuousOn f (spectrum ℝ A) := by
-  rw [continuousOn_iff_continuous_domRestrict]
-  fun_prop
+variable {n 𝕜 : Type*} [Fintype n] [DecidableEq n] [RCLike 𝕜] {A : Matrix n n 𝕜}
 
 private theorem IsHermitian.cfc_eq_mul_diagonal_conjTranspose (hA : A.IsHermitian) (f : ℝ → ℝ) :
     cfc f A = (hA.eigenvectorUnitary : Matrix n n 𝕜) *
@@ -339,7 +357,7 @@ theorem PosSemidef.norm_apply_le_sqrt_mul_sqrt {X 𝕜 : Type*} [RCLike 𝕜]
 
 end Gram
 
-/-! ### Rectangular Rayleigh and largest singular-value bounds -/
+/-! ### Rectangular Rayleigh bounds -/
 
 section SingularValue
 
@@ -388,46 +406,6 @@ theorem exists_unit_sum_norm_sq_mulVec_eq_sup_eigenvalues [Nonempty n] [Decidabl
   · have h1 := hH.eigenvectorBasis.orthonormal.1 k
     rw [← sq_eq_one_iff.mpr (Or.inl h1), EuclideanSpace.norm_sq_eq]
   · rw [sum_norm_sq_mulVec_eq_re_dotProduct, hk, hH.eigenvalues_eq k]
-
-private theorem sup_eigenvalues_conjTranspose_mul_le [Nonempty m] [Nonempty n]
-    [DecidableEq m] [DecidableEq n] (M : Matrix m n 𝕜) :
-    univ.sup' univ_nonempty (Matrix.isHermitian_conjTranspose_mul_self M).eigenvalues ≤
-      univ.sup' univ_nonempty (Matrix.isHermitian_mul_conjTranspose_self M).eigenvalues := by
-  obtain ⟨x, hx1, hxeq⟩ := exists_unit_sum_norm_sq_mulVec_eq_sup_eigenvalues M
-  rw [← hxeq]
-  let y : m → 𝕜 := M *ᵥ x
-  rcases eq_or_lt_of_le (sum_nonneg fun i _ => sq_nonneg ‖y i‖) with hy0 | hypos
-  · rw [← hy0]
-    exact (Matrix.eigenvalues_self_mul_conjTranspose_nonneg M (Classical.arbitrary m)).trans
-      (le_sup' _ (mem_univ _))
-  · have habs : ∑ i : m, ‖y i‖ ^ 2 ≤ ∑ j : n, ‖(Mᴴ *ᵥ y) j‖ * ‖x j‖ := by
-      have hid : ∑ i : m, ‖y i‖ ^ 2 = RCLike.re (star (Mᴴ *ᵥ y) ⬝ᵥ x) := by
-        rw [← re_star_dotProduct_self y, show y = M *ᵥ x from rfl, dotProduct_mulVec,
-          star_vecMul_eq_star_conjTranspose_mulVec]
-      rw [hid, dotProduct, map_sum]
-      exact sum_le_sum fun j _ =>
-        (RCLike.re_le_norm _).trans_eq (by rw [norm_mul, Pi.star_apply, norm_star])
-    have hcs : (∑ i : m, ‖y i‖ ^ 2) ^ 2 ≤
-        (∑ j : n, ‖(Mᴴ *ᵥ y) j‖ ^ 2) * (∑ j : n, ‖x j‖ ^ 2) :=
-      (pow_le_pow_left₀ (sum_nonneg fun _ _ => sq_nonneg _) habs 2).trans
-        (Finset.sum_mul_sq_le_sq_mul_sq univ (fun j => ‖(Mᴴ *ᵥ y) j‖) (fun j => ‖x j‖))
-    rw [hx1, mul_one] at hcs
-    have hbound : ∑ j : n, ‖(Mᴴ *ᵥ y) j‖ ^ 2 ≤
-        univ.sup' univ_nonempty (Matrix.isHermitian_mul_conjTranspose_self M).eigenvalues *
-          ∑ i : m, ‖y i‖ ^ 2 := by
-      simpa only [Matrix.conjTranspose_conjTranspose] using
-        sum_norm_sq_mulVec_le_sup_eigenvalues Mᴴ y
-    exact le_of_mul_le_mul_right ((sq (∑ i : m, ‖y i‖ ^ 2)).symm ▸ hcs.trans hbound) hypos
-
-/-- The largest eigenvalues of `M * Mᴴ` and `Mᴴ * M` coincide for any matrix `M` over `𝕜`. -/
-theorem sup_eigenvalues_mul_conjTranspose_eq [Nonempty m] [Nonempty n]
-    [DecidableEq m] [DecidableEq n] (M : Matrix m n 𝕜) :
-    univ.sup' univ_nonempty (Matrix.isHermitian_mul_conjTranspose_self M).eigenvalues =
-      univ.sup' univ_nonempty (Matrix.isHermitian_conjTranspose_mul_self M).eigenvalues :=
-  le_antisymm
-    (by simpa only [Matrix.conjTranspose_conjTranspose] using
-      sup_eigenvalues_conjTranspose_mul_le Mᴴ)
-    (sup_eigenvalues_conjTranspose_mul_le M)
 
 end SingularValue
 

@@ -993,22 +993,24 @@ private theorem vEval_negl (b : Bool) (hproj : G.encode = projectiveEncode) (hco
     PrvSimulator Λ) (Z : Environment (vFam c b OT) {1}) (hOT : Negligible fun n => Game.advantage
     ((batchOTFamily c OT).realGame W₂ (fun m => (samp m).eval) {1} (vEnv c b {1} Z) n)
     ((batchOTFamily c OT).idealGame (fun m _ => BF (c m)) (fun m => (samp m).eval) {1} S_OT (vEnv c
-    b {1} Z) n)) (hPrv : Negligible fun n => prvSimAdvantage G Φ n (S n) (vEvalToPrvSim b samp S_OT
-    Z n)) : Negligible fun n => Game.advantage ((vFam c b OT).realGame W₂ (fun m => (samp m).eval)
-    {1} Z n) ((vFam c b OT).idealGame (fun m _ => vFunc b (c m)) (fun m => (samp m).eval) {1}
-    (vEvalSim c b Φ S S_OT) Z n) := by
+    b {1} Z) n)) (hPrv : Negligible fun n => Experiment.advantage (prvSimExperiment G Φ n (S n)
+    (vEvalToPrvSim b samp S_OT Z n) false) (prvSimExperiment G Φ n (S n)
+    (vEvalToPrvSim b samp S_OT Z n) true)) : Negligible fun n => Game.advantage ((vFam c b
+    OT).realGame W₂ (fun m => (samp m).eval) {1} Z n) ((vFam c b OT).idealGame (fun m _ => vFunc b
+    (c m)) (fun m => (samp m).eval) {1} (vEvalSim c b Φ S S_OT) Z n) := by
   have hle : ∀ᶠ n in Filter.atTop, Game.advantage ((vFam c b OT).realGame W₂ (fun m => (samp
       m).eval) {1} Z n) ((vFam c b OT).idealGame (fun m _ => vFunc b (c m)) (fun m => (samp
       m).eval) {1} (vEvalSim c b Φ S S_OT) Z n) ≤ Game.advantage ((batchOTFamily c OT).realGame W₂
       (fun m => (samp m).eval) {1} (vEnv c b {1} Z) n) ((batchOTFamily c OT).idealGame (fun m _ =>
-      BF (c m)) (fun m => (samp m).eval) {1} S_OT (vEnv c b {1} Z) n) + prvSimAdvantage G Φ n (S
-      n) (vEvalToPrvSim b samp S_OT Z n) := by
+      BF (c m)) (fun m => (samp m).eval) {1} S_OT (vEnv c b {1} Z) n) + Experiment.advantage
+      (prvSimExperiment G Φ n (S n) (vEvalToPrvSim b samp S_OT Z n) false) (prvSimExperiment G Φ n
+      (S n) (vEvalToPrvSim b samp S_OT Z n) true) := by
     filter_upwards [Filter.eventually_gt_atTop 0] with n hn
     have hreal := vRealGame_eq c b W₂ (fun m => (samp m).eval) {1} S_OT Z n
     have ht := eval_prvSimExperiment_v b hproj hcorrect hn samp Φ S (S_OT := S_OT) Z true
     have hf := eval_prvSimExperiment_v b hproj hcorrect hn samp Φ S (S_OT := S_OT) Z false
     simp only [↓reduceIte, Bool.false_eq_true] at ht hf
-    unfold prvSimAdvantage Experiment.advantage
+    unfold Experiment.advantage
     game_trans [(batchOTFamily c OT).realGame W₂ (fun m => (samp m).eval) {1} (vEnv c b {1} Z) n,
       (batchOTFamily c OT).idealGame (fun m _ => BF (c m)) (fun m => (samp m).eval) {1} S_OT (vEnv c
       b {1} Z) n, (prvSimExperiment G Φ n (S n) (vEvalToPrvSim b samp S_OT Z n) true).eval,

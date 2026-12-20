@@ -163,14 +163,6 @@ theorem succProbability_watersSignatureScheme_le_of_controlWithin
     (cEnc kEnc n : ℕ) : ℕ :=
   3 * (cEnc * ((P.G₀.encDesc (description n)).length + 1) ^ kEnc) + 1
 
-private theorem list_smul_encode_map (P : DecodablePairingGroupFamily)
-    (d : P.G₀.Desc) (αs : List ℕ) :
-    (αs.map fun αi => P.G₀.smul (d, αi, P.G₀.encode d (P.G₀.generator d))) =
-      (αs.map fun αi : ℕ => (αi : ZMod (P.G₀.order d)) • P.G₀.generator d).map
-        (P.G₀.encode d) := by
-  rw [List.map_map]
-  exact List.map_congr_left fun αi _ => P.G₀.smul_encode d αi (P.G₀.generator d)
-
 /-- Every signature in the support of `watersSign` under a supported `watersKeyGen` key pair has
 bit-length at most `watersSigLenBound P description cEnc kEnc n`. -/
 theorem length_watersSign_le (P : DecodablePairingGroupFamily) (description : ℕ → P.G₀.Desc)
@@ -194,7 +186,7 @@ theorem length_watersSign_le (P : DecodablePairingGroupFamily) (description : �
   have hhash := watersHashWord_encode_eq P d
     ((α' : ZMod (P.G₀.order d)) • P.G₀.generator d)
     (αs.map fun αi : ℕ => (αi : ZMod (P.G₀.order d)) • P.G₀.generator d) msg
-  have hus := list_smul_encode_map P d αs
+  have hus := list_smul_encode_gen P d αs
   have h1 : (P.G₀.add (d, P.elem₀OrZero d (P.G₀.smul (d, a * b, P.G₀.encode d (P.G₀.generator d))),
       P.G₀.smul (d, r, watersHashWord P d (P.G₀.smul (d, α', P.G₀.encode d (P.G₀.generator d)))
         (αs.map fun αi => P.G₀.smul (d, αi, P.G₀.encode d (P.G₀.generator d))) msg))).length ≤
@@ -325,7 +317,7 @@ theorem inv_order_sub_le_succProbability_watersZeroForger (P : DecodablePairingG
           ((List.ofFn αs).map fun αi : ℕ => (αi : ZMod p) • g).map (P.G₀.encode d)⟩ := by
       dsimp only [watersKeyPairOfExps]
       rw [ZMod.val_zero, P.G₀.smul_encode, P.G₀.smul_encode, P.G₀.smul_encode,
-        list_smul_encode_map P d (List.ofFn αs)]
+        list_smul_encode_gen P d (List.ofFn αs)]
       simp only [Nat.cast_zero, g]
     rw [hpk]
     refine congrArg PMF.pure ((watersVerify_eq_true_iff P hSym description n
@@ -385,17 +377,12 @@ theorem not_eufCma_watersSignatureScheme_of_bounded_order (P : DecodablePairingG
     obtain ⟨n, hn⟩ := hM.exists
     exact lt_of_lt_of_le (P.G₀.prime_order _).pos hn
   have hneg := heuf.negligible _ (isOraclePPT_watersZeroForger P hDesc)
-  have hsub : Negligible fun n => (M : ℝ≥0)⁻¹ - (1 : ℝ≥0) / 2 ^ n := by
-    refine negligible_of_eventually_le hneg (hM.mono fun n hn => ?_)
-    have hord : (M : ℝ≥0)⁻¹ ≤ (P.G₀.order (description n) : ℝ≥0)⁻¹ :=
-      inv_anti₀ (by exact_mod_cast (P.G₀.prime_order _).pos) (by exact_mod_cast hn)
-    exact (tsub_le_tsub_right hord _).trans
-      (inv_order_sub_le_succProbability_watersZeroForger P hSym description hDesc n)
-  have hconst : Negligible fun _ : ℕ => (M : ℝ≥0)⁻¹ := by
-    have hpow : Negligible fun n : ℕ => (1 : ℝ≥0) / 2 ^ n := by negligible
-    refine negligible_of_le (hsub.add hpow) fun n => ?_
-    exact le_tsub_add
-  exact not_negligible_const (inv_ne_zero (Nat.cast_ne_zero.mpr hMpos.ne')) hconst
+  refine not_negligible_const (inv_ne_zero (Nat.cast_ne_zero.mpr hMpos.ne')) (by
+    negligible eventually hM.mono fun n hn =>
+      le_tsub_add.trans <| add_le_add
+        ((tsub_le_tsub_right
+          (inv_anti₀ (by exact_mod_cast (P.G₀.prime_order _).pos) (by exact_mod_cast hn)) _).trans
+          (inv_order_sub_le_succProbability_watersZeroForger P hSym description hDesc n)) le_rfl)
 
 /-- **Concrete `watersWordScheme` collision break:** if two distinct messages `m₀ ≠ m₁` collide
 under every hash key `s` (`∀ s, H s m₀ = H s m₁`), then
