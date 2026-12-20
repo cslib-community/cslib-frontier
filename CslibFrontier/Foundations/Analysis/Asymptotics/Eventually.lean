@@ -47,7 +47,7 @@ arbitrary filter, the floor-quotient bound handles both scaling and casting.
   `Cslib.ForMathlib.Asymptotics.eventually_const_lt_mul`: every real constant `c` eventually
   satisfies `c ≤ δ * n` and `c < δ * n`.
 * `Cslib.ForMathlib.Asymptotics.exists_nat_mul_le_of_eventually`: upgrade an eventual bound
-  `f n ≤ C * g n` to a global bound `f n ≤ K * g n` when `1 ≤ g n` everywhere.
+  `f n ≤ C * g n` to a global bound `f n ≤ K * g n` when `0 < g n` everywhere.
 * `Asymptotics.isLittleO_sqrt_natCast`: `√n = o(n)` as `n → ∞`.
 -/
 
@@ -184,19 +184,19 @@ theorem IsLittleO.comp_nat_linear {s : ℕ → ℝ}
     dsimp only [Function.comp_apply]
     exact_mod_cast (by nlinarith : c * n + d ≤ (c + d) * n)
 
-/-- Finite-prefix absorption: if `1 ≤ g n` for every `n : ℕ` and eventually `f n ≤ C * g n`,
+/-- Finite-prefix absorption: if `0 < g n` for every `n : ℕ` and eventually `f n ≤ C * g n`,
 then some natural constant `K` satisfies `f n ≤ K * g n` for every `n : ℕ`. -/
 theorem exists_nat_mul_le_of_eventually {f g : ℕ → ℝ} {C : ℝ}
-    (hg : ∀ n, 1 ≤ g n) (h : ∀ᶠ n in atTop, f n ≤ C * g n) :
+    (hg : ∀ n, 0 < g n) (h : ∀ᶠ n in atTop, f n ≤ C * g n) :
     ∃ K : ℕ, ∀ n, f n ≤ (K : ℝ) * g n := by
   obtain ⟨N, hN⟩ := eventually_atTop.mp h
-  refine ⟨max ⌈C⌉₊ ((Finset.range N).sup fun k => ⌈f k⌉₊), fun n => ?_⟩
+  refine ⟨max ⌈C⌉₊ ((Finset.range N).sup fun k => ⌈f k / g k⌉₊), fun n => ?_⟩
   by_cases hn : n < N
-  · exact ((Nat.le_ceil _).trans (Nat.cast_le.mpr <|
-      (Finset.le_sup (f := fun k => ⌈f k⌉₊) (Finset.mem_range.mpr hn)).trans
-        (le_max_right _ _))).trans (le_mul_of_one_le_right (Nat.cast_nonneg _) (hg n))
+  · exact (div_le_iff₀ (hg n)).mp <| (Nat.le_ceil _).trans <| Nat.cast_le.mpr <|
+      (Finset.le_sup (f := fun k => ⌈f k / g k⌉₊) (Finset.mem_range.mpr hn)).trans
+        (le_max_right _ _)
   · exact (hN n (not_lt.mp hn)).trans <|
       mul_le_mul_of_nonneg_right ((Nat.le_ceil C).trans (Nat.cast_le.mpr (le_max_left _ _)))
-        (zero_le_one.trans (hg n))
+        (hg n).le
 
 end Cslib.ForMathlib.Asymptotics

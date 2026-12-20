@@ -595,13 +595,13 @@ theorem eventually_leafOccurrenceBound_feasible (C_k : ℕ) {k : ℕ} (hk : 1 �
 /-! ### Section 6.3 equation `(6.4)` and Proposition 6.4 runtime composition -/
 
 private theorem uniform_bound_of_eventually {time : ℕ → ℕ → ℝ} {G : ℕ → ℝ}
-    {d C_large : ℕ} {A : ℝ} (hA : 0 < A)
+    {d C_large : ℕ} {A : ℝ}
     (hG : ∀ n m : ℕ, time n m ≤ ((n : ℝ) + (m : ℝ) + 1) ^ d * G n)
     (hev : ∀ᶠ n : ℕ in atTop, G n ≤ (C_large : ℝ) * (2 : ℝ) ^ (A * interpolationScale n)) :
     ∃ C_total : ℕ, ∀ n m : ℕ, time n m ≤
       (C_total : ℝ) * ((n : ℝ) + (m : ℝ) + 1) ^ d * (2 : ℝ) ^ (A * interpolationScale n) := by
   obtain ⟨C_total, hC⟩ := exists_nat_mul_le_of_eventually
-    (fun n => Real.one_le_rpow one_le_two (mul_nonneg hA.le (interpolationScale_nonneg n))) hev
+    (fun _ => Real.rpow_pos_of_pos two_pos _) hev
   exact ⟨C_total, fun n m => (hG n m).trans
     ((mul_le_mul_of_nonneg_left (hC n) (by positivity)).trans_eq (by ring))⟩
 
@@ -687,7 +687,7 @@ private theorem uniform_tree_leaf_time_bound
     dsimp only [C_large, K_coeff]; push_cast; rfl
   clear_value G K_coeff C_large
   obtain ⟨C_total, hC⟩ := uniform_bound_of_eventually (time := time) (G := G)
-    (d := d_total) (C_large := C_large) hA_pos
+    (d := d_total) (C_large := C_large) (A := A_total)
     (fun n m => by
       have hbase1 : (1 : ℝ) ≤ (n : ℝ) + (m : ℝ) + 1 := by
         linarith [(Nat.cast_nonneg n : (0 : ℝ) ≤ n), (Nat.cast_nonneg m : (0 : ℝ) ≤ m)]

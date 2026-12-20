@@ -89,12 +89,12 @@ theorem trans_isBigO {g' : ι → ℝ} (h : CostIsBigO l g size cost) (hg : g =O
   exact ⟨f, hf, hf0, hO.trans hg, hb⟩
 
 /-- A cost at most `a + b * F (size x)` for an eventually positive monotone `F = O(g)` satisfies
-`CostIsBigO atTop g size cost`. -/
-theorem of_le_add_mul_of_mono {size : α → ℕ} {g : ℕ → ℝ} {F : ℕ → ℕ}
-    (hF : Monotone F) (hF1 : ∀ᶠ n in Filter.atTop, 1 ≤ F n)
-    (hO : (fun n : ℕ => (F n : ℝ)) =O[Filter.atTop] g)
+`CostIsBigO l g size cost`. -/
+theorem of_le_add_mul_of_mono {F : ι → ℕ}
+    (hF : Monotone F) (hF1 : ∀ᶠ n in l, 1 ≤ F n)
+    (hO : (fun n => (F n : ℝ)) =O[l] g)
     (a b : ℕ) (h : ∀ x, cost x ≤ a + b * F (size x)) :
-    CostIsBigO Filter.atTop g size cost := by
+    CostIsBigO l g size cost := by
   refine of_le_nat (F := fun n => a + b * F n)
     (fun _ _ hmn => Nat.add_le_add_left (Nat.mul_le_mul_left b (hF hmn)) a)
     ((IsBigO.of_eventually_le_mul ((a + b : ℕ) : ℝ)

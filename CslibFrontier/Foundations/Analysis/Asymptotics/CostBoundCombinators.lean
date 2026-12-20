@@ -61,7 +61,9 @@ theorem add {g : ι → ℝ} {cost₁ cost₂ : α → ℕ}
   obtain ⟨f₁, hf₁_mono, hf₁_nn, hf₁_O, hb₁⟩ := h₁
   obtain ⟨f₂, hf₂_mono, hf₂_nn, hf₂_O, hb₂⟩ := h₂
   exact ⟨fun i ↦ f₁ i + f₂ i, hf₁_mono.add hf₂_mono, add_nonneg hf₁_nn hf₂_nn, hf₁_O.add hf₂_O,
-    fun x ↦ by push_cast; exact add_le_add (hb₁ x) (hb₂ x)⟩
+    fun x ↦ by
+      push_cast
+      exact add_le_add (hb₁ x) (hb₂ x)⟩
 
 /-- Sequential sum of two costs whose respective bounds `g₁, g₂` are each `O(g)`. -/
 theorem add_of_isBigO {g₁ g₂ g : ι → ℝ} {cost₁ cost₂ : α → ℕ}

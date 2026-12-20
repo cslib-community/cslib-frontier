@@ -187,12 +187,12 @@ theorem numGroups_eq_floor (n : ℕ) :
   · have h : ((numGroups n ^ 2 * nu ^ 4 : ℕ) : ℝ) ≤ lam := by
       exact_mod_cast sq_mul_pow_four_le_clog n
     push_cast at h
-    nlinarith [show ((numGroups n : ℝ) * (nu : ℝ) ^ 2) ^ 2 =
+    linarith [show ((numGroups n : ℝ) * (nu : ℝ) ^ 2) ^ 2 =
       (numGroups n : ℝ) ^ 2 * (nu : ℝ) ^ 4 by ring]
   · have h : (lam : ℝ) < (((numGroups n + 1) ^ 2 * nu ^ 4 : ℕ) : ℝ) := by
       exact_mod_cast clog_lt_succ_sq_mul_pow_four hnu
     push_cast at h
-    nlinarith [show (((numGroups n : ℝ) + 1) * (nu : ℝ) ^ 2) ^ 2 =
+    linarith [show (((numGroups n : ℝ) + 1) * (nu : ℝ) ^ 2) ^ 2 =
       ((numGroups n : ℝ) + 1) ^ 2 * (nu : ℝ) ^ 4 by ring]
 
 /-- `numNodes n` agrees with the real floor `⌊λ / (128 ν)⌋₊` for every `n`. -/

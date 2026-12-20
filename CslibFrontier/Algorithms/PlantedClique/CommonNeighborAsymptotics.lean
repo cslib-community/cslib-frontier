@@ -133,10 +133,10 @@ private theorem tendsto_commonNeighbor_error {k : ℕ → ℕ} {c : ℝ}
       (n * exp (-(k n : ℝ) / 32) +
         n.choose (k n / 4) * ((2 : ℝ) ^ (k n / 4).choose 2)⁻¹)) atTop (𝓝 0) := by
   have htail : Tendsto (fun n : ℕ => exp (-2 * n * (((2 : ℝ) ^ s)⁻¹) ^ 2)) atTop (𝓝 0) := by
-    refine ((tendsto_rpow_mul_exp_neg_mul_rpow 0
-      (by positivity : 0 < 2 * (((2 : ℝ) ^ s)⁻¹) ^ 2) one_pos).comp
-      (tendsto_natCast_atTop_atTop (R := ℝ))).congr fun n => ?_
-    simp only [Function.comp_apply, rpow_zero, one_mul, rpow_one]
+    refine (tendsto_exp_neg_atTop_nhds_zero.comp
+      ((tendsto_natCast_atTop_atTop (R := ℝ)).const_mul_atTop
+        (by positivity : 0 < 2 * (((2 : ℝ) ^ s)⁻¹) ^ 2))).congr fun n => ?_
+    dsimp only [Function.comp_apply]
     congr 1
     ring
   have hks := eventually_sub_size hc hk s
