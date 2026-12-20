@@ -7,17 +7,18 @@
 Computes the architecture payload embedded in `viz/architecture.html` (and available via
 standalone CLI `python3 -B tools/viz/architecture.py [--ref origin/main] [--summary] [--json FILE]`):
 
-1. Top-level area dependency DAG (`AREAS` × directed cross-area imports), including exact
+1. Top-level area dependency graph (`AREAS` × directed cross-area imports), including exact
    `Foundations → Downstream` upward-leak highlighting consistent with
    `scripts/check_foundations_layering.py` (`ALLOWED_PREFIXES = {"Foundations", "Init", "Tactic"}`)
    and exact 1-based source line anchors for every upward-leak import.
 2. Fan-in / fan-out hub explorer & cross-domain bridge catalog (consistently excluding
-   `CslibFrontier.Init` from both the node set and edge set), with exact transitive rebuild reach
-   (`history.reach`), rebuild-cost tiers (`≥ 1,000` critical / `≥ 500` high, matching
-   `scripts/check_hub_impact.py` and `policy/workflow.md`), and cross-area fan-in/fan-out degrees.
-3. Clickable cross-domain bridges per directed area pair `A → B`: top imported target modules,
-   top importing consumer modules, and sample cross-area edges with `modules.html#m=...` short keys
-   (stripping the `CslibFrontier.` prefix to match `site_data.modules()`).
+   `CslibFrontier.Init` from both the node set and edge set), reporting unrestricted transitive
+   library import reach (`history.reach`, matching `modules.html`; note Lake 5 private `import`s
+   narrow actual rebuilds in `scripts/check_hub_impact.py`), tier badges (`≥ 1,000` / `≥ 500`),
+   and cross-area fan-in/fan-out degrees.
+3. Clickable cross-domain bridges per directed area pair `A → B`: top imported target modules
+   and top importing consumer modules with `modules.html#m=...` short keys (stripping the
+   `CslibFrontier.` prefix to match `site_data.modules()`).
 4. Monolith burn-down curve (`> 2,000L` strict cap matching `scripts/check_hygiene.py --max-lines 2000`
    and `≥ 1,500L` near-cap) across UTC days from first-parent history (`H.daily()`), alongside
    `#18835` / `#18890` linked-campaign progress cleanly separated from repository-wide `refactor…`
@@ -51,12 +52,11 @@ import proof_lengths as pl  # noqa: E402
 INIT_MODULE = "CslibFrontier.Init"
 MONOLITH_WARN = 1500
 MONOLITH_CAP = 2000  # Strict `lines > 2000` matches `scripts/check_hygiene.py --max-lines 2000`.
-CRITICAL_REACH = 1000  # Matches `policy/workflow.md` hub pacing threshold.
-HIGH_REACH = 500  # Matches `scripts/check_hub_impact.py` default threshold.
+CRITICAL_REACH = 1000  # Unrestricted transitive library import reach tier.
+HIGH_REACH = 500
 MODERATE_REACH = 100
 
 CAMPAIGN_BASELINE = "913c03fc6f"
-CAMPAIGN_BASELINE_PROOF_LINES = 3_553_964
 CAMPAIGN_CHECKPOINTS = (
     {"label": "Checkpoint 1", "target": 50_000, "note": "compare approaches across areas"},
     {"label": "10% goal", "target": 355_397, "note": "10% of 913c03fc6f baseline"},
@@ -105,53 +105,54 @@ def _hub_tier(reach_val: int) -> str:
     return "normal"
 
 
-def _batch_cat_files(repo: Path, blob_specs: list[str]) -> dict[str, bytes]:
-    """Read git objects by spec (`<sha>:<path>` or `<blob_sha>`) via a single `git cat-file --batch`."""
+def _batch_cat_files(
+    repo: Path, blob_specs: list[str], *, chunk_size: int = 500
+) -> dict[str, bytes]:
+    """Read git objects via chunked `git cat-file --batch` calls (immune to OS pipe deadlocks)."""
     unique = list(dict.fromkeys(blob_specs))
     if not unique:
         return {}
-    proc = subprocess.Popen(
-        ["git", "-C", str(repo), "cat-file", "--batch"],
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-    )
-    assert proc.stdin is not None and proc.stdout is not None and proc.stderr is not None
-    try:
-        proc.stdin.write(("\n".join(unique) + "\n").encode("utf-8"))
-        proc.stdin.close()
-        out: dict[str, bytes] = {}
-        for spec in unique:
-            header = proc.stdout.readline()
-            if not header:
+    out: dict[str, bytes] = {}
+    for start in range(0, len(unique), chunk_size):
+        chunk = unique[start : start + chunk_size]
+        proc = subprocess.run(
+            ["git", "-C", str(repo), "cat-file", "--batch"],
+            input=("\n".join(chunk) + "\n").encode("utf-8"),
+            capture_output=True,
+            check=False,
+        )
+        buf = proc.stdout
+        pos = 0
+        n = len(buf)
+        for spec in chunk:
+            nl = buf.find(b"\n", pos)
+            if nl < 0:
                 break
-            parts = header.decode("utf-8", errors="replace").strip().split()
+            header = buf[pos:nl].decode("utf-8", errors="replace").strip()
+            pos = nl + 1
+            parts = header.split()
             if len(parts) >= 2 and parts[1] == "missing":
                 continue
             if len(parts) < 3:
                 continue
-            size = int(parts[2])
-            data = proc.stdout.read(size)
-            proc.stdout.read(1)  # trailing LF
-            out[spec] = data
-        proc.wait()
-        return out
-    finally:
-        proc.stdout.close()
-        proc.stderr.close()
-        if proc.poll() is None:
-            proc.kill()
-            proc.wait()
+            try:
+                size = int(parts[2])
+            except ValueError:
+                break
+            if pos + size > n:
+                break
+            out[spec] = buf[pos : pos + size]
+            pos += size + 1  # skip trailing LF
+    return out
 
 
 def _exact_upward_leaks(
     repo: Path,
-    head_sha: str,
     tree: dict[str, str],
     mod_to_path: dict[str, str],
     graph: dict[str, list[str]],
 ) -> list[dict[str, Any]]:
-    """Compute exact `Foundations → Downstream` reverse imports matching
+    """Compute exact deduplicated `Foundations → Downstream` reverse imports matching
     `scripts/check_foundations_layering.py`, with 1-based source line anchors."""
     candidate_paths: list[str] = []
     for mod, deps in graph.items():
@@ -174,13 +175,19 @@ def _exact_upward_leaks(
         src_mod = h.module_of(path)
         src_short = short_module(src_mod)
         raw = blobs.get(tree.get(path, ""))
+        parsed_rows: list[tuple[int, str, str]] | None = None
         if raw is not None:
             text = raw.decode("utf-8", errors="replace")
             try:
-                found = cfl.find_downstream_imports(text)
-            except Exception:
-                found = []
-            for lineno, dst_mod, domain in found:
+                parsed_rows = cfl.find_downstream_imports(text)
+            except cfl.AmbiguousHeader:
+                parsed_rows = None
+        if parsed_rows is not None:
+            seen_dst: set[str] = set()
+            for lineno, dst_mod, domain in parsed_rows:
+                if dst_mod in seen_dst:
+                    continue
+                seen_dst.add(dst_mod)
                 dst_path = mod_to_path.get(dst_mod, dst_mod.replace(".", "/") + ".lean")
                 leaks.append({
                     "src": src_short,
@@ -191,8 +198,8 @@ def _exact_upward_leaks(
                     "dst_path": dst_path,
                 })
         else:
-            # Fallback when blobs aren't readable (e.g. mocked History without git blobs).
-            for dst_mod in sorted(graph.get(src_mod, [])):
+            # Fallback when blobs are unreadable or header parsing is ambiguous.
+            for dst_mod in sorted(set(graph.get(src_mod, []))):
                 parts = dst_mod.split(".")
                 if len(parts) >= 2 and parts[0] == "CslibFrontier" and parts[1] not in cfl.ALLOWED_PREFIXES:
                     dst_path = mod_to_path.get(dst_mod, dst_mod.replace(".", "/") + ".lean")
@@ -215,39 +222,43 @@ def _blob_info(H: h.History, blob_sha: str) -> h.BlobInfo | None:
     return data.get(blob_sha)
 
 
+def monolith_burndown_row(
+    H: h.History, day: dt.date, commit: Any, tree: dict[str, str]
+) -> dict[str, Any]:
+    """Compute one UTC-day monolith burn-down row from a single `H.daily()` snapshot."""
+    gt_2000 = 0
+    ge_1500 = 0
+    max_lines = 0
+    total_mods = 0
+    for p, blob_sha in tree.items():
+        if not h.is_library(p):
+            continue
+        if h.module_of(p) == INIT_MODULE:
+            continue
+        info = _blob_info(H, blob_sha)
+        if info is None:
+            continue
+        total_mods += 1
+        ln = info.lines
+        if ln > max_lines:
+            max_lines = ln
+        if ln >= MONOLITH_WARN:
+            ge_1500 += 1
+            if ln > MONOLITH_CAP:
+                gt_2000 += 1
+    return {
+        "date": day.isoformat(),
+        "sha": (commit.sha if hasattr(commit, "sha") else str(commit))[:10],
+        "modules": total_mods,
+        "gt_2000": gt_2000,
+        "ge_1500": ge_1500,
+        "max_lines": max_lines,
+    }
+
+
 def _monolith_burndown_series(H: h.History) -> list[dict[str, Any]]:
     """Replay UTC daily monolith counts (`> 2,000L` and `≥ 1,500L`) from `H.daily()`."""
-    series: list[dict[str, Any]] = []
-    for day, commit, tree in H.daily():
-        gt_2000 = 0
-        ge_1500 = 0
-        max_lines = 0
-        total_mods = 0
-        for p, blob_sha in tree.items():
-            if not h.is_library(p):
-                continue
-            if h.module_of(p) == INIT_MODULE:
-                continue
-            info = _blob_info(H, blob_sha)
-            if info is None:
-                continue
-            total_mods += 1
-            ln = info.lines
-            if ln > max_lines:
-                max_lines = ln
-            if ln >= MONOLITH_WARN:
-                ge_1500 += 1
-                if ln > MONOLITH_CAP:
-                    gt_2000 += 1
-        series.append({
-            "date": day.isoformat(),
-            "sha": (commit.sha if hasattr(commit, "sha") else str(commit))[:10],
-            "modules": total_mods,
-            "gt_2000": gt_2000,
-            "ge_1500": ge_1500,
-            "max_lines": max_lines,
-        })
-    return series
+    return [monolith_burndown_row(H, day, commit, tree) for day, commit, tree in H.daily()]
 
 
 def _proof_lines_of_bytes(raw: bytes | None, path: str) -> int:
@@ -270,11 +281,9 @@ def _campaign_progress(repo: Path, head_sha: str) -> dict[str, Any]:
     unavailable: dict[str, Any] = {
         "available": False,
         "baseline_sha": CAMPAIGN_BASELINE,
-        "baseline_proof_lines": CAMPAIGN_BASELINE_PROOF_LINES,
         "checkpoints": list(CAMPAIGN_CHECKPOINTS),
         "linked": {"commits": 0, "proof_saved": 0, "gt_2000_delta": 0, "ge_1500_delta": 0},
         "repo_refactor": {"commits": 0, "proof_saved": 0, "gt_2000_delta": 0, "ge_1500_delta": 0},
-        "daily": [],
         "linked_commits": [],
         "top_refactor_commits": [],
     }
@@ -364,8 +373,6 @@ def _campaign_progress(repo: Path, head_sha: str) -> dict[str, Any]:
 
     linked_totals = {"commits": 0, "proof_saved": 0, "gt_2000_delta": 0, "ge_1500_delta": 0}
     refactor_totals = {"commits": 0, "proof_saved": 0, "gt_2000_delta": 0, "ge_1500_delta": 0}
-    daily_linked: Counter[str] = Counter()
-    daily_refactor: Counter[str] = Counter()
     linked_rows: list[dict[str, Any]] = []
     refactor_rows: list[dict[str, Any]] = []
 
@@ -402,30 +409,13 @@ def _campaign_progress(repo: Path, head_sha: str) -> dict[str, Any]:
             linked_totals["proof_saved"] += saved
             linked_totals["gt_2000_delta"] += d_gt2k
             linked_totals["ge_1500_delta"] += d_ge1500
-            daily_linked[c["date"]] += saved
             linked_rows.append(row)
         if c["is_refactor"]:
             refactor_totals["commits"] += 1
             refactor_totals["proof_saved"] += saved
             refactor_totals["gt_2000_delta"] += d_gt2k
             refactor_totals["ge_1500_delta"] += d_ge1500
-            daily_refactor[c["date"]] += saved
             refactor_rows.append(row)
-
-    all_dates = sorted(set(daily_linked) | set(daily_refactor))
-    daily_series: list[dict[str, Any]] = []
-    cum_linked = 0
-    cum_refactor = 0
-    for d in all_dates:
-        cum_linked += daily_linked[d]
-        cum_refactor += daily_refactor[d]
-        daily_series.append({
-            "date": d,
-            "linked_daily": daily_linked[d],
-            "linked_cum": cum_linked,
-            "refactor_daily": daily_refactor[d],
-            "refactor_cum": cum_refactor,
-        })
 
     linked_rows.sort(key=lambda r: (-r["proof_saved"], r["date"]))
     refactor_rows.sort(key=lambda r: (-r["proof_saved"], r["date"]))
@@ -433,17 +423,17 @@ def _campaign_progress(repo: Path, head_sha: str) -> dict[str, Any]:
     return {
         "available": True,
         "baseline_sha": CAMPAIGN_BASELINE,
-        "baseline_proof_lines": CAMPAIGN_BASELINE_PROOF_LINES,
         "checkpoints": list(CAMPAIGN_CHECKPOINTS),
         "linked": linked_totals,
         "repo_refactor": refactor_totals,
-        "daily": daily_series,
         "linked_commits": linked_rows[:30],
         "top_refactor_commits": refactor_rows[:25],
     }
 
 
-def build_architecture(H: h.History) -> dict[str, Any]:
+def build_architecture(
+    H: h.History, *, burndown: list[dict[str, Any]] | None = None
+) -> dict[str, Any]:
     """Compute the full interactive Architecture & Cross-Domain Dependency payload from `H`."""
     tree = H.head()
     head = H.commits[-1]
@@ -475,7 +465,7 @@ def build_architecture(H: h.History) -> dict[str, Any]:
             reverse[dst].append(src)
 
     reach_map = h.reach(graph)
-    longest_len, longest_path = h.longest_chain(graph)
+    longest_len, _ = h.longest_chain(graph)
 
     # Per-area aggregates and directed cross-area bridge tracking.
     area_mods: dict[str, list[str]] = defaultdict(list)
@@ -485,12 +475,10 @@ def build_architecture(H: h.History) -> dict[str, Any]:
     internal_edges: Counter[str] = Counter()
     out_cross_edges: Counter[str] = Counter()
     in_cross_edges: Counter[str] = Counter()
-    upward_leak_area_edges: Counter[str] = Counter()
 
     pair_count: Counter[tuple[str, str]] = Counter()
     pair_src_mods: dict[tuple[str, str], Counter[str]] = defaultdict(Counter)
     pair_dst_mods: dict[tuple[str, str], Counter[str]] = defaultdict(Counter)
-    pair_samples: dict[tuple[str, str], list[tuple[str, str]]] = defaultdict(list)
 
     mod_in_areas: dict[str, set[str]] = defaultdict(set)
     mod_out_areas: dict[str, set[str]] = defaultdict(set)
@@ -507,7 +495,7 @@ def build_architecture(H: h.History) -> dict[str, Any]:
             da = h.area_of(mod_to_path[dst])
             if sa == da:
                 internal_edges[sa] += 1
-            else:
+            elif sa in AREA_TIERS and da in AREA_TIERS:
                 cross_area_edges += 1
                 out_cross_edges[sa] += 1
                 in_cross_edges[da] += 1
@@ -515,18 +503,13 @@ def build_architecture(H: h.History) -> dict[str, Any]:
                 mod_in_areas[dst].add(sa)
                 mod_cross_out_count[src] += 1
                 mod_cross_in_count[dst] += 1
-                if sa in AREA_TIERS and da in AREA_TIERS:
-                    pair = (sa, da)
-                    pair_count[pair] += 1
-                    pair_src_mods[pair][src] += 1
-                    pair_dst_mods[pair][dst] += 1
-                    if sa == "Foundations" and da not in cfl.ALLOWED_PREFIXES:
-                        upward_leak_area_edges[sa] += 1
-                    if len(pair_samples[pair]) < 16:
-                        pair_samples[pair].append((short_module(src), short_module(dst)))
+                pair = (sa, da)
+                pair_count[pair] += 1
+                pair_src_mods[pair][src] += 1
+                pair_dst_mods[pair][dst] += 1
 
     repo_path = H.repo if isinstance(getattr(H, "repo", None), Path) else Path(".")
-    upward_leaks = _exact_upward_leaks(repo_path, head.sha, tree, mod_to_path, graph)
+    upward_leaks = _exact_upward_leaks(repo_path, tree, mod_to_path, graph)
     upward_leak_files = len({r["src_path"] for r in upward_leaks})
 
     # Per-area node summaries.
@@ -541,7 +524,6 @@ def build_architecture(H: h.History) -> dict[str, Any]:
         )
         gt_2000 = sum(1 for m in mods if mod_info[m].lines > MONOLITH_CAP)
         ge_1500 = sum(1 for m in mods if mod_info[m].lines >= MONOLITH_WARN)
-        leaves = sum(1 for m in mods if len(reverse[m]) <= 1)
         max_r = max((reach_map.get(m, 0) for m in mods), default=0)
         area_nodes.append({
             "name": area,
@@ -556,11 +538,10 @@ def build_architecture(H: h.History) -> dict[str, Any]:
             if area != "Foundations" else len(upward_leaks),
             "monoliths_gt_2000": gt_2000,
             "monoliths_ge_1500": ge_1500,
-            "leaf_pct": round(100.0 * leaves / n_mods, 1) if n_mods else 0.0,
             "max_reach": max_r,
         })
 
-    # Directed cross-area edge list for interactive DAG & matrix.
+    # Directed cross-area edge list for interactive layered graph & matrix.
     area_edges: list[dict[str, Any]] = []
     for (sa, da), cnt in sorted(pair_count.items(), key=lambda kv: (-kv[1], kv[0])):
         is_leak = sa == "Foundations" and da not in cfl.ALLOWED_PREFIXES
@@ -595,7 +576,6 @@ def build_architecture(H: h.History) -> dict[str, Any]:
             "is_upward_leak": is_leak,
             "top_targets": top_targets,
             "top_sources": top_sources,
-            "samples": pair_samples[(sa, da)][:12],
         })
 
     # Module-level hub / fan-out / cross-bridge / monolith catalogs.
@@ -667,18 +647,12 @@ def build_architecture(H: h.History) -> dict[str, Any]:
         )
     ]
 
-    burndown = _monolith_burndown_series(H)
+    burndown_series = burndown if burndown is not None else _monolith_burndown_series(H)
     campaign = _campaign_progress(repo_path, head.sha)
 
     return {
         "sha": head.sha,
         "time": head.time,
-        "thresholds": {
-            "monolith_warn": MONOLITH_WARN,
-            "monolith_cap": MONOLITH_CAP,
-            "critical_reach": CRITICAL_REACH,
-            "high_reach": HIGH_REACH,
-        },
         "tier_labels": list(TIER_LABELS),
         "summary": {
             "total_modules": total_modules,
@@ -694,7 +668,6 @@ def build_architecture(H: h.History) -> dict[str, Any]:
             "leaf_le_1_pct": round(100.0 * leaf_le_1 / total_modules, 1) if total_modules else 0.0,
             "max_reach": max_reach,
             "longest_chain": longest_len,
-            "longest_chain_sample": [short_module(m) for m in longest_path[:8]],
             "monoliths_gt_2000": gt_2000_count,
             "monoliths_ge_1500": len(monolith_mods),
         },
@@ -705,7 +678,7 @@ def build_architecture(H: h.History) -> dict[str, Any]:
         "top_fan_out": top_fan_out,
         "top_cross_bridges": top_cross_bridges,
         "monoliths": monoliths,
-        "burndown": burndown,
+        "burndown": burndown_series,
         "campaign": campaign,
     }
 

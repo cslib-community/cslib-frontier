@@ -88,7 +88,7 @@
     const crit = H.arch_critical_hubs || 0;
     const mono = H.arch_monoliths_gt_2000 || 0;
     tile("Architecture bridges", null,
-      "area DAG, Foundations upward leaks, hubs & monolith burn-down",
+      "layered area graph, Foundations upward leaks, hubs & monolith burn-down",
       int, H.arch_area_pairs, 0, 0,
       `<b>${int(leaks)}</b> upward leaks · <b>${int(crit)}</b> ≥1K hubs · <b>${int(mono)}</b> &gt;2K monoliths`,
       "architecture.html");

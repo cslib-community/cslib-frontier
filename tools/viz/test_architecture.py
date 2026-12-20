@@ -222,11 +222,16 @@ class ArchitectureTests(unittest.TestCase):
             sidx = json.loads((out / "search-index.json").read_text(encoding="utf-8"))
             self.assertTrue(any(it.get("url") == "viz/architecture.html" for it in sidx))
 
-            # Briefing headline carries architecture tile fields.
+            # Briefing headline carries architecture tile fields (without unused keys).
             idx_h = extract("index.html")["headline"]
             self.assertEqual(idx_h["arch_upward_leaks"], 1)
             self.assertEqual(idx_h["arch_monoliths_gt_2000"], 0)
             self.assertGreater(idx_h["arch_area_pairs"], 0)
+            self.assertNotIn("arch_cross_area_edges", idx_h)
+
+            # Single-pass H.daily() burndown matches standalone build_architecture(H).
+            standalone = arch.build_architecture(H)
+            self.assertEqual(arch_p["burndown"], standalone["burndown"])
 
     def test_standalone_cli_json_and_summary(self) -> None:
         with tempfile.TemporaryDirectory(prefix="viz-arch-cli-") as td:
@@ -281,6 +286,112 @@ class ArchitectureTests(unittest.TestCase):
 
         # Zero unescaped CslibFrontier. prefix passed to modules.html#m=.
         self.assertIn('replace(/^CslibFrontier\\./, "")', js_text)
+        # Interactive regression contracts: matrix filters, hash reset, raw search input, repoUrl guard.
+        self.assertIn('state.view = "graph";', js_text)
+        self.assertIn("const activeEdges = filteredEdges();", js_text)
+        self.assertIn("qInput.oninput = () => { state.q = qInput.value;", js_text)
+        self.assertNotIn("qInput.oninput = () => { state.q = qInput.value.trim()", js_text)
+        self.assertIn("meta.repoUrl\n                  ? `<a href=\"${esc(pr(c.pr))}\"", js_text)
+
+    def test_batch_cat_files_large_batch_no_pipe_deadlock(self) -> None:
+        """Regression test: >2,000 blobs (>80 KB stdin) must never deadlock OS pipes."""
+        with tempfile.TemporaryDirectory(prefix="viz-arch-pipe-") as td:
+            repo = Path(td) / "repo"
+            repo.mkdir()
+            env = _git_env("2026-12-19T00:00:00Z")
+            subprocess.run(
+                ["git", "-C", str(repo), "init", "-b", "main"],
+                check=True, capture_output=True, text=True, env=env,
+            )
+            # Bulk-create 2,100 distinct blobs (~86 KB of 40-char SHAs) via git fast-import.
+            n_blobs = 2100
+            stream_parts: list[bytes] = []
+            expected: dict[int, bytes] = {}
+            for i in range(n_blobs):
+                payload = f"-- blob {i:04d} " + ("x" * 100) + "\n"
+                raw = payload.encode("utf-8")
+                expected[i] = raw
+                stream_parts.append(f"blob\nmark :{i + 1}\ndata {len(raw)}\n".encode("utf-8") + raw + b"\n")
+            stream_parts.append(
+                b"commit refs/heads/main\n"
+                b"committer Test User <test@users.noreply.github.com> 1797638400 +0000\n"
+                b"data 4\nseed\n"
+            )
+            for i in range(n_blobs):
+                stream_parts.append(f"M 100644 :{i + 1} f{i:04d}.lean\n".encode("utf-8"))
+            fi = subprocess.run(
+                ["git", "-C", str(repo), "fast-import", "--quiet"],
+                input=b"".join(stream_parts),
+                capture_output=True,
+                check=True,
+                timeout=30,
+            )
+            self.assertEqual(fi.returncode, 0)
+            ls = subprocess.run(
+                ["git", "-C", str(repo), "ls-tree", "HEAD"],
+                capture_output=True, text=True, check=True,
+            )
+            specs: list[str] = []
+            sha_to_idx: dict[str, int] = {}
+            for line in ls.stdout.splitlines():
+                meta_part, _, name = line.partition("\t")
+                sha = meta_part.split()[2]
+                idx = int(name[1:5])
+                specs.append(sha)
+                sha_to_idx[sha] = idx
+            self.assertEqual(len(specs), n_blobs)
+            self.assertGreater(len("\n".join(specs)) + 1, 65536)
+
+            got = arch._batch_cat_files(repo, specs)
+            self.assertEqual(len(got), n_blobs)
+            for sha, idx in sha_to_idx.items():
+                self.assertEqual(got[sha], expected[idx])
+
+    def test_duplicate_upward_leak_dedup_and_other_area_edge_consistency(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="viz-arch-edge-") as td:
+            tmp = Path(td)
+            repo = _make_synthetic_repo(tmp)
+            env = _git_env("2026-12-12T12:00:00Z")
+
+            def git(*args: str) -> None:
+                subprocess.run(
+                    ["git", "-C", str(repo), "-c", "commit.gpgsign=false", *args],
+                    check=True, capture_output=True, text=True, env=env,
+                )
+
+            # Add duplicate downstream import in Foundations/Leaky.lean and an Other-area module
+            # importing Foundations.Core.
+            (repo / "CslibFrontier/Foundations/Leaky.lean").write_text(
+                "module\npublic import CslibFrontier.Init\n"
+                "public import CslibFrontier.Foundations.Core\n"
+                "import CslibFrontier.Probability.Dist\n"
+                "import CslibFrontier.Probability.Dist\n"
+                "public section\ntheorem leaky_ok : True := trivial\nend\n",
+                encoding="utf-8",
+            )
+            other_p = repo / "CslibFrontier/Systems/Demo.lean"
+            other_p.parent.mkdir(parents=True, exist_ok=True)
+            other_p.write_text(
+                "module\npublic import CslibFrontier.Init\n"
+                "public import CslibFrontier.Foundations.Core\n"
+                "public section\ntheorem sys_ok : True := trivial\nend\n",
+                encoding="utf-8",
+            )
+            git("add", "-A")
+            git("commit", "-m", "feat: add duplicate leak and Other-area importer")
+
+            H = h.History(repo, cache=tmp / "blobs.jsonl.gz")
+            data = arch.build_architecture(H)
+            # Duplicate import in Leaky.lean is deduplicated to 1 upward leak.
+            self.assertEqual(data["summary"]["upward_leak_count"], 1)
+            self.assertEqual(len(data["upward_leaks"]), 1)
+            # Cross-area summary, area nodes, and area_edges stay 100% consistent with Other present.
+            edge_sum = sum(e["count"] for e in data["area_edges"])
+            out_sum = sum(a["out_cross_edges"] for a in data["areas"])
+            in_sum = sum(a["in_cross_edges"] for a in data["areas"])
+            self.assertEqual(data["summary"]["cross_area_edges"], edge_sum)
+            self.assertEqual(out_sum, edge_sum)
+            self.assertEqual(in_sum, edge_sum)
 
     def test_campaign_progress_separates_linked_and_repo_refactors_and_uses_committer_date(self) -> None:
         with tempfile.TemporaryDirectory(prefix="viz-arch-camp-") as td:
@@ -382,8 +493,8 @@ class ArchitectureTests(unittest.TestCase):
             # Repo refactor credits both commits (4 + 3 = 7 proof lines saved).
             self.assertEqual(camp["repo_refactor"]["commits"], 2)
             self.assertEqual(camp["repo_refactor"]["proof_saved"], 7)
-            # Commit 1 plotted on committer date 2026-12-20, not author date 2026-12-15.
-            self.assertEqual([d["date"] for d in camp["daily"]], ["2026-12-20"])
+            # Commit 1 recorded on committer date 2026-12-20, not author date 2026-12-15.
+            self.assertEqual([c["date"] for c in camp["linked_commits"]], ["2026-12-20"])
 
 
 if __name__ == "__main__":

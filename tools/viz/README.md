@@ -22,7 +22,7 @@ the project homepage (`../`), the checked user guide (`../guide/`), complexity-c
 | `standards.html` | **Standards.** Source-pinned cryptographic standards explorer synced from `results/standards-*.md` across IETF/IRTF-CFRG, NIST, and C2SP: live five-check Crypto Trust & Spelling Scorecard (`Baseline Gaps`, `import all`, `Game Spelling`, `Negative Witnesses`, `Single-Def Vectors`), filter by standards body, assurance badge, or trust status, search by RFC/FIPS/primitive/module/declaration/assumption, inspect cross-linked `CslibFrontierResults` entries and `assumptions.md` rows, and follow the collapsible Spec-Author Review Guide (`#s=...&body=...&badge=...&trust=...&q=...`) |
 | `modules.html` | **Module explorer.** Search all library modules by name or docstring; each shows its docstring summary, public headline theorems and definitions, an inline SVG local import neighbourhood graph, size, rebuild reach, depth, clickable lists of results stated in and resting on it, candidate unused imports and definitions, guide chapters, and test files |
 | `areas.html` | **Areas.** One card for each of the twelve top-level areas of `CslibFrontier/` (`Computability`, `Foundations`, `Algorithms`, `Crypto`, `Logics`, `DataStructure`, `Probability`, `GameTheory`, `MachineLearning`, `Languages`, `Tactic`, `Privacy`), with sub-area breakdowns, growth trends, registered results, and hub modules |
-| `architecture.html` | **Architecture.** Interactive 12-area layered dependency DAG and 12×12 directed cross-area import matrix with `Foundations → Downstream` upward-leak highlighting (`scripts/check_foundations_layering.py`), clickable cross-domain bridge inspector, fan-in/fan-out hub blast-radius explorer, and daily monolith burn-down (`> 2,000L` / `≥ 1,500L`) alongside `#18835`/`#18890` progress (`#tab=hubs\|bridges\|fanout\|leaks\|monoliths&from=...&to=...&area=...&q=...`) |
+| `architecture.html` | **Architecture.** Interactive 12-area layered dependency graph and 12×12 directed cross-area import matrix with `Foundations → Downstream` upward-leak highlighting (`scripts/check_foundations_layering.py`), clickable cross-domain bridge inspector, fan-in/fan-out unrestricted library-reach hub explorer (`history.reach`), and daily monolith burn-down (`> 2,000L` / `≥ 1,500L`) alongside `#18835`/`#18890` progress (`#tab=hubs\|bridges\|fanout\|leaks\|monoliths&from=...&to=...&area=...&q=...`) |
 | `atlas.html` | **Interactive atlas.** Zoomable, pannable HTML5 `<canvas>` map of every module inside its sub-area province and area territory, with search highlighting, colour-by metric selector (`Area`, `LOC`, `Theorems`, `Commits`, `Import depth`, `Results`), toggleable import arcs, hover readouts, and click-to-inspect navigation |
 
 ### Observatory
@@ -197,7 +197,7 @@ series if the fetch fails for any reason but a 404.
   squash commit (by the `(#N)` in its subject) for the areas it changed.
 * `atlas.py` lays the library out as nested discs (areas, sub-areas, modules) for the static
   poster, growing MP4, and interactive `atlas.html`; `streams.py` draws the streamgraph.
-* `architecture.py` computes the `architecture.html` layered 12-area dependency DAG,
+* `architecture.py` computes the `architecture.html` layered 12-area dependency graph,
   `Foundations → Downstream` upward-leak list (`scripts/check_foundations_layering.py`),
   fan-in/fan-out hub and cross-domain bridge tables, daily monolith burn-down curve, and
   `#18835`/`#18890` progress (also runnable standalone as a CLI).

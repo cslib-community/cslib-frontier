@@ -1,5 +1,5 @@
 // Library Architecture & Cross-Domain Dependency Map:
-// Interactive 12-area layered DAG with Foundations upward-leak highlighting,
+// Interactive 12-area layered dependency graph with Foundations upward-leak highlighting,
 // clickable cross-domain bridge inspector, #18835/#18890 & monolith burn-down curve,
 // and searchable/sortable hub, fan-out, bridge, upward-leak, and monolith explorer.
 "use strict";
@@ -34,9 +34,9 @@
   // ---- state synced with URL hash -----------------------------------------------------------
   const VALID_TABS = new Set(["hubs", "bridges", "fanout", "leaks", "monoliths"]);
   const state = {
-    view: "dag",          // "dag" | "matrix"
+    view: "graph",        // "graph" | "matrix"
     edgeFilter: "all",    // "all" | "leaks" | "heavy"
-    focusArea: "",        // selected area node in DAG
+    focusArea: "",        // selected area node
     from: "",             // selected directed edge source
     to: "",               // selected directed edge target
     burnWindow: "30",     // "14" | "30" | "all"
@@ -48,8 +48,20 @@
   };
 
   function loadHash() {
+    state.view = "graph";
+    state.edgeFilter = "all";
+    state.focusArea = "";
+    state.from = "";
+    state.to = "";
+    state.burnWindow = "30";
+    state.tab = "hubs";
+    state.area = "";
+    state.q = "";
+    state.sortCol = "";
+    state.sortDir = -1;
     const h = getHash();
-    if (h.view === "dag" || h.view === "matrix") state.view = h.view;
+    if (h.view === "graph" || h.view === "dag") state.view = "graph";
+    else if (h.view === "matrix") state.view = "matrix";
     if (h.ef === "all" || h.ef === "leaks" || h.ef === "heavy") state.edgeFilter = h.ef;
     if (h.focus && areaByName.has(h.focus)) state.focusArea = h.focus;
     if (h.from && h.to && edgeByPair.has(`${h.from}->${h.to}`)) {
@@ -64,7 +76,7 @@
 
   function syncHash() {
     setHash({
-      view: state.view !== "dag" ? state.view : "",
+      view: state.view !== "graph" ? state.view : "",
       ef: state.edgeFilter !== "all" ? state.edgeFilter : "",
       focus: state.focusArea,
       from: state.from,
@@ -72,7 +84,7 @@
       win: state.burnWindow !== "30" ? state.burnWindow : "",
       tab: state.tab !== "hubs" ? state.tab : "",
       area: state.area,
-      q: state.q,
+      q: state.q.trim(),
     });
   }
 
@@ -98,10 +110,10 @@
         onClick: () => jumpToTab("leaks"),
       },
       {
-        label: "Critical & high hubs",
+        label: "High-reach library hubs",
         value: `${int(S.critical_hubs)} / ${int(S.high_hubs)}`,
         delta: `<b>≥ 1,000</b> / <b>≥ 500</b> transitive reach · max <b>${human(S.max_reach)}</b>`,
-        note: "rebuild blast radius per policy/workflow.md",
+        note: "unrestricted library reach (history.reach; Lake 5 narrows rebuilds)",
         onClick: () => jumpToTab("hubs"),
       },
       {
@@ -173,7 +185,7 @@
   function renderDagControls() {
     dagControls.innerHTML =
       `<div class="seg" role="group" aria-label="Architecture view mode">` +
-      `<button type="button" data-view="dag" aria-pressed="${state.view === "dag"}">Layered DAG</button>` +
+      `<button type="button" data-view="graph" aria-pressed="${state.view === "graph"}">Layered graph</button>` +
       `<button type="button" data-view="matrix" aria-pressed="${state.view === "matrix"}">12×12 Matrix</button>` +
       `</div>` +
       `<div class="seg" role="group" aria-label="Edge filter">` +
@@ -212,7 +224,7 @@
   }
 
   function renderLayeredDag() {
-    const W = 960, H = 470;
+    const W = 980, H = 520;
     const tiers = [[], [], []];
     A.areas.forEach((a) => {
       const t = Math.max(0, Math.min(2, a.tier));
@@ -220,16 +232,18 @@
     });
 
     // Tier 2 (Applied) at top, Tier 1 (Core) middle, Tier 0 (Foundation) bottom.
-    const tierY = { 2: 86, 1: 238, 0: 390 };
-    const boxW = 136, boxH = 58;
+    const tierY = { 2: 96, 1: 266, 0: 436 };
+    const boxW = 136, boxH = 58, margin = 24;
+    const maxSpan = W - 2 * margin - boxW;
     const pos = new Map();
     [2, 1, 0].forEach((t) => {
       const row = tiers[t];
       const n = row.length;
-      const span = Math.min(W - 120, Math.max(320, n * 154));
+      const step = n <= 1 ? 0 : Math.min(maxSpan / (n - 1), n <= 2 ? 220 : n <= 4 ? 180 : 156);
+      const span = n <= 1 ? 0 : step * (n - 1);
       const x0 = (W - span) / 2;
       row.forEach((a, i) => {
-        const cx = n === 1 ? W / 2 : x0 + (i / (n - 1)) * span;
+        const cx = n === 1 ? W / 2 : x0 + i * step;
         pos.set(a.name, { x: cx, y: tierY[t], w: boxW, h: boxH, area: a });
       });
     });
@@ -238,19 +252,19 @@
     const maxCnt = Math.max(1, ...A.area_edges.map((e) => e.count));
     const selKey = state.from && state.to ? `${state.from}->${state.to}` : "";
 
-    let svg = `<svg class="arch-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Top-level area dependency DAG">` +
+    let svg = `<svg class="arch-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Top-level area dependency graph">` +
       `<defs>` +
       `<marker id="arch-arr" viewBox="0 0 10 8" refX="8.5" refY="4" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0,0.8 L9,4 L0,7.2 Z" fill="var(--axis)"/></marker>` +
       `<marker id="arch-arr-sel" viewBox="0 0 10 8" refX="8.5" refY="4" markerWidth="7.5" markerHeight="7.5" orient="auto"><path d="M0,0.8 L9,4 L0,7.2 Z" fill="var(--focus)"/></marker>` +
       `<marker id="arch-arr-leak" viewBox="0 0 10 8" refX="8.5" refY="4" markerWidth="7.5" markerHeight="7.5" orient="auto"><path d="M0,0.8 L9,4 L0,7.2 Z" fill="var(--arch-leak)"/></marker>` +
       `</defs>`;
 
-    // Subtle tier band guides and labels.
+    // Subtle tier band guides and labels (band top y-62, label baseline y-44, box top y-29 -> 15px clearance).
     [2, 1, 0].forEach((t) => {
       const y = tierY[t];
       const lbl = (A.tier_labels && A.tier_labels[t]) || `Tier ${t}`;
-      svg += `<rect x="14" y="${y - 44}" width="${W - 28}" height="88" rx="10" class="arch-band"/>` +
-        `<text x="26" y="${y - 28}" class="arch-band-lbl">${esc(lbl)}</text>`;
+      svg += `<rect x="12" y="${y - 62}" width="${W - 24}" height="106" rx="10" class="arch-band"/>` +
+        `<text x="24" y="${y - 44}" class="arch-band-lbl">${esc(lbl)}</text>`;
     });
 
     // Draw normal edges first, then selected/leak edges on top for crisp legibility.
@@ -404,6 +418,9 @@
     const names = A.areas.map((a) => a.name);
     const maxCnt = Math.max(1, ...A.area_edges.map((e) => e.count));
     const selKey = state.from && state.to ? `${state.from}->${state.to}` : "";
+    const activeEdges = filteredEdges();
+    const allowed = new Set(activeEdges.map((e) => `${e.from}->${e.to}`));
+    const hasFilter = state.edgeFilter !== "all" || Boolean(state.focusArea);
     let html = `<div class="arch-matrix-wrap"><table class="arch-matrix"><thead><tr><th>From \\ To</th>`;
     names.forEach((n) => {
       html += `<th title="${esc(n)}"><span class="arch-m-hdr">${key(n)}${esc(n.slice(0, 6))}</span></th>`;
@@ -417,25 +434,30 @@
           html += `<td class="is-diag num" title="${esc(fr)} internal imports: ${int(a.internal_edges)}">${human(a.internal_edges)}</td>`;
           return;
         }
-        const e = edgeByPair.get(`${fr}->${to}`);
+        const pairKey = `${fr}->${to}`;
+        const e = edgeByPair.get(pairKey);
         if (!e) {
           html += `<td class="is-zero">·</td>`;
           return;
         }
         const alpha = (0.14 + 0.56 * (Math.log10(e.count + 1) / Math.log10(maxCnt + 1))).toFixed(2);
-        const isSel = `${fr}->${to}` === selKey;
+        const isSel = pairKey === selKey;
+        const isDim = hasFilter && !allowed.has(pairKey);
         const bg = e.is_upward_leak
           ? `color-mix(in srgb, var(--arch-leak) ${Math.round(alpha * 70)}%, var(--surface))`
           : `color-mix(in srgb, ${areaColor(to)} ${Math.round(alpha * 60)}%, var(--surface))`;
-        html += `<td class="arch-m-cell num${e.is_upward_leak ? " is-leak" : ""}${isSel ? " is-sel" : ""}" ` +
+        html += `<td class="arch-m-cell num${e.is_upward_leak ? " is-leak" : ""}${isSel ? " is-sel" : ""}${isDim ? " is-dim" : ""}" ` +
           `style="background:${bg}" data-from="${esc(fr)}" data-to="${esc(to)}" ` +
           `title="${esc(fr)} → ${esc(to)}: ${int(e.count)} imports (${int(e.src_modules)} → ${int(e.dst_modules)} modules)">` +
           `<button type="button" class="arch-m-btn">${int(e.count)}</button></td>`;
       });
       html += `</tr>`;
     });
+    const filterNote = hasFilter
+      ? ` Highlighting <b>${int(activeEdges.length)}</b> of ${int(A.area_edges.length)} pairs matching the active filter (dimmed cells are filtered out).`
+      : "";
     html += `</tbody></table></div>` +
-      `<p class="small muted" style="margin:8px 0 0">Row imports column. Diagonal shows intra-area imports; crimson-bordered cells mark <code>Foundations → Downstream</code> upward leaks. Click any off-diagonal cell to inspect its bridge modules.</p>`;
+      `<p class="small muted" style="margin:8px 0 0">Row imports column. Diagonal shows intra-area imports; crimson-bordered cells mark <code>Foundations → Downstream</code> upward leaks. Click any off-diagonal cell to inspect its bridge modules.${filterNote}</p>`;
     dagWrap.innerHTML = html;
 
     dagWrap.querySelectorAll(".arch-m-cell").forEach((td) => {
@@ -551,7 +573,7 @@
     bridgePanel.innerHTML =
       `<div class="arch-bp-head">` +
       `<h3>Cross-domain bridge inspector</h3>` +
-      `<span class="small muted">Select any edge or area in the DAG above, or pick a major bridge below</span>` +
+      `<span class="small muted">Select any edge or area in the graph above, or pick a major bridge below</span>` +
       `</div>` +
       `<div class="arch-bp-cols">` +
       `<div><div class="section-title">Heaviest cross-area bridges</div>` +
@@ -656,7 +678,11 @@
         ? `<div class="section-title" style="margin-top:12px">${esc(recentTitle)}</div>` +
           `<div class="arch-bridge-list">` +
           recent.map((c) => {
-            const label = c.pr ? `<a href="${esc(pr(c.pr))}" target="_blank" rel="noopener">#${int(c.pr)}</a>` : `<code>${esc(c.sha)}</code>`;
+            const label = c.pr
+              ? (meta.repoUrl
+                  ? `<a href="${esc(pr(c.pr))}" target="_blank" rel="noopener">#${int(c.pr)}</a>`
+                  : `<code>#${int(c.pr)}</code>`)
+              : `<code>${esc(c.sha)}</code>`;
             return `<div class="arch-bridge-row">` +
               `<span class="small">${label} ${key(c.area)}${esc(c.subject.slice(0, 68))}</span>` +
               `<span class="small num muted"><b>${signed(-c.proof_saved, int)}L</b></span>` +
@@ -738,7 +764,7 @@
     areaSel.value = state.area;
     qInput.value = state.q;
     areaSel.onchange = () => { state.area = areaSel.value; syncHash(); renderExplorer(); };
-    qInput.oninput = () => { state.q = qInput.value.trim(); syncHash(); renderExplorer(); };
+    qInput.oninput = () => { state.q = qInput.value; syncHash(); renderExplorer(); };
   }
 
   function tierPill(tier) {
@@ -762,9 +788,8 @@
       };
     });
     areaSel.value = state.area;
-    if (qInput.value !== state.q) qInput.value = state.q;
 
-    const q = state.q.toLowerCase();
+    const q = state.q.trim().toLowerCase();
     const areaFilter = state.area;
 
     if (state.tab === "leaks") {
@@ -773,14 +798,30 @@
         if (q && !(r.src.toLowerCase().includes(q) || r.dst.toLowerCase().includes(q) || r.dst_area.toLowerCase().includes(q))) return false;
         return true;
       });
+      if (state.sortCol) {
+        const col = state.sortCol, dir = state.sortDir;
+        rows = rows.slice().sort((a, b) => {
+          const va = a[col], vb = b[col];
+          if (typeof va === "string") return dir * va.localeCompare(vb);
+          return dir * ((va || 0) - (vb || 0));
+        });
+      }
       countEl.textContent = `Showing ${int(rows.length)} of ${int(A.upward_leaks.length)} Foundations → Downstream reverse imports`;
       if (!rows.length) {
         tableEl.innerHTML = `<p class="small muted">No matching Foundations upward leaks.</p>`;
         return;
       }
-      tableEl.innerHTML = `<table class="arch-tbl"><thead><tr>` +
-        `<th>Foundations module</th><th>Target area</th><th>Imported downstream module</th><th>Source line</th>` +
-        `</tr></thead><tbody>` +
+      const leakCols = [
+        ["src", "Foundations module"],
+        ["dst_area", "Target area"],
+        ["dst", "Imported downstream module"],
+        ["line", "Source line"],
+      ];
+      const leakHead = leakCols.map(([k, lbl]) => {
+        const arrow = state.sortCol === k ? (state.sortDir < 0 ? " ↓" : " ↑") : "";
+        return `<th><button type="button" class="arch-sort" data-col="${k}">${esc(lbl)}${arrow}</button></th>`;
+      }).join("");
+      tableEl.innerHTML = `<table class="arch-tbl"><thead><tr>${leakHead}</tr></thead><tbody>` +
         rows.map((r) =>
           `<tr><td>${modLink(r.src)}</td>` +
           `<td>${key(r.dst_area)}${esc(r.dst_area)}</td>` +
@@ -788,6 +829,14 @@
           `<td>${srcLink(r.src_path, r.line, `L${r.line}`)}</td></tr>`
         ).join("") +
         `</tbody></table>`;
+      tableEl.querySelectorAll(".arch-sort").forEach((b) => {
+        b.onclick = () => {
+          const col = b.dataset.col;
+          if (state.sortCol === col) state.sortDir = -state.sortDir;
+          else { state.sortCol = col; state.sortDir = col === "line" ? -1 : 1; }
+          renderExplorer();
+        };
+      });
       return;
     }
 
@@ -903,6 +952,7 @@
   renderExplorer();
   window.addEventListener("hashchange", () => {
     loadHash();
+    if (qInput.value !== state.q) qInput.value = state.q;
     renderDagArea();
     renderBurndown();
     renderExplorer();
