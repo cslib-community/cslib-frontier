@@ -14,7 +14,31 @@ import Mathlib.MeasureTheory.Function.SpecialFunctions.Basic
 import Mathlib.Analysis.SpecialFunctions.Pow.Continuity
 
 /-!
-# The population partition integral
+# The partition integral and the learning coefficient
+
+For a loss `K` and a ball about `w`, `partitionIntegral K w r n` is the integral of
+`exp (-n * K)` over the ball. For a ball of finite positive volume, dividing by it gives the
+normalizing constant for a uniform prior with the empirical loss replaced by its population
+value `K`. This division changes the logarithm by a constant.
+
+## Main results
+
+* `mul_sublevelVolume_le_partitionIntegral`: a sublevel bound for a.e. measurable `K` and `n ≥ 0`.
+* `partitionIntegral_le_of_lt_volumeExponent`: for `0 ≤ a` below the volume exponent, the
+  integral is at most a constant times `n ^ (-a)`.
+* `liminf_log_partitionIntegral_eq_volumeExponent`: on a ball of finite volume on which `K` is
+  almost everywhere measurable and almost everywhere nonnegative, the lower limit of
+  `log (partitionIntegral K w r n) / log n⁻¹` as `n → ∞` is `volumeExponent K w r`.
+* `learningCoeff_eq_iSup_partitionIntegral`: for locally finite volume, if `K` is almost everywhere
+  measurable and almost everywhere nonnegative on one ball of positive radius, the supremum
+  of the lower limits over all positive radii is `learningCoeff K w`.
+
+## What is not proved
+
+These are statements about the lower limit of a ratio of logarithms. They give the power of `n`
+at which the integral decays and nothing finer. They give no asymptotic equivalent, logarithmic
+factor or constant. The loss is the population loss, so nothing is said about the stochastic
+free energy of [Watanabe2009] or about estimators of the coefficient.
 -/
 
 public section
@@ -26,11 +50,13 @@ open scoped ENNReal Topology
 
 variable {E : Type*} [PseudoMetricSpace E] [MeasureSpace E]
 
-/-- The integral of the population Boltzmann weight on a ball. -/
+/-- The integral of `exp (-n * K)` over the ball of radius `r` about `w` gives the population
+partition integral at sample size `n`, without normalization by the volume of the ball. -/
 noncomputable def partitionIntegral (K : E → ℝ) (w : E) (r n : ℝ) : ℝ≥0∞ :=
   ∫⁻ x in Metric.ball w r, ENNReal.ofReal (Real.exp (-(n * K x)))
 
-/-- A lower bound from any sublevel set. -/
+/-- On the set where `K ≤ ε` the integrand is at least `exp (-n * ε)`, so that set's volume in the
+ball, times `exp (-n * ε)`, bounds the partition integral from below. -/
 theorem mul_sublevelVolume_le_partitionIntegral {K : E → ℝ} {w : E} {r n : ℝ}
     (hK : AEMeasurable K (volume.restrict (Metric.ball w r))) (hn : 0 ≤ n) (ε : ℝ) :
     ENNReal.ofReal (Real.exp (-(n * ε))) * sublevelVolume K w r ε ≤
@@ -64,7 +90,9 @@ private theorem exp_neg_bound {a n : ℝ} (ha : 0 < a) (hn : 0 < n) (u : ℝ) :
   rw [sub_mul, sub_mul, div_mul_cancel₀ _ ha.ne'] at h'
   linarith
 
-/-- Below the exponent a power bounds the partition integral. -/
+/-- For `0 ≤ a` below the volume exponent of a ball of finite volume, the partition integral is at
+most a constant times `n ^ (-a)` for `n ≥ 1`. No sign or measurability hypothesis is needed. An
+exponent above `a` forces the negative moment of an order above `a` to be finite. -/
 theorem partitionIntegral_le_of_lt_volumeExponent {K : E → ℝ} {w : E} {r a : ℝ}
     (hv : volume (Metric.ball w r) ≠ ⊤) (ha : 0 ≤ a) (hlt : (a : EReal) < volumeExponent K w r) :
     ∃ C : ℝ≥0∞, C ≠ ⊤ ∧ ∀ n : ℝ, 1 ≤ n →
@@ -121,7 +149,9 @@ private theorem partitionExponent_le {K : E → ℝ} {w : E} {r : ℝ}
           simp
     _ ≤ _ := mul_le_mul_right (hlb.trans hub.le) _
 
-/-- The power of decay on a fixed ball. -/
+/-- On a ball of finite volume on which `K` is almost everywhere measurable and almost everywhere
+nonnegative, the partition integral decays like `n` to the power of minus the volume exponent, in
+the sense of the lower limit of the ratio of logarithms. -/
 theorem liminf_log_partitionIntegral_eq_volumeExponent {K : E → ℝ} {w : E} {r : ℝ}
     (hK : AEMeasurable K (volume.restrict (Metric.ball w r)))
     (hp : ∀ᵐ x ∂volume.restrict (Metric.ball w r), 0 ≤ K x)
@@ -154,7 +184,9 @@ theorem liminf_log_partitionIntegral_eq_volumeExponent {K : E → ℝ} {w : E} {
   rw [← Real.rpow_neg_eq_inv_rpow] at h
   exact (hC n hn.le).trans_lt h
 
-/-- The supremum over balls gives the local learning coefficient. -/
+/-- For locally finite volume, if `K` is almost everywhere measurable and almost everywhere
+nonnegative on one positive-radius ball about `w`, the local learning coefficient is the supremum
+over all balls of the decay exponents of the partition integral. -/
 theorem learningCoeff_eq_iSup_partitionIntegral [IsLocallyFiniteMeasure (volume : Measure E)]
     {K : E → ℝ} {w : E} {δ : ℝ} (hδ : 0 < δ)
     (hK : AEMeasurable K (volume.restrict (Metric.ball w δ)))

@@ -210,7 +210,9 @@ theorem volumeExponent_eq_sSup_negPowerIntegral {K : E → ℝ} {w : E} {r : ℝ
     rintro _ ⟨s, ⟨hs, h⟩, rfl⟩
     exact le_volumeExponent_of_negPowerIntegral_ne_top hK hs h
 
-/-- Measurability on a single neighborhood suffices. -/
+/-- For locally finite volume, `a` is below the local learning coefficient exactly when the
+extended negative moment of `K` is finite near `w` for some `s > a`. Almost everywhere
+measurability of `K` on one ball about `w` suffices. -/
 theorem lt_learningCoeff_iff_negPowerIntegral_of_local [IsLocallyFiniteMeasure (volume : Measure E)]
     {K : E → ℝ} {w : E} {δ : ℝ} (hδ : 0 < δ)
     (hK : AEMeasurable K (volume.restrict (Metric.ball w δ))) {a : ℝ} :
@@ -246,7 +248,8 @@ theorem lt_learningCoeff_iff_negPowerIntegral_of_local [IsLocallyFiniteMeasure (
       have hf := (measure_mono (Metric.ball_subset_ball (min_le_left ρ δ) (x := w))).trans_lt hfin
       simpa [negPowerIntegral_eq] using hf.ne
 
-/-- The local form: `K ^ (-s)` is integrable near `w` for some `s > a`. -/
+/-- The threshold characterization for an almost everywhere measurable `K`, a special case of
+`lt_learningCoeff_iff_negPowerIntegral_of_local`. -/
 theorem lt_learningCoeff_iff_negPowerIntegral [IsLocallyFiniteMeasure (volume : Measure E)]
     {K : E → ℝ} (hK : AEMeasurable K) {w : E} {a : ℝ} :
     (a : EReal) < learningCoeff K w ↔

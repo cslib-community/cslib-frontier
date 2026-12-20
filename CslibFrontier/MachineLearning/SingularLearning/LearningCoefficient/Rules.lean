@@ -12,7 +12,35 @@ public import Mathlib.MeasureTheory.Measure.Prod
 import Mathlib.MeasureTheory.Function.SpecialFunctions.Basic
 
 /-!
-# Products and sums in separate variables
+# The learning coefficient of products and sums in separate variables
+
+For `K` on `E` and `L` on `F`, the product `E × F` carries the product distance, for which a
+ball is a product of balls, and the product volume.
+
+## Main results
+
+* `learningCoeff_mul_separate`: if `K` is nonnegative almost everywhere near `w`, the
+  coefficient of `K x * L y` at `(w, v)` is the smaller of the coefficients of `K` at `w` and
+  `L` at `v`. The negative moments of the product factor over a product ball, and the
+  threshold characterization `lt_learningCoeff_iff_negPowerIntegral_of_local` is applied to
+  each side.
+* `add_le_volumeExponent_add_separate`, `add_le_learningCoeff_add_separate`: for `K` and `L`
+  nonnegative near the points, the exponent of `K x + L y` is at least the sum of the two.
+* `volumeExponent_add_separate`, `learningCoeff_add_separate`: equality when the ratio
+  `log (sublevelVolume K w r ε) / log ε` converges as `ε → 0` (on all sufficiently
+  small balls for the local equality).
+
+## Hypotheses
+
+The volume exponent is a lower limit, and the inclusion of the sublevel set of a sum in a
+product of sublevel sets gives one inequality only. Without a convergence hypothesis only the
+inequality is proved.
+
+The product rule and sum equalities use finite ball volumes (local finiteness for the local
+results) and require `SFinite` for the second volume because the product measure is zero
+without it. The product rule also requires positive volume on all balls of positive radius
+about the two points. Its proof uses local almost everywhere measurability of both factors
+through Tonelli's theorem. Necessity of measurability is open here.
 -/
 
 public section
@@ -42,17 +70,14 @@ private theorem product_moment [SFinite (volume : Measure F)]
     (hw : volume (Metric.ball w r) ≠ ⊤) (hv : volume (Metric.ball v r) ≠ ⊤)
     (hK : AEMeasurable K (volume.restrict (Metric.ball w r)))
     (hL : AEMeasurable L (volume.restrict (Metric.ball v r)))
-    (hp : ∀ x ∈ Metric.ball w r, 0 ≤ K x) (s : ℝ) :
+    (hp : ∀ᵐ x ∂volume.restrict (Metric.ball w r), 0 ≤ K x) (s : ℝ) :
     negPowerIntegral (fun p : E × F => K p.1 * L p.2) (w, v) r s =
       negPowerIntegral K w r s * negPowerIntegral L v r s := by
-  have ha : ∀ᵐ x ∂volume.restrict (Metric.ball w r), 0 ≤ K x :=
-    (ae_restrict_iff₀ (nullMeasurableSet_le aemeasurable_const hK)).2
-      (Eventually.of_forall hp)
   rw [negPowerIntegral_eq, negPowerIntegral_eq, negPowerIntegral_eq,
     restrict_prod_ball hw hv, ← lintegral_prod_mul (hK.ennreal_ofReal.pow_const (-s))
       (hL.ennreal_ofReal.pow_const (-s))]
   apply lintegral_congr_ae
-  filter_upwards [Measure.quasiMeasurePreserving_fst.ae ha] with p h
+  filter_upwards [Measure.quasiMeasurePreserving_fst.ae hp] with p h
   rw [ENNReal.ofReal_mul h,
     ENNReal.mul_rpow_of_ne_top ENNReal.ofReal_ne_top ENNReal.ofReal_ne_top]
 
@@ -99,7 +124,9 @@ private theorem le_coeff_of_moment [IsLocallyFiniteMeasure (volume : Measure E)]
   exact ((lt_learningCoeff_iff_negPowerIntegral_of_local hr hK).2
     ⟨_, (EReal.coe_lt_coe_iff.1 hb).trans_le (le_max_left _ _), t, ht, h⟩).le
 
-/-- Product in separate variables. -/
+/-- The coefficient of a product in separate variables is the smaller of the two coefficients,
+when the first factor is almost everywhere nonnegative near its point. The second factor may
+change sign. -/
 theorem learningCoeff_mul_separate
     [IsLocallyFiniteMeasure (volume : Measure E)] [IsLocallyFiniteMeasure (volume : Measure F)]
     [SFinite (volume : Measure F)]
@@ -108,7 +135,7 @@ theorem learningCoeff_mul_separate
     (hr : 0 < r)
     (hK : AEMeasurable K (volume.restrict (Metric.ball w r)))
     (hL : AEMeasurable L (volume.restrict (Metric.ball v r)))
-    (hp : ∀ x ∈ Metric.ball w r, 0 ≤ K x) :
+    (hp : ∀ᵐ x ∂volume.restrict (Metric.ball w r), 0 ≤ K x) :
     learningCoeff (fun p : E × F => K p.1 * L p.2) (w, v) =
       min (learningCoeff K w) (learningCoeff L v) := by
   have hf (s : ℝ) : ∀ᶠ t in 𝓝[>] (0 : ℝ),
@@ -122,7 +149,8 @@ theorem learningCoeff_mul_separate
     constructor
     · rw [restrict_prod_ball hfw hfv]
       exact hk.comp_fst.mul hl.comp_snd
-    · rw [product_moment hfw hfv hk hl (fun x hx => hp x (Metric.ball_subset_ball htr hx))]
+    · rw [product_moment hfw hfv hk hl
+        (ae_mono (Measure.restrict_mono (Metric.ball_subset_ball htr) le_rfl) hp)]
       simp only [Ne, ENNReal.mul_eq_top, moment_ne_zero (le_max_right s 0) (hw t ht) hk,
         moment_ne_zero (le_max_right s 0) (hv t ht) hl, not_false_eq_true, true_and,
         not_or, and_comm]
@@ -166,9 +194,9 @@ private theorem exponent_ne_bot (hw : volume (Metric.ball w r) ≠ ⊤) (K : E �
   exact (measure_mono Set.inter_subset_left).trans
     (by simpa [ENNReal.ofReal_toReal hw] using ENNReal.ofReal_le_ofReal h)
 
-/-- Lower bound on the volume exponent for a sum on a product ball. -/
+/-- On a product of balls, the volume exponent of a sum of nonnegative functions in separate
+variables is at least the sum of their volume exponents. -/
 theorem add_le_volumeExponent_add_separate
-    (hw : volume (Metric.ball w r) ≠ ⊤) (hv : volume (Metric.ball v r) ≠ ⊤)
     (hp : ∀ x ∈ Metric.ball w r, 0 ≤ K x) (hq : ∀ y ∈ Metric.ball v r, 0 ≤ L y) :
     volumeExponent K w r + volumeExponent L v r ≤
       volumeExponent (fun p : E × F => K p.1 + L p.2) (w, v) r := by
@@ -177,7 +205,16 @@ theorem add_le_volumeExponent_add_separate
   filter_upwards [self_mem_nhdsWithin, nhdsWithin_le_nhds (Iio_mem_nhds zero_lt_one)]
     with ε he h1
   have hd := Real.log_neg he h1
-  rw [Pi.add_apply, ← log_mul_div (sublevel_ne_top hw K ε) (sublevel_ne_top hv L ε) hd]
+  rw [Pi.add_apply]
+  have hneg := EReal.top_div_of_neg_ne_bot (show (Real.log ε : EReal) < 0 by exact_mod_cast hd)
+    (EReal.coe_ne_bot _)
+  by_cases hk : sublevelVolume K w r ε = ⊤
+  · rw [hk, ENNReal.log_top, hneg, EReal.bot_add]
+    exact bot_le
+  by_cases hl : sublevelVolume L v r ε = ⊤
+  · rw [hl, ENNReal.log_top, hneg, EReal.add_bot]
+    exact bot_le
+  rw [← log_mul_div hk hl hd]
   apply EReal.div_le_div_right_of_nonpos (by exact_mod_cast hd.le)
   apply ENNReal.log_monotone
   rw [sublevelVolume, ← ball_prod_same, Measure.volume_eq_prod E F]
@@ -190,7 +227,8 @@ theorem add_le_volumeExponent_add_separate
   · rw [Measure.prod_eq_zero_of_not_sfinite hf, FunLike.coe_zero, Pi.zero_apply]
     exact zero_le
 
-/-- Equality when the first volume has a limiting exponent. -/
+/-- Equality in `add_le_volumeExponent_add_separate` when the logarithmic volume ratio of the
+first function converges. -/
 theorem volumeExponent_add_separate [SFinite (volume : Measure F)]
     (hw : volume (Metric.ball w r) ≠ ⊤) (hv : volume (Metric.ball v r) ≠ ⊤)
     (hp : ∀ x ∈ Metric.ball w r, 0 ≤ K x) (hq : ∀ y ∈ Metric.ball v r, 0 ≤ L y)
@@ -198,7 +236,7 @@ theorem volumeExponent_add_separate [SFinite (volume : Measure F)]
       (𝓝[>] 0) (𝓝 (volumeExponent K w r))) :
     volumeExponent (fun p : E × F => K p.1 + L p.2) (w, v) r =
       volumeExponent K w r + volumeExponent L v r := by
-  refine le_antisymm ?_ (add_le_volumeExponent_add_separate hw hv hp hq)
+  refine le_antisymm ?_ (add_le_volumeExponent_add_separate hp hq)
   let M := fun p : E × F => (K p.1 + L p.2) / 2
   have hle : volumeExponent (fun p : E × F => K p.1 + L p.2) (w, v) r ≤
       volumeExponent M (w, v) r := by
@@ -227,18 +265,6 @@ theorem volumeExponent_add_separate [SFinite (volume : Measure F)]
   exact ⟨⟨hx, hy⟩, (div_le_iff₀ (by norm_num : (0 : ℝ) < 2)).mpr
     ((add_le_add (show K x ≤ ε from hk) (show L y ≤ ε from hl)).trans_eq (mul_two ε).symm)⟩
 
-/-- Shrinking the ball to its centre recovers the local coefficient. -/
-theorem tendsto_volumeExponent (K : E → ℝ) (w : E) :
-    Tendsto (volumeExponent K w) (𝓝[>] (0 : ℝ)) (𝓝 (learningCoeff K w)) := by
-  refine tendsto_order.2 ⟨fun a ha => ?_, fun a ha => ?_⟩
-  · rw [← not_le, learningCoeff_le_iff] at ha
-    push Not at ha
-    obtain ⟨t, ht, h⟩ := ha
-    filter_upwards [nhdsWithin_le_nhds (Iic_mem_nhds ht)] with u hu
-    exact h.trans_le (volumeExponent_anti K w hu)
-  · filter_upwards [self_mem_nhdsWithin] with u hu
-    exact (volumeExponent_le_learningCoeff K w hu).trans_lt ha
-
 omit [MeasureSpace E] in
 private theorem nonneg_small_balls (hp : ∀ᶠ x in 𝓝 w, 0 ≤ K x) :
     ∀ᶠ t in 𝓝[>] (0 : ℝ), ∀ x ∈ Metric.ball w t, 0 ≤ K x := by
@@ -246,10 +272,8 @@ private theorem nonneg_small_balls (hp : ∀ᶠ x in 𝓝 w, 0 ≤ K x) :
   filter_upwards [nhdsWithin_le_nhds (Iic_mem_nhds ht)] with u hu x hx
   exact h x (Metric.ball_subset_ball hu hx)
 
-variable [IsLocallyFiniteMeasure (volume : Measure E)]
-  [IsLocallyFiniteMeasure (volume : Measure F)]
-
-/-- Local lower bound for a sum. -/
+/-- The coefficient of a sum of functions in separate variables, each nonnegative near its point,
+is at least the sum of the coefficients. -/
 theorem add_le_learningCoeff_add_separate
     (hp : ∀ᶠ x in 𝓝 w, 0 ≤ K x) (hq : ∀ᶠ y in 𝓝 v, 0 ≤ L y) :
     learningCoeff K w + learningCoeff L v ≤
@@ -257,11 +281,14 @@ theorem add_le_learningCoeff_add_separate
   rw [← (tendsto_volumeExponent K w).liminf_eq, ← (tendsto_volumeExponent L v).liminf_eq,
     ← (tendsto_volumeExponent _ (w, v)).liminf_eq]
   refine EReal.le_liminf_add.trans (liminf_le_liminf ?_)
-  filter_upwards [finite_small_balls w, finite_small_balls v, nonneg_small_balls hp,
-    nonneg_small_balls hq] with t hw hv hk hl
-  exact add_le_volumeExponent_add_separate hw hv hk hl
+  filter_upwards [nonneg_small_balls hp, nonneg_small_balls hq] with t hk hl
+  exact add_le_volumeExponent_add_separate hk hl
 
-/-- Local equality for a sum when one factor has limiting exponents on small balls. -/
+variable [IsLocallyFiniteMeasure (volume : Measure E)]
+  [IsLocallyFiniteMeasure (volume : Measure F)]
+
+/-- Equality in `add_le_learningCoeff_add_separate` when the logarithmic volume ratio of the first
+function converges on every sufficiently small ball. -/
 theorem learningCoeff_add_separate [SFinite (volume : Measure F)]
     (hp : ∀ᶠ x in 𝓝 w, 0 ≤ K x) (hq : ∀ᶠ y in 𝓝 v, 0 ≤ L y)
     (ht : ∀ᶠ δ in 𝓝[>] (0 : ℝ),

@@ -13,7 +13,27 @@ import Mathlib.Analysis.SpecialFunctions.Pow.Continuity
 import Mathlib.LinearAlgebra.Matrix.Diagonal
 
 /-!
-# Weighted-homogeneous losses
+# The learning coefficient of a weighted-homogeneous function
+
+A function `f` on `ι → ℝ` is weighted homogeneous of degree `D` for the weights `wt` when
+`f (fun i => t ^ wt i * x i) = t ^ D * f x` for all `t > 0`. If such an `f` is continuous and
+positive away from the origin, and `D > 0`, then for `ε > 0` its sublevel sets are images of
+`{x | f x ≤ 1}` under diagonal dilations, the volume of `{x | f x ≤ ε}` is
+`ε ^ ((∑ i, wt i) / D)` times the volume of `{x | f x ≤ 1}`, and the small sublevel sets lie
+inside any ball of positive radius about the origin.
+
+The weights are necessarily positive. A nonpositive weight would keep the dilations of the
+corresponding unit vector in a compact segment while the function grew without bound.
+
+## Main results
+
+* `tendsto_log_sublevelVolume_of_weightedHomogeneous`: on every ball about the origin the
+  ratio `log (sublevelVolume f 0 r ε) / log ε` converges to `(∑ i, wt i) / D`. This is
+  the convergence hypothesis that `learningCoeff_add_separate` asks of one summand.
+* `learningCoeff_of_weightedHomogeneous`: the coefficient at the origin is `(∑ i, wt i) / D`.
+
+For example `x ^ 2 + y ^ 4` has coefficient `3 / 4`, and `‖x‖ ^ 2` on `ι → ℝ` has
+`Fintype.card ι / 2`, in agreement with `learningCoeff_norm_sub_sq`.
 -/
 
 public section
@@ -80,14 +100,38 @@ private theorem volume_dilate (hd : 0 < D) (hc : Continuous f)
       (measurableSet_le hc.measurable measurable_const), hpre] at h
   exact h.symm
 
-/-- The logarithmic ratio for an isolated weighted-homogeneous zero has a limit on every ball. -/
+omit [Fintype ι] in
+private theorem weight_pos (hd : 0 < D) (hc : Continuous f) (hp : ∀ x ≠ 0, 0 < f x)
+    (hh : ∀ t : ℝ, 0 < t → ∀ x, f (fun i => t ^ wt i * x i) = t ^ D * f x)
+    (i : ι) : 0 < wt i := by
+  classical
+  by_contra! hn
+  let e : ι → ℝ := fun j => if j = i then 1 else 0
+  have he := hp e (fun h => by simpa [e] using congrFun h i)
+  obtain ⟨u, _, hu⟩ := isCompact_Icc.exists_isMaxOn (Set.nonempty_Icc.mpr (zero_le_one' ℝ))
+    (show Continuous (fun a : ℝ => f (a • e)) from hc.comp
+      (continuous_id.smul continuous_const)).continuousOn
+  obtain ⟨t, ht, ht'⟩ := ((eventually_ge_atTop (1 : ℝ)).and
+    ((tendsto_rpow_atTop hd).eventually (eventually_gt_atTop (f (u • e) / f e)))).exists
+  have ht0 := zero_lt_one.trans_le ht
+  have hm : f ((t ^ wt i) • e) ≤ f (u • e) :=
+    hu ⟨(Real.rpow_pos_of_pos ht0 _).le, Real.rpow_le_one_of_one_le_of_nonpos ht hn⟩
+  have h : (t ^ wt i) • e = fun j => t ^ wt j * e j := by
+    ext j
+    by_cases hj : j = i <;> simp [e, hj]
+  rw [h, hh t ht0 e] at hm
+  exact (not_lt_of_ge hm) ((div_lt_iff₀ he).mp ht')
+
+/-- For a continuous weighted-homogeneous function of positive degree that is positive away from
+the origin, the logarithmic volume ratio converges to the sum of the weights divided by the
+degree, on every ball about the origin. -/
 theorem tendsto_log_sublevelVolume_of_weightedHomogeneous
-    (hw : ∀ i, 0 < wt i) (hd : 0 < D) (hc : Continuous f) (hp : ∀ x ≠ 0, 0 < f x)
+    (hd : 0 < D) (hc : Continuous f) (hp : ∀ x ≠ 0, 0 < f x)
     (hh : ∀ t : ℝ, 0 < t → ∀ x, f (fun i => t ^ wt i * x i) = t ^ D * f x)
     (hr : 0 < r) :
     Tendsto (fun ε : ℝ => (sublevelVolume f 0 r ε).log / (Real.log ε : EReal))
       (𝓝[>] 0) (𝓝 (((∑ i, wt i) / D : ℝ) : EReal)) := by
-  have hsmall := sublevel_inside_ball hw hd hc hp hh hr
+  have hsmall := sublevel_inside_ball (weight_pos hd hc hp hh) hd hc hp hh hr
   have h0 : f 0 = 0 := by
     have h := hh 2 (by norm_num) 0
     have h2 := Real.one_lt_rpow (show (1 : ℝ) < 2 by norm_num) hd
@@ -119,15 +163,16 @@ theorem tendsto_log_sublevelVolume_of_weightedHomogeneous
     Real.log_mul (by positivity) hv.ne', Real.log_rpow he, add_div,
     mul_div_cancel_right₀ _ (Real.log_neg he h1).ne]
 
-/-- Weighted dilation about an isolated zero. -/
-theorem learningCoeff_of_weightedHomogeneous {ι : Type*} [Fintype ι]
-    {wt : ι → ℝ} {D : ℝ} {f : (ι → ℝ) → ℝ} (hw : ∀ i, 0 < wt i) (hd : 0 < D)
+/-- The local learning coefficient at the origin of a continuous weighted-homogeneous function of
+positive degree that is positive away from the origin is the sum of the weights divided by the
+degree. -/
+theorem learningCoeff_of_weightedHomogeneous (hd : 0 < D)
     (hc : Continuous f) (hp : ∀ x ≠ 0, 0 < f x)
     (hh : ∀ t : ℝ, 0 < t → ∀ x, f (fun i => t ^ wt i * x i) = t ^ D * f x) :
     learningCoeff f 0 = (((∑ i, wt i) / D : ℝ) : EReal) := by
   have h (r : ℝ) (hr : 0 < r) : volumeExponent f 0 r = (((∑ i, wt i) / D : ℝ) : EReal) :=
     (volumeExponent_eq _ _ _).trans
-      (tendsto_log_sublevelVolume_of_weightedHomogeneous hw hd hc hp hh hr).liminf_eq
+      (tendsto_log_sublevelVolume_of_weightedHomogeneous hd hc hp hh hr).liminf_eq
   exact le_antisymm (learningCoeff_le_iff.mpr fun r hr => (h r hr).le)
     ((h 1 zero_lt_one).ge.trans (volumeExponent_le_learningCoeff _ _ zero_lt_one))
 

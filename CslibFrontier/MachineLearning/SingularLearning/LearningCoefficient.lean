@@ -105,7 +105,7 @@ variable {E : Type*} [PseudoMetricSpace E] [MeasureSpace E]
 noncomputable def volumeExponent (K : E → ℝ) (w : E) (r : ℝ) : EReal :=
   liminf (fun ε : ℝ => (sublevelVolume K w r ε).log / (Real.log ε : EReal)) (𝓝[>] 0)
 
-/-- Express the volume exponent as a lower limit, for calculations with logarithmic ratios. -/
+/-- The volume exponent unfolded as a lower limit, for use where the definition is not exposed. -/
 theorem volumeExponent_eq (K : E → ℝ) (w : E) (r : ℝ) :
     volumeExponent K w r =
       liminf (fun ε : ℝ => (sublevelVolume K w r ε).log / (Real.log ε : EReal)) (𝓝[>] 0) :=
@@ -243,6 +243,19 @@ theorem learningCoeff_le_iff {K : E → ℝ} {w : E} {a : EReal} :
     learningCoeff K w ≤ a ↔ ∀ r : ℝ, 0 < r → volumeExponent K w r ≤ a := by
   rw [learningCoeff, iSup_le_iff]
   exact ⟨fun h r hr => h ⟨r, hr⟩, fun h r => h r.val r.property⟩
+
+/-- The volume exponents on balls about `w` tend to the local learning coefficient as the radius
+tends to zero. -/
+theorem tendsto_volumeExponent (K : E → ℝ) (w : E) :
+    Tendsto (volumeExponent K w) (𝓝[>] (0 : ℝ)) (𝓝 (learningCoeff K w)) := by
+  refine tendsto_order.2 ⟨fun a ha => ?_, fun a ha => ?_⟩
+  · rw [← not_le, learningCoeff_le_iff] at ha
+    push Not at ha
+    obtain ⟨t, ht, h⟩ := ha
+    filter_upwards [nhdsWithin_le_nhds (Iic_mem_nhds ht)] with u hu
+    exact h.trans_le (volumeExponent_anti K w hu)
+  · filter_upwards [self_mem_nhdsWithin] with u hu
+    exact (volumeExponent_le_learningCoeff K w hu).trans_lt ha
 
 private theorem learningCoeff_le_of_sublevels {K K' : E → ℝ} {w : E} {C : ℝ} (hC : 0 < C)
     (h : ∀ᶠ x in 𝓝 w, ∀ ε : ℝ, 0 < ε → K' x ≤ ε → K x ≤ C * ε) :
