@@ -1,0 +1,575 @@
+#!/usr/bin/env python3
+# Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+# Released under Apache 2.0 license as described in the file LICENSE.
+# Authors: Samuel Schlesinger
+"""Unified fast local check entrypoint for cslib-frontier.
+
+Orchestrates existing canonical repository check scripts in parallel without
+reimplementing their logic:
+
+  hygiene       Source hygiene, simp discipline, metadata, and 2000-line cap
+                (`scripts/check_hygiene.py`)
+  axioms        Zero-bypass source check and TimeM ban (`scripts/check_hygiene.py`,
+                `scripts/check_timem.py`; adds `CslibFrontierTests.Axioms` with `--with-lean`)
+  docstrings    Doc pins, docstring PR-chatter, and Operator's Manual link checks
+                (`scripts/check_docs.py`, `scripts/check_operator_manual.py`)
+  changed-files Changed-file lints (`scripts/check_changed_files.py`)
+  encoding      Encoding readability ratchet (`scripts/check_encoding_readability.py`)
+  ratchets      Root namespace, Foundations layering, hardness-assumption locator,
+                reduction-witness gap, and proof-length checks
+  preflight     PR preflight checks (`scripts/pr_preflight.py`, delegating directly)
+  frontier-lint Compiled dead-code and projection-chain lints (`--with-lean`)
+  parallel-defs Compiled parallel-definition and duplicate-theorem scans (`--with-lean`)
+  mk-all        Import aggregate verification (`lake exe mk_all --check`, `--with-lean`)
+
+Usage:
+  python3 -B scripts/cslib_check.py [--base origin/main] [--only CHECK,...]
+      [--skip CHECK,...] [--all] [--with-lean] [--strict] [--json] [-j N]
+      [--title "..."] [--body-file FILE]
+
+Exit codes:
+  0  All selected checks passed (or skipped cleanly)
+  1  One or more checks failed (or warned under `--strict`)
+  2  Invalid CLI usage or operational error
+"""
+
+from __future__ import annotations
+
+import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import asdict, dataclass
+import json
+from pathlib import Path
+import subprocess
+import sys
+import time
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[1]
+SCHEMA_VERSION = 1
+DEFAULT_TIMEOUT_S = 180
+DEFAULT_JOBS = 4
+HYGIENE_LEAN_ROOTS = ("CslibFrontier/", "CslibFrontierTests/")
+
+
+@dataclass(frozen=True)
+class CheckSpec:
+    name: str
+    description: str
+    requires_lean: bool = False
+
+
+CHECK_SPECS: tuple[CheckSpec, ...] = (
+    CheckSpec("hygiene", "Source hygiene, simp discipline, metadata, and new-file line cap"),
+    CheckSpec("axioms", "Forbidden axiom/sorry/opaque/TimeM checks (+ Axioms build with --with-lean)"),
+    CheckSpec("docstrings", "Documentation pins, docstring PR-chatter, and manual/policy links"),
+    CheckSpec("changed-files", "Changed test headers, restatement tests, and @[expose] checks"),
+    CheckSpec("encoding", "Encoding readability ratchet on changed modules"),
+    CheckSpec("ratchets", "Root-namespace, Foundations-layering, locator/gap ratchets, proof lengths"),
+    CheckSpec("preflight", "Branch, title/body, Quality pass, scope, and identity preflight"),
+    CheckSpec("frontier-lint", "Compiled dead-code and projection-chain lints", requires_lean=True),
+    CheckSpec("parallel-defs", "Compiled parallel-definition and duplicate-theorem scans", requires_lean=True),
+    CheckSpec("mk-all", "Verify CslibFrontier.lean import aggregate via lake exe mk_all", requires_lean=True),
+)
+SPEC_BY_NAME: dict[str, CheckSpec] = {spec.name: spec for spec in CHECK_SPECS}
+
+
+@dataclass
+class CheckResult:
+    name: str
+    status: str  # PASS | WARN | FAIL | SKIP
+    duration_s: float
+    summary: str
+    commands: list[list[str]]
+    output: str = ""
+
+
+class CheckError(RuntimeError):
+    """Operational or usage error."""
+
+
+def _parse_name_list(values: list[str] | None) -> list[str]:
+    names: list[str] = []
+    for raw in values or ():
+        for part in raw.split(","):
+            item = part.strip()
+            if item:
+                names.append(item)
+    return names
+
+
+def select_checks(
+    *,
+    only: list[str] | None,
+    skip: list[str] | None,
+    with_lean: bool,
+) -> list[CheckSpec]:
+    """Resolve the ordered list of checks to run."""
+    only_names = _parse_name_list(only)
+    skip_names = set(_parse_name_list(skip))
+    unknown = [n for n in (*only_names, *sorted(skip_names)) if n not in SPEC_BY_NAME]
+    if unknown:
+        valid = ", ".join(SPEC_BY_NAME)
+        raise CheckError(f"unknown check name(s): {', '.join(unknown)} (valid: {valid})")
+    if only_names:
+        wanted = set(only_names)
+        selected = [spec for spec in CHECK_SPECS if spec.name in wanted]
+    else:
+        selected = [spec for spec in CHECK_SPECS if with_lean or not spec.requires_lean]
+    return [spec for spec in selected if spec.name not in skip_names]
+
+
+def collect_changed_files(root: Path, base: str) -> tuple[list[str], list[str]]:
+    """Return `(all_changed_rels, existing_hygiene_lean_rels)` relative to `base`."""
+    mb = subprocess.run(
+        ["git", "merge-base", base, "HEAD"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    diff_ref = mb.stdout.strip() if mb.returncode == 0 and mb.stdout.strip() else base
+    diff = subprocess.run(
+        ["git", "diff", "--name-only", "-z", diff_ref],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if diff.returncode != 0:
+        raise CheckError(f"git diff against {base!r} failed: {diff.stderr.strip()}")
+    untracked = subprocess.run(
+        ["git", "ls-files", "--others", "--exclude-standard", "-z"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if untracked.returncode != 0:
+        raise CheckError(f"git ls-files failed: {untracked.stderr.strip()}")
+    all_changed = sorted({
+        rel for rel in (*diff.stdout.split("\0"), *untracked.stdout.split("\0")) if rel
+    })
+    hygiene_lean = [
+        rel for rel in all_changed
+        if rel.endswith(".lean")
+        and rel.startswith(HYGIENE_LEAN_ROOTS)
+        and (root / rel).is_file()
+        and not (root / rel).is_symlink()
+    ]
+    return all_changed, hygiene_lean
+
+
+def _run_cmd(cmd: list[str], *, cwd: Path, timeout_s: int) -> tuple[int, str, str]:
+    try:
+        proc = subprocess.run(
+            cmd,
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            timeout=timeout_s,
+            check=False,
+        )
+        return proc.returncode, proc.stdout, proc.stderr
+    except subprocess.TimeoutExpired:
+        return 124, "", f"timed out after {timeout_s}s: {' '.join(cmd)}"
+    except FileNotFoundError as exc:
+        return 127, "", f"command not found: {exc}"
+
+
+def _format_output(stdout: str, stderr: str) -> str:
+    parts = [p.strip() for p in (stdout, stderr) if p and p.strip()]
+    return "\n".join(parts)
+
+
+def _run_sequence(
+    name: str,
+    commands: list[list[str]],
+    *,
+    root: Path,
+    timeout_s: int,
+    ok_summary: str,
+) -> CheckResult:
+    t0 = time.monotonic()
+    outputs: list[str] = []
+    for cmd in commands:
+        rc, out, err = _run_cmd(cmd, cwd=root, timeout_s=timeout_s)
+        combined = _format_output(out, err)
+        if combined:
+            outputs.append(combined)
+        if rc != 0:
+            label = Path(cmd[2]).name if len(cmd) > 2 and cmd[0] == sys.executable else cmd[0]
+            return CheckResult(
+                name=name,
+                status="FAIL",
+                duration_s=time.monotonic() - t0,
+                summary=f"{label} exited {rc}",
+                commands=commands,
+                output="\n".join(outputs),
+            )
+    return CheckResult(
+        name=name,
+        status="PASS",
+        duration_s=time.monotonic() - t0,
+        summary=ok_summary,
+        commands=commands,
+        output="\n".join(outputs),
+    )
+
+
+def _py(root: Path, script_name: str, *args: str) -> list[str]:
+    return [sys.executable, "-B", str(root / "scripts" / script_name), *args]
+
+
+def _run_preflight(
+    args: argparse.Namespace,
+    *,
+    root: Path,
+    all_changed: list[str],
+    standalone: bool,
+) -> CheckResult:
+    t0 = time.monotonic()
+    explicit_request = bool(
+        args.only
+        or args.title is not None
+        or args.body_file is not None
+        or args.require_clean
+    )
+    if not all_changed and not explicit_request:
+        return CheckResult(
+            name="preflight",
+            status="SKIP",
+            duration_s=time.monotonic() - t0,
+            summary=f"no diff relative to `{args.base}` (pass `--only preflight` to force)",
+            commands=[],
+        )
+
+    cmd = _py(root, "pr_preflight.py", "--root", str(root), "--base", args.base, "--json")
+    if standalone and args.with_lean:
+        cmd.append("--with-lean")
+    else:
+        cmd.append("--skip-repo-checks")
+    if args.title is not None:
+        cmd.extend(["--title", args.title])
+    if args.body_file is not None:
+        cmd.extend(["--body-file", str(Path(args.body_file).resolve())])
+    if args.strict:
+        cmd.append("--strict")
+    if args.require_clean:
+        cmd.append("--require-clean")
+    if args.require_noreply:
+        cmd.append("--require-noreply")
+    if args.strict_scope:
+        cmd.append("--strict-scope")
+    if args.stack_depth is not None:
+        cmd.extend(["--stack-depth", str(args.stack_depth)])
+    if args.max_stack_depth is not None:
+        cmd.extend(["--max-stack-depth", str(args.max_stack_depth)])
+
+    rc, out, err = _run_cmd(cmd, cwd=root, timeout_s=args.timeout)
+    elapsed = time.monotonic() - t0
+    if rc == 2 or not out.strip():
+        return CheckResult(
+            name="preflight",
+            status="FAIL",
+            duration_s=elapsed,
+            summary=f"pr_preflight.py exited {rc}",
+            commands=[cmd],
+            output=_format_output(out, err),
+        )
+    try:
+        payload = json.loads(out)
+    except json.JSONDecodeError:
+        return CheckResult(
+            name="preflight",
+            status="FAIL" if rc != 0 else "PASS",
+            duration_s=elapsed,
+            summary=f"pr_preflight.py exited {rc} (non-JSON output)",
+            commands=[cmd],
+            output=_format_output(out, err),
+        )
+
+    subchecks: list[dict[str, Any]] = payload.get("checks", [])
+    fails = [c for c in subchecks if c.get("status") == "FAIL"]
+    warns = [c for c in subchecks if c.get("status") == "WARN"]
+    passes = [c for c in subchecks if c.get("status") == "PASS"]
+    detail_lines = [
+        f"[{c.get('status')}] {c.get('name')}: {c.get('summary', '')}"
+        for c in (*fails, *warns)
+    ]
+    if fails or (rc != 0 and not warns):
+        names = ", ".join(c.get("name", "?") for c in fails) or f"exit {rc}"
+        return CheckResult(
+            name="preflight",
+            status="FAIL",
+            duration_s=elapsed,
+            summary=f"{len(fails)} fail, {len(warns)} warn ({names})",
+            commands=[cmd],
+            output="\n".join(detail_lines) or _format_output(out, err),
+        )
+    if warns:
+        names = ", ".join(c.get("name", "?") for c in warns)
+        return CheckResult(
+            name="preflight",
+            status="WARN",
+            duration_s=elapsed,
+            summary=f"{len(passes)} pass, {len(warns)} warn ({names})",
+            commands=[cmd],
+            output="\n".join(detail_lines),
+        )
+    return CheckResult(
+        name="preflight",
+        status="PASS",
+        duration_s=elapsed,
+        summary=f"{len(passes)} sub-checks passed",
+        commands=[cmd],
+    )
+
+
+def execute_check(
+    spec: CheckSpec,
+    args: argparse.Namespace,
+    *,
+    root: Path,
+    all_changed: list[str],
+    hygiene_lean: list[str],
+    standalone: bool,
+) -> CheckResult:
+    """Execute one named check."""
+    base = args.base
+    name = spec.name
+    if name == "hygiene":
+        if args.all:
+            cmds = [
+                _py(root, "check_hygiene.py", "--check-simp"),
+                _py(root, "check_hygiene.py", "--added-only", "--base", base, "--max-lines", "2000", "--lines-only"),
+            ]
+            summary = "whole-repo hygiene and 2000-line cap passed"
+        else:
+            hygiene_cmd = _py(root, "check_hygiene.py", "--check-simp", "--check-metadata", *hygiene_lean)
+            cmds = [
+                hygiene_cmd,
+                _py(root, "check_hygiene.py", "--added-only", "--base", base, "--max-lines", "2000", "--lines-only"),
+            ]
+            scope = f"{len(hygiene_lean)} changed Lean file(s) + metadata" if hygiene_lean else "metadata + added-file cap"
+            summary = f"hygiene passed ({scope})"
+        return _run_sequence(name, cmds, root=root, timeout_s=args.timeout, ok_summary=summary)
+
+    if name == "axioms":
+        cmds: list[list[str]] = [_py(root, "check_timem.py", "--report")]
+        if hygiene_lean:
+            cmds.append(_py(root, "check_hygiene.py", "--no-check-simp", *hygiene_lean))
+        if args.with_lean:
+            cmds.append(["lake", "build", "--wfail", "--iofail", "CslibFrontierTests.Axioms"])
+            summary = "TimeM ban, source bypass scan, and Axioms build passed"
+        else:
+            scope = f"TimeM ban + {len(hygiene_lean)} Lean file(s)" if hygiene_lean else "TimeM ban passed (no Lean files changed)"
+            summary = f"{scope}; pass --with-lean for kernel Axioms audit"
+        return _run_sequence(name, cmds, root=root, timeout_s=args.timeout, ok_summary=summary)
+
+    if name == "docstrings":
+        cmds = [
+            _py(root, "check_docs.py", "--config-only"),
+            _py(root, "check_docs.py", "--pr-chatter", "--base", base),
+            _py(root, "check_operator_manual.py"),
+        ]
+        return _run_sequence(
+            name, cmds, root=root, timeout_s=args.timeout,
+            ok_summary="doc pins, PR-chatter scan, and manual/policy links passed",
+        )
+
+    if name == "changed-files":
+        cf_args = ["--base", base] if args.with_lean else ["--base", base, "--source-only"]
+        cmds = [_py(root, "check_changed_files.py", *cf_args)]
+        mode = "full" if args.with_lean else "source-only"
+        return _run_sequence(name, cmds, root=root, timeout_s=args.timeout, ok_summary=f"changed-files ({mode}) passed")
+
+    if name == "encoding":
+        cmds = [_py(root, "check_encoding_readability.py", "--base", base)]
+        return _run_sequence(name, cmds, root=root, timeout_s=args.timeout, ok_summary="encoding readability ratchet passed")
+
+    if name == "ratchets":
+        cmds = [
+            _py(root, "check_root_namespaces.py", "--base", base),
+            _py(root, "check_foundations_layering.py", "--base", base),
+            _py(root, "check_hardness_assumptions.py", "--check-locator-ratchet", "--base", base),
+            _py(root, "check_reduction_witnesses.py", "--check-gap-ratchet", "--base", base),
+            _py(root, "proof_lengths.py", "--base", base),
+        ]
+        return _run_sequence(
+            name, cmds, root=root, timeout_s=args.timeout,
+            ok_summary="namespace, layering, locator, witness, and proof-length checks passed",
+        )
+
+    if name == "preflight":
+        return _run_preflight(args, root=root, all_changed=all_changed, standalone=standalone)
+
+    if name == "frontier-lint":
+        cmds = [
+            _py(root, "frontier_lint.py", "dead-code", "--base", base),
+            _py(root, "frontier_lint.py", "projections", "--base", base),
+        ]
+        return _run_sequence(name, cmds, root=root, timeout_s=args.timeout, ok_summary="dead-code and projection lints passed")
+
+    if name == "parallel-defs":
+        cmds = [
+            _py(root, "parallel_defs.py", "--base", base),
+            _py(root, "parallel_defs.py", "--theorems", "--base", base),
+        ]
+        return _run_sequence(name, cmds, root=root, timeout_s=args.timeout, ok_summary="parallel-defs and duplicate-theorem scans passed")
+
+    if name == "mk-all":
+        cmds = [["lake", "exe", "mk_all", "--check"]]
+        return _run_sequence(name, cmds, root=root, timeout_s=args.timeout, ok_summary="CslibFrontier.lean aggregate matches")
+
+    raise CheckError(f"unhandled check: {name}")
+
+
+def evaluate_passed(results: list[CheckResult], *, strict: bool) -> bool:
+    for res in results:
+        if res.status == "FAIL":
+            return False
+        if strict and res.status == "WARN":
+            return False
+    return True
+
+
+def render_text(
+    results: list[CheckResult],
+    *,
+    base: str,
+    changed_count: int,
+    elapsed: float,
+    strict: bool,
+    verbose: bool,
+) -> str:
+    lines = [
+        f"cslib-check (base={base}, changed={changed_count}, {elapsed:.2f}s)",
+        "",
+    ]
+    for res in results:
+        lines.append(f"  {res.status:4s}  {res.name:14s}  {res.duration_s:5.2f}s  {res.summary}")
+    for res in results:
+        if res.output and (verbose or res.status in {"FAIL", "WARN"}):
+            lines.append("")
+            lines.append(f"--- {res.name} ({res.status}) ---")
+            lines.append(res.output)
+    passed = evaluate_passed(results, strict=strict)
+    verdict = "PASS" if passed else "FAIL"
+    lines.append("")
+    lines.append(f"Overall: {verdict}")
+    return "\n".join(lines) + "\n"
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description="Unified fast local check entrypoint for cslib-frontier."
+    )
+    parser.add_argument("--root", type=Path, default=ROOT, help="repository root checkout")
+    parser.add_argument("--base", default="origin/main", help="comparison base ref (default: origin/main)")
+    parser.add_argument("--only", action="append", help="comma-separated check name(s) to run")
+    parser.add_argument("--skip", action="append", help="comma-separated check name(s) to skip")
+    parser.add_argument("--list", action="store_true", help="list available checks and exit")
+    parser.add_argument("--all", action="store_true", help="run whole-repo hygiene instead of changed-file hygiene")
+    parser.add_argument("--with-lean", action="store_true", help="include compiled Lean checks (frontier-lint, parallel-defs, mk-all, Axioms build)")
+    parser.add_argument("--strict", action="store_true", help="treat WARN results as failures (forwarded to pr_preflight)")
+    parser.add_argument("-j", "--jobs", type=int, default=DEFAULT_JOBS, help=f"parallel check workers (default: {DEFAULT_JOBS})")
+    parser.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT_S, help=f"per-command timeout in seconds (default: {DEFAULT_TIMEOUT_S})")
+    parser.add_argument("--json", action="store_true", help="emit machine-readable JSON output")
+    parser.add_argument("-v", "--verbose", action="store_true", help="print output for passing checks too")
+    # Forwarded cleanly to scripts/pr_preflight.py
+    parser.add_argument("--title", default=None, help="PR title (forwarded to pr_preflight.py)")
+    parser.add_argument("--body-file", default=None, help="PR body Markdown file (forwarded to pr_preflight.py)")
+    parser.add_argument("--require-clean", action="store_true", help="forwarded to pr_preflight.py")
+    parser.add_argument("--require-noreply", action="store_true", help="forwarded to pr_preflight.py")
+    parser.add_argument("--strict-scope", action="store_true", help="forwarded to pr_preflight.py")
+    parser.add_argument("--stack-depth", type=int, default=None, help="forwarded to pr_preflight.py")
+    parser.add_argument("--max-stack-depth", type=int, default=None, help="forwarded to pr_preflight.py")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.jobs < 1:
+        parser.error("--jobs must be at least 1")
+    if args.timeout < 1:
+        parser.error("--timeout must be at least 1")
+    if args.stack_depth is not None and args.stack_depth < 1:
+        parser.error("--stack-depth must be at least 1")
+    if args.max_stack_depth is not None and args.max_stack_depth < 1:
+        parser.error("--max-stack-depth must be at least 1")
+    if args.body_file == "-":
+        parser.error("--body-file '-' (stdin) is not supported; pass a file path")
+
+    if args.list:
+        for spec in CHECK_SPECS:
+            tag = " [with-lean]" if spec.requires_lean else ""
+            print(f"{spec.name:14s} {spec.description}{tag}")
+        return 0
+
+    root = args.root.resolve()
+    t0 = time.monotonic()
+    try:
+        selected = select_checks(only=args.only, skip=args.skip, with_lean=args.with_lean)
+        all_changed, hygiene_lean = collect_changed_files(root, args.base)
+    except CheckError as exc:
+        print(f"cslib_check: error: {exc}", file=sys.stderr)
+        return 2
+
+    if not selected:
+        print("cslib_check: error: no checks selected", file=sys.stderr)
+        return 2
+
+    standalone_preflight = len(selected) == 1 and selected[0].name == "preflight"
+    results_by_name: dict[str, CheckResult] = {}
+    with ThreadPoolExecutor(max_workers=min(args.jobs, len(selected))) as pool:
+        future_map = {
+            pool.submit(
+                execute_check,
+                spec,
+                args,
+                root=root,
+                all_changed=all_changed,
+                hygiene_lean=hygiene_lean,
+                standalone=standalone_preflight,
+            ): spec.name
+            for spec in selected
+        }
+        for future in as_completed(future_map):
+            res = future.result()
+            results_by_name[res.name] = res
+
+    ordered = [results_by_name[spec.name] for spec in selected]
+    elapsed = time.monotonic() - t0
+    passed = evaluate_passed(ordered, strict=args.strict)
+
+    if args.json:
+        payload = {
+            "schema_version": SCHEMA_VERSION,
+            "root": str(root),
+            "base": args.base,
+            "with_lean": args.with_lean,
+            "strict": args.strict,
+            "passed": passed,
+            "duration_s": round(elapsed, 3),
+            "changed_count": len(all_changed),
+            "checks": [asdict(r) for r in ordered],
+        }
+        sys.stdout.write(json.dumps(payload, indent=2, sort_keys=True) + "\n")
+    else:
+        sys.stdout.write(
+            render_text(
+                ordered,
+                base=args.base,
+                changed_count=len(all_changed),
+                elapsed=elapsed,
+                strict=args.strict,
+                verbose=args.verbose,
+            )
+        )
+    return 0 if passed else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
