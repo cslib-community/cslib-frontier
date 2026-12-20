@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.UniformNC
 public import CslibFrontier.Computability.Complexity.Classes.EXP
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace
+public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized
 public import CslibFrontier.Computability.Complexity.Classes.PH
 public import CslibFrontier.Computability.Complexity.Classes.Space.PolyLog
 public import CslibFrontier.Computability.Complexity.Problems.CircuitValue
@@ -19,7 +20,9 @@ import CslibFrontier.Computability.Circuit.Boolean.UniformNC.NondeterministicLog
 import CslibFrontier.Computability.Circuit.Encoding.Check
 import CslibFrontier.Computability.Circuit.Encoding.PartialDecoder
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.Space
+import CslibFrontier.Computability.Complexity.Classes.Hierarchy.Time
 import CslibFrontier.Computability.Complexity.Classes.Inclusions
+import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.NisanSpace
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.Savitch
 import CslibFrontier.Computability.Complexity.Classes.Padding.Language
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Basic
@@ -34,7 +37,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ListSum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Foundations.Data.Nat.Log2
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LogSpace
 import CslibFrontier.Tactic.PolyTime
@@ -76,6 +81,10 @@ space (`Cslib.Complexity.PolyL`) and `L`-uniform `NC` (`Cslib.Circuits.Boolean.L
 ## Main results
 
 * `Cslib.Complexity.NL_ssubset_PolyL`: `NL ⊂ PolyL`.
+* `Cslib.Complexity.BPL_ssubset_PolyL`, `Cslib.Complexity.PolyL_not_subset_BPL`:
+  `BPL ⊂ PolyL` and `PolyL ⊄ BPL` via Nisan's theorem and the space hierarchy theorem.
+* `Cslib.Complexity.PolyL_ssubset_E`, `Cslib.Complexity.E_not_subset_PolyL`:
+  `PolyL ⊂ E` and `E ⊄ PolyL` via the deterministic time hierarchy theorem.
 * `Cslib.Complexity.compl_mem_PolyL`: `PolyL` is closed under complement.
 * `Cslib.Complexity.LogSpaceReducible.mem_DSPACE_log2_pow`,
   `Cslib.Complexity.LogSpaceReducible.mem_PolyL`: logspace reduction closure of `DSPACE(log^k n)`
@@ -1824,5 +1833,69 @@ theorem P_eq_LUniformNCAll_iff_circuitValueBits_mem :
   ⟨fun h => h.subset circuitValueBits_mem_P, fun h =>
     Set.Subset.antisymm (P_subset_LUniformNCAll_iff_circuitValueBits_mem.mpr h)
       LogspaceUniformNCAll_subset_P⟩
+
+/-! ### Additional separations around `PolyL`: `BPL ⊂ PolyL` and `PolyL ⊂ E` -/
+
+/-- **Strict inclusion `BPL ⊂ PolyL`** from Nisan's theorem (`BPL ⊆ DSPACE(log₂² n)`) and the
+space hierarchy theorem (`DSPACE(log₂² n) ⊂ DSPACE(log₂³ n) ⊆ PolyL`) [Nisan1992],
+[Arora and Barak][AroraBarak09]. -/
+theorem BPL_ssubset_PolyL : BPL encBits ⊂ PolyL encBits :=
+  Set.ssubset_of_subset_of_ssubset BPL_subset_DSPACE_log2_sq <|
+    Set.ssubset_of_ssubset_of_subset (DSPACE_log2_pow_ssubset_DSPACE_log2_pow_succ 1)
+      (DSPACE_log2_pow_subset_PolyL 3)
+
+/-- **`PolyL ⊄ BPL`**: deterministic polylogarithmic space is not contained in bounded-error
+randomized logarithmic space on bit strings [Nisan1992]. -/
+theorem PolyL_not_subset_BPL : ¬ (PolyL encBits ⊆ BPL encBits) :=
+  BPL_ssubset_PolyL.2
+
+/-- **Strict inclusion `PolyL ⊂ E`**: the clocked diagonal with clock `2 ^ n` lies in
+`DTIME (2 ^ (5 * n)) ⊆ E` and outside `DTIME (2 ^ (log₂ n + 1) ^ d)` for every `d`, hence outside
+`PolyL ⊆ QP` [Arora and Barak, Theorem 3.1][AroraBarak09]. -/
+theorem PolyL_ssubset_E : PolyL encBits ⊂ E encBits := by
+  refine (Set.ssubset_iff_of_subset PolyL_subset_E).mpr
+    ⟨{x | timeDiagonal (2 ^ ·) x = true}, ?_, fun hPoly => ?_⟩
+  · refine mem_E_iff.mpr ⟨5, DTIME_mono_of_eventually_le ?_
+      (setOf_timeDiagonal_mem_DTIME timeConstructible_two_pow)⟩
+    filter_upwards [PolynomiallyBounded.eventually_lt_two_pow (f := fun n => (n + 1) ^ 5)
+      (by fun_prop), eventually_ge_atTop 3] with n hn h3
+    have h1 : 2 ^ n + 1 ≤ 2 ^ (n + 1) := by
+      have := Nat.one_le_two_pow (n := n)
+      rw [pow_succ']
+      omega
+    calc (n + 1) ^ 5 * (2 ^ n + 1) ^ 3
+        ≤ 2 ^ n * (2 ^ (n + 1)) ^ 3 := Nat.mul_le_mul hn.le (Nat.pow_le_pow_left h1 3)
+      _ = 2 ^ (n + 3 * (n + 1)) := by rw [← pow_mul, ← pow_add, mul_comm (n + 1) 3]
+      _ ≤ 2 ^ (5 * n) := Nat.pow_le_pow_right two_pos (by omega)
+  · obtain ⟨d, hd⟩ := mem_QP_iff.mp (PolyL_subset_QP hPoly)
+    refine setOf_timeDiagonal_notMem_DTIME (fun c => ?_) hd
+    filter_upwards [(Nat.tendsto_log_atTop one_lt_two).eventually
+        (Nat.eventually_mul_pow_le_pow (2 ^ d + c + 2) d one_lt_two),
+      eventually_ge_atTop 2] with n hmul h2
+    have hlog : 1 ≤ Nat.log 2 n := Nat.le_log_of_pow_le one_lt_two (by omega : 2 ^ 1 ≤ n)
+    have hpow_le : (Nat.log 2 n + 1) ^ d ≤ 2 ^ d * Nat.log 2 n ^ d := by
+      rw [← mul_pow]
+      exact Nat.pow_le_pow_left (by omega) d
+    have hpos : 1 ≤ Nat.log 2 n ^ d := Nat.one_le_pow _ _ hlog
+    have hexp : c + 1 + (Nat.log 2 n + 1) ^ d ≤ n := by
+      have hle : (2 ^ d + c + 2) * Nat.log 2 n ^ d ≤ n :=
+        hmul.trans (Nat.pow_log_le_self 2 (by omega))
+      nlinarith
+    have hc : 2 * c ≤ 2 ^ (c + 1) := by
+      have := Nat.lt_two_pow_self (n := c)
+      rw [pow_succ']
+      omega
+    calc c * 2 ^ (Nat.log 2 n + 1) ^ d + c
+        ≤ 2 * c * 2 ^ (Nat.log 2 n + 1) ^ d := by
+          have := Nat.one_le_two_pow (n := (Nat.log 2 n + 1) ^ d)
+          nlinarith
+      _ ≤ 2 ^ (c + 1) * 2 ^ (Nat.log 2 n + 1) ^ d := Nat.mul_le_mul_right _ hc
+      _ = 2 ^ (c + 1 + (Nat.log 2 n + 1) ^ d) := (pow_add ..).symm
+      _ ≤ 2 ^ n := Nat.pow_le_pow_right two_pos hexp
+
+/-- **`E ⊄ PolyL`**: deterministic linear exponential time is not contained in deterministic
+polylogarithmic space on bit strings [Arora and Barak, Theorem 3.1][AroraBarak09]. -/
+theorem E_not_subset_PolyL : ¬ (E encBits ⊆ PolyL encBits) :=
+  PolyL_ssubset_E.2
 
 end Cslib.Complexity
