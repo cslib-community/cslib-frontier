@@ -29,7 +29,8 @@ register_result "regular-bifix-outfix-decidability" where
   scope := "For any Mathlib DFA M over a finite alphabet with finitely many states, decidable \
     state equality and decidable acceptance, the computable instances \
     Cslib.Language.instDecidableIsBiprefixAccepts, instDecidableIsNPSCodeAccepts, \
-    instDecidableIsOutfixFreeAccepts and instDecidableExistsForallLengthEqAccepts decide \
+    instDecidableIsOutfixFreeAccepts and the definition decidableExistsForallLengthEqAccepts \
+    (not an instance, to keep it off generic existential goals) decide \
     IsBiprefix M.accepts, IsNPSCode (n + 4) M.accepts, IsOutfixFree M.accepts and \
     ∃ n, ∀ w ∈ M.accepts, w.length = n (uniformity, the class L_u of p. 554). Bifix \
     decidability is the conjunction of the prefix and suffix procedures of \
@@ -42,6 +43,6 @@ register_result "regular-bifix-outfix-decidability" where
     construct automata for the table's language conditions. The \
     table's entries for other language classes, including the linear languages, are not \
     formalized. The language may contain the empty word, which the table excludes by assuming \
-    L ⊆ X⁺ (equivalently M.start ∉ M.accept); both Lean predicates admit the singleton \
-    empty-word language. The source assumes an alphabet with |X| > 1 (p. 522); the results \
-    here hold for every finite alphabet, including empty and unary ones."
+    L ⊆ X⁺ (equivalently M.start ∉ M.accept); all four Lean predicates admit the \
+    singleton empty-word language. The source assumes an alphabet with |X| > 1 (p. 522); the \
+    results here hold for every finite alphabet, including empty and unary ones."

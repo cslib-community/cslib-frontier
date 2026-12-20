@@ -39,7 +39,9 @@ reads `w` and `v` simultaneously (`exists_forall_length_eq_accepts_iff`).
 * `Cslib.Language.instDecidableIsBiprefixAccepts`,
   `Cslib.Language.instDecidableIsNPSCodeAccepts`,
   `Cslib.Language.instDecidableIsOutfixFreeAccepts` and
-  `Cslib.Language.instDecidableExistsForallLengthEqAccepts`: the decision procedures.
+  `Cslib.Language.decidableExistsForallLengthEqAccepts`: the decision procedures. The last is a
+  `def`, not an instance, since an instance on `∃ n, …` would be tried for every
+  `Decidable (∃ n : ℕ, _)` goal.
 
 ## References
 
@@ -92,6 +94,7 @@ first components and the second copy the second components. -/
   start := (M.start, M.start)
   accept := {s | s.1 ∈ M.accept ∧ s.2 ∈ M.accept}
 
+/-- `zipDFA M` runs `M` on the first components and, independently, on the second. -/
 theorem evalFrom_zipDFA (p q : σ) (l : List (α × α)) :
     (zipDFA M).evalFrom (p, q) l =
       (M.evalFrom p (l.map Prod.fst), M.evalFrom q (l.map Prod.snd)) := by
@@ -153,7 +156,7 @@ instance instDecidableIsOutfixFreeAccepts : Decidable (IsOutfixFree M.accepts) :
 uniform, that is, whether all of its words have the same length (the class `L_u`, p. 554). The
 table lists this class as "always" decidable; this is the instance for regular languages. The
 predicate admits `{[]}` and the empty language. -/
-instance instDecidableExistsForallLengthEqAccepts :
+def decidableExistsForallLengthEqAccepts :
     Decidable (∃ n, ∀ w ∈ M.accepts, w.length = n) :=
   decidable_of_iff _ (exists_forall_length_eq_accepts_iff M).symm
 
