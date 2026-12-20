@@ -382,7 +382,13 @@ class CompiledFixtureTests(unittest.TestCase):
                      str(root / f"{rel}.lean")],
                     cwd=c.ROOT, env=env, check=True, capture_output=True, text=True)
             # No `CslibFrontierTests` `.ilean` files exist in `build`.
-            with mock.patch.object(lo, "ROOT", root):
+            def fixture_glob(r: str) -> list[str]:
+                return sorted(
+                    ".".join(p.relative_to(root).with_suffix("").parts)
+                    for p in (root / r).rglob("*.lean")
+                )
+
+            with mock.patch.object(lo, "glob_modules", side_effect=fixture_glob):
                 full_ileans = lo.load_ileans(build, roots=("CslibFrontier",))
                 full_constants, full_dups = lo.load_constants(
                     build, sorted(full_ileans), exported_only=False)
@@ -457,7 +463,13 @@ class CompiledFixtureTests(unittest.TestCase):
                      str(root / f"{rel}.lean")],
                     cwd=c.ROOT, env=env, check=True, capture_output=True, text=True,
                 )
-            with mock.patch.object(lo, "ROOT", root):
+            def fixture_glob(r: str) -> list[str]:
+                return sorted(
+                    ".".join(p.relative_to(root).with_suffix("").parts)
+                    for p in (root / r).rglob("*.lean")
+                )
+
+            with mock.patch.object(lo, "glob_modules", side_effect=fixture_glob):
                 lib = lo.Library(build, roots=("CslibFrontier",), exported_only=True)
                 found = c.tidy_statements(lib, {"CslibFrontier/TidyAlias.lean"})
                 self.assertEqual(list(found), ["CslibFrontier/TidyClient.lean"])
