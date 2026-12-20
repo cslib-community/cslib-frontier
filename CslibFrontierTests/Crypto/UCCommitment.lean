@@ -10,6 +10,7 @@ module
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 import CslibFrontier.Crypto.Protocols.UC.Constructions.CoinTossing.Ports
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComNetSteps
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.ComAnd.Ports
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.HonestIdealGame
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Realize
 import CslibFrontier.Crypto.Protocols.UC.Functionality.CommitmentConcrete
@@ -1599,5 +1600,156 @@ private example {AdvQ AdvR : Type}
     eval_exec_fHComAndWord_eq _ AAnd C ZAnd κ z, fHComAndWord_isPPT hcap⟩
 
 end HComWordLayer2Tests
+
+section ComAndPortsTests
+
+open Turing.MultiTapeTM
+
+/-- Round-trips, boundary values, payload length bounds, and polynomial-time port eliminators
+for `ComAnd.Ports`. -/
+private example (es : List Bool) (idA idB idD : ℕ) :
+    comAndNetPort.queryDecoder.decode (comAndNetPort.query (.readProof 0 0)) = .readProof 0 0 ∧
+      comAndNetPort.queryDecoder.decode
+          (comAndNetPort.query (.deliverChallenge 1 0 [])) =
+        .deliverChallenge 1 0 [] ∧
+      comAndNetPort.replyDecoder.decode (comAndNetPort.reply (.proofAnn none)) = .proofAnn none ∧
+      comAndNetPort.replyDecoder.decode (comAndNetPort.reply (.challenge none)) =
+        .challenge none ∧
+      comAndNetPort.replyDecoder.decode (comAndNetPort.reply .ack) = .ack ∧
+      comAndFullNetPort.queryDecoder.decode
+          (comAndFullNetPort.query (.inr (.inr ⟨0, .deliverCommit 0⟩))) =
+        .inr (.inr ⟨0, .deliverCommit 0⟩) ∧
+      comAndRealNetPort.queryDecoder.decode
+          (comAndRealNetPort.query (.inl (1, .proveAnd idA idB idD))) =
+        .inl (1, .proveAnd idA idB idD) ∧
+      comAndIdealNetPort.queryDecoder.decode
+          (comAndIdealNetPort.query (.inr (.abortAnd 0 idD))) =
+        .inr (.abortAnd 0 idD) ∧
+      (encNat idD).length + 2 ≤
+        (comAndRealNetPort.query (.inr (.inl (.readProof 0 idD)))).length ∧
+      (encNat idA).length + (encNat idB).length + (encNat idD).length ≤
+        (comAndNetPort.query (.sendChallenge 1 idA idB idD)).length ∧
+      (encNat idD).length + es.length ≤
+        (comAndNetPort.query (.deliverChallenge 0 idD es)).length ∧
+      (encNat idD).length ≤ (comAndNetPort.query (.finishVerify 1 idD)).length ∧
+      (comAndNetPort.reply (.proofAnn (some (idA, idB)))).length =
+        2 * (encNat idA).length + (encNat idB).length + 3 ∧
+      (comAndNetPort.reply (.challenge (some es))).length = es.length + 3 ∧
+      (comAndRealNetPort.reply (.inr (.inl (.challenge (some es))))).length = es.length + 5 := by
+  refine ⟨comAndNetPort.queryDecoder.decode_enc _,
+    comAndNetPort.queryDecoder.decode_enc _,
+    comAndNetPort.replyDecoder.decode_enc _,
+    comAndNetPort.replyDecoder.decode_enc _,
+    comAndNetPort.replyDecoder.decode_enc _,
+    comAndFullNetPort.queryDecoder.decode_enc _,
+    comAndRealNetPort.queryDecoder.decode_enc _,
+    comAndIdealNetPort.queryDecoder.decode_enc _,
+    ?_, length_encNat_sendChallenge_le 1 idA idB idD,
+    length_deliverChallenge_le 0 idD es,
+    length_encNat_finishVerify_le 1 idD,
+    length_comAndNetPort_reply_proofAnn_some idA idB,
+    length_comAndNetPort_reply_challenge_some es,
+    length_comAndRealNetPort_reply_challenge_some es⟩
+  exact (Nat.add_le_add_right (length_encNat_readProof_le 0 idD) 2).trans
+    (length_comAndNetPort_query_le_real (.readProof 0 idD))
+
+private example :
+    ComputableInPolyTime
+        (fun q : ComAndFullNetQ => match q with
+          | .inl nq => decide ((match nq with
+            | .readProof s _ | .sendChallenge s _ _ _
+            | .deliverChallenge s _ _ | .finishVerify s _ => s) = (0 : Fin 2))
+          | .inr (.inl (s, _)) => decide (s = (0 : Fin 2))
+          | .inr (.inr _) => false)
+        comAndFullNetPort.query encBool ∧
+      ComputableInPolyTime
+        (fun q : RoutedNetQ 2 HComAndInput ComAndFullNetQ => match q with
+          | .inl (s, _) => decide (s = (0 : Fin 2))
+          | .inr (.inl nq) => match nq with
+            | .readProof s _ | .sendChallenge s _ _ _
+            | .deliverChallenge s _ _ | .finishVerify s _ => decide (s = (0 : Fin 2))
+          | .inr (.inr (.inl (s, _))) => decide (s = (0 : Fin 2))
+          | .inr (.inr (.inr _)) => false)
+        comAndRealNetPort.query encBool ∧
+      ComputableInPolyTime
+        (fun r : ComAndNetR => match r with
+          | .proofAnn o => o.isSome
+          | .challenge o => o.isSome
+          | .ack => true)
+        comAndNetPort.reply encBool ∧
+      ComputableInPolyTime
+        (fun r : RoutedNetR HComAndOutput (Option HComAndOutput) => match r with
+          | .inl o | .inr o => o.isSome)
+        comAndIdealNetPort.reply encBool ∧
+      ComputableInPolyTime
+        (fun p : Fin 2 × ℕ => ComAndNetQ.readProof p.1 p.2)
+        (encProd (encFinEnum (Fin 2)) encNat) comAndNetPort.query ∧
+      ComputableInPolyTime
+        (fun es : List Bool => (Sum.inr (.inl (.challenge (some es))) :
+          RoutedNetR HComAndOutput ComAndFullNetR))
+        encBits comAndRealNetPort.reply := by
+  refine ⟨?_, ?_, ?_, ?_, by realize_ppt, by realize_ppt⟩
+  · have hfin : ComputableInPolyTime (fun s : Fin 2 => decide (s = (0 : Fin 2)))
+        (encFinEnum (Fin 2)) encBool := by realize_ppt
+    have hnet : ComputableInPolyTime
+        (fun p : Unit × ComAndNetQ => decide ((match p.2 with
+          | .readProof s _ | .sendChallenge s _ _ _
+          | .deliverChallenge s _ _ | .finishVerify s _ => s) = (0 : Fin 2)))
+        (encProd encUnit comAndNetPort.query) encBool :=
+      (hfin.comp (computable_comAndNetQ_sender.comp
+        (ComputableInPolyTime.snd encUnit comAndNetPort.query))).of_enc_eq fun _ => rfl
+    have hfull := computable_comAndFullNetPort_query_elim
+      (γ := Unit) (eg := encUnit) (ed := encBool)
+      (fNet := fun _ nq => decide ((match nq with
+        | .readProof s _ | .sendChallenge s _ _ _
+        | .deliverChallenge s _ _ | .finishVerify s _ => s) = (0 : Fin 2)))
+      (fSubParty := fun _ sx => decide (sx.1 = (0 : Fin 2)))
+      (fSubBack := fun _ _ => false)
+      hnet (by realize_ppt) (by realize_ppt)
+    refine (hfull.comp ((ComputableInPolyTime.const (encIn := comAndFullNetPort.query) ()).prod
+      ComputableInPolyTime.id')).of_enc_eq fun q => ?_
+    rcases q with _ | _ | _ <;> rfl
+  · have hnet := computable_comAndNetPort_query_elim (γ := Unit) (eg := encUnit) (ed := encBool)
+      (fRead := fun _ s _ => decide (s = (0 : Fin 2)))
+      (fSend := fun _ s _ _ _ => decide (s = (0 : Fin 2)))
+      (fDel := fun _ s _ _ => decide (s = (0 : Fin 2)))
+      (fFin := fun _ s _ => decide (s = (0 : Fin 2)))
+      (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    have hq := computable_comAndRealNetPort_query_elim (γ := Unit) (eg := encUnit) (ed := encBool)
+      (fParty := fun _ x => decide (x.1 = (0 : Fin 2)))
+      (fNet := fun _ nq => match nq with
+        | .readProof s _ | .sendChallenge s _ _ _
+        | .deliverChallenge s _ _ | .finishVerify s _ => decide (s = (0 : Fin 2)))
+      (fSubParty := fun _ sx => decide (sx.1 = (0 : Fin 2)))
+      (fSubBack := fun _ _ => false)
+      (by realize_ppt) hnet (by realize_ppt) (by realize_ppt)
+    refine (hq.comp ((ComputableInPolyTime.const (encIn := comAndRealNetPort.query) ()).prod
+      ComputableInPolyTime.id')).of_enc_eq fun q => ?_
+    rcases q with _ | _ | _ | _ <;> rfl
+  · have hrnet := computable_comAndNetPort_reply_elim (γ := Unit) (eg := encUnit) (ed := encBool)
+      (fAnn := fun _ o => o.isSome) (fChal := fun _ o => o.isSome) (fAck := fun _ => true)
+      (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    refine (hrnet.comp ((ComputableInPolyTime.const (encIn := comAndNetPort.reply) ()).prod
+      ComputableInPolyTime.id')).of_enc_eq fun r => ?_
+    cases r <;> rfl
+  · have hr := computable_comAndIdealNetPort_reply_elim (γ := Unit) (eg := encUnit) (ed := encBool)
+      (fParty := fun _ o => o.isSome) (fBack := fun _ o => o.isSome)
+      (by realize_ppt) (by realize_ppt)
+    refine (hr.comp ((ComputableInPolyTime.const (encIn := comAndIdealNetPort.reply) ()).prod
+      ComputableInPolyTime.id')).of_enc_eq fun r => ?_
+    cases r <;> rfl
+
+private example {w w0 : List Bool} {sender : Fin 2} {idD : ℕ} {es : List Bool}
+    (h0 : comAndNetPort.queryDecoder.decode w0 = .deliverChallenge sender idD es)
+    (h1 : comAndRealNetPort.queryDecoder.decode w = .inr (.inl (.deliverChallenge sender idD es)))
+    (wR0 wR : List Bool)
+    (h2 : comAndNetPort.replyDecoder.decode wR0 = .challenge (some es))
+    (h3 : comAndRealNetPort.replyDecoder.decode wR = .inr (.inl (.challenge (some es)))) :
+    es.length + 2 ≤ w0.length ∧ es.length + 4 ≤ w.length ∧
+      es.length + 3 ≤ wR0.length ∧ es.length + 5 ≤ wR.length :=
+  ⟨length_es_le_of_decode_deliverChallenge h0, length_es_le_of_decode_real_deliverChallenge h1,
+    length_es_le_of_decode_challenge h2, length_es_le_of_decode_real_challenge h3⟩
+
+end ComAndPortsTests
 
 end CslibFrontierTests.Crypto.ConcreteUcHomomorphicCommitment
