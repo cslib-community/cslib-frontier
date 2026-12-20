@@ -6295,6 +6295,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Iteration.LabelCircuit
 public import CslibFrontier.Crypto.Protocols.BCS.HeapMerkle.QromBase
 public import CslibFrontier.Crypto.Protocols.MPC.BatchOT.SequentialPPT
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.BitBounds
+public import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Partition
 public import CslibFrontier.GameTheory.Mechanism.Online.DynamicVCG
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.ProjectionRows
 public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.GateEncoding
@@ -9513,6 +9514,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression
 public import CslibFrontier.Crypto.Computational.UnitSampling
 public import CslibFrontier.Computability.Languages.GreibachNormalForm
 public import CslibFrontier.Computability.Communication.GapHammingCompletions.Corollaries
+public import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Rules
 public import CslibFrontier.Logics.Propositional.CSP.FactorTable
 public import CslibFrontier.Computability.WordRAM.Power
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Degree
@@ -18380,6 +18382,7 @@ public import CslibFrontier.Foundations.Combinatorics.Multidigraph.Connectivity
 public import CslibFrontier.Algorithms.WordRAM.ReverseInfluenceSampling.Build
 public import CslibFrontier.Foundations.Probability.Gaussian.SmoothingFiltrationClosure
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.ListOption
+public import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Weighted
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockTrace
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.EasyWitnessLemma
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.InitializedEvaluatorCorrect
