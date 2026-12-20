@@ -1203,7 +1203,6 @@ public import CslibFrontier.DataStructure.Rope.Split
 public import CslibFrontier.Logics.Propositional.CSP.SignWire
 public import CslibFrontier.Computability.Communication.TopDown.Correlation.Parity
 public import CslibFrontier.Computability.Complexity.Classes.S2P.Time
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.PrefixSums
 public import CslibFrontier.Computability.LogSpaceDerandomization.HeavyCount
 public import CslibFrontier.DataStructure.SplayTree.Deque.SplayTheorem
 public import CslibFrontier.Computability.DecisionTree.SparseRestriction
@@ -18178,7 +18177,6 @@ public import CslibFrontier.GameTheory.Network.TriggeringModel
 public import CslibFrontier.DataStructure.PrefixSums.CellProbe.FredmanSaksRandomized.SpecBridge
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.PlotkinCentroid
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.Sorting
-public import CslibFrontier.Computability.Circuit.SpanProgram.EliminationPolyTime
 public import CslibFrontier.Crypto.Protocols.OHTTP.ChunkedSecurity
 public import CslibFrontier.Foundations.Data.Code.ListDecoding.JohnsonBound
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedCases
