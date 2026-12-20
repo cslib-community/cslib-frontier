@@ -45,7 +45,17 @@ register_result "n-codes-hierarchy" where
     Cslib.Language.not_isNCode_three_of_append_eq_wordPow,
     Cslib.Language.isUniquelyDecodable_singleton_unit_and_setOf_forall_wordPow_notMem_eq_empty
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Independent agent primary-source checks against JurgensenKonstantinidis1997 \
+    (first edition, Vol. 1, Ch. 8; scan SHA-256 10c9ada5…a83bab): the n-code hierarchy and \
+    two-word characterizations, \
+    https://github.com/cslib-community/cslib-frontier/pull/17425#issuecomment-7877796706 and \
+    the delta \
+    https://github.com/cslib-community/cslib-frontier/pull/17425#issuecomment-7878625294; \
+    the powers-of-primitive-words result by codex-source-19465 at commit ee8ee156ef (printed \
+    pp. 516, 522, 525, 546–549 and 555), \
+    https://github.com/cslib-community/cslib-frontier/pull/19465#pullrequestreview-6431101376; \
+    agent review, not human review."
   scope := "IsNCode n K means every subset of K with at most n elements is a code \
     (InformationTheory.IsUniquelyDecodable). Covered: a language is a code iff it is an n-code \
     for all n, and n-codes decrease with n; the 1-codes are the languages without the empty \
@@ -58,8 +68,10 @@ register_result "n-codes-hierarchy" where
     Primitive words are Cslib.Combinatorics.Words.IsPrimitive (nonempty and equal to no \
     nontrivial rotation), shown equivalent to being nonempty and not a proper power \
     (isPrimitive_iff_forall_wordPow). For n ≥ 3, every n-code over an alphabet with two \
-    distinct letters has infinitely many primitive words w with no power w^m in it; the chapter \
-    has no alphabet assumption, but over one letter the code {a} is a counterexample, and \
+    distinct letters has infinitely many primitive words w with no power w^m in it. This \
+    matches the chapter-wide convention of a finite alphabet with |X| > 1 (p. 522); the Lean \
+    statement keeps the two letters and drops finiteness. Over one letter the code {a} is a \
+    counterexample, and \
     n ≥ 3 is sharp because the primitive words form a 2-code. The p. 549 result on the arity \
     of dependence systems defining the n-codes is in the code-dependence-systems entry. \
     Broader coverage of the chapter is tracked in #14856."

@@ -46,6 +46,13 @@ register_result "code-dependence-systems-maximal-extension" where
     Cslib.Language.isNDependenceSystem_zero_nCodeDependent_zero
   ]
   review := .recorded
+  reviewNote := "The p. 549 arity result (nCodeDependent, setOf_notMem_ne_setOf_isNCode) was \
+    checked against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed \
+    pp. 516, 522, 525, 546–549 and 555; scan SHA-256 10c9ada5…a83bab) by the independent agent \
+    codex-source-19465 at commit ee8ee156ef, \
+    https://github.com/cslib-community/cslib-frontier/pull/19465#pullrequestreview-6431101376; \
+    agent review, not human review. The rest of this entry, including §10, pp. 584–585, has \
+    no recorded independent source check."
   scope := "Dependence systems (Definition 6.1) and n-dependence systems (Definition 6.2, finite \
     n only) on an arbitrary type, with dependent sets as members of D. Covered: the union of an \
     n- and an n'-dependence system is a max n n'-dependence system (Remark 6.1); the span \
@@ -59,8 +66,9 @@ register_result "code-dependence-systems-maximal-extension" where
     The n-codes (IsNCode) are the independent sets of the (n + 1)-dependence system \
     nCodeDependent n, and for n ≠ 0 over two distinct letters no n'-dependence system with \
     n' < n + 1 has the n-codes as its independent sets (p. 549; ℕ is the positive integers in \
-    the chapter, and every language is a 0-code). The chapter has no alphabet assumption, but \
-    over one letter all n-codes with n ≥ 2 are 2-codes. The ambient set is List α rather \
+    the chapter, and every language is a 0-code). The two letters match the chapter-wide \
+    convention of a finite alphabet with |X| > 1 (p. 522); finiteness is dropped. Over one \
+    letter all n-codes with n ≥ 2 are 2-codes. The ambient set is List α rather \
     than X⁺, so the empty word counts; on X⁺ the case n = 1 would fail, since every language \
     there is a 1-code. Theorem 6.1, ℵ₀-dependence beyond Definition 6.1, and the dependence \
     systems of the other code classes in §6 are not formalized."

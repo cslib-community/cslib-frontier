@@ -369,7 +369,11 @@ private theorem exists_not_isUniquelyDecodable_isNCode_pred {n : ℕ} (hn : n �
     exact isNCode_insert_flatten hcode hws fun _ hw => hw
 
 /-- For `n ≠ 0` and `n' < n + 1`, no `n'`-dependence system defines the `n`-codes over an
-alphabet with two distinct letters [JurgensenKonstantinidis1997, §6, p. 549]. -/
+alphabet with two distinct letters [JurgensenKonstantinidis1997, §6, p. 549].
+
+The ambient set is `List α`, which contains the empty word. On the chapter's `X⁺` the case
+`n = 1` fails, since there every language is a `1`-code; for `n ≥ 2` the witness sets in the
+proof consist of nonempty words. -/
 theorem setOf_notMem_ne_setOf_isNCode {n n' : ℕ} (hn : n ≠ 0) (hn' : n' < n + 1) {a b : α}
     (hab : a ≠ b) {D : Set (Set (List α))} (hD : IsNDependenceSystem n' D) :
     {L | L ∉ D} ≠ {L | IsNCode n L} := by
