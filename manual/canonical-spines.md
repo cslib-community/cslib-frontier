@@ -9,7 +9,8 @@ Before defining a new public notion, check this index and any area guide below, 
 modules, and extend or parameterize the canonical spine rather than adding a parallel copy
 ([replace, do not accumulate](../policy/taste.md#replace-do-not-accumulate)). Pair this index with
 [Choose a model](workflows/choosing-models.md) for contract-writing workflows and
-[Commands and vocabulary](COMMANDS.md) for CLI and build commands.
+[Commands and vocabulary](COMMANDS.md) for CLI and build commands, and the
+[tactic cookbook](tactic-cookbook.md) for goal-driven proof automation across the five core engines.
 
 ## Area guides (`CslibFrontier/**/AGENTS.md`)
 
@@ -149,7 +150,7 @@ and keep mid-proof `simp` calls as `simp only` ([Proof hygiene](../AGENTS.md#pro
 
 | Attribute | Declared in | Populated / used by | What it normalizes and usage notes |
 |---|---|---|---|
-| `cp_simps` | [CounterProgram/Step/Init.lean](../CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/LogSpace/CounterProgram/Step/Init.lean) | [CounterProgram/Step.lean](../CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/LogSpace/CounterProgram/Step.lean) | Evaluates `CounterProgram.Expr.eval` and `readLabel` for `cp_step`. |
+| `cp_simps` | [CounterProgram/StepInit.lean](../CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/LogSpace/CounterProgram/StepInit.lean) | [CounterProgram/Step.lean](../CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/LogSpace/CounterProgram/Step.lean) | Evaluates `CounterProgram.Expr.eval` and `readLabel` for `cp_step`. |
 | `enc_component` | [Encodings/ComponentBounds/Init.lean](../CslibFrontier/Computability/Machines/Turing/MultiTape/Encodings/ComponentBounds/Init.lean) | [Encodings/ComponentBounds.lean](../CslibFrontier/Computability/Machines/Turing/MultiTape/Encodings/ComponentBounds.lean) | Opt-in component-to-container encoded-length inequalities without expanding encoded words. |
 | `tm_step_simps` | [MultiTape/Tactic/Step/Init.lean](../CslibFrontier/Computability/Machines/Turing/MultiTape/Tactic/Step/Init.lean) | [MultiTape/Tactic/Step.lean](../CslibFrontier/Computability/Machines/Turing/MultiTape/Tactic/Step.lean) | Multi-tape `Action.apply` configuration fields and tape updates for `tm_step`. |
 | `pm_simps` | [PointerMachine/SimpAttr.lean](../CslibFrontier/Computability/PointerMachine/SimpAttr.lean) | [PointerMachine/SymbolicExec.lean](../CslibFrontier/Computability/PointerMachine/SymbolicExec.lean) | Pointer-machine data instruction effects and register/record reads after writes, for `pm_exec`. |

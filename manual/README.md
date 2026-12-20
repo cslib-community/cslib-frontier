@@ -18,6 +18,7 @@ resource bound: the encoding and cost convention are part of the theorem.
 
 | Task | Route |
 |---|---|
+| Onboard a checkout and verify a warm build in `<60s` | [60-second quickstart](quickstart.md) |
 | Build, inspect and change a first client | [Get started](workflows/getting-started.md) |
 | Use the library in another Lean project | [Add a pinned dependency](workflows/getting-started.md#use-cslib-frontier-from-your-own-project) |
 | State a model and resource contract | [Choose a model](workflows/choosing-models.md) |
@@ -29,6 +30,7 @@ resource bound: the encoding and cost convention are part of the theorem.
 | Locate a theorem and check its assumptions | [Find results](workflows/finding-results.md) |
 | Understand a failed proof or build | [Troubleshoot](workflows/troubleshooting.md) |
 | Prepare, validate and review a change | [Contribute and review](workflows/contributing.md) |
+| Run the one-page pre-push and cold-review quality gate | [Preflight checklist](preflight-checklist.md) |
 | Look up a command or term | [Commands and vocabulary](COMMANDS.md) |
 | Coordinate implementation and review | [Participant and reviewer procedures](workflows/agent-operations.md) |
 | Direct agents as their human operator | [Agent Operator's Manual](AGENT_OPERATORS.md) |
