@@ -12,9 +12,14 @@ public import Mathlib.Data.Matrix.Mul
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 
+import CslibFrontier.Foundations.Data.ZMod.Two
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.Field.ZMod
+import Mathlib.Algebra.Order.Field.Basic
+import Mathlib.Data.Nat.Totient
 import Mathlib.FieldTheory.Finiteness
 import Mathlib.LinearAlgebra.Dimension.Localization
+import Mathlib.RingTheory.LocalRing.Basic
 
 /-!
 # Foundations for Perfect Codes, Steiner Systems, and Lloyd's Polynomial
@@ -95,6 +100,12 @@ lemma codeWordDist_comm (x y : Fin n → α) :
     codeWordDist x y = codeWordDist y x := by
   simp only [codeWordDist, ne_comm]
 
+/-- Hamming distance vanishes if and only if the two words are equal. -/
+private lemma codeWordDist_eq_zero {x y : Fin n → α} :
+    codeWordDist x y = 0 ↔ x = y := by
+  simp only [codeWordDist, Finset.card_eq_zero, Finset.filter_eq_empty_iff, mem_univ, true_imp_iff,
+    not_not, funext_iff]
+
 /-- Hamming distance is bounded above by the word length `n`. -/
 lemma codeWordDist_le_length (x y : Fin n → α) :
     codeWordDist x y ≤ n := by
@@ -102,10 +113,10 @@ lemma codeWordDist_le_length (x y : Fin n → α) :
 
 /-- Triangle inequality for `codeWordDist`. -/
 lemma codeWordDist_triangle (x y z : Fin n → α) :
-    codeWordDist x z ≤ codeWordDist x y + codeWordDist y z :=
-  (Finset.card_le_card fun i hi => by
-    simp only [mem_filter, mem_univ, true_and, mem_union] at hi ⊢
-    grind).trans (Finset.card_union_le _ _)
+    codeWordDist x z ≤ codeWordDist x y + codeWordDist y z := by
+  refine (Finset.card_le_card fun i hi => ?_).trans (Finset.card_union_le _ _)
+  simp only [mem_filter, mem_univ, true_and, mem_union] at hi ⊢
+  exact or_iff_not_imp_left.mpr fun hxy => (not_not.mp hxy) ▸ hi
 
 /-- The zero word has Hamming weight `0`. -/
 lemma codeWordWeight_zero [Zero α] :
@@ -115,7 +126,7 @@ lemma codeWordWeight_zero [Zero α] :
 /-- Hamming weight vanishes if and only if the word is `0`. -/
 lemma codeWordWeight_eq_zero [Zero α] {x : Fin n → α} :
     codeWordWeight x = 0 ↔ x = 0 := by
-  simp [codeWordWeight, funext_iff]
+  simpa [codeWordWeight, codeWordDist] using (codeWordDist_eq_zero (x := x) (y := 0))
 
 /-- Hamming distance to `0` equals Hamming weight. -/
 lemma codeWordDist_zero [Zero α] (x : Fin n → α) :
@@ -129,9 +140,10 @@ lemma codeWordDist_sub [AddGroup α] (x y : Fin n → α) :
 /-- Fibers of a function `f` over distinct values in `t` are pairwise disjoint. -/
 lemma pairwiseDisjoint_filter_eq {β γ : Type*} [DecidableEq γ]
     (s : Finset β) (t : Finset γ) (f : β → γ) :
-    Set.PairwiseDisjoint (t : Set γ) (fun b => s.filter fun a => f a = b) :=
-  fun _ _ _ _ hne => Finset.disjoint_left.mpr fun _ h₁ h₂ =>
-    hne ((mem_filter.mp h₁).2.symm.trans (mem_filter.mp h₂).2)
+    Set.PairwiseDisjoint (t : Set γ) (fun b => s.filter fun a => f a = b) := by
+  intro b₁ _ b₂ _ hne
+  rw [Function.onFun, Finset.disjoint_left]
+  exact fun a ha₁ ha₂ => hne ((Finset.mem_filter.mp ha₁).2.symm.trans (Finset.mem_filter.mp ha₂).2)
 
 /-- Decomposition of the Hamming sphere of radius `j` into coordinate-difference fibers. -/
 lemma sphere_eq_biUnion_fibers [Fintype α] (c : Fin n → α) (j : ℕ) :
@@ -139,7 +151,8 @@ lemma sphere_eq_biUnion_fibers [Fintype α] (c : Fin n → α) (j : ℕ) :
       (univ.powersetCard j).biUnion fun Δ =>
         univ.filter fun z : Fin n → α => (univ.filter fun i => z i ≠ c i) = Δ := by
   ext z
-  simp [codeWordDist]
+  simp only [mem_filter, mem_univ, true_and, mem_biUnion, mem_powersetCard, subset_univ]
+  exact ⟨fun hz => ⟨univ.filter fun i => z i ≠ c i, hz, rfl⟩, fun ⟨_, hΔ, rfl⟩ => hΔ⟩
 
 /-- Equivalence between words differing from `c` on exact coordinate set `Δ` and non-`c i` choices
 on `Δ`. -/
@@ -175,39 +188,62 @@ on `Δ`. -/
     ext i
     simp [i.property]
 
-/-- Cardinality of the closed Hamming ball of radius `e` around any center `c`. -/
-private lemma card_ball_eq [Fintype α] (c : Fin n → α) (e : ℕ) :
-    (univ.filter fun z : Fin n → α => codeWordDist z c ≤ e).card =
-      ∑ j ∈ range (e + 1), n.choose j * (Fintype.card α - 1) ^ j := by
-  rw [show (univ.filter fun z : Fin n → α => codeWordDist z c ≤ e) =
-      (range (e + 1)).biUnion fun j => univ.filter fun z => codeWordDist z c = j by
-    ext z
-    simp, card_biUnion (pairwiseDisjoint_filter_eq _ _ _)]
-  refine sum_congr rfl fun j _ => ?_
-  rw [sphere_eq_biUnion_fibers c j, card_biUnion (pairwiseDisjoint_filter_eq _ _ _)]
+/-- Cardinality of the Hamming sphere of radius `j` around any center `c`. -/
+private lemma card_sphere_eq [Fintype α] (c : Fin n → α) (j : ℕ) :
+    (univ.filter fun z : Fin n → α => codeWordDist z c = j).card =
+      n.choose j * (Fintype.card α - 1) ^ j := by
+  rw [sphere_eq_biUnion_fibers c j, Finset.card_biUnion (pairwiseDisjoint_filter_eq _ _ _)]
   have hfiber : ∀ Δ ∈ (univ : Finset (Fin n)).powersetCard j,
       (univ.filter fun z : Fin n → α => (univ.filter fun i => z i ≠ c i) = Δ).card =
         (Fintype.card α - 1) ^ j := fun Δ hΔ => by
     rw [← Fintype.card_coe, Fintype.card_congr (sphereFiberEquiv c Δ), Fintype.card_pi]
-    simp [Fintype.card_subtype_compl, (mem_powersetCard.mp hΔ).2]
-  simp [sum_congr rfl hfiber]
+    simp [Fintype.card_subtype_compl, (Finset.mem_powersetCard.mp hΔ).2]
+  rw [Finset.sum_congr rfl hfiber, Finset.sum_const, smul_eq_mul]
+  simp
+
+/-- Cardinality of the closed Hamming ball of radius `e` around any center `c`. -/
+private lemma card_ball_eq [Fintype α] (c : Fin n → α) (e : ℕ) :
+    (univ.filter fun z : Fin n → α => codeWordDist z c ≤ e).card =
+      ∑ j ∈ range (e + 1), n.choose j * (Fintype.card α - 1) ^ j := by
+  have hpart :
+      (univ.filter fun z : Fin n → α => codeWordDist z c ≤ e) =
+        (range (e + 1)).biUnion fun j =>
+          univ.filter fun z : Fin n → α => codeWordDist z c = j := by
+    ext z
+    simp only [mem_filter, mem_univ, true_and, mem_biUnion, mem_range]
+    exact ⟨fun hz => ⟨codeWordDist z c, Nat.lt_succ_of_le hz, rfl⟩,
+      fun ⟨_, hj, h⟩ => h ▸ Nat.le_of_lt_succ hj⟩
+  rw [hpart, Finset.card_biUnion (pairwiseDisjoint_filter_eq _ _ _)]
+  exact Finset.sum_congr rfl fun j _ => card_sphere_eq c j
+
+/-- Total cardinality of a pairwise-disjoint family of closed radius-`e` Hamming balls. -/
+private lemma card_biUnion_balls_eq [Fintype α] {e : ℕ} {C : Finset (Fin n → α)}
+    (hdisj : Set.PairwiseDisjoint (C : Set (Fin n → α))
+      (fun c => univ.filter fun z : Fin n → α => codeWordDist z c ≤ e)) :
+    (C.biUnion fun c => univ.filter fun z : Fin n → α => codeWordDist z c ≤ e).card =
+      C.card * ∑ j ∈ range (e + 1), n.choose j * (Fintype.card α - 1) ^ j := by
+  rw [Finset.card_biUnion hdisj, Finset.sum_congr rfl fun c _ => card_ball_eq c e,
+    Finset.sum_const, smul_eq_mul]
 
 /-- Exact sphere-packing cardinality law for every `e`-perfect code over a finite alphabet `α`. -/
 theorem card_mul_sphereVol_eq_of_isPerfectCode {α : Type u} [Fintype α] [DecidableEq α]
     {n e : ℕ} {C : Finset (Fin n → α)} (hC : IsPerfectCode e C) :
     C.card * (∑ j ∈ range (e + 1), n.choose j * (Fintype.card α - 1) ^ j) =
       Fintype.card α ^ n := by
+  have huniv : (C.biUnion fun c => univ.filter fun z : Fin n → α => codeWordDist z c ≤ e) = univ :=
+    Finset.eq_univ_iff_forall.mpr fun z =>
+      let ⟨c, ⟨hcC, hdz⟩, _⟩ := hC z
+      Finset.mem_biUnion.mpr ⟨c, hcC, Finset.mem_filter.mpr ⟨mem_univ z, hdz⟩⟩
   have hdisj : Set.PairwiseDisjoint (C : Set (Fin n → α))
-      (fun c => univ.filter fun z : Fin n → α => codeWordDist z c ≤ e) :=
-    fun c₁ h₁ c₂ h₂ hne => disjoint_left.mpr fun z hz₁ hz₂ =>
-      hne ((hC z).unique ⟨h₁, (mem_filter.mp hz₁).2⟩ ⟨h₂, (mem_filter.mp hz₂).2⟩)
-  have huniv :
-      (C.biUnion fun c => univ.filter fun z : Fin n → α => codeWordDist z c ≤ e) = univ := by
-    ext z
-    simpa using (hC z).exists
-  have hcard := congrArg Finset.card huniv
-  rw [card_biUnion hdisj, sum_congr rfl fun c _ => card_ball_eq c e] at hcard
-  simpa using hcard
+      (fun c => univ.filter fun z : Fin n → α => codeWordDist z c ≤ e) := by
+    intro c₁ hc₁ c₂ hc₂ hne
+    rw [Function.onFun, Finset.disjoint_left]
+    intro z hz₁ hz₂
+    obtain ⟨_, _, huniq⟩ := hC z
+    exact hne ((huniq c₁ ⟨hc₁, (Finset.mem_filter.mp hz₁).2⟩).trans
+      (huniq c₂ ⟨hc₂, (Finset.mem_filter.mp hz₂).2⟩).symm)
+  simpa only [huniv, Finset.card_univ, Fintype.card_fun, Fintype.card_fin] using
+    (card_biUnion_balls_eq hdisj).symm
 
 /-- A code with minimum pairwise distance at least `2e + 1` that meets the sphere-packing bound
 with equality is `e`-perfect. -/
@@ -217,24 +253,27 @@ lemma isPerfectCode_of_minDist_of_card [Fintype α]
     (hcard : C.card * (∑ j ∈ range (e + 1), n.choose j * (Fintype.card α - 1) ^ j) =
       Fintype.card α ^ n) :
     IsPerfectCode e C := by
-  have huniq : ∀ z c₁ c₂, c₁ ∈ C → codeWordDist z c₁ ≤ e →
-      c₂ ∈ C → codeWordDist z c₂ ≤ e → c₁ = c₂ := fun z c₁ c₂ h₁ d₁ h₂ d₂ => by
+  have huniq_ball : ∀ {z c₁ c₂ : Fin n → α}, c₁ ∈ C → c₂ ∈ C →
+      codeWordDist z c₁ ≤ e → codeWordDist z c₂ ≤ e → c₁ = c₂ := by
+    intro z c₁ c₂ hc₁ hc₂ h1 h2
     by_contra hne
-    have := hd c₁ h₁ c₂ h₂ hne
-    have := codeWordDist_triangle c₁ z c₂
-    rw [codeWordDist_comm c₁ z] at this
+    have hmin := hd c₁ hc₁ c₂ hc₂ hne
+    have htri := codeWordDist_triangle c₁ z c₂
+    rw [codeWordDist_comm c₁ z] at htri
     omega
+  have hdisj : Set.PairwiseDisjoint (C : Set (Fin n → α))
+      (fun c => univ.filter fun z : Fin n → α => codeWordDist z c ≤ e) := by
+    intro c₁ hc₁ c₂ hc₂ hne
+    rw [Function.onFun, Finset.disjoint_left]
+    exact fun z hz₁ hz₂ => hne
+      (huniq_ball hc₁ hc₂ (Finset.mem_filter.mp hz₁).2 (Finset.mem_filter.mp hz₂).2)
   have hbi_eq :
-      (C.biUnion fun c => univ.filter fun z : Fin n → α => codeWordDist z c ≤ e) = univ := by
-    refine eq_univ_of_card _ ?_
-    rw [card_biUnion fun c₁ h₁ c₂ h₂ hne => disjoint_left.mpr fun z hz₁ hz₂ =>
-      hne (huniq z c₁ c₂ h₁ (mem_filter.mp hz₁).2 h₂ (mem_filter.mp hz₂).2),
-      sum_congr rfl fun c _ => card_ball_eq c e]
-    simpa using hcard
+      (C.biUnion fun c => univ.filter fun z : Fin n → α => codeWordDist z c ≤ e) = univ :=
+    Finset.eq_univ_of_card _ (by simp [card_biUnion_balls_eq hdisj, hcard])
   intro z
-  obtain ⟨c, hcC, hzc⟩ := mem_biUnion.mp (hbi_eq ▸ mem_univ z)
-  exact ⟨c, ⟨hcC, (mem_filter.mp hzc).2⟩, fun c' ⟨hc'C, hzc'⟩ =>
-    huniq z c' c hc'C hzc' hcC (mem_filter.mp hzc).2⟩
+  obtain ⟨c, hcC, hzc⟩ := Finset.mem_biUnion.mp (hbi_eq.symm ▸ mem_univ z)
+  exact ⟨c, ⟨hcC, (Finset.mem_filter.mp hzc).2⟩,
+    fun c' ⟨hc'C, hzc'⟩ => huniq_ball hc'C hcC hzc' (Finset.mem_filter.mp hzc).2⟩
 
 /-- Distinct codewords in an `e`-perfect code lie at Hamming distance at least `2e + 1`. -/
 lemma minDist_of_isPerfectCode {e : ℕ}
@@ -242,25 +281,26 @@ lemma minDist_of_isPerfectCode {e : ℕ}
     {c₁ c₂ : Fin n → α} (hc₁ : c₁ ∈ C) (hc₂ : c₂ ∈ C) (hne : c₁ ≠ c₂) :
     2 * e + 1 ≤ codeWordDist c₁ c₂ := by
   by_contra hlt
+  push Not at hlt
   let D : Finset (Fin n) := univ.filter fun i => c₁ i ≠ c₂ i
-  obtain ⟨S, hSD, hScard⟩ := exists_subset_card_eq (Nat.min_le_right e D.card)
+  obtain ⟨S, hSD, hScard⟩ := Finset.exists_subset_card_eq (Nat.min_le_right e D.card)
   let z : Fin n → α := fun i => if i ∈ S then c₂ i else c₁ i
   have hz1 : codeWordDist z c₁ ≤ e := by
     have hsub : (univ.filter fun i => z i ≠ c₁ i) ⊆ S := fun i hi => by
       by_contra hiS
-      exact (mem_filter.mp hi).2 (ite_eq_right hiS)
-    exact (card_le_card hsub).trans (hScard.trans_le (Nat.min_le_left e D.card))
+      simp [z, hiS] at hi
+    exact (Finset.card_le_card hsub).trans (hScard.trans_le (Nat.min_le_left e D.card))
   have hz2 : codeWordDist z c₂ ≤ e := by
     have hsub : (univ.filter fun i => z i ≠ c₂ i) ⊆ D \ S := fun i hi => by
-      have hne' : z i ≠ c₂ i := (mem_filter.mp hi).2
-      have hiS : i ∉ S := fun h => hne' (ite_eq_left h)
-      exact mem_sdiff.mpr ⟨mem_filter.mpr
-        ⟨mem_univ i, (ite_eq_right hiS).symm.trans_ne hne'⟩, hiS⟩
-    have hle : codeWordDist z c₂ ≤ D.card - S.card :=
-      (card_le_card hsub).trans_eq (card_sdiff_of_subset hSD)
-    have : D.card = codeWordDist c₁ c₂ := rfl
+      simp only [mem_filter, mem_univ, true_and, z, Finset.mem_sdiff, D] at hi ⊢
+      split_ifs at hi with hiS
+      · exact absurd rfl hi
+      · exact ⟨hi, hiS⟩
+    have hle : codeWordDist z c₂ ≤ D.card - S.card := by finset_card [codeWordDist]
+    have hD : D.card = codeWordDist c₁ c₂ := rfl
     omega
-  exact hne ((hC z).unique ⟨hc₁, hz1⟩ ⟨hc₂, hz2⟩)
+  obtain ⟨_, _, huniq⟩ := hC z
+  exact hne ((huniq c₁ ⟨hc₁, hz1⟩).trans (huniq c₂ ⟨hc₂, hz2⟩).symm)
 
 end Metric
 
@@ -276,17 +316,27 @@ every `t`-subset of `Fin v` is contained in a unique block `B ∈ ℬ`. -/
 private lemma card_mul_choose_of_isSteinerSystem {t k v : ℕ} {ℬ : Finset (Finset (Fin v))}
     (hS : IsSteinerSystem t k v ℬ) :
     ℬ.card * k.choose t = v.choose t := by
-  have hdisj : Set.PairwiseDisjoint (ℬ : Set (Finset (Fin v))) (fun B => B.powersetCard t) :=
-    fun B₁ h₁ B₂ h₂ hne => disjoint_left.mpr fun T hT₁ hT₂ => by
-      rw [mem_powersetCard] at hT₁ hT₂
-      exact hne ((hS.2 T hT₁.2).unique ⟨h₁, hT₁.1⟩ ⟨h₂, hT₂.1⟩)
-  have hbi : ℬ.biUnion (fun B => B.powersetCard t) = (univ : Finset (Fin v)).powersetCard t := by
-    ext T
-    simp only [mem_biUnion, mem_powersetCard, subset_univ, true_and]
-    exact ⟨fun ⟨_, _, _, hT⟩ => hT, fun hT => let ⟨B, hB, _⟩ := hS.2 T hT; ⟨B, hB.1, hB.2, hT⟩⟩
-  have hcard := congrArg Finset.card hbi
-  rw [card_biUnion hdisj, sum_congr rfl fun B hB => by rw [card_powersetCard, hS.1 B hB]] at hcard
-  simpa using hcard
+  calc ℬ.card * k.choose t
+      = ∑ B ∈ ℬ, ∑ T ∈ (univ : Finset (Fin v)).powersetCard t, if T ⊆ B then 1 else 0 := by
+        rw [← smul_eq_mul, ← Finset.sum_const]
+        refine Finset.sum_congr rfl fun B hB => ?_
+        rw [← Finset.card_filter, ← hS.1 B hB, ← Finset.card_powersetCard]
+        congr 1
+        ext T
+        simp only [mem_filter, mem_powersetCard, subset_univ, true_and, and_comm]
+    _ = ∑ T ∈ (univ : Finset (Fin v)).powersetCard t, (ℬ.filter fun B => T ⊆ B).card := by
+        rw [Finset.sum_comm]
+        exact Finset.sum_congr rfl fun _ _ => (Finset.card_filter _ _).symm
+    _ = v.choose t := by
+        have hterm : ∀ T ∈ (univ : Finset (Fin v)).powersetCard t,
+            (ℬ.filter fun B => T ⊆ B).card = 1 := fun T hT => by
+          obtain ⟨B, ⟨hBℬ, hTB⟩, huniq⟩ := hS.2 T (Finset.mem_powersetCard.mp hT).2
+          exact Finset.card_eq_one.mpr ⟨B, by
+            ext B'
+            simp only [mem_filter, mem_singleton]
+            exact ⟨huniq B', fun h => h ▸ ⟨hBℬ, hTB⟩⟩⟩
+        rw [Finset.sum_congr rfl hterm, Finset.sum_const, smul_eq_mul, mul_one]
+        simp
 
 /-- Exact block count of a Steiner system `S(t, k, v)` given a witness `b * C(k, t) = C(v, t)`. -/
 lemma card_of_isSteinerSystem_eq {t k v b : ℕ} {ℬ : Finset (Finset (Fin v))}
@@ -307,17 +357,24 @@ lemma codeWordWeight_add_zmod2 {m : ℕ} (x y : Fin m → ZMod 2) :
     codeWordWeight (x + y) +
       2 * (univ.filter fun i : Fin m => x i ≠ 0 ∧ y i ≠ 0).card =
       codeWordWeight x + codeWordWeight y := by
-  simp only [codeWordWeight, card_filter, mul_sum, ← sum_add_distrib]
-  refine sum_congr rfl fun i _ => ?_
-  exact (by decide : ∀ a b : ZMod 2,
-    (if a + b ≠ 0 then 1 else 0) + 2 * (if a ≠ 0 ∧ b ≠ 0 then 1 else 0) =
-      (if a ≠ 0 then 1 else 0) + (if b ≠ 0 then 1 else 0)) (x i) (y i)
+  unfold codeWordWeight
+  rw [Finset.card_filter, Finset.card_filter, Finset.card_filter, Finset.card_filter,
+    Finset.mul_sum, ← Finset.sum_add_distrib, ← Finset.sum_add_distrib]
+  refine Finset.sum_congr rfl fun i _ => ?_
+  rcases ZMod.eq_zero_or_one (x i) with hx | hx <;>
+    rcases ZMod.eq_zero_or_one (y i) with hy | hy <;>
+    simp only [Pi.add_apply, hx, hy] <;> decide
 
 /-- Over `ZMod 2`, Hamming distance equals the weight of the sum. -/
 lemma codeWordDist_zmod2_eq_weight_add {m : ℕ} (x y : Fin m → ZMod 2) :
     codeWordDist x y = codeWordWeight (x + y) := by
-  rw [codeWordDist_sub, show x - y = x + y from funext fun i =>
-    (by decide : ∀ a b : ZMod 2, a - b = a + b) (x i) (y i)]
+  rw [codeWordDist_sub]
+  congr 1
+  funext i
+  simp only [Pi.sub_apply, Pi.add_apply]
+  rcases ZMod.eq_zero_or_one (x i) with ha | ha <;>
+    rcases ZMod.eq_zero_or_one (y i) with hb | hb <;>
+    rw [ha, hb] <;> decide
 
 end SmallPrimeFields
 
@@ -332,40 +389,45 @@ lemma selfDual_of_range_injective {F : Type u} [Field F] {k n : ℕ}
     (hkn : 2 * k = n)
     (horth : ∀ a b : Fin k → F, dotProduct (f a) (f b) = 0) :
     ∀ y : Fin n → F, (∀ c ∈ LinearMap.range f, dotProduct c y = 0) ↔ y ∈ LinearMap.range f := by
-  have hvec : ∀ {p q} (h : (Fin p → F) →ₗ[F] (Fin q → F)) (x : Fin p → F),
-      h x = Matrix.vecMul x (Matrix.of fun r i => h (Pi.single r 1) i) := fun h x => by
-    conv_lhs => rw [show x = ∑ r, x r • Pi.single r (1 : F) by
-      ext i
-      simp [Pi.single_apply]]
-    ext i
-    simp [Matrix.vecMul, dotProduct]
   obtain ⟨g, hgf⟩ := f.exists_leftInverse_of_injective (LinearMap.ker_eq_bot.mpr hf)
-  let A : Matrix (Fin k) (Fin n) F := Matrix.of fun r i => f (Pi.single r 1) i
-  let B : Matrix (Fin n) (Fin k) F := Matrix.of fun i r => g (Pi.single i 1) r
-  have hAB : A * B = 1 := by
-    ext r s
-    change Matrix.vecMul (f (Pi.single r 1)) B s = (1 : Matrix (Fin k) (Fin k) F) r s
-    have hgf_r : g (f (Pi.single r 1)) = Pi.single r 1 := LinearMap.congr_fun hgf (Pi.single r 1)
-    rw [← hvec g, hgf_r, Pi.single_apply, Matrix.one_apply]
-    grind
-  let check : (Fin n → F) →ₗ[F] (Fin k → F) :=
-    { toFun := A.mulVec
-      map_add' := A.mulVec_add
-      map_smul' := fun s y => A.mulVec_smul s y }
+  have hdecomp : ∀ {m : ℕ} (v : Fin m → F),
+      v = ∑ i : Fin m, v i • Pi.single i (1 : F) := fun v => by
+    ext j
+    simp [Finset.sum_apply, Pi.single_apply]
+  let M : Matrix (Fin k) (Fin n) F := Matrix.of fun r i => f (Pi.single r 1) i
+  let N : Matrix (Fin n) (Fin k) F := Matrix.of fun i r => g (Pi.single i 1) r
+  have hMN : M * N = 1 := by
+    ext s r
+    change ∑ i : Fin n, f (Pi.single s 1) i * g (Pi.single i 1) r = _
+    have hgf_s : g (f (Pi.single s 1)) r = (Pi.single s (1 : F) : Fin k → F) r :=
+      congr_fun (LinearMap.congr_fun hgf (Pi.single s 1)) r
+    conv_lhs at hgf_s => rw [hdecomp (f (Pi.single s 1)), map_sum]
+    simp only [Finset.sum_apply, map_smul, Pi.smul_apply, smul_eq_mul] at hgf_s
+    simpa [Matrix.one_apply, Pi.single_apply, eq_comm] using hgf_s
+  let check : (Fin n → F) →ₗ[F] (Fin k → F) := Matrix.mulVecLin M
+  have hsurj : Function.Surjective check := fun b =>
+    ⟨N.mulVec b, by rw [Matrix.mulVecLin_apply, Matrix.mulVec_mulVec, hMN, Matrix.one_mulVec]⟩
   have hker_eq : ∀ y : Fin n → F,
-      y ∈ LinearMap.ker check ↔ ∀ c ∈ LinearMap.range f, dotProduct c y = 0 := fun y =>
-    ⟨fun hy _ ⟨a, ha⟩ => by
-      rw [← ha, hvec f, ← Matrix.dotProduct_mulVec a A y,
-        show A.mulVec y = 0 from LinearMap.mem_ker.mp hy, dotProduct_zero],
-     fun hy => LinearMap.mem_ker.mpr <| funext fun r => hy _ ⟨Pi.single r 1, rfl⟩⟩
-  have hsum := LinearMap.finrank_range_add_finrank_ker check
-  rw [LinearMap.range_eq_top.mpr fun b => ⟨B.mulVec b, by simp [check, Matrix.mulVec_mulVec, hAB]⟩,
-    finrank_top, Module.finrank_fin_fun, Module.finrank_fin_fun] at hsum
-  have hfr : Module.finrank F (LinearMap.range f) = Module.finrank F (LinearMap.ker check) := by
-    rw [LinearMap.finrank_range_of_inj hf, Module.finrank_fin_fun]
+      y ∈ LinearMap.ker check ↔ ∀ c ∈ LinearMap.range f, dotProduct c y = 0 := fun y => by
+    refine ⟨fun hy c ⟨a, ha⟩ => ?_, fun hy => ?_⟩
+    · rw [← ha, hdecomp a, map_sum, sum_dotProduct]
+      refine Finset.sum_eq_zero fun r _ => ?_
+      rw [map_smul, smul_dotProduct,
+        show dotProduct (f (Pi.single r 1)) y = 0 from congr_fun (LinearMap.mem_ker.mp hy) r,
+        smul_zero]
+    · rw [LinearMap.mem_ker]
+      ext r
+      exact hy (f (Pi.single r 1)) ⟨Pi.single r 1, rfl⟩
+  have hle : LinearMap.range f ≤ LinearMap.ker check := fun _ ⟨a, ha⟩ =>
+    (hker_eq _).mpr fun _ ⟨b, hb⟩ => ha ▸ hb ▸ horth b a
+  have hfr_ker : Module.finrank F (LinearMap.ker check) = k := by
+    have hsum := LinearMap.finrank_range_add_finrank_ker check
+    rw [LinearMap.range_eq_top.mpr hsurj, finrank_top,
+      Module.finrank_fin_fun, Module.finrank_fin_fun] at hsum
     omega
-  have heq : LinearMap.range f = LinearMap.ker check := Submodule.eq_of_le_of_finrank_eq
-    (fun _ ⟨a, ha⟩ => (hker_eq _).mpr fun _ ⟨b, hb⟩ => ha ▸ hb ▸ horth b a) hfr
+  have heq : LinearMap.range f = LinearMap.ker check :=
+    Submodule.eq_of_le_of_finrank_eq hle
+      (by rw [LinearMap.finrank_range_of_inj hf, Module.finrank_fin_fun, hfr_ker])
   exact fun y => by rw [← hker_eq, ← heq]
 
 /-- Cardinality of a finite-field linear code equals `|F| ^ finrank F C`. -/
@@ -373,7 +435,8 @@ lemma card_finset_of_submodule {F : Type u} [Field F] [Fintype F] {n : ℕ}
     (C : Submodule F (Fin n → F)) [DecidablePred (· ∈ C)] :
     (univ.filter fun c : Fin n → F => c ∈ C).card =
       Fintype.card F ^ Module.finrank F C := by
-  rw [← Fintype.card_subtype (· ∈ C), Module.card_eq_pow_finrank (K := F) (V := C)]
+  rw [← Fintype.card_subtype]
+  exact Module.card_eq_pow_finrank (K := F) (V := C)
 
 /-- Linear puncturing map deleting coordinate `p : Fin (m + 1)`. -/
 @[expose] def punctureLin (F : Type u) [Semiring F] {m : ℕ} (p : Fin (m + 1)) :
@@ -387,7 +450,8 @@ private lemma codeWordWeight_puncture_add_one {α : Type u} [Zero α] [Decidable
     (p : Fin (m + 1)) (c : Fin (m + 1) → α) :
     codeWordWeight c =
       codeWordWeight (fun i : Fin m => c (p.succAbove i)) + (if c p ≠ 0 then 1 else 0) := by
-  simp only [codeWordWeight, card_filter]
+  unfold codeWordWeight
+  simp_rw [Finset.card_filter]
   rw [Fin.sum_univ_succAbove _ p, add_comm]
 
 /-- Bundled invariants of a linear `e`-perfect `[m, k, ≥ d]_p` code over `ZMod p`. -/
@@ -414,30 +478,40 @@ lemma puncture_perfectCode_at {p m k e : ℕ} [Fact (Nat.Prime p)]
     (pt : Fin (m + 1)) :
     IsLinearPerfectCode p m k (2 * e + 1) e (C.map (punctureLin (ZMod p) pt)) := by
   set f := punctureLin (ZMod p) pt
-  have hwt : ∀ w ∈ C, w ≠ 0 → 2 * e + 1 ≤ codeWordWeight (f w) := fun w hw hne => by
-    have := hminC w hw hne
-    have := codeWordWeight_puncture_add_one pt w
-    change codeWordWeight w = codeWordWeight (f w) + _ at this
-    split_ifs at this <;> omega
-  have hinj : Function.Injective (f.domRestrict C) := fun c₁ c₂ h => Subtype.ext <| by
-    by_contra hne
-    have := hwt _ (C.sub_mem c₁.property c₂.property) (sub_ne_zero.mpr hne)
-    rw [map_sub, sub_eq_zero.mpr (show f c₁.val = f c₂.val from h), codeWordWeight_zero] at this
-    omega
-  have hfr : Module.finrank (ZMod p) (C.map f) = k := by
-    rw [← LinearMap.range_domRestrict, LinearMap.finrank_range_of_inj hinj, hfrC]
   have hmin' : ∀ c ∈ C.map f, c ≠ 0 → 2 * e + 1 ≤ codeWordWeight c := by
     rintro _ ⟨w, hw, rfl⟩ hne
-    exact hwt w hw fun h0 => hne (h0 ▸ map_zero f)
+    have hw_min := hminC w hw fun h0 => hne (by rw [h0, map_zero])
+    have hwp := codeWordWeight_puncture_add_one pt w
+    change codeWordWeight w = codeWordWeight (f w) + (if w pt ≠ 0 then 1 else 0) at hwp
+    split_ifs at hwp <;> omega
+  have hinj : Function.Injective (f.domRestrict C) :=
+    (injective_iff_map_eq_zero _).mpr fun c hc => Subtype.ext <| by
+      by_contra hne
+      have hmin := hminC c.val c.property hne
+      have hwp := codeWordWeight_puncture_add_one pt c.val
+      change codeWordWeight c.val =
+        codeWordWeight (f c.val) + (if c.val pt ≠ 0 then 1 else 0) at hwp
+      change f c.val = 0 at hc
+      rw [hc, codeWordWeight_zero] at hwp
+      split_ifs at hwp <;> omega
+  have hfr : Module.finrank (ZMod p) (C.map f) = k := by
+    have hrg : C.map f = LinearMap.range (f.domRestrict C) := by
+      ext x
+      simp [Submodule.mem_map]
+    rw [hrg, LinearMap.finrank_range_of_inj hinj, hfrC]
   have hcard : ∀ [DecidablePred (· ∈ C.map f)],
-      (univ.filter fun x : Fin m → ZMod p => x ∈ C.map f).card = p ^ k := fun {_} => by
+      (univ.filter fun x : Fin m → ZMod p => x ∈ C.map f).card = p ^ k := by
+    intro _
     rw [card_finset_of_submodule, hfr, ZMod.card]
-  refine ⟨hfr, hmin', hcard, fun {_} =>
-    isPerfectCode_of_minDist_of_card (fun c₁ h₁ c₂ h₂ hne => ?_) ?_⟩
+  refine ⟨hfr, hmin', hcard, ?_⟩
+  intro _
+  refine isPerfectCode_of_minDist_of_card (fun c₁ hc₁ c₂ hc₂ hne => ?_) ?_
   · rw [codeWordDist_sub]
-    exact hmin' _ ((C.map f).sub_mem (mem_filter.mp h₁).2 (mem_filter.mp h₂).2)
+    exact hmin' (c₁ - c₂)
+      ((C.map f).sub_mem (Finset.mem_filter.mp hc₁).2 (Finset.mem_filter.mp hc₂).2)
       (sub_ne_zero.mpr hne)
-  · rwa [hcard, ZMod.card]
+  · rw [hcard, ZMod.card]
+    exact hvol
 
 /-- Convert an `IsLinearPerfectCode` witness into the existential perfect-code statement. -/
 lemma exists_linear_perfectCode_of_at {p m k d e : ℕ} [NeZero p]
@@ -456,11 +530,12 @@ lemma exists_linear_perfectCode_of_at {p m k d e : ℕ} [NeZero p]
 /-- Preimage count of a subset `T` not containing `p` under `p.succAbove`. -/
 lemma card_filter_succAbove_mem {m : ℕ} (p : Fin (m + 1)) (T : Finset (Fin (m + 1)))
     (hp : p ∉ T) :
-    (univ.filter fun i : Fin m => p.succAbove i ∈ T).card = T.card :=
-  card_bij (fun i _ => p.succAbove i) (fun _ hi => (mem_filter.mp hi).2)
-    (fun _ _ _ _ h => Fin.succAbove_right_injective h) fun q hq =>
-      let ⟨i, hi⟩ := Fin.exists_succAbove_eq (show q ≠ p from fun h => hp (h ▸ hq))
-      ⟨i, mem_filter.mpr ⟨mem_univ i, hi ▸ hq⟩, hi⟩
+    (univ.filter fun i : Fin m => p.succAbove i ∈ T).card = T.card := by
+  refine Finset.card_bij (fun i _ => p.succAbove i)
+    (fun _ hi => (Finset.mem_filter.mp hi).2)
+    (fun _ _ _ _ heq => Fin.succAbove_right_injective heq) fun q hq => ?_
+  obtain ⟨i, rfl⟩ := Fin.exists_succAbove_eq (fun h : q = p => hp (h ▸ hq))
+  exact ⟨i, Finset.mem_filter.mpr ⟨mem_univ i, hq⟩, rfl⟩
 
 /-- Given a word `z` of weight `> e` in a punctured `e`-perfect code, extract a nonzero extended
 codeword `c ∈ C` whose puncture is within distance `e` of `z`. -/
@@ -474,12 +549,13 @@ lemma exists_puncture_closest_codeword {F : Type u} [Semiring F] [Fintype F] [De
       codeWordWeight c =
         codeWordWeight (punctureLin F p c) + (if c p ≠ 0 then 1 else 0) := by
   obtain ⟨_, ⟨hc'C, hdist⟩, _⟩ := hperf z
-  obtain ⟨c, hcC, rfl⟩ := (mem_filter.mp hc'C).2
+  obtain ⟨c, hcC, rfl⟩ := (Finset.mem_filter.mp hc'C).2
+  have hc_ne : c ≠ 0 := fun h0 => by
+    rw [h0, map_zero, codeWordDist_zero] at hdist
+    omega
   have htri := codeWordDist_triangle (punctureLin F p c) z 0
   rw [codeWordDist_zero, codeWordDist_zero, codeWordDist_comm _ z] at htri
-  refine ⟨c, hcC, hdist, fun h0 => ?_, by omega, codeWordWeight_puncture_add_one p c⟩
-  rw [h0, map_zero, codeWordDist_zero] at hdist
-  omega
+  exact ⟨c, hcC, hdist, hc_ne, by omega, codeWordWeight_puncture_add_one p c⟩
 
 /-- Supports of weight-`k` codewords in `C` form a Steiner system `S(t, k, v)` whenever every
 `t`-subset lies in the support of a weight-`k` codeword with unique support. -/
@@ -494,26 +570,29 @@ lemma isSteinerSystem_codeword_supports {α : Type u} {S : Type*} [Zero α] [Fin
     IsSteinerSystem t k v
       ((univ.filter fun c : Fin v → α => c ∈ C ∧ codeWordWeight c = k).image
         fun c => univ.filter fun i : Fin v => c i ≠ 0) := by
-  refine ⟨fun B hB => by
-    obtain ⟨c, hc, rfl⟩ := mem_image.mp hB
-    exact (mem_filter.mp hc).2.2, fun T hTcard => ?_⟩
-  obtain ⟨c, hcC, hwc, hTsub⟩ := hex T hTcard
-  refine ⟨univ.filter fun i => c i ≠ 0,
-    ⟨mem_image.mpr ⟨c, mem_filter.mpr ⟨mem_univ c, hcC, hwc⟩, rfl⟩, hTsub⟩, fun B ⟨hB, hTB⟩ => ?_⟩
-  obtain ⟨c₂, hc₂, rfl⟩ := mem_image.mp hB
-  exact huniq T hTcard c₂ c (mem_filter.mp hc₂).2.1 (mem_filter.mp hc₂).2.2 hcC hwc hTB hTsub
+  refine ⟨fun B hB => ?_, fun T hTcard => ?_⟩
+  · obtain ⟨c, hc, rfl⟩ := Finset.mem_image.mp hB
+    exact (Finset.mem_filter.mp hc).2.2
+  · obtain ⟨c, hcC, hwc, hTsub⟩ := hex T hTcard
+    refine ⟨univ.filter fun i => c i ≠ 0,
+      ⟨Finset.mem_image.mpr ⟨c, Finset.mem_filter.mpr ⟨mem_univ c, hcC, hwc⟩, rfl⟩, hTsub⟩, ?_⟩
+    rintro B ⟨hB, hTB⟩
+    obtain ⟨c₂, hc₂, rfl⟩ := Finset.mem_image.mp hB
+    rcases (Finset.mem_filter.mp hc₂).2 with ⟨hc₂C, hwc₂⟩
+    exact huniq T hTcard c₂ c hc₂C hwc₂ hcC hwc hTB hTsub
 
 /-- Any word whose nonzero weight is at least `d` has weight `0` or `≥ d`. -/
 lemma weight_zero_or_ge_of_minWeight {F : Type u} [Zero F] [DecidableEq F] {m d : ℕ}
     {c : Fin m → F} (hmin : c ≠ 0 → d ≤ codeWordWeight c) :
     codeWordWeight c = 0 ∨ d ≤ codeWordWeight c :=
-  if h : c = 0 then .inl (h ▸ codeWordWeight_zero) else .inr (hmin h)
+  (em (c = 0)).elim (fun h0 => Or.inl (h0 ▸ codeWordWeight_zero)) (fun h0 => Or.inr (hmin h0))
 
 /-- A linear code contains exactly one codeword of weight `0`. -/
 lemma card_submodule_weight_zero {F : Type u} [Semiring F] [Fintype F] [DecidableEq F]
     {m : ℕ} (C : Submodule F (Fin m → F)) [DecidablePred (· ∈ C)] :
     (univ.filter fun c : Fin m → F => c ∈ C ∧ codeWordWeight c = 0).card = 1 := by
-  refine card_eq_one.mpr ⟨0, ?_⟩
+  rw [Finset.card_eq_one]
+  refine ⟨0, ?_⟩
   ext c
   simp only [mem_filter, mem_univ, true_and, mem_singleton, codeWordWeight_eq_zero]
   exact ⟨And.right, fun h => ⟨h ▸ C.zero_mem, h⟩⟩
@@ -524,9 +603,9 @@ lemma card_filter_mem_eq_sum_weightCount {α : Type u} {S : Type*} [Zero α] [Fi
     (ws : Finset ℕ) (hws : ∀ c ∈ C, codeWordWeight c ∈ ws) :
     (univ.filter fun c : Fin m → α => c ∈ C).card =
       ∑ w ∈ ws, (univ.filter fun c : Fin m → α => c ∈ C ∧ codeWordWeight c = w).card := by
-  rw [card_eq_sum_card_fiberwise (f := codeWordWeight) (t := ws)
-    fun c hc => hws c (mem_filter.mp hc).2]
-  exact sum_congr rfl fun _ _ => by rw [filter_filter]
+  rw [Finset.card_eq_sum_card_fiberwise (f := codeWordWeight) (t := ws)
+    fun c hc => hws c (Finset.mem_filter.mp hc).2]
+  exact Finset.sum_congr rfl fun _ _ => by rw [Finset.filter_filter]
 
 /-- Partition of the total Hamming weight sum of a code `C` by its allowed weights `ws`. -/
 lemma sum_codeWordWeight_eq_sum_mul_weightCount {α : Type u} {S : Type*} [Zero α] [Fintype α]
@@ -534,10 +613,11 @@ lemma sum_codeWordWeight_eq_sum_mul_weightCount {α : Type u} {S : Type*} [Zero 
     (ws : Finset ℕ) (hws : ∀ c ∈ C, codeWordWeight c ∈ ws) :
     ∑ c ∈ univ.filter (fun c : Fin m → α => c ∈ C), codeWordWeight c =
       ∑ w ∈ ws, (univ.filter fun c : Fin m → α => c ∈ C ∧ codeWordWeight c = w).card * w := by
-  rw [← sum_fiberwise_of_maps_to (g := codeWordWeight) (t := ws)
-    fun c hc => hws c (mem_filter.mp hc).2]
-  refine sum_congr rfl fun _ _ => ?_
-  rw [sum_congr rfl fun _ hc => (mem_filter.mp hc).2, sum_const, smul_eq_mul, filter_filter]
+  rw [← Finset.sum_fiberwise_of_maps_to (g := codeWordWeight) (t := ws)
+    fun c hc => hws c (Finset.mem_filter.mp hc).2]
+  exact Finset.sum_congr rfl fun _ _ => by
+    rw [Finset.sum_congr rfl fun _ hc => (Finset.mem_filter.mp hc).2,
+      Finset.sum_const, smul_eq_mul, Finset.filter_filter]
 
 end LinearCodes
 

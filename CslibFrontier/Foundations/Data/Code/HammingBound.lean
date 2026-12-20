@@ -9,9 +9,13 @@ module
 
 public import CslibFrontier.Foundations.Data.Code.Basic
 import CslibFrontier.Foundations.Data.Nat.Choose.Sum
+import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import Mathlib.Data.Fintype.BigOperators
+import Mathlib.Data.Fintype.Powerset
 import Mathlib.Data.Nat.Choose.Bounds
 import Mathlib.Data.Nat.Choose.Sum
-import Mathlib.Tactic.NormNum
+import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -88,28 +92,34 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι] {β : ι → Type*} [∀ i, 
 of `S`. -/
 theorem card_filter_filter_ne_eq (x : ∀ i, β i) (S : Finset ι) :
     #{y : ∀ i, β i | ({i | x i ≠ y i} : Finset ι) = S} = ∏ i ∈ S, (Fintype.card (β i) - 1) := by
-  rw [← Fintype.card_coe, Fintype.card_congr ((Equiv.subtypeEquivRight fun y => by
-        simp [Finset.ext_iff, iff_comm]).trans
-      (Equiv.subtypePiEquivPi (p := fun i b => i ∈ S ↔ x i ≠ b))),
-    Fintype.card_pi, ← prod_subset (subset_univ S) fun i _ hi => by simp [hi]]
-  exact prod_congr rfl fun i hi => by simp [hi, Fintype.card_subtype_compl]
+  have h : #{y : ∀ i, β i | ({i | x i ≠ y i} : Finset ι) = S} =
+      Fintype.card (∀ i, {b : β i // (i ∈ S ↔ x i ≠ b)}) := by
+    rw [← Fintype.card_coe]
+    exact Fintype.card_congr ((Equiv.subtypeEquivRight fun y => by
+      simp [Finset.ext_iff, iff_comm]).trans Equiv.subtypePiEquivPi)
+  have hi (i : ι) : Fintype.card {b : β i // (i ∈ S ↔ x i ≠ b)} =
+      if i ∈ S then Fintype.card (β i) - 1 else 1 := by
+    by_cases hiS : i ∈ S <;> simp [hiS, Fintype.card_subtype_compl]
+  simp [h, Fintype.card_pi, hi]
 
 /-- **The size of a Hamming sphere**: the words at distance `r` from `x`. It does not depend on
 `x`. -/
 theorem card_filter_hammingDist_eq (x : ∀ i, β i) (r : ℕ) :
     #{y : ∀ i, β i | hammingDist x y = r} =
       ∑ S ∈ powersetCard r (univ : Finset ι), ∏ i ∈ S, (Fintype.card (β i) - 1) := by
-  rw [← sum_congr rfl fun S _ => card_filter_filter_ne_eq x S, ← card_biUnion fun S _ T _ hST =>
-    disjoint_left.2 fun _ hS hT => hST ((mem_filter.1 hS).2.symm.trans (mem_filter.1 hT).2)]
-  exact congrArg card (Finset.ext fun _ => by simp [hammingDist, mem_powersetCard])
+  rw [← sum_congr rfl fun S _ => card_filter_filter_ne_eq x S, ← card_biUnion
+    fun S _ T _ hST => disjoint_left.2 fun y hS hT =>
+      hST ((mem_filter.1 hS).2.symm.trans (mem_filter.1 hT).2)]
+  exact congrArg card (Finset.ext fun y => by simp [hammingDist, mem_powersetCard])
 
 /-- Over an alphabet of `q` letters at each of `n` positions, a Hamming sphere of radius `r` has
 `C(n, r) (q - 1) ^ r` words. -/
 theorem card_filter_hammingDist_eq_choose_mul_pow {q : ℕ} (hq : ∀ i, Fintype.card (β i) = q)
     (x : ∀ i, β i) (r : ℕ) :
     #{y : ∀ i, β i | hammingDist x y = r} = (Fintype.card ι).choose r * (q - 1) ^ r := by
-  rw [card_filter_hammingDist_eq, ← card_univ, ← card_powersetCard, ← smul_eq_mul, ← sum_const]
-  exact sum_congr rfl fun S hS => by simp [hq, (mem_powersetCard.1 hS).2]
+  rw [card_filter_hammingDist_eq, sum_congr rfl fun S hS => by
+    rw [prod_congr rfl fun i _ => by rw [hq i], prod_const, (mem_powersetCard.1 hS).2],
+    sum_const, card_powersetCard, card_univ, smul_eq_mul]
 
 /-- **The size of a Hamming ball** is the sum of the sizes of the spheres. -/
 theorem card_filter_hammingDist_le_eq_sum (x : ∀ i, β i) (r : ℕ) :
@@ -123,8 +133,9 @@ theorem card_filter_hammingDist_le_eq_sum (x : ∀ i, β i) (r : ℕ) :
 theorem card_filter_hammingDist_le_one {q : ℕ} (hq : ∀ i, Fintype.card (β i) = q)
     (x : ∀ i, β i) :
     #{y : ∀ i, β i | hammingDist x y ≤ 1} = Fintype.card ι * (q - 1) + 1 := by
-  simp [card_filter_hammingDist_le_eq_sum, sum_range_succ,
-    card_filter_hammingDist_eq_choose_mul_pow hq, add_comm]
+  rw [card_filter_hammingDist_le_eq_sum, sum_range_succ, sum_range_one,
+    card_filter_hammingDist_eq_choose_mul_pow hq, card_filter_hammingDist_eq_choose_mul_pow hq]
+  simp [add_comm]
 
 /-- Over an alphabet of `q` letters at each of `n` positions, a Hamming ball of radius `r` has at
 most `(n (q - 1) + 1) ^ r` words: by the binomial theorem this dominates
@@ -132,10 +143,11 @@ most `(n (q - 1) + 1) ^ r` words: by the binomial theorem this dominates
 theorem card_filter_hammingDist_le_le_pow {q : ℕ} (hq : ∀ i, Fintype.card (β i) = q)
     (x : ∀ i, β i) (r : ℕ) :
     #{y : ∀ i, β i | hammingDist x y ≤ r} ≤ (Fintype.card ι * (q - 1) + 1) ^ r := by
-  rw [card_filter_hammingDist_le_eq_sum]
-  refine (sum_le_sum fun j _ => ?_).trans (sum_range_pow_le_add_one_pow _ r)
-  rw [card_filter_hammingDist_eq_choose_mul_pow hq, mul_pow]
-  exact Nat.mul_le_mul_right _ (Nat.choose_le_pow _ j)
+  rw [card_filter_hammingDist_le_eq_sum, add_pow]
+  refine sum_le_sum fun j hj => ?_
+  rw [card_filter_hammingDist_eq_choose_mul_pow hq x j, one_pow, mul_one, mul_pow]
+  exact (Nat.mul_le_mul_right _ (Nat.choose_le_pow _ j)).trans
+    (Nat.le_mul_of_pos_right _ (Nat.choose_pos (Nat.lt_succ_iff.mp (mem_range.mp hj))))
 
 /-- The balls of radius `r` around the words of a code of minimum distance more than `2 r` are
 disjoint and have the same size, so together they have `#C` times the size of one ball. -/
@@ -143,11 +155,13 @@ private theorem card_mul_card_filter_hammingDist_le_eq_card_biUnion {C : Finset 
     {r : ℕ} (hC : 2 * (r : ℕ∞) < minDist (C : Set (∀ i, β i))) (x₀ : ∀ i, β i) :
     #C * #{y : ∀ i, β i | hammingDist x₀ y ≤ r} =
       #(C.biUnion fun x => {y : ∀ i, β i | hammingDist x y ≤ r}) := by
-  rw [card_biUnion (t := fun x => {y : ∀ i, β i | hammingDist x y ≤ r}) fun _ hx _ hy hxy =>
-      disjoint_left.2 fun _ hzx hzy => hxy (eq_of_hammingDist_le_of_two_mul_lt_minDist hC hx hy
-        (mem_filter.1 hzx).2 (mem_filter.1 hzy).2),
-    sum_congr rfl (g := fun _ => #{y : ∀ i, β i | hammingDist x₀ y ≤ r}) fun _ _ => by
-      simp only [card_filter_hammingDist_le_eq_sum, card_filter_hammingDist_eq],
+  rw [card_biUnion (t := fun x => {y : ∀ i, β i | hammingDist x y ≤ r})
+      fun _ hx _ hy hxy => disjoint_left.2 fun _ hzx hzy =>
+        hxy (eq_of_hammingDist_le_of_two_mul_lt_minDist hC hx hy (mem_filter.1 hzx).2
+          (mem_filter.1 hzy).2),
+    sum_congr rfl fun x _ => (by
+      simp only [card_filter_hammingDist_le_eq_sum, card_filter_hammingDist_eq] :
+        #{y | hammingDist x y ≤ r} = #{y | hammingDist x₀ y ≤ r}),
     sum_const, smul_eq_mul]
 
 /-- **The Hamming bound**: a code of minimum distance more than `2 r` has at most `∏ i, |β i|`
@@ -166,8 +180,9 @@ theorem card_mul_card_filter_hammingDist_le_eq_prod_iff {C : Finset (∀ i, β i
     (hC : 2 * (r : ℕ∞) < minDist (C : Set (∀ i, β i))) (x₀ : ∀ i, β i) :
     #C * #{y : ∀ i, β i | hammingDist x₀ y ≤ r} = ∏ i, Fintype.card (β i) ↔
       ∀ y : ∀ i, β i, ∃ x ∈ C, hammingDist x y ≤ r := by
-  simp only [card_mul_card_filter_hammingDist_le_eq_card_biUnion hC x₀, ← Fintype.card_pi,
-    card_eq_iff_eq_univ, eq_univ_iff_forall, mem_biUnion, mem_filter, mem_univ, true_and]
+  rw [card_mul_card_filter_hammingDist_le_eq_card_biUnion hC x₀, ← Fintype.card_pi,
+    card_eq_iff_eq_univ, eq_univ_iff_forall]
+  simp only [mem_biUnion, mem_filter, mem_univ, true_and]
 
 omit [DecidableEq ι] in
 /-- **The Hamming bound** [Hamming1950] over a `q`-letter alphabet at each of `n` positions: a code
@@ -178,9 +193,12 @@ theorem card_mul_sum_choose_le_of_two_mul_lt_minDist {q : ℕ}
     (hC : 2 * (r : ℕ∞) < minDist (C : Set (∀ i, β i))) :
     #C * ∑ j ∈ range (r + 1), (Fintype.card ι).choose j * (q - 1) ^ j ≤ q ^ Fintype.card ι := by
   classical
-  exact C.eq_empty_or_nonempty.elim (fun h => by simp [h]) fun ⟨x₀, _⟩ => by
-    simpa [card_filter_hammingDist_le_eq_sum, card_filter_hammingDist_eq_choose_mul_pow hq, hq]
-      using card_mul_card_filter_hammingDist_le_le_prod hC x₀
+  rcases C.eq_empty_or_nonempty with rfl | ⟨x₀, -⟩
+  · simp
+  have h := card_mul_card_filter_hammingDist_le_le_prod hC x₀
+  rwa [card_filter_hammingDist_le_eq_sum, sum_congr rfl fun j _ =>
+    card_filter_hammingDist_eq_choose_mul_pow hq x₀ j, prod_congr rfl fun i _ => hq i,
+    prod_const, card_univ] at h
 
 /-- The balls of radius less than `d ≥ 1` all have the size of the ball of radius `d - 1`. -/
 private theorem card_filter_hammingDist_lt_eq_sum {d : ℕ} (hd : 0 < d) (x : ∀ i, β i) :
@@ -197,15 +215,18 @@ theorem exists_subset_pairwise_lt_hammingDist_forall_exists_le (L : Finset (∀ 
     ∃ C ⊆ L, (C : Set (∀ i, β i)).Pairwise (fun x y => r < hammingDist x y) ∧
       ∀ y ∈ L, ∃ x ∈ C, hammingDist x y ≤ r := by
   classical
+  -- a largest subset of words pairwise more than `r` apart
   obtain ⟨C, hC, hmax⟩ := exists_max_image
     (L.powerset.filter fun C : Finset (∀ i, β i) =>
-      (C : Set (∀ i, β i)).Pairwise (r < hammingDist · ·)) card ⟨∅, by simp⟩
+      (C : Set (∀ i, β i)).Pairwise fun x y => r < hammingDist x y) card
+    ⟨∅, by simp⟩
   obtain ⟨hCL, hCr⟩ := mem_filter.1 hC
-  refine ⟨C, mem_powerset.1 hCL, hCr, fun y hy => by_contra fun h => ?_⟩
-  push Not at h
-  exact (Nat.lt_add_one #C).not_ge <| card_insert_of_notMem (fun hC => (h y hC).not_ge (by simp)) ▸
-    hmax (insert y C) (mem_filter.2 ⟨mem_powerset.2 (insert_subset hy (mem_powerset.1 hCL)),
-      coe_insert y C ▸ hCr.insert fun x hx _ => ⟨hammingDist_comm x y ▸ h x hx, h x hx⟩⟩)
+  refine ⟨C, mem_powerset.1 hCL, hCr, fun y hy => by_contra fun hfar => ?_⟩
+  simp only [not_exists, not_and, not_le] at hfar
+  have := hmax (insert y C) (mem_filter.2 ⟨mem_powerset.2 (insert_subset hy (mem_powerset.1 hCL)),
+    coe_insert y C ▸ hCr.insert fun x hx _ => ⟨hammingDist_comm x y ▸ hfar x hx, hfar x hx⟩⟩)
+  rw [card_insert_of_notMem fun h => by simpa using hfar y h] at this
+  omega
 
 /-- **The Gilbert–Varshamov bound** [Gilbert1952]: for `d ≥ 1` there is a code of minimum distance
 at least `d` which has at least `∏ i, |β i| / V` words, where `V` is the size of a ball of radius
@@ -216,15 +237,16 @@ theorem exists_le_minDist_and_prod_le_card_mul_card_filter_hammingDist_lt {d : �
     ∃ C : Finset (∀ i, β i), (d : ℕ∞) ≤ minDist (C : Set (∀ i, β i)) ∧
       ∏ i, Fintype.card (β i) ≤ #C * #{y : ∀ i, β i | hammingDist x₀ y < d} := by
   classical
-  obtain ⟨C, -, hCd, hcov⟩ :=
-    exists_subset_pairwise_lt_hammingDist_forall_exists_le (univ : Finset (∀ i, β i)) (d - 1)
-  exact ⟨C, le_minDist_iff.2 fun _ hx _ hy h => Nat.cast_le.2 (Nat.le_of_pred_lt (hCd hx hy h)),
-    (Fintype.card_pi.symm.trans card_univ.symm).trans_le <|
-    (card_le_card (t := C.biUnion fun x => {y | hammingDist x y < d}) fun y _ =>
-      (hcov y (mem_univ y)).elim fun x ⟨hx, hxy⟩ =>
-        mem_biUnion.2 ⟨x, hx, mem_filter.2 ⟨mem_univ y, (Nat.lt_iff_le_pred hd).2 hxy⟩⟩).trans
-    (card_biUnion_le_card_mul _ _ _ fun _ _ => by
-      simp only [card_filter_hammingDist_lt_eq_sum hd, card_filter_hammingDist_eq, le_refl])⟩
+  obtain ⟨C, -, hCd, hcov⟩ := exists_subset_pairwise_lt_hammingDist_forall_exists_le
+    (univ : Finset (∀ i, β i)) (d - 1)
+  refine ⟨C, le_minDist_iff.2 fun x hx y hy hxy =>
+      Nat.cast_le.2 (Nat.sub_add_cancel hd ▸ hCd hx hy hxy), ?_⟩
+  rw [← Fintype.card_pi, ← card_univ]
+  refine (card_le_card fun y _ => ?_).trans
+    (card_biUnion_le_card_mul C (fun x => {y | hammingDist x y < d}) _ fun _ _ => by
+      simp only [card_filter_hammingDist_lt_eq_sum hd, card_filter_hammingDist_eq, le_refl])
+  obtain ⟨x, hx, hxy⟩ := hcov y (mem_univ y)
+  exact mem_biUnion.2 ⟨x, hx, mem_filter.2 ⟨mem_univ y, by omega⟩⟩
 
 omit [DecidableEq ι] in
 /-- **The Gilbert–Varshamov bound** [Gilbert1952] over a `q`-letter alphabet at each of `n`
@@ -235,24 +257,29 @@ theorem exists_le_minDist_and_pow_le_card_mul_sum_choose {q : ℕ}
     ∃ C : Finset (∀ i, β i), (d : ℕ∞) ≤ minDist (C : Set (∀ i, β i)) ∧
       q ^ Fintype.card ι ≤ #C * ∑ j ∈ range d, (Fintype.card ι).choose j * (q - 1) ^ j := by
   classical
-  rcases isEmpty_or_nonempty (∀ i, β i) with _ | ⟨⟨x₀⟩⟩
-  · exact ⟨∅, by simp, (by simpa [hq] using
-      (Fintype.card_pi (α := β)).symm.trans Fintype.card_eq_zero : q ^ _ = 0) ▸ Nat.zero_le _⟩
+  have hprod : ∏ i, Fintype.card (β i) = q ^ Fintype.card ι := by simp [hq]
+  rcases isEmpty_or_nonempty (∀ i, β i) with hempty | hne
+  · exact ⟨∅, by simp, by simp [← hprod, ← Fintype.card_pi]⟩
+  obtain ⟨x₀⟩ := hne
   obtain ⟨C, hCd, hC⟩ := exists_le_minDist_and_prod_le_card_mul_card_filter_hammingDist_lt hd x₀
-  exact ⟨C, hCd, by simpa [card_filter_hammingDist_lt_eq_sum hd,
-    card_filter_hammingDist_eq_choose_mul_pow hq, hq] using hC⟩
+  exact ⟨C, hCd, by rwa [card_filter_hammingDist_lt_eq_sum hd, sum_congr rfl fun j _ =>
+    card_filter_hammingDist_eq_choose_mul_pow hq x₀ j, hprod] at hC⟩
 
 /-- Over `16` letters, the balls of radius less than `⌈L / 2⌉` have at most `8 ^ L` words: each
 sphere of radius `j < ⌈L / 2⌉` has `C(L, j) 15 ^ j ≤ C(L, j) 4 ^ L` words. -/
 private theorem sum_range_choose_mul_fifteen_pow_le (L : ℕ) :
-    ∑ j ∈ range ((L + 1) / 2), L.choose j * 15 ^ j ≤ 8 ^ L :=
-  (sum_le_sum fun j hj => Nat.mul_le_mul_left _ <|
-    (Nat.pow_le_pow_left (by decide : 15 ≤ 4 ^ 2) j).trans <| (pow_mul 4 2 j).symm ▸
-      Nat.pow_le_pow_right (by decide : 1 ≤ 4)
-        ((fun _ : j < (L + 1) / 2 => (by omega : 2 * j ≤ L)) (mem_range.1 hj))).trans <|
-  (sum_mul (range ((L + 1) / 2)) L.choose (4 ^ L) ▸ (Nat.mul_le_mul_right (4 ^ L)
-    (sum_le_sum_of_subset ((range_subset_range (n := (L + 1) / 2) (m := L + 1)).2
-      (by omega)))).trans_eq (by rw [Nat.sum_range_choose, ← mul_pow, show 2 * 4 = 8 from rfl]))
+    ∑ j ∈ range ((L + 1) / 2), L.choose j * 15 ^ j ≤ 8 ^ L := by
+  calc ∑ j ∈ range ((L + 1) / 2), L.choose j * 15 ^ j
+      ≤ ∑ j ∈ range ((L + 1) / 2), L.choose j * 4 ^ L :=
+        sum_le_sum fun j hj => Nat.mul_le_mul_left _ <|
+          (Nat.pow_le_pow_left (by decide : 15 ≤ 4 ^ 2) j).trans <|
+            (pow_mul 4 2 j).symm.trans_le <| Nat.pow_le_pow_right (by decide) <| by
+              have := mem_range.1 hj
+              omega
+    _ = (∑ j ∈ range ((L + 1) / 2), L.choose j) * 4 ^ L := (sum_mul ..).symm
+    _ ≤ (∑ j ∈ range (L + 1), L.choose j) * 4 ^ L :=
+        Nat.mul_le_mul_right _ (sum_le_sum_of_subset (range_mono (by omega)))
+    _ = 8 ^ L := (congrArg (· * 4 ^ L) (Nat.sum_range_choose L)).trans (mul_pow 2 4 L).symm
 
 /-- **A code of rate `1 / 4` and relative distance `1 / 2`**: some code of length `L` over `16`
 letters has at least `2 ^ L` words, any two of which differ in at least half of the positions. By
@@ -262,33 +289,39 @@ theorem exists_two_pow_le_card_and_le_two_mul_hammingDist (L : ℕ) :
     ∃ C : Finset (Fin L → Fin 16), 2 ^ L ≤ #C ∧
       ∀ x ∈ C, ∀ y ∈ C, x ≠ y → L ≤ 2 * hammingDist x y := by
   rcases Nat.eq_zero_or_pos L with rfl | hL
-  · exact ⟨{Fin.elim0}, by simp, by simp⟩
+  · exact ⟨{fun i => i.elim0}, by simp, by simp⟩
   obtain ⟨C, hCd, hC⟩ := exists_le_minDist_and_pow_le_card_mul_sum_choose
-    (ι := Fin L) (β := fun _ => Fin 16) (fun _ => Fintype.card_fin 16) (d := (L + 1) / 2) (by omega)
-  exact ⟨C, Nat.le_of_mul_le_mul_right ((mul_pow 2 8 L).symm.trans_le <|
-      (Fintype.card_fin L ▸ hC).trans (Nat.mul_le_mul_left #C
-        (sum_range_choose_mul_fifteen_pow_le L))) (by positivity),
-    fun x hx y hy hxy => (fun _ : (L + 1) / 2 ≤ hammingDist x y => by omega)
-      (Nat.cast_le.1 (le_minDist_iff.1 hCd x hx y hy hxy))⟩
+    (ι := Fin L) (β := fun _ => Fin 16) (q := 16) (fun _ => Fintype.card_fin 16)
+    (d := (L + 1) / 2) (by omega)
+  rw [Fintype.card_fin, show (16 : ℕ) ^ L = 2 ^ L * 8 ^ L from mul_pow 2 8 L] at hC
+  refine ⟨C, Nat.le_of_mul_le_mul_right
+    (hC.trans (Nat.mul_le_mul_left #C (sum_range_choose_mul_fifteen_pow_le L))) (by positivity),
+    fun x hx y hy hxy => ?_⟩
+  have h' : (L + 1) / 2 ≤ hammingDist x y := by exact_mod_cast le_minDist_iff.1 hCd x hx y hy hxy
+  omega
 
 /-- Binary Hamming-ball volume bound:
 `c * ((∑_{i ≤ K / 16} C(K, i)) * N) ≤ 2 ^ K` whenever `c ^ 4 ≤ 2 ^ K` and `N ^ 4 ≤ 2 ^ K`. -/
 theorem c_mul_sum_choose_mul_le {c K N : ℕ}
     (hc : c ^ 4 ≤ 2 ^ K) (hN : N ^ 4 ≤ 2 ^ K) :
     c * ((∑ i ∈ range (K / 16 + 1), K.choose i) * N) ≤ 2 ^ K := by
-  have h16 : (16 : ℕ) ^ K = (2 ^ K) ^ 4 := by
-    rw [show (16 : ℕ) = 2 ^ 4 from rfl, ← pow_mul, mul_comm, pow_mul]
-  have hV : ((∑ i ∈ range (K / 16 + 1), K.choose i) * (2 ^ K) ^ 4) ^ 4 ≤ (2 ^ K) ^ 18 :=
-    (Nat.pow_le_pow_left (h16 ▸ sum_range_choose_mul_pow_le 16 K (K / 16)) 4).trans <|
-    (mul_pow ..).trans_le <| (Nat.mul_le_mul
-      (by simpa only [show (16 : ℕ) = 2 ^ 4 from rfl, ← pow_mul] using
-        Nat.pow_le_pow_right (by norm_num : 1 ≤ 2) (by omega : 4 * (K / 16) * 4 ≤ K))
-      (by simpa only [← pow_mul, mul_comm K] using
-        Nat.pow_le_pow_left (by norm_num : 17 ^ 4 ≤ 2 ^ 17) K)).trans_eq (by ring)
-  refine (Nat.pow_le_pow_iff_left (by norm_num : 4 ≠ 0)).1 <|
-    Nat.le_of_mul_le_mul_right (c := (2 ^ K) ^ 16) ?_ (by positivity : 0 < (2 ^ K) ^ 16)
-  exact (by ring : (c * ((∑ i ∈ range (K / 16 + 1), K.choose i) * N)) ^ 4 * (2 ^ K) ^ 16 =
-      c ^ 4 * ((∑ i ∈ range (K / 16 + 1), K.choose i) * (2 ^ K) ^ 4) ^ 4 * N ^ 4).trans_le <|
-    (Nat.mul_le_mul (Nat.mul_le_mul hc hV) hN).trans_eq (by ring)
+  set e := K / 16
+  set V := ∑ i ∈ range (e + 1), K.choose i
+  have hV : V * (2 ^ K) ^ 4 ≤ 17 ^ K * 16 ^ e := by
+    simpa only [mul_comm, show (16 : ℕ) ^ K = (2 ^ K) ^ 4 from pow_right_comm 2 4 K] using
+      sum_range_choose_mul_pow_le 16 K e
+  have he4 : (16 ^ e) ^ 4 ≤ 2 ^ K := by
+    simpa only [show (16 : ℕ) = 2 ^ 4 from rfl, ← pow_mul] using
+      Nat.pow_le_pow_right (by decide : 1 ≤ 2) (by omega : 4 * e * 4 ≤ K)
+  have h17 : (17 ^ K) ^ 4 ≤ (2 ^ K) ^ 17 := by
+    simpa only [← pow_mul, mul_comm K] using Nat.pow_le_pow_left (by decide : 17 ^ 4 ≤ 2 ^ 17) K
+  have h4 : (c * (V * N)) ^ 4 * (2 ^ K) ^ 16 ≤ (2 ^ K) ^ 4 * (2 ^ K) ^ 16 := calc
+    (c * (V * N)) ^ 4 * (2 ^ K) ^ 16 = c ^ 4 * (V * (2 ^ K) ^ 4) ^ 4 * N ^ 4 := by ring
+      _ ≤ 2 ^ K * (17 ^ K * 16 ^ e) ^ 4 * 2 ^ K := by gcongr
+      _ = (17 ^ K) ^ 4 * (16 ^ e) ^ 4 * (2 ^ K) ^ 2 := by ring
+      _ ≤ (2 ^ K) ^ 17 * 2 ^ K * (2 ^ K) ^ 2 := by gcongr
+      _ = (2 ^ K) ^ 4 * (2 ^ K) ^ 16 := by ring
+  exact (Nat.pow_le_pow_iff_left (by decide)).mp
+    (Nat.le_of_mul_le_mul_right h4 (by positivity))
 
 end Cslib.Code
