@@ -23,7 +23,6 @@ coefficient.
 
 ## Main results
 
-* `ShrinkVertexStep.place_site` identifies the new position of each old dart's source.
 * `ShrinkVertexStep.card_fiber` counts the old vertices at each new position.
 -/
 
@@ -47,6 +46,13 @@ theorem shrink_positions_le (n j r : ℕ) :
 abbrev readShrinkLane (j r : ℕ) :=
   split (2 * 2 ^ j + 1) j (tagBits (2 ^ j)) r
 
+/-- The suffix translation law transports along the identification with the level geometry. -/
+theorem commute_of_canonical {n j r : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
+    {G : Geometry (Fin n) (Fin (tagBits (2 ^ j)) → ZMod 2) (BitString r) (2 ^ j)}
+    (h : G = A.shrinkGeometry) : ∀ a g t, G.rest a (g + t) = G.rest a g + t := by
+  rw [h]
+  exact (A.canonical_shrink supplyOrder).choose
+
 /-- The graph and selected layout at a shrinking summand. Both oriented routes
 identify the same physical geometry with the two numbered levels. -/
 structure ShrinkVertexStep {n j r out : ℕ} (A : Level n (2 ^ j) (shrinkBits j r))
@@ -55,11 +61,6 @@ structure ShrinkVertexStep {n j r out : ℕ} (A : Level n (2 ^ j) (shrinkBits j 
   geometry : Geometry (Fin n) (Fin (tagBits (2 ^ j)) → ZMod 2) (BitString r) (2 ^ j)
   /-- The chosen summand uses the level’s canonical base-order labels. -/
   canonical : geometry = A.shrinkGeometry
-  /-- Moving the suffix commutes with the old translations. -/
-  commute : ∀ a g t, geometry.rest a (g + t) = geometry.rest a g + t
-  /-- The split input has exactly the original numbered route. -/
-  inputRoute : ∀ a g, geometry.move (a, readShrinkLane j r g) =
-    (A.base a, readShrinkLane j r (g + A.shift a))
   /-- The selected physical layout of this term. -/
   layout : Bool
   /-- The selected layout's outgoing slots use the numbered child route. -/
@@ -69,13 +70,23 @@ structure ShrinkVertexStep {n j r out : ℕ} (A : Level n (2 ^ j) (shrinkBits j 
     let ids := ((packedNumbers n k).prodCongr (Equiv.refl (Fin out))).prodCongr
       (Equiv.refl (BitString r))
     ∀ dart, B.route (ids dart) =
-      ids (geometry.inBaseCoordinates commute layout (cyclicTag (zmodEquivFin k))
-        dart)
+      ids (geometry.inBaseCoordinates (commute_of_canonical canonical) layout
+        (cyclicTag (zmodEquivFin k)) dart)
 
 namespace ShrinkVertexStep
 
 variable {n j r out : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
   {B : Level (n * 2 ^ tagBits (2 ^ j)) out r} (step : ShrinkVertexStep A B)
+
+/-- Moving the suffix in the canonical geometry commutes with translations. -/
+theorem commute : ∀ a g t, step.geometry.rest a (g + t) = step.geometry.rest a g + t :=
+  commute_of_canonical step.canonical
+
+/-- The canonical split input has exactly the original numbered route. -/
+theorem inputRoute : ∀ a g, step.geometry.move (a, readShrinkLane j r g) =
+    (A.base a, readShrinkLane j r (g + A.shift a)) := by
+  rw [step.canonical]
+  exact (A.canonical_shrink supplyOrder).choose_spec.1
 
 /-- Split a numbered input dart into the selected geometry's mask, slot, tag and suffix. -/
 abbrev inputNumbering :
