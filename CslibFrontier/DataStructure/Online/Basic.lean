@@ -73,6 +73,15 @@ randomized strategies are not modelled.
   is the version forcing per-step cost at least `w`.
 * `DetStrategy.length_states`, `DetStrategy.states_take`: the online state trajectory has one state
   per request, and its prefixes are the trajectories of request prefixes.
+* `nat_ratio_violation_of_linear_bound`, `nat_ratio_violation_of_mul_le`,
+  `exists_ratio_violation_of_linear_bound`, `exists_ratio_violation_of_scaled_family`,
+  `not_competitive_of_ratio_violation`: problem-agnostic arithmetic and family-level
+  competitive-ratio lower-bound combinators.
+* `DetStrategy.exists_ratio_violation_of_family`, `DetStrategy.not_isCompetitiveFrom_of_violation`,
+  `DetStrategy.not_isCompetitiveFrom_of_ratio_violation`,
+  `DetStrategy.not_isCompetitive_of_violation`,
+  `DetStrategy.not_isCompetitiveAnyInit_of_violation`: deterministic non-competitiveness refutation
+  combinators.
 
 ## References
 
@@ -686,6 +695,132 @@ theorem le_cost_adaptiveRequests {chooseReq : P.State → P.Req} {w : Nat}
     {s₀ : P.State} (hs₀ : P.ValidInit s₀) (n : Nat) :
     n * w ≤ A.cost s₀ (A.adaptiveRequests chooseReq s₀ n) :=
   A.cost_eq_costFrom hs₀ _ ▸ A.le_costFrom_adaptiveRequestsFrom hw (A.valid_init hs₀).1 n
+
+end DetStrategy
+
+/-! ### Competitive-ratio lower-bound combinators -/
+
+/-- Pure arithmetic core for online competitive-ratio lower bounds: if an offline cost `O` and
+online cost `C` satisfy `N * O ≤ I₀ + K * C`, the rational target `p / q` lies strictly below
+`N / K` (`p * K < q * N`), and the online cost exceeds the threshold `p * I₀ + N * b < C`, then
+`p * O + b < q * C`. -/
+theorem nat_ratio_violation_of_linear_bound {N K I₀ p q b O C : Nat}
+    (hpq : p * K < q * N) (hO : N * O ≤ I₀ + K * C) (hC : p * I₀ + N * b < C) :
+    p * O + b < q * C := by
+  by_contra hcon
+  have h1 : N * (q * C) ≤ p * (N * O) + N * b := by
+    simpa only [Nat.mul_add, Nat.mul_left_comm N p O] using
+      Nat.mul_le_mul_left N (Nat.le_of_not_lt hcon)
+  have h2 : p * (N * O) ≤ p * I₀ + p * K * C := by
+    simpa only [Nat.mul_add, ← Nat.mul_assoc] using Nat.mul_le_mul_left p hO
+  have h3 : p * K * C + C ≤ N * (q * C) := by
+    simpa only [Nat.succ_mul, Nat.mul_comm q N, Nat.mul_assoc] using Nat.mul_le_mul_right C hpq
+  omega
+
+/-- Zero-slack specialization of `nat_ratio_violation_of_linear_bound`: if `p * K < q * N`,
+`N * O ≤ K * C`, and `0 < O`, then `p * O < q * C`. -/
+theorem nat_ratio_violation_of_mul_le {N K p q O C : Nat}
+    (hpq : p * K < q * N) (hO : N * O ≤ K * C) (hOpos : 0 < O) :
+    p * O < q * C := by
+  have hN : 0 < N := Nat.pos_of_ne_zero fun h => by
+    subst h; exact Nat.not_lt_zero _ hpq
+  have hC : 0 < C := Nat.pos_of_ne_zero fun h => by
+    subst h; exact Nat.not_le_of_gt (Nat.mul_pos hN hOpos) hO
+  exact nat_ratio_violation_of_linear_bound (I₀ := 0) (b := 0) hpq (Nat.zero_add _ ▸ hO) hC
+
+/-- General competitive-ratio violation from an unbounded family of linear offline/online cost
+witnesses: if `p * K < q * N` and for every lower threshold `n` there exists a valid witness
+`(r, s)` with `N * optCost r s ≤ I₀ + K * algCost r` and `n < algCost r`, then for every
+additive constant `b` some valid witness satisfies `p * optCost r s + b < q * algCost r`.
+
+Because `Valid`, `optCost`, and `algCost` are decoupled, this handles asymmetric lower bounds
+comparing an online strategy for one problem against offline schedules for another (such as
+`k` online servers against `h` offline servers). -/
+theorem exists_ratio_violation_of_linear_bound {α β : Type*} {Valid : α → β → Prop}
+    {optCost : α → β → Nat} {algCost : α → Nat} {N K I₀ p q : Nat}
+    (hpq : p * K < q * N)
+    (hfamily : ∀ n, ∃ r s, Valid r s ∧ N * optCost r s ≤ I₀ + K * algCost r ∧ n < algCost r)
+    (b : Nat) :
+    ∃ r s, Valid r s ∧ p * optCost r s + b < q * algCost r := by
+  obtain ⟨r, s, hv, hO, hC⟩ := hfamily (p * I₀ + N * b)
+  exact ⟨r, s, hv, nat_ratio_violation_of_linear_bound hpq hO hC⟩
+
+/-- Scaled-family competitive-ratio violation: if `p * (B_opt * A_alg) < q * (A_opt * B_alg)` and
+for every parameter `m` there exists a valid witness `(r, s)` with
+`A_opt * optCost r s ≤ m * B_opt + I₀` and `m * B_alg ≤ A_alg * algCost r`, then for every
+additive constant `b` some valid witness satisfies `p * optCost r s + b < q * algCost r`. -/
+theorem exists_ratio_violation_of_scaled_family {α β : Type*} {Valid : α → β → Prop}
+    {optCost : α → β → Nat} {algCost : α → Nat} {A_opt B_opt A_alg B_alg I₀ p q : Nat}
+    (hpq : p * (B_opt * A_alg) < q * (A_opt * B_alg))
+    (hfamily : ∀ m, ∃ r s, Valid r s ∧ A_opt * optCost r s ≤ m * B_opt + I₀ ∧
+      m * B_alg ≤ A_alg * algCost r)
+    (b : Nat) :
+    ∃ r s, Valid r s ∧ p * optCost r s + b < q * algCost r := by
+  have hB : 0 < B_alg := Nat.pos_of_ne_zero fun h => by
+    subst h; exact Nat.not_lt_zero _ hpq
+  refine exists_ratio_violation_of_linear_bound (N := A_opt * B_alg) (K := B_opt * A_alg)
+    (I₀ := B_alg * I₀) hpq (fun n => ?_) b
+  obtain ⟨r, s, hv, hO, hC⟩ := hfamily (A_alg * n + 1)
+  refine ⟨r, s, hv, ?_, Nat.lt_of_mul_lt_mul_left (a := A_alg)
+    (Nat.lt_of_lt_of_le (Nat.lt_succ_self _) ((Nat.le_mul_of_pos_right _ hB).trans hC))⟩
+  have hle : B_alg * (A_opt * optCost r s) ≤ B_alg * I₀ + B_opt * (A_alg * algCost r) := by
+    have h1 := Nat.mul_le_mul_left B_alg hO
+    rw [Nat.mul_add, Nat.add_comm, Nat.mul_comm (A_alg * n + 1) B_opt,
+      Nat.mul_left_comm B_alg B_opt, Nat.mul_comm B_alg (A_alg * n + 1)] at h1
+    exact h1.trans (Nat.add_le_add_left (Nat.mul_le_mul_left B_opt hC) _)
+  simpa only [Nat.mul_comm A_opt B_alg, Nat.mul_assoc] using hle
+
+/-- A rational competitive-ratio violation with denominator `1` refutes a universal
+`(c, b)`-competitiveness bound. -/
+theorem not_competitive_of_ratio_violation {α β : Type*} {Valid : α → β → Prop}
+    {optCost : α → β → Nat} {algCost : α → Nat} {c b : Nat}
+    (h : ∃ r s, Valid r s ∧ c * optCost r s + b < 1 * algCost r) :
+    ¬ ∀ r s, Valid r s → algCost r ≤ c * optCost r s + b := fun hcomp =>
+  let ⟨r, s, hv, hlt⟩ := h
+  Nat.not_le_of_gt (Nat.one_mul (algCost r) ▸ hlt) (hcomp r s hv)
+
+namespace DetStrategy
+
+variable {P : Problem} (A : DetStrategy P)
+
+/-- A single violating request sequence and valid offline schedule refute
+`A.IsCompetitiveFrom s₀ c b`. -/
+theorem not_isCompetitiveFrom_of_violation {s₀ : P.State} {c b : Nat}
+    (h : ∃ reqs offStates, P.ValidSchedule s₀ reqs offStates ∧
+      c * P.scheduleCost s₀ reqs offStates + b < A.cost s₀ reqs) :
+    ¬ A.IsCompetitiveFrom s₀ c b := fun hcomp =>
+  let ⟨reqs, offStates, hv, hlt⟩ := h
+  Nat.not_le_of_gt hlt (hcomp reqs offStates hv)
+
+/-- A rational ratio violation with denominator `1` refutes `A.IsCompetitiveFrom s₀ c b`. -/
+theorem not_isCompetitiveFrom_of_ratio_violation {s₀ : P.State} {c b : Nat}
+    (h : ∃ reqs offStates, P.ValidSchedule s₀ reqs offStates ∧
+      c * P.scheduleCost s₀ reqs offStates + b < 1 * A.cost s₀ reqs) :
+    ¬ A.IsCompetitiveFrom s₀ c b :=
+  A.not_isCompetitiveFrom_of_violation (by simpa only [Nat.one_mul] using h)
+
+/-- Non-competitiveness from an admissible initial state `s₀` refutes `A.IsCompetitive c b`. -/
+theorem not_isCompetitive_of_violation {s₀ : P.State} {c b : Nat}
+    (hs₀ : P.ValidInit s₀) (h : ¬ A.IsCompetitiveFrom s₀ c b) :
+    ¬ A.IsCompetitive c b :=
+  fun hcomp => h (hcomp s₀ hs₀)
+
+/-- Non-competitiveness from shared initial states refutes `A.IsCompetitiveAnyInit c b`. -/
+theorem not_isCompetitiveAnyInit_of_violation {c b : Nat} (h : ¬ A.IsCompetitive c b) :
+    ¬ A.IsCompetitiveAnyInit c b :=
+  fun hcomp => h hcomp.toIsCompetitive
+
+/-- A family of valid offline schedules from `s₀` satisfying `N * OPT ≤ I₀ + K * ALG` with
+unbounded online cost yields a rational ratio violation `p * OPT + b < q * ALG` whenever
+`p * K < q * N`. -/
+theorem exists_ratio_violation_of_family {s₀ : P.State} {N K I₀ p q : Nat}
+    (hpq : p * K < q * N)
+    (hfamily : ∀ n, ∃ reqs offStates, P.ValidSchedule s₀ reqs offStates ∧
+      N * P.scheduleCost s₀ reqs offStates ≤ I₀ + K * A.cost s₀ reqs ∧ n < A.cost s₀ reqs)
+    (b : Nat) :
+    ∃ reqs offStates, P.ValidSchedule s₀ reqs offStates ∧
+      p * P.scheduleCost s₀ reqs offStates + b < q * A.cost s₀ reqs :=
+  exists_ratio_violation_of_linear_bound hpq hfamily b
 
 end DetStrategy
 
