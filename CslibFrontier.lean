@@ -7114,6 +7114,7 @@ public import CslibFrontier.DataStructure.StateTransition.Resource
 public import CslibFrontier.Foundations.NumberTheory.GaussJacobiAndWeil.CharacterSums
 public import CslibFrontier.Computability.Circuit.Boolean.WitnessProjection.AffineFiber
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.ReferenceRegularization
+public import CslibFrontier.Computability.Languages.Lyndon
 public import CslibFrontier.Crypto.Protocols.Voting.VerifiableVoting
 public import CslibFrontier.Algorithms.Lean.CDCL.Assign
 public import CslibFrontier.Probability.IID.CrossCollisionCount
