@@ -37,9 +37,9 @@ This module proves:
   nonnegative sizes and `W ≥ 0`, `allocation w W` always outputs a 0-1 knapsack-feasible vector.
 * **Monotonicity and DSIC / IR** (`isMonotone_allocation`, `mechanism_isDSIC`, `mechanism_isIR`,
   `mechanism_isNormalized`, `mechanism_payment_eq_myersonPayment`; [Roughgarden2013CS364A],
-  Lecture 4, Exercise 18): when all `w i > 0` and `W ≥ 0`, the greedy allocation rule is monotone,
-  so pairing it with `SingleParameter.criticalBidMechanism` yields a DSIC, individually rational,
-  normalized mechanism whose payments agree with Myerson's integral formula.
+  Lecture 4, Exercise 18): when all `w i ≥ 0`, the greedy allocation rule is monotone and
+  `SingleParameter.criticalBidMechanism` matches Myerson's integral payment formula (with IR and
+  normalization unconditionally, and DSIC stated for `w i > 0`).
 * **`1/2`-approximation to optimal welfare** (`two_mul_welfare_ge`; [Roughgarden2013CS364A],
   Lecture 4, §2.2, Theorem 2.1, p. 5): whenever `0 < w i ≤ W` for every bidder `i`, the greedy
   allocation recovers at least half of the welfare of every `y ∈ knapsackFeasible w W` (proved via

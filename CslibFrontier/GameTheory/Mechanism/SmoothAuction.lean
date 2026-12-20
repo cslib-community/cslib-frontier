@@ -191,10 +191,6 @@ private theorem div_max_one_mul_le {lam μ W U P E : ℝ} (hsm : lam * W - μ * 
   rw [div_mul_eq_mul_div, div_le_iff₀ (lt_of_lt_of_le zero_lt_one (le_max_left 1 μ))]
   nlinarith [le_max_left 1 μ, le_max_right 1 μ]
 
-private theorem sum_weights_eq_one {α : Type*} (s : Convexity.StdSimplex ℝ α) :
-    ∑ a ∈ s.weights.support, s.weights a = 1 :=
-  s.total
-
 private theorem cce_utility_nonneg [DecidableEq ι] {M : Mechanism ι} (h0 : M.HasZeroBidFloor)
     {v : ι → ℝ} (hv : 0 ≤ v) {σ : Convexity.StdSimplex ℝ (ι → ℝ≥0)}
     (hσ : (M.toCostGame v).IsCoarseCorrelatedEquilibrium σ) (i : ι) :
@@ -243,7 +239,7 @@ theorem IsSmoothMechanism.welfare_ge {X : Set (ι → ℝ)}
           sum_le_sum fun z _ => mul_le_mul_of_nonneg_left (expected_utility_ge_of_cce hσ i z)
             (Convexity.StdSimplex.weights_nonneg z)
       _ = σ.weights.sum (fun b w => w * M.utility i (v i) (fun j => (b j : ℝ))) := by
-          simp only [Finsupp.sum, ← sum_mul, sum_weights_eq_one, one_mul]
+          rw [← Finsupp.sum_mul, (D i).total, one_mul]
   have hsm_exp : lam * socialWelfare v x -
         μ * σ.weights.sum (fun b w => w * ∑ i, M.payment (fun j => (b j : ℝ)) i) ≤
       ∑ i, σ.weights.sum fun b w => w * M.utility i (v i) (fun j => (b j : ℝ)) :=
@@ -251,8 +247,8 @@ theorem IsSmoothMechanism.welfare_ge {X : Set (ι → ℝ)}
             μ * σ.weights.sum (fun b w => w * ∑ i, M.payment (fun j => (b j : ℝ)) i)
         = σ.weights.sum (fun b w =>
             w * (lam * socialWelfare v x - μ * ∑ i, M.payment (fun j => (b j : ℝ)) i)) := by
-          simp only [Finsupp.sum, mul_sub, mul_left_comm _ μ, sum_sub_distrib, ← sum_mul, ← mul_sum,
-            sum_weights_eq_one, one_mul]
+          simp only [Finsupp.sum, mul_sub, mul_left_comm _ μ, sum_sub_distrib, ← sum_mul, ← mul_sum]
+          rw [show ∑ b ∈ σ.weights.support, σ.weights b = 1 from σ.total, one_mul]
       _ ≤ σ.weights.sum (fun b w => w * ∑ i, (D i).weights.sum fun z wt =>
             wt * M.utility i (v i) (update (fun j => (b j : ℝ)) i (z : ℝ))) :=
           sum_le_sum fun b _ => mul_le_mul_of_nonneg_left
@@ -447,7 +443,9 @@ theorem IsSmoothMechanism.integral_welfare_ge_of_interimOptimal {X : Set (ι →
               (halloc_dev i z z.coe_nonneg) (hpay_dev i z z.coe_nonneg) (v i)]
             exact mul_le_mul_of_nonneg_left ((hβ i (v i) (hv i)).2 z z.coe_nonneg)
               (Convexity.StdSimplex.weights_nonneg z)
-      _ = _ := by rw [← sum_mul, sum_weights_eq_one, one_mul]
+      _ = _ := by
+          rw [← sum_mul]
+          exact (congrArg (· * _) (D i).total).trans (one_mul _)
   have hir_tot : 0 ≤ ∫ v, ∑ i, M.utility i (v i) (fun j => β j (v j)) ∂Measure.pi ν := by
     rw [integral_finsetSum _ fun i _ => hutil_eq i]
     exact sum_nonneg fun i _ => by
@@ -790,8 +788,8 @@ theorem welfare_ge_half_of_noOverbidding {v : ι → ℝ} (hv : 0 ≤ v) {x : ι
         (sub_welfare_le_utility_truthful hv (hnob b hb) i₀ (v i₀))
         (Convexity.StdSimplex.weights_nonneg b)).trans
           (Mechanism.expected_utility_ge_of_cce hσ i₀ ⟨v i₀, hv i₀⟩)
-    simp only [Finsupp.sum, mul_sub, sum_sub_distrib, ← sum_mul, Mechanism.sum_weights_eq_one,
-      one_mul] at hpt
+    simp only [Finsupp.sum, mul_sub, sum_sub_distrib, ← sum_mul] at hpt
+    rw [show ∑ b ∈ σ.weights.support, σ.weights b = 1 from σ.total, one_mul] at hpt
     have hi₀_le := single_le_sum
       (fun j _ => Mechanism.cce_utility_nonneg vickrey_hasZeroBidFloor hv hσ j) (Finset.mem_univ i₀)
     have hpay0 : 0 ≤ σ.weights.sum fun b w =>
