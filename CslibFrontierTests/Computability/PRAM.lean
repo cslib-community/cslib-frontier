@@ -18,6 +18,9 @@ import all CslibFrontier.Computability.PRAM.CREWStage
 
 /-! Executable checks of snapshot reads, arbitration, control and word boundaries. -/
 
+-- These executable examples and their fixtures are local to the test module.
+set_option linter.privateModule false
+
 open Cslib.PRAM
 open Cslib.Circuits.Boolean.ParallelMSF
 
