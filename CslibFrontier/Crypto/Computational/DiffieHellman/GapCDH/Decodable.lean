@@ -11,16 +11,13 @@ public import CslibFrontier.Crypto.Computational.DiffieHellman.GapCDH.WordKEM
 public import CslibFrontier.Computability.Probabilistic.Oracle.ReplayParameter
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.Substitution
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
-import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Languages.Probabilistic.Simulation
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.RealizeOraclePPT
 import CslibFrontier.Probability.PMF.Marginal
 
 /-!
@@ -669,6 +666,413 @@ theorem advantage_dhKEMCCAWordGame_le (setup : ℕ → PMF F.Desc) (keyLen : ℕ
     F.advantage_dhKEMCCAWordIdealGame_le setup keyLen hA n,
     F.advantage_dhKEMCCAWordGame_ideal_le setup keyLen adversary false n]
 
+/-- Saved-coin word-level Gap-CDH reduction that decodes valid group inputs and directly invokes
+the typed reduction `PrimeOrderGroupFamily.dhKEMToGapCDH` on `savedCoinDHKEMAdversary`, forwarding
+each typed DDH query to `queryDDHWord`. -/
+private noncomputable def dhKEMToGapCDHReplay {k : ℕ} {Control : Type}
+    (machine : _root_.Turing.MultiTapePTM k Bool Control DHKEMOp)
+    (keyLen : ℕ → ℕ) (c deg : ℕ) : F.GapCDHAdversary :=
+  fun input =>
+    let d := input.groupParameters
+    match F.decode d input.leftPublic, F.decode d input.rightPublic with
+    | some cStar, some h =>
+      let challenge0 := encDHKEMChallenge F.toPrimeOrderGroupFamily
+        ⟨d, input.rightPublic, input.leftPublic, List.replicate (keyLen input.secParam) false⟩
+      let tapeLen :=
+        c * ((encProd encUnary encBits (input.secParam, challenge0)).length + 1) ^ deg
+      do
+        let coins ← ProbOracleComp.sample (BitString.sampleList tapeLen)
+        (F.encode d) <$>
+          ProbOracleComp.simulate
+            (fun q => queryDDHWord (F.encode d q.1) (F.encode d q.2))
+            (F.toPrimeOrderGroupFamily.dhKEMToGapCDH d
+              (ProbComp.uniform (BitString (keyLen input.secParam)))
+              (F.savedCoinDHKEMAdversary machine keyLen c deg input.secParam d coins)
+              (cStar, h))
+    | _, _ => pure (F.encode d 0)
+
+private theorem runWith_findSomeM?_eq {Query₁ Query₂ α β γ σ : Type}
+    {spec₁ : Query₁ → Type} {spec₂ : Query₂ → Type}
+    (oracle₁ : (q : Query₁) → StateT σ PMF (spec₁ q))
+    (oracle₂ : (q : Query₂) → StateT σ PMF (spec₂ q))
+    (repElem : α → β) (repVal : γ → List Bool)
+    (sel₁ : α → ProbOracleComp spec₁ (Option γ))
+    (sel₂ : β → ProbOracleComp spec₂ (Option (List Bool)))
+    (hsel : ∀ a s,
+      (ProbOracleComp.runWith oracle₁ (sel₁ a) s).map
+          (Prod.map (Option.map repVal) id) =
+        ProbOracleComp.runWith oracle₂ (sel₂ (repElem a)) s)
+    (l : List α) (s : σ) :
+    (ProbOracleComp.runWith oracle₁ (l.findSomeM? sel₁) s).map
+        (Prod.map (Option.map repVal) id) =
+      ProbOracleComp.runWith oracle₂ ((l.map repElem).findSomeM? sel₂) s := by
+  induction l generalizing s with
+  | nil => simp [List.findSomeM?_nil, runWith_norm]
+  | cons a rest ih =>
+    simp only [List.map_cons, List.findSomeM?_cons, ProbOracleComp.runWith_bind, PMF.map_bind]
+    rw [← hsel a s, PMF.bind_map]
+    refine congrArg (PMF.bind _) (funext fun ⟨r, s'⟩ => ?_)
+    cases r with
+    | none => simpa using ih s'
+    | some v => simp [runWith_norm]
+
+private theorem runWith_run_interpret_pair {Query : Type} {spec : Query → Type}
+    {σ ι State α : Type} {spec' : OracleSpec ι}
+    (oracle : (q : Query) → StateT State PMF (spec q))
+    (handler : (q : ι) → StateT σ (ProbOracleComp spec) (spec' q))
+    (program : OracleComp spec' α) (t : σ) (s : State) :
+    (ProbOracleComp.runWith oracle ((OracleComp.interpret handler program).run t) s).map
+        (fun p => (p.1.1, (p.1.2, p.2))) =
+      (OracleComp.interpret (m := StateT (σ × State) PMF) (fun q st =>
+        (ProbOracleComp.runWith oracle ((handler q).run st.1) st.2).map
+          (fun p => (p.1.1, (p.1.2, p.2)))) program).run (t, s) := by
+  induction program using OracleComp.induction generalizing t s with
+  | pure a => simp [runWith_norm]
+  | query_bind q cont ih =>
+    simp only [PFunctor.FreeM.bind_eq_bind, OracleComp.run_interpret_bind,
+      OracleComp.run_interpret_query, ProbOracleComp.runWith_bind, PMF.map_bind,
+      PMF.monad_bind_eq_bind, PMF.bind_map]
+    exact congrArg (PMF.bind _) (funext fun ⟨⟨r, t'⟩, s'⟩ => ih r t' s')
+
+private def entryRep (d : F.Desc) {m : ℕ}
+    (e : (F.Carrier d ⊕ F.Carrier d) × BitString m) : DHKEMSimEntry :=
+  e.1.elim (fun z => ⟨false, F.encode d z, List.ofFn e.2⟩)
+    (fun c => ⟨true, F.encode d c, List.ofFn e.2⟩)
+
+private theorem tableRep_eq_map (d : F.Desc) {m : ℕ}
+    (t : F.toPrimeOrderGroupFamily.SimTable d (BitString m)) :
+    F.tableRep d t = t.map (F.entryRep d) := by
+  induction t with
+  | nil => rfl
+  | cons e rest ih => rcases e with ⟨z | c, k⟩ <;> simp [tableRep, entryRep]
+
+private theorem runWith_run_interpret_sumHandler_pair {Query Query' : Type}
+    {spec : Query → Type} {spec' : Query' → Type} {σ State α : Type}
+    (oracle : (q : Query) → StateT State PMF (spec q))
+    (handler : (q : Query') → StateT σ (ProbOracleComp spec) (spec' q))
+    (program : ProbOracleComp spec' α) (t : σ) (s : State) :
+    (ProbOracleComp.runWith oracle ((OracleComp.interpret
+        (OracleComp.sumHandler (fun n => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin n)))
+          handler) program).run t) s).map
+        (fun p => (p.1.1, (p.1.2, p.2))) =
+      ProbOracleComp.runWith (fun q (st : σ × State) =>
+        (ProbOracleComp.runWith oracle ((handler q).run st.1) st.2).map
+          (fun p => (p.1.1, (p.1.2, p.2)))) program (t, s) := by
+  rw [runWith_run_interpret_pair, ProbOracleComp.runWith_eq_run_interpret]
+  refine congrArg (fun h =>
+    (OracleComp.interpret (m := StateT (σ × State) PMF) h program).run (t, s)) ?_
+  funext q ⟨t', s'⟩
+  cases q with
+  | inl n =>
+    simp only [OracleComp.sumHandler, StateT.run_lift, ProbOracleComp.runWith_sample_bind,
+      ProbOracleComp.runWith_pure, ProbComp.eval_unifFin, PMF.map_bind, PMF.pure_map]
+    rfl
+  | inr q => rfl
+
+private theorem simHandler_runWith_step (keyLen : ℕ → ℕ) (n : ℕ) (d : F.Desc)
+    (cStar : F.Carrier d) {Store : Type}
+    (oracle : Unit × List Bool → StateT Store PMF (List Bool))
+    (op : DHKEMOp) (w : List Bool)
+    (st : F.toPrimeOrderGroupFamily.SimTable d (BitString (keyLen n)) × Store) :
+    let ddhOrac : F.Carrier d × F.Carrier d → StateT Store PMF Bool :=
+      fun q => ProbOracleComp.runWith oracle (queryDDHWord (F.encode d q.1) (F.encode d q.2))
+    (((OracleComp.interpret
+        (m := StateT (F.toPrimeOrderGroupFamily.SimTable d (BitString (keyLen n)) × Store) PMF)
+        (fun q p =>
+          (ProbOracleComp.runWith ddhOrac
+            ((F.toPrimeOrderGroupFamily.simHandler d
+              (ProbComp.uniform (BitString (keyLen n))) cStar q).run p.1) p.2).map
+            (fun r => (r.1.1, (r.1.2, r.2))))
+        (F.routeToTypedQuery d op w)).run st)).map
+        (fun p => (p.1, (F.tableRep d p.2.1, p.2.2))) =
+      (ProbOracleComp.runWith oracle
+        (F.simWordHandler keyLen n d (F.encode d cStar) (op, w) (F.tableRep d st.1)) st.2).map
+        (fun r => (r.1.1, (r.1.2, r.2))) := by
+  intro ddhOrac
+  rcases st with ⟨table, s⟩
+  have hsample :
+      ProbComp.eval (BitString.sampleList (keyLen n)) =
+        (ProbComp.eval (ProbComp.uniform (BitString (keyLen n)))).map List.ofFn := by
+    rw [BitString.eval_sampleList, BitString.uniformList, ProbComp.eval_uniform]
+  cases op with
+  | hash =>
+    simp only [routeToTypedQuery, simWordHandler]
+    cases hdec : F.decode d w with
+    | none => simp [isElem, hdec, runWith_norm]
+    | some z =>
+      obtain rfl := F.encode_eq_of_decode_eq_some hdec
+      simp only [F.isElem_encode, ↓reduceIte, OracleComp.run_interpret_map,
+        OracleComp.run_interpret_query, PMF.monad_map_eq_map, PMF.map_comp,
+        F.toPrimeOrderGroupFamily.simHandler_hash_eq, simLookupWord,
+        ProbOracleComp.runWith_bind, PMF.map_bind]
+      have hfind := runWith_findSomeM?_eq ddhOrac oracle (F.entryRep d) List.ofFn
+        (fun e =>
+          Sum.elim (fun z' => pure (if z' = z then some e.2 else none))
+            (fun c => (fun b => if b then some e.2 else none) <$> ProbOracleComp.query (c, z)) e.1)
+        (hashSelectWord (F.encode d z))
+        (fun e s' => by
+          rcases e with ⟨z' | c, k⟩
+          · by_cases hz : z' = z <;>
+              simp [entryRep, hashSelectWord, (F.encode_injective d).eq_iff, hz, runWith_norm]
+          · simp only [entryRep, Sum.elim_inr, hashSelectWord, ↓reduceIte,
+              ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, PMF.map_comp, ddhOrac]
+            refine congrArg (PMF.map · _) (funext fun ⟨b, s''⟩ => ?_)
+            cases b <;> rfl)
+        table s
+      rw [← F.tableRep_eq_map d table] at hfind
+      rw [← hfind, PMF.bind_map]
+      refine congrArg (PMF.bind _) (funext fun ⟨r, s'⟩ => ?_)
+      cases r with
+      | some key => simp [runWith_norm]
+      | none =>
+        simp only [Function.comp_apply, Prod.map_apply, Option.map_none, id_eq,
+          ProbOracleComp.runWith_sample_bind, hsample, PMF.bind_map,
+          ProbOracleComp.runWith_pure, PMF.map_bind, PMF.pure_map, Function.comp_def, tableRep,
+          List.map_cons]
+  | decaps =>
+    simp only [routeToTypedQuery, simWordHandler]
+    cases hdec : F.decode d w with
+    | none => simp [isElem, hdec, runWith_norm]
+    | some C =>
+      obtain rfl := F.encode_eq_of_decode_eq_some hdec
+      simp only [F.isElem_encode, Bool.not_true, Bool.false_or, beq_iff_eq,
+        (F.encode_injective d).eq_iff, OracleComp.run_interpret_map,
+        OracleComp.run_interpret_query, PMF.monad_map_eq_map, PMF.map_comp,
+        F.toPrimeOrderGroupFamily.simHandler_decaps_eq]
+      by_cases hc : C = cStar
+      · subst hc; simp [encSilentOption, runWith_norm]
+      · simp only [hc, ↓reduceIte, simLookupWord, ProbOracleComp.runWith_map,
+          ProbOracleComp.runWith_bind, PMF.map_bind, PMF.map_comp]
+        have hfind := runWith_findSomeM?_eq ddhOrac oracle (F.entryRep d) List.ofFn
+          (fun e =>
+            Sum.elim
+              (fun z => (fun b => if b then some e.2 else none) <$> ProbOracleComp.query (C, z))
+              (fun c' => pure (if c' = C then some e.2 else none)) e.1)
+          (decapsSelectWord (F.encode d C))
+          (fun e s' => by
+            rcases e with ⟨z | c', k⟩
+            · simp only [entryRep, Sum.elim_inl, decapsSelectWord, Bool.false_eq_true, ↓reduceIte,
+                ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, PMF.map_comp, ddhOrac]
+              refine congrArg (PMF.map · _) (funext fun ⟨b, s''⟩ => ?_)
+              cases b <;> rfl
+            · by_cases hc' : c' = C <;>
+                simp [entryRep, decapsSelectWord, (F.encode_injective d).eq_iff, hc', runWith_norm])
+          table s
+        rw [← F.tableRep_eq_map d table] at hfind
+        rw [← hfind, PMF.bind_map]
+        refine congrArg (PMF.bind _) (funext fun ⟨r, s'⟩ => ?_)
+        cases r with
+        | some key => simp [runWith_norm]
+        | none =>
+          simp only [Function.comp_apply, Prod.map_apply, Option.map_none, Option.map_some, id_eq,
+            ProbOracleComp.runWith_sample_bind, hsample, PMF.bind_map,
+            ProbOracleComp.runWith_pure, PMF.map_bind, PMF.pure_map, Function.comp_def, tableRep,
+            List.map_cons]
+
+private theorem runWith_extractDH_eq (d : F.Desc) {m : ℕ} (cStar : F.Carrier d) {Store : Type}
+    (oracle : Unit × List Bool → StateT Store PMF (List Bool))
+    (table : F.toPrimeOrderGroupFamily.SimTable d (BitString m)) (s : Store) :
+    (ProbOracleComp.runWith
+        (fun q => ProbOracleComp.runWith oracle (queryDDHWord (F.encode d q.1) (F.encode d q.2)))
+        (F.toPrimeOrderGroupFamily.extractDH d cStar table) s).map
+        (Prod.map (F.encode d) id) =
+      ProbOracleComp.runWith oracle
+        (F.extractDHWord d (F.encode d cStar) (F.tableRep d table)) s := by
+  rw [F.toPrimeOrderGroupFamily.extractDH_eq_findSomeM?, extractDHWord,
+    ProbOracleComp.runWith_map, ProbOracleComp.runWith_map, PMF.map_comp]
+  have hfind := runWith_findSomeM?_eq
+    (fun q => ProbOracleComp.runWith oracle (queryDDHWord (F.encode d q.1) (F.encode d q.2)))
+    oracle (F.entryRep d) (F.encode d)
+    (fun e =>
+      Sum.elim
+        (fun z => (fun b => if b then some z else none) <$> ProbOracleComp.query (cStar, z))
+        (fun _ => pure none) e.1)
+    (extractSelectWord (F.encode d cStar))
+    (fun e s'' => by
+      rcases e with ⟨z | c, k⟩
+      · simp only [entryRep, Sum.elim_inl, extractSelectWord, Bool.false_eq_true, ↓reduceIte,
+          ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, PMF.map_comp]
+        refine congrArg (PMF.map · _) (funext fun ⟨b, s'''⟩ => ?_)
+        cases b <;> rfl
+      · simp [entryRep, extractSelectWord, runWith_norm])
+    table s
+  rw [← F.tableRep_eq_map d table] at hfind
+  rw [← hfind, PMF.map_comp]
+  refine congrArg (PMF.map · _) (funext fun ⟨r, s''⟩ => ?_)
+  cases r <;> rfl
+
+private theorem runWith_dhKEMToGapCDHReplay_eq (keyLen : ℕ → ℕ)
+    {adversary : ℕ → List Bool → FunctionOracleComp DHKEMOp Bool}
+    {k : ℕ} {Control : Type} (machine : _root_.Turing.MultiTapePTM k Bool Control DHKEMOp)
+    (c deg : ℕ)
+    (hrun : ∀ (x : ℕ × List Bool) (Store : Type)
+      (oracle : DHKEMOp × List Bool → StateT Store PMF (List Bool)) (s : Store),
+      ProbOracleComp.runWith oracle (encBool <$> adversary x.1 x.2) s =
+        (BitString.uniformList (c * ((encProd encUnary encBits x).length + 1) ^ deg)).bind
+          fun coins => ProbOracleComp.runWith oracle
+            (machine.runCoins (fun op word => ProbOracleComp.query (op, word)) coins
+              (encProd encUnary encBits x)) s)
+    (input : GapCDHInput F.toPrimeOrderGroupFamily)
+    (Store : Type) (oracle : Unit × List Bool → StateT Store PMF (List Bool)) (s : Store) :
+    ProbOracleComp.runWith oracle (F.dhKEMToGapCDHReplay machine keyLen c deg input) s =
+      ProbOracleComp.runWith oracle
+        (if F.isElem (input.groupParameters, input.leftPublic) &&
+            F.isElem (input.groupParameters, input.rightPublic) then
+          F.dhKEMToGapCDHWord keyLen adversary input
+        else pure (F.encode input.groupParameters 0)) s := by
+  rcases input with ⟨n, d, leftPublic, rightPublic⟩
+  dsimp only [dhKEMToGapCDHReplay]
+  cases hdecL : F.decode d leftPublic with
+  | none => simp [isElem, hdecL]
+  | some cStar =>
+    cases hdecR : F.decode d rightPublic with
+    | none => simp [isElem, hdecL, hdecR]
+    | some h =>
+      have hL : leftPublic = F.encode d cStar := F.encode_eq_of_decode_eq_some hdecL
+      have hR : rightPublic = F.encode d h := F.encode_eq_of_decode_eq_some hdecR
+      have hisElem : (F.isElem (d, leftPublic) && F.isElem (d, rightPublic)) = true := by
+        simp [hL, hR]
+      rw [ite_eq_left hisElem]
+      have hz : (rightPublic == F.encode d 0) = decide (h = 0) := by
+        rw [hR, Bool.eq_iff_iff, beq_iff_eq, (F.encode_injective d).eq_iff, decide_eq_true_eq]
+      by_cases hh0 : h = 0
+      · subst hh0
+        simp only [dhKEMToGapCDHWord, PrimeOrderGroupFamily.dhKEMToGapCDH, hz, decide_true,
+          ↓reduceIte, ProbOracleComp.runWith_sample_bind, ProbOracleComp.runWith_map,
+          ProbOracleComp.runWith_simulate, ProbOracleComp.runWith_pure, PMF.pure_map,
+          PMF.bind_const, Prod.map_apply, id_eq]
+      · simp only [dhKEMToGapCDHWord, PrimeOrderGroupFamily.dhKEMToGapCDH, hz, hh0, decide_false,
+          Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_map,
+          ProbOracleComp.runWith_simulate, ProbOracleComp.runWith_bind,
+          ProbOracleComp.runWith_sample, BitString.eval_sampleList, PMF.bind_map, PMF.map_bind]
+        let ddhOrac : F.Carrier d × F.Carrier d → StateT Store PMF Bool :=
+          fun q => ProbOracleComp.runWith oracle (queryDDHWord (F.encode d q.1) (F.encode d q.2))
+        have hkey_len (key : BitString (keyLen n)) :
+            (encProd encUnary encBits
+              (n, encDHKEMChallenge F.toPrimeOrderGroupFamily
+                ⟨d, F.encode d h, F.encode d cStar, List.ofFn key⟩)).length =
+            (encProd encUnary encBits
+              (n, encDHKEMChallenge F.toPrimeOrderGroupFamily
+                ⟨d, rightPublic, leftPublic, List.replicate (keyLen n) false⟩)).length := by
+          simp only [hL, hR, length_encProd, encDHKEMChallenge_apply, encBits_apply,
+            List.length_ofFn, List.length_replicate]
+        conv_rhs => rw [BitString.uniformList]
+        simp only [ProbComp.eval_uniform, BitString, PMF.bind_map, Function.comp_def]
+        pmf_swap with key
+        let w := encDHKEMChallenge F.toPrimeOrderGroupFamily
+          ⟨d, F.encode d h, F.encode d cStar, List.ofFn key⟩
+        symm
+        rw [← hkey_len key, hL, hR]
+        rw [show (fun x : (Bool × List DHKEMSimEntry) × Store =>
+              ProbOracleComp.runWith oracle (F.extractDHWord d (F.encode d cStar) x.1.2) x.2) =
+            (fun p : Bool × List DHKEMSimEntry × Store =>
+              ProbOracleComp.runWith oracle (F.extractDHWord d (F.encode d cStar) p.2.1) p.2.2) ∘
+              fun p => (p.1.1, (p.1.2, p.2)) from rfl,
+          ← PMF.bind_map, runWith_run_interpret_sumHandler_pair]
+        have hdecode (μ : PMF (Bool × (List DHKEMSimEntry × Store))) :
+            (μ.map (Prod.map encBool id)).map (Prod.map Decoder.bool.decode id) = μ :=
+          PMF.map_map_eq_self μ fun _ => Prod.ext (Decoder.bool.decode_enc _) rfl
+        rw [← hdecode (ProbOracleComp.runWith _ (adversary n w) ([], s)),
+          ← ProbOracleComp.runWith_map, hrun (n, w) (List DHKEMSimEntry × Store) _ ([], s),
+          PMF.map_bind, PMF.bind_bind]
+        refine PMF.bind_congr_on_support _ _ _ fun coins hcoins => ?_
+        rw [BitString.uniformList, PMF.mem_support_map_iff] at hcoins
+        obtain ⟨bits, _, rfl⟩ := hcoins
+        have htake : (List.ofFn bits).take
+            (c * ((encProd encUnary encBits (n, w)).length + 1) ^ deg) = List.ofFn bits := by
+          rw [List.take_of_length_le (by simp)]
+        have hrunCoins := F.run_runCoins_routeToTypedQuery d (Prod.map (F.tableRep d) id)
+          (fun q p => (ProbOracleComp.runWith ddhOrac
+            ((F.toPrimeOrderGroupFamily.simHandler d
+              (ProbComp.uniform (BitString (keyLen n))) cStar q).run p.1) p.2).map
+            fun r => (r.1.1, (r.1.2, r.2)))
+          (fun q st => (ProbOracleComp.runWith oracle
+            (F.simWordHandler keyLen n d (F.encode d cStar) q st.1) st.2).map
+            fun r => (r.1.1, (r.1.2, r.2)))
+          (fun op arg st => by
+            simpa only [StateT.run, Prod.map, id_eq] using
+              F.simHandler_runWith_step keyLen n d cStar oracle op arg st)
+          machine (List.ofFn bits) (encProd encUnary encBits (n, w)) ([], s)
+        have hmap := congrArg (PMF.map (Prod.map Decoder.bool.decode id)) hrunCoins.symm
+        simp only [StateT.run, PMF.map_comp, Function.comp_def, Prod.map, id_eq] at hmap
+        rw [show F.tableRep d ([] : F.toPrimeOrderGroupFamily.SimTable d (BitString (keyLen n))) =
+          [] from rfl] at hmap
+        conv_lhs => dsimp only [StateT.run]
+        rw [hmap, PMF.bind_map, PMF.map_bind]
+        let ext : F.toPrimeOrderGroupFamily.SimTable d (BitString (keyLen n)) → Store →
+            PMF (List Bool × Store) := fun t st =>
+          (ProbOracleComp.runWith ddhOrac (F.toPrimeOrderGroupFamily.extractDH d cStar t) st).map
+            (Prod.map (F.encode d) id)
+        conv_rhs =>
+          rw [show (fun x : (Bool × F.toPrimeOrderGroupFamily.SimTable d (BitString (keyLen n))) ×
+                Store => ext x.1.2 x.2) =
+              (fun p : Bool × F.toPrimeOrderGroupFamily.SimTable d (BitString (keyLen n)) ×
+                Store => ext p.2.1 p.2.2) ∘
+                fun p => (p.1.1, (p.1.2, p.2)) from rfl,
+            ← PMF.bind_map, runWith_run_interpret_pair ddhOrac]
+        simp only [savedCoinDHKEMAdversary, w, htake, OracleComp.run_interpret_map,
+          PMF.monad_map_eq_map, PMF.bind_map, Function.comp_def]
+        dsimp only [StateT.run]
+        refine congrArg (PMF.bind _) (funext fun p => ?_)
+        exact (F.runWith_extractDH_eq d cStar oracle p.2.1 p.2.2).symm
+
+private theorem isOraclePPTOn_dhKEMToGapCDHReplay {keyLen : ℕ → ℕ}
+    {adversary : ℕ → List Bool → FunctionOracleComp DHKEMOp Bool}
+    (hA : IsOraclePPT encBool adversary)
+    (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
+    {k : ℕ} {Control : Type} (machine : _root_.Turing.MultiTapePTM k Bool Control DHKEMOp)
+    (c deg : ℕ)
+    (hrun : ∀ (x : ℕ × List Bool) (Store : Type)
+      (oracle : DHKEMOp × List Bool → StateT Store PMF (List Bool)) (s : Store),
+      ProbOracleComp.runWith oracle (encBool <$> adversary x.1 x.2) s =
+        (BitString.uniformList (c * ((encProd encUnary encBits x).length + 1) ^ deg)).bind
+          fun coins => ProbOracleComp.runWith oracle
+            (machine.runCoins (fun op word => ProbOracleComp.query (op, word)) coins
+              (encProd encUnary encBits x)) s) :
+    IsOraclePPTOn (encGapCDHInput F.toPrimeOrderGroupFamily) encBits
+      (F.dhKEMToGapCDHReplay machine keyLen c deg) := by
+  have hword := F.isOraclePPTOn_dhKEMToGapCDHWord hA hkeyLen
+  have hisElem := F.computableInPolyTime_isElem
+  have hcond : ComputableInPolyTime
+      (fun input : GapCDHInput F.toPrimeOrderGroupFamily =>
+        F.isElem (input.groupParameters, input.leftPublic) &&
+          F.isElem (input.groupParameters, input.rightPublic))
+      (encGapCDHInput F.toPrimeOrderGroupFamily) encBool := by
+    realize_ppt
+  have hzero : IsOraclePPTOn (encGapCDHInput F.toPrimeOrderGroupFamily) encBits
+      (fun input =>
+        (pure (F.encode input.groupParameters 0) : FunctionOracleComp Unit (List Bool))) := by
+    realize_oracle_ppt
+  exact (IsOraclePPTOn.ite (condition := fun input =>
+      (F.isElem (input.groupParameters, input.leftPublic) &&
+        F.isElem (input.groupParameters, input.rightPublic)) = true)
+    (by simpa using hcond) hword hzero).congr fun input Store oracle s =>
+    (F.runWith_dhKEMToGapCDHReplay_eq keyLen machine c deg hrun input Store oracle s).symm
+
+private theorem gapCDHWordGame_dhKEMToGapCDHReplay_eq (setup : ℕ → PMF F.Desc) (keyLen : ℕ → ℕ)
+    {adversary : ℕ → List Bool → FunctionOracleComp DHKEMOp Bool}
+    {k : ℕ} {Control : Type} (machine : _root_.Turing.MultiTapePTM k Bool Control DHKEMOp)
+    (c deg : ℕ)
+    (hrun : ∀ (x : ℕ × List Bool) (Store : Type)
+      (oracle : DHKEMOp × List Bool → StateT Store PMF (List Bool)) (s : Store),
+      ProbOracleComp.runWith oracle (encBool <$> adversary x.1 x.2) s =
+        (BitString.uniformList (c * ((encProd encUnary encBits x).length + 1) ^ deg)).bind
+          fun coins => ProbOracleComp.runWith oracle
+            (machine.runCoins (fun op word => ProbOracleComp.query (op, word)) coins
+              (encProd encUnary encBits x)) s)
+    (n : ℕ) :
+    F.gapCDHWordGame setup (F.dhKEMToGapCDHReplay machine keyLen c deg) n =
+      F.gapCDHWordGame setup (F.dhKEMToGapCDHWord keyLen adversary) n := by
+  simp only [gapCDHWordGame, Game.withSetup, ProbComp.eval_bind, ProbComp.eval_uniform]
+  refine congrArg (PMF.bind _) (funext fun d =>
+    congrArg (PMF.bind _) (funext fun a => congrArg (PMF.bind _) (funext fun b => ?_)))
+  have hrun' := congrArg (PMF.map Prod.fst)
+    (F.runWith_dhKEMToGapCDHReplay_eq keyLen machine c deg hrun
+      ⟨n, d, F.encode d (a • F.generator d), F.encode d (b • F.generator d)⟩
+      Unit (fun req st => PMF.pure (F.ddhFunctionOracle d b req.2, st)) ())
+  simp only [F.isElem_encode, Bool.and_self, ↓reduceIte, ← eval_run_eq_fst_runWith] at hrun'
+  rw [hrun']
+
 /-- **[KatzLindell2020], Theorem 12.22 (p. 435).**
 If Gap-CDH is hard relative to `(F, setup)` and `keyLen` is computable in polynomial time in unary,
 then the fair-coin word-level random-oracle Diffie–Hellman KEM (Construction 12.19, p. 431) is
@@ -695,8 +1099,10 @@ theorem GapCDH.dhKEMROMINDCCA {F : DecodablePrimeOrderGroupFamily}
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary) :
     F.DHKEMROMINDCCA setup keyLen := by
   intro adversary hA
-  have hred := hGap (F.dhKEMToGapCDHWord keyLen adversary)
-    (F.isOraclePPTOn_dhKEMToGapCDHWord hA hkeyLen)
+  obtain ⟨k, Control, _, machine, c, deg, _, hrun⟩ := hA.on.exists_savedCoins
+  have hred := hGap (F.dhKEMToGapCDHReplay machine keyLen c deg)
+    (F.isOraclePPTOn_dhKEMToGapCDHReplay hA hkeyLen machine c deg hrun)
+  simp_rw [F.gapCDHWordGame_dhKEMToGapCDHReplay_eq setup keyLen machine c deg hrun] at hred
   negligible using F.advantage_dhKEMCCAWordGame_le setup keyLen hA
 
 end Cslib.Crypto.DecodablePrimeOrderGroupFamily
