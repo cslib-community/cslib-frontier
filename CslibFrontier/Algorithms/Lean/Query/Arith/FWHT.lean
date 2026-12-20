@@ -9,10 +9,10 @@ module
 
 public import Cslib.Algorithms.Lean.Query.Arith.Defs
 public import Cslib.Algorithms.Lean.Query.Bounds
-public import CslibFrontier.Foundations.BooleanAnalysis.WalshHadamard
-public import Mathlib.Data.Vector.Basic
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.Hadamard
 import CslibFrontier.Algorithms.Lean.Query.Arith.Lemmas
 import CslibFrontier.Algorithms.Lean.Query.FreeM.MOfFn
+import CslibFrontier.Foundations.BooleanAnalysis.WalshHadamard
 import Mathlib.Tactic.Ring
 
 /-!

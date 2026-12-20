@@ -90,12 +90,7 @@ theorem eval_multilinearExtension_eq_sum_subsetMobius (g : (ι → Bool) → R) 
   have hmon (S : Finset ι) :
       eval x (multilinearExtension (monomial R S)) = ∏ i ∈ S, x i := by
     rw [eval_multilinearExtension_eq_sum]
-    have hind (a : ι → Bool) :
-        eval x (indicatorPoly a) = ∏ i : ι, (if a i then x i else 1 - x i) := by
-      simp only [indicatorPoly, map_prod]
-      refine prod_congr rfl fun i _ => ?_
-      cases a i <;> simp
-    simp_rw [hind]
+    simp_rw [eval_indicatorPoly_apply]
     have hpt (a : ι → Bool) :
         monomial R S a * ∏ i : ι, (if a i then x i else 1 - x i) =
           ∏ i : ι,

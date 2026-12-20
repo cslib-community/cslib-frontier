@@ -202,8 +202,7 @@ register_result "odonnell-no-two-or-three-sparse-boolean" where
       locator := "arXiv:2105.10386v1, §1.7, printed p. 37" }
   ]
   theorems := [
-    Cslib.BitString.four_le_card_fourierSupport_signVal,
-    Cslib.BitString.card_fourierSupport_signVal_ne_two_and_three
+    Cslib.BitString.four_le_card_fourierSupport_signVal
   ]
   scope := "For any Boolean function f : (ι → Bool) → Bool over a finite coordinate type ι, if \
     the Fourier support of signVal ∘ f has cardinality at least 2 then it has cardinality at \
@@ -219,7 +218,6 @@ register_result "odonnell-linear-function-query-complexity" where
   ]
   theorems := [
     Cslib.BitString.eval_linearIdTree_parityOn,
-    Cslib.BitString.not_exists_queryTree_identifies_parityOn,
     Cslib.BitString.exists_queryTree_identifies_parityOn_iff
   ]
   scope := "In the deterministic adaptive query-tree model Cslib.QueryTree over any finite \

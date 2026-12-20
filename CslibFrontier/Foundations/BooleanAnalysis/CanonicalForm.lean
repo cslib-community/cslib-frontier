@@ -247,11 +247,7 @@ end Generic
 
 private theorem fourierCoeff_empty_permAct (π : Equiv.Perm ι) (f : (ι → Bool) → ℝ) :
     fourierCoeff (permAct π f) ∅ = fourierCoeff f ∅ := by
-  let e : (ι → Bool) ≃ (ι → Bool) := Equiv.arrowCongr π (Equiv.refl Bool)
-  have hact : permAct π f = f ∘ e.symm :=
-    funext fun x => congrArg f (funext fun i => by simp [e, Equiv.arrowCongr])
-  simp only [fourierCoeff_empty, hact, Function.comp_apply]
-  exact Fintype.expect_equiv e.symm (fun x => f (e.symm x)) f fun _ => rfl
+  simpa [permAct, Equiv.arrowCongr] using fourierCoeff_comp_arrowCongr π.symm f ∅
 
 /-- The set `P_k` of coordinate permutations surviving step `k` of O'Donnell's canonical form
 algorithm [O'Donnell, Exercise 1.30][ODonnell2014]. -/

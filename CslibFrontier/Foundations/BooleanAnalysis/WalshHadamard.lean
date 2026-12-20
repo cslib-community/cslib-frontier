@@ -60,15 +60,6 @@ section BlockRecurrence
 
 variable {R : Type*} [CommRing R]
 
-private theorem testBit_add_two_pow {n k : ℕ} (t : ℕ) (ht : t < n) :
-    (k + 2 ^ n).testBit t = k.testBit t := by
-  have hpow : 2 ^ n = 2 ^ (n - t - 1) * 2 * 2 ^ t := by
-    rw [mul_assoc, ← pow_succ', ← pow_add]
-    congr 1
-    omega
-  rw [Nat.testBit_eq_decide_div_mod_eq, Nat.testBit_eq_decide_div_mod_eq, hpow,
-    Nat.add_mul_div_right _ _ (by positivity : 0 < 2 ^ t), Nat.add_mul_mod_self_right]
-
 /-- Top-left block of `H_{2^(n+1)}` is `H_{2^n}`. -/
 theorem sylvesterHadamard_succ_lt_lt (n : ℕ) (i j : Fin (2 ^ n)) :
     sylvesterHadamard R (n + 1)
@@ -82,42 +73,49 @@ theorem sylvesterHadamard_succ_lt_ge (n : ℕ) (i j : Fin (2 ^ n)) :
     sylvesterHadamard R (n + 1)
       ⟨i.val, by rw [Nat.pow_succ]; omega⟩ ⟨j.val + 2 ^ n, by rw [Nat.pow_succ]; omega⟩ =
       sylvesterHadamard R n i j := by
+  have hj : j.val + 2 ^ n = 2 ^ n * 1 + j.val := by rw [mul_one, Nat.add_comm]
   simp only [sylvesterHadamard_apply, prod_range_succ, Nat.testBit_lt_two_pow i.isLt,
     Bool.false_and, Bool.false_eq_true, ↓reduceIte, mul_one]
   refine prod_congr rfl fun t ht => ?_
-  rw [testBit_add_two_pow t (mem_range.mp ht)]
+  have hj_bit : (j.val + 2 ^ n).testBit t = j.val.testBit t := by
+    rw [hj, Nat.testBit_two_pow_mul_add 1 j.isLt, ite_eq_left (mem_range.mp ht)]
+  simp only [hj_bit]
 
 /-- Bottom-left block of `H_{2^(n+1)}` is `H_{2^n}`. -/
 theorem sylvesterHadamard_succ_ge_lt (n : ℕ) (i j : Fin (2 ^ n)) :
     sylvesterHadamard R (n + 1)
       ⟨i.val + 2 ^ n, by rw [Nat.pow_succ]; omega⟩ ⟨j.val, by rw [Nat.pow_succ]; omega⟩ =
       sylvesterHadamard R n i j := by
+  have hi : i.val + 2 ^ n = 2 ^ n * 1 + i.val := by rw [mul_one, Nat.add_comm]
   simp only [sylvesterHadamard_apply, prod_range_succ, Nat.testBit_lt_two_pow j.isLt,
     Bool.and_false, Bool.false_eq_true, ↓reduceIte, mul_one]
   refine prod_congr rfl fun t ht => ?_
-  rw [testBit_add_two_pow t (mem_range.mp ht)]
+  have hi_bit : (i.val + 2 ^ n).testBit t = i.val.testBit t := by
+    rw [hi, Nat.testBit_two_pow_mul_add 1 i.isLt, ite_eq_left (mem_range.mp ht)]
+  simp only [hi_bit]
 
 /-- Bottom-right block of `H_{2^(n+1)}` is `-H_{2^n}`. -/
 theorem sylvesterHadamard_succ_ge_ge (n : ℕ) (i j : Fin (2 ^ n)) :
     sylvesterHadamard R (n + 1)
       ⟨i.val + 2 ^ n, by rw [Nat.pow_succ]; omega⟩ ⟨j.val + 2 ^ n, by rw [Nat.pow_succ]; omega⟩ =
       -sylvesterHadamard R n i j := by
+  have hi : i.val + 2 ^ n = 2 ^ n * 1 + i.val := by rw [mul_one, Nat.add_comm]
+  have hj : j.val + 2 ^ n = 2 ^ n * 1 + j.val := by rw [mul_one, Nat.add_comm]
   have hi_bit : (i.val + 2 ^ n).testBit n = true := by
-    rw [Nat.testBit_eq_decide_div_mod_eq]
-    have hdiv : (i.val + 2 ^ n) / 2 ^ n = 1 := by
-      rw [Nat.add_div_right _ (by positivity), Nat.div_eq_of_lt i.isLt, zero_add]
-    simp [hdiv]
+    rw [hi, Nat.testBit_two_pow_mul_add 1 i.isLt]
+    simp
   have hj_bit : (j.val + 2 ^ n).testBit n = true := by
-    rw [Nat.testBit_eq_decide_div_mod_eq]
-    have hdiv : (j.val + 2 ^ n) / 2 ^ n = 1 := by
-      rw [Nat.add_div_right _ (by positivity), Nat.div_eq_of_lt j.isLt, zero_add]
-    simp [hdiv]
+    rw [hj, Nat.testBit_two_pow_mul_add 1 j.isLt]
+    simp
   simp only [sylvesterHadamard_apply, prod_range_succ, hi_bit, hj_bit, Bool.and_self, ↓reduceIte,
     mul_neg_one]
   congr 1
   refine prod_congr rfl fun t ht => ?_
-  rw [testBit_add_two_pow t (mem_range.mp ht),
-    testBit_add_two_pow t (mem_range.mp ht)]
+  have hi_t : (i.val + 2 ^ n).testBit t = i.val.testBit t := by
+    rw [hi, Nat.testBit_two_pow_mul_add 1 i.isLt, ite_eq_left (mem_range.mp ht)]
+  have hj_t : (j.val + 2 ^ n).testBit t = j.val.testBit t := by
+    rw [hj, Nat.testBit_two_pow_mul_add 1 j.isLt, ite_eq_left (mem_range.mp ht)]
+  simp only [hi_t, hj_t]
 
 end BlockRecurrence
 

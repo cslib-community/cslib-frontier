@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.LevelWeight
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 import CslibFrontier.Foundations.BooleanAnalysis.LinearityRejection
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegreeGranularity
+import CslibFrontier.Foundations.BooleanAnalysis.SpectralNorm
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -248,24 +249,6 @@ theorem variance_fourierCoeff_signVal (S : Finset ι) :
 
 /-! ### Sparsity obstruction (Exercise 1.21) and degree-2 juntas (Exercise 1.19(c)) -/
 
-/-- The Fourier coefficient of `f ^ 2` at `U` is the sum of `f̂(A) f̂(B)` over `A ∆ B = U`. -/
-private theorem fourierCoeff_sq_eq_sum_symmDiff (f : (ι → Bool) → ℝ) (U : Finset ι) :
-    fourierCoeff (fun x => f x ^ 2) U =
-      ∑ A : Finset ι, ∑ B : Finset ι,
-        if A ∆ B = U then fourierCoeff f A * fourierCoeff f B else 0 := by
-  have hexp (x : ι → Bool) :
-      f x ^ 2 * chi ℝ U x =
-        ∑ A : Finset ι, ∑ B : Finset ι,
-          fourierCoeff f A * fourierCoeff f B * (chi ℝ (A ∆ B) x * chi ℝ U x) := by
-    rw [sq, ← sum_fourierCoeff_mul_chi f x, sum_mul, sum_mul]
-    refine sum_congr rfl fun A _ => ?_
-    rw [mul_sum, sum_mul]
-    refine sum_congr rfl fun B _ => ?_
-    rw [← chi_mul_chi A B x]
-    ring
-  rw [fourierCoeff]
-  simp only [hexp, expect_sum_comm, ← mul_expect, expect_chi_mul_chi, mul_ite, mul_one, mul_zero]
-
 /-- If a `±1`-valued Boolean function has two distinct nonzero Fourier coefficients at `S` and `T`,
 there exist two further distinct nonzero Fourier coefficients at `A` and `B` with `A ∆ B = S ∆ T`.
 This single cancellation lemma yields both Exercise 1.21 (no 2- or 3-sparse Boolean functions) and
@@ -279,61 +262,41 @@ private theorem exists_four_symmDiff_eq_of_fourierCoeff_signVal_ne_zero (f : (ι
       fourierCoeff (fun x => signVal (f x)) B ≠ 0 ∧
       A ≠ S ∧ A ≠ T ∧ B ≠ S ∧ B ≠ T ∧ A ≠ B ∧ A ∆ B = S ∆ T := by
   have hU : S ∆ T ≠ ∅ := by rw [← bot_eq_empty]; exact mt symmDiff_eq_bot.mp hST
-  have hsq : (fun x => signVal (f x) ^ 2) = fun _ => (1 : ℝ) :=
+  have hsq : (fun x => signVal (f x) * signVal (f x)) = fun _ => (1 : ℝ) :=
     funext fun x => by cases f x <;> norm_num [signVal]
-  have hzero : ∑ A : Finset ι, ∑ B : Finset ι,
-      (if A ∆ B = S ∆ T then
-        fourierCoeff (fun x => signVal (f x)) A * fourierCoeff (fun x => signVal (f x)) B
-      else 0) = 0 := by
-    rw [← fourierCoeff_sq_eq_sum_symmDiff, hsq, fourierCoeff_const, ite_eq_right_iff]
-    exact fun h => absurd h hU
-  by_contra hnone
-  push Not at hnone
-  have hpair (A B : Finset ι) :
-      (if A ∆ B = S ∆ T then
-        fourierCoeff (fun x => signVal (f x)) A * fourierCoeff (fun x => signVal (f x)) B
-      else 0) =
-      if (A = S ∧ B = T) ∨ (A = T ∧ B = S) then
-        fourierCoeff (fun x => signVal (f x)) S * fourierCoeff (fun x => signVal (f x)) T
-      else 0 := by
-    by_cases h1 : (A = S ∧ B = T) ∨ (A = T ∧ B = S)
-    · rcases h1 with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-      · simp
-      · simp [symmDiff_comm, mul_comm]
-    · simp only [h1, ↓reduceIte]
-      split_ifs with heq
-      · by_contra hmul
-        have hA : fourierCoeff (fun x => signVal (f x)) A ≠ 0 := left_ne_zero_of_mul hmul
-        have hB : fourierCoeff (fun x => signVal (f x)) B ≠ 0 := right_ne_zero_of_mul hmul
-        have hAS : A ≠ S := fun h => h1 (Or.inl ⟨h, by simpa [h] using heq⟩)
-        have hAT : A ≠ T := fun h => h1 (Or.inr ⟨h, by
-          have : T ∆ B = T ∆ S := by simpa [h, symmDiff_comm] using heq
-          exact symmDiff_right_inj.mp this⟩)
-        have hBS : B ≠ S := fun h => h1 (Or.inr ⟨by
-          have : S ∆ A = S ∆ T := by simpa [h, symmDiff_comm] using heq
-          exact symmDiff_right_inj.mp this, h⟩)
-        have hBT : B ≠ T := fun h => h1 (Or.inl ⟨by
-          have : T ∆ A = T ∆ S := by simpa [h, symmDiff_comm] using heq
-          exact symmDiff_right_inj.mp this, h⟩)
-        have hAB : A ≠ B := fun h => hU (by rw [← heq, h, symmDiff_self, bot_eq_empty])
-        exact hnone A B hA hB hAS hAT hBS hBT hAB heq
-      · rfl
-  simp_rw [hpair] at hzero
-  have heval : ∑ A : Finset ι, ∑ B : Finset ι,
-      (if (A = S ∧ B = T) ∨ (A = T ∧ B = S) then
-        fourierCoeff (fun x => signVal (f x)) S * fourierCoeff (fun x => signVal (f x)) T
-      else 0) =
-      2 * (fourierCoeff (fun x => signVal (f x)) S * fourierCoeff (fun x => signVal (f x)) T) := by
-    rw [← Fintype.sum_prod_type']
-    have hp : ((S, T) : Finset ι × Finset ι) ≠ (T, S) := fun h => hST (congrArg Prod.fst h)
-    have hiff (p : Finset ι × Finset ι) :
-        ((p.1 = S ∧ p.2 = T) ∨ (p.1 = T ∧ p.2 = S)) ↔ p ∈ ({(S, T), (T, S)} : Finset _) := by
-      simp [Prod.ext_iff]
-    simp_rw [hiff]
-    rw [sum_ite_mem, univ_inter, sum_pair hp]
-    ring
-  rw [heval] at hzero
-  exact mul_ne_zero hS hT (by linarith)
+  have hzero : ∑ A : Finset ι,
+      fourierCoeff (fun x => signVal (f x)) A *
+        fourierCoeff (fun x => signVal (f x)) (A ∆ (S ∆ T)) = 0 := by
+    rw [← fourierCoeff_mul, hsq, fourierCoeff_const, ite_eq_right hU]
+  have hsplit : 2 * (fourierCoeff (fun x => signVal (f x)) S *
+      fourierCoeff (fun x => signVal (f x)) T) +
+      ∑ A ∈ (univ.erase S).erase T,
+        fourierCoeff (fun x => signVal (f x)) A *
+          fourierCoeff (fun x => signVal (f x)) (A ∆ (S ∆ T)) = 0 := by
+    rw [← add_sum_erase _ _ (mem_univ S),
+      ← add_sum_erase _ _ (mem_erase.mpr ⟨hST.symm, mem_univ T⟩)] at hzero
+    have hST_S : S ∆ (S ∆ T) = T := by simp
+    have hST_T : T ∆ (S ∆ T) = S := by rw [symmDiff_comm S T]; simp
+    rw [hST_S, hST_T] at hzero
+    linarith
+  have hrest_ne : ∑ A ∈ (univ.erase S).erase T,
+      fourierCoeff (fun x => signVal (f x)) A *
+        fourierCoeff (fun x => signVal (f x)) (A ∆ (S ∆ T)) ≠ 0 := by
+    intro h0
+    exact mul_ne_zero hS hT (by linarith)
+  obtain ⟨A, hA_mem, hmul⟩ := exists_ne_zero_of_sum_ne_zero hrest_ne
+  have hAT : A ≠ T := (mem_erase.mp hA_mem).1
+  have hAS : A ≠ S := (mem_erase.mp (mem_erase.mp hA_mem).2).1
+  refine ⟨A, A ∆ (S ∆ T), left_ne_zero_of_mul hmul, right_ne_zero_of_mul hmul, hAS, hAT, ?_, ?_,
+    ?_, by simp⟩
+  · intro hBS
+    exact hAT (by simpa using congrArg (· ∆ (S ∆ T)) hBS)
+  · intro hBT
+    exact hAS (by simpa [symmDiff_comm S T] using congrArg (· ∆ (S ∆ T)) hBT)
+  · intro hAB
+    have h := congrArg (A ∆ ·) hAB
+    simp only [symmDiff_self, symmDiff_symmDiff_cancel_left, bot_eq_empty] at h
+    exact hU h.symm
 
 /-- **Sparsity jump for Boolean functions**: any `±1`-valued Boolean function with at least two
 nonzero Fourier coefficients has at least four [O'Donnell, Exercise 1.21][ODonnell2014]. -/
@@ -358,14 +321,6 @@ theorem four_le_card_fourierSupport_signVal (f : (ι → Bool) → Bool)
     · simp [hAT.symm, hBT.symm]
     · simp [hST, hAS.symm, hBS.symm]
   exact hcard ▸ card_le_card hsub
-
-/-- **No Boolean function has `2` or `3` nonzero Fourier coefficients**
-[O'Donnell, Exercise 1.21][ODonnell2014]. -/
-theorem card_fourierSupport_signVal_ne_two_and_three (f : (ι → Bool) → Bool) :
-    #{S : Finset ι | fourierCoeff (fun x => signVal (f x)) S ≠ 0} ≠ 2 ∧
-    #{S : Finset ι | fourierCoeff (fun x => signVal (f x)) S ≠ 0} ≠ 3 :=
-  ⟨fun h => by have := four_le_card_fourierSupport_signVal f (by omega); omega,
-   fun h => by have := four_le_card_fourierSupport_signVal f (by omega); omega⟩
 
 omit [Fintype ι] in
 /-- Four sets of cardinality at most `2` satisfying `A ∆ B = S ∆ T` cover at most `4` elements in

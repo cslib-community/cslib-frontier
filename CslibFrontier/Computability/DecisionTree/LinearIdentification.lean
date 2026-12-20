@@ -140,7 +140,7 @@ omit [DecidableEq ι] in
 /-- **`n` queries are necessary to identify a linear function**
 [O'Donnell, Exercise 1.27][ODonnell2014]: no deterministic adaptive query tree making fewer than
 `Fintype.card ι` queries can identify every linear function `parityOn S`. -/
-theorem not_exists_queryTree_identifies_parityOn {q : ℕ} (hq : q < Fintype.card ι) :
+private theorem not_exists_queryTree_identifies_parityOn {q : ℕ} (hq : q < Fintype.card ι) :
     ¬ ∃ t : QueryTree (ι → Bool) Bool (Finset ι) q, ∀ S : Finset ι, t.eval (parityOn S) = S := by
   classical
   rintro ⟨t, ht⟩
