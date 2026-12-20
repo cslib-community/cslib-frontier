@@ -187,6 +187,42 @@ private abbrev stateCodec : WordCodec CoinTossProtocolState :=
 
 private abbrev exported := WordInterface.protocol coinTossPartyPort coinTossProtocolNetPort
 
+-- Dispatch on the decoded request, corruption set and state. Each of the finitely many
+-- branches uses only the dyadic draws accounted for by `dyadic_coinTossProtocol`.
+private theorem isOraclePPTOn_coinTossProtocol_handle :
+    IsOraclePPTOn (encHandlerCall (encPPTParam 2) (encFinite exported.Channel) encBits)
+      (encProd encBits encBits)
+      (fun x => wordHandle coinTossProtocol WordInterface.empty exported
+        (fun _ _ => stateCodec) x.1 x.2.1 x.2.2) := by
+  let _ : Finite CoinTossInput := finite_coinTossInput
+  let _ : Finite CoinTossNetQ := finite_coinTossNetQ
+  let _ : Finite CommitmentInput := finite_commitmentInput
+  let _ : Finite CommitmentBackdoor := finite_commitmentBackdoor
+  let Call := PPTParam 2 × (exported.Channel × List Bool) × List Bool
+  let encCall := encHandlerCall (encPPTParam 2) (encFinite exported.Channel) encBits
+  let tag : Call →
+      Finset (Fin 2) × ((Fin 2 × CoinTossInput) ⊕ CoinTossFullNetQ) × CoinTossProtocolState :=
+    fun ⟨param, (channel, req), state⟩ =>
+      (param.corrupted, exported.decodeQuery channel req, stateCodec.decode state)
+  have hDecode := (Decoder.finite CoinTossProtocolState).computableInPolyTime
+  have hRequest := exported.computable_fixedDecodeQuery
+  let encodeResult (q : (Fin 2 × CoinTossInput) ⊕ CoinTossFullNetQ)
+      (res : protocolSpec 2 CoinTossInput CoinTossOutput CoinTossFullNetQ CoinTossFullNetR q ×
+        CoinTossProtocolState) :=
+    (exported.reply q res.1, stateCodec.enc res.2)
+  have hCases := IsOraclePPTOn.finite_cases (input := encCall)
+    (tagEncoding := encProd (encFinite (Finset (Fin 2))) (encProd (encFinite _) (encFinite _)))
+    (tag := tag)
+    (branch := fun ⟨C, q, s⟩ (x : Call) => encodeResult q <$>
+      ProbOracleComp.lowerWith WordInterface.empty x.1.replyBound
+        (((coinTossProtocol 0 C).handle q).run s))
+    (by polytime [encCall, encHandlerCall, tag, stateCodec, WordCodec.ofDecoder])
+    (fun ⟨C, q, s⟩ => (lower_dyadic encCall (encProd encBits encBits) (fun x => x.1.replyBound)
+      (encodeResult q <$> ((coinTossProtocol 0 C).handle q).run s)
+      ((OracleComp.queriesSatisfy_map_iff _ _).mpr (dyadic_coinTossProtocol C q s))).of_eq
+        fun x => ProbOracleComp.simulate_map (WordInterface.empty.lowerQuery x.1.replyBound) _ _)
+  exact hCases.of_eq fun _ => rfl
+
 private def coinTossProtocolCertificate :
     PPTCertificate coinTossProtocol WordInterface.empty exported where
   codec _ _ := stateCodec
@@ -195,35 +231,7 @@ private def coinTossProtocolCertificate :
       (fun _ => pure (stateCodec.enc (((.idle, {}), .idle) : CoinTossProtocolState)))
     exact (ComputableInPolyTime.const _).isPPTOn
   normalize := WordCodec.computable_normalize_ofDecoder (Decoder.finite CoinTossProtocolState)
-  handle := by
-    let _ : Finite CoinTossInput := finite_coinTossInput
-    let _ : Finite CoinTossNetQ := finite_coinTossNetQ
-    let _ : Finite CommitmentInput := finite_commitmentInput
-    let _ : Finite CommitmentBackdoor := finite_commitmentBackdoor
-    let Call := PPTParam 2 × (exported.Channel × List Bool) × List Bool
-    let encCall := encHandlerCall (encPPTParam 2) (encFinite exported.Channel) encBits
-    let tag : Call →
-        Finset (Fin 2) × ((Fin 2 × CoinTossInput) ⊕ CoinTossFullNetQ) × CoinTossProtocolState :=
-      fun ⟨param, (channel, req), state⟩ =>
-        (param.corrupted, exported.decodeQuery channel req, stateCodec.decode state)
-    have hDecode := (Decoder.finite CoinTossProtocolState).computableInPolyTime
-    have hRequest := exported.computable_fixedDecodeQuery
-    let encodeResult (q : (Fin 2 × CoinTossInput) ⊕ CoinTossFullNetQ)
-        (res : protocolSpec 2 CoinTossInput CoinTossOutput CoinTossFullNetQ CoinTossFullNetR q ×
-          CoinTossProtocolState) :=
-      (exported.reply q res.1, stateCodec.enc res.2)
-    have hCases := IsOraclePPTOn.finite_cases (input := encCall)
-      (tagEncoding := encProd (encFinite (Finset (Fin 2))) (encProd (encFinite _) (encFinite _)))
-      (tag := tag)
-      (branch := fun ⟨C, q, s⟩ (x : Call) => encodeResult q <$>
-        ProbOracleComp.lowerWith WordInterface.empty x.1.replyBound
-          (((coinTossProtocol 0 C).handle q).run s))
-      (by polytime [encCall, encHandlerCall, tag, stateCodec, WordCodec.ofDecoder])
-      (fun ⟨C, q, s⟩ => (lower_dyadic encCall (encProd encBits encBits) (fun x => x.1.replyBound)
-        (encodeResult q <$> ((coinTossProtocol 0 C).handle q).run s)
-        ((OracleComp.queriesSatisfy_map_iff _ _).mpr (dyadic_coinTossProtocol C q s))).of_eq
-          fun x => ProbOracleComp.simulate_map (WordInterface.empty.lowerQuery x.1.replyBound) _ _)
-    exact hCases.of_eq fun _ => rfl
+  handle := isOraclePPTOn_coinTossProtocol_handle
   growth _ _ := Nat.card CoinTossProtocolState
   growth_poly := PolyBounded.const _
   preserve := by
