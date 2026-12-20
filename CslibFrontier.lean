@@ -14519,6 +14519,7 @@ public import CslibFrontier.Computability.WordRAM.Randomized.SymbolicExec
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.EntryContractionMachine
 public import CslibFrontier.Computability.LocallyDecodable.AdaptiveRelaxed.SubspaceAvoidance
 public import CslibFrontier.Languages.Probabilistic.BitString
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryVertexPlacement
 public import CslibFrontier.Crypto.Protocols.Transparency.CT
 public import CslibFrontier.Crypto.Game.MultiUser.Schemes
 public import CslibFrontier.Foundations.Data.MvPolynomial.ShiftDerivatives
