@@ -55,6 +55,7 @@ and branches at any base point `p` partition `{ q | q ≠ p }`.
 public section
 
 open scoped unitInterval
+open Cslib.ForMathlib.SimpleGraph.MetricGraph (eq_vertex_or_edgePoint_of_dist_vertex_lt)
 
 namespace SimpleGraph
 
@@ -831,7 +832,7 @@ private lemma exists_edge_dart_of_ne {a b : MetricGraph W} (hab : a ≠ b) :
 
 /-- Every point at distance `r` strictly less than all edge weights from `vertex v` lies on
 a dart starting at `v` at parameter `r / W.weight d.edge`. -/
-theorem dist_vertex_mem_step_dart [Finite V] {v : V} {p : MetricGraph W} {r : ℝ}
+private theorem dist_vertex_mem_step_dart [Finite V] {v : V} {p : MetricGraph W} {r : ℝ}
     (hpos : 0 < r) (hr : Dist.dist (vertex v : MetricGraph W) p = r)
     (hmin : ∀ d : W.graph.Dart, r < W.weight d.edge) :
     ∃ (d : W.graph.Dart) (t : unitInterval),
