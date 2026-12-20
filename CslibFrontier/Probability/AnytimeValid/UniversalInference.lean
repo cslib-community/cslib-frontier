@@ -246,16 +246,21 @@ theorem IsNumeraireEVariable.integral_log_div_le_zero {Q : Measure Ω} [IsProbab
 e-variable `E` with `log E` and `log Estar` integrable under `Q`,
 `∫ ω, Real.log (E ω).toReal ∂Q ≤ ∫ ω, Real.log (Estar ω).toReal ∂Q`. -/
 theorem IsNumeraireEVariable.integral_log_le {Q : Measure Ω} [IsProbabilityMeasure Q]
-    {H₀ : Set (Measure Ω)} (hH : ∀ P ∈ H₀, P univ ≤ 1) {Estar E : Ω → ℝ≥0∞}
+    {H₀ : Set (Measure Ω)} {Estar E : Ω → ℝ≥0∞}
     (hstar : IsNumeraireEVariable Q H₀ Estar) (hfin_star : ∀ᵐ ω ∂Q, Estar ω < ⊤)
     (hE : IsEVariable H₀ E) (hEm : AEMeasurable E Q) (hEpos : ∀ᵐ ω ∂Q, 0 < E ω)
     (hint_E : Integrable (fun ω => Real.log (E ω).toReal) Q)
     (hint_star : Integrable (fun ω => Real.log (Estar ω).toReal) Q) :
     ∫ ω, Real.log (E ω).toReal ∂Q ≤ ∫ ω, Real.log (Estar ω).toReal ∂Q := by
-  have hpos_star : ∀ᵐ ω ∂Q, 0 < Estar ω := hstar.ae_pos hH
   have hdiv_le : ∫⁻ ω, E ω / Estar ω ∂Q ≤ 1 := hstar.lintegral_div_le_one E hE
   have hdiv_fin : ∀ᵐ ω ∂Q, E ω / Estar ω < ⊤ :=
     ae_lt_top' (hEm.fun_div hstar.aemeasurable_alt) (hdiv_le.trans_lt ENNReal.one_lt_top).ne
+  have hpos_star : ∀ᵐ ω ∂Q, 0 < Estar ω := by
+    filter_upwards [hEpos, hdiv_fin] with ω hEp hdf
+    by_contra h0
+    have heq : Estar ω = 0 := nonpos_iff_eq_zero.mp (not_lt.mp h0)
+    rw [heq, ENNReal.div_zero hEp.ne'] at hdf
+    exact lt_irrefl ⊤ hdf
   have hlog_eq : (fun ω => Real.log (E ω / Estar ω).toReal) =ᵐ[Q]
       fun ω => Real.log (E ω).toReal - Real.log (Estar ω).toReal := by
     filter_upwards [hEpos, hpos_star, hfin_star, hdiv_fin] with ω hEp hsp hsf hdf
@@ -397,13 +402,14 @@ theorem isNumeraireEVariable_of_log_optimal {Q : Measure Ω} [IsProbabilityMeasu
 
 /-! ### Simple-null KL characterization -/
 
-/-- **Simple null numeraire characterization:** for any probability measure `Q` and σ-finite
-measure `P` with `Q ≪ P`, `Q.rnDeriv P` is a numeraire e-variable for `(Q, {P})`. -/
-theorem isNumeraireEVariable_rnDeriv {P Q : Measure Ω} [IsProbabilityMeasure Q]
+/-- **Simple null numeraire characterization:** for any sub-probability measure `Q` (`Q univ ≤ 1`)
+and σ-finite measure `P` with `Q ≪ P`, `Q.rnDeriv P` is a numeraire e-variable for `(Q, {P})`. -/
+theorem isNumeraireEVariable_rnDeriv {P Q : Measure Ω} (hQ : Q univ ≤ 1)
     [SigmaFinite P] (hQP : Q ≪ P) : IsNumeraireEVariable Q {P} (Q.rnDeriv P) where
-  isEVariable := isEVariable_rnDeriv (by simp)
+  isEVariable := isEVariable_rnDeriv hQ
   aemeasurable_alt := (Q.measurable_rnDeriv P).aemeasurable
   lintegral_div_le_one E hE := by
+    have : IsFiniteMeasure Q := ⟨hQ.trans_lt ENNReal.one_lt_top⟩
     have hEm : AEMeasurable E P := hE.aemeasurable P (mem_singleton P)
     have hdens : P.withDensity (Q.rnDeriv P) = Q := Measure.withDensity_rnDeriv_eq Q P hQP
     calc ∫⁻ ω, E ω / Q.rnDeriv P ω ∂Q

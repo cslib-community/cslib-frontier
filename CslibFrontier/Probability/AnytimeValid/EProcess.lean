@@ -8,13 +8,15 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.AnytimeValid.EValue
-public import CslibFrontier.Probability.Freedman
-public import Mathlib.MeasureTheory.Measure.Lebesgue.Integral
+public import CslibFrontier.Probability.Azuma
+public import Mathlib.Data.Fin.Tuple.Take
 public import Mathlib.Probability.Distributions.Gaussian.Real
 public import Mathlib.Probability.Independence.InfinitePi
 public import Mathlib.Probability.Martingale.OptionalStopping
+import CslibFrontier.Probability.Freedman
 import Mathlib.Analysis.SpecialFunctions.Gaussian.GaussianIntegral
 import Mathlib.MeasureTheory.Integral.Prod
+import Mathlib.MeasureTheory.Measure.Lebesgue.Integral
 import Mathlib.Probability.Independence.Integration
 import Mathlib.Probability.Moments.SubGaussian
 import Mathlib.Probability.Process.HittingTime
@@ -262,11 +264,7 @@ theorem isEProcess_of_supermartingale {ℱ : Filtration ℕ m} {H₀ : Set (Meas
     obtain ⟨N, hN⟩ := hbdd
     have : SigmaFiniteFiltration P ℱ := hsf P hP
     have hsub : Submartingale (-M) ℱ P := (hsup P hP).neg
-    have host := hsub.expected_stoppedValue_mono (isStoppingTime_const ℱ 0) hτ
-      (fun _ => WithTop.coe_le_coe.mpr (Nat.zero_le _) |>.trans (by
-        cases hω : τ _ with
-        | top => simp
-        | coe k => exact WithTop.coe_le_coe.mpr (Nat.zero_le k))) hN
+    have host := hsub.expected_stoppedValue_mono (isStoppingTime_const ℱ 0) hτ (fun _ => bot_le) hN
     have hneg_eq : stoppedValue (-M) τ = -stoppedValue M τ := funext fun _ => rfl
     rw [stoppedValue_const, hneg_eq] at host
     simp only [Pi.neg_apply, integral_neg, neg_le_neg_iff] at host
@@ -544,6 +542,7 @@ variable {Ω Θ : Type*} {m : MeasurableSpace Ω}
 sequence** for a parameter-indexed family of models `H : Θ → Set (Measure Ω)` if for every true
 parameter `θ` and every `P ∈ H θ`, the miscoverage probability `P {ω | ∃ t, θ ∉ C t ω}` is at
 most `ENNReal.ofReal α`. -/
+@[expose]
 def IsConfidenceSequence (H : Θ → Set (Measure Ω)) (α : ℝ) (C : ℕ → Ω → Set Θ) : Prop :=
   ∀ θ : Θ, ∀ P ∈ H θ, P {ω | ∃ t : ℕ, θ ∉ C t ω} ≤ ENNReal.ofReal α
 

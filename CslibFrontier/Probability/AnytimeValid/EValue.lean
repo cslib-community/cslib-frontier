@@ -265,6 +265,7 @@ theorem IsRealEVariable.measureReal_ge_le {H₀ : Set (Measure Ω)} {E : Ω → 
 
 /-- Canonical **e-to-p calibrator** `p(ω) = min(1, 1 / E(ω))`, defined in `ℝ≥0∞` before converting
 to `ℝ` so that `E ω = 0` maps to `1` and `E ω = ⊤` maps to `0`. -/
+@[expose]
 noncomputable def eToP {Ω : Type*} (E : Ω → ℝ≥0∞) (ω : Ω) : ℝ :=
   (min (1 : ℝ≥0∞) (E ω)⁻¹).toReal
 
@@ -380,6 +381,7 @@ theorem IsCalibrator.measurable {f : ℝ → ℝ≥0∞} (hf : IsCalibrator f) :
 
 /-- A calibrator `f` is **admissible** ([VovkWang2021], locator not verified) if no calibrator `g`
 strictly dominates `f` on `[0, 1]`. -/
+@[expose]
 def IsAdmissibleCalibrator (f : ℝ → ℝ≥0∞) : Prop :=
   IsCalibrator f ∧ ∀ g : ℝ → ℝ≥0∞, IsCalibrator g → (∀ u ∈ Icc (0 : ℝ) 1, f u ≤ g u) →
     ∀ u ∈ Icc (0 : ℝ) 1, g u = f u
@@ -530,6 +532,7 @@ theorem IsCalibrator.tsum {ι : Type*} [Countable ι] {w : ι → ℝ≥0∞}
 
 /-- The **Vovk–Wang power calibrator** `f_κ(p) = κ p ^ (κ - 1)` for `p ∈ (0, 1]`, extended by
 `⊤` on `(-∞, 0]` and `0` on `(1, ∞)`. -/
+@[expose]
 noncomputable def vovkWangCalibrator (κ p : ℝ) : ℝ≥0∞ :=
   if p ≤ 0 then ⊤
   else if p ≤ 1 then ENNReal.ofReal (κ * p ^ (κ - 1))
