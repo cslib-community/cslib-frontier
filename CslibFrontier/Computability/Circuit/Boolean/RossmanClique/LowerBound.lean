@@ -112,11 +112,6 @@ private theorem sq_add_one_pow_le {n t u : ℕ} (hn : 1 ≤ n) (htu : t ≤ u) :
         have : (0 : ℝ) < n := Nat.cast_pos.mpr hn
         real_log
 
-/-- For `e > 0` and any threshold `t`, eventually `t ≤ n ^ e`. -/
-private theorem eventually_rpow_ge {e : ℝ} (he : 0 < e) (t : ℝ) :
-    ∀ᶠ n : ℕ in atTop, t ≤ (n : ℝ) ^ e :=
-  ((tendsto_rpow_atTop he).comp tendsto_natCast_atTop_atTop).eventually_ge_atTop t
-
 /-- For any `C`, `e < 0`, `t > 0`, eventually `C * n ^ e ≤ t`. -/
 private theorem eventually_mul_rpow_le {C e t : ℝ} (he : e < 0) (ht : 0 < t) :
     ∀ᶠ n : ℕ in atTop, C * (n : ℝ) ^ e ≤ t := by
@@ -452,13 +447,16 @@ private theorem ParamSetup.eventually_stepOK_core :
   have hδ_exp : -S.ε_γ + (S.rPos : ℝ) * (S.δ / 2) < -(S.δ / 2) := by
     cast_nlinarith [h1s, S.hδ_γ, S.hδ_pos, S.hεγ_pos]
   filter_upwards [S.eventually_asympCore,
-    eventually_rpow_ge S.hβ_pos ((2 : ℝ) * (4 : ℝ) ^ d),
-    eventually_rpow_ge (show 0 < 1 - (d : ℝ) * S.βStep by cast_linarith [S.hβ_pos, S.hβ_quarter])
-      (4 * (k : ℝ) * (4 : ℝ) ^ d),
+    ((tendsto_rpow_atTop S.hβ_pos).comp tendsto_natCast_atTop_atTop).eventually_ge_atTop
+      ((2 : ℝ) * (4 : ℝ) ^ d),
+    ((tendsto_rpow_atTop (show 0 < 1 - (d : ℝ) * S.βStep by
+      cast_linarith [S.hβ_pos, S.hβ_quarter])).comp
+      tendsto_natCast_atTop_atTop).eventually_ge_atTop (4 * (k : ℝ) * (4 : ℝ) ^ d),
     eventually_mul_rpow_le (C := 8 * (4 : ℝ) ^ d)
       (e := -(1 - ((d + 1 : ℕ) : ℝ) * S.βStep)) (t := δLayer d ε / 12)
       (by linarith only [S.hβ_quarter]) (by linarith only [S.hδl_pos]),
-    eventually_rpow_ge (show 0 < S.δ / 2 by linarith only [S.hδ_pos]) (S.rPos : ℝ),
+    ((tendsto_rpow_atTop (show 0 < S.δ / 2 by linarith only [S.hδ_pos])).comp
+      tendsto_natCast_atTop_atTop).eventually_ge_atTop (S.rPos : ℝ),
     Cslib.eventually_mul_rpow_le_rpow hδ_exp ((2 : ℝ) ^ (S.rRawMax + S.rPos)),
     eventually_mul_rpow_le (C := 1) (e := -S.ε_γ) (t := ε / 16)
       (by linarith only [S.hεγ_pos]) (by linarith only [S.hε]),
@@ -466,6 +464,7 @@ private theorem ParamSetup.eventually_stepOK_core :
       (e := (((d + 1 : ℕ) : ℝ) * S.βStep) * (k : ℝ) - 1)
       (t := ε / 16) (by linarith only [S.hβ_eta, S.hη₀_half]) (by linarith only [S.hε])] with
     n hCore hN₁ hN₂ hN₃ hN₆ hN₇ hN₂₂ hN₂₃
+  dsimp only [Function.comp_apply] at hN₂ hN₆
   have hn1 := S.hn1 hCore
   have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn1
   refine ⟨hCore, hN₁, ?_,
@@ -1042,7 +1041,8 @@ private theorem weight_concentrates {k : ℕ} {β_tot ε : ℝ} (hk : 2 ≤ k) (
       (by exact_mod_cast (by omega : 8 ≤ 8 * k)))
   refine eventually_atTop.mp ?_
   filter_upwards [eventually_ge_atTop (2 * k),
-    eventually_rpow_ge (show 0 < 1 - β_tot by linarith only [hβ1]) (2 * (k : ℝ) / δ),
+    ((tendsto_rpow_atTop (show 0 < 1 - β_tot by linarith only [hβ1])).comp
+      tendsto_natCast_atTop_atTop).eventually_ge_atTop (2 * (k : ℝ) / δ),
     eventually_mul_rpow_le (C := 5 / δ ^ 2) (e := -(1 - β_tot)) (t := ε / 8)
       (by linarith only [hβ1]) (by positivity)] with n h2k hN₁ hN₂
   have hn1 : 1 ≤ n := by omega

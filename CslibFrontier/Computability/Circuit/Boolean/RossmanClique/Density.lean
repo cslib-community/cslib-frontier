@@ -81,16 +81,15 @@ variable {n : ℕ}
   A.biUnion fun e => e.val.toFinset
 
 /-- The empty edge set has empty vertex support. -/
-@[simp, scoped grind =] theorem verts_empty : verts (∅ : Finset (Edge n)) = ∅ := by
+@[simp] theorem verts_empty : verts (∅ : Finset (Edge n)) = ∅ := by
   simp [verts]
 
 /-- The vertex support of a singleton edge is its pair of endpoints. -/
-@[simp, scoped grind =] theorem verts_singleton (e : Edge n) : verts {e} = e.val.toFinset := by
+@[simp] theorem verts_singleton (e : Edge n) : verts {e} = e.val.toFinset := by
   simp [verts]
 
 /-- Vertex support distributes over union. -/
-@[simp, scoped grind =] theorem verts_union (A B : Finset (Edge n)) :
-    verts (A ∪ B) = verts A ∪ verts B :=
+@[simp] theorem verts_union (A B : Finset (Edge n)) : verts (A ∪ B) = verts A ∪ verts B :=
   Finset.union_biUnion
 
 /-- Vertex support is monotone in the edge set. -/
@@ -98,7 +97,7 @@ theorem verts_mono {A B : Finset (Edge n)} (h : A ⊆ B) : verts A ⊆ verts B :
   biUnion_subset_biUnion_of_subset_left _ h
 
 /-- Every simple edge has exactly `2` endpoints. -/
-@[simp, scoped grind =] theorem card_toFinset_edge (e : Edge n) : e.val.toFinset.card = 2 := by
+@[simp] theorem card_toFinset_edge (e : Edge n) : e.val.toFinset.card = 2 := by
   rcases e with ⟨z, hz⟩
   induction z using Sym2.ind with
   | mk u v =>
@@ -139,7 +138,7 @@ theorem cliqueEdges_mono {X Y : Finset (Fin n)} (h : X ⊆ Y) : cliqueEdges X �
   fun _ he => mem_cliqueEdges.mpr ((mem_cliqueEdges.mp he).trans h)
 
 /-- `cliqueEdges` of the full vertex set is all edges. -/
-@[simp, scoped grind =] theorem cliqueEdges_univ :
+@[simp] theorem cliqueEdges_univ :
     cliqueEdges (univ : Finset (Fin n)) = univ := by
   ext e
   simp
@@ -231,13 +230,9 @@ private theorem two_mul_choose_two_real (m : ℕ) :
 theorem cliqueAlpha_pos {k : ℕ} (hk : 2 ≤ k) : 0 < cliqueAlpha k :=
   div_pos (by norm_num) (by cast_linarith)
 
-scoped grind_pattern cliqueAlpha_pos => cliqueAlpha k
-
 /-- `cliqueAlpha k ≤ 1` for `k ≥ 3`. -/
 theorem cliqueAlpha_le_one {k : ℕ} (hk : 3 ≤ k) : cliqueAlpha k ≤ 1 := by
   rw [cliqueAlpha, div_le_one] <;> cast_linarith
-
-scoped grind_pattern cliqueAlpha_le_one => cliqueAlpha k
 
 /-- Critical threshold balance `cliqueAlpha k * (k.choose 2) = k` for `k ≥ 2`. -/
 theorem cliqueAlpha_mul_choose_two (k : ℕ) (hk : 2 ≤ k) :
@@ -252,8 +247,7 @@ theorem cliqueAlpha_mul_choose_two (k : ℕ) (hk : 2 ≤ k) :
   ((verts A).card : ℝ) - cliqueAlpha k * (A.card : ℝ)
 
 /-- The empty edge set has potential `0`. -/
-@[simp, scoped grind =] theorem potential_empty (k : ℕ) :
-    potential k (∅ : Finset (Edge n)) = 0 := by
+@[simp] theorem potential_empty (k : ℕ) : potential k (∅ : Finset (Edge n)) = 0 := by
   simp [potential]
 
 /-- Every edge set spanning at most `k` vertices has nonnegative potential. -/

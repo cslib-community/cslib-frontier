@@ -98,8 +98,6 @@ theorem widthAt_pos {s : ℕ} (hs : 1 ≤ s) (ℓ : ℕ) : 1 ≤ widthAt s ℓ :
       Nat.mul_pos hs (by omega)
     exact Nat.mul_pos (Nat.succ_pos s) h2
 
-scoped grind_pattern widthAt_pos => widthAt s ℓ
-
 /-- Raw width `rRaw s r` dominates the input width `r` whenever `1 ≤ s`. -/
 private theorem r_le_rRaw {s r : ℕ} (hs : 1 ≤ s) : r ≤ rRaw s r := by
   unfold rRaw
@@ -128,8 +126,6 @@ theorem widthAt_mono {s : ℕ} (hs : 1 ≤ s) {a b : ℕ} (h : a ≤ b) :
 /-- `rPosMax s d` is at least `1` whenever `1 ≤ s`. -/
 theorem rPosMax_pos {s d : ℕ} (hs : 1 ≤ s) : 1 ≤ rPosMax s d :=
   Nat.mul_pos (Nat.succ_pos s) (widthAt_pos hs d)
-
-scoped grind_pattern rPosMax_pos => rPosMax s d
 
 /-- Parameter bundle for a `d`-layer bottom-up approximation run on `n` vertices. -/
 structure ApproxParams where
@@ -201,13 +197,9 @@ theorem ApproxParams.thresh_one_le {P : ApproxParams} (hL : 1 ≤ P.L) (t : ℕ)
     1 ≤ P.thresh t :=
   one_le_pow₀ hL
 
-scoped grind_pattern ApproxParams.thresh_one_le => P.thresh t
-
 theorem ApproxParams.thresh_nonneg {P : ApproxParams} (hL : 1 ≤ P.L) (t : ℕ) :
     0 ≤ P.thresh t :=
   le_trans zero_le_one (one_le_pow₀ hL)
-
-scoped grind_pattern ApproxParams.thresh_nonneg => P.thresh t
 
 /-! ### Section 2: `extendNot`, `ApproxState`, and `stepApproxState` -/
 
@@ -270,16 +262,15 @@ noncomputable def baseApproxState : ApproxState n g where
     (fun _ => SignedPairDNF.const false)
   allGood := true
 
-@[simp, scoped grind =] theorem baseApproxState_level : (baseApproxState prog).level = 0 := by
+@[simp] theorem baseApproxState_level : (baseApproxState prog).level = 0 := by
   unfold baseApproxState
   rfl
 
-@[simp, scoped grind =] theorem baseApproxState_allGood :
-    (baseApproxState prog).allGood = true := by
+@[simp] theorem baseApproxState_allGood : (baseApproxState prog).allGood = true := by
   unfold baseApproxState
   rfl
 
-@[simp, scoped grind =] theorem baseApproxState_wireApprox_input (i : Fin (edgeCount n)) :
+@[simp] theorem baseApproxState_wireApprox_input (i : Fin (edgeCount n)) :
     (baseApproxState prog).wireApprox (.input i) =
       SignedPairDNF.edgeLit ((edgeEquiv n).symm i) := by
   unfold baseApproxState
@@ -456,24 +447,22 @@ noncomputable def stepApproxState (P : ApproxParams) (U U' : Finset (Fin n))
   unfold stepApproxState
   rfl
 
-@[simp, scoped grind =] theorem stepApproxState_allGood_eq_true_iff (P : ApproxParams)
-    (U U' : Finset (Fin n)) (G_ext G_step : Finset (Edge n)) (st : ApproxState n g) :
+@[simp] theorem stepApproxState_allGood_eq_true_iff (P : ApproxParams) (U U' : Finset (Fin n))
+    (G_ext G_step : Finset (Edge n)) (st : ApproxState n g) :
     (stepApproxState prog P U U' G_ext G_step st).allGood = true ↔
       st.allGood = true ∧ StepGood prog P U U' G_step st := by
   open scoped Classical in
   unfold stepApproxState
   simp [Bool.and_eq_true]
 
-@[simp, scoped grind =] theorem stepApproxState_allGood_of_false (P : ApproxParams)
-    (U U' : Finset (Fin n)) (G_ext G_step : Finset (Edge n)) {st : ApproxState n g}
-    (h : st.allGood = false) :
+@[simp] theorem stepApproxState_allGood_of_false (P : ApproxParams) (U U' : Finset (Fin n))
+    (G_ext G_step : Finset (Edge n)) {st : ApproxState n g} (h : st.allGood = false) :
     (stepApproxState prog P U U' G_ext G_step st).allGood = false := by
   unfold stepApproxState
   simp [h]
 
-@[simp, scoped grind =] theorem stepApproxState_wireApprox_input (P : ApproxParams)
-    (U U' : Finset (Fin n)) (G_ext G_step : Finset (Edge n)) (st : ApproxState n g)
-    (i : Fin (edgeCount n)) :
+@[simp] theorem stepApproxState_wireApprox_input (P : ApproxParams) (U U' : Finset (Fin n))
+    (G_ext G_step : Finset (Edge n)) (st : ApproxState n g) (i : Fin (edgeCount n)) :
     (stepApproxState prog P U U' G_ext G_step st).wireApprox (.input i) =
       open scoped Classical in
       if (edgeEquiv n).symm i ∈ cliqueEdges U' then SignedPairDNF.edgeLit ((edgeEquiv n).symm i)
