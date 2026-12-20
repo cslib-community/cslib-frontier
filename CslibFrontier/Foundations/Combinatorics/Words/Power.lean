@@ -14,7 +14,8 @@ public import CslibFrontier.Init
 
 The `p`-th power `u ^ p = u ++ u ++ ⋯ ++ u` of a finite word `u : List α`, with its basic
 normal forms. Shared by the infinite-word developments (Thue–Morse, Fibonacci, Morse–Hedlund,
-Shirshov) and by primitive words.
+Shirshov), by primitive words and conjugacy, and by the noncounting property of star-free
+languages.
 
 ## Main definitions
 
@@ -22,6 +23,8 @@ Shirshov) and by primitive words.
 
 ## Main results
 
+* `Cslib.Combinatorics.Words.wordPow_add`, `Cslib.Combinatorics.Words.wordPow_succ`,
+  `Cslib.Combinatorics.Words.wordPow_succ'`: sums of exponents.
 * `Cslib.Combinatorics.Words.wordPow_length`: `|u ^ p| = p |u|`.
 * `Cslib.Combinatorics.Words.wordPow_mul`: powers of powers, `u ^ (m n) = (u ^ m) ^ n`.
 * `Cslib.Combinatorics.Words.wordPow_map`, `Cslib.Combinatorics.Words.wordPow_flatMap`,
@@ -38,6 +41,27 @@ variable {α β : Type*}
 /-- `p`-fold concatenation `u ^ p = u ++ u ++ ⋯ ++ u` of a finite word `u : List α`. -/
 @[expose] def wordPow (u : List α) (p : ℕ) : List α :=
   (List.replicate p u).flatten
+
+/-- The empty power is the empty word. -/
+theorem wordPow_zero (u : List α) : wordPow u 0 = [] := rfl
+
+/-- The first power of `u` is `u`. -/
+theorem wordPow_one (u : List α) : wordPow u 1 = u := by simp [wordPow]
+
+/-- Every power of the empty word is empty. -/
+theorem wordPow_nil (p : ℕ) : wordPow ([] : List α) p = [] := by simp [wordPow]
+
+/-- Sums of exponents: `u ^ (m + n) = u ^ m u ^ n`. -/
+theorem wordPow_add (u : List α) (m n : ℕ) : wordPow u (m + n) = wordPow u m ++ wordPow u n := by
+  rw [wordPow, List.replicate_add, List.flatten_append]; rfl
+
+/-- `u ^ (p + 1) = u ^ p u`. -/
+theorem wordPow_succ (u : List α) (p : ℕ) : wordPow u (p + 1) = wordPow u p ++ u := by
+  rw [wordPow_add, wordPow_one]
+
+/-- `u ^ (p + 1) = u u ^ p`. -/
+theorem wordPow_succ' (u : List α) (p : ℕ) : wordPow u (p + 1) = u ++ wordPow u p := by
+  rw [Nat.add_comm, wordPow_add, wordPow_one]
 
 /-- Length of a finite word power. -/
 theorem wordPow_length (u : List α) (p : ℕ) : (wordPow u p).length = p * u.length := by
