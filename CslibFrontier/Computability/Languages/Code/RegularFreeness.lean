@@ -18,7 +18,9 @@ Table 9.1 of Jürgensen and Konstantinidis [JurgensenKonstantinidis1997, §9, p.
 classes of prefix codes, suffix codes and infix codes as decidable for regular languages. This
 module proves these three entries: for a finite DFA `M` over a finite alphabet, it is decidable
 whether `M.accepts` is prefix-free, suffix-free or infix-free. These predicates admit
-`{[]}`; for the table's convention of codes in `X⁺`, also require `M.start ∉ M.accept`.
+`{[]}`; for the table's convention of codes in `X⁺`, also require `M.start ∉ M.accept`. The
+source assumes an alphabet with `|X| > 1` [JurgensenKonstantinidis1997, p. 522]; the results here
+hold for every finite alphabet, including empty and unary ones.
 
 Each property fails exactly when some pattern of states can be reached, so the decision
 procedures quantify over the finitely many states and use decidable reachability
