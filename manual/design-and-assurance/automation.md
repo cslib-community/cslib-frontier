@@ -574,21 +574,15 @@ Asymptotic security theorems finish by showing that a concrete advantage or fail
 upper bound as an `ℝ≥0` mirror expression and threading `negligible_of_le`, `NNReal.coe_*` and
 `Pi.add_apply` by hand. The [checked clients](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/NegligibleTactic.lean) cover
 dyadic reciprocals, polynomial and birthday numerators, parameter shifts and scalings, square roots,
-geometric terms, range sums, local `let` definitions, `@[negligible_poly_cert]` and unary
-`ComputableInPolyTime` certificates, `ℝ≥0` and `ℝ` upper bounds (including real-exponent powers),
-and failure diagnostics. To check them, run
+geometric terms, range sums, local `let` definitions, unary `ComputableInPolyTime` certificates,
+`ℝ≥0` and `ℝ` upper bounds, and failure diagnostics. To check them, run
 `lake build CslibFrontierTests.NegligibleTactic --wfail --iofail` from the repository root after
 [setup](../workflows/getting-started.md).
 
 Plain `negligible` normalizes pointwise `Pi` operations, unit fractions `1 / x` and natural-number
-casts, derives `PolynomiallyBounded` facts from local `ℕ → ℕ` `let` bindings and local hypotheses
-matching theorems tagged `@[negligible_poly_cert]` (plus the built-in compatibility bridge for
-unary `ComputableInPolyTime f encUnary encUnary` hypotheses when imported), and runs `fun_prop`
-with `norm_num`, `positivity` and `omega` on side conditions. Registering a custom certificate with
-`@[negligible_poly_cert]` (supporting `local`, `scoped`, and global visibility) validates at
-registration time that the theorem concludes `Cslib.PolynomiallyBounded f`, takes one explicit
-`Prop` hypothesis with a constant predicate head, and determines all non-instance implicit
-parameters from that hypothesis. Through the closure rules in
+casts, derives `PolynomiallyBounded` facts from local `ℕ → ℕ` `let` bindings and unary
+`ComputableInPolyTime f encUnary encUnary` hypotheses in context, and runs `fun_prop` with
+`norm_num`, `positivity` and `omega` on side conditions. Through the closure rules in
 `CslibFrontier.Crypto.Negligible.Dyadic`, it handles `((2 : ℝ≥0) ^ n)⁻¹`, `(1 : ℝ≥0) / 2 ^ n`,
 polynomial and birthday ratios such as `(Q n : ℝ≥0) ^ 2 / (2 * 2 ^ n)` and
 `((Q n).choose 2 : ℝ≥0) / 2 ^ n`, constant scaling and division, `NNReal.sqrt`, geometric powers
@@ -601,8 +595,7 @@ it directly with `negligible using hle` for a pointwise bound `∀ n, …` or
 bounds in `ℝ≥0` (`f n ≤ B n`) and in `ℝ` (`(f n : ℝ) ≤ B n`, including `.toReal` bounds on
 `Game.succProbability`). On a real bound, the tactic applies `negligible_of_coe_le` or
 `negligible_of_eventually_coe_le` and pushes `Real.toNNReal` structurally across sums, products,
-quotients, reciprocals, natural and real-exponent powers (`^` and `Real.rpow` on structurally
-nonnegative bases via `NNReal.coe_rpow`), `Real.sqrt`, `Finset.sum` and casts before invoking
+quotients, reciprocals, natural powers, `Real.sqrt`, `Finset.sum` and casts before invoking
 `fun_prop`.
 
 If the target is not `Cslib.Crypto.Negligible f`, the diagnostic reports the unexpected goal. If

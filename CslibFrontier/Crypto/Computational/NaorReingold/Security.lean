@@ -1291,11 +1291,11 @@ private theorem negligible_naorReingoldHashedGame_of_ideal_le {F : PrimeOrderGro
     hDDH.withSeed (F.computableInPolyTime_linearHashSeedLen houtLen hbound_poly)
   have hstep1_neg := hDDH_seed.negligible_naorReingoldDescGame hinLen
     (isOraclePPTOn_hashedAdvGroup F hinLen houtLen hbound_poly hadversary)
-  negligible using fun n =>
-    (Game.advantage_triangle _ _ _).trans <| add_le_add
-      (advantage_naorReingoldHashedReal_groupIdeal_eq F setup inLen outLen bound adversary n
-        (hbound n)).le
-      (hg_le n)
+  refine negligible_of_le (hstep1_neg.add hg_neg) fun n => ?_
+  game_trans using [le_rfl, hg_le n]
+  rw [advantage_naorReingoldHashedReal_groupIdeal_eq F setup inLen outLen bound adversary n
+    (hbound n)]
+  exact le_rfl
 
 /-- Ideal-key-sampling step, not the cited result: under `F.DDH setup`, when group descriptions on
 `(setup n).support` have polynomially bounded bit-length, `bound` bounds encoded group elements,

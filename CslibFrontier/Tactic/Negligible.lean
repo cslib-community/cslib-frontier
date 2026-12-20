@@ -23,10 +23,10 @@ public meta import Mathlib.Tactic.Positivity
 `PolynomiallyLowerBounded` with comparison against explicit pointwise or eventual upper bounds in
 `ℝ≥0` or `ℝ`.
 
-* `negligible` normalizes local `let` bindings, `@[negligible_poly_cert]` polynomial-bound
-  certificates (including unary `ComputableInPolyTime f encUnary encUnary` hypotheses when
-  imported), `Bool`-indexed `Negligible` hypotheses, pointwise `Pi` operations, and unit fractions
-  `1 / x`, then runs `fun_prop` with arithmetic dischargers (`norm_num`, `positivity`, `omega`).
+* `negligible` normalizes local `let` bindings, unary polynomial-time certificates
+  (`ComputableInPolyTime f encUnary encUnary`), `Bool`-indexed `Negligible` hypotheses, pointwise
+  `Pi` operations, and unit fractions `1 / x`, then runs `fun_prop` with arithmetic dischargers
+  (`norm_num`, `positivity`, `omega`).
 * `negligible [f, g]` (combinable with `using hle` or `eventually hle`) unfolds named wrapper
   definitions in the residual `Negligible` goal before normalization.
 * `negligible using hle` reduces `Negligible f` along a pointwise bound `hle` proving either
@@ -41,8 +41,6 @@ public meta import Mathlib.Tactic.Positivity
 
 * `negligible`: close `Cslib.Crypto.Negligible` goals directly or from a `using` / `eventually`
   upper bound.
-* `negligible_poly_cert`: scoped attribute registering theorems that convert a single explicit
-  local hypothesis into `Cslib.PolynomiallyBounded f`.
 -/
 
 public section
@@ -100,139 +98,13 @@ theorem natCast_mul_ofNat_eq (m k : ℕ) [k.AtLeastTwo] :
     (m : ℝ≥0) * ofNat(k) = ((m * ofNat(k) : ℕ) : ℝ≥0) :=
   (Nat.cast_mul m ofNat(k)).symm
 
-/-- Scoped registry of `@[negligible_poly_cert]` theorems, storing `(premiseHead, declName)` pairs
-indexed by the head constant of each certificate's explicit hypothesis. Tags on `private` theorems
-stay local to their defining module. -/
-private meta initialize polyCertExt :
-    SimpleScopedEnvExtension (Name × Name) (Std.HashMap Name (Array Name)) ←
-  registerSimpleScopedEnvExtension {
-    addEntry := fun table (premiseHead, declName) =>
-      let existing := table.getD premiseHead #[]
-      if existing.contains declName then table
-      else table.insert premiseHead (existing.push declName)
-    initial := {}
-    exportEntry? := fun _ entry =>
-      if isPrivateName entry.2 then ⟨none, none, some entry⟩ else .uniform (some entry)
-  }
+/-- Certificate lemmas deriving `Cslib.PolynomiallyBounded` from local unary polynomial-time
+hypotheses when their module is imported. -/
+private meta def unaryPolyCertificateLemmas : List Name :=
+  [`Turing.MultiTapeTM.ComputableInPolyTime.polynomiallyBounded]
 
-/-- Validate that `declName` has the required `@[negligible_poly_cert]` shape and return its
-`(premiseHead, declName)` entry. -/
-private meta def validatePolyCert (declName : Name) : MetaM (Name × Name) := do
-  let shown := privateToUserName declName
-  let info ← getConstInfo declName
-  unless ← isProp info.type do
-    throwError "`@[negligible_poly_cert]`: `{shown}` must be a proposition, \
-      got:{indentExpr info.type}"
-  forallTelescopeReducing info.type fun xs conclusion => do
-    let conclR := (← whnfR conclusion).consumeMData
-    unless conclR.isAppOfArity ``Cslib.PolynomiallyBounded 1 do
-      throwError "`@[negligible_poly_cert]`: `{shown}` must conclude \
-        `Cslib.PolynomiallyBounded f`, got:{indentExpr conclusion}"
-    let mut explicitBinders : Array Expr := #[]
-    for x in xs do
-      if (← x.fvarId!.getDecl).binderInfo.isExplicit then
-        explicitBinders := explicitBinders.push x
-    unless explicitBinders.size == 1 do
-      throwError "`@[negligible_poly_cert]`: `{shown}` must have exactly one explicit hypothesis, \
-        got {explicitBinders.size} (register unconditional `PolynomiallyBounded` facts with \
-        `@[fun_prop]` instead)"
-    let hypVar := explicitBinders[0]!
-    let hypTy ← inferType hypVar
-    unless ← isProp hypTy do
-      throwError "`@[negligible_poly_cert]`: explicit parameter of `{shown}` must be a `Prop` \
-        hypothesis, got:{indentExpr hypTy}"
-    let hypTyR := (← whnfR hypTy).consumeMData
-    let some premHead := hypTyR.getAppFn.constName?
-      | throwError "`@[negligible_poly_cert]`: hypothesis of `{shown}` must be headed by a \
-          constant predicate, got:{indentExpr hypTy}"
-    if premHead == ``Cslib.PolynomiallyBounded || premHead == ``And ||
-        premHead == ``True || premHead == ``False then
-      throwError "`@[negligible_poly_cert]`: unsupported hypothesis head `{premHead}` on `{shown}`"
-    let mut determined : FVarIdSet := (collectFVars {} hypTyR).fvarSet
-    let mut work : Array FVarId := (collectFVars {} hypTyR).fvarIds
-    let lctx ← getLCtx
-    while !work.isEmpty do
-      let id := work.back!
-      work := work.pop
-      if let some ldecl := lctx.find? id then
-        for nextId in (collectFVars {} ldecl.type).fvarIds do
-          unless determined.contains nextId do
-            determined := determined.insert nextId
-            work := work.push nextId
-    for x in xs do
-      let id := x.fvarId!
-      if id == hypVar.fvarId! then continue
-      let ldecl ← id.getDecl
-      if ldecl.binderInfo.isInstImplicit then continue
-      unless determined.contains id do
-        throwError "`@[negligible_poly_cert]`: parameter `{ldecl.userName}` of `{shown}` is not \
-          determined by hypothesis:{indentExpr hypTy}"
-    return (premHead, declName)
-
-/-- Register a theorem converting a single explicit local hypothesis into
-`Cslib.PolynomiallyBounded f` so `negligible` can harvest it from the local context (including
-inside conjunctions).
-
-A registered theorem must:
-* conclude `Cslib.PolynomiallyBounded f` (up to reducible unfolding),
-* take exactly one explicit `Prop` hypothesis whose head (after reducible unfolding) is a constant
-  predicate (other than `PolynomiallyBounded`, `And`, `True`, or `False`), and
-* determine all non-instance implicit parameters from that hypothesis.
-
-Respects `local`, `scoped`, and global attribute modifiers; tags on `private` theorems remain
-local to their defining module. -/
-syntax (name := negligiblePolyCert) "negligible_poly_cert" : attr
-
-meta initialize registerBuiltinAttribute {
-  name := `negligiblePolyCert
-  descr := "registers a polynomial-boundedness certificate for the `negligible` tactic"
-  applicationTime := .afterTypeChecking
-  add := fun declName stx kind => do
-    unless stx.isOfKind ``negligiblePolyCert do throwUnsupportedSyntax
-    let entry ← withoutExporting <| MetaM.run' <| validatePolyCert declName
-    polyCertExt.add entry kind
-}
-
-/-- Compatibility bridge for `Turing.MultiTapeTM.ComputableInPolyTime.polynomiallyBounded`, whose
-defining module lies outside `CslibFrontier.Tactic.Negligible`'s import boundary. Once that
-theorem is tagged `@[negligible_poly_cert]` at its definition site, this fallback can be removed
-without changing callers. -/
-private meta def legacyPolyCertEntry : Name × Name :=
-  (`Turing.MultiTapeTM.ComputableInPolyTime,
-    `Turing.MultiTapeTM.ComputableInPolyTime.polynomiallyBounded)
-
-/-- Active `@[negligible_poly_cert]` table, merging `legacyPolyCertEntry` when imported and not
-already registered. -/
-private meta def activePolyCertTable : CoreM (Std.HashMap Name (Array Name)) := do
-  let env ← getEnv
-  let mut table := polyCertExt.getState env
-  let (premHead, declName) := legacyPolyCertEntry
-  if env.contains declName then
-    let existing := table.getD premHead #[]
-    if !existing.contains declName then
-      table := table.insert premHead (existing.push declName)
-  return table
-
-/-- Collect sub-proofs inside `tyR` (recursing through `And` without building unused projections)
-whose head predicate has registered `@[negligible_poly_cert]` lemmas in `certTable`. -/
-private meta partial def collectCertCandidates
-    (certTable : Std.HashMap Name (Array Name))
-    (mkProof : MetaM Expr) (tyR : Expr) : MetaM (Array (Expr × Name)) := do
-  let tyC := tyR.consumeMData
-  if let some head := tyC.getAppFn.constName? then
-    if certTable.contains head then
-      return #[(← mkProof, head)]
-  if tyC.isAppOfArity ``And 2 then
-    let l ← collectCertCandidates certTable
-      (do mkAppM ``And.left #[← mkProof]) (← whnfR (tyC.getArg! 0))
-    let r ← collectCertCandidates certTable
-      (do mkAppM ``And.right #[← mkProof]) (← whnfR (tyC.getArg! 1))
-    return l ++ r
-  return #[]
-
-/-- Apply a registered `@[negligible_poly_cert]` lemma `lem` to local hypothesis `h`, if it
-unifies and any instance-implicit parameters synthesize. -/
-private meta def applyPolyCert? (lem : Name) (h : Expr) : MetaM (Option Expr) := do
+/-- Apply a unary polynomial-time certificate lemma `lem` to local hypothesis `h`, if it unifies. -/
+private meta def applyUnaryCertificate? (lem : Name) (h : Expr) : MetaM (Option Expr) := do
   let env ← getEnv
   unless env.contains lem do return none
   let c ← mkConstWithFreshMVarLevels lem
@@ -244,12 +116,6 @@ private meta def applyPolyCert? (lem : Name) (h : Expr) : MetaM (Option Expr) :=
     saved.restore
     return none
   args[i]!.mvarId!.assign h
-  for j in [:args.size] do
-    if j != i && binders[j]!.isInstImplicit then
-      let m ← instantiateMVars args[j]!
-      if m.isMVar then
-        if let .some inst ← trySynthInstance (← inferType m) then
-          m.mvarId!.assign inst
   let pf ← instantiateMVars (mkAppN c args)
   if pf.hasExprMVar then
     saved.restore
@@ -398,20 +264,19 @@ private meta partial def liftNonnegReal? (x : Expr) : MetaM (Option (Expr × Exp
       let hpow ← mkAppM ``NNReal.coe_pow #[u₁, k]
       let hcong ← mkCongrFun (← mkCongrArg x.appFn!.appFn! h₁) k
       return some (u, ← mkEqTrans hpow hcong)
-  if x.isAppOfArity ``HPow.hPow 6 && (x.getArg! 0).isConstOf ``Real &&
-      (x.getArg! 1).isConstOf ``Real then
-    let exp := x.getArg! 5
-    if let some (u₁, h₁) ← liftNonnegReal? (x.getArg! 4) then
+  let rpowParts? : Option (Expr × Expr × Expr) :=
+    if x.isAppOfArity ``HPow.hPow 6 && (x.getArg! 0).isConstOf ``Real &&
+        (x.getArg! 1).isConstOf ``Real then
+      some (x.appFn!.appFn!, x.getArg! 4, x.getArg! 5)
+    else if x.isAppOfArity ``Real.rpow 2 then
+      some (mkConst ``Real.rpow, x.getArg! 0, x.getArg! 1)
+    else
+      none
+  if let some (fn, base, exp) := rpowParts? then
+    if let some (u₁, h₁) ← liftNonnegReal? base then
       let u ← mkAppM ``HPow.hPow #[u₁, exp]
       let hrpow ← mkAppM ``NNReal.coe_rpow #[u₁, exp]
-      let hcong ← mkCongrFun (← mkCongrArg x.appFn!.appFn! h₁) exp
-      return some (u, ← mkEqTrans hrpow hcong)
-  if x.isAppOfArity ``Real.rpow 2 then
-    let exp := x.getArg! 1
-    if let some (u₁, h₁) ← liftNonnegReal? (x.getArg! 0) then
-      let u ← mkAppM ``HPow.hPow #[u₁, exp]
-      let hrpow ← mkAppM ``NNReal.coe_rpow #[u₁, exp]
-      let hcong ← mkCongrFun (← mkCongrArg (mkConst ``Real.rpow) h₁) exp
+      let hcong ← mkCongrFun (← mkCongrArg fn h₁) exp
       return some (u, ← mkEqTrans hrpow hcong)
   if x.isAppOfArity ``Real.sqrt 1 then
     if let some (u₁, h₁) ← liftNonnegReal? x.appArg! then
@@ -501,13 +366,12 @@ private meta def collectTransitiveLetFVars (lctx : LocalContext) (e : Expr) :
             work := work.push nextId
   return visited
 
-/-- Harvest `PolynomiallyBounded` facts from `@[negligible_poly_cert]` hypotheses and
+/-- Harvest `PolynomiallyBounded` facts from local unary `ComputableInPolyTime` hypotheses and
 target-referenced local `ℕ → ℕ` `let` bindings, then unfold remaining numeric `let`s not referenced
 by local `Negligible` hypotheses. -/
 private meta def prepareNegligibleContext : TacticM Unit := withMainContext do
   let mut g ← getMainGoal
   let lctx ← getLCtx
-  let certTable ← activePolyCertTable
   let origTarget ← instantiateMVars (← g.getType)
   let targetFVars ← collectTransitiveLetFVars lctx origTarget
   let mut protectedFVars : FVarIdSet := {}
@@ -551,16 +415,22 @@ private meta def prepareNegligibleContext : TacticM Unit := withMainContext do
             type := tyTrue
             value := mkApp decl.toExpr (mkConst ``Bool.true)
           }
-    if !certTable.isEmpty then
-      let polyCandidates ← collectCertCandidates certTable (pure decl.toExpr) tyR
-      for (cand, head) in polyCandidates do
-        for lem in certTable.getD head #[] do
-          if let some pf ← applyPolyCert? lem cand then
-            let pfTy ← instantiateMVars (← inferType pf)
-            if pfTy.isAppOfArity ``Cslib.PolynomiallyBounded 1 then
-              unless knownPolyFns.any (· == pfTy.appArg!) do
-                newHyps := newHyps.push { userName := `hpoly_cert, type := pfTy, value := pf }
-                knownPolyFns := knownPolyFns.push pfTy.appArg!
+    let mut polyCandidates : Array Expr := #[]
+    if tyR.isAppOf `Turing.MultiTapeTM.ComputableInPolyTime then
+      polyCandidates := polyCandidates.push decl.toExpr
+    else if tyR.isAppOfArity ``And 2 then
+      if (← whnfR (tyR.getArg! 0)).isAppOf `Turing.MultiTapeTM.ComputableInPolyTime then
+        polyCandidates := polyCandidates.push (← mkAppM ``And.left #[decl.toExpr])
+      if (← whnfR (tyR.getArg! 1)).isAppOf `Turing.MultiTapeTM.ComputableInPolyTime then
+        polyCandidates := polyCandidates.push (← mkAppM ``And.right #[decl.toExpr])
+    for cand in polyCandidates do
+      for lem in unaryPolyCertificateLemmas do
+        if let some pf ← applyUnaryCertificate? lem cand then
+          let pfTy ← instantiateMVars (← inferType pf)
+          if pfTy.isAppOfArity ``Cslib.PolynomiallyBounded 1 then
+            unless knownPolyFns.any (· == pfTy.appArg!) do
+              newHyps := newHyps.push { userName := `hpoly_cert, type := pfTy, value := pf }
+              knownPolyFns := knownPolyFns.push pfTy.appArg!
 
   if !newHyps.isEmpty then
     let (_, g') ← g.assertHypotheses newHyps
