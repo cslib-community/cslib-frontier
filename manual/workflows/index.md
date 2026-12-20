@@ -12,7 +12,7 @@ This manual assumes basic Lean familiarity. Its workflows use the current checko
 6. [Audit a UC security claim](uc-tcb-audit.md): the UC Trusted Computing Base, deviation ledger from Canetti (2020), merged construction map and deployment checklist.
 7. [Find and apply a result](finding-results.md): source search, the results inventory, hypotheses and model-specific theorem routes.
 8. [Diagnose proof and build failures](troubleshooting.md): failed automation, missing imports, stale outputs, exhausted file handles and semantic mismatches.
-9. [Contribute and review](contributing.md): placement, source credit, validation, review and upstream coordination.
+9. [Contribute and review](contributing.md): placement, source credit, validation, review and upstream coordination. Use the [one-page preflight checklist](../preflight-checklist.md) right before pushing or opening a PR.
 10. [Coordinate implementation and review](agent-operations.md): participant ownership, isolated work, evidence and review handoffs.
 
 For human direction of agents, use the separate [Agent Operator’s Manual](../AGENT_OPERATORS.md).
