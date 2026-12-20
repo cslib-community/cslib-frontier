@@ -25,8 +25,6 @@ netlist signal over all `2 ^ n` assignments of `n` variables (truth tables,
 ## Main definitions
 
 * `Cslib.Digital.BoolExpr`, `Cslib.Digital.BoolExpr.eval`, `Cslib.Digital.BoolExpr.evalWord`.
-* `Cslib.Digital.BoolExpr.or` (disjunction, with `Cslib.Digital.BoolExpr.eval_or`),
-  `Cslib.Digital.BoolExpr.varsLt`.
 
 ## Main results
 
@@ -70,23 +68,6 @@ def evalWord (L : ℕ) (w : ℕ → ℕ) : BoolExpr → ℕ
   | xor a b => a.evalWord L w ^^^ b.evalWord L w
   | and a b => a.evalWord L w &&& b.evalWord L w
   | not a => (2 ^ L - 1) ^^^ a.evalWord L w
-
-/-- Disjunction, written with negation and conjunction: `!(!a & !b)`. -/
-def or (a b : BoolExpr) : BoolExpr := .not (.and (.not a) (.not b))
-
-/-- The value of a disjunction. -/
-@[simp] theorem eval_or (v : ℕ → Bool) (a b : BoolExpr) :
-    (or a b).eval v = (a.eval v || b.eval v) := by
-  simp only [or, eval]
-  cases a.eval v <;> cases b.eval v <;> rfl
-
-/-- Every variable of the expression is below `n`. -/
-def varsLt (n : ℕ) : BoolExpr → Bool
-  | var k => decide (k < n)
-  | const _ => true
-  | xor a b => a.varsLt n && b.varsLt n
-  | and a b => a.varsLt n && b.varsLt n
-  | not a => a.varsLt n
 
 /-- **Lane `ℓ` of the word is the value on lane `ℓ` of the variables**, for `ℓ < L`. -/
 theorem testBit_evalWord {L ℓ : ℕ} (hℓ : ℓ < L) (w : ℕ → ℕ) (e : BoolExpr) :
