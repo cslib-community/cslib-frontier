@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.Determinant
-public import CslibFrontier.Computability.Circuit.Arithmetic.IntBitSize
+public import CslibFrontier.Computability.Circuit.Arithmetic.KabanetsImpagliazzo.Unrestricted
+public import CslibFrontier.Computability.Circuit.Arithmetic.VP
 public import CslibFrontier.Computability.Circuit.Boolean.DepthClasses
 public import CslibFrontier.Computability.Circuit.Boolean.NaturalProof
 public import CslibFrontier.Computability.Circuit.Boolean.PPoly
@@ -18,49 +19,47 @@ public import CslibFrontier.Computability.Complexity.Classes.Advice
 public import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds.CAPPEquivalence.Defs
 public import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds.WilliamsNCAndPPoly
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin
-public import CslibFrontier.Computability.Complexity.Classes.BPP
 public import CslibFrontier.Computability.Complexity.Classes.EXP
 public import CslibFrontier.Computability.Complexity.Classes.InfinitelyOften
-public import CslibFrontier.Computability.Complexity.Classes.P
+public import CslibFrontier.Computability.Complexity.Classes.NP
 public import CslibFrontier.Computability.Complexity.Classes.RP
 public import CslibFrontier.Crypto.Primitives.PRG.Circuit
 public import Mathlib.Data.List.TFAE
 
-import CslibFrontier.Computability.Circuit.Arithmetic.KabanetsImpagliazzo
 import CslibFrontier.Computability.Circuit.Boolean.NaturalProof.Williams
 import CslibFrontier.Computability.Circuit.Boolean.NaturalProof.WilliamsLowDepth
-import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.NEXPNotACC0
 import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds.CAPPEquivalence
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.NEXPEqEXP
 
 /-!
 # Conditional-Reduction and Circuit-Barrier Atlas for `NEXP` Lower Bounds
 
-This module synthesizes formalized results from five independent subtrees—nondeterministic `CAPP`
-characterizations (`CAPPEquivalence`), exact-SAT algorithm-to-lower-bound bridges
-(`WilliamsNCAndPPoly`), Razborov–Rudich / Williams constructive useful-property characterizations
-(`NaturalProof.Williams`, `NaturalProof.WilliamsLowDepth`), easy-witness collapses
-(`EasyWitness.NEXPEqEXP`), and restricted-model Kabanets–Impagliazzo derandomization
-(`Circuit.Arithmetic.KabanetsImpagliazzo`)—into multi-way `List.TFAE` equivalences and cross-area
-conditional-reduction chains.
+This module synthesizes formalized results across nondeterministic `CAPP` characterizations
+(`CAPPEquivalence`), exact-SAT lower-bound bridges (`WilliamsNCAndPPoly`), Razborov–Rudich /
+Williams constructive useful-property characterizations (`NaturalProof.Williams`,
+`NaturalProof.WilliamsLowDepth`), easy-witness collapses (`EasyWitness.NEXPEqEXP`), and
+unrestricted-constant division-free Kabanets–Impagliazzo derandomization steps
+(`Circuit.Arithmetic.KabanetsImpagliazzo.Unrestricted`) into multi-way `List.TFAE` equivalences
+and cross-area conditional-reduction chains.
 
 ## Proved boundary vs. open regimes
 
 * **Unconditionally proved (`ACC⁰`):** Williams's separation `NEXP ⊄ ACC⁰`
   (`SymAnd.not_forall_NEXP_mem_ACC0`, [Williams2014]) yields an unconditional infinitely-often
   nonempty, `P/O(log N)`-constructive property useful against `ACC⁰`
-  (`exists_useful_ACC0_PWithAdvice_log_unconditional`). The inline `private example` at the end of
-  this module checks that the constructive useful-property interface is unconditionally inhabited
-  at `ACC⁰`.
+  (`exists_useful_ACC0_PWithAdvice_log_unconditional` in `NaturalProof.WilliamsLowDepth`),
+  witnessing that the constructive useful-property interface is unconditionally inhabited at
+  `ACC⁰`.
 * **Open regimes (`TC⁰`, `NCᵏ` for `k ≥ 1`, `⋃ k, NC k`, `P/poly`):** For each of these classes,
-  the theorems below establish exact multi-way equivalences between `NEXP` lower bounds,
+  Section 1 establishes exact multi-way `List.TFAE` equivalences between `NEXP` lower bounds,
   infinitely-often subexponential nondeterministic `±1/12`-`CAPP` with sublinear advice, and
-  `P/O(log N)`-constructive useful properties, and show how fast deterministic SAT algorithms,
-  derandomization (`BPP = P`, `coRP ⊆ NSUBEXP`), or uniform separations (`NEXP ≠ EXP`,
-  `NEXP ≠ MA`) feed directly into both algorithmic and natural-proof consequences.
-  (Formula-level SAT algorithms `HasSuperpolySavingsFormulaSAT` in `WilliamsFormulaPoly` feed into
-  the `k = 1` chain via `hasSuperpolySavingsNCSAT_one_of_fast_FormulaSAT` and
-  `FormulaPoly_eq_NC_one`.)
+  `P/O(log N)`-constructive useful properties. Callers with fast deterministic SAT algorithms
+  (`WilliamsNCAndPPoly`, and at `k = 1` `WilliamsFormulaPoly` via
+  `hasSuperpolySavingsNCSAT_one_of_fast_FormulaSAT` and `FormulaPoly_eq_NC_one`) compose directly
+  with these `List.TFAE` equivalences, while Section 2 records the strongest non-redundant
+  cross-area chains from fast `CircuitSAT` + PRGs, derandomization (`coRP ⊆ NP`,
+  `coRP ⊆ NSUBEXP`), and `NEXP ≠ MA` (which is already implied by `NEXP ≠ EXP` via
+  `MA_subset_SigmaP_two`, `SigmaP_subset_EXP`, and `EXP_subset_NEXP`).
 
 ## Model and scope notes
 
@@ -78,38 +77,40 @@ conditional-reduction chains.
   size-`2 ^ k` distinguishers that exhaustively search the `k`-bit seed space) to invoke the
   Razborov–Rudich barrier [RazborovRudich1997] directly on the constructed
   `P/O(log N)`-constructive property.
-* **Restricted-model Kabanets–Impagliazzo scope:** The algebraic permanent lower-bound disjuncts in
-  `ioSubexpNondetCAPP_and_useful_or_perm_not_subexpIntCircuits_of_BPP_eq_P` and
-  `ioSubexpNondetCAPP_and_useful_or_perm_not_polyIntCircuits_of_coRP_subset_NSUBEXP` inherit the
-  division-free encoded-bit-size integer circuit convention (`HasSubexpBitSizeIntCircuits`,
-  `HasPolyBitSizeIntCircuits`) of `Circuit.Arithmetic.KabanetsImpagliazzo` (charging binary
-  constant bit lengths, without division gates; division-capable `AlgP/poly` and unrestricted
-  `VP ℤ` from `PIT` alone remain open).
+* **Arithmetic-circuit Kabanets–Impagliazzo scope (#16470, #891):** The algebraic permanent
+  lower-bound disjuncts in
+  `ioSubexpNondetCAPP_and_useful_or_perm_not_subexpCircuits_of_coRP_subset_NP` and
+  `ioSubexpNondetCAPP_and_useful_or_perm_notMem_VP_of_coRP_subset_NSUBEXP` are proved via
+  `Circuit.Arithmetic.KabanetsImpagliazzo.Unrestricted` (using large-prime `ModPIT`), yielding
+  unrestricted-constant division-free `ℤ`-circuit lower bounds—
+  `¬ (permFamily ℤ).HasSubexpSizeCircuits` and `permFamily ℤ ∉ VP ℤ`—without charging binary
+  constant bit lengths. These remain restricted-model intermediate steps rather than the full
+  cited theorems: division-capable `AlgP/poly` / unrestricted-constant `VPDiv ℚ`, unrestricted
+  `VP ℤ` from `IntPIT`/`PIT` alone, unrestricted-`VP ℤ` `IntPermanent`, and word-returning
+  permanent-oracle bridges remain open under #16470 and #891.
 
-## Main results
+## Main results (in `Cslib.Complexity.AlgorithmsToLowerBounds`)
 
-* `Cslib.Complexity.AlgorithmsToLowerBounds.tfae_not_NEXP_subset_PPoly`:
+* `tfae_not_NEXP_subset_PPoly`:
   3-way `List.TFAE` bridging `NEXP ⊄ P/poly`, `HasIOSubexpNondetCAPPForPPoly`, and
   `P/O(log N)`-constructive properties useful against `P/poly`.
-* `Cslib.Complexity.AlgorithmsToLowerBounds.tfae_not_NEXP_subset_TC0`:
+* `tfae_not_NEXP_subset_TC0`:
   4-way `List.TFAE` bridging `NEXP ⊄ TC⁰`, `HasIOSubexpNondetCAPPForTC0`,
   `P/O(log N)`-constructive properties useful against `TC⁰`, and non-large / non-natural ones.
-* `Cslib.Complexity.AlgorithmsToLowerBounds.tfae_not_NEXP_subset_NC`:
+* `tfae_not_NEXP_subset_NC`:
   3-way `List.TFAE` for `NCᵏ` (`k ≥ 1`).
-* `Cslib.Complexity.AlgorithmsToLowerBounds.tfae_not_NEXP_subset_iUnion_NC`:
+* `tfae_not_NEXP_subset_iUnion_NC`:
   3-way `List.TFAE` for `NC/poly = ⋃ k, NC k`.
-* `Cslib.Complexity.AlgorithmsToLowerBounds.ioSubexpNondetCAPP_and_useful_PPoly_of_fast_CircuitSAT`,
-  `Cslib.Complexity.AlgorithmsToLowerBounds.ioSubexpNondetCAPP_and_useful_NC_of_fast_NC_SAT`,
-  `Cslib.Complexity.AlgorithmsToLowerBounds.ioSubexpNondetCAPP_and_useful_iUnion_NC_of_fast_NC_SAT`,
-  `Cslib.Complexity.AlgorithmsToLowerBounds.useful_nonLarge_PPoly_of_fast_CircuitSAT_of_prg`:
-  fast deterministic SAT to nondeterministic `CAPP`, constructive useful properties, and
-  PRG-backed Razborov–Rudich non-largeness chains.
-* `ioSubexpNondetCAPP_and_useful_or_perm_not_subexpIntCircuits_of_BPP_eq_P`,
-  `ioSubexpNondetCAPP_and_useful_or_perm_not_polyIntCircuits_of_coRP_subset_NSUBEXP`:
-  restricted-model Kabanets–Impagliazzo × Williams synthesis from `BPP = P` and `coRP ⊆ NSUBEXP`.
-* `Cslib.Complexity.AlgorithmsToLowerBounds.ioSubexpNondetCAPP_and_useful_PPoly_of_NEXP_ne_EXP`,
-  `Cslib.Complexity.AlgorithmsToLowerBounds.ioSubexpNondetCAPP_and_useful_PPoly_of_NEXP_ne_MA`:
-  easy-witness contrapositive synthesis from `NEXP ≠ EXP` and `NEXP ≠ MA`.
+* `useful_nonLarge_PPoly_of_fast_CircuitSAT_of_prg`:
+  fast deterministic `CircuitSAT` plus a subexponentially secure PRG yields a non-large,
+  non-natural `P/O(log N)`-constructive property useful against `P/poly`.
+* `ioSubexpNondetCAPP_and_useful_or_perm_not_subexpCircuits_of_coRP_subset_NP`,
+  `ioSubexpNondetCAPP_and_useful_or_perm_notMem_VP_of_coRP_subset_NSUBEXP`:
+  unrestricted-constant division-free Kabanets–Impagliazzo × Williams synthesis from `coRP ⊆ NP`
+  and `coRP ⊆ NSUBEXP` (#16470 and #891 remain open for division-capable `AlgP/poly` and
+  unrestricted `PIT`-only hypotheses).
+* `ioSubexpNondetCAPP_and_useful_PPoly_of_NEXP_ne_MA`:
+  easy-witness contrapositive synthesis from `NEXP ≠ MA`.
 
 ## References
 
@@ -239,7 +240,7 @@ theorem tfae_not_NEXP_subset_iUnion_NC :
   tfae_three not_NEXP_subset_iUnion_NC_iff_forall_ioSubexpNondetCAPP
     not_NEXP_subset_iUnion_NC_iff_exists_useful_PWithAdvice_log
 
-/-! ### 2. Fast SAT to nondeterministic `CAPP` and constructive useful properties -/
+/-! ### 2. Cross-area conditional-reduction chains -/
 
 private theorem ioSubexpNondetCAPP_and_useful_PPoly_of_sep
     (h : ∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) :
@@ -250,50 +251,6 @@ private theorem ioSubexpNondetCAPP_and_useful_PPoly_of_sep
         ∃ c : ℕ, (truthTableLanguage C : Set (List Bool)) ∈
           PWithAdvice (fun N => c * (Nat.log 2 N + 1)) :=
   ⟨(tfae_not_NEXP_subset_PPoly.out 1 2).mp h, (tfae_not_NEXP_subset_PPoly.out 1 3).mp h⟩
-
-/-- **Fast `CircuitSAT` yields both `P/poly` nondeterministic `CAPP` and a `P/O(log N)`-constructive
-useful property** (combining `WilliamsNCAndPPoly`, `CAPPEquivalence`, and `NaturalProof.Williams`;
-[Williams2010], [Williams2016]). -/
-theorem ioSubexpNondetCAPP_and_useful_PPoly_of_fast_CircuitSAT
-    (hSAT : HasSuperpolySavingsDeMorganSAT) :
-    HasIOSubexpNondetCAPPForPPoly ∧
-      ∃ C : ∀ n, Set (BooleanFunction n),
-        (∃ᶠ n in atTop, (C n).Nonempty) ∧
-        IsUseful PPoly C ∧
-        ∃ c : ℕ, (truthTableLanguage C : Set (List Bool)) ∈
-          PWithAdvice (fun N => c * (Nat.log 2 N + 1)) :=
-  ioSubexpNondetCAPP_and_useful_PPoly_of_sep (exists_mem_NEXP_notMem_PPoly_of_fast_CircuitSAT hSAT)
-
-/-- **Fast `NCᵏ`-`CircuitSAT` (`k ≥ 1`) yields both `NCᵏ` nondeterministic `CAPP` and a
-`P/O(log N)`-constructive property useful against `NCᵏ`** (combining `WilliamsNCAndPPoly`,
-`CAPPEquivalence`, and `NaturalProof.WilliamsLowDepth`; [Williams2010], [Williams2014],
-[Williams2016]). -/
-theorem ioSubexpNondetCAPP_and_useful_NC_of_fast_NC_SAT
-    {k : ℕ} (hk : 1 ≤ k) (hSAT : HasSuperpolySavingsNCSAT k) :
-    HasIOSubexpNondetCAPPForNC k ∧
-      ∃ C : ∀ n, Set (BooleanFunction n),
-        (∃ᶠ n in atTop, (C n).Nonempty) ∧
-        IsUseful (NC k) C ∧
-        ∃ c : ℕ, (truthTableLanguage C : Set (List Bool)) ∈
-          PWithAdvice (fun N => c * (Nat.log 2 N + 1)) :=
-  let hsep := exists_mem_NEXP_notMem_NC_of_fast_NC_SAT hSAT
-  ⟨((tfae_not_NEXP_subset_NC hk).out 1 2).mp hsep, ((tfae_not_NEXP_subset_NC hk).out 1 3).mp hsep⟩
-
-/-- **Fast `NCᵏ`-`CircuitSAT` across all `k ≥ 1` yields levelwise nondeterministic `CAPP` and a
-single `P/O(log N)`-constructive property useful against `⋃ k, NC k`** (strictly stronger than
-applying `ioSubexpNondetCAPP_and_useful_NC_of_fast_NC_SAT` pointwise, since it produces one
-uniform property for the full union `⋃ k, NC k`). -/
-theorem ioSubexpNondetCAPP_and_useful_iUnion_NC_of_fast_NC_SAT
-    (hSAT : ∀ k : ℕ, 1 ≤ k → HasSuperpolySavingsNCSAT k) :
-    (∀ k : ℕ, 1 ≤ k → HasIOSubexpNondetCAPPForNC k) ∧
-      ∃ C : ∀ n, Set (BooleanFunction n),
-        (∃ᶠ n in atTop, (C n).Nonempty) ∧
-        IsUseful (⋃ k, NC k) C ∧
-        ∃ c : ℕ, (truthTableLanguage C : Set (List Bool)) ∈
-          PWithAdvice (fun N => c * (Nat.log 2 N + 1)) :=
-  let hsep := exists_mem_NEXP_notMem_iUnion_NC_of_fast_NC_SAT hSAT
-  ⟨(tfae_not_NEXP_subset_iUnion_NC.out 1 2).mp hsep,
-    (tfae_not_NEXP_subset_iUnion_NC.out 1 3).mp hsep⟩
 
 /-- **Fast `CircuitSAT` plus a subexponentially secure PRG forces a non-large, non-natural
 constructive useful property against `P/poly`** (combining `WilliamsNCAndPPoly` with
@@ -318,34 +275,39 @@ theorem useful_nonLarge_PPoly_of_fast_CircuitSAT_of_prg
     (exists_mem_NEXP_notMem_PPoly_iff_not_subset_PPolyOn.mp
       (exists_mem_NEXP_notMem_PPoly_of_fast_CircuitSAT hSAT))
 
-/-! ### 3. Kabanets–Impagliazzo × Williams derandomization synthesis -/
-
-/-- **Restricted-model Kabanets–Impagliazzo × Williams synthesis (`BPP = P`)**: if
-`BPP encBits = P encBits`, then either `P/poly` admits both infinitely-often subexponential
+/-- **Unrestricted-constant Kabanets–Impagliazzo × Williams synthesis (`coRP ⊆ NP`)**:
+restricted-model intermediate step (division-free `ℤ`-circuits with unrestricted integer constants
+via large-prime `ModPIT`, not the full cited theorem; #16470 and #891 remain open). If
+`coRP encBits ⊆ NP encBits`, then either `P/poly` admits both infinitely-often subexponential
 nondeterministic `CAPP` and an i.o.-nonempty `P/O(log N)`-constructive useful property, or
-`(permFamily ℤ)` has no division-free integer arithmetic circuits of subexponential encoded bit
-size (`HasSubexpBitSizeIntCircuits`). Combines `Circuit.Arithmetic.KabanetsImpagliazzo`
-([KabanetsImpagliazzo2004], [AroraBarak07], restricted to division-free bit-size integer circuits)
-with `tfae_not_NEXP_subset_PPoly` ([ImpagliazzoKabanetsWigderson2002], [Williams2016]). -/
-theorem ioSubexpNondetCAPP_and_useful_or_perm_not_subexpIntCircuits_of_BPP_eq_P
-    (h : BPP encBits = P encBits) :
+`permFamily ℤ` has no division-free integer arithmetic circuits of subexponential gate count
+(`PolynomialFamily.HasSubexpSizeCircuits`). Combines
+`kabanets_impagliazzo_subexp_of_coRP_subset_NP` in `KabanetsImpagliazzo.Unrestricted`
+([KabanetsImpagliazzo2004], [AroraBarak07]) with `tfae_not_NEXP_subset_PPoly`
+([ImpagliazzoKabanetsWigderson2002], [Williams2016]); division-capable `AlgP/poly` and
+unrestricted `IntPIT`/`PIT`-only premises remain open under #16470 and #891. -/
+theorem ioSubexpNondetCAPP_and_useful_or_perm_not_subexpCircuits_of_coRP_subset_NP
+    (h : coRP encBits ⊆ NP encBits) :
     (HasIOSubexpNondetCAPPForPPoly ∧
       ∃ C : ∀ n, Set (BooleanFunction n),
         (∃ᶠ n in atTop, (C n).Nonempty) ∧
         IsUseful PPoly C ∧
         ∃ c : ℕ, (truthTableLanguage C : Set (List Bool)) ∈
           PWithAdvice (fun N => c * (Nat.log 2 N + 1))) ∨
-      ¬ (permFamily ℤ).HasSubexpBitSizeIntCircuits :=
-  (kabanets_impagliazzo_of_BPP_eq_P h).imp_left ioSubexpNondetCAPP_and_useful_PPoly_of_sep
+      ¬ (permFamily ℤ).HasSubexpSizeCircuits :=
+  (kabanets_impagliazzo_subexp_of_coRP_subset_NP h).imp_left
+    ioSubexpNondetCAPP_and_useful_PPoly_of_sep
 
-/-- **Restricted-model Kabanets–Impagliazzo × Williams synthesis (`coRP ⊆ NSUBEXP`)**: if
+/-- **Unrestricted-constant Kabanets–Impagliazzo × Williams synthesis (`coRP ⊆ NSUBEXP`)**:
+restricted-model intermediate step (division-free `ℤ`-circuits with unrestricted integer constants
+via large-prime `ModPIT`, not the full cited theorem; #16470 and #891 remain open). If
 `coRP encBits ⊆ NSUBEXP encBits`, then either `P/poly` admits both infinitely-often subexponential
 nondeterministic `CAPP` and an i.o.-nonempty `P/O(log N)`-constructive useful property, or
-`(permFamily ℤ)` has no division-free integer arithmetic circuits of polynomial encoded bit size
-(`HasPolyBitSizeIntCircuits`). Combines `Circuit.Arithmetic.KabanetsImpagliazzo`
-([KabanetsImpagliazzo2004], [AroraBarak07], restricted to division-free bit-size integer circuits)
-with `tfae_not_NEXP_subset_PPoly` ([ImpagliazzoKabanetsWigderson2002], [Williams2016]). -/
-theorem ioSubexpNondetCAPP_and_useful_or_perm_not_polyIntCircuits_of_coRP_subset_NSUBEXP
+`permFamily ℤ ∉ VP ℤ`. Combines `kabanets_impagliazzo_VP_of_coRP_subset_NSUBEXP` in
+`KabanetsImpagliazzo.Unrestricted` ([KabanetsImpagliazzo2004], [AroraBarak07]) with
+`tfae_not_NEXP_subset_PPoly` ([ImpagliazzoKabanetsWigderson2002], [Williams2016]); division-capable
+`AlgP/poly` and unrestricted `IntPIT`/`PIT`-only premises remain open under #16470 and #891. -/
+theorem ioSubexpNondetCAPP_and_useful_or_perm_notMem_VP_of_coRP_subset_NSUBEXP
     (h : coRP encBits ⊆ NSUBEXP encBits) :
     (HasIOSubexpNondetCAPPForPPoly ∧
       ∃ C : ∀ n, Set (BooleanFunction n),
@@ -353,29 +315,9 @@ theorem ioSubexpNondetCAPP_and_useful_or_perm_not_polyIntCircuits_of_coRP_subset
         IsUseful PPoly C ∧
         ∃ c : ℕ, (truthTableLanguage C : Set (List Bool)) ∈
           PWithAdvice (fun N => c * (Nat.log 2 N + 1))) ∨
-      ¬ (permFamily ℤ).HasPolyBitSizeIntCircuits :=
-  (kabanets_impagliazzo_of_coRP_subset_NSUBEXP h).imp_left
+      permFamily ℤ ∉ VP ℤ :=
+  (kabanets_impagliazzo_VP_of_coRP_subset_NSUBEXP h).imp_left
     ioSubexpNondetCAPP_and_useful_PPoly_of_sep
-
-/-! ### 4. Easy-witness contrapositive synthesis (`NEXP ≠ EXP`, `NEXP ≠ MA`) -/
-
-/-- **Easy-witness contrapositive (`NEXP ≠ EXP`)**: if `NEXP enc ≠ EXP enc` for any instance
-encoding `enc : α ↪ List Bool`, then `P/poly` admits infinitely-often subexponential
-nondeterministic `CAPP` and an i.o.-nonempty `P/O(log N)`-constructive useful property
-(combining `EasyWitness.NEXPEqEXP`, `CAPPEquivalence`, and `NaturalProof.Williams`;
-[ImpagliazzoKabanetsWigderson2002], [Williams2016]). -/
-theorem ioSubexpNondetCAPP_and_useful_PPoly_of_NEXP_ne_EXP
-    {α : Type} {enc : α ↪ List Bool} (h : NEXP enc ≠ EXP enc) :
-    HasIOSubexpNondetCAPPForPPoly ∧
-      ∃ C : ∀ n, Set (BooleanFunction n),
-        (∃ᶠ n in atTop, (C n).Nonempty) ∧
-        IsUseful PPoly C ∧
-        ∃ c : ℕ, (truthTableLanguage C : Set (List Bool)) ∈
-          PWithAdvice (fun N => c * (Nat.log 2 N + 1)) := by
-  refine ioSubexpNondetCAPP_and_useful_PPoly_of_sep ?_
-  by_contra hAll
-  push Not at hAll
-  exact h (NEXP_eq_EXP_of_NEXP_subset_PPoly hAll enc)
 
 /-- **Easy-witness contrapositive (`NEXP ≠ MA`)**: if `NEXP enc ≠ MA enc` for any instance encoding
 `enc : α ↪ List Bool`, then `P/poly` admits infinitely-often subexponential nondeterministic `CAPP`
@@ -394,21 +336,5 @@ theorem ioSubexpNondetCAPP_and_useful_PPoly_of_NEXP_ne_MA
   by_contra hAll
   push Not at hAll
   exact h (NEXP_eq_MA_of_NEXP_subset_PPoly hAll enc)
-
-/-! ### 5. Unconditional `ACC⁰` non-vacuity anchor -/
-
-/- Unconditional non-vacuity check: at the proved `ACC⁰` boundary (`SymAnd.not_forall_NEXP_mem_ACC0`
-and `exists_useful_ACC0_PWithAdvice_log_unconditional`, [Williams2014], [Williams2016]), both
-`NEXP ⊄ ACC⁰` and an i.o.-nonempty `P/O(log N)`-constructive property useful against `ACC⁰` hold
-with zero unproved hypotheses. -/
-private example :
-    (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ ACC0) ∧
-      ∃ C : ∀ n, Set (BooleanFunction n),
-        (∃ᶠ n in atTop, (C n).Nonempty) ∧
-        IsUseful ACC0 C ∧
-        ∃ c : ℕ, (truthTableLanguage C : Set (List Bool)) ∈
-          PWithAdvice (fun N => c * (Nat.log 2 N + 1)) :=
-  ⟨by have h := SymAnd.not_forall_NEXP_mem_ACC0; push Not at h; exact h,
-    exists_useful_ACC0_PWithAdvice_log_unconditional⟩
 
 end Cslib.Complexity.AlgorithmsToLowerBounds
