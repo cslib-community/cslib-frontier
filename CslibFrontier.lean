@@ -14536,6 +14536,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDr
 public import CslibFrontier.Algorithms.PlantedClique.Correctness
 public import CslibFrontier.Crypto.Computational.Kilian.Micali
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.ThrEval.MatrixBoundary
+public import CslibFrontier.Computability.Languages.Code.RegularSolid
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Rays
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnRouting
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeLocalBucketScalars
@@ -16405,6 +16406,7 @@ public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Re
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.PatersonZwick
 public import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.Spread
+public import CslibFrontier.Computability.Languages.Code.RegularSemaphore
 public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Verifier
 public import CslibFrontier.Foundations.Data.MvPolynomial.ParameterDegree
 public import CslibFrontier.Foundations.Combinatorics.Additive.KneserVosperAndMannSchnirelmann.KneserSharpness
