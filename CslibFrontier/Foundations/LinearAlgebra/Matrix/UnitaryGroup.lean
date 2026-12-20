@@ -37,8 +37,8 @@ observables, such as the Pauli matrices and the CNOT gate.
 * `Matrix.IsHermitian.mem_unitaryGroup_of_mul_self`: a Hermitian involution is unitary.
 * `Matrix.mem_unitaryGroup_iff_forall_norm_toEuclideanCLM`: a matrix is unitary iff its action on
   `EuclideanSpace 𝕜 n` preserves the Euclidean norm of every vector.
-* `Matrix.l2_opNorm_le_one_of_mem_unitaryGroup`: every unitary matrix over `𝕜` has `ℓ²` operator
-  norm at most `1`.
+* `Cslib.ForMathlib.Matrix.l2_opNorm_le_one_of_mem_unitaryGroup`: every unitary matrix over `𝕜` has
+  `ℓ²` operator norm at most `1`.
 * `Matrix.mem_unitaryGroup_iff_forall_orthonormal`: a matrix is unitary iff its action on
   `EuclideanSpace 𝕜 n` maps every `n`-indexed orthonormal family to an orthonormal family.
 * `Matrix.mem_unitaryGroup_iff_orthonormal_cols`,
@@ -78,7 +78,8 @@ theorem mem_unitaryGroup_iff_forall_norm_toEuclideanCLM (U : Matrix n n 𝕜) :
 open scoped Matrix.Norms.L2Operator in
 /-- Every unitary matrix over `𝕜` has `ℓ²` operator norm (`Matrix.Norms.L2Operator`) at most
 `1`. -/
-theorem l2_opNorm_le_one_of_mem_unitaryGroup {U : Matrix n n 𝕜} (hU : U ∈ unitaryGroup n 𝕜) :
+theorem _root_.Cslib.ForMathlib.Matrix.l2_opNorm_le_one_of_mem_unitaryGroup
+    {U : Matrix n n 𝕜} (hU : U ∈ unitaryGroup n 𝕜) :
     ‖U‖ ≤ 1 := by
   rw [Matrix.l2_opNorm_def]
   refine ContinuousLinearMap.opNorm_le_bound _ zero_le_one fun v => ?_

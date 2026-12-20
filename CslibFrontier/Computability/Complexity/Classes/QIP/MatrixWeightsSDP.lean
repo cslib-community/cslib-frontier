@@ -189,11 +189,12 @@ theorem l2_opNorm_qip3InitChannelAdjoint_le (V : QIPVerifier 3 VReg MReg)
     ‖qip3InitChannelAdjoint V Y‖ ≤ ‖Y‖ := by
   let V₀ : Matrix (VReg × MReg) (VReg × MReg) ℂ := V.step ⟨0, by decide⟩
   have hV₀_mem : V₀ ∈ unitaryGroup (VReg × MReg) ℂ := (V.step ⟨0, by decide⟩).property
-  have hV₀ : ‖V₀‖ ≤ 1 := Matrix.l2_opNorm_le_one_of_mem_unitaryGroup hV₀_mem
+  have hV₀ : ‖V₀‖ ≤ 1 := Cslib.ForMathlib.Matrix.l2_opNorm_le_one_of_mem_unitaryGroup hV₀_mem
   have hV₀_ct : ‖V₀ᴴ‖ ≤ 1 := by
     change ‖((star (V.step ⟨0, by decide⟩) : unitaryGroup (VReg × MReg) ℂ) :
       Matrix (VReg × MReg) (VReg × MReg) ℂ)‖ ≤ 1
-    exact Matrix.l2_opNorm_le_one_of_mem_unitaryGroup (star (V.step ⟨0, by decide⟩)).property
+    exact Cslib.ForMathlib.Matrix.l2_opNorm_le_one_of_mem_unitaryGroup
+      (star (V.step ⟨0, by decide⟩)).property
   calc ‖qip3InitChannelAdjoint V Y‖
       ≤ ‖V₀ᴴ * (Y ⊗ₖ (1 : Matrix MReg MReg ℂ)) * V₀‖ :=
         l2_opNorm_submatrix_prod_mk_le V.v0 _
@@ -542,7 +543,8 @@ private theorem isHermitian_qip3Channel1 (V : QIPVerifier 3 VReg MReg) {σ : Mat
 
 private theorem l2_opNorm_le_one_of_sq_eq_one {ι : Type*} [Fintype ι] [DecidableEq ι]
     {Y : Matrix ι ι ℂ} (hY : Y.IsHermitian) (hY2 : Y * Y = 1) : ‖Y‖ ≤ 1 :=
-  Matrix.l2_opNorm_le_one_of_mem_unitaryGroup (hY.mem_unitaryGroup_of_mul_self hY2)
+  Cslib.ForMathlib.Matrix.l2_opNorm_le_one_of_mem_unitaryGroup
+    (hY.mem_unitaryGroup_of_mul_self hY2)
 
 /-- `qip3OracleGain` always produces Hermitian matrices with `L2Operator` norm at most `1`. -/
 theorem qip3OracleGain_isHermitian_and_norm_le_one (V : QIPVerifier 3 VReg MReg) (γ : ℝ)

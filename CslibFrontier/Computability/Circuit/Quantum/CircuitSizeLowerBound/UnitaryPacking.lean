@@ -142,7 +142,7 @@ private theorem summable_exp_term (A : Matrix ι ι ℂ) :
     rw [norm_smul, norm_inv, Complex.norm_natCast, div_eq_inv_mul]
     rcases Nat.eq_zero_or_pos n with rfl | hn
     · simp only [Nat.factorial_zero, Nat.cast_one, inv_one, pow_zero, one_mul]
-      exact Matrix.l2_opNorm_le_one_of_mem_unitaryGroup (one_mem _)
+      exact Cslib.ForMathlib.Matrix.l2_opNorm_le_one_of_mem_unitaryGroup (one_mem _)
     · exact mul_le_mul_of_nonneg_left (norm_pow_le' A hn) (by positivity)
   exact Summable.of_norm_bounded (Real.summable_pow_div_factorial ‖A‖) hbound
 
@@ -269,7 +269,7 @@ private theorem norm_exp_I_smul_sub_smul_ge [Nonempty ι] {H₁ H₂ : Matrix ι
     rw [hA_diff] at h
     linarith
   have hU₂_norm : ‖U₂‖ ≤ 1 :=
-    Matrix.l2_opNorm_le_one_of_mem_unitaryGroup (exp_I_smul_mem_unitaryGroup hH₂)
+    Cslib.ForMathlib.Matrix.l2_opNorm_le_one_of_mem_unitaryGroup (exp_I_smul_mem_unitaryGroup hH₂)
   have hcard_pos : (0 : ℝ) < (Fintype.card ι : ℝ) := Nat.cast_pos.2 Fintype.card_pos
   have htr_eq : (U₁ - w • U₂).trace =
       (1 - w) * (Fintype.card ι : ℂ) + (E₁ - E₂).trace + (1 - w) * E₂.trace := by
