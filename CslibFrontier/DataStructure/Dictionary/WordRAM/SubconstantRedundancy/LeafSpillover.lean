@@ -100,9 +100,6 @@ private def mul1x1 (w a b : ℕ) : ℕ × ℕ :=
 private theorem mul1x1GenProg_eq_pure (w a b : ℕ) :
     mul1x1GenProg (w, (a, b)) = pure (mul1x1 w a b) := rfl
 
-private theorem two_pow_two_mul (k : ℕ) : 2 ^ (2 * k) = 2 ^ k * 2 ^ k := by
-  rw [two_mul, Nat.pow_add]
-
 private theorem three_limb_decomp {w a : ℕ} (ha : a < 2 ^ w) :
     let c := (w + 2) / 3
     let maskC := (1 <<< c) - 1
@@ -112,11 +109,13 @@ private theorem three_limb_decomp {w a : ℕ} (ha : a < 2 ^ w) :
   obtain ⟨h0_eq, h0_lt⟩ := Nat.mask_split_pow a c
   obtain ⟨h1_eq, h1_lt⟩ := Nat.mask_split_pow (a >>> c) c
   have ha2_eq : (a >>> c) >>> c = a >>> (2 * c) := by
-    simp only [Nat.shiftRight_eq_div_pow, Nat.div_div_eq_div_mul, ← two_pow_two_mul]
+    simp only [Nat.shiftRight_eq_div_pow, Nat.div_div_eq_div_mul, ← Nat.pow_add, ← two_mul]
   rw [ha2_eq] at h1_eq
   exact ⟨h0_lt, h1_lt,
     Nat.shiftRight_eq_div_pow a (2 * c) ▸ Nat.div_lt_of_lt_mul (by nat_log),
-    by rw [two_pow_two_mul]; linear_combination -h0_eq - h1_eq * 2 ^ c⟩
+    by
+      rw [show 2 ^ (2 * c) = 2 ^ c * 2 ^ c by rw [two_mul, Nat.pow_add]]
+      linear_combination -h0_eq - h1_eq * 2 ^ c⟩
 
 private theorem mul1x1_spec {w a b : ℕ} (hw : 11 ≤ w) (ha : a < 2 ^ w) (hb : b < 2 ^ w) :
     (mul1x1 w a b).1 + (mul1x1 w a b).2 * 2 ^ w = a * b ∧
@@ -151,7 +150,8 @@ private theorem mul1x1_spec {w a b : ℕ} (hw : 11 ≤ w) (ha : a < 2 ^ w) (hb :
       ((d₂ >>> r) + ((s₃ &&& maskC) <<< (c - r)) + (s₄ <<< (2 * c - r))) * 2 ^ w = a * b := by
     have hcols : a * b = (s₀ &&& maskC) + (s₁ &&& maskC) * 2 ^ c + d₂ * 2 ^ (2 * c) +
         (s₃ &&& maskC) * 2 ^ (3 * c) + s₄ * 2 ^ (4 * c) := by
-      rw [ha_eq, hb_eq, two_pow_two_mul, ← sq, Nat.mul_comm 3 c, Nat.mul_comm 4 c,
+      rw [ha_eq, hb_eq, show 2 ^ (2 * c) = 2 ^ c * 2 ^ c by rw [two_mul, Nat.pow_add],
+        ← sq, Nat.mul_comm 3 c, Nat.mul_comm 4 c,
         pow_mul, pow_mul]
       generalize 2 ^ c = B at hs0_eq hs1_eq hs2_eq hs3_eq ⊢
       linear_combination -hs0_eq - hs1_eq * B - hs2_eq * B ^ 2 - hs3_eq * B ^ 3
@@ -177,15 +177,16 @@ private theorem mul1x1_col_bounds {w c a₀ a₁ a₂ b₀ b₁ b₂ : ℕ} (hc 
   intro s₀ s₁ s₂ s₃
   have h4_2c : 4 * 2 ^ (2 * c) < 2 ^ w := by nat_log
   have h4c : 4 * 2 ^ c ≤ 2 ^ (2 * c) := by nat_log
-  have hmul {x y : ℕ} (hx : x < 2 ^ c) (hy : y < 2 ^ c) : x * y < 2 ^ (2 * c) :=
-    two_pow_two_mul c ▸ Nat.mul_lt_mul'' hx hy
+  have hmul {x y : ℕ} (hx : x < 2 ^ c) (hy : y < 2 ^ c) : x * y < 2 ^ (2 * c) := by
+    rw [two_mul, Nat.pow_add]
+    exact Nat.mul_lt_mul'' hx hy
   have hadd {x y k : ℕ} (hx : x < k * 2 ^ (2 * c)) (hy : y < 2 ^ (2 * c)) :
       x + y < (k + 1) * 2 ^ (2 * c) :=
     (Nat.succ_mul k _).symm ▸ Nat.add_lt_add hx hy
   have hcarry {k s : ℕ} (hk : k ≤ 4) (hs : s < k * 2 ^ (2 * c)) : s >>> c < 2 ^ (2 * c) :=
     Nat.shiftRight_eq_div_pow s c ▸ (Nat.div_lt_of_lt_mul ((hs.trans_le
       (Nat.mul_le_mul_right _ hk)).trans_eq (by
-        rw [two_pow_two_mul]
+        rw [two_mul, Nat.pow_add]
         ring))).trans_le h4c
   have hfin {k s : ℕ} (hk : k ≤ 4) (hs : s < k * 2 ^ (2 * c)) : s < 2 ^ w :=
     (hs.trans_le (Nat.mul_le_mul_right _ hk)).trans h4_2c
@@ -307,8 +308,9 @@ private theorem barrettMu_bounds (w V : ℕ) :
   unfold barrettMuLo barrettMuHi
   by_cases h2 : 2 ≤ V
   · simp only [h2, ↓reduceIte]
-    have hmu : 2 ^ (2 * w) / V < 2 ^ w * 2 ^ w :=
-      two_pow_two_mul w ▸ Nat.div_lt_self (Nat.two_pow_pos _) (by omega)
+    have hmu : 2 ^ (2 * w) / V < 2 ^ w * 2 ^ w := by
+      rw [← Nat.pow_add, ← two_mul]
+      exact Nat.div_lt_self (Nat.two_pow_pos _) (by omega)
     exact ⟨Nat.mod_lt _ (Nat.two_pow_pos _), Nat.div_lt_of_lt_mul hmu,
       fun _ => Nat.mul_comm _ (2 ^ w) ▸ Nat.mod_add_div _ _⟩
   · simp [h2]
@@ -329,8 +331,9 @@ private theorem barrett_approx {w V P : ℕ} (hVw : V < 2 ^ w) (hP : P < V * 2 ^
     Nat.le_of_lt_succ ((Nat.mul_lt_mul_right (Nat.two_pow_pos (2 * w))).mp ?_)⟩
   · exact (Nat.mul_lt_mul_of_pos_right (Nat.lt_mul_div_succ P hV1) hmu_pos).trans_le
       ((by ring : V * (q + 1) * μ = V * μ * (q + 1)) ▸ Nat.mul_le_mul_right _ (Nat.mul_div_le _ _))
-  · have hqr : q * (2 ^ (2 * w) % V) < 2 ^ (2 * w) :=
-      two_pow_two_mul w ▸ Nat.mul_lt_mul'' (Nat.div_lt_of_lt_mul hP) ((Nat.mod_lt _ hV1).trans hVw)
+  · have hqr : q * (2 ^ (2 * w) % V) < 2 ^ (2 * w) := by
+      rw [two_mul, Nat.pow_add]
+      exact Nat.mul_lt_mul'' (Nat.div_lt_of_lt_mul hP) ((Nat.mod_lt _ hV1).trans hVw)
     have hPμ : V * q * μ ≤ P * μ := Nat.mul_le_mul_right μ (Nat.mul_div_le P V)
     have hEst : P * μ < (qEst + 1) * 2 ^ (2 * w) :=
       Nat.mul_comm (2 ^ (2 * w)) _ ▸ Nat.lt_mul_div_succ (P * μ) (Nat.two_pow_pos (2 * w))
@@ -369,7 +372,7 @@ private theorem barrettQuotEst_spec {w V pLo pHi : ℕ} (hw : 11 ≤ w) (h2V : 2
       (by rw [Nat.mul_comm V, Nat.mul_assoc]; exact Nat.mul_le_mul_left _ (Nat.mul_div_le _ _))
   have hp3_lt : pHi * barrettMuHi w V < 2 ^ w :=
     (Nat.mul_lt_mul_right (Nat.two_pow_pos _)).mp ((by
-      rw [← hmu, two_pow_two_mul, show pHi * barrettMuHi w V * (2 ^ w * 2 ^ w) =
+      rw [← hmu, two_mul, Nat.pow_add, show pHi * barrettMuHi w V * (2 ^ w * 2 ^ w) =
         (pHi * 2 ^ w) * (barrettMuHi w V * 2 ^ w) by ring]
       exact Nat.mul_le_mul (Nat.le_add_left _ _) (Nat.le_add_left _ _) :
       (pHi * barrettMuHi w V) * 2 ^ (2 * w) ≤ (pLo + pHi * 2 ^ w) * (2 ^ (2 * w) / V)).trans_lt
@@ -380,7 +383,7 @@ private theorem barrettQuotEst_spec {w V pLo pHi : ℕ} (hw : 11 ≤ w) (h2V : 2
     simpa only [hhi0, zero_mul, add_zero] using hp3_full
   have hfull : (pLo + pHi * 2 ^ w) * (2 ^ (2 * w) / V) =
       ((mul1x1 w pLo (barrettMuLo w V)).1 + ac2.1 * 2 ^ w) + qEst * 2 ^ (2 * w) := by
-    rw [← hmu, two_pow_two_mul]
+    rw [← hmu, two_mul, Nat.pow_add]
     dsimp only [qEst, barrettQuotEst]
     linear_combination -hp0 - hp1 * 2 ^ w - hp2 * 2 ^ w - hp3 * (2 ^ w * 2 ^ w) -
       hac1.1 * 2 ^ w - hac2.1 * 2 ^ w
@@ -561,14 +564,15 @@ private theorem joinTwoWordAt_spec {w mSp : ℕ} {sw : LeafSpillWord}
     exact ⟨heq, by
         rw [Nat.shiftLeft_eq _ mSp, Nat.mul_comm _ (2 ^ mSp)]
         simpa only [show mSp + (w - mSp) = w by omega] using Nat.add_two_pow_mul_lt hlo hk_lt,
-      hi_lt_of_add_mul_two_pow_lt (heq.trans_lt (two_pow_two_mul w ▸ hx_lt))⟩
+      hi_lt_of_add_mul_two_pow_lt (heq.trans_lt (by rwa [two_mul, Nat.pow_add] at hx_lt))⟩
   · rw [ite_eq_right hlt_w, Nat.shiftLeft_eq]
     rw [Nat.min_eq_right (by omega)] at hlo
     have heq : sw.mLo + (sw.mHi + sw.spill * 2 ^ (mSp - w)) * 2 ^ w =
         sw.spill * 2 ^ mSp + (sw.mLo + sw.mHi * 2 ^ w) := by
       rw [← pow_sub_mul_pow 2 (by omega : w ≤ mSp)]
       ring
-    exact ⟨heq, hlo, hi_lt_of_add_mul_two_pow_lt (heq.trans_lt (two_pow_two_mul w ▸ hx_lt))⟩
+    exact ⟨heq, hlo, hi_lt_of_add_mul_two_pow_lt (heq.trans_lt (by
+      rwa [two_mul, Nat.pow_add] at hx_lt))⟩
 
 private theorem realizes_joinTwoWordAtGen :
     Realizes .exact joinTwoWordAtGenProg WordEncoding.encode WordEncoding.encode
@@ -769,7 +773,7 @@ theorem realizes_unpackLeafSpilloverGen :
     | (rw [Nat.one_shiftLeft]
        exact Nat.pow_lt_pow_right Nat.one_lt_two (by omega))
     | (have hx_2w : sw.spill * 2 ^ sp.memBits + (sw.mLo + sw.mHi * 2 ^ sp.w) < 2 ^ (2 * sp.w) :=
-         hx_V.trans_le (two_pow_two_mul sp.w ▸ Nat.mul_le_mul_right _ hV.le)
+         hx_V.trans_le (by rw [two_mul, Nat.pow_add]; exact Nat.mul_le_mul_right _ hV.le)
        obtain ⟨hjn_eq, hjn_lo, _⟩ := joinTwoWordAt_spec hlo hhi hx_2w
        first
        | omega
@@ -832,8 +836,9 @@ theorem unpackLeafSpilloverGenProg_eq_pure {w : ℕ} {sw : LeafSpillWord} {sp : 
     unpackLeafSpilloverGenProg (sp, sw) = pure (x / sp.valBound, x % sp.valBound) := by
   intro x
   obtain ⟨rfl, hw, hmuLo, hmuHi, _, hlo, hhi, hx_V⟩ := hpre
-  obtain ⟨hjn_eq, hjn_lo, _⟩ := joinTwoWordAt_spec hlo hhi
-    (hx_V.trans_le (two_pow_two_mul sp.w ▸ Nat.mul_le_mul_right _ hV.le))
+  obtain ⟨hjn_eq, hjn_lo, _⟩ := joinTwoWordAt_spec hlo hhi (hx_V.trans_le (by
+    rw [two_mul, Nat.pow_add]
+    exact Nat.mul_le_mul_right _ hV.le))
   dsimp only [unpackLeafSpilloverGenProg]
   rw [hmuLo, hmuHi, joinTwoWordAtGenProg_eq_pure, pure_bind]
   by_cases h1 : sp.valBound ≤ 1
@@ -873,8 +878,10 @@ theorem memBits_lt_of_lt_two_pow {X r_sp k : ℕ} (hk : 1 ≤ k) (hX : X < 2 ^ k
 
 private theorem memBits_lt_two_mul_w {w Q V n' : ℕ} (hw : 1 ≤ w) (hQw : Q ≤ 2 ^ w)
     (hVw : V < 2 ^ w) : Spillover.memBits (Q * V) n' < 2 * w :=
-  memBits_lt_of_lt_two_pow (by omega) (two_pow_two_mul w ▸
-    (Nat.mul_le_mul_right V hQw).trans_lt (Nat.mul_lt_mul_of_pos_left hVw (Nat.two_pow_pos w)))
+  memBits_lt_of_lt_two_pow (by omega) (by
+    rw [two_mul, Nat.pow_add]
+    exact (Nat.mul_le_mul_right V hQw).trans_lt
+      (Nat.mul_lt_mul_of_pos_left hVw (Nat.two_pow_pos w)))
 
 /-- `Memory.FramedTriple` specification for `packLeafSpilloverGenProg`, proving zero memory cost,
 `PackLeafSpilloverPre`, exact agreement with `Spillover.encode`, and word-split bounds. -/

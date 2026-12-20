@@ -97,9 +97,6 @@ open Finset
 @[expose] def decodeRelocOp (n' raw : ℕ) : ℕ × ℕ × ℕ :=
   (raw % 4, (raw / 4) % n', (raw / 4) / n')
 
-private theorem slot2_lt {a b A B : ℕ} (ha : a < A) (hb : b < B) : a * B + b < A * B :=
-  Nat.mul_comm a B ▸ Nat.mul_add_lt_mul_of_lt_of_lt ha hb
-
 /-- `decodeRelocOp` is a left inverse of `encodeRelocOp` for valid `op < 4` and `src < n'`. -/
 theorem decode_encodeRelocOp {n' op src dst : ℕ} (hop : op < 4) (hsrc : src < n') :
     decodeRelocOp n' (encodeRelocOp n' op src dst) = (op, src, dst) := by
@@ -311,14 +308,18 @@ theorem MinimapTransRep.congr {e : MinimapEnv} {l : MinimapReplaceLayout}
     have := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := width) h2
     exact heq _ _ (by omega) (by omega)
   refine { h with trans_eq := fun subIdx rOld xNew hxNew => ?_ }
-  have hrow := slot2_lt (slot2_lt subIdx.isLt rOld.isLt) xNew.isLt
+  have hrow : (subIdx.val * e.nLeaf + rOld.val) * e.uLeaf + xNew.val <
+      e.uLeaf.choose e.nLeaf * e.nLeaf * e.uLeaf :=
+    Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt
+      (Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt subIdx.isLt rOld.isLt) xNew.isLt
   have ho1 := h.transSubOff_eq
   have ho2 := h.transMetaOff_eq
   have ho3 := h.relocOff_eq
   have hts := hrd l.transSubOff l.subBits (by omega) hrow (by omega)
   have htm := hrd l.transMetaOff (3 * l.slotBits) (by omega) hrow (by omega)
   have hcode (t : ℕ) (ht : t < 2 * e.nLeaf) :=
-    hrd l.relocOff (2 + 2 * l.slotBits) (by omega) (slot2_lt hrow ht) (by omega)
+    hrd l.relocOff (2 + 2 * l.slotBits) (by omega)
+      (Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hrow ht) (by omega)
   obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := h.trans_eq subIdx rOld xNew hxNew
   dsimp only at h1 h2 h3 h4 h5 h6 h7 ⊢
   rw [hts, htm]
@@ -1125,8 +1126,11 @@ private theorem trans_row_offs_lt {totalBits subIdx rOld xNew : ℕ} {e : Minima
     l.transSubOff + row * l.subBits < totalBits ∧
     l.transMetaOff + row * (3 * l.slotBits) < totalBits := by
   intro row
-  have hrow : row < e.uLeaf.choose e.nLeaf * e.nLeaf * e.uLeaf :=
-    slot2_lt (slot2_lt hsub hrOld) hxNew
+  have hrow : row < e.uLeaf.choose e.nLeaf * e.nLeaf * e.uLeaf := by
+    have h1 : subIdx * e.nLeaf + rOld < e.uLeaf.choose e.nLeaf * e.nLeaf :=
+      Nat.mul_comm (subIdx : ℕ) e.nLeaf ▸ Nat.mul_add_lt_mul_of_lt_of_lt hsub hrOld
+    dsimp only [row]
+    exact Nat.mul_comm (subIdx * e.nLeaf + rOld) e.uLeaf ▸ Nat.mul_add_lt_mul_of_lt_of_lt h1 hxNew
   have h1 := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := l.subBits) hrow
   have h2 := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := 3 * l.slotBits) hrow
   dsimp only [mmTablesEndOff, mmRelocOff, mmTransMetaOff] at htab_bd htmo
@@ -1911,8 +1915,13 @@ private theorem replaceAux_of_valid (hc : LeafCtxValid w totalBits Q V ctx.leaf 
       (Minimap.activeSet_eq_headerEquiv_symm enc).symm))
     (orderEmbOfFin_activeSet_eq hxOld) hxOld hxNew (repS'_card hxOld hxNew)
   have hrow_lt : repRow (xNew := xNew) hxOld <
-      ctx.leaf.env.uLeaf.choose ctx.leaf.env.nLeaf * ctx.leaf.env.nLeaf * ctx.leaf.env.uLeaf :=
-    slot2_lt (slot2_lt (repSubIdx enc).isLt (repROld hxOld).isLt) xNew.isLt
+      ctx.leaf.env.uLeaf.choose ctx.leaf.env.nLeaf * ctx.leaf.env.nLeaf * ctx.leaf.env.uLeaf := by
+    have h1 : (repSubIdx enc).val * ctx.leaf.env.nLeaf + (repROld hxOld).val <
+        ctx.leaf.env.uLeaf.choose ctx.leaf.env.nLeaf * ctx.leaf.env.nLeaf :=
+      Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt (repSubIdx enc).isLt (repROld hxOld).isLt
+    dsimp only [repRow]
+    exact Nat.mul_comm ((repSubIdx enc).val * ctx.leaf.env.nLeaf + (repROld hxOld).val)
+      ctx.leaf.env.uLeaf ▸ Nat.mul_add_lt_mul_of_lt_of_lt h1 xNew.isLt
   have hrow_end : ctx.layout.relocOff + (repRow (xNew := xNew) hxOld * (2 * ctx.leaf.env.nLeaf) +
         2 * ctx.leaf.env.nLeaf) * (2 + 2 * ctx.layout.slotBits) ≤
       mmTablesEndOff ctx.leaf.env ctx.layout := by

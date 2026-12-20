@@ -64,10 +64,6 @@ private theorem sum_range_add_le (f : ℕ → ℕ) {ℓ N : ℕ} (h : ℓ < N) :
     (∑ j ∈ Finset.range ℓ, f j) + f ℓ ≤ ∑ j ∈ Finset.range N, f j :=
   Finset.sum_range_succ f ℓ ▸ Finset.sum_le_sum_of_subset (Finset.range_mono h)
 
-private theorem slot2_lt {i A j B : ℕ} (hi : i < A) (hj : j < B) : i * B + j < A * B := by
-  have := StrideOmega.mul_add_le_of_lt (s := B) hi
-  omega
-
 private theorem read_slot {base off i A s w lo hi : ℕ} {mem mem' : ℕ → ℕ}
     (hread : ∀ o wd, lo ≤ o → o + wd ≤ hi →
       readBitsAt base o wd w mem' = readBitsAt base o wd w mem)
@@ -102,14 +98,6 @@ private theorem le_workTmpHdrOff (P : TreeSchedule) :
   have h11 : elemTabOffOf P ≤ workTmpHdrOffOf P :=
     (Nat.le_add_right _ _).trans ((Nat.le_add_right _ _).trans ((Nat.le_add_right _ _).trans h10))
   exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, (Nat.le_add_right _ _).trans h11⟩
-
-private theorem workTmpHdrOff_lt_forestBitOff (P : TreeSchedule) :
-    workTmpHdrOffOf P < forestBitOffOf P := by
-  have hhb : 1 ≤ leafHdrBits P := le_max_left 1 _
-  dsimp only [forestBitOffOf, workRKeysOffOf, workRootOverflowSlotsOffOf, workRootOverflowCntOffOf,
-    workBridgeSeedOffOf, workRootPrefOffOf, workBucketCntOffOf, workSubtreeItemsOffOf,
-    workRadixCntOffOf, workRadixTmpOffOf, workRadixArrOffOf, workPathOffOf]
-  omega
 
 private theorem canonical_seed_widths_le_w {U V n R p_min q_min p_max q_max w : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) (hU : U ≤ 2 ^ w) :
@@ -230,10 +218,12 @@ private theorem congrTreeMemRep_root {U V n R p_min q_min p_max q_max w base : �
     read_slot hread (show 2 * u₁ + 1 < 2 * fe.numRoots by omega) le_rfl (by wram_omega)
   have hkey (u₁ : ℕ) (hu : u₁ < fe.numRoots) (idx : ℕ) (hidx : idx < fe.tableCap1) :
       readRootKey fe mem' u₁ idx = readRootKey fe mem u₁ idx :=
-    read_slot hread (slot2_lt hu hidx) (by wram_omega) (by wram_omega)
+    read_slot hread (Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hu hidx)
+      (by wram_omega) (by wram_omega)
   have hquot (u₁ : ℕ) (hu : u₁ < fe.numRoots) (idx : ℕ) (hidx : idx < fe.tableCap1) :
       readRootQuot fe mem' u₁ idx = readRootQuot fe mem u₁ idx :=
-    read_slot hread (slot2_lt hu hidx) (by wram_omega) (by wram_omega)
+    read_slot hread (Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hu hidx)
+      (by wram_omega) (by wram_omega)
   have hslice (u₁ : ℕ) (hu : u₁ < fe.numRoots) :=
     extractBTreeSlice_congr (e := rootSliceEnv fe u₁) (nSlice := fe.nSlice)
       (mem := mem) (mem' := mem') fun off width hlo hhi => by
@@ -388,7 +378,7 @@ private theorem congrTreeMemRep_leaf {U V n R p_min q_min p_max q_max w base : �
       readLeafSlotVal tl.mm.streamBase (leafSlotsBitOff tl u.val + b.val * tl.sp.memBits)
         tl.sp.memBits tl.mm.w mem := by
     have hmul := StrideOmega.mul_add_le_of_lt (s := Spillover.memBits (leafX P) (leafN P))
-      (slot2_lt u.isLt b.isLt)
+      (Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt u.isLt b.isLt)
     rw [Nat.add_mul, Nat.mul_assoc, Nat.mul_assoc] at hmul
     set sOff := leafSlotsBitOff tl u.val + b.val * tl.sp.memBits
     have hbd : forestBitOffOf (canonicalSchedule h) ≤ sOff ∧
@@ -446,7 +436,8 @@ private theorem congrTreeMemRep_prefix_tables {U V n R p_min q_min p_max q_max w
       dsimp only [P, tl, canonicalTreeLayout] at hsc_le htab_le ⊢
       omega)).trans hrep.padCard_eq.2⟩
   refine hrep.schemeExtracted.symm ▸ funext fun a => extractPerm_congr fun k => ?_
-  have hmul := StrideOmega.mul_add_le_of_lt (s := schemeElemBitsOf P) (slot2_lt a.isLt k.isLt)
+  have hmul := StrideOmega.mul_add_le_of_lt (s := schemeElemBitsOf P)
+    (Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt a.isLt k.isLt)
   rw [Nat.add_mul, Nat.mul_assoc, Nat.mul_assoc] at hmul
   exact hrba_pre _ _ (by
     dsimp only [P, tl, canonicalTreeLayout, leafU, leafN, mmTabBitOffOf] at hmul htab_le ⊢
@@ -588,7 +579,13 @@ private example :
   let P := canonicalSchedule hreg
   let tl := canonicalTreeLayout hreg w 0
   have hw_pos : 0 < w := by omega
-  have hws_lt : workTmpHdrOffOf P < forestBitOffOf P := workTmpHdrOff_lt_forestBitOff P
+  have hws_lt : workTmpHdrOffOf P < forestBitOffOf P := by
+    have hhb : 1 ≤ leafHdrBits P := le_max_left 1 _
+    dsimp only [forestBitOffOf, workRKeysOffOf, workRootOverflowSlotsOffOf,
+      workRootOverflowCntOffOf, workBridgeSeedOffOf, workRootPrefOffOf, workBucketCntOffOf,
+      workSubtreeItemsOffOf, workRadixCntOffOf, workRadixTmpOffOf, workRadixArrOffOf,
+      workPathOffOf]
+    omega
   refine ⟨2 ^ (2 * L), 2, 2 ^ L, 2 ^ L, w, 0, hreg, hU_le, hws_lt,
     fun scheme st padCard mem hrep => ?_⟩
   have hclmul : ClmulTabRep tl.dfs.sc.clmulBase (clmulChunkBits P.cap) w
