@@ -348,17 +348,6 @@ private theorem paddedBdInv_run_posBd {n : ℕ} (hne : 1 ≤ n) (q : State) (pos
   · exact ⟨by omega, by simp [h2], by omega⟩
   · exact ⟨by omega, by omega, by omega⟩
 
-private theorem apply_paddedBoundary_noop {input : List Bool}
-    {c : Cfg K Bool (PaddedBdState State) input} (q' : PaddedBdState State) :
-    Action.apply (Action.mk (k := K) (Symbol := Bool) 0 (fun _ => (none, 0)) none (some q')) c =
-      Cfg.mk (some q') c.inputPos c.workTapes c.workTapePos c.output := by
-  refine Cfg.ext rfl (by simp [Action.apply_inputPos]) ?_ ?_ (by simp [Action.apply_output])
-  · funext i z
-    rw [Action.apply_workTapes_eq_ite]
-    simp
-  · funext i
-    simp [Action.apply_workTapePos]
-
 /-- Once `paddedBoundaryTM M` enters `.halt ans bd`, every subsequent step fixes the
 configuration. -/
 private theorem paddedBoundaryTM_halt_runFrom (M : MultiTapeTM K Bool State) {input : List Bool}
@@ -366,9 +355,10 @@ private theorem paddedBoundaryTM_halt_runFrom (M : MultiTapeTM K Bool State) {in
     (hst : c.state = some (.halt ans bd)) (m : ℕ) :
     (paddedBoundaryTM M).runFrom c m = c := by
   have hstep : (paddedBoundaryTM M).step c = c := by
-    rw [step_of_state hst, paddedBoundaryTM_tr, paddedBoundaryTr, apply_paddedBoundary_noop]
-    cases c
-    simpa using hst.symm
+    rw [step_of_state hst, paddedBoundaryTM_tr, paddedBoundaryTr]
+    exact (Action.apply_idle _ c).trans (by
+      cases c
+      simpa [Cfg.withState] using hst.symm)
   induction m with
   | zero => rfl
   | succ m ih => rw [runFrom_succ, ih, hstep]
@@ -385,13 +375,12 @@ private theorem paddedBoundaryTM_step0 (M : MultiTapeTM K Bool State) {input : L
     (paddedBoundaryTM M).step ((paddedBoundaryTM M).initCfg input) =
       Cfg.mk (some (.run M.q₀ (posBd (⟨1, by omega⟩ : Fin (input.length + 2))) 0))
         ⟨1, by omega⟩ (fun _ _ => none) (fun _ => 0) [] := by
-  rw [step_of_state (q := .init) rfl, paddedBoundaryTM_tr, paddedBoundaryTr,
-    apply_paddedBoundary_noop]
+  rw [step_of_state (q := .init) rfl, paddedBoundaryTM_tr, paddedBoundaryTr]
   have hbd1 : posBd (⟨1, by omega⟩ : Fin (input.length + 2)) = 1 := by
     simp only [posBd, show (1 : ℕ) ≠ 0 by decide, show (1 : ℕ) ≠ input.length + 1 by omega,
       ↓reduceIte]
   rw [hbd1]
-  rfl
+  exact Action.apply_idle _ _
 
 private theorem paddedBoundaryTM_sim_step (M : MultiTapeTM K Bool State) {input : List Bool}
     (hne : 1 ≤ input.length) {cm : Cfg K Bool State input} {q : State} (hcm_st : cm.state = some q)
@@ -436,8 +425,8 @@ private theorem paddedBoundaryTM_sim_step (M : MultiTapeTM K Bool State) {input 
         (posBd cm.inputPos))) cb.inputPos cb.workTapes cb.workTapePos cb.output := by
       rw [hcb1, paddedBoundaryTr]
       dsimp only
-      rw [show M.tr q cm.inputSymbol cm.workTapeSymbols = act from rfl, hact_st, hout'_eq,
-        apply_paddedBoundary_noop]
+      rw [show M.tr q cm.inputSymbol cm.workTapeSymbols = act from rfl, hact_st, hout'_eq]
+      exact Action.apply_idle _ _
     refine ⟨1, le_rfl, by omega, fun r h1 h2 => ?_, fun r h1 h2 i => ?_, ?_⟩
     · obtain rfl : r = 1 := by omega
       exact ⟨.halt _ _, by rw [hrun1, hcb1_eq], trivial⟩
@@ -483,8 +472,10 @@ private theorem paddedBoundaryTM_sim_step (M : MultiTapeTM K Bool State) {input 
           (P.step cb).output := by
         rw [step_of_state hcb1_st, paddedBoundaryTM_tr]
         dsimp only [paddedBoundaryTr]
-        rw [apply_paddedBoundary_noop, ← hout'_eq, hcb1_ip, hcb1_wt, hcb1_wp,
-          Cfg.inputSymbol_eq_inputAt, hcb1_ip, hcm_step, Action.apply_inputPos, hd_eq]
+        refine (Action.apply_idle _ _).trans ?_
+        dsimp only [Cfg.withState]
+        rw [← hout'_eq, hcb1_ip, hcb1_wt, hcb1_wp, Cfg.inputSymbol_eq_inputAt, hcb1_ip, hcm_step,
+          Action.apply_inputPos, hd_eq]
         congr 3
         exact posBd_after_checkBd cm.inputPos act.inputTape hbd1
       refine ⟨2, by omega, le_rfl, fun r h1 h2 => ?_, fun r h1 h2 i => ?_, ?_⟩
