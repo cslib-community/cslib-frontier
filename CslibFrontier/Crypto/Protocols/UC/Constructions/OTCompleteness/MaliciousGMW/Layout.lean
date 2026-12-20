@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.MPC.CircuitEval
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.Init
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.AuthGMW
 
 /-!
@@ -91,7 +90,7 @@ def gmwCapVal (n wIn wOut : ℕ)
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) : ℕ → ℕ :=
   fun _ => gmwCapVal n wIn wOut C
 
-attribute [local grind =] gmwInputWire gmwZeroBarrier gmwOutBase gmwOutWire gmwCapVal
+attribute [local grind =] gmwZeroBarrier gmwOutBase gmwOutWire gmwCapVal
 
 /-- `gmwCapVal` equals `gmwOutBase n wIn C + n * wOut`. -/
 theorem gmwCapVal_eq (n wIn wOut : ℕ)
@@ -116,7 +115,6 @@ theorem gmwOutWire_bounds (n wIn wOut : ℕ)
   grind
 
 /-- Subtracting `gmwOutBase` from `gmwOutWire` recovers `finProdFinEquiv (r, j)`. -/
-@[mal_gmw_simps]
 theorem gmwOutWire_sub_outBase (n wIn wOut : ℕ)
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) (r : Fin n) (j : Fin wOut) :
     gmwOutWire n wIn wOut C r j - gmwOutBase n wIn C = (finProdFinEquiv (r, j)).val := by grind
@@ -295,7 +293,6 @@ private theorem fst_of_find?_eq_some {α : Type} {L : List (ℕ × α)} {w : ℕ
   beq_iff_eq.mp (List.find?_some (p := fun q : ℕ × α => q.1 == w) h)
 
 /-- `gmwSpecOp` matches membership in `gmwWireSpec`. -/
-@[mal_gmw_simps]
 theorem gmwSpecOp_eq_some_iff {n wIn wOut : ℕ}
     {C : Circuit Boolean.signature (n * wIn) (n * wOut)} {w : ℕ} {op : AuthGMWWireOp n} :
     gmwSpecOp n wIn wOut C w = some op ↔ (w, op) ∈ gmwWireSpec n wIn wOut C := by
@@ -570,7 +567,6 @@ private theorem gmwExpectedVal_aux {n wIn wOut : ℕ}
      split_ifs <;> grind [k.isLt])
 
 /-- Each masked output wire `gmwOutWire` evaluates to `MPC.circuitFunctionality`. -/
-@[mal_gmw_simps]
 theorem gmwExpectedVal_outWire (n wIn wOut : ℕ)
     (C : Circuit Boolean.signature (n * wIn) (n * wOut))
     (x : Fin n → BitString wIn) (r : Fin n) (j : Fin wOut) :
@@ -715,10 +711,8 @@ theorem WireDeps.allInputs_of_openWire {n wIn wOut : ℕ}
 
 namespace MaliciousGMW
 
-attribute [scoped grind =]
-  gmwCapVal_eq gmwExpectedVal_zeroBarrier gmwSpecOp_eq_some_iff mem_gmwPartyOpenWires_iff
+attribute [scoped grind =] gmwSpecOp_eq_some_iff mem_gmwPartyOpenWires_iff
 
-scoped grind_pattern gmwOutWire_bounds => gmwOutWire n wIn wOut C r j
 scoped grind_pattern gmwPartyOpenWires_lt_cap => w ∈ gmwPartyOpenWires n wIn wOut C r
 scoped grind_pattern gmwWireSpec_inBounds => p ∈ gmwWireSpec n wIn wOut C
 

@@ -530,7 +530,6 @@ abbrev gmwIdealMachine (n wIn wOut : ℕ)
     (maliciousGMWAuthSim n wIn wOut C) κ Cset
 
 /-- Initial state of `gmwIdealMachine`. -/
-@[mal_gmw_simps]
 theorem gmwIdealMachine_init {n wIn wOut : ℕ}
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) (κ : ℕ) (Cset : Finset (Fin n)) :
     (gmwIdealMachine n wIn wOut C κ Cset).init = pure ({}, {}) := by
@@ -539,7 +538,6 @@ theorem gmwIdealMachine_init {n wIn wOut : ℕ}
   simp only [pure_bind]
 
 /-- Polling `gmwPollSFEStatus` against `fsfe` returns `sfe.status` without mutating state. -/
-@[mal_gmw_simps]
 theorem runFrom_gmwPollSFEStatus {n wIn wOut : ℕ}
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) (κ : ℕ) (Cset : Finset (Fin n))
     (sfe : SFEState n (BitString wIn)) :
@@ -605,7 +603,6 @@ private theorem runFrom_gmwSimFlushCorruptAux {n wIn wOut : ℕ}
       else none }
 
 /-- Running `gmwSimFlushCorrupt` against `fsfe` transitions `sfe` to `gmwFlushedState`. -/
-@[mal_gmw_simps]
 theorem runFrom_gmwSimFlushCorrupt {n wIn wOut : ℕ}
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) (κ : ℕ) (Cset : Finset (Fin n))
     (a : AuthGMWState n) (sfe : SFEState n (BitString wIn)) :
@@ -696,7 +693,7 @@ theorem gmwIdealMachine_handle_abort {n wIn wOut : ℕ}
   rw [gmwIdealMachine_handle_inr]
   dsimp only [maliciousGMWAuthSim, StateT.run, liftNet, queryNet]
   rw [ite_eq_right hne]
-  uc_norm [mal_gmw_simps, corruptRouter_fsfe_handle_inr_run]
+  uc_norm [runFrom_gmwPollSFEStatus, corruptRouter_fsfe_handle_inr_run]
 
 end Cslib.Crypto.Protocols.UC
 

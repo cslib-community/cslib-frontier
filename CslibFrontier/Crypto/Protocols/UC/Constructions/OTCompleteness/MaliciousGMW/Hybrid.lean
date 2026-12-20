@@ -350,7 +350,7 @@ private theorem applyAuthCmds_openList {n : ℕ} (i : Fin n) (L : List (ℕ × F
       simp [AuthGMWState.onInput, hbnd (w₀, r₀) List.mem_cons_self]
     obtain ⟨hc, hw, hi, hcmd, ho, ha, hov⟩ :=
       ih (s.onInput i (.openTo w₀ r₀)).2
-        (fun p hp => by rw [hs₁]; exact hbnd p (List.mem_cons_of_mem _ hp))
+        (fun p hp => (congrArg AuthGMWState.cap hs₁).symm ▸ hbnd p (List.mem_cons_of_mem _ hp))
     refine ⟨hc.trans (by rw [hs₁]), hw.trans (by rw [hs₁]), hi.trans (by rw [hs₁]),
       hcmd.trans (by rw [hs₁]), ho.trans (by rw [hs₁]), ha.trans (by rw [hs₁]), fun w r j => ?_⟩
     refine (hov w r j).trans ?_
@@ -554,7 +554,6 @@ noncomputable def gmwRealState {n wIn wOut : ℕ}
   (st, a)
 
 /-- Initial state of `gmwRealMachine`. -/
-@[mal_gmw_simps]
 theorem gmwRealMachine_init {n wIn wOut : ℕ}
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) (κ : ℕ) (Cset : Finset (Fin n)) :
     (gmwRealMachine n wIn wOut C κ Cset).init =

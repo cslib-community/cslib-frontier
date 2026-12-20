@@ -1018,46 +1018,6 @@ private theorem crs_ddh_zero_iff (F : PrimeOrderGroupFamily) (desc : F.Desc)
   simp only [crsOfExponents, smul_gen_encode_eq_zero_iff]
   exact ⟨And.left, fun hx => ⟨hx, by simp [hx]⟩⟩
 
-private theorem dualModeZero_uniform_gap (F : PrimeOrderGroupFamily) (desc : F.Desc) :
-    letI : NeZero (F.order desc) := ⟨(F.prime_order desc).ne_zero⟩
-    ((F.order desc - 1 : ℕ) : ℝ≥0) / (F.order desc : ℝ≥0) ^ 2 ≤
-      Game.advantage
-        ((PMF.uniformOfFintype (ZMod (F.order desc))).bind fun x => PMF.pure (decide (x = 0)))
-        ((PMF.uniformOfFintype (ZMod (F.order desc))).bind fun x =>
-          (PMF.uniformOfFintype (ZMod (F.order desc))).bind fun t =>
-            PMF.pure (decide (x = 0) && decide (t = 0))) := by
-  have : NeZero (F.order desc) := ⟨(F.prime_order desc).ne_zero⟩
-  let u := PMF.uniformOfFintype (ZMod (F.order desc))
-  have hcard : Fintype.card (ZMod (F.order desc)) = F.order desc := ZMod.card _
-  have huD : Game.succProbability (u.bind fun x => PMF.pure (decide (x = 0))) =
-      (F.order desc : ℝ≥0)⁻¹ := by
-    have h := PMF.bind_pure_decide_eq_apply_true' u 0
-    rw [PMF.uniformOfFintype_apply, hcard] at h
-    ennreal_to_nnreal at h
-    exact h
-  have huM : Game.succProbability (u.bind fun x => u.bind fun t =>
-        PMF.pure (decide (x = 0) && decide (t = 0))) =
-      (F.order desc : ℝ≥0)⁻¹ * (F.order desc : ℝ≥0)⁻¹ := by
-    have h := PMF.bind_bind_pure_decide_eq_and_decide_eq_apply_true u u 0 0
-    rw [PMF.uniformOfFintype_apply, hcard] at h
-    ennreal_to_nnreal at h
-    exact h
-  have hsum : ((F.order desc - 1 : ℕ) : ℝ≥0) / (F.order desc : ℝ≥0) ^ 2 +
-      (F.order desc : ℝ≥0)⁻¹ * (F.order desc : ℝ≥0)⁻¹ = (F.order desc : ℝ≥0)⁻¹ := by
-    rw [← NNReal.coe_inj]
-    have hqne : (F.order desc : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (F.prime_order desc).ne_zero
-    simp only [NNReal.coe_add, NNReal.coe_div, NNReal.coe_pow, NNReal.coe_mul, NNReal.coe_inv,
-      NNReal.coe_natCast, Nat.cast_sub (F.prime_order desc).one_le, Nat.cast_one]
-    field_simp
-    ring
-  rw [Game.advantage, NNReal.nnDist_eq]
-  change ((F.order desc - 1 : ℕ) : ℝ≥0) / (F.order desc : ℝ≥0) ^ 2 ≤
-    max (Game.succProbability (u.bind fun x => PMF.pure (decide (x = 0))) -
-      Game.succProbability (u.bind fun x => u.bind fun t =>
-        PMF.pure (decide (x = 0) && decide (t = 0)))) _
-  rw [huD, huM, tsub_eq_of_eq_add hsum.symm]
-  exact le_max_left _ _
-
 /-- Concrete distinguishing advantage lower bound for `dualModeZeroEnv F desc i` on a constant
 group schedule `fun _ => desc` against **every** simulator `S`. -/
 theorem dualModeZero_advantage_ge (F : PrimeOrderGroupFamily) (desc : F.Desc)
@@ -1072,16 +1032,14 @@ theorem dualModeZero_advantage_ge (F : PrimeOrderGroupFamily) (desc : F.Desc)
         (Computational.sampled (exec (dualModeMessyCRSProtocol F (fun _ => desc) n)
           S C (dualModeZeroEnv F desc i)) (fun _ => pure []) κ) := by
   have : NeZero (F.order desc) := ⟨(F.prime_order desc).ne_zero⟩
+  let u := PMF.uniformOfFintype (ZMod (F.order desc))
   let pD : Game := (F.sampleExp κ desc).eval.bind fun x =>
     PMF.pure (decide ((x : ZMod (F.order desc)) = 0))
   let pM : Game := (F.sampleExp κ desc).eval.bind fun x =>
     (F.sampleExp κ desc).eval.bind fun t =>
       PMF.pure (decide ((x : ZMod (F.order desc)) = 0) && decide ((t : ZMod (F.order desc)) = 0))
-  let uD : Game := (PMF.uniformOfFintype (ZMod (F.order desc))).bind fun x =>
-    PMF.pure (decide (x = 0))
-  let uM : Game := (PMF.uniformOfFintype (ZMod (F.order desc))).bind fun x =>
-    (PMF.uniformOfFintype (ZMod (F.order desc))).bind fun t =>
-      PMF.pure (decide (x = 0) && decide (t = 0))
+  let uD : Game := u.bind fun x => PMF.pure (decide (x = 0))
+  let uM : Game := u.bind fun x => u.bind fun t => PMF.pure (decide (x = 0) && decide (t = 0))
   have hD_exec : Computational.sampled
       (exec (dualModeDDHCRSProtocol F (fun _ => desc) n)
         (dummyAdversary n (RoutedNetQ n Unit Unit) (RoutedNetR CRSTriple CRSTriple))
@@ -1102,8 +1060,29 @@ theorem dualModeZero_advantage_ge (F : PrimeOrderGroupFamily) (desc : F.Desc)
   have hM_bd : Game.advantage pM uM ≤ 2 / (2 : ℝ≥0) ^ κ :=
     F.advantage_bind_sampleExp_pair_le κ desc fun x t : ZMod _ =>
       PMF.pure (decide (x = 0) && decide (t = 0))
+  have huD : Game.succProbability uD = (F.order desc : ℝ≥0)⁻¹ := by
+    have h := PMF.bind_pure_decide_eq_apply_true' u 0
+    rw [PMF.uniformOfFintype_apply, ZMod.card] at h
+    ennreal_to_nnreal at h
+    exact h
+  have huM : Game.succProbability uM = (F.order desc : ℝ≥0)⁻¹ * (F.order desc : ℝ≥0)⁻¹ := by
+    have h := PMF.bind_bind_pure_decide_eq_and_decide_eq_apply_true u u 0 0
+    rw [PMF.uniformOfFintype_apply, ZMod.card] at h
+    ennreal_to_nnreal at h
+    exact h
+  have hsum : ((F.order desc - 1 : ℕ) : ℝ≥0) / (F.order desc : ℝ≥0) ^ 2 +
+      (F.order desc : ℝ≥0)⁻¹ * (F.order desc : ℝ≥0)⁻¹ = (F.order desc : ℝ≥0)⁻¹ := by
+    rw [← NNReal.coe_inj]
+    have hqne : (F.order desc : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (F.prime_order desc).ne_zero
+    simp only [NNReal.coe_add, NNReal.coe_div, NNReal.coe_pow, NNReal.coe_mul, NNReal.coe_inv,
+      NNReal.coe_natCast, Nat.cast_sub (F.prime_order desc).one_le, Nat.cast_one]
+    field_simp
+    ring
+  have hgap : ((F.order desc - 1 : ℕ) : ℝ≥0) / (F.order desc : ℝ≥0) ^ 2 ≤ Game.advantage uD uM := by
+    rw [Game.advantage, NNReal.nnDist_eq, huD, huM, tsub_eq_of_eq_add hsum.symm]
+    exact le_max_left _ _
   rw [hD_exec, hM_exec]
-  refine tsub_le_iff_right.mpr ((dualModeZero_uniform_gap F desc).trans ?_)
+  refine tsub_le_iff_right.mpr (hgap.trans ?_)
   game_trans [pD, pM] using [hD_bd, le_rfl, hM_bd]
 
 private theorem dualModeZero_gap_pos (F : PrimeOrderGroupFamily) (desc : F.Desc) :

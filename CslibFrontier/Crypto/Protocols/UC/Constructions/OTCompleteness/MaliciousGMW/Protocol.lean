@@ -7,7 +7,6 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.Init
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.Layout
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.Simulator
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.Hybrid
@@ -15,10 +14,9 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.Mal
 /-!
 # Malicious `n`-Party `fAuthGMW`-Hybrid GMW: Protocol, Simulator, and Transition Laws
 
-Barrel module re-exporting the wire layout (`Layout`), finite-state straight-line simulator and
-ideal-machine transition laws (`Simulator`), and `fAuthGMW`-hybrid protocol and real-machine
-transition laws (`Hybrid`), together with the `mal_gmw_simps` / `MaliciousGMW` automation spine
-(`Init`).
+Barrel module re-exporting the wire layout and `MaliciousGMW` scoped `grind` spine (`Layout`),
+finite-state straight-line simulator and ideal-machine transition laws (`Simulator`), and
+`fAuthGMW`-hybrid protocol and real-machine transition laws (`Hybrid`).
 
 The OT-hybrid realization of `fAuthGMW` remains open under `#1212`; this development proves the
 `fAuthGMW`-hybrid realization of `fsfe (MPC.circuitFunctionality n wIn wOut C)` in this library's
@@ -27,11 +25,9 @@ claimed).
 
 ## Submodules
 
-* `CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.Init`: registers
-  the `mal_gmw_simps` domain simp set.
 * `CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.Layout`: wire
   layout, topological wire specification (`gmwWireSpec`), expected logical wire values
-  (`gmwExpectedVal`), and `WireDeps`.
+  (`gmwExpectedVal`), `WireDeps`, and the `MaliciousGMW` scoped `grind` spine.
 * `CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.Simulator`:
   bounded wire operations (`FinGateOp`, `FinWireOp`), `BoundedAuthState`, `maliciousGMWAuthSim`,
   `AuthGMWState.InBounds`, `gmwFlushedState`, and `gmwIdealMachine` transition laws.

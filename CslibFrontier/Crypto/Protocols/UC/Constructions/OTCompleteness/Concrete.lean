@@ -103,7 +103,7 @@ public section
 namespace Cslib.Crypto.Protocols.UC
 
 open Cslib.Circuits Cslib.Probability
-open scoped NNReal MaliciousGMW
+open scoped NNReal
 
 /-! ### Concrete `0`-error UC realization of `fsfe` -/
 
@@ -351,7 +351,7 @@ theorem eval_exec_gmwAbortEnv_real {n wIn wOut : ℕ}
   have hne : Cset ≠ Finset.univ := fun h => hi (h ▸ Finset.mem_univ i)
   rw [exec_maliciousGMWAuth_eq C Cset (gmwAbortEnv n wIn wOut i) κ z]
   dsimp only [exec, Machine.run, Machine.link, gmwAbortEnv, queryParty, queryAdv]
-  uc_norm [mal_gmw_simps]
+  uc_norm [gmwIdealMachine_init]
   refine (congrArg (fun p => (Machine.closeProgram p).eval.bind _)
     (gmwIdealMachine_handle_abort C κ hne _ _)).trans ?_
   uc_norm

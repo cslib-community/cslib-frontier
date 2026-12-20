@@ -272,7 +272,7 @@ theorem eval_exec_maliciousGMWAuthHonestEnv (n wIn wOut : ℕ)
       (maliciousGMWAuthHonestEnv n wIn wOut C x target) κ z).eval = PMF.pure true := by
   rw [exec_dummyAdversary]
   dsimp only [exec, Machine.run, Machine.link, maliciousGMWAuthHonestEnv]
-  uc_norm [mal_gmw_simps]
+  uc_norm [gmwRealMachine_init]
   obtain ⟨st₁, a₁, hrun₁, hcap₁, hw₁, _, hab₁, hcmd₁, hin₁, hov₁⟩ :=
     runFrom_sendPartyInputs_real C κ x (List.finRange n) (List.nodup_finRange n)
       (fun _ => false) { cap := gmwCapVal n wIn wOut C } rfl
@@ -284,7 +284,7 @@ theorem eval_exec_maliciousGMWAuthHonestEnv (n wIn wOut : ℕ)
   obtain ⟨hw2c, hw2ab, hw2ov, _, _, hw2all, hw2val⟩ :=
     foldl_deliverWire_sorted (C := C) (x := x) (gmwWireSpec n wIn wOut C) a₁
       (fun _ h => h) (gmwWireSpec_sorted n wIn wOut C) hcap₁ hab₁
-      (fun p hp i => by simp [hcmd₁, mal_gmw_simps, hp])
+      (fun p hp i => by simp [hcmd₁, gmwSpecOp_eq_some_iff, hp])
       (fun i k => by
         simp only [hin₁, List.mem_finRange, ↓reduceIte, gmwInputWire_eq,
           (finProdFinEquiv (i, k)).isLt, ↓reduceDIte, Fin.eta, Equiv.symm_apply_apply])
@@ -314,8 +314,7 @@ theorem eval_exec_maliciousGMWAuthHonestEnv (n wIn wOut : ℕ)
       gmwDecodedOpenOut_eq_output ho3all fun j => ?_]
     obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp
       (hop_def (gmwOutWire n wIn wOut C target j) (by grind))
-    rw [ho3w, hb, hw2val _ b hb]
-    simp only [mal_gmw_simps]
+    rw [ho3w, hb, hw2val _ b hb, gmwExpectedVal_outWire]
   uc_norm [hrun₁, hrun₂, hrun₃, hquery]
 
 private theorem isQueryBounded_sendPartyInputs {n wIn wOut : ℕ} {AdvQ AdvR : Type}
@@ -496,7 +495,7 @@ private example (κ : ℕ) (z : List Bool) :
   have h1not : (1 : Fin 2) ∉ ({0} : Finset (Fin 2)) := by decide
   have hne : ({0} : Finset (Fin 2)) ≠ Finset.univ := by decide
   dsimp only [exec, Machine.run, Machine.link, Z, queryParty, queryAdv]
-  uc_norm [mal_gmw_simps]
+  uc_norm [gmwIdealMachine_init]
   refine (congrArg (fun p => (Machine.closeProgram p).eval.bind _)
     (gmwIdealMachine_handle_inl_notMem gmwExampleAnd2 κ {0} h1not _ _ _)).trans ?_
   uc_norm [SFEState.input, Option.isNone_none, ↓reduceIte]
