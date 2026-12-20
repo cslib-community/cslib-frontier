@@ -247,14 +247,11 @@ private theorem receiverFalseInv_corruptRouter_step (κ : ℕ)
       rw [Machine.closeEval_sample] at hy'
       cases x with
       | input a =>
-        dsimp only [functionality, fsfe, SFEState.input, StateT.run] at hy'
+        dsimp only [functionality, Gate.submit, fsfe, SFEState.input, StateT.run] at hy'
         split_ifs at hy' <;> refine hpure hy' ?_
         · simpa only [receiverFalseInv, Function.update_of_ne (by decide : (1 : Fin 2) ≠ 0)]
         · exact hinv
-      | query =>
-        dsimp only [functionality, StateT.run] at hy'
-        simp only [↓reduceIte] at hy'
-        exact hpure hy' hinv
+      | query => exact hpure hy' hinv
     · erw [closeEval_corruptRouter_inr_inl_notMem ({0} : Finset (Fin 2)) _ hi,
         PMF.mem_support_pure_iff] at hy
       subst hy
@@ -268,14 +265,14 @@ private theorem receiverFalseInv_corruptRouter_step (κ : ℕ)
       dsimp only [functionality, StateT.run] at hy'
       exact hpure hy' hinv
     | deliver =>
-      dsimp only [functionality, fsfe, SFEState.backdoor, StateT.run] at hy'
+      dsimp only [functionality, Gate.deliver, fsfe, SFEState.backdoor, StateT.run] at hy'
       simp only [bind_pure_comp, map_pure] at hy'
       split_ifs at hy' with hdel <;> refine hpure hy' ?_
       · refine hinv.elim Or.inl fun ⟨h1, _⟩ => absurd hdel ?_
         simp [SFEState.allSubmitted, h1]
       · exact hinv
     | abort =>
-      dsimp only [functionality, fsfe, SFEState.backdoor, StateT.run] at hy'
+      dsimp only [functionality, Gate.abort, fsfe, SFEState.backdoor, StateT.run] at hy'
       split_ifs at hy' <;> (try simp only [bind_pure_comp, map_pure] at hy') <;>
         exact hpure hy' hinv
 
@@ -284,7 +281,7 @@ private theorem receiverFalseInv_party1_false (s : SFEState 2 Bool) (hinv : rece
       s'.inputs 1 = some false) ∧
     (∃ r, (functionality.onInput 1 .query).run s = pure (r, s) ∧ r ≠ some (.output true)) := by
   refine ⟨?_, _, rfl, ?_⟩
-  · dsimp only [functionality, fsfe, SFEState.input, StateT.run]
+  · dsimp only [functionality, Gate.submit, fsfe, SFEState.input, StateT.run]
     split_ifs <;> refine ⟨_, rfl, ?_⟩
     · simp
     · rcases hinv with h1 | ⟨h1, _⟩ <;> simp_all

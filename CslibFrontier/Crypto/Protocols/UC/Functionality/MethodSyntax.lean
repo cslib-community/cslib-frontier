@@ -100,6 +100,10 @@ private def bindPayloads (args : Array Syntax) (body : Term) : MacroM Term :=
     | `(ucFunctionalityParties| indexed by $n:term) => pure (#[], n)
     | _ => Macro.throwUnsupported
   let mut commands := #[← `(command| namespace $fn:ident)]
+  -- Control methods have no party index. Check even an adversary-only declaration without
+  -- an initializer, without adding an unused section parameter to any control method.
+  if names.isEmpty && init.isNone then
+    commands := commands.push (← `(command| example : ℕ := $n))
   for role in names, i in [:names.size] do
     if role.getId == `adversary then
       Macro.throwErrorAt role "adversary is reserved for the control port"

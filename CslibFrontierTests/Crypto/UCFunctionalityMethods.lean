@@ -161,6 +161,18 @@ functionality ReservedRole where
   state Nat
   | readState from Alice : Nat := get
 
+/-- error: Type mismatch
+  true
+has type
+  Bool
+but is expected to have type
+  ℕ -/
+#guard_msgs in
+functionality BadCount where
+  parties indexed by true
+  state Nat
+  | status from adversary : Nat := get
+
 end Roles
 
 end CslibFrontierTests.Crypto.UCFunctionalityMethods
