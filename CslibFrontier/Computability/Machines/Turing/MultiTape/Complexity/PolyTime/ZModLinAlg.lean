@@ -222,31 +222,21 @@ lemma scaleMod_mem_lt {p : ℕ} (hp : 0 < p) (c : ℕ) (v : List ℕ)
   rcases List.mem_map.mp hx with ⟨a, _, rfl⟩
   exact Nat.mod_lt _ hp
 
-private lemma foldl_reduce_inv {p : ℕ} {P : List ℕ → Prop} {B : PivotBasis} {cur : List ℕ}
-    (hcur : P cur)
-    (hstep : ∀ pr ∈ B, ∀ c, P c → P (subScaledMod p (c.getD pr.index 0) c pr.row)) :
-    P (B.foldl (fun c pr => subScaledMod p (c.getD pr.index 0) c pr.row) cur) := by
-  induction B generalizing cur with
-  | nil => exact hcur
-  | cons pr B ih =>
-    exact ih (hstep pr (List.mem_cons_self ..) cur hcur) fun q hq =>
-      hstep q (List.mem_cons_of_mem _ hq)
-
 lemma reduceVec_length_le (p : ℕ) (B : PivotBasis) (v : List ℕ) :
     (reduceVec p B v).length ≤ v.length :=
-  foldl_reduce_inv (P := fun c => c.length ≤ v.length) (modVec_length p v).le fun _ _ _ hc =>
-    (subScaledMod_length ..).le.trans ((min_le_left _ _).trans hc)
+  List.foldlRecOn (motive := fun (c : List ℕ) => c.length ≤ v.length) B _ (modVec_length p v).le
+    fun _ hc _ _ => (subScaledMod_length ..).le.trans ((min_le_left _ _).trans hc)
 
 lemma reduceVec_length {p N : ℕ} {B : PivotBasis} {v : List ℕ}
     (hB : ∀ pr ∈ B, pr.row.length = N) (hv : v.length = N) :
     (reduceVec p B v).length = N :=
-  foldl_reduce_inv (P := fun c => c.length = N) (by rw [modVec_length, hv]) fun pr hpr _ hc => by
-    rw [subScaledMod_length, hc, hB pr hpr, min_self]
+  List.foldlRecOn (motive := fun (c : List ℕ) => c.length = N) B _ (by rw [modVec_length, hv])
+    fun _ hc pr hpr => by rw [subScaledMod_length, hc, hB pr hpr, min_self]
 
 lemma reduceVec_mem_lt {p : ℕ} (hp : 0 < p) (B : PivotBasis) (v : List ℕ) :
     ∀ x ∈ reduceVec p B v, x < p :=
-  foldl_reduce_inv (P := fun c => ∀ x ∈ c, x < p) (fun _ => modVec_mem_lt hp v) fun _ _ _ _ _ =>
-    subScaledMod_mem_lt hp _ _ _
+  List.foldlRecOn (motive := fun c => ∀ x ∈ c, x < p) B _ (fun _ => modVec_mem_lt hp v)
+    fun _ _ _ _ _ => subScaledMod_mem_lt hp _ _ _
 
 /-! ### Semantics of `firstNonzero` -/
 
@@ -367,8 +357,8 @@ private lemma foldl_reduce_pivots_zero {p N : ℕ} (hp : 0 < p) (B : PivotBasis)
     intro q hq
     simp only [List.foldl_cons]
     rcases List.mem_cons.mp hq with rfl | hqB
-    · exact (foldl_reduce_inv (P := fun c => c.length = N ∧ c.getD q.index 0 = 0)
-        ⟨hcur₁_len, hcur₁_piv⟩ fun r hr c ⟨hcl, hc0⟩ =>
+    · exact (List.foldlRecOn (motive := fun (c : List ℕ) => c.length = N ∧ c.getD q.index 0 = 0) B _
+        ⟨hcur₁_len, hcur₁_piv⟩ fun c ⟨hcl, hc0⟩ r hr =>
           ⟨by rw [subScaledMod_length, hcl, (hB_piv.1 r hr).2.1, min_self], by
             rw [subScaledMod_getD (hcl ▸ hpr.1) ((hB_piv.1 r hr).2.1 ▸ hpr.1), hc0, (hrel r hr).2]
             simp⟩).2
@@ -661,9 +651,9 @@ theorem computableInPolyTime_reduceVec :
   refine (length_encList_le encNat (reduceVec p (B.take i) v) fun a ha => ?_).trans
     (Nat.mul_le_mul_right _ hlen)
   rcases Nat.eq_zero_or_pos p with rfl | hp
-  · have hav : a ∈ v := foldl_reduce_inv (P := fun c => ∀ x ∈ c, x ∈ v)
+  · have hav : a ∈ v := List.foldlRecOn (motive := fun c => ∀ x ∈ c, x ∈ v) (B.take i) _
       (fun _ h => modVec_zero v ▸ h)
-      (fun _ _ _ hc _ hx => hc _ (subScaledMod_zero_mem _ _ _ hx)) a ha
+      (fun _ hc _ _ _ hx => hc _ (subScaledMod_zero_mem _ _ _ hx)) a ha
     exact (SizedListEncoding.length_elem_le (encA := encNat) (encL := encZModVec) v a hav).trans
       (length_le_encProd_right (encProd encNat encPivotBasis) encZModVec ((0, B), v))
   · have hs : (encNat a).length ≤ (encNat p).length := by
