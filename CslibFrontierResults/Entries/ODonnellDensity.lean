@@ -24,6 +24,10 @@ register_result "odonnell-cube-densities" where
     Cslib.BitString.exists_density_eq_iff,
     Cslib.BitString.sum_toReal_mul_eq_expect_density_mul
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent source check by agy-results-1219 \
+    (under SamuelSchlesinger) at head 5aa4845452 against O'Donnell (arXiv:2105.10386v1): \
+    https://github.com/cslib-community/cslib-frontier/pull/18176#issuecomment-7862573423"
   scope := "A distribution X on the cube ι → Bool, for any finite coordinate type ι, has the \
     density φ(y) = 2^n Pr[X = y]. A real function on the cube is such a density if and only if \
     it is nonnegative with uniform expectation one, which is the book's definition of a density; \
@@ -42,6 +46,10 @@ register_result "odonnell-point-density-fourier" where
     Cslib.BitString.density_pure_zero,
     Cslib.BitString.fourierCoeff_density_pure
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent source check by agy-results-1219 \
+    (under SamuelSchlesinger) at head 5aa4845452 against O'Donnell (arXiv:2105.10386v1): \
+    https://github.com/cslib-community/cslib-frontier/pull/18176#issuecomment-7862573423"
   scope := "The density of the point mass at the all-false string 0 (the book's all-zeros \
     string) is the function y ↦ ∑_S χ_S(y), so every Fourier coefficient is 1 (Fact 1.23). More \
     generally the density φ_{a} of the point mass at any a has Fourier coefficients χ_S(a), which \
@@ -56,6 +64,10 @@ register_result "odonnell-convolution-with-density" where
       locator := "arXiv:2105.10386v1, §1.5, printed p. 30" }
   ]
   theorems := [Cslib.BitString.convolution_density]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent source check by agy-results-1219 \
+    (under SamuelSchlesinger) at head 5aa4845452 against O'Donnell (arXiv:2105.10386v1): \
+    https://github.com/cslib-community/cslib-frontier/pull/18176#issuecomment-7862573423"
   scope := "For the density φ of any distribution X on the cube, every real g and every x, \
     (φ ∗ g)(x) = E_{y∼X}[g(x + y)], where convolution is (f ∗ g)(x) = E_y[f(y) g(x + y)] \
     (Definition 1.24) and + is coordinatewise addition mod 2, so x − y = x + y. Taking x = 0 \
@@ -69,6 +81,10 @@ register_result "odonnell-convolution-of-densities" where
       locator := "arXiv:2105.10386v1, §1.5, printed p. 30" }
   ]
   theorems := [Cslib.BitString.convolution_density_density]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent source check by agy-results-1219 \
+    (under SamuelSchlesinger) at head 5aa4845452 against O'Donnell (arXiv:2105.10386v1): \
+    https://github.com/cslib-community/cslib-frontier/pull/18176#issuecomment-7862573423"
   scope := "For distributions X and Y on the cube with densities φ and ψ, φ ∗ ψ is the density \
     of the distribution of y + z for independent y ∼ X and z ∼ Y, written \
     X.bind (fun y => Y.map (y + ·)); in particular φ ∗ ψ is a density. Every density is the \
@@ -83,6 +99,10 @@ register_result "odonnell-convolution-assoc-comm" where
       locator := "arXiv:2105.10386v1, §1.7, printed p. 38" }
   ]
   theorems := [Cslib.BitString.convolution_comm, Cslib.BitString.convolution_assoc]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent source check by agy-results-1219 \
+    (under SamuelSchlesinger) at head 5aa4845452 against O'Donnell (arXiv:2105.10386v1): \
+    https://github.com/cslib-community/cslib-frontier/pull/18176#issuecomment-7862573423"
   scope := "For all real functions f, g, h on the cube over any finite coordinate type, \
     f ∗ g = g ∗ f and f ∗ (g ∗ h) = (f ∗ g) ∗ h. The exercise asks for proofs directly from \
     the definition; associativity is proved here by comparing Fourier coefficients through the \
@@ -102,6 +122,10 @@ register_result "odonnell-density-distances" where
     Cslib.BitString.chiSquare_uniformOfFintype,
     Cslib.BitString.dist_uniform_le_sqrt_variance_density
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent source check by agy-results-1219 \
+    (under SamuelSchlesinger) at head 5aa4845452 against O'Donnell (arXiv:2105.10386v1): \
+    https://github.com/cslib-community/cslib-frontier/pull/18176#issuecomment-7862573423"
   scope := "For distributions X, Y on the cube with densities φ, ψ: (a) the statistical \
     distance is E_x|φ(x) − ψ(x)| / 2; the library defines it as half the ℓ¹ distance of the mass \
     functions, which dist_eq_sSup_event identifies with the book's maximum over events of \
@@ -121,6 +145,10 @@ register_result "odonnell-density-support-l2" where
     Cslib.BitString.two_pow_div_card_le_expect_density_sq,
     Cslib.BitString.expect_density_uniformOfFinset_sq
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent source check by agy-results-1219 \
+    (under SamuelSchlesinger) at head 5aa4845452 against O'Donnell (arXiv:2105.10386v1): \
+    https://github.com/cslib-community/cslib-frontier/pull/18176#issuecomment-7862573423"
   scope := "If a distribution X on the cube puts no mass outside a finite set A, its density φ \
     satisfies E_x[φ(x)²] ≥ 2^n / |A| = 1/δ for the volume δ = |A| / 2^n = E[1_A]; the uniform \
     distribution on a nonempty A attains equality. The book states the cube as {−1, 1}^n; the \
