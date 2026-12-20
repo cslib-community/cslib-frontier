@@ -16,6 +16,7 @@ public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin
 public import CslibFrontier.Computability.Complexity.Classes.Promise.Basic
 public import CslibFrontier.Computability.Complexity.Classes.QMA
 public import CslibFrontier.Computability.Complexity.Classes.SBP
+import CslibFrontier.Computability.Circuit.Quantum.AcceptOperator
 import CslibFrontier.Computability.Complexity.Classes.BQP.Counting
 import CslibFrontier.Computability.Complexity.Classes.QMA.Amplification
 import CslibFrontier.Computability.Complexity.Classes.QMA.NP
@@ -26,8 +27,6 @@ import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Completeness
 import CslibFrontier.Foundations.Analysis.BernoulliInequality
 import CslibFrontier.Foundations.Data.Finset.CardFilter
 import CslibFrontier.Foundations.Data.List.OfFnGetD
-import CslibFrontier.Foundations.LinearAlgebra.TracePower
-import CslibFrontier.Foundations.Quantum.Measurement.Restrict
 import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
@@ -1996,41 +1995,6 @@ private def stoqTraceCount (V : UniformStoqVerifierFamily) (x : List Bool) (d : 
       ∏ i : Fin d, stoqEntryCount V x (List.ofFn (u i.castSucc)) (List.ofFn (u i.succ))
     else 0
 
-/-- Linear acceptance map of a stoquastic verifier on input `x`. -/
-private noncomputable def stoqAcceptMap (V : UniformStoqVerifierFamily) (x : List Bool) :
-    Qubits (V.witnessLength x.length) →ₗ[ℂ] EuclideanSpace ℂ (accepting (V.width x.length)) :=
-  restrictOutcomes (accepting (V.width x.length)) ∘ₗ
-    (Circuit.eval (Circuit.ofCodes (V.width x.length)
-      (V.toUniformVerifierFamily.gates x.length))).toLinearMap ∘ₗ
-    (embedState (V.witnessQubits x.length) (inputState (V.width x.length) x)).toLinearMap
-
-/-- Positive acceptance operator `B† B` of a stoquastic verifier on input `x`. -/
-private noncomputable def stoqAcceptOp (V : UniformStoqVerifierFamily) (x : List Bool) :
-    Qubits (V.witnessLength x.length) →ₗ[ℂ] Qubits (V.witnessLength x.length) :=
-  (stoqAcceptMap V x).adjoint ∘ₗ stoqAcceptMap V x
-
-private theorem isPositive_stoqAcceptOp (V : UniformStoqVerifierFamily) (x : List Bool) :
-    (stoqAcceptOp V x).IsPositive :=
-  LinearMap.isPositive_adjoint_comp_self _
-
-private theorem re_inner_stoqAcceptOp (V : UniformStoqVerifierFamily) (x : List Bool)
-    (ψ : Qubits (V.witnessLength x.length)) :
-    RCLike.re (inner ℂ ψ (stoqAcceptOp V x ψ)) = V.acceptProb x ψ := by
-  rw [stoqAcceptOp, LinearMap.re_inner_adjoint_comp_self_apply, stoqAcceptMap,
-    LinearMap.comp_apply, LinearMap.comp_apply, norm_restrictOutcomes_sq]
-  rfl
-
-/-- Orthonormality of computational-basis kets. -/
-private theorem inner_ket_ket {W : ℕ} (a b : Fin W → Bool) :
-    inner ℂ (ket a) (ket b) = if a = b then (1 : ℂ) else 0 := by
-  rw [EuclideanSpace.inner_eq_star_dotProduct, dotProduct]
-  rw [Finset.sum_eq_single a]
-  · simp [ket_apply]
-  · intro x _ hxa
-    simp [ket_apply, hxa]
-  · intro h
-    exact absurd (Finset.mem_univ a) h
-
 /-- `star (√2)⁻¹ * (√2)⁻¹ = 1 / 2` in `ℂ`. -/
 private theorem star_inv_sqrt_two_mul_self :
     star (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) * (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) = (1 / 2 : ℂ) := by
@@ -2049,30 +2013,18 @@ private theorem inner_hadamard_not_zero {W : ℕ} (hW : 0 < W) (φ ψ : Qubits W
           (Circuit.eval (Circuit.ofCodes W [⟨true, 0, []⟩, ⟨false, 0, []⟩]) ψ)) =
       (1 / 2 : ℂ) *
         (inner ℂ φ ψ + ∑ y : Fin W → Bool, star (φ.ofLp y) * ψ.ofLp (flipQ0 hW y)) := by
-  rw [inner_restrictOutcomes]
-  have hacc_term (y : Fin W → Bool) (hy : y ∈ accepting W) :
-      star ((Circuit.eval (Circuit.ofCodes W [⟨true, 0, []⟩, ⟨false, 0, []⟩]) φ).ofLp y) *
-          (Circuit.eval (Circuit.ofCodes W [⟨true, 0, []⟩, ⟨false, 0, []⟩]) ψ).ofLp y =
-        (1 / 2 : ℂ) *
-          ((star (φ.ofLp y) * ψ.ofLp y +
-              star (φ.ofLp (flipQ0 hW y)) * ψ.ofLp (flipQ0 hW y)) +
-            (star (φ.ofLp y) * ψ.ofLp (flipQ0 hW y) +
-              star (φ.ofLp (flipQ0 hW y)) * ψ.ofLp (flipQ0 hW (flipQ0 hW y)))) := by
-    rw [eval_hadamard_not_zero_accepting hW φ hy, eval_hadamard_not_zero_accepting hW ψ hy,
-      flipQ0_involutive hW y]
-    calc star ((((Real.sqrt 2)⁻¹ : ℝ) : ℂ) * (φ.ofLp y + φ.ofLp (flipQ0 hW y))) *
-            ((((Real.sqrt 2)⁻¹ : ℝ) : ℂ) * (ψ.ofLp y + ψ.ofLp (flipQ0 hW y)))
-        = (star (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) * (((Real.sqrt 2)⁻¹ : ℝ) : ℂ)) *
-            ((star (φ.ofLp y) + star (φ.ofLp (flipQ0 hW y))) *
-              (ψ.ofLp y + ψ.ofLp (flipQ0 hW y))) := by
-          rw [star_mul', star_add]; ring
-      _ = _ := by rw [star_inv_sqrt_two_mul_self]; ring
-  rw [Finset.sum_congr rfl hacc_term, ← Finset.mul_sum, Finset.sum_add_distrib,
-    sum_accepting_add_flipQ0 hW (fun y => star (φ.ofLp y) * ψ.ofLp y),
-    sum_accepting_add_flipQ0 hW (fun y => star (φ.ofLp y) * ψ.ofLp (flipQ0 hW y))]
-  congr 2
-  rw [EuclideanSpace.inner_eq_star_dotProduct, dotProduct]
-  exact Finset.sum_congr rfl fun _ _ => mul_comm _ _
+  have hinner_eq : inner ℂ φ ψ = ∑ y : Fin W → Bool, star (φ.ofLp y) * ψ.ofLp y := by
+    rw [EuclideanSpace.inner_eq_star_dotProduct, dotProduct]
+    exact Finset.sum_congr rfl fun _ _ => mul_comm _ _
+  rw [inner_restrictOutcomes, hinner_eq,
+    ← sum_accepting_add_flipQ0 hW (fun y => star (φ.ofLp y) * ψ.ofLp y),
+    ← sum_accepting_add_flipQ0 hW (fun y => star (φ.ofLp y) * ψ.ofLp (flipQ0 hW y)),
+    ← Finset.sum_add_distrib, Finset.mul_sum]
+  refine Finset.sum_congr rfl fun y hy => ?_
+  rw [eval_hadamard_not_zero_accepting hW φ hy, eval_hadamard_not_zero_accepting hW ψ hy,
+    flipQ0_involutive hW y, star_mul, mul_comm (star _), mul_mul_mul_comm,
+    star_inv_sqrt_two_mul_self, star_add]
+  ring
 
 /-- Action of `finalClassicalState` on a computational-basis witness `|z⟩`. -/
 private theorem finalClassicalState_ket (V : UniformStoqVerifierFamily) (x : List Bool)
@@ -2082,28 +2034,16 @@ private theorem finalClassicalState_ket (V : UniformStoqVerifierFamily) (x : Lis
         (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) ^ V.plusAncillas x.length •
           ket (classicalRun (V.gates x.length)
             (inputState (V.width x.length) (x ++ List.ofFn z ++ List.ofFn r))) := by
-  rw [finalClassicalState, V.plusInitState_eq_sum x (ket z)]
-  have hsingle :
-      (∑ z' : Fin (V.witnessLength x.length) → Bool,
-          ∑ r : Fin (V.plusAncillas x.length) → Bool,
-            ((ket z).ofLp z' * (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) ^ V.plusAncillas x.length) •
-              ket (inputState (V.width x.length) (x ++ List.ofFn z' ++ List.ofFn r))) =
-        ∑ r : Fin (V.plusAncillas x.length) → Bool,
-          (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) ^ V.plusAncillas x.length •
-            ket (inputState (V.width x.length) (x ++ List.ofFn z ++ List.ofFn r)) := by
-    rw [Finset.sum_eq_single z]
-    · simp only [ket_apply, ↓reduceIte, one_mul]
-    · intro z' _ hne
-      simp [ket_apply, hne]
-    · intro h; exact absurd (Finset.mem_univ z) h
-  rw [hsingle, map_sum]
-  refine Finset.sum_congr rfl fun r _ => ?_
-  rw [map_smul, Circuit.eval_ofCodes_ket (V.isClassical x.length)]
+  rw [finalClassicalState, V.plusInitState_eq_sum x (ket z),
+    Finset.sum_eq_single z (fun z' _ hne => by simp [ket_apply, hne])
+      (fun h => absurd (Finset.mem_univ z) h)]
+  simp only [ket_apply, ↓reduceIte, one_mul, map_sum, map_smul,
+    Circuit.eval_ofCodes_ket (V.isClassical x.length)]
 
 /-- Exact formula for `⟨u | Q_x | v⟩` of a stoquastic verifier as `stoqEntryCount / 2^{p + 1}`. -/
 private theorem inner_ket_stoqAcceptOp_ket (V : UniformStoqVerifierFamily) (x : List Bool)
     (u v : Fin (V.witnessLength x.length) → Bool) :
-    inner ℂ (ket u) (stoqAcceptOp V x (ket v)) =
+    inner ℂ (ket u) (V.toUniformVerifierFamily.acceptOp x (ket v)) =
       (stoqEntryCount V x (List.ofFn u) (List.ofFn v) : ℂ) /
         (2 : ℂ) ^ (V.plusAncillas x.length + 1) := by
   let n := x.length
@@ -2114,30 +2054,20 @@ private theorem inner_ket_stoqAcceptOp_ket (V : UniformStoqVerifierFamily) (x : 
   let φu : Qubits W := V.finalClassicalState x (ket u)
   let φv : Qubits W := V.finalClassicalState x (ket v)
   have hinner :
-      inner ℂ (ket u) (stoqAcceptOp V x (ket v)) =
+      inner ℂ (ket u) (V.toUniformVerifierFamily.acceptOp x (ket v)) =
         (1 / 2 : ℂ) *
           (inner ℂ φu φv + ∑ y : Fin W → Bool, star (φu.ofLp y) * φv.ofLp (flipQ0 hW y)) := by
-    rw [stoqAcceptOp, LinearMap.comp_apply, LinearMap.adjoint_inner_right]
-    change inner ℂ
-        (restrictOutcomes (accepting W)
-          (Circuit.eval (Circuit.ofCodes W (V.toUniformVerifierFamily.gates n))
-            (embedState (V.witnessQubits n) (inputState W x) (ket u))))
-        (restrictOutcomes (accepting W)
-          (Circuit.eval (Circuit.ofCodes W (V.toUniformVerifierFamily.gates n))
-            (embedState (V.witnessQubits n) (inputState W x) (ket v)))) = _
-    simp only [UniformStoqVerifierFamily.toUniformVerifierFamily, Circuit.ofCodes_append,
-      Circuit.eval_append]
+    refine (V.toUniformVerifierFamily.inner_acceptOp x (ket u) (ket v)).trans ?_
+    rw [UniformVerifierFamily.acceptMap_apply, UniformVerifierFamily.acceptMap_apply,
+      show V.toUniformVerifierFamily.gates n =
+        hadamardCodes (n + V.witnessLength n) p ++ V.gates n ++ [⟨true, 0, []⟩, ⟨false, 0, []⟩]
+        from rfl]
+    simp_rw [Circuit.ofCodes_append, Circuit.eval_append]
     exact inner_hadamard_not_zero hW φu φv
   have hdiag : inner ℂ φu φv = if u = v then (1 : ℂ) else 0 := by
-    change inner ℂ
-        (Circuit.eval (Circuit.ofCodes W (V.gates n))
-          (Circuit.eval (Circuit.ofCodes W (hadamardCodes (n + V.witnessLength n) p))
-            (embedState (V.witnessQubits n) (inputState W x) (ket u))))
-        (Circuit.eval (Circuit.ofCodes W (V.gates n))
-          (Circuit.eval (Circuit.ofCodes W (hadamardCodes (n + V.witnessLength n) p))
-            (embedState (V.witnessQubits n) (inputState W x) (ket v)))) = _
-    rw [LinearIsometryEquiv.inner_map_map, LinearIsometryEquiv.inner_map_map,
-      LinearIsometry.inner_map_map, inner_ket_ket]
+    simp only [φu, φv, finalClassicalState, plusInitState, LinearIsometryEquiv.inner_map_map,
+      LinearIsometry.inner_map_map]
+    simp [ket, EuclideanSpace.inner_single_left]
   have hcross :
       ∑ y : Fin W → Bool, star (φu.ofLp y) * φv.ofLp (flipQ0 hW y) =
         ((2 : ℂ) ^ p)⁻¹ *
@@ -2146,66 +2076,45 @@ private theorem inner_ket_stoqAcceptOp_ket (V : UniformStoqVerifierFamily) (x : 
                 (stoqReg W x (List.ofFn u) (List.ofFn r))) =
               stoqBitRun (V.gates n) (stoqReg W x (List.ofFn v) (List.ofFn r'))
             then (1 : ℂ) else 0 := by
-    let φvFlip : Qubits W := WithLp.toLp 2 fun y => φv.ofLp (flipQ0 hW y)
-    have hsum_inner :
-        ∑ y : Fin W → Bool, star (φu.ofLp y) * φv.ofLp (flipQ0 hW y) = inner ℂ φu φvFlip := by
-      rw [EuclideanSpace.inner_eq_star_dotProduct, dotProduct]
-      exact Finset.sum_congr rfl fun _ _ => mul_comm _ _
-    have hφvFlip :
-        φvFlip = ∑ r' : Fin p → Bool, (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) ^ p •
-          ket (flipQ0 hW (classicalRun (V.gates n)
-            (inputState W (x ++ List.ofFn v ++ List.ofFn r')))) := by
-      ext y
-      change (V.finalClassicalState x (ket v)).ofLp (flipQ0 hW y) = _
-      rw [finalClassicalState_ket V x v, WithLp.ofLp_sum, WithLp.ofLp_sum, Finset.sum_apply,
-        Finset.sum_apply]
-      refine Finset.sum_congr rfl fun r' _ => ?_
-      simp only [WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul, ket_apply]
-      congr 1
-      exact if_congr ⟨fun h => by rw [← h, flipQ0_involutive hW],
-        fun h => by rw [h, flipQ0_involutive hW]⟩ rfl rfl
-    have hφu :
-        φu = ∑ r : Fin p → Bool, (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) ^ p •
-          ket (classicalRun (V.gates n) (inputState W (x ++ List.ofFn u ++ List.ofFn r))) :=
-      finalClassicalState_ket V x u
     have hpow_half :
         star ((((Real.sqrt 2)⁻¹ : ℝ) : ℂ) ^ p) * (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) ^ p =
           ((2 : ℂ) ^ p)⁻¹ := by
       rw [star_pow, ← mul_pow, star_inv_sqrt_two_mul_self, one_div, inv_pow]
-    rw [hsum_inner, hφu, hφvFlip, sum_inner]
-    simp_rw [inner_sum, inner_smul_left, inner_smul_right,
-      ← Complex.star_def, ← mul_assoc, hpow_half, ← Finset.mul_sum]
-    congr 1
-    refine Finset.sum_congr rfl fun r _ => Finset.sum_congr rfl fun r' _ => ?_
-    rw [inner_ket_ket]
-    refine if_congr ?_ rfl rfl
+    simp_rw [φu, φv, finalClassicalState_ket, WithLp.ofLp_sum, Finset.sum_apply,
+      WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul, ket_apply, star_sum, star_mul,
+      apply_ite star, star_one, star_zero, Finset.sum_mul, Finset.mul_sum]
+    rw [Finset.sum_comm]
+    refine Finset.sum_congr rfl fun r _ => ?_
+    rw [Finset.sum_comm]
+    refine Finset.sum_congr rfl fun r' _ => ?_
+    simp only [mul_comm (if _ then (1 : ℂ) else 0), mul_ite, mul_one, mul_zero, ite_mul, zero_mul]
+    rw [Finset.sum_eq_single
+      (classicalRun (V.gates x.length)
+        (inputState (V.width x.length) (x ++ List.ofFn u ++ List.ofFn r)))
+      (fun y _ hy => by simp only [hy, ↓reduceIte, ite_self])
+      (fun h => absurd (Finset.mem_univ _) h)]
+    simp only [↓reduceIte]
+    refine if_congr ?_ hpow_half rfl
     rw [stoqReg_ofFn hlayout u r, stoqReg_ofFn hlayout v r',
       stoqBitRun_ofFn (V.isClassical n), stoqBitRun_ofFn (V.isClassical n),
       stoqFlip0_ofFn hW, List.ofFn_inj]
-    exact ⟨fun h => by rw [h, flipQ0_involutive hW], fun h => by rw [← h, flipQ0_involutive hW]⟩
   rw [hinner, hdiag, hcross, stoqEntryCount]
   have h2p : (2 : ℂ) ^ p ≠ 0 := by positivity
-  have h2p1 : (2 : ℂ) ^ (p + 1) = (2 : ℂ) ^ p * 2 := pow_succ (2 : ℂ) p
   push_cast [List.ofFn_inj]
-  rw [h2p1]
-  by_cases huv : u = v
-  · subst huv
-    simp only [↓reduceIte]
-    field_simp [h2p]
-    ring
-  · simp only [huv, ↓reduceIte, zero_add]
-    field_simp [h2p]
-    ring
+  rw [pow_succ (2 : ℂ) p]
+  split_ifs <;> field_simp [h2p] <;> ring
 
 private theorem re_trace_stoqAcceptOp_pow (V : UniformStoqVerifierFamily) (x : List Bool) (d : ℕ) :
-    RCLike.re (LinearMap.trace ℂ _ (stoqAcceptOp V x ^ d)) =
+    RCLike.re (LinearMap.trace ℂ _ (V.toUniformVerifierFamily.acceptOp x ^ d)) =
       (stoqTraceCount V x d : ℝ) / (2 : ℝ) ^ ((V.plusAncillas x.length + 1) * d) := by
   have htr :
-      LinearMap.trace ℂ _ (stoqAcceptOp V x ^ d) =
+      LinearMap.trace ℂ _ (V.toUniformVerifierFamily.acceptOp x ^ d) =
         (stoqTraceCount V x d : ℂ) / (2 : ℂ) ^ ((V.plusAncillas x.length + 1) * d) := by
     rw [LinearMap.trace_pow_eq_sum (EuclideanSpace.basisFun _ ℂ), stoqTraceCount,
       Nat.cast_sum, Finset.sum_div]
     refine Finset.sum_congr rfl fun u _ => ?_
+    change (if u 0 = u (Fin.last d) then _ else _) =
+      ((if u 0 = u (Fin.last d) then _ else 0 : ℕ) : ℂ) / _
     split_ifs
     · rw [Nat.cast_prod, pow_mul,
         ← Fin.prod_const d ((2 : ℂ) ^ (V.plusAncillas x.length + 1)), ← Finset.prod_div_distrib]
@@ -2240,85 +2149,65 @@ private theorem stoqEntryCount_mem_SharpP (V : UniformStoqVerifierFamily)
     (hu : ComputableInPolyTime u encIn encBits)
     (hv : ComputableInPolyTime v encIn encBits) :
     (fun c => stoqEntryCount V (x c) (u c) (v c)) ∈ SharpP encIn := by
+  have _ := V.computableInPolyTime_plusAncillas
+  have _ := V.computableInPolyTime_width
+  have _ := V.computableInPolyTime_gates
   have hpa : ComputableInPolyTime (fun c => V.plusAncillas (x c).length) encIn encUnary := by
-    have _ := V.computableInPolyTime_plusAncillas
     polytime
   have hdiag : (fun c => if u c = v c then 2 ^ V.plusAncillas (x c).length else 0) ∈ SharpP encIn :=
     mem_SharpP_of_polyTime (ComputableInPolyTime.ite_decide
       (ComputableInPolyTime.decide_eq' hu hv)
-      ((ComputableInPolyTime.const 2).binary_pow' hpa)
-      (.const 0))
+      ((ComputableInPolyTime.const 2).binary_pow' hpa) (.const 0))
   let encPair := encProd (encProd encIn encBits) encBits
-  let hc : ComputableInPolyTime (fun q : (γ × List Bool) × List Bool => q.1.1) encPair encIn :=
-    .fst' (.fst _ _)
-  let hgs : ComputableInPolyTime (fun q : (γ × List Bool) × List Bool =>
-      V.gates (x q.1.1).length) encPair (encList encGateCode) := by
-    have _ := V.computableInPolyTime_gates
-    have _ := hx.comp hc
-    polytime
-  let hW : ComputableInPolyTime (fun q : (γ × List Bool) × List Bool =>
-      V.width (x q.1.1).length) encPair encUnary := by
-    have _ := V.computableInPolyTime_width
-    have _ := hx.comp hc
-    polytime
-  let hreg1 : ComputableInPolyTime (fun q : (γ × List Bool) × List Bool =>
-      stoqReg (V.width (x q.1.1).length) (x q.1.1) (u q.1.1) q.1.2) encPair encBits := by
-    have _ := hx.comp hc
-    have _ := hu.comp hc
-    polytime [stoqReg]
-  let hreg2 : ComputableInPolyTime (fun q : (γ × List Bool) × List Bool =>
-      stoqReg (V.width (x q.1.1).length) (x q.1.1) (v q.1.1) q.2) encPair encBits := by
-    have _ := hx.comp hc
-    have _ := hv.comp hc
-    polytime [stoqReg]
-  let hrun1 : ComputableInPolyTime (fun q : (γ × List Bool) × List Bool =>
-      stoqBitRun (V.gates (x q.1.1).length)
-        (stoqReg (V.width (x q.1.1).length) (x q.1.1) (u q.1.1) q.1.2)) encPair encBits :=
+  have hx' : ComputableInPolyTime
+      (fun q : (γ × List Bool) × List Bool => x q.1.1) encPair encBits :=
+    hx.comp (.fst' (.fst _ _))
+  have hgs : ComputableInPolyTime (fun q : (γ × List Bool) × List Bool =>
+      V.gates (x q.1.1).length) encPair (encList encGateCode) := by polytime
+  have hW : ComputableInPolyTime (fun q : (γ × List Bool) × List Bool =>
+      V.width (x q.1.1).length) encPair encUnary := by polytime
+  have hrun {w r : (γ × List Bool) × List Bool → List Bool}
+      (hw : ComputableInPolyTime w encPair encBits)
+      (hr : ComputableInPolyTime r encPair encBits) :
+      ComputableInPolyTime (fun q =>
+        stoqBitRun (V.gates (x q.1.1).length)
+          (stoqReg (V.width (x q.1.1).length) (x q.1.1) (w q) (r q))) encPair encBits :=
     (computableInPolyTime_foldl_pathStep hgs
-      (hreg1.prod ((ComputableInPolyTime.const []).prod (.const false)))).fst'
-  let hrun2 : ComputableInPolyTime (fun q : (γ × List Bool) × List Bool =>
-      stoqBitRun (V.gates (x q.1.1).length)
-        (stoqReg (V.width (x q.1.1).length) (x q.1.1) (v q.1.1) q.2)) encPair encBits :=
-    (computableInPolyTime_foldl_pathStep hgs
-      (hreg2.prod ((ComputableInPolyTime.const []).prod (.const false)))).fst'
-  let hterm : (fun q : (γ × List Bool) × List Bool =>
-      if stoqFlip0 (stoqBitRun (V.gates (x q.1.1).length)
-            (stoqReg (V.width (x q.1.1).length) (x q.1.1) (u q.1.1) q.1.2)) =
-          stoqBitRun (V.gates (x q.1.1).length)
-            (stoqReg (V.width (x q.1.1).length) (x q.1.1) (v q.1.1) q.2)
-      then 1 else 0) ∈ SharpP encPair :=
-    mem_SharpP_of_polyTime (ComputableInPolyTime.ite_decide
-      (ComputableInPolyTime.decide_eq' (computableInPolyTime_stoqFlip0 hrun1) hrun2)
-      (.const 1) (.const 0))
-  have hsum := SharpP.sum_bits_mem
-    (SharpP.sum_bits_mem hterm
-      (r := fun q : γ × List Bool => V.plusAncillas (x q.1).length) (hpa.comp (.fst _ _)))
-    hpa
-  exact SharpP.add_mem hdiag hsum
+      ((by polytime [stoqReg] : ComputableInPolyTime _ encPair encBits).prod
+        ((ComputableInPolyTime.const []).prod (.const false)))).fst'
+  have hterm := mem_SharpP_of_polyTime (ComputableInPolyTime.ite_decide
+    (ComputableInPolyTime.decide_eq'
+      (computableInPolyTime_stoqFlip0 (hrun (hu.comp (.fst' (.fst _ _))) (.snd' (.fst _ _))))
+      (hrun (hv.comp (.fst' (.fst _ _))) (.snd _ _)))
+    (.const 1) (.const 0))
+  exact SharpP.add_mem hdiag
+    (SharpP.sum_bits_mem
+      (SharpP.sum_bits_mem hterm
+        (r := fun q : γ × List Bool => V.plusAncillas (x q.1).length) (hpa.comp (.fst _ _)))
+      hpa)
 
 private theorem stoqTraceCount_mem_SharpP {enc : α ↪ List Bool} (V : UniformStoqVerifierFamily)
     {d : α → ℕ} (hd : ComputableInPolyTime d enc encUnary) :
     (fun a => stoqTraceCount V (enc a) (d a)) ∈ SharpP enc := by
-  have hwit := V.computableInPolyTime_witnessLength
+  have _ := V.computableInPolyTime_witnessLength
   let m : α → ℕ := fun a => V.witnessLength (enc a).length
-  have hm : ComputableInPolyTime m enc encUnary := by dsimp only [m]; polytime
+  have hm : ComputableInPolyTime m enc encUnary := by polytime [m]
   let encStep := encProd (encProd enc encBits) encUnary
-  have hx : ComputableInPolyTime (fun p : (α × List Bool) × ℕ => enc p.1.1) encStep encBits := by
-    polytime
-  have hu : ComputableInPolyTime
-      (fun p : (α × List Bool) × ℕ => BitString.listBlock (m p.1.1) p.1.2 p.2) encStep encBits := by
+  have hblk {j : (α × List Bool) × ℕ → ℕ} (hj : ComputableInPolyTime j encStep encUnary) :
+      ComputableInPolyTime
+        (fun p => BitString.listBlock (m p.1.1) p.1.2 (j p)) encStep encBits := by
     polytime [BitString.listBlock]
-  have hv : ComputableInPolyTime
-      (fun p : (α × List Bool) × ℕ => BitString.listBlock (m p.1.1) p.1.2 (p.2 + 1))
-      encStep encBits := by
-    polytime [BitString.listBlock]
-  have hprod := SharpP.prod_range_mem (stoqEntryCount_mem_SharpP V hx hu hv)
+  have hprod := SharpP.prod_range_mem
+    (stoqEntryCount_mem_SharpP V (by polytime : ComputableInPolyTime
+      (fun p : (α × List Bool) × ℕ => enc p.1.1) encStep encBits)
+      (hblk (.snd _ _)) (hblk (by polytime : ComputableInPolyTime (fun p => p.2 + 1) _ _)))
     (r := fun q : α × List Bool => d q.1) (by polytime)
-  let closed : α × List Bool → Bool := fun q =>
-    decide (BitString.listBlock (m q.1) q.2 0 = BitString.listBlock (m q.1) q.2 (d q.1))
-  have hclosed : ComputableInPolyTime closed (encProd enc encBits) encBool := by
-    polytime [closed, BitString.listBlock]
-  have hsum := SharpP.sum_bits_mem (SharpP.ite_mem hclosed hprod SharpP.zero_mem)
+  have hsum := SharpP.sum_bits_mem
+    (SharpP.ite_mem (by polytime [BitString.listBlock] : ComputableInPolyTime
+        (fun q : α × List Bool =>
+          decide (BitString.listBlock (m q.1) q.2 0 = BitString.listBlock (m q.1) q.2 (d q.1)))
+        (encProd enc encBits) encBool)
+      hprod SharpP.zero_mem)
     (r := fun a => (d a + 1) * m a) (by polytime)
   convert hsum using 2 with a
   rw [stoqTraceCount]
@@ -2328,9 +2217,8 @@ private theorem stoqTraceCount_mem_SharpP {enc : α ↪ List Bool} (V : UniformS
     BitString.listBlock_ofFn w ⟨i, hi⟩
   rw [BitString.blocksEquiv_apply]
   refine if_congr ?_ ?_ rfl
-  · change decide (_ = _) = true ↔ _
-    rw [decide_eq_true_iff, hblock 0 (by omega), hblock (d a) (by omega), List.ofFn_inj]
-    exact Iff.rfl
+  · rw [decide_eq_true_iff, hblock 0 (by omega), hblock (d a) (by omega), List.ofFn_inj]
+    rfl
   · rw [← Fin.prod_univ_eq_prod_range]
     refine Finset.prod_congr rfl fun i _ => ?_
     rw [hblock i (Nat.lt_succ_of_lt i.isLt), hblock (i + 1) (Nat.succ_lt_succ i.isLt)]
@@ -2345,99 +2233,69 @@ polynomial trace powers `tr(Q_x^J)` separate completeness `3 / 4 + 1 / (4 (p(n) 
 soundness `3 / 4 - 1 / (4 (p(n) + 1))` with a strict factor-two `#P` gap. -/
 theorem StoqMA_subset_SBP {enc : α ↪ List Bool} : StoqMA enc ⊆ SBP enc := by
   rintro A ⟨V, p, hV⟩
-  have hwit := V.computableInPolyTime_witnessLength
-  have hpaV := V.computableInPolyTime_plusAncillas
+  have _ := V.computableInPolyTime_witnessLength
+  have _ := V.computableInPolyTime_plusAncillas
   let m : α → ℕ := fun a => V.witnessLength (enc a).length
   let pa : α → ℕ := fun a => V.plusAncillas (enc a).length
   let B : α → ℕ := fun a => 3 * p.eval (enc a).length + 2
   let D : α → ℕ := fun a => 4 * (p.eval (enc a).length + 1)
   let J : α → ℕ := fun a => B a * (m a + 2)
-  have hm : ComputableInPolyTime m enc encUnary := by dsimp only [m]; polytime
-  have hpa : ComputableInPolyTime pa enc encUnary := by dsimp only [pa]; polytime
-  have hB : ComputableInPolyTime B enc encUnary := by dsimp only [B]; polytime
-  have hD : ComputableInPolyTime D enc encUnary := by dsimp only [D]; polytime
-  have hJ : ComputableInPolyTime J enc encUnary := by dsimp only [J]; polytime
+  have hJ : ComputableInPolyTime J enc encUnary := by polytime [J, B, m]
   let f : α → ℕ := fun a => D a ^ J a * stoqTraceCount V (enc a) (J a)
   let k : α → ℕ := fun a => ((B a + 1) * 2 ^ (pa a + 1)) ^ J a
-  have hf : f ∈ SharpP enc :=
-    SharpP.mul_mem
-      (SharpP.pow_mem_polyTime (mem_SharpP_of_polyTime (by dsimp only [D]; polytime)) hJ)
-      (stoqTraceCount_mem_SharpP V hJ)
-  have hk : ComputableInPolyTime k enc encNat := by
-    have hB1 : ComputableInPolyTime (fun a => B a + 1) enc encNat := by
-      dsimp only [B]; polytime
-    have hpow2 : ComputableInPolyTime (fun a => 2 ^ (pa a + 1)) enc encNat :=
-      (ComputableInPolyTime.const 2).binary_pow' (by polytime)
-    exact (ComputableInPolyTime.binary_mul' hB1 hpow2).binary_pow' hJ
-  refine ⟨f, hf, k, hk, fun a => ⟨fun ha => ?_, fun ha => ?_⟩⟩
-  · have hkr : (k a : ℝ) = ((B a : ℝ) + 1) ^ J a * (2 : ℝ) ^ ((pa a + 1) * J a) := by
-      simp only [k]
-      push_cast
+  refine ⟨f, SharpP.mul_mem
+      (SharpP.pow_mem_polyTime (mem_SharpP_of_polyTime (by polytime [D])) hJ)
+      (stoqTraceCount_mem_SharpP V hJ),
+    k, by polytime [k, B, pa], fun a => ⟨fun ha => ?_, fun ha => ?_⟩⟩
+  all_goals
+    have hkr : (k a : ℝ) = ((B a : ℝ) + 1) ^ J a * (2 : ℝ) ^ ((pa a + 1) * J a) := by
+      push_cast [k]
       rw [mul_pow, ← pow_mul]
-    obtain ⟨ψ, hψ, hacc⟩ := (hV a).1 ha
+    have hfr : (f a : ℝ) = (D a : ℝ) ^ J a * (stoqTraceCount V (enc a) (J a) : ℝ) := by
+      simp [f]
+  · obtain ⟨ψ, hψ, hacc⟩ := (hV a).1 ha
     set c : ℝ := 3 / 4 + 1 / (4 * ((p.eval (enc a).length : ℕ) + 1 : ℝ))
-    have hc0 : 0 ≤ c := by dsimp only [c]; positivity
-    have hacc' : c ≤ V.acceptProb (enc a) ψ := hacc
-    have htr := (isPositive_stoqAcceptOp V (enc a)).pow_le_re_trace_pow hψ hc0
-      ((re_inner_stoqAcceptOp V (enc a) ψ).symm ▸ hacc') (J a)
+    have htr := (V.toUniformVerifierFamily.isPositive_acceptOp (enc a)).pow_le_re_trace_pow
+      hψ (by positivity) ((V.toUniformVerifierFamily.re_inner_acceptOp (enc a) ψ).symm ▸ hacc) (J a)
     rw [re_trace_stoqAcceptOp_pow, le_div_iff₀ (by positivity)] at htr
     have hBc : (B a : ℝ) + 1 ≤ c * (D a : ℝ) := by
-      have hppos : (0 : ℝ) < (p.eval (enc a).length : ℕ) + 1 := by positivity
-      dsimp only [B, D, c]
-      push_cast
-      field_simp [hppos.ne']
+      push_cast [B, D, c]
+      field_simp
       linarith
-    have hpow_le : ((B a : ℝ) + 1) ^ J a ≤ (c * (D a : ℝ)) ^ J a :=
-      pow_le_pow_left₀ (by positivity) hBc (J a)
-    rw [mul_pow] at hpow_le
-    have hreal : (k a : ℝ) ≤ (f a : ℝ) := by
-      rw [hkr]
-      dsimp only [f]
-      push_cast
+    exact_mod_cast (show (k a : ℝ) ≤ f a from by
+      rw [hkr, hfr]
       calc ((B a : ℝ) + 1) ^ J a * (2 : ℝ) ^ ((pa a + 1) * J a)
-          ≤ c ^ J a * (D a : ℝ) ^ J a * (2 : ℝ) ^ ((pa a + 1) * J a) := by gcongr
-        _ = (D a : ℝ) ^ J a * (c ^ J a * (2 : ℝ) ^ ((pa a + 1) * J a)) := by ring
-        _ ≤ (D a : ℝ) ^ J a * (stoqTraceCount V (enc a) (J a) : ℝ) := by gcongr
-    exact_mod_cast hreal
-  · have hkr : (k a : ℝ) = ((B a : ℝ) + 1) ^ J a * (2 : ℝ) ^ ((pa a + 1) * J a) := by
-      simp only [k]
-      push_cast
-      rw [mul_pow, ← pow_mul]
-    set s : ℝ := 3 / 4 - 1 / (4 * ((p.eval (enc a).length : ℕ) + 1 : ℝ))
-    have htr := (isPositive_stoqAcceptOp V (enc a)).re_trace_pow_le
-      (fun ψ hψ => by
-        have hle : V.acceptProb (enc a) ψ ≤ s := (hV a).2 ha ψ hψ
-        exact (re_inner_stoqAcceptOp V (enc a) ψ).symm ▸ hle) (J a)
+          ≤ (c * D a) ^ J a * (2 : ℝ) ^ ((pa a + 1) * J a) := by gcongr
+        _ = (D a : ℝ) ^ J a * (c ^ J a * (2 : ℝ) ^ ((pa a + 1) * J a)) := by rw [mul_pow]; ring
+        _ ≤ (D a : ℝ) ^ J a * (stoqTraceCount V (enc a) (J a) : ℝ) := by gcongr)
+  · set s : ℝ := 3 / 4 - 1 / (4 * ((p.eval (enc a).length : ℕ) + 1 : ℝ))
+    have htr := (V.toUniformVerifierFamily.isPositive_acceptOp (enc a)).re_trace_pow_le (s := s)
+      (fun ψ hψ => (V.toUniformVerifierFamily.re_inner_acceptOp (enc a) ψ).symm ▸ (hV a).2 ha ψ hψ)
+      (J a)
     rw [re_trace_stoqAcceptOp_pow, div_le_iff₀ (by positivity), finrank_euclideanSpace,
       Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat] at htr
+    have htr' : (stoqTraceCount V (enc a) (J a) : ℝ) ≤
+        (2 : ℝ) ^ m a * s ^ J a * (2 : ℝ) ^ ((pa a + 1) * J a) := htr
     have hsD : s * (D a : ℝ) = (B a : ℝ) := by
-      have hppos : (0 : ℝ) < (p.eval (enc a).length : ℕ) + 1 := by positivity
-      dsimp only [B, D, s]
-      push_cast
-      field_simp [hppos.ne']
+      push_cast [B, D, s]
+      field_simp
       ring
     have hB1 : 1 ≤ B a := by dsimp only [B]; omega
-    have hbern := Real.two_pow_mul_pow_le hB1 (m a + 1)
-    have hBpos : (0 : ℝ) < (B a : ℝ) ^ J a := by
-      have : (0 : ℝ) < (B a : ℝ) := by exact_mod_cast (by omega : 0 < B a)
-      positivity
-    have hpow2_lt : (2 : ℝ) ^ (m a + 1) < (2 : ℝ) ^ (m a + 2) :=
-      pow_lt_pow_right₀ (by norm_num) (by omega)
-    have hstrict : (2 : ℝ) ^ (m a + 1) * (B a : ℝ) ^ J a < ((B a : ℝ) + 1) ^ J a :=
-      lt_of_lt_of_le (mul_lt_mul_of_pos_right hpow2_lt hBpos) hbern
-    have hreal : (2 : ℝ) * (f a : ℝ) < (k a : ℝ) := by
-      rw [hkr]
-      dsimp only [f]
-      push_cast
+    exact_mod_cast (show (2 : ℝ) * (f a : ℝ) < (k a : ℝ) from by
+      rw [hkr, hfr]
       calc (2 : ℝ) * ((D a : ℝ) ^ J a * (stoqTraceCount V (enc a) (J a) : ℝ))
           ≤ (2 : ℝ) * ((D a : ℝ) ^ J a *
               ((2 : ℝ) ^ m a * s ^ J a * (2 : ℝ) ^ ((pa a + 1) * J a))) := by gcongr
-        _ = (2 : ℝ) ^ (m a + 1) * (s * (D a : ℝ)) ^ J a * (2 : ℝ) ^ ((pa a + 1) * J a) := by
-              rw [mul_pow, pow_succ]; ring
-        _ = (2 : ℝ) ^ (m a + 1) * (B a : ℝ) ^ J a * (2 : ℝ) ^ ((pa a + 1) * J a) := by rw [hsD]
-        _ < ((B a : ℝ) + 1) ^ J a * (2 : ℝ) ^ ((pa a + 1) * J a) :=
-              mul_lt_mul_of_pos_right hstrict (by positivity)
-    exact_mod_cast hreal
+        _ = (2 : ℝ) ^ (m a + 1) * (B a : ℝ) ^ J a * (2 : ℝ) ^ ((pa a + 1) * J a) := by
+              rw [← hsD, mul_pow, pow_succ]; ring
+        _ < (2 : ℝ) ^ (m a + 2) * (B a : ℝ) ^ J a * (2 : ℝ) ^ ((pa a + 1) * J a) := by
+              have hB0 : (0 : ℝ) < B a := by exact_mod_cast hB1
+              exact mul_lt_mul_of_pos_right
+                (mul_lt_mul_of_pos_right (pow_lt_pow_right₀ one_lt_two (by omega)) (by positivity))
+                (by positivity)
+        _ ≤ ((B a : ℝ) + 1) ^ J a * (2 : ℝ) ^ ((pa a + 1) * J a) := by
+              have := Real.two_pow_mul_pow_le hB1 (m a + 1)
+              gcongr)
 
 end Cslib.Complexity
 

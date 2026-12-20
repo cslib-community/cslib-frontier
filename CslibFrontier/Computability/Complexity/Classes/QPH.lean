@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Complexity.Classes.QMA
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Rat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Foundations.Quantum.DensityMatrix.Pure
+import CslibFrontier.Foundations.Quantum.POVM.Mixture
 
 /-!
 # The mixed-state quantum polynomial hierarchy
@@ -314,40 +315,34 @@ private theorem inputDensity_qmaToQuantifiedVerifier (V : UniformVerifierFamily)
   exact congrArg₂ (· * ·) rfl
     (congrArg₂ (· * ·) (if_congr (hfixed y) rfl rfl) (congrArg star (if_congr (hfixed z) rfl rfl)))
 
-private theorem embedWitnessDensity_pureState (V : UniformVerifierFamily) (x : List Bool)
+private theorem densityConj_embedWitness_pureState (V : UniformVerifierFamily) (x : List Bool)
     (ψ : Qubits (V.witnessLength x.length)) :
-    embedWitnessDensity V x (pureState ψ) =
-      pureState (embedState (V.witnessQubits x.length) (inputState (V.width x.length) x) ψ) := by
-  ext y z
-  simp only [embedWitnessDensity, pureState_apply, embedState_apply]
-  by_cases hy : AgreeOff (V.witnessQubits x.length) y (inputState (V.width x.length) x) <;>
-    by_cases hz : AgreeOff (V.witnessQubits x.length) z (inputState (V.width x.length) x) <;>
-    simp [hy, hz]
+    densityConj (Circuit.ofPhaseCodes ((qmaToQuantifiedVerifier V).width x.length)
+        ((qmaToQuantifiedVerifier V).gates x.length)).matrix.val
+        (embedWitnessDensity V x (pureState ψ)) =
+      pureState (Circuit.eval (Circuit.ofCodes (V.width x.length) (V.gates x.length))
+        (embedState (V.witnessQubits x.length) (inputState (V.width x.length) x) ψ)) := by
+  have hembed :
+      embedWitnessDensity V x (pureState ψ) =
+        pureState (embedState (V.witnessQubits x.length) (inputState (V.width x.length) x) ψ) := by
+    ext y z
+    simp only [embedWitnessDensity, pureState_apply, embedState_apply]
+    by_cases hy : AgreeOff (V.witnessQubits x.length) y (inputState (V.width x.length) x) <;>
+      by_cases hz : AgreeOff (V.witnessQubits x.length) z (inputState (V.width x.length) x) <;>
+      simp [hy, hz]
+  rw [Circuit.ofPhaseCodes_map (V.gates x.length), hembed, densityConj_pureState]
+  rfl
 
 private theorem acceptProb_qmaToQuantifiedVerifier_pureState (V : UniformVerifierFamily)
     (x : List Bool) (ψ : Qubits (V.witnessLength x.length)) (hψ : ‖ψ‖ = 1) :
     (qmaToQuantifiedVerifier V).acceptProb x
         (fun _ => ⟨pureState ψ, isDensityMatrix_pureState hψ⟩) =
       V.acceptProb x ψ := by
-  let Q := qmaToQuantifiedVerifier V
-  let n := x.length
-  let m := V.width n
-  have hcirc : Circuit.ofPhaseCodes m (Q.gates n) = Circuit.ofCodes m (V.gates n) :=
-    Circuit.ofPhaseCodes_map (V.gates n)
-  have heval :
-      (Circuit.ofCodes m (V.gates n)).matrix.val.toEuclideanLin
-          (embedState (V.witnessQubits n) (inputState m x) ψ) =
-        Circuit.eval (Circuit.ofCodes m (V.gates n))
-          (embedState (V.witnessQubits n) (inputState m x) ψ) := by
-    ext y
-    rfl
-  change ∑ y ∈ accepting m, POVM.basis.densityProb
-      (densityConj (Circuit.ofPhaseCodes m (Q.gates n)).matrix.val
-        (Q.inputDensity x fun _ => ⟨pureState ψ, isDensityMatrix_pureState hψ⟩)) y = _
-  rw [hcirc, inputDensity_qmaToQuantifiedVerifier, embedWitnessDensity_pureState,
-    densityConj_pureState, heval]
-  simp only [POVM.densityProb_pureState, POVM.prob_basis]
-  rfl
+  rw [UniformQuantifiedVerifier.acceptProb]
+  refine Finset.sum_congr rfl fun y _ => ?_
+  rw [inputDensity_qmaToQuantifiedVerifier]
+  change POVM.basis.densityProb (densityConj _ (embedWitnessDensity V x (pureState ψ))) y = _
+  rw [densityConj_embedWitness_pureState, POVM.densityProb_pureState, POVM.prob_basis]
 
 open scoped ComplexOrder in
 private theorem acceptProb_qmaToQuantifiedVerifier_le (V : UniformVerifierFamily) (x : List Bool)
@@ -355,83 +350,39 @@ private theorem acceptProb_qmaToQuantifiedVerifier_le (V : UniformVerifierFamily
     (states : Fin 1 → MixedProof (V.witnessLength x.length)) :
     (qmaToQuantifiedVerifier V).acceptProb x states ≤ s := by
   let Q := qmaToQuantifiedVerifier V
-  let n := x.length
-  let m := V.width n
   let ρ := (states 0).val
   have hρ : IsDensityMatrix ρ := (states 0).property
   have hH : ρ.IsHermitian := hρ.posSemidef.isHermitian
-  have hcirc : Circuit.ofPhaseCodes m (Q.gates n) = Circuit.ofCodes m (V.gates n) :=
-    Circuit.ofPhaseCodes_map (V.gates n)
-  have hdecomp : ρ = ∑ i, ((hH.eigenvalues i : ℝ) : ℂ) • pureState (hH.eigenvectorBasis i) :=
-    hermitian_eq_sum_pureState hH
   have htr : ∑ i, hH.eigenvalues i = 1 := by
-    have htrC : (∑ i, ((hH.eigenvalues i : ℝ) : ℂ)) = 1 := by
-      have h1 := hρ.trace_eq_one
-      rw [hdecomp, Matrix.trace_sum] at h1
-      simpa only [Matrix.trace_smul, smul_eq_mul, trace_pureState, OrthonormalBasis.norm_eq_one,
-        one_pow, Complex.ofReal_one, mul_one] using h1
-    have hre := congrArg Complex.re htrC
-    simpa only [Complex.re_sum, Complex.ofReal_re, Complex.one_re] using hre
-  let final := densityConj (Circuit.ofPhaseCodes m (Q.gates n)).matrix.val (Q.inputDensity x states)
+    have h := congrArg Complex.re (hρ.trace_eq_one.symm.trans hH.trace_eq_sum_eigenvalues)
+    simpa only [Complex.one_re, Complex.re_sum, Complex.coe_algebraMap, Complex.ofReal_re]
+      using h.symm
+  have hlin : embedWitnessDensity V x ρ =
+      ∑ i, ((hH.eigenvalues i : ℝ) : ℂ) •
+        embedWitnessDensity V x (pureState (hH.eigenvectorBasis i)) := by
+    conv_lhs => rw [hermitian_eq_sum_pureState hH]
+    ext y z
+    simp only [embedWitnessDensity, Matrix.sum_apply, Matrix.smul_apply, smul_eq_mul,
+      Finset.sum_mul, mul_assoc]
   have hfinal :
-      final =
+      densityConj (Circuit.ofPhaseCodes (Q.width x.length) (Q.gates x.length)).matrix.val
+          (Q.inputDensity x states) =
         ∑ i, hH.eigenvalues i •
-          pureState (Circuit.eval (Circuit.ofCodes m (V.gates n))
-            (embedState (V.witnessQubits n) (inputState m x) (hH.eigenvectorBasis i))) := by
-    have hlin : embedWitnessDensity V x ρ =
-        ∑ i, ((hH.eigenvalues i : ℝ) : ℂ) •
-          pureState (embedState (V.witnessQubits n) (inputState m x) (hH.eigenvectorBasis i)) := by
-      conv_lhs => rw [hdecomp]
-      ext y z
-      simp only [embedWitnessDensity, Matrix.sum_apply, Matrix.smul_apply, smul_eq_mul,
-        Finset.sum_mul, mul_assoc]
-      refine Finset.sum_congr rfl fun i _ => ?_
-      have hi := congrFun (congrFun (embedWitnessDensity_pureState V x (hH.eigenvectorBasis i)) y) z
-      simpa only [embedWitnessDensity] using congrArg (((hH.eigenvalues i : ℝ) : ℂ) * ·) hi
-    dsimp only [final]
-    rw [hcirc, inputDensity_qmaToQuantifiedVerifier, hlin, map_sum]
+          pureState (Circuit.eval (Circuit.ofCodes (V.width x.length) (V.gates x.length))
+            (embedState (V.witnessQubits x.length) (inputState (V.width x.length) x)
+              (hH.eigenvectorBasis i))) := by
+    rw [inputDensity_qmaToQuantifiedVerifier, hlin, map_sum]
     refine Finset.sum_congr rfl fun i _ => ?_
-    rw [map_smul, densityConj_pureState]
-    have hev :
-        (Circuit.ofCodes m (V.gates n)).matrix.val.toEuclideanLin
-            (embedState (V.witnessQubits n) (inputState m x) (hH.eigenvectorBasis i)) =
-          Circuit.eval (Circuit.ofCodes m (V.gates n))
-            (embedState (V.witnessQubits n) (inputState m x) (hH.eigenvectorBasis i)) := by
-      ext y
-      rfl
-    rw [hev]
+    rw [map_smul, densityConj_embedWitness_pureState]
     exact (algebraMap_smul ℂ (hH.eigenvalues i) _).symm
-  have hprob_sum (y : Fin m → Bool) :
-      POVM.basis.densityProb final y =
-        ∑ i, hH.eigenvalues i *
-          POVM.basis.prob
-            (Circuit.eval (Circuit.ofCodes m (V.gates n))
-              (embedState (V.witnessQubits n) (inputState m x) (hH.eigenvectorBasis i))) y := by
-    rw [hfinal]
-    have haux (S : Finset (Fin (V.witnessLength n) → Bool)) :
-        POVM.basis.densityProb
-            (∑ i ∈ S, hH.eigenvalues i •
-              pureState (Circuit.eval (Circuit.ofCodes m (V.gates n))
-                (embedState (V.witnessQubits n) (inputState m x) (hH.eigenvectorBasis i)))) y =
-          ∑ i ∈ S, hH.eigenvalues i *
-            POVM.basis.prob
-              (Circuit.eval (Circuit.ofCodes m (V.gates n))
-                (embedState (V.witnessQubits n) (inputState m x) (hH.eigenvectorBasis i))) y := by
-      classical
-      induction S using Finset.induction_on with
-      | empty => simp [POVM.densityProb]
-      | @insert a S ha ih =>
-        rw [Finset.sum_insert ha, Finset.sum_insert ha, POVM.densityProb_add,
-          POVM.densityProb_smul, POVM.densityProb_pureState, ih]
-    exact haux Finset.univ
   have hacc_eq :
       Q.acceptProb x states = ∑ i, hH.eigenvalues i * V.acceptProb x (hH.eigenvectorBasis i) := by
-    change ∑ y ∈ accepting m, POVM.basis.densityProb final y = _
-    simp_rw [hprob_sum]
+    rw [UniformQuantifiedVerifier.acceptProb]
+    simp_rw [hfinal, POVM.densityProb_sum, POVM.densityProb_smul, POVM.densityProb_pureState,
+      POVM.prob_basis]
     rw [Finset.sum_comm]
     refine Finset.sum_congr rfl fun i _ => ?_
     rw [← Finset.mul_sum]
-    simp only [POVM.prob_basis]
     rfl
   rw [hacc_eq]
   calc ∑ i, hH.eigenvalues i * V.acceptProb x (hH.eigenvectorBasis i)
