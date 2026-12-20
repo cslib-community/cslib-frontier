@@ -12,7 +12,6 @@ public import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.Combinatorics.SimpleGraph.Coloring.Vertex
 public import Mathlib.Data.Fintype.Perm
 public import Mathlib.Data.ZMod.Basic
-import CslibFrontier.Tactic.FinIndex
 import Mathlib.Data.Fin.Tuple.Sort
 import Mathlib.GroupTheory.Perm.Option
 
@@ -298,19 +297,6 @@ private theorem sum_eq_zero_of_involution {α : Type*} [Fintype α] {f : α → 
       exact (by decide : ∀ a : ZMod 2, a + a = 0) _)
     (fun x _ _ => hfpf x) (fun _ _ => Finset.mem_univ _) (fun x _ => hf x)
 
-private def permDecompLast (m : ℕ) :
-    Equiv.Perm (Fin (m + 1)) ≃ Option (Fin m) × Equiv.Perm (Fin m) :=
-  (Equiv.permCongr finSuccEquivLast).trans Equiv.Perm.decomposeOption
-
-private def negBoolFun (n : ℕ) : (Fin n → Bool) ≃ (Fin n → Bool) where
-  toFun s i := !(s i)
-  invFun s i := !(s i)
-  left_inv _ := funext fun _ => Bool.not_not _
-  right_inv _ := funext fun _ => Bool.not_not _
-
-private def snocNone {m : ℕ} (x : Fin m → Option Bool) : Fin (m + 1) → Option Bool :=
-  Fin.snoc x none
-
 open scoped Classical in
 private theorem kyFan_odd_alternating_flags_aux :
     ∀ {n : ℕ} (lam : (Fin n → Option Bool) → ℤ)
@@ -324,10 +310,8 @@ private theorem kyFan_odd_alternating_flags_aux :
       IsAltSeq true (fun r : Fin 0 => lam (flagVec fs.1 fs.2 r)) from fun _ =>
         ⟨fun i => i.elim0, Equiv.refl _, fun a => a.elim0, fun a => a.elim0⟩]
   | m + 1, lam, hanti, hnocomp => by
-    classical
-    let F (π : Equiv.Perm (Fin (m + 1))) (s : Fin (m + 1) → Bool) (r : Fin (m + 1)) :=
-      lam (flagVec π s r)
-    let w (π : Equiv.Perm (Fin (m + 1))) (s : Fin (m + 1) → Bool) (r : Fin (m + 1)) : ZMod 2 :=
+    let F π s r := lam (flagVec π s r)
+    let w π s (r : Fin (m + 1)) : ZMod 2 :=
       if s (Fin.last m) = true ∧ IsAltSeq true (F π s ∘ r.succAbove) then 1 else 0
     -- Way 1: Sum `w` by `(π, s)` using `sum_succAbove_IsAltSeq` and antipodal negation.
     have hway1 : (∑ r, ∑ π, ∑ s, w π s r) =
@@ -343,20 +327,20 @@ private theorem kyFan_odd_alternating_flags_aux :
         · simp only [w, hs, true_and]
           refine sum_succAbove_IsAltSeq (F π s) fun r₁ r₂ => ?_
           wlog hle : r₁ ≤ r₂ generalizing r₁ r₂
-          · rw [add_comm]
-            exact this r₂ r₁ (le_of_not_ge hle)
+          · exact add_comm (F π s r₁) (F π s r₂) ▸ this r₂ r₁ (le_of_not_ge hle)
           exact hnocomp _ _ (flagVec_ne_zero _ _ _) (flagVec_ne_zero _ _ _) (flagVec_mono π s hle)
         · simp [w, hs]
       simp_rw [hflag, Finset.sum_add_distrib]
-      rw [← Equiv.sum_comp (negBoolFun (m + 1)) (fun s => if s (Fin.last m) = true ∧
+      let neg : Equiv.Perm (Fin (m + 1) → Bool) :=
+        Function.Involutive.toPerm (fun s i => !(s i)) fun _ => funext fun _ => Bool.not_not _
+      rw [← Equiv.sum_comp neg (fun s => if s (Fin.last m) = true ∧
         IsAltSeq false (F π s) then (1 : ZMod 2) else 0), ← Finset.sum_add_distrib]
       refine Finset.sum_congr rfl fun s _ => ?_
-      have hF : F π (negBoolFun (m + 1) s) = fun r => -F π s r := funext fun r => by
-        simpa only [F, negBoolFun, Equiv.coe_fn_mk, flagVec_neg] using
-          hanti _ (flagVec_ne_zero π s r)
-      rw [hF, show IsAltSeq false (fun r => -F π s r) ↔ IsAltSeq true (F π s) from
-        IsAltSeq_neg true _]
-      cases hs : s (Fin.last m) <;> simp [negBoolFun, F, hs]
+      have hneg : neg s = fun i => !(s i) := rfl
+      have hF : F π (neg s) = fun r => -F π s r := funext fun r => by
+        simpa only [F, hneg, flagVec_neg] using hanti _ (flagVec_ne_zero π s r)
+      rw [hF, show false = !true from rfl, IsAltSeq_neg]
+      cases hs : s (Fin.last m) <;> simp [hneg, F, hs]
     -- Way 2: Split by omitted rank `r` (`Fin.castSucc` vs `Fin.last m`), then decompose `π`.
     have hcast (r₀ : Fin m) (s : Fin (m + 1) → Bool) : (∑ π, w π s r₀.castSucc) = 0 := by
       let σ : Equiv.Perm (Fin (m + 1)) := Equiv.swap r₀.castSucc r₀.succ
@@ -372,9 +356,10 @@ private theorem kyFan_odd_alternating_flags_aux :
           by_cases h1 : π.symm i = r₀.castSucc <;> by_cases h2 : π.symm i = r₀.succ <;>
             simp_all [σ, Equiv.swap_apply_of_ne_of_ne] <;> omega) rfl rfl
       simp only [w, F, Function.comp_def, hfv]
+    let decomp := (Equiv.permCongr (finSuccEquivLast (n := m))).trans Equiv.Perm.decomposeOption
     have hlast_some (k : Fin m) (π₀ : Equiv.Perm (Fin m)) :
-        (∑ s, w ((permDecompLast m).symm (some k, π₀)) s (Fin.last m)) = 0 := by
-      set π := (permDecompLast m).symm (some k, π₀)
+        (∑ s, w (decomp.symm (some k, π₀)) s (Fin.last m)) = 0 := by
+      set π := decomp.symm (some k, π₀)
       refine sum_eq_zero_of_involution
         (f := fun s => Function.update s (π (Fin.last m)) (!(s (π (Fin.last m)))))
         (fun s => funext fun i => by by_cases h : i = π (Fin.last m) <;> simp [h])
@@ -389,21 +374,22 @@ private theorem kyFan_odd_alternating_flags_aux :
         · rfl
       simp only [w, F, Function.comp_def, hfv, Function.update_of_ne
         (show Fin.last m ≠ π (Fin.last m) by
-          simp [π, permDecompLast, Equiv.permCongr_def, Ne.symm (Fin.castSucc_lt_last k).ne])]
-    have hne0 {x : Fin m → Option Bool} (hx : x ≠ fun _ => none) : snocNone x ≠ fun _ => none :=
-      fun h => hx (funext fun i => by simpa [snocNone] using congrFun h i.castSucc)
-    rw [← hway1, Fin.sum_univ_castSucc, Finset.sum_eq_zero (fun r₀ _ => by
-        rw [Finset.sum_comm]
-        simp [hcast]),
-      zero_add, ← Equiv.sum_comp (permDecompLast m).symm, Fintype.sum_prod_type, Fintype.sum_option,
+          simp [π, decomp, Equiv.permCongr_def, Ne.symm (Fin.castSucc_lt_last k).ne])]
+    have hne0 {x : Fin m → Option Bool} (hx : x ≠ fun _ => none) :
+        Fin.snoc (α := fun _ => Option Bool) x none ≠ fun _ => none :=
+      fun h => hx (funext fun i => by simpa using congrFun h i.castSucc)
+    rw [← hway1, Fin.sum_univ_castSucc, Finset.sum_eq_zero (fun r₀ _ =>
+        Finset.sum_comm.trans <| Finset.sum_eq_zero fun s _ => hcast r₀ s),
+      zero_add, ← Equiv.sum_comp decomp.symm, Fintype.sum_prod_type, Fintype.sum_option,
       Finset.sum_eq_zero (fun k _ => Finset.sum_eq_zero fun π₀ _ => hlast_some k π₀),
-      add_zero, ← kyFan_odd_alternating_flags_aux (n := m) (fun x => lam (snocNone x))
+      add_zero, ← kyFan_odd_alternating_flags_aux (n := m) (fun x => lam (Fin.snoc x none))
         (fun x hx => by
-          have hsnoc : snocNone (fun i => (x i).map (!·)) = fun i => (snocNone x i).map (!·) :=
-            funext (Fin.lastCases (by simp [snocNone]) fun _ => by simp [snocNone])
+          have hsnoc : Fin.snoc (α := fun _ => Option Bool) (fun i => (x i).map (!·)) none =
+              fun i => (Fin.snoc (α := fun _ => Option Bool) x none i).map (!·) :=
+            funext (Fin.lastCases (by simp) fun _ => by simp)
           simpa only [hsnoc] using hanti _ (hne0 hx))
-        (fun x y hx hy hle => hnocomp _ _ (hne0 hx) (hne0 hy) (Fin.lastCases (by simp [snocNone])
-          fun j hj => by simpa [snocNone] using hle j (by simpa [snocNone] using hj))),
+        (fun x y hx hy hle => hnocomp _ _ (hne0 hx) (hne0 hy) (Fin.lastCases (by simp)
+          fun j hj => by simpa using hle j (by simpa using hj))),
       Fintype.sum_prod_type]
     refine Finset.sum_congr rfl fun π₀ _ => ?_
     rw [← Equiv.sum_comp (Fin.snocEquiv fun _ => Bool), Fintype.sum_prod_type, Fintype.sum_bool]
@@ -411,9 +397,9 @@ private theorem kyFan_odd_alternating_flags_aux :
       Bool.false_eq_true, false_and, ↓reduceIte, Finset.sum_const_zero, add_zero, true_and]
     refine Finset.sum_congr rfl fun s₀ _ => ?_
     have hfv (j : Fin m) :
-        flagVec ((permDecompLast m).symm (none, π₀)) (Fin.snoc s₀ true) ((Fin.last m).succAbove j) =
-          snocNone (flagVec π₀ s₀ j) := funext fun i => by
-      refine Fin.lastCases ?_ (fun k => ?_) i <;> simp [flagVec, snocNone, permDecompLast,
+        flagVec (decomp.symm (none, π₀)) (Fin.snoc s₀ true) ((Fin.last m).succAbove j) =
+          Fin.snoc (flagVec π₀ s₀ j) none := funext fun i => by
+      refine Fin.lastCases ?_ (fun k => ?_) i <;> simp [flagVec, decomp,
         Equiv.permCongr_def, Equiv.Perm.mul_def, ← Equiv.optionCongr_symm, Fin.succAbove_last]
     simp only [hfv]
 
