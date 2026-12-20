@@ -588,12 +588,6 @@ end EntryConcentration
 
 section PSDSandwich
 
-/-- Orthogonality of Walsh characters `∑ y, (-1)^{z · y} = 2^n` if `z = 0`, else `0`. -/
-private theorem sum_signVal_dotProduct {n : ℕ} (z : BitString n) :
-    ∑ y : BitString n, signVal (z ⬝ᵥ y) = if z = 0 then (2 : ℝ) ^ n else 0 := by
-  simpa [signVal] using
-    Cslib.BitString.sum_signVal_dotProduct_mul_signVal_dotProduct z (0 : BitString n)
-
 /-- Quadratic-form identity `Re ⟨φ, H D H φ⟩ = ∑ y, d y * ‖(H φ)_y‖^2` for real diagonal `D`. -/
 private theorem re_inner_hadamardN_diagonal_hadamardN {n : ℕ} (d : BitString n → ℝ)
     (φ : EuclideanSpace ℂ (BitString n)) :
@@ -711,12 +705,19 @@ private theorem matrixB_fourier_sum {κ : ℝ} {n ℓ : ℕ} (hℓ : 0 < ℓ) (f
       cases f a ⬝ᵥ y <;> cases f b ⬝ᵥ y <;> cases f i ⬝ᵥ y <;> cases f j ⬝ᵥ y <;> rfl
     rw [← hsign]
     ring
-  simp_rw [hgamma, Finset.sum_add_distrib, ← Finset.mul_sum, sum_signVal_dotProduct]
+  simp_rw [hgamma, Finset.sum_add_distrib, ← Finset.mul_sum]
+  rw [show ∑ y : BitString n, signVal ((f a + f b) ⬝ᵥ y) =
+      if f a + f b = 0 then (2 : ℝ) ^ n else 0 by
+    simpa [signVal] using
+      Cslib.BitString.sum_signVal_dotProduct_mul_signVal_dotProduct (f a + f b) (0 : BitString n)]
   congr 2
   rw [Finset.sum_comm]
   refine Finset.sum_congr rfl fun i _ => ?_
   rw [Finset.sum_comm]
-  exact Finset.sum_congr rfl fun j _ => sum_signVal_dotProduct _
+  exact Finset.sum_congr rfl fun j _ => by
+    simpa [signVal] using
+      Cslib.BitString.sum_signVal_dotProduct_mul_signVal_dotProduct
+        (f a + f b + f i + f j) (0 : BitString n)
 
 /-- For a good tuple `f` and distinct `a ≠ b`, `f a + f b + f i + f j = 0` iff `{i, j} = {a, b}`.
 -/
@@ -1254,7 +1255,13 @@ private theorem sum_gammaWeight_cubed_le {n ℓ : ℕ} (hℓ : 0 < ℓ) {f : Fin
         _ = _ := by rw [hpow6]
     simp_rw [hterm, ← Finset.mul_sum]
     rw [Finset.sum_comm]
-    simp_rw [sum_signVal_dotProduct, ← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul]
+    have hsum_y (idx : Fin 6 → Fin ℓ) :
+        ∑ y : BitString n, signVal ((∑ k : Fin 6, f (idx k)) ⬝ᵥ y) =
+          if ∑ k : Fin 6, f (idx k) = 0 then (2 : ℝ) ^ n else 0 := by
+      simpa [signVal] using
+        Cslib.BitString.sum_signVal_dotProduct_mul_signVal_dotProduct
+          (∑ k : Fin 6, f (idx k)) (0 : BitString n)
+    simp_rw [hsum_y, ← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul]
     field_simp [h2pos.ne', hℓpos.ne']
   rw [hsum6]
   have hcard6 : (univ.filter fun idx : Fin 6 → Fin ℓ => ∑ k : Fin 6, f (idx k) = 0).card ≤
