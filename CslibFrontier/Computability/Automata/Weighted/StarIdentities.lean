@@ -30,9 +30,10 @@ supremum of its partial sums is `2`. The results here are only the ω-continuous
 of Theorem 2.2; the complete-semiring statement is not formalized and remains open. Theorem 2.4
 is stated by Kuich for ω-continuous semirings, which is the setting here.
 
-Item (iii) is the empty-word coefficient of the series identity `Series.fullStar_add`. Item (iv)
-is derived from (i)–(iii) as in the Handbook, using the identity `c* = (cc)*(1 + c)` instead of
-splitting the sum into even and odd powers.
+Item (i) is already in the `OmegaContinuous` module. The first equality of (iii) is the
+empty-word coefficient of the series identity `Series.fullStar_add`, and (ii) gives the other
+factor order. Item (iv) is derived from (i)–(iii) as in the Handbook, using the identity
+`c* = (cc)*(1 + c)` instead of splitting the sum into even and odd powers.
 -/
 
 public section
@@ -51,7 +52,7 @@ theorem scalarStar_mul_mul (a b : F) : scalarStar (a * b) * a = a * scalarStar (
 /-! ### Theorem 2.2, ω-continuous case -/
 
 /-- The quasi-inverse `a⁺ = ∑_{j ≥ 1} aʲ`. -/
-@[expose] noncomputable def scalarPlus (a : F) : F := ωSum fun n => a ^ (n + 1)
+noncomputable def scalarPlus (a : F) : F := ωSum fun n => a ^ (n + 1)
 
 /-- **Theorem 2.2 (i), ω-continuous case** [Kuich1997]: `a⁺ = aa*`. Kuich states it for all
 complete semirings; this is the specialization to ω-continuous ones. -/
@@ -97,11 +98,9 @@ theorem scalarStar_eq_sum_add_mul_pow (a : F) (n : ℕ) :
 of the series identity `Series.fullStar_add` for the constant series `a` and `b`. -/
 theorem scalarStar_add (a b : F) :
     scalarStar (a + b) = scalarStar a * scalarStar (b * scalarStar a) := by
-  have hmul (f g : Series F Empty) : Series.mul f g [] = f [] * g [] := by
-    simp [Series.mul]
   have h := congrFun (Series.fullStar_add (Ω := Empty) (fun _ => a) (fun _ => b)) []
-  rwa [Series.fullStar_nil, hmul, Series.fullStar_nil, Series.fullStar_nil, hmul,
-    Series.fullStar_nil] at h
+  rwa [Series.fullStar_nil, Series.mul_nil, Series.fullStar_nil, Series.fullStar_nil,
+    Series.mul_nil, Series.fullStar_nil] at h
 
 /-- **Theorem 2.4 (iii)** [Kuich1997]: `(a + b)* = (a*b)*a*`. -/
 theorem scalarStar_add' (a b : F) :

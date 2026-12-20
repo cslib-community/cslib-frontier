@@ -76,5 +76,7 @@ register_result "omega-continuous-semiring-star-identities" where
   scope := "For the full star a* = ∑ aʲ (scalarStar) of the repository's \
     OmegaContinuousSemiring. Item (i) of Theorem 2.4 is the existing \
     scalarStar_mul_le_of_mul_add_le and mul_scalarStar_le_of_add_mul_le of the OmegaContinuous \
-    module, and (iii) follows from it as in the Handbook. For (iv) the Handbook splits the sum \
-    into even and odd powers; we derive c* = (cc)*(1 + c) from (i) and (ii) instead."
+    module. The first equality of (iii) is the empty-word coefficient of the series identity \
+    Series.fullStar_add, and (ii) gives the other factor order (a*b)*a*. For (iv) the Handbook \
+    splits the sum into even and odd powers; we derive c* = (cc)*(1 + c) from (i) and (ii) \
+    instead."
