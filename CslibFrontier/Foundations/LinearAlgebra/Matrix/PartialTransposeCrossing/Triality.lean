@@ -13,7 +13,7 @@ public import Mathlib.LinearAlgebra.Matrix.Kronecker
 public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.Data.Fin.Prefix
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
-import CslibFrontier.Tactic.SumRing
+import CslibFrontier.Tactic.SumRing -- shake: keep
 
 /-!
 # Partial-Transpose, Realignment, and Crossing-Split Triality
