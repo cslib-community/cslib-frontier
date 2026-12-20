@@ -1468,7 +1468,6 @@ public import CslibFrontier.DataStructure.HashFamily.WordRAM.ReducedKWise
 public import CslibFrontier.Foundations.Data.BitString.CyclicDifference
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkRoleSites
 public import CslibFrontier.Foundations.Algebra.InvariantTheory.NoetherMolien.SymmetricDiscriminant
-public import CslibFrontier.Crypto.Protocols.MPC.Yao.BatchOTComposition.Evaluator
 public import CslibFrontier.Computability.Automata.PDA.Basic
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.VertexOrientation
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.SubmitLatchConcrete
