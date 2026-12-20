@@ -871,11 +871,9 @@ private theorem canonical_caps_pos {U V n R p_min q_min p_max q_max : ℕ}
     rw [TreeSchedule.nLow, ite_eq_right (by decide : 2 ≠ 0)]
     exact Nat.sub_lt (hnf 2 h2d) (hdel 2 h2d)
   have _ := Nat.mul_le_mul_left (P.branchFactor 1) hlow2.le
-  have _ : P.numNodes 2 * P.nLow 2 < P.cap := by
-    rw [P.numNodes_succ 1, P.numNodes_succ 0, P.numNodes_zero, Nat.one_mul, Nat.mul_assoc]
-    exact (Nat.mul_lt_mul_of_pos_left (Nat.mul_lt_mul_of_pos_left hlow2 (P.branchFactor_pos 1))
-      (P.branchFactor_pos 0)).trans_le <|
-      (Nat.mul_le_mul_left _ hstep1).trans (P.nFloor_zero ▸ P.nFloor_step_le 0 (by omega))
+  have _ : P.numNodes 2 * P.nLow 2 < P.cap :=
+    (Nat.mul_lt_mul_of_pos_left hlow2 (P.numNodes_pos 2)).trans_le
+      (P.numNodes_mul_nFloor_le_cap h2d)
   have _ := hdel 1 (by omega)
   change 1 ≤ P.tableCap 1 ∧ 1 ≤ P.rootValPoolCap
   simp only [TreeSchedule.tableCap, TreeSchedule.nHigh, TreeSchedule.rootValPoolCap,
