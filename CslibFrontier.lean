@@ -4227,6 +4227,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.QuotientCo
 public import CslibFrontier.Crypto.Primitives.Garbling.Asymptotic
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.WordReduction
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Network
+public import CslibFrontier.Languages.Layout.GdsDecode
 public import CslibFrontier.Foundations.Combinatorics.WeightedCut.MinCutBetween
 public import CslibFrontier.Computability.WordRAM.Realization.WordEncoding.Map
 public import CslibFrontier.Crypto.Protocols.DAP.VIDPF
