@@ -660,23 +660,18 @@ private theorem c1_step_commitU {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 
             Bool.false_eq_true]
           exact realOuterEval_pure _ _ _
       | none =>
+        have hsim := c1_commitU_linE_sim h0 hg hreqS hrb hbd hbitU
+        have hreal := c1_commitU_linE_real h0 h1 hInv hg hreqF hrb hbd hbitU
         rcases queryOpen_cases sS.hcom 0 (linE (cap κ) κ mId sp.idB) with hoe | hoe | ⟨e, hoe⟩
         · exact c1Step_noop (r := .inr (.inl .ack)) hInv
-            ((c1_commitU_linE_sim h0 hg hreqS hrb hbd hbitU).trans
-              (by
-                rw [hoe]
-                exact simEval_pure simOutTag _ _))
-            fun ω => (c1_commitU_linE_real h0 h1 hInv hg hreqF hrb hbd hbitU ω).trans
-              (by
-                rw [hoe]
-                exact realOuterEval_pure _ _ _)
+            (hsim.trans (by rw [hoe, simEval_pure]))
+            fun ω => (hreal ω).trans (by rw [hoe, realOuterEval_pure])
         · exact c1_step_p0_abort h0 h1 hInv hm (hs.deliv_false_of_beaverU_none hbuN)
-            ((c1_commitU_linE_sim h0 hg hreqS hrb hbd hbitU).trans (by rw [hoe]))
-            fun ω => (c1_commitU_linE_real h0 h1 hInv hg hreqF hrb hbd hbitU ω).trans
-              (by
-                rw [hoe, realOuterEval_pure]
-                simp only [mkRealState, h0, h1, ↓reduceIte]
-                rfl)
+            (hsim.trans (by rw [hoe]))
+            fun ω => (hreal ω).trans (by
+              rw [hoe, realOuterEval_pure]
+              simp only [mkRealState, h0, h1, ↓reduceIte]
+              rfl)
         · obtain ⟨hcomE, hxorE⟩ := hInv.hcom.corruptOpenSound 1 h1 _ _
             (queryOpen_eq_openedLin_imp hoe)
           rcases Option.isSome_iff_exists.mp
@@ -708,7 +703,7 @@ private theorem c1_step_commitU {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 
           have hosN : sS.hyb.p0.outShare mId = none :=
             Option.not_isSome_iff_eq_none.mp fun h => by simpa [hbuN] using hs.outImp h
           refine c1Step_det (s' := (sS', sF')) (r := .inr (.inl .ack)) ?_ (fun ω => ?_) ?_ le_rfl
-          · refine (c1_commitU_linE_sim h0 hg hreqS hrb hbd hbitU).trans ?_
+          · refine hsim.trans ?_
             rw [hoe]
             simp only [h1, ↓reduceIte]
             have hcap0 : (sF.hcomAnd.hcom.bank 0).cap = cap κ := hInv.hcom.capF 0
@@ -736,7 +731,7 @@ private theorem c1_step_commitU {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 
                 (e && ef.r mId)) ^^ (d && e)) = uStar := by
               rw [c1_p0XorU_eq ef hodAll]
               exact hbeav
-            refine (c1_commitU_linE_real h0 h1 hInv hg hreqF hrb hbd hbitU ω).trans ?_
+            refine (hreal ω).trans ?_
             rw [hoe, realOuterEval_bind_of_pure (runFrom_eager_qHComAnd h0 _ _),
               realOuterEval_bind_of_pure (runFrom_eager_qHComAnd h0 _ _), realOuterEval_pure]
             simp only [mkRealState, h0, h1, ↓reduceIte]
@@ -895,14 +890,8 @@ private theorem c1_step_finish0 {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 
             · simp only [sS', sF', hhcom, heffEq]
           · exact hInv.updateP0 mId (hcor.trans hInv.corruptEq) rfl hhcom rfl rfl rfl rfl
               (fun _ hmm => { outShare := Function.update_of_ne hmm _ _ })
-              (fun m hmm => by
-                have hmk : ∀ (a b : MulSlot), a.req = b.req → a.shares = b.shares →
-                    a.outCommitted = b.outCommitted → a.delivered = b.delivered →
-                    a.aborted = b.aborted → a = b := by
-                  rintro ⟨⟩ ⟨⟩ rfl rfl rfl rfl rfl
-                  rfl
-                exact hmk _ _ (hreqD m) (hshD m) (hocD m)
-                  (funext fun j => by simp [sF', deliverF_delivered, hmm]) (habD m))
+              (fun m hmm => (MulSlot.mk.injEq ..).mpr ⟨hreqD m, hshD m, hocD m,
+                funext fun j => by simp [sF', deliverF_delivered, hmm], habD m⟩)
               { hs with
                 req0Bounds := by simpa [sF', hreqD] using hs.req0Bounds
                 reqSim := by simpa [sF', hreqD] using hs.reqSim
