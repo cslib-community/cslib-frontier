@@ -17,6 +17,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 import audits
+import editions
 import history as h
 import lean_census as lc
 import repo_meta as rm
@@ -116,12 +117,14 @@ def rolling(H: h.History) -> dict:
     return out
 
 
-def daily(H: h.History) -> dict:
+def daily(H: h.History, on_snapshot=None) -> dict:
     """Headline measures at the end of every UTC day, from the replayed history."""
     dates, rows = [], []
-    for d, _, tree in H.daily():
+    for d, commit, tree in H.daily():
         rows.append(measures(H, tree))
         dates.append(d.isoformat())
+        if on_snapshot is not None:
+            on_snapshot(d, commit, tree)
     commits = Counter(c.date.isoformat() for c in H.commits)
     for d, r in zip(dates, rows):
         r["commits"] = commits[d]
@@ -1055,6 +1058,47 @@ def textbooks(
             "rows": rows,
         })
     agg = audits.summarize(all_rows)
+    unique_pairs = {
+        (pair[0], pair[1])
+        for pair in decl_links.values()
+        if len(pair) >= 2 and pair[0] and pair[1]
+    }
+    referenced_short_mods = {
+        full_mod.removeprefix("CslibFrontier.")
+        for full_mod, _ in unique_pairs
+        if full_mod.startswith("CslibFrontier.")
+    }
+    decl_sigs = editions.extract_decl_sigs(
+        H.repo, lib_meta, unique_pairs, max_sig_chars=480, include_doc=False,
+    )
+    all_playgrounds = editions.cached_playgrounds(H.repo, ctx)
+    playgrounds = {
+        m: all_playgrounds[m]
+        for m in sorted(referenced_short_mods)
+        if m in all_playgrounds
+    }
+    all_counterexamples = editions.cached_counterexamples(H.repo, lib_meta, ctx)
+    rows_meta = []
+    for bk in (*books, *citation_indexes):
+        bkey = bk["key"]
+        for row in bk["rows"]:
+            rid, row_thms, row_kind = row[0], row[6], row[8]
+            own_names = set(row_thms)
+            resolved_decls: list[tuple[str, str]] = []
+            for t in row_thms:
+                hit = decl_links.get(f"{bkey}:{rid}:{t}") or decl_links.get(t)
+                if not hit or not hit[0]:
+                    continue
+                full_mod, full_name = hit[0], hit[1] or t
+                own_names.add(full_name)
+                own_names.add(full_name.rsplit(".", 1)[-1])
+                if full_mod.startswith("CslibFrontier."):
+                    resolved_decls.append((full_mod.removeprefix("CslibFrontier."), full_name))
+            if resolved_decls:
+                rows_meta.append((f"{bkey}:{rid}", row_kind, own_names, resolved_decls))
+    counterexamples = editions.textbook_row_counterexamples(
+        H.repo, lib_meta, all_counterexamples, rows_meta,
+    )
     return {
         "schema_version": 2,
         "kinds": audits.KINDS,
@@ -1063,6 +1107,9 @@ def textbooks(
         "class_tokens": audits.CLASS_TOKENS,
         "row_fields": ROW_FIELDS,
         "decl_links": decl_links,
+        "decl_sigs": decl_sigs,
+        "playgrounds": playgrounds,
+        "counterexamples": counterexamples,
         "summary": agg["summary"],
         "by_kind": agg["by_kind"],
         "books": books,
@@ -1083,7 +1130,8 @@ def standards(H: h.History, results_payload: dict | None = None,
 def search_index(meta: dict, modules_payload: dict, results_payload: dict,
                  audit_books: list[dict], citation_indexes: list[dict],
                  standards_payload: dict | None = None,
-                 quality_payload: dict | None = None) -> list[dict]:
+                 quality_payload: dict | None = None,
+                 architecture_payload: dict | None = None) -> list[dict]:
     """Build compact root-relative entries (`viz/...`) for site-wide search."""
     n_mods = modules_payload.get("total", 0)
     n_res = len(results_payload.get("results") or [])
@@ -1099,6 +1147,20 @@ def search_index(meta: dict, modules_payload: dict, results_payload: dict,
         "IETF/CFRG, NIST, and C2SP cryptographic standards catalog"
     )
     items: list[dict] = [
+        {
+            "title": "Theorem & Type-Signature Search",
+            "kind": "Page",
+            "subtitle": "In-browser theorem search with per-theorem Kernel-Trust Cards (axioms, citations, vectors, non-vacuity)",
+            "url": "viz/search.html",
+            "keywords": "search theorem signature type axiom propext choice vectors nonvacuity counterexample kernel trust card",
+        },
+        {
+            "title": "Formal Complexity-Barrier Dashboard",
+            "kind": "Page",
+            "subtitle": "Relativization, Natural Proofs, Algebrization, and Circuit / Proof-Complexity barriers with Lean statements and escapes",
+            "url": "viz/barriers.html",
+            "keywords": "barriers relativization natural proofs algebrization baker gill solovay razborov rudich aaronson wigderson frege resolution locality",
+        },
         {
             "title": "Registered Results Explorer",
             "kind": "Page",
@@ -1133,6 +1195,20 @@ def search_index(meta: dict, modules_payload: dict, results_payload: dict,
             "subtitle": "Sub-area breakdowns, growth trends, hubs and headline results across all areas",
             "url": "viz/areas.html",
             "keywords": "areas subareas domains growth lines theorems " + " ".join(h.AREAS),
+        },
+        {
+            "title": "Library Architecture & Dependency Map",
+            "kind": "Map",
+            "subtitle": (
+                f"{architecture_payload['summary']['area_edge_pairs']} cross-area bridges · "
+                f"{architecture_payload['summary']['upward_leak_count']} Foundations upward leaks · "
+                f"{architecture_payload['summary']['critical_hubs']} critical hubs · "
+                f"{architecture_payload['summary']['monoliths_gt_2000']} over-cap monoliths"
+                if architecture_payload
+                else "Top-level area dependency graph, upward-leak highlighting, hub explorer and monolith burn-down"
+            ),
+            "url": "viz/architecture.html",
+            "keywords": "architecture dependency graph upward leaks foundations layering bridges hubs fan-in fan-out monoliths burndown 18835 18890",
         },
         {
             "title": "Interactive Codebase Atlas",

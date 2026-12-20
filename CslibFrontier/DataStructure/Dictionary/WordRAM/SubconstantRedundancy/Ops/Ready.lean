@@ -105,12 +105,8 @@ private theorem canonical_two_mul_clmulChunkBits_lt_w {U V n R p_min q_min p_max
 private theorem canonical_numNodes_le_n {U V n R p_min q_min p_max q_max ℓ : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max)
     (hℓ : ℓ ≤ (canonicalSchedule h).depth) :
-    (canonicalSchedule h).numNodes ℓ ≤ n := by
-  obtain ⟨hT_pos, hT_le⟩ := canonical_target_bounds h
-  have hℓk : ℓ ≤ treeDepth U (redundancyRatio n R) := (canonicalSchedule_depth h) ▸ hℓ
-  obtain ⟨hNT, _⟩ := numNodes_mul_targetSize_bounds (hT_pos ℓ hℓk) (hT_le ℓ hℓk)
-  rw [canonicalSchedule_numNodes_eq h hℓ]
-  exact (Nat.le_mul_of_pos_right _ (hT_pos ℓ hℓk)).trans hNT
+    (canonicalSchedule h).numNodes ℓ ≤ n :=
+  ((canonicalSchedule h).numNodes_le_cap hℓ).trans_eq (canonicalSchedule_cap h)
 
 private theorem canonical_branchBits_le_log {U V n R p_min q_min p_max q_max ℓ : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max)
@@ -228,7 +224,7 @@ private theorem two_mul_quotUniv_lt_univ {U V n R p_min q_min p_max q_max ℓ : 
     have hB0_le : 2 ^ P.branchBits 0 ≤ P.numNodes ℓ := by
       have hn1 : P.numNodes 1 = 2 ^ P.branchBits 0 := by
         rw [P.numNodes_succ 0, P.numNodes_zero, one_mul, TreeSchedule.branchFactor]
-      exact hn1 ▸ Nat.pow_le_pow_right Nat.two_pos (cumBranchBits_mono P h1)
+      exact hn1 ▸ Nat.pow_le_pow_right Nat.two_pos (P.cumBranchBits_mono h1)
     have hmul_le : 2 ^ P.branchBits 0 * P.quotUniv ℓ ≤
         2 ^ P.branchBits 0 * P.routerRightUniv 0 := by
       calc 2 ^ P.branchBits 0 * P.quotUniv ℓ
@@ -255,12 +251,11 @@ private theorem canonical_nHigh_le_n {U V n R p_min q_min p_max q_max ℓ : ℕ}
     have h1_eq : (canonicalSchedule h).cumBranchBits 1 = (canonicalSchedule h).branchBits 0 :=
       Nat.zero_add _
     have hcbb1 : 1 ≤ (canonicalSchedule h).cumBranchBits ℓ :=
-      (hb0.trans_eq h1_eq.symm).trans (cumBranchBits_mono (canonicalSchedule h) h1)
+      (hb0.trans_eq h1_eq.symm).trans ((canonicalSchedule h).cumBranchBits_mono h1)
     have hN2 : 2 ≤ (canonicalSchedule h).numNodes ℓ :=
       (by decide : 2 = 2 ^ 1) ▸ Nat.pow_le_pow_right Nat.two_pos hcbb1
-    have hm : (canonicalSchedule h).numNodes ℓ * (canonicalSchedule h).nFloor ℓ ≤ n := by
-      rw [canonicalSchedule_nFloor_div_eq h hℓ]
-      exact Nat.mul_div_le n _
+    have hm : (canonicalSchedule h).numNodes ℓ * (canonicalSchedule h).nFloor ℓ ≤ n :=
+      ((canonicalSchedule h).numNodes_mul_nFloor_le_cap hℓ).trans_eq (canonicalSchedule_cap h)
     have h2nf : 2 * (canonicalSchedule h).nFloor ℓ ≤ n :=
       (Nat.mul_le_mul_right _ hN2).trans hm
     dsimp only [TreeSchedule.nHigh]
@@ -302,20 +297,10 @@ private theorem canonical_region_bounds (P : TreeSchedule) {ℓ : ℕ} (hℓ : �
     altSeedRegionOffOf P ≤ forestBitOffOf P ∧
     metaRegionOffOf P ≤ forestBitOffOf P ∧
     sub3BaseOffOf P ≤ forestBitOffOf P := by
-  have hsl : P.nodeHashSeedBits ℓ ≤ levelSeedSliceBits P ℓ := by
-    dsimp only [levelSeedSliceBits, TreeSchedule.nodeHashSeedBits]
-    by_cases h0 : ℓ = 0
-    · subst h0
-      simp only [↓reduceIte, le_rfl]
-    · rw [ite_eq_right h0, ite_eq_left hℓ, ite_eq_right h0]
-      exact Nat.le_mul_of_pos_left _ (P.numNodes_pos ℓ)
-  have hseed : seedBaseOffOf P ℓ + levelSeedSliceBits P ℓ ≤ altSeedRegionOffOf P := by
-    have hsub : ∑ j ∈ Finset.range (ℓ + 1), levelSeedSliceBits P j ≤
-        ∑ j ∈ Finset.range (P.depth + 1), levelSeedSliceBits P j :=
-      Finset.sum_le_sum_of_subset (Finset.range_mono (by omega : ℓ + 1 ≤ P.depth + 1))
-    rw [Finset.sum_range_succ] at hsub
-    dsimp only [seedBaseOffOf, altSeedRegionOffOf]
-    omega
+  have hsl : P.nodeHashSeedBits ℓ ≤ levelSeedSliceBits P ℓ :=
+    (levelSeedSliceBits_eq P hℓ).symm ▸ Nat.le_mul_of_pos_left _ (P.numNodes_pos ℓ)
+  have hseed : seedBaseOffOf P ℓ + levelSeedSliceBits P ℓ ≤ altSeedRegionOffOf P :=
+    (seedBaseOffOf_add_levelSeedSliceBits_le P ℓ).1
   have hwait : waitBaseOffOf P ℓ ≤ metaRegionOffOf P := by
     have hsub := Finset.sum_le_sum_of_subset (f := levelWaitSliceBits P)
       (Finset.range_mono (by omega : ℓ ≤ P.depth + 1))
@@ -606,7 +591,7 @@ private theorem canonical_levelDesc_head_lt {U V n R p_min q_min p_max q_max ℓ
   have h8_16 : 8 * Nat.log 2 n ≤ 16 * ((p_max + 2) * Nat.log 2 n) :=
     Nat.mul_le_mul (by decide) (Nat.le_mul_of_pos_left _ (by omega))
   have hcbb : (canonicalSchedule h).cumBranchBits ℓ < U :=
-    ((cumBranchBits_mono (canonicalSchedule h) hℓ).trans_lt Nat.lt_two_pow_self).trans_le
+    (((canonicalSchedule h).cumBranchBits_mono hℓ).trans_lt Nat.lt_two_pow_self).trans_le
       ((canonical_numNodes_le_n h le_rfl).trans (by omega : n ≤ U))
   have hnh : (canonicalSchedule h).nHigh ℓ < U :=
     (canonical_nHigh_le_n h hℓ).trans_lt (by omega)
@@ -672,11 +657,10 @@ private theorem canonical_levelDesc_tri_lt {U V n R p_min q_min p_max q_max ℓ 
       obtain ⟨hc1, _, _, hcb⟩ := DfsCoordSpec.routerSeedBits_dt_bounds (canonicalSchedule h) hdt
       have hsq := (Nat.le_self_pow (by decide : 2 ≠ 0)
         ((canonicalSchedule h).routerSeedBits ℓ)).trans (routerSeedBits_sq_le_nFloor h hlt)
-      have hm : (canonicalSchedule h).numNodes ℓ * (canonicalSchedule h).nFloor ℓ ≤ n := by
-        rw [canonicalSchedule_nFloor_div_eq h hlt.le]
-        exact Nat.mul_div_le n _
       have hnf : (canonicalSchedule h).nFloor ℓ ≤ n :=
-        (Nat.le_mul_of_pos_left _ ((canonicalSchedule h).numNodes_pos ℓ)).trans hm
+        (Nat.le_mul_of_pos_left _ ((canonicalSchedule h).numNodes_pos ℓ)).trans
+          (((canonicalSchedule h).numNodes_mul_nFloor_le_cap hlt.le).trans_eq
+            (canonicalSchedule_cap h))
       have hb_cb : FeistelPerm.childRouterCharBits
             (FeistelPerm.childRouterChars (canonicalSchedule h).epsInv)
             ((canonicalSchedule h).routerRightUniv ℓ) ≤
@@ -886,10 +870,8 @@ theorem canonical_dfsProbePre {U V n R p_min q_min p_max q_max w base padCard : 
   let P := canonicalSchedule h
   let tl := canonicalTreeLayout h w base
   have hfit_fbo : Fits w (forestBitOffOf P) := (forestBitOff_slack_and_lt h).2.2.trans_le hU
-  have hpw_le : packedWords (forestBitOffOf P) 1 w ≤ packedWords (layoutTotalBits h) 1 w := by
-    refine packedWords_mono ?_ (le_refl 1)
-    dsimp only [P, layoutTotalBits, leafSlotsBaseOffOf, payloadBaseOffOf]
-    omega
+  have hpw_le : packedWords (forestBitOffOf P) 1 w ≤ packedWords (layoutTotalBits h) 1 w :=
+    packedWords_mono (forestBitOff_lt_layoutTotalBits h).le (le_refl 1)
   have hst_eq := canonical_streamBase_add_eq (w := w) (base := base) h
   have hfr_fbo : tl.dfs.sc.streamBase + packedWords (forestBitOffOf P) 1 w ≤ s.frontier :=
     (Nat.add_le_add_left hpw_le _).trans (hst_eq ▸ hfr)

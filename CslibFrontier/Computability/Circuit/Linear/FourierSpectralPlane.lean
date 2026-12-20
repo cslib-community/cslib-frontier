@@ -14,9 +14,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.LabelCo
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierCone
 public import Mathlib.Analysis.InnerProductSpace.PiL2
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.SpectralConvexity
-import CslibFrontier.Foundations.Geometry.BehrendFreeMeanWidth
-import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.ConvexHull
-import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Triangle
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Minkowski
 
 /-!
 # Euclidean spectral prices, triangle half-perimeter law, and midpoint label copying
@@ -32,9 +30,8 @@ derives the Euclidean geometric laws needed for batched Fourier lower bounds dir
    positively `1`-homogeneous, jointly convex, sublinear (`price_add_le_of_homogeneous_convex`),
    and translation-invariant (`price_add_const_of_homogeneous_convex`).
 2. **Exact triangle half-perimeter law:**
-   Over any infinite field `K`, symmetrizing `S.delta` produces a
-   `Cslib.Geometry.SymmetricSubmodularWidth`; combining `SymmetricSubmodularWidth.apply_triangle`
-   with `SpectralSpace.two_mul_delta_le_perimeter` forces
+   Apply `SpectralSpace.delta_image_add_triple` to the singleton origin over an infinite
+   field. The increment gives
    `S.delta {a, b, c} = (dist a b + dist b c + dist c a) / 2`
    (`delta_triangle_eq_half_perimeter`).
 3. **Zero-cost midpoint copying:**
@@ -165,39 +162,6 @@ section TriangleHalfPerimeter
 
 variable {K : Type*} [Field K] {k : ℕ} (S : SpectralSpace K (EuclideanSpace ℝ (Fin k)))
 
-/-- On a homogeneous, jointly convex Euclidean spectral space, `S.delta` is
-translation-invariant. -/
-theorem delta_translate_of_homogeneous_convex
-    (hhom : S.HasHomogeneousPrice (euclideanSiteCone k))
-    (hconv : S.HasConvexPrice (euclideanSiteCone k))
-    (A : Finset (EuclideanSpace ℝ (Fin k))) (w : EuclideanSpace ℝ (Fin k)) :
-    S.delta (A.image (· + w)) = S.delta A := by
-  have h := price_add_const_of_homogeneous_convex S hhom hconv
-    (Subtype.val : A → _) w (unit K A 2) (v := fun _ => (0 : Fin 2)) (by simp [unit_entry])
-  have h2 : (univ : Finset A).image (Subtype.val : A → _) = A := by
-    ext x
-    simp
-  have h1 : (univ : Finset A).image (fun a => a.val + w) = A.image (· + w) := by
-    ext x
-    simp only [mem_image, mem_univ, true_and, Subtype.exists, exists_prop]
-  rw [S.price_unit_two, S.price_unit_two, h1, h2] at h
-  exact mul_right_cancel₀ (Real.log_pos one_lt_two).ne' h
-
-private theorem delta_smul_pos_of_homogeneous
-    (hhom : S.HasHomogeneousPrice (euclideanSiteCone k))
-    (A : Finset (EuclideanSpace ℝ (Fin k))) {c : ℝ} (hc : 0 < c) :
-    S.delta (A.image (c • ·)) = c * S.delta A := by
-  have h := hhom (Subtype.val : A → _) (unit K A 2) (fun _ => (0 : Fin 2))
-    (by simp [unit_entry]) c hc
-  have h1 : (univ : Finset A).image (fun a => c • a.val) = A.image (c • ·) := by
-    ext x
-    simp
-  have h2 : (univ : Finset A).image (Subtype.val : A → _) = A := by
-    ext x
-    simp
-  simp only [euclideanSiteCone, S.price_unit_two, h1, h2, ← mul_assoc] at h
-  exact mul_right_cancel₀ (Real.log_pos one_lt_two).ne' h
-
 /-- On a homogeneous, jointly convex Euclidean spectral space, `S.delta` is subadditive under
 Minkowski addition of finite site sets. -/
 theorem delta_add_le_of_homogeneous_convex
@@ -205,90 +169,19 @@ theorem delta_add_le_of_homogeneous_convex
     (hconv : S.HasConvexPrice (euclideanSiteCone k))
     (A B : Finset (EuclideanSpace ℝ (Fin k))) :
     S.delta (A + B) ≤ S.delta A + S.delta B := by
-  rcases A.eq_empty_or_nonempty with rfl | ⟨a₀, ha₀⟩
-  · simp [S.delta_empty, S.delta_nonneg]
-  rcases B.eq_empty_or_nonempty with rfl | ⟨b₀, hb₀⟩
-  · simp [S.delta_empty, S.delta_nonneg]
-  have : Nonempty A := ⟨⟨a₀, ha₀⟩⟩
-  have : Nonempty B := ⟨⟨b₀, hb₀⟩⟩
-  have h := price_add_le_of_homogeneous_convex S hhom hconv
-    (fun p : A × B => p.1.val) (fun p : A × B => p.2.val)
-    (unit K (A × B) 2) (v := fun _ => (0 : Fin 2)) (by simp [unit_entry])
-  have h1 : (univ : Finset (A × B)).image (fun p => p.1.val) = A := by
-    ext x
-    simp
-  have h2 : (univ : Finset (A × B)).image (fun p => p.2.val) = B := by
-    ext x
-    simp
-  have h12 : (univ : Finset (A × B)).image (fun p => p.1.val + p.2.val) = A + B := by
-    ext x
-    simp [mem_add]
-  rw [S.price_unit_two, S.price_unit_two, S.price_unit_two, h12, h1, h2, ← add_mul] at h
-  exact (mul_le_mul_iff_left₀ (Real.log_pos one_lt_two)).mp h
+  simpa only [image_id] using S.delta_image_add_le id (euclideanSiteCone k) hhom hconv
+    (fun _ => rfl) (fun x y => by simp only [euclideanSiteCone, id_eq]; module) A B
 
-private theorem delta_mono_convexHull_of_infinite [Infinite K]
-    {T A : Finset (EuclideanSpace ℝ (Fin k))}
-    (hsub : (↑T : Set (EuclideanSpace ℝ (Fin k))) ⊆ convexHull ℝ (↑A : Set _)) :
-    S.delta T ≤ S.delta A := by
-  suffices h : S.delta (A ∪ T) = S.delta A from (S.delta_mono subset_union_right).trans_eq h
-  induction T using Finset.induction_on with
-  | empty => simp
-  | insert x U _ ih =>
-    have hfree := S.delta_insert_eq_of_mem_convexHull convex_univ id (fun _ _ _ _ => rfl)
-      (V := A ∪ U) (Set.subset_univ _)
-      (convexHull_mono (coe_subset.mpr subset_union_left)
-        (hsub (mem_coe.mpr (mem_insert_self x U))))
-    simp only [id_eq, image_id] at hfree
-    rw [union_insert, hfree, ih ((coe_subset.mpr (subset_insert x U)).trans hsub)]
-
-private theorem subset_convexHull_neg {T A : Finset (EuclideanSpace ℝ (Fin k))}
-    (hsub : (↑T : Set (EuclideanSpace ℝ (Fin k))) ⊆ convexHull ℝ (↑A : Set _)) :
-    (↑(T.image (- ·)) : Set (EuclideanSpace ℝ (Fin k))) ⊆ convexHull ℝ (↑(A.image (- ·)) : Set _) :=
-  by
-  rw [coe_image, coe_image]
-  have himg := (-LinearMap.id (R := ℝ) (M := EuclideanSpace ℝ (Fin k))).image_convexHull
-    (↑A : Set _)
-  simp only [LinearMap.coe_neg, LinearMap.id_coe, Pi.neg_def, id_eq] at himg
-  rw [← himg]
-  exact Set.image_mono hsub
-
-private noncomputable def symmetrizedWidth [Infinite K]
+/-- On a homogeneous, jointly convex Euclidean spectral space, `S.delta` is
+translation-invariant. -/
+theorem delta_translate_of_homogeneous_convex
     (hhom : S.HasHomogeneousPrice (euclideanSiteCone k))
-    (hconv : S.HasConvexPrice (euclideanSiteCone k)) :
-    Cslib.Geometry.SymmetricSubmodularWidth (EuclideanSpace ℝ (Fin k)) where
-  toFun A := (S.delta A + S.delta (A.image (- ·))) / 2
-  map_translate A v := by
-    have himg : (A.image (· + v)).image (- ·) = (A.image (- ·)).image (· + (-v)) := by
-      simp only [image_image, Function.comp_def, neg_add]
-    rw [delta_translate_of_homogeneous_convex S hhom hconv A v, himg,
-      delta_translate_of_homogeneous_convex S hhom hconv _ (-v)]
-  map_neg A := by
-    simp only [image_image, Function.comp_def, neg_neg, image_id', add_comm]
-  map_smul_pos A c hc := by
-    have himg : (A.image (c • ·)).image (- ·) = (A.image (- ·)).image (c • ·) := by
-      simp only [image_image, Function.comp_def, smul_neg]
-    rw [delta_smul_pos_of_homogeneous S hhom A hc, himg,
-      delta_smul_pos_of_homogeneous S hhom _ hc]
-    ring
-  mono_convexHull T A _ hsub := by
-    linarith [delta_mono_convexHull_of_infinite S hsub,
-      delta_mono_convexHull_of_infinite S (subset_convexHull_neg hsub)]
-  add_le A B _ _ := by
-    have himg : (A + B).image (- ·) = A.image (- ·) + B.image (- ·) := by
-      simp only [image_neg_eq_neg, neg_add]
-    rw [himg]
-    linarith [delta_add_le_of_homogeneous_convex S hhom hconv A B,
-      delta_add_le_of_homogeneous_convex S hhom hconv (A.image (- ·)) (B.image (- ·))]
-  map_pair u v := by
-    rw [show ({u, v} : Finset (EuclideanSpace ℝ (Fin k))).image (- ·) = {-u, -v} by simp,
-      S.delta_pair, S.delta_pair, dist_neg_neg]
-    ring
-  submodular_inter A B hinter := by
-    have hinterEq : (A ∩ B).image (- ·) = A.image (- ·) ∩ B.image (- ·) :=
-      image_inter _ _ neg_injective
-    rw [image_union, hinterEq]
-    linarith [S.delta_submod_of_infinite hinter,
-      S.delta_submod_of_infinite (hinterEq ▸ hinter.image (- ·))]
+    (hconv : S.HasConvexPrice (euclideanSiteCone k))
+    (A : Finset (EuclideanSpace ℝ (Fin k))) (w : EuclideanSpace ℝ (Fin k)) :
+    S.delta (A.image (· + w)) = S.delta A := by
+  have hadd := delta_add_le_of_homogeneous_convex S hhom hconv
+  simpa only [image_id] using S.delta_image_translate id
+    (fun {F G} _ _ => by simpa only [image_id] using hadd F G) A w
 
 private theorem image_fin3 {X : Type*} [DecidableEq X] (a b c : X) :
     (univ : Finset (Fin 3)).image ![a, b, c] = {a, b, c} := by
@@ -302,13 +195,11 @@ theorem delta_triangle_eq_half_perimeter [Infinite K]
     (hconv : S.HasConvexPrice (euclideanSiteCone k))
     (a b c : EuclideanSpace ℝ (Fin k)) :
     S.delta {a, b, c} = (dist a b + dist b c + dist c a) / 2 := by
-  have hsym := (symmetrizedWidth S hhom hconv).apply_triangle a b c
-  simp only [symmetrizedWidth, image_insert, image_singleton] at hsym
-  have hub1 := S.two_mul_delta_le_perimeter ![a, b, c]
-  have hub2 := S.two_mul_delta_le_perimeter ![-a, -b, -c]
-  simp only [image_fin3, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val,
-    dist_neg_neg, dist_comm a c] at hub1 hub2
-  linarith
+  have hadd := delta_add_le_of_homogeneous_convex S hhom hconv
+  have hz : S.delta 0 = 0 := S.delta_singleton 0
+  simpa only [image_id, singleton_zero, zero_add, hz] using
+    S.delta_image_add_triple id (fun {F G} _ _ => by simpa only [image_id] using hadd F G)
+      isometry_id (singleton_nonempty 0) a b c
 
 /-- On a homogeneous, jointly convex Euclidean spectral space over an infinite field, a `q`-valued
 3-site diagonal at `![a, b, c]` has exact price
