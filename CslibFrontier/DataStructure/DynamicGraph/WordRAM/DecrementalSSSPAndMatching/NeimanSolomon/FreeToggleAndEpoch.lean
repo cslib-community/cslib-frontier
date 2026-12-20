@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.DataStructure.DynamicGraph.WordRAM.DecrementalSSSPAndMatching.NeimanSolomon.InitAndQueries
 import CslibFrontier.Computability.WordRAM.ExactNotation
-import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Foundations.Data.Finset.Update
 import CslibFrontier.Tactic.FinsetCard

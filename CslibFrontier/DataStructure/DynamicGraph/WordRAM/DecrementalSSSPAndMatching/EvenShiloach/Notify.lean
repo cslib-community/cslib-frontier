@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.DataStructure.DynamicGraph.WordRAM.DecrementalSSSPAndMatching.EvenShiloach.InitAndScan
 import CslibFrontier.Tactic.StrideOmega
-import CslibFrontier.Tactic.WramOmega
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 
 /-!
@@ -662,32 +661,9 @@ private theorem esNotifyBody_skipInsert {n mCap capD w base : ℕ} {source : Fin
       by regs_frame, by regs_frame, by regs_frame,
       fibInv_of_es_mem_regs (x := z_g) hby
         (fun j _ => by simp (disch := decide) only [set_regs_fFib]) (fun _ _ => rfl) hfibg,
-      esPot_of_mem_eq (by regs_frame) (fun j _ => by simp (disch := decide) only [set_regs_fFib])
+      evenShiloachPotential_supported
+        (fun i hi => by simp (disch := first | decide | exact hi) only [esSet_regs_of_gt])
         (fun _ _ => rfl)⟩
-
-private theorem ESQueueValid.insert_self {n capD : ℕ} {source v₀ : Fin n} {dist₀ : Fin n → ℕ}
-    {qS : IndexedMinPQ.State n} (hq : ESQueueValid source capD dist₀ qS)
-    (hsrc : v₀ ≠ source) (hle : dist₀ v₀ ≤ capD) :
-    ESQueueValid source capD dist₀ (Function.update qS v₀ (some (dist₀ v₀))) :=
-  ⟨fun v k hqv => by
-      by_cases hv : v = v₀
-      · subst hv
-        exact hsrc
-      · simp only [Function.update_of_ne hv] at hqv
-        exact hq.ne_source v k hqv,
-    fun v k hqv => by
-      by_cases hv : v = v₀
-      · subst hv
-        simpa using hqv.symm
-      · simp only [Function.update_of_ne hv] at hqv
-        exact hq.key_eq v k hqv,
-    fun v k hqv => by
-      by_cases hv : v = v₀
-      · subst hv
-        simp only [Function.update_self, Option.some.injEq] at hqv
-        exact hqv ▸ hle
-      · simp only [Function.update_of_ne hv] at hqv
-        exact hq.key_le v k hqv⟩
 
 private theorem esNotifyBody_enqueue {n mCap capD WMax w base : ℕ} {source : Fin n}
     (hSpace : Fits w (base + evenShiloachSpace n mCap))
@@ -778,7 +754,19 @@ private theorem esNotifyBody_enqueue {n mCap capD WMax w base : ℕ} {source : F
       ((hmi _ (by omega)).trans hg_outn) hfibi
       (fun a h1 h2 => (hmi a h1).trans ((hmg a h1).trans (ha_mem a h2)))
       ((hmi _ (by omega)).trans ((hmg _ (by omega)).trans ha_cur))
-      (hN.q_valid.insert_self hysrc (by omega))
+      (by
+        have hq := hN.q_valid
+        have hle : dist₀ arc.dst ≤ capD := by omega
+        have hall : ∀ v k, Function.update qS arc.dst (some (dist₀ arc.dst)) v = some k →
+            v ≠ s.source ∧ k = dist₀ v ∧ k ≤ capD := fun v k hqv => by
+          by_cases hv : v = arc.dst
+          · subst hv
+            simp only [Function.update_self, Option.some.injEq] at hqv
+            exact ⟨hysrc, hqv.symm, hqv ▸ hle⟩
+          · simp only [Function.update_of_ne hv] at hqv
+            exact ⟨hq.ne_source v k hqv, hq.key_eq v k hqv, hq.key_le v k hqv⟩
+        exact ⟨fun v k h => (hall v k h).1, fun v k h => (hall v k h).2.1,
+          fun v k h => (hall v k h).2.2⟩)
       (fun v hv => by
         by_cases hv' : v = arc.dst
         · subst hv'

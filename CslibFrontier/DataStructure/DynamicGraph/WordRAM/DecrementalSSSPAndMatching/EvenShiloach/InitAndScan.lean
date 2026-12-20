@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.DataStructure.DynamicGraph.WordRAM.DecrementalSSSPAndMatching.EvenShiloach.Program
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
-import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -391,17 +390,6 @@ theorem esInitSetup_exec {n mCap capD WMax w base : ℕ} {source : Fin n}
           simp only [DecrementalSSSPState.empty, esActOf, Data.set_mem]
           exact hy_mem_es _ (by omega) (by wram_omega)
 
-private theorem esSlice_update_eq {r k off : ℕ} {x y : Data r} {idx : Fin k} {val : ℕ}
-    (hself : y.mem (off + idx.val) = val)
-    (hne : ∀ i : Fin k, i ≠ idx → y.mem (off + i.val) = x.mem (off + i.val)) :
-    (fun i : Fin k => y.mem (off + i.val)) =
-      Function.update (fun i : Fin k => x.mem (off + i.val)) idx val := by
-  funext i
-  by_cases h : i = idx
-  · subst h
-    simpa using hself
-  · simpa [Function.update_of_ne h] using hne i h
-
 private theorem ESGraphInv.loadEdge {n mCap WMax base : ℕ} {s : DecrementalSSSPState n mCap}
     {loaded : Finset (Fin mCap)} {inLists outLists : Fin n → List (Fin mCap)} {x y : Data rES}
     {eid : Fin mCap} {u v : Fin n} {wt : ℕ}
@@ -520,10 +508,12 @@ theorem esLoadEdgeCode_exec {n mCap capD WMax w base : ℕ} {source : Fin n}
         simp⟩
     refine hG.loadEdge he_not_loaded hwt_pos hwt_le ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
     all_goals
-      exact esSlice_update_eq (by
-        wram_simp [esInHeadOf, esOutHeadOf]) fun i hi => by
+      exact Function.eq_update_iff.mpr ⟨by
+        wram_simp [esSrcOf, esDstOf, esWtOf, esActOf, esInHeadOf, esInNextOf, esOutHeadOf,
+          esOutNextOf], fun i hi => by
         have := Fin.val_ne_of_ne hi
-        wram_simp
+        wram_simp [esSrcOf, esDstOf, esWtOf, esActOf, esInHeadOf, esInNextOf, esOutHeadOf,
+          esOutNextOf]⟩
 
 /-! ### Incoming-Cursor Scan Loop (`esScanInCurCode`) and Locked Potential -/
 

@@ -11,7 +11,6 @@ public import CslibFrontier.DataStructure.DynamicGraph.WordRAM.DecrementalSSSPAn
 import CslibFrontier.DataStructure.DynamicGraph.WordRAM.DecrementalSSSPAndMatching.EvenShiloach.Repair
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Tactic.StrideOmega
-import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -427,7 +426,7 @@ private theorem ESFinAlignInv.skip {n mCap capD WMax w base : ℕ} {source : Fin
   let v₀ : Fin n := ⟨k, hkn⟩
   have hny : esInNextOf n mCap base y = esInNextOf n mCap base z' := funext fun _ => congrFun hmy _
   have hcy : esInCurOf n base y = esInCurOf n base z' := funext fun _ => congrFun hmy _
-  have hdy : esDistOf n base y = esDistOf n base z' := funext fun _ => congrFun hmy _
+  have hdy : esDistOf n base y = esDistOf n base z' := esDistOf_eq_of_mem fun a _ => congrFun hmy a
   refine ⟨hkn, hI.frame.step hby hbry hfry (fun a _ => congrFun hmy a),
     ht0y, fun v => (congrFun hmy _).trans (hI.dist_exact v),
     fun v hv => by simpa [esInCurOf, esInHeadOf, hmy] using hI.cur_unaligned v (by omega),

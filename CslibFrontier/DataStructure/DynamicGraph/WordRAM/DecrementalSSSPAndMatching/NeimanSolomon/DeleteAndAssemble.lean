@@ -10,7 +10,6 @@ module
 public import CslibFrontier.DataStructure.DynamicGraph.WordRAM.DecrementalSSSPAndMatching.NeimanSolomon.Spec
 import CslibFrontier.DataStructure.DynamicGraph.WordRAM.DecrementalSSSPAndMatching.NeimanSolomon.InsertEdge
 import CslibFrontier.Computability.WordRAM.ExactNotation
-import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.FinCases
@@ -202,23 +201,17 @@ private theorem nsDeleteUnmatch_settle_hi_exec {n mCap w base : ℕ}
     wram_exec * [show z6a.mem (base + e.hi.val) = 0 by
       simpa [nsMateOf, hmhi] using hA6a.mateInv.mate_eq e.hi]
     · refine WP.name fun z6b hz6b => ?_
-      have hbz6b : z6b.Bounded w := by
-        subst hz6b
-        have := hA6a.bounded
-        wram_bounded <;> wram_omega
-      subst hz6b
-      have hreg6b (i : Fin rNS) (hi : i.val ≤ 27) :
-          (((z6a.set nsT6 (base + e.hi.val)).set nsT2 0).set nsT0 e.hi.val).regs i =
-            z6a.regs i := by
-        simp (disch := first | decide | omega) only [nsSet_regs_of_gt]
+      obtain ⟨hbz6b, hm6b, hreg6b⟩ := nsScratch3_props hA6a.bounded
+        (by wram_omega) (by fits) (by fits) hz6b
       obtain ⟨z₇, m₇, vf₇, rp₇, hsub7, hs2_ex, hA₇, hFr7, hvf7, _⟩ :=
         nsSettleCode_exec hSpace hVal (degB := 2 * z₅.regs nsDelta)
-          (nsActiveInv_of_mem_eq (hrp_eq ▸ hA6a) hbz6b (fun i hi => hreg6b i (by omega)) rfl)
-          (by simp) (by wram_simp)
+          (nsActiveInv_of_mem_eq (hrp_eq ▸ hA6a) hbz6b (fun i hi => hreg6b i (by omega)) hm6b)
+          (by simp) (hz6b.symm ▸ by wram_simp)
           (by
             rw [hreg6b nsMEpoch (by decide)]
             omega)
-          (fun f hf => hdl6a' ▸ hfd6a f hf) (fun p hp => absurd hp (Finset.notMem_empty p))
+          (fun f hf => (congrFun hm6b _).trans_le (hdl6a' ▸ hfd6a f hf))
+          (fun p hp => absurd hp (Finset.notMem_empty p))
       obtain rfl : rp₇ = ∅ := Finset.subset_empty.mp hsub7
       refine WP.of_execWithin hs2_ex fun _ =>
         ⟨m₇, vf₇, hA₇, hFr7.mCur_eq.trans ((hreg6b nsMCur (by decide)).trans hmc6a'),
@@ -226,8 +219,8 @@ private theorem nsDeleteUnmatch_settle_hi_exec {n mCap w base : ℕ}
           hFr7.delta_eq.trans ((hreg6b nsDelta (by decide)).trans hdl6a'),
           fun f hf => (hvf7 f hf).elim (fun h1 => by
             rw [hFr7.deg_eq f, hFr7.delta_eq, hreg6b nsDelta (by decide)]
-            exact hfd6a f h1) id,
-          esModifies_trans hmod56a hFr7.mod, by
+            exact (congrFun hm6b _).trans_le (hfd6a f h1)) id,
+          esModifies_trans hmod56a (hm6b ▸ hFr7.mod), by
             rw [hreg6b nsDelta (by decide)]
             omega⟩
   | some w_hi =>

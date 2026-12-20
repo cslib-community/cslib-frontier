@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.DynamicGraph.WordRAM.DecrementalSSSPAndMatching.EvenShiloach.Notify
-import CslibFrontier.Tactic.WramOmega
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 
 /-!
@@ -399,8 +398,9 @@ private theorem esRepairBranch_found_exec {n mCap capD WMax w base : ℕ} {sourc
   refine WP.bounded hz₃_bnd ?_
   wram_exec * [esRepairBranch, ht30]
   · intro hby
-    have hpe := esPot_of_mem_eq (n := n) (mCap := mCap) (capD := capD) (base := base) (x := z₃)
-      (y := z₃.set esT1 0) (by regs_frame) (fun j _ => set_regs_fFib (by decide) j) (fun _ _ => rfl)
+    have hpe := evenShiloachPotential_supported (n := n) (mCap := mCap) (capD := capD)
+      (base := base) (x := z₃) (x' := z₃.set esT1 0)
+      (fun i hi => esSet_regs_of_gt (by decide) hi) (fun _ _ => rfl)
     refine ⟨qS₁, ⟨hby, esBaseRegs_of_eq hz₃_br (fun i _ _ => by wram_simp), by regs_frame,
       fibInv_of_es_mem_regs (x := z₃) hby (fun j _ => set_regs_fFib (by decide) j)
         (fun _ _ => rfl) hz₃_fib,

@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.DataStructure.DynamicGraph.WordRAM.DecrementalSSSPAndMatching.NeimanSolomon.SettleLow
 import CslibFrontier.Computability.WordRAM.ExactNotation
-import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.WramOmega
@@ -415,24 +414,17 @@ theorem nsSettleCode_exec {n mCap w base degB : ℕ}
         show ¬ (2 * x.regs nsMEpoch).sqrt + 1 + ((2 * x.regs nsMEpoch).sqrt + 1) <
           x.mem (base + n + u.val) from hdel ▸ hhigh]
       · refine WP.name fun z₀ hz₀ => ?_
-        have hbz0 : z₀.Bounded w := by
-          subst hz₀
-          wram_bounded <;> wram_omega
-        subst hz₀
-        have hreg0 (i : Fin rNS) (hi : i.val ≤ 27) :
-            (((((x.set nsT6 (base + 3 * n + u.val)).set nsT1 0).set nsT6 (base + n + u.val)).set
-              nsT2 (x.mem (base + n + u.val))).set nsT3
-                ((2 * x.regs nsMEpoch).sqrt + 1 + ((2 * x.regs nsMEpoch).sqrt + 1))).regs i =
-              x.regs i := by simp (disch := first | decide | omega) only [nsSet_regs_of_gt]
+        obtain ⟨hbz0, hm0, hreg0⟩ := nsScratch5_props hb (by wram_omega) (by fits) (by wram_omega)
+          (hb.right _) (by fits) hz₀
         obtain ⟨y, mate', vfree', restP', hsub, hy_ex, hAy, hFr2, hvf_y⟩ :=
           nsSettleLowCode_exec hSpace hVal
-            (nsActiveInv_of_mem_eq hA hbz0 (fun i hi => hreg0 i (by omega)) rfl)
-            hun (by regs_frame) hFreeDeg
-        exact WP.of_execWithin hy_ex fun _ => nsSettle_post_of_low hvf hsub
-          (by
-            dsimp only [nsDegOf, Data.set_mem] at hhigh ⊢
-            omega)
-          hAy ((NSFrame.of_mem_eq hreg0 rfl).trans hFr2) hun (by omega) hvf_y
+            (nsActiveInv_of_mem_eq hA hbz0 (fun i hi => hreg0 i (by omega)) hm0)
+            hun ((hreg0 nsT0 (by decide)).trans ht0)
+            (fun f hf => (congrFun hm0 _).trans_le (hFreeDeg f hf))
+        have hdu_eq : nsDegOf n base z₀ u = nsDegOf n base x u := congrFun hm0 _
+        exact WP.of_execWithin hy_ex fun _ => nsSettle_post_of_low hvf hsub (by omega) hAy
+          ((NSFrame.of_mem_eq (fun i hi => hreg0 i (by omega)) hm0).trans hFr2) hun
+          (by omega) hvf_y
 
 /-! ### Violation-Sum Charging and Epoch-Shrink Rebuild -/
 
@@ -544,24 +536,18 @@ private theorem nsCheckFreeVertCode_exec {n mCap w base degB : ℕ}
         show (2 * x.regs nsMEpoch).sqrt + 1 + ((2 * x.regs nsMEpoch).sqrt + 1) <
           x.mem (base + n + u.val) from hdel ▸ hgt]
       · refine WP.name fun z₀ hz₀ => ?_
-        have hbz0 : z₀.Bounded w := by
-          subst hz₀
-          wram_bounded <;> wram_omega
-        subst hz₀
-        have hreg0 (i : Fin rNS) (hi : i.val ≤ 27) :
-            (((((x.set nsT6 (base + 4 * n + u.val)).set nsT1 0).set nsT6 (base + n + u.val)).set
-              nsT1 (x.mem (base + n + u.val))).set nsT2
-                ((2 * x.regs nsMEpoch).sqrt + 1 + ((2 * x.regs nsMEpoch).sqrt + 1))).regs i =
-              x.regs i := by simp (disch := first | decide | omega) only [nsSet_regs_of_gt]
+        obtain ⟨hbz0, hm0, hreg0⟩ := nsScratch5_props hb (by wram_omega) (by fits) (by wram_omega)
+          (hb.right _) (by fits) hz₀
+        have ht0_0 : z₀.regs nsT0 = u.val := (hreg0 nsT0 (by decide)).trans ht0
         obtain ⟨z₁, h1_ex, h1_b, h1_r, h1_rt, h1_m, h1_G⟩ :=
           nsFreeToggle_of_eq false nsT0 (Or.inl rfl) hSpace hVal (u := u) hbr hG hvu hbz0
-            hreg0 rfl (by regs_frame)
+            (fun i hi => hreg0 i (by omega)) hm0 ht0_0
         have hA1 := hA.markPending hvu h1_b (fun i hi => h1_r i (by omega)) h1_G
           (nsMateInv_of_mem (h1_r nsMatchCnt (by decide))
             (fun a _ h2 => h1_m a (Or.inl (by omega))) hM)
         obtain ⟨y, mate', vfree', restP', hsub, h2_ex, hAy, hFr2, hvf_y, _⟩ :=
           nsSettleCode_exec hSpace hVal (degB := degB) hA1 (by simp)
-            ((h1_rt nsT0 (Or.inl rfl)).trans (by regs_frame))
+            ((h1_rt nsT0 (Or.inl rfl)).trans ht0_0)
             ((h1_r nsMEpoch (by decide)).symm ▸ hME_le)
             (fun f hf => (h1_m _ (Or.inl (by linarith [f.isLt]))).trans_le
               (hFreeDeg f (nsUpdate_false_true hf).left))
