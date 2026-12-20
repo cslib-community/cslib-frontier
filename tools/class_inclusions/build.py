@@ -1142,10 +1142,17 @@ def close_with_witnesses(
     if complements:
         while True:
             added = False
-            for (a, b), wit in list(non_wit.items()):
+            # Complement direct/unpropagated separations first, then propagated separations
+            # (preserving the full underlying derivation in `non_via` without misattributing `ref`).
+            ordered = sorted(
+                non_wit.items(),
+                key=lambda kv: (len(kv[1]["left"]) + len(kv[1]["right"]), kv[0]),
+            )
+            for (a, b), wit in ordered:
                 ca = _co_partner(a, co_closed, complement_pairs)
                 cb = _co_partner(b, co_closed, complement_pairs)
                 if ca and cb and ca in node_set and cb in node_set and (ca, cb) not in non_wit:
+                    is_direct = not wit["left"] and not wit["right"]
                     step = {
                         "kind": "complement",
                         "lhs": ca,
@@ -1155,8 +1162,14 @@ def close_with_witnesses(
                         "from_rhs": b,
                         "why": f"{_co_reason(a, co_closed, complement_pairs)}; "
                                f"{_co_reason(b, co_closed, complement_pairs)}",
-                        "ref": wit["base"].get("ref", ""),
+                        "ref": wit["base"].get("ref", "") if is_direct else "",
                     }
+                    if is_direct and wit["base"].get("stated"):
+                        step["stated"] = wit["base"]["stated"]
+                    if not is_direct:
+                        step["non_via"] = wit
+                    elif wit["base"].get("non_via"):
+                        step["non_via"] = wit["base"]["non_via"]
                     decls = _step_co_decls(a, b)
                     if decls:
                         step["co_decls"] = decls
@@ -1347,10 +1360,10 @@ def _enrich_lib_step(step: dict, theorems: dict[str, tuple[str, str]]) -> dict:
     if step.get("kind") == "complement":
         out["kind"] = "complement"
         out["from"] = f"{step['from_lhs']} {out['rel']} {step['from_rhs']}"
-        if step.get("why"):
-            out["why"] = step["why"]
         if step.get("via"):
             out["via"] = [_enrich_lib_step(s, theorems) for s in step["via"]]
+        if step.get("non_via"):
+            out["nonVia"] = _enrich_non(step["non_via"], theorems)
     if step.get("stated"):
         out["stated"] = step["stated"]
     aux: list[dict] = []
@@ -1392,6 +1405,8 @@ def _enrich_lit_step(step: dict) -> dict:
         out["from"] = f"{step['from_lhs']} {out['rel']} {step['from_rhs']}"
     if step.get("via"):
         out["via"] = [_enrich_lit_step(s) for s in step["via"]]
+    if step.get("non_via"):
+        out["nonVia"] = _enrich_non(step["non_via"], None)
     return out
 
 
@@ -1664,7 +1679,7 @@ box above narrows these lists and fades non-matching classes in the diagram.</sp
         capture: dict = {}
         if n in CAPTURES:
             cap_cls, cap_decl, cap_src = CAPTURES[n]
-            if not cap_decl and n in OPTIONAL_CAPTURES and OPTIONAL_CAPTURES[n] in exact_links:
+            if not cap_decl and n in OPTIONAL_CAPTURES and OPTIONAL_CAPTURES[n] in theorems:
                 cap_decl = OPTIONAL_CAPTURES[n]
             capture = {"cls": cap_cls, "decl": cap_decl if cap_decl in exact_links else "",
                        "href": exact_links.get(cap_decl, ""), "source": cap_src}

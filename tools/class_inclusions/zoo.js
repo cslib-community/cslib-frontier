@@ -582,22 +582,24 @@
     if (st.kind === "complement") {
       const sub = st.via && st.via.length
         ? `<ol class="zoo-steps">${st.via.map(renderLibStep).join("")}</ol>` : "";
+      const nonSub = st.nonVia ? `<div class="zoo-sub">${renderNonBlock(st.nonVia, true)}</div>` : "";
       const viaLink = link ? `<br/>${link}` : "";
-      return `<li>${stmt} — by verified complement of <code>${esc(st.from)}</code>${viaLink}${aux}${sub}</li>`;
+      return `<li>${stmt} — by verified complement of <code>${esc(st.from)}</code>${viaLink}${aux}${sub}${nonSub}</li>`;
     }
     return `<li>${stmt}${link ? `<br/>${link}${aux}` : aux}</li>`;
   }
 
   function renderLitStep(st) {
-    const stmt = `<strong>${esc(st.lhs)} ${esc(st.rel)} ${esc(st.rhs)}</strong>`;
+    const stated = st.stated ? ` (from ${esc(st.stated)})` : "";
+    const stmt = `<strong>${esc(st.lhs)} ${esc(st.rel)} ${esc(st.rhs)}</strong>${stated}`;
     if (st.kind === "complement") {
       const sub = st.via && st.via.length
         ? `<ol class="zoo-steps">${st.via.map(renderLitStep).join("")}</ol>` : "";
+      const nonSub = st.nonVia ? `<div class="zoo-sub">${renderNonBlock(st.nonVia, false)}</div>` : "";
       return `<li>${stmt} — by complement of <code>${esc(st.from)}</code> (${esc(st.why)})` +
-        `${st.source ? `; ${esc(st.source)}` : ""}${sub}</li>`;
+        `${st.source ? `; ${esc(st.source)}` : ""}${sub}${nonSub}</li>`;
     }
-    const stated = st.stated ? ` (from ${esc(st.stated)})` : "";
-    return `<li>${stmt}${stated} — <span>${esc(st.source || "")}</span></li>`;
+    return `<li>${stmt} — <span>${esc(st.source || "")}</span></li>`;
   }
 
   function renderNonBlock(non, isLib) {
