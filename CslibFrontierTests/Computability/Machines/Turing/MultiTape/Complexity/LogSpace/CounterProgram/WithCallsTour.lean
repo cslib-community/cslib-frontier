@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsTour
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsModules
 import Mathlib.Tactic.IntervalCases
 
 /-!
@@ -34,7 +35,13 @@ level `j` restores the cursor within the budget `(3 * j + 2) * c₀`, where
 `c₀ = 16 * (2 * s + 1) + 1` and `4 * K + 9 ≤ 2 ^ s`: no waiting local register depends on the
 cursor, the level, the trail or the length of the words. Only the widths `W` and `G` of the running
 frame and of the global registers grow with them. The primitives are given by their values
-(`CslibFrontierTests.WithCallsTour.Laws`), not built.
+(`CslibFrontierTests.WithCallsTour.Laws`), not built, so the hypotheses of the edge procedure
+(`Turing.CounterProgram.WithCalls.Tour.EdgeHyp`) are met only under `Laws`, a valid move of level
+`0` and the bounds on `s`, `sV`, `X` and `J`.
+
+This is a temporary usability client of the tour module until the instance data of W7 (#9624)
+runs the tours with real primitives. It is public because the nested capped digit of #17506 is
+tested on top of it.
 -/
 
 @[expose] public section
@@ -287,7 +294,6 @@ theorem lev_valid {word : ℕ → ℕ → List ℕ} {M₀ : Move σ} (hM : M₀.
   | zero => exact hM
   | succ j ih => exact lift_valid ih (hw _)
 
-
 end Lift
 
 open Lift
@@ -322,9 +328,6 @@ def parse (b m T : ℕ) : Option (Node × ℕ) :=
 theorem push_nil (b e : ℕ) : push b [] e = e := rfl
 
 theorem push_cons (b d : ℕ) (l : List ℕ) (e : ℕ) : push b (d :: l) e = d + b * push b l e := rfl
-
-theorem push_append (b : ℕ) (l l' : List ℕ) (e : ℕ) : push b (l ++ l') e = push b l (push b l' e) :=
-  List.foldr_append
 
 theorem digit {b d y : ℕ} (h : d < b) : (d + b * y) % b = d ∧ (d + b * y) / b = y := by
   have hb : 0 < b := by omega
@@ -647,7 +650,7 @@ variable {P : WithCalls} {w : List Bool} {W G n : ℕ} {g r g' r' : List ℕ}
   {Q : List ℕ × List ℕ → Prop} {st : Stmt}
 
 theorem fitsV {sV : ℕ} (hW : 16 * (2 * sV + 1) ≤ W) (hG : 16 * (2 * sV + 1) ≤ G)
-    (hg : Small sV g) (hr : Small sV r) : Fits W G (g, r) :=
+    (hg : Small 16 sV g) (hr : Small 16 sV r) : Fits W G (g, r) :=
   ⟨hg.width_le.trans hG, hr.width_le.trans hW⟩
 
 theorem sLoad {i j : ℕ} (h₁ : Fits W G (g, r)) (h₂ : Fits W G (g, r'))
@@ -699,8 +702,7 @@ theorem trail_lt {J j e : ℕ} {n : Node} (hn : NodeOK K m n)
 
 section Proofs
 
-variable {K m J X s sV W G : ℕ} {word : ℕ → ℕ → List ℕ} {M₀ : Move ℕ} {prims : List Prim}
-  {w : List Bool}
+variable {K m J X : ℕ} {word : ℕ → ℕ → List ℕ} {M₀ : Move ℕ}
 
 /-- The outcome of a legal query: a legal cursor, a short trail and a small value. -/
 theorem out_bound (hM₀ : M₀.Valid K (· < X)) (hw : ∀ j, WordOK K m (word j)) {x T j k i : ℕ}
@@ -791,9 +793,8 @@ variable {K m J X s sV W G : ℕ} {word : ℕ → ℕ → List ℕ} {M₀ : Move
   (hB : (K + 4) ^ ((m + 3) * (J + 1)) ≤ 2 ^ sV) (hJ : J < 2 ^ sV)
 include hM₀ hw hP hL hW hG hs hss hX hB hJ
 
-set_option hygiene false in
-/-- Registers whose values are below `2 ^ sV` fit. -/
-local macro "fits" : tactic => `(tactic| exact fitsV hW hG
+/-- Registers whose values are below `2 ^ sV` fit, from the bounds `hW` and `hG` in context. -/
+local macro "vfits" : tactic => `(tactic| exact fitsV (by assumption) (by assumption)
   ⟨by simp only [List.length_cons, List.length_nil]; omega, by
     simp only [List.forall_mem_cons, List.not_mem_nil, IsEmpty.forall_iff, implies_true,
       and_true]; omega⟩
@@ -801,9 +802,9 @@ local macro "fits" : tactic => `(tactic| exact fitsV hW hG
     simp only [List.forall_mem_cons, List.not_mem_nil, IsEmpty.forall_iff, implies_true,
       and_true]; omega⟩)
 
-set_option hygiene false in
-/-- Global registers whose values are below `2 ^ sV` fit. -/
-local macro "wfits" : tactic => `(tactic| exact (fitsV (r := []) hW hG
+/-- Global registers whose values are below `2 ^ sV` fit, from the bounds `hW` and `hG` in
+context. -/
+local macro "wvfits" : tactic => `(tactic| exact (fitsV (r := []) (by assumption) (by assumption)
   ⟨by simp only [List.length_cons, List.length_nil]; omega, by
     simp only [List.forall_mem_cons, List.not_mem_nil, IsEmpty.forall_iff, implies_true,
       and_true]; omega⟩ ⟨by simp, by simp⟩).1)
@@ -825,26 +826,26 @@ theorem low_triple {g args : List ℕ} (hpre : (spec K m J X s word M₀).pre 2 
   obtain ⟨x, T, j, k, i, rfl, rfl, hjJ, hx, hT, hk, hi⟩ := hpre
   obtain ⟨h2s, hpow⟩ := pow_facts hss hB
   have hTs : T < 2 ^ sV := hT.trans_le (hpow _ (Nat.mul_le_mul_left _ (by omega)))
-  refine sLoad (r' := [k, i, j]) (by fits) (by fits) (by ev) ?_
+  refine sLoad (r' := [k, i, j]) (by vfits) (by vfits) (by ev) ?_
   rcases Nat.eq_zero_or_pos j with rfl | hj
   · refine Triple.ite_of_lt (by ev) ?_
     have hgo := hM₀.go hi hx (d := k)
-    refine sLoad (r' := [k, i, 0, x]) (by fits) (by fits) (by ev) ?_
+    refine sLoad (r' := [k, i, 0, x]) (by vfits) (by vfits) (by ev) ?_
     refine sPrim (r' := [k, i, 0, x, tok (M₀.go k i
-        x)]) (by fits) (by fits) (by ev; exact hL.tok) ?_
-    refine sPrim (r' := [k, i, 0, x, tok (M₀.go k i x), cur x (M₀.go k i x)]) (by fits) (by fits)
+        x)]) (by vfits) (by vfits) (by ev; exact hL.tok) ?_
+    refine sPrim (r' := [k, i, 0, x, tok (M₀.go k i x), cur x (M₀.go k i x)]) (by vfits) (by vfits)
       (by ev; exact hL.cur) ?_
-    refine sStore (g' := [cur x (M₀.go k i x), T, 0]) (by fits) (by fits) (by ev) ?_
+    refine sStore (g' := [cur x (M₀.go k i x), T, 0]) (by vfits) (by vfits) (by ev) ?_
     exact sAssignEnd (r' := [tok (M₀.go k i x), i, 0, x, tok (M₀.go k i x), cur x (M₀.go k i x)])
-      (by fits) (by fits) (by ev) ⟨by simp [lev, List.getD_cons_succ, List.getD_cons_zero],
+      (by vfits) (by vfits) (by ev) ⟨by simp [lev, List.getD_cons_succ, List.getD_cons_zero],
         by simp [lev, List.getD_cons_succ, List.getD_cons_zero]⟩
   · refine Triple.ite_of_ge (by ev; omega) ?_
-    refine sAssign (r' := [k, i, 0]) (by fits) (by fits) (by ev) ?_
+    refine sAssign (r' := [k, i, 0]) (by vfits) (by vfits) (by ev) ?_
     obtain ⟨j, rfl⟩ : ∃ j', j = j' + 1 := ⟨j - 1, by omega⟩
     have hM := lev_valid hM₀ hw j
     have hgo := (lev_valid hM₀ hw (j + 1)).go hi hx (d := k)
-    refine tCallEnd (s := s) (by omega) (hS 1 _ _ (by simp [μ, List.getD_cons_succ,
-      List.getD_cons_zero])) ?_ (by wfits) ⟨by simp, by
+    refine Triple.call_of_small (c := 16) (s := s) (by omega)
+      (hS 1 _ _ (by simp [μ, List.getD_cons_succ, List.getD_cons_zero])) ?_ (by wvfits) ⟨by simp, by
         simp only [List.forall_mem_cons, List.not_mem_nil, IsEmpty.forall_iff, implies_true,
           and_true]; omega⟩ ?_ (by omega) fun g' v hp => ?_
     · simp only [List.map, Expr.eval, List.getD_cons_succ, List.getD_cons_zero]
@@ -856,7 +857,7 @@ theorem low_triple {g args : List ℕ} (hpre : (spec K m J X s word M₀).pre 2 
           lev K m word M₀ (j + 1) := rfl
       simp only [moveSpec, e, List.getD_cons_succ, List.getD_cons_zero] at hp
       obtain ⟨rfl, rfl⟩ := hp x rfl
-      refine ⟨by wfits, by omega, fun _ => ?_⟩
+      refine ⟨by wvfits, by omega, fun _ => ?_⟩
       simp [spec, List.getD_cons_succ, List.getD_cons_zero, getD_write]
 
 omit hP in
@@ -901,19 +902,19 @@ theorem edge_triple {g args : List ℕ} (hpre : (spec K m J X s word M₀).pre 0
   have ho1 := hob.1
   have ho2 : o.2.1 < 2 ^ sV := hob.2.1.trans_le hb1
   have ho3 := hob.2.2
-  refine sLoad (r' := [k, i, T]) (by fits) (by fits) (by ev) ?_
-  refine sLoad (r' := [k, i, T, j]) (by fits) (by fits) (by ev) ?_
-  refine sPrim (r' := [k, i, T, j, c]) (by fits) (by fits) (by ev; rw [hL.code, hcd]) ?_
+  refine sLoad (r' := [k, i, T]) (by vfits) (by vfits) (by ev) ?_
+  refine sLoad (r' := [k, i, T, j]) (by vfits) (by vfits) (by ev) ?_
+  refine sPrim (r' := [k, i, T, j, c]) (by vfits) (by vfits) (by ev; rw [hL.code, hcd]) ?_
   by_cases hc0 : c = 0
   · have hoo : o = (x, pure K m (word j) k i T) := by rw [ho]; simp [outcome, hcd, hc0]
     subst hc0
     refine Triple.ite_of_lt (by ev) ?_
-    refine sPrim (r' := [k, i, T, j, 0, o.2.1]) (by fits) (by fits)
+    refine sPrim (r' := [k, i, T, j, 0, o.2.1]) (by vfits) (by vfits)
       (by ev; rw [hL.newT, hoo]) ?_
-    refine sStore (g' := [o.1, o.2.1, j]) (by fits) (by fits) (by ev; rw [hoo]) ?_
-    refine sPrim (r' := [k, i, T, j, 0, o.2.1, o.2.2]) (by fits) (by fits)
+    refine sStore (g' := [o.1, o.2.1, j]) (by vfits) (by vfits) (by ev; rw [hoo]) ?_
+    refine sPrim (r' := [k, i, T, j, 0, o.2.1, o.2.2]) (by vfits) (by vfits)
       (by ev; rw [hL.val, hoo]) ?_
-    exact sAssignEnd (r' := [o.2.2, i, T, j, 0, o.2.1, o.2.2]) (by fits) (by fits) (by ev)
+    exact sAssignEnd (r' := [o.2.2, i, T, j, 0, o.2.1, o.2.2]) (by vfits) (by vfits) (by ev)
       ⟨rfl, by simp [List.getD_cons_zero]⟩
   · -- a query that needs the move of the level below
     have hcall : (c = 1 ∨ c = 2) ∧ a < K ∧ T < (K + 4) ^ ((m + 3) * (J - (j - 1))) := by
@@ -939,14 +940,15 @@ theorem edge_triple {g args : List ℕ} (hpre : (spec K m J X s word M₀).pre 0
       rw [ite_eq_right (by omega), hcd, had]
       rcases hc12 with rfl | rfl <;> simp
     refine Triple.ite_of_ge (by ev; omega) ?_
-    refine sPrim (r' := [k, i, T, j, c, a]) (by fits) (by fits) (by ev; rw [hL.arg, had]) ?_
-    refine sStore (g' := [x, T, j - 1]) (by fits) (by fits) (by ev) ?_
-    refine sAssign (r' := [k, 0, T, j, c, a]) (by fits) (by fits) (by ev) ?_
-    refine sAssign (r' := [k, 0, 0, j, c, a]) (by fits) (by fits) (by ev) ?_
-    refine sAssign (r' := [k, 0, 0, 0, c, a]) (by fits) (by fits) (by ev) ?_
+    refine sPrim (r' := [k, i, T, j, c, a]) (by vfits) (by vfits) (by ev; rw [hL.arg, had]) ?_
+    refine sStore (g' := [x, T, j - 1]) (by vfits) (by vfits) (by ev) ?_
+    refine sAssign (r' := [k, 0, T, j, c, a]) (by vfits) (by vfits) (by ev) ?_
+    refine sAssign (r' := [k, 0, 0, j, c, a]) (by vfits) (by vfits) (by ev) ?_
+    refine sAssign (r' := [k, 0, 0, 0, c, a]) (by vfits) (by vfits) (by ev) ?_
     have hμ : 3 * (j - 1) + 2 < 3 * j + 0 := by omega
-    refine tCall (s := s) (by omega) (hS 2 _ _ (by simpa [μ, Expr.eval, List.getD_cons_succ,
-      List.getD_cons_zero] using hμ)) ?_ (by wfits) ⟨by simp, by
+    refine Triple.call_seq_of_small (c := 16) (s := s) (by omega)
+      (hS 2 _ _ (by simpa [μ, Expr.eval, List.getD_cons_succ,
+      List.getD_cons_zero] using hμ)) ?_ (by wvfits) ⟨by simp, by
         simp only [List.forall_mem_cons, List.not_mem_nil, IsEmpty.forall_iff, implies_true,
           and_true]; omega⟩ ?_ (by omega) fun g₆ v₆ hp => ?_
     · simp only [List.map, Expr.eval, List.getD_cons_succ, List.getD_cons_zero]
@@ -958,29 +960,29 @@ theorem edge_triple {g args : List ℕ} (hpre : (spec K m J X s word M₀).pre 0
     simp only [spec, List.map, Expr.eval, List.getD_cons_succ, List.getD_cons_zero] at hp
     obtain ⟨rfl, rfl⟩ := hp
     generalize (lev K m word M₀ (j - 1)).go (c - 1) a x = o' at hgo hoo
-    refine ⟨by wfits, by omega, fun _ => ?_⟩
+    refine ⟨by wvfits, by omega, fun _ => ?_⟩
     rw [show CounterProgram.write [k, 0, 0, 0, c, a] 6 (tok o') = [k, 0, 0, 0, c, a, tok o'] by ev]
-    refine sLoad (r' := [k, 0, 0, j - 1, c, a, tok o']) (by fits) (by fits) (by ev) ?_
-    refine sStore (g' := [cur x o', T, j]) (by fits) (by fits) (by ev; omega) ?_
+    refine sLoad (r' := [k, 0, 0, j - 1, c, a, tok o']) (by vfits) (by vfits) (by ev) ?_
+    refine sStore (g' := [cur x o', T, j]) (by vfits) (by vfits) (by ev; omega) ?_
     by_cases hv : tok o' = 0
     · have hn : o' = none := by cases o' with | none => rfl | some r => simp [tok] at hv
       subst hn
       rw [ite_eq_left hv] at hoo
       refine Triple.ite_of_lt (by ev; rfl)
-        (sAssignEnd (r' := [0, 0, 0, j - 1, c, a, 0]) (by fits) (by fits)
+        (sAssignEnd (r' := [0, 0, 0, j - 1, c, a, 0]) (by vfits) (by vfits)
         (by ev; rfl) ⟨by simp [hoo, cur], by simp [hoo, List.getD_cons_zero]⟩)
     · rw [ite_eq_right hv] at hoo
       refine Triple.ite_of_ge (by ev; omega) ?_
-      refine sLoad (r' := [k, 0, T, j - 1, c, a, tok o']) (by fits) (by fits) (by ev) ?_
-      refine sPrim (r' := [k, 0, T, j - 1, c, a, tok o', o.2.1]) (by fits) (by fits)
+      refine sLoad (r' := [k, 0, T, j - 1, c, a, tok o']) (by vfits) (by vfits) (by ev) ?_
+      refine sPrim (r' := [k, 0, T, j - 1, c, a, tok o', o.2.1]) (by vfits) (by vfits)
         (by ev; rw [hL.after, hoo]) ?_
-      refine sStore (g' := [o.1, o.2.1, j]) (by fits) (by fits) (by ev; rw [hoo]) ?_
-      exact sAssignEnd (r' := [1, 0, T, j - 1, c, a, tok o', o.2.1]) (by fits) (by fits) (by ev)
+      refine sStore (g' := [o.1, o.2.1, j]) (by vfits) (by vfits) (by ev; rw [hoo]) ?_
+      exact sAssignEnd (r' := [1, 0, T, j - 1, c, a, tok o', o.2.1]) (by vfits) (by vfits) (by ev)
         ⟨rfl, by simp [hoo, List.getD_cons_zero]⟩
 
 omit hL in
-/-- The tour of a level meets its specification, by `Turing.CounterProgram.WithCalls.Tour.move_up`
-and `Turing.CounterProgram.WithCalls.Tour.move_down`. -/
+/-- The tour of a level meets its specification, by the module theorem
+`Turing.CounterProgram.WithCalls.Tour.move_holdsAt`. -/
 theorem move_triple {g args : List ℕ} (hpre : (spec K m J X s word M₀).pre 1 g args)
     (hS : (spec K m J X s word M₀).Below P w W G (· < ·) μ (μ 1 g args)) :
     P.Triple w W G ((spec K m J X s word M₀).need 1 g args) (· = (g, args))
@@ -1019,10 +1021,10 @@ theorem move_triple {g args : List ℕ} (hpre : (spec K m J X s word M₀).pre 1
       obtain ⟨rfl, hn⟩ := hR
       have := trail_lt hz.2 hT
       have := hz.1
-      wfits
+      wvfits
     fits_base := fun {g y} hRb hy => by
       cases hRb
-      wfits }
+      wvfits }
   refine ((move_holdsAt (s := s) (M := 1) hTy hE (by omega) (by omega)
     (fun (h : _ = _) (h' : _ = _) => (List.cons.inj (h.symm.trans h')).1) hP.tour _ _
     ⟨⟨x, rfl, hx⟩, k, i, rfl, hk, hi⟩).mono ?_).conseq (fun _ h => h) fun y h => ?_

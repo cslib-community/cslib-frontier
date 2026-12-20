@@ -55,7 +55,7 @@ variable {K m J X s sV W G : ℕ} {word : ℕ → ℕ → List ℕ} {M₀ : Move
   {w : List Bool} {pt : ℕ → ℕ → ℕ}
 
 theorem small {x d : ℕ} (hx : x < X) (hd : d ≤ J) (hX : X ≤ 2 ^ sV) (hJ : J < 2 ^ sV) :
-    Small sV [x, 0, d] :=
+    Small 16 sV [x, 0, d] :=
   ⟨by simp, by simp; omega⟩
 
 /-- **The nested capped digit over the tours** meets its specification. -/

@@ -8,7 +8,6 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsSpace
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsTriple
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsForms
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsModules
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsCap
@@ -33,7 +32,7 @@ bounds from `Turing.CounterProgram.WithCalls.computableInSpace` and
 * A call of a procedure that the program does not have returns its first argument.
 * `log2Length`: `⌊log₂ n⌋` of the length `n` of the input by a recursion of depth `⌊log₂ n⌋`, with
   one local register per frame, in logarithmic space. The width side conditions are closed by the
-  tactic `fits`.
+  tactic `cp_fits`.
 * Two modules, proved separately and assembled into one program: `bit` returns the code of an
   input bit, and `count` counts the ones of the input, saturated at `2`, by
   `Turing.CounterProgram.WithCalls.Stmt.countSat` with a call of `bit` at a parameter index as the
@@ -203,28 +202,28 @@ private theorem log2_holdsAt (u : List Bool) (p : ℕ) (g args : List ℕ) :
   · -- procedure `0`
     refine .seq (mid := (· = ([], [N]))) (.prim fun g r h => by
         cases h
-        exact ⟨by fits N [log2Width],
-          by fits N [log2Width, log2Length, WithCalls.prim, inputLength], rfl⟩)
+        exact ⟨by cp_fits N [log2Width],
+          by cp_fits N [log2Width, log2Length, WithCalls.prim, inputLength], rfl⟩)
       (.seq (mid := (· = ([N], [N]))) (.store fun g r h => by
           cases h
-          exact ⟨by fits N [log2Width], by fits N [log2Width], rfl⟩)
+          exact ⟨by cp_fits N [log2Width], by cp_fits N [log2Width], rfl⟩)
         (.seq (mid := (· = ([N], [0]))) (.assign fun g r h => by
             cases h
-            exact ⟨by fits N [log2Width], by fits N [log2Width], rfl⟩)
+            exact ⟨by cp_fits N [log2Width], by cp_fits N [log2Width], rfl⟩)
           (Spec.call hS fun g r h => ?_)))
     cases h
-    refine ⟨by fits N [log2Width], by simp, ⟨rfl, .inr ⟨rfl, N, le_rfl, rfl⟩⟩,
+    refine ⟨by cp_fits N [log2Width], by simp, ⟨rfl, .inr ⟨rfl, N, le_rfl, rfl⟩⟩,
       by simp [log2Spec]; omega, ?_⟩
     rintro g' v ⟨⟨m', hm', rfl⟩, rfl⟩
     have := Nat.log2_le_self N
-    exact ⟨by fits N [log2Width, one_ne_zero, ↓reduceIte], ⟨m', hm', rfl⟩, by simp [write]⟩
+    exact ⟨by cp_fits N [log2Width, one_ne_zero, ↓reduceIte], ⟨m', hm', rfl⟩, by simp [write]⟩
   · -- procedure `1`
     refine .seq (mid := (· = ([m], [m]))) (.load fun g r h => by
         cases h
-        exact ⟨by fits N [log2Width], by fits N [log2Width], rfl⟩) (.ite ?_ ?_)
+        exact ⟨by cp_fits N [log2Width], by cp_fits N [log2Width], rfl⟩) (.ite ?_ ?_)
     · refine .assign fun g r ⟨h, hlt⟩ => ?_
       cases h
-      refine ⟨by fits N [log2Width], by fits N [log2Width], ⟨m, hm, rfl⟩, ?_⟩
+      refine ⟨by cp_fits N [log2Width], by cp_fits N [log2Width], ⟨m, hm, rfl⟩, ?_⟩
       simp only [Expr.eval_reg, Expr.eval_const, List.getD_cons_zero] at hlt
       rw [Nat.log2_def]
       simp [write, show ¬ 2 ≤ m by omega]
@@ -234,21 +233,21 @@ private theorem log2_holdsAt (u : List Bool) (p : ℕ) (g args : List ℕ) :
             (Spec.call hS fun g r ⟨h, hge⟩ => ?_) (.assign fun g r ⟨m', hm', h, hge⟩ => ?_)))
       · cases h
         simp only [Expr.eval_reg, Expr.eval_const, List.getD_cons_zero] at hge
-        exact ⟨by fits N [log2Width], by fits N [log2Width], by simp [write], hge⟩
+        exact ⟨by cp_fits N [log2Width], by cp_fits N [log2Width], by simp [write], hge⟩
       · cases h
-        exact ⟨by fits N [log2Width], by fits N [log2Width], rfl, hge⟩
+        exact ⟨by cp_fits N [log2Width], by cp_fits N [log2Width], rfl, hge⟩
       · cases h
-        refine ⟨by fits N [log2Width], by simp; omega,
+        refine ⟨by cp_fits N [log2Width], by simp; omega,
           ⟨rfl, .inr ⟨rfl, m / 2, by omega, rfl⟩⟩, ?_, ?_⟩
         · simp [log2Spec, log2_eq hge]
           omega
         · rintro g' v ⟨⟨m', hm', rfl⟩, rfl⟩
           have := Nat.log2_le_self (m / 2)
-          exact ⟨by fits N [log2Width, one_ne_zero, ↓reduceIte], m', hm', by simp [write], hge⟩
+          exact ⟨by cp_fits N [log2Width, one_ne_zero, ↓reduceIte], m', hm', by simp [write], hge⟩
       · obtain ⟨rfl, rfl⟩ := Prod.mk.inj h
         have := log2_eq hge
         have hle := Nat.log2_le_self m
-        refine ⟨by fits N [log2Width], by fits N [log2Width], ⟨m', hm', rfl⟩, ?_⟩
+        refine ⟨by cp_fits N [log2Width], by cp_fits N [log2Width], ⟨m', hm', rfl⟩, ?_⟩
         · simp [write, this]
 
 /-- `⌊log₂ n⌋` of the length `n` of the input in logarithmic space, through the recursion of
@@ -302,7 +301,7 @@ private theorem bit_holdsAt {P : WithCalls} {u : List Bool} {W G p : ℕ} (hb : 
   refine .read fun g r h => ?_
   cases h
   have := readCode_le u[k]?
-  exact ⟨by fits (u.length + 2), by fits (u.length + 2), rfl, by simp [write]⟩
+  exact ⟨by cp_fits (u.length + 2), by cp_fits (u.length + 2), rfl, by simp [write]⟩
 
 /-- The numbers that module `count` uses: its own procedure, the procedure it calls as the test,
 and the primitive of the length of the input. -/
@@ -337,28 +336,28 @@ private theorem count_holdsAt {P : WithCalls} {u : List Bool} {W G : ℕ} (a : C
       (I := fun k x => k ≤ u.length ∧ ∃ c t, x = ([], [c, k, t, u.length]) ∧ c ≤ 2 ∧ t ≤ 2)
       (by decide) (fun g r h => ?_) (fun k x h => ?_) fun k hk => ?_).conseq (fun _ h => h) ?_)
   · cases h
-    exact ⟨by fits (u.length + 2), by fits (u.length + 2) [hlen, inputLength],
+    exact ⟨by cp_fits (u.length + 2), by cp_fits (u.length + 2) [hlen, inputLength],
       by simp [hlen, inputLength, write]⟩
   · cases h
-    exact ⟨by fits (u.length + 2), by fits (u.length + 2), by fits (u.length + 2),
-      Nat.zero_le _, 0, 0, by simp [write], by omega, by omega⟩
+    exact ⟨by cp_fits (u.length + 2), by cp_fits (u.length + 2), Nat.zero_le _, 0, 0,
+      by simp [write], by omega, by omega⟩
   · obtain ⟨hk, c, t, rfl, hc, ht⟩ := h
-    exact ⟨rfl, by fits (u.length + 2)⟩
+    exact ⟨rfl, by cp_fits (u.length + 2)⟩
   · refine Spec.call_of_holdsAt (S := bitSpec u) fun g r ⟨⟨_, c, t, h, hc, ht⟩, _, hcnt⟩ => ?_
     cases h
     simp only [List.getD_cons_zero] at hcnt
-    have hr : width [c, k, t, u.length] ≤ W := by fits (u.length + 2)
-    refine ⟨by fits (u.length + 2), hbit _ _, ⟨rfl, k, hk, rfl⟩,
+    have hr : width [c, k, t, u.length] ≤ W := by cp_fits (u.length + 2)
+    refine ⟨by cp_fits (u.length + 2), hbit _ _, ⟨rfl, k, hk, rfl⟩,
       by simp only [bitSpec, countSpec]; omega, ?_⟩
     rintro g' v ⟨rfl, rfl⟩
     have h2 := readCode_le u[k]?
     have hpos := readCode_pos hk
     simp only [List.map_cons, List.map_nil, Expr.eval_reg, List.getD_cons_zero,
       List.getD_cons_succ]
-    refine ⟨by fits (u.length + 2), by simp [write], by simp [write, hcnt], rfl,
-      by simpa [write] using hpos, by fits (u.length + 2), by fits (u.length + 2),
-      by omega, min 2 ((List.range (k + 1)).countP (u.getD · false)), readCode u[k]?,
-      by simp [write], by omega, h2⟩
+    refine ⟨by cp_fits (u.length + 2), by simp [write], by simp [write, hcnt], rfl,
+      by simpa [write] using hpos, by cp_fits (u.length + 2), by omega,
+      min 2 ((List.range (k + 1)).countP (u.getD · false)), readCode u[k]?, by simp [write],
+      by omega, h2⟩
   · rintro x ⟨⟨-, c, t, rfl, -, -⟩, h⟩
     exact ⟨rfl, h⟩
 
@@ -408,12 +407,12 @@ example (P : WithCalls) (w : List Bool) :
   refine (Triple.forRange (m := 4) (I := fun k x => k ≤ 4 ∧ x = ([], [2 * k, k]))
     (fun g r h => ?_) (fun k x h => ?_) fun k hk => ?_).conseq (fun _ h => h) fun x h => h.2
   · cases h
-    exact ⟨by fits 8, by fits 8, by omega, by simp [write]⟩
+    exact ⟨by cp_fits 8, by omega, by simp [write]⟩
   · obtain ⟨hk, rfl⟩ := h
-    exact ⟨rfl, by fits 8⟩
+    exact ⟨rfl, by cp_fits 8⟩
   · refine .assign fun g r ⟨⟨_, h⟩, _⟩ => ?_
     cases h
-    exact ⟨by fits 8, by fits 8, by simp [write], by fits 8, by omega, by simp [write]; omega⟩
+    exact ⟨by cp_fits 8, by cp_fits 8, by simp [write], by omega, by simp [write]; omega⟩
 
 private theorem getD_find_le (T : ℕ → Bool) {k n : ℕ} (hk : k ≤ n) :
     ((List.range k).find? T).getD n ≤ n := by
@@ -431,10 +430,10 @@ example (P : WithCalls) (u : List Bool) :
     (by decide) (fun g r h => ?_) (fun k x h => ?_) fun k hk => ?_).conseq (fun _ h => h)
     fun x h => h.2
   · cases h
-    exact ⟨by simp, by fits (u.length + 2), by fits (u.length + 2), by fits (u.length + 2),
-      Nat.zero_le _, _, 0, by simp [write], le_rfl, by omega⟩
+    exact ⟨by simp, by cp_fits (u.length + 2), by cp_fits (u.length + 2), Nat.zero_le _, _, 0,
+      by simp [write], le_rfl, by omega⟩
   · obtain ⟨hk, c, t, rfl, hc, ht⟩ := h
-    exact ⟨rfl, by fits (u.length + 2)⟩
+    exact ⟨rfl, by cp_fits (u.length + 2)⟩
   · refine .read fun g r ⟨⟨_, a, t, h, ha, ht⟩, _, hfind⟩ => ?_
     cases h
     simp only [List.getD_cons_zero] at hfind
@@ -442,8 +441,8 @@ example (P : WithCalls) (u : List Bool) :
     have hpos := readCode_pos hk
     have hle := getD_find_le (u.getD · false) (by omega : k + 1 ≤ u.length)
     simp only [Expr.eval_reg, List.getD_cons_zero, List.getD_cons_succ]
-    refine ⟨by fits (u.length + 2), by fits (u.length + 2), by simp [write], by simp [write, hfind],
-      by simpa [write] using hpos, by fits (u.length + 2), by fits (u.length + 2), by omega,
+    refine ⟨by cp_fits (u.length + 2), by cp_fits (u.length + 2), by simp [write],
+      by simp [write, hfind], by simpa [write] using hpos, by cp_fits (u.length + 2), by omega,
       ((List.range (k + 1)).find? (u.getD · false)).getD u.length, readCode u[k]?,
       by simp [write], hle, h2⟩
 
@@ -452,10 +451,10 @@ is restored. -/
 example (P : WithCalls) (w : List Bool) :
     P.Triple w (2 * (2 * (encNat 8).length + 1)) (2 * (2 * (encNat 8).length + 1)) 0
       (· = ([5], [])) (.withMoved 0 1 (.const 3) (.load 0 0)) (· = ([5], [8, 8])) :=
-  Triple.withMoved (v := 3) (by simp) rfl ⟨by fits 8, by fits 8, by fits 8⟩
+  Triple.withMoved (v := 3) (by simp) rfl (by cp_fits 8)
     (.load fun g r h => by
       cases h
-      exact ⟨by fits 8, by fits 8, rfl, rfl, by fits 8, by fits 8, rfl⟩)
+      exact ⟨by cp_fits 8, by cp_fits 8, rfl, rfl, by cp_fits 8, rfl⟩)
 
 /-! ### The nested capped digit -/
 
@@ -510,32 +509,34 @@ example (J : ℕ) (w : List Bool) (W G : ℕ) (hW : 5 * (2 * (encNat (J + 5)).le
     rintro ⟨x, d, e, p, rfl, hx, hd, rfl, he, hp⟩
     refine .seq (mid := (· = ([x, d], [e, p, x]))) (.load fun _ _ h => ?_) ?_
     · cases h
-      exact ⟨by fits (J + 5), by fits (J + 5), by simp [write]⟩
+      exact ⟨by cp_fits (J + 5), by cp_fits (J + 5), by simp [write]⟩
     rcases (show e = 0 ∨ e = 1 by omega) with rfl | rfl
     · have := Nat.mod_lt (x + p) (show 0 < 5 by omega)
       refine .ite (.seq (mid := (· = ([(x + p) % 5, d], [0, p, x])))
         (.store fun _ _ ⟨h, _⟩ => ?_) (.assign fun _ _ h => ?_)) fun _ ⟨h, hc⟩ => ?_
       · cases h
-        exact ⟨by fits (J + 5) [Expr.eval_mod], by fits (J + 5) [Expr.eval_mod], by simp [write]⟩
+        exact ⟨by cp_fits (J + 5) [Expr.eval_mod], by cp_fits (J + 5) [Expr.eval_mod],
+          by simp [write]⟩
       · cases h
-        exact ⟨by fits (J + 5), by fits (J + 5), by simp, by simp [write]⟩
+        exact ⟨by cp_fits (J + 5), by cp_fits (J + 5), by simp, by simp [write]⟩
       · subst h; simp at hc
     · have := Nat.mod_lt (x + 5 - p) (show 0 < 5 by omega)
       refine .ite (fun _ ⟨h, hc⟩ => ?_) (.seq (mid := (· = ([(x + 5 - p) % 5, d], [1, p, x])))
         (.store fun _ _ ⟨h, _⟩ => ?_) (.assign fun _ _ h => ?_))
       · subst h; simp at hc
       · cases h
-        exact ⟨by fits (J + 5) [Expr.eval_mod], by fits (J + 5) [Expr.eval_mod], by simp [write]⟩
+        exact ⟨by cp_fits (J + 5) [Expr.eval_mod], by cp_fits (J + 5) [Expr.eval_mod],
+          by simp [write]⟩
       · cases h
-        exact ⟨by fits (J + 5), by fits (J + 5), by simp, by simp [write]⟩
+        exact ⟨by cp_fits (J + 5), by cp_fits (J + 5), by simp, by simp [write]⟩
   have hdigit : ∀ g args, (capDigitSpec J).HoldsAt (capProgram J) w W G 2 g args := by
     intro g args
     rintro ⟨x, d, b, rfl, hx, hd, rfl, hb⟩
     refine .seq (mid := (· = ([x, d], [b, x]))) (.load fun _ _ h => ?_) (.assign fun _ _ h => ?_)
     · cases h
-      exact ⟨by fits (J + 5), by fits (J + 5), by simp [write]⟩
+      exact ⟨by cp_fits (J + 5), by cp_fits (J + 5), by simp [write]⟩
     · cases h
-      exact ⟨by fits (J + 5), by fits (J + 5) [Expr.eval_mod], rfl, by simp [write]⟩
+      exact ⟨by cp_fits (J + 5), by cp_fits (J + 5) [Expr.eval_mod], rfl, by simp [write]⟩
   exact cap_holdsAt (K := 2) (S := 2) (SM := capMoveSpec J) (SD := capDigitSpec J)
     (nM := 0) (nD := 0)
     (w := w) (G := G) (Cur := fun d g x => g = [x, d] ∧ x < 5) (up := capUp) (pt := fun _ _ => 1)
@@ -544,7 +545,7 @@ example (J : ℕ) (w : List Bool) (W G : ℕ) (hW : 5 * (2 * (encNat (J + 5)).le
       descend := fun h _ => by obtain ⟨rfl, hx⟩ := h; exact ⟨by simp [write], hx⟩
       inj := fun h h' => by rw [h.1, h'.1]
       func := fun h h' => by have := h.1.symm.trans h'.1; simp_all
-      fits := fun h hd => by obtain ⟨rfl, hx⟩ := h; fits (J + 5)
+      fits := fun h hd => by obtain ⟨rfl, hx⟩ := h; cp_fits (J + 5)
       port := rfl
       port_lt _ _ := by decide
       K_le := le_rfl
