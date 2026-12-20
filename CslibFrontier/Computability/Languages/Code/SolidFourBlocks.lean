@@ -55,6 +55,7 @@ Example 12.1.
 
 * `isSolid_fourBlockCode_iff`: the exact criterion above.
 * `isSolid_fourBlockCode`: Theorem 12.1 (solid-code part), with the corrected hypothesis.
+* `IsSolid.lt_of_fourBlockCode`: the corrected hypothesis is necessary.
 * `isSolid_fourBlockCode_example`: the solidity claim of Example 12.1.
 * `not_isSolid_fourBlockCode_of_printedCondition`: the printed hypothesis does not suffice.
 
@@ -266,12 +267,42 @@ theorem isSolid_fourBlockCode (hab : a ≠ b)
       (hg _ _ h₁ h₂) hu₂ hu₃ h₁₂.symm h₂₃.symm
     exact absurd (hfg _ _ _ _ h₁ h₂ h₁' h₂' hle) (Nat.not_lt.mpr hge)
 
+/-- In a solid `fourBlockCode`, `f` is positive on `𝕄`. If `f(r') = 0`, then `w(r')` is a proper
+infix of `w(r₁' + 1, r₂' + 1)` (when `g(r') = 0`) or overlaps itself in a letter `b`. -/
+private theorem IsSolid.pos_of_fourBlockCode (hK : IsSolid (fourBlockCode a b f g))
+    {r₁' r₂' : ℕ} (h₁' : 2 ≤ r₁') (h₂' : 2 ≤ r₂') : 0 < f r₁' r₂' := by
+  by_contra! hf
+  replace hf : f r₁' r₂' = 0 := by omega
+  have replicate_append_cons (c : α) (n : ℕ) (x : List α) :
+      replicate n c ++ c :: x = c :: (replicate n c ++ x) := by
+    induction n <;> simp_all [replicate_succ]
+  rcases Nat.eq_zero_or_pos (g r₁' r₂') with hg | hg
+  · have h := hK.2.1 _ ⟨r₁', r₂', h₁', h₂', rfl⟩ _ ⟨r₁' + 1, r₂' + 1, by omega, by omega, rfl⟩
+      ⟨replicate (f (r₁' + 1) (r₂' + 1)) a ++ [b], a :: replicate (g (r₁' + 1) (r₂' + 1)) b,
+        by
+          simp only [fourBlockWord, hf, hg, replicate_zero, nil_append, append_nil,
+            replicate_succ, cons_append, append_assoc]
+          simp only [replicate_append_cons]⟩
+    have := congrArg length h
+    simp [fourBlockWord, hf, hg] at this
+    omega
+  · obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_lt hg
+    obtain ⟨m, hm⟩ := Nat.exists_eq_add_of_lt (show 0 < r₂' by omega)
+    refine hK.2.2 (replicate r₂' b ++ (replicate r₁' a ++ replicate k b)) [b]
+      (replicate m b ++ (replicate r₁' a ++ replicate (g r₁' r₂') b)) (by simp; omega)
+      (by simp) (by simp; omega) ⟨r₁', r₂', h₁', h₂', ?_⟩ ⟨r₁', r₂', h₁', h₂', ?_⟩
+    · simp [fourBlockWord, hf, hk, replicate_succ']
+    · simp only [fourBlockWord, hf, replicate_zero, nil_append]
+      rw [hm]
+      simp [replicate_succ]
+
 /-- The corrected hypothesis of Theorem 12.1 is also necessary (not from the source): if
-`fourBlockCode a b f g` is a solid code, `f(r') > 0` and `f(r') ≤ r₁`, then `r₂' < g(r)`.
-Otherwise the suffix `a^{f(r')} b^{g(r)}` of `w(r)` is a proper prefix of `w(r')`. -/
+`fourBlockCode a b f g` is a solid code and `f(r') ≤ r₁`, then `r₂' < g(r)`. Otherwise the
+suffix `a^{f(r')} b^{g(r)}` of `w(r)` is a proper prefix of `w(r')`. -/
 theorem IsSolid.lt_of_fourBlockCode (hK : IsSolid (fourBlockCode a b f g))
     {r₁ r₂ r₁' r₂' : ℕ} (h₁ : 2 ≤ r₁) (h₂ : 2 ≤ r₂) (h₁' : 2 ≤ r₁') (h₂' : 2 ≤ r₂')
-    (hf : 0 < f r₁' r₂') (hle : f r₁' r₂' ≤ r₁) : r₂' < g r₁ r₂ := by
+    (hle : f r₁' r₂' ≤ r₁) : r₂' < g r₁ r₂ := by
+  have hf := hK.pos_of_fourBlockCode h₁' h₂'
   by_contra hlt
   obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le' hle
   obtain ⟨e, he⟩ := Nat.exists_eq_add_of_le' (Nat.not_lt.mp hlt)
@@ -279,9 +310,7 @@ theorem IsSolid.lt_of_fourBlockCode (hK : IsSolid (fourBlockCode a b f g))
     (replicate (f r₁' r₂') a ++ replicate (g (d + f r₁' r₂') r₂) b)
     (replicate e b ++ (replicate r₁' a ++ replicate (g r₁' r₂') b)) ?_ ?_ ?_
     ⟨_, _, h₁, h₂, ?_⟩ ⟨_, _, h₁', h₂', ?_⟩
-  · simp only [ne_eq, append_eq_nil_iff, replicate_eq_nil_iff]; omega
-  · simp only [ne_eq, append_eq_nil_iff, replicate_eq_nil_iff]; omega
-  · simp only [ne_eq, append_eq_nil_iff, replicate_eq_nil_iff]; omega
+  iterate 3 · simp only [ne_eq, append_eq_nil_iff, replicate_eq_nil_iff]; omega
   · simp only [fourBlockWord, replicate_add, append_assoc]
   · have hb : replicate r₂' b = replicate (g (d + f r₁' r₂') r₂) b ++ replicate e b := by
       rw [← replicate_add]
@@ -297,7 +326,7 @@ theorem isSolid_fourBlockCode_iff (hab : a ≠ b)
     (hf : ∀ r₁ r₂, 2 ≤ r₁ → 2 ≤ r₂ → 0 < f r₁ r₂) (hg : ∀ r₁ r₂, 2 ≤ r₁ → 2 ≤ r₂ → 0 < g r₁ r₂) :
     IsSolid (fourBlockCode a b f g) ↔ ∀ r₁ r₂ r₁' r₂', 2 ≤ r₁ → 2 ≤ r₂ → 2 ≤ r₁' → 2 ≤ r₂' →
       f r₁' r₂' ≤ r₁ → r₂' < g r₁ r₂ :=
-  ⟨fun hK _ _ _ _ h₁ h₂ h₁' h₂' hle => hK.lt_of_fourBlockCode h₁ h₂ h₁' h₂' (hf _ _ h₁' h₂') hle,
+  ⟨fun hK _ _ _ _ h₁ h₂ h₁' h₂' hle => hK.lt_of_fourBlockCode h₁ h₂ h₁' h₂' hle,
     isSolid_fourBlockCode hab hf hg⟩
 
 /-- **[JurgensenKonstantinidis1997, Example 12.1, p. 598]**, the solidity claim. The language
@@ -319,6 +348,6 @@ theorem not_isSolid_fourBlockCode_of_printedCondition :
     ¬ IsSolid (fourBlockCode false true (fun r₁ r₂ => 2 * r₁ + 3 * r₂) fun _ r₂ => r₂ / 2 + 1) :=
   ⟨fun _ _ _ _ _ _ _ _ _ => by omega, fun hK => absurd
     (hK.lt_of_fourBlockCode (r₁ := 22) (r₂ := 10) (r₁' := 2) (r₂' := 6) (by omega) (by omega)
-      (by omega) (by omega) (by omega) (by omega)) (by omega)⟩
+      (by omega) (by omega) (by omega)) (by omega)⟩
 
 end Cslib.Language
