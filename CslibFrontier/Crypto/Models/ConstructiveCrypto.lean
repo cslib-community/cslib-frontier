@@ -97,9 +97,7 @@ private theorem runFrom_closed_side {S' : Type} (M : UC.Machine OracleSpec.empty
     Equiv.prodAssoc _ _ _ <$> M.runFrom (ProbOracleComp.sample (UC.Machine.closeProgram p)) s =
       (fun x => (x.1, (x.2, s))) <$> p := by
   rw [UC.Machine.runFrom_sample, Functor.map_map]
-  conv_rhs =>
-    rw [← (UC.Machine.simulate_closed ProbOracleComp.query p).symm.trans
-      (ProbOracleComp.simulate_query_self p)]
+  conv_rhs => rw [← UC.Machine.sample_closeProgram p]
   rfl
 
 private theorem runFrom_par_step {ιI₁ ιI₂ : Type} {I₁ : ιI₁ → Type} {I₂ : ιI₂ → Type}
