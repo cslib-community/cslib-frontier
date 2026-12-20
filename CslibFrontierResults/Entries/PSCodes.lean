@@ -40,12 +40,19 @@ register_result "n-ps-codes-collapse" where
     Cslib.Language.exists_isNPSCode_two_not_prefix_union_suffix
   ]
   review := .externalAgentReviewed
-  reviewNote := "Independent agent primary-source check by fallback_fidelity_0001 and \
-    reviewer-codex-edemaine-17427-source at commit 44c802488a against JurgensenKonstantinidis1997 \
-    (first edition, Vol. 1, Ch. 8, printed pp. 549, 551, 561 and Fig. 7.2; scan SHA-256 \
-    10c9ada5…a83bab); \
-    https://github.com/cslib-community/cslib-frontier/pull/17427#pullrequestreview-6427157524; \
-    agent review, not human review."
+  reviewNote := "Two independent outside-authoring-fleet agent primary-source checks (agent \
+    review, not human review) against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8; \
+    scan SHA-256 10c9ada5…a83bab). (1) Initial Section 6 audit by sweep621_ps_source at \
+    commit 7f44dc962720 (printed pp. 550–551): the collapse for n ≥ 4 \
+    (isNPSCode_iff_of_four_le), the prefix/suffix decomposition for n = 3 \
+    (IsNPSCode.exists_prefix_suffix_decomposition), the (C_d) characterization for n = 2 \
+    (isNPSCode_two_iff) and the separating examples (exists_isNPSCode_two_not_three); it \
+    asked only for attribution fixes; \
+    https://github.com/cslib-community/cslib-frontier/pull/17427#pullrequestreview-6425745125. \
+    (2) Passing attribution delta check by fallback_fidelity_0001 and \
+    reviewer-codex-edemaine-17427-source at commit 44c802488a (printed pp. 549, 551, 561 and \
+    Fig. 7.2, the source of exists_isNPSCode_three_not_four); \
+    https://github.com/cslib-community/cslib-frontier/pull/17427#pullrequestreview-6427157524."
   scope := "Defines `n`-ps-codes (`IsNPSCode n L`: every finite subset with at most `n` \
     elements is prefix-free or suffix-free) over an arbitrary alphabet; like `IsPrefixFree` and \
     `IsSuffixFree`, the predicate does not exclude the empty word. Proves the collapse \
