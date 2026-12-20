@@ -17,11 +17,6 @@ import CslibFrontier.Foundations.Combinatorics.BinomialTail
 import CslibFrontier.Foundations.Combinatorics.Hoeffding
 import CslibFrontier.Foundations.Data.Finset.ExpectResample
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Macro-tree decomposition, conditional expectations, and deduplication for Tal `#FormulaSAT`

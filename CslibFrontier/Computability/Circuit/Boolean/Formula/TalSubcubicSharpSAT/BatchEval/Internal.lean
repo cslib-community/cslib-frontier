@@ -142,7 +142,8 @@ private theorem two_pow_n_mul_satCountOnVars {n : ℕ} :
         have hupd (b : Bool) (x : BitString n) : (ρ b).fill x = Function.update x vi b :=
           funext fun j => by
             by_cases hj : j = vi
-            · subst hj; simp [ρ, PartialAssignment.fill, vi]
+            · subst hj
+              simp [ρ, PartialAssignment.fill, vi]
             · simp [ρ, PartialAssignment.fill, hj, show j.val ≠ v from fun h => hj (Fin.ext h)]
         have hadd := sum_update_false_add_update_true vi
           (fun x : BitString n => if H.eval x = true then 1 else 0)
@@ -223,11 +224,13 @@ theorem satCountOnVars_append_eq_sum {n : ℕ} (fv J : List ℕ) (H : DMFormula 
   let e : BitString fv.length × BitString J.length ≃ BitString (fv ++ J).length :=
     { toFun := fun p k =>
         if h : k.val < fv.length then p.1 ⟨k.val, h⟩
-        else p.2 ⟨k.val - fv.length, by
-          have := k.isLt; have := List.length_append (as := fv) (bs := J); omega⟩
+        else p.2 ⟨k.val - fv.length,
+          Nat.sub_lt_left_of_lt_add (Nat.le_of_not_lt h) (List.length_append ▸ k.isLt)⟩
       invFun := fun u =>
-        (fun i => u ⟨i.val, by rw [List.length_append]; omega⟩,
-         fun j => u ⟨fv.length + j.val, by rw [List.length_append]; omega⟩)
+        (fun i => u ⟨i.val,
+            List.length_append ▸ Nat.lt_of_lt_of_le i.isLt (Nat.le_add_right _ _)⟩,
+         fun j => u ⟨fv.length + j.val,
+            List.length_append ▸ Nat.add_lt_add_left j.isLt _⟩)
       left_inv := fun ⟨z, w⟩ => Prod.ext
         (funext fun i => by simp [i.isLt])
         (funext fun j => by simp)
@@ -235,7 +238,7 @@ theorem satCountOnVars_append_eq_sum {n : ℕ} (fv J : List ℕ) (H : DMFormula 
         dsimp only
         split_ifs with h
         · rfl
-        · exact congrArg u (Fin.ext (by dsimp only; omega)) }
+        · exact congrArg u (Fin.ext (Nat.add_sub_of_le (Nat.le_of_not_lt h))) }
   rw [← Fintype.sum_prod_type']
   refine Fintype.sum_equiv e _ _ fun ⟨z, w⟩ => congrArg (fun c => if c = true then 1 else 0) <|
     congrArg H.eval <| funext fun i => by
